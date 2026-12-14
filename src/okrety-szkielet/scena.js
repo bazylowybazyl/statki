@@ -169,6 +169,7 @@ export class OkretSzkieletu {
     this.d = d;
     this.id = 0;                  // tożsamość w świecie (`swiat/swiatOkretow.js`)
     this.walka = null;            // wieże (`walka/walka.js`, leniwie)
+    this.tarcza = undefined;      // tarcza (`tarcze/tarcza.js`, leniwie — `Walka.tarczaOkretu`; null — model bez tarczy)
     // krok 5 (AI): strona, rekord AI (worker) / stan AI z migawki (lustro), ostatni styk okręt ↔ okręt — pola od początku
     // (jeden kształt obiektu: mózg czyta je w takcie bez dostępu polimorficznego)
     this.strona = 'neutralny'; this.ai = null; this.aiStan = null; this.ostatniStyk = undefined; this.ostatniStykOkretu = undefined;
@@ -390,8 +391,14 @@ export class ScenaSzkieletu {
     this.stat = { kroki: 0, fizMs: 0, fizMax: 0, stykMs: 0, plytyMs: 0, belkiMs: 0, silnikMs: 0, lotMs: 0, walkaMs: 0, aiMs: 0 };
     // AI okrętów (krok 5): ustawienia i przełącznik kukieł przeżywają reset
     this.ai = new AiSceny(this, { STABILIZATOR, granicaZ: LOT_3D.granicaZ, poziomuj: LOT_3D.poziomuj });
+    // tarcze okrętów (`tarcze/`, przełącznik „Tarcze” nowej gry — rozkaz `tarcze`): rdzeń domyślnie BEZ pól (testy, dema,
+    // narzędzia bez rozkazu — przebieg jak przed tarczami); przeżywa reset
+    this.tarczeWl = false;
     this.reset();
   }
+
+  /** Tarcze okrętów włączone / wyłączone (pola gasną z animacją gaszenia, wstają rozruchem). */
+  ustawTarcze(wl) { this.tarczeWl = !!wl; return this.tarczeWl; }
 
   /** Wszystkie okręty od nowa w układzie startowym. */
   reset(o = {}) {
@@ -677,6 +684,15 @@ export class ScenaSzkieletu {
       if (traf && traf.t < bestT) { bestT = traf.t; best = traf; bestOk = ok; bestD = [ddx, ddy, ddz]; }
     }
     const tT = performance.now();
+    // tarcze kukieł: pole przed płytami zatrzymuje strzał (obrażenia broni do HP tarczy, zdarzenie trafienia pola)
+    if (this.walka && this.tarczeWl) {
+      const p = this.walka.promienWPola(this.kukly, ox, oy, oz, dx, dy, dz, best ? bestT : 1e6);
+      if (p && (!best || p.t < bestT)) {
+        const kl = bron.obrazenia >= 150 ? 2 : 1;
+        this.walka.trafTarcze(p.ok, p.x, p.y, p.z, bron.obrazenia, kl, bron.wybuch > 0 ? 1 : 0, -1, ox + dx * p.t, oy + dy * p.t, oz + dz * p.t, -1);
+        return { trafienie: false, tarcza: true, okretTarczy: p.ok, msPromien: tT - t0 };
+      }
+    }
     if (!best) return { trafienie: false, msPromien: tT - t0 };
     return this._trafienie(bestOk, best, bron, bestD, t0, tT);
   }

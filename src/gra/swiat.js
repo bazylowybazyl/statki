@@ -20,6 +20,9 @@ import { ustawGruboscPasa, GRUBOSC_PASA_GRY } from '../game/beltVolume.js';
 import { createAsteroidBelt } from '../3d/asteroids/asteroidBelt.js';
 import { SimClock } from '../game/simClock.js';
 
+/** Budżet klatki na odłożone okna cienia pól pasa (ms; `klatkaSwiata`). */
+export const BUDZET_CIENIA_MS = 1;
+
 /** Stan renderu nowej gry (obiekt trwały, pola przepisywane w miejscu) — nazwy pól jak gettery `RenderWorld`. */
 export function utworzStanRenderu(uklad) {
   return {
@@ -42,22 +45,33 @@ export function utworzStanRenderu(uklad) {
  * postep(tekst) — kurtyna ładowania.
  */
 export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = GRUBOSC_PASA_GRY } = {}) {
+  // czasy części startu (ms) — `stats().czasy` (`start.js`), liczby ładowania przy skali układu ×N
+  const czasy = {};
+  let tc = performance.now();
+  const odcinek = (nazwa) => { const t = performance.now(); czasy[nazwa] = Math.round(t - tc); tc = t; };
   postep('planety i Słońce…');
   window.WORLD_UNITS_PER_AU = uklad.auInWorldUnits;
   window.AU_IN_WORLD_UNITS = uklad.auInWorldUnits;
   window.initPlanets3D(uklad.planets, uklad.SUN);
+  odcinek('planetyMs');
   postep('ring „Halo” Ziemi…');
   const haloWorld = new HaloRingWorld({ planets: uklad.planets });
   const haloRings = new HaloRingGame({ world: haloWorld, quality: 'high' });
+  odcinek('ringSwiatMs');
   postep('pas asteroid (pole, cień pól, bank skał)…');
   // Pas jako POLE 3D (reguła `pas-asteroid`, „Nowa gra: pole 3D”): wysokość skał z src/game/beltVolume.js; tryb do oceny
   // użytkownika — przełącznik w grze „Pas asteroid” (`start.js` → `trybPasa`; zmiana w biegu — `ustawGruboscPasa`).
   if (Core3D.jedenSwiat === true) ustawGruboscPasa(trybPasa);
   const beltWorld = createBeltWorld({ planets: uklad.planets, sun: uklad.SUN, auToWorld: uklad.auInWorldUnits });
   beltWorld.familyPeaks();
+  odcinek('pasSzczytyMs');
   const belt = createAsteroidBelt({ world: beltWorld });
-  await beltWorld.precompute(() => {});
+  odcinek('pasObrazMs');
+  // cień pól: okno pasa głównego teraz, dalsze (Kuiper — przy skali ×10 ~46% próbek) w tle z klatki (`klatkaSwiata`)
+  await beltWorld.precompute(() => {}, { odlozOknaOd: 1 });
+  odcinek('pasCienMs');
   await Core3D.warmup.run('pas asteroid: start GPU (asteroidBelt)', () => belt.initGpu());
+  odcinek('pasGpuMs');
   postep('ring „Halo” Ziemi: budowa brył…');
   const ring = haloRings.showcaseRing('earth');
   let gotowy = !ring;
@@ -66,7 +80,8 @@ export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = G
     haloRings.update(0, stan.camera, { sun: uklad.SUN, ship: null, gameDt: 0, quality: 'high', splitScreen: false });
     await new Promise((ok) => requestAnimationFrame(() => ok()));
   }
-  return { haloWorld, haloRings, beltWorld, belt, uklad, stan, _fokus: [{ x: 0, y: 0 }, { x: 0, y: 0 }] };
+  odcinek('ringBrylyMs');
+  return { haloWorld, haloRings, beltWorld, belt, uklad, stan, czasy, cienGotowy: false, _fokus: [{ x: 0, y: 0 }, { x: 0, y: 0 }] };
 }
 
 /**
@@ -82,6 +97,9 @@ export function klatkaSwiata(sw, cam, dtGry, dtKlatki, nowMs) {
   const f = sw._fokus;
   f[0].x = cam.x; f[0].y = cam.y; f[1].x = z.ship.pos.x; f[1].y = z.ship.pos.y;
   sw.beltWorld.frame(dtKlatki, dtGry <= 0, f);
+  // odłożone okna cienia pól (Kuiper) — ~1 ms na klatkę, także w pauzie; przy ×10 ~3,6 s CPU w sumie; kolumny od kąta
+  // gracza (obraz pasa odświeża słońce skał i mapę pola — `AsteroidBelt._odswiezSwiatlo`)
+  if (!sw.cienGotowy) sw.cienGotowy = sw.beltWorld.dokonczCien(BUDZET_CIENIA_MS, z.ship.pos.x, z.ship.pos.y);
   sw.belt.prepareFrame(sw.beltWorld.time, sw.beltWorld.frameDt, z.ship, null, null);
 }
 

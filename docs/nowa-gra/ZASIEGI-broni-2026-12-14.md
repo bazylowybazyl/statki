@@ -90,3 +90,29 @@ Rakiety (`missile_rack`): ×1 — 6000 j. (lot do 9600 j., 6,6 s), ×1,5 — 900
 - AI (krok 5) — jeszcze nie strzela; ma brać `sc.walka.lot(bronOkretu(id))` — zasięg i prędkość po mnożniku (reguła `walka-3d`).
 - Obrona punktowa (Helios PD, 76 małych gniazd Atlasa) — bez celów do kroku 5; jej zasięg mnoży „Zasięg dział”.
 - Rozrzut kątowy — bez zmian (decyzja użytkownika po pomiarze).
+
+## Decyzja 2026-12-14 po locie: ×4 działa, ×3 rakiety, kierowanie ogniem
+
+Słowa użytkownika: „X4 rakiety x3”. Domyślne przełączników (`NASTAWY_GRY`) — działa ×4 (Tempest Mk II 9000 j., Yamato L
+12 000 j.), rakiety ×3 (18 000 j., lot do 28 800 j., 17,3 s), prędkość „rośnie z zasięgiem”. Karta bez zmian (balans broni
+osobno). Kierowanie ogniem (automat dział, cele wskazane, salwa rakiet w cele) — reguła `walka-3d`, § „Kierowanie ogniem”.
+
+Pomiary (Node, rdzeń, nastawy gry; `scenaAi` jak w testach — Atlas bez ruchu, Bellator z AI):
+
+| pomiar | wynik |
+|---|---|
+| dystans, który trzyma wróg z AI (Bellator, start 12 tys. j.) | ×4: 6300 j. (dystans bojowy capitalAI 6300; ×2 — ~3200) |
+| kadr kamery zablokowanej przy domyślnym zoomie (0,1875 — kadr startu 4800 j. wysokości, 1600 × 900) | wróg na 6270 j. przed dziobem — 62 px NAD górną krawędzią (poza kadrem); widać ok. ±3,1 tys. j. na północ / południe i ±4,3 tys. j. na boki |
+| celność automatu dział ×4, cel stoi, 50% zasięgu (4500 j.) | ~100% (208 strzałów) |
+| — cel stoi, 90% zasięgu (8100 j.) | 91% |
+| — cel 150 j/s w poprzek, 50% / 90% | ~100% / 82% |
+| — cel 300 j/s, 50% | ~100% |
+| rozbicie Bellatora z AI (wrak), sam automat Tempestów, bez LPM | brak wraku w 300 s (111 belek, 301 płyt — ogień rozłożony po kadłubie, Tempest za słaby na szkielet) |
+| — automat Tempestów + Yamato z LPM (cel przesuwany po kadłubie) | 144 s |
+| — obie grupy z ręki (dawny sposób, cel przesuwany) | 185 s |
+
+Strona (`gra-zrzuty.mjs --sceny kierowanie`, `.tmp/gra-kier/`, zrzuty 22a–22f): automat — 96 strzałów Atlasa w 5 s, 100
+trafień wroga, 0 w bierne kukły; Ctrl + LPM i C + LPM prawdziwymi zdarzeniami — lista [frachtowiec, Iron Skull], zdjęcie
+i ponowne wskazanie; salwa 19 wyrzutni → 2 cele (45 / 98 trafień); bez wskazanych → 1 cel (wróg z AI); bez wrogów → 0,
+napis „RAKIETY: BRAK CELÓW W ZASIĘGU”; Ctrl + R / F / S i Ctrl + kółko — akcja przeglądarki zabrana, F5 — nie; gracz stoi
+we wszystkich fazach.

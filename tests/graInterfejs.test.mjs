@@ -17,8 +17,9 @@ import { SensorSystem } from '../src/game/sensorSystem.js';
 
 const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 /** Okręt lustra (pola niesione migawką). */
-function okret(klucz, x, y, z, { gracz = false, vel = [0, 0, 0], zerw = 0, oderwane = 0, czesci = 1, dzialajacy = true } = {}) {
+function okret(klucz, x, y, z, { gracz = false, vel = [0, 0, 0], zerw = 0, oderwane = 0, czesci = 1, dzialajacy = true, tarcza = null } = {}) {
   return {
+    tarcza,
     d: { klucz, nazwa: klucz.toUpperCase(), promien: 300, obrys: { x0: -400, x1: 400, y0: -100, y1: 100 } },
     model: { bodies: [{ pos: { x, y, z }, vel: { x: vel[0], y: vel[1], z: vel[2] } }], ramaM: { R: I3, o: [0, 0, 0] } },
     sz: { n: 10, a: new Array(100) }, zerwLicz: zerw, stan: { n: 50, licz: { oderwane } }, zdalne: { czesci },
@@ -267,12 +268,25 @@ test('namierzanie: encja pod kursorem z rzutu z wysokością', () => {
   assert.equal(encjaPodKursorem(v, sw.npcs, p0.x, p0.y + 60), null, 'pod punktem płaszczyzny (poza obrysem kadłuba w kadrze) — nic');
 });
 
-test('kokpit (dane): prędkość, szkielet / płyty, wysokość i pion, broń w ręku; bez modułów napędu i walki', () => {
-  const sw = swiatZ([okret('atlas', 0, 0, 340, { gracz: true, vel: [300, 400, -50], zerw: 10, oderwane: 5, czesci: 2 })]);
+test('kokpit (dane): prędkość, kadłub = płyty, tarcza z rdzenia, wysokość i pion, broń w ręku; bez modułów napędu i walki', () => {
+  const tarcza = { val: 9000, max: 18000, stan: 2, wl: true, blokuje: () => true };
+  const sw = swiatZ([okret('atlas', 0, 0, 340, { gracz: true, vel: [300, 400, -50], zerw: 10, oderwane: 5, czesci: 2, tarcza })]);
   const d = daneKokpitu({ gracz: sw.gracz, bron: 'ciezka', kamera: 'wolna', skaner: { numer: 3 }, namiar: utworzNamiar(), radar: null,
     naped: stanNapedu(null, null), walka: stanWalki(null) });
   assert.equal(Math.hypot(d.ship.vel.x, d.ship.vel.y), 500);
-  assert.deepEqual([d.ship.hull.val, d.ship.hull.max, d.ship.shield.val, d.ship.shield.max], [90, 100, 45, 50]);
+  assert.deepEqual([d.ship.hull.val, d.ship.hull.max, d.ship.shield.val, d.ship.shield.max], [45, 50, 9000, 18000], 'kadłub = płyty, tarcza = HP pola');
+  assert.equal(sw.gracz.tarczaBlokuje, true);
+  // okręt bez tarczy (frachtowiec, wrak): pasek tarczy pusty
+  const sw2 = swiatZ([okret('frachtowiec', 0, 0, 0, { gracz: true })]);
+  const d2 = daneKokpitu({ gracz: sw2.gracz, naped: stanNapedu(null, null), walka: stanWalki(null) });
+  assert.deepEqual([d2.ship.shield.val, d2.ship.shield.max], [0, 1]);
+  // pole nie istnieje (przełącznik „Tarcze” wył. albo wrak — `wl` false) albo wyłączone / gaszone — pasek 0, choć HP się ładuje
+  for (const t of [{ ...tarcza, wl: false }, { ...tarcza, stan: 0 }, { ...tarcza, stan: 4 }]) {
+    const sw3 = swiatZ([okret('atlas', 0, 0, 0, { gracz: true, tarcza: t })]);
+    const d3 = daneKokpitu({ gracz: sw3.gracz, naped: stanNapedu(null, null), walka: stanWalki(null) });
+    assert.deepEqual([d3.ship.shield.val, d3.ship.shield.max], [0, 18000], `stan ${t.stan}, wl ${t.wl}`);
+    assert.equal(sw3.gracz.tarczaBlokuje, false);
+  }
   assert.equal(d.env.scanSerial, 3);
   assert.equal(d.env.weaponHud.special.wReku, true); assert.equal(d.env.weaponHud.main.wReku, false);
   assert.equal(d.linia.wys, '+340'); assert.equal(d.linia.pion, 'PION −50 J/S'); assert.equal(d.linia.kamera, 'KAMERA WOLNA');

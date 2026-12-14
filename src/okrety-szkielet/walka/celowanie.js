@@ -17,6 +17,16 @@ export const LINIA_OGNIA = Object.freeze({ krok: 3, zapas: 1, odLufy: 2 });
  * (punkt celowania względem strzelca, czas lotu). maxT — górna granica czasu [s].
  */
 export function wyprzedzenie(px, py, pz, vx, vy, vz, s, out, maxT = 3) {
+  _wp[0] = px; _wp[1] = py; _wp[2] = pz; _wp[3] = vx; _wp[4] = vy; _wp[5] = vz; _wp[6] = s;
+  return wyprzedzenieT(_wp, out, maxT);
+}
+const _wp = new Float64Array(7);
+/**
+ * `wyprzedzenie` z wejściem w tablicy E = [px, py, pz, vx, vy, vz, s] — gorące pętle (bez liczb w argumentach). `maxT`
+ * podawany zawsze: TurboFan nie wkleja funkcji z parametrem domyślnym, a wywołanie niewklejone pakowało liczby (pętla wież).
+ */
+export function wyprzedzenieT(E, out, maxT) {
+  const px = E[0], py = E[1], pz = E[2], vx = E[3], vy = E[4], vz = E[5], s = E[6];
   const a = vx * vx + vy * vy + vz * vz - s * s, b = 2 * (px * vx + py * vy + pz * vz), c = px * px + py * py + pz * pz;
   let t = -1;
   if (Math.abs(a) < 1e-9) { if (Math.abs(b) > 1e-9) t = -c / b; }
@@ -38,7 +48,18 @@ export function wyprzedzenie(px, py, pz, vx, vy, vz, s, out, maxT = 3) {
  * −Infinity) wolna, punkt między spodem a górą (± zapas) — kadłub.
  */
 export function liniaPrzezKadlub(M, ax, ay, az, bx, by, bz, krok = LINIA_OGNIA.krok, zapas = LINIA_OGNIA.zapas, odLufy = LINIA_OGNIA.odLufy) {
-  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  _la[0] = ax; _la[1] = ay; _la[2] = az; _lb[0] = bx; _lb[1] = by; _lb[2] = bz;
+  return liniaOgniaZajeta(M, _la, _lb, krok, zapas, odLufy);
+}
+const _la = new Float64Array(3), _lb = new Float64Array(3);
+
+/**
+ * `liniaPrzezKadlub` z punktami w tablicach A, B (rama P0) — dla gorących pętli: liczby nie idą argumentami (wywołanie
+ * niewklejone przez kompilator pakuje każdy argument-liczbę na stercie).
+ */
+export function liniaOgniaZajeta(M, A, B, krok = LINIA_OGNIA.krok, zapas = LINIA_OGNIA.zapas, odLufy = LINIA_OGNIA.odLufy) {
+  const ax = A[0], ay = A[1], az = A[2];
+  const dx = B[0] - ax, dy = B[1] - ay, dz = B[2] - az;
   const L = Math.sqrt(dx * dx + dy * dy + dz * dz);
   if (L < 1e-6) return false;
   let t0 = Math.min(1, odLufy / L), t1 = 1;

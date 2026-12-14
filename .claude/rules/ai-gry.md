@@ -7,6 +7,7 @@ paths:
   - "tests/aiGry.test.mjs"
   - "tests/aiGryAlokacje.test.mjs"
   - "tests/helpers/aiScena.mjs"
+  - "tests/aiOdwrot.test.mjs"
 ---
 
 # Nowa gra: AI okrętów — przeciwnik lata i strzela (krok 5 planu)
@@ -18,8 +19,9 @@ paths:
 
 - Wrogi okręt LATA tym samym modelem lotu co Atlas (stery, nie teleport), podchodzi na dystans bojowy, trzyma go na
   kotwiczonym namiarze z zygzakiem, ustawia się dziobem albo burtą według swoich wież, wisi 60 j. nad celem (gracz w górę
-  albo w dół — idzie za nim w pionie), omija inne okręty i kule planet (strefa: kula z atmosferą albo płyta ringu + 700 j.), walczy, aż stanie się wrakiem (odwrót
-  wyłączony — niżej), strzela seriami
+  albo w dół — idzie za nim w pionie), omija inne okręty i kule planet (strefa: kula z atmosferą albo płyta ringu + 700 j.),
+  przy słabej tarczy ODCHODZI NA ODBUDOWĘ i wraca (sekcja „Odwrót na odbudowę tarczy” niżej; bez tarczy walczy, aż stanie
+  się wrakiem), strzela seriami
   z przerwami (Tempesty, baterie, rakiety od 1,2 km, obrona punktowa z bliska), traci wieże z płytami. Rozbity (próg wraku
   `ocenRozbicie`) milknie i DRYFUJE z pędem. Gracz w skoku / hipercruise'ie jest dla AI niewidoczny i nietrafialny; po 3 s
   pamięci okręt odpuszcza i staje.
@@ -52,8 +54,8 @@ paths:
 - `ai/mozg.js` — DECYZJE capitalAI (`engageTarget` mózgu pancernika bez szyku) przez CZYSTĄ warstwę decyzji
   `src/ai/capitalAiTuning.js`: osobowość (`AI_PERSONALITIES`), dystans bojowy (`resolveCapitalIdealRange` — mediana
   skutecznych zasięgów broni `main` z wież modelu × osobowość, podłoga z promieni), pasmo trzymania (`resolveHoldRange`,
-  z obiektem wyniku `out`), presja i odwrót (`updateCombatPressure` z kondycją kadłuba do progu wraku — WYŁĄCZONE nastawą
-  `AI_OKRETOW.odwrot`: bez tarcz okręt w odwrocie nie wraca i milknie; włączyć z tarczami), punkt na kotwiczonym
+  z obiektem wyniku `out`), presja i odwrót (`updateCombatPressure` z tarczą okrętu — sekcja „Odwrót na odbudowę
+  tarczy”), punkt na kotwiczonym
   namiarze (kotwica 6 s, zygzak `AI_OKRETOW.zygzak`), prędkość punktu = prędkość celu poza pasmem trzymania. Samego
   `capitalAI.js` rdzeń nie importuje (69 × `window`, klej starej gry) — algorytm `engageTarget` jest przepisany na „świat AI”
   (adapter `npc` z okrętu sceny); nowe zachowanie mózgu = najpierw `capitalAiTuning.js` (czysty), potem `mozg.js`.
@@ -68,8 +70,9 @@ paths:
     `W.tylkoWZasiegu`; liczony w KAŻDEJ decyzji (`zasiegiWiez`: największy w grupie → spust grupy i wzrok, mediana
     skutecznych zasięgów dział i baterii × osobowość → `npc.engageRange` → `resolveCapitalIdealRange`). Ani `B.zasieg`
     (karta, ×1 — mnożnik zmienia lot, nie rekord broni), ani karta gry (`MASTER_WEAPONS`). Rdzeń bez rozkazu `nastawyWalki`
-    strzela ×1; gra wysyła nastawy gry (działa ×2, rakiety ×1,5) przy starcie i po resecie — dystans bojowy Bellatora
-    rośnie wtedy z ~1,9 do ~3,2 tys. j.
+    strzela ×1; gra wysyła nastawy gry (działa ×4, rakiety ×3 — decyzja użytkownika 12-14) przy starcie i po resecie — dystans
+    bojowy Bellatora rośnie wtedy z ~1,9 tys. j. (×1) do ~3,2 tys. j. (×2) i ~6,3 tys. j. (×4; wzrok 1,3 × zasięg rakiet
+    = 23,4 tys. j.).
   - OGIEŃ: cel wież = punkt na kadłubie celu w JEGO ramie M (środkowa część kadłuba) + błąd celności × odległość (nowy co
     serię — cała seria z tą samą poprawką); wyprzedzenie liczy wieża (`walka.js`). Spust grupy, gdy cel w zasięgu grupy;
     seria / przerwa z agresji; rakiety od `rakietyOd` (1,2 km) i nie przy ostrożnym. Wieża NPC strzela tylko na cel w swoim
@@ -101,9 +104,30 @@ paths:
   kolejno: punkt zamiaru w strefie → na brzeg, prędkość punktu bez składowej w głąb; zamiar za kulą → punkt objazdu
   400 j. za brzegiem po stronie najbliższego punktu odcinka, cel za środkiem kuli — strona z pamięci okrętu; potem
   odpychanie z BEZWZGLĘDNEJ głębokości w strefie (/ 700 j., najwyżej × 2 limitu bojowego) liczonej z drogą hamowania
-  przy ruchu ku kuli, ze składową styczną), odwrót (wył.), pilot, poziomy
+  przy ruchu ku kuli, ze składową styczną), odwrót (`odwrot`, `odwrotKadlub`, `odwrotZapas`, `odwrotWzrok`), pilot, poziomy
   celności i agresji. Prędkości i przyspieszenia lotu — tylko z tabeli lotu kadłuba (nie tutaj).
 - DETERMINIZM: losowość mózgu z `prng` okrętu (ziarno z id); dwa przebiegi z tym samym ziarnem — bit w bit (test).
+
+## Odwrót na odbudowę tarczy (decyzja użytkownika 2026-12-14: „tak ma się wycofywać na odbudowę tarczy”)
+
+- Mózg podaje warstwie decyzji `npc.shield` = tarcza rdzenia (`ok.tarcza`: `val`, `max` — reguła `tarcze`, § „Nowa gra:
+  tarcze 3D”) TYLKO przy włączonych tarczach sceny (`sc.tarczeWl`); bez tarczy (przełącznik „Tarcze” wył., model bez
+  tarczy) `null` — odwrotu nie ma, okręt walczy do wraku. `updateCombatPressure` z HISTEREZĄ osobowości: odejście poniżej
+  `backoffShield`, powrót od `recoverShield` (agresja niska — ostrożny 45% → 85%, zwykła — 30% → 70%, wysoka — 15% → 50%).
+  PRÓG KADŁUBA WYŁĄCZONY (`AI_OKRETOW.odwrotKadlub` false — osobowość z `backoffHull` 0, `bezKadluba`): kadłub się nie
+  odbudowuje, odwrót z kadłuba nie miałby warunku powrotu (dawny powód wyłączenia odwrotu).
+- DYSTANS ODWROTU: większe z (dystans bojowy × `backoffRangeMul`, (zasięg dział i baterii CELU po nastawach —
+  `zasiegDzialCelu`, rakiety pominięte — + promienie) × `odwrotZapas` 1,15) — okręt wychodzi poza zasięg ognia celu.
+  W odwrocie WIDZI cel do dystansu ÷ `odwrotWzrok` (0,85) — przy ×4 zasięg dział Atlasa (12 tys. j.) przekracza zwykły
+  wzrok; bez tego zgubiłby cel i nie wrócił. Dalej niż dystans odwrotu nie leci (najdalej ~1,0 × dystans).
+- LOT W ODWROCIE: póki okręt jest bliżej niż 0,9 × dystans odwrotu — dziób w kierunku lotu (`Z.face = NaN`) i dopalacz;
+  na dystansie — kurs bojowy (strzela, jeśli cel w zasięgu jego broni). Cofanie dziobem do wroga (dawne `backFace`)
+  szło ~250 j./s i przy ×4 nie wychodziło z zasięgu ognia przed odbudową. Strefy kul planet i separacja działają jak
+  w walce (zamiar odwrotu idzie przez `separacja`).
+- Tryb `ODWROT` w migawce AI (`ok.aiStan.tryb`, „odwrót” w `__gra.ai.stan()`); wrak przerywa wszystko (`WRAK`, nie wraca).
+- Liczby (Node, zasięgi ×4 / ×2, Bellator zwykły, gracz bierny, tarcza zbita do 10%): odejście po 0,08 s, poza zasięgiem
+  dział Atlasa po ~9,7 s, najdalej ~15,4 tys. j., powrót przy 70% po ~18,8 s, znów w walce po ~31 s — pomiary i strona:
+  `docs/nowa-gra/TARCZE-3d-2026-12-14.md` § „Odwrót AI”.
 
 ## Strona (`src/gra/ai/`)
 
@@ -115,12 +139,15 @@ paths:
 
 ## Jak sprawdzić
 
+- `node --test tests/aiOdwrot.test.mjs` — odwrót przy ×4 (odejście, wyjście z zasięgu dział gracza, powrót przy progu,
+  jeden cykl, liczby w `t.diagnostic`), histereza, brak odwrotu bez tarcz i przy niskim kadłubie, koniec odwrotu po
+  wyłączeniu tarcz, wrak nie wraca, kula planety na drodze odwrotu.
 - `node --test tests/aiGry.test.mjs tests/aiGryAlokacje.test.mjs` — stery z zamiaru, kurs bojowy z wież, dolot i dystans
   (6 km → dystans bojowy ±20%, 60 j. nad celem, trafienia, gracz traci belki i płyty), cel w ruchu i 400 j. wyżej, wrak
   (0 strzałów, dryf), determinizm, usunięcie celu i reset (strony, przełącznik kukieł, F1), gracz-duch, migawka do lustra,
   czyste pomocniki strony; alokacje mózgu i sterów (osobny plik — własny proces).
 - Strona: `node scripts/webgpu/gra-zrzuty.mjs --sceny aiPojedynek,aiOgien,aiTrzech,aiWysokosc --out .tmp/gra-krok5`
-  (`--limitWraku` s — scena ognia gracza do wraku).
+  (`--limitWraku` s — scena ognia gracza do wraku); odwrót: `--sceny aiOdwrot --out .tmp/odwrot` (zrzuty 38*).
 
 ## Znane braki i długi
 

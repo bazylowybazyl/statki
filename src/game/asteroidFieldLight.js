@@ -57,6 +57,7 @@ export const FIELD_LIGHT_CONFIG = Object.freeze({
 });
 
 const TWO_PI = Math.PI * 2;
+const teraz = () => ((typeof performance !== 'undefined') ? performance.now() : Date.now());
 
 export class FieldSunOcclusion {
   /**
@@ -80,7 +81,13 @@ export class FieldSunOcclusion {
     }
     this._sectors = new Map();
     this._tick = 0;
-    this.stats = { sectorsBuilt: 0, samples: 0, buildMs: 0 };
+    // Okna liczone przy budowie sektora (`precomputeAll` z `odlozOknaOd` — dalsze okna dochodzą w tle, `krokOdlozonych`)
+    this._oknaDo = Infinity;
+    this._odl = null;
+    this._odlW0 = 0;
+    this._kolejnosc = null;
+    this.wersjaSwiatla = 0;
+    this.stats = { sectorsBuilt: 0, samples: 0, buildMs: 0, deferredSamples: 0, deferredMs: 0 };
   }
 
   /** Okna radialne: zasięg pasów + miękka krawędź + odbudowa (4 długości). */
@@ -137,7 +144,8 @@ export class FieldSunOcclusion {
       const cy = Math.sin(theta);
       let tau = 0;
       let prevR = null;
-      for (const w of this.windows) {
+      for (let wi = 0; wi < this.windows.length && wi < this._oknaDo; wi++) {
+        const w = this.windows[wi];
         // Między oknami σ = 0: tylko odbudowa światła.
         if (prevR !== null) tau *= Math.exp(-(w.r0 - prevR) / c.recovery);
         for (let i = 0; i < w.rows; i++) {
@@ -204,9 +212,13 @@ export class FieldSunOcclusion {
    * cache — potem żadnego liczenia w trakcie lotu. Oddaje wątek co ~sliceMs,
    * żeby strona żyła i pokazywała postęp.
    */
-  async precomputeAll({ onProgress = null, sliceMs = 40 } = {}) {
+  async precomputeAll({ onProgress = null, sliceMs = 40, odlozOknaOd = 0 } = {}) {
     const t0 = (typeof performance !== 'undefined') ? performance.now() : 0;
     this.config.maxSectors = Infinity;
+    // ODŁOŻONE OKNA (nowa gra, skala układu ×10 — Kuiper to ~46% próbek ekranu ładowania): okna od `odlozOknaOd` dalej
+    // zostają T = 1 i liczą się w tle (`krokOdlozonych`, w miejscu — sektory dzieli obraz). 0 — wszystko teraz (jak dotąd).
+    const odloz = odlozOknaOd >= 1 && odlozOknaOd < this.windows.length;
+    if (odloz) this._oknaDo = odlozOknaOd;
     let sliceStart = t0;
     for (let s = 0; s < this.sectorCount; s++) {
       this._sector(s);
@@ -217,10 +229,136 @@ export class FieldSunOcclusion {
         sliceStart = (typeof performance !== 'undefined') ? performance.now() : 0;
       }
     }
+    this._oknaDo = Infinity;
+    if (odloz) {
+      // kolumny w kolejności od kąta gracza (`krokOdlozonych(…, gx, gy)`); `wersjaSwiatla` = liczba gotowych kolumn,
+      // `_kolejnosc[k]` — k-ta gotowa kolumna (obraz pyta `zmianySwiatla`, czy dotyczą jego kadru)
+      this._odl = { w0: odlozOknaOd, w: odlozOknaOd, col: -1, i: 0, tau: 0, cx: 0, cy: 0, nast: 0, zrobione: new Uint8Array(this.columns) };
+      this._odlW0 = odlozOknaOd;
+      this._kolejnosc = new Int32Array(this.columns);
+      this.wersjaSwiatla = 0;
+    }
     if (onProgress) onProgress(1);
     this.precomputed = true;
     this.stats.precomputeMs = ((typeof performance !== 'undefined') ? performance.now() : 0) - t0;
     return this;
+  }
+
+  /** Czy zostały okna odłożone przez `precomputeAll({ odlozOknaOd })`. */
+  get deferredPending() { return this._odl !== null; }
+
+  /** Kolumna kąta punktu świata (x, y) wokół słońca. */
+  _kolumnaPunktu(x, y) {
+    const c = Math.floor((Math.atan2(y - this.sunY, x - this.sunX) + Math.PI) / this.dTheta);
+    return c < 0 ? 0 : c >= this.columns ? this.columns - 1 : c;
+  }
+
+  /** Następna niegotowa kolumna: najbliższa kątem punktu (gx, gy) — gracza; bez punktu po kolei. */
+  _nastepnaKolumna(st, gx, gy) {
+    const n = this.columns, z = st.zrobione;
+    if (Number.isFinite(gx) && Number.isFinite(gy)) {
+      const c0 = this._kolumnaPunktu(gx, gy);
+      for (let d = 0; d <= n >> 1; d++) {
+        const a = (c0 + d) % n, b = (c0 - d + n) % n;
+        if (!z[a]) return a;
+        if (!z[b]) return b;
+      }
+    }
+    while (st.nast < n && z[st.nast]) st.nast++;
+    return st.nast < n ? st.nast : -1;
+  }
+
+  /**
+   * Odłożone okna w tle (klatka gry): kawałki po 128 wierszy jednej kolumny, co najmniej jeden na wywołanie, zegar
+   * sprawdzany PO kawałku (zasada pętli w budżecie — AGENTS.md). Kolumny od KĄTA GRACZA (gx, gy — świat gry; bez
+   * punktu po kolei): następna kolumna = najbliższa niegotowa kątem bieżącego miejsca gracza, więc kolumny pod graczem
+   * są gotowe w kilka klatek także po skoku. τ na początku okna z zapisanej transmitancji poprzedniego okna ×
+   * odbudowa przez przerwę (jak `recomputeRect`; między pasem a Kuiperem exp(−38) przy ×1 — wynik jak liczony od razu).
+   * Gotowa kolumna podnosi `wersjaSwiatla` — obraz odświeża słońce wczytanych skał i mapę pola (`zmianySwiatla`).
+   * Zwraca true, gdy nic nie zostało.
+   */
+  krokOdlozonych(budzetMs = 1, zegar = teraz, gx = NaN, gy = NaN) {
+    const st = this._odl;
+    if (!st) return true;
+    const c = this.config;
+    const cols = c.sectorColumns;
+    const rows = this.rows;
+    const decayPerStep = Math.exp(-c.dr / c.recovery);
+    const t0 = zegar();
+    let n = 0;
+    while (n === 0 || zegar() - t0 < budzetMs) {
+      if (st.col < 0) {
+        st.col = this._nastepnaKolumna(st, gx, gy);
+        st.w = st.w0; st.i = 0;
+        if (st.col < 0) { this._odl = null; break; }
+      }
+      const w = this.windows[st.w];
+      const data = this._sector(Math.floor(st.col / cols)).data;
+      const base = (st.col % cols) * rows;
+      if (st.i === 0) {
+        const pw = this.windows[st.w - 1];
+        const prevR = pw.r0 + (pw.rows - 1) * c.dr;
+        st.tau = -Math.log(Math.max(1e-30, data[base + pw.row0 + pw.rows - 1])) * Math.exp(-(w.r0 - prevR) / c.recovery);
+        const theta = st.col * this.dTheta - Math.PI;
+        st.cx = Math.cos(theta);
+        st.cy = Math.sin(theta);
+      }
+      const koniec = Math.min(w.rows, st.i + 128);
+      let tau = st.tau;
+      for (let i = st.i; i < koniec; i++) {
+        const r = w.r0 + i * c.dr;
+        tau = tau * decayPerStep + this.extinctionAt(this.sunX + st.cx * r, this.sunY + st.cy * r) * c.dr;
+        data[base + w.row0 + i] = Math.exp(-tau);
+      }
+      this.stats.deferredSamples += koniec - st.i;
+      st.tau = tau;
+      st.i = koniec;
+      n++;
+      if (st.i >= w.rows) {
+        st.i = 0;
+        if (++st.w >= this.windows.length) {
+          st.zrobione[st.col] = 1;
+          this._kolejnosc[this.wersjaSwiatla++] = st.col;
+          st.col = -1;
+          if (this.wersjaSwiatla >= this.columns) { this._odl = null; break; }
+        }
+      }
+    }
+    this.stats.deferredMs += zegar() - t0;
+    return this._odl === null;
+  }
+
+  /**
+   * Czy kolumny dokończone w tle od wersji `seen` (`wersjaSwiatla`) dotykają prostokąta świata [x0, x1] × [y0, y1]
+   * — pas promieni okien odłożonych i kąt prostokąta (± kolumna). Obraz: słońce wczytanych skał i mapa pola od nowa.
+   */
+  zmianySwiatla(seen, x0, y0, x1, y1) {
+    const v = this.wersjaSwiatla || 0;
+    if (!(v > seen) || !this._kolejnosc) return false;
+    const px = [x0, x1, x1, x0], py = [y0, y0, y1, y1];
+    let rMax = 0;
+    for (let i = 0; i < 4; i++) { const dx = px[i] - this.sunX, dy = py[i] - this.sunY; rMax = Math.max(rMax, Math.sqrt(dx * dx + dy * dy)); }
+    const cx0 = this.sunX < x0 ? x0 - this.sunX : this.sunX > x1 ? this.sunX - x1 : 0;
+    const cy0 = this.sunY < y0 ? y0 - this.sunY : this.sunY > y1 ? this.sunY - y1 : 0;
+    const rMin = Math.sqrt(cx0 * cx0 + cy0 * cy0);
+    const wA = this.windows[this._odlW0], wB = this.windows[this.windows.length - 1];
+    if (rMax < wA.r0 || rMin > wB.r0 + (wB.rows - 1) * this.config.dr) return false;
+    if (rMin === 0) return true;
+    const aRef = Math.atan2((y0 + y1) * 0.5 - this.sunY, (x0 + x1) * 0.5 - this.sunX);
+    let a0 = Infinity, a1 = -Infinity;
+    for (let i = 0; i < 4; i++) {
+      let a = Math.atan2(py[i] - this.sunY, px[i] - this.sunX) - aRef;
+      a -= Math.round(a / TWO_PI) * TWO_PI;
+      if (a < a0) a0 = a;
+      if (a > a1) a1 = a;
+    }
+    a0 -= this.dTheta; a1 += this.dTheta;
+    for (let k = Math.max(0, seen); k < v; k++) {
+      let da = (this._kolejnosc[k] + 0.5) * this.dTheta - Math.PI - aRef;
+      da -= Math.round(da / TWO_PI) * TWO_PI;
+      if (da >= a0 && da <= a1) return true;
+    }
+    return false;
   }
 
   /**

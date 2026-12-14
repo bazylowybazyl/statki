@@ -167,7 +167,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `pociski` | Pociski, kolizje, nośnik prędkości, przebicia, IFF, ładowanie broni |
 | `efekty-broni` | Efekty broni (WeaponFx), receptury, wygląd pocisków |
 | `rakiety` | Rakiety i torpedy, salwy, Supernowa, obrona punktowa; „Niszczyciel” z wybuchem „Fala” (demo, niewpięty) |
-| `tarcze` | Tarcze: pula slotów, przebicie, wygląd |
+| `tarcze` | Tarcze: pula slotów, przebicie, wygląd; nowa gra — pole 3D dookoła okrętu (rdzeń, przebicie na CPU, obraz) |
 | `maskowanie` | Maskowanie: wygląd, efekty, wizjer |
 | `warp` | Warp gracza, TRAVEL TO, wezwania wsparcia, warp „Nurt” w Core3D |
 | `warp-efekty` | Efekty boków kadru w skoku gracza (W1 haze DIST, W2 smugi, W3 zorza): przepływ równoległy do kursu, `?warpFx=`; przylot i wylot „jak w Gwiezdnych Wojnach” (domyślnie, dawny wygląd `?warpSW=0`); niewrażliwe drobiny przylotów i odlotów NPC (bez ośrodka, `?warpDrobiny=0`); kilwater skoku gracza i lejek ze śladem (demo `warp-lejek`) |

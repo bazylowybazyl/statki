@@ -216,6 +216,8 @@ export class RockLayer {
     // Wersja wyrw pola (AsteroidBeltField.setHoles) — komórki w prostokątach zmian wczytuje się od nowa.
     this._holeVersion = this.field.holeVersion || 0;
     this._built = { x: NaN, y: NaN, zoom: NaN, version: -1, minPx: NaN };
+    // ostatni prostokąt warstwy (świat gry) — `odswiezSlonce`
+    this._kadr = [NaN, NaN, NaN, NaN];
     this.buckets = new LodBuckets({
       bank: this.bank, material: this.material, renderOrder: o.renderOrder ?? 0, renderOrderOld: o.renderOrderOld,
       name: `AsteroidBelt:rocks_${this.band.id}`, maxLod: this.maxLod, layer: o.layer ?? 0
@@ -385,6 +387,8 @@ export class RockLayer {
     if ((this.field.holeVersion || 0) !== this._holeVersion) {
       this._reloadHoles(bx0, by0, bx1, by1);
     }
+    // prostokąt warstwy (świat gry) dla `odswiezSlonce` — okna cienia pól liczone w tle (asteroidBelt.js)
+    const kb = this._kadr; kb[0] = bx0; kb[1] = by0; kb[2] = bx1; kb[3] = by1;
     const pxPerUnitNear = this.perspective ? f.focalPx / (camZ + band.zNear) : zoom;
     const budgetEnd = performance.now() + (f.budgetMs ?? 3);
     let pending = 0;
@@ -749,6 +753,24 @@ export class RockLayer {
       if (light) for (let s = 0; s < o.count; s++) o.data[s * FLOATS + 19] = this.sunTz ? this.sunTz(o.slotRock[s].x, o.slotRock[s].y, o.data[s * FLOATS + 2]) : this.sunT(o.slotRock[s].x, o.slotRock[s].y);
     }
     if (light) this._version++;
+  }
+
+  /**
+   * Cień pól policzony w tle (`FieldSunOcclusion.krokOdlozonych`, nowa gra — okna Kuipera po starcie): gdy kolumny
+   * gotowe od wersji `seen` dotykają ostatniego prostokąta warstwy, słońce wczytanych skał od nowa (instancja niesie
+   * transmitancję z chwili wczytania — jak światło przy wyrwie w `_reloadHoles`). Zwraca true, gdy odświeżyła.
+   */
+  odswiezSlonce(occ, seen) {
+    const k = this._kadr;
+    if (!(k[2] >= k[0]) || !occ.zmianySwiatla(seen, k[0], k[1], k[2], k[3])) return false;
+    for (const o of this.octaves) {
+      for (let s = 0; s < o.count; s++) {
+        const r = o.slotRock[s];
+        if (r) o.data[s * FLOATS + 19] = this.sunTz ? this.sunTz(r.x, r.y, o.data[s * FLOATS + 2]) : this.sunT(r.x, r.y);
+      }
+    }
+    this._version++;
+    return true;
   }
 
   _unloadAll(o) {

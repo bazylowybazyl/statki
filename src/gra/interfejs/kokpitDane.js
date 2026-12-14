@@ -61,18 +61,24 @@ export function stanNapedu(st, u, out = utworzStanNapedu()) {
 
 /** Stan broni po adapterze (obiekt trwały): sloty main / special / missile. */
 export function utworzStanWalki() {
-  const slot = () => ({ jest: false, nazwa: '', _src: '', gotowosc: 1, wReku: false, wieze: 0, zywe: 0, gotowe: 0, przeladowanie: 0 });
-  return { jest: false, main: slot(), special: slot(), missile: slot(), wReku: '', zasieg: NaN, celownik: null };
+  const slot = () => ({ jest: false, nazwa: '', _src: '', gotowosc: 1, wReku: false, auto: false, wieze: 0, zywe: 0, gotowe: 0, przeladowanie: 0 });
+  // kierowanie ogniem (moduł walki): cele wskazane (liczba), tryb namierzania, komunikat przy celowniku
+  return { jest: false, main: slot(), special: slot(), missile: slot(), wReku: '', zasieg: NaN, celownik: null, cele: 0, namierzanie: false, autoBezReki: false, _reka: [] };
 }
 
 /**
- * Hak walki kroku 3 (`window.__gra.walka`; null — brak) → `out` (`utworzStanWalki`). `zasieg` — zasięg grupy w ręku (j.)
- * z pola `zasieg` wpisu `grupy()`, gdy hak go poda (moduł walki: zasięg PO mnożniku — tym wieże naprawdę strzelają);
- * bez pola — NaN (nakładka nie pokazuje wtedy „poza zasięgiem”). Interfejs nie liczy zasięgu z tabeli broni.
+ * Hak walki kroku 3 (`window.__gra.walka`; null — brak) → `out` (`utworzStanWalki`). `zasieg` — zasięg grup w RĘCE (j.,
+ * największy — LPM strzela wszystkimi grupami w ręce) z pola `zasieg` wpisu `grupy()`, gdy hak go poda (moduł walki: zasięg
+ * PO mnożniku — tym wieże naprawdę strzelają); bez pola — NaN (nakładka nie pokazuje wtedy „poza zasięgiem”). `wReku` —
+ * nazwy grup w ręce („BATERIA GŁÓWNA”, „DZIAŁA + BATERIA GŁÓWNA”), `auto` slotu — grupa na automacie. Interfejs nie liczy
+ * zasięgu z tabeli broni.
  */
 export function stanWalki(h, out = utworzStanWalki()) {
-  out.jest = false; out.wReku = ''; out.zasieg = NaN; out.celownik = null;
-  for (let i = 0; i < 3; i++) { const s = out[SLOTY[i]]; s.jest = false; s.wReku = false; s.gotowosc = 1; s.wieze = s.zywe = s.gotowe = 0; s.przeladowanie = 0; }
+  out.jest = false; out.wReku = ''; out.zasieg = NaN; out.celownik = null; out.cele = 0; out.namierzanie = false; out.autoBezReki = false;
+  for (let i = 0; i < 3; i++) { const s = out[SLOTY[i]]; s.jest = false; s.wReku = false; s.auto = false; s.gotowosc = 1; s.wieze = s.zywe = s.gotowe = 0; s.przeladowanie = 0; }
+  let O = null;
+  try { O = typeof h?.obrazCelow === 'function' ? h.obrazCelow() : null; } catch { O = null; }
+  if (O) { out.cele = O.n | 0; out.namierzanie = !!O.namierzanie; }
   let grupy = null;
   try { grupy = typeof h?.grupy === 'function' ? h.grupy() : (Array.isArray(h?.grupy) ? h.grupy : null); } catch { grupy = null; }
   if (!Array.isArray(grupy)) return out;
@@ -89,7 +95,18 @@ export function stanWalki(h, out = utworzStanWalki()) {
     s.przeladowanie = Number(g.przeladowanieS) || 0;
     s.gotowosc = s.zywe > 0 ? Math.max(0, Math.min(1, s.gotowe / s.zywe)) : 0;
     s.wReku = !!(g.wRece ?? g.wReku);
-    if (s.wReku) { out.wReku = s.nazwa; const z = Number(g.zasieg); if (Number.isFinite(z) && z > 0) out.zasieg = z; }
+    s.auto = !!g.auto;
+    if (s.wReku) { const z = Number(g.zasieg); if (Number.isFinite(z) && z > 0 && !(out.zasieg >= z)) out.zasieg = z; }
+  }
+  // nazwy grup w ręce: napis składany raz na zestaw (pamięć po masce slotów — bez napisu na klatkę)
+  let m = 0;
+  for (let i = 0; i < 3; i++) if (out[SLOTY[i]].wReku) m |= 1 << i;
+  // żadna grupa w ręce, a któraś na automacie — LPM nic nie strzela (podpis celownika „AUTO”, nie broń testowa)
+  if (!m) for (let i = 0; i < 3; i++) if (out[SLOTY[i]].auto) out.autoBezReki = true;
+  if (m) {
+    let t = out._reka[m];
+    if (t === undefined) { t = ''; for (let i = 0; i < 3; i++) if (m & (1 << i)) t = t ? `${t} + ${out[SLOTY[i]].nazwa}` : out[SLOTY[i]].nazwa; out._reka[m] = t; }
+    out.wReku = t;
   }
   return out;
 }
@@ -103,8 +120,10 @@ export function daneKokpitu(we, d = utworzDaneKokpitu()) {
   const s = d.ship, sys = d.sys, env = d.env;
   if (g) {
     s.vel.x = g.vx; s.vel.y = g.vy;
-    s.hull.val = g.hull.val; s.hull.max = g.hull.max;
-    s.shield.val = g.plyty; s.shield.max = Math.max(1, g.plytyMax);
+    // pasek KADŁUBA = płyty (przypięte / wszystkie — to niszczy ostrzał), pasek TARCZY = tarcza z rdzenia (HP / max;
+    // okręt bez tarczy — pusty); szkielet (belki) zostaje w podpisie celu („SZKIELET %”)
+    s.hull.val = g.plyty; s.hull.max = Math.max(1, g.plytyMax);
+    s.shield.val = g.tarcza || 0; s.shield.max = Math.max(1, g.tarczaMax || 0);
   }
   const N = we.naped, W = we.walka;
   sys.driveModeMaxSpeed = N ? N.vMax : V_MAX_LOTU;
@@ -119,14 +138,16 @@ export function daneKokpitu(we, d = utworzDaneKokpitu()) {
   env.boostActive = !!we.dopalacz;
   // broń: grupy modułu walki (gdy są) albo broń w ręku kroku 1
   const wh = env.weaponHud;
+  d.walkaJest = !!(W && W.jest);
   for (let i = 0; i < 3; i++) {
     const typ = SLOTY[i], st = wh[typ], id = SLOT_BRONI[typ];
     const gr = W && W.jest ? W[typ] : null;
     const bron = st.weapon || (st.weapon = { name: '' });
     bron.name = gr && gr.jest ? gr.nazwa : NAZWY_BRONI[id];
     st.charge = gr && gr.jest ? gr.gotowosc : 1;
-    st.enabled = false;
+    st.enabled = !!(gr && gr.jest && gr.auto);    // znaczek AUTO slotu (kierowanie ogniem)
     st.wReku = gr && gr.jest ? gr.wReku : (!W?.jest && we.bron === id);
+    st.auto = st.enabled;
   }
   d.linia = linieKokpitu(we, d.linia);
   return d;
@@ -145,7 +166,7 @@ export function utworzDaneKokpitu() {
 
 /** Teksty odczytów spoza klastra starej gry (kurs, wysokość, pion, kamera, części, napęd). */
 export function linieKokpitu(we, o) {
-  const g = we.gracz, c = o._c || (o._c = { kurs: NaN, wys: NaN, pion: NaN, czesci: -1 });
+  const g = we.gracz, c = o._c || (o._c = { kurs: NaN, wys: NaN, pion: NaN, czesci: -1, cele: -1, nam: false });
   if (g) {
     const k = Math.round(kursNawigacyjny(g.kurs)) % 360, w = Math.round(g.wys), p = Math.round(g.vz);
     if (k !== c.kurs) { c.kurs = k; o.kurs = `KURS ${String(k).padStart(3, '0')}°`; }
@@ -159,6 +180,9 @@ export function linieKokpitu(we, o) {
   }
   o.kamera = we.kamera === 'wolna' ? 'KAMERA WOLNA' : 'KAMERA ZABLOKOWANA';
   o.naped = we.naped ? we.naped.napis : '';
+  // kierowanie ogniem: liczba celów wskazanych, tryb namierzania
+  const W = we.walka, n = W && W.jest ? W.cele : 0, nam = !!(W && W.namierzanie);
+  if (n !== c.cele || nam !== c.nam) { c.cele = n; c.nam = nam; o.cele = nam ? `NAMIERZANIE · CELE ${n}` : n ? `CELE ${n}` : ''; }
   return o;
 }
 
@@ -173,8 +197,8 @@ export function opisCelu(cel, gracz, namiar, out = {}) {
   out.kind = aff === 'hostile' ? 'hostile' : aff === 'friendly' ? 'friendly' : 'neutral';
   out.distance = gracz ? odleglosc3D(gracz, cel) : 0;
   out.dz = gracz ? Math.round((cel.z || 0) - (gracz.z || 0)) : 0;
-  out.hp = cel.hp; out.hpMax = cel.maxHp;
-  out.shield = cel.plyty; out.shieldMax = cel.plytyMax;
+  out.hp = cel.plyty; out.hpMax = Math.max(1, cel.plytyMax);
+  out.shield = cel.tarcza || 0; out.shieldMax = Math.max(1, cel.tarczaMax || 0);
   out.locked = !!namiar && namiar.cel === cel;
   return out;
 }
