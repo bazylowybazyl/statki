@@ -313,6 +313,17 @@ async function scenaAi(sc) {
     await json(`${HAK}.kamera({ tryb: 'wolna', az: 30, kat: 55, zoom: 0.13, przes: [0, 0, 0] })`); await czekaj(400); await zrzut('22b-ai-jeden-na-trzech-wolna');
     await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
     wynik.wrogowie = await wrogowieAi(); wynik.kokpit = await IFs();
+    // F1 (prawdziwy klawisz): AI wszystkich wył. → wł.; przełącznik „Kukły przy starcie: z AI” z panelu (hak rejestru) → kukły z AI
+    await klawisz('F1'); await czekaj(600);
+    wynik.poF1 = (await json(`${HAK}.ai.stan()`)).filter((o) => !o.gracz && o.ai).length;
+    await klawisz('F1'); await czekaj(600);
+    wynik.poF1x2 = (await json(`${HAK}.ai.stan()`)).filter((o) => !o.gracz && o.ai).length;
+    await json(`${HAK}.przelaczniki.ustaw('aiKukly', 'ai')`); await json(`${HAK}.reset()`); await czekaj(1500);
+    wynik.kuklyZAi = (await json(`${HAK}.ai.stan()`)).filter((o) => !o.gracz && o.ai).map((o) => `${o.model}:${o.strona}:${o.tryb}`);
+    await json(`${HAK}.przelaczniki.ustaw('aiKukly', 'bierne')`); await czekaj(400);
+    wynik.przelaczniki = (await json(`${HAK}.przelaczniki.lista()`)).filter((p) => /^ai/.test(p.id)).map((p) => `${p.id}=${p.wartosc}`);
+    if (wynik.poF1 !== 0 || wynik.poF1x2 < 3 || wynik.kuklyZAi.length !== 3) { console.log(`AI: F1 / przełącznik kukieł — ${JSON.stringify({ poF1: wynik.poF1, poF1x2: wynik.poF1x2, kukly: wynik.kuklyZAi })}`); kod = 1; }
+    console.log(`aiTrzech: F1 → ${wynik.poF1} z AI, F1 → ${wynik.poF1x2}; kukły z AI po resecie: ${wynik.kuklyZAi.join(', ')}; przełączniki ${wynik.przelaczniki.join(' ')}`);
     console.log(`aiTrzech: krok z 3 AI ${wynik.krok3.krokMs} ms (maks ${wynik.krok3.krokMaxMs}), AI ${wynik.krok3.aiMs} ms; tryby ${wynik.wrogowie.map((o) => `${o.tryb} ${o.odl}`).join(' | ')}`);
   } else if (sc === 'aiWysokosc') {
     const g0 = await graczPoz();
