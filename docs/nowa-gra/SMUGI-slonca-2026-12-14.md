@@ -6,7 +6,43 @@ Słowa użytkownika: „system cieniowania i shaftów — patrzę na słońce, p
 `src/3d/slonce/slonceWybory.js` (`POZIOMY_SMUG`, `SMUGI_TUNE`, `silaSmug`, `ksztaltSmug`), `src/3d/core3d.js`
 (`_updateSunGlare`, `_renderPost`, rozgrzewka), przełącznik `src/gra/slonce/przelaczniki.js` (`slonceSmugi`).
 
-## Runda 2 (ten sam dzień) — stan obecny
+## Runda 3 (ten sam dzień) — stan obecny
+
+Uwagi sesji prowadzącej: (1) nalot na kadłubie przy dużej tarczy — maska zgadywała z koloru, a pokład w stylizowanym świetle
+gry ma jasność dużej tarczy (~1,1 HDR); (2) jeden szeroki snop o twardych brzegach „z latarni”. Plus niezależny przegląd kodu.
+
+- ZNACZNIK TARCZY W ALFIE celu sceny (`ZNACZNIK_TARCZY` −1024, `slonceWybory.js`): tarcza nowego Słońca pisze go w alfę
+  (własny `fragmentNode` — three wymusza alfę 1 tylko w zwykłym potoku materiału, `NodeMaterial.setupDiffuseColor`,
+  „OPAQUE”), wszystko nieprzezroczyste przed nią — alfę 1. Sprawdzone, kto czyta alfę: bloom (próg mnoży teksel przez
+  alfę progu, rozmycia piszą alfę 1, „uber” bierze max(rgb) bloomu — znacznik nie przechodzi), „uber” (alfa sceny idzie na
+  kanwę — `alpha: true`, premultiplied na czarnym tle strony; „uber” przywraca alfę 1 przy alfie < 0, poza gałęzią
+  blasku), kilwater (czyta tylko rgb kopii), DIST i nakładka (własne cele). Co pisze w alfę na tle tarczy: korona —
+  addytywnie z alfą 0; dysze, pociski, atmosfera — addytywnie (One, One), dokładają kilka jednostek (przy −1024
+  widoczność ~0,99 — emitery są przezroczyste); zwykłe mieszanie (dym) — widoczność 1 − α; tło — pod tarczą (tarcza
+  rysuje się w passie ring-planet po tle, okręty w passie gry po niej, wspólna głębia). Widoczność czytają maska smug,
+  sonda zasłonięcia (próbki do 0,97 promienia, bez progów jasności) i `naDysku` blasku. Dług „sonda porównuje kolor”
+  (jasny emiter przed tarczą liczony jako tarcza, plamy jako zasłona) — zdjęty.
+- Skutek: maska przy czystej tarczy jest pełna (podgląd `x1-3-obok-podglad1`, `x10-3-obok-podglad1`), obraz wył. / mocne
+  przy czystym widoku identyczny (środkowy pas kadru: 0 pikseli różnych przy ×10). Nalot na kadłubie przy ×1 zszedł
+  (piksele kadłuba w tarczy: runda 1 → 3: 132 → 100, 139 → 55; zostaje bloom tarczy, którego smugi nie ruszają).
+  Wachlarz cienkich snopów z rundy 2 (`x10-przesuw-mocne-3`) był w większości ARTEFAKTEM maski z koloru — jasne fragmenty
+  kadłuba za wieżą czytały się jako „widoczna tarcza”; z alfą sylwetka wieży z tego kąta zasłania tarczę jednym kształtem
+  bez luk (podgląd alfy), więc zostaje jeden prawdziwy snop i wachlarz poświaty.
+- SNOP „Z LATARNI”: zanik e-krotny 0,65 pół wysokości kadru przy małej tarczy, sufit pojedynczego snopu (szczelina × 3, do 1),
+  brzeg ostry przy tarczy, rozmyty po kącie (±1,2°) od ~0,1–0,6 pół wysokości.
+- Liczby rundy 3 (5120 × 1440, wył. / mocne na zmianę, 8 rund × 5 próbek, maszyna spokojna): Słońce w kadrze —
+  `gpuComputeMs` 0,244 [0,233–0,294] / 0,293 [0,259–0,323] ms (+0,05), czas klatki 1,807 [1,773–1,851] / 1,836
+  [1,792–1,874] ms (+0,03); poza kadrem 0,216 / 0,218 ms compute. Pipeline'y synchroniczne po przełączeniach: 0 (×1 i ×10).
+  Czysty widok (3-obok, środkowy pas kadru): ×10 — 0 pikseli różnych; ×1 — 25 pikseli, wszystkie w etykiecie kokpitu
+  „KURS / KAMERA WOLNA” (DOM). Seria wyłaniania ×10: zasłonięcie 0,88 → 0,80 → 0,74 → 0,60 → 0,41 → 0,34 → 0,24 → 0,02.
+- UWAGI PRZEGLĄDU: (1) smugi liczą się POZA bramką sondy (`If(vis > 0,002)`) — własna widoczność z maski; sonda próbkuje
+  do 0,97 promienia; (2) dziura w środku tarczy — dzielnik bez podłogi 1/NR, odcinek ≥ 0,001; (3) zdjęte znacznikiem alfy
+  i bramką zasłony `naTarczy` zasłonięciem ze stanu smug; (4) stan smug po przerwie bez wygładzania (`uPar.z` z Core3D),
+  NaN / spoza [0, 1] odsiany, `atan2(0, 0)` osłonięte; (5) komentarz `AGENT:` o podzielonym ekranie przy `_renderPost`;
+  (6) testy z lustrami CPU (`widocznoscOdcinkaCpu`, `katTeksela` / `uKierunku`), smugi poza bramką sondy, stan po przerwie,
+  znacznik.
+
+## Runda 2 (ten sam dzień)
 
 Ocena rundy 1 (sesja prowadząca): duża tarcza przyjęta; do poprawy (1) zarys tarczy na zasłonach (jaśniejsze koło na
 kadłubie przed tarczą, blady łuk obrysu na ciemnej stronie Ziemi), (2) MAŁA TARCZA — przy skali ×10 (widok domyślny,
