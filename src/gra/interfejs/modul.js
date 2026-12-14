@@ -317,7 +317,7 @@ export const modulInterfejsu = {
           skaner: { numer: I.sk.numer, fala: !!I.sk.fala, wykryte: I.sk.wykryte.map((w) => ({ klucz: w.encja.klucz, odl: Math.round(w.odl) })), nakladka: I.nak.scan.count },
           namiar: { cel: I.namiar.cel?.klucz || null, id: I.namiar.cel?.id || null, martwy: !!I.namiar.cel?.dead, powod: I.namiar.ostatniPowod },
           naped: { tryb: I.naped.tryb, napis: I.naped.napis, warpState: I.naped.warpState, vMax: I.naped.vMax, zimna: I.naped.zimna, cel: I.naped.cel ? { ...I.naped.cel } : null },
-          walka: { jest: I.walka.jest, wReku: I.walka.wReku, sloty: ['main', 'special', 'missile'].map((k) => ({ slot: k, nazwa: I.walka[k].nazwa, gotowosc: +I.walka[k].gotowosc.toFixed(2), zywe: I.walka[k].zywe, wReku: I.walka[k].wReku })) },
+          walka: { jest: I.walka.jest, wReku: I.walka.wReku, zasieg: Number.isFinite(I.walka.zasieg) ? I.walka.zasieg : null, sloty: ['main', 'special', 'missile'].map((k) => ({ slot: k, nazwa: I.walka[k].nazwa, gotowosc: +I.walka[k].gotowosc.toFixed(2), zywe: I.walka[k].zywe, wReku: I.walka[k].wReku })) },
           linia: I.dane ? { ...I.dane.linia, _c: undefined } : null,
           nakladka: { ...I.nak.stat },
           pomiar: { ...I.pomiar },
@@ -341,6 +341,8 @@ export const modulInterfejsu = {
       },
       nastepny: () => modulInterfejsu.akcja('interfejs.nastepny', ctx),
       /** Rzut środka okrętu `klucz` (z wysokością) kamerą ostatniej klatki: { x, y, depth } px CSS. */
+      /** Prostokąty napisów nakładki ostatniej klatki (układ napisów — narzędzia sprawdzają, że się nie nakładają). */
+      napisy: () => I.nak.napisy(),
       rzut(klucz) {
         const e = klucz === 'gracz' ? I.sw.gracz : I.sw.npcs.find((x) => x.klucz === klucz);
         return e ? { ...rzutEncji(I.widok, e, { x: 0, y: 0, depth: 1 }) } : null;

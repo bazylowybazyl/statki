@@ -98,6 +98,17 @@ paths:
   Sprawdzenie: scena `czytelnosc` narzędzia (`21-czytelnosc-<tło>.png`: czarne niebo, jasna Ziemia, Słońce z Ziemi
   i z Merkurego; nowe Słońce z mocnym blaskiem przez hak `__gra.slonce`, gdy jest) w 1600 × 900 i 5120 × 1440.
 
+- UKŁAD NAPISÓW NAKŁADKI (zgłoszenie użytkownika 2026-12-14: podpis celownika broni i podpis celu rysowały się jeden
+  na drugim): każdy napis klatki zajmuje prostokąt (`umiesc` / `napisW` w `nakladka.js`; szerokość z liczby znaków × 0,6 em,
+  bez `measureText`), następny szuka wolnego miejsca przesunięciem o wiersz albo — etykiety ciał i małe groty — jest
+  pomijany; w poziomie napis zostaje w kadrze. Pierwszeństwo: pole celownika (krzyż i pierścień) i podpis broni NAD
+  celownikiem → podpis celu POD pierścieniem namiaru → ciała → groty przy krawędzi. Punkt celowania w pierścieniu namiaru
+  (kursor na celu) = JEDEN wiersz pod pierścieniem „BATERIA GŁÓWNA · CEL BELLATOR · 1,71 km · Δz +393” w skali celownika (≥ 11 px).
+  „POZA ZASIĘGIEM” (dopisek i barwa `KOLOR_POZA`, pierścień namiaru też) — tylko z pola `zasieg` wpisu `walka.grupy()`
+  grupy w ręku (`stanWalki` → `walka.zasieg`); bez pola nic — interfejs nie liczy zasięgu z tabeli broni. Nowy napis
+  nakładki — przez `napisW`, nie wprost `fillText`. Hak `interfejs.napisy()` (prostokąty klatki); scena `napisy` narzędzia
+  sprawdza parami brak części wspólnej (kursor na celu i obok w obu kamerach, cel przy krawędzi, cel z Marsem w linii).
+
 ## Pliki i rytm
 
 - Czyste (bez three, obrazu, DOM i okna — STRAŻNIK w `tests/graInterfejs.test.mjs` przechodzi CAŁY graf importów; znane

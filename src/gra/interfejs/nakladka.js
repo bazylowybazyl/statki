@@ -7,12 +7,18 @@
 // (punkt sceny z haka `walka.punktCelowania`, rzut `rzutNaEkran`; bez haka — nic) — krzyż, pierścień (wieże grupy
 // w ręku z modułu walki, gdy są), pod spodem broń w ręku i cel (odległość, Δz); bez ramek.
 // Cel namierzony: pierścień namiaru przy celu (`drawTargetingLockRing`) i krótki podpis; poza kadrem — grot przy krawędzi.
+// UKŁAD NAPISÓW (zgłoszenie użytkownika 2026-12-14: podpis celownika broni i podpis celu rysowały się jeden na drugim):
+// każdy napis klatki zajmuje prostokąt (`umiesc`), następny szuka wolnego miejsca przesunięciem w pionie (albo — etykiety
+// ciał — jest pomijany). Kolejność pierwszeństwa: celownik (pole krzyża i podpis NAD celownikiem), cel (podpis POD
+// pierścieniem namiaru), ciała, groty przy krawędzi. Kursor na namierzonym celu (punkt celowania w pierścieniu namiaru) —
+// JEDEN wspólny wiersz pod pierścieniem „BATERIA GŁÓWNA · CEL BELLATOR · 1,71 km · Δz +393” zamiast dwóch. Zasięg grupy
+// w ręku z haka walki (`grupy()[].zasieg`, gdy jest): cel / punkt celowania dalej — „· POZA ZASIĘGIEM”, barwa ostrzegawcza.
 // Rysunek bez alokacji na klatkę (obiekty robocze modułu); kanwa w px CSS × DPR.
 // ============================================================
 import { createScanOverlay } from '../../ui/radar/scanOverlay.js';
 import { createIffMarkers, IFF_HOSTILE, IFF_FRIENDLY, IFF_NEUTRAL, IFF_TUNE } from '../../ui/iffMarkers.js';
 import { ContactMarkers } from '../../ui/contactMarkers.js';
-import { drawWeaponReticle } from '../../ui/weaponReticle.js';
+import { drawWeaponReticle, RETICLE_RADIUS } from '../../ui/weaponReticle.js';
 import { drawTargetingLockRing } from '../../ui/targetingReticles.js';
 import { formatRadarDistance } from '../../ui/radar/radarConfig.js';
 import { opisEncji } from './encje.js';
@@ -20,6 +26,14 @@ import { NAMIAR_CIAL, punktKrawedzi } from './namiarCial.js';
 import { tekstOdleglosci } from '../naped/kule.js';
 
 const KOLOR_CELU = '#ffb648';
+/** Barwa podpisu, gdy cel / punkt celowania leży poza zasięgiem grupy w ręku. */
+const KOLOR_POZA = '#ff7a5c';
+/** Szerokość znaku Consolas / Courier New w em (z zapasem) — szerokość napisu bez `measureText` w klatce. */
+const ZNAK_EM = 0.6;
+const NAPIS_ZAPAS = 4;     // obrys po obu stronach
+const MAX_NAPISOW = 48;
+const FONTY = [];
+const font = (px) => FONTY[px] || (FONTY[px] = `600 ${px}px Consolas, "Courier New", monospace`);
 /** Barwa celu podróży (ciała namierzonego kursorem / wybranego N / B) — inna niż cel broni. */
 const KOLOR_PODROZY = '#7fe3ff';
 const NAZWA_BRONI = Object.freeze({ lekka: 'TEMPEST', ciezka: 'YAMATO L', rakieta: 'RAKIETA' });
@@ -43,14 +57,20 @@ export function utworzNakladke(kanwa) {
   const _cpx = { x: 0, y: 0 };
   // obiekty trwałe statystyk i pamięć napisów (napis budowany tylko, gdy zmieni się jego treść — bez alokacji co klatkę)
   const _celPx = { x: 0, y: 0, r: 0, krawedz: false };
-  const _napCel = { cel: null, nazwa: '', d: '', dz: NaN, txt: '' };
+  const _napCel = { cel: null, nazwa: '', d: '', dz: NaN, poza: false, txt: '' };
   const _napKraw = { d: '', txt: '' };
-  const _napTag = { bron: '', d: '', txt: '' };
   const _grot = { x: 0, y: 0, a: 0 };
   const _cialoPx = { id: '', x: 0, y: 0, r: 0, krawedz: false };
-  // etykiety ciał w tej klatce (unikanie nakładania): x, y — bufory trwałe
-  const _etX = new Float64Array(32), _etY = new Float64Array(32), _etS = new Float64Array(32);
-  let _etN = 0;
+  // UKŁAD NAPISÓW tej klatki: prostokąty zajęte (bufory trwałe) i treść (referencje napisów — narzędzia)
+  const _nx0 = new Float64Array(MAX_NAPISOW), _ny0 = new Float64Array(MAX_NAPISOW), _nx1 = new Float64Array(MAX_NAPISOW), _ny1 = new Float64Array(MAX_NAPISOW);
+  const _ntx = new Array(MAX_NAPISOW).fill('');
+  let _nN = 0;
+  const _poz = { x: 0, y: 0 };
+  // plan celownika i celu (liczony przed rysunkiem — ich napisy mają pierwszeństwo)
+  const _cw = { jest: false, x: 0, y: 0, R: 0, sc: 1, tagX: 0, tagY: 0, tagJest: false, tagKolor: '', tagFs: 11, poza: false };
+  const _cl = { naEkranie: false, x: 0, y: 0, r: 0, d: 0, wspolny: false, napX: 0, napY: 0, napJest: false, napTxt: '', napKolor: '', napFs: 11, poza: false };
+  const _napW = { bron: '', cel: null, nazwa: '', d: '', dz: NaN, poza: false, txt: '' };
+  const _napT = { bron: '', poza: false, txt: '' };
   const _ro = { scale: 1, distance: NaN, tag: '', tagColor: '', cold: false, missiles: null };
   let celBiez = null, slady = null;
   const _opis = { title: '', sub: '' };
@@ -62,7 +82,14 @@ export function utworzNakladke(kanwa) {
   let dpr = 1, W = 0, H = 0, czysta = false;
   const N = {
     kanwa, ctx, scan, iff, layout,
-    stat: { iff: 0, skan: 0, celNaEkranie: false, celPx: null, celownik: false, celownikPx: null, cialo: null, malych: 0, rysMs: 0 },
+    stat: { iff: 0, skan: 0, celNaEkranie: false, celPx: null, celownik: false, celownikPx: null, cialo: null, malych: 0, rysMs: 0,
+      wspolnyWiersz: false, pozaZasiegiem: false, napisow: 0, pominietych: 0 },
+    /** Prostokąty napisów (i pola celownika) ostatniej klatki — narzędzia (kopia; nie w klatce). */
+    napisy() {
+      const out = [];
+      for (let i = 0; i < _nN; i++) out.push({ x0: +_nx0[i].toFixed(1), y0: +_ny0[i].toFixed(1), x1: +_nx1[i].toFixed(1), y1: +_ny1[i].toFixed(1), txt: _ntx[i] });
+      return out;
+    },
     /** Rozmiar kanwy z okna (CSS px) i DPR. */
     rozmiar(w, h, d = 1) {
       dpr = Math.max(1, Math.min(2, d || 1)); W = w; H = h;
@@ -88,6 +115,10 @@ export function utworzNakladke(kanwa) {
       v.describe = opis; v.trackNo = numerSladu; v.ownLabel = wlasnyPodpis;
       const cel = s.namiar.cel;
       celBiez = cel; slady = s.tracks || null;
+      // 0. PLAN NAPISÓW: celownik, potem cel (zajmują miejsce przed etykietami ciał i grotami)
+      _nN = 0; N.stat.pominietych = 0;
+      planCelownika(s, g, v);
+      planCelu(s, cel, g, v);
       // strefa kokpitu (kopuła z linią nad nią i szyną broni): skan i kwadraty IFF jej nie zasłaniają (okręty zostawione
       // za rufą — w skoku, w hipercruise'ie — wypadałyby w kadrze pod okrętem, na kopule)
       const kp = s.kokpit || 0;
@@ -123,44 +154,146 @@ export function utworzNakladke(kanwa) {
       ContactMarkers.draw(ctx, W, H, g, s.SensorSystem, s.czas, null, null, layout);
       // 4. cel namierzony
       N.stat.celNaEkranie = false; N.stat.celPx = null;
-      if (cel && !cel.dead) rysujCel(s, cel, g, v);
+      if (cel && !cel.dead) rysujCel(s, cel);
       // 5. celownik przy kursorze
       N.stat.celownik = false;
-      if (s.pokazCelownik && s.punkt && s.mysz && s.mysz.nad) N.stat.celownik = rysujCelownik(s, g, v, cel);
+      if (_cw.jest) N.stat.celownik = rysujCelownik(s, g);
+      N.stat.napisow = _nN;
       N.stat.rysMs = performance.now() - t0;
     }
   };
 
-  function rysujCel(s, cel, g, v) {
-    v.project(cel.x, cel.y, _p, cel.z);
-    const m = 40, mk = 72;     // grot celu wewnątrz pasa znaczników krawędzi (36 px) — nie nakłada się na nie
-    const naEkranie = _p.depth > 0 && _p.x > m && _p.x < W - m && _p.y > m && _p.y < H - (s.kokpit || m);
-    const d = Math.sqrt((cel.x - g.x) ** 2 + (cel.y - g.y) ** 2 + ((cel.z || 0) - (g.z || 0)) ** 2);
-    if (naEkranie) {
+  /** Zasięg grupy w ręku z haka walki (j.; NaN — hak go nie podaje). */
+  const zasiegWRece = (s) => { const z = s.walka?.zasieg; return Number.isFinite(z) && z > 0 ? z : NaN; };
+
+  /**
+   * Plan celownika (przed rysunkiem): punkt celowania → px, pole krzyża i pierścienia zajęte, podpis broni NAD celownikiem
+   * (bez celu pod kursorem; z celem pod kursorem wiersz jest wspólny z celem — `planCelu`).
+   */
+  function planCelownika(s, g, v) {
+    _cw.jest = false; _cw.tagJest = false; _cw.poza = false;
+    if (!(s.pokazCelownik && s.punkt && s.mysz && s.mysz.nad)) return;
+    const P = s.punkt;
+    v.projectScene(P[0], P[1], P[2], _q);
+    if (!(_q.depth > 0)) return;
+    const sc = Math.max(0.8, Math.min(1.6, H / 1080)), R = RETICLE_RADIUS * sc;
+    _cw.jest = true; _cw.x = _q.x; _cw.y = _q.y; _cw.R = R; _cw.sc = sc;
+    const dx = P[0] - g.x, dy = P[1] + g.y, dz = P[2] - (g.z || 0);
+    _ro.distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const zas = zasiegWRece(s);
+    _cw.poza = !s.bronZimna && Number.isFinite(zas) && _ro.distance > zas;
+    // pole celownika: krzyż i pierścień (napisy na nie nie wchodzą); odczyty wież po prawej, gdy moduł walki je poda
+    zajmij(_q.x - R - 3, _q.y - R - 3, _q.x + R + 3, _q.y + R + 3, '◎ celownik');
+    const w = s.walka?.celownik;
+    if (w && Array.isArray(w.wieze) && w.wieze.length) zajmij(_q.x + R + 8 * sc, _q.y - 18 * sc, _q.x + R + 96 * sc, _q.y + 20 * sc, '◎ odczyt wież');
+  }
+
+  /**
+   * Plan celu namierzonego (przed rysunkiem): pierścień w kadrze → podpis POD pierścieniem; punkt celowania w pierścieniu
+   * (kursor na celu) → JEDEN wspólny wiersz z bronią w ręku; inaczej — podpis broni NAD celownikiem osobno.
+   */
+  function planCelu(s, cel, g, v) {
+    _cl.naEkranie = false; _cl.wspolny = false; _cl.napJest = false; _cl.poza = false;
+    const bron = s.walka?.wReku || NAZWA_BRONI[s.bron] || '';
+    const zas = zasiegWRece(s);
+    if (cel && !cel.dead) {
+      v.project(cel.x, cel.y, _p, cel.z);
+      const m = 40;     // grot celu wewnątrz pasa znaczników krawędzi (36 px) — nie nakłada się na nie
+      _cl.naEkranie = _p.depth > 0 && _p.x > m && _p.x < W - m && _p.y > m && _p.y < H - (s.kokpit || m);
+      _cl.d = Math.sqrt((cel.x - g.x) ** 2 + (cel.y - g.y) ** 2 + ((cel.z || 0) - (g.z || 0)) ** 2);
+      _cl.poza = !s.bronZimna && Number.isFinite(zas) && _cl.d > zas;
+    }
+    if (_cl.naEkranie) {
       const k = v.skalaPrzy(cel.x, cel.y, cel.z);
       const r = Math.max(16, Math.min(0.16 * Math.min(W, H), 0.5 * (cel.dlugosc || 200) * k + 6));
-      drawTargetingLockRing(ctx, _p.x, _p.y, r, KOLOR_CELU, 1);
-      N.stat.celNaEkranie = true;
-      _celPx.x = _p.x; _celPx.y = _p.y; _celPx.r = r; _celPx.krawedz = false; N.stat.celPx = _celPx;
-      ctx.save();
-      ctx.font = '600 11px Consolas, "Courier New", monospace';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      ctx.lineJoin = 'round'; ctx.lineWidth = OBRYS_TEKSTU_PX; ctx.strokeStyle = OBRYS_TEKSTU; ctx.fillStyle = KOLOR_CELU;
-      const ds = formatRadarDistance(d), dz = Math.round((cel.z || 0) - (g.z || 0)), Nc = _napCel;
-      if (Nc.cel !== cel || Nc.nazwa !== cel.nazwa || Nc.d !== ds || Nc.dz !== dz) {
-        Nc.cel = cel; Nc.nazwa = cel.nazwa; Nc.d = ds; Nc.dz = dz;
-        Nc.txt = `CEL · ${String(cel.nazwa || '').toUpperCase()} · ${ds} · Δz ${znak(dz)}`;
+      _cl.x = _p.x; _cl.y = _p.y; _cl.r = r;
+      const ds = formatRadarDistance(_cl.d), dz = Math.round((cel.z || 0) - (g.z || 0));
+      _cl.wspolny = _cw.jest && Math.sqrt((_cw.x - _p.x) ** 2 + (_cw.y - _p.y) ** 2) <= r + 2;
+      let txt;
+      if (_cl.wspolny) {
+        const Nw = _napW;
+        if (Nw.bron !== bron || Nw.cel !== cel || Nw.nazwa !== cel.nazwa || Nw.d !== ds || Nw.dz !== dz || Nw.poza !== _cl.poza) {
+          Nw.bron = bron; Nw.cel = cel; Nw.nazwa = cel.nazwa; Nw.d = ds; Nw.dz = dz; Nw.poza = _cl.poza;
+          Nw.txt = `${bron ? `${bron} · ` : ''}CEL ${String(cel.nazwa || '').toUpperCase()} · ${ds} · Δz ${znak(dz)}${_cl.poza ? ' · POZA ZASIĘGIEM' : ''}`;
+        }
+        txt = Nw.txt;
+      } else {
+        const Nc = _napCel;
+        if (Nc.cel !== cel || Nc.nazwa !== cel.nazwa || Nc.d !== ds || Nc.dz !== dz || Nc.poza !== _cl.poza) {
+          Nc.cel = cel; Nc.nazwa = cel.nazwa; Nc.d = ds; Nc.dz = dz; Nc.poza = _cl.poza;
+          Nc.txt = `CEL · ${String(cel.nazwa || '').toUpperCase()} · ${ds} · Δz ${znak(dz)}${_cl.poza ? ' · POZA ZASIĘGIEM' : ''}`;
+        }
+        txt = Nc.txt;
       }
-      const txt = Nc.txt;
-      ctx.strokeText(txt, _p.x, _p.y + r + 14); ctx.fillText(txt, _p.x, _p.y + r + 14);
-      ctx.restore();
+      _cl.napKolor = _cl.poza ? KOLOR_POZA : KOLOR_CELU;
+      // pod pierścieniem; przy kursorze na celu — także pod polem celownika
+      let y = _p.y + r + 19;
+      if (_cl.wspolny) y = Math.max(y, _cw.y + _cw.R + 10);
+      // wspólny wiersz w skali celownika (≥ 11 px — jak sam podpis celu), sam podpis celu — 11 px
+      const fs = _cl.wspolny ? Math.max(11, Math.round(11 * _cw.sc)) : 11;
+      const q = umiesc(txt, _p.x, y, 'center', fs, 1, 4);
+      if (q) { _cl.napJest = true; _cl.napX = q.x; _cl.napY = q.y; _cl.napTxt = txt; _cl.napFs = fs; }
+    }
+    // podpis broni nad celownikiem (bez wspólnego wiersza)
+    if (_cw.jest && !_cl.wspolny && bron) {
+      const T = _napT;
+      if (T.bron !== bron || T.poza !== _cw.poza) { T.bron = bron; T.poza = _cw.poza; T.txt = `${bron}${_cw.poza ? ' · POZA ZASIĘGIEM' : ''}`; }
+      const fs = Math.max(11, Math.round(11 * _cw.sc));
+      _cw.tagFs = fs;
+      const q = umiesc(T.txt, _cw.x, _cw.y - _cw.R - 7 * _cw.sc - fs / 2, 'center', fs, -1, 3);
+      if (q) { _cw.tagJest = true; _cw.tagX = q.x; _cw.tagY = q.y; _cw.tagKolor = _cw.poza ? KOLOR_POZA : (cel ? KOLOR_CELU : '#8fa3b0'); }
+    }
+    N.stat.wspolnyWiersz = _cl.wspolny;
+    N.stat.pozaZasiegiem = _cl.wspolny || !_cw.jest ? _cl.poza : _cw.poza;
+  }
+
+  function rysujCel(s, cel) {
+    if (_cl.naEkranie) {
+      drawTargetingLockRing(ctx, _cl.x, _cl.y, _cl.r, _cl.poza ? KOLOR_POZA : KOLOR_CELU, 1);
+      N.stat.celNaEkranie = true;
+      _celPx.x = _cl.x; _celPx.y = _cl.y; _celPx.r = _cl.r; _celPx.krawedz = false; N.stat.celPx = _celPx;
+      if (_cl.napJest) napis(_cl.napTxt, _cl.napX, _cl.napY, _cl.napKolor, 1, 'left', _cl.napFs);
       return;
     }
     // poza kadrem (albo za kamerą): grot przy krawędzi w stronę celu od środka kadru
-    const ds = formatRadarDistance(d);
+    const ds = formatRadarDistance(_cl.d);
     if (_napKraw.d !== ds) { _napKraw.d = ds; _napKraw.txt = `CEL ${ds}`; }
-    const gr = grotKrawedzi(_p.x, _p.y, _p.depth, mk, s.kokpit || 0, KOLOR_CELU, _napKraw.txt);
+    const gr = grotKrawedzi(_p.x, _p.y, _p.depth, 72, s.kokpit || 0, KOLOR_CELU, _napKraw.txt);
     _celPx.x = gr.x; _celPx.y = gr.y; _celPx.r = 0; _celPx.krawedz = true; N.stat.celPx = _celPx;
+  }
+
+  /** Prostokąt wolny od napisów tej klatki? */
+  function wolne(x0, y0, x1, y1) {
+    for (let k = 0; k < _nN; k++) if (x0 < _nx1[k] && x1 > _nx0[k] && y0 < _ny1[k] && y1 > _ny0[k]) return false;
+    return true;
+  }
+  function zajmij(x0, y0, x1, y1, txt) {
+    if (_nN >= MAX_NAPISOW) return;
+    _nx0[_nN] = x0; _ny0[_nN] = y0; _nx1[_nN] = x1; _ny1[_nN] = y1; _ntx[_nN] = txt; _nN++;
+  }
+  /**
+   * Miejsce na napis `txt` (rozmiar px) zaczepiony w (x, y — środek w pionie) z wyrównaniem `wyr`: w kadrze w poziomie,
+   * przy zajętym miejscu przesunięcie o wiersz w kierunku `kier` (+1 w dół, −1 w górę), najwyżej `krokow` razy. Zajmuje
+   * prostokąt i zwraca `_poz` (x — lewy brzeg tekstu, y — środek) albo null (brak miejsca — napis pominięty).
+   */
+  function umiesc(txt, x, y, wyr, rozmiar, kier, krokow) {
+    const w = txt.length * rozmiar * ZNAK_EM + NAPIS_ZAPAS, h = rozmiar + 4;
+    let x0 = wyr === 'left' ? x - NAPIS_ZAPAS / 2 : wyr === 'right' ? x - w + NAPIS_ZAPAS / 2 : x - w / 2;
+    if (x0 + w > W - 4) x0 = W - 4 - w;
+    if (x0 < 4) x0 = 4;
+    for (let k = 0; k <= krokow; k++) {
+      const yy = y + kier * k * (h + 1), y0 = yy - h / 2;
+      if (wolne(x0, y0, x0 + w, y0 + h)) { zajmij(x0, y0, x0 + w, y0 + h, txt); _poz.x = x0 + NAPIS_ZAPAS / 2; _poz.y = yy; return _poz; }
+    }
+    N.stat.pominietych++;
+    return null;
+  }
+  /** Napis w wolnym miejscu (`umiesc`) — false, gdy miejsca nie ma (napis pominięty). */
+  function napisW(txt, x, y, kolor, alfa, wyr, rozmiar, kier, krokow) {
+    const q = umiesc(txt, x, y, wyr, rozmiar, kier, krokow);
+    if (!q) return false;
+    napis(txt, q.x, q.y, kolor, alfa, 'left', rozmiar);
+    return true;
   }
 
   /** Przycięcie do kadru bez strefy kokpitu (kopuła, linia nad nią, szyna broni) i prostokątów paneli `strefy`. */
@@ -185,14 +318,9 @@ export function utworzNakladke(kanwa) {
     ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = OBRYS_TEKSTU; ctx.stroke();
     ctx.fillStyle = kolor; ctx.fill();
     ctx.restore();
-    ctx.save();
-    ctx.font = '600 11px Consolas, "Courier New", monospace';
-    ctx.textAlign = Math.cos(a) > 0.3 ? 'right' : Math.cos(a) < -0.3 ? 'left' : 'center';
-    ctx.textBaseline = 'middle';
+    const wyr = Math.cos(a) > 0.3 ? 'right' : Math.cos(a) < -0.3 ? 'left' : 'center';
     const lx = x - Math.cos(a) * 22, ly = y - Math.sin(a) * 22;
-    ctx.lineJoin = 'round'; ctx.lineWidth = OBRYS_TEKSTU_PX; ctx.strokeStyle = OBRYS_TEKSTU; ctx.strokeText(txt, lx, ly);
-    ctx.fillStyle = kolor; ctx.fillText(txt, lx, ly);
-    ctx.restore();
+    napisW(txt, lx, ly, kolor, 1, wyr, 11, ly < H / 2 ? 1 : -1, 3);
     return _grot;
   }
 
@@ -209,7 +337,7 @@ export function utworzNakladke(kanwa) {
   /** Napis z pełnym ciemnym obrysem; `alfa` przygasza tylko wypełnienie (na jasnym tle obrys trzyma kształt liter). */
   function napis(txt, x, y, kolor, alfa, wyrownanie = 'center', rozmiar = 11) {
     ctx.save();
-    ctx.font = `600 ${rozmiar}px Consolas, "Courier New", monospace`;
+    ctx.font = font(rozmiar);
     ctx.textAlign = wyrownanie; ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round'; ctx.lineWidth = OBRYS_TEKSTU_PX; ctx.strokeStyle = OBRYS_TEKSTU; ctx.strokeText(txt, x, y);
     ctx.globalAlpha = alfa;
@@ -246,17 +374,6 @@ export function utworzNakladke(kanwa) {
     ctx.restore();
   }
 
-  /**
-   * Etykieta w miejscu wolnym od wcześniejszych etykiet tej klatki (inaczej — bez napisu). (x, y) — środek napisu,
-   * `szer` — szerokość (10 px Consolas ≈ 6 px na znak).
-   */
-  function etykietaWolna(x, y, szer) {
-    for (let k = 0; k < _etN; k++) if (Math.abs(_etY[k] - y) < 13 && Math.abs(_etX[k] - x) < (szer + _etS[k]) / 2 + 6) return false;
-    if (_etN < _etX.length) { _etX[_etN] = x; _etY[_etN] = y; _etS[_etN] = szer; _etN++; }
-    return true;
-  }
-  /** Środek napisu z punktu zaczepienia i wyrównania. */
-  const srodekNapisu = (x, wyr, szer) => (wyr === 'left' ? x + szer / 2 : wyr === 'right' ? x - szer / 2 : x);
 
   /** Mały grot ciała poza kadrem (przy krawędzi): kierunek, nazwa; pod kursorem — pierścień ładowania. */
   function grotMaly(r, alfa, ladunek, pod) {
@@ -272,14 +389,13 @@ export function utworzNakladke(kanwa) {
     if (pod) pierscien(k.x, k.y, 16, ladunek, 1, false);
     const c = Math.cos(k.a), lx = k.x - c * 14, ly = k.y - Math.sin(k.a) * 14;
     const wyr = c > 0.3 ? 'right' : c < -0.3 ? 'left' : 'center';
-    const sz = 6 * r.nazwa.length;
-    if (pod || etykietaWolna(srodekNapisu(lx, wyr, sz), ly, sz)) napis(r.nazwa, lx, ly, '#cfefff', pod ? 1 : alfa, wyr, 10);
+    // zajęte miejsce: grot pod kursorem szuka miejsca obok, pozostałe — bez napisu
+    napisW(r.nazwa, lx, ly, '#cfefff', pod ? 1 : alfa, wyr, 10, ly < H / 2 ? 1 : -1, pod ? 3 : 0);
   }
 
   /** Ciała: kropki z nazwą (małe w kadrze), groty poza kadrem, ładowanie pod kursorem, oznaczony cel podróży. */
   function rysujCiala(s, C) {
     const T = NAMIAR_CIAL, nc = C.nc, mx = s.mysz?.x ?? -1e9, my = s.mysz?.y ?? -1e9;
-    _etN = 0;
     for (let i = 0; i < C.rzuty.length; i++) {
       const r = C.rzuty[i];
       if (!r.wKadrze) {
@@ -305,18 +421,17 @@ export function utworzNakladke(kanwa) {
         ctx.fillStyle = KOLOR_PODROZY;
         ctx.beginPath(); ctx.arc(r.x, r.y, 2.5, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
-        const sz = 6 * r.nazwa.length;
-        if ((T.etykiety === 'stale' || blisko) && etykietaWolna(r.x + 7 + sz / 2, r.y, sz)) napis(r.nazwa, r.x + 7, r.y, '#cfefff', blisko ? 0.95 : 0.6, 'left', 10);
+        if (T.etykiety === 'stale' || blisko) napisW(r.nazwa, r.x + 7, r.y, '#cfefff', blisko ? 0.95 : 0.6, 'left', 10, 1, 0);
       }
       if (wybrany) {
         pierscien(r.x, r.y, pr, 1, 1, true);
         const txt = napisCiala(r, lot);
-        napis(txt, r.x, r.y - pr - 16, KOLOR_PODROZY, 1);
-        if (pod && !C.podroz) napis('PPM — LEĆ', r.x, r.y + pr + 16, KOLOR_PODROZY, 0.9, 'center', 10);
+        napisW(txt, r.x, r.y - pr - 16, KOLOR_PODROZY, 1, 'center', 11, -1, 3);
+        if (pod && !C.podroz) napisW('PPM — LEĆ', r.x, r.y + pr + 16, KOLOR_PODROZY, 0.9, 'center', 10, 1, 3);
         _cialoPx.id = r.id; _cialoPx.x = r.x; _cialoPx.y = r.y; _cialoPx.r = pr; _cialoPx.krawedz = false; N.stat.cialo = _cialoPx;
       } else if (pod) {
         pierscien(r.x, r.y, pr, nc.ladunek, 1, false);
-        napis(r.nazwa, r.x, r.y - pr - 14, '#cfefff', 0.95);
+        napisW(r.nazwa, r.x, r.y - pr - 14, '#cfefff', 0.95, 'center', 11, -1, 3);
       } else if (r.id === nc.zanik && nc.zanikLadunek > 0) {
         pierscien(r.x, r.y, pr, nc.zanikLadunek, Math.min(1, nc.zanikLadunek * 1.5), false);
       }
@@ -334,27 +449,19 @@ export function utworzNakladke(kanwa) {
     }
   }
 
-  function rysujCelownik(s, g, v, cel) {
-    // punkt celowania kroku 3 (scena) → px kadru; za kamerą — bez celownika
-    const P = s.punkt;
-    v.projectScene(P[0], P[1], P[2], _q);
-    if (!(_q.depth > 0)) return false;
-    const mx = _q.x, my = _q.y;
-    _ro.scale = Math.max(0.8, Math.min(1.6, H / 1080));
-    const dx = P[0] - g.x, dy = P[1] + g.y, dz = P[2] - (g.z || 0);
-    _ro.distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  /** Celownik w punkcie celowania z planu (`planCelownika`); podpis broni — osobno (`planCelu`, układ napisów). */
+  function rysujCelownik(s, g) {
+    const mx = _cw.x, my = _cw.y;
+    _ro.scale = _cw.sc;
     _ro.cold = !!s.bronZimna;
     // wieże grupy w ręku: moduł walki może podać `celownik = { wieze: [{ state, progress, left }] }` (krok 3 dziś nie podaje)
     const w = s.walka?.celownik;
     let n = 0;
     _ring.length = 0;
     if (w && Array.isArray(w.wieze)) { for (let i = 0; i < w.wieze.length; i++) _ring.push(w.wieze[i]); n = _ring.length; }
-    const bron = s.walka?.wReku || NAZWA_BRONI[s.bron] || '';
-    const ds = cel ? formatRadarDistance(Math.sqrt((cel.x - g.x) ** 2 + (cel.y - g.y) ** 2 + ((cel.z || 0) - (g.z || 0)) ** 2)) : '';
-    if (_napTag.bron !== bron || _napTag.d !== ds) { _napTag.bron = bron; _napTag.d = ds; _napTag.txt = ds ? `${bron} · CEL ${ds}` : bron; }
-    _ro.tag = _napTag.txt;
-    _ro.tagColor = cel ? KOLOR_CELU : '';
+    _ro.tag = '';
     drawWeaponReticle(ctx, mx, my, _ring, n, _ro);
+    if (_cw.tagJest) napis(_napT.txt, _cw.tagX, _cw.tagY, _cw.tagKolor, 1, 'left', _cw.tagFs);
     N.stat.celownikPx = _cpx; _cpx.x = mx; _cpx.y = my;
     return true;
   }
