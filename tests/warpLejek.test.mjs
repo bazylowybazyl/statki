@@ -1,0 +1,120 @@
+// Lejek kilwatera (demo `dema/warp-lejek.html`, decyzja użytkownika 2026-12-14 „Lejek ze śladem”): ślad toru (historia
+// w Float64Array, próbkowanie po długości łuku, łuk wokół kuli), promień przekroju = klin wzoru (obrys z góry = tafla),
+// WGSL materiału w Node (bez GPU) — ten sam wzór pola co tafla, test głębi, refrakcja w osiach ekranu.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three/webgpu';
+import { SladToru, LEJEK, LEJEK_KADLUB_PRZED, promienLejka, odleglosciPierscieni, kameraWLejku } from '../src/3d/warp/kilwater/lejekSlad.js';
+import { createLejekMesh, geometriaLejka, UL } from '../src/3d/warp/kilwater/lejekTSL.js';
+
+test('ślad: prosta — punkty za głową po drodze, przed dziobem kursem, za historią prostą wstecz', () => {
+  const s = new SladToru(64);
+  s.minKrok = 10;
+  for (let x = 0; x <= 1000; x += 25) s.zapisz(1e6 + x, 5e6, 300, 1, 0, 0);   // duże liczby świata, wysokość 300
+  const odl = new Float64Array([-50, 0, 100, 999, 1500]);
+  const pos = new Float64Array(15), tan = new Float64Array(15);
+  s.probkuj(odl, 5, pos, tan);
+  const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+  assert.ok(near(pos[0], 50) && near(pos[1], 0) && near(pos[2], 0), 'przed dziobem — kursem');
+  assert.ok(near(pos[3], 0) && near(pos[4], 0), 'zero — głowa');
+  assert.ok(near(pos[6], -100), '100 za głową');
+  assert.ok(near(pos[9], -999), 'w historii');
+  assert.ok(near(pos[12], -1500), 'za historią — prosta wstecz');
+  for (let i = 0; i < 5; i++) assert.ok(near(tan[i * 3], 1, 1e-9), 'styczna = kierunek ruchu');
+  // wynik względem głowy: małe liczby (float32 w shaderze), wysokość względem głowy 0
+  for (let i = 0; i < 5; i++) assert.ok(Math.abs(pos[i * 3 + 2]) < 1e-9);
+});
+
+test('ślad: łuk wokół kuli — punkty leżą na łuku (zapas od kuli), styczne wzdłuż łuku', () => {
+  const s = new SladToru(4096);
+  s.minKrok = 50;
+  const R = 45752, cx = 6365838, cy = -6990966;   // Ziemia nowej gry (scena: y = −y gry), promień omijania
+  for (let a = -Math.PI; a <= -Math.PI / 2 + 1e-9; a += 0.002) {     // ćwierć łuku od zachodu na południe
+    const x = cx + R * Math.cos(a), y = cy + R * Math.sin(a);
+    s.zapisz(x, y, 0, -Math.sin(a), Math.cos(a), 0);                 // kierunek ruchu = d/da (cos a, sin a)
+  }
+  const N = 40, odl = new Float64Array(N);
+  odleglosciPierscieni(0, R * Math.PI / 2 * 0.95, N, odl);
+  const pos = new Float64Array(N * 3), tan = new Float64Array(N * 3);
+  s.probkuj(odl, N, pos, tan);
+  for (let i = 0; i < N; i++) {
+    const x = s.gx + pos[i * 3], y = s.gy + pos[i * 3 + 1];
+    const d = Math.hypot(x - cx, y - cy);
+    assert.ok(Math.abs(d - R) < R * 0.002, `pierścień ${i} na łuku (${d.toFixed(0)} vs ${R})`);
+    // styczna prostopadła do promienia
+    const rx = (x - cx) / d, ry = (y - cy) / d;
+    assert.ok(Math.abs(rx * tan[i * 3] + ry * tan[i * 3 + 1]) < 0.05, `styczna ${i} wzdłuż łuku`);
+  }
+});
+
+test('ślad: teleport czyści historię, droga rośnie z ruchem', () => {
+  const s = new SladToru(32);
+  s.minKrok = 1;
+  s.zapisz(0, 0, 0, 1, 0, 0);
+  s.zapisz(10, 0, 0, 1, 0, 0);
+  assert.equal(s.drogaTeraz, 10);
+  s.zapisz(1e7, 0, 0, 1, 0, 0);
+  assert.equal(s.n, 1);
+  assert.equal(s.drogaTeraz, 0);
+});
+
+test('promień lejka = ramię klina wzoru + zbocza, przez szerokość i ścieśnienie (obrys z góry = tafla)', () => {
+  // szerokość 0,5 (uWideK 2): przy rufie (sW −2) ramię 1,28 uw → 0,64 j. wzoru, + zbocza
+  const sB = 2.4 + 12.0, arm = 0.38 + sB * 0.202, sig = 0.42 + sB * 0.022;   // sW −12: za zanikiem łuku dziobowego
+  assert.ok(Math.abs(promienLejka(-12, 2, 1) - (arm + LEJEK.zbocza * sig) / 2) < 1e-12);
+  assert.ok(promienLejka(-200, 2, 1) > promienLejka(-20, 2, 1), 'rozszerza się do tyłu');
+  // przy kadłubie łuk dziobowy wzoru szerszy od ramion klina: obejmuje go (jak tafla z góry)
+  const sB0 = 2.4, klin0 = (0.38 + sB0 * 0.202 + LEJEK.zbocza * (0.42 + sB0 * 0.022)) / 2;
+  assert.ok(promienLejka(0, 2, 1) > klin0 * 1.5, 'łuk dziobowy wokół kadłuba');
+  assert.ok(promienLejka(3.75, 2, 1) < 0.7, 'czoło łuku przed dziobem — wąsko (sam klin)');
+  assert.ok(Math.abs(promienLejka(-50, 2, 10) * 10 - promienLejka(-50, 2, 1)) < 1e-12, 'ścieśnienie smugi kopu i wyjścia');
+  assert.ok(Math.abs(LEJEK_KADLUB_PRZED - 0.4625) < 1e-12, 'jak kilwaterGracza.js: HULL_AHEAD');
+});
+
+test('kamera w lejku: najbliższy pierścień i jego promień', () => {
+  const pos = new Float64Array([0, 0, 0, -1000, 0, 0, -2000, 0, 0]);
+  const rr = new Float64Array([10, 200, 400]);
+  const w = kameraWLejku(-1900, 0, 150, pos, rr, 3);
+  assert.equal(w.i, 2);
+  assert.ok(w.d < w.r);
+  assert.ok(kameraWLejku(-1000, 0, 500, pos, rr, 3).d > 200);
+});
+
+// ── WGSL w Node (bez GPU) ──────────────────────────────────────────────────────────────────────────────────────────
+const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
+const renderer = new THREE.WebGPURenderer({ canvas });
+renderer.hasFeature = () => false;
+function buildMesh(mesh) {
+  const b = renderer.backend.createNodeBuilder(mesh, renderer);
+  b.material = mesh.material;
+  b.scene = new THREE.Scene();
+  b.camera = new THREE.PerspectiveCamera();
+  b.context.material = mesh.material;
+  b.build();
+  return { vertex: b.vertexShader, fragment: b.fragmentShader };
+}
+
+test('WGSL: lejek buduje się; wierzchołki z bufora śladu, test głębi, tło z kopii z poziomem, bez nowych barw', () => {
+  const mesh = createLejekMesh(new THREE.Texture());
+  const m = mesh.material;
+  assert.equal(m.depthTest, true, 'wspólna głębia: planeta bliżej kamery zasłania lejek');
+  assert.equal(m.depthWrite, false);
+  assert.equal(m.forceSinglePass, true);
+  const s = buildMesh(mesh);
+  assert.match(s.vertex, /lejekSlad/, 'bufor śladu w wierzchołkach (stała nazwa — jeden kod na wszystkie egzemplarze)');
+  assert.match(s.fragment, /textureSampleLevel/);
+  assert.doesNotMatch(s.fragment, /textureSample\(/);
+  assert.match(s.fragment, /discard/);
+  assert.match(s.fragment, /front_facing/, 'ściany tylne tylko z wnętrza');
+  // barwy grzbietów wzoru (kopia tafli 1:1)
+  for (const c of ['0.07', '0.36', '0.88', '0.24', '0.76', '0.92', '0.98']) assert.ok(s.fragment.includes(c), `barwa wzoru ${c}`);
+  // uniformy od zer / stałe (pułapka 46)
+  assert.equal(UL.uWakeStrength.value, 0);
+  assert.equal(UL.uK.value, 0);
+});
+
+test('geometria lejka: pierścienie × (wokół + 1), trójkąty na zewnątrz', () => {
+  const g = geometriaLejka(4, 6);
+  assert.equal(g.getAttribute('position').count, 4 * 7);
+  assert.equal(g.index.count, 3 * 6 * 6);
+});

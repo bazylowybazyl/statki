@@ -551,3 +551,53 @@ Wdrożone w gałęzi `claude/warp-kilwater-wdrozenie-3bb29e` (opis zasad: reguł
   narzędzie `scripts/webgpu/warp-kilwater-gra.mjs`, arkusze `scripts/webgpu/warp-kilwater-arkusz.py`.
 
 <!-- POMIAR-ETAP-A -->
+
+## 11. Lejek ze śladem — demo etapu 1 (2026-12-14)
+
+Decyzja użytkownika 2026-12-14 („Lejek ze śladem”): kilwater ma być BRYŁĄ — przezroczystym lejkiem refrakcji wokół toru
+lotu — a jego ślad ma iść po prawdziwym, wygiętym torze (skok omija kule planet), z końcem zakotwiczonym w ośrodku. Najpierw
+demo na silniku nowej gry do oceny użytkownika, potem gra. Wygląd (wzór fal, barwy, siła) jest ustalony — zmienia się tylko
+geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285cd5`), niescalona.
+
+- **Strona:** `/dema/warp-lejek.html` (Vite gry). Przyciski: obraz „Tafla (dziś)” / „Lejek”; sceny „Skok prosty”, „Skok
+  z omijaniem planety”, „Przelot obok planety”; kamera „Zablokowana”, „Od tyłu”, „Z boku”, „Swobodna (Alt)”; „Koniec
+  śladu” (jak tafla / w miejscu kopu); pętla, pauza, „Skok od nowa”. Stery: W / S ciąg, A / D obrót (po zatrzymaniu),
+  CapsLock / 9 — skok w dziób, kółko — zoom, w swobodnej PPM obrót, ŚPM przesuw. Po wejściu od razu leci scena „Skok
+  z omijaniem planety” w pętli, obraz „Lejek”, kamera zablokowana.
+- **Świat i kamera nowej gry:** `Core3D.jedenSwiat`, kamera perspektywy `src/gra/kamera.js` (zablokowana / wolna),
+  `src/gra/swiat.js` (planety, Słońce, ring „Halo” Ziemi, pas, niebo) z ziarnem startu gry (`ZIARNO_STARTU`); świata nie
+  przesuwamy ani nie skalujemy. Obraz skoku: warp „Nurt” gry z kilwaterem etapu A (fazy, ładowanie 1 + 2 + 4, kop
+  „refrakcja do wewnątrz”, drobiny, wir 3D, osiadanie). Kadr skoku: oddalenie rigu gry (`stepCameraRigWarp`) jako oko
+  wzdłuż osi widoku (jak krok 2).
+- **Atlas:** obraz okrętu nowej gry (szkielet z płytami — `src/3d/okretySzkielet/obrazOkretow.js`, szkielet rzadki,
+  widoczność belek z workera gry). Bez fizyki workera: lustro `ScenaSzkieletu` w stanie początkowym przesuwane sztywno
+  (grupa obrazu: położenie i obrót wokół Z) — środek obrysu w punkcie toru, dziobem wzdłuż kursu (`dema/warp-lejek/okret.js`).
+  Powód: skok leci po torze sceny z prędkością do ~400 tys. j/s, a fizyka szkieletu to model lotu bojowego wokół początku;
+  prowadzenie jej po torze to teleport ramy co klatkę i dług float32 płyt daleko od początku (krok 2 go dopiero zdejmuje).
+  Brak: dysz i iskier w ruchu, drgań kadłuba.
+- **Skok po torze** (`dema/warp-lejek/skok.js`, profil prędkości gry `src/game/warpDrive.js`): ładowanie 0,8 s, kop →
+  `planWarpCruise` (napęd Atlasa Mk II, `warpTripTuneFor`), wejście smoothstep 0,9 s, gonienie 6/s, zwolnienie przy ciałach
+  (`warpFlybyFactor` w miejscu i kursie statku, podłoga 0,15), wyjście, gdy do końca toru zostaje droga rampy, rampa z pędem
+  (vEnd = 3 × 507 j/s), ślizg (× 1,5 opóźnienia), hamulec. Tor `trasa.js` kroku 2 nie jest w main — własny tor: styczna →
+  łuk w promieniu omijania (max(R + atmosfera, krawędź ringu) + 2000 j., jak krok 2) → styczna.
+  - „Skok prosty”: z miejsca startu gry (zachód od ringu Ziemi) 450 tys. j. na zachód-północny zachód;
+  - „Skok z omijaniem planety”: z 90 tys. j. na zachód od Ziemi łukiem przez południe (od strony kamery) do 94 tys. j. na
+    północny wschód — tor 229 tys. j., zakręt ~85°, cały w pasie zwolnienia przy Ziemi;
+  - „Przelot obok planety”: 640 tys. j. na wschód, 48 tys. j. na południe od środka Marsa.
+- **Moduł lejka** (`src/3d/warp/kilwater/`): `lejekSlad.js` (historia toru w Float64Array, próbkowanie po długości łuku,
+  promień przekroju), `lejekTSL.js` (rura ze 128 pierścieni × 48 odcinków liczona w wierzchołkach z bufora śladu, materiał),
+  `lejek.js` (sterownik — krok Core3D.fx po kroku tafli). Opis zasad: reguła `warp-efekty`, „Lejek ze śladem”.
+  - Pole wzoru na ściance = `evaluateSpaceSurface` tafli w (s wzdłuż toru, u w poprzek widoku); kolor i refrakcja — kopia
+    1:1 fragmentu tafli, kierunek przesunięcia w osiach ekranu.
+  - Przekrój = obrys klina z góry: ramię klina + 2,2 σ zboczy, a przy kadłubie łuk dziobowy wzoru (bez niego czubek lejka
+    był szpilką zamiast zaokrąglenia tafli wokół dziobu).
+  - Tryb „Lejek”: klin lotu i hamowania rysuje lejek, tafla zostaje dla ładowania, kopu, błysku i podniesienia osiadania.
+  - Test głębi bez zapisu (wspólna głębia jednego świata), kadłub rysowany po lejku (nie jest łamany).
+- **Zmiany we wspólnych plikach:** tylko zmiany kroku 2 przeniesione linia w linię (`git diff main...claude/nowa-gra-krok2-9886d9`
+  dla `src/3d/core3d.js` — `LAYERS_ALL_ACTIVE_JEDEN_SWIAT`, `_renderFxDistortion(off, layerOff)`; `kilwaterTSL.js` —
+  `U.uOsEkranu`; `kilwaterGracza.js` — ustawienie `uOsEkranu`; `tests/fxCore3D.test.mjs`), osobny commit. Poza tym
+  wspólne pliki bez zmian.
+- **Narzędzie:** `node scripts/webgpu/warp-lejek-demo.mjs [--tryby …] [--rozm 5120x1440]` → `.tmp/warp-lejek/`, arkusze
+  `python scripts/webgpu/warp-lejek-arkusz.py <katalog>`; test `tests/warpLejek.test.mjs`.
+
+<!-- LEJEK-WYNIKI -->

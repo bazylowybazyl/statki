@@ -21,6 +21,11 @@ paths:
   - "scripts/webgpu/warp-kilwater-gra.mjs"
   - "dema/warp-kilwater-gemini.*"
   - "dema/warp-kilwater-gemini/**"
+  - "dema/warp-lejek.*"
+  - "dema/warp-lejek/**"
+  - "scripts/webgpu/warp-lejek-demo.mjs"
+  - "scripts/webgpu/warp-lejek-arkusz.py"
+  - "tests/warpLejek.test.mjs"
 ---
 
 # Warp: efekty boków kadru (W1–W3) i przylot / wylot „jak w Gwiezdnych Wojnach”
@@ -78,6 +83,38 @@ paths:
   `python scripts/webgpu/warp-kilwater-arkusz.py <katalog>`).
 - KILWATER JEDNOSTEK (przyloty, odloty, floty NPC — partia tafli z LOD w demie, `przyloty.js`) — etap B; NPC mają dziś
   wygląd z gry (płaski wir, fale, błyski).
+
+## Lejek ze śladem (demo `dema/warp-lejek.html`, etap 1 — niewpięty w grę)
+
+- DECYZJA UŻYTKOWNIKA 2026-12-14 („Lejek ze śladem”; opis, zrzuty, koszt i pytania: `docs/WARP-KILWATER-wdrozenie.md` § 11):
+  kilwater skoku gracza jako BRYŁA — przezroczysty lejek refrakcji wokół toru lotu — a jego oś to PRAWDZIWA historia toru
+  (łuk wokół kuli planety zostaje wygięty), na wysokości okrętu, we wspólnej głębi jednego świata. WYGLĄD USTALONY (wzór
+  Gemini tafli — „nawet bym nie tonował w dół”): nowa jest tylko geometria; zmiana wzoru, stałej albo barwy — tylko na słowo
+  użytkownika, najpierw w tafli i demie `warp-kilwater-gemini`.
+- MODUŁ `src/3d/warp/kilwater/`: `lejekSlad.js` (czysty: historia toru `SladToru` w Float64Array, próbkowanie po długości
+  łuku, promień przekroju `promienLejka`), `lejekTSL.js` (siatka rury z bufora śladu `uTrail` — `uniformArray` ze stałą
+  nazwą `lejekSlad`, materiał), `lejek.js` (sterownik `LejekKilwatera`: krok Core3D.fx `order: 1` PO kroku „kilwater
+  gracza”). Fazy, kształt, narastanie i osiadanie dalej liczy sterownik tafli (automat etapu A) — lejek czyta jego
+  uniformy `U`; tryb „Lejek”: siła klina przechodzi z tafli na lejek (tafla 0; bez ładowania, kopu, błysku i podniesienia
+  osiadania — ukryta), ładowanie i kop zostają na tafli bez zmian (etap 1).
+- WZÓR NA ŚCIANCE: pole = `evaluateSpaceSurface` tafli w (s, u) — s wzdłuż toru, u = rzut promienia przekroju na kierunek
+  „w poprzek widoku” (prostopadły do osi i do kamery w przekroju; kamera w przekroju — prawa burta, kąt wokół osi). Z zewnątrz
+  lejek pokazuje klin wzoru od sylwetki do sylwetki (z góry = tafla, z boku — klin z grubością), ściany tylne tylko z kamerą
+  w lejku. Kolor i refrakcja — kopia 1:1 fragmentu tafli, kierunek przesunięcia zawsze w osiach ekranu (J⁻¹ · spadek).
+  PRZEKRÓJ = obrys klina z góry: większy z ramienia klina + 2,2 σ zboczy i łuku dziobowego wzoru (parabola wokół kadłuba,
+  gaśnie za rufą) — bez łuku czubek lejka był szpilką zamiast zaokrąglenia tafli.
+- RYSUNEK: pass `kilwater` (warstwa 14 — po kopii tła), Z TESTEM GŁĘBI bez zapisu (planeta bliżej kamery zasłania lejek),
+  kadłub rysuje pass gry po nim (nie jest łamany); początek siatki = środek kadłuba (double w `mesh.position`), bufor śladu
+  względem niego. KONIEC ŚLADU: 'wzor' (domyślny — jak tafla, koniec przyklejony do żyłek, narastanie przyjęte 12-05)
+  albo 'swiat' (droga statku od kopu po torze) — przycisk w demie, decyzja użytkownika czeka; hamowanie — osiadanie tafli.
+- DEMO: świat i kamera nowej gry (`src/gra/swiat.js`, `kamera.js`, `Core3D.jedenSwiat`), Atlas nowej gry (obraz szkieletu
+  z płytami, lustro bez kroków przesuwane sztywno po torze — `dema/warp-lejek/okret.js`), skok po torze sceny z profilem
+  prędkości `warpDrive.js` (`dema/warp-lejek/skok.js`: tory — prosty, łuk wokół Ziemi z zapasem 2000 j. jak krok 2,
+  przelot obok Marsa), warp „Nurt” gry z kilwaterem etapu A. Pozy kamery „od tyłu” / „z boku” = wolna kamera prowadzona
+  kursem (przejście smoothstep 1,2 s), Alt — swobodna. Hak `window.__demo`.
+- SPRAWDZENIE: `node --test tests/warpLejek.test.mjs` (ślad na łuku, promień = klin, WGSL w Node); zrzuty
+  `node scripts/webgpu/warp-lejek-demo.mjs [--tryby start,arkusze,pary,ladowanie,szeroko,obrot,zaslanianie,przebieg,gpu]
+  [--rozm 5120x1440]` (→ `.tmp/warp-lejek/`), arkusze `python scripts/webgpu/warp-lejek-arkusz.py <katalog>`.
 
 ## Boki kadru w skoku gracza
 
