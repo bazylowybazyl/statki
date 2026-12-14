@@ -23,7 +23,7 @@
 // Moduł bez Core3D (bez cyklu importów: Core3D → sunShadowMask → ten moduł): Core3D podaje się jako argument.
 // ============================================================
 import { Vector3, Vector4 } from 'three/webgpu';
-import { Fn, abs, acos, asin, atan, cameraWorldMatrix, clamp, cross, dot, float, length, max, positionView, renderGroup, select, sqrt, uniform, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, acos, asin, atan, cameraWorldMatrix, clamp, cross, dot, float, length, max, positionView, renderGroup, select, sqrt, uniform, vec3, vec4 } from 'three/tsl';
 
 /** Najwięcej ciał w shaderze (iloczyn po wszystkich, rozwinięty w grafie). */
 export const CIEN_CIAL_MAX = 6;
@@ -96,10 +96,12 @@ export function widocznoscSlonca3D(P) {
   const U = cienCialUniforms;
   return Fn(() => {
     const p = vec3(P).toVar();
+    const V = vec3(1.0).toVar();
+    // gałąź jednolita (uniform): przy wyłączonym cieniu pętla nie kosztuje (A/B kosztu w grze)
+    If(U.wlaczony.greaterThan(0.5), () => {
     const doS = vec3(U.slonce.xyz.sub(p)).toVar();
     const dS = float(max(length(doS), 1e-3)).toVar();
     const aS = float(asin(clamp(U.slonce.w.div(dS), 0.0, 1.0))).toVar();
-    const V = vec3(1.0).toVar();
     for (let i = 0; i < CIEN_CIAL_MAX; i++) {
       const B = U.cialo[i], A = U.atm[i];
       const doB = vec3(B.xyz.sub(p)).toVar();
@@ -117,7 +119,8 @@ export function widocznoscSlonca3D(P) {
       const t = vec3(float(1.0).sub(fS).sub(fA)).add(A.yzw.mul(fA));
       V.mulAssign(select(liczy, clamp(t, 0.0, 1.0), vec3(1.0)));
     }
-    return select(U.wlaczony.greaterThan(0.5), V, vec3(1.0));
+    });
+    return V;
   })();
 }
 

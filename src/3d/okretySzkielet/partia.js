@@ -38,7 +38,7 @@ export const OBJ_MAT = 8192;
  * przy gięciu i w locie); `chrop` — ogólny mnożnik chropowatości GLB (gładszy lakier: pancerz 0,5 → ~0,36, stal 0,48 → ~0,34).
  */
 export const PLYTY_WYGLAD = Object.freeze({
-  sila: uniform(1), chrop: uniform(0.72), normalna: uniform(0.018), faktura: uniform(0.28), brud: uniform(0.08), skalaFaktury: uniform(0.07)
+  sila: uniform(1), chrop: uniform(0.8), normalna: uniform(0.018), faktura: uniform(0.15), brud: uniform(0.05), skalaFaktury: uniform(0.07)
 });
 /** Pojemność pul: obiekty płyt wszystkich okrętów (Iron Skull ~4300, Atlas ~2150) i wektory PBR (2 na materiał GLB). */
 export const PULA_PLYT = Object.freeze({ obiekty: 131072, wektoryPbr: 8192 });

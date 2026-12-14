@@ -244,21 +244,51 @@ paths:
     objętościowy”); ośrodek dalej barwi skały;
   - soczewka warpa (`lensOn`, `WARP_RING_LENS`) i `BODY_IMAGE` — skok gracza w nowej grze to kilwater BEZ soczewki
     (warp nie rusza świata; reguła `naped-gry`);
-  - cień rzucany przez kulę planety na okręty — tylko przez mapę cienia słońca (kamera cienia wokół kadru, far 10 000 j.):
-    okręt w cieniu planety nie jest przyciemniany;
   - Słońce i dalekie ciała: far sięga za najdalszą kulę (do 10 mln j.) — przy oku daleko od celu krok głębi przy
     dalekich ciałach rośnie z D²; trasy podróży omijają Słońce o 220 tys. j. (krok 2), migotania przy przelotach nie widać
     w zrzutach kroku 2.
+- CIEŃ CIAŁ NIEBIESKICH 3D (2026-12-14; słowa użytkownika: „Planety — muszą rzucać ogromny cień, w którym statki są czarne
+  i rozświetla je własne światło”): `src/3d/slonce/cienCial.js` — ANALITYCZNA widoczność tarczy Słońca z punktu, zasłanianej
+  przez kule (planety, księżyce, małe ciała — tarcze klatki z `pushShaftDiscWorld`, do `CIEN_CIAL_MAX` 6 o największym
+  rozmiarze kątowym z oka): pole wspólne dwóch tarcz (umbra, półcień i antumbra z jednego wzoru), pierścień powietrza
+  ciała z atmosferą (min(grubość, 4 · hs) R) przepuszcza część tarczy w barwie zachodu (`barwaZachodu` z `beta` atmosfery:
+  Ziemia — pomarańcz → czerwień, Mars — chłodny błękit). Wynik vec3, iloczyn po ciałach. Ciało nie zacienia swojej
+  powierzchni (do 1,02 R) ani strony dziennej. Uniformy WZGLĘDEM OKA kamery tego renderu (grupa renderu, CPU w double) —
+  `Core3D.render()` woła `aktualizujCienCial` po `syncCamera` przy `jedenSwiat`; pozycja fragmentu = obrót kamery ×
+  `positionView`. Lustro CPU `widocznoscSloncaCpu` (te same wzory) — testy, hak `__gra.swiatlo.widocznosc`.
+  - TRYB 3D `sunVisibility()` (`sunShadowMask.js`): `start.js` woła `ustawTrybCieniCial3D(true)` zaraz po `Core3D.init`,
+    przed materiałami — tryb czyta się przy BUDOWIE węzłów (wywołanie funkcji), więc materiały, które już ją wołają (księżyce,
+    pas, małe ciała…), dostają zaćmienie bez zmian; bez wywołania (dema, inne strony) WGSL bajt w bajt jak dawniej (test).
+    Wywołania przed ustaleniem trybu są liczone — włączenie po nich ostrzega w konsoli. `sunFill` liczy się z tej widoczności
+    jak dawniej (wypełnienie 0,4 w pełnym cieniu — tylko materiały spoza okrętów).
+- ŚWIATŁO KADŁUBA (płyty, wieże, bryły belek — `src/3d/okretySzkielet/swiatloKadluba.js`): hak modelu światła
+  `zastosujSwiatloKadluba` (zmienne w `setupLightingModel` — pułapka 39): Słońce gry × widoczność z barwą × `klucz`,
+  światło pośrednie (AmbientLight sceny × `otoczenie`, mapa otoczenia, POŚWIATA PLANETY) × mix(`umbra` 0, 1, luminancja) —
+  w umbrze czerń, emisja (okna, lampy, żar) zostaje; światła siatki (`isGridLightsNode`) nietknięte — droga świateł
+  własnych w głębokim cieniu (następny etap: `enableGridLights` na materiale płyt + bramka jak `gridGateNode`); fiolet
+  i punkt rdzenia Core3D × `inne` (0). POŚWIATA PLANETY: ciało o największym rozmiarze kątowym z oka, barwa albedo
+  (`src/data/swiatloCial.js`) × światło Słońca × (R / d)² × faza Lamberta × `poswiata`, rozproszone z zawinięciem + połysk
+  modelu klasy. Nastawy = uniformy grupy renderu `SWIATLO_KADLUBA` (`ustawSwiatloKadluba`, hak `__gra.swiatlo.ustaw({ nastawy })`).
+  NOWY / DAWNY WYGLĄD: mapa otoczenia jest w kluczu programu, więc płyty i wieże mają po DWA materiały na jednym grafie
+  (dawny — niebo studyjne dema `teksturaOtoczenia`, nowy — „kosmos” `teksturaOtoczeniaKosmos`: prawie czarne niebo, łuna
+  Słońca na 49°), oba w rozgrzewce (wpisy „drugi wygląd kadłuba”), przełącznik podmienia materiał siatek
+  (`SwiatOkretow3D.ustawWyglad`, słuchacze `naZmianeWygladu` — wieże) i uniform `nowy` (przy 0 mnożniki → 1).
+  ZRÓŻNICOWANIE PŁYT (nowy): hasz numeru obiektu — chropowatość × 0,7–1,25, jasność × 0,9–1,08, odchylenie normalnej ≤ ~1°,
+  faktura chropowatości i brud z szumu w pozycji spoczynkowej; chropowatość GLB × `PLYTY_WYGLAD.chrop` 0,8.
+  PRZEŁĄCZNIKI W GRZE (F2, na żywo — `src/gra/swiatlo/`): „Cień planet” (włączony / wyłączony), „Kadłub” (nowy / dawny wygląd).
+  Narzędzia: `gra-zrzuty.mjs --sceny cienPlanety,kadlub [--swKoszt 1] [--query orbity=10]`; test `tests/cienCial.test.mjs`;
+  liczby i A/B — `docs/nowa-gra/CIEN-planet-i-swiatlo-kadluba-2026-12-14.md`.
 - DUŻE LICZBY TYLKO NA CPU: wszystko z `src/3d/okretySzkielet` wisi w JEDNEJ grupie z `position` = początek fizyki
   w scenie (5–10 mln j.); dzieci (ramy okrętów, dysze, iskry) w układzie fizyki. Bufory float32 przy okręcie mają
   własny początek za graczem (dysze, iskry, kotwica płyt w locie — krok 2, reguła `naped-gry`, „DUŻE LICZBY”). three składa `matrixWorld`
   i `modelViewMatrix` w double (`highPrecision`), shadery dostają małe liczby. Nowa rzecz przy okręcie → do tej grupy,
   w układzie fizyki; nie wpisuj pozycji sceny do atrybutów ani buforów.
 - Warstwa 0 (pass gry z zapisem głębi, wspólna głębia perspektywy). Płyty: `MeshStandardNode-
-  Material` w świetle sceny Core3D (słońce planet z mapą cienia, otoczenie) + WŁASNA mapa otoczenia (`otoczenie.js` —
-  niebo dema PMREM, łuna obracana za słońcem `envMapRotation`): bez niej metal z GLB wychodzi czarny. `scene.environment`
-  Core3D zostaje pusty (planety, ring, reszta). Bryły belek: Lambert z `SwiatOkretow3D.kierunekSlonca` (strona ustawia go
-  co klatkę jak światło słońca planet — 2600 j. ku Słońcu, 3000 j. w górę).
+  Material` w świetle sceny Core3D (słońce planet z mapą cienia, otoczenie) przez hak światła kadłuba (punkt wyżej) + WŁASNA
+  mapa otoczenia (`otoczenie.js` — dawna: niebo dema, nowa: „kosmos”; PMREM, łuna obracana za słońcem `envMapRotation`):
+  bez niej metal z GLB wychodzi czarny. `scene.environment` Core3D zostaje pusty (planety, ring, reszta). Bryły belek:
+  Lambert z `SwiatOkretow3D.kierunekSlonca` (strona ustawia go co klatkę jak światło słońca planet — 2600 j. ku Słońcu,
+  3000 j. w górę) × cień ciał (`swiatloBelek`).
 - Cień: płyty rzucają i odbierają cień słońca (pass mapy cienia Core3D); płaszczyzny-łapacze cienia pod płaszczyzną gry
   wyłączone (`Core3D.planeShadowCatcher = false` w `start.js`) — przy prawdziwej wysokości byłyby podłogą w próżni.
 - Rozgrzewka: `SwiatOkretow3D.zglosRozgrzewke()` (płyty i bryły belek, pass cienia płyt, dysze i iskry z

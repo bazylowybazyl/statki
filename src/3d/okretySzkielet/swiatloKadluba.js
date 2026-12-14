@@ -21,7 +21,7 @@
 // Mapa otoczenia jest w kluczu materiału, więc dawna i nowa to DWA materiały (oba w rozgrzewce) — `obrazOkretow.js`.
 // ============================================================
 import {
-  acos, cameraViewMatrix, clamp, diffuseColor, dot, float, length, max, metalness, mix, normalView, normalize, renderGroup,
+  If, acos, cameraViewMatrix, clamp, diffuseColor, dot, float, length, max, metalness, mix, normalView, normalize, renderGroup,
   sin, uniform, vec3, vec4
 } from 'three/tsl';
 import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
@@ -32,12 +32,12 @@ const shared = (value, type) => uniform(value, type).setGroup(renderGroup);
 export const SWIATLO_KADLUBA = Object.freeze({
   nowy: shared(1),          // 1 — nowy wygląd, 0 — dawny (mnożniki niżej → 1)
   umbra: shared(0),         // ile światła pośredniego zostaje w pełnym cieniu ciała (0 — czerń)
-  klucz: shared(2.2),       // Słońce gry na kadłubie (nowy)
+  klucz: shared(1.4),       // Słońce gry na kadłubie (nowy)
   otoczenie: shared(0.12),  // AmbientLight sceny na kadłubie (nowy; granat Core3D nie barwi cieni)
   inne: shared(0.0),        // pozostałe światła sceny Core3D (fiolet, rdzeń) na kadłubie (nowy)
   envRozpr: shared(1.0),    // mapa otoczenia — rozproszone (nowy)
   envOdb: shared(1.0),      // mapa otoczenia — odbicia (nowy)
-  poswiata: shared(1.0),    // poświata planety (nowy)
+  poswiata: shared(5.0),    // poświata planety (nowy; × 5 — chłodne wypełnienie ma być widać naprzeciw Słońca)
   zawiniecie: shared(1.0),  // miękkie zawinięcie poświaty (× rozmiar kątowy planety)
   krawedz: shared(0.0),     // poświata krawędzi materiału wież (`shipRimNode`) w nowym wyglądzie
   belkiKlucz: shared(1.3),  // bryły belek: Słońce (nowy)
@@ -109,7 +109,7 @@ function owin(model, V, fill, P) {
     model.indirect = function swiatloKadlubaIndirect(builder) {
       const wynik = indirect.call(this, builder);
       const rl = builder.context.reflectedLight;
-      if (rl && rl.directDiffuse) {
+      if (rl && rl.directDiffuse) If(U.nowy.mul(U.poswiata).mul(cienCialUniforms.poswiata.w).greaterThan(0.0), () => {
         const p = poswiataPlanety(P);
         const barwa = vec3(p.barwa.mul(fill)).toVar();
         const Lv = vec3(normalize(cameraViewMatrix.mul(vec4(p.L, 0.0)).xyz)).toVar();
@@ -120,7 +120,7 @@ function owin(model, V, fill, P) {
         const w = p.wrap;
         const dod = max(nl.add(w).div(w.add(1.0)), 0.0).sub(max(nl, 0.0));
         rl.directDiffuse.addAssign(barwa.mul(max(dod, 0.0)).mul(diffuseColor.rgb.mul(float(1.0).sub(metalness))).mul(1 / Math.PI));
-      }
+      });
       return wynik;
     };
   }
