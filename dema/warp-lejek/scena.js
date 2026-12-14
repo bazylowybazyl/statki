@@ -198,6 +198,7 @@ async function main() {
     }
   }
   przyciski('obraz', [[LEJEK_TRYB.tafla, 'Tafla (dziś)'], [LEJEK_TRYB.lejek, 'Lejek'], [LEJEK_TRYB.bryla, 'Bryła 3D (Gemini)']], (id) => { S.obraz = id; lejek.tryb = id; odswiezPanel(); });
+  przyciski('ogon', [['waski', 'Wąski'], ['sredni', 'Średni'], ['szeroki', 'Szeroki (prototyp)']], (id) => { lejek.ogonBryly = id; odswiezPanel(); });
   przyciski('scena', Object.entries(sceny).map(([id, s]) => [id, s.nazwa]), uruchomScene);
   przyciski('kamera', [['zablokowana', 'Zablokowana'], ['tyl', 'Od tyłu'], ['bok', 'Z boku'], ['swobodna', 'Swobodna (Alt)']], ustawKamere);
   przyciski('koniec', [[LEJEK_KONIEC.wzor, 'Jak tafla (przy żyłkach)'], [LEJEK_KONIEC.swiat, 'W miejscu kopu (świat)']], (id) => { lejek.koniec = id; odswiezPanel(); });
@@ -207,6 +208,7 @@ async function main() {
   function odswiezPanel() {
     const zaznacz = (rodzaj, id) => panel.querySelectorAll(`[data-grupa="${rodzaj}"] button`).forEach((b) => b.classList.toggle('on', b.dataset.id === id));
     zaznacz('obraz', S.obraz); zaznacz('scena', S.scena); zaznacz('kamera', S.kamera); zaznacz('koniec', lejek.koniec);
+    zaznacz('ogon', lejek.ogonBryly);
     $('b-petla').textContent = `Pętla: ${S.petla ? 'wł.' : 'wył.'}`; $('b-petla').classList.toggle('on', S.petla);
     $('b-pauza').textContent = S.pauza ? 'Wznów' : 'Pauza'; $('b-pauza').classList.toggle('on', S.pauza);
   }
@@ -368,10 +370,11 @@ async function main() {
       };
     },
     runFrames: async (n = 1) => { await czekajKlatek(n); return S.klatki; },
-    /** o: { obraz, scena, kamera, koniec, petla, pauza, tempo, zoom, wysokosc, statek (widoczny) } */
+    /** o: { obraz, scena, kamera, koniec, ogon (bryła: waski / sredni / szeroki), petla, pauza, tempo, zoom, wysokosc, statek (widoczny) } */
     ustaw(o = {}) {
       if (o.obraz) { S.obraz = o.obraz; lejek.tryb = o.obraz; }
       if (o.koniec) lejek.koniec = o.koniec;
+      if (o.ogon) lejek.ogonBryly = o.ogon;
       if (o.petla !== undefined) S.petla = !!o.petla;
       if (o.pauza !== undefined) S.pauza = !!o.pauza;
       if (Number.isFinite(o.tempo)) S.tempo = o.tempo;

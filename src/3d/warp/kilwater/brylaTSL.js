@@ -57,6 +57,20 @@ export const BRYLA = Object.freeze({
   punktSkoku: 4.5 * 7.6       // punkt skoku gry: 4,5 L przed środkiem kadłuba [j. prototypu]
 });
 
+/**
+ * Rozchylenie ogona (user 2026-12-14: „węższy tył — wali za szeroko”): stożek prototypu rośnie liniowo z odległością
+ * za rufą (szerokość ∝ sB), więc przy ogonie ~22 długości kadłuba wachlarz miał ~9 długości szerokości. Szerokość liczona
+ * z g(sB) = sB / (1 + k · sB): przy rufie jak prototyp, dalej dąży do 1 / k [j. prototypu]. Klucze = przełącznik w grze
+ * „Ogon bryły skoku” (`src/gra/naped/obrazSkoku.js`); `szeroki` (k = 0) — prototyp bez zmian.
+ */
+export const BRYLA_OGON = Object.freeze({ waski: 1 / 10, sredni: 1 / 24, szeroki: 0 });
+export const BRYLA_OGON_DOMYSLNY = 'sredni';
+
+/** g(sB) — „droga rozchylenia” za rufą [j. prototypu] przy zbiegu k (lustro shadera). */
+export function rozchylOgona(sB, k = 0) {
+  return sB / (1 + k * sB);
+}
+
 /** Promień lejka wiru w miejscu s [j. prototypu] przy zacisku c (0…1) — lustro shadera. */
 export function promienWiru(s, c = 0) {
   const W = BRYLA.wir;
@@ -68,8 +82,8 @@ export function promienWiru(s, c = 0) {
  * Promień obrysu w miejscu s [j. prototypu] (lustro CPU): otoczka prototypu (stożek ellipR < 1,85 i czapa dziobowa),
  * wir ładowania (`wir` > 0: lejek + 3 σ) i wiązka (`wiazkaDo` — koniec wiązki w s; promień z halo).
  */
-export function promienObrysu(s, cieplo = 1, wir = 0, zacisk = 0, wiazkaDo = -1e9) {
-  let r = promienOtoczki(s, cieplo);
+export function promienObrysu(s, cieplo = 1, wir = 0, zacisk = 0, wiazkaDo = -1e9, zbieg = 0) {
+  let r = promienOtoczki(s, cieplo, zbieg);
   const W = BRYLA.wir;
   if (wir > 0.002 && s > W.wylot - 2 && s < W.szyjka + 2.5) {
     const rf = promienWiru(s, zacisk);
@@ -79,11 +93,12 @@ export function promienObrysu(s, cieplo = 1, wir = 0, zacisk = 0, wiazkaDo = -1e
   return r;
 }
 
-/** Promień otoczki prototypu w miejscu s [j. prototypu] (lustro CPU): stożek ellipR < 1,85 i czapa dziobowa. */
-export function promienOtoczki(s, cieplo = 1) {
+/** Promień otoczki prototypu w miejscu s [j. prototypu] (lustro CPU): stożek ellipR < 1,85 (rozchylenie ze zbiegiem
+ *  ogona `zbieg` — `BRYLA_OGON`) i czapa dziobowa. */
+export function promienOtoczki(s, cieplo = 1, zbieg = 0) {
   const sB = 3.4 - s;
   let r = 0;
-  if (sB > 0) r = 1.85 * (0.62 + sB * 0.212);
+  if (sB > 0) r = 1.85 * (0.62 + rozchylOgona(sB, zbieg) * 0.212);
   // czapa: powierzchnia s = 4,65 − 0,25 r² (+ grubość ~1,4), rozlewa się do r ≈ 9,8 (exp(−0,048 r²) ≈ 0,01), gaśnie za −8,5
   if (cieplo > 0.01 && s > -8.5) {
     const rc = Math.sqrt(Math.max(0, (4.65 + 1.4 - s) / 0.25));
@@ -114,8 +129,17 @@ export const UB = {
   uWirZacisk: uniform(0),
   uWirFaza: uniform(0),
   uWiazka: uniform(0),
-  uWiazkaDo: uniform(0)
+  uWiazkaDo: uniform(0),
+  // zbieg ogona k (`BRYLA_OGON`): szerokość stożka z g(sB) = sB / (1 + k · sB); 0 — prototyp
+  uOgonZbieg: uniform(0)
 };
+
+/** g(sB) w shaderze (wklejana): zmienna z typem ze stałej (pułapka 40). */
+function rozchylOgonaTSL(sBehind) {
+  const g = float(0.0).toVar();
+  g.assign(sBehind.div(float(1.0).add(sBehind.mul(UB.uOgonZbieg))));
+  return g;
+}
 
 // ---- szum prototypu: hash3 (wklejany), vnoise3 (layout, czysta), ridgedVeins3D (wklejany: faza przepływu z uniformu) ----
 const hash3 = (p0) => {
@@ -197,8 +221,9 @@ function obwiednia(suv) {
       const alongMask = float(0.0).toVar();
       alongMask.assign(headFade.mul(tailFade));
       If(alongMask.greaterThan(0.001), () => {
-        const nu = u.div(float(0.62).add(sBehind.mul(0.212)));
-        const nv = v.div(float(0.44).add(sBehind.mul(0.118)));
+        const rozB = rozchylOgonaTSL(sBehind);
+        const nu = u.div(float(0.62).add(rozB.mul(0.212)));
+        const nv = v.div(float(0.44).add(rozB.mul(0.118)));
         const ellipR = float(0.0).toVar();
         ellipR.assign(length(vec2(nu, nv)));
         If(ellipR.lessThan(1.85), () => {
@@ -211,7 +236,7 @@ function obwiednia(suv) {
           const insideVolume = gs(1.18, 0.72, ellipR);
           const coreR2 = u.mul(u).add(v.mul(v));
           const slip = float(0.0).toVar();
-          slip.assign(exp(coreR2.negate().div(float(0.75).add(sBehind.mul(0.085)))).mul(exp(sBehind.mul(-0.014))));
+          slip.assign(exp(coreR2.negate().div(float(0.75).add(rozB.mul(0.085)))).mul(exp(sBehind.mul(-0.014))));
           env.addAssign(alongMask.mul(outerMantle.mul(wingAccent).add(insideVolume.mul(0.58)).add(slip.mul(0.95))));
           const lensDome = gs(1.38, 0.15, ellipR);
           refr.addAssign(alongMask.mul(outerMantle.mul(0.95).add(lensDome.mul(0.85)).add(slip.mul(0.65))));
@@ -296,16 +321,17 @@ function probkaObjetosci(suv) {
   const vein = float(0.0).toVar();
   const sBehind = float(0.0).toVar();
   sBehind.assign(max(0.0, float(3.4).sub(s)));
-  const nu = u.div(float(0.62).add(sBehind.mul(0.212)));
-  const nv = v.div(float(0.44).add(sBehind.mul(0.118)));
+  const rozB = rozchylOgonaTSL(sBehind);
+  const nu = u.div(float(0.62).add(rozB.mul(0.212)));
+  const nv = v.div(float(0.44).add(rozB.mul(0.118)));
   const ellipR = float(0.0).toVar();
   ellipR.assign(length(vec2(nu, nv)));
   const F = UB.uFlowPhase;
   const veinCoord = vec3(0.0).toVar();
   veinCoord.assign(vec3(
     sBehind.mul(0.23).sub(F.mul(1.42)),
-    u.mul(0.82).sub(sign(u).mul(sBehind).mul(0.14)),
-    v.mul(1.05).sub(sign(v).mul(sBehind).mul(0.08))
+    u.mul(0.82).sub(sign(u).mul(rozB).mul(0.14)),
+    v.mul(1.05).sub(sign(v).mul(rozB).mul(0.08))
   ));
   const veins = float(0.0).toVar();
   veins.assign(ridgedVeins3D(veinCoord));
@@ -349,7 +375,7 @@ function probkaObjetosci(suv) {
     const coreR2 = u.mul(u).add(v.mul(v));
     const aftMask = gs(1.0, -3.4, s);
     const slip = float(0.0).toVar();
-    slip.assign(exp(coreR2.negate().div(float(0.68).add(sBehind.mul(0.075)))).mul(aftMask).mul(exp(sBehind.mul(-0.015))));
+    slip.assign(exp(coreR2.negate().div(float(0.68).add(rozB.mul(0.075)))).mul(aftMask).mul(exp(sBehind.mul(-0.015))));
     const distAtten = float(1.0).div(float(1.0).add(sBehind.mul(0.022)));
     const pv = float(0.0).toVar();
     pv.assign(pow(veins, 1.35));

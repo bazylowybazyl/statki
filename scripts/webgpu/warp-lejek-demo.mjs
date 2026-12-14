@@ -154,6 +154,23 @@ try {
         await zrzut(`para-${scena}-${chwila}-${NOWY}`);
       }
     }
+    if (tr === 'ogon') {
+      // szerokość ogona bryły (wąski / średni / szeroki — prototyp) w tej samej klatce: dwie sceny × trzy pozy
+      for (const [scena, chwila] of [['prosty', 'daleko'], ['luk', 'zakret']]) {
+        const s = await doChwili(scena, chwila, { tempo: 0.5, obraz: 'bryla' });
+        raport.chwile[`ogon-${scena}-${chwila}`] = { skok: s.skok, bryla: s.bryla };
+        for (const kamera of ['zablokowana', 'tyl', 'bok']) {
+          await ustaw({ kamera });
+          await sleep(1600); await klatki(6);
+          for (const ogon of ['waski', 'sredni', 'szeroki']) {
+            await ustaw({ ogon }); await klatki(4);
+            await zrzut(`ogon-${scena}-${kamera}-${ogon}`);
+          }
+        }
+        await ustaw({ kamera: 'zablokowana', ogon: 'sredni' });
+        await sleep(800);
+      }
+    }
     if (tr === 'ladowanie') {
       // ładowanie i kop (etap 1 — bez zmian, na tafli) z trzech póz: tempo 0,25, pauza w chwili
       for (const kamera of ['zablokowana', 'tyl', 'bok']) {

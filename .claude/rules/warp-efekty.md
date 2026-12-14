@@ -156,6 +156,13 @@ paths:
   ślad wlotu, snop hamowania i poświaty punktów skoku i zatrzymania — wyłączone flagą `KilwaterGracza.bezDrobinGracza`
   (stan osi przylotu liczy się dalej); strugi zostają. Wygląd wejścia i wyjścia zaprojektowany tu (nie Gemini) według
   słów użytkownika — zmiana na jego słowo.
+- OGON — SZEROKOŚĆ (user 2026-12-14 po bryle w grze: „węższy tył — wali za szeroko”): stożek prototypu rósł liniowo
+  z odległością za rufą (przy ogonie 115° łuku wachlarz ~9 długości kadłuba). Szerokość stożka, rdzeń poślizgu i rozchylenie
+  żyłek liczą się z g(sB) = sB / (1 + k · sB) (`BRYLA_OGON`, `rozchylOgona`, uniform `uOgonZbieg`; lustro CPU w
+  `promienOtoczki` — obrys siatki): przy rufie jak prototyp, dalej szerokość dąży do 1 / k j. prototypu. PRZEŁĄCZNIK W GRZE
+  „Ogon bryły skoku” (panel F2, `PRZELACZNIK_OGONA_BRYLY` w `obrazSkoku.js`, na żywo — uniform): wąski / średni
+  (domyślnie) / szeroki (prototyp, k = 0 — bez zmian wobec prototypu); demo — przyciski „Ogon bryły”; narzędzia —
+  `__gra.przelaczniki.ustaw('brylaOgon', v)`, demo `__demo.ustaw({ ogon })`, zrzuty `warp-lejek-demo.mjs --tryby ogon`.
 - RYSUNEK: pass `kilwater` (warstwa 14), `renderOrder` −2e6, test głębi bez zapisu, kolor zastępuje piksel (tło z kopii
   + światło), `Discard` tam, gdzie nic. DWIE SIATKI na wspólnej geometrii obrysu: kamera POZA obrysem — ściany PRZEDNIE,
   marsz od fragmentu do wyjścia szukanego krokami po polu odległości obrysu (ściany tylne chowały się za brzegiem bliskiej

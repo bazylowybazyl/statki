@@ -732,6 +732,15 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
     [1,117–2,147] z zewnątrz i 32,6 ms [8,9–32,7] z kamerą za statkiem — ten sam objaw co w § 11.1 (tam 2,29 wobec tafli
     1,07), przyczyna nieznana (pass `kilwater` bez niczego na warstwie tafli?); kosztu nie liczę od niej. Z tafli etapu A
     (~0,5 ms z zewnątrz, § 11.1) bryła z zewnątrz ≈ 0,75 ms — około 1,5 × tafla (próg zlecenia), z kamerą w bryle ≈ 1,9 ms.
+- **Węższy ogon** (user 2026-12-14 po bryle w grze: „węższy tył — wali za szeroko”): stożek prototypu rozchylał się liniowo
+  (0,212 j. szerokości na 1 j. drogi za rufą), więc przy ogonie 115° łuku (~169 j. prot., ~22 długości kadłuba) wachlarz
+  miał ~9 długości kadłuba szerokości — w kadrze gry zalewał pół ekranu. Teraz szerokość stożka, rdzeń poślizgu i
+  rozchylenie żyłek liczą się z g(sB) = sB / (1 + k · sB): przy rufie jak prototyp, dalej szerokość dąży do granicy.
+  Przełącznik w grze „Ogon bryły skoku” (F2): wąski k = 1/10 (pół szerokości płaszcza ≤ ~2,7 j. prot. — prototyp przy ogonie ~36; równa struga), średni
+  k = 1/24 (domyślny — ≤ ~5,7 j., lekko się rozszerza), szeroki = prototyp (k = 0). Zrzuty trzech wariantów w tej samej
+  klatce (scena prosta i łuk × zablokowana / od tyłu / z boku): `.tmp/warp-lejek/ogon1/ogon-prosty.jpg`, `ogon-luk.jpg`;
+  gra (`gra-zrzuty.mjs --sceny start,lot,przelaczniki`, średni): `.tmp/warp-lejek/gra5/gra5.jpg` — kod 0, 0 pipeline'ów
+  synchronicznych (zmiana to uniform — bez nowego pipeline'u).
 - **Do zrobienia:** jasność zza rufy (wygląd prototypu — bez zmian bez słowa użytkownika); anomalia bazy „bez obrazu”
   (do diagnozy na słowo użytkownika).
 
