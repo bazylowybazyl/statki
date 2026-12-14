@@ -47,27 +47,33 @@ paths:
   i cele (kule: środek + promień okrętu × 1,15) mieściły się w bezpiecznym prostokącie kadru (boki 5%, góra 7%, dół 5%)
   i nie wchodziły w strefy UI (kopuła kokpitu, panel napędu, karta celu, wyniki skanu, przycisk i panel przełączników —
   hak interfejsu `strefyUi`). Po walce wraca do zoomu gracza. Zasady wzięte z reżysera kadru starej gry (wyżej): człon
-  przejściowy log(zoom) ≤ 0 nad zoomem gracza, szybko na zewnątrz, z opóźnieniem i wolno do środka, granica oddalenia,
-  najbliższa grupa wrogów, kółko zabiera władzę nad zoomem, skok gasi kadr. Cel za granicą: kadr pochyla się ku niemu
-  najwyżej o 60% przesunięcia, które oddaje rig (`pochylenie` — przy pełnym gracz stał przy samej krawędzi pod kartą celu).
-- „W WALCE” (`zbierzCeleKadru` w `src/gra/kadr/modul.js` — JEDNO miejsce, które zbiera cele kadru): cel na namiarze T
+  przejściowy log(zoom) nad zoomem gracza (automat ≤ 0), szybko na zewnątrz, z opóźnieniem i wolno do środka, granica
+  oddalenia, najbliższa grupa wrogów, kółko zabiera władzę nad zoomem, skok gasi kadr. Cel za granicą: kadr pochyla się ku
+  niemu tym słabiej, im cel dalej — do 60% przesunięcia, które oddaje rig (`pochylenie`; przy pełnym gracz stał przy samej
+  krawędzi pod kartą celu).
+- „W WALCE” (`zbierzCeleKadru` w `src/gra/kadr/modul.js` — JEDNO miejsce, które zbiera cele kadru; wybór robi czysta
+  `wybierzCeleKadru` w `kadrBitwy.js`, klej tylko wypełnia rekordy z lustra i interfejsu): cel na namiarze T
   (każdy okręt albo część, nie wrak — namiar to jawny wybór gracza, także na kukle) albo wrogi okręt (`stronaInterfejsu`
   = 'wrog') z WŁĄCZONYM AI (`ok.aiStan.wl`) w zasięgu walki: większy z zasięgów — najdalsza żywa grupa broni gracza
   (`walka.grupy()`, po mnożniku) i najdalsza broń wroga (`wiezeModelu` + `lotBroni` po nastawach rdzenia); wejście przy
-  1,0 × zasięg, wyjście przy 1,2 × (histereza na okręt). Bierne kukły i neutralni bez namiaru — nie. Kilku wrogów: cel
-  namierzony + wrogowie w zasięgu nie dalej niż max(najbliższy × 1,3; najbliższy + 3000 j.), najwyżej 4 najbliższych.
-  Cele wskazane pod Ctrl (kierowanie ogniem, po scaleniu) — jedna linia `dodajPunkt(…)` w `zbierzCeleKadru` (komentarz
-  `AGENT:` w kodzie).
+  1,0 × zasięg, wyjście przy 1,2 × (histereza na okręt); wróg w trybie AI „odwrót” (słaba tarcza — odchodzi i wraca po
+  odbudowie) trzyma walkę do 2,0 × zasięg — kadr nie wraca i nie oddala się na nowo w takt odwrotu. Bierne kukły
+  i neutralni bez namiaru — nie. Kilku wrogów: cel namierzony + wrogowie w zasięgu nie dalej niż max(najbliższy × 1,3;
+  najbliższy + 3000 j.), najwyżej 4 najbliższych. Pozycja z NaN — pominięta (`dodajPunktKadru`). Cele wskazane pod Ctrl
+  (kierowanie ogniem, po scaleniu) — w `zbierzCeleKadru` (komentarz `AGENT:` w kodzie).
 - GEOMETRIA (`dopasujKadr`, czysty `src/gra/kadrBitwy.js`): ten sam rzut co `src/gra/kamera.js` (poza zablokowana: az 0,
   40° od pionu, FOV 50°) — test porównuje z `krokKamery` + `rzutNaEkran`. Bisekcja w log(zoom) od zoomu gracza do granicy;
-  środek kadru: obrys rzutów na środek bezpiecznego prostokąta, potem zepchnięcie w pionie ze stref UI (kopuła — obraz
-  w górę); przesunięcie środka najwyżej tyle, ile odda rig (`frameMargin`). Cel dalej niż granica: zoom granicy, punkty
-  (poza graczem) ściągnięte wspólną skalą ku graczowi (`skala` < 1) — kadr pochyla się ku celowi, cel zostaje poza kadrem
-  z grotem interfejsu, bez skoku przy przekraczaniu granicy.
+  środek kadru: obrys rzutów na środek bezpiecznego prostokąta, potem zepchnięcie w pionie ze stref UI (strefa przy dolnej
+  krawędzi — kopuła — spycha obraz w górę, przy górnej w dół, w środku — ku bliższemu brzegowi); przesunięcie środka
+  PRZYCINANE do tego, co odda rig (`frameMargin`), nie odrzucane (niesymetryczny kadr też się mieści). Cel dalej niż granica:
+  zoom granicy, punkty (poza graczem) ściągnięte wspólną skalą ku graczowi (`skala` < 1), limit przesunięcia = przesunięcie
+  riga × (0,6 + 0,4 · skala) — przy przejściu przez granicę środek kadru bez skoku (test: < 1% szerokości kadru na 50 j.;
+  pomiar 0,36 px na 25 j. przy 1920 × 1080), cel zostaje poza kadrem z grotem interfejsu.
 - GRANICA ODDALENIA: Atlas (długość obrysu, 1704 j.) nie mniejszy niż ułamek WYSOKOŚCI kadru — przełącznik „Kamera
   w walce: najdalej” (`kadrGranica`): blisko 15% (162 px przy 1080 wierszach, 216 px przy 1440), średnio 10% — domyślna
   (108 / 144 px), daleko 6% (65 / 86 px). Dla porównania Atlas przy domyślnym zoomie: 383 / 511 px. Przy 10% cel na północy
-  mieści się do ~19 tys. j. (skrót perspektywy 40°), na wschodzie / zachodzie przy 16:9 do ~25 tys. j. — z zapasem nad
+  mieści się do ~21 tys. j. (skrót perspektywy 40°), na wschodzie / zachodzie przy 16:9 do ~24,6 tys. j., przy 32:9 do
+  ~49,8 tys. j. — z zapasem nad
   zasięgami broni ×4; 6% wyglądało w zrzutach już za drobno (sylwetka ~15 px szerokości). Przy granicy 10% oko jest
   ~18 tys. j. od celu (w każdej rozdzielczości — granica w ułamku wysokości).
 - RUCH (`krokKadruBitwy`, czas gry — w pauzie stoi): sprężyny krytyczne (bez przeregulowania — test): log zoomu na
@@ -79,13 +85,19 @@ paths:
   × e^`k.bitwa.log` (`zoomNaEkranie` — `t.cam.zoom`, `pxNaJednostke`, odległość oka) i przesunięcie środka przez RIG:
   `biasX / biasY` = (a, −b) × zoom na ekranie (`a / b` — j. świata w bazie pozy: prawo / góra). Klej liczy wejście w haku
   `przedKrokiem` — przed `krokKamery` tej klatki (bez opóźnienia klatki). Moduł napędu (`obrazSkoku.js`) czyta `kam.zoom`
-  jako zoom gracza (kadr bitwy w skoku i tak zgaszony).
-- KÓŁKO W WALCE (gracz ma ostatnie słowo): `kolko` najpierw SKŁADA człon kadru w zoom gracza (`zlozKadrBitwy` — obraz bez
-  skoku), potem zmienia zoom gracza jak zawsze — działa od razu; do końca tej walki automat nie rusza zoomu (`reka`), środek
-  kadru dalej prowadzi (cel za kadrem — kadr pochylony przy zoomie gracza). Po walce zoom zostaje wyborem gracza (bez
-  powrotu do zoomu sprzed walki); następna walka — automat znów oddala, od nowego zoomu gracza.
+  jako zoom kadru — w blokadzie napędu to zoom na ekranie (człon złożony, niżej).
+- KÓŁKO (rozstrzygnięcie prowadzącej 2026-12-14): W WALCE (`st.walka`, z opóźnieniem końca) kółko zmienia od razu ZOOM NA
+  EKRANIE przez człon kadru (`kolkoKadru`: `rekaCel` += Δlog, w granicach zoomu kamery, także bliżej niż zoom gracza; człon
+  za ręką — pierwszego rzędu ω 10/s jak zoom gracza) i trzyma ten wybór do końca walki (`reka` — automat nie rusza zoomu,
+  środek kadru dalej prowadzi); PO WALCE człon wraca do zera — do zoomu gracza SPRZED walki (oddalenie automatu nigdy nie
+  zostaje w zoomie gracza). Zoom gracza (`k.zoom`) zmienia się trwale tylko kółkiem POZA walką — także w powrocie po walce
+  i w blokadzie napędu: wtedy kółko zmienia zoom gracza, a powrót kadru leci dalej (test „kółko w POWROCIE”).
 - WYŁĄCZENIA: skok (ładowanie, lot, rampa wyjścia, ślizg — `fiz.napedStan.warp`) i hipercruise (`hiper.state` ≠ idle) —
-  kadr gaśnie ω 4/s (~1 s), walka i ręka zdjęte; kamera napędu (`obrazSkoku.js`) ma pierwszeństwo. Kamera WOLNA (Alt) —
+  walka i ręka zdjęte, przesunięcie środka gaśnie ω 4/s (~1 s), a CZŁON ZOOMU na czas blokady przechodzi do zoomu gracza
+  (`skladanieWBlokadzie` w `krokKamery`: `k.zoom`, `k.zoomCel` × e^log, obraz bez skoku) — napęd liczy kadr skoku, kop
+  i kilwater od zoomu na ekranie, oddalenie skoku idzie od bieżącego obrazu (bez przybliżania na starcie ładowania; skok
+  z walki zaczyna się z oddalonego kadru i oddala dalej); po blokadzie człon wraca (zoom gracza ÷ ten sam mnożnik — kółko
+  w blokadzie zostaje zmianą zoomu gracza) i sprężyną do zera, do zoomu sprzed walki. Kamera napędu ma pierwszeństwo. Kamera WOLNA (Alt) —
   kadr zamrożony (człon i środek stoją): Alt tam i z powrotem bez skoku pozy (test). Przełącznik „Kamera w walce”
   (`kadrWalki`): sama oddala (domyślnie) / stała — stała = zachowanie sprzed zmiany (kadr gaśnie płynnie).
 - SKUTKI ODDALENIA: krok głębi przy celu ≈ d / (0,1 · 2²⁴) — domyślny zoom (d ≈ 5,1 tys. j.) 0,003 j., granica 10%
@@ -104,9 +116,14 @@ paths:
   i ich rzuty), `nastawy({ tryb, granica })` (przez rejestr przełączników). Interfejs dostał dwa gettery dla kadru:
   `interfejs.celNamiaru()`, `interfejs.strefyUi()`.
 - Sprawdzenie: `node --test tests/kadrBitwy.test.mjs` (wymagany zoom i środek przy 16:9 i 32:9 = rzut prawdziwą kamerą,
-  margines kokpitu, granica i pochylenie, kilku wrogów, narastanie bez przeregulowania, histereza, migający sygnał
-  i opóźnienie powrotu, kółko, skok, stała, wolna, Alt bez skoku, bez alokacji); w grze
+  margines kokpitu i strefa przy krawędzi, granica i pochylenie, ciągłość środka przy przejściu przez granicę (16:9, 32:9,
+  wschód i północ), przycinanie przesunięcia, kilku wrogów, wybór celów (histereza, odwrót, grupa, najwyżej 4, namiar bez
+  dubla, NaN), narastanie bez przeregulowania, histereza, migający sygnał i opóźnienie powrotu, kółko w walce i powrót do
+  zoomu sprzed walki, kółko w powrocie, skok z walki (złożenie i rozłożenie), stała, wolna, Alt bez skoku z celem kamery po
+  powrocie, bez alokacji); w grze
   `node scripts/webgpu/gra-zrzuty.mjs --sceny kadrWalki [--rozm 2560x720]` — stała (wróg 6,3 tys. j. poza kadrem, grot) →
   sama oddala (czas, zoom przed / po, piksele gracza i wroga rzutem kamery klatki, Atlas w px), cel 65 tys. j. z namiarem
-  (zoom na granicy, kadr pochylony, grot), koniec walki (powrót), kółko w walce (prawdziwe zdarzenie), ładowanie skoku
-  (kadr gaśnie); kod 1 przy wrogu poza kadrem / pod kokpitem, braku powrotu, kółku bez skutku, kadrze w skoku.
+  (zoom na granicy, kadr pochylony, grot), przejście przez granicę krokami 250 j. (skok środka), koniec walki (powrót),
+  kółko w walce (prawdziwe zdarzenie) i powrót do zoomu sprzed walki, skok z walki (zoom kamery klatki z oddaleniem napędu
+  nie rośnie i nie skacze, po przerwaniu powrót); kod 1 przy wrogu poza kadrem / pod kokpitem, skoku środka, braku powrotu,
+  kółku bez skutku, przybliżaniu w skoku.
