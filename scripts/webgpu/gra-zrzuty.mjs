@@ -311,16 +311,16 @@ async function scenaKadrWalki() {
   const pSam = await piksele(w.id), kSam = await kadr();
   wynik.sam = { odl: await odl(), tWKadrze: tMiesci, t90, kadr: kSam, px: pSam, przebieg: przebieg.filter((_, i) => i % 6 === 0) };
   await zrzut('30-kadr-2-sama-oddala');
-  // przeregulowanie zoomu: najmniejszy zoom przebiegu względem końcowego
-  const minZ = Math.min(...przebieg.map((q) => q.zoom));
-  wynik.sam.przeregulowanie = +((kSam.zoomEkran - minZ) / kSam.zoomEkran).toFixed(4);
+  // przeregulowanie: człon zoomu dalej niż jego cel (log < cel) przy pierwszym celu przebiegu — wróg potem podchodzi, cel
+  // się zmienia i kadr wraca bliżej (to nie przeregulowanie)
+  { const c0 = przebieg.find((q) => q.cel < 0)?.cel; wynik.sam.przeregulowanie = c0 === undefined ? 0 : +Math.max(0, ...przebieg.filter((q) => q.cel === c0).map((q) => c0 - q.log)).toFixed(4); }
   const okWroga = pSam.wrog && pSam.wrog.wKadrze && (pSam.kokpitY0 == null || pSam.wrog.y < pSam.kokpitY0);
-  console.log(`kadrWalki ${W}×${H}: odl ${Math.round(wynik.sam.odl)} j.; zoom ${zoom0} → ${kSam.zoomEkran} (log ${kSam.log}); wróg w kadrze po ${tMiesci} s, 90% oddalenia po ${t90} s; gracz px ${JSON.stringify(pSam.gracz)}, wróg px ${JSON.stringify(pSam.wrog)}; Atlas ${kSam.atlasPx} px (granica ${Math.round(kSam.zoomGranicy * kSam.dlugoscGracza)} px); przeregulowanie ${wynik.sam.przeregulowanie}`);
+  console.log(`kadrWalki ${W}×${H}: odl ${Math.round(wynik.sam.odl)} j.; zoom ${zoom0} → ${kSam.zoomEkran} (log ${kSam.log}); wróg w kadrze po ${tMiesci} s, 90% oddalenia po ${t90} s; gracz px ${JSON.stringify(pSam.gracz)}, wróg px ${JSON.stringify(pSam.wrog)}; Atlas ${kSam.atlasPx} px (granica ${Math.round(kSam.zoomGranicy * kSam.dlugoscGracza)} px); przeregulowanie (log) ${wynik.sam.przeregulowanie}`);
   if (!okWroga) { console.log('KADR: wróg poza kadrem albo pod kokpitem po oddaleniu'); kod = 1; }
   if (wynik.stala.px.wrog?.wKadrze) { console.log('KADR: przy „stała” wróg na 6,3 tys. j. był w kadrze — scena nie pokazuje problemu'); kod = 1; }
-  // 2b) GRANICA: gracz 40 tys. j. na zachód od wroga (poza zasięgiem broni; na wschodzie — Ziemia), namiar T na niego —
+  // 2b) GRANICA: gracz 65 tys. j. na zachód od wroga (32:9 przy granicy 10% obejmuje ~55 tys. j. wszerz) (poza zasięgiem broni; na wschodzie — Ziemia), namiar T na niego —
   // oddalenie do granicy, kadr pochylony ku celowi, cel za granicą z grotem
-  await odsun(-40000, true); await json(`${IF}.namierz(${w.id})`); await czekaj(3000);
+  await odsun(-65000, true); await json(`${IF}.namierz(${w.id})`); await czekaj(3000);
   wynik.granica = { odl: await odl(), kadr: await kadr(), px: await piksele(w.id) };
   await zrzut('30-kadr-2b-granica-cel-za-daleko');
   { const p = wynik.granica.kadr.wynik.punkty[1]; wynik.granica.odl = p ? Math.round(Math.hypot(p.dx, p.dy, p.dz)) : null; }
