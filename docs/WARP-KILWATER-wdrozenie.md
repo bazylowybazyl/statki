@@ -721,7 +721,18 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
 - **Ucięcie przy Ziemi** (pierwsza wersja wiru): ściany tylne obrysu chowały się za brzegiem bliskiej Ziemi przy starcie
   — bryła urywała się prosto wzdłuż limbu. Teraz z zewnątrz ściany przednie (marsz do wyjścia po polu odległości), tylne
   tylko z kamerą w obrysie.
-- **Do zrobienia:** koszt GPU przy 5120 × 1440 (pomiar czeka na ciszę), jasność zza rufy (wygląd prototypu — bez zmian
-  bez słowa użytkownika).
+- **Koszt GPU** (2026-12-14 wieczór, po scaleniu do `main` — `5ee17ff2`; 5120 × 1440, demo, zamrożona klatka lotu, 5 rund
+  naprzemiennie, mediana [rozrzut], cisza: 15 GB wolnej pamięci, 37 GB commitu; `node scripts/webgpu/warp-lejek-demo.mjs
+  --obraz bryla --warianty brak,tafla,lejek,bryla --tryby gpu --rozm 5120x1440`, raport `.tmp/warp-lejek/gpu-bryla/`):
+  - kamera zablokowana (łuk w locie, z zewnątrz): tafla 1,117 ms [1,023–1,316], lejek 1,136 [1,038–1,266], bryła 1,374
+    [1,292–1,786] → bryła = tafla + 0,26 ms (klatka × 1,23);
+  - kamera 9 tys. j. za statkiem, prawie poziomo (w obrysie bryły i w lejku — ściany tylne): tafla 1,506 [1,359–1,748],
+    lejek 2,046 [2,012–2,457], bryła 2,932 [2,930–8,892] → bryła = tafla + 1,43 ms (klatka × 1,95; jedna próba 8,9 ms).
+  - Baza „bez obrazu” (tryb narzędzia `brak`: tafla, lejek i bryła ukryte) wyszła DROŻSZA od każdego obrazu: 1,757 ms
+    [1,117–2,147] z zewnątrz i 32,6 ms [8,9–32,7] z kamerą za statkiem — ten sam objaw co w § 11.1 (tam 2,29 wobec tafli
+    1,07), przyczyna nieznana (pass `kilwater` bez niczego na warstwie tafli?); kosztu nie liczę od niej. Z tafli etapu A
+    (~0,5 ms z zewnątrz, § 11.1) bryła z zewnątrz ≈ 0,75 ms — około 1,5 × tafla (próg zlecenia), z kamerą w bryle ≈ 1,9 ms.
+- **Do zrobienia:** jasność zza rufy (wygląd prototypu — bez zmian bez słowa użytkownika); anomalia bazy „bez obrazu”
+  (do diagnozy na słowo użytkownika).
 
 <!-- BRYLA-WYNIKI -->
