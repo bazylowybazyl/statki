@@ -33,6 +33,11 @@ paths:
   metody `dodajOkret` / `usunOkret`, `_ustawPare`). Okręt dodany daleko nie zmienia przebiegu pozostałych BIT W BIT —
   licznik silnika `D._tick` przed krokiem modelu = 2 × krok świata (+1 poza pierwszym okrętem; komentarz `AGENT:` w
   `scena.js`): rozpady (`processSplits` w `D.update`) nie zależą od liczby okrętów.
+- NAPĘD (krok 2, reguła `naped-gry`): gracz w skoku, w ładowaniu skoku albo w hipercruise'ie ma broń ZABLOKOWANĄ w rdzeniu
+  (`blokadaNapedu` — duch albo warp poza spoczynkiem: wieże celują, spust ignorowany; pociski w locie lecą dalej — decyzja
+  sesji prowadzącej 12-14); pary styku ducha istnieją (siatka), ale ich styk się nie liczy (`scena.js`). Przestawienie
+  okrętu (`ustawPoze`: teleport narzędzi, taran pokazowy) zapisuje ramę walki — odcinki pocisków w ruchu względnym nie
+  przechodzą przez całą drogę teleportu.
 - `walka/bronie.js` — karta gry (`MASTER_WEAPONS`) → broń rdzenia (`bronOkretu`: obrażenia = `baseDamage`, promień
   pchnięcia węzłów, wybuch rakiet, prędkość, zasięg, kadencja, rozrzut, lufy, salwa, obrót wieży, zakres pochylenia);
   `RODZINY_WIEZ` — czop, lufy, wylot, pochylenie modeli broni 3D (liczby z `weapons3D.js` — zgodność pilnuje test);
@@ -105,14 +110,16 @@ paths:
 - `node --test tests/walkaRdzen.test.mjs` (geometria wież, gniazda, pocisk w ruchu względnym, dziedziczenie, cel wyżej /
   niżej, linia przez kadłub, wieża ginie z płytą, świat w biegu bit w bit, migawka do lustra, koszt kroku — próg z
   `HULLFALL_TESTY_WYDAJNOSC=1`); `tests/statkiSzkielet.test.mjs` (demo i worker), `tests/rdzenCzysty.test.mjs`.
-- `node scripts/webgpu/gra-zrzuty.mjs --sceny salwa,wyzej,rozpad,dodanie,testowa --out .tmp/gra3` — zrzuty 10–14,
+- `node scripts/webgpu/gra-zrzuty.mjs --sceny salwa,wyzej,rozpad,dodanie,testowa,cienie,walkaDaleko --out .tmp/gra3` — zrzuty 10–14,
   `raport.json` (`sceny.dodanie`: pipeline'y sync przed / po, najdłuższa klatka, koszt strony).
 
 ## Znane braki i długi
 - ODSTĘPSTWO (przyjęte przez sesję prowadzącą do czasu workera renderu): moduł strony woła `WeaponFx` wprost zamiast
   rekordów strumienia rozkazów (SHOT / IMPACT).
-- FLOAT32 DALEKO OD POCZĄTKU: macierze instancji wież (`wieze3D.js`) są we float32 w układzie fizyki — jak iskry i strugi
-  dysz (dług w regule `gra-3d`); do zdjęcia z przesuwaniem początku fizyki za graczem (krok 2).
+- DUŻE LICZBY: macierze instancji wież są względem początku przy graczu (rama obrazu gracza → `position` grupy wież —
+  wzór dysz kroku 2); `stats().wieze3D.maxWsp` — największa współrzędna wież okrętów do 20 tys. j. od gracza (scena
+  `walkaDaleko`: przy Marsie ~3,7 tys.). Okręty dalej mają duże współrzędne we float32 (na ekranie małe). Pule płyt —
+  w ramie M okrętu (małe liczby), lot płyt — kotwica kroku 2; pociski i błyski — początek pul `WeaponFx` przy kamerze.
 - Stała pula płyt `PULA_PLYT.obiekty` = 131 072 obiektów (~19 MB póz + ~10 MB lotu w GPU) — przy większych flotach
   podnieść albo przejść na pule rosnące.
 - `D._tick` przed krokiem modelu (`scena.js`) zakłada brak `D.pairFilter` (komentarz `AGENT:`).
