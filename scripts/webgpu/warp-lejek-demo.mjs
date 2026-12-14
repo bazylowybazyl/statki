@@ -17,6 +17,7 @@
 //    5 rund, mediany; koszt = różnica do „bez”.
 // Wynik: <out>/*.png, <out>/raport.json. Kod wyjścia 1: błąd strony / konsoli albo pipeline skompilowany w klatce.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 import { join, relative } from 'node:path';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 
@@ -28,10 +29,27 @@ mkdirSync(out, { recursive: true });
 for (const n of readdirSync(out)) if (/\.png$|^raport\.json$/.test(n)) rmSync(join(out, n), { force: true });
 
 const HAK = 'window.__demo';
+/** Twardy limit przebiegu (domyślnie 12 min): zamyka Chrome i serwer, kod 2 — przebieg nie wisi bez końca. */
+const LIMIT_MS = Number(args.limit || 720) * 1000;
+/** Cudzy harness (`node scripts/webgpu/*` poza tym narzędziem) — pomiar GPU w jego trakcie jest odrzucany. */
+function cudzyHarness() {
+  try {
+    const n = execSync(`powershell -NoProfile -Command "@(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -match 'scripts[/\\\\]webgpu[/\\\\]' -and $_.CommandLine -notmatch 'warp-lejek' }).Count"`, { encoding: 'utf8', timeout: 30000 }).trim();
+    return Number(n) > 0;
+  } catch { return false; }
+}
 const raport = { czas: new Date().toISOString(), rozm: [W, H], tryby, zrzuty: [], chwile: {}, gpu: null };
 let kod = 0;
 const { server, base } = await startVite(5470 + Math.floor(Math.random() * 60));
 const chrome = await startChrome({ width: W, height: H });
+const straznik = setTimeout(async () => {
+  console.error(`LIMIT ${LIMIT_MS / 60000} min — przebieg przerwany`);
+  raport.blad = `limit ${LIMIT_MS / 60000} min`;
+  try { writeFileSync(join(out, 'raport.json'), JSON.stringify(raport, null, 1)); } catch { /* zapis raportu nie blokuje zamknięcia */ }
+  try { await chrome.close(); } catch { /* już zamknięty */ }
+  try { await server.close(); } catch { /* już zamknięty */ }
+  process.exit(2);
+}, LIMIT_MS);
 const { cdp } = chrome;
 const L = await attachLogs(chrome);
 const ev = (e, t) => evaluate(cdp, e, t);
@@ -236,7 +254,9 @@ try {
         return xs[xs.length >> 1];
       };
       const wyniki = { brak: [], tafla: [], lejek: [] };
-      for (let r = 0; r < 5; r++) for (const o of ['brak', 'tafla', 'lejek']) wyniki[o].push(await proba(o));
+      let cudzy = cudzyHarness();
+      for (let r = 0; r < 5 && !cudzy; r++) { for (const o of ['brak', 'tafla', 'lejek']) wyniki[o].push(await proba(o)); cudzy = cudzyHarness(); }
+      if (cudzy) { raport.gpu = { odrzucony: 'cudzy harness w trakcie pomiaru' }; console.log('GPU: ODRZUCONY — cudzy harness w trakcie'); kod = 3; continue; }
       const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
       const m = { brak: med(wyniki.brak), tafla: med(wyniki.tafla), lejek: med(wyniki.lejek) };
       raport.gpu = { rozm: [W, H], chwila: { skok: s.skok, lejek: s.lejek }, proby: wyniki, mediany: m,
@@ -257,6 +277,7 @@ try {
   raport.konsola = L.errors().slice(0, 40);
   if (raport.konsola.length) { console.log(`KONSOLA:\n  ${raport.konsola.slice(0, 10).join('\n  ')}`); kod = 1; }
   writeFileSync(join(out, 'raport.json'), JSON.stringify(raport, null, 1));
+  clearTimeout(straznik);
   await chrome.close();
   await server.close();
 }

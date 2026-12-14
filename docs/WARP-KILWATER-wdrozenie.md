@@ -606,7 +606,7 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
 - **Narzędzie:** `node scripts/webgpu/warp-lejek-demo.mjs [--tryby …] [--rozm 5120x1440]` → `.tmp/warp-lejek/`, arkusze
   `python scripts/webgpu/warp-lejek-arkusz.py <katalog>`; test `tests/warpLejek.test.mjs`.
 
-### 11.1 Wynik etapu 1 (zrzuty 1600 × 900, `.tmp/warp-lejek/d1/`)
+### 11.1 Wynik etapu 1 (zrzuty 1600 × 900, `.tmp/warp-lejek/k1/`–`k3/`; wcześniejszy przebieg — `d1/`)
 
 - **Poza zablokowana:** lejek ≈ tafla (pary tafla / lejek w tej samej klatce — `pary.jpg`): ten sam klin, żyłki, barwy
   i refrakcja; różnice — klin lejka przy kursie wschód–zachód nieco szerszy na ekranie (bryła okrągła w przekroju, tafla
@@ -628,6 +628,19 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
 - **Ładowanie i kop (bez zmian, na tafli)** z boku i od tyłu: ładowanie (wgniecenie, zasysanie, korytarz) leży na płaskiej
   tafli — z boku kreska, od tyłu mała plama pod statkiem; błysk kopu Gemini na tafli w perspektywie robi jasną „podłogę”
   do horyzontu (tafla świeci na całej płaszczyźnie — `ladowanie-kop-*.png`).
+- **Prędkość przy nieruchomym niebie** (decyzja użytkownika 2026-12-14 — niebo zależy tylko od obrotu kamery; plików nieba
+  lejek nie rusza): prędkość czyta się z (1) żyłek wzoru płynących po ściankach ku tyłowi (tempo z automatu — prędkość
+  znormalizowana, jak w tafli), (2) strug kilwatera — linii bliskiego ośrodka wzdłuż kursu, (3) mijanych ciał w prawdziwych
+  miejscach (ring i doki przy Ziemi, Mars, Luna przesuwają się z prawdziwą prędkością). W pustej przestrzeni zostają tylko
+  (1) i (2). Kształt lejka (wygięcie, długość) pokazuje prawdziwy tor, nie prędkość.
+- **Skala układu** (podgląd orbit × n): jeden mnożnik `LejekKilwatera.ustawSkaleUkladu(n)` — koniec „w miejscu kopu”
+  i próg teleportu historii; reszta w jednostkach wzoru (skala kadłuba) — przy × 10 obraz przy statku ten sam (test).
+- **Gałęzie „Nurtu” z góry:** soczewka świata i boki kadru wyłączają się same przy kilwaterze; smugi kopu i przylotu
+  „jak w Gwiezdnych Wojnach” (`warpSW.js`) demo wyłącza (`setWarpSW(false)`), jak krok 2 w perspektywie.
+- **Koszt tylnych ścian:** pierwsza wersja (jedna siatka DoubleSide) liczyła pole wzoru także na niewidocznych z zewnątrz
+  tylnych ścianach (`Discard` w WGSL nie kończy pracy fragmentu) — rozkład przy 5120 × 1440: lejek z samymi przednimi
+  ścianami ~+0,1 ms, z tylnymi ~+0,6 ms (próbki z szumem ±0,3 ms). Teraz tylne ściany to osobna siatka, włączana tylko
+  z kamerą w lejku albo przy nim.
 - **Uwaga spoza warpa:** przy Marsie (start sceny przelotu, kamera 40°) pas asteroid rysuje czarne proste linie w kształcie
   „L” — warstwa `AsteroidBelt:volumeFloor` w kamerze perspektywy (sprawdzone ukrywaniem siatek po kolei).
 
