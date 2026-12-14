@@ -533,7 +533,8 @@ export class ScenaSzkieletu {
     const b = performance.now();
     // AGENT (krok 2 — napęd): gracz w skoku / hipercruise'ie jest duchem (warp niewrażliwy) — bez styku jego par
     const duch = this.naped && this.naped.wyj.duch ? this.gracz : null;
-    for (const p of this.pary) if (p.A !== duch && p.B !== duch) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki);
+    // para pominięta (duch): ślady styku zerowane — inaczej migawka co krok wysyłałaby stare ślady, a iskry sypałyby się przez skok
+    for (const p of this.pary) { if (p.A !== duch && p.B !== duch) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki); else p.styk.nSladow = 0; }
     // kukły w pełnym 3D (12-09, „fizyka 3d”): obrót wygasa ŁAGODNIE we wszystkich osiach (wrak nie kręci się
     // wiecznie), pion i kołysanie zostają z fizyki styku
     // (wraki; działające — stabilizatory)

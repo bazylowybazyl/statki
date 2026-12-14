@@ -3,6 +3,7 @@
 // kop, rampa), wyjście z pędem (ślizg modelem lotu), tabela napędów, TRAVEL TO na prawdziwym modelu lotu `lot.js`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { zbudujUklad, miejsceStartu } from '../src/gra/mapaUkladu.js';
 import { utworzUklad } from '../src/gra/uklad.js';
 import { kuleFizyki, pasFizyki, punktPasa, polePasa, celePodrozy } from '../src/gra/naped/kule.js';
@@ -155,8 +156,8 @@ test('automat: TRAVEL TO Ziemia → Mars — trasa omija Ziemię, skok, wyjście
   assert.ok(o.blad < NAPED.przylot * 1.5, `błąd dolotu ${o.blad}`);
   assert.ok(o.skoki >= 1, 'co najmniej jeden skok');
   // okręt nigdy w kuli ani w płycie ringu (zapas do promienia omijania — trajektoria z modelu lotu, nie tylko trasa)
-  for (const k of kule) assert.ok(true, k.id);
   assert.ok(S.log.minOdKul > 0, `najbliżej powierzchni: ${S.log.minOdKul} (${S.log.kulaMin})`);
+  assert.ok(S.log.minOdBryly > 0, `najbliżej atmosfery / płyty ringu: ${S.log.minOdBryly} (${S.log.brylaMin})`);
   // wyjście z pędem: po rampie prędkość = k × limit bojowy, potem ślizg do limitu i hamowanie
   assert.ok(poRampie, 'rampa wyjścia się skończyła');
   assert.ok(Math.abs(poRampie.v - S.n.vWyjscia) < 30, `prędkość po rampie ${poRampie.v} ≈ ${S.n.vWyjscia}`);
@@ -279,3 +280,91 @@ test('automat: migawka — kształt pól czytanych przez stronę (obraz skoku, H
   assert.equal(m.tryb, 'bojowy');
   assert.doesNotThrow(() => structuredClone(m));
 });
+
+// ---- przegląd 12-14: wyjście bez przestrzelenia, trasa po zatrzymaniu, CapsLock w podróży, ślady styku ducha ----------
+
+test('automat: najszybszy napęd (warp Mk III, przelot do ~580 tys. j/s) wychodzi bez przestrzelenia punktu — sprawdzenie przed ruchem', () => {
+  for (const L of [1e7, 3.6e6, 450000]) {
+    const S = utworzSym([], { x: 0, y: 0, yaw: Math.PI / 2 }, null, { warpDrive: 'warp_mk3' });
+    S.n.ustawCel({ x: 0, y: L, z: 0, nazwa: 'punkt' }); S.n.lec();
+    let t = 0, yWyjscia = null, vKroku = 0, yKonca = null;
+    while (t < 200 && (S.n.podroz || t < 0.1)) {
+      const przed = S.n.warp.state;
+      S.krok(); t += DT;
+      if (S.n.warp.state === 'active') vKroku = Math.max(vKroku, S.n.warp.v);
+      if (przed === 'active' && S.n.warp.state !== 'active') yWyjscia = S.st.y;
+      if (S.n.warp.exitRamp && !S.n.warp.exitRamp.active && yKonca === null) yKonca = S.st.y;
+    }
+    const o = S.n.ostatniaPodroz;
+    assert.ok(o && o.blad < NAPED.przylot * 1.5, `L ${L}: błąd dolotu ${o && o.blad}`);
+    assert.ok(yWyjscia !== null && yWyjscia < L, `L ${L}: wyjście przed punktem (${yWyjscia})`);
+    // koniec rampy nie dalej niż punkt minus droga ślizgu i hamulca (z tolerancją jednego kroku przy prędkości wyjścia)
+    assert.ok(yKonca <= L - S.n.poWarpie.droga + S.n.vWyjscia * DT + 1, `L ${L}: koniec rampy ${yKonca.toFixed(0)} wobec ${(L - S.n.poWarpie.droga).toFixed(0)}`);
+    // okręt nigdy za punktem (przestrzelenie o krok przy 400 tys. j/s to ~6,7 tys. j.)
+    assert.ok(S.st.y < L + NAPED.przylot, `L ${L}: koniec ${S.st.y.toFixed(0)}`);
+    if (L === 1e7) assert.ok(vKroku > 400000, `przelot ${vKroku.toFixed(0)} j/s (krok ${(vKroku * DT).toFixed(0)} j.)`);
+  }
+});
+
+test('automat: po zatrzymaniu trasa liczy się od nowa z bieżącego miejsca — każdy odcinek wolny od kul', () => {
+  const { kule } = swiat(20261213);
+  const S = utworzSym(kule, { x: 0, y: 0, yaw: Math.PI / 2 });
+  S.n.ustawCel({ id: 'mars' }); S.n.lec();
+  let t = 0, przeplan = 0, trasa = null;
+  while (t < 240 && (S.n.podroz || t < 0.1)) {
+    S.krok(); t += DT;
+    const p = S.n.podroz;
+    if (p && p.trasa !== trasa) {
+      if (trasa !== null) {
+        przeplan++;
+        assert.ok(trasaWolna({ x: S.st.x, y: S.st.y, z: 0 }, p.trasa.slice(p.i), kule), `przeplanowana trasa wolna (t ${t.toFixed(1)})`);
+      }
+      trasa = p.trasa;
+    }
+  }
+  assert.ok(S.n.ostatniaPodroz && S.n.ostatniaPodroz.cel === 'Mars', 'przylot');
+  assert.ok(przeplan >= 1, `przeplanowania po zatrzymaniu: ${przeplan}`);
+  assert.ok(S.n.licz.hiper + S.n.licz.skoki < 8, `bez pętli rozruchów: skoki ${S.n.licz.skoki}, hipercruise ${S.n.licz.hiper}`);
+});
+
+test('automat: CapsLock w skoku TRAVEL TO kończy całą podróż (cel zostaje), automat nie skacze dalej', () => {
+  const S = utworzSym([], { x: 0, y: 0, yaw: Math.PI / 2 });
+  S.n.ustawCel({ x: 0, y: 2e6, z: 0, nazwa: 'punkt' }); S.n.lec();
+  let t = 0;
+  while (t < 30 && S.n.warp.state !== 'active') { S.krok(); t += DT; }
+  assert.equal(S.n.warp.state, 'active', 'skok trwa');
+  for (let i = 0; i < 30; i++) S.krok();
+  S.n.przelaczWarp();
+  assert.equal(S.n.podroz, null, 'podróż skończona');
+  assert.ok(S.n.cel && S.n.cel.nazwa === 'punkt', 'cel zostaje wybrany');
+  for (let i = 0; i < 60 * 40; i++) S.krok();
+  assert.equal(S.n.licz.skoki, 1, 'bez kolejnego skoku');
+  assert.equal(S.n.warp.state, 'idle');
+  assert.ok(Math.hypot(S.st.vx, S.st.vy) < 600, 'stoi albo leci limitem bojowym');
+});
+
+test('scena: gracz-duch w skoku — pary z graczem bez styku i z wyzerowanymi śladami (iskry nie sypią się przez skok)',
+  { skip: !existsSync('./assets/statki-szkielet/atlas') && 'brak danych w assets/statki-szkielet' }, async () => {
+    const { ScenaSzkieletu, daneModelu } = await import('../src/okrety-szkielet/scena.js');
+    const { parsujGlb } = await import('../src/okrety-szkielet/obraz/glb.js');
+    const { MODELE_SZKIELETU, plikiModelu } = await import('../src/okrety-szkielet/modele.js');
+    const { utworzNapedSceny } = await import('../src/okrety-szkielet/naped/wpiecie.js');
+    const dane = (k) => {
+      const p = plikiModelu(k), f = (u) => '.' + u;
+      const ab = (u) => { const b = readFileSync(u); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+      return daneModelu(JSON.parse(readFileSync(f(p.szkielet), 'utf8')), JSON.parse(readFileSync(f(p.plyty), 'utf8')), parsujGlb(ab(f(p.glb))), { uklad: MODELE_SZKIELETU[k].uklad, klucz: k });
+    };
+    const sc = new ScenaSzkieletu({ atlas: dane('atlas'), bellator: dane('bellator') }, { gracz: 'atlas', kukly: ['bellator'] });
+    sc.naped = utworzNapedSceny(sc);
+    const pary = sc.pary.filter((p) => p.A === sc.gracz || p.B === sc.gracz);
+    assert.ok(pary.length >= 1, 'pary z graczem');
+    sc.naped.rozkaz('warp');
+    let k = 0, sprawdzone = 0;
+    while (k < 120) {
+      for (const p of pary) p.styk.nSladow = 7;
+      sc.krok(); k++;
+      if (sc.naped.wyj.duch) { for (const p of pary) assert.equal(p.styk.nSladow, 0, 'ślady pary ducha wyzerowane'); sprawdzone++; }
+    }
+    assert.ok(sprawdzone > 10, `kroki ducha: ${sprawdzone}`);
+  });
+

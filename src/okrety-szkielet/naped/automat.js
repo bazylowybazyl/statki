@@ -196,7 +196,8 @@ export class NapedGracza {
   /** CapsLock / 9: w skoku — wyjście teraz; w ładowaniu — przerwanie; bez skoku — skok kursem w dziób. */
   przelaczWarp() {
     const w = this.warp;
-    if (w.state === 'active') { this._zadanie = 'wyjdzWarp'; return this._zglos('WARP: wyjście'); }
+    // ręczne wyjście w podróży = koniec CAŁEJ podróży (decyzja sesji prowadzącej 12-14; cel zostaje wybrany)
+    if (w.state === 'active') { this._zadanie = 'wyjdzWarp'; if (this.podroz) this._koniecPodrozy(false, 'wyjście ręczne'); return this._zglos('WARP: wyjście'); }
     if (w.state === 'charging') { this._zadanie = 'anulujLadowanie'; return this._zglos('WARP: ładowanie przerwane'); }
     if (this.zajety()) return this._zglos('WARP: napęd zajęty');
     this._zadanie = 'skokKursem';
@@ -288,17 +289,24 @@ export class NapedGracza {
     if (w.state === 'active') {
       const dx = w.koniec.x - s.x, dy = w.koniec.y - s.y;
       const reszta = dx * w.dir.x + dy * w.dir.y;
-      if (reszta <= warpExitRampDistance(w.v, this.dlugosc, this.vWyjscia) + this.poWarpie.droga) { this._wyjscieWarp(s); }
-      else {
-        // wejście (smoothstep) i gonienie prędkości przelotowej × strefa × przelot przy ciałach (jak simulateWarpLeg)
-        w.prog = Math.min(1, w.prog + dt / 0.9);
-        const ease = w.prog * w.prog * (3 - 2 * w.prog);
-        w.zone = this._strefa(s.x, s.y);
-        w.flybyFactor = this._przelot(s.x, s.y, w.dir.x, w.dir.y, w.cialoCelu);
-        const vmax = w.cruise * warpSpeedFactor(w.zone, w.flybyFactor);
-        const vs = Math.min(w.vStart, vmax);
-        const cel = vs + (vmax - vs) * ease;
-        w.v += (cel - w.v) * Math.min(1, 6 * dt);
+      // wejście (smoothstep) i gonienie prędkości przelotowej × strefa × przelot przy ciałach (jak simulateWarpLeg)
+      const prog = Math.min(1, w.prog + dt / 0.9);
+      const ease = prog * prog * (3 - 2 * prog);
+      const zone = this._strefa(s.x, s.y);
+      const fb = this._przelot(s.x, s.y, w.dir.x, w.dir.y, w.cialoCelu);
+      const vmax = w.cruise * warpSpeedFactor(zone, fb);
+      const vs = Math.min(w.vStart, vmax);
+      const vNext = w.v + (vs + (vmax - vs) * ease - w.v) * Math.min(1, 6 * dt);
+      // WYJŚCIE Z WYPRZEDZENIEM KROKU (przegląd 12-14): przy 400 tys. j/s krok to ~6,7 tys. j. — sprawdzenie przed ruchem
+      // przestrzeliwało punkt wyjścia. Gdy po tym kroku zostałoby mniej niż droga rampy + ślizgu, wyjście TERAZ z prędkością
+      // początku rampy dobraną tak, żeby rampa + ślizg skończyły się dokładnie w punkcie (najwyżej ~5% ponad bieżącą).
+      const zapas = this.poWarpie.droga;
+      if (reszta - vNext * dt <= warpExitRampDistance(vNext, this.dlugosc, this.vWyjscia) + zapas) {
+        w.v = this._v0Rampy(reszta - zapas, vNext);
+        this._wyjscieWarp(s);
+      } else {
+        w.prog = prog; w.zone = zone; w.flybyFactor = fb;
+        w.v = vNext;
         w.speed = w.v;
         o.kinematyka = true; o.duch = true;
         o.vx = w.dir.x * w.v; o.vy = w.dir.y * w.v; o.vz = this._pionKu(w.koniec.z, s.z); o.omega = 0;
@@ -318,6 +326,16 @@ export class NapedGracza {
         if (this.podroz) this.podroz.etap = 'slizg';
       }
     }
+  }
+
+  /** Prędkość początku rampy wyjścia [j/s], przy której droga rampy (z pędem `vWyjscia`) = `droga` (bisekcja, ≥ v). */
+  _v0Rampy(droga, v) {
+    const L = this.dlugosc, vE = this.vWyjscia;
+    if (!(droga > warpExitRampDistance(v, L, vE))) return v;
+    let lo = v, hi = v * 2 + 1000;
+    while (warpExitRampDistance(hi, L, vE) < droga && hi < 1e7) hi *= 2;
+    for (let i = 0; i < 40; i++) { const m = 0.5 * (lo + hi); if (warpExitRampDistance(m, L, vE) < droga) lo = m; else hi = m; }
+    return 0.5 * (lo + hi);
   }
 
   /** Kop skoku: kurs zamrożony, prędkość przelotowa z planu (czas podróży jak w demie, przeskalowany do napędu). */
@@ -470,6 +488,16 @@ export class NapedGracza {
     this._wybierzOdcinek(s);
   }
 
+  /** Trasa od nowa z BIEŻĄCEGO miejsca do celu podróży (po zatrzymaniu: ślizg i hamulec zostawiają okręt obok punktu
+   *  trasy, a prosta stamtąd do następnego punktu mogłaby przeciąć kulę). */
+  _przeplanuj(s) {
+    const p = this.podroz;
+    if (!p) return;
+    const strefy = this.przeszkody.length ? this.kule.concat(this.przeszkody) : this.kule;
+    p.trasa = planujTrase({ x: s.x, y: s.y, z: s.z }, p.cel, strefy);
+    p.i = 0; p.trasaMig = null; p.przeplanowania = (p.przeplanowania || 0) + 1;
+  }
+
   _wybierzOdcinek(s) {
     const p = this.podroz;
     if (p.i >= p.trasa.length) { this._koniecPodrozy(true); return; }
@@ -517,7 +545,7 @@ export class NapedGracza {
     }
     if (p.etap === 'hamuj') {
       // zatrzymany: odcinek od nowa z bieżącego miejsca (blisko punktu — następny; daleko, np. hipercruise przerwany — dolot / skok)
-      if (v <= NAPED.stoj) { this._wybierzOdcinek(s); return; }
+      if (v <= NAPED.stoj) { this._przeplanuj(s); this._wybierzOdcinek(s); return; }
       const st = this._steruj(); st.wstecz = true;
       this._pionStery(st, q.z, s.z);
       return;
