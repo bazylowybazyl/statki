@@ -52,3 +52,15 @@ SOFTWARE.
   blask z widocznej części tarczy (środek z sondy), odległości poświaty od brzegu tarczy, welon, rzut z kątów, mniej oktaw
   i tańsze odkształcenia, inne granice jasności (nasz bloom). Opis: reguła `planety`, § „Nowa gra: Słońce i blask”;
   pomiary: `docs/nowa-gra/SLONCE-2026-12-14.md`.
+
+### Pola asteroid (nowa gra, 2026-12-14)
+
+- METODA, bez kodu (wzorzec `src/render/special/asteroids.js` to WebGL2 z własnymi passami; u nas TSL na `Core3D`):
+  - rozkład skał w objętości pasa (`beltRock`): wysokość z rozkładu normalnego o σ = 0,42 grubości warstwy z ciężkim
+    ogonem, 30% skał w skupiskach o wspólnej wysokości i małym rozrzucie → `src/game/beltVolume.js` (`wysokoscPola`);
+  - fotometria regolitu — wzmocnienie opozycyjne (`dbrAirless`: × (1 + 0,35 · exp(−(1 − cos fazy) · 30))) →
+    `src/3d/asteroids/surfaceLighting.js` (słońce pola, uniform `opposition`, tylko rozproszenie); mieszanie Lamberta
+    z Lommelem–Seeligerem skały miały wcześniej (`lunarK`);
+  - pył w polu (wzorzec: objętościowy pył w połowie rozdzielczości) — u nas mgiełka z głębokości w materiale skał →
+    `src/3d/asteroids/rockMaterial.js` (`L.view3D`, `L.hazeNear`).
+- Opis: reguła `pas-asteroid`, § „Nowa gra: pole 3D”; pomiary: `docs/nowa-gra/PAS-pole-3d-2026-12-14.md`.

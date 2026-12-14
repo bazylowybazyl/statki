@@ -16,7 +16,7 @@
 // tryb „optIn”: materiał z `gridLights = true`) — węzeł bez `.light`.
 
 import { LightingModel } from 'three/webgpu';
-import { max, min, dot, normalize, clamp, mix, smoothstep, pow } from 'three/tsl';
+import { max, min, dot, normalize, clamp, mix, smoothstep, pow, exp, float } from 'three/tsl';
 
 /** Znacznik słońca pola w `lightNode` (odróżnia je od świateł siatki). */
 export const BELT_SUN_LIGHT = Object.freeze({ isBeltSun: true });
@@ -57,8 +57,14 @@ export class SurfaceLightingModel extends LightingModel {
     // Lommel–Seeliger przycięty (brzeg pod kątem nie świeci jaśniej niż środek).
     const lommel = min(1.15, mu0.mul(2.0).div(mu0.add(s.mu))).mul(smoothstep(s.wrap.negate(), s.wrap.add(0.05), NdotL));
     const diffuse = mix(lambert, lommel, s.lunarK);
+    // Słońce: wzmocnienie opozycyjne regolitu (Worldsmith `dbrAirless` — © 2026 Ovidiu Ionescu, MIT; docs/ZASLUGI.md):
+    // × (1 + 0,35 · exp(−(1 − cos fazy) · 30)) przy `opposition` = 1 (pole 3D nowej gry); 0 — dokładnie dawne światło.
+    const surge = isSun && s.opposition
+      ? float(1.0).add(s.opposition.mul(0.35).mul(exp(float(1.0).sub(dot(L, s.V)).mul(-30.0))))
+      : null;
+    // wzmocnienie tylko w rozproszeniu (regolit), nie w połysku — jasne skały pod Słońcem za kamerą nie idą w bloom
     const c = (isSun ? lightColor.mul(s.sunVis) : lightColor).toVar();
-    reflectedLight.directDiffuse.addAssign(s.diffAlbedo.mul(c).mul(diffuse));
+    reflectedLight.directDiffuse.addAssign(s.diffAlbedo.mul(surge ? c.mul(surge) : c).mul(diffuse));
     const ndh = max(dot(s.N, normalize(L.add(s.V))), 0.0).toVar();
     const spec = pow(ndh, s.gloss).mul(isSun ? s.specK : s.specK.add(0.03));
     const sparkle = s.sparkBase.mul(pow(ndh, 10.0));

@@ -707,6 +707,10 @@ export class AsteroidBeltField {
     this.densityScale = 1;
     // Obszary bez skał gry (olbrzymy: asteroidGiants.js) — elipsy w świecie.
     this.exclusions = [];
+    // POLE 3D (nowa gra — src/game/beltVolume.js `wysokoscPola`): (id, x, y, pasmo, r) → z skały albo null. Ustawia świat
+    // pasa (gra i replika obrazu). Gdy zwraca liczbę: wyłączenia (olbrzymy) liczą się BRYŁĄ w 3D dla wszystkich pasm
+    // (`_excluded3D`) — bez „komina” nad i pod olbrzymem; null (dywan, inne pola) — dokładnie dawna droga.
+    this.zObjetosci = null;
     // Koła budzenia pasa [{ x, y, r, active }] poza regionami — skała rysowana materiałem pasa poza polem
     // (przelot NEA przy Ziemi: src/game/neaFlyby.js); rectTouchesBelt widzi je jak region.
     this.wakeSpots = [];
@@ -1216,7 +1220,10 @@ export class AsteroidBeltField {
       const hi = Math.pow(oct.d1, -b);
       const d = Math.pow(lo - uSize * (lo - hi), -1 / b);
       const r = d * 0.5;
-      if (isPlay && this.exclusions.length && this._excluded(x, y, r)) continue;
+      const z3 = this.zObjetosci ? this.zObjetosci(hash32(this.seed ^ 0x1D, bandIndex, k, cx, cy) * 1024 + i, x, y, bandIndex, r) : null;
+      if (z3 === null) {
+        if (isPlay && this.exclusions.length && this._excluded(x, y, r)) continue;
+      } else if (this.exclusions.length && this._excluded3D(x, y, z3, r)) continue;
       if (isPlay && this._overlapsLarger(bandIndex, k, x, y, r, rocks)) continue;
       const type = this._pickRockType(region, x, y, uType, depth, d, isPlay);
       // Orientacja: równomierny kwaternion (Shoemake).
@@ -1554,8 +1561,21 @@ export class AsteroidBeltField {
    * zasłania. Czyści cache komórek.
    */
   setExclusions(list) {
-    this.exclusions = (list || []).map((e) => ({ x: e.x, y: e.y, rx: e.rx, ry: e.ry }));
+    // rz — pół-wysokość bryły (pole 3D); bez niej — kula o większej półosi
+    this.exclusions = (list || []).map((e) => ({ x: e.x, y: e.y, rx: e.rx, ry: e.ry, rz: e.rz > 0 ? e.rz : Math.max(e.rx, e.ry) }));
     this.clearCache();
+  }
+
+  /** Pole 3D: skała (środek x, y, z, promień r) w bryle wyłączenia (elipsoida wokół olbrzyma na z = 0). */
+  _excluded3D(x, y, z, r) {
+    for (let i = 0; i < this.exclusions.length; i++) {
+      const e = this.exclusions[i];
+      const dx = (x - e.x) / (e.rx + r);
+      const dy = (y - e.y) / (e.ry + r);
+      const dz = z / (e.rz + r);
+      if (dx * dx + dy * dy + dz * dz < 1) return true;
+    }
+    return false;
   }
 
   _excluded(x, y, r) {
