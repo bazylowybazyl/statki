@@ -178,7 +178,10 @@ i skałami pasa, hale K-7; szyki i floty AI, myśliwce; mapa gwiezdna 3D; kampan
 5. (2026-12-14) Brak głębi między planetami (zrzut: Mars „od razu za Ziemią”) — zrobić podgląd pod przełącznikiem w adresie:
    orbity rozsunięte ×5 i ×10 z prędkościami hipercruise'u i warpa pomnożonymi tak samo (czas podróży bez zmian), planety
    i ringi w dzisiejszym rozmiarze? Rekomendacja: tak, po scaleniu kroku 2; nachylenia orbit jako druga próba, jeśli samo
-   rozsunięcie nie wystarczy. — odpowiedź: (czeka).
+   rozsunięcie nie wystarczy. — odpowiedź (2026-12-14): „Tak, zrób podgląd”. Zlecone sesji kroku 2 (po rundzie
+   poprawek z przeglądu): przełącznik `?orbity=5|10` w `src/gra/mapaUkladu.js` (orbity planet i pola pasa × N; rozmiary
+   planet, ringów i Słońca bez zmian), prędkości hipercruise'u i warpa × N; bez parametru gra bit w bit. Wartość docelową
+   wybiera użytkownik w locie.
 
 Rozstrzygnięte przez sesję prowadzącą (bez pytania): § 4; gniazda Tempest 07–10 i Helios 15–16 w danych szkieletu stoją na
 pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do poprawy w eksporcie z Blendera przy kroku 3.
