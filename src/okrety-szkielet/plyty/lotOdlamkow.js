@@ -26,6 +26,16 @@ export class BrylyOkretow {
     this.licz = { testyPudel: 0, odcinki: 0, probki: 0, zderzenia: 0 };
     this.poczatekKroku();
   }
+  /** Okręt dodany w biegu (nowa gra, `swiat/swiatOkretow.js`): { model, mapa, V, obrys }. */
+  dodaj(k) {
+    const s = { ...k, poprz: { pos: [0, 0, 0], R: new Float64Array(9), sh: [0, 0, 0] }, pudlo: new Float64Array(6) };
+    const r = s.model.ramaM, p = s.poprz;
+    for (let q = 0; q < 3; q++) { p.pos[q] = r.pos[q]; p.sh[q] = r.sh[q]; }
+    for (let q = 0; q < 9; q++) p.R[q] = r.R[q];
+    this.o.push(s);
+  }
+  /** Okręt usunięty w biegu (po modelu silnika). */
+  usun(model) { const i = this.o.findIndex((s) => s.model === model); if (i >= 0) this.o.splice(i, 1); }
   /** Rama każdego okrętu z końca poprzedniego kroku (początek odcinka ruchu względnego). */
   poczatekKroku() {
     for (const s of this.o) {

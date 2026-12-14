@@ -18,11 +18,15 @@ import { Fn, abs, attribute, cross, dot, float, int, ivec2, length, max, min, mo
 import { K } from '../../okrety-szkielet/fizyka/szkielet.js';
 import { WidocznoscBelek } from '../../okrety-szkielet/obraz/widocznoscBelek.js';
 import { zUgieciem } from './drganiaTSL.js';
+import { teksturaObiektu } from '../tsl/teksturaObiektu.js';
 
 const SZER = 256;                          // szerokość tekstury węzłów
 export const STROJ_BELEK_3D = Object.freeze({ grubosc: 1, gruboscStezen: 0.7, kikut: 0.35 });
 /** Barwy (liniowe) klas: główna, drugorzędna, trzeciorzędna, łącznik, stężenie — ciemna stal wręg. */
 const BARWA_KLASY = [[0.075, 0.08, 0.09], [0.065, 0.07, 0.08], [0.06, 0.062, 0.07], [0.07, 0.075, 0.08], [0.05, 0.055, 0.065]];
+
+let _zast = null;
+const ZASTEPCZA = () => (_zast ||= teksturaWezlow(1));
 
 export function teksturaWezlow(n) {
   const H = Math.max(1, Math.ceil(n / SZER));
@@ -32,7 +36,11 @@ export function teksturaWezlow(n) {
   return t;
 }
 
-/** Materiał partii belek (graf raz na okręt; tekstura węzłów podmieniana przy zmianie szkieletu — `ustawTeksture`). */
+/**
+ * Materiał partii belek. GRA (krok 3): graf RAZ — `tex` null → tekstura węzłów per obiekt (`teksturaObiektu`, klucz
+ * `tekWezlow` w `material.uniforms` rysowanej partii), drgania z węzłów wspólnych (`uniformyDrganObiektu`); partia okrętu
+ * dostaje kopię materiału (`clone()` — ten sam program) z własnymi wartościami. `tex` podana — dawny materiał na okręt.
+ */
 export function materialBelek(tex, kierunekSlonca = null, drg = null) {
   const m = new THREE.MeshBasicNodeMaterial();
   m.name = 'statkiSzkielet/belki (bryły)';
@@ -40,8 +48,10 @@ export function materialBelek(tex, kierunekSlonca = null, drg = null) {
   const S = attribute('iStan', 'vec2');       // zerwana (0 / 1), klasa
   const vN = varyingProperty('vec3', 'vBkN'), vK = varyingProperty('float', 'vBkK');
   const ia = int(A.x), ib = int(A.y);
-  const la = textureLoad(tex, ivec2(ia.mod(SZER), ia.div(SZER)));
-  const lb = textureLoad(tex, ivec2(ib.mod(SZER), ib.div(SZER)));
+  const ladunek = (i) => (tex ? textureLoad(tex, ivec2(i.mod(SZER), i.div(SZER)))
+    : teksturaObiektu('tekWezlow', ZASTEPCZA(), ivec2(i.mod(SZER), i.div(SZER))).setSampler(false));
+  const la = ladunek(ia);
+  const lb = ladunek(ib);
   m.positionNode = Fn(() => {
     const pa = la.toVar(), pb = lb.toVar();
     const d = pb.xyz.sub(pa.xyz).toVar();
@@ -72,16 +82,21 @@ export function materialBelek(tex, kierunekSlonca = null, drg = null) {
     return vec4(base.mul(lam.mul(1.5).add(0.35)), 1.0);   // ciemne jak wręgi modelu (Lambert + otoczenie)
   })();
   m.side = THREE.FrontSide;
-  m._wezly = [la, lb];   // węzły tekstury (podmiana wartości przy nowym szkielecie — ten sam graf)
+  if (tex) m._wezly = [la, lb];   // węzły tekstury (dawny materiał na okręt: podmiana wartości — ten sam graf)
   return m;
 }
 
-/** Partia belek jednego okrętu (dla jednego szkieletu `sz`). */
+/** Partia belek jednego okrętu (dla jednego szkieletu `sz`). drg — wartości drgań okrętu (graf wspólny: kopia materiału). */
 export class BelkiBryly {
-  constructor(sz, material) {
+  constructor(sz, material, drg = null) {
     this.sz = sz;
     const m = sz.a.length, n = sz.n;
     this.tex = teksturaWezlow(n);
+    // graf wspólny (materiał bez własnej tekstury): lekka kopia z wartościami tej partii
+    if (!material._wezly) {
+      material = material.clone();
+      material.uniforms = { tekWezlow: { value: this.tex }, drgQ: drg?.q, drgOs: drg?.os, drgR: drg?.r };
+    }
     const box = new THREE.BoxGeometry(1, 1, 1);
     box.translate(0.5, 0, 0);
     const g = new THREE.InstancedBufferGeometry();
@@ -211,5 +226,7 @@ export class BelkiBryly {
     this._dopisz();
   }
   /** Ta partia rysuje się teraz: tekstura węzłów w materiale okrętu. */
-  podepnijTeksture() { for (const t of this.material._wezly) t.value = this.tex; }
+  podepnijTeksture() { if (this.material._wezly) for (const t of this.material._wezly) t.value = this.tex; }
+  /** Okręt usunięty: tekstura i geometria partii (materiał — kopia). */
+  zwolnij() { this.siatka.removeFromParent(); this.tex.dispose(); this.geo.dispose(); if (!this.material._wezly) this.material.dispose(); }
 }

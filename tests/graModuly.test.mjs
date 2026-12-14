@@ -56,6 +56,6 @@ test('akcje modułów wchodzą do AKCJE_GRY; lista modułów i pliki modułów n
   const src = readFileSync(new URL('../src/gra/moduly.js', import.meta.url), 'utf8');
   assert.match(src, /MODULY_GRY = Object\.freeze\(\[modulNapedu, modulWalki, modulInterfejsu\]\)/);
   const start = readFileSync(new URL('../src/gra/start.js', import.meta.url), 'utf8');
-  for (const h of ['przedKrokiem', 'poKrokuFizyki', 'poKamerze', 'poRenderze']) assert.ok(start.includes(`modulyHak('${h}'`), `start.js woła hak ${h}`);
+  for (const h of ['przedKrokiem', 'poKrokuFizyki', 'poKamerze', 'przedRenderem', 'poRenderze']) assert.ok(start.includes(`modulyHak('${h}'`), `start.js woła hak ${h}`);
   for (const f of ['modulyStart(ctx)', 'modulyAkcja(id, ctx)', "modulyWskaznik('down'", 'modulyLinieHud(ctx)', 'modulyHakiNarzedzi(hak, ctx)']) assert.ok(start.includes(f), f);
 });
