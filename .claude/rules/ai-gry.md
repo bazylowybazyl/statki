@@ -96,7 +96,7 @@ paths:
 - MIGAWKA: pole `ai` pakietu kroku (Float64Array, 6 liczb na okręt w kolejności `sc.okrety`: indeks strony, AI wł., tryb
   `TRYB_AI`, id celu, odległość 3D do celu, wystrzały od powstania); lustro: `ok.strona`, `ok.aiStan` { wl, tryb, cel, odl },
   `ok.strzalyLicz`. Okręt ma pola `strona`, `ai`, `aiStan`, `ostatniStyk`, `ostatniStykOkretu`, `strzalyLicz` od
-  konstruktora (jeden kształt obiektu). Zdarzeń kroku walki (`fiz.walka.zd`) moduł AI nie czyta — zeruje je obraz walki.
+  konstruktora (jeden kształt obiektu). Zdarzeń kroku walki (`fiz.walka.zd`) moduł AI nie czyta — czytają je obraz walki i obraz tarcz, każdy po tożsamości pakietu (bez zerowania).
 - TABELA `src/data/aiOkretow.js`: takt, wykrycie, pamięć, zmiana celu, `nadCelem`, zygzak, separacja (unik taranu),
   strefa kul planet (kule automatu napędu `sc.naped.kule` — tylko worker: większe z R + atmosfera i krawędzi płyty ringu
   `ring`, + 700 j.; NIE `rOmin` — ten ma zapas tras 2000 j., a start gry stoi 400 j. za `rOmin` Ziemi: wróg stawał w kanale

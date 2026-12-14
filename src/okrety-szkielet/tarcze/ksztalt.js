@@ -25,7 +25,11 @@ export const KSZTALT_TARCZY = Object.freeze({
   odstepUdzial: 0.06, odstepStaly: 12, odstepMin: 24, odstepMax: 54,
   probka: 0.8,          // odstęp próbek kadłuba ≤ probka × odstęp
   wygladzenie: 3,       // przejścia wygładzenia binów (po domknięciu)
-  marszMax: 48,         // kroków marszu po cięciwie (wejście odcinka)
+  // MARSZ po cięciwie (wejście odcinka): krok ≤ marszKrok × odstęp DŁUGOŚCI ŚWIATA (rama M) — krok w przestrzeni
+  // ścieśnionej rozciągał się wzdłuż długiej osi (Atlas: do ~0,9 × odstępu) i odcinek po skosie przeskakiwał cienki
+  // fragment pola; marszMax — bezpiecznik (cięciwa obwiedni Atlasa ~2,3 tys. j. = ~110 kroków)
+  marszKrok: 0.4,
+  marszMax: 160,
   bisekcja: 12
 });
 
@@ -330,9 +334,10 @@ export function wejscieOdcinkaT(K, seg) {
   if (pp < R * R && (_sp[0] = px, _sp[1] = py, _sp[2] = pz, wewnatrzS(K))) return false;
   if (u0 < 0) u0 = 0; if (u1 > 1) u1 = 1;
   if ((_sp[0] = px + dx * u0, _sp[1] = py + dy * u0, _sp[2] = pz + dz * u0, wewnatrzS(K))) { seg[6] = u0; return true; }
-  const span = u1 - u0, dlug = Math.sqrt(dd) * span;
+  const wx = bx - ax, wy = by - ay, wz = bz - az;
+  const span = u1 - u0, dlugSwiat = Math.sqrt(wx * wx + wy * wy + wz * wz) * span;
   const T = KSZTALT_TARCZY;
-  const n = Math.min(T.marszMax, Math.max(6, Math.ceil(dlug / (K.minR / 10))));
+  const n = Math.min(T.marszMax, Math.max(6, Math.ceil(dlugSwiat / (T.marszKrok * K.odstep))));
   const du = span / n;
   let prev = u0;
   for (let s = 1; s <= n; s++) {

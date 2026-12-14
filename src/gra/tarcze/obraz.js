@@ -88,8 +88,9 @@ export class ObrazTarcz {
     return w;
   }
   _model(ok) {
-    const T = this.ctx.fiz.walka.tarczaOkretu(ok);
-    return T ? this._modelK(T.K, ok.d.klucz) : null;
+    // kształt z danych modelu (ten sam obiekt co `T.K` — pamięć po mapie), BEZ budowy tarczy w lustrze: tarczę lustra
+    // tworzy migawka, gdy worker ją ma (rdzeń buduje pola dopiero przy włączonych tarczach sceny)
+    return tarczaModelu(ok.d.klucz) ? this._modelK(ksztaltTarczy(ok.d), ok.d.klucz) : null;
   }
   _rekord(ok) {
     let r = this.rek.get(ok);

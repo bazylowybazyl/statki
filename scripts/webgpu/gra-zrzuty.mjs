@@ -696,6 +696,8 @@ async function scenaTarcz() {
   wyn.pipelineSync = s.pipelineSync; wyn.bledy = s.bledy.length; wyn.koniec = await stanT();
   console.log(`tarcze: bok ${JSON.stringify(wyn.bok)}; góra ${JSON.stringify(wyn.gora)}; dół ${JSON.stringify(wyn.dol)}; pęknięcie ${JSON.stringify(wyn.pekniecie)}; odbudowa ${JSON.stringify({ poS: wyn.odbudowa.poS })}; wróg ${JSON.stringify(wyn.wrog)}; taran ${JSON.stringify(wyn.taran)}; obraz ${JSON.stringify(wyn.obrazPoBitwie)}`);
   console.log(`tarcze — koszt: ${JSON.stringify(wyn.koszt)}; 12 slotów: ${JSON.stringify(wyn.koszt12)}; spoczynek: ${JSON.stringify(wyn.spoczynek)}`);
+  // dalsze sceny liczą trafienia w płyty — tarcze znów wył. (jak po scenie `start`), chyba że `--tarcze wl`
+  if (args.tarcze !== 'wl') await json(`${T}.ustaw(false)`);
   return wyn;
 }
 
@@ -766,6 +768,8 @@ async function scenaOdwrot() {
   if (zmian > 4) { console.log(`ODWRÓT: pętla trybów na progu (${zmian})`); kod = 1; }
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
   await json(`${HAK}.walka.ustawNastawy({ zasiegDzial: 2, zasiegRakiet: 1.5 })`);
+  // dalsze sceny liczą trafienia w płyty — tarcze znów wył. (jak po scenie `start`), chyba że `--tarcze wl`
+  if (args.tarcze !== 'wl') await json(`${HAK}.tarcze ? ${HAK}.tarcze.ustaw(false) : null`);
   return wyn;
 }
 

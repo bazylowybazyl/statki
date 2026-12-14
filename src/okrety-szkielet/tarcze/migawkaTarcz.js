@@ -32,7 +32,7 @@ export function zastosujTarcze(sc, W, k) {
   for (let i = 0; i < n; i++) {
     const o = i * POLA_TARCZY;
     if (!st[o]) continue;
-    const T = W.tarczaOkretu(L[i]);
+    const T = W.utworzTarcze(L[i]);     // worker ją ma (st[o] = 1 tylko dla zbudowanej tarczy)
     if (!T) continue;
     T.val = st[o + 1]; T.max = st[o + 2]; T.stan = st[o + 3]; T.postep = st[o + 4]; T.nDziur = st[o + 5];
     T.wl = sc.tarczeWl && (L[i] === sc.gracz || L[i].dzialajacy !== false);

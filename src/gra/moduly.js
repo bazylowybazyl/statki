@@ -83,8 +83,9 @@ import { modulStoczni } from './stocznia/modul.js';
  * wnętrzności — wybuchy i dym zdarzeń rdzenia po walce, stocznia z klocków — próba układu za przełącznikiem w grze (tylko
  * start i hak narzędzi), kadr bitwy (`przedKrokiem` — oddalenie zablokowanej kamery w walce, przed `krokKamery`),
  * interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
-// tarcze przed walką: obraz walki zużywa zdarzenia kroku (`walka.zd = null` po efektach), obraz tarcz czyta z nich trafienia pola
-export const MODULY_GRY = Object.freeze([modulNapedu, modulTarcz, modulWalki, modulWnetrznosci, modulPylu, modulSlonca, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
+// Zdarzenia kroku walki (`walka.zd`) czyta każdy moduł sam — po tożsamości pakietu, bez zerowania (walka: efekty broni,
+// tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
+export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulPylu, modulSlonca, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
 
 export const modulyStart = (ctx) => startModulow(MODULY_GRY, ctx);
 export const modulyHak = (nazwa, ctx, arg) => hakModulow(MODULY_GRY, nazwa, ctx, arg);
