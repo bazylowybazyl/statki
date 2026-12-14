@@ -82,6 +82,8 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
     salwa w targety. nei matargetow to we wrogow w pobliozu.”;
   - pas asteroid (cienki / gruby): „potestuje powiem później”;
   - Słońce: „nowe, sredni jest OK, slonce moglobyb bycx troszke mocniej pomaranczowe bo jest troche za biale.”
+  - na pytanie prowadzącej, czy 1 i 2 przełączają grupę AUTO / RĘKA, a 3 puszcza salwę rakiet, oraz o pył kosmiczny:
+    „tak, dobrze, pyl zostaje”.
 
 ## 2. Stan (2026-12-13)
 
@@ -421,7 +423,8 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   (1 — Tempesty, 2 — Yamato; domyślnie 1 AUTO, 2 RĘKA; LPM = grupy w ręce), automat w rdzeniu tą samą logiką co wieże NPC
   (cele wskazane, bez nich wrogowie w zasięgu), tryb namierzania pod trzymanym lewym Ctrl (LPM dodaje / zdejmuje cel),
   rakiety (3) = salwa od razu w cele wskazane, bez nich we wrogów w pobliżu. Odczytanie prowadzącej do potwierdzenia przez
-  użytkownika: „1, 2 to switche” = przełączniki AUTO / RĘKA grup; rakiety = salwa na naciśnięcie (nie stały automat).
+  użytkownika: „1, 2 to switche” = przełączniki AUTO / RĘKA grup; rakiety = salwa na naciśnięcie (nie stały automat)
+  — POTWIERDZONE tego samego dnia („tak, dobrze”); pył kosmiczny zostaje włączony.
   PUŁAPKA Ctrl w przeglądarce: Ctrl + W zamyka kartę (W = ciąg), tego strona nie zatrzyma → ten sam tryb dodatkowo pod C,
   ochrona przed zamknięciem na czas trzymania klawisza; w paczce Electrona problemu nie ma. BARWA SŁOŃCA → sesja Słońca:
   nowe + średni blask zostają, przełącznik „Barwa Słońca” dzisiejsza / cieplejsza / pomarańczowa (domyślnie cieplejsza).
