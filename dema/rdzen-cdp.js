@@ -3,18 +3,52 @@
 // scripts/halo-ring-shots.mjs. Uruchamiają i sprzątają WŁASNE procesy.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, readdirSync, renameSync } from 'node:fs';
-import { join, resolve, dirname } from 'node:path';
+import { join, resolve, dirname, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { KolejkaChrome } from './kolejka-chrome.js';
 
 export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+// KOLEJKA CHROME NA CAŁY KOMPUTER (dema/kolejka-chrome.js): najwyżej 2 procesy narzędzi z Chrome naraz (HULLFALL_CHROME_MAX).
+// Miejsce bierze `czekajNaMiejsceChrome(profil)` przed spawn, oddaje `closeChrome` (albo wyjście procesu). Chrome-sieroty
+// martwego wpisu (node ubity twardo, Chrome został) — ubijane i ich profil precz.
+const _kolejka = new KolejkaChrome({
+  sieroty: (profile) => {
+    for (const p of killOrphanChromes(profile.filter((p) => PROFIL_RE.test(basename(p)) && existsSync(p)))) {
+      try { rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* usunie go sweepStaleProfiles */ }
+    }
+  }
+});
+/** Miejsca w kolejce żywych Chrome tego procesu: profil → uchwyt. */
+const _miejsca = new Map();
+
+/**
+ * Czeka na miejsce w kolejce Chrome narzędzi (cały komputer) i wiąże je z profilem — `closeChrome(…, profil)` je odda.
+ * Wołać PRZED spawn Chrome.
+ */
+export async function czekajNaMiejsceChrome(profile) {
+  const m = await _kolejka.zajmij();
+  m.profil(profile);
+  _miejsca.set(profile, m);
+  return m;
+}
+
+/** Oddaje miejsce bez zamykania Chrome (start się nie udał przed spawn); zwykle robi to `closeChrome`. */
+export function oddajMiejsceChrome(profile) {
+  const m = _miejsca.get(profile);
+  if (!m) return;
+  _miejsca.delete(profile);
+  m.zwolnij();
+}
 
 // PROFILE CHROME NARZĘDZI W %TEMP% (2026-12-08: 60 porzuconych profili po 0,4–0,8 GB, ~22 GB na C:). Profil znika
 // w `closeChrome`, ale nie, gdy przebieg nie dojdzie do zamknięcia (limit `timeout`, `taskkill`, wyjątek) albo gdy
 // procesy potomne Chrome (GPU, renderer) trzymają jeszcze pliki. Stąd: zamknięcie zabija CAŁE drzewo procesów, wyjście
 // procesu node sprząta żywe profile, a każdy start Chrome usuwa porzucone profile starsze niż `PROFIL_STARY_MS`.
 // AGENT: nowe miejsce, które startuje Chrome z profilem w %TEMP%, nazywa go `webgpu-cdp-<Date.now()>-<los>` (albo
-// `rdzen-cdp-…`), woła `trackChromeProfile(chrome, profile)` i `sweepStaleProfiles()`, a zamyka przez `closeChrome`.
+// `rdzen-cdp-…`), przed spawn czeka na `czekajNaMiejsceChrome(profile)` (kolejka na cały komputer), woła
+// `trackChromeProfile(chrome, profile)` i `sweepStaleProfiles()`, a zamyka przez `closeChrome`.
 const PROFIL_RE = /^(?:webgpu-cdp|rdzen-cdp)-(\d{12,})-[a-z0-9]+(\.usuwany)?$/;
 const PROFIL_STARY_MS = 3 * 3600 * 1000;
 /** Żywe profile tego procesu: ścieżka → proces Chrome. */
@@ -39,6 +73,7 @@ process.once('exit', () => {
     killChromeTree(chrome);
     try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* zostaje — usunie go sweepStaleProfiles */ }
   }
+  _kolejka.zwolnijSync();   // miejsce w kolejce Chrome (także bilet procesu, który jeszcze czekał)
 });
 // Ctrl+C / zamknięcie konsoli: bez własnej obsługi sygnału w skrypcie node kończy proces BEZ zdarzenia 'exit'. Gdy
 // skrypt ma własną obsługę, decyduje ona (tu nic nie robimy).
@@ -164,6 +199,7 @@ export async function startChrome(o = {}) {
   const H = o.height || 1080;
   try { sweepStaleProfiles(); } catch { /* sprzątanie nie blokuje startu */ }
   const profile = join(tmpdir(), `rdzen-cdp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+  await czekajNaMiejsceChrome(profile);   // kolejka na cały komputer — najwyżej 2 Chrome narzędzi naraz
   mkdirSync(profile, { recursive: true });
   const dbgPort = 9400 + Math.floor(Math.random() * 500);
   const gpuFlags = o.gpu === 'swiftshader'
@@ -176,7 +212,8 @@ export async function startChrome(o = {}) {
     ...(o.webgpu !== false ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] : []),
     `--window-size=${W},${H}`, 'about:blank'
   ];
-  const chrome = spawn(CHROME, args, { stdio: 'ignore' });
+  let chrome;
+  try { chrome = spawn(CHROME, args, { stdio: 'ignore' }); } catch (e) { oddajMiejsceChrome(profile); throw e; }
   trackChromeProfile(chrome, profile);
   let target = null;
   for (let i = 0; i < 80 && !target; i++) {
@@ -218,6 +255,7 @@ export async function closeChrome(chrome, ws, profile) {
   killChromeTree(chrome);
   await Promise.race([exited, sleep(5000)]);
   if (profile) {
+    oddajMiejsceChrome(profile);   // po ubiciu drzewa — pamięć Chrome już oddana
     _zywe.delete(profile);
     try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* zostaje w %TEMP% — usunie go sweepStaleProfiles */ }
   }

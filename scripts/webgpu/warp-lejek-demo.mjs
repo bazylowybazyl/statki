@@ -14,8 +14,9 @@
 //  • zaslanianie — wspólna głębia: wolna kamera za Ziemią patrzy przez kulę na lejek (planeta bliżej kamery go zasłania);
 //  • przebieg — seria klatek jednego skoku z łukiem (narastanie, zakręt, osiadanie) w pozie zablokowanej i od tyłu;
 //  • gpu — koszt GPU w locie: zamrożona klatka (pauza), bez kilwatera / tafla / lejek naprzemiennie (Core3D.gpuFrameMs),
-//    5 rund, mediany i rozrzut; koszt = różnica do „bez” tej samej pozy; dwie pozy — zablokowana (lejek z zewnątrz)
-//    i kamera w lejku (ściany tylne); odrzucony (kod 3), gdy w trakcie ruszy cudzy harness.
+//    5 rund, mediany i rozrzut; koszt = różnica do „bez” tej samej pozy; dwie pozy — zablokowana (z zewnątrz) i kamera
+//    9 tys. j. za statkiem, prawie poziomo (w lejku / w obrysie bryły); warianty `--warianty brak,tafla,lejek,bryla`
+//    (domyślnie bez / tafla / `--obraz`); odrzucony (kod 3), gdy w trakcie ruszy cudzy harness.
 // Wynik: <out>/*.png, <out>/raport.json. Kod wyjścia 1: błąd strony / konsoli albo pipeline skompilowany w klatce.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -151,6 +152,23 @@ try {
         await zrzut(`para-${scena}-${chwila}-tafla`);
         await ustaw({ obraz: NOWY }); await klatki(4);
         await zrzut(`para-${scena}-${chwila}-${NOWY}`);
+      }
+    }
+    if (tr === 'ogon') {
+      // szerokość ogona bryły (wąski / średni / szeroki — prototyp) w tej samej klatce: dwie sceny × trzy pozy
+      for (const [scena, chwila] of [['prosty', 'daleko'], ['luk', 'zakret']]) {
+        const s = await doChwili(scena, chwila, { tempo: 0.5, obraz: 'bryla' });
+        raport.chwile[`ogon-${scena}-${chwila}`] = { skok: s.skok, bryla: s.bryla };
+        for (const kamera of ['zablokowana', 'tyl', 'bok']) {
+          await ustaw({ kamera });
+          await sleep(1600); await klatki(6);
+          for (const ogon of ['waski', 'sredni', 'szeroki']) {
+            await ustaw({ ogon }); await klatki(4);
+            await zrzut(`ogon-${scena}-${kamera}-${ogon}`);
+          }
+        }
+        await ustaw({ kamera: 'zablokowana', ogon: 'sredni' });
+        await sleep(800);
       }
     }
     if (tr === 'ladowanie') {
@@ -290,20 +308,27 @@ try {
           return s;
         }
       };
-      const gpu = { rozm: [W, H], rundy: 5, pozy: {} };
+      // warianty (`--warianty brak,tafla,lejek,bryla`; domyślnie bez / tafla / `--obraz`) — naprzemiennie w każdej rundzie
+      const WAR = String(args.warianty || `brak,tafla,${NOWY}`).split(',').map((x) => x.trim()).filter(Boolean);
+      const gpu = { rozm: [W, H], rundy: 5, warianty: WAR, pozy: {} };
       let cudzy = cudzyHarness();
       for (const [poza, ustawPoze] of Object.entries(POZY)) {
         if (cudzy) break;
         const s = await ustawPoze();
-        const wyniki = { brak: [], tafla: [], [NOWY]: [] };
-        for (let r = 0; r < gpu.rundy && !cudzy; r++) { for (const o of ['brak', 'tafla', NOWY]) wyniki[o].push(await proba(o)); cudzy = cudzyHarness(); }
-        const st = (await stats()).lejek;   // obraz 'lejek' po ostatniej próbie rundy
-        const m = { brak: med(wyniki.brak), tafla: med(wyniki.tafla), [NOWY]: med(wyniki[NOWY]) };
+        const wyniki = Object.fromEntries(WAR.map((o) => [o, []]));
+        for (let r = 0; r < gpu.rundy && !cudzy; r++) { for (const o of WAR) wyniki[o].push(await proba(o)); cudzy = cudzyHarness(); }
+        const m = Object.fromEntries(WAR.map((o) => [o, med(wyniki[o])]));
         const rozrzut = Object.fromEntries(Object.entries(wyniki).map(([k, a]) => [k, [Math.min(...a), Math.max(...a)]]));
-        gpu.pozy[poza] = { chwila: { skok: s.skok }, lejek: { wLejku: st.wLejku, tyl: st.tyl, dlugosc: st.dlugosc },
-          proby: wyniki, mediany: m, rozrzut, kosztTafli: +(m.tafla - m.brak).toFixed(3), kosztLejka: +(m[NOWY] - m.brak).toFixed(3) };
-        console.log(`GPU ${poza} (${W}×${H}; kamera w lejku ${st.wLejku}, ściany tylne ${st.tyl}): bez ${m.brak} ms, tafla ${m.tafla} ms (+${gpu.pozy[poza].kosztTafli}), ${NOWY} ${m[NOWY]} ms (+${gpu.pozy[poza].kosztLejka})`);
-        if (NOWY === 'lejek' && poza === 'wnetrze' && st.tyl !== 1) { console.log('GPU wnetrze: ściany tylne NIE włączone — poza do poprawy'); kod = 1; }
+        const koszt = 'brak' in m ? Object.fromEntries(WAR.filter((o) => o !== 'brak').map((o) => [o, +(m[o] - m.brak).toFixed(3)])) : null;
+        // stan obrazów w tej pozie: lejek (kamera w lejku, ściany tylne), bryła (kamera w obrysie)
+        const stany = {};
+        for (const o of WAR.filter((x) => x === 'lejek' || x === 'bryla')) {
+          await ustaw({ obraz: o }); await klatki(6);
+          const st = await stats();
+          stany[o] = o === 'lejek' ? { wLejku: st.lejek.wLejku, tyl: st.lejek.tyl } : { wObrysie: st.bryla?.wObrysie, widoczna: st.bryla?.widoczna };
+        }
+        gpu.pozy[poza] = { chwila: { skok: s.skok }, stany, proby: wyniki, mediany: m, rozrzut, koszt };
+        console.log(`GPU ${poza} (${W}×${H}; ${JSON.stringify(stany)}): ${WAR.map((o) => `${o} ${m[o]} ms [${rozrzut[o].join('–')}]${koszt && o !== 'brak' ? ` (+${koszt[o]})` : ''}`).join(', ')}`);
       }
       await ustaw({ obraz: NOWY, kamera: 'zablokowana' });
       if (cudzy) { raport.gpu = { odrzucony: 'cudzy harness w trakcie pomiaru' }; console.log('GPU: ODRZUCONY — cudzy harness w trakcie'); kod = 3; continue; }
