@@ -285,6 +285,8 @@ async function scenaKadrWalki() {
   const zoom0 = +(H / 4800).toFixed(5);
   await json(`${HAK}.reset()`); await czekaj(600);
   await json(`${HAK}.przelaczniki.ustaw('zasiegDzial', 4)`);
+  // gracz bierny: działa i bateria w RĘCE (od kierowania ogniem działa domyślnie na AUTO — strzelałyby do wroga)
+  await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
   await json(`${KD}.nastawy({ tryb: 'stala', granica: 'srednio' })`);
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: ${zoom0} })`); await czekaj(400);
   const kadr = () => json(`${KD}.stan()`);
@@ -372,6 +374,24 @@ async function scenaKadrWalki() {
   await zrzut('30-kadr-3-po-walce');
   console.log(`kadrWalki: po walce zoom rusza po ${tRusza} s, wraca do zoomu gracza po ${tKoniec} s (${wynik.koniec.zoom} / gracza ${wynik.koniec.zoomGracza})`);
   if (Math.abs(wynik.koniec.zoom - zoom0) / zoom0 > 0.001) { console.log('KADR: kamera nie wróciła do zoomu gracza'); kod = 1; }
+  // 3b) CEL WSKAZANY (kierowanie ogniem): neutralna kukła (bez AI) wskazana — cel kadru w zasięgu walki; wskazana daleko
+  // (40 tys. j., w progu wskazania) — kadr nie trzyma walki, wraca do zoomu gracza
+  { const ok = (await json(`${HAK}.walka.okrety()`)).find((o) => !o.gracz && /fracht/.test(o.model));
+    if (!ok) { console.log('KADR: brak kukły frachtowca do wskazania'); kod = 1; }
+    else {
+      await json(`${HAK}.walka.wskaz(${ok.id})`);
+      await json(`${HAK}.ustawGracza('-', ${ok.pozycja[0]}, ${ok.pozycja[1] - 7000}, ${ok.pozycja[2]})`); await czekaj(3000);
+      const kW = await kadr(), pW = await piksele(ok.id), cele = await json(`${HAK}.walka.cele()`);
+      await zrzut('30-kadr-3b-cel-wskazany');
+      await json(`${HAK}.ustawGracza('-', ${ok.pozycja[0]}, ${ok.pozycja[1] - 40000}, ${ok.pozycja[2]})`);
+      { const t = Date.now(); while (Date.now() - t < 16000 && (await kadr()).log !== 0) await czekaj(300); }
+      const kD = await kadr(), celeD = await json(`${HAK}.walka.cele()`);
+      await json(`${HAK}.walka.wskaz(${ok.id})`);   // zdjęcie
+      wynik.wskazany = { model: ok.model, lista: cele.lista, walka: kW.walka, log: kW.log, cel: pW.wrog, dalekoLista: celeD.lista, dalekoWalka: kD.walka, dalekoZoom: kD.zoomEkran };
+      console.log(`kadrWalki: cel wskazany (${ok.model}, neutralny) 7 tys. j. — walka ${kW.walka}, człon ${kW.log}, w kadrze ${pW.wrog?.wKadrze}; 40 tys. j. — lista ${JSON.stringify(celeD.lista)}, walka ${kD.walka}, zoom ${kD.zoomEkran} (gracza ${zoom0})`);
+      if (!kW.walka || !pW.wrog?.wKadrze || kD.walka || Math.abs(kD.zoomEkran - zoom0) / zoom0 > 0.001) { console.log('KADR: cel wskazany — nie trzyma kadru w zasięgu albo trzyma daleko'); kod = 1; }
+      await json(`${HAK}.ustawGracza('-', ${ok.pozycja[0]}, ${ok.pozycja[1] - 6000}, ${ok.pozycja[2]})`); await czekaj(500);
+    } }
   // 4) KÓŁKO W WALCE (rozstrzygnięcie prowadzącej): działa od razu, trzyma wybór do końca walki, po walce powrót do zoomu
   // gracza SPRZED walki (oddalenie automatu nie zostaje w zoomie gracza)
   await klawisz('F3'); await czekaj(800);
@@ -430,6 +450,70 @@ async function scenaKadrWalki() {
   wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
   if (s.pipelineSync > 0 || s.bledy.length) { console.log(`KADR: pipeline'y sync ${s.pipelineSync}, błędy ${JSON.stringify(s.bledy.slice(0, 4))}`); kod = 1; }
   return wynik;
+}
+
+/**
+ * KADR BITWY W ODWROCIE AI (`--sceny kadrOdwrot`; reguła `kamera`, „Nowa gra: kadr bitwy”, pkt 8 przeglądu): tarcze wł.,
+ * zasięgi domyślne, wrogi Bellator z AI 9 tys. j., gracz zdejmuje mu tarczę salwą (grupy w RĘCE, ogień przez hak), wróg
+ * odchodzi (odwrót) i wraca po odbudowie. Kamery scena NIE rusza: próbki kadru 4 Hz — człon zoomu, walka, zoom na ekranie,
+ * odległość i tryb wroga. Liczby: przerwy walki kadru, zakres zoomu, zawrócenia kierunku zoomu (pompowanie).
+ */
+async function scenaKadrOdwrot() {
+  const T = `${HAK}.tarcze`, KD = `${HAK}.kadr`, wyn = {};
+  await json(`${HAK}.reset()`); await czekaj(600);
+  await json(`${T}.ustaw(true)`);
+  await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
+  await json(`${KD}.nastawy({ tryb: 'sam' })`);
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: ${(H / 4800).toFixed(4)} })`);
+  await czekaj(1500);
+  const idW = await json(`${HAK}.ai.dodaj('bellator', { odl: 9000 })`);
+  const w = await czekajNaWalke(idW, 8000, 40000);
+  wyn.walkaPoS = w.t;
+  const ai = async () => (await json(`${HAK}.ai.stan()`)).find((o) => o.id === idW);
+  const probki = [];
+  const probka = async (t0, faza) => {
+    const k = await json(`${KD}.stan()`), a = await ai();
+    probki.push({ t: +((Date.now() - t0) / 1000).toFixed(2), faza, log: k.log, walka: k.walka, sygnal: k.sygnal, zoom: k.zoomEkran, odl: a ? Math.round(a.odl) : null, tryb: a ? a.tryb : null });
+  };
+  const t0 = Date.now();
+  // ostrzał: salwa do zdjęcia tarczy, ogień do wejścia w odwrót
+  await json(`${HAK}.walka.celuj({ okret: ${idW}, lokalny: [40, 0, 10] })`);
+  await json(`${HAK}.ai.ogienGracza([1, 2, 3], true)`);
+  while (Date.now() - t0 < 30000 && (await ai())?.tryb !== 'odwrót') { await czekaj(250); await probka(t0, 'ostrzał'); }
+  await json(`${HAK}.ai.ogienGracza([1, 2, 3], false)`); await json(`${HAK}.walka.ogien(false)`); await json(`${HAK}.walka.celuj(null)`);
+  wyn.odwrotPoS = +((Date.now() - t0) / 1000).toFixed(1);
+  if ((await ai())?.tryb !== 'odwrót') { console.log('KADR-ODWRÓT: wróg nie wszedł w odwrót'); kod = 1; }
+  // odwrót i powrót: próbki do powrotu do walki (≤ 1,3 × dystans przed) + 5 s
+  let maks = 0, tPowrot = null, zrzutDaleko = false;
+  while (Date.now() - t0 < 120000) {
+    await czekaj(250); await probka(t0, 'odwrót');
+    const p = probki[probki.length - 1];
+    if (p.odl > maks) maks = p.odl;
+    if (!zrzutDaleko && p.tryb === 'odwrót' && maks > 9000 && p.odl < maks - 300) { zrzutDaleko = true; await zrzut('39-kadr-odwrot-najdalej'); }
+    if (tPowrot === null && p.tryb !== 'odwrót' && p.odl > 0 && p.odl < (w.stan?.odl || 6000) * 1.3) tPowrot = p.t;
+    if (tPowrot !== null && p.t - tPowrot > 5) break;
+  }
+  await zrzut('39-kadr-odwrot-po-powrocie');
+  // liczby: przerwy walki kadru, zakres zoomu, zawrócenia kierunku zoomu (zmiana kierunku przy wahaniu > 0,03 w log)
+  let przerwy = 0, zaw = 0, kier = 0, ext = probki[0]?.log ?? 0;
+  for (let i = 1; i < probki.length; i++) {
+    if (probki[i - 1].walka && !probki[i].walka) przerwy++;
+    const d = probki[i].log - ext;
+    if (kier >= 0 && d < -0.03) { if (kier > 0) zaw++; kier = -1; ext = probki[i].log; }
+    else if (kier <= 0 && d > 0.03) { if (kier < 0) zaw++; kier = 1; ext = probki[i].log; }
+    else if ((kier > 0 && probki[i].log > ext) || (kier < 0 && probki[i].log < ext)) ext = probki[i].log;
+  }
+  const zoomy = probki.map((p) => p.zoom);
+  wyn.liczby = { probek: probki.length, najdalejWroga: maks, powrotS: tPowrot, przerwyWalki: przerwy, zawroceniaZoomu: zaw, zoomMin: Math.min(...zoomy), zoomMax: Math.max(...zoomy), logMin: Math.min(...probki.map((p) => p.log)) };
+  wyn.przebieg = probki.filter((_, i) => i % 4 === 0);
+  console.log(`kadrOdwrot: odwrót po ${wyn.odwrotPoS} s; wróg najdalej ${maks} j., powrót do walki po ${tPowrot} s; walka kadru przerwana ${przerwy}×, zawróceń kierunku zoomu ${zaw}, zoom ${wyn.liczby.zoomMin}–${wyn.liczby.zoomMax}`);
+  console.log(`kadrOdwrot przebieg (t s · odl · tryb · log · walka): ${wyn.przebieg.map((p) => `${p.t}·${p.odl}·${p.tryb}·${p.log}·${p.walka ? 'W' : '-'}`).join(' | ')}`);
+  if (tPowrot === null) { console.log('KADR-ODWRÓT: wróg nie wrócił'); kod = 1; }
+  if (przerwy > 0) { console.log('KADR-ODWRÓT: kadr wrócił do zoomu gracza w trakcie odwrotu (pompowanie)'); kod = 1; }
+  await json(`${HAK}.walka.usunOkret(${idW})`);
+  const s = await json(`${HAK}.stats()`);
+  wyn.pipelineSync = s.pipelineSync; wyn.bledy = s.bledy.length;
+  return wyn;
 }
 
 /**
@@ -3143,6 +3227,8 @@ try {
         await zablokowana();
       } else if (sc === 'kadrWalki') {
         raport.sceny[sc] = await scenaKadrWalki();
+      } else if (sc === 'kadrOdwrot') {
+        raport.sceny[sc] = await scenaKadrOdwrot();
       } else if (sc === 'aiOdwrot') {
         raport.sceny.aiOdwrot = await scenaOdwrot();
       } else if (sc === 'tarcze') {
