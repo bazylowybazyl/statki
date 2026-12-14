@@ -440,6 +440,29 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-14: KAMERA WALKI I WNĘTRZNOŚCI OKRĘTU W `main` (`09ba3b57`, przez `orch/nowa-gra`). KAMERA
+  (`claude/nowa-gra-kamera-walki-de83af`, `bf635e18`, po rundzie 2 z przeglądu i dociągnięciu `main`): kadr bitwy w stanie
+  zablokowanym — czysty moduł `src/gra/kadrBitwy.js`, moduł strony `src/gra/kadr/`, przesunięcie środka przez rig; cele:
+  namiar T, wrogowie z AI w zasięgu walki (histereza 1,0 / 1,2 × zasięg; wróg w odwrocie do 2,0 ×), cele wskazane z
+  `ctx.celeWalki`; granica oddalenia — Atlas ≥ 10% wysokości kadru; kółko w walce trzyma wybór do końca walki, po walce
+  powrót do zoomu sprzed niej (rozstrzygnięcie prowadzącej); skok i hipercruise gaszą kadr bez skoku obrazu; przełączniki
+  F2 „Kamera w walce” i „Kamera w walce: najdalej”. WNĘTRZNOŚCI (`claude/nowa-gra-wnetrznosci-084ca2`, `db2f28f5`, po
+  rundzie 2: trzy blokady z przeglądu zdjęte — kolejka wybuchów po F9, wrak gracza z przerwanym napędem, zniszczony gracz
+  bez pola tarczy; okręt ginie raz; bez silników głównych nie ma skoku ani hipercruise'u; wybuch rakiety liczy drogę do
+  komory przez płyty): rdzeń `src/okrety-szkielet/wnetrznosci/`, strona `src/gra/wnetrznosci/`, przełącznik F2
+  „Wnętrzności okrętu”. Koszt w bitwie z trzema Bellatorami przy 5120 × 1440 (pomiar sesji): GPU + 0,4–0,7 ms, krok fizyki
+  + 0,3 ms. Lista modułów: `[modulNapedu, modulTarcz, modulWalki, modulWnetrznosci, modulPylu, modulSlonca, modulAi,
+  modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]`. Sprawdzenie: testy obszarów 269, pełny zestaw 5982 / 10
+  znanych czerwonych, zrzuty nowych scen (`kadrWalki`, `kadrOdwrot`, `wnRdzen`, `wnRozpad`, `wnStanowisko`, `wnGracz`)
+  i `start`, `kierowanie`, `tarcze`, `kokpit` czyste; scena `aiPojedynek` — kod 1 z powodu założenia sceny (po 10 s
+  ostrzału wszystkimi grupami wróg z wnętrznościami traci 1015 z 1687 płyt i nie rusza; ta sama scena z wyłączonymi
+  wnętrznościami — kod 0) → poprawka scen narzędzia u sesji wnętrzności (runda 3: wszystkie stare sceny przy domyślnych
+  ustawieniach). TARCZE RUNDA 2b (`45a41bd5`: zdarzenia po rozkazie bez dubli, rdzeń bez rozkazu nie buduje pól — pierwszy
+  krok dema szkieletu ~180 → ~70 ms, zdarzenia kroku czytane po tożsamości pakietu i tarcze z powrotem za walką, marsz po
+  odcinku z krokiem w jednostkach świata) scalona w `orch/nowa-gra` (`4c31243a`), testy obszarów 258, zrzuty w toku.
+  PYTANIE DO UŻYTKOWNIKA (zadane w rozmowie): czy automat Tempestów ma umieć przebić tarczę — dziś losuje punkt po każdym
+  strzale i dziury nie robi (pole pęka samym HP po ~58 s), rekomendacja: wieża trzyma punkt przez serię. DO ZLECENIA sesji
+  broni: ostrzejszy filtr linii ognia (automat i spust ręczny trafiają czasem własny kadłub).
 - 2026-12-14: KIEROWANIE OGNIEM I ZASIĘGI ×4 / ×3 W `main` (`cb7a45d7`, przez `orch/nowa-gra`). Gałąź
   `claude/nowa-gra-krok3-d5ffc7` (`b88538ed`) po rundzie 2 z przeglądu i po dociągnięciu tarcz (konflikty w `walka.js`,
   `fizyka.worker.js`, `src/gra/okrety.js`, regule `gra-3d` — rozwiązała sesja broni: zostały rozkazy automatu i rozkaz
