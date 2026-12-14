@@ -37,7 +37,8 @@
 // zoom blisko i daleko, okręt nad i pod płaszczyzną, trzy gęstości; pliki `*-para.png` = obie połowy obok siebie.
 // Liczby: drobiny w kadrze (lustro CPU), piksele pyłu (z − bez), piksele zmienione między dwiema klatkami lotu z pyłem
 // i bez (poza prostokątem okrętu), obrót wolnej kamery przy stojącym okręcie (smuga 0), widoczność przez ładowanie
-// skoku, skok i wyjście, lot po skoku (miliony j. od startu), czas GPU klatki i koszt CPU kroku z pyłem i bez.
+// skoku, skok i wyjście, lot po skoku (miliony j. od startu), czas GPU klatki i koszt CPU kroku z pyłem i bez
+// (`--pylTylko koszt` — sam pomiar kosztu, 40 próbek; `--pylZostaw 1` — zostaw klatki pomiaru ruchu).
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -1062,6 +1063,9 @@ try {
           await json(`${HAK}.ustawGracza('earth', ${wyn.miejsce.dx}, ${wyn.miejsce.dy}, 0, ${Math.PI / 2})`); }
         await zablokowana(); await czekaj(2500);
         wyn.stanStartu = await json(`${PYL}.stan()`);
+        // `--pylTylko koszt`: sam pomiar kosztu (lot z dopalaczem, 40 próbek na przemian) — dokładniejszy w 5120 × 1440
+        const tylkoKoszt = args.pylTylko === 'koszt';
+        if (!tylkoKoszt) {
         // 1. SPOCZYNEK
         await para('1-spoczynek-zablokowana');
         // obrót wolnej kamery przy stojącym okręcie: drobiny jadą w kadrze (paralaksa), smug nie ma
@@ -1097,9 +1101,11 @@ try {
         await para('2e-bojowy-nad-plaszczyzna');
         await json(`${HAK}.ustaw({ klawisze: ['KeyW', 'KeyF'] })`); await czekajNa(`${HAK}.stats().gracz.z < -600`, 40);
         await para('2f-bojowy-pod-plaszczyzna');
-        // 3. DOPALACZ (Shift — 1440 j/s)
+        }
+        // 3. DOPALACZ (Shift)
         await json(`${HAK}.ustaw({ klawisze: ['KeyW', 'ShiftLeft'] })`);
         await stalaPredkosc();
+        if (!tylkoKoszt) {
         await ruch('dopalacz');
         await para('3-dopalacz-zablokowana');
         for (const g of ['rzadki', 'sredni', 'gesty']) {
@@ -1114,10 +1120,14 @@ try {
         await json(`${HAK}.kamera({ tryb: 'wolna', az: 235, kat: 72, zoom: ${Z0}, przes: [0, 0, 0] })`); await czekaj(900);
         await para('3b-dopalacz-wolna-z-boku');
         await zablokowana(0.6); await czekaj(400); await para('3c-dopalacz-zoom-blisko');
+        }
         // koszt: czas GPU klatki i CPU kroku z pyłem i bez (na przemian, lot z dopalaczem)
         await zablokowana(); await czekaj(400);
+        // sam pomiar kosztu: zaraz po starcie strona jeszcze dopieka swoje pamięci (klatki GPU po 30 ms w 5120 × 1440) —
+        // czekaj na zwykłą klatkę (GPU < 8 ms albo 90 s)
+        if (tylkoKoszt) { const t0 = Date.now(); for (;;) { await czekaj(2000); const g = (await json(`${HAK}.stats()`)).klatka.gpuMs; if ((g > 0 && g < 8) || Date.now() - t0 > 90000) { wyn.kosztCzekanieS = +((Date.now() - t0) / 1000).toFixed(1); break; } } }
         { const P = { z: [], bez: [] };
-          for (let i = 0; i < 12; i++) {
+          for (let i = 0; i < (tylkoKoszt ? 40 : 12); i++) {
             const k = i % 2 ? 'bez' : 'z';
             await ustawPyl({ wlaczony: k === 'z', gestosc: 'gesty' }); await czekaj(700);
             const s = await json(`${HAK}.stats()`);
@@ -1132,6 +1142,7 @@ try {
             cpuKlatkiMsZ: sr(P.z, 'cpuMs'), cpuKlatkiMsBez: sr(P.bez, 'cpuMs'), cpuKrokuPyluUs: +cpuKroku.toFixed(2), rysunkiZ: P.z[0]?.rysunki, rysunkiBez: P.bez[0]?.rysunki, probki: P };
           console.log(`koszt (${W}×${H}, gęsty): GPU klatki z pyłem ${wyn.koszt.gpuMsZ} ms (mediana ${wyn.koszt.gpuMsMedianaZ}), bez ${wyn.koszt.gpuMsBez} ms (mediana ${wyn.koszt.gpuMsMedianaBez}); CPU kroku pyłu ${wyn.koszt.cpuKrokuPyluUs} µs; rysunki ${wyn.koszt.rysunkiZ} / ${wyn.koszt.rysunkiBez}`);
           await ustawPyl({ wlaczony: true, gestosc: 'sredni' }); }
+        if (!tylkoKoszt) {
         // 4. HIPERCRUISE (O — 20 tys. j/s × skala układu); start z miejsca początku sceny (lot dotąd zabrał okręt dalej)
         await json(`${HAK}.ustaw({ klawisze: [] })`);
         await json(`${HAK}.ustawGracza('earth', ${wyn.miejsce.dx}, ${wyn.miejsce.dy}, 0, ${Math.PI / 2})`); await czekaj(800);
@@ -1174,6 +1185,7 @@ try {
         { const g = (await json(`${HAK}.stats()`)).gracz; wyn.poSkoku = { odPoczatkuFizyki: Math.round(Math.hypot(...g.pozycja)) }; console.log(`po skoku: ${wyn.poSkoku.odPoczatkuFizyki} j. od początku fizyki`); }
         await ruch('bojowy-po-skoku');
         await para('6-bojowy-po-skoku');
+        }
         await json(`${HAK}.ustaw({ klawisze: [] })`);
         const sP = await json(`${HAK}.stats()`);
         wyn.pipelineSync = sP.pipelineSync; wyn.bledy = sP.bledy.length;
