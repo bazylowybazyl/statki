@@ -62,12 +62,16 @@ export function stanNapedu(st, u, out = utworzStanNapedu()) {
 /** Stan broni po adapterze (obiekt trwały): sloty main / special / missile. */
 export function utworzStanWalki() {
   const slot = () => ({ jest: false, nazwa: '', _src: '', gotowosc: 1, wReku: false, wieze: 0, zywe: 0, gotowe: 0, przeladowanie: 0 });
-  return { jest: false, main: slot(), special: slot(), missile: slot(), wReku: '', celownik: null };
+  return { jest: false, main: slot(), special: slot(), missile: slot(), wReku: '', zasieg: NaN, celownik: null };
 }
 
-/** Hak walki kroku 3 (`window.__gra.walka`; null — brak) → `out` (`utworzStanWalki`). */
+/**
+ * Hak walki kroku 3 (`window.__gra.walka`; null — brak) → `out` (`utworzStanWalki`). `zasieg` — zasięg grupy w ręku (j.)
+ * z pola `zasieg` wpisu `grupy()`, gdy hak go poda (moduł walki: zasięg PO mnożniku — tym wieże naprawdę strzelają);
+ * bez pola — NaN (nakładka nie pokazuje wtedy „poza zasięgiem”). Interfejs nie liczy zasięgu z tabeli broni.
+ */
 export function stanWalki(h, out = utworzStanWalki()) {
-  out.jest = false; out.wReku = ''; out.celownik = null;
+  out.jest = false; out.wReku = ''; out.zasieg = NaN; out.celownik = null;
   for (let i = 0; i < 3; i++) { const s = out[SLOTY[i]]; s.jest = false; s.wReku = false; s.gotowosc = 1; s.wieze = s.zywe = s.gotowe = 0; s.przeladowanie = 0; }
   let grupy = null;
   try { grupy = typeof h?.grupy === 'function' ? h.grupy() : (Array.isArray(h?.grupy) ? h.grupy : null); } catch { grupy = null; }
@@ -85,7 +89,7 @@ export function stanWalki(h, out = utworzStanWalki()) {
     s.przeladowanie = Number(g.przeladowanieS) || 0;
     s.gotowosc = s.zywe > 0 ? Math.max(0, Math.min(1, s.gotowe / s.zywe)) : 0;
     s.wReku = !!(g.wRece ?? g.wReku);
-    if (s.wReku) out.wReku = s.nazwa;
+    if (s.wReku) { out.wReku = s.nazwa; const z = Number(g.zasieg); if (Number.isFinite(z) && z > 0) out.zasieg = z; }
   }
   return out;
 }

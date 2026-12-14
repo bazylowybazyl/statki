@@ -1370,6 +1370,66 @@ try {
         raport.sceny.wenus = { query: args.query || '', tarcze, zEarthDoMars: Math.round(Math.hypot(K('mars').x - E.x, K('mars').y - E.y)) };
         console.log(`wenus: ${JSON.stringify(tarcze)}`);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+      } else if (sc === 'napisy') {
+        // UKŁAD NAPISÓW PRZY CELOWNIKU (zgłoszenie użytkownika 2026-12-14: podpis celownika broni i podpis celu rysowały się
+        // jeden na drugim): bateria główna w ręku, Bellator namierzony, kursor PRAWDZIWĄ myszą (CDP — punkt celowania kroku 3
+        // idzie za nią) na celu i obok celu, w kamerze zablokowanej i wolnej; cel przy krawędzi kadru; cel i Mars (wybrany cel
+        // podróży) w jednej linii. Liczba: prostokąty napisów nakładki z haka `interfejs.napisy()` — parami bez części wspólnej.
+        await json(`${HAK}.reset()`); await czekaj(800);
+        await json(`${HAK}.walka.ustaw({ tryb: 'wieze', grupa: 2 })`);
+        const mysz = (x, y) => cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(x), y: Math.round(y), button: 'none' });
+        const zoom = +(0.14 * H / 900).toFixed(4);
+        const kule = await json(`${HAK}.kule()`), Mk = kule.find((k) => k.id === 'mars');
+        const azNa = (d) => Math.atan2(-d[0], d[1]) * 180 / Math.PI;
+        const nakladanie = (n) => {
+          const out = [];
+          for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) {
+            const a = n[i], b = n[j], w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+            if (w > 1 && h > 1) out.push(`${a.txt} × ${b.txt}`);
+          }
+          return out;
+        };
+        const wyn = { zoom, kadry: {} }, zle = [];
+        const kadr = async (nazwa, dx, dy) => {
+          await czekaj(300);
+          const r = await json(`${IF}.rzut('bellator')`);
+          await mysz(r.x + dx, r.y + dy); await czekaj(700);
+          await zrzut(`22-napisy-${nazwa}`);
+          const st = await json(`${IF}.stan()`), n = await json(`${IF}.napisy ? ${IF}.napisy() : null`);
+          const k = { rzutCelu: [Math.round(r.x), Math.round(r.y)], mysz: [Math.round(r.x + dx), Math.round(r.y + dy)], celownik: st.nakladka.celownik, celownikPx: st.nakladka.celownikPx, celPx: st.nakladka.celPx, napisy: n };
+          if (n) { k.nakladania = nakladanie(n); if (k.nakladania.length) zle.push(`${nazwa}: ${k.nakladania.join('; ')}`); }
+          wyn.kadry[nazwa] = k;
+          return k;
+        };
+        await json(`${HAK}.naped.wybierz('mars')`);
+        // 1–4: przy celu (gracz na południowy zachód od Bellatora, 400 j. niżej)
+        await graczPrzy('bellator', -300, -1500, -400);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom} })`); await czekaj(900);
+        await json(`${IF}.namierz('bellator')`);
+        await kadr('na-celu-zablokowana', 0, 0);
+        await kadr('obok-celu-zablokowana', 46, 22);
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 35, kat: 72, zoom: ${zoom}, przes: [0, 0, 0] })`); await czekaj(900);
+        await kadr('na-celu-wolna', 0, 0);
+        await kadr('obok-celu-wolna', -40, 30);
+        // 5: cel przy prawej krawędzi kadru (kamera zablokowana)
+        await graczPrzy('bellator', -(W / 2 - 90) / zoom, -600, 0);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom} })`); await czekaj(1200);
+        await kadr('krawedz-zablokowana', 0, 0);
+        // 6: cel i Mars w jednej linii (wolna kamera z gracza przez cel na Marsa, prawie poziomo)
+        {
+          const f = (await json(`${HAK}.stats()`)).fizyka, kb = f.kukly.find((x) => x.model === 'bellator').pozycja;
+          const u = await json(`(() => { const u = __gra.wnetrze.u; return [u.X, u.Y]; })()`);
+          const mx = Mk.x - u[0] - kb[0], my = -Mk.y - u[1] - kb[1], l = Math.hypot(mx, my) || 1, d = [mx / l, my / l];
+          await json(`${HAK}.ustawGracza('-', ${kb[0] - d[0] * 1800}, ${kb[1] - d[1] * 1800}, ${kb[2]})`);
+          await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 87, zoom: ${(0.3 * H / 900).toFixed(4)}, przes: [0, 0, 0] })`); await czekaj(1200);
+          const k = await kadr('planeta-w-linii', 0, 0);
+          k.mars = await json(`${IF}.rzutCiala('mars')`);
+        }
+        await mysz(Math.round(W * 0.05), Math.round(H * 0.5));
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+        raport.sceny.napisy = wyn;
+        console.log(`napisy: ${JSON.stringify(Object.fromEntries(Object.entries(wyn.kadry).map(([k, v]) => [k, { celownik: v.celownik, napisy: v.napisy ? v.napisy.map((q) => q.txt) : null, nakladania: v.nakladania }])))}`);
+        if (zle.length) { console.log(`NAPISY NACHODZĄ: ${zle.join(' | ')}`); kod = 1; }
       } else if (sc === 'czytelnosc') {
         // CZYTELNOŚĆ INTERFEJSU na jasnym tle (prośba prowadzącego 2026-12-14, po nowym Słońcu z blaskiem): ten sam
         // interfejs (kokpit, dziennik, napis strefy, sloty broni, znaczniki planet, namiar ciała pod kursorem, cel podróży
