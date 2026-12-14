@@ -54,6 +54,13 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   skybox — to pozostałość po 2D / izometrycznej wersji.” I do zrzutu z okolic Wenus (Ziemia i Mars obok siebie jako duże
   tarcze): „spójrz na ten screen z gry — wydaje się, jakby Mars był od razu za Ziemią, brak tej »3D głębi«.”
 
+- 2026-12-14, PRZEŁĄCZNIK W GRZE, NIE FLAGA (po podglądzie skali układu podanym jako `?orbity=5|10`): „zapisz zasadę, żeby
+  nie dawać flag /? bo to niewygodne, jak już coś dopracowujemy, to przełącznik w grze.”
+
+- 2026-12-14, NAMIERZANIE PLANET: „ciężko mi podróżować, bo nie mam jak wyznaczyć trasy — daj mi możliwość »namierzania«
+  planety — jak przytrzymam na niej celownik, niech się »naładuje«, planeta oznaczy i mogę ją wtedy prawy klik — warp-to”
+  oraz „i obieram ją jako cel i mogę warpować”.
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -343,6 +350,14 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   `WARP_CUT_SPEED`), prędkość strug kilwatera, ekonomia ruchu v2, rozmiar Słońca na niebie. Scalone drzewo = gałąź sesji;
   u mnie testy obszaru 155 / 157 (2 pominięte), `/gra.html?orbity=10` na 5173: gotowa, 0 błędów. Decyzja o skali — czeka
   na ocenę użytkownika w locie.
+- 2026-12-14: dwie decyzje użytkownika (§ 1) → (1) zasada „przełącznik w grze, nie parametr adresu” w `AGENTS.md` (haki
+  przekrojowe, logika gry) i w pamięci; sesja na Opusie „Przełączniki w grze zamiast flag w adresie” (gałąź
+  `nowa-gra-przelaczniki`): czysty rejestr `src/gra/przelaczniki.js`, panel pod F2, `ctx.przelaczniki`, pierwszy
+  przełącznik „Skala układu ×1 / ×5 / ×10” (przeładowanie z zapamiętanym wyborem; parametr adresu zostaje tylko dla
+  narzędzi). (2) NAMIERZANIE PLANET zlecone sesji kroku 4: kursor trzymany ~0,7 s na ciele ładuje pierścień, ciało staje się
+  wybranym celem podróży (tym samym co N / B), prawy klik na oznaczonym = TRAVEL TO; małe ciała łapane w promieniu
+  ekranowym, dyskretne znaczniki ciał; w wolnej kamerze klik odróżniany od przeciągnięcia. Karty „Pas jako bryła” i „Pył 3D”
+  wystawione ponownie z przełącznikiem w grze zamiast parametru adresu; karta „Krok 5” bez zmian.
 - 2026-12-14: PODZIAŁ PRACY NAD WARPEM (słowa użytkownika: „w innej sesji od warpa jeszcze pracują nad warpem w 3D”):
   WYGLĄD warpa w 3D powstaje w sesji „Nowy efekt warp izometryczny” / „Warp: lejek ze śladem — demo na silniku”; tutaj
   (krok 2) tylko mechanika napędu, a dzisiejszy kilwater w perspektywie to obraz tymczasowy — nie dopieszczać. Uwagi
