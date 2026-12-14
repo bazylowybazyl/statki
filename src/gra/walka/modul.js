@@ -4,9 +4,19 @@
 // (wieże, pociski, trafienia, świat okrętów) — czyste moduły rdzenia `src/okrety-szkielet/walka/`, `swiat/` (worker).
 //
 // Gracz: kursor wyznacza punkt celowania — okręt pod kursorem (punkt na jego powierzchni w jego ramie M: cel jedzie
-// z okrętem; `celKursora` po mapach wysokości lustra) albo płaszczyzna na wysokości gracza; wszystkie wieże Atlasa celują
-// tam (rozkaz `celuj` z najbliższym krokiem). Grupa w ręku: 1 — działa (Tempest), 2 — bateria główna (Yamato L),
-// 3 — rakiety; LPM trzymany — spust grupy (`ogien`), seria według kadencji wież. F7 — broń testowa z dema (promień z
+// z okrętem; `celKursora` po mapach wysokości lustra) albo płaszczyzna na wysokości gracza; wieże grup w RĘCE celują
+// tam (rozkaz `celuj` z najbliższym krokiem). KIEROWANIE OGNIEM (decyzja użytkownika 2026-12-14): 1 — działa (Tempest)
+// AUTO ↔ RĘKA, 2 — bateria główna (Yamato L) AUTO ↔ RĘKA (domyślnie działa AUTO, bateria RĘKA); LPM trzymany — spust
+// grup w RĘCE; grupa AUTO strzela sama (rdzeń `walka/automat.js`: cele wskazane, bez nich najbliższy wróg w zasięgu);
+// 3 — salwa rakiet w cele wskazane (bez nich — we wrogów w zasięgu rakiet; bez wrogów — napis przy celowniku).
+// TRYB NAMIERZANIA: trzymany lewy Ctrl albo C — LPM na okręcie wskazuje go (koniec listy) albo zdejmuje; LPM nie strzela.
+// Lista celów do rdzenia: namiar T / Tab pierwszy, potem wskazane; wrak, usunięty albo poza zasięgiem namiaru spada.
+// W przeglądarce Ctrl + W / Ctrl + Shift + W zamyka kartę / okno — tego nie zatrzyma `preventDefault`: na czas trzymania
+// klawisza trybu strona uzbraja pytanie przy zamykaniu (`beforeunload`), a skróty Ctrl kolidujące z klawiszami gry mają
+// zabraną akcję (tylko w trybie; Ctrl + Shift + I / J / C i F-klawisze zawsze przechodzą). Namiar T / Tab liczy się jako
+// cel automatu i salwy tylko na okręcie wrogim (neutralny / sojusznik — namiar informacyjny; do ognia trzeba wskazania).
+// Lista celów: wrak i okręt usunięty spadają; cel dalej niż próg wskazania (≥ 1,1 × największy zasięg broni po mnożniku)
+// jest POMIJANY przy wysyłce, nie usuwany. Lista dla innych modułów (kamera w walce): `ctx.celeWalki` i `__gra.walka.cele()`. F7 — broń testowa z dema (promień z
 // kamery w kursor: LPM i 1 / 2 / 3 wracają do powłoki), F6 — kukła przed dziobem, F10 — usuń ostatnio dodany okręt.
 // Przełączniki w grze (panel F2): „Zasięg dział”, „Zasięg rakiet”, „Prędkość pocisków” (`przelaczniki.js`) → rozkaz
 // `nastawyWalki` rdzenia; zasięg po mnożniku — `lotBroni` (`walka/bronie.js`), jedno źródło (grupy broni, kokpit, AI).
@@ -14,8 +24,10 @@
 // dodawanie i usuwanie okrętów, spust i cel ręcznie.
 // ============================================================
 import { ObrazWalki } from './efekty.js';
-import { utworzStanWalki, wyslijOgien as ogienS, celuj as celujS, poResecie, wiezaZasieguGrupy } from './stanWalki.js';
-import { promienEkranu } from '../kamera.js';
+import { utworzStanWalki, wyslijOgien as ogienS, celuj as celujS, poResecie, wiezaZasieguGrupy, GRUPY_AUTO, przelaczAuto, wyslijAuto, wskazLubZdejmij,
+  zlozCele, wyslijCele, komunikatSalwy, namiarJakoCel } from './stanWalki.js';
+import { promienEkranu, rzutNaEkran } from '../kamera.js';
+import { AKCJE_WALKI } from './akcje.js';
 import { scenaNaFizyke, fizykaNaScene } from '../uklad.js';
 import { celKursora } from '../../okrety-szkielet/walka/celowanie.js';
 import { GRUPY, NAZWY_GRUP, bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
@@ -26,10 +38,92 @@ import { PRZELACZNIKI_WALKI, zarejestrujPrzelacznikiWalki } from './przelaczniki
 
 /** Kukły F6 po kolei (modele, które są w danych). */
 const KUKLY_F6 = ['bellator', 'frachtowiec', 'iron-skull'];
-const GRUPA_Z_AKCJI = { 'bron.lekka': GRUPY.DZIALA, 'bron.ciezka': GRUPY.BATERIA, 'bron.rakieta': GRUPY.RAKIETY };
+const GRUPA_Z_AKCJI = { 'bron.lekka': GRUPY.DZIALA, 'bron.ciezka': GRUPY.BATERIA };
+/** Klawisze trybu namierzania (akcja `walka.namierzanie`: lewy Ctrl i C). */
+const KLAWISZE_TRYBU = new Set(AKCJE_WALKI.find((a) => a.id === 'walka.namierzanie').klawisze);
+/** Zasięg namiaru bez interfejsu (czujniki okrętu — `resolveShipSensors`: lockRange) i zapas; próg wskazania pokrywa broń. */
+const ZASIEG_NAMIARU = 10000, ZAPAS_NAMIARU = 1.15, ZAPAS_BRONI = 1.1;
+/**
+ * Skróty przeglądarki z Ctrl, które kolidują z klawiszami gry (lot, pion, broń, interfejs, napęd) — zabierane TYLKO w trybie
+ * namierzania. Ctrl + W / T / N / Tab przeglądarka i tak przepuszcza (stąd `beforeunload`); Ctrl + Shift + I / J / C
+ * (narzędzia) i F-klawisze nigdy nie są blokowane.
+ */
+const SKROTY_TRYBU = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyP', 'KeyH', 'KeyX', 'KeyT', 'KeyN', 'KeyB', 'KeyO',
+  'Digit1', 'Digit2', 'Digit3', 'Digit9', 'Space', 'Enter', 'Equal', 'Minus', 'Digit0']);
+const NARZEDZIA_PRZEGLADARKI = new Set(['KeyI', 'KeyJ', 'KeyC']);
+const KOMUNIKAT_MS = 1800;
 
 const S = utworzStanWalki();
-const _o = [0, 0, 0], _r = { o: [0, 0, 0], d: [0, 0, 0] };
+const _o = [0, 0, 0], _r = { o: [0, 0, 0], d: [0, 0, 0] }, _s3 = [0, 0, 0], _px = { x: 0, y: 0, glebia: 0, przed: false };
+/** Obraz celów dla nakładki interfejsu (obiekt trwały): lista id, tryb namierzania, komunikat. */
+const _obraz = { ids: S.cele.ids, n: 0, namiar: -1, namierzanie: false, komunikat: '', komunikatKolor: '' };
+
+function komunikat(txt, kolor = '') { S.komunikat.txt = txt; S.komunikat.kolor = kolor; S.komunikat.do = performance.now() + KOMUNIKAT_MS; }
+
+/**
+ * Okręt pod kursorem (px CSS) do wskazania: trafienie promienia w mapę wysokości lustra (`celKursora`), a bez niego
+ * najbliższy rzut środka okrętu w promieniu max(28 px, pół długości kadłuba w px). → id albo null (gracz pominięty).
+ */
+function okretPodKursorem(ctx, mx, my) {
+  const g = gracz(ctx);
+  if (!g) return null;
+  const r = promienEkranu(ctx.kam, mx, my, _r);
+  scenaNaFizyke(ctx.u, r.o[0], r.o[1], r.o[2], _o);
+  const traf = celKursora(ctx.fiz.okrety, _o[0], _o[1], _o[2], r.d[0], r.d[1], r.d[2], g);
+  // wrak (okręt, który nie działa) nie jest celem — spadłby z listy w następnej klatce
+  if (traf && traf.id !== g.id && okretLustra(ctx, traf.id)?.dzialajacy) return traf.id;
+  const cam = ctx.kam.cam;
+  let best = null, bestD = Infinity;
+  for (const ok of ctx.fiz.okrety) {
+    if (ok === g || !ok.dzialajacy) continue;
+    const b = ok.model.bodies[0];
+    if (b.dead) continue;
+    fizykaNaScene(ctx.u, b.pos.x, b.pos.y, b.pos.z, _s3);
+    const p = rzutNaEkran(cam, _s3[0], _s3[1], _s3[2], _px);
+    if (!p.przed) continue;
+    const ob = ok.d.obrys, dl = ob ? ob.x1 - ob.x0 : 2 * (ok.d.promien || 100);
+    const rp = Math.max(28, 0.5 * dl * cam.pxNaJednostke * cam.odleglosc / Math.max(1, p.glebia));
+    const d = Math.sqrt((p.x - mx) ** 2 + (p.y - my) ** 2);
+    if (d <= rp && d < bestD) { bestD = d; best = ok.id; }
+  }
+  return best;
+}
+
+function okretLustra(ctx, id) { const L = ctx.fiz.okrety; for (let i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
+/** Cel listy ważny (zostaje na liście): okręt w lustrze, nie gracz, działa (wrak spada), ciało główne żyje. */
+function celWazny(ctx, id) {
+  const g = gracz(ctx), ok = okretLustra(ctx, id);
+  return !!(g && ok && ok !== g && ok.dzialajacy && !ok.model.bodies[0].dead);
+}
+/**
+ * Największy zasięg broni gracza po mnożniku (żywe i martwe wieże, wszystkie grupy — rakiety też) [j.]; pamięć po okręcie
+ * i nastawach sceny (lustro).
+ */
+const _zasMaks = { okret: null, nastawy: null, z: 0 };
+function zasiegMaks(ctx) {
+  const g = gracz(ctx), n = ctx.fiz?.walka?.nastawy;
+  if (!g || !S.lot) return 0;
+  if (_zasMaks.okret !== g || _zasMaks.nastawy !== n) {
+    let z = 0;
+    for (const w of wiezeModelu(g.d)) { const l = S.lot(bronOkretu(w.bron)); if (l && l.zasieg > z) z = l.zasieg; }
+    _zasMaks.okret = g; _zasMaks.nastawy = n; _zasMaks.z = z;
+  }
+  return _zasMaks.z;
+}
+/** Próg wskazania [j.]: zasięg namiaru × zapas, ale nie mniej niż 1,1 × największy zasięg broni po mnożniku. */
+const progWskazania = (ctx) => Math.max((ctx.hak?.interfejs?.zasiegNamiaru?.() || ZASIEG_NAMIARU) * ZAPAS_NAMIARU, ZAPAS_BRONI * zasiegMaks(ctx));
+/** Cel w progu wskazania od gracza (poza nim — pomijany przy wysyłce, zostaje na liście). */
+function celWZasiegu(ctx, id, prog) {
+  const g = gracz(ctx), ok = okretLustra(ctx, id);
+  if (!g || !ok) return false;
+  const p = g.model.bodies[0].pos, q = ok.model.bodies[0].pos;
+  return (q.x - p.x) ** 2 + (q.y - p.y) ** 2 + (q.z - p.z) ** 2 <= prog * prog;
+}
+/**
+ * Namiar T / Tab jako cel automatu: okręt namiaru interfejsu, jeśli jest w TYM świecie lustra (po resecie stara encja
+ * wskazuje okręt sprzed resetu — to samo id należy do nowego) i jest WROGI graczowi; inaczej −1 (namiar informacyjny).
+ */
+const namiarWrogi = (ctx) => namiarJakoCel(ctx.hak?.interfejs?.namiarOkretObj?.() || null, gracz(ctx), ctx.fiz.okrety);
 
 function gracz(ctx) { return ctx.fiz?.gracz || null; }
 const wyslijOgien = (ctx) => ogienS(S, ctx.F, gracz(ctx)?.id);
@@ -78,7 +172,7 @@ function dodajPrzedDziobem(ctx, model = null, odl = 2600) {
 
 const GRUPY_GRACZA = Object.freeze([GRUPY.DZIALA, GRUPY.BATERIA, GRUPY.RAKIETY]);
 /** Wynik `grupy()` — obiekty TRWAŁE (kokpit czyta co klatkę: bez alokacji); pola broni i zasięgu liczone przy zmianie. */
-const _grupy = GRUPY_GRACZA.map((grupa) => ({ grupa, nazwa: NAZWY_GRUP[grupa], bron: null, wieze: 0, zywe: 0, gotowe: 0, przeladowanieS: 0, wRece: false,
+const _grupy = GRUPY_GRACZA.map((grupa) => ({ grupa, nazwa: NAZWY_GRUP[grupa], bron: null, wieze: 0, zywe: 0, gotowe: 0, przeladowanieS: 0, wRece: false, auto: false,
   zasieg: 0, predkosc: 0, czasLotu: 0 }));
 /** Pamięć przeliczenia pól broni grupy (osobno — wynik `grupy()` idzie do JSON narzędzi). */
 const _pamGrup = GRUPY_GRACZA.map(() => ({ klucz: -1, nastawy: null, okret: null }));
@@ -103,7 +197,8 @@ function stanGrup(ctx) {
       if (W.przel[i] > przel) przel = W.przel[i];
     }
     o.wieze = n; o.zywe = zywe; o.gotowe = gotowe; o.przeladowanieS = Math.round(przel * 100) / 100;
-    o.wRece = grupa === S.grupa && S.tryb === 'wieze';
+    o.auto = S.tryb === 'wieze' && !!S.auto[grupa];
+    o.wRece = S.tryb === 'wieze' && GRUPY_AUTO.includes(grupa) && !S.auto[grupa];
     if (m.okret !== g || m.nastawy !== fw?.nastawy || m.klucz !== klucz) {
       m.okret = g; m.nastawy = fw?.nastawy ?? null; m.klucz = klucz;
       const i = fw ? wiezaZasieguGrupy(wieze, W ? W.zyje : null, grupa, S.lot) : -1;
@@ -124,6 +219,10 @@ export const modulWalki = {
     const zastosujNastawy = (n) => { S.nastawy = ctx.F.nastawyWalki(n); };
     try { zastosujNastawy(zarejestrujPrzelacznikiWalki(ctx.przelaczniki || null, zastosujNastawy)); }
     catch (e) { ctx.zglos?.(`walka: przełączniki — ${e?.stack || e}`); zastosujNastawy(NASTAWY_GRY); }
+    // kierowanie ogniem: grupy na automacie od startu (domyślnie działa AUTO, bateria RĘKA); lista celów dla innych modułów
+    // (kamera w walce) — obiekt trwały { ids, n, namiar } w `ctx.celeWalki` (czytać, nie pisać)
+    wyslijAuto(S, ctx.F, gracz(ctx)?.id, true);
+    ctx.celeWalki = S.cele;
     S.obraz = new ObrazWalki(ctx);
     await S.obraz.start();
     // obraz okrętów za listą lustra (dodanie / usunięcie w biegu, reset)
@@ -132,43 +231,106 @@ export const modulWalki = {
         poResecie(S, ctx.F, gracz(ctx)?.id);
         S.obraz?.trafWg.clear();                 // licznik trafień narzędzi — id okrętów liczą się od nowa
         S.nastawy = ctx.F.nastawyWalki(S.nastawy);   // nastawy przełączników do rdzenia po każdym resecie
+        S.salwaNr = 0;                               // licznik salw nowej `Walka` (migawka) liczy od zera
       }
       const t0 = performance.now(), r = ctx.okr3d.synchronizuj();
       if (co === 'dodajOkret') S.kosztDodania.push({ lustroMs: +(ctx.F.czasLustraDodania || 0).toFixed(2), obrazMs: +(performance.now() - t0).toFixed(2), ...r });
     });
     // klawisze deweloperskie bez akcji przeglądarki (F6 — pasek adresu, F7 — przeglądanie kursorem, F10 — menu okna)
     window.addEventListener('keydown', (e) => { if (e.code === 'F6' || e.code === 'F7' || e.code === 'F10') e.preventDefault(); });
+    // TRYB NAMIERZANIA (lewy Ctrl albo C trzymany): stan z własnych zdarzeń klawiszy (fokus traci — tryb gaśnie od razu,
+    // także w ukrytej karcie, gdzie klatki nie idą). Tylko w trybie: skróty Ctrl kolidujące z klawiszami gry
+    // (`SKROTY_TRYBU`) bez akcji przeglądarki, Ctrl + kółko bez powiększania strony; Ctrl + Shift + I / J / C i F-klawisze —
+    // zawsze przeglądarce. Ctrl + W / Ctrl + Shift + W (zamknięcie karty / okna) — nie do zatrzymania: pytanie
+    // `beforeunload` uzbrojone TYLKO na czas trzymania klawisza trybu. AltGr (polska klawiatura: ControlLeft + AltRight)
+    // nie włącza trybu — ControlLeft z Altem / AltGraph jest pomijany, a AltRight zdejmuje wcześniejszy ControlLeft.
+    const wTrybie = () => S.tryb === 'wieze' && S.klawiszeTrybu.size > 0;
+    const altGr = (e) => e.altKey || !!e.getModifierState?.('AltGraph');
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'AltRight' || (e.code === 'ControlLeft' && altGr(e))) S.klawiszeTrybu.delete('ControlLeft');
+      else if (KLAWISZE_TRYBU.has(e.code) && !(e.code === 'KeyC' && e.ctrlKey && e.shiftKey)) S.klawiszeTrybu.add(e.code);
+      if (wTrybie() && e.ctrlKey && SKROTY_TRYBU.has(e.code) && !(e.shiftKey && NARZEDZIA_PRZEGLADARKI.has(e.code))) e.preventDefault();
+    }, true);
+    window.addEventListener('keyup', (e) => { if (KLAWISZE_TRYBU.has(e.code)) S.klawiszeTrybu.delete(e.code); }, true);
+    const zgas = () => { S.klawiszeTrybu.clear(); S.namierzanie = false; };
+    window.addEventListener('blur', zgas);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') zgas(); });
+    window.addEventListener('wheel', (e) => { if (e.ctrlKey && wTrybie()) e.preventDefault(); }, { passive: false, capture: true });
+    window.addEventListener('beforeunload', (e) => { if (wTrybie()) { e.preventDefault(); e.returnValue = ''; } });
     S.gotowy = true;
   },
 
   akcja(id, ctx) {
     if (id === 'walka.tryb') {
       S.tryb = S.tryb === 'wieze' ? 'test' : 'wieze';
-      S.spust = false; wyslijOgien(ctx);
+      S.spust = false; wyslijOgien(ctx); wyslijAuto(S, ctx.F, gracz(ctx)?.id);   // broń testowa — automat wył.
       return true;
     }
     if (id === 'walka.dodaj') { dodajPrzedDziobem(ctx); return true; }
     if (id === 'walka.usun') { const idU = S.dodane.pop(); if (idU != null) ctx.F.usunOkret(idU); return true; }
     if (S.tryb !== 'wieze') return false;
     const gr = GRUPA_Z_AKCJI[id];
-    if (gr) { S.grupa = gr; wyslijOgien(ctx); return true; }
+    if (gr) {
+      // 1 / 2: grupa AUTO ↔ RĘKA (spust od nowa — trzymany LPM łapie grupę, która przeszła do ręki)
+      S.narzGrupa = null;                       // klawisz gracza — koniec trybu narzędzi „jedna grupa w ręku”
+      const a = przelaczAuto(S, gr);
+      wyslijAuto(S, ctx.F, gracz(ctx)?.id); wyslijOgien(ctx);
+      komunikat(`${NAZWY_GRUP[gr].toUpperCase()}: ${a ? 'AUTO' : 'RĘKA'}`);
+      return true;
+    }
+    if (id === 'bron.rakieta') {
+      // 3: salwa w cele — wynik (cele, wyrzutnie) wraca migawką (`poKrokuFizyki` → napis przy celowniku)
+      // w pauzie odrzucona (rozkaz czekałby w kolejce i salwa wyszłaby po zdjęciu pauzy, w cele sprzed pauzy)
+      if (ctx.S.pauza) { komunikat('PAUZA — SALWA NIE WYSZŁA', 'poza'); return true; }
+      const g = gracz(ctx);
+      if (g) ctx.F.salwaRakiet(g.id);
+      return true;
+    }
     return false;
   },
 
   wskaznik(typ, e, ctx) {
     if (e && Number.isFinite(e.clientX)) { S.mysz.x = e.clientX; S.mysz.y = e.clientY; S.mysz.jest = true; }
     if (S.tryb !== 'wieze') return false;
+    // tryb namierzania: LPM wskazuje / zdejmuje cel, nie strzela
+    if (S.namierzanie && e.button === 0 && (typ === 'down' || typ === 'up')) {
+      if (typ === 'down') {
+        const id = okretPodKursorem(ctx, e.clientX, e.clientY), r = wskazLubZdejmij(S, id);
+        komunikat(r === 'dodany' ? `CEL ${S.wskazane.length} WSKAZANY` : r === 'zdjety' ? 'CEL ZDJĘTY' : 'BRAK OKRĘTU POD KURSOREM', r ? '' : 'poza');
+      }
+      return true;
+    }
     if (typ === 'down' && e.button === 0) { S.spust = true; wyslijOgien(ctx); return true; }
     if (typ === 'up' && e.button === 0 && S.spust) { S.spust = false; wyslijOgien(ctx); }
     return false;
   },
 
   przedKrokiem(ctx, t) {
-    if (!S.gotowy || ctx.S.pauza || !t.dtGry) return;
+    if (!S.gotowy) return;
+    // tryb namierzania: trzymany klawisz (tryb wież); wejście w tryb puszcza spust (LPM w trybie nie strzela)
+    const nam = S.tryb === 'wieze' && S.klawiszeTrybu.size > 0;
+    if (nam && !S.namierzanie && S.spust) { S.spust = false; wyslijOgien(ctx); }
+    S.namierzanie = nam;
+    // lista celów (namiar T / Tab + wskazane; nieważne spadają) i maska automatu — do rdzenia po zmianie
+    const g = gracz(ctx);
+    if (g) {
+      const prog = progWskazania(ctx);
+      zlozCele(S, namiarWrogi(ctx), (id) => celWazny(ctx, id), (id) => celWZasiegu(ctx, id, prog));
+      wyslijCele(S, ctx.F, g.id); wyslijAuto(S, ctx.F, g.id);
+    }
+    if (ctx.S.pauza || !t.dtGry) return;
     celuj(ctx, S.celRecznie || (S.tryb === 'wieze' ? celZKursora(ctx) : null));
   },
 
-  poKrokuFizyki() { if (S.obraz) S.obraz.poKroku(); },
+  poKrokuFizyki(ctx) {
+    if (S.obraz) S.obraz.poKroku();
+    // wynik salwy rakiet w cele (migawka: numer, cele, wyrzutnie) → napis przy celowniku
+    const T = gracz(ctx)?.walka;
+    if (T && T.salwaNr !== S.salwaNr) {
+      S.salwaNr = T.salwaNr;
+      komunikat(komunikatSalwy(T.salwaCele, T.salwaWyrz), T.salwaCele > 0 && T.salwaWyrz > 0 ? '' : 'poza');
+    }
+  },
 
   przedRenderem(ctx, t) {
     if (!S.obraz) return;
@@ -181,10 +343,8 @@ export const modulWalki = {
 
   liniaHud(ctx) {
     if (S.tryb !== 'wieze') return 'broń testowa — F7: wieże';
-    const G = stanGrup(ctx);
-    let g = null;
-    for (let q = 0; q < G.length; q++) if (G[q].grupa === S.grupa) g = G[q];
-    return g ? `${S.grupa}: ${g.nazwa} ${g.gotowe}/${g.zywe}${S.spust ? ' — ogień' : ''} · F7 broń testowa · F6 kukła · F10 usuń` : '';
+    const a = (gr) => (S.auto[gr] ? 'AUTO' : 'RĘKA');
+    return `1 działa ${a(GRUPY.DZIALA)} · 2 bateria ${a(GRUPY.BATERIA)} · 3 salwa · cele ${S.cele.n}${S.namierzanie ? ' · NAMIERZANIE' : ''}${S.spust ? ' — ogień' : ''} · F7 broń testowa`;
   },
 
   hak(ctx) {
@@ -192,6 +352,36 @@ export const modulWalki = {
       get tryb() { return S.tryb; },
       get grupa() { return S.grupa; },
       get spust() { return S.spust; },
+      get narzGrupa() { return S.narzGrupa; },
+      get namierzanie() { return S.namierzanie; },
+      /** Kierowanie ogniem: stan grup { 1: true (AUTO) | false (RĘKA), 2: … }. */
+      auto: () => ({ ...S.auto }),
+      /** Grupa AUTO / RĘKA (narzędzia; jak klawisz 1 / 2 — bez komunikatu). */
+      ustawAuto(grupa, wl) { S.narzGrupa = null; if (GRUPY_AUTO.includes(grupa)) S.auto[grupa] = !!wl; wyslijAuto(S, ctx.F, gracz(ctx)?.id); wyslijOgien(ctx); return { ...S.auto }; },
+      /** Lista celów wysłana do rdzenia (namiar pierwszy, potem wskazane) i same wskazane (kliknięte). */
+      cele: () => ({ lista: Array.from(S.cele.ids.subarray(0, S.cele.n)), namiar: S.cele.namiar, wskazane: S.wskazane.slice() }),
+      /** Wskaż / zdejmij okręt `id` (narzędzia — jak LPM w trybie namierzania). */
+      wskaz: (id) => wskazLubZdejmij(S, id),
+      /** Największy zasięg broni gracza po mnożniku [j.] i próg wskazania celów (≥ 1,1 × ten zasięg). */
+      zasiegMaks: () => zasiegMaks(ctx),
+      progWskazania: () => progWskazania(ctx),
+      /** Okręt pod pikselem CSS (jak LPM w trybie namierzania) → id albo null. */
+      okretPod: (x, y) => okretPodKursorem(ctx, x, y),
+      /** Salwa rakiet w cele (jak klawisz 3). */
+      salwa() { const g = gracz(ctx); if (g) ctx.F.salwaRakiet(g.id); return !!g; },
+      /** Ostatnia salwa z migawki gracza: { nr, cele, wyrzutnie } i komunikat przy celowniku. */
+      ostatniaSalwa: () => { const T = gracz(ctx)?.walka; return T ? { nr: T.salwaNr, cele: T.salwaCele, wyrzutnie: T.salwaWyrz } : null; },
+      komunikat: () => (performance.now() < S.komunikat.do ? S.komunikat.txt : ''),
+      /** Cele wież automatu gracza (id okrętu na wieżę, −1 brak) z migawki. */
+      celeWiez: () => { const T = gracz(ctx)?.walka; return T ? Array.from(T.celA) : []; },
+      /** Obraz dla nakładki interfejsu (obiekt trwały): ids / n / namiar, tryb namierzania, komunikat. */
+      obrazCelow() {
+        const O = _obraz, K = S.komunikat;
+        O.n = S.cele.n; O.namiar = S.cele.namiar; O.namierzanie = S.namierzanie;
+        const zywy = performance.now() < K.do;
+        O.komunikat = zywy ? K.txt : ''; O.komunikatKolor = zywy ? K.kolor : '';
+        return O;
+      },
       /**
        * Punkt celowania gracza: SCENA (x, y, z — do `rzutNaEkran(t.cam, …)`, celownik kroku 4), fizyka (x, y, z),
        * okręt pod kursorem (id) albo null.
@@ -228,14 +418,18 @@ export const modulWalki = {
         }
         return { ...S.nastawy };
       },
-      /** Tryb i grupa: { tryb: 'wieze' | 'test', grupa: 1 | 2 | 3 }. */
+      /**
+       * Tryb i grupa NARZĘDZI: { tryb: 'wieze' | 'test', grupa: 1 | 2 | 3 | null } — `grupa` = jedna grupa w ręku jak przed
+       * kierowaniem ogniem (spust tylko jej, także rakiet; automat wył. — dawne sceny mierzą to samo co dotąd); `grupa: null`
+       * albo `ustawAuto` — z powrotem stan gracza (AUTO / RĘKA, LPM grupami w ręce).
+       */
       ustaw(o = {}) {
         if (o.tryb) S.tryb = o.tryb === 'test' ? 'test' : 'wieze';
-        if (o.grupa) S.grupa = o.grupa;
-        wyslijOgien(ctx);
+        if (o.grupa !== undefined) { S.narzGrupa = o.grupa || null; if (o.grupa) S.grupa = o.grupa; }
+        wyslijOgien(ctx); wyslijAuto(S, ctx.F, gracz(ctx)?.id);
         return { tryb: S.tryb, grupa: S.grupa };
       },
-      /** Spust (narzędzia): trzymaj true / false — grupa w ręku. */
+      /** Spust (narzędzia): trzymaj true / false — grupy w RĘCE. */
       ogien(trzymaj = true) { S.spust = !!trzymaj; wyslijOgien(ctx); return S.spust; },
       /** Cel ręcznie (narzędzia): { punkt: [x, y, z] } (fizyka) albo { okret: id, lokalny: [x, y, z] }; null — znów kursor. */
       celuj(cel) { S.celRecznie = cel || null; S.wyslany.rodzaj = 0; return true; },

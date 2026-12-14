@@ -817,6 +817,34 @@ export class AsteroidBeltField {
     return peaks;
   }
 
+  /** Położenia szczytów (`familyPeaks`) jako [x0, y0, x1, y1, …] — dla kopii pola z tymi samymi argumentami. */
+  familyPeakPositions() {
+    const p = this.familyPeaks();
+    const out = new Float64Array(p.length * 2);
+    for (let i = 0; i < p.length; i++) { out[2 * i] = p[i].x; out[2 * i + 1] = p[i].y; }
+    return out;
+  }
+
+  /**
+   * Szczyty policzone przez pole o tych samych argumentach (`familyPeakPositions`) — kopia pola (obraz) nie wspina się
+   * po szumie drugi raz (przy skali układu ×10: 5379 szczytów, ~2,2 s). Wynik bit w bit jak `familyPeaks()`: te same
+   * wzory na rAu / kąt i to samo przypisanie rodzin. Pole, które już ma szczyty, zostawia swoje.
+   */
+  adoptFamilyPeaks(xy) {
+    if (this._famPeaks) return this._famPeaks;
+    if (!xy || !(xy.length >= 0)) return this.familyPeaks();
+    const peaks = [];
+    for (let i = 0; i + 1 < xy.length; i += 2) {
+      const px = xy[i], py = xy[i + 1];
+      const dx = px - this.sunX;
+      const dy = py - this.sunY;
+      peaks.push({ x: px, y: py, rAu: Math.hypot(dx, dy) / this.auToWorld, ang: Math.atan2(dy, dx), fam: -1, anchored: false });
+    }
+    this._famPeaks = peaks;
+    assignFamiliesToPeaks(peaks, this.families, this._famSeeds, this.familyConfig);
+    return peaks;
+  }
+
   /** Wejście pod górę gładkiego szumu pól od (x, y) → this._peakX / this._peakY (szczyt pola). */
   _climbPeak(x, y) {
     const s = this.config.clusterScale;

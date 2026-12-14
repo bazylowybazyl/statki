@@ -293,6 +293,26 @@ export class ModelSilnik {
     o[2] = R[2] * dx + R[5] * dy + R[8] * dz - r.sh[2];
     return o;
   }
+  /**
+   * `doRamy` / `zRamy` z punktem w tablicy `a` od indeksu `i` — gorące pętle walki: wywołanie niewklejone przez kompilator
+   * pakuje każdy argument-liczbę na stercie.
+   */
+  doRamyT(a, i, o) {
+    const r = this.ramaM, R = r.R;
+    const dx = a[i] - r.pos[0], dy = a[i + 1] - r.pos[1], dz = a[i + 2] - r.pos[2];
+    o[0] = R[0] * dx + R[3] * dy + R[6] * dz - r.sh[0];
+    o[1] = R[1] * dx + R[4] * dy + R[7] * dz - r.sh[1];
+    o[2] = R[2] * dx + R[5] * dy + R[8] * dz - r.sh[2];
+    return o;
+  }
+  zRamyT(a, i, o) {
+    const r = this.ramaM, R = r.R;
+    const lx = a[i] + r.sh[0], ly = a[i + 1] + r.sh[1], lz = a[i + 2] + r.sh[2];
+    o[0] = r.pos[0] + R[0] * lx + R[1] * ly + R[2] * lz;
+    o[1] = r.pos[1] + R[3] * lx + R[4] * ly + R[5] * lz;
+    o[2] = r.pos[2] + R[6] * lx + R[7] * ly + R[8] * lz;
+    return o;
+  }
   /** Rama M → świat (punkt). */
   zRamy(x, y, z, o) {
     const r = this.ramaM, R = r.R;

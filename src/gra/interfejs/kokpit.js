@@ -8,7 +8,8 @@
 //    `window.CockpitBridge`; opis celu — z encji interfejsu (`describeTarget`);
 //  - Alt NIE przełącza trybu interfejsu (Alt nowej gry = wolna kamera / tryb dowodzenia — plan § 4), panele „na żądanie”
 //    zostają zamknięte (kopuła — przód okrętu; pełny radar 360° — przycisk H-UP / N-UP i kółko nad tarczą działają);
-//  - odczyty: lewy bark — SZKIELET (belki całe), PRĘDKOŚĆ; prawy — PŁYTY (przypięte), WYSOKOŚĆ nad płaszczyzną startu
+//  - odczyty: lewy bark — KADŁUB (płyty przypięte / wszystkie), PRĘDKOŚĆ; prawy — TARCZA (HP pola z rdzenia `tarcze/`),
+//    WYSOKOŚĆ nad płaszczyzną startu; karta celu — KADŁUB (płyty) / TARCZA, w podpisie „SZKIELET %” (belki)
 //    z prędkością pionową w miejscu biegu; łuk prędkości = v / v_max, łuk „obrotów” = |v pion| / v_max pionu;
 //    nad kopułą linia KURS · KAMERA · CZĘŚCI; sloty: broń 1 / 2 / 3 (Tempest, Yamato L, rakieta — broń w ręku świeci)
 //    i SKAN X; reszta slotów starej gry ukryta (wróci z systemami).
@@ -79,10 +80,10 @@ export class KokpitGry extends CockpitUI {
     const st = document.createElement('style');
     st.textContent = CSS_GRY;
     sh.appendChild(st);
-    // odczyty barków: SZKIELET / PŁYTY, WYSOKOŚĆ zamiast obrotów
+    // odczyty barków: KADŁUB (płyty) / TARCZA (rdzeń `tarcze/`), WYSOKOŚĆ zamiast obrotów
     const lab = (id, t) => { const el = this.els[id]?.querySelector('small'); if (el) el.textContent = t; };
-    lab('roHp', 'SZKIELET');
-    lab('roShield', 'PŁYTY');
+    lab('roHp', 'KADŁUB');
+    lab('roShield', 'TARCZA');
     const rpmBox = this.els.spRpm?.closest('.drive-readout');
     if (rpmBox) {
       const small = rpmBox.querySelector('small'); if (small) small.textContent = 'WYSOKOŚĆ';
@@ -105,12 +106,12 @@ export class KokpitGry extends CockpitUI {
       el.title = 'Jeszcze nie w nowej grze';
     }
     const hints = sh.querySelector('.key-hints');
-    if (hints) hints.innerHTML = '<span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span>';
+    if (hints) hints.innerHTML = '<span><kbd>1</kbd><kbd>2</kbd>Auto / ręka</span><span><kbd>3</kbd>Salwa</span><span><kbd>C</kbd>+LPM Cele</span><span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span>';
     // linia nad kopułą: kurs, kamera, części, napęd
     const linia = document.createElement('div');
     linia.className = 'gra-linia';
     this.els.cluster?.appendChild(linia);
-    this.liniaGry = { el: linia, kurs: span(linia), kamera: span(linia), czesci: span(linia, 'czesci'), naped: span(linia) };
+    this.liniaGry = { el: linia, kurs: span(linia), kamera: span(linia), czesci: span(linia, 'czesci'), naped: span(linia), cele: span(linia, 'cele') };
     // wpisy startowe starej gry (Alt, łączność, CapsLock) nie dotyczą nowej gry
     this.logs.length = 0;
     this.renderFeed();
@@ -129,12 +130,18 @@ export class KokpitGry extends CockpitUI {
     pisz(l.kamera, o.kamera); l.kamera.classList.toggle('wolna', o.kamera === 'KAMERA WOLNA');
     pisz(l.czesci, o.czesci); l.czesci.hidden = !o.czesci;
     pisz(l.naped, o.naped); l.naped.hidden = !o.naped;
+    pisz(l.cele, o.cele || ''); l.cele.hidden = !o.cele;
     if (this.els.spRpm && this.els.spRpm.textContent !== o.wys) this.els.spRpm.textContent = o.wys;
     if (this.els.spGearWrap && this.els.spGearWrap.textContent !== o.pion) this.els.spGearWrap.textContent = o.pion;
-    // broń w ręku świeci
+    // broń w ręku świeci; znaczek slotu: AUTO / RĘKA (działa i bateria), SALWA (rakiety — klawisz 3)
     for (const s of this.slots) {
       const t = s.definition.type, w = t ? d.env.weaponHud[t] : null;
-      if (w) s.button.classList.toggle('w-reku', !!w.wReku);
+      if (!w) continue;
+      s.button.classList.toggle('w-reku', !!w.wReku);
+      const zn = s._znak || (s._znak = s.button.querySelector('.slot-auto'));
+      if (!zn) continue;
+      const txt = !d.walkaJest ? '' : w.auto ? 'AUTO' : w.wReku ? 'RĘKA' : t === 'missile' ? 'SALWA' : '';
+      if (s._znakTxt !== txt) { s._znakTxt = txt; zn.textContent = txt; zn.style.display = txt ? 'block' : 'none'; }
     }
   }
 
@@ -181,8 +188,7 @@ export class KokpitGry extends CockpitUI {
 
   buildTargetCard(target, info) {
     super.buildTargetCard(target, info);
-    const caps = this.els.targetBody?.querySelectorAll('.target-bar span');
-    for (const c of caps || []) c.textContent = c.textContent === 'KADŁUB' ? 'SZKIELET' : c.textContent === 'TARCZA' ? 'PŁYTY' : c.textContent;
+
     const hint = this.els.targetBody?.querySelector('.panel-hint');
     if (hint) hint.innerHTML = '<kbd>T</kbd> zwolnij · <kbd>Tab</kbd> następny';
   }

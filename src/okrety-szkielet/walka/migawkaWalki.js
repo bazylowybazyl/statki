@@ -6,6 +6,7 @@
 // Lustro (`zastosujWalke`) wkłada to w `sc.walka` strony (te same pola co w workerze: `n`, `px`…) i w `ok.walka`
 // okrętów (`WiezeOkretu`: tablice + poprzedni kurs i pochylenie do interpolacji obrazu); zdarzenia kroku — `walka.zd`.
 import { ZD_STRZAL, ZD_TRAF } from './walka.js';
+import { zbierzTarcze, zastosujTarcze, buforyTarcz } from '../tarcze/migawkaTarcz.js';
 
 /** Worker: walka po kroku → pakiet (tablice nowe — do przekazania bez kopii). */
 export function zbierzWalke(sc) {
@@ -21,9 +22,13 @@ export function zbierzWalke(sc) {
   const wieze = sc.okrety.map((ok) => {
     const w = ok.walka;
     if (!w || !w.n) return null;
-    return { yaw: w.yaw.slice(), pitch: w.pitch.slice(), zyje: w.zyje.slice(), przel: w.przel.slice(), blad: w.blad.slice(), salwa: w.salwa.slice() };
+    return { yaw: w.yaw.slice(), pitch: w.pitch.slice(), zyje: w.zyje.slice(), przel: w.przel.slice(), blad: w.blad.slice(), salwa: w.salwa.slice(),
+      // automat (`automat.js`): cel wieży, maska grup, ostatnia salwa w cele
+      celA: w.celA.slice(), auto: w.autoMaska, salwaNr: w.salwaNr, salwaCele: w.salwaCele, salwaWyrz: w.salwaWyrz };
   });
   return {
+    // tarcze (`tarcze/migawkaTarcz.js`): stan na okręt, przełącznik, zdarzenia pola, bity dziur po zmianie
+    ...zbierzTarcze(sc, W),
     n, serial: W.serial.slice(0, n), bron: W.bron.slice(0, n), rodzaj: W.rodzaj.slice(0, n), wiek: W.wiek.slice(0, n), pos, vel, ivel,
     strzaly: W.strzaly.slice(0, W.nStrzalow * ZD_STRZAL), trafienia: W.trafienia.slice(0, W.nTrafien * ZD_TRAF),
     wieze, licz: { ...W.licz },
@@ -44,7 +49,8 @@ export function zastosujWalke(sc, k) {
     W.ivx[i] = k.ivel[i * 3]; W.ivy[i] = k.ivel[i * 3 + 1]; W.ivz[i] = k.ivel[i * 3 + 2];
   }
   W.serial.set(k.serial.subarray(0, n)); W.bron.set(k.bron.subarray(0, n)); W.rodzaj.set(k.rodzaj.subarray(0, n)); W.wiek.set(k.wiek.subarray(0, n));
-  W.zd = { strzaly: k.strzaly, nStrzalow: k.strzaly.length / ZD_STRZAL, trafienia: k.trafienia, nTrafien: k.trafienia.length / ZD_TRAF };
+  W.zd = { strzaly: k.strzaly, nStrzalow: k.strzaly.length / ZD_STRZAL, trafienia: k.trafienia, nTrafien: k.trafienia.length / ZD_TRAF, tarcze: null, nTarcz: 0 };
+  zastosujTarcze(sc, W, k);
   Object.assign(W.licz, k.licz);
   if (k.nastawy) W.ustawNastawy(k.nastawy);
   sc.okrety.forEach((ok, i) => {
@@ -54,6 +60,9 @@ export function zastosujWalke(sc, k) {
     if (!T.yawPoprz) { T.yawPoprz = new Float32Array(T.n); T.pitchPoprz = new Float32Array(T.n); T.yawPoprz.set(w.yaw); T.pitchPoprz.set(w.pitch); }
     else { T.yawPoprz.set(T.yaw); T.pitchPoprz.set(T.pitch); }
     T.yaw.set(w.yaw); T.pitch.set(w.pitch); T.zyje.set(w.zyje); T.przel.set(w.przel); T.blad.set(w.blad); T.salwa.set(w.salwa);
+    if (w.celA) T.celA.set(w.celA);
+    if (w.auto !== T.autoMaska) { T.autoMaska = w.auto | 0; for (let g = 0; g < T.auto.length; g++) T.auto[g] = (T.autoMaska >> g) & 1; }
+    T.salwaNr = w.salwaNr | 0; T.salwaCele = w.salwaCele | 0; T.salwaWyrz = w.salwaWyrz | 0;
   });
 }
 
@@ -61,5 +70,5 @@ export function zastosujWalke(sc, k) {
 export function buforyWalki(k, out) {
   if (!k) return out;
   out.push(k.serial.buffer, k.bron.buffer, k.rodzaj.buffer, k.wiek.buffer, k.pos.buffer, k.vel.buffer, k.ivel.buffer, k.strzaly.buffer, k.trafienia.buffer);
-  return out;
+  return buforyTarcz(k, out);
 }

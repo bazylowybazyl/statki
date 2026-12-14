@@ -46,6 +46,8 @@ function nowaEncja(id) {
     hp: 1, maxHp: 1, hull: { val: 1, max: 1 }, plyty: 0, plytyMax: 0, czesci: 1, dzialajacy: true, wrakPowod: null,
     // wnętrzności (rdzeń `wnetrznosci/`, migawka `ok.wnStan`): rdzeń (ułamek), silniki żywe / wszystkie (−1 — brak danych)
     rdzen: 1, silnikiZywe: -1, silniki: -1, zniszczony: false,
+    // tarcza (rdzeń `tarcze/`, lustro `ok.tarcza`): HP / max (max 0 — okręt bez tarczy), stan pola, pole blokuje
+    tarcza: 0, tarczaMax: 0, tarczaStan: 0, tarczaBlokuje: false,
     sensors: null, czesc: false, okret: null, wysokosc3D: true,
     // stan interfejsu (pola starej gry czytane przez moduły HUD): świadomość czujników, numer śladu
     _sensorAwareness: 0, _sensorDist: Infinity
@@ -77,6 +79,11 @@ export function daneOkretu(ok, ob, gracz, out = {}) {
   const st = ok.stan;
   out.plyty = st ? st.n : 0;
   out.plytyOderwane = st && st.licz ? st.licz.oderwane || 0 : 0;
+  // tarcza: HP tylko, gdy pole istnieje (przełącznik „Tarcze”, okręt nie jest wrakiem — `T.wl` z migawki) i nie jest
+  // wyłączone / gaszone; inaczej 0 (rdzeń ładuje HP także bez pola — pasek nie może pokazywać pełnej tarczy, której nie ma)
+  const T = ok.tarcza, jest = !!(T && T.wl !== false && T.stan !== 0 && T.stan !== 4);
+  out.tarcza = jest ? T.val : 0; out.tarczaMax = T ? T.max : 0; out.tarczaStan = T ? T.stan : 0;
+  out.tarczaBlokuje = !!(jest && typeof T.blokuje === 'function' && T.blokuje());
   out.czesci = ok.zdalne?.czesci ?? 1;
   out.dzialajacy = gracz ? true : ok.dzialajacy !== false;
   out.wrakPowod = ok.wrakPowod || null;
@@ -104,6 +111,7 @@ function zapiszEncje(e, d, u, zPl, strona) {
   const calych = Math.max(0, d.belki - d.belkiZerwane);
   e.hp = calych; e.maxHp = Math.max(1, d.belki); e.hull.val = calych; e.hull.max = e.maxHp;
   e.plytyMax = d.plyty; e.plyty = Math.max(0, d.plyty - d.plytyOderwane);
+  e.tarcza = d.tarcza || 0; e.tarczaMax = d.tarczaMax || 0; e.tarczaStan = d.tarczaStan || 0; e.tarczaBlokuje = !!d.tarczaBlokuje;
   e.czesci = d.czesci; e.dzialajacy = d.dzialajacy; e.wrakPowod = d.wrakPowod;
   e.isWreck = !d.dzialajacy; e.dead = false;
   e.rdzen = d.rdzen ?? 1; e.silnikiZywe = d.silnikiZywe ?? -1; e.silniki = d.silniki ?? -1; e.zniszczony = !!d.zniszczony;

@@ -365,3 +365,26 @@ test('gracz: śmierć przez rozpad; śmierć w hipercruise — napęd staje, dys
   for (let i = 0; i < 30; i++) sc3.krok();
   assert.equal(sc3.naped.hc.state, 'idle');
 });
+
+test('styk z tarczami i kierowaniem ognia: pocisk na polu nie dochodzi do rdzenia; martwy gracz bez pola i bez salwy', BEZ, async () => {
+  const { wnetrznosciModelu } = await zModulow();
+  const sc = await scena(true);
+  sc.ustawTarcze(true);
+  const g = sc.gracz, cel = sc.kukly[0];
+  const R = wnetrznosciModelu(cel.d, cel.sz, cel.model.P0).rdzen;
+  for (let i = 0; i < 240; i++) sc.krok();             // rozruch pól
+  assert.ok(cel.tarcza && cel.tarcza.blokuje(), 'pole Bellatora stoi');
+  // bateria gracza w komorę Bellatora, póki pole blokuje: trafienia zatrzymuje pole — rdzeń cały
+  sc.walka.ogien(g.id, 2, true, { okret: cel.id, lokalny: [R.x, R.y, R.z] });
+  let kroki = 0;
+  while (cel.tarcza.blokuje() && kroki < 600) { sc.krok(); kroki++; }
+  assert.equal(sc.wnetrznosci.licz.rdzenTrafienia, 0, `pole przepuściło energię do rdzenia (${kroki} kroków ognia)`);
+  sc.walka.ogien(g.id, 2, false);
+  // martwy gracz: pole gaśnie, salwa rakiet odmowa, salwa w toku urwana
+  assert.equal(sc.walka._poleIstnieje(g), true);
+  sc.wnetrznosci.stan(g).hp = 0; sc.krok();
+  assert.equal(g.zniszczony, true);
+  assert.equal(sc.walka._poleIstnieje(g), false, 'martwy gracz bez tarczy');
+  assert.equal(sc.walka.salwaRakiet(g.id), 0);
+  assert.equal(g.walka.salwaCele, -1, 'salwa martwego gracza — broń zablokowana');
+});

@@ -115,11 +115,12 @@ export function grupaBroni(id) {
 /** Tryby prędkości pocisków przy większym zasięgu. */
 export const PREDKOSC_POCISKOW = Object.freeze({ Z_ZASIEGIEM: 'zZasiegiem', STALA: 'stala' });
 /** Opcje przełączników w grze (mnożniki). */
-export const OPCJE_ZASIEGU = Object.freeze({ dziala: Object.freeze([1, 2, 3, 4]), rakiety: Object.freeze([1, 1.5, 2]) });
+export const OPCJE_ZASIEGU = Object.freeze({ dziala: Object.freeze([1, 2, 3, 4]), rakiety: Object.freeze([1, 1.5, 2, 3]) });
 /** Nastawy domyślne RDZENIA: ×1 — liczby karty (sceny bez rozkazu: testy, narzędzia, AI, dema). */
 export const NASTAWY_WALKI = Object.freeze({ zasiegDzial: 1, zasiegRakiet: 1, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM });
-/** Domyślne PRZEŁĄCZNIKÓW nowej gry (sesja prowadząca 12-14: ×2 działa, ×1,5 rakiety, prędkość rośnie z zasięgiem). */
-export const NASTAWY_GRY = Object.freeze({ zasiegDzial: 2, zasiegRakiet: 1.5, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM });
+/** Domyślne PRZEŁĄCZNIKÓW nowej gry (decyzja użytkownika 2026-12-14 po locie: „X4 rakiety x3” — ×4 działa, ×3 rakiety,
+ * prędkość rośnie z zasięgiem). Karty `MASTER_WEAPONS` nie zmieniamy — balans broni osobno. */
+export const NASTAWY_GRY = Object.freeze({ zasiegDzial: 4, zasiegRakiet: 3, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM });
 /** Mnożnik zasięgu rakiet karty w locie rdzenia (demo miasta: zasięg karty × 1,6 — łuk i wachlarz salwy). */
 export const ZAPAS_RAKIET = 1.6;
 /** Czas życia pocisku = zasięg / prędkość × zapas. */

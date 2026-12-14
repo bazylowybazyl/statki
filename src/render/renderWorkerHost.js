@@ -496,6 +496,8 @@ export function createRenderWorkerHost({ packer, slots, commands = null, gameCan
     host._belt = bw;
     worker.postMessage({ type: 'belt', fieldArgs: plainData(bw.fieldArgs), sun: plainData(bw.sun), au: bw.au });
     bw.subscribeField((op, arg) => worker.postMessage({ type: 'beltOp', op, arg: plainData(arg) }));
+    // AGENT: bez SharedArrayBuffer sektory idą KOPIĄ — okna cienia odłożone do tła (`beltWorld.dokonczCien`, nowa gra)
+    // zostałyby w workerze jasne na zawsze; z workerem w nowej grze: po `dokonczCien` → true wysłać `beltOcc` jeszcze raz.
     bw.onOcclusion((sectors) => worker.postMessage({ type: 'beltOcc', sectors }));
   }
 

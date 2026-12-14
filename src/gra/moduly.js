@@ -27,7 +27,8 @@
 // dla `RenderWorld`), uklad (mapa układu), u (przeliczenie fizyka ↔ gra ↔ scena, `uklad.js`), kam (kamera gry), kanwa,
 // Core3D, zglos(tekst), F (kanał rozkazów do rdzenia fizyki), fiz (LUSTRO rdzenia — tylko odczyt), okr3d (obraz okrętów),
 // sw (świat: planety, ring, pas), kule (ciała niebieskie), input (warstwa wejścia), hud, okno { W, H },
-// przelaczniki (rejestr PRZEŁĄCZNIKÓW W GRZE — `src/gra/przelaczniki.js`, od początku startu).
+// przelaczniki (rejestr PRZEŁĄCZNIKÓW W GRZE — `src/gra/przelaczniki.js`, od początku startu), celeWalki (moduł walki: lista
+// celów automatu { ids, n, namiar } — namiar T / Tab wrogi pierwszy, potem wskazane; obiekt trwały, tylko odczyt).
 //
 // PRZEŁĄCZNIKI W GRZE (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze, nie `?x=`): moduł rejestruje
 // swój w `start(ctx)` JEDNĄ instrukcją, np.
@@ -72,12 +73,16 @@ import { modulSlonca } from './slonce/modul.js';
 import { modulPrzelacznikow } from './przelaczniki/modul.js';
 import { modulAi } from './ai/modul.js';
 import { modulWnetrznosci } from './wnetrznosci/modul.js';
+import { modulTarcz } from './tarcze/modul.js';
+import { modulStoczni } from './stocznia/modul.js';
 
 /** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, wnętrzności — wybuchy i dym
  * zdarzeń rdzenia (po walce: obraz trafień tego kroku już wyszedł), pył czyta kamerę po kadrze
  * skoku, Słońce, AI — rozkazy AI i przełączniki przeciwnika (przed interfejsem: znaczniki czytają stronę z rdzenia),
- * interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
-export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulWnetrznosci, modulPylu, modulSlonca, modulAi, modulInterfejsu, modulPrzelacznikow]);
+ * wnętrzności — wybuchy i dym zdarzeń rdzenia po walce, stocznia z klocków — próba układu za przełącznikiem w grze (tylko start i hak narzędzi), interfejs rysuje na końcu;
+ * panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
+// tarcze przed walką: obraz walki zużywa zdarzenia kroku (`walka.zd = null` po efektach), obraz tarcz czyta z nich trafienia pola
+export const MODULY_GRY = Object.freeze([modulNapedu, modulTarcz, modulWalki, modulWnetrznosci, modulPylu, modulSlonca, modulAi, modulStoczni, modulInterfejsu, modulPrzelacznikow]);
 
 export const modulyStart = (ctx) => startModulow(MODULY_GRY, ctx);
 export const modulyHak = (nazwa, ctx, arg) => hakModulow(MODULY_GRY, nazwa, ctx, arg);
