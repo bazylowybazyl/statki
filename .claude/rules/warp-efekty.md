@@ -118,8 +118,8 @@ paths:
   z płytami, lustro bez kroków przesuwane sztywno po torze — `dema/warp-lejek/okret.js`), skok po torze sceny z profilem
   prędkości `warpDrive.js` (`dema/warp-lejek/skok.js`: tory — prosty, omijanie Ziemi łamaną z planera gry `planujTrase`
   przelatywaną jednym skokiem z narożnikiem zaokrąglonym łukiem 60 tys. j. (`torZTrasy`, poza promieniem omijania; krok 2
-  leci dziś każdy odcinek osobnym skokiem), przelot obok Marsa), warp „Nurt” gry z kilwaterem etapu A (smugi kopu i przylotu „jak w Gwiezdnych Wojnach” wyłączone
-  w demie — `setWarpSW(false)`, jak gałęzie „z góry” kroku 2 w perspektywie). Pozy kamery „od tyłu” / „z boku” = wolna kamera prowadzona
+  leci dziś każdy odcinek osobnym skokiem), przelot obok Marsa), warp „Nurt” gry z kilwaterem etapu A z flagą `tylkoKilwater` jak gra w perspektywie (bez gałęzi
+  liczonych z góry: smugi „jak w Gwiezdnych Wojnach”, soczewka świata, smugi gwiazd, boki kadru). Pozy kamery „od tyłu” / „z boku” = wolna kamera prowadzona
   kursem (przejście smoothstep 1,2 s), Alt — swobodna. Hak `window.__demo`.
 - SPRAWDZENIE: `node --test tests/warpLejek.test.mjs` (ślad na łuku, promień = klin, WGSL w Node); zrzuty
   `node scripts/webgpu/warp-lejek-demo.mjs [--tryby start,arkusze,pary,ladowanie,szeroko,obrot,zaslanianie,przebieg,gpu]

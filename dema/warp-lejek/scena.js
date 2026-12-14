@@ -15,7 +15,6 @@
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../../src/3d/core3d.js';
 import { WarpNurt } from '../../src/3d/warp/warpNurt.js';
-import { setWarpSW } from '../../src/3d/warp/warpSW.js';
 import { LejekKilwatera, LEJEK_TRYB, LEJEK_KONIEC } from '../../src/3d/warp/kilwater/lejek.js';
 import { zbudujUklad, miejsceStartu, ZIARNO_STARTU } from '../../src/gra/mapaUkladu.js';
 import { utworzUklad, fizykaNaGre, graNaFizyke } from '../../src/gra/uklad.js';
@@ -136,9 +135,6 @@ async function main() {
   const atlas = await AtlasDema.utworz(kurtyna);
   stan.ship.h = atlas.dlugosc; stan.ship.w = atlas.szerokosc;
   kurtyna('warp „Nurt” i lejek…');
-  // gałęzie „Nurtu” liczone jak z góry są w kamerze perspektywy wyłączone (krok 2): soczewka świata i boki kadru odpadają
-  // same przy kilwaterze, smugi kopu i przylotu „jak w Gwiezdnych Wojnach” (warpSW.js) — tu, po stronie dema
-  setWarpSW(false);
   WarpNurt.init();
   const lejek = new LejekKilwatera().attach(Core3D.scene, WarpNurt.kilwater);
   const kule = kuleSwiata(uklad);
@@ -148,7 +144,10 @@ async function main() {
   const statek = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, w: atlas.dlugosc, h: atlas.szerokosc, dead: false, pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 } };
   const hiper = { state: 'idle', charge: 0, chargeTime: 4, dir: 0, speed: 0, vmax: 0 };
   const ramka = { dt: 0, cam: null, camShake: null, camFollow: true, ship: statek, warp: skok.warp, hyper: hiper, trafficTime: 0,
-    lensAllowed: true, anchorSX: NaN, anchorSY: NaN };
+    lensAllowed: true, anchorSX: NaN, anchorSY: NaN,
+    // jak gra w kamerze perspektywy (krok 2, `obrazSkoku.js`): z „Nurtu” tylko kilwater i opływ hipercruise'u — bez gałęzi
+    // liczonych z góry (smugi „jak w Gwiezdnych Wojnach”, soczewka świata, smugi gwiazd, boki kadru)
+    tylkoKilwater: true };
   const wi = { dt: 0, state: 'idle', charge: 0, dirX: 1, dirY: 0, exitAge: -1, exitSlow: 0.7, exitHalt: 1.35, zoomRef: 0, zoomRefFar: 0,
     zoomBase: 0, arriving: false, arrivalDist: -1, viewW: W, viewH: H, hyper: false };
   let czasRuchu = 0, ostStan = 'idle';

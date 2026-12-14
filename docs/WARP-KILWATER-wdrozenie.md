@@ -635,8 +635,12 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
   (1) i (2). Kształt lejka (wygięcie, długość) pokazuje prawdziwy tor, nie prędkość.
 - **Skala układu** (podgląd orbit × n): jeden mnożnik `LejekKilwatera.ustawSkaleUkladu(n)` — koniec „w miejscu kopu”
   i próg teleportu historii; reszta w jednostkach wzoru (skala kadłuba) — przy × 10 obraz przy statku ten sam (test).
-- **Gałęzie „Nurtu” z góry:** soczewka świata i boki kadru wyłączają się same przy kilwaterze; smugi kopu i przylotu
-  „jak w Gwiezdnych Wojnach” (`warpSW.js`) demo wyłącza (`setWarpSW(false)`), jak krok 2 w perspektywie.
+- **Gałęzie „Nurtu” z góry:** demo daje „Nurtowi” flagę `tylkoKilwater` jak gra (krok 2, `obrazSkoku.js`) — bez smug
+  „jak w Gwiezdnych Wojnach”, soczewki świata, smug gwiazd i boków kadru (zrzuty `k1`–`k3` są sprzed scalenia, z samymi
+  smugami SW wyłączonymi `setWarpSW(false)` — reszta i tak odpadała przy kilwaterze; przebieg kontrolny `k4` — na fladze).
+- **Wielkości nieskalowane kroku 2** (tempo strug z prędkości skoku, `CAMERA_JUMP` „Nurtu” 60 tys. j. na klatkę,
+  `WARP_CUT_SPEED` pasa): lejek żadnej nie czyta; demo dziedziczy je przez „Nurt” w skali × 1 (skok ≤ ~400 tys. j/s —
+  ≤ ~7 tys. j. na klatkę przy 60 kl/s).
 - **Koszt tylnych ścian:** pierwsza wersja (jedna siatka DoubleSide) liczyła pole wzoru także na niewidocznych z zewnątrz
   tylnych ścianach (`Discard` w WGSL nie kończy pracy fragmentu) — rozkład przy 5120 × 1440: lejek z samymi przednimi
   ścianami ~+0,1 ms, z tylnymi ~+0,6 ms (próbki z szumem ±0,3 ms). Teraz tylne ściany to osobna siatka, włączana tylko
