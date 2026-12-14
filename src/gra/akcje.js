@@ -12,6 +12,7 @@ import { createInput } from '../input/input.js';
 import { AKCJE_NAPEDU } from './naped/akcje.js';
 import { AKCJE_WALKI } from './walka/akcje.js';
 import { AKCJE_INTERFEJSU } from './interfejs/akcje.js';
+import { AKCJE_PRZELACZNIKOW } from './przelaczniki/akcje.js';
 
 /**
  * rodzaj: 'hold' — trzymanie (czyta krok), 'edge' — zbocze (raz na wciśnięcie, `akcjaZbocza`), 'tap' — STUKNIĘCIE: akcja
@@ -41,16 +42,17 @@ const AKCJE_BAZOWE = [
   { id: 'hud.ukryj', nazwa: 'HUD wł. / wył.', rodzaj: 'edge', klawisze: ['KeyH'] }
 ];
 /** Wszystkie akcje gry: powłoka + moduły kroków planu (`src/gra/moduly.js`); kolizje klawiszy pilnuje test `graNowa`. */
-export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU]);
+export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU, ...AKCJE_PRZELACZNIKOW]);
 
 export const AKCJA_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map((a) => [a.id, a])));
 /** Układ klawiatury dla `createInput` (id → kody). */
 export const UKLAD_KLAWISZY_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map((a) => [a.id, Object.freeze([...a.klawisze])])));
 const ZBOCZE_Z_KODU = new Map();
 for (const a of AKCJE_GRY) if (a.rodzaj === 'edge') for (const k of a.klawisze) ZBOCZE_Z_KODU.set(k, a.id);
-/** Kody, którym powłoka zabiera domyślną akcję przeglądarki (Alt — menu okna, Backspace — wstecz, F4 / F6 / F7 / F8 / F9 / F10
- * — klawisze deweloperskie, Tab — fokus). F5 (przeładowanie), F11 (pełny ekran) i F12 (narzędzia) zostają przeglądarce. */
-export const KODY_BEZ_DOMYSLNEJ = Object.freeze(new Set(['AltLeft', 'AltRight', 'Backspace', 'Space', 'Tab', 'F4', 'F6', 'F7', 'F8', 'F9', 'F10']));
+/** Kody, którym powłoka zabiera domyślną akcję przeglądarki (Alt — menu okna, Backspace — wstecz, F2 — panel przełączników,
+ * F4 / F6 / F7 / F8 / F9 / F10 — klawisze deweloperskie, Tab — fokus). F5 (przeładowanie), F11 (pełny ekran) i F12 (narzędzia)
+ * zostają przeglądarce. */
+export const KODY_BEZ_DOMYSLNEJ = Object.freeze(new Set(['AltLeft', 'AltRight', 'Backspace', 'Space', 'Tab', 'F2', 'F4', 'F6', 'F7', 'F8', 'F9', 'F10']));
 
 /** Warstwa wejścia gry: `createInput` z układem nowej gry (pady — bez odczytu w kroku 1). */
 export function utworzWejscieGry(opcje = {}) {
@@ -97,5 +99,5 @@ export function wejscieLotuZAkcji(input, w) {
 
 /** Jedna linia ściągi klawiszy do HUD. */
 export function sciagaKlawiszy() {
-  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał · 1/2/3 broń · X skan · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · P pauza · H HUD';
+  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał · 1/2/3 broń · X skan · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · F2 przełączniki · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · P pauza · H HUD';
 }
