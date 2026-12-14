@@ -61,7 +61,8 @@ export function burtyModelu(d) {
   if (bow >= bestN * BOW_PREF) best = 0;
   const sym = Math.abs(best) > 0.2 && liczba(-best) === bestN;
   // zasięgi NIE są tu zapamiętane: liczy je każda decyzja z wież okrętu (`zasiegiWiez`) — zasięg może się zmienić w biegu
-  return (d._aiBurty = Object.freeze({ bias: best, sym, dzialWBurcie: bestN, dzialNaDziobie: bow }));
+  let dzialGlownych = 0; for (const w of wieze) if (w.grupa === GRUPY.DZIALA || w.grupa === GRUPY.BATERIA) dzialGlownych++;
+  return (d._aiBurty = Object.freeze({ bias: best, sym, dzialWBurcie: bestN, dzialNaDziobie: bow, dzialGlownych }));
 }
 
 /**
@@ -213,7 +214,8 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // dystans bojowy capitalAI: mediana skutecznych zasięgów baterii × osobowość (`rangeMul`), podłoga z promieni w
   // `resolveCapitalIdealRange`; bez żywej baterii — wartości domyślne tamtej funkcji
   npc.engageRange = M.zasiegBaterii * personality.rangeMul;
-  const presja = updateCombatPressure(npc, personality);
+  // odwrót pod presją (capitalAI) — tylko z nastawą `AI_OKRETOW.odwrot` (dziś wył.: bez tarcz okręt walczy do wraku)
+  const presja = AO.odwrot ? updateCombatPressure(npc, personality) : 1;
   M.celTk.radius = cel ? cel.d.promien : 300;
   // capitalAI liczy dystans tylko przy zmianie wejść (zasięg baterii, osobowość, promień celu)
   if (M.idealE !== npc.engageRange || M.idealR !== M.celTk.radius) { M.idealny = resolveCapitalIdealRange(npc, M.celTk); M.idealE = npc.engageRange; M.idealR = M.celTk.radius; }
@@ -339,10 +341,29 @@ function separacja(sc, ok, Z, A) {
   }
   const kule = sc.naped && sc.naped.kule;
   if (kule) for (let i = 0; i < kule.length; i++) {
-    const k = kule[i], R = (k.R || 0) + (k.atm || 0) + KU.zapas;
-    if (!(R > KU.zapas)) continue;
+    // strefa kuli z automatu napędu (`rOmin`: kula + atmosfera albo płyta ringu „Halo” + zapas — `src/gra/naped/kule.js`);
+    // bez niej — R + atmosfera + zapas AI
+    const k = kule[i], R = k.rOmin > 0 ? k.rOmin : (k.R || 0) + (k.atm || 0) + KU.zapas;
+    if (!(R > 0) || !(k.R > 0 || k.rOmin > 0)) continue;
     const dx = p.x - k.x, dy = p.y - k.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
-    if (d < R) { const f = (1 - d / R) * KU.sila * vmax * 2; sx += dx / d * f; sy += dy / d * f; }
+    if (d < R) {
+      const f = (1 - d / R) * KU.sila * vmax * 2, ax = dx / d, ay = dy / d;
+      sx += ax * f; sy += ay * f;
+      // obejście kuli: składowa styczna w stronę punktu zamiaru (cel za planetą — okręt okrąża strefę, nie wbija się w nią)
+      const wx = Z.px - p.x, wy = Z.py - p.y, sgn = (-ay * wx + ax * wy) >= 0 ? 1 : -1;
+      sx += -ay * sgn * f * S.obejscie; sy += ax * sgn * f * S.obejscie;
+    }
+    // zamiar za kulą (odcinek okręt → punkt przecina strefę): punkt pośredni na stycznej do strefy — objazd po brzegu
+    { const wx = Z.px - p.x, wy = Z.py - p.y, w2 = wx * wx + wy * wy;
+      if (w2 > 1) {
+        let u = ((k.x - p.x) * wx + (k.y - p.y) * wy) / w2; u = u < 0 ? 0 : u > 1 ? 1 : u;
+        const cx = p.x + wx * u - k.x, cy = p.y + wy * u - k.y, c2 = cx * cx + cy * cy;
+        if (c2 < R * R && u > 0 && u < 1) {
+          // przesunięcie punktu zamiaru na brzeg strefy po stronie bliższej okrętowi (od środka kuli przez najbliższy punkt odcinka)
+          const cl = Math.sqrt(c2) || 1, ox = c2 > 1 ? cx / cl : -wy / Math.sqrt(w2), oy = c2 > 1 ? cy / cl : wx / Math.sqrt(w2);
+          Z.px = k.x + ox * R * 1.1; Z.py = k.y + oy * R * 1.1; Z.mvx = 0; Z.mvy = 0;
+        }
+      } }
     const qx = Z.px - k.x, qy = Z.py - k.y, dq = Math.sqrt(qx * qx + qy * qy) || 1;
     if (dq < R) { Z.px = k.x + qx / dq * R; Z.py = k.y + qy / dq * R; }
   }

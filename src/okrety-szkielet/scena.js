@@ -172,7 +172,8 @@ export class OkretSzkieletu {
     // krok 5 (AI): strona, rekord AI (worker) / stan AI z migawki (lustro), ostatni styk okręt ↔ okręt — pola od początku
     // (jeden kształt obiektu: mózg czyta je w takcie bez dostępu polimorficznego)
     this.strona = 'neutralny'; this.ai = null; this.aiStan = null; this.ostatniStyk = undefined; this.ostatniStykOkretu = undefined;
-    this.strzalyLicz = 0;         // wystrzały okrętu od powstania (walka; migawka AI — narzędzia, wrak ma milczeć)
+    this.strzalyLicz = 0;
+    this.kuklaResetu = false;     // kukła z resetu sceny (przełącznik „Kukły przy starcie” — `ai/ai.js`), nie okręt dodany w biegu         // wystrzały okrętu od powstania (walka; migawka AI — narzędzia, wrak ma milczeć)
     this._wolneKrok = -1;
     const sz = this.sz = stezenia ? d.szS : d.szB;
     const tw = d.twardosc || 1;
@@ -588,7 +589,7 @@ export class ScenaSzkieletu {
       const f = Math.exp(-POLIGON.gasnieRuchu * DT);
       for (const ok of this.kukly) {
         // wrak okrętu z AI dryfuje z pędem (bez poligonu — `AI_OKRETOW.wrakDryfuje`)
-        if (ok.dzialajacy || ok.ai || this.czas - (ok.ostatniStyk ?? -1e9) < POLIGON.ciszaS) continue;
+        if (ok.dzialajacy || (ok.ai && ok.ai.wl) || this.czas - (ok.ostatniStyk ?? -1e9) < POLIGON.ciszaS) continue;
         for (const b of ok.model.bodies) { if (b.dead) continue; b.vel.x *= f; b.vel.y *= f; b.vel.z *= f; }
       }
     }

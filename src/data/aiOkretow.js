@@ -29,7 +29,10 @@ export const AI_OKRETOW = Object.freeze({
    */
   zaslonaK: 0.8,
   obrotNamiaru: 0.35,
-  /** Kule ciał niebieskich: strefa = R + atmosfera + `zapas` [j.]; okręt w strefie — odpychanie ułamkiem limitu bojowego. */
+  /**
+   * Kule ciał niebieskich: strefa = `rOmin` kuli automatu napędu (kula + atmosfera albo płyta ringu + zapas trasy), bez
+   * niej R + atmosfera + `zapas` [j.]; okręt w strefie — odpychanie ułamkiem limitu bojowego, punkt zamiaru na brzeg strefy.
+   */
   kule: Object.freeze({ zapas: 1500, sila: 1 }),
   /**
    * PILOT (stery jak klawisze gracza): martwa strefa prędkości [j/s], ułamek hamulca tabeli w dolocie, prędkość, od której
@@ -37,6 +40,12 @@ export const AI_OKRETOW = Object.freeze({
    * ciągu głównego [rad], martwa strefa pionu [j/s].
    */
   pilot: Object.freeze({ martwa: 8, hamowanie: 0.5, szybko: 260, cofanie: 2.6, kursCiagu: 0.6, pion: 6 }),
+  /**
+   * ODWRÓT pod presją (capitalAI `updateCombatPressure`: uszkodzony okręt odchodzi na dalszy dystans): WYŁĄCZONY (decyzja
+   * sesji prowadzącej 2026-12-14) — bez tarcz okręt w odwrocie nie wraca i milknie; NPC walczy, aż stanie się wrakiem.
+   * Włączyć, gdy okręty dostaną tarcze (powrót z odbudową tarczy).
+   */
+  odwrot: false,
   /** Dopalacz w dolocie: cel dalej niż `dopalaczK` × dystans bojowy. */
   dopalaczK: 3,
   /** Ruch wraku AI (okręt przestał działać): brak wygaszania ruchu poligonu — dryfuje z pędem. */
@@ -57,7 +66,7 @@ export const AI_CELNOSC = Object.freeze({
 
 /**
  * AGRESJA przeciwnika (przełącznik w grze): osobowość mózgu (`AI_PERSONALITIES` z `src/ai/capitalAiTuning.js` — dystans
- * bojowy, pasmo trzymania, odwrót przy uszkodzeniu), dyscyplina ognia (seria / przerwa [s]) i rakiety.
+ * bojowy i pasmo trzymania; odwrót przy uszkodzeniu tylko z `AI_OKRETOW.odwrot`), dyscyplina ognia (seria / przerwa [s]) i rakiety.
  */
 export const AI_AGRESJA = Object.freeze({
   niska: Object.freeze({ osobowosc: 'cautious', seria: 2.5, przerwa: 2.5, rakiety: false, etykieta: 'ostrożny' }),

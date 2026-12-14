@@ -17,10 +17,13 @@ import { DT, prng } from '../stale.js';
 import { ticksAt120 } from '../../game/stepDecay.js';
 import { AI_OKRETOW, AI_CELNOSC, AI_AGRESJA, AI_DOMYSLNE } from '../../data/aiOkretow.js';
 import { nowyZamiar, krokPilota, wejscieLotu } from './pilot.js';
-import { nowyMozg, decyzja, TRYB_AI } from './mozg.js';
+import { nowyMozg, decyzja, TRYB_AI, burtyModelu } from './mozg.js';
 import { indeksStrony, stronaZIndeksu, poprawnaStrona, stronaModelu } from './strony.js';
 
 export { TRYB_AI };
+
+/** Okręt bojowy strony wroga (piraci z działami albo baterią) — zasięg F1 i przełącznika kukieł. */
+export function bojowyWrog(ok) { return ok.strona === 'piraci' && burtyModelu(ok.d).dzialGlownych > 0; }
 export const POLA_AI = 6;    // migawka na okręt: strona, wł., tryb, id celu, odległość, wystrzały od powstania
 
 /** Rekord AI okrętu (włączony). */
@@ -54,19 +57,26 @@ export class AiSceny {
     return true;
   }
 
-  /** Po resecie sceny: strony od nowa, kukły z AI wg przełącznika. */
+  /** Po resecie sceny: strony od nowa, znacznik kukieł resetu, kukły z AI wg przełącznika. */
   poResecie() {
     const sc = this.sc;
     for (const ok of sc.okrety) { ok.ai = null; this.nadajStrone(ok); }
-    if (this.kuklyAi) for (const ok of sc.kukly) this.wlacz(ok, true);
+    for (const ok of sc.kukly) ok.kuklaResetu = true;
+    if (this.kuklyAi) for (const ok of sc.kukly) if (bojowyWrog(ok)) this.wlacz(ok, true);
   }
 
   rozkaz(nazwa, ...a) {
     const sc = this.sc, poId = (id) => sc.okrety.find((o) => o.id === id) || null;
     switch (nazwa) {
       case 'wlacz': return this.wlacz(poId(a[0]), !!a[1]);
-      case 'wszystkie': { for (const ok of sc.okrety) if (ok !== sc.gracz) this.wlacz(ok, !!a[0]); return true; }
-      case 'kukly': { this.kuklyAi = !!a[0]; for (const ok of sc.kukly) this.wlacz(ok, this.kuklyAi); return this.kuklyAi; }
+      // F1: okręty BOJOWE strony wroga (frachtowiec i TN bez mózgu bojowego — decyzja sesji prowadzącej 12-14)
+      case 'wszystkie': { for (const ok of sc.okrety) if (bojowyWrog(ok)) this.wlacz(ok, !!a[0]); return true; }
+      // przełącznik „Kukły przy starcie”: TYLKO kukły resetu (`ok.kuklaResetu`), nie okręty dodane w biegu (F3, F6)
+      case 'kukly': {
+        this.kuklyAi = !!a[0];
+        for (const ok of sc.okrety) if (ok.kuklaResetu && bojowyWrog(ok)) this.wlacz(ok, this.kuklyAi);
+        return this.kuklyAi;
+      }
       case 'ustawienia': {
         const o = a[0] || {};
         if (AI_CELNOSC[o.celnosc]) this.ust.celnosc = o.celnosc;

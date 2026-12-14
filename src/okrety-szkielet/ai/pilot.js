@@ -15,6 +15,7 @@ import { krokLotu, utworzLot, wejscieLotu, PION } from '../lot.js';
 import { createDriveTransmission } from '../../game/flight/driveTransmission.js';
 import { MODELE_SZKIELETU } from '../modele.js';
 import { AI_OKRETOW } from '../../data/aiOkretow.js';
+import { DT } from '../stale.js';
 
 const DEG = Math.PI / 180, TWO_PI = Math.PI * 2;
 const zawin = (a) => { a %= TWO_PI; if (a > Math.PI) a -= TWO_PI; else if (a < -Math.PI) a += TWO_PI; return a; };
@@ -36,7 +37,7 @@ export function lotOkretu(ok) {
  * Stery z zamiaru (bez kroku lotu) → `w` (wejście lotu). Czyste: stan ciała i zamiar na wejściu, klawisze na wyjściu
  * (test w Node). b — ciało główne, kurs [rad], sp — tabela lotu (`flightSpec`).
  */
-export function steryZZamiaru(Z, b, kurs, sp, w) {
+export function steryZZamiaru(Z, b, kurs, sp, w, dt = DT) {
   const P = AI_OKRETOW.pilot;
   const px = b.pos.x, py = b.pos.y, vx = b.vel.x, vy = b.vel.y, vz = b.vel.z, om = b.angVel.z;
   // — prędkość zadana: punkt + dolot z hamowaniem tabeli + separacja
@@ -69,7 +70,7 @@ export function steryZZamiaru(Z, b, kurs, sp, w) {
   // — obrót: prędkość kątowa zadana z drogi hamowania
   const wmax = (sp.turnRate || 30) * DEG, acc = (sp.turnAccel || 30) * DEG;
   const wDes = Math.sign(bladKursu) * Math.min(wmax, Math.sqrt(2 * acc * 0.85 * Math.abs(bladKursu)));
-  const tol = acc / 60;
+  const tol = acc * dt;     // martwa strefa = przyrost ω w jednym kroku
   w.lewo = om < wDes - tol; w.prawo = om > wDes + tol;
   // — pion ku zc
   const dz = Z.zc - b.pos.z;
@@ -87,7 +88,7 @@ export function krokPilota(ok, A, dt, lot3d, zStartu) {
   if (b.dead) return;
   const s = A.lot || (A.lot = lotOkretu(ok));
   const R0 = D._refreshRot(b), kurs = Math.atan2(R0[3], R0[0]);     // = ok.kurs() (bez wywołania — liczba bez pudełka)
-  if (Z.aktywny) steryZZamiaru(Z, b, kurs, s.spec, w);
+  if (Z.aktywny) steryZZamiaru(Z, b, kurs, s.spec, w, dt);
   else { w.naprzod = w.wstecz = w.lewo = w.prawo = w.bokL = w.bokP = w.gora = w.dol = w.dopalacz = false; }
   // stan lotu z ciała (jak gracz: wysokość lotu w środku przedziału `PION` — granicę trzyma scena)
   s.vx = b.vel.x; s.vy = b.vel.y; s.vz = b.vel.z; s.z = (PION.minZ + PION.maxZ) / 2; s.kurs = kurs; s.omega = b.angVel.z;
@@ -102,7 +103,8 @@ export function krokPilota(ok, A, dt, lot3d, zStartu) {
   const st = ok.ster;
   st.x = (w.naprzod ? 1 : 0) - (w.wstecz ? 1 : 0); st.y = (w.bokL ? 1 : 0) - (w.bokP ? 1 : 0);
   st.z = Math.max(-1, Math.min(1, (s.vz - vz0) / dt / PION.przysp)); st.obrot = w.lewo || w.prawo ? 1 : 0;
-  if (s.ciagGlowny || w.lewo || w.prawo || w.bokL || w.bokP || w.wstecz || w.gora || w.dol || Z.aktywny) D.wake(b, D.config.wakeHoldFrames);
+  // budzi ciało tylko praca sterów (okręt, który stoi w punkcie bez klawiszy, zasypia — silnik belek go nie liczy)
+  if (s.ciagGlowny || w.lewo || w.prawo || w.bokL || w.bokP || w.wstecz || w.gora || w.dol) D.wake(b, D.config.wakeHoldFrames);
 }
 
 export { wejscieLotu };

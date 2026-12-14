@@ -18,17 +18,22 @@ paths:
 
 - Wrogi okręt LATA tym samym modelem lotu co Atlas (stery, nie teleport), podchodzi na dystans bojowy, trzyma go na
   kotwiczonym namiarze z zygzakiem, ustawia się dziobem albo burtą według swoich wież, wisi 60 j. nad celem (gracz w górę
-  albo w dół — idzie za nim w pionie), omija inne okręty i kule planet, uszkodzony odchodzi (osobowość), strzela seriami
+  albo w dół — idzie za nim w pionie), omija inne okręty i kule planet (strefa `rOmin` z płytą ringu), walczy, aż stanie się wrakiem (odwrót
+  wyłączony — niżej), strzela seriami
   z przerwami (Tempesty, baterie, rakiety od 1,2 km, obrona punktowa z bliska), traci wieże z płytami. Rozbity (próg wraku
   `ocenRozbicie`) milknie i DRYFUJE z pędem. Gracz w skoku / hipercruise'ie jest dla AI niewidoczny i nietrafialny; po 3 s
   pamięci okręt odpuszcza i staje.
 - Klawisze deweloperskie: F3 — wrogi Bellator z AI 5 km przed dziobem (kolejne na zmianę w lewo i w prawo, co 900 j.),
-  F1 — AI wszystkich okrętów poza graczem wł. / wył. (F6 / F10 kroku 3 dalej dodają i usuwają kukły bez AI).
-- Przełączniki w grze (panel F2, na żywo): „Kukły przy starcie” (bierne / z AI — także po F9), „Przeciwnik: celność”
+  F1 — AI okrętów BOJOWYCH strony wroga wł. / wył. (`bojowyWrog`: piraci z działami / baterią; frachtowiec i TN zostają
+  bierne — nie mają jeszcze zachowania ucieczki, decyzja sesji prowadzącej 12-14). F6 / F10 kroku 3 dalej dodają i usuwają
+  kukły bez AI.
+- Przełączniki w grze (panel F2, na żywo): „Kukły przy starcie” (bierne / z AI — tylko KUKŁY RESETU, znacznik
+  `ok.kuklaResetu`, i tylko bojowe strony wroga; teraz i po F9; okrętów dodanych w biegu — F3, F6 — nie rusza), „Przeciwnik: celność”
   (niska / średnia / wysoka), „Przeciwnik: agresja” (ostrożny / zwykły / agresywny).
 - STRONY (`src/okrety-szkielet/ai/strony.js`): gracz i TN kontra piraci, neutralny nikogo nie bije i nie jest celem AI.
   Kukły i okręty bez jawnej strony — strona modelu: Bellator i Iron Skull — piraci (cele ćwiczebne), frachtowiec —
-  neutralny. TN dodaje się jawnie (`dodajOkret(…, { strona: 'tn' })`, hak `ai.dodaj(model, { strona: 'tn' })`). Ogień
+  neutralny. Wrogi Bellator ma w interfejsie stronę WRÓG (`e.wrogi`), ale nie flagę pirata (`isPirate` — tylko okręty
+  pirackie z modelu: Iron Skull). TN dodaje się jawnie (`dodajOkret(…, { strona: 'tn' })`, hak `ai.dodaj(model, { strona: 'tn' })`). Ogień
   gracza nie pyta o stronę. Interfejs (IFF, karta celu, radar, skan) bierze stronę z rdzenia (`stronaInterfejsu`
   w `src/gra/interfejs/encje.js`: piraci → wróg, TN → sojusznik).
 
@@ -47,7 +52,8 @@ paths:
 - `ai/mozg.js` — DECYZJE capitalAI (`engageTarget` mózgu pancernika bez szyku) przez CZYSTĄ warstwę decyzji
   `src/ai/capitalAiTuning.js`: osobowość (`AI_PERSONALITIES`), dystans bojowy (`resolveCapitalIdealRange` — mediana
   skutecznych zasięgów broni `main` z wież modelu × osobowość, podłoga z promieni), pasmo trzymania (`resolveHoldRange`,
-  z obiektem wyniku `out`), presja i odwrót (`updateCombatPressure` z kondycją kadłuba do progu wraku), punkt na kotwiczonym
+  z obiektem wyniku `out`), presja i odwrót (`updateCombatPressure` z kondycją kadłuba do progu wraku — WYŁĄCZONE nastawą
+  `AI_OKRETOW.odwrot`: bez tarcz okręt w odwrocie nie wraca i milknie; włączyć z tarczami), punkt na kotwiczonym
   namiarze (kotwica 6 s, zygzak `AI_OKRETOW.zygzak`), prędkość punktu = prędkość celu poza pasmem trzymania. Samego
   `capitalAI.js` rdzeń nie importuje (69 × `window`, klej starej gry) — algorytm `engageTarget` jest przepisany na „świat AI”
   (adapter `npc` z okrętu sceny); nowe zachowanie mózgu = najpierw `capitalAiTuning.js` (czysty), potem `mozg.js`.
@@ -72,17 +78,21 @@ paths:
   zamiast progu odległości (jedno miejsce), a skan / namiar strony czytają wynik z migawki — nie odwrotnie.
 - WALKA (`walka.js`, dopiski kroku 5): okręt NPC, który przestał działać, nie strzela (`blokada`); gracz-duch nie dostaje
   trafień (`_zderzenie` pomija `_duch`); `W.tylkoWZasiegu`.
-- WRAK OKRĘTU Z AI dryfuje: wygaszanie ruchu poligonu (`POLIGON`) pomija okręty z `ok.ai` (zostaje tłumienie liniowe silnika
+- USYPIANIE: pilot budzi ciało tylko pracą sterów (klawisz wciśnięty); okręt bez celu, który stoi w punkcie, zasypia i silnik
+  belek go nie liczy (pomiar: `docs/nowa-gra/KROK5-ai-2026-12-14.md`).
+- WRAK OKRĘTU Z WŁĄCZONYM AI dryfuje: wygaszanie ruchu poligonu (`POLIGON`) pomija okręty z `ok.ai.wl` (wrak z AI
+  wyłączonym wygasa jak kukła; zostaje tłumienie liniowe silnika
   belek 0,02/s — jak każde ciało — i łagodne wygaszanie obrotu wraków).
 - ROZKAZY (worker `ai(nazwa, …)`, strona `F.ai(nazwa, …)` — bez wyniku, z najbliższym krokiem): `wlacz(id, wl)`,
-  `wszystkie(wl)` (poza graczem), `kukly(wl)` (kukły resetu teraz i po każdym resecie), `ustawienia({ celnosc, agresja })`,
+  `wszystkie(wl)` (bojowe strony wroga), `kukly(wl)` (bojowe kukły resetu teraz i po każdym resecie), `ustawienia({ celnosc, agresja })`,
   `strona(id, s)` (gracza nie). Okręt z AI w biegu: `dodajOkret(klucz, { …, strona, ai: true })` — lustro wykonuje to samo.
 - MIGAWKA: pole `ai` pakietu kroku (Float64Array, 6 liczb na okręt w kolejności `sc.okrety`: indeks strony, AI wł., tryb
   `TRYB_AI`, id celu, odległość 3D do celu, wystrzały od powstania); lustro: `ok.strona`, `ok.aiStan` { wl, tryb, cel, odl },
   `ok.strzalyLicz`. Okręt ma pola `strona`, `ai`, `aiStan`, `ostatniStyk`, `ostatniStykOkretu`, `strzalyLicz` od
   konstruktora (jeden kształt obiektu). Zdarzeń kroku walki (`fiz.walka.zd`) moduł AI nie czyta — zeruje je obraz walki.
 - TABELA `src/data/aiOkretow.js`: takt, wykrycie, pamięć, zmiana celu, `nadCelem`, zygzak, separacja (unik taranu),
-  strefa kul planet (R + atmosfera + 1500 j.; kule z automatu napędu `sc.naped.kule` — tylko worker), pilot, poziomy
+  strefa kul planet (`rOmin` kuli z automatu napędu `sc.naped.kule` — tylko worker; bez niej R + atmosfera + 1500 j.;
+  odpychanie ze składową styczną, zamiar za kulą → punkt na brzegu strefy po stronie okrętu), odwrót (wył.), pilot, poziomy
   celności i agresji. Prędkości i przyspieszenia lotu — tylko z tabeli lotu kadłuba (nie tutaj).
 - DETERMINIZM: losowość mózgu z `prng` okrętu (ziarno z id); dwa przebiegi z tym samym ziarnem — bit w bit (test).
 
@@ -110,8 +120,19 @@ paths:
   od JIT; strażnik 256 B łapie obiekt tworzony na każdą wieżę).
 - Szyki, dowódca floty, rozkazy RTS, myśliwce, `fleetAwareness`, unik rakiet, obrona punktowa przeciw rakietom (dziś PD strzela
   w okręt z bliska) — następne kroki (plan § 5 „Dalej”).
-- Separacja to odpychanie prędkości zadanej (bez CPA z `aiNeighborKernels` i bez objazdu `computeObstacleDetour`): dwa okręty
-  AI lecące na siebie czołowo mogą się otrzeć. Kule planet — odpychanie i punkt na brzegu strefy, bez trasy wokół kuli.
+- Separacja to odpychanie prędkości zadanej ze składową styczną (bez CPA z `aiNeighborKernels` i bez objazdu
+  `computeObstacleDetour`), tylko w płaszczyźnie XY: dwa okręty AI lecące na siebie czołowo mogą się otrzeć. Kule planet —
+  odpychanie, obejście i punkt na brzegu strefy, bez trasy (graf) wokół kilku kul; z dopalaczem okręt wchodzi w strefę
+  kuli na kilkaset j. (zapas `rOmin` planet 2000 j. ponad płytę ringu to mieści — test).
+- `wstecz` modelu lotu (S) hamuje CAŁĄ prędkość: gdy pilot zwalnia wzdłuż dziobu, gasi też zadany ruch boczny (zygzak,
+  separacja) — do rozdzielenia osi hamulca w pilocie albo w modelu lotu.
+- Zasłona namiaru to tylko linia środek → środek z promieniem przeszkody × `zaslonaK` (0,8); rakiety lecą mimo zasłony;
+  przy kilku przeszkodach o kierunku obrotu namiaru decyduje ostatnia na liście (`zaslona` w `mozg.js` — obrót może drgać).
+- Przeładowania wież wszystkich okrętów losują ze wspólnego `prng` walki (`Walka.los`) — powtarzalne, ale okręt dodany
+  w biegu przesuwa losowania pozostałych.
+- Pole `ai` migawki to nowy `Float64Array` co krok (kopiowany do lustra) — jak reszta pakietu kroku.
+- Gracz-duch (skok, rampa, hipercruise) nie dostaje trafień także od pocisków i rakiet już lecących (przyjęte przez sesję
+  prowadzącą — spójne z krokiem 2).
 - Pojedynek z Bellatorem trwa 1–2,5 min ognia trzech grup Atlasa z celowaniem przesuwanym po kadłubie (strona: 70 s, Node:
   141 s; ogień w jeden punkt wybija dziurę i wraku nie daje) — to wytrzymałość kadłuba i próg wraku z kroku 3, nie AI
   (pomiary: `docs/nowa-gra/KROK5-ai-2026-12-14.md`).

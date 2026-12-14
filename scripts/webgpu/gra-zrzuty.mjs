@@ -322,7 +322,8 @@ async function scenaAi(sc) {
     wynik.kuklyZAi = (await json(`${HAK}.ai.stan()`)).filter((o) => !o.gracz && o.ai).map((o) => `${o.model}:${o.strona}:${o.tryb}`);
     await json(`${HAK}.przelaczniki.ustaw('aiKukly', 'bierne')`); await czekaj(400);
     wynik.przelaczniki = (await json(`${HAK}.przelaczniki.lista()`)).filter((p) => /^ai/.test(p.id)).map((p) => `${p.id}=${p.wartosc}`);
-    if (wynik.poF1 !== 0 || wynik.poF1x2 < 3 || wynik.kuklyZAi.length !== 3) { console.log(`AI: F1 / przełącznik kukieł — ${JSON.stringify({ poF1: wynik.poF1, poF1x2: wynik.poF1x2, kukly: wynik.kuklyZAi })}`); kod = 1; }
+    // F1 i „Kukły przy starcie” — tylko okręty bojowe strony wroga (Bellator, Iron Skull; frachtowiec bierny)
+    if (wynik.poF1 !== 0 || wynik.poF1x2 !== 5 || wynik.kuklyZAi.length !== 2 || wynik.kuklyZAi.some((k) => k.startsWith('frachtowiec'))) { console.log(`AI: F1 / przełącznik kukieł — ${JSON.stringify({ poF1: wynik.poF1, poF1x2: wynik.poF1x2, kukly: wynik.kuklyZAi })}`); kod = 1; }
     console.log(`aiTrzech: F1 → ${wynik.poF1} z AI, F1 → ${wynik.poF1x2}; kukły z AI po resecie: ${wynik.kuklyZAi.join(', ')}; przełączniki ${wynik.przelaczniki.join(' ')}`);
     console.log(`aiTrzech: krok z 3 AI ${wynik.krok3.krokMs} ms (maks ${wynik.krok3.krokMaxMs}), AI ${wynik.krok3.aiMs} ms; tryby ${wynik.wrogowie.map((o) => `${o.tryb} ${o.odl}`).join(' | ')}`);
   } else if (sc === 'aiWysokosc') {

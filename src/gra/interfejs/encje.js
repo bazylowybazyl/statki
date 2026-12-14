@@ -41,7 +41,7 @@ function nowaEncja(id) {
     // pozycja i ruch w układzie GRY (y w dół) + wysokość z (scena) i wysokość nad płaszczyzną startu (wys)
     x: 0, y: 0, z: 0, wys: 0, pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, vx: 0, vy: 0, vz: 0, angle: 0, kurs: 0,
     radius: 100, dlugosc: 200, szerokosc: 100,
-    friendly: false, isPirate: false, playerOwned: false, isCapitalShip: true, isWreck: false, dead: false,
+    friendly: false, isPirate: false, wrogi: false, playerOwned: false, isCapitalShip: true, isWreck: false, dead: false,
     // kadłub: belki szkieletu (całe / wszystkie), płyty (przypięte / wszystkie), części ciała
     hp: 1, maxHp: 1, hull: { val: 1, max: 1 }, plyty: 0, plytyMax: 0, czesci: 1, dzialajacy: true, wrakPowod: null,
     sensors: null, czesc: false, okret: null, wysokosc3D: true,
@@ -104,7 +104,9 @@ function zapiszEncje(e, d, u, zPl, strona) {
   e.isWreck = !d.dzialajacy; e.dead = false;
   e.strona = strona;
   e.friendly = strona === 'gracz' || strona === 'sojusznik';
-  e.isPirate = d.strona ? d.strona === 'piraci' : d.klucz === 'iron-skull';
+  // pirat = okręt piracki (model), nie każdy wróg: wrogi Bellator ma znacznik WRÓG ze strony, nie flagę pirata
+  e.isPirate = d.klucz === 'iron-skull';
+  e.wrogi = strona === 'wrog';
   e.playerOwned = strona === 'gracz';
   e.isCapitalShip = true;
 }

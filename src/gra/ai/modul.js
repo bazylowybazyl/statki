@@ -6,13 +6,14 @@
 // z lustra (`ok.strona`, `ok.aiStan` z migawki). Pilot, mózg, wybór celu, wykrywanie i ogień NPC liczy rdzeń w workerze
 // (`src/okrety-szkielet/ai/`) — tu nic z tego.
 // KLAWISZE deweloperskie: F3 — wrogi Bellator z AI przed dziobem (kolejne na zmianę w lewo i w prawo), F1 — AI okrętów
-// poza graczem wł. / wył. PRZEŁĄCZNIKI W GRZE (panel F2): „Kukły przy starcie: bierne / z AI”, „Przeciwnik: celność”,
+// bojowych strony wroga wł. / wył. (frachtowiec i TN bez mózgu bojowego). PRZEŁĄCZNIKI W GRZE (panel F2): „Kukły przy starcie: bierne / z AI”, „Przeciwnik: celność”,
 // „Przeciwnik: agresja” — na żywo.
 // Hak narzędzi `window.__gra.ai`: stan(), dodaj(model, o), wlacz(id, wl), wszystkie(wl), kukly(wl), ustaw({ celnosc,
 // agresja }), strona(id, s), ustawienia(), stats().
 // ============================================================
 import { PRZELACZNIK_KUKIEL, PRZELACZNIK_CELNOSCI, PRZELACZNIK_AGRESJI, miejscePrzedDziobem, stanOkretowAi, liniaAi } from './stanAi.js';
 import { AI_DOMYSLNE } from '../../data/aiOkretow.js';
+import { bojowyWrog } from '../../okrety-szkielet/ai/ai.js';
 
 const S = { ust: { ...AI_DOMYSLNE }, kukly: false, nrWroga: 0, gotowy: false, bazaStrzalow: new Map() };
 
@@ -53,7 +54,7 @@ export const modulAi = {
     if (id === 'ai.dodajWroga') { dodaj(ctx, 'bellator'); return true; }
     if (id === 'ai.przelacz') {
       const fiz = ctx.fiz;
-      const jest = fiz.okrety.some((ok) => ok !== fiz.gracz && ok.aiStan && ok.aiStan.wl);
+      const jest = fiz.okrety.some((ok) => bojowyWrog(ok) && ok.aiStan && ok.aiStan.wl);
       ctx.F.ai('wszystkie', !jest);
       return true;
     }

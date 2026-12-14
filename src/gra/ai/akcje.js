@@ -3,5 +3,5 @@
 // `KODY_BEZ_DOMYSLNEJ`). Wariantów do oceny nie ma pod klawiszami — są w panelu przełączników (F2).
 export const AKCJE_AI = Object.freeze([
   { id: 'ai.dodajWroga', nazwa: 'Dodaj wrogiego Bellatora z AI przed dziobem (deweloperskie)', rodzaj: 'edge', klawisze: ['F3'] },
-  { id: 'ai.przelacz', nazwa: 'AI okrętów (poza graczem) wł. / wył. (deweloperskie)', rodzaj: 'edge', klawisze: ['F1'] }
+  { id: 'ai.przelacz', nazwa: 'AI okrętów bojowych wroga wł. / wył. (deweloperskie)', rodzaj: 'edge', klawisze: ['F1'] }
 ]);

@@ -6,7 +6,7 @@ import { NAZWY_TRYBOW } from '../../okrety-szkielet/ai/mozg.js';
 /** „Kukły przy starcie: bierne / z AI” — kukły resetu (F9 i start) z pilotem i mózgiem. Na żywo: od razu i po resecie. */
 export const PRZELACZNIK_KUKIEL = Object.freeze({
   id: 'aiKukly', nazwa: 'Kukły przy starcie', krotko: 'kukły',
-  opis: 'Bierne — kukły stoją jak cele ćwiczebne. Z AI — kukły latają i strzelają według swojej strony (Bellator i Iron Skull to piraci, frachtowiec neutralny).',
+  opis: 'Bierne — kukły stoją jak cele ćwiczebne. Z AI — wrogie kukły (Bellator i Iron Skull) latają i strzelają; frachtowiec zostaje bierny. Okrętów dodanych w biegu (F3, F6) przełącznik nie rusza.',
   opcje: Object.freeze([{ wartosc: 'bierne', etykieta: 'bierne' }, { wartosc: 'ai', etykieta: 'z AI' }]),
   domyslna: 'bierne', tryb: 'naZywo'
 });
@@ -18,7 +18,7 @@ export const PRZELACZNIK_CELNOSCI = Object.freeze({
 });
 export const PRZELACZNIK_AGRESJI = Object.freeze({
   id: 'aiAgresja', nazwa: 'Przeciwnik: agresja', krotko: 'agresja',
-  opis: 'Ostrożny trzyma się dalej i wcześnie odchodzi uszkodzony, krótkie serie, bez rakiet; agresywny podchodzi bliżej, strzela prawie bez przerw.',
+  opis: 'Ostrożny trzyma się dalej, krótkie serie z długimi przerwami, bez rakiet; agresywny podchodzi bliżej i strzela prawie bez przerw.',
   opcje: Object.freeze(Object.entries(AI_AGRESJA).map(([w, a]) => ({ wartosc: w, etykieta: a.etykieta }))),
   domyslna: AI_DOMYSLNE.agresja, tryb: 'naZywo'
 });

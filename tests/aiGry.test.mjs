@@ -74,6 +74,16 @@ test('zasięg broni AI z jednego miejsca rdzenia (`B.zasieg` broni wieży): grup
   decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
   assert.equal(A.m.zasieg[1], 2 * mx);
   assert.ok(A.m.idealny > ideal0 * 1.3, `dystans bojowy rośnie z zasięgiem (${ideal0.toFixed(0)} → ${A.m.idealny.toFixed(0)})`);
+  // spust: wróg poza starym zasięgiem działa (dystans 4000 > 2250 + promień celu) strzela po zmianie zasięgu × 2
+  b.ustawPoze(sc.gracz.model.ramaM.o[0] + 4000, sc.gracz.model.ramaM.o[1], sc.gracz.model.ramaM.o[2], Math.PI);
+  for (let i = 0; i < W.n; i++) W.bron[i] = Object.freeze({ ...W.bron[i], zasieg: W.bron[i].zasieg / 2 });
+  A.m.seria = false; A.m.seriaT = 0;                             // następna decyzja otwiera serię
+  decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
+  assert.equal(W.ogien[1], 0, 'działa milczą poza zasięgiem');
+  for (let i = 0; i < W.n; i++) W.bron[i] = Object.freeze({ ...W.bron[i], zasieg: W.bron[i].zasieg * 2 });
+  A.m.seria = true; A.m.seriaT = 5;
+  decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
+  assert.equal(W.ogien[1], 1, 'po zmianie B.zasieg — spust działa');
   // martwe wieże nie liczą się do zasięgu
   for (let i = 0; i < W.n; i++) W.zyje[i] = 0;
   decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
@@ -146,6 +156,21 @@ test('wrak (okręt przestał działać) przestaje strzelać i sterować, dryfuje
   assert.ok(Math.hypot(c.pos.x - x0, c.pos.y - y0) > 0.75 * v0 * 10, 'przesunął się');
 });
 
+test('determinizm z dodaniem, usunięciem okrętu w biegu i resetem — bit w bit', BEZ, async () => {
+  const bieg = async () => {
+    const sc = await scenaAi('atlas', ['bellator', 'frachtowiec', 'iron-skull']);
+    sc.ai.rozkaz('kukly', true);
+    const a = wrog(sc, 5000); kroki(sc, 4);
+    const b = wrog(sc, 5500, 100, 'iron-skull', 'piraci', 1800); kroki(sc, 3);
+    sc.usunOkret(a.id); kroki(sc, 3);
+    sc.reset(); wrog(sc, 4500, -100); kroki(sc, 4);
+    void b;
+    return sc.okrety.map((ok) => { const c = ok.model.bodies[0]; return [ok.id, c.pos.x, c.pos.y, c.pos.z, c.vel.y, ok.zerwLicz, ok.ai ? ok.ai.m.celId : -2, ok.strzalyLicz]; })
+      .concat([[sc.walka.licz.strzaly, sc.walka.licz.trafienia, sc.czas]]);
+  };
+  assert.deepEqual(await bieg(), await bieg());
+});
+
 test('determinizm: dwa przebiegi z tym samym ziarnem — ten sam wynik bit w bit (2 wrogów z AI, gracz w ruchu)', BEZ, async () => {
   const bieg = async () => {
     const sc = await scenaAi('atlas', []);
@@ -181,16 +206,71 @@ test('usunięcie celu w trakcie walki i reset: mózg odpuszcza, strony i AI kuki
   sc.reset();
   assert.deepEqual(sc.okrety.map((o) => o.strona), ['gracz', 'piraci', 'neutralny', 'piraci']);
   assert.ok(sc.kukly.every((o) => !o.ai));
+  // przełącznik kukieł: tylko wrogie kukły bojowe resetu (frachtowiec bierny)
+  const zAi = () => sc.okrety.filter((o) => o.ai && o.ai.wl).map((o) => o.d.klucz);
   assert.equal(sc.ai.rozkaz('kukly', true), true);
-  assert.ok(sc.kukly.every((o) => o.ai && o.ai.wl));
+  assert.deepEqual(zAi(), ['bellator', 'iron-skull']);
   sc.reset();
-  assert.ok(sc.kukly.every((o) => o.ai && o.ai.wl), 'kukły z AI po resecie');
+  assert.deepEqual(zAi(), ['bellator', 'iron-skull'], 'kukły z AI po resecie');
   sc.ai.rozkaz('wszystkie', false);
-  assert.ok(sc.kukly.every((o) => !o.ai.wl), 'F1: AI wył.');
+  assert.deepEqual(zAi(), [], 'F1: AI wył.');
+  sc.ai.rozkaz('wszystkie', true);
+  assert.deepEqual(zAi(), ['bellator', 'iron-skull'], 'F1: AI wł. — bez frachtowca (neutralny, bez mózgu bojowego)');
   assert.equal(sc.ai.rozkaz('strona', sc.kukly[1].id, 'tn'), true);
   assert.equal(sc.kukly[1].strona, 'tn');
   assert.equal(sc.ai.rozkaz('strona', sc.gracz.id, 'piraci'), false, 'gracza strona się nie zmienia');
   assert.deepEqual(sc.ai.rozkaz('ustawienia', { celnosc: 'wysoka', agresja: 'zla' }), { celnosc: 'wysoka', agresja: 'srednia' });
+});
+
+test('przełącznik „Kukły przy starcie” rusza tylko kukły resetu — wrogów z F3 i kukieł z F6 nie', BEZ, async () => {
+  const sc = await scenaAi('atlas', ['bellator', 'frachtowiec', 'iron-skull']);
+  const f3 = wrog(sc, 6000);                                          // wróg z AI dodany w biegu
+  const p = sc.gracz.model.ramaM.o;
+  const id6 = sc.dodajOkret('bellator', { x: p[0] - 6000, y: p[1], z: p[2], kurs: 0 });   // kukła F6 (bez AI)
+  const f6 = sc.okrety.find((o) => o.id === id6);
+  sc.ai.rozkaz('kukly', false);
+  assert.ok(f3.ai.wl, 'wróg z F3 walczy dalej po „bierne”');
+  sc.ai.rozkaz('kukly', true);
+  assert.ok(!f6.ai, 'kukła z F6 nie dostaje AI od przełącznika');
+  assert.ok(sc.okrety.filter((o) => o.kuklaResetu).every((o) => (o.d.klucz === 'frachtowiec') === !o.ai), 'kukły resetu: wrogie z AI, frachtowiec bez');
+  sc.ai.rozkaz('kukly', false);
+  assert.ok(f3.ai.wl && sc.okrety.filter((o) => o.kuklaResetu).every((o) => !o.ai || !o.ai.wl));
+});
+
+test('okręt z AI bez celu zasypia (silnik belek go nie liczy); wrak z wyłączonym AI wygasa jak kukła', BEZ, async () => {
+  const sc = await scenaAi('atlas', ['bellator', 'frachtowiec', 'iron-skull']);
+  const g = sc.gracz, p = g.model.ramaM.o;
+  g.ustawPoze(p[0] + 60000, p[1], p[2], 0);                      // gracz poza wykryciem — kukły czuwają
+  sc.ai.rozkaz('kukly', true);
+  kroki(sc, 12);
+  const czuwa = sc.kukly.filter((o) => o.ai && o.ai.wl);
+  assert.equal(czuwa.length, 2);
+  for (const o of czuwa) assert.equal(o.model.aktywne(), 0, `${o.d.klucz}: śpi (aktywne węzły ${o.model.aktywne()})`);
+  // wrak z wyłączonym AI: poligon wygasza ruch (wrak z włączonym AI dryfuje — test wyżej)
+  const b = czuwa[0], c = b.model.bodies[0];
+  sc.ai.rozkaz('wlacz', b.id, false);
+  b.dzialajacy = false; c.vel.x = 60; b.ostatniStyk = -1e9;
+  kroki(sc, 6);
+  assert.ok(Math.abs(c.vel.x) < 10, `wygaszony (${c.vel.x.toFixed(1)} j/s)`);
+});
+
+test('kule planet: strefa `rOmin` automatu napędu (płyta ringu) — NPC nie wchodzi, punkt trzymania na brzegu', BEZ, async () => {
+  const { utworzNapedSceny } = await import('../src/okrety-szkielet/naped/wpiecie.js');
+  const sc = await scenaAi('atlas', []);
+  sc.naped = utworzNapedSceny(sc);
+  const g = sc.gracz, p = g.model.ramaM.o;
+  // kula (planeta z ringiem) na wschodzie: R 1000, płyta ringu do 2200, strefa rOmin = płyta + zapas planet 2000
+  // (`ZAPAS_KUL.planeta`, `src/gra/naped/kule.js`) — punkt trzymania (~1880 j. od gracza w stronę wroga) leży w strefie
+  const kula = { id: 'test', x: p[0] + 6000, y: p[1], z: 0, R: 1000, atm: 100, ring: 2200, rOmin: 4200 };
+  sc.naped.ustawKule([kula]);
+  // wróg ZA kulą: droga do gracza przez kulę — ma ją objechać
+  const b = wrog(sc, 11000);
+  let min = Infinity;
+  kroki(sc, 50, () => { const q = b.model.bodies[0].pos; min = Math.min(min, Math.hypot(q.x - kula.x, q.y - kula.y)); });
+  const q = b.model.bodies[0].pos;
+  assert.ok(min > kula.ring + b.d.promien * 0.5, `nie wchodzi w płytę ringu (najbliżej ${min.toFixed(0)} j. od środka, płyta do ${kula.ring})`);
+  assert.ok(Math.hypot(q.x - kula.x, q.y - kula.y) > 0.9 * kula.rOmin, 'kończy poza strefą kuli');
+  assert.ok(Math.hypot(q.x - p[0], q.y - p[1]) < 3000 && b.ai.m.celId === g.id, 'objechał i walczy');
 });
 
 test('gracz w skoku (duch): NPC go nie trafia i po pamięci odpuszcza, nie ściga w nieskończoność', BEZ, async () => {
