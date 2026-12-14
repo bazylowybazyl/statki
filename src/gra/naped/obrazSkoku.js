@@ -4,10 +4,11 @@
 // Stan napędu przychodzi migawką kroku (`fiz.napedStan`, układ FIZYKI — automat `src/okrety-szkielet/naped/`). Tu:
 //  - KADR SKOKU (hak `poKamerze`, JEDNA KAMERA 3D — `t.cam`, kontrakt w nagłówku `src/gra/moduly.js`): rig gry
 //    `src/game/cameraRig.js` — `stepCameraRigWarp` (oddalenie `warpZoomOut` na czas ładowania i skoku, impulsy kopu
-//    i wyjścia, cofnięcie przy kopie `warpLagPx`). Oddalenie = oko kamery cofnięte wzdłuż osi widoku (cel bez zmian);
-//    kop: w pozie zablokowanej idzie wyprzedzeniem rigu w `kamera.js` (rig dostaje kurs w osiach pozy — północ w górę,
-//    jak układ gry), w stanie wolnym — oko cofnięte tutaj wzdłuż kursu. Bez obrotu kadru (kilwater gracza powstał pod
-//    `roll` = 0 — reguła `warp-efekty`).
+//    i wyjścia, cofnięcie przy kopie `warpLagPx`; rig na `ctx.kam.rig` — jawny wyjątek kontraktu `moduly.js`). Kadr
+//    przez `zastosujKadr` (`src/gra/kamera.js`): oddalenie = oko cofnięte wzdłuż osi widoku (cel stoi); kop: w pozie
+//    zablokowanej idzie wyprzedzeniem rigu w `kamera.js` (rig dostaje kurs w osiach pozy — północ w górę, jak układ gry),
+//    w stanie wolnym — oko i cel cofnięte wzdłuż kursu. Bez obrotu kadru (kilwater gracza powstał pod `roll` = 0 —
+//    reguła `warp-efekty`).
 //  - OBRAZ SKOKU: warp „Nurt” (`src/3d/warp/warpNurt.js`) — skok gracza = KILWATER (etap A: tafla przestrzeni z klinem,
 //    strugi, efekty ładowania, wir odlotu; bez soczewki świata — warp nie rusza świata, decyzja użytkownika 2026-12-05),
 //    hipercruise — jego obraz (żar, opływ DIST). Encja gracza dla „Nurtu” = osobny obiekt w układzie GRY (x, y w dół, kąt
@@ -20,7 +21,8 @@
 // ============================================================
 import { WarpNurt } from '../../3d/warp/warpNurt.js';
 import { stepCameraRigWarp, noteCameraRigWarp, cameraRigTune } from '../../game/cameraRig.js';
-import { fizykaNaGre, yawZMacierzy } from '../uklad.js';
+import { fizykaNaGre, predkoscNaGre, wektorGryNaFizyke, katNaGre, yawZMacierzy } from '../uklad.js';
+import { zastosujKadr } from '../kamera.js';
 import { View3D } from '../../game/view3D.js';
 
 /** Nastawy kadru i obrazu skoku (narzędzia: `__gra.naped.kadr`). */
@@ -44,10 +46,11 @@ export class ObrazSkoku {
     this.rampa = null;
     this.hyper = { state: 'idle', charge: 0, chargeTime: 4, dir: 0, speed: 0, vmax: 0 };
     this.ramka = { dt: 0, cam: null, camShake: null, camFollow: true, ship: this.statek, warp: this.warp, hyper: this.hyper, trafficTime: 0,
-      lensAllowed: true, anchorSX: NaN, anchorSY: NaN };
+      lensAllowed: true, tylkoKilwater: true, anchorSX: NaN, anchorSY: NaN };
     this._wIn = { dt: 0, state: 'idle', charge: 0, dirX: 1, dirY: 0, exitAge: -1, exitSlow: 0.7, exitHalt: 1.35, zoomRef: 0, zoomRefFar: 0, zoomBase: 0,
       arriving: false, arrivalDist: -1, viewW: 1600, viewH: 900, hyper: false };
     this._g = [0, 0];
+    this._v2 = [0, 0];
     this._ostStan = 'idle';
     this._ostHiper = 'idle';
     this._czas = 0;
@@ -68,7 +71,7 @@ export class ObrazSkoku {
     const w = this.warp, s = st ? st.warp : null;
     if (!s) { w.state = 'idle'; w.exitRamp = null; return; }
     w.state = s.state; w.charge = s.charge; w.chargeTime = s.chargeTime;
-    w.dir.x = s.dir.x; w.dir.y = -s.dir.y;
+    predkoscNaGre(s.dir.x, s.dir.y, this._v2); w.dir.x = this._v2[0]; w.dir.y = this._v2[1];
     w.speed = s.speed; w.cruise = s.cruise; w.zone = s.zone; w.flybyFactor = s.flybyFactor;
     w.exitSlide = !!s.slide;
     const r = s.exitRamp;
@@ -76,7 +79,7 @@ export class ObrazSkoku {
       // rampa: kopia z migawki (wiek z kroku fizyki 60 Hz; między krokami dosuwany zegarem obrazu — obraz płynny)
       if (!this.rampa || this.rampa.t0 !== r.t0) this.rampa = { _ageMig: NaN };
       const R = this.rampa;
-      if (R._ageMig !== r.age) { Object.assign(R, r); R._ageMig = r.age; R.dirY = -r.dirY; }
+      if (R._ageMig !== r.age) { Object.assign(R, r); R._ageMig = r.age; R.dirY = predkoscNaGre(r.dirX, r.dirY, this._v2)[1]; }
       else if (R.active) R.age = Math.min(R.age + dt, R.tHalt);
       else R.age += dt;
       w.exitRamp = R;
@@ -106,8 +109,8 @@ export class ObrazSkoku {
     const pos = og.rama.pos;
     fizykaNaGre(ctx.u, pos[0], pos[1], this._g);
     const S = this.statek, yaw = yawZMacierzy(og.rama.R);
-    S.x = S.pos.x = this._g[0]; S.y = S.pos.y = this._g[1]; S.angle = -yaw;
-    S.vx = S.vel.x = b0.vel.x; S.vy = S.vel.y = -b0.vel.y;
+    S.x = S.pos.x = this._g[0]; S.y = S.pos.y = this._g[1]; S.angle = katNaGre(yaw);
+    predkoscNaGre(b0.vel.x, b0.vel.y, this._v2); S.vx = S.vel.x = this._v2[0]; S.vy = S.vel.y = this._v2[1];
     // zdarzenia rigu: kop (ładowanie → skok), wyjście (skok → rampa); hipercruise — lekkie pchnięcie
     const stan = w.state;
     if (stan === 'active' && this._ostStan !== 'active') { noteCameraRigWarp(kam.rig, 'kick'); this.licz.kopy++; }
@@ -128,36 +131,37 @@ export class ObrazSkoku {
     } else {
       wi.state = stan === 'charging' ? 'charging' : stan === 'active' ? 'active' : 'idle';
       wi.charge = w.chargeTime > 0 ? w.charge / w.chargeTime : 0; wi.hyper = false;
-      if (stan === 'charging' && st?.warp && Number.isFinite(st.warp.chargeAngle)) { wi.dirX = Math.cos(st.warp.chargeAngle); wi.dirY = -Math.sin(st.warp.chargeAngle); }
+      if (stan === 'charging' && st?.warp && Number.isFinite(st.warp.chargeAngle)) { predkoscNaGre(Math.cos(st.warp.chargeAngle), Math.sin(st.warp.chargeAngle), this._v2); wi.dirX = this._v2[0]; wi.dirY = this._v2[1]; }
       else { wi.dirX = w.dir.x; wi.dirY = w.dir.y; }
     }
     wi.exitAge = r ? r.age : -1; wi.exitSlow = r ? r.tSlowEnd : 0.7; wi.exitHalt = r ? r.tHalt : 1.35;
     wi.arriving = w.exitSlide;
     stepCameraRigWarp(kam.rig, wi, tune);
-    // --- kamera 3D: oddalenie = oko wzdłuż osi widoku (cel bez zmian); kop w stanie wolnym — oko wzdłuż kursu
+    // --- kamera 3D przez kontrakt kamery (`zastosujKadr`, `src/gra/kamera.js`): oddalenie = oko wzdłuż osi widoku
+    // (cel stoi; `warpZoomLog` rigu to log skali px — odległość × 1 / mnoż); kop w stanie wolnym — oko i cel cofnięte
+    // wzdłuż kursu (w zablokowanej kop niesie wyprzedzenie rigu w `kamera.js`)
     const mnoz = KADR_SKOKU.oddalenie ? Math.exp(kam.rig.warpZoomLog || 0) : 1;
-    const f = cam.przod, P = cam.position;
-    if (Math.abs(mnoz - 1) > 1e-4 && f) {
-      const dl = (1 / mnoz - 1) * (cam.odleglosc || 0);
-      P.x -= f[0] * dl; P.y -= f[1] * dl; P.z -= f[2] * dl;
-      cam.odleglosc = (cam.odleglosc || 0) + dl;
-      if (cam.far < cam.odleglosc + 2e5) cam.far = cam.odleglosc + 2e5;
-    }
+    const kd = this._kadr || (this._kadr = { oddalenie: 1, przesuniecie: null, _p: [0, 0, 0] });
+    kd.oddalenie = Math.abs(mnoz - 1) > 1e-4 ? 1 / mnoz : 1; kd.przesuniecie = null;
     const lagPx = KADR_SKOKU.kop ? kam.rig.warpLagPx || 0 : 0;
     if (lagPx > 1e-3 && cam.stan === 'wolna') {
       const lag = lagPx * (ctx.okno.H / 1080) / Math.max(1e-6, kam.zoom * mnoz);
-      // kurs w scenie: warp — kierunek skoku (gra: y w dół → scena: −y), hipercruise — dziób
+      // kurs w scenie: warp — kierunek skoku (układ gry → scena przez `uklad.js`), hipercruise — dziób (fizyka = scena)
       const hip = hiperZajety && !warpZajety;
-      const kx = hip ? Math.cos(yaw) : w.dir.x, ky = hip ? Math.sin(yaw) : -w.dir.y;
-      P.x -= kx * lag; P.y -= ky * lag;
+      const k2 = this._v2;
+      if (hip) { k2[0] = Math.cos(yaw); k2[1] = Math.sin(yaw); } else wektorGryNaFizyke(w.dir.x, w.dir.y, k2);
+      kd._p[0] = -k2[0] * lag; kd._p[1] = -k2[1] * lag; kd._p[2] = 0; kd.przesuniecie = kd._p;
     }
+    if (kd.oddalenie !== 1 || kd.przesuniecie) zastosujKadr(cam, kd, ctx.kule);
     this._widok3D(cam);
     // --- klatka „Nurtu” (kilwater, hipercruise) — kamera 3D (pass kilwatera i DIST przy `Core3D.jedenSwiat`)
     if (this.wl) {
       const R = this.ramka;
       R.dt = dt; R.cam = cam; R.camShake = cam; R.camFollow = true;
       R.trafficTime = this._czas;
-      R.lensAllowed = true;
+      // `lensAllowed` — opływ hipercruise'u (HyperFlow) liczy się tylko przy nim; `tylkoKilwater` wyłącza resztę gałęzi
+      // liczonych z góry (soczewka świata, smugi gwiazd i `?warpSW=1`, boki kadru) — w kamerze 3D byłyby nie na miejscu
+      R.lensAllowed = true; R.tylkoKilwater = true;
       R.anchorSX = -(kam.rig.nominalX || 0); R.anchorSY = -(kam.rig.nominalY || 0);
       WarpNurt.player?.setLensFrame?.(kam.zoom, kam.zoom * tune.warpZoomOut, tune.warpArrivalFill, w.exitSlide);
       WarpNurt.update(R);

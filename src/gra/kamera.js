@@ -211,6 +211,32 @@ function ustawPoze(k, u, poza, kule) {
 const _oko = [0, 0, 0], _zakres = { near: 2, far: 1e6 };
 
 /**
+ * KADR MODUŁU na kamerze tej klatki (hak `poKamerze`, np. kadr skoku napędu) — czysty, spójny z `ustawPoze`:
+ * `oddalenie` — mnożnik odległości oka od celu (> 1 dalej; kierunek patrzenia bez zmian, cel stoi), `przesuniecie` —
+ * wektor sceny [3] (oko i cel razem). Przelicza `position`, `cel`, `odleglosc`, `pxNaJednostke` / `zoom` (skala przy celu
+ * ∝ 1 / odległość), near / far (`zakresPerspektywy` z tymi samymi kulami co `krokKamery`) i `x` / `y` (cel w układzie gry).
+ * Orientacja (`quaternion`, `przod` / `prawo` / `gora`) bez zmian. Zwraca `c`.
+ */
+export function zastosujKadr(c, kadr = null, kule = null) {
+  const odd = kadr && kadr.oddalenie > 0 ? kadr.oddalenie : 1, ps = kadr ? kadr.przesuniecie : null;
+  const f = c.przod, P = c.position, d0 = c.odleglosc > 0 ? c.odleglosc : 1;
+  if (odd !== 1) {
+    const d = d0 * odd;
+    P.x = c.cel[0] - f[0] * d; P.y = c.cel[1] - f[1] * d; P.z = c.cel[2] - f[2] * d;
+    c.odleglosc = d; c.pxNaJednostke /= odd; c.zoom = c.pxNaJednostke;
+  }
+  if (ps) {
+    P.x += ps[0]; P.y += ps[1]; P.z += ps[2];
+    c.cel[0] += ps[0]; c.cel[1] += ps[1]; c.cel[2] += ps[2];
+  }
+  _oko[0] = P.x; _oko[1] = P.y; _oko[2] = P.z;
+  zakresPerspektywy(c.odleglosc, _oko, kule, _zakres);
+  c.near = _zakres.near; c.far = _zakres.far;
+  c.x = c.cel[0]; c.y = -c.cel[1];
+  return c;
+}
+
+/**
  * Punkt sceny (X, Y, Z) → piksel CSS kadru kamery `c` (`k.cam`): out { x, y, glebia (odległość wzdłuż osi widoku),
  * przed (true — przed kamerą) }. Ten sam rzut co `Core3D.cameraPersp` (test).
  */

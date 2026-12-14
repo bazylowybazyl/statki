@@ -380,3 +380,24 @@ test('iskry: przeskok początku pierścienia wysyła sloty [0, uzyte), nie cały
   assert.deepEqual(z, [0, 7, 0, 0]);
   assert.equal(p.zakresy(z), 0, 'raz');
 });
+
+test('kamera: zastosujKadr — oddalenie i przesunięcie przeliczają oko, cel, odległość, skalę, near / far i x / y razem', async () => {
+  const { utworzKamere, krokKamery, zastosujKadr, rzutNaEkran } = await import('../src/gra/kamera.js');
+  const k = utworzKamere(1600, 900);
+  const u = utworzUklad(1e6, -2e6);
+  const c = krokKamery(k, { dt: 0, u, poza: [100, 200, 0], v: [0, 0] });
+  const d0 = c.odleglosc, px0 = c.pxNaJednostke, cel0 = c.cel.slice();
+  zastosujKadr(c, { oddalenie: 2 });
+  assert.ok(Math.abs(c.odleglosc - 2 * d0) < 1e-6, 'odległość × 2');
+  assert.ok(Math.abs(c.pxNaJednostke - px0 / 2) < 1e-9 && c.zoom === c.pxNaJednostke, 'skala przy celu / 2');
+  assert.deepEqual(c.cel, cel0, 'cel stoi');
+  const oko = Math.hypot(c.position.x - c.cel[0], c.position.y - c.cel[1], c.position.z - c.cel[2]);
+  assert.ok(Math.abs(oko - c.odleglosc) < 1e-6, 'oko w odległości od celu');
+  assert.ok(Math.abs(c.near - 0.1 * c.odleglosc) < 1e-6 && c.far > c.odleglosc, `near ${c.near}, far ${c.far}`);
+  // skala przy celu zgodna z rzutem: 100 j. w bok przy celu = 100 · pxNaJednostke px
+  const a = rzutNaEkran(c, c.cel[0], c.cel[1], c.cel[2]), b = rzutNaEkran(c, c.cel[0] + c.prawo[0] * 100, c.cel[1] + c.prawo[1] * 100, c.cel[2] + c.prawo[2] * 100);
+  assert.ok(Math.abs(Math.hypot(b.x - a.x, b.y - a.y) - 100 * c.pxNaJednostke) < 1e-3, 'skala = rzut');
+  zastosujKadr(c, { przesuniecie: [-500, 300, 0] });
+  assert.ok(Math.abs(c.cel[0] - (cel0[0] - 500)) < 1e-9 && Math.abs(c.cel[1] - (cel0[1] + 300)) < 1e-9, 'cel przesunięty');
+  assert.ok(Math.abs(c.x - c.cel[0]) < 1e-9 && Math.abs(c.y + c.cel[1]) < 1e-9, 'x / y = cel w układzie gry');
+});
