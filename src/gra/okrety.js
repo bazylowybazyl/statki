@@ -154,6 +154,8 @@ export function utworzFizyke(dane, haki) {
    * lustro od razu (odczyt strony — grupy broni, kokpit; lustro nie liczy kroku). → nastawy lustra.
    */
   F.nastawyWalki = (n) => { F.zdalna.wKrokach('nastawyWalki', n); return fiz.walka.ustawNastawy(n); };
+  /** Tarcze okrętów wł. / wył. (`tarcze/`, przełącznik „Tarcze”): worker z najbliższym krokiem; lustro bierze flagę z migawki. */
+  F.tarcze = (wl) => { F.zdalna.wKrokach('tarcze', !!wl); return !!wl; };
   /** Strzał promieniem (układ fizyki): o — początek, d — kierunek jednostkowy. */
   F.strzel = (bronId, o, d) => {
     const b = BRONIE[bronId];

@@ -20,7 +20,15 @@
 // ZDARZENIA kroku (dla obrazu, migawka `migawkaWalki.js`): strzały (wylot, kierunek, prędkość strzelca, broń, okręt,
 // wieża, koniec wiązki) i trafienia (punkt, normalna, prędkość celu, broń, okręt, oderwane płyty, rodzaj).
 // Losowość — `prng` sceny (ziarno stałe), deterministyczna w workerze.
-import { MASTER_WEAPONS } from '../../data/weapons.js';
+//
+// TARCZE (`../tarcze/`): okręt z tarczą (`TARCZE_MODELI`) ma `ok.tarcza` (leniwie, jak wieże); krok tarcz przed lotem
+// pocisków (`sc.tarczeWl` — przełącznik „Tarcze”; wrak pola nie ma). W `_zderzenie` odcinek w ramie M (ten sam ruch
+// względny co kadłub) najpierw w POLE (`wejscieOdcinka` — początek odcinka wewnątrz pola nie wchodzi: pocisk z własnego
+// pola, po przelocie przez dziurę); wejście poza dziurą zatrzymuje pocisk, rakietę albo wiązkę na polu (zdarzenie
+// `ZD_TARCZA`, obrażenia do HP tarczy, energia do przebicia), kadłub tego okrętu się nie liczy.
+import { MASTER_WEAPONS, shieldImpactClass } from '../../data/weapons.js';
+import { TarczaOkretu, tarczaModelu, KLASA_TARCZY } from '../tarcze/tarcza.js';
+import { wejscieOdcinka, wejscieOdcinkaT, normalnaPola } from '../tarcze/ksztalt.js';
 import { bronOkretu, RODZAJ, RODZINY_WIEZ, lotBroni, nastawyWalki } from './bronie.js';
 import { wiezeModelu } from './gniazda.js';
 import { SiatkaTrafien, promienOdcinka } from './trafienia.js';
@@ -46,6 +54,13 @@ export const indeksBroni = (id) => INDEKS_BRONI.get(id) ?? -1;
 /** Rozmiary rekordów zdarzeń (Float64Array). */
 export const ZD_STRZAL = 15;    // wylot 3, kierunek 3, prędkość strzelca 3, broń, okręt, wieża, koniec wiązki 3 (NaN)
 export const ZD_TRAF = 14;      // punkt 3, normalna 3, prędkość celu 3, broń, okręt, oderwane, rodzaj, strzelec
+/**
+ * Trafienie w POLE (16 liczb): okręt, punkt ramy M 3, normalna ramy M 3, obrażenia, klasa (`KLASA_TARCZY`), rodzaj, broń,
+ * punkt świata 3, HP tarczy po trafieniu (udział 0…1), strzelec.
+ */
+export const ZD_TARCZA = 16;
+/** Klasa trafienia tarczy na indeks broni (`shieldImpactClass` karty — „special” tylko ciężki wolny strzał). */
+const KLASA_BRONI = Object.freeze(ID_BRONI.map((id) => KLASA_TARCZY[shieldImpactClass(id)] ?? KLASA_TARCZY.main));
 
 const TWO_PI = Math.PI * 2;
 
@@ -89,6 +104,7 @@ export class WiezeOkretu {
 
 const _M = new Float64Array(9), _P = new Float64Array(3), _a = new Float64Array(4), _q0 = [0, 0, 0], _q1 = [0, 0, 0], _v = [0, 0, 0];
 const _wy = new Float64Array(3), _kd = new Float64Array(3), _cel = new Float64Array(3);
+const _tp = new Float64Array(3), _tn = [0, 0, 0], _seg = new Float64Array(7);
 
 /**
  * Rama wieży i w świecie: czop → P (3), osie wieży (kolumny: przód, lewo, góra) → M (3×3 wierszami). Mocowanie: poza
@@ -166,10 +182,13 @@ export class Walka {
     // zdarzenia kroku
     this.strzaly = new Float64Array(WALKA.maksZdarzen * ZD_STRZAL); this.nStrzalow = 0;
     this.trafienia = new Float64Array(WALKA.maksZdarzen * ZD_TRAF); this.nTrafien = 0;
+    this.tarczeZd = new Float64Array(WALKA.maksZdarzen * ZD_TARCZA); this.nTarcz = 0;
+    this._pkt = new Float64Array(3);           // punkt ostatniego trafienia `_zderzenie` (kadłub albo pole) — koniec wiązki
     this.los = prng(0x3c0a7);
     this._bezRuchu = false;
     this.krokId = 0;
-    this.licz = { strzaly: 0, trafienia: 0, pudla: 0, msKrok: 0, msMax: 0, testyOkretow: 0, promienie: 0, msPromienie: 0 };
+    this.licz = { strzaly: 0, trafienia: 0, pudla: 0, msKrok: 0, msMax: 0, testyOkretow: 0, promienie: 0, msPromienie: 0,
+      trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0 };
   }
 
   /** Wieże okrętu (leniwie — okręt dodany w biegu dostaje je przy pierwszym kroku). */
@@ -177,6 +196,13 @@ export class Walka {
     if (!ok.walka) { ok.walka = new WiezeOkretu(ok); ok.walka.zapiszRame(); }
     return ok.walka;
   }
+  /** Tarcza okrętu (leniwie; null — model bez tarczy). Ta sama klasa w workerze i w lustrze (migawka pisze jej pola). */
+  tarczaOkretu(ok) {
+    if (ok.tarcza === undefined) { const def = tarczaModelu(ok.d.klucz); ok.tarcza = def ? new TarczaOkretu(ok, def) : null; }
+    return ok.tarcza;
+  }
+  /** Pole okrętu istnieje: przełącznik sceny i okręt działa (wrak — bez tarczy; gracz zawsze). */
+  _poleIstnieje(ok) { return !!this.sc.tarczeWl && (ok === this.sc.gracz || ok.dzialajacy); }
   /** Lot broni po nastawach (pamięć id → lot; bez alokacji w kroku). */
   lot(B) {
     let l = this._loty.get(B.id);
@@ -228,12 +254,14 @@ export class Walka {
   krok() {
     const t0 = performance.now();
     this.krokId++;
-    this.nStrzalow = 0; this.nTrafien = 0;
+    this.nStrzalow = 0; this.nTrafien = 0; this.nTarcz = 0;
     // gracz-duch (skok, rampa, hipercruise — warp niewrażliwy): pociski przez niego przechodzą (krok 5 — AI go nie trafia)
     const nap = this.sc.naped;
     this._duch = nap && nap.wyj && nap.wyj.duch ? this.sc.gracz : null;
     const L = this.sc.okrety;
     for (let i = 0; i < L.length; i++) this._obrys(this.wiezeOkretu(L[i]));
+    // tarcze: stany, odbudowa, stygnięcie (przed lotem — trafienia tego kroku liczą się z bieżącym stanem pola)
+    for (let i = 0; i < L.length; i++) { const T = this.tarczaOkretu(L[i]); if (T) T.krok(DT, this._poleIstnieje(L[i])); }
     this._lotPociskow();
     for (let i = 0; i < L.length; i++) this._wieze(L[i]);
     for (let i = 0; i < L.length; i++) L[i].walka.zapiszRame();
@@ -320,12 +348,13 @@ export class Walka {
   _zderzenie(i, ax, ay, az, bx, by, bz) {
     const L = this.sc.okrety;
     const lx0 = Math.min(ax, bx), ly0 = Math.min(ay, by), lz0 = Math.min(az, bz), lx1 = Math.max(ax, bx), ly1 = Math.max(ay, by), lz1 = Math.max(az, bz);
-    let best = null, bestU = Infinity, bestOk = null;
+    let best = null, bestU = Infinity, bestOk = null, bestT = null;
     const t0 = performance.now();
     for (let k = 0; k < L.length; k++) {
-      const ok = L[k], W = ok.walka, B = W.obrys;
+      const ok = L[k], W = ok.walka, B = W.obrys, T = ok.tarcza, pole = !!T && T.blokuje();
       if (ok === this._duch) continue;
-      if (lx1 < B[0] - 40 || lx0 > B[3] + 40 || ly1 < B[1] - 40 || ly0 > B[4] + 40 || lz1 < B[2] - 40 || lz0 > B[5] + 40) continue;
+      const m = pole ? 40 + T.K.odstep : 40;
+      if (lx1 < B[0] - m || lx0 > B[3] + m || ly1 < B[1] - m || ly0 > B[4] + m || lz1 < B[2] - m || lz0 > B[5] + m) continue;
       this.licz.testyOkretow++;
       // początek w ramie z początku kroku, koniec w ramie z końca (ruch względny)
       const p = W.poprz;
@@ -337,20 +366,82 @@ export class Walka {
       const ddx = _q1[0] - _q0[0], ddy = _q1[1] - _q0[1], ddz = _q1[2] - _q0[2];
       const len = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
       if (len < 1e-6) continue;
+      // POLE przed kadłubem: wejście odcinka (początek wewnątrz — nie), poza dziurą przebicia; kadłub tego okrętu pomijany
+      if (pole) {
+        const tt = performance.now();
+        this.licz.testyTarcz++;
+        _seg[0] = _q0[0]; _seg[1] = _q0[1]; _seg[2] = _q0[2]; _seg[3] = _q1[0]; _seg[4] = _q1[1]; _seg[5] = _q1[2];
+        const wchodzi = wejscieOdcinkaT(T.K, _seg), u = _seg[6];
+        this.licz.msTarcze += performance.now() - tt;
+        if (wchodzi) {
+          const hx = _q0[0] + ddx * u, hy = _q0[1] + ddy * u, hz = _q0[2] + ddz * u;
+          if (!T.dziuraW(hx, hy, hz)) {
+            if (u < bestU) { bestU = u; best = null; bestOk = ok; bestT = T; _tp[0] = hx; _tp[1] = hy; _tp[2] = hz; }
+            continue;
+          }
+        }
+      }
       if (!W.siatka) W.siatka = new SiatkaTrafien(ok);
       const pomin = this.strzelec[i] === ok.id && this.wiek[i] < WALKA.wykluczS ? this.mocObj[i] : -1;
       this.licz.promienie++;
       const traf = promienOdcinka(ok, W.siatka, this.krokId, _q0[0], _q0[1], _q0[2], ddx / len, ddy / len, ddz / len, len, pomin);
-      if (traf) { const u = traf.t / len; if (u < bestU) { bestU = u; best = traf; bestOk = ok; } }
+      if (traf) { const u = traf.t / len; if (u < bestU) { bestU = u; best = traf; bestOk = ok; bestT = null; } }
     }
     this.licz.msPromienie += performance.now() - t0;
+    if (bestT) {
+      // trafienie w pole: punkt świata na odcinku (u), obrażenia broni do HP tarczy
+      const bi = this.bron[i], bronT = bronOkretu(ID_BRONI[bi]);
+      this._pkt[0] = ax + (bx - ax) * bestU; this._pkt[1] = ay + (by - ay) * bestU; this._pkt[2] = az + (bz - az) * bestU;
+      this.trafTarcze(bestOk, _tp[0], _tp[1], _tp[2], bronT ? bronT.obrazenia : 0, KLASA_BRONI[bi] ?? KLASA_TARCZY.main, this.rodzaj[i], bi,
+        this._pkt[0], this._pkt[1], this._pkt[2], this.strzelec[i]);
+      return true;
+    }
     if (!best) return false;
     const bron = bronOkretu(ID_BRONI[this.bron[i]]);
     const w = this.sc._trafienie(bestOk, best, bron, best.rd, t0, performance.now());
     const v = bestOk.model.bodies[0].vel;
+    this._pkt[0] = w.swiat[0]; this._pkt[1] = w.swiat[1]; this._pkt[2] = w.swiat[2];
     this._zdTraf(w.swiat[0], w.swiat[1], w.swiat[2], w.nSw[0], w.nSw[1], w.nSw[2], v.x, v.y, v.z, this.bron[i], bestOk.id, w.oderwane.length, this.rodzaj[i], this.strzelec[i]);
     this.licz.trafienia++;
     return true;
+  }
+
+  /**
+   * Trafienie w pole okrętu ok: punkt (x, y, z) ramy M, obrażenia, klasa (`KLASA_TARCZY`), rodzaj pocisku, indeks broni,
+   * punkt świata (wx, wy, wz), strzelec → HP tarczy, przebicie, zdarzenie `ZD_TARCZA`. Woła też strzał testowy sceny.
+   */
+  trafTarcze(ok, x, y, z, obrazenia, klasa, rodzaj, bi, wx, wy, wz, strzelec) {
+    const T = ok.tarcza;
+    if (!T) return 0;
+    const a = T.trafienie(x, y, z, obrazenia, klasa);
+    ok.ostatniStyk = this.sc.czas;
+    this.licz.trafieniaTarcz++;
+    if (this.nTarcz >= WALKA.maksZdarzen) return a;
+    normalnaPola(T.K, x, y, z, _tn);
+    const Z = this.tarczeZd, o = this.nTarcz++ * ZD_TARCZA;
+    Z[o] = ok.id; Z[o + 1] = x; Z[o + 2] = y; Z[o + 3] = z; Z[o + 4] = _tn[0]; Z[o + 5] = _tn[1]; Z[o + 6] = _tn[2];
+    Z[o + 7] = obrazenia; Z[o + 8] = klasa; Z[o + 9] = rodzaj; Z[o + 10] = bi; Z[o + 11] = wx; Z[o + 12] = wy; Z[o + 13] = wz;
+    Z[o + 14] = T.udzial(); Z[o + 15] = strzelec;
+    return a;
+  }
+
+  /**
+   * Promień w pola okrętów (strzał testowy sceny — `strzelSwiat`): o, d (jednostkowy) w świecie, długość dl, lista okrętów.
+   * → { ok, t, x, y, z (rama M) } najbliższego wejścia poza dziurą albo null. Rzadkie — wynik nowym obiektem.
+   */
+  promienWPola(okrety, ox, oy, oz, dx, dy, dz, dl) {
+    let best = null;
+    for (const ok of okrety) {
+      const T = this.tarczaOkretu(ok);
+      if (!T || !T.blokuje()) continue;
+      ok.model.doRamy(ox, oy, oz, _q0); ok.model.doRamy(ox + dx * dl, oy + dy * dl, oz + dz * dl, _q1);
+      const u = wejscieOdcinka(T.K, _q0[0], _q0[1], _q0[2], _q1[0], _q1[1], _q1[2]);
+      if (u < 0) continue;
+      const x = _q0[0] + (_q1[0] - _q0[0]) * u, y = _q0[1] + (_q1[1] - _q0[1]) * u, z = _q0[2] + (_q1[2] - _q0[2]) * u;
+      if (T.dziuraW(x, y, z)) continue;
+      if (!best || u * dl < best.t) best = { ok, t: u * dl, x, y, z };
+    }
+    return best;
   }
 
   _zdTraf(x, y, z, nx, ny, nz, vx, vy, vz, b, okId, oderwane, rodzaj, strzelec) {
@@ -493,13 +584,11 @@ export class Walka {
     if (this.n >= WALKA.maksPociskow) return;
     const j = this.n;     // tymczasowy pocisk na końcu puli (bez zwiększania n)
     this.bron[j] = bi; this.rodzaj[j] = RODZAJ.WIAZKA; this.strzelec[j] = ok.id; this.mocObj[j] = w.o; this.wiek[j] = 0;
-    const nT = this.nTrafien;
-    // wiązka jest natychmiastowa: WSZYSTKIE okręty w ramie z końca kroku (bez ruchu względnego)
+    // wiązka jest natychmiastowa: WSZYSTKIE okręty w ramie z końca kroku (bez ruchu względnego); koniec — kadłub albo pole
     this._bezRuchu = true;
     const traf = this._zderzenie(j, P[0], P[1], P[2], x1, y1, z1);
     this._bezRuchu = false;
-    const T = this.trafienia, o = (nT) * ZD_TRAF;
-    const ex = traf ? T[o] : x1, ey = traf ? T[o + 1] : y1, ez = traf ? T[o + 2] : z1;
+    const ex = traf ? this._pkt[0] : x1, ey = traf ? this._pkt[1] : y1, ez = traf ? this._pkt[2] : z1;
     this._zdStrzal(P[0], P[1], P[2], dx, dy, dz, v[0], v[1], v[2], bi, ok.id, i, ex, ey, ez);
     this.licz.strzaly++; ok.strzalyLicz++;
   }

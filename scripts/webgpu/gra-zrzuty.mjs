@@ -68,6 +68,11 @@
 // dużych liczbach; tylko na życzenie: --sceny chmury [--chmuryWys 300,1200] [--chmuryZoom 1.2]),
 // cienOkretu (czarne pełzające plamy cienia przy skali ×10 — odczyt cienia we float32, 12-14; tylko na życzenie): okręt w pauzie
 // przestawiany o ułamki j., kamera wolna z rufy, odsetek zmienionych pikseli z cieniem Słońca i bez, A/B odczytu `--cienPrecyzja 0,1`.
+// tarcze (TARCZE 3D — reguła `tarcze`, „Nowa gra: tarcze 3D”; tylko na życzenie: --sceny tarcze --out .tmp/tarcze): pole
+// Bellatora z boku (wieże Atlasa), z góry i z dołu (strzał testowy), pęknięcie, odbudowa z rozruchem, strzał wroga z AI w
+// gracza, taran przez pole — kamera zablokowana i wolna; koszt kroku z 3 wrogami (tarcze wł. / wył.) i GPU obrazu tarcz.
+// TARCZE W INNYCH SCENACH: adres dostaje `tarcze=wyl` (sceny liczą trafienia w płyty), chyba że `--query` ma `tarcze=`
+// albo `--tarcze wl`.
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -259,6 +264,154 @@ async function kameraMiedzy(pozG, pozW, o = {}) {
   await czekaj(400);
 }
 
+/**
+ * Scena TARCZE (tarcze 3D — reguła `tarcze`, „Nowa gra: tarcze 3D”): pierwsza kukła Bellator z tarczą; trafienie z boku
+ * (wieże Atlasa), z góry i z dołu (strzał testowy), pęknięcie (rakiety testowe), odbudowa (rozruch po przerwie), strzał
+ * wroga z AI w gracza, taran przez pole — kamera zablokowana i wolna. Liczby: HP tarcz, zdarzenia, płyty, belki, koszt
+ * kroku fizyki z 3 wrogami (tarcze wł. / wył.), czas GPU obrazu tarcz w walce (obraz wł. / wył. na tej samej walce).
+ */
+async function scenaTarcz() {
+  const T = `${HAK}.tarcze`, wyn = {};
+  const stanT = () => json(`${T}.stan()`);
+  const okr = () => json(`${HAK}.walka.okrety()`);
+  const tarczaO = async (id) => (await stanT()).okrety.find((o) => o.id === id);
+  const sr = (P, k) => +(P.reduce((a, p) => a + (p[k] || 0), 0) / Math.max(1, P.length)).toFixed(3);
+  const pauza = async (wl) => { await json(`${HAK}.ustaw({ pauza: ${wl} })`); await klatki(3); };
+  await json(`${HAK}.reset()`); await czekaj(600);
+  await json(`${T}.ustaw(true)`); await czekaj(1800);
+  wyn.start = (await stanT()).okrety;
+  let O = await okr();
+  const B0 = O.find((o) => o.model === 'bellator' && !o.gracz);
+  // gracz burtą do kukły Bellator (jak scena salwy): 1500 j. na wschód, dziobem na północ — wieże Atlasa strzelają w burtę
+  await json(`${HAK}.ustawGracza('-', ${B0.pozycja[0] + 1500}, ${B0.pozycja[1] - 150}, ${B0.pozycja[2] + 120})`);
+  await czekaj(800);
+  O = await okr();
+  const G = O.find((o) => o.gracz), B = O.find((o) => o.id === B0.id);
+  const doB = [B.pozycja[0] - G.pozycja[0], B.pozycja[1] - G.pozycja[1], B.pozycja[2] - G.pozycja[2]];
+  const kamB = async (o) => { await json(`${HAK}.kamera({ tryb: 'wolna', az: ${o.az}, kat: ${o.kat}, zoom: ${o.zoom ?? 0.6}, przes: [${doB[0]}, ${doB[1]}, ${doB[2] + (o.dz || 0)}] })`); await klatki(4); };
+  const kam40 = async (zoom = 0.3) => { await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: ${zoom} })`); await klatki(4); };
+  const blokuje = (await tarczaO(B.id))?.blokuje;
+  if (!blokuje) { console.log(`TARCZE: pole Bellatora nie blokuje po rozruchu (${JSON.stringify(wyn.start)})`); kod = 1; }
+  // 1) Z BOKU: Tempesty Atlasa w burtę Bellatora; zrzuty w pauzie (efekt zamrożony w chwili ostrzału)
+  const hp0 = (await tarczaO(B.id)).val, pl0 = B.plytyOderwane;
+  await json(`${HAK}.walka.celuj({ okret: ${B.id}, lokalny: [40, 0, 10] })`); await czekaj(2500);
+  await json(`${HAK}.walka.ustaw({ grupa: 1 })`); await json(`${HAK}.walka.ogien(true)`);
+  await czekaj(1400);
+  await pauza(true);
+  await kam40(0.3); await zrzut('30-tarcza-bok-40');
+  await kamB({ az: 90, kat: 62, zoom: 0.8 }); await zrzut('30b-tarcza-bok-wolna');
+  await kamB({ az: 70, kat: 78, zoom: 1.5 }); await zrzut('30c-tarcza-bok-wolna-blisko');
+  await pauza(false);
+  await json(`${HAK}.walka.ogien(false)`); await czekaj(500);
+  O = await okr();
+  wyn.bok = { hpPrzed: hp0, hpPo: (await tarczaO(B.id)).val, plytyPrzed: pl0, plytyPo: O.find((o) => o.id === B.id).plytyOderwane };
+  if (!(wyn.bok.hpPo < hp0)) { console.log('TARCZE: ostrzał z boku nie zdjął HP tarczy'); kod = 1; }
+  if (wyn.bok.plytyPo !== pl0) { console.log(`TARCZE: przez aktywne pole odpadły płyty (${pl0} → ${wyn.bok.plytyPo})`); kod = 1; }
+  // 2) Z GÓRY i 3) Z DOŁU: strzał testowy (promień) pionowo w Bellatora; wynik strzału = trafienie kadłuba albo nie
+  for (const [nazwa, kier, plik, kamW] of [['gora', [0, 0, -1], '31-tarcza-z-gory', { az: 30, kat: 35, zoom: 0.8 }], ['dol', [0, 0, 1], '32-tarcza-z-dolu', { az: 90, kat: 88, zoom: 0.8, dz: -120 }]]) {
+    const h0 = (await tarczaO(B.id)).val;
+    let kadlub = 0;
+    for (let i = 0; i < 10; i++) { const r = await json(`${HAK}.strzal('${i % 4 === 3 ? 'ciezka' : 'lekka'}', { cel: 'bellator', dx: ${-150 + i * 30}, dy: ${(i % 3 - 1) * 50}, kierunek: [${kier}] })`); if (r && r.trafienie) kadlub++; }
+    await klatki(3);
+    await pauza(true);
+    await kam40(0.3); await zrzut(`${plik}-40`);
+    await kamB(kamW); await zrzut(`${plik}-wolna`);
+    await pauza(false);
+    wyn[nazwa] = { hpPrzed: h0, hpPo: (await tarczaO(B.id)).val, trafienKadluba: kadlub };
+    if (!(wyn[nazwa].hpPo < h0) || kadlub) { console.log(`TARCZE: strzał ${nazwa} — pole nie zatrzymało (${JSON.stringify(wyn[nazwa])})`); kod = 1; }
+  }
+  // 4) PĘKNIĘCIE: rakiety testowe (1000) do zera HP; pauza zaraz po pęknięciu i w trakcie kruszenia
+  let st = await tarczaO(B.id), n = 0;
+  while (st.val > 0 && n < 14) { await json(`${HAK}.strzal('rakieta', { cel: 'bellator', dx: 30, dy: 0, kierunek: [0.55, 0, -0.83] })`); n++; st = await tarczaO(B.id); }
+  await klatki(2); await pauza(true);
+  await kam40(0.3); await zrzut('33-tarcza-pekniecie-40');
+  await kamB({ az: 60, kat: 50, zoom: 0.8 }); await zrzut('33b-tarcza-pekniecie-wolna');
+  await pauza(false); await czekaj(350); await pauza(true);
+  await zrzut('33c-tarcza-pekniecie-pozniej');
+  await pauza(false);
+  st = await tarczaO(B.id);
+  wyn.pekniecie = { rakiet: n, stan: st.stan, val: st.val, blokuje: st.blokuje, obraz: (await stanT()).obraz.pekniecia };
+  if (st.blokuje) { console.log('TARCZE: po zerze HP pole dalej blokuje'); kod = 1; }
+  // przy zdjętej tarczy strzał trafia kadłub
+  const r0 = await json(`${HAK}.strzal('rakieta', { cel: 'bellator', dx: 0, dy: 0, kierunek: [0, 0, -1] })`);
+  wyn.bezTarczy = r0;
+  if (!r0?.trafienie) { console.log(`TARCZE: bez tarczy strzał nie trafił kadłuba (${JSON.stringify(r0)})`); kod = 1; }
+  // 5) ODBUDOWA: przerwa w ostrzale (5,2 s) + ładowanie do 20% (4,5 s) → rozruch (widoczny)
+  const t0 = Date.now();
+  while (Date.now() - t0 < 16000 && (await tarczaO(B.id)).stan !== 1) await czekaj(100);
+  wyn.odbudowa = { poS: +((Date.now() - t0) / 1000).toFixed(1), stan: (await tarczaO(B.id)).stan };
+  await czekaj(150); await pauza(true);
+  await kam40(0.3); await zrzut('34-tarcza-rozruch-40');
+  await kamB({ az: 60, kat: 50, zoom: 0.8 }); await zrzut('34b-tarcza-rozruch-wolna');
+  await pauza(false); await czekaj(900);
+  wyn.odbudowa.poRozruchu = await tarczaO(B.id);
+  if (wyn.odbudowa.stan !== 1 || !wyn.odbudowa.poRozruchu.blokuje) { console.log(`TARCZE: brak rozruchu po odbudowie (${JSON.stringify(wyn.odbudowa)})`); kod = 1; }
+  // 6) STRZAŁ WROGA W GRACZA: wrogi Bellator z AI, gracz bierny — HP tarczy gracza spada, płyty gracza całe
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
+  const g0 = (await stanT()).okrety.find((o) => o.model === 'atlas');
+  const plG0 = (await okr()).find((o) => o.gracz).plytyOderwane;
+  const idW = await json(`${HAK}.ai.dodaj('bellator', { odl: 3200 })`);
+  const w = await czekajNaWalke(idW, 4200, 40000);
+  { const t1 = Date.now(); while (Date.now() - t1 < 20000 && (await stanT()).okrety.find((o) => o.model === 'atlas').val >= g0.val - 400) await czekaj(300); }
+  await czekaj(200); await pauza(true);
+  const pozW = (await okr()).find((o) => o.id === idW)?.pozycja, pozG = (await okr()).find((o) => o.gracz).pozycja;
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.22 })`); await klatki(4);
+  await zrzut('35-tarcza-gracza-ostrzal-40');
+  if (pozW) { await kameraMiedzy(pozG, pozW, { az: -40, kat: 66, zoom: 0.35 }); await zrzut('35b-tarcza-gracza-ostrzal-wolna'); }
+  if (pozW) {
+    // z bliska od strony wroga: kamera nad graczem, patrzy w stronę gracza od wroga (azymut z kierunku gracz → wróg)
+    const az = Math.atan2(-(pozW[0] - pozG[0]), pozW[1] - pozG[1]) * 180 / Math.PI + 180;
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az.toFixed(1)}, kat: 62, zoom: 0.5, przes: [0, 0, 0] })`); await klatki(4);
+    await zrzut('35c-tarcza-gracza-z-bliska');
+  }
+  await pauza(false);
+  const g1 = (await stanT()).okrety.find((o) => o.model === 'atlas');
+  wyn.wrog = { walkaPoS: w.t, hpGraczaPrzed: g0.val, hpGraczaPo: g1.val, plytyGraczaPrzed: plG0, plytyGraczaPo: (await okr()).find((o) => o.gracz).plytyOderwane };
+  if (!(g1.val < g0.val)) { console.log('TARCZE: strzały wroga nie trafiły pola gracza'); kod = 1; }
+  if (g1.val > 0 && wyn.wrog.plytyGraczaPo !== plG0) { console.log('TARCZE: gracz stracił płyty przy aktywnym polu'); kod = 1; }
+  // 7) KOSZT: krok fizyki z 3 wrogami (tarcze wł. / wył.), czas GPU obrazu tarcz w tej walce (obraz wł. / wył.)
+  await json(`${HAK}.ai.dodaj('bellator', { odl: 3600 })`); await json(`${HAK}.ai.dodaj('iron-skull', { odl: 3600 })`);
+  await czekaj(9000);
+  await json(`${HAK}.walka.celuj({ okret: ${idW}, lokalny: [40, 0, 10] })`); await json(`${HAK}.ai.ogienGracza([1, 2], true)`);
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
+  await czekaj(1500);
+  await pauza(true); await zrzut('36-tarcze-bitwa-trzech-40'); await pauza(false);
+  const probki = async (ms) => { const P = [], t2 = Date.now(); while (Date.now() - t2 < ms) { await czekaj(250); const s = await json(`${HAK}.stats()`); const ob = (await stanT()).obraz; P.push({ krok: s.fizyka.krokMs, gpu: s.klatka.gpuMs, cpu: s.klatka.cpuMs, akt: ob.aktywne }); } return { krokMs: sr(P, 'krok'), gpuMs: sr(P, 'gpu'), cpuMs: sr(P, 'cpu'), slotyAktywne: sr(P, 'akt'), n: P.length }; };
+  const ab = [];
+  for (let r = 0; r < 3; r++) {
+    await json(`${T}.widoczne(true)`); const a = await probki(2500);
+    await json(`${T}.widoczne(false)`); const b = await probki(2500);
+    ab.push({ obrazWl: a, obrazWyl: b });
+  }
+  await json(`${T}.widoczne(true)`);
+  const kroki = [];
+  for (let r = 0; r < 2; r++) {
+    await json(`${T}.ustaw(true)`); await czekaj(800); const a = await probki(3000);
+    await json(`${T}.ustaw(false)`); await czekaj(800); const b = await probki(3000);
+    kroki.push({ tarczeWl: a, tarczeWyl: b });
+  }
+  const rdzen = await json(`${HAK}.walka.stats()`);
+  wyn.koszt = { gpu: ab, kroki, rdzen: { testyTarcz: rdzen.rdzen.testyTarcz, msTarcze: +rdzen.rdzen.msTarcze.toFixed(2), trafieniaTarcz: rdzen.rdzen.trafieniaTarcz, msKrokWalki: rdzen.rdzen.msKrok } };
+  await json(`${HAK}.ai.ogienGracza([1, 2], false)`); await json(`${HAK}.walka.ogien(false)`); await json(`${HAK}.walka.celuj(null)`);
+  await json(`${T}.ustaw(true)`);
+  wyn.obrazPoBitwie = (await stanT()).obraz;
+  // 8) TARAN przez pole: Atlas w pierwszą kukłę (pole nie zatrzymuje kadłuba — belki pękają jak bez tarczy)
+  await json(`${HAK}.reset()`); await czekaj(600); await json(`${T}.ustaw(true)`); await czekaj(1500);
+  const bel0 = (await json(`${HAK}.stats()`)).fizyka.kukly[0].belkiZerwane;
+  wyn.taranWynik = await json(`${HAK}.taran(300, 'prawa')`);
+  await czekaj(2000);
+  wyn.taran = { belkiPrzed: bel0, belkiPo: (await json(`${HAK}.stats()`)).fizyka.kukly[0].belkiZerwane };
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.3 })`); await klatki(4);
+  await zrzut('37-taran-przez-pole-40');
+  if (!(wyn.taran.belkiPo > bel0)) { console.log('TARCZE: taran nie zerwał belek (pole zatrzymało kadłub?)'); kod = 1; }
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
+  const s = await json(`${HAK}.stats()`);
+  wyn.pipelineSync = s.pipelineSync; wyn.bledy = s.bledy.length; wyn.koniec = await stanT();
+  console.log(`tarcze: bok ${JSON.stringify(wyn.bok)}; góra ${JSON.stringify(wyn.gora)}; dół ${JSON.stringify(wyn.dol)}; pęknięcie ${JSON.stringify(wyn.pekniecie)}; odbudowa ${JSON.stringify({ poS: wyn.odbudowa.poS })}; wróg ${JSON.stringify(wyn.wrog)}; taran ${JSON.stringify(wyn.taran)}; obraz ${JSON.stringify(wyn.obrazPoBitwie)}`);
+  console.log(`tarcze — koszt: ${JSON.stringify(wyn.koszt)}`);
+  return wyn;
+}
+
 /** Sceny kroku 5 (AI) — wynik do raportu. */
 async function scenaAi(sc) {
   await json(`${HAK}.reset()`); await czekaj(600);
@@ -390,7 +543,11 @@ async function scenaAi(sc) {
 
 try {
   if (sceny.some((s) => s !== 'demo')) {
-    await cdp.send('Page.navigate', { url: `${base}/gra.html${args.query ? `?${args.query}` : ''}` });
+    // TARCZE (przełącznik „Tarcze”, domyślnie włączone): dawne sceny liczą trafienia w PŁYTY — idą z tarczami wyłączonymi
+    // (nadpisanie adresem tylko dla narzędzi); scena `tarcze` włącza je sama hakiem, `--tarcze wl` — wszystkie sceny z polami
+    const zapytanie = [args.query, !/(^|&)tarcze=/.test(String(args.query || '')) ? `tarcze=${args.tarcze === 'wl' ? 'wl' : 'wyl'}` : ''].filter(Boolean).join('&');
+    raport.zapytanie = zapytanie;
+    await cdp.send('Page.navigate', { url: `${base}/gra.html?${zapytanie}` });
     raport.gotowoscMs = await gotowosc(HAK);
     const s0 = await json(`${HAK}.stats()`);
     raport.start = s0;
@@ -2474,6 +2631,8 @@ try {
         raport.sceny.pyl = wyn;
         await json(`(() => { document.getElementById('pyl-bez-dom')?.remove(); return true; })()`);
         await zablokowana();
+      } else if (sc === 'tarcze') {
+        raport.sceny.tarcze = await scenaTarcz();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'pasSlonce') {

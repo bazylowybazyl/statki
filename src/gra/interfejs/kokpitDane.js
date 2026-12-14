@@ -103,8 +103,10 @@ export function daneKokpitu(we, d = utworzDaneKokpitu()) {
   const s = d.ship, sys = d.sys, env = d.env;
   if (g) {
     s.vel.x = g.vx; s.vel.y = g.vy;
-    s.hull.val = g.hull.val; s.hull.max = g.hull.max;
-    s.shield.val = g.plyty; s.shield.max = Math.max(1, g.plytyMax);
+    // pasek KADŁUBA = płyty (przypięte / wszystkie — to niszczy ostrzał), pasek TARCZY = tarcza z rdzenia (HP / max;
+    // okręt bez tarczy — pusty); szkielet (belki) zostaje w podpisie celu („SZKIELET %”)
+    s.hull.val = g.plyty; s.hull.max = Math.max(1, g.plytyMax);
+    s.shield.val = g.tarcza || 0; s.shield.max = Math.max(1, g.tarczaMax || 0);
   }
   const N = we.naped, W = we.walka;
   sys.driveModeMaxSpeed = N ? N.vMax : V_MAX_LOTU;
@@ -173,8 +175,8 @@ export function opisCelu(cel, gracz, namiar, out = {}) {
   out.kind = aff === 'hostile' ? 'hostile' : aff === 'friendly' ? 'friendly' : 'neutral';
   out.distance = gracz ? odleglosc3D(gracz, cel) : 0;
   out.dz = gracz ? Math.round((cel.z || 0) - (gracz.z || 0)) : 0;
-  out.hp = cel.hp; out.hpMax = cel.maxHp;
-  out.shield = cel.plyty; out.shieldMax = cel.plytyMax;
+  out.hp = cel.plyty; out.hpMax = Math.max(1, cel.plytyMax);
+  out.shield = cel.tarcza || 0; out.shieldMax = Math.max(1, cel.tarczaMax || 0);
   out.locked = !!namiar && namiar.cel === cel;
   return out;
 }
