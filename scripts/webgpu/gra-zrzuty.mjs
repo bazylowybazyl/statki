@@ -858,10 +858,16 @@ try {
         if (tarcza) {
           await json(`${HAK}.kamera(${JSON.stringify(pozaT)})`); await czekaj(400);
           await json(`${IF}.mysz(${Math.round(W * 0.05)}, ${Math.round(H * 0.5)})`); await czekaj(400);   // kursor z dala — ładunek 0
+          // „w połowie”: na czas zrzutu ładowanie wydłużone (3 s) — odpytywanie stanu bywa wolniejsze niż 0,7 s ładowania
+          // tarcza nie może być już wybranym celem (wcześniejsze sceny mogły zostawić na niej kursor) — wybór innego jak N / B
+          await json(`${HAK}.naped.wybierz('${tarcza === 'mars' ? 'venus' : 'mars'}')`);
+          const czasLad = (await json(`${IF}.nastawy()`)).czasLadowania;
+          await json(`${IF}.nastawy({ czasLadowania: 3 })`);
           await naCiale(tarcza);
-          const stP = await czekajStan((st) => st.ciala.ladowany === tarcza && st.ciala.ladunek >= 0.4, 3);
+          const stP = await czekajStan((st) => st.ciala.ladowany === tarcza && st.ciala.ladunek >= 0.4, 4);
           await zrzut(`${pref}a-ladowanie-w-polowie`);
           wyn.polowa = { ladunek: stP.ciala.ladunek, ladowany: stP.ciala.ladowany };
+          await json(`${IF}.nastawy({ czasLadowania: ${czasLad} })`);
           const stT = await czekajStan((st) => st.ciala.wybrany === tarcza, 3);
           await czekaj(150);
           await zrzut(`${pref}b-oznaczona-tarcza`);

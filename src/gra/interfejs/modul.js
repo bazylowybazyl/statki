@@ -314,6 +314,8 @@ export const modulInterfejsu = {
       },
       /** Kursor nad kanwą (celownik, namierzanie ciał) — narzędzia zrzutów. */
       mysz(x, y) { ctx.S.mysz.x = x; ctx.S.mysz.y = y; I.mysz = true; I.nadKanwa = true; },
+      /** Nastawy namierzania ciał (`NAMIAR_CIAL` — te same, które podepnie panel przełączników): zmiana pól → kopia. */
+      nastawy(o = {}) { for (const k of Object.keys(o)) if (k in NAMIAR_CIAL) NAMIAR_CIAL[k] = o[k]; return { ...NAMIAR_CIAL }; },
       /** Rzut ciała-celu podróży `id` kamerą ostatniej klatki: { x, y, rp, wKadrze } px CSS albo null. */
       rzutCiala(id) {
         const q = I.rzutyCial.find((r) => r.id === id);
