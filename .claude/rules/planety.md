@@ -257,13 +257,28 @@ paths:
   wschodzącego zza limbu, promień skuteczny R · √widoczność — bez pierścienia nad zasłoniętym środkiem), zmierzona.
   Próbki poza kadrem pominięte, wszystkie poza kadrem — wartość poprzednia. Brzeg za płaszczyzną boczną albo daleko za
   kadrem — bez sondy.
-- PRZEŁĄCZNIKI (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze): „Słońce: dawne / nowe”
-  i „Blask Słońca: słaby / średni / mocny” (na żywo, panel F2) — wpisy `src/gra/slonce/przelaczniki.js`, rejestruje je moduł
+- PRZEŁĄCZNIKI (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze): „Słońce: dawne / nowe”,
+  „Blask Słońca: słaby / średni / mocny” i „Barwa Słońca: dzisiejsza / cieplejsza / pomarańczowa” (na żywo, panel F2) — wpisy `src/gra/slonce/przelaczniki.js`, rejestruje je moduł
   `src/gra/slonce/modul.js` (przed panelem w `MODULY_GRY`; zapisany wybór działa od pierwszej klatki), stan w
-  `slonceWybory.js` (`SLONCE_STAN`; domyślnie nowe, średni). Narzędzia przełączają przez hak `window.__gra.slonce.ustaw`
+  `slonceWybory.js` (`SLONCE_STAN`; domyślnie nowe, średni, cieplejsza — decyzja użytkownika 2026-12-14: „nowe, średni jest
+  OK, słońce mogłoby być troszkę mocniej pomarańczowe, bo jest trochę za białe”).
+- BARWA (`BARWY_SLONCA`, `slonceWybory.js` — JEDNO źródło dla tarczy, korony, blasku i welonu): `baza` (liniowa, szczyt 1;
+  dzisiejsza 1 / 0,92 / 0,85 = wzorzec, cieplejsza 1 / 0,80 / 0,58, pomarańczowa 1 / 0,66 / 0,36), `glebia` (duża tarcza
+  z bliska: baza^(1 + glebia · duża); 1,9 / 1,0 / 0,5 — cieplejsze mniej, żeby z bliska nie zejść w czerwień) i `poKrzywej`.
+  Sama barwa w HDR NIE wystarcza: ACES gry ścina każdy kanał osobno, więc tarcza jaśniejsza niż ~3 HDR (z Ziemi i dalej
+  przy skali ×10) i najbliższy blask wychodzą czysto białe w każdej barwie. BARWA PO KRZYWEJ (`barwaTarczyPoKrzywej`,
+  `blaskSlonca.js`; „uber” PO krzywej tonów, przed sRGB, waga z gałęzi blasku): piksel przy tarczy (do ~3 promieni od
+  brzegu, × widoczność z sondy) wypalony (najjaśniejszy kanał 0,7 → 0,97) i bielszy niż barwa Słońca MNOŻY się przez
+  barwę (`uBlaskKolor`) — mnożenie zostawia różnicę tarcza / blask tuż przy niej, jądro wypalone we wszystkich kanałach
+  dostaje barwę o 40% bliżej bieli (gorący środek w cieplejszym blasku — ta sama barwa na tarczy i blasku zlewała je
+  w plamę), a piksel, który barwę już ma (duża tarcza z bliska, ~1 HDR), nie dostaje jej drugi raz (z tym tarcza
+  z Merkurego wychodziła płaskim pomarańczem bez granulacji). Dzisiejsza ma `poKrzywej` 0 — obraz jak przed
+  przełącznikiem. Uniform `uBlaskTarcza` (gaszony z resztą blasku w `_updatePostUniforms`) — zmiana barwy bez pipeline'u.
+  Liczby barw w zrzutach: `docs/nowa-gra/SLONCE-2026-12-14.md`, „Runda 3: barwa”. Narzędzia przełączają przez hak `window.__gra.slonce.ustaw`
   (rejestr, jak panel), bez parametru adresu.
 - Światło sceny bez zmian: kierunek i barwa światła słońca, cienie, strona dzienna planet i atmosfera liczą się z tego
-  samego środka co tarcza. Kokpit i znaczniki (DOM) leżą nad blaskiem.
+  samego środka co tarcza; przełącznik „Barwa Słońca” zmienia tylko obraz Słońca (tarcza, korona, blask), nie światło
+  na okrętach i planetach. Kokpit i znaczniki (DOM) leżą nad blaskiem.
 - Rozgrzewka: wpis `Słońce nowe i dawne (jeden świat)` (warstwa 6, kamera perspektywy) — tarcza i korona nowego oraz kula
   i pierścień dawnego Słońca WSZYSTKICH żywych egzemplarzy (dawne jest ukryte od pierwszej klatki, a przełącznik „dawne”
   nie może kompilować w klatce); kernel sondy — `Core3D: sonda Słońca (compute)` przy poście (tylko przy fladze).
@@ -279,9 +294,11 @@ paths:
   rozdzielczości dynamicznej granulacja i jasność małej tarczy lekko się zmieniają (próg w px i promień minimalny
   z rozmiaru bufora); zasługi w paczce wydania — reguła `electron-wydanie`.
 - Jak sprawdzić: `node --test tests/slonce.test.mjs`; zrzuty `node scripts/webgpu/gra-zrzuty.mjs --sceny slonce
-  [--query orbity=10] [--rozm 5120x1440] [--bezKosztu 1 | --tylkoKoszt 1] [--rundy N]` (pary dawne / nowe z Merkurego,
+  [--query orbity=10] [--rozm 5120x1440] [--bezKosztu 1 | --tylkoKoszt 1 | --tylkoBarwy 1] [--rundy N]` (trzy barwy z Ziemi,
+  Wenus, Merkurego, Jowisza i przy kamerze zablokowanej — `*-barwa-*`, położenie tarczy w `raport.sceny.slonce.wyniki.barwy`;
+  pary dawne / nowe z Merkurego,
   Ziemi, Jowisza, Neptuna; Merkury bokiem; kamera zablokowana; wschód zza Ziemi z odczytem sondy; za ringiem; za kadłubem;
-  poziomy blasku; pipeline'y po przełączeniach; czytelność DOM — panel F2, kokpit i znaczniki planet przy tarczy, blask średni / mocny, `dom-*`; koszt GPU / CPU w JEDNYM przebiegu — warianty dawne / nowe / nowe bez
+  poziomy blasku; pipeline'y po przełączeniach (także barw); czytelność DOM — panel F2, kokpit i znaczniki planet przy tarczy, blask średni / mocny, `dom-*`; koszt GPU / CPU w JEDNYM przebiegu — warianty dawne / nowe / nowe bez
   blasku na zmianę, mediana i kwartyle); odczyt sondy w stronie (narzędzia, bufor storage) `new Float32Array(await
   Core3D.renderer.getArrayBufferAsync(Core3D._blask.bufor))` — [widoczność, środek x, y, zmierzona], liczniki
   `Core3D.slonceStats`. Pomiary i zrzuty: `docs/nowa-gra/SLONCE-2026-12-14.md`.
