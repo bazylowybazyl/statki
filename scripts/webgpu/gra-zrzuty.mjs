@@ -334,6 +334,92 @@ async function scenaSwiatla(sc) {
       console.log(`światła własne — półcień ${cel}: widoczność ${lum.toFixed(3)}, ${JSON.stringify(wyn.polcien.at(-1).swiatla)}`);
     }
     console.log(`światła własne — umbra: ${JSON.stringify(wyn.umbra)}`);
+  } else if (sc === 'faza') {
+    // FAZA KRAWĘDZI (runda 2): Atlas w pustce i Bellator przy starcie — blisko / średnio / daleko, A/B faza wył. / wł.
+    // (nastawa płyt `fazaSila`), seria 8 klatek powolnego obrotu kamery z fazą
+    const P = '33-faza';
+    const pustka = [Es[0] - u[0] * dl * 0.35 + v[0] * dl * 0.25, Es[1] - u[1] * dl * 0.35 + v[1] * dl * 0.25];
+    const doS = [Ss[0] - pustka[0], Ss[1] - pustka[1]], azS = azNa(doS[0], doS[1]), kS = Math.atan2(doS[1], doS[0]);
+    const kurs = kS - Math.PI / 2, patrz = [Math.cos(kurs - Math.PI / 2), Math.sin(kurs - Math.PI / 2)];
+    await ustawWzgl('earth', pustka[0] - Es[0], pustka[1] - Es[1], 0, kurs);
+    await json(`${HAK}.ustaw({ pauza: true })`);
+    const faza = async (x) => { await json(`${SW}.ustaw({ plyty: { fazaSila: ${x} } })`); await klatki(6); };
+    const ab = async (nazwa, kam) => {
+      for (const [k, x] of [['wyl', 0], ['wl', 1]]) { await faza(x); await kam(); await klatki(12); await zrzut(`${P}-${nazwa}-${k}`); }
+      if (pary) para(`${P}-${nazwa}-wyl`, `${P}-${nazwa}-wl`, `${P}-${nazwa}-para`);
+    };
+    const azB = (azNa(patrz[0], patrz[1]) + 35).toFixed(2);
+    for (const [nazwa, zoom] of [['blisko', 1.6], ['srednio', 0.6], ['daleko', 0.12]]) {
+      await ab(`atlas-${nazwa}`, () => json(`${HAK}.kamera({ tryb: 'wolna', az: ${azB}, kat: 58, zoom: ${(zoom * W / 1600).toFixed(3)}, przes: [0, 0, 0] })`));
+    }
+    await faza(1);
+    for (let i = 0; i < 8; i++) {
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azB} + ${i * 2}, kat: 58, zoom: ${(1.2 * W / 1600).toFixed(3)}, przes: [0, 0, 0] })`); await klatki(8);
+      await zrzut(`${P}-seria-${i}`);
+    }
+    await json(`${HAK}.ustaw({ pauza: false })`);
+    await json(`${HAK}.reset()`); await czekaj(1200);
+    const st = await json(`${HAK}.stats()`), g = st.gracz.pozycja;
+    await json(`${HAK}.ustaw({ pauza: true })`);
+    const b = st.fizyka.kukly.find((k) => /bellator/.test(k.model));
+    if (b) {
+      const przes = JSON.stringify([b.pozycja[0] - g[0], b.pozycja[1] - g[1], b.pozycja[2] - g[2]]);
+      const doSb = [Ss[0] - (Es[0]), Ss[1] - (Es[1])], azSb = azNa(doSb[0], doSb[1]);
+      for (const [nazwa, zoom] of [['blisko', 2.2], ['srednio', 0.9], ['daleko', 0.25]]) {
+        await ab(`bellator-${nazwa}`, () => json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azSb + 140).toFixed(2)}, kat: 60, zoom: ${(zoom * W / 1600).toFixed(3)}, przes: ${przes} })`));
+      }
+    }
+    await faza(1);
+    await json(`${HAK}.ustaw({ pauza: false })`);
+    wyn.faza = await json(`${HAK}.wnetrze.okr3d.zasoby ? [...${HAK}.wnetrze.okr3d.zasoby.geometrie.entries()].map(([k, g]) => ({ model: k, faza: g.faza })) : null`);
+    console.log(`faza: ${JSON.stringify(wyn.faza)}`);
+  } else if (sc === 'kierunekSlonca') {
+    // KIERUNEK ŚWIATŁA SŁOŃCA (runda 2): te same kadry przy 49° / 30° / prawdziwym kierunku — kamera zablokowana nad Atlasem,
+    // wolna ze Słońcem w kadrze (zgodność światła z tarczą), Bellator (start, kukły)
+    const P = '34-kierunek';
+    await json(`${HAK}.reset()`); await czekaj(1200);
+    const st = await json(`${HAK}.stats()`), g = st.gracz.pozycja;
+    const sc0 = await json(`${HAK}.wnetrze.u`);
+    const gs = [sc0.X + g[0], sc0.Y + g[1]];
+    const doS = [Ss[0] - gs[0], Ss[1] - gs[1]], azS = azNa(doS[0], doS[1]);
+    await json(`${HAK}.ustaw({ pauza: true })`);
+    const b = st.fizyka.kukly.find((k) => /bellator/.test(k.model));
+    const przesB = b ? JSON.stringify([b.pozycja[0] - g[0], b.pozycja[1] - g[1], b.pozycja[2] - g[2]]) : '[0, 0, 0]';
+    const kadry = [
+      ['zablokowana', () => json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 2200).toFixed(4)} })`)],
+      ['slonce-w-kadrze', () => json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azS + 12).toFixed(2)}, kat: 80, zoom: ${(0.45 * W / 1600).toFixed(3)}, przes: [0, 0, 0] })`)],
+      ['bellator', () => json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azS + 140).toFixed(2)}, kat: 62, zoom: ${(1.0 * W / 1600).toFixed(3)}, przes: ${przesB} })`)]
+    ];
+    for (const [nazwa, kam] of kadry) {
+      const pliki = [];
+      for (const k of ['49', '30', '0']) {
+        await json(`${SW}.ustaw({ kierunek: '${k}' })`); await kam(); await klatki(14);
+        const n = `${P}-${nazwa}-${k}`; await zrzut(n); pliki.push(n);
+      }
+      if (pary) { para(pliki[0], pliki[1], `${P}-${nazwa}-49-30`); para(pliki[0], pliki[2], `${P}-${nazwa}-49-0`); }
+    }
+    await json(`${SW}.ustaw({ kierunek: '49' })`);
+    await json(`${HAK}.ustaw({ pauza: false })`);
+  } else if (sc === 'poswiata') {
+    // POŚWIATA PLANETY (runda 2, × 8): okręt po dziennej stronie Ziemi (między Słońcem a Ziemią, w bok), kamera od Ziemi
+    // patrzy na burtę odwróconą od Słońca, z góry (Słońce poza kadrem); A/B poświata 0 / 8
+    const P = '35-poswiata';
+    const wyniki = [];
+    for (const [nazwa, odl] of [['blisko', 1.6], ['dalej', 2.6]]) {
+      await ustawWzgl('earth', -u[0] * odl * E.R + v[0] * 0.5 * E.R, -u[1] * odl * E.R + v[1] * 0.5 * E.R, 0, Math.atan2(v[1], v[0]));
+      await json(`${HAK}.ustaw({ pauza: true })`);
+      for (const [k, x] of [['bez', 0], ['ze', 8]]) {
+        await json(`${SW}.ustaw({ nastawy: { poswiata: ${x} } })`);
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(-u[0], -u[1]).toFixed(2)}, kat: 38, zoom: ${(0.6 * W / 1600).toFixed(3)}, przes: [0, 0, 0] })`); await klatki(14);
+        await zrzut(`${P}-${nazwa}-${k}`);
+      }
+      if (pary) para(`${P}-${nazwa}-bez`, `${P}-${nazwa}-ze`, `${P}-${nazwa}-para`);
+      wyniki.push({ nazwa, odlR: odl, widocznosc: (await visGracza()).lum, poswiata: await json(`(async () => { const U = (await import('/src/3d/slonce/cienCial.js')).cienCialUniforms; return { cialo: U.poswiata.value.toArray(), barwa: U.poswiataBarwa.value.toArray() }; })()`) });
+      await json(`${HAK}.ustaw({ pauza: false })`);
+    }
+    await json(`${SW}.ustaw({ nastawy: { poswiata: 8 } })`);
+    wyn.poswiata = wyniki;
+    console.log(`poświata: ${JSON.stringify(wyniki)}`);
   } else if (sc === 'cienPlanety') {
     const P = '30-cien';
     // ciało i oś cienia: Ziemia (oś = od Słońca przez środek) i Luna (tarcza z `shaftDiscs` najbliżej Ziemi)

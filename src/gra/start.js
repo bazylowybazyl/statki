@@ -15,6 +15,7 @@
 // ============================================================
 import { Core3D } from '../3d/core3d.js';
 import { ustawTrybCieniCial3D } from '../3d/sunShadowMask.js';
+import { przesuniecieSwiatla } from '../3d/slonce/kierunekSwiatla.js';
 import { SwiatOkretow3D } from '../3d/okretySzkielet/obrazOkretow.js';
 import { DT, prng } from '../okrety-szkielet/stale.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
@@ -171,7 +172,7 @@ async function main() {
   const input = utworzWejscieGry();
   const wej = {};
   const losRozrzutu = prng(0x2b7e15);
-  const _g = [0, 0], _f = [0, 0, 0], _o = [0, 0, 0], _kamFwd = [0, 0, 0];
+  const _g = [0, 0], _f = [0, 0, 0], _o = [0, 0, 0], _kamFwd = [0, 0, 0], _swiatlo = [0, 0, 0];
   const strzelEkran = (bronId, px, py) => {
     const r = promienEkranu(kam, px, py);
     scenaNaFizyke(u, r.o[0], r.o[1], r.o[2], _o);
@@ -269,8 +270,8 @@ async function main() {
     stan.playerPose.x = _g[0]; stan.playerPose.y = _g[1]; stan.playerPose.angle = -yaw;
     // wlot w kulę ciała z atmosferą (lądowanie — w budowie; bez blokady)
     S.wlot = wlotWCialo(kule, _g[0], _g[1], pos[2]);
-    // kierunek DO słońca dla brył belek: jak światło słońca planet (2600 j. w bok ku Słońcu, 3000 j. w górę)
-    { let dx = uklad.SUN.x - cam.x, dy = -(uklad.SUN.y - cam.y); const l = Math.sqrt(dx * dx + dy * dy) || 1; okr3d.kierunekSlonca.set(dx / l * 2600, dy / l * 2600, 3000).normalize(); }
+    // kierunek DO słońca dla brył belek: jak światło słońca planet (ku Słońcu, elewacja z przełącznika „Światło Słońca”)
+    { const o = przesuniecieSwiatla(uklad.SUN.x - cam.x, -(uklad.SUN.y - cam.y), _swiatlo); okr3d.kierunekSlonca.set(o[0], o[1], o[2]).normalize(); }
     Core3D.syncCamera(cam);
     klatkaSwiata(sw, cam, dtGry, dtK, teraz);
     modulyHak('przedRenderem', ctx, T);

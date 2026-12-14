@@ -58,6 +58,8 @@ import { requestGenPlanet } from './planetGenGame.js';
 import { AtmosferaPlanety } from './atmosferaPlanet.js';
 import { atmosferaPlanetyDane } from '../data/atmosferyPlanet.js';
 import { SlonceNowe } from './slonce/slonceNowe.js';
+import { przesuniecieSwiatla } from './slonce/kierunekSwiatla.js';
+const _przesSwiatla = [0, 0, 0];
 
 if (!RenderWorld.dev) window.Dev = {};
 const PLANET_SIZE_MULTIPLIER = 4.5;
@@ -1961,7 +1963,9 @@ class DirectSun {
         if (this.sunLight) {
             const targetX = (typeof cam.x === 'number') ? cam.x : x; const targetY = (typeof cam.y === 'number') ? -cam.y : y;
             const dirX = x - targetX; const dirY = y - targetY; const len = Math.hypot(dirX, dirY) || 1;
-            this.sunLight.position.set(targetX + (dirX / len) * 2600, targetY + (dirY / len) * 2600, 3000);
+            // kierunek światła: ku Słońcu podniesiony o elewację przełącznika „Światło Słońca” (domyślnie dawne 2600 / 3000)
+            const o = przesuniecieSwiatla(dirX, dirY, _przesSwiatla);
+            this.sunLight.position.set(targetX + o[0], targetY + o[1], o[2]);
             if (this.sunTarget) { this.sunTarget.position.set(targetX, targetY, 0); this.sunTarget.updateMatrixWorld(); }
         }
         const R = sunDiscRadius(this.data);

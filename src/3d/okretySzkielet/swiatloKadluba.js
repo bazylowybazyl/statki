@@ -38,7 +38,7 @@ export const SWIATLO_KADLUBA = Object.freeze({
   inne: shared(0.0),        // pozostałe światła sceny Core3D (fiolet, rdzeń) na kadłubie (nowy)
   envRozpr: shared(1.0),    // mapa otoczenia — rozproszone (nowy)
   envOdb: shared(1.0),      // mapa otoczenia — odbicia (nowy)
-  poswiata: shared(5.0),    // poświata planety (nowy; × 5 — chłodne wypełnienie ma być widać naprzeciw Słońca)
+  poswiata: shared(8.0),    // poświata planety (nowy; × 8 — chłodne wypełnienie ma być widać naprzeciw Słońca)
   zawiniecie: shared(1.0),  // miękkie zawinięcie poświaty (× rozmiar kątowy planety)
   krawedz: shared(0.0),     // poświata krawędzi materiału wież (`shipRimNode`) w nowym wyglądzie
   belkiKlucz: shared(1.3),  // bryły belek: Słońce (nowy)

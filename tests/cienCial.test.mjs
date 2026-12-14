@@ -167,6 +167,7 @@ test('płyty okrętów: dwa materiały (nowy / dawny) na jednym grafie z hakiem 
   g.setAttribute('skinA', new THREE.BufferAttribute(new Uint8Array(12), 4, true));
   g.setAttribute('skinB', new THREE.BufferAttribute(new Uint8Array(12), 4, true));
   g.setAttribute('obj', new THREE.BufferAttribute(new Float32Array(3), 1));
+  g.setAttribute('faza', new THREE.Float16BufferAttribute(new Uint16Array(12), 4));
   const sun = new THREE.DirectionalLight(0xffffff, 1.45); sun.castShadow = true;
   const amb = new THREE.AmbientLight(0x1b2c80, 0.5);
   const { klonZHakami } = await import('../src/3d/okretySzkielet/swiatloKadluba.js');
@@ -175,6 +176,7 @@ test('płyty okrętów: dwa materiały (nowy / dawny) na jednym grafie z hakiem 
   const { fs } = zbuduj(m, g, [sun, amb]);
   assert.match(fs, /asin/);          // cień ciał
   assert.match(fs, /acos/);          // faza poświaty planety / nakrycie tarcz
+  assert.match(fs, /vFaza/);         // faza krawędzi płyt (atrybut narożników)
   assert.ok(SWIATLO_KADLUBA.nowy.value === 1);
   // światła własne: siatka świateł (renderer gry — GridLighting „optIn”) za bramką ze zmiennej modelu światła
   assert.equal(m.gridLights, true);
@@ -185,4 +187,35 @@ test('płyty okrętów: dwa materiały (nowy / dawny) na jednym grafie z hakiem 
   assert.match(fsG, /kadlubBramkaSiatki/);
   // bramka przypisana PRZED pętlą świateł siatki (zmienna z modelu światła — pułapka 39)
   assert.ok(fsG.indexOf('kadlubBramkaSiatki =') >= 0 && fsG.indexOf('kadlubBramkaSiatki =') < fsG.indexOf('gridItem'), 'bramka przed pętlą');
+});
+
+test('faza krawędzi: pudełko — krawędzie twarde i wypukłe, odległość narożnika od krawędzi = wysokość trójkąta, ściany płaskie miękkie', async () => {
+  const { fazaKrawedzi, FAZA_DUZO } = await import('../src/3d/okretySzkielet/fazaKrawedzi.js');
+  const b = new THREE.BoxGeometry(10, 4, 2);
+  const pos = b.attributes.position.array, nor = b.attributes.normal.array, idx = b.index.array;
+  const F = fazaKrawedzi(pos, nor, idx);
+  assert.equal(F.narozniki, idx.length);
+  // 12 trójkątów × 3 krawędzie: przekątne ścian (6 × 2 = 12 połówek) miękkie, krawędzie pudełka (12 × 2 strony) twarde
+  assert.equal(F.stat.krawedzieTwarde, 24);
+  assert.equal(F.stat.wklesle, 0);
+  // każda składowa: albo DUŻO we wszystkich narożnikach, albo (h, 0, 0) z h > 0
+  for (let t = 0; t < idx.length / 3; t++) for (let e = 0; e < 3; e++) {
+    const v = [0, 1, 2].map((q) => F.faza[(t * 3 + q) * 4 + e]);
+    if (v[0] === FAZA_DUZO) assert.deepEqual(v, [FAZA_DUZO, FAZA_DUZO, FAZA_DUZO]);
+    else { assert.ok(v[e] > 0); for (let q = 0; q < 3; q++) if (q !== e) assert.equal(v[q], 0); }
+  }
+  // rozindeksowanie zachowuje dane
+  const p2 = F.rozindeksuj(pos, 3);
+  assert.equal(p2.length, idx.length * 3);
+  assert.equal(p2[3], pos[idx[1] * 3]);
+});
+
+test('faza krawędzi: wklęsła krawędź (litera L) bez fazy', async () => {
+  const { fazaKrawedzi } = await import('../src/3d/okretySzkielet/fazaKrawedzi.js');
+  // dwie ściany: podłoga (z = 0, normalna +z) i ściana (x = 0, normalna +x) — kąt wklęsły wzdłuż osi y
+  const pos = new Float32Array([0, 0, 0, 5, 0, 0, 0, 5, 0,  0, 0, 0, 0, 5, 0, 0, 0, 5]);
+  const nor = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1,  1, 0, 0, 1, 0, 0, 1, 0, 0]);
+  const idx = new Uint32Array([0, 1, 2, 3, 4, 5]);
+  const F = fazaKrawedzi(pos, nor, idx);
+  assert.equal(F.stat.wklesle, 2);
 });

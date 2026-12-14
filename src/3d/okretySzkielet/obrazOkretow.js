@@ -37,7 +37,7 @@ import { DyszeObraz, DyszeOkretu } from './dysze3D.js';
 import { wartosciDrgan, ustawDrgania } from './drganiaTSL.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { IskryObraz, ISKRA_FLOAT } from './iskry.js';
-import { teksturaOtoczenia, teksturaOtoczeniaKosmos, OTOCZENIE_OKRETOW } from './otoczenie.js';
+import { teksturaOtoczenia, teksturaOtoczeniaKosmos, OTOCZENIE_OKRETOW, OTOCZENIE_KOSMOS } from './otoczenie.js';
 import { SWIATLO_KADLUBA } from './swiatloKadluba.js';
 import { zarejestrujSwiatlaWlasne } from './swiatlaWlasne.js';
 import { kwatNaMacierz, macierzNaKwat } from '../../okrety-szkielet/plyty/mocowania.js';
@@ -339,8 +339,11 @@ export class SwiatOkretow3D {
   klatka(alpha, czasObrazu, kamFwd = null) {
     let wyslane = 0;
     // mapa otoczenia: łuna (azymut 0) obrócona ku słońcu (uniform materiału — bez przebudowy)
+    // i w pionie: łuna wypieczona na 49° (dawna elewacja) — obrót wokół Y o (49° − elewacja światła) kładzie ją na kierunek światła
     const az = Math.atan2(this.kierunekSlonca.y, this.kierunekSlonca.x);
-    for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; for (let k = 0; k < ob.partie.materialy.length; k++) ob.partie.materialy[k].envMapRotation.set(0, 0, az); }
+    const kz = this.kierunekSlonca.z, el = Math.asin(Math.max(-1, Math.min(1, kz)));
+    const pochyl = OTOCZENIE_KOSMOS.elOtoczenia * Math.PI / 180 - el;
+    for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; for (let k = 0; k < ob.partie.materialy.length; k++) ob.partie.materialy[k].envMapRotation.set(0, pochyl, az); }
     for (let i = 0; i < this.obrazy.length; i++) { const ob = this.obrazy[i]; if (ob.okret) wyslane += ob.klatka(alpha, czasObrazu); }
     this.zasoby.koniecKlatki();
     if (kamFwd) { this._kamFwd[0] = kamFwd[0]; this._kamFwd[1] = kamFwd[1]; this._kamFwd[2] = kamFwd[2]; }
