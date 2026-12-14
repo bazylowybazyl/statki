@@ -171,7 +171,7 @@ function drawEdgeCaret(ctx, x, y, angle, rgb, alpha, capital) {
     ctx.lineTo(-2 * s, 0);
     ctx.lineTo(-10 * s, 6 * s);
   }
-  ctx.strokeStyle = radarColor(RADAR_RGB.outline, 0.6 * alpha);
+  ctx.strokeStyle = radarColor(RADAR_RGB.outline, Math.min(0.85, 1.4 * alpha));   // obwódka czytelna na jasnym tle
   ctx.lineWidth = 4.5;
   ctx.stroke();
   ctx.strokeStyle = radarColor(rgb, alpha);

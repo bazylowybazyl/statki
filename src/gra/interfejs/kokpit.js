@@ -25,8 +25,24 @@ const KLAWISZE_PRZYCISKOW = new Set(['KeyX', 'Digit1', 'Digit2', 'Digit3']);
 const PRZYCISKI_BEZ_AKCJI = Object.freeze(['pbMap', 'scStab', 'scAuto', 'pbShip', 'pbComm', 'pbMissions', 'rotaryKnob', 'modeTrack']);
 
 const CSS_GRY = `
+  /* CZYTELNOŚĆ NA JASNYM TLE (tarcza Słońca z blaskiem, jasna strona planety — prośba prowadzącego 2026-12-14): napisy
+     bez podkładu dostają ciemny OBRYS z ośmiu przesunięć (grubość rośnie ze skalą kokpitu) i miękki cień — czytelne
+     i na czarnym niebie, i na białej tarczy. Bez przygaszania obrazu pod interfejsem i bez zmiany układu. */
+  :host {
+    --o: max(1px, calc(1.1 * var(--u))); --o-: calc(-1 * var(--o));
+    --obrys: var(--o) 0 0 #000, var(--o-) 0 0 #000, 0 var(--o) 0 #000, 0 var(--o-) 0 #000, var(--o) var(--o) 0 #000,
+      var(--o-) var(--o-) 0 #000, var(--o) var(--o-) 0 #000, var(--o-) var(--o) 0 #000, 0 0 calc(5 * var(--u)) rgba(0, 0, 0, .85);
+  }
+  .feed-zone, .feed-line, .vital-readout, .drive-readout, .drive-value b, .drive-value b.cue, .drive-value b.danger, .gear-readout,
+  .slot, .slot-key, .slot-auto, .key-hints, .radar-top, .gra-linia { text-shadow: var(--obrys); }
+  .slot.on .slot-icon { text-shadow: var(--obrys), 0 0 10px rgba(34, 211, 106, .7); }
+  .slot.w-reku .slot-icon, .slot.w-reku .slot-name { text-shadow: var(--obrys); }
+  /* przygaszenie spokoju (broń bez wrogów, odczyty kadłuba w spoczynku) słabsze niż w starej grze: przezroczystość gasi
+     też obrys, a na białej tarczy przygaszony napis znikał */
+  .app.calm:not(.pointer) .slot-bar.weapons { opacity: .72; }
+  .vital-readout.calm { opacity: .78; }
   .gra-linia { position: absolute; left: 50%; bottom: calc(100% + 4px * var(--s, 1)); transform: translateX(-50%); display: flex; gap: calc(14px * var(--s, 1));
-    white-space: nowrap; font: 600 calc(11px * var(--s, 1)) Consolas, "Courier New", monospace; letter-spacing: .06em; color: #cfe3f2; text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none; }
+    white-space: nowrap; font: 600 calc(11px * var(--s, 1)) Consolas, "Courier New", monospace; letter-spacing: .06em; color: #cfe3f2; pointer-events: none; }
   .tone-neutral { color: #7fb4ff; }
   /* przyciski bez akcji w nowej grze (CIC, Stab, Auto, Statek, łączność, misje, pokrętło trybu) — wyszarzone */
   .bez-akcji { opacity: .32; filter: grayscale(1); pointer-events: none; cursor: default; }

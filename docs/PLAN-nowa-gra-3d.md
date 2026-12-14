@@ -385,6 +385,15 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   GLSL → TSL z Worldsmith (MIT). Pas: w objętości lotu tylko pasmo gry i gruz (środek i głębia zostają tłem poza warstwą
   lotu, wyłączenia wokół olbrzymów w 3D), pył pasa liczony symetrycznie, wysokość i światło skały raz przy wczytaniu,
   luźniejsze progi przebudowy koszyków. Obie sesje podpinają przełączniki w grze po dociągnięciu `main`.
+- 2026-12-14: W `main` (`9e150d9e`) NOWE SŁOŃCE Z BLASKIEM (tarcza z pociemnieniem brzegowym, granulacja, korona,
+  protuberancje; blask w poście Core3D z sondą zasłonięcia — tylko przy `Core3D.jedenSwiat`, bez flagi WGSL postu jak
+  dotąd; przełączniki „Słońce: dawne / nowe” i „Blask Słońca: słaby / średni / mocny”; kod w części przetłumaczony z GLSL
+  na TSL z Worldsmith — nota w `docs/ZASLUGI.md`). Koszt z pomiaru sesji w jednym przebiegu przy 5120 × 1440: +0,36 ms GPU
+  ze Słońcem w kadrze z Ziemi (cel 0,3 — przyjęte, korona zostaje z 3 oktawami). Scalone drzewo: testy obszaru 144 / 144,
+  pełny zestaw 5822 testy — 10 znanych czerwonych; `/gra.html` na 5173: gotowa, 0 błędów, 0 pipeline'ów synchronicznych.
+  Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
+  przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
+  jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
 - 2026-12-14: PODZIAŁ PRACY NAD WARPEM (słowa użytkownika: „w innej sesji od warpa jeszcze pracują nad warpem w 3D”):
   WYGLĄD warpa w 3D powstaje w sesji „Nowy efekt warp izometryczny” / „Warp: lejek ze śladem — demo na silniku”; tutaj
   (krok 2) tylko mechanika napędu, a dzisiejszy kilwater w perspektywie to obraz tymczasowy — nie dopieszczać. Uwagi

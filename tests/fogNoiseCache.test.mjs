@@ -199,7 +199,9 @@ test('Core3D: pamięć szumu tylko kamera z góry bez rulonu i od FOG_CACHE_MIN_
   assert.match(body, /this\._fogKernelDue = useCache \? cache\.prepare\(this\.renderer, v\.bufW, v\.bufH\) : null;/);
   const ip = core.indexOf('  _renderPost() {');
   const post = core.slice(ip, core.indexOf('\n  },', ip));
-  assert.match(post, /if \(!bezBloomu && this\.bloomPass\) this\.bloomPass\.render\(this\.renderer, fogKernel\);\s+else if \(fogKernel\) this\.renderer\.compute\(fogKernel\);/);
+  // lista kerneli spoza bloomu (pamięć szumu, sonda Słońca — slonce/blaskSlonca.js) w passie compute bloomu, bez bloomu — sama
+  assert.match(post, /if \(fogKernel\) extra\.push\(fogKernel\);/);
+  assert.match(post, /if \(!bezBloomu && this\.bloomPass\) this\.bloomPass\.render\(this\.renderer, extra\);\s+else if \(extra\.length\) this\.renderer\.compute\(extra\);/);
   assert.match(read('src/3d/tsl/bloomCompute.js'), /render\(renderer, extra = null\) \{/);
   assert.match(core, /this\._fogCache = uniforms\.uFogCache \? new FogNoiseCache\(uniforms\) : null;/);
   assert.match(core, /w\.run\('Core3D: mgła wojny — pamięć szumu \(compute\)', \(\) => cache\.update\(this\.renderer, 1, 1\)\)/);
