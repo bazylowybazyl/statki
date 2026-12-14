@@ -323,7 +323,10 @@ export class RockLayer {
     const camZ = f.focalPx / zoom;
     // pole 3D: własny próg pikseli warstwy (drobnica tła gęsta — bez progu wyższego niż z góry wczytywanie komórek gruzu
     // w zasięgu ~d · ogniskowa / próg rośnie z kwadratem)
-    let minPx = f.v3 && this.minPx3D > this.minPx ? this.minPx3D : this.minPx;
+    // Próg pola 3D skalowany wysokością bufora (`f.v3.pxSkala` = wys. / 900): ten sam próg KĄTOWY w każdej rozdzielczości —
+    // przy 5120 × 1440 próg w pikselach bufora sięgał 1,6× dalej (gruz: ~2,6× więcej komórek, kolejka 8–10 tys. w przelocie).
+    const min3D = f.v3 ? this.minPx3D * (f.v3.pxSkala || 1) : 0;
+    let minPx = min3D > this.minPx ? min3D : this.minPx;
     // wygaszanie pasm tła przy oddaleniu widoku z góry — w polu 3D (f.v3) nie: skała gaśnie progiem pikseli z głębi
     if (this.fadeZoom && !f.v3) {
       const [full, gone] = this.fadeZoom;

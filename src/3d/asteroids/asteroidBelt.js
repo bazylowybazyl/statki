@@ -236,7 +236,7 @@ export class AsteroidBelt {
     // świat gry) i odległość oka od warstwy pola (slabDist).
     this._v3 = {
       eyeX: 0, eyeY: 0, ez: 0, ex: 0, ey: 0, gx: 0, gy: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0,
-      tH: 1, tV: 1, kH: 1, kV: 1, focal: 1, dist: 1, hazeNear: 0, slabDist: 0, zMax: 0,
+      tH: 1, tV: 1, kH: 1, kV: 1, focal: 1, pxSkala: 1, dist: 1, hazeNear: 0, slabDist: 0, zMax: 0,
       lot: { x0: 0, x1: 0, y0: 0, y1: 0 }, tlo: { x0: 0, x1: 0, y0: 0, y1: 0 }
     };
     this._box3Da = { x: 0, y: 0, halfW: 1, halfH: 1 };
@@ -765,6 +765,7 @@ export class AsteroidBelt {
     v.tH = tanH * V3_CULL_MARGIN; v.tV = tanV * V3_CULL_MARGIN;
     v.kH = Math.sqrt(1 + v.tH * v.tH); v.kV = Math.sqrt(1 + v.tV * v.tV);
     v.focal = (bufH * 0.5) / tanV;
+    v.pxSkala = Math.max(1, bufH / 900);
     const t = View3D.target;
     const dx = t ? t.x - e.x : 0, dy = t ? t.y - e.y : 0, dz = t ? t.z - e.z : 0;
     v.dist = Math.max(100, Math.sqrt(dx * dx + dy * dy + dz * dz));

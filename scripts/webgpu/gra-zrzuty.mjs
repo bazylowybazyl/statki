@@ -106,7 +106,11 @@ const graczPrzy = async (klucz, dx, dy, dz) => {
   return k.pozycja;
 };
 /** Grubość pasa (pas3d, pasOlbrzym): przełącznik w grze „Pas asteroid” (`__gra.przelaczniki`, `naZywo`), bez rejestru — moduł. */
-const ustawPas = (t) => json(`(async () => { const p = ${HAK}.przelaczniki; if (p && p.lista().some((w) => w.id === 'pasGrubosc')) return p.ustaw('pasGrubosc', '${t}'); return (await import('/src/game/beltVolume.js')).ustawGruboscPasa('${t}'); })()`);
+const ustawPas = async (t) => { const ok = await json(`(async () => { const p = ${HAK}.przelaczniki; if (p && p.lista().some((w) => w.id === 'pasGrubosc')) return p.ustaw('pasGrubosc', '${t}'); return (await import('/src/game/beltVolume.js')).ustawGruboscPasa('${t}'); })()`);
+  if (ok === false) throw new Error(`przełącznik pasGrubosc: odrzucona wartość ${t}`);
+  return ok; };
+/** Pas aktywny i poza trybem skoku (po teleporcie / przylocie, przed pauzą — w pauzie prędkość kadru pasa nie spada). */
+const czekajNaPasAktywny = async (limitMs = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < limitMs) { await klatki(4); const st = await json(`(async () => { const b = (await import('/src/3d/asteroids/asteroidBelt.js')).getAsteroidBelt(); return b ? { a: b.stats.active, w: b.stats.warpMode, p: b.stats.pending } : null; })()`); if (st && st.a && !st.w && st.p === 0) return true; } return false; };
 const czekaj = async (ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) await klatki(4); };
 
 /** Stuknięcie Alt prawdziwym zdarzeniem klawiatury (CDP) — ścieżka gry: `utworzStukniecia` (przełącza przy puszczeniu). */
@@ -1356,6 +1360,7 @@ try {
         const wynik = { podroz: await podroz('pas', `${P}a`), tryby: {} };
         raport.sceny.pas3d = wynik;
         await json(`${HAK}.ustaw({ klawisze: [] })`); await czekaj(2500);
+        wynik.pasAktywny = await czekajNaPasAktywny();
         const MOD = `(await import('/src/game/beltVolume.js'))`;
         const BELT = `(await import('/src/3d/asteroids/asteroidBelt.js')).getAsteroidBelt()`;
         const trybPoczatkowy = await json(`${MOD}.stanPasa.tryb`);
@@ -1383,7 +1388,7 @@ try {
         const statPasa = () => json(`(async () => { const b = ${BELT}; const s = b?.stats; return s ? { aktywny: s.active, skaly: s.rocks.slice(), mineraly: s.minerals, cpuMs: +s.cpuMs.toFixed(3), wczytywane: s.pending } : null; })()`);
         await json(`${HAK}.ustaw({ pauza: true })`);
         for (const tryb of tryby) {
-          await ustawPas('${tryb}');
+          await ustawPas(tryb);
           const t = { ujecia: {} };
           for (const [nazwa, kam] of ujecia) {
             await json(`${HAK}.kamera(${kam})`); await czekaj(1500);
@@ -1404,7 +1409,7 @@ try {
           for (const t of tryby) pr[t] = { gpu: [], cpuPasa: [] };
           for (let runda = 0; runda < 4; runda++) {
             for (const tryb of tryby) {
-              await ustawPas('${tryb}');
+              await ustawPas(tryb);
               await czekajNaPas(); await czekaj(300);
               for (let i = 0; i < 5; i++) {
                 await klatki(8);
@@ -1435,7 +1440,7 @@ try {
         // przelot z dopalaczem przez pole w każdym trybie pola (i w dywanie dla porównania)
         wynik.przelot = {};
         for (const tryb of tryby) {
-          await ustawPas('${tryb}');
+          await ustawPas(tryb);
           await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.12, przes: [0, 0, 0] })`);
           await json(`${HAK}.ustaw({ klawisze: ['KeyW', 'ShiftLeft'] })`); await czekaj(3000);
           const pr = await mediana(6);
@@ -1446,7 +1451,7 @@ try {
           await json(`${HAK}.ustaw({ klawisze: [] })`);
           wynik.przelot[tryb] = { ...pr, pas: await statPasa() };
         }
-        await ustawPas('${trybPoczatkowy}');
+        await ustawPas(trybPoczatkowy);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
         console.log(`pas3d przelot: ${JSON.stringify(wynik.przelot)}; pipeline'y sync ${wynik.pipelineSync}`);
@@ -1469,11 +1474,12 @@ try {
         await json(`${HAK}.ustaw({ klawisze: [] })`);
         await json(`${HAK}.ustawGracza('-', ${fx}, ${fy - (o.hy + 14000)}, 0, ${Math.PI / 2})`);
         await czekaj(4000);
+        const pasAktywny = await czekajNaPasAktywny();
         await json(`${HAK}.ustaw({ pauza: true })`);
-        const wynik = { olbrzym: o, tryby: {} };
+        const wynik = { olbrzym: o, tryby: {}, pasAktywny };
         raport.sceny.pasOlbrzym = wynik;
         for (const tryb of tryby) {
-          await ustawPas('${tryb}');
+          await ustawPas(tryb);
           for (const [nazwa, kam] of [['z-boku', `{ tryb: 'wolna', az: 90, kat: 89, zoom: 0.03, przes: [0, ${o.hy + 14000}, 0] }`], ['kamera40', `{ tryb: 'zablokowana', zoom: 0.04, przes: [0, 0, 0] }`]]) {
             await json(`${HAK}.kamera(${kam})`); await czekaj(2500);
             await zrzut(`${P}-${tryb}-${nazwa}`);
@@ -1483,7 +1489,7 @@ try {
           console.log(`pasOlbrzym ${tryb}: ${JSON.stringify(g)}`);
         }
         await json(`${HAK}.ustaw({ pauza: false })`);
-        await ustawPas('${trybPoczatkowy}');
+        await ustawPas(trybPoczatkowy);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
       } else if (sc === 'pyl') {
