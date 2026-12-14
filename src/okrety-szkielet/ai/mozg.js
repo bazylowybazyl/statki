@@ -17,11 +17,10 @@
 // OGIEŃ: cel okrętu = punkt na kadłubie celu w JEGO ramie M (wieże celują z wyprzedzeniem — `walka.js`), odsunięty o błąd
 // celności (nowy co serię); grupy broni w zasięgu (wieża i tak strzela tylko w swoim — `W.tylkoWZasiegu`), seria i przerwa
 // z agresji, rakiety od `rakietyOd` j.
-import { AI_PERSONALITIES, resolveCapitalIdealRange, resolveHoldRange, updateCombatPressure } from '../../ai/capitalAiTuning.js';
-import { MASTER_WEAPONS } from '../../data/weapons.js';
+import { AI_PERSONALITIES, AI_EFFECTIVE_TIME_OF_FLIGHT, resolveCapitalIdealRange, resolveHoldRange, updateCombatPressure } from '../../ai/capitalAiTuning.js';
 import { AI_OKRETOW, AI_CELNOSC, AI_AGRESJA } from '../../data/aiOkretow.js';
 import { wiezeModelu } from '../walka/gniazda.js';
-import { bronOkretu, GRUPY, RODZAJ, RODZINY_WIEZ } from '../walka/bronie.js';
+import { GRUPY, RODZAJ, RODZINY_WIEZ } from '../walka/bronie.js';
 import { liniaPrzezKadlub } from '../walka/celowanie.js';
 import { wrogie } from './strony.js';
 
@@ -61,23 +60,54 @@ export function burtyModelu(d) {
   }
   if (bow >= bestN * BOW_PREF) best = 0;
   const sym = Math.abs(best) > 0.2 && liczba(-best) === bestN;
-  // broń główna do dystansu bojowego (`resolveCapitalIdealRange` czyta `weapons.main[].weapon`) i zasięgi grup
-  const main = [], zasieg = [0, 0, 0, 0, 0];
-  for (const w of wieze) {
-    const B = bronOkretu(w.bron);
+  // zasięgi NIE są tu zapamiętane: liczy je każda decyzja z wież okrętu (`zasiegiWiez`) — zasięg może się zmienić w biegu
+  return (d._aiBurty = Object.freeze({ bias: best, sym, dzialWBurcie: bestN, dzialNaDziobie: bow }));
+}
+
+/**
+ * ZASIĘG BRONI DLA AI — JEDNO MIEJSCE: broń rdzenia wieży (`W.bron[i]`, `bronOkretu`) i jej `zasieg` — ta sama liczba,
+ * z której `walka.js` liczy życie pocisku (`zasieg / predkosc`) i bramkę `W.tylkoWZasiegu`. Mózg nie czyta zasięgu z karty
+ * gry (`MASTER_WEAPONS`) ani ze stałych. AGENT: mnożnik zasięgu broni w rdzeniu (zasięgi pod 3D) wchodzi tam, gdzie
+ * powstaje `B.zasieg` broni wieży — AI dostaje go stąd bez zmian.
+ */
+export const zasiegBroni = (B) => B.zasieg;
+/** Skuteczny zasięg (capitalAI `effectiveWeaponRange`): nie dalej, niż pocisk doleci w `AI_EFFECTIVE_TIME_OF_FLIGHT`. */
+export const zasiegSkuteczny = (B) => (B.predkosc > 0 ? Math.min(zasiegBroni(B), B.predkosc * AI_EFFECTIVE_TIME_OF_FLIGHT) : zasiegBroni(B));
+
+/**
+ * Zasięgi żywych wież okrętu (W — `WiezeOkretu`) → M.zasieg[grupa] (największy w grupie), M.maksZasieg i M.zasiegBaterii
+ * (mediana skutecznych zasięgów dział i baterii — wzór `resolveMainBatteryRange`). Bez alokacji (tablice mózgu).
+ */
+function zasiegiWiez(W, M) {
+  const Z = M.zasieg, T = M._zas;
+  Z.fill(0);
+  let n = 0;
+  for (let i = 0; i < W.n; i++) {
+    if (!W.zyje[i]) continue;
+    const B = W.bron[i], g = W.def[i].grupa;
     if (!B) continue;
-    if (w.grupa === GRUPY.DZIALA || w.grupa === GRUPY.BATERIA) main.push(Object.freeze({ weapon: MASTER_WEAPONS[w.bron] }));
-    if (B.zasieg > zasieg[w.grupa]) zasieg[w.grupa] = B.zasieg;
+    // = zasiegBroni(B) / zasiegSkuteczny(B), rozpisane w pętli (liczby bez pudełek z wywołań)
+    const r = B.zasieg;
+    if (r > Z[g]) Z[g] = r;
+    if ((g === GRUPY.DZIALA || g === GRUPY.BATERIA) && n < T.length) {
+      // wstawianie posortowane (≤ kilkadziesiąt wież)
+      const lot = B.predkosc * AI_EFFECTIVE_TIME_OF_FLIGHT, v = B.predkosc > 0 && lot < r ? lot : r;
+      let j = n++;
+      while (j > 0 && T[j - 1] > v) { T[j] = T[j - 1]; j--; }
+      T[j] = v;
+    }
   }
-  return (d._aiBurty = Object.freeze({ bias: best, sym, dzialWBurcie: bestN, dzialNaDziobie: bow, main: Object.freeze(main), zasieg: Object.freeze(zasieg),
-    maksZasieg: Math.max(...zasieg) }));
+  let mx = 0; for (let g = 1; g < Z.length; g++) if (Z[g] > mx) mx = Z[g];
+  M.maksZasieg = mx;
+  M.zasiegBaterii = n ? T[(n - 1) >> 1] : 0;
 }
 
 // ------------------------------------------------------------------------------------------------- stan mózgu
 
 /** Adapter „świat AI” okrętu: pola, które czyta warstwa decyzji `capitalAiTuning` (bez `window`). */
 function npcAdapter() {
-  return { x: 0, y: 0, angle: 0, radius: 100, aiPersonality: 'steady', isPirate: false, hp: 1, maxHp: 1, weapons: { main: [] }, __aiBackingOff: false };
+  // `engageRange` — dystans bojowy z wież (`zasiegiWiez` × osobowość); `resolveCapitalIdealRange` bierze go przed kartą broni
+  return { x: 0, y: 0, angle: 0, radius: 100, aiPersonality: 'steady', isPirate: false, hp: 1, maxHp: 1, engageRange: 0, __aiBackingOff: false };
 }
 
 /** Stan mózgu okrętu (obiekt trwały; pilot — `A.zam`, `A.wej`, `A.lot`). */
@@ -88,8 +118,9 @@ export function nowyMozg(los) {
     kotwica: NaN, kotwicaCel: -1, zFaza: 0, zOkres: 10, zT: 0,
     seria: true, seriaT: 0, lok: new Float64Array(3), lokNowy: true,
     tryb: TRYB_AI.CZUWA, odl: 0, idealny: 0, stoiX: NaN, stoiY: NaN,
-    // dystans bojowy (zmienia się tylko z celem i osobowością) i wynik pasma trzymania — bez alokacji w takcie
-    idealKlucz: '', idealR: -1, band: { range: 0, holding: false }, zaslLinia: false
+    // wynik pasma trzymania, zasięgi żywych wież (grupy 0–7) i bufor mediany baterii — bez alokacji w takcie
+    band: { range: 0, holding: false }, zaslLinia: false, idealE: -1, idealR: -1,
+    zasieg: new Float64Array(8), _zas: new Float64Array(64), maksZasieg: 0, zasiegBaterii: 0
   };
 }
 
@@ -174,15 +205,18 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // — adapter „świat AI” dla warstwy decyzji capitalAI
   const ag = AI_AGRESJA[U.agresja] || AI_AGRESJA.srednia;
   const burty = burtyModelu(ok.d), npc = M.npc;
+  zasiegiWiez(W, M);
   const R0 = ok.model.D._refreshRot(b);
   npc.x = p.x; npc.y = p.y; npc.angle = Math.atan2(R0[3], R0[0]); npc.radius = ok.d.promien; npc.aiPersonality = ag.osobowosc;
-  npc.isPirate = ok.strona === 'piraci'; kondycja(npc, ok, K.STABILIZATOR); npc.maxHp = 1; npc.weapons.main = burty.main;
+  npc.isPirate = ok.strona === 'piraci'; kondycja(npc, ok, K.STABILIZATOR); npc.maxHp = 1;
   const personality = AI_PERSONALITIES[ag.osobowosc] || AI_PERSONALITIES.steady;
+  // dystans bojowy capitalAI: mediana skutecznych zasięgów baterii × osobowość (`rangeMul`), podłoga z promieni w
+  // `resolveCapitalIdealRange`; bez żywej baterii — wartości domyślne tamtej funkcji
+  npc.engageRange = M.zasiegBaterii * personality.rangeMul;
   const presja = updateCombatPressure(npc, personality);
   M.celTk.radius = cel ? cel.d.promien : 300;
-  if (M.idealKlucz !== ag.osobowosc || M.idealR !== M.celTk.radius) {
-    M.idealny = resolveCapitalIdealRange(npc, M.celTk); M.idealKlucz = ag.osobowosc; M.idealR = M.celTk.radius;
-  }
+  // capitalAI liczy dystans tylko przy zmianie wejść (zasięg baterii, osobowość, promień celu)
+  if (M.idealE !== npc.engageRange || M.idealR !== M.celTk.radius) { M.idealny = resolveCapitalIdealRange(npc, M.celTk); M.idealE = npc.engageRange; M.idealR = M.celTk.radius; }
   const idealny = M.idealny;
   const odstep = npc.radius + M.celTk.radius + 300;
   const band = resolveHoldRange(dist, idealny, personality, presja, odstep, M.band);
@@ -218,7 +252,7 @@ export function decyzja(sc, ok, A, dt, U, K) {
   M.tryb = !widoczny ? TRYB_AI.POSCIG : presja > 1 ? TRYB_AI.ODWROT : band.holding ? TRYB_AI.TRZYMA : TRYB_AI.PODEJSCIE;
   M.odl = dist3;
   // — ogień: tylko w widoczny cel w zasięgu którejś grupy
-  if (!widoczny || dist3 > burty.maksZasieg + M.celTk.radius) { W.ogien.fill(0); W.cel.tryb = 0; M.lokNowy = true; return; }
+  if (!widoczny || dist3 > M.maksZasieg + M.celTk.radius) { W.ogien.fill(0); W.cel.tryb = 0; M.lokNowy = true; return; }
   M.seriaT -= dt;
   if (M.seriaT <= 0) { M.seria = !M.seria; M.seriaT = M.seria ? ag.seria : ag.przerwa; if (M.seria) M.lokNowy = true; }
   if (M.lokNowy || W.cel.celId !== cel.id) punktNaKadlubie(cel, M, U, dist3);
@@ -226,7 +260,7 @@ export function decyzja(sc, ok, A, dt, U, K) {
   const zr = M.celTk.radius;
   for (let g = 1; g < W.ogien.length; g++) {
     // linia ognia przez inny okręt: działa i baterie wstrzymane (rakiety lecą łukiem z naprowadzaniem — mogą)
-    let on = M.seria && burty.zasieg[g] > 0 && dist3 <= burty.zasieg[g] + zr && (!M.zaslLinia || g === GRUPY.RAKIETY);
+    let on = M.seria && M.zasieg[g] > 0 && dist3 <= M.zasieg[g] + zr && (!M.zaslLinia || g === GRUPY.RAKIETY);
     if (g === GRUPY.RAKIETY && (!ag.rakiety || dist3 < AO.rakietyOd)) on = false;
     W.ogien[g] = on ? 1 : 0;
   }

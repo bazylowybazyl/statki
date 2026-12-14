@@ -53,15 +53,32 @@ test('pilot: stery z zamiaru (czyste) — cel przed dziobem W, za rufą obrót, 
   assert.ok(w.lewo, 'kurs bojowy na lewo od dziobu: obrót w lewo');
 });
 
-test('kurs bojowy z wież (raz na model): Bellator i Iron Skull mają działa w łuku, zasięgi grup z kart broni', BEZ, async () => {
+test('kurs bojowy z wież (raz na model): Bellator dziobem, Iron Skull burtą — działa z czystą linią ognia', BEZ, async () => {
   const { burtyModelu } = await import('../src/okrety-szkielet/ai/mozg.js');
-  for (const k of ['bellator', 'iron-skull']) {
-    const B = burtyModelu(await daneModelu(k));
-    assert.ok(B.dzialWBurcie > 0 && B.main.length > 0, `${k}: działa główne`);
-    assert.ok(Math.abs(B.bias) <= Math.PI, `${k}: kąt`);
-    assert.ok(B.maksZasieg >= 2000, `${k}: zasięg ${B.maksZasieg}`);
-    assert.equal(burtyModelu(await daneModelu(k)), B, 'pamięć na modelu');
-  }
+  const bel = burtyModelu(await daneModelu('bellator')), irs = burtyModelu(await daneModelu('iron-skull'));
+  assert.equal(bel.bias, 0); assert.ok(bel.dzialWBurcie > 0);
+  assert.ok(Math.abs(irs.bias) > 0.2 && irs.sym && irs.dzialWBurcie > 0, 'Iron Skull burtą, układ symetryczny');
+  assert.equal(burtyModelu(await daneModelu('bellator')), bel, 'pamięć na modelu');
+});
+
+test('zasięg broni AI z jednego miejsca rdzenia (`B.zasieg` broni wieży): grupy, spust i dystans bojowy idą za zmianą', BEZ, async () => {
+  const { decyzja, zasiegBroni } = await import('../src/okrety-szkielet/ai/mozg.js');
+  const sc = await scenaAi('atlas', []);
+  const b = wrog(sc, 3000), A = b.ai, W = sc.walka.wiezeOkretu(b);
+  decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
+  let mx = 0; for (let i = 0; i < W.n; i++) if (W.zyje[i] && W.def[i].grupa === 1) mx = Math.max(mx, zasiegBroni(W.bron[i]));
+  assert.equal(A.m.zasieg[1], mx, 'zasięg grupy = największy B.zasieg żywej wieży');
+  const ideal0 = A.m.idealny;
+  // „mnożnik zasięgu” w rdzeniu: broń wież × 2 — AI widzi to bez innych zmian
+  for (let i = 0; i < W.n; i++) W.bron[i] = Object.freeze({ ...W.bron[i], zasieg: W.bron[i].zasieg * 2 });
+  decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
+  assert.equal(A.m.zasieg[1], 2 * mx);
+  assert.ok(A.m.idealny > ideal0 * 1.3, `dystans bojowy rośnie z zasięgiem (${ideal0.toFixed(0)} → ${A.m.idealny.toFixed(0)})`);
+  // martwe wieże nie liczą się do zasięgu
+  for (let i = 0; i < W.n; i++) W.zyje[i] = 0;
+  decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
+  assert.equal(A.m.maksZasieg, 0);
+  assert.equal(W.ogien.reduce((s, v) => s + v, 0), 0, 'bez żywych wież — bez spustu');
 });
 
 test('NPC dolatuje i trzyma dystans bojowy, wisi nad celem, trafia biernego gracza (płyty i belki gracza odpadają)', BEZ, async () => {

@@ -56,6 +56,11 @@ paths:
     przy ≥ 75% najlepszego (`FACING_BOW_PREFERENCE` capitalAI), układ symetryczny — burta bliższa obecnemu kursowi.
     Dziś: Bellator dziobem (9 z 10 dział), Iron Skull burtą 120° (7 dział), frachtowiec bez dział głównych.
   - WYBÓR CELU (dawne `aiPickTarget` z `index.html`): najbliższy działający okręt wrogiej strony w wykryciu, co 1,5–2 s.
+  - ZASIĘG BRONI — JEDNO MIEJSCE (`zasiegBroni` w `mozg.js`): `B.zasieg` broni ŻYWYCH wież okrętu (`W.bron[i]` — te same
+    obiekty, z których `walka.js` liczy życie pocisku i bramkę `W.tylkoWZasiegu`), liczony w KAŻDEJ decyzji
+    (`zasiegiWiez`: największy w grupie → spust grupy, mediana skutecznych zasięgów dział i baterii × osobowość →
+    `npc.engageRange` → `resolveCapitalIdealRange`). Karty broni (`MASTER_WEAPONS`) mózg nie czyta. Mnożnik zasięgu broni
+    w rdzeniu ma wejść tam, gdzie powstaje `B.zasieg` broni wieży — AI i bramka wieży wezmą go bez zmian.
   - OGIEŃ: cel wież = punkt na kadłubie celu w JEGO ramie M (środkowa część kadłuba) + błąd celności × odległość (nowy co
     serię — cała seria z tą samą poprawką); wyprzedzenie liczy wieża (`walka.js`). Spust grupy, gdy cel w zasięgu grupy;
     seria / przerwa z agresji; rakiety od `rakietyOd` (1,2 km) i nie przy ostrożnym. Wieża NPC strzela tylko na cel w swoim
@@ -101,8 +106,8 @@ paths:
 ## Znane braki i długi
 
 - ALOKACJE: `krokLotu` (model lotu, `driveTransmission`) alokuje ~180 B na wywołanie (liczby w pudełkach V8 przy zapisie
-  pól stanu napędu) — dług wspólny z lotem gracza; mózg — kilkadziesiąt B na decyzję (10 Hz, wynik zależy od JIT; strażnik
-  łapie obiekt / tablicę na decyzję).
+  pól stanu napędu) — dług wspólny z lotem gracza; mózg — 70–150 B na decyzję (10 Hz, liczby w pudełkach V8, wynik zależy
+  od JIT; strażnik 256 B łapie obiekt tworzony na każdą wieżę).
 - Szyki, dowódca floty, rozkazy RTS, myśliwce, `fleetAwareness`, unik rakiet, obrona punktowa przeciw rakietom (dziś PD strzela
   w okręt z bliska) — następne kroki (plan § 5 „Dalej”).
 - Separacja to odpychanie prędkości zadanej (bez CPA z `aiNeighborKernels` i bez objazdu `computeObstacleDetour`): dwa okręty

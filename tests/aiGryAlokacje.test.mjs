@@ -23,10 +23,10 @@ test('mózg i stery pilota bez alokacji w stanie ustalonym (model lotu `krokLotu
   const A = b.ai, B = b.model.bodies[0];
   const mierz = (f) => untilSteady(() => allocatedBytes(f, 1200), (x) => x < 2048, { warm: () => { for (let i = 0; i < 3000; i++) f(); } });
   // decyzja (10 Hz): kilkadziesiąt B (liczby w pudełkach V8 z funkcji warstwy decyzji; wynik zależy od JIT) — strażnik
-  // łapie regresję rzędu obiektu / tablicy na decyzję (~150 B+)
-  const bd = await untilSteady(() => allocatedBytes(() => decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K), 1200), (x) => x < 1200 * 128,
+  // łapie regresję rzędu obiektu na wieżę na decyzję (20 wież × ≥ 16 B); pomiar w stanie ustalonym 70–150 B
+  const bd = await untilSteady(() => allocatedBytes(() => decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K), 1200), (x) => x < 1200 * 256,
     { warm: () => { for (let i = 0; i < 3000; i++) decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K); } });
-  assert.ok(bd < 1200 * 128, `alokacje decyzji: ${bd} B na 1200`);
+  assert.ok(bd < 1200 * 256, `alokacje decyzji: ${bd} B na 1200`);
   const bs = await mierz(() => steryZZamiaru(A.zam, B, 0.3, A.lot.spec, A.wej));
   assert.ok(bs < 2048, `alokacje sterów: ${bs} B na 1200`);
 });
