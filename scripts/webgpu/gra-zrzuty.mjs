@@ -1407,10 +1407,10 @@ try {
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom} })`); await czekaj(900);
         await json(`${IF}.namierz('bellator')`);
         await kadr('na-celu-zablokowana', 0, 0);
-        await kadr('obok-celu-zablokowana', 46, 22);
+        await kadr('obok-celu-zablokowana', 46 * H / 900, 22 * H / 900);   // przesunięcie ze skalą kadru (cel rośnie z zoomem)
         await json(`${HAK}.kamera({ tryb: 'wolna', az: 35, kat: 72, zoom: ${zoom}, przes: [0, 0, 0] })`); await czekaj(900);
         await kadr('na-celu-wolna', 0, 0);
-        await kadr('obok-celu-wolna', -40, 30);
+        await kadr('obok-celu-wolna', -40 * H / 900, 30 * H / 900);
         // 5: cel przy prawej krawędzi kadru (kamera zablokowana)
         await graczPrzy('bellator', -(W / 2 - 90) / zoom, -600, 0);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom} })`); await czekaj(1200);

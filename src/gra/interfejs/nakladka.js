@@ -68,7 +68,7 @@ export function utworzNakladke(kanwa) {
   const _poz = { x: 0, y: 0 };
   // plan celownika i celu (liczony przed rysunkiem — ich napisy mają pierwszeństwo)
   const _cw = { jest: false, x: 0, y: 0, R: 0, sc: 1, tagX: 0, tagY: 0, tagJest: false, tagKolor: '', poza: false };
-  const _cl = { naEkranie: false, x: 0, y: 0, r: 0, d: 0, wspolny: false, napX: 0, napY: 0, napJest: false, napTxt: '', napKolor: '', poza: false };
+  const _cl = { naEkranie: false, x: 0, y: 0, r: 0, d: 0, wspolny: false, napX: 0, napY: 0, napJest: false, napTxt: '', napKolor: '', napFs: 11, poza: false };
   const _napW = { bron: '', cel: null, nazwa: '', d: '', dz: NaN, poza: false, txt: '' };
   const _napT = { bron: '', poza: false, txt: '' };
   const _ro = { scale: 1, distance: NaN, tag: '', tagColor: '', cold: false, missiles: null };
@@ -229,8 +229,10 @@ export function utworzNakladke(kanwa) {
       // pod pierścieniem; przy kursorze na celu — także pod polem celownika
       let y = _p.y + r + 19;
       if (_cl.wspolny) y = Math.max(y, _cw.y + _cw.R + 10);
-      const q = umiesc(txt, _p.x, y, 'center', 11, 1, 4);
-      if (q) { _cl.napJest = true; _cl.napX = q.x; _cl.napY = q.y; _cl.napTxt = txt; }
+      // wspólny wiersz w skali celownika (jak dawny podpis broni), sam podpis celu — 11 px
+      const fs = _cl.wspolny ? Math.round(11 * _cw.sc) : 11;
+      const q = umiesc(txt, _p.x, y, 'center', fs, 1, 4);
+      if (q) { _cl.napJest = true; _cl.napX = q.x; _cl.napY = q.y; _cl.napTxt = txt; _cl.napFs = fs; }
     }
     // podpis broni nad celownikiem (bez wspólnego wiersza)
     if (_cw.jest && !_cl.wspolny && bron) {
@@ -249,7 +251,7 @@ export function utworzNakladke(kanwa) {
       drawTargetingLockRing(ctx, _cl.x, _cl.y, _cl.r, _cl.poza ? KOLOR_POZA : KOLOR_CELU, 1);
       N.stat.celNaEkranie = true;
       _celPx.x = _cl.x; _celPx.y = _cl.y; _celPx.r = _cl.r; _celPx.krawedz = false; N.stat.celPx = _celPx;
-      if (_cl.napJest) napis(_cl.napTxt, _cl.napX, _cl.napY, _cl.napKolor, 1, 'left', 11);
+      if (_cl.napJest) napis(_cl.napTxt, _cl.napX, _cl.napY, _cl.napKolor, 1, 'left', _cl.napFs);
       return;
     }
     // poza kadrem (albo za kamerą): grot przy krawędzi w stronę celu od środka kadru
