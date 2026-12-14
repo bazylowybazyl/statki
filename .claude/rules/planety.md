@@ -252,33 +252,42 @@ paths:
 - SONDA ZASŁONIĘCIA (wzorzec `PROBE_FS`): kernel compute(1) dopięty do JEDNEGO `renderer.compute(lista)` bloomu (bez
   passa renderu i celu), 64 próbki tarczy (do 0,78 promienia) w obrazie sceny PO rozwiązaniu MSAA, jasność wobec
   oczekiwanej (radiancja × pociemnienie brzegu), próg 0,2–0,55 — planeta, ring, kadłub przed tarczą (~1) wobec tarczy.
+  Od smug (2026-12-14) widoczność próbki = ZNACZNIK TARCZY w alfie (niżej), nie jasność; próbki do 0,97 promienia.
   Głębi nie czyta (cel MSAA — dług „mgła atmosfery za okrętem”, reguła `gra-3d`). Wynik w buforze storage vec4:
   widoczność wygładzona (τ = `sondaTau` 0,08 s — narasta i gaśnie płynnie), ŚRODEK widocznej części (blask ze skrawka
   wschodzącego zza limbu, promień skuteczny R · √widoczność — bez pierścienia nad zasłoniętym środkiem), zmierzona.
   Próbki poza kadrem pominięte, wszystkie poza kadrem — wartość poprzednia. Brzeg za płaszczyzną boczną albo daleko za
   kadrem — bez sondy.
+- ZNACZNIK TARCZY W ALFIE (nowa gra): tarcza nowego Słońca (nieprzezroczysta, własny `fragmentNode` — three wymusza
+  alfę 1 tylko w zwykłym potoku materiału) pisze w alfę celu sceny `ZNACZNIK_TARCZY` (−1024, `slonceWybory.js`);
+  wszystko nieprzezroczyste przed nią nadpisuje alfę swoją (1), addytywne (korona — alfa 0, dysze, pociski, atmosfera)
+  dokładają kilka jednostek (emitery są przezroczyste), zwykłe mieszanie daje część, MSAA — część piksela. Widoczna część
+  tarczy = clamp((1 − a) / (1 − znacznik)) (`widocznoscZAlfy`). Czytają ją sonda zasłonięcia, maska smug i `naDysku` blasku;
+  „uber” przywraca alfę 1 przed wyjściem (`zastosujBlaskSlonca`, poza gałęzią blasku). Bloom (rozmycia piszą alfę 1,
+  „uber” bierze max(rgb) bloomu) i kilwater (czyta tylko rgb) znacznika nie widzą. Nowy materiał rysowany po tarczy, który
+  pisze alfę bez mieszania, a ma być przezroczysty dla Słońca — przemyśl jego alfę (opaque = zasłania).
 - SMUGI („god rays”, `src/3d/slonce/smugiSlonca.js`; słowa użytkownika 2026-12-14: „patrzę na słońce, przed kamerą jest
   statek — chcę mieć piękne shafty”; domyślny widok to skala ×10 — mała tarcza ~18 px promienia): MASKA BIEGUNOWA wokół
   środka tarczy (`SMUGI_MASKA` 1024 kąty × 64 promienie, stały rozmiar — rozdzielczość idzie za tarczą), 3 kernele compute
-  na liście `extra` passa compute bloomu (po sondzie): (1) widoczność tarczy w (θ, ρ) z 2 odczytów sceny w PEŁNEJ
-  rozdzielczości (siatka NaN / Inf; jasność wobec tarczy z pociemnieniem brzegu, próg 0,12–0,4 i GÓRNY 1,7–2,6 — okna,
-  lampy, dysze jaśniejsze od tarczy to coś przed nią; punkt poza prawdziwą tarczą z KĄTA od kierunku Słońca przesunięty
-  w głąb; poza kadrem — widoczny), (2) suma narastająca po ρ w 4 kanałach (ostry, ±1,2° po kącie, szeroko ~7° z lewej
-  i z prawej), (3) stan: zasłonięta część pierścienia [0,6; 1] tarczy, wygładzona jak sonda. Promień od piksela do środka
-  przecina tarczę wzdłuż promienia o tym samym kącie, więc „uber” (gałąź blasku, za `uSila.z`) robi DWA odczyty: N =
-  widoczność odcinka promienia tuż przy pikselu — w tarczy [ρ − 0,12; ρ] (piksel zasłaniający sam siebie = ostra sylwetka),
-  poza nią pierścień [0,6; 1] — CIĄGŁE na brzegu tarczy (`SMUGI_ODCINEK`; nie ma osobnego członu „piksel w tarczy”, który
-  rysował zarys tarczy na zasłonach), miękkość po kącie rośnie z odległością. Poświata, drobne promienie i welon ×
-  (1 − ciemne · e^(−odl. od brzegu / zasięg klinów) · (1 − N)) — klin kończy się miękko w poświacie, nie pasem na
-  gwiazdach; zasłona `naTarczy` ze smugami bierze tylko jasność piksela (bez vis² — kadłub nie dostaje promieniowego
-  przejścia wokół zarysu tarczy). JASNE SNOPY: szczelina — widoczna, a zasłonięta z OBU stron (luki między nadbudówkami,
-  maszty; krawędź odsłoniętej części snopu nie daje) × daleki zanik (`ksztaltSmug`: mała tarcza ~1,2 pół wysokości kadru,
-  duża 0,4) + krótka poświata odsłoniętej części, × siła z zasłonięcia (0 bez zasłon — zwykły widok bez zmian; najmocniej
-  przy częściowym — wyłanianie). Siła `silaSmug` (poziom, wygaszenie za kadrem jak blask, gaśnie przy promieniu rzutu
-  0,55–1,3 pół wysokości — tarcza zalewa kadr). Przełącznik „Smugi Słońca: wyłączone / subtelne / mocne” (`slonceSmugi`, na
-  żywo, domyślnie mocne; wyłączone — kernele nie idą). Rozgrzewka `Core3D: smugi Słońca (compute)`. Podgląd narzędzi
-  `Core3D.smugiPodglad` = 1 (R zasłonięcie promienia, G widoczność, B szczeliny × 4) / 2 (jasność sceny wobec tarczy).
-  Bez flagi jednego świata nic z tego nie powstaje. Liczby i braki: `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
+  na liście `extra` passa compute bloomu (po sondzie): (1) widoczność tarczy w (θ, ρ) z 2 odczytów ZNACZNIKA w alfie sceny
+  w pełnej rozdzielczości (punkt poza prawdziwą tarczą z KĄTA od kierunku Słońca przesunięty w głąb; poza kadrem —
+  widoczny), (2) suma narastająca po ρ w 4 kanałach (ostry, ±1,6° po kącie, szeroko ~7° z lewej i z prawej), (3) stan:
+  zasłonięta część pierścienia [0,6; 1] tarczy, wygładzona jak sonda (po przerwie w smugach — bez wygładzania; NaN
+  odsiany). Promień od piksela do środka przecina tarczę wzdłuż promienia o tym samym kącie, więc „uber” robi DWA odczyty:
+  N = widoczność odcinka promienia tuż przy pikselu — w tarczy [ρ − 0,2; ρ] (piksel zasłaniający sam siebie = sylwetka),
+  poza nią pierścień [0,6; 1] — CIĄGŁE na brzegu tarczy (`SMUGI_ODCINEK`, lustro CPU `widocznoscOdcinkaCpu`; bez osobnego
+  członu „piksel w tarczy”, który rysował zarys tarczy na zasłonach). Smugi liczą się POZA bramką sondy (własna
+  widoczność z maski). Poświata, drobne promienie i welon × (1 − ciemne · e^(−odl. / zasięg klinów) · (1 − N))² — klin
+  kończy się miękko w poświacie, sylwetka prawie czarna; zasłona `naTarczy` ze smugami bierze tylko widoczność piksela.
+  JASNE SNOPY: szczelina — widoczna, a zasłonięta z OBU stron (luki między nadbudówkami, maszty; krawędź odsłoniętej części
+  snopu nie daje), brzeg ostry przy tarczy i miękki dalej, sufit pojedynczego snopu (szeroka szczelina nie robi „latarni”),
+  zanik `ksztaltSmug` (mała tarcza e-krotnie 0,65, duża 0,4 pół wysokości kadru), przy tarczy × N² piksela, × siła
+  z zasłonięcia (0 bez zasłon — zwykły widok bez zmian; najmocniej przy częściowym — wyłanianie). Siła `silaSmug`
+  (poziom, wygaszenie za kadrem jak blask, gaśnie przy promieniu rzutu 0,55–1,3 pół wysokości). Przełącznik „Smugi Słońca:
+  wyłączone / subtelne / mocne” (`slonceSmugi`, na żywo, domyślnie mocne; wyłączone — kernele nie idą). Rozgrzewka
+  `Core3D: smugi Słońca (compute)`. Podgląd narzędzi `Core3D.smugiPodglad` = 1 (R zasłonięcie promienia, G widoczność,
+  B szczeliny × 4) / 2 (widoczna część tarczy z alfy). Bez flagi jednego świata nic z tego nie powstaje. Liczby i braki:
+  `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
 - PRZEŁĄCZNIKI (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze): „Słońce: dawne / nowe”,
   „Blask Słońca: słaby / średni / mocny” i „Smugi Słońca: wyłączone / subtelne / mocne” (na żywo, panel F2) — wpisy `src/gra/slonce/przelaczniki.js`, rejestruje je moduł
   `src/gra/slonce/modul.js` (przed panelem w `MODULY_GRY`; zapisany wybór działa od pierwszej klatki), stan w
@@ -290,9 +299,7 @@ paths:
   i pierścień dawnego Słońca WSZYSTKICH żywych egzemplarzy (dawne jest ukryte od pierwszej klatki, a przełącznik „dawne”
   nie może kompilować w klatce); kernel sondy — `Core3D: sonda Słońca (compute)` przy poście (tylko przy fladze).
   Narzędzie liczy pipeline'y synchroniczne po przełączeniach nowe ↔ dawne i każdej sile blasku (ma być 0).
-- DŁUGI (przegląd 2026-12-14): sonda porównuje KOLOR — niezasłonięta duża tarcza daje widoczność < 1 (ciemne szczeliny
-  i plamy wpadają w próg), a jasne rzeczy przed tarczą (dysze, wybuchy, kilwater, limb atmosfery) liczą się jako tarcza;
-  przy promieniu tarczy < ~3 px blask może lekko pulsować przy ruchu kamery (próbki trafiają między piksele); przy
+- DŁUGI (przegląd 2026-12-14): (dług „sonda porównuje kolor” zdjęty znacznikiem tarczy w alfie) przy promieniu tarczy < ~3 px blask może lekko pulsować przy ruchu kamery (próbki trafiają między piksele); przy
   rozdzielczości dynamicznej granulacja i jasność małej tarczy lekko się zmieniają (próg w px i promień minimalny
   z rozmiaru bufora); zasługi w paczce wydania — reguła `electron-wydanie`.
 - Jak sprawdzić: `node --test tests/slonce.test.mjs`; zrzuty `node scripts/webgpu/gra-zrzuty.mjs --sceny slonce

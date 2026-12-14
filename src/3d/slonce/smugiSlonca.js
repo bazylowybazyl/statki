@@ -33,7 +33,7 @@ export const SMUGI_MASKA = Object.freeze({ katy: 1024, promienie: 64 });
 /** Odcinek promienia tarczy, z którego piksel bierze widoczność: w tarczy (część promienia) i poza nią (pierścień). */
 export const SMUGI_ODCINEK = Object.freeze({ wTarczy: 0.2, pozaTarcza: 0.4, przejscieOd: 1.0, przejscieDo: 1.6 });
 /** Rozmycie po kącie: kanał środkowy i szeroki — krok [°] i liczba próbek z każdej strony. */
-export const SMUGI_ROZMYCIE = Object.freeze({ srodkowy: [0.8, 2], szeroki: [1.0, 7] });
+export const SMUGI_ROZMYCIE = Object.freeze({ srodkowy: [0.6, 2], szeroki: [1.0, 7] });
 const DWA_PI = Math.PI * 2;
 
 function celSmug(nazwa) {
@@ -244,8 +244,9 @@ export function smugiWUber(B, p) {
     const N = mix(Nv.y, szeroki, smoothstep(0.15, 0.9, re));
     // PROMIENIE: szczelina — widoczna, a zasłonięta Z OBU STRON (luki między nadbudówkami, między wieżami); krawędź
     // odsłoniętej części tarczy (zasłonięta z jednej strony) snopu nie daje
-    // brzeg snopu: ostry tuż przy tarczy, dalej rozmyty po kącie (±1,6°) — snop mięknie z odległością
-    const Nd = mix(Nv.x, Nv.y, smoothstep(0.0, 0.12, re));
+    // brzeg snopu: ostry przy tarczy, dalej rozmyty po kącie (±1,2°) — snop mięknie z odległością (cienkie szczeliny
+    // zostają cienkimi promieniami; zbyt wczesne rozmycie gasiło je do ~1/4)
+    const Nd = mix(Nv.x, Nv.y, smoothstep(0.1, 0.6, re));
     const promienie = max(Nd.sub(max(Nv.z, Nv.w)), 0.0);
     const zas = clamp(S.stanRO.element(0).x, 0.0, 1.0);
     wynik.assign(vec4(N, zas, re, promienie));

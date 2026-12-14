@@ -1120,8 +1120,11 @@ try {
           // CZYSTY WIDOK: różnica wył. / mocne (piksele różne o > 2 na kanale; ma być 0 — bez zasłon smugi nic nie zmieniają)
           {
             const a = readPng(join(out, `${pref}-3-obok-wylaczone.png`)), b = readPng(join(out, `${pref}-3-obok-mocne.png`));
+            // środkowy pas kadru (x 25–75%, y bez 60 px góry i dołu): DOM po bokach (dziennik kokpitu, znaczniki, etykieta
+            // przycisku przełączników „· Smugi wyłączone”) różni się między zrzutami niezależnie od obrazu
             let n = 0, mx = 0;
-            for (let k = 0; k < a.data.length; k += 4) {
+            for (let y = 60; y < a.height - 60; y++) for (let x = Math.floor(a.width * 0.25); x < Math.floor(a.width * 0.75); x++) {
+              const k = (y * a.width + x) * 4;
               const dd = Math.max(Math.abs(a.data[k] - b.data[k]), Math.abs(a.data[k + 1] - b.data[k + 1]), Math.abs(a.data[k + 2] - b.data[k + 2]));
               if (dd > 2) n++; if (dd > mx) mx = dd;
             }
