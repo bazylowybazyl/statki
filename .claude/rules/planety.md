@@ -268,6 +268,11 @@ paths:
   i pierścień dawnego Słońca WSZYSTKICH żywych egzemplarzy (dawne jest ukryte od pierwszej klatki, a przełącznik „dawne”
   nie może kompilować w klatce); kernel sondy — `Core3D: sonda Słońca (compute)` przy poście (tylko przy fladze).
   Narzędzie liczy pipeline'y synchroniczne po przełączeniach nowe ↔ dawne i każdej sile blasku (ma być 0).
+- KOSZT (stan przyjęty przez sesję prowadzącą 2026-12-14): Słońce w kadrze z Ziemi przy 5120 × 1440 +0,36 ms GPU wobec dawnego
+  (blask ~0,12, tarcza i korona ~0,24; cel ~0,3 ms — przekroczony, przyjęty), poza kadrem bez różnicy; tabela z kwartylami:
+  `docs/nowa-gra/SLONCE-2026-12-14.md`, „Runda 2”. Korona zostaje z 3 oktawami strug i promieni (decyzja: nie tniemy
+  wyglądu dla ~0,06 ms). DŹWIGNIA NA PÓŹNIEJ: korona w połowie rozdzielczości (kwadrat korony do własnego celu ½ × ½
+  i złożenie — dziś nie zrobione).
 - DŁUGI (przegląd 2026-12-14): sonda porównuje KOLOR — niezasłonięta duża tarcza daje widoczność < 1 (ciemne szczeliny
   i plamy wpadają w próg), a jasne rzeczy przed tarczą (dysze, wybuchy, kilwater, limb atmosfery) liczą się jako tarcza;
   przy promieniu tarczy < ~3 px blask może lekko pulsować przy ruchu kamery (próbki trafiają między piksele); przy
