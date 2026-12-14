@@ -78,3 +78,20 @@ W grze (scena `kadrWalki`, runda 2; kod 0 w obu rozmiarach, 0 błędów konsoli,
 
 Odwrót AI (punkt 8 przeglądu) — w grze niesprawdzony: tarcze i scena `aiOdwrot` nie są jeszcze w `main` tej gałęzi; w kodzie
 wróg w trybie „odwrót” trzyma walkę do 2,0 × zasięg (test w Node).
+
+## Po scaleniu z kierowaniem ognia, tarczami i odwrotem AI (`main` cb7a45d7)
+
+Przebieg `--sceny start,kadrWalki,kierowanie,kadrOdwrot,aiOdwrot` (1600 × 900; 0 błędów konsoli, 0 pipeline'ów synchronicznych;
+kod 1 tylko z dawnego progu „zmiana zoomu na klatkę” w skoku z walki — poprawiony, niżej):
+
+- CEL WSKAZANY: neutralna kukła frachtowca wskazana (`walka.wskaz`) 7 tys. j. od gracza — walka kadru, człon −0,43, frachtowiec
+  w kadrze; 40 tys. j. (na liście celów, w progu wskazania 86 tys. j.) — walka kadru zgasła, zoom 0,1875 = zoom gracza.
+- SKOK Z WALKI (warp ruszył): pierwsza próbka blokady 0,1284 → 0,1266 (0,014 w log — złożenie członu bez skoku); dalej
+  oddalenie ładowania napędu 0,127 → 0,066 w 0,8 s (największa zmiana na próbkę 0,076 — to ruch napędu, nie kadru), po kopie
+  +0,03 (impuls napędu); zoom kamery ani razu ponad zoom sprzed skoku; po przerwaniu i końcu walki 0,1875.
+- ODWRÓT AI (`kadrOdwrot`, kamera nietknięta, próbki 4 Hz): odwrót po 4,2 s ostrzału, wróg najdalej 15,4 tys. j., powrót do
+  walki po 34,5 s. Walka kadru przerwana 0 razy; zoom idzie za odległością — podejście (log −0,66 → −0,50), odwrót (−0,38 →
+  −1,00, zoom 0,128 → 0,069), postój na najdalszym (19–31 s, histereza przybliżenia), powrót (−1,00 → −0,64); 2 zawrócenia
+  kierunku = podejście → odwrót → powrót wroga, bez pompowania. Scena `aiOdwrot` (sesji tarcz) w tym przebiegu: wyjście poza
+  zasięg dział gracza po 9,2 s, najdalej 15,4 tys. j., powrót przy tarczy 71% po 22,5 s, znów w walce po 31,9 s, 1 zmiana trybu.
+- `kierowanie`: automat 96 strzałów / 94 trafienia wroga, cele wskazane, salwa w 2 cele — bez uwag.
