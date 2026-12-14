@@ -87,6 +87,9 @@ self.onmessage = (ev) => {
       self.postMessage({ typ: 'stan', id: m.id, wymus: !!m.wymus, kroki, paczka }, transfer);
     } else if (m.typ === 'rozkaz') {
       const f = ROZKAZY[m.nazwa];
+      // zdarzenia walki od nowa: pakiet wyniku niesie tylko zdarzenia TEGO rozkazu (strzał testowy, pole), nie powtórkę
+      // zdarzeń ostatniego kroku — strona dostałaby je drugi raz (iskry, trafienia pola, efekty broni)
+      if (sc.walka) sc.walka.zerujZdarzenia();
       const wynik = f ? f(...(m.args || [])) : null;
       // stan po rozkazie (ramy i ciała — taran przestawia okręt; reszta zbiorczo, po resecie w całości)
       const krok = zbierzKrok(sc, 0);

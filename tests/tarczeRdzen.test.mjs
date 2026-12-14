@@ -204,6 +204,17 @@ test('wrak nie ma tarczy; rdzeń bez rozkazu — bez pól (przebieg jak przed ta
   await pocisk(sc2, [p2.x, p2.y, p2.z + 1500], [0, 0, -3000]);
   const r2 = lec(sc2);
   assert.equal(r2.pole.length, 0); assert.equal(r2.kadlub.length, 1);
+  assert.equal(sc2.kukly[0].tarcza, undefined, 'bez rozkazu `tarcze` rdzeń nie buduje tarczy ani kształtu');
+  // rozkazy automatu i AI (kierowanie ogniem, mózg z odwrotem) też pól nie budują; włączenie tarcz — dopiero wtedy
+  const sc3 = await scena('atlas', ['bellator']);
+  const atl = sc3.gracz, bel = sc3.kukly[0];
+  sc3.ai.rozkaz('wszystkie', true);
+  sc3.walka.autoGrup(atl.id, 0b11); sc3.walka.celeWskazane(atl.id, [bel.id]); sc3.walka.salwaRakiet(atl.id);
+  for (let i = 0; i < 60; i++) sc3.krok();
+  assert.equal(atl.tarcza, undefined); assert.equal(bel.tarcza, undefined);
+  assert.equal(sc3.walka.nTarcz, 0);
+  sc3.ustawTarcze(true); sc3.krok();
+  assert.ok(atl.tarcza && bel.tarcza, 'po rozkazie `tarcze` — tarcze okrętów z tarczą');
 });
 
 test('przebicie: skupiony ostrzał robi dziurę, pocisk w dziurze trafia kadłub, dziura zamyka się po ostygnięciu', BEZ, async () => {
@@ -299,4 +310,93 @@ test('bez alokacji: krok tarczy (stygnięcie, przebicie) i test odcinka pocisku 
   seg[0] = c[0]; seg[1] = c[1]; seg[2] = c[2] + 900; seg[3] = c[0]; seg[4] = c[1]; seg[5] = c[2];
   assert.ok(wejscieOdcinkaT(K, seg));
   assert.equal(seg[6], wejscieOdcinka(K, c[0], c[1], c[2] + 900, c[0], c[1], c[2]));
+});
+
+test('długi odcinek po skosie nie przechodzi przez pole: marsz w krokach ≤ 0,4 × odstęp długości ŚWIATA (wzorzec gęsty 3 j.)', BEZ, async (t) => {
+  const { ksztaltTarczy, wejscieOdcinkaT, wewnatrz, punktPowierzchni, normalnaPola } = await import('../src/okrety-szkielet/tarcze/ksztalt.js');
+  const { prng } = await import('../src/okrety-szkielet/stale.js');
+  const seg = new Float64Array(7), P = [0, 0, 0], N = [0, 0, 0], wyniki = {};
+  for (const k of ['atlas', 'bellator', 'iron-skull']) {
+    const K = ksztaltTarczy(await daneModelu(k)), los = prng(77);
+    let sprawdzone = 0, zgubione = 0, przesuniete = 0;
+    for (let i = 0; i < 20000; i++) {
+      // ODCINEK MUSKAJĄCY wzdłuż DŁUGIEJ osi (tam krok w przestrzeni ścieśnionej był najdłuższy): przez punkt tuż pod
+      // powierzchnią pola (0–0,25 × odstęp w głąb), długi (1,5–3 tys. j. — krok pocisku ×4 i cięciwa obwiedni Atlasa)
+      punktPowierzchni(K, los() * 2 - 1, los() * 2 - 1, los() * 2 - 1, P);
+      normalnaPola(K, P[0], P[1], P[2], N);
+      const g = los() * 0.25 * K.odstep;
+      const px = P[0] - N[0] * g, py = P[1] - N[1] * g, pz = P[2] - N[2] * g;
+      const vx = los() < 0.5 ? -1 : 1, vy = (los() * 2 - 1) * 0.4, vz = (los() * 2 - 1) * 0.4;
+      const vl = Math.sqrt(vx * vx + vy * vy + vz * vz);
+      const L = 1500 + los() * 1500, f = los();
+      const ax = px - vx / vl * L * f, ay = py - vy / vl * L * f, az = pz - vz / vl * L * f;
+      const bx = ax + vx / vl * L, by = ay + vy / vl * L, bz = az + vz / vl * L;
+      if (wewnatrz(K, ax, ay, az)) continue;
+      // wzorzec: krok 3 j. — pierwsze wejście i długość cięciwy w polu od niego (cięciwa ≥ 0,42 × odstęp ≥ 12 j.)
+      const n = Math.ceil(L / 3);
+      let wej = -1, dl = 0;
+      for (let j = 1; j <= n; j++) {
+        const u = j / n, w = wewnatrz(K, ax + (bx - ax) * u, ay + (by - ay) * u, az + (bz - az) * u);
+        if (wej < 0) { if (w) wej = u; } else if (w) dl += L / n; else break;
+      }
+      if (wej < 0 || dl < 0.42 * K.odstep) continue;
+      sprawdzone++;
+      seg[0] = ax; seg[1] = ay; seg[2] = az; seg[3] = bx; seg[4] = by; seg[5] = bz;
+      if (!wejscieOdcinkaT(K, seg)) zgubione++;
+      else if ((seg[6] - wej) * L > 3.5) przesuniete++;   // wcześniej niż wzorzec — wzorzec minął drzazgę pola
+    }
+    wyniki[k] = { odstep: +K.odstep.toFixed(1), sprawdzone, zgubione, przesuniete };
+  }
+  t.diagnostic(JSON.stringify(wyniki));
+  for (const [k, w] of Object.entries(wyniki)) {
+    assert.ok(w.sprawdzone > 300, `${k}: za mało odcinków przez pole (${w.sprawdzone})`);
+    assert.equal(w.zgubione, 0, `${k}: odcinki przez pole bez wejścia ${JSON.stringify(w)}`);
+    assert.equal(w.przesuniete, 0, `${k}: wejście nie w pierwszym przecięciu ${JSON.stringify(w)}`);
+  }
+});
+
+test('kanał workera: zdarzenia pola po rozkazie z wynikiem idą do strony RAZ (bez powtórki zdarzeń ostatniego kroku)', BEZ, async () => {
+  const { ScenaSzkieletu, daneModelu: dm } = await import('../src/okrety-szkielet/scena.js');
+  const { FizykaZdalna } = await import('../src/okrety-szkielet/fizykaZdalna.js');
+  const { MODELE_SZKIELETU, plikiModelu } = await import('../src/okrety-szkielet/modele.js');
+  const { parsujGlb } = await import('../src/okrety-szkielet/obraz/glb.js');
+  const surowe = {};
+  for (const k of ['atlas', 'bellator']) {
+    const p = plikiModelu(k), f = (u) => '.' + u, b = readFileSync(f(p.glb)), js = (u) => JSON.parse(readFileSync(f(u), 'utf8'));
+    surowe[k] = { sj: js(p.szkielet), pj: js(p.plyty), ab: b.buffer.slice(b.byteOffset, b.byteOffset + b.length),
+      meta: { uklad: MODELE_SZKIELETU[k].uklad, klucz: k, rzadki: { sj: js(p.rzadki.szkielet), pj: js(p.rzadki.plyty) } } };
+  }
+  const modele = Object.fromEntries(Object.entries(surowe).map(([k, r]) => [k, dm(r.sj, r.pj, parsujGlb(r.ab), r.meta)]));
+  // worker w tym samym procesie (wzór: tests/walkaZasiegi.test.mjs) — wiadomości przez structuredClone, asynchronicznie
+  const strona = { onmessage: null };
+  if (!globalThis.self?.onmessage) { globalThis.self = {}; await import('../src/okrety-szkielet/fizyka.worker.js'); }
+  const Wk = globalThis.self;
+  Wk.postMessage = (m, tr) => { const c = structuredClone(m, { transfer: tr }); setTimeout(() => strona.onmessage?.({ data: c }), 0); };
+  const fw = { postMessage: (m) => { const c = structuredClone(m); setTimeout(() => Wk.onmessage({ data: c }), 0); }, set onmessage(f) { strona.onmessage = f; }, set onerror(f) { } };
+  const opc = { gracz: 'atlas', kukly: ['bellator'], trybKukiel: 'dzialajace', masy: 'gra', zgniot: 'wgryzanie', szkielet: 'rzadki' };
+  const lustro = new ScenaSzkieletu(modele, { ...opc, lustro: true }), wzor = new ScenaSzkieletu(modele, opc);
+  // strona liczy zdarzenia pola z każdego NOWEGO pakietu (jak obraz tarcz: tożsamość `walka.zd`)
+  const widziane = new Set();
+  let zdarzenia = 0;
+  const licz = () => { const zd = lustro.walka.zd; if (zd && !widziane.has(zd)) { widziane.add(zd); zdarzenia += zd.nTarcz; } };
+  const bledy = [];
+  const z = new FizykaZdalna(fw, lustro, { blad: (t) => bledy.push(t), poKroku: licz, poWyniku: licz,
+    przedWynikiem: (n, m) => { if (n === 'reset') lustro.reset(m.args[0]); } });
+  z.init(surowe, opc, {});
+  const wej = {};
+  z.wKrokach('tarcze', true); wzor.ustawTarcze(true);
+  await z.krokiTeraz(60, wej); for (let i = 0; i < 60; i++) wzor.krok();
+  assert.ok(lustro.kukly[0].tarcza && lustro.kukly[0].tarcza.blokuje(), 'pole Bellatora po rozruchu (lustro)');
+  const p = wzor.kukly[0].model.bodies[0].pos;
+  // dwa strzały testowe z góry w pole (rozkazy z wynikiem jeden po drugim, bez kroku), rozkaz bez zdarzeń, kroki
+  for (let s = 0; s < 2; s++) {
+    const w = await z.rozkaz('strzelSwiat', 'lekka', p.x, p.y, p.z + 1500, 0, 0, -1);
+    const ww = wzor.strzelSwiat('lekka', p.x, p.y, p.z + 1500, 0, 0, -1);
+    assert.equal(w.trafienie, false, 'strzał w workerze staje na polu (nie w kadłubie)'); assert.equal(ww.tarcza, true);
+  }
+  await z.rozkaz('tryb', 'okret');
+  await z.krokiTeraz(5, wej); for (let i = 0; i < 5; i++) wzor.krok();
+  assert.deepEqual(bledy, []);
+  assert.equal(wzor.walka.licz.trafieniaTarcz, 2);
+  assert.equal(zdarzenia, 2, 'strona dostała każde zdarzenie pola raz');
 });
