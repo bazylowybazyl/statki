@@ -66,3 +66,15 @@ skrypt pomiaru jak test `granica oddalenia: środek kadru bez skoku…`):
 Cel krążący 23,5 ± 0,8 tys. j. na wschodzie (1920 × 1080): środek stoi (728 px; przed poprawką 441–694 px w rytmie celu); przy
 samej granicy (25 ± 0,8 tys. j.) 711–728 px. Granica na wschodzie ~24,6 tys. j. (było ~23,3) — przesunięcie środka jest teraz
 przycinane, nie odrzucane.
+
+W grze (scena `kadrWalki`, runda 2; kod 0 w obu rozmiarach, 0 błędów konsoli, 0 pipeline'ów synchronicznych):
+
+| krok | 1600 × 900 | 2560 × 720 (32:9) |
+|---|---|---|
+| przejście celu przez granicę (krok 250 j., namiar, na zachód) | 20,4–27,6 tys. j.: największy skok środka 3 px | 40,9–55,1 tys. j.: 3 px |
+| kółko w walce | 0,1336 → 0,1634 (2 klatki) → 0,1779 (0,4 s) → 0,1782 (3 s); zoom gracza 0,1875 nietknięty; po walce 0,18749 = sprzed walki | 0,1064 → 0,1283 → 0,1416 → 0,1418; zoom gracza 0,15; po walce 0,15 |
+| skok z walki (przy Ziemi skok nie rusza — hipercruise; blokada 226 / 130 klatek) | człon −0,379; zoom kamery 0,1284 → nigdy wyżej, najniżej 0,0731 (oddalenie napędu), największa zmiana na klatkę 0,011 (log); po przerwaniu i końcu walki 0,18749 = sprzed walki | człon −0,384; 0,1022 → nigdy wyżej, najniżej 0,0578, 0,018 na klatkę; po — 0,15 |
+| koniec walki | zoom rusza po 3,5 s, zoom gracza po 10,1 s | 3,4 s / 9,9 s |
+
+Odwrót AI (punkt 8 przeglądu) — w grze niesprawdzony: tarcze i scena `aiOdwrot` nie są jeszcze w `main` tej gałęzi; w kodzie
+wróg w trybie „odwrót” trzyma walkę do 2,0 × zasięg (test w Node).
