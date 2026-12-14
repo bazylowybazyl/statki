@@ -95,3 +95,9 @@ kod 1 tylko z dawnego progu „zmiana zoomu na klatkę” w skoku z walki — po
   kierunku = podejście → odwrót → powrót wroga, bez pompowania. Scena `aiOdwrot` (sesji tarcz) w tym przebiegu: wyjście poza
   zasięg dział gracza po 9,2 s, najdalej 15,4 tys. j., powrót przy tarczy 71% po 22,5 s, znów w walce po 31,9 s, 1 zmiana trybu.
 - `kierowanie`: automat 96 strzałów / 94 trafienia wroga, cele wskazane, salwa w 2 cele — bez uwag.
+
+Powtórka `kadrWalki` po poprawce pomiaru (kod 0 w obu; 0 błędów, 0 pipeline'ów synchronicznych): skok z walki ruszył jako warp;
+złożenie członu 0,0051 (1600 × 900) i 0,0023 (32:9) w log; największa zmiana na próbkę 0,035 / 0,062 — w ładowaniu warpa
+(oddalenie napędu); zoom kamery najwyżej 0,1277 / 0,1020 przy starcie 0,1284 / 0,1022 (bez przybliżania); po przerwaniu
+i walce — zoom sprzed walki. Cel wskazany 7 tys. j. w kadrze (człon −0,43), 40 tys. j. — kadr wraca; kółko, granica (skok
+środka 3 px), powrót po walce — jak wyżej.
