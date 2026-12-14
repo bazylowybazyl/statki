@@ -258,6 +258,15 @@ async function probkiKroku(ms) {
   return { n: P.length, krokMs: sr('krok'), krokMaxMs: mx('krok'), aiMs: sr('ai'), aiMaxMs: mx('ai'), fps: sr('fps'), cpuMs: sr('cpu') };
 }
 const wrogowieAi = async () => (await json(`${HAK}.ai.stan()`)).filter((o) => o.ai && o.strona === 'piraci');
+/**
+ * Punkt celu na Bellatorze DALEKO od reaktora (dziób; kadłub x −287…+299, komora x 14, z 25, r 26 — `RDZENIE_MODELI`). Sceny,
+ * które mają mierzyć ŻYWEGO wroga (odwrót AI, kadr odwrotu), nie celują w [40, 0, 10] — to brzeg komory: Yamato przez pokład
+ * zabija rdzeń po ~3 trafieniach (wnętrzności, `docs/nowa-gra/WNETRZNOSCI-2026-12-14.md`).
+ */
+const DZIOB_BELLATORA = '[200, 0, 10]';
+/** Wnętrzności okrętu `id` (rdzeń, silniki, wrak) — krótki napis do logu scen (sceny AI i odwrotu pod wnętrznościami). */
+const stanWnetrz = async (id) => { const q = (await json(`${HAK}.wnetrznosci?.stan?.() ?? []`)).find((o) => o.id === id); if (!q) return null;
+  return { zyje: !q.zniszczony && q.dzialajacy, wrak: q.wrakPowod, rdzen: q.rdzen, silniki: `${q.silnikiZywe}/${q.silniki}`, ciag: q.ciag }; };
 /** Czeka (czas rzeczywisty), aż okręt `id` będzie w walce bliżej niż `odl` j. → { t, stan }. */
 async function czekajNaWalke(id, odl = 3800, limitMs = 40000) {
   const t0 = Date.now();
@@ -483,12 +492,13 @@ async function scenaKadrOdwrot() {
   };
   const t0 = Date.now();
   // ostrzał: salwa do zdjęcia tarczy, ogień do wejścia w odwrót
-  await json(`${HAK}.walka.celuj({ okret: ${idW}, lokalny: [40, 0, 10] })`);
+  await json(`${HAK}.walka.celuj({ okret: ${idW}, lokalny: ${DZIOB_BELLATORA} })`);
   await json(`${HAK}.ai.ogienGracza([1, 2, 3], true)`);
-  while (Date.now() - t0 < 30000 && (await ai())?.tryb !== 'odwrót') { await czekaj(250); await probka(t0, 'ostrzał'); }
+  while (Date.now() - t0 < 30000 && (await ai())?.tryb !== 'odwrót' && (await ai())?.dzialajacy) { await czekaj(250); await probka(t0, 'ostrzał'); }
   await json(`${HAK}.ai.ogienGracza([1, 2, 3], false)`); await json(`${HAK}.walka.ogien(false)`); await json(`${HAK}.walka.celuj(null)`);
   wyn.odwrotPoS = +((Date.now() - t0) / 1000).toFixed(1);
   if ((await ai())?.tryb !== 'odwrót') { console.log('KADR-ODWRÓT: wróg nie wszedł w odwrót'); kod = 1; }
+  wyn.wrogPrzyOdwrocie = await stanWnetrz(idW);
   // odwrót i powrót: próbki do powrotu do walki (≤ 1,3 × dystans przed) + 5 s
   let maks = 0, tPowrot = null, zrzutDaleko = false;
   while (Date.now() - t0 < 120000) {
@@ -496,6 +506,7 @@ async function scenaKadrOdwrot() {
     const p = probki[probki.length - 1];
     if (p.odl > maks) maks = p.odl;
     if (!zrzutDaleko && p.tryb === 'odwrót' && maks > 9000 && p.odl < maks - 300) { zrzutDaleko = true; await zrzut('39-kadr-odwrot-najdalej'); }
+    if (p.tryb === 'wrak' || !(await ai())?.dzialajacy) { console.log(`KADR-ODWRÓT: wróg zginął w ${p.t} s (${JSON.stringify(await stanWnetrz(idW))})`); kod = 1; break; }
     if (tPowrot === null && p.tryb !== 'odwrót' && p.odl > 0 && p.odl < (w.stan?.odl || 6000) * 1.3) tPowrot = p.t;
     if (tPowrot !== null && p.t - tPowrot > 5) break;
   }
@@ -512,6 +523,8 @@ async function scenaKadrOdwrot() {
   const zoomy = probki.map((p) => p.zoom);
   wyn.liczby = { probek: probki.length, najdalejWroga: maks, powrotS: tPowrot, przerwyWalki: przerwy, zawroceniaZoomu: zaw, zoomMin: Math.min(...zoomy), zoomMax: Math.max(...zoomy), logMin: Math.min(...probki.map((p) => p.log)) };
   wyn.przebieg = probki.filter((_, i) => i % 4 === 0);
+  wyn.wrogNaKoniec = await stanWnetrz(idW);
+  console.log(`kadrOdwrot: wnętrzności wroga przy odwrocie ${JSON.stringify(wyn.wrogPrzyOdwrocie)}, na koniec ${JSON.stringify(wyn.wrogNaKoniec)}`);
   console.log(`kadrOdwrot: odwrót po ${wyn.odwrotPoS} s; wróg najdalej ${maks} j., powrót do walki po ${tPowrot} s; walka kadru przerwana ${przerwy}×, zawróceń kierunku zoomu ${zaw}, zoom ${wyn.liczby.zoomMin}–${wyn.liczby.zoomMax}`);
   console.log(`kadrOdwrot przebieg (t s · odl · tryb · log · walka): ${wyn.przebieg.map((p) => `${p.t}·${p.odl}·${p.tryb}·${p.log}·${p.walka ? 'W' : '-'}`).join(' | ')}`);
   if (tPowrot === null) { console.log('KADR-ODWRÓT: wróg nie wrócił'); kod = 1; }
@@ -719,14 +732,15 @@ async function scenaOdwrot() {
   const tarczaW = async () => (await json(`${T}.stan()`)).okrety.find((o) => o.id === idW);
   wyn.przed = { ai: await ai(), tarcza: await tarczaW(), zasiegGracza };
   // salwa gracza do zdjęcia tarczy (bateria + rakiety), potem gracz przerywa ogień
-  await json(`${HAK}.walka.celuj({ okret: ${idW}, lokalny: [40, 0, 10] })`); await czekaj(2500);
+  await json(`${HAK}.walka.celuj({ okret: ${idW}, lokalny: ${DZIOB_BELLATORA} })`); await czekaj(2500);
   await json(`${HAK}.ai.ogienGracza([1, 2, 3], true)`);
   let t0 = Date.now(), st = await tarczaW();
-  while (Date.now() - t0 < 30000 && (await ai()).tryb !== 'odwrót') await czekaj(200);
+  while (Date.now() - t0 < 30000 && (await ai()).tryb !== 'odwrót' && (await ai()).dzialajacy) await czekaj(200);
   await json(`${HAK}.ai.ogienGracza([1, 2, 3], false)`); await json(`${HAK}.walka.ogien(false)`); await json(`${HAK}.walka.celuj(null)`);
   st = await tarczaW();
   const a0 = await ai();
   wyn.odejscie = { poOgniuS: +((Date.now() - t0) / 1000).toFixed(1), tryb: a0.tryb, tarczaProc: Math.round(st.val / st.max * 100), odl: a0.odl };
+  wyn.wrogPrzyOdwrocie = await stanWnetrz(idW);
   if (a0.tryb !== 'odwrót') { console.log(`ODWRÓT: wróg nie odchodzi (${JSON.stringify(wyn.odejscie)})`); kod = 1; }
   await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.08 })`); await klatki(4);
@@ -738,7 +752,7 @@ async function scenaOdwrot() {
   while (Date.now() - t0 < 90000) {
     await czekaj(300);
     const a = await ai(), t = (Date.now() - t0) / 1000;
-    if (!a || !a.dzialajacy) break;
+    if (!a || !a.dzialajacy) { wyn.smiercW = { t, wn: await stanWnetrz(idW) }; console.log(`ODWRÓT: wróg zginął w odwrocie po ${t.toFixed(1)} s (${JSON.stringify(wyn.smiercW.wn)})`); kod = 1; break; }
     if (a.tryb !== ost) { zmian++; ost = a.tryb; }
     maks = Math.max(maks, a.odl);
     if (tPoza === null && a.odl > zasiegGracza) tPoza = t;
@@ -760,12 +774,60 @@ async function scenaOdwrot() {
   await zrzut('38d-powrot-40');
   await json(`${HAK}.ustaw({ pauza: false })`);
   wyn.cykl = { zasiegGracza, wyjscieZZasieguS: tPoza, najdalej: maks, powrotS: tPowrot, tarczaPrzyPowrocieProc: tarczaPowrot, znowWWalceS: tWalka, zmianTrybu: zmian };
+  wyn.wrogNaKoniec = await stanWnetrz(idW);
+  console.log(`aiOdwrot: wnętrzności wroga przy odwrocie ${JSON.stringify(wyn.wrogPrzyOdwrocie)}, na koniec ${JSON.stringify(wyn.wrogNaKoniec)}`);
   console.log(`aiOdwrot: przed ${JSON.stringify(wyn.przed.ai)}; odejście ${JSON.stringify(wyn.odejscie)}; cykl ${JSON.stringify(wyn.cykl)}`);
   if (tPoza === null) { console.log('ODWRÓT: wróg nie wyszedł poza zasięg dział gracza'); kod = 1; }
   if (tPowrot === null || tWalka === null) { console.log('ODWRÓT: wróg nie wrócił do walki'); kod = 1; }
   if (zmian > 4) { console.log(`ODWRÓT: pętla trybów na progu (${zmian})`); kod = 1; }
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
   await json(`${HAK}.walka.ustawNastawy({ zasiegDzial: 2, zasiegRakiet: 1.5 })`);
+  return wyn;
+}
+
+/**
+ * ODWRÓT POD CIĄGŁYM OGNIEM (`--sceny odwrotProby [--proby 10]`; pomiar balansu „odwrót AI × wnętrzności”, poza zwykłym
+ * przejściem scen): na każdy rodzaj ognia gracza N prób od resetu — tarcze wł., zasięgi domyślne, wrogi Bellator z AI 9 tys. j.;
+ * „tempesty” — sam automat grupy 1 (wybiera cele sam), „yamato” — bateria (grupa 2 w RĘCE) w środek kadłuba [0, 0, 20]
+ * (jak klik gracza). Gracz strzela BEZ PRZERWY do końca próby: wróg wyszedł żywy poza zasięg dział gracza (odwrót udany),
+ * zginął (chwila, tryb przed śmiercią, powód, wnętrzności) albo minęło 60 s. Liczby: ile prób z odwrotem, ile udanych.
+ */
+async function scenaOdwrotProby() {
+  const T = `${HAK}.tarcze`, N = Math.max(1, Number(args.proby) || 10), wyn = { proby: {} };
+  for (const rodzaj of ['tempesty', 'yamato']) {
+    const P = [];
+    for (let i = 0; i < N; i++) {
+      await json(`${HAK}.reset()`); await czekaj(600);
+      await json(`${T}.ustaw(true)`);
+      await json(`${HAK}.walka.ustawAuto?.(1, ${rodzaj === 'tempesty'}) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
+      await czekaj(1200);
+      const idW = await json(`${HAK}.ai.dodaj('bellator', { odl: 9000 })`);
+      const w = await czekajNaWalke(idW, 8000, 40000);
+      const zasieg = Math.max(...(await json(`${HAK}.walka.grupy()`)).filter((g) => g.grupa === 1 || g.grupa === 2).map((g) => g.zasieg));
+      const ai = async () => (await json(`${HAK}.ai.stan()`)).find((o) => o.id === idW);
+      if (rodzaj === 'yamato') { await json(`${HAK}.walka.celuj({ okret: ${idW}, lokalny: [0, 0, 20] })`); await czekaj(1500); await json(`${HAK}.ai.ogienGracza([2], true)`); }
+      const t0 = Date.now(); let tOdwrot = null, wynik = 'czas', tKon = null, ostTryb = null, maks = 0, wn = null;
+      while (Date.now() - t0 < 60000) {
+        await czekaj(250);
+        const a = await ai(), t = +((Date.now() - t0) / 1000).toFixed(1);
+        if (!a || !a.dzialajacy || a.tryb === 'wrak') { wynik = 'zginal'; tKon = t; wn = await stanWnetrz(idW); break; }
+        ostTryb = a.tryb; maks = Math.max(maks, a.odl);
+        if (tOdwrot === null && a.tryb === 'odwrót') tOdwrot = t;
+        if (tOdwrot !== null && a.odl > zasieg) { wynik = 'odszedl'; tKon = t; wn = await stanWnetrz(idW); break; }
+      }
+      await json(`${HAK}.ai.ogienGracza([1, 2, 3], false)`); await json(`${HAK}.walka.ogien(false)`); await json(`${HAK}.walka.celuj(null)`);
+      if (!wn) wn = await stanWnetrz(idW);
+      const p = { wynik, walkaPoS: w.t, odwrotS: tOdwrot, koniecS: tKon, trybPrzedKoncem: ostTryb, najdalej: Math.round(maks), zasiegGracza: zasieg, wn };
+      P.push(p);
+      console.log(`odwrotProby ${rodzaj} ${i + 1}/${N}: ${JSON.stringify(p)}`);
+    }
+    const zOdwrotem = P.filter((p) => p.odwrotS !== null).length, odeszlo = P.filter((p) => p.wynik === 'odszedl').length, zginelo = P.filter((p) => p.wynik === 'zginal');
+    wyn.proby[rodzaj] = { prob: N, zOdwrotem, odeszlo, zginelo: zginelo.length, zginelo_wOdwrocie: zginelo.filter((p) => p.odwrotS !== null).length,
+      powody: zginelo.map((p) => p.wn?.wrak ?? '?'), sekundyDoSmierci: zginelo.map((p) => p.koniecS), lista: P };
+    console.log(`odwrotProby ${rodzaj}: z ${N} prób — wejście w odwrót ${zOdwrotem}, odejście żywy poza zasięg ${odeszlo}, śmierć ${zginelo.length} (w odwrocie ${wyn.proby[rodzaj].zginelo_wOdwrocie}); powody ${JSON.stringify(wyn.proby[rodzaj].powody)}`);
+  }
+  await json(`${HAK}.walka.ustawAuto?.(1, true) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);   // domyślne AUTO_DOMYSLNIE
+  if (args.tarcze !== 'wl') await json(`${T}.ustaw(false)`);
   return wyn;
 }
 
@@ -810,16 +872,35 @@ async function scenaAi(sc) {
     await czekaj(10000);
     await json(`${HAK}.ai.ogienGracza([1, 2, 3], false)`); await json(`${HAK}.walka.ogien(false)`); await json(`${HAK}.walka.celuj(null)`);
     wynik.ogienGracza = { odl: (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id).odl, plytyWrogaPrzed: pw0, plytyWrogaPo: await plytyWroga() };
+    // WNĘTRZNOŚCI (domyślnie wł.): po 10 s ognia wszystkich grup wróg bywa wrakiem (rdzeń, rozpad) albo bez silników — stan do
+    // logu; dystans przy przełączniku zasięgu mierzy się na ŻYWYM i SPRAWNYM wrogu (świeży z F3, gdy pierwszy nie nadaje się)
+    const wnStan = async (id) => (await json(`${HAK}.wnetrznosci?.stan?.() ?? []`)).find((q) => q.id === id) || null;
+    const s1 = await wnStan(w.id);
+    wynik.wrogPoOstrzale = s1 ? { zyje: !s1.zniszczony && s1.dzialajacy, wrak: s1.wrakPowod, rdzen: s1.rdzen, silniki: `${s1.silnikiZywe}/${s1.silniki}`, ciag: s1.ciag } : null;
+    console.log(`aiPojedynek: wróg po 10 s ostrzału — ${s1 ? (s1.zniszczony || !s1.dzialajacy ? `WRAK (${s1.wrakPowod})` : 'żyje') : '?'}, rdzeń ${s1?.rdzen ?? '?'}, silniki ${s1 ? `${s1.silnikiZywe}/${s1.silniki}` : '?'} (ciąg ${s1?.ciag ?? '?'}), płyty oderwane ${wynik.ogienGracza.plytyWrogaPo}`);
+    let wz = w;
+    if (!s1 || s1.zniszczony || !s1.dzialajacy || s1.ciag < 0.9) {
+      await klawisz('F3'); await czekaj(800);
+      const nowy = (await wrogowieAi()).filter((q) => q.id !== w.id).pop();
+      if (!nowy) { console.log('AI: F3 nie dodał drugiego wroga'); kod = 1; return wynik; }
+      wz = nowy;
+      const wk = await czekajNaWalke(nowy.id);
+      if (wk.t === null) { console.log(`AI: drugi wróg nie podszedł (${JSON.stringify(wk.stan)})`); kod = 1; }
+      await czekaj(8000);   // dojście na dystans bojowy przy domyślnym zasięgu
+      wynik.drugiWrog = { id: nowy.id, walkaS: wk.t };
+    }
+    const odlZ = async () => (await json(`${HAK}.ai.stan()`)).find((q) => q.id === wz.id).odl;
+    const odlDom = await odlZ();
     const dom = await json(`${HAK}.przelaczniki.wartosc('zasiegDzial')`);
     await json(`${HAK}.przelaczniki.ustaw('zasiegDzial', 1)`); await czekaj(15000);
-    wynik.zasiegX1 = { odl: (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id).odl, grupy: (await json(`${HAK}.walka.grupy()`)).map((q) => q.zasieg) };
+    wynik.zasiegX1 = { odl: await odlZ(), grupy: (await json(`${HAK}.walka.grupy()`)).map((q) => q.zasieg) };
     await json(`${HAK}.przelaczniki.ustaw('zasiegDzial', ${JSON.stringify(dom)})`); await czekaj(15000);
-    wynik.zasiegDomyslny = { k: dom, odl: (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id).odl, grupy: (await json(`${HAK}.walka.grupy()`)).map((q) => q.zasieg) };
-    console.log(`aiPojedynek: zasięgi — gracz z ${wynik.ogienGracza.odl} j.: płyty wroga ${pw0} → ${wynik.ogienGracza.plytyWrogaPo} oderwanych w 10 s; „Zasięg dział” ×1 → wróg ${wynik.zasiegX1.odl} j. (grupy ${wynik.zasiegX1.grupy}); ×${dom} → ${wynik.zasiegDomyslny.odl} j. (grupy ${wynik.zasiegDomyslny.grupy})`);
+    wynik.zasiegDomyslny = { k: dom, odlPrzed: odlDom, odl: await odlZ(), grupy: (await json(`${HAK}.walka.grupy()`)).map((q) => q.zasieg) };
+    console.log(`aiPojedynek: zasięgi — gracz z ${wynik.ogienGracza.odl} j.: płyty wroga ${pw0} → ${wynik.ogienGracza.plytyWrogaPo} oderwanych w 10 s; wróg do testu zasięgu ${wz === w ? 'ten sam' : `świeży (id ${wz.id})`}, ×${dom} ${odlDom} j.; „Zasięg dział” ×1 → ${wynik.zasiegX1.odl} j. (grupy ${wynik.zasiegX1.grupy}); ×${dom} → ${wynik.zasiegDomyslny.odl} j. (grupy ${wynik.zasiegDomyslny.grupy})`);
     if (!(wynik.ogienGracza.plytyWrogaPo > pw0)) { console.log('AI: gracz nie trafia wroga z jego dystansu'); kod = 1; }
     // ×1 w trakcie walki: wróg podchodzi na krótszy dystans bojowy; powrót do ×2 — wróg STOI w paśmie trzymania capitalAI
     // (`resolveHoldRange`: bliżej niż dystans bojowy, dalej niż dolna granica pasma — nie cofa się), więc dystans zostaje
-    if (!(wynik.zasiegX1.odl < wynik.ogienGracza.odl - 500)) { console.log('AI: przełącznik zasięgu dział nie zmienia dystansu wroga'); kod = 1; }
+    if (!(wynik.zasiegX1.odl < odlDom - 500)) { console.log('AI: przełącznik zasięgu dział nie zmienia dystansu wroga'); kod = 1; }
   } else if (sc === 'aiOgien') {
     const id = await json(`${HAK}.ai.dodaj('bellator', { odl: 3000 })`);
     wynik.walka = await czekajNaWalke(id);
@@ -3461,6 +3542,8 @@ try {
         raport.sceny[sc] = await scenaKadrOdwrot();
       } else if (sc === 'aiOdwrot') {
         raport.sceny.aiOdwrot = await scenaOdwrot();
+      } else if (sc === 'odwrotProby') {
+        raport.sceny.odwrotProby = await scenaOdwrotProby();
       } else if (sc === 'tarcze') {
         raport.sceny.tarcze = await scenaTarcz();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
