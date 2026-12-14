@@ -149,7 +149,7 @@ paths:
 
 - Zostają (ustawia je `CockpitUI.init` starej gry): `window.CockpitUI`, `window.cockpitUI`. Nowych globali moduł nie
   dokłada; hak narzędzi `window.__gra.interfejs` (`stan()`, `skan()`, `namierz(klucz)`, `nastepny()`, `rzut(klucz)`,
-  `mysz(x, y)`, `kokpit(wł)`, `zasiegRadaru(r)`, `ppm(wł)`, `rzutCiala(id)`; `namierz` przyjmuje też liczbę — id okrętu
+  `mysz(x, y)`, `kokpit(wł)`, `zasiegRadaru(r)`, `ppm(wł)`, `rzutCiala(id)`, `nastawy(o)` (pola `NAMIAR_CIAL`); `namierz` przyjmuje też liczbę — id okrętu
   świata; `stan()` niesie stan adapterów napędu i walki, linię kokpitu, namiar z id i `ciala` — kandydat, ładunek, wybrany,
   rzuty z grotami, liczba PPM → lot).
 
