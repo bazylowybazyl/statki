@@ -44,6 +44,8 @@ function nowaEncja(id) {
     friendly: false, isPirate: false, wrogi: false, playerOwned: false, isCapitalShip: true, isWreck: false, dead: false,
     // kadłub: belki szkieletu (całe / wszystkie), płyty (przypięte / wszystkie), części ciała
     hp: 1, maxHp: 1, hull: { val: 1, max: 1 }, plyty: 0, plytyMax: 0, czesci: 1, dzialajacy: true, wrakPowod: null,
+    // wnętrzności (rdzeń `wnetrznosci/`, migawka `ok.wnStan`): rdzeń (ułamek), silniki żywe / wszystkie (−1 — brak danych)
+    rdzen: 1, silnikiZywe: -1, silniki: -1, zniszczony: false,
     // tarcza (rdzeń `tarcze/`, lustro `ok.tarcza`): HP / max (max 0 — okręt bez tarczy), stan pola, pole blokuje
     tarcza: 0, tarczaMax: 0, tarczaStan: 0, tarczaBlokuje: false,
     sensors: null, czesc: false, okret: null, wysokosc3D: true,
@@ -85,6 +87,8 @@ export function daneOkretu(ok, ob, gracz, out = {}) {
   out.czesci = ok.zdalne?.czesci ?? 1;
   out.dzialajacy = gracz ? true : ok.dzialajacy !== false;
   out.wrakPowod = ok.wrakPowod || null;
+  const wn = ok.wnStan;
+  out.rdzen = wn ? wn.rdzen : 1; out.silnikiZywe = wn ? wn.silnikiZywe : -1; out.silniki = wn ? wn.silniki : -1; out.zniszczony = !!ok.zniszczony;
   out.strona = ok.strona || null;       // strona z rdzenia (krok 5 — `src/okrety-szkielet/ai/strony.js`, migawka)
   out.X = ok.X || null; out.czescWezla = ok.czescWezla || null; out.n = ok.sz ? ok.sz.n : 0;
   return out;
@@ -110,6 +114,7 @@ function zapiszEncje(e, d, u, zPl, strona) {
   e.tarcza = d.tarcza || 0; e.tarczaMax = d.tarczaMax || 0; e.tarczaStan = d.tarczaStan || 0; e.tarczaBlokuje = !!d.tarczaBlokuje;
   e.czesci = d.czesci; e.dzialajacy = d.dzialajacy; e.wrakPowod = d.wrakPowod;
   e.isWreck = !d.dzialajacy; e.dead = false;
+  e.rdzen = d.rdzen ?? 1; e.silnikiZywe = d.silnikiZywe ?? -1; e.silniki = d.silniki ?? -1; e.zniszczony = !!d.zniszczony;
   e.strona = strona;
   e.friendly = strona === 'gracz' || strona === 'sojusznik';
   // pirat = okręt piracki (model), nie każdy wróg: wrogi Bellator ma znacznik WRÓG ze strony, nie flagę pirata

@@ -83,7 +83,7 @@ export function steryZZamiaru(Z, b, kurs, sp, w, dt = DT) {
  * Krok pilota okrętu `ok` (stan AI `A`: zamiar `A.zam`, wejście `A.wej`, stan lotu `A.lot`). lot3d — { granicaZ, poziomuj },
  * zStartu — płaszczyzna startu sceny. Pisze tylko prędkość i ω ciała głównego (jak lot gracza w `ScenaSzkieletu.krok`).
  */
-export function krokPilota(ok, A, dt, lot3d, zStartu) {
+export function krokPilota(ok, A, dt, lot3d, zStartu, wn = null) {
   const m = ok.model, b = m.bodies[0], D = m.D, Z = A.zam, w = A.wej;
   if (b.dead) return;
   const s = A.lot || (A.lot = lotOkretu(ok));
@@ -93,6 +93,8 @@ export function krokPilota(ok, A, dt, lot3d, zStartu) {
   // stan lotu z ciała (jak gracz: wysokość lotu w środku przedziału `PION` — granicę trzyma scena)
   s.vx = b.vel.x; s.vy = b.vel.y; s.vz = b.vel.z; s.z = (PION.minZ + PION.maxZ) / 2; s.kurs = kurs; s.omega = b.angVel.z;
   const vz0 = s.vz;
+  // wnętrzności (`wnetrznosci/`): ciąg z żywych silników, moment z niesymetrii — pilot tego nie wie, poprawia kurs sterami
+  if (wn) wn.ciagLotu(ok, s);
   krokLotu(s, w, dt);
   b.vel.x = s.vx; b.vel.y = s.vy; b.vel.z = s.vz; b.angVel.z = s.omega;
   const dzS = b.pos.z - (zStartu ?? b.pos.z), G = lot3d.granicaZ;

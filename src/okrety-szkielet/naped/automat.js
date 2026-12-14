@@ -105,6 +105,9 @@ function nowyWarp(chargeTime) {
  *   model — { utworzLotSym, krokLotu, wejscieLotu } (droga po wyjściu z pędem),
  *   warpDrive, hipercruise — id napędów (domyślnie z kadłuba: `playerHullDrives`) }.
  */
+/** Komunikat blokady napędu przez zniszczone silniki główne (wnętrzności okrętu). */
+export const BLOKADA_SILNIKOW = 'NAPĘD: silniki główne zniszczone — bez skoku i hipercruise\'u';
+
 export class NapedGracza {
   constructor(o = {}) {
     this.spec = o.spec;
@@ -133,6 +136,8 @@ export class NapedGracza {
     this.cel = null;              // wybrany cel (TRAVEL TO rusza rozkazem `lec`)
     this.ostatniaPodroz = null;
     this.komunikat = null;
+    // wnętrzności okrętu (`wnetrznosci/`): silniki główne zniszczone — skok i hipercruise nie startują (wpięcie co krok)
+    this.blokadaSilnikow = false;
     this.czas = 0;
     // wyjście kroku (czyta wpięcie w scenę)
     this.wyj = { kinematyka: false, vx: 0, vy: 0, vz: 0, omega: 0, duch: false, stery: null };
@@ -187,6 +192,17 @@ export class NapedGracza {
     this.podroz = null; this._zadanie = null; this._startPodrozy = false; this._hiperRecznie = false;
   }
 
+  /**
+   * Blokada napędu przez zniszczone silniki główne (wnętrzności; wpięcie co krok): przy włączeniu trwający skok,
+   * ładowanie, hipercruise i podróż TRAVEL TO kończą się (skok — rampą wyjścia), komunikat w panelu napędu.
+   */
+  ustawBlokadeSilnikow(wl) {
+    wl = !!wl;
+    if (wl && !this.blokadaSilnikow && (this.zajety() || this.podroz)) this.przerwij(BLOKADA_SILNIKOW);
+    if (wl && !this.blokadaSilnikow) this._zglos(BLOKADA_SILNIKOW);
+    this.blokadaSilnikow = wl;
+  }
+
   /** Zajęty skokiem albo hipercruise'em (prowadzenie kinematyczne lub ładowanie / rozruch). */
   zajety() {
     const w = this.warp;
@@ -221,6 +237,7 @@ export class NapedGracza {
   lec(c = null, stan = this._stan) {
     if (c) this.ustawCel(c);
     if (!this.cel) return this._zglos('TRAVEL TO: brak celu');
+    if (this.blokadaSilnikow) return this._zglos(BLOKADA_SILNIKOW);
     if (this.zajety()) return this._zglos('TRAVEL TO: napęd zajęty (skok / hipercruise)');
     this._startPodrozy = true;     // trasa liczy się w kroku (pozycja okrętu z fizyki)
     return this._zglos(`TRAVEL TO: ${this.cel.nazwa}`);
@@ -233,6 +250,7 @@ export class NapedGracza {
     if (w.state === 'active') { this._zadanie = 'wyjdzWarp'; if (this.podroz) this._koniecPodrozy(false, 'wyjście ręczne'); return this._zglos('WARP: wyjście'); }
     if (w.state === 'charging') { this._zadanie = 'anulujLadowanie'; return this._zglos('WARP: ładowanie przerwane'); }
     if (this.zajety()) return this._zglos('WARP: napęd zajęty');
+    if (this.blokadaSilnikow) return this._zglos(BLOKADA_SILNIKOW);
     this._zadanie = 'skokKursem';
     return 'WARP: skok kursem';
   }
@@ -241,6 +259,7 @@ export class NapedGracza {
   przelaczHiper() {
     if (this.hc.state !== HC_IDLE) { this._zadanie = 'wyjdzHiper'; return this._zglos('HIPERCRUISE: wyjście'); }
     if (this.zajety()) return this._zglos('HIPERCRUISE: napęd zajęty');
+    if (this.blokadaSilnikow) return this._zglos(BLOKADA_SILNIKOW);
     if (!(this.hc.vmax > 0)) return this._zglos('HIPERCRUISE: brak silnika');
     this._zadanie = 'hiperKursem';
     return 'HIPERCRUISE: rozruch';

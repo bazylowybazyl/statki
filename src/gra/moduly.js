@@ -73,16 +73,18 @@ import { modulSlonca } from './slonce/modul.js';
 import { modulPrzelacznikow } from './przelaczniki/modul.js';
 import { modulAi } from './ai/modul.js';
 import { modulKadru } from './kadr/modul.js';
+import { modulWnetrznosci } from './wnetrznosci/modul.js';
 import { modulTarcz } from './tarcze/modul.js';
 import { modulStoczni } from './stocznia/modul.js';
 
-/** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, pył czyta kamerę po kadrze
+/** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, wnętrzności — wybuchy i dym
+ * zdarzeń rdzenia (po walce: obraz trafień tego kroku już wyszedł), pył czyta kamerę po kadrze
  * skoku, Słońce, AI — rozkazy AI i przełączniki przeciwnika (przed interfejsem: znaczniki czytają stronę z rdzenia),
- * stocznia z klocków — próba układu za przełącznikiem w grze (tylko start i hak narzędzi), kadr bitwy (`przedKrokiem` —
- * oddalenie zablokowanej kamery w walce, przed `krokKamery`), interfejs rysuje na końcu;
- * panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
+ * wnętrzności — wybuchy i dym zdarzeń rdzenia po walce, stocznia z klocków — próba układu za przełącznikiem w grze (tylko
+ * start i hak narzędzi), kadr bitwy (`przedKrokiem` — oddalenie zablokowanej kamery w walce, przed `krokKamery`),
+ * interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
 // tarcze przed walką: obraz walki zużywa zdarzenia kroku (`walka.zd = null` po efektach), obraz tarcz czyta z nich trafienia pola
-export const MODULY_GRY = Object.freeze([modulNapedu, modulTarcz, modulWalki, modulPylu, modulSlonca, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
+export const MODULY_GRY = Object.freeze([modulNapedu, modulTarcz, modulWalki, modulWnetrznosci, modulPylu, modulSlonca, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
 
 export const modulyStart = (ctx) => startModulow(MODULY_GRY, ctx);
 export const modulyHak = (nazwa, ctx, arg) => hakModulow(MODULY_GRY, nazwa, ctx, arg);

@@ -53,6 +53,8 @@ export function krokNapedu(sc, dt) {
     const o = P[i] || (P[i] = { id: `okret:${i}`, nazwa: ok.d.nazwa || ok.d.klucz, x: 0, y: 0, z: 0, R: 0, rOmin: 0 });
     o.x = c.x; o.y = c.y; o.z = 0; o.R = R; o.rOmin = R + ZAPAS_OKRETU;
   }
+  // wnętrzności: silniki główne poniżej progu — bez skoku i hipercruise'u (trwający przerwany)
+  if (typeof n.ustawBlokadeSilnikow === 'function') n.ustawBlokadeSilnikow(!!(sc.wnetrznosci && sc.wnetrznosci.napedZablokowany(g)));   // (zastępcze automaty testów jej nie mają)
   const b = g.model.bodies[0];
   _stan.x = b.pos.x; _stan.y = b.pos.y; _stan.z = b.pos.z - (sc.zStartu ?? 0);
   _stan.vx = b.vel.x; _stan.vy = b.vel.y; _stan.vz = b.vel.z;

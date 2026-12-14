@@ -76,6 +76,13 @@ paths:
   (`SwiatOkretow3D`: grupa, obraz każdego okrętu, iskry ze zdarzeń kroku, wpisy rozgrzewki). Kopie są świadome — demo ma
   zostać bez zmian; zmiana wyglądu okrętów w grze idzie tutaj (i ewentualnie świadomie w demie).
 
+## Wnętrzności okrętu (2026-12-14)
+
+- Rdzeń reaktora, silniki (ciąg), śmierć z wybuchem i dymem, rozszczelnienie, urwane stanowisko: rdzeń
+  `src/okrety-szkielet/wnetrznosci/` (hak w `_trafienie`, krok po walce, `ciagLotu` przed `krokLotu` gracza i pilota AI),
+  strona `src/gra/wnetrznosci/` — reguła `zniszczenia-kadluba`, „Nowa gra”. Gracz może zginąć (`ok.zniszczony`): bez lotu
+  i ognia, F9 od nowa.
+
 ## Moduły gry — miejsce wpięcia kroków planu (`src/gra/moduly.js`)
 
 - Każdy krok planu wpina się w powłokę JEDNYM modułem z własnego katalogu: `src/gra/naped/` (krok 2), `src/gra/walka/`

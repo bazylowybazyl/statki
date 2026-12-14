@@ -8,7 +8,7 @@ import { createVentProfile, setupVentProfile, ventPressure, ventBurst, ventSurge
 import { GasJet, JET, JET_CAP, JET_STRIDE, JET_ORDER } from '../src/3d/damageFx/gasJet.js';
 import {
   breachBlast, ventStep, engineBlast, engineStep,
-  HP_KIND, HP_POP_CAP, HP_ROCKET_CAP, FIRE_HOT, FIRE_COOL, CELL_HOT, CELL_COOL, hardpointBlast, hardpointStep, rocketStep, rocketPop
+  HP_KIND, HP_POP_CAP, HP_ROCKET_CAP, FIRE_HOT, FIRE_COOL, CELL_HOT, CELL_COOL, hardpointBlast, hardpointStep, rocketStep, rocketPop, KIERUNEK_PIONU
 } from '../src/3d/damageFx/recipes.js';
 import {
   PULSE_COLLAPSE, breachPulse, ventPulseStep, enginePulseStart, enginePulseStep, hardpointPulse, hardpointPulseStep, rocketPulseStep, rocketPulsePop
@@ -247,6 +247,31 @@ test('receptura rozszczelnienia: 8 s upustu — mgła, lód, szczątki, refrakcj
   assert.ok(peak < 600, `szczyt klatki ${peak}`);
   assert.ok(c.points > 300 && sums.dist > 20, 'łuna wnętrza co klatkę, refrakcja u wylotu');
   assert.equal(v.pressure, 0, 'po 8 s cisza');
+});
+
+test('gra 3D: pion kierunku i wysokość nośnika w paczkach receptury; bez nich (demo) — płaszczyzna jak dawniej', () => {
+  const zbierz = (pionZ, nosnikZ) => {
+    fxRandom.seed(77);
+    resetPools(0);
+    const c = makeCtx();
+    const v = { x: 5_000_300, y: -2_999_800, nx: 1, ny: 0, radius: 40, scale: 1, seed: 0.5, fire: 0, age: 0, distAcc: 0, pressure: 1,
+      prof: setupVentProfile(createVentProfile(), 4242, 6.5, 1) };
+    ActiveCarrier.set({ vx: 0, vy: 0, t0: 0, z: nosnikZ, clock: 0 });
+    KIERUNEK_PIONU.z = pionZ;
+    try { breachBlast(c.ctx, v); } finally { ActiveCarrier.clear(); KIERUNEK_PIONU.z = 0; }
+    const B = jet.pool.bursts, out = [];
+    for (let k = 0; k < jet.pool.burstCount; k++) { const o = k * BSTRIDE * 4; out.push([B[o + 6], B[o + 8], B[o + 9], B[o + 10]]); }
+    drain({});
+    return out;
+  };
+  const plaski = zbierz(0, 0), wys = zbierz(1.5, 300);
+  assert.ok(plaski.length > 0 && plaski.length === wys.length);
+  for (const [z, , , dz] of plaski) { assert.equal(dz, 0, 'demo: kierunek w płaszczyźnie'); assert.ok(z < 40, `demo: warstwa ${z}`); }
+  for (let i = 0; i < wys.length; i++) {
+    const [z, dx, dy, dz] = wys[i];
+    assert.ok(Math.abs(z - plaski[i][0] - 300) < 1e-3, 'wysokość nośnika dodana do warstwy receptury');
+    assert.ok(dz > 0.5 && Math.abs(dx * dx + dy * dy + dz * dz - 1) < 1e-5, `pion w kierunku paczki (${dx}, ${dy}, ${dz})`);
+  }
 });
 
 test('receptura silnika: 12 s — lanca, wyciek, dopalanie; plazma, stopiony metal, odłamki, wyładowania, żar', () => {

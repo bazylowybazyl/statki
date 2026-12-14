@@ -99,6 +99,10 @@ export class StanPlyt {
     this._hit = { okret: -1, s: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, hx: 0, hy: 0, hz: 0 };
     // AGENT: pola leniwe od razu (stały kształt obiektu — bez deoptymalizacji gorących pętli płyt)
     this._Xpop = null; this._ruch = null; this._rotCache = null; this._rotWer = -1; this._rotFn = null;
+    // [s] płyta w locie dłużej niż tyle od ostatniego zdarzenia lotu (oderwanie, odbicie) przestaje się zderzać — leci już
+    // tylko w obrazie (rekord analityczny), rdzeń jej nie liczy. Infinity — zawsze (demo, testy); nowa gra z wnętrznościami
+    // ustawia skończony (`wnetrznosci.js` — każda śmierć okrętu dokłada setki płyt, ~10 µs na płytę na krok)
+    this.zderzeniaDoS = Infinity;
   }
 
   _brud(o) { if (o < this.brudLo) this.brudLo = o; if (o + 1 > this.brudHi) this.brudHi = o + 1; }
@@ -369,9 +373,11 @@ export class StanPlyt {
         for (let i = 0; i < n; i++) if (this.stan[L[i]] === 1) this._zapiszLot(L[i]);
       }
     }
+    const zdo = this.zderzeniaDoS;
     for (let i = 0; i < n; i++) {
       const o = L[i];
       if (this.stan[o] !== 1) continue;
+      if (t1 - this.lotT0[o] > zdo) continue;      // stara płyta w locie: tylko obraz (bez zderzeń i bez kroku)
       const b3 = o * 3, b4 = o * 4;
       this.wpPrev[b3] = this.wp[b3]; this.wpPrev[b3 + 1] = this.wp[b3 + 1]; this.wpPrev[b3 + 2] = this.wp[b3 + 2];
       for (let q = 0; q < 4; q++) this.wqPrev[b4 + q] = this.wq[b4 + q];
