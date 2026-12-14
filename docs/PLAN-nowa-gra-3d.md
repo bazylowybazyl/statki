@@ -300,6 +300,17 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   liczone na stronie przyjęte do kroku 5 z warunkiem przeniesienia do rdzenia, zanim sięgnie po nie AI albo broń.
   Krok 3 po rundzie poprawek (cienie płyt w passie cienia, reset, Iron Skull bez zastępczych wież, pule efektów na
   prawdziwej wysokości, `SimClock.advance` w powłoce) — gotowy do scalenia po kroku 2.
+- 2026-12-14: KROK 2 W `main` (`c1766edc`; gałąź w stanie `58893053`): lot od planety do planety — panel celów podróży
+  (N / B wybór, Enter TRAVEL TO), hipercruise (O), warp (CapsLock / 9), automat napędu w rdzeniu, kilwater w perspektywie.
+  Niezależny przegląd (agent na Opusie): twardych blokad brak; runda poprawek zlecona sesji kroku 2 jako drugie scalenie
+  (przestrzelenie punktu wyjścia przy 404 tys. j/s, ponowne planowanie trasy po zatrzymaniu, CapsLock w TRAVEL TO kończy
+  całą podróż, stare ślady styku w trybie „ducha”, pełne wysyłki iskier i płyt w skoku, spójny `t.cam` po kadrze skoku,
+  gałęzie `WarpNurt` „jak z góry” wyłączone w perspektywie). Pełny zestaw na scalonym drzewie: 5746 testów, 10 czerwonych —
+  same znane; narzędzie zrzutów (start, kamera, niebo, lot): 0 błędów, 0 pipeline'ów synchronicznych, Ziemia → Mars 59,9 s.
+  Przy scalaniu: `body.bez-hud` chowa też `#naped-panel` (psuł pomiar nieba). Krok 3 nie scalił się po kroku 2 (5 konfliktów
+  w `scena.js`, `migawka.js`, `fizyka.worker.js`, `obrazOkretow.js`, regule) — sesja kroku 3 dociąga `main` sama;
+  rozstrzygnięcie: w skoku i ładowaniu skoku wieże gracza nie strzelają. Sesja lejka warpa dostała listę zmian w trzech
+  wspólnych plikach.
 - DO ZLECENIA po scaleniu kroku 2 (z raportów i zrzutów): pas asteroid w perspektywie wygląda jak dywan (skały tuż pod
   płaszczyzną — pozostałość po 2D) → rozrzut w grubą warstwę wokół z = 0; hipercruise w 3D słabo pokazuje prędkość
   (po zatrzymaniu nieba zostają żar dysz i oddalenie kamery); tafla kilwatera leży na z = 0 także pod okrętem lecącym
