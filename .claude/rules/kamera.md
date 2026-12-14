@@ -59,8 +59,12 @@ paths:
   1,0 × zasięg, wyjście przy 1,2 × (histereza na okręt); wróg w trybie AI „odwrót” (słaba tarcza — odchodzi i wraca po
   odbudowie) trzyma walkę do 2,0 × zasięg — kadr nie wraca i nie oddala się na nowo w takt odwrotu. Bierne kukły
   i neutralni bez namiaru — nie. Kilku wrogów: cel namierzony + wrogowie w zasięgu nie dalej niż max(najbliższy × 1,3;
-  najbliższy + 3000 j.), najwyżej 4 najbliższych. Pozycja z NaN — pominięta (`dodajPunktKadru`). Cele wskazane pod Ctrl
-  (kierowanie ogniem, po scaleniu) — w `zbierzCeleKadru` (komentarz `AGENT:` w kodzie).
+  najbliższy + 3000 j.), najwyżej 4 najbliższych. Pozycja z NaN — pominięta (`dodajPunktKadru`). CELE WSKAZANE
+  (kierowanie ogniem — lista automatu `ctx.celeWalki` { ids, n, namiar }, moduł walki liczy ją w `przedKrokiem` przed
+  kadrem): każdy wskazany okręt (nie wrak; także neutralny i bez AI — jawny wybór gracza) jest celem kadru, ALE tylko
+  w zasięgu walki z tą samą histerezą 1,0 / 1,2 × zasięg — wskazany daleko (próg wskazania ~86 tys. j.) nie trzyma kadru
+  na granicy oddalenia ani nie przedłuża walki; poza filtrem grupy i limitem 4. Namiar T / Tab — jak wyżej (dowolny okręt
+  albo część, bez limitu odległości: jeden jawny cel, za granicą kadr się tylko pochyla).
 - GEOMETRIA (`dopasujKadr`, czysty `src/gra/kadrBitwy.js`): ten sam rzut co `src/gra/kamera.js` (poza zablokowana: az 0,
   40° od pionu, FOV 50°) — test porównuje z `krokKamery` + `rzutNaEkran`. Bisekcja w log(zoom) od zoomu gracza do granicy;
   środek kadru: obrys rzutów na środek bezpiecznego prostokąta, potem zepchnięcie w pionie ze stref UI (strefa przy dolnej
@@ -125,5 +129,8 @@ paths:
   sama oddala (czas, zoom przed / po, piksele gracza i wroga rzutem kamery klatki, Atlas w px), cel 65 tys. j. z namiarem
   (zoom na granicy, kadr pochylony, grot), przejście przez granicę krokami 250 j. (skok środka), koniec walki (powrót),
   kółko w walce (prawdziwe zdarzenie) i powrót do zoomu sprzed walki, skok z walki (zoom kamery klatki z oddaleniem napędu
-  nie rośnie i nie skacze, po przerwaniu powrót); kod 1 przy wrogu poza kadrem / pod kokpitem, skoku środka, braku powrotu,
-  kółku bez skutku, przybliżaniu w skoku.
+  nie rośnie i nie skacze, po przerwaniu powrót), cel wskazany (neutralna kukła 7 tys. j. — w kadrze, 40 tys. j. — kadr
+  wraca); gracz bierny (grupy w RĘCE — od kierowania ogniem działa są domyślnie na AUTO); kod 1 przy wrogu poza kadrem /
+  pod kokpitem, skoku środka, braku powrotu, kółku bez skutku, przybliżaniu w skoku, celu wskazanym trzymającym kadr
+  daleko. Scena `kadrOdwrot` (odwrót AI z tarczami): kamery nie rusza, próbki kadru 4 Hz przez ostrzał, odwrót i powrót
+  wroga — przerwy walki kadru (ma być 0), zawrócenia kierunku zoomu, zakres zoomu.
