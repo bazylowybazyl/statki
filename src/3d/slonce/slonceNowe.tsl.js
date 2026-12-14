@@ -26,6 +26,7 @@ import {
   positionLocal, positionViewDirection, select, sin, smoothstep, sqrt, uint, uniform, uvec3, varying, vec2, vec3, vec4
 } from 'three/tsl';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
+import { ZNACZNIK_TARCZY } from './slonceWybory.js';
 
 /** Uniformy obu materiałów (`.value`; ustawia `SlonceNowe` co klatkę). Wektory od zer (pułapka 46). */
 export const SLONCE_U = {
@@ -223,7 +224,8 @@ function budujTarcze() {
     const foto = ton.mul(level).add(vec3(pochodnie.mul(0.6))).toVar();
     // fotosfera od ~7 px promienia (wzorzec: próg 7 px) — płynnie, bez wyskoku
     const surf = limb.mul(mix(vec3(1.0), foto, smoothstep(5.0, 9.0, px)));
-    return vec4(max(U.rad.mul(surf), vec3(0.0)), 1.0);
+    // alfa = ZNACZNIK TARCZY (slonceWybory.js) — maska smug i sonda zasłonięcia czytają z niej widoczną część tarczy
+    return vec4(max(U.rad.mul(surf), vec3(0.0)), ZNACZNIK_TARCZY);
   })();
   return fragmentNode;
 }

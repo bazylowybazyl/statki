@@ -42,7 +42,7 @@ test('siła i kształt smug: poziomy przełącznika, wygaszenie za kadrem i przy
   assert.equal(W.silaSmug('mocne', 0.1, 0).ciemne, 0, 'za kadrem — jak blask');
   assert.ok(Math.abs(W.silaSmug('mocne', 0.1, 0.5).jasne - moc.jasne * 0.5) < 1e-12, 'liniowo w wygaszeniu');
   const mala = W.ksztaltSmug(0.04), duza = W.ksztaltSmug(0.44);
-  assert.ok(mala.jasne >= 0.8 && mala.jasne > duza.jasne, 'mała tarcza: snopy na rząd wysokości kadru');
+  assert.ok(mala.jasne >= 0.5 && mala.jasne <= 0.8 && mala.jasne > duza.jasne, 'mała tarcza: snopy e-krotnie ~0,6–0,7 pół wysokości kadru (nie „latarnia”)');
   assert.ok(duza.kliny < 0.8, 'duża tarcza: kontrast klinów gaśnie w poświacie');
   assert.ok(mala.wylanianie > 0);
 });
@@ -67,6 +67,20 @@ test('kernele smug: maska biegunowa (scena w pełnej rozdzielczości, siatka NaN
   assert.deepEqual(S.kernele.map((k) => k.count), [SMUGI_MASKA.katy * SMUGI_MASKA.promienie, SMUGI_MASKA.katy, 1]);
   assert.equal(S.przygotuj(5120, 1440), S.kernele, 'ta sama lista (bez alokacji, bez zmiany rozmiaru)');
   for (const u of [S.uKier, S.uPar, S.uSila, S.uKsztalt]) assert.deepEqual(u.value.toArray(), [0, 0, 0, 0], 'pułapka 46');
+});
+
+test('ZNACZNIK TARCZY w alfie: tarcza go pisze, maska i sonda go czytają, „uber” przywraca alfę 1; lustro CPU', async () => {
+  assert.ok(W.ZNACZNIK_TARCZY < -100, 'duży i ujemny — dodatki emiterów go nie zjadają');
+  assert.equal(W.widocznoscZAlfy(W.ZNACZNIK_TARCZY), 1, 'cała tarcza');
+  assert.equal(W.widocznoscZAlfy(1), 0, 'nieprzezroczyste przed tarczą');
+  assert.ok(Math.abs(W.widocznoscZAlfy(0.5 * W.ZNACZNIK_TARCZY + 0.5) - 0.5) < 1e-12, 'MSAA: pół piksela');
+  assert.ok(W.widocznoscZAlfy(W.ZNACZNIK_TARCZY + 3) > 0.99, 'addytywny emiter (alfa +3) — przezroczysty');
+  const t = read('src/3d/slonce/slonceNowe.tsl.js');
+  assert.match(t, /return vec4\(max\(U\.rad\.mul\(surf\), vec3\(0\.0\)\), ZNACZNIK_TARCZY\);/);
+  const b = read('src/3d/slonce/blaskSlonca.js');
+  assert.match(b, /sceneColor\.a\.assign\(select\(sceneColor\.a\.lessThan\(0\.0\), float\(1\.0\), sceneColor\.a\)\)/, 'znacznik nie wychodzi na kanwę');
+  assert.ok(b.indexOf('sceneColor.a.assign(') < b.indexOf('If(S0.add(W0)'), 'alfa naprawiana poza gałęzią blasku');
+  assert.match(read('src/3d/slonce/smugiSlonca.js'), /div\(1\.0 - ZNACZNIK_TARCZY\)/, 'maska smug z alfy');
 });
 
 test('odcinek promienia ciągły na brzegu tarczy (bez zarysu tarczy na zasłonach)', () => {

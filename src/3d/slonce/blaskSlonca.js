@@ -25,6 +25,10 @@ import {
   storage, texture, uint, uniform, vec2, vec3, vec4
 } from 'three/tsl';
 import { smugiWUber } from './smugiSlonca.js';
+import { ZNACZNIK_TARCZY } from './slonceWybory.js';
+
+/** Widoczna część tarczy w pikselu z alfy celu sceny (znacznik tarczy — `slonceWybory.js`). */
+const widocznoscZAlfy = (a) => clamp(float(1.0).sub(a).div(1.0 - ZNACZNIK_TARCZY), 0.0, 1.0);
 
 const LUM = vec3(0.2126, 0.7152, 0.0722);
 
@@ -78,13 +82,9 @@ export function zbudujSondeSlonca(B, sceneTexture, bezpieczny) {
         // y UV od góry — „w górę” kadru to −v
         const uvS = B.uSonda.xy.add(vec2(cos(a), sin(a).negate()).mul(r).mul(B.uSonda.zw)).toVar();
         If(uvS.x.greaterThanEqual(0.0).and(uvS.y.greaterThanEqual(0.0)).and(uvS.x.lessThanEqual(1.0)).and(uvS.y.lessThanEqual(1.0)), () => {
-          const c = bezpieczny(texture(sceneTexture, uvS)).rgb;
-          const mu = sqrt(max(float(1.0).sub(r.mul(r)), 0.0));
-          const mu08 = exp(log(max(mu, 1e-5)).mul(0.8));
-          const limb = vec3(1.0).sub(vec3(0.5, 0.62, 0.78).mul(float(1.0).sub(mu08)));
-          const oczek = max(dot(B.uSondaRad.xyz.mul(limb), LUM), 1e-4);
-          const stosunek = max(dot(max(c, vec3(0.0)), LUM), 0.0).div(oczek);
-          const w = smoothstep(SONDA.progOd, SONDA.progDo, stosunek).toVar();
+          // widoczność z ZNACZNIKA TARCZY w alfie sceny (nie z jasności — oświetlony kadłub, okna i dysze przed tarczą
+          // nie udają tarczy; emitery addytywne są przezroczyste)
+          const w = widocznoscZAlfy(bezpieczny(texture(sceneTexture, uvS)).a).toVar();
           suma.addAssign(w);
           srodek.addAssign(vec2(cos(a), sin(a)).mul(r).mul(w));
           n.addAssign(1.0);
@@ -139,6 +139,10 @@ const DUCHY = [
  */
 export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
   const S0 = B.uBlask.w, W0 = B.uBlaskKolor.w;
+  // widoczna część tarczy w tym pikselu (znacznik w alfie sceny) i ALFA 1 na wyjście — znacznik nie wychodzi na kanwę
+  // (niezależnie od gałęzi blasku: tarcza bywa w kadrze także przy sile 0)
+  const visPix = widocznoscZAlfy(sceneColor.a).toVar();
+  sceneColor.a.assign(select(sceneColor.a.lessThan(0.0), float(1.0), sceneColor.a));
   If(S0.add(W0).greaterThan(1e-5), () => {
     const sondaW = B.sondaRO.element(0).toVar();
     const vis = clamp(sondaW.x, 0.0, 1.0).toVar();
@@ -207,7 +211,7 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       // pełny (bez ciemnej „dziury” nad zasłoniętym środkiem)
       const R0 = B.uBlask.z;
       const r0 = length(p.sub(B.uBlask.xy));
-      const naDysku = smoothstep(0.2, 0.45, dot(max(sceneColor.rgb, vec3(0.0)), LUM).div(max(dot(B.uSondaRad.xyz, LUM), 1e-3)));
+      const naDysku = smoothstep(0.2, 0.45, visPix);
       // ze smugami zasłaniające piksele obsługuje N (bez promieniowego przejścia wokół zarysu tarczy na kadłubie)
       const zaslWaga = B.smugi ? mix(max(naDysku, vis.mul(vis)), naDysku, B.smugi.uSila.z.mul(clamp(B.smugi.uSila.y.mul(1.5), 0.0, 1.0))) : max(naDysku, vis.mul(vis));
       const naTarczy = mix(float(1.0), smoothstep(R0.mul(0.55), R0.mul(1.35), r0).mul(0.88).add(0.12),
@@ -249,14 +253,12 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
         const obecnosc = smoothstep(0.01, 0.08, zas).mul(float(1.0).add(B.smugi.uKsztalt.z.mul(zas).mul(float(1.0).sub(zas)).mul(4.0)));
         const re0 = sm.z;
         const L = max(B.smugi.uKsztalt.x, 1e-3);
-        const snop = sm.w.mul(mix(sm.x.mul(sm.x), float(1.0), smoothstep(0.0, 0.12, sm.z))).mul(3.0).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
+        // sufit pojedynczego snopu (szeroka szczelina nie robi „latarni”), maska widocznością piksela przy tarczy
+        const snop = min(sm.w.mul(2.2), float(1.0)).mul(mix(sm.x.mul(sm.x), float(1.0), smoothstep(0.0, 0.12, sm.z))).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
           .add(sm.x.mul(0.25).mul(exp(re0.negate().div(L.mul(0.15)))));
         sceneColor.rgb.addAssign(max(sc.mul(B.smugi.uSila.x.mul(snop).mul(obecnosc)), vec3(0.0)));
         If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
-        If(smU.podglad.x.lessThan(-1.5), () => {
-          const st = dot(max(sceneColor.rgb, vec3(0.0)), LUM).div(max(dot(B.uSondaRad.xyz, LUM), 1e-3)).mul(0.5);
-          sceneColor.rgb.assign(vec3(st, select(st.greaterThan(0.06), st, float(1.0)), st));
-        });
+        If(smU.podglad.x.lessThan(-1.5), () => { sceneColor.rgb.assign(vec3(visPix)); });
       }
     });
   });

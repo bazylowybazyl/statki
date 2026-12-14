@@ -8,9 +8,9 @@
 // od kąta i odległości od środka. Trzy kernele compute na liście `extra` passa compute bloomu (bez passów renderu
 // i celów — reguła `core3d`), tekstury stałego rozmiaru (rozdzielczość sama idzie za rozmiarem tarczy):
 //   1 MASKA (KATY × PROMIENIE): widoczność tarczy w punkcie (θ, ρ) — dwa odczyty sceny w PEŁNEJ rozdzielczości
-//     (siatka NaN / Inf), jasność wobec oczekiwanej jasności tarczy z pociemnieniem brzegu, próg dolny i górny (okna
-//     i lampy jaśniejsze od tarczy to coś przed nią); punkt poza prawdziwą tarczą (koło rzutu daleko od osi wystaje
-//     bokami) przesunięty w głąb; punkt poza kadrem — widoczny (nic o nim nie wiemy).
+//     (siatka NaN / Inf) z ZNACZNIKA TARCZY w alfie (`ZNACZNIK_TARCZY`, slonceWybory.js — tarcza pisze go w alfę, wszystko
+//     nieprzezroczyste przed nią — alfę 1); punkt poza prawdziwą tarczą (koło rzutu daleko od osi wystaje bokami)
+//     przesunięty w głąb; punkt poza kadrem — widoczny (nic o nim nie wiemy).
 //   2 SUMA NARASTAJĄCA po ρ dla każdego kąta, w czterech kanałach: ostry, rozmyty po kącie ~±1,2°, szeroko ~7° z lewej
 //     i z prawej (miękkość smug rośnie z odległością od tarczy; szczelina = zasłona z obu stron). Widoczność odcinka [a, b] promienia = (C(b) − C(a)) / (b − a).
 //   3 STAN (compute(1)): zasłonięta część pierścienia tarczy (128 kątów), wygładzona w czasie jak sonda.
@@ -20,6 +20,7 @@
 // dokładnie, a jasne snopy mają siłę z zasłonięcia (stan) — zwykły widok Słońca bez zmian.
 // Koszt i liczby: `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
 // ============================================================
+import { ZNACZNIK_TARCZY } from './slonceWybory.js';
 import { StorageTexture, StorageBufferAttribute, HalfFloatType, RGBAFormat, LinearFilter, ClampToEdgeWrapping, RepeatWrapping, Vector4 } from 'three/webgpu';
 import {
   Fn, If, Loop, Return, atan, clamp, cos, cross, dot, exp, float, int, length, log, max, min, mix, normalize, select,
@@ -32,13 +33,7 @@ export const SMUGI_MASKA = Object.freeze({ katy: 1024, promienie: 64 });
 /** Odcinek promienia tarczy, z którego piksel bierze widoczność: w tarczy (część promienia) i poza nią (pierścień). */
 export const SMUGI_ODCINEK = Object.freeze({ wTarczy: 0.2, pozaTarcza: 0.4, przejscieOd: 1.0, przejscieDo: 1.6 });
 /** Rozmycie po kącie: kanał środkowy i szeroki — krok [°] i liczba próbek z każdej strony. */
-export const SMUGI_ROZMYCIE = Object.freeze({ srodkowy: [0.6, 2], szeroki: [1.0, 7] });
-/**
- * Próg widoczności tarczy (jasność sceny / oczekiwana). Górny próg: rzecz kilka razy JAŚNIEJSZA od tarczy (okna i lampy
- * kadłuba, dysze, wybuchy) to nie tarcza, tylko coś przed nią — duża tarcza ma jasność ~1,1 HDR.
- */
-export const SMUGI_PROG = Object.freeze({ od: 0.12, do: 0.4, goraOd: 1.6, goraDo: 2.3 });
-const widocznoscTarczy = (st) => smoothstep(SMUGI_PROG.od, SMUGI_PROG.do, st).mul(float(1.0).sub(smoothstep(SMUGI_PROG.goraOd, SMUGI_PROG.goraDo, st)));
+export const SMUGI_ROZMYCIE = Object.freeze({ srodkowy: [0.8, 2], szeroki: [1.0, 7] });
 const DWA_PI = Math.PI * 2;
 
 function celSmug(nazwa) {
@@ -60,15 +55,6 @@ function celSmug(nazwa) {
 function katOdSlonca(S, p) {
   const d = normalize(vec3(p.x.mul(S.uPar.x), p.y.mul(S.uPar.x), 1.0));
   return atan(length(cross(d, S.uKier.xyz)), dot(d, S.uKier.xyz));
-}
-
-// pociemnienie brzegowe wzorca (jak sonda): oczekiwana jasność tarczy w punkcie kąta `a` od środka
-function oczekiwanaJasnosc(B, a, kat) {
-  const r = clamp(a.div(max(kat, 1e-7)), 0.0, 1.0);
-  const mu = sqrt(max(float(1.0).sub(r.mul(r)), 0.0));
-  const mu08 = exp(log(max(mu, 1e-5)).mul(0.8));
-  const limb = vec3(1.0).sub(vec3(0.5, 0.62, 0.78).mul(float(1.0).sub(mu08)));
-  return max(dot(B.uSondaRad.xyz.mul(limb), LUM), 1e-4);
 }
 
 // v tekstury sumy dla ρ: teksel j trzyma C((j + 1) / NR) — środek teksela w v = (j + 0,5) / NR
@@ -123,8 +109,8 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
         const uvS = uvZP(q).toVar();
         const w = float(1.0).toVar();
         If(uvS.x.greaterThanEqual(0.0).and(uvS.y.greaterThanEqual(0.0)).and(uvS.x.lessThanEqual(1.0)).and(uvS.y.lessThanEqual(1.0)), () => {
-          const c = bezpieczny(texture(sceneTexture, uvS)).rgb;
-          w.assign(widocznoscTarczy(max(dot(max(c, vec3(0.0)), LUM), 0.0).div(oczekiwanaJasnosc(B, a, kat))));
+          // ZNACZNIK TARCZY w alfie sceny (slonceWybory.js): widoczna część tarczy wprost, bez zgadywania z jasności
+          w.assign(clamp(float(1.0).sub(bezpieczny(texture(sceneTexture, uvS)).a).div(1.0 - ZNACZNIK_TARCZY), 0.0, 1.0));
         });
         vis.addAssign(w.mul(0.5));
       }
@@ -226,7 +212,8 @@ export function smugiWUber(B, p) {
     const N = mix(Nv.y, szeroki, smoothstep(0.15, 0.9, re));
     // PROMIENIE: szczelina — widoczna, a zasłonięta Z OBU STRON (luki między nadbudówkami, między wieżami); krawędź
     // odsłoniętej części tarczy (zasłonięta z jednej strony) snopu nie daje
-    const Nd = mix(Nv.x, Nv.y, smoothstep(0.0, 0.3, re));
+    // brzeg snopu: ostry tuż przy tarczy, dalej rozmyty po kącie (±1,6°) — snop mięknie z odległością
+    const Nd = mix(Nv.x, Nv.y, smoothstep(0.0, 0.12, re));
     const promienie = max(Nd.sub(max(Nv.z, Nv.w)), 0.0);
     const zas = clamp(S.stanRO.element(0).x, 0.0, 1.0);
     wynik.assign(vec4(N, zas, re, promienie));

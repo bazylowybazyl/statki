@@ -35,6 +35,22 @@ export function ustawSlonce(o = {}) {
   return { wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask, smugi: SLONCE_STAN.smugi };
 }
 
+/**
+ * ZNACZNIK TARCZY w kanale alfa celu sceny (nowa gra): tarcza nowego Słońca (materiał nieprzezroczysty z własnym
+ * `fragmentNode` — three nie wymusza tam alfy 1) pisze w alfę tę liczbę; wszystko nieprzezroczyste przed nią (kadłub,
+ * planeta, ring) nadpisuje ją swoją alfą 1 (wspólna głębia), addytywne (korona — alfa 0, dysze, pociski, atmosfera) tylko
+ * dokładają kilka jednostek, zwykłe mieszanie (dym) daje widoczność ułamkową, a rozwiązanie MSAA — część piksela.
+ * Widoczna część tarczy w pikselu = clamp((1 − a) / (1 − ZNACZNIK)) (`widocznoscZAlfy`). „Uber” przywraca alfę 1 przed
+ * wyjściem na kanwę (`zastosujBlaskSlonca`). Liczba duża i ujemna: dodatki emiterów jej nie zjadają, HalfFloat ją mieści.
+ */
+export const ZNACZNIK_TARCZY = -1024;
+
+/** Lustro CPU: widoczna część tarczy w pikselu z alfy celu sceny. */
+export function widocznoscZAlfy(a) {
+  const v = (1 - a) / (1 - ZNACZNIK_TARCZY);
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
 /** Mnożniki siły blasku poziomów (blask, welon). */
 export const POZIOMY_BLASKU = Object.freeze({
   slaby: Object.freeze({ blask: 0.55, welon: 0.5 }),
@@ -165,7 +181,7 @@ export const POZIOMY_SMUG = Object.freeze({
 export const SMUGI_TUNE = Object.freeze({
   rozmiarOd: 0.55, rozmiarDo: 1.3,   // [pół wysokości kadru] promień rzutu tarczy, przy którym smugi gasną (tarcza zalewa kadr)
   mala: 0.04, duza: 0.4,             // [pół wysokości kadru] promień rzutu „małej” (×10 z Ziemi) i „dużej” (×1) tarczy
-  jasneMala: 1.2, jasneDuza: 0.4,    // zasięg jasnych snopów od brzegu tarczy (e-krotny zanik) — mała tarcza: ~0,6 wysokości kadru
+  jasneMala: 0.65, jasneDuza: 0.4,   // zasięg jasnych snopów od brzegu tarczy (e-krotny zanik, pół wysokości kadru)
   klinyMala: 0.4, klinyDuza: 0.55,   // zasięg kontrastu ciemnych klinów (gasną w poświacie, nie na gwiazdach)
   wylanianie: 1.0                    // wzmocnienie snopów przy częściowym zasłonięciu (× 4z(1 − z), z — zasłonięta część)
 });

@@ -1173,6 +1173,20 @@ try {
                 await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
               } else console.log('smugi: brak kukły bellator');
             }
+            // DYSZE I POCISKI na tle tarczy (znacznik tarczy w alfie: emitery addytywne są przezroczyste, nie zasłaniają
+            // i nie udają tarczy): rufą do kamery z ciągiem, seria lekkiej broni w środek kadru (ku Słońcu)
+            {
+              const yawRufa = Math.atan2(d[1], d[0]);
+              await zestaw('11-dysze-pociski', async () => {
+                await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yawRufa})`);
+                await kameraRufa(zCz * 1.3, 0, 0, Rpx * 0.15);
+                await json(`${HAK}.ustaw({ pauza: false, klawisze: ['KeyW'] })`);
+                for (let i = 0; i < 6; i++) { await json(`${HAK}.strzalEkran('lekka', ${W / 2 + (i - 3) * 6}, ${H / 2 + 12})`); await klatki(3); }
+                await czekaj(250);
+                await json(`${HAK}.ustaw({ pauza: true, klawisze: [] })`);
+              });
+              await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
+            }
             // seria przesuwu: okręt z pokładem pod tarczą → przez tarczę → nad nią (pion celu kamery w px)
             const przesuw = {};
             for (const p of ['wylaczone', 'mocne']) {
