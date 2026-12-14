@@ -1141,6 +1141,60 @@ try {
             await podglad('6-ring');
             await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
           }
+          // 6b) RUNDA 2 — kadry pod małą tarczę (skala ×10 domyślna): dziobem, krawędź kadłuba z bliska (okręt na pół kadru)
+          //     i z daleka (okręt mały), zza Bellatora; seria 8 klatek przesuwu okrętu w pionie przez tarczę (wyłanianie zza
+          //     nadbudówki: zasłonięta część pierścienia z bufora stanu smug, różnica sąsiednich klatek)
+          {
+            const stanSmug = () => json(`(async () => { const C = ${HAK}.wnetrze.Core3D; const S = C._blask?.smugi; if (!S) return null; const f = new Float32Array(await C.renderer.getArrayBufferAsync(S.bufor)); return { zas: +f[0].toFixed(3), zmierzona: +f[1].toFixed(3) }; })()`);
+            const yawDziob = Math.atan2(-d[1], -d[0]);
+            await zestaw('7-dziob', async () => {
+              await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yawDziob})`);
+              await kameraRufa(zCz * 1.6, 0, 0, rCz * 1.6 * 0.3);
+            });
+            await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
+            const bl = await zoomDla(1, W * 0.25);
+            await zestaw('8-krawedz-blisko', () => kameraRufa(bl.zm, bl.r * 0.92, 0, Rpx * 0.3));
+            const dl = await zoomDla(3, 0);
+            await zestaw('9-krawedz-daleko', () => kameraRufa(dl.zm, dl.r * 0.92, 0, Rpx * 0.3));
+            // zza Bellatora: gracz po przeciwnej stronie kukły niż Słońce (ukryty), cel kamery na kukle
+            {
+              const f = (await json(`${HAK}.stats()`)).fizyka;
+              const kb = f.kukly.find((x) => x.model === 'bellator');
+              if (kb) {
+                const L = 2500;
+                await json(`${HAK}.ustawGracza('-', ${kb.pozycja[0] - d[0] * L}, ${kb.pozycja[1] - d[1] * L}, ${kb.pozycja[2]}, ${yaw})`);
+                await json(`${HAK}.pokazGracza(false)`);
+                for (const [n, pion] of [['10-bellator', 0.5], ['10-bellator-b', 0.15]]) {
+                  await zestaw(n, () => json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(4)}, kat: 89.5, zoom: ${zCz * 2.5}, przes: [${d[0] * L}, ${d[1] * L}, ${pion * rCz / zCz}] })`));
+                }
+                await json(`${HAK}.pokazGracza(true)`);
+                await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
+              } else console.log('smugi: brak kukły bellator');
+            }
+            // seria przesuwu: okręt z pokładem pod tarczą → przez tarczę → nad nią (pion celu kamery w px)
+            const przesuw = {};
+            for (const p of ['wylaczone', 'mocne']) {
+              await slonce({ smugi: p });
+              const pliki = [], zas = [];
+              for (let i = 0; i < 8; i++) {
+                const pion = (rCz * 0.05 + Rpx * 0.25) + (i - 3.5) * Rpx * 0.45;
+                await kameraRufa(zCz, 0, 0, pion); await czekaj(i === 0 ? 500 : 250);
+                const n = `${pref}-przesuw-${p}-${i}`; await zrzut(n); pliki.push(n);
+                zas.push((await stanSmug())?.zas ?? null);
+              }
+              const rozn = [];
+              for (let i = 1; i < pliki.length; i++) {
+                const a = readPng(join(out, `${pliki[i - 1]}.png`)), b = readPng(join(out, `${pliki[i]}.png`));
+                let s = 0, n = 0;
+                for (let k = 0; k < a.data.length; k += 4) { s += Math.abs(a.data[k] - b.data[k]) + Math.abs(a.data[k + 1] - b.data[k + 1]) + Math.abs(a.data[k + 2] - b.data[k + 2]); n += 3; }
+                rozn.push(+(s / n).toFixed(3));
+              }
+              przesuw[p] = { rozn, zas };
+            }
+            wyniki.przesuw = przesuw;
+            console.log(`smugi przesuw: zasłonięcie ${przesuw.mocne.zas.join(' → ')}; różnica klatek bez ${przesuw.wylaczone.rozn.join(' ')} | mocne ${przesuw.mocne.rozn.join(' ')}`);
+            await slonce({ smugi: 'mocne' });
+          }
           // 7) STABILNOŚĆ: 8 klatek przy powolnym obrocie kamery (0,03° na klatkę) — średnia różnica sąsiednich klatek
           //    (0–255 na kanał) w okolicy tarczy ze smugami mocnymi i bez; zrzuty serii mocnej
           {

@@ -153,12 +153,12 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       const re = max(r.sub(R), 0.0).toVar();                 // od brzegu tarczy
       const sc = B.uBlaskKolor.xyz.toVar();
       const male = min(R, 0.05).toVar();
-      // SMUGI (smugiSlonca.js, tylko z `B.smugi`): N — widoczność promienia piksel → tarcza (ciemne kliny w poświacie),
-      // Rb — jasne snopy; bez smug w tym renderze (1, 0)
-      const smU = B.smugi ? smugiWUber(B, p, uvTex, sceneColor) : null;
+      // SMUGI (smugiSlonca.js, tylko z `B.smugi`): N — widoczność odcinka promienia piksel → tarcza tuż przy pikselu
+      // (w tarczy: piksel zasłaniający sam siebie = sylwetka; poza nią: kliny), ciągła na brzegu tarczy; kontrast klina
+      // gaśnie z odległością od brzegu (`uKsztalt.y`) — klin kończy się miękko w poświacie, nie pasem na gwiazdach
+      const smU = B.smugi ? smugiWUber(B, p) : null;
       const sm = smU ? smU.wynik : null;
-      // zasłonięty promień do tarczy (kliny) × piksel, który sam zasłania tarczę (sylwetka bez poświaty)
-      const cien = sm ? mix(float(1.0), sm.x, B.smugi.uSila.y).mul(float(1.0).sub(sm.z.mul(B.smugi.uSila.y))).toVar() : null;
+      const cien = sm ? mix(float(1.0), sm.x, B.smugi.uSila.y.mul(exp(sm.z.negate().div(max(B.smugi.uKsztalt.y, 1e-3))))).toVar() : null;
       // poświata (veiling glare) — wzorzec, odległość od brzegu
       const x1 = re.div(male.mul(1.7).add(0.012));
       // liczona tylko tam, gdzie jej wyraz jest widoczny (re < 4: najszerszy człon 0,0065 · e^(−5) ≈ 4e−5)
@@ -206,8 +206,10 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       const R0 = B.uBlask.z;
       const r0 = length(p.sub(B.uBlask.xy));
       const naDysku = smoothstep(0.2, 0.45, dot(max(sceneColor.rgb, vec3(0.0)), LUM).div(max(dot(B.uSondaRad.xyz, LUM), 1e-3)));
+      // ze smugami zasłaniające piksele obsługuje N (bez promieniowego przejścia wokół zarysu tarczy na kadłubie)
+      const zaslWaga = B.smugi ? mix(max(naDysku, vis.mul(vis)), naDysku, B.smugi.uSila.z.mul(clamp(B.smugi.uSila.y.mul(1.5), 0.0, 1.0))) : max(naDysku, vis.mul(vis));
       const naTarczy = mix(float(1.0), smoothstep(R0.mul(0.55), R0.mul(1.35), r0).mul(0.88).add(0.12),
-        clamp(R0.sub(0.025).div(0.06), 0.0, 1.0).mul(max(naDysku, vis.mul(vis)))).toVar();
+        clamp(R0.sub(0.025).div(0.06), 0.0, 1.0).mul(zaslWaga)).toVar();
       const g = sc.mul(naTarczy).mul(vec3(1.0, 0.97, 0.93).mul(glare).add(ramiona.mul(0.45)).add(promienie.mul(0.65)))
         .add(sc.mul(vec3(0.45, 0.65, 1.0)).mul(smuga).mul(naTarczy)).toVar();
       // odbicia soczewki na osi przez środek kadru + słaby pierścień widma
@@ -234,14 +236,18 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       const welon = W0.mul(exp(re.negate().div(min(R, B.uBlaskSkala).mul(0.5).add(0.3))).mul(0.92).add(0.08)).mul(naTarczy).toVar();
       if (cien) welon.mulAssign(cien);
       sceneColor.rgb.addAssign(max(g.mul(S0).add(sc.mul(welon)).mul(vis), vec3(0.0)));
-      // jasne snopy smug: już z zasłonami (Rb), nie × widoczność; zanik od brzegu GEOMETRYCZNEJ tarczy, na tarczy słabiej.
-      // Snopy NARASTAJĄ z zasłonięciem (sonda: 1 − widoczność, wygładzona w czasie): Słońce bez zasłon dostaje tylko ~30%
-      // (słaba poświata, zwykły widok bez zmian), okręt / ring / limb przed tarczą — pełne snopy między kadłubami
+      // JASNE SNOPY smug: PROMIENIE — szczegół kątowy widoczności (luki między nadbudówkami, maszty) z dalekim zanikiem
+      // (`uKsztalt.x` — przy małej tarczy rzędu wysokości kadru) + krótka poświata odsłoniętej części; siła z zasłoniętej
+      // części pierścienia tarczy (stan smug, wygładzony w czasie): bez zasłon zero (zwykły widok bez zmian), najmocniej
+      // przy częściowym zasłonięciu (wyłanianie zza nadbudówki)
       if (sm) {
-        const re0 = max(r0.sub(R0), 0.0);
-        const zanik = exp(re0.negate().div(R0.mul(0.25).add(0.25))).mul(mix(float(0.25), float(1.0), smoothstep(R0.mul(0.9), R0.mul(1.05), r0)));
-        const zaslony = mix(float(0.3), float(1.0), smoothstep(0.03, 0.2, float(1.0).sub(vis)));
-        sceneColor.rgb.addAssign(max(sc.mul(B.smugi.uSila.x.mul(sm.y).mul(zanik).mul(zaslony)), vec3(0.0)));
+        const zas = sm.y;
+        const obecnosc = smoothstep(0.01, 0.08, zas).mul(float(1.0).add(B.smugi.uKsztalt.z.mul(zas).mul(float(1.0).sub(zas)).mul(4.0)));
+        const re0 = sm.z;
+        const L = max(B.smugi.uKsztalt.x, 1e-3);
+        const snop = sm.w.mul(2.0).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
+          .add(sm.x.mul(0.25).mul(exp(re0.negate().div(L.mul(0.15)))));
+        sceneColor.rgb.addAssign(max(sc.mul(B.smugi.uSila.x.mul(snop).mul(obecnosc)), vec3(0.0)));
         If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
         If(smU.podglad.x.lessThan(-1.5), () => {
           const st = dot(max(sceneColor.rgb, vec3(0.0)), LUM).div(max(dot(B.uSondaRad.xyz, LUM), 1e-3)).mul(0.5);

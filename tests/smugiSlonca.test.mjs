@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 globalThis.window = globalThis.window || {};
 const THREE = await import('three/webgpu');
 const { utworzBlaskSlonca, zbudujSondeSlonca } = await import('../src/3d/slonce/blaskSlonca.js');
-const { zbudujSmugiSlonca } = await import('../src/3d/slonce/smugiSlonca.js');
+const { zbudujSmugiSlonca, SMUGI_MASKA, SMUGI_ODCINEK } = await import('../src/3d/slonce/smugiSlonca.js');
 const W = await import('../src/3d/slonce/slonceWybory.js');
 const { createPostUniforms, createUberPost, hdrBezpieczny } = await import('../src/3d/tsl/postGry.js');
 const { WPISY_PRZELACZNIKOW_SLONCA } = await import('../src/gra/slonce/przelaczniki.js');
@@ -31,53 +31,52 @@ const buildCompute = (node) => { const b = renderer.backend.createNodeBuilder(no
 const bezPow = (wgsl, m) => assert.doesNotMatch(wgsl, /\bpow\s*\(/, `${m}: bez pow() (ujemna podstawa = NaN w WGSL)`);
 const body = (src, start) => { const i = src.indexOf(start); assert.ok(i >= 0, start); const j = src.indexOf('\n  },\n', i); return src.slice(i, j); };
 
-test('siła smug: poziomy przełącznika, wygaszenie za kadrem i przy tarczy zalewającej kadr; zasięg rozmycia', () => {
+test('siła i kształt smug: poziomy przełącznika, wygaszenie za kadrem i przy tarczy zalewającej kadr; mała tarcza — dalekie snopy', () => {
   assert.deepEqual(W.silaSmug('wylaczone', 0.1, 1), { jasne: 0, ciemne: 0 });
   const sub = W.silaSmug('subtelne', 0.1, 1), moc = W.silaSmug('mocne', 0.1, 1);
   assert.ok(moc.jasne > sub.jasne && moc.ciemne > sub.ciemne && sub.jasne > 0, 'mocne > subtelne > 0');
   assert.ok(moc.ciemne <= 1);
-  // duża tarcza (Merkury ×1) — gaśnie płynnie, monotonicznie
   let p = Infinity;
   for (const R of [0.1, 0.4, 0.6, 0.8, 1.0, 1.2, 1.3, 2]) { const o = W.silaSmug('mocne', R, 1); assert.ok(o.jasne <= p + 1e-12); p = o.jasne; }
   assert.equal(W.silaSmug('mocne', 2, 1).jasne, 0);
   assert.equal(W.silaSmug('mocne', 0.1, 0).ciemne, 0, 'za kadrem — jak blask');
   assert.ok(Math.abs(W.silaSmug('mocne', 0.1, 0.5).jasne - moc.jasne * 0.5) < 1e-12, 'liniowo w wygaszeniu');
-  // Λ: promień z najdalszego rogu sięga tarczy, w granicach
-  const a = 32 / 9;
-  for (const [x, y, R] of [[0, 0, 0.04], [0, 0, 0.4], [3, 0.5, 0.01], [0, 0, 5]]) {
-    const L = W.zasiegSmug(x, y, R, a);
-    assert.ok(L >= W.SMUGI_TUNE.zasiegMin && L <= W.SMUGI_TUNE.zasiegMax);
-  }
-  assert.ok(W.zasiegSmug(0, 0, 0.04, a) > W.zasiegSmug(0, 0, 0.4, a), 'mała tarcza — dłuższy zasięg');
+  const mala = W.ksztaltSmug(0.04), duza = W.ksztaltSmug(0.44);
+  assert.ok(mala.jasne >= 0.8 && mala.jasne > duza.jasne, 'mała tarcza: snopy na rząd wysokości kadru');
+  assert.ok(duza.kliny < 0.8, 'duża tarcza: kontrast klinów gaśnie w poświacie');
+  assert.ok(mala.wylanianie > 0);
 });
 
-test('kernele smug: WGSL w Node — maska czyta scenę poziomem 0 przez siatkę NaN / Inf, przebiegi po 8 próbek, bez pow()', () => {
+test('kernele smug: maska biegunowa (scena w pełnej rozdzielczości, siatka NaN / Inf), suma narastająca, stan — WGSL bez pow()', () => {
   const rt = new THREE.RenderTarget(64, 32, { type: THREE.HalfFloatType, samples: 4 });
   const B = utworzBlaskSlonca();
   zbudujSondeSlonca(B, rt.texture, hdrBezpieczny);
   const S = zbudujSmugiSlonca(B, rt.texture, hdrBezpieczny);
   assert.equal(B.smugi, S);
-  assert.equal(S.kernele.length, 4, 'maska + 3 przebiegi');
-  const [maska, ...przebiegi] = S.kernele.map(buildCompute);
+  assert.equal(S.kernele.length, 3, 'maska + suma + stan');
+  const [maska, suma, stan] = S.kernele.map(buildCompute);
   assert.match(maska, /fn hdrBezpieczny/);
-  assert.equal((maska.match(/textureSampleLevel\(/g) || []).length, 4, 'cztery odczyty sceny na teksel');
-  assert.match(maska, /textureStore\(/);
-  assert.match(maska, /atan2\(/, 'pokrycie tarczy z kąta');
-  bezPow(maska, 'maska');
-  for (const [i, w] of przebiegi.entries()) {
-    bezPow(w, `przebieg ${i + 1}`);
-    assert.match(w, /for \(/, `przebieg ${i + 1}: pętla próbek`);
-    assert.match(w, /textureStore\(/);
-    assert.match(w, /exp\(/, 'odstępy w skali logarytmicznej');
-  }
-  // pułapka 46: wektory uniformów od zer
-  for (const u of [S.uKier, S.uPar, S.uSila]) assert.deepEqual(u.value.toArray(), [0, 0, 0, 0]);
-  // rozmiar za buforem sceny × skala, liczba wątków
-  const k = S.przygotuj(5120, 1440);
-  const w = Math.round(5120 * W.SMUGI_TUNE.skala), h = Math.round(1440 * W.SMUGI_TUNE.skala);
-  assert.equal(S.maska.image.width, w); assert.equal(S.druga.image.height, h);
-  for (const n of k) assert.equal(n.count, w * h);
-  assert.equal(S.przygotuj(5120, 1440), k, 'ta sama lista (bez alokacji)');
+  assert.equal((maska.match(/textureSampleLevel\(/g) || []).length, 2, 'dwa odczyty sceny na teksel maski');
+  assert.match(maska, /atan2\(/, 'punkt w prawdziwej tarczy z kąta');
+  for (const [n, w] of [['maska', maska], ['suma', suma], ['stan', stan]]) bezPow(w, n);
+  assert.match(suma, /for \(/, 'suma po promieniu w pętli');
+  assert.match(suma, /textureStore\(/);
+  assert.match(stan, /slonceSmugiStan/);
+  // rozmiar stały, liczba wątków: maska — teksele, suma — kąty, stan — 1
+  assert.equal(S.maska.image.width, SMUGI_MASKA.katy); assert.equal(S.suma.image.height, SMUGI_MASKA.promienie);
+  assert.deepEqual(S.kernele.map((k) => k.count), [SMUGI_MASKA.katy * SMUGI_MASKA.promienie, SMUGI_MASKA.katy, 1]);
+  assert.equal(S.przygotuj(5120, 1440), S.kernele, 'ta sama lista (bez alokacji, bez zmiany rozmiaru)');
+  for (const u of [S.uKier, S.uPar, S.uSila, S.uKsztalt]) assert.deepEqual(u.value.toArray(), [0, 0, 0, 0], 'pułapka 46');
+});
+
+test('odcinek promienia ciągły na brzegu tarczy (bez zarysu tarczy na zasłonach)', () => {
+  const O = SMUGI_ODCINEK;
+  const dl = (rho) => { const t = Math.min(1, Math.max(0, (rho - O.przejscieOd) / (O.przejscieDo - O.przejscieOd))); return O.wTarczy + (O.pozaTarcza - O.wTarczy) * t * t * (3 - 2 * t); };
+  // [a, b] na brzegu z obu stron ten sam
+  const ab = (rho) => { const b = Math.min(rho, 1); return [Math.max(b - dl(rho), 0), b]; };
+  const [a1, b1] = ab(0.9999), [a2, b2] = ab(1.0001);
+  assert.ok(Math.abs(a1 - a2) < 1e-3 && Math.abs(b1 - b2) < 1e-3);
+  assert.ok(O.przejscieOd >= 1, 'w tarczy odcinek krótki — piksel zasłaniający sam siebie');
 });
 
 test('„uber” z blaskiem i smugami: odczyt tekstury smug w gałęzi, bez pow(); bez flagi (blask null) — bez blasku i smug', () => {

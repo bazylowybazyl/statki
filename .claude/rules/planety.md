@@ -258,24 +258,27 @@ paths:
   Próbki poza kadrem pominięte, wszystkie poza kadrem — wartość poprzednia. Brzeg za płaszczyzną boczną albo daleko za
   kadrem — bez sondy.
 - SMUGI („god rays”, `src/3d/slonce/smugiSlonca.js`; słowa użytkownika 2026-12-14: „patrzę na słońce, przed kamerą jest
-  statek — chcę mieć piękne shafty”): 4 kernele compute na liście `extra` passa compute bloomu (po sondzie), tekstury
-  `rgba16float` w ½ bufora sceny (`SMUGI_TUNE.skala`, rozmiar za `composerTarget` w `_renderPost` — `przygotuj(W, H)`).
-  MASKA: O = pokrycie teksela tarczą × (1 − widoczność) — pokrycie z KĄTA od kierunku Słońca w osiach kamery (dokładne
-  także dla tarczy daleko od osi, gdzie koło rzutu się rozjeżdża), widoczność z 4 odczytów sceny wobec jasności tarczy
-  z pociemnieniem brzegu (próg 0,12–0,4, GÓRNY próg 1,7–2,6: okna i lampy jaśniejsze od dużej tarczy ~1,1 HDR to nie
-  tarcza), pas brzegu czytany w głąb tarczy; zasłony liczą się tylko w PIERŚCIENIU tarczy (ρ ≥ `pierscienSmug` — do 0,6
-  promienia; blask idzie z brzegu, kadłub na środku nie gasi poświaty pod tarczą), poza kadrem O = 0. ROZMYCIE
-  PROMIENIOWE w skali logarytmicznej odległości od środka: 3 przebiegi × 8 próbek z krokiem Λ/8, Λ/64, Λ/512 = 512 próbek
-  równo w t ∈ [0, Λ) (Λ = `zasiegSmug` — najdalszy róg kadru sięga tarczy). Suma BEZ zasłon jest analityczna (Gb, lustro CPU
-  `sumaSmugBezZaslon`), więc N = 1 − Ob / Gb = 1 dokładnie, gdy nic nie zasłania. „Uber” (gałąź blasku, za `uSila.z`):
-  poświata, drobne promienie i welon × (1 − ciemne · (1 − N)) × (1 − ciemne · Z) — Z: piksel w tarczy (bez pasa brzegu)
-  ciemny wobec tarczy, pełna rozdzielczość (okręt przed tarczą = ostra sylwetka bez poświaty); jasne snopy Rb = Gb − Ob
-  × barwa × zanik od brzegu × (0,3 → 1 z zasłonięciem z sondy — Słońce bez zasłon prawie bez zmian). Siła `silaSmug`
-  (poziom, wygaszenie za kadrem jak blask, gaśnie przy promieniu rzutu 0,55–1,3 pół wysokości — tarcza zalewa kadr).
-  Przełącznik „Smugi Słońca: wyłączone / subtelne / mocne” (`slonceSmugi`, na żywo, domyślnie mocne; wyłączone — kernele
-  nie idą, gałąź pominięta). Rozgrzewka `Core3D: smugi Słońca (compute)` (tekstury 1 × 1). Podgląd narzędzi
-  `Core3D.smugiPodglad` = 1 (R zasłonięcie rozmyte × 4, G snopy, B suma bez zasłon) / 2 (jasność sceny wobec tarczy).
-  Bez flagi jednego świata nic z tego nie powstaje. Braki: `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
+  statek — chcę mieć piękne shafty”; domyślny widok to skala ×10 — mała tarcza ~18 px promienia): MASKA BIEGUNOWA wokół
+  środka tarczy (`SMUGI_MASKA` 1024 kąty × 64 promienie, stały rozmiar — rozdzielczość idzie za tarczą), 3 kernele compute
+  na liście `extra` passa compute bloomu (po sondzie): (1) widoczność tarczy w (θ, ρ) z 2 odczytów sceny w PEŁNEJ
+  rozdzielczości (siatka NaN / Inf; jasność wobec tarczy z pociemnieniem brzegu, próg 0,12–0,4 i GÓRNY 1,7–2,6 — okna,
+  lampy, dysze jaśniejsze od tarczy to coś przed nią; punkt poza prawdziwą tarczą z KĄTA od kierunku Słońca przesunięty
+  w głąb; poza kadrem — widoczny), (2) suma narastająca po ρ w 4 kanałach (ostry, ±1,2° po kącie, szeroko ~7° z lewej
+  i z prawej), (3) stan: zasłonięta część pierścienia [0,6; 1] tarczy, wygładzona jak sonda. Promień od piksela do środka
+  przecina tarczę wzdłuż promienia o tym samym kącie, więc „uber” (gałąź blasku, za `uSila.z`) robi DWA odczyty: N =
+  widoczność odcinka promienia tuż przy pikselu — w tarczy [ρ − 0,12; ρ] (piksel zasłaniający sam siebie = ostra sylwetka),
+  poza nią pierścień [0,6; 1] — CIĄGŁE na brzegu tarczy (`SMUGI_ODCINEK`; nie ma osobnego członu „piksel w tarczy”, który
+  rysował zarys tarczy na zasłonach), miękkość po kącie rośnie z odległością. Poświata, drobne promienie i welon ×
+  (1 − ciemne · e^(−odl. od brzegu / zasięg klinów) · (1 − N)) — klin kończy się miękko w poświacie, nie pasem na
+  gwiazdach; zasłona `naTarczy` ze smugami bierze tylko jasność piksela (bez vis² — kadłub nie dostaje promieniowego
+  przejścia wokół zarysu tarczy). JASNE SNOPY: szczelina — widoczna, a zasłonięta z OBU stron (luki między nadbudówkami,
+  maszty; krawędź odsłoniętej części snopu nie daje) × daleki zanik (`ksztaltSmug`: mała tarcza ~1,2 pół wysokości kadru,
+  duża 0,4) + krótka poświata odsłoniętej części, × siła z zasłonięcia (0 bez zasłon — zwykły widok bez zmian; najmocniej
+  przy częściowym — wyłanianie). Siła `silaSmug` (poziom, wygaszenie za kadrem jak blask, gaśnie przy promieniu rzutu
+  0,55–1,3 pół wysokości — tarcza zalewa kadr). Przełącznik „Smugi Słońca: wyłączone / subtelne / mocne” (`slonceSmugi`, na
+  żywo, domyślnie mocne; wyłączone — kernele nie idą). Rozgrzewka `Core3D: smugi Słońca (compute)`. Podgląd narzędzi
+  `Core3D.smugiPodglad` = 1 (R zasłonięcie promienia, G widoczność, B szczeliny × 4) / 2 (jasność sceny wobec tarczy).
+  Bez flagi jednego świata nic z tego nie powstaje. Liczby i braki: `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
 - PRZEŁĄCZNIKI (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze): „Słońce: dawne / nowe”,
   „Blask Słońca: słaby / średni / mocny” i „Smugi Słońca: wyłączone / subtelne / mocne” (na żywo, panel F2) — wpisy `src/gra/slonce/przelaczniki.js`, rejestruje je moduł
   `src/gra/slonce/modul.js` (przed panelem w `MODULY_GRY`; zapisany wybór działa od pierwszej klatki), stan w
@@ -301,5 +304,6 @@ paths:
   `Core3D.slonceStats`. Pomiary i zrzuty: `docs/nowa-gra/SLONCE-2026-12-14.md`. SMUGI: `node --test tests/smugiSlonca.test.mjs`;
   `node scripts/webgpu/gra-zrzuty.mjs --sceny smugi [--query orbity=10] [--rozm 5120x1440] [--smugiBezKosztu 1 |
   --smugiTylkoKoszt 1] [--smugiRundy N]` (za burtą Atlasa: część tarczy, cała, obok; wschód zza Ziemi; za krawędzią kadru;
-  przez ring — każdy wyłączone / subtelne / mocne, podglądy; obrót kamery 8 klatek; pipeline'y po przełączeniach; koszt
-  GPU wył. / mocne na zmianę, liczniki `Core3D.smugiStats`).
+  przez ring; dziobem; krawędź kadłuba z bliska i z daleka; zza Bellatora — każdy wyłączone / subtelne / mocne, podglądy;
+  seria 8 klatek przesuwu okrętu przez tarczę z odczytem stanu; obrót kamery 8 klatek; pipeline'y po przełączeniach;
+  koszt GPU wył. / mocne na zmianę, liczniki `Core3D.smugiStats`).

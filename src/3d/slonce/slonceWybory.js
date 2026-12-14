@@ -163,30 +163,21 @@ export const POZIOMY_SMUG = Object.freeze({
 
 /** Nastawy smug (liczby dobrane na zrzutach — `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`). */
 export const SMUGI_TUNE = Object.freeze({
-  skala: 0.25,                // rozdzielczość maski i rozmycia wobec bufora sceny
   rozmiarOd: 0.55, rozmiarDo: 1.3,   // [pół wysokości kadru] promień rzutu tarczy, przy którym smugi gasną (tarcza zalewa kadr)
-  zasiegMin: 1.5, zasiegMax: 7.0,    // [ln] zakres rozmycia w skali logarytmicznej odległości (Λ)
-  pierscien: 0.6,             // zasłony liczą się w pierścieniu tarczy od tej części promienia (blask idzie z brzegu, nie ze środka)
-  pierscienOdTex: 3, pierscienDoTex: 12   // [teksele maski] promień tarczy: mniejsza — cała tarcza, większa — pierścień
+  mala: 0.04, duza: 0.4,             // [pół wysokości kadru] promień rzutu „małej” (×10 z Ziemi) i „dużej” (×1) tarczy
+  jasneMala: 1.2, jasneDuza: 0.4,    // zasięg jasnych snopów od brzegu tarczy (e-krotny zanik) — mała tarcza: ~0,6 wysokości kadru
+  klinyMala: 0.4, klinyDuza: 0.55,   // zasięg kontrastu ciemnych klinów (gasną w poświacie, nie na gwiazdach)
+  wylanianie: 1.0                    // wzmocnienie snopów przy częściowym zasłonięciu (× 4z(1 − z), z — zasłonięta część)
 });
 
-/**
- * Wewnętrzny promień PIERŚCIENIA tarczy (część promienia), w którym maska smug liczy zasłony: poświata wokół dużej tarczy
- * przychodzi z jej brzegu, więc kadłub na środku tarczy nie gasi blasku pod nią; mała tarcza (kilka tekseli) — cała.
- */
-export function pierscienSmug(Rtex) {
+/** Kształt smug dla promienia rzutu tarczy `R` [pół wysokości kadru] — czysty. Zwraca out { jasne, kliny, wylanianie }. */
+export function ksztaltSmug(R, out = { jasne: 0, kliny: 0, wylanianie: 0 }) {
   const T = SMUGI_TUNE;
-  return T.pierscien * smooth(T.pierscienOdTex, T.pierscienDoTex, Number(Rtex) || 0);
-}
-
-/**
- * Lustro CPU sumy rozmycia smug BEZ zasłon (to samo, co „uber” liczy analitycznie — Gb): część próbek t ∈ [0, Λ) w
- * odległości D · e^(−t) trafiających w pierścień [ρ0 · r, r]. `D`, `r` — w tych samych jednostkach.
- */
-export function sumaSmugBezZaslon(D, r, L, rho0) {
-  const u = Math.log(Math.max(D, 1e-9) / Math.max(r, 1e-9));
-  const lo = Math.max(0, u), hi = Math.min(L, u - Math.log(Math.max(rho0, 1e-6)));
-  return Math.max(0, hi - lo) / L;
+  const t = smooth(T.mala, T.duza, Math.max(0, Number(R) || 0));
+  out.jasne = T.jasneMala + (T.jasneDuza - T.jasneMala) * t;
+  out.kliny = T.klinyMala + (T.klinyDuza - T.klinyMala) * t;
+  out.wylanianie = T.wylanianie;
+  return out;
 }
 
 /**
@@ -202,14 +193,3 @@ export function silaSmug(poziom, R, kraw = 1, out = { jasne: 0, ciemne: 0 }) {
   return out;
 }
 
-/**
- * Zasięg rozmycia smug Λ [ln odległości]: rozmycie bierze próbki w odległościach od środka tarczy D · e^(−t), t ∈ [0, Λ)
- * — Λ tak, żeby promień z najdalszego rogu kadru sięgał tarczy (`x, y` — środek rzutu, `R` — promień, `aspekt`).
- */
-export function zasiegSmug(x, y, R, aspekt) {
-  const T = SMUGI_TUNE;
-  const dx = Math.abs(x) + aspekt, dy = Math.abs(y) + 1;
-  const dmax = Math.sqrt(dx * dx + dy * dy);
-  const l = Math.log(Math.max(dmax, 1e-6) / Math.max(R, 1e-6)) + 0.25;
-  return Math.min(T.zasiegMax, Math.max(T.zasiegMin, l));
-}
