@@ -257,8 +257,27 @@ paths:
   wschodzącego zza limbu, promień skuteczny R · √widoczność — bez pierścienia nad zasłoniętym środkiem), zmierzona.
   Próbki poza kadrem pominięte, wszystkie poza kadrem — wartość poprzednia. Brzeg za płaszczyzną boczną albo daleko za
   kadrem — bez sondy.
-- PRZEŁĄCZNIKI (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze): „Słońce: dawne / nowe”
-  i „Blask Słońca: słaby / średni / mocny” (na żywo, panel F2) — wpisy `src/gra/slonce/przelaczniki.js`, rejestruje je moduł
+- SMUGI („god rays”, `src/3d/slonce/smugiSlonca.js`; słowa użytkownika 2026-12-14: „patrzę na słońce, przed kamerą jest
+  statek — chcę mieć piękne shafty”): 4 kernele compute na liście `extra` passa compute bloomu (po sondzie), tekstury
+  `rgba16float` w ½ bufora sceny (`SMUGI_TUNE.skala`, rozmiar za `composerTarget` w `_renderPost` — `przygotuj(W, H)`).
+  MASKA: O = pokrycie teksela tarczą × (1 − widoczność) — pokrycie z KĄTA od kierunku Słońca w osiach kamery (dokładne
+  także dla tarczy daleko od osi, gdzie koło rzutu się rozjeżdża), widoczność z 4 odczytów sceny wobec jasności tarczy
+  z pociemnieniem brzegu (próg 0,12–0,4, GÓRNY próg 1,7–2,6: okna i lampy jaśniejsze od dużej tarczy ~1,1 HDR to nie
+  tarcza), pas brzegu czytany w głąb tarczy; zasłony liczą się tylko w PIERŚCIENIU tarczy (ρ ≥ `pierscienSmug` — do 0,6
+  promienia; blask idzie z brzegu, kadłub na środku nie gasi poświaty pod tarczą), poza kadrem O = 0. ROZMYCIE
+  PROMIENIOWE w skali logarytmicznej odległości od środka: 3 przebiegi × 8 próbek z krokiem Λ/8, Λ/64, Λ/512 = 512 próbek
+  równo w t ∈ [0, Λ) (Λ = `zasiegSmug` — najdalszy róg kadru sięga tarczy). Suma BEZ zasłon jest analityczna (Gb, lustro CPU
+  `sumaSmugBezZaslon`), więc N = 1 − Ob / Gb = 1 dokładnie, gdy nic nie zasłania. „Uber” (gałąź blasku, za `uSila.z`):
+  poświata, drobne promienie i welon × (1 − ciemne · (1 − N)) × (1 − ciemne · Z) — Z: piksel w tarczy (bez pasa brzegu)
+  ciemny wobec tarczy, pełna rozdzielczość (okręt przed tarczą = ostra sylwetka bez poświaty); jasne snopy Rb = Gb − Ob
+  × barwa × zanik od brzegu × (0,3 → 1 z zasłonięciem z sondy — Słońce bez zasłon prawie bez zmian). Siła `silaSmug`
+  (poziom, wygaszenie za kadrem jak blask, gaśnie przy promieniu rzutu 0,55–1,3 pół wysokości — tarcza zalewa kadr).
+  Przełącznik „Smugi Słońca: wyłączone / subtelne / mocne” (`slonceSmugi`, na żywo, domyślnie mocne; wyłączone — kernele
+  nie idą, gałąź pominięta). Rozgrzewka `Core3D: smugi Słońca (compute)` (tekstury 1 × 1). Podgląd narzędzi
+  `Core3D.smugiPodglad` = 1 (R zasłonięcie rozmyte × 4, G snopy, B suma bez zasłon) / 2 (jasność sceny wobec tarczy).
+  Bez flagi jednego świata nic z tego nie powstaje. Braki: `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
+- PRZEŁĄCZNIKI (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze): „Słońce: dawne / nowe”,
+  „Blask Słońca: słaby / średni / mocny” i „Smugi Słońca: wyłączone / subtelne / mocne” (na żywo, panel F2) — wpisy `src/gra/slonce/przelaczniki.js`, rejestruje je moduł
   `src/gra/slonce/modul.js` (przed panelem w `MODULY_GRY`; zapisany wybór działa od pierwszej klatki), stan w
   `slonceWybory.js` (`SLONCE_STAN`; domyślnie nowe, średni). Narzędzia przełączają przez hak `window.__gra.slonce.ustaw`
   (rejestr, jak panel), bez parametru adresu.
@@ -279,4 +298,8 @@ paths:
   poziomy blasku; pipeline'y po przełączeniach; czytelność DOM — panel F2, kokpit i znaczniki planet przy tarczy, blask średni / mocny, `dom-*`; koszt GPU / CPU w JEDNYM przebiegu — warianty dawne / nowe / nowe bez
   blasku na zmianę, mediana i kwartyle); odczyt sondy w stronie (narzędzia, bufor storage) `new Float32Array(await
   Core3D.renderer.getArrayBufferAsync(Core3D._blask.bufor))` — [widoczność, środek x, y, zmierzona], liczniki
-  `Core3D.slonceStats`. Pomiary i zrzuty: `docs/nowa-gra/SLONCE-2026-12-14.md`.
+  `Core3D.slonceStats`. Pomiary i zrzuty: `docs/nowa-gra/SLONCE-2026-12-14.md`. SMUGI: `node --test tests/smugiSlonca.test.mjs`;
+  `node scripts/webgpu/gra-zrzuty.mjs --sceny smugi [--query orbity=10] [--rozm 5120x1440] [--smugiBezKosztu 1 |
+  --smugiTylkoKoszt 1] [--smugiRundy N]` (za burtą Atlasa: część tarczy, cała, obok; wschód zza Ziemi; za krawędzią kadru;
+  przez ring — każdy wyłączone / subtelne / mocne, podglądy; obrót kamery 8 klatek; pipeline'y po przełączeniach; koszt
+  GPU wył. / mocne na zmianę, liczniki `Core3D.smugiStats`).

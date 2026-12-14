@@ -163,7 +163,7 @@ export const POZIOMY_SMUG = Object.freeze({
 
 /** Nastawy smug (liczby dobrane na zrzutach — `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`). */
 export const SMUGI_TUNE = Object.freeze({
-  skala: 0.5,                 // rozdzielczość maski i rozmycia wobec bufora sceny
+  skala: 0.25,                // rozdzielczość maski i rozmycia wobec bufora sceny
   rozmiarOd: 0.55, rozmiarDo: 1.3,   // [pół wysokości kadru] promień rzutu tarczy, przy którym smugi gasną (tarcza zalewa kadr)
   zasiegMin: 1.5, zasiegMax: 7.0,    // [ln] zakres rozmycia w skali logarytmicznej odległości (Λ)
   pierscien: 0.6,             // zasłony liczą się w pierścieniu tarczy od tej części promienia (blask idzie z brzegu, nie ze środka)
