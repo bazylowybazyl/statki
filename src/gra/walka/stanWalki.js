@@ -5,7 +5,7 @@
 // bez napisów na klatkę); obiekty celu stałe (kanał kopiuje je przy wysyłce).
 // RESET świata (rozkaz reset — rdzeń buduje okręty i walkę od nowa): `poResecie` zapomina wysłany cel i dodane okręty, a spust
 // i cel wysyła od nowa — inaczej wieże stały, trzymany LPM nie strzelał, a usuwanie ostatnio dodanego (F10) trafiało w cudze id.
-import { GRUPY } from '../../okrety-szkielet/walka/bronie.js';
+import { GRUPY, NASTAWY_WALKI } from '../../okrety-szkielet/walka/bronie.js';
 
 const KROK_KLUCZA = 2;   // [j.] cel różny o mniej niż tyle — bez nowego rozkazu
 
@@ -18,7 +18,9 @@ export function utworzStanWalki() {
     celP: { punkt: [0, 0, 0] }, celO: { okret: -1, lokalny: [0, 0, 0] },
     punkt: { fizyka: [0, 0, 0], scena: [0, 0, 0], okret: null },
     dodane: [], nrKukly: 0, obraz: null, gotowy: false, czasDodania: [], kosztDodania: [],
-    klatki: { ost: 0, n: 0, suma: 0, max: 0 }
+    klatki: { ost: 0, n: 0, suma: 0, max: 0 },
+    // nastawy zasięgu rdzenia (`walka/bronie.js`) — z przełączników w grze
+    nastawy: NASTAWY_WALKI
   };
 }
 

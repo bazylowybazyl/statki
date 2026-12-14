@@ -98,3 +98,63 @@ export function grupaBroni(id) {
   if (w.mountType === 'special') return GRUPY.BATERIA;
   return GRUPY.DZIALA;
 }
+
+// ------------------------------------------------------------------------------------------------- zasięgi pod 3D
+//
+// ZASIĘGI NOWEJ GRY (zadanie użytkownika 2026-12-14: „trzeba też zwiększyć zasięgi broni pod 3D — obecnie strzelam do
+// połowy odległości”). Karta `MASTER_WEAPONS` zostaje (liczby z gry 2D, decyzja 2026-10-07 — dema jej używają); nowa gra
+// mnoży zasięg w RDZENIU nastawami walki (`Walka.nastawy`, rozkaz `nastawyWalki`, przełączniki w grze modułu walki):
+// `zasiegDzial` — działa, bateria i wiązki; `zasiegRakiet` — rakiety i torpedy (czas lotu z zasięgu); `predkosc` —
+// 'zZasiegiem' (prędkość × k: czas lotu do końca zasięgu jak w karcie) albo 'stala' (prędkość z karty: czas lotu × k).
+// JEDNO ŹRÓDŁO zasięgu po mnożniku: `lotBroni(B, nastawy)` — życie pocisku, linia wiązki, rakiety, grupy broni strony
+// (kokpit), AI (krok 5: dystans ognia NPC i wybór celu — ten sam `lotBroni` z nastawami sceny, reguła `walka-3d`).
+
+/** Tryby prędkości pocisków przy większym zasięgu. */
+export const PREDKOSC_POCISKOW = Object.freeze({ Z_ZASIEGIEM: 'zZasiegiem', STALA: 'stala' });
+/** Opcje przełączników w grze (mnożniki). */
+export const OPCJE_ZASIEGU = Object.freeze({ dziala: Object.freeze([1, 2, 3, 4]), rakiety: Object.freeze([1, 1.5, 2]) });
+/** Nastawy domyślne nowej gry (sesja prowadząca 12-14: ×2 działa, ×1,5 rakiety, prędkość rośnie z zasięgiem). */
+export const NASTAWY_WALKI = Object.freeze({ zasiegDzial: 2, zasiegRakiet: 1.5, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM });
+/** Mnożnik zasięgu rakiet karty w locie rdzenia (demo miasta: zasięg karty × 1,6 — łuk i wachlarz salwy). */
+export const ZAPAS_RAKIET = 1.6;
+/** Czas życia pocisku = zasięg / prędkość × zapas. */
+export const ZAPAS_ZYCIA = 1.1;
+
+/** Nastawy z wejścia (rozkaz, zapis) → poprawne (wartości spoza opcji — domyślne). */
+export function nastawyWalki(n = {}, baza = NASTAWY_WALKI) {
+  const kd = Number(n?.zasiegDzial), kr = Number(n?.zasiegRakiet);
+  return Object.freeze({
+    zasiegDzial: kd > 0 && kd <= 8 ? kd : baza.zasiegDzial,
+    zasiegRakiet: kr > 0 && kr <= 8 ? kr : baza.zasiegRakiet,
+    predkosc: n?.predkosc === PREDKOSC_POCISKOW.STALA || n?.predkosc === PREDKOSC_POCISKOW.Z_ZASIEGIEM ? n.predkosc : baza.predkosc
+  });
+}
+
+const _lot = new Map();
+/**
+ * Lot broni po nastawach: { zasieg [j.], predkosc [j./s] (0 — wiązka), zycie [s] pocisku, k — mnożnik zasięgu,
+ * czasLotu [s] — do końca zasięgu }. Rakiety: zasieg = karta × k (lot rdzenia sięga ZAPAS_RAKIET × dalej), prędkość z karty,
+ * życie z zasięgu (`czasRakiety`). Zamrożony obiekt z pamięci (klucz: broń, k, tryb) — bez alokacji w kroku.
+ */
+export function lotBroni(B, n = NASTAWY_WALKI) {
+  if (!B) return null;
+  const rak = B.rodzaj === RODZAJ.RAKIETA;
+  const k = rak ? n.zasiegRakiet : n.zasiegDzial;
+  const stala = !rak && n.predkosc === PREDKOSC_POCISKOW.STALA;
+  const klucz = `${B.id}|${k}|${stala ? 1 : 0}`;
+  let l = _lot.get(klucz);
+  if (l) return l;
+  const zasieg = B.zasieg * k;
+  let predkosc = B.predkosc, zycie;
+  if (rak) zycie = czasRakiety(zasieg * ZAPAS_RAKIET, B.predkosc);
+  else if (B.rodzaj === RODZAJ.WIAZKA) { predkosc = 0; zycie = 0; }
+  else { if (!stala) predkosc = B.predkosc * k; zycie = zasieg / predkosc * ZAPAS_ZYCIA; }
+  l = Object.freeze({ zasieg, predkosc, zycie, k, czasLotu: predkosc > 0 ? zasieg / predkosc : 0 });
+  _lot.set(klucz, l);
+  return l;
+}
+
+/** Czas lotu rakiety [s] do zasięgu lotu `zasiegLotu` przy prędkości przelotowej v: zapłon, wachlarz, rozbieg + droga. */
+export function czasRakiety(zasiegLotu, v) {
+  return zasiegLotu / Math.max(1, v) + 1.3;
+}

@@ -8,6 +8,8 @@
 // tam (rozkaz `celuj` z najbliższym krokiem). Grupa w ręku: 1 — działa (Tempest), 2 — bateria główna (Yamato L),
 // 3 — rakiety; LPM trzymany — spust grupy (`ogien`), seria według kadencji wież. F7 — broń testowa z dema (promień z
 // kamery w kursor: LPM i 1 / 2 / 3 wracają do powłoki), F6 — kukła przed dziobem, F10 — usuń ostatnio dodany okręt.
+// Przełączniki w grze (panel F2): „Zasięg dział”, „Zasięg rakiet”, „Prędkość pocisków” (`przelaczniki.js`) → rozkaz
+// `nastawyWalki` rdzenia; zasięg po mnożniku — `lotBroni` (`walka/bronie.js`), jedno źródło (grupy broni, kokpit, AI).
 // Hak narzędzi `window.__gra.walka` (krok 4 — celownik i znaczniki): punkt celowania, stan grup broni, lista okrętów,
 // dodawanie i usuwanie okrętów, spust i cel ręcznie.
 // ============================================================
@@ -19,6 +21,8 @@ import { celKursora } from '../../okrety-szkielet/walka/celowanie.js';
 import { GRUPY, NAZWY_GRUP } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { DT } from '../../okrety-szkielet/stale.js';
+import { NASTAWY_WALKI } from '../../okrety-szkielet/walka/bronie.js';
+import { PRZELACZNIKI_WALKI, zarejestrujPrzelacznikiWalki, lotDoOdczytu } from './przelaczniki.js';
 
 /** Kukły F6 po kolei (modele, które są w danych). */
 const KUKLY_F6 = ['bellator', 'frachtowiec', 'iron-skull'];
@@ -87,7 +91,9 @@ function stanGrup(ctx) {
       if (W.przel[i] <= 0 && !W.salwa[i]) gotowe++;
       przel = Math.max(przel, W.przel[i]);
     }
-    out.push({ grupa, nazwa: NAZWY_GRUP[grupa], bron, wieze: n, zywe, gotowe, przeladowanieS: +przel.toFixed(2), wRece: grupa === S.grupa && S.tryb === 'wieze' });
+    const lot = lotDoOdczytu(bron, S.nastawy);
+    out.push({ grupa, nazwa: NAZWY_GRUP[grupa], bron, wieze: n, zywe, gotowe, przeladowanieS: +przel.toFixed(2), wRece: grupa === S.grupa && S.tryb === 'wieze',
+      zasieg: lot?.zasieg ?? 0, predkosc: lot?.predkosc ?? 0, czasLotu: lot?.czasLotu ?? 0 });
   }
   return out;
 }
@@ -96,6 +102,10 @@ export const modulWalki = {
   nazwa: 'walka',
 
   async start(ctx) {
+    // nastawy zasięgu: przełączniki w grze (rejestr powłoki) → rdzeń (worker z najbliższym krokiem) i lustro
+    const zastosujNastawy = (n) => { S.nastawy = ctx.F.nastawyWalki(n); };
+    try { zastosujNastawy(zarejestrujPrzelacznikiWalki(ctx.przelaczniki || null, zastosujNastawy)); }
+    catch (e) { ctx.zglos?.(`walka: przełączniki — ${e?.stack || e}`); zastosujNastawy(NASTAWY_WALKI); }
     S.obraz = new ObrazWalki(ctx);
     await S.obraz.start();
     // obraz okrętów za listą lustra (dodanie / usunięcie w biegu, reset)
@@ -163,7 +173,7 @@ export const modulWalki = {
        * okręt pod kursorem (id) albo null.
        */
       punktCelowania: () => ({ scena: [...S.punkt.scena], fizyka: [...S.punkt.fizyka], okret: S.punkt.okret }),
-      /** Grupy broni gracza: wieże, żywe, gotowe do strzału, przeładowanie [s], w ręku. */
+      /** Grupy broni gracza: wieże, żywe, gotowe do strzału, przeładowanie [s], w ręku, zasięg [j.] i prędkość [j./s] PO mnożniku, czas lotu [s]. */
       grupy: () => stanGrup(ctx),
       /** Okręty świata (lustro). */
       okrety: () => ctx.fiz.okrety.map((ok) => {
@@ -175,6 +185,20 @@ export const modulWalki = {
       /** Okręt w biegu: model, miejsce (układ fizyki { x, y, z, kurs }) albo null — przed dziobem gracza. → Promise id. */
       dodajOkret: (model, miejsce = null) => (miejsce ? ctx.F.dodajOkret(model, miejsce).then((id) => { if (id != null) S.dodane.push(id); return id; }) : dodajPrzedDziobem(ctx, model, 2600)),
       usunOkret: (id) => ctx.F.usunOkret(id),
+      /** Nastawy zasięgu (rdzeń): { zasiegDzial, zasiegRakiet, predkosc }. */
+      nastawy: () => ({ ...S.nastawy }),
+      /**
+       * Nastawy jak z panelu przełączników (narzędzia): { zasiegDzial?, zasiegRakiet?, predkosc? } — przez rejestr (zapis
+       * i panel), bez rejestru wprost rozkazem. → nastawy.
+       */
+      ustawNastawy(o = {}) {
+        const R = ctx.przelaczniki;
+        for (const { pole, wpis } of PRZELACZNIKI_WALKI) {
+          if (o[pole] === undefined) continue;
+          if (R?.ma?.(wpis.id)) R.ustaw(wpis.id, o[pole]); else S.nastawy = ctx.F.nastawyWalki({ ...S.nastawy, [pole]: o[pole] });
+        }
+        return { ...S.nastawy };
+      },
       /** Tryb i grupa: { tryb: 'wieze' | 'test', grupa: 1 | 2 | 3 }. */
       ustaw(o = {}) {
         if (o.tryb) S.tryb = o.tryb === 'test' ? 'test' : 'wieze';

@@ -48,8 +48,11 @@ export const RAKIETY = Object.freeze({
   }),
 });
 
-/** Parametry lotu z karty broni gry (`MASTER_WEAPONS`) — wartości domyślne jak pocisk manewrujący. */
-export function parametryRakiety(id) {
+/**
+ * Parametry lotu z karty broni gry (`MASTER_WEAPONS`) — wartości domyślne jak pocisk manewrujący. `czasLotu` [s] —
+ * samozniszczenie (demo miasta: 9 s); nowa gra podaje go z zasięgu po mnożniku (`lotBroni`, `walka/bronie.js`).
+ */
+export function parametryRakiety(id, czasLotu = 9) {
   const def = MASTER_WEAPONS[id] || {};
   const R = RAKIETY[id] || RAKIETY.missile_rack;
   return Object.freeze({
@@ -70,6 +73,7 @@ export function parametryRakiety(id) {
     luk: Number(def.cruiseAltitude) || 80,
     zapalnik: Math.max(18, Math.min(60, Number(def.proximityRadius) || 30)),
     strefaKoncowa: Number(def.terminalRadius) || 220,
+    czasLotu: Number(czasLotu) > 0 ? Number(czasLotu) : 9,
   });
 }
 
@@ -205,7 +209,7 @@ export function krokRakiety(r, dt, g = G_RAKIET, zGruntu = 0.5) {
     if (qx * qx + qy * qy + qz * qz < P.zapalnik * P.zapalnik) return detonuj(r, r.cx, r.cy, r.cz);
   }
   if (r.z <= zGruntu) return detonuj(r, r.x, r.y, zGruntu);
-  if (r.t > 9) return detonuj(r, r.x, r.y, r.z);
+  if (r.t > P.czasLotu) return detonuj(r, r.x, r.y, r.z);
   return false;
 }
 

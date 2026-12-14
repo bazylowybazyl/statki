@@ -418,7 +418,7 @@ export class ScenaSzkieletu {
     this.okrety = this.gracz ? [this.gracz, ...this.kukly] : this.kukly.slice();
     // id okrętów i pary styku z siatki (`swiat/swiatOkretow.js`: para powstaje, gdy okręty się zbliżą)
     resetSwiata(this);
-    this.walka = new Walka(this);
+    this.walka = new Walka(this, this.walka?.nastawy);   // nastawy zasięgu przeżywają reset
     // odłamki w locie zderzają się z bryłą każdego okrętu (`plyty/lotOdlamkow.js`); `zderzeniaOdlamkow = false` — dawny lot
     // bez zderzeń (A/B)
     this.bryly = new BrylyOkretow(this.okrety.map((ok) => ({ model: ok.model, mapa: ok.d.mapa, V: ok.d.objetosc, obrys: ok.d.obrys })));
