@@ -19,7 +19,9 @@ paths:
   wszystkie — łuk niebieski, miejsce tarczy starej gry) i WYSOKOŚĆ nad płaszczyzną startu (miejsce obrotów; łuk =
   |v pion| / `PION.maks`), pod nią PION ±j/s; nad kopułą linia KURS ··· · KAMERA ZABLOKOWANA / WOLNA · CZĘŚCI n (gdy okręt jest
   w kawałkach) · HIPERCRUISE / WARP (tryb napędu kroku 2). Sloty: 1 / 2 / 3 — grupy wież kroku 3 (działa, bateria główna,
-  rakiety: łuk gotowości = gotowe / żywe, grupa w ręku świeci; bez modułu walki — broń testowa kroku 1) i X SKAN; reszta
+  rakiety: łuk gotowości = gotowe / żywe, grupy w RĘCE świecą; znaczek nad slotem — AUTO / RĘKA dla dział i baterii, SALWA dla
+  rakiet — kierowanie ogniem, reguła `walka-3d`; bez modułu walki — broń testowa kroku 1) i X SKAN; w linii nad kopułą
+  CELE n (cele wskazane; w trybie namierzania „NAMIERZANIE · CELE n”); podpowiedzi klawiszy: 1 / 2 auto / ręka, 3 salwa, C + LPM cele; reszta
   slotów starej gry ukryta. Kontrolka WARP miga w ładowaniu skoku, świeci w skoku. Karta celu (SZKIELET / PŁYTY, odległość
   3D, Δz) i wyniki skanu (10 s) w prawej kolumnie POD panelem CELÓW PODRÓŻY kroku 2 (prawy górny róg — wysokość panelu
   przez `ResizeObserver` do zmiennej `--pod-napedem` hosta kokpitu). Przyciski kokpitu bez akcji w nowej grze (CIC, Stab,
@@ -47,7 +49,15 @@ paths:
   rzutowany `rzutNaEkran`; BEZ HAKA KROKU 3 CELOWNIKA NIE MA (i zostaje kursor strony). Krzyż, odległość 3D punktu od
   okrętu, pod spodem grupa w ręku i cel; ZIMNY (broń zablokowana w rdzeniu) w ładowaniu skoku, w skoku i w hipercruise'ie
   (`stanNapedu.zimna`). Pierścień wież grupy w ręku — gdy moduł walki poda `celownik.wieze` (krok 3 dziś nie podaje).
-  Kursor systemowy nad kanwą gry schowany, gdy celownik się rysuje. Zasada użytkownika (pamięć `cursor-central-hud`): kursor = centrum informacji,
+  Kursor systemowy nad kanwą gry schowany, gdy celownik się rysuje. KIEROWANIE OGNIEM (reguła `walka-3d`): podpis broni nad
+  celownikiem = grupy w RĘCE („BATERIA GŁÓWNA”, „DZIAŁA + BATERIA GŁÓWNA”), „POZA ZASIĘGIEM” — z największego zasięgu grup
+  w ręce; w TRYBIE NAMIERZANIA (lewy Ctrl / C) klamry wokół celownika i podpis „NAMIERZANIE · LPM — WSKAŻ / ZDEJMIJ CEL”;
+  pod celownikiem napis modułu walki ~1,8 s (salwa: „SALWA: n WYRZUTNI → k CELE”, „RAKIETY: BRAK CELÓW W ZASIĘGU”, przełączenie
+  AUTO / RĘKA). CELE WSKAZANE (`walka.obrazCelow()` — lista id w kolejności, namiar T / Tab pierwszy): w kadrze bursztynowe
+  klamry wokół kadłuba z numerem kolejności, poza kadrem grot przy krawędzi z numerem; cel namierzony ma swój pierścień
+  i grot — dostaje tylko numer (`rysujWskazane`, `rysujTrybCelow` w `nakladka.js`; licznik `nakladka.wskazane` /
+  `wskazaneKraw` / `namierzanie` / `komunikat` w `stan()`). Hak interfejsu dla walki: `namiarOkret()` (id okrętu świata pod
+  namiarem, −1), `zasiegNamiaru()`. Zasada użytkownika (pamięć `cursor-central-hud`): kursor = centrum informacji,
   bez ramek.
 - NAMIERZANIE CIAŁ KURSOREM (prośba użytkownika 2026-12-14: „ciężko mi podróżować, bo nie mam jak wyznaczyć trasy —
   daj mi możliwość »namierzania« planety — jak przytrzymam na niej celownik, niech się »naładuje«, planeta oznaczy i mogę

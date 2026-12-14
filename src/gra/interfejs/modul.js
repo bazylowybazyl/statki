@@ -22,7 +22,7 @@ import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja } from './encje.js';
 import { utworzEnvRadaru, odswiezEnv, cechyTerenu, krokCzujnikow } from './radar.js';
 import { utworzSkaner, impuls, krokSkanera } from './skaner.js';
-import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, encjaPodKursorem } from './namierzanie.js';
+import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, encjaPodKursorem, zasiegNamiaru } from './namierzanie.js';
 import { KokpitGry } from './kokpit.js';
 import { daneKokpitu, utworzDaneKokpitu, opisCelu, stanNapedu, utworzStanNapedu, stanWalki, utworzStanWalki } from './kokpitDane.js';
 import { utworzNakladke, rzutEncji } from './nakladka.js';
@@ -269,6 +269,8 @@ export const modulInterfejsu = {
     r.zFali = I.zFali;
     // celownik: punkt celowania kroku 3 (punkt sceny z haka `walka.punktCelowania`); bez haka — bez celownika
     r.punkt = punktCelowaniaSceny(ctx.hak?.walka, ctx.u, I.punkt);
+    // kierowanie ogniem: cele wskazane (znaczniki z kolejnością), tryb namierzania, napis salwy przy celowniku
+    r.cele = typeof ctx.hak?.walka?.obrazCelow === 'function' ? ctx.hak.walka.obrazCelow() : null;
     // namierzanie ciał kursorem (cele podróży kroku 2)
     r.strefy = I.strefy;
     r.ciala = krokCial(ctx, t, naped);
@@ -332,6 +334,10 @@ export const modulInterfejsu = {
         };
       },
       skan: () => modulInterfejsu.akcja('interfejs.skan', ctx),
+      /** Id okrętu świata pod namiarem T / Tab (−1 — brak): moduł walki stawia go pierwszym na liście celów automatu. */
+      namiarOkret() { const c = I.namiar?.cel; return c && !c.dead && c._ok ? c._ok.id : -1; },
+      /** Zasięg namiaru gracza [j.] (`resolveShipSensors`: lockRange) — cele wskazane dalej spadają z listy. */
+      zasiegNamiaru: () => zasiegNamiaru(I.sw?.gracz),
       /** Namiar na okręt `klucz` (null — zwolnij). */
       namierz(klucz) {
         // liczba — id okrętu świata (`okret-<id>`, okręty dodane w biegu mają ten sam model), napis — klucz modelu

@@ -16,10 +16,12 @@ paths:
 
 ## Co gracz ma
 
-- Atlas strzela z wież na swoich gniazdach: LPM — spust grupy w ręku (trzymany = seria według kadencji wież), 1 — działa
-  (12 × Tempest Ion Mk II), 2 — bateria główna (8 × Yamato L), 3 — rakiety (19 komór pionowych, Cruise Missile Rack).
-  Kursor = punkt celowania: okręt pod kursorem (punkt na jego powierzchni, jedzie z nim) albo płaszczyzna na wysokości
-  gracza; wszystkie wieże obracają się za nim (szybkość z rozmiaru broni, pochylenie w zakresie modelu wieży).
+- Atlas strzela z wież na swoich gniazdach: działa (12 × Tempest Ion Mk II), bateria główna (8 × Yamato L), rakiety (19 komór
+  pionowych, Cruise Missile Rack). KIEROWANIE OGNIEM (§ niżej): 1 / 2 — działa / bateria AUTO ↔ RĘKA (domyślnie działa
+  AUTO, bateria RĘKA), LPM — spust grup w RĘCE (trzymany = seria według kadencji wież), 3 — salwa rakiet w cele, lewy Ctrl
+  albo C trzymany — tryb namierzania (LPM wskazuje / zdejmuje cel). Kursor = punkt celowania grup w RĘCE: okręt pod kursorem
+  (punkt na jego powierzchni, jedzie z nim) albo płaszczyzna na wysokości gracza; wieże obracają się za nim (szybkość
+  z rozmiaru broni, pochylenie w zakresie modelu wieży); wieża AUTO bez celu też celuje w kursor (nie strzela).
 - F7 — broń testowa z dema (promień z kamery: LPM, 1 / 2 / 3 wracają do powłoki) ↔ wieże; F6 — kukła przed dziobem
   (Bellator, frachtowiec, Iron Skull po kolei, burtą do gracza), F10 — usuń ostatnio dodany okręt (F5, F8, F9 — klawisze deweloperskie powłoki z kroku 4).
 - Wieże są cechą KAŻDEGO okrętu (Bellator 20, frachtowiec 3, Iron Skull 12), a rozkaz ognia przyjmuje okręt i cel.
@@ -81,11 +83,12 @@ paths:
   `MASTER_WEAPONS` zostaje (liczby z gry 2D — dema jej używają); nowa gra mnoży zasięg w RDZENIU.
 - NASTAWY WALKI (`bronie.js`: `NASTAWY_WALKI`, `nastawyWalki`; na scenie `Walka.nastawy`, `Walka.ustawNastawy`, rozkaz
   `nastawyWalki(n)` bez wyniku z najbliższym krokiem — `F.nastawyWalki` wysyła go i ustawia lustro): `zasiegDzial` (działa,
-  bateria, wiązki; ×1 / ×2 / ×3 / ×4), `zasiegRakiet` (rakiety, torpedy; ×1 / ×1,5 / ×2), `predkosc` — `zZasiegiem`
+  bateria, wiązki; ×1 / ×2 / ×3 / ×4), `zasiegRakiet` (rakiety, torpedy; ×1 / ×1,5 / ×2 / ×3), `predkosc` — `zZasiegiem`
   (prędkość × k, czas lotu do końca zasięgu jak w karcie, ~0,3 s) albo `stala` (prędkość z karty, czas lotu × k).
-  RDZEŃ domyślnie ×1 / ×1 (`NASTAWY_WALKI` — liczby karty: testy, narzędzia, AI, dema bez rozkazu); nowa gra — ×2 / ×1,5 /
-  `zZasiegiem` (`NASTAWY_GRY`, domyślne PRZEŁĄCZNIKÓW — sesja prowadząca 12-14), wysyłane rozkazem przy starcie modułu
-  walki i po każdym resecie. Reset sceny przenosi nastawy; migawka walki niesie je po każdej zmianie (`nastawy` pakietu —
+  RDZEŃ domyślnie ×1 / ×1 (`NASTAWY_WALKI` — liczby karty: testy, narzędzia, AI, dema bez rozkazu); nowa gra — ×4 / ×3 /
+  `zZasiegiem` (`NASTAWY_GRY`, domyślne PRZEŁĄCZNIKÓW — decyzja użytkownika 2026-12-14 po locie: „X4 rakiety x3”: Tempest
+  9000 j., Yamato 12 000 j., rakiety 18 000 j.; kart `MASTER_WEAPONS` nie ruszamy — balans broni osobno), wysyłane rozkazem
+  przy starcie modułu walki i po każdym resecie. Wróg z AI trzyma przy ×4 ~6,3 tys. j. (Node, Bellator; ×2 — ~3,2 tys. j.). Reset sceny przenosi nastawy; migawka walki niesie je po każdej zmianie (`nastawy` pakietu —
   lustro ma nastawy workera).
 - JEDNO ŹRÓDŁO zasięgu po mnożniku: `lotBroni(B, nastawy)` → `{ zasieg, predkosc, zycie, czasLotu, k }` (pamięć obiektów po
   broni i stopniu, bez napisów klucza); kod gry i strony bierze je PRZEZ SCENĘ: `sc.walka.lot(B)` (nastawy sceny, pamięć po
@@ -93,7 +96,8 @@ paths:
   rakiety (`czasLotu` lotu `rakietyLot.js` = zasięg × `ZAPAS_RAKIET` / v + 1,3 s; prędkość rakiet z karty w obu trybach),
   grupy broni strony (`__gra.walka.grupy()`, kontrakt niżej — kokpit kroku 4).
 - KONTRAKT `__gra.walka.grupy()` (styk z interfejsem kroku 4): wpis na grupę `{ grupa, nazwa, bron, wieze, zywe, gotowe,
-  przeladowanieS, wRece, zasieg, predkosc, czasLotu }`. `zasieg` [j. świata] — PO mnożniku nastaw, tym wieże grupy naprawdę
+  przeladowanieS, wRece, auto, zasieg, predkosc, czasLotu }` — `wRece`: grupa w RĘCE (działa / bateria nie na automacie —
+  LPM nią strzela; rakiety nigdy: salwa klawiszem 3), `auto`: grupa na automacie. `zasieg` [j. świata] — PO mnożniku nastaw, tym wieże grupy naprawdę
   strzelają: najmniejszy zasięg broni ŻYWYCH wież grupy („w zasięgu” = cała salwa doleci; bez żywych — najmniejszy ze
   wszystkich), rakiety — zasięg po mnożniku rakiet (karta × k; lot sięga × `ZAPAS_RAKIET` dalej); zmienia się na żywo
   z przełącznikiem (`wiezaZasieguGrupy`, `src/gra/walka/stanWalki.js`, test `walkaStrona`). Interfejs: cel albo punkt
@@ -119,6 +123,58 @@ paths:
   kadr 12 tys. j. wokół OKA gubił pociski przy oddalonej kamerze (scena `zasiegi`: 0 / 10 pocisków w kadrze → 10 / 10).
 - Pomiary (zasięg / prędkość / czas lotu / trafienia na stopień, celność 50% i 90% zasięgu, cel stojący i w ruchu):
   `docs/nowa-gra/ZASIEGI-broni-2026-12-14.md`; narzędzie `node scripts/walka-celnosc.mjs [--cel bellator | frachtowiec]`.
+
+## Kierowanie ogniem (decyzja użytkownika 2026-12-14)
+
+- Słowa użytkownika: „OK ALE brakuje mi automatycznego strzelania - miałem tak wcześniej, że tempesty biły samodzielnie, ja
+  waliłem z yamato. rakiety bym zrobił włącz/wyłącz w cele. trzymając lewy ctrl mógłbym przejść w tryb namierzania celów
+  (klikanie cele LPM) jeśli tak zrobię to 1,2 to byłyby switche. rakiety wywoływane klikam rakiety = puszcza się salwa
+  w targety. nie ma targetów to we wrogów w pobliżu.” Odczytanie sesji prowadzącej: pkt 1–7 zlecenia 12-14.
+- RDZEŃ (`walka/automat.js`, `Walka.autoGrup` / `celeWskazane` / `salwaRakiet`; rozkazy workera bez wyniku z najbliższym
+  krokiem, strona: `F.autoGrup`, `F.celeWskazane`, `F.salwaRakiet`): grupa NA AUTOMACIE (`W.auto[g]`, maska) — każda wieża
+  wybiera cel sama (`wybierzCelWiezy`) i strzela, gdy lufa w niego patrzy — TA SAMA wieża co spust ręczny i NPC (`_wieze`:
+  wyprzedzenie z prędkości względnej, zasięg po mnożniku `walka.lot(B)` jako bramka jak `W.tylkoWZasiegu`, linia ognia przez
+  własny kadłub, blokada napędu — w skoku i ładowaniu skoku automat milczy; okręt, który nie działa (wrak), milczy).
+  Automat działa dla KAŻDEGO okrętu (test: okręt TN na automacie); NPC dziś strzelają mózgiem (cel okrętu + spust grup).
+- WYBÓR CELU WIEŻY (co `AUTOMAT.odswiezS` = 0,5 s, po zmianie listy i od razu, gdy cel zniknie / wyjdzie z zasięgu): 1) cele
+  WSKAZANE w KOLEJNOŚCI listy — pierwszy, którego ta wieża sięga (zasięg po mnożniku do środka kadłuba, pochylenie w zakresie
+  modelu + 0,05 rad, linia ognia wolna): ogień skupia się na pierwszym celu, wieże, które go nie sięgają (burta, zasięg),
+  biorą następny; 2) bez wskazanych w zasięgu wieży — NAJBLIŻSZY WRÓG (`wrogAutomatu`: wroga strona z `ai/strony.js`, okręt
+  działa, AI WŁĄCZONE — bierne kukły i neutralni tylko jako wskazani). Punkt na kadłubie: losowy w środkowej części
+  (`punktSrodkaKadluba` — wspólny z celem NPC w `mozg.js`, kolejność losowań NPC bez zmian), nowy po strzale przy następnym
+  wyborze (ogień nie wybija jednej dziury). Wskazany jest ważny, póki okręt działa (wrak spada).
+- SALWA RAKIET (klawisz 3): gotowe wyrzutnie grupy RAKIETY dzielone po kolei (w kółko) między cele wskazane w zasięgu rakiet
+  po mnożniku (do środka okrętu), bez nich — między wrogów automatu w tym zasięgu (bliżsi pierwsi); bez celów — nic. Każda
+  wyrzutnia leci w swój cel (`W.rakC` / `W.rakL` — cel i punkt na wyrzutnię, zapalnik okrętowy). Wynik w migawce: `W.salwaNr`
+  / `salwaCele` (−1 — broń zablokowana) / `salwaWyrz` → napis przy celowniku („RAKIETY: BRAK CELÓW W ZASIĘGU”,
+  „RAKIETY: PRZEŁADOWANIE”, „SALWA: n WYRZUTNI → k CELE”).
+- MIGAWKA: wieże okrętu niosą `celA` (cel automatu na wieżę), `auto` (maska), `salwaNr` / `salwaCele` / `salwaWyrz`.
+- STRONA (`src/gra/walka/stanWalki.js` czysty + `modul.js`): stan grup (`AUTO_DOMYSLNIE`: działa AUTO, bateria RĘKA; trwa
+  przez reset), maska do rdzenia po zmianie i po resecie; F7 (broń testowa) — maska 0. LPM — spust grup w RĘCE
+  (`wyslijOgien`). LISTA CELÓW (`zlozCele`, co klatkę, do rdzenia po zmianie): namiar T / Tab (`__gra.interfejs.namiarOkret()`)
+  pierwszy, potem wskazane w kolejności kliknięć (najwyżej `AUTOMAT.maksWskazanych` = 8, najstarszy wypada); cel usunięty,
+  wrak albo dalej niż zasięg namiaru × 1,15 (`interfejs.zasiegNamiaru()`, 10 tys. j.) spada z listy.
+- TRYB NAMIERZANIA: trzymany lewy Ctrl albo C (akcja `walka.namierzanie`, rodzaj `hold`; stan z własnych zdarzeń klawiszy
+  modułu, gaśnie przy utracie fokusu); LPM na okręcie (`okretPodKursorem`: promień w mapy wysokości lustra, bez trafienia —
+  najbliższy rzut środka w promieniu max(28 px, pół długości)) wskazuje go albo zdejmuje; w trybie LPM nie strzela (wejście
+  w tryb puszcza spust). PUŁAPKA PRZEGLĄDARKI (użytkownik gra na serwerze deweloperskim): Ctrl + W / Ctrl + Shift + W zamyka
+  kartę / okno — `preventDefault` tego nie zatrzyma, więc na czas TRZYMANIA klawisza trybu strona uzbraja pytanie przy
+  zamykaniu (`beforeunload`; F5 i przeładowanie z panelu przełączników — bez pytania, gdy klawisz puszczony); przy Ctrl albo
+  w trybie każdy klawisz poza F1–F12 ma zabraną akcję przeglądarki (Ctrl + R / F / S / D / A / E), Ctrl + kółko nie
+  powiększa strony. W przeglądarce bezpieczniej trzymać C; w paczce Electrona Ctrl działa bez pułapek. Keyboard Lock
+  (`navigator.keyboard.lock`) działa tylko w pełnym ekranie z API strony (F11 przeglądarki się nie liczy) — gra nie ma
+  takiego przełącznika, więc go nie używa.
+- NARZĘDZIA: `__gra.walka.ustaw({ grupa })` = jedna grupa w ręku jak przed kierowaniem ogniem (spust tylko jej, także rakiet;
+  automat wył. — dawne sceny mierzą to samo co dotąd), `ustaw({ grupa: null })` / `ustawAuto` — z powrotem stan gracza;
+  sceny AI zaczynają z działami w RĘCE (gracz bierny). Hak: `auto()`, `ustawAuto(g, wł)`, `cele()` ({ lista, namiar,
+  wskazane }), `wskaz(id)`, `okretPod(x, y)`, `salwa()`, `ostatniaSalwa()`, `komunikat()`, `celeWiez()`, `obrazCelow()`
+  (obiekt trwały dla nakładki: ids, n, namiar, namierzanie, komunikat), `namierzanie`, `narzGrupa`.
+- WYDAJNOŚĆ: pętla wież (ręka, automat z wyborem celu) bez alokacji — test `walkaAutomatAlokacje`. PUŁAPKA V8: TurboFan NIE
+  WKLEJA funkcji z parametrem domyślnym (`f(a, b = 3)`), a wywołanie niewklejone pakuje każdy argument-liczbę na stercie
+  (16 B) — w pętli wież dawało 0,3–2 KB na krok. W gorącej pętli: punkty w tablicach (`zRamyT` / `doRamyT` silnika,
+  `wylotLufyT`, `wyprzedzenieT`, `liniaOgniaZajeta`), bez parametrów domyślnych.
+- Pomiary (Node, nastawy gry ×4 / ×3): celność automatu dział — ~100% na 50% zasięgu, 91% na 90% (cel stoi), 82% na 90%
+  przy 150 j/s w poprzek; czasy rozbicia Bellatora z automatem i bez — `docs/nowa-gra/ZASIEGI-broni-2026-12-14.md`.
 
 ## Obraz i strona
 
@@ -158,6 +214,9 @@ paths:
 - `node --test tests/walkaRdzen.test.mjs` (geometria wież, gniazda, pocisk w ruchu względnym, dziedziczenie, cel wyżej /
   niżej, linia przez kadłub, wieża ginie z płytą, świat w biegu bit w bit, migawka do lustra, koszt kroku — próg z
   `HULLFALL_TESTY_WYDAJNOSC=1`); `tests/statkiSzkielet.test.mjs` (demo i worker), `tests/rdzenCzysty.test.mjs`.
+- `node --test tests/walkaAutomat.test.mjs tests/walkaAutomatAlokacje.test.mjs` (kierowanie ogniem: automat bije wroga bez
+  spustu, wskazane przed wrogami i w kolejności, neutralny / bierna kukła tylko wskazane, zasięg po mnożniku, skok, wrak,
+  salwa rozdzielona, migawka; alokacje pętli wież); strona — `node scripts/webgpu/gra-zrzuty.mjs --sceny kierowanie` (zrzuty 22*).
 - `node --test tests/walkaZasiegi.test.mjs` (zasięgi pod 3D: `lotBroni`, życie pocisku × k, oba tryby prędkości, brak
   tunelowania, przełączenie w biegu, rakiety, cel w ruchu, przełączniki w grze).
 - `node scripts/webgpu/gra-zrzuty.mjs --sceny salwa,zasiegi,wyzej,rozpad,dodanie,testowa,cienie,walkaDaleko --out .tmp/gra3` — zrzuty 10–14, 19 (zasięgi),
@@ -178,5 +237,5 @@ paths:
 - Obrona punktowa (76 małych gniazd Atlasa bez broni; Helios PD Bellatora z AI strzela w okręt z bliska) — przeciw rakietom
   wroga jeszcze nie celuje.
 - `RocketFx` (płomień, dym rakiet gry) niewpięty — rakiety rysują się smugą pocisku.
-- Celownik i znaczniki celów — krok 4 (hak `__gra.walka`).
+- Pierścień wież przy celowniku — krok 4 (hak `__gra.walka`); znaczniki celów wskazanych — nakładka interfejsu (reguła `interfejs-gry`).
 - Iron Skull: wieże bez modelu 3D (część GLB stoi, nie obraca się).

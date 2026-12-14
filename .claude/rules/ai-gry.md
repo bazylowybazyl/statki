@@ -68,8 +68,9 @@ paths:
     `W.tylkoWZasiegu`; liczony w KAŻDEJ decyzji (`zasiegiWiez`: największy w grupie → spust grupy i wzrok, mediana
     skutecznych zasięgów dział i baterii × osobowość → `npc.engageRange` → `resolveCapitalIdealRange`). Ani `B.zasieg`
     (karta, ×1 — mnożnik zmienia lot, nie rekord broni), ani karta gry (`MASTER_WEAPONS`). Rdzeń bez rozkazu `nastawyWalki`
-    strzela ×1; gra wysyła nastawy gry (działa ×2, rakiety ×1,5) przy starcie i po resecie — dystans bojowy Bellatora
-    rośnie wtedy z ~1,9 do ~3,2 tys. j.
+    strzela ×1; gra wysyła nastawy gry (działa ×4, rakiety ×3 — decyzja użytkownika 12-14) przy starcie i po resecie — dystans
+    bojowy Bellatora rośnie wtedy z ~1,9 tys. j. (×1) do ~3,2 tys. j. (×2) i ~6,3 tys. j. (×4; wzrok 1,3 × zasięg rakiet
+    = 23,4 tys. j.).
   - OGIEŃ: cel wież = punkt na kadłubie celu w JEGO ramie M (środkowa część kadłuba) + błąd celności × odległość (nowy co
     serię — cała seria z tą samą poprawką); wyprzedzenie liczy wieża (`walka.js`). Spust grupy, gdy cel w zasięgu grupy;
     seria / przerwa z agresji; rakiety od `rakietyOd` (1,2 km) i nie przy ostrożnym. Wieża NPC strzela tylko na cel w swoim

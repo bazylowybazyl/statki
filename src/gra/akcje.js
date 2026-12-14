@@ -33,9 +33,10 @@ const AKCJE_BAZOWE = [
   { id: 'lot.dol', nazwa: 'W dół', rodzaj: 'hold', klawisze: ['KeyF'] },
   { id: 'lot.dopalacz', nazwa: 'Dopalacz', rodzaj: 'hold', klawisze: ['ShiftLeft', 'ShiftRight'] },
   { id: 'kamera.wolna', nazwa: 'Kamera wolna ↔ zablokowana (stuknięcie)', rodzaj: 'tap', klawisze: ['AltLeft', 'AltRight'] },
-  { id: 'bron.lekka', nazwa: 'Broń lekka (Tempest)', rodzaj: 'edge', klawisze: ['Digit1', 'Numpad1'] },
-  { id: 'bron.ciezka', nazwa: 'Broń ciężka (Yamato L)', rodzaj: 'edge', klawisze: ['Digit2', 'Numpad2'] },
-  { id: 'bron.rakieta', nazwa: 'Rakieta', rodzaj: 'edge', klawisze: ['Digit3', 'Numpad3'] },
+  // wieże (moduł walki): 1 / 2 — działa / bateria AUTO ↔ RĘKA, 3 — salwa rakiet w cele; broń testowa (F7) — jak demo
+  { id: 'bron.lekka', nazwa: 'Działa (Tempest): AUTO ↔ RĘKA (broń testowa: lekka)', rodzaj: 'edge', klawisze: ['Digit1', 'Numpad1'] },
+  { id: 'bron.ciezka', nazwa: 'Bateria główna (Yamato L): AUTO ↔ RĘKA (broń testowa: ciężka)', rodzaj: 'edge', klawisze: ['Digit2', 'Numpad2'] },
+  { id: 'bron.rakieta', nazwa: 'Salwa rakiet w cele (broń testowa: rakieta)', rodzaj: 'edge', klawisze: ['Digit3', 'Numpad3'] },
   // klawisze deweloperskie: F4 taran, F8 kukły, F9 od nowa (krok 3 — F6 dodaj kukłę, F7 broń testowa, F10 usuń dodany);
   // F5 zostaje przeładowaniem strony (decyzja 2026-12-14 — użytkownik odświeża nim grę); litery T, K i Backspace — interfejs
   { id: 'kukly.tryb', nazwa: 'Kukły: działające / wraki', rodzaj: 'edge', klawisze: ['F8'] },
@@ -102,5 +103,5 @@ export function wejscieLotuZAkcji(input, w) {
 
 /** Jedna linia ściągi klawiszy do HUD. */
 export function sciagaKlawiszy() {
-  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał · 1/2/3 broń · X skan · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · F2 przełączniki · F3 wróg z AI · F1 AI wł./wył. · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · P pauza · H HUD';
+  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał (grupy w RĘCE) · 1/2 działa/bateria AUTO↔RĘKA · 3 salwa rakiet · Ctrl lub C + LPM wskaż / zdejmij cel · X skan · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · F2 przełączniki · F3 wróg z AI · F1 AI wł./wył. · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · P pauza · H HUD';
 }

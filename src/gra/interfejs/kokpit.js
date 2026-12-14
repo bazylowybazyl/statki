@@ -105,12 +105,12 @@ export class KokpitGry extends CockpitUI {
       el.title = 'Jeszcze nie w nowej grze';
     }
     const hints = sh.querySelector('.key-hints');
-    if (hints) hints.innerHTML = '<span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span>';
+    if (hints) hints.innerHTML = '<span><kbd>1</kbd><kbd>2</kbd>Auto / ręka</span><span><kbd>3</kbd>Salwa</span><span><kbd>C</kbd>+LPM Cele</span><span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span>';
     // linia nad kopułą: kurs, kamera, części, napęd
     const linia = document.createElement('div');
     linia.className = 'gra-linia';
     this.els.cluster?.appendChild(linia);
-    this.liniaGry = { el: linia, kurs: span(linia), kamera: span(linia), czesci: span(linia, 'czesci'), naped: span(linia) };
+    this.liniaGry = { el: linia, kurs: span(linia), kamera: span(linia), czesci: span(linia, 'czesci'), naped: span(linia), cele: span(linia, 'cele') };
     // wpisy startowe starej gry (Alt, łączność, CapsLock) nie dotyczą nowej gry
     this.logs.length = 0;
     this.renderFeed();
@@ -129,12 +129,18 @@ export class KokpitGry extends CockpitUI {
     pisz(l.kamera, o.kamera); l.kamera.classList.toggle('wolna', o.kamera === 'KAMERA WOLNA');
     pisz(l.czesci, o.czesci); l.czesci.hidden = !o.czesci;
     pisz(l.naped, o.naped); l.naped.hidden = !o.naped;
+    pisz(l.cele, o.cele || ''); l.cele.hidden = !o.cele;
     if (this.els.spRpm && this.els.spRpm.textContent !== o.wys) this.els.spRpm.textContent = o.wys;
     if (this.els.spGearWrap && this.els.spGearWrap.textContent !== o.pion) this.els.spGearWrap.textContent = o.pion;
-    // broń w ręku świeci
+    // broń w ręku świeci; znaczek slotu: AUTO / RĘKA (działa i bateria), SALWA (rakiety — klawisz 3)
     for (const s of this.slots) {
       const t = s.definition.type, w = t ? d.env.weaponHud[t] : null;
-      if (w) s.button.classList.toggle('w-reku', !!w.wReku);
+      if (!w) continue;
+      s.button.classList.toggle('w-reku', !!w.wReku);
+      const zn = s._znak || (s._znak = s.button.querySelector('.slot-auto'));
+      if (!zn) continue;
+      const txt = !d.walkaJest ? '' : w.auto ? 'AUTO' : w.wReku ? 'RĘKA' : t === 'missile' ? 'SALWA' : '';
+      if (s._znakTxt !== txt) { s._znakTxt = txt; zn.textContent = txt; zn.style.display = txt ? 'block' : 'none'; }
     }
   }
 

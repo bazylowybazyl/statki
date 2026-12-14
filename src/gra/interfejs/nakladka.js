@@ -32,6 +32,9 @@ import { tekstOdleglosci } from '../naped/kule.js';
 const KOLOR_CELU = '#ffb648';
 /** Barwa podpisu, gdy cel / punkt celowania leży poza zasięgiem grupy w ręku. */
 const KOLOR_POZA = '#ff7a5c';
+/** Cele wskazane (kierowanie ogniem: tryb namierzania Ctrl / C + LPM) — klamry z numerem kolejności, groty poza kadrem. */
+const KOLOR_WSK = '#ffd166';
+const NUMERY_CELOW = Object.freeze(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']);
 /** Szerokość znaku Consolas / Courier New w em (z zapasem) — szerokość napisu bez `measureText` w klatce. */
 const ZNAK_EM = 0.6;
 const NAPIS_ZAPAS = 4;     // obrys po obu stronach
@@ -63,7 +66,7 @@ export function utworzNakladke(kanwa) {
   const _celPx = { x: 0, y: 0, r: 0, krawedz: false };
   const _napCel = { cel: null, nazwa: '', d: '', dz: NaN, poza: false, txt: '' };
   const _napKraw = { d: '', poza: false, txt: '' };
-  const _grot = { x: 0, y: 0, a: 0 };
+  const _grot = { x: 0, y: 0, a: 0 }, _grotW = { x: 0, y: 0, a: 0 }, _pw = { x: 0, y: 0, depth: 1 };
   const _cialoPx = { id: '', x: 0, y: 0, r: 0, krawedz: false };
   // UKŁAD NAPISÓW tej klatki: prostokąty zajęte (bufory trwałe) i treść (referencje napisów — narzędzia)
   const _nx0 = new Float64Array(MAX_NAPISOW), _ny0 = new Float64Array(MAX_NAPISOW), _nx1 = new Float64Array(MAX_NAPISOW), _ny1 = new Float64Array(MAX_NAPISOW);
@@ -72,6 +75,7 @@ export function utworzNakladke(kanwa) {
   const _poz = { x: 0, y: 0 };
   // pamięć wiersza (przesunięcie z poprzedniej klatki) napisów, które mogą się przesuwać
   const _pamTag = { k: 0 }, _pamCel = { k: 0 }, _pamGrotCel = { k: 0 }, _pamGrotCiala = { k: 0 };
+  const _pamTryb = { k: 0 }, _pamKom = { k: 0 }, _pamNr = NUMERY_CELOW.map(() => ({ k: 0 }));
   // prostokąty układu dla nakładki skanu (`view.blockedRects` — omija je przy układaniu podpisów kontaktów); pula obiektów
   const _blok = [], _blokPula = [];
   // grot celu poza kadrem (plan przed ciałami: jego napis ma pierwszeństwo)
@@ -170,9 +174,15 @@ export function utworzNakladke(kanwa) {
       // 4. cel namierzony
       N.stat.celNaEkranie = false; N.stat.celPx = null;
       if (cel && !cel.dead) rysujCel();
+      // 4b. cele wskazane (kierowanie ogniem): klamry z numerem kolejności, poza kadrem grot z numerem
+      N.stat.wskazane = 0; N.stat.wskazaneKraw = 0;
+      if (s.cele && s.cele.n) rysujWskazane(s, sw, v, cel);
       // 5. celownik przy kursorze
       N.stat.celownik = false;
       if (_cw.jest) N.stat.celownik = rysujCelownik(s, g);
+      // 5b. tryb namierzania (klamry wokół kursora i podpis) i napis po salwie rakiet / przełączeniu grupy
+      N.stat.namierzanie = false;
+      if (s.cele && s.mysz && s.mysz.nad) rysujTrybCelow(s);
       N.stat.napisow = _nN;
       N.stat.rysMs = performance.now() - t0;
     }
@@ -289,6 +299,63 @@ export function utworzNakladke(kanwa) {
     rysujGrot(_grotCel.x, _grotCel.y, _grotCel.a, kolor);
     if (_grotCel.napJest) napis(_napKraw.txt, _grotCel.napX, _grotCel.napY, kolor, 1, 'left', 11);
     _celPx.x = _grotCel.x; _celPx.y = _grotCel.y; _celPx.r = 0; _celPx.krawedz = true; N.stat.celPx = _celPx;
+  }
+
+  /**
+   * Cele wskazane w kolejności listy (`s.cele` — obraz celów modułu walki: ids, n): w kadrze klamry wokół kadłuba
+   * i numer, poza kadrem grot przy krawędzi z numerem. Cel namierzony (T / Tab — pierwszy na liście) ma własny pierścień
+   * i grot — dostaje tylko numer.
+   */
+  function rysujWskazane(s, sw, v, cel) {
+    const C = s.cele, kp = s.kokpit || 0, L = sw.npcs;
+    for (let k = 0; k < C.n; k++) {
+      const id = C.ids[k];
+      let e = null;
+      for (let i = 0; i < L.length; i++) { const x = L[i]; if (!x.dead && x._ok && x._ok.id === id) { e = x; break; } }
+      if (!e) continue;
+      v.project(e.x, e.y, _pw, e.z);
+      const m = 40, nr = NUMERY_CELOW[k] || '+';
+      const naEkranie = _pw.depth > 0 && _pw.x > m && _pw.x < W - m && _pw.y > m && _pw.y < H - (kp || m);
+      if (naEkranie) {
+        const sk = v.skalaPrzy(e.x, e.y, e.z);
+        const r = Math.max(14, Math.min(0.16 * Math.min(W, H), 0.5 * (e.dlugosc || 200) * sk + 10));
+        if (e !== cel) klamry(_pw.x, _pw.y, r, KOLOR_WSK);
+        napisW(nr, _pw.x + r + 4, _pw.y - r - 2, KOLOR_WSK, 1, 'left', 13, -1, 2, _pamNr[k] || null);
+        N.stat.wskazane++;
+      } else {
+        punktKrawedzi(_pw.x, _pw.y, _pw.depth, W, H, 72, kp, _grotW);
+        if (e !== cel) rysujGrot(_grotW.x, _grotW.y, _grotW.a, KOLOR_WSK);
+        napisW(nr, _grotW.x - Math.cos(_grotW.a) * 18, _grotW.y - Math.sin(_grotW.a) * 18, KOLOR_WSK, 1, 'center', 13, _grotW.y < H / 2 ? 1 : -1, 2, _pamNr[k] || null);
+        N.stat.wskazaneKraw++;
+      }
+    }
+  }
+  /** Cztery narożne klamry kwadratu o pół boku r (jedna ścieżka, ciemny obrys pod spodem). */
+  function klamry(x, y, r, kolor) {
+    const d = Math.max(5, r * 0.35);
+    ctx.save();
+    ctx.beginPath();
+    for (let q = 0; q < 4; q++) {
+      const sx = q & 1 ? 1 : -1, sy = q & 2 ? 1 : -1, cx = x + sx * r, cy = y + sy * r;
+      ctx.moveTo(cx - sx * d, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy - sy * d);
+    }
+    ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = OBRYS_TEKSTU; ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = kolor; ctx.stroke();
+    ctx.restore();
+  }
+  /** Tryb namierzania: klamry wokół kursora i podpis; napis modułu walki (salwa, AUTO / RĘKA) pod celownikiem. */
+  function rysujTrybCelow(s) {
+    const C = s.cele, x = _cw.jest ? _cw.x : s.mysz.x, y = _cw.jest ? _cw.y : s.mysz.y;
+    const sc = _cw.jest ? _cw.sc : Math.max(0.8, Math.min(1.6, H / 1080)), R = (_cw.jest ? _cw.R : RETICLE_RADIUS * sc) + 8 * sc;
+    let dol = y + R + 12 * sc;
+    if (C.namierzanie) {
+      klamry(x, y, R, KOLOR_WSK);
+      napisW('NAMIERZANIE · LPM — WSKAŻ / ZDEJMIJ CEL', x, dol, KOLOR_WSK, 1, 'center', Math.max(11, Math.round(11 * sc)), 1, 3, _pamTryb);
+      dol += 16 * sc;
+      N.stat.namierzanie = true;
+    }
+    if (C.komunikat) napisW(C.komunikat, x, dol, C.komunikatKolor === 'poza' ? KOLOR_POZA : KOLOR_WSK, 1, 'center', Math.max(11, Math.round(11 * sc)), 1, 3, _pamKom);
+    N.stat.komunikat = C.komunikat || '';
   }
 
   /** Promień celu na potrzeby zasięgu (połowa dłuższego wymiaru obrysu). */
