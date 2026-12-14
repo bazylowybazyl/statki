@@ -1162,6 +1162,60 @@ try {
         raport.sceny.wenus = { query: args.query || '', tarcze, zEarthDoMars: Math.round(Math.hypot(K('mars').x - E.x, K('mars').y - E.y)) };
         console.log(`wenus: ${JSON.stringify(tarcze)}`);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+      } else if (sc === 'czytelnosc') {
+        // CZYTELNOŚĆ INTERFEJSU na jasnym tle (prośba prowadzącego 2026-12-14, po nowym Słońcu z blaskiem): ten sam
+        // interfejs (kokpit, dziennik, napis strefy, sloty broni, znaczniki planet, namiar ciała pod kursorem, cel podróży
+        // poza kadrem, cel broni, wrogowie poza kadrem) na czterech tłach — czarne niebo (start), jasna strona Ziemi,
+        // Słońce z Ziemi, Słońce z Merkurego. Nowe Słońce z mocnym blaskiem przez hak `__gra.slonce` (gałąź Słońca), gdy
+        // jest; bez niego — Słońce, jakie gra ma. Zrzuty: `21-czytelnosc-<tło>.png` (rozmiar z --rozm).
+        await json(`${HAK}.reset()`); await czekaj(800);
+        const sl = await json(`!!(${HAK}.slonce && ${HAK}.slonce.ustaw)`);
+        if (sl) await json(`${HAK}.slonce.ustaw({ wariant: 'nowe', blask: 'mocny' })`);
+        const kule = await json(`${HAK}.kule()`), K = (id) => kule.find((k) => k.id === id), S = K('sun');
+        const doSlonca = (k) => { const dx = S.x - k.x, dy = -(S.y - k.y), l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+        const azNa = (d) => Math.atan2(-d[0], d[1]) * 180 / Math.PI;
+        const oko = (zoom) => H / (2 * zoom * Math.tan(25 * Math.PI / 180));
+        const czasLad = (await json(`${IF}.nastawy()`)).czasLadowania;
+        await json(`${IF}.nastawy({ czasLadowania: 60 })`);   // kursor na ciele: pierścień ładowania i nazwa zostają na zrzucie
+        const wpisy = async () => json(`(() => { const k = window.cockpitUI; if (!k || !k.log) return false;
+          k.log('Skan: 3 kontakty w zasięgu — najbliższy Bellator 2,4 km', 'ok'); k.log('Cel podróży: Mars', 'orbit');
+          k.log('Uwaga: wrogi okręt w zasięgu broni', 'warn'); k.log('Kadłub — belki zerwane na rufie', 'bad'); return true; })()`);
+        // kursor na ciele w kadrze (pierwsze z listy; bez ciała — na środek kadru nad okrętem)
+        const kursorNaCiele = async (pref) => {
+          const rz = (await json(`${IF}.stan()`)).ciala.rzuty;
+          const q = rz.find((r) => r.id === pref && r.wKadrze) || rz.find((r) => r.wKadrze && r.rp > 0 && r.x > 80 && r.x < W - 420 && r.y > 80 && r.y < H * 0.65);
+          if (q) await json(`${IF}.mysz(${q.x}, ${q.y})`); else await json(`${IF}.mysz(${Math.round(W * 0.62)}, ${Math.round(H * 0.3)})`);
+          return q ? q.id : null;
+        };
+        const Z = K('earth'), M = K('mercury'), dz = doSlonca(Z), dm = doSlonca(M);
+        const ringZ = await json(`(async () => { const L = (await import('/src/3d/haloRing/haloRingLayout.js')).computeHaloRingLayout(window.planets.find((p) => p.id === 'earth')); return L.outerRadius; })()`);
+        const odlZ = ringZ + (Z.atm || 0) + 4000 + 1.3 * oko(0.08), odlM = 1.6 * M.R + 4000 + 1.3 * oko(0.08);
+        const kadry = [
+          // [nazwa, ciało, dx, dy, kamera, ciało pod kursorem]
+          ['czarne-niebo', null, 0, 0, { tryb: 'zablokowana', zoom: +(H / 4800).toFixed(4) }, null],
+          ['ziemia-jasna', 'earth', dz[0] * odlZ, dz[1] * odlZ, { tryb: 'wolna', az: +azNa([-dz[0], -dz[1]]).toFixed(3), kat: 72, zoom: 0.08, przes: [0, 0, 0] }, 'earth'],
+          ['slonce-z-ziemi', 'earth', dz[0] * odlZ, dz[1] * odlZ, { tryb: 'wolna', az: +azNa(dz).toFixed(3), kat: 89, zoom: 0.08, przes: [0, 0, 0] }, 'venus'],
+          ['slonce-z-merkurego', 'mercury', dm[0] * odlM, dm[1] * odlM, { tryb: 'wolna', az: +azNa(dm).toFixed(3), kat: 89, zoom: 0.08, przes: [0, 0, 0] }, 'mercury']
+        ];
+        const wyn = { slonceNowe: sl, kadry: {} };
+        for (const [nazwa, id, dx, dy, kam, pod] of kadry) {
+          if (id) await json(`${HAK}.ustawGracza('${id}', ${dx}, ${dy}, 0, ${Math.PI / 2})`);
+          else { await json(`${HAK}.reset()`); await czekaj(600); await json(`${IF}.namierz('bellator')`); await json(`${IF}.skan()`); }
+          await json(`${HAK}.naped.wybierz('mars')`);
+          await json(`${HAK}.kamera(${JSON.stringify(kam)})`);
+          await czekaj(900);
+          const cialo = await kursorNaCiele(pod);
+          await wpisy();
+          await czekaj(700);
+          await zrzut(`21-czytelnosc-${nazwa}`);
+          const st = await json(`${IF}.stan()`);
+          wyn.kadry[nazwa] = { cialo, kandydat: st.ciala?.kandydat ?? null, wybrany: st.ciala?.wybrany ?? null, cel: st.namiar?.klucz ?? st.namiar?.cel ?? null };
+        }
+        await json(`${IF}.nastawy({ czasLadowania: ${czasLad} })`);
+        await json(`${IF}.mysz(-1, -1)`);
+        if (sl) await json(`${HAK}.slonce.ustaw({ wariant: 'nowe', blask: 'sredni' })`);
+        raport.sceny.czytelnosc = wyn;
+        console.log(`czytelnosc: ${JSON.stringify(wyn)}`);
       } else if (sc === 'przelaczniki') {
         // PRZEŁĄCZNIKI W GRZE (panel F2, `src/gra/przelaczniki/`): panel prawdziwym klawiszem, kliki prawdziwą myszą (CDP),
         // „Skala układu” ×5 → „Zastosuj” → przeładowanie, odległości celów × ~5, wybór przeżywa kolejne przeładowanie,
