@@ -31,7 +31,7 @@ import { installPlaceholders } from './tsl/zamiennik.js';
 import { uniformNode, uniformsAdapter } from './tsl/uniformy.js';
 import { HEAT_TILE_PX, MAX_HEAT_HAZE_SOURCES, createPostUniforms, createUberPost, hdrBezpieczny, heatHazeTileMask } from './tsl/postGry.js';
 import { utworzBlaskSlonca, zbudujSondeSlonca } from './slonce/blaskSlonca.js';
-import { SLONCE_STAN, SLONCE_TUNE, krawedzBlasku, silaBlasku } from './slonce/slonceWybory.js';
+import { SLONCE_STAN, SLONCE_TUNE, rzutTarczy, silaBlasku } from './slonce/slonceWybory.js';
 import { zbierzZakres } from './zakresyWysylki.js';
 import { BloomGryCompute } from './tsl/bloomCompute.js';
 import { resizeRenderTarget } from './renderTargetResize.js';
@@ -790,7 +790,7 @@ export const Core3D = {
   // (_blask — z postem), stan Słońca tej klatki (slonceNowe — pisze go SlonceNowe w updatePlanets3D: { on, x, y, z
   // (środek w scenie), kat (promień kątowy rysowany), katPrawdziwy, rad [3] (radiancja środka w scenie), barwa [3] }),
   // sonda do wysłania w passie compute bloomu (_sondaDue), czas poprzedniej klatki (wygładzenie), liczniki.
-  _blask: null, slonceNowe: null, _sondaDue: false, _sondaT: -1, _blaskOut: { blask: 0, welon: 0 }, _extraKernels: [],
+  _blask: null, slonceNowe: null, _sondaDue: false, _sondaT: -1, _blaskOut: { blask: 0, welon: 0 }, _rzutTarczy: { x: 0, y: 0, R: 0, kraw: 0, katSrodka: 0, katBrzegu: 0 }, _extraKernels: [],
   slonceStats: { klatki: 0, sonda: 0, sila: 0, welon: 0, x: 0, y: 0, R: 0 },
   // Pomiar bloomu: haki wokół passu compute (kubełek 'bloom', przed renderem postu).
   _onBloomRenderBegin: null, _onBloomRenderEnd: null, _bloomT0: 0,
@@ -1593,10 +1593,11 @@ export const Core3D = {
     const distortion = this.fx ? this.fx.distortion.node : null;
     const distortionLayer = this.distortionTarget ? this.distortionTarget.texture : null;
     const overlayLayer = this.overlayTarget ? this.overlayTarget.texture : null;
-    // Blask nowego Słońca (src/3d/slonce/blaskSlonca.js): uniformy wspólne dla obu pipeline'ów, sonda zasłonięcia —
-    // kernel compute w passie bloomu (czyta scenę po rozwiązaniu MSAA). Siła 0 — gałąź „uber” pominięta.
-    const blask = utworzBlaskSlonca();
-    zbudujSondeSlonca(blask, sceneTexture, hdrBezpieczny);
+    // Blask nowego Słońca (src/3d/slonce/blaskSlonca.js) TYLKO w nowej grze (jedenSwiat — start.js ustawia flagę zaraz po
+    // init(), przed urządzeniem, a post powstaje z urządzeniem): uniformy wspólne dla obu pipeline'ów, sonda zasłonięcia —
+    // kernel compute w passie bloomu (czyta scenę po rozwiązaniu MSAA). Bez flagi „uber” bez blasku (WGSL jak dotąd).
+    const blask = this.jedenSwiat === true ? utworzBlaskSlonca() : null;
+    if (blask) zbudujSondeSlonca(blask, sceneTexture, hdrBezpieczny);
     this._blask = blask;
     const post = new THREE.RenderPipeline(renderer, createUberPost({ sceneTexture, bloomTexture: bloom.getTextureNode(), uniforms, distortion, distortionLayer, overlayLayer, blask }));
     post.outputColorTransform = false;
@@ -2733,34 +2734,32 @@ export const Core3D = {
   },
 
   // BLASK NOWEGO SŁOŃCA do „uber” (po syncCamera — kamera TEGO renderu): tylko nowa gra (jedenSwiat, perspektywa),
-  // Słońce nowe zgłoszone w tej klatce (slonceNowe.on). Środek tarczy rzutowany na kadr w pół wysokości kadru (y w górę —
-  // jak p w „uber”), promień kątowy → promień na ekranie, siła z `silaBlasku` (rozmiar kątowy, poziom z przełącznika,
-  // wygaszenie za kadrem — `krawedzBlasku`); widoczność dokłada GPU (sonda w passie compute bloomu, wygładzenie τ).
-  // Tarcza za kamerą albo daleko za kadrem — blask 0 i bez sondy (sonda trzyma ostatnią wartość).
+  // Słońce nowe zgłoszone w tej klatce (slonceNowe.on). Rzut z KĄTÓW (`rzutTarczy`, slonceWybory.js): środek w pół
+  // wysokości kadru (y w górę — jak p w „uber”), promień = odstęp do prawdziwego najbliższego brzegu (duża tarcza ze
+  // środkiem daleko poza kadrem wchodzi brzegiem), wygaszenie z odstępu tego brzegu od kadru; siła z `silaBlasku`
+  // (rozmiar kątowy, poziom z przełącznika); widoczność dokłada GPU (sonda w passie compute bloomu, wygładzenie τ).
+  // Brzeg za płaszczyzną boczną kamery albo daleko za kadrem — blask 0 i bez sondy (sonda trzyma ostatnią wartość).
   _updateSunGlare(freePerspective) {
     const B = this._blask;
     const s = this.slonceNowe;
-    if (!B || !s || s.on !== true || this.jedenSwiat !== true || !freePerspective) return;
+    if (!B || !s || s.on !== true || this.jedenSwiat !== true || !freePerspective || SLONCE_STAN.bezBlasku === true) return;
     const cp = this.cameraPersp;
     const e = cp.matrixWorld.elements;
     const vx = s.x - e[12], vy = s.y - e[13], vz = s.z - e[14];
-    const d = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
     const przod = -(vx * e[8] + vy * e[9] + vz * e[10]);
     const st = this.slonceStats;
     st.klatki++;
     st.sila = 0; st.welon = 0;
-    if (!(przod > 0.02 * d)) return;
     const th = Math.tan(cp.fov * Math.PI / 360);
-    const x = (vx * e[0] + vy * e[1] + vz * e[2]) / (przod * th);
-    const y = (vx * e[4] + vy * e[5] + vz * e[6]) / (przod * th);
-    const R = Math.tan(Math.min(1.45, s.kat)) / th;
     const aspekt = cp.aspect > 0 ? cp.aspect : this.width / Math.max(1, this.height);
-    const kraw = krawedzBlasku(x, y, R, aspekt);
+    const r = rzutTarczy(vx * e[0] + vy * e[1] + vz * e[2], vx * e[4] + vy * e[5] + vz * e[6], przod, s.kat, th, aspekt, this._rzutTarczy);
+    const x = r.x, y = r.y, R = r.R, kraw = r.kraw;
     st.x = x; st.y = y; st.R = R;
     if (!(kraw > 0)) return;
     const o = silaBlasku(s.katPrawdziwy, 1, SLONCE_STAN.blask, kraw, this._blaskOut);
     const b = s.barwa;
     B.uBlask.value.set(x, y, R, o.blask);
+    B.uBlaskSkala.value = Math.tan(Math.min(1.45, s.kat)) / th;
     B.uBlaskKolor.value.set(b[0], b[1], b[2], o.welon);
     st.sila = o.blask; st.welon = o.welon;
     // sonda: środek i promień w UV tekstury sceny (v od góry), radiancja tarczy w scenie, wygładzenie klatki

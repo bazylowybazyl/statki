@@ -1,9 +1,10 @@
 // ============================================================
 // NOWE SŁOŃCE — grafy TSL tarczy i korony (nowa gra, `Core3D.jedenSwiat`; wariant „nowe” w `slonceWybory.js`).
 //
-// Metoda z projektu Worldsmith (© 2026 Ovidiu Ionescu, licencja MIT — `docs/ZASLUGI.md`): program `SUN_FS`
-// w `src/render/sky.js` (opis `docs/SKY.md`). Wzorzec to GLSL z własnym passem nieba; tu TSL na naszych bryłach, więc
-// przeniesiona jest METODA (wzory, progi, kolejność warstw), nie kod:
+// Kod przetłumaczony z GLSL na TSL z projektu Worldsmith (© 2026 Ovidiu Ionescu, licencja MIT — nota i pełny tekst
+// licencji: `docs/ZASLUGI.md`): program `SUN_FS` w `src/render/sky.js` (`starlimb`, `photosphere`, `granules`,
+// `prominences`, korona `starDisc`; opis `docs/SKY.md`). Wzorzec rysuje tarczę w passie nieba; tu kula i kwadrat korony
+// w świecie (nasze), wzory, stałe i kolejność warstw prawie 1:1:
 //   TARCZA (kula, nieprzezroczysta, zapis głębi — planeta przed Słońcem je zasłania, ring za nim nie wychodzi na tarczę):
 //     pociemnienie brzegowe 1 − (0,50; 0,62; 0,78)(1 − μ^0,8); fotosfera tylko na dużej tarczy (> ~7 px promienia,
 //     płynnie): granulacja z komórek (pokolenia 19 / 62 / 200 komórek na promień, każde gaśnie poniżej ~3 px na komórkę
@@ -36,6 +37,7 @@ export const SLONCE_U = {
   dR: uniform(4),                                  // odległość oka od środka / promień rysowanej kuli
   kat: uniform(0.01),                              // promień kątowy rysowanej tarczy [rad]
   rhoMax: uniform(10),                             // pół boku kwadratu korony [promienie, w płaszczyźnie środka]
+  hMax: uniform(18),                               // zasięg kwadratu korony [h]: korona i aureola gasną do zera przy nim
   blask: uniform(5),                               // luminancja korony (max(luminancja tarczy, 5) — wzorzec)
   zasieg: uniform(3),                              // h, do którego liczona jest struktura korony
   barwa: uniform(new THREE.Vector3(0, 0, 0)),      // odcień (radiancja / luminancja)
@@ -107,6 +109,39 @@ export const slonceKomorki = /*@__PURE__*/ Fn(([p]) => {
   return vec3(sqrt(f1), sqrt(f2), r1);
 }).setLayout({ name: 'slonceKomorki', type: 'vec3', inputs: [{ name: 'p', type: 'vec3' }] });
 
+/**
+ * Komórki TANIO (2 × 2 × 2 — najgęstsze pokolenie granulacji): komórki kraty najbliższe punktowi w każdej osi (z połowy
+ * komórki, w której leży punkt). Punkt komórki z tego samego haszu co `slonceKomorki`; daleki sąsiad bywa pominięty
+ * (rzadko złe F2 — przy amplitudzie 0,18 i komórce kilku px niewidoczne). vec3(F1, F2, jasność komórki).
+ */
+export const slonceKomorki8 = /*@__PURE__*/ Fn(([p]) => {
+  const ip = ivec3(floor(p.sub(0.5))).toVar();
+  const fp = p.sub(vec3(ip)).toVar();
+  const f1 = float(9.0).toVar();
+  const f2 = float(9.0).toVar();
+  const r1 = float(0.5).toVar();
+  Loop(
+    { start: 0, end: 1, condition: '<=', name: 'mz' },
+    { start: 0, end: 1, condition: '<=', name: 'my' },
+    { start: 0, end: 1, condition: '<=', name: 'mx' },
+    ({ mx, my, mz }) => {
+      const c = ivec3(mx, my, mz).toVar();
+      const h = haszU(ip.add(c)).toVar();
+      const o = vec3(
+        float(h.bitAnd(uint(1023))),
+        float(h.shiftRight(uint(10)).bitAnd(uint(1023))),
+        float(h.shiftRight(uint(20)).bitAnd(uint(1023)))
+      ).mul(0.84 / 1023.0).add(0.08);
+      const d = vec3(c).add(o).sub(fp).toVar();
+      const dd = dot(d, d).toVar();
+      r1.assign(select(dd.lessThan(f1), float(h.mul(uint(747796405)).shiftRight(uint(24))).div(255.0), r1));
+      f2.assign(min(f2, max(f1, dd)));
+      f1.assign(min(f1, dd));
+    }
+  );
+  return vec3(sqrt(f1), sqrt(f2), r1);
+}).setLayout({ name: 'slonceKomorki8', type: 'vec3', inputs: [{ name: 'p', type: 'vec3' }] });
+
 /** fbm n oktaw (stała liczba — rozwinięte w JS), wzmocnienie `gain`, częstość × 2,02; amplituda od 0,5. */
 const fbm = (p0, n, gain) => {
   let s = null;
@@ -121,16 +156,20 @@ const fbm = (p0, n, gain) => {
 };
 
 // ── Tarcza ─────────────────────────────────────────────────────────────────────────
-function granulacja(p, t) {
+function granulacja(p, t, tanio = false) {
   // tanie odkształcenie dziedziny (wzorzec: pole szumu) — brzegi komórek faliste
   const wp = p.add(vec3(sin(p.y.mul(1.7).add(p.z).add(t)), sin(p.z.mul(1.9).add(p.x).sub(t)), sin(p.x.mul(1.5).add(p.y)))
     .mul(0.35)).toVar();
-  const w = slonceKomorki(wp.add(vec3(0.0, t.mul(3.0), 0.0))).toVar();
+  const w = (tanio ? slonceKomorki8 : slonceKomorki)(wp.add(vec3(0.0, t.mul(3.0), 0.0))).toVar();
   return smoothstep(0.0, 0.42, w.y.sub(w.x)).sub(0.68).add(w.z.sub(0.5).mul(0.25));
 }
 
-/** Pokolenia granulacji: komórki na promień, amplituda, tempo. */
-const POKOLENIA = [[19, 0.42, 1.0], [62, 0.26, 2.0], [200, 0.18, 3.0]];
+/** Pokolenia granulacji: komórki na promień, amplituda, tempo, wyszukiwanie 2 × 2 × 2 (najgęstsze). */
+const POKOLENIA = [[19, 0.42, 1.0, false], [62, 0.26, 2.0, false], [200, 0.18, 3.0, true]];
+/** Pokolenie gaśnie poniżej ~3 px na komórkę (wzorzec) i powyżej `GRANULACJA_PX_MAX` (następne już jest — koszt);
+ * przy brzegu (μ < ~0,3, komórki ściśnięte skrótem w nitki) granulacji nie ma. */
+export const GRANULACJA_PX_MAX = Object.freeze([40, 80]);
+export const GRANULACJA_MU = Object.freeze([0.2, 0.35]);
 
 function budujTarcze() {
   const U = SLONCE_U;
@@ -152,11 +191,13 @@ function budujTarcze() {
     const t = U.czas.mul(0.018).toVar();
     const level = float(1.0).toVar();
     // granulacja: pokolenie gaśnie poniżej ~3 px na komórkę (wzorzec) i powyżej ~100 px (koszt — następne już jest)
-    POKOLENIA.forEach(([g, amp, tempo], k) => {
+    const brzegG = smoothstep(GRANULACJA_MU[0], GRANULACJA_MU[1], mu).toVar();
+    POKOLENIA.forEach(([g, amp, tempo, tanio], k) => {
       const naKom = px.div(g);
-      const w = smoothstep(2.2, 5.5, naKom).mul(float(1.0).sub(smoothstep(70.0, 140.0, naKom))).toVar();
+      const w = smoothstep(2.2, 5.5, naKom).mul(float(1.0).sub(smoothstep(GRANULACJA_PX_MAX[0], GRANULACJA_PX_MAX[1], naKom)))
+        .mul(brzegG).toVar();
       If(w.greaterThan(0.001), () => {
-        level.mulAssign(float(1.0).add(w.mul(granulacja(n.mul(g).add(7.0 * k), t.mul(tempo))).mul(amp)));
+        level.mulAssign(float(1.0).add(w.mul(granulacja(n.mul(g).add(7.0 * k), t.mul(tempo), tanio)).mul(amp)));
       });
     });
     // cętkowanie (wyższe oktawy na fragment), plamy, pochodnie — od ~7 px promienia
@@ -203,7 +244,7 @@ const LUKI = Array.from({ length: 6 }, (_, i) => ({
 }));
 
 function protuberancje(dir, z, t) {
-  const ang = atan(dir.y, dir.x).toVar();
+  const ang = atan(dir.y, dir.x.add(1e-12)).toVar();   // atan2(0, 0) — bezpiecznik
   const suma = float(0.0).toVar();
   LUKI.forEach((r, i) => {
     if (r.y2 < 0.2) return;
@@ -218,7 +259,7 @@ function protuberancje(dir, z, t) {
       const d = length(q).sub(1.0).add(nz.mul(0.5)).toVar();
       const d2 = d.add(0.34);
       const nic = exp(d.mul(d).div(-0.018)).add(exp(d2.mul(d2).div(-0.01)).mul(0.55)).add(exp(d.mul(d).div(-0.18)).mul(0.12));
-      const wl = clamp(fbm(vec3(atan(q.y, q.x).mul(2.2), length(q).add(nz.mul(0.3)).mul(13.0).sub(t.mul(2.0)), i), 2, 0.62).mul(2.4).add(0.5), 0.0, 1.0);
+      const wl = clamp(fbm(vec3(atan(q.y, q.x.add(1e-12)).mul(2.2), length(q).add(nz.mul(0.3)).mul(13.0).sub(t.mul(2.0)), i), 2, 0.62).mul(2.4).add(0.5), 0.0, 1.0);
       suma.addAssign(nic.mul(wl).mul(0.45 + 0.75 * r.y2));
     });
   });
@@ -255,7 +296,7 @@ function budujKorone() {
     const rownik = ax.mul(ax).mul(ax).mul(0.7).add(0.65);
     const wew = exp(hh.sub(1.0).mul(-8.0)).mul(0.03);
     const zew = exp(lh.mul(-3.1)).mul(0.0052).mul(rownik);   // h^−3,1
-    const koniec = float(1.0).sub(smoothstep(KORONA_H * 0.55, KORONA_H, hh)).toVar();
+    const koniec = float(1.0).sub(smoothstep(U.hMax.mul(0.7), U.hMax, hh)).toVar();
     const k = wew.add(zew).mul(max(smuga.mul(2.1).add(promienie.mul(1.1)).add(1.0), 0.12)).mul(mix(0.75, 1.0, duza)).mul(koniec);
     const kol = mix(U.barwa, vec3(0.92, 0.95, 1.0), smoothstep(1.0, 2.6, hh).mul(0.7)).mul(U.blask).mul(k).toVar();
     // aureola: słaba szeroka poświata pyłu

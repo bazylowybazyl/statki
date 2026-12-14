@@ -332,7 +332,8 @@ test('Core3D: wpięcie klatki efektów, zniekształceń, warstwy DIST i rozgrzew
   assert.match(dist, /fx\.distortLayerActive === true/, 'tylko gdy właściciel zgłosił zawartość');
   assert.match(dist, /const layerOn = !layerOff && fx\.distortLayerActive === true/, 'warstwa wg layerOff (źródła wg off)');
   const create = bodyOf(core, '  _createPost(renderer) {');
-  assert.equal((create.match(/distortion, distortionLayer, overlayLayer(, blask)? \}\)\)/g) || []).length, 2, 'oba pipeline’y postu z blokiem, warstwą DIST i NAKŁADKĄ (i blaskiem Słońca — slonce/blaskSlonca.js)');
+  assert.equal((create.match(/distortion, distortionLayer, overlayLayer, blask \}\)\)/g) || []).length, 2, 'oba pipeline’y postu z blokiem, warstwą DIST, NAKŁADKĄ i tym samym blaskiem Słońca (slonce/blaskSlonca.js — null bez jednego świata)');
+  assert.match(create, /const blask = this\.jedenSwiat === true \? utworzBlaskSlonca\(\) : null;/, 'blask i sonda tylko w nowej grze — bez flagi WGSL postu jak dotąd');
   const prewarm = bodyOf(core, '  prewarmPass(object3d, layer = 0, opts = {}) {');
   assert.match(prewarm, /if \(layer === FX_DISTORT_LAYER && this\.distortionTarget\) renderer\.setRenderTarget\(this\.distortionTarget\);/, 'warstwa DIST rozgrzewana na własnym celu (inny klucz pipeline’u)');
   assert.match(bodyOf(core, '  resize(w, h) {'), /resizeRenderTarget\(this\.distortionTarget, bufW, bufH, readyRenderer\)/);

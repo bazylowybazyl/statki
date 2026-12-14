@@ -1939,7 +1939,7 @@ class DirectSun {
         this.corona.name = 'SunCorona';
         this.group.add(this.mesh, this.corona);
         Core3D.scene.add(this.group); enableRingPlanetLayer(this.group);
-        if (jedenSwiatOn()) this.nowe = new SlonceNowe(enableRingPlanetLayer);
+        if (jedenSwiatOn()) this.nowe = new SlonceNowe(enableRingPlanetLayer, [this.mesh, this.corona]);
 
         this.sunLight = new THREE.DirectionalLight(SUN_SHADOW_TUNE.color, SUN_SHADOW_TUNE.intensity);
         this.sunLight.castShadow = true; this.sunLight.shadow.camera.layers.enableAll(); this.sunLight.layers.enableAll();

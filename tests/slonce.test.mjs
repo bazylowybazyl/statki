@@ -170,10 +170,45 @@ test('bez flagi jednego świata: Core3D nie włącza blasku, DirectSun nie tworz
   assert.equal(B.uBlask.value.w, 0);
   // źródła: DirectSun tworzy nowe Słońce tylko przy fladze; _updatePostUniforms gasi blask w każdym renderze
   const ps = read('src/3d/planet3d.assets.js');
-  assert.match(ps, /if \(jedenSwiatOn\(\)\) this\.nowe = new SlonceNowe\(enableRingPlanetLayer\);/);
+  assert.match(ps, /if \(jedenSwiatOn\(\)\) this\.nowe = new SlonceNowe\(enableRingPlanetLayer, \[this\.mesh, this\.corona\]\);/, 'nowe Słońce tylko przy fladze; dawna kula i korona w jego rozgrzewce');
   const core = read('src/3d/core3d.js');
   const post = core.slice(core.indexOf('  _updatePostUniforms('), core.indexOf('\n  },', core.indexOf('  _updatePostUniforms(')));
   assert.match(post, /this\._blask\.uBlask\.value\.w = 0;/);
   const uber = read('src/3d/slonce/blaskSlonca.js');
   assert.match(uber, /If\(S0\.add\(W0\)\.greaterThan\(1e-5\)/, 'siła 0 — gałąź pominięta');
+});
+
+test('rzut tarczy z kątów: duża tarcza ze środkiem daleko poza kadrem wchodzi brzegiem (Merkury, 32:9)', () => {
+  const th = Math.tan(25 * Math.PI / 180), asp = 32 / 9, kat = 0.6;
+  const wOsi = (katOdOsi, bok = 1) => [Math.sin(katOdOsi) * bok, 0, Math.cos(katOdOsi)];
+  // na osi: promień = tg(kąt) / tg(pół FOV), środek w środku kadru
+  const r0 = W.rzutTarczy(0, 0, 1, kat, th, asp);
+  assert.ok(Math.abs(r0.R - Math.tan(kat) / th) < 1e-12 && r0.kraw === 1 && r0.x === 0 && r0.y === 0);
+  // środek 70° od osi w poziomie: brzeg na 70° − 34° = 36° < pół FOV w poziomie (~59° przy 32:9) — tarcza w kadrze
+  const r1 = W.rzutTarczy(...wOsi(70 * Math.PI / 180), kat, th, asp);
+  assert.equal(r1.kraw, 1, 'tarcza wchodzi bokiem w kadr — blask jest');
+  assert.ok(r1.x > asp, 'środek poza kadrem');
+  assert.ok(Math.abs((r1.x - r1.R) - Math.tan(70 * Math.PI / 180 - kat) / th) < 1e-9, 'koło styczne do prawdziwego najbliższego brzegu');
+  // dawny rachunek (promień na osi, odstęp środka): x = tg 70° / tg 25° ≈ 5,9, R = tg 0,6 / tg 25° ≈ 1,47 — brzeg 2,8 za kadrem → 0
+  assert.equal(W.krawedzBlasku(Math.tan(70 * Math.PI / 180) / th, 0, Math.tan(kat) / th, asp), 0);
+  // środek ZA kamerą (100°), brzeg na 66° — poza kadrem 32:9 (~59°), ale w zapasie wygaszenia lub poza nim; 150° — nic
+  const r2 = W.rzutTarczy(...wOsi(150 * Math.PI / 180), 0.3, th, asp);
+  assert.equal(r2.kraw, 0);
+  // brzeg tuż za krawędzią — wygaszenie malejące z odstępem (bez skoku)
+  let p = 2;
+  for (let a = 55; a <= 75; a += 2) { const r = W.rzutTarczy(...wOsi((a + 34.4) * Math.PI / 180), kat, th, asp); assert.ok(r.kraw <= p + 1e-12); p = r.kraw; }
+  assert.equal(p, 0);
+});
+
+test('kwadrat korony z zasięgu tego, co widać (nie stałe 18 h); zegar animacji zawija się raz na dobę', async () => {
+  const { zasiegKorony, OKRES_CZASU_SLONCA } = await import('../src/3d/slonce/slonceNowe.js');
+  const { KORONA_H } = await import('../src/3d/slonce/slonceNowe.tsl.js');
+  assert.equal(OKRES_CZASU_SLONCA, 86400);
+  // duża ciemna tarcza (z Ziemi: kąt 0,2, blask 5) — kilka h, nie 18; punkt jasny (Neptun ×10) — dalej, ale ≤ KORONA_H
+  const kk = (kat) => (kat / 0.0047) ** 2 * 1.6e-6;
+  const duza = zasiegKorony(5, 5 * kk(0.2), 0.2), mala = zasiegKorony(60, 60 * kk(0.004), 0.004);
+  assert.ok(duza > 1 && duza < 4, `duża tarcza ${duza}`);
+  assert.ok(mala > duza && mala < KORONA_H, `punkt ${mala}`);
+  // monotoniczny w jasności
+  assert.ok(zasiegKorony(20, 0, 0.01) > zasiegKorony(5, 0, 0.01));
 });

@@ -1,10 +1,11 @@
 // ============================================================
 // NOWE SŁOŃCE (nowa gra, `Core3D.jedenSwiat`) — wybory, stan i CZYSTE rachunki (bez three, DOM i `window`).
 //
-// Metoda przeniesiona z projektu Worldsmith (© 2026 Ovidiu Ionescu, licencja MIT — `docs/ZASLUGI.md`):
+// Kod przetłumaczony (z JS wzorca) z projektu Worldsmith (© 2026 Ovidiu Ionescu, licencja MIT — nota i pełny tekst
+// licencji: `docs/ZASLUGI.md`):
 // `src/render/sky.js` (`starAppearance`: promień rysowanej tarczy nie mniejszy niż ~1,7 px z zachowaniem energii,
 // jasność powierzchni maleje z rozmiarem kątowym, barwa dużej tarczy głębsza) i `src/render/post.js` (`project`:
-// siła blasku z rozmiaru kątowego, wygaszanie przy krawędzi kadru). Kod jest nasz — przeniesiona METODA i liczby.
+// siła blasku z rozmiaru kątowego, wygaszanie przy krawędzi kadru). Rzut z kątów, welon i granice jasności — nasze.
 //
 // WYBORY DO OCENY UŻYTKOWNIKA (przełącznik w grze — wpisy rejestru `src/gra/slonce/przelaczniki.js`; rejestr
 // `ctx.przelaczniki` jeszcze nie w `main`, narzędzie zrzutów przełącza przez `ustawSlonce` z tego modułu):
@@ -20,12 +21,14 @@ export const SLONCE_BLASKI = Object.freeze(['slaby', 'sredni', 'mocny']);
 export const SLONCE_DOMYSLNE = Object.freeze({ wariant: 'nowe', blask: 'sredni' });
 
 /** Stan wyborów (jeden obiekt modułu — strona i narzędzia piszą przez `ustawSlonce`). */
-export const SLONCE_STAN = { wariant: SLONCE_DOMYSLNE.wariant, blask: SLONCE_DOMYSLNE.blask, wersja: 0 };
+// `bezBlasku` — tylko narzędzia (pomiar „nowe bez blasku”), nie wybór gracza.
+export const SLONCE_STAN = { wariant: SLONCE_DOMYSLNE.wariant, blask: SLONCE_DOMYSLNE.blask, bezBlasku: false, wersja: 0 };
 
 /** Zmiana wyborów (pola spoza list — pomijane). Zwraca kopię stanu. */
 export function ustawSlonce(o = {}) {
   if (o && SLONCE_WARIANTY.includes(o.wariant) && o.wariant !== SLONCE_STAN.wariant) { SLONCE_STAN.wariant = o.wariant; SLONCE_STAN.wersja++; }
   if (o && SLONCE_BLASKI.includes(o.blask) && o.blask !== SLONCE_STAN.blask) { SLONCE_STAN.blask = o.blask; SLONCE_STAN.wersja++; }
+  if (o && typeof o.bezBlasku === 'boolean') SLONCE_STAN.bezBlasku = o.bezBlasku;
   return { wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask };
 }
 
@@ -113,5 +116,34 @@ export function krawedzBlasku(x, y, promien, aspekt) {
 export function pociemnienieBrzegu(mu, out = [0, 0, 0]) {
   const m = 1 - Math.pow(Math.max(mu, 1e-6), 0.8);
   out[0] = 1 - 0.5 * m; out[1] = 1 - 0.62 * m; out[2] = 1 - 0.78 * m;
+  return out;
+}
+
+/** Najdalej od osi, jak daleko rzutowany jest środek tarczy [rad] — dalej perspektywa rozjeżdża rzut (tg → ∞). */
+export const KAT_SRODKA_MAX = 1.48;
+
+/**
+ * RZUT TARCZY NA KADR z KĄTÓW (nie z promienia ekranowego na osi): `px, py, pz` — środek Słońca w osiach kamery (prawo,
+ * góra, przód; pz > 0 przed kamerą), `kat` — promień kątowy rysowanej tarczy [rad], `th` — tg(pół FOV w pionie),
+ * `aspekt` — szer. / wys. Kąt środka od osi θc, najbliższy brzeg θn = θc − kat. Na kadrze (pół wysokości, y w górę):
+ * środek w kierunku (px, py) w odległości tg(min(θc, KAT_SRODKA_MAX)) / th, promień = ta odległość − tg(θn) / th
+ * (koło styczne do prawdziwego najbliższego brzegu — duża tarcza ze środkiem daleko poza kadrem wchodzi w kadr
+ * brzegiem), wygaszenie z odstępu NAJBLIŻSZEGO punktu brzegu od kadru (`krawedzBlasku`). Brzeg za płaszczyzną boczną
+ * (θn ≥ KAT_SRODKA_MAX) — poza kadrem. Zwraca out { x, y, R, kraw, katSrodka, katBrzegu }.
+ */
+export function rzutTarczy(px, py, pz, kat, th, aspekt, out = { x: 0, y: 0, R: 0, kraw: 0, katSrodka: 0, katBrzegu: 0 }) {
+  const lat = Math.sqrt(px * px + py * py);
+  const katSrodka = Math.atan2(lat, pz);
+  const katBrzegu = katSrodka - kat;
+  out.katSrodka = katSrodka; out.katBrzegu = katBrzegu;
+  out.x = 0; out.y = 0; out.R = 0; out.kraw = 0;
+  if (!(katBrzegu < KAT_SRODKA_MAX) || !(th > 0)) return out;
+  const ux = lat > 1e-12 ? px / lat : 0, uy = lat > 1e-12 ? py / lat : 0;
+  const rc = Math.tan(Math.min(katSrodka, KAT_SRODKA_MAX)) / th;
+  const rn = Math.tan(katBrzegu) / th;            // ujemny — oś kadru wewnątrz tarczy
+  out.x = ux * rc; out.y = uy * rc;
+  out.R = Math.max(rc - rn, 1e-6);
+  const l = Math.max(rn, 0);                       // najbliższy punkt brzegu (środek kadru, gdy oś w tarczy)
+  out.kraw = krawedzBlasku(ux * l, uy * l, 0, aspekt);
   return out;
 }

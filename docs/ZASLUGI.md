@@ -1,24 +1,16 @@
-# Zasługi i licencje cudzych prac
+# Zasługi — metody i kod z cudzych projektów
 
-Rzeczy, które gra bierze z cudzych projektów — kod, metody, liczby, dane. Każdy wpis: co, skąd, na jakiej licencji, gdzie
-u nas. Nowe zapożyczenie = nowy wpis tutaj i odnośnik w nagłówku modułu.
+Każda metoda albo fragment przeniesiony z projektu spoza repozytorium dostaje tu wpis: projekt, autor, licencja, co
+przenieśliśmy i gdzie leży u nas. Moduł, który z niej korzysta, ma odnośnik w nagłówku. Układ: sekcja `##` na PROJEKT
+(autor, licencja, pełny tekst licencji raz), w niej podsekcja `###` na MODUŁ gry (co, skąd, gdzie u nas) — nowy moduł
+z tego samego projektu = nowa podsekcja, nowy projekt = nowa sekcja na końcu. Plik zasług wchodzi do paczki wydania
+(minifikacja zjada komentarze z odnośnikami w kodzie — reguła `electron-wydanie`, dług).
 
-## Worldsmith — Słońce i blask (nowa gra, 2026-12-14)
+## Worldsmith
 
-- Projekt: Worldsmith, `github.com/ovidiuvio/worldsmith` (klon obok repo, `C:\Users\Szymon\Documents\GitHub\worldsmith`,
-  commit `6d1c239`). Autor: Ovidiu Ionescu. Licencja: MIT (pełny tekst niżej).
-- Co przenieśliśmy: METODĘ i liczby, nie kod (wzorzec to GLSL na WebGL2 z własnymi passami; u nas TSL na jednym rendererze
-  Core3D):
-  - `src/render/sky.js` — program `SUN_FS` (tarcza z pociemnieniem brzegowym, granulacja i plamy tylko na dużej tarczy,
-    pochodnie, chromosfera i protuberancje na brzegu, korona z wewnętrzną poświatą, strugami równikowymi i drobnymi
-    promieniami, aureola) i `starAppearance` (najmniejszy rysowany promień ~1,7 px z zachowaniem energii, jasność powierzchni
-    malejąca z rozmiarem kątowym, głębszy odcień dużej tarczy);
-  - `src/render/post.js` — `lensFlareOf` (poświata wokół źródła, sześcioramienna gwiazda dyfrakcji, drobne promienie, smuga,
-    odbicia soczewki, pierścień widma), `PROBE_FS` (sonda zasłonięcia: 64 próbki tarczy w obrazie HDR wobec jasności
-    oczekiwanej) i `project` (siła z rozmiaru kątowego, wygaszanie przy krawędzi kadru);
-  - opis: `docs/SKY.md` wzorca.
-- U nas: `src/3d/slonce/slonceNowe.tsl.js`, `src/3d/slonce/slonceNowe.js`, `src/3d/slonce/blaskSlonca.js`,
-  `src/3d/slonce/slonceWybory.js` (reguła `planety`, § „Nowa gra: Słońce i blask”).
+- Projekt: Worldsmith — `https://github.com/ovidiuvio/worldsmith` (klon obok repo: `C:\Users\Szymon\Documents\GitHub\worldsmith`,
+  commit `6d1c239`).
+- Autor i licencja: © 2026 Ovidiu Ionescu, licencja MIT (pełny tekst niżej — musi iść z każdą kopią).
 
 ```
 MIT License
@@ -43,3 +35,20 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+### Słońce i blask (nowa gra, 2026-12-14)
+
+- KOD PRZETŁUMACZONY z GLSL na TSL (utwór zależny — nota licencji wyżej idzie z nim):
+  - `src/render/post.js` → `src/3d/slonce/blaskSlonca.js`: `lensFlareOf` (poświata wokół źródła, sześcioramienna gwiazda
+    dyfrakcji z pasmami barw, drobne promienie z szumu kąta, smuga, tabela sześciu odbić soczewki w kształcie przysłony,
+    pierścień widma — stałe i wzory prawie 1:1) i `PROBE_FS` (sonda zasłonięcia: 64 próbki tarczy po złotym kącie wobec
+    jasności oczekiwanej z pociemnieniem brzegowym);
+  - `src/render/sky.js` (`SUN_FS`) → `src/3d/slonce/slonceNowe.tsl.js`: pociemnienie brzegowe (`starlimb`), fotosfera
+    (granulacja z komórek, cętkowanie, plamy z półcieniem i włóknami, pochodnie), `prominences` (sześć łuków z haszu,
+    nici, żywopłot), korona (wewnętrzna, zewnętrzna h^−3,1 ze strugami równikowymi i promieniami, aureola, chromosfera);
+  - `src/render/sky.js` (`starAppearance`) i `src/render/post.js` (`project`) → `src/3d/slonce/slonceWybory.js`
+    (najmniejszy rysowany promień z zachowaniem energii, jasność z rozmiaru kątowego, siła blasku z rozmiaru).
+- Nasze zmiany: kula 3D i kwadrat korony w świecie zamiast passa nieba, sonda jako kernel compute w passie bloomu,
+  blask z widocznej części tarczy (środek z sondy), odległości poświaty od brzegu tarczy, welon, rzut z kątów, mniej oktaw
+  i tańsze odkształcenia, inne granice jasności (nasz bloom). Opis: reguła `planety`, § „Nowa gra: Słońce i blask”;
+  pomiary: `docs/nowa-gra/SLONCE-2026-12-14.md`.

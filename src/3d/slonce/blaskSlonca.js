@@ -1,12 +1,13 @@
 // ============================================================
 // BLASK SŁOŃCA w JEDNYM poście Core3D („uber”) + SONDA ZASŁONIĘCIA (kernel compute w passie compute bloomu).
 //
-// Metoda z projektu Worldsmith (© 2026 Ovidiu Ionescu, licencja MIT — `docs/ZASLUGI.md`): `src/render/post.js`
+// Kod przetłumaczony z GLSL na TSL z projektu Worldsmith (© 2026 Ovidiu Ionescu, licencja MIT — nota i pełny tekst
+// licencji: `docs/ZASLUGI.md`): `src/render/post.js`
 // (`lensFlareOf`: poświata wokół źródła, sześcioramienna gwiazda dyfrakcji, drobne promienie, smuga, odbicia soczewki,
 // słaby pierścień widma; `PROBE_FS`: 64 próbki tarczy w obrazie HDR porównane z jasnością oczekiwaną — ile tarczy
 // naprawdę widać). Wzorzec ma własny pass 1 × 1 i kompozyt w GLSL; tu sonda to kernel compute dopięty do JEDNEGO
 // `renderer.compute(lista)` bloomu (bez nowego passa renderu i bez celu — wynik w buforze storage vec4), a blask liczy
-// „uber” w tym samym kwadzie co ACES. Kod jest nasz — przeniesiona METODA i liczby.
+// „uber” w tym samym kwadzie co ACES. Stałe, tabela sześciu odbić i pierścień widma — jak we wzorcu.
 //
 // Zmiany wobec wzorca (nowa gra ma Słońce od ~0,004 do ~0,53 rad promienia): odległości poświaty liczone od BRZEGU
 // tarczy (duża tarcza świeci wokół brzegu, nie ze środka), gwiazda dyfrakcji gaśnie na dużej tarczy, WELON — szeroka
@@ -41,6 +42,9 @@ export function utworzBlaskSlonca() {
     uSonda: uniform(new THREE.Vector4(0, 0, 0, 0)),
     uSondaRad: uniform(new THREE.Vector4(0, 0, 0, 0)),
     uSondaOn: uniform(0),
+    // promień tarczy „na osi” w pół wysokości kadru (tg kąta / tg pół FOV) — skala welonu z ROZMIARU KĄTOWEGO; promień
+    // rzutu (uBlask.z) dużej tarczy ze środkiem daleko w bok bywa kilka razy większy i welon zalewałby pół kadru
+    uBlaskSkala: uniform(0),
     bufor: attr,
     sondaRW: storage(attr, 'vec4', 1).setName('slonceSonda'),
     sondaRO: storage(attr, 'vec4', 1).toReadOnly().setName('slonceSondaOdczyt'),
@@ -148,9 +152,13 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       const male = min(R, 0.05).toVar();
       // poświata (veiling glare) — wzorzec, odległość od brzegu
       const x1 = re.div(male.mul(1.7).add(0.012));
-      const glare = exp(x1.mul(x1).negate()).mul(0.70)
-        .add(float(0.20).div(potega(re.div(male.mul(1.1).add(0.031)), 2.2).add(1.0)))
-        .add(exp(re.div(-0.24)).mul(0.028)).add(exp(re.div(-0.80)).mul(0.0065)).toVar();
+      // liczona tylko tam, gdzie jej wyraz jest widoczny (re < 4: najszerszy człon 0,0065 · e^(−5) ≈ 4e−5)
+      const glare = float(0.0).toVar();
+      If(re.lessThan(4.0), () => {
+        glare.assign(exp(x1.mul(x1).negate()).mul(0.70)
+          .add(float(0.20).div(potega(re.div(male.mul(1.1).add(0.031)), 2.2).add(1.0)))
+          .add(exp(re.div(-0.24)).mul(0.028)).add(exp(re.div(-0.80)).mul(0.0065)));
+      });
       // gwiazda dyfrakcji (6 ramion) — gaśnie na dużej tarczy
       const ramiona = vec3(0.0).toVar();
       const gwiazda = float(1.0).sub(smoothstep(0.05, 0.3, R)).toVar();
@@ -173,7 +181,7 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       // drobne nieregularne promienie przy źródle
       const promienie = float(0.0).toVar();
       If(re.lessThan(0.45), () => {
-        const an = atan(d.y, d.x).mul(1.0 / (2 * Math.PI)).add(0.5);
+        const an = atan(d.y, d.x.add(1e-12)).mul(1.0 / (2 * Math.PI)).add(0.5);   // atan2(0, 0) — bezpiecznik
         const drobne = szumKata(an.mul(160.0), 160.0).mul(0.65).add(szumKata(an.mul(57.0).add(3.0), 57.0).mul(0.35)).toVar();
         const f2 = drobne.mul(drobne);
         promienie.assign(f2.mul(f2).mul(drobne).mul(exp(re.div(-0.085))).div(re.mul(30.0).add(1.0))
@@ -194,18 +202,25 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       // odbicia soczewki na osi przez środek kadru + słaby pierścień widma
       const rozrzut = smoothstep(0.1, 0.55, length(s));
       const gh = vec3(0.0).toVar();
+      // każde odbicie tylko w swoim kole (kształt przysłony zeruje się dalej niż ~1,16 promienia od własnego środka — czerwień × 1,045)
       for (const [k, rad, rant, kol, sila] of DUCHY) {
-        gh.addAssign(vec3(...kol).mul(duch(p.add(s.mul(k)), rad, rant)).mul(sila));
+        const q = p.add(s.mul(k)).toVar();
+        If(dot(q, q).lessThan(rad * rad * 1.4), () => {
+          gh.addAssign(vec3(...kol).mul(duch(q, rad, rant)).mul(sila));
+        });
       }
+      // pierścień widma tylko w pasie wokół promienia 0,56 (gaussy pasm do ~5 szerokości)
       const ps = p.add(s.mul(0.22)).toVar();
       const pierscien = length(ps).sub(0.56).div(0.022).toVar();
-      const pm = pierscien.sub(0.9), pp = pierscien.add(0.9);
-      const widmo = exp(vec3(pm.mul(pm), pierscien.mul(pierscien), pp.mul(pp)).negate());
-      const luk = smoothstep(0.2, 1.0, dot(ps.div(max(length(ps), 1e-5)), s.negate().div(max(length(s), 1e-5))));
-      gh.addAssign(widmo.mul(0.0011).mul(luk));
+      If(abs(pierscien).lessThan(6.0), () => {
+        const pm = pierscien.sub(0.9), pp = pierscien.add(0.9);
+        const widmo = exp(vec3(pm.mul(pm), pierscien.mul(pierscien), pp.mul(pp)).negate());
+        const luk = smoothstep(0.2, 1.0, dot(ps.div(max(length(ps), 1e-5)), s.negate().div(max(length(s), 1e-5))));
+        gh.addAssign(widmo.mul(0.0011).mul(luk));
+      });
       g.addAssign(sc.mul(gh).mul(rozrzut.mul(1.35)));
       // WELON (nasze): szeroka poświata rosnąca z rozmiarem kątowym — z bliska zalewa dużą część kadru
-      const welon = W0.mul(exp(re.negate().div(R.mul(0.5).add(0.3))).mul(0.92).add(0.08)).mul(naTarczy);
+      const welon = W0.mul(exp(re.negate().div(min(R, B.uBlaskSkala).mul(0.5).add(0.3))).mul(0.92).add(0.08)).mul(naTarczy);
       sceneColor.rgb.addAssign(max(g.mul(S0).add(sc.mul(welon)).mul(vis), vec3(0.0)));
     });
   });

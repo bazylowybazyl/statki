@@ -584,6 +584,13 @@ try {
               await json(`${HAK}.ustawGracza('sun', 0, ${-odl}, 0, ${Math.PI / 2})`);
               await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.08, przes: [0, 0, 0] })`);
             });
+            // tarcza Merkurego (×1: ~39° promienia) WCHODZĄCA BOKIEM w kadr: środek 70° w bok od osi kamery (przy 32:9 pół FOV
+            // w poziomie ~59°, brzeg na ~31° od osi) — blask, welon i sonda mają być (rzut z kątów, `rzutTarczy`)
+            const mm = kule.find((c) => c.id === 'mercury'), dmm = doSlonca(mm), odlMM = 1.6 * mm.R + 4000 + 1.3 * oko(0.08);
+            await para('merkury-bokiem', async () => {
+              await json(`${HAK}.ustawGracza('mercury', ${dmm[0] * odlMM}, ${dmm[1] * odlMM}, 0, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azNa(dmm) + 70).toFixed(3)}, kat: 89, zoom: 0.08, przes: [0, 0, 0] })`);
+            });
             await para('zablokowana-ziemia', async () => {
               const z = kule.find((c) => c.id === 'earth');
               await json(`${HAK}.ustawGracza('sun', 0, ${-Math.hypot(z.x - S.x, z.y - S.y)}, 0, ${Math.PI / 2})`);
@@ -653,20 +660,50 @@ try {
             await slonce({ blask: 'sredni' });
           }
         } // koniec zrzutów (--tylkoKoszt 1 — sam pomiar)
-        // 7) KOSZT: czas GPU i CPU klatki (mediana 8 próbek, 3 rundy na zmianę dawne / nowe) — Słońce w kadrze (Ziemia,
-        //    Merkury), poza kadrem (odwrócona kamera), zasłonięte (za Ziemią); `--bezKosztu 1` — bez pomiaru, `--tylkoKoszt 1` — bez zrzutów, `--rundy N` — rund pomiaru
-        const probka = async () => { const g = [], c = []; for (let i = 0; i < 8; i++) { await czekaj(200); const s = await json(`${HAK}.stats()`); g.push(s.klatka.gpuMs); c.push(s.klatka.cpuMs); } g.sort((a, b) => a - b); c.sort((a, b) => a - b); return [g[4], c[4]]; };
-        const med = (a) => +a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)].toFixed(3);
+        // 6b) PRZEŁĄCZENIA bez kompilacji w klatce: nowe → dawne → nowe i każda siła blasku — licznik pipeline'ów
+        //     synchronicznych strony (stats().pipelineSync) ma nie urosnąć (rozgrzewka bierze też dawną kulę i koronę)
+        {
+          const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z), odl = ziemiaRing.outer + z.atm + 4000 + 1.3 * oko(0.08);
+          await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${Math.PI / 2})`);
+          await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89, zoom: 0.08, przes: [0, 0, 0] })`);
+          await czekaj(500);
+          const s0 = (await json(`${HAK}.stats()`)).pipelineSync;
+          const kroki = [{ wariant: 'dawne' }, { wariant: 'nowe' }, { blask: 'slaby' }, { blask: 'mocny' }, { blask: 'sredni' }, { wariant: 'dawne' }, { wariant: 'nowe' }];
+          const po = [];
+          for (const k of kroki) { await slonce(k); await czekaj(400); po.push({ ...k, pipelineSync: (await json(`${HAK}.stats()`)).pipelineSync - s0 }); }
+          wyniki.przelaczenia = po;
+          const n = po[po.length - 1].pipelineSync;
+          console.log(`przełączenia (nowe ↔ dawne, siły blasku): pipeline'y synchroniczne +${n}`);
+          if (n > 0) { console.log(`PRZEŁĄCZENIA: ${JSON.stringify((await json(`${HAK}.stats()`)).pipelineSyncNazwy)}`); kod = 1; }
+        }
+        // 7) KOSZT w JEDNYM przebiegu (maszyna bywa dzielona — osobnych przebiegów nie porównujemy): na tej samej stronie
+        //    i w tym samym kadrze warianty dawne / nowe / nowe bez blasku na zmianę, co kilkadziesiąt klatek, `--rundy N`
+        //    (domyślnie 6) rund × 5 odczytów `Core3D.gpuFrameMs` i CPU klatki; mediana i rozrzut (kwartyle). Kadry: Słońce
+        //    w kadrze (Ziemia, Merkury), poza kadrem (odwrócona kamera), zasłonięte (za Ziemią). `--bezKosztu 1` — bez
+        //    pomiaru, `--tylkoKoszt 1` — bez zrzutów.
+        const kwart = (a) => { const v = a.slice().sort((x, y) => x - y), q = (f) => v[Math.min(v.length - 1, Math.floor(f * v.length))]; return { med: +q(0.5).toFixed(3), q1: +q(0.25).toFixed(3), q3: +q(0.75).toFixed(3), n: v.length }; };
         const koszt = {};
+        const WARIANTY = [['dawne', { wariant: 'dawne', bezBlasku: false }], ['nowe', { wariant: 'nowe', bezBlasku: false }], ['noweBezBlasku', { wariant: 'nowe', bezBlasku: true }]];
         const mierz = async (nazwa, ustawKadr) => {
-          await ustawKadr();
-          const r = { dawne: [], nowe: [], cpuDawne: [], cpuNowe: [] };
-          for (let k = 0; k < (Number(args.rundy) || 3); k++) for (const wariant of ['dawne', 'nowe']) {
-            await slonce({ wariant }); await czekaj(400);
-            const [g, c] = await probka(); r[wariant].push(g); r[wariant === 'dawne' ? 'cpuDawne' : 'cpuNowe'].push(c);
+          await ustawKadr(); await czekaj(600);
+          const g = {}, c = {};
+          for (const [w] of WARIANTY) { g[w] = []; c[w] = []; }
+          for (let k = 0; k < (Number(args.rundy) || 6); k++) for (const [w, o] of WARIANTY) {
+            await slonce(o); await czekaj(300);
+            // odczyt dopiero po NOWEJ próbce zegara GPU (Core3D.gpuFrameSamples) — przy zajętym GPU wyniki wracają z opóźnieniem
+            // i ten sam stary odczyt wpadał do kilku wariantów
+            for (let i = 0; i < 6; i++) {
+              const n0 = await json(`${HAK}.wnetrze.Core3D.gpuFrameSamples`);
+              const t0 = Date.now();
+              while (Date.now() - t0 < 4000 && (await json(`${HAK}.wnetrze.Core3D.gpuFrameSamples`)) === n0) await klatki(2);
+              const s = await json(`${HAK}.stats()`); g[w].push(s.klatka.gpuMs); c[w].push(s.klatka.cpuMs);
+            }
           }
-          koszt[nazwa] = { gpuDawne: med(r.dawne), gpuNowe: med(r.nowe), cpuDawne: med(r.cpuDawne), cpuNowe: med(r.cpuNowe) };
-          console.log(`koszt ${nazwa}: GPU dawne ${koszt[nazwa].gpuDawne} / nowe ${koszt[nazwa].gpuNowe} ms; CPU ${koszt[nazwa].cpuDawne} / ${koszt[nazwa].cpuNowe} ms`);
+          await slonce({ wariant: 'nowe', bezBlasku: false });
+          koszt[nazwa] = {};
+          for (const [w] of WARIANTY) koszt[nazwa][w] = { gpu: kwart(g[w]), cpu: kwart(c[w]) };
+          const t = (w) => `${koszt[nazwa][w].gpu.med} [${koszt[nazwa][w].gpu.q1}–${koszt[nazwa][w].gpu.q3}]`;
+          console.log(`koszt ${nazwa} (GPU ms, mediana [kwartyle]): dawne ${t('dawne')}, nowe ${t('nowe')}, nowe bez blasku ${t('noweBezBlasku')}`);
         };
         if (!args.bezKosztu) {
           const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z), odl = ziemiaRing.outer + z.atm + 4000 + 1.3 * oko(0.08);
