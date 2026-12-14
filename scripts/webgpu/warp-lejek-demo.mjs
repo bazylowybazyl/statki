@@ -14,7 +14,8 @@
 //  • zaslanianie — wspólna głębia: wolna kamera za Ziemią patrzy przez kulę na lejek (planeta bliżej kamery go zasłania);
 //  • przebieg — seria klatek jednego skoku z łukiem (narastanie, zakręt, osiadanie) w pozie zablokowanej i od tyłu;
 //  • gpu — koszt GPU w locie: zamrożona klatka (pauza), bez kilwatera / tafla / lejek naprzemiennie (Core3D.gpuFrameMs),
-//    5 rund, mediany; koszt = różnica do „bez”.
+//    5 rund, mediany i rozrzut; koszt = różnica do „bez” tej samej pozy; dwie pozy — zablokowana (lejek z zewnątrz)
+//    i kamera w lejku (ściany tylne); odrzucony (kod 3), gdy w trakcie ruszy cudzy harness.
 // Wynik: <out>/*.png, <out>/raport.json. Kod wyjścia 1: błąd strony / konsoli albo pipeline skompilowany w klatce.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -31,10 +32,11 @@ for (const n of readdirSync(out)) if (/\.png$|^raport\.json$/.test(n)) rmSync(jo
 const HAK = 'window.__demo';
 /** Twardy limit przebiegu (domyślnie 12 min): zamyka Chrome i serwer, kod 2 — przebieg nie wisi bez końca. */
 const LIMIT_MS = Number(args.limit || 720) * 1000;
-/** Cudzy harness (`node scripts/webgpu/*` poza tym narzędziem) — pomiar GPU w jego trakcie jest odrzucany. */
+/** Cudzy harness (`node scripts/webgpu/*` poza tym narzędziem albo headless Chrome z CDP, którego nie uruchomił ten
+ *  proces) — pomiar GPU w jego trakcie jest odrzucany. */
 function cudzyHarness() {
   try {
-    const n = execSync(`powershell -NoProfile -Command "@(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -match 'scripts[/\\\\]webgpu[/\\\\]' -and $_.CommandLine -notmatch 'warp-lejek' }).Count"`, { encoding: 'utf8', timeout: 30000 }).trim();
+    const n = execSync(`powershell -NoProfile -Command "@(Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'scripts[/\\\\]webgpu[/\\\\]' -and $_.CommandLine -notmatch 'warp-lejek') -or ($_.Name -eq 'chrome.exe' -and $_.CommandLine -match '--headless' -and $_.CommandLine -match '--remote-debugging-port' -and $_.ParentProcessId -ne ${process.pid}) }).Count"`, { encoding: 'utf8', timeout: 30000 }).trim();
     return Number(n) > 0;
   } catch { return false; }
 }
@@ -244,8 +246,9 @@ try {
       }
     }
     if (tr === 'gpu') {
-      // zamrożona klatka w locie (pauza): tafla / lejek naprzemiennie, tylko nowe próbki zegara GPU
-      const s = await doChwili('luk', 'lot', { tempo: 0.5 });
+      // zamrożona klatka w locie (pauza): bez / tafla / lejek naprzemiennie, tylko nowe próbki zegara GPU; dwie pozy —
+      // „zewnątrz” (zablokowana, łuk w locie: same ściany przednie) i „wnętrze” (wolna kamera w lejku 9 tys. j. za
+      // statkiem, jak `wnetrze-blisko`: ściany tylne włączone); koszt = różnica do „bez” tej samej pozy
       const proba = async (obraz) => {
         await ustaw({ obraz }); await klatki(30); await sleep(400);
         const xs = [];
@@ -253,16 +256,36 @@ try {
         xs.sort((a, b) => a - b);
         return xs[xs.length >> 1];
       };
-      const wyniki = { brak: [], tafla: [], lejek: [] };
-      let cudzy = cudzyHarness();
-      for (let r = 0; r < 5 && !cudzy; r++) { for (const o of ['brak', 'tafla', 'lejek']) wyniki[o].push(await proba(o)); cudzy = cudzyHarness(); }
-      if (cudzy) { raport.gpu = { odrzucony: 'cudzy harness w trakcie pomiaru' }; console.log('GPU: ODRZUCONY — cudzy harness w trakcie'); kod = 3; continue; }
       const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
-      const m = { brak: med(wyniki.brak), tafla: med(wyniki.tafla), lejek: med(wyniki.lejek) };
-      raport.gpu = { rozm: [W, H], chwila: { skok: s.skok, lejek: s.lejek }, proby: wyniki, mediany: m,
-        kosztTafli: +(m.tafla - m.brak).toFixed(3), kosztLejka: +(m.lejek - m.brak).toFixed(3) };
-      await ustaw({ obraz: 'lejek' });
-      console.log(`GPU (${W}×${H}): bez ${m.brak} ms, tafla ${m.tafla} ms (+${raport.gpu.kosztTafli}), lejek ${m.lejek} ms (+${raport.gpu.kosztLejka})`);
+      const POZY = {
+        zewnatrz: async () => doChwili('luk', 'lot', { tempo: 0.5 }),
+        wnetrze: async () => {
+          const s = await doChwili('prosty', 'daleko', { tempo: 0.5 });
+          const h = { x: Math.cos(s.skok.kurs), y: -Math.sin(s.skok.kurs) };
+          const az = Math.atan2(-h.x, h.y) * 180 / Math.PI;
+          await json(`${HAK}.kamera({ az: ${az}, kat: 87, przes: [${-h.x * 9000}, ${-h.y * 9000}, 0] })`);
+          await sleep(500); await klatki(8);
+          return s;
+        }
+      };
+      const gpu = { rozm: [W, H], rundy: 5, pozy: {} };
+      let cudzy = cudzyHarness();
+      for (const [poza, ustawPoze] of Object.entries(POZY)) {
+        if (cudzy) break;
+        const s = await ustawPoze();
+        const wyniki = { brak: [], tafla: [], lejek: [] };
+        for (let r = 0; r < gpu.rundy && !cudzy; r++) { for (const o of ['brak', 'tafla', 'lejek']) wyniki[o].push(await proba(o)); cudzy = cudzyHarness(); }
+        const st = (await stats()).lejek;   // obraz 'lejek' po ostatniej próbie rundy
+        const m = { brak: med(wyniki.brak), tafla: med(wyniki.tafla), lejek: med(wyniki.lejek) };
+        const rozrzut = Object.fromEntries(Object.entries(wyniki).map(([k, a]) => [k, [Math.min(...a), Math.max(...a)]]));
+        gpu.pozy[poza] = { chwila: { skok: s.skok }, lejek: { wLejku: st.wLejku, tyl: st.tyl, dlugosc: st.dlugosc },
+          proby: wyniki, mediany: m, rozrzut, kosztTafli: +(m.tafla - m.brak).toFixed(3), kosztLejka: +(m.lejek - m.brak).toFixed(3) };
+        console.log(`GPU ${poza} (${W}×${H}; kamera w lejku ${st.wLejku}, ściany tylne ${st.tyl}): bez ${m.brak} ms, tafla ${m.tafla} ms (+${gpu.pozy[poza].kosztTafli}), lejek ${m.lejek} ms (+${gpu.pozy[poza].kosztLejka})`);
+        if (poza === 'wnetrze' && st.tyl !== 1) { console.log('GPU wnetrze: ściany tylne NIE włączone — poza do poprawy'); kod = 1; }
+      }
+      await ustaw({ obraz: 'lejek', kamera: 'zablokowana' });
+      if (cudzy) { raport.gpu = { odrzucony: 'cudzy harness w trakcie pomiaru' }; console.log('GPU: ODRZUCONY — cudzy harness w trakcie'); kod = 3; continue; }
+      raport.gpu = gpu;
     }
   }
   const sk = await stats();
