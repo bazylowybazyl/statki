@@ -1116,6 +1116,18 @@ try {
           await zestaw('2-cala', () => kameraRufa(zCa, 0, 0, -b.r * 0.06));
           // 3) okręt obok tarczy
           await zestaw('3-obok', () => kameraRufa(zCz, 0, 0, Math.max(Rpx * 1.45, rCz * 0.6)));
+          await podglad('3-obok');
+          // CZYSTY WIDOK: różnica wył. / mocne (piksele różne o > 2 na kanale; ma być 0 — bez zasłon smugi nic nie zmieniają)
+          {
+            const a = readPng(join(out, `${pref}-3-obok-wylaczone.png`)), b = readPng(join(out, `${pref}-3-obok-mocne.png`));
+            let n = 0, mx = 0;
+            for (let k = 0; k < a.data.length; k += 4) {
+              const dd = Math.max(Math.abs(a.data[k] - b.data[k]), Math.abs(a.data[k + 1] - b.data[k + 1]), Math.abs(a.data[k + 2] - b.data[k + 2]));
+              if (dd > 2) n++; if (dd > mx) mx = dd;
+            }
+            wyniki.czystyWidok = { pikseleRozne: n, maksRoznica: mx };
+            console.log(`smugi czysty widok (3-obok): pikseli różnych wył. / mocne ${n}, największa różnica ${mx}`);
+          }
           // 4) wschód zza limbu Ziemi: gracz po stronie nocnej, tarcza wychodzi zza krawędzi (dwa kroki)
           {
             const za = ziemiaRing.outer + 9000;

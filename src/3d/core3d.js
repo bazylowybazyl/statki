@@ -836,7 +836,7 @@ export const Core3D = {
   // sonda do wysłania w passie compute bloomu (_sondaDue), czas poprzedniej klatki (wygładzenie), liczniki.
   _blask: null, slonceNowe: null, _sondaDue: false, _sondaT: -1, _blaskOut: { blask: 0, welon: 0 }, _rzutTarczy: { x: 0, y: 0, R: 0, kraw: 0, katSrodka: 0, katBrzegu: 0 }, _extraKernels: [],
   // smugi Słońca (src/3d/slonce/smugiSlonca.js — kernele w passie compute bloomu, gdy _smugiDue)
-  _smugiDue: false, smugiPodglad: false, _smugiOut: { jasne: 0, ciemne: 0 }, _smugiKsztalt: { jasne: 0, kliny: 0, wylanianie: 0 }, smugiStats: { klatki: 0, jasne: 0, ciemne: 0, zasieg: 0 },
+  _smugiDue: false, _smugiPoprz: false, smugiPodglad: false, _smugiOut: { jasne: 0, ciemne: 0 }, _smugiKsztalt: { jasne: 0, kliny: 0, wylanianie: 0 }, smugiStats: { klatki: 0, jasne: 0, ciemne: 0, zasieg: 0 },
   slonceStats: { klatki: 0, sonda: 0, sila: 0, welon: 0, x: 0, y: 0, R: 0 },
   // Pomiar bloomu: haki wokół passu compute (kubełek 'bloom', przed renderem postu).
   _onBloomRenderBegin: null, _onBloomRenderEnd: null, _bloomT0: 0,
@@ -2834,7 +2834,8 @@ export const Core3D = {
     const ks = ksztaltSmug(R, this._smugiKsztalt);
     const zasieg = ks.jasne;
     S.uKier.value.set(kx / kl, ky / kl, przod / kl, s.kat);
-    S.uPar.value.set(th, aspekt, 0, 2 * th / Math.max(1, this.composerTarget.height));
+    // z = 1: w poprzednim renderze smugi nie szły — stan smug bez wygładzania (bez zjawy snopów po przełączeniu)
+    S.uPar.value.set(th, aspekt, this._smugiPoprz ? 0 : 1, 2 * th / Math.max(1, this.composerTarget.height));
     S.uSila.value.set(so.jasne, so.ciemne, 1, Number(this.smugiPodglad) || 0);
     S.uKsztalt.value.set(ks.jasne, ks.kliny, ks.wylanianie, 0);
     const ss = this.smugiStats;
@@ -2912,6 +2913,9 @@ export const Core3D = {
       const k = this._blask.smugi.przygotuj(this.composerTarget.width, this.composerTarget.height);
       for (let i = 0; i < k.length; i++) extra.push(k[i]);
     }
+    // AGENT: podzielony ekran / drugi renderSingle w klatce — każdy render liczy stan smug (jak sonda) i miesza go
+    // z poprzednim; przy dwóch widokach ze Słońcem stan jest wspólny (niskie ryzyko: gra nowa nie ma podzielonego ekranu).
+    this._smugiPoprz = this._smugiDue && !!this._blask?.smugi;
     this._smugiDue = false;
     if (!bezBloomu && this.bloomPass) this.bloomPass.render(this.renderer, extra);
     else if (extra.length) this.renderer.compute(extra);

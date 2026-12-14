@@ -60,7 +60,8 @@ export function utworzBlaskSlonca() {
 }
 
 /** Lustro CPU: pociemnienie brzegowe wzorca w punkcie r (0 — środek, 1 — brzeg) — waga oczekiwanej jasności próbki. */
-export const SONDA = Object.freeze({ probki: 64, promien: 0.78, progOd: 0.2, progDo: 0.55 });
+// promień próbek do 0,97 tarczy (znacznik w alfie — pas brzegu już nie przeszkadza; zasłona w sierpie 0,78–1 R też się liczy)
+export const SONDA = Object.freeze({ probki: 64, promien: 0.97 });
 
 /**
  * Kernel sondy (compute(1) — 64 odczyty; koszt pomijalny): czyta teksturę sceny PO rozwiązaniu MSAA (w passie compute
@@ -146,8 +147,14 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
   If(S0.add(W0).greaterThan(1e-5), () => {
     const sondaW = B.sondaRO.element(0).toVar();
     const vis = clamp(sondaW.x, 0.0, 1.0).toVar();
+    const p = vec2(uvTex.x.mul(2.0).sub(1.0).mul(uAspect), float(1.0).sub(uvTex.y).mul(2.0).sub(1.0)).toVar();
+    // SMUGI (smugiSlonca.js, tylko z `B.smugi`) — POZA bramką sondy: mają własną widoczność z maski biegunowej (sonda przy
+    // wyłanianiu z sierpa daje ~0, a próg 0,002 skakałby przy wąskiej szczelinie). N — widoczność odcinka promienia
+    // piksel → tarcza tuż przy pikselu (w tarczy: piksel zasłaniający sam siebie = sylwetka; poza nią: kliny), ciągła na
+    // brzegu tarczy; kontrast klina gaśnie z odległością od brzegu (`uKsztalt.y`)
+    const smU = B.smugi ? smugiWUber(B, p) : null;
+    const sm = smU ? smU.wynik : null;
     If(vis.greaterThan(0.002), () => {
-      const p = vec2(uvTex.x.mul(2.0).sub(1.0).mul(uAspect), float(1.0).sub(uvTex.y).mul(2.0).sub(1.0)).toVar();
       // źródło blasku = WIDOCZNA część tarczy: środek ciężkości z sondy, promień z pola (R · √widoczność) — tarcza
       // wychodząca zza limbu świeci skrawkiem, nie pierścieniem wokół zasłoniętego środka
       const s = B.uBlask.xy.add(sondaW.yz.mul(B.uBlask.z)).toVar();
@@ -157,11 +164,6 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       const re = max(r.sub(R), 0.0).toVar();                 // od brzegu tarczy
       const sc = B.uBlaskKolor.xyz.toVar();
       const male = min(R, 0.05).toVar();
-      // SMUGI (smugiSlonca.js, tylko z `B.smugi`): N — widoczność odcinka promienia piksel → tarcza tuż przy pikselu
-      // (w tarczy: piksel zasłaniający sam siebie = sylwetka; poza nią: kliny), ciągła na brzegu tarczy; kontrast klina
-      // gaśnie z odległością od brzegu (`uKsztalt.y`) — klin kończy się miękko w poświacie, nie pasem na gwiazdach
-      const smU = B.smugi ? smugiWUber(B, p) : null;
-      const sm = smU ? smU.wynik : null;
       // (kwadrat: sylwetka przed tarczą prawie czarna — jasność tarczy ~1–2 HDR × 8% to wciąż beżowy nalot na kadłubie)
       const cien1 = sm ? mix(float(1.0), sm.x, B.smugi.uSila.y.mul(exp(sm.z.negate().div(max(B.smugi.uKsztalt.y, 1e-3))))) : null;
       const cien = sm ? cien1.mul(cien1).toVar() : null;
@@ -242,24 +244,24 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       const welon = W0.mul(exp(re.negate().div(min(R, B.uBlaskSkala).mul(0.5).add(0.3))).mul(0.92).add(0.08)).mul(naTarczy).toVar();
       if (cien) welon.mulAssign(cien);
       sceneColor.rgb.addAssign(max(g.mul(S0).add(sc.mul(welon)).mul(vis), vec3(0.0)));
-      // JASNE SNOPY smug: PROMIENIE — szczegół kątowy widoczności (luki między nadbudówkami, maszty) × widoczność promienia
-      // samego piksela w tarczy i tuż przy niej (kadłub przed tarczą snopu nie dostaje — ciągłe na brzegu), dalej pełne,
-      // z dalekim zanikiem
-      // (`uKsztalt.x` — przy małej tarczy rzędu wysokości kadru) + krótka poświata odsłoniętej części; siła z zasłoniętej
-      // części pierścienia tarczy (stan smug, wygładzony w czasie): bez zasłon zero (zwykły widok bez zmian), najmocniej
-      // przy częściowym zasłonięciu (wyłanianie zza nadbudówki)
-      if (sm) {
-        const zas = sm.y;
-        const obecnosc = smoothstep(0.01, 0.08, zas).mul(float(1.0).add(B.smugi.uKsztalt.z.mul(zas).mul(float(1.0).sub(zas)).mul(4.0)));
-        const re0 = sm.z;
-        const L = max(B.smugi.uKsztalt.x, 1e-3);
-        // sufit pojedynczego snopu (szeroka szczelina nie robi „latarni”), maska widocznością piksela przy tarczy
-        const snop = min(sm.w.mul(2.2), float(1.0)).mul(mix(sm.x.mul(sm.x), float(1.0), smoothstep(0.0, 0.12, sm.z))).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
-          .add(sm.x.mul(0.25).mul(exp(re0.negate().div(L.mul(0.15)))));
-        sceneColor.rgb.addAssign(max(sc.mul(B.smugi.uSila.x.mul(snop).mul(obecnosc)), vec3(0.0)));
-        If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
-        If(smU.podglad.x.lessThan(-1.5), () => { sceneColor.rgb.assign(vec3(visPix)); });
-      }
     });
+    // JASNE SNOPY smug: PROMIENIE — szczegół kątowy widoczności (luki między nadbudówkami, maszty) × widoczność promienia
+    // samego piksela w tarczy i tuż przy niej (kadłub przed tarczą snopu nie dostaje — ciągłe na brzegu), dalej pełne,
+    // z dalekim zanikiem
+    // (`uKsztalt.x` — przy małej tarczy rzędu wysokości kadru) + krótka poświata odsłoniętej części; siła z zasłoniętej
+    // części pierścienia tarczy (stan smug, wygładzony w czasie): bez zasłon zero (zwykły widok bez zmian), najmocniej
+    // przy częściowym zasłonięciu (wyłanianie zza nadbudówki)
+    if (sm) {
+      const zas = sm.y;
+      const obecnosc = smoothstep(0.01, 0.08, zas).mul(float(1.0).add(B.smugi.uKsztalt.z.mul(zas).mul(float(1.0).sub(zas)).mul(4.0)));
+      const re0 = sm.z;
+      const L = max(B.smugi.uKsztalt.x, 1e-3);
+      // sufit pojedynczego snopu (szeroka szczelina nie robi „latarni”), maska widocznością piksela przy tarczy
+      const snop = min(sm.w.mul(2.2), float(1.0)).mul(mix(sm.x.mul(sm.x), float(1.0), smoothstep(0.0, 0.12, sm.z))).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
+        .add(sm.x.mul(0.25).mul(exp(re0.negate().div(L.mul(0.15)))));
+      sceneColor.rgb.addAssign(max(B.uBlaskKolor.xyz.mul(B.smugi.uSila.x.mul(snop).mul(obecnosc)), vec3(0.0)));
+      If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
+      If(smU.podglad.x.lessThan(-1.5), () => { sceneColor.rgb.assign(vec3(visPix)); });
+    }
   });
 }

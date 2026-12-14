@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 globalThis.window = globalThis.window || {};
 const THREE = await import('three/webgpu');
 const { utworzBlaskSlonca, zbudujSondeSlonca } = await import('../src/3d/slonce/blaskSlonca.js');
-const { zbudujSmugiSlonca, SMUGI_MASKA, SMUGI_ODCINEK } = await import('../src/3d/slonce/smugiSlonca.js');
+const { zbudujSmugiSlonca, SMUGI_MASKA, SMUGI_ODCINEK, katTeksela, uKierunku, widocznoscOdcinkaCpu } = await import('../src/3d/slonce/smugiSlonca.js');
 const W = await import('../src/3d/slonce/slonceWybory.js');
 const { createPostUniforms, createUberPost, hdrBezpieczny } = await import('../src/3d/tsl/postGry.js');
 const { WPISY_PRZELACZNIKOW_SLONCA } = await import('../src/gra/slonce/przelaczniki.js');
@@ -65,7 +65,7 @@ test('kernele smug: maska biegunowa (scena w pełnej rozdzielczości, siatka NaN
   // rozmiar stały, liczba wątków: maska — teksele, suma — kąty, stan — 1
   assert.equal(S.maska.image.width, SMUGI_MASKA.katy); assert.equal(S.suma.image.height, SMUGI_MASKA.promienie);
   assert.deepEqual(S.kernele.map((k) => k.count), [SMUGI_MASKA.katy * SMUGI_MASKA.promienie, SMUGI_MASKA.katy, 1]);
-  assert.equal(S.przygotuj(5120, 1440), S.kernele, 'ta sama lista (bez alokacji, bez zmiany rozmiaru)');
+  assert.equal(S.przygotuj(5120, 1440), S.kernele, 'ta sama lista; tekstury maski mają STAŁY rozmiar (nie idą za buforem sceny)');
   for (const u of [S.uKier, S.uPar, S.uSila, S.uKsztalt]) assert.deepEqual(u.value.toArray(), [0, 0, 0, 0], 'pułapka 46');
 });
 
@@ -124,7 +124,8 @@ test('Core3D: smugi tylko przy blasku (jeden świat), kernele w passie compute b
   assert.match(create, /if \(blask\) \{ zbudujSondeSlonca\(blask, sceneTexture, hdrBezpieczny\); zbudujSmugiSlonca\(blask, sceneTexture, hdrBezpieczny\); \}/, 'smugi tylko z blaskiem — bez flagi ani kerneli, ani tekstur');
   const post = body(core, '  _renderPost() {');
   assert.ok(post.indexOf('this._smugiDue') > post.indexOf('this._sondaDue'), 'smugi po sondzie');
-  assert.ok(post.indexOf('smugi.przygotuj(this.composerTarget.width, this.composerTarget.height)') > 0, 'tekstury za rozmiarem celu sceny');
+  assert.ok(post.indexOf('smugi.przygotuj(') > 0, 'lista kerneli smug (maska biegunowa stałego rozmiaru)');
+  assert.match(post, /this\._smugiPoprz = this\._smugiDue/, 'czy smugi szły w tym renderze (stan po przerwie)');
   assert.ok(post.indexOf('this.bloomPass.render(this.renderer, extra)') > post.indexOf('this._smugiDue = false'), 'w tym samym passie compute');
   const uni = body(core, '  _updatePostUniforms(heatOn, sourceCount, nowSec) {');
   assert.match(uni, /this\._blask\.smugi\.uSila\.value\.z = 0;/);
@@ -133,4 +134,50 @@ test('Core3D: smugi tylko przy blasku (jeden świat), kernele w passie compute b
   assert.match(glare, /silaSmug\(SLONCE_STAN\.smugi, R, kraw, this\._smugiOut\)/);
   assert.match(glare, /this\._smugiDue = true;/);
   assert.match(body(core, '  _registerPostWarmups() {'), /'Core3D: smugi Słońca \(compute\)'/);
+});
+
+test('lustro CPU: bez zasłon N = 1 po całym promieniu (także w środku tarczy) i poza nią', () => {
+  const C = (r) => Math.min(1, r);   // widoczność 1 → suma narastająca = ρ
+  for (let rho = 0; rho <= 2.5; rho += 0.0013) {
+    const n = widocznoscOdcinkaCpu(C, rho);
+    assert.ok(Math.abs(n - 1) < 1e-6, `N(${rho.toFixed(4)}) = ${n}`);
+  }
+  // zasłona pierścienia [0,6; 1] — poza tarczą N = 0, w środku tarczy (odsłonięty) N = 1
+  const Cz = (r) => Math.min(r, 0.6);
+  assert.ok(widocznoscOdcinkaCpu(Cz, 1.8) < 0.02, 'zasłonięty pierścień (odczyt liniowy przez załom C — błąd rzędu teksela)');
+  assert.ok(Math.abs(widocznoscOdcinkaCpu(Cz, 0.3) - 1) < 1e-6);
+  // ciągłość na brzegu tarczy
+  for (const C2 of [C, Cz, (r) => r * r]) assert.ok(Math.abs(widocznoscOdcinkaCpu(C2, 0.9999) - widocznoscOdcinkaCpu(C2, 1.0001)) < 1e-3);
+});
+
+test('lustro CPU: kąt teksela maski ↔ u w „uber” (y w górę, szew ±π)', () => {
+  const NA = SMUGI_MASKA.katy;
+  for (const i of [0, 1, NA / 4, NA / 2 - 1, NA / 2, NA - 2, NA - 1]) {
+    const th = katTeksela(i);
+    const u = uKierunku(Math.cos(th), Math.sin(th));
+    assert.ok(Math.abs(u - (i + 0.5) / NA) < 1e-9, `teksel ${i}: u ${u}`);
+  }
+  // szew: tuż nad i tuż pod osią −x — sąsiednie teksele brzegowe (repeat po kącie)
+  const uA = uKierunku(-1, 1e-9), uB = uKierunku(-1, -1e-9);
+  assert.ok(Math.abs(uA - 1) < 1e-6 && Math.abs(uB) < 1e-6);
+  assert.equal(SMUGI_MASKA.katy * 0 + 1, 1);
+  // kierunek w górę kadru (y w górę) → u = 0,75
+  assert.ok(Math.abs(uKierunku(0, 1) - 0.75) < 1e-12);
+});
+
+test('smugi nie zależą od bramki sondy; stan po przerwie bez wygładzania i bez NaN; atan2(0, 0) osłonięte', () => {
+  const b = read('src/3d/slonce/blaskSlonca.js');
+  const fn = b.slice(b.indexOf('export function zastosujBlaskSlonca'));
+  const bramka = fn.indexOf('If(vis.greaterThan(0.002)');
+  assert.ok(fn.indexOf('smugiWUber(B, p)') < bramka, 'N liczone przed bramką sondy');
+  const snop = fn.indexOf('const snop =');
+  // snop poza blokiem bramki: blok bramki zamyka się przed nim (licznik nawiasów od bramki)
+  let g = 0, koniec = -1;
+  for (let i = fn.indexOf('{', bramka); i < fn.length; i++) { if (fn[i] === '{') g++; else if (fn[i] === '}') { g--; if (g === 0) { koniec = i; break; } } }
+  assert.ok(koniec > 0 && snop > koniec, 'jasne snopy poza gałęzią sondy (vis ≈ 0 przy wyłanianiu z sierpa)');
+  const m = read('src/3d/slonce/smugiSlonca.js');
+  assert.match(m, /select\(prevOk\.and\(uPar\.z\.lessThan\(0\.5\)\), clamp\(B\.uSondaRad\.w, 0\.0, 1\.0\), float\(1\.0\)\)/, 'po przerwie k = 1');
+  assert.match(m, /mix\(select\(prevOk, prev\.x, zmierzona\), zmierzona, k\)/, 'NaN w stanie nie przeżywa');
+  assert.match(m, /length\(cross\(d, S\.uKier\.xyz\)\)\.add\(1e-20\)/);
+  assert.match(read('src/3d/core3d.js'), /S\.uPar\.value\.set\(th, aspekt, this\._smugiPoprz \? 0 : 1,/);
 });

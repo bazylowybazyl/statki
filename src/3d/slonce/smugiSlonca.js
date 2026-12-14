@@ -54,7 +54,33 @@ function celSmug(nazwa) {
 // 0,004 rad i dla tarczy daleko od osi, gdzie koło rzutu się rozjeżdża)
 function katOdSlonca(S, p) {
   const d = normalize(vec3(p.x.mul(S.uPar.x), p.y.mul(S.uPar.x), 1.0));
-  return atan(length(cross(d, S.uKier.xyz)), dot(d, S.uKier.xyz));
+  // + 1e-20: atan2(0, 0) jest w WGSL nieokreślone (rozgrzewka z uKier = 0)
+  return atan(length(cross(d, S.uKier.xyz)).add(1e-20), dot(d, S.uKier.xyz));
+}
+
+// ── LUSTRA CPU (testy: `tests/smugiSlonca.test.mjs`) — te same wzory co kernele i „uber” ──
+/** Kąt [rad] teksela maski `i` (kernel maski): środek teksela, od −π. */
+export const katTeksela = (i) => (i + 0.5) * DWA_PI / SMUGI_MASKA.katy - Math.PI;
+/** u tekstury dla kierunku piksela (dx, dy) od środka tarczy, y w górę („uber”: atan2 / 2π + 0,5). */
+export const uKierunku = (dx, dy) => Math.atan2(dy, dx + 1e-12) / DWA_PI + 0.5;
+/**
+ * Widoczność odcinka promienia N dla piksela w odległości ρ (promienie tarczy), z sumy narastającej `C(ρ)` (funkcja,
+ * C(0) = 0) próbkowanej jak w „uber”: teksel j trzyma C((j + 1) / NR), odczyt liniowy z obcięciem do brzegu, przy
+ * ρ < 1 / NR liniowo od zera; odcinek [b − dl, b] (`SMUGI_ODCINEK`).
+ */
+export function widocznoscOdcinkaCpu(C, rho) {
+  const NR = SMUGI_MASKA.promienie, O = SMUGI_ODCINEK;
+  const t = Math.min(1, Math.max(0, (rho - O.przejscieOd) / (O.przejscieDo - O.przejscieOd)));
+  const dl = O.wTarczy + (O.pozaTarcza - O.wTarczy) * t * t * (3 - 2 * t);
+  const b = Math.min(Math.max(rho, 1e-3), 1), a = Math.max(b - dl, 0);
+  const tex = (j) => C((Math.min(NR - 1, Math.max(0, j)) + 1) / NR);
+  const odczyt = (r) => {
+    const x = (r - 0.5 / NR) * NR - 0.5;   // współrzędna w tekselach (środek teksela j w x = j)
+    const j = Math.floor(x), f = x - j;
+    const v = tex(j) * (1 - f) + tex(j + 1) * f;
+    return v * (r < 1 / NR ? r * NR : 1);
+  };
+  return Math.min(1, Math.max(0, (odczyt(b) - odczyt(a)) / Math.max(b - a, 1e-4)));
 }
 
 // v tekstury sumy dla ρ: teksel j trzyma C((j + 1) / NR) — środek teksela w v = (j + 0,5) / NR
@@ -64,7 +90,8 @@ const vSumy = (rho) => rho.sub(0.5 / SMUGI_MASKA.promienie);
  * Smugi przy blasku `B` (`utworzBlaskSlonca`): tekstury, uniformy, bufor stanu i 3 kernele. `sceneTexture` — bufor sceny
  * (po rozwiązaniu MSAA), `bezpieczny` — siatka NaN / Inf (`hdrBezpieczny`, podana przez Core3D). Wynik w `B.smugi`.
  * Uniformy (wektory od zer — pułapka 46): `uKier` (xyz — kierunek do środka Słońca w osiach kamery: prawo, góra, przód;
- * w — promień kątowy rysowanej tarczy), `uPar` (x — tg pół FOV, y — szer. / wys., w — kąt piksela sceny), `uSila` (x —
+ * w — promień kątowy rysowanej tarczy), `uPar` (x — tg pół FOV, y — szer. / wys., z — 1 = przerwa w smugach przed tym
+ * renderem: stan bez wygładzania, w — kąt piksela sceny), `uSila` (x —
  * jasne, y — ciemne, z — 1 = smugi w tym renderze, w — podgląd narzędzi), `uKsztalt` (x — zasięg jasnych snopów, y —
  * zasięg kontrastu klinów [pół wysokości kadru], z — wzmocnienie przy częściowym zasłonięciu).
  */
@@ -161,10 +188,14 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
         const ca = texture(C, vec2(u, vSumy(float(1.0 - SMUGI_ODCINEK.pozaTarcza)))).r;
         suma.addAssign(clamp(cb.sub(ca).div(SMUGI_ODCINEK.pozaTarcza), 0.0, 1.0));
       });
-      const zmierzona = clamp(float(1.0).sub(suma.div(N)), 0.0, 1.0);
+      const zmierzona = clamp(float(1.0).sub(suma.div(N)), 0.0, 1.0).toVar();
       const prev = stan.element(0).toVar();
-      const k = clamp(B.uSondaRad.w, 0.0, 1.0);
-      stan.element(0).assign(vec4(mix(prev.x, zmierzona, k), zmierzona, 0.0, 0.0));
+      // NaN / spoza [0, 1] w poprzednim stanie (porównania z NaN są fałszywe) — bierzemy zmierzoną; po PRZERWIE w smugach
+      // (uPar.z = 1 — Core3D: w poprzednim renderze kernele nie szły) bez wygładzania, inaczej stare zasłonięcie dawało
+      // przez 0,1–0,3 s zjawę snopów przy czystej tarczy
+      const prevOk = prev.x.greaterThanEqual(0.0).and(prev.x.lessThanEqual(1.0));
+      const k = select(prevOk.and(uPar.z.lessThan(0.5)), clamp(B.uSondaRad.w, 0.0, 1.0), float(1.0));
+      stan.element(0).assign(vec4(mix(select(prevOk, prev.x, zmierzona), zmierzona, k), zmierzona, 0.0, 0.0));
     })().compute(1).setName('slonceSmugiStan'));
   }
   // wynik dla „uber”: baza z jawnym UV (klony texture(baza, uv, poziom))
@@ -197,13 +228,14 @@ export function smugiWUber(B, p) {
     const u = atan(d.y, d.x.add(1e-12)).mul(1 / DWA_PI).add(0.5).toVar();
     // odcinek promienia [a, b]: w tarczy tuż przy pikselu, poza tarczą pierścień; ciągły na brzegu
     const dl = mix(float(O.wTarczy), float(O.pozaTarcza), smoothstep(O.przejscieOd, O.przejscieDo, rho));
-    const b = min(rho, 1.0).toVar();
+    const b = clamp(rho, 1e-3, 1.0).toVar();   // ≥ 0,001: w samym środku tarczy odcinek nie znika (0 / 0)
     const a = max(b.sub(dl), 0.0).toVar();
     const sumaW = (r) => {
       const c = texture(S.odczyt, vec2(u, vSumy(r)), float(0));
       return c.mul(select(r.lessThan(1 / NR), r.mul(NR), float(1.0)));
     };
-    const Nv = clamp(sumaW(b).sub(sumaW(a)).div(max(b.sub(a), 1 / NR)), vec4(0.0), vec4(1.0)).toVar();
+    // dzielnik bez podłogi 1/NR (sumaW liczy C liniowo przy ρ < 1/NR — z podłogą środek tarczy dostawał N → 0)
+    const Nv = clamp(sumaW(b).sub(sumaW(a)).div(max(b.sub(a), 1e-4)), vec4(0.0), vec4(1.0)).toVar();
     // miękkość rośnie z odległością od brzegu tarczy (ostry → po kącie ~±1,2° → szeroko ~±7°)
     const re = max(D.sub(R), 0.0).toVar();
     const szeroki = Nv.z.add(Nv.w).mul(0.5);
