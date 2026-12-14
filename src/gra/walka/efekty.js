@@ -33,7 +33,10 @@ import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 export class ObrazWalki {
   constructor(ctx) {
     this.ctx = ctx;
-    this.wieze = new WiezeObraz(ctx.okr3d.grupa, ctx.okr3d.envMap, 1);
+    this.wieze = new WiezeObraz(ctx.okr3d.grupa, ctx.okr3d.envMap, 1, ctx.okr3d.envMapNowy);
+    // wygląd kadłuba (przełącznik „Kadłub” — `src/gra/swiatlo/`): wieże za płytami
+    this.wieze.ustawWyglad(ctx.okr3d.zasoby.nowy);
+    ctx.okr3d.naZmianeWygladu.push((nowy) => this.wieze.ustawWyglad(nowy));
     this.pociski = new Map();       // serial → obiekt pocisku dla WeaponFx (stały między klatkami)
     this.lista = [];
     this.wolne = [];

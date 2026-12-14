@@ -1,0 +1,21 @@
+// ============================================================
+// NOWA GRA — PRZEŁĄCZNIKI ŚWIATŁA OKRĘTÓW (moduł czysty). Wpisy rejestru przełączników w grze (`src/gra/przelaczniki.js`,
+// panel F2; decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze, nie parametr adresu).
+// ============================================================
+
+export const SWIATLO_DOMYSLNE = Object.freeze({ cien: 'wlaczony', kadlub: 'nowy' });
+
+/** `przyZmianie` dokłada moduł (`modul.js`) — wpisy tu bez skutków ubocznych. */
+export const PRZELACZNIK_CIENIA_PLANET = Object.freeze({
+  id: 'cienPlanet', nazwa: 'Cień planet', krotko: 'Cień planet',
+  opis: 'Planety, księżyce i małe ciała rzucają cień na okręty: w pełnym cieniu kadłub jest czarny (świecą tylko okna, lampy i dysze), na brzegu cienia planety z atmosferą światło czerwienieje jak o zachodzie.',
+  opcje: [{ wartosc: 'wlaczony', etykieta: 'włączony' }, { wartosc: 'wylaczony', etykieta: 'wyłączony' }],
+  domyslna: SWIATLO_DOMYSLNE.cien, tryb: 'naZywo'
+});
+
+export const PRZELACZNIK_KADLUBA = Object.freeze({
+  id: 'kadlub', nazwa: 'Kadłub', krotko: 'Kadłub',
+  opis: 'Nowy — twarde ciepłe światło Słońca, ciemna strona w cieniu, chłodna poświata od planety, odblaski wędrujące po płytach. Dawny — jasne „niebo studyjne” z dema (blady kadłub).',
+  opcje: [{ wartosc: 'nowy', etykieta: 'nowy' }, { wartosc: 'dawny', etykieta: 'dawny wygląd' }],
+  domyslna: SWIATLO_DOMYSLNE.kadlub, tryb: 'naZywo'
+});

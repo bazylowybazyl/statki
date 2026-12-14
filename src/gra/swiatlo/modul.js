@@ -1,0 +1,69 @@
+// ============================================================
+// NOWA GRA — MODUŁ ŚWIATŁA OKRĘTÓW (cień ciał niebieskich na okrętach i wygląd kadłuba; zadanie 2026-12-14).
+// Kontrakt haków: `src/gra/moduly.js`; obraz: `src/3d/slonce/cienCial.js` (cień kul, poświata planety — liczy go
+// Core3D co render przy `jedenSwiat`) i `src/3d/okretySzkielet/swiatloKadluba.js` (hak modelu światła płyt, wież, belek).
+// Moduł to klej: dane ciał z mapy układu (atmosfera → barwa zachodu i grubość powietrza, albedo poświaty) i przełączniki.
+// PRZEŁĄCZNIKI W GRZE (panel F2, na żywo): „Cień planet” (włączony / wyłączony), „Kadłub” (nowy / dawny wygląd).
+// Hak narzędzi `window.__gra.swiatlo`: stan(), ustaw({ cien, kadlub, nastawy }), widocznosc(x, y, z) (scena),
+// widocznoscFizyki(x, y, z) (układ fizyki).
+// ============================================================
+import { CIEN_CIAL, STAN_CIENIA, barwaZachodu, luminancjaCpu, ustawCienCial, ustawDaneCial, widocznoscSloncaCpu } from '../../3d/slonce/cienCial.js';
+import { ustawSwiatloKadluba } from '../../3d/okretySzkielet/swiatloKadluba.js';
+import { atmosferaPlanetyDane } from '../../data/atmosferyPlanet.js';
+import { albedoCiala } from '../../data/swiatloCial.js';
+import { PRZELACZNIK_CIENIA_PLANET, PRZELACZNIK_KADLUBA, SWIATLO_DOMYSLNE } from './przelaczniki.js';
+
+/** Dane ciał dla cienia (scena: y = −y gry): grubość pierścienia powietrza, barwa zachodu, albedo. Czyste — test. */
+export function daneCialZKul(kule) {
+  const out = [];
+  for (const k of kule || []) {
+    if (k.id === 'sun') continue;
+    const atm = atmosferaPlanetyDane(k.id);
+    const R = Number(k.R) || 0;
+    const gr = atm ? Math.min(atm.grubosc, CIEN_CIAL.warstwHs * atm.hs) * R : 0;
+    out.push({ id: k.id, x: k.x, y: -k.y, R, atm: gr, tint: barwaZachodu(atm), albedo: albedoCiala(k.id) });
+  }
+  return out;
+}
+
+export const modulSwiatla = {
+  nazwa: 'swiatlo',
+  rejestr: null,
+  cien: SWIATLO_DOMYSLNE.cien,
+  kadlub: SWIATLO_DOMYSLNE.kadlub,
+
+  async start(ctx) {
+    this.ctx = ctx;
+    ustawDaneCial(daneCialZKul(ctx.kule));
+    const R = ctx.przelaczniki;
+    this.rejestr = R && typeof R.dodaj === 'function' ? R : null;
+    const cien = (v) => { this.cien = v; ustawCienCial(v !== 'wylaczony'); };
+    const kadlub = (v) => { this.kadlub = v; ctx.okr3d?.ustawWyglad(v !== 'dawny'); };
+    if (this.rejestr) {
+      try {
+        cien(R.ma?.(PRZELACZNIK_CIENIA_PLANET.id) ? R.wartosc(PRZELACZNIK_CIENIA_PLANET.id) : R.dodaj({ ...PRZELACZNIK_CIENIA_PLANET, przyZmianie: cien }));
+        kadlub(R.ma?.(PRZELACZNIK_KADLUBA.id) ? R.wartosc(PRZELACZNIK_KADLUBA.id) : R.dodaj({ ...PRZELACZNIK_KADLUBA, przyZmianie: kadlub }));
+      } catch (e) { ctx.zglos?.(`światło: przełączniki — ${e?.stack || e}`); }
+    } else { cien(this.cien); kadlub(this.kadlub); }
+    this._cien = cien; this._kadlubF = kadlub;
+  },
+
+  hak(ctx) {
+    const m = this;
+    const _v = [1, 1, 1];
+    const widocznosc = (x, y, z) => { const v = widocznoscSloncaCpu(x, y, z, STAN_CIENIA, _v); return { rgb: [v[0], v[1], v[2]], lum: luminancjaCpu(v) }; };
+    return {
+      stan: () => ({ cien: m.cien, kadlub: m.kadlub, aktywny: STAN_CIENIA.aktywny, n: STAN_CIENIA.n,
+        ciala: STAN_CIENIA.ciala.slice(0, STAN_CIENIA.n).map((c) => ({ id: c.id, R: c.R, atm: c.atm, tint: c.tint.slice() })),
+        slonce: { ...STAN_CIENIA.slonce }, przelaczniki: !!m.rejestr }),
+      ustaw(o = {}) {
+        if (o.cien !== undefined) { if (m.rejestr?.ma?.(PRZELACZNIK_CIENIA_PLANET.id)) m.rejestr.ustaw(PRZELACZNIK_CIENIA_PLANET.id, o.cien); else m._cien(o.cien); }
+        if (o.kadlub !== undefined) { if (m.rejestr?.ma?.(PRZELACZNIK_KADLUBA.id)) m.rejestr.ustaw(PRZELACZNIK_KADLUBA.id, o.kadlub); else m._kadlubF(o.kadlub); }
+        const nastawy = o.nastawy ? ustawSwiatloKadluba(o.nastawy) : ustawSwiatloKadluba({});
+        return { cien: m.cien, kadlub: m.kadlub, nastawy };
+      },
+      widocznosc,
+      widocznoscFizyki: (x, y, z) => widocznosc(ctx.u.X + x, ctx.u.Y + y, z)
+    };
+  }
+};

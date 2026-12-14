@@ -37,7 +37,8 @@ import { DyszeObraz, DyszeOkretu } from './dysze3D.js';
 import { wartosciDrgan, ustawDrgania } from './drganiaTSL.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { IskryObraz, ISKRA_FLOAT } from './iskry.js';
-import { teksturaOtoczenia, OTOCZENIE_OKRETOW } from './otoczenie.js';
+import { teksturaOtoczenia, teksturaOtoczeniaKosmos, OTOCZENIE_OKRETOW } from './otoczenie.js';
+import { SWIATLO_KADLUBA } from './swiatloKadluba.js';
 import { kwatNaMacierz, macierzNaKwat } from '../../okrety-szkielet/plyty/mocowania.js';
 import { iskryStyku, iskryBelki, iskryPlyty } from '../../okrety-szkielet/obraz/iskryFizyka.js';
 import { BRONIE } from '../../okrety-szkielet/plyty/bron.js';
@@ -161,12 +162,16 @@ export class SwiatOkretow3D {
     this.kierunekSlonca = new THREE.Vector3(0.4, -0.3, 0.86).normalize();
     // mapa otoczenia płyt (niebo dema, obracane za słońcem) — raz, przed materiałami
     this.envMap = teksturaOtoczenia(Core3D.renderer);
+    // nowy wygląd kadłuba: otoczenie „kosmos” (ciemne niebo, łuna Słońca) — `otoczenie.js`, `swiatloKadluba.js`
+    this.envMapNowy = teksturaOtoczeniaKosmos(Core3D.renderer);
     this.liczWidocznosc = opcje.liczWidocznosc || null;
     // graf raz: pule płyt z materiałem bazowym, materiał bazowy belek (tekstura węzłów i drgania per obiekt)
-    this.zasoby = new ZasobyPlyt({ envMap: this.envMap, envMapIntensity: OTOCZENIE_OKRETOW.moc });
+    this.zasoby = new ZasobyPlyt({ envMap: this.envMap, envMapIntensity: OTOCZENIE_OKRETOW.moc, envMapNowy: this.envMapNowy });
     this.matBelek = materialBelek(null, this.kierunekSlonca, this.zasoby.drg);
     // widoczność belek spod płyt — raz na szkielet (wynik workera wspólny dla okrętów tego modelu)
     this._widocznosc = new Map();
+    /** Słuchacze przełącznika wyglądu kadłuba (wieże — `src/gra/walka/efekty.js`). */
+    this.naZmianeWygladu = [];
     this.obrazy = [];                 // w kolejności `fiz.okrety` (gracz pierwszy)
     this.poId = new Map();
     this.fiz = null;
@@ -237,6 +242,18 @@ export class SwiatOkretow3D {
     const g = fiz.gracz;
     this.dyszeGracza = g ? new DyszeOkretu(g, DYSZE_MODELI[g.d.klucz] || rozstawDysz(g.d)) : null;
     this.iskry.wyczysc();
+  }
+  /**
+   * Wygląd kadłuba (przełącznik w grze „Kadłub: nowy / dawny”, na żywo): materiały płyt wszystkich okrętów (oba rozgrzane),
+   * uniform `SWIATLO_KADLUBA.nowy` (płyty, belki, wieże). Okręty dodane później biorą wygląd z `zasoby.nowy`.
+   */
+  ustawWyglad(nowy) {
+    nowy = !!nowy;
+    this.zasoby.nowy = nowy;
+    SWIATLO_KADLUBA.nowy.value = nowy ? 1 : 0;
+    for (const ob of this.poId.values()) ob.partie.ustawWyglad(nowy);
+    for (const f of this.naZmianeWygladu) f(nowy);
+    return nowy;
   }
   obrazGracza() { return this.fiz?.gracz ? this.poId.get(this.fiz.gracz.id) || null : null; }
   obrazOkretu(ok) { return ok ? this.poId.get(ok.id) || null : null; }
@@ -361,6 +378,15 @@ export class SwiatOkretow3D {
   /** Wpisy rejestru rozgrzewki Core3D (pass gry i pass mapy cienia). Wołać po `podepnijScene`, przed `warmup.flush`. */
   zglosRozgrzewke() {
     Core3D.warmup.add({ name: 'okręty szkieletu: płyty i bryły belek', objects: () => this.siatkiRozgrzewki(), phase: 'loading' });
+    // drugi wygląd kadłuba (dawny / nowy — inna mapa otoczenia, inny program): te same siatki z drugim materiałem
+    const drugi = { apply: (s) => {
+      const ob = this.obrazy.find((o) => o.partie.siatki.includes(s));
+      if (!ob) return null;
+      const m0 = s.material;
+      s.material = m0 === ob.partie.mNowy ? ob.partie.mDawny : ob.partie.mNowy;
+      return () => { s.material = m0; };
+    } };
+    Core3D.warmup.add({ name: 'okręty szkieletu: płyty (drugi wygląd kadłuba)', objects: () => this.obrazy.flatMap((ob) => ob.partie.siatki), phase: 'loading', variant: drugi });
     Core3D.warmup.add({ name: 'okręty szkieletu: cień płyt', objects: () => this.obrazy.flatMap((ob) => ob.partie.siatki), phase: 'loading', shadow: true });
     Core3D.warmup.add({ name: 'okręty szkieletu: dysze i iskry', objects: () => {
       this.dysze.doRozgrzewki();

@@ -1,0 +1,190 @@
+// ============================================================
+// NOWA GRA — ŚWIATŁO KADŁUBÓW OKRĘTÓW NA SZKIELECIE (płyty, wieże, bryły belek; zadanie 2026-12-14).
+//
+// Słowa użytkownika: „Planety — muszą rzucać ogromny cień, w którym statki są czarne i rozświetla je własne światło”,
+// „w grze kadłub jest blady, nie ma żadnych refleksji”; decyzja 2026-12-03: „cień planety = czarno, hull powinien być
+// czarny i oświetlany tylko przez światła własne”.
+//
+// HAK MODELU ŚWIATŁA (`zastosujSwiatloKadluba` — wzór `applyShipLighting`, `shipLight3D.tsl.js`): w `setupLightingModel`
+// (główny stos fragmentu, przed światłami — pułapka 39) liczy RAZ na piksel:
+//   V    — widoczność Słońca z barwą (cień ciał 3D, `src/3d/slonce/cienCial.js`; pas zachodu w półcieniu atmosfery),
+//   fill — światło pośrednie: mix(umbra, 1, luminancja V) — w umbrze `umbra` (domyślnie 0 = czerń).
+// i owija model klasy:
+//   direct   — Słońce gry (kierunkowe z mapą cienia) × V × klucz; ŚWIATŁA SIATKI (`isGridLightsNode`) BEZ ZMIAN — to droga
+//              świateł własnych okrętu w głębokim cieniu (następny etap: `enableGridLights` + bramka jak `gridGateNode`);
+//              inne światła sceny Core3D (fiolet 0,1, punkt rdzenia) × `inne` (nowy wygląd: 0 — nie barwią kadłuba);
+//   indirect — AmbientLight sceny (granat Core3D 0,5 + biel planet 0,02) × `otoczenie` × fill, mapa otoczenia × fill,
+//              potem POŚWIATA PLANETY (ciało o największym rozmiarze kątowym z oka: barwa albedo × faza × kąt bryłowy,
+//              rozproszone z zawinięciem + połysk modelu klasy) × fill.
+// Emisja (okna, lampy, żar) — bez zmian. Wszystkie nastawy to uniformy grupy renderu (`SWIATLO_KADLUBA`): przełącznik
+// „Kadłub: nowy / dawny” (`nowy` 1 / 0) działa na żywo — przy `nowy` = 0 mnożniki wracają do 1 (dawny wygląd + cień ciał).
+// Mapa otoczenia jest w kluczu materiału, więc dawna i nowa to DWA materiały (oba w rozgrzewce) — `obrazOkretow.js`.
+// ============================================================
+import {
+  acos, cameraViewMatrix, clamp, diffuseColor, dot, float, length, max, metalness, mix, normalView, normalize, renderGroup,
+  sin, uniform, vec3, vec4
+} from 'three/tsl';
+import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
+
+const shared = (value, type) => uniform(value, type).setGroup(renderGroup);
+
+/** Nastawy (uniformy grupy renderu; strojenie bez przebudowy). Wartości „nowego” — dobór zrzutami A/B (docs/nowa-gra). */
+export const SWIATLO_KADLUBA = Object.freeze({
+  nowy: shared(1),          // 1 — nowy wygląd, 0 — dawny (mnożniki niżej → 1)
+  umbra: shared(0),         // ile światła pośredniego zostaje w pełnym cieniu ciała (0 — czerń)
+  klucz: shared(2.2),       // Słońce gry na kadłubie (nowy)
+  otoczenie: shared(0.12),  // AmbientLight sceny na kadłubie (nowy; granat Core3D nie barwi cieni)
+  inne: shared(0.0),        // pozostałe światła sceny Core3D (fiolet, rdzeń) na kadłubie (nowy)
+  envRozpr: shared(1.0),    // mapa otoczenia — rozproszone (nowy)
+  envOdb: shared(1.0),      // mapa otoczenia — odbicia (nowy)
+  poswiata: shared(1.0),    // poświata planety (nowy)
+  zawiniecie: shared(1.0),  // miękkie zawinięcie poświaty (× rozmiar kątowy planety)
+  krawedz: shared(0.0),     // poświata krawędzi materiału wież (`shipRimNode`) w nowym wyglądzie
+  belkiKlucz: shared(1.3),  // bryły belek: Słońce (nowy)
+  belkiOtoczenie: shared(0.4) // bryły belek: stałe otoczenie 0,35 × to (nowy)
+});
+/** Wartości domyślne (narzędzia, test). */
+export const SWIATLO_KADLUBA_DOMYSLNE = Object.freeze(Object.fromEntries(Object.entries(SWIATLO_KADLUBA).map(([k, u]) => [k, u.value])));
+
+/** Nastawy na żywo (narzędzia, przełącznik): { nowy, umbra, klucz, … }. */
+export function ustawSwiatloKadluba(o = {}) {
+  for (const [k, v] of Object.entries(o)) if (SWIATLO_KADLUBA[k] && Number.isFinite(Number(v))) SWIATLO_KADLUBA[k].value = Number(v);
+  return Object.fromEntries(Object.entries(SWIATLO_KADLUBA).map(([k, u]) => [k, u.value]));
+}
+
+const U = SWIATLO_KADLUBA;
+const nowe = (x) => mix(float(1.0), x, U.nowy);
+const isGameSun = (ln) => { const L = ln && ln.light; return !!(L && L.isDirectionalLight === true && L.castShadow === true); };
+
+/** Poświata planety w punkcie P (względem oka): { kierunek (świat, do ciała), barwa (bez fill), zawinięcie }. */
+function poswiataPlanety(P) {
+  const C = cienCialUniforms;
+  const doB = vec3(C.poswiata.xyz.sub(P)).toVar();
+  const dB = float(max(length(doB), 1.0)).toVar();
+  const L = doB.div(dB);
+  const sinb = float(clamp(C.poswiata.w.div(dB), 0.0, 1.0)).toVar();
+  // faza (kula Lamberta): α = kąt Słońce — ciało — okręt; Φ = (sin α + (π − α) cos α) / π — 1 przy pełni, 0 nocą
+  const nS = normalize(C.slonce.xyz.sub(C.poswiata.xyz));
+  const cosA = clamp(dot(nS, L.negate()), -1.0, 1.0);
+  const al = acos(cosA);
+  const faza = max(sin(al).add(float(Math.PI).sub(al).mul(cosA)).div(Math.PI), 0.0);
+  const barwa = C.poswiataBarwa.mul(sinb.mul(sinb)).mul(faza).mul(U.poswiata).mul(U.nowy);
+  return { L, barwa, wrap: sinb.mul(U.zawiniecie) };
+}
+
+function owin(model, V, fill, P) {
+  if (!model || model.__swiatloKadluba === true) return model;
+  model.__swiatloKadluba = true;
+  const direct = model.direct;
+  if (typeof direct === 'function') {
+    model.direct = function swiatloKadlubaDirect(input, builder) {
+      const ln = input.lightNode;
+      if (isGameSun(ln)) input.lightColor = input.lightColor.mul(V).mul(nowe(U.klucz));
+      else if (ln && ln.isGridLightsNode === true) { /* światła własne i efektów — bez cienia ciał (następny etap) */ }
+      else if (ln && ln.light && (ln.light.isDirectionalLight === true || ln.light.isPointLight === true)) input.lightColor = input.lightColor.mul(nowe(U.inne));
+      return direct.call(this, input, builder);
+    };
+  }
+  const indD = model.indirectDiffuse;
+  if (typeof indD === 'function') {
+    model.indirectDiffuse = function swiatloKadlubaIndD(builder) {
+      const ctx = builder.context, ir = ctx.irradiance;
+      if (!ir || !ir.isNode) return indD.call(this, builder);
+      ctx.irradiance = ir.mul(nowe(U.otoczenie)).mul(fill);
+      try { return indD.call(this, builder); } finally { ctx.irradiance = ir; }
+    };
+  }
+  const indS = model.indirectSpecular;
+  if (typeof indS === 'function') {
+    model.indirectSpecular = function swiatloKadlubaIndS(builder) {
+      const ctx = builder.context, r = ctx.radiance, ib = ctx.iblIrradiance;
+      if (!r || !r.isNode || !ib || !ib.isNode) return indS.call(this, builder);
+      ctx.radiance = r.mul(nowe(U.envOdb)).mul(fill);
+      ctx.iblIrradiance = ib.mul(nowe(U.envRozpr)).mul(fill);
+      try { return indS.call(this, builder); } finally { ctx.radiance = r; ctx.iblIrradiance = ib; }
+    };
+  }
+  const indirect = model.indirect;
+  if (typeof indirect === 'function' && typeof direct === 'function') {
+    model.indirect = function swiatloKadlubaIndirect(builder) {
+      const wynik = indirect.call(this, builder);
+      const rl = builder.context.reflectedLight;
+      if (rl && rl.directDiffuse) {
+        const p = poswiataPlanety(P);
+        const barwa = vec3(p.barwa.mul(fill)).toVar();
+        const Lv = vec3(normalize(cameraViewMatrix.mul(vec4(p.L, 0.0)).xyz)).toVar();
+        // połysk i rozproszone modelu klasy (jak światło kierunkowe od środka tarczy) …
+        direct.call(this, { lightDirection: Lv, lightColor: barwa, reflectedLight: rl, lightNode: null }, builder);
+        // … i miękkie zawinięcie (tarcza planety to rozległe źródło): (N·L + w) / (1 + w) − max(N·L, 0)
+        const nl = dot(normalView, Lv);
+        const w = p.wrap;
+        const dod = max(nl.add(w).div(w.add(1.0)), 0.0).sub(max(nl, 0.0));
+        rl.directDiffuse.addAssign(barwa.mul(max(dod, 0.0)).mul(diffuseColor.rgb.mul(float(1.0).sub(metalness))).mul(1 / Math.PI));
+      }
+      return wynik;
+    };
+  }
+  return model;
+}
+
+/**
+ * Hak światła kadłuba na materiale węzłowym (MeshStandardNodeMaterial płyt, materiał wież). Materiał wraca ten sam.
+ * `tag` — rozróżnia klucz programu (np. 'plyty', 'wieze').
+ */
+export function zastosujSwiatloKadluba(mat, { tag = 'kadlub' } = {}) {
+  if (!mat || mat.__swiatloKadluba === true) return mat;
+  mat.__swiatloKadluba = true;
+  const prevSetup = Object.prototype.hasOwnProperty.call(mat, 'setupLightingModel') ? mat.setupLightingModel : null;
+  const prevKey = Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey') ? mat.customProgramCacheKey : null;
+  // poświata krawędzi materiału wież (udawane światło nieba) — gaśnie w cieniu ciał i w nowym wyglądzie (× `krawedz`)
+  if (mat.shipRimNode && mat.shipRimNode.isNode && mat.emissiveNode && mat.emissiveNode.isNode) {
+    const vis = luminancjaWidocznosci(widocznoscSlonca3D(pozycjaWzglOka()));
+    const zostaje = mix(U.umbra, float(1.0), vis).mul(nowe(U.krawedz));
+    mat.emissiveNode = mat.emissiveNode.sub(mat.shipRimNode.mul(float(1.0).sub(zostaje)));
+  }
+  mat.setupLightingModel = function swiatloKadlubaModel(builder) {
+    const model = prevSetup ? prevSetup.call(this, builder) : Object.getPrototypeOf(this).setupLightingModel.call(this, builder);
+    // raz na piksel, w głównym stosie (pułapka 39)
+    const P = vec3(0.0).toVar();
+    P.assign(pozycjaWzglOka());
+    const V = vec3(1.0).toVar();
+    V.assign(widocznoscSlonca3D(P));
+    const fill = float(1.0).toVar();
+    fill.assign(mix(U.umbra, float(1.0), luminancjaWidocznosci(V)));
+    return owin(model, V, fill, P);
+  };
+  mat.customProgramCacheKey = function swiatloKadlubaKey() {
+    const base = prevKey ? prevKey.call(this) : Object.getPrototypeOf(this).customProgramCacheKey.call(this);
+    return `${base}|swiatloKadluba:${tag}`;
+  };
+  mat.needsUpdate = true;
+  return mat;
+}
+
+/**
+ * Klon materiału z hakami (pola-funkcje i węzły spoza listy `NodeMaterial.copy` — `setupLightingModel`,
+ * `customProgramCacheKey`, flagi haka): ten sam graf i program co źródło (wzór `sharedModelMaterial`).
+ */
+export function klonZHakami(base) {
+  const ud = base.userData;
+  base.userData = {};
+  const mat = base.clone();
+  base.userData = ud;
+  mat.userData = ud;
+  for (const k of Object.keys(base)) {
+    const v = base[k];
+    if (mat[k] !== v && (typeof v === 'function' || (v && v.isNode === true))) mat[k] = v;
+  }
+  if (base.__swiatloKadluba === true) mat.__swiatloKadluba = true;
+  return mat;
+}
+
+/**
+ * Bryły belek (MeshBasic z własnym Lambertem): mnożnik członu Słońca (vec3) i otoczenia (float) z cienia ciał.
+ * → { slonce, otoczenie } węzły do wstawienia w `colorNode` (fragment).
+ */
+export function swiatloBelek() {
+  const V = vec3(widocznoscSlonca3D(pozycjaWzglOka())).toVar();
+  return { slonce: V.mul(nowe(U.belkiKlucz)), otoczenie: mix(U.umbra, float(1.0), luminancjaWidocznosci(V)).mul(nowe(U.belkiOtoczenie)) };
+}
+

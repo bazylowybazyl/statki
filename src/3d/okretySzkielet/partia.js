@@ -17,7 +17,8 @@
 // Części ukryte w obrazie (wieże zastąpione modelem broni, `walka/gniazda.js` — `ukryjCzesc`) wypadają z geometrii
 // modelu; trafienia fizyki mają swoje dane (`d.glb.trafienia`) bez zmian.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cos, cross, dot, float, int, length, max, normalGeometry, normalLocal, normalize, positionGeometry, select, sin, storage, uniform, varying, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, clamp, cos, cross, dot, float, hash, int, length, max, mix, mx_noise_float, normalGeometry, normalLocal, normalize, positionGeometry, select, sin, storage, uniform, varying, vec3, vec4 } from 'three/tsl';
+import { SWIATLO_KADLUBA, klonZHakami, zastosujSwiatloKadluba } from './swiatloKadluba.js';
 import { LOT_FLOAT, POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
 import { zUgieciem, uniformyDrganObiektu } from './drganiaTSL.js';
 import { naprawTrojkaty } from '../../okrety-szkielet/obraz/naprawaTrojkatow.js';
@@ -30,6 +31,15 @@ const VEC4_LOTU = LOT_FLOAT / 4;
 export const CIEN_LOTU = { tryb: uniform(0), duzeOd: uniform(30) };
 /** Numer obiektu i materiału w jednym atrybucie `obj` (float32, dokładny do 2²⁴): obiekt + materiał · OBJ_MAT. */
 export const OBJ_MAT = 8192;
+/**
+ * ZRÓŻNICOWANIE PŁYT (nowy wygląd kadłuba, 2026-12-14; uniformy — × `SWIATLO_KADLUBA.nowy`, dawny = 1): z haszu numeru
+ * obiektu (płyta, część) — chropowatość × 0,7–1,25, jasność × 0,9–1,08, odchylenie normalnej ≤ ~1° (odblask Słońca
+ * przeskakuje płyta po płycie), faktura chropowatości i zabrudzeń z szumu 3D w pozycji SPOCZYNKOWEJ (trzyma się blachy
+ * przy gięciu i w locie); `chrop` — ogólny mnożnik chropowatości GLB (gładszy lakier: pancerz 0,5 → ~0,36, stal 0,48 → ~0,34).
+ */
+export const PLYTY_WYGLAD = Object.freeze({
+  sila: uniform(1), chrop: uniform(0.72), normalna: uniform(0.018), faktura: uniform(0.28), brud: uniform(0.08), skalaFaktury: uniform(0.07)
+});
 /** Pojemność pul: obiekty płyt wszystkich okrętów (Iron Skull ~4300, Atlas ~2150) i wektory PBR (2 na materiał GLB). */
 export const PULA_PLYT = Object.freeze({ obiekty: 131072, wektoryPbr: 8192 });
 
@@ -43,7 +53,7 @@ const zObiektu = (klucz, init, typ) => uniform(init, typ).onObjectUpdate(wartosc
  * Pule GPU płyt wszystkich okrętów (jedna na świat obrazu) + materiał bazowy (graf raz) + geometria raz na model.
  */
 export class ZasobyPlyt {
-  constructor({ obiekty = PULA_PLYT.obiekty, wektoryPbr = PULA_PLYT.wektoryPbr, envMap = null, envMapIntensity = 1 } = {}) {
+  constructor({ obiekty = PULA_PLYT.obiekty, wektoryPbr = PULA_PLYT.wektoryPbr, envMap = null, envMapIntensity = 1, envMapNowy = null } = {}) {
     this.cap = obiekty;
     this.atrPoz = new THREE.StorageBufferAttribute(new Float32Array(obiekty * POZA_FLOAT), 4);
     this.atrPoz.name = 'statkiSzkielet/pozy (pula)';
@@ -64,8 +74,17 @@ export class ZasobyPlyt {
       rmT: zObiektu('rmT', new THREE.Matrix3()), pm: zObiektu('pm', new THREE.Vector3())
     };
     this.drg = uniformyDrganObiektu();
-    this.material = this._materialBazowy();
-    if (envMap) { this.material.envMap = envMap; this.material.envMapIntensity = envMapIntensity; }
+    // DWA materiały bazowe na JEDNYM grafie (hak światła kadłuba — `swiatloKadluba.js`): dawny (mapa otoczenia dema)
+    // i nowy (mapa „kosmos”); mapa otoczenia jest w kluczu programu, więc przełącznik „Kadłub” podmienia materiał siatki
+    // (oba w rozgrzewce), resztę różnic robią uniformy. Bez `envMapNowy` — oba z tą samą mapą.
+    this.materialDawny = zastosujSwiatloKadluba(this._materialBazowy(), { tag: 'plyty' });
+    if (envMap) { this.materialDawny.envMap = envMap; this.materialDawny.envMapIntensity = envMapIntensity; }
+    this.material = klonZHakami(this.materialDawny);
+    this.material.name = 'statkiSzkielet/plyty (nowy)';
+    const envN = envMapNowy || envMap;
+    if (envN) { this.material.envMap = envN; this.material.envMapIntensity = envMapIntensity; }
+    /** Wygląd kadłuba: true — nowy (materiał `material`), false — dawny (`materialDawny`). */
+    this.nowy = true;
     this.licz = { przydzialy: 0, zwroty: 0, uzyte: 0 };
   }
 
@@ -174,9 +193,18 @@ export class ZasobyPlyt {
     const kolor = attribute('color', 'vec4');
     const mat = int(attribute('obj', 'float')).div(OBJ_MAT).add(int(this.u.bazaMat.div(2)));
     const a = varying(this.wezelPbr.element(mat.mul(2)), 'vPbrA'), b = varying(this.wezelPbr.element(mat.mul(2).add(1)), 'vPbrB');
-    m.colorNode = vec4(a.xyz.mul(kolor.rgb), 1.0);
+    // zróżnicowanie płyt (nowy wygląd): hasz obiektu (etap wierzchołków) i szum w pozycji spoczynkowej
+    const W = PLYTY_WYGLAD, k = W.sila.mul(SWIATLO_KADLUBA.nowy);
+    const obF = float(int(attribute('obj', 'float')).mod(OBJ_MAT));
+    const h = varying(vec3(hash(obF.add(0.5)), hash(obF.add(1931.25)), hash(obF.add(7717.75))), 'vPlytaHasz');
+    const spocz = varying(positionGeometry, 'vPlytaSpocz');
+    const szum = float(mx_noise_float(spocz.mul(W.skalaFaktury))).toVar();
+    const szum2 = mx_noise_float(spocz.mul(W.skalaFaktury.mul(3.7)).add(vec3(13.1, 7.7, 3.3)));
+    const jasnosc = mix(float(1.0), float(0.9).add(h.x.mul(0.18)).mul(float(1.0).sub(max(szum2, 0.0).mul(W.brud))), k);
+    const chrop = mix(float(1.0), W.chrop.mul(float(0.7).add(h.y.mul(0.55))).mul(float(1.0).add(szum.mul(W.faktura))), k);
+    m.colorNode = vec4(a.xyz.mul(kolor.rgb).mul(jasnosc), 1.0);
     m.metalnessNode = a.w;
-    m.roughnessNode = b.w;
+    m.roughnessNode = clamp(b.w.mul(chrop), 0.06, 1.0);
     m.emissiveNode = b.xyz.mul(kolor.rgb);
     m.positionNode = this._pozycja(false);
     m.castShadowPositionNode = this._pozycja(true);
@@ -225,7 +253,9 @@ export class ZasobyPlyt {
       const pL = vec3(U.rmT.mul(obroc(v.sub(L4.xyz)).add(pw).sub(U.pm))).toVar();
       const nL = vec3(U.rmT.mul(obroc(n))).toVar();
       const lec = L1.w.greaterThan(0.5).and(L1.w.lessThan(1.5)), rozb = L1.w.greaterThan(1.5);
-      normalLocal.assign(normalize(select(lec, nL, nA)));
+      // odchylenie normalnej płyty (nowy wygląd, ≤ ~1°): hasz numeru obiektu
+      const nT = vec3(hash(float(ob).add(311.5)), hash(float(ob).add(523.25)), hash(float(ob).add(829.75))).sub(0.5).mul(PLYTY_WYGLAD.normalna.mul(PLYTY_WYGLAD.sila).mul(SWIATLO_KADLUBA.nowy).mul(2.0));
+      normalLocal.assign(normalize(select(lec, nL, nA).add(nT)));
       // rozbity — trójkąty zwinięte do punktu
       if (!cien) return select(lec, pL, select(rozb, vec3(0.0), pA));
       // pass cienia: płyta w locie bez cienia wg przełącznika (tryb 2 — żadna, tryb 1 — mniejsze niż próg)
@@ -265,18 +295,27 @@ export class PartiePlyt {
     this.grupa = new THREE.Group();
     this.grupa.name = 'płyty i części';
     this.grupa.matrixAutoUpdate = false;
-    const m = zasoby.material.clone();
-    m.uniforms = {
+    const uniforms = {
       bazaOb: { value: this.baza }, bazaMat: { value: G.pbr.baza }, t: { value: 0 }, rmT: { value: new THREE.Matrix3() }, pm: { value: new THREE.Vector3() },
       drgQ: drg.q, drgOs: drg.os, drgR: drg.r
     };
-    this.u = m.uniforms;
-    const sm = new THREE.Mesh(G.geo, m);
+    // kopie obu materiałów bazowych (nowy / dawny wygląd) na WSPÓLNYCH wartościach okrętu
+    const mN = klonZHakami(zasoby.material), mD = klonZHakami(zasoby.materialDawny);
+    mN.uniforms = uniforms; mD.uniforms = uniforms;
+    this.u = uniforms;
+    this.mNowy = mN; this.mDawny = mD;
+    const sm = new THREE.Mesh(G.geo, zasoby.nowy ? mN : mD);
     sm.name = 'płyty (wszystkie materiały)';
     sm.frustumCulled = false;
     sm.castShadow = true; sm.receiveShadow = true;
     this.grupa.add(sm);
-    this.siatki = [sm]; this.materialy = [m];
+    this.siatki = [sm]; this.materialy = [mN, mD];
+  }
+
+  /** Wygląd kadłuba (przełącznik „Kadłub”): materiał siatki nowy albo dawny (oba rozgrzane — bez kompilacji w klatce). */
+  ustawWyglad(nowy) {
+    const m = nowy ? this.mNowy : this.mDawny;
+    for (const s of this.siatki) if (s.material !== m) s.material = m;
   }
 
   /** Wysyłka zmienionych obiektów [lo, hi) (zakresy puli zbierane do końca klatki). */

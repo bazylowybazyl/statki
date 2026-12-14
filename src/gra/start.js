@@ -14,6 +14,7 @@
 //   kamera(o), ustaw(o), reset() } — `scripts/webgpu/gra-zrzuty.mjs`.
 // ============================================================
 import { Core3D } from '../3d/core3d.js';
+import { ustawTrybCieniCial3D } from '../3d/sunShadowMask.js';
 import { SwiatOkretow3D } from '../3d/okretySzkielet/obrazOkretow.js';
 import { DT, prng } from '../okrety-szkielet/stale.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
@@ -119,6 +120,9 @@ async function main() {
   // wspólna głębia passów świata w kamerze pochylonej (Core3D + planet3d.assets.js za tą flagą; inne strony bez zmian).
   // Przed planetami: KOREK i tarcze planet biorą skalę przy budowie.
   Core3D.jedenSwiat = true;
+  // cień ciał niebieskich 3D w `sunVisibility()` (src/3d/slonce/cienCial.js) — tryb czytany przy budowie węzłów, więc
+  // przed planetami, okrętami i rozgrzewką
+  ustawTrybCieniCial3D(true);
   Core3D.resize(W, H);
   window.Core3D = Core3D;
   kurtyna('WebGPU…');

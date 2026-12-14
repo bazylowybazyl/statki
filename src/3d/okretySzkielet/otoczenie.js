@@ -15,7 +15,19 @@ export const OTOCZENIE_OKRETOW = Object.freeze({
   moc: 1.0                       // envMapIntensity płyt
 });
 
+/**
+ * NOWY WYGLĄD (2026-12-14, „kadłub blady, bez refleksji”): OTOCZENIE = KOSMOS — prawie czarne niebo z lekką chłodną
+ * barwą i smugą Drogi Mlecznej, łuna Słońca jako zwarty jasny płat po stronie Słońca (elewacja jak światło słońca planet:
+ * 3000 j. w górę na 2600 j. w bok — 49°) i szerszy ciepły blask wokół. Sam odblask tarczy Słońca daje światło kierunkowe
+ * (GGX) — płat w mapie jest słabszy i szerszy (blask, nie druga tarcza). Obrót za Słońcem jak dawna — `envMapRotation`.
+ */
+export const OTOCZENIE_KOSMOS = Object.freeze({
+  tlo: [0.0035, 0.0042, 0.0062], spod: [0.0022, 0.0024, 0.0032], smuga: [0.010, 0.009, 0.0085], smugaOs: [0.35, 0.82, 0.45],
+  lunaBarwa: [1.0, 0.9, 0.76], luna: [0.03, 0.22, 1.6], elOtoczenia: Math.atan2(3000, 2600) * 180 / Math.PI
+});
+
 let _tekstura = null;
+let _kosmos = null;
 /** Tekstura PMREM (raz na stronę); null, gdy PMREM niedostępny. */
 export function teksturaOtoczenia(renderer) {
   if (_tekstura || !renderer) return _tekstura;
@@ -50,4 +62,44 @@ export function teksturaOtoczenia(renderer) {
     mat.dispose();
   }
   return _tekstura;
+}
+
+/** Tekstura PMREM nowego otoczenia „kosmos” (raz na stronę); null, gdy PMREM niedostępny. */
+export function teksturaOtoczeniaKosmos(renderer) {
+  if (_kosmos || !renderer) return _kosmos;
+  const N = OTOCZENIE_KOSMOS;
+  const niebo = new THREE.Scene();
+  const geo = new THREE.SphereGeometry(100, 64, 32);
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide });
+  const e0 = N.elOtoczenia * DEG;
+  const doSlonca = vec3(Math.cos(e0), 0, Math.sin(e0));
+  const os = new THREE.Vector3(...N.smugaOs).normalize();
+  mat.colorNode = Fn(() => {
+    const d = normalize(positionLocal).toVar();
+    const gora = d.z.mul(0.5).add(0.5).toVar();
+    const baza = mix(vec3(...N.spod), vec3(...N.tlo), smoothstep(0.2, 0.8, gora));
+    // smuga galaktyki: pas wokół wielkiego koła o osi `smugaOs`
+    const pas = dot(d, vec3(os.x, os.y, os.z)).toVar();
+    const smuga = vec3(...N.smuga).mul(smoothstep(0.32, 0.0, pas.mul(pas).sqrt()));
+    const sd = max(dot(d, doSlonca), 0.0).toVar();
+    const sd2 = sd.mul(sd).toVar();
+    const sd8 = sd2.mul(sd2).mul(sd2).mul(sd2).toVar();
+    const sd32 = sd8.mul(sd8).mul(sd8).mul(sd8).toVar();
+    const sd128 = sd32.mul(sd32).mul(sd32).mul(sd32);
+    const lun = vec3(...N.lunaBarwa).mul(sd8.mul(N.luna[0]).add(sd32.mul(N.luna[1])).add(sd128.mul(N.luna[2])));
+    return vec4(baza.add(smuga).add(lun), 1.0);
+  })();
+  niebo.add(new THREE.Mesh(geo, mat));
+  try {
+    const pm = new THREE.PMREMGenerator(renderer);
+    _kosmos = pm.fromScene(niebo, 0.0, 0.1, 1000).texture;
+    pm.dispose();
+  } catch (e) {
+    console.warn(`[okręty szkieletu] PMREM (kosmos) niedostępny: ${e?.message || e}`);
+    _kosmos = null;
+  } finally {
+    geo.dispose();
+    mat.dispose();
+  }
+  return _kosmos;
 }

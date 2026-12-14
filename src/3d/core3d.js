@@ -28,6 +28,7 @@ import {
   hullShadowAabb
 } from './hullShadowSdf.js';
 import { SUN_SHADOW_MAP_PLACEHOLDER, discSunVisibilityCpu, sunShadowUniforms } from './sunShadowMask.js';
+import { aktualizujCienCial } from './slonce/cienCial.js';
 import { installPlaceholders } from './tsl/zamiennik.js';
 import { uniformNode, uniformsAdapter } from './tsl/uniformy.js';
 import { HEAT_TILE_PX, MAX_HEAT_HAZE_SOURCES, createPostUniforms, createUberPost, hdrBezpieczny, heatHazeTileMask } from './tsl/postGry.js';
@@ -2491,6 +2492,8 @@ export const Core3D = {
     // potem post bez MSAA na kanwę.
     // Kadr = kanwa gry (px CSS) / zoom — jak nakładki 2D; bufor ma pxScale px na px kanwy (opcje grafiki).
     this.syncCamera(this.activeCam1, this._viewCssW(), this._viewCssH());
+    // Cień ciał niebieskich 3D (nowa gra — src/3d/slonce/cienCial.js): Słońce i kule względem oka kamery TEGO renderu.
+    if (this.jedenSwiat === true) aktualizujCienCial(this, sun, freePerspective ? this.cameraPersp : this.cameraOrtho);
     this._updateFogUniforms(freePerspective);
     this._updateSunGlare(freePerspective);
     renderer.setRenderTarget(this.composerTarget);

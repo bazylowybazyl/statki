@@ -42,6 +42,7 @@ import {
   DataTexture, LinearFilter, NoColorSpace, RGBAFormat, UnsignedByteType, Vector2
 } from 'three/webgpu';
 import { float, mix, output, renderGroup, screenUV, select, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from './slonce/cienCial.js';
 
 
 // Barwa smugi na tle — ta sama, którą pass mnożył dawniej cały obraz.
@@ -122,10 +123,34 @@ export function fieldDarkness() {
   return select(maskOff(), float(0.0), maskTexel().b);
 }
 
+// ── TRYB CIENIA CIAŁ 3D (nowa gra, `Core3D.jedenSwiat`; `src/3d/slonce/cienCial.js`) ─────────────────────
+// W jednym świecie 3D maska ekranowa jest wyłączona (liczyła świat jak płaszczyznę), więc `sunVisibility()` dokłada
+// analityczny cień kul (planety, księżyce, małe ciała) w pozycji fragmentu — materiały, które już ją wołają (księżyce,
+// pas, małe ciała…), dostają zaćmienie bez zmian w swoim kodzie. Tryb czyta się przy BUDOWIE WĘZŁÓW (wywołanie
+// funkcji), więc ustawia go powłoka gry zaraz po `Core3D.init` (`ustawTrybCieniCial3D(true)`), przed jakimkolwiek
+// materiałem: bez wywołania (dema, inne strony) węzły i WGSL są dokładnie jak dawniej (strażnik w tests/cienCial.test.mjs).
+// Wywołania przed ustaleniem trybu są liczone — włączenie trybu po nich ostrzega w konsoli (te materiały mają dawny graf).
+let _tryb3D = false;
+let _trybUstalony = false;
+let _wywolaniaPrzedTrybem = 0;
+/** Tryb cienia ciał 3D dla grafów budowanych OD TERAZ (powłoka nowej gry — raz, przed materiałami). */
+export function ustawTrybCieniCial3D(wl = true) {
+  _tryb3D = !!wl;
+  _trybUstalony = true;
+  if (_tryb3D && _wywolaniaPrzedTrybem > 0) {
+    console.warn(`[sunShadowMask] tryb cienia ciał 3D włączony po ${_wywolaniaPrzedTrybem} wywołaniach funkcji maski — te materiały nie mają cienia ciał (ustaw tryb przed budową materiałów)`);
+  }
+  return _tryb3D;
+}
+export function trybCieniCial3D() { return { tryb3D: _tryb3D, ustalony: _trybUstalony, przedTrybem: _wywolaniaPrzedTrybem }; }
+
 /** float: 1 = pełne słońce, 0 = umbra planety. Mnoży człon słońca (rozproszone, połysk,
- *  odblask) — światła, żar i glow nigdy. */
+ *  odblask) — światła, żar i glow nigdy. W trybie 3D — × luminancja cienia ciał w pozycji fragmentu. */
 export function sunVisibility() {
-  return float(1.0).sub(sunShadowSample().x);
+  if (!_trybUstalony) _wywolaniaPrzedTrybem++;
+  const maska = float(1.0).sub(sunShadowSample().x);
+  if (!_tryb3D) return maska;
+  return maska.mul(luminancjaWidocznosci(widocznoscSlonca3D(pozycjaWzglOka())));
 }
 
 /** float: mnożnik światła otoczenia przy widoczności `vis` (część otoczenia to słońce);

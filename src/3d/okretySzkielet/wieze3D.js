@@ -19,6 +19,7 @@ import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { buildWeapon3D } from '../ships3d/weapons/weapons3D.js';
 import { loadWeaponGlbs } from '../ships3d/weapons/weaponGlb.js';
 import { createShipMaterial } from '../ships3d/shipMaterials3D.tsl.js';
+import { klonZHakami, zastosujSwiatloKadluba } from './swiatloKadluba.js';
 import { RODZINY_WIEZ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { POZA_FLOAT, LOT_FLOAT, obrotZOmega } from '../../okrety-szkielet/plyty/plyty.js';
@@ -73,14 +74,22 @@ class RodzinaWiez {
 
 export class WiezeObraz {
   /** rodzic — grupa okrętów (układ fizyki); envMap — mapa otoczenia płyt (metal bez niej wychodzi czarny). */
-  constructor(rodzic, envMap = null, envMapIntensity = 1) {
+  constructor(rodzic, envMap = null, envMapIntensity = 1, envMapNowy = null) {
     this.grupa = new THREE.Group();
     this._pocz = [0, 0, 0];            // początek macierzy instancji (układ fizyki) — przy graczu
     this.grupa.name = 'wieże okrętów';
     rodzic.add(this.grupa);
-    const mat = createShipMaterial({ panelW: 7, panelH: 3.5, name: 'wieże okrętów (gra)' });
+    // hak światła kadłuba (cień ciał 3D, nowy / dawny wygląd — `swiatloKadluba.js`); dwa materiały na jednym grafie:
+    // dawny z mapą otoczenia dema, nowy z mapą „kosmos” (przełącznik „Kadłub” podmienia materiał części — `ustawWyglad`)
+    const mat = zastosujSwiatloKadluba(createShipMaterial({ panelW: 7, panelH: 3.5, name: 'wieże okrętów (gra)' }), { tag: 'wieze' });
     if (envMap) { mat.envMap = envMap; mat.envMapIntensity = envMapIntensity; }
-    this.material = mat;
+    this.materialDawny = mat;
+    const matN = klonZHakami(mat);
+    matN.name = 'wieże okrętów (gra, nowy)';
+    if (envMapNowy) { matN.envMap = envMapNowy; matN.envMapIntensity = envMapIntensity; }
+    this.materialNowy = matN;
+    this.nowy = true;
+    this.material = matN;
     this.rodziny = new Map();
     this.gotowe = false;
     this.stat = { wieze: 0, wLocie: 0, maxWsp: 0 };
@@ -210,8 +219,22 @@ export class WiezeObraz {
     for (const R of this.rodziny.values()) for (const c of R.czesci) { if (c.mesh.count < 2) c.mesh.count = 2; c.mesh.visible = true; out.push(c.mesh); }
     return out;
   }
+  /** Wygląd kadłuba (przełącznik „Kadłub”): materiał wszystkich części — nowy albo dawny (oba rozgrzane). */
+  ustawWyglad(nowy) {
+    this.nowy = !!nowy;
+    this.material = this.nowy ? this.materialNowy : this.materialDawny;
+    for (const R of this.rodziny.values()) { R.material = this.material; for (const c of R.czesci) if (c.mesh && c.mesh.material !== this.material) c.mesh.material = this.material; }
+  }
   zglosRozgrzewke() {
     // gra ma jedną kamerę — perspektywę (`ortho: false`)
     Core3D.warmup.add({ name: 'wieże okrętów (gra)', objects: () => this.siatkiRozgrzewki(), phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
+    // drugi wygląd kadłuba: te same części z drugim materiałem (instancje ≥ 2 jak WARIANT_INSTANCJI)
+    const drugi = { apply: (s) => {
+      const przywrocI = WARIANT_INSTANCJI.apply(s);
+      const m0 = s.material;
+      s.material = m0 === this.materialNowy ? this.materialDawny : this.materialNowy;
+      return () => { s.material = m0; if (typeof przywrocI === 'function') przywrocI(); };
+    } };
+    Core3D.warmup.add({ name: 'wieże okrętów (gra, drugi wygląd kadłuba)', objects: () => this.siatkiRozgrzewki(), phase: 'loading', variant: drugi, ortho: false });
   }
 }
