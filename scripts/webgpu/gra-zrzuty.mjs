@@ -5,7 +5,8 @@
 //
 // Sceny krok 3 (walka): salwa (wieże Atlasa w Bellatora — kamera zablokowana, wolna, wieże z bliska), wyzej (cel 400 j.
 // wyżej), rozpad (frachtowiec od baterii głównej i rakiet), dodanie (5 okrętów w biegu: pipeline'y i najdłuższa klatka;
-// usunięcie), testowa (broń testowa z dema pod F7), cienie (cień kukły i płyty w locie — wartości okrętu w passie cienia).
+// usunięcie), testowa (broń testowa z dema pod F7), cienie (cień kukły i płyty w locie — wartości okrętu w passie cienia),
+// walkaDaleko (przy Marsie, miliony j. od początku fizyki: kukła, salwa, rakiety, rozpad, drganie wież).
 // Sceny: start (kamera zablokowana przy Ziemi z ringiem), wolna (wolna kamera), taran (okręt wgryziony w kukłę), ostrzal
 // (kukła po ostrzale), wysokosc (gracz nad kukłą — zasłanianie; także z boku wolną kamerą), zoom (daleko / blisko),
 // kamera (JEDNA kamera perspektywy: stuknięcie Alt prawdziwym klawiszem — zablokowana → wolna bez skoku pikseli, obrót,
@@ -31,7 +32,7 @@ import { maskiCial, punktyGwiazd, przesuniecieNieba, obrotKamery } from './niebo
 const args = parseArgs();
 const out = join(repo, args.out || '.tmp/gra');
 const [W, H] = String(args.rozm || '1600x900').split('x').map(Number);
-const sceny = String(args.sceny || 'start,kamera,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,salwa,wyzej,rozpad,dodanie,testowa,cienie,pomiar,demo').split(',');
+const sceny = String(args.sceny || 'start,kamera,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,salwa,wyzej,rozpad,dodanie,testowa,cienie,walkaDaleko,pomiar,demo').split(',');
 mkdirSync(out, { recursive: true });
 // katalog z JEDNEGO przebiegu: stare zrzuty i raport tego katalogu precz (podkatalogi — np. inne rozdzielczości — zostają)
 for (const n of readdirSync(out)) if (/\.png$|^raport\.json$/.test(n)) rmSync(join(out, n), { force: true });
@@ -348,6 +349,43 @@ try {
         await json(`${HAK}.ustaw({ pauza: false })`);
         await json(`${HAK}.walka.ustaw({ tryb: 'wieze' })`);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
+      } else if (sc === 'walkaDaleko') {
+        // krok 3 + krok 2: walka daleko od początku fizyki (przy Marsie — miliony j.): kukła F6, salwa, rozpad; wieże,
+        // pociski i odłamki bez drgania (macierze wież względem gracza, iskry i kotwica płyt — początki kroku 2)
+        if (await json(`${HAK}.naped ? true : false`)) await json(`${HAK}.naped.przerwij()`);
+        await json(`${HAK}.reset()`); await czekaj(400);
+        const kule = await json(`${HAK}.kule()`), M = kule.find((k) => k.id === 'mars');
+        await json(`${HAK}.ustawGracza('mars', ${-(M.R + 9000)}, 0, 0, ${Math.PI / 2})`);
+        await czekaj(1200);
+        const id = await json(`${HAK}.walka.dodajOkret('bellator')`);
+        await klatki(10);
+        const ok = (await json(`${HAK}.walka.okrety()`)).find((o) => o.id === id), gr = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz);
+        await json(`${HAK}.walka.celuj({ okret: ${id}, lokalny: [0, 0, 20] })`);
+        await czekaj(2200);
+        await json(`${HAK}.walka.ustaw({ grupa: 1 })`); await json(`${HAK}.walka.ogien(true)`);
+        await czekaj(1500);
+        await json(`${HAK}.walka.ustaw({ grupa: 3 })`);
+        await czekaj(1200);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.35 })`); await czekaj(300);
+        await zrzut('16-mars-salwa-zablokowana');
+        await json(`${HAK}.walka.ustaw({ grupa: 2 })`);
+        await czekaj(2500);
+        await json(`${HAK}.walka.ogien(false)`);
+        const st = await json(`${HAK}.walka.stats()`);
+        const dr = (await json(`${HAK}.naped ? true : false`)) ? await json(`${HAK}.naped.drganie(60)`) : null;
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 40, kat: 45, zoom: 0.9, przes: [${ok.pozycja[0] - gr.pozycja[0]}, ${ok.pozycja[1] - gr.pozycja[1]}, 0] })`);
+        await czekaj(500);
+        await zrzut('16b-mars-kukla-po-ostrzale');
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 150, kat: 35, zoom: 2.0, przes: [0, 400, 40] })`);
+        await czekaj(400);
+        await zrzut('16c-mars-wieze-atlasa-z-bliska');
+        const cel = (await json(`${HAK}.walka.okrety()`)).find((o) => o.id === id);
+        raport.sceny.walkaDaleko = { odPoczatkuFizyki: Math.round(Math.hypot(...gr.pozycja)), cel, wieze3D: st.wieze3D, rdzen: st.rdzen, drganie: dr };
+        console.log(`walka daleko: ${JSON.stringify(raport.sceny.walkaDaleko)}`);
+        if (st.wieze3D.maxWsp > 20000) { console.log('wieże: macierze daleko od początku (float32)'); kod = 1; }
+        await json(`${HAK}.walka.usunOkret(${id})`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
+        await json(`${HAK}.reset()`); await czekaj(400);
       } else if (sc === 'testowa') {
         // krok 3: broń testowa z dema pod F7 (promień z kamery) — dalej działa
         await json(`${HAK}.reset()`); await czekaj(400);

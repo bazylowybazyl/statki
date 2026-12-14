@@ -283,3 +283,20 @@ async function kosztKroku() {
     walkaMs: +sc.stat.walkaMs.toFixed(3), pary: sc.pary.length, trafienia: W.licz.trafienia } };
   return _koszt;
 }
+
+test('napęd (krok 2): broń gracza zablokowana w skoku, ładowaniu skoku i hipercruise\'ie; spoczynek — wolna', async () => {
+  const { blokadaNapedu } = await import('../src/okrety-szkielet/walka/walka.js');
+  assert.equal(blokadaNapedu(null), false);
+  assert.equal(blokadaNapedu({ wyj: { duch: false }, warp: { state: 'idle' } }), false);
+  assert.equal(blokadaNapedu({ wyj: { duch: true }, warp: { state: 'idle' } }), true, 'duch (skok, rampa, hipercruise)');
+  assert.equal(blokadaNapedu({ wyj: { duch: false }, warp: { state: 'charging' } }), true, 'ładowanie skoku');
+});
+
+test('przestawienie okrętu (teleport, taran pokazowy): rama początku odcinków pocisków = nowa poza', BEZ, async () => {
+  const sc = await scena('atlas', ['bellator']);
+  sc.krok();
+  const g = sc.gracz;
+  g.ustawPoze(50000, 40000, 0, 0);
+  const p = g.walka.poprz, r = g.model.ramaM;
+  assert.deepEqual([...p.pos], [...r.pos]);
+});

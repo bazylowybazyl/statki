@@ -83,7 +83,8 @@ export class WiezeObraz {
     this.material = mat;
     this.rodziny = new Map();
     this.gotowe = false;
-    this.stat = { wieze: 0, wLocie: 0 };
+    this.stat = { wieze: 0, wLocie: 0, maxWsp: 0 };
+    this._maxWsp = 0;
   }
 
   /** Modele GLB broni (przed pierwszym `buildWeapon3D`), potem partie wszystkich rodzin z `RODZINY_WIEZ`. */
@@ -100,6 +101,7 @@ export class WiezeObraz {
   klatka(fiz, obrazOkretu, czasObrazu, alpha) {
     if (!this.gotowe) return;
     for (const R of this.rodziny.values()) R.poczatek();
+    this._maxWsp = 0;
     // DUŻE LICZBY (wzór dysz kroku 2, reguła `naped-gry`): macierze instancji we float32 względem początku przy graczu
     // (rama obrazu gracza tej klatki), początek w `position` grupy (double) — po locie do Jowisza wieże nie drgają
     const og = fiz.gracz ? obrazOkretu(fiz.gracz) : null, pc = this._pocz;
@@ -132,6 +134,7 @@ export class WiezeObraz {
       }
     }
     for (const R of this.rodziny.values()) R.koniec();
+    this.stat.maxWsp = this._maxWsp;      // największa współrzędna przesunięcia w macierzach instancji (float32)
     this.stat.wieze = nW; this.stat.wLocie = nL;
   }
 
@@ -175,6 +178,8 @@ export class WiezeObraz {
       (M[3] * a00 + M[4] * a10 + M[5] * a20) * s, (M[3] * a01 + M[4] * a11 + M[5] * a21) * s, (M[3] * a02 + M[4] * a12 + M[5] * a22) * s, P[1] + (M[3] * tx + M[4] * ty + M[5] * tz) * s,
       (M[6] * a00 + M[7] * a10 + M[8] * a20) * s, (M[6] * a01 + M[7] * a11 + M[8] * a21) * s, (M[6] * a02 + M[7] * a12 + M[8] * a22) * s, P[2] + (M[6] * tx + M[7] * ty + M[8] * tz) * s,
       0, 0, 0, 1);
+    const e = _m.elements, a = Math.max(Math.abs(e[12]), Math.abs(e[13]), Math.abs(e[14]));
+    if (a > this._maxWsp) this._maxWsp = a;
     return _m;
   }
 
