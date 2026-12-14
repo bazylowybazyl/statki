@@ -882,7 +882,7 @@ try {
               await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.08, przes: [0, 0, 0] })`);
             }]);
           }
-          for (const [nazwa, ustawKadr] of kadryBarw) {
+          for (const [nazwa, ustawKadr] of (args.barwyR2 ? [] : kadryBarw)) {
             barwy[nazwa] = {};
             for (const barwa of ['dzisiejsza', 'cieplejsza', 'pomaranczowa']) {
               await slonce({ wariant: 'nowe', blask: 'sredni', barwa });
@@ -896,6 +896,58 @@ try {
           }
           await slonce({ wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza' });
           wyniki.barwy = barwy;
+          // 0b) MASKA I WYGASZANIE BARWY PO KRZYWEJ (`--barwyR2 1` — tylko ta seria): (a) wystrzały ciężkiej broni z kamery
+          //     przez kadr na tle tarczy z bliska Merkurego (barwa cieplejsza; zrzut przed i w trakcie serii — błyski,
+          //     smugi, kadłub nie mają brać barwy Słońca); (b) tarcza wychodząca za brzeg kadru: azymut, przy którym siła
+          //     blasku spada do 0 (bisekcja po `slonceStats.sila`), zrzuty tuż przed i tuż za nim — barwa nie ma zniknąć skokiem
+          if (args.barwyR2) {
+            const m = kule.find((c) => c.id === 'mercury'), dm = doSlonca(m), odlM = 1.6 * m.R + 4000 + 1.3 * oko(0.2);
+            const r2 = {};
+            await slonce({ wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza' });
+            // (a) wybuchy trafień na kukle (Bellator) stojącej na tle tarczy — z Ziemi, gracz 2200 j. za kukłą (od Słońca),
+            //     kamera wolna w Słońce; A/B w jednym przebiegu: `Core3D._blask.uBlaskAB` 2 (przed rundą 2) / 1 (teraz)
+            {
+              await json(`${HAK}.reset()`); await czekaj(600);
+              const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z);
+              const poz = await json(`(() => { const f = ${HAK}.wnetrze.fiz; const b = f.okrety.find((o) => o.d.klucz === 'bellator') || f.kukly[0]; const p = b.model.bodies[0].pos; return [p.x, p.y, p.z]; })()`);
+              await json(`${HAK}.ustawGracza('_', ${poz[0] - d[0] * 2200}, ${poz[1] - d[1] * 2200}, ${poz[2]}, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 88, zoom: 0.12, przes: [0, 0, 0] })`);
+              await czekaj(900);
+              for (const [ab, nazwa] of [[2, 'przed'], [1, 'po']]) {
+                await json(`(${HAK}.wnetrze.Core3D._blask.uBlaskAB.value = ${ab})`);
+                await json(`${HAK}.ustaw({ pauza: false })`);
+                await klatki(4);
+                await zrzut(`${pref}-r2-wybuch-${nazwa}-0`);
+                for (let i = 0; i < 6; i++) {
+                  await json(`${HAK}.strzal('${i % 3 === 2 ? 'rakieta' : 'ciezka'}', { cel: 'bellator', dx: ${-120 + i * 45}, dy: ${(i % 2) * 60 - 30}, kierunek: [${d[0].toFixed(4)}, ${d[1].toFixed(4)}, -0.25] })`);
+                  await klatki(2);
+                }
+                for (let k = 1; k <= 3; k++) { await klatki(6); await zrzut(`${pref}-r2-wybuch-${nazwa}-${k}`); }
+                await json(`${HAK}.ustaw({ pauza: true })`); await czekaj(1500);
+              }
+              await json(`(${HAK}.wnetrze.Core3D._blask.uBlaskAB.value = 1)`);
+            }
+            // (b) brzeg kadru: az od kierunku na Słońce w bok, bisekcja granicy siły blasku
+            await json(`${HAK}.ustawGracza('mercury', ${dm[0] * odlM}, ${dm[1] * odlM}, 0, ${Math.PI / 2})`);
+            await czekaj(600);
+            const sila = async (daz) => {
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azNa(dm) + daz).toFixed(4)}, kat: 89, zoom: 0.08, przes: [0, 0, 0] })`);
+              await klatki(3);
+              return (await json(`${HAK}.wnetrze.Core3D.slonceStats`)).sila;
+            };
+            let lo = 0, hi = 179;
+            if ((await sila(lo)) > 0 && !((await sila(hi)) > 0)) {
+              for (let k = 0; k < 16; k++) { const mid = (lo + hi) / 2; if ((await sila(mid)) > 0) lo = mid; else hi = mid; }
+              r2.brzegAz = { lo, hi };
+              for (const [nazwa, daz] of [['przed', lo - 0.6], ['tuz-przed', lo], ['tuz-za', hi], ['za', hi + 0.6]]) {
+                const s = await sila(daz); await czekaj(500);
+                await zrzut(`${pref}-r2-brzeg-${nazwa}`);
+                r2[nazwa] = { daz, sila: s };
+              }
+            } else r2.brzegAz = null;
+            console.log(`barwy r2: brzeg ${JSON.stringify(r2)}`);
+            wyniki.barwyR2 = r2;
+          }
         }
         if (!args.tylkoKoszt && !args.tylkoBarwy) {
           // 1) z okolic planet: gracz po stronie Słońca, kamera wolna za okrętem patrzy w Słońce (1° nad płaszczyzną)

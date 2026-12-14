@@ -39,6 +39,9 @@ export const SLONCE_DOMYSLNE = Object.freeze({ wariant: 'nowe', blask: 'sredni',
 
 /** Stan wyborów (jeden obiekt modułu — strona i narzędzia piszą przez `ustawSlonce`). */
 // `bezBlasku` — tylko narzędzia (pomiar „nowe bez blasku”), nie wybór gracza.
+// AGENT: SLONCE_STAN (wariant, blask, barwa) to stan modułu po stronie STRONY — czytają go DirectSun / SlonceNowe i Core3D
+// w tym samym wątku. Przy workerze renderu (`src/render/`, reguła `render-worker`) musi iść w migawce (nagłówek strony
+// albo rekord strumienia rozkazów przy zmianie), inaczej obraz w workerze zostanie przy wartościach domyślnych.
 export const SLONCE_STAN = { wariant: SLONCE_DOMYSLNE.wariant, blask: SLONCE_DOMYSLNE.blask, barwa: SLONCE_DOMYSLNE.barwa, bezBlasku: false, wersja: 0 };
 
 /** Zmiana wyborów (pola spoza list — pomijane). Zwraca kopię stanu. */
@@ -81,6 +84,9 @@ export const SLONCE_TUNE = Object.freeze({
   sondaTau: 0.08              // [s] wygładzenie widoczności (narasta i gaśnie płynnie, bez mrugania)
 });
 
+/** Wagi luminancji Rec. 709 (te same co LUM w grafach Słońca). */
+export const LUM709 = Object.freeze([0.2126, 0.7152, 0.0722]);
+
 const nasyc = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (a, b, x) => { const t = nasyc((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -88,7 +94,10 @@ const smooth = (a, b, x) => { const t = nasyc((x - a) / (b - a)); return t * t *
  * Wygląd tarczy dla widoku (port `starAppearance` wzorca): `promienKatowy` [rad] prawdziwej tarczy, `katPiksela` [rad / px].
  * Zwraca { promienRys [rad] (≥ minPx px), energia (≤ 1 — tarcza powiększona do minimum świeci słabiej, suma światła
  * ta sama), jasnosc (HDR środka, po energii), barwa [3] (szczyt 1), px (promień rysowany w px), duza (0–1) }.
- * `barwa` — klucz `BARWY_SLONCA` (spoza listy — dzisiejsza).
+ * `barwa` — klucz `BARWY_SLONCA` (spoza listy — dzisiejsza). LUMINANCJA barwy (Rec. 709) = luminancja barwy dzisiejszej
+ * tego samego rozmiaru: cieplejsza barwa przesuwa odcień, nie przyciemnia tarczy (bez tego luminancja spadała o ~11%
+ * — cieplejsza — i ~24% — pomarańczowa; bloom, korona i sonda liczą z tej samej radiancji). Najjaśniejszy kanał (czerwień)
+ * bywa więc > 1; dzisiejsza — mnożnik dokładnie 1, liczby bez zmian.
  */
 export function wygladSlonca(promienKatowy, katPiksela, out = { promienRys: 0, energia: 1, jasnosc: 0, barwa: [1, 1, 1], px: 0, duza: 0 }, barwa = 'dzisiejsza') {
   const T = SLONCE_TUNE;
@@ -100,9 +109,13 @@ export function wygladSlonca(promienKatowy, katPiksela, out = { promienRys: 0, e
   const pow2 = T.jasnoscWzorca * pow;
   const jasnosc = Math.min(T.jasnoscMax, Math.max(T.jasnoscMin, pow2)) * energia;
   const duza = nasyc((r - 0.007) / 0.03);
-  const B = BARWY_SLONCA[barwa] || BARWY_SLONCA.dzisiejsza;
-  const b = B.baza, k = 1 + B.glebia * duza;
-  out.barwa[0] = Math.pow(b[0], k); out.barwa[1] = Math.pow(b[1], k); out.barwa[2] = Math.pow(b[2], k);
+  const B = BARWY_SLONCA[barwa] || BARWY_SLONCA.dzisiejsza, D = BARWY_SLONCA.dzisiejsza;
+  const b = B.baza, k = 1 + B.glebia * duza, kd = 1 + D.glebia * duza;
+  const r0 = Math.pow(b[0], k), g0 = Math.pow(b[1], k), b0 = Math.pow(b[2], k);
+  const lumD = LUM709[0] * Math.pow(D.baza[0], kd) + LUM709[1] * Math.pow(D.baza[1], kd) + LUM709[2] * Math.pow(D.baza[2], kd);
+  const lum = LUM709[0] * r0 + LUM709[1] * g0 + LUM709[2] * b0;
+  const norm = B === D ? 1 : lumD / lum;
+  out.barwa[0] = r0 * norm; out.barwa[1] = g0 * norm; out.barwa[2] = b0 * norm;
   out.promienRys = rys; out.energia = energia; out.jasnosc = jasnosc; out.px = rys / pa; out.duza = duza;
   return out;
 }
