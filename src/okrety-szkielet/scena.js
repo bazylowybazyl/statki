@@ -427,7 +427,7 @@ export class ScenaSzkieletu {
     this.okrety = this.gracz ? [this.gracz, ...this.kukly] : this.kukly.slice();
     // id okrętów i pary styku z siatki (`swiat/swiatOkretow.js`: para powstaje, gdy okręty się zbliżą)
     resetSwiata(this);
-    this.walka = new Walka(this);
+    this.walka = new Walka(this, this.walka?.nastawy);   // nastawy zasięgu przeżywają reset
     // strony okrętów i AI kukieł (przełącznik „Kukły przy starcie”) — `ai/ai.js`
     this.ai.poResecie();
     // odłamki w locie zderzają się z bryłą każdego okrętu (`plyty/lotOdlamkow.js`); `zderzeniaOdlamkow = false` — dawny lot

@@ -320,6 +320,88 @@ test('kokpit (adaptery): prawdziwy kształt migawki napędu kroku 2 i grup broni
   assert.equal(d.env.weaponHud.main.weapon.name, 'DZIAŁA'); assert.equal(d.env.weaponHud.main.charge, 0.5);
   assert.equal(d.env.weaponHud.special.wReku, true); assert.equal(d.env.weaponHud.main.wReku, false, 'w ręku według modułu walki, nie broni testowej');
   assert.equal(stanWalki({ grupy: () => { throw new Error('x'); } }).jest, false);
+  // zasięg grupy w ręku tylko z haka (pole `zasieg`); bez pola — NaN (interfejs nie liczy go z tabeli)
+  assert.ok(Number.isNaN(W.zasieg), 'hak bez zasięgu — NaN');
+  const Wz = stanWalki({ grupy: () => [{ grupa: 1, nazwa: 'działa', wieze: 2, zywe: 2, gotowe: 2, wRece: false, zasieg: 3000 },
+    { grupa: 2, nazwa: 'bateria główna', wieze: 3, zywe: 3, gotowe: 3, wRece: true, zasieg: 14000 }] });
+  assert.equal(Wz.zasieg, 14000, 'zasięg grupy W RĘKU');
+});
+
+test('nakładka: układ napisów — kursor na celu = jeden wspólny wiersz, obok celu dwa bez nakładania; poza zasięgiem z haka', async () => {
+  const { utworzNakladke } = await import('../src/gra/interfejs/nakladka.js');
+  const teksty = [];
+  const ctx = new Proxy({}, {
+    get: (o, k) => (k in o ? o[k] : k === 'fillText' ? (t) => teksty.push(String(t)) : k === 'measureText' ? (t) => ({ width: String(t).length * 6 }) : () => {}),
+    set: (o, k, v) => { o[k] = v; return true; }
+  });
+  const N = utworzNakladke({ width: 0, height: 0, getContext: () => ctx });
+  N.rozmiar(1600, 900, 1);
+  // widok prosty: gra (x, y) → px (x, y), scena (X, Y) → px (X, −Y); skala 0,2 px / j. — pierścień celu r = 36 px
+  const widok = {
+    project(x, y, out) { out.x = x; out.y = y; out.depth = 1; return out; },
+    projectScene(X, Y, Z, out) { out.x = X; out.y = -Y; out.depth = 1; return out; },
+    skalaPrzy: () => 0.2, screenAngle: () => 0, poseOf: () => null, zDomyslne: 0
+  };
+  const gracz = { x: 200, y: 450, z: 0, vx: 0, vy: 0, angle: 0, dlugosc: 400, strona: 'gracz' };
+  const cel = { x: 800, y: 400, z: 0, vx: 0, vy: 0, angle: 0, dlugosc: 300, nazwa: 'Bellator', strona: 'wrog', klucz: 'bellator' };
+  const s = (px, py, walka, o = {}) => ({ ...o, widok, swiat: { gracz, npcs: [cel] }, namiar: { cel }, czas: 1, mysz: { x: px, y: py, nad: true },
+    bron: 'ciezka', walka, kokpit: o.kokpit || 0, tracks: null, pokazCelownik: true, punkt: [px, -py, 0], bronZimna: false, zFali: NaN, strefy: null, ciala: null });
+  const nakladania = () => {
+    const n = N.napisy(), out = [];
+    for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) {
+      const a = n[i], b = n[j];
+      if (/^[◎▭]/.test(a.txt) && /^[◎▭]/.test(b.txt)) continue;   // pola celownika / kokpitu między sobą
+      if (b.txt.startsWith('⟋')) continue;   // pas podpisu skanu — ułożony dokładnie wobec wcześniejszych
+      if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1) out.push(`${a.txt} × ${b.txt}`);
+    }
+    return out;
+  };
+  const walka = { wReku: 'BATERIA GŁÓWNA', zasieg: NaN };
+  // kursor na celu: jeden wiersz „broń · CEL …” pod pierścieniem, bez osobnego podpisu celu i podpisu broni
+  teksty.length = 0; N.rysuj(s(800, 400, walka));
+  assert.equal(N.stat.wspolnyWiersz, true);
+  assert.ok(teksty.some((t) => t.startsWith('BATERIA GŁÓWNA · CEL BELLATOR · ')), teksty.join(' | '));
+  assert.ok(!teksty.some((t) => t.startsWith('CEL · ')) && !teksty.includes('BATERIA GŁÓWNA'), teksty.join(' | '));
+  assert.deepEqual(nakladania(), []);
+  // kursor tuż obok celu (poza pierścieniem): podpis broni nad celownikiem, podpis celu pod pierścieniem — bez nakładania
+  teksty.length = 0; N.rysuj(s(840, 430, walka));
+  assert.equal(N.stat.wspolnyWiersz, false);
+  assert.ok(teksty.includes('BATERIA GŁÓWNA') && teksty.some((t) => t.startsWith('CEL · BELLATOR · ')), teksty.join(' | '));
+  assert.deepEqual(nakladania(), []);
+  const n = N.napisy(), tag = n.find((q) => q.txt === 'BATERIA GŁÓWNA'), celownik = n.find((q) => q.txt === '◎ celownik');
+  assert.ok(tag.y1 <= celownik.y0 + 0.5, 'podpis broni NAD celownikiem');
+  // cel przy krawędzi kadru: napis w kadrze
+  cel.x = 1530; teksty.length = 0; N.rysuj(s(1530, 400, walka));
+  const kraw = N.napisy().find((q) => q.txt.startsWith('BATERIA GŁÓWNA · CEL'));
+  assert.ok(kraw && kraw.x1 <= 1600 - 3, JSON.stringify(kraw));
+  cel.x = 800;
+  // zasięg z haka: cel 602 j. od okrętu, promień 150 — kadłub 452 j.: przy zasięgu 400 dopisek, przy 500 i 2000 nie
+  teksty.length = 0; N.rysuj(s(800, 400, { wReku: 'BATERIA GŁÓWNA', zasieg: 500 }));
+  assert.equal(N.stat.pozaZasiegiem, false, 'pocisk doleci do kadłuba (odległość − promień celu)');
+  teksty.length = 0; N.rysuj(s(800, 400, { wReku: 'BATERIA GŁÓWNA', zasieg: 400 }));
+  assert.equal(N.stat.pozaZasiegiem, true); assert.ok(teksty.some((t) => t.endsWith(' · POZA ZASIĘGIEM')), teksty.join(' | '));
+  teksty.length = 0; N.rysuj(s(800, 400, { wReku: 'BATERIA GŁÓWNA', zasieg: 2000 }));
+  assert.equal(N.stat.pozaZasiegiem, false); assert.ok(!teksty.some((t) => t.includes('POZA ZASIĘGIEM')));
+  teksty.length = 0; N.rysuj(s(840, 430, { wReku: 'BATERIA GŁÓWNA', zasieg: 400 }));
+  assert.ok(teksty.includes('BATERIA GŁÓWNA · POZA ZASIĘGIEM') && teksty.some((t) => t.startsWith('CEL · BELLATOR') && t.endsWith('POZA ZASIĘGIEM')), teksty.join(' | '));
+  assert.deepEqual(nakladania(), []);
+  // histereza wspólnego wiersza (r = 36 px): w środku → 40 px od środka nadal wspólny (wyjście przy r + 8); świeżo 40 px — osobno
+  N.rysuj(s(800, 400, walka)); N.rysuj(s(840, 400, walka));
+  assert.equal(N.stat.wspolnyWiersz, true, 'na brzegu pierścienia wiersz nie miga');
+  N.rysuj(s(900, 400, walka)); N.rysuj(s(840, 400, walka));
+  assert.equal(N.stat.wspolnyWiersz, false);
+  N.rysuj(s(831, 400, walka));
+  assert.equal(N.stat.wspolnyWiersz, true, 'wejście przy r');
+  // pion: celownik przy górnej krawędzi — podpis broni w kadrze (pod celownikiem), bez nakładania
+  N.rysuj(s(300, 12, walka));
+  const gora = N.napisy().find((q) => q.txt === 'BATERIA GŁÓWNA');
+  assert.ok(gora && gora.y0 >= 4, JSON.stringify(gora)); assert.deepEqual(nakladania(), []);
+  // kopuła kokpitu zajęta: cel tuż nad nią — podpis celu nad kopułą (strona przeciwna), nie na niej
+  cel.y = 640; N.rysuj(s(200, 200, walka, { kokpit: 220 }));
+  const nadKopula = N.napisy().find((q) => q.txt.startsWith('CEL · BELLATOR')), kop = N.napisy().find((q) => q.txt === '▭ kokpit');
+  assert.ok(kop && nadKopula && (nadKopula.y1 <= kop.y0 + 0.5 || nadKopula.x1 <= kop.x0 || nadKopula.x0 >= kop.x1), JSON.stringify({ nadKopula, kop }));
+  assert.deepEqual(nakladania(), []);
+  cel.y = 400;
 });
 
 test('czujniki: SensorSystem bez mgły — świadomość kontaktów w kole czujników', () => {

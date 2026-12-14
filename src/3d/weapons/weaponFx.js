@@ -311,7 +311,7 @@ export const WeaponFx = {
   _beamOriginY: 0,
   stats: {
     shots: 0, muzzles: 0, cheapMuzzles: 0, impacts: 0, cheapImpacts: 0, bullets: 0, beams: 0, pulses: 0, after: 0, droppedAfter: 0,
-    kerfs: 0, exits: 0, stuck: 0, ricochets: 0, charges: 0, gasMuzzles: 0,
+    kerfs: 0, exits: 0, stuck: 0, ricochets: 0, charges: 0, gasMuzzles: 0, bulletsDrawn: 0,
     rays: 0, rayHits: 0, rayCharges: 0, rayLive: 0
   },
 
@@ -1766,7 +1766,7 @@ export const WeaponFx = {
     const ox = o.x; const oy = o.y;
     this._prjOriginX = ox; this._prjOriginY = oy;
     const lights = Core3D.fx.lights;
-    let live = 0;
+    let live = 0, drawn = 0;
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
       if (!b || !(b.life > 0)) continue;
@@ -1812,6 +1812,7 @@ export const WeaponFx = {
       const inView = this._inView(x, y);
       if (st.trail) trails.advance(st.trail, x, y, ct, TRAIL_LAYER_Z + z);
       if (inView) {
+        drawn++;
         if (st.recipe?.fly) {
           writeCarrierVelocity(ivx, ivy, st.clock, ct, _carrier);
           _carrier.z = z; // gra 3D: efekty lotu na wysokości pocisku
@@ -1825,6 +1826,7 @@ export const WeaponFx = {
       st.lastX = x; st.lastY = y; st.lastZ = z;
     }
     this.stats.bullets = live;
+    this.stats.bulletsDrawn = drawn;   // w kadrze efektów (`_inView`) — narzędzia: zasięgi pod 3D
     // pociski, których już nie ma w tablicy: smuga domknięta w punkcie trafienia albo ostatniej pozie
     const A = this._active;
     for (let i = A.length - 1; i >= 0; i--) {

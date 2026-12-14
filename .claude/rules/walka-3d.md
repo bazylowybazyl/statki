@@ -74,6 +74,52 @@ paths:
   `src/gra/okrety.js`), `celuj(id, cel)`, `ogien(id, grupa, trzymaj, cel?)` — BEZ wyniku, z najbliższą prośbą o kroki
   (`FizykaZdalna.wKrokach`; cel: `{ punkt: [x, y, z] }` fizyki albo `{ okret: id, lokalny: [x, y, z] }` ramy M celu).
 
+## Zasięgi pod 3D (zadanie użytkownika 2026-12-14)
+
+- Słowa użytkownika (Atlas, cel przy ringu Ziemi w 5,6 km): „na pewno trzeba też zwiększyć zasięgi broni pod 3D — obecnie
+  na tym screenie strzelam do połowy odległości. Tempesty, Yamato, na pewno jest potrzebny nowy balans.” Karta
+  `MASTER_WEAPONS` zostaje (liczby z gry 2D — dema jej używają); nowa gra mnoży zasięg w RDZENIU.
+- NASTAWY WALKI (`bronie.js`: `NASTAWY_WALKI`, `nastawyWalki`; na scenie `Walka.nastawy`, `Walka.ustawNastawy`, rozkaz
+  `nastawyWalki(n)` bez wyniku z najbliższym krokiem — `F.nastawyWalki` wysyła go i ustawia lustro): `zasiegDzial` (działa,
+  bateria, wiązki; ×1 / ×2 / ×3 / ×4), `zasiegRakiet` (rakiety, torpedy; ×1 / ×1,5 / ×2), `predkosc` — `zZasiegiem`
+  (prędkość × k, czas lotu do końca zasięgu jak w karcie, ~0,3 s) albo `stala` (prędkość z karty, czas lotu × k).
+  RDZEŃ domyślnie ×1 / ×1 (`NASTAWY_WALKI` — liczby karty: testy, narzędzia, AI, dema bez rozkazu); nowa gra — ×2 / ×1,5 /
+  `zZasiegiem` (`NASTAWY_GRY`, domyślne PRZEŁĄCZNIKÓW — sesja prowadząca 12-14), wysyłane rozkazem przy starcie modułu
+  walki i po każdym resecie. Reset sceny przenosi nastawy; migawka walki niesie je po każdej zmianie (`nastawy` pakietu —
+  lustro ma nastawy workera).
+- JEDNO ŹRÓDŁO zasięgu po mnożniku: `lotBroni(B, nastawy)` → `{ zasieg, predkosc, zycie, czasLotu, k }` (pamięć obiektów po
+  broni i stopniu, bez napisów klucza); kod gry i strony bierze je PRZEZ SCENĘ: `sc.walka.lot(B)` (nastawy sceny, pamięć po
+  id — bez alokacji; strona: lustro `fiz.walka.lot`). Czyta je: życie i prędkość pocisku, wyprzedzenie celowania, linia wiązki,
+  rakiety (`czasLotu` lotu `rakietyLot.js` = zasięg × `ZAPAS_RAKIET` / v + 1,3 s; prędkość rakiet z karty w obu trybach),
+  grupy broni strony (`__gra.walka.grupy()`, kontrakt niżej — kokpit kroku 4).
+- KONTRAKT `__gra.walka.grupy()` (styk z interfejsem kroku 4): wpis na grupę `{ grupa, nazwa, bron, wieze, zywe, gotowe,
+  przeladowanieS, wRece, zasieg, predkosc, czasLotu }`. `zasieg` [j. świata] — PO mnożniku nastaw, tym wieże grupy naprawdę
+  strzelają: najmniejszy zasięg broni ŻYWYCH wież grupy („w zasięgu” = cała salwa doleci; bez żywych — najmniejszy ze
+  wszystkich), rakiety — zasięg po mnożniku rakiet (karta × k; lot sięga × `ZAPAS_RAKIET` dalej); zmienia się na żywo
+  z przełącznikiem (`wiezaZasieguGrupy`, `src/gra/walka/stanWalki.js`, test `walkaStrona`). Interfejs: cel albo punkt
+  celowania dalej niż `zasieg` grupy w ręku → „POZA ZASIĘGIEM” przy celowniku. `bron`, `predkosc`, `czasLotu` — z tej samej
+  broni co `zasieg`. Obiekty TRWAŁE (te same w każdej klatce, pola broni przeliczane przy zmianie okrętu, nastaw albo żywych
+  wież — kokpit czyta co klatkę bez alokacji); kto trzyma dłużej — kopiuje.
+- AI (krok 5: dystans ognia NPC, wybór celu w zasięgu, wyprzedzenie) bierze `sc.walka.lot(bronOkretu(id))` — `.zasieg`
+  i `.predkosc` po mnożniku: NPC strzelają z tego samego zasięgu co gracz; nie `lotBroni(…)` wprost i nie `B.zasieg` /
+  `baseRange` karty.
+- RAKIETY ×1 to NIE dawny lot: czas lotu liczy się z zasięgu karty (6,6 s, w puli 7,1 s), dawny lot ucinał się po stałych
+  9 s (pula 12 s) — etykieta przełącznika rakiet nie ma słowa „dawny” (działa i bateria ×1 — liczby karty bit w bit).
+- Pociski i rakiety w locie zostają z prędkością, życiem i parametrami lotu ze strzału (przełączenie w biegu nic nie gubi).
+  Wieże gracza strzelają też do celu poza zasięgiem (spust ręczny) — pocisk gaśnie po `zycie`.
+- Tunelowania nie ma przy żadnym stopniu: trafienie to odcinek kroku w ruchu względnym (krok do ~600 j. przy ×4 Yamato) —
+  test `walkaZasiegi` (szybki pocisk trafia tę samą płytę co wolny w sześciu fazach kroku).
+- PRZEŁĄCZNIKI W GRZE (panel F2, `src/gra/walka/przelaczniki.js`, tryb na żywo): „Zasięg dział”, „Zasięg rakiet”,
+  „Prędkość pocisków”. Hak: `__gra.walka.nastawy()`, `ustawNastawy({ zasiegDzial, zasiegRakiet, predkosc })` (przez
+  rejestr — zapis i panel).
+- EFEKTY: kamera gry ma kadr RYSOWANIA efektów (`Core3D.fx.view`, odrzucanie `_inView` w `WeaponFx`) i początek pul wokół
+  CELU kamery (okręt gracza), pół boku max(16 tys., 4 × odległość oka / max(0,25, |przód_z|)) — kamera prawie pozioma widzi
+  dalej; SIATKA ŚWIATEŁ i odrzucanie świateł efektów osobno, ciasno: ±16 tys. j. wokół celu (`Core3D.fx.lightView`) — przy
+  oku 40 tys. j. komórki 500 × 800 j. zamiast 5000 × 8000 (`fxFrame.js`: `FX_GRA_VIEW_*`, `FX_GRA_SWIATLA_HALF`). Dawny
+  kadr 12 tys. j. wokół OKA gubił pociski przy oddalonej kamerze (scena `zasiegi`: 0 / 10 pocisków w kadrze → 10 / 10).
+- Pomiary (zasięg / prędkość / czas lotu / trafienia na stopień, celność 50% i 90% zasięgu, cel stojący i w ruchu):
+  `docs/nowa-gra/ZASIEGI-broni-2026-12-14.md`; narzędzie `node scripts/walka-celnosc.mjs [--cel bellator | frachtowiec]`.
+
 ## Obraz i strona
 
 - GRAF RAZ NA RODZAJ (dług „MATERIAŁ NA OKRĘT” z reguły `gra-3d` zdjęty): płyty — `ZasobyPlyt` (`partia.js`): pule
@@ -112,7 +158,9 @@ paths:
 - `node --test tests/walkaRdzen.test.mjs` (geometria wież, gniazda, pocisk w ruchu względnym, dziedziczenie, cel wyżej /
   niżej, linia przez kadłub, wieża ginie z płytą, świat w biegu bit w bit, migawka do lustra, koszt kroku — próg z
   `HULLFALL_TESTY_WYDAJNOSC=1`); `tests/statkiSzkielet.test.mjs` (demo i worker), `tests/rdzenCzysty.test.mjs`.
-- `node scripts/webgpu/gra-zrzuty.mjs --sceny salwa,wyzej,rozpad,dodanie,testowa,cienie,walkaDaleko --out .tmp/gra3` — zrzuty 10–14,
+- `node --test tests/walkaZasiegi.test.mjs` (zasięgi pod 3D: `lotBroni`, życie pocisku × k, oba tryby prędkości, brak
+  tunelowania, przełączenie w biegu, rakiety, cel w ruchu, przełączniki w grze).
+- `node scripts/webgpu/gra-zrzuty.mjs --sceny salwa,zasiegi,wyzej,rozpad,dodanie,testowa,cienie,walkaDaleko --out .tmp/gra3` — zrzuty 10–14, 19 (zasięgi),
   `raport.json` (`sceny.dodanie`: pipeline'y sync przed / po, najdłuższa klatka, koszt strony).
 
 ## Znane braki i długi

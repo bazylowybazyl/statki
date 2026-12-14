@@ -115,9 +115,13 @@ paths:
   domyslna, tryb: 'naZywo', przyZmianie: zastosuj }))`. Przełącznik potrzebny PRZED startem modułów (budowa świata) —
   definicja przy swoim kodzie (np. `PRZELACZNIK_SKALI_UKLADU` w `mapaUkladu.js`), rejestracja w `start.js` (małą zmianą).
   Panel jest ostatni w `MODULY_GRY` — widzi przełączniki zarejestrowane przez moduły przed nim.
-- PRZEŁĄCZNIKI DZIŚ: „Skala układu” ×1 / ×5 / ×10 (`orbity`, `przeladuj`; reguła `naped-gry`, § podgląd skali); „Słońce”
+- PRZEŁĄCZNIKI DZIŚ: „Zasięg dział” ×1 / ×2 / ×3 / ×4, „Zasięg rakiet” ×1 / ×1,5 / ×2, „Prędkość pocisków” rośnie z
+  zasięgiem / stała (`zasiegDzial`, `zasiegRakiet`, `predkoscPociskow`, `naZywo` — moduł walki, reguła `walka-3d`, § „Zasięgi
+  pod 3D”); „Skala układu” ×1 / ×5 / ×10 (`orbity`, `przeladuj`; reguła `naped-gry`, § podgląd skali); „Słońce”
   dawne / nowe i „Blask Słońca” słaby / średni / mocny (`slonce`, `slonceBlask`, `naZywo` — moduł `src/gra/slonce/`, reguła
-  `planety`, § „Nowa gra: Słońce i blask”). Parametry
+  `planety`, § „Nowa gra: Słońce i blask”); „Pas asteroid” dywan (dawny) / cienki / gruby (`pasGrubosc`, `naZywo`, domyślnie
+  cienki; `PRZELACZNIK_GRUBOSCI_PASA` w `src/game/beltVolume.js`, rejestracja w `start.js` → `startSwiata({ trybPasa })`;
+  reguła `pas-asteroid`, „Nowa gra: pole 3D”). Parametry
   adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
   `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła
   `core3d`), `planety=stare`, `ksiezyce=orbita`, `k7=stara`, `bronieGlb`, `statkiGlebia`, `gpuSubmit=0`, `izo`, `dev`
@@ -230,11 +234,13 @@ paths:
   - refrakcja DIST, gorące powietrze, nakładka czujników, mgła wojny w poście i pass kilwatera liczą się z płaszczyzny gry
     (w perspektywie `free3d` wyłączone, jak dotąd w wolnej kamerze — teraz w całej grze; pass kilwatera skoku gracza
     działa w perspektywie od kroku 2 — reguła `naped-gry`);
-  - pas asteroid: skały gry pod płaszczyzną (z ≈ −1,45 r), w jednym świecie bez przesunięcia sylwetki (krok 2 — reguła
-    `naped-gry`); w perspektywie okno pola z `View3D` — zasila go moduł napędu (`obrazSkoku.js: _widok3D`); tło skał
-    w perspektywie passa tła — bez osobnego sprawdzenia; kwad dna ośrodka objętościowego (`AsteroidBelt:volumeFloor`,
-    płaski prostokąt pod kadrem z widoku z góry — w perspektywie czarna krawędź przez kadr) i zasłona pola z błyskami burzy
-    przy `Core3D.jedenSwiat` się nie rysują (reguła `pas-asteroid`, „Ośrodek objętościowy”); ośrodek dalej barwi skały;
+  - pas asteroid: POLE 3D (2026-12-14) — skały w objętości wokół płaszczyzny gry (warstwa lotu: pasmo gry i gruz; środek
+    i głębia — tło poza nią po obu stronach), wysokość z `src/game/beltVolume.js` (dana świata), grubość — przełącznik
+    w grze „Pas asteroid” (`pasGrubosc`, `naZywo`); okno pola z `View3D` (moduł napędu, `obrazSkoku.js: _widok3D`)
+    i odsiew bryłą widoku — reguła `pas-asteroid`, „Nowa gra: pole 3D”; kwad dna ośrodka objętościowego
+    (`AsteroidBelt:volumeFloor`, płaski prostokąt pod kadrem z widoku z góry — w perspektywie czarna krawędź przez kadr)
+    i zasłona pola z błyskami burzy przy `Core3D.jedenSwiat` się nie rysują (reguła `pas-asteroid`, „Ośrodek
+    objętościowy”); ośrodek dalej barwi skały;
   - soczewka warpa (`lensOn`, `WARP_RING_LENS`) i `BODY_IMAGE` — skok gracza w nowej grze to kilwater BEZ soczewki
     (warp nie rusza świata; reguła `naped-gry`);
   - cień rzucany przez kulę planety na okręty — tylko przez mapę cienia słońca (kamera cienia wokół kadru, far 10 000 j.):

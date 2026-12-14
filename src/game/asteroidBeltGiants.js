@@ -168,7 +168,8 @@ export class BeltGiants {
   /** Obszary bez skał gry (elipsy) — AsteroidBeltField.setExclusions (czyści cache komórek). */
   exclusions() {
     const pad = this.cfg.exclusionPad;
-    return this.entries.map((e) => ({ x: e.x, y: e.y, rx: e.halfX + pad, ry: e.halfY + pad }));
+    // rz — pół-wysokość bryły olbrzyma (plan.half[2]) + zapas: wyłączenie w polu 3D (asteroidBeltField `_excluded3D`)
+    return this.entries.map((e) => ({ x: e.x, y: e.y, rx: e.halfX + pad, ry: e.halfY + pad, rz: (e.plan?.half?.[2] || Math.max(e.halfX, e.halfY)) + pad }));
   }
 
   applyExclusions(field = this.field) {

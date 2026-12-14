@@ -149,6 +149,11 @@ export function utworzFizyke(dane, haki) {
   F.ogien = (id, grupa, trzymaj, cel) => F.zdalna.wKrokach('ogien', id, grupa, trzymaj, cel);
   /** AI okrętów (krok 5, rozkaz bez wyniku, z najbliższym krokiem): wlacz, wszystkie, kukly, ustawienia, strona (`ai/ai.js`). */
   F.ai = (nazwa, ...a) => F.zdalna.wKrokach('ai', nazwa, ...a);
+  /**
+   * Nastawy zasięgu broni (`{ zasiegDzial, zasiegRakiet, predkosc }`, `walka/bronie.js`): worker z najbliższym krokiem,
+   * lustro od razu (odczyt strony — grupy broni, kokpit; lustro nie liczy kroku). → nastawy lustra.
+   */
+  F.nastawyWalki = (n) => { F.zdalna.wKrokach('nastawyWalki', n); return fiz.walka.ustawNastawy(n); };
   /** Strzał promieniem (układ fizyki): o — początek, d — kierunek jednostkowy. */
   F.strzel = (bronId, o, d) => {
     const b = BRONIE[bronId];
