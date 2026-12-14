@@ -32,15 +32,19 @@ export const AI_PERSONALITIES = Object.freeze({
 //    dopasowanie prędkości goniącego to też ucieczka,
 //  - bliżej → range = dolna granica pasma (cofnij się, powoli, dziobem do wroga).
 // Pod presją (odwrót) pasmo nie działa: pełny dystans odwrotu. `minRange` —
-// podłoga na kadłuby (żeby „trzymanie" nie skończyło się taranem).
-export function resolveHoldRange(currentDist, idealRange, personality, pressureMul = 1, minRange = 0) {
+// podłoga na kadłuby (żeby „trzymanie" nie skończyło się taranem). `out` — obiekt wyniku do ponownego użycia (rdzeń
+// nowej gry liczy mózgi w kroku fizyki bez alokacji); bez niego — nowy obiekt jak dotąd.
+export function resolveHoldRange(currentDist, idealRange, personality, pressureMul = 1, minRange = 0, out = null) {
+  const o = out || { range: 0, holding: false };
   const ideal = finitePositive(idealRange) || DEFAULT_BATTLESHIP_IDEAL_RANGE;
-  if (pressureMul > 1) return { range: ideal * pressureMul, holding: false };
+  o.holding = false;
+  if (pressureMul > 1) { o.range = ideal * pressureMul; return o; }
   const lo = Math.min(ideal, Math.max(ideal * (Number(personality?.holdFrac) || 0.25), finitePositive(minRange)));
   const d = Number(currentDist);
-  if (!Number.isFinite(d) || d > ideal) return { range: ideal, holding: false };
-  if (d < lo) return { range: lo, holding: false };
-  return { range: d, holding: true };
+  if (!Number.isFinite(d) || d > ideal) { o.range = ideal; return o; }
+  if (d < lo) { o.range = lo; return o; }
+  o.range = d; o.holding = true;
+  return o;
 }
 
 function finitePositive(value) {

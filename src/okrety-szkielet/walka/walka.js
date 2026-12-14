@@ -73,6 +73,7 @@ export class WiezeOkretu {
     // cel okrętu: 0 brak, 1 punkt świata (x, y, z), 2 okręt `celId` + punkt w jego ramie M (x, y, z)
     this.cel = { tryb: 0, x: 0, y: 0, z: 0, celId: -1 };
     this.ogien = new Uint8Array(8);           // grupa → trzymany spust
+    this.tylkoWZasiegu = false;                // AI (krok 5): wieża strzela tylko na cel w swoim zasięgu
     this.siatka = null;                        // siatka trafień (rdzeń, leniwie)
     this.poprz = { pos: new Float64Array(3), R: new Float64Array(9), sh: new Float64Array(3), ok: false };
     this.obrys = new Float64Array(6);
@@ -210,6 +211,9 @@ export class Walka {
     const t0 = performance.now();
     this.krokId++;
     this.nStrzalow = 0; this.nTrafien = 0;
+    // gracz-duch (skok, rampa, hipercruise — warp niewrażliwy): pociski przez niego przechodzą (krok 5 — AI go nie trafia)
+    const nap = this.sc.naped;
+    this._duch = nap && nap.wyj && nap.wyj.duch ? this.sc.gracz : null;
     const L = this.sc.okrety;
     for (let i = 0; i < L.length; i++) this._obrys(this.wiezeOkretu(L[i]));
     this._lotPociskow();
@@ -302,6 +306,7 @@ export class Walka {
     const t0 = performance.now();
     for (let k = 0; k < L.length; k++) {
       const ok = L[k], W = ok.walka, B = W.obrys;
+      if (ok === this._duch) continue;
       if (lx1 < B[0] - 40 || lx0 > B[3] + 40 || ly1 < B[1] - 40 || ly0 > B[4] + 40 || lz1 < B[2] - 40 || lz0 > B[5] + 40) continue;
       this.licz.testyOkretow++;
       // początek w ramie z początku kroku, koniec w ramie z końca (ruch względny)
@@ -371,7 +376,8 @@ export class Walka {
     const maCel = this._punktCelu(W);
     // gracz w skoku, w ładowaniu skoku albo w hipercruise'ie (napęd kroku 2): wieże celują, ale spust jest ignorowany
     // (decyzja sesji prowadzącej 12-14); pociski już wystrzelone lecą dalej
-    const blokada = ok === this.sc.gracz && blokadaNapedu(this.sc.naped);
+    // okręt NPC, który przestał działać (wrak), nie strzela (krok 5); wieże celują dalej (obraz)
+    const blokada = ok === this.sc.gracz ? blokadaNapedu(this.sc.naped) : !ok.dzialajacy;
     const b0 = ok.model.bodies[0], vb = b0.vel, wb = b0.angVel;
     let celOk = null;
     if (W.cel.tryb === 2) celOk = this.okretId(W.cel.celId);
@@ -410,6 +416,8 @@ export class Walka {
       }
       W.blad[i] = bl;
       if (!W.ogien[w.grupa] || W.przel[i] > 0 || blokada) continue;
+      // wieże NPC z AI (`W.tylkoWZasiegu`, krok 5): spust tylko na cel w zasięgu broni tej wieży
+      if (W.tylkoWZasiegu && (tx - _P[0]) ** 2 + (ty - _P[1]) ** 2 + (tz - _P[2]) ** 2 > B.zasieg * B.zasieg) continue;
       if (B.rodzaj === RODZAJ.RAKIETA) { W.salwa[i] = B.salwa; W.salwaT[i] = 0; this._rakieta(ok, W, i, B, celOk, maCel); continue; }
       if (bl > WALKA.progCelowania) continue;
       // linia ognia przez własny kadłub (rama M ≈ P0 mapy modelu)

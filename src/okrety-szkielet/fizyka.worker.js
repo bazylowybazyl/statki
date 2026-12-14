@@ -46,6 +46,8 @@ const ROZKAZY = {
   strzelSwiat: (...a) => wynikStrzalu(sc.strzelSwiat(...a)),
   // AGENT (krok 2 — napęd): rozkazy automatu napędu (`naped/automat.js`: kule, cel, lec, warp, hiper, przerwij, stan)
   naped: (nazwa, ...a) => (sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null),
+  // AGENT (krok 5 — AI): rozkazy AI okrętów (`ai/ai.js`: wlacz, wszystkie, kukly, ustawienia, strona)
+  ai: (nazwa, ...a) => sc.ai.rozkaz(nazwa, ...a),
   strzelM: (bron, ox, oy, oz, dx, dy, dz, idx) => wynikStrzalu(sc.strzelM(bron, ox, oy, oz, dx, dy, dz, idx >= 0 ? sc.okrety[idx] : null))
 };
 

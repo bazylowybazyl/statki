@@ -8,6 +8,8 @@
 // resetu zachowują dawne ziarna — bez zmian zachowania dema), poza i prędkość z `miejsce`, tryb kukły sceny; dopisany do
 // brył odłamków. Pary styku z nim powstają, gdy podejdzie (niżej). Lustro (`sc.lustro`) buduje okręt bez punktów styku
 // (styk liczy tylko worker — o ~2 ms taniej na stronie).
+// STRONA I AI (krok 5): `miejsce.strona` ('tn' | 'piraci' | 'neutralny'; bez — strona modelu), `miejsce.ai` (true — okręt
+// z pilotem i mózgiem od razu). Mózgi celujące w usunięty okręt tracą cel przy najbliższej decyzji (cel po id).
 // USUNIĘCIE (`usunOkret(sc, id)`): gracz zostaje; okręt znika z list, par, brył odłamków i kolejki rozpadów silnika.
 // PARY STYKU (`aktualizujPary`, raz na krok, przed krokiem silnika): siatka w rzucie XY (komórka `SWIAT_OKRETOW.komorka`)
 // z pudłami okrętów (wszystkie żywe ciała: pos ± promień — odcięte części też), para powstaje, gdy pudła z zapasem
@@ -118,6 +120,8 @@ export function dodajOkret(sc, klucz, m = {}) {
   ok.dzialajacy = dz; ok.wrakPowod = dz ? null : 'tryb: wraki';
   sc.kukly.push(ok);
   sc.okrety.push(ok);
+  // strona (jawna albo z modelu) i AI okrętu (krok 5 — `ai/ai.js`); lustro robi to samo z tymi samymi argumentami
+  if (sc.ai) { sc.ai.nadajStrone(ok, m.strona); if (m.ai) sc.ai.wlacz(ok, true); }
   if (sc.bryly?.dodaj) sc.bryly.dodaj({ model: ok.model, mapa: d.mapa, V: d.objetosc, obrys: d.obrys });
   return id;
 }

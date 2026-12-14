@@ -1,0 +1,216 @@
+// Nowa gra, krok 5 — AI OKRĘTÓW W RDZENIU (`src/okrety-szkielet/ai/`): pilot na modelu lotu gracza, mózg z decyzjami
+// capitalAI (dystans bojowy, pasmo trzymania, kurs bojowy z wież), wykrywanie, strony, ogień NPC, wrak, determinizm,
+// reset i usunięcie celu, gracz w skoku (duch), migawka do lustra, czyste pomocniki strony. Mini-symulacje bez
+// przeglądarki; dane okrętów z `assets/statki-szkielet/` (bez plików — testy pominięte).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { saDaneOkretow, scenaAi, odleglosc, daneModelu } from './helpers/aiScena.mjs';
+
+const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów (assets/statki-szkielet)' };
+const kroki = (sc, s, co = null) => { for (let k = 0, n = Math.round(s * 60); k < n; k++) { sc.krok(); if (co) co(sc, k); } };
+
+/** Strzały i trafienia kroku: strzelec → cel (zdarzenia walki). */
+async function licznikOgnia() {
+  const { ZD_STRZAL, ZD_TRAF } = await import('../src/okrety-szkielet/walka/walka.js');
+  const L = { strzaly: new Map(), traf: new Map() };
+  L.zbierz = (sc) => {
+    const W = sc.walka;
+    for (let i = 0; i < W.nStrzalow; i++) { const s = W.strzaly[i * ZD_STRZAL + 10]; L.strzaly.set(s, (L.strzaly.get(s) || 0) + 1); }
+    for (let i = 0; i < W.nTrafien; i++) { const o = W.trafienia[i * ZD_TRAF + 10], s = W.trafienia[i * ZD_TRAF + 13]; const k = `${s}>${o}`; L.traf.set(k, (L.traf.get(k) || 0) + 1); }
+  };
+  return L;
+}
+
+/** Wrogi Bellator z AI w odległości `odl` na wschód od gracza (z: + dz). */
+function wrog(sc, odl = 6000, dz = 0, model = 'bellator', strona = 'piraci', dy = 0) {
+  const p = sc.gracz.model.ramaM.o;
+  const id = sc.dodajOkret(model, { x: p[0] + odl, y: p[1] + dy, z: p[2] + dz, kurs: Math.PI, strona, ai: true });
+  return sc.okrety.find((o) => o.id === id);
+}
+
+test('pilot: stery z zamiaru (czyste) — cel przed dziobem W, za rufą obrót, prędkość za duża S, pion R / F', async () => {
+  const { steryZZamiaru, nowyZamiar } = await import('../src/okrety-szkielet/ai/pilot.js');
+  const { wejscieLotu } = await import('../src/okrety-szkielet/lot.js');
+  const { createDriveTransmission } = await import('../src/game/flight/driveTransmission.js');
+  const sp = createDriveTransmission({ hullClass: 'battleship' }).flightSpec;
+  const b = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, angVel: { z: 0 } };
+  const Z = nowyZamiar(), w = wejscieLotu();
+  Object.assign(Z, { aktywny: true, px: 5000, py: 0, zc: 0 });
+  steryZZamiaru(Z, b, 0, sp, w);
+  assert.ok(w.naprzod && !w.wstecz && !w.lewo && !w.prawo, 'cel na wprost: ciąg, bez obrotu');
+  steryZZamiaru(Z, b, Math.PI, sp, w);
+  assert.ok(!w.naprzod && (w.lewo || w.prawo), 'cel za rufą: obrót, bez ciągu');
+  b.vel.x = 600; Object.assign(Z, { px: 100 });
+  steryZZamiaru(Z, b, 0, sp, w);
+  assert.ok(w.wstecz && !w.naprzod, 'za szybko przed punktem: hamulec');
+  b.vel.x = 0; Object.assign(Z, { px: 0, zc: 400 });
+  steryZZamiaru(Z, b, 0, sp, w);
+  assert.ok(w.gora && !w.dol, 'cel wyżej: R');
+  Object.assign(Z, { zc: -400 }); steryZZamiaru(Z, b, 0, sp, w);
+  assert.ok(w.dol && !w.gora, 'cel niżej: F');
+  // kurs bojowy przy postoju: dziób na `face`
+  Object.assign(Z, { zc: 0, face: Math.PI / 2 }); steryZZamiaru(Z, b, 0, sp, w);
+  assert.ok(w.lewo, 'kurs bojowy na lewo od dziobu: obrót w lewo');
+});
+
+test('kurs bojowy z wież (raz na model): Bellator i Iron Skull mają działa w łuku, zasięgi grup z kart broni', BEZ, async () => {
+  const { burtyModelu } = await import('../src/okrety-szkielet/ai/mozg.js');
+  for (const k of ['bellator', 'iron-skull']) {
+    const B = burtyModelu(await daneModelu(k));
+    assert.ok(B.dzialWBurcie > 0 && B.main.length > 0, `${k}: działa główne`);
+    assert.ok(Math.abs(B.bias) <= Math.PI, `${k}: kąt`);
+    assert.ok(B.maksZasieg >= 2000, `${k}: zasięg ${B.maksZasieg}`);
+    assert.equal(burtyModelu(await daneModelu(k)), B, 'pamięć na modelu');
+  }
+});
+
+test('NPC dolatuje i trzyma dystans bojowy, wisi nad celem, trafia biernego gracza (płyty i belki gracza odpadają)', BEZ, async () => {
+  const { TRYB_AI } = await import('../src/okrety-szkielet/ai/mozg.js');
+  const sc = await scenaAi('atlas', []);
+  const L = await licznikOgnia();
+  const b = wrog(sc, 6000), g = sc.gracz;
+  kroki(sc, 25, L.zbierz);
+  const o = odleglosc(b, g), M = b.ai.m;
+  assert.ok(M.idealny > 1000 && M.idealny < 3500, `dystans bojowy ${M.idealny}`);
+  assert.ok(o.d > 0.8 * M.idealny && o.d < 1.3 * M.idealny, `odległość ${o.d.toFixed(0)} ≈ ${M.idealny.toFixed(0)}`);
+  assert.ok(Math.abs(-o.dz - 60) < 40, `nad celem o ~60 j. (dz ${o.dz.toFixed(0)})`);
+  assert.ok([TRYB_AI.TRZYMA, TRYB_AI.PODEJSCIE].includes(M.tryb), `tryb ${M.tryb}`);
+  const v = b.model.bodies[0].vel;
+  assert.ok(Math.hypot(v.x, v.y) < 200, 'nie przelatuje obok — trzyma się punktu');
+  assert.ok((L.traf.get(`${b.id}>${g.id}`) || 0) > 5, `trafienia w gracza: ${L.traf.get(`${b.id}>${g.id}`)}`);
+  assert.ok(g.zerwLicz > 0 && g.stan.licz.oderwane > 0, 'gracz traci belki i płyty');
+});
+
+test('NPC trafia cel w ruchu i na innej wysokości (gracz krąży 400 j. wyżej), pion idzie za celem', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  const L = await licznikOgnia();
+  const g = sc.gracz, p = g.model.ramaM.o;
+  g.ustawPoze(p[0], p[1], p[2] + 400, Math.PI / 2);
+  const b = wrog(sc, 4500, -400);
+  sc.wejscie.naprzod = true; sc.wejscie.lewo = true;
+  kroki(sc, 30, (s, k) => { L.zbierz(s); if (k === 120) s.wejscie.naprzod = false; });
+  const o = odleglosc(b, g), vg = g.model.bodies[0].vel;
+  assert.ok(Math.hypot(vg.x, vg.y) > 50, 'gracz w ruchu');
+  assert.ok(Math.abs(-o.dz - 60) < 80, `pion za celem (dz ${o.dz.toFixed(0)})`);
+  assert.ok((L.traf.get(`${b.id}>${g.id}`) || 0) > 5, `trafienia w ruchu: ${L.traf.get(`${b.id}>${g.id}`)}`);
+});
+
+test('wrak (okręt przestał działać) przestaje strzelać i sterować, dryfuje z pędem', BEZ, async () => {
+  const { TRYB_AI } = await import('../src/okrety-szkielet/ai/mozg.js');
+  const sc = await scenaAi('atlas', []);
+  const L = await licznikOgnia();
+  const b = wrog(sc, 3500);
+  kroki(sc, 8, L.zbierz);
+  assert.ok((L.strzaly.get(b.id) || 0) > 0, 'strzela przed rozbiciem');
+  // rozbicie jak z `ocenRozbicie` (próg wraku) + pęd
+  b.dzialajacy = false; b.wrakPowod = 'test';
+  const c = b.model.bodies[0]; c.vel.x += 40; c.vel.y += 25;
+  const v0 = Math.hypot(c.vel.x, c.vel.y), x0 = c.pos.x, y0 = c.pos.y;
+  L.strzaly.clear();
+  kroki(sc, 10, L.zbierz);
+  assert.equal(L.strzaly.get(b.id) || 0, 0, 'wrak nie strzela');
+  assert.equal(b.ai.m.tryb, TRYB_AI.WRAK);
+  const v1 = Math.hypot(c.vel.x, c.vel.y);
+  // tylko tłumienie liniowe silnika belek (0,02/s → × 0,82 po 10 s, jak każde ciało); wygaszanie poligonu dałoby × 0,007
+  assert.ok(v1 > 0.95 * Math.exp(-0.02 * 10) * v0, `dryf z pędem (${v0.toFixed(1)} → ${v1.toFixed(1)} j/s)`);
+  assert.ok(Math.hypot(c.pos.x - x0, c.pos.y - y0) > 0.75 * v0 * 10, 'przesunął się');
+});
+
+test('determinizm: dwa przebiegi z tym samym ziarnem — ten sam wynik bit w bit (2 wrogów z AI, gracz w ruchu)', BEZ, async () => {
+  const bieg = async () => {
+    const sc = await scenaAi('atlas', []);
+    wrog(sc, 5000, 0, 'bellator'); wrog(sc, 5500, 200, 'iron-skull', 'piraci', 2000);
+    sc.wejscie.naprzod = true;
+    kroki(sc, 15, (s, k) => { if (k === 200) { s.wejscie.naprzod = false; s.wejscie.prawo = true; } });
+    return sc.okrety.map((ok) => { const b = ok.model.bodies[0]; return [b.pos.x, b.pos.y, b.pos.z, b.vel.x, ok.zerwLicz, ok.stan.licz.oderwane || 0, ok.ai ? ok.ai.m.celId : -2]; })
+      .concat([[sc.walka.licz.strzaly, sc.walka.licz.trafienia]]);
+  };
+  const a = await bieg(), b = await bieg();
+  assert.deepEqual(a, b);
+  assert.ok(a[a.length - 1][0] > 0, 'była walka');
+});
+
+test('usunięcie celu w trakcie walki i reset: mózg odpuszcza, strony i AI kukieł wg przełącznika', BEZ, async () => {
+  const { TRYB_AI } = await import('../src/okrety-szkielet/ai/mozg.js');
+  const sc = await scenaAi('atlas', ['bellator', 'frachtowiec', 'iron-skull']);
+  // gracz daleko (poza wykryciem): TN Bellator ↔ piracki Iron Skull
+  const g = sc.gracz, p = g.model.ramaM.o;
+  g.ustawPoze(p[0] - 40000, p[1], p[2], 0);
+  const tn = wrog(sc, -36000, 0, 'bellator', 'tn');
+  const pir = wrog(sc, -33000, 0, 'iron-skull', 'piraci');
+  assert.equal(tn.strona, 'tn'); assert.equal(pir.strona, 'piraci');
+  kroki(sc, 4);
+  assert.equal(pir.ai.m.celId, tn.id, 'pirat bije TN');
+  assert.equal(tn.ai.m.celId, pir.id, 'TN bije pirata');
+  assert.ok(sc.usunOkret(tn.id));
+  kroki(sc, 1);
+  assert.equal(pir.ai.m.celId, -1, 'cel usunięty — odpuszcza');
+  assert.equal(pir.ai.m.tryb, TRYB_AI.CZUWA);
+  assert.equal(pir.walka.ogien.reduce((a, v) => a + v, 0), 0, 'spust zwolniony');
+  // reset: kukły bez AI (przełącznik „bierne”), strony z modelu
+  sc.reset();
+  assert.deepEqual(sc.okrety.map((o) => o.strona), ['gracz', 'piraci', 'neutralny', 'piraci']);
+  assert.ok(sc.kukly.every((o) => !o.ai));
+  assert.equal(sc.ai.rozkaz('kukly', true), true);
+  assert.ok(sc.kukly.every((o) => o.ai && o.ai.wl));
+  sc.reset();
+  assert.ok(sc.kukly.every((o) => o.ai && o.ai.wl), 'kukły z AI po resecie');
+  sc.ai.rozkaz('wszystkie', false);
+  assert.ok(sc.kukly.every((o) => !o.ai.wl), 'F1: AI wył.');
+  assert.equal(sc.ai.rozkaz('strona', sc.kukly[1].id, 'tn'), true);
+  assert.equal(sc.kukly[1].strona, 'tn');
+  assert.equal(sc.ai.rozkaz('strona', sc.gracz.id, 'piraci'), false, 'gracza strona się nie zmienia');
+  assert.deepEqual(sc.ai.rozkaz('ustawienia', { celnosc: 'wysoka', agresja: 'zla' }), { celnosc: 'wysoka', agresja: 'srednia' });
+});
+
+test('gracz w skoku (duch): NPC go nie trafia i po pamięci odpuszcza, nie ściga w nieskończoność', BEZ, async () => {
+  const { utworzNapedSceny } = await import('../src/okrety-szkielet/naped/wpiecie.js');
+  const { AI_OKRETOW } = await import('../src/data/aiOkretow.js');
+  const { TRYB_AI } = await import('../src/okrety-szkielet/ai/mozg.js');
+  const sc = await scenaAi('atlas', []);
+  sc.naped = utworzNapedSceny(sc);
+  let duch = false;
+  const krokPrawdziwy = sc.naped.krok.bind(sc.naped);
+  sc.naped.krok = (...a) => { const w = krokPrawdziwy(...a); w.duch = duch; return w; };
+  const L = await licznikOgnia();
+  const b = wrog(sc, 3000), g = sc.gracz;
+  kroki(sc, 8, L.zbierz);
+  assert.equal(b.ai.m.celId, g.id);
+  assert.ok((L.traf.get(`${b.id}>${g.id}`) || 0) > 0, 'trafia przed skokiem');
+  duch = true; L.traf.clear();
+  kroki(sc, AI_OKRETOW.pamiec + 1.5, L.zbierz);
+  assert.equal(L.traf.get(`${b.id}>${g.id}`) || 0, 0, 'duch nie dostaje trafień');
+  assert.equal(b.ai.m.celId, -1, 'odpuścił po pamięci');
+  assert.equal(b.ai.m.tryb, TRYB_AI.CZUWA);
+  duch = false;
+  kroki(sc, 2);
+  assert.equal(b.ai.m.celId, g.id, 'po wyjściu ze skoku znów cel');
+});
+
+test('migawka: strona i stan AI do lustra (także okręt dodany w biegu)', BEZ, async () => {
+  const { zbierzKrok, zastosujKrok } = await import('../src/okrety-szkielet/migawka.js');
+  const sc = await scenaAi('atlas', ['bellator']);
+  const lu = await scenaAi('atlas', ['bellator'], { lustro: true });
+  const p = sc.gracz.model.ramaM.o, m = { x: p[0] + 4000, y: p[1], z: p[2], kurs: Math.PI, strona: 'piraci', ai: true };
+  sc.dodajOkret('iron-skull', m); lu.dodajOkret('iron-skull', m);
+  kroki(sc, 2);
+  zastosujKrok(lu, zbierzKrok(sc, 0));
+  assert.deepEqual(lu.okrety.map((o) => o.strona), ['gracz', 'piraci', 'piraci']);
+  const s = lu.okrety[2].aiStan, A = sc.okrety[2].ai;
+  assert.ok(s.wl && s.tryb === A.m.tryb && s.cel === sc.gracz.id && Math.abs(s.odl - A.m.odl) < 1e-6);
+  assert.ok(!lu.okrety[1].aiStan.wl, 'kukła bierna');
+});
+
+test('strona: miejsce przed dziobem, odczyt AI z lustra, linia HUD (czyste)', async () => {
+  const { miejscePrzedDziobem, liniaAi, stanOkretowAi, PRZELACZNIK_KUKIEL, PRZELACZNIK_CELNOSCI, PRZELACZNIK_AGRESJI } = await import('../src/gra/ai/stanAi.js');
+  const R = [0, -1, 0, 1, 0, 0, 0, 0, 1];      // dziób na +Y
+  const m = miejscePrzedDziobem(R, [100, 200, 5], 500, 4000, 0, 50);
+  assert.ok(Math.abs(m.x - 100) < 1e-9 && Math.abs(m.y - 4700) < 1e-9 && m.z === 55);
+  assert.ok(Math.abs(m.kurs + Math.PI / 2) < 1e-9, 'dziobem do gracza');
+  const ok = (id, strona, wl, cel) => ({ id, strona, d: { klucz: 'bellator' }, dzialajacy: true, aiStan: { wl, tryb: 3, cel, odl: 1800 }, model: { bodies: [{ pos: { x: 0, y: 0, z: 0 } }] } });
+  const fiz = { okrety: [ok(1, 'gracz', false, -1), ok(2, 'piraci', true, 1), ok(3, 'piraci', true, -1)] };
+  fiz.gracz = fiz.okrety[0];
+  assert.match(liniaAi(fiz), /wrogów 2 \(w walce 1\)/);
+  assert.equal(stanOkretowAi(fiz)[1].tryb, 'trzyma dystans');
+  for (const P of [PRZELACZNIK_KUKIEL, PRZELACZNIK_CELNOSCI, PRZELACZNIK_AGRESJI]) assert.ok(P.opcje.some((o) => o.wartosc === P.domyslna), P.id);
+});
