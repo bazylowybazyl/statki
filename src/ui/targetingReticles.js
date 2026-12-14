@@ -161,6 +161,10 @@ export function drawSingleTargetingReticle(drawCtx, x, y, radius, progress, base
   return ready;
 }
 
+// Ciemna obwódka pod kreskami pierścienia namiaru (czytelność na jasnym tle — 2026-12-14).
+const LOCK_RING_SHADE = 'rgba(0, 0, 0, 0.8)';
+const LOCK_RING_SHADE_PX = 2.4;
+
 // "Snap" po zlozeniu namiaru — echo rozchodzace sie na zewnatrz celownika.
 // Cel ZATWIERDZONY: wolno obracany pierscien kreskowany + kreski osiowe.
 export function drawTargetingLockRing(drawCtx, x, y, radius, color = '#ff4d5e', visualScale = 1) {
@@ -170,28 +174,38 @@ export function drawTargetingLockRing(drawCtx, x, y, radius, color = '#ff4d5e', 
   drawCtx.save();
   drawCtx.translate(x, y);
   drawCtx.scale(scale, scale);
-  drawCtx.strokeStyle = color;
-  drawCtx.shadowColor = color;
-  drawCtx.shadowBlur = 6;
-
+  // Czytelność na jasnym tle (tarcza Słońca, jasna strona planety — 2026-12-14): każda kreska ma pod sobą ciemną
+  // obwódkę (bez poświaty, szerszą o LOCK_RING_SHADE_PX); na czarnym niebie jej nie widać.
   drawCtx.save();
   drawCtx.rotate(-t * 1.1);
-  drawCtx.globalAlpha = 0.55;
-  drawCtx.lineWidth = 1;
   drawCtx.setLineDash([4, 10]);
   drawCtx.beginPath();
   drawCtx.arc(0, 0, r + 9, 0, Math.PI * 2);
+  drawCtx.globalAlpha = 0.55;
+  drawCtx.strokeStyle = LOCK_RING_SHADE;
+  drawCtx.lineWidth = 1 + LOCK_RING_SHADE_PX;
+  drawCtx.stroke();
+  drawCtx.strokeStyle = color;
+  drawCtx.shadowColor = color;
+  drawCtx.shadowBlur = 6;
+  drawCtx.lineWidth = 1;
   drawCtx.stroke();
   drawCtx.restore();
 
   drawCtx.setLineDash([]);
   drawCtx.globalAlpha = 0.8;
-  drawCtx.lineWidth = 1.4;
   drawCtx.beginPath();
   drawCtx.moveTo(0, -r - 5); drawCtx.lineTo(0, -r + 3);
   drawCtx.moveTo(0, r - 3); drawCtx.lineTo(0, r + 5);
   drawCtx.moveTo(-r - 5, 0); drawCtx.lineTo(-r + 3, 0);
   drawCtx.moveTo(r - 3, 0); drawCtx.lineTo(r + 5, 0);
+  drawCtx.strokeStyle = LOCK_RING_SHADE;
+  drawCtx.lineWidth = 1.4 + LOCK_RING_SHADE_PX;
+  drawCtx.stroke();
+  drawCtx.strokeStyle = color;
+  drawCtx.shadowColor = color;
+  drawCtx.shadowBlur = 6;
+  drawCtx.lineWidth = 1.4;
   drawCtx.stroke();
   drawCtx.restore();
 }

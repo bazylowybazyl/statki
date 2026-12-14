@@ -65,6 +65,10 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   w tym opensource repo są świetne pola asteroid” oraz „tam jest też bardzo fajne słońce — fajnie świeci z daleka
   i oślepia — w naszej grze słońce jest »do kitu«, stara wersja pod 2D.”
 
+- 2026-12-14, ZASIĘGI BRONI POD 3D (do zrzutu: cel przy ringu Ziemi w 5,6 km, pociski gasną w połowie drogi): „na pewno trzeba
+  też zwiększyć zasięgi broni pod 3D — obecnie na tym screenie strzelam do połowy odległości. Tempesty, Yamato, na pewno
+  jest potrzebny nowy balans.”
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -385,6 +389,23 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   GLSL → TSL z Worldsmith (MIT). Pas: w objętości lotu tylko pasmo gry i gruz (środek i głębia zostają tłem poza warstwą
   lotu, wyłączenia wokół olbrzymów w 3D), pył pasa liczony symetrycznie, wysokość i światło skały raz przy wczytaniu,
   luźniejsze progi przebudowy koszyków. Obie sesje podpinają przełączniki w grze po dociągnięciu `main`.
+- 2026-12-14: W `main` (`9e150d9e`) NOWE SŁOŃCE Z BLASKIEM (tarcza z pociemnieniem brzegowym, granulacja, korona,
+  protuberancje; blask w poście Core3D z sondą zasłonięcia — tylko przy `Core3D.jedenSwiat`, bez flagi WGSL postu jak
+  dotąd; przełączniki „Słońce: dawne / nowe” i „Blask Słońca: słaby / średni / mocny”; kod w części przetłumaczony z GLSL
+  na TSL z Worldsmith — nota w `docs/ZASLUGI.md`). Koszt z pomiaru sesji w jednym przebiegu przy 5120 × 1440: +0,36 ms GPU
+  ze Słońcem w kadrze z Ziemi (cel 0,3 — przyjęte, korona zostaje z 3 oktawami). Scalone drzewo: testy obszaru 144 / 144,
+  pełny zestaw 5822 testy — 10 znanych czerwonych; `/gra.html` na 5173: gotowa, 0 błędów, 0 pipeline'ów synchronicznych.
+  Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
+  przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
+  jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-14: ZASIĘGI BRONI (§ 1) → sesja kroku 3: mnożnik zasięgu w rdzeniu nowej gry (tabela `src/data/weapons.js` bez
+  zmian do wyboru stopnia: dziś Tempest Mk II 2250 j., Yamato L 3000 j., rakiety manewrujące 6000 j. — liczby z decyzji
+  10-07 pod kamerę z góry; kadr zablokowany w perspektywie sięga ~5000 j. w przód i ±8400 j. w bok), domyślnie działa ×2
+  i rakiety ×1,5 z prędkością pocisku rosnącą z zasięgiem, przełączniki w panelu F2 (zasięg dział, zasięg rakiet, prędkość
+  pocisków), pomiar trafień na 50% i 90% zasięgu. W `main` (`dd219560`) obrysy napisów interfejsu (czytelność na tle
+  Słońca). Krok 5 (gałąź `claude/wizardly-dhawan-1df973`): raport oddany, niezależny przegląd (agent na Opusie) w toku,
+  sesja dociąga `main`; AI ma brać zasięg z jednego miejsca rdzenia. Pas 3D: olbrzymy jako dwie płyty z przekrojem —
+  osobna runda po scaleniu pola (sesja opisze zakres). Sesja kroku 4: podpisy celownika i celu nakładają się — do poprawy.
 - 2026-12-14: PODZIAŁ PRACY NAD WARPEM (słowa użytkownika: „w innej sesji od warpa jeszcze pracują nad warpem w 3D”):
   WYGLĄD warpa w 3D powstaje w sesji „Nowy efekt warp izometryczny” / „Warp: lejek ze śladem — demo na silniku”; tutaj
   (krok 2) tylko mechanika napędu, a dzisiejszy kilwater w perspektywie to obraz tymczasowy — nie dopieszczać. Uwagi
