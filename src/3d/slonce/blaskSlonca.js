@@ -24,6 +24,7 @@ import {
   Fn, If, Loop, abs, atan, clamp, cos, dot, exp, float, floor, fract, length, log, max, min, mix, select, sin, smoothstep, sqrt,
   storage, texture, uint, uniform, vec2, vec3, vec4
 } from 'three/tsl';
+import { smugiWUber } from './smugiSlonca.js';
 
 const LUM = vec3(0.2126, 0.7152, 0.0722);
 
@@ -48,7 +49,9 @@ export function utworzBlaskSlonca() {
     bufor: attr,
     sondaRW: storage(attr, 'vec4', 1).setName('slonceSonda'),
     sondaRO: storage(attr, 'vec4', 1).toReadOnly().setName('slonceSondaOdczyt'),
-    kernel: null
+    kernel: null,
+    // smugi Słońca (smugiSlonca.js — `zbudujSmugiSlonca`) albo null
+    smugi: null
   };
 }
 
@@ -150,6 +153,11 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       const re = max(r.sub(R), 0.0).toVar();                 // od brzegu tarczy
       const sc = B.uBlaskKolor.xyz.toVar();
       const male = min(R, 0.05).toVar();
+      // SMUGI (smugiSlonca.js, tylko z `B.smugi`): N — widoczność promienia piksel → tarcza (ciemne kliny w poświacie),
+      // Rb — jasne snopy; bez smug w tym renderze (1, 0)
+      const smU = B.smugi ? smugiWUber(B, p, uvTex) : null;
+      const sm = smU ? smU.wynik : null;
+      const cien = sm ? mix(float(1.0), sm.x, B.smugi.uSila.y).toVar() : null;
       // poświata (veiling glare) — wzorzec, odległość od brzegu
       const x1 = re.div(male.mul(1.7).add(0.012));
       // liczona tylko tam, gdzie jej wyraz jest widoczny (re < 4: najszerszy człon 0,0065 · e^(−5) ≈ 4e−5)
@@ -159,6 +167,7 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
           .add(float(0.20).div(potega(re.div(male.mul(1.1).add(0.031)), 2.2).add(1.0)))
           .add(exp(re.div(-0.24)).mul(0.028)).add(exp(re.div(-0.80)).mul(0.0065)));
       });
+      if (cien) glare.mulAssign(cien);
       // gwiazda dyfrakcji (6 ramion) — gaśnie na dużej tarczy
       const ramiona = vec3(0.0).toVar();
       const gwiazda = float(1.0).sub(smoothstep(0.05, 0.3, R)).toVar();
@@ -187,6 +196,7 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
         promienie.assign(f2.mul(f2).mul(drobne).mul(exp(re.div(-0.085))).div(re.mul(30.0).add(1.0))
           .mul(smoothstep(0.0, male.mul(1.5).add(0.004), re)));
       });
+      if (cien) promienie.mulAssign(cien);
       const smuga = exp(abs(d.y).div(-0.0028)).mul(exp(abs(d.x).div(-0.42))).mul(0.020);
       // na dużej tarczy zasłona owija brzeg zamiast prać powierzchnię (wzorzec): na pikselach, na których tarczę WIDAĆ
       // (jasność sceny wobec jasności tarczy) zawsze, a na zasłaniających — tym mocniej, im więcej tarczy widać (vis²):
@@ -220,8 +230,16 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       });
       g.addAssign(sc.mul(gh).mul(rozrzut.mul(1.35)));
       // WELON (nasze): szeroka poświata rosnąca z rozmiarem kątowym — z bliska zalewa dużą część kadru
-      const welon = W0.mul(exp(re.negate().div(min(R, B.uBlaskSkala).mul(0.5).add(0.3))).mul(0.92).add(0.08)).mul(naTarczy);
+      const welon = W0.mul(exp(re.negate().div(min(R, B.uBlaskSkala).mul(0.5).add(0.3))).mul(0.92).add(0.08)).mul(naTarczy).toVar();
+      if (cien) welon.mulAssign(cien);
       sceneColor.rgb.addAssign(max(g.mul(S0).add(sc.mul(welon)).mul(vis), vec3(0.0)));
+      // jasne snopy smug: już z zasłonami (Rb), nie × widoczność; zanik od brzegu GEOMETRYCZNEJ tarczy, na tarczy słabiej
+      if (sm) {
+        const re0 = max(r0.sub(R0), 0.0);
+        const zanik = exp(re0.negate().div(R0.mul(0.6).add(0.3))).mul(mix(float(0.25), float(1.0), smoothstep(R0.mul(0.9), R0.mul(1.05), r0)));
+        sceneColor.rgb.addAssign(max(sc.mul(B.smugi.uSila.x.mul(sm.y).mul(zanik)), vec3(0.0)));
+        If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
+      }
     });
   });
 }

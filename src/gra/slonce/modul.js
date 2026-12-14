@@ -2,15 +2,15 @@
 // NOWA GRA — MODUŁ SŁOŃCA (nowe Słońce i blask — reguła `planety`, § „Nowa gra: Słońce i blask”). Kontrakt haków:
 // `src/gra/moduly.js`. Obraz liczy `DirectSun` / `SlonceNowe` (`src/3d/slonce/`) i Core3D — moduł to tylko klej:
 // PRZEŁĄCZNIKI W GRZE (panel F2, rejestr `ctx.przelaczniki`): „Słońce” (dawne / nowe) i „Blask Słońca” (słaby / średni /
-// mocny), oba na żywo — wpisy `WPISY_PRZELACZNIKOW_SLONCA`; wartość startowa (zapis gracza) działa od pierwszej klatki.
+// mocny) i „Smugi Słońca” (wyłączone / subtelne / mocne), wszystkie na żywo — wpisy `WPISY_PRZELACZNIKOW_SLONCA`; wartość startowa (zapis gracza) działa od pierwszej klatki.
 // Bez rejestru — wartości domyślne `SLONCE_DOMYSLNE`.
-// Hak narzędzi `window.__gra.slonce`: stan(), ustaw({ wariant, blask, bezBlasku }) — wariant i blask przez rejestr (jak
+// Hak narzędzi `window.__gra.slonce`: stan(), ustaw({ wariant, blask, smugi, bezBlasku }) — wariant, blask i smugi przez rejestr (jak
 // z panelu), `bezBlasku` tylko dla pomiarów (nie wybór gracza).
 // ============================================================
 import { SLONCE_STAN, ustawSlonce } from '../../3d/slonce/slonceWybory.js';
 import { WPISY_PRZELACZNIKOW_SLONCA } from './przelaczniki.js';
 
-const ID = { wariant: 'slonce', blask: 'slonceBlask' };
+const ID = { wariant: 'slonce', blask: 'slonceBlask', smugi: 'slonceSmugi' };
 
 export const modulSlonca = {
   nazwa: 'slonce',
@@ -28,14 +28,14 @@ export const modulSlonca = {
   hak() {
     const m = this;
     return {
-      stan: () => ({ wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask, bezBlasku: SLONCE_STAN.bezBlasku, przelaczniki: !!m.rejestr }),
+      stan: () => ({ wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask, smugi: SLONCE_STAN.smugi, bezBlasku: SLONCE_STAN.bezBlasku, przelaczniki: !!m.rejestr }),
       ustaw(o = {}) {
-        for (const k of ['wariant', 'blask']) {
+        for (const k of ['wariant', 'blask', 'smugi']) {
           if (o[k] === undefined) continue;
           if (m.rejestr?.ma?.(ID[k])) m.rejestr.ustaw(ID[k], o[k]); else ustawSlonce({ [k]: o[k] });
         }
         if (typeof o.bezBlasku === 'boolean') ustawSlonce({ bezBlasku: o.bezBlasku });
-        return { wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask, bezBlasku: SLONCE_STAN.bezBlasku };
+        return { wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask, smugi: SLONCE_STAN.smugi, bezBlasku: SLONCE_STAN.bezBlasku };
       }
     };
   }

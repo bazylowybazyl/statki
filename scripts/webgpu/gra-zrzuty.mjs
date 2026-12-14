@@ -1038,6 +1038,163 @@ try {
         await json(`${HAK}.reset()`); await czekaj(300);
         const st = await json(`${HAK}.stats()`);
         raport.sceny.slonce = { query: args.query || '', wyniki, koszt, pipelineSync: st.pipelineSync, bledy: st.bledy.length };
+      } else if (sc === 'smugi') {
+        // SMUGI SŁOŃCA („god rays”, reguła `planety`, „Nowa gra: Słońce i blask” — SMUGI; src/3d/slonce/smugiSlonca.js).
+        // Kadry (każdy w wariantach wyłączone / subtelne / mocne — przełącznik w grze „Smugi Słońca” przez hak `__gra.slonce`):
+        // 1 kamera wolna za rufą Atlasa w Słońce, okręt zasłania CZĘŚĆ tarczy; 2 okręt zasłania całą tarczę; 3 okręt obok
+        // tarczy; 4 wschód zza limbu Ziemi; 5 Słońce tuż za krawędzią kadru; 6 przez ring Ziemi. Skala układu z `--query
+        // orbity=N`. Potem seria 8 klatek przy powolnym obrocie kamery (różnica sąsiednich klatek ze smugami i bez —
+        // migotanie), pipeline'y synchroniczne po przełączeniach, koszt GPU wył. / wł. na zmianę na tej samej stronie
+        // (`--smugiRundy N`, `--smugiTylkoKoszt 1` — bez zrzutów, `--smugiBezKosztu 1`).
+        const slonce = (o) => json(`${HAK}.slonce.ustaw(${JSON.stringify(o)})`);
+        const pref = `30-smugi-x${(args.query || '').match(/orbity=(\d+)/)?.[1] || 1}`;
+        const POZ = ['wylaczone', 'subtelne', 'mocne'];
+        await json(`${HAK}.reset()`); await czekaj(300);
+        await json(`${HAK}.ustaw({ pauza: true })`);
+        await slonce({ wariant: 'nowe', blask: 'sredni', smugi: 'mocne' });
+        const kule = await json(`${HAK}.kule()`), S = kule.find((k) => k.id === 'sun');
+        const ziemiaRing = await json(`(async () => { const L = (await import('/src/3d/haloRing/haloRingLayout.js')).computeHaloRingLayout(window.planets.find((p) => p.id === 'earth')); return { inner: L.innerRadius, outer: L.outerRadius }; })()`);
+        const doSlonca = (k) => { const dx = S.x - k.x, dy = -(S.y - k.y), l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+        const azNa = (d) => Math.atan2(-d[0], d[1]) * 180 / Math.PI;
+        const oko = (zoom) => H / (2 * zoom * Math.tan(25 * Math.PI / 180));
+        const stanSlonca = () => json(`(() => { const C = ${HAK}.wnetrze.Core3D; return { ...C.slonceStats, smugi: { ...C.smugiStats }, kat: C.slonceNowe?.kat ?? 0 }; })()`);
+        const wyniki = { kadry: {} };
+        const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z), bok = [-d[1], d[0]];
+        const yaw = Math.atan2(d[1], d[0]);
+        const odl = ziemiaRing.outer + z.atm + 6000 + 1.3 * oko(0.05);
+        const zestaw = async (nazwa, ustawKadr) => {
+          const w = {};
+          for (const p of POZ) {
+            await slonce({ smugi: p });
+            await ustawKadr(); await czekaj(500);
+            await zrzut(`${pref}-${nazwa}-${p}`);
+            w[p] = await stanSlonca();
+          }
+          wyniki.kadry[nazwa] = w;
+          const q = w.mocne;
+          console.log(`smugi ${nazwa}: R ${q.R.toFixed(3)}, kąt ${(q.kat * 180 / Math.PI).toFixed(2)}°, jasne ${q.smugi.jasne.toFixed(2)}, ciemne ${q.smugi.ciemne.toFixed(2)}, Λ ${q.smugi.zasieg.toFixed(2)}`);
+        };
+        // kamera za rufą: okręt w stronę Słońca od Ziemi, kurs na Słońce, cel kamery przesunięty o `bokPx` px CSS w bok
+        await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
+        const kameraRufa = (zoom, bokPx = 0, daz = 0, kat = 89.5) => json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azNa(d) + daz).toFixed(4)}, kat: ${kat}, zoom: ${zoom}, przes: [${bok[0] * bokPx / zoom}, ${bok[1] * bokPx / zoom}, 0] })`);
+        // zoom, przy którym rzut okrętu (promień kuli w px) ma `ile` promieni tarczy
+        const zoomDla = async (ile) => {
+          let zm = 0.5;
+          for (let i = 0; i < 3; i++) {
+            await kameraRufa(zm); await czekaj(250);
+            const rg = await json(`${HAK}.rzutGracza()`), st = await stanSlonca();
+            const Rpx = st.R * H / 2;
+            if (!rg || !(Rpx > 0)) break;
+            zm = Math.min(40, Math.max(0.02, zm * ile * Rpx / rg.r));
+          }
+          return zm;
+        };
+        let zCz = 0.5, zCa = 1;
+        if (!args.smugiTylkoKoszt) {
+          zCz = await zoomDla(1.4);
+          zCa = await zoomDla(4.5);
+          const st0 = await stanSlonca();
+          const Rpx = st0.R * H / 2;
+          wyniki.zoom = { czesc: zCz, cala: zCa, Rpx };
+          console.log(`smugi: promień tarczy ${Rpx.toFixed(1)} px, zoom część ${zCz.toFixed(3)}, cała ${zCa.toFixed(3)}`);
+          // 1) część tarczy: okręt przesunięty o ~0,8 promienia tarczy w bok
+          await zestaw('1-czesc', () => kameraRufa(zCz, Rpx * 0.8));
+          // 2) cała tarcza
+          await zestaw('2-cala', () => kameraRufa(zCa, 0));
+          // 3) okręt obok tarczy
+          await zestaw('3-obok', () => kameraRufa(zCz, Rpx * 3.2));
+          // 4) wschód zza limbu Ziemi: gracz po stronie nocnej, tarcza wychodzi zza krawędzi (dwa kroki)
+          {
+            const za = ziemiaRing.outer + 9000;
+            for (const [n, f] of [['4-wschod-a', 0.97], ['4-wschod-b', 1.03]]) {
+              await zestaw(n, async () => {
+                await json(`${HAK}.ustawGracza('earth', ${-d[0] * za + bok[0] * z.R * f}, ${-d[1] * za + bok[1] * z.R * f}, 7000, ${yaw})`);
+                await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 88, zoom: 0.06, przes: [0, 0, 0] })`);
+              });
+            }
+            await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
+          }
+          // 5) Słońce tuż za krawędzią kadru (z lewej): obrót o pół FOV w poziomie + promień kątowy tarczy · 1,2
+          {
+            const kat = (await stanSlonca()).kat;
+            const hfov = Math.atan(Math.tan(25 * Math.PI / 180) * W / H) * 180 / Math.PI;
+            await zestaw('5-za-krawedzia', () => kameraRufa(zCz, 0, -(hfov + kat * 180 / Math.PI * 1.2)));
+          }
+          // 6) przez ring Ziemi (jak scena slonce, „za ringiem”)
+          {
+            const za = ziemiaRing.outer + 6000, b = (ziemiaRing.inner + z.R) * 0.5 + 0.5 * (ziemiaRing.inner - z.R) * 0.5;
+            await zestaw('6-ring', async () => {
+              await json(`${HAK}.ustawGracza('earth', ${-d[0] * za + bok[0] * b}, ${-d[1] * za + bok[1] * b}, 0, ${yaw})`);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89.5, zoom: 0.05, przes: [0, 0, 0] })`);
+            });
+            await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
+          }
+          // 7) STABILNOŚĆ: 8 klatek przy powolnym obrocie kamery (0,03° na klatkę) — średnia różnica sąsiednich klatek
+          //    (0–255 na kanał) w okolicy tarczy ze smugami mocnymi i bez; zrzuty serii mocnej
+          {
+            const seria = {};
+            for (const p of ['wylaczone', 'mocne']) {
+              await slonce({ smugi: p });
+              await kameraRufa(zCz, Rpx * 0.8); await czekaj(400);
+              const pliki = [];
+              for (let i = 0; i < 8; i++) {
+                await kameraRufa(zCz, Rpx * 0.8, i * 0.03); await klatki(2);
+                const n = `${pref}-obrot-${p}-${i}`; await zrzut(n); pliki.push(n);
+              }
+              const rozn = [];
+              for (let i = 1; i < pliki.length; i++) {
+                const a = readPng(join(out, `${pliki[i - 1]}.png`)), b = readPng(join(out, `${pliki[i]}.png`));
+                let s = 0, n = 0;
+                for (let k = 0; k < a.data.length; k += 4) { s += Math.abs(a.data[k] - b.data[k]) + Math.abs(a.data[k + 1] - b.data[k + 1]) + Math.abs(a.data[k + 2] - b.data[k + 2]); n += 3; }
+                rozn.push(+(s / n).toFixed(3));
+              }
+              seria[p] = rozn;
+            }
+            wyniki.obrot = seria;
+            console.log(`smugi obrót (średnia różnica sąsiednich klatek): bez ${seria.wylaczone.join(' ')} | mocne ${seria.mocne.join(' ')}`);
+          }
+        }
+        // 8) PRZEŁĄCZENIA bez kompilacji w klatce
+        {
+          await slonce({ smugi: 'mocne' }); await kameraRufa(zCz, 0); await czekaj(400);
+          const s0 = (await json(`${HAK}.stats()`)).pipelineSync;
+          const po = [];
+          for (const k of [{ smugi: 'wylaczone' }, { smugi: 'subtelne' }, { smugi: 'mocne' }, { wariant: 'dawne' }, { wariant: 'nowe' }, { blask: 'mocny' }, { blask: 'sredni' }]) {
+            await slonce(k); await czekaj(300); po.push({ ...k, pipelineSync: (await json(`${HAK}.stats()`)).pipelineSync - s0 });
+          }
+          wyniki.przelaczenia = po;
+          const n = po[po.length - 1].pipelineSync;
+          console.log(`smugi przełączenia: pipeline'y synchroniczne +${n}`);
+          if (n > 0) { console.log(`PRZEŁĄCZENIA: ${JSON.stringify((await json(`${HAK}.stats()`)).pipelineSyncNazwy)}`); kod = 1; }
+        }
+        // 9) KOSZT: wyłączone / mocne na zmianę w tym samym kadrze (Słońce w kadrze z okrętem), nowe próbki zegara GPU
+        if (!args.smugiBezKosztu) {
+          const kwart = (a) => { const v = a.slice().sort((x, y) => x - y), q = (f) => v[Math.min(v.length - 1, Math.floor(f * v.length))]; return { med: +q(0.5).toFixed(3), q1: +q(0.25).toFixed(3), q3: +q(0.75).toFixed(3), n: v.length }; };
+          const koszt = {};
+          for (const [nazwa, ustaw] of [['wKadrze', () => kameraRufa(zCz, 0)], ['pozaKadrem', () => kameraRufa(zCz, 0, 180)]]) {
+            await ustaw(); await czekaj(500);
+            const g = { wylaczone: [], mocne: [] }, gc = { wylaczone: [], mocne: [] };
+            for (let k = 0; k < (Number(args.smugiRundy) || 6); k++) for (const p of ['wylaczone', 'mocne']) {
+              await slonce({ smugi: p }); await czekaj(250);
+              for (let i = 0; i < 5; i++) {
+                const n0 = await json(`${HAK}.wnetrze.Core3D.gpuFrameSamples`);
+                const t0 = Date.now();
+                while (Date.now() - t0 < 4000 && (await json(`${HAK}.wnetrze.Core3D.gpuFrameSamples`)) === n0) await klatki(2);
+                const s = await json(`${HAK}.stats()`); g[p].push(s.klatka.gpuMs);
+                gc[p].push(await json(`${HAK}.wnetrze.Core3D.gpuComputeMs`));
+              }
+            }
+            koszt[nazwa] = { wylaczone: { gpu: kwart(g.wylaczone), compute: kwart(gc.wylaczone) }, mocne: { gpu: kwart(g.mocne), compute: kwart(gc.mocne) } };
+            console.log(`smugi koszt ${nazwa} (GPU ms klatki, mediana [kwartyle]; compute): wył. ${koszt[nazwa].wylaczone.gpu.med} [${koszt[nazwa].wylaczone.gpu.q1}–${koszt[nazwa].wylaczone.gpu.q3}] (${koszt[nazwa].wylaczone.compute.med}), mocne ${koszt[nazwa].mocne.gpu.med} [${koszt[nazwa].mocne.gpu.q1}–${koszt[nazwa].mocne.gpu.q3}] (${koszt[nazwa].mocne.compute.med})`);
+          }
+          wyniki.koszt = koszt;
+        }
+        await slonce({ wariant: 'nowe', blask: 'sredni', smugi: 'mocne' });
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`);
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        await json(`${HAK}.reset()`); await czekaj(300);
+        const st = await json(`${HAK}.stats()`);
+        raport.sceny.smugi = { query: args.query || '', wyniki, pipelineSync: st.pipelineSync, bledy: st.bledy.length };
       } else if (sc === 'atmosfera') {
         // ATMOSFERA PLANET (jeden świat, JEDNA KAMERA 3D — perspektywa; decyzja użytkownika 12-13: kamera ortho znika z gry):
         // Ziemia z daleka, limb po stronie dnia, terminator na limbie i na tarczy, okręt na tle tarczy i za limbem, kamera

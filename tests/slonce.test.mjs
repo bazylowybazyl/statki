@@ -130,15 +130,16 @@ test('wygląd tarczy (wzorzec starAppearance): najmniejszy promień w px, energi
 
 test('przełączniki: wybory w jednym miejscu, wpisy rejestru (na żywo), ustawSlonce', () => {
   const ids = WPISY_PRZELACZNIKOW_SLONCA.map((w) => w.id);
-  assert.deepEqual(ids, ['slonce', 'slonceBlask']);
+  assert.deepEqual(ids, ['slonce', 'slonceBlask', 'slonceSmugi']);
   for (const w of WPISY_PRZELACZNIKOW_SLONCA) {
     assert.equal(w.tryb, 'naZywo');
     assert.ok(w.opcje.length >= 2 && w.opcje.some((o) => o.wartosc === w.domyslna));
   }
-  assert.deepEqual(W.ustawSlonce({ wariant: 'dawne', blask: 'mocny' }), { wariant: 'dawne', blask: 'mocny' });
+  assert.deepEqual(W.ustawSlonce({ wariant: 'dawne', blask: 'mocny', smugi: 'subtelne' }), { wariant: 'dawne', blask: 'mocny', smugi: 'subtelne' });
   WPISY_PRZELACZNIKOW_SLONCA[0].przyZmianie('nowe');
   WPISY_PRZELACZNIKOW_SLONCA[1].przyZmianie('slaby');
-  assert.deepEqual(W.ustawSlonce({ wariant: 'zle', blask: 'zle' }), { wariant: 'nowe', blask: 'slaby' }, 'wartości spoza list pomijane');
+  WPISY_PRZELACZNIKOW_SLONCA[2].przyZmianie('wylaczone');
+  assert.deepEqual(W.ustawSlonce({ wariant: 'zle', blask: 'zle', smugi: 'zle' }), { wariant: 'nowe', blask: 'slaby', smugi: 'wylaczone' }, 'wartości spoza list pomijane');
   W.ustawSlonce(W.SLONCE_DOMYSLNE);
 });
 
@@ -221,13 +222,14 @@ test('moduł Słońca: rejestruje oba przełączniki w rejestrze gry (na żywo),
   const R = utworzRejestr({ magazyn });
   W.ustawSlonce(W.SLONCE_DOMYSLNE);
   await modulSlonca.start({ przelaczniki: R });
-  assert.ok(R.ma('slonce') && R.ma('slonceBlask'));
+  assert.ok(R.ma('slonce') && R.ma('slonceBlask') && R.ma('slonceSmugi'));
   assert.equal(W.SLONCE_STAN.blask, 'mocny', 'zapisany wybór działa od startu');
   R.ustaw('slonce', 'dawne');
   assert.equal(W.SLONCE_STAN.wariant, 'dawne', 'na żywo');
   const h = modulSlonca.hak();
-  assert.deepEqual(h.ustaw({ wariant: 'nowe', blask: 'slaby', bezBlasku: true }), { wariant: 'nowe', blask: 'slaby', bezBlasku: true });
+  assert.deepEqual(h.ustaw({ wariant: 'nowe', blask: 'slaby', smugi: 'subtelne', bezBlasku: true }), { wariant: 'nowe', blask: 'slaby', smugi: 'subtelne', bezBlasku: true });
   assert.equal(R.wartosc('slonceBlask'), 'slaby', 'hak narzędzi idzie przez rejestr');
+  assert.equal(R.wartosc('slonceSmugi'), 'subtelne');
   h.ustaw({ bezBlasku: false });
   W.ustawSlonce(W.SLONCE_DOMYSLNE);
 });

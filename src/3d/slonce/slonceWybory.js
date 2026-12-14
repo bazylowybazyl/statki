@@ -10,26 +10,29 @@
 // WYBORY DO OCENY UŻYTKOWNIKA (przełącznik w grze — wpisy rejestru `src/gra/slonce/przelaczniki.js`; rejestr
 // `ctx.przelaczniki` jeszcze nie w `main`, narzędzie zrzutów przełącza przez `ustawSlonce` z tego modułu):
 //   wariant: 'dawne' | 'nowe'  — dawna kula z pierścieniem korony (gra 2D) albo nowa tarcza + korona + blask;
-//   blask:   'slaby' | 'sredni' | 'mocny' — siła blasku w poście (tylko Słońce nowe).
+//   blask:   'slaby' | 'sredni' | 'mocny' — siła blasku w poście (tylko Słońce nowe);
+//   smugi:   'wylaczone' | 'subtelne' | 'mocne' — smugi Słońca („god rays”, `smugiSlonca.js`; tylko Słońce nowe).
 // Zmiana działa od razu (stan czytają co klatkę `DirectSun` i Core3D).
 // ============================================================
 
 export const SLONCE_WARIANTY = Object.freeze(['dawne', 'nowe']);
 export const SLONCE_BLASKI = Object.freeze(['slaby', 'sredni', 'mocny']);
+export const SLONCE_SMUGI = Object.freeze(['wylaczone', 'subtelne', 'mocne']);
 
-/** Domyślne: nowe Słońce, blask średni. */
-export const SLONCE_DOMYSLNE = Object.freeze({ wariant: 'nowe', blask: 'sredni' });
+/** Domyślne: nowe Słońce, blask średni, smugi mocne. */
+export const SLONCE_DOMYSLNE = Object.freeze({ wariant: 'nowe', blask: 'sredni', smugi: 'mocne' });
 
 /** Stan wyborów (jeden obiekt modułu — strona i narzędzia piszą przez `ustawSlonce`). */
 // `bezBlasku` — tylko narzędzia (pomiar „nowe bez blasku”), nie wybór gracza.
-export const SLONCE_STAN = { wariant: SLONCE_DOMYSLNE.wariant, blask: SLONCE_DOMYSLNE.blask, bezBlasku: false, wersja: 0 };
+export const SLONCE_STAN = { wariant: SLONCE_DOMYSLNE.wariant, blask: SLONCE_DOMYSLNE.blask, smugi: SLONCE_DOMYSLNE.smugi, bezBlasku: false, wersja: 0 };
 
 /** Zmiana wyborów (pola spoza list — pomijane). Zwraca kopię stanu. */
 export function ustawSlonce(o = {}) {
   if (o && SLONCE_WARIANTY.includes(o.wariant) && o.wariant !== SLONCE_STAN.wariant) { SLONCE_STAN.wariant = o.wariant; SLONCE_STAN.wersja++; }
   if (o && SLONCE_BLASKI.includes(o.blask) && o.blask !== SLONCE_STAN.blask) { SLONCE_STAN.blask = o.blask; SLONCE_STAN.wersja++; }
+  if (o && SLONCE_SMUGI.includes(o.smugi) && o.smugi !== SLONCE_STAN.smugi) { SLONCE_STAN.smugi = o.smugi; SLONCE_STAN.wersja++; }
   if (o && typeof o.bezBlasku === 'boolean') SLONCE_STAN.bezBlasku = o.bezBlasku;
-  return { wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask };
+  return { wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask, smugi: SLONCE_STAN.smugi };
 }
 
 /** Mnożniki siły blasku poziomów (blask, welon). */
@@ -146,4 +149,46 @@ export function rzutTarczy(px, py, pz, kat, th, aspekt, out = { x: 0, y: 0, R: 0
   const l = Math.max(rn, 0);                       // najbliższy punkt brzegu (środek kadru, gdy oś w tarczy)
   out.kraw = krawedzBlasku(ux * l, uy * l, 0, aspekt);
   return out;
+}
+
+/**
+ * SMUGI SŁOŃCA („god rays”, `smugiSlonca.js`): siła jasnych snopów i ciemnych klinów na poziom przełącznika.
+ * `jasne` — [HDR] snop przy brzegu tarczy (× barwa Słońca), `ciemne` — 0–1, ile poświaty blasku gasi zasłonięty promień.
+ */
+export const POZIOMY_SMUG = Object.freeze({
+  wylaczone: Object.freeze({ jasne: 0, ciemne: 0 }),
+  subtelne: Object.freeze({ jasne: 0.35, ciemne: 0.65 }),
+  mocne: Object.freeze({ jasne: 0.9, ciemne: 0.92 })
+});
+
+/** Nastawy smug (liczby dobrane na zrzutach — `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`). */
+export const SMUGI_TUNE = Object.freeze({
+  skala: 0.5,                 // rozdzielczość maski i rozmycia wobec bufora sceny
+  rozmiarOd: 0.55, rozmiarDo: 1.3,   // [pół wysokości kadru] promień rzutu tarczy, przy którym smugi gasną (tarcza zalewa kadr)
+  zasiegMin: 1.5, zasiegMax: 7.0     // [ln] zakres rozmycia w skali logarytmicznej odległości (Λ)
+});
+
+/**
+ * SIŁA SMUG — czysta: poziom przełącznika, promień rzutu tarczy `R` [pół wysokości kadru], wygaszenie za kadrem `kraw`
+ * (jak blask). Duża tarcza zalewająca kadr — gaśnie płynnie. Zwraca out { jasne, ciemne }.
+ */
+export function silaSmug(poziom, R, kraw = 1, out = { jasne: 0, ciemne: 0 }) {
+  const P = POZIOMY_SMUG[poziom] || POZIOMY_SMUG.wylaczone;
+  const T = SMUGI_TUNE;
+  const k = nasyc(Number(kraw) || 0) * (1 - smooth(T.rozmiarOd, T.rozmiarDo, Math.max(0, Number(R) || 0)));
+  out.jasne = P.jasne * k;
+  out.ciemne = P.ciemne * k;
+  return out;
+}
+
+/**
+ * Zasięg rozmycia smug Λ [ln odległości]: rozmycie bierze próbki w odległościach od środka tarczy D · e^(−t), t ∈ [0, Λ)
+ * — Λ tak, żeby promień z najdalszego rogu kadru sięgał tarczy (`x, y` — środek rzutu, `R` — promień, `aspekt`).
+ */
+export function zasiegSmug(x, y, R, aspekt) {
+  const T = SMUGI_TUNE;
+  const dx = Math.abs(x) + aspekt, dy = Math.abs(y) + 1;
+  const dmax = Math.sqrt(dx * dx + dy * dy);
+  const l = Math.log(Math.max(dmax, 1e-6) / Math.max(R, 1e-6)) + 0.25;
+  return Math.min(T.zasiegMax, Math.max(T.zasiegMin, l));
 }
