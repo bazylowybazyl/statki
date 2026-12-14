@@ -57,7 +57,9 @@ paths:
   z prędkości okrętu z sufitem, pudło z prędkości, gęstość przy zoomie, widoczność z napędu, wpisy przełączników, moduł
   tylko w nowej grze, WGSL w Node); gra: `node scripts/webgpu/gra-zrzuty.mjs --sceny pyl --out .tmp/pyl-3d
   [--rozm 5120x1440]` — pary zrzutów z pyłem i bez (`*-para.png`), piksele zmienione między klatkami lotu, obrót
-  wolnej kamery (smuga 0), skok, koszt; liczby w `raport.sceny.pyl`.
+  wolnej kamery (smuga 0), skok, koszt; liczby w `raport.sceny.pyl` (`--pylTylko koszt` — sam pomiar kosztu, 40 próbek).
+  Pomiary z dnia wpięcia (piksele ruchu z pyłem i bez, drobiny w kadrze, koszt GPU poniżej szumu pomiaru):
+  `docs/nowa-gra/PYL-3d-2026-12-14.md`. Pomiar ruchu rób z dala od pasa i skał bliskich Ziemi (tło ma tam własny gaz).
 
 ## Pył kosmiczny — wrażenie lotu (2026-10-05, `src/3d/dust/`) — pył starej gry (warstwy paralaksy), dema i wzory
 
