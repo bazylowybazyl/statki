@@ -51,3 +51,18 @@ pipeline'ów synchronicznych.
 `.tmp/kadr-1600/30-kadr-*.png`, `.tmp/kadr-32x9/30-kadr-*.png` (katalog `.tmp/` poza repozytorium — przebieg do powtórzenia
 tym samym poleceniem): 1 — stała, wróg poza kadrem (grot), 2 — sama oddala, 2b — cel 65 tys. j. z namiarem (granica,
 pochylenie, grot), 3 — po walce, 4 — kółko w walce, 5 — ładowanie skoku.
+
+## Runda 2 (przegląd niezależny, 2026-12-14)
+
+Ciągłość środka kadru przy przejściu celu przez granicę oddalenia (czysta geometria, Atlas 1704 j., kokpit, granica 10%;
+skrypt pomiaru jak test `granica oddalenia: środek kadru bez skoku…`):
+
+| kadr | kierunek | granica | środek kadru od gracza | największy skok środka na 25 j. ruchu celu |
+|---|---|---|---|---|
+| 1920 × 1080 | wschód | ~24,6 tys. j. | 728 px (cel 20 tys.) → 709 (26 tys.) → 649 (32 tys.) | 0,36 px (przed poprawką: 728 → 437 px na 100 j.) |
+| 5120 × 1440 | wschód | ~49,8 tys. j. | 1944 → 1920 (51 tys.) → 1787 (60 tys.) | 0,48 px (przed: 1944 → 1166) |
+| 1920 × 1080 | północ | ~21 tys. j. | 205 → 219 → 219 | 0,10 px |
+
+Cel krążący 23,5 ± 0,8 tys. j. na wschodzie (1920 × 1080): środek stoi (728 px; przed poprawką 441–694 px w rytmie celu); przy
+samej granicy (25 ± 0,8 tys. j.) 711–728 px. Granica na wschodzie ~24,6 tys. j. (było ~23,3) — przesunięcie środka jest teraz
+przycinane, nie odrzucane.

@@ -10,14 +10,16 @@
 // na zewnątrz, z opóźnieniem i wolno do środka, granica oddalenia (Atlas czytelny), przesunięcie środka kadru przez rig
 // (`biasX / biasY` — `src/game/cameraRig.js`), w skoku i hipercruisie gaśnie (kamera napędu ma pierwszeństwo).
 //
-// Dwie części:
+// Trzy części:
+//  - `wybierzCeleKadru(sel, wej, we)` — CELE: namiar T, wrogowie z AI w zasięgu (histereza, odwrót), grupa, najwyżej 4.
 //  - `dopasujKadr(we, wy)` — GEOMETRIA: najbliższy zoom (≤ zoom gracza, ≥ granica) i przesunięcie środka kadru, przy których
 //    wszystkie punkty (kule: pozycja względem gracza + promień) mieszczą się w bezpiecznym prostokącie kadru i nie wchodzą
 //    w strefy UI (kokpit, panele). Perspektywa pozy zablokowanej (az 0, pochylenie `tiltDeg` od pionu, FOV pionowy) — ten
 //    sam rzut co `src/gra/kamera.js`. Gdy nie mieści się nawet na granicy — punkty (poza graczem) ściągane wspólną skalą
 //    ku graczowi (`skala` < 1): kadr pochyla się ku celom, cel za granicą zostaje poza kadrem z grotem.
 //  - `krokKadruBitwy(st, we)` — RUCH: sprężyny krytyczne (bez przeregulowania), histereza celu zoomu, opóźnienie powrotu,
-//    kółko gracza (`zlozKadrBitwy`), wolna kamera (zamrożenie), blokada skoku.
+//    kółko w walce (`kolkoKadru` — człon za ręką do końca walki, potem powrót do zoomu sprzed walki), wolna kamera
+//    (zamrożenie), blokada napędu (`skladanieWBlokadzie` — człon w zoomie gracza na czas skoku).
 // Wynik czyta `krokKamery` (`k.bitwa`): `log` (człon zoomu), `a` / `b` (przesunięcie środka kadru w bazie pozy — prawo /
 // góra, j. świata), `w` (obecność 0–1: wyprzedzenie lotu riga gaśnie × (1 − w)).
 // ============================================================
