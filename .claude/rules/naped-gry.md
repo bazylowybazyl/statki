@@ -108,6 +108,30 @@ paths:
 - MIGAWKA AUTOMATU: `NapedGracza.migawka()` zwraca JEDEN trwały obiekt pisany w miejscu (podobiekty pól opcjonalnych
   niewyliczalne — `postMessage` ich nie niesie); trasa podróży — tablica przeliczana tylko przy nowej trasie.
 
+## Podgląd skali układu `?orbity=N` (2026-12-14 — użytkownik: „Tak, zrób podgląd”; wartość wybiera on w locie)
+
+- JEDNO MIEJSCE SKALI: `src/gra/mapaUkladu.js` (`skalaOrbitZAdresu`, `zbudujUklad(seed, { orbity })`) — jednostka AU mapy
+  × N: odległości planet od Słońca, promienie i szerokości pól pasa (pas liczy się z `auInWorldUnits`) × N; rozmiary
+  planet, ringów i Słońca, księżyce przy planetach, start przy ringu Ziemi i kukły — bez zmian. N z [1, 20]; brak
+  parametru = układ bit w bit (test). Wynik `uklad.skalaOrbit`.
+- NAPĘD (rdzeń): skala idzie rozkazem `kule(lista, pas, { skala })` → `NapedGracza.ustawSkale(N)`: plan skoku
+  `tuneSkokuSkali` (człon drogi / N, krótki odcinek i granice prędkości × N — skok N razy dłuższy trwa tyle samo), skok
+  kursem × N, hipercruise RĘCZNY (O) × N (prędkość, przyspieszenie, hamowanie). Odcinki hipercruise'u TRAVEL TO są
+  < `minWarp` (objazd ciała — długość z rozmiaru ciał) i lecą prędkością z tabeli (`_hcSkala(1)`); inaczej objazd Ziemi
+  skracał podróż o ~10 s. Tabela `driveModes.js` zostaje źródłem prędkości.
+- WYJŚCIE ZE SKOKU w punkcie przy każdej prędkości: droga rampy liczona tak, jak przejdzie ją okręt krokami (`_drogaRampy` —
+  rampa prowadzi prędkością z końca kroku, Euler gubi (v₀ − vWyjścia) · dt / 2: ×1 ~1 tys. j., ×10 ~10 tys. j.); prędkość
+  kroku zostaje z końca — ślizg startuje dokładnie z vWyjścia. Dolot w mini-symulacji: ~1 j. od punktu w ×1, ×5, ×10.
+- KAMERA: `farMax` w obiekcie kamery (`utworzKamere(W, H, { farMax })`, `start.js`: `KAMERA_GRY.farMax` × N).
+- CEL „Pas asteroid”: tylko szczyty pól o gęstości > 0 (skan szczytów sięga marginesu przed wewnętrzną krawędzią pasa).
+- PAS przy AU × N: gęstość skał na j² bez zmian (pola mają stały rozmiar w świecie, jest ich N² razy więcej), szczytów
+  pól ×5 — 1329, ×10 — 5379 (×1 — 51), `familyPeaks` + `precompute` w Node: ×1 1,6 s, ×5 6,6 s, ×10 12 s (ekran
+  ładowania).
+- Sprawdzenie: `node --test tests/napedGry.test.mjs` (mapa × N, czas Ziemia → Mars ×5 / ×10 w ±12% ×1, skok punktowy
+  × 10 w czasie ×1); gra: `node scripts/webgpu/gra-zrzuty.mjs --query orbity=10 --sceny start,zoom,wenus,lot,pas,drganie
+  --seriaSkoku 1` (scena `wenus` — kadr spod Wenus na Ziemię i Marsa, tarcze w stopniach i pikselach w raporcie;
+  `--seriaSkoku` — zrzuty przylotu co 2 s skoku ostatniego odcinka, kamera za okrętem wzdłuż kursu).
+
 ## Co nie działa (do decyzji / następnych kroków)
 
 - Hipercruise w kamerze 3D: żar dysz, kop i oddalenie, opływ DIST (na pustym tle subtelny) — bez smug gwiazd i bez strug
