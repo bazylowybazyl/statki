@@ -217,6 +217,7 @@ export const modulWalki = {
       klatki: () => ({ n: S.klatki.n, srMs: S.klatki.n ? +(S.klatki.suma / S.klatki.n).toFixed(2) : 0, maxMs: +S.klatki.max.toFixed(2) }),
       zerujKlatki() { S.klatki.n = 0; S.klatki.suma = 0; S.klatki.max = 0; S.klatki.ost = 0; return true; },
       stats: () => ({ obraz: { ...S.obraz?.stat }, wieze3D: { ...S.obraz?.wieze.stat }, rdzen: { ...ctx.fiz.walka?.licz }, pociski: ctx.fiz.walka?.n ?? 0,
+        fx: S.obraz?.fxStats() ?? null, nastawy: { ...S.nastawy },
         pulaPlyt: { ...ctx.okr3d.zasoby.licz } })
     };
   }

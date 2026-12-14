@@ -45,6 +45,7 @@ export class ObrazWalki {
     this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, z: 0, owner: null };
     this._hit = { nx: 0, ny: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
     this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false };
+    this.trafWg = new Map();        // id trafionego okrętu (−1 — przestrzeń) → liczba trafień (narzędzia)
   }
 
   async start() {
@@ -62,6 +63,17 @@ export class ObrazWalki {
   }
 
   _gra(px, py, out) { return fizykaNaGre(this.ctx.u, px, py, out); }
+
+  /**
+   * Liczniki WeaponFx (narzędzia): błyski, trafienia (pełne i tanie), pociski i kadr efektów Core3D (układ gry —
+   * pociski, błyski i trafienia poza nim się nie rysują; kamera gry: wokół celu kamery, `fxFrame.js`).
+   */
+  fxStats() {
+    const f = WeaponFx.stats, v = Core3D.fx?.view, o = Core3D.fx?.origin;
+    return { shots: f.shots, muzzles: f.muzzles, cheapMuzzles: f.cheapMuzzles, impacts: f.impacts, cheapImpacts: f.cheapImpacts, bullets: f.bullets, bulletsDrawn: f.bulletsDrawn,
+      kadr: v ? [v.x0, v.y0, v.x1, v.y1].map((x) => Math.round(x)) : null, poczatek: o ? [Math.round(o.x), Math.round(o.y)] : null,
+      trafieniaOkretow: Object.fromEntries(this.trafWg) };
+  }
 
   /** Po każdym kroku fizyki: zdarzenia kroku (strzały → błysk, trafienia → wybuch i iskry). */
   poKroku() {
@@ -108,6 +120,7 @@ export class ObrazWalki {
         }
       }
       this.stat.trafienia++;
+      this.trafWg.set(T[o + 10], (this.trafWg.get(T[o + 10]) || 0) + 1);
     }
     W.zd = null;
   }

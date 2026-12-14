@@ -41,6 +41,15 @@ export const FX_OVERLAY_LAYER = 11;
 export const FX_VIEW_MARGIN = 0.15;
 /** Kadr wolnej kamery 3D (lot nad miastem ringu) — pół boku wokół kamery [j.]. */
 export const FX_FREE_VIEW_HALF = 12000;
+/**
+ * Kamera nowej gry (`src/gra/kamera.js`: perspektywa z polami `cel` i `odleglosc`): kadr efektów i początek pul wokół
+ * CELU kamery (okręt gracza), nie oka — pół boku = max(`FX_GRA_VIEW_MIN`, odległość oka × `FX_GRA_VIEW_NA_ODL`). Przy oku
+ * daleko od okrętu (wolna kamera, zoom) dawny kadr wokół oka (12 tys. j.) gubił błyski, smugi i trafienia przy okręcie;
+ * zasięgi broni pod 3D (do ~12 tys. j. — reguła `walka-3d`) wychodziły poza niego. Pochylenie 40°, FOV 50°: kadr na
+ * płaszczyźnie sięga ~1 odległość za cel i ~3 odległości w bok (32:9).
+ */
+export const FX_GRA_VIEW_MIN = 16000;
+export const FX_GRA_VIEW_NA_ODL = 4;
 /** Najdłuższy krok zegara efektów [s] (jak Fx3D.update). */
 export const FX_MAX_DT = 0.1;
 
@@ -174,6 +183,13 @@ export class FxFrame {
    */
   _viewRect(cam, cam2, bufW, bufH, freeCam) {
     const v = this.view;
+    if (freeCam && Array.isArray(cam?.cel)) {
+      const px = Number(cam.cel[0]) || 0;
+      const py = -(Number(cam.cel[1]) || 0);           // scena → świat gry
+      const h = Math.max(FX_GRA_VIEW_MIN, (Number(cam.odleglosc) || 0) * FX_GRA_VIEW_NA_ODL);
+      v.x0 = px - h; v.x1 = px + h; v.y0 = py - h; v.y1 = py + h;
+      return v;
+    }
     if (freeCam) {
       const px = Number(cam?.position?.x) || 0;
       const py = -(Number(cam?.position?.y) || 0);   // scena → świat gry
@@ -247,8 +263,10 @@ export class FxFrame {
     for (let i = 0; i < n; i++) if (steps[i].spawn) steps[i].spawn(ctx);
     // 2. początek pul i zegary (układ SCENY: x, −y świata gry)
     const origin = this.origin;
-    const camSX = freeCam ? Number(cam?.position?.x) : Number(cam?.x);
-    const camSY = freeCam ? Number(cam?.position?.y) : -Number(cam?.y);
+    // kamera nowej gry (pole `cel`): początek przy celu (okręt gracza), nie przy oku — liczby pul małe przy okręcie
+    const celGry = freeCam && Array.isArray(cam?.cel) ? cam.cel : null;
+    const camSX = celGry ? Number(celGry[0]) : freeCam ? Number(cam?.position?.x) : Number(cam?.x);
+    const camSY = celGry ? Number(celGry[1]) : freeCam ? Number(cam?.position?.y) : -Number(cam?.y);
     origin.update(camSX, camSY, this.time, SimClock.sim, SimClock.render);
     // 3. przesunięcie żywych danych (raz po przeskoku)
     if (origin.pending && renderer) origin.dispatch(renderer);
