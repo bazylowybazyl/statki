@@ -21,14 +21,17 @@
 // ============================================================
 import { StorageTexture, HalfFloatType, RGBAFormat, LinearFilter, ClampToEdgeWrapping, Vector2, Vector4 } from 'three/webgpu';
 import {
-  Fn, If, Loop, Return, atan, clamp, cross, dot, exp, float, length, log, max, mix, normalize, smoothstep, sqrt,
+  Fn, If, Loop, Return, atan, clamp, cross, dot, exp, float, length, log, max, min, mix, normalize, smoothstep, sqrt,
   texture, textureStore, uint, uniform, uv, uvec2, vec2, vec3, vec4, instanceIndex
 } from 'three/tsl';
 import { SMUGI_TUNE } from './slonceWybory.js';
 
 const LUM = vec3(0.2126, 0.7152, 0.0722);
 /** Próg widoczności tarczy w masce (jasność sceny / oczekiwana) — jak sonda, nieco niżej (plamy na tarczy to nie zasłona). */
-export const SMUGI_PROG = Object.freeze({ od: 0.12, do: 0.4 });
+// Górny próg: rzecz kilka razy JAŚNIEJSZA od tarczy (okna i lampy kadłuba, dysze, wybuchy) to nie tarcza, tylko coś przed nią —
+// duża tarcza ma jasność ~1,1 HDR, a oświetlone okna nadbudówek świeciły jak „widoczne Słońce” i rzucały jasne snopy.
+export const SMUGI_PROG = Object.freeze({ od: 0.12, do: 0.4, goraOd: 1.7, goraDo: 2.6 });
+const widocznoscTarczy = (st) => smoothstep(SMUGI_PROG.od, SMUGI_PROG.do, st).mul(float(1.0).sub(smoothstep(SMUGI_PROG.goraOd, SMUGI_PROG.goraDo, st)));
 const PROBKI = 8;
 
 function celSmug(nazwa) {
@@ -56,6 +59,22 @@ function pikselWatku(size) {
   return { x, y, uvNode };
 }
 
+// kąt między kierunkiem piksela `p` (pół wysokości kadru, y w górę) a środkiem Słońca (atan2 — dokładny także dla tarczy
+// 0,004 rad i dla tarczy daleko od osi, gdzie rzut koła się rozjeżdża)
+function katOdSlonca(S, p) {
+  const d = normalize(vec3(p.x.mul(S.uPar.x), p.y.mul(S.uPar.x), 1.0));
+  return atan(length(cross(d, S.uKier.xyz)), dot(d, S.uKier.xyz));
+}
+
+// pociemnienie brzegowe wzorca (jak sonda): oczekiwana jasność tarczy w punkcie kąta `a` od środka
+function oczekiwanaJasnosc(B, a, kat) {
+  const r = clamp(a.div(max(kat, 1e-7)), 0.0, 1.0);
+  const mu = sqrt(max(float(1.0).sub(r.mul(r)), 0.0));
+  const mu08 = exp(log(max(mu, 1e-5)).mul(0.8));
+  const limb = vec3(1.0).sub(vec3(0.5, 0.62, 0.78).mul(float(1.0).sub(mu08)));
+  return max(dot(B.uSondaRad.xyz.mul(limb), LUM), 1e-4);
+}
+
 /**
  * Smugi przy blasku `B` (`utworzBlaskSlonca`): tekstury, uniformy i 4 kernele. `sceneTexture` — bufor sceny (po
  * rozwiązaniu MSAA), `bezpieczny` — siatka NaN / Inf (`hdrBezpieczny`, podana przez Core3D). Wynik w `B.smugi`.
@@ -68,6 +87,8 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
     uKier: uniform(new Vector4(0, 0, 0, 0)),
     uPar: uniform(new Vector4(0, 0, 0, 0)),
     uSila: uniform(new Vector4(0, 0, 0, 0)),
+    // x — ρ0: wewnętrzny promień pierścienia tarczy (część promienia), w którym liczą się zasłony (`pierscienSmug`)
+    uPier: uniform(new Vector4(0, 0, 0, 0)),
     uRozmiar: uniform(new Vector2(1, 1)),
     maska: celSmug('slonceSmugi.a'),
     druga: celSmug('slonceSmugi.b'),
@@ -75,15 +96,11 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
     odczyt: null,
     _w: 0, _h: 0
   };
-  const { uKier, uPar, uRozmiar } = S;
+  const { uKier, uPar, uRozmiar, uPier } = S;
+  const katOd = (p) => katOdSlonca(S, p);
   const sUv = () => vec2(B.uBlask.x.div(uPar.y).mul(0.5).add(0.5), float(0.5).sub(B.uBlask.y.mul(0.5)));
   const pZUv = (u) => vec2(u.x.mul(2.0).sub(1.0).mul(uPar.y), float(1.0).sub(u.y.mul(2.0)));
   const uvZP = (q) => vec2(q.x.div(uPar.y).mul(0.5).add(0.5), float(0.5).sub(q.y.mul(0.5)));
-  // kąt między kierunkiem piksela a środkiem Słońca (atan2 — dokładny także dla tarczy 0,004 rad)
-  const katOd = (p) => {
-    const d = normalize(vec3(p.x.mul(uPar.x), p.y.mul(uPar.x), 1.0));
-    return atan(length(cross(d, uKier.xyz)), dot(d, uKier.xyz));
-  };
 
   // 0) MASKA zasłonięcia
   {
@@ -105,15 +122,13 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
           const aS = katOd(pZUv(uvS)).toVar();
           If(aS.greaterThan(brzeg), () => { uvS.assign(s.add(uvS.sub(s).mul(brzeg.div(max(aS, 1e-7))))); aS.assign(brzeg); });
           const c = bezpieczny(texture(sceneTexture, uvS)).rgb;
-          const r = clamp(aS.div(max(kat, 1e-7)), 0.0, 1.0);
-          const mu = sqrt(max(float(1.0).sub(r.mul(r)), 0.0));
-          const mu08 = exp(log(max(mu, 1e-5)).mul(0.8));
-          const limb = vec3(1.0).sub(vec3(0.5, 0.62, 0.78).mul(float(1.0).sub(mu08)));
-          const oczek = max(dot(B.uSondaRad.xyz.mul(limb), LUM), 1e-4);
-          vis.addAssign(smoothstep(SMUGI_PROG.od, SMUGI_PROG.do, max(dot(max(c, vec3(0.0)), LUM), 0.0).div(oczek)));
+          const oczek = oczekiwanaJasnosc(B, aS, kat);
+          vis.addAssign(widocznoscTarczy(max(dot(max(c, vec3(0.0)), LUM), 0.0).div(oczek)));
         }
         vis.mulAssign(0.25);
-        o.assign(vec4(G.mul(float(1.0).sub(vis)), G, vis, 0.0));
+        // pierścień tarczy (ρ ≥ ρ0, krawędź wygładzona jak brzeg tarczy)
+        const wP = clamp(a.sub(uPier.x.mul(kat)).div(max(px, 1e-7)).add(0.5), 0.0, 1.0);
+        o.assign(vec4(G.mul(wP).mul(float(1.0).sub(vis)), G, vis, 0.0));
       });
       textureStore(out, uvec2(x, y), o);
     })().compute(1).setName('slonceSmugiMaska');
@@ -169,23 +184,35 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
 
 /**
  * Smugi w „uber” (wklejane w gałąź blasku): `p` — piksel w pół wysokości kadru (y w górę), `uvTex` — UV kwadu (v od
- * góry). Zwraca { wynik — vec2 var (x — N: widoczność promienia piksel → tarcza 0–1, 1 bez smug; y — Rb: jasne snopy
- * 0–1), podglad — vec3 var (narzędzia; x < 0 — bez podglądu) }.
+ * góry), `sceneColor` — kolor sceny piksela PRZED blaskiem. Zwraca { wynik — vec3 var (x — N: widoczność promienia piksel →
+ * tarcza 0–1, 1 bez smug; y — Rb: jasne snopy 0–1; z — Z: piksel zasłania tarczę 0–1), podglad — vec3 var (narzędzia; x < 0 — bez podglądu) }.
  */
-export function smugiWUber(B, p, uvTex) {
+export function smugiWUber(B, p, uvTex, sceneColor) {
   const S = B.smugi;
-  const wynik = vec2(1.0, 0.0).toVar();
+  const wynik = vec3(1.0, 0.0, 0.0).toVar();
   const podglad = vec3(-1.0).toVar();
   If(S.uSila.z.greaterThan(0.5), () => {
     const r = max(B.uBlask.z, 1e-5);
     const D = length(p.sub(B.uBlask.xy));
-    const Gb = clamp(float(1.0).sub(log(max(D.div(r), 1.0)).div(max(S.uPar.z, 0.5))), 0.0, 1.0).toVar();
+    // suma bez zasłon (lustro CPU `sumaSmugBezZaslon`): próbki t ∈ [0, Λ) trafiające w pierścień [ρ0 · r, r]
+    const L = max(S.uPar.z, 0.5);
+    const u = log(max(D.div(r), 1e-6));
+    const Gb = clamp(min(L, u.sub(log(max(S.uPier.x, 1e-6)))).sub(max(u, 0.0)).div(L), 0.0, 1.0).toVar();
     const Ob = clamp(texture(S.odczyt, uvTex, float(0)).r, 0.0, Gb).toVar();
     const Rb = Gb.sub(Ob).toVar();
     const N = mix(float(1.0), Rb.div(max(Gb, 1e-4)), smoothstep(0.0, 0.04, Gb));
-    wynik.assign(vec2(N, Rb));
+    // ZASŁONA PIKSELA: piksel w tarczy (bez pasa brzegu), a scena ciemna wobec oczekiwanej jasności tarczy — to okręt,
+    // ring albo planeta przed Słońcem (pełna rozdzielczość: ostra sylwetka bez poświaty na sobie)
+    const kat = S.uKier.w;
+    const a = katOdSlonca(S, p);
+    const wn = clamp(kat.mul(0.96).sub(S.uPar.w).sub(a).div(max(S.uPar.w, 1e-7)), 0.0, 1.0);
+    const st = max(dot(max(sceneColor.rgb, vec3(0.0)), LUM), 0.0).div(oczekiwanaJasnosc(B, a, kat));
+    const Z = wn.mul(float(1.0).sub(widocznoscTarczy(st)));
+    wynik.assign(vec3(N, Rb, Z));
     // podgląd narzędzi (uSila.w = 1 — `Core3D.smugiPodglad`): R — rozmyte zasłonięcie × 4, G — jasne snopy, B — Gb
     If(S.uSila.w.greaterThan(0.5), () => { podglad.assign(vec3(Ob.mul(4.0), Rb, Gb)); });
+    // podgląd 2: jasność sceny wobec jasności środka tarczy (/ 2) — próg maski
+    If(S.uSila.w.greaterThan(1.5), () => { podglad.assign(vec3(-2.0)); });
   });
   return { wynik, podglad };
 }

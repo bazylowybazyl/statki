@@ -33,7 +33,7 @@ import { uniformNode, uniformsAdapter } from './tsl/uniformy.js';
 import { HEAT_TILE_PX, MAX_HEAT_HAZE_SOURCES, createPostUniforms, createUberPost, hdrBezpieczny, heatHazeTileMask } from './tsl/postGry.js';
 import { utworzBlaskSlonca, zbudujSondeSlonca } from './slonce/blaskSlonca.js';
 import { zbudujSmugiSlonca } from './slonce/smugiSlonca.js';
-import { SLONCE_STAN, SLONCE_TUNE, SMUGI_TUNE, rzutTarczy, silaBlasku, silaSmug, zasiegSmug } from './slonce/slonceWybory.js';
+import { SLONCE_STAN, SLONCE_TUNE, SMUGI_TUNE, pierscienSmug, rzutTarczy, silaBlasku, silaSmug, zasiegSmug } from './slonce/slonceWybory.js';
 import { zbierzZakres } from './zakresyWysylki.js';
 import { BloomGryCompute } from './tsl/bloomCompute.js';
 import { resizeRenderTarget } from './renderTargetResize.js';
@@ -2834,7 +2834,8 @@ export const Core3D = {
     const zasieg = zasiegSmug(x, y, R, aspekt);
     S.uKier.value.set(kx / kl, ky / kl, przod / kl, s.kat);
     S.uPar.value.set(th, aspekt, zasieg, 2 * th / hm);
-    S.uSila.value.set(so.jasne, so.ciemne, 1, this.smugiPodglad === true ? 1 : 0);
+    S.uSila.value.set(so.jasne, so.ciemne, 1, Number(this.smugiPodglad) || 0);
+    S.uPier.value.x = pierscienSmug(R * hm * 0.5);
     const ss = this.smugiStats;
     ss.klatki++; ss.jasne = so.jasne; ss.ciemne = so.ciemne; ss.zasieg = zasieg;
     this._smugiDue = true;

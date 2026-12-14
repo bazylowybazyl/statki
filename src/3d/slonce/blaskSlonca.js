@@ -155,9 +155,10 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       const male = min(R, 0.05).toVar();
       // SMUGI (smugiSlonca.js, tylko z `B.smugi`): N — widoczność promienia piksel → tarcza (ciemne kliny w poświacie),
       // Rb — jasne snopy; bez smug w tym renderze (1, 0)
-      const smU = B.smugi ? smugiWUber(B, p, uvTex) : null;
+      const smU = B.smugi ? smugiWUber(B, p, uvTex, sceneColor) : null;
       const sm = smU ? smU.wynik : null;
-      const cien = sm ? mix(float(1.0), sm.x, B.smugi.uSila.y).toVar() : null;
+      // zasłonięty promień do tarczy (kliny) × piksel, który sam zasłania tarczę (sylwetka bez poświaty)
+      const cien = sm ? mix(float(1.0), sm.x, B.smugi.uSila.y).mul(float(1.0).sub(sm.z.mul(B.smugi.uSila.y))).toVar() : null;
       // poświata (veiling glare) — wzorzec, odległość od brzegu
       const x1 = re.div(male.mul(1.7).add(0.012));
       // liczona tylko tam, gdzie jej wyraz jest widoczny (re < 4: najszerszy człon 0,0065 · e^(−5) ≈ 4e−5)
@@ -236,9 +237,13 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       // jasne snopy smug: już z zasłonami (Rb), nie × widoczność; zanik od brzegu GEOMETRYCZNEJ tarczy, na tarczy słabiej
       if (sm) {
         const re0 = max(r0.sub(R0), 0.0);
-        const zanik = exp(re0.negate().div(R0.mul(0.6).add(0.3))).mul(mix(float(0.25), float(1.0), smoothstep(R0.mul(0.9), R0.mul(1.05), r0)));
+        const zanik = exp(re0.negate().div(R0.mul(0.3).add(0.1))).mul(mix(float(0.25), float(1.0), smoothstep(R0.mul(0.9), R0.mul(1.05), r0)));
         sceneColor.rgb.addAssign(max(sc.mul(B.smugi.uSila.x.mul(sm.y).mul(zanik)), vec3(0.0)));
         If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
+        If(smU.podglad.x.lessThan(-1.5), () => {
+          const st = dot(max(sceneColor.rgb, vec3(0.0)), LUM).div(max(dot(B.uSondaRad.xyz, LUM), 1e-3)).mul(0.5);
+          sceneColor.rgb.assign(vec3(st, select(st.greaterThan(0.06), st, float(1.0)), st));
+        });
       }
     });
   });

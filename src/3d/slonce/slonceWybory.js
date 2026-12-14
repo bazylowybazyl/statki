@@ -157,16 +157,37 @@ export function rzutTarczy(px, py, pz, kat, th, aspekt, out = { x: 0, y: 0, R: 0
  */
 export const POZIOMY_SMUG = Object.freeze({
   wylaczone: Object.freeze({ jasne: 0, ciemne: 0 }),
-  subtelne: Object.freeze({ jasne: 0.35, ciemne: 0.65 }),
-  mocne: Object.freeze({ jasne: 0.9, ciemne: 0.92 })
+  subtelne: Object.freeze({ jasne: 0.3, ciemne: 0.65 }),
+  mocne: Object.freeze({ jasne: 0.7, ciemne: 0.92 })
 });
 
 /** Nastawy smug (liczby dobrane na zrzutach — `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`). */
 export const SMUGI_TUNE = Object.freeze({
   skala: 0.5,                 // rozdzielczość maski i rozmycia wobec bufora sceny
   rozmiarOd: 0.55, rozmiarDo: 1.3,   // [pół wysokości kadru] promień rzutu tarczy, przy którym smugi gasną (tarcza zalewa kadr)
-  zasiegMin: 1.5, zasiegMax: 7.0     // [ln] zakres rozmycia w skali logarytmicznej odległości (Λ)
+  zasiegMin: 1.5, zasiegMax: 7.0,    // [ln] zakres rozmycia w skali logarytmicznej odległości (Λ)
+  pierscien: 0.6,             // zasłony liczą się w pierścieniu tarczy od tej części promienia (blask idzie z brzegu, nie ze środka)
+  pierscienOdTex: 3, pierscienDoTex: 12   // [teksele maski] promień tarczy: mniejsza — cała tarcza, większa — pierścień
 });
+
+/**
+ * Wewnętrzny promień PIERŚCIENIA tarczy (część promienia), w którym maska smug liczy zasłony: poświata wokół dużej tarczy
+ * przychodzi z jej brzegu, więc kadłub na środku tarczy nie gasi blasku pod nią; mała tarcza (kilka tekseli) — cała.
+ */
+export function pierscienSmug(Rtex) {
+  const T = SMUGI_TUNE;
+  return T.pierscien * smooth(T.pierscienOdTex, T.pierscienDoTex, Number(Rtex) || 0);
+}
+
+/**
+ * Lustro CPU sumy rozmycia smug BEZ zasłon (to samo, co „uber” liczy analitycznie — Gb): część próbek t ∈ [0, Λ) w
+ * odległości D · e^(−t) trafiających w pierścień [ρ0 · r, r]. `D`, `r` — w tych samych jednostkach.
+ */
+export function sumaSmugBezZaslon(D, r, L, rho0) {
+  const u = Math.log(Math.max(D, 1e-9) / Math.max(r, 1e-9));
+  const lo = Math.max(0, u), hi = Math.min(L, u - Math.log(Math.max(rho0, 1e-6)));
+  return Math.max(0, hi - lo) / L;
+}
 
 /**
  * SIŁA SMUG — czysta: poziom przełącznika, promień rzutu tarczy `R` [pół wysokości kadru], wygaszenie za kadrem `kraw`

@@ -1060,7 +1060,8 @@ try {
         const stanSlonca = () => json(`(() => { const C = ${HAK}.wnetrze.Core3D; return { ...C.slonceStats, smugi: { ...C.smugiStats }, kat: C.slonceNowe?.kat ?? 0 }; })()`);
         const wyniki = { kadry: {} };
         const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z), bok = [-d[1], d[0]];
-        const yaw = Math.atan2(d[1], d[0]);
+        // okręt BURTĄ do kamery (kurs prostopadły do kierunku na Słońce): sylwetka z nadbudówkami na tle tarczy
+        const yaw = Math.atan2(d[1], d[0]) + Math.PI / 2;
         const odl = ziemiaRing.outer + z.atm + 6000 + 1.3 * oko(0.05);
         const zestaw = async (nazwa, ustawKadr) => {
           const w = {};
@@ -1076,7 +1077,14 @@ try {
         };
         // kamera za rufą: okręt w stronę Słońca od Ziemi, kurs na Słońce, cel kamery przesunięty o `bokPx` px CSS w bok
         await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
-        const kameraRufa = (zoom, bokPx = 0, daz = 0, kat = 89.5) => json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azNa(d) + daz).toFixed(4)}, kat: ${kat}, zoom: ${zoom}, przes: [${bok[0] * bokPx / zoom}, ${bok[1] * bokPx / zoom}, 0] })`);
+        // `bokPx` / `pionPx` — przesunięcie celu kamery w px CSS (okręt jedzie w kadrze w przeciwną stronę)
+        const kameraRufa = (zoom, bokPx = 0, daz = 0, pionPx = 0, kat = 89.5) => json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azNa(d) + daz).toFixed(4)}, kat: ${kat}, zoom: ${zoom}, przes: [${bok[0] * bokPx / zoom}, ${bok[1] * bokPx / zoom}, ${pionPx / zoom}] })`);
+        // podgląd narzędzi (`Core3D.smugiPodglad`): 1 — R zasłonięcie rozmyte × 4, G jasne snopy, B suma bez zasłon; 2 — jasność
+        // sceny wobec środka tarczy / 2 (zielone — poniżej 0,12: próg maski)
+        const podglad = async (nazwa) => {
+          for (const t of [1, 2]) { await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = ${t})`); await czekaj(200); await zrzut(`${pref}-${nazwa}-podglad${t}`); }
+          await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = 0)`);
+        };
         // zoom, przy którym rzut okrętu (promień kuli w px) ma `ile` promieni tarczy
         const zoomDla = async (ile) => {
           let zm = 0.5;
@@ -1091,18 +1099,20 @@ try {
         };
         let zCz = 0.5, zCa = 1;
         if (!args.smugiTylkoKoszt) {
-          zCz = await zoomDla(1.4);
-          zCa = await zoomDla(4.5);
+          zCz = await zoomDla(1.6);
+          zCa = await zoomDla(5);
           const st0 = await stanSlonca();
           const Rpx = st0.R * H / 2;
           wyniki.zoom = { czesc: zCz, cala: zCa, Rpx };
           console.log(`smugi: promień tarczy ${Rpx.toFixed(1)} px, zoom część ${zCz.toFixed(3)}, cała ${zCa.toFixed(3)}`);
           // 1) część tarczy: okręt przesunięty o ~0,8 promienia tarczy w bok
-          await zestaw('1-czesc', () => kameraRufa(zCz, Rpx * 0.8));
+          // (pokład okrętu na wysokości środka tarczy: nadbudówki wchodzą w górną połowę)
+          await zestaw('1-czesc', () => kameraRufa(zCz, 0, 0, Rpx * 0.35));
+          await podglad('1-czesc');
           // 2) cała tarcza
-          await zestaw('2-cala', () => kameraRufa(zCa, 0));
+          await zestaw('2-cala', () => kameraRufa(zCa, 0, 0, -Rpx * 0.3));
           // 3) okręt obok tarczy
-          await zestaw('3-obok', () => kameraRufa(zCz, Rpx * 3.2));
+          await zestaw('3-obok', () => kameraRufa(zCz, 0, 0, Rpx * 1.45));
           // 4) wschód zza limbu Ziemi: gracz po stronie nocnej, tarcza wychodzi zza krawędzi (dwa kroki)
           {
             const za = ziemiaRing.outer + 9000;
@@ -1127,6 +1137,7 @@ try {
               await json(`${HAK}.ustawGracza('earth', ${-d[0] * za + bok[0] * b}, ${-d[1] * za + bok[1] * b}, 0, ${yaw})`);
               await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89.5, zoom: 0.05, przes: [0, 0, 0] })`);
             });
+            await podglad('6-ring');
             await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
           }
           // 7) STABILNOŚĆ: 8 klatek przy powolnym obrocie kamery (0,03° na klatkę) — średnia różnica sąsiednich klatek
@@ -1135,10 +1146,10 @@ try {
             const seria = {};
             for (const p of ['wylaczone', 'mocne']) {
               await slonce({ smugi: p });
-              await kameraRufa(zCz, Rpx * 0.8); await czekaj(400);
+              await kameraRufa(zCz, 0, 0, Rpx * 0.35); await czekaj(400);
               const pliki = [];
               for (let i = 0; i < 8; i++) {
-                await kameraRufa(zCz, Rpx * 0.8, i * 0.03); await klatki(2);
+                await kameraRufa(zCz, 0, i * 0.03, Rpx * 0.35); await klatki(2);
                 const n = `${pref}-obrot-${p}-${i}`; await zrzut(n); pliki.push(n);
               }
               const rozn = [];
