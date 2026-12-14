@@ -30,6 +30,8 @@ import { createDriveTransmission } from '../game/flight/driveTransmission.js';
 // świat okrętów w biegu (dodaj / usuń, pary z siatki) i walka (wieże, pociski) — logika w osobnych plikach, tu wywołania
 import { resetSwiata, aktualizujPary, dodajOkret, usunOkret } from './swiat/swiatOkretow.js';
 import { Walka } from './walka/walka.js';
+// AGENT (krok 2 — napęd, 2026-12-13): automat napędu gracza (warp, hipercruise, TRAVEL TO) — `naped/`; tworzy go worker
+import { krokNapedu, zastosujKinematyke } from './naped/wpiecie.js';
 
 import { DT, prng } from './stale.js';
 export { DT, prng };
@@ -235,6 +237,8 @@ export class OkretSzkieletu {
     this.model.liczRame();
     this.dmax = this.model.pozycjeWRamie(this.X);
     this.styk.dmaxRamy = this.dmax;
+    // walka: przestawiony okręt (teleport, taran pokazowy) — odcinki pocisków w ruchu względnym od nowej ramy
+    if (this.walka) this.walka.zapiszRame();
   }
 
   /** Znacznik węzłów odciętych części (obraz: ugięcie sprężystości tylko ciała głównego) — przy odświeżeniu obrazu. */
@@ -510,19 +514,24 @@ export class ScenaSzkieletu {
       // (granice nad gruntem) — tu stan lotu trzyma środek przedziału, granica ± LOT_3D.granicaZ od płaszczyzny startu
       s.vx = b.vel.x; s.vy = b.vel.y; s.vz = b.vel.z; s.z = (PION.minZ + PION.maxZ) / 2; s.kurs = this.gracz.kurs(); s.omega = b.angVel.z;
       const vz0 = s.vz, om0 = s.omega;
-      krokLotu(s, this.wejscie, DT);
+      // AGENT (krok 2 — napęd): automat napędu (worker; lustro go nie ma) — stery autopilota albo prowadzenie kinematyczne
+      const nap = this.naped ? krokNapedu(this, DT) : null;
+      const wejL = nap && nap.stery ? nap.stery : this.wejscie;
+      if (nap && nap.kinematyka) zastosujKinematyke(this, nap); else {
+      krokLotu(s, wejL, DT);
       // ster dysz (obraz): przyspieszenia z modelu lotu w udziałach tabeli — pion (+ w górę; utrzymanie wysokości
       // też pracuje dyszami), bok (Q / E), obrót (A / D i hamowanie obrotu)
       { const sd = this.sterDysz, cl = (v) => (v < -1 ? -1 : v > 1 ? 1 : v);
         sd.pion = cl((s.vz - vz0) / DT / PION.przysp);
-        sd.bok = (this.wejscie.bokL ? 1 : 0) - (this.wejscie.bokP ? 1 : 0);
+        sd.bok = (wejL.bokL ? 1 : 0) - (wejL.bokP ? 1 : 0);
         sd.obrot = cl((s.omega - om0) / DT / Math.max(1e-6, s.spec.turnAccel * Math.PI / 180)); }
       b.vel.x = s.vx; b.vel.y = s.vy; b.vel.z = s.vz; b.angVel.z = s.omega;
+      }
       const dz = b.pos.z - (this.zStartu ?? b.pos.z), G = LOT_3D.granicaZ;
       if ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0)) { b.vel.z = 0; s.vz = 0; }
       // model lotu poziomuje kadłub gracza: ω w osiach x / y obraca „górę” kadłuba ku +Z (kurs zostaje sterem)
       { const R = this.gracz.model.D._refreshRot(b), k = LOT_3D.poziomuj; b.angVel.x = k * R[5]; b.angVel.y = -k * R[2]; }
-      const w = this.wejscie;
+      const w = wejL;
       if (s.ciagGlowny || w.lewo || w.prawo || w.bokL || w.bokP || w.wstecz || w.gora || w.dol) this.gracz.model.D.wake(b, this.gracz.model.D.config.wakeHoldFrames);
       tLot = performance.now() - a;
     }
@@ -552,7 +561,9 @@ export class ScenaSzkieletu {
     if (T.aktywny) T.zakoncz(DT);
     tSil -= tS;
     const b = performance.now();
-    for (const p of this.pary) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki);
+    // AGENT (krok 2 — napęd): gracz w skoku / hipercruise'ie jest duchem (warp niewrażliwy) — bez styku jego par
+    const duch = this.naped && this.naped.wyj.duch ? this.gracz : null;
+    for (const p of this.pary) if (p.A !== duch && p.B !== duch) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki);
     // kukły w pełnym 3D (12-09, „fizyka 3d”): obrót wygasa ŁAGODNIE we wszystkich osiach (wrak nie kręci się
     // wiecznie), pion i kołysanie zostają z fizyki styku
     // (wraki; działające — stabilizatory)

@@ -659,7 +659,9 @@ export class AsteroidBelt {
     v.zoom = zoom;
     // Pochylona kamera (`?izo=` — src/render/viewRoll.js): skała pasma gry ma środek pod płaszczyzną (beltPlayZ), więc
     // jej sylwetka stoi w miejscu z rozgrywki (kolizja, wydobycie), gdy leży przesunięta o −z·tg(tilt) ku „górze kadru”.
-    const tilt1 = cam2 ? 0 : cameraTilt(cam1);
+    // JEDEN ŚWIAT 3D (`Core3D.jedenSwiat` — tylko nowa gra, krok 2 planu 2026-12-13): skała stoi tam, gdzie jest w 3D
+    // (bez przesunięcia sylwetki ku miejscu z rozgrywki 2D) — kamera 40° i wolna widzą ją w tym samym miejscu.
+    const tilt1 = cam2 || Core3D.jedenSwiat ? 0 : cameraTilt(cam1);
     const tk = tilt1 ? Math.tan(tilt1) : 0;
     const roll1 = cameraRoll(cam1);
     v.tiltKx = tk * Math.sin(roll1);
@@ -1185,6 +1187,14 @@ export class AsteroidBelt {
   // Zasłona gęstego pola i noc (updateSky dema): gęstość pyłu przy kamerze, słońce przy
   // kamerze, kierunek słońca na ekranie, błyski burzy głęboko pod płaszczyzną.
   _updateVeil() {
+    // Jeden świat 3D (nowa gra, `Core3D.jedenSwiat` — niebo i tło w nieskończoności nie jadą z drogi, reguła `niebo`,
+    // „Nowa gra: niebo nieruchome”): zasłona to kwad przyklejony do ekranu z kłębami przesuwanymi o 0,002 drogi środka
+    // widoku, a błyski burzy — paralaksa udawanego widoku z góry. Bez prawdziwego obrazu 3D — wyłączone.
+    if (Core3D.jedenSwiat === true) {
+      this.veil.setVisible(false);
+      this.veil.setFlashes(this._flashes, 0);
+      return;
+    }
     const v = this._view;
     const f = this._frame;
     const u = this.veil.u;

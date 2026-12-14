@@ -150,11 +150,22 @@ export class DyszeObraz {
     this.tuleje.count = 0;
     mt.side = THREE.DoubleSide;
     this.n = 0; this.nT = 0;
-    this.stat = { dysze: 0, strugi: 0, zgaszone: 0 };
+    this.stat = { dysze: 0, strugi: 0, zgaszone: 0, maxWsp: 0 };
+    // AGENT (krok 2 — dług FLOAT32, 2026-12-13): POCZĄTEK PUL ZA GRACZEM — strugi i tuleje piszą do buforów float32
+    // współrzędne względem `pocz` (układ fizyki, co klatkę rama gracza), siatki stoją w `pocz` (macierz w double na CPU).
+    // Bez tego okręt daleko od początku fizyki (Mars, Jowisz: miliony j.) miał strugi drgające o ~0,06–0,25 j.
+    this.pocz = [0, 0, 0];
   }
-  /** Początek klatki: kierunek kamery (świat). */
-  poczatek(kamFwd) {
+  /** Początek klatki: kierunek kamery (świat) i początek pul (układ fizyki — zwykle rama gracza). */
+  poczatek(kamFwd, ox = 0, oy = 0, oz = 0) {
     this.uKamera.value.set(kamFwd[0], kamFwd[1], kamFwd[2]);
+    const P = this.pocz;
+    if (P[0] !== ox || P[1] !== oy || P[2] !== oz) {
+      P[0] = ox; P[1] = oy; P[2] = oz;
+      this.siatka.position.set(ox, oy, oz); this.tuleje.position.set(ox, oy, oz);
+      this.siatka.updateMatrixWorld(); this.tuleje.updateMatrixWorld();
+    }
+    this.stat.maxWsp = 0;
     this.n = 0; this.nT = 0;
     this.stat.dysze = 0; this.stat.strugi = 0; this.stat.zgaszone = 0;
   }
@@ -174,11 +185,14 @@ export class DyszeObraz {
       const my = P[b + 4] * px + P[b + 5] * py + P[b + 6] * pz + P[b + 7];
       const mz = P[b + 8] * px + P[b + 9] * py + P[b + 10] * pz + P[b + 11];
       const ex = P[b] * dx0 + P[b + 1] * dy0 + P[b + 2] * dz0, ey = P[b + 4] * dx0 + P[b + 5] * dy0 + P[b + 6] * dz0, ez = P[b + 8] * dx0 + P[b + 9] * dy0 + P[b + 10] * dz0;
-      _p[0] = rama.pos[0] + R[0] * mx + R[1] * my + R[2] * mz;
-      _p[1] = rama.pos[1] + R[3] * mx + R[4] * my + R[5] * mz;
-      _p[2] = rama.pos[2] + R[6] * mx + R[7] * my + R[8] * mz;
+      // względem początku pul (`pocz`) — małe liczby w buforze float32
+      const pz0 = this.pocz;
+      _p[0] = rama.pos[0] - pz0[0] + R[0] * mx + R[1] * my + R[2] * mz;
+      _p[1] = rama.pos[1] - pz0[1] + R[3] * mx + R[4] * my + R[5] * mz;
+      _p[2] = rama.pos[2] - pz0[2] + R[6] * mx + R[7] * my + R[8] * mz;
+      { const a = Math.max(Math.abs(_p[0]), Math.abs(_p[1]), Math.abs(_p[2])); if (a > this.stat.maxWsp) this.stat.maxWsp = a; }
       _d[0] = R[0] * ex + R[1] * ey + R[2] * ez; _d[1] = R[3] * ex + R[4] * ey + R[5] * ez; _d[2] = R[6] * ex + R[7] * ey + R[8] * ez;
-      const dl = Math.hypot(_d[0], _d[1], _d[2]) || 1; _d[0] /= dl; _d[1] /= dl; _d[2] /= dl;
+      const dl = Math.sqrt(_d[0] * _d[0] + _d[1] * _d[1] + _d[2] * _d[2]) || 1; _d[0] /= dl; _d[1] /= dl; _d[2] /= dl;
       const r = n.r;
       // tuleja: walec wzdłuż osi dyszy, wylot w punkcie dyszy
       if (this.nT < this.maks) {

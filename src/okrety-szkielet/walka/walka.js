@@ -48,6 +48,13 @@ export const ZD_STRZAL = 15;    // wylot 3, kierunek 3, prędkość strzelca 3, 
 export const ZD_TRAF = 14;      // punkt 3, normalna 3, prędkość celu 3, broń, okręt, oderwane, rodzaj, strzelec
 
 const TWO_PI = Math.PI * 2;
+
+/** Broń gracza zablokowana przez napęd: duch (skok, rampa, hipercruise) albo warp poza spoczynkiem (ładowanie). */
+export function blokadaNapedu(n) {
+  if (!n) return false;
+  if (n.wyj && n.wyj.duch) return true;
+  return !!(n.warp && n.warp.state && n.warp.state !== 'idle');
+}
 const zawin = (a) => { a %= TWO_PI; if (a > Math.PI) a -= TWO_PI; else if (a < -Math.PI) a += TWO_PI; return a; };
 
 /** Stan wież jednego okrętu (rdzeń; lustro trzyma te same tablice z migawki). */
@@ -362,6 +369,9 @@ export class Walka {
     const W = ok.walka;
     if (!W.n) return;
     const maCel = this._punktCelu(W);
+    // gracz w skoku, w ładowaniu skoku albo w hipercruise'ie (napęd kroku 2): wieże celują, ale spust jest ignorowany
+    // (decyzja sesji prowadzącej 12-14); pociski już wystrzelone lecą dalej
+    const blokada = ok === this.sc.gracz && blokadaNapedu(this.sc.naped);
     const b0 = ok.model.bodies[0], vb = b0.vel, wb = b0.angVel;
     let celOk = null;
     if (W.cel.tryb === 2) celOk = this.okretId(W.cel.celId);
@@ -399,7 +409,7 @@ export class Walka {
         bl = Math.abs(zawin(yawD - W.yaw[i])) + Math.abs(pitchD - W.pitch[i]);
       }
       W.blad[i] = bl;
-      if (!W.ogien[w.grupa] || W.przel[i] > 0) continue;
+      if (!W.ogien[w.grupa] || W.przel[i] > 0 || blokada) continue;
       if (B.rodzaj === RODZAJ.RAKIETA) { W.salwa[i] = B.salwa; W.salwaT[i] = 0; this._rakieta(ok, W, i, B, celOk, maCel); continue; }
       if (bl > WALKA.progCelowania) continue;
       // linia ognia przez własny kadłub (rama M ≈ P0 mapy modelu)

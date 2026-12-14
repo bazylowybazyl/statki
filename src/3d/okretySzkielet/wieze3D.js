@@ -75,6 +75,7 @@ export class WiezeObraz {
   /** rodzic — grupa okrętów (układ fizyki); envMap — mapa otoczenia płyt (metal bez niej wychodzi czarny). */
   constructor(rodzic, envMap = null, envMapIntensity = 1) {
     this.grupa = new THREE.Group();
+    this._pocz = [0, 0, 0];            // początek macierzy instancji (układ fizyki) — przy graczu
     this.grupa.name = 'wieże okrętów';
     rodzic.add(this.grupa);
     const mat = createShipMaterial({ panelW: 7, panelH: 3.5, name: 'wieże okrętów (gra)' });
@@ -99,6 +100,11 @@ export class WiezeObraz {
   klatka(fiz, obrazOkretu, czasObrazu, alpha) {
     if (!this.gotowe) return;
     for (const R of this.rodziny.values()) R.poczatek();
+    // DUŻE LICZBY (wzór dysz kroku 2, reguła `naped-gry`): macierze instancji we float32 względem początku przy graczu
+    // (rama obrazu gracza tej klatki), początek w `position` grupy (double) — po locie do Jowisza wieże nie drgają
+    const og = fiz.gracz ? obrazOkretu(fiz.gracz) : null, pc = this._pocz;
+    if (og && og.rama) { pc[0] = og.rama.pos[0]; pc[1] = og.rama.pos[1]; pc[2] = og.rama.pos[2]; }
+    if (this.grupa.position.x !== pc[0] || this.grupa.position.y !== pc[1] || this.grupa.position.z !== pc[2]) this.grupa.position.set(pc[0], pc[1], pc[2]);
     let nW = 0, nL = 0;
     for (const ok of fiz.okrety) {
       const W = ok.walka, ob = obrazOkretu(ok);
@@ -120,6 +126,7 @@ export class WiezeObraz {
           if (dy > Math.PI) dy -= 2 * Math.PI; else if (dy < -Math.PI) dy += 2 * Math.PI;
           yaw = W.yawPoprz[i] + dy * alpha; pitch = W.pitchPoprz[i] + (pitch - W.pitchPoprz[i]) * alpha;
         }
+        _P[0] -= pc[0]; _P[1] -= pc[1]; _P[2] -= pc[2];
         this._instancje(R, w, yaw, pitch);
         nW++;
       }
