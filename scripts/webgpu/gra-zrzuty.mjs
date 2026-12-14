@@ -921,7 +921,8 @@ try {
         const V = K('venus'), E = K('earth');
         const ex = E.x - V.x, ey = -(E.y - V.y), el = Math.hypot(ex, ey), ux = ex / el, uy = ey / el;
         const off = V.R + (V.atm || 0) + 15000;
-        await json(`${HAK}.ustawGracza('venus', ${ux * off}, ${uy * off}, 0, ${Math.atan2(uy, ux)})`);
+        // okręt bokiem do kadru (dziobem w poprzek widoku): poświata dysz nie zasłania tarcz
+        await json(`${HAK}.ustawGracza('venus', ${ux * off}, ${uy * off}, 0, ${Math.atan2(uy, ux) + Math.PI / 2})`);
         await czekaj(1500);
         const az = Math.atan2(-ux, uy) * 180 / Math.PI;
         await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az.toFixed(3)}, kat: 86, zoom: ${(H / 4800).toFixed(4)}, przes: [0, 0, 0] })`);
