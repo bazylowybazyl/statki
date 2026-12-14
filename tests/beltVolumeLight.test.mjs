@@ -223,3 +223,20 @@ test('siatka kolumn ośrodka stoi w świecie przy przeskokach początku pola (A/
     VOLUME_LIGHT_TUNE.worldAnchor = keep;
   }
 });
+
+test('jeden świat 3D (nowa gra): kwad dna ośrodka się nie rysuje (bezDna), ośrodek liczy się dalej; bez flagi — jak dawniej', async () => {
+  const calls = [];
+  const v = makeVolume(calls);
+  const ramka = { camX: 1000, camY: -2000, zoom: 0.1, viewW: 1600, viewH: 900, time: 0, originX: 0, originY: 0 };
+  v.update(ramka);
+  assert.equal(v.floor.visible, true, 'gra z widokiem z góry — dno widoczne');
+  v.update({ ...ramka, bezDna: true });
+  assert.equal(v.floor.visible, false, 'jeden świat — dno schowane');
+  assert.equal(v.medium.U.on.value, 1, 'ośrodek dalej włączony (barwi skały)');
+  v.compute();
+  assert.ok(calls.length >= 1, 'kolumny ośrodka liczą się dalej');
+  // pas podaje flagę z Core3D.jedenSwiat (źródło: asteroidBelt.js)
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/3d/asteroids/asteroidBelt.js', import.meta.url), 'utf8');
+  assert.match(src, /vf\.bezDna = Core3D\.jedenSwiat === true;\s*\n\s*this\.volume\.update\(vf\);/);
+});

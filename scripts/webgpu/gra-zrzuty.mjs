@@ -43,6 +43,10 @@
 // i bez (poza prostokątem okrętu), obrót wolnej kamery przy stojącym okręcie (smuga 0), widoczność przez ładowanie
 // skoku, skok i wyjście, lot po skoku (miliony j. od startu), czas GPU klatki i koszt CPU kroku z pyłem i bez
 // (`--pylTylko koszt` — sam pomiar kosztu, 40 próbek; `--pylZostaw 1` — zostaw klatki pomiaru ruchu).
+// pasLinie (czarne proste linie pasa — kwad dna ośrodka `AsteroidBelt:volumeFloor`, zgłoszenie 12-14): Mars po stronie pasa
+// (szeroki kadr), Ziemia, szczyt pola pasa, Jowisz × kamera zablokowana / z tyłu / z boku, każda z siatką dna i bez
+// (`--pasMiejsca mars,pas` — wybór miejsc; `--pasSonda x0,y0,x1,y1` — w pasie z tyłu chowa po kolei dzieci grupy pasa
+// i liczy zmienione piksele w oknie kadru: co rysuje dany kształt).
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -1180,6 +1184,63 @@ try {
         wyn.stosunekMarsaPowrot = +(e1.mars / e0.mars).toFixed(3);
         raport.sceny.przelaczniki = wyn;
         console.log(`przełączniki: Mars ×5 / ×1 = ${wyn.stosunekMarsa5}, po powrocie ${wyn.stosunekMarsaPowrot}`);
+      } else if (sc === 'pasLinie') {
+        // CZARNE PROSTE LINIE PASA (zgłoszenie 12-14): przy Marsie, przy Ziemi, w pasie i przy Jowiszu — kamera zablokowana,
+        // wolna z tyłu (nisko, wzdłuż kursu) i z boku; każda poza z siatką dna objętości pasa (`AsteroidBelt:volumeFloor`)
+        // i bez niej (warstwa 31 — żadna kamera) — różnica pikseli pokazuje, co rysuje ta siatka
+        await json(`${HAK}.naped.przerwij()`);
+        const kule = await json(`${HAK}.kule()`), K = (id) => kule.find((k) => k.id === id);
+        const dno = (wl) => json(`(() => { let n = 0; __gra.wnetrze.Core3D.scene.traverse((o) => { if (o.name !== 'AsteroidBelt:volumeFloor') return; n++;
+          if (o.userData.warstwaDna === undefined) o.userData.warstwaDna = o.layers.mask;
+          o.layers.mask = ${wl ? 'o.userData.warstwaDna' : '1 << 31'}; }); return n; })()`);
+        const szczyt = await json(`(() => { const f = __gra.wnetrze.sw?.beltWorld?.field, u = __gra.wnetrze.u; if (!f) return null;
+          const q = (f.familyPeaks() || f._famPeaks || []).find((q) => f.densityAt(q.x, q.y) > 0); return q ? [q.x - u.X, -q.y - u.Y] : null; })()`);
+        // przy Marsie po stronie pasa (od Słońca), kadr szeroki jak w ładowaniu skoku (zoom 0,025 — pas budzi się z kadru)
+        const M = K('mars'), S0 = K('sun') || { x: 0, y: 0 }, mx = M.x - S0.x, my = -(M.y - S0.y), ml = Math.hypot(mx, my) || 1;
+        const odM = M.R + (M.atm || 0) + 40000;
+        let miejsca = [['mars', 'mars', mx / ml * odM, my / ml * odM, 0.025], ['ziemia', 'earth', -60000, 0, 0.12], ['jowisz', 'jupiter', -(K('jupiter').R + 12000), 0, 0.12]];
+        if (szczyt) miejsca.splice(2, 0, ['pas', '-', szczyt[0], szczyt[1], 0.12]);
+        if (args.pasMiejsca) miejsca = miejsca.filter((m) => String(args.pasMiejsca).split(',').includes(m[0]));
+        const wyn = {};
+        for (const [nazwa, id, dx, dy, zoom] of miejsca) {
+          const pozy = [['zablokowana', { tryb: 'zablokowana', zoom }], ['tyl', { tryb: 'wolna', az: 0, kat: 82, zoom }], ['bok', { tryb: 'wolna', az: 90, kat: 84, zoom }]];
+          await json(`${HAK}.ustawGracza('${id}', ${dx}, ${dy}, 0, ${Math.PI / 2})`);
+          await czekaj(1500);
+          wyn[nazwa] = {};
+          for (const [poza, kam] of pozy) {
+            await json(`${HAK}.kamera(${JSON.stringify(kam)})`); await czekaj(900);
+            const nDna = await dno(true); await klatki(4);
+            await zrzut(`17-pas-linie-${nazwa}-${poza}`);
+            await dno(false); await klatki(4);
+            await zrzut(`17-pas-linie-${nazwa}-${poza}-bez-dna`);
+            await dno(true);
+            const a = readPng(join(out, `17-pas-linie-${nazwa}-${poza}.png`)), b = readPng(join(out, `17-pas-linie-${nazwa}-${poza}-bez-dna.png`));
+            let n = 0; for (let i = 0; i < a.data.length; i += 4) if (Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2])) > 24) n++;
+            const st = await json(`${HAK}.stats()`);
+            if (args.pasSonda && nazwa === 'pas' && poza === 'tyl') {
+              // sonda (`--pasSonda x0,y0,x1,y1` px kadru): chowa po kolei dzieci grupy pasa i liczy zmienione piksele w oknie
+              const [x0, y0, x1, y1] = String(args.pasSonda).split(',').map(Number);
+              const dzieci = await json(`(() => { const r = []; __gra.wnetrze.Core3D.scene.traverse((o) => { if (o.name === 'AsteroidBelt') o.children.forEach((c, i) => { const n = []; c.traverse((d) => { if (d.isMesh && n.length < 4) n.push(d.name || d.material?.name || '?'); }); r.push(i + ':' + (c.name || c.type) + ' [' + n.join(', ') + ']'); }); }); return r; })()`);
+              const baza = readPng(join(out, `17-pas-linie-${nazwa}-${poza}.png`));
+              const sonda = [];
+              for (let i = 0; i < dzieci.length; i++) {
+                const ukryj = (wl) => json(`(() => { __gra.wnetrze.Core3D.scene.traverse((o) => { if (o.name !== 'AsteroidBelt') return; o.children[${i}].traverse((d) => { if (d.userData.sondaMaska === undefined) d.userData.sondaMaska = d.layers.mask; d.layers.mask = ${wl} ? 1 << 31 : d.userData.sondaMaska; }); }); return true; })()`);
+                await ukryj(true); await klatki(4);
+                await zrzut(`17-sonda-${i}`);
+                await ukryj(false);
+                const c = readPng(join(out, `17-sonda-${i}.png`));
+                let n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = (y * W + x) * 4; if (Math.max(Math.abs(baza.data[k] - c.data[k]), Math.abs(baza.data[k + 1] - c.data[k + 1]), Math.abs(baza.data[k + 2] - c.data[k + 2])) > 24) n++; }
+                sonda.push({ dziecko: dzieci[i], pikseleWOknie: n });
+              }
+              console.log(`pasSonda: ${JSON.stringify(sonda)}`);
+              wyn.sonda = sonda;
+            }
+            wyn[nazwa][poza] = { siatekDna: nDna, widocznaDna: await json(`(() => { let v = null; __gra.wnetrze.Core3D.scene.traverse((o) => { if (o.name === 'AsteroidBelt:volumeFloor') v = o.visible; }); return v; })()`), pikseleRoznicy: n };
+          }
+          console.log(`pasLinie ${nazwa}: ${JSON.stringify(wyn[nazwa])}`);
+        }
+        raport.sceny.pasLinie = wyn;
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
       } else if (sc === 'drganie') {
         // DRGANIE OBRAZU OKRĘTU DALEKO OD ZIEMI (dług FLOAT32): gracz przy Jowiszu w spoczynku — różnica pozycji płyt
         // obrazu (rama) między klatkami i różnica pikseli dwóch zrzutów w odstępie (kadr okrętu z bliska)

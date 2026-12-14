@@ -226,7 +226,9 @@ paths:
     działa w perspektywie od kroku 2 — reguła `naped-gry`);
   - pas asteroid: skały gry pod płaszczyzną (z ≈ −1,45 r), w jednym świecie bez przesunięcia sylwetki (krok 2 — reguła
     `naped-gry`); w perspektywie okno pola z `View3D` — zasila go moduł napędu (`obrazSkoku.js: _widok3D`); tło skał
-    w perspektywie passa tła — bez osobnego sprawdzenia;
+    w perspektywie passa tła — bez osobnego sprawdzenia; kwad dna ośrodka objętościowego (`AsteroidBelt:volumeFloor`,
+    płaski prostokąt pod kadrem z widoku z góry — w perspektywie czarna krawędź przez kadr) i zasłona pola z błyskami burzy
+    przy `Core3D.jedenSwiat` się nie rysują (reguła `pas-asteroid`, „Ośrodek objętościowy”); ośrodek dalej barwi skały;
   - soczewka warpa (`lensOn`, `WARP_RING_LENS`) i `BODY_IMAGE` — skok gracza w nowej grze to kilwater BEZ soczewki
     (warp nie rusza świata; reguła `naped-gry`);
   - cień rzucany przez kulę planety na okręty — tylko przez mapę cienia słońca (kamera cienia wokół kadru, far 10 000 j.):
