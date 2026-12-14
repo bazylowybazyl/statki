@@ -28,7 +28,10 @@
 // celowania kroku 3 — bez haka `walka.punktCelowania` go nie ma, z hakiem zastępczym narzędzia: px celownika = rzut punktu),
 // krawedz (cel poza kadrem — grot przy krawędzi w obu stanach kamery), kokpitPomiar (czas klatki z kokpitem i bez), czujka
 // (czujka niewpięta: PPM w stanie zablokowanym nic nie robi — kamera stoi, obraz czujki nie jest w grafie strony).
-// Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitPomiar).
+// kokpitNaped (kokpit w hipercruise'ie, w ładowaniu skoku i w skoku — prawdziwy napęd kroku 2; celownik zimny),
+// namiarSalwa (namiar na okręt z prawdziwego F6, salwa wież kroku 3 w namierzony cel, F10 usuwa namierzony — namiar spada,
+// F10 usuwa inny — namiar zostaje, F9 — namiar spada).
+// Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -57,6 +60,12 @@ const json = async (w, t = 60000) => JSON.parse(await ev(`(async () => JSON.stri
 const zrzut = async (nazwa) => { const f = join(out, `${nazwa}.png`); await screenshotPng(cdp, f); raport.zrzuty.push(relative(repo, f).replace(/\\/g, '/')); console.log(`  zrzut ${nazwa}.png`); };
 const klatki = (n) => json(`${HAK}.runFrames(${n})`);
 const IF = `${HAK}.interfejs`;
+/** Klawisz prawdziwym zdarzeniem CDP (wciśnięcie i puszczenie) — klawisze deweloperskie F4 / F6 / F9 / F10. */
+const VK = { F4: 115, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121 };
+const klawisz = async (code) => {
+  await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: code, code, windowsVirtualKeyCode: VK[code] || 0 });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: code, code, windowsVirtualKeyCode: VK[code] || 0 });
+};
 /** Wycinek ostatniego zrzutu (prostokąt px) → osobny plik (kopuła kokpitu, okolica celu). */
 const wycinek = (nazwaZrodla, nazwa, x0, y0, w, h) => {
   const a = readPng(join(out, `${nazwaZrodla}.png`));
@@ -714,6 +723,98 @@ try {
         raport.sceny.czujka = { stan: st.kamera, ruchKamery: ruch, modulyCzujki: moduly, krokiCzujki: kroki };
         console.log(`czujka (PPM, zablokowana): stan ${st.kamera}, ruch kamery ${ruch.toFixed(3)}, moduły obrazu czujki ${moduly.length}, kroki ${kroki.length}`);
         if (st.kamera !== 'zablokowana' || ruch > 1e-3 || moduly.length || kroki.length) { console.log('CZUJKA: PPM w stanie zablokowanym coś zmienia albo obraz czujki jest w grafie'); kod = 1; }
+      } else if (sc === 'kokpitNaped') {
+        // KROK 4 × KROK 2: kokpit w hipercruise'ie, w ładowaniu skoku i w skoku — prawdziwy napęd (adapter `stanNapedu`):
+        // linia trybu, łuk prędkości z vmax trybu, kontrolka WARP, celownik zimny (broń zablokowana w rdzeniu)
+        await json(`${HAK}.reset()`); await czekaj(600);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+        await json(`${IF}.mysz(${Math.round(W * 0.6)}, ${Math.round(H * 0.35)})`);
+        const czekajNa = async (war, limitS = 25) => { const t0 = Date.now(); for (;;) { await klatki(3); const st = await json(`${HAK}.naped.stan()`); if (war(st)) return st; if (Date.now() - t0 > limitS * 1000) return null; await sleep(60); } };
+        const wyn = {};
+        // hipercruise kursem
+        await json(`${HAK}.naped.hiper()`);
+        const stH = await czekajNa((st) => st?.tryb === 'hiper' && st.hiper.speed > 3000);
+        await czekaj(400);
+        await zrzut('17a-kokpit-hipercruise');
+        wycinek('17a-kokpit-hipercruise', '17b-kokpit-hipercruise-kopula', W / 2 - 0.36 * H, H - 0.42 * H, 0.72 * H, 0.42 * H);
+        wyn.hiper = { naped: stH ? { tryb: stH.tryb, v: Math.round(stH.hiper.speed) } : null, interfejs: (await json(`${IF}.stan()`)).naped, linia: (await json(`${IF}.stan()`)).linia?.naped };
+        await json(`${HAK}.naped.przerwij()`);
+        await czekajNa((st) => st?.tryb === 'bojowy', 30);
+        await json(`${HAK}.reset()`); await czekaj(600);
+        // skok kursem: ładowanie, potem skok
+        await json(`${HAK}.naped.warp()`);
+        const stL = await czekajNa((st) => st?.warp?.state === 'charging', 10);
+        await zrzut('17c-kokpit-ladowanie-skoku');
+        const ifL = await json(`${IF}.stan()`);
+        wyn.ladowanie = { naped: stL ? stL.warp.state : null, interfejs: ifL.naped, celownik: ifL.nakladka.celownik };
+        const stS = await czekajNa((st) => st?.warp?.state === 'active' && st.warp.speed > 20000, 15);
+        await zrzut('17d-kokpit-skok');
+        wycinek('17d-kokpit-skok', '17e-kokpit-skok-kopula', W / 2 - 0.36 * H, H - 0.42 * H, 0.72 * H, 0.42 * H);
+        const ifS = await json(`${IF}.stan()`);
+        wyn.skok = { naped: stS ? { state: stS.warp.state, v: Math.round(stS.warp.speed) } : null, interfejs: ifS.naped, linia: ifS.linia?.naped };
+        await json(`${HAK}.naped.przerwij()`);
+        await czekajNa((st) => st?.tryb === 'bojowy', 40);
+        await json(`${HAK}.reset()`); await czekaj(600);
+        raport.sceny.kokpitNaped = wyn;
+        console.log(`kokpit + napęd: ${JSON.stringify(wyn)}`);
+        const zle = [];
+        if (!wyn.hiper.interfejs || wyn.hiper.interfejs.napis !== 'HIPERCRUISE' || !wyn.hiper.interfejs.zimna || !(wyn.hiper.interfejs.vMax > 700)) zle.push('hipercruise');
+        if (!wyn.ladowanie.interfejs || wyn.ladowanie.interfejs.warpState !== 'charging' || !wyn.ladowanie.interfejs.zimna) zle.push('ładowanie skoku');
+        if (!wyn.skok.interfejs || wyn.skok.interfejs.napis !== 'WARP' || wyn.skok.interfejs.warpState !== 'active' || !wyn.skok.interfejs.zimna) zle.push('skok');
+        if (zle.length) { console.log(`KOKPIT + NAPĘD: zły stan — ${zle.join(', ')}`); kod = 1; }
+      } else if (sc === 'namiarSalwa') {
+        // KROK 4 × KROK 3: namiar na okręt dodany w biegu (prawdziwe F6), salwa wież w namierzony cel, sloty broni z
+        // `walka.grupy()`; usunięcie namierzonego (prawdziwe F10) — namiar spada; namiar na środkowy z dwóch dodanych,
+        // F10 usuwa ostatni — namiar zostaje na swoim; F9 (okręty od nowa) — namiar spada, encje nowe
+        await json(`${HAK}.reset()`); await czekaj(800);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.14 })`);
+        const idy = async () => (await json(`${HAK}.walka.okrety()`)).filter((o) => !o.gracz).map((o) => o.id);
+        const przed = await idy();
+        await klawisz('F6'); await czekaj(1200);
+        const po6 = await idy();
+        const nowy = po6.find((i) => !przed.includes(i));
+        const wyn = { przed, po6, nowy };
+        const zle = [];
+        if (nowy == null) zle.push('F6 nie dodało okrętu');
+        else {
+          wyn.namiar = await json(`${IF}.namierz(${nowy})`);
+          await json(`${HAK}.walka.celuj({ okret: ${nowy}, lokalny: [0, 0, 20] })`);
+          await czekaj(2200);
+          await json(`${HAK}.walka.ustaw({ grupa: 2 })`); await json(`${HAK}.walka.ogien(true)`);
+          await czekaj(900);
+          await zrzut('18a-namiar-salwa-bateria');
+          const stO = await json(`${IF}.stan()`);
+          wyn.salwa = { namiar: stO.namiar, walka: stO.walka, celPx: stO.nakladka.celPx, celownik: stO.nakladka.celownik };
+          await czekaj(900);
+          await json(`${HAK}.walka.ogien(false)`);
+          if (stO.namiar.id !== `okret-${nowy}`) zle.push('namiar nie na dodanym okręcie');
+          if (!stO.walka.jest || !stO.walka.sloty[1].wReku) zle.push('sloty broni bez grup kroku 3');
+          // F10: usunięcie namierzonego
+          await klawisz('F10'); await czekaj(800);
+          await zrzut('18b-po-usunieciu-namierzonego');
+          const st10 = await json(`${IF}.stan()`);
+          wyn.poF10 = { namiar: st10.namiar, okrety: await idy(), celPx: st10.nakladka.celPx };
+          if (st10.namiar.cel) zle.push(`namiar po F10 na ${st10.namiar.id} (powinien spaść)`);
+          // dwa dodane, namiar na pierwszy (środek listy), F10 usuwa drugi — namiar zostaje
+          await klawisz('F6'); await czekaj(900);
+          const a = (await idy()).find((i) => !wyn.poF10.okrety.includes(i));
+          await klawisz('F6'); await czekaj(900);
+          await json(`${IF}.namierz(${a})`);
+          await klawisz('F10'); await czekaj(800);
+          const stM = await json(`${IF}.stan()`);
+          wyn.srodek = { namierzony: a, namiar: stM.namiar, okrety: await idy() };
+          if (stM.namiar.id !== `okret-${a}` || stM.namiar.martwy) zle.push(`namiar przeskoczył po usunięciu innego (${stM.namiar.id})`);
+          // F9: okręty od nowa
+          await klawisz('F9'); await czekaj(1500);
+          const st9 = await json(`${IF}.stan()`);
+          wyn.poF9 = { namiar: st9.namiar, okrety: st9.okrety.map((o) => o.klucz) };
+          await zrzut('18c-po-f9');
+          if (st9.namiar.cel) zle.push('namiar po F9 (powinien spaść)');
+        }
+        raport.sceny.namiarSalwa = wyn;
+        console.log(`namiar + salwa: ${JSON.stringify(wyn)}`);
+        if (zle.length) { console.log(`NAMIAR + SALWA: ${zle.join('; ')}`); kod = 1; }
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
       } else if (sc === 'kokpitPomiar') {
         // czas klatki CPU z kokpitem i bez (te same 3 s stania przy kukłach, po kolei)
         await json(`${HAK}.reset()`); await czekaj(500);

@@ -6,7 +6,7 @@ import { utworzWidok, punktCelowaniaSceny } from '../src/gra/interfejs/widok.js'
 import { utworzEnvRadaru, odswiezEnv, cechyTerenu, krokCzujnikow } from '../src/gra/interfejs/radar.js';
 import { utworzSkaner, impuls, krokSkanera, kandydaciSkanu, czasOdkrycia } from '../src/gra/interfejs/skaner.js';
 import { utworzNamiar, namierzT, namierzNastepny, pilnujCelu, zasiegNamiaru, encjaPodKursorem } from '../src/gra/interfejs/namierzanie.js';
-import { daneKokpitu, linieKokpitu } from '../src/gra/interfejs/kokpitDane.js';
+import { daneKokpitu, linieKokpitu, stanNapedu, stanWalki } from '../src/gra/interfejs/kokpitDane.js';
 import { AKCJE_INTERFEJSU } from '../src/gra/interfejs/akcje.js';
 import { utworzUklad, fizykaNaScene } from '../src/gra/uklad.js';
 import { utworzKamere, krokKamery, przelaczTryb, promienEkranu, rzutNaEkran, obroc } from '../src/gra/kamera.js';
@@ -267,20 +267,59 @@ test('namierzanie: encja pod kursorem z rzutu z wysokością', () => {
   assert.equal(encjaPodKursorem(v, sw.npcs, p0.x, p0.y + 60), null, 'pod punktem płaszczyzny (poza obrysem kadłuba w kadrze) — nic');
 });
 
-test('kokpit (dane): prędkość, szkielet / płyty, wysokość i pion, broń w ręku, brak modułów napędu i walki', () => {
+test('kokpit (dane): prędkość, szkielet / płyty, wysokość i pion, broń w ręku; bez modułów napędu i walki', () => {
   const sw = swiatZ([okret('atlas', 0, 0, 340, { gracz: true, vel: [300, 400, -50], zerw: 10, oderwane: 5, czesci: 2 })]);
-  const d = daneKokpitu({ gracz: sw.gracz, bron: 'ciezka', kamera: 'wolna', skaner: { numer: 3 }, namiar: utworzNamiar(), radar: null, naped: null, walka: null });
+  const d = daneKokpitu({ gracz: sw.gracz, bron: 'ciezka', kamera: 'wolna', skaner: { numer: 3 }, namiar: utworzNamiar(), radar: null,
+    naped: stanNapedu(null, null), walka: stanWalki(null) });
   assert.equal(Math.hypot(d.ship.vel.x, d.ship.vel.y), 500);
   assert.deepEqual([d.ship.hull.val, d.ship.hull.max, d.ship.shield.val, d.ship.shield.max], [90, 100, 45, 50]);
   assert.equal(d.env.scanSerial, 3);
   assert.equal(d.env.weaponHud.special.wReku, true); assert.equal(d.env.weaponHud.main.wReku, false);
   assert.equal(d.linia.wys, '+340'); assert.equal(d.linia.pion, 'PION −50 J/S'); assert.equal(d.linia.kamera, 'KAMERA WOLNA');
   assert.equal(d.linia.czesci, 'CZĘŚCI 2');
+  assert.equal(d.sys.driveModeMaxSpeed, 700); assert.equal(d.sys.warpState, 'idle'); assert.equal(d.linia.naped, '');
   assert.ok(d.sys.driveRpm > 0 && d.sys.driveRpm < 1);
-  // moduły kroków 2 / 3 (kształt opcjonalny): warp i grupy broni
-  daneKokpitu({ gracz: sw.gracz, bron: 'lekka', naped: { warp: 'charging', tryb: 'przelot' }, walka: { grupy: [{ slot: 'main', nazwa: 'TEST', gotowosc: 0.5, wReku: true }] } }, d);
-  assert.equal(d.sys.warpState, 'charging'); assert.equal(d.env.weaponHud.main.weapon.name, 'TEST'); assert.equal(d.env.weaponHud.main.charge, 0.5);
+  // bez zmian — te same napisy (bez nowych łańcuchów w rytmie kokpitu)
+  const kurs = d.linia.kurs;
+  daneKokpitu({ gracz: sw.gracz, bron: 'ciezka', kamera: 'wolna', naped: stanNapedu(null, null), walka: stanWalki(null) }, d);
+  assert.equal(d.linia.kurs, kurs);
   assert.equal(linieKokpitu({ gracz: null }, {}).kurs, 'KURS ---');
+});
+
+test('kokpit (adaptery): prawdziwy kształt migawki napędu kroku 2 i grup broni kroku 3', () => {
+  const u = utworzUklad(1e6, -2e6);
+  // migawka automatu napędu (`automat.js` → migawka()): warp jako obiekt, bez vMax
+  const N = stanNapedu(null, u);
+  const mig = (o) => ({ tryb: 'bojowy', czas: 1, warp: { state: 'idle', speed: 0, cruise: 90000 }, hiper: { state: 'idle', speed: 0, vmax: 20000, vcap: 20000 },
+    cel: null, podroz: null, komunikat: '', ...o });
+  stanNapedu(mig(), u, N);
+  assert.deepEqual([N.tryb, N.napis, N.warpState, N.vMax, N.zimna, N.cel], ['bojowy', '', 'idle', 700, false, null]);
+  stanNapedu(mig({ warp: { state: 'charging', speed: 0, cruise: 90000 } }), u, N);
+  assert.equal(N.warpState, 'charging'); assert.equal(N.zimna, true, 'ładowanie skoku — broń zablokowana, celownik zimny');
+  stanNapedu(mig({ tryb: 'warp', warp: { state: 'active', speed: 60000, cruise: 90000 } }), u, N);
+  assert.deepEqual([N.napis, N.warpState, N.vMax, N.zimna], ['WARP', 'active', 90000, true]);
+  stanNapedu(mig({ tryb: 'hiper', hiper: { state: 'cruise', speed: 15000, vmax: 20000, vcap: 18000 } }), u, N);
+  assert.deepEqual([N.napis, N.warpState, N.vMax, N.zimna], ['HIPERCRUISE', 'idle', 20000, true]);
+  // cel podróży (układ fizyki) → punkt radaru w układzie gry
+  stanNapedu(mig({ podroz: { cel: { x: 100, y: 200, z: 0, nazwa: 'Mars', id: 'mars' }, etap: 'obrot' } }), u, N);
+  assert.deepEqual([N.cel.x, N.cel.y, N.cel.label], [1e6 + 100, 2e6 - 200, 'Mars']);
+  const sw = swiatZ([okret('atlas', 0, 0, 0, { gracz: true })]);
+  const d = daneKokpitu({ gracz: sw.gracz, naped: N, walka: stanWalki(null) });
+  assert.equal(d.sys.driveModeMaxSpeed, 700); assert.equal(typeof d.sys.warpState, 'string');
+  // walka: `grupy()` kroku 3 (grupa 1 działa, 2 bateria główna, 3 rakiety, 4 obrona punktowa — bez slotu)
+  const W = stanWalki({ grupy: () => [
+    { grupa: 1, nazwa: 'działa', bron: 'tempest', wieze: 4, zywe: 4, gotowe: 2, przeladowanieS: 0.4, wRece: false },
+    { grupa: 2, nazwa: 'bateria główna', bron: 'yamato', wieze: 3, zywe: 2, gotowe: 2, przeladowanieS: 0, wRece: true },
+    { grupa: 3, nazwa: 'rakiety', bron: 'rakieta', wieze: 2, zywe: 0, gotowe: 0, przeladowanieS: 0, wRece: false },
+    { grupa: 4, nazwa: 'obrona punktowa', bron: 'pd', wieze: 6, zywe: 6, gotowe: 6, przeladowanieS: 0, wRece: false }] });
+  assert.equal(W.jest, true); assert.equal(W.wReku, 'BATERIA GŁÓWNA');
+  assert.deepEqual([W.main.nazwa, W.main.gotowosc, W.main.przeladowanie], ['DZIAŁA', 0.5, 0.4]);
+  assert.deepEqual([W.special.wReku, W.special.gotowosc], [true, 1]);
+  assert.equal(W.missile.gotowosc, 0, 'wszystkie wyrzutnie zniszczone — slot pusty');
+  daneKokpitu({ gracz: sw.gracz, bron: 'lekka', naped: N, walka: W }, d);
+  assert.equal(d.env.weaponHud.main.weapon.name, 'DZIAŁA'); assert.equal(d.env.weaponHud.main.charge, 0.5);
+  assert.equal(d.env.weaponHud.special.wReku, true); assert.equal(d.env.weaponHud.main.wReku, false, 'w ręku według modułu walki, nie broni testowej');
+  assert.equal(stanWalki({ grupy: () => { throw new Error('x'); } }).jest, false);
 });
 
 test('czujniki: SensorSystem bez mgły — świadomość kontaktów w kole czujników', () => {
@@ -316,3 +355,51 @@ test('czujka (niewpięta — runda perspektywy): obraz czujników na encjach, ki
   // kursor nad okrętem (stan zablokowany, północ u góry) — struna na północ (gra: −y)
   assert.ok(Math.abs(kierunekCzujki(v, sw.gracz, 800, 100) - (-Math.PI / 2)) < 0.05);
 });
+
+// STRAŻNIK CZYSTOŚCI części interfejsu, która ma przejść do rdzenia / workera (reguła `interfejs-gry`, „Pliki i rytm”):
+// cały graf importów modułów czystych — bez bibliotek (three), obrazu (`src/3d`, `src/vfx`, `src/ui` poza tabelą radaru),
+// dem, DOM i okna; znane wyjątki ze starych modułów z DOKŁADNĄ liczbą wystąpień i powodem (nowe wystąpienie pada).
+const CZYSTE_INTERFEJSU = ['encje', 'widok', 'radar', 'skaner', 'namierzanie', 'czujka', 'kokpitDane', 'akcje'].map((n) => `src/gra/interfejs/${n}.js`);
+const WYJATKI_CZYSTOSCI = {
+  // strojenie na żywo z konsoli starej gry: `if (typeof window !== 'undefined') window.RadarTune = RADAR_TUNE` (w Node nic)
+  'src/ui/radar/radarConfig.js': ['window', 2, 'window.RadarTune — strojenie z konsoli, za typeof window'],
+  // stara gra: `window.ship` do mgły (mgła w nowej grze wyłączona) i drony zwiadu `window.SpotterDroneSystem` — za typeof window
+  'src/game/sensorSystem.js': ['window', 5, 'window.ship (mgła, wyłączona) i SpotterDroneSystem — za typeof window'],
+  // opcja mgły w ustawieniach starej gry — za typeof localStorage
+  'src/game/fogOfWar.js': ['localStorage', 4, 'opcja mgły wojny w ustawieniach — za typeof localStorage']
+};
+/** Pliki spoza `src/gra`, `src/game`, `src/data`, `src/config`, `src/okrety-szkielet` dopuszczone w grafie (czyste tabele / funkcje). */
+const DOPUSZCZONE_POZA = new Set(['src/ui/radar/radarConfig.js', 'src/render/warpArrivalFrame.js']);
+const ZAKAZANE_SLOWA = ['window', 'document', 'Core3D', 'OffscreenCanvas', 'HTMLCanvasElement', 'requestAnimationFrame', 'localStorage', 'navigator'];
+
+test('strażnik: czyste moduły interfejsu (cały graf importów) bez three, obrazu, DOM i okna — poza znanymi wyjątkami', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const { resolve, dirname, relative } = await import('node:path');
+  const REPO = resolve(import.meta.dirname, '..');
+  const rel = (p) => relative(REPO, p).replace(/\\/g, '/');
+  const bez = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+  const kolejka = CZYSTE_INTERFEJSU.map((p) => resolve(REPO, p)), znane = new Set(kolejka), bledy = [];
+  while (kolejka.length) {
+    const f = kolejka.pop();
+    if (!existsSync(f)) { bledy.push(`${rel(f)}: brak pliku`); continue; }
+    const kod = bez(readFileSync(f, 'utf8'));
+    if (/\bimport\s*\(/.test(kod)) bledy.push(`${rel(f)}: import() dynamiczny`);
+    for (const m of kod.matchAll(/(?:import|export)\s[^'"`;]*?from\s*['"`]([^'"`]+)['"`]|\bimport\s*['"`]([^'"`]+)['"`]/g)) {
+      const sp = m[1] || m[2];
+      if (!sp.startsWith('.')) { bledy.push(`${rel(f)}: import „${sp}”`); continue; }
+      const p = resolve(dirname(f), sp), r = rel(p);
+      if (!/^src\/(gra|game|data|config|okrety-szkielet)\//.test(r) && !DOPUSZCZONE_POZA.has(r)) bledy.push(`${rel(f)}: import ${r} (obraz / UI / dema)`);
+      if (!znane.has(p)) { znane.add(p); kolejka.push(p); }
+    }
+    const w = WYJATKI_CZYSTOSCI[rel(f)];
+    for (const slowo of ZAKAZANE_SLOWA) {
+      const ile = (kod.match(new RegExp(`\\b${slowo}\\b`, 'g')) || []).length;
+      if (!ile || (w && w[0] === slowo && ile === w[1])) continue;
+      bledy.push(`${rel(f)}: „${slowo}” × ${ile}${w && w[0] === slowo ? ` (wyjątek dopuszcza ${w[1]})` : ''}`);
+    }
+  }
+  assert.deepEqual(bledy, []);
+  const pliki = [...znane].map(rel);
+  for (const plik of Object.keys(WYJATKI_CZYSTOSCI)) assert.ok(pliki.includes(plik), `wyjątek ${plik} poza grafem — usuń go`);
+});
+

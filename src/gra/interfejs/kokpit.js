@@ -19,10 +19,20 @@ import { CockpitUI } from '../../ui/cockpitUI.js';
 import { formatLocalDistance } from '../../config/units.js';
 import { UKRYTE_SLOTY, znak } from './kokpitDane.js';
 
+/** Klawisze, które przyciski kokpitu mogą wysłać (te same akcje co klawisz w nowej grze). */
+const KLAWISZE_PRZYCISKOW = new Set(['KeyX', 'Digit1', 'Digit2', 'Digit3']);
+/** Przyciski kokpitu starej gry bez akcji w nowej grze. */
+const PRZYCISKI_BEZ_AKCJI = Object.freeze(['pbMap', 'scStab', 'scAuto', 'pbShip', 'pbComm', 'pbMissions', 'rotaryKnob', 'modeTrack']);
+
 const CSS_GRY = `
   .gra-linia { position: absolute; left: 50%; bottom: calc(100% + 4px * var(--s, 1)); transform: translateX(-50%); display: flex; gap: calc(14px * var(--s, 1));
     white-space: nowrap; font: 600 calc(11px * var(--s, 1)) Consolas, "Courier New", monospace; letter-spacing: .06em; color: #cfe3f2; text-shadow: 0 0 3px #000, 0 0 6px #000; pointer-events: none; }
   .tone-neutral { color: #7fb4ff; }
+  /* przyciski bez akcji w nowej grze (CIC, Stab, Auto, Statek, łączność, misje, pokrętło trybu) — wyszarzone */
+  .bez-akcji { opacity: .32; filter: grayscale(1); pointer-events: none; cursor: default; }
+  /* prawa kolumna (karta celu, wyniki skanu) pod panelem celów podróży kroku 2 (prawy górny róg; wysokość panelu
+     w zmiennej --pod-napedem hosta — ResizeObserver w modul.js) */
+  .hud-col.right { top: max(calc(16 * var(--u)), var(--pod-napedem, 0px)); max-height: calc(100% - max(calc(16 * var(--u)), var(--pod-napedem, 0px)) - 110 * var(--u)); }
   .gra-linia .wolna { color: #ffd27a; } .gra-linia .czesci { color: #ff8a6a; } .gra-linia:empty { display: none; }
   .slot.w-reku .slot-icon, .slot.w-reku .slot-name { color: #ffb070; filter: drop-shadow(0 0 5px rgba(255, 140, 60, .9)); }
 `;
@@ -38,6 +48,14 @@ export class KokpitGry extends CockpitUI {
 
   /** Alt należy do kamery / trybu dowodzenia nowej gry — kokpit go nie słucha. */
   bindPointerModeKey() {}
+
+  /**
+   * Przyciski kokpitu wysyłają tylko klawisze, które w nowej grze robią to samo co przycisk: X (skan) i 1 / 2 / 3 (broń).
+   * Reszta (M — CIC, B — „Stab” = w kroku 2 cel podróży, „−” — zasilanie) nie idzie dalej: cudze klawisze nie wychodzą.
+   */
+  dispatchGameKey(code, key) {
+    if (KLAWISZE_PRZYCISKOW.has(code)) super.dispatchGameKey(code, key);
+  }
 
   init() {
     super.init();
@@ -62,8 +80,16 @@ export class KokpitGry extends CockpitUI {
     this.els.pwrSwitch?.setAttribute('hidden', '');
     for (const t of this.telltaleEls) t.element.hidden = !['boost', 'warp'].includes(t.definition.id);
     for (const s of this.slots) if (UKRYTE_SLOTY.has(s.definition.key)) s.button.hidden = true;
+    // przyciski bez akcji w nowej grze: wyszarzone i wyłączone (do trybu wskaźnika / CIC / łączności)
+    for (const id of PRZYCISKI_BEZ_AKCJI) {
+      const el = this.els[id];
+      if (!el) continue;
+      el.classList.add('bez-akcji');
+      if ('disabled' in el) el.disabled = true;
+      el.title = 'Jeszcze nie w nowej grze';
+    }
     const hints = sh.querySelector('.key-hints');
-    if (hints) hints.innerHTML = '<span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>HUD dev</span>';
+    if (hints) hints.innerHTML = '<span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span>';
     // linia nad kopułą: kurs, kamera, części, napęd
     const linia = document.createElement('div');
     linia.className = 'gra-linia';

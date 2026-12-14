@@ -3,22 +3,96 @@
 // systems, environment)` z encji gracza (`encje.js`) i stanu modułów (napęd `window.__gra.naped`, walka
 // `window.__gra.walka` — opcjonalne: brak nie psuje kokpitu) oraz teksty odczytów spoza klastra starej gry.
 // Obraz (DOM): `kokpit.js`.
+// ADAPTERY KROKÓW 2 i 3 (kształty z ich modułów — zmiana tam = zmiana tutaj i w teście `graInterfejs`):
+//  - napęd: `naped.stan()` → migawka automatu (`src/okrety-szkielet/naped/automat.js`, `migawka()`): `{ tryb: 'bojowy' |
+//    'warp' | 'hiper', warp: { state: 'idle' | 'charging' | 'active', speed, cruise… }, hiper: { state, speed, vmax, vcap… },
+//    cel: { id, nazwa }, podroz: { cel: { x, y, z, nazwa, id } (układ FIZYKI), etap… } }` → `stanNapedu` (łuk prędkości,
+//    kontrolka WARP, broń zimna w ładowaniu skoku, skoku i hipercruise, punkt celu podróży na radarze);
+//  - walka: `walka.grupy()` → `[{ grupa: 1 | 2 | 3 | 4, nazwa, bron, wieze, zywe, gotowe, przeladowanieS, wRece }]`
+//    (grupa 1 — działa, 2 — bateria główna, 3 — rakiety) → `stanWalki` (sloty 1 / 2 / 3 kokpitu).
+// Oba adaptery piszą do obiektów trwałych (bez alokacji w rytmie kokpitu; napisy budowane tylko przy zmianie).
 // ============================================================
 import { PION } from '../../okrety-szkielet/lot.js';
-import { kursNawigacyjny } from '../uklad.js';
+import { kursNawigacyjny, fizykaNaGre } from '../uklad.js';
 import { opisEncji, afiliacja, odleglosc3D } from './encje.js';
 
 /** v_max Atlasa w zwykłym locie [j/s] (łuk prędkości; `KAMERA_GRY.maxSpeed`). */
 export const V_MAX_LOTU = 700;
 export const NAZWY_BRONI = Object.freeze({ lekka: 'TEMPEST', ciezka: 'YAMATO L', rakieta: 'RAKIETA' });
 export const SLOT_BRONI = Object.freeze({ main: 'lekka', special: 'ciezka', missile: 'rakieta' });
+/** Grupa broni kroku 3 → slot kokpitu (1 działa → main, 2 bateria główna → special, 3 rakiety → missile). */
+export const SLOT_GRUPY = Object.freeze({ 1: 'main', 2: 'special', 3: 'missile' });
+const SLOTY = Object.freeze(['main', 'special', 'missile']);
+const NAPIS_TRYBU = Object.freeze({ bojowy: '', warp: 'WARP', hiper: 'HIPERCRUISE' });
 export const UKRYTE_SLOTY = new Set(['4', '5', '6', 'F', 'Z', 'R']);
 
 export const znak = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
 
+/** Stan napędu po adapterze (obiekt trwały). */
+export function utworzStanNapedu() {
+  return { jest: false, tryb: 'bojowy', napis: '', warpState: 'idle', vMax: V_MAX_LOTU, zimna: false, cel: null, _cel: { x: 0, y: 0, label: '' }, _g: [0, 0] };
+}
+
+/**
+ * Migawka napędu kroku 2 (`naped.stan()`; null — brak modułu) → `out` (`utworzStanNapedu`). `u` — układ (`ctx.u`):
+ * punkt celu podróży z układu fizyki na układ gry.
+ */
+export function stanNapedu(st, u, out = utworzStanNapedu()) {
+  out.jest = !!st;
+  out.tryb = 'bojowy'; out.napis = ''; out.warpState = 'idle'; out.vMax = V_MAX_LOTU; out.zimna = false; out.cel = null;
+  if (!st) return out;
+  const tryb = st.tryb === 'warp' || st.tryb === 'hiper' ? st.tryb : 'bojowy';
+  out.tryb = tryb; out.napis = NAPIS_TRYBU[tryb];
+  const w = st.warp, h = st.hiper;
+  out.warpState = w && typeof w === 'object' && typeof w.state === 'string' ? w.state : 'idle';
+  if (tryb === 'hiper' && h) out.vMax = Math.max(Number(h.vmax) || 0, Number(h.vcap) || 0, Number(h.speed) || 0) || V_MAX_LOTU;
+  else if (tryb === 'warp' && w) out.vMax = Math.max(Number(w.cruise) || 0, Number(w.speed) || 0) || V_MAX_LOTU;
+  // broń gracza zablokowana w rdzeniu w ładowaniu skoku, w skoku (i w hipercruise) — celownik „zimny”
+  out.zimna = tryb !== 'bojowy' || out.warpState === 'charging';
+  const c = st.podroz?.cel;
+  if (c && Number.isFinite(c.x) && Number.isFinite(c.y) && u) {
+    fizykaNaGre(u, c.x, c.y, out._g);
+    out._cel.x = out._g[0]; out._cel.y = out._g[1];
+    if (out._cel.label !== c.nazwa) out._cel.label = c.nazwa || '';
+    out.cel = out._cel;
+  }
+  return out;
+}
+
+/** Stan broni po adapterze (obiekt trwały): sloty main / special / missile. */
+export function utworzStanWalki() {
+  const slot = () => ({ jest: false, nazwa: '', _src: '', gotowosc: 1, wReku: false, wieze: 0, zywe: 0, gotowe: 0, przeladowanie: 0 });
+  return { jest: false, main: slot(), special: slot(), missile: slot(), wReku: '', celownik: null };
+}
+
+/** Hak walki kroku 3 (`window.__gra.walka`; null — brak) → `out` (`utworzStanWalki`). */
+export function stanWalki(h, out = utworzStanWalki()) {
+  out.jest = false; out.wReku = ''; out.celownik = null;
+  for (let i = 0; i < 3; i++) { const s = out[SLOTY[i]]; s.jest = false; s.wReku = false; s.gotowosc = 1; s.wieze = s.zywe = s.gotowe = 0; s.przeladowanie = 0; }
+  let grupy = null;
+  try { grupy = typeof h?.grupy === 'function' ? h.grupy() : (Array.isArray(h?.grupy) ? h.grupy : null); } catch { grupy = null; }
+  if (!Array.isArray(grupy)) return out;
+  out.jest = true;
+  for (let i = 0; i < grupy.length; i++) {
+    const g = grupy[i];
+    const typ = g ? SLOT_GRUPY[g.grupa] : null;
+    if (!typ) continue;
+    const s = out[typ];
+    s.jest = true;
+    const src = String(g.nazwa || '');
+    if (src !== s._src) { s._src = src; s.nazwa = src.toUpperCase(); }
+    s.wieze = g.wieze | 0; s.zywe = g.zywe | 0; s.gotowe = g.gotowe | 0;
+    s.przeladowanie = Number(g.przeladowanieS) || 0;
+    s.gotowosc = s.zywe > 0 ? Math.max(0, Math.min(1, s.gotowe / s.zywe)) : 0;
+    s.wReku = !!(g.wRece ?? g.wReku);
+    if (s.wReku) out.wReku = s.nazwa;
+  }
+  return out;
+}
+
 /**
  * Wejście kokpitu (czyste; obiekty trwałe `d`). we = { gracz (encja interfejsu), bron ('lekka'|…), kamera ('zablokowana'|'wolna'|'powrot'),
- * skaner, namiar, radar (feed), naped (stan modułu napędu albo null), walka (stan modułu walki albo null), lokacja }.
+ * skaner, namiar, radar (feed), naped (`stanNapedu`), walka (`stanWalki`), lokacja }.
  */
 export function daneKokpitu(we, d = utworzDaneKokpitu()) {
   const g = we.gracz;
@@ -28,12 +102,12 @@ export function daneKokpitu(we, d = utworzDaneKokpitu()) {
     s.hull.val = g.hull.val; s.hull.max = g.hull.max;
     s.shield.val = g.plyty; s.shield.max = Math.max(1, g.plytyMax);
   }
-  const vmax = Number(we.naped?.vMax) > 0 ? Number(we.naped.vMax) : V_MAX_LOTU;
-  sys.driveModeMaxSpeed = vmax;
+  const N = we.naped, W = we.walka;
+  sys.driveModeMaxSpeed = N ? N.vMax : V_MAX_LOTU;
   sys.driveSpeedLimit = 0;
   sys.driveRpm = g ? Math.min(1, Math.abs(g.vz) / PION.maks) : 0;
-  sys.warpState = we.naped?.warp ? (we.naped.warp === true ? 'active' : String(we.naped.warp)) : 'idle';
-  env.locationName = we.naped?.lokacja || we.lokacja || 'Przestrzeń międzyplanetarna';
+  sys.warpState = N ? N.warpState : 'idle';
+  env.locationName = we.lokacja || 'Przestrzeń międzyplanetarna';
   env.radar = we.radar || null;
   env.target = we.namiar ? we.namiar.cel : null;
   env.lockedTargets = we.namiar ? we.namiar.zablokowane : [];
@@ -41,14 +115,14 @@ export function daneKokpitu(we, d = utworzDaneKokpitu()) {
   env.boostActive = !!we.dopalacz;
   // broń: grupy modułu walki (gdy są) albo broń w ręku kroku 1
   const wh = env.weaponHud;
-  for (const typ of ['main', 'special', 'missile']) {
-    const st = wh[typ];
-    const id = SLOT_BRONI[typ];
-    const grupa = Array.isArray(we.walka?.grupy) ? we.walka.grupy.find((x) => x && (x.slot === typ || x.id === id)) : null;
-    st.weapon = grupa ? (grupa.weapon || { name: String(grupa.nazwa || NAZWY_BRONI[id]) }) : { name: NAZWY_BRONI[id] };
-    st.charge = grupa && Number.isFinite(grupa.gotowosc) ? grupa.gotowosc : 1;
+  for (let i = 0; i < 3; i++) {
+    const typ = SLOTY[i], st = wh[typ], id = SLOT_BRONI[typ];
+    const gr = W && W.jest ? W[typ] : null;
+    const bron = st.weapon || (st.weapon = { name: '' });
+    bron.name = gr && gr.jest ? gr.nazwa : NAZWY_BRONI[id];
+    st.charge = gr && gr.jest ? gr.gotowosc : 1;
     st.enabled = false;
-    st.wReku = grupa ? !!grupa.wReku : we.bron === id;
+    st.wReku = gr && gr.jest ? gr.wReku : (!W?.jest && we.bron === id);
   }
   d.linia = linieKokpitu(we, d.linia);
   return d;
@@ -67,22 +141,31 @@ export function utworzDaneKokpitu() {
 
 /** Teksty odczytów spoza klastra starej gry (kurs, wysokość, pion, kamera, części, napęd). */
 export function linieKokpitu(we, o) {
-  const g = we.gracz;
-  o.kurs = g ? `KURS ${String(Math.round(kursNawigacyjny(g.kurs)) % 360).padStart(3, '0')}°` : 'KURS ---';
-  o.wys = g ? `${znak(Math.round(g.wys))}` : '0';
-  o.pion = g ? `PION ${znak(Math.round(g.vz))} J/S` : '';
+  const g = we.gracz, c = o._c || (o._c = { kurs: NaN, wys: NaN, pion: NaN, czesci: -1 });
+  if (g) {
+    const k = Math.round(kursNawigacyjny(g.kurs)) % 360, w = Math.round(g.wys), p = Math.round(g.vz);
+    if (k !== c.kurs) { c.kurs = k; o.kurs = `KURS ${String(k).padStart(3, '0')}°`; }
+    if (w !== c.wys) { c.wys = w; o.wys = znak(w); }
+    if (p !== c.pion) { c.pion = p; o.pion = `PION ${znak(p)} J/S`; }
+    const cz = g.czesci > 1 ? g.czesci : 0;
+    if (cz !== c.czesci) { c.czesci = cz; o.czesci = cz ? `CZĘŚCI ${cz}` : ''; }
+  } else {
+    c.kurs = c.wys = c.pion = NaN; c.czesci = -1;
+    o.kurs = 'KURS ---'; o.wys = '0'; o.pion = ''; o.czesci = '';
+  }
   o.kamera = we.kamera === 'wolna' ? 'KAMERA WOLNA' : 'KAMERA ZABLOKOWANA';
-  o.czesci = g && g.czesci > 1 ? `CZĘŚCI ${g.czesci}` : '';
-  o.naped = we.naped?.tryb ? String(we.naped.tryb).toUpperCase() : '';
+  o.naped = we.naped ? we.naped.napis : '';
   return o;
 }
 
 /** Opis celu dla karty (kształt `CockpitUI.describeTarget`) — z encji interfejsu. */
+const _op = { title: '', sub: '' };
 export function opisCelu(cel, gracz, namiar, out = {}) {
-  const op = opisEncji(cel, {});
+  const op = opisEncji(cel, _op);
   const aff = afiliacja(cel);
   out.name = op.title;
-  out.unitClass = cel.czesc ? 'CZĘŚĆ' : String(cel.klasa || 'okręt').toUpperCase() + (cel.isWreck ? ' · WRAK' : '');
+  const kl = cel.czesc ? 'CZĘŚĆ' : `${cel.klasa || 'okręt'}${cel.isWreck ? ' · WRAK' : ''}`;
+  if (kl !== out._kl) { out._kl = kl; out.unitClass = kl.toUpperCase(); }
   out.kind = aff === 'hostile' ? 'hostile' : aff === 'friendly' ? 'friendly' : 'neutral';
   out.distance = gracz ? odleglosc3D(gracz, cel) : 0;
   out.dz = gracz ? Math.round((cel.z || 0) - (gracz.z || 0)) : 0;

@@ -28,6 +28,11 @@ export function utworzNakladke(kanwa) {
   const _p = { x: 0, y: 0, depth: 1 }, _q = { x: 0, y: 0, depth: 1 };
   const _ring = [];
   const _cpx = { x: 0, y: 0 };
+  // obiekty trwałe statystyk i pamięć napisów (napis budowany tylko, gdy zmieni się jego treść — bez alokacji co klatkę)
+  const _celPx = { x: 0, y: 0, r: 0, krawedz: false };
+  const _napCel = { cel: null, nazwa: '', d: '', dz: NaN, txt: '' };
+  const _napKraw = { d: '', txt: '' };
+  const _napTag = { bron: '', d: '', txt: '' };
   const _ro = { scale: 1, distance: NaN, tag: '', tagColor: '', cold: false, missiles: null };
   let celBiez = null, slady = null;
   const _opis = { title: '', sub: '' };
@@ -48,7 +53,8 @@ export function utworzNakladke(kanwa) {
     },
     /**
      * Rysunek klatki. s = { widok, swiat, namiar, skaner, czas, mysz { x, y, nad }, bron, walka, kokpit (dolny margines
-     * px), tracks, SensorSystem, pokazCelownik, punkt (punkt celowania — scena [3] albo null) }.
+     * px), tracks, SensorSystem, pokazCelownik, punkt (punkt celowania — scena [3] albo null), bronZimna (napęd: ładowanie
+     * skoku, skok, hipercruise — celownik „zimny”), zFali (wysokość ostatniego impulsu X) }.
      */
     rysuj(s) {
       const t0 = performance.now();
@@ -62,8 +68,19 @@ export function utworzNakladke(kanwa) {
       v.describe = opis; v.trackNo = numerSladu; v.ownLabel = wlasnyPodpis;
       const cel = s.namiar.cel;
       celBiez = cel; slady = s.tracks || null;
-      // 1. skan X: fala (koło na wysokości okrętu) i wyniki przy kontaktach
+      // strefa kokpitu (kopuła z linią nad nią i szyną broni): skan i kwadraty IFF jej nie zasłaniają (okręty zostawione
+      // za rufą — w skoku, w hipercruise'ie — wypadałyby w kadrze pod okrętem, na kopule)
+      const kp = s.kokpit || 0;
+      ctx.save();
+      if (kp > 0) {
+        ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(W / 2 - 1.05 * kp, H - kp - 8, 2.1 * kp, kp + 8);
+        ctx.clip('evenodd');
+      }
+      // 1. skan X: fala (koło na wysokości IMPULSU — nie jedzie w pionie za okrętem) i wyniki przy kontaktach
+      const zOkretu = v.zDomyslne;
+      if (Number.isFinite(s.zFali)) v.zDomyslne = s.zFali;
       N.stat.skan = scan.draw(ctx, v);
+      v.zDomyslne = zOkretu;
       // 2. kwadraty IFF (bez gracza, wraków, części i celu namierzonego — ten ma pierścień namiaru)
       iff.begin(v);
       for (let i = 0; i < sw.npcs.length; i++) {
@@ -73,6 +90,7 @@ export function utworzNakladke(kanwa) {
         iff.add(e.x, e.y, 0.5 * e.dlugosc, aff, false, e.z);
       }
       N.stat.iff = iff.draw(ctx);
+      ctx.restore();
       // 3. znaczniki krawędzi: wrogowie w walce poza kadrem (cel namierzony — własny grot niżej)
       layout.bottom = s.kokpit || 0;
       layout.project = v.project;
@@ -99,12 +117,18 @@ export function utworzNakladke(kanwa) {
       const k = v.skalaPrzy(cel.x, cel.y, cel.z);
       const r = Math.max(16, Math.min(0.16 * Math.min(W, H), 0.5 * (cel.dlugosc || 200) * k + 6));
       drawTargetingLockRing(ctx, _p.x, _p.y, r, KOLOR_CELU, 1);
-      N.stat.celNaEkranie = true; N.stat.celPx = { x: _p.x, y: _p.y, r };
+      N.stat.celNaEkranie = true;
+      _celPx.x = _p.x; _celPx.y = _p.y; _celPx.r = r; _celPx.krawedz = false; N.stat.celPx = _celPx;
       ctx.save();
       ctx.font = '600 11px Consolas, "Courier New", monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.fillStyle = KOLOR_CELU;
-      const txt = `CEL · ${String(cel.nazwa || '').toUpperCase()} · ${formatRadarDistance(d)} · Δz ${znak(Math.round((cel.z || 0) - (g.z || 0)))}`;
+      const ds = formatRadarDistance(d), dz = Math.round((cel.z || 0) - (g.z || 0)), Nc = _napCel;
+      if (Nc.cel !== cel || Nc.nazwa !== cel.nazwa || Nc.d !== ds || Nc.dz !== dz) {
+        Nc.cel = cel; Nc.nazwa = cel.nazwa; Nc.d = ds; Nc.dz = dz;
+        Nc.txt = `CEL · ${String(cel.nazwa || '').toUpperCase()} · ${ds} · Δz ${znak(dz)}`;
+      }
+      const txt = Nc.txt;
       ctx.strokeText(txt, _p.x, _p.y + r + 14); ctx.fillText(txt, _p.x, _p.y + r + 14);
       ctx.restore();
       return;
@@ -118,7 +142,7 @@ export function utworzNakladke(kanwa) {
     const ky = (dy > 0 ? (H / 2 - dol) : (H / 2 - mk)) / Math.max(1e-6, Math.abs(dy));
     const k = Math.min(kx, ky);
     const x = W / 2 + dx * k, y = H / 2 + dy * k, a = Math.atan2(dy, dx);
-    N.stat.celPx = { x, y, r: 0, krawedz: true };
+    _celPx.x = x; _celPx.y = y; _celPx.r = 0; _celPx.krawedz = true; N.stat.celPx = _celPx;
     ctx.save();
     ctx.translate(x, y); ctx.rotate(a);
     ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-6, -8); ctx.lineTo(-2, 0); ctx.lineTo(-6, 8); ctx.closePath();
@@ -130,7 +154,9 @@ export function utworzNakladke(kanwa) {
     ctx.textAlign = Math.cos(a) > 0.3 ? 'right' : Math.cos(a) < -0.3 ? 'left' : 'center';
     ctx.textBaseline = 'middle';
     const lx = x - Math.cos(a) * 22, ly = y - Math.sin(a) * 22;
-    const txt = `CEL ${formatRadarDistance(d)}`;
+    const ds = formatRadarDistance(d);
+    if (_napKraw.d !== ds) { _napKraw.d = ds; _napKraw.txt = `CEL ${ds}`; }
+    const txt = _napKraw.txt;
     ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(txt, lx, ly);
     ctx.fillStyle = KOLOR_CELU; ctx.fillText(txt, lx, ly);
     ctx.restore();
@@ -146,13 +172,15 @@ export function utworzNakladke(kanwa) {
     const dx = P[0] - g.x, dy = P[1] + g.y, dz = P[2] - (g.z || 0);
     _ro.distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
     _ro.cold = !!s.bronZimna;
-    // wieże grupy w ręku: moduł walki (krok 3) — `walka.celownik = { wieze: [{ state, progress, left }], n }`
+    // wieże grupy w ręku: moduł walki może podać `celownik = { wieze: [{ state, progress, left }] }` (krok 3 dziś nie podaje)
     const w = s.walka?.celownik;
     let n = 0;
     _ring.length = 0;
-    if (w && Array.isArray(w.wieze)) { for (const t of w.wieze) _ring.push(t); n = _ring.length; }
+    if (w && Array.isArray(w.wieze)) { for (let i = 0; i < w.wieze.length; i++) _ring.push(w.wieze[i]); n = _ring.length; }
     const bron = s.walka?.wReku || NAZWA_BRONI[s.bron] || '';
-    _ro.tag = cel ? `${bron} · CEL ${formatRadarDistance(Math.sqrt((cel.x - g.x) ** 2 + (cel.y - g.y) ** 2 + ((cel.z || 0) - (g.z || 0)) ** 2))}` : bron;
+    const ds = cel ? formatRadarDistance(Math.sqrt((cel.x - g.x) ** 2 + (cel.y - g.y) ** 2 + ((cel.z || 0) - (g.z || 0)) ** 2)) : '';
+    if (_napTag.bron !== bron || _napTag.d !== ds) { _napTag.bron = bron; _napTag.d = ds; _napTag.txt = ds ? `${bron} · CEL ${ds}` : bron; }
+    _ro.tag = _napTag.txt;
     _ro.tagColor = cel ? KOLOR_CELU : '';
     drawWeaponReticle(ctx, mx, my, _ring, n, _ro);
     N.stat.celownikPx = _cpx; _cpx.x = mx; _cpx.y = my;

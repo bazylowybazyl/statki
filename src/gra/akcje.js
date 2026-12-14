@@ -32,9 +32,10 @@ const AKCJE_BAZOWE = [
   { id: 'bron.lekka', nazwa: 'Broń lekka (Tempest)', rodzaj: 'edge', klawisze: ['Digit1', 'Numpad1'] },
   { id: 'bron.ciezka', nazwa: 'Broń ciężka (Yamato L)', rodzaj: 'edge', klawisze: ['Digit2', 'Numpad2'] },
   { id: 'bron.rakieta', nazwa: 'Rakieta', rodzaj: 'edge', klawisze: ['Digit3', 'Numpad3'] },
-  // klawisze deweloperskie kroku 1 na F5 / F8 / F9 (krok 4 — litery T, K i Backspace dla interfejsu i dalszych kroków)
+  // klawisze deweloperskie: F4 taran, F8 kukły, F9 od nowa (krok 3 — F6 dodaj kukłę, F7 broń testowa, F10 usuń dodany);
+  // F5 zostaje przeładowaniem strony (decyzja 2026-12-14 — użytkownik odświeża nim grę); litery T, K i Backspace — interfejs
   { id: 'kukly.tryb', nazwa: 'Kukły: działające / wraki', rodzaj: 'edge', klawisze: ['F8'] },
-  { id: 'scena.taran', nazwa: 'Taran pokazowy w pierwszą kukłę', rodzaj: 'edge', klawisze: ['F5'] },
+  { id: 'scena.taran', nazwa: 'Taran pokazowy w pierwszą kukłę', rodzaj: 'edge', klawisze: ['F4'] },
   { id: 'scena.reset', nazwa: 'Okręty od nowa', rodzaj: 'edge', klawisze: ['F9'] },
   { id: 'gra.pauza', nazwa: 'Pauza', rodzaj: 'edge', klawisze: ['KeyP'] },
   { id: 'hud.ukryj', nazwa: 'HUD wł. / wył.', rodzaj: 'edge', klawisze: ['KeyH'] }
@@ -47,9 +48,9 @@ export const AKCJA_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map((a) => [
 export const UKLAD_KLAWISZY_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map((a) => [a.id, Object.freeze([...a.klawisze])])));
 const ZBOCZE_Z_KODU = new Map();
 for (const a of AKCJE_GRY) if (a.rodzaj === 'edge') for (const k of a.klawisze) ZBOCZE_Z_KODU.set(k, a.id);
-/** Kody, którym powłoka zabiera domyślną akcję przeglądarki (Alt — menu okna, Backspace — wstecz, F5 — przeładowanie,
- * F8 / F9 — narzędzia przeglądarki, Tab — fokus). */
-export const KODY_BEZ_DOMYSLNEJ = Object.freeze(new Set(['AltLeft', 'AltRight', 'Backspace', 'Space', 'Tab', 'F5', 'F8', 'F9']));
+/** Kody, którym powłoka zabiera domyślną akcję przeglądarki (Alt — menu okna, Backspace — wstecz, F4 / F6 / F7 / F8 / F9 / F10
+ * — klawisze deweloperskie, Tab — fokus). F5 (przeładowanie), F11 (pełny ekran) i F12 (narzędzia) zostają przeglądarce. */
+export const KODY_BEZ_DOMYSLNEJ = Object.freeze(new Set(['AltLeft', 'AltRight', 'Backspace', 'Space', 'Tab', 'F4', 'F6', 'F7', 'F8', 'F9', 'F10']));
 
 /** Warstwa wejścia gry: `createInput` z układem nowej gry (pady — bez odczytu w kroku 1). */
 export function utworzWejscieGry(opcje = {}) {
@@ -96,5 +97,5 @@ export function wejscieLotuZAkcji(input, w) {
 
 /** Jedna linia ściągi klawiszy do HUD. */
 export function sciagaKlawiszy() {
-  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał · 1/2/3 broń · X skan · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · F5 taran · F8 kukły · F9 od nowa · P pauza · H HUD';
+  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał · 1/2/3 broń · X skan · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · P pauza · H HUD';
 }

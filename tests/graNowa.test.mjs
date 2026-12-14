@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utworzUklad, fizykaNaScene, scenaNaFizyke, fizykaNaGre, graNaFizyke, kursNawigacyjny, yawZMacierzy, kameraNadPunktem, scenaNaEkranPochylony } from '../src/gra/uklad.js';
 import { utworzKamere, krokKamery, przelaczTryb, kolko, obroc, przesun, bazaWolnej, kwaternionBazy, odlegloscWolnej, promienEkranu, rzutNaEkran, zakresPerspektywy, KAMERA_GRY } from '../src/gra/kamera.js';
-import { AKCJE_GRY, UKLAD_KLAWISZY_GRY, akcjaZbocza, utworzStukniecia, utworzWejscieGry, wejscieLotuZAkcji, sciagaKlawiszy } from '../src/gra/akcje.js';
+import { AKCJE_GRY, UKLAD_KLAWISZY_GRY, KODY_BEZ_DOMYSLNEJ, akcjaZbocza, utworzStukniecia, utworzWejscieGry, wejscieLotuZAkcji, sciagaKlawiszy } from '../src/gra/akcje.js';
 import { zbudujUklad, miejsceStartu, ziarnoZAdresu, ZIARNO_STARTU } from '../src/gra/mapaUkladu.js';
 import { odczytHud } from '../src/gra/hud.js';
 
@@ -131,8 +131,15 @@ test('akcje: unikalne id, bez kolizji klawiszy, R góra / F dół, Alt — wolna
   assert.deepEqual([...UKLAD_KLAWISZY_GRY['lot.dol']], ['KeyF']);
   assert.equal(akcjaZbocza('AltLeft'), null, 'Alt to stuknięcie, nie zbocze wciśnięcia');
   assert.equal(akcjaZbocza('KeyW'), null);
-  // krok 4: klawisze deweloperskie kroku 1 na F5 / F8 / F9, litery T / X i Tab — interfejs
-  assert.equal(akcjaZbocza('F5'), 'scena.taran');
+  // klawisze deweloperskie: F4 taran, F6 / F7 / F10 — walka, F8 kukły, F9 od nowa; F5 zostaje przeglądarce (przeładowanie);
+  // litery T / X i Tab — interfejs
+  assert.equal(akcjaZbocza('F4'), 'scena.taran');
+  assert.equal(akcjaZbocza('F5'), null, 'F5 — przeładowanie strony, nie akcja gry');
+  assert.equal(akcjaZbocza('F6'), 'walka.dodaj');
+  assert.equal(akcjaZbocza('F7'), 'walka.tryb');
+  assert.equal(akcjaZbocza('F10'), 'walka.usun');
+  for (const k of ['F4', 'F6', 'F7', 'F8', 'F9', 'F10']) assert.ok(KODY_BEZ_DOMYSLNEJ.has(k), k);
+  for (const k of ['F5', 'F11', 'F12']) assert.ok(!KODY_BEZ_DOMYSLNEJ.has(k), k);
   assert.equal(akcjaZbocza('F8'), 'kukly.tryb');
   assert.equal(akcjaZbocza('F9'), 'scena.reset');
   assert.equal(akcjaZbocza('KeyT'), 'interfejs.namierz');
