@@ -601,7 +601,7 @@ test('moduł renderu: bez Math.random, window, GameState, DOM, importów src/gam
   assert.match(nurt, /this\.edge = new WarpEdgeFx\(\)\.attach\(Core3D\.scene\);/);
   assert.match(nurt, /this\._finishHulls\(\);\s*this\._commitEdge\(o, t, dt, camX, camY, zoom, hasPlayer\);/);
   // boki kadru tylko w dawnym obrazie skoku (`?warp=stary`) — nowy warp „kilwater” (domyślny od 2026-12-08) ich nie ma
-  assert.match(nurt, /c\.on = hasPlayer && o\.lensAllowed !== false && !\(this\.player && this\.player\.kilwater && !this\.player\.hyper\);/);
+  assert.match(nurt, /c\.on = hasPlayer && o\.lensAllowed !== false && !o\.tylkoKilwater && !\(this\.player && this\.player\.kilwater && !this\.player\.hyper\);/);
   assert.match(nurt, /c\.hullWidth = Number\(g\.width\) \|\| 0;/);
   assert.match(nurt, /Core3D\.setWarpLayerActive\(drawMedium\)/);
   assert.doesNotMatch(nurt, /setDistortLayerActive/, 'sterownik nie zgłasza DIST sam');
