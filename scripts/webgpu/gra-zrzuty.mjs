@@ -1491,7 +1491,9 @@ try {
         // UKŁAD NAPISÓW PRZY CELOWNIKU (zgłoszenie użytkownika 2026-12-14: podpis celownika broni i podpis celu rysowały się
         // jeden na drugim): bateria główna w ręku, Bellator namierzony, kursor PRAWDZIWĄ myszą (CDP — punkt celowania kroku 3
         // idzie za nią) na celu i obok celu, w kamerze zablokowanej i wolnej; cel przy krawędzi kadru; cel i Mars (wybrany cel
-        // podróży) w jednej linii. Liczba: prostokąty napisów nakładki z haka `interfejs.napisy()` — parami bez części wspólnej.
+        // podróży) w jednej linii; cel poza zasięgiem grupy w ręku (zasięg z `walka.grupy()[].zasieg`, gdy hak go podaje). Skan X
+        // przed kadrami przy celu — podpisy kontaktów też są w układzie. Liczba: prostokąty napisów nakładki z haka
+        // `interfejs.napisy()` — parami bez części wspólnej (pola celownika / kokpitu / paneli między sobą się nie liczą).
         await json(`${HAK}.reset()`); await czekaj(800);
         await json(`${HAK}.walka.ustaw({ tryb: 'wieze', grupa: 2 })`);
         const mysz = (x, y) => cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(x), y: Math.round(y), button: 'none' });
@@ -1502,6 +1504,9 @@ try {
           const out = [];
           for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) {
             const a = n[i], b = n[j], w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+            if (/^[◎▭]/.test(a.txt) && /^[◎▭]/.test(b.txt)) continue;
+            // kawałki pasa podpisu skanu („⟋”, później w liście): pas ułożony dokładnie (czworokąty) wobec wcześniejszych napisów
+            if (b.txt.startsWith('⟋')) continue;
             if (w > 1 && h > 1) out.push(`${a.txt} × ${b.txt}`);
           }
           return out;
@@ -1510,6 +1515,8 @@ try {
         const kadr = async (nazwa, dx, dy) => {
           await czekaj(300);
           const r = await json(`${IF}.rzut('bellator')`);
+          // kursor najpierw daleko od celu (histereza wspólnego wiersza zaczyna kadr od czystego stanu)
+          await mysz(Math.round(W * 0.1), Math.round(H * 0.15)); await czekaj(250);
           await mysz(r.x + dx, r.y + dy); await czekaj(700);
           await zrzut(`22-napisy-${nazwa}`);
           const st = await json(`${IF}.stan()`), n = await json(`${IF}.napisy ? ${IF}.napisy() : null`);
@@ -1523,6 +1530,7 @@ try {
         await graczPrzy('bellator', -300, -1500, -400);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom} })`); await czekaj(900);
         await json(`${IF}.namierz('bellator')`);
+        await json(`${IF}.skan()`); await czekaj(1500);
         await kadr('na-celu-zablokowana', 0, 0);
         await kadr('obok-celu-zablokowana', 46 * H / 900, 22 * H / 900);   // przesunięcie ze skalą kadru (cel rośnie z zoomem)
         await json(`${HAK}.kamera({ tryb: 'wolna', az: 35, kat: 72, zoom: ${zoom}, przes: [0, 0, 0] })`); await czekaj(900);
@@ -1541,6 +1549,21 @@ try {
           await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 87, zoom: ${(0.3 * H / 900).toFixed(4)}, przes: [0, 0, 0] })`); await czekaj(1200);
           const k = await kadr('planeta-w-linii', 0, 0);
           k.mars = await json(`${IF}.rzutCiala('mars')`);
+        }
+        // 7: cel poza zasięgiem baterii (zasięg z haka walki; bez pola — kadr pominięty, w raporcie powód)
+        {
+          const gr = await json(`${HAK}.walka.grupy()`), bat = gr.find((q) => q.wRece);
+          wyn.zasiegBaterii = bat && Number.isFinite(bat.zasieg) ? bat.zasieg : null;
+          if (wyn.zasiegBaterii) {
+            const odl = wyn.zasiegBaterii + 3500;
+            await graczPrzy('bellator', 0, -odl, 0);
+            await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(0.35 * H).toFixed(1)} / ${odl} })`); await czekaj(1500);
+            const k = await kadr('poza-zasiegiem', 0, 0);
+            const st = await json(`${IF}.stan()`);
+            k.pozaZasiegiem = st.nakladka.pozaZasiegiem; k.wspolny = st.nakladka.wspolnyWiersz;
+            k.wiersz = (k.napisy || []).map((q) => q.txt).find((t) => /CEL BELLATOR|CEL · BELLATOR|^CEL /.test(t)) || null;
+            if (!k.pozaZasiegiem || !/POZA ZASIĘGIEM/.test(k.wiersz || '')) zle.push(`poza-zasiegiem: brak dopisku (${k.wiersz})`);
+          } else console.log('napisy: hak walki nie podaje zasięgu grupy — kadr „poza zasięgiem” pominięty');
         }
         await mysz(Math.round(W * 0.05), Math.round(H * 0.5));
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);

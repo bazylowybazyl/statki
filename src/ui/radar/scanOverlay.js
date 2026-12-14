@@ -11,7 +11,7 @@
 //  - Poza kadrem: grot przy krawędzi ekranu w barwie strony; stacje dostają namiar z odległością.
 // Rzutowanie, opis bytu, numer śladu radaru i mgłę wojny podaje gra (view) — działa z kamerami 3D.
 
-import { drawSelectionFrame, drawSelectionLabel, layoutSelectionLabels, measureSelectionLabel } from '../commandOverlay.js';
+import { drawSelectionFrame, drawSelectionLabel, layoutSelectionLabels, measureSelectionLabel, selectionLabelQuad } from '../commandOverlay.js';
 import { RADAR_RGB, formatRadarDistance, scanPulseRadius } from './radarConfig.js';
 import { radarColor } from './radarSymbols.js';
 
@@ -22,6 +22,28 @@ const SNAP = 0.32;
 const DECODE = 0.38;
 const MAX_LABELS = 6;
 const SCAN_LABEL_LAYOUT = Object.freeze({ maxGap: 52, drop: true });
+// Wspólny układ napisów (opcjonalne haki widoku — nowa gra, `src/gra/interfejs/nakladka.js`): `view.wolneNapis(x0, y0, x1, y1)`
+// i `view.zajmijNapis(x0, y0, x1, y1, txt)`. Podpis kontaktu (pas po przekątnej) zajmuje 4 prostokąty wzdłuż pasa, podpisy
+// grotów krawędzi i namiarów stacji — prostokąt (treść kawałków pasa z przedrostkiem „⟋ ”: ich wzajemne położenie i miejsce
+// wobec wcześniejszych prostokątów sprawdza dokładnie `layoutSelectionLabels` na czworokątach); zajęte miejsce = podpis pominięty (grot zostaje). Bez haków jak dawniej.
+const SCAN_TXT_EM = 0.6;
+function zajmijPas(view, q, txt) {
+  for (let i = 0; i < 4; i++) {
+    const t0 = i / 4, t1 = (i + 1) / 4;
+    // krawędź a–d (początek pasa) → b–c (koniec): punkty pośrednie po obu brzegach
+    const ax = q[0] + (q[2] - q[0]) * t0, ay = q[1] + (q[3] - q[1]) * t0, bx = q[0] + (q[2] - q[0]) * t1, by = q[1] + (q[3] - q[1]) * t1;
+    const dx = q[6] + (q[4] - q[6]) * t0, dy = q[7] + (q[5] - q[7]) * t0, cx = q[6] + (q[4] - q[6]) * t1, cy = q[7] + (q[5] - q[7]) * t1;
+    view.zajmijNapis(Math.min(ax, bx, cx, dx), Math.min(ay, by, cy, dy), Math.max(ax, bx, cx, dx), Math.max(ay, by, cy, dy), txt);
+  }
+}
+/** Prostokąt napisu (wyrównanie, linia bazowa środkowa) wolny w układzie widoku? Wolny — zajmuje go. Bez haków — true. */
+function miejsceNapisu(view, x, y0, y1, w, toLeft, txt) {
+  if (typeof view.wolneNapis !== 'function') return true;
+  const x0 = toLeft ? x - w : x, x1 = toLeft ? x : x + w;
+  if (!view.wolneNapis(x0, y0, x1, y1)) return false;
+  view.zajmijNapis(x0, y0, x1, y1, txt);
+  return true;
+}
 const EDGE_MARGIN = 46;
 const EDGE_SPACING = 46;
 const GLYPHS = '0123456789ABCDEFGHJKLMNPRSTUWXYZ#/<>=+';
@@ -314,6 +336,9 @@ export function createScanOverlay() {
       }
       // kreska podpisu krótka (dłuższa nie należy już do swojej ramki); w tłumie bez miejsca — sama ramka
       layoutSelectionLabels(entries, W, H, view.blockedRects || [], SCAN_LABEL_LAYOUT);
+      if (typeof view.zajmijNapis === 'function') {
+        for (const e of entries) if (e.label && e.place && e.edge < 0) zajmijPas(view, selectionLabelQuad(e, e.place.sx, e.place.sy, e.place.gap, e.len), `⟋ ${e.title}`);
+      }
       for (const e of entries) {
         e.st.place = e.place;
         const age = now - e.st.t0;
@@ -351,6 +376,9 @@ export function createScanOverlay() {
           const toLeft = e.edge === 1 || (e.edge >= 2 && e.cx > W / 2);
           const lx = e.cx + (toLeft ? -12 : 12);
           const ly = e.edge === 3 ? e.cy - 12 : e.edge === 2 ? e.cy + 12 : e.cy;
+          const sub = formatRadarDistance(e.dist);
+          // bez wolnego miejsca w układzie napisów — sam grot (podpis pominięty)
+          if (miejsceNapisu(view, lx, ly - 12, ly + 12, Math.max(e.title.length, sub.length) * 10 * SCAN_TXT_EM + 4, toLeft, e.title)) {
           ctx.font = '700 10px Consolas, "Courier New", monospace';
           ctx.textAlign = toLeft ? 'right' : 'left';
           ctx.textBaseline = 'bottom';
@@ -362,10 +390,10 @@ export function createScanOverlay() {
           ctx.fillText(e.title, lx, ly);
           ctx.font = '10px Consolas, "Courier New", monospace';
           ctx.textBaseline = 'top';
-          const sub = formatRadarDistance(e.dist);
           ctx.strokeText(sub, lx, ly + 1);
           ctx.fillStyle = radarColor(e.rgb, 0.9 * e.alpha);
           ctx.fillText(sub, lx, ly + 1);
+          }
         }
         if (e.label && e.place) drawSelectionLabel(ctx, e.x0, e.y0, e.x1, e.y1, e.title, e.sub, e.rgb, e);
       }
@@ -422,6 +450,7 @@ export function createScanOverlay() {
           ctx.lineJoin = 'round';
           ctx.lineWidth = 3;
           const text = `${n.label.toUpperCase()} · ${formatRadarDistance(dist)}`;
+          if (!miejsceNapisu(view, lx, ly - 7, ly + 7, text.length * 10 * SCAN_TXT_EM + 4, align === 'right', text)) continue;
           ctx.strokeStyle = radarColor(RADAR_RGB.outline, 0.8 * a);
           ctx.strokeText(text, lx, ly);
           ctx.fillStyle = radarColor(RADAR_RGB.station, 0.9 * a);

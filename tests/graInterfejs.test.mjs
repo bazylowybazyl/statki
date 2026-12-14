@@ -344,12 +344,14 @@ test('nakładka: układ napisów — kursor na celu = jeden wspólny wiersz, obo
   };
   const gracz = { x: 200, y: 450, z: 0, vx: 0, vy: 0, angle: 0, dlugosc: 400, strona: 'gracz' };
   const cel = { x: 800, y: 400, z: 0, vx: 0, vy: 0, angle: 0, dlugosc: 300, nazwa: 'Bellator', strona: 'wrog', klucz: 'bellator' };
-  const s = (px, py, walka) => ({ widok, swiat: { gracz, npcs: [cel] }, namiar: { cel }, czas: 1, mysz: { x: px, y: py, nad: true },
-    bron: 'ciezka', walka, kokpit: 0, tracks: null, pokazCelownik: true, punkt: [px, -py, 0], bronZimna: false, zFali: NaN, strefy: null, ciala: null });
+  const s = (px, py, walka, o = {}) => ({ ...o, widok, swiat: { gracz, npcs: [cel] }, namiar: { cel }, czas: 1, mysz: { x: px, y: py, nad: true },
+    bron: 'ciezka', walka, kokpit: o.kokpit || 0, tracks: null, pokazCelownik: true, punkt: [px, -py, 0], bronZimna: false, zFali: NaN, strefy: null, ciala: null });
   const nakladania = () => {
     const n = N.napisy(), out = [];
     for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) {
       const a = n[i], b = n[j];
+      if (/^[◎▭]/.test(a.txt) && /^[◎▭]/.test(b.txt)) continue;   // pola celownika / kokpitu między sobą
+      if (b.txt.startsWith('⟋')) continue;   // pas podpisu skanu — ułożony dokładnie wobec wcześniejszych
       if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 1) out.push(`${a.txt} × ${b.txt}`);
     }
     return out;
@@ -373,14 +375,33 @@ test('nakładka: układ napisów — kursor na celu = jeden wspólny wiersz, obo
   const kraw = N.napisy().find((q) => q.txt.startsWith('BATERIA GŁÓWNA · CEL'));
   assert.ok(kraw && kraw.x1 <= 1600 - 3, JSON.stringify(kraw));
   cel.x = 800;
-  // zasięg z haka: cel 602 j. od okrętu — przy zasięgu 500 dopisek, przy 2000 nie; bez pola — nigdy
+  // zasięg z haka: cel 602 j. od okrętu, promień 150 — kadłub 452 j.: przy zasięgu 400 dopisek, przy 500 i 2000 nie
   teksty.length = 0; N.rysuj(s(800, 400, { wReku: 'BATERIA GŁÓWNA', zasieg: 500 }));
+  assert.equal(N.stat.pozaZasiegiem, false, 'pocisk doleci do kadłuba (odległość − promień celu)');
+  teksty.length = 0; N.rysuj(s(800, 400, { wReku: 'BATERIA GŁÓWNA', zasieg: 400 }));
   assert.equal(N.stat.pozaZasiegiem, true); assert.ok(teksty.some((t) => t.endsWith(' · POZA ZASIĘGIEM')), teksty.join(' | '));
   teksty.length = 0; N.rysuj(s(800, 400, { wReku: 'BATERIA GŁÓWNA', zasieg: 2000 }));
   assert.equal(N.stat.pozaZasiegiem, false); assert.ok(!teksty.some((t) => t.includes('POZA ZASIĘGIEM')));
-  teksty.length = 0; N.rysuj(s(840, 430, { wReku: 'BATERIA GŁÓWNA', zasieg: 500 }));
+  teksty.length = 0; N.rysuj(s(840, 430, { wReku: 'BATERIA GŁÓWNA', zasieg: 400 }));
   assert.ok(teksty.includes('BATERIA GŁÓWNA · POZA ZASIĘGIEM') && teksty.some((t) => t.startsWith('CEL · BELLATOR') && t.endsWith('POZA ZASIĘGIEM')), teksty.join(' | '));
   assert.deepEqual(nakladania(), []);
+  // histereza wspólnego wiersza (r = 36 px): w środku → 40 px od środka nadal wspólny (wyjście przy r + 8); świeżo 40 px — osobno
+  N.rysuj(s(800, 400, walka)); N.rysuj(s(840, 400, walka));
+  assert.equal(N.stat.wspolnyWiersz, true, 'na brzegu pierścienia wiersz nie miga');
+  N.rysuj(s(900, 400, walka)); N.rysuj(s(840, 400, walka));
+  assert.equal(N.stat.wspolnyWiersz, false);
+  N.rysuj(s(831, 400, walka));
+  assert.equal(N.stat.wspolnyWiersz, true, 'wejście przy r');
+  // pion: celownik przy górnej krawędzi — podpis broni w kadrze (pod celownikiem), bez nakładania
+  N.rysuj(s(300, 12, walka));
+  const gora = N.napisy().find((q) => q.txt === 'BATERIA GŁÓWNA');
+  assert.ok(gora && gora.y0 >= 4, JSON.stringify(gora)); assert.deepEqual(nakladania(), []);
+  // kopuła kokpitu zajęta: cel tuż nad nią — podpis celu nad kopułą (strona przeciwna), nie na niej
+  cel.y = 640; N.rysuj(s(200, 200, walka, { kokpit: 220 }));
+  const nadKopula = N.napisy().find((q) => q.txt.startsWith('CEL · BELLATOR')), kop = N.napisy().find((q) => q.txt === '▭ kokpit');
+  assert.ok(kop && nadKopula && (nadKopula.y1 <= kop.y0 + 0.5 || nadKopula.x1 <= kop.x0 || nadKopula.x0 >= kop.x1), JSON.stringify({ nadKopula, kop }));
+  assert.deepEqual(nakladania(), []);
+  cel.y = 400;
 });
 
 test('czujniki: SensorSystem bez mgły — świadomość kontaktów w kole czujników', () => {
