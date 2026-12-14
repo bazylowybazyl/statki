@@ -182,7 +182,6 @@ export class KokpitGry extends CockpitUI {
 
   buildTargetCard(target, info) {
     super.buildTargetCard(target, info);
->>>>
 
     const hint = this.els.targetBody?.querySelector('.panel-hint');
     if (hint) hint.innerHTML = '<kbd>T</kbd> zwolnij · <kbd>Tab</kbd> następny';

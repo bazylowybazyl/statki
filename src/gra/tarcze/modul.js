@@ -39,6 +39,8 @@ export const modulTarcz = {
         if (R?.ma?.(PRZELACZNIK_TARCZ.id)) R.ustaw(PRZELACZNIK_TARCZ.id, v); else { S.wl = !!wl; ctx.F.tarcze(S.wl); }
         return S.wl;
       },
+      /** Obraz pól wł. / wył. (pomiar kosztu GPU na tej samej klatce; rdzeń i blokowanie bez zmian). */
+      widoczne(wl) { if (S.obraz) S.obraz.pokaz = !!wl; return !!wl; },
       strojenie: TARCZE_3D_STROJENIE
     };
   }

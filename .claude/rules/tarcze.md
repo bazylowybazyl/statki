@@ -4,11 +4,16 @@ paths:
   - "src/3d/shield/**"
   - "src/game/shieldBreach.js"
   - "shieldSystem.js"
+  - "src/okrety-szkielet/tarcze/**"
+  - "src/gra/tarcze/**"
+  - "tests/tarczeRdzen.test.mjs"
+  - "tests/tarczeObraz.test.mjs"
 ---
 
 # Tarcze: pula slotów, przebicie, twardość, wygląd pokazanej tarczy
 
-> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
+> STAN 2026-12-14: sekcje o wpięciu w starą grę są historyczne (tag `checkpoint-stara-gra-2026-12-13`) — dawna pula i demo
+> `dema/tarcza-webgpu.html` zostają bez zmian; NOWA GRA — sekcja „Nowa gra: tarcze 3D” na końcu.
 
 > Reguła obszaru (podział AGENTS.md, 2026-10-19). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 
@@ -29,3 +34,75 @@ paths:
 - Rozruch i gaszenie widoczne (siatka odrasta za czołem, `ShieldTuning.fronts`); poświata pola na pancerzu = trzecia siatka płytek (plamy mnożące obraz kadłuba w passie tarcz, `ShieldTuning.hullGlow`).
 
 - Czas tarcz = czas gry renderu (`updateShields3D(PAUSED ? 0 : frameDt, renderSeen, …)` — mgła wojny jak dawniej). Strojenie: `window.ShieldTuning` (także `.shatter`), stan: `window.getShieldPoolStats()`. W grze: `node scripts/webgpu/tarcze-gra.mjs [--zoom 1.1] [--duza]` (trafienia, pęknięcie, bitwa, kompilacje w klatce — oczekiwane zero).
+
+## Nowa gra: tarcze 3D (`src/okrety-szkielet/tarcze/`, `src/3d/shield/shieldPool3D.js`, `src/gra/tarcze/`)
+
+- Zlecenie użytkownika (2026-12-14): „tarcze, stare (ze statków izometrycznych) ale w 3d dookoła statku”. Mechanika
+  i wygląd dawnych tarcz (sekcje wyżej), ale pole jest ZAMKNIĘTĄ POWIERZCHNIĄ dookoła całego okrętu (góra, dół, burty,
+  dziób, rufa) — nie czaszą nad płaskim obrysem. Decyzje użytkownika z dawnych tarcz obowiązują: pole NIEWIDOCZNE
+  w spoczynku (widać trafienie, rozruch / gaszenie, pęknięcie), pęknięcie powściągliwe, zatrzymuje TYLKO ostrzał
+  (kadłuby przechodzą — taran trafia w metal), słabe pole (< 35% HP) czerwienieje i drga.
+- KSZTAŁT (`ksztalt.js`, czysty, raz na mapę wysokości modelu — `WeakMap` po `d.mapa`): przestrzeń ŚCIEŚNIONA
+  q' = (q − c) / e (c — środek pudła mapy, e — połowy wymiarów + odstęp), promień po kierunku R'(u') w MAPIE SZEŚCIANU
+  (6 × 24² binów + pas z sąsiednich ścian, dwuliniowo) = koperta kul o promieniu ODSTĘPU wokół próbek kadłuba (góra
+  i dół kolumn mapy, burty w pionie), domknięta i wygładzona. Odstęp = 0,06 × połowa największego wymiaru + 12, w 24…54 j.
+  JEDNA tablica dla rdzenia (test trafień) i obrazu (płytki) — jak dawna krzywa r(θ). Każdy punkt kadłuba z mapy leży
+  w polu (test).
+- RDZEŃ (`tarcza.js`, `TarczaOkretu` na `ok.tarcza`, leniwie w `Walka.tarczaOkretu`; ta sama klasa w lustrze):
+  stany WYŁ / ROZRUCH / AKTYWNA / PĘKANIE / GASZENIE, HP i odbudowa po przerwie, próg ponownego rozruchu 20% HP,
+  blokowanie od postępu 0,2 — liczby `shieldSystem.js`. Krok tarcz na początku `Walka.krok` (przed lotem pocisków).
+  Pole istnieje: przełącznik sceny `sc.tarczeWl` (rozkaz `tarcze(wl)`, przeżywa reset; RDZEŃ DOMYŚLNIE BEZ PÓL — testy,
+  dema i narzędzia bez rozkazu liczą jak przed tarczami) i okręt działa (gracz zawsze, NPC — `ok.dzialajacy`; wrak pola
+  nie ma). Liczby okrętów: `TARCZE_MODELI` (Atlas 18 000 HP, 150 HP/s po 2,5 s, twardość 2,5 — encja gracza i katalog
+  kadłubów; Bellator i Iron Skull 7 200, 320 HP/s po 5,2 s — szablon pancernika; frachtowiec — bez tarczy, statki ruchu
+  tarcz nie miały). Test pilnuje zgodności z dawnymi tabelami.
+- TRAFIENIE (`walka.js`, `_zderzenie`): odcinek kroku pocisku w RAMIE M okrętu (ten sam ruch względny co kadłub) najpierw
+  w pole — `wejscieOdcinkaT` (marsz po cięciwie kuli-obwiedni i bisekcja, bez alokacji: odcinek i wynik w tablicy
+  typowanej — V8 pakuje liczby przekazywane do funkcji). POCZĄTEK ODCINKA WEWNĄTRZ POLA = brak wejścia (pocisk z własnego
+  pola, po przelocie przez dziurę, wróg w polu — trafia kadłub). Wejście poza dziurą: pocisk / rakieta / wiązka ginie na
+  polu (koniec wiązki = punkt pola), HP − min(HP, obrażenia), zegar odbudowy od nowa, energia do przebicia, zdarzenie
+  `ZD_TARCZA` (punkt i normalna ramy M, obrażenia, klasa `shieldImpactClass`, punkt świata, HP po); kadłub tego okrętu
+  się nie liczy. Strzał testowy sceny (`strzelSwiat`, F7) — to samo (`promienWPola`). Nowa ścieżka ostrzału → przez
+  `_zderzenie` / `promienWPola` (inaczej pole jej nie zatrzyma).
+- PRZEBICIE NA CPU (w starej grze mapa dziur wracała z GPU — obraz nie może zmieniać wyniku gry): biny kształtu = siatka
+  nagrzewania. Trafienie dokłada energię klasy (`TARCZE.klasy` = `SHIELD_HIT_CLASS`: promień, energia + na obrażenia)
+  binom w promieniu (gauss; siatka przestrzenna środków binów), energia stygnie (2,6 s); ponad progiem 1,4 × twardość
+  rośnie przebicie B (1/0,7 s ÷ √twardość), B = 1 → DZIURA (bit binu), pod progiem B opada (1/2,5 s), B = 0 → dziura
+  zamknięta. Lista gorących binów — krok kosztuje tyle, ile binów grzeje. Bity dziur idą do lustra tylko po zmianie.
+- MIGAWKA (`migawkaTarcz.js` z `migawkaWalki.js`): na krok stan tarczy na okręt (6 liczb), przełącznik, zdarzenia pola,
+  bity dziur po zmianie; lustro (`zastosujTarcze`) pisze `ok.tarcza` i `walka.zd.tarcze` / `nTarcz`.
+- OBRAZ (`shieldPool3D.js` — OBOK dawnej puli, która zostaje bez zmian dla dema i starej ścieżki): PŁYTKI-HEKSY z trzech
+  płaskich siatek heksów (osie ramy M, oba zwroty) rzutowanych na pole, płytka tam, gdzie oś dominuje w normalnej
+  (`plytkiTarczy3D.js`, czysty; ~5 000 płytek na model, odstęp z pola powierzchni) — czysty plaster miodu na pokładzie,
+  dnie i burtach, szew na zaokrągleniach. Geometria raz na model w JEDNYM buforze storage; per slot blok uniformów
+  (`SLOT_3D`: poza ramy obrazu okrętu względem początku siatek, barwa i HP, stan pola, pęknięcie, środek kształtu)
+  i 16 ostatnich trafień. STAN PŁYTKI ANALITYCZNIE w wierzchołku (bez kerneli): żar (energia × gauss promienia klasy,
+  stygnie), błysk rdzenia, fala (pierścień 900 j./s: szwy naprężenia i ugięcie), wgniecenie sprężyste, rozruch /
+  gaszenie (płytki w losowej kolejności), słabe pole (czerwień z HP, drżenie, gaśnięcie komórek, rzadkie czerwone
+  błyski), pęknięcie (czoło od ostatniego trafienia: rysy, pył, ~8% odłamków wzdłuż normalnej stygnących do czerwieni),
+  dziury (bity binów). Płytka bez energii ZWIJA SIĘ w wierzchołku — tarcza w spoczynku nie rysuje żadnego fragmentu.
+  Barwy i rampa żaru — z dawnej puli. ISKRY: pierścień 8192 (CPU pisze przy trafieniu, zakresy wysyłki), smuga jak
+  iskry okrętów, ślizg po kuli przez punkt trafienia wokół środka kształtu, epoka slotu gasi iskry wypartej tarczy.
+  Światło trafienia i pęknięcia — `Core3D.fx.lights.flash` (barwa z HP).
+- PULA: `SLOTY_3D` 12 slotów; slot dostaje tarcza OBUDZONA (trafienie w ostatnich 4,5 s, rozruch, gaszenie, pęknięcie
+  do końca animacji); pełna pula wypiera najdawniej obudzoną. Rysunki: płytki (instancje = aktywne sloty × 6144)
+  i iskry — warstwa tarcz 7 (pass tarcz Core3D po passie gry, wspólna głębia — płytki za kadłubem zasłonięte), zgłoszenie
+  `setShieldLayerActive` co klatkę. Siatki w grupie okrętów (`okr3d.grupa`, początek fizyki), `position` = rama obrazu
+  gracza — duże liczby tylko na CPU. Rozgrzewka: wpis „tarcze 3D” (warstwa 7, kamera perspektywy, `WARIANT_INSTANCJI`);
+  geometria wszystkich modeli z tarczą wgrana przed rozgrzewką. Czas obrazu = czas gry strony (pauza stoi).
+- STRONA (`src/gra/tarcze/`): moduł `modulTarcz` (po walce w `MODULY_GRY`) — przełącznik w grze „Tarcze”
+  (`tarcze`: włączone / wyłączone, `naZywo`, domyślnie włączone → rozkaz `tarcze`), obraz (`obraz.js`: zdarzenia pola
+  z każdego NOWEGO pakietu walki — także z wyniku rozkazu, po którym hak kroku nie idzie). Hak `window.__gra.tarcze`:
+  `stan()` (tarcze okrętów lustra i pula), `ustaw(wl)` (jak panel), `widoczne(wl)` (obraz wł. / wył. — pomiar GPU),
+  `strojenie` (`TARCZE_3D_STROJENIE`, na żywo).
+- KOKPIT (`kokpitDane.js`): pasek KADŁUBA = płyty (przypięte / wszystkie), pasek TARCZY = HP tarczy (bez tarczy — pusty);
+  karta celu tak samo; szkielet (belki) w podpisie celu „SZKIELET %”. Encja interfejsu: `tarcza`, `tarczaMax`,
+  `tarczaStan`, `tarczaBlokuje`.
+- AI: wróg strzela i obrywa przez ten sam rdzeń. Stan tarczy NPC jest w workerze (`ok.tarcza`: `val`, `max`, `stan`,
+  `blokuje()`); odwrót AI zostaje wyłączony (`AI_OKRETOW.odwrot`).
+- NIE MA (etapy dalej): załamanie tła przy polu (warstwa DIST wyłączona w kamerze perspektywy — reguła `gra-3d`),
+  poświata pola na pancerzu, tarcza POKAZANA (tryb TARCZE gracza), zmarszczki pokazanego pola.
+- JAK SPRAWDZIĆ: `node --test tests/tarczeRdzen.test.mjs tests/tarczeObraz.test.mjs`; strona —
+  `node scripts/webgpu/gra-zrzuty.mjs --sceny tarcze --out .tmp/tarcze` (zrzuty 30–37, `raport.sceny.tarcze`: HP,
+  płyty, odbudowa, wróg, taran, koszt). Inne sceny narzędzia idą z `tarcze=wyl` w adresie (liczą trafienia w płyty),
+  `--tarcze wl` — z polami. Pomiary i przebieg: `docs/nowa-gra/TARCZE-3d-2026-12-14.md`.

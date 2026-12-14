@@ -28,13 +28,15 @@ const WARSTWA_TARCZ = 7;
 
 export const TARCZE_OBRAZ = {
   budzenie: 4.5,          // s — slot trzyma tarczę po ostatnim trafieniu (żar, fala, iskry gasną)
-  // trafienie (dawne `registerShieldImpact` + `SHIELD_HIT_CLASS`): promień klasy [j.], energia = 0,25 + obr / 260 (0,2…2)
-  promienKlasy: [20, 42, 115],
+  // trafienie: promień klasy [j.] — połowa `SHIELD_HIT_CLASS` dawnej puli (okręty nowej gry są ~2× mniejsze niż sprite'y
+  // gry 2D: Bellator 624 j. zamiast 1200), energia żaru jak dawne zdarzenie: (energia klasy + na obrażenia) × `zarNaEnergie`
+  promienKlasy: [10, 22, 55],
+  zarNaEnergie: 2.2,
   // iskry na klasę: liczba, życie [s], prędkość × promień klasy [1/s], udział lotu od pola, żar
   iskry: [
-    { n: [3, 6], zycie: [0.10, 0.22], v: [2.5, 5.5], lot: 0.35, zar: 0.8 },
-    { n: [10, 16], zycie: [0.26, 0.52], v: [2.0, 4.5], lot: 0.25, zar: 1.0 },
-    { n: [40, 70], zycie: [0.65, 1.35], v: [1.6, 3.6], lot: 0.2, zar: 1.35 }
+    { n: [3, 6], zycie: [0.10, 0.22], v: [5, 11], lot: 0.35, zar: 0.8 },
+    { n: [10, 16], zycie: [0.26, 0.52], v: [4, 9], lot: 0.25, zar: 1.0 },
+    { n: [30, 50], zycie: [0.65, 1.35], v: [3, 7], lot: 0.2, zar: 1.35 }
   ],
   pylPekniecia: 90,       // iskier-pyłu przy pęknięciu (przy czole)
   // światła trafień (dawne HIT_LIGHT): życie [s], moc, zasięg [j.]
@@ -60,6 +62,8 @@ export class ObrazTarcz {
     this._akt = new Int32Array(SLOTY_3D);
     this._epoka = new Int32Array(SLOTY_3D);
     this.los = prng(0x7a3c1);
+    this.pokaz = true;
+    this._ostZd = null;
     this.stat = { aktywne: 0, trafienia: 0, iskry: 0, pekniecia: 0, wyparte: 0, modele: 0, plytki: {} };
     for (const m of this.pula.siatki()) { Core3D.enableShield3D(m); ctx.okr3d.grupa.add(m); }
     this._t = [0, 0, 0]; this._n = [0, 0, 0];
@@ -92,10 +96,16 @@ export class ObrazTarcz {
     return r;
   }
 
-  /** Po kroku fizyki: zdarzenia trafień pola (lustro `walka.zd.tarcze`) → rekordy, iskry, światła. */
+  /**
+   * Po kroku fizyki: zdarzenia trafień pola (lustro `walka.zd.tarcze`) → rekordy, iskry, światła. Każdy pakiet walki raz
+   * (`zd` to nowy obiekt na pakiet) — `klatka` łapie też pakiety z wyników rozkazów (strzał testowy), po których hak kroku
+   * nie idzie.
+   */
   poKroku() {
     const W = this.ctx.fiz.walka, zd = W && W.zd;
-    if (!zd || !zd.nTarcz) return;
+    if (!zd || zd === this._ostZd) return;
+    this._ostZd = zd;
+    if (!zd.nTarcz) return;
     const Z = zd.tarcze;
     for (let k = 0; k < zd.nTarcz; k++) {
       const o = k * ZD_TARCZA;
@@ -107,7 +117,8 @@ export class ObrazTarcz {
 
   _trafienie(ok, Z, o) {
     const r = this._rekord(ok), x = Z[o + 1], y = Z[o + 2], z = Z[o + 3], obr = Z[o + 7], kl = Math.max(0, Math.min(2, Z[o + 8] | 0));
-    const E = Math.min(2.0, Math.max(0.2, 0.25 + obr / 260));
+    const K = TARCZE.klasy[kl];
+    const E = Math.min(2.0, Math.max(0.05, (K.e + K.eNaObr * obr) * TARCZE_OBRAZ.zarNaEnergie));
     const t = r.traf, i = r.glowa * 6;
     t[i] = x; t[i + 1] = y; t[i + 2] = z; t[i + 3] = this.czas; t[i + 4] = TARCZE_OBRAZ.promienKlasy[kl]; t[i + 5] = E;
     r.glowa = (r.glowa + 1) % TRAFIEN_SLOTU;
@@ -170,6 +181,7 @@ export class ObrazTarcz {
   klatka(dtGry) {
     this.czas += Math.max(0, dtGry || 0);
     const ctx = this.ctx, fiz = ctx.fiz, pula = this.pula, U = pula.U;
+    this.poKroku();       // pakiet z wyniku rozkazu (strzał testowy) — bez haka kroku
     U.czas.value = this.czas;
     pula.przepiszStrojenie();
     // początek siatek = rama obrazu gracza (małe liczby przy graczu)
@@ -204,8 +216,9 @@ export class ObrazTarcz {
       this._akt[n++] = s;
       this._blokSlotu(s, r, ok, T, ob.rama, w, px, py, pz);
     }
+    if (!this.pokaz) n = 0;    // A/B kosztu obrazu (narzędzia: `__gra.tarcze.widoczne(false)`) — rdzeń bez zmian
     pula.ustawAktywne(this._akt, n);
-    pula.wyslijIskry(true);
+    pula.wyslijIskry(this.pokaz);
     this.stat.aktywne = n;
     // pass tarcz tylko z zawartością (płytki obudzonych tarcz albo żywe iskry)
     Core3D.setShieldLayerActive(n > 0 || pula.iskryMesh.visible);

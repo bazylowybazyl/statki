@@ -53,7 +53,7 @@ export const SLOT_3D = Object.freeze({
 
 /** Strojenie wyglądu (wartości przepisywane do uniformów co klatkę — konsola: `window.__gra.tarcze.strojenie`). */
 export const TARCZE_3D_STROJENIE = {
-  heatPeak: 3.2, stressGain: 1.2, flashGain: 1.0,
+  heatPeak: 2.4, stressGain: 1.2, flashGain: 0.75,   // szczyt żaru i błysk niżej niż w dawnej puli (3,2 / 1): w perspektywie z bliska rdzeń trafienia prześwietlał okręt
   chlodzenie: 1.3,       // s — stygnięcie żaru płytek (0,5 × coolTime dawnej puli)
   fala: 900,             // j./s — prędkość fali po polu
   falaTlum: 1.6,         // 1/s — tłumienie fali
@@ -148,16 +148,21 @@ export class ShieldPool3D {
           const d2 = float(dot(dd, dd)).toVar();
           const r = float(h2.x.mul(U.zasieg)).toVar();
           const E = float(h2.y).toVar();
-          heat.addAssign(E.mul(exp(d2.div(r.mul(r)).negate())).mul(exp(wiek.div(U.chlodzenie).negate())));
-          flash.addAssign(E.mul(exp(d2.div(r.mul(r).mul(0.16)).negate())).mul(exp(wiek.mul(-14.0))));
+          // żar w promieniu zdarzenia (dawna pula: żar w promieniu, krater szerszy — `zasieg`)
+          const rh = float(h2.x).toVar();
+          const g2 = float(exp(d2.div(rh.mul(rh)).negate())).toVar();
+          heat.addAssign(E.mul(g2).mul(exp(wiek.div(U.chlodzenie).negate())));
+          flash.addAssign(E.mul(exp(d2.div(rh.mul(rh).mul(0.16)).negate())).mul(exp(wiek.mul(-14.0))));
           const d = float(sqrt(d2)).toVar();
           const fr = float(U.fala.mul(wiek)).toVar();
           const pas = float(max(r.mul(0.5), cell.mul(1.4))).toVar();
           const x = float(d.sub(fr).div(pas)).toVar();
-          const fal = float(E.mul(exp(x.mul(x).negate())).mul(exp(wiek.mul(U.falaTlum).negate()))).toVar();
-          stress.addAssign(fal.mul(0.8).add(E.mul(exp(d2.div(r.mul(r)).negate())).mul(exp(wiek.mul(-4.5))).mul(0.6)));
+          // fala gaśnie z odległością (≈ 3 promienie krateru) i w czasie — widać ją przy trafieniu, nie na całym polu
+          const Ew = float(min(E, 1.0)).toVar();
+          const fal = float(Ew.mul(exp(x.mul(x).negate())).mul(exp(wiek.mul(U.falaTlum).negate())).mul(exp(d.div(r.mul(3.0)).negate()))).toVar();
+          stress.addAssign(fal.mul(0.8).add(Ew.mul(g2).mul(exp(wiek.mul(-4.5))).mul(0.6)));
           wave.addAssign(fal.mul(cos(x.mul(2.2))));
-          dent.addAssign(E.mul(exp(d2.div(r.mul(r).mul(1.6)).negate())).mul(exp(wiek.mul(-5.0))).mul(cos(wiek.mul(14.0))));
+          dent.addAssign(Ew.mul(exp(d2.div(r.mul(r)).negate())).mul(exp(wiek.mul(-5.0))).mul(cos(wiek.mul(14.0))));
         });
       });
 
@@ -183,9 +188,9 @@ export class ShieldPool3D {
       If(sh.w.greaterThanEqual(0.0), () => {
         const dS = float(length(A.xyz.sub(sh.xyz))).toVar();
         const wiekS = float(czas.sub(sh.w).sub(dS.div(max(U.shatA.x, 1.0)))).toVar();
-        // rysa na szwach tuż przed czołem i chwilę za nim (losowo ~połowa płytek — rysy, nie pełna siatka)
+        // rysa na szwach tuż przed czołem i chwilę za nim (losowo ~co czwarta płytka — rysy, nie pełna siatka; powściągliwie)
         const r1 = fract(sin(ziarno.mul(12.9898)).mul(43758.5453));
-        rysa.assign(step(r1, 0.55).mul(smoothstep(U.shatB.w.negate(), 0.0, wiekS)).mul(float(1.0).sub(smoothstep(0.0, 0.3, wiekS))));
+        rysa.assign(step(r1, 0.25).mul(smoothstep(U.shatB.w.negate(), 0.0, wiekS)).mul(float(1.0).sub(smoothstep(0.0, 0.18, wiekS))).mul(0.55));
         If(wiekS.greaterThanEqual(0.0), () => {
           const r2 = fract(sin(ziarno.mul(78.233)).mul(24634.6345)).toVar();
           const odl = float(step(r2, U.shatB.x)).toVar();
@@ -241,7 +246,7 @@ export class ShieldPool3D {
       const ramp = vec3(mix(baseC.mul(0.3), baseC, smoothstep(0.0, 0.3, heat))).toVar();
       ramp.assign(mix(ramp, mix(baseC, vec3(0.72, 0.9, 1.0), 0.7), smoothstep(0.3, 0.65, heat)));
       ramp.assign(mix(ramp, vec3(1.0, 0.97, 0.93), smoothstep(0.65, 1.0, heat)));
-      const body = float(rim.mul(rim).mul(0.45).add(0.1)).toVar();
+      const body = float(rim.mul(rim).mul(0.35).add(0.06)).toVar();
       const heatE = ramp.mul(I).mul(body.add(edge.mul(1.3)));
       const st = float(a.y).toVar();
       const breakCol = vec3(1.0, 0.35, 0.22);
@@ -258,7 +263,8 @@ export class ShieldPool3D {
       const white = vec3(1.3, 1.15, 1.0);
       const ember = mix(breakCol, vec3(0.5, 0.05, 0.03), smoothstep(0.15, 0.85, k));
       const shardE = mix(ember, white, hot.mul(0.45)).mul(edge.mul(1.45)).add(ember.mul(0.05)).add(white.mul(hot).mul(0.12)).mul(fade);
-      const dustE = breakCol.mul(edge.mul(1.5)).mul(fade);
+      // pył: same linie rys, przygaszone (pole pęka i się kruszy — okręt nie wybucha)
+      const dustE = breakCol.mul(edge.mul(0.45)).mul(fade).mul(fade);
       const debrisE = mix(shardE, dustE, step(1.5, b.x));
       const E = vec3(mix(attE, debrisE, step(0.5, b.x))).toVar();
       return vec4(clamp(E, vec3(0.0), vec3(40.0)), 1.0);

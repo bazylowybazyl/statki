@@ -76,7 +76,8 @@ import { modulTarcz } from './tarcze/modul.js';
 /** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, pył czyta kamerę po kadrze
  * skoku, Słońce, AI — rozkazy AI i przełączniki przeciwnika (przed interfejsem: znaczniki czytają stronę z rdzenia),
  * interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
-export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulTarcz, modulPylu, modulSlonca, modulAi, modulInterfejsu, modulPrzelacznikow]);
+// tarcze przed walką: obraz walki zużywa zdarzenia kroku (`walka.zd = null` po efektach), obraz tarcz czyta z nich trafienia pola
+export const MODULY_GRY = Object.freeze([modulNapedu, modulTarcz, modulWalki, modulPylu, modulSlonca, modulAi, modulInterfejsu, modulPrzelacznikow]);
 
 export const modulyStart = (ctx) => startModulow(MODULY_GRY, ctx);
 export const modulyHak = (nazwa, ctx, arg) => hakModulow(MODULY_GRY, nazwa, ctx, arg);
