@@ -27,7 +27,8 @@ paths:
   wyjście przed punktem, ślizg, hamulec), krótszy — dolot autopilotem bojowym. Stery ręczne (W S A D Q E) w locie
   zwykłym przerywają podróż (cel zostaje), w skoku i hipercruise'ie nie (warp nietykalny).
 - Czasy (gra headless 1600×900, ziarno 20261213): Ziemia → Mars 60 s (dwa odcinki hipercruise'u objazdu Ziemi + skok
-  ~6,5 s), Ziemia → pas 39 s, pas → Jowisz 45 s (skok 3,8 mln j.), Jowisz → Ziemia 39 s; błąd dolotu 0,5–0,8 tys. j.
+  ~6,5 s), Ziemia → pas 39 s, pas → Jowisz 45 s (skok 3,8 mln j.), Jowisz → Ziemia 39 s; błąd dolotu 0,5–0,8 tys. j. (×1). Skala gry ×10: Ziemia → Mars 57 s (błąd 228 j.),
+  Mars → pas 48 s — § „Skala układu ×10”.
 
 ## Pliki
 
@@ -118,32 +119,43 @@ paths:
 - MIGAWKA AUTOMATU: `NapedGracza.migawka()` zwraca JEDEN trwały obiekt pisany w miejscu (podobiekty pól opcjonalnych
   niewyliczalne — `postMessage` ich nie niesie); trasa podróży — tablica przeliczana tylko przy nowej trasie.
 
-## Podgląd skali układu `?orbity=N` (2026-12-14 — użytkownik: „Tak, zrób podgląd”; wartość wybiera on w locie)
+## Skala układu ×10 (decyzja użytkownika 2026-12-14: „X10”)
 
-- UŻYTKOWNIK PRZEŁĄCZA SKALĘ W GRZE: panel przełączników (F2) → „Skala układu” ×1 / ×5 / ×10 → „Zastosuj (gra się
-  przeładuje)” (`PRZELACZNIK_SKALI_UKLADU`, tryb `przeladuj`, wybór w `localStorage`; reguła `gra-3d`, § „Przełączniki
-  w grze”). `?orbity=N` zostaje NADPISANIEM dla narzędzi (wygrywa z zapisem, także N spoza opcji z [1, 20]).
-- JEDNO MIEJSCE SKALI: `src/gra/mapaUkladu.js` (`skalaOrbitZAdresu`, `zbudujUklad(seed, { orbity })`) — jednostka AU mapy
-  × N: odległości planet od Słońca, promienie i szerokości pól pasa (pas liczy się z `auInWorldUnits`) × N; rozmiary
-  planet, ringów i Słońca, księżyce przy planetach, start przy ringu Ziemi i kukły — bez zmian. N z [1, 20]; brak
-  parametru = układ bit w bit (test). Wynik `uklad.skalaOrbit`.
+- STAN: gra buduje układ w skali ×10 (`SKALA_UKLADU_DOMYSLNA` = 10 w `src/gra/mapaUkladu.js` — domyślna przełącznika
+  „Skala układu”). Przełącznik ×1 / ×5 / ×10 (panel F2, `PRZELACZNIK_SKALI_UKLADU`, tryb `przeladuj`; reguła `gra-3d`,
+  § „Przełączniki w grze”) zostaje do czasu, aż użytkownik obejrzy przeliczenie — potem do zdjęcia. Zapisany wybór
+  użytkownika (`localStorage`) wygrywa z domyślną. `?orbity=N` — NADPISANIE dla narzędzi (wygrywa z zapisem, N z [1, 20]);
+  narzędzie zrzutów bez `--query` gra w ×10, ×1 sprawdza `--query orbity=1`.
+- JEDNO MIEJSCE SKALI: `zbudujUklad(seed, { orbity })` — jednostka AU mapy × N: odległości planet od Słońca, promienie
+  i szerokości pól pasa (pas liczy się z `auInWorldUnits`) × N; rozmiary planet, ringów i Słońca, księżyce przy
+  planetach, start przy ringu Ziemi i kukły — bez zmian. `zbudujUklad` bez opcji = ×1 (czysty rachunek mapy, bit w bit
+  jak przed skalą — test); wynik `uklad.skalaOrbit`. Liczby ×10: AU 422 535 j., świat 120 mln j., Słońce w (6e7, 6e7),
+  Ziemia 10,6 mln j. od Słońca, Ziemia → Mars 4,25 mln j., → Jowisz 31,4 mln j.
 - NAPĘD (rdzeń): skala idzie rozkazem `kule(lista, pas, { skala })` → `NapedGracza.ustawSkale(N)`: plan skoku
   `tuneSkokuSkali` (człon drogi / N, krótki odcinek i granice prędkości × N — skok N razy dłuższy trwa tyle samo), skok
   kursem × N, hipercruise RĘCZNY (O) × N (prędkość, przyspieszenie, hamowanie). Odcinki hipercruise'u TRAVEL TO są
   < `minWarp` (objazd ciała — długość z rozmiaru ciał) i lecą prędkością z tabeli (`_hcSkala(1)`); inaczej objazd Ziemi
-  skracał podróż o ~10 s. Tabela `driveModes.js` zostaje źródłem prędkości.
+  skracał podróż o ~10 s. Tabela `driveModes.js` zostaje źródłem prędkości. Testy napędu (`swiat()` w
+  `tests/napedGry.test.mjs`) liczą w skali gry; mini-symulacja: Ziemia → Mars 57,7 s, → Jowisz 28,8 s, → Neptun 38,3 s
+  (×1: 60,5 / 40,3 / 38,3 s), błąd dolotu ~1 j.
 - WYJŚCIE ZE SKOKU w punkcie przy każdej prędkości: droga rampy liczona tak, jak przejdzie ją okręt krokami (`_drogaRampy` —
   rampa prowadzi prędkością z końca kroku, Euler gubi (v₀ − vWyjścia) · dt / 2: ×1 ~1 tys. j., ×10 ~10 tys. j.); prędkość
   kroku zostaje z końca — ślizg startuje dokładnie z vWyjścia. Dolot w mini-symulacji: ~1 j. od punktu w ×1, ×5, ×10.
 - KAMERA: `farMax` w obiekcie kamery (`utworzKamere(W, H, { farMax })`, `start.js`: `KAMERA_GRY.farMax` × N).
 - CEL „Pas asteroid”: tylko szczyty pól o gęstości > 0 (skan szczytów sięga marginesu przed wewnętrzną krawędzią pasa).
 - PAS przy AU × N: gęstość skał na j² bez zmian (pola mają stały rozmiar w świecie, jest ich N² razy więcej), szczytów
-  pól ×5 — 1329, ×10 — 5379 (×1 — 51), `familyPeaks` + `precompute` w Node: ×1 1,6 s, ×5 6,6 s, ×10 12 s (ekran
-  ładowania).
-- Sprawdzenie: `node --test tests/napedGry.test.mjs` (mapa × N, czas Ziemia → Mars ×5 / ×10 w ±12% ×1, skok punktowy
-  × 10 w czasie ×1); gra: `node scripts/webgpu/gra-zrzuty.mjs --query orbity=10 --sceny start,zoom,wenus,lot,pas,drganie
-  --seriaSkoku 1` (scena `wenus` — kadr spod Wenus na Ziemię i Marsa, tarcze w stopniach i pikselach w raporcie;
-  `--seriaSkoku` — zrzuty przylotu co 2 s skoku ostatniego odcinka, kamera za okrętem wzdłuż kursu).
+  pól ×10 — 5379 (×1 — 51). ŁADOWANIE (ekran startu): szczyty liczy RAZ pole gry (~2 s przy ×10), kopie pola (obraz,
+  worker renderu) dostają położenia w operacji `peaks` (`adoptFamilyPeaks` — wynik bit w bit); cień pól: okno pasa
+  głównego przy starcie (`precompute(…, { odlozOknaOd: 1 })`, ~5 s przy ×10), dalsze okna (Kuiper — 46% próbek) w TLE
+  z klatki (`klatkaSwiata` → `beltWorld.dokonczCien(BUDZET_CIENIA_MS = 1)`, ~3,5 s CPU w ~3400 klatkach; dane w miejscu
+  w sektorach dzielonych z obrazem — do końca Kuiper jasny, T = 1). Node ×10: 12 s → 7 s, przeglądarka: start świata 22,5 → 13,5 s (×1 — 8,6 s); części startu w
+  `stats().czasy.swiat` (planety, ring, pas: szczyty, obraz, cień, GPU, bryły ringu). Dalsza droga (worker cienia
+  pól, szczyty leniwie) — `docs/nowa-gra/SKALA-x10-2026-12-14.md`.
+- Sprawdzenie: `node --test tests/napedGry.test.mjs tests/pasStartSkali.test.mjs` (mapa × N, czas Ziemia → Mars ×5 / ×10
+  w ±12% ×1, skok punktowy × 10 w czasie ×1, kopia szczytów, okna cienia w tle = liczone od razu); gra:
+  `node scripts/webgpu/gra-zrzuty.mjs --sceny start,zoom,wenus,lot,pas,drganie --seriaSkoku 1` (scena `wenus` — kadr
+  spod Wenus na Ziemię i Marsa, tarcze w stopniach i pikselach w raporcie; `--seriaSkoku` — zrzuty przylotu co 2 s
+  skoku ostatniego odcinka, kamera za okrętem wzdłuż kursu), `--sceny chmury` (odblask chmur nad Ziemią — duże liczby).
 
 ## Co nie działa (do decyzji / następnych kroków)
 

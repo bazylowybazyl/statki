@@ -116,7 +116,7 @@ export class BeltWorld {
   _applyFieldOp(field, op, arg) {
     if (op === 'exclusions') field.setExclusions(arg);
     else if (op === 'anchors') field.setSmallBodyAnchors(arg);
-    else if (op === 'peaks') field.familyPeaks();
+    else if (op === 'peaks') { if (arg) field.adoptFamilyPeaks(arg); else field.familyPeaks(); }
     else if (op === 'wake') { if (!field.wakeSpots.includes(arg)) field.wakeSpots.push(arg); }
     else if (op === 'holes') field.setHoles(arg);
   }
@@ -165,9 +165,12 @@ export class BeltWorld {
     this._fieldOp('anchors', copy);
   }
 
-  /** Lista szczytów pól rodzin (~20 ms) — teraz, nie w klatce pierwszego wlotu w pas. */
+  /**
+   * Lista szczytów pól rodzin (~20 ms przy ×1, ~2,2 s przy skali układu ×10) — teraz, nie w klatce pierwszego wlotu
+   * w pas. Liczy ją pole gry; kopie (obraz, worker renderu) dostają położenia w operacji i ich nie liczą drugi raz.
+   */
   familyPeaks() {
-    this._fieldOp('peaks', null);
+    this._fieldOp('peaks', this.field.familyPeakPositions());
   }
 
   /**
@@ -220,14 +223,23 @@ export class BeltWorld {
   // ── Cień pól ────────────────────────────────────────────────────────────────
 
   /** Cień pól całego układu (ekran ładowania, ~1 s, oddaje wątek); potem zdarzenie 'occlusion'. */
-  async precompute(onProgress = null) {
+  async precompute(onProgress = null, { odlozOknaOd = 0 } = {}) {
     if (!this.precomputed) {
-      await this.occlusion.precomputeAll({ onProgress });
+      // `odlozOknaOd` (nowa gra): okna cienia od tego dalej liczą się w tle — `dokonczCien` z klatki (sektory w miejscu)
+      await this.occlusion.precomputeAll({ onProgress, odlozOknaOd });
       this.precomputed = true;
       const sectors = this.occlusion.exportSectors();
       for (let i = 0; i < this._occSubs.length; i++) this._occSubs[i](sectors);
     }
     return this;
+  }
+
+  /**
+   * Okna cienia odłożone przez `precompute(…, { odlozOknaOd })` — porcja w budżecie klatki (≥ 1 kawałek, zegar po
+   * kawałku; `zegar` — wstrzykiwany w testach). Dane piszą się w miejscu w sektorach dzielonych z obrazem. true — gotowe.
+   */
+  dokonczCien(budzetMs = 1, zegar = undefined) {
+    return this.occlusion.krokOdlozonych(budzetMs, zegar);
   }
 
   /** Słuchacz gotowej siatki cienia pól: (sektory) — od razu, gdy już policzona. */

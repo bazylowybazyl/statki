@@ -36,7 +36,7 @@
 // i kropka oznaczone jako cel podróży, kursor nad kopułą nic nie ładuje, cel podróży poza kadrem — grot, PPM
 // z przeciągnięciem bez lotu, PPM klik — TRAVEL TO, drugi PPM w podróży jej nie przerywa; skala orbit `--query orbity=10`).
 // przelaczniki (panel F2 prawdziwym klawiszem, „Skala układu” ×5 kliknięciem myszy → „Zastosuj” → przeładowanie, wybór po
-// kolejnym przeładowaniu, przełącznik próbny `naZywo`, powrót do ×1; klik w panel nie dochodzi do kanwy — `--sceny przelaczniki`),
+// kolejnym przeładowaniu, przełącznik próbny `naZywo`, powrót do domyślnej ×10; klik w panel nie dochodzi do kanwy — `--sceny przelaczniki`),
 // pyl (PYŁ KOSMICZNY nowej gry — reguła `pyl-kosmiczny`, „Nowa gra: pył 3D”; tylko na życzenie: --sceny pyl [--out .tmp/pyl-3d]):
 // okręt z dala od ciał; pary zrzutów Z PYŁEM i BEZ w pauzie (ta sama klatka: wybór hakiem `__gra.pyl.ustaw` — jak
 // przełącznik w grze, bez parametru adresu) — spoczynek, lot bojowy, dopalacz, hipercruise; kamera zablokowana i wolna,
@@ -64,6 +64,8 @@
 // stronie — mediana i kwartyle GPU klatki i CPU kroku pasa). pasOlbrzym — Labirynt (pierwszy olbrzym) z boku i 40°
 // w każdym trybie (wyłączenie wokół olbrzyma: bryła w 3D, bez komina). pasSlonce — pas pod nowym Słońcem: kolor HDR
 // sceny ponad próg bloomu przy Słońcu za kamerą, widoczność z sondy blasku przy kamerze w Słońce przez pole.
+// chmury (odblask chmur i powierzchni Ziemi tuż nad nimi w pauzie, okręt przestawiany o ułamki j. — szum float32 przy
+// dużych liczbach; tylko na życzenie: --sceny chmury [--chmuryWys 300,1200] [--chmuryZoom 1.2]),
 // cienOkretu (czarne pełzające plamy cienia przy skali ×10 — odczyt cienia we float32, 12-14; tylko na życzenie): okręt w pauzie
 // przestawiany o ułamki j., kamera wolna z rufy, odsetek zmienionych pikseli z cieniem Słońca i bez, A/B odczytu `--cienPrecyzja 0,1`.
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
@@ -838,7 +840,8 @@ try {
         // nowe). Wybory przez hak modułu `window.__gra.slonce.ustaw` — przez rejestr przełączników, jak z panelu F2.
         const slonce = (o) => json(`${HAK}.slonce.ustaw(${JSON.stringify(o)})`);
         const sonda = () => json(`(async () => { const C = ${HAK}.wnetrze.Core3D; const f = C._blask ? new Float32Array(await C.renderer.getArrayBufferAsync(C._blask.bufor)) : null; const s = f ? { widocznosc: f[0], srodek: [f[1], f[2]], zmierzona: f[3] } : {}; return { ...s, ...C.slonceStats, kat: C.slonceNowe?.katPrawdziwy ?? null }; })()`);
-        const pref = `20-slonce-x${(args.query || '').match(/orbity=(\d+)/)?.[1] || 1}`;
+        // skala z gry (domyślna ×10 albo nadpisanie `--query orbity=N`)
+        const pref = `20-slonce-x${(await json(`${HAK}.przelaczniki?.wartosc?.('orbity') ?? null`)) ?? ((args.query || '').match(/orbity=(\d+)/)?.[1] || 1)}`;
         await json(`${HAK}.reset()`); await czekaj(300);
         await json(`${HAK}.ustaw({ pauza: true })`);
         const kule = await json(`${HAK}.kule()`), S = kule.find((k) => k.id === 'sun');
@@ -1826,8 +1829,9 @@ try {
       } else if (sc === 'przelaczniki') {
         // PRZEŁĄCZNIKI W GRZE (panel F2, `src/gra/przelaczniki/`): panel prawdziwym klawiszem, kliki prawdziwą myszą (CDP),
         // „Skala układu” ×5 → „Zastosuj” → przeładowanie, odległości celów × ~5, wybór przeżywa kolejne przeładowanie,
-        // powrót do ×1; klik w panel nie trafia do kanwy (strzał); przełącznik próbny `naZywo` działa bez przeładowania.
-        // Po scenie zapisany wybór skali = ×1 (kolejne sceny bez zmian).
+        // powrót do domyślnej (×10 — decyzja użytkownika 2026-12-14; przy `--query orbity=N` adres wygrywa z zapisem, więc
+        // scena sprawdza wtedy tylko panel); klik w panel nie trafia do kanwy (strzał); przełącznik próbny `naZywo` działa
+        // bez przeładowania. Po scenie zapisany wybór skali = domyślna (kolejne sceny bez zmian).
         const PZ = `${HAK}.przelaczniki`;
         const wyn = { etapy: [] };
         const mysz = async (x, y) => {
@@ -1867,7 +1871,9 @@ try {
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         await czekaj(600);
         const e0 = await etap('start');
-        if (e0.orbity !== 1) { console.log('PRZEŁĄCZNIKI: start nie w ×1'); kod = 1; }
+        const DOM = (await json(`${PZ}.lista()`)).find((p) => p.id === 'orbity')?.domyslna;
+        if (DOM !== 10) { console.log(`PRZEŁĄCZNIKI: domyślna skala ×${DOM}, nie ×10`); kod = 1; }
+        if (e0.orbity !== DOM) { console.log(`PRZEŁĄCZNIKI: start nie w domyślnej ×${DOM}`); kod = 1; }
         await zrzut('16-przelaczniki-zamkniety');
         // F2 prawdziwym klawiszem
         await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
@@ -1885,7 +1891,7 @@ try {
         wyn.strzalPoKliku = JSON.stringify((await json(`${HAK}.stats()`)).fizyka.ostatniStrzal) !== strzalPrzed;
         if (wyn.klikKanwy !== 0 || wyn.strzalPoKliku) { console.log(`PRZEŁĄCZNIKI: klik w panel doszedł do gry (kanwa ${wyn.klikKanwy}, strzał ${wyn.strzalPoKliku})`); kod = 1; }
         if (st2.oczekujace.orbity !== 5) { console.log(`PRZEŁĄCZNIKI: wybór ×5 nie czeka na „Zastosuj” ${JSON.stringify(st2.oczekujace)}`); kod = 1; }
-        if (await json(`${PZ}.wybor('orbity')`) !== 1) { console.log('PRZEŁĄCZNIKI: klik opcji zapisał wybór przed „Zastosuj”'); kod = 1; }
+        if (await json(`${PZ}.wybor('orbity')`) !== DOM) { console.log('PRZEŁĄCZNIKI: klik opcji zapisał wybór przed „Zastosuj”'); kod = 1; }
         await zrzut('17-przelaczniki-wybor-x5');
         if (st2.prostokat) {
           const a = st2.prostokat, b = st2.przycisk, x0 = Math.min(a.x0, b.x0), y0 = Math.min(a.y0, b.y0);
@@ -1915,15 +1921,17 @@ try {
         if (wyn.naZywo.wartosc !== 'b' || !wyn.naZywo.bezPrzeladowania) { console.log(`PRZEŁĄCZNIKI: naZywo ${JSON.stringify(wyn.naZywo)}`); kod = 1; }
         await zrzut('19-panel-x5-i-proba');
         await json(`${PZ}.ustaw('probaNaZywo', 'a')`);
-        // powrót do ×1 przez panel
-        await klik('#przelaczniki-panel button[data-akcja="opcja"][data-id="orbity"][data-wartosc="1"]');
+        // powrót do domyślnej przez panel
+        await klik(`#przelaczniki-panel button[data-akcja="opcja"][data-id="orbity"][data-wartosc="${DOM}"]`);
         await klatki(4);
         await zastosujIPrzeladuj();
-        const e1 = await etap('powrót ×1');
-        if (e1.orbity !== 1 || e1.wybor !== 1) { console.log('PRZEŁĄCZNIKI: powrót do ×1 nie zadziałał'); kod = 1; }
+        const e1 = await etap(`powrót ×${DOM}`);
+        if (e1.orbity !== DOM || e1.wybor !== DOM) { console.log(`PRZEŁĄCZNIKI: powrót do ×${DOM} nie zadziałał`); kod = 1; }
         wyn.stosunekMarsaPowrot = +(e1.mars / e0.mars).toFixed(3);
+        // Mars ×5 / ×DOM: odległość od startu przy Ziemi rośnie z AU (~5 / DOM, start leży przy Ziemi)
+        if (Math.abs(wyn.stosunekMarsa5 * DOM / 5 - 1) > 0.15) { console.log(`PRZEŁĄCZNIKI: Mars ×5 / ×${DOM} = ${wyn.stosunekMarsa5}, oczekiwane ~${(5 / DOM).toFixed(2)}`); kod = 1; }
         raport.sceny.przelaczniki = wyn;
-        console.log(`przełączniki: Mars ×5 / ×1 = ${wyn.stosunekMarsa5}, po powrocie ${wyn.stosunekMarsaPowrot}`);
+        console.log(`przełączniki: Mars ×5 / ×${DOM} = ${wyn.stosunekMarsa5}, po powrocie ${wyn.stosunekMarsaPowrot}`);
       } else if (sc === 'pasLinie') {
         // CZARNE PROSTE LINIE PASA (zgłoszenie 12-14): przy Marsie, przy Ziemi, w pasie i przy Jowiszu — kamera zablokowana,
         // wolna z tyłu (nisko, wzdłuż kursu) i z boku; każda poza z siatką dna objętości pasa (`AsteroidBelt:volumeFloor`)
@@ -2037,6 +2045,44 @@ try {
           await json(`${HAK}.ustaw({ pauza: false })`);
         }
         raport.sceny.cienOkretu = wyn;
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: ${(H / 4800).toFixed(4)} })`);
+      } else if (sc === 'chmury') {
+        // ODBLASK CHMUR TUŻ NAD NIMI przy dużych liczbach (miejsce „do obserwacji” z docs/nowa-gra/CIEN-duze-liczby-2026-12-14.md:
+        // kierunek do kamery w chmurach i powierzchni planety liczony z pozycji świata we float32 — przy ×10 krok 8 j.):
+        // okręt w pauzie nad dzienną stroną Ziemi (`--chmuryWys 300,1200` j. nad R), kamera wolna z zewnątrz, nisko,
+        // patrzy na planetę; okręt przestawiany o ułamki j. — odsetek pikseli CAŁEGO kadru, które się zmieniają (szum
+        // odblasku skacze, zwykła paralaksa przy 0,4 j. jest pod progiem). Porównanie ×1 / ×10: `--query orbity=1`.
+        await json(`${HAK}.naped.przerwij?.()`);
+        const kule = await json(`${HAK}.kule()`), E = kule.find((k) => k.id === 'earth'), Sl = kule.find((k) => k.id === 'sun');
+        const ddx = Sl.x - E.x, ddy = Sl.y - E.y, dd = Math.hypot(ddx, ddy), ux = ddx / dd, uy = -ddy / dd;   // scena: y = północ
+        const az = Math.atan2(ux, -uy) * 180 / Math.PI;   // przód kamery (−sin az, cos az) = ku środkowi Ziemi
+        const kroki = Number(args.cienKroki) || 6;
+        const wyn = { R: E.R, atmosfera: E.atmosfera, az: +az.toFixed(2) };
+        for (const h of String(args.chmuryWys || '300,1200').split(',').map(Number)) {
+          const r = E.R + h;
+          await json(`${HAK}.ustawGracza('earth', ${ux * r}, ${uy * r}, 0, ${Math.PI / 2})`); await czekaj(800);
+          const p = (await json(`${HAK}.stats()`)).gracz.pozycja;
+          await json(`${HAK}.ustaw({ pauza: true })`);
+          await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az.toFixed(3)}, kat: 80, zoom: ${Number(args.chmuryZoom) || 1.2}, przes: [0, 0, 0] })`);
+          await json(`${HAK}.ustawGracza('-', ${p[0]} - 1, ${p[1]}, ${p[2]}, ${Math.PI / 2})`); await klatki(20);
+          const rozn = [];
+          let poprz = null;
+          for (let k = 0; k < kroki; k++) {
+            await json(`${HAK}.ustawGracza('-', ${p[0]} + ${k} * 0.37, ${p[1]} + ${k} * 0.23, ${p[2]}, ${Math.PI / 2})`);
+            await klatki(10);
+            const nz = `16-chmury-${h}-${k}`;
+            await zrzut(nz);
+            const obraz = readPng(join(out, `${nz}.png`));
+            if (poprz) rozn.push(roznicaPikseli(poprz, obraz, { x0: 0, y0: 0, x1: W - 1, y1: H - 1 }, 24).pikseleRoznicy);
+            poprz = obraz;
+            if (k > 0 && k < kroki - 1) rmSync(join(out, `${nz}.png`), { force: true });
+          }
+          wyn[`h${h}`] = { odsetekSredni: +(rozn.reduce((a, b) => a + b, 0) / Math.max(1, rozn.length) / (W * H) * 100).toFixed(4), pikseleZmienione: rozn, pozycja: p };
+          console.log(`chmury ${h} j. nad Ziemią: ${JSON.stringify(wyn[`h${h}`])}`);
+          await json(`${HAK}.ustaw({ pauza: false })`);
+        }
+        raport.sceny.chmury = wyn;
+        await json(`${HAK}.reset()`); await czekaj(600);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: ${(H / 4800).toFixed(4)} })`);
       } else if (sc === 'drganie') {
         // DRGANIE OBRAZU OKRĘTU DALEKO OD ZIEMI (dług FLOAT32): gracz przy Jowiszu w spoczynku — różnica pozycji płyt
