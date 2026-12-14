@@ -45,8 +45,10 @@ paths:
   - ŚMIERĆ PRZEZ ROZPAD (`ocenRozbicie`, także GRACZ — tylko z wnętrznościami): `smierc` → zdarzenie. Gracz zniszczony
     (`ScenaSzkieletu._wrakGracza`, raz): dysze i stery gasną, automat napędu staje (`resetuj` — skok, ładowanie,
     hipercruise, TRAVEL TO; gracz przestaje być duchem), prędkość przycięta do limitu bojowego; potem bez lotu (wrak
-    dryfuje), broń zablokowana (`walka.js`), AI go nie celuje (`mozg.js`); F9 — okręty od nowa. Tarcza martwego gracza —
-    przy scalaniu z tarczami (`_poleIstnieje`).
+    dryfuje), broń zablokowana (`walka.js`: spust, automat wież, salwa rakiet — `salwaRakiet` odmawia, salwa w toku urwana),
+    pole tarczy gaśnie (`_poleIstnieje`), AI go nie celuje (`mozg.js`); F9 — okręty od nowa. Pocisk zatrzymany na polu
+    tarczy nie dochodzi do `_trafienie` — ani do rdzenia, ani do wyrwy (test). Urwane stanowisko zeruje cele automatu
+    wieży (`rakC`, `celA`) i wypada z grup i licznika wyrzutni salwy (żywe wieże).
   - SILNIKI: część oderwana / rozbita / na odciętej części = bez ciągu. `ciagLotu(ok, s)` → model lotu (`lot.js`: `s.ciag`
     mnoży ciąg główny, WSTECZNY i HAMULEC, `s.znosCiagu` — składowa w bok, `s.momentCiagu` — moment po sterach z sufitem
     min(0,8; 0,9 · obrotK) × obrót tabeli — stery zawsze przeważają, `s.obrotK` — obrót × (0,6 + 0,4 · udział)). Udział
