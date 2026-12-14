@@ -115,6 +115,7 @@ test('granica oddalenia: cel za daleko — zoom na granicy, Atlas ≥ granica wy
     assert.ok(ATLAS * wy.zoom >= KADR_BITWY.granica * H - 1e-6, `Atlas ${ATLAS * wy.zoom} px przy H ${H}`);
     assert.ok(wy.skala > 0.2 && wy.skala < 1);
     assert.ok(wy.b > 0, 'środek kadru przesunięty ku celowi (północ)');
+    assert.ok(wy.b * wy.zoom <= we.ofsMaxY * KADR_BITWY.pochylenie + 1e-6, 'pochylenie ograniczone');
     const { out } = rzutKamera(W, H, we, wy);
     assert.ok(wPelni(we, out[0]) && poza(we, out[0]), 'gracz w kadrze');
   }

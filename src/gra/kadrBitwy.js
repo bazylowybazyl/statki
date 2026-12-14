@@ -27,13 +27,17 @@ const DEG = Math.PI / 180;
 /** Nastawy kadru (przełączniki w grze zmieniają `tryb` i `granica` przez `ustawNastawyKadru`). */
 export const KADR_BITWY = {
   tryb: 'sam',              // 'sam' — sama oddala; 'stala' — kadr bitwy wyłączony (zachowanie sprzed zmiany)
-  // GRANICA ODDALENIA: Atlas (długość kadłuba) nie mniejszy niż ułamek WYSOKOŚCI kadru (px CSS). 0,06 ≈ 65 px przy 1080
-  // wierszach, 86 px przy 1440 — przy tej granicy cel do ~13–14 tys. j. (16:9) mieści się w kadrze.
-  granica: 0.06,
-  granice: { blisko: 0.09, srednio: 0.06, daleko: 0.04 },
+  // GRANICA ODDALENIA: Atlas (długość obrysu, 1704 j.) nie mniejszy niż ułamek WYSOKOŚCI kadru (px CSS). Domyślna 0,10 —
+  // 108 px przy 1080 wierszach, 144 px przy 1440 (domyślny zoom: 383 / 511 px); cel na północy mieści się do ~19 tys. j.
+  // (skrót perspektywy 40°), na wschodzie / zachodzie do ~25 tys. j. przy 16:9 — z zapasem nad zasięgami broni ×4.
+  granica: 0.10,
+  granice: { blisko: 0.15, srednio: 0.10, daleko: 0.06 },
   // bezpieczny prostokąt (ułamki kadru): boki, góra, dół — poza kokpitem i panelami (strefy osobno)
   marginesX: 0.05, marginesGora: 0.07, marginesDol: 0.05,
   zapasKuli: 1.15,          // promień kuli punktu × zapas (sylwetka z marginesem)
+  // cel za granicą oddalenia: kadr pochyla się ku niemu najwyżej o tę część przesunięcia, które oddaje rig (gracz nie
+  // ląduje przy samej krawędzi, zapatrzony w pustkę — przy pełnym pochyleniu stał pod kartą celu)
+  pochylenie: 0.6,
   // RUCH: sprężyny krytyczne log(zoom) [1/s] — na zewnątrz ~90% drogi w ~1,2 s, do środka wolniej
   omegaOut: 3.2, omegaIn: 1.5, omegaPrzes: 2.6,
   // histereza celu zoomu (log): na zewnątrz od razu przy przekroczeniu o `progOut`, do środka dopiero gdy wymagany zoom
@@ -199,12 +203,16 @@ export function dopasujKadr(we, wy) {
   }
   if (!(we.zoomMin > 0) || we.zoomMin > we.zoomMax) we.zoomMin = we.zoomMax;
   if (najblizszyZoom(we, wy)) return zapiszWynik(we, wy, true);
-  // nie mieści się nawet na granicy: wspólna skala punktów ku graczowi (bisekcja) przy zoomie granicy
+  // nie mieści się nawet na granicy: wspólna skala punktów ku graczowi (bisekcja) przy zoomie granicy, pochylenie kadru
+  // ograniczone (`pochylenie` × przesunięcie riga)
+  const oX = we.ofsMaxX, oY = we.ofsMaxY;
+  we.ofsMaxX = oX * KADR_BITWY.pochylenie; we.ofsMaxY = oY * KADR_BITWY.pochylenie;
   _r[LO] = 0; _r[HI] = 1; _r[OA] = 0; _r[OB] = 0;
   for (let it = 0; it < KADR_BITWY.iterSkali; it++) {
     _r[SK] = (_r[LO] + _r[HI]) / 2; _r[Z] = we.zoomMin; _r[A] = _r[OA]; _r[BB] = _r[OB];
     if (wysrodkuj(we, wy)) { _r[LO] = _r[SK]; _r[OA] = _r[A]; _r[OB] = _r[BB]; } else _r[HI] = _r[SK];
   }
+  we.ofsMaxX = oX; we.ofsMaxY = oY;
   _r[SK] = _r[LO]; _r[Z] = we.zoomMin; _r[A] = _r[OA]; _r[BB] = _r[OB];
   rzutuj(we, wy);
   return zapiszWynik(we, wy, false);

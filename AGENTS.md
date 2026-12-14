@@ -197,7 +197,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `kontakt-czujnikow` | Czujniki w grze: CZUJKA na PPM (struna w stronę myszki — statki i budowle, błona 360° — ciała niebieskie), GRANICE WYKRYCIA (tafla: szara — ich kontakt, czerwona — ich wzrok, obustronnie) i KONTAKTY (obłok szarych X-ów); widok `src/ui/czujkaView.js`, obraz `src/3d/czujniki/` na warstwie nakładki; demo propozycji |
 | `radar-cic` | Radar taktyczny kokpitu, skan X, mapa CIC |
 | `zasieg-czujnikow` | Zasięg czujników (radarów) jak w Starsectorze: czujniki × sygnatura × osłona, KONTAKT / IDENTYFIKACJA, suma stref radarów, obraz czujników z gry, prototyp `?radarZasiegi` (ocena obustronna: wachlarz / struna / błona, warstwa ZASIĘGI w CIC, scena), demo 2D propozycji |
-| `kamera` | Kamera: zoom, rig, reżyser kadru, wstrząsy, kop warpa |
+| `kamera` | Kamera: zoom, rig, reżyser kadru, wstrząsy, kop warpa; kadr bitwy nowej gry |
 | `pyl-kosmiczny` | Pył kosmiczny: w nowej grze drobiny stojące w świecie 3D (wrażenie prędkości przy nieruchomym niebie, przełącznik w grze), pył starej gry (warstwy paralaksy) |
 | `menu` | Menu główne i jego tło 3D |
 | `opcje-grafiki` | Opcje grafiki: presety, dobór automatyczny, rozdzielczość dynamiczna, VSync, limit klatek |

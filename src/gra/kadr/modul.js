@@ -27,15 +27,15 @@ import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { bronOkretu, lotBroni } from '../../okrety-szkielet/walka/bronie.js';
 
 export const PRZELACZNIK_KADRU = Object.freeze({
-  id: 'kadrWalki', nazwa: 'Kamera w walce', krotko: 'kamera stała',
+  id: 'kadrWalki', nazwa: 'Kamera w walce', krotko: 'kamera w walce',
   opis: 'W walce (cel na namiarze T albo wróg z AI w zasięgu broni) zablokowana kamera sama oddala się i przesuwa, żeby gracz i przeciwnik mieścili się w kadrze; po walce wraca. Kółko myszy w walce przejmuje zoom do końca walki.',
   opcje: Object.freeze([{ wartosc: 'sam', etykieta: 'sama oddala' }, { wartosc: 'stala', etykieta: 'stała' }]),
   domyslna: 'sam', tryb: 'naZywo'
 });
 export const PRZELACZNIK_GRANICY = Object.freeze({
-  id: 'kadrGranica', nazwa: 'Kamera w walce: najdalej', krotko: 'kadr walki',
+  id: 'kadrGranica', nazwa: 'Kamera w walce: najdalej', krotko: 'kamera w walce najdalej',
   opis: 'Jak daleko kamera może się oddalić w walce — granica to najmniejszy rozmiar Atlasa na ekranie (część wysokości kadru). Cel dalej zostaje poza kadrem z grotem.',
-  opcje: Object.freeze([{ wartosc: 'blisko', etykieta: 'blisko (Atlas 9%)' }, { wartosc: 'srednio', etykieta: 'średnio (6%)' }, { wartosc: 'daleko', etykieta: 'daleko (4%)' }]),
+  opcje: Object.freeze([{ wartosc: 'blisko', etykieta: 'blisko (Atlas 15%)' }, { wartosc: 'srednio', etykieta: 'średnio (10%)' }, { wartosc: 'daleko', etykieta: 'daleko (6%)' }]),
   domyslna: 'srednio', tryb: 'naZywo'
 });
 

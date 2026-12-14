@@ -1,6 +1,9 @@
 ---
 paths:
   - "src/game/camera*.js"
+  - "src/gra/kamera.js"
+  - "src/gra/kadrBitwy.js"
+  - "src/gra/kadr/**"
 ---
 
 # Świat i kamera: zoom, rig, reżyser kadru, wstrząsy, kop warpa
