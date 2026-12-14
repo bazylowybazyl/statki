@@ -423,7 +423,7 @@ export function krokKadruBitwy(st, we) {
 /** Sprężyny → pola stanu (log dokładnie 0 po wygaśnięciu poza walką — zoom gracza bez śladu kadru). */
 function kopiaSprezyn(st) {
   const sp = st.sp;
-  if (!st.walka && Math.abs(sp[0]) < 1e-5 && Math.abs(sp[1]) < 1e-5) { sp[0] = 0; sp[1] = 0; }
+  if (!st.walka && !st.reka && Math.abs(sp[0]) < 1e-4 && Math.abs(sp[1]) < 1e-4) { sp[0] = 0; sp[1] = 0; }   // 0,01% zoomu
   st.log = sp[0]; st.vLog = sp[1]; st.a = sp[2]; st.va = sp[3]; st.b = sp[4]; st.vb = sp[5];
   return st;
 }

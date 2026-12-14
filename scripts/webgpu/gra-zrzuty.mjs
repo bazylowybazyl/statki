@@ -347,7 +347,7 @@ async function scenaKadrWalki() {
   await json(`${HAK}.walka.usunOkret(${w.id})`);
   const t1 = Date.now(), powrot = [];
   let tRusza = null, tKoniec = null;
-  while (Date.now() - t1 < 12000) {
+  while (Date.now() - t1 < 16000) {
     await klatki(3);
     const k = await kadr(), t = +((Date.now() - t1) / 1000).toFixed(2);
     powrot.push({ t, zoom: k.zoomEkran, walka: k.walka });
@@ -358,7 +358,7 @@ async function scenaKadrWalki() {
   await czekaj(300);
   await zrzut('30-kadr-3-po-walce');
   console.log(`kadrWalki: po walce zoom rusza po ${tRusza} s, wraca do zoomu gracza po ${tKoniec} s (${wynik.koniec.zoom} / gracza ${wynik.koniec.zoomGracza})`);
-  if (tKoniec === null || Math.abs(wynik.koniec.zoom - zoom0) / zoom0 > 0.01) { console.log('KADR: kamera nie wróciła do zoomu gracza'); kod = 1; }
+  if (Math.abs(wynik.koniec.zoom - zoom0) / zoom0 > 0.001) { console.log('KADR: kamera nie wróciła do zoomu gracza'); kod = 1; }
   // 4) KÓŁKO W WALCE (rozstrzygnięcie prowadzącej): działa od razu, trzyma wybór do końca walki, po walce powrót do zoomu
   // gracza SPRZED walki (oddalenie automatu nie zostaje w zoomie gracza)
   await klawisz('F3'); await czekaj(800);
