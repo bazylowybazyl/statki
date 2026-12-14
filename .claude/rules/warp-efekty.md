@@ -152,8 +152,12 @@ paths:
   `kilwater: lejek` (obie siatki lejka + bryła), `compileNow` przy pierwszym skoku.
 - GRA: `src/gra/naped/obrazSkoku.js` tworzy sterownik po `WarpNurt.init` (przed `flush`) i co klatkę po kadrze skoku podaje
   środek kadłuba w SCENIE (`fizykaNaScene` — początek fizyki + fizyka; pozycja fizyki daje bryłę miliony jednostek od
-  statku), kurs (kierunek skoku albo dziób) i oko kamery. `KADR_SKOKU.obraz` — 'bryla' (domyślnie) | 'tafla' (A/B:
-  `__gra.naped.kadr({ obraz: 'tafla' })`); stan — `__gra.naped.obraz().bryla`.
+  statku), kurs (kierunek skoku albo dziób) i oko kamery. Wybór obrazu lotu — PRZEŁĄCZNIK W GRZE „Obraz skoku (warp)”
+  (panel F2, `PRZELACZNIK_OBRAZU_SKOKU` w `obrazSkoku.js`, na żywo — trzy obrazy są w rozgrzewce): bryła 3D (domyślnie) /
+  tafla / lejek; narzędzia — `__gra.przelaczniki.ustaw('obrazSkoku', v)`; stan — `__gra.naped.obraz().bryla`.
+- SŁOŃCE: sonda blasku porównuje kolor tarczy — jasna bryła przed tarczą liczy się jako widoczna tarcza (skok ku Słońcu,
+  kamera za statkiem: widoczność 0,98 z bryłą, 0,93 z taflą, siła blasku ta sama); kamera W bryle (od tyłu, blisko) widzi
+  kadr zalany mleczną bielą — wygląd prototypu zza rufy.
 - SPRAWDZENIE: `node --test tests/warpLejek.test.mjs` (obrys, WGSL w Node); demo — przycisk „Bryła 3D (Gemini)” (domyślny),
   zrzuty `node scripts/webgpu/warp-lejek-demo.mjs --obraz bryla [--tryby …]`, arkusze `… warp-lejek-arkusz.py <kat> --obraz
   bryla`; gra — `node scripts/webgpu/gra-zrzuty.mjs --sceny lot` (skok na Marsa: zablokowana, z boku, wyjście).

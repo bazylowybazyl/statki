@@ -697,6 +697,13 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
   od tyłu jasna objętość pod kamerą, zza końca śladu koncentryczne fale Kelvina, z wnętrza tunel z żyłkami i falami; planeta
   i dok ringu zasłaniają bryłę (wspólna głębia). Gra — `.tmp/warp-lejek/bryla/gra-sonda.jpg` (skok Ziemia → Mars: zablokowana,
   z boku, od tyłu, po wyjściu): 0 błędów, 0 pipeline'ów synchronicznych.
+- **Przełącznik w grze** (po scaleniu `main` z rejestrem przełączników, zasada użytkownika 2026-12-14 — „przełącznik w grze,
+  nie flaga”): „Obraz skoku (warp)” w panelu F2 — bryła 3D (domyślnie) / tafla / lejek, na żywo.
+- **Skok ku Słońcu** (`.tmp/warp-lejek/bryla/slonce.jpg`: gracz 1 mln j. na południe od Słońca, skok w dziób, pauza, pary
+  w tej samej klatce): kamera za statkiem patrzy w Słońce przez bryłę — kadr zalany mleczną bielą (kamera w objętości),
+  tarcza i blask za nią; sonda blasku: widoczność 0,98 z bryłą, 0,93 z taflą (jasna objętość przed tarczą liczy się jak
+  tarcza — dług sondy z reguły `planety`), siła blasku 2,2 w obu. Kamera zablokowana (Słońce poza kadrem) — blask 0 w obu;
+  bryła wokół statku z czapą, tafla — klin.
 - **Do zrobienia:** wejście i wyjście w 3D (projekt Gemini), koszt GPU przy 5120 × 1440 (pomiar czeka na ciszę), jasność
   zza rufy (wygląd prototypu — bez zmian bez słowa użytkownika).
 
