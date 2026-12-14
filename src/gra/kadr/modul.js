@@ -7,10 +7,11 @@
 //  1. CELE KADRU — `zbierzCeleKadru`: JEDNO miejsce, które zbiera punkty, jakie kadr musi zmieścić. Dziś: cel na namiarze T
 //     (każdy okręt albo część, poza wrakiem — namiar to jawny wybór gracza, także na kukle) i wrogie okręty z WŁĄCZONYM AI
 //     w zasięgu walki (większy z zasięgów: najdalsza grupa broni gracza — `walka.grupy()`, i najdalsza broń wroga po
-//     nastawach rdzenia; wejście przy 1,0 × zasięg, wyjście przy 1,2 ×). Bierne kukły i neutralni bez namiaru — nie.
-//     Kilku wrogów: cel namierzony + wrogowie w zasięgu nie dalej niż max(najbliższy × 1,3; najbliższy + 3000 j.), najwyżej
-//     `MAKS_WROGOW` najbliższych (jak reżyser kadru starej gry — dalsi nie rozciągają kadru).
-//     AGENT (kierowanie ogniem): cele wskazane pod Ctrl dopnij JEDNĄ linią w `zbierzCeleKadru` (`dodajPunkt(…)` jak namiar).
+//     nastawach rdzenia; wejście przy 1,0 × zasięg, wyjście przy 1,2 ×, wróg w odwrocie — przy 2,0 ×). Bierne kukły
+//     i neutralni bez namiaru — nie. Kilku wrogów: cel namierzony + wrogowie w zasięgu nie dalej niż max(najbliższy × 1,3;
+//     najbliższy + 3000 j.), najwyżej 4 (jak reżyser kadru starej gry — dalsi nie rozciągają kadru). Wybór — czysta
+//     `wybierzCeleKadru` (`kadrBitwy.js`, test w Node); tu tylko rekordy z lustra i interfejsu.
+//     AGENT (kierowanie ogniem): cele wskazane pod Ctrl dopnij w `zbierzCeleKadru` (komentarz przy wywołaniu).
 //  2. GEOMETRIA (`dopasujKadr`) — bezpieczny prostokąt kadru minus strefy UI (kopuła kokpitu, panele — hak interfejsu
 //     `strefyUi`), granica oddalenia: Atlas ≥ `KADR_BITWY.granica` wysokości kadru.
 //  3. RUCH (`krokKadruBitwy`) na stanie `ctx.kam.bitwa`; `krokKamery` składa z niego zoom i przesunięcie (rig).
@@ -18,7 +19,8 @@
 // Przełączniki w grze (panel F2, `naZywo`): „Kamera w walce” (sama oddala / stała), „Kamera w walce: najdalej” (granica).
 // Hak narzędzi `window.__gra.kadr`: stan(), nastawy(o).
 // ============================================================
-import { KADR_BITWY, ustawNastawyKadru, utworzWejscieKadru, utworzWynikKadru, dopasujKadr, krokKadruBitwy, zoomGranicy } from '../kadrBitwy.js';
+import { KADR_BITWY, ustawNastawyKadru, utworzWejscieKadru, utworzWynikKadru, dopasujKadr, krokKadruBitwy, zoomGranicy, utworzWyborCelow, utworzKandydata, wybierzCeleKadru } from '../kadrBitwy.js';
+import { NAZWY_TRYBOW } from '../../okrety-szkielet/ai/mozg.js';
 import { KAMERA_GRY, zoomNaEkranie } from '../kamera.js';
 import { CAMERA_RIG_DEFAULTS } from '../../game/cameraRig.js';
 import { stronaInterfejsu } from '../interfejs/encje.js';
@@ -39,19 +41,18 @@ export const PRZELACZNIK_GRANICY = Object.freeze({
   domyslna: 'srednio', tryb: 'naZywo'
 });
 
-const MAKS_WROGOW = 4;
-const ZASIEG_WEJ = 1.0, ZASIEG_WYJ = 1.2;
-const GRUPA_ODL_MNOZ = 1.3, GRUPA_ODL_PLUS = 3000;
 const ZASIEGI_MS = 250;
+const TRYB_ODWROTU = NAZWY_TRYBOW.indexOf('odwrót');
 
 /** Stan modułu (jeden na stronę). */
 const K = {
   we: utworzWejscieKadru(), wy: utworzWynikKadru(),
   weKrok: { dt: 0, walka: false, wynik: null, zoomGracza: 1, blokada: false, wolna: false },
-  wZasiegu: new WeakMap(),    // okręt lustra → w zasięgu walki (histereza; WeakMap — okręty sprzed resetu odchodzą same)
+  sel: utworzWyborCelow(),
+  // wejście wyboru celów (obiekty trwałe; rekordy okrętów rosną tylko do największej liczby okrętów)
+  wej: { rg: 0, nasz: 0, namiar: { jest: false, ref: null, dx: 0, dy: 0, dz: 0, r: 0 }, okrety: [], n: 0 },
   zasiegWroga: new Map(),     // klucz modelu → { nastawy, zasieg }
   nasz: 0, tZasiegi: -1e9,
-  kand: [], kandOdl: new Float64Array(64), nKand: 0,
   g: [0, 0], walka: false, namiar: null, namiarPop: null, namiarOkId: NaN, blokada: false, dlugoscGracza: 0, nCelow: 0
 };
 
@@ -87,64 +88,47 @@ function blokadaNapedu(ctx) {
   return !!(h && h.state && h.state !== 'idle');
 }
 
-/** Punkt kadru względem gracza (układ fizyki) z promieniem. */
-function dodajPunkt(dx, dy, dz, r) {
-  const we = K.we;
-  if (we.n >= we.px.length) return;
-  we.px[we.n] = dx; we.py[we.n] = dy; we.pz[we.n] = dz; we.pr[we.n] = r; we.n++;
-}
-
 /**
- * CELE KADRU tej klatki → `K.we` (punkt 0 — gracz). Zwraca true, gdy jest walka (jakikolwiek cel kadru).
+ * CELE KADRU tej klatki → `K.we` (punkt 0 — gracz): klej wypełnia rekordy z lustra i interfejsu, wybór robi czysta
+ * `wybierzCeleKadru` (`kadrBitwy.js` — histereza zasięgu, odwrót, grupa, najwyżej 4). → true, gdy jest walka.
  * gp — poza gracza (fizyka), teraz — czas strony [ms].
  */
 function zbierzCeleKadru(ctx, gp, rg, teraz) {
-  const we = K.we, fiz = ctx.fiz, gracz = fiz.gracz;
-  we.n = 0;
-  dodajPunkt(0, 0, 0, rg);
-  // 1) cel na namiarze T (encja interfejsu — układ GRY: y w dół; z = wysokość sceny)
+  const fiz = ctx.fiz, gracz = fiz.gracz, W = K.wej, N = W.namiar;
+  W.rg = rg; W.nasz = naszZasieg(ctx, teraz);
+  // 1) cel na namiarze T (encja interfejsu — układ GRY: y w dół; z = wysokość sceny); wrak i martwy — nie
   const e = ctx.hak?.interfejs?.celNamiaru?.() || null;
-  K.namiar = null;
   if (e !== K.namiarPop) { K.namiarPop = e; K.namiarOkId = e && typeof e.id === 'string' && e.id.startsWith('okret-') ? Number(e.id.slice(6)) : NaN; }
-  if (e && !e.dead && !e.isWreck) {
+  K.namiar = e && !e.dead && !e.isWreck ? e : null;
+  N.jest = !!K.namiar; N.ref = K.namiar;
+  if (N.jest) {
     fizykaNaGre(ctx.u, gp[0], gp[1], K.g);
-    dodajPunkt(e.x - K.g[0], -(e.y - K.g[1]), (e.z || 0) - gp[2], Math.max(e.radius || 0, (e.dlugosc || 0) / 2, 50));
-    K.namiar = e;
+    N.dx = e.x - K.g[0]; N.dy = -(e.y - K.g[1]); N.dz = (e.z || 0) - gp[2]; N.r = Math.max(e.radius || 0, (e.dlugosc || 0) / 2, 50);
   }
-  // 2) wrogie okręty z włączonym AI w zasięgu walki (histereza), posortowane po odległości
-  const nasz = naszZasieg(ctx, teraz);
-  K.nKand = 0;
+  // 2) rekordy okrętów (wrogowie z włączonym AI, działający; poza obrazu tej klatki, inaczej ciało z kroku)
   const ok3 = fiz.okrety;
+  let n = 0;
   for (let i = 0; i < ok3.length; i++) {
     const ok = ok3[i];
-    if (ok === gracz || !ok.aiStan || !ok.aiStan.wl || ok.dzialajacy === false) { K.wZasiegu.delete(ok); continue; }
-    if (stronaInterfejsu(ok.strona, ok.d.klucz) !== 'wrog') { K.wZasiegu.delete(ok); continue; }
+    if (ok === gracz) continue;
+    const o = W.okrety[n] || (W.okrety[n] = utworzKandydata());
+    n++;
+    o.ref = ok;
+    if (N.jest && ok.id === K.namiarOkId) N.ref = ok;
+    o.wrogAi = !!(ok.aiStan && ok.aiStan.wl && ok.dzialajacy !== false && stronaInterfejsu(ok.strona, ok.d.klucz) === 'wrog');
+    if (!o.wrogAi) continue;
     const ob = ctx.okr3d?.obrazOkretu?.(ok), p = ob && ob.rama ? ob.rama.pos : null, b0 = ok.model.bodies[0];
-    const x = p ? p[0] : b0.pos.x, y = p ? p[1] : b0.pos.y, z = p ? p[2] : b0.pos.z;
-    const dx = x - gp[0], dy = y - gp[1], dz = z - gp[2], d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    const R = Math.max(nasz, zasiegWroga(ctx, ok));
-    const by = K.wZasiegu.get(ok) === true;
-    const jest = R > 0 && d <= R * (by ? ZASIEG_WYJ : ZASIEG_WEJ);
-    if (jest !== by) K.wZasiegu.set(ok, jest);
-    if (!jest || (K.namiar && ok.id === K.namiarOkId)) continue;   // cel namiaru już w punktach
-    // wstawienie z sortowaniem (bez alokacji: tablica kandydatów rośnie tylko do największej liczby okrętów)
-    let j = K.nKand++;
-    while (j > 0 && K.kandOdl[j - 1] > d) { K.kand[j] = K.kand[j - 1]; K.kandOdl[j] = K.kandOdl[j - 1]; j--; }
-    K.kand[j] = ok; K.kandOdl[j] = d;
-    if (K.nKand >= K.kandOdl.length) break;
+    o.dx = (p ? p[0] : b0.pos.x) - gp[0]; o.dy = (p ? p[1] : b0.pos.y) - gp[1]; o.dz = (p ? p[2] : b0.pos.z) - gp[2];
+    const ob2 = ok.d.obrys;
+    o.r = Math.max(ok.d.promien || 0, ob2 ? (ob2.x1 - ob2.x0) / 2 : 0, 50);
+    o.odwrot = TRYB_ODWROTU >= 0 && ok.aiStan.tryb === TRYB_ODWROTU;
+    o.zasieg = zasiegWroga(ctx, ok);
   }
-  if (K.nKand > 0) {
-    const d0 = K.kandOdl[0], dMaks = Math.max(d0 * GRUPA_ODL_MNOZ, d0 + GRUPA_ODL_PLUS);
-    for (let j = 0; j < K.nKand && j < MAKS_WROGOW; j++) {
-      if (K.kandOdl[j] > dMaks) break;
-      const ok = K.kand[j], ob = ctx.okr3d?.obrazOkretu?.(ok), p = ob && ob.rama ? ob.rama.pos : null, b0 = ok.model.bodies[0];
-      const ob2 = ok.d.obrys, r = Math.max(ok.d.promien || 0, ob2 ? (ob2.x1 - ob2.x0) / 2 : 0, 50);
-      dodajPunkt((p ? p[0] : b0.pos.x) - gp[0], (p ? p[1] : b0.pos.y) - gp[1], (p ? p[2] : b0.pos.z) - gp[2], r);
-    }
-  }
-  for (let j = 0; j < K.nKand; j++) K.kand[j] = null;
-  // AGENT (kierowanie ogniem): cele wskazane pod Ctrl — tutaj, np. `for (const c of celeCtrl) dodajPunkt(…)`
-  return we.n > 1;
+  W.n = n;
+  // AGENT (kierowanie ogniem): cele wskazane pod Ctrl — jako punkty `dodajPunktKadru(K.we, …)` PO `wybierzCeleKadru`
+  const walka = wybierzCeleKadru(K.sel, W, K.we);
+  for (let i = 0; i < n; i++) W.okrety[i].ref = null;   // bez trzymania okrętów lustra między klatkami
+  return walka;
 }
 
 /** Strefy UI (kokpit, panele) → wejście geometrii (prostokąty px CSS, puste pomijane). */

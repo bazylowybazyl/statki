@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   KADR_BITWY, ustawNastawyKadru, utworzWejscieKadru, utworzWynikKadru, dopasujKadr, zoomGranicy,
-  utworzKadrBitwy, krokKadruBitwy, zlozKadrBitwy
+  utworzKadrBitwy, krokKadruBitwy, kolkoKadru, utworzWyborCelow, utworzKandydata, wybierzCeleKadru
 } from '../src/gra/kadrBitwy.js';
 import { utworzKamere, krokKamery, kolko, przelaczTryb, rzutNaEkran, zoomNaEkranie, KAMERA_GRY } from '../src/gra/kamera.js';
 import { utworzUklad } from '../src/gra/uklad.js';
@@ -115,7 +115,8 @@ test('granica oddalenia: cel za daleko — zoom na granicy, Atlas ≥ granica wy
     assert.ok(ATLAS * wy.zoom >= KADR_BITWY.granica * H - 1e-6, `Atlas ${ATLAS * wy.zoom} px przy H ${H}`);
     assert.ok(wy.skala > 0.2 && wy.skala < 1);
     assert.ok(wy.b > 0, 'środek kadru przesunięty ku celowi (północ)');
-    assert.ok(wy.b * wy.zoom <= we.ofsMaxY * KADR_BITWY.pochylenie + 1e-6, 'pochylenie ograniczone');
+    const p = KADR_BITWY.pochylenie;
+    assert.ok(wy.b * wy.zoom <= we.ofsMaxY * (p + (1 - p) * wy.skala) + 1e-6, 'pochylenie ograniczone (maleje ze skalą)');
     const { out } = rzutKamera(W, H, we, wy);
     assert.ok(wPelni(we, out[0]) && poza(we, out[0]), 'gracz w kadrze');
   }
@@ -201,36 +202,165 @@ test('sygnał walki miga (cel wlatuje i wylatuje z zasięgu) — kadr nie wraca;
   assert.ok(Math.abs(st.b) < 1 && st.w < 0.01);
 });
 
-test('kółko w walce: zoom na ekranie bez skoku, gracz przejmuje zoom do końca walki; nowa walka — automat wraca', () => {
+test('kółko w walce: zoom na ekranie od razu, wybór trzymany do końca walki; po walce powrót do zoomu SPRZED walki', () => {
   nastawyDomyslne();
   const k = utworzKamere(1920, 1080), u = utworzUklad(0, 0), dt = 1 / 120;
   const zg = k.zoom;
-  for (let i = 0; i < 480; i++) {
-    krokKadruBitwy(k.bitwa, { dt, walka: true, wynik: wynik(k.zoom, -0.7), zoomGracza: k.zoom });
-    krokKamery(k, { dt, u, poza: [0, 0, 0], v: [0, 0] });
-  }
+  const krok = (walka, req = -0.7) => { krokKadruBitwy(k.bitwa, { dt, walka, wynik: walka ? wynik(k.zoom, req) : null, zoomGracza: k.zoom }); krokKamery(k, { dt, u, poza: [0, 0, 0], v: [0, 0] }); };
+  for (let i = 0; i < 480; i++) krok(true);
   const przed = zoomNaEkranie(k);
   assert.ok(przed < zg * 0.6);
-  kolko(k, 0);    // samo złożenie (Δ 0): obraz bez zmiany
-  assert.ok(Math.abs(zoomNaEkranie(k) - przed) < 1e-12);
-  assert.equal(k.bitwa.log, 0); assert.equal(k.bitwa.reka, true);
-  kolko(k, -100);  // przybliżenie: działa od razu (cel zoomu gracza)
-  assert.ok(k.zoomCel > przed * 1.1);
-  // walka trwa, wymagany kadr dalej daleko — automat nie walczy z ręką
-  for (let i = 0; i < 600; i++) {
-    krokKadruBitwy(k.bitwa, { dt, walka: true, wynik: wynik(k.zoom, -0.7), zoomGracza: k.zoom });
-    krokKamery(k, { dt, u, poza: [0, 0, 0], v: [0, 0] });
-    assert.equal(k.bitwa.log, 0);
-  }
-  assert.ok(Math.abs(k.zoom - k.zoomCel) / k.zoomCel < 1e-3, 'zoom gracza na wyborze z kółka');
-  // koniec walki (opóźnienie + zapas), nowa walka — automat znów oddala
-  for (let i = 0; i < 120 * 4; i++) krokKadruBitwy(k.bitwa, { dt, walka: false, wynik: null, zoomGracza: k.zoom });
-  assert.equal(k.bitwa.reka, false);
-  for (let i = 0; i < 240; i++) krokKadruBitwy(k.bitwa, { dt, walka: true, wynik: wynik(k.zoom, -0.5), zoomGracza: k.zoom });
+  kolko(k, -100);  // przybliżenie w walce
+  assert.equal(k.bitwa.reka, true);
+  assert.equal(k.zoom, zg); assert.equal(k.zoomCel, zg, 'zoom gracza nietknięty');
+  krok(true); krok(true);
+  assert.ok(zoomNaEkranie(k) > przed * 1.01, 'działa od razu (2 klatki)');
+  for (let i = 0; i < 60; i++) krok(true);
+  const wybor = zoomNaEkranie(k);
+  assert.ok(Math.abs(wybor / przed - Math.exp(100 * KAMERA_GRY.kolko)) < 0.01, `wybór ${wybor / przed}`);
+  // walka trwa, automat chciałby dalej — trzyma wybór gracza
+  for (let i = 0; i < 600; i++) { krok(true, -1.2); assert.ok(Math.abs(zoomNaEkranie(k) / wybor - 1) < 1e-3); }
+  // przybliżenie ponad zoom gracza też wolno (człon > 0)
+  kolko(k, -2000); for (let i = 0; i < 120; i++) krok(true);
+  assert.ok(zoomNaEkranie(k) > zg, 'bliżej niż zoom gracza');
+  // koniec walki: po opóźnieniu powrót DOKŁADNIE do zoomu sprzed walki
+  for (let i = 0; i < 120 * 12; i++) krok(false);
+  assert.equal(k.bitwa.reka, false); assert.equal(k.bitwa.log, 0);
+  assert.ok(Math.abs(zoomNaEkranie(k) / zg - 1) < 1e-9, `po walce ${zoomNaEkranie(k)} vs ${zg}`);
+  // nowa walka — automat znów oddala
+  for (let i = 0; i < 240; i++) krok(true, -0.5);
   assert.ok(k.bitwa.log < -0.3);
-  // kółko poza walką i bez członu — nic nie składa
-  const st2 = utworzKadrBitwy();
-  assert.equal(zlozKadrBitwy(st2), 1);
+});
+
+test('kółko w POWROCIE po walce zmienia zoom gracza, powrót leci dalej (nic nie przepada)', () => {
+  nastawyDomyslne();
+  const k = utworzKamere(1920, 1080), u = utworzUklad(0, 0), dt = 1 / 120;
+  const zg = k.zoom;
+  const krok = (walka) => { krokKadruBitwy(k.bitwa, { dt, walka, wynik: walka ? wynik(k.zoom, -0.8) : null, zoomGracza: k.zoom }); krokKamery(k, { dt, u, poza: [0, 0, 0], v: [0, 0] }); };
+  for (let i = 0; i < 480; i++) krok(true);
+  let t = 0;
+  while (k.bitwa.walka) { krok(false); t++; }
+  for (let i = 0; i < 60; i++) krok(false);   // powrót trwa
+  const logPrzed = k.bitwa.log;
+  assert.ok(logPrzed < -0.3, `w powrocie ${logPrzed}`);
+  const ekran = zoomNaEkranie(k);
+  kolko(k, 120);   // oddalenie kółkiem w powrocie
+  assert.equal(k.bitwa.reka, false);
+  assert.ok(Math.abs(k.bitwa.log - logPrzed) < 1e-12, 'człon nie złożony');
+  const zgNowy = zg * Math.exp(-120 * KAMERA_GRY.kolko);
+  assert.ok(Math.abs(k.zoomCel / zgNowy - 1) < 1e-9, 'zmienił się zoom gracza');
+  krok(false); krok(false);
+  assert.ok(zoomNaEkranie(k) < ekran, 'kółko działa od razu');
+  for (let i = 0; i < 120 * 12; i++) krok(false);
+  assert.equal(k.bitwa.log, 0);
+  assert.ok(Math.abs(zoomNaEkranie(k) / zgNowy - 1) < 1e-6, 'koniec na nowym zoomie gracza');
+});
+
+test('skok z walki: człon składa się w zoom gracza na czas blokady (obraz ciągły, napęd liczy od zoomu na ekranie), potem wraca', () => {
+  nastawyDomyslne();
+  const k = utworzKamere(1920, 1080), u = utworzUklad(0, 0), dt = 1 / 120;
+  const zg = k.zoom;
+  const krok = (walka, blokada = false) => { krokKadruBitwy(k.bitwa, { dt, walka, blokada, wynik: walka ? wynik(k.zoom, -1) : null, zoomGracza: k.zoom }); return krokKamery(k, { dt, u, poza: [0, 0, 0], v: [0, 0] }).zoom; };
+  for (let i = 0; i < 600; i++) krok(true);
+  let z = zoomNaEkranie(k);
+  assert.ok(z < zg * 0.45);
+  // blokada (CapsLock): pierwsza klatka — złożenie bez skoku, k.zoom = zoom na ekranie (napęd: `kam.zoom`)
+  const z1 = krok(true, true);
+  assert.ok(Math.abs(z1 / z - 1) < 1e-3, `skok obrazu ${z1 / z}`);
+  assert.ok(Math.abs(k.zoom / z1 - 1) < 1e-9, 'napęd widzi zoom na ekranie');
+  assert.equal(k.bitwa.log, 0);
+  // w blokadzie (ładowanie, lot) człon nie pompuje: zoom na ekranie stoi (oddalenie skoku dokłada napęd od tego obrazu)
+  for (let i = 0; i < 360; i++) { const zz = krok(true, true); assert.ok(Math.abs(zz / z1 - 1) < 1e-9); }
+  // koniec blokady, wroga już nie ma: rozłożenie bez skoku, potem powrót do zoomu gracza sprzed walki
+  const z2 = krok(false, false);
+  assert.ok(Math.abs(z2 / z1 - 1) < 1e-3, `skok przy końcu blokady ${z2 / z1}`);
+  assert.ok(Math.abs(k.zoomCel / zg - 1) < 1e-9, 'zoom gracza z powrotem sprzed walki');
+  for (let i = 0; i < 120 * 12; i++) krok(false);
+  assert.ok(Math.abs(zoomNaEkranie(k) / zg - 1) < 1e-6);
+  // kółko w blokadzie zmienia zoom gracza i zostaje po rozłożeniu
+  for (let i = 0; i < 600; i++) krok(true);
+  krok(true, true);
+  kolko(k, -100);
+  for (let i = 0; i < 120; i++) krok(true, true);
+  for (let i = 0; i < 120 * 12; i++) krok(false);
+  assert.ok(Math.abs(zoomNaEkranie(k) / (zg * Math.exp(100 * KAMERA_GRY.kolko)) - 1) < 1e-6);
+});
+
+test('granica oddalenia: środek kadru bez skoku przy przejściu celu przez granicę (wschód i północ, 16:9 i 32:9)', () => {
+  nastawyDomyslne();
+  for (const [W, H, kier, od, doo] of [[1920, 1080, 'x', 8000, 40000], [5120, 1440, 'x', 20000, 80000], [1920, 1080, 'y', 8000, 40000]]) {
+    let pop = null, maxSkok = 0, maxZoomSkok = 0, granica = 0, przeszedl = false;
+    for (let d = od; d <= doo; d += 50) {
+      const p = kier === 'x' ? [d, 0, 0] : [0, d, 0];
+      const we = wejscie(W, H, [p], { kokpit: true }), wy = dopasujKadr(we, utworzWynikKadru());
+      const px = Math.hypot(wy.a, wy.b) * wy.zoom;   // środek kadru od gracza [px]
+      if (pop) {
+        maxSkok = Math.max(maxSkok, Math.abs(px - pop.px));
+        maxZoomSkok = Math.max(maxZoomSkok, Math.abs(Math.log(wy.zoom / pop.zoom)));
+        if (pop.miesci && !wy.miesci) { przeszedl = true; granica = d; }
+      }
+      pop = { px, zoom: wy.zoom, miesci: wy.miesci };
+    }
+    assert.ok(przeszedl, `${W}×${H} ${kier}: cel nie przeszedł przez granicę`);
+    assert.ok(maxSkok < W * 0.01, `${W}×${H} ${kier}: skok środka ${maxSkok.toFixed(1)} px przy kroku 50 j. (granica ~${granica} j.)`);
+    assert.ok(maxZoomSkok < 0.01, `${W}×${H} ${kier}: skok zoomu ${maxZoomSkok}`);
+  }
+});
+
+test('przesunięcie środka przycinane do limitu riga, nie odrzucane (cel na wschodzie — kadr nie dalej niż trzeba)', () => {
+  nastawyDomyslne();
+  const W = 1920, H = 1080, we = wejscie(W, H, [[16000, 0, 0]]), wy = dopasujKadr(we, utworzWynikKadru());
+  assert.ok(wy.miesci);
+  // ten sam kadr ze środkiem na limicie: o 2% bliżej już się nie mieści (zoom najbliższy możliwy)
+  const we2 = wejscie(W, H, [[16000, 0, 0]]); we2.zoomMax = wy.zoom * 1.02;
+  const wy2 = dopasujKadr(we2, utworzWynikKadru());
+  assert.ok(wy2.zoom < we2.zoomMax);
+  assert.ok(Math.abs(wy.a) * wy.zoom <= we.ofsMaxX + 1e-6);
+});
+
+test('strefa przy dolnej krawędzi (kopuła) spycha obraz w górę, także gdy punkt jest w jej dolnej połowie', () => {
+  nastawyDomyslne();
+  const W = 1920, H = 1080, we = wejscie(W, H, [[0, -2600, 0]]), wy = dopasujKadr(we, utworzWynikKadru());
+  const { out } = rzutKamera(W, H, we, wy);
+  for (const q of out) { assert.ok(wPelni(we, q), JSON.stringify(q)); assert.ok(poza(we, q), JSON.stringify(q)); }
+});
+
+test('cele kadru (czyste): histereza 1,0 / 1,2 × zasięg, odwrót do 2,0 ×, grupa ×1,3 / +3000 j., najwyżej 4, namiar bez dubla, NaN', () => {
+  nastawyDomyslne();
+  const sel = utworzWyborCelow(), we = utworzWejscieKadru();
+  const o = (dx, dy, wrogAi = true, odwrot = false, zasieg = 5000) => { const c = utworzKandydata(); c.ref = {}; c.dx = dx; c.dy = dy; c.r = 400; c.wrogAi = wrogAi; c.odwrot = odwrot; c.zasieg = zasieg; return c; };
+  const wej = { rg: 800, nasz: 9000, namiar: { jest: false, ref: null, dx: 0, dy: 0, dz: 0, r: 0 }, okrety: [], n: 0 };
+  const ustaw = (lista) => { wej.okrety = lista; wej.n = lista.length; };
+  // wejście przy 1,0 × 9000, wyjście przy 1,2 ×
+  const a = o(9500, 0); ustaw([a]);
+  assert.equal(wybierzCeleKadru(sel, wej, we), false, '9,5 tys. j. — poza');
+  a.dx = 8900; assert.equal(wybierzCeleKadru(sel, wej, we), true, 'wchodzi przy 8,9');
+  a.dx = 10500; assert.equal(wybierzCeleKadru(sel, wej, we), true, 'trzyma do 1,2 ×');
+  a.dx = 11000; assert.equal(wybierzCeleKadru(sel, wej, we), false, 'wychodzi za 10,8');
+  a.dx = 8900; wybierzCeleKadru(sel, wej, we);
+  a.odwrot = true; a.dx = 17000; assert.equal(wybierzCeleKadru(sel, wej, we), true, 'odwrót trzyma do 2,0 ×');
+  a.dx = 18500; assert.equal(wybierzCeleKadru(sel, wej, we), false);
+  // nie-wróg / AI wył. — nie; neutralny z namiarem — tak
+  const n1 = o(3000, 0, false); ustaw([n1]);
+  assert.equal(wybierzCeleKadru(sel, wej, we), false);
+  wej.namiar = { jest: true, ref: n1.ref, dx: 3000, dy: 0, dz: 0, r: 400 };
+  assert.equal(wybierzCeleKadru(sel, wej, we), true); assert.equal(we.n, 2);
+  // namiar na wrogu w zasięgu — jeden punkt, nie dwa
+  const w1 = o(4000, 0); ustaw([w1]); wej.namiar = { jest: true, ref: w1.ref, dx: 4000, dy: 0, dz: 0, r: 400 };
+  wybierzCeleKadru(sel, wej, we); assert.equal(we.n, 2);
+  wej.namiar = { jest: false, ref: null, dx: 0, dy: 0, dz: 0, r: 0 };
+  // grupa: najbliższy 3000 → do max(3900, 6000); najwyżej 4
+  ustaw([o(3000, 0), o(5900, 0), o(6100, 0), o(0, 3100), o(0, 3200), o(0, 3300), o(0, 3400)]);
+  wybierzCeleKadru(sel, wej, we);
+  assert.equal(we.n, 1 + 4, 'najwyżej 4 najbliższych');
+  ustaw([o(3000, 0), o(5900, 0), o(6100, 0)]);
+  wybierzCeleKadru(sel, wej, we);
+  assert.equal(we.n, 1 + 2, '6,1 tys. j. poza grupą');
+  // NaN w pozycji — pominięty
+  ustaw([o(NaN, 0)]);
+  assert.equal(wybierzCeleKadru(sel, wej, we), false);
+  wej.namiar = { jest: true, ref: {}, dx: NaN, dy: 0, dz: 0, r: 400 };
+  assert.equal(wybierzCeleKadru(sel, wej, we), false, 'namiar z NaN nie daje „mieści się”');
 });
 
 test('skok / hipercruise: kadr gaśnie (bez sygnału walki), przełącznik „stała” — też; wolna kamera — kadr stoi', () => {
@@ -241,10 +371,13 @@ test('skok / hipercruise: kadr gaśnie (bez sygnału walki), przełącznik „st
   const l = st.log, b = st.b;
   for (let i = 0; i < 240; i++) krokKadruBitwy(st, { dt, walka: true, wynik: wynik(zg, -1.5, 0, 9000), zoomGracza: zg, wolna: true });
   assert.equal(st.log, l); assert.equal(st.b, b);
-  // blokada: w ~1,5 s do zera, walka zdjęta
+  // blokada: walka zdjęta, przesunięcie środka w ~1,5 s do zera; człon zoomu stoi (składa go kamera — test „skok z walki”);
+  // kółko w blokadzie nie jest kółkiem walki
   for (let i = 0; i < 180; i++) krokKadruBitwy(st, { dt, walka: true, wynik: wynik(zg, -0.7), zoomGracza: zg, blokada: true });
-  assert.ok(st.log > -0.03, `po 1,5 s blokady ${st.log}`);
+  assert.ok(Math.abs(st.b) < 100, `przesunięcie po 1,5 s blokady ${st.b}`);
+  assert.equal(st.log, l);
   assert.equal(st.walka, false);
+  assert.equal(kolkoKadru(st, 0.1, zg, 0.02, 3), false);
   // „stała”: kadr nie rusza
   ustawNastawyKadru({ tryb: 'stala' });
   const s2 = utworzKadrBitwy();
@@ -265,8 +398,15 @@ test('Alt w walce: zablokowana → wolna → zablokowana bez skoku pozy (zoom na
   assert.ok(Math.abs(c1.cel[0] - c0.cel[0]) < 2 && Math.abs(c1.cel[1] - c0.cel[1]) < 2, 'cel kamery bez skoku');
   for (let i = 0; i < 120; i++) kr(true);
   przelaczTryb(k, 'zablokowana');
+  const c1b = JSON.parse(JSON.stringify(k.cam));
   const c2 = kr(false);
   assert.ok(Math.abs(c2.zoom - c1.zoom) / c1.zoom < 0.01);
+  assert.ok(Math.abs(c2.cel[0] - c1b.cel[0]) < 5 && Math.abs(c2.cel[1] - c1b.cel[1]) < 5, 'powrót: cel kamery bez skoku');
+  // po powrocie (0,5 s) cel kamery tam, gdzie prowadzi kadr bitwy (jak przed Alt)
+  for (let i = 0; i < 120; i++) kr(false);
+  const c3 = kr(false);
+  assert.ok(Math.abs(c3.cel[0] - c0.cel[0]) < 5 && Math.abs(c3.cel[1] - c0.cel[1]) < 5, `cel po powrocie ${c3.cel} vs ${c0.cel}`);
+  assert.ok(Math.abs(c3.zoom / c0.zoom - 1) < 1e-3);
 });
 
 // `krokKamery` alokuje dalej (~150 B / klatkę: argumenty liczbowe riga i rzutu — dług sprzed kadru, raport) — poza pomiarem

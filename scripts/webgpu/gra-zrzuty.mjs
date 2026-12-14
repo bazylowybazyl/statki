@@ -292,7 +292,8 @@ async function scenaKadrWalki() {
   const odl = async () => (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id)?.odl ?? null;
   wynik.dystansAi = await odl();
   // gracz `d` j. od wroga: na południe (wróg u góry kadru) albo na wschód (`wschod` — wróg po lewej, szerokość kadru)
-  const odsun = async (d, wschod = false) => { const o = (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id); await json(`${HAK}.ustawGracza('-', ${o.pozycja[0] + (wschod ? d : 0)}, ${o.pozycja[1] - (wschod ? 0 : d)}, ${o.pozycja[2]})`); };
+  const odsunOd = async (id, d, wschod = false) => { const o = (await json(`${HAK}.ai.stan()`)).find((q) => q.id === id); await json(`${HAK}.ustawGracza('-', ${o.pozycja[0] + (wschod ? d : 0)}, ${o.pozycja[1] - (wschod ? 0 : d)}, ${o.pozycja[2]})`); };
+  const odsun = (d, wschod = false) => odsunOd(w.id, d, wschod);
   await odsun(6300); await czekaj(300);
   wynik.stala = { odl: await odl(), kadr: await kadr(), px: await piksele(w.id) };
   await zrzut('30-kadr-1-stala-wrog-poza-kadrem');
@@ -326,6 +327,20 @@ async function scenaKadrWalki() {
   { const p = wynik.granica.kadr.wynik.punkty[1]; wynik.granica.odl = p ? Math.round(Math.hypot(p.dx, p.dy, p.dz)) : null; }
   if (Math.abs(wynik.granica.kadr.zoomEkran - wynik.granica.kadr.zoomGranicy) / wynik.granica.kadr.zoomGranicy > 0.02 || !wynik.granica.px.gracz?.wKadrze) { console.log('KADR: cel za granicą — zoom nie na granicy albo gracz poza kadrem'); kod = 1; }
   console.log(`kadrWalki: granica — odl ${Math.round(wynik.granica.odl)} j., zoom ${wynik.granica.kadr.zoomEkran} (granica ${wynik.granica.kadr.zoomGranicy}), Atlas ${wynik.granica.px.gracz?.dlugoscPx} px, skala ${wynik.granica.kadr.wynik.skala}, wróg w kadrze ${wynik.granica.px.wrog?.wKadrze}`);
+  // 2c) PRZEJŚCIE PRZEZ GRANICĘ (cel na zachód, namiar): odległość krokami 250 j. przez granicę — środek kadru z geometrii
+  // tej klatki (px od gracza) bez skoku
+  { const pr = []; let maxSkok = 0, pop = null;
+    const g0 = Math.round(11500 * W / H), g1 = Math.round(15500 * W / H);   // granica przy 10% ≈ 13,9 tys. j. × proporcja (16:9 ~24,6, 32:9 ~49,8)
+    for (let d = g0; d <= g1; d += 250) {
+      await odsun(-d, true); await klatki(3);
+      const k = await kadr(), px = Math.round(Math.hypot(k.wynik.a, k.wynik.b) * k.wynik.zoom);
+      pr.push({ d, px, skala: k.wynik.skala, miesci: k.wynik.miesci });
+      if (pop !== null) maxSkok = Math.max(maxSkok, Math.abs(px - pop)); pop = px;
+    }
+    const przejscie = pr.some((q, i) => i > 0 && pr[i - 1].miesci && !q.miesci);
+    wynik.przejscieGranicy = { krok: 250, maxSkokPx: maxSkok, przejscie, przebieg: pr };
+    console.log(`kadrWalki: przejście przez granicę (cel ${g0}–${g1} j. na zachód, krok 250 j.) — największy skok środka ${maxSkok} px, przejście ${przejscie}`);
+    if (!przejscie || maxSkok > W * 0.02) { console.log('KADR: skok środka kadru przy przejściu przez granicę (albo brak przejścia)'); kod = 1; } }
   await json(`${IF}.namierz(null)`); await odsun(6300); await czekaj(2500);
 
   // 3) KONIEC WALKI: wróg usunięty — opóźnienie, potem powrót do zoomu gracza
@@ -344,7 +359,8 @@ async function scenaKadrWalki() {
   await zrzut('30-kadr-3-po-walce');
   console.log(`kadrWalki: po walce zoom rusza po ${tRusza} s, wraca do zoomu gracza po ${tKoniec} s (${wynik.koniec.zoom} / gracza ${wynik.koniec.zoomGracza})`);
   if (tKoniec === null || Math.abs(wynik.koniec.zoom - zoom0) / zoom0 > 0.01) { console.log('KADR: kamera nie wróciła do zoomu gracza'); kod = 1; }
-  // 4) KÓŁKO W WALCE: nowy wróg, oddalenie, potem kółko (przybliżenie) prawdziwym zdarzeniem
+  // 4) KÓŁKO W WALCE (rozstrzygnięcie prowadzącej): działa od razu, trzyma wybór do końca walki, po walce powrót do zoomu
+  // gracza SPRZED walki (oddalenie automatu nie zostaje w zoomie gracza)
   await klawisz('F3'); await czekaj(800);
   const w2 = (await wrogowieAi()).pop();
   await czekajNaWalke(w2.id, 7000, 45000); await czekaj(4000);
@@ -356,32 +372,42 @@ async function scenaKadrWalki() {
   const kPo04 = await kadr();
   await czekaj(3000);
   const kPo3 = await kadr();
-  wynik.kolko = { przed: kPrzed.zoomEkran, zaraz: kZaraz.zoomEkran, po04: kPo04.zoomEkran, po3s: kPo3.zoomEkran, reka: kPo3.reka, log3s: kPo3.log, px: await piksele(w2.id) };
+  wynik.kolko = { przed: kPrzed.zoomEkran, zaraz: kZaraz.zoomEkran, po04: kPo04.zoomEkran, po3s: kPo3.zoomEkran, reka: kPo3.reka, zoomGracza: kPo3.zoomGracza, px: await piksele(w2.id) };
   await zrzut('30-kadr-4-kolko-w-walce');
-  console.log(`kadrWalki: kółko w walce — zoom ${kPrzed.zoomEkran} → zaraz ${kZaraz.zoomEkran} → 0,4 s ${kPo04.zoomEkran} → 3 s ${kPo3.zoomEkran} (ręka ${kPo3.reka}, człon ${kPo3.log})`);
-  if (!(kPo04.zoomEkran > kPrzed.zoomEkran * 1.1) || !kPo3.reka || kPo3.log !== 0 || Math.abs(kPo3.zoomEkran - kPo04.zoomEkran) / kPo04.zoomEkran > 0.25) { console.log('KADR: kółko w walce nie działa od razu albo automat walczy z ręką'); kod = 1; }
-  // 5) SKOK W WALCE: bez ręki (kółko zdjęte nową walką) — przełącznik stała / sama, potem ładowanie skoku
-  await json(`${KD}.nastawy({ tryb: 'stala' })`); await czekaj(1500); await json(`${KD}.nastawy({ tryb: 'sam' })`); await czekaj(3000);
-  const kWalka = await kadr();
-  await json(`${HAK}.naped.warp()`); await czekaj(500);
-  if ((await json(`${HAK}.naped.stan()`))?.warp?.state === 'idle') await json(`${HAK}.naped.hiper()`);
+  // koniec tej walki — powrót do zoomu gracza sprzed walki
+  await json(`${HAK}.walka.usunOkret(${w2.id})`);
+  { const t = Date.now(); while (Date.now() - t < 14000 && (await kadr()).log !== 0) await czekaj(300); }
+  const kKoniec = await kadr();
+  wynik.kolko.poWalce = kKoniec.zoomEkran;
+  console.log(`kadrWalki: kółko w walce — zoom ${kPrzed.zoomEkran} → zaraz ${kZaraz.zoomEkran} → 0,4 s ${kPo04.zoomEkran} → 3 s ${kPo3.zoomEkran} (ręka ${kPo3.reka}, zoom gracza ${kPo3.zoomGracza}); po walce ${kKoniec.zoomEkran} (sprzed walki ${zoom0})`);
+  if (!(kPo04.zoomEkran > kPrzed.zoomEkran * 1.1) || !kPo3.reka || Math.abs(kPo3.zoomEkran - kPo04.zoomEkran) / kPo04.zoomEkran > 0.02
+    || Math.abs(kPo3.zoomGracza - zoom0) / zoom0 > 1e-3 || Math.abs(kKoniec.zoomEkran - zoom0) / zoom0 > 0.01) { console.log('KADR: kółko w walce — nie od razu, automat walczy z ręką albo po walce nie ma powrotu do zoomu sprzed walki'); kod = 1; }
+  await zrzut('30-kadr-4b-po-walce-z-kolkiem');
+  // 5) SKOK Z WALKI: nowy wróg, oddalenie, CapsLock (ładowanie skoku) — kadr na ekranie (z oddaleniem napędu) bez skoku
+  // i bez przybliżania (zoom kamery klatki nie rośnie), człon złożony w zoom gracza; po przerwaniu — powrót do zoomu sprzed walki
+  await klawisz('F3'); await czekaj(800);
+  const w3 = (await wrogowieAi()).pop();
+  await czekajNaWalke(w3.id, 7000, 45000); await czekaj(4000);
+  await odsunOd(w3.id, 6300); await czekaj(3000);
+  const kWalka = await kadr(), zKam0 = (await json(`${HAK}.kameraKlatki()`)).zoom;
+  await json(`${HAK}.naped.warp()`);
   const t2 = Date.now(), skok = [];
-  let tZero = null;
-  while (Date.now() - t2 < 6000) {
-    await klatki(3);
-    const k = await kadr(), st = await json(`${HAK}.naped.stan()`);
+  let zMax = 0, zMin = 1e9, zPop = zKam0, skokMax = 0;
+  while (Date.now() - t2 < 3500) {
+    await klatki(1);
+    const k = await kadr(), st = await json(`${HAK}.naped.stan()`), zk = (await json(`${HAK}.kameraKlatki()`)).zoom;
     const t = +((Date.now() - t2) / 1000).toFixed(2);
-    skok.push({ t, blokada: k.blokada, log: k.log, warp: st?.warp?.state, hiper: st?.hiper?.state });
-    if (tZero === null && k.blokada && k.log > -0.02) tZero = t;
-    if (tZero !== null && t - tZero > 0.5) break;
+    skok.push({ t, blokada: k.blokada, log: k.log, zoomGracza: k.zoomGracza, zoomKamery: zk, warp: st?.warp?.state });
+    zMax = Math.max(zMax, zk); zMin = Math.min(zMin, zk); skokMax = Math.max(skokMax, Math.abs(Math.log(zk / zPop))); zPop = zk;
   }
   await zrzut('30-kadr-5-ladowanie-skoku');
   await json(`${HAK}.naped.przerwij()`);
-  wynik.skok = { logPrzed: kWalka.log, tWygaszenia: tZero, przebieg: skok.filter((_, i) => i % 4 === 0) };
-  console.log(`kadrWalki: ładowanie skoku w walce (człon ${kWalka.log}) — kadr zgaszony po ${tZero} s`);
-  if (tZero === null || kWalka.log > -0.05) { console.log('KADR: kadr nie gaśnie w ładowaniu skoku (albo nie było oddalenia przed skokiem)'); kod = 1; }
-  await czekaj(1500);
-  await json(`${HAK}.walka.usunOkret(${w2.id})`);
+  await json(`${HAK}.walka.usunOkret(${w3.id})`);
+  { const t = Date.now(); while (Date.now() - t < 20000 && ((await kadr()).log !== 0 || (await kadr()).blokada)) await czekaj(300); }
+  const kPoSkoku = await kadr();
+  wynik.skok = { logPrzed: kWalka.log, zoomKameryPrzed: zKam0, zoomKameryMax: zMax, zoomKameryMin: zMin, najwiekszyKrokLog: +skokMax.toFixed(4), poPrzerwaniu: kPoSkoku.zoomEkran, przebieg: skok.filter((_, i) => i % 6 === 0) };
+  console.log(`kadrWalki: skok z walki (człon ${kWalka.log}) — zoom kamery ${zKam0.toFixed(4)} → najwyżej ${zMax.toFixed(4)}, najniżej ${zMin.toFixed(4)}, największa zmiana na klatkę ${skokMax.toFixed(4)} (log); po przerwaniu i walce ${kPoSkoku.zoomEkran} (sprzed walki ${zoom0})`);
+  if (kWalka.log > -0.05 || zMax > zKam0 * 1.01 || skokMax > 0.05 || Math.abs(kPoSkoku.zoomEkran - zoom0) / zoom0 > 0.01) { console.log('KADR: skok z walki — kamera się przybliża, skacze albo nie wraca do zoomu sprzed walki'); kod = 1; }
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: ${zoom0} })`);
   const s = await json(`${HAK}.stats()`);
   wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;

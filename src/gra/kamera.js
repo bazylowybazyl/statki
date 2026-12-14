@@ -17,11 +17,13 @@
 // — te same macierze co kamera Core3D (test `graNowa`).
 // ============================================================
 // KADR BITWY (2026-12-14, `kadrBitwy.js`): w stanie zablokowanym zoom na ekranie = zoom gracza · e^(k.bitwa.log) (człon
-// przejściowy ≤ 0), środek kadru przesuwa rig (`biasX / biasY` = przesunięcie `k.bitwa.a / b` w px), wyprzedzenie lotu
-// × (1 − obecność walki). Wolna kamera trzyma człon bez zmian (Alt bez skoku); kółko składa go w zoom gracza (`kolko`).
+// przejściowy; > 0 tylko z kółkiem w walce), środek kadru przesuwa rig (`biasX / biasY` = przesunięcie `k.bitwa.a / b` w px),
+// wyprzedzenie lotu × (1 − obecność walki). Wolna kamera trzyma człon (Alt bez skoku); kółko w walce zmienia człon (wybór do
+// końca walki, potem powrót do zoomu gracza sprzed walki), poza walką — zoom gracza (`kolko`); w blokadzie napędu człon jest
+// złożony w zoom gracza (`skladanieWBlokadzie`).
 // Wejście kadru liczy klej `src/gra/kadr/modul.js` (hak `przedKrokiem` — przed tą funkcją w tej samej klatce).
 import { createCameraRig, stepCameraRig, CAMERA_RIG_DEFAULTS } from '../game/cameraRig.js';
-import { utworzKadrBitwy, zlozKadrBitwy } from './kadrBitwy.js';
+import { utworzKadrBitwy, kolkoKadru, skladanieWBlokadzie } from './kadrBitwy.js';
 
 const DEG = Math.PI / 180;
 
@@ -92,10 +94,9 @@ export function przelaczTryb(k, tryb = k.tryb === 'wolna' ? 'zablokowana' : 'wol
 
 /** Kółko myszy: Δ w px (deltaY). */
 export function kolko(k, deltaY) {
-  // kadr bitwy: gracz ma ostatnie słowo — bieżące oddalenie automatu przechodzi do zoomu gracza (ten sam obraz, bez skoku),
-  // automat do końca tej walki nie rusza zoomu (`zlozKadrBitwy`)
-  const m = zlozKadrBitwy(k.bitwa);
-  if (m !== 1) { k.zoom *= m; k.zoomCel *= m; }
+  // kadr bitwy: w walce kółko zmienia od razu zoom na ekranie (człon kadru) i trzyma wybór do końca walki — zoom gracza
+  // zostaje (po walce powrót do niego); poza walką — zoom gracza jak zawsze (`kolkoKadru`)
+  if (kolkoKadru(k.bitwa, -deltaY * KAMERA_GRY.kolko, k.zoom, KAMERA_GRY.zoomMin, KAMERA_GRY.zoomMax)) return;
   const z = k.zoomCel * Math.exp(-deltaY * KAMERA_GRY.kolko);
   k.zoomCel = Math.min(KAMERA_GRY.zoomMax, Math.max(KAMERA_GRY.zoomMin, z));
 }
@@ -175,6 +176,7 @@ const katNaj = (a) => { a = ((a + 180) % 360 + 360) % 360 - 180; return a; };
  */
 export function krokKamery(k, we) {
   const dt = Math.max(0, we.dt || 0), T = KAMERA_GRY;
+  skladanieWBlokadzie(k.bitwa, k);   // blokada napędu: człon kadru bitwy w zoomie gracza (obraz bez zmian)
   // zoom: sprężyna w log(zoom), niezależna od FPS
   const kz = 1 - Math.exp(-dt * T.zoomOmega);
   k.zoom = Math.exp(Math.log(k.zoom) + (Math.log(k.zoomCel) - Math.log(k.zoom)) * (dt > 0 ? kz : 1));

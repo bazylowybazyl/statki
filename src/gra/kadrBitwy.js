@@ -45,8 +45,13 @@ export const KADR_BITWY = {
   progOut: 0.03, progIn: 0.12, trzymajIn: 1.2,
   opoznieniePowrotu: 2.5,   // s po końcu walki, zanim kadr wraca do zoomu gracza
   obecnoscWej: 1.0, obecnoscWyj: 2.5, // s — narastanie i zanik obecności (wyprzedzenie riga ↔ środek bitwy)
-  blokadaOmega: 4,          // 1/s — wygaszenie kadru przy ładowaniu skoku / hipercruise'u
-  iterSrodka: 3, iterZoom: 22, iterSkali: 18
+  blokadaOmega: 4,          // 1/s — wygaszenie przesunięcia środka przy ładowaniu skoku / hipercruise'u
+  omegaReka: 10,            // 1/s — człon zoomu za kółkiem w walce (jak sprężyna zoomu gracza, `KAMERA_GRY.zoomOmega`)
+  iterSrodka: 3, iterZoom: 22, iterSkali: 18,
+  // CELE KADRU (`wybierzCeleKadru`): wróg z AI w zasięgu walki — wejście przy 1,0 × zasięg, wyjście przy 1,2 × (histereza na
+  // okręt); wróg w ODWROCIE (tryb AI „odwrót” — tarcza słaba, wraca po odbudowie) trzyma walkę do 2,0 × zasięg (kadr nie
+  // pompuje w takt odwrotu); kilku wrogów: nie dalej niż max(najbliższy × 1,3; najbliższy + 3000 j.), najwyżej 4
+  zasiegWej: 1.0, zasiegWyj: 1.2, zasiegWyjOdwrot: 2.0, grupaMnoz: 1.3, grupaPlus: 3000, maksWrogow: 4
 };
 
 /** Nastawy z przełączników: { tryb?: 'sam' | 'stala', granica?: 'blisko' | 'srednio' | 'daleko' | liczba }. */
@@ -91,7 +96,9 @@ export function utworzWynikKadru(maksPunktow = 16) {
 // BEZ ALOKACJI: liczby między funkcjami idą przez bufor `_r` (argument i wynik double funkcji niewklejonej V8 pakuje w
 // HeapNumber — przy ~100 rzutach na klatkę to ~1 kB śmieci): Z zoom, A / B środek, SK skala punktów, geometria kadru.
 const Z = 0, A = 1, BB = 2, SK = 3, GC = 4, GS = 5, GT = 6, GASP = 7, BX0 = 8, BY0 = 9, BX1 = 10, BY1 = 11, OA = 12, OB = 13, LO = 14, HI = 15;
-const _r = new Float64Array(16);
+// OMX / OMY — bieżący limit przesunięcia środka kadru [px] (rig: `ofsMaxX / Y`; za granicą oddalenia mniejszy — pochylenie)
+const OMX = 16, OMY = 17;
+const _r = new Float64Array(20);
 function ustawGeometrie(we) {
   _r[GC] = Math.cos(we.tiltDeg * DEG); _r[GS] = Math.sin(we.tiltDeg * DEG);
   _r[GT] = Math.tan(we.fov * DEG / 2); _r[GASP] = we.viewW / Math.max(1, we.viewH);
@@ -121,7 +128,7 @@ function rzutuj(we, wy) {
 /** Czy rzuty (wy.sx…) mieszczą się w bezpiecznym prostokącie, omijają strefy UI, a rig odda przesunięcie środka. */
 function miesciSie(we, wy) {
   const z = _r[Z];
-  if (Math.abs(_r[A]) * z > we.ofsMaxX || Math.abs(_r[BB]) * z > we.ofsMaxY) return false;
+  if (Math.abs(_r[A]) * z > _r[OMX] + 1e-6 || Math.abs(_r[BB]) * z > _r[OMY] + 1e-6) return false;
   if (_r[BX0] < we.x0 || _r[BX1] > we.x1 || _r[BY0] < we.y0 || _r[BY1] > we.y1) return false;
   for (let i = 0; i < we.n; i++) {
     const X = wy.sx[i], Y = wy.sy[i], R = wy.sr[i];
@@ -132,10 +139,18 @@ function miesciSie(we, wy) {
   return true;
 }
 
+/** Przesunięcie środka przycięte do limitu riga (`_r[OMX] / OMY` px) — nie odrzucane: niesymetryczny kadr też się mieści. */
+function przytnijSrodek() {
+  const z = _r[Z], la = _r[OMX] / z, lb = _r[OMY] / z;
+  if (_r[A] > la) _r[A] = la; else if (_r[A] < -la) _r[A] = -la;
+  if (_r[BB] > lb) _r[BB] = lb; else if (_r[BB] < -lb) _r[BB] = -lb;
+}
+
 /**
- * Środek kadru (_r[A], _r[BB]) przy zoomie _r[Z]: obrys rzutów na środku bezpiecznego prostokąta (kilka przybliżeń), potem
- * zepchnięcie w pionie z nakładających się stref UI (kopuła kokpitu u dołu, panele u góry — obrys nie musi wtedy stać na
- * środku). → czy mieści się.
+ * Środek kadru (_r[A], _r[BB]) przy zoomie _r[Z]: obrys rzutów na środku bezpiecznego prostokąta (kilka przybliżeń,
+ * przesunięcie przycinane do limitu riga), potem zepchnięcie w pionie z nakładających się stref UI (strefa przy dolnej
+ * krawędzi kadru — kopuła kokpitu — spycha obraz w górę, przy górnej — w dół, strefa w środku — ku bliższemu brzegowi;
+ * obrys nie musi wtedy stać na środku). → czy mieści się.
  */
 function wysrodkuj(we, wy) {
   const z = _r[Z], cx = (we.x0 + we.x1) / 2, cy = (we.y0 + we.y1) / 2;
@@ -143,6 +158,7 @@ function wysrodkuj(we, wy) {
     rzutuj(we, wy);
     _r[A] += ((_r[BX0] + _r[BX1]) / 2 - cx) / z;
     _r[BB] += (cy - (_r[BY0] + _r[BY1]) / 2) / z;
+    przytnijSrodek();
   }
   rzutuj(we, wy);
   for (let it = 0; it < 2 && we.ns > 0; it++) {
@@ -151,13 +167,16 @@ function wysrodkuj(we, wy) {
       const X = wy.sx[i], Y = wy.sy[i], R = wy.sr[i];
       for (let q = 0; q < we.ns; q++) {
         if (!(X + R > we.sx0[q] && X - R < we.sx1[q] && Y + R > we.sy0[q] && Y - R < we.sy1[q])) continue;
-        if (Y < (we.sy0[q] + we.sy1[q]) / 2) gora = Math.max(gora, Y + R - we.sy0[q]);
+        const przyDole = we.sy1[q] >= we.viewH - 1, przyGorze = we.sy0[q] <= 1;
+        const wGore = przyDole && !przyGorze ? true : przyGorze && !przyDole ? false : Y < (we.sy0[q] + we.sy1[q]) / 2;
+        if (wGore) gora = Math.max(gora, Y + R - we.sy0[q]);
         else dol = Math.max(dol, we.sy1[q] - (Y - R));
       }
     }
     if (gora > 0 && dol === 0) _r[BB] -= (gora + 1) / z;        // obraz w górę = kamera w dół
     else if (dol > 0 && gora === 0) _r[BB] += (dol + 1) / z;
     else break;
+    przytnijSrodek();
     rzutuj(we, wy);
   }
   return miesciSie(we, wy);
@@ -165,6 +184,7 @@ function wysrodkuj(we, wy) {
 
 /** Najbliższy zoom w [zoomMin, zoomMax] (skala _r[SK]) → _r[Z], środek w _r[A] / _r[BB]; false — nie mieści się żaden. */
 function najblizszyZoom(we, wy) {
+  _r[OMX] = we.ofsMaxX; _r[OMY] = we.ofsMaxY;
   _r[Z] = we.zoomMax; _r[A] = 0; _r[BB] = 0;
   if (wysrodkuj(we, wy)) return true;
   _r[Z] = we.zoomMin; _r[A] = 0; _r[BB] = 0;
@@ -203,16 +223,17 @@ export function dopasujKadr(we, wy) {
   }
   if (!(we.zoomMin > 0) || we.zoomMin > we.zoomMax) we.zoomMin = we.zoomMax;
   if (najblizszyZoom(we, wy)) return zapiszWynik(we, wy, true);
-  // nie mieści się nawet na granicy: wspólna skala punktów ku graczowi (bisekcja) przy zoomie granicy, pochylenie kadru
-  // ograniczone (`pochylenie` × przesunięcie riga)
-  const oX = we.ofsMaxX, oY = we.ofsMaxY;
-  we.ofsMaxX = oX * KADR_BITWY.pochylenie; we.ofsMaxY = oY * KADR_BITWY.pochylenie;
+  // nie mieści się nawet na granicy: wspólna skala punktów ku graczowi (bisekcja) przy zoomie granicy; pochylenie kadru
+  // maleje ze skalą: limit przesunięcia = przesunięcie riga × (p + (1 − p) · skala) — przy skali → 1 pełne (jak w kadrze,
+  // który się mieści: przejście przez granicę bez skoku środka), przy celu daleko → p (`pochylenie`)
+  const p = KADR_BITWY.pochylenie;
   _r[LO] = 0; _r[HI] = 1; _r[OA] = 0; _r[OB] = 0;
   for (let it = 0; it < KADR_BITWY.iterSkali; it++) {
     _r[SK] = (_r[LO] + _r[HI]) / 2; _r[Z] = we.zoomMin; _r[A] = _r[OA]; _r[BB] = _r[OB];
+    const k = p + (1 - p) * _r[SK];
+    _r[OMX] = we.ofsMaxX * k; _r[OMY] = we.ofsMaxY * k;
     if (wysrodkuj(we, wy)) { _r[LO] = _r[SK]; _r[OA] = _r[A]; _r[OB] = _r[BB]; } else _r[HI] = _r[SK];
   }
-  we.ofsMaxX = oX; we.ofsMaxY = oY;
   _r[SK] = _r[LO]; _r[Z] = we.zoomMin; _r[A] = _r[OA]; _r[BB] = _r[OB];
   rzutuj(we, wy);
   return zapiszWynik(we, wy, false);
@@ -221,6 +242,71 @@ export function dopasujKadr(we, wy) {
 /** Granica oddalenia: zoom, przy którym okręt o długości `dlugosc` [j.] zajmuje `ulamek` wysokości kadru `viewH` [px]. */
 export function zoomGranicy(dlugosc, viewH, ulamek = KADR_BITWY.granica) {
   return Math.max(1e-6, ulamek * viewH / Math.max(1, dlugosc));
+}
+
+// ============================================================
+// CELE KADRU (czyste — klej `src/gra/kadr/modul.js` wypełnia rekordy z lustra i interfejsu)
+// ============================================================
+
+/** Punkt kadru względem gracza (układ fizyki) z promieniem; liczby nieskończone / NaN pomijane. → czy dodany. */
+export function dodajPunktKadru(we, dx, dy, dz, r) {
+  if (we.n >= we.px.length || !Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(dz) || !Number.isFinite(r)) return false;
+  we.px[we.n] = dx; we.py[we.n] = dy; we.pz[we.n] = dz; we.pr[we.n] = r; we.n++;
+  return true;
+}
+
+/** Stan wyboru celów (histereza zasięgu na okręt — WeakMap: okręty sprzed resetu odchodzą same; bufory sortowania). */
+export function utworzWyborCelow(maks = 64) {
+  return { wZasiegu: new WeakMap(), kand: new Array(maks).fill(null), odl: new Float64Array(maks), n: 0 };
+}
+
+/**
+ * Rekord okrętu-kandydata (trwały, wypełnia klej co klatkę): ref — okręt lustra (klucz histerezy), dx / dy / dz — pozycja
+ * względem gracza (fizyka), r — promień sylwetki, wrogAi — wrogi, z włączonym AI, działający; odwrot — AI w trybie odwrotu,
+ * zasieg — najdalsza broń okrętu po nastawach [j.].
+ */
+export function utworzKandydata() {
+  return { ref: null, dx: 0, dy: 0, dz: 0, r: 0, wrogAi: false, odwrot: false, zasieg: 0 };
+}
+
+/**
+ * CELE KADRU tej klatki → `we` (punkt 0 — gracz). wej = { rg (promień gracza), nasz (najdalsza grupa broni gracza [j.]),
+ * namiar: { jest, ref, dx, dy, dz, r } (cel na namiarze T — klej pomija wraki i martwe), okrety: [rekordy], n }.
+ * → true, gdy jest walka (jakikolwiek cel poza graczem).
+ */
+export function wybierzCeleKadru(sel, wej, we) {
+  const T = KADR_BITWY;
+  we.n = 0;
+  dodajPunktKadru(we, 0, 0, 0, wej.rg);
+  const nm = wej.namiar, nmRef = nm && nm.jest ? nm.ref : null;
+  if (nm && nm.jest) dodajPunktKadru(we, nm.dx, nm.dy, nm.dz, nm.r);
+  sel.n = 0;
+  const K = sel.kand, O = sel.odl;
+  for (let i = 0; i < wej.n; i++) {
+    const o = wej.okrety[i];
+    if (!o.wrogAi) { if (o.ref) sel.wZasiegu.delete(o.ref); continue; }
+    const d = Math.sqrt(o.dx * o.dx + o.dy * o.dy + o.dz * o.dz);
+    if (!Number.isFinite(d)) continue;
+    const R = Math.max(wej.nasz || 0, o.zasieg || 0);
+    const by = sel.wZasiegu.get(o.ref) === true;
+    const jest = R > 0 && d <= R * (by ? (o.odwrot ? T.zasiegWyjOdwrot : T.zasiegWyj) : T.zasiegWej);
+    if (jest !== by) sel.wZasiegu.set(o.ref, jest);
+    if (!jest || (nmRef !== null && o.ref === nmRef)) continue;   // cel namiaru już w punktach
+    if (sel.n >= O.length) continue;
+    let j = sel.n++;
+    while (j > 0 && O[j - 1] > d) { K[j] = K[j - 1]; O[j] = O[j - 1]; j--; }
+    K[j] = o; O[j] = d;
+  }
+  if (sel.n > 0) {
+    const d0 = O[0], dMaks = Math.max(d0 * T.grupaMnoz, d0 + T.grupaPlus);
+    for (let j = 0; j < sel.n && j < T.maksWrogow; j++) {
+      if (O[j] > dMaks) break;
+      const o = K[j];
+      dodajPunktKadru(we, o.dx, o.dy, o.dz, o.r);
+    }
+  }
+  for (let j = 0; j < sel.n; j++) K[j] = null;
+  return we.n > 1;
 }
 
 // ============================================================
@@ -239,6 +325,8 @@ export function utworzKadrBitwy() {
     poKoncu: 0,              // s od końca sygnału walki
     blizejT: 0,              // s, przez które wymagany zoom jest bliższy o ≥ progIn
     reka: false,             // gracz ruszył kółkiem w tej walce — automat nie zmienia zoomu do jej końca
+    rekaCel: 0,              // człon zoomu wybrany kółkiem w walce (log; może być > 0 — bliżej niż zoom gracza)
+    zlozone: 1,              // człon złożony w zoom gracza na czas blokady napędu (mnożnik; 1 — nic) — `skladanieWBlokadzie`
     zamrozony: false, blokada: false,
     sp: new Float64Array(6),   // sprężyny [log, vLog, a, va, b, vb] — pola wyżej to ich kopia po kroku
     licz: { walki: 0, kolkaWWalce: 0 }
@@ -255,6 +343,12 @@ function sprezyna(sp, i) {
   sp[i] = cel + (x0 + k * h) * e;
   sp[i + 1] = (v0 - k * omega * h) * e;
 }
+// człon za kółkiem w walce: pierwszego rzędu jak sprężyna zoomu gracza (`krokKamery`) — kółko działa od pierwszej klatki
+function zaReka(st, h) {
+  const sp = st.sp;
+  sp[0] += (st.rekaCel - sp[0]) * (1 - Math.exp(-KADR_BITWY.omegaReka * h));
+  sp[1] = 0;
+}
 const gladko = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 /**
@@ -266,14 +360,21 @@ const gladko = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 export function krokKadruBitwy(st, we) {
   const T = KADR_BITWY, h = Math.max(0, we.dt || 0);
   st.blokada = !!we.blokada; st.zamrozony = !!we.wolna;
-  if (st.zamrozony) return st;                     // wolna kamera: kadr stoi (Alt w obie strony bez skoku)
+  if (st.zamrozony) {
+    // wolna kamera: kadr stoi (Alt w obie strony bez skoku); człon zoomu prowadzi tylko kółko w walce
+    if (st.reka && h > 0) zaReka(st, h);
+    return kopiaSprezyn(st);
+  }
   const wlaczony = T.tryb !== 'stala';
   if (!wlaczony || st.blokada) {
-    // wygaszenie (skok, hipercruise, przełącznik „stała”): sprężyny do zera, walka i ręka zdjęte
+    // wygaszenie (skok, hipercruise, przełącznik „stała”): walka i ręka zdjęte, przesunięcie środka do zera; człon zoomu —
+    // przy „stała” sprężyną do zera, w blokadzie napędu stoi (kamera składa go na ten czas w zoom gracza —
+    // `skladanieWBlokadzie`: napęd liczy kadr skoku od zoomu na ekranie, oddalenie skoku idzie od bieżącego obrazu)
     const om = st.blokada ? T.blokadaOmega : T.omegaIn;
     if (h > 0) {
       _s[0] = 0; _s[1] = om; _s[2] = h;
-      sprezyna(st.sp, 0); sprezyna(st.sp, 2); sprezyna(st.sp, 4);
+      if (!st.blokada) sprezyna(st.sp, 0);
+      sprezyna(st.sp, 2); sprezyna(st.sp, 4);
       st.wRaw = Math.max(0, st.wRaw - h / T.obecnoscWyj * (st.blokada ? 4 : 1));
     }
     st.w = gladko(st.wRaw);
@@ -288,6 +389,7 @@ export function krokKadruBitwy(st, we) {
     st.poKoncu += h;
     if (st.poKoncu >= T.opoznieniePowrotu) { st.walka = false; st.reka = false; }
   }
+  if (st.reka) st.celLog = st.rekaCel;
   // --- cele sprężyn
   const r = we.wynik;
   if (st.walka && we.walka && r && we.zoomGracza > 0) {
@@ -304,9 +406,9 @@ export function krokKadruBitwy(st, we) {
   // (walka trwa, sygnał chwilowo zgasł — w opóźnieniu końca cele stoją)
   if (h > 0) {
     const sp = st.sp;
-    _s[0] = st.celLog; _s[1] = st.celLog < sp[0] ? T.omegaOut : T.omegaIn; _s[2] = h;
-    sprezyna(sp, 0);
-    if (sp[0] > 0) { sp[0] = 0; if (sp[1] > 0) sp[1] = 0; }   // nigdy bliżej niż zoom gracza
+    if (st.reka) zaReka(st, h);
+    else { _s[0] = st.celLog; _s[1] = st.celLog < sp[0] ? T.omegaOut : T.omegaIn; _s[2] = h; sprezyna(sp, 0); }
+    if (sp[0] > 0 && !st.reka) { sp[0] = 0; if (sp[1] > 0) sp[1] = 0; }   // automat nigdy bliżej niż zoom gracza
     _s[1] = st.walka ? T.omegaPrzes : T.omegaIn;
     _s[0] = st.celA; sprezyna(sp, 2);
     _s[0] = st.celB; sprezyna(sp, 4);
@@ -325,13 +427,39 @@ function kopiaSprezyn(st) {
 }
 
 /**
- * KÓŁKO W WALCE (gracz ma ostatnie słowo): bieżące oddalenie automatu przechodzi do zoomu gracza (zwrot: mnożnik zoomu
- * gracza, 1 — nic), automat do końca tej walki nie zmienia zoomu (środek kadru dalej prowadzi). Kółko poza walką — 1.
+ * KÓŁKO W WALCE (rozstrzygnięcie prowadzącej 2026-12-14): w walce kółko zmienia od razu ZOOM NA EKRANIE przez człon kadru
+ * (`rekaCel` += Δlog, w granicach zoomu kamery `zMin…zMax`) i trzyma ten wybór do końca walki — automat nie rusza zoomu;
+ * po walce człon wraca do zera, czyli do zoomu gracza SPRZED walki (oddalenie automatu nie zostaje w zoomie gracza).
+ * Poza walką (także w powrocie po walce i w blokadzie napędu) → false: kółko zmienia zoom gracza, powrót kadru leci dalej.
+ * dLog — zmiana log(zoom) z kółka, zg — zoom gracza.
  */
-export function zlozKadrBitwy(st) {
-  if (!st || (!st.walka && st.log === 0)) return 1;
-  const m = Math.exp(st.log);
-  st.sp[0] = 0; st.sp[1] = 0; st.log = 0; st.vLog = 0; st.celLog = 0; st.blizejT = 0;
-  if (st.walka) { st.reka = true; st.licz.kolkaWWalce++; }
-  return m;
+export function kolkoKadru(st, dLog, zg, zMin, zMax) {
+  if (!st || !st.walka || st.blokada || !(zg > 0)) return false;
+  if (!st.reka) { st.reka = true; st.rekaCel = st.sp[0]; st.blizejT = 0; st.licz.kolkaWWalce++; }
+  let c = st.rekaCel + dLog;
+  const lo = Math.log(zMin / zg), hi = Math.log(zMax / zg);
+  if (c < lo) c = lo; else if (c > hi) c = hi;
+  st.rekaCel = c; st.celLog = c;
+  return true;
+}
+
+/**
+ * BLOKADA NAPĘDU (skok, hipercruise): na czas blokady człon kadru przechodzi do zoomu gracza (`k.zoom`, `k.zoomCel` × e^log —
+ * obraz bez skoku, napęd liczy kadr skoku i kilwater od zoomu na ekranie, oddalenie skoku idzie dalej od bieżącego obrazu);
+ * po blokadzie wraca do członu (zoom gracza ÷ ten sam mnożnik — kółko w trakcie zostaje jako zmiana zoomu gracza), a człon
+ * sprężyną do zera — do zoomu gracza sprzed walki. Raz na klatkę (`krokKamery`). k = { zoom, zoomCel }.
+ */
+export function skladanieWBlokadzie(st, k) {
+  if (!st || !k) return;
+  if (st.blokada) {
+    if (st.zlozone === 1 && st.sp[0] !== 0) {
+      const f = Math.exp(st.sp[0]);
+      k.zoom *= f; k.zoomCel *= f; st.zlozone = f;
+      st.sp[0] = 0; st.sp[1] = 0; st.log = 0; st.vLog = 0; st.celLog = 0;
+    }
+  } else if (st.zlozone !== 1) {
+    const f = st.zlozone;
+    k.zoom /= f; k.zoomCel /= f; st.zlozone = 1;
+    st.sp[0] = Math.log(f); st.sp[1] = 0; st.log = st.sp[0]; st.vLog = 0;
+  }
 }
