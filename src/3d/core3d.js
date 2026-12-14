@@ -2407,7 +2407,8 @@ export const Core3D = {
     // 2 przejścia sceny wykonywały się ZAWSZE, nawet na ultrafast bez planet.
     // Ani gdy żadne ciało z poświatą nie jest w kadrze (bitwa w próżni): wtedy
     // pomijany jest też quad halo w _scenePasses, więc stary target nie wycieka.
-    if (t.planetPass !== false && layerActivity.halo !== false && this.planetHaloTarget && this.planetHaloPass && this.haloDepthMaskMaterial) {
+    // Jeden świat (nowa gra): bez poświaty starej gry 2D — atmosferę rysuje powłoka planety w passie gry (atmosferaPlanet.js).
+    if (t.planetPass !== false && layerActivity.halo !== false && this.jedenSwiat !== true && this.planetHaloTarget && this.planetHaloPass && this.haloDepthMaskMaterial) {
       this._renderPlanetHaloPrepass();
     }
 
@@ -3380,7 +3381,7 @@ export const Core3D = {
   // Pass sceny bez widocznej zawartości pomijamy w całości.
   _scenePassHasContent(pass, activity) {
     if (pass === this.renderPassPlanets) return activity.planets !== false;
-    if (pass === this.planetHaloPass) return activity.halo !== false;
+    if (pass === this.planetHaloPass) return activity.halo !== false && this.jedenSwiat !== true;
     if (pass === this.renderPassRingPlanets) return activity.ringPlanets !== false;
     if (pass === this.renderPassRingTilt) return activity.ringTilt === true;
     if (pass === this.renderPassShields) return activity.shields !== false;

@@ -1,3 +1,15 @@
 // NOWA GRA — AKCJE NAPĘDU (krok 2 planu: przelot, hipercruise, warp, TRAVEL TO). Lista czysta (bez three i DOM);
 // kształt wpisu jak w `src/gra/akcje.js`: { id, nazwa, rodzaj: 'hold' | 'edge' | 'tap', klawisze: [KeyboardEvent.code] }.
-export const AKCJE_NAPEDU = Object.freeze([]);
+// Klawisze jak w starej grze tam, gdzie nie kolidują z nową (decyzje użytkownika 2026-10-05: warp na CapsLock / 9 —
+// przełącznik, Shift = zawsze dopalacz; hipercruise na O). Wybór celu podróży (nowe, minimalne do kroku 4 — kokpit i mapa):
+// N / B — następny / poprzedni cel z listy ciał, Enter — TRAVEL TO do wybranego celu (w podróży: przerwij).
+export const AKCJE_NAPEDU = Object.freeze([
+  { id: 'naped.warp', nazwa: 'Warp: skok kursem / wyjście', rodzaj: 'edge', klawisze: ['CapsLock', 'Digit9', 'Numpad9'] },
+  { id: 'naped.hiper', nazwa: 'Hipercruise wł. / wył.', rodzaj: 'edge', klawisze: ['KeyO'] },
+  { id: 'naped.celNastepny', nazwa: 'Cel podróży: następny', rodzaj: 'edge', klawisze: ['KeyN'] },
+  { id: 'naped.celPoprzedni', nazwa: 'Cel podróży: poprzedni', rodzaj: 'edge', klawisze: ['KeyB'] },
+  { id: 'naped.lec', nazwa: 'TRAVEL TO do celu / przerwij', rodzaj: 'edge', klawisze: ['Enter', 'NumpadEnter'] }
+]);
+
+/** Ściąga klawiszy napędu (HUD modułu). */
+export const SCIAGA_NAPEDU = 'N/B cel · Enter TRAVEL TO · O hipercruise · CapsLock/9 warp';

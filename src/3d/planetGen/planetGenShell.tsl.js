@@ -116,6 +116,18 @@ function buildAtmosphere() {
     const Ra = U.uAtShape.x;
     const Hs = max(U.uAtShape.y, 1e-5);
     const R = shellRay(U, vDir, Ra, float(1.0));
+    return atmosphereScatter(U, R, Hs);
+  })();
+  return { positionNode, fragmentNode };
+}
+/**
+ * Rozpraszanie pojedyncze wzdłuż odcinka promienia w powłoce (wołać we fragmencie, w `Fn`): `R` = { o, rd, t0, t1 } jak
+ * z `shellRay` (układ planety, R = 1), `Hs` — wysokość skali [R]. Klucze `ATMOSPHERE_UNIFORM_KEYS` w `U`. Wynik:
+ * vec4(barwa HDR w jednostkach grafu gry, 0) — do mieszania addytywnego. Wspólne dla atmosfery dema (`buildAtmosphere`)
+ * i atmosfery planet gry w trybie jednego świata (`src/3d/atmosferaPlanet.tsl.js` — własny promień: kamera wewnątrz
+ * powłoki, kierunek ścięcia kamery pochylonej).
+ */
+export function atmosphereScatter(U, R, Hs) {
     const sun = normalize(U.uShSun.xyz).toVar();
     const seg = max(R.t1.sub(R.t0), 0.0).toVar();
     const dt = seg.div(ATMOSPHERE_STEPS).toVar();
@@ -154,8 +166,6 @@ function buildAtmosphere() {
     });
     const col = L.mul(k).mul(phaseR).add(L.mul(U.uAtMie.rgb).mul(U.uAtMie.a.mul(phaseM)).mul(U.uAtShape.z.div(Hs)));
     return vec4(max(col.mul(U.uShSun.w).mul(U.uAtShape.w), vec3(0.0)), 0.0);
-  })();
-  return { positionNode, fragmentNode };
 }
 /** Materiał atmosfery (kula jednostkowa; mieszanie addytywne). */
 export function createGenAtmosphereMaterial(uniforms) {

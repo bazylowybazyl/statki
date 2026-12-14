@@ -8,6 +8,8 @@
 import { ScenaSzkieletu, daneModelu } from './scena.js';
 import { parsujGlb } from './obraz/glb.js';
 import { zbierzKrok, zbierzPaczke } from './migawka.js';
+// AGENT (krok 2 — napęd): automat napędu gracza żyje tylko w workerze (stan na stronę — pole `naped` pakietu kroku)
+import { utworzNapedSceny } from './naped/wpiecie.js';
 
 let sc = null;
 const znane = { wolne: [] };
@@ -34,6 +36,8 @@ const ROZKAZY = {
   stabilizatory: (t) => { sc.trybStabilizatorow = t === 'tabela' ? 'tabela' : 'mocne'; return sc.trybStabilizatorow; },
   odlamki: (wl) => { sc.zderzeniaOdlamkow = !!wl; return sc.zderzeniaOdlamkow; },
   strzelSwiat: (...a) => wynikStrzalu(sc.strzelSwiat(...a)),
+  // AGENT (krok 2 — napęd): rozkazy automatu napędu (`naped/automat.js`: kule, cel, lec, warp, hiper, przerwij, stan)
+  naped: (nazwa, ...a) => (sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null),
   strzelM: (bron, ox, oy, oz, dx, dy, dz, idx) => wynikStrzalu(sc.strzelM(bron, ox, oy, oz, dx, dy, dz, idx >= 0 ? sc.okrety[idx] : null))
 };
 
@@ -49,6 +53,7 @@ self.onmessage = (ev) => {
       const u = m.ustawienia || {};
       if (u.zderzeniaOdlamkow !== undefined) sc.zderzeniaOdlamkow = u.zderzeniaOdlamkow;
       if (u.sprezystosc !== undefined) sc.ustawSprezystosc(u.sprezystosc);
+      sc.naped = utworzNapedSceny(sc);
       self.postMessage({ typ: 'gotowy', ms: performance.now() - t0 });
     } else if (m.typ === 'kroki') {
       Object.assign(sc.wejscie, m.wejscie);
