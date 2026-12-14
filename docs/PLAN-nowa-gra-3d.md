@@ -398,13 +398,13 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
-- 2026-12-14: ZASIĘGI BRONI (§ 1) → sesja kroku 3: mnożnik zasięgu w rdzeniu nowej gry (tabela  bez
+- 2026-12-14: ZASIĘGI BRONI (§ 1) → sesja kroku 3: mnożnik zasięgu w rdzeniu nowej gry (tabela `src/data/weapons.js` bez
   zmian do wyboru stopnia: dziś Tempest Mk II 2250 j., Yamato L 3000 j., rakiety manewrujące 6000 j. — liczby z decyzji
   10-07 pod kamerę z góry; kadr zablokowany w perspektywie sięga ~5000 j. w przód i ±8400 j. w bok), domyślnie działa ×2
   i rakiety ×1,5 z prędkością pocisku rosnącą z zasięgiem, przełączniki w panelu F2 (zasięg dział, zasięg rakiet, prędkość
-  pocisków), pomiar trafień na 50% i 90% zasięgu. W  () obrysy napisów interfejsu (czytelność na tle
-  Słońca). Krok 5 (gałąź ): raport oddany, niezależny przegląd (agent na Opusie) w toku,
-  sesja dociąga ; AI ma brać zasięg z jednego miejsca rdzenia. Pas 3D: olbrzymy jako dwie płyty z przekrojem —
+  pocisków), pomiar trafień na 50% i 90% zasięgu. W `main` (`dd219560`) obrysy napisów interfejsu (czytelność na tle
+  Słońca). Krok 5 (gałąź `claude/wizardly-dhawan-1df973`): raport oddany, niezależny przegląd (agent na Opusie) w toku,
+  sesja dociąga `main`; AI ma brać zasięg z jednego miejsca rdzenia. Pas 3D: olbrzymy jako dwie płyty z przekrojem —
   osobna runda po scaleniu pola (sesja opisze zakres). Sesja kroku 4: podpisy celownika i celu nakładają się — do poprawy.
 - 2026-12-14: PODZIAŁ PRACY NAD WARPEM (słowa użytkownika: „w innej sesji od warpa jeszcze pracują nad warpem w 3D”):
   WYGLĄD warpa w 3D powstaje w sesji „Nowy efekt warp izometryczny” / „Warp: lejek ze śladem — demo na silniku”; tutaj
