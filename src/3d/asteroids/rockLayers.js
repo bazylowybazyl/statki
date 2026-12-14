@@ -224,7 +224,8 @@ export class RockLayer {
     // to zwykła instancja skały (ten sam materiał i siatki), ale krąży — osobne koszyki LOD
     // przepisywane co klatkę z orbity (moonStateAt, czas pasa = zegar shadera skał). Obrót
     // synchroniczny: oś = normalna orbity, tempo = tempo orbity, faza = faza orbity.
-    this._moonRocks = new Set();
+    // skała z księżycem → z jej środka (liczone RAZ przy wczytaniu — w polu 3D `zOf` to hasz i szum, a księżyce idą co klatkę)
+    this._moonRocks = new Map();
     this._moonState = { x: 0, y: 0, ox: 0, oy: 0, oz: 0, theta: 0 };
     this.moonBuckets = new LodBuckets({
       bank: this.bank, material: this.material, renderOrder: o.renderOrder ?? 0, renderOrderOld: o.renderOrderOld,
@@ -595,15 +596,21 @@ export class RockLayer {
     const persp = this.perspective;
     const focal = f.focalPx;
     const lods = B.lods;
-    for (const rock of this._moonRocks) {
+    for (const [rock, zRock] of this._moonRocks) {
       const m = rock.moon;
       // Księżyc znika po SWOIM id: przejęcie pary to dwie operacje (gra: partner klatkę później) —
       // do przejęcia księżyc krąży dalej; kto chowa skały pola, chowa też ich księżyce.
       if (hidden && hidden.has(m.id)) continue;
+      if (f.v3) {
+        // pole 3D: odsiew po gospodarzu przed orbitą — cały układ (orbita + księżyc) poza bryłą albo księżyc < progu
+        const R = m.dist + m.r;
+        const pxR = rockPx3D(f.v3, rock.x - this.origin.x, -(rock.y - this.origin.y), zRock, R);
+        if (pxR < 0 || pxR * (m.r / R) < minPx) continue;
+      }
       moonStateAt(rock, t, st);
       const x = st.x - this.origin.x;
       const y = -(st.y - this.origin.y);
-      const z = this.zOf(rock) + st.oz;
+      const z = zRock + st.oz;
       let rPx;
       if (f.v3) {
         // pole 3D: bryła widoku kamery (jak skały — _compact3D)
@@ -665,7 +672,7 @@ export class RockLayer {
       o.slotPos[s] = cell.slots.length;
       cell.slots.push(s);
       this._writeSlot(o, s, rocks[i]);
-      if (rocks[i].moon) this._moonRocks.add(rocks[i]);
+      if (rocks[i].moon) this._moonRocks.set(rocks[i], this.zOf(rocks[i]));
     }
     this._version++;
   }
