@@ -364,9 +364,9 @@ export class StanPlyt {
       const o = model.ramaM.o, K = this.kotwica, ax = o[0] - K[0], ay = o[1] - K[1], az = o[2] - K[2];
       if (ax * ax + ay * ay + az * az > KOTWICA_ZA_OKRETEM * KOTWICA_ZA_OKRETEM) {
         K[0] = o[0]; K[1] = o[1]; K[2] = o[2];
-        let w = 0;
-        for (let i = 0; i < n; i++) if (this.stan[L[i]] === 1) { this._zapiszLot(L[i]); w++; }
-        if (w) this.lotWszystko = true;
+        // tylko płyty w locie: `_zapiszLot` wpisuje je na listę zmian (migawka `lotO` / `lot`, obraz — zakresy), nie cała karta
+        // (w skoku kotwica przeskakuje co ~2 kroki — `lotWszystko` kopiowało i wysyłało wszystkie rekordy okrętu)
+        for (let i = 0; i < n; i++) if (this.stan[L[i]] === 1) this._zapiszLot(L[i]);
       }
     }
     for (let i = 0; i < n; i++) {

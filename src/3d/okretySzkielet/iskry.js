@@ -64,6 +64,7 @@ export class PulaIskier {
     this.zapisane = 0;          // zapisanych od ostatniego `zakresy()` (≥ max — cały bufor)
     this.od = 0;                // pierwszy slot zapisany od ostatniego `zakresy()`
     this.calosc = true;         // pierwszy przebieg / czyszczenie: wysyłka całości
+    this.doUzytych = false;     // przesunięcie początku pierścienia: wysyłka [0, uzyte) (nie całości)
     // stan PRNG w tablicy typowanej (liczba > 2^31 w polu obiektu to HeapNumber — alokacja na każde losowanie)
     this._s = new Int32Array([ziarno | 0]);
     this._r = new Float64Array(LOSOWAN);   // pakiet losowań jednej iskry (emisja)
@@ -101,7 +102,9 @@ export class PulaIskier {
    */
   zakresy(out) {
     out[0] = 0; out[1] = 0; out[2] = 0; out[3] = 0;
-    if (this.calosc) { this.calosc = false; this.zapisane = 0; out[1] = this.max; return 1; }
+    if (this.calosc) { this.calosc = false; this.doUzytych = false; this.zapisane = 0; out[1] = this.max; return 1; }
+    // przesunięty początek: zmienione są tylko sloty [0, uzyte) (zapisy od ostatniej wysyłki też w nim leżą)
+    if (this.doUzytych) { this.doUzytych = false; this.zapisane = 0; out[1] = this.uzyte; return this.uzyte > 0 ? 1 : 0; }
     const n = this.zapisane;
     if (n === 0) return 0;
     this.zapisane = 0;

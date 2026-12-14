@@ -368,3 +368,15 @@ test('scena: gracz-duch w skoku — pary z graczem bez styku i z wyzerowanymi ś
     assert.ok(sprawdzone > 10, `kroki ducha: ${sprawdzone}`);
   });
 
+
+test('iskry: przeskok początku pierścienia wysyła sloty [0, uzyte), nie cały bufor', async () => {
+  const { PulaIskier } = await import('../src/3d/okretySzkielet/iskry.js');
+  const p = new PulaIskier(1000), z = [0, 0, 0, 0];
+  p.zakresy(z);
+  for (let i = 0; i < 7; i++) p.dodaj(i, 0, 0, 0, 0, 0, 0, 1, 0.5, 1, 1);
+  p.zakresy(z);
+  p.doUzytych = true;
+  assert.equal(p.zakresy(z), 1);
+  assert.deepEqual(z, [0, 7, 0, 0]);
+  assert.equal(p.zakresy(z), 0, 'raz');
+});

@@ -226,14 +226,23 @@ export class SwiatOkretow3D {
       for (const z of ok.stan.rozbicia) this._snop(z.x, z.y, z.z, z.nx, z.ny, z.nz, 6, 25, 140, z.hx, z.hy, z.hz);
     });
   }
-  /** Lepki początek pierścienia iskier: gracz dalej niż `POCZATEK_ISKIER.odjazd` od niego → przeskok i przesuw żywych. */
-  _przesunIskry(p) {
+  /**
+   * Lepki początek pierścienia iskier: gracz dalej niż `POCZATEK_ISKIER.odjazd` od niego → przeskok i przesuw ŻYWYCH
+   * (w skoku co 1–4 klatki). Wysyłka tylko slotów [0, uzyte) i tylko gdy jakaś iskra żyje (martwe się nie rysują —
+   * ich dane mogą zostać względem starego początku); dawniej pełny bufor (~590 KB) przy każdym przeskoku.
+   */
+  _przesunIskry(p, czasObrazu) {
     const P = this.poczIskier, dx = p[0] - P[0], dy = p[1] - P[1], dz = p[2] - P[2];
     if (dx * dx + dy * dy + dz * dz <= POCZATEK_ISKIER.odjazd * POCZATEK_ISKIER.odjazd) return;
     P[0] = p[0]; P[1] = p[1]; P[2] = p[2];
     const pula = this.iskry.pula, d = pula.dane, F = ISKRA_FLOAT;
-    for (let i = 0; i < pula.uzyte; i++) { const o = i * F; d[o] -= dx; d[o + 1] -= dy; d[o + 2] -= dz; }
-    pula.calosc = true;
+    let zywe = 0;
+    for (let i = 0; i < pula.uzyte; i++) {
+      const o = i * F;
+      if (d[o + 3] + d[o + 7] < czasObrazu) continue;   // t0 + życie: zgasła
+      d[o] -= dx; d[o + 1] -= dy; d[o + 2] -= dz; zywe++;
+    }
+    if (zywe > 0) pula.doUzytych = true;
     this.iskry.siatka.position.set(P[0], P[1], P[2]);
     this.iskry.siatka.updateMatrixWorld();
     this.stat.przesuwyIskier = (this.stat.przesuwyIskier || 0) + 1;
@@ -262,7 +271,7 @@ export class SwiatOkretow3D {
     if (kamFwd) { this._kamFwd[0] = kamFwd[0]; this._kamFwd[1] = kamFwd[1]; this._kamFwd[2] = kamFwd[2]; }
     const og = this.obrazGracza();
     // początek pul dysz = rama gracza tej klatki; iskry — lepki początek (przesuw żywych przy odjeździe)
-    if (og) { const p = og.rama.pos; this.dysze.poczatek(this._kamFwd, p[0], p[1], p[2]); this._przesunIskry(p); }
+    if (og) { const p = og.rama.pos; this.dysze.poczatek(this._kamFwd, p[0], p[1], p[2]); this._przesunIskry(p, czasObrazu); }
     else this.dysze.poczatek(this._kamFwd);
     if (og && og.partie.grupa.visible !== this.pokazGracza) og.partie.grupa.visible = this.pokazGracza;
     if (this.dyszeGracza && og && this.pokazGracza) this.dysze.dodaj(this.dyszeGracza, og.rama);
