@@ -664,3 +664,40 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
     (`gpu-rozklad/`) — tafla +0,51, lejek z samymi przednimi ścianami +0,13, z tylnymi +0,59 ms.
 
 <!-- LEJEK-WYNIKI -->
+
+## 12. Bryła kilwatera — prototyp Gemini 3D w demie i w grze (2026-12-14)
+
+- **Ocena lejka etapu 1** (użytkownik na żywo, wolna kamera z przodu, od tyłu i z boku): „nie podobają mi się te puste
+  przestrzenie i widoczne ścięcia. Może »prawdziwy« efekt 3D? Skoro Gemini to robił, może zlecić Gemini przejście na 3D?”
+  Przyczyna: wzór tafli to płaski klin namalowany na cienkiej powłoce — gdzie klin nie ma żyłek, ściana jest przezroczysta,
+  a powłoka kończy się twardo (koniec rury, pierścień przy dziobie).
+- **Prototyp Gemini** (prompt: `.tmp/warp-lejek/gemini-lejek-3d.txt` + jego dawne demo kilwatera jako wzór stylu; plik
+  `nap_d_alcubierre_a_3d_wolumetryczny_kilwater_przestrzeni.html`, kopia z poprawką `.tmp/warp-lejek/gemini3d/kilwater-3d.html`
+  w worktree lejka): pełnoekranowy marsz promienia (68 kroków w sferze ograniczającej) przez objętość w układzie (s, u, v)
+  wzdłuż łuku orbity — czapa spiętrzenia (paraboloida), eliptyczny stożek Kelvina (z góry klin V), fale Kelvina, warkocz za
+  dyszami, żyłki z szumu 3D (ridged), Beer-Lambert, refrakcja z gradientu potencjału poprzecznie do kamery. Błąd Gemini:
+  `ShaderPass` podstawiał pod `tDiffuse` pusty bufor kompozytora, a klon uniformów gubił tekstury celu — tło czarne i bez
+  głębi; poprawka — wejście passa pod inną nazwą, tekstury celu wpięte po utworzeniu. Z góry i z boku bez dziur i ucięć,
+  zza rufy kadr zalany bielą.
+- **Decyzja:** „dawaj do gry, pamiętaj że masz do przerobienia wejście i wyjście — linia jest płaska 2D w grze obecnie.
+  Wejście: wir jest w miarę, ale linia płaska. Czy każemy innemu Gemini chat zaprojektować wejścia / wyjścia?” — tak:
+  prompt na wejście i wyjście 3D (`.tmp/warp-lejek/gemini3d/gemini-wejscie-wyjscie.txt`, z plikiem lotu jako wzorem) jest
+  u użytkownika; lot przeniesiony 1:1.
+- **Przekład** (reguła `warp-efekty`, „Bryła kilwatera”): `brylaTSL.js` + sterownik `lejek.js` w trybie 'bryla'. Oś =
+  historia toru (jak lejek), marsz tylko w obrysie (rura ścian tylnych z denkiem, wejście z pola odległości obrysu — 10
+  kroków szukania, 48 kroków marszu), jednostki prototypu = świat / kP. Koniec śladu rośnie jak tafla (prototyp rósł
+  z prędkością swojego okrętu — 21 j./s, w grze okręt jest o rzędy szybszy, więc jego tempo dawało przez większość skoku
+  kikut; przycisk dema „w miejscu kopu” — droga od kopu), długość do 115° łuku prototypu (~22 długości kadłuba). Wyjście —
+  dynamika prototypu (ślad odrywa się od rufy i gaśnie ≤ 4,2 s). Ładowanie i kop — tafla (płaskie, do przeprojektowania).
+- **Gra:** `obrazSkoku.js` (krok 2) dokłada sterownik i co klatkę podaje środek kadłuba w scenie (`fizykaNaScene`) — pierwsza
+  wersja podawała pozycję fizyki i bryła rysowała się miliony jednostek od statku (statystyka „widoczna”, obrazu brak).
+  `KADR_SKOKU.obraz` 'bryla' (domyślnie) | 'tafla'.
+- **Wynik (zrzuty):** demo — `.tmp/warp-lejek/b2/` (`arkusz-bryla.jpg`: 3 sceny × 3 pozy, `pary.jpg`, `wnetrze.jpg`): z pozy
+  zablokowanej klin wypełniony żyłkami z czapą przed dziobem (z góry kształt jak tafla, ale bryła), z boku klin z grubością,
+  od tyłu jasna objętość pod kamerą, zza końca śladu koncentryczne fale Kelvina, z wnętrza tunel z żyłkami i falami; planeta
+  i dok ringu zasłaniają bryłę (wspólna głębia). Gra — `.tmp/warp-lejek/bryla/gra-sonda.jpg` (skok Ziemia → Mars: zablokowana,
+  z boku, od tyłu, po wyjściu): 0 błędów, 0 pipeline'ów synchronicznych.
+- **Do zrobienia:** wejście i wyjście w 3D (projekt Gemini), koszt GPU przy 5120 × 1440 (pomiar czeka na ciszę), jasność
+  zza rufy (wygląd prototypu — bez zmian bez słowa użytkownika).
+
+<!-- BRYLA-WYNIKI -->

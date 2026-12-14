@@ -91,7 +91,9 @@ paths:
   `tylkoKilwater` (`warpNurt.js`) wyłącza gałęzie liczone z góry niezależnie od adresu — soczewkę świata, smugi gwiazd
   i ich limit kamery (niebo nieruchome), smugi `?warpSW=1` gracza, boki kadru. `?warp=stary` na `gra.html` daje dawny
   obraz gracza bez soczewki (nie sprawdzany). Przeliczenia znaków fizyka ↔ gra — `uklad.js` (`predkoscNaGre`,
-  `wektorGryNaFizyke`, `katNaGre`).
+  `wektorGryNaFizyke`, `katNaGre`). LOT I WYJŚCIE skoku rysuje BRYŁA kilwatera (prototyp Gemini 3D, 2026-12-14 —
+  reguła `warp-efekty`, „Bryła kilwatera”): sterownik `LejekKilwatera` w trybie 'bryla', wejście co klatkę ze środkiem
+  kadłuba W SCENIE (`fizykaNaScene`), `KADR_SKOKU.obraz` 'bryla' | 'tafla'; ładowanie i kop — tafla.
 - PAS ASTEROID w jednym świecie: skała stoi tam, gdzie jest w 3D — `asteroidBelt.js` bez przesunięcia sylwetki ku
   miejscu z rozgrywki 2D (`tiltKx / tiltKy` = 0 przy `Core3D.jedenSwiat`; dema bez zmian). W wolnej kamerze pas liczy
   okno pola z `View3D` (`src/game/view3D.js` — widok kamery 3D): `obrazSkoku.js` ustawia go co klatkę z kamery 3D

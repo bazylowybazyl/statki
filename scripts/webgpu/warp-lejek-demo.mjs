@@ -283,7 +283,7 @@ try {
         gpu.pozy[poza] = { chwila: { skok: s.skok }, lejek: { wLejku: st.wLejku, tyl: st.tyl, dlugosc: st.dlugosc },
           proby: wyniki, mediany: m, rozrzut, kosztTafli: +(m.tafla - m.brak).toFixed(3), kosztLejka: +(m[NOWY] - m.brak).toFixed(3) };
         console.log(`GPU ${poza} (${W}×${H}; kamera w lejku ${st.wLejku}, ściany tylne ${st.tyl}): bez ${m.brak} ms, tafla ${m.tafla} ms (+${gpu.pozy[poza].kosztTafli}), ${NOWY} ${m[NOWY]} ms (+${gpu.pozy[poza].kosztLejka})`);
-        if (poza === 'wnetrze' && st.tyl !== 1) { console.log('GPU wnetrze: ściany tylne NIE włączone — poza do poprawy'); kod = 1; }
+        if (NOWY === 'lejek' && poza === 'wnetrze' && st.tyl !== 1) { console.log('GPU wnetrze: ściany tylne NIE włączone — poza do poprawy'); kod = 1; }
       }
       await ustaw({ obraz: NOWY, kamera: 'zablokowana' });
       if (cudzy) { raport.gpu = { odrzucony: 'cudzy harness w trakcie pomiaru' }; console.log('GPU: ODRZUCONY — cudzy harness w trakcie'); kod = 3; continue; }
