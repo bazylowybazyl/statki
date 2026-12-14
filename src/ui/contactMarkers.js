@@ -64,11 +64,12 @@ let _contactPoolUsed = 0;
 function acquireContact() {
   let c = _contactPool[_contactPoolUsed];
   if (!c) {
-    c = { entity: null, x: 0, y: 0, radius: 0, awareness: 0, isGhost: false, isCapital: false, isStation: false, type: '', sx: 0, sy: 0, dist: 0 };
+    c = { entity: null, x: 0, y: 0, z: 0, radius: 0, awareness: 0, isGhost: false, isCapital: false, isStation: false, type: '', sx: 0, sy: 0, dist: 0 };
     _contactPool.push(c);
   }
   _contactPoolUsed++;
   c.entity = null;
+  c.z = 0;
   return c;
 }
 const _bucketPool = [];
@@ -85,7 +86,8 @@ const _contacts = [];
 const _offscreen = [];
 const _edgeBuckets = new Map();
 const _edgePt = { x: 0, y: 0 };
-const _scr = { x: 0, y: 0 };
+const _scr = { x: 0, y: 0, depth: 1 };
+const _shipScr = { x: 0, y: 0, depth: 1 };
 const _sym = { kind: 'ship', aff: 'hostile', rgb: null, s: 4, alpha: 1, fill: 0.25, dashed: false, capital: false, lw: 1.3, cls: '', rotation: 0, halo: 0, shape: null };
 // Znaczniki krawędzi klatki (dwa przebiegi: najpierw wszystkie przepieczenia stempli napisów, potem rysunek — atlas
 // stempli dostaje zmiany strony przed jej pierwszym rysunkiem w klatce: jedno zadanie rastra na stronę zamiast
@@ -184,14 +186,17 @@ export const ContactMarkers = {
 
   // layout: { bottom, skip(entity) } — dolny margines znaczników [px] (pasek broni i kopuła kokpitu przy dolnej
   // krawędzi); skip — byt ma własny znacznik (cele misji: missionTargetMarkers).
+  // Nowa gra 3D (`gra.html`, bez globali okna): layout.project(x, y, out, z) — rzut z WYSOKOŚCIĄ (out.depth ≤ 0 — za
+  // kamerą: kierunek odwrócony), layout.npcs — lista kontaktów, layout.tracks — ślady radaru (numer T07).
   draw(ctx, W, H, ship, SensorSystem, gameTime, camera, mercMission, layout = null) {
     if (!ship || !SensorSystem) return;
     const bottomMargin = Math.max(MC.edgeMargin, Number(layout?.bottom) || 0);
-    const wts = window.worldToScreen;
-    if (!wts) return;
+    const project = typeof layout?.project === 'function' ? layout.project : null;
+    const wts = project ? null : window.worldToScreen;
+    if (!project && !wts) return;
     // rzut do bufora (bez obiektu na kontakt w każdej klatce), gdy gra go ma
-    const wtsInto = window.worldToScreenInto;
-    const tracks = window.cockpitUI?.radar?.tracker?.tracks || null;
+    const wtsInto = project ? null : window.worldToScreenInto;
+    const tracks = layout?.tracks !== undefined ? layout.tracks : (window.cockpitUI?.radar?.tracker?.tracks || null);
 
     const shipX = ship.pos.x;
     const shipY = ship.pos.y;
@@ -203,7 +208,7 @@ export const ContactMarkers = {
     contacts.length = 0;
 
     // 1. Żywe NPC (wrogie + wykryte)
-    const npcs = window.npcs;
+    const npcs = layout?.npcs !== undefined ? layout.npcs : window.npcs;
     if (Array.isArray(npcs)) {
       for (const npc of npcs) {
         if (!npc || npc.dead || npc.friendly) continue;
@@ -214,7 +219,7 @@ export const ContactMarkers = {
         if (layout?.skip?.(npc)) continue;
         const c = acquireContact();
         c.entity = npc;
-        c.x = npc.x; c.y = npc.y;
+        c.x = npc.x; c.y = npc.y; c.z = Number(npc.z) || 0;
         c.radius = npc.radius || npc.r || 14;
         c.awareness = aw;
         c.isGhost = false;
@@ -274,10 +279,18 @@ export const ContactMarkers = {
     offscreen.length = 0;
 
     for (const c of contacts) {
-      const scr = wtsInto ? wtsInto(c.x, c.y, camera, _scr) : wts(c.x, c.y, camera);
+      let behind = false;
+      let scr;
+      if (project) {
+        scr = project(c.x, c.y, _scr, c.z);
+        // za kamerą (perspektywa): kierunek od środka kadru odwrócony, zawsze poza ekranem
+        if (!(scr.depth > 0)) { behind = true; scr.x = W - scr.x; scr.y = H - scr.y; }
+      } else {
+        scr = wtsInto ? wtsInto(c.x, c.y, camera, _scr) : wts(c.x, c.y, camera);
+      }
       c.sx = scr.x;
       c.sy = scr.y;
-      const inBounds = scr.x > thresh && scr.x < W - thresh
+      const inBounds = !behind && scr.x > thresh && scr.x < W - thresh
                     && scr.y > thresh && scr.y < H - thresh;
       c.dist = Math.hypot(c.x - shipX, c.y - shipY);
       if (!inBounds) offscreen.push(c);
@@ -295,7 +308,7 @@ export const ContactMarkers = {
       // Kolejność = priorytet przy limicie: najbliższe żywe kontakty dostają
       // znaczniki pierwsze, dalekie duchy odpadają jako pierwsze.
       offscreen.sort(compareOffscreenContacts);
-      const shipScr = wts(shipX, shipY, camera);
+      const shipScr = project ? project(shipX, shipY, _shipScr, Number(ship.z) || 0) : wts(shipX, shipY, camera);
       const sx0 = shipScr.x;
       const sy0 = shipScr.y;
       const edgeBuckets = _edgeBuckets;

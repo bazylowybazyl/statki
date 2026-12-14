@@ -319,7 +319,23 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   narzędzia z kodem 0, 0 pipeline'ów synchronicznych, pełny zestaw — same znane czerwone; u mnie testy obszaru 119 / 121
   (2 pominięte), `/gra.html` na 5173: gotowa, 0 błędów, haki `naped` i `walka`. Krok 4 dostał sygnał do końcowego scalenia
   (adaptery napędu i walki, układ panelu celów i karty celu, klawisze F4 / F6–F10 bez F5).
-- DO ZLECENIA po scaleniu kroku 2 (z raportów i zrzutów): pas asteroid w perspektywie wygląda jak dywan (skały tuż pod
+- 2026-12-14: KROK 4 W `main` (`adf3b501`; gałąź w stanie `cd9669cb`, po dociągnięciu `main` z krokami 2 i 3): kokpit
+  (kopuła z radarem) z danymi okrętu, napędu (łuk prędkości z maksimum trybu, HIPERCRUISE / WARP, cel podróży na radarze)
+  i grup broni (sloty 1 / 2 / 3 z `walka.grupy()`), skan X, namiar T / Tab (encje po okręcie — namiar spada po usunięciu
+  celu i po resecie), znaczniki i celownik w rzucie kamery perspektywy, karta celu pod panelem celów podróży, H chowa cały
+  interfejs. Klawisze deweloperskie: F4 taran pokazowy, F6 kukła, F7 broń testowa, F8 kukły / wraki, F9 okręty od nowa,
+  F10 usuń kukłę (F5 zostaje przeładowaniem strony). Czujka (PPM) odpięta do rundy „czujka w perspektywie” (plan w regule
+  `interfejs-gry`). Pomiar sesji przy 5120 × 1440: kokpit w granicach szumu (nakładka 0,097 ms na klatkę). Scalone drzewo
+  = gałąź sesji + wiersz indeksu; testy obszaru 86 / 87 (1 pominięty), `/gra.html` na 5173: gotowa, 0 błędów, haki `naped`,
+  `walka`, `interfejs`. STAN: kroki 0–4 planu są w `main`; krok 5 (przeciwnik lata i strzela) czeka na słowo użytkownika.
+  Z raportu sesji nieba — propozycja wrażenia prędkości w 3D: pył kosmiczny jako prawdziwe drobiny wokół okrętu (moduł
+  `src/3d/dust/` ma już wariant dla kamery perspektywy; nowa gra go nie ładuje).
+- 2026-12-14: PODZIAŁ PRACY NAD WARPEM (słowa użytkownika: „w innej sesji od warpa jeszcze pracują nad warpem w 3D”):
+  WYGLĄD warpa w 3D powstaje w sesji „Nowy efekt warp izometryczny” / „Warp: lejek ze śladem — demo na silniku”; tutaj
+  (krok 2) tylko mechanika napędu, a dzisiejszy kilwater w perspektywie to obraz tymczasowy — nie dopieszczać. Uwagi
+  o wyglądzie (słaba prędkość w hipercruise, tafla kilwatera na z = 0) przekazane tamtej sesji jako materiał, razem
+  z informacją o podglądzie orbit (prędkości warpa × 5 / × 10).
+- DO ZLECENIA po scaleniu kroku 2 (z raportów i zrzutów; sprawy wyglądu warpa — patrz wpis wyżej, nie stąd): pas asteroid w perspektywie wygląda jak dywan (skały tuż pod
   płaszczyzną — pozostałość po 2D) → rozrzut w grubą warstwę wokół z = 0; hipercruise w 3D słabo pokazuje prędkość
   (po zatrzymaniu nieba zostają żar dysz i oddalenie kamery); tafla kilwatera leży na z = 0 także pod okrętem lecącym
   wyżej; mgła atmosfery z powietrza za okrętem (opcja c z raportu atmosfery: mgła w materiałach okrętów).

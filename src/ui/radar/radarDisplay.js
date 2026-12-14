@@ -635,12 +635,14 @@ export function createRadarDisplay(tune = RADAR_TUNE) {
         }
         stampRadarSymbol(ctx, _p.x, _p.y, o);
         // Myśliwce 3D (E5): tarcza to rzut z góry; maszyna wysoko nad / pod płaszczyzną — grot wysokości obok symbolu
-        if (t.kind === 'fighter' && _altN < ALT_CAP && (t.sz >= tune.altMarkMin || t.sz <= -tune.altMarkMin)) {
+        // Nowa gra 3D: okręty i wraki z prawdziwą wysokością — grot względem wysokości własnego okrętu (`f.own.z`; stara gra: 0)
+        const dzAlt = t.sz - (Number(f.own?.z) || 0);
+        if ((t.kind === 'fighter' || t.kind === 'ship' || t.kind === 'wreck') && _altN < ALT_CAP && (dzAlt >= tune.altMarkMin || dzAlt <= -tune.altMarkMin)) {
           const h = Math.max(2 * f.u, s * 0.55);
           _altX[_altN] = _p.x + s + h;
           _altY[_altN] = _p.y - s * 0.35;
           _altH[_altN] = h;
-          _altUp[_altN] = t.sz > 0 ? 1 : 0;
+          _altUp[_altN] = dzAlt > 0 ? 1 : 0;
           _altRgb[_altN] = rgb;
           _altN++;
         }
