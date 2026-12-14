@@ -37,7 +37,9 @@ paths:
 - OBRAZ za `Core3D.jedenSwiat` + trybem pola (`f.v3`): `_view` = pudło na z = 0, warstwy — okna lotu / tła
   (`groundBox(…, planeZ)`), koszyki z bryły widoku (`rockPx3D`, `_compact3D`), progi `BELT_MIN_PX_3D`, kąt z `View3D.fov`,
   `setOrigin` — tylko x / y. Shader `L.view3D`: rozmiar z oka kamery GRY (`L.eye3D` / `L.fwd3D`, też w passach cienia),
-  mgiełka, pył na stałej wysokości. Słońce skał ~49° (kopia stałej `start.js`), opozycja tylko w rozproszeniu.
+  mgiełka, pył na stałej wysokości. Słońce ~49° (kopia stałej `start.js`), opozycja tylko w rozproszeniu.
+- OLBRZYMY (jeden świat): marsz wzdłuż promienia widoku przez SDF (`giants.js` `mode3D`, A/B `GIANT_3D`), bez przekroju
+  pod stropem; kolizje dalej z przekroju z = 0.
 - Sprawdzenie: `tests/pasPole3D.test.mjs`; `gra-zrzuty.mjs --sceny pas3d,pasOlbrzym [--tryby …]` (A/B `wynik.ab`).
 
 ## Pas asteroid (`src/3d/asteroids/`, zadanie 21 portu; decyzje i warunki dema: `docs/webgpu/DEMO-ASTEROIDY.md`)

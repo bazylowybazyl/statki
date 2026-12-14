@@ -36,6 +36,8 @@ import {
 import { BAND_VOXELS } from '../../game/asteroidGiants.js';
 
 const DEPOSIT_CAP = 16;
+/** A/B narzędzi (nowa gra): marsz olbrzyma wzdłuż promienia widoku w jednym świecie; false — dawny marsz pionowy. */
+export const GIANT_3D = { wlaczony: true };
 const CRATER_CAP = 64;
 
 export const GIANT_LOOK = Object.freeze({
@@ -274,7 +276,14 @@ export class GiantView {
       capColor: uniform(new THREE.Vector3(...GIANT_LOOK.cap)),
       center: uniform(new THREE.Vector3()),   // środek olbrzyma w scenie
       sunT: uniform(1),                       // przesłanianie słońca przez pole w miejscu olbrzyma
-      lightGain: uniform(1)
+      lightGain: uniform(1),
+      // JEDEN ŚWIAT (nowa gra, kamera perspektywy z dowolnej strony): marsz WZDŁUŻ PROMIENIA WIDOKU od oka (`camLocal` —
+      // oko w układzie siatki olbrzyma, liczone na CPU w double) przez objętość SDF; 0 — dawny marsz pionowy z widoku
+      // z góry (2,5D — z boku dawał „dwie płyty” z przerwą). Pudło siatki do wejścia promienia: boxMin / boxMax.
+      mode3D: uniform(0),
+      camLocal: uniform(new THREE.Vector3(0, 0, 0)),
+      boxMin: uniform(new THREE.Vector3(0, 0, 0)),
+      boxMax: uniform(new THREE.Vector3(0, 0, 0))
     };
     const craters = this.giant.plan.craters || [];
     this.U.craterCount.value = Math.min(CRATER_CAP, craters.length);
@@ -286,6 +295,8 @@ export class GiantView {
     const cy = -ext[1] - v / 2 + sy / 2;
     const cz = -ext[2] - v / 2 + sz / 2;
     geo.translate(cx, -cy, cz);
+    this.U.boxMin.value.set(cx - sx / 2, -cy - sy / 2, cz - sz / 2);
+    this.U.boxMax.value.set(cx + sx / 2, -cy + sy / 2, cz + sz / 2);
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
@@ -336,59 +347,94 @@ export class GiantView {
     mat.depthTest = true;
     mat.depthWrite = true;
     mat.transparent = false;
-    // Marsz: x = z trafienia (układ olbrzyma), y = trafienie, z = przekrój.
+    // Marsz: x = z trafienia (układ olbrzyma; tryb 3D — odległość t wzdłuż promienia), y = trafienie, z = przekrój.
+    // Promień widoku trybu 3D: od oka (camLocal) przez punkt tylnej ściany pudła (BackSide — fragment = wyjście promienia).
+    // (kierunek liczony OSOBNO w marszu i w punkcie trafienia — wspólna zmienna z pierwszym użyciem w gałęzi `If` zostałaby
+    // w WGSL nieprzypisana poza nią: pułapka 39, reguła `webgpu-tsl`)
+    const kierunek3 = () => positionLocal.sub(U.camLocal).div(max(length(positionLocal.sub(U.camLocal)), 1e-3));
     const march = Fn(() => {
-      // Punkt w układzie olbrzyma (mesh stoi na jego środku) — dokładnie, bez positionWorld.
-      const ps = positionLocal.xy.toVar();
-      const gTop = toG(vec3(ps, 0.0)).toVar();
-      const zTop = U.ext.z.toVar();
-      const zc = float(1e9).toVar();
-      If(U.cut.z.greaterThan(1.0), () => {
-        const rho = length(ps.sub(U.cut.xy));
-        const k = smoothstep(U.cut.z, U.cut.z.add(U.cut.w), rho);
-        If(k.lessThan(1.0), () => { zc.assign(mix(U.cutZ, U.ext.z.add(U.voxel.mul(2.0)), k)); });
-      });
-      const inCut = zc.lessThan(zTop);
-      const z = min(zTop, zc).toVar();
-      const cap = float(0.0).toVar();
-      const hit = float(0.0).toVar();
-      If(inCut.and(this._sdf(vec3(gTop.xy, z)).lessThan(0.0)), () => {
-        cap.assign(1.0);
-        hit.assign(1.0);
-      }).Else(() => {
-        const zEnd = U.ext.z.negate();
-        Loop({ start: 0, end: 112, type: 'int', condition: '<', name: 'mi' }, () => {
-          const d = this._sdf(vec3(gTop.xy, z)).toVar();
-          If(d.lessThan(U.voxel.mul(0.06)), () => { hit.assign(1.0); Break(); });
-          z.subAssign(max(d.mul(0.9), U.voxel.mul(0.3)));
-          If(z.lessThan(zEnd), () => { Break(); });
+      const out = vec4(0.0).toVar();
+      If(U.mode3D.greaterThan(0.5), () => {
+        const tOut3 = length(positionLocal.sub(U.camLocal)).toVar();
+        const dir3 = kierunek3().toVar();
+        // wejście promienia w pudło (metoda płyt), oko w pudle — od zera
+        const inv = vec3(1.0).div(select(abs(dir3).lessThan(vec3(1e-6)), vec3(1e-6), dir3));
+        const t0 = U.boxMin.sub(U.camLocal).mul(inv), t1 = U.boxMax.sub(U.camLocal).mul(inv);
+        const tmin = min(t0, t1);
+        const t = max(max(max(tmin.x, tmin.y), tmin.z), 0.0).toVar();
+        const hit3 = float(0.0).toVar();
+        Loop({ start: 0, end: 160, type: 'int', condition: '<', name: 'mj' }, () => {
+          const d = this._sdf(toG(U.camLocal.add(dir3.mul(t)))).toVar();
+          If(d.lessThan(U.voxel.mul(0.06)), () => { hit3.assign(1.0); Break(); });
+          t.addAssign(max(d.mul(0.9), U.voxel.mul(0.3)));
+          If(t.greaterThan(tOut3), () => { Break(); });
         });
-        If(hit.greaterThan(0.5), () => {
-          const lo = z.toVar();
-          const hi = z.add(U.voxel.mul(0.6)).toVar();
+        If(hit3.greaterThan(0.5), () => {
+          const lo = t.sub(U.voxel.mul(0.6)).toVar();
+          const hi = t.toVar();
           for (let k = 0; k < 4; k++) {
             const m = lo.add(hi).mul(0.5).toVar();
-            If(this._sdf(vec3(gTop.xy, m)).lessThan(0.0), () => { lo.assign(m); }).Else(() => { hi.assign(m); });
+            If(this._sdf(toG(U.camLocal.add(dir3.mul(m)))).lessThan(0.0), () => { hi.assign(m); }).Else(() => { lo.assign(m); });
           }
-          z.assign(hi);
+          t.assign(hi);
         });
+        out.assign(vec4(t, hit3, 0.0, 1.0));
+      }).Else(() => {
+        // Punkt w układzie olbrzyma (mesh stoi na jego środku) — dokładnie, bez positionWorld.
+        const ps = positionLocal.xy.toVar();
+        const gTop = toG(vec3(ps, 0.0)).toVar();
+        const zTop = U.ext.z.toVar();
+        const zc = float(1e9).toVar();
+        If(U.cut.z.greaterThan(1.0), () => {
+          const rho = length(ps.sub(U.cut.xy));
+          const k = smoothstep(U.cut.z, U.cut.z.add(U.cut.w), rho);
+          If(k.lessThan(1.0), () => { zc.assign(mix(U.cutZ, U.ext.z.add(U.voxel.mul(2.0)), k)); });
+        });
+        const inCut = zc.lessThan(zTop);
+        const z = min(zTop, zc).toVar();
+        const cap = float(0.0).toVar();
+        const hit = float(0.0).toVar();
+        If(inCut.and(this._sdf(vec3(gTop.xy, z)).lessThan(0.0)), () => {
+          cap.assign(1.0);
+          hit.assign(1.0);
+        }).Else(() => {
+          const zEnd = U.ext.z.negate();
+          Loop({ start: 0, end: 112, type: 'int', condition: '<', name: 'mi' }, () => {
+            const d = this._sdf(vec3(gTop.xy, z)).toVar();
+            If(d.lessThan(U.voxel.mul(0.06)), () => { hit.assign(1.0); Break(); });
+            z.subAssign(max(d.mul(0.9), U.voxel.mul(0.3)));
+            If(z.lessThan(zEnd), () => { Break(); });
+          });
+          If(hit.greaterThan(0.5), () => {
+            const lo = z.toVar();
+            const hi = z.add(U.voxel.mul(0.6)).toVar();
+            for (let k = 0; k < 4; k++) {
+              const m = lo.add(hi).mul(0.5).toVar();
+              If(this._sdf(vec3(gTop.xy, m)).lessThan(0.0), () => { lo.assign(m); }).Else(() => { hi.assign(m); });
+            }
+            z.assign(hi);
+          });
+        });
+        out.assign(vec4(z, hit, cap, 0.0));
       });
-      return vec4(z, hit, cap, 0.0);
+      return out;
     });
     const res = march().toVar('giantMarch');
     this._march = res;
+    // Punkt trafienia w układzie siatki: tryb 3D — oko + kierunek × t, dawny — (xy fragmentu, z marszu pionowego).
+    const on3 = U.mode3D.greaterThan(0.5);
+    const pHit = select(on3, U.camLocal.add(kierunek3().mul(res.x)), vec3(positionLocal.xy, res.x)).toVar('giantHit');
     mat.depthNode = Fn(() => {
       // Głębia punktu trafienia: układ olbrzyma → widok (modelViewMatrix z CPU w double).
-      const ps = positionLocal.xy;
-      const clip = cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(ps, res.x, 1.0));
+      const clip = cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(pHit, 1.0));
       return clamp(clip.z.div(clip.w), 0.0, 1.0);
     })();
     mat.fragmentNode = Fn(() => {
       If(res.y.lessThan(0.5), () => { Discard(); });
-      const ps = positionLocal.xy.toVar();
-      const g = vec3(ps.x, ps.y.negate(), res.x).toVar();
+      const ps = pHit.xy.toVar();
+      const g = vec3(ps.x, ps.y.negate(), pHit.z).toVar();
       // Punkt trafienia LOKALNIE (względem początku pola): siatka świateł i ośrodek.
-      const sPos = vec3(ps.add(U.center.xy), res.x.add(U.center.z)).toVar();
+      const sPos = vec3(ps.add(U.center.xy), pHit.z.add(U.center.z)).toVar();
       // Szum i pochodne PRZED rozgałęzieniem przekrój/powierzchnia.
       const gn = vec3(
         dot(vec3(0.80, -0.60, 0.0), g), dot(vec3(0.36, 0.48, 0.80), g), dot(vec3(-0.48, -0.64, 0.60), g)
@@ -505,6 +551,9 @@ export class GiantView {
    */
   update(f, focus = null) {
     const U = this.U;
+    // Jeden świat (f.eye3 — oko kamery w scenie, asteroidBelt.js): marsz wzdłuż promienia widoku, bez przekroju pod stropem.
+    const e3 = f.eye3 || null;
+    U.mode3D.value = e3 ? 1 : 0;
     const zoom = Math.max(1e-5, f.cam.zoom || 1);
     U.pxPerUnit.value = zoom;
     const px = this.giant.x - f.originX;
@@ -512,6 +561,7 @@ export class GiantView {
     this.mesh.position.set(px, py, 0);
     this.mesh.updateMatrixWorld(true);
     U.center.value.set(px, py, 0);
+    if (e3) U.camLocal.value.set(e3.x - f.originSceneX - px, e3.y - f.originSceneY - py, e3.z);
     U.sunT.value = f.sunT ?? 1;
     const c = this.cut;
     let want = 0;
@@ -527,6 +577,7 @@ export class GiantView {
       c.radius = Math.max((focus.len || 1800) * 1.25, view * 0.36);
       c.soft = c.radius * 0.14;
     }
+    if (e3) c.open = 0;   // przekrój pod stropem to okno widoku z góry — w jednym świecie bez niego
     const r = c.radius * c.open;
     U.cut.value.set(c.x, -c.y, r, Math.max(1, c.soft * c.open));
     U.cutZ.value = c.z;

@@ -61,7 +61,7 @@ import { VolumeLight } from './volumetrics.js';
 import { getBeltMedium } from './beltMedium.js';
 import { Sparks, SPARK_CAP } from './sparks.js';
 import { StormSystem } from './storm.js';
-import { GiantView, GiantBakeKernel } from './giants.js';
+import { GiantView, GiantBakeKernel, GIANT_3D } from './giants.js';
 import { BeltFog } from './fog.js';
 import { GlowSprites } from './glowSprites.js';
 import { BeltVeil } from './beltVeil.js';
@@ -246,7 +246,8 @@ export class AsteroidBelt {
     this._fogFrame = { cam: this._view, viewW: 1, viewH: 1, focalPx: 1, time: 0, sunX: this.sun.x, sunY: this.sun.y, originX: 0, originY: 0, sunOcc: true, fade: 1 };
     this._stormFrame = { cam: this._view, viewW: 1, viewH: 1, dt: 0, originX: 0, originY: 0 };
     this._stormOpts = { layer: null, zOf: null, tiltKx: 0, tiltKy: 0 };
-    this._giantFrame = { cam: this._view, viewW: 1, viewH: 1, dt: 0, originX: 0, originY: 0, sunT: 1 };
+    this._giantFrame = { cam: this._view, viewW: 1, viewH: 1, dt: 0, originX: 0, originY: 0, sunT: 1, eye3: null, originSceneX: 0, originSceneY: 0 };
+    this._giantEye = { x: 0, y: 0, z: 0 };
     this._giantFocus = { x: 0, y: 0, len: 1800 };
     this._originX = NaN;
     this._originY = NaN;
@@ -1106,6 +1107,13 @@ export class AsteroidBelt {
     const gf = this._giantFrame;
     gf.viewW = this._frame.viewW; gf.viewH = this._frame.viewH; gf.dt = dt;
     gf.originX = ox; gf.originY = oy;
+    // Jeden świat (kamera perspektywy z dowolnej strony): olbrzym jako bryła 3D — marsz wzdłuż promienia widoku od oka
+    // (giants.js `mode3D`); bez flagi — dawny marsz pionowy z przekrojem pod stropem.
+    if (Core3D.jedenSwiat === true && View3D.active && GIANT_3D.wlaczony !== false) {
+      const ge = this._giantEye;
+      ge.x = View3D.eye.x; ge.y = View3D.eye.y; ge.z = View3D.eye.z;
+      gf.eye3 = ge; gf.originSceneX = ox; gf.originSceneY = -oy;
+    } else gf.eye3 = null;
     const focus = this._giantFocus;
     const hasFocus = !!(ship && ship.pos && !ship.dead);
     if (hasFocus) {

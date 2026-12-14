@@ -1694,6 +1694,16 @@ try {
             await zrzut(`${P}-${tryb}-${nazwa}`);
           }
           const g = await json(`(async () => { const s = (${BELT}).stats; return { olbrzymyGotowe: s.giantsReady, skaly: s.rocks.slice() }; })()`);
+          // koszt GPU olbrzyma z boku: marsz 3D (jeden świat) i dawny marsz pionowy na zmianę (A/B `GIANT_3D.wlaczony`)
+          await json(`${HAK}.kamera({ tryb: 'wolna', az: 90, kat: 89, zoom: 0.03, przes: [0, ${o.hy + 14000}, 0] })`); await czekaj(800);
+          const gpuAB = { marsz3D: [], dawny: [] };
+          for (let runda = 0; runda < 3; runda++) for (const [k, wl] of [['marsz3D', true], ['dawny', false]]) {
+            await json(`(async () => { (await import('/src/3d/asteroids/giants.js')).GIANT_3D.wlaczony = ${wl}; return true; })()`); await czekaj(500);
+            for (let i = 0; i < 4; i++) { await klatki(8); gpuAB[k].push((await json(`${HAK}.stats()`)).klatka.gpuMs); }
+          }
+          await json(`(async () => { (await import('/src/3d/asteroids/giants.js')).GIANT_3D.wlaczony = true; return true; })()`);
+          const med = (a) => { const b = a.slice().sort((x, y) => x - y); return +b[b.length >> 1].toFixed(3); };
+          g.gpuOlbrzymZBoku = { marsz3D: med(gpuAB.marsz3D), dawny: med(gpuAB.dawny) };
           wynik.tryby[tryb] = g;
           console.log(`pasOlbrzym ${tryb}: ${JSON.stringify(g)}`);
         }
