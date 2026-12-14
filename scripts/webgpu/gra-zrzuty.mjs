@@ -30,7 +30,9 @@
 // (czujka niewpięta: PPM w stanie zablokowanym nic nie robi — kamera stoi, obraz czujki nie jest w grafie strony).
 // kokpitNaped (kokpit w hipercruise'ie, w ładowaniu skoku i w skoku — prawdziwy napęd kroku 2; celownik zimny),
 // namiarSalwa (namiar na okręt z prawdziwego F6, salwa wież kroku 3 w namierzony cel, F10 usuwa namierzony — namiar spada,
-// F10 usuwa inny — namiar zostaje, F9 — namiar spada).
+// F10 usuwa inny — namiar zostaje, F9 — namiar spada), cialaNamiar (namierzanie ciał kursorem: ładowanie w połowie, tarcza
+// i kropka oznaczone jako cel podróży, kursor nad kopułą nic nie ładuje, cel podróży poza kadrem — grot, PPM
+// z przeciągnięciem bez lotu, PPM klik — TRAVEL TO, drugi PPM w podróży jej nie przerywa; skala orbit `--query orbity=10`).
 // przelaczniki (panel F2 prawdziwym klawiszem, „Skala układu” ×5 kliknięciem myszy → „Zastosuj” → przeładowanie, wybór po
 // kolejnym przeładowaniu, przełącznik próbny `naZywo`, powrót do ×1; klik w panel nie dochodzi do kanwy — `--sceny przelaczniki`),
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
@@ -828,6 +830,133 @@ try {
         console.log(`namiar + salwa: ${JSON.stringify(wyn)}`);
         if (zle.length) { console.log(`NAMIAR + SALWA: ${zle.join('; ')}`); kod = 1; }
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+      } else if (sc === 'cialaNamiar') {
+        // KROK 4 — NAMIERZANIE CIAŁ KURSOREM (prośba użytkownika 2026-12-14): kursor na ciele ładuje pierścień, po ~0,7 s
+        // ciało = wybrany cel podróży (panel napędu), PPM klik = TRAVEL TO; PPM z przeciągnięciem — obrót, bez lotu.
+        // Pozy kamery szukane po kolei, aż w kadrze będzie tarcza (rp ≥ 25 px) i kropka (rp < 10 px).
+        await json(`${HAK}.reset()`); await czekaj(600);
+        const pref = args.query ? `20-x${(String(args.query).match(/orbity=(\d+)/) || [])[1] || 'q'}` : '19';
+        const zoom0 = (H / 4800).toFixed(4);
+        const pozy = [{ tryb: 'zablokowana', zoom: +zoom0 }, { tryb: 'zablokowana', zoom: 0.03 }, { tryb: 'wolna', az: 0, kat: 80, zoom: 0.05 },
+          { tryb: 'wolna', az: 90, kat: 80, zoom: 0.05 }, { tryb: 'wolna', az: 180, kat: 80, zoom: 0.05 }, { tryb: 'wolna', az: 270, kat: 80, zoom: 0.05 },
+          { tryb: 'wolna', az: 45, kat: 84, zoom: 0.02 }, { tryb: 'wolna', az: 225, kat: 84, zoom: 0.02 }];
+        const wKadrze = (q) => q.wKadrze && q.x > 60 && q.x < W - 380 && q.y > 60 && q.y < H - 0.3 * H;
+        let tarcza = null, kropka = null, pozaT = null, pozaK = null;
+        const przeglad = [];
+        // kropka = PLANETA mała na ekranie (rp > 0 — kula; punkty Start / Pas nie liczą się)
+        for (const p of pozy) {
+          await json(`${HAK}.kamera(${JSON.stringify(p)})`); await czekaj(500);
+          const rz = (await json(`${IF}.stan()`)).ciala.rzuty;
+          przeglad.push({ p, wKadrze: rz.filter((r) => r.wKadrze).map((r) => `${r.id}:${r.rp}`) });
+          if (!tarcza) { const q = rz.find((r) => wKadrze(r) && r.rp >= 25); if (q) { tarcza = q.id; pozaT = p; } }
+          if (!kropka) { const q = rz.find((r) => wKadrze(r) && r.rp > 0 && r.rp < 10 && r.id !== tarcza); if (q) { kropka = q.id; pozaK = p; } }
+          if (tarcza && kropka) break;
+        }
+        const wyn = { tarcza, kropka, pozaT, pozaK, przeglad };
+        const zle = [];
+        const naCiale = async (id) => { const r = await json(`${IF}.rzutCiala('${id}')`); await json(`${IF}.mysz(${r.x}, ${r.y})`); return r; };
+        const czekajStan = async (war, limitS = 5) => { const t0 = Date.now(); for (;;) { await klatki(2); const st = await json(`${IF}.stan()`); if (war(st)) return st; if (Date.now() - t0 > limitS * 1000) return st; } };
+        // 1. tarcza: ładowanie w połowie (kursor na środku), potem oznaczenie
+        if (tarcza) {
+          await json(`${HAK}.kamera(${JSON.stringify(pozaT)})`); await czekaj(400);
+          await json(`${IF}.mysz(${Math.round(W * 0.05)}, ${Math.round(H * 0.5)})`); await czekaj(400);   // kursor z dala — ładunek 0
+          // „w połowie”: na czas zrzutu ładowanie wydłużone (3 s) — odpytywanie stanu bywa wolniejsze niż 0,7 s ładowania
+          // tarcza nie może być już wybranym celem (wcześniejsze sceny mogły zostawić na niej kursor) — wybór innego jak N / B
+          await json(`${HAK}.naped.wybierz('${tarcza === 'mars' ? 'venus' : 'mars'}')`);
+          const czasLad = (await json(`${IF}.nastawy()`)).czasLadowania;
+          await json(`${IF}.nastawy({ czasLadowania: 3 })`);
+          await naCiale(tarcza);
+          const stP = await czekajStan((st) => st.ciala.ladowany === tarcza && st.ciala.ladunek >= 0.4, 4);
+          await zrzut(`${pref}a-ladowanie-w-polowie`);
+          wyn.polowa = { ladunek: stP.ciala.ladunek, ladowany: stP.ciala.ladowany };
+          await json(`${IF}.nastawy({ czasLadowania: ${czasLad} })`);
+          const stT = await czekajStan((st) => st.ciala.wybrany === tarcza, 3);
+          await czekaj(150);
+          await zrzut(`${pref}b-oznaczona-tarcza`);
+          wyn.tarczaWynik = { wybrany: stT.ciala.wybrany, wybranyNapedu: await json(`${HAK}.naped.wybrany()`), px: stT.ciala.px };
+          if (!(wyn.polowa.ladunek > 0.2 && wyn.polowa.ladunek < 0.95)) zle.push(`ładowanie w połowie: ${wyn.polowa.ladunek}`);
+          if (wyn.tarczaWynik.wybranyNapedu !== tarcza) zle.push('tarcza nie została celem podróży');
+        } else zle.push('brak tarczy w kadrze');
+        // 2. kropka: oznaczenie małego ciała
+        if (kropka) {
+          await json(`${HAK}.kamera(${JSON.stringify(pozaK)})`); await czekaj(400);
+          const r = await json(`${IF}.rzutCiala('${kropka}')`);
+          await json(`${IF}.mysz(${r.x + 14}, ${r.y - 6})`);     // obok kropki, w promieniu ekranowym
+          const stK = await czekajStan((st) => st.ciala.wybrany === kropka, 3);
+          await czekaj(150);
+          await zrzut(`${pref}c-oznaczona-kropka`);
+          wyn.kropkaWynik = { wybrany: stK.ciala.wybrany, wybranyNapedu: await json(`${HAK}.naped.wybrany()`), px: stK.ciala.px, malych: stK.ciala.malych };
+          if (wyn.kropkaWynik.wybranyNapedu !== kropka) zle.push('kropka nie została celem podróży');
+          // 3. kursor nad kopułą kokpitu — nic się nie ładuje
+          await json(`${IF}.mysz(${Math.round(W / 2)}, ${Math.round(H - 40)})`); await czekaj(300);
+          wyn.nadKopula = (await json(`${IF}.stan()`)).ciala.kandydat;
+          if (wyn.nadKopula) zle.push(`kursor nad kopułą ładuje ${wyn.nadKopula}`);
+          // 4. cel poza kadrem: kamera odwrócona od oznaczonego — grot przy krawędzi
+          const odwr = pozaK.tryb === 'wolna' ? { ...pozaK, az: (pozaK.az + 180) % 360 } : { tryb: 'wolna', az: 180, kat: 80, zoom: 0.05 };
+          await json(`${HAK}.kamera(${JSON.stringify(odwr)})`); await czekaj(500);
+          await zrzut(`${pref}d-cel-podrozy-poza-kadrem`);
+          wyn.poza = (await json(`${IF}.stan()`)).ciala.px;
+          if (!wyn.poza?.krawedz) zle.push('cel podróży poza kadrem bez grota');
+          // 5. PPM z przeciągnięciem (wolna kamera) na oznaczonym — obrót, bez lotu
+          await json(`${HAK}.kamera(${JSON.stringify({ ...pozaK, tryb: 'wolna', az: pozaK.az ?? 0, kat: pozaK.kat ?? 40 })})`); await czekaj(500);
+          let rk = await json(`${IF}.rzutCiala('${kropka}')`);
+          const lec0 = (await json(`${IF}.stan()`)).ciala.ppmLec;
+          const mysz = (type, x, y, extra = {}) => cdp.send('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'right', ...extra });
+          await mysz('mouseMoved', rk.x + 10, rk.y - 4, { button: 'none' }); await czekaj(400);
+          await mysz('mousePressed', rk.x + 10, rk.y - 4, { buttons: 2, clickCount: 1 });
+          for (let i = 1; i <= 6; i++) { await mysz('mouseMoved', rk.x + 10 + i * 8, rk.y - 4, { buttons: 2 }); await klatki(1); }
+          await mysz('mouseReleased', rk.x + 58, rk.y - 4, { buttons: 0, clickCount: 1 });
+          await czekaj(300);
+          const stD = await json(`${IF}.stan()`);
+          wyn.przeciagniecie = { ppmLec: stD.ciala.ppmLec - lec0, podroz: !!(await json(`${HAK}.naped.stan()`))?.podroz };
+          if (wyn.przeciagniecie.ppmLec || wyn.przeciagniecie.podroz) zle.push('PPM z przeciągnięciem uruchomił lot');
+          // 6. PPM klik na oznaczonym — TRAVEL TO rusza (stan napędu)
+          await json(`${HAK}.kamera(${JSON.stringify(pozaK)})`); await czekaj(500);
+          rk = await json(`${IF}.rzutCiala('${kropka}')`);
+          await mysz('mouseMoved', rk.x + 10, rk.y - 4, { button: 'none' }); await czekaj(400);
+          await mysz('mousePressed', rk.x + 10, rk.y - 4, { buttons: 2, clickCount: 1 }); await klatki(2);
+          await mysz('mouseReleased', rk.x + 10, rk.y - 4, { buttons: 0, clickCount: 1 });
+          const t0 = Date.now(); let stN = null;
+          while (Date.now() - t0 < 4000) { await klatki(3); stN = await json(`${HAK}.naped.stan()`); if (stN?.podroz) break; }
+          await czekaj(300);
+          await zrzut(`${pref}e-ppm-lot`);
+          wyn.lot = { podroz: stN?.podroz ? { cel: stN.podroz.cel.id, etap: stN.podroz.etap } : null, ppmLec: (await json(`${IF}.stan()`)).ciala.ppmLec - lec0 };
+          if (wyn.lot.podroz?.cel !== kropka) zle.push(`PPM klik nie ruszył podróży do ${kropka}: ${JSON.stringify(wyn.lot)}`);
+          // PPM drugi raz w trakcie podróży — nic nie przerywa
+          await mysz('mousePressed', rk.x + 10, rk.y - 4, { buttons: 2, clickCount: 1 }); await klatki(2);
+          await mysz('mouseReleased', rk.x + 10, rk.y - 4, { buttons: 0, clickCount: 1 });
+          await czekaj(400);
+          wyn.lotPoDrugimPPM = !!(await json(`${HAK}.naped.stan()`))?.podroz;
+          if (!wyn.lotPoDrugimPPM) zle.push('PPM w trakcie podróży ją przerwał');
+          await json(`${HAK}.naped.przerwij()`); await czekaj(300);
+        } else zle.push('brak kropki w kadrze');
+        // 7. KAMERA ZABLOKOWANA: dalekie planety poza kadrem — grot przy krawędzi; kursor na grocie ładuje, PPM — lot
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom0} })`); await czekaj(500);
+        const wyb0 = await json(`${HAK}.naped.wybrany()`);
+        const rzZ = (await json(`${IF}.stan()`)).ciala.rzuty;
+        const naGrocie = rzZ.find((r) => r.kraw && r.id !== wyb0 && r.id !== 'start' && r.kraw.x > 120 && r.kraw.x < W - 420);
+        if (naGrocie) {
+          await json(`${IF}.mysz(${naGrocie.kraw.x}, ${naGrocie.kraw.y})`);
+          const stG = await czekajStan((st) => st.ciala.wybrany === naGrocie.id, 3);
+          await czekaj(150);
+          await zrzut(`${pref}f-zablokowana-grot-oznaczony`);
+          const mysz2 = (type, x, y, extra = {}) => cdp.send('Input.dispatchMouseEvent', { type, x: Math.round(x), y: Math.round(y), button: 'right', ...extra });
+          const lec0 = stG.ciala.ppmLec;
+          await mysz2('mouseMoved', naGrocie.kraw.x, naGrocie.kraw.y, { button: 'none' }); await czekaj(300);
+          await mysz2('mousePressed', naGrocie.kraw.x, naGrocie.kraw.y, { buttons: 2, clickCount: 1 }); await klatki(2);
+          await mysz2('mouseReleased', naGrocie.kraw.x, naGrocie.kraw.y, { buttons: 0, clickCount: 1 });
+          const t0 = Date.now(); let stN = null;
+          while (Date.now() - t0 < 4000) { await klatki(3); stN = await json(`${HAK}.naped.stan()`); if (stN?.podroz) break; }
+          wyn.zablokowana = { grot: naGrocie.id, wybrany: stG.ciala.wybrany, ppmLec: (await json(`${IF}.stan()`)).ciala.ppmLec - lec0, podroz: stN?.podroz?.cel?.id || null };
+          if (wyn.zablokowana.wybrany !== naGrocie.id) zle.push('grot przy krawędzi nie oznaczył ciała');
+          if (wyn.zablokowana.podroz !== naGrocie.id) zle.push('PPM na grocie nie ruszył podróży');
+          await json(`${HAK}.naped.przerwij()`); await czekaj(300);
+        } else zle.push('kamera zablokowana: brak grota ciała przy krawędzi');
+        raport.sceny.cialaNamiar = wyn;
+        console.log(`ciała: ${JSON.stringify(wyn)}`);
+        if (zle.length) { console.log(`NAMIERZANIE CIAŁ: ${zle.join('; ')}`); kod = 1; }
+        await json(`${HAK}.reset()`); await czekaj(500);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom0} })`);
       } else if (sc === 'kokpitPomiar') {
         // czas klatki CPU z kokpitem i bez (te same 3 s stania przy kukłach, po kolei)
         await json(`${HAK}.reset()`); await czekaj(500);
