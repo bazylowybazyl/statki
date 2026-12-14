@@ -403,3 +403,155 @@ test('strażnik: czyste moduły interfejsu (cały graf importów) bez three, obr
   for (const plik of Object.keys(WYJATKI_CZYSTOSCI)) assert.ok(pliki.includes(plik), `wyjątek ${plik} poza grafem — usuń go`);
 });
 
+
+// NAMIERZANIE CIAŁ KURSOREM (prośba użytkownika 2026-12-14: przytrzymać celownik na planecie → oznaczenie → PPM — lot)
+test('namierzanie ciał: rzut, kandydat (kula, kropka w promieniu ekranowym, najbliższy, tolerancja), wykluczenia i okręt', async () => {
+  const N = await import('../src/gra/interfejs/namiarCial.js');
+  const u = utworzUklad(1e6, -2e6);
+  const kam = utworzKamere(1600, 900);
+  kam.zoom = kam.zoomCel = 0.03;          // szeroki kadr (A w kadrze)
+  krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
+  const cam = kam.cam;
+  // A — duża tarcza na północ (w górę kadru), B — daleka kropka, S — punkt (start, R = 0)
+  const cele = [
+    { id: 'a', nazwa: 'A', x: 0, y: 9000, z: 0, R: 1500, odleglosc: 0 },
+    { id: 'b', nazwa: 'B', x: 4000, y: -2500, z: 0, R: 20, odleglosc: 0 },          // małe ciało w kadrze — kropka
+    { id: 's', nazwa: 'Start', x: -1500, y: -600, z: 0, R: 0, odleglosc: 0 }
+  ];
+  const rz = N.rzutujCiala(cele, u, cam);
+  const [ra, rb, rs] = rz;
+  assert.ok(ra.przed && ra.rp > 30, 'A — tarcza');
+  assert.ok(rb.przed && rb.rp < 3, 'B — kropka');
+  // środek A i jego brzeg (ray w kulę), daleko od tarczy — nic
+  assert.equal(N.kandydatCiala(rz, u, cam, ra.x, ra.y), 'a');
+  assert.equal(N.kandydatCiala(rz, u, cam, ra.x + ra.rp * 0.9, ra.y), 'a');
+  assert.equal(N.promienTrafiaKule(cam, ra.x, ra.y, u.X + 0, u.Y + 9000, 0, 1500), true);
+  // kropka: kursor 20 px obok (< minPx 28) łapie, 40 px — nie
+  assert.equal(N.kandydatCiala(rz, u, cam, rb.x + 20, rb.y), 'b');
+  assert.equal(N.kandydatCiala(rz, u, cam, rb.x + 40, rb.y), null);
+  // tolerancja trzymanego: 40 px od kropki B — trzymana (ładowana) dalej łapie
+  assert.equal(N.kandydatCiala(rz, u, cam, rb.x + 40, rb.y, 'b'), 'b');
+  // punkt bez kuli (start) — w promieniu ekranowym
+  assert.equal(N.kandydatCiala(rz, u, cam, rs.x + 10, rs.y - 10), 's');
+  // dwa kandydaci — najbliższy kursorowi na ekranie (sztuczne rzuty obok siebie)
+  const dwa = [{ id: 'p', przed: true, x: 100, y: 100, rp: 0, cel: null }, { id: 'q', przed: true, x: 120, y: 100, rp: 0, cel: null }];
+  assert.equal(N.kandydatCiala(dwa, u, cam, 104, 100), 'p');
+  assert.equal(N.kandydatCiala(dwa, u, cam, 117, 100), 'q');
+  // wykluczenia: kursor poza kanwą (nad kokpitem / panelem), w strefie panelu, nad okrętem — nic
+  const strefy = [{ x0: ra.x - 5, y0: ra.y - 5, x1: ra.x + 5, y1: ra.y + 5 }];
+  assert.equal(N.kandydatPodKursorem(rz, u, cam, ra.x, ra.y, null, false, null, null), null, 'poza kanwą');
+  assert.equal(N.kandydatPodKursorem(rz, u, cam, ra.x, ra.y, null, true, strefy, null), null, 'nad panelem');
+  assert.equal(N.kandydatPodKursorem(rz, u, cam, ra.x, ra.y, null, true, null, { klucz: 'bellator' }), null, 'okręt ma pierwszeństwo');
+  assert.equal(N.kandydatPodKursorem(rz, u, cam, ra.x, ra.y, null, true, [], null), 'a');
+  // ciało POZA KADREM (kamera zablokowana patrzy w dół — dalekie planety poza kadrem): grot przy krawędzi łapie kursor
+  const daleko = [{ id: 'z', nazwa: 'Z', x: 0, y: 4e6, z: 0, R: 5000, odleglosc: 0 }];
+  const rz2 = N.rzutujCiala(daleko, u, cam, [], 200);
+  assert.equal(rz2[0].wKadrze, false); assert.equal(rz2[0].naKrawedzi, true);
+  assert.ok(rz2[0].kraw.y > 0 && rz2[0].kraw.y < 100, 'na północ — grot przy górnej krawędzi');
+  assert.equal(N.kandydatCiala(rz2, u, cam, rz2[0].kraw.x + 5, rz2[0].kraw.y + 5), 'z');
+  assert.equal(N.kandydatCiala(rz2, u, cam, rz2[0].kraw.x + 60, rz2[0].kraw.y + 60), null);
+  // grot za kamerą (punkt za okiem) — odbity: wskazuje prawdziwą stronę
+  const k = N.punktKrawedzi(1200, 450, -5, 1600, 900, 72, 200);
+  assert.ok(k.x < 800, 'punkt za kamerą po prawej w surowym rzucie — grot po lewej (odbity)');
+  // okręt pod kursorem na tle planety — encja pod kursorem znaleziona (namiar T zamiast ładowania ciała)
+  const sw = swiatZ([okret('atlas', 0, 0, 0, { gracz: true }), okret('bellator', 0, 4000, 0)], u);
+  const v = utworzWidok(kam), p = {};
+  v.project(sw.npcs[0].x, sw.npcs[0].y, p, 0);
+  assert.equal(encjaPodKursorem(v, sw.npcs, p.x, p.y), sw.npcs[0]);
+});
+
+test('namierzanie ciał: ładowanie 0,7 s, zejście kasuje płynnie, powrót wznawia, wybrany się nie ładuje', async () => {
+  const N = await import('../src/gra/interfejs/namiarCial.js');
+  const st = N.utworzNamiarCial(), dt = 1 / 60;
+  let wynik = null, t = 0;
+  for (let i = 0; i < 30; i++) { wynik = N.krokNamiaruCial(st, 'mars', 'earth', dt) || wynik; t += dt; }
+  assert.equal(wynik, null); assert.ok(Math.abs(st.ladunek - 0.5 / N.NAMIAR_CIAL.czasLadowania) < 0.02);
+  // zejście: ładunek gaśnie (nie od razu zero), powrót przed zgaśnięciem — wznawia od zanikającego
+  N.krokNamiaruCial(st, null, 'earth', dt);
+  assert.equal(st.zanik, 'mars'); assert.ok(st.zanikLadunek > 0.6);
+  for (let i = 0; i < 3; i++) N.krokNamiaruCial(st, null, 'earth', dt);
+  const przed = st.zanikLadunek;
+  assert.ok(przed > 0.4 && przed < 0.72);
+  N.krokNamiaruCial(st, 'mars', 'earth', dt);
+  assert.ok(Math.abs(st.ladunek - (przed - dt / N.NAMIAR_CIAL.czasZaniku + dt / N.NAMIAR_CIAL.czasLadowania)) < 1e-9, 'powrót — ładunek z zanikającego (bez skoku do zera)');
+  for (let i = 0; i < 60 && !wynik; i++) wynik = N.krokNamiaruCial(st, 'mars', 'earth', dt);
+  assert.equal(wynik, 'mars'); assert.equal(st.naladowano, 1);
+  // po wybraniu: kursor na wybranym — pełny pierścień, nic się nie ładuje drugi raz
+  assert.equal(N.krokNamiaruCial(st, 'mars', 'mars', dt), null); assert.equal(st.ladunek, 1);
+  // zejście z wybranego — bez zaniku (pierścień wybranego zostaje)
+  N.krokNamiaruCial(st, null, 'mars', dt);
+  assert.equal(st.zanik, null);
+  // pełny zanik po czasie zaniku
+  for (let i = 0; i < 12; i++) N.krokNamiaruCial(st, 'venus', 'mars', dt);
+  N.krokNamiaruCial(st, null, 'mars', dt);
+  for (let i = 0; i < Math.ceil(N.NAMIAR_CIAL.czasZaniku / dt) + 2; i++) N.krokNamiaruCial(st, null, 'mars', dt);
+  assert.equal(st.zanik, null); assert.equal(st.zanikLadunek, 0);
+});
+
+test('namierzanie ciał: PPM klik kontra przeciągnięcie (obrót wolnej kamery) i przytrzymanie', async () => {
+  const N = await import('../src/gra/interfejs/namiarCial.js');
+  const st = N.utworzNamiarCial();
+  N.ppmWcisniety(st, 500, 400, 1000); N.ppmRuch(st, 503, 402);
+  assert.equal(N.ppmPuszczony(st, 503, 401, 1150), true, 'krótko, bez ruchu — klik');
+  N.ppmWcisniety(st, 500, 400, 2000); N.ppmRuch(st, 530, 400); N.ppmRuch(st, 501, 400);
+  assert.equal(N.ppmPuszczony(st, 501, 400, 2100), false, 'przeciągnięcie (wróciło na miejsce) — nie klik');
+  N.ppmWcisniety(st, 500, 400, 3000);
+  assert.equal(N.ppmPuszczony(st, 500, 400, 3000 + N.NAMIAR_CIAL.klikMs + 50), false, 'przytrzymanie — nie klik');
+  assert.equal(N.ppmPuszczony(st, 500, 400, 4000), false, 'puszczenie bez wciśnięcia');
+});
+
+test('namierzanie ciał: ładowanie stoi przy LPM, ŚPM i PPM z przeciągnięciem; PPM bez ruchu — nie', async () => {
+  const N = await import('../src/gra/interfejs/namiarCial.js');
+  const st = N.utworzNamiarCial();
+  const mysz = { lewy: false, prawy: false, srodek: false };
+  assert.equal(N.ladowanieWstrzymane(mysz, st), false, 'nic wciśnięte');
+  mysz.lewy = true;
+  assert.equal(N.ladowanieWstrzymane(mysz, st), true, 'LPM — ogień');
+  mysz.lewy = false; mysz.srodek = true;
+  assert.equal(N.ladowanieWstrzymane(mysz, st), true, 'ŚPM — przesuw kamery');
+  mysz.srodek = false; mysz.prawy = true;
+  N.ppmWcisniety(st, 500, 400, 1000);
+  assert.equal(N.ladowanieWstrzymane(mysz, st), false, 'PPM wciśnięty bez ruchu (początek kliku) — ładowanie idzie');
+  N.ppmRuch(st, 500 + N.NAMIAR_CIAL.klikPx + 4, 400);
+  assert.equal(N.ladowanieWstrzymane(mysz, st), true, 'PPM przeciągnięty — obrót kamery');
+  // w klatce: kandydat null przy wstrzymaniu → ładunek nie rośnie (a ten sprzed — gaśnie)
+  const nc = N.utworzNamiarCial();
+  N.krokNamiaruCial(nc, 'mars', null, 0.2);
+  const przed = nc.ladunek;
+  N.krokNamiaruCial(nc, null, null, 0.2);
+  assert.equal(nc.ladunek, 0, 'bez kandydata nic się nie ładuje');
+  N.krokNamiaruCial(nc, null, null, 0.05);
+  assert.ok(nc.zanik === 'mars' && nc.zanikLadunek < przed, 'ładunek sprzed wstrzymania gaśnie');
+});
+
+test('namierzanie ciał: przełączniki w grze — rejestr, domyślne jak NAMIAR_CIAL, zmiana na żywo pisze nastawy', async () => {
+  const N = await import('../src/gra/interfejs/namiarCial.js');
+  const { utworzRejestr } = await import('../src/gra/przelaczniki.js');
+  const zapis = new Map();
+  const R = utworzRejestr({ magazyn: { getItem: (k) => zapis.get(k) ?? null, setItem: (k, v) => zapis.set(k, v) } });
+  const kopia = { ...N.NAMIAR_CIAL };
+  try {
+    const ids = N.PRZELACZNIKI_NAMIARU.map((p) => p.id);
+    assert.deepEqual(ids, ['namiarCzas', 'namiarEtykiety', 'namiarGroty']);
+    for (const p of N.PRZELACZNIKI_NAMIARU) {
+      assert.equal(p.tryb, 'naZywo');
+      const zastosuj = (v) => N.ustawNastaweNamiaru(p, v);
+      zastosuj(R.dodaj({ ...p, przyZmianie: zastosuj }));
+    }
+    assert.equal(N.NAMIAR_CIAL.czasLadowania, 0.7, 'domyślny czas jak dziś');
+    assert.equal(N.NAMIAR_CIAL.etykiety, 'stale');
+    assert.equal(N.NAMIAR_CIAL.krawedz, true);
+    assert.deepEqual(N.PRZELACZNIKI_NAMIARU[0].opcje.map((o) => o.wartosc), [0.4, 0.7, 1.2]);
+    R.ustaw('namiarCzas', 1.2); R.ustaw('namiarEtykiety', 'przyKursorze'); R.ustaw('namiarGroty', 'wylaczone');
+    assert.equal(N.NAMIAR_CIAL.czasLadowania, 1.2);
+    assert.equal(N.NAMIAR_CIAL.etykiety, 'przyKursorze');
+    assert.equal(N.NAMIAR_CIAL.krawedz, false);
+    // ładowanie po zmianie: 0,7 s już nie wystarcza
+    const nc = N.utworzNamiarCial();
+    assert.equal(N.krokNamiaruCial(nc, 'mars', null, 0.7), null);
+    assert.equal(N.krokNamiaruCial(nc, 'mars', null, 0.55), 'mars');
+    // drugi rejestr z tego samego magazynu — wybory użytkownika przeżywają przeładowanie
+    const R2 = utworzRejestr({ magazyn: { getItem: (k) => zapis.get(k) ?? null, setItem: (k, v) => zapis.set(k, v) } });
+    assert.equal(R2.dodaj({ ...N.PRZELACZNIKI_NAMIARU[0] }), 1.2);
+  } finally { Object.assign(N.NAMIAR_CIAL, kopia); }
+});

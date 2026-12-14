@@ -337,3 +337,21 @@ test('warstwa skał: dywan — dane slotów jak dawną drogą (beltPlayZ, sunT);
   assert.equal(nowa.stats.drawn, oczekiwane, '_compact3D = pełny przegląd skał bryłą widoku');
   ustawGruboscPasa('dywan');
 });
+
+test('przełącznik w grze „Pas asteroid”: rejestr podaje wartość startu, ustaw (naZywo) przestawia tryb pola, adres narzędzi nadpisuje', async () => {
+  const { utworzRejestr } = await import('../src/gra/przelaczniki.js');
+  const { PRZELACZNIK_GRUBOSCI_PASA } = await import('../src/game/beltVolume.js');
+  ustawGruboscPasa('dywan');
+  const R = utworzRejestr({ magazyn: null, adres: '' });
+  assert.equal(R.dodaj(PRZELACZNIK_GRUBOSCI_PASA), GRUBOSC_PASA_GRY);
+  assert.equal(PRZELACZNIK_GRUBOSCI_PASA.tryb, 'naZywo');
+  assert.deepEqual(PRZELACZNIK_GRUBOSCI_PASA.opcje.map((o) => o.wartosc), TRYBY_PASA);
+  const w0 = stanPasa.wersja;
+  assert.ok(R.ustaw('pasGrubosc', 'gruby'));
+  assert.equal(stanPasa.tryb, 'gruby');
+  assert.ok(stanPasa.wersja > w0);
+  assert.equal(R.ustaw('pasGrubosc', 'kopiec'), false);
+  const R2 = utworzRejestr({ magazyn: null, adres: '?pasGrubosc=dywan' });
+  assert.equal(R2.dodaj(PRZELACZNIK_GRUBOSCI_PASA), 'dywan');
+  ustawGruboscPasa('dywan');
+});

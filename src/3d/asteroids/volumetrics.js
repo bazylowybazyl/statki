@@ -379,7 +379,7 @@ export class VolumeLight {
    * początek pola), originX/Y — początek pola w świecie gry (faza szumu w double), fade — zanik pola przy skoku
    * gracza 0..1 (× gęstość ośrodka; brak — 1).
    */
-  update({ camX, camY, zoom, viewW, viewH, time, originX, originY, fade = 1, tiltKx = 0, tiltKy = 0 }) {
+  update({ camX, camY, zoom, viewW, viewH, time, originX, originY, fade = 1, tiltKx = 0, tiltKy = 0, bezDna = false }) {
     const U = this.U;
     const M = this.medium.U;
     const cfg = this.cfg;
@@ -388,7 +388,8 @@ export class VolumeLight {
     const tl = Math.sqrt(1 + tiltKx * tiltKx + tiltKy * tiltKy);
     U.toCam.value.set(-tiltKx / tl, -tiltKy / tl, 1 / tl);
     M.on.value = this.enabled ? 1 : 0;
-    this.floor.visible = this.enabled;
+    // bezDna — jeden świat 3D (nowa gra): kwad dna pod kadrem z góry nie pasuje do perspektywy (asteroidBelt.js)
+    this.floor.visible = this.enabled && !bezDna;
     if (!this.enabled) { this._count = 0; return; }
     const halfW = viewW * 0.5 / zoom * 1.08;
     const halfH = viewH * 0.5 / zoom * 1.08;

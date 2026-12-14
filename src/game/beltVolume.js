@@ -161,3 +161,19 @@ export function slonceSkalyWysokosc(T, z, tryb = stanPasa.tryb) {
   const k = t * t * (3 - 2 * t);
   return T + (1 - T) * (k > PODLOGA_SLONCA ? k : PODLOGA_SLONCA);
 }
+
+/**
+ * PRZEŁĄCZNIK W GRZE „Pas asteroid” (rejestr `src/gra/przelaczniki.js`, panel F2 — reguła `gra-3d`, „Przełączniki w grze”):
+ * grubość pola na żywo (`naZywo` — pas wczytuje skały od nowa w następnych klatkach, bez nowych pipeline'ów). Rejestruje
+ * go `src/gra/start.js` przed budową świata (wartość startu → `startSwiata({ trybPasa })`).
+ */
+export const PRZELACZNIK_GRUBOSCI_PASA = Object.freeze({
+  id: 'pasGrubosc',
+  nazwa: 'Pas asteroid',
+  krotko: 'pas',
+  opis: 'Grubość pola asteroid: dywan (dawny — skały pod płaszczyzną), cienka albo gruba warstwa skał wokół okrętu.',
+  opcje: [{ wartosc: 'dywan', etykieta: 'dywan (dawny)' }, { wartosc: 'cienki', etykieta: 'cienki' }, { wartosc: 'gruby', etykieta: 'gruby' }],
+  domyslna: GRUBOSC_PASA_GRY,
+  tryb: 'naZywo',
+  przyZmianie: (v) => { ustawGruboscPasa(v); }
+});

@@ -369,6 +369,22 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   regolitu, mapa cienia, pył objętościowy); Słońce: `src/render/sky.js` (`SUN_FS`) i blask w `src/render/post.js`.
   Wystawione karty (czekają na użytkownika): „Słońce nowej gry według worldsmith” i „Pas asteroid 3D według worldsmith”
   (zastępuje kartę „Pas jako bryła”); użytkownik uruchomił kartę „Pył kosmiczny 3D”; karta „Krok 5” czeka.
+- 2026-12-14: W `main` (`085ef681`) cztery gałęzie scalone razem: PANEL PRZEŁĄCZNIKÓW (F2 / przycisk w lewym dolnym
+  rogu; rejestr `src/gra/przelaczniki.js`, `ctx.przelaczniki`; „Skala układu” ×1 / ×5 / ×10 z „Zastosuj” i przeładowaniem;
+  parametry adresu tylko dla narzędzi), NAMIERZANIE PLANET (kursor ~0,7 s na ciele albo jego grocie przy krawędzi ładuje
+  pierścień, ciało staje się celem podróży, PPM klik = TRAVEL TO; wejścia `celeSwiata` / `wybierz` / `lecDoWybranego`
+  w module napędu), PYŁ KOSMICZNY 3D (drobiny stojące w świecie, smugi z prędkości okrętu, w skoku gasną; przełączniki
+  „Pył kosmiczny” i gęstość; pomiar sesji: koszt GPU w szumie) i POPRAWKA czarnych linii pasa (dno ośrodka pasa schowane
+  w jednym świecie). Kolejność modułów: napęd, walka, pył, interfejs, przełączniki. Na scalonym drzewie: testy obszaru
+  128 / 129, narzędzie zrzutów (start, przełączniki, namierzanie, lot) kod 0 i 0 pipeline'ów synchronicznych, pełny
+  zestaw 5811 testów — 10 znanych czerwonych; `/gra.html` na 5173: gotowa, 0 błędów.
+- 2026-12-14: SŁOŃCE i PAS 3D (karty uruchomione przez użytkownika) po niezależnych przeglądach (agenci na Opusie) dostały
+  rundy poprawek przed scaleniem. Słońce: blask i sonda budowane tylko przy `Core3D.jedenSwiat` (dziś zmieniały shader
+  postu wszystkich stron), blask z kątów przy dużej tarczy ze środkiem poza kadrem, rozgrzewka dawnego Słońca pod
+  przełącznik, cięcia kosztu (pomiar sesji +0,4 ms GPU przy 5120 × 1440, cel 0,3), uczciwa nota: część kodu to tłumaczenie
+  GLSL → TSL z Worldsmith (MIT). Pas: w objętości lotu tylko pasmo gry i gruz (środek i głębia zostają tłem poza warstwą
+  lotu, wyłączenia wokół olbrzymów w 3D), pył pasa liczony symetrycznie, wysokość i światło skały raz przy wczytaniu,
+  luźniejsze progi przebudowy koszyków. Obie sesje podpinają przełączniki w grze po dociągnięciu `main`.
 - 2026-12-14: PODZIAŁ PRACY NAD WARPEM (słowa użytkownika: „w innej sesji od warpa jeszcze pracują nad warpem w 3D”):
   WYGLĄD warpa w 3D powstaje w sesji „Nowy efekt warp izometryczny” / „Warp: lejek ze śladem — demo na silniku”; tutaj
   (krok 2) tylko mechanika napędu, a dzisiejszy kilwater w perspektywie to obraz tymczasowy — nie dopieszczać. Uwagi

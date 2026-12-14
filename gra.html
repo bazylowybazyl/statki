@@ -29,6 +29,34 @@
      a kokpitem; obie pod kurtyną i błędami, przezroczyste dla myszy (poza panelami kokpitu). */
   #cockpit-ui-host { z-index: 30; }
   #interfejs-nakladka { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 25; pointer-events: none; display: block; }
+  /* PRZEŁĄCZNIKI W GRZE (src/gra/przelaczniki/modul.js, rejestr src/gra/przelaczniki.js, F2): przycisk w LEWYM DOLNYM rogu,
+     panel nad nim w górę — lewy górny róg to dziennik kokpitu, prawy górny — cele podróży i karta celu, dół środka i prawy
+     dolny róg — kokpit; bez kokpitu przycisk staje nad małym HUD-em. Nad nakładką i kokpitem, pod kurtyną i błędami. */
+  #przelaczniki-przycisk { position: fixed; left: 12px; bottom: 12px; z-index: 40; padding: 4px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font: 12px ui-monospace, Consolas, monospace; cursor: pointer; max-width: min(400px, calc(100vw - 24px)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #przelaczniki-przycisk:hover, #przelaczniki-przycisk.otwarty { color: var(--ink); border-color: #b0c8d860; }
+  #przelaczniki-przycisk b { color: var(--ink); font-weight: 600; }
+  #przelaczniki-przycisk .ikona { color: var(--accent); }
+  #przelaczniki-przycisk .odchylenia { color: var(--accent); }
+  #przelaczniki-panel { position: fixed; left: 12px; bottom: 44px; z-index: 40; width: 360px; max-width: calc(100vw - 24px); max-height: calc(100vh - 260px); min-height: 120px; overflow: auto; box-sizing: border-box; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; font: 12px ui-monospace, Consolas, monospace; color: var(--ink); cursor: default; }
+  #przelaczniki-panel[hidden] { display: none; }
+  #przelaczniki-panel .naglowek { display: flex; justify-content: space-between; align-items: center; color: var(--muted); margin-bottom: 6px; }
+  #przelaczniki-panel .wpis { padding: 7px 0; border-top: 1px solid var(--line); }
+  #przelaczniki-panel .nazwa { color: #fff; font-weight: 600; font-size: 13px; }
+  #przelaczniki-panel .tryb { margin-left: 8px; color: var(--muted); font-weight: 400; font-size: 11px; }
+  #przelaczniki-panel .opis { color: #9fb0bc; margin: 3px 0 6px; font: 12px/1.35 "Segoe UI", system-ui, sans-serif; }
+  #przelaczniki-panel button { font: 12px ui-monospace, Consolas, monospace; color: var(--ink); background: #0d141bcc; border: 1px solid #b0c8d840; border-radius: 4px; padding: 3px 12px; cursor: pointer; }
+  #przelaczniki-panel button:hover { border-color: #b0c8d8a0; color: #fff; }
+  #przelaczniki-panel .opcje { display: flex; flex-wrap: wrap; gap: 6px; }
+  #przelaczniki-panel .opcja.biezaca { border-color: var(--accent); color: #fff; background: #ffb07026; }
+  #przelaczniki-panel .opcja.wybrana { border: 1px dashed #fff; color: #fff; }
+  #przelaczniki-panel .zastosuj { display: flex; gap: 6px; margin-top: 8px; }
+  #przelaczniki-panel .zastosuj .glowny { border-color: var(--accent); color: #1a0f05; background: var(--accent); font-weight: 600; }
+  #przelaczniki-panel .uwaga { margin-top: 6px; color: #ffd27a; font-size: 11px; }
+  #przelaczniki-panel .zamknij { padding: 0 6px; border: none; background: none; color: var(--muted); }
+  #przelaczniki-panel .stopka { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+  body:not(.z-kokpitem) #przelaczniki-przycisk { bottom: 110px; }
+  body:not(.z-kokpitem) #przelaczniki-panel { bottom: 142px; max-height: calc(100vh - 360px); }
+  body.bez-hud #przelaczniki-przycisk, body.bez-hud #przelaczniki-panel { display: none; }
   #bledy { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 80; max-width: 80vw; max-height: 40vh; overflow: auto; padding: 8px 10px; background: #2a0b0bee; border: 1px solid #a33; border-radius: 6px; font: 11px ui-monospace, Consolas, monospace; white-space: pre-wrap; display: none; }
 </style>
 </head>

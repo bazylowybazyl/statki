@@ -41,7 +41,7 @@ export function utworzStanRenderu(uklad) {
  * Start świata. Zwraca { haloWorld, haloRings, beltWorld, belt } — kolejność i opcje jak w demie warp-ped.
  * postep(tekst) — kurtyna ładowania.
  */
-export async function startSwiata(uklad, stan, { postep = () => {} } = {}) {
+export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = GRUBOSC_PASA_GRY } = {}) {
   postep('planety i Słońce…');
   window.WORLD_UNITS_PER_AU = uklad.auInWorldUnits;
   window.AU_IN_WORLD_UNITS = uklad.auInWorldUnits;
@@ -51,8 +51,8 @@ export async function startSwiata(uklad, stan, { postep = () => {} } = {}) {
   const haloRings = new HaloRingGame({ world: haloWorld, quality: 'high' });
   postep('pas asteroid (pole, cień pól, bank skał)…');
   // Pas jako POLE 3D (reguła `pas-asteroid`, „Nowa gra: pole 3D”): wysokość skał z src/game/beltVolume.js; tryb do oceny
-  // użytkownika — przełącznik w grze (do wpięcia w rejestr `src/gra/przelaczniki.js`: `ustawGruboscPasa` działa na żywo).
-  if (Core3D.jedenSwiat === true) ustawGruboscPasa(GRUBOSC_PASA_GRY);
+  // użytkownika — przełącznik w grze „Pas asteroid” (`start.js` → `trybPasa`; zmiana w biegu — `ustawGruboscPasa`).
+  if (Core3D.jedenSwiat === true) ustawGruboscPasa(trybPasa);
   const beltWorld = createBeltWorld({ planets: uklad.planets, sun: uklad.SUN, auToWorld: uklad.auInWorldUnits });
   beltWorld.familyPeaks();
   const belt = createAsteroidBelt({ world: beltWorld });
