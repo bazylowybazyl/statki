@@ -110,6 +110,9 @@ paths:
 
 ## Podgląd skali układu `?orbity=N` (2026-12-14 — użytkownik: „Tak, zrób podgląd”; wartość wybiera on w locie)
 
+- UŻYTKOWNIK PRZEŁĄCZA SKALĘ W GRZE: panel przełączników (F2) → „Skala układu” ×1 / ×5 / ×10 → „Zastosuj (gra się
+  przeładuje)” (`PRZELACZNIK_SKALI_UKLADU`, tryb `przeladuj`, wybór w `localStorage`; reguła `gra-3d`, § „Przełączniki
+  w grze”). `?orbity=N` zostaje NADPISANIEM dla narzędzi (wygrywa z zapisem, także N spoza opcji z [1, 20]).
 - JEDNO MIEJSCE SKALI: `src/gra/mapaUkladu.js` (`skalaOrbitZAdresu`, `zbudujUklad(seed, { orbity })`) — jednostka AU mapy
   × N: odległości planet od Słońca, promienie i szerokości pól pasa (pas liczy się z `auInWorldUnits`) × N; rozmiary
   planet, ringów i Słońca, księżyce przy planetach, start przy ringu Ziemi i kukły — bez zmian. N z [1, 20]; brak
