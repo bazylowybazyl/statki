@@ -182,9 +182,10 @@ paths:
   - refrakcja DIST, gorące powietrze, nakładka czujników, mgła wojny w poście i pass kilwatera liczą się z płaszczyzny gry
     (w perspektywie `free3d` wyłączone, jak dotąd w wolnej kamerze — teraz w całej grze; pass kilwatera skoku gracza
     działa w perspektywie od kroku 2 — reguła `naped-gry`);
-  - pas asteroid: skały gry pod płaszczyzną (z ≈ −1,45 r), w jednym świecie bez przesunięcia sylwetki (krok 2 — reguła
-    `naped-gry`); w perspektywie okno pola z `View3D` — zasila go moduł napędu (`obrazSkoku.js: _widok3D`); tło skał
-    w perspektywie passa tła — bez osobnego sprawdzenia;
+  - pas asteroid: POLE 3D (2026-12-14) — skały wszystkich pasm w objętości wokół płaszczyzny gry, wysokość z
+    `src/game/beltVolume.js` (dana świata), grubość z trybu (`swiat.js`: `GRUBOSC_PASA_GRY`; przełącznik w grze do wpięcia
+    w rejestr); okno pola z `View3D` (moduł napędu, `obrazSkoku.js: _widok3D`) i odsiew bryłą widoku — reguła
+    `pas-asteroid`, „Nowa gra: pole 3D”;
   - soczewka warpa (`lensOn`, `WARP_RING_LENS`) i `BODY_IMAGE` — skok gracza w nowej grze to kilwater BEZ soczewki
     (warp nie rusza świata; reguła `naped-gry`);
   - cień rzucany przez kulę planety na okręty — tylko przez mapę cienia słońca (kamera cienia wokół kadru, far 10 000 j.):

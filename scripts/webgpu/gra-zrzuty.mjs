@@ -31,6 +31,12 @@
 // kokpitNaped (kokpit w hipercruise'ie, w ładowaniu skoku i w skoku — prawdziwy napęd kroku 2; celownik zimny),
 // namiarSalwa (namiar na okręt z prawdziwego F6, salwa wież kroku 3 w namierzony cel, F10 usuwa namierzony — namiar spada,
 // F10 usuwa inny — namiar zostaje, F9 — namiar spada).
+// pas3d (PAS JAKO POLE 3D — reguła `pas-asteroid`, „Nowa gra: pole 3D”; tylko na życzenie): TRAVEL TO do pasa, pauza, tryby
+// grubości (`--tryby dywan,cienki,gruby` — przestawia je moduł src/game/beltVolume.js na stronie, jak przełącznik w grze)
+// w tych samych kadrach: kamera zablokowana, wolna z ukosa, z boku (płaszczyzna gry na wprost), kadr jak obraz wzorcowy
+// Worldsmith (nisko, słońce z boku za kamerą — duża skała blisko, drobnica w głębi); zestawienia trybów obok siebie
+// (`*-obok.png`, ⅓ rozmiaru), czas GPU i CPU klatki na tryb (mediana 8 próbek), przelot z dopalaczem w każdym trybie
+// pola, liczby skał pasa (`getAsteroidBelt().stats`).
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -962,6 +968,82 @@ try {
         }
         raport.sceny.drganie = wyn;
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+      } else if (sc === 'pas3d') {
+        const P = '20-pas3d';
+        const wynik = { podroz: await podroz('pas', `${P}a`), tryby: {} };
+        raport.sceny.pas3d = wynik;
+        await json(`${HAK}.ustaw({ klawisze: [] })`); await czekaj(2500);
+        const MOD = `(await import('/src/game/beltVolume.js'))`;
+        const BELT = `(await import('/src/3d/asteroids/asteroidBelt.js')).getAsteroidBelt()`;
+        const trybPoczatkowy = await json(`${MOD}.stanPasa.tryb`);
+        const tryby = String(args.tryby || 'dywan,cienki,gruby').split(',');
+        // kadr wzorcowy: kamera nisko, słońce z boku za kamerą (skały oświetlone z ukosa jak na obrazie wzorcowym)
+        const s0 = await json(`${HAK}.stats()`);
+        const kule = await json(`${HAK}.naped.kule()`);
+        const slonce = kule.find((k) => k.id === 'sun');
+        const gp = s0.gracz.pozycja;
+        const azSlonca = slonce ? Math.atan2(-(slonce.x - gp[0]), slonce.y - gp[1]) * 180 / Math.PI : 0;
+        const azJ = azSlonca + 180 - 55;
+        wynik.kadrWzorca = { azSlonca: +azSlonca.toFixed(1), az: +azJ.toFixed(1), kule: kule.map((k) => k.id) };
+        const ujecia = [
+          ['1-kamera40', `{ tryb: 'zablokowana', zoom: 0.12, przes: [0, 0, 0] }`],
+          ['2-wolna-ukos', `{ tryb: 'wolna', az: 30, kat: 70, zoom: 0.12, przes: [0, 0, 0] }`],
+          ['3-wolna-z-boku', `{ tryb: 'wolna', az: 120, kat: 89, zoom: 0.05, przes: [0, 0, 0] }`],
+          ['4-wzorzec', `{ tryb: 'wolna', az: ${azJ.toFixed(2)}, kat: 84, zoom: 0.3, przes: [0, 0, 0] }`]
+        ];
+        const mediana = async (n = 8) => {
+          const g = [], c = [];
+          for (let i = 0; i < n; i++) { await czekaj(200); const s = await json(`${HAK}.stats()`); g.push(s.klatka.gpuMs); c.push(s.klatka.cpuMs); }
+          g.sort((a, b) => a - b); c.sort((a, b) => a - b);
+          return { gpuMs: g[n >> 1], cpuMs: c[n >> 1] };
+        };
+        const statPasa = () => json(`(async () => { const b = ${BELT}; const s = b?.stats; return s ? { aktywny: s.active, skaly: s.rocks.slice(), mineraly: s.minerals, cpuMs: +s.cpuMs.toFixed(3), wczytywane: s.pending } : null; })()`);
+        await json(`${HAK}.ustaw({ pauza: true })`);
+        for (const tryb of tryby) {
+          await json(`${MOD}.ustawGruboscPasa('${tryb}')`);
+          const t = { ujecia: {} };
+          for (const [nazwa, kam] of ujecia) {
+            await json(`${HAK}.kamera(${kam})`); await czekaj(1500);
+            await zrzut(`${P}b-${tryb}-${nazwa}`);
+            t.ujecia[nazwa] = { ...(await mediana()), pas: await statPasa() };
+          }
+          wynik.tryby[tryb] = t;
+          console.log(`pas3d ${tryb}: ${Object.entries(t.ujecia).map(([k, v]) => `${k} GPU ${v.gpuMs} ms, skały ${v.pas?.skaly?.join('/')}`).join('; ')}`);
+        }
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        // zestawienia obok siebie (⅓ rozmiaru, kolejność trybów z --tryby)
+        for (const [nazwa] of ujecia) {
+          const obrazy = tryby.map((t) => readPng(join(out, `${P}b-${t}-${nazwa}.png`)));
+          const k = 3, w = Math.floor(obrazy[0].width / k), h = Math.floor(obrazy[0].height / k), Wc = w * obrazy.length + 8 * (obrazy.length - 1);
+          const d = new Uint8Array(Wc * h * 4);
+          obrazy.forEach((a, n) => {
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+              let r = 0, g = 0, b = 0;
+              for (let yy = 0; yy < k; yy++) for (let xx = 0; xx < k; xx++) { const i = ((y * k + yy) * a.width + x * k + xx) * 4; r += a.data[i]; g += a.data[i + 1]; b += a.data[i + 2]; }
+              const o = (y * Wc + n * (w + 8) + x) * 4; d[o] = r / (k * k); d[o + 1] = g / (k * k); d[o + 2] = b / (k * k); d[o + 3] = 255;
+            }
+          });
+          const f = join(out, `${P}c-${nazwa}-obok.png`); writePng(f, { width: Wc, height: h, data: d }); raport.zrzuty.push(relative(repo, f).replace(/\\/g, '/'));
+          console.log(`  zestawienie ${P}c-${nazwa}-obok.png (${tryby.join(' | ')})`);
+        }
+        // przelot z dopalaczem przez pole w każdym trybie pola (i w dywanie dla porównania)
+        wynik.przelot = {};
+        for (const tryb of tryby) {
+          await json(`${MOD}.ustawGruboscPasa('${tryb}')`);
+          await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.12, przes: [0, 0, 0] })`);
+          await json(`${HAK}.ustaw({ klawisze: ['KeyW', 'ShiftLeft'] })`); await czekaj(3000);
+          const pr = await mediana(6);
+          await zrzut(`${P}d-${tryb}-przelot-kamera40`);
+          await json(`${HAK}.kamera({ tryb: 'wolna', az: 90, kat: 80, zoom: 0.1 })`); await czekaj(1000);
+          await zrzut(`${P}d-${tryb}-przelot-z-boku`);
+          await json(`${HAK}.ustaw({ klawisze: ['KeyS'] })`); await czekaj(3500);
+          await json(`${HAK}.ustaw({ klawisze: [] })`);
+          wynik.przelot[tryb] = { ...pr, pas: await statPasa() };
+        }
+        await json(`${MOD}.ustawGruboscPasa('${trybPoczatkowy}')`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+        wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
+        console.log(`pas3d przelot: ${JSON.stringify(wynik.przelot)}; pipeline'y sync ${wynik.pipelineSync}`);
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera
         await json(`${HAK}.reset()`); await czekaj(300);

@@ -29,7 +29,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, float, int, vec3, vec4, uniform, uniformArray, attribute, varyingProperty,
-  texture, texture3D, positionGeometry, positionView, positionViewDirection, positionWorld, cameraViewMatrix,
+  texture, texture3D, positionGeometry, positionView, positionViewDirection, positionWorld, cameraViewMatrix, modelViewMatrix,
   If, select, mix, smoothstep, clamp, fract, floor, abs, sign, sqrt, pow, sin, cos, log2, exp,
   min, max, dot, cross, normalize, reflect, step, dFdx, dFdy, fwidth, diffuseColor, Discard, length
 } from 'three/tsl';
@@ -130,6 +130,9 @@ export function createRockShared(bank, noise) {
     rockLayerTop: uniform(0),
     // Mnożnik światła świecącego pyłu na skałach (volumetrics.js, rgb kolumny).
     fogLit: uniform(1.5),
+    // Wzmocnienie opozycyjne regolitu (pole 3D nowej gry — metoda Worldsmith, docs/ZASLUGI.md): słońce × (1 + 0,35 ·
+    // exp(−(1 − cos fazy) · 30) · opposition); 0 = dawne światło (bit w bit).
+    opposition: uniform(0),
     // Uderzenia piorunów (storm.js): xyz punkt (scena), w siła (0 = pusty).
     strikes: uniformArray(Array.from({ length: 8 }, () => new THREE.Vector4()), 'vec4'),
     shapeAxis: uniformArray(Array.from({ length: SHAPE_COUNT }, (_, k) => {
@@ -215,7 +218,11 @@ export class RockNodeMaterial extends THREE.NodeMaterial {
       pxScale: uniform(1),
       camZ: uniform(0),
       minPx: uniform(0.6),
-      layerDim: uniform(backdrop ? 0.85 : 1)
+      layerDim: uniform(backdrop ? 0.85 : 1),
+      // Pole 3D (nowa gra, rockLayers.js `f.v3`): 1 — rozmiar na ekranie z głębi wzdłuż osi kamery (pxScale = ogniskowa),
+      // mgiełka z głębokości w polu (odległość ponad hazeNear — odległość oka od celu kamery); 0 — dawna droga.
+      view3D: uniform(0),
+      hazeNear: uniform(0)
     };
     this.V = {
       dir: varyingProperty('vec3', 'vRockDir'),
@@ -254,7 +261,11 @@ export class RockNodeMaterial extends THREE.NodeMaterial {
       const r = texture(bankA, octTexUv(dir, S.shapeSize)).depth(layer).level(aMip).x;
       // Rozmiar na ekranie: ortho → promień × zoom; persp → ogniskowa / odległość.
       const depth = iPos.z.negate().toVar();
-      const pxPerUnit = select(L.camZ.greaterThan(0.0), L.pxScale.div(max(L.camZ.add(depth), 1.0)), L.pxScale).toVar();
+      const pxOld = select(L.camZ.greaterThan(0.0), L.pxScale.div(max(L.camZ.add(depth), 1.0)), L.pxScale);
+      // Pole 3D: głębia środka skały wzdłuż osi kamery (modelViewMatrix w double — pozycje lokalne pola).
+      const viewDep = modelViewMatrix.mul(vec4(iPos.xyz, 1.0)).z.negate().toVar();
+      const on3D = L.view3D.greaterThan(0.5);
+      const pxPerUnit = select(on3D, L.pxScale.div(max(viewDep, 1.0)), pxOld).toVar();
       const radiusPx = iPos.w.mul(pxPerUnit).toVar();
       // Poniżej progu skała maleje do zera (bez wyskakiwania przy zoomie).
       const fadeScale = smoothstep(L.minPx, L.minPx.mul(2.0), radiusPx);
@@ -276,7 +287,7 @@ export class RockNodeMaterial extends THREE.NodeMaterial {
         V.rot.assign(q);
         V.stretchR.assign(vec4(iStretch.xyz, iPos.w));
         V.info.assign(vec4(float(layer), iShape.y, iShape.z, lod));
-        V.misc.assign(vec4(radiusPx, pxPerUnit, depth, iStretch.w));
+        V.misc.assign(vec4(radiusPx, pxPerUnit, select(on3D, max(viewDep.sub(L.hazeNear), 0.0), depth), iStretch.w));
         if (this.carve) {
           V.carve.assign(attribute('iCarve', 'vec4'));
           V.grid.assign(attribute('iGrid', 'vec4'));
@@ -349,6 +360,9 @@ export class RockNodeMaterial extends THREE.NodeMaterial {
       const Nv = this._surf.N;
       const fogLit = this._surf.diffAlbedo.mul(v.rgb).mul(S.fogLit).mul(clamp(Nv.z.mul(0.6).add(0.4), 0.0, 1.0));
       col.assign(col.add(fogLit).mul(v.a).add(v.rgb));
+      // Pole 3D: mgiełka pyłu z głębokości w polu (jak skały tła — barwa pyłu × słońce przy skale); dawna droga × 0.
+      const haze3 = clamp(this.V.misc.z.mul(S.hazePerUnit), 0.0, 0.92).mul(0.85).mul(this.L.view3D).toVar();
+      col.assign(mix(col, S.hazeColor.mul(mix(float(1.0), this.V.misc.w, S.sunOcc)), haze3));
     }
     return vec4(max(col, vec3(0.0)), 1.0);
   }
@@ -766,7 +780,7 @@ export class RockNodeMaterial extends THREE.NodeMaterial {
 
     return {
       N: Nv, V: Vv, mu, diffAlbedo, lunarK: S.lunar.mul(float(1.0).sub(metal)), wrap: S.wrap,
-      gloss, specK, specTint, sparkBase, sparkCol, sunVis, emissive,
+      gloss, specK, specTint, sparkBase, sparkCol, sunVis, emissive, opposition: S.opposition,
       // Słońce pola (surfaceLighting.start): kierunek w widoku i barwa × moc.
       sunDirView: Ls, sunColor: S.sunColor
     };

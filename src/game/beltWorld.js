@@ -29,7 +29,7 @@ import { GiantBuilder } from './asteroidGiantBuilder.js';
 import { AsteroidMining } from './asteroidMining.js';
 import { MiningRig } from './asteroidMiningRig.js';
 import { ShapeRadius } from './asteroidShapeRadius.js';
-import { beltPlayZ } from './beltPlayZ.js';
+import { beltPlayZOrVolume } from './beltVolume.js';
 
 export const BELT_WORLD_CONFIG = Object.freeze({
   // Przycięcie cache komórek pola gry na klatkę (platforma wydobywcza, radar, zapytania gry).
@@ -94,7 +94,8 @@ export class BeltWorld {
     this.time = 0;
     this.frameDt = 0;
     this.precomputed = false;
-    this.playZ = beltPlayZ;
+    // Wysokość skały pasma gry: pole 3D nowej gry (beltVolume.js — tryb ze `stanPasa`), w dywanie dawne `beltPlayZ`.
+    this.playZ = beltPlayZOrVolume;
     this.sunT = (x, y) => nightKnee(this.occlusion.transmittance(x, y));
     // Wydobycie — po zdarzeniu `attachShapeRadius` (mapy promienia banku kształtów z renderu).
     this.shapes = null;
