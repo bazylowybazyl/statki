@@ -73,6 +73,16 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   mechanika i wygląd dawnych tarcz (niewidoczne w spokoju, płytki w miejscu trafienia, pęknięcie powściągliwe, blokują
   tylko ostrzał) — ale pole otula całą bryłę okrętu, a nie leży czaszą nad płaskim obrysem.
 
+- 2026-12-14, DECYZJE PO LOCIE (skala, zasięgi, kierowanie ogniem, Słońce) — odpowiedzi na listę prowadzącej:
+  - skala układu (×1 / ×5 / ×10): „X10”;
+  - zasięg dział i rakiet: „X4 rakiety x3”;
+  - walka z wrogiem: „OK ALE brakuje mi automatycznego strzelania - mialem tak wczesniej ze tempesty bily samodzielnie
+    ja walilem z yamato. rakiety bym zrobil wlacz/wylacz w cele. trzymajac lewy crtl moglbym rpzejsc w tryb namierzania
+    celow (klikanie  cele lpm) jesli tak zrobie to 1,2 to bylyby switche. rakiety wywolywane kllikam rakiety = puszcza sie
+    salwa w targety. nei matargetow to we wrogow w pobliozu.”;
+  - pas asteroid (cienki / gruby): „potestuje powiem później”;
+  - Słońce: „nowe, sredni jest OK, slonce moglobyb bycx troszke mocniej pomaranczowe bo jest troche za biale.”
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -201,6 +211,7 @@ i skałami pasa, hale K-7; szyki i floty AI, myśliwce; mapa gwiezdna 3D; kampan
    poprawek z przeglądu): przełącznik `?orbity=5|10` w `src/gra/mapaUkladu.js` (orbity planet i pola pasa × N; rozmiary
    planet, ringów i Słońca bez zmian), prędkości hipercruise'u i warpa × N; bez parametru gra bit w bit. Wartość docelową
    wybiera użytkownik w locie.
+   — DECYZJA (2026-12-14, po locie): „X10”. Skala ×10 staje się domyślną; przeliczenie reszty pod nią — sesja kroku 2.
 
 Rozstrzygnięte przez sesję prowadzącą (bez pytania): § 4; gniazda Tempest 07–10 i Helios 15–16 w danych szkieletu stoją na
 pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do poprawy w eksporcie z Blendera przy kroku 3.
@@ -402,6 +413,20 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-14: DECYZJE PO LOCIE (§ 1) → trzy zlecenia do sesji z kontekstem (wszystkie na Opusie; z sesją tarcz biegną
+  cztery naraz). SKALA ×10 → sesja kroku 2: domyślna 10 (przełącznik zostaje do obejrzenia przeliczenia), przegląd „co
+  zakłada ×1” (progi scen i testów, czas ładowania pasa ~12 s, daleki plan, miejsca float32, widoczność planet z daleka).
+  ZASIĘGI ×4 / ×3 i KIEROWANIE OGNIEM → sesja kroku 3: domyślne nastaw (opcja rakiet ×3 dochodzi; liczby do tabeli
+  `src/data/weapons.js` dopiero przy balansie poszczególnych broni — rozstrzygnięcie prowadzącej), grupy dział AUTO / RĘKA
+  (1 — Tempesty, 2 — Yamato; domyślnie 1 AUTO, 2 RĘKA; LPM = grupy w ręce), automat w rdzeniu tą samą logiką co wieże NPC
+  (cele wskazane, bez nich wrogowie w zasięgu), tryb namierzania pod trzymanym lewym Ctrl (LPM dodaje / zdejmuje cel),
+  rakiety (3) = salwa od razu w cele wskazane, bez nich we wrogów w pobliżu. Odczytanie prowadzącej do potwierdzenia przez
+  użytkownika: „1, 2 to switche” = przełączniki AUTO / RĘKA grup; rakiety = salwa na naciśnięcie (nie stały automat).
+  PUŁAPKA Ctrl w przeglądarce: Ctrl + W zamyka kartę (W = ciąg), tego strona nie zatrzyma → ten sam tryb dodatkowo pod C,
+  ochrona przed zamknięciem na czas trzymania klawisza; w paczce Electrona problemu nie ma. BARWA SŁOŃCA → sesja Słońca:
+  nowe + średni blask zostają, przełącznik „Barwa Słońca” dzisiejsza / cieplejsza / pomarańczowa (domyślnie cieplejsza).
+  Sesja tarcz i sesja broni dotykają `src/okrety-szkielet/walka/` — uprzedzone o sobie; druga przy scalaniu dociąga `main`.
+  Pas (cienki / gruby) — użytkownik powie po testach; kolizje pasa czekają na jego słowo.
 - 2026-12-14: TARCZE W 3D → nowa sesja „Tarcze okrętów w 3D (nowa gra)” (`tarcze-3d`, Opus, własny worktree, gałąź
   z `main` `ae956488`). Zakres: stan tarczy i blokowanie ostrzału w czystym rdzeniu (`src/okrety-szkielet/tarcze/`, wpięcie
   w lot pocisków i rakiet), kształt = zamknięta powierzchnia wokół bryły okrętu (ta sama tablica dla rdzenia i obrazu),
