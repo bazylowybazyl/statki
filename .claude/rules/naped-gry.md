@@ -147,8 +147,15 @@ paths:
   pól ×10 — 5379 (×1 — 51). ŁADOWANIE (ekran startu): szczyty liczy RAZ pole gry (~2 s przy ×10), kopie pola (obraz,
   worker renderu) dostają położenia w operacji `peaks` (`adoptFamilyPeaks` — wynik bit w bit); cień pól: okno pasa
   głównego przy starcie (`precompute(…, { odlozOknaOd: 1 })`, ~5 s przy ×10), dalsze okna (Kuiper — 46% próbek) w TLE
-  z klatki (`klatkaSwiata` → `beltWorld.dokonczCien(BUDZET_CIENIA_MS = 1)`, ~3,5 s CPU w ~3400 klatkach; dane w miejscu
-  w sektorach dzielonych z obrazem — do końca Kuiper jasny, T = 1). Node ×10: 12 s → 7 s, przeglądarka: start świata 22,5 → 13,5 s (×1 — 8,6 s); części startu w
+  z klatki (`klatkaSwiata` → `beltWorld.dokonczCien(BUDZET_CIENIA_MS = 1, x, y gracza)`, 3,5–5,4 s CPU w 3400–4900
+  klatkach; dane w miejscu w sektorach dzielonych z obrazem, niegotowa kolumna — T = 1). KOLUMNY OD KĄTA GRACZA (następna
+  = najbliższa niegotowa kątem bieżącego miejsca, także po skoku): kolumna pod graczem po 12 klatkach, kadr ±100 tys. j.
+  po 24, ±2 mln j. po 97. Gotowa kolumna podnosi `occlusion.wersjaSwiatla`; obraz pasa (`AsteroidBelt._odswiezSwiatlo`,
+  co `SWIATLO_CO_KLATEK` = 12 klatek i na końcu) odświeża słońce wczytanych skał warstw, których prostokąt dotyka gotowych
+  kolumn (`RockLayer.odswiezSlonce` — `zmianySwiatla`), i mapę pola. Worker renderu (odłożony) tego nie widzi: bez
+  SharedArrayBuffer sektory idą kopią — z workerem po `dokonczCien` → true wysłać `beltOcc` jeszcze raz (notatki
+  `AGENT:` w `renderWorkerHost.js` i `render.worker.js`). `createBeltWorld` — singleton z kluczem skali (inna skala =
+  nowy świat). Node ×10: 12 s → 7 s, przeglądarka: start świata 22,5 → 13,5 s (×1 — 8,6 s); części startu w
   `stats().czasy.swiat` (planety, ring, pas: szczyty, obraz, cień, GPU, bryły ringu). Dalsza droga (worker cienia
   pól, szczyty leniwie) — `docs/nowa-gra/SKALA-x10-2026-12-14.md`.
 - Sprawdzenie: `node --test tests/napedGry.test.mjs tests/pasStartSkali.test.mjs` (mapa × N, czas Ziemia → Mars ×5 / ×10
