@@ -488,6 +488,7 @@ async function scenaSwiatla(sc) {
     const P = '31-kadlub';
     const zoomBlisko = (0.6 * W / 1600).toFixed(3);
     const kadry = async (nazwa, ustawKamere) => {
+      if (args.swTylkoKoszt) return;
       for (const k of ['dawny', 'nowy']) {
         await wyglad(k);
         await ustawKamere();
@@ -521,27 +522,32 @@ async function scenaSwiatla(sc) {
     await kadry('pustka-zablokowana', () => json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 2600).toFixed(4)} })`));
     // seria: powolny obrót kamery (3° na klatkę) — wędrówka odblasku po płytach (nowy wygląd)
     await wyglad('nowy');
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < (args.swTylkoKoszt ? 0 : 8); i++) {
       await json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azS + 160).toFixed(2)} + ${i * 3}, kat: 66, zoom: ${zoomBlisko}, przes: [0, 0, 0] })`); await klatki(8);
       await zrzut(`${P}-seria-${i}`);
     }
     // KOSZT GPU (opcjonalnie): ten sam kadr, okręt na pół kadru, warianty przeplatane
     if (args.swKoszt) {
       await json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azS + 180).toFixed(2)}, kat: 62, zoom: ${(0.9 * W / 1600).toFixed(3)}, przes: [0, 0, 0] })`); await klatki(20);
-      const warianty = { dawny: { kadlub: 'dawny', cien: 'wlaczony', nastawy: { poswiata: 1 } }, nowy: { kadlub: 'nowy', cien: 'wlaczony', nastawy: { poswiata: 1 } },
-        nowyBezCienia: { kadlub: 'nowy', cien: 'wylaczony', nastawy: { poswiata: 1 } }, nowyBezPoswiaty: { kadlub: 'nowy', cien: 'wlaczony', nastawy: { poswiata: 0 } } };
+      const P8 = { poswiata: 8 };
+      const warianty = { dawny: { kadlub: 'dawny', cien: 'wlaczony', nastawy: P8, plyty: { fazaSila: 1 } }, nowy: { kadlub: 'nowy', cien: 'wlaczony', nastawy: P8, plyty: { fazaSila: 1 } },
+        nowyBezCienia: { kadlub: 'nowy', cien: 'wylaczony', nastawy: P8, plyty: { fazaSila: 1 } }, nowyBezPoswiaty: { kadlub: 'nowy', cien: 'wlaczony', nastawy: { poswiata: 0 }, plyty: { fazaSila: 1 } },
+        nowyBezFazy: { kadlub: 'nowy', cien: 'wlaczony', nastawy: P8, plyty: { fazaSila: 0 } } };
       const pr = Object.fromEntries(Object.keys(warianty).map((k) => [k, []]));
-      for (let r = 0; r < (Number(args.swRundy) || 6); r++) {
+      // przeplatane: każda runda — wszystkie warianty po kolei, po 3 odczyty `gpuFrameMs` (nowe próbki zegara) na wariant
+      for (let r = 0; r < (Number(args.swRundy) || 10); r++) {
         for (const [k, w] of Object.entries(warianty)) {
-          await json(`${SW}.ustaw(${JSON.stringify(w)})`); await czekaj(700);
-          const t0 = (await json(`${HAK}.stats()`)).klatka.gpuMs;
-          await czekaj(600);
-          pr[k].push((await json(`${HAK}.stats()`)).klatka.gpuMs, t0);
+          await json(`${SW}.ustaw(${JSON.stringify(w)})`); await czekaj(500);
+          // tylko NOWE próbki zegara GPU (licznik `gpuFrameSamples`) — stała wartość przy braku nowej próbki to nie pomiar
+          const nowe = await json(`(async () => { const C = ${HAK}.wnetrze.Core3D, out = []; let n0 = C.gpuFrameSamples | 0; const t0 = performance.now();
+            while (out.length < 4 && performance.now() - t0 < 8000) { await ${HAK}.runFrames(2); const n = C.gpuFrameSamples | 0; if (n !== n0) { n0 = n; out.push(Number(C.gpuFrameMs)); } }
+            return out; })()`, 20000);
+          pr[k].push(...nowe);
         }
       }
-      await json(`${SW}.ustaw({ kadlub: 'nowy', cien: 'wlaczony', nastawy: { poswiata: 1 } })`);
-      const med = (a) => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? +b[Math.floor(b.length / 2)].toFixed(3) : null; };
-      wyn.kosztGpu = Object.fromEntries(Object.entries(pr).map(([k, a]) => [k, { mediana: med(a), probki: a.length }]));
+      await json(`${SW}.ustaw({ kadlub: 'nowy', cien: 'wlaczony', nastawy: { poswiata: 8 }, plyty: { fazaSila: 1 } })`);
+      const kw = (a, f) => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? +b[Math.min(b.length - 1, Math.floor(b.length * f))].toFixed(3) : null; };
+      wyn.kosztGpu = Object.fromEntries(Object.entries(pr).map(([k, a]) => [k, { q1: kw(a, 0.25), mediana: kw(a, 0.5), q3: kw(a, 0.75), probki: a.length }]));
       console.log(`koszt GPU (mediana ms): ${JSON.stringify(wyn.kosztGpu)}`);
     }
     await json(`${HAK}.ustaw({ pauza: false })`);

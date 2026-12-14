@@ -265,19 +265,39 @@ paths:
 - ŚWIATŁO KADŁUBA (płyty, wieże, bryły belek — `src/3d/okretySzkielet/swiatloKadluba.js`): hak modelu światła
   `zastosujSwiatloKadluba` (zmienne w `setupLightingModel` — pułapka 39): Słońce gry × widoczność z barwą × `klucz`,
   światło pośrednie (AmbientLight sceny × `otoczenie`, mapa otoczenia, POŚWIATA PLANETY) × mix(`umbra` 0, 1, luminancja) —
-  w umbrze czerń, emisja (okna, lampy, żar) zostaje; światła siatki (`isGridLightsNode`) nietknięte — droga świateł
-  własnych w głębokim cieniu (następny etap: `enableGridLights` na materiale płyt + bramka jak `gridGateNode`); fiolet
+  w umbrze czerń, emisja (okna, lampy, żar) zostaje; światła siatki (`isGridLightsNode`) — światła własne (niżej); fiolet
   i punkt rdzenia Core3D × `inne` (0). POŚWIATA PLANETY: ciało o największym rozmiarze kątowym z oka, barwa albedo
   (`src/data/swiatloCial.js`) × światło Słońca × (R / d)² × faza Lamberta × `poswiata`, rozproszone z zawinięciem + połysk
-  modelu klasy. Nastawy = uniformy grupy renderu `SWIATLO_KADLUBA` (`ustawSwiatloKadluba`, hak `__gra.swiatlo.ustaw({ nastawy })`).
+  modelu klasy, × 8 (fizycznie ~3% Słońca przy 2 R — niewidoczne). Nastawy = uniformy grupy renderu `SWIATLO_KADLUBA` (`ustawSwiatloKadluba`, hak `__gra.swiatlo.ustaw({ nastawy })`).
   NOWY / DAWNY WYGLĄD: mapa otoczenia jest w kluczu programu, więc płyty i wieże mają po DWA materiały na jednym grafie
   (dawny — niebo studyjne dema `teksturaOtoczenia`, nowy — „kosmos” `teksturaOtoczeniaKosmos`: prawie czarne niebo, łuna
   Słońca na 49°), oba w rozgrzewce (wpisy „drugi wygląd kadłuba”), przełącznik podmienia materiał siatek
   (`SwiatOkretow3D.ustawWyglad`, słuchacze `naZmianeWygladu` — wieże) i uniform `nowy` (przy 0 mnożniki → 1).
   ZRÓŻNICOWANIE PŁYT (nowy): hasz numeru obiektu — chropowatość × 0,7–1,25, jasność × 0,9–1,08, odchylenie normalnej ≤ ~1°,
   faktura chropowatości i brud z szumu w pozycji spoczynkowej; chropowatość GLB × `PLYTY_WYGLAD.chrop` 0,8.
-  PRZEŁĄCZNIKI W GRZE (F2, na żywo — `src/gra/swiatlo/`): „Cień planet” (włączony / wyłączony), „Kadłub” (nowy / dawny wygląd).
-  Narzędzia: `gra-zrzuty.mjs --sceny cienPlanety,kadlub [--swKoszt 1] [--query orbity=10]`; test `tests/cienCial.test.mjs`;
+  FAZA KRAWĘDZI (nowy; `fazaKrawedzi.js` + `partia.js`): przy budowie geometrii modelu każdy narożnik dostaje vec4 float16
+  `faza` — odległość od prostej każdej TWARDEJ WYPUKŁEJ krawędzi trójkąta (sąsiad po pozycji z normalną odchyloną > 28°
+  i ugięty od ściany albo brak sąsiada — brzeg płyty; wklęsłe i gładkie: `FAZA_DUZO`); geometria płyt jest przez to BEZ
+  indeksu (narożniki niewspólne; Atlas ~264 tys. narożników, Bellator i Iron Skull ~1,5 mln, ~0,2–1,6 s CPU na model
+  przy budowie). Fragment (`normalNode`): gradient powierzchniowy odległości z pochodnych liczonych na początku (pułapki
+  15, 29) → normalna skręcona ku krawędzi w pasie szerokości max(`faza` j., `fazaPx` px) ≤ `fazaMax` j., węższy niż
+  ~1 px gaśnie; na pasie przetarcie lakieru (gładszy, jaśniejszy). Atrybut jest w grafie — KAŻDA geometria płyt go ma.
+  ŚWIATŁA WŁASNE (`swiatlaWlasne.js`): lampy z obiektów emisyjnych modelu (`lampyModelu`: `lampaBiala`, `okno`,
+  `lampaCzerwona`, `lampaZielona` — środek, normalna, rozmiar w pozycji spoczynkowej, raz na model, 48 najmocniejszych),
+  krok `Core3D.fx` „światła własne okrętów” dokłada do siatki świateł lampy okrętów w cieniu (lustro CPU widoczności
+  < `prog` 0,5; gracz pierwszy, potem najbliżsi celu kamery, `okretow` 8 × `lampNaOkret` 24) z pozą płyty tej klatki;
+  lampa na płycie w locie / rozbitej gaśnie; zasięg = 4 × rozmiar lampy, ≥ 18 j., ≤ 0,08 długości kadłuba. Płyty i wieże
+  mają `gridLights` z bramką `gridLightsGate` = zmienna przypisana w modelu światła (luminancja widoczności < `swiatlaProg`
+  0,45) — w słońcu pętla nie biegnie, obraz bez zmian; jasność × (1 − smoothstep(0,2; 0,45; luminancja)) — bez skoku na
+  progu. Bryły belek (MeshBasic) świateł siatki nie czytają.
+  KIERUNEK ŚWIATŁA (`src/3d/slonce/kierunekSwiatla.js`): światło kierunkowe z mapą cienia (`DirectSun`), kierunek belek
+  (`start.js`) i obrót łuny mapy otoczenia w pionie biorą elewację z przełącznika „Światło Słońca” (49° jak dawniej / 30° /
+  0° — prawdziwy kierunek w płaszczyźnie); cień ciał zawsze z prawdziwego kierunku.
+  PRZEŁĄCZNIKI W GRZE (F2, na żywo — `src/gra/swiatlo/`): „Cień planet” (włączony / wyłączony), „Kadłub” (nowy / dawny
+  wygląd), „Światło Słońca” (z góry 49° / niżej 30° / prawdziwy kierunek; domyślnie 49° — decyzja użytkownika).
+  Narzędzia: `gra-zrzuty.mjs --sceny cienPlanety,kadlub,swiatlaWlasne,faza,kierunekSlonca,poswiata [--swKoszt 1
+  --swTylkoKoszt 1 --swRundy N] [--query orbity=10]`; hak `__gra.swiatlo.ustaw({ cien, kadlub, kierunek, nastawy, plyty,
+  swiatlaWlasne })`; test `tests/cienCial.test.mjs`;
   liczby i A/B — `docs/nowa-gra/CIEN-planet-i-swiatlo-kadluba-2026-12-14.md`.
 - DUŻE LICZBY TYLKO NA CPU: wszystko z `src/3d/okretySzkielet` wisi w JEDNEJ grupie z `position` = początek fizyki
   w scenie (5–10 mln j.); dzieci (ramy okrętów, dysze, iskry) w układzie fizyki. Bufory float32 przy okręcie mają
