@@ -158,11 +158,13 @@ test('Core3D: mapa cienia i łapacz pomijane bez rzucających (obraz bez zmian: 
 
 test('Core3D: puste passy planet/halo/ring-planet/tarcz są pomijane', () => {
   assert.match(core3d, /if \(!this\._scenePassHasContent\(pass, layerActivity\)\) continue;/);
-  assert.match(core3d, /layerActivity\.halo !== false && this\.planetHaloTarget/);
+  // (jeden świat — nowa gra: bez pre-passa halo i quada; atmosferę rysuje powłoka planety, src/3d/atmosferaPlanet.js)
+  assert.match(core3d, /layerActivity\.halo !== false && this\.jedenSwiat !== true && this\.planetHaloTarget/);
+  assert.match(core3d, /if \(pass === this\.planetHaloPass\) return activity\.halo !== false && this\.jedenSwiat !== true;/);
   // Właściciele flag: planety (culling) i tarcze.
   const planets = readSource(new URL('../src/3d/planet3d.assets.js', import.meta.url));
   assert.match(planets, /Core3D\.beginPlanetLayerFrame\(\)/);
-  assert.match(planets, /markPlanetLayersActive\(anchoredToRing, true\)/);
+  assert.match(planets, /markPlanetLayersActive\(anchoredToRing, !jedenSwiatOn\(\)\)/);
   // Tarcze (pula slotów z dema WebGPU): pass tylko, gdy któryś slot ma tarczę z płytkami.
   assert.match(shield3d, /Core3D\.setShieldLayerActive\(anyAlive\)/);
 });

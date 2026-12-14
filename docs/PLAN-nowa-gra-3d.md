@@ -178,7 +178,10 @@ i skałami pasa, hale K-7; szyki i floty AI, myśliwce; mapa gwiezdna 3D; kampan
 5. (2026-12-14) Brak głębi między planetami (zrzut: Mars „od razu za Ziemią”) — zrobić podgląd pod przełącznikiem w adresie:
    orbity rozsunięte ×5 i ×10 z prędkościami hipercruise'u i warpa pomnożonymi tak samo (czas podróży bez zmian), planety
    i ringi w dzisiejszym rozmiarze? Rekomendacja: tak, po scaleniu kroku 2; nachylenia orbit jako druga próba, jeśli samo
-   rozsunięcie nie wystarczy. — odpowiedź: (czeka).
+   rozsunięcie nie wystarczy. — odpowiedź (2026-12-14): „Tak, zrób podgląd”. Zlecone sesji kroku 2 (po rundzie
+   poprawek z przeglądu): przełącznik `?orbity=5|10` w `src/gra/mapaUkladu.js` (orbity planet i pola pasa × N; rozmiary
+   planet, ringów i Słońca bez zmian), prędkości hipercruise'u i warpa × N; bez parametru gra bit w bit. Wartość docelową
+   wybiera użytkownik w locie.
 
 Rozstrzygnięte przez sesję prowadzącą (bez pytania): § 4; gniazda Tempest 07–10 i Helios 15–16 w danych szkieletu stoją na
 pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do poprawy w eksporcie z Blendera przy kroku 3.
@@ -284,6 +287,34 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   jej, co w tych plikach doszło po `e4f99609`, i dać znać o wejściu kroku 2 do `main`. Lejek do `main` i wpięcie w
   `src/gra/naped/obrazSkoku.js` — dopiero po ocenie użytkownika. Krok 2 dostał doprecyzowanie: ścieżek kamery ortho
   w tych trzech plikach nie usuwać (dema), warianty ortho znikają tylko z kodu gry.
+- 2026-12-14: W `main` — dane szkieletu rzadkiego (`4c4974af`, sesja danych: 0 belek poza poszyciem w czterech okrętach;
+  dawne liczby przebić były w części błędem miary, prawdziwe przebicia ukrywała bryła generatora), NIEBO NIERUCHOME
+  (`34f25d0c`; po 4 s lotu z dopalaczem gwiazdy 0 px zamiast 72 px; płaskie warstwy gwiazd, zasłona pasa i błyski burzy
+  wyłączone w jednym świecie; A/B `?nieboRuch=1`) i ATMOSFERA PLANET jako bryła (`08d8038b`; tylko kamera perspektywy,
+  koszt GPU w granicach szumu). Pełny zestaw na scalonym drzewie: 5733 testy, 10 czerwonych — same znane. `/gra.html` na
+  5173: gotowa, 0 błędów, 0 pipeline'ów synchronicznych.
+- 2026-12-14: KOLEJNOŚĆ SCALANIA DALEJ: krok 2 → krok 3 → krok 4 (ostatni, bo spina dane napędu i walki w kokpicie).
+  Przegląd kroku 4 (agent na Opusie): blokada — encje interfejsu po numerze okrętu na liście zamiast po id (namiar zostaje
+  na „duchu” po usunięciu okrętu w biegu); do tego adaptery stanu kroków 2 i 3. Rozstrzygnięcia sesji prowadzącej: F5
+  zostaje przeładowaniem strony (taran pokazowy → F4; układ deweloperski F4 / F6 / F7 / F8 / F9 / F10); skan i namiar
+  liczone na stronie przyjęte do kroku 5 z warunkiem przeniesienia do rdzenia, zanim sięgnie po nie AI albo broń.
+  Krok 3 po rundzie poprawek (cienie płyt w passie cienia, reset, Iron Skull bez zastępczych wież, pule efektów na
+  prawdziwej wysokości, `SimClock.advance` w powłoce) — gotowy do scalenia po kroku 2.
+- 2026-12-14: KROK 2 W `main` (`c1766edc`; gałąź w stanie `58893053`): lot od planety do planety — panel celów podróży
+  (N / B wybór, Enter TRAVEL TO), hipercruise (O), warp (CapsLock / 9), automat napędu w rdzeniu, kilwater w perspektywie.
+  Niezależny przegląd (agent na Opusie): twardych blokad brak; runda poprawek zlecona sesji kroku 2 jako drugie scalenie
+  (przestrzelenie punktu wyjścia przy 404 tys. j/s, ponowne planowanie trasy po zatrzymaniu, CapsLock w TRAVEL TO kończy
+  całą podróż, stare ślady styku w trybie „ducha”, pełne wysyłki iskier i płyt w skoku, spójny `t.cam` po kadrze skoku,
+  gałęzie `WarpNurt` „jak z góry” wyłączone w perspektywie). Pełny zestaw na scalonym drzewie: 5746 testów, 10 czerwonych —
+  same znane; narzędzie zrzutów (start, kamera, niebo, lot): 0 błędów, 0 pipeline'ów synchronicznych, Ziemia → Mars 59,9 s.
+  Przy scalaniu: `body.bez-hud` chowa też `#naped-panel` (psuł pomiar nieba). Krok 3 nie scalił się po kroku 2 (5 konfliktów
+  w `scena.js`, `migawka.js`, `fizyka.worker.js`, `obrazOkretow.js`, regule) — sesja kroku 3 dociąga `main` sama;
+  rozstrzygnięcie: w skoku i ładowaniu skoku wieże gracza nie strzelają. Sesja lejka warpa dostała listę zmian w trzech
+  wspólnych plikach.
+- DO ZLECENIA po scaleniu kroku 2 (z raportów i zrzutów): pas asteroid w perspektywie wygląda jak dywan (skały tuż pod
+  płaszczyzną — pozostałość po 2D) → rozrzut w grubą warstwę wokół z = 0; hipercruise w 3D słabo pokazuje prędkość
+  (po zatrzymaniu nieba zostają żar dysz i oddalenie kamery); tafla kilwatera leży na z = 0 także pod okrętem lecącym
+  wyżej; mgła atmosfery z powietrza za okrętem (opcja c z raportu atmosfery: mgła w materiałach okrętów).
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 

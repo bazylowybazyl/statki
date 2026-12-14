@@ -17,6 +17,9 @@ paths:
   - "dema/planety-slup.js"
   - "scripts/webgpu/slup-demo.mjs"
   - "tests/earthBitePlant.test.mjs"
+  - "src/3d/atmosferaPlanet*.js"
+  - "src/data/atmosferyPlanet.js"
+  - "tests/atmosferaPlanet.test.mjs"
 ---
 
 # Planety, słońce, księżyce i małe ciała; generator map planet
@@ -122,7 +125,53 @@ paths:
 
 - Planety są częścią wizualnej warstwy 3D, gameplay nadal jest liczony w 2D.
 
-- Halo (poświata limbu) Ziemi i Marsa: `createRingAtmosphere` w `planet3d.assets.js` — płaski dysk w passie ortho z modelem atmosfery z tła menu (cięciwa przez powłokę R + H, gęstość e^(−h/Hs)), gaśnie do zera na brzegu powłoki. Nie wracaj do powłoki-kuli z maską Fresnela: przy 1,21 R dawała kropkowany łuk, przy 1,034 R ~1% jasności (halo znikało).
+- ATMOSFERA W TRYBIE JEDNEGO ŚWIATA (nowa gra `gra.html`, `Core3D.jedenSwiat`; decyzja użytkownika 2026-12-13: „efekt halo
+  był robiony na starą 2D grę — tło atmosfery planety jest znacznie lepsze w dema/planeta-seamless.html oraz
+  dema/planeta-zblizenie.html”): każda planeta z wpisem w `ATMOSFERY_PLANET` (`src/data/atmosferyPlanet.js` — Ziemia,
+  Mars, Wenus, Jowisz, Saturn, Uran, Neptun; Merkury bez) ma BRYŁĘ atmosfery — powłokę-kulę z rozpraszaniem pojedynczym
+  z dema `planeta-zblizenie` (`AtmosferaPlanety`, `src/3d/atmosferaPlanet.js` + `.tsl.js`; rozpraszanie
+  `atmosphereScatter` importowane z `src/3d/planetGen/planetGenShell.tsl.js` — WGSL dema bajt w bajt jak przed
+  wydzieleniem). Model seamless (niebo i niebieski brzeg liczone w ekranie z kamery przy gruncie) nie przenosi się na
+  planetę widzianą z kosmosu ze wspólną głębią — nie jest użyty. Dawna poświata w tym trybie NIE istnieje: bez dysku
+  limbu (`createRingAtmosphere`), bez powłoki halo planet (`this.atmosphere = null`), pre-pass halo i quad `planetHaloPass`
+  pominięte w Core3D (`jedenSwiat !== true` — także w wolnej kamerze); poświaty księżyców i małych ciał (warstwa 5) przez
+  to nie rysują się. Bez flagi (dema, `warp-ped`, `warp-kilwater-gemini`) — obraz jak dotąd.
+  - Powłoka (1 + `grubosc`) R, gęstość e^(−h / `hs`), 10 próbek po cięciwie, droga słońca z funkcji Chapmana z gałęzią za
+    terminatorem, cień planety — barwa limbu, mgiełka nad tarczą i czerwień terminatora z jednego wzoru. Liczby Ziemi =
+    `atmosphereUniforms` dema dla planety terrańskiej z wodą (0,07 R, Hs 0,012 R). Mgiełka grafu powierzchni przy
+    powłoce z zewnątrz ×0,6 (`ATM_HAZE_Z_POWLOKA` — jak `HAZE_WITH_SHELL` dema; pełna barwa + powłoka = podwójna
+    mgiełka), przy siatce od środka ×1 (`AtmosferaPlanety` przełącza `uHazeColor` planety — opcja `mgielka`).
+  - Grubość atmosfery w rozgrywce (`atmosferaPlanety` w `src/gra/cialaNiebieskie.js` — wlot w kulę, zakres głębi kadru)
+    = powłoka obrazu: R · `grubosc` (Ziemia 2646 j., Mars 1800, Jowisz 3360). Zmiana grubości = jedna liczba w danych.
+  - WARSTWA 0 (pass gry), przezroczysta, addytywna (One, One), test głębi bez zapisu, `renderOrder` 40 — rysuje się PO
+    nieprzezroczystych passa gry na wspólnej głębi passów świata: okręt przed planetą zasłania powłokę za sobą (bez
+    poświaty na kadłubie), okręt i ring za limbem dostają mgiełkę tylko tam, gdzie promień idzie przez powietrze.
+    DŁUG (MGŁA ZA OKRĘTEM): całka po całej cięciwie powłoki, także za okrętem stojącym w powietrzu (okręt w atmosferze
+    przy limbie dostaje mgiełkę grubszą niż ta przed nim) — przycięcie całki do głębi sceny wymaga odczytu głębi w passie
+    gry, a w three r183 `viewportDepthTexture` kopiuje głębię celu MSAA (4 próbki) do tekstury 1 próbki (błąd walidacji
+    WebGPU) i przerywa pass; koszt i droga — `docs/nowa-gra/ATMOSFERA-planet-2026-12-13.md` § 6. Rzeczy z passów po
+    passie gry (tarcze, FG) mgiełki nie dostają.
+  - JEDNA KAMERA (perspektywa Core3D `free3d`, poza zablokowana jak rzut izometryczny i wolna — decyzja użytkownika
+    2026-12-13, reguła `gra-3d`): powłoka liczy promień tylko z kamery perspektywy (kamera ortho — inne strony — powłoki
+    chowa). PROMIEŃ (to, czego demo nie ma): z pozycji kamery, start w punkcie powłoki (pozycja kamery 80 R dalej gubiła
+    we float32 cięciwę przy limbie); kamera WEWNĄTRZ powłoki albo bliżej niż `ZAPAS_NEAR` (2) × near kamery gry (near =
+    10% odległości oka od celu — `zakresPerspektywy`; przód powłoki przy kamerze byłby przecięty: dziura w atmosferze) —
+    druga siatka od środka (BackSide, `uShCam.w = 1`), start w kamerze. Jej tył leży za kulą planety — mgiełkę nad gruntem
+    daje wtedy graf powierzchni w pełnej barwie. Kamera i słońce w układzie siatki liczone na CPU w double: kamera w haku
+    passa gry (`addPassHook('ortho')` — kamera TEGO passa, `ustawKameryAtmosfer`), słońce w `DirectPlanet.update` (i z
+    obrotem przelotu w soczewce warpa). Grupa planety bez obrotu — układ siatki = świat × 1/R.
+  - Graf raz (`grafAtmosferyPlanety`), dwa lekkie materiały na planetę (przód, od środka) na wspólnym obiekcie `uniforms`;
+    rozgrzewka `atmosfery planet (jeden świat)` (obie siatki, kamera perspektywy).
+  - Narzędzia: `node scripts/webgpu/gra-zrzuty.mjs --sceny atmosfera [--rozm 5120x1440]` (Ziemia z daleka, limb dnia,
+    terminator na limbie i na tarczy, okręt na tle tarczy i za limbem, kamera w atmosferze — poza zablokowana i z boku
+    (wolna); czas GPU klatki z powłoką i bez na tej samej stronie), A/B w stronie: `(await import('/src/3d/atmosferaPlanet.js'))
+    .ATMOSFERA_TUNE.wlaczona = false`; testy `node --test tests/atmosferaPlanet.test.mjs`. Pomiary i ocena obok dem:
+    `docs/nowa-gra/ATMOSFERA-planet-2026-12-13.md`.
+  - NIE zrobione: planety generatora (`_attachGen` — inne układy) mają w tym trybie dawną powłokę halo na warstwie 5,
+    która się nie rysuje; ring „Halo” nie rzuca cienia na powłokę; atmosfera nie przyciemnia (ekstynkcja) tego, co jest
+    za nią — tylko dokłada światło.
+
+- Halo (poświata limbu) Ziemi i Marsa (tryb bez jednego świata — dema): `createRingAtmosphere` w `planet3d.assets.js` — płaski dysk w passie ortho z modelem atmosfery z tła menu (cięciwa przez powłokę R + H, gęstość e^(−h/Hs)), gaśnie do zera na brzegu powłoki. Nie wracaj do powłoki-kuli z maską Fresnela: przy 1,21 R dawała kropkowany łuk, przy 1,034 R ~1% jasności (halo znikało).
 
 - Noc i pas zachodu (2026-10-06, decyzja użytkownika po A/B: noc czarna i NIEprzezroczysta, „prawdziwy ładny pas zachodu”): powierzchnia bez światła otoczenia i szerokiego terminatora (dawne `uAmbient` / `uSunWrap` / `sunsetTint` powierzchni usunięte — dawały szaroniebieską noc Marsa i Jowisza i gruby czerwony pas Ziemi), nocą tylko miasta z mapy nocy (ląd w świetle księżyca odcięty progiem). Pas zachodu z przepuszczalności atmosfery (`SUNSET`, `sunTransmittance`, `sunsetGlow` w `planet3d.assets.tsl.js`): masa powietrza z wysokości słońca, współczynniki = `uHazeBeta × uHazeStrength` planety (Ziemia: złoto → pomarańcz → czerwień, Mars lekko błękitnieje), łuna powietrza tuż za terminatorem gruntu, chmury dłużej oświetlone i barwione tym samym światłem; planety bez mgiełki — zwykły terminator. Nie wracaj do doklejonego pasa barwy ani do przezroczystej nocy (w A/B mgławica przez planetę = hologram). Zrzuty w grze: `node scripts/webgpu/planety-noc-gra.mjs [--tag x --obok A,B]`.
 

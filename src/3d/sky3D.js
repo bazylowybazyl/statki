@@ -20,7 +20,8 @@ import {
 } from 'three/tsl';
 import {
   SKY_SCROLL, createSkyScroll, createSkyTrack, skyTrackStep, skyScrollMove, stepSkyScroll, stepSkyFineGain, skyFocalPx,
-  skyViewMatrix, skyWorldMatrix, mat3AngleBetween, skyTempoFrom, skyTempoTune, skyMidDriveMul, skyStarStreakPx
+  skyViewMatrix, skyWorldMatrix, mat3AngleBetween, skyTempoFrom, skyTempoTune, skyMidDriveMul, skyStarStreakPx,
+  skyFixedWorldMatrix
 } from './skyScroll.js';
 import { WARP_STARS } from './warp/stars.js';
 import {
@@ -228,12 +229,20 @@ export const SkySphere = {
   streakPx2: 0,
   /** Licznik klatek nieba (update) — StarSystem bierze drogę nieba (scroll.driveX / dispX) tylko z nowej klatki. */
   updates: 0,
+  // niebo nieruchome jednego świata (_updateFixed): stała macierz świat → niebo i stan z orientacją startową (widok)
+  fixedWorldM: null,
+  ruchAB: false,
+  fixedScroll: null,
 
   /** Raz, przy NebulaSystem.init: tryb z adresu; w trybie sfery — tekstura, materiały, siatki, wpisy rozgrzewki. */
   init(core, search) {
     if (this.core) return this;
     this.core = core;
-    this.mode = skySphereModeFrom(search);
+    // jeden świat (nowa gra): zawsze sfera — dawna płaszczyzna `?niebo=plaska` jedzie paralaksą z kamery (udawana
+    // nieskończoność); flaga jest ustawiona przed initPlanets3D (src/gra/start.js)
+    this.mode = core.jedenSwiat === true ? 'sfera' : skySphereModeFrom(search);
+    // A/B pomiaru (`?nieboRuch=1`): w jednym świecie dawny obrót nieba z drogi statku (narzędzie gra-zrzuty, scena niebo)
+    this.ruchAB = /[?&]nieboRuch=1(?:&|$)/.test(String(search || ''));
     this.active = this.mode === 'sfera';
     this.applyTempo(search);
     if (!this.active) return this;
@@ -331,6 +340,7 @@ export const SkySphere = {
     const pxScale = core.pxScale || 1;
     const bufH = Number(core.composerTarget?.height) || ((core._viewCssH ? core._viewCssH() : 1080) * pxScale);
     const f = skyFocalPx(bufH);
+    if (core.jedenSwiat === true && !this.ruchAB) { this._updateFixed(cam, f); return; }
     const zoom = core.viewZoom(cam);
     const s = this.scroll;
     // droga: statek gracza i okręt prowadzony przez kamerę (fregata zwiadu) — każdy ze swoim tropicielem i cięciem,
@@ -378,6 +388,38 @@ export const SkySphere = {
       this.cam2 = null;
       s2.track.has = false;
     }
+  },
+
+  /**
+   * NIEBO NIERUCHOME — jeden świat 3D (nowa gra, `Core3D.jedenSwiat`; uwaga użytkownika 2026-12-14 „ruszający się
+   * skybox — to pozostałość po 2D / izometrycznej wersji”, skyScroll.js § „niebo nieruchome”): macierz świat → niebo
+   * stała (orientacja startowa SKY_START — kadr startu jak dotąd), obraz zależy tylko od orientacji kamery (sfera Sky3D
+   * w oku kamery perspektywy; kamera z góry — tylko obrót kadru). Bez tropiciela drogi i prawa tempa: tempo 0, droga
+   * nieba 0 (warstwa mid GameStars nie dostaje drogi), smuga jasnych gwiazd 0, udział drobnych gwiazd pełny. Bez flagi —
+   * dawna ścieżka bit w bit (update wyżej).
+   */
+  _updateFixed(cam, f) {
+    const U = this.U;
+    if (!this.fixedWorldM) this.fixedWorldM = skyFixedWorldMatrix(new Float64Array(9));
+    if (!this.fixedScroll) this.fixedScroll = createSkyScroll();
+    const s = this.scroll;
+    s.track.has = false; this.leadTrack.has = false; this.leadW = 0;
+    s.vDrive = 0; s.driveX = 0; s.driveY = 0; s.dispX = 0; s.dispY = 0;
+    s.speedPx = 0; s.speedCss = 0; s.omega = 0; s.pxFrame = 0; s.fine = 1;
+    this.updates++;
+    this.speedCss = 0;
+    this.streakPx = 0;
+    U.focal.value = f;
+    skyViewMatrix(this.fixedScroll, cameraRoll(cam), this.viewM);
+    this.frameAngle = this.hasPrevView ? mat3AngleBetween(this.viewM, this.prevViewM) : 0;
+    this.prevViewM.set(this.viewM);
+    this.hasPrevView = true;
+    this._applyView(this.viewM, 1, 0);
+    const wm = this.fixedWorldM;
+    U.worldMat.value.set(wm[0], wm[1], wm[2], wm[3], wm[4], wm[5], wm[6], wm[7], wm[8]);
+    this.split = false;
+    this.cam2 = null;
+    this.scroll2.track.has = false;
   },
 
   /**
