@@ -116,8 +116,8 @@ paths:
   domyslna, tryb: 'naZywo', przyZmianie: zastosuj }))`. Przełącznik potrzebny PRZED startem modułów (budowa świata) —
   definicja przy swoim kodzie (np. `PRZELACZNIK_SKALI_UKLADU` w `mapaUkladu.js`), rejestracja w `start.js` (małą zmianą).
   Panel jest ostatni w `MODULY_GRY` — widzi przełączniki zarejestrowane przez moduły przed nim.
-- PRZEŁĄCZNIKI DZIŚ: „Zasięg dział” ×1 / ×2 / ×3 / ×4, „Zasięg rakiet” ×1 / ×1,5 / ×2, „Prędkość pocisków” rośnie z
-  zasięgiem / stała (`zasiegDzial`, `zasiegRakiet`, `predkoscPociskow`, `naZywo` — moduł walki, reguła `walka-3d`, § „Zasięgi
+- PRZEŁĄCZNIKI DZIŚ: „Zasięg dział” ×1 / ×2 / ×3 / ×4 (domyślnie ×4), „Zasięg rakiet” ×1 / ×1,5 / ×2 / ×3 (domyślnie
+  ×3), „Prędkość pocisków” rośnie z zasięgiem / stała (`zasiegDzial`, `zasiegRakiet`, `predkoscPociskow`, `naZywo` — moduł walki, reguła `walka-3d`, § „Zasięgi
   pod 3D”); „Skala układu” ×1 / ×5 / ×10 (`orbity`, `przeladuj`, DOMYŚLNIE ×10 — decyzja użytkownika 2026-12-14 „X10”;
   przełącznik do zdjęcia, gdy użytkownik obejrzy przeliczenie; reguła `naped-gry`, § „Skala układu ×10”); „Słońce”
   dawne / nowe, „Blask Słońca” słaby / średni / mocny i „Barwa Słońca” dzisiejsza / cieplejsza / pomarańczowa

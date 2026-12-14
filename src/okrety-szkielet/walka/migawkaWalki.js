@@ -22,7 +22,9 @@ export function zbierzWalke(sc) {
   const wieze = sc.okrety.map((ok) => {
     const w = ok.walka;
     if (!w || !w.n) return null;
-    return { yaw: w.yaw.slice(), pitch: w.pitch.slice(), zyje: w.zyje.slice(), przel: w.przel.slice(), blad: w.blad.slice(), salwa: w.salwa.slice() };
+    return { yaw: w.yaw.slice(), pitch: w.pitch.slice(), zyje: w.zyje.slice(), przel: w.przel.slice(), blad: w.blad.slice(), salwa: w.salwa.slice(),
+      // automat (`automat.js`): cel wieży, maska grup, ostatnia salwa w cele
+      celA: w.celA.slice(), auto: w.autoMaska, salwaNr: w.salwaNr, salwaCele: w.salwaCele, salwaWyrz: w.salwaWyrz };
   });
   return {
     // tarcze (`tarcze/migawkaTarcz.js`): stan na okręt, przełącznik, zdarzenia pola, bity dziur po zmianie
@@ -58,6 +60,9 @@ export function zastosujWalke(sc, k) {
     if (!T.yawPoprz) { T.yawPoprz = new Float32Array(T.n); T.pitchPoprz = new Float32Array(T.n); T.yawPoprz.set(w.yaw); T.pitchPoprz.set(w.pitch); }
     else { T.yawPoprz.set(T.yaw); T.pitchPoprz.set(T.pitch); }
     T.yaw.set(w.yaw); T.pitch.set(w.pitch); T.zyje.set(w.zyje); T.przel.set(w.przel); T.blad.set(w.blad); T.salwa.set(w.salwa);
+    if (w.celA) T.celA.set(w.celA);
+    if (w.auto !== T.autoMaska) { T.autoMaska = w.auto | 0; for (let g = 0; g < T.auto.length; g++) T.auto[g] = (T.autoMaska >> g) & 1; }
+    T.salwaNr = w.salwaNr | 0; T.salwaCele = w.salwaCele | 0; T.salwaWyrz = w.salwaWyrz | 0;
   });
 }
 

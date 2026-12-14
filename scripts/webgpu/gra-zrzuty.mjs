@@ -8,7 +8,9 @@
 // usunięcie), testowa (broń testowa z dema pod F7), cienie (cień kukły i płyty w locie — wartości okrętu w passie cienia),
 // walkaDaleko (przy Marsie, miliony j. od początku fizyki: kukła, salwa, rakiety, rozpad, drganie wież), zasiegi (zasięgi
 // broni pod 3D: cel 5600 j. przy ×1 i ×2 — przed / po, cel w ruchu, wolna kamera daleko — efekty w kadrze; kod 1, gdy ×1
-// trafia, ×2 nie trafia albo daleka kamera gubi trafienia i pociski).
+// trafia, ×2 nie trafia albo daleka kamera gubi trafienia i pociski), kierowanie (kierowanie ogniem: automat dział bije
+// wroga z AI bez LPM, Ctrl / C + LPM prawdziwymi zdarzeniami wskazuje i zdejmuje cele, salwa rakiet (3) w dwa cele, bez
+// wskazanych we wroga, bez wrogów — nic i napis; 1 / 2 — AUTO ↔ RĘKA; skróty przeglądarki w trybie — zrzuty 22*).
 // Sceny: start (kamera zablokowana przy Ziemi z ringiem), wolna (wolna kamera), taran (okręt wgryziony w kukłę), ostrzal
 // (kukła po ostrzale), wysokosc (gracz nad kukłą — zasłanianie; także z boku wolną kamerą), zoom (daleko / blisko),
 // kamera (JEDNA kamera perspektywy: stuknięcie Alt prawdziwym klawiszem — zablokowana → wolna bez skoku pikseli, obrót,
@@ -87,7 +89,7 @@ import { maskiCial, punktyGwiazd, przesuniecieNieba, obrotKamery } from './niebo
 const args = parseArgs();
 const out = join(repo, args.out || '.tmp/gra');
 const [W, H] = String(args.rozm || '1600x900').split('x').map(Number);
-const sceny = String(args.sceny || 'start,kamera,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,salwa,zasiegi,wyzej,rozpad,dodanie,testowa,cienie,walkaDaleko,pomiar,demo').split(',');
+const sceny = String(args.sceny || 'start,kamera,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,salwa,zasiegi,kierowanie,wyzej,rozpad,dodanie,testowa,cienie,walkaDaleko,pomiar,demo').split(',');
 mkdirSync(out, { recursive: true });
 // katalog z JEDNEGO przebiegu: stare zrzuty i raport tego katalogu precz (podkatalogi — np. inne rozdzielczości — zostają)
 for (const n of readdirSync(out)) if (/\.png$|^raport\.json$/.test(n)) rmSync(join(out, n), { force: true });
@@ -514,6 +516,8 @@ async function scenaOdwrot() {
 /** Sceny kroku 5 (AI) — wynik do raportu. */
 async function scenaAi(sc) {
   await json(`${HAK}.reset()`); await czekaj(600);
+  // gracz bierny jak przed kierowaniem ogniem (automat dział wył. — sceny AI mierzą ogień wroga i ogień ręczny gracza)
+  await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`);
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
   const IFs = async () => (await json(`${IF}.stan()`)).gracz;
   const graczPoz = async () => (await json(`${HAK}.ai.stan()`)).find((o) => o.gracz).pozycja;
@@ -762,6 +766,189 @@ try {
         await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
         raport.sceny.salwa = { okrety: await json(`${HAK}.walka.okrety()`), walka: await json(`${HAK}.walka.stats()`), grupy: await json(`${HAK}.walka.grupy()`) };
         console.log(`salwa: ${JSON.stringify(raport.sceny.salwa.walka)}`);
+      } else if (sc === 'kierowanie') {
+        // KIEROWANIE OGNIEM (decyzja użytkownika 12-14: „tempesty biły samodzielnie, ja waliłem z yamato”; Ctrl + LPM — cele;
+        // 3 — salwa w cele): nastawy gry ×4 / ×3, sam Atlas, wrogi Bellator z AI 5,5 tys. j. przed dziobem
+        // (lata i strzela), dwie bierne kukły (frachtowiec neutralny, Iron Skull
+        // bez AI). 1) automat: działa na AUTO biją wroga bez LPM, bateria w RĘCE milczy, kukły nietknięte; 2) Ctrl + LPM
+        // (prawdziwe zdarzenia CDP) na dwóch kukłach → lista celów [frachtowiec, Iron Skull], automat bije wskazane; C + LPM
+        // zdejmuje i wskazuje ponownie; 3) klawisz 3 — salwa rozdzielona na dwa cele (trafienia obu); 4) bez wskazanych —
+        // salwa we wroga; bez wrogów — nic i napis „brak celów”; 5) 1 / 2 przełączają AUTO / RĘKA (kokpit); 6) skróty
+        // przeglądarki w trybie (Ctrl + R / F / kółko) mają zabraną akcję, F5 nie.
+        if (await json(`${HAK}.naped ? true : false`)) await json(`${HAK}.naped.przerwij()`);
+        const wyn = {};
+        const okr = async () => json(`${HAK}.walka.okrety()`);
+        const trafWg = async () => (await json(`${HAK}.walka.stats()`)).fx?.trafieniaOkretow || {};
+        const ctrl = async (wcisnij) => cdp.send('Input.dispatchKeyEvent', wcisnij ? { type: 'rawKeyDown', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, modifiers: 2 } : { type: 'keyUp', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, modifiers: 0 });
+        const klawC = async (wcisnij) => cdp.send('Input.dispatchKeyEvent', { type: wcisnij ? 'rawKeyDown' : 'keyUp', key: 'c', code: 'KeyC', windowsVirtualKeyCode: 67 });
+        const cyfra = async (n) => { const o = { key: String(n), code: `Digit${n}`, windowsVirtualKeyCode: 48 + n }; await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...o }); await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...o }); };
+        const klik = async (x, y, mod = 0) => {
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(x), y: Math.round(y), modifiers: mod });
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: Math.round(x), y: Math.round(y), button: 'left', buttons: 1, clickCount: 1, modifiers: mod });
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: Math.round(x), y: Math.round(y), button: 'left', buttons: 0, clickCount: 1, modifiers: mod });
+        };
+        // syntetyczne skróty (keydown + keyup — warstwa wejścia nie może zostać z trzymanym klawiszem): czy przeglądarka
+        // straciła akcję (defaultPrevented); Ctrl + Shift + I — narzędzia, zawsze przechodzą
+        const skroty = `(() => { const r = {}; for (const [k, c, sh] of [['KeyR', true, false], ['KeyF', true, false], ['KeyS', true, false], ['Digit0', true, false], ['KeyI', true, true], ['F5', true, false]]) { const o = { code: k, key: k, ctrlKey: c, shiftKey: sh, cancelable: true, bubbles: true }; const e = new KeyboardEvent('keydown', o); window.dispatchEvent(e); r[sh ? 'Shift' + k : k] = e.defaultPrevented; window.dispatchEvent(new KeyboardEvent('keyup', o)); } const w = new WheelEvent('wheel', { deltaY: 100, ctrlKey: true, cancelable: true, bubbles: true }); window.dispatchEvent(w); r.kolko = w.defaultPrevented; return r; })()`;
+        const zamykanie = `(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()`;
+        const rzut = async (klucz) => { await klatki(2); return json(`${IF}.rzut('${klucz}')`); };
+        // prędkość gracza [j/s] z dwóch pozycji 0,5 s od siebie (gracz nie steruje — ma stać; syntetyczne klawisze sprawdzenia
+        // skrótów dostają keyup — inaczej warstwa wejścia trzyma S / R / F)
+        wyn.vGracza = {};
+        const vGracza = async (faza) => { const a = (await okr()).find((o) => o.gracz).pozycja, t = Date.now(); await czekaj(500); const b = (await okr()).find((o) => o.gracz).pozycja;
+          wyn.vGracza[faza] = +(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / ((Date.now() - t) / 1000)).toFixed(1); };
+        await json(`${HAK}.reset()`); await czekaj(400);
+        for (const o of await okr()) if (!o.gracz) await json(`${HAK}.walka.usunOkret(${o.id})`);
+        await json(`${HAK}.walka.ustawNastawy({ zasiegDzial: 4, zasiegRakiet: 3, predkosc: 'zZasiegiem' })`);
+        await json(`${HAK}.walka.ustawAuto(1, true)`); await json(`${HAK}.walka.ustawAuto(2, false)`);
+        const gr = (await okr()).find((o) => o.gracz);
+        const P = gr.pozycja;
+        // wróg z AI przed dziobem (Atlas patrzy w +Y), kukły bierne bliżej, po bokach
+        const wrog = await json(`${HAK}.ai.dodaj('bellator', { odl: 5500, bok: 0, ai: true })`);
+        const frach = await json(`${HAK}.walka.dodajOkret('frachtowiec', { x: ${P[0] - 1600}, y: ${P[1] + 3200}, z: ${P[2]}, kurs: 0 })`);
+        const skull = await json(`${HAK}.walka.dodajOkret('iron-skull', { x: ${P[0] + 1600}, y: ${P[1] + 3400}, z: ${P[2]}, kurs: 0 })`);
+        await klatki(10);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.075 })`);
+        await json(`${HAK}.ai.zerujStrzaly()`);
+        // 1) automat bez LPM
+        const t0 = await trafWg();
+        await czekaj(5000);
+        const t1 = await trafWg(), s1 = await json(`${HAK}.ai.strzaly()`);
+        const celeWiez = await json(`${HAK}.walka.celeWiez()`);
+        wyn.automat = { strzalyAtlasa: s1[gr.id] || 0, trafWroga: (t1[wrog] || 0) - (t0[wrog] || 0), trafKukiel: (t1[frach] || 0) + (t1[skull] || 0) - (t0[frach] || 0) - (t0[skull] || 0),
+          wiezeNaWrogu: celeWiez.filter((c) => c === wrog).length, grupy: (await json(`${HAK}.walka.grupy()`)).map((g) => ({ grupa: g.grupa, auto: g.auto, wRece: g.wRece, zasieg: g.zasieg })) };
+        await zrzut('22a-kierowanie-automat'); await vGracza('automat');
+        if (!(wyn.automat.strzalyAtlasa > 0 && wyn.automat.trafWroga > 0)) { console.log(`kierowanie: automat nie bije wroga ${JSON.stringify(wyn.automat)}`); kod = 1; }
+        if (wyn.automat.trafKukiel > 0) { console.log('kierowanie: automat bije bierne kukły'); kod = 1; }
+        // kadr kamery zablokowanej przy DOMYŚLNYM zoomie (kadr startu 4800 j. wysokości przy celu): czy wróg na dystansie
+        // bojowym ×4 mieści się w kadrze (liczby do raportu, bez progu — AI się nie zmienia)
+        { await czekaj(10000);
+          const zDom = H / 4800, st = (await json(`${HAK}.ai.stan()`)).find((q) => q.id === wrog);
+          await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zDom} })`); await czekaj(600);
+          const rb = await json(`${IF}.rzut('bellator')`);
+          wyn.kadrDomyslny = { zoom: +zDom.toFixed(4), odlWroga: st?.odl ?? null, tryb: st?.tryb ?? null, px: rb ? { x: Math.round(rb.x), y: Math.round(rb.y) } : null,
+            wKadrze: !!rb && rb.depth > 0 && rb.x >= 0 && rb.x <= W && rb.y >= 0 && rb.y <= H };
+          await zrzut('22a2-kierowanie-wrog-domyslny-zoom');
+          await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.075 })`); await czekaj(600); }
+        // 2) Ctrl + LPM na dwóch kukłach (prawdziwe zdarzenia)
+        await ctrl(true); await klatki(3);
+        const rf = await rzut('frachtowiec'); await klik(rf.x, rf.y, 2); await klatki(3);
+        const rs = await rzut('iron-skull'); await klik(rs.x, rs.y, 2); await klatki(6);
+        wyn.namierzanie = await json(`${HAK}.walka.namierzanie`);
+        wyn.nakladka = (await json(`${IF}.stan()`)).nakladka;
+        await zrzut('22b-kierowanie-ctrl-wskazane');
+        wyn.zapobieganie = await json(skroty);
+        wyn.zapobieganie.beforeunload = await json(zamykanie);
+        // utrata fokusu w trakcie trzymania (Ctrl + Tab, ukryta karta) — tryb gaśnie od razu, zamykanie bez pytania
+        await json(`(() => { window.dispatchEvent(new Event('blur')); return true; })()`);
+        wyn.zapobieganie.beforeunloadPoBlur = await json(zamykanie);
+        await ctrl(false); await klatki(3); await vGracza('ctrl');
+        // poza trybem: skróty przeglądarki przechodzą (Ctrl + R, Ctrl + 0, Ctrl + Shift + I), zamykanie bez pytania
+        wyn.bezTrybu = await json(skroty); wyn.bezTrybu.beforeunload = await json(zamykanie);
+        wyn.cele = await json(`${HAK}.walka.cele()`);
+        wyn.poCtrl = { namierzanie: await json(`${HAK}.walka.namierzanie`) };
+        if (JSON.stringify(wyn.cele.wskazane) !== JSON.stringify([frach, skull])) { console.log(`kierowanie: Ctrl + LPM — lista ${JSON.stringify(wyn.cele)} zamiast [${frach}, ${skull}]`); kod = 1; }
+        if (!wyn.namierzanie || wyn.poCtrl.namierzanie) { console.log('kierowanie: tryb namierzania nie wszedł / nie zgasł z Ctrl'); kod = 1; }
+        { const z = wyn.zapobieganie, b = wyn.bezTrybu;
+          if (!z.beforeunload || z.beforeunloadPoBlur || z.ShiftKeyI || b.KeyR || b.KeyS || b.Digit0 || b.ShiftKeyI || b.kolko || b.beforeunload) { console.log(`kierowanie: tryb / bez trybu ${JSON.stringify({ z, b })}`); kod = 1; } }
+        if (!(wyn.zapobieganie.KeyR && wyn.zapobieganie.KeyF && wyn.zapobieganie.kolko) || wyn.zapobieganie.F5) { console.log(`kierowanie: skróty przeglądarki ${JSON.stringify(wyn.zapobieganie)}`); kod = 1; }
+        // C + LPM: zdejmij Iron Skulla i wskaż ponownie (koniec listy)
+        await klawC(true); await klatki(3); await vGracza('trzymaC');
+        { const q = await rzut('iron-skull'); await klik(q.x, q.y); await klatki(3); }
+        await vGracza('klikC');
+        wyn.poZdjeciu = (await json(`${HAK}.walka.cele()`)).wskazane;
+        { const q = await rzut('iron-skull'); await klik(q.x, q.y); await klatki(3); }
+        await klawC(false); await klatki(3);
+        wyn.poPonownym = (await json(`${HAK}.walka.cele()`)).wskazane; await vGracza('klawiszC');
+        if (JSON.stringify(wyn.poZdjeciu) !== JSON.stringify([frach]) || JSON.stringify(wyn.poPonownym) !== JSON.stringify([frach, skull])) { console.log(`kierowanie: C + LPM ${JSON.stringify([wyn.poZdjeciu, wyn.poPonownym])}`); kod = 1; }
+        // automat bije wskazane (najpierw frachtowiec)
+        const t2 = await trafWg(); await czekaj(4000); const t3 = await trafWg(); await vGracza('wskazane');
+        wyn.automatWskazane = { frach: (t3[frach] || 0) - (t2[frach] || 0), skull: (t3[skull] || 0) - (t2[skull] || 0), wrog: (t3[wrog] || 0) - (t2[wrog] || 0), celeWiez: await json(`${HAK}.walka.celeWiez()`) };
+        if (!(wyn.automatWskazane.frach > 0)) { console.log(`kierowanie: automat nie bije wskazanego ${JSON.stringify(wyn.automatWskazane)}`); kod = 1; }
+        // 3) salwa rakiet w dwa wskazane (klawisz 3)
+        const t4 = await trafWg();
+        await cyfra(3); await czekaj(700);
+        wyn.salwa = await json(`${HAK}.walka.ostatniaSalwa()`); wyn.salwaNapis = await json(`${HAK}.walka.komunikat()`);
+        await zrzut('22c-kierowanie-salwa-dwa-cele'); await czekaj(800); await vGracza('salwa');
+        await czekaj(5000);
+        const t5 = await trafWg();
+        wyn.salwa.trafFrach = (t5[frach] || 0) - (t4[frach] || 0); wyn.salwa.trafSkull = (t5[skull] || 0) - (t4[skull] || 0);
+        if (wyn.salwa.cele !== 2 || !(wyn.salwa.wyrzutnie > 1) || !(wyn.salwa.trafSkull > 0) || !/SALWA/.test(wyn.salwaNapis)) { console.log(`kierowanie: salwa w dwa cele ${JSON.stringify(wyn.salwa)}`); kod = 1; }
+        // 4) bez wskazanych: salwa we wroga z AI w zasięgu; bez wrogów — nic i napis
+        // (okręty po salwie dryfują — rzut liczony tuż przed kliknięciem)
+        await klawC(true); await klatki(2);
+        { const q = await rzut('frachtowiec'); await klik(q.x, q.y); await klatki(2); }
+        { const q = await rzut('iron-skull'); await klik(q.x, q.y); await klatki(3); }
+        await klawC(false); await klatki(3);
+        wyn.poOdznaczeniu = (await json(`${HAK}.walka.cele()`)).lista;
+        { const t = Date.now(); while (Date.now() - t < 30000) { const g = (await json(`${HAK}.walka.grupy()`)).find((q) => q.grupa === 3); if (g.gotowe === g.zywe) break; await czekaj(500); } }
+        await cyfra(3); await czekaj(800);
+        wyn.salwaWrog = await json(`${HAK}.walka.ostatniaSalwa()`);
+        if (JSON.stringify(wyn.poOdznaczeniu) !== '[]') { console.log(`kierowanie: C + LPM — odznaczenie ${JSON.stringify(wyn.poOdznaczeniu)}`); kod = 1; }
+        if (wyn.salwaWrog.cele !== 1) { console.log(`kierowanie: salwa bez wskazanych ${JSON.stringify(wyn.salwaWrog)}`); kod = 1; }
+        await json(`${HAK}.walka.usunOkret(${wrog})`); await klatki(4);
+        { const t = Date.now(); while (Date.now() - t < 30000) { const g = (await json(`${HAK}.walka.grupy()`)).find((q) => q.grupa === 3); if (g.gotowe === g.zywe) break; await czekaj(500); } }
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(W / 2), y: Math.round(H / 3) });
+        await cyfra(3); await czekaj(500);
+        wyn.salwaPusta = await json(`${HAK}.walka.ostatniaSalwa()`); wyn.salwaPustaNapis = await json(`${HAK}.walka.komunikat()`);
+        await zrzut('22d-kierowanie-salwa-bez-celow');
+        if (wyn.salwaPusta.cele !== 0 || !/BRAK CELÓW/.test(wyn.salwaPustaNapis)) { console.log(`kierowanie: salwa bez celów ${JSON.stringify([wyn.salwaPusta, wyn.salwaPustaNapis])}`); kod = 1; }
+        // 4b) AltGr (polska klawiatura: ControlLeft + AltRight) nie włącza namierzania ani pytania przy zamykaniu
+        await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, modifiers: 2 });
+        await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'AltGraph', code: 'AltRight', windowsVirtualKeyCode: 18, modifiers: 3 });
+        await klatki(4);
+        wyn.altGr = { namierzanie: await json(`${HAK}.walka.namierzanie`), beforeunload: await json(zamykanie) };
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'AltGraph', code: 'AltRight', windowsVirtualKeyCode: 18, modifiers: 2 });
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, modifiers: 0 });
+        await klatki(4);
+        // stuknięcie AltRight (część AltGr) przełącza kamerę jak dotąd — wróć do zablokowanej
+        if ((await json(`${HAK}.stats()`)).kamera.tryb !== 'zablokowana') { await alt(); await czekaj(700); }
+        if (wyn.altGr.namierzanie || wyn.altGr.beforeunload) { console.log(`kierowanie: AltGr ${JSON.stringify(wyn.altGr)}`); kod = 1; }
+        // lewy Alt dalej przełącza kamerę
+        await alt(); await klatki(6); wyn.altLewy = (await json(`${HAK}.stats()`)).kamera.tryb; await alt(); await czekaj(700);
+        if (wyn.altLewy !== 'wolna') { console.log(`kierowanie: lewy Alt nie przełącza kamery (${wyn.altLewy})`); kod = 1; }
+        // 4c) namiar T / Tab: na neutralnym — informacja (nie cel automatu), na wrogim — pierwszy na liście; napisy nie nachodzą
+        {
+          const nowyWrog = await json(`${HAK}.ai.dodaj('bellator', { odl: 5200, bok: 1200, ai: true })`); await klatki(10);
+          const fr2 = await json(`${HAK}.walka.dodajOkret('frachtowiec', { x: ${P[0] - 1500}, y: ${P[1] + 3000}, z: ${P[2]}, kurs: 0 })`); await klatki(10);
+          await json(`${IF}.namierz(${fr2})`); await klatki(6);
+          wyn.namiarNeutralny = await json(`${HAK}.walka.cele()`);
+          await json(`${IF}.namierz(${nowyWrog})`); await json(`${HAK}.walka.wskaz(${fr2})`); await klatki(6);
+          wyn.namiarWrogi = await json(`${HAK}.walka.cele()`);
+          await zrzut('22g-kierowanie-namiar-i-wskazane');
+          const N = await json(`${IF}.napisy()`);
+          wyn.napisyNachodza = [];
+          for (let a = 0; a < N.length; a++) for (let b = a + 1; b < N.length; b++) {
+            const p = N[a], q = N[b];
+            if (p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1 && !/▭|◎/.test(p.txt + q.txt)) wyn.napisyNachodza.push([p.txt, q.txt]);
+          }
+          if (wyn.namiarNeutralny.lista.includes(fr2) || wyn.namiarNeutralny.namiar !== -1) { console.log(`kierowanie: namiar na neutralnym jest celem ${JSON.stringify(wyn.namiarNeutralny)}`); kod = 1; }
+          if (wyn.namiarWrogi.lista[0] !== nowyWrog || !wyn.namiarWrogi.lista.includes(fr2)) { console.log(`kierowanie: namiar na wrogim ${JSON.stringify(wyn.namiarWrogi)}`); kod = 1; }
+          if (wyn.napisyNachodza.length) { console.log(`kierowanie: napisy nachodzą ${JSON.stringify(wyn.napisyNachodza)}`); kod = 1; }
+          // cel daleko (14 tys. j.) — poza dawnym progiem 11,5 tys. j., w zasięgu rakiet ×3: zostaje i idzie do rdzenia
+          await json(`${IF}.namierz(null)`); await json(`${HAK}.walka.wskaz(${fr2})`); await json(`${HAK}.walka.usunOkret(${nowyWrog})`);
+          const daleki = await json(`${HAK}.walka.dodajOkret('frachtowiec', { x: ${P[0]}, y: ${P[1] + 14000}, z: ${P[2]}, kurs: 0 })`); await klatki(6);
+          await json(`${HAK}.walka.wskaz(${daleki})`); await czekaj(1500);
+          wyn.daleki = { cele: await json(`${HAK}.walka.cele()`), prog: await json(`${HAK}.walka.progWskazania()`) };
+          if (!wyn.daleki.cele.lista.includes(daleki)) { console.log(`kierowanie: cel 14 tys. j. wypadł ${JSON.stringify(wyn.daleki)}`); kod = 1; }
+          await json(`${HAK}.walka.wskaz(${daleki})`); await json(`${HAK}.walka.usunOkret(${daleki})`); await json(`${HAK}.walka.usunOkret(${fr2})`); await klatki(4);
+        }
+        // 5) 1 / 2 — AUTO ↔ RĘKA (kokpit)
+        await cyfra(2); await klatki(40);
+        wyn.po2 = (await json(`${HAK}.walka.grupy()`)).map((g) => ({ grupa: g.grupa, auto: g.auto, wRece: g.wRece }));
+        wyn.kokpitPo2 = (await json(`${IF}.stan()`)).walka;
+        await zrzut('22e-kierowanie-kokpit-obie-auto');
+        wycinek('22e-kierowanie-kokpit-obie-auto', '22f-kierowanie-szyna-broni', W / 2 - 420, H - 90, 840, 90);
+        await cyfra(2); await cyfra(1); await klatki(10);
+        wyn.po21 = (await json(`${HAK}.walka.grupy()`)).map((g) => ({ grupa: g.grupa, auto: g.auto, wRece: g.wRece }));
+        await cyfra(1); await klatki(4);
+        if (!(wyn.po2[1].auto && wyn.po2[0].auto) || wyn.po21[0].auto || wyn.po21[1].auto) { console.log(`kierowanie: 1 / 2 ${JSON.stringify([wyn.po2, wyn.po21])}`); kod = 1; }
+        raport.sceny.kierowanie = wyn;
+        // gracz bez sterów ma stać (Ctrl / C, kliknięcia, salwa nie ruszają okrętu)
+        { const vMax = Math.max(...Object.values(wyn.vGracza)); if (vMax > 15) { console.log(`kierowanie: gracz rusza się bez sterów ${JSON.stringify(wyn.vGracza)}`); kod = 1; } }
+        console.log(`kierowanie: skróty w trybie ${JSON.stringify(wyn.zapobieganie)}, bez trybu ${JSON.stringify(wyn.bezTrybu)}; AltGr ${JSON.stringify(wyn.altGr)}; lewy Alt → ${wyn.altLewy}; namiar neutralny ${JSON.stringify(wyn.namiarNeutralny?.lista)}, wrogi ${JSON.stringify(wyn.namiarWrogi?.lista)}; daleki ${JSON.stringify(wyn.daleki)}`);
+        console.log(`kierowanie: kadr domyślny ${JSON.stringify(wyn.kadrDomyslny)}; prędkość gracza ${JSON.stringify(wyn.vGracza)}`);
+        console.log(`kierowanie: automat — strzały Atlasa ${wyn.automat.strzalyAtlasa}, trafienia wroga ${wyn.automat.trafWroga}, kukieł ${wyn.automat.trafKukiel}, wieże na wrogu ${wyn.automat.wiezeNaWrogu}; wskazane ${JSON.stringify(wyn.cele.wskazane)} (namiar ${wyn.cele.namiar}); po C ${JSON.stringify(wyn.poZdjeciu)} → ${JSON.stringify(wyn.poPonownym)}; automat na wskazanych ${JSON.stringify({ f: wyn.automatWskazane.frach, s: wyn.automatWskazane.skull, w: wyn.automatWskazane.wrog })}; salwa ${JSON.stringify(wyn.salwa)} „${wyn.salwaNapis}”; bez wskazanych ${JSON.stringify(wyn.salwaWrog)}; pusta ${JSON.stringify(wyn.salwaPusta)} „${wyn.salwaPustaNapis}”; skróty ${JSON.stringify(wyn.zapobieganie)}`);
       } else if (sc === 'zasiegi') {
         // ZASIĘGI BRONI POD 3D (zadanie użytkownika 12-14: „strzelam do połowy odległości”): sam Atlas (kukły startowe
         // usunięte) i Bellator 5600 j. od niego (przed dziobem, lekko w prawo, 120 j. niżej — start przy ringu Ziemi jak na

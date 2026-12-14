@@ -36,6 +36,10 @@ const ROZKAZY = {
   ogien: (id, grupa, trzymaj, cel) => sc.walka.ogien(id, grupa, trzymaj, cel),
   // nastawy zasięgu broni (`walka/bronie.js`: `nastawyWalki`) — przełączniki w grze; przeżywają reset sceny
   nastawyWalki: (n) => sc.walka.ustawNastawy(n),
+  // kierowanie ogniem gracza (`walka/automat.js`): grupy na automacie, cele wskazane, salwa rakiet w cele
+  autoGrup: (id, maska) => sc.walka.autoGrup(id, maska),
+  celeWskazane: (id, ids) => sc.walka.celeWskazane(id, ids),
+  salwaRakiet: (id) => sc.walka.salwaRakiet(id),
   // tarcze okrętów (`tarcze/`) — przełącznik „Tarcze” w grze; przeżywa reset sceny
   tarcze: (wl) => sc.ustawTarcze(wl),
   taranuj: (v, strona) => sc.taranuj(v, strona),

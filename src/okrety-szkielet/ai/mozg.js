@@ -23,6 +23,7 @@ import { wiezeModelu } from '../walka/gniazda.js';
 import { GRUPY, RODZAJ, RODZINY_WIEZ } from '../walka/bronie.js';
 import { liniaPrzezKadlub } from '../walka/celowanie.js';
 import { wrogie } from './strony.js';
+import { punktSrodkaKadluba } from '../walka/automat.js';
 
 const TWO_PI = Math.PI * 2;
 const zawin = (a) => { a %= TWO_PI; if (a > Math.PI) a -= TWO_PI; else if (a < -Math.PI) a += TWO_PI; return a; };
@@ -349,13 +350,9 @@ function zaslona(sc, ok, cel, px, py, pz, tx, ty, tz, M) {
 
 /** Punkt celowania na kadłubie celu (rama M celu ≈ P0 mapy) + błąd celności × odległość (nowy co serię). */
 function punktNaKadlubie(cel, M, U, dist) {
-  const ob = cel.d.obrys, L = M.los;
   const blad = (AI_CELNOSC[U.celnosc] || AI_CELNOSC.srednia).blad * dist;
-  const cx = (ob.x0 + ob.x1) / 2, cy = (ob.y0 + ob.y1) / 2, cz = (ob.z0 + ob.z1) / 2;
-  // punkt w środkowej części kadłuba (± 30% długości, ± 20% szerokości), na pół wysokości
-  M.lok[0] = cx + (L() * 2 - 1) * 0.3 * (ob.x1 - ob.x0) + (L() * 2 - 1) * blad;
-  M.lok[1] = cy + (L() * 2 - 1) * 0.2 * (ob.y1 - ob.y0) + (L() * 2 - 1) * blad;
-  M.lok[2] = cz + (L() * 2 - 1) * 0.5 * blad;
+  // punkt w środkowej części kadłuba (± 30% długości, ± 20% szerokości), na pół wysokości — wzór wspólny z automatem wież gracza
+  punktSrodkaKadluba(cel.d.obrys, M.los, blad, M.lok);
   M.lokNowy = false;
 }
 

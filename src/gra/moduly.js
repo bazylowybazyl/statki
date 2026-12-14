@@ -27,7 +27,8 @@
 // dla `RenderWorld`), uklad (mapa układu), u (przeliczenie fizyka ↔ gra ↔ scena, `uklad.js`), kam (kamera gry), kanwa,
 // Core3D, zglos(tekst), F (kanał rozkazów do rdzenia fizyki), fiz (LUSTRO rdzenia — tylko odczyt), okr3d (obraz okrętów),
 // sw (świat: planety, ring, pas), kule (ciała niebieskie), input (warstwa wejścia), hud, okno { W, H },
-// przelaczniki (rejestr PRZEŁĄCZNIKÓW W GRZE — `src/gra/przelaczniki.js`, od początku startu).
+// przelaczniki (rejestr PRZEŁĄCZNIKÓW W GRZE — `src/gra/przelaczniki.js`, od początku startu), celeWalki (moduł walki: lista
+// celów automatu { ids, n, namiar } — namiar T / Tab wrogi pierwszy, potem wskazane; obiekt trwały, tylko odczyt).
 //
 // PRZEŁĄCZNIKI W GRZE (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze, nie `?x=`): moduł rejestruje
 // swój w `start(ctx)` JEDNĄ instrukcją, np.
