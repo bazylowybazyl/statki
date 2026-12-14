@@ -86,7 +86,10 @@ paths:
   z pionem i wysokością nośnika; bez nich — kierunek w płaszczyźnie i dawna warstwa).
 - Sprawdzenie: `node --test tests/wnetrznosciRdzen.test.mjs tests/wnetrznosciStrona.test.mjs`; strona `node
   scripts/webgpu/gra-zrzuty.mjs --sceny wnRdzen,wnRozpad,wnSilnik,wnWyrwa,wnStanowisko,wnGracz,wnKoszt --out .tmp/gra-wn`
-  (`wnGracz` — śmierć gracza w hipercruise'ie i w ładowaniu skoku). Pomiary i liczby:
+  (`wnGracz` — śmierć gracza w hipercruise'ie i w ładowaniu skoku); `--sceny odwrotProby [--proby 10]` — odwrót AI pod
+  ciągłym ogniem (Tempesty / Yamato, ile prób kończy się ucieczką, ile śmiercią). SCENY NARZĘDZIA, które mierzą ŻYWEGO
+  wroga, nie celują w Bellatora w [40, 0, 10] (brzeg komory — Yamato zabija rdzeń w ~3 trafieniach), tylko w
+  `DZIOB_BELLATORA`; tryb „wrak” w trakcie sceny to błąd z powodem, nie „wyjście z odwrotu”. Pomiary i liczby:
   `docs/nowa-gra/WNETRZNOSCI-2026-12-14.md`.
 - Znane braki: refrakcja (fala, gorące powietrze) w perspektywie się nie rysuje (DIST wyłączona — reguła `gra-3d`); emitery
   efektów zniszczeń nie gasną z płytą pod sobą (gasną z okrętem usuniętym / po czasie); wydech MAIN okrętów w nowej grze
