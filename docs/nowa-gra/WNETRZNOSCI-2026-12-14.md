@@ -110,3 +110,36 @@ Ta sama bitwa (gracz + 3 Bellatory AI, ogień wszystkich grup), mediana z 25 s, 
 
 Wnętrzności: GPU +0,4–0,7 ms (mediana), krok fizyki +0,3 ms. Bitwa bez wnętrzności w 5120 × 1440 sama nie mieści się
 w 4,17 ms klatki 240 Hz (GPU ~4,8–5,2 ms) — budżet klatki to sprawa całej sceny, nie tego zadania.
+
+## Sceny narzędzia pod wnętrznościami i odwrót AI (2026-12-15, runda 3)
+
+Przyczyna padających scen (`aiPojedynek`, `aiOdwrot`, `kadrOdwrot` — wnętrzności domyślnie wł.): sceny celowały
+w Bellatora w punkt [40, 0, 10] — to brzeg komory reaktora (x 14, z 25, r 26). Bateria Yamato przez pokład zabija rdzeń
+po ~3 trafieniach, więc wróg ginął w ostrzale albo zaraz po wejściu w odwrót:
+
+- `aiOdwrot` (przed poprawką): odwrót po 3,8 s przy tarczy 0%, potem od razu wrak — cykl pusty (najdalej 0, powrót brak).
+- `kadrOdwrot` (przed poprawką): próbki „podejście” → „wrak” w 4,5 s; scena brała tryb „wrak” (≠ „odwrót”) za powrót do
+  walki — stąd „najdalej 5,6–6,4 tys. j., powrót po ~4 s, walka kadru przerwana 1×”. Silniki NIE były przyczyną (12/12).
+- `aiPojedynek`: po 10 s ognia wszystkich grup w [40, 0, 10] wróg jest wrakiem („rdzeń reaktora”, 1080 płyt), więc
+  przełącznik zasięgu nie zmieniał dystansu trupa.
+
+Poprawki (tylko sceny, nic w grze): cel `DZIOB_BELLATORA` [200, 0, 10] w scenach odwrotu; wrak w trakcie sceny = błąd
+z powodem, nie „powrót”; `aiPojedynek` mierzy zasięg na świeżym wrogu z F3, gdy pierwszy jest wrakiem albo ciąg < 0,9;
+log stanu wnętrzności wroga w trzech scenach. Wyniki po poprawce: `aiOdwrot` — wyjście z zasięgu po 9,1 s, najdalej
+15,4 tys. j., powrót przy 71% tarczy po 23,7 s (jak przebieg sesji tarcz bez wnętrzności); `kadrOdwrot` — najdalej 8,5 tys. j.,
+powrót po 24,9 s, przerw walki kadru 0; `aiPojedynek` — świeży wróg ×4 5,5 tys. j. → ×1 1,9 tys. j.
+
+Blokada napędu przy uszkodzonych silnikach (`napedZablokowany`) dotyczy TYLKO automatu napędu gracza (skok,
+hipercruise; `wpiecie.js`) — pilot NPC dostaje sam mnożnik ciągu, zwykły lot AI nie jest blokowany.
+
+ODWRÓT POD CIĄGŁYM OGNIEM (scena `odwrotProby`, 10 prób na rodzaj ognia, gracz strzela bez przerwy do końca próby;
+Bellator z AI 9 tys. j., tarcze wł., zasięgi domyślne — dział 12 tys. j.):
+
+| ogień gracza | wejście w odwrót | odszedł żywy poza zasięg | zginął | uwagi |
+|---|---|---|---|---|
+| automat Tempestów (grupa 1, sam wybiera cele) | 10 / 10 | 10 / 10 | 0 | odwrót po 32–50 s walki, rdzeń ≥ 0,96, silniki 12/12 |
+| bateria Yamato w środek kadłuba [0, 0, 20] | 9 / 10 | 9 / 10 | 1 (rdzeń reaktora po 5,7 s, przed odwrotem) | odwrót po 3,7–10,4 s, wychodzi z zasięgu ~9,5 s później; silniki 9–12/12, ciąg 0,76–0,99 |
+
+Wniosek: odwrót z wnętrznościami działa — uszkodzone silniki (do −24% ciągu) nie zatrzymują ucieczki. Jedna próba na 10
+z Yamato kończy się śmiercią od rdzenia, zanim padnie tarcza do progu odwrotu (balans Bellatora: rdzeń HP 900 — sprawa
+dla użytkownika, progu odwrotu nie ruszałem).
