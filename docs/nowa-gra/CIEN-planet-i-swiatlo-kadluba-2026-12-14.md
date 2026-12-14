@@ -121,7 +121,7 @@ niepotwierdzony). Do powtórzenia na cichej maszynie (`--swRundy 12`).
 | Atlas | 184 ms | 4 ms | 47 ms | 175 733 → 264 002 | 29 423 / 88 124 |
 | Bellator | 1 635 ms | 17 ms | 350 ms | 767 060 → 1 138 931 | 123 957 / 508 494 |
 | frachtowiec | 463 ms | 7 ms | 150 ms | 297 777 → 382 689 | 28 304 / 164 236 |
-| Iron Skull | 1 405 ms | 22 ms | 317 ms | 1 142 571 → … | … |
+| Iron Skull | 1 405 ms | 22 ms | 317 ms | 1 142 571 → 1 998 336 | 285 255 / 522 689 |
 
   Razem wątek strony ~50 ms (cel ≤ 600 ms). Podmiana geometrii po wyniku workera: 1–4 ms. Pierwszy okręt NOWEGO modelu
   w biegu — w grze wszystkie modele są od startu (kukły), więc F6 nie buduje geometrii.
