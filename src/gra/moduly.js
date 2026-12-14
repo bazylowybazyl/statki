@@ -79,8 +79,9 @@ import { modulStoczni } from './stocznia/modul.js';
  * skoku, Słońce, AI — rozkazy AI i przełączniki przeciwnika (przed interfejsem: znaczniki czytają stronę z rdzenia),
  * stocznia z klocków — próba układu za przełącznikiem w grze (tylko start i hak narzędzi), interfejs rysuje na końcu;
  * panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
-// tarcze przed walką: obraz walki zużywa zdarzenia kroku (`walka.zd = null` po efektach), obraz tarcz czyta z nich trafienia pola
-export const MODULY_GRY = Object.freeze([modulNapedu, modulTarcz, modulWalki, modulPylu, modulSlonca, modulAi, modulStoczni, modulInterfejsu, modulPrzelacznikow]);
+// Zdarzenia kroku walki (`walka.zd`) czyta każdy moduł sam — po tożsamości pakietu, bez zerowania (walka: efekty broni,
+// tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
+export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulTarcz, modulPylu, modulSlonca, modulAi, modulStoczni, modulInterfejsu, modulPrzelacznikow]);
 
 export const modulyStart = (ctx) => startModulow(MODULY_GRY, ctx);
 export const modulyHak = (nazwa, ctx, arg) => hakModulow(MODULY_GRY, nazwa, ctx, arg);

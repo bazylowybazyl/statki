@@ -29,7 +29,7 @@ import { utworzLot, krokLotu, wejscieLotu, PION } from './lot.js';
 import { createDriveTransmission } from '../game/flight/driveTransmission.js';
 // świat okrętów w biegu (dodaj / usuń, pary z siatki) i walka (wieże, pociski) — logika w osobnych plikach, tu wywołania
 import { resetSwiata, aktualizujPary, dodajOkret, usunOkret } from './swiat/swiatOkretow.js';
-import { Walka } from './walka/walka.js';
+import { Walka, KLASA_BRONI_TESTOWEJ } from './walka/walka.js';
 // AGENT (krok 2 — napęd, 2026-12-13): automat napędu gracza (warp, hipercruise, TRAVEL TO) — `naped/`; tworzy go worker
 import { krokNapedu, zastosujKinematyke } from './naped/wpiecie.js';
 // AGENT (krok 5 — AI): pilot i mózg NPC (`ai/`) — strony okrętów, decyzje 10 Hz, stery modelu lotu; lustro trzyma stan z migawki
@@ -688,7 +688,7 @@ export class ScenaSzkieletu {
     if (this.walka && this.tarczeWl) {
       const p = this.walka.promienWPola(this.kukly, ox, oy, oz, dx, dy, dz, best ? bestT : 1e6);
       if (p && (!best || p.t < bestT)) {
-        const kl = bron.obrazenia >= 150 ? 2 : 1;
+        const kl = KLASA_BRONI_TESTOWEJ[bronId] ?? 1;
         this.walka.trafTarcze(p.ok, p.x, p.y, p.z, bron.obrazenia, kl, bron.wybuch > 0 ? 1 : 0, -1, ox + dx * p.t, oy + dy * p.t, oz + dz * p.t, -1);
         return { trafienie: false, tarcza: true, okretTarczy: p.ok, msPromien: tT - t0 };
       }
