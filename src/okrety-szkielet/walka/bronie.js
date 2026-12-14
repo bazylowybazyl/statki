@@ -106,15 +106,20 @@ export function grupaBroni(id) {
 // mnoży zasięg w RDZENIU nastawami walki (`Walka.nastawy`, rozkaz `nastawyWalki`, przełączniki w grze modułu walki):
 // `zasiegDzial` — działa, bateria i wiązki; `zasiegRakiet` — rakiety i torpedy (czas lotu z zasięgu); `predkosc` —
 // 'zZasiegiem' (prędkość × k: czas lotu do końca zasięgu jak w karcie) albo 'stala' (prędkość z karty: czas lotu × k).
-// JEDNO ŹRÓDŁO zasięgu po mnożniku: `lotBroni(B, nastawy)` — życie pocisku, linia wiązki, rakiety, grupy broni strony
-// (kokpit), AI (krok 5: dystans ognia NPC i wybór celu — ten sam `lotBroni` z nastawami sceny, reguła `walka-3d`).
+// JEDNO ŹRÓDŁO zasięgu po mnożniku: `lotBroni(B, nastawy)`; w kroku i poza nim przez scenę — `sc.walka.lot(B)` (pamięć po id,
+// nastawy sceny): życie pocisku, linia wiązki, rakiety, grupy broni strony (lustro: `fiz.walka.lot`), AI (krok 5: dystans
+// ognia NPC i wybór celu — `sc.walka.lot(bronOkretu(id)).zasieg` / `.predkosc`, nie `B.zasieg` karty; reguła `walka-3d`).
+// Rdzeń domyślnie ×1 (`NASTAWY_WALKI` — liczby karty); nastawy nowej gry (`NASTAWY_GRY`) to domyślne PRZEŁĄCZNIKÓW strony,
+// idą rozkazem `nastawyWalki` przy starcie i po resecie.
 
 /** Tryby prędkości pocisków przy większym zasięgu. */
 export const PREDKOSC_POCISKOW = Object.freeze({ Z_ZASIEGIEM: 'zZasiegiem', STALA: 'stala' });
 /** Opcje przełączników w grze (mnożniki). */
 export const OPCJE_ZASIEGU = Object.freeze({ dziala: Object.freeze([1, 2, 3, 4]), rakiety: Object.freeze([1, 1.5, 2]) });
-/** Nastawy domyślne nowej gry (sesja prowadząca 12-14: ×2 działa, ×1,5 rakiety, prędkość rośnie z zasięgiem). */
-export const NASTAWY_WALKI = Object.freeze({ zasiegDzial: 2, zasiegRakiet: 1.5, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM });
+/** Nastawy domyślne RDZENIA: ×1 — liczby karty (sceny bez rozkazu: testy, narzędzia, AI, dema). */
+export const NASTAWY_WALKI = Object.freeze({ zasiegDzial: 1, zasiegRakiet: 1, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM });
+/** Domyślne PRZEŁĄCZNIKÓW nowej gry (sesja prowadząca 12-14: ×2 działa, ×1,5 rakiety, prędkość rośnie z zasięgiem). */
+export const NASTAWY_GRY = Object.freeze({ zasiegDzial: 2, zasiegRakiet: 1.5, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM });
 /** Mnożnik zasięgu rakiet karty w locie rdzenia (demo miasta: zasięg karty × 1,6 — łuk i wachlarz salwy). */
 export const ZAPAS_RAKIET = 1.6;
 /** Czas życia pocisku = zasięg / prędkość × zapas. */
@@ -130,19 +135,21 @@ export function nastawyWalki(n = {}, baza = NASTAWY_WALKI) {
   });
 }
 
-const _lot = new Map();
+const _lot = new Map();   // id broni → Map(klucz liczbowy k × tryb → lot) — bez napisów klucza w wywołaniu
 /**
  * Lot broni po nastawach: { zasieg [j.], predkosc [j./s] (0 — wiązka), zycie [s] pocisku, k — mnożnik zasięgu,
  * czasLotu [s] — do końca zasięgu }. Rakiety: zasieg = karta × k (lot rdzenia sięga ZAPAS_RAKIET × dalej), prędkość z karty,
- * życie z zasięgu (`czasRakiety`). Zamrożony obiekt z pamięci (klucz: broń, k, tryb) — bez alokacji w kroku.
+ * życie z zasięgu (`czasRakiety`). Zamrożony obiekt z pamięci (broń → k, tryb) — bez alokacji przy powtórnym wywołaniu.
  */
 export function lotBroni(B, n = NASTAWY_WALKI) {
   if (!B) return null;
   const rak = B.rodzaj === RODZAJ.RAKIETA;
   const k = rak ? n.zasiegRakiet : n.zasiegDzial;
   const stala = !rak && n.predkosc === PREDKOSC_POCISKOW.STALA;
-  const klucz = `${B.id}|${k}|${stala ? 1 : 0}`;
-  let l = _lot.get(klucz);
+  let m = _lot.get(B.id);
+  if (!m) { m = new Map(); _lot.set(B.id, m); }
+  const klucz = Math.round(k * 1000) * 2 + (stala ? 1 : 0);
+  let l = m.get(klucz);
   if (l) return l;
   const zasieg = B.zasieg * k;
   let predkosc = B.predkosc, zycie;
@@ -150,7 +157,7 @@ export function lotBroni(B, n = NASTAWY_WALKI) {
   else if (B.rodzaj === RODZAJ.WIAZKA) { predkosc = 0; zycie = 0; }
   else { if (!stala) predkosc = B.predkosc * k; zycie = zasieg / predkosc * ZAPAS_ZYCIA; }
   l = Object.freeze({ zasieg, predkosc, zycie, k, czasLotu: predkosc > 0 ? zasieg / predkosc : 0 });
-  _lot.set(klucz, l);
+  m.set(klucz, l);
   return l;
 }
 

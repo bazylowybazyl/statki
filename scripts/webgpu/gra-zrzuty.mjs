@@ -396,7 +396,16 @@ try {
           const ruch = await pR;
           await json(`${HAK}.kamera({ tryb: 'wolna', az: -25, kat: 55, zoom: 0.16, przes: [1500, 4200, 0] })`); await czekaj(400);
           await zrzut('19f-zasieg-x3-cel-w-ruchu-po-serii-z-bliska');
-          wyn.wRuchu = { ...ruch, fxDaleko: { ...ruch.fx, pociskiWKadrze: fMid.fx.bulletsDrawn, pociski: fMid.fx.bullets, kadr: fMid.fx.kadr, poczatek: fMid.fx.poczatek } };
+          // kamera prawie pozioma (87° od pionu) za okrętem, wzdłuż linii strzału: widzi dalej niż kilka odległości oka
+          await json(`${HAK}.kamera({ tryb: 'wolna', az: 20, kat: 87, zoom: 0.5, przes: [0, 0, 0] })`); await czekaj(300);
+          const pH = faza(id, 1, 1500);
+          let fH = null;
+          for (let q = 0; q < 12; q++) { await klatki(4); const f = await json(`${HAK}.walka.stats()`); if (!fH || f.fx.bullets > fH.fx.bullets) fH = f; }
+          await zrzut('19i-zasieg-x3-kamera-pozioma');
+          const poz = await pH;
+          wyn.poziomo = { trafieniaCelu: poz.trafieniaCelu, fx: poz.fx, pociskiWKadrze: fH.fx.bulletsDrawn, pociski: fH.fx.bullets, kadr: fH.fx.kadr, kadrSwiatel: fH.fx.kadrSwiatel, swiatla: fH.fx.swiatla };
+          console.log(`zasięgi ×3, kamera pozioma: ${JSON.stringify(wyn.poziomo)}`);
+          wyn.wRuchu = { ...ruch, fxDaleko: { ...ruch.fx, pociskiWKadrze: fMid.fx.bulletsDrawn, pociski: fMid.fx.bullets, kadr: fMid.fx.kadr, poczatek: fMid.fx.poczatek, kadrSwiatel: fMid.fx.kadrSwiatel, swiatla: fMid.fx.swiatla } };
           void f0;
           console.log(`zasięgi ×3, cel w ruchu, kamera daleko: ${JSON.stringify(wyn.wRuchu)}`);
           await json(`${HAK}.walka.usunOkret(${id})`);
@@ -410,6 +419,7 @@ try {
         if (rusz(P.x1.dziala) + rusz(P.x1.bateria) > 0 || P.x1.dziala.trafieniaCelu + P.x1.bateria.trafieniaCelu > 0) { console.log('zasięgi: ×1 sięga celu na 5600 j.'); kod = 1; }
         if (!(P.x2.bateria.trafieniaCelu > 0)) { console.log('zasięgi: ×2 — bateria nie trafia celu na 5600 j.'); kod = 1; }
         if (!(P.x3.dziala.trafieniaCelu > 0)) { console.log('zasięgi: ×3 — działa nie trafiają celu na 5600 j.'); kod = 1; }
+        if (!(wyn.poziomo.pociskiWKadrze > 0) || wyn.poziomo.pociskiWKadrze < wyn.poziomo.pociski) { console.log('zasięgi: kamera pozioma — pociski poza kadrem efektów'); kod = 1; }
         if (!(wyn.wRuchu.trafieniaCelu > 0) || !(fd.impacts + fd.cheapImpacts > 0) || !(fd.pociskiWKadrze > 0)) { console.log('zasięgi: daleka kamera — brak trafień albo efektów w kadrze'); kod = 1; }
       } else if (sc === 'wyzej') {
         // krok 3: cel 400 j. wyżej — okręt dodany nad płaszczyzną gracza, ogień działami

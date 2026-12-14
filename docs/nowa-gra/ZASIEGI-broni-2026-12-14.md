@@ -8,7 +8,8 @@ balans.” Zasady i API: reguła `walka-3d`, § „Zasięgi pod 3D”. Tu liczby
 
 - Mnożnik w rdzeniu (`src/okrety-szkielet/walka/bronie.js`: `NASTAWY_WALKI`, `nastawyWalki`, `lotBroni`), rozkaz
   `nastawyWalki`, przełączniki w grze (panel F2): „Zasięg dział” ×1 (dawny) / ×2 / ×3 / ×4, „Zasięg rakiet” ×1 / ×1,5 / ×2,
-  „Prędkość pocisków” rośnie z zasięgiem / stała. Domyślnie ×2 / ×1,5 / rośnie z zasięgiem. Karta `MASTER_WEAPONS` bez zmian.
+  „Prędkość pocisków” rośnie z zasięgiem / stała. Przełączniki domyślnie ×2 / ×1,5 / rośnie z zasięgiem; rdzeń bez rozkazu — ×1
+  (liczby karty). Karta `MASTER_WEAPONS` bez zmian.
 - Rakiety: wcześniej lot ucinał się po stałych 9 s (~15 tys. j. — dalej niż karta); teraz czas lotu z zasięgu po mnożniku
   (zasięg × 1,6 / v + 1,3 s): ×1 — 6,6 s, ×1,5 — 9,3 s (≈ jak dawniej), ×2 — 12 s. Prędkość rakiet z karty w obu trybach.
 - Kadr efektów (`WeaponFx`) i początek pul przy kamerze gry idą za celem kamery (okręt gracza), pół boku
@@ -86,6 +87,6 @@ Rakiety (`missile_rack`): ×1 — 6000 j. (lot do 9600 j., 6,6 s), ×1,5 — 900
 - Radar kokpitu (zakres 20 tys. j. w kopule, `ZASIEG_RADARU`) — przy ×4 Yamato (12 tys. j.) jeszcze mieści zasięg broni;
   znaczniki zasięgu broni na radarze (`zasiegiBroni` w module interfejsu) są dziś puste — `walka.grupy()` podaje już
   zasięg po mnożniku.
-- AI (krok 5) — jeszcze nie strzela; ma brać `lotBroni(…, sc.walka.nastawy)` (reguła `walka-3d`).
+- AI (krok 5) — jeszcze nie strzela; ma brać `sc.walka.lot(bronOkretu(id))` — zasięg i prędkość po mnożniku (reguła `walka-3d`).
 - Obrona punktowa (Helios PD, 76 małych gniazd Atlasa) — bez celów do kroku 5; jej zasięg mnoży „Zasięg dział”.
 - Rozrzut kątowy — bez zmian (decyzja użytkownika po pomiarze).

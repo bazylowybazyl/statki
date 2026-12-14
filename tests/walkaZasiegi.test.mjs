@@ -39,7 +39,7 @@ async function wstawPocisk(sc, p, v, bronId = 'railgun_mk2', zycie = 5) {
 }
 
 test('lotBroni: zasięg × k, prędkość rośnie z zasięgiem albo stała (czas lotu × k), rakiety i wiązki; nastawy z wejścia', async () => {
-  const { bronOkretu, lotBroni, nastawyWalki, NASTAWY_WALKI, ZAPAS_ZYCIA, RODZAJ } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const { bronOkretu, lotBroni, nastawyWalki, NASTAWY_WALKI, NASTAWY_GRY, ZAPAS_ZYCIA, RODZAJ } = await import('../src/okrety-szkielet/walka/bronie.js');
   const T = bronOkretu('railgun_mk2'), Y = bronOkretu('special_yamato_l'), R = bronOkretu('missile_rack'), PD = bronOkretu('laser_pd_mk1');
   assert.equal(T.zasieg, 2250); assert.equal(Y.zasieg, 3000);   // karta zostaje (dema)
   for (const k of [1, 2, 3, 4]) {
@@ -57,10 +57,13 @@ test('lotBroni: zasięg × k, prędkość rośnie z zasięgiem albo stała (czas
   const r1 = lotBroni(R, nastawyWalki({ zasiegRakiet: 1, zasiegDzial: 4 })), r2 = lotBroni(R, nastawyWalki({ zasiegRakiet: 2, predkosc: 'zZasiegiem' }));
   assert.equal(r1.zasieg, 6000); assert.equal(r2.zasieg, 12000); assert.equal(r1.predkosc, R.predkosc); assert.equal(r2.predkosc, R.predkosc);
   assert.ok(r2.zycie > r1.zycie * 1.7, `życie rakiety rośnie (${r1.zycie} → ${r2.zycie})`);
-  // nastawy: domyślne gry, pola spoza zakresu — domyślne / poprzednie, ta sama pamięć obiektu lotu
-  assert.deepEqual({ ...nastawyWalki() }, { zasiegDzial: 2, zasiegRakiet: 1.5, predkosc: 'zZasiegiem' });
+  // nastawy: rdzeń domyślnie ×1 (karta), przełączniki gry ×2 / ×1,5; pola spoza zakresu — domyślne / poprzednie; ta sama pamięć
+  assert.deepEqual({ ...nastawyWalki() }, { zasiegDzial: 1, zasiegRakiet: 1, predkosc: 'zZasiegiem' });
+  assert.deepEqual({ ...NASTAWY_GRY }, { zasiegDzial: 2, zasiegRakiet: 1.5, predkosc: 'zZasiegiem' });
+  const l1 = lotBroni(T, NASTAWY_WALKI);
+  assert.equal(l1.zasieg, T.zasieg); assert.equal(l1.predkosc, T.predkosc, '×1 = liczby karty');
   assert.deepEqual({ ...nastawyWalki({ zasiegDzial: -1, predkosc: 'xx' }, { zasiegDzial: 3, zasiegRakiet: 1, predkosc: 'stala' }) }, { zasiegDzial: 3, zasiegRakiet: 1, predkosc: 'stala' });
-  assert.equal(lotBroni(T, NASTAWY_WALKI), lotBroni(T, nastawyWalki({ zasiegDzial: 2 })));
+  assert.equal(lotBroni(T, NASTAWY_GRY), lotBroni(T, nastawyWalki({ zasiegDzial: 2 })), 'pamięć: ten sam obiekt lotu');
 });
 
 test('życie pocisku z mnożnikiem: pocisk wieży gaśnie w zasięgu × k (×1, ×3 rośnie z zasięgiem, ×3 stała)', BEZ, async () => {
@@ -149,10 +152,10 @@ test('przełączenie nastaw w biegu: pociski w locie lecą z prędkością i ży
   assert.equal(sc.walka.nastawy.zasiegDzial, 4); assert.equal(sc.walka.nastawy.predkosc, 'stala');
 });
 
-test('rakiety: czas lotu z zasięgu po mnożniku (×1 / ×2), rakieta bez celu gaśnie po nim', BEZ, async () => {
+test('rakiety: czas lotu z zasięgu po mnożniku (×1 / ×1,5 / ×2 — ×1 to nie dawne 9 s), rakieta bez celu gaśnie po nim', BEZ, async () => {
   const { bronOkretu, lotBroni, nastawyWalki } = await import('../src/okrety-szkielet/walka/bronie.js');
   const R = bronOkretu('missile_rack');
-  for (const k of [1, 2]) {
+  for (const k of [1, 1.5, 2]) {
     const sc = await scena('atlas', []);
     const W = sc.walka, g = sc.gracz, b = g.model.bodies[0];
     W.ustawNastawy({ zasiegRakiet: k });
@@ -167,6 +170,7 @@ test('rakiety: czas lotu z zasięgu po mnożniku (×1 / ×2), rakieta bez celu g
       if (!jest) t1 = sc.czas;
     }
     assert.ok(t1 != null, `rakieta ×${k} zgasła`);
+    if (k === 1) assert.ok(lot.zycie < 9 - 1, `×1: czas lotu z zasięgu karty (${lot.zycie.toFixed(2)} s), nie dawne 9 s`);
     assert.ok(Math.abs((t1 - t0) - lot.zycie) < 0.1, `×${k}: lot ${(t1 - t0).toFixed(2)} s, czas z zasięgu ${lot.zycie.toFixed(2)} s`);
   }
 });
@@ -197,7 +201,8 @@ test('cel w ruchu bokiem (150 j/s) na 50% zasięgu ×2: wyprzedzenie trafia w ob
 
 test('przełączniki w grze walki: trzy wpisy rejestru na żywo, domyślne ×2 / ×1,5 / rośnie, zmiana → pełne nastawy', async () => {
   const { utworzRejestr } = await import('../src/gra/przelaczniki.js');
-  const { zarejestrujPrzelacznikiWalki, PRZELACZNIKI_WALKI, lotDoOdczytu } = await import('../src/gra/walka/przelaczniki.js');
+  const { zarejestrujPrzelacznikiWalki, PRZELACZNIKI_WALKI } = await import('../src/gra/walka/przelaczniki.js');
+  const { bronOkretu, lotBroni } = await import('../src/okrety-szkielet/walka/bronie.js');
   const R = utworzRejestr({ magazyn: null, adres: '' });
   const zmiany = [];
   const n0 = zarejestrujPrzelacznikiWalki(R, (n) => zmiany.push({ ...n }));
@@ -210,8 +215,85 @@ test('przełączniki w grze walki: trzy wpisy rejestru na żywo, domyślne ×2 /
   // adres narzędzi nadpisuje (tylko testy i zrzuty — użytkownikowi nie podajemy)
   const R2 = utworzRejestr({ magazyn: null, adres: '?zasiegDzial=1&zasiegRakiet=2' });
   assert.deepEqual({ ...zarejestrujPrzelacznikiWalki(R2, () => {}) }, { zasiegDzial: 1, zasiegRakiet: 2, predkosc: 'zZasiegiem' });
-  // odczyt strony (grupy broni, kokpit): zasięg PO mnożniku
-  assert.deepEqual(lotDoOdczytu('railgun_mk2', n0), { zasieg: 4500, predkosc: 16000, czasLotu: 0.28 });
-  assert.equal(lotDoOdczytu('special_yamato_l', n0).zasieg, 6000);
-  assert.equal(zarejestrujPrzelacznikiWalki(null, () => {}).zasiegDzial, 2, 'bez rejestru — domyślne');
+  // nastawy startowe gry → zasięg PO mnożniku
+  assert.equal(lotBroni(bronOkretu('railgun_mk2'), n0).zasieg, 4500); assert.equal(lotBroni(bronOkretu('special_yamato_l'), n0).zasieg, 6000);
+  // rakiety ×1 bez słowa „dawny” (lot z zasięgu karty, nie dawne 9 s); działa ×1 — dawny
+  assert.ok(R.wpis('zasiegRakiet').opcje.every((o) => !/dawny/.test(o.etykieta)));
+  assert.ok(/dawny/.test(R.wpis('zasiegDzial').opcje[0].etykieta));
+  assert.equal(zarejestrujPrzelacznikiWalki(null, () => {}).zasiegDzial, 2, 'bez rejestru — domyślne gry');
+});
+
+test('rdzeń bez rozkazu = liczby karty (×1): życie i prędkość pocisku wieży jak w karcie', BEZ, async () => {
+  const { bronOkretu } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const sc = await scena('atlas', []);
+  const W = sc.walka, g = sc.gracz, b = g.model.bodies[0];
+  assert.deepEqual({ ...W.nastawy }, { zasiegDzial: 1, zasiegRakiet: 1, predkosc: 'zZasiegiem' });
+  W.ogien(g.id, 1, true, { punkt: [b.pos.x, b.pos.y + 20000, b.pos.z + 30] });
+  for (let s = 0; s < 300 && !W.n; s++) { b.vel.x = 0; b.vel.y = 0; b.vel.z = 0; sc.krok(); }
+  assert.ok(W.n > 0, 'strzał');
+  const B = bronOkretu('railgun_mk2');
+  assert.ok(Math.abs(W.zycie[0] - B.zasieg / B.predkosc * 1.1) < 1e-5, `życie ${W.zycie[0]}`);
+  const v = Math.hypot(W.vx[0] - W.ivx[0], W.vy[0] - W.ivy[0], W.vz[0] - W.ivz[0]);
+  assert.ok(Math.abs(v - B.predkosc) < 1, `prędkość ${v}`);
+});
+
+test('kanał: rozkaz nastawyWalki do workera → lustro z migawki; reset w workerze zachowuje nastawy; dodajOkret w biegu; worker = scena na miejscu bit w bit', BEZ, async () => {
+  const { ScenaSzkieletu, daneModelu: dm } = await import('../src/okrety-szkielet/scena.js');
+  const { FizykaZdalna } = await import('../src/okrety-szkielet/fizykaZdalna.js');
+  const { MODELE_SZKIELETU, plikiModelu } = await import('../src/okrety-szkielet/modele.js');
+  const { parsujGlb } = await import('../src/okrety-szkielet/obraz/glb.js');
+  const surowe = {};
+  for (const k of ['atlas', 'bellator']) {
+    const p = plikiModelu(k), f = (u) => '.' + u, b = readFileSync(f(p.glb)), js = (u) => JSON.parse(readFileSync(f(u), 'utf8'));
+    surowe[k] = { sj: js(p.szkielet), pj: js(p.plyty), ab: b.buffer.slice(b.byteOffset, b.byteOffset + b.length),
+      meta: { uklad: MODELE_SZKIELETU[k].uklad, klucz: k, rzadki: { sj: js(p.rzadki.szkielet), pj: js(p.rzadki.plyty) } } };
+  }
+  const modele = Object.fromEntries(Object.entries(surowe).map(([k, r]) => [k, dm(r.sj, r.pj, parsujGlb(r.ab), r.meta)]));
+  // worker w tym samym procesie (wzór: tests/statkiSzkielet.test.mjs) — wiadomości przez structuredClone, asynchronicznie
+  const strona = { onmessage: null };
+  if (!globalThis.self?.onmessage) { globalThis.self = {}; await import('../src/okrety-szkielet/fizyka.worker.js'); }
+  const Wk = globalThis.self;
+  Wk.postMessage = (m, tr) => { const c = structuredClone(m, { transfer: tr }); setTimeout(() => strona.onmessage?.({ data: c }), 0); };
+  const fw = { postMessage: (m) => { const c = structuredClone(m); setTimeout(() => Wk.onmessage({ data: c }), 0); }, set onmessage(f) { strona.onmessage = f; }, set onerror(f) { } };
+  const opc = { gracz: 'atlas', kukly: ['bellator'], trybKukiel: 'dzialajace', masy: 'gra', zgniot: 'wgryzanie', szkielet: 'rzadki' };
+  const lustro = new ScenaSzkieletu(modele, { ...opc, lustro: true }), wzor = new ScenaSzkieletu(modele, opc);
+  const bledy = [];
+  // jak gra (`src/gra/okrety.js`): lustro wykonuje reset / dodanie / usunięcie z tymi samymi argumentami
+  const z = new FizykaZdalna(fw, lustro, { blad: (t) => bledy.push(t), przedWynikiem: (n, m) => {
+    if (n === 'reset') lustro.reset(m.args[0]); else if (n === 'dodajOkret') lustro.dodajOkret(...m.args); else if (n === 'usunOkret') lustro.usunOkret(m.args[0]);
+  } });
+  z.init(surowe, opc, {});
+  const wej = {};
+  await z.krokiTeraz(2, wej); for (let i = 0; i < 2; i++) wzor.krok();
+  assert.equal(lustro.walka.nastawy.zasiegDzial, 1, 'rdzeń bez rozkazu — ×1');
+  // rozkaz bez wyniku z prośbą o kroki; lustro NIE dostaje go od strony — tylko z migawki workera
+  const N = { zasiegDzial: 3, zasiegRakiet: 2, predkosc: 'stala' };
+  z.wKrokach('nastawyWalki', N); wzor.walka.ustawNastawy(N);
+  await z.krokiTeraz(1, wej); wzor.krok();
+  assert.deepEqual({ ...lustro.walka.nastawy }, N, 'lustro: nastawy z migawki');
+  // reset w workerze (i w lustrze) — nastawy zostają
+  await z.rozkaz('reset', {}); wzor.reset({});
+  await z.krokiTeraz(1, wej); wzor.krok();
+  assert.deepEqual({ ...lustro.walka.nastawy }, N, 'po resecie: nastawy zostają (worker i lustro)');
+  assert.deepEqual({ ...wzor.walka.nastawy }, N);
+  // okręt w biegu i ogień w niego z nastawami ×3 / stała
+  const g = wzor.gracz.model.bodies[0].pos, miejsce = { x: g.x + 3000, y: g.y + 4000, z: g.z - 80, kurs: 0.3, dzialajacy: false };
+  const id = await z.rozkaz('dodajOkret', 'bellator', miejsce), idW = wzor.dodajOkret('bellator', miejsce);
+  assert.equal(id, idW, 'to samo id');
+  const cel = { okret: id, lokalny: [0, 0, 10] };
+  z.wKrokach('ogien', lustro.gracz.id, 1, true, cel); wzor.walka.ogien(wzor.gracz.id, 1, true, cel);
+  await z.krokiTeraz(150, wej); for (let i = 0; i < 150; i++) wzor.krok();
+  z.wKrokach('ogien', lustro.gracz.id, 2, true); wzor.walka.ogien(wzor.gracz.id, 2, true);
+  await z.krokiTeraz(240, wej); for (let i = 0; i < 240; i++) wzor.krok();
+  assert.deepEqual(bledy, []);
+  const A = wzor.walka, B = lustro.walka;
+  assert.ok(A.licz.strzaly > 20 && A.licz.trafienia > 0, `strzały ${A.licz.strzaly}, trafienia ${A.licz.trafienia}`);
+  assert.equal(B.licz.strzaly, A.licz.strzaly); assert.equal(B.licz.trafienia, A.licz.trafienia); assert.equal(B.n, A.n);
+  for (let i = 0; i < A.n; i++) {
+    assert.equal(B.serial[i], A.serial[i]);
+    assert.ok(B.px[i] === A.px[i] && B.py[i] === A.py[i] && B.pz[i] === A.pz[i], `pocisk ${i}: pozycja bit w bit`);
+  }
+  // cel: płyty i belki jak na miejscu
+  const ca = wzor.okrety.find((o) => o.id === id), cb = lustro.okrety.find((o) => o.id === id);
+  assert.equal(cb.zerwLicz, ca.zerwLicz); assert.deepEqual(Array.from(cb.stan.stan), Array.from(ca.stan.stan));
 });

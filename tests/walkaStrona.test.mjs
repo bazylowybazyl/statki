@@ -80,11 +80,13 @@ test('gniazda: wieże pirackie Iron Skulla bez zastępczego modelu (rysuje je GL
 });
 
 test('grupy broni: pole `zasieg` PO mnożniku — najmniejszy zasięg żywych wież grupy, rakiety po swoim mnożniku, na żywo z nastawami', async () => {
-  const { zasiegGrupy } = await import('../src/gra/walka/stanWalki.js');
-  const { nastawyWalki } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const { zasiegGrupy, wiezaZasieguGrupy } = await import('../src/gra/walka/stanWalki.js');
+  const { nastawyWalki, lotBroni } = await import('../src/okrety-szkielet/walka/bronie.js');
   // grupa 1: Tempest Mk II (2250) i Mk I (2000); grupa 2: Yamato L (3000); grupa 3: rakiety (6000)
   const wieze = [{ grupa: 1, bron: 'railgun_mk2' }, { grupa: 1, bron: 'railgun_mk1' }, { grupa: 2, bron: 'special_yamato_l' }, { grupa: 3, bron: 'missile_rack' }];
-  const x2 = nastawyWalki({ zasiegDzial: 2, zasiegRakiet: 1.5 }), x3 = nastawyWalki({ zasiegDzial: 3, zasiegRakiet: 2 });
+  // lot jak z lustra (`fiz.walka.lot`): nastawy sceny
+  const lotZ = (n) => (B) => lotBroni(B, n);
+  const x2 = lotZ(nastawyWalki({ zasiegDzial: 2, zasiegRakiet: 1.5 })), x3 = lotZ(nastawyWalki({ zasiegDzial: 3, zasiegRakiet: 2 }));
   assert.equal(zasiegGrupy(wieze, null, 1, x2), 4000, 'cała salwa doleci — najmniejszy zasięg grupy');
   assert.equal(zasiegGrupy(wieze, [1, 0, 1, 1], 1, x2), 4500, 'martwa wieża Mk I nie skraca zasięgu grupy');
   assert.equal(zasiegGrupy(wieze, [0, 0, 1, 1], 1, x2), 4000, 'bez żywych — najmniejszy ze wszystkich');
@@ -93,4 +95,8 @@ test('grupy broni: pole `zasieg` PO mnożniku — najmniejszy zasięg żywych wi
   assert.equal(zasiegGrupy(wieze, null, 3, x2), 9000, 'rakiety × 1,5');
   assert.equal(zasiegGrupy(wieze, null, 3, x3), 12000, 'rakiety × 2 (mnożnik dział nie działa na rakiety)');
   assert.equal(zasiegGrupy(wieze, null, 4, x2), 0, 'grupa bez wież');
+  // jedno źródło pól grupy: wieża o najmniejszym zasięgu (Mk I), po jej śmierci — Mk II
+  assert.equal(wieze[wiezaZasieguGrupy(wieze, null, 1, x2)].bron, 'railgun_mk1');
+  assert.equal(wieze[wiezaZasieguGrupy(wieze, [1, 0, 1, 1], 1, x2)].bron, 'railgun_mk2');
+  assert.equal(wiezaZasieguGrupy(wieze, null, 4, x2), -1);
 });
