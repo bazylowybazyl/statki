@@ -90,9 +90,12 @@ paths:
   (`kadrWalki`): sama oddala (domyślnie) / stała — stała = zachowanie sprzed zmiany (kadr gaśnie płynnie).
 - SKUTKI ODDALENIA: krok głębi przy celu ≈ d / (0,1 · 2²⁴) — domyślny zoom (d ≈ 5,1 tys. j.) 0,003 j., granica 10%
   (d ≈ 18 tys. j.) 0,011 j., 6% (d ≈ 30 tys. j.) 0,018 j. — mniej niż przy zoomie 0,02, który gracz ma kółkiem od kroku 1
-  (0,03 j., scena `zoom` bez migotania); near rośnie z odległością (10%), far bez zmian (za najdalszą kulą); kamera cienia słońca
-  rośnie z `cam.zoom` (zoom na ekranie) do `frustumMax` 22 tys. j. — teksel mapy 4096 rośnie razem z kadrem (proporcjonalnie
-  do rozmiaru okrętu na ekranie); znaczniki i napisy nakładki mają rozmiar w px (bez zmian), pierścień namiaru i IFF z rzutu.
+  (0,03 j.; liczby migotania — scena `zoom`, wiersz `granicaKadru`, `docs/nowa-gra/KADR-bitwy-2026-12-14.md`); near rośnie
+  z odległością (10%), far bez zmian (za najdalszą kulą); kamera cienia słońca
+  rośnie z `cam.zoom` (zoom na ekranie) do `frustumMax` 22 tys. j. (pół boku) — teksel mapy 4096 rośnie razem z kadrem
+  (proporcjonalnie do rozmiaru okrętu na ekranie), ale przy 5120 × 1440 na granicy (zoom 0,085, pół szerokości kadru ~30 tys.
+  j.) mapa cienia nie sięga skrajnych ~25% szerokości z każdej strony (okręty tam bez cienia słońca; zwykła walka przy ~4 tys.
+  j. — pół boku ~18 tys. j., w limicie) — do decyzji w obszarze `planety` / `core3d` (`SUN_SHADOW_TUNE.frustumMax`); znaczniki i napisy nakładki mają rozmiar w px (bez zmian), pierścień namiaru i IFF z rzutu.
   Pył kosmiczny liczy oktawy od odległości kamery (`odlegloscOdniesienia`) — przy oddaleniu dobiera drobiny do kadru sam;
   smug w locie przy oddaleniu nie oceniałem (scena stoi).
 - KOSZT: geometria ~100 rzutów ≤ 9 punktów na klatkę (bez alokacji — liczby między funkcjami przez bufor `Float64Array`,

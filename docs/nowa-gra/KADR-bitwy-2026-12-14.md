@@ -24,18 +24,27 @@ dystansu (po 4 s ~4 tys. j.) i kadr się przybliża (histereza: po 1,2 s, gdy wy
 | ładowanie skoku w walce | człon −0,239 → wygaszony (> −0,02) po 0,56 s; kamera napędu prowadzi |
 | przebieg | kod 0, 0 błędów konsoli, 0 pipeline'ów synchronicznych |
 
-### Głębia (scena `zoom`, 1600 × 900, pauza, zoom × 1,002)
+### Głębia (scena `zoom` osobno — `--sceny zoom`, 1600 × 900, pauza, zoom × 1,002)
 
 | zoom | odległość oka | near | krok głębi przy okręcie | zmienione px okrętu |
 |---|---|---|---|---|
-| 1,6 | 604 j. | 60 | 0,00036 j. | 0,76% |
-| 0,19 (domyślny) | 5084 j. | 508 | 0,003 j. | 1,21% |
-| GRANICA_WIERSZ |
-| 0,02 | 48 294 j. | 4829 | 0,029 j. | 31,9% (Atlas ~34 px — prawie same brzegi, zmiana skali) |
+| 1,6 | 603 j. | 60 | 0,00036 j. | 0,80% |
+| 0,19 (domyślny) | 5079 j. | 508 | 0,003 j. | 0,52% |
+| 0,0528 — granica kadru bitwy (Atlas 10% wysokości) | 18 270 j. | 1827 | 0,011 j. | 0,17% |
+| 0,02 | 48 251 j. | 4825 | 0,029 j. | 1,13% |
+
+Bez migotania przy granicy kadru (zmiana skali przy zoomie × 1,002 — same brzegi). Uwaga: ta sama scena puszczona zaraz po
+`kadrWalki` w jednym przebiegu dała przy 0,02 31,9% zmienionych px — po tamtej scenie w świecie zostają okręty i efekty
+(ruch między zrzutami), więc liczby migotania bierz z przebiegu samej sceny `zoom`.
 
 ### 2560 × 720 (32:9)
 
-WYNIKI_32
+Zoom gracza 0,15 (Atlas 256 px). Sama oddala: wróg w kadrze po 0,28 s, 90% oddalenia po 1,25 s, zoom 0,15 → 0,1195 przy
+~4 tys. j. (wróg na północy — szerokość 32:9 nic nie daje, wysokość kadru w j. jest ta sama), przeregulowanie 0, Atlas
+204 px, wróg 54 px. Cel 65 tys. j.: zoom na granicy 0,0423 (Atlas 72 px = 10% z 720 wierszy; przy 1440 — 144 px), skala celów
+0,44 (szerszy kadr — więcej mieści), gracz w x ≈ 712. Koniec walki: rusza po 3,55 s, człon 0 po 10,2 s. Kółko: 0,1064 → 0,1299
+(2 klatki) → 0,1416 (0,4 s) → 0,1418 (3 s), ręka. Ładowanie skoku: człon −0,237 zgaszony po 0,56 s. Kod 0, 0 błędów, 0
+pipeline'ów synchronicznych.
 
 ## Zrzuty
 
