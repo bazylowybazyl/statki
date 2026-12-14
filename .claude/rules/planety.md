@@ -20,6 +20,9 @@ paths:
   - "src/3d/atmosferaPlanet*.js"
   - "src/data/atmosferyPlanet.js"
   - "tests/atmosferaPlanet.test.mjs"
+  - "src/3d/slonce/**"
+  - "src/gra/slonce/**"
+  - "tests/slonce.test.mjs"
 ---
 
 # Planety, słońce, księżyce i małe ciała; generator map planet
@@ -200,3 +203,58 @@ paths:
 
 - A/B planet, księżyców i stacji w prawdziwej grze (harness nie ma kadru z Ziemią przy ringu):
   `node scripts/webgpu/planety-gra.mjs [--root <worktree tagu webgl-baseline>]`, porównanie `porownaj.mjs`.
+
+## Nowa gra: Słońce i blask
+
+- Słowa użytkownika 2026-12-14 (o wzorcu Worldsmith): „tam jest też bardzo fajne słońce — fajnie świeci z daleka i oślepia —
+  w naszej grze słońce jest »do kitu«, stara wersja pod 2D”. Metoda (nie kod) z projektu Worldsmith (MIT, © 2026 Ovidiu
+  Ionescu — `docs/ZASLUGI.md`): `src/render/sky.js` (`SUN_FS`, `starAppearance`) i `src/render/post.js` (`lensFlareOf`,
+  `PROBE_FS`, `project`).
+- TYLKO za flagą jednego świata (`Core3D.jedenSwiat`, kamera perspektywy): `DirectSun` tworzy `SlonceNowe`
+  (`src/3d/slonce/slonceNowe.js`) i przy wariancie „nowe” chowa dawną kulę i pierścień korony (`mesh.visible`, bez przebudowy).
+  Bez flagi (dema, inne strony) nic z tego nie powstaje, a blask „uber” ma siłę 0 (gałąź pominięta — obraz jak dotąd).
+- TARCZA: kula jednostkowa 384 × 192 na warstwie ring-planet, nieprzezroczysta, zapis głębi (planeta przed Słońcem je
+  zasłania, ring za nim nie wychodzi na tarczę), środek w `group.position` (duże liczby na CPU). Graf
+  (`slonceNowe.tsl.js`): pociemnienie brzegowe wzorca 1 − (0,50; 0,62; 0,78)(1 − μ^0,8) (μ^0,8 przez exp / log), fotosfera
+  od ~7 px promienia (płynnie 5–9 px): granulacja z komórek w pokoleniach 19 / 62 / 200 komórek na promień, każde gaśnie
+  poniżej ~3 px na komórkę i powyżej ~100 px (koszt); cętkowanie, plamy z półcieniem i włóknami w pasie średnich
+  szerokości (oś obrotu = pion sceny), pochodnie ku brzegowi. Pole plam i niskie oktawy cętkowania liczone w WIERZCHOŁKACH.
+- KORONA: kwadrat w płaszczyźnie środka Słońca prostopadłej do linii oko → środek (`Matrix4.lookAt`), addytywnie
+  (One, One), test głębi bez zapisu — przód kuli zasłania jego środek. Wysokość h = kąt od środka / promień kątowy (z
+  położenia w kwadracie i dR = odległość / promień), pół boku do kąta min(`KORONA_H` h, 1,3 rad), `KORONA_H` = 18 (wzorzec 26 — poza 10 h < 1 % jasności brzegu). Korona wewnętrzna e^(−8(h−1)),
+  zewnętrzna h^−3,1 ze strugami równikowymi (zgięte jednym szumem kierunku — wzorzec: odkształcenie polem szumu) i
+  drobnymi promieniami (szum w (kierunek, log h), tylko do `zasieg`),
+  aureola; na dużej tarczy (10–40 px promienia) chromosfera i sześć protuberancji (stałe z haszu) z żywopłotem.
+- WYGLĄD Z ROZMIARU (`wygladSlonca`, `slonceWybory.js`): promień kątowy od ~0,004 rad (Neptun przy orbitach ×10) do
+  ~0,6 rad (Merkury ×1); rysowany promień ≥ 1,7 px z zachowaniem energii (jasność × (r / r_rys)²), jasność powierzchni
+  110 · (0,0047 / r)^1,75 w [`jasnoscMin` 1,1; `jasnoscMax` 60] — wzorzec [1,7; 220] ma bloom ~14 × słabszy: u nas przy
+  1,7 duża tarcza była białą plamą bez granulacji, a punkt z Neptuna ×10 (146) plamą, w której znikał okręt; duża tarcza ma
+  głębszy odcień (barwa^(1 + 1,9 · duża)).
+- BLASK w JEDNYM poście (`blaskSlonca.js`, „uber” — przed nakładką i ACES): poświata od BRZEGU tarczy (wzorzec liczy od
+  środka — u nas duża tarcza świeci wokół brzegu), gwiazda dyfrakcji 6 ramion (gaśnie na dużej tarczy), drobne promienie,
+  smuga, odbicia soczewki i pierścień widma (wzorzec); zasłona dużej tarczy (blask owija brzeg) na pikselach tarczy
+  (jasność sceny wobec tarczy) i na zasłaniających × widoczność² — okręt przed tarczą zostaje sylwetką, nad planetą przy
+  wschodzie blask pełny; WELON (nasze): szeroka poświata rosnąca z rozmiarem kątowym
+  (0,05–0,5 rad) — z Merkurego zalewa kadr. Siła `silaBlasku(promień kątowy, widoczność, poziom, krawędź)` — czysta,
+  monotoniczna, z sufitem, liniowa w widoczności (test); wygaszenie za kadrem `krawedzBlasku` (brzeg tarczy do 0,35 pół
+  wysokości kadru za krawędzią — Słońce tuż za kadrem świeci w kadr). Core3D liczy rzut i siłę po `syncCamera`
+  (`_updateSunGlare`, stan `Core3D.slonceNowe` z `SlonceNowe.update`).
+- SONDA ZASŁONIĘCIA (wzorzec `PROBE_FS`): kernel compute(1) dopięty do JEDNEGO `renderer.compute(lista)` bloomu (bez
+  passa renderu i celu), 64 próbki tarczy (do 0,78 promienia) w obrazie sceny PO rozwiązaniu MSAA, jasność wobec
+  oczekiwanej (radiancja × pociemnienie brzegu), próg 0,2–0,55 — planeta, ring, kadłub przed tarczą (~1) wobec tarczy.
+  Głębi nie czyta (cel MSAA — dług „mgła atmosfery za okrętem”, reguła `gra-3d`). Wynik w buforze storage vec4:
+  widoczność wygładzona (τ = `sondaTau` 0,08 s — narasta i gaśnie płynnie), ŚRODEK widocznej części (blask ze skrawka
+  wschodzącego zza limbu, promień skuteczny R · √widoczność — bez pierścienia nad zasłoniętym środkiem), zmierzona.
+  Próbki poza kadrem pominięte, wszystkie poza kadrem — wartość poprzednia. Za kamerą i daleko za kadrem — bez sondy.
+- PRZEŁĄCZNIKI (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze): „Słońce: dawne / nowe”
+  i „Blask: słaby / średni / mocny” (na żywo) — wpisy rejestru `src/gra/slonce/przelaczniki.js` (do `ctx.przelaczniki`
+  przy scalaniu rejestru), stan w `slonceWybory.js` (`SLONCE_STAN`, `ustawSlonce`; domyślnie nowe, średni).
+- Światło sceny bez zmian: kierunek i barwa światła słońca, cienie, strona dzienna planet i atmosfera liczą się z tego
+  samego środka co tarcza. Kokpit i znaczniki (DOM) leżą nad blaskiem.
+- Rozgrzewka: wpis `Słońce nowe (jeden świat)` (warstwa 6, kamera perspektywy), kernel sondy — `Core3D: sonda Słońca
+  (compute)` przy poście.
+- Jak sprawdzić: `node --test tests/slonce.test.mjs`; zrzuty `node scripts/webgpu/gra-zrzuty.mjs --sceny slonce
+  [--query orbity=10] [--rozm 5120x1440] [--bezKosztu 1]` (pary dawne / nowe z Merkurego, Ziemi, Jowisza, Neptuna;
+  kamera zablokowana; wschód zza Ziemi z odczytem sondy; za ringiem; za kadłubem; poziomy blasku; koszt GPU / CPU);
+  odczyt sondy w stronie (narzędzia, bufor storage) `new Float32Array(await Core3D.renderer.getArrayBufferAsync(Core3D._blask.bufor))` — [widoczność, środek x, y, zmierzona], liczniki `Core3D.slonceStats`. Pomiary i zrzuty:
+  `docs/nowa-gra/SLONCE-2026-12-14.md`.

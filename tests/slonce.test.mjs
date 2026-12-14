@@ -1,0 +1,179 @@
+// NOWE SŁOŃCE I BLASK (nowa gra — `Core3D.jedenSwiat`; src/3d/slonce/, metoda z projektu Worldsmith, MIT — docs/ZASLUGI.md):
+// grafy tarczy i korony budują się w Node (WGSL bez GPU) — graf raz, bez pow(), stan mieszania i głębi; „uber” z blaskiem
+// i kernel sondy zasłonięcia (compute); siła blasku jako czysta funkcja rozmiaru kątowego i widoczności (monotoniczna,
+// z sufitem, liniowa w widoczności); wygląd tarczy (najmniejszy promień w px, energia zachowana); bez flagi jednego świata
+// nic się nie zmienia (Core3D nie włącza blasku, DirectSun nie tworzy nowego Słońca, „uber” bez blasku gałęzi nie ma).
+// node --test tests/slonce.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+globalThis.window = globalThis.window || {};
+const THREE = await import('three/webgpu');
+const { texture } = await import('three/tsl');
+const { materialTarczySlonca, materialKoronySlonca, grafySlonca, SLONCE_U } = await import('../src/3d/slonce/slonceNowe.tsl.js');
+const { utworzBlaskSlonca, zbudujSondeSlonca } = await import('../src/3d/slonce/blaskSlonca.js');
+const W = await import('../src/3d/slonce/slonceWybory.js');
+const { createPostUniforms, createUberPost, hdrBezpieczny } = await import('../src/3d/tsl/postGry.js');
+const { Core3D } = await import('../src/3d/core3d.js');
+const { WPISY_PRZELACZNIKOW_SLONCA } = await import('../src/gra/slonce/przelaczniki.js');
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
+const renderer = new THREE.WebGPURenderer({ canvas });
+renderer.hasFeature = () => false;
+renderer.highPrecision = true;
+function build(mesh, material) {
+  const b = renderer.backend.createNodeBuilder(mesh, renderer);
+  b.material = material;
+  b.scene = new THREE.Scene();
+  b.camera = new THREE.PerspectiveCamera();
+  b.context.material = material;
+  b.build();
+  return { v: b.vertexShader, f: b.fragmentShader };
+}
+const buildCompute = (node) => { const b = renderer.backend.createNodeBuilder(node, renderer); b.build(); return b.computeShader; };
+const bezPow = (wgsl, m) => assert.doesNotMatch(wgsl, /\bpow\s*\(/, `${m}: bez pow() (ujemna podstawa = NaN w WGSL)`);
+
+test('grafy tarczy i korony: WGSL w Node, graf raz, bez pow(), stan głębi i mieszania', () => {
+  const t1 = materialTarczySlonca(), t2 = materialTarczySlonca(), k = materialKoronySlonca();
+  assert.equal(t1.fragmentNode, t2.fragmentNode, 'graf raz na moduł (zasada żelazna 4)');
+  assert.equal(t1.fragmentNode, grafySlonca().tarcza);
+  // tarcza: nieprzezroczysta, zapis głębi (planeta przed nią zasłania, ring za nią nie wychodzi na tarczę)
+  assert.equal(t1.transparent, false); assert.equal(t1.depthWrite, true); assert.equal(t1.lights, false);
+  // korona: (One, One), test głębi bez zapisu, jeden rysunek
+  assert.equal(k.transparent, true); assert.equal(k.depthWrite, false); assert.equal(k.depthTest, true);
+  assert.equal(k.blending, THREE.CustomBlending); assert.equal(k.blendSrc, THREE.OneFactor); assert.equal(k.blendDst, THREE.OneFactor);
+  assert.equal(k.premultipliedAlpha, false); assert.equal(k.forceSinglePass, true);
+  const tw = build(new THREE.Mesh(new THREE.SphereGeometry(1, 8, 4), t1), t1);
+  const kw = build(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), k), k);
+  for (const [n, w] of [['tarcza', tw.f], ['tarcza (wierzchołki)', tw.v], ['korona', kw.f]]) {
+    bezPow(w, n);
+    assert.doesNotMatch(w, /NaN|Infinity/, n);
+  }
+  assert.match(tw.f, /fn slonceKomorki/, 'granulacja z komórek');
+  assert.match(tw.v, /fn slonceSzum/, 'pole plam w wierzchołkach');
+  assert.match(kw.f, /atan2\(/, 'wysokość nad brzegiem z kąta od środka');
+  // pułapka 46: wektory uniformów od zer
+  assert.deepEqual(SLONCE_U.rad.value.toArray(), [0, 0, 0]);
+});
+
+test('„uber” z blaskiem: odczyt sondy tylko w gałęzi blasku, bez pow(); bez blasku — bez odczytu; kernel sondy (compute)', () => {
+  const rt = new THREE.RenderTarget(64, 32, { type: THREE.HalfFloatType, samples: 4 });
+  const B = utworzBlaskSlonca();
+  const kernel = zbudujSondeSlonca(B, rt.texture, hdrBezpieczny);
+  const mat = (blask) => { const m = new THREE.NodeMaterial(); m.fragmentNode = createUberPost({ sceneTexture: rt.texture, uniforms: createPostUniforms(), blask }); return m; };
+  const z = build(new THREE.Mesh(new THREE.PlaneGeometry(), mat(B)), mat(B)).f;
+  const bez = build(new THREE.Mesh(new THREE.PlaneGeometry(), mat(null)), mat(null)).f;
+  assert.match(z, /slonceSondaOdczyt/, 'odczyt sondy w „uber”');
+  assert.doesNotMatch(bez, /slonceSonda/, 'bez blasku graf bez sondy');
+  assert.equal((z.match(/\bpow\s*\(/g) || []).length, (bez.match(/\bpow\s*\(/g) || []).length, 'blask nie dokłada pow() (ujemna podstawa = NaN w WGSL)');
+  const c = buildCompute(kernel);
+  assert.match(c, /textureSampleLevel\(/, 'sonda czyta scenę poziomem 0');
+  assert.match(c, /fn hdrBezpieczny/, 'sonda przez siatkę NaN / Inf');
+  assert.match(c, /for \(/, '64 próbki w pętli');
+  bezPow(c, 'sonda');
+  assert.deepEqual(Array.from(B.bufor.array), [1, 0, 0, 1], 'start: widoczność 1, środek widocznej części w środku tarczy');
+});
+
+test('siła blasku: czysta funkcja rozmiaru kątowego i widoczności — monotoniczna, z sufitem, liniowa w widoczności', () => {
+  const katy = [0.001, 0.0023, 0.004, 0.0047, 0.01, 0.02, 0.05, 0.1, 0.187, 0.3, 0.53, 0.9, 1.3];
+  for (const poziom of W.SLONCE_BLASKI) {
+    let pb = -1, pw = -1;
+    for (const k of katy) {
+      const o = W.silaBlasku(k, 1, poziom);
+      assert.ok(o.blask >= pb - 1e-12 && o.welon >= pw - 1e-12, `${poziom}: monotoniczna w kącie (${k})`);
+      assert.ok(o.blask <= W.SLONCE_TUNE.blaskSufit + 1e-12 && o.welon <= W.SLONCE_TUNE.welonSufit + 1e-12, `${poziom}: sufit`);
+      assert.ok(Number.isFinite(o.blask) && Number.isFinite(o.welon));
+      pb = o.blask; pw = o.welon;
+      let pv = -1;
+      for (const v of [0, 0.1, 0.25, 0.5, 0.75, 1]) {
+        const q = W.silaBlasku(k, v, poziom);
+        assert.ok(q.blask >= pv - 1e-12, 'monotoniczna w widoczności');
+        assert.ok(Math.abs(q.blask - o.blask * v) < 1e-12 && Math.abs(q.welon - o.welon * v) < 1e-12, 'liniowa w widoczności (shader mnoży przez sondę)');
+        pv = q.blask;
+      }
+    }
+    assert.deepEqual(W.silaBlasku(0.1, 0, poziom), { blask: 0, welon: 0 }, 'zasłonięte — zero');
+  }
+  // Słońce jako punkt (Neptun, skala ×10: ~0,004 rad) nadal błyszczy; z Merkurego (0,53 rad) welon zalewa kadr
+  assert.ok(W.silaBlasku(0.004, 1).blask > 0.5, 'punkt błyszczy');
+  assert.ok(W.silaBlasku(0.004, 1).welon < 0.01, 'punkt bez welonu');
+  assert.ok(W.silaBlasku(0.53, 1).welon > 0.4, 'z bliska welon');
+  // poziomy: słaby < średni < mocny
+  const s = W.SLONCE_BLASKI.map((p) => W.silaBlasku(0.1, 1, p).blask);
+  assert.ok(s[0] < s[1] && s[1] < s[2]);
+  // krawędź kadru: w kadrze 1, daleko za nim 0, po drodze malejąco
+  assert.equal(W.krawedzBlasku(0, 0, 0.01, 16 / 9), 1);
+  let p = 2;
+  for (const x of [1.7, 1.8, 1.9, 2.0, 2.1, 2.3]) { const e = W.krawedzBlasku(x, 0, 0.01, 16 / 9); assert.ok(e <= p + 1e-12); p = e; }
+  assert.equal(W.krawedzBlasku(3, 0, 0.01, 16 / 9), 0);
+  assert.equal(W.krawedzBlasku(1.9, 0, 0.2, 16 / 9), 1, 'brzeg dużej tarczy jeszcze w kadrze');
+});
+
+test('wygląd tarczy (wzorzec starAppearance): najmniejszy promień w px, energia zachowana, jasność z rozmiaru', () => {
+  const pa = 2 * Math.tan(25 * Math.PI / 180) / 1440;
+  const a = W.wygladSlonca(0.0001, pa), b = W.wygladSlonca(0.0002, pa);
+  assert.ok(Math.abs(a.px - W.SLONCE_TUNE.minPx) < 1e-9, 'mała tarcza rysowana na minPx');
+  // ta sama suma światła: jasność · promień² stała poniżej minimum, gdy jasność nie jest przycięta sufitem
+  const a2 = W.wygladSlonca(0.0001, pa * 10), b2 = W.wygladSlonca(0.0002, pa * 10);
+  assert.ok(a2.energia < b2.energia && a2.energia > 0);
+  const d = W.wygladSlonca(0.53, pa), e = W.wygladSlonca(0.004, pa);
+  assert.equal(d.jasnosc, W.SLONCE_TUNE.jasnoscMin, 'duża tarcza — dół jasności');
+  assert.ok(e.jasnosc > d.jasnosc * 10, 'mała tarcza jaśniejsza (to samo światło na mniejszym kole)');
+  assert.ok(d.barwa[2] < e.barwa[2], 'duża tarcza — głębszy odcień');
+  for (const w of [a, b, d, e]) assert.ok(w.barwa.every((c) => c > 0 && c <= 1));
+  const lb = W.pociemnienieBrzegu(1), lr = W.pociemnienieBrzegu(0);
+  assert.deepEqual(lb, [1, 1, 1]);
+  assert.ok(lr[2] < lr[1] && lr[1] < lr[0], 'brzeg czerwieńszy');
+});
+
+test('przełączniki: wybory w jednym miejscu, wpisy rejestru (na żywo), ustawSlonce', () => {
+  const ids = WPISY_PRZELACZNIKOW_SLONCA.map((w) => w.id);
+  assert.deepEqual(ids, ['slonce', 'slonceBlask']);
+  for (const w of WPISY_PRZELACZNIKOW_SLONCA) {
+    assert.equal(w.tryb, 'naZywo');
+    assert.ok(w.opcje.length >= 2 && w.opcje.some((o) => o.wartosc === w.domyslna));
+  }
+  assert.deepEqual(W.ustawSlonce({ wariant: 'dawne', blask: 'mocny' }), { wariant: 'dawne', blask: 'mocny' });
+  WPISY_PRZELACZNIKOW_SLONCA[0].przyZmianie('nowe');
+  WPISY_PRZELACZNIKOW_SLONCA[1].przyZmianie('slaby');
+  assert.deepEqual(W.ustawSlonce({ wariant: 'zle', blask: 'zle' }), { wariant: 'nowe', blask: 'slaby' }, 'wartości spoza list pomijane');
+  W.ustawSlonce(W.SLONCE_DOMYSLNE);
+});
+
+test('bez flagi jednego świata: Core3D nie włącza blasku, DirectSun nie tworzy nowego Słońca', () => {
+  const B = utworzBlaskSlonca();
+  const fake = Object.assign(Object.create(Core3D), {
+    _blask: B, jedenSwiat: false, slonceStats: { klatki: 0 }, _blaskOut: { blask: 0, welon: 0 }, _sondaDue: false,
+    slonceNowe: { on: true, x: 0, y: 1e6, z: 0, kat: 0.1, katPrawdziwy: 0.1, rad: [3, 3, 3], barwa: [1, 1, 1] },
+    cameraPersp: new THREE.PerspectiveCamera(50, 16 / 9, 1, 1e7)
+  });
+  fake.cameraPersp.up.set(0, 0, 1); fake.cameraPersp.lookAt(0, 1, 0); fake.cameraPersp.updateMatrixWorld(true);
+  fake._updateSunGlare(true);
+  assert.equal(B.uBlask.value.w, 0); assert.equal(fake._sondaDue, false);
+  // z flagą i Słońcem przed kamerą — blask i sonda
+  fake.jedenSwiat = true;
+  fake.frameNowMs = () => 1000;
+  fake._sondaT = -1;
+  fake._updateSunGlare(true);
+  assert.ok(B.uBlask.value.w > 0, 'blask w jednym świecie');
+  assert.equal(fake._sondaDue, true);
+  assert.ok(Math.abs(B.uBlask.value.x) < 1e-9 && Math.abs(B.uBlask.value.y) < 1e-9, 'Słońce na osi kamery — środek kadru');
+  // kamera ortho / inne strony: bez blasku
+  B.uBlask.value.w = 0; fake._sondaDue = false;
+  fake._updateSunGlare(false);
+  assert.equal(B.uBlask.value.w, 0);
+  // za kamerą — bez blasku
+  fake.cameraPersp.lookAt(0, -1, 0); fake.cameraPersp.updateMatrixWorld(true);
+  fake._updateSunGlare(true);
+  assert.equal(B.uBlask.value.w, 0);
+  // źródła: DirectSun tworzy nowe Słońce tylko przy fladze; _updatePostUniforms gasi blask w każdym renderze
+  const ps = read('src/3d/planet3d.assets.js');
+  assert.match(ps, /if \(jedenSwiatOn\(\)\) this\.nowe = new SlonceNowe\(enableRingPlanetLayer\);/);
+  const core = read('src/3d/core3d.js');
+  const post = core.slice(core.indexOf('  _updatePostUniforms('), core.indexOf('\n  },', core.indexOf('  _updatePostUniforms(')));
+  assert.match(post, /this\._blask\.uBlask\.value\.w = 0;/);
+  const uber = read('src/3d/slonce/blaskSlonca.js');
+  assert.match(uber, /If\(S0\.add\(W0\)\.greaterThan\(1e-5\)/, 'siła 0 — gałąź pominięta');
+});

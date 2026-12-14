@@ -57,6 +57,7 @@ import { starSunColors } from './starLook.js';
 import { requestGenPlanet } from './planetGenGame.js';
 import { AtmosferaPlanety } from './atmosferaPlanet.js';
 import { atmosferaPlanetyDane } from '../data/atmosferyPlanet.js';
+import { SlonceNowe } from './slonce/slonceNowe.js';
 
 if (!RenderWorld.dev) window.Dev = {};
 const PLANET_SIZE_MULTIPLIER = 4.5;
@@ -1921,6 +1922,9 @@ class DirectSun {
         this.corona = null;
         this.lensBody = newLensBody('sun', 'sun');
         this._lensed = false;
+        // Nowe Słońce (nowa gra — jeden świat; src/3d/slonce/): tarcza i korona wzorca Worldsmith + blask w poście.
+        // Wariant „dawne” / „nowe” — przełącznik w grze (slonceWybory.js). Bez flagi nie powstaje.
+        this.nowe = null;
         this.init();
     }
     init() {
@@ -1935,6 +1939,7 @@ class DirectSun {
         this.corona.name = 'SunCorona';
         this.group.add(this.mesh, this.corona);
         Core3D.scene.add(this.group); enableRingPlanetLayer(this.group);
+        if (jedenSwiatOn()) this.nowe = new SlonceNowe(enableRingPlanetLayer);
 
         this.sunLight = new THREE.DirectionalLight(SUN_SHADOW_TUNE.color, SUN_SHADOW_TUNE.intensity);
         this.sunLight.castShadow = true; this.sunLight.shadow.camera.layers.enableAll(); this.sunLight.layers.enableAll();
@@ -1980,6 +1985,15 @@ class DirectSun {
                 && isBodyLikelyOnScreen(ix, iy, 0, iR * SUN_CORONA.outer, true, cam)) {
                 Core3D.markPlanetLayersActive(true, true);
             }
+        }
+        // Nowe Słońce (jeden świat, kamera perspektywy, wariant „nowe”; poza soczewką): w miejscu i rozmiarze dawnej kuli
+        // (_placeFree3D), dawna kula i korona ukryte.
+        if (this.nowe) {
+            const on = !lensOn && SlonceNowe.wlaczone() && jedenSwiatOn() && Core3D.isFreePerspectiveCamera(cam);
+            this.mesh.visible = !on;
+            this.corona.visible = !on;
+            const g = this.group.position;
+            this.nowe.update(dt, g.x, g.y, g.z, this.mesh.scale.x, this.mesh.rotation.z, on);
         }
 
         if (this.sunLight && this.sunLight.castShadow) {
@@ -2077,6 +2091,7 @@ class DirectSun {
     }
     dispose() {
         if (this.group && this.group.parent) this.group.parent.remove(this.group);
+        if (this.nowe) { this.nowe.dispose(); this.nowe = null; }
         if (this.sunLight && this.sunLight.parent) this.sunLight.parent.remove(this.sunLight);
         if (this.sunLight && Core3D._sunShadowLight === this.sunLight) Core3D.setSunShadowLight?.(null);
         if (this.sunTarget && this.sunTarget.parent) this.sunTarget.parent.remove(this.sunTarget);

@@ -165,6 +165,8 @@ paths:
   - `core3d.js`: gra rysuje ścieżką `free3d` (perspektywa, wspólna głębia passów świata: tło czyści, dalej bez
     czyszczenia — kula zasłania okręt za nią, okręt przed nią zasłania ją); near / far podaje kamera gry. Gałąź ortho
     z flagą (wspólna głębia po tle, `zakresKameryJedenSwiat`) — nieużywana przez grę.
+  - SŁOŃCE NOWE (2026-12-14, wzorzec Worldsmith): tarcza z granulacją, korona i blask w poście z sondą zasłonięcia —
+    reguła `planety`, § „Nowa gra: Słońce i blask”; wariant dawne / nowe i siła blasku — przełączniki (`src/gra/slonce/`).
   - niebo NIERUCHOME, w nieskończoności (uwaga użytkownika 2026-12-14: „Ruszający się skybox — to pozostałość po 2D /
     izometrycznej wersji.”): stała macierz świat → niebo, obraz tylko z orientacji kamery; GameStars i zasłona pasa
     wyłączone — reguła `niebo`, § „Nowa gra: niebo nieruchome” (scena `niebo` narzędzia zrzutów).

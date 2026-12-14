@@ -57,6 +57,7 @@ import { distortionOffset } from '../fx/distortion.js';
 import { RULON, rulonInverse } from '../warp/rulon.js';
 import { applyFogOfWar, createFogPostUniforms } from '../fog/fogOfWarPost.js';
 import { CLOAK_SCREEN, applyCloakScreens, applyCloakView, cloakViewUniform } from '../cloak/cloakView.js';
+import { zastosujBlaskSlonca } from '../slonce/blaskSlonca.js';
 
 /** Ile źródeł gorącego powietrza przyjmuje uber w klatce (Core3D.pushHeatHazeWorld). */
 export const MAX_HEAT_HAZE_SOURCES = 24;
@@ -242,9 +243,11 @@ export function createPostUniforms() {
  * null; warstwa wymaga bloku (rozmiar celu z jego nagłówka) i uniformu uDistLayerOn.
  * `overlayLayer` — tekstura warstwy NAKŁADKI (Core3D.overlayTarget: premultiplied rgb + alfa pokrycia) albo null;
  * kładziona PO mgle wojny i rulonie (czujniki pokazują to, czego mgła nie odsłania), bez bloomu, przy uOverlayLayerOn.
- * @param {{ sceneTexture: any, bloomTexture?: any, uniforms: Record<string, any>, distortion?: any, distortionLayer?: any, overlayLayer?: any }} o
+ * `blask` — blask nowego Słońca (`src/3d/slonce/blaskSlonca.js`: uniformy i odczyt sondy zasłonięcia) albo null; siła 0 —
+ * gałąź pominięta (inne strony i Słońce dawne: obraz jak bez niej).
+ * @param {{ sceneTexture: any, bloomTexture?: any, uniforms: Record<string, any>, distortion?: any, distortionLayer?: any, overlayLayer?: any, blask?: any }} o
  */
-export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, distortion: fxBlock = null, distortionLayer = null, overlayLayer = null }) {
+export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, distortion: fxBlock = null, distortionLayer = null, overlayLayer = null, blask = null }) {
   const uTime = uniformNode(uniforms.uTime);
   const uSourceCount = uniformNode(uniforms.uSourceCount);
   const uGlobalStrength = uniformNode(uniforms.uGlobalStrength);
@@ -468,6 +471,9 @@ export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, di
     If(rulonOn, () => {
       sceneColor.rgb.mulAssign(rulonInv.z);
     });
+
+    // Blask nowego Słońca (nowa gra): poświata, gwiazda, promienie, smuga, odbicia, welon — × widoczność z sondy.
+    if (blask) zastosujBlaskSlonca(blask, sceneColor, uvTex, uAspect);
 
     // Nakładka czujników (src/3d/czujniki/): premultiplied „over” po mgle wojny — rgb + scena × (1 − alfa).
     if (overlayBase) {

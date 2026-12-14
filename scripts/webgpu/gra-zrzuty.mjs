@@ -534,6 +534,155 @@ try {
         await json(`${HAK}.ustaw({ pauza: false })`);
         raport.sceny.jedenSwiat = { R, wyniki, altStaly, ciala: pozycjeA.zablokowana };
         console.log(`jeden świat: ${wyniki.map((w) => `${w.miejsce}/${w.kamera}: ${w.widoczny ? 'widoczny' : 'zasłonięty'} (${w.pikseleRoznicy} px)`).join('; ')}; Alt bez zmian ${altStaly}`);
+      } else if (sc === 'slonce') {
+        // NOWE SŁOŃCE I BLASK (reguła `planety`, „Nowa gra: Słońce i blask”; src/3d/slonce/): pary dawne / nowe z tych
+        // samych kadrów (Merkury, Ziemia, Jowisz, Neptun — skala orbit z `--query orbity=N`), Słońce przy kamerze
+        // zablokowanej (Merkury: tarcza zagląda u góry kadru), wschód zza krawędzi Ziemi (seria: widoczność z sondy
+        // narasta), Słońce za ringiem i za kadłubem, koszt GPU / CPU (Słońce w kadrze, poza kadrem, zasłonięte; dawne /
+        // nowe). Wybory przełącza narzędzie wprost w module (`ustawSlonce`) — w grze to przełącznik (rejestr `ctx.przelaczniki`).
+        const slonce = (o) => json(`(async () => (await import('/src/3d/slonce/slonceWybory.js')).ustawSlonce(${JSON.stringify(o)}))()`);
+        const sonda = () => json(`(async () => { const C = ${HAK}.wnetrze.Core3D; const f = C._blask ? new Float32Array(await C.renderer.getArrayBufferAsync(C._blask.bufor)) : null; const s = f ? { widocznosc: f[0], srodek: [f[1], f[2]], zmierzona: f[3] } : {}; return { ...s, ...C.slonceStats, kat: C.slonceNowe?.katPrawdziwy ?? null }; })()`);
+        const pref = `20-slonce-x${(args.query || '').match(/orbity=(\d+)/)?.[1] || 1}`;
+        await json(`${HAK}.reset()`); await czekaj(300);
+        await json(`${HAK}.ustaw({ pauza: true })`);
+        const kule = await json(`${HAK}.kule()`), S = kule.find((k) => k.id === 'sun');
+        const ziemiaRing = await json(`(async () => { const L = (await import('/src/3d/haloRing/haloRingLayout.js')).computeHaloRingLayout(window.planets.find((p) => p.id === 'earth')); return { inner: L.innerRadius, outer: L.outerRadius }; })()`);
+        // kierunek do Słońca od ciała (scena: x wschód, y północ) i azymut kamery patrzącej w tę stronę (az = atan2(−dx, dy))
+        const doSlonca = (k) => { const dx = S.x - k.x, dy = -(S.y - k.y), l = Math.hypot(dx, dy) || 1; return [dx / l, dy / l]; };
+        const azNa = (d) => Math.atan2(-d[0], d[1]) * 180 / Math.PI;
+        // odległość oka od okrętu przy zoomie (kamera.js: d = H / (2 · zoom · tg(FOV / 2))) — oko stoi MIĘDZY okrętem a ciałem,
+        // gdy patrzy w Słońce od strony dnia: odstęp okrętu od ciała musi ją objąć (inaczej oko w ringu / atmosferze)
+        const oko = (zoom) => H / (2 * zoom * Math.tan(25 * Math.PI / 180));
+        const wyniki = {};
+        const para = async (nazwa, ustawKadr) => {
+          const w = {};
+          for (const wariant of ['dawne', 'nowe']) {
+            await slonce({ wariant, blask: 'sredni' });
+            await ustawKadr(); await czekaj(900);
+            await zrzut(`${pref}-${nazwa}-${wariant}`);
+            w[wariant] = await sonda();
+          }
+          wyniki[nazwa] = w;
+          console.log(`słońce ${nazwa}: kąt ${(w.nowe.kat * 180 / Math.PI).toFixed(2)}°, siła ${w.nowe.sila.toFixed(2)}, welon ${w.nowe.welon.toFixed(2)}, widoczność ${w.nowe.widocznosc?.toFixed(3)}`);
+        };
+        if (!args.tylkoKoszt) {
+          // 1) z okolic planet: gracz po stronie Słońca, kamera wolna za okrętem patrzy w Słońce (1° nad płaszczyzną)
+          for (const id of ['mercury', 'earth', 'jupiter', 'neptune']) {
+            const k = kule.find((c) => c.id === id), d = doSlonca(k);
+            const odl = (id === 'earth' ? ziemiaRing.outer : 1.6 * k.R) + k.atm + 4000 + 1.3 * oko(0.08);
+            await para(`${id}`, async () => {
+              await json(`${HAK}.ustawGracza('${id}', ${d[0] * odl}, ${d[1] * odl}, 0, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89, zoom: 0.08, przes: [0, 0, 0] })`);
+            });
+          }
+          // 2) kamera zablokowana (z południa, 40° od pionu): gracz na południe od Słońca w odległości Merkurego —
+          //    tarcza x1 (~30° promienia) zagląda u góry kadru, blask wchodzi w kadr
+          {
+            const merk = kule.find((c) => c.id === 'mercury');
+            const odl = Math.hypot(merk.x - S.x, merk.y - S.y);
+            await para('zablokowana-merkury', async () => {
+              await json(`${HAK}.ustawGracza('sun', 0, ${-odl}, 0, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.08, przes: [0, 0, 0] })`);
+            });
+            await para('zablokowana-ziemia', async () => {
+              const z = kule.find((c) => c.id === 'earth');
+              await json(`${HAK}.ustawGracza('sun', 0, ${-Math.hypot(z.x - S.x, z.y - S.y)}, 0, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.08, przes: [0, 0, 0] })`);
+            });
+          }
+          // 3) WSCHÓD ZZA KRAWĘDZI ZIEMI: gracz za Ziemią (po stronie nocnej), przesuwa się w bok — tarcza wychodzi zza limbu;
+          //    seria klatek z odczytem sondy (widoczność ma rosnąć płynnie, bez skoku)
+          await slonce({ wariant: 'nowe', blask: 'sredni' });
+          {
+            const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z), bok = [-d[1], d[0]];
+            const za = ziemiaRing.outer + 9000;
+            const seria = [];
+            for (let i = 0; i <= 12; i++) {
+              const b = z.R * (0.55 + 0.05 * i);
+              await json(`${HAK}.ustawGracza('earth', ${-d[0] * za + bok[0] * b}, ${-d[1] * za + bok[1] * b}, 7000, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 88, zoom: 0.06, przes: [0, 0, 0] })`);
+              await czekaj(i === 0 ? 900 : 350);
+              const s = await sonda();
+              seria.push({ krok: i, bok: Math.round(b), widocznosc: +(s.widocznosc ?? 0).toFixed(3), zmierzona: +(s.zmierzona ?? 0).toFixed(3), sila: +s.sila.toFixed(3) });
+              await zrzut(`${pref}-wschod-${String(i).padStart(2, '0')}`);
+            }
+            wyniki.wschod = seria;
+            console.log(`wschód zza Ziemi: widoczność ${seria.map((q) => q.widocznosc).join(' → ')}`);
+            // narastanie w czasie: ten sam kadr po skoku 0 → pełna widoczność, odczyt co klatkę (τ wygładzenia)
+            await json(`${HAK}.ustawGracza('earth', ${-d[0] * za + bok[0] * z.R * 0.5}, ${-d[1] * za + bok[1] * z.R * 0.5}, 7000, ${Math.PI / 2})`);
+            await czekaj(700);
+            await json(`${HAK}.ustawGracza('earth', ${-d[0] * za + bok[0] * z.R * 1.4}, ${-d[1] * za + bok[1] * z.R * 1.4}, 7000, ${Math.PI / 2})`);
+            const czas = [];
+            for (let i = 0; i < 12; i++) { await klatki(1); const s = await sonda(); czas.push(+(s.widocznosc ?? 0).toFixed(3)); }
+            wyniki.narastanieWCzasie = czas;
+            console.log(`narastanie w czasie (klatki): ${czas.join(' → ')}`);
+          }
+          // 4) ZA RINGIEM: gracz po stronie nocnej poza ringiem, wzrok wzdłuż płaszczyzny przez pas ringu obok kuli
+          {
+            const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z), bok = [-d[1], d[0]];
+            const za = ziemiaRing.outer + 6000, b = (ziemiaRing.inner + z.R) * 0.5 + 0.5 * (ziemiaRing.inner - z.R) * 0.5;
+            await para('za-ringiem', async () => {
+              await json(`${HAK}.ustawGracza('earth', ${-d[0] * za + bok[0] * b}, ${-d[1] * za + bok[1] * b}, 0, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89.5, zoom: 0.05, przes: [0, 0, 0] })`);
+            });
+          }
+          // 5) ZA KADŁUBEM ATLASA: z Neptuna (mała tarcza) kamera blisko okrętu, cel kamery przesuwany w bok — kadłub
+          //    przechodzi przez tarczę; seria z odczytem sondy
+          {
+            const n = kule.find((c) => c.id === 'neptune'), d = doSlonca(n), bok = [-d[1], d[0]];
+            const odl = 1.6 * n.R + n.atm + 4000 + 1.3 * oko(0.5);
+            await json(`${HAK}.ustawGracza('neptune', ${d[0] * odl}, ${d[1] * odl}, 0, ${Math.PI / 2})`);
+            const kad = [];
+            for (const [i, s0] of [[0, -900], [1, -400], [2, -150], [3, 0], [4, 150], [5, 400], [6, 900]].map((q) => q)) {
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89.6, zoom: 0.5, przes: [${bok[0]} * ${s0}, ${bok[1]} * ${s0}, 0] })`);
+              await czekaj(i === 0 ? 900 : 400);
+              const s = await sonda();
+              kad.push({ przes: s0, widocznosc: +(s.widocznosc ?? 0).toFixed(3), sila: +s.sila.toFixed(3) });
+              await zrzut(`${pref}-za-kadlubem-${i}`);
+            }
+            await slonce({ wariant: 'dawne' }); await czekaj(700); await zrzut(`${pref}-za-kadlubem-3-dawne`); await slonce({ wariant: 'nowe' });
+            wyniki.zaKadlubem = kad;
+            console.log(`za kadłubem: widoczność ${kad.map((q) => q.widocznosc).join(' → ')}`);
+          }
+          // 6) POZIOMY BLASKU (Ziemia): słaby / średni / mocny
+          {
+            const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z), odl = ziemiaRing.outer + z.atm + 4000 + 1.3 * oko(0.08);
+            await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${Math.PI / 2})`);
+            await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89, zoom: 0.08, przes: [0, 0, 0] })`);
+            for (const blask of ['slaby', 'sredni', 'mocny']) { await slonce({ wariant: 'nowe', blask }); await czekaj(600); await zrzut(`${pref}-blask-${blask}`); }
+            await slonce({ blask: 'sredni' });
+          }
+        } // koniec zrzutów (--tylkoKoszt 1 — sam pomiar)
+        // 7) KOSZT: czas GPU i CPU klatki (mediana 8 próbek, 3 rundy na zmianę dawne / nowe) — Słońce w kadrze (Ziemia,
+        //    Merkury), poza kadrem (odwrócona kamera), zasłonięte (za Ziemią); `--bezKosztu 1` — bez pomiaru, `--tylkoKoszt 1` — bez zrzutów, `--rundy N` — rund pomiaru
+        const probka = async () => { const g = [], c = []; for (let i = 0; i < 8; i++) { await czekaj(200); const s = await json(`${HAK}.stats()`); g.push(s.klatka.gpuMs); c.push(s.klatka.cpuMs); } g.sort((a, b) => a - b); c.sort((a, b) => a - b); return [g[4], c[4]]; };
+        const med = (a) => +a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)].toFixed(3);
+        const koszt = {};
+        const mierz = async (nazwa, ustawKadr) => {
+          await ustawKadr();
+          const r = { dawne: [], nowe: [], cpuDawne: [], cpuNowe: [] };
+          for (let k = 0; k < (Number(args.rundy) || 3); k++) for (const wariant of ['dawne', 'nowe']) {
+            await slonce({ wariant }); await czekaj(400);
+            const [g, c] = await probka(); r[wariant].push(g); r[wariant === 'dawne' ? 'cpuDawne' : 'cpuNowe'].push(c);
+          }
+          koszt[nazwa] = { gpuDawne: med(r.dawne), gpuNowe: med(r.nowe), cpuDawne: med(r.cpuDawne), cpuNowe: med(r.cpuNowe) };
+          console.log(`koszt ${nazwa}: GPU dawne ${koszt[nazwa].gpuDawne} / nowe ${koszt[nazwa].gpuNowe} ms; CPU ${koszt[nazwa].cpuDawne} / ${koszt[nazwa].cpuNowe} ms`);
+        };
+        if (!args.bezKosztu) {
+          const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z), odl = ziemiaRing.outer + z.atm + 4000 + 1.3 * oko(0.08);
+          const m = kule.find((c) => c.id === 'mercury'), dm = doSlonca(m), odlM = 1.6 * m.R + 4000 + 1.3 * oko(0.08);
+          await mierz('wKadrzeZiemia', async () => { await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${Math.PI / 2})`); await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89, zoom: 0.08 })`); });
+          await mierz('wKadrzeMerkury', async () => { await json(`${HAK}.ustawGracza('mercury', ${dm[0] * odlM}, ${dm[1] * odlM}, 0, ${Math.PI / 2})`); await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(dm).toFixed(3)}, kat: 89, zoom: 0.08 })`); });
+          await mierz('pozaKadrem', async () => { await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${Math.PI / 2})`); await json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azNa(d) + 180).toFixed(3)}, kat: 89, zoom: 0.08 })`); });
+          const za = ziemiaRing.outer + 9000;
+          await mierz('zasloniete', async () => { await json(`${HAK}.ustawGracza('earth', ${-d[0] * za}, ${-d[1] * za}, 7000, ${Math.PI / 2})`); await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 88, zoom: 0.06 })`); });
+        }
+        await slonce({ wariant: 'nowe', blask: 'sredni' });
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`);
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        await json(`${HAK}.reset()`); await czekaj(300);
+        const st = await json(`${HAK}.stats()`);
+        raport.sceny.slonce = { query: args.query || '', wyniki, koszt, pipelineSync: st.pipelineSync, bledy: st.bledy.length };
       } else if (sc === 'atmosfera') {
         // ATMOSFERA PLANET (jeden świat, JEDNA KAMERA 3D — perspektywa; decyzja użytkownika 12-13: kamera ortho znika z gry):
         // Ziemia z daleka, limb po stronie dnia, terminator na limbie i na tarczy, okręt na tle tarczy i za limbem, kamera

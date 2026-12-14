@@ -29,7 +29,9 @@ import {
 import { SUN_SHADOW_MAP_PLACEHOLDER, discSunVisibilityCpu, sunShadowUniforms } from './sunShadowMask.js';
 import { installPlaceholders } from './tsl/zamiennik.js';
 import { uniformNode, uniformsAdapter } from './tsl/uniformy.js';
-import { HEAT_TILE_PX, MAX_HEAT_HAZE_SOURCES, createPostUniforms, createUberPost, heatHazeTileMask } from './tsl/postGry.js';
+import { HEAT_TILE_PX, MAX_HEAT_HAZE_SOURCES, createPostUniforms, createUberPost, hdrBezpieczny, heatHazeTileMask } from './tsl/postGry.js';
+import { utworzBlaskSlonca, zbudujSondeSlonca } from './slonce/blaskSlonca.js';
+import { SLONCE_STAN, SLONCE_TUNE, krawedzBlasku, silaBlasku } from './slonce/slonceWybory.js';
 import { zbierzZakres } from './zakresyWysylki.js';
 import { BloomGryCompute } from './tsl/bloomCompute.js';
 import { resizeRenderTarget } from './renderTargetResize.js';
@@ -784,6 +786,12 @@ export const Core3D = {
   // perfToggles.bloom = false: bez kosztu passów bloomu, bez przebudowy przy
   // przełączeniu). Wspólne uniformy „uber” (gorące powietrze, uHeatOn zamiast define).
   _postBezBloomu: null, _postUniforms: null,
+  // BLASK NOWEGO SŁOŃCA (nowa gra, `jedenSwiat`; src/3d/slonce/): uniformy blasku „uber” i kernel sondy zasłonięcia
+  // (_blask — z postem), stan Słońca tej klatki (slonceNowe — pisze go SlonceNowe w updatePlanets3D: { on, x, y, z
+  // (środek w scenie), kat (promień kątowy rysowany), katPrawdziwy, rad [3] (radiancja środka w scenie), barwa [3] }),
+  // sonda do wysłania w passie compute bloomu (_sondaDue), czas poprzedniej klatki (wygładzenie), liczniki.
+  _blask: null, slonceNowe: null, _sondaDue: false, _sondaT: -1, _blaskOut: { blask: 0, welon: 0 }, _extraKernels: [],
+  slonceStats: { klatki: 0, sonda: 0, sila: 0, welon: 0, x: 0, y: 0, R: 0 },
   // Pomiar bloomu: haki wokół passu compute (kubełek 'bloom', przed renderem postu).
   _onBloomRenderBegin: null, _onBloomRenderEnd: null, _bloomT0: 0,
   _bloomInfoBefore: { calls: 0, triangles: 0, points: 0, lines: 0 },
@@ -1346,6 +1354,9 @@ export const Core3D = {
     // kurtyną menu (kratka 1 × 1 teksel; rozmiar do bufora przy pierwszym renderze z mgłą).
     const cache = this._fogCache;
     if (cache && this.renderer) w.run('Core3D: mgła wojny — pamięć szumu (compute)', () => cache.update(this.renderer, 1, 1));
+    // Sonda zasłonięcia Słońca (compute): pusty dispatch (uSondaOn = 0 — przepisuje wartość) pod kurtyną.
+    const sonda = this._blask?.kernel;
+    if (sonda && this.renderer) w.run('Core3D: sonda Słońca (compute)', () => this.renderer.compute(sonda));
   },
 
   _failGpu(reason) {
@@ -1582,9 +1593,14 @@ export const Core3D = {
     const distortion = this.fx ? this.fx.distortion.node : null;
     const distortionLayer = this.distortionTarget ? this.distortionTarget.texture : null;
     const overlayLayer = this.overlayTarget ? this.overlayTarget.texture : null;
-    const post = new THREE.RenderPipeline(renderer, createUberPost({ sceneTexture, bloomTexture: bloom.getTextureNode(), uniforms, distortion, distortionLayer, overlayLayer }));
+    // Blask nowego Słońca (src/3d/slonce/blaskSlonca.js): uniformy wspólne dla obu pipeline'ów, sonda zasłonięcia —
+    // kernel compute w passie bloomu (czyta scenę po rozwiązaniu MSAA). Siła 0 — gałąź „uber” pominięta.
+    const blask = utworzBlaskSlonca();
+    zbudujSondeSlonca(blask, sceneTexture, hdrBezpieczny);
+    this._blask = blask;
+    const post = new THREE.RenderPipeline(renderer, createUberPost({ sceneTexture, bloomTexture: bloom.getTextureNode(), uniforms, distortion, distortionLayer, overlayLayer, blask }));
     post.outputColorTransform = false;
-    const postBezBloomu = new THREE.RenderPipeline(renderer, createUberPost({ sceneTexture, bloomTexture: null, uniforms, distortion, distortionLayer, overlayLayer }));
+    const postBezBloomu = new THREE.RenderPipeline(renderer, createUberPost({ sceneTexture, bloomTexture: null, uniforms, distortion, distortionLayer, overlayLayer, blask }));
     postBezBloomu.outputColorTransform = false;
     this.bloomPass = bloom;
     this._postUniforms = uniforms;
@@ -2432,6 +2448,7 @@ export const Core3D = {
     // Kadr = kanwa gry (px CSS) / zoom — jak nakładki 2D; bufor ma pxScale px na px kanwy (opcje grafiki).
     this.syncCamera(this.activeCam1, this._viewCssW(), this._viewCssH());
     this._updateFogUniforms(freePerspective);
+    this._updateSunGlare(freePerspective);
     renderer.setRenderTarget(this.composerTarget);
     // MSAA rozwiązuje tylko OSTATNI pass sceny tego renderu (_skipIntermediateResolves): composerTarget.texture czyta
     // dopiero post, a wcześniejsze passy trzymają próbki (storeOp store) dla następnych.
@@ -2683,6 +2700,9 @@ export const Core3D = {
     if (u.uHeatTilt) u.uHeatTilt.value.set(heatTiltCos, 1 / heatTiltCos);
     // Mgła wojny: domyślnie wyłączona (tło menu); render() włącza ją po syncCamera (_updateFogUniforms).
     if (u.uFogOn) u.uFogOn.value = 0;
+    // Blask Słońca: domyślnie wyłączony (tło menu, renderSingle); render() włącza go po syncCamera (_updateSunGlare).
+    if (this._blask) { this._blask.uBlask.value.w = 0; this._blask.uBlaskKolor.value.w = 0; this._blask.uSondaOn.value = 0; }
+    this._sondaDue = false;
     if (count > 0 && this.heatHazeSources && this.heatHazeDirs) {
       const dst = u.uHeatSources.value;
       const dstDirs = u.uHeatDirs.value;
@@ -2711,6 +2731,48 @@ export const Core3D = {
       if (!(n > 0)) grid.value.z = 0;
     }
   },
+
+  // BLASK NOWEGO SŁOŃCA do „uber” (po syncCamera — kamera TEGO renderu): tylko nowa gra (jedenSwiat, perspektywa),
+  // Słońce nowe zgłoszone w tej klatce (slonceNowe.on). Środek tarczy rzutowany na kadr w pół wysokości kadru (y w górę —
+  // jak p w „uber”), promień kątowy → promień na ekranie, siła z `silaBlasku` (rozmiar kątowy, poziom z przełącznika,
+  // wygaszenie za kadrem — `krawedzBlasku`); widoczność dokłada GPU (sonda w passie compute bloomu, wygładzenie τ).
+  // Tarcza za kamerą albo daleko za kadrem — blask 0 i bez sondy (sonda trzyma ostatnią wartość).
+  _updateSunGlare(freePerspective) {
+    const B = this._blask;
+    const s = this.slonceNowe;
+    if (!B || !s || s.on !== true || this.jedenSwiat !== true || !freePerspective) return;
+    const cp = this.cameraPersp;
+    const e = cp.matrixWorld.elements;
+    const vx = s.x - e[12], vy = s.y - e[13], vz = s.z - e[14];
+    const d = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
+    const przod = -(vx * e[8] + vy * e[9] + vz * e[10]);
+    const st = this.slonceStats;
+    st.klatki++;
+    st.sila = 0; st.welon = 0;
+    if (!(przod > 0.02 * d)) return;
+    const th = Math.tan(cp.fov * Math.PI / 360);
+    const x = (vx * e[0] + vy * e[1] + vz * e[2]) / (przod * th);
+    const y = (vx * e[4] + vy * e[5] + vz * e[6]) / (przod * th);
+    const R = Math.tan(Math.min(1.45, s.kat)) / th;
+    const aspekt = cp.aspect > 0 ? cp.aspect : this.width / Math.max(1, this.height);
+    const kraw = krawedzBlasku(x, y, R, aspekt);
+    st.x = x; st.y = y; st.R = R;
+    if (!(kraw > 0)) return;
+    const o = silaBlasku(s.katPrawdziwy, 1, SLONCE_STAN.blask, kraw, this._blaskOut);
+    const b = s.barwa;
+    B.uBlask.value.set(x, y, R, o.blask);
+    B.uBlaskKolor.value.set(b[0], b[1], b[2], o.welon);
+    st.sila = o.blask; st.welon = o.welon;
+    // sonda: środek i promień w UV tekstury sceny (v od góry), radiancja tarczy w scenie, wygładzenie klatki
+    const teraz = this.frameNowMs();
+    const dt = this._sondaT >= 0 ? Math.min(0.25, Math.max(0, (teraz - this._sondaT) / 1000)) : 1;
+    this._sondaT = teraz;
+    B.uSonda.value.set(x / aspekt * 0.5 + 0.5, 0.5 - y * 0.5, R / aspekt * 0.5, R * 0.5);
+    B.uSondaRad.value.set(s.rad[0], s.rad[1], s.rad[2], 1 - Math.exp(-dt / SLONCE_TUNE.sondaTau));
+    B.uSondaOn.value = 1;
+    this._sondaDue = true;
+  },
+
 
   /** Mgła wojny: świat mgły gry (createFogWorld z src/3d/fog/fogOfWarView.js) albo null — bez mgły. */
   setFogOfWar(world) {
@@ -2770,8 +2832,14 @@ export const Core3D = {
     // Pamięć szumu mgły wojny tego renderu (_updateFogUniforms): w passie compute bloomu, bez bloomu — sama.
     const fogKernel = this._fogKernelDue || null;
     this._fogKernelDue = null;
-    if (!bezBloomu && this.bloomPass) this.bloomPass.render(this.renderer, fogKernel);
-    else if (fogKernel) this.renderer.compute(fogKernel);
+    // Sonda zasłonięcia Słońca (_updateSunGlare) — w tym samym passie compute, po pamięci szumu.
+    const extra = this._extraKernels;
+    extra.length = 0;
+    if (fogKernel) extra.push(fogKernel);
+    if (this._sondaDue && this._blask?.kernel) { extra.push(this._blask.kernel); this.slonceStats.sonda++; }
+    this._sondaDue = false;
+    if (!bezBloomu && this.bloomPass) this.bloomPass.render(this.renderer, extra);
+    else if (extra.length) this.renderer.compute(extra);
     const before = this._renderInfoBefore;
     this._readRenderInfoInto(before);
     const post = bezBloomu ? this._postBezBloomu : this._post;
