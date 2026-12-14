@@ -57,6 +57,7 @@ export const FIELD_LIGHT_CONFIG = Object.freeze({
 });
 
 const TWO_PI = Math.PI * 2;
+const teraz = () => ((typeof performance !== 'undefined') ? performance.now() : Date.now());
 
 export class FieldSunOcclusion {
   /**
@@ -80,7 +81,10 @@ export class FieldSunOcclusion {
     }
     this._sectors = new Map();
     this._tick = 0;
-    this.stats = { sectorsBuilt: 0, samples: 0, buildMs: 0 };
+    // Okna liczone przy budowie sektora (`precomputeAll` z `odlozOknaOd` — dalsze okna dochodzą w tle, `krokOdlozonych`)
+    this._oknaDo = Infinity;
+    this._odl = null;
+    this.stats = { sectorsBuilt: 0, samples: 0, buildMs: 0, deferredSamples: 0, deferredMs: 0 };
   }
 
   /** Okna radialne: zasięg pasów + miękka krawędź + odbudowa (4 długości). */
@@ -137,7 +141,8 @@ export class FieldSunOcclusion {
       const cy = Math.sin(theta);
       let tau = 0;
       let prevR = null;
-      for (const w of this.windows) {
+      for (let wi = 0; wi < this.windows.length && wi < this._oknaDo; wi++) {
+        const w = this.windows[wi];
         // Między oknami σ = 0: tylko odbudowa światła.
         if (prevR !== null) tau *= Math.exp(-(w.r0 - prevR) / c.recovery);
         for (let i = 0; i < w.rows; i++) {
@@ -204,9 +209,13 @@ export class FieldSunOcclusion {
    * cache — potem żadnego liczenia w trakcie lotu. Oddaje wątek co ~sliceMs,
    * żeby strona żyła i pokazywała postęp.
    */
-  async precomputeAll({ onProgress = null, sliceMs = 40 } = {}) {
+  async precomputeAll({ onProgress = null, sliceMs = 40, odlozOknaOd = 0 } = {}) {
     const t0 = (typeof performance !== 'undefined') ? performance.now() : 0;
     this.config.maxSectors = Infinity;
+    // ODŁOŻONE OKNA (nowa gra, skala układu ×10 — Kuiper to ~46% próbek ekranu ładowania): okna od `odlozOknaOd` dalej
+    // zostają T = 1 i liczą się w tle (`krokOdlozonych`, w miejscu — sektory dzieli obraz). 0 — wszystko teraz (jak dotąd).
+    const odloz = odlozOknaOd >= 1 && odlozOknaOd < this.windows.length;
+    if (odloz) this._oknaDo = odlozOknaOd;
     let sliceStart = t0;
     for (let s = 0; s < this.sectorCount; s++) {
       this._sector(s);
@@ -217,10 +226,65 @@ export class FieldSunOcclusion {
         sliceStart = (typeof performance !== 'undefined') ? performance.now() : 0;
       }
     }
+    this._oknaDo = Infinity;
+    if (odloz) this._odl = { w0: odlozOknaOd, w: odlozOknaOd, col: 0, i: 0, tau: 0, cx: 0, cy: 0 };
     if (onProgress) onProgress(1);
     this.precomputed = true;
     this.stats.precomputeMs = ((typeof performance !== 'undefined') ? performance.now() : 0) - t0;
     return this;
+  }
+
+  /** Czy zostały okna odłożone przez `precomputeAll({ odlozOknaOd })`. */
+  get deferredPending() { return this._odl !== null; }
+
+  /**
+   * Odłożone okna w tle (klatka gry): kawałki po 128 wierszy jednej kolumny, co najmniej jeden na wywołanie, zegar
+   * sprawdzany PO kawałku (zasada pętli w budżecie — AGENTS.md). τ na początku okna z zapisanej transmitancji
+   * poprzedniego okna × odbudowa przez przerwę (jak `recomputeRect`; między pasem a Kuiperem exp(−38) przy ×1 —
+   * wynik jak liczony od razu). Zwraca true, gdy nic nie zostało.
+   */
+  krokOdlozonych(budzetMs = 1, zegar = teraz) {
+    const st = this._odl;
+    if (!st) return true;
+    const c = this.config;
+    const cols = c.sectorColumns;
+    const rows = this.rows;
+    const decayPerStep = Math.exp(-c.dr / c.recovery);
+    const t0 = zegar();
+    let n = 0;
+    while (n === 0 || zegar() - t0 < budzetMs) {
+      const w = this.windows[st.w];
+      const data = this._sector(Math.floor(st.col / cols)).data;
+      const base = (st.col % cols) * rows;
+      if (st.i === 0) {
+        const pw = this.windows[st.w - 1];
+        const prevR = pw.r0 + (pw.rows - 1) * c.dr;
+        st.tau = -Math.log(Math.max(1e-30, data[base + pw.row0 + pw.rows - 1])) * Math.exp(-(w.r0 - prevR) / c.recovery);
+        const theta = st.col * this.dTheta - Math.PI;
+        st.cx = Math.cos(theta);
+        st.cy = Math.sin(theta);
+      }
+      const koniec = Math.min(w.rows, st.i + 128);
+      let tau = st.tau;
+      for (let i = st.i; i < koniec; i++) {
+        const r = w.r0 + i * c.dr;
+        tau = tau * decayPerStep + this.extinctionAt(this.sunX + st.cx * r, this.sunY + st.cy * r) * c.dr;
+        data[base + w.row0 + i] = Math.exp(-tau);
+      }
+      this.stats.deferredSamples += koniec - st.i;
+      st.tau = tau;
+      st.i = koniec;
+      n++;
+      if (st.i >= w.rows) {
+        st.i = 0;
+        if (++st.w >= this.windows.length) {
+          st.w = st.w0;
+          if (++st.col >= this.columns) { this._odl = null; break; }
+        }
+      }
+    }
+    this.stats.deferredMs += zegar() - t0;
+    return this._odl === null;
   }
 
   /**

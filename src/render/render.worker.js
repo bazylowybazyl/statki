@@ -615,7 +615,7 @@ if (isWorker) {
       const apply = (field, op, arg) => {
         if (op === 'exclusions') field.setExclusions(arg);
         else if (op === 'anchors') field.setSmallBodyAnchors(arg);
-        else if (op === 'peaks') field.familyPeaks();
+        else if (op === 'peaks') { if (arg) field.adoptFamilyPeaks(arg); else field.familyPeaks(); }   // położenia z pola gry
         else if (op === 'wake') field.wakeSpots.push(arg);
         else if (op === 'holes') field.setHoles(arg);   // wyrwy po wydobyciu (ruch v2 → beltWorld.setHoles)
       };

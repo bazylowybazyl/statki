@@ -44,7 +44,8 @@ paths:
   kamery): x = X, y = −Y. Wysokość z wszędzie ta sama. Nowy kod, który przelicza między tymi układami —
   przez ten moduł, nie własnym `−y`.
 - `src/gra/mapaUkladu.js` — układ Sol jak stara gra (`buildSystemMap`, pas `BELT_DEFINITIONS`, `DEFAULT_PLANET_SCALE`,
-  świat 12 mln j., Słońce w (6e6, 6e6)); kąty planet z ziarna `ZIARNO_STARTU` albo `?ziarno=` (bez zapisu — świat
+  skala układu ×N — gra domyślnie ×10: świat 120 mln j., Słońce w (6e7, 6e7), Ziemia 10,6 mln j. od Słońca;
+  `zbudujUklad` bez opcji — ×1, 12 mln j.; reguła `naped-gry`, § „Skala układu ×10”); kąty planet z ziarna `ZIARNO_STARTU` albo `?ziarno=` (bez zapisu — świat
   powtarzalny); `miejsceStartu` — punkt przy ringu Ziemi.
 - `src/gra/swiat.js` — start świata na Core3D w kolejności audytu (`docs/nowa-gra/AUDYT-swiat-obraz-2026-12-13.md` § 2.2):
   `Core3D.init` → `ready` → `initPlanets3D` (STAŁE ŚWIATŁA SCENY przed jakąkolwiek rozgrzewką) → ring (`HaloRingWorld` +
@@ -117,7 +118,8 @@ paths:
   Panel jest ostatni w `MODULY_GRY` — widzi przełączniki zarejestrowane przez moduły przed nim.
 - PRZEŁĄCZNIKI DZIŚ: „Zasięg dział” ×1 / ×2 / ×3 / ×4, „Zasięg rakiet” ×1 / ×1,5 / ×2, „Prędkość pocisków” rośnie z
   zasięgiem / stała (`zasiegDzial`, `zasiegRakiet`, `predkoscPociskow`, `naZywo` — moduł walki, reguła `walka-3d`, § „Zasięgi
-  pod 3D”); „Skala układu” ×1 / ×5 / ×10 (`orbity`, `przeladuj`; reguła `naped-gry`, § podgląd skali); „Słońce”
+  pod 3D”); „Skala układu” ×1 / ×5 / ×10 (`orbity`, `przeladuj`, DOMYŚLNIE ×10 — decyzja użytkownika 2026-12-14 „X10”;
+  przełącznik do zdjęcia, gdy użytkownik obejrzy przeliczenie; reguła `naped-gry`, § „Skala układu ×10”); „Słońce”
   dawne / nowe i „Blask Słońca” słaby / średni / mocny (`slonce`, `slonceBlask`, `naZywo` — moduł `src/gra/slonce/`, reguła
   `planety`, § „Nowa gra: Słońce i blask”); „Pas asteroid” dywan (dawny) / cienki / gruby (`pasGrubosc`, `naZywo`, domyślnie
   cienki; `PRZELACZNIK_GRUBOSCI_PASA` w `src/game/beltVolume.js`, rejestracja w `start.js` → `startSwiata({ trybPasa })`;
@@ -133,8 +135,8 @@ paths:
 - Hak narzędzi `window.__gra.przelaczniki`: `lista()`, `wartosc(id)`, `wybor(id)`, `ustaw(id, v)`, `dodaj(wpis)`,
   `panel(otworz?)`, `wybierz(id, v)` (jak klik opcji), `zastosuj(id)` (jak przycisk — przeładowuje), `stan()`.
 - Sprawdzenie: `node --test tests/przelaczniki.test.mjs`; strona — `node scripts/webgpu/gra-zrzuty.mjs --sceny
-  start,przelaczniki` (F2 prawdziwym klawiszem, kliki myszą, ×5 → „Zastosuj” → przeładowanie, odległość Marsa × ~5,
-  drugie przeładowanie, próbny `naZywo`, powrót do ×1, klik w panel nie dochodzi do kanwy).
+  start,przelaczniki` (F2 prawdziwym klawiszem, kliki myszą, start w domyślnej ×10, ×5 → „Zastosuj” → przeładowanie,
+  odległość Marsa × ~0,5, drugie przeładowanie, próbny `naZywo`, powrót do ×10, klik w panel nie dochodzi do kanwy).
 
 ## Granica rdzenia (czysty rdzeń — decyzja użytkownika 2026-12-13, plan § 4)
 
