@@ -139,7 +139,9 @@ paths:
   wyprzedzenie z prędkości względnej, zasięg po mnożniku `walka.lot(B)` jako bramka jak `W.tylkoWZasiegu`, linia ognia przez
   własny kadłub, blokada napędu — w skoku i ładowaniu skoku automat milczy; okręt, który nie działa (wrak), milczy).
   Automat działa dla KAŻDEGO okrętu (test: okręt TN na automacie); NPC dziś strzelają mózgiem (cel okrętu + spust grup).
-- WYBÓR CELU WIEŻY (co `AUTOMAT.odswiezS` = 0,5 s, po zmianie listy i od razu, gdy cel zniknie / wyjdzie z zasięgu): 1) cele
+- WYBÓR CELU WIEŻY (co `AUTOMAT.odswiezS` = 0,5 s, po zmianie listy i od razu, gdy cel zniknie / wyjdzie z zasięgu; wieża
+  BEZ celu szuka dopiero po zegarze — wybór to linia ognia na kandydata, ~10 µs; 20 wież bez celu co krok kosztowało
+  ~0,2 ms, co 0,5 s — ~0,007 ms): 1) cele
   WSKAZANE w KOLEJNOŚCI listy — pierwszy, którego ta wieża sięga (zasięg po mnożniku do środka kadłuba, pochylenie w zakresie
   modelu + 0,05 rad, linia ognia wolna): ogień skupia się na pierwszym celu, wieże, które go nie sięgają (burta, zasięg),
   biorą następny; 2) bez wskazanych w zasięgu wieży — NAJBLIŻSZY WRÓG (`wrogAutomatu`: wroga strona z `ai/strony.js`, okręt
@@ -147,31 +149,44 @@ paths:
   (`punktSrodkaKadluba` — wspólny z celem NPC w `mozg.js`, kolejność losowań NPC bez zmian), nowy po strzale przy następnym
   wyborze (ogień nie wybija jednej dziury). Wskazany jest ważny, póki okręt działa (wrak spada).
 - SALWA RAKIET (klawisz 3): gotowe wyrzutnie grupy RAKIETY dzielone po kolei (w kółko) między cele wskazane w zasięgu rakiet
-  po mnożniku (do środka okrętu), bez nich — między wrogów automatu w tym zasięgu (bliżsi pierwsi); bez celów — nic. Każda
-  wyrzutnia leci w swój cel (`W.rakC` / `W.rakL` — cel i punkt na wyrzutnię, zapalnik okrętowy). Wynik w migawce: `W.salwaNr`
+  po mnożniku (do środka okrętu), bez nich — między wrogów automatu w tym zasięgu (bliżsi pierwsi); bez celów — nic; bez żywych
+  wyrzutni — wynik −2 („RAKIETY: BRAK SPRAWNYCH WYRZUTNI”); w PAUZIE klawisz 3 jest odrzucany z napisem (rozkaz czekałby
+  w kolejce i salwa wyszłaby po pauzie w cele sprzed niej). Każda wyrzutnia leci w swój cel (`W.rakC` / `W.rakL` — cel i punkt na wyrzutnię, zapalnik okrętowy). Wynik w migawce: `W.salwaNr`
   / `salwaCele` (−1 — broń zablokowana) / `salwaWyrz` → napis przy celowniku („RAKIETY: BRAK CELÓW W ZASIĘGU”,
   „RAKIETY: PRZEŁADOWANIE”, „SALWA: n WYRZUTNI → k CELE”).
 - MIGAWKA: wieże okrętu niosą `celA` (cel automatu na wieżę), `auto` (maska), `salwaNr` / `salwaCele` / `salwaWyrz`.
 - STRONA (`src/gra/walka/stanWalki.js` czysty + `modul.js`): stan grup (`AUTO_DOMYSLNIE`: działa AUTO, bateria RĘKA; trwa
   przez reset), maska do rdzenia po zmianie i po resecie; F7 (broń testowa) — maska 0. LPM — spust grup w RĘCE
-  (`wyslijOgien`). LISTA CELÓW (`zlozCele`, co klatkę, do rdzenia po zmianie): namiar T / Tab (`__gra.interfejs.namiarOkret()`)
-  pierwszy, potem wskazane w kolejności kliknięć (najwyżej `AUTOMAT.maksWskazanych` = 8, najstarszy wypada); cel usunięty,
-  wrak albo dalej niż zasięg namiaru × 1,15 (`interfejs.zasiegNamiaru()`, 10 tys. j.) spada z listy.
+  (`wyslijOgien`). LISTA CELÓW (`zlozCele`, co klatkę, do rdzenia po zmianie): namiar T / Tab pierwszy — TYLKO na okręcie
+  WROGIM (`namiarJakoCel`: okręt z bieżącego świata lustra, strona wroga graczowi; neutralny / sojusznik pod T — namiar
+  informacyjny, automat i salwa go nie ruszają; rozstrzygnięcie sesji prowadzącej 12-14), potem wskazane w kolejności kliknięć
+  (najwyżej `AUTOMAT.maksWskazanych` = 8, najstarszy wypada). Z listy SPADAJĄ tylko wraki i okręty usunięte; cel dalej niż
+  PRÓG WSKAZANIA (`progWskazania`: max(zasięg namiaru × 1,15, 1,1 × największy zasięg broni gracza po mnożniku); zasięg
+  namiaru Atlasa z czujników to 75 tys. j., więc w grze próg ~86 tys. j.) jest POMIJANY przy wysyłce i wraca, gdy wejdzie
+  w próg. Lista dla innych modułów (kamera w walce): `ctx.celeWalki` (obiekt trwały `{ ids, n, namiar }` — czytać, nie
+  pisać) i `__gra.walka.cele()`.
 - TRYB NAMIERZANIA: trzymany lewy Ctrl albo C (akcja `walka.namierzanie`, rodzaj `hold`; stan z własnych zdarzeń klawiszy
-  modułu, gaśnie przy utracie fokusu); LPM na okręcie (`okretPodKursorem`: promień w mapy wysokości lustra, bez trafienia —
-  najbliższy rzut środka w promieniu max(28 px, pół długości)) wskazuje go albo zdejmuje; w trybie LPM nie strzela (wejście
+  modułu, gaśnie przy utracie fokusu i ukryciu karty — od razu, bez czekania na klatkę); AltGr (polska klawiatura:
+  ControlLeft + AltRight) trybu nie włącza (ControlLeft z Altem / AltGraph pomijany, AltRight zdejmuje wcześniejszy
+  ControlLeft; stuknięcie AltRight dalej przełącza kamerę, jak dotąd); LPM na okręcie DZIAŁAJĄCYM (`okretPodKursorem`:
+  promień w mapy wysokości lustra, bez trafienia — najbliższy rzut środka w promieniu max(28 px, pół długości); wraki
+  pomijane) wskazuje go albo zdejmuje; w trybie LPM nie strzela (wejście
   w tryb puszcza spust). PUŁAPKA PRZEGLĄDARKI (użytkownik gra na serwerze deweloperskim): Ctrl + W / Ctrl + Shift + W zamyka
   kartę / okno — `preventDefault` tego nie zatrzyma, więc na czas TRZYMANIA klawisza trybu strona uzbraja pytanie przy
-  zamykaniu (`beforeunload`; F5 i przeładowanie z panelu przełączników — bez pytania, gdy klawisz puszczony); przy Ctrl albo
-  w trybie każdy klawisz poza F1–F12 ma zabraną akcję przeglądarki (Ctrl + R / F / S / D / A / E), Ctrl + kółko nie
-  powiększa strony. W przeglądarce bezpieczniej trzymać C; w paczce Electrona Ctrl działa bez pułapek. Keyboard Lock
+  zamykaniu (`beforeunload`; F5 i przeładowanie z panelu przełączników — bez pytania, gdy klawisz puszczony). TYLKO w trybie
+  skróty Ctrl kolidujące z klawiszami gry (`SKROTY_TRYBU`: W / S / A / D / Q / E / R / F / P / H / X / T / N / B / O, cyfry
+  1–3, 9, 0, = / −, Spacja, Enter) mają zabraną akcję przeglądarki, a Ctrl + kółko nie powiększa strony; poza trybem
+  i zawsze dla Ctrl + Shift + I / J / C oraz F1–F12 — przeglądarka działa normalnie.
+  W przeglądarce bezpieczniej trzymać C; w paczce Electrona Ctrl działa bez pułapek. Keyboard Lock
   (`navigator.keyboard.lock`) działa tylko w pełnym ekranie z API strony (F11 przeglądarki się nie liczy) — gra nie ma
   takiego przełącznika, więc go nie używa.
 - NARZĘDZIA: `__gra.walka.ustaw({ grupa })` = jedna grupa w ręku jak przed kierowaniem ogniem (spust tylko jej, także rakiet;
-  automat wył. — dawne sceny mierzą to samo co dotąd), `ustaw({ grupa: null })` / `ustawAuto` — z powrotem stan gracza;
+  automat wył. — dawne sceny mierzą to samo co dotąd), `ustaw({ grupa: null })` / `ustawAuto` / klawisz 1 albo 2 —
+  z powrotem stan gracza;
   sceny AI zaczynają z działami w RĘCE (gracz bierny). Hak: `auto()`, `ustawAuto(g, wł)`, `cele()` ({ lista, namiar,
   wskazane }), `wskaz(id)`, `okretPod(x, y)`, `salwa()`, `ostatniaSalwa()`, `komunikat()`, `celeWiez()`, `obrazCelow()`
-  (obiekt trwały dla nakładki: ids, n, namiar, namierzanie, komunikat), `namierzanie`, `narzGrupa`.
+  (obiekt trwały dla nakładki: ids, n, namiar, namierzanie, komunikat), `namierzanie`, `narzGrupa`, `zasiegMaks()`,
+  `progWskazania()`.
 - WYDAJNOŚĆ: pętla wież (ręka, automat z wyborem celu) bez alokacji — test `walkaAutomatAlokacje`. PUŁAPKA V8: TurboFan NIE
   WKLEJA funkcji z parametrem domyślnym (`f(a, b = 3)`), a wywołanie niewklejone pakuje każdy argument-liczbę na stercie
   (16 B) — w pętli wież dawało 0,3–2 KB na krok. W gorącej pętli: punkty w tablicach (`zRamyT` / `doRamyT` silnika,

@@ -56,8 +56,10 @@ paths:
   AUTO / RĘKA). CELE WSKAZANE (`walka.obrazCelow()` — lista id w kolejności, namiar T / Tab pierwszy): w kadrze bursztynowe
   klamry wokół kadłuba z numerem kolejności, poza kadrem grot przy krawędzi z numerem; cel namierzony ma swój pierścień
   i grot — dostaje tylko numer (`rysujWskazane`, `rysujTrybCelow` w `nakladka.js`; licznik `nakladka.wskazane` /
-  `wskazaneKraw` / `namierzanie` / `komunikat` w `stan()`). Hak interfejsu dla walki: `namiarOkret()` (id okrętu świata pod
-  namiarem, −1), `zasiegNamiaru()`. Zasada użytkownika (pamięć `cursor-central-hud`): kursor = centrum informacji,
+  `wskazaneKraw` / `namierzanie` / `komunikat` w `stan()`). Obie grupy na AUTO (żadna w ręce) — podpis celownika „AUTO”
+  (`walka.autoBezReki`). Hak interfejsu dla walki: `namiarOkret()` (id okrętu świata pod namiarem, −1), `namiarOkretObj()`
+  (okręt lustra), `zasiegNamiaru()`. ZASIĘG NAMIARU pokrywa broń: max(`lockRange` czujników, 1,1 × największy zasięg broni
+  gracza po mnożniku — `ustawZasiegBroniNamiaru` z `walka.zasiegMaks()` co krok, `namierzanie.js`). Zasada użytkownika (pamięć `cursor-central-hud`): kursor = centrum informacji,
   bez ramek.
 - NAMIERZANIE CIAŁ KURSOREM (prośba użytkownika 2026-12-14: „ciężko mi podróżować, bo nie mam jak wyznaczyć trasy —
   daj mi możliwość »namierzania« planety — jak przytrzymam na niej celownik, niech się »naładuje«, planeta oznaczy i mogę
