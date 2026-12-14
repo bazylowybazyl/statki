@@ -258,7 +258,8 @@ async function czekajNaWalke(id, odl = 3800, limitMs = 40000) {
   for (;;) {
     await czekaj(400);
     const o = (await json(`${HAK}.ai.stan()`)).find((q) => q.id === id);
-    if (o && o.cel >= 0 && o.odl > 0 && o.odl < odl) return { t: (Date.now() - t0) / 1000, stan: o };
+    // podszedł: bliżej niż `odl` albo już trzyma swój dystans bojowy (przy zasięgach ×4 to ~5–6 tys. j. — dalej niż dawne progi)
+    if (o && o.cel >= 0 && o.odl > 0 && (o.odl < odl || o.tryb === 'trzyma dystans')) return { t: (Date.now() - t0) / 1000, stan: o };
     if (Date.now() - t0 > limitMs) return { t: null, stan: o || null };
   }
 }
@@ -277,6 +278,9 @@ async function kameraMiedzy(pozG, pozW, o = {}) {
  */
 async function scenaTarcz() {
   const T = `${HAK}.tarcze`, wyn = {};
+  // gracz bierny (scena mierzy pole pod ogniem wroga): działa w RĘCE — automat Tempestów strzelałby sam i trafiał też własny
+  // kadłub (linia ognia z mapy wysokości nie łapie każdego przypadku)
+  await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`);
   const stanT = () => json(`${T}.stan()`);
   const okr = () => json(`${HAK}.walka.okrety()`);
   const tarczaO = async (id) => (await stanT()).okrety.find((o) => o.id === id);
