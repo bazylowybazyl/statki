@@ -551,3 +551,177 @@ Wdrożone w gałęzi `claude/warp-kilwater-wdrozenie-3bb29e` (opis zasad: reguł
   narzędzie `scripts/webgpu/warp-kilwater-gra.mjs`, arkusze `scripts/webgpu/warp-kilwater-arkusz.py`.
 
 <!-- POMIAR-ETAP-A -->
+
+## 11. Lejek ze śladem — demo etapu 1 (2026-12-14)
+
+Decyzja użytkownika 2026-12-14 („Lejek ze śladem”): kilwater ma być BRYŁĄ — przezroczystym lejkiem refrakcji wokół toru
+lotu — a jego ślad ma iść po prawdziwym, wygiętym torze (skok omija kule planet), z końcem zakotwiczonym w ośrodku. Najpierw
+demo na silniku nowej gry do oceny użytkownika, potem gra. Wygląd (wzór fal, barwy, siła) jest ustalony — zmienia się tylko
+geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285cd5`), niescalona.
+
+- **Strona:** `/dema/warp-lejek.html` (Vite gry). Przyciski: obraz „Tafla (dziś)” / „Lejek”; sceny „Skok prosty”, „Skok
+  z omijaniem planety”, „Przelot obok planety”; kamera „Zablokowana”, „Od tyłu”, „Z boku”, „Swobodna (Alt)”; „Koniec
+  śladu” (jak tafla / w miejscu kopu); pętla, pauza, „Skok od nowa”. Stery: W / S ciąg, A / D obrót (po zatrzymaniu),
+  CapsLock / 9 — skok w dziób, kółko — zoom, w swobodnej PPM obrót, ŚPM przesuw. Po wejściu od razu leci scena „Skok
+  z omijaniem planety” w pętli, obraz „Lejek”, kamera zablokowana.
+- **Świat i kamera nowej gry:** `Core3D.jedenSwiat`, kamera perspektywy `src/gra/kamera.js` (zablokowana / wolna),
+  `src/gra/swiat.js` (planety, Słońce, ring „Halo” Ziemi, pas, niebo) z ziarnem startu gry (`ZIARNO_STARTU`); świata nie
+  przesuwamy ani nie skalujemy. Obraz skoku: warp „Nurt” gry z kilwaterem etapu A (fazy, ładowanie 1 + 2 + 4, kop
+  „refrakcja do wewnątrz”, drobiny, wir 3D, osiadanie). Kadr skoku: oddalenie rigu gry (`stepCameraRigWarp`) jako oko
+  wzdłuż osi widoku (jak krok 2).
+- **Atlas:** obraz okrętu nowej gry (szkielet z płytami — `src/3d/okretySzkielet/obrazOkretow.js`, szkielet rzadki,
+  widoczność belek z workera gry). Bez fizyki workera: lustro `ScenaSzkieletu` w stanie początkowym przesuwane sztywno
+  (grupa obrazu: położenie i obrót wokół Z) — środek obrysu w punkcie toru, dziobem wzdłuż kursu (`dema/warp-lejek/okret.js`).
+  Powód: skok leci po torze sceny z prędkością do ~400 tys. j/s, a fizyka szkieletu to model lotu bojowego wokół początku;
+  prowadzenie jej po torze to teleport ramy co klatkę i dług float32 płyt daleko od początku (krok 2 go dopiero zdejmuje).
+  Brak: dysz i iskier w ruchu, drgań kadłuba.
+- **Skok po torze** (`dema/warp-lejek/skok.js`, profil prędkości gry `src/game/warpDrive.js`): ładowanie 0,8 s, kop →
+  `planWarpCruise` (napęd Atlasa Mk II, `warpTripTuneFor`), wejście smoothstep 0,9 s, gonienie 6/s, zwolnienie przy ciałach
+  (`warpFlybyFactor` w miejscu i kursie statku, podłoga 0,15), wyjście, gdy do końca toru zostaje droga rampy, rampa z pędem
+  (vEnd = 3 × 507 j/s), ślizg (× 1,5 opóźnienia), hamulec. Omijanie kuli — łamana z planera gry (`planujTrase`,
+  `src/okrety-szkielet/naped/trasa.js`, kule `kuleFizyki` — promień omijania max(R + atmosfera, płyta ringu) + 2000 j.,
+  punkt objazdu 1,18 × promień), w demie przelatywana JEDNYM skokiem z narożnikiem zaokrąglonym łukiem wpisanym 60 tys. j.
+  (`torZTrasy`; łuk nie wchodzi w promień omijania). Automat kroku 2 leci dziś każdy odcinek ≥ 40 tys. j. osobnym skokiem
+  (ładowanie, kop, wyjście, ślizg, hamulec, obrót) — wtedy ślad skoku jest prosty, a wygięcie nie powstaje.
+  - „Skok prosty”: z miejsca startu gry (zachód od ringu Ziemi) 450 tys. j. na zachód-północny zachód;
+  - „Skok z omijaniem planety”: z 90 tys. j. na północny zachód do 90 tys. j. na południowy wschód od Ziemi (kąty gry
+    230° / 60°) — planer objeżdża Ziemię od strony kamery (punkt objazdu 54 tys. j. od środka), tor 197 tys. j., zakręt
+    54°, cały w pasie zwolnienia przy Ziemi (prędkość na łuku ~33 tys. j/s). Luna stoi na stałym węźle mapy (96 tys. j.,
+    kąt 0,42 rad), a planer gry księżyców nie omija — pierwsza wersja sceny kończyła się przy jej kuli; tor jest dobrany
+    tak, by mijał ją o ≥ 45 tys. j.;
+  - „Przelot obok planety”: 640 tys. j. na wschód, 48 tys. j. na południe od środka Marsa.
+- **Moduł lejka** (`src/3d/warp/kilwater/`): `lejekSlad.js` (historia toru w Float64Array, próbkowanie po długości łuku,
+  promień przekroju), `lejekTSL.js` (rura ze 128 pierścieni × 48 odcinków liczona w wierzchołkach z bufora śladu, materiał),
+  `lejek.js` (sterownik — krok Core3D.fx po kroku tafli). Opis zasad: reguła `warp-efekty`, „Lejek ze śladem”.
+  - Pole wzoru na ściance = `evaluateSpaceSurface` tafli w (s wzdłuż toru, u w poprzek widoku); kolor i refrakcja — kopia
+    1:1 fragmentu tafli, kierunek przesunięcia w osiach ekranu.
+  - Przekrój = obrys klina z góry: ramię klina + 2,2 σ zboczy, a przy kadłubie łuk dziobowy wzoru (bez niego czubek lejka
+    był szpilką zamiast zaokrąglenia tafli wokół dziobu).
+  - Tryb „Lejek”: klin lotu i hamowania rysuje lejek, tafla zostaje dla ładowania, kopu, błysku i podniesienia osiadania.
+  - Test głębi bez zapisu (wspólna głębia jednego świata), kadłub rysowany po lejku (nie jest łamany).
+- **Zmiany we wspólnych plikach:** tylko zmiany kroku 2 przeniesione linia w linię (`git diff main...claude/nowa-gra-krok2-9886d9`
+  dla `src/3d/core3d.js` — `LAYERS_ALL_ACTIVE_JEDEN_SWIAT`, `_renderFxDistortion(off, layerOff)`; `kilwaterTSL.js` —
+  `U.uOsEkranu`; `kilwaterGracza.js` — ustawienie `uOsEkranu`; `tests/fxCore3D.test.mjs`), osobny commit. Poza tym
+  wspólne pliki bez zmian.
+- **Narzędzie:** `node scripts/webgpu/warp-lejek-demo.mjs [--tryby …] [--rozm 5120x1440]` → `.tmp/warp-lejek/`, arkusze
+  `python scripts/webgpu/warp-lejek-arkusz.py <katalog>`; test `tests/warpLejek.test.mjs`.
+
+### 11.1 Wynik etapu 1 (zrzuty 1600 × 900, `.tmp/warp-lejek/k1/`–`k3/`; wcześniejszy przebieg — `d1/`)
+
+- **Poza zablokowana:** lejek ≈ tafla (pary tafla / lejek w tej samej klatce — `pary.jpg`): ten sam klin, żyłki, barwy
+  i refrakcja; różnice — klin lejka przy kursie wschód–zachód nieco szerszy na ekranie (bryła okrągła w przekroju, tafla
+  skrócona pochyleniem 40° × cos), daleki ogon lejka ma więcej „grubości” (ściana przy sylwetce). Czubek: łuk dziobowy
+  wzoru obejmuje kadłub jak w tafli (bez tego przekroju czubek był szpilką).
+- **Od tyłu:** tafla to płaska jasna „droga” do horyzontu; lejek — tunel z wzorem na ściankach, w zakręcie wygięty po
+  torze. **Z boku:** tafla — kreska (kartka), lejek — klin z grubością.
+- **Ślad po torze:** w szerokim kadrze (`szeroko-*.png`) tafla zostaje prostym klinem obróconym za kursem (ogon przecina
+  przestrzeń, w której statku nie było), lejek idzie po łuku wokół Ziemi. Przy kadrze gry (~16 tys. j. w skoku) promień
+  zakrętu (≥ 50 tys. j.) jest 3× większy od kadru — wygięcie widać w pozie od tyłu i w szerokim kadrze, w pozie
+  zablokowanej jest łagodne.
+- **Narastanie i koniec:** domyślnie jak tafla (koniec przyklejony do żyłek — klin rośnie ~76 j. wzoru/s); wariant
+  „w miejscu kopu” rośnie z drogą statku (w locie przy Ziemi ~10 % dłuższy, w pełnej prędkości kilkukrotnie szybciej).
+  Hamowanie i osiadanie jak tafla (smuga × 10, rozluźnienie, gaśnięcie od końca).
+- **Głębia:** kamera po drugiej stronie Ziemi — lejek wychodzi zza brzegu kuli, część za planetą zasłonięta; tafla w tym
+  ujęciu kładzie się kreską na tarczy (bez głębi). Kadłub rysuje pass gry po lejku — nie jest łamany.
+- **Obrót kamery między pozami** (seria `obrot-*.png`, przejście 1,2 s): ciągły, bez przeskoku wzoru — kierunek „w poprzek
+  widoku” zmienia się płynnie z kamerą.
+- **Ładowanie i kop (bez zmian, na tafli)** z boku i od tyłu: ładowanie (wgniecenie, zasysanie, korytarz) leży na płaskiej
+  tafli — z boku kreska, od tyłu mała plama pod statkiem; błysk kopu Gemini na tafli w perspektywie robi jasną „podłogę”
+  do horyzontu (tafla świeci na całej płaszczyźnie — `ladowanie-kop-*.png`).
+- **Prędkość przy nieruchomym niebie** (decyzja użytkownika 2026-12-14 — niebo zależy tylko od obrotu kamery; plików nieba
+  lejek nie rusza): prędkość czyta się z (1) żyłek wzoru płynących po ściankach ku tyłowi (tempo z automatu — prędkość
+  znormalizowana, jak w tafli), (2) strug kilwatera — linii bliskiego ośrodka wzdłuż kursu, (3) mijanych ciał w prawdziwych
+  miejscach (ring i doki przy Ziemi, Mars, Luna przesuwają się z prawdziwą prędkością). W pustej przestrzeni zostają tylko
+  (1) i (2). Kształt lejka (wygięcie, długość) pokazuje prawdziwy tor, nie prędkość.
+- **Skala układu** (podgląd orbit × n): jeden mnożnik `LejekKilwatera.ustawSkaleUkladu(n)` — koniec „w miejscu kopu”
+  i próg teleportu historii; reszta w jednostkach wzoru (skala kadłuba) — przy × 10 obraz przy statku ten sam (test).
+- **Gałęzie „Nurtu” z góry:** demo daje „Nurtowi” flagę `tylkoKilwater` jak gra (krok 2, `obrazSkoku.js`) — bez smug
+  „jak w Gwiezdnych Wojnach”, soczewki świata, smug gwiazd i boków kadru (zrzuty `k1`–`k3` są sprzed scalenia, z samymi
+  smugami SW wyłączonymi `setWarpSW(false)` — reszta i tak odpadała przy kilwaterze; przebieg kontrolny `k4` — na fladze).
+- **Wielkości nieskalowane kroku 2** (tempo strug z prędkości skoku, `CAMERA_JUMP` „Nurtu” 60 tys. j. na klatkę,
+  `WARP_CUT_SPEED` pasa): lejek żadnej nie czyta; demo dziedziczy je przez „Nurt” w skali × 1 (skok ≤ ~400 tys. j/s —
+  ≤ ~7 tys. j. na klatkę przy 60 kl/s).
+- **Koszt tylnych ścian:** pierwsza wersja (jedna siatka DoubleSide) liczyła pole wzoru także na niewidocznych z zewnątrz
+  tylnych ścianach (`Discard` w WGSL nie kończy pracy fragmentu) — rozkład przy 5120 × 1440: lejek z samymi przednimi
+  ścianami ~+0,1 ms, z tylnymi ~+0,6 ms (próbki z szumem ±0,3 ms). Teraz tylne ściany to osobna siatka, włączana tylko
+  z kamerą w lejku albo przy nim.
+- **Uwaga spoza warpa:** przy Marsie (start sceny przelotu, kamera 40°) pas asteroid rysuje czarne proste linie w kształcie
+  „L” — warstwa `AsteroidBelt:volumeFloor` w kamerze perspektywy (sprawdzone ukrywaniem siatek po kolei).
+
+- **Przebieg kontrolny po scaleniu main** (`k4/`, flaga `tylkoKilwater`): start bez błędów konsoli, 0 pipeline'ów
+  synchronicznych, pary tafla / lejek jak w `k1` (`k4/pary.jpg`).
+- **Koszt GPU (5120 × 1440, zamrożona klatka lotu, 5 rund naprzemiennie bez / tafla / lejek, mediany i rozrzut; pomiar
+  końcowy 2026-12-14 13:10 w ciszy — `.tmp/warp-lejek/gpu-koniec/raport.json`, `--tryby gpu`):**
+  - **Z zewnątrz** (poza zablokowana, łuk w locie, same ściany przednie): bez 0,739 ms (0,714–0,754), tafla 1,222 ms
+    (1,026–1,273) → **+0,48 ms**, lejek 0,852 ms (0,837–1,057) → **+0,11 ms** (~¼ tafli; próg ≤ 1,5 × tafla spełniony).
+  - **Kamera w lejku** (wolna kamera 9 tys. j. za statkiem, prawie poziomo — kamera w lejku 1, ściany tylne 1): bez
+    2,288 ms (2,037–2,415), tafla 1,065 ms (0,992–1,376), lejek 2,020 ms (1,636–2,163). „Bez” wyszło DROŻSZE niż tafla —
+    w tej pozie nie jest dobrą bazą (przyczyny nie znalazłem: tryb „bez” chowa tylko siatki tafli i lejka; do osobnej
+    diagnozy w ciszy), więc kosztu lejka nie czytam jako różnicy do „bez”. Porównanie w tej samej klatce: lejek z kamerą
+    w środku = tafla **+0,95 ms**; razem z kosztem samej tafli (z zewnątrz ~0,5 ms) to ~1,2–1,5 ms — okolice progu
+    1,5 × tafla etapu A (~1,1 ms → ~1,65 ms), nie rozstrzygnięte.
+  - Wcześniejsze przebiegi (z szumem): jedna siatka DoubleSide ~+1,0 ms z zewnątrz (`gpu5120/`); rozkład 3 prób
+    (`gpu-rozklad/`) — tafla +0,51, lejek z samymi przednimi ścianami +0,13, z tylnymi +0,59 ms.
+
+<!-- LEJEK-WYNIKI -->
+
+## 12. Bryła kilwatera — prototyp Gemini 3D w demie i w grze (2026-12-14)
+
+- **Ocena lejka etapu 1** (użytkownik na żywo, wolna kamera z przodu, od tyłu i z boku): „nie podobają mi się te puste
+  przestrzenie i widoczne ścięcia. Może »prawdziwy« efekt 3D? Skoro Gemini to robił, może zlecić Gemini przejście na 3D?”
+  Przyczyna: wzór tafli to płaski klin namalowany na cienkiej powłoce — gdzie klin nie ma żyłek, ściana jest przezroczysta,
+  a powłoka kończy się twardo (koniec rury, pierścień przy dziobie).
+- **Prototyp Gemini** (prompt: `.tmp/warp-lejek/gemini-lejek-3d.txt` + jego dawne demo kilwatera jako wzór stylu; plik
+  `nap_d_alcubierre_a_3d_wolumetryczny_kilwater_przestrzeni.html`, kopia z poprawką `.tmp/warp-lejek/gemini3d/kilwater-3d.html`
+  w worktree lejka): pełnoekranowy marsz promienia (68 kroków w sferze ograniczającej) przez objętość w układzie (s, u, v)
+  wzdłuż łuku orbity — czapa spiętrzenia (paraboloida), eliptyczny stożek Kelvina (z góry klin V), fale Kelvina, warkocz za
+  dyszami, żyłki z szumu 3D (ridged), Beer-Lambert, refrakcja z gradientu potencjału poprzecznie do kamery. Błąd Gemini:
+  `ShaderPass` podstawiał pod `tDiffuse` pusty bufor kompozytora, a klon uniformów gubił tekstury celu — tło czarne i bez
+  głębi; poprawka — wejście passa pod inną nazwą, tekstury celu wpięte po utworzeniu. Z góry i z boku bez dziur i ucięć,
+  zza rufy kadr zalany bielą.
+- **Decyzja:** „dawaj do gry, pamiętaj że masz do przerobienia wejście i wyjście — linia jest płaska 2D w grze obecnie.
+  Wejście: wir jest w miarę, ale linia płaska. Czy każemy innemu Gemini chat zaprojektować wejścia / wyjścia?” — tak:
+  prompt na wejście i wyjście 3D (`.tmp/warp-lejek/gemini3d/gemini-wejscie-wyjscie.txt`, z plikiem lotu jako wzorem) jest
+  u użytkownika; lot przeniesiony 1:1.
+- **Przekład** (reguła `warp-efekty`, „Bryła kilwatera”): `brylaTSL.js` + sterownik `lejek.js` w trybie 'bryla'. Oś =
+  historia toru (jak lejek), marsz tylko w obrysie (rura ścian tylnych z denkiem, wejście z pola odległości obrysu — 10
+  kroków szukania, 48 kroków marszu), jednostki prototypu = świat / kP. Koniec śladu rośnie jak tafla (prototyp rósł
+  z prędkością swojego okrętu — 21 j./s, w grze okręt jest o rzędy szybszy, więc jego tempo dawało przez większość skoku
+  kikut; przycisk dema „w miejscu kopu” — droga od kopu), długość do 115° łuku prototypu (~22 długości kadłuba). Wyjście —
+  dynamika prototypu (ślad odrywa się od rufy i gaśnie ≤ 4,2 s). Ładowanie i kop — tafla (płaskie, do przeprojektowania).
+- **Gra:** `obrazSkoku.js` (krok 2) dokłada sterownik i co klatkę podaje środek kadłuba w scenie (`fizykaNaScene`) — pierwsza
+  wersja podawała pozycję fizyki i bryła rysowała się miliony jednostek od statku (statystyka „widoczna”, obrazu brak).
+  `KADR_SKOKU.obraz` 'bryla' (domyślnie) | 'tafla'.
+- **Wynik (zrzuty):** demo — `.tmp/warp-lejek/b2/` (`arkusz-bryla.jpg`: 3 sceny × 3 pozy, `pary.jpg`, `wnetrze.jpg`): z pozy
+  zablokowanej klin wypełniony żyłkami z czapą przed dziobem (z góry kształt jak tafla, ale bryła), z boku klin z grubością,
+  od tyłu jasna objętość pod kamerą, zza końca śladu koncentryczne fale Kelvina, z wnętrza tunel z żyłkami i falami; planeta
+  i dok ringu zasłaniają bryłę (wspólna głębia). Gra — `.tmp/warp-lejek/bryla/gra-sonda.jpg` (skok Ziemia → Mars: zablokowana,
+  z boku, od tyłu, po wyjściu): 0 błędów, 0 pipeline'ów synchronicznych.
+- **Przełącznik w grze** (po scaleniu `main` z rejestrem przełączników, zasada użytkownika 2026-12-14 — „przełącznik w grze,
+  nie flaga”): „Obraz skoku (warp)” w panelu F2 — bryła 3D (domyślnie) / tafla / lejek, na żywo.
+- **Skok ku Słońcu** (`.tmp/warp-lejek/bryla/slonce.jpg`: gracz 1 mln j. na południe od Słońca, skok w dziób, pauza, pary
+  w tej samej klatce): kamera za statkiem patrzy w Słońce przez bryłę — kadr zalany mleczną bielą (kamera w objętości),
+  tarcza i blask za nią; sonda blasku: widoczność 0,98 z bryłą, 0,93 z taflą (jasna objętość przed tarczą liczy się jak
+  tarcza — dług sondy z reguły `planety`), siła blasku 2,2 w obu. Kamera zablokowana (Słońce poza kadrem) — blask 0 w obu;
+  bryła wokół statku z czapą, tafla — klin.
+- **Sprawdzenie przed scaleniem** (gałąź po `git merge main` z 2026-12-14, `ce121d06` + przełącznik): `gra-zrzuty.mjs
+  --sceny start,lot,kokpitNaped,pyl,slonce,przelaczniki` — kod 0, 0 błędów konsoli, 0 pipeline'ów synchronicznych (start
+  i podróż), pył gaśnie w skoku, przełączniki ×5 / ×1 jak w `main` (`.tmp/warp-lejek/gra2/`); `node scripts/pelne-testy.mjs`
+  — 5709 / 12 / 1 todo: niezdane to znane czerwone `main` (`budynkiMiasta*` ×3, `demaIndex`, `hullCutPush`,
+  `hullDamageMap`, `portBuildingSkinBake` ×2, `warpBezSkal` — gaz przestrzeni, `weaponFeelParity`) i dwa środowiskowe
+  worktree (końce linii: hala K-7, `shadowShaftsQuality`).
+- **Wejście i wyjście w 3D** (user po bryle: „jest git — popraw wyjście z warp (żeby nie było płaskiej linii 2D, tylko 3D od
+  środka statku, i wir też 3D poziomy) i merguj z main”): płaskie w grze były zasysanie i korytarz kursu na tafli oraz
+  drobiny gracza na płaszczyźnie (wir zbierania, nić zwiastuna, ślad wlotu, snop). Zastąpione w objętości bryły: wir
+  ładowania z osią wzdłuż kursu (lejek wokół kadłuba, pięć spiralnych ramion, zacisk z napięciem ładowania) i wiązka od
+  środka kadłuba (do punktu skoku w ładowaniu, do miejsca zatrzymania przy wyjściu). Zrzuty: demo `.tmp/warp-lejek/w1/
+  wejscie-bryla.jpg` (ładowanie, kop, wyjście, hamowanie × trzy pozy; narzędzie `--tryby wejscie`), gra `.tmp/warp-lejek/
+  bryla/gra-wejscie2.jpg` (ładowanie ~60% i wyjście ze zwiastunem × zablokowana / z boku / od tyłu). Od tyłu wir to
+  spirala, z boku i z góry lejek wokół kadłuba z wiązką do przodu.
+- **Ucięcie przy Ziemi** (pierwsza wersja wiru): ściany tylne obrysu chowały się za brzegiem bliskiej Ziemi przy starcie
+  — bryła urywała się prosto wzdłuż limbu. Teraz z zewnątrz ściany przednie (marsz do wyjścia po polu odległości), tylne
+  tylko z kamerą w obrysie.
+- **Do zrobienia:** koszt GPU przy 5120 × 1440 (pomiar czeka na ciszę), jasność zza rufy (wygląd prototypu — bez zmian
+  bez słowa użytkownika).
+
+<!-- BRYLA-WYNIKI -->
