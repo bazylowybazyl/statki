@@ -253,10 +253,17 @@ paths:
   przez kule (planety, księżyce, małe ciała — tarcze klatki z `pushShaftDiscWorld`, do `CIEN_CIAL_MAX` 6 o największym
   rozmiarze kątowym z oka): pole wspólne dwóch tarcz (umbra, półcień i antumbra z jednego wzoru), pierścień powietrza
   ciała z atmosferą (min(grubość, 4 · hs) R) przepuszcza część tarczy w barwie zachodu (`barwaZachodu` z `beta` atmosfery:
-  Ziemia — pomarańcz → czerwień, Mars — chłodny błękit). Wynik vec3, iloczyn po ciałach. Ciało nie zacienia swojej
-  powierzchni (do 1,02 R) ani strony dziennej. Uniformy WZGLĘDEM OKA kamery tego renderu (grupa renderu, CPU w double) —
-  `Core3D.render()` woła `aktualizujCienCial` po `syncCamera` przy `jedenSwiat`; pozycja fragmentu = obrót kamery ×
-  `positionView`. Lustro CPU `widocznoscSloncaCpu` (te same wzory) — testy, hak `__gra.swiatlo.widocznosc`.
+  Ziemia — pomarańcz → czerwień, Mars — chłodny błękit); w powłoce powietrza pierścień = horyzont + (π/2 − asin(R / (R + h)))
+  (`katyCialaCpu` — ciągłe na granicy powłoki). Wynik vec3, iloczyn po ciałach. BEZ cięcia strony dziennej — wzór jest
+  ciągły przez terminator; wykluczenie WŁASNEJ KULI tylko dla materiałów powierzchni ciał: `sunVisibility({ wlasnaKula })`
+  (planeta i chmury 1,05 R, poświata i powietrze 1,8 R — `planet3d.assets.tsl.js`; księżyce i małe ciała 1,05 R —
+  `moonSurface.tsl.js`); okręty, ring i budowle liczą każde ciało (okręt nisko nad nocną stroną — cień). Uniformy WZGLĘDEM
+  OKA kamery tego renderu (grupa renderu, CPU w double) — `Core3D.render()` woła `aktualizujCienCial` po `syncCamera` przy
+  `jedenSwiat` i trybie cienia ciał (`cienCial3DWlaczony`); miejsce w shaderze dostaje tylko ciało, które może zasłonić Słońce
+  w otoczeniu oka (`zasiegKadru` 60 tys. j. — zaćmienie dalekiego księżyca pomijane), tarcze soczewki warpa / haka obrazu
+  (oś ≠ środek) — nigdy; poświata planety bierze największe ciało niezależnie od tego odsiewu. GPU: miejsce puste i ciało
+  bez nakładania tarcz (tani test cosinusa) wychodzą gałęzią przed `atan` / `acos`. Lustro CPU `widocznoscSloncaCpu` (te
+  same wzory) — testy, hak `__gra.swiatlo.widocznosc`.
   - TRYB 3D `sunVisibility()` (`sunShadowMask.js`): `start.js` woła `ustawTrybCieniCial3D(true)` zaraz po `Core3D.init`,
     przed materiałami — tryb czyta się przy BUDOWIE węzłów (wywołanie funkcji), więc materiały, które już ją wołają (księżyce,
     pas, małe ciała…), dostają zaćmienie bez zmian; bez wywołania (dema, inne strony) WGSL bajt w bajt jak dawniej (test).
@@ -275,24 +282,32 @@ paths:
   (`SwiatOkretow3D.ustawWyglad`, słuchacze `naZmianeWygladu` — wieże) i uniform `nowy` (przy 0 mnożniki → 1).
   ZRÓŻNICOWANIE PŁYT (nowy): hasz numeru obiektu — chropowatość × 0,7–1,25, jasność × 0,9–1,08, odchylenie normalnej ≤ ~1°,
   faktura chropowatości i brud z szumu w pozycji spoczynkowej; chropowatość GLB × `PLYTY_WYGLAD.chrop` 0,8.
-  FAZA KRAWĘDZI (nowy; `fazaKrawedzi.js` + `partia.js`): przy budowie geometrii modelu każdy narożnik dostaje vec4 float16
-  `faza` — odległość od prostej każdej TWARDEJ WYPUKŁEJ krawędzi trójkąta (sąsiad po pozycji z normalną odchyloną > 28°
-  i ugięty od ściany albo brak sąsiada — brzeg płyty; wklęsłe i gładkie: `FAZA_DUZO`); geometria płyt jest przez to BEZ
-  indeksu (narożniki niewspólne; Atlas ~264 tys. narożników, Bellator i Iron Skull ~1,5 mln, ~0,2–1,6 s CPU na model
-  przy budowie). Fragment (`normalNode`): gradient powierzchniowy odległości z pochodnych liczonych na początku (pułapki
-  15, 29) → normalna skręcona ku krawędzi w pasie szerokości max(`faza` j., `fazaPx` px) ≤ `fazaMax` j., węższy niż
-  ~1 px gaśnie; na pasie przetarcie lakieru (gładszy, jaśniejszy). Atrybut jest w grafie — KAŻDA geometria płyt go ma.
+  FAZA KRAWĘDZI (nowy; `fazaKrawedzi.js` + `partia.js`): narożnik dostaje vec4 float16 `faza` — odległość od prostej każdej
+  TWARDEJ WYPUKŁEJ krawędzi trójkąta = prawdziwego GRZBIETU (sąsiad po pozycji z normalną odchyloną > 28° i ugięty od
+  ściany); krawędź bez sąsiada (szwy płyt, cięcia `naprawTrojkaty`, T-złącza), wklęsła i gładka — `FAZA_DUZO`. Geometria
+  startuje z indeksem i fazą „daleko”; worker (`faza.worker.js`: spawanie i krawędzie na haszu liczbowym w tablicach
+  typowanych) oddaje układ, w którym poza indeksem są TYLKO trójkąty z twardą krawędzią, a strona podmienia geometrię modelu
+  w jego siatkach (`ZasobyPlyt._podmienGeometrie` — ten sam układ atrybutów, stara zwolniona). Fragment (`normalNode`):
+  gradient powierzchniowy odległości z pochodnych liczonych na początku (pułapki 15, 29) → normalna skręcona ku krawędzi
+  w pasie max(`faza` 0,9 j., `fazaPx` 2 px) ≤ `fazaMax` 3 j., węższy niż ~1 px gaśnie; na pasie przetarcie lakieru.
+  Atrybut jest w grafie — KAŻDA geometria płyt go ma. SUFIT POŁYSKU SŁOŃCA (hak): przyrost `directSpecular` od Słońca
+  ≤ `sufitPolysku` 0,55 na płycie, ≤ `sufitKrawedzi` 1,5 na pasie fazy — duża płaska płyta nie robi białej połaci.
+  EMISJA DNIA: lampy i okna (flaga materiału w trzecim wektorze puli PBR, `WEKTORY_NA_MATERIAL` 3) × mix(1, `emisjaDzien`
+  0,4, luminancja widoczności) — w umbrze bez zmian; żar silników bez zmian.
   ŚWIATŁA WŁASNE (`swiatlaWlasne.js`): lampy z obiektów emisyjnych modelu (`lampyModelu`: `lampaBiala`, `okno`,
   `lampaCzerwona`, `lampaZielona` — środek, normalna, rozmiar w pozycji spoczynkowej, raz na model, 48 najmocniejszych),
   krok `Core3D.fx` „światła własne okrętów” dokłada do siatki świateł lampy okrętów w cieniu (lustro CPU widoczności
   < `prog` 0,5; gracz pierwszy, potem najbliżsi celu kamery, `okretow` 8 × `lampNaOkret` 24) z pozą płyty tej klatki;
-  lampa na płycie w locie / rozbitej gaśnie; zasięg = 4 × rozmiar lampy, ≥ 18 j., ≤ 0,08 długości kadłuba. Płyty i wieże
+  lampa na płycie w locie / rozbitej gaśnie; zasięg = 5,2 × rozmiar lampy, ≥ 23 j., ≤ 0,08 długości kadłuba; moc 6. Płyty i wieże
   mają `gridLights` z bramką `gridLightsGate` = zmienna przypisana w modelu światła (luminancja widoczności < `swiatlaProg`
   0,45) — w słońcu pętla nie biegnie, obraz bez zmian; jasność × (1 − smoothstep(0,2; 0,45; luminancja)) — bez skoku na
   progu. Bryły belek (MeshBasic) świateł siatki nie czytają.
   KIERUNEK ŚWIATŁA (`src/data/kierunekSwiatlaSlonca.js`): światło kierunkowe z mapą cienia (`DirectSun`), kierunek belek
-  (`start.js`) i obrót łuny mapy otoczenia w pionie biorą elewację z przełącznika „Światło Słońca” (49° jak dawniej / 30° /
+  (`start.js`) i obrót łuny mapy otoczenia w pionie (three obraca kierunek ODCZYTU: y = elewacja − 49°) biorą elewację z przełącznika „Światło Słońca” (49° jak dawniej / 30° /
   0° — prawdziwy kierunek w płaszczyźnie); cień ciał zawsze z prawdziwego kierunku.
+  TYLKO GRA: nowy wygląd (hak, faza, zróżnicowanie, mapa „kosmos”, krok świateł własnych, emisja dnia) włącza
+  `new SwiatOkretow3D({ nowyWyglad: true })` w `start.js`; dema (`dema/warp-lejek`) mają graf płyt i belek jak dawniej
+  i bez cienia ciał (Core3D liczy go tylko w trybie `ustawTrybCieniCial3D`).
   PRZEŁĄCZNIKI W GRZE (F2, na żywo — `src/gra/swiatlo/`): „Cień planet” (włączony / wyłączony), „Kadłub” (nowy / dawny
   wygląd), „Światło Słońca” (z góry 49° / niżej 30° / prawdziwy kierunek; domyślnie 49° — decyzja użytkownika).
   Narzędzia: `gra-zrzuty.mjs --sceny cienPlanety,kadlub,swiatlaWlasne,faza,kierunekSlonca,poswiata [--swKoszt 1

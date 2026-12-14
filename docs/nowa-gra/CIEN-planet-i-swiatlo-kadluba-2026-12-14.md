@@ -108,3 +108,48 @@ niepotwierdzony). Do powtórzenia na cichej maszynie (`--swRundy 12`).
   Różnice median w szumie (inne sesje mierzyły równolegle — kolejka Chrome 2/2; rozstęp kwartylowy ~2 ms); koszt cienia ciał
   ≤ ~0,1 ms, fazy i poświaty nie da się odróżnić od szumu. Pierwszy pomiar tej rundy (stałe odczyty `gpuFrameMs` bez nowej
   próbki — mediany ~29 ms) był błędny i został odrzucony.
+
+## Runda 3 (2026-12-14) — poprawki przed scaleniem i uwagi przeglądu kodu
+
+### Faza
+- Tylko prawdziwe grzbiety: krawędź bez sąsiada (szew, cięcie naprawy, T-złącze) bez fazy. Krawędzie twarde: Atlas
+  151 391 → 53 401, Bellator 633 476 → 159 414, frachtowiec 267 412 → 54 449.
+- Czas (wątek strony / worker):
+
+| model | runda 2 (wątek strony) | runda 3 wątek strony | worker | wierzchołki: źródło → z fazą | trójkąty z fazą |
+|---|---|---|---|---|---|
+| Atlas | 184 ms | 4 ms | 47 ms | 175 733 → 264 002 | 29 423 / 88 124 |
+| Bellator | 1 635 ms | 17 ms | 350 ms | 767 060 → 1 138 931 | 123 957 / 508 494 |
+| frachtowiec | 463 ms | 7 ms | 150 ms | 297 777 → 382 689 | 28 304 / 164 236 |
+| Iron Skull | 1 405 ms | 22 ms | 317 ms | 1 142 571 → … | … |
+
+  Razem wątek strony ~50 ms (cel ≤ 600 ms). Podmiana geometrii po wyniku workera: 1–4 ms. Pierwszy okręt NOWEGO modelu
+  w biegu — w grze wszystkie modele są od startu (kukły), więc F6 nie buduje geometrii.
+- Szerokość minimalna 2 px / 3 px: w kamerze zablokowanej (domyślny i średni zoom) obrazy identyczne — szerokość tnie
+  `fazaMax` 3 j. (piksel ~1,5–3 j.); zostaje 2 px.
+
+### Światła własne, emisja, połysk
+- Światła własne: moc 3 → 6, zasięg 4 → 5,2 × rozmiar (≥ 23 j.). Ze średniej odległości kadłub w umbrze czyta się lekko
+  z plam, sylwetka ciemna.
+- Emisja lamp i okien w pełnym słońcu × 0,4 (płynnie do × 1 w umbrze), żar bez zmian.
+- Biała plama przy 30°: połysk Słońca na dużej płaskiej płycie dziobu. Sufit przyrostu połysku Słońca 0,55 na płycie,
+  1,5 na pasie fazy (6 dawało plamy bloomu na okrągłych podstawach); piksele > 245 w wycinku dziobu 198 → 2. Diagnoza
+  jasnych plam w kadrze poświaty: przy sufitach połysku 0 plamy znikają — to połysk Słońca na pasie fazy, nie emisja.
+
+### Uwagi przeglądu kodu (stan `ebe42358`)
+1. Terminator: bez cięcia strony dziennej, pierścień powietrza w powłoce bez „clamp → 90°” (ciągły), własna kula tylko
+   dla powierzchni ciał (`sunVisibility({ wlasnaKula })`); test ciągłości (Merkury ×1 i Ziemia ×10 w powietrzu) i okręt
+   0,5% R nad nocną stroną = 0. Pary cień wył. / wł. (wył. = obraz `main` w perspektywie): Ziemia z ringiem przy
+   terminatorze, ring w dzień i w nocy, noc planety, Księżyc — różnice 0,2–0,6% pikseli (napisy HUD, gwiazdy), bez szwu,
+   noc i pas zachodu bez zmian.
+2. Łuna otoczenia: y = elewacja − 49° (three obraca kierunek odczytu) — test z konwencją `PMREMNode`.
+3. Dema: `nowyWyglad` w konstruktorze `SwiatOkretow3D` (domyślnie wył.); dema bez haka, fazy, kroku świateł i cienia ciał
+   (Core3D liczy cień tylko w trybie gry). `warp-lejek-demo --tryby start` main / gałąź: kadłub taki sam (różnice pikseli
+   to smugi skoku — kadr ruchomy).
+4. Soczewka warpa: tarcze z osią ≠ środek pomijane w cieniu 3D.
+5. Koszt: wyjście dla pustego miejsca (gałąź jednolita), tani test cosinusa przed `atan` / `acos`, jedna zmienna widoczności
+   na shader wież, odsiew na CPU (`zasiegKadru` 60 tys. j.).
+6. Faza: hasz liczbowy, tylko trójkąty z twardą krawędzią poza indeksem, worker.
+7. Szerszy zasięg: planeta, chmury, poświata, księżyce, małe ciała — wariant powierzchni; ring i budowle liczą każde ciało.
+8. Testy: wybór ciał, ciągłość, łuna, krok świateł własnych, faza (płyta dwustronna, wachlarz), demo bez nowego wyglądu;
+   `gra-zrzuty` sprawdza `trybCieniCial3D().przedTrybem === 0`.
