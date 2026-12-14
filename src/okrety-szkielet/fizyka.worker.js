@@ -34,6 +34,8 @@ const ROZKAZY = {
   // walka (`walka/walka.js`): cel okrętu i spust grupy
   celuj: (id, cel) => sc.walka.celuj(id, cel),
   ogien: (id, grupa, trzymaj, cel) => sc.walka.ogien(id, grupa, trzymaj, cel),
+  // nastawy zasięgu broni (`walka/bronie.js`: `nastawyWalki`) — przełączniki w grze; przeżywają reset sceny
+  nastawyWalki: (n) => sc.walka.ustawNastawy(n),
   taranuj: (v, strona) => sc.taranuj(v, strona),
   // gracz w miejscu (x, y, z — początek modelu, układ fizyki; kurs yaw), bez prędkości — narzędzia nowej gry (`__gra.ustawGracza`)
   ustawGracza: (x, y, z, yaw = Math.PI / 2) => { if (!sc.gracz) return false; sc.gracz.ustawPoze(x, y, z, yaw); return true; },

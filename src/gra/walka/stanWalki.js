@@ -5,7 +5,7 @@
 // bez napisów na klatkę); obiekty celu stałe (kanał kopiuje je przy wysyłce).
 // RESET świata (rozkaz reset — rdzeń buduje okręty i walkę od nowa): `poResecie` zapomina wysłany cel i dodane okręty, a spust
 // i cel wysyła od nowa — inaczej wieże stały, trzymany LPM nie strzelał, a usuwanie ostatnio dodanego (F10) trafiało w cudze id.
-import { GRUPY } from '../../okrety-szkielet/walka/bronie.js';
+import { GRUPY, NASTAWY_WALKI, bronOkretu, lotBroni } from '../../okrety-szkielet/walka/bronie.js';
 
 const KROK_KLUCZA = 2;   // [j.] cel różny o mniej niż tyle — bez nowego rozkazu
 
@@ -18,7 +18,9 @@ export function utworzStanWalki() {
     celP: { punkt: [0, 0, 0] }, celO: { okret: -1, lokalny: [0, 0, 0] },
     punkt: { fizyka: [0, 0, 0], scena: [0, 0, 0], okret: null },
     dodane: [], nrKukly: 0, obraz: null, gotowy: false, czasDodania: [], kosztDodania: [],
-    klatki: { ost: 0, n: 0, suma: 0, max: 0 }
+    klatki: { ost: 0, n: 0, suma: 0, max: 0 },
+    // nastawy zasięgu rdzenia (`walka/bronie.js`) — z przełączników w grze
+    nastawy: NASTAWY_WALKI
   };
 }
 
@@ -53,4 +55,24 @@ export function poResecie(S, F, id) {
   // cel na okręcie sprzed resetu (inne obiekty, te same id kukieł) — wysyłany od nowa przy najbliższej klatce
   if (S.celRecznie) celuj(S, F, id, S.celRecznie);
   wyslijOgien(S, F, id);
+}
+
+/**
+ * Zasięg grupy broni [j. świata] PO mnożniku nastaw (`lotBroni`) — pole `zasieg` haka `__gra.walka.grupy()`: najmniejszy
+ * zasięg broni ŻYWYCH wież grupy (cała salwa doleci; bez żywych — najmniejszy ze wszystkich wież grupy), rakiety —
+ * zasięg po mnożniku rakiet. `wieze` — `wiezeModelu(d)`, `zyje` — tablica żywotności (`ok.walka.zyje`) albo null
+ * (wszystkie żywe). 0 — grupa bez wież. Czyste, bez alokacji poza pamięcią `lotBroni`.
+ */
+export function zasiegGrupy(wieze, zyje, grupa, nastawy = NASTAWY_WALKI) {
+  let zyw = Infinity, wsz = Infinity;
+  for (let i = 0; i < wieze.length; i++) {
+    const w = wieze[i];
+    if (w.grupa !== grupa) continue;
+    const l = lotBroni(bronOkretu(w.bron), nastawy);
+    if (!l) continue;
+    if (l.zasieg < wsz) wsz = l.zasieg;
+    if ((!zyje || zyje[i]) && l.zasieg < zyw) zyw = l.zasieg;
+  }
+  const z = Number.isFinite(zyw) ? zyw : wsz;
+  return Number.isFinite(z) ? Math.round(z) : 0;
 }
