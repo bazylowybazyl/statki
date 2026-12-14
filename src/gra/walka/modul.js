@@ -14,15 +14,15 @@
 // dodawanie i usuwanie okrętów, spust i cel ręcznie.
 // ============================================================
 import { ObrazWalki } from './efekty.js';
-import { utworzStanWalki, wyslijOgien as ogienS, celuj as celujS, poResecie, zasiegGrupy } from './stanWalki.js';
+import { utworzStanWalki, wyslijOgien as ogienS, celuj as celujS, poResecie, wiezaZasieguGrupy } from './stanWalki.js';
 import { promienEkranu } from '../kamera.js';
 import { scenaNaFizyke, fizykaNaScene } from '../uklad.js';
 import { celKursora } from '../../okrety-szkielet/walka/celowanie.js';
-import { GRUPY, NAZWY_GRUP } from '../../okrety-szkielet/walka/bronie.js';
+import { GRUPY, NAZWY_GRUP, bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { DT } from '../../okrety-szkielet/stale.js';
-import { NASTAWY_WALKI } from '../../okrety-szkielet/walka/bronie.js';
-import { PRZELACZNIKI_WALKI, zarejestrujPrzelacznikiWalki, lotDoOdczytu } from './przelaczniki.js';
+import { NASTAWY_GRY } from '../../okrety-szkielet/walka/bronie.js';
+import { PRZELACZNIKI_WALKI, zarejestrujPrzelacznikiWalki } from './przelaczniki.js';
 
 /** Kukły F6 po kolei (modele, które są w danych). */
 const KUKLY_F6 = ['bellator', 'frachtowiec', 'iron-skull'];
@@ -76,26 +76,43 @@ function dodajPrzedDziobem(ctx, model = null, odl = 2600) {
   });
 }
 
+const GRUPY_GRACZA = Object.freeze([GRUPY.DZIALA, GRUPY.BATERIA, GRUPY.RAKIETY]);
+/** Wynik `grupy()` — obiekty TRWAŁE (kokpit czyta co klatkę: bez alokacji); pola broni i zasięgu liczone przy zmianie. */
+const _grupy = GRUPY_GRACZA.map((grupa) => ({ grupa, nazwa: NAZWY_GRUP[grupa], bron: null, wieze: 0, zywe: 0, gotowe: 0, przeladowanieS: 0, wRece: false,
+  zasieg: 0, predkosc: 0, czasLotu: 0 }));
+/** Pamięć przeliczenia pól broni grupy (osobno — wynik `grupy()` idzie do JSON narzędzi). */
+const _pamGrup = GRUPY_GRACZA.map(() => ({ klucz: -1, nastawy: null, okret: null }));
+
+/**
+ * Grupy broni gracza (hak `grupy()`): wieże, żywe, gotowe, przeładowanie, w ręku; broń, zasięg, prędkość i czas lotu —
+ * z JEDNEJ broni (wieża o najmniejszym zasięgu żywych — `wiezaZasieguGrupy`), lot z lustra (`fiz.walka.lot`: nastawy
+ * sceny, pamięć po id), przeliczane tylko przy zmianie okrętu, nastaw albo żywych wież grupy.
+ */
 function stanGrup(ctx) {
-  const g = gracz(ctx), W = g?.walka;
+  const g = gracz(ctx), W = g?.walka, fw = ctx.fiz.walka;
   const wieze = g ? wiezeModelu(g.d) : [];
-  const out = [];
-  for (const grupa of [GRUPY.DZIALA, GRUPY.BATERIA, GRUPY.RAKIETY]) {
-    let n = 0, zywe = 0, gotowe = 0, przel = 0, bron = null;
+  for (let q = 0; q < _grupy.length; q++) {
+    const o = _grupy[q], m = _pamGrup[q], grupa = o.grupa;
+    let n = 0, zywe = 0, gotowe = 0, przel = 0, klucz = 0;
     for (let i = 0; i < wieze.length; i++) {
-      const w = wieze[i];
-      if (w.grupa !== grupa) continue;
-      n++; bron = w.bron;
+      if (wieze[i].grupa !== grupa) continue;
+      n++;
       if (!W || !W.zyje[i]) continue;
-      zywe++;
+      zywe++; klucz = (klucz * 31 + i + 1) | 0;
       if (W.przel[i] <= 0 && !W.salwa[i]) gotowe++;
-      przel = Math.max(przel, W.przel[i]);
+      if (W.przel[i] > przel) przel = W.przel[i];
     }
-    const lot = lotDoOdczytu(bron, S.nastawy);
-    out.push({ grupa, nazwa: NAZWY_GRUP[grupa], bron, wieze: n, zywe, gotowe, przeladowanieS: +przel.toFixed(2), wRece: grupa === S.grupa && S.tryb === 'wieze',
-      zasieg: zasiegGrupy(wieze, W ? W.zyje : null, grupa, S.nastawy), predkosc: lot?.predkosc ?? 0, czasLotu: lot?.czasLotu ?? 0 });
+    o.wieze = n; o.zywe = zywe; o.gotowe = gotowe; o.przeladowanieS = Math.round(przel * 100) / 100;
+    o.wRece = grupa === S.grupa && S.tryb === 'wieze';
+    if (m.okret !== g || m.nastawy !== fw?.nastawy || m.klucz !== klucz) {
+      m.okret = g; m.nastawy = fw?.nastawy ?? null; m.klucz = klucz;
+      const i = fw ? wiezaZasieguGrupy(wieze, W ? W.zyje : null, grupa, S.lot) : -1;
+      const l = i >= 0 ? S.lot(bronOkretu(wieze[i].bron)) : null;
+      o.bron = i >= 0 ? wieze[i].bron : null;
+      o.zasieg = l ? Math.round(l.zasieg) : 0; o.predkosc = l ? Math.round(l.predkosc) : 0; o.czasLotu = l ? Math.round(l.czasLotu * 100) / 100 : 0;
+    }
   }
-  return out;
+  return _grupy;
 }
 
 export const modulWalki = {
@@ -103,14 +120,19 @@ export const modulWalki = {
 
   async start(ctx) {
     // nastawy zasięgu: przełączniki w grze (rejestr powłoki) → rdzeń (worker z najbliższym krokiem) i lustro
+    S.lot = (B) => ctx.fiz.walka.lot(B);   // lot broni z lustra (nastawy sceny — te same, co w workerze)
     const zastosujNastawy = (n) => { S.nastawy = ctx.F.nastawyWalki(n); };
     try { zastosujNastawy(zarejestrujPrzelacznikiWalki(ctx.przelaczniki || null, zastosujNastawy)); }
-    catch (e) { ctx.zglos?.(`walka: przełączniki — ${e?.stack || e}`); zastosujNastawy(NASTAWY_WALKI); }
+    catch (e) { ctx.zglos?.(`walka: przełączniki — ${e?.stack || e}`); zastosujNastawy(NASTAWY_GRY); }
     S.obraz = new ObrazWalki(ctx);
     await S.obraz.start();
     // obraz okrętów za listą lustra (dodanie / usunięcie w biegu, reset)
     ctx.F.naZmianeOkretow.push((co) => {
-      if (co === 'reset') poResecie(S, ctx.F, gracz(ctx)?.id);
+      if (co === 'reset') {
+        poResecie(S, ctx.F, gracz(ctx)?.id);
+        S.obraz?.trafWg.clear();                 // licznik trafień narzędzi — id okrętów liczą się od nowa
+        S.nastawy = ctx.F.nastawyWalki(S.nastawy);   // nastawy przełączników do rdzenia po każdym resecie
+      }
       const t0 = performance.now(), r = ctx.okr3d.synchronizuj();
       if (co === 'dodajOkret') S.kosztDodania.push({ lustroMs: +(ctx.F.czasLustraDodania || 0).toFixed(2), obrazMs: +(performance.now() - t0).toFixed(2), ...r });
     });
@@ -159,7 +181,9 @@ export const modulWalki = {
 
   liniaHud(ctx) {
     if (S.tryb !== 'wieze') return 'broń testowa — F7: wieże';
-    const g = stanGrup(ctx).find((x) => x.grupa === S.grupa);
+    const G = stanGrup(ctx);
+    let g = null;
+    for (let q = 0; q < G.length; q++) if (G[q].grupa === S.grupa) g = G[q];
     return g ? `${S.grupa}: ${g.nazwa} ${g.gotowe}/${g.zywe}${S.spust ? ' — ogień' : ''} · F7 broń testowa · F6 kukła · F10 usuń` : '';
   },
 
@@ -176,7 +200,8 @@ export const modulWalki = {
       /**
        * Grupy broni gracza: wieże, żywe, gotowe do strzału, przeładowanie [s], w ręku; `zasieg` [j. świata] PO mnożniku
        * nastaw (najmniejszy zasięg broni żywych wież grupy — „cała salwa doleci”; rakiety — po mnożniku rakiet; zmienia się
-       * na żywo z przełącznikiem), prędkość [j./s] i czas lotu [s] broni grupy.
+       * na żywo z przełącznikiem), prędkość [j./s] i czas lotu [s] — wszystkie z broni o najmniejszym zasięgu (`bron`).
+       * Obiekty TRWAŁE (te same w każdej klatce — kopiuj, jeśli trzymasz dłużej).
        */
       grupy: () => stanGrup(ctx),
       /** Okręty świata (lustro). */

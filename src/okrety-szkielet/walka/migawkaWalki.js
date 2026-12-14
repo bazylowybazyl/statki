@@ -26,7 +26,9 @@ export function zbierzWalke(sc) {
   return {
     n, serial: W.serial.slice(0, n), bron: W.bron.slice(0, n), rodzaj: W.rodzaj.slice(0, n), wiek: W.wiek.slice(0, n), pos, vel, ivel,
     strzaly: W.strzaly.slice(0, W.nStrzalow * ZD_STRZAL), trafienia: W.trafienia.slice(0, W.nTrafien * ZD_TRAF),
-    wieze, licz: { ...W.licz }
+    wieze, licz: { ...W.licz },
+    // nastawy zasięgu (`bronie.js`) — tylko po zmianie (rozkaz `nastawyWalki`, nowa `Walka` po resecie): lustro ma te same
+    nastawy: W._nastawyWyslane !== W.nastawy ? (W._nastawyWyslane = W.nastawy) : null
   };
 }
 
@@ -44,6 +46,7 @@ export function zastosujWalke(sc, k) {
   W.serial.set(k.serial.subarray(0, n)); W.bron.set(k.bron.subarray(0, n)); W.rodzaj.set(k.rodzaj.subarray(0, n)); W.wiek.set(k.wiek.subarray(0, n));
   W.zd = { strzaly: k.strzaly, nStrzalow: k.strzaly.length / ZD_STRZAL, trafienia: k.trafienia, nTrafien: k.trafienia.length / ZD_TRAF };
   Object.assign(W.licz, k.licz);
+  if (k.nastawy) W.ustawNastawy(k.nastawy);
   sc.okrety.forEach((ok, i) => {
     const w = k.wieze[i];
     if (!w) return;

@@ -72,6 +72,7 @@ export class ObrazWalki {
     const f = WeaponFx.stats, v = Core3D.fx?.view, o = Core3D.fx?.origin;
     return { shots: f.shots, muzzles: f.muzzles, cheapMuzzles: f.cheapMuzzles, impacts: f.impacts, cheapImpacts: f.cheapImpacts, bullets: f.bullets, bulletsDrawn: f.bulletsDrawn,
       kadr: v ? [v.x0, v.y0, v.x1, v.y1].map((x) => Math.round(x)) : null, poczatek: o ? [Math.round(o.x), Math.round(o.y)] : null,
+      kadrSwiatel: Core3D.fx?.lightView ? ['x0', 'y0', 'x1', 'y1'].map((k) => Math.round(Core3D.fx.lightView[k])) : null, swiatla: Core3D.fx?.stats?.lights ?? null,
       trafieniaOkretow: Object.fromEntries(this.trafWg) };
   }
 

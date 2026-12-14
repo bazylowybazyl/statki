@@ -5,7 +5,7 @@
 // bez napisów na klatkę); obiekty celu stałe (kanał kopiuje je przy wysyłce).
 // RESET świata (rozkaz reset — rdzeń buduje okręty i walkę od nowa): `poResecie` zapomina wysłany cel i dodane okręty, a spust
 // i cel wysyła od nowa — inaczej wieże stały, trzymany LPM nie strzelał, a usuwanie ostatnio dodanego (F10) trafiało w cudze id.
-import { GRUPY, NASTAWY_WALKI, bronOkretu, lotBroni } from '../../okrety-szkielet/walka/bronie.js';
+import { GRUPY, NASTAWY_GRY, bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
 
 const KROK_KLUCZA = 2;   // [j.] cel różny o mniej niż tyle — bez nowego rozkazu
 
@@ -20,7 +20,7 @@ export function utworzStanWalki() {
     dodane: [], nrKukly: 0, obraz: null, gotowy: false, czasDodania: [], kosztDodania: [],
     klatki: { ost: 0, n: 0, suma: 0, max: 0 },
     // nastawy zasięgu rdzenia (`walka/bronie.js`) — z przełączników w grze
-    nastawy: NASTAWY_WALKI
+    nastawy: NASTAWY_GRY
   };
 }
 
@@ -58,21 +58,26 @@ export function poResecie(S, F, id) {
 }
 
 /**
- * Zasięg grupy broni [j. świata] PO mnożniku nastaw (`lotBroni`) — pole `zasieg` haka `__gra.walka.grupy()`: najmniejszy
- * zasięg broni ŻYWYCH wież grupy (cała salwa doleci; bez żywych — najmniejszy ze wszystkich wież grupy), rakiety —
- * zasięg po mnożniku rakiet. `wieze` — `wiezeModelu(d)`, `zyje` — tablica żywotności (`ok.walka.zyje`) albo null
- * (wszystkie żywe). 0 — grupa bez wież. Czyste, bez alokacji poza pamięcią `lotBroni`.
+ * Wieża wyznaczająca zasięg grupy (indeks albo −1 — grupa bez wież): najmniejszy zasięg PO mnożniku wśród broni ŻYWYCH
+ * wież grupy („w zasięgu” = cała salwa doleci), bez żywych — wśród wszystkich. `wieze` — `wiezeModelu(d)`, `zyje` — tablica
+ * żywotności (`ok.walka.zyje`) albo null (wszystkie żywe), `lot(B)` — lot broni po nastawach sceny (`fiz.walka.lot`).
+ * Jedno źródło dla pól grupy `bron`, `zasieg`, `predkosc`, `czasLotu`. Czyste, bez alokacji.
  */
-export function zasiegGrupy(wieze, zyje, grupa, nastawy = NASTAWY_WALKI) {
-  let zyw = Infinity, wsz = Infinity;
+export function wiezaZasieguGrupy(wieze, zyje, grupa, lot) {
+  let iz = -1, zz = Infinity, iw = -1, zw = Infinity;
   for (let i = 0; i < wieze.length; i++) {
     const w = wieze[i];
     if (w.grupa !== grupa) continue;
-    const l = lotBroni(bronOkretu(w.bron), nastawy);
+    const l = lot(bronOkretu(w.bron));
     if (!l) continue;
-    if (l.zasieg < wsz) wsz = l.zasieg;
-    if ((!zyje || zyje[i]) && l.zasieg < zyw) zyw = l.zasieg;
+    if (l.zasieg < zw) { zw = l.zasieg; iw = i; }
+    if ((!zyje || zyje[i]) && l.zasieg < zz) { zz = l.zasieg; iz = i; }
   }
-  const z = Number.isFinite(zyw) ? zyw : wsz;
-  return Number.isFinite(z) ? Math.round(z) : 0;
+  return iz >= 0 ? iz : iw;
+}
+
+/** Zasięg grupy [j. świata] po mnożniku (`wiezaZasieguGrupy`); 0 — grupa bez wież. */
+export function zasiegGrupy(wieze, zyje, grupa, lot) {
+  const i = wiezaZasieguGrupy(wieze, zyje, grupa, lot);
+  return i >= 0 ? Math.round(lot(bronOkretu(wieze[i].bron)).zasieg) : 0;
 }

@@ -42,14 +42,18 @@ export const FX_VIEW_MARGIN = 0.15;
 /** Kadr wolnej kamery 3D (lot nad miastem ringu) — pół boku wokół kamery [j.]. */
 export const FX_FREE_VIEW_HALF = 12000;
 /**
- * Kamera nowej gry (`src/gra/kamera.js`: perspektywa z polami `cel` i `odleglosc`): kadr efektów i początek pul wokół
- * CELU kamery (okręt gracza), nie oka — pół boku = max(`FX_GRA_VIEW_MIN`, odległość oka × `FX_GRA_VIEW_NA_ODL`). Przy oku
- * daleko od okrętu (wolna kamera, zoom) dawny kadr wokół oka (12 tys. j.) gubił błyski, smugi i trafienia przy okręcie;
- * zasięgi broni pod 3D (do ~12 tys. j. — reguła `walka-3d`) wychodziły poza niego. Pochylenie 40°, FOV 50°: kadr na
- * płaszczyźnie sięga ~1 odległość za cel i ~3 odległości w bok (32:9).
+ * Kamera nowej gry (`src/gra/kamera.js`: perspektywa z polami `cel`, `odleglosc`, `przod`): kadr RYSOWANIA efektów
+ * (odrzucanie `_inView` WeaponFx) i początek pul wokół CELU kamery (okręt gracza), nie oka — pół boku =
+ * max(`FX_GRA_VIEW_MIN`, odległość oka × `FX_GRA_VIEW_NA_ODL` / max(`FX_GRA_VIEW_MIN_COS`, |przód_z|)): kamera pochylona
+ * prawie poziomo (wolna, 85–88°) widzi dalej niż kilka odległości oka. Przy oku daleko od okrętu dawny kadr wokół oka
+ * (12 tys. j.) gubił błyski, smugi i trafienia przy okręcie (zasięgi broni pod 3D — reguła `walka-3d`). SIATKA ŚWIATEŁ
+ * (komórki stałej liczby) i odrzucanie świateł efektów — osobno, ciasno wokół celu: pół boku `FX_GRA_SWIATLA_HALF`
+ * (szeroki kadr rysowania dawałby komórki po kilka tys. j. i rozmyte albo zgubione światła wystrzałów).
  */
 export const FX_GRA_VIEW_MIN = 16000;
 export const FX_GRA_VIEW_NA_ODL = 4;
+export const FX_GRA_VIEW_MIN_COS = 0.25;
+export const FX_GRA_SWIATLA_HALF = 16000;
 /** Najdłuższy krok zegara efektów [s] (jak Fx3D.update). */
 export const FX_MAX_DT = 0.1;
 
@@ -186,7 +190,8 @@ export class FxFrame {
     if (freeCam && Array.isArray(cam?.cel)) {
       const px = Number(cam.cel[0]) || 0;
       const py = -(Number(cam.cel[1]) || 0);           // scena → świat gry
-      const h = Math.max(FX_GRA_VIEW_MIN, (Number(cam.odleglosc) || 0) * FX_GRA_VIEW_NA_ODL);
+      const pz = Math.abs(Number(cam.przod?.[2]));
+      const h = Math.max(FX_GRA_VIEW_MIN, (Number(cam.odleglosc) || 0) * FX_GRA_VIEW_NA_ODL / Math.max(FX_GRA_VIEW_MIN_COS, pz >= 0 ? pz : 1));
       v.x0 = px - h; v.x1 = px + h; v.y0 = py - h; v.y1 = py + h;
       return v;
     }
@@ -272,14 +277,22 @@ export class FxFrame {
     if (origin.pending && renderer) origin.dispatch(renderer);
     // 4. siatka świateł: kadr lokalnie (scena − początek), światła efektów, kroki
     const v = this._viewRect(cam, cam2, bufW, bufH, freeCam);
+    // światła: kamera nowej gry — ciasno wokół celu (kadr rysowania bywa dużo szerszy), inne kamery — kadr rysowania
+    let lv = v;
+    if (celGry) {
+      lv = this.lightView || (this.lightView = { x0: 0, y0: 0, x1: 0, y1: 0 });
+      const lx = Number(celGry[0]) || 0, ly = -(Number(celGry[1]) || 0);
+      lv.x0 = Math.max(v.x0, lx - FX_GRA_SWIATLA_HALF); lv.x1 = Math.min(v.x1, lx + FX_GRA_SWIATLA_HALF);
+      lv.y0 = Math.max(v.y0, ly - FX_GRA_SWIATLA_HALF); lv.y1 = Math.min(v.y1, ly + FX_GRA_SWIATLA_HALF);
+    }
     const grid = this.grid;
     grid.begin(origin.x, origin.y);
-    grid.setBounds(v.x0 - origin.x, -v.y1 - origin.y, v.x1 - origin.x, -v.y0 - origin.y);
+    grid.setBounds(lv.x0 - origin.x, -lv.y1 - origin.y, lv.x1 - origin.x, -lv.y0 - origin.y);
     const lights = this.lights;
     // Kadr odrzucania świateł co klatkę, nie tylko przy oczekujących: `point` / `flash` odrzucają według
     // OSTATNIEGO kadru — gdy wszystkie światła leżały poza starym kadrem (kamera przeniesiona: RTS, teleport),
     // kadr nigdy się nie odświeżał i światła przepadały w kółko (reflektory suchego doku, 2026-10-05).
-    lights.setView(v.x0, v.y0, v.x1, v.y1);
+    lights.setView(lv.x0, lv.y0, lv.x1, lv.y1);
     if (lights.flashes > 0 || lights.points > 0) lights.commit(grid, this.time);
     // Starzenie PO zapisie: błysk zgłoszony w tej klatce (przed renderem) świeci od wieku 0 —
     // jak w demie broni (update przed strzałem).

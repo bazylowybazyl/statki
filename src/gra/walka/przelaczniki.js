@@ -3,8 +3,8 @@
 // Zasięgi broni pod 3D (zadanie użytkownika 2026-12-14): mnożnik zasięgu dział (działa, bateria, wiązki), mnożnik zasięgu
 // rakiet i tryb prędkości pocisków. Liczą się w RDZENIU (`walka/bronie.js`: `nastawyWalki`, `lotBroni`) — moduł walki
 // wysyła rozkaz `nastawyWalki` (worker z najbliższym krokiem, lustro od razu). Tryb na żywo: zmiana nie kompiluje nic,
-// pociski w locie lecą dalej z parametrami ze strzału.
-import { NASTAWY_WALKI, OPCJE_ZASIEGU, PREDKOSC_POCISKOW, bronOkretu, lotBroni, nastawyWalki } from '../../okrety-szkielet/walka/bronie.js';
+// pociski w locie lecą dalej z parametrami ze strzału. Domyślne przełączników = `NASTAWY_GRY` (rdzeń bez rozkazu — ×1).
+import { NASTAWY_GRY, OPCJE_ZASIEGU, PREDKOSC_POCISKOW, bronOkretu, nastawyWalki } from '../../okrety-szkielet/walka/bronie.js';
 
 const etykietaMnoznika = (k) => `×${String(k).replace('.', ',')}`;
 /** Zasięg broni po mnożniku, zaokrąglony (do opisu opcji). */
@@ -16,7 +16,7 @@ export const PRZELACZNIK_ZASIEGU_DZIAL = Object.freeze({
   krotko: 'zasięg dział',
   opis: `Mnożnik zasięgu dział, baterii głównej i wiązek (liczby karty z gry 2D × k). ×1 — dawny (Tempest ${zasiegPo('railgun_mk2', 1)} j., Yamato ${zasiegPo('special_yamato_l', 1)} j.); ×2 — Tempest ${zasiegPo('railgun_mk2', 2)} j., Yamato ${zasiegPo('special_yamato_l', 2)} j. (górna krawędź kadru zablokowanego).`,
   opcje: Object.freeze(OPCJE_ZASIEGU.dziala.map((k) => Object.freeze({ wartosc: k, etykieta: k === 1 ? '×1 dawny' : etykietaMnoznika(k) }))),
-  domyslna: NASTAWY_WALKI.zasiegDzial,
+  domyslna: NASTAWY_GRY.zasiegDzial,
   tryb: 'naZywo'
 });
 
@@ -25,8 +25,9 @@ export const PRZELACZNIK_ZASIEGU_RAKIET = Object.freeze({
   nazwa: 'Zasięg rakiet',
   krotko: 'zasięg rakiet',
   opis: `Mnożnik zasięgu rakiet (karta × k; czas lotu rakiety rośnie z zasięgiem, prędkość zostaje). ×1 — ${zasiegPo('missile_rack', 1)} j., ×1,5 — ${zasiegPo('missile_rack', 1.5)} j., ×2 — ${zasiegPo('missile_rack', 2)} j.`,
-  opcje: Object.freeze(OPCJE_ZASIEGU.rakiety.map((k) => Object.freeze({ wartosc: k, etykieta: k === 1 ? '×1 dawny' : etykietaMnoznika(k) }))),
-  domyslna: NASTAWY_WALKI.zasiegRakiet,
+  // ×1 rakiet to NIE dawny lot: czas lotu liczy się z zasięgu karty (6,6 s), dawny lot ucinał się po stałych 9 s
+  opcje: Object.freeze(OPCJE_ZASIEGU.rakiety.map((k) => Object.freeze({ wartosc: k, etykieta: etykietaMnoznika(k) }))),
+  domyslna: NASTAWY_GRY.zasiegRakiet,
   tryb: 'naZywo'
 });
 
@@ -39,7 +40,7 @@ export const PRZELACZNIK_PREDKOSCI_POCISKOW = Object.freeze({
     Object.freeze({ wartosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM, etykieta: 'rośnie z zasięgiem' }),
     Object.freeze({ wartosc: PREDKOSC_POCISKOW.STALA, etykieta: 'stała' })
   ]),
-  domyslna: NASTAWY_WALKI.predkosc,
+  domyslna: NASTAWY_GRY.predkosc,
   tryb: 'naZywo'
 });
 
@@ -55,20 +56,13 @@ export const PRZELACZNIKI_WALKI = Object.freeze([
  * po każdej zmianie na żywo (pełne nastawy po zmianie jednego pola).
  */
 export function zarejestrujPrzelacznikiWalki(R, zastosuj) {
-  let n = NASTAWY_WALKI;
+  let n = NASTAWY_GRY;
   if (!R || typeof R.dodaj !== 'function') return n;
   const zmiana = (pole) => (v) => { n = nastawyWalki({ ...n, [pole]: v }, n); zastosuj(n); };
   const start = {};
   for (const { pole, wpis } of PRZELACZNIKI_WALKI) {
     start[pole] = R.ma?.(wpis.id) ? R.wartosc(wpis.id) : R.dodaj({ ...wpis, przyZmianie: zmiana(pole) });
   }
-  n = nastawyWalki(start);
+  n = nastawyWalki(start, NASTAWY_GRY);
   return n;
-}
-
-/** Lot broni po nastawach do odczytu strony (grupy broni, kokpit): { zasieg, predkosc, czasLotu } albo null. */
-export function lotDoOdczytu(idBroni, nastawy) {
-  const B = idBroni ? bronOkretu(idBroni) : null;
-  const l = B ? lotBroni(B, nastawy) : null;
-  return l ? { zasieg: Math.round(l.zasieg), predkosc: Math.round(l.predkosc), czasLotu: +l.czasLotu.toFixed(2) } : null;
 }
