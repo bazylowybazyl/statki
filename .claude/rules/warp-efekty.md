@@ -144,12 +144,24 @@ paths:
 - STAN PROTOTYPU z faz automatu tafli (zegar efektu WarpNurt — pauza stoi): kop → moc pola 0,32 → 1, koniec śladu jak
   tafla (`U.uGrowEnd` — narastanie przyjęte 12-05; przycisk dema „w miejscu kopu” — droga od kopu) do 115° łuku prototypu
   (`BRYLA.ogon` ≈ 168,6 j. prot. ≈ 22 długości kadłuba); wyjście i hamowanie — moc gaśnie, ślad odrywa się od rufy
-  (+16 j./s) i kurczy od końca (−12 j./s), najdłużej 4,2 s (dynamika prototypu). Tafla w trybie bryły: bez klina lotu,
-  fali doganiającej i podniesienia osiadania (zerowane po kroku „kilwater gracza”); ŁADOWANIE I KOP ZOSTAJĄ NA TAFLI
-  (płaskie — wejście i wyjście do przeprojektowania, prompt dla drugiego czatu Gemini u użytkownika).
-- RYSUNEK: pass `kilwater` (warstwa 14), `renderOrder` −2e6 (przed taflą — ładowanie i kop tafli kładą się na bryle), test
-  głębi bez zapisu, kolor zastępuje piksel (tło z kopii + światło), `Discard` tam, gdzie nic. Rozgrzewka: wpis
-  `kilwater: lejek` (obie siatki lejka + bryła), `compileNow` przy pierwszym skoku.
+  (+16 j./s) i kurczy od końca (−12 j./s), najdłużej 4,2 s (dynamika prototypu).
+- WEJŚCIE I WYJŚCIE W 3D (user 2026-12-14 po bryle: „jest git — popraw wyjście z warp, żeby nie było płaskiej linii 2D,
+  tylko 3D od środka statku, i wir też 3D poziomy”): w tej samej objętości, tym samym szumem żyłek i paletą — WIR ładowania:
+  lejek wokół kadłuba z osią POZIOMĄ wzdłuż kursu (wylot za rufą 6 j. prot., szyjka przed dziobem 0,7; pięć spiralnych
+  ramion skręconych wzdłuż osi, krążą, zaciskają się z napięciem ładowania `G.chargeTension`, po kopie gasną τ 0,12 s;
+  `BRYLA.wir`); WIĄZKA od środka kadłuba wzdłuż kursu (rdzeń + halo, żyłki płyną do przodu; `BRYLA.wiazka`) — w ładowaniu
+  rośnie do punktu skoku (4,5 L), po kopie wystrzeliwuje i gaśnie, przy wyjściu sięga miejsca zatrzymania (zwiastun
+  przylotu `kg.arr`: siła `herald`, długość do punktu zatrzymania, najwyżej 60 j. prot.). W trybie bryły tafla jest ukryta
+  CAŁA (zasysanie, wgniecenie i korytarz kursu były płaskie), a płaskie drobiny gracza — wir zbierania, nić zwiastuna,
+  ślad wlotu, snop hamowania i poświaty punktów skoku i zatrzymania — wyłączone flagą `KilwaterGracza.bezDrobinGracza`
+  (stan osi przylotu liczy się dalej); strugi zostają. Wygląd wejścia i wyjścia zaprojektowany tu (nie Gemini) według
+  słów użytkownika — zmiana na jego słowo.
+- RYSUNEK: pass `kilwater` (warstwa 14), `renderOrder` −2e6, test głębi bez zapisu, kolor zastępuje piksel (tło z kopii
+  + światło), `Discard` tam, gdzie nic. DWIE SIATKI na wspólnej geometrii obrysu: kamera POZA obrysem — ściany PRZEDNIE,
+  marsz od fragmentu do wyjścia szukanego krokami po polu odległości obrysu (ściany tylne chowały się za brzegiem bliskiej
+  Ziemi przy starcie i bryła urywała się prosto wzdłuż limbu); kamera W obrysie (`kameraWLejku` q < 0,98) — ściany TYLNE,
+  marsz od kamery. Rzecz, która naprawdę stoi przed bryłą (moduł doku ringu), zasłania ją — to nie ucięcie. Rozgrzewka:
+  wpis `kilwater: lejek` (siatki lejka i obie siatki bryły), `compileNow` przy pierwszym skoku.
 - GRA: `src/gra/naped/obrazSkoku.js` tworzy sterownik po `WarpNurt.init` (przed `flush`) i co klatkę po kadrze skoku podaje
   środek kadłuba w SCENIE (`fizykaNaScene` — początek fizyki + fizyka; pozycja fizyki daje bryłę miliony jednostek od
   statku), kurs (kierunek skoku albo dziób) i oko kamery. Wybór obrazu lotu — PRZEŁĄCZNIK W GRZE „Obraz skoku (warp)”

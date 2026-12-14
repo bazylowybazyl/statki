@@ -99,7 +99,8 @@ paths:
   `wektorGryNaFizyke`, `katNaGre`). LOT I WYJŚCIE skoku rysuje BRYŁA kilwatera (prototyp Gemini 3D, 2026-12-14 —
   reguła `warp-efekty`, „Bryła kilwatera”): sterownik `LejekKilwatera` w trybie 'bryla', wejście co klatkę ze środkiem
   kadłuba W SCENIE (`fizykaNaScene`), wybór obrazu lotu — przełącznik w grze „Obraz skoku (warp)” (panel F2: bryła 3D /
-  tafla / lejek); ładowanie i kop — tafla.
+  tafla / lejek); w bryle także ładowanie (wir 3D z osią wzdłuż kursu, wiązka od środka kadłuba) i wyjście (wiązka
+  zwiastuna do miejsca zatrzymania) — tafla i płaskie drobiny gracza ukryte.
 - PAS ASTEROID w jednym świecie: skała stoi tam, gdzie jest w 3D — `asteroidBelt.js` bez przesunięcia sylwetki ku
   miejscu z rozgrywki 2D (`tiltKx / tiltKy` = 0 przy `Core3D.jedenSwiat`; dema bez zmian). W wolnej kamerze pas liczy
   okno pola z `View3D` (`src/game/view3D.js` — widok kamery 3D): `obrazSkoku.js` ustawia go co klatkę z kamery 3D

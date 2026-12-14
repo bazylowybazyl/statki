@@ -53,6 +53,14 @@ def main():
             n = os.path.basename(p)[5:-10]
             pl += [p, q]; po += [f'{n} · tafla (dziś)', f'{n} · {nowy}']
     siatka(pl, 2, szer, po, os.path.join(kat, 'pary.jpg'))
+    for ob in (nowy, 'tafla'):
+        pl, po = [], []
+        for ch in ('ladowanie', 'kop', 'wyjscie', 'hamowanie'):
+            for k, kn in (('zablokowana', 'zablokowana'), ('tyl', 'od tyłu'), ('bok', 'z boku')):
+                p = os.path.join(kat, f'wejscie-{ch}-{k}-{ob}.png')
+                if os.path.exists(p):
+                    pl.append(p); po.append(f'{ch} · {kn} · {ob}')
+        siatka(pl, 3, szer, po, os.path.join(kat, f'wejscie-{ob}.jpg'))
     for k in ('zablokowana', 'tyl'):
         pl = sorted(glob.glob(os.path.join(kat, f'przebieg-{k}-*.png')))
         siatka(pl, 5, max(320, szer // 2), [os.path.basename(p)[:-4] for p in pl], os.path.join(kat, f'przebieg-{k}.jpg'))

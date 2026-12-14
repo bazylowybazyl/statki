@@ -20,7 +20,7 @@ import { SladToru, LEJEK, LEJEK_KADLUB_PRZED, odleglosciPierscieni, promienLejka
 import { PHASE } from './automat.js';
 import { growEndOf, growSoftOf } from './ksztalt.js';
 import { IMPLOZJA } from './ksztalt.js';
-import { BRYLA, UB, createBrylaMesh, promienOtoczki } from './brylaTSL.js';
+import { BRYLA, UB, createBrylaMeshes, promienObrysu } from './brylaTSL.js';
 
 /**
  * tafla — obraz jak w grze; lejek — klin lotu i hamowania na lejku; bryla — wolumetryczny kilwater z prototypu Gemini 3D
@@ -49,13 +49,17 @@ export class LejekKilwatera {
     this._wL = { d: 0, r: 0, i: -1, q: Infinity };
     this.stats = { klatki: 0, widoczny: 0, dlugosc: 0, wLejku: 0, tyl: 0, faza: '', taflaUkryta: 0, sila: 0 };
     // bryła (prototyp Gemini 3D): stan prototypu — moc pola, początek i koniec śladu za rufą [j. prototypu], faza żyłek
-    this.meshBryla = null;
+    this.meshBryla = null;           // ściany przednie (kamera poza obrysem)
+    this.meshBrylaW = null;          // ściany tylne (kamera w obrysie)
     const NB = BRYLA.pierscienie;
+    this._bRR = new Float64Array(NB);
+    this._bWL = { d: 0, r: 0, i: -1, q: Infinity };
     this._bOdl = new Float64Array(NB);
     this._bPos = new Float64Array(NB * 3);
     this._bTan = new Float64Array(NB * 3);
-    this._b = { on: false, wf: 0, head: 0, tail: 0, flow: 0, wyjscie: -1, zegar: NaN, faza: -1 };
-    this.statsBryla = { widoczna: 0, wf: 0, head: 0, tail: 0, faza: '' };
+    this._b = { on: false, wf: 0, head: 0, tail: 0, flow: 0, wyjscie: -1, zegar: NaN, faza: -1,
+      wir: 0, zacisk: 0, wirFaza: 0, wiazka: 0, wiazkaDo: 0 };
+    this.statsBryla = { widoczna: 0, wf: 0, head: 0, tail: 0, faza: '', wir: 0, wiazka: 0, wiazkaDo: 0 };
   }
 
   /** Siatka, rozgrzewka i krok Core3D.fx (po WarpNurt.init — kilwater tafli już jest). */
@@ -66,12 +70,11 @@ export class LejekKilwatera {
     for (const m of [przod, tyl]) { m.layers.set(KILWATER_PLANE_LAYER); m.visible = false; scene.add(m); }
     this.mesh = przod;
     this.meshTyl = tyl;
-    const bryla = createBrylaMesh(Core3D.kilwaterBackdrop.texture);
-    bryla.layers.set(KILWATER_PLANE_LAYER);
-    bryla.visible = false;
-    scene.add(bryla);
-    this.meshBryla = bryla;
-    Core3D.warmup?.add({ name: 'kilwater: lejek', objects: () => [przod, tyl, bryla], layer: KILWATER_PLANE_LAYER, phase: 'loading' });
+    const B = createBrylaMeshes(Core3D.kilwaterBackdrop.texture);
+    for (const m of [B.przod, B.wnetrze]) { m.layers.set(KILWATER_PLANE_LAYER); m.visible = false; scene.add(m); }
+    this.meshBryla = B.przod;
+    this.meshBrylaW = B.wnetrze;
+    Core3D.warmup?.add({ name: 'kilwater: lejek', objects: () => [przod, tyl, B.przod, B.wnetrze], layer: KILWATER_PLANE_LAYER, phase: 'loading' });
     // po kroku „kilwater gracza” (order 0): czyta jego uniformy tej klatki
     Core3D.addFxStep({ name: 'kilwater: lejek', order: 1, update: () => this._fx() });
     return this;
@@ -93,7 +96,11 @@ export class LejekKilwatera {
   }
 
   /** Nowa scena / teleport: historia toru od nowa. */
-  wyczysc() { this.slad.wyczysc(); this._faza = -1; }
+  wyczysc() {
+    this.slad.wyczysc(); this._faza = -1;
+    const b = this._b;
+    b.on = false; b.wf = 0; b.head = 0; b.tail = 0; b.wyjscie = -1; b.faza = -1; b.wir = 0; b.zacisk = 0; b.wiazka = 0;
+  }
 
   _fx() {
     const kg = this.kg, M = kg ? kg.meshes : null, mesh = this.mesh, tyl = this.meshTyl;
@@ -102,6 +109,8 @@ export class LejekKilwatera {
     this.stats.tyl = 0;
     if (this.tryb === LEJEK_TRYB.bryla) { mesh.visible = false; this._fxBryla(); return; }
     if (this.meshBryla) this.meshBryla.visible = false;
+    if (this.meshBrylaW) this.meshBrylaW.visible = false;
+    this.kg.bezDrobinGracza = false;
     this.stats.klatki++;
     const G = kg.G;
     // droga w chwili kopu (koniec śladu 'swiat'); faza z automatu tafli
@@ -181,20 +190,18 @@ export class LejekKilwatera {
    * i podniesienia osiadania (wyjście rysuje bryła); ładowanie i kop zostają na tafli.
    */
   _fxBryla() {
-    const kg = this.kg, M = kg.meshes, G = kg.G, b = this._b, bm = this.meshBryla;
-    if (!bm) return;
+    const kg = this.kg, M = kg.meshes, G = kg.G, b = this._b, bm = this.meshBryla, bw = this.meshBrylaW;
+    if (!bm || !bw) return;
     const zeg = Number(kg.clock) || 0;
     const dt = Number.isFinite(b.zegar) ? Math.max(0, Math.min(0.05, zeg - b.zegar)) : 0;
     b.zegar = zeg;
     const on = kg.on && kg.visible;
-    // tafla: tylko ładowanie, kop i błysk (klin lotu i wyjście — bryła)
-    U.uWakeStrength.value = 0;
-    U.uOvertakeStrength.value = 0;
-    U.uSettle.value.set(0, 0);
-    const kopOkno = U.uKickFx.value.y > 0.5 && U.uKickT.value > -IMPLOZJA.time && U.uKickT.value < 0;
-    const taflaPusta = U.uChargeTension.value < 1e-3 && U.uFlashIntensity.value < 1e-3 && U.uShockAlpha.value < 1e-3 && !kopOkno;
-    if (taflaPusta) M.plane.visible = false;
-    this.stats.taflaUkryta = taflaPusta ? 1 : 0;
+    // tafla w trybie bryły ukryta całkiem (ładowanie, kop, lot i wyjście rysuje bryła — wejście i wyjście w 3D, user
+    // 2026-12-14); płaskie drobiny gracza (wir zbierania, nić zwiastuna, ślad wlotu, snop, poświaty punktów) — wyłączone
+    // (`kg.bezDrobinGracza`); strugi zostają
+    M.plane.visible = false;
+    this.stats.taflaUkryta = 1;
+    kg.bezDrobinGracza = true;
     // stan prototypu z faz automatu
     const f = G.phase;
     const lot = f === PHASE.BURST || f === PHASE.CRUISE;
@@ -204,6 +211,32 @@ export class LejekKilwatera {
     }
     const L = Math.max(40, Number(kg.L) || 1700);
     const kP = L / BRYLA.dlugoscOkretu;
+    // WEJŚCIE I WYJŚCIE W 3D: wir ładowania (oś wzdłuż kursu, zacisk z napięciem ładowania) i wiązka od środka kadłuba —
+    // w ładowaniu do punktu skoku, po kopie wystrzeliwuje i gaśnie, przy wyjściu sięga miejsca zatrzymania (zwiastun)
+    const ga = (x, tau) => 1 - Math.exp(-dt / tau);
+    if (f === PHASE.CHARGE) {
+      const c = Math.min(1, Math.max(0, Number(G.chargeTension) || 0));
+      b.wir += (c - b.wir) * ga(0, 0.08);
+      b.zacisk = c;
+      b.wiazka += (c - b.wiazka) * ga(0, 0.08);
+      b.wiazkaDo = BRYLA.srodekKadluba + BRYLA.punktSkoku * c * c * (3 - 2 * c);
+    } else if (f === PHASE.BURST) {
+      b.wir *= Math.exp(-dt / 0.12);
+      b.wiazka *= Math.exp(-dt / 0.25);
+      b.wiazkaDo = Math.min(BRYLA.srodekKadluba + 90, b.wiazkaDo + 160 * dt);
+    } else if (wyj && kg.arr && Number.isFinite(kg.arr.sx)) {
+      const A = kg.arr;
+      const rem = Math.sqrt((A.sx - kg.shipX) * (A.sx - kg.shipX) + (A.sy - kg.shipY) * (A.sy - kg.shipY)) / kP;
+      b.wiazka += (Math.max(0, Math.min(1, Number(A.herald) || 0)) - b.wiazka) * ga(0, 0.06);
+      b.wiazkaDo = BRYLA.srodekKadluba + Math.min(60, rem);
+      b.wir *= Math.exp(-dt / 0.2);
+    } else {
+      b.wir *= Math.exp(-dt / 0.2);
+      b.wiazka *= Math.exp(-dt / 0.2);
+    }
+    if (b.wir < 1e-4) b.wir = 0;
+    if (b.wiazka < 1e-4) b.wiazka = 0;
+    b.wirFaza += (1.2 + 5 * b.wir) * dt;
     if (lot) {
       b.wf += (1 - b.wf) * (1 - Math.exp(-4.5 * dt));
       b.head += (0 - b.head) * (1 - Math.exp(-8 * dt));
@@ -231,49 +264,70 @@ export class LejekKilwatera {
     b.flow += (2.4 + 10.5 * b.wf) * dt;
     const st = this.statsBryla;
     st.wf = +b.wf.toFixed(3); st.head = +b.head.toFixed(2); st.tail = +b.tail.toFixed(2); st.faza = PHASE_NAZWA[f] || '';
-    if (!on || !b.on || (b.tail <= b.head + 0.2 && b.wf < 0.01)) { bm.visible = false; st.widoczna = 0; this.stats.widoczny = 0; return; }
-    // pierścienie obrysu: od czoła czapy (albo rufy bez pola) do końca śladu + zapas [s prototypu]
-    const sPrzod = b.wf > 0.01 ? BRYLA.czolo : 3.4;
-    const sKoniec = 3.4 - (b.tail + BRYLA.zapasOgona);
+    st.wir = +b.wir.toFixed(3); st.wiazka = +b.wiazka.toFixed(3); st.wiazkaDo = +b.wiazkaDo.toFixed(1);
+    const slad = b.on && (b.tail > b.head + 0.2 || b.wf >= 0.01);
+    const ww = b.wir > 0.002 || b.wiazka > 0.002;
+    if (!on || (!slad && !ww)) { bm.visible = false; bw.visible = false; st.widoczna = 0; this.stats.widoczny = 0; return; }
+    // pierścienie obrysu: od czoła (czapa, wiązka, szyjka wiru) do końca (ślad + zapas, wylot wiru) [s prototypu]
+    const W = BRYLA.wir;
+    let sPrzod = slad ? (b.wf > 0.01 ? BRYLA.czolo : 3.4) : -1e9;
+    let sKoniec = slad ? 3.4 - (b.tail + BRYLA.zapasOgona) : 1e9;
+    if (b.wir > 0.002) { sPrzod = Math.max(sPrzod, W.szyjka + 2.5); sKoniec = Math.min(sKoniec, W.wylot - 2.5); }
+    if (b.wiazka > 0.002) { sPrzod = Math.max(sPrzod, b.wiazkaDo + 2.5); sKoniec = Math.min(sKoniec, BRYLA.srodekKadluba - 1.5); }
     const odl0 = BRYLA.srodekKadluba - sPrzod, odl1 = BRYLA.srodekKadluba - sKoniec;
     const N = BRYLA.pierscienie, odl = this._bOdl, pos = this._bPos, tan = this._bTan;
     odleglosciPierscieni(odl0 * kP, odl1 * kP, N, odl, BRYLA.gestosc);
     this.slad.probkuj(odl, N, pos, tan);
-    const A = UB.uSlad.array;
+    const A = UB.uSlad.array, rr = this._bRR;
     let R = 0;
     for (let i = 0; i < N; i++) {
       const s = BRYLA.srodekKadluba - odl[i] / kP;
-      R = Math.max(R, promienOtoczki(s, b.wf));        // obrys bez wcięć (jedna warstwa ścian tylnych na promień)
+      // obrys bez wcięć (jedna warstwa ścian tylnych na promień): otoczka śladu, wir, wiązka
+      R = Math.max(R, promienObrysu(s, slad ? b.wf : 0, b.wir, b.zacisk, b.wiazka > 0.002 ? b.wiazkaDo : -1e9));
       const o = i * 3;
       A[i].set(pos[o], pos[o + 1], pos[o + 2], s);
       A[N + i].set(tan[o], tan[o + 1], tan[o + 2], R);
+      rr[i] = R * kP;
     }
     UB.uKP.value = kP;
     UB.uOdl0.value = odl0;
     UB.uOdl1.value = odl1;
-    UB.uTrailHeadBack.value = b.head;
-    UB.uTrailTailBack.value = b.tail;
-    UB.uWarpFactor.value = b.wf;
+    UB.uTrailHeadBack.value = slad ? b.head : 0;
+    UB.uTrailTailBack.value = slad ? b.tail : 0;
+    UB.uWarpFactor.value = slad ? b.wf : 0;
+    UB.uWir.value = b.wir;
+    UB.uWirZacisk.value = b.zacisk;
+    UB.uWirFaza.value = b.wirFaza;
+    UB.uWiazka.value = b.wiazka;
+    UB.uWiazkaDo.value = b.wiazkaDo;
     UB.uFlowPhase.value = b.flow;
     UB.uUserRefraction.value = 1;
     UB.uUserWake.value = 1;
     const sl = this.slad;
     bm.position.set(sl.gx, sl.gy, sl.gz);
     bm.updateMatrixWorld(true);
-    UB.uCamL.value.set(this._cam.x - sl.gx, this._cam.y - sl.gy, this._cam.z - sl.gz);
+    bw.position.copy(bm.position);
+    bw.updateMatrixWorld(true);
+    const cx = this._cam.x - sl.gx, cy = this._cam.y - sl.gy, cz = this._cam.z - sl.gz;
+    UB.uCamL.value.set(cx, cy, cz);
+    // kamera w obrysie (odległość od osi < promień pierścieni, z zapasem w środku przekroju) — ściany tylne, inaczej przednie
+    const wq = kameraWLejku(cx, cy, cz, pos, rr, N, this._bWL).q;
+    const wObrysie = wq < 0.98;
+    st.wObrysie = wObrysie ? 1 : 0;
     const cam = Core3D.getPassCamera ? Core3D.getPassCamera(false) : null;
     if (cam && cam.matrixWorld) {
       const e = cam.matrixWorld.elements;
       UB.uCamRight.value.set(e[0], e[1], e[2]).normalize();
       UB.uCamUp.value.set(e[4], e[5], e[6]).normalize();
     }
-    bm.visible = true;
+    bm.visible = !wObrysie;
+    bw.visible = wObrysie;
     st.widoczna = 1;
     this.stats.widoczny = 1;
     this.stats.dlugosc = +(sPrzod - sKoniec).toFixed(1);
     if (!this._pierwszaBryla && Core3D.warmup && typeof Core3D.warmup.compileNow === 'function') {
       this._pierwszaBryla = true;
-      Core3D.warmup.compileNow([bm], { name: 'kilwater: bryła (pierwszy skok)', layer: KILWATER_PLANE_LAYER });
+      Core3D.warmup.compileNow([bm, bw], { name: 'kilwater: bryła (pierwszy skok)', layer: KILWATER_PLANE_LAYER });
     }
   }
 }

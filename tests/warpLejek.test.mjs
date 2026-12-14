@@ -184,10 +184,13 @@ test('bryła: obrys = otoczka prototypu (stożek ellipR 1,85 i czapa dziobowa), 
   assert.equal(g.getIndex().count, (8 - 1) * 6 * 6 + 6 * 3, 'rura + denko');
 });
 
-test('WGSL: bryła buduje się; ślad ze stałą nazwą, szum z layoutem, ściany tylne, barwy prototypu, marsz z przerwaniem', async () => {
-  const { createBrylaMesh } = await import('../src/3d/warp/kilwater/brylaTSL.js');
-  const mesh = createBrylaMesh(new THREE.Texture());
-  assert.equal(mesh.material.side, THREE.BackSide, 'jedna warstwa ścian tylnych na promień');
+test('WGSL: bryła buduje się; ślad ze stałą nazwą, szum z layoutem, ściany przednie i wnętrze, barwy prototypu, marsz z przerwaniem', async () => {
+  const { createBrylaMeshes } = await import('../src/3d/warp/kilwater/brylaTSL.js');
+  const { przod: mesh, wnetrze } = createBrylaMeshes(new THREE.Texture());
+  assert.equal(mesh.geometry, wnetrze.geometry, 'wspólna geometria obrysu');
+  assert.equal(mesh.material.side, THREE.FrontSide, 'z zewnątrz ściany przednie (bliska planeta nie ucina bryły)');
+  assert.equal(wnetrze.material.side, THREE.BackSide, 'z kamerą w obrysie — ściany tylne');
+  assert.ok(buildMesh(wnetrze).fragment.length > 0);
   assert.equal(mesh.material.depthTest, true, 'planeta bliżej kamery zasłania bryłę');
   assert.equal(mesh.material.depthWrite, false);
   assert.ok(mesh.renderOrder < -1e6, 'przed taflą (ładowanie i kop tafli kładą się na bryle)');
@@ -201,4 +204,16 @@ test('WGSL: bryła buduje się; ślad ze stałą nazwą, szum z layoutem, ścian
   assert.match(s.fragment, /break/);
   // paleta prototypu: szafir → cyjan → biel
   for (const c of ['0.06', '0.34', '0.88', '0.22', '0.76', '0.95', '0.99', '1.55']) assert.ok(s.fragment.includes(c), `barwa prototypu ${c}`);
+});
+
+test('bryła: obrys obejmuje wir ładowania i wiązkę (wejście i wyjście w 3D)', async () => {
+  const { BRYLA, promienObrysu, promienWiru, promienOtoczki } = await import('../src/3d/warp/kilwater/brylaTSL.js');
+  const W = BRYLA.wir;
+  // wir: lejek z osią wzdłuż kursu — szeroki wylot za rufą, szyjka przed dziobem, zacisk zwęża
+  assert.ok(promienWiru(W.wylot, 1) > promienWiru(W.szyjka, 1) * 4);
+  assert.ok(promienWiru(0, 0) > promienWiru(0, 1));
+  assert.ok(promienObrysu(0, 0, 1, 1) >= promienWiru(0, 1), 'obrys mieści powłokę wiru');
+  assert.equal(promienObrysu(0, 0, 0, 0), promienOtoczki(0, 0), 'bez wiru i wiązki — otoczka prototypu');
+  // wiązka od środka kadłuba do końca
+  assert.ok(promienObrysu(20, 0, 0, 0, 30) > 0.9 && promienObrysu(40, 0, 0, 0, 30) === 0);
 });

@@ -94,7 +94,8 @@ const CHWILE = {
   hamowanie: (s) => s.kilwater?.phase === 'BRAKE',
   osiadanie: (s) => s.kilwater?.phase === 'BRAKE' && s.skok.stan === 'slizg',
   ladowanie: (s) => s.skok.stan === 'ladowanie' && s.skok.t > 0.5,
-  kop: (s) => s.skok.stan === 'lot' && s.skok.t > 0.08
+  kop: (s) => s.skok.stan === 'lot' && s.skok.t > 0.08,
+  wyjscie: (s) => s.kilwater?.phase === 'EXIT'
 };
 
 /** Skok sceny od nowa (pętla wył.), tempo, czekanie na chwilę, pauza. */
@@ -163,6 +164,25 @@ try {
           await ustaw({ pauza: true }); await sleep(1500); await klatki(6);
           await zrzut(`ladowanie-${chwila}-${kamera}`);
           raport.chwile[`ladowanie-${chwila}-${kamera}`] = { skok: s.skok, kilwater: s.kilwater };
+        }
+      }
+      await ustaw({ kamera: 'zablokowana' });
+    }
+    if (tr === 'wejscie') {
+      // wejście i wyjście w 3D (bryła: wir ładowania, wiązka od środka kadłuba, wyjście ze zwiastunem) — cztery chwile
+      // skoku z trzech póz, tempo 0,25, pauza w chwili; obraz `--obraz` (domyślnie lejek) i tafla tej samej klatki
+      for (const kamera of ['zablokowana', 'tyl', 'bok']) {
+        for (const chwila of ['ladowanie', 'kop', 'wyjscie', 'hamowanie']) {
+          await ustaw({ pauza: false, petla: false, tempo: 0.25, obraz: NOWY, kamera: 'zablokowana', scena: 'przelot' });
+          await klatki(2);
+          await ustaw({ kamera });
+          const s = await czekaj(CHWILE[chwila], 90000, chwila);
+          await ustaw({ pauza: true }); await sleep(1500); await klatki(6);
+          await zrzut(`wejscie-${chwila}-${kamera}-${NOWY}`);
+          await ustaw({ obraz: 'tafla' }); await klatki(4);
+          await zrzut(`wejscie-${chwila}-${kamera}-tafla`);
+          await ustaw({ obraz: NOWY }); await klatki(2);
+          raport.chwile[`wejscie-${chwila}-${kamera}`] = { skok: s.skok, kilwater: s.kilwater, bryla: s.bryla };
         }
       }
       await ustaw({ kamera: 'zablokowana' });

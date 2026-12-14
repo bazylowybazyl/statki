@@ -16,12 +16,18 @@
 //   • jednostki: współrzędne prototypu (okręt 7,6 j. długości, środek kadłuba w s = +0,5) = świat / kP,
 //     kP = długość kadłuba gry / 7,6;
 //   • tło = kopia sceny pod passem gry (`Core3D.kilwaterBackdrop`, jak tafla) — kadłuby rysuje pass gry PO bryle (nie są
-//     łamane ani przykrywane); bez czapy ładowania, fali i błysku kopu (wejście i wyjście — osobny projekt).
+//     łamane ani przykrywane); bez czapy ładowania, fali i błysku kopu prototypu.
+// WEJŚCIE I WYJŚCIE W 3D (user 2026-12-14 po bryle: „popraw wyjście z warp — żeby nie było płaskiej linii 2D, tylko 3D od
+// środka statku, i wir też 3D poziomy”; płaskie zastąpione: zasysanie i korytarz kursu tafli, drobiny gracza — wir zbierania,
+// nić zwiastuna, ślad wlotu, snop): w tej samej objętości, tym samym szumem żyłek i tą samą paletą — (1) WIR: lejek wokół
+// kadłuba z osią POZIOMĄ wzdłuż kursu (szeroki wylot za rufą, szyjka przed dziobem), spiralne ramiona krążą i zaciskają się
+// z ładowaniem, po kopie gaśnie; (2) WIĄZKA od środka kadłuba wzdłuż kursu — w ładowaniu rośnie do punktu skoku (4,5 L),
+// przy wyjściu sięga miejsca zatrzymania (zwiastun przylotu) i kurczy się z dolotem. Kształty — `BRYLA.wir` / `BRYLA.wiazka`.
 // Uniformy od zer (pułapka 46); funkcje z layoutem płaskie (szum — pułapka 35); zmienne z typem ze stałej (pułapka 40).
 
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, Loop, Break, Discard, abs, clamp, cos, cross, dot, exp, float, floor, fract, int, length, max, min, mix, normalize,
+  Fn, If, Loop, Break, Discard, abs, atan, clamp, cos, cross, dot, exp, float, floor, fract, int, length, max, min, mix, normalize, select,
   positionGeometry, pow, screenCoordinate, screenUV, sign, sin, sqrt, step, uniform, uniformArray, varyingProperty, vec2, vec3,
   vec4, texture
 } from 'three/tsl';
@@ -43,8 +49,35 @@ export const BRYLA = Object.freeze({
   zapasPromienia: 1.06,      // obrys szerszy od otoczki
   // stan prototypu (dynamika jak w nim): koniec śladu rośnie z prędkością okrętu prototypu (0,255 rad/s × 84) do 115° łuku
   narastanie: 0.255 * 84,    // [j. prototypu / s]
-  ogon: 115 * Math.PI / 180 * 84
+  ogon: 115 * Math.PI / 180 * 84,
+  // wir ładowania (oś wzdłuż kursu) [j. prototypu, s od środka okrętu prototypu]: wylot za rufą → szyjka przed dziobem
+  wir: Object.freeze({ wylot: -5.5, szyjka: 7.0, rWylot: 6.0, rSzyjka: 0.7, ramiona: 5, skret: 0.35, zacisk: 0.3 }),
+  // wiązka od środka kadłuba [j. prototypu]
+  wiazka: Object.freeze({ r: 0.32, halo: 2.6 }),
+  punktSkoku: 4.5 * 7.6       // punkt skoku gry: 4,5 L przed środkiem kadłuba [j. prototypu]
 });
+
+/** Promień lejka wiru w miejscu s [j. prototypu] przy zacisku c (0…1) — lustro shadera. */
+export function promienWiru(s, c = 0) {
+  const W = BRYLA.wir;
+  const t = Math.min(1, Math.max(0, (s - W.wylot) / (W.szyjka - W.wylot)));
+  return (W.rWylot + (W.rSzyjka - W.rWylot) * t) * (1 + W.zacisk * (1 - c));
+}
+
+/**
+ * Promień obrysu w miejscu s [j. prototypu] (lustro CPU): otoczka prototypu (stożek ellipR < 1,85 i czapa dziobowa),
+ * wir ładowania (`wir` > 0: lejek + 3 σ) i wiązka (`wiazkaDo` — koniec wiązki w s; promień z halo).
+ */
+export function promienObrysu(s, cieplo = 1, wir = 0, zacisk = 0, wiazkaDo = -1e9) {
+  let r = promienOtoczki(s, cieplo);
+  const W = BRYLA.wir;
+  if (wir > 0.002 && s > W.wylot - 2 && s < W.szyjka + 2.5) {
+    const rf = promienWiru(s, zacisk);
+    r = Math.max(r, (rf + 3 * (0.45 + 0.12 * rf)) * BRYLA.zapasPromienia);
+  }
+  if (s > BRYLA.srodekKadluba - 1 && s < wiazkaDo + 2.5) r = Math.max(r, BRYLA.wiazka.r * BRYLA.wiazka.halo * 2.2);
+  return r;
+}
 
 /** Promień otoczki prototypu w miejscu s [j. prototypu] (lustro CPU): stożek ellipR < 1,85 i czapa dziobowa. */
 export function promienOtoczki(s, cieplo = 1) {
@@ -75,7 +108,13 @@ export const UB = {
   uWarpFactor: uniform(0),
   uFlowPhase: uniform(0),
   uUserRefraction: uniform(0),
-  uUserWake: uniform(0)
+  uUserWake: uniform(0),
+  // wejście i wyjście w 3D: wir ładowania (siła, zacisk, faza obrotu) i wiązka od środka kadłuba (siła, koniec w s prototypu)
+  uWir: uniform(0),
+  uWirZacisk: uniform(0),
+  uWirFaza: uniform(0),
+  uWiazka: uniform(0),
+  uWiazkaDo: uniform(0)
 };
 
 // ---- szum prototypu: hash3 (wklejany), vnoise3 (layout, czysta), ridgedVeins3D (wklejany: faza przepływu z uniformu) ----
@@ -180,7 +219,74 @@ function obwiednia(suv) {
       });
     });
   });
+  const ww = wejscieWyjscie(suv, false);
+  env.addAssign(ww.env);
+  refr.addAssign(ww.refr);
   return vec2(env, refr);
+}
+
+/**
+ * Wir ładowania i wiązka: (s, u, v) → { env (obwiednia), refr (potencjał refrakcji), dens (gęstość), vein (żyłki) }.
+ * `zSzumem` — gęstość i żyłki (pełna próbka); bez — tylko obwiednia i potencjał (gradient refrakcji). Wklejana.
+ */
+function wejscieWyjscie(suv, zSzumem) {
+  const s = suv.x, u = suv.y, v = suv.z;
+  const env = float(0.0).toVar();
+  const refr = float(0.0).toVar();
+  const dens = float(0.0).toVar();
+  const vein = float(0.0).toVar();
+  const W = BRYLA.wir, B = BRYLA.wiazka;
+  const r2 = float(0.0).toVar();
+  r2.assign(u.mul(u).add(v.mul(v)));
+  // (1) WIR: lejek wokół osi kursu — powłoka o promieniu rf(s), spiralne ramiona krążące z fazą
+  If(UB.uWir.greaterThan(0.002).and(s.greaterThan(W.wylot - 2.0)).and(s.lessThan(W.szyjka + 2.5)), () => {
+    const t = clamp(s.sub(W.wylot).div(W.szyjka - W.wylot), 0.0, 1.0);
+    const rf = float(0.0).toVar();
+    rf.assign(mix(float(W.rWylot), float(W.rSzyjka), t).mul(float(1.0).add(float(1.0).sub(UB.uWirZacisk).mul(W.zacisk))));
+    const r = sqrt(r2);
+    const sig = float(0.45).add(rf.mul(0.12));
+    const dr = r.sub(rf).div(sig);
+    const powloka = float(0.0).toVar();
+    powloka.assign(exp(dr.mul(dr).negate()).mul(gs(W.wylot - 2.0, W.wylot, s)).mul(gs(W.szyjka + 2.5, W.szyjka, s)).mul(UB.uWir));
+    // ramiona: kąt wokół osi skręcony wzdłuż s (spirala), obracany fazą; cos(N · kąt) przy całkowitym N — bez szwu na ±π
+    const a = s.mul(W.skret).add(UB.uWirFaza);
+    const ca = cos(a), sa = sin(a);
+    const ur = u.mul(ca).sub(v.mul(sa)), vr = u.mul(sa).add(v.mul(ca));
+    const kat = float(0.0).toVar();
+    kat.assign(atan2Bezpieczny(vr, ur));
+    const ram = float(0.0).toVar();
+    ram.assign(pow(float(0.5).add(cos(kat.mul(W.ramiona)).mul(0.5)), 3.0));
+    env.addAssign(powloka.mul(0.9));
+    refr.addAssign(powloka.mul(1.1));
+    if (zSzumem) {
+      const zyl = float(0.0).toVar();
+      zyl.assign(ridgedVeins3D(vec3(s.mul(0.5).sub(UB.uWirFaza.mul(0.6)), ur.mul(0.9), vr.mul(0.9))));
+      dens.addAssign(powloka.mul(float(0.35).add(ram.mul(0.65))).mul(0.2));
+      vein.addAssign(powloka.mul(float(0.25).add(ram.mul(float(0.7).add(zyl.mul(1.1))))));
+    }
+  });
+  // (2) WIĄZKA: od środka kadłuba wzdłuż kursu do uWiazkaDo (rdzeń + halo), żyłki płyną do przodu
+  If(UB.uWiazka.greaterThan(0.002).and(s.greaterThan(BRYLA.srodekKadluba - 1.0)).and(s.lessThan(UB.uWiazkaDo.add(2.5))), () => {
+    const wzd = float(0.0).toVar();
+    wzd.assign(gs(BRYLA.srodekKadluba - 1.0, BRYLA.srodekKadluba + 1.0, s).mul(gs(UB.uWiazkaDo.add(2.5), UB.uWiazkaDo.sub(1.5), s)).mul(UB.uWiazka));
+    const rdzen = float(0.0).toVar();
+    rdzen.assign(exp(r2.div(B.r * B.r).negate()).mul(wzd));
+    const halo = exp(r2.div((B.r * B.halo) * (B.r * B.halo)).negate()).mul(wzd);
+    env.addAssign(rdzen.add(halo.mul(0.4)));
+    refr.addAssign(halo.mul(0.7));
+    if (zSzumem) {
+      const zyl = float(0.0).toVar();
+      zyl.assign(ridgedVeins3D(vec3(s.mul(0.3).sub(UB.uFlowPhase.mul(1.6)), u.mul(1.6), v.mul(1.6))));
+      dens.addAssign(rdzen.mul(0.5).add(halo.mul(0.06)));
+      vein.addAssign(rdzen.mul(float(1.1).add(zyl.mul(0.8))).add(halo.mul(zyl).mul(0.45)));
+    }
+  });
+  return { env, refr, dens, vein };
+}
+
+/** atan2 bez osobliwości w zerze (WGSL atan2(0, 0) — wynik nieokreślony). */
+function atan2Bezpieczny(y, x) {
+  return atan(y, select(abs(x).lessThan(1e-6).and(abs(y).lessThan(1e-6)), float(1e-6), x));
 }
 
 /** Gęstość i barwa (sampleVolumetricWake3D, bez ładowania i fali kopu): (s, u, v) → vec4(rgb, sigma). Wklejana. */
@@ -260,6 +366,9 @@ function probkaObjetosci(suv) {
         .add(slip.mul(float(0.62).add(fineVeins.mul(0.95))))
     ));
   });
+  const ww = wejscieWyjscie(suv, true);
+  density.addAssign(ww.dens);
+  vein.addAssign(ww.vein);
   density.mulAssign(UB.uUserWake);
   const foam = vein.mul(UB.uUserWake);
   const col = vec3(0.06, 0.34, 0.88).mul(gs(0.05, 0.52, foam)).mul(0.90)
@@ -301,16 +410,20 @@ export function geometriaBryly(N = BRYLA.pierscienie, M = BRYLA.wokol) {
 }
 
 /**
- * Materiał bryły (graf RAZ). Rysowane ściany TYLNE obrysu (jedna warstwa na promień — z zewnątrz i z wnętrza);
- * marsz od wejścia (pole odległości obrysu od kamery) do fragmentu. `backdrop` — Core3D.kilwaterBackdrop.texture.
+ * Materiał bryły (graf RAZ na wariant ścian). `side` — THREE.FrontSide (kamera POZA obrysem: marsz od fragmentu ściany
+ * przedniej do wyjścia z obrysu — szukane krokami po polu odległości; ściana przednia przechodzi test głębi także wtedy,
+ * gdy bliska kula planety leży w obrysie — tylne ściany chowały się za jej brzegiem i bryła urywała się prosto wzdłuż
+ * limbu) albo THREE.BackSide (kamera W obrysie: marsz od kamery do fragmentu ściany tylnej). Sterownik pokazuje jedną
+ * z dwóch siatek. `backdrop` — Core3D.kilwaterBackdrop.texture.
  */
-export function createBrylaMaterial(backdrop, N = BRYLA.pierscienie, M = BRYLA.wokol) {
+export function createBrylaMaterial(backdrop, side = THREE.FrontSide, N = BRYLA.pierscienie, M = BRYLA.wokol) {
+  const przod = side !== THREE.BackSide;
   const m = new THREE.MeshBasicNodeMaterial();
-  m.name = 'kilwater: bryła';
+  m.name = przod ? 'kilwater: bryła' : 'kilwater: bryła (wnętrze)';
   m.transparent = false;                 // lista nieprzezroczystych (jak tafla); kolor zastępuje piksel (tło z kopii)
   m.depthWrite = false;
   m.depthTest = true;                    // planeta bliżej kamery zasłania bryłę
-  m.side = THREE.BackSide;
+  m.side = przod ? THREE.FrontSide : THREE.BackSide;
   m.lights = false;
   m.fog = false;
   m.blending = THREE.CustomBlending;
@@ -395,28 +508,46 @@ export function createBrylaMaterial(backdrop, N = BRYLA.pierscienie, M = BRYLA.w
     const Pf = vec3(0.0).toVar();
     Pf.assign(vPos.div(kP));
     const toF = Pf.sub(cam);
-    const tExit = float(0.0).toVar();
-    tExit.assign(length(toF));
+    const tFrag = float(0.0).toVar();
+    tFrag.assign(length(toF));
     const rd = vec3(0.0).toVar();
-    rd.assign(toF.div(max(tExit, 1e-6)));
+    rd.assign(toF.div(max(tFrag, 1e-6)));
     // granice obrysu wzdłuż osi [s prototypu]: przód i koniec
     const sPrzod = float(BRYLA.srodekKadluba).sub(UB.uOdl0);
     const sKoniec = float(BRYLA.srodekKadluba).sub(UB.uOdl1);
-    // 1. wejście: pole odległości obrysu od kamery (rura o promieniu R(s), zamknięta w [sKoniec, sPrzod])
+    // pole odległości obrysu (rura o promieniu R(s), zamknięta w [sKoniec, sPrzod]): > 0 poza, < 0 wewnątrz
     const t = float(0.0).toVar();
     const fi = float(0.0).toVar();
     fi.assign(vIdx);
-    Loop({ start: 0, end: BRYLA.szukanie, type: 'int', condition: '<', name: 'bk' }, () => {
-      const q = uklad(cam.add(rd.mul(t)), fi);
-      fi.assign(q.fi);
-      const d = float(0.0).toVar();
-      d.assign(max(length(q.suv.yz).sub(q.R), max(sKoniec.sub(q.suv.x), q.suv.x.sub(sPrzod))));
-      If(d.lessThan(q.R.mul(0.02).add(0.01)), () => { Break(); });
-      t.addAssign(d);
-      If(t.greaterThanEqual(tExit), () => { Break(); });
-    });
     const tStart = float(0.0).toVar();
-    tStart.assign(min(t, tExit));
+    const tExit = float(0.0).toVar();
+    if (przod) {
+      // 1. ściana przednia (kamera poza obrysem): wejście = fragment, wyjście — krokami po polu odległości do granicy
+      tStart.assign(tFrag);
+      t.assign(tFrag);
+      Loop({ start: 0, end: BRYLA.szukanie * 2, type: 'int', condition: '<', name: 'bw' }, () => {
+        const q = uklad(cam.add(rd.mul(t)), fi);
+        fi.assign(q.fi);
+        const d = float(0.0).toVar();
+        d.assign(max(length(q.suv.yz).sub(q.R), max(sKoniec.sub(q.suv.x), q.suv.x.sub(sPrzod))));
+        If(d.greaterThan(0.0).and(t.greaterThan(tFrag.add(q.R.mul(0.05)))), () => { Break(); });
+        t.addAssign(max(d.negate(), q.R.mul(0.06).add(0.05)));
+      });
+      tExit.assign(t);
+    } else {
+      // 1. ściana tylna (kamera w obrysie albo przy nim): wejście — pole odległości od kamery, wyjście = fragment
+      Loop({ start: 0, end: BRYLA.szukanie, type: 'int', condition: '<', name: 'bk' }, () => {
+        const q = uklad(cam.add(rd.mul(t)), fi);
+        fi.assign(q.fi);
+        const d = float(0.0).toVar();
+        d.assign(max(length(q.suv.yz).sub(q.R), max(sKoniec.sub(q.suv.x), q.suv.x.sub(sPrzod))));
+        If(d.lessThan(q.R.mul(0.02).add(0.01)), () => { Break(); });
+        t.addAssign(d);
+        If(t.greaterThanEqual(tFrag), () => { Break(); });
+      });
+      tExit.assign(tFrag);
+      tStart.assign(min(t, tFrag));
+    }
     const span = tExit.sub(tStart);
     // 2. marsz Beera-Lamberta z gradientem refrakcji w płaszczyźnie kamery
     const STEPS = BRYLA.kroki;
@@ -479,11 +610,22 @@ export function createBrylaMaterial(backdrop, N = BRYLA.pierscienie, M = BRYLA.w
   return m;
 }
 
-/** Siatka bryły (warstwę, początek i widoczność ustawia sterownik). Rysowana przed taflą w passie `kilwater`. */
-export function createBrylaMesh(backdrop) {
-  const mesh = new THREE.Mesh(geometriaBryly(), createBrylaMaterial(backdrop));
-  mesh.name = 'kilwater: bryła';
-  mesh.frustumCulled = false;
-  mesh.renderOrder = -2e6;               // przed taflą (−1e6): ładowanie i kop tafli kładą się na bryle
-  return mesh;
+/**
+ * Siatki bryły na wspólnej geometrii: { przod (kamera poza obrysem), wnetrze (ściany tylne — kamera w obrysie) }; warstwę,
+ * początek i widoczność ustawia sterownik (jedna z dwóch naraz). Rysowane przed taflą w passie `kilwater`.
+ */
+export function createBrylaMeshes(backdrop) {
+  const geo = geometriaBryly();
+  const przod = new THREE.Mesh(geo, createBrylaMaterial(backdrop, THREE.FrontSide));
+  przod.name = 'kilwater: bryła';
+  przod.frustumCulled = false;
+  przod.renderOrder = -2e6;              // przed taflą (−1e6): kop i błysk tafli kładą się na bryle
+  const wnetrze = new THREE.Mesh(geo, createBrylaMaterial(backdrop, THREE.BackSide));
+  wnetrze.name = 'kilwater: bryła (wnętrze)';
+  wnetrze.frustumCulled = false;
+  wnetrze.renderOrder = -2e6;
+  return { przod, wnetrze };
 }
+
+/** Jedna siatka (ściany przednie) — zgodność narzędzi i testów. */
+export function createBrylaMesh(backdrop) { return createBrylaMeshes(backdrop).przod; }

@@ -710,7 +710,18 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
   — 5709 / 12 / 1 todo: niezdane to znane czerwone `main` (`budynkiMiasta*` ×3, `demaIndex`, `hullCutPush`,
   `hullDamageMap`, `portBuildingSkinBake` ×2, `warpBezSkal` — gaz przestrzeni, `weaponFeelParity`) i dwa środowiskowe
   worktree (końce linii: hala K-7, `shadowShaftsQuality`).
-- **Do zrobienia:** wejście i wyjście w 3D (projekt Gemini), koszt GPU przy 5120 × 1440 (pomiar czeka na ciszę), jasność
-  zza rufy (wygląd prototypu — bez zmian bez słowa użytkownika).
+- **Wejście i wyjście w 3D** (user po bryle: „jest git — popraw wyjście z warp (żeby nie było płaskiej linii 2D, tylko 3D od
+  środka statku, i wir też 3D poziomy) i merguj z main”): płaskie w grze były zasysanie i korytarz kursu na tafli oraz
+  drobiny gracza na płaszczyźnie (wir zbierania, nić zwiastuna, ślad wlotu, snop). Zastąpione w objętości bryły: wir
+  ładowania z osią wzdłuż kursu (lejek wokół kadłuba, pięć spiralnych ramion, zacisk z napięciem ładowania) i wiązka od
+  środka kadłuba (do punktu skoku w ładowaniu, do miejsca zatrzymania przy wyjściu). Zrzuty: demo `.tmp/warp-lejek/w1/
+  wejscie-bryla.jpg` (ładowanie, kop, wyjście, hamowanie × trzy pozy; narzędzie `--tryby wejscie`), gra `.tmp/warp-lejek/
+  bryla/gra-wejscie2.jpg` (ładowanie ~60% i wyjście ze zwiastunem × zablokowana / z boku / od tyłu). Od tyłu wir to
+  spirala, z boku i z góry lejek wokół kadłuba z wiązką do przodu.
+- **Ucięcie przy Ziemi** (pierwsza wersja wiru): ściany tylne obrysu chowały się za brzegiem bliskiej Ziemi przy starcie
+  — bryła urywała się prosto wzdłuż limbu. Teraz z zewnątrz ściany przednie (marsz do wyjścia po polu odległości), tylne
+  tylko z kamerą w obrysie.
+- **Do zrobienia:** koszt GPU przy 5120 × 1440 (pomiar czeka na ciszę), jasność zza rufy (wygląd prototypu — bez zmian
+  bez słowa użytkownika).
 
 <!-- BRYLA-WYNIKI -->
