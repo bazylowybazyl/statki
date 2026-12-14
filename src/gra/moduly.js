@@ -67,11 +67,12 @@ import { startModulow, hakModulow, akcjaModulow, wskaznikModulow, linieHudModulo
 import { modulNapedu } from './naped/modul.js';
 import { modulWalki } from './walka/modul.js';
 import { modulInterfejsu } from './interfejs/modul.js';
+import { modulPylu } from './pyl/modul.js';
 import { modulPrzelacznikow } from './przelaczniki/modul.js';
 
-/** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, interfejs rysuje na końcu;
- * panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
-export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulInterfejsu, modulPrzelacznikow]);
+/** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, pył czyta kamerę po kadrze
+ * skoku, interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
+export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulPylu, modulInterfejsu, modulPrzelacznikow]);
 
 export const modulyStart = (ctx) => startModulow(MODULY_GRY, ctx);
 export const modulyHak = (nazwa, ctx, arg) => hakModulow(MODULY_GRY, nazwa, ctx, arg);

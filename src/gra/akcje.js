@@ -13,6 +13,7 @@ import { AKCJE_NAPEDU } from './naped/akcje.js';
 import { AKCJE_WALKI } from './walka/akcje.js';
 import { AKCJE_INTERFEJSU } from './interfejs/akcje.js';
 import { AKCJE_PRZELACZNIKOW } from './przelaczniki/akcje.js';
+import { AKCJE_PYLU } from './pyl/akcje.js';
 
 /**
  * rodzaj: 'hold' — trzymanie (czyta krok), 'edge' — zbocze (raz na wciśnięcie, `akcjaZbocza`), 'tap' — STUKNIĘCIE: akcja
@@ -42,7 +43,7 @@ const AKCJE_BAZOWE = [
   { id: 'hud.ukryj', nazwa: 'HUD wł. / wył.', rodzaj: 'edge', klawisze: ['KeyH'] }
 ];
 /** Wszystkie akcje gry: powłoka + moduły kroków planu (`src/gra/moduly.js`); kolizje klawiszy pilnuje test `graNowa`. */
-export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU, ...AKCJE_PRZELACZNIKOW]);
+export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU, ...AKCJE_PYLU, ...AKCJE_PRZELACZNIKOW]);
 
 export const AKCJA_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map((a) => [a.id, a])));
 /** Układ klawiatury dla `createInput` (id → kody). */
