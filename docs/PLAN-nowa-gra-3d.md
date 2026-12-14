@@ -398,6 +398,28 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-14: ZASIĘGI, NAPISY I PAS 3D W `main` (`1bd281f0`; trzy gałęzie po niezależnych przeglądach na Opusie i rundach
+  poprawek; scalone drzewo: testy obszarów 448 / 451 (3 pominięte), narzędzie zrzutów kod 0 i 0 pipeline'ów synchronicznych,
+  pełny zestaw 5843 testy / 10 znanych czerwonych; gra na 5173: gotowa, 0 błędów). ZASIĘGI: mnożnik w rdzeniu, rdzeń bez
+  rozkazu ×1 (karta), domyślne nowej gry ×2 działa / ×1,5 rakiety / prędkość rośnie z zasięgiem tylko z przełączników
+  (panel F2: „Zasięg dział” ×1–×4, „Zasięg rakiet”, „Prędkość pocisków”); zasięg po mnożniku daje `sc.walka.lot(B)`, rekord
+  broni zostaje z kartą; przy ×1 działa = dawne liczby bit w bit, obrażenia nie zależą od prędkości. Pomiar
+  (`docs/nowa-gra/ZASIEGI-broni-2026-12-14.md`): cel ze zrzutu użytkownika (5,6 km) — Yamato L sięga od ×2 (6000 j.),
+  Tempesty dopiero od ×3 (6750 j.); rozrzut nie odbiera celności na dużym okręcie. Stopień wybiera użytkownik w grze —
+  potem liczby do tabeli. NAPISY: układ napisów nakładki bez nakładania (wspólny wiersz „broń · cel”, histereza), „POZA
+  ZASIĘGIEM” = (odległość − promień celu) > zasięg grupy w ręku z haka walki. PAS 3D: pole skał z wysokością (przełącznik
+  „Pas asteroid” dywan / cienki / gruby), olbrzymy jako bryła (marsz po promieniu widoku). DŁUGI PASA przyjęte na osobną
+  rundę „olbrzymy i kolizje pasa w 3D”: pas nie ma w nowej grze kolizji (okręty i pociski przechodzą przez skały i olbrzymy),
+  okręt wewnątrz olbrzyma znika pod skałą, kamera wewnątrz skały, światło olbrzyma inne niż skał obok (lista w
+  `docs/nowa-gra/PAS-pole-3d-2026-12-14.md`). KROK 5: po dwóch przeglądach bez blokad; czeka na przejście AI na
+  `walka.lot(B)` po scaleniu `main` (bez tego NPC strzelałby z ×1), potem scalenie i wiersz `ai-gry` w indeksie reguł.
+  Rozstrzygnięcia prowadzącej dla AI: odwrót wyłączony do czasu tarcz (walka do wraku), frachtowiec bierny, gracz w skoku
+  nietykalny, wrogi Bellator = „wróg” (nie „pirat”), wzrok AI ≥ 1,3 × zasięg własnej broni.
+- 2026-12-14: CZARNE PLAMY NA OKRĘCIE PRZY SKALI ×10 (słowa użytkownika do zrzutu Atlasa: „przy okazji testowania x10
+  zauważyłem zabugowane cienie na statku — albo coś innego — czarnego ruszało się”) → sesja kroku 2 (gałąź
+  `claude/nowa-gra-krok2-9886d9`): odtworzenie ×1 / ×5 / ×10, A/B z cieniem Słońca, naprawa przyczyny i przegląd innych
+  miejsc z float32 przy dużej skali. Hipoteza prowadzącej (do potwierdzenia A/B): odczyt cienia Słońca z pozycji świata we
+  float32 — krok zaokrąglenia rośnie ze skalą układu. Wynik wchodzi do decyzji o skali (§ 6 pkt 5).
 - 2026-12-14: ZASIĘGI BRONI (§ 1) → sesja kroku 3: mnożnik zasięgu w rdzeniu nowej gry (tabela `src/data/weapons.js` bez
   zmian do wyboru stopnia: dziś Tempest Mk II 2250 j., Yamato L 3000 j., rakiety manewrujące 6000 j. — liczby z decyzji
   10-07 pod kamerę z góry; kadr zablokowany w perspektywie sięga ~5000 j. w przód i ±8400 j. w bok), domyślnie działa ×2
