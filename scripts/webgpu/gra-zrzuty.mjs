@@ -744,8 +744,9 @@ try {
         // skok kursem: ładowanie, potem skok
         await json(`${HAK}.naped.warp()`);
         const stL = await czekajNa((st) => st?.warp?.state === 'charging', 10);
-        await zrzut('17c-kokpit-ladowanie-skoku');
+        // ładowanie trwa ~0,8 s — stan interfejsu PRZED zrzutem (zrzut przy dużym oknie bywa dłuższy)
         const ifL = await json(`${IF}.stan()`);
+        await zrzut('17c-kokpit-ladowanie-skoku');
         wyn.ladowanie = { naped: stL ? stL.warp.state : null, interfejs: ifL.naped, celownik: ifL.nakladka.celownik };
         const stS = await czekajNa((st) => st?.warp?.state === 'active' && st.warp.speed > 20000, 15);
         await zrzut('17d-kokpit-skok');
