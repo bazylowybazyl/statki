@@ -69,6 +69,10 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   też zwiększyć zasięgi broni pod 3D — obecnie na tym screenie strzelam do połowy odległości. Tempesty, Yamato, na pewno
   jest potrzebny nowy balans.”
 
+- 2026-12-14, TARCZE W 3D (zlecenie): „zlec tarcze, stare (ze statkow izometrycznych) ale w 3d dookola statku”. Czyli
+  mechanika i wygląd dawnych tarcz (niewidoczne w spokoju, płytki w miejscu trafienia, pęknięcie powściągliwe, blokują
+  tylko ostrzał) — ale pole otula całą bryłę okrętu, a nie leży czaszą nad płaskim obrysem.
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -398,6 +402,17 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-14: TARCZE W 3D → nowa sesja „Tarcze okrętów w 3D (nowa gra)” (`tarcze-3d`, Opus, własny worktree, gałąź
+  z `main` `ae956488`). Zakres: stan tarczy i blokowanie ostrzału w czystym rdzeniu (`src/okrety-szkielet/tarcze/`, wpięcie
+  w lot pocisków i rakiet), kształt = zamknięta powierzchnia wokół bryły okrętu (ta sama tablica dla rdzenia i obrazu),
+  trafienie w punkcie 3D (także z góry i z dołu), obraz na puli płytek `src/3d/shield/` w Core3D, moduł strony
+  `src/gra/tarcze/`, kokpit pokazuje prawdziwą tarczę (dziś pasek tarczy niesie stan płyt), przełącznik F2 „Tarcze”
+  wł. / wył. Rozstrzygnięcia prowadzącej: kształt otula kadłub (nie bańka-kula); PRZEBICIE liczy rdzeń na CPU, nie odczyt
+  z GPU jak w starej grze (obraz nie zmienia wyniku gry) — jeśli nie zmieści się w rundzie, idzie jako etap 2; odwrót AI
+  zostaje wyłączony do osobnej decyzji po tarczach; załamanie obrazu (DIST) w perspektywie poza rundą. Dwa drobne commity
+  czekają na następną partię scalania: pomiar kosztu bryły skoku (`claude/warp-lejek-285cd5`, `34acfffb`: przy 5120 × 1440
+  z zewnątrz tafla + 0,26 ms, w bryle tafla + 1,43 ms) i notatka o koszcie nowego Słońca (`claude/focused-varahamihira-a00fea`,
+  `aeb45b94`: + 0,36 ms z Ziemi). Kolizje pasa i olbrzymów — po tarczach, na słowo użytkownika.
 - 2026-12-14: KROK 5, CIEŃ I OBRAZ SKOKU 3D W `main` (dwie partie przez `orch/nowa-gra`). PARTIA 1 (`6d004c91`): PRZECIWNIK
   LATA I STRZELA — krok 5 (gałąź `claude/wizardly-dhawan-1df973`, dwa niezależne przeglądy na Opusie + rundy poprawek): pilot
   i mózg NPC w czystym rdzeniu (`src/okrety-szkielet/ai/`), strony konfliktu, zasięg broni po mnożniku z `walka.lot(B)`,
