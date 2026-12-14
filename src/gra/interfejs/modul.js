@@ -332,6 +332,11 @@ export const modulInterfejsu = {
         };
       },
       skan: () => modulInterfejsu.akcja('interfejs.skan', ctx),
+      /** Encja na namiarze (obiekt trwały) albo null — kadr bitwy (`src/gra/kadr/modul.js`), co klatkę, bez alokacji. */
+      celNamiaru: () => I.namiar?.cel || null,
+      /** Strefy UI (px CSS, obiekty trwałe: [0] panel napędu, [1] karta celu, [2] skan, [3] kokpit, [4]/[5] przełączniki)
+       * albo null bez widocznego kokpitu — kadr bitwy nie kładzie w nie celów. */
+      strefyUi: () => (I.gotowy && !I.wylaczony && I.kokpit?.host && !I.kokpit.host.hidden ? I.strefy : null),
       /** Namiar na okręt `klucz` (null — zwolnij). */
       namierz(klucz) {
         // liczba — id okrętu świata (`okret-<id>`, okręty dodane w biegu mają ten sam model), napis — klucz modelu
