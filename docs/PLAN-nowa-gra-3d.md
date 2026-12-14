@@ -311,6 +311,14 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   w `scena.js`, `migawka.js`, `fizyka.worker.js`, `obrazOkretow.js`, regule) — sesja kroku 3 dociąga `main` sama;
   rozstrzygnięcie: w skoku i ładowaniu skoku wieże gracza nie strzelają. Sesja lejka warpa dostała listę zmian w trzech
   wspólnych plikach.
+- 2026-12-14: KROK 3 W `main` (`633b7ec1`; gałąź w stanie `2814e4c1`, po dociągnięciu `main` z krokiem 2): strzał z wież
+  Atlasa (1 / 2 / 3 — działa Tempest, bateria główna Yamato L, rakiety; LPM ogień), świat okrętów w biegu (F6 dodaj kukłę,
+  F10 usuń, F7 dawna broń testowa), graf płyt i belek raz na rodzaj, cienie płyt poprawne w passie cienia, broń gracza
+  zablokowana w skoku i ładowaniu skoku, wieże liczone względem początku przy graczu (scena przy Marsie: 431 tys. j. od
+  początku fizyki, bez drgań). Scalone drzewo różni się od gałęzi sesji tylko wierszem indeksu i planem; sesja: 21 scen
+  narzędzia z kodem 0, 0 pipeline'ów synchronicznych, pełny zestaw — same znane czerwone; u mnie testy obszaru 119 / 121
+  (2 pominięte), `/gra.html` na 5173: gotowa, 0 błędów, haki `naped` i `walka`. Krok 4 dostał sygnał do końcowego scalenia
+  (adaptery napędu i walki, układ panelu celów i karty celu, klawisze F4 / F6–F10 bez F5).
 - DO ZLECENIA po scaleniu kroku 2 (z raportów i zrzutów): pas asteroid w perspektywie wygląda jak dywan (skały tuż pod
   płaszczyzną — pozostałość po 2D) → rozrzut w grubą warstwę wokół z = 0; hipercruise w 3D słabo pokazuje prędkość
   (po zatrzymaniu nieba zostają żar dysz i oddalenie kamery); tafla kilwatera leży na z = 0 także pod okrętem lecącym

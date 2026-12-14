@@ -26,6 +26,7 @@ import { wczytajModele, utworzFizyke, opisOkretu } from './okrety.js';
 import { utworzHud, odczytHud } from './hud.js';
 import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
 import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
+import { SimClock } from '../game/simClock.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
 const ODSTEP_OD_RINGU = 2400;
@@ -131,7 +132,8 @@ async function main() {
   const okr3d = new SwiatOkretow3D({ liczWidocznosc });
   okr3d.ustawPoczatek(u.X, u.Y, 0);
   const F = utworzFizyke(dane, {
-    poKroku: (stery) => { okr3d.poKroku(stery); modulyHak('poKrokuFizyki', ctx, stery); },
+    // zegar symulacji (`SimClock.sim` — nośniki efektów broni, moduły czytające czas gry): RAZ na krok fizyki, tylko tutaj
+    poKroku: (stery) => { SimClock.advance(DT); okr3d.poKroku(stery); modulyHak('poKrokuFizyki', ctx, stery); },
     poResecie: () => { okr3d.podepnijWszystkie(); },
     poTaranie: () => { const ob = okr3d.obrazGracza(); if (ob) { ob.zapisz(); ob.zapisz(); } },
     poStrzale: (w, bronId) => okr3d.iskryStrzalu(w, bronId),
@@ -257,6 +259,7 @@ async function main() {
     { let dx = uklad.SUN.x - cam.x, dy = -(uklad.SUN.y - cam.y); const l = Math.sqrt(dx * dx + dy * dy) || 1; okr3d.kierunekSlonca.set(dx / l * 2600, dy / l * 2600, 3000).normalize(); }
     Core3D.syncCamera(cam);
     klatkaSwiata(sw, cam, dtGry, dtK, teraz);
+    modulyHak('przedRenderem', ctx, T);
     Core3D.render();
     modulyHak('poRenderze', ctx, T);
     if (teraz - dodatkiT >= 200) { dodatkiT = teraz; dodatkiHud = modulyLinieHud(ctx); }

@@ -38,18 +38,23 @@ const _o = new Float64Array(3), _d = new Float64Array(3);
  * Dane trafień: { pos: Float32Array (wierzchołki w P0), triStart: Int32Array(n + 1), tri: Uint32Array (indeksy
  * wierzchołków, trójki), aabb: Float32Array(n · 6) }.
  */
-export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = null) {
+export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = null, tMax = 1e9, lista = null, nLista = 0) {
+  // tMax — długość odcinka (pocisk w kroku: dalej nie szuka); lista / nLista — kandydaci z siatki trafień
+  // (`walka/trafienia.js`), bez listy — wszystkie obiekty (strzał promieniem dema)
   const n = stan.n, P = stan.poza, A = dane.aabb;
-  const kand = promienWObiekty._k || (promienWObiekty._k = { t: new Float64Array(n), o: new Int32Array(n) });
+  let kand = promienWObiekty._k;
+  if (!kand || kand.t.length < n) kand = promienWObiekty._k = { t: new Float64Array(n), o: new Int32Array(n) };
   let nk = 0;
-  for (let o = 0; o < n; o++) {
+  const ile = lista ? nLista : n;
+  for (let ii = 0; ii < ile; ii++) {
+    const o = lista ? lista[ii] : ii;
     if (wyklucz && wyklucz(o)) continue;
     // do układu obiektu: Rᵀ (p − t)
     const b = o * POZA_FLOAT;
     const px = ox - P[b + 3], py = oy - P[b + 7], pz = oz - P[b + 11];
     const lx = P[b] * px + P[b + 4] * py + P[b + 8] * pz, ly = P[b + 1] * px + P[b + 5] * py + P[b + 9] * pz, lz = P[b + 2] * px + P[b + 6] * py + P[b + 10] * pz;
     const kx = P[b] * dx + P[b + 4] * dy + P[b + 8] * dz, ky = P[b + 1] * dx + P[b + 5] * dy + P[b + 9] * dz, kz = P[b + 2] * dx + P[b + 6] * dy + P[b + 10] * dz;
-    let t0 = 0, t1 = 1e9;
+    let t0 = 0, t1 = tMax;
     const a = o * 6;
     // slab x, y, z (zapas 0,5 j.)
     let ok = true;
@@ -68,7 +73,7 @@ export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = nu
     while (i > 0 && kand.t[i - 1] > t0) { kand.t[i] = kand.t[i - 1]; kand.o[i] = kand.o[i - 1]; i--; }
     kand.t[i] = t0; kand.o[i] = o;
   }
-  let best = Infinity, bo = -1, bnx = 0, bny = 0, bnz = 0;
+  let best = tMax < 1e9 ? tMax : Infinity, bo = -1, bnx = 0, bny = 0, bnz = 0;
   for (let c = 0; c < nk; c++) {
     if (kand.t[c] > best) break;
     const o = kand.o[c], b = o * POZA_FLOAT;
