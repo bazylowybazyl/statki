@@ -28,9 +28,9 @@
 import { WARP_DRIVE, warpDriveSpeed, hypercruiseSpec, playerHullDrives, HYPERCRUISE_TUNE } from '../../data/driveModes.js';
 import {
   planWarpCruise, warpTripTuneFor, warpTripTime, warpFlybySlowdown, warpSpeedFactor, createWarpExitRamp, sampleWarpExitRamp,
-  warpExitRampDistance, WARP_EXIT_MOMENTUM, WARP_EXIT
+  warpExitRampDistance, WARP_EXIT_MOMENTUM, WARP_EXIT, WARP_EMERGENCY
 } from '../../game/warpDrive.js';
-import { warpChargeTurn } from '../../game/warpCourse.js';
+import { warpChargeTurn, WARP_COURSE_TUNE } from '../../game/warpCourse.js';
 import { TRAVEL_TUNE } from '../../game/travelNav.js';
 import {
   createHypercruise, configureHypercruise, engageHypercruise, dropHypercruise, stepHypercruise, resetHypercruise,
@@ -49,13 +49,14 @@ export const NAPED = Object.freeze({
   /** [j.] cel osiągnięty (koniec podróży bez dolotu) */
   przylot: 1500,
   /** [rad] odchyłka dzioba, od której zaczyna się ładowanie skoku (resztę dociąga ładowanie — stożek gry ±20°) */
-  stozekSkoku: 20 * DEG,
+  stozekSkoku: WARP_COURSE_TUNE.cone,
   /** [rad] odchyłka dzioba, od której rusza hipercruise / dolot (autopilot obraca dokładnie) */
   stozekLotu: 3 * DEG,
-  /** [rad/s] dociąganie dzioba w ładowaniu skoku (alignRate gry 72°/s) */
+  /** [rad/s] dociąganie dzioba w ładowaniu skoku — alignRate gry 72°/s (stała pętli starej gry w tagu, bez modułu do
+   *  importu; `warpChargeTurn` przyjmuje go parametrem) */
   obrotLadowania: 72 * DEG,
   /** [j.] skok kursem (CapsLock / 9 bez celu): najdłuższy (skok awaryjny gry 400 tys. j.) */
-  skokKursem: 400000,
+  skokKursem: WARP_EMERGENCY.dist,
   /** [j.] zapas przed kulą na kursie skoku kursem i bezpiecznika hipercruise'u */
   zapasKuli: 4000,
   /** [j/s] koniec hamowania autopilotu */
@@ -601,31 +602,66 @@ export class NapedGracza {
 
   // ------------------------------------------------------------------------------------------ migawka
   /** Stan dla strony (HUD, obraz skoku, kamera): obiekt prosty (structured clone). */
+  /**
+   * Stan dla strony (pakiet kroku migawki — kopiuje go `postMessage`): JEDEN trwały obiekt pisany w miejscu co krok (bez
+   * alokacji w workerze); pola opcjonalne (`koniec`, `exitRamp`, `podroz`, `cel`, `ostatniaPodroz`) to trwałe podobiekty
+   * albo null. Trasa podróży — tablica przeliczana tylko przy nowej / przeplanowanej trasie. Nie trzymaj referencji do
+   * podobiektów między krokami (w tym samym wątku — bez kopii — zmieniają się w miejscu).
+   */
   migawka() {
     const w = this.warp, hc = this.hc, p = this.podroz, r = w.exitRamp;
-    const tryb = (w.state !== 'idle' || (r && r.active)) ? 'warp' : (hc.state !== HC_IDLE ? 'hiper' : 'bojowy');
-    return {
-      tryb, czas: this.czas,
-      warp: {
-        state: w.state, charge: w.charge, chargeTime: w.chargeTime, chargeAngle: w.chargeAngle, dir: { x: w.dir.x, y: w.dir.y },
-        speed: w.speed, cruise: w.cruise, zone: w.zone, flybyFactor: w.flybyFactor, kickT: w.kickT, planCzas: w.planCzas,
-        koniec: w.koniec ? { ...w.koniec } : null, cialoCelu: w.cialoCelu ? w.cialoCelu.id : null, rodzaj: w.rodzaj,
-        slide: w.slide, vExit: w.vExit,
-        exitRamp: r ? { active: r.active, age: r.age, t0: r.t0, v0: r.v0, vArr: r.vArr, vEnd: r.vEnd, hullLength: r.hullLength, dirX: r.dirX, dirY: r.dirY,
-          slow: r.slow, coast: r.coast, brake: r.brake, tSlowEnd: r.tSlowEnd, tBrake: r.tBrake, tHalt: r.tHalt, dist: r.dist } : null
-      },
-      hiper: { state: hc.state, t: hc.t, spool: hc.spoolNow || hc.spool, speed: hc.speed, vmax: hc.vmax, vcap: hc.vcap, cel: !!hc.target },
-      cel: this.cel ? { id: this.cel.id, nazwa: this.cel.nazwa } : null,
-      podroz: p ? { cel: p.celMig || (p.celMig = { ...p.cel }), etap: p.etap, rodzaj: p.rodzaj, i: p.i, n: p.trasa.length,
-        trasa: p.trasaMig || (p.trasaMig = p.trasa.map((q) => ({ x: q.x, y: q.y, z: q.z || 0 }))),
-        t: this.czas - p.t0, dystans: p.dystans } : null,
-      ostatniaPodroz: this.ostatniaPodroz ? { ...this.ostatniaPodroz } : null,
-      komunikat: this.komunikat ? this.komunikat.tekst : '',
-      duch: this.wyj.duch,
-      liczniki: { ...this.licz },
-      poWarpie: { droga: this.poWarpie.droga, slizg: this.poWarpie.slizg }
-    };
+    const m = this._mig || (this._mig = nowaMigawka());
+    m.tryb = (w.state !== 'idle' || (r && r.active)) ? 'warp' : (hc.state !== HC_IDLE ? 'hiper' : 'bojowy');
+    m.czas = this.czas;
+    const mw = m.warp;
+    mw.state = w.state; mw.charge = w.charge; mw.chargeTime = w.chargeTime; mw.chargeAngle = w.chargeAngle;
+    mw.dir.x = w.dir.x; mw.dir.y = w.dir.y;
+    mw.speed = w.speed; mw.cruise = w.cruise; mw.zone = w.zone; mw.flybyFactor = w.flybyFactor; mw.kickT = w.kickT; mw.planCzas = w.planCzas;
+    if (w.koniec) { const k = m._koniec; k.x = w.koniec.x; k.y = w.koniec.y; k.z = w.koniec.z || 0; mw.koniec = k; } else mw.koniec = null;
+    mw.cialoCelu = w.cialoCelu ? w.cialoCelu.id : null; mw.rodzaj = w.rodzaj; mw.slide = w.slide; mw.vExit = w.vExit;
+    if (r) { const R = m._rampa; for (const k of POLA_RAMPY) R[k] = r[k]; mw.exitRamp = R; } else mw.exitRamp = null;
+    const h = m.hiper;
+    h.state = hc.state; h.t = hc.t; h.spool = hc.spoolNow || hc.spool; h.speed = hc.speed; h.vmax = hc.vmax; h.vcap = hc.vcap; h.cel = !!hc.target;
+    if (this.cel) { m._cel.id = this.cel.id; m._cel.nazwa = this.cel.nazwa; m.cel = m._cel; } else m.cel = null;
+    if (p) {
+      const P = m._podroz;
+      P.cel = p.celMig || (p.celMig = { ...p.cel });
+      P.etap = p.etap; P.rodzaj = p.rodzaj; P.i = p.i; P.n = p.trasa.length;
+      P.trasa = p.trasaMig || (p.trasaMig = p.trasa.map((q) => ({ x: q.x, y: q.y, z: q.z || 0 })));
+      P.t = this.czas - p.t0; P.dystans = p.dystans;
+      m.podroz = P;
+    } else m.podroz = null;
+    const o = this.ostatniaPodroz;
+    if (o) { const O = m._ostatnia; O.cel = o.cel; O.id = o.id; O.czas = o.czas; O.dystans = o.dystans; O.skoki = o.skoki; O.blad = o.blad; m.ostatniaPodroz = O; }
+    else m.ostatniaPodroz = null;
+    m.komunikat = this.komunikat ? this.komunikat.tekst : '';
+    m.duch = this.wyj.duch;
+    m.liczniki.skoki = this.licz.skoki; m.liczniki.hiper = this.licz.hiper; m.liczniki.podroze = this.licz.podroze;
+    m.poWarpie.droga = this.poWarpie.droga; m.poWarpie.slizg = this.poWarpie.slizg;
+    return m;
   }
+}
+
+/** Pola rampy wyjścia w migawce (obraz skoku strony czyta je jak `warp.exitRamp` gry). */
+const POLA_RAMPY = ['active', 'age', 't0', 'v0', 'vArr', 'vEnd', 'hullLength', 'dirX', 'dirY', 'slow', 'coast', 'brake', 'tSlowEnd', 'tBrake', 'tHalt', 'dist'];
+
+/** Trwały obiekt migawki napędu (kształt czytany przez stronę; podobiekty `_*` — miejsca pól opcjonalnych). */
+function nowaMigawka() {
+  const rampa = {}; for (const k of POLA_RAMPY) rampa[k] = 0;
+  const m = {
+    tryb: 'bojowy', czas: 0,
+    warp: { state: 'idle', charge: 0, chargeTime: 0, chargeAngle: NaN, dir: { x: 1, y: 0 }, speed: 0, cruise: 0, zone: 1, flybyFactor: 1,
+      kickT: -1, planCzas: 0, koniec: null, cialoCelu: null, rodzaj: '', slide: false, vExit: 0, exitRamp: null },
+    hiper: { state: HC_IDLE, t: 0, spool: 0, speed: 0, vmax: 0, vcap: 0, cel: false },
+    cel: null, podroz: null, ostatniaPodroz: null, komunikat: '', duch: false,
+    liczniki: { skoki: 0, hiper: 0, podroze: 0 }, poWarpie: { droga: 0, slizg: 0 }
+  };
+  // miejsca pól opcjonalnych — niewyliczalne (kopia `postMessage` ich nie niesie)
+  const ukryte = { _koniec: { x: 0, y: 0, z: 0 }, _rampa: rampa, _cel: { id: null, nazwa: '' },
+    _podroz: { cel: null, etap: '', rodzaj: '', i: 0, n: 0, trasa: null, t: 0, dystans: 0 },
+    _ostatnia: { cel: '', id: null, czas: 0, dystans: 0, skoki: 0, blad: null } };
+  for (const k in ukryte) Object.defineProperty(m, k, { value: ukryte[k], enumerable: false });
+  return m;
 }
 
 /** Czas skoku z celem [s] dla odcinka `d` i napędu (HUD — szacunek). */
