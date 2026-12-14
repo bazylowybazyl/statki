@@ -648,4 +648,15 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
 - **Uwaga spoza warpa:** przy Marsie (start sceny przelotu, kamera 40°) pas asteroid rysuje czarne proste linie w kształcie
   „L” — warstwa `AsteroidBelt:volumeFloor` w kamerze perspektywy (sprawdzone ukrywaniem siatek po kolei).
 
+- **Przebieg kontrolny po scaleniu main** (`k4/`, flaga `tylkoKilwater`): start bez błędów konsoli, 0 pipeline'ów
+  synchronicznych, pary tafla / lejek jak w `k1` (`k4/pary.jpg`).
+- **Koszt GPU (5120 × 1440, ta sama zamrożona klatka lotu):** KOŃCOWY POMIAR A/B — NIEWYKONANY (2026-12-14: czekanie na
+  ciszę 45 min bez skutku — cudze harnessy i ~1 GB wolnej pamięci). Są dwa wcześniejsze przebiegi, oba z szumem:
+  (1) `gpu5120/` — lejek jeszcze jedną siatką DoubleSide: brak 0,91 ms, tafla 0,89 ms, lejek 1,93 ms (koszt lejka ~+1,0 ms,
+  tafla w szumie); (2) rozkład `gpu-rozklad/` (3 próby na wariant, mediany): brak 0,84 ms, tafla 1,35 ms (+0,51), lejek
+  DoubleSide 1,42 ms (+0,59), lejek z samymi przednimi ścianami (dzisiejszy stan z kamerą poza lejkiem) 0,96 ms (+0,13).
+  Wniosek wstępny: z zewnątrz lejek nie droższy od tafli, z kamerą w lejku (tylne ściany) ~ tyle co tafla — mieści się
+  w progu ≤ 1,5 × tafla etapu A (~1,1 ms), ale wymaga powtórzenia w ciszy:
+  `node scripts/webgpu/warp-lejek-demo.mjs --tryby gpu --rozm 5120x1440 --out .tmp/warp-lejek/gpu-koniec`.
+
 <!-- LEJEK-WYNIKI -->
