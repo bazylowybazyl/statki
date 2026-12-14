@@ -50,6 +50,11 @@ paths:
 - STRONA (`src/gra/naped/`, moduł przez haki `src/gra/moduly.js`): `kule.js` (czysty: kule i pas w układzie fizyki,
   cele, odległości), `akcje.js`, `modul.js` (panel, rozkazy, linia HUD, hak `__gra.naped`), `obrazSkoku.js` (kadr skoku
   i warp „Nurt”).
+- WEJŚCIA DLA INTERFEJSU (namierzanie ciał kursorem — krok 4, reguła `interfejs-gry`; te same ścieżki co klawisze, bez
+  nowej logiki), w haku `__gra.naped`: `celeSwiata()` — cele podróży z pozycją (układ FIZYKI), promieniem kuli R (0 —
+  punkt: start, pas) i odległością jak w panelu (lista TRWAŁA, odświeżana w miejscu; pas — punkt, do którego poleci
+  TRAVEL TO), `wybrany()` — id wybranego celu, `wybierz(id)` — wybór jak N / B (panel od następnego odświeżenia),
+  `lecDoWybranego()` — TRAVEL TO jak Enter, ale trwającej podróży NIE przerywa (→ false).
 
 ## Zasady
 
@@ -110,6 +115,9 @@ paths:
 
 ## Podgląd skali układu `?orbity=N` (2026-12-14 — użytkownik: „Tak, zrób podgląd”; wartość wybiera on w locie)
 
+- UŻYTKOWNIK PRZEŁĄCZA SKALĘ W GRZE: panel przełączników (F2) → „Skala układu” ×1 / ×5 / ×10 → „Zastosuj (gra się
+  przeładuje)” (`PRZELACZNIK_SKALI_UKLADU`, tryb `przeladuj`, wybór w `localStorage`; reguła `gra-3d`, § „Przełączniki
+  w grze”). `?orbity=N` zostaje NADPISANIEM dla narzędzi (wygrywa z zapisem, także N spoza opcji z [1, 20]).
 - JEDNO MIEJSCE SKALI: `src/gra/mapaUkladu.js` (`skalaOrbitZAdresu`, `zbudujUklad(seed, { orbity })`) — jednostka AU mapy
   × N: odległości planet od Słońca, promienie i szerokości pól pasa (pas liczy się z `auInWorldUnits`) × N; rozmiary
   planet, ringów i Słońca, księżyce przy planetach, start przy ringu Ziemi i kukły — bez zmian. N z [1, 20]; brak
