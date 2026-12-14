@@ -61,6 +61,10 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   planety — jak przytrzymam na niej celownik, niech się »naładuje«, planeta oznaczy i mogę ją wtedy prawy klik — warp-to”
   oraz „i obieram ją jako cel i mogę warpować”.
 
+- 2026-12-14, WZORZEC WORLDSMITH (otwarty projekt, MIT; klon obok repo w `GitHub\worldsmith`): „asteroidy wstrzymałem, bo
+  w tym opensource repo są świetne pola asteroid” oraz „tam jest też bardzo fajne słońce — fajnie świeci z daleka
+  i oślepia — w naszej grze słońce jest »do kitu«, stara wersja pod 2D.”
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -358,6 +362,13 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   wybranym celem podróży (tym samym co N / B), prawy klik na oznaczonym = TRAVEL TO; małe ciała łapane w promieniu
   ekranowym, dyskretne znaczniki ciał; w wolnej kamerze klik odróżniany od przeciągnięcia. Karty „Pas jako bryła” i „Pył 3D”
   wystawione ponownie z przełącznikiem w grze zamiast parametru adresu; karta „Krok 5” bez zmian.
+- 2026-12-14: WORLDSMITH jako wzorzec (§ 1): klon `C:\Users\Szymon\Documents\GitHub\worldsmith` (z
+  `github.com/ovidiuvio/worldsmith`, commit `6d1c239`; MIT, © 2026 Ovidiu Ionescu; poza naszym repo, tylko do czytania).
+  Surowy WebGL2 + GLSL z własnymi passami — przenosimy metodę na TSL w `Core3D`, nie kod; przy przeniesieniu nota
+  o autorze i licencji w `docs/ZASLUGI.md`. Pola asteroid: `src/render/special/asteroids.js` (skały w objętości, fotometria
+  regolitu, mapa cienia, pył objętościowy); Słońce: `src/render/sky.js` (`SUN_FS`) i blask w `src/render/post.js`.
+  Wystawione karty (czekają na użytkownika): „Słońce nowej gry według worldsmith” i „Pas asteroid 3D według worldsmith”
+  (zastępuje kartę „Pas jako bryła”); użytkownik uruchomił kartę „Pył kosmiczny 3D”; karta „Krok 5” czeka.
 - 2026-12-14: PODZIAŁ PRACY NAD WARPEM (słowa użytkownika: „w innej sesji od warpa jeszcze pracują nad warpem w 3D”):
   WYGLĄD warpa w 3D powstaje w sesji „Nowy efekt warp izometryczny” / „Warp: lejek ze śladem — demo na silniku”; tutaj
   (krok 2) tylko mechanika napędu, a dzisiejszy kilwater w perspektywie to obraz tymczasowy — nie dopieszczać. Uwagi
