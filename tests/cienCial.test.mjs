@@ -17,8 +17,7 @@ function nodeRenderer() {
   r.hasFeature = () => false;
   return r;
 }
-function zbuduj(material, geometry = new THREE.PlaneGeometry(), lights = []) {
-  const renderer = nodeRenderer();
+function zbuduj(material, geometry = new THREE.PlaneGeometry(), lights = [], renderer = nodeRenderer()) {
   const mesh = new THREE.Mesh(geometry, material);
   const b = renderer.backend.createNodeBuilder(mesh, renderer);
   b.material = material; b.scene = new THREE.Scene(); b.camera = new THREE.PerspectiveCamera(); b.context.material = material;
@@ -170,11 +169,20 @@ test('płyty okrętów: dwa materiały (nowy / dawny) na jednym grafie z hakiem 
   g.setAttribute('obj', new THREE.BufferAttribute(new Float32Array(3), 1));
   const sun = new THREE.DirectionalLight(0xffffff, 1.45); sun.castShadow = true;
   const amb = new THREE.AmbientLight(0x1b2c80, 0.5);
-  const m = z.material.clone();
-  for (const k of Object.keys(z.material)) { const v = z.material[k]; if (m[k] !== v && (typeof v === 'function' || (v && v.isNode))) m[k] = v; }
+  const { klonZHakami } = await import('../src/3d/okretySzkielet/swiatloKadluba.js');
+  const m = klonZHakami(z.material);
   m.uniforms = { bazaOb: { value: 0 }, bazaMat: { value: 0 }, t: { value: 0 }, rmT: { value: new THREE.Matrix3() }, pm: { value: new THREE.Vector3() }, drgQ: { value: new THREE.Vector4() }, drgOs: { value: new THREE.Vector4() }, drgR: { value: new THREE.Vector4() } };
   const { fs } = zbuduj(m, g, [sun, amb]);
   assert.match(fs, /asin/);          // cień ciał
   assert.match(fs, /acos/);          // faza poświaty planety / nakrycie tarcz
   assert.ok(SWIATLO_KADLUBA.nowy.value === 1);
+  // światła własne: siatka świateł (renderer gry — GridLighting „optIn”) za bramką ze zmiennej modelu światła
+  assert.equal(m.gridLights, true);
+  const { LightGrid, GridLighting } = await import('../src/3d/fx/lightGrid.js');
+  const rg = nodeRenderer(); rg.lighting = new GridLighting(new LightGrid());
+  const fsG = zbuduj(m, g, [sun, amb], rg).fs;
+  assert.match(fsG, /gridItem/);
+  assert.match(fsG, /kadlubBramkaSiatki/);
+  // bramka przypisana PRZED pętlą świateł siatki (zmienna z modelu światła — pułapka 39)
+  assert.ok(fsG.indexOf('kadlubBramkaSiatki =') >= 0 && fsG.indexOf('kadlubBramkaSiatki =') < fsG.indexOf('gridItem'), 'bramka przed pętlą');
 });

@@ -22,8 +22,9 @@
 // ============================================================
 import {
   If, acos, cameraViewMatrix, clamp, diffuseColor, dot, float, length, max, metalness, mix, normalView, normalize, renderGroup,
-  sin, uniform, vec3, vec4
+  select, sin, smoothstep, uniform, vec3, vec4
 } from 'three/tsl';
+import { enableGridLights } from '../fx/lightGrid.js';
 import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 
 const shared = (value, type) => uniform(value, type).setGroup(renderGroup);
@@ -41,7 +42,12 @@ export const SWIATLO_KADLUBA = Object.freeze({
   zawiniecie: shared(1.0),  // miękkie zawinięcie poświaty (× rozmiar kątowy planety)
   krawedz: shared(0.0),     // poświata krawędzi materiału wież (`shipRimNode`) w nowym wyglądzie
   belkiKlucz: shared(1.3),  // bryły belek: Słońce (nowy)
-  belkiOtoczenie: shared(0.4) // bryły belek: stałe otoczenie 0,35 × to (nowy)
+  belkiOtoczenie: shared(0.4), // bryły belek: stałe otoczenie 0,35 × to (nowy)
+  // ŚWIATŁA WŁASNE (siatka świateł w cieniu — `swiatlaWlasne.js`): bramka pętli przy luminancji widoczności < `swiatlaProg`,
+  // jasność × (1 − smoothstep(`swiatlaOd`, `swiatlaProg`, luminancja)) — na progu bramki 0 (bez skoku), w umbrze 1
+  swiatla: shared(1.0),
+  swiatlaOd: shared(0.2),
+  swiatlaProg: shared(0.45)
 });
 /** Wartości domyślne (narzędzia, test). */
 export const SWIATLO_KADLUBA_DOMYSLNE = Object.freeze(Object.fromEntries(Object.entries(SWIATLO_KADLUBA).map(([k, u]) => [k, u.value])));
@@ -72,7 +78,7 @@ function poswiataPlanety(P) {
   return { L, barwa, wrap: sinb.mul(U.zawiniecie) };
 }
 
-function owin(model, V, fill, P) {
+function owin(model, V, fill, P, gasnie) {
   if (!model || model.__swiatloKadluba === true) return model;
   model.__swiatloKadluba = true;
   const direct = model.direct;
@@ -80,7 +86,10 @@ function owin(model, V, fill, P) {
     model.direct = function swiatloKadlubaDirect(input, builder) {
       const ln = input.lightNode;
       if (isGameSun(ln)) input.lightColor = input.lightColor.mul(V).mul(nowe(U.klucz));
-      else if (ln && ln.isGridLightsNode === true) { /* światła własne i efektów — bez cienia ciał (następny etap) */ }
+      else if (ln && ln.isGridLightsNode === true) {
+        // światła własne i efektów (siatka): bez cienia ciał, gasną płynnie ku progowi bramki
+        input.lightColor = input.lightColor.mul(gasnie).toVar();
+      }
       else if (ln && ln.light && (ln.light.isDirectionalLight === true || ln.light.isPointLight === true)) input.lightColor = input.lightColor.mul(nowe(U.inne));
       return direct.call(this, input, builder);
     };
@@ -142,6 +151,11 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub' } = {}) {
     const zostaje = mix(U.umbra, float(1.0), vis).mul(nowe(U.krawedz));
     mat.emissiveNode = mat.emissiveNode.sub(mat.shipRimNode.mul(float(1.0).sub(zostaje)));
   }
+  // ŚWIATŁA WŁASNE: siatka świateł (flaga w kluczu programu — przed rozgrzewką) z bramką ze zmiennej przypisanej w modelu
+  // światła (wspólny węzeł zmiennej — każda budowa deklaruje ją u siebie, przed pętlą świateł)
+  enableGridLights(mat);
+  const bramka = float(0.0).toVar('kadlubBramkaSiatki');
+  mat.gridLightsGate = bramka;
   mat.setupLightingModel = function swiatloKadlubaModel(builder) {
     const model = prevSetup ? prevSetup.call(this, builder) : Object.getPrototypeOf(this).setupLightingModel.call(this, builder);
     // raz na piksel, w głównym stosie (pułapka 39)
@@ -149,9 +163,14 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub' } = {}) {
     P.assign(pozycjaWzglOka());
     const V = vec3(1.0).toVar();
     V.assign(widocznoscSlonca3D(P));
+    const lum = float(1.0).toVar();
+    lum.assign(luminancjaWidocznosci(V));
     const fill = float(1.0).toVar();
-    fill.assign(mix(U.umbra, float(1.0), luminancjaWidocznosci(V)));
-    return owin(model, V, fill, P);
+    fill.assign(mix(U.umbra, float(1.0), lum));
+    const gasnie = float(0.0).toVar();
+    gasnie.assign(float(1.0).sub(smoothstep(U.swiatlaOd, U.swiatlaProg, lum)).mul(U.swiatla));
+    bramka.assign(select(lum.lessThan(U.swiatlaProg).and(U.swiatla.greaterThan(0.0)), float(1.0), float(0.0)));
+    return owin(model, V, fill, P, gasnie);
   };
   mat.customProgramCacheKey = function swiatloKadlubaKey() {
     const base = prevKey ? prevKey.call(this) : Object.getPrototypeOf(this).customProgramCacheKey.call(this);
@@ -176,6 +195,7 @@ export function klonZHakami(base) {
     if (mat[k] !== v && (typeof v === 'function' || (v && v.isNode === true))) mat[k] = v;
   }
   if (base.__swiatloKadluba === true) mat.__swiatloKadluba = true;
+  if (base.gridLights === true) mat.gridLights = true;
   return mat;
 }
 

@@ -294,7 +294,47 @@ async function scenaSwiatla(sc) {
   const cien = async (c) => { await json(`${SW}.ustaw({ cien: '${c}' })`); await klatki(6); };
   const pary = args.swPary !== '0';
 
-  if (sc === 'cienPlanety') {
+  if (sc === 'swiatlaWlasne') {
+    // ŚWIATŁA WŁASNE W CIENIU (runda 2): Atlas w umbrze za Ziemią — z bliska i ze średniej, A/B bez świateł / ze światłami
+    // (nastawa `swiatla` 0 / 1 — bramka i mnożnik); półcień: 3 położenia wokół progu bramki (luminancja 0,55 / 0,45 / 0,35)
+    const P = '32-swiatla';
+    const yaw = Math.atan2(v[1], v[0]);
+    const za = 2.2 * E.R;
+    const luna = await json(`(() => { const C = ${HAK}.wnetrze.Core3D, D = C.shaftDiscs, n = C.shaftDiscCount; let best = null;
+      for (let i = 0; i < n; i++) { const x = D[i * 4], y = D[i * 4 + 1], R = D[i * 4 + 2]; const d = Math.hypot(x - ${Es[0]}, y - ${Es[1]});
+        if (d < 1000 || d > 400000 || R < 500) continue; if (!best || d < best.d) best = { x, y, R, d }; } return best; })()`);
+    let vv = [v[0], v[1]];
+    if (luna && (luna.x - Es[0]) * vv[0] + (luna.y - Es[1]) * vv[1] > 0) vv = [-vv[0], -vv[1]];
+    const idz = async (l) => { await ustawWzgl('earth', u[0] * za + vv[0] * l, u[1] * za + vv[1] * l, 0, yaw); return (await visGracza()).lum; };
+    const kadr = (zoom, kat = 62) => json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azNa(u[0], u[1]) + 25).toFixed(2)}, kat: ${kat}, zoom: ${zoom}, przes: [0, 0, 0] })`);
+    const swiatla = async (x) => { await json(`${SW}.ustaw({ nastawy: { swiatla: ${x} } })`); await klatki(8); };
+    // umbra
+    await idz(0);
+    await json(`${HAK}.ustaw({ pauza: true })`);
+    for (const [nazwa, zoom] of [['blisko', (0.6 * W / 1600).toFixed(3)], ['srednio', (0.22 * W / 1600).toFixed(3)]]) {
+      await kadr(zoom); await klatki(10);
+      await swiatla(0); await zrzut(`${P}-umbra-${nazwa}-bez`);
+      await swiatla(1); await zrzut(`${P}-umbra-${nazwa}-ze`);
+      if (pary) para(`${P}-umbra-${nazwa}-bez`, `${P}-umbra-${nazwa}-ze`, `${P}-umbra-${nazwa}-para`);
+    }
+    wyn.umbra = { widocznosc: (await visGracza()).lum, swiatla: await json(`${SW}.swiatlaWlasne()`) };
+    await json(`${HAK}.ustaw({ pauza: false })`);
+    // półcień wokół progu
+    wyn.polcien = [];
+    for (const cel of [0.55, 0.45, 0.35]) {
+      let lo = 0, hi = 2.6 * E.R;
+      for (let it = 0; it < 10; it++) { const m = (lo + hi) / 2; if ((await idz(m)) < cel) lo = m; else hi = m; }
+      const lum = await idz((lo + hi) / 2);
+      await json(`${HAK}.ustaw({ pauza: true })`);
+      await kadr((0.6 * W / 1600).toFixed(3)); await klatki(10);
+      const n = `${P}-polcien-v${lum.toFixed(2)}`;
+      await zrzut(n);
+      wyn.polcien.push({ cel, widocznosc: +lum.toFixed(4), swiatla: await json(`${SW}.swiatlaWlasne()`), zrzut: n });
+      await json(`${HAK}.ustaw({ pauza: false })`);
+      console.log(`światła własne — półcień ${cel}: widoczność ${lum.toFixed(3)}, ${JSON.stringify(wyn.polcien.at(-1).swiatla)}`);
+    }
+    console.log(`światła własne — umbra: ${JSON.stringify(wyn.umbra)}`);
+  } else if (sc === 'cienPlanety') {
     const P = '30-cien';
     // ciało i oś cienia: Ziemia (oś = od Słońca przez środek) i Luna (tarcza z `shaftDiscs` najbliżej Ziemi)
     const cele = [{ id: 'earth', srodek: Es, R: E.R, nazwa: 'ziemia' }];
@@ -2670,7 +2710,7 @@ try {
         await ustawPas(trybPoczatkowy);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
-      } else if (sc === 'cienPlanety' || sc === 'kadlub') {
+      } else if (sc === 'cienPlanety' || sc === 'kadlub' || sc === 'swiatlaWlasne' || sc === 'faza' || sc === 'kierunekSlonca' || sc === 'poswiata') {
         raport.sceny[sc] = await scenaSwiatla(sc);
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera

@@ -39,6 +39,7 @@ import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { IskryObraz, ISKRA_FLOAT } from './iskry.js';
 import { teksturaOtoczenia, teksturaOtoczeniaKosmos, OTOCZENIE_OKRETOW } from './otoczenie.js';
 import { SWIATLO_KADLUBA } from './swiatloKadluba.js';
+import { zarejestrujSwiatlaWlasne } from './swiatlaWlasne.js';
 import { kwatNaMacierz, macierzNaKwat } from '../../okrety-szkielet/plyty/mocowania.js';
 import { iskryStyku, iskryBelki, iskryPlyty } from '../../okrety-szkielet/obraz/iskryFizyka.js';
 import { BRONIE } from '../../okrety-szkielet/plyty/bron.js';
@@ -192,6 +193,8 @@ export class SwiatOkretow3D {
     this.pokazGracza = true;
     this._wRozgrzewce = false;
     Core3D.scene.add(this.grupa);
+    // światła własne okrętów w cieniu ciał (krok `Core3D.fx` — siatka świateł; `swiatlaWlasne.js`)
+    this._krokSwiatel = zarejestrujSwiatlaWlasne(this);
   }
   /** Początek fizyki w scenie Core3D (double). */
   ustawPoczatek(x, y, z = 0) {

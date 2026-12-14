@@ -179,7 +179,7 @@ export class ZasobyPlyt {
     g.setIndex(new THREE.BufferAttribute(G.idx.slice ? G.idx.slice() : G.idx, 1));
     // obiekty ruszają się dowolnie (w locie daleko od okrętu) — bez cullingu po kuli geometrii
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
-    g0 = { geo: g, naprawa, pbr };
+    g0 = { geo: g, naprawa, pbr, lampy: lampyModelu(partie, ukryte) };
     this.geometrie.set(klucz, g0);
     return g0;
   }
@@ -272,6 +272,50 @@ export class ZasobyPlyt {
 }
 
 /**
+ * ŚWIATŁA WŁASNE (2026-12-14, runda 2): obiekty materiałów-lamp modelu (`LAMPY_MATERIALY` — emisja z GLB) → lampy:
+ * środek i normalna obiektu w pozycji SPOCZYNKOWEJ (rama P0, jak `positionGeometry` płyt), rozmiar (przekątna pudła), barwa
+ * z emisji, waga = jasność × rozmiar. Raz na model; najwyżej `LAMPY_NA_MODEL` najmocniejszych (w biegu poza z pozy płyty —
+ * `swiatlaWlasne.js`). Czyste (bez three) — test.
+ */
+export const LAMPY_MATERIALY = Object.freeze({ lampaBiala: 'lampa', okno: 'okno', lampaCzerwona: 'lampa', lampaZielona: 'lampa' });
+export const LAMPY_NA_MODEL = 48;
+export function lampyModelu(partie, ukryte = null) {
+  const out = [];
+  partie.forEach((P, m) => {
+    const nazwa = P.material?.name || '';
+    const rodzaj = LAMPY_MATERIALY[nazwa];
+    if (!rodzaj) return;
+    const gm = P.material, em = gm.emissiveFactor || [0, 0, 0];
+    const es = gm.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
+    const ob = new Map();
+    const n = P.pos.length / 3;
+    for (let k = 0; k < n; k++) {
+      const o = P.obj[k];
+      if (ukryte && ukryte.has(o)) continue;
+      let a = ob.get(o);
+      if (!a) { a = { s: [0, 0, 0], nn: [0, 0, 0], lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], c: 0 }; ob.set(o, a); }
+      for (let q = 0; q < 3; q++) {
+        const v = P.pos[k * 3 + q];
+        a.s[q] += v; a.nn[q] += P.nor[k * 3 + q];
+        if (v < a.lo[q]) a.lo[q] = v; if (v > a.hi[q]) a.hi[q] = v;
+      }
+      a.c++;
+    }
+    for (const [o, a] of ob) {
+      const dx = a.hi[0] - a.lo[0], dy = a.hi[1] - a.lo[1], dz = a.hi[2] - a.lo[2];
+      const rozm = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const nl = Math.sqrt(a.nn[0] * a.nn[0] + a.nn[1] * a.nn[1] + a.nn[2] * a.nn[2]) || 1;
+      const kol = [em[0] * es, em[1] * es, em[2] * es];
+      const jas = Math.max(kol[0], kol[1], kol[2]);
+      out.push({ obj: o, mat: m, rodzaj, nazwa, x: a.s[0] / a.c, y: a.s[1] / a.c, z: a.s[2] / a.c,
+        nx: a.nn[0] / nl, ny: a.nn[1] / nl, nz: a.nn[2] / nl, rozm, kol, waga: jas * Math.max(rozm, 0.5) });
+    }
+  });
+  out.sort((a, b) => b.waga - a.waga);
+  return out.slice(0, LAMPY_NA_MODEL);
+}
+
+/**
  * Płyty jednego okrętu: zakres puli obiektów (pozy i rekordy lotu — widoki tablic puli, migawka pisze wprost do nich),
  * siatka na geometrii modelu, lekki materiał (kopia bazowego) z wartościami okrętu w `material.uniforms`.
  */
@@ -292,6 +336,7 @@ export class PartiePlyt {
     this.poza.fill(0); this.lot.fill(0);
     const G = zasoby.geometria(d, ukryte, opcje);
     this.naprawa = G.naprawa;
+    this.lampy = G.lampy || [];
     this.grupa = new THREE.Group();
     this.grupa.name = 'płyty i części';
     this.grupa.matrixAutoUpdate = false;

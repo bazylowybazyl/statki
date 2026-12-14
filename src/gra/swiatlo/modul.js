@@ -9,6 +9,7 @@
 // ============================================================
 import { CIEN_CIAL, STAN_CIENIA, barwaZachodu, luminancjaCpu, ustawCienCial, ustawDaneCial, widocznoscSloncaCpu } from '../../3d/slonce/cienCial.js';
 import { ustawSwiatloKadluba } from '../../3d/okretySzkielet/swiatloKadluba.js';
+import { statSwiatelWlasnych } from '../../3d/okretySzkielet/swiatlaWlasne.js';
 import { atmosferaPlanetyDane } from '../../data/atmosferyPlanet.js';
 import { albedoCiala } from '../../data/swiatloCial.js';
 import { PRZELACZNIK_CIENIA_PLANET, PRZELACZNIK_KADLUBA, SWIATLO_DOMYSLNE } from './przelaczniki.js';
@@ -63,6 +64,7 @@ export const modulSwiatla = {
         return { cien: m.cien, kadlub: m.kadlub, nastawy };
       },
       widocznosc,
+      swiatlaWlasne: () => ({ ...statSwiatelWlasnych }),
       widocznoscFizyki: (x, y, z) => widocznosc(ctx.u.X + x, ctx.u.Y + y, z)
     };
   }
