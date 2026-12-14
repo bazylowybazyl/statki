@@ -17,9 +17,9 @@ import { Core3D } from '../3d/core3d.js';
 import { SwiatOkretow3D } from '../3d/okretySzkielet/obrazOkretow.js';
 import { DT, prng } from '../okrety-szkielet/stale.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
-import { zbudujUklad, ziarnoZAdresu, miejsceStartu } from './mapaUkladu.js';
+import { zbudujUklad, ziarnoZAdresu, miejsceStartu, skalaOrbitZAdresu } from './mapaUkladu.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
-import { utworzKamere, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
+import { utworzKamere, KAMERA_GRY, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
 import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from './swiat.js';
 import { wczytajModele, utworzFizyke, opisOkretu } from './okrety.js';
@@ -91,12 +91,13 @@ async function main() {
   const kanwa = $('gl');
   let W = innerWidth, H = innerHeight;
   // świat: układ Sol (te same stałe co dotąd), miejsce startu przy ringu Ziemi, początek fizyki
-  const uklad = zbudujUklad(ziarnoZAdresu(location.search));
+  // podgląd skali układu (`?orbity=N`, `mapaUkladu.js`): orbity × N, far kamery × N; bez parametru — jak dotąd
+  const uklad = zbudujUklad(ziarnoZAdresu(location.search), { orbity: skalaOrbitZAdresu(location.search) });
   const start = miejsceStartu(uklad, ODSTEP_OD_RINGU);
   // rząd kukieł (+Y fizyki) ma stać dalej od Ziemi: początek fizyki w punkcie startu, oś Y = północ sceny
   const u = utworzUklad(start.x, -start.y);
   const stan = utworzStanRenderu(uklad);
-  const kam = utworzKamere(W, H);
+  const kam = utworzKamere(W, H, { farMax: KAMERA_GRY.farMax * uklad.skalaOrbit });
   stan.camera = krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
   podepnijGlobale(stan);
   // kontekst modułów gry (`moduly.js`) — pola dochodzą w trakcie startu

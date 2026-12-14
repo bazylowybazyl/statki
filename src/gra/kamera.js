@@ -33,7 +33,8 @@ export const KAMERA_GRY = Object.freeze({
   maxSpeed: 700            // j/s — v_max do wyprzedzenia riga (Atlas w zwykłym locie)
 });
 
-export function utworzKamere(viewW = 1600, viewH = 900) {
+/** `opcje.farMax` — sufit far [j.] (podgląd skali układu: `KAMERA_GRY.farMax` × N — `start.js`). */
+export function utworzKamere(viewW = 1600, viewH = 900, opcje = {}) {
   const zoom = viewH / KAMERA_GRY.kadrStartu;
   return {
     tryb: 'zablokowana',
@@ -52,7 +53,8 @@ export function utworzKamere(viewW = 1600, viewH = 900) {
       position: { x: 0, y: 0, z: 0 }, quaternion: { x: 0, y: 0, z: 0, w: 1 },
       fov: KAMERA_GRY.fov, near: 2, far: 1e6, aspect: viewW / viewH,
       cel: [0, 0, 0], przod: [0, 0, -1], prawo: [1, 0, 0], gora: [0, 1, 0], odleglosc: 1,
-      pxNaJednostke: zoom, zoom, x: 0, y: 0, viewW, viewH
+      pxNaJednostke: zoom, zoom, x: 0, y: 0, viewW, viewH,
+      farMax: opcje.farMax > 0 ? opcje.farMax : KAMERA_GRY.farMax
     },
     baza: { prawo: [1, 0, 0], gora: [0, 1, 0], przod: [0, 0, -1] },
     _lead: [0, 0, 0]
@@ -136,9 +138,9 @@ export function odlegloscWolnej(zoom, viewH, fovDeg = KAMERA_GRY.fov) {
 
 /**
  * Near / far perspektywy: near = ułamek odległości do celu (≥ nearMin), far = za najdalszą kulą ciała (gra: x, y, R;
- * środek na z = 0) od oka (scena), najmniej cel + farZapas, najwyżej farMax. out { near, far }.
+ * środek na z = 0) od oka (scena), najmniej cel + farZapas, najwyżej `farMax` (domyślnie `KAMERA_GRY.farMax`). out { near, far }.
  */
-export function zakresPerspektywy(odleglosc, oko, kule = null, out = { near: 2, far: 1e6 }) {
+export function zakresPerspektywy(odleglosc, oko, kule = null, out = { near: 2, far: 1e6 }, farMax = KAMERA_GRY.farMax) {
   const T = KAMERA_GRY;
   out.near = Math.max(T.nearMin, odleglosc * T.nearUlamek);
   let far = odleglosc + T.farZapas;
@@ -147,7 +149,7 @@ export function zakresPerspektywy(odleglosc, oko, kule = null, out = { near: 2, 
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz) + c.R + (c.atm || 0);
     if (d > far) far = d;
   }
-  out.far = Math.min(T.farMax, Math.max(far, out.near + 1000));
+  out.far = Math.min(farMax, Math.max(far, out.near + 1000));
   return out;
 }
 
@@ -199,7 +201,7 @@ function ustawPoze(k, u, poza, kule) {
   kwaternionBazy(b, c.quaternion);
   for (let q = 0; q < 3; q++) { c.przod[q] = b.przod[q]; c.prawo[q] = b.prawo[q]; c.gora[q] = b.gora[q]; }
   _oko[0] = c.position.x; _oko[1] = c.position.y; _oko[2] = c.position.z;
-  zakresPerspektywy(d, _oko, kule, _zakres);
+  zakresPerspektywy(d, _oko, kule, _zakres, c.farMax);
   c.near = _zakres.near; c.far = _zakres.far;
   c.fov = KAMERA_GRY.fov; c.aspect = k.viewW / k.viewH; c.viewW = k.viewW; c.viewH = k.viewH;
   c.odleglosc = d; c.pxNaJednostke = k.zoom; c.zoom = k.zoom;
@@ -230,7 +232,7 @@ export function zastosujKadr(c, kadr = null, kule = null) {
     c.cel[0] += ps[0]; c.cel[1] += ps[1]; c.cel[2] += ps[2];
   }
   _oko[0] = P.x; _oko[1] = P.y; _oko[2] = P.z;
-  zakresPerspektywy(c.odleglosc, _oko, kule, _zakres);
+  zakresPerspektywy(c.odleglosc, _oko, kule, _zakres, c.farMax);
   c.near = _zakres.near; c.far = _zakres.far;
   c.x = c.cel[0]; c.y = -c.cel[1];
   return c;

@@ -4,6 +4,11 @@
 // z `BELT_DEFINITIONS`, skalą planet `DEFAULT_PLANET_SCALE`, kątami z ziarna świata — żeby ruch statków (ruch v2) dało się
 // podpiąć później bez zmian w danych. Słońce w środku świata (WORLD.w / 2).
 // Ziarno: `?ziarno=` albo stałe ZIARNO_STARTU (krok 1 nie ma zapisu — świat ma być powtarzalny dla zrzutów i ocen).
+// PODGLĄD SKALI UKŁADU (`?orbity=N`, 2026-12-14 — użytkownik: „Tak, zrób podgląd”; wartość wybiera on w locie): JEDNO miejsce
+// skali — jednostka AU mapy × N, więc odległości planet od Słońca i promienie oraz szerokości pól pasa (pas liczy się
+// z `auInWorldUnits`) rosną N razy; rozmiary planet, ringów i Słońca, księżyce przy planetach, start przy ringu Ziemi
+// i kukły — bez zmian. Prędkości warpa i hipercruise'u × N dostaje rdzeń napędu (`skalaOrbit` w rozkazie `kule`), far
+// kamery — `start.js`. Bez parametru (N = 1) układ bit w bit jak dotąd (test).
 // ============================================================
 import { buildSystemMap, SYSTEM_MAP_CONSTANTS, systemMapAngleForSeed, normalizeWorldSeed } from '../data/systemMap.js';
 import { BELT_DEFINITIONS, getOutermostBeltEdgeAu } from '../data/asteroidTypes.js';
@@ -21,13 +26,26 @@ export function ziarnoZAdresu(search = '') {
   return n ?? ZIARNO_STARTU;
 }
 
-/** Układ Sol: { SUN, planets, auInWorldUnits, worldSize, seed }. Planety z x, y (układ gry, y w dół). */
-export function zbudujUklad(seed = ZIARNO_STARTU) {
+/** Mnożnik skali orbit z adresu (`?orbity=N` — podgląd; N z [1, 20], inne wartości i brak — 1). */
+export function skalaOrbitZAdresu(search = '') {
+  let v = null;
+  try { v = new URLSearchParams(String(search || '')).get('orbity'); } catch { v = null; }
+  const n = Number(v);
+  return v != null && Number.isFinite(n) && n >= 1 && n <= 20 ? n : 1;
+}
+
+/**
+ * Układ Sol: { SUN, planets, auInWorldUnits, worldSize, seed, skalaOrbit }. Planety z x, y (układ gry, y w dół).
+ * `orbity` — mnożnik jednostki AU mapy (podgląd skali układu, nagłówek); 1 — dzisiejszy układ.
+ */
+export function zbudujUklad(seed = ZIARNO_STARTU, { orbity = 1 } = {}) {
   const beltEdge = getOutermostBeltEdgeAu(BELT_DEFINITIONS);
   const sunR = SOL_SYSTEM.star.r;
-  const { auInWorldUnits, planets } = buildSystemMap(beltEdge, {
-    planets: SOL_SYSTEM.planets, planetScale: DEFAULT_PLANET_SCALE, sunRadius: sunR, angleFor: systemMapAngleForSeed(seed)
-  });
+  const skalaOrbit = Number(orbity) > 1 ? Math.min(20, Number(orbity)) : 1;
+  const opcje = { planets: SOL_SYSTEM.planets, planetScale: DEFAULT_PLANET_SCALE, sunRadius: sunR, angleFor: systemMapAngleForSeed(seed) };
+  // jednostka AU tej samej mapy × N (rachunek `computeWorldUnitsPerAu` bez zmian — z mapy bez mnożnika)
+  if (skalaOrbit !== 1) opcje.auInWorldUnits = buildSystemMap(beltEdge, opcje).auInWorldUnits * skalaOrbit;
+  const { auInWorldUnits, planets } = buildSystemMap(beltEdge, opcje);
   const maxAu = planets.map((p) => p.orbitAU).filter(Number.isFinite).reduce((m, v) => Math.max(m, v), 0);
   const worldSize = Math.max(SYSTEM_MAP_CONSTANTS.worldTargetDiameter, (Math.max(maxAu, beltEdge) + SYSTEM_MAP_CONSTANTS.safetyMarginAu) * auInWorldUnits * 2);
   const SUN = {
@@ -42,7 +60,7 @@ export function zbudujUklad(seed = ZIARNO_STARTU) {
     p.y = SUN.y + Math.sin(p.angle) * p.orbitRadius;
     p.label = p.name.charAt(0).toUpperCase() + p.name.slice(1);
   }
-  return { SUN, planets, auInWorldUnits, worldSize, seed };
+  return { SUN, planets, auInWorldUnits, worldSize, seed, skalaOrbit };
 }
 
 /**

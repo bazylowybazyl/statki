@@ -113,6 +113,8 @@ export class NapedGracza {
     this.warpDriveId = o.warpDrive || drives.warp;
     this.warpSpeed = warpDriveSpeed(this.warpDriveId);
     this.tuneSkoku = Object.freeze({ ...warpTripTuneFor(this.warpSpeed) });
+    this.skala = 1;
+    this.skokKursem = NAPED.skokKursem;
     this.hc = createHypercruise();
     this.hiperId = o.hipercruise || drives.hypercruise;
     configureHypercruise(this.hc, this.hiperId, this.spec?.flightClass || 'supercapital');
@@ -139,11 +141,41 @@ export class NapedGracza {
     this.licz = { skoki: 0, hiper: 0, podroze: 0 };
   }
 
-  /** Kule świata (fizyka; `trasa.js`) i pierścień pasa — od strony przy starcie (i gdy ciała się ruszą). */
-  ustawKule(kule, pas = null) {
+  /**
+   * Kule świata (fizyka; `trasa.js`) i pierścień pasa — od strony przy starcie (i gdy ciała się ruszą). `opcje.skala` —
+   * skala orbit układu (podgląd `?orbity=N`, `ustawSkale`).
+   */
+  ustawKule(kule, pas = null, opcje = null) {
     this.kule = Array.isArray(kule) ? kule.map((k) => ({ ...k, z: k.z || 0 })) : [];
     this.pas = pas ? { ...pas } : null;
+    if (opcje && Number(opcje.skala) > 0) this.ustawSkale(Number(opcje.skala));
     return this.kule.length;
+  }
+
+  /**
+   * SKALA ORBIT (podgląd `?orbity=N`, 2026-12-14): odległości między ciałami × N, rozmiary ciał bez zmian — prędkości warpa
+   * i hipercruise'u × N, tak żeby CZAS podróży był jak w N = 1: warp — przelot, człon drogi, krótki odcinek i granice
+   * prędkości planu skoku (`tuneSkokuSkali`), skok kursem × N; hipercruise RĘCZNY (O) — prędkość, przyspieszenie
+   * i hamowanie × N (ten sam profil w czasie). Odcinki hipercruise'u TRAVEL TO są krótsze niż `minWarp` (objazd ciała —
+   * długość z rozmiaru ciał, bez skali) i lecą prędkością z tabeli (`_hcSkala(1)` przy starcie odcinka) — inaczej objazd
+   * Ziemi skracał podróż o ~10 s. Tabela `driveModes.js` zostaje źródłem; mnożnik obok. Rampa wyjścia, ślizg i hamulec
+   * — bez zmian (wyjście sprawdzane przed ruchem kroku, z drogą rampy w krokach — `_drogaRampy`).
+   */
+  ustawSkale(N = 1) {
+    const n = N > 0 ? N : 1;
+    this.skala = n;
+    const baza = warpDriveSpeed(this.warpDriveId);
+    this.warpSpeed = baza * n;
+    this.tuneSkoku = tuneSkokuSkali(warpTripTuneFor(baza), n);
+    this._hcSkala(n);
+    this.skokKursem = NAPED.skokKursem * n;
+    return n;
+  }
+
+  /** Hipercruise × k (prędkość, przyspieszenie, hamowanie z tabeli × k) — ustawiany przy starcie hipercruise'u. */
+  _hcSkala(k) {
+    const hc = this.hc, hb = this._hcBaza || (this._hcBaza = { vmax: hc.vmax, accel: hc.accel, decel: hc.decel });
+    hc.vmax = hb.vmax * k; hc.accel = hb.accel * k; hc.decel = hb.decel * k;
   }
 
   _zglos(tekst) { this.komunikat = { t: this.czas, tekst }; return tekst; }
@@ -165,7 +197,7 @@ export class NapedGracza {
   /** Rozkaz strony → wynik (tekst komunikatu albo dane). */
   rozkaz(nazwa, ...a) {
     switch (nazwa) {
-      case 'kule': return this.ustawKule(a[0], a[1]);
+      case 'kule': return this.ustawKule(a[0], a[1], a[2]);
       case 'cel': return this.ustawCel(a[0]);
       case 'lec': return this.lec(a[0]);
       case 'warp': return this.przelaczWarp(a[0]);
@@ -242,7 +274,7 @@ export class NapedGracza {
     else if (z === 'anulujLadowanie' && this.warp.state === 'charging') { this.warp.state = 'idle'; this.warp.charge = 0; if (this.podroz) this._koniecPodrozy(false, 'przerwane'); }
     else if (z === 'wyjdzHiper') dropHypercruise(this.hc, 'manual', false);
     else if (z === 'skokKursem') this._skokKursem(stan);
-    else if (z === 'hiperKursem') { if (this.podroz) this._koniecPodrozy(false, 'hipercruise ręczny'); engageHypercruise(this.hc, {}); this.licz.hiper++; this._hiperRecznie = true; }
+    else if (z === 'hiperKursem') { if (this.podroz) this._koniecPodrozy(false, 'hipercruise ręczny'); this._hcSkala(this.skala); engageHypercruise(this.hc, {}); this.licz.hiper++; this._hiperRecznie = true; }
     if (this._startPodrozy) { this._startPodrozy = false; this._zacznijPodroz(stan); }
     // stery ręczne przejmują lot zwykły podróży (cel zostaje); skok i hipercruise — nietykalne (S w hipercruise'ie = wyjście)
     const rece = reka && (reka.naprzod || reka.wstecz || reka.lewo || reka.prawo || reka.bokL || reka.bokP);
@@ -302,8 +334,8 @@ export class NapedGracza {
       // przestrzeliwało punkt wyjścia. Gdy po tym kroku zostałoby mniej niż droga rampy + ślizgu, wyjście TERAZ z prędkością
       // początku rampy dobraną tak, żeby rampa + ślizg skończyły się dokładnie w punkcie (najwyżej ~5% ponad bieżącą).
       const zapas = this.poWarpie.droga;
-      if (reszta - vNext * dt <= warpExitRampDistance(vNext, this.dlugosc, this.vWyjscia) + zapas) {
-        w.v = this._v0Rampy(reszta - zapas, vNext);
+      if (reszta - vNext * dt <= this._drogaRampy(vNext, dt) + zapas) {
+        w.v = this._v0Rampy(reszta - zapas, vNext, dt);
         this._wyjscieWarp(s);
       } else {
         w.prog = prog; w.zone = zone; w.flybyFactor = fb;
@@ -329,13 +361,21 @@ export class NapedGracza {
     }
   }
 
-  /** Prędkość początku rampy wyjścia [j/s], przy której droga rampy (z pędem `vWyjscia`) = `droga` (bisekcja, ≥ v). */
-  _v0Rampy(droga, v) {
-    const L = this.dlugosc, vE = this.vWyjscia;
-    if (!(droga > warpExitRampDistance(v, L, vE))) return v;
+  /**
+   * Droga rampy wyjścia [j.] z prędkości `v` w krokach `dt`, tak jak ją przejdzie okręt: rampa prowadzi kinematycznie
+   * prędkością z KOŃCA kroku (`sampleWarpExitRamp` po `age += dt`), więc przejdzie mniej niż całka o (v − vWyjścia) · dt / 2
+   * (×1: ~1 tys. j.; przy skali orbit × 10: ~10 tys. j.). Prędkość kroku zostaje z końca — ślizg startuje dokładnie z vWyjścia.
+   */
+  _drogaRampy(v, dt) {
+    return warpExitRampDistance(v, this.dlugosc, this.vWyjscia) - 0.5 * Math.max(0, v - this.vWyjscia) * dt;
+  }
+
+  /** Prędkość początku rampy wyjścia [j/s], przy której droga rampy (`_drogaRampy`) = `droga` (bisekcja, ≥ v). */
+  _v0Rampy(droga, v, dt) {
+    if (!(droga > this._drogaRampy(v, dt))) return v;
     let lo = v, hi = v * 2 + 1000;
-    while (warpExitRampDistance(hi, L, vE) < droga && hi < 1e7) hi *= 2;
-    for (let i = 0; i < 40; i++) { const m = 0.5 * (lo + hi); if (warpExitRampDistance(m, L, vE) < droga) lo = m; else hi = m; }
+    while (this._drogaRampy(hi, dt) < droga && hi < 1e8) hi *= 2;
+    for (let i = 0; i < 40; i++) { const m = 0.5 * (lo + hi); if (this._drogaRampy(m, dt) < droga) lo = m; else hi = m; }
     return 0.5 * (lo + hi);
   }
 
@@ -376,7 +416,7 @@ export class NapedGracza {
   _skokKursem(s) {
     const dx = Math.cos(s.yaw), dy = Math.sin(s.yaw);
     const r = promienDoKuli(s.x, s.y, 0, dx, dy, 0, this.kule, this._ray);
-    let d = NAPED.skokKursem;
+    let d = this.skokKursem;
     if (r.kula && r.t < Infinity) d = Math.min(d, r.t - NAPED.zapasKuli);
     if (d < NAPED.minWarp) {
       this._zglos(r.kula ? `WARP: ${r.kula.nazwa || r.kula.id} na kursie — za blisko na skok` : 'WARP: za krótki skok');
@@ -384,7 +424,7 @@ export class NapedGracza {
     }
     if (this.podroz) this._koniecPodrozy(false, 'skok ręczny');
     this._zacznijLadowanie({ x: s.x + dx * d, y: s.y + dy * d, z: s.z }, s.yaw, 'kurs', null);
-    this._zglos(`WARP: skok kursem ${(d / 1000).toFixed(0)} tys. j.${r.kula && d < NAPED.skokKursem ? ` (przed: ${r.kula.nazwa || r.kula.id})` : ''}`);
+    this._zglos(`WARP: skok kursem ${(d / 1000).toFixed(0)} tys. j.${r.kula && d < this.skokKursem ? ` (przed: ${r.kula.nazwa || r.kula.id})` : ''}`);
   }
 
   /** Prędkość pionowa prowadzenia ku wysokości `zc` (podróż: płaszczyzna ciał). */
@@ -529,6 +569,7 @@ export class NapedGracza {
         }
       } else if (p.rodzaj === 'hiper') {
         if (blad < NAPED.stozekLotu && Math.abs(s.omega) < 0.03) {
+          this._hcSkala(1);   // odcinek TRAVEL TO (< minWarp — objazd ciała, rozmiar bez skali orbit): prędkość z tabeli
           engageHypercruise(this.hc, { target: { x: q.x, y: q.y }, spool: hypercruiseLegSpool(this.hc.spool, d) });
           this._hiperZ = q.z || 0;
           this.licz.hiper++;
@@ -662,6 +703,15 @@ function nowaMigawka() {
     _ostatnia: { cel: '', id: null, czas: 0, dystans: 0, skoki: 0, blad: null } };
   for (const k in ukryte) Object.defineProperty(m, k, { value: ukryte[k], enumerable: false });
   return m;
+}
+
+/**
+ * Strojenie planu skoku dla skali orbit N (`ustawSkale`): odcinek N razy dłuższy leci tyle samo czasu co w N = 1 — człon
+ * drogi / N, krótki odcinek × N, granice prędkości przelotowej × N; podstawa, minimum i sufit czasu bez zmian.
+ */
+export function tuneSkokuSkali(tune, N = 1) {
+  if (!(N > 0) || N === 1) return tune;
+  return Object.freeze({ ...tune, perUnit: tune.perUnit / N, shortDist: tune.shortDist * N, vMin: tune.vMin * N, vMax: tune.vMax * N });
 }
 
 /** Czas skoku z celem [s] dla odcinka `d` i napędu (HUD — szacunek). */

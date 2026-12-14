@@ -16,8 +16,8 @@ import { AKCJE_GRY } from '../src/gra/akcje.js';
 import { utworzSym, modelLotu, DT } from './helpers/napedSym.mjs';
 
 /** Układ ze ziarnem i początek fizyki przy starcie (jak `start.js`). */
-function swiat(ziarno) {
-  const uk = zbudujUklad(ziarno);
+function swiat(ziarno, orbity = 1) {
+  const uk = zbudujUklad(ziarno, { orbity });
   const s = miejsceStartu(uk, 2400);
   const u = utworzUklad(s.x, -s.y);
   return { uk, u, kule: kuleFizyki(uk, u), pas: pasFizyki(uk, u) };
@@ -403,3 +403,67 @@ test('kamera: zastosujKadr — oddalenie i przesunięcie przeliczają oko, cel, 
   assert.ok(Math.abs(c.cel[0] - (cel0[0] - 500)) < 1e-9 && Math.abs(c.cel[1] - (cel0[1] + 300)) < 1e-9, 'cel przesunięty');
   assert.ok(Math.abs(c.x - c.cel[0]) < 1e-9 && Math.abs(c.y + c.cel[1]) < 1e-9, 'x / y = cel w układzie gry');
 });
+
+// ---- podgląd skali układu (`?orbity=N`, 2026-12-14) ------------------------------------------------------------------
+
+test('skala orbit: mapa × N — odległości od Słońca i pas × N, rozmiary ciał bez zmian; bez parametru bit w bit', async () => {
+  const { skalaOrbitZAdresu } = await import('../src/gra/mapaUkladu.js');
+  assert.equal(skalaOrbitZAdresu(''), 1);
+  assert.equal(skalaOrbitZAdresu('?orbity=5'), 5);
+  assert.equal(skalaOrbitZAdresu('?ziarno=7&orbity=10'), 10);
+  assert.equal(skalaOrbitZAdresu('?orbity=0'), 1);
+  assert.equal(skalaOrbitZAdresu('?orbity=abc'), 1);
+  const z = 20261213;
+  assert.deepEqual(zbudujUklad(z, { orbity: 1 }), zbudujUklad(z), 'N = 1 — ten sam układ');
+  const a = zbudujUklad(z);
+  assert.equal(a.skalaOrbit, 1);
+  for (const N of [5, 10]) {
+    const b = zbudujUklad(z, { orbity: N });
+    assert.equal(b.skalaOrbit, N);
+    assert.ok(Math.abs(b.auInWorldUnits / a.auInWorldUnits - N) < 1e-9, 'AU × N');
+    assert.equal(b.SUN.r, a.SUN.r, 'Słońce bez zmian');
+    for (const p of a.planets) {
+      const q = b.planets.find((x) => x.id === p.id);
+      assert.equal(q.r, p.r, `${p.id}: promień bez zmian`);
+      assert.equal(q.angle, p.angle, `${p.id}: kąt bez zmian`);
+      const da = Math.hypot(p.x - a.SUN.x, p.y - a.SUN.y), db = Math.hypot(q.x - b.SUN.x, q.y - b.SUN.y);
+      assert.ok(Math.abs(db / da - N) < 1e-6, `${p.id}: odległość od Słońca × ${N} (${(db / da).toFixed(4)})`);
+    }
+    const pa = pasFizyki(a, utworzUklad(0, 0)), pb = pasFizyki(b, utworzUklad(0, 0));
+    assert.ok(Math.abs(pb.r0 / pa.r0 - N) < 1e-9 && Math.abs(pb.r1 / pa.r1 - N) < 1e-9, 'pas × N');
+    // start przy ringu Ziemi — ten sam odstęp od Ziemi
+    const sa = miejsceStartu(a, 2400), sb = miejsceStartu(b, 2400);
+    assert.ok(Math.abs(Math.hypot(sa.x - sa.ziemia.x, sa.y - sa.ziemia.y) - Math.hypot(sb.x - sb.ziemia.x, sb.y - sb.ziemia.y)) < 1e-6, 'start przy ringu');
+  }
+});
+
+test('skala orbit: TRAVEL TO Ziemia → Mars w × 5 i × 10 trwa jak w × 1, bez przestrzelenia i bez wlotu w kulę', () => {
+  const czasy = {};
+  for (const N of [1, 5, 10]) {
+    const { kule } = swiat(20261213, N);
+    const S = utworzSym(kule, { x: 0, y: 0, yaw: Math.PI / 2 });
+    S.n.ustawSkale(N);
+    const { t } = podroz(S, { id: 'mars' }, 300);
+    const o = S.n.ostatniaPodroz;
+    assert.ok(o && o.cel === 'Mars', `× ${N}: przylot`);
+    assert.ok(o.blad < NAPED.przylot * 1.5, `× ${N}: błąd dolotu ${o.blad}`);
+    assert.ok(S.log.minOdBryly > 0, `× ${N}: najbliżej bryły ${S.log.minOdBryly} (${S.log.brylaMin})`);
+    czasy[N] = t;
+  }
+  for (const N of [5, 10]) assert.ok(Math.abs(czasy[N] / czasy[1] - 1) < 0.12, `czas × ${N}: ${czasy[N].toFixed(1)} s wobec ${czasy[1].toFixed(1)} s`);
+});
+
+test('skala orbit: skok × N — plan skoku tyle samo czasu, prędkości × N, hipercruise × N', () => {
+  const A = utworzSym([], { x: 0, y: 0, yaw: Math.PI / 2 }), B = utworzSym([], { x: 0, y: 0, yaw: Math.PI / 2 });
+  B.n.ustawSkale(10);
+  assert.equal(B.n.hc.vmax, A.n.hc.vmax * 10);
+  assert.equal(B.n.skokKursem, A.n.skokKursem * 10);
+  const czas = (S, L) => { S.n.ustawCel({ x: 0, y: L, z: 0, nazwa: 'p' }); S.n.lec(); let t = 0, vm = 0;
+    while (t < 200 && (S.n.podroz || t < 0.1)) { S.krok(); t += DT; vm = Math.max(vm, S.n.warp.v || 0); }
+    return { t, vm, blad: S.n.ostatniaPodroz?.blad }; };
+  const a = czas(A, 1.2e6), b = czas(B, 1.2e7);
+  assert.ok(Math.abs(b.t / a.t - 1) < 0.05, `czas ${b.t.toFixed(2)} s wobec ${a.t.toFixed(2)} s`);
+  assert.ok(b.vm > 8 * a.vm, `prędkość ${b.vm.toFixed(0)} wobec ${a.vm.toFixed(0)}`);
+  assert.ok(b.blad < NAPED.przylot * 1.5, `błąd dolotu × 10: ${b.blad}`);
+});
+

@@ -43,7 +43,8 @@ export const modulNapedu = {
     this.pas = pasFizyki(uklad, u);
     this.cele = celePodrozy(uklad);
     this.wybor = Math.max(0, this.cele.findIndex((c) => c.id === 'mars'));
-    await F.zdalna.rozkaz('naped', 'kule', this.kule, { x: this.pas.x, y: this.pas.y, r0: this.pas.r0, r1: this.pas.r1 });
+    // skala orbit (podgląd `?orbity=N`): prędkości warpa i hipercruise'u × N w rdzeniu — czas podróży jak w N = 1
+    await F.zdalna.rozkaz('naped', 'kule', this.kule, { x: this.pas.x, y: this.pas.y, r0: this.pas.r0, r1: this.pas.r1 }, { skala: uklad.skalaOrbit || 1 });
     if (typeof document !== 'undefined') this.panel = stworzPanel(document);
     this._panelT = -1e9;
     this.obraz = new ObrazSkoku(ctx);
@@ -60,7 +61,11 @@ export const modulNapedu = {
   _celRdzenia(c) {
     if (c.id === 'pas') {
       // najbliższe gęste pole pasa (szczyty pól modelu pasa — `sw.beltWorld.field`, liczone raz przy starcie świata)
-      const f = this.ctx.sw?.beltWorld?.field, szczyty = f ? (f.familyPeaks() || f._famPeaks) : null;
+      // tylko szczyty z gęstością > 0: skan szczytów sięga marginesu przed wewnętrzną krawędzią pasa (przy `?orbity=N`
+      // najbliższy szczyt leżał tam — cel w pustce); lista raz
+      const f = this.ctx.sw?.beltWorld?.field;
+      if (f && !this._szczyty) this._szczyty = (f.familyPeaks() || f._famPeaks || []).filter((q) => f.densityAt(q.x, q.y) > 0);
+      const szczyty = this._szczyty || null;
       const p = this._poz(), q = polePasa(this.pas, szczyty, this.ctx.u, p.x, p.y);
       return { id: 'pas', nazwa: c.nazwa, x: q.x, y: q.y, z: 0 };
     }
