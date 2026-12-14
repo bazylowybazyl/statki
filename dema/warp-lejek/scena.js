@@ -17,15 +17,16 @@ import { Core3D } from '../../src/3d/core3d.js';
 import { WarpNurt } from '../../src/3d/warp/warpNurt.js';
 import { LejekKilwatera, LEJEK_TRYB, LEJEK_KONIEC } from '../../src/3d/warp/kilwater/lejek.js';
 import { zbudujUklad, miejsceStartu, ZIARNO_STARTU } from '../../src/gra/mapaUkladu.js';
-import { utworzUklad } from '../../src/gra/uklad.js';
+import { utworzUklad, fizykaNaGre } from '../../src/gra/uklad.js';
 import { utworzKamere, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, odlegloscWolnej, KAMERA_GRY } from '../../src/gra/kamera.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from '../../src/gra/swiat.js';
 import { kuleSwiata } from '../../src/gra/cialaNiebieskie.js';
-import { computeHaloRingLayout } from '../../src/3d/haloRing/haloRingLayout.js';
+import { kuleFizyki } from '../../src/gra/naped/kule.js';
+import { planujTrase } from '../../src/okrety-szkielet/naped/trasa.js';
 import { stepCameraRigWarp, noteCameraRigWarp, cameraRigTune } from '../../src/game/cameraRig.js';
 import { View3D } from '../../src/game/view3D.js';
 import { AtlasDema } from './okret.js';
-import { SkokAtlasa, torOdcinek, torZOmijaniem, cialaZwolnienia } from './skok.js';
+import { SkokAtlasa, torOdcinek, torZTrasy, cialaZwolnienia } from './skok.js';
 
 const DEG = Math.PI / 180;
 const $ = (id) => document.getElementById(id);
@@ -64,25 +65,27 @@ function licznikPipelineow(renderer) {
   };
 }
 
-/** Sceny: tory w układzie gry na prawdziwych planetach (ziarno startu gry). */
-function zbudujSceny(uklad) {
-  const p = (id) => uklad.planets.find((q) => q.id === id);
+/**
+ * Sceny: tory w układzie gry na prawdziwych planetach (ziarno startu gry). Omijanie kuli — łamana z planera kroku 2
+ * (`planujTrase` na kulach `kuleFizyki` — te same promienie omijania co gra), narożnik zaokrąglony (`torZTrasy`).
+ */
+function zbudujSceny(uklad, u) {
   const kule = kuleSwiata(uklad);
   const kula = (id) => kule.find((k) => k.id === id);
-  // promień omijania jak w kroku 2: max(R + atmosfera, zewnętrzna krawędź ringu) + 2000 j.
-  const rOmin = (id) => {
-    const k = kula(id);
-    let r = k.R + k.atm;
-    try { r = Math.max(r, computeHaloRingLayout(p(id)).outerRadius); } catch { /* planeta bez ringu */ }
-    return r + 2000;
-  };
+  const kf = kuleFizyki(uklad, u);
   const start = miejsceStartu(uklad, 2400);
-  const E = kula('earth'), M = kula('mars');
+  const E = kula('earth'), M = kula('mars'), Ef = kf.find((k) => k.id === 'earth');
   const dirP = [-0.94, -0.34], dl = Math.hypot(dirP[0], dirP[1]);
+  // przy Ziemi (ring „Halo”): z zachodu na wschód, cięciwa 21 tys. j. na południe od środka — planer objeżdża Ziemię
+  // od strony kamery (południe, punkt objazdu 54 tys. j. od środka), zakręt łamanej ~43°
+  const a = { x: Ef.x - 90000, y: Ef.y - 10000, z: 0 }, b = { x: Ef.x + 80000, y: Ef.y - 30000, z: 0 };
+  const trasa = planujTrase(a, b, kf);
+  const g = [0, 0];
+  const punkty = [a, ...trasa].map((q) => { fizykaNaGre(u, q.x, q.y, g); return { x: g[0], y: g[1] }; });
+  const kuleGry = kf.map((k) => { fizykaNaGre(u, k.x, k.y, g); return { x: g[0], y: g[1], r: k.rOmin }; });
   return {
     prosty: { nazwa: 'Skok prosty', tor: torOdcinek(start.x, start.y, start.x + dirP[0] / dl * 450000, start.y + dirP[1] / dl * 450000) },
-    // przy Ziemi (z ringiem „Halo”) od strony kamery: z zachodu na północny wschód łukiem przez południe (~85° zakrętu)
-    luk: { nazwa: 'Skok z omijaniem planety', tor: torZOmijaniem(E.x - 90000, E.y + 10000, E.x + 80000, E.y - 50000, E.x, E.y, rOmin('earth'), 1), cialo: 'earth' },
+    luk: { nazwa: 'Skok z omijaniem planety', tor: torZTrasy(punkty, 60000, kuleGry), cialo: 'earth', rOmin: Ef.rOmin, kulaE: { x: E.x, y: E.y } },
     // przelot 48 tys. j. na południe od środka Marsa (zwolnienie przy ciele z gry)
     przelot: { nazwa: 'Przelot obok planety', tor: torOdcinek(M.x - 320000, M.y + 48000, M.x + 320000, M.y + 48000), cialo: 'mars' }
   };
@@ -131,7 +134,7 @@ async function main() {
   WarpNurt.init();
   const lejek = new LejekKilwatera().attach(Core3D.scene, WarpNurt.kilwater);
   const kule = kuleSwiata(uklad);
-  const sceny = zbudujSceny(uklad);
+  const sceny = zbudujSceny(uklad, u);
   const skok = new SkokAtlasa({ L: atlas.dlugosc, cialaSpowolnienia: cialaZwolnienia(kule) });
   // encja gracza dla „Nurtu” (układ GRY: y w dół; w = długość, h = szerokość — konwencja entityWarpHullLength)
   const statek = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, w: atlas.dlugosc, h: atlas.szerokosc, dead: false, pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 } };

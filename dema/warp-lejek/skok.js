@@ -3,9 +3,11 @@
 // Układ: GRA 2D (x w prawo, y w dół — jak mapa układu nowej gry `src/gra/mapaUkladu.js`); scena Core3D: X = x, Y = −y.
 // TORY (prawdziwe planety nowej gry, świat nie przesunięty ani przeskalowany — decyzja użytkownika 2026-12-05):
 //  • odcinek prosty;
-//  • tor z omijaniem kuli: styczna → łuk wokół kuli w promieniu omijania (krok 2: max(R + atmosfera, zewnętrzna krawędź
-//    ringu „Halo”) + 2000 j.) → styczna; `src/okrety-szkielet/naped/trasa.js` kroku 2 nie ma jeszcze w main — własny tor
-//    łukiem (brief etapu 1).
+//  • tor z omijaniem kuli: łamana z PLANERA GRY (`planujTrase` — `src/okrety-szkielet/naped/trasa.js`, krok 2: punkt
+//    objazdu 1,18 × promień omijania max(R + atmosfera, płyta ringu) + 2000 j.), przelatywana w demie JEDNYM skokiem:
+//    narożniki łamanej zaokrąglone łukiem wpisanym (`torZTrasy`), łuk nie bliżej kuli niż jej promień omijania.
+//    AGENT: automat kroku 2 leci dziś każdy odcinek ≥ 40 tys. j. OSOBNYM skokiem (ładowanie, kop, wyjście, ślizg,
+//    hamulec, obrót) — wtedy ślad skoku jest prosty; czy skok ma iść po łamanej jednym ciągiem — decyzja użytkownika.
 // SKOK (profil prędkości gry — `src/game/warpDrive.js`, te same funkcje co fizyka skoku gracza): ładowanie `chargeTime`
 // 0,8 s, kop → prędkość przelotowa z planu (`planWarpCruise`, napęd Atlasa Mk II 175 tys. j/s — `warpTripTuneFor`), wejście
 // smoothstep 0,9 s i gonienie 6/s, zwolnienie przy ciałach (`warpFlybyFactor` w miejscu i kursie statku, podłoga
@@ -18,9 +20,6 @@ import {
   warpExitRampDistance, WARP_EXIT, WARP_EXIT_MOMENTUM, WARP_SLOW_FLOOR
 } from '../../src/game/warpDrive.js';
 
-const TAU = Math.PI * 2;
-const modTau = (a) => ((a % TAU) + TAU) % TAU;
-
 /** Atlas: napęd i lot (driveModes.js: warp_mk2; shipFlightSpecs.js: atlas). */
 export const ATLAS_LOT = Object.freeze({ warp: 175000, vBoj: 507, accel: 160, decel: 200, obrot: 18, chargeTime: 0.8 });
 
@@ -31,21 +30,45 @@ export function torOdcinek(x0, y0, x1, y1) {
 }
 
 /**
- * Tor S → E omijający kulę (środek C, promień omijania R0) stroną `strona` (+1 — po stronie +y gry, czyli na południe;
- * −1 — na północ): styczna z S, łuk, styczna do E. S i E poza kołem.
+ * Tor po łamanej (gra: punkty [{ x, y }], pierwszy = start) z narożnikami zaokrąglonymi łukiem wpisanym o promieniu
+ * `R` (styczne ≤ 45% sąsiednich odcinków); `kule` ([{ x, y, r }] — promień omijania, gra): łuk zmniejszany, aż żaden
+ * jego punkt nie wchodzi w kulę (łamana planera sama jest wolna). Zwraca { seg, len, punkty, rLuku: [promienie] }.
  */
-export function torZOmijaniem(Sx, Sy, Ex, Ey, Cx, Cy, R0, strona = 1) {
-  const dS = Math.hypot(Sx - Cx, Sy - Cy), dE = Math.hypot(Ex - Cx, Ey - Cy);
-  const fS = Math.atan2(Sy - Cy, Sx - Cx), fE = Math.atan2(Ey - Cy, Ex - Cx);
-  const aS = Math.acos(Math.min(1, R0 / dS)), aE = Math.acos(Math.min(1, R0 / dE));
-  const a1 = fS - strona * aS, a2 = fE + strona * aE;
-  const delta = strona > 0 ? -modTau(a1 - a2) : modTau(a2 - a1);
-  const T1x = Cx + R0 * Math.cos(a1), T1y = Cy + R0 * Math.sin(a1);
-  const T2x = Cx + R0 * Math.cos(a2), T2y = Cy + R0 * Math.sin(a2);
-  const l1 = torOdcinek(Sx, Sy, T1x, T1y).seg[0];
-  const l2 = torOdcinek(T2x, T2y, Ex, Ey).seg[0];
-  const arc = { t: 'a', cx: Cx, cy: Cy, r: R0, a0: a1, da: delta, len: R0 * Math.abs(delta) };
-  return { seg: [l1, arc, l2], len: l1.len + arc.len + l2.len, kula: { x: Cx, y: Cy, r: R0 } };
+export function torZTrasy(punkty, R = 60000, kule = []) {
+  const seg = [], rLuku = [];
+  let px = punkty[0].x, py = punkty[0].y;
+  for (let i = 1; i < punkty.length; i++) {
+    const a = punkty[i - 1], b = punkty[i], c = punkty[i + 1];
+    if (!c) { seg.push(torOdcinek(px, py, b.x, b.y).seg[0]); break; }
+    let d1x = b.x - a.x, d1y = b.y - a.y; const l1 = Math.hypot(d1x, d1y); d1x /= l1; d1y /= l1;
+    let d2x = c.x - b.x, d2y = c.y - b.y; const l2 = Math.hypot(d2x, d2y); d2x /= l2; d2y /= l2;
+    const fi = Math.acos(Math.max(-1, Math.min(1, d1x * d2x + d1y * d2y)));
+    const sg = Math.sign(d1x * d2y - d1y * d2x) || 1;
+    if (fi < 1e-4) continue;
+    let r = Math.min(R, Math.min(0.45 * l1, 0.45 * l2) / Math.tan(fi / 2));
+    let luk = null;
+    for (let k = 0; k < 40; k++) {
+      const t = r * Math.tan(fi / 2);
+      const sx = b.x - d1x * t, sy = b.y - d1y * t;
+      const cx = sx - sg * d1y * r, cy = sy + sg * d1x * r;      // środek łuku po stronie skrętu
+      const a0 = Math.atan2(sy - cy, sx - cx), da = sg * fi;
+      luk = { t: 'a', cx, cy, r, a0, da, len: r * fi, sx, sy, ex: b.x + d2x * t, ey: b.y + d2y * t };
+      // najbliższy kuli punkt łuku (próbki) ≥ promień omijania
+      let ok = true;
+      for (let j = 0; j <= 24 && ok; j++) {
+        const an = a0 + da * j / 24, x = cx + r * Math.cos(an), y = cy + r * Math.sin(an);
+        for (const q of kule) if (Math.hypot(x - q.x, y - q.y) < q.r) { ok = false; break; }
+      }
+      if (ok) break;
+      r *= 0.85;
+    }
+    seg.push(torOdcinek(px, py, luk.sx, luk.sy).seg[0]);
+    seg.push(luk);
+    rLuku.push(luk.r);
+    px = luk.ex; py = luk.ey;
+  }
+  let len = 0; for (const g of seg) len += g.len;
+  return { seg, len, punkty: punkty.map((p) => ({ x: p.x, y: p.y })), rLuku };
 }
 
 /** Punkt toru w drodze s [j.] (za końcem — prosta przedłużona). out: x, y, dx, dy (kurs jednostkowy, gra). */

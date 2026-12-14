@@ -118,3 +118,30 @@ test('geometria lejka: pierścienie × (wokół + 1), trójkąty na zewnątrz', 
   assert.equal(g.getAttribute('position').count, 4 * 7);
   assert.equal(g.index.count, 3 * 6 * 6);
 });
+
+test('tor demo z omijaniem: łamana planera gry (trasa.js) z zaokrąglonym narożnikiem — ciągły, poza kulą', async () => {
+  const { zbudujUklad, miejsceStartu, ZIARNO_STARTU } = await import('../src/gra/mapaUkladu.js');
+  const { utworzUklad, fizykaNaGre } = await import('../src/gra/uklad.js');
+  const { kuleFizyki } = await import('../src/gra/naped/kule.js');
+  const { planujTrase } = await import('../src/okrety-szkielet/naped/trasa.js');
+  const { torZTrasy, punktToru } = await import('../dema/warp-lejek/skok.js');
+  const uk = zbudujUklad(ZIARNO_STARTU), st = miejsceStartu(uk, 2400), u = utworzUklad(st.x, -st.y);
+  const kf = kuleFizyki(uk, u), Ef = kf.find((k) => k.id === 'earth');
+  const a = { x: Ef.x - 90000, y: Ef.y - 10000, z: 0 }, b = { x: Ef.x + 80000, y: Ef.y - 30000, z: 0 };
+  const g = [0, 0];
+  const pk = [a, ...planujTrase(a, b, kf)].map((q) => { fizykaNaGre(u, q.x, q.y, g); return { x: g[0], y: g[1] }; });
+  assert.ok(pk.length >= 3, 'planer objeżdża Ziemię (punkt objazdu)');
+  const kg = kf.map((k) => { fizykaNaGre(u, k.x, k.y, g); return { x: g[0], y: g[1], r: k.rOmin }; });
+  const tor = torZTrasy(pk, 60000, kg);
+  const E = kg[kf.indexOf(Ef)];
+  const o = {};
+  let prev = null, h0 = null, h1 = 0;
+  for (let s = 0; s <= tor.len; s += 100) {
+    punktToru(tor, s, o);
+    assert.ok(Math.hypot(o.x - E.x, o.y - E.y) >= E.r - 1, `tor poza promieniem omijania (s ${s})`);
+    if (prev) assert.ok(Math.hypot(o.x - prev.x, o.y - prev.y) <= 100.5, 'tor ciągły');
+    prev = { x: o.x, y: o.y };
+    const h = Math.atan2(o.dy, o.dx); if (h0 === null) h0 = h; h1 = h;
+  }
+  assert.ok(Math.abs(h1 - h0) > 0.5, 'kurs skręca wokół Ziemi');
+});

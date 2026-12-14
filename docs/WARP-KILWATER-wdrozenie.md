@@ -578,11 +578,15 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
 - **Skok po torze** (`dema/warp-lejek/skok.js`, profil prędkości gry `src/game/warpDrive.js`): ładowanie 0,8 s, kop →
   `planWarpCruise` (napęd Atlasa Mk II, `warpTripTuneFor`), wejście smoothstep 0,9 s, gonienie 6/s, zwolnienie przy ciałach
   (`warpFlybyFactor` w miejscu i kursie statku, podłoga 0,15), wyjście, gdy do końca toru zostaje droga rampy, rampa z pędem
-  (vEnd = 3 × 507 j/s), ślizg (× 1,5 opóźnienia), hamulec. Tor `trasa.js` kroku 2 nie jest w main — własny tor: styczna →
-  łuk w promieniu omijania (max(R + atmosfera, krawędź ringu) + 2000 j., jak krok 2) → styczna.
+  (vEnd = 3 × 507 j/s), ślizg (× 1,5 opóźnienia), hamulec. Omijanie kuli — łamana z planera gry (`planujTrase`,
+  `src/okrety-szkielet/naped/trasa.js`, kule `kuleFizyki` — promień omijania max(R + atmosfera, płyta ringu) + 2000 j.,
+  punkt objazdu 1,18 × promień), w demie przelatywana JEDNYM skokiem z narożnikiem zaokrąglonym łukiem wpisanym 60 tys. j.
+  (`torZTrasy`; łuk nie wchodzi w promień omijania). Automat kroku 2 leci dziś każdy odcinek ≥ 40 tys. j. osobnym skokiem
+  (ładowanie, kop, wyjście, ślizg, hamulec, obrót) — wtedy ślad skoku jest prosty, a wygięcie nie powstaje.
   - „Skok prosty”: z miejsca startu gry (zachód od ringu Ziemi) 450 tys. j. na zachód-północny zachód;
-  - „Skok z omijaniem planety”: z 90 tys. j. na zachód od Ziemi łukiem przez południe (od strony kamery) do 94 tys. j. na
-    północny wschód — tor 229 tys. j., zakręt ~85°, cały w pasie zwolnienia przy Ziemi;
+  - „Skok z omijaniem planety”: z 90 tys. j. na zachód do 80 tys. j. na wschód od Ziemi (cięciwa 21 tys. j. na południe od
+    środka) — planer objeżdża Ziemię od strony kamery (punkt objazdu 54 tys. j. od środka), tor 182 tys. j., zakręt 43°,
+    najbliżej 49,5 tys. j. od środka, cały w pasie zwolnienia przy Ziemi;
   - „Przelot obok planety”: 640 tys. j. na wschód, 48 tys. j. na południe od środka Marsa.
 - **Moduł lejka** (`src/3d/warp/kilwater/`): `lejekSlad.js` (historia toru w Float64Array, próbkowanie po długości łuku,
   promień przekroju), `lejekTSL.js` (rura ze 128 pierścieni × 48 odcinków liczona w wierzchołkach z bufora śladu, materiał),
