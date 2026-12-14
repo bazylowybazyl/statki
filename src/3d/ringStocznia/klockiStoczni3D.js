@@ -13,6 +13,8 @@
 //     płyt co 250 j. (gaśnie z odległością — śladem piksela), emitery (światła, ramki, znaczniki) HDR > 1 pod bloom;
 //   - POLA SIŁOWE (warstwa 0, przezroczyste addytywne, bez zapisu głębi): niebieska tafla z siatką — przez pole widać wnętrze
 //     hali i okręt w środku.
+// Bryła o rzucie TRAPEZU (bastiony układu B — `ksztalt: 'trapez'`, zwężenie i przesunięcie krawędzi w atrybucie instancji)
+// to ten sam sześcian ścieśniony w wierzchołkach (prawdziwy skos, normalne boków z kształtu), nie schodki z pudełek.
 // Ruch zastępników statków w wąwozie liczy shader (tor po łuku z uniformu czasu — zero pracy CPU na klatkę poza jednym
 // uniformem); czas obrazu z `Core3D.frameNowMs()` (zasada przekrojowa: animacja renderu — czas klatki).
 // DUŻE LICZBY: `mesh.position` = początek łuku w scenie (miliony j., three składa modelViewMatrix w double), instancje —
@@ -21,7 +23,7 @@
 // ============================================================
 import * as THREE from 'three/webgpu';
 import {
-  Fn, attribute, uniform, vec3, vec4, float, cos, sin, floor, max, min, abs, dot, normalize, normalGeometry,
+  Fn, attribute, uniform, vec2, vec3, vec4, float, sign, cos, sin, floor, max, min, abs, dot, normalize, normalGeometry,
   positionGeometry, varyingProperty, step, mix, fract, fwidth, clamp, smoothstep
 } from 'three/tsl';
 import { Core3D } from '../core3d.js';
@@ -52,6 +54,17 @@ export const BARWY_STOCZNI = Object.freeze({
   maszynownia: [[0.24, 0.24, 0.235], 0],
   wieza: [[0.26, 0.265, 0.275], 0],
   ruch: [[0.5, 0.5, 0.48], 0],
+  // układ B: zakłady przy ringu, nabrzeża, bastiony, warstwa obronna
+  fabryka: [[0.17, 0.165, 0.16], 0],
+  huta: [[0.2, 0.15, 0.12], 0],
+  magazyn: [[0.19, 0.19, 0.17], 0],
+  pirs: [[0.24, 0.22, 0.18], 0],
+  pacholek: [[0.08, 0.08, 0.08], 0],
+  bastion: [[0.15, 0.155, 0.165], 0],
+  dachBastionu: [[0.21, 0.215, 0.225], 0],
+  dzialo: [[0.13, 0.135, 0.14], 0],
+  lufa: [[0.08, 0.08, 0.085], 0],
+  radar: [[0.28, 0.28, 0.29], 0],
   // emitery (HDR)
   ramka: [[1.0, 0.1, 0.06], 3.0],
   emiter: [[0.3, 0.7, 1.0], 2.6],
@@ -59,7 +72,9 @@ export const BARWY_STOCZNI = Object.freeze({
   swiatloProg: [[1.0, 0.35, 0.12], 3.5],
   swiatloHali: [[0.8, 0.9, 1.0], 2.2],
   znakDrogi: [[0.9, 0.9, 0.85], 1.3],
-  znakPasa: [[1.0, 0.6, 0.15], 2.6],
+  znakPasa: [[1.0, 0.6, 0.15], 1.3],          // przygaszone o połowę (uwaga po oblocie 2026-12-14: „za jaskrawe”)
+  swiatloPirsu: [[1.0, 0.55, 0.08], 3.2],     // nabrzeża dostaw (B) — bursztyn
+  swiatloBramy: [[0.9, 0.95, 1.0], 3.2],      // krawędzie bram między bastionami (B)
   okna: [[1.0, 0.82, 0.5], 2.4],
   ruchSwiatlo: [[0.45, 0.75, 1.0], 4.0],
   pole: [[0.2, 0.55, 1.0], 1]
@@ -71,7 +86,8 @@ const SZARY = [[0.2, 0.2, 0.2], 0];
  * a0 (x, y, z, yaw) — środek względem `poczatek` i obrót; dla ruchomych: (a wzdłuż toru, 0, z, 0)
  * a1 (sx, sy, sz, emisja) — połowy wymiarów
  * a2 (r, g, b, faza)
- * a3 (R toru, theta0, omega, span) — span 0 = bryła stoi
+ * a3 (R toru, theta0, omega, span) — ruchome; bryły stojące (span 0): (zwężenie k, przesunięcie p, 0, 0) rzutu trapezu
+ *    (`ksztalt: 'trapez'` układu — krawędź lokalnego −y: pół szerokości sx, środek −p/2; krawędź +y: k·sx, +p/2; prostopadłościan k = 1, p = 0)
  */
 export function daneInstancji(bryly, ruchome, poczatek, filtr = () => true) {
   const lista = bryly.filter(filtr), lr = ruchome.filter(filtr);
@@ -80,7 +96,8 @@ export function daneInstancji(bryly, ruchome, poczatek, filtr = () => true) {
   const kolor = (rola) => BARWY_STOCZNI[rola] || SZARY;
   for (const b of lista) {
     const [c, e] = kolor(b.rola);
-    d.set([b.x - poczatek.x, b.y - poczatek.y, b.z, b.yaw, b.sx, b.sy, b.sz, e, c[0], c[1], c[2], 0, 0, 0, 0, 0], o);
+    const tr = b.ksztalt === 'trapez';
+    d.set([b.x - poczatek.x, b.y - poczatek.y, b.z, b.yaw, b.sx, b.sy, b.sz, e, c[0], c[1], c[2], 0, tr ? b.zwezenie : 1, tr ? b.przesuniecie : 0, 0, 0], o);
     o += STRIDE_STOCZNI;
   }
   for (const r of lr) {
@@ -137,9 +154,17 @@ function wezlyPolozenia(U, pref) {
     const yaw = mix(iA.w, th.add(1.5707963), m).toVar();
     const cy = cos(yaw).toVar(), sy = sin(yaw).toVar();
     const lok = positionGeometry.mul(iB.xyz.mul(2.0)).toVar();
-    const p = vec3(lok.x.mul(cy).sub(lok.y.mul(sy)), lok.x.mul(sy).add(lok.y.mul(cy)), lok.z).add(srodek);
+    // rzut TRAPEZU (bryły stojące): x × lerp(1, k, f) + p · (f − ½), f = 0 przy −y, 1 przy +y (ruchome i prostopadłościany:
+    // k = 1, p = 0 — tożsamość); normalna boków ±x z prawdziwego skosu, reszta ścian bez zmian
+    const kz = mix(iD.x, float(1.0), m).toVar(), pz = mix(iD.y, float(0.0), m).toVar();
+    const f = positionGeometry.y.add(0.5).toVar();
+    const xl = lok.x.mul(mix(float(1.0), kz, f)).add(pz.mul(f.sub(0.5))).toVar();
+    const p = vec3(xl.mul(cy).sub(lok.y.mul(sy)), xl.mul(sy).add(lok.y.mul(cy)), lok.z).add(srodek);
     const ng = normalGeometry;
-    v.n.assign(vec3(ng.x.mul(cy).sub(ng.y.mul(sy)), ng.x.mul(sy).add(ng.y.mul(cy)), ng.z));
+    const bok = step(0.5, abs(ng.x)).toVar(), sg = sign(ng.x).toVar();
+    const nb = normalize(vec2(sg.mul(iB.y).mul(2.0), iB.x.mul(float(1.0).sub(kz)).sub(sg.mul(pz))).add(vec2(1e-6, 0.0))).toVar();
+    const nx = mix(ng.x, nb.x, bok), ny = mix(ng.y, nb.y, bok);
+    v.n.assign(vec3(nx.mul(cy).sub(ny.mul(sy)), nx.mul(sy).add(ny.mul(cy)), ng.z));
     v.lok.assign(lok);
     v.pol.assign(iB.xyz);
     v.col.assign(iC.xyz);

@@ -3,25 +3,27 @@
 // `src/gra/moduly.js`.
 //
 // KLEJ STRONY: przełącznik w grze „Stocznia ringu — klocki (próba układu)” (`stanStoczni.js`, `przeladuj`, domyślnie
-// wyłączony). Wyłączony — moduł nic nie buduje i nie wczytuje obrazu (gra jak bez niego). Włączony — przy starcie:
+// wyłączony; opcje A / A2 / B — warianty układu, `wariantStoczni`). Wyłączony — moduł nic nie buduje i nie wczytuje obrazu (gra jak bez niego). Włączony — przy starcie:
 // okręty na starcie z lustra fizyki (gracz i kukły — łuk zaczyna się za nimi) → czysty układ
 // `src/game/ringStocznia/ukladStoczni.js` → obraz `src/3d/ringStocznia/klockiStoczni3D.js` (import dynamiczny; wpis
 // rozgrzewki przed `Core3D.warmup.flush`). Bez kolizji (świadoma decyzja na etap makiety).
 // Hak narzędzi `window.__gra.stocznia`: stan() — łuk, wymiary, punkty (wloty, doki, wąwóz), liczby obrazu; pokaz(wl).
 // ============================================================
-import { PRZELACZNIK_STOCZNI, wejscieStoczni } from './stanStoczni.js';
+import { PRZELACZNIK_STOCZNI, wejscieStoczni, wariantStoczni } from './stanStoczni.js';
 import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 
 export const modulStoczni = {
   nazwa: 'stocznia',
   wlaczona: false,
+  wariant: null,
   uklad: null,
   obraz: null,
 
   async start(ctx) {
     const R = ctx.przelaczniki;
     if (!R || typeof R.dodaj !== 'function') return;
-    this.wlaczona = (R.ma?.(PRZELACZNIK_STOCZNI.id) ? R.wartosc(PRZELACZNIK_STOCZNI.id) : R.dodaj(PRZELACZNIK_STOCZNI)) === 'wlaczona';
+    this.wariant = wariantStoczni(R.ma?.(PRZELACZNIK_STOCZNI.id) ? R.wartosc(PRZELACZNIK_STOCZNI.id) : R.dodaj(PRZELACZNIK_STOCZNI));
+    this.wlaczona = !!this.wariant;
     if (!this.wlaczona) return;
     // okręty na starcie (scena = początek fizyki + fizyka); gracz pierwszy
     const omin = [];
@@ -31,7 +33,7 @@ export const modulStoczni = {
       if (!b) continue;
       omin.push({ x: u.X + b.pos.x, y: u.Y + b.pos.y, r: ok.d?.promien || 1000 });
     }
-    const we = wejscieStoczni(ctx.uklad, omin);
+    const we = wejscieStoczni(ctx.uklad, omin, this.wariant);
     if (!we) { ctx.zglos?.('stocznia: brak ringu Ziemi'); return; }
     this.uklad = ukladStoczni(we);
     if (!this.uklad.n) { ctx.zglos?.('stocznia: brak wolnego łuku przy starcie'); return; }
@@ -46,7 +48,7 @@ export const modulStoczni = {
       stan: () => {
         const u = m.uklad;
         return {
-          wlaczona: m.wlaczona, n: u ? u.n : 0, luk: u ? u.luk : null, okno: u ? u.okno : null, wymiary: u ? u.wymiary : null,
+          wlaczona: m.wlaczona, wariant: m.wariant, n: u ? u.n : 0, luk: u ? u.luk : null, okno: u ? u.okno : null, wymiary: u ? u.wymiary : null,
           przekroj: u ? u.przekroj : null, punkty: u ? u.punkty : null, komorki: u ? u.komorki : null,
           poczatek: u ? u.poczatek : null, srodekRingu: u ? u.srodekRingu : null, rim: u ? u.rim : null,
           obraz: m.obraz ? { ...m.obraz.stats } : null
