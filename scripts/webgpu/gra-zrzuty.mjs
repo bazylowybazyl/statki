@@ -861,7 +861,43 @@ try {
           wyniki[nazwa] = w;
           console.log(`słońce ${nazwa}: kąt ${(w.nowe.kat * 180 / Math.PI).toFixed(2)}°, siła ${w.nowe.sila.toFixed(2)}, welon ${w.nowe.welon.toFixed(2)}, widoczność ${w.nowe.widocznosc?.toFixed(3)}`);
         };
+        // 0) BARWY SŁOŃCA (przełącznik „Barwa Słońca”, decyzja użytkownika 2026-12-14: „trochę za białe”): dzisiejsza /
+        //    cieplejsza / pomarańczowa z tych samych kadrów — Ziemia, Wenus, Merkury (z bliska), Jowisz i kamera zablokowana
+        //    przy Merkurym; przy każdym zrzucie położenie tarczy w px (`slonceStats` x, y, R — pół wysokości kadru), do odczytu
+        //    barwy środka, brzegu i blasku ze zrzutu. `--tylkoBarwy 1` — tylko ta seria (+ przełączenia).
         if (!args.tylkoKoszt) {
+          const barwy = {};
+          const kadryBarw = ['earth', 'venus', 'mercury', 'jupiter'].map((id) => {
+            const k = kule.find((c) => c.id === id), d = doSlonca(k);
+            const odl = (id === 'earth' ? ziemiaRing.outer : 1.6 * k.R) + k.atm + 4000 + 1.3 * oko(0.08);
+            return [id, async () => {
+              await json(`${HAK}.ustawGracza('${id}', ${d[0] * odl}, ${d[1] * odl}, 0, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89, zoom: 0.08, przes: [0, 0, 0] })`);
+            }];
+          });
+          {
+            const merk = kule.find((c) => c.id === 'mercury'), odlZ = Math.hypot(merk.x - S.x, merk.y - S.y);
+            kadryBarw.push(['zablokowana-merkury', async () => {
+              await json(`${HAK}.ustawGracza('sun', 0, ${-odlZ}, 0, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.08, przes: [0, 0, 0] })`);
+            }]);
+          }
+          for (const [nazwa, ustawKadr] of kadryBarw) {
+            barwy[nazwa] = {};
+            for (const barwa of ['dzisiejsza', 'cieplejsza', 'pomaranczowa']) {
+              await slonce({ wariant: 'nowe', blask: 'sredni', barwa });
+              await ustawKadr(); await czekaj(900);
+              await zrzut(`${pref}-barwa-${nazwa}-${barwa}`);
+              const st = await json(`(() => { const C = ${HAK}.wnetrze.Core3D, s = C.slonceStats, n = C.slonceNowe; return { x: s.x, y: s.y, R: s.R, sila: s.sila, welon: s.welon, kat: n?.katPrawdziwy ?? null, barwa: n ? [...n.barwa] : null, rad: n ? [...n.rad] : null }; })()`);
+              barwy[nazwa][barwa] = st;
+            }
+            const b = barwy[nazwa].cieplejsza;
+            console.log(`barwy ${nazwa}: kąt ${((b.kat || 0) * 180 / Math.PI).toFixed(2)}°, tarcza (${b.x?.toFixed(3)}, ${b.y?.toFixed(3)}) R ${b.R?.toFixed(4)}, barwa cieplejsza ${b.barwa?.map((v) => v.toFixed(2)).join(' / ')}`);
+          }
+          await slonce({ wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza' });
+          wyniki.barwy = barwy;
+        }
+        if (!args.tylkoKoszt && !args.tylkoBarwy) {
           // 1) z okolic planet: gracz po stronie Słońca, kamera wolna za okrętem patrzy w Słońce (1° nad płaszczyzną)
           for (const id of ['mercury', 'earth', 'jupiter', 'neptune']) {
             const k = kule.find((c) => c.id === id), d = doSlonca(k);
@@ -986,12 +1022,12 @@ try {
           await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89, zoom: 0.08, przes: [0, 0, 0] })`);
           await czekaj(500);
           const s0 = (await json(`${HAK}.stats()`)).pipelineSync;
-          const kroki = [{ wariant: 'dawne' }, { wariant: 'nowe' }, { blask: 'slaby' }, { blask: 'mocny' }, { blask: 'sredni' }, { wariant: 'dawne' }, { wariant: 'nowe' }];
+          const kroki = [{ wariant: 'dawne' }, { wariant: 'nowe' }, { blask: 'slaby' }, { blask: 'mocny' }, { blask: 'sredni' }, { barwa: 'dzisiejsza' }, { barwa: 'pomaranczowa' }, { barwa: 'cieplejsza' }, { wariant: 'dawne' }, { wariant: 'nowe' }];
           const po = [];
           for (const k of kroki) { await slonce(k); await czekaj(400); po.push({ ...k, pipelineSync: (await json(`${HAK}.stats()`)).pipelineSync - s0 }); }
           wyniki.przelaczenia = po;
           const n = po[po.length - 1].pipelineSync;
-          console.log(`przełączenia (nowe ↔ dawne, siły blasku): pipeline'y synchroniczne +${n}`);
+          console.log(`przełączenia (nowe ↔ dawne, siły blasku, barwy): pipeline'y synchroniczne +${n}`);
           if (n > 0) { console.log(`PRZEŁĄCZENIA: ${JSON.stringify((await json(`${HAK}.stats()`)).pipelineSyncNazwy)}`); kod = 1; }
         }
         // 7) KOSZT w JEDNYM przebiegu (maszyna bywa dzielona — osobnych przebiegów nie porównujemy): na tej samej stronie
@@ -1023,7 +1059,7 @@ try {
           const t = (w) => `${koszt[nazwa][w].gpu.med} [${koszt[nazwa][w].gpu.q1}–${koszt[nazwa][w].gpu.q3}]`;
           console.log(`koszt ${nazwa} (GPU ms, mediana [kwartyle]): dawne ${t('dawne')}, nowe ${t('nowe')}, nowe bez blasku ${t('noweBezBlasku')}`);
         };
-        if (!args.bezKosztu) {
+        if (!args.bezKosztu && !args.tylkoBarwy) {
           const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z), odl = ziemiaRing.outer + z.atm + 4000 + 1.3 * oko(0.08);
           const m = kule.find((c) => c.id === 'mercury'), dm = doSlonca(m), odlM = 1.6 * m.R + 4000 + 1.3 * oko(0.08);
           await mierz('wKadrzeZiemia', async () => { await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${Math.PI / 2})`); await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89, zoom: 0.08 })`); });

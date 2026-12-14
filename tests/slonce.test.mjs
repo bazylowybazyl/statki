@@ -67,6 +67,11 @@ test('„uber” z blaskiem: odczyt sondy tylko w gałęzi blasku, bez pow(); be
   const bez = build(new THREE.Mesh(new THREE.PlaneGeometry(), mat(null)), mat(null)).f;
   assert.match(z, /slonceSondaOdczyt/, 'odczyt sondy w „uber”');
   assert.doesNotMatch(bez, /slonceSonda/, 'bez blasku graf bez sondy');
+  // barwa tarczy po krzywej tonów: wypalenie najjaśniejszego kanału po ACES (0,7 → 0,97) tylko w grafie z blaskiem
+  const poKrzywej = /smoothstep\(\s*0\.7\s*,\s*0\.97\s*,/;
+  assert.match(z, poKrzywej, 'barwa po krzywej tonów w „uber” z blaskiem');
+  assert.doesNotMatch(bez, poKrzywej, 'bez blasku — bez barwy po krzywej');
+  assert.ok(z.search(/= acesGry\(/) >= 0 && z.search(/= acesGry\(/) < z.search(poKrzywej), 'barwa po krzywej PO krzywej tonów');
   assert.equal((z.match(/\bpow\s*\(/g) || []).length, (bez.match(/\bpow\s*\(/g) || []).length, 'blask nie dokłada pow() (ujemna podstawa = NaN w WGSL)');
   const c = buildCompute(kernel);
   assert.match(c, /textureSampleLevel\(/, 'sonda czyta scenę poziomem 0');
@@ -128,17 +133,33 @@ test('wygląd tarczy (wzorzec starAppearance): najmniejszy promień w px, energi
   assert.ok(lr[2] < lr[1] && lr[1] < lr[0], 'brzeg czerwieńszy');
 });
 
+test('barwy Słońca: cieplejsze po kolei, bez czerwieni z bliska, ta sama jasność środka', () => {
+  const pa = 2 * Math.tan(25 * Math.PI / 180) / 1440;
+  for (const r of [0.0047, 0.05, 0.53]) {
+    const [d, c, p] = W.SLONCE_BARWY.map((k) => W.wygladSlonca(r, pa, undefined, k));
+    for (const w of [d, c, p]) assert.equal(w.barwa[0], 1, 'szczyt w czerwieni (barwa o szczycie 1)');
+    assert.ok(d.barwa[2] > c.barwa[2] && c.barwa[2] > p.barwa[2], `r ${r}: niebieski maleje z ociepleniem`);
+    assert.ok(d.barwa[1] > c.barwa[1] && c.barwa[1] > p.barwa[1], `r ${r}: zielony maleje z ociepleniem`);
+    assert.ok(d.jasnosc === c.jasnosc && c.jasnosc === p.jasnosc, 'barwa nie zmienia jasności');
+    assert.ok(p.barwa[1] >= 0.5 && p.barwa[2] >= 0.2, `r ${r}: pomarańczowa, nie czerwony karzeł (${p.barwa})`);
+  }
+  assert.deepEqual(W.wygladSlonca(0.01, pa).barwa, W.wygladSlonca(0.01, pa, undefined, 'dzisiejsza').barwa, 'domyślnie wzorzec');
+  assert.deepEqual(W.wygladSlonca(0.01, pa, undefined, 'zla').barwa, W.wygladSlonca(0.01, pa).barwa, 'klucz spoza listy — dzisiejsza');
+});
+
 test('przełączniki: wybory w jednym miejscu, wpisy rejestru (na żywo), ustawSlonce', () => {
   const ids = WPISY_PRZELACZNIKOW_SLONCA.map((w) => w.id);
-  assert.deepEqual(ids, ['slonce', 'slonceBlask']);
+  assert.deepEqual(ids, ['slonce', 'slonceBlask', 'slonceBarwa']);
+  assert.deepEqual(W.SLONCE_DOMYSLNE, { wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza' }, 'decyzja użytkownika 2026-12-14');
   for (const w of WPISY_PRZELACZNIKOW_SLONCA) {
     assert.equal(w.tryb, 'naZywo');
     assert.ok(w.opcje.length >= 2 && w.opcje.some((o) => o.wartosc === w.domyslna));
   }
-  assert.deepEqual(W.ustawSlonce({ wariant: 'dawne', blask: 'mocny' }), { wariant: 'dawne', blask: 'mocny' });
+  assert.deepEqual(W.ustawSlonce({ wariant: 'dawne', blask: 'mocny', barwa: 'pomaranczowa' }), { wariant: 'dawne', blask: 'mocny', barwa: 'pomaranczowa' });
   WPISY_PRZELACZNIKOW_SLONCA[0].przyZmianie('nowe');
   WPISY_PRZELACZNIKOW_SLONCA[1].przyZmianie('slaby');
-  assert.deepEqual(W.ustawSlonce({ wariant: 'zle', blask: 'zle' }), { wariant: 'nowe', blask: 'slaby' }, 'wartości spoza list pomijane');
+  WPISY_PRZELACZNIKOW_SLONCA[2].przyZmianie('dzisiejsza');
+  assert.deepEqual(W.ustawSlonce({ wariant: 'zle', blask: 'zle', barwa: 'zle' }), { wariant: 'nowe', blask: 'slaby', barwa: 'dzisiejsza' }, 'wartości spoza list pomijane');
   W.ustawSlonce(W.SLONCE_DOMYSLNE);
 });
 
@@ -213,7 +234,7 @@ test('kwadrat korony z zasięgu tego, co widać (nie stałe 18 h); zegar animacj
   assert.ok(zasiegKorony(20, 0, 0.01) > zasiegKorony(5, 0, 0.01));
 });
 
-test('moduł Słońca: rejestruje oba przełączniki w rejestrze gry (na żywo), wartość z zapisu działa od startu', async () => {
+test('moduł Słońca: rejestruje trzy przełączniki w rejestrze gry (na żywo), wartość z zapisu działa od startu', async () => {
   const { utworzRejestr } = await import('../src/gra/przelaczniki.js');
   const { modulSlonca } = await import('../src/gra/slonce/modul.js');
   const pam = new Map([['hullfall.gra.przelaczniki', JSON.stringify({ slonceBlask: 'mocny' })]]);
@@ -221,13 +242,14 @@ test('moduł Słońca: rejestruje oba przełączniki w rejestrze gry (na żywo),
   const R = utworzRejestr({ magazyn });
   W.ustawSlonce(W.SLONCE_DOMYSLNE);
   await modulSlonca.start({ przelaczniki: R });
-  assert.ok(R.ma('slonce') && R.ma('slonceBlask'));
+  assert.ok(R.ma('slonce') && R.ma('slonceBlask') && R.ma('slonceBarwa'));
   assert.equal(W.SLONCE_STAN.blask, 'mocny', 'zapisany wybór działa od startu');
   R.ustaw('slonce', 'dawne');
   assert.equal(W.SLONCE_STAN.wariant, 'dawne', 'na żywo');
   const h = modulSlonca.hak();
-  assert.deepEqual(h.ustaw({ wariant: 'nowe', blask: 'slaby', bezBlasku: true }), { wariant: 'nowe', blask: 'slaby', bezBlasku: true });
+  assert.deepEqual(h.ustaw({ wariant: 'nowe', blask: 'slaby', barwa: 'pomaranczowa', bezBlasku: true }), { wariant: 'nowe', blask: 'slaby', barwa: 'pomaranczowa', bezBlasku: true });
   assert.equal(R.wartosc('slonceBlask'), 'slaby', 'hak narzędzi idzie przez rejestr');
+  assert.equal(R.wartosc('slonceBarwa'), 'pomaranczowa');
   h.ustaw({ bezBlasku: false });
   W.ustawSlonce(W.SLONCE_DOMYSLNE);
 });

@@ -2745,7 +2745,7 @@ export const Core3D = {
     // Mgła wojny: domyślnie wyłączona (tło menu); render() włącza ją po syncCamera (_updateFogUniforms).
     if (u.uFogOn) u.uFogOn.value = 0;
     // Blask Słońca: domyślnie wyłączony (tło menu, renderSingle); render() włącza go po syncCamera (_updateSunGlare).
-    if (this._blask) { this._blask.uBlask.value.w = 0; this._blask.uBlaskKolor.value.w = 0; this._blask.uSondaOn.value = 0; }
+    if (this._blask) { this._blask.uBlask.value.w = 0; this._blask.uBlaskKolor.value.w = 0; this._blask.uSondaOn.value = 0; this._blask.uBlaskTarcza.value = 0; }
     this._sondaDue = false;
     if (count > 0 && this.heatHazeSources && this.heatHazeDirs) {
       const dst = u.uHeatSources.value;
@@ -2804,6 +2804,7 @@ export const Core3D = {
     B.uBlask.value.set(x, y, R, o.blask);
     B.uBlaskSkala.value = Math.tan(Math.min(1.45, s.kat)) / th;
     B.uBlaskKolor.value.set(b[0], b[1], b[2], o.welon);
+    B.uBlaskTarcza.value = s.poKrzywej || 0;
     st.sila = o.blask; st.welon = o.welon;
     // sonda: środek i promień w UV tekstury sceny (v od góry), radiancja tarczy w scenie, wygładzenie klatki
     const teraz = this.frameNowMs();
