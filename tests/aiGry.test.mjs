@@ -254,7 +254,7 @@ test('okręt z AI bez celu zasypia (silnik belek go nie liczy); wrak z wyłączo
   assert.ok(Math.abs(c.vel.x) < 10, `wygaszony (${c.vel.x.toFixed(1)} j/s)`);
 });
 
-test('kule planet: strefa `rOmin` automatu napędu (płyta ringu) — NPC nie wchodzi, punkt trzymania na brzegu', BEZ, async () => {
+test('kule planet: strefa z płyty ringu kuli napędu — NPC nie wchodzi w płytę, objeżdża kulę', BEZ, async () => {
   const { utworzNapedSceny } = await import('../src/okrety-szkielet/naped/wpiecie.js');
   const sc = await scenaAi('atlas', []);
   sc.naped = utworzNapedSceny(sc);
@@ -271,6 +271,22 @@ test('kule planet: strefa `rOmin` automatu napędu (płyta ringu) — NPC nie wc
   assert.ok(min > kula.ring + b.d.promien * 0.5, `nie wchodzi w płytę ringu (najbliżej ${min.toFixed(0)} j. od środka, płyta do ${kula.ring})`);
   assert.ok(Math.hypot(q.x - kula.x, q.y - kula.y) > 0.9 * kula.rOmin, 'kończy poza strefą kuli');
   assert.ok(Math.hypot(q.x - p[0], q.y - p[1]) < 3000 && b.ai.m.celId === g.id, 'objechał i walczy');
+});
+
+test('kula wielkości Ziemi z gracza tuż za strefą (start gry: 400 j. za `rOmin`) — wróg z F3 dochodzi do walki', BEZ, async () => {
+  const { utworzNapedSceny } = await import('../src/okrety-szkielet/naped/wpiecie.js');
+  const { miejscePrzedDziobem } = await import('../src/gra/ai/stanAi.js');
+  const sc = await scenaAi('atlas', ['bellator', 'frachtowiec', 'iron-skull']);
+  sc.naped = utworzNapedSceny(sc);
+  const g = sc.gracz, p = g.model.ramaM.o;
+  // Ziemia na wschód od gracza (jak start gry: gracz na zachód od Ziemi, 2400 j. za płytą ringu, strefa = płyta + 2000)
+  const rOmin = 57000;
+  sc.naped.ustawKule([{ id: 'earth', x: p[0] + rOmin + 400, y: p[1], z: 0, R: 37800, atm: 2646, ring: rOmin - 2000, rOmin }]);
+  const id = sc.dodajOkret('bellator', { ...miejscePrzedDziobem(g.model.ramaM.R, p, g.d.promien, 5000), strona: 'piraci', ai: true });
+  const b = sc.okrety.find((o) => o.id === id);
+  kroki(sc, 25);
+  const o = odleglosc(b, g);
+  assert.ok(o.d < 1.3 * b.ai.m.idealny, `w walce: ${o.d.toFixed(0)} j. (dystans bojowy ${b.ai.m.idealny.toFixed(0)})`);
 });
 
 test('gracz w skoku (duch): NPC go nie trafia i po pamięci odpuszcza, nie ściga w nieskończoność', BEZ, async () => {

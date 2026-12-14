@@ -341,10 +341,11 @@ function separacja(sc, ok, Z, A) {
   }
   const kule = sc.naped && sc.naped.kule;
   if (kule) for (let i = 0; i < kule.length; i++) {
-    // strefa kuli z automatu napędu (`rOmin`: kula + atmosfera albo płyta ringu „Halo” + zapas — `src/gra/naped/kule.js`);
-    // bez niej — R + atmosfera + zapas AI
-    const k = kule[i], R = k.rOmin > 0 ? k.rOmin : (k.R || 0) + (k.atm || 0) + KU.zapas;
-    if (!(R > 0) || !(k.R > 0 || k.rOmin > 0)) continue;
+    // strefa kuli z pól kuli automatu napędu (`src/gra/naped/kule.js`): większe z (kula + atmosfera, zewnętrzna krawędź
+    // płyty ringu „Halo”) + zapas AI. NIE `rOmin`: ten ma zapas tras podróży (2000 j.), a start gry stoi 400 j. za nim —
+    // walka przy starcie wpadała w strefę (wróg stawał w kanale między kukłami a strefą)
+    const k = kule[i], R = Math.max((k.R || 0) + (k.atm || 0), k.ring || 0) + KU.zapas;
+    if (!(k.R > 0)) continue;
     const dx = p.x - k.x, dy = p.y - k.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
     if (d < R) {
       const f = (1 - d / R) * KU.sila * vmax * 2, ax = dx / d, ay = dy / d;
@@ -361,7 +362,7 @@ function separacja(sc, ok, Z, A) {
         if (c2 < R * R && u > 0 && u < 1) {
           // przesunięcie punktu zamiaru na brzeg strefy po stronie bliższej okrętowi (od środka kuli przez najbliższy punkt odcinka)
           const cl = Math.sqrt(c2) || 1, ox = c2 > 1 ? cx / cl : -wy / Math.sqrt(w2), oy = c2 > 1 ? cy / cl : wx / Math.sqrt(w2);
-          Z.px = k.x + ox * R * 1.1; Z.py = k.y + oy * R * 1.1; Z.mvx = 0; Z.mvy = 0;
+          Z.px = k.x + ox * (R + KU.objazd); Z.py = k.y + oy * (R + KU.objazd); Z.mvx = 0; Z.mvy = 0;
         }
       } }
     const qx = Z.px - k.x, qy = Z.py - k.y, dq = Math.sqrt(qx * qx + qy * qy) || 1;

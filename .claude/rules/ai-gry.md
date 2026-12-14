@@ -18,7 +18,7 @@ paths:
 
 - Wrogi okręt LATA tym samym modelem lotu co Atlas (stery, nie teleport), podchodzi na dystans bojowy, trzyma go na
   kotwiczonym namiarze z zygzakiem, ustawia się dziobem albo burtą według swoich wież, wisi 60 j. nad celem (gracz w górę
-  albo w dół — idzie za nim w pionie), omija inne okręty i kule planet (strefa `rOmin` z płytą ringu), walczy, aż stanie się wrakiem (odwrót
+  albo w dół — idzie za nim w pionie), omija inne okręty i kule planet (strefa: kula z atmosferą albo płyta ringu + 700 j.), walczy, aż stanie się wrakiem (odwrót
   wyłączony — niżej), strzela seriami
   z przerwami (Tempesty, baterie, rakiety od 1,2 km, obrona punktowa z bliska), traci wieże z płytami. Rozbity (próg wraku
   `ocenRozbicie`) milknie i DRYFUJE z pędem. Gracz w skoku / hipercruise'ie jest dla AI niewidoczny i nietrafialny; po 3 s
@@ -91,7 +91,9 @@ paths:
   `ok.strzalyLicz`. Okręt ma pola `strona`, `ai`, `aiStan`, `ostatniStyk`, `ostatniStykOkretu`, `strzalyLicz` od
   konstruktora (jeden kształt obiektu). Zdarzeń kroku walki (`fiz.walka.zd`) moduł AI nie czyta — zeruje je obraz walki.
 - TABELA `src/data/aiOkretow.js`: takt, wykrycie, pamięć, zmiana celu, `nadCelem`, zygzak, separacja (unik taranu),
-  strefa kul planet (`rOmin` kuli z automatu napędu `sc.naped.kule` — tylko worker; bez niej R + atmosfera + 1500 j.;
+  strefa kul planet (kule automatu napędu `sc.naped.kule` — tylko worker: większe z R + atmosfera i krawędzi płyty ringu
+  `ring`, + 700 j.; NIE `rOmin` — ten ma zapas tras 2000 j., a start gry stoi 400 j. za `rOmin` Ziemi: wróg stawał w kanale
+  między kukłami a strefą;
   odpychanie ze składową styczną, zamiar za kulą → punkt na brzegu strefy po stronie okrętu), odwrót (wył.), pilot, poziomy
   celności i agresji. Prędkości i przyspieszenia lotu — tylko z tabeli lotu kadłuba (nie tutaj).
 - DETERMINIZM: losowość mózgu z `prng` okrętu (ziarno z id); dwa przebiegi z tym samym ziarnem — bit w bit (test).
@@ -123,7 +125,7 @@ paths:
 - Separacja to odpychanie prędkości zadanej ze składową styczną (bez CPA z `aiNeighborKernels` i bez objazdu
   `computeObstacleDetour`), tylko w płaszczyźnie XY: dwa okręty AI lecące na siebie czołowo mogą się otrzeć. Kule planet —
   odpychanie, obejście i punkt na brzegu strefy, bez trasy (graf) wokół kilku kul; z dopalaczem okręt wchodzi w strefę
-  kuli na kilkaset j. (zapas `rOmin` planet 2000 j. ponad płytę ringu to mieści — test).
+  kuli na kilkaset j. (zapas 700 j. ponad płytę ringu; test: najbliżej > płyta + pół promienia okrętu).
 - `wstecz` modelu lotu (S) hamuje CAŁĄ prędkość: gdy pilot zwalnia wzdłuż dziobu, gasi też zadany ruch boczny (zygzak,
   separacja) — do rozdzielenia osi hamulca w pilocie albo w modelu lotu.
 - Zasłona namiaru to tylko linia środek → środek z promieniem przeszkody × `zaslonaK` (0,8); rakiety lecą mimo zasłony;

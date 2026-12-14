@@ -30,10 +30,12 @@ export const AI_OKRETOW = Object.freeze({
   zaslonaK: 0.8,
   obrotNamiaru: 0.35,
   /**
-   * Kule ciał niebieskich: strefa = `rOmin` kuli automatu napędu (kula + atmosfera albo płyta ringu + zapas trasy), bez
-   * niej R + atmosfera + `zapas` [j.]; okręt w strefie — odpychanie ułamkiem limitu bojowego, punkt zamiaru na brzeg strefy.
+   * Kule ciał niebieskich (kule automatu napędu, `sc.naped.kule`): strefa = większe z (R + atmosfera, zewnętrzna krawędź płyty
+   * ringu `ring`) + `zapas` [j.] (~2 promienie okrętu; bez zapasu tras `rOmin` — start gry stoi 400 j. za `rOmin` Ziemi);
+   * okręt w strefie — odpychanie ułamkiem limitu bojowego, punkt zamiaru na brzeg strefy; zamiar ZA kulą — punkt objazdu
+   * `objazd` j. za brzegiem strefy (stały zapas: przy Ziemi strefa ma ~57 tys. j. promienia).
    */
-  kule: Object.freeze({ zapas: 1500, sila: 1 }),
+  kule: Object.freeze({ zapas: 700, sila: 1, objazd: 400 }),
   /**
    * PILOT (stery jak klawisze gracza): martwa strefa prędkości [j/s], ułamek hamulca tabeli w dolocie, prędkość, od której
    * dziób idzie w kierunku lotu zamiast kursu bojowego [j/s], próg „cofanie dziobem do wroga” [rad], tolerancja kursu dla
