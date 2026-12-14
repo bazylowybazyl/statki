@@ -9,6 +9,10 @@
 // Mały HUD kroku 1 (`#hud`) to widok deweloperski — ukryty na starcie, H go pokazuje.
 // Czujka (PPM, `src/3d/czujniki/`) NIE jest wpięta: jej obraz rysuje się tylko kamerą ortograficzną, a gra ma jedną
 // kamerę perspektywy — do rundy „czujka w perspektywie” (plan: reguła `interfejs-gry`) moduł jej nie importuje.
+// NAMIERZANIE CIAŁ (prośba użytkownika 2026-12-14): kursor przytrzymany na ciele z listy celów podróży kroku 2 ładuje
+// pierścień (`namiarCial.js`), po naładowaniu ciało = wybrany cel podróży (to samo co N / B — `naped.wybierz`), PPM klik na
+// nim = TRAVEL TO (`naped.lecDoWybranego` — jak Enter, bez przerywania trwającej podróży). Okręty mają pierwszeństwo;
+// kursor nad kokpitem, panelem napędu i kartą celu niczego nie ładuje.
 // Globale okna, które zostają: `window.CockpitUI` / `window.cockpitUI` (ustawia je sam `CockpitUI.init` starej gry).
 // ============================================================
 import { SensorSystem } from '../../game/sensorSystem.js';
@@ -23,6 +27,7 @@ import { KokpitGry } from './kokpit.js';
 import { daneKokpitu, utworzDaneKokpitu, opisCelu, stanNapedu, utworzStanNapedu, stanWalki, utworzStanWalki } from './kokpitDane.js';
 import { utworzNakladke, rzutEncji } from './nakladka.js';
 import { utworzWidok, punktCelowaniaSceny } from './widok.js';
+import { NAMIAR_CIAL, utworzNamiarCial, rzutujCiala, kandydatPodKursorem, krokNamiaruCial, ppmWcisniety, ppmRuch, ppmPuszczony } from './namiarCial.js';
 
 const RADAR_MS = 100;
 const KOKPIT_MS = 33;
@@ -36,6 +41,10 @@ const I = {
   kursor: '', punkt: [0, 0, 0], dpr: 1, zFali: 0,
   // stan modułów kroków 2 i 3 po adapterach (`kokpitDane.js`, obiekty trwałe)
   naped: utworzStanNapedu(), walka: utworzStanWalki(),
+  // namierzanie ciał kursorem: stan ładowania, cele napędu (~10 Hz), ich rzuty (co klatkę), strefy paneli (px CSS)
+  nc: utworzNamiarCial(), cele: null, rzutyCial: [], tCele: -1e9, kandydat: null, nadKanwa: false,
+  strefy: [{ x0: 0, y0: 0, x1: 0, y1: 0 }, { x0: 0, y0: 0, x1: 0, y1: 0 }, { x0: 0, y0: 0, x1: 0, y1: 0 }, { x0: 0, y0: 0, x1: 0, y1: 0 }],
+  ciala: { rzuty: null, nc: null, wybrany: null, kandydat: null, lot: null, podroz: false },
   // wejścia co klatkę (obiekty trwałe — bez alokacji w klatce)
   weEnv: { swiat: null, skaner: null, namiar: null, zasieg: 0, pauza: false, napedCel: null, zasiegiBroni: null },
   weKokpit: { gracz: null, bron: '', kamera: 'zablokowana', skaner: null, namiar: null, radar: null, naped: null, walka: null, dopalacz: false, lokacja: '' },
@@ -94,14 +103,27 @@ export const modulInterfejsu = {
     document.body.classList.add('z-kokpitem');
     // karta celu i wyniki skanu pod panelem celów podróży kroku 2 (prawy górny róg) — wysokość panelu do zmiennej CSS
     const panelNapedu = document.getElementById('naped-panel');
+    // strefy paneli (px CSS) — znaczniki ciał ich nie zasłaniają, kursor nad nimi niczego nie ładuje: panel napędu, karta
+    // celu, wyniki skanu (prostokąty z `getBoundingClientRect` przy zmianie rozmiaru, nie co klatkę)
+    const zapiszStrefe = (o, el) => {
+      const r = el && !el.hidden ? el.getBoundingClientRect() : null;
+      if (r && r.width > 0 && r.height > 0) { o.x0 = r.left; o.y0 = r.top; o.x1 = r.right; o.y1 = r.bottom; } else { o.x0 = o.y0 = o.x1 = o.y1 = 0; }
+    };
+    const odswiezStrefy = () => { zapiszStrefe(I.strefy[0], panelNapedu); zapiszStrefe(I.strefy[1], kp.els?.targetPanel); zapiszStrefe(I.strefy[2], kp.els?.scanPanel); };
     if (panelNapedu && kp.host && typeof ResizeObserver === 'function') {
       const ustawPod = () => {
         const r = panelNapedu.getBoundingClientRect();
         kp.host.style.setProperty('--pod-napedem', r.height > 0 ? `${Math.round(r.bottom + 8)}px` : '0px');
+        odswiezStrefy();
       };
       new ResizeObserver(ustawPod).observe(panelNapedu);
       ustawPod();
     }
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(odswiezStrefy);
+      for (const el of [kp.els?.targetPanel, kp.els?.scanPanel]) if (el) ro.observe(el);
+    }
+    window.addEventListener('resize', odswiezStrefy);
     // nakładka 2D (blok „KOKPIT” w `gra.html`; utworzona tu, gdy jej nie ma)
     let kanwa = document.getElementById('interfejs-nakladka');
     if (!kanwa) { kanwa = document.createElement('canvas'); kanwa.id = 'interfejs-nakladka'; document.body.appendChild(kanwa); }
@@ -111,8 +133,10 @@ export const modulInterfejsu = {
     window.addEventListener('resize', () => { I.dpr = devicePixelRatio || 1; I.nak.rozmiar(innerWidth, innerHeight, I.dpr); });
     // celownik dopiero po pierwszym ruchu myszy nad grą; znika, gdy mysz wyjdzie z okna
     I.mysz = false;
-    ctx.kanwa.addEventListener('pointermove', () => { I.mysz = true; }, { passive: true });
-    document.documentElement.addEventListener('pointerleave', () => { I.mysz = false; });
+    ctx.kanwa.addEventListener('pointermove', () => { I.mysz = true; I.nadKanwa = true; }, { passive: true });
+    // kursor nad kokpitem / panelami (DOM nad kanwą) — kanwa traci wskaźnik: ciała się nie ładują
+    ctx.kanwa.addEventListener('pointerleave', () => { I.nadKanwa = false; });
+    document.documentElement.addEventListener('pointerleave', () => { I.mysz = false; I.nadKanwa = false; });
     I.kursor = ctx.kanwa.style.cursor || '';
     I.gotowy = true;
   },
@@ -212,11 +236,32 @@ export const modulInterfejsu = {
     r.zFali = I.zFali;
     // celownik: punkt celowania kroku 3 (punkt sceny z haka `walka.punktCelowania`); bez haka — bez celownika
     r.punkt = punktCelowaniaSceny(ctx.hak?.walka, ctx.u, I.punkt);
+    // namierzanie ciał kursorem (cele podróży kroku 2)
+    r.strefy = I.strefy;
+    r.ciala = krokCial(ctx, t, naped);
     I.nak.rysuj(r);
     I.pomiar.nakladkaMs = I.nak.stat.rysMs;
     // kursor systemowy: celownik zastępuje go nad kanwą gry; bez celownika — kursor strony
     const kursor = I.nak.stat.celownik ? 'none' : I.kursor;
     if (ctx.kanwa.style.cursor !== kursor) ctx.kanwa.style.cursor = kursor;
+  },
+
+  /** Mysz na kanwie: PPM klik (bez przeciągnięcia) na oznaczonym ciele = TRAVEL TO. Zdarzeń nie zużywa (obrót kamery). */
+  wskaznik(typ, e, ctx) {
+    if (!I.gotowy) return false;
+    const nc = I.nc, teraz = performance.now();
+    if (typ === 'down' && e.button === 2) ppmWcisniety(nc, e.clientX, e.clientY, teraz);
+    else if (typ === 'move') ppmRuch(nc, e.clientX, e.clientY);
+    else if (typ === 'up' && e.button === 2 && ppmPuszczony(nc, e.clientX, e.clientY, teraz)) {
+      const h = ctx.hak?.naped, wybrany = h?.wybrany?.() || null;
+      if (wybrany && I.kandydat === wybrany) {
+        const ok = h.lecDoWybranego?.();
+        const c = I.cele ? I.cele.find((q) => q.id === wybrany) : null;
+        I.kokpit.pushAlert?.(ok ? `TRAVEL TO: ${c?.nazwa || wybrany}` : 'Podróż trwa — przerwanie: Enter', { tone: ok ? 'info' : 'warn', duration: 1.6 });
+        I.ppmLec = (I.ppmLec || 0) + (ok ? 1 : 0);
+      }
+    }
+    return false;
   },
 
   liniaHud() {
@@ -244,6 +289,12 @@ export const modulInterfejsu = {
           nakladka: { ...I.nak.stat },
           pomiar: { ...I.pomiar },
           kamera: ctx.kam.cam.stan,
+          ciala: { kandydat: I.kandydat, ladowany: I.nc.ladowany, ladunek: +I.nc.ladunek.toFixed(3), zanik: I.nc.zanik, naladowano: I.nc.naladowano,
+            wybrany: I.ciala.wybrany, ppmLec: I.ppmLec || 0, nadKanwa: I.nadKanwa, malych: I.nak.stat.malych,
+            px: I.nak.stat.cialo ? { ...I.nak.stat.cialo } : null,
+            rzuty: I.rzutyCial.map((q) => ({ id: q.id, x: +q.x.toFixed(1), y: +q.y.toFixed(1), rp: +q.rp.toFixed(1), wKadrze: q.wKadrze, przed: q.przed,
+              kraw: q.naKrawedzi ? { x: +q.kraw.x.toFixed(1), y: +q.kraw.y.toFixed(1) } : null })),
+            nastawy: { ...NAMIAR_CIAL } },
           kokpit: { widoczny: !!I.kokpit?.host && !I.kokpit.host.hidden, skala: I.kokpit?.scale }
         };
       },
@@ -261,8 +312,13 @@ export const modulInterfejsu = {
         const e = klucz === 'gracz' ? I.sw.gracz : I.sw.npcs.find((x) => x.klucz === klucz);
         return e ? { ...rzutEncji(I.widok, e, { x: 0, y: 0, depth: 1 }) } : null;
       },
-      /** Kursor nad kanwą (celownik) — narzędzia zrzutów. */
-      mysz(x, y) { ctx.S.mysz.x = x; ctx.S.mysz.y = y; I.mysz = true; },
+      /** Kursor nad kanwą (celownik, namierzanie ciał) — narzędzia zrzutów. */
+      mysz(x, y) { ctx.S.mysz.x = x; ctx.S.mysz.y = y; I.mysz = true; I.nadKanwa = true; },
+      /** Rzut ciała-celu podróży `id` kamerą ostatniej klatki: { x, y, rp, wKadrze } px CSS albo null. */
+      rzutCiala(id) {
+        const q = I.rzutyCial.find((r) => r.id === id);
+        return q ? { x: q.x, y: q.y, rp: q.rp, wKadrze: q.wKadrze, przed: q.przed, kraw: q.naKrawedzi ? { x: q.kraw.x, y: q.kraw.y } : null } : null;
+      },
       /** Kokpit widoczny / ukryty (pomiar czasu klatki z kokpitem i bez). */
       kokpit(wl = true) {
         I.wylaczony = !wl;
@@ -277,6 +333,38 @@ export const modulInterfejsu = {
     };
   }
 };
+
+/**
+ * Namierzanie ciał w klatce: cele napędu (~10 Hz), rzuty kamerą tej klatki, kandydat pod kursorem (okręt pod kursorem,
+ * kokpit, panele, kursor poza kanwą — brak), krok ładowania; naładowane ciało → wybrany cel podróży (jak N / B).
+ * → dane rysunku (`I.ciala`) albo null (bez modułu napędu).
+ */
+function krokCial(ctx, t, naped) {
+  const h = ctx.hak?.naped;
+  if (!h || typeof h.celeSwiata !== 'function') return null;
+  if (t.teraz - I.tCele >= 100 || !I.cele) { I.tCele = t.teraz; I.cele = h.celeSwiata(); }
+  const cam = ctx.kam.cam;
+  // strefa kokpitu (kopuła, linia nad nią, szyna broni) — jak przycięcie nakładki
+  const kp = dolKokpitu(), z = I.strefy[3];
+  rzutujCiala(I.cele, ctx.u, cam, I.rzutyCial, kp);
+  z.x0 = cam.viewW / 2 - 1.05 * kp; z.x1 = cam.viewW / 2 + 1.05 * kp; z.y0 = cam.viewH - kp - 8; z.y1 = cam.viewH;
+  const m = ctx.S.mysz;
+  const nad = I.mysz && I.nadKanwa;
+  const okretPod = nad ? encjaPodKursorem(I.widok, I.sw.npcs, m.x, m.y) : null;
+  const kand = kandydatPodKursorem(I.rzutyCial, ctx.u, cam, m.x, m.y, I.nc.ladowany, nad, I.strefy, okretPod);
+  I.kandydat = kand;
+  const wybrany = h.wybrany?.() || null;
+  const nal = krokNamiaruCial(I.nc, kand, wybrany, Math.min(0.1, t.dtK || 0));
+  if (nal) {
+    h.wybierz?.(nal);
+    const c = I.cele.find((q) => q.id === nal);
+    I.kokpit.pushAlert?.(`CEL PODRÓŻY: ${c?.nazwa || nal} · PPM — leć`, { tone: 'info', duration: 1.8 });
+  }
+  const C = I.ciala;
+  C.rzuty = I.rzutyCial; C.nc = I.nc; C.wybrany = nal || wybrany; C.kandydat = kand;
+  C.lot = naped.cel ? (ctx.fiz?.napedStan?.podroz?.cel?.id || null) : null; C.podroz = !!ctx.fiz?.napedStan?.podroz;
+  return C;
+}
 
 /** Dolny margines znaczników krawędzi [px CSS]: kopuła kokpitu i szyny (skala kokpitu). */
 function dolKokpitu() {
