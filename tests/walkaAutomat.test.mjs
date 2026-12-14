@@ -166,3 +166,27 @@ test('migawka: maska automatu, cel wieży i salwa idą do lustra', BEZ, async ()
   assert.deepEqual([...T.celA], [...S.celA]);
   assert.equal(T.salwaNr, S.salwaNr); assert.equal(T.salwaCele, 1); assert.equal(T.salwaWyrz, S.salwaWyrz);
 });
+
+test('automat (runda 2): wieża bez celu szuka dopiero po zegarze, nie w każdym kroku; salwa bez żywych wyrzutni — wynik −2', BEZ, async () => {
+  const { AUTOMAT } = await import('../src/okrety-szkielet/walka/automat.js');
+  const { DT } = await import('../src/okrety-szkielet/stale.js');
+  const sc = await scenaAi('atlas', []);
+  zamrozAi(sc);
+  const g = sc.gracz, W = sc.walka, T = W.wiezeOkretu(g);
+  W.ustawNastawy({ zasiegDzial: 4 });
+  W.autoGrup(g.id, maska(DZIALA));
+  sc.krok();
+  const i = T.def.findIndex((w) => w.grupa === DZIALA);
+  assert.equal(T.celA[i], -1, 'brak wrogów — brak celu');
+  assert.ok(Math.abs(T.celT[i] - AUTOMAT.odswiezS) < 1e-6, 'po wyborze bez wyniku — zegar od nowa');
+  sc.krok();
+  assert.ok(Math.abs(T.celT[i] - (AUTOMAT.odswiezS - DT)) < 1e-6, `drugi krok bez wyboru (zegar ${T.celT[i]})`);
+  // cel znika — od razu następny wybór
+  const a = okret(sc, 'bellator', 4000, { strona: 'piraci', ai: true });
+  W.celeWskazane(g.id, []);
+  sc.krok();
+  assert.ok([...T.celA].some((c) => c === a.id), 'nowy wróg złapany po zmianie listy');
+  // salwa bez żywych wyrzutni
+  for (let k = 0; k < T.n; k++) if (T.def[k].grupa === RAKIETY) T.zyje[k] = 0;
+  assert.equal(W.salwaRakiet(g.id), 0); assert.equal(T.salwaCele, -2);
+});

@@ -63,7 +63,7 @@ export function stanNapedu(st, u, out = utworzStanNapedu()) {
 export function utworzStanWalki() {
   const slot = () => ({ jest: false, nazwa: '', _src: '', gotowosc: 1, wReku: false, auto: false, wieze: 0, zywe: 0, gotowe: 0, przeladowanie: 0 });
   // kierowanie ogniem (moduł walki): cele wskazane (liczba), tryb namierzania, komunikat przy celowniku
-  return { jest: false, main: slot(), special: slot(), missile: slot(), wReku: '', zasieg: NaN, celownik: null, cele: 0, namierzanie: false, _reka: [] };
+  return { jest: false, main: slot(), special: slot(), missile: slot(), wReku: '', zasieg: NaN, celownik: null, cele: 0, namierzanie: false, autoBezReki: false, _reka: [] };
 }
 
 /**
@@ -74,7 +74,7 @@ export function utworzStanWalki() {
  * zasięgu z tabeli broni.
  */
 export function stanWalki(h, out = utworzStanWalki()) {
-  out.jest = false; out.wReku = ''; out.zasieg = NaN; out.celownik = null; out.cele = 0; out.namierzanie = false;
+  out.jest = false; out.wReku = ''; out.zasieg = NaN; out.celownik = null; out.cele = 0; out.namierzanie = false; out.autoBezReki = false;
   for (let i = 0; i < 3; i++) { const s = out[SLOTY[i]]; s.jest = false; s.wReku = false; s.auto = false; s.gotowosc = 1; s.wieze = s.zywe = s.gotowe = 0; s.przeladowanie = 0; }
   let O = null;
   try { O = typeof h?.obrazCelow === 'function' ? h.obrazCelow() : null; } catch { O = null; }
@@ -101,6 +101,8 @@ export function stanWalki(h, out = utworzStanWalki()) {
   // nazwy grup w ręce: napis składany raz na zestaw (pamięć po masce slotów — bez napisu na klatkę)
   let m = 0;
   for (let i = 0; i < 3; i++) if (out[SLOTY[i]].wReku) m |= 1 << i;
+  // żadna grupa w ręce, a któraś na automacie — LPM nic nie strzela (podpis celownika „AUTO”, nie broń testowa)
+  if (!m) for (let i = 0; i < 3; i++) if (out[SLOTY[i]].auto) out.autoBezReki = true;
   if (m) {
     let t = out._reka[m];
     if (t === undefined) { t = ''; for (let i = 0; i < 3; i++) if (m & (1 << i)) t = t ? `${t} + ${out[SLOTY[i]].nazwa}` : out[SLOTY[i]].nazwa; out._reka[m] = t; }

@@ -524,6 +524,10 @@ try {
           await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: Math.round(x), y: Math.round(y), button: 'left', buttons: 1, clickCount: 1, modifiers: mod });
           await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: Math.round(x), y: Math.round(y), button: 'left', buttons: 0, clickCount: 1, modifiers: mod });
         };
+        // syntetyczne skróty (keydown + keyup — warstwa wejścia nie może zostać z trzymanym klawiszem): czy przeglądarka
+        // straciła akcję (defaultPrevented); Ctrl + Shift + I — narzędzia, zawsze przechodzą
+        const skroty = `(() => { const r = {}; for (const [k, c, sh] of [['KeyR', true, false], ['KeyF', true, false], ['KeyS', true, false], ['Digit0', true, false], ['KeyI', true, true], ['F5', true, false]]) { const o = { code: k, key: k, ctrlKey: c, shiftKey: sh, cancelable: true, bubbles: true }; const e = new KeyboardEvent('keydown', o); window.dispatchEvent(e); r[sh ? 'Shift' + k : k] = e.defaultPrevented; window.dispatchEvent(new KeyboardEvent('keyup', o)); } const w = new WheelEvent('wheel', { deltaY: 100, ctrlKey: true, cancelable: true, bubbles: true }); window.dispatchEvent(w); r.kolko = w.defaultPrevented; return r; })()`;
+        const zamykanie = `(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()`;
         const rzut = async (klucz) => { await klatki(2); return json(`${IF}.rzut('${klucz}')`); };
         // prędkość gracza [j/s] z dwóch pozycji 0,5 s od siebie (gracz nie steruje — ma stać; syntetyczne klawisze sprawdzenia
         // skrótów dostają keyup — inaczej warstwa wejścia trzyma S / R / F)
@@ -570,12 +574,20 @@ try {
         wyn.namierzanie = await json(`${HAK}.walka.namierzanie`);
         wyn.nakladka = (await json(`${IF}.stan()`)).nakladka;
         await zrzut('22b-kierowanie-ctrl-wskazane');
-        wyn.zapobieganie = await json(`(() => { const r = {}; for (const [k, c] of [['KeyR', true], ['KeyF', true], ['KeyS', true], ['F5', true]]) { const e = new KeyboardEvent('keydown', { code: k, key: k, ctrlKey: c, cancelable: true, bubbles: true }); window.dispatchEvent(e); r[k] = e.defaultPrevented; window.dispatchEvent(new KeyboardEvent('keyup', { code: k, key: k, ctrlKey: c, cancelable: true, bubbles: true })); } const w = new WheelEvent('wheel', { deltaY: 100, ctrlKey: true, cancelable: true, bubbles: true }); window.dispatchEvent(w); r.kolko = w.defaultPrevented; return r; })()`);
+        wyn.zapobieganie = await json(skroty);
+        wyn.zapobieganie.beforeunload = await json(zamykanie);
+        // utrata fokusu w trakcie trzymania (Ctrl + Tab, ukryta karta) — tryb gaśnie od razu, zamykanie bez pytania
+        await json(`(() => { window.dispatchEvent(new Event('blur')); return true; })()`);
+        wyn.zapobieganie.beforeunloadPoBlur = await json(zamykanie);
         await ctrl(false); await klatki(3); await vGracza('ctrl');
+        // poza trybem: skróty przeglądarki przechodzą (Ctrl + R, Ctrl + 0, Ctrl + Shift + I), zamykanie bez pytania
+        wyn.bezTrybu = await json(skroty); wyn.bezTrybu.beforeunload = await json(zamykanie);
         wyn.cele = await json(`${HAK}.walka.cele()`);
         wyn.poCtrl = { namierzanie: await json(`${HAK}.walka.namierzanie`) };
         if (JSON.stringify(wyn.cele.wskazane) !== JSON.stringify([frach, skull])) { console.log(`kierowanie: Ctrl + LPM — lista ${JSON.stringify(wyn.cele)} zamiast [${frach}, ${skull}]`); kod = 1; }
         if (!wyn.namierzanie || wyn.poCtrl.namierzanie) { console.log('kierowanie: tryb namierzania nie wszedł / nie zgasł z Ctrl'); kod = 1; }
+        { const z = wyn.zapobieganie, b = wyn.bezTrybu;
+          if (!z.beforeunload || z.beforeunloadPoBlur || z.ShiftKeyI || b.KeyR || b.KeyS || b.Digit0 || b.ShiftKeyI || b.kolko || b.beforeunload) { console.log(`kierowanie: tryb / bez trybu ${JSON.stringify({ z, b })}`); kod = 1; } }
         if (!(wyn.zapobieganie.KeyR && wyn.zapobieganie.KeyF && wyn.zapobieganie.kolko) || wyn.zapobieganie.F5) { console.log(`kierowanie: skróty przeglądarki ${JSON.stringify(wyn.zapobieganie)}`); kod = 1; }
         // C + LPM: zdejmij Iron Skulla i wskaż ponownie (koniec listy)
         await klawC(true); await klatki(3); await vGracza('trzymaC');
@@ -618,6 +630,46 @@ try {
         wyn.salwaPusta = await json(`${HAK}.walka.ostatniaSalwa()`); wyn.salwaPustaNapis = await json(`${HAK}.walka.komunikat()`);
         await zrzut('22d-kierowanie-salwa-bez-celow');
         if (wyn.salwaPusta.cele !== 0 || !/BRAK CELÓW/.test(wyn.salwaPustaNapis)) { console.log(`kierowanie: salwa bez celów ${JSON.stringify([wyn.salwaPusta, wyn.salwaPustaNapis])}`); kod = 1; }
+        // 4b) AltGr (polska klawiatura: ControlLeft + AltRight) nie włącza namierzania ani pytania przy zamykaniu
+        await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, modifiers: 2 });
+        await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'AltGraph', code: 'AltRight', windowsVirtualKeyCode: 18, modifiers: 3 });
+        await klatki(4);
+        wyn.altGr = { namierzanie: await json(`${HAK}.walka.namierzanie`), beforeunload: await json(zamykanie) };
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'AltGraph', code: 'AltRight', windowsVirtualKeyCode: 18, modifiers: 2 });
+        await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, modifiers: 0 });
+        await klatki(4);
+        // stuknięcie AltRight (część AltGr) przełącza kamerę jak dotąd — wróć do zablokowanej
+        if ((await json(`${HAK}.stats()`)).kamera.tryb !== 'zablokowana') { await alt(); await czekaj(700); }
+        if (wyn.altGr.namierzanie || wyn.altGr.beforeunload) { console.log(`kierowanie: AltGr ${JSON.stringify(wyn.altGr)}`); kod = 1; }
+        // lewy Alt dalej przełącza kamerę
+        await alt(); await klatki(6); wyn.altLewy = (await json(`${HAK}.stats()`)).kamera.tryb; await alt(); await czekaj(700);
+        if (wyn.altLewy !== 'wolna') { console.log(`kierowanie: lewy Alt nie przełącza kamery (${wyn.altLewy})`); kod = 1; }
+        // 4c) namiar T / Tab: na neutralnym — informacja (nie cel automatu), na wrogim — pierwszy na liście; napisy nie nachodzą
+        {
+          const nowyWrog = await json(`${HAK}.ai.dodaj('bellator', { odl: 5200, bok: 1200, ai: true })`); await klatki(10);
+          const fr2 = await json(`${HAK}.walka.dodajOkret('frachtowiec', { x: ${P[0] - 1500}, y: ${P[1] + 3000}, z: ${P[2]}, kurs: 0 })`); await klatki(10);
+          await json(`${IF}.namierz(${fr2})`); await klatki(6);
+          wyn.namiarNeutralny = await json(`${HAK}.walka.cele()`);
+          await json(`${IF}.namierz(${nowyWrog})`); await json(`${HAK}.walka.wskaz(${fr2})`); await klatki(6);
+          wyn.namiarWrogi = await json(`${HAK}.walka.cele()`);
+          await zrzut('22g-kierowanie-namiar-i-wskazane');
+          const N = await json(`${IF}.napisy()`);
+          wyn.napisyNachodza = [];
+          for (let a = 0; a < N.length; a++) for (let b = a + 1; b < N.length; b++) {
+            const p = N[a], q = N[b];
+            if (p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1 && !/▭|◎/.test(p.txt + q.txt)) wyn.napisyNachodza.push([p.txt, q.txt]);
+          }
+          if (wyn.namiarNeutralny.lista.includes(fr2) || wyn.namiarNeutralny.namiar !== -1) { console.log(`kierowanie: namiar na neutralnym jest celem ${JSON.stringify(wyn.namiarNeutralny)}`); kod = 1; }
+          if (wyn.namiarWrogi.lista[0] !== nowyWrog || !wyn.namiarWrogi.lista.includes(fr2)) { console.log(`kierowanie: namiar na wrogim ${JSON.stringify(wyn.namiarWrogi)}`); kod = 1; }
+          if (wyn.napisyNachodza.length) { console.log(`kierowanie: napisy nachodzą ${JSON.stringify(wyn.napisyNachodza)}`); kod = 1; }
+          // cel daleko (14 tys. j.) — poza dawnym progiem 11,5 tys. j., w zasięgu rakiet ×3: zostaje i idzie do rdzenia
+          await json(`${IF}.namierz(null)`); await json(`${HAK}.walka.wskaz(${fr2})`); await json(`${HAK}.walka.usunOkret(${nowyWrog})`);
+          const daleki = await json(`${HAK}.walka.dodajOkret('frachtowiec', { x: ${P[0]}, y: ${P[1] + 14000}, z: ${P[2]}, kurs: 0 })`); await klatki(6);
+          await json(`${HAK}.walka.wskaz(${daleki})`); await czekaj(1500);
+          wyn.daleki = { cele: await json(`${HAK}.walka.cele()`), prog: await json(`${HAK}.walka.progWskazania()`) };
+          if (!wyn.daleki.cele.lista.includes(daleki)) { console.log(`kierowanie: cel 14 tys. j. wypadł ${JSON.stringify(wyn.daleki)}`); kod = 1; }
+          await json(`${HAK}.walka.wskaz(${daleki})`); await json(`${HAK}.walka.usunOkret(${daleki})`); await json(`${HAK}.walka.usunOkret(${fr2})`); await klatki(4);
+        }
         // 5) 1 / 2 — AUTO ↔ RĘKA (kokpit)
         await cyfra(2); await klatki(40);
         wyn.po2 = (await json(`${HAK}.walka.grupy()`)).map((g) => ({ grupa: g.grupa, auto: g.auto, wRece: g.wRece }));
@@ -631,6 +683,7 @@ try {
         raport.sceny.kierowanie = wyn;
         // gracz bez sterów ma stać (Ctrl / C, kliknięcia, salwa nie ruszają okrętu)
         { const vMax = Math.max(...Object.values(wyn.vGracza)); if (vMax > 15) { console.log(`kierowanie: gracz rusza się bez sterów ${JSON.stringify(wyn.vGracza)}`); kod = 1; } }
+        console.log(`kierowanie: skróty w trybie ${JSON.stringify(wyn.zapobieganie)}, bez trybu ${JSON.stringify(wyn.bezTrybu)}; AltGr ${JSON.stringify(wyn.altGr)}; lewy Alt → ${wyn.altLewy}; namiar neutralny ${JSON.stringify(wyn.namiarNeutralny?.lista)}, wrogi ${JSON.stringify(wyn.namiarWrogi?.lista)}; daleki ${JSON.stringify(wyn.daleki)}`);
         console.log(`kierowanie: kadr domyślny ${JSON.stringify(wyn.kadrDomyslny)}; prędkość gracza ${JSON.stringify(wyn.vGracza)}`);
         console.log(`kierowanie: automat — strzały Atlasa ${wyn.automat.strzalyAtlasa}, trafienia wroga ${wyn.automat.trafWroga}, kukieł ${wyn.automat.trafKukiel}, wieże na wrogu ${wyn.automat.wiezeNaWrogu}; wskazane ${JSON.stringify(wyn.cele.wskazane)} (namiar ${wyn.cele.namiar}); po C ${JSON.stringify(wyn.poZdjeciu)} → ${JSON.stringify(wyn.poPonownym)}; automat na wskazanych ${JSON.stringify({ f: wyn.automatWskazane.frach, s: wyn.automatWskazane.skull, w: wyn.automatWskazane.wrog })}; salwa ${JSON.stringify(wyn.salwa)} „${wyn.salwaNapis}”; bez wskazanych ${JSON.stringify(wyn.salwaWrog)}; pusta ${JSON.stringify(wyn.salwaPusta)} „${wyn.salwaPustaNapis}”; skróty ${JSON.stringify(wyn.zapobieganie)}`);
       } else if (sc === 'zasiegi') {

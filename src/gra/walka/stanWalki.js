@@ -11,6 +11,7 @@
 // tu tylko stan strony i wysyłka rozkazów po zmianie.
 import { GRUPY, NASTAWY_GRY, bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
 import { AUTOMAT } from '../../okrety-szkielet/walka/automat.js';
+import { wrogie } from '../../okrety-szkielet/ai/strony.js';
 
 /** Grupy, które mają stan AUTO / RĘKA (rakiety — salwa klawiszem 3). */
 export const GRUPY_AUTO = Object.freeze([GRUPY.DZIALA, GRUPY.BATERIA]);
@@ -72,17 +73,32 @@ export function wskazLubZdejmij(S, okretId) {
 }
 
 /**
- * Lista celów do rdzenia (obiekt trwały `S.cele`): namiar T / Tab pierwszy (gdy jest), potem wskazane w kolejności, bez
- * powtórzeń; `wazny(id)` — okręt jest, działa i jest w zasięgu namiaru (inaczej spada z listy wskazanych). Bez alokacji.
+ * Lista celów do rdzenia (obiekt trwały `S.cele`): namiar T / Tab pierwszy (gdy jest — strona podaje go tylko dla okrętu
+ * WROGIEGO), potem wskazane w kolejności, bez powtórzeń. `wazny(id)` — okręt jest i działa (inaczej spada z listy
+ * wskazanych: wrak, usunięty); `wZasiegu(id)` — w progu wskazania (inaczej POMIJANY w tej klatce, zostaje na liście).
+ * Bez alokacji.
  */
-export function zlozCele(S, namiarId, wazny) {
+export function zlozCele(S, namiarId, wazny, wZasiegu = () => true) {
   for (let i = S.wskazane.length - 1; i >= 0; i--) if (!wazny(S.wskazane[i])) S.wskazane.splice(i, 1);
   const C = S.cele;
-  C.n = 0; C.namiar = namiarId != null && namiarId >= 0 && wazny(namiarId) ? namiarId : -1;
+  C.n = 0; C.namiar = namiarId != null && namiarId >= 0 && wazny(namiarId) && wZasiegu(namiarId) ? namiarId : -1;
   if (C.namiar >= 0) C.ids[C.n++] = C.namiar;
-  for (let i = 0; i < S.wskazane.length && C.n < C.ids.length; i++) if (S.wskazane[i] !== C.namiar) C.ids[C.n++] = S.wskazane[i];
+  for (let i = 0; i < S.wskazane.length && C.n < C.ids.length; i++) {
+    const id = S.wskazane[i];
+    if (id !== C.namiar && wZasiegu(id)) C.ids[C.n++] = id;
+  }
   return C;
 }
+/**
+ * Namiar T / Tab jako cel automatu i salwy (rozstrzygnięcie 12-14): okręt namiaru `ok` (lustro), jeśli należy do bieżącego
+ * świata (`okrety` — po resecie stara encja wskazuje okręt sprzed resetu, a jego id ma już nowy okręt) i jest WROGI
+ * graczowi; neutralny / sojusznik — namiar informacyjny (−1). → id albo −1.
+ */
+export function namiarJakoCel(ok, gracz, okrety) {
+  if (!ok || !gracz || okrety.indexOf(ok) < 0) return -1;
+  return wrogie(gracz.strona, ok.strona) ? ok.id : -1;
+}
+
 /** Lista celów do rdzenia, gdy się zmieniła (kopia — kanał wysyła ją z najbliższym krokiem). */
 export function wyslijCele(S, F, id, wymus = false) {
   if (id == null) return false;
@@ -98,6 +114,7 @@ export function wyslijCele(S, F, id, wymus = false) {
 
 /** Komunikat po salwie rakiet (wynik rdzenia z migawki: cele −1 blokada, 0 brak, wyrzutnie). → tekst albo ''. */
 export function komunikatSalwy(cele, wyrz) {
+  if (cele === -2) return 'RAKIETY: BRAK SPRAWNYCH WYRZUTNI';
   if (cele < 0) return 'RAKIETY ZABLOKOWANE (SKOK)';
   if (cele === 0) return 'RAKIETY: BRAK CELÓW W ZASIĘGU';
   if (wyrz === 0) return 'RAKIETY: PRZEŁADOWANIE';

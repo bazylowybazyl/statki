@@ -219,7 +219,8 @@ export function utworzNakladke(kanwa) {
    */
   function planCelu(s, cel, g, v) {
     _cl.naEkranie = false; _cl.wspolny = false; _cl.napJest = false; _cl.poza = false; _grotCel.jest = false; _grotCel.napJest = false;
-    const bron = s.walka?.wReku || NAZWA_BRONI[s.bron] || '';
+    // grupy w ręce; obie na AUTO — „AUTO” (LPM nic nie strzela); bez modułu walki / broń testowa — nazwa broni testowej
+    const bron = s.walka?.wReku || (s.walka?.autoBezReki ? 'AUTO' : NAZWA_BRONI[s.bron]) || '';
     const zas = zasiegWRece(s);
     const zywy = cel && !cel.dead;
     if (cel !== _cl.celPoprz) { _cl.celPoprz = cel; _cl.wspolnyPoprz = false; _pamCel.k = 0; _pamGrotCel.k = 0; }

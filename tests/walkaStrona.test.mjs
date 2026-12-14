@@ -160,3 +160,30 @@ test('kierowanie ogniem: akcja trybu namierzania (lewy Ctrl i C, trzymana), C wo
   assert.equal(a.rodzaj, 'hold'); assert.deepEqual(a.klawisze, ['ControlLeft', 'KeyC']);
   for (const x of AKCJE_GRY) if (x !== a) for (const k of a.klawisze) assert.ok(!x.klawisze.includes(k), `${k} zajęty przez ${x.id}`);
 });
+
+test('kierowanie ogniem (strona, runda 2): namiar T / Tab tylko wrogi i z bieżącego świata; cel poza progiem pomijany, nie usuwany', async () => {
+  const { utworzStanWalki, wskazLubZdejmij, zlozCele, namiarJakoCel, komunikatSalwy } = await import('../src/gra/walka/stanWalki.js');
+  const g = { id: 1, strona: 'gracz' }, pirat = { id: 4, strona: 'piraci' }, neutr = { id: 5, strona: 'neutralny' }, tn = { id: 6, strona: 'tn' };
+  const okrety = [g, pirat, neutr, tn];
+  assert.equal(namiarJakoCel(pirat, g, okrety), 4);
+  assert.equal(namiarJakoCel(neutr, g, okrety), -1, 'neutralny pod T — namiar informacyjny');
+  assert.equal(namiarJakoCel(tn, g, okrety), -1, 'sojusznik pod T — namiar informacyjny');
+  assert.equal(namiarJakoCel({ id: 4, strona: 'piraci' }, g, okrety), -1, 'okręt sprzed resetu (to samo id, inny obiekt)');
+  assert.equal(namiarJakoCel(null, g, okrety), -1);
+  // cel poza progiem: pomijany przy wysyłce, wraca, gdy wejdzie w próg; wrak / usunięty — spada z listy
+  const S = utworzStanWalki();
+  wskazLubZdejmij(S, 4); wskazLubZdejmij(S, 5);
+  const daleko = new Set([5]), zywe = new Set([4, 5]);
+  let C = zlozCele(S, -1, (id) => zywe.has(id), (id) => !daleko.has(id));
+  assert.deepEqual(Array.from(C.ids.subarray(0, C.n)), [4]); assert.deepEqual(S.wskazane, [4, 5], 'daleki zostaje na liście');
+  daleko.clear();
+  C = zlozCele(S, -1, (id) => zywe.has(id), (id) => !daleko.has(id));
+  assert.deepEqual(Array.from(C.ids.subarray(0, C.n)), [4, 5], 'wrócił w próg');
+  zywe.delete(5);
+  C = zlozCele(S, -1, (id) => zywe.has(id), () => true);
+  assert.deepEqual(S.wskazane, [4], 'wrak spada');
+  // namiar poza progiem — też pominięty
+  C = zlozCele(S, 4, (id) => zywe.has(id), () => false);
+  assert.equal(C.namiar, -1); assert.equal(C.n, 0);
+  assert.match(komunikatSalwy(-2, 0), /BRAK SPRAWNYCH WYRZUTNI/);
+});

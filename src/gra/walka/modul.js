@@ -12,7 +12,11 @@
 // TRYB NAMIERZANIA: trzymany lewy Ctrl albo C — LPM na okręcie wskazuje go (koniec listy) albo zdejmuje; LPM nie strzela.
 // Lista celów do rdzenia: namiar T / Tab pierwszy, potem wskazane; wrak, usunięty albo poza zasięgiem namiaru spada.
 // W przeglądarce Ctrl + W / Ctrl + Shift + W zamyka kartę / okno — tego nie zatrzyma `preventDefault`: na czas trzymania
-// klawisza trybu strona uzbraja pytanie przy zamykaniu (`beforeunload`), reszta skrótów z Ctrl ma zabraną akcję. F7 — broń testowa z dema (promień z
+// klawisza trybu strona uzbraja pytanie przy zamykaniu (`beforeunload`), a skróty Ctrl kolidujące z klawiszami gry mają
+// zabraną akcję (tylko w trybie; Ctrl + Shift + I / J / C i F-klawisze zawsze przechodzą). Namiar T / Tab liczy się jako
+// cel automatu i salwy tylko na okręcie wrogim (neutralny / sojusznik — namiar informacyjny; do ognia trzeba wskazania).
+// Lista celów: wrak i okręt usunięty spadają; cel dalej niż próg wskazania (≥ 1,1 × największy zasięg broni po mnożniku)
+// jest POMIJANY przy wysyłce, nie usuwany. Lista dla innych modułów (kamera w walce): `ctx.celeWalki` i `__gra.walka.cele()`. F7 — broń testowa z dema (promień z
 // kamery w kursor: LPM i 1 / 2 / 3 wracają do powłoki), F6 — kukła przed dziobem, F10 — usuń ostatnio dodany okręt.
 // Przełączniki w grze (panel F2): „Zasięg dział”, „Zasięg rakiet”, „Prędkość pocisków” (`przelaczniki.js`) → rozkaz
 // `nastawyWalki` rdzenia; zasięg po mnożniku — `lotBroni` (`walka/bronie.js`), jedno źródło (grupy broni, kokpit, AI).
@@ -21,7 +25,7 @@
 // ============================================================
 import { ObrazWalki } from './efekty.js';
 import { utworzStanWalki, wyslijOgien as ogienS, celuj as celujS, poResecie, wiezaZasieguGrupy, GRUPY_AUTO, przelaczAuto, wyslijAuto, wskazLubZdejmij,
-  zlozCele, wyslijCele, komunikatSalwy } from './stanWalki.js';
+  zlozCele, wyslijCele, komunikatSalwy, namiarJakoCel } from './stanWalki.js';
 import { promienEkranu, rzutNaEkran } from '../kamera.js';
 import { AKCJE_WALKI } from './akcje.js';
 import { scenaNaFizyke, fizykaNaScene } from '../uklad.js';
@@ -37,8 +41,16 @@ const KUKLY_F6 = ['bellator', 'frachtowiec', 'iron-skull'];
 const GRUPA_Z_AKCJI = { 'bron.lekka': GRUPY.DZIALA, 'bron.ciezka': GRUPY.BATERIA };
 /** Klawisze trybu namierzania (akcja `walka.namierzanie`: lewy Ctrl i C). */
 const KLAWISZE_TRYBU = new Set(AKCJE_WALKI.find((a) => a.id === 'walka.namierzanie').klawisze);
-/** Zasięg namiaru bez interfejsu (czujniki okrętu — `resolveShipSensors`: lockRange) i zapas, przy którym cel spada. */
-const ZASIEG_NAMIARU = 10000, ZAPAS_NAMIARU = 1.15;
+/** Zasięg namiaru bez interfejsu (czujniki okrętu — `resolveShipSensors`: lockRange) i zapas; próg wskazania pokrywa broń. */
+const ZASIEG_NAMIARU = 10000, ZAPAS_NAMIARU = 1.15, ZAPAS_BRONI = 1.1;
+/**
+ * Skróty przeglądarki z Ctrl, które kolidują z klawiszami gry (lot, pion, broń, interfejs, napęd) — zabierane TYLKO w trybie
+ * namierzania. Ctrl + W / T / N / Tab przeglądarka i tak przepuszcza (stąd `beforeunload`); Ctrl + Shift + I / J / C
+ * (narzędzia) i F-klawisze nigdy nie są blokowane.
+ */
+const SKROTY_TRYBU = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyP', 'KeyH', 'KeyX', 'KeyT', 'KeyN', 'KeyB', 'KeyO',
+  'Digit1', 'Digit2', 'Digit3', 'Digit9', 'Space', 'Enter', 'Equal', 'Minus', 'Digit0']);
+const NARZEDZIA_PRZEGLADARKI = new Set(['KeyI', 'KeyJ', 'KeyC']);
 const KOMUNIKAT_MS = 1800;
 
 const S = utworzStanWalki();
@@ -58,11 +70,12 @@ function okretPodKursorem(ctx, mx, my) {
   const r = promienEkranu(ctx.kam, mx, my, _r);
   scenaNaFizyke(ctx.u, r.o[0], r.o[1], r.o[2], _o);
   const traf = celKursora(ctx.fiz.okrety, _o[0], _o[1], _o[2], r.d[0], r.d[1], r.d[2], g);
-  if (traf && traf.id !== g.id) return traf.id;
+  // wrak (okręt, który nie działa) nie jest celem — spadłby z listy w następnej klatce
+  if (traf && traf.id !== g.id && okretLustra(ctx, traf.id)?.dzialajacy) return traf.id;
   const cam = ctx.kam.cam;
   let best = null, bestD = Infinity;
   for (const ok of ctx.fiz.okrety) {
-    if (ok === g) continue;
+    if (ok === g || !ok.dzialajacy) continue;
     const b = ok.model.bodies[0];
     if (b.dead) continue;
     fizykaNaScene(ctx.u, b.pos.x, b.pos.y, b.pos.z, _s3);
@@ -76,17 +89,41 @@ function okretPodKursorem(ctx, mx, my) {
   return best;
 }
 
-/** Cel listy ważny: okręt w lustrze, działa (wrak spada), w zasięgu namiaru (× zapas) od gracza. */
+function okretLustra(ctx, id) { const L = ctx.fiz.okrety; for (let i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
+/** Cel listy ważny (zostaje na liście): okręt w lustrze, nie gracz, działa (wrak spada), ciało główne żyje. */
 function celWazny(ctx, id) {
-  const g = gracz(ctx), L = ctx.fiz.okrety;
-  if (!g) return false;
-  let ok = null;
-  for (let i = 0; i < L.length; i++) if (L[i].id === id) { ok = L[i]; break; }
-  if (!ok || ok === g || !ok.dzialajacy || ok.model.bodies[0].dead) return false;
-  const p = g.model.bodies[0].pos, q = ok.model.bodies[0].pos;
-  const zas = (ctx.hak?.interfejs?.zasiegNamiaru?.() || ZASIEG_NAMIARU) * ZAPAS_NAMIARU;
-  return (q.x - p.x) ** 2 + (q.y - p.y) ** 2 + (q.z - p.z) ** 2 <= zas * zas;
+  const g = gracz(ctx), ok = okretLustra(ctx, id);
+  return !!(g && ok && ok !== g && ok.dzialajacy && !ok.model.bodies[0].dead);
 }
+/**
+ * Największy zasięg broni gracza po mnożniku (żywe i martwe wieże, wszystkie grupy — rakiety też) [j.]; pamięć po okręcie
+ * i nastawach sceny (lustro).
+ */
+const _zasMaks = { okret: null, nastawy: null, z: 0 };
+function zasiegMaks(ctx) {
+  const g = gracz(ctx), n = ctx.fiz?.walka?.nastawy;
+  if (!g || !S.lot) return 0;
+  if (_zasMaks.okret !== g || _zasMaks.nastawy !== n) {
+    let z = 0;
+    for (const w of wiezeModelu(g.d)) { const l = S.lot(bronOkretu(w.bron)); if (l && l.zasieg > z) z = l.zasieg; }
+    _zasMaks.okret = g; _zasMaks.nastawy = n; _zasMaks.z = z;
+  }
+  return _zasMaks.z;
+}
+/** Próg wskazania [j.]: zasięg namiaru × zapas, ale nie mniej niż 1,1 × największy zasięg broni po mnożniku. */
+const progWskazania = (ctx) => Math.max((ctx.hak?.interfejs?.zasiegNamiaru?.() || ZASIEG_NAMIARU) * ZAPAS_NAMIARU, ZAPAS_BRONI * zasiegMaks(ctx));
+/** Cel w progu wskazania od gracza (poza nim — pomijany przy wysyłce, zostaje na liście). */
+function celWZasiegu(ctx, id, prog) {
+  const g = gracz(ctx), ok = okretLustra(ctx, id);
+  if (!g || !ok) return false;
+  const p = g.model.bodies[0].pos, q = ok.model.bodies[0].pos;
+  return (q.x - p.x) ** 2 + (q.y - p.y) ** 2 + (q.z - p.z) ** 2 <= prog * prog;
+}
+/**
+ * Namiar T / Tab jako cel automatu: okręt namiaru interfejsu, jeśli jest w TYM świecie lustra (po resecie stara encja
+ * wskazuje okręt sprzed resetu — to samo id należy do nowego) i jest WROGI graczowi; inaczej −1 (namiar informacyjny).
+ */
+const namiarWrogi = (ctx) => namiarJakoCel(ctx.hak?.interfejs?.namiarOkretObj?.() || null, gracz(ctx), ctx.fiz.okrety);
 
 function gracz(ctx) { return ctx.fiz?.gracz || null; }
 const wyslijOgien = (ctx) => ogienS(S, ctx.F, gracz(ctx)?.id);
@@ -182,8 +219,10 @@ export const modulWalki = {
     const zastosujNastawy = (n) => { S.nastawy = ctx.F.nastawyWalki(n); };
     try { zastosujNastawy(zarejestrujPrzelacznikiWalki(ctx.przelaczniki || null, zastosujNastawy)); }
     catch (e) { ctx.zglos?.(`walka: przełączniki — ${e?.stack || e}`); zastosujNastawy(NASTAWY_GRY); }
-    // kierowanie ogniem: grupy na automacie od startu (domyślnie działa AUTO, bateria RĘKA)
+    // kierowanie ogniem: grupy na automacie od startu (domyślnie działa AUTO, bateria RĘKA); lista celów dla innych modułów
+    // (kamera w walce) — obiekt trwały { ids, n, namiar } w `ctx.celeWalki` (czytać, nie pisać)
     wyslijAuto(S, ctx.F, gracz(ctx)?.id, true);
+    ctx.celeWalki = S.cele;
     S.obraz = new ObrazWalki(ctx);
     await S.obraz.start();
     // obraz okrętów za listą lustra (dodanie / usunięcie w biegu, reset)
@@ -199,21 +238,25 @@ export const modulWalki = {
     });
     // klawisze deweloperskie bez akcji przeglądarki (F6 — pasek adresu, F7 — przeglądanie kursorem, F10 — menu okna)
     window.addEventListener('keydown', (e) => { if (e.code === 'F6' || e.code === 'F7' || e.code === 'F10') e.preventDefault(); });
-    // TRYB NAMIERZANIA (lewy Ctrl albo C trzymany): stan z własnych zdarzeń klawiszy (fokus traci — tryb gaśnie); w trybie
-    // i przy każdym Ctrl strona zabiera przeglądarce akcję klawisza (Ctrl + R / F / S / D / A / E…; F1–F12 zostają
-    // przeglądarce i powłoce — F5 przeładowuje bez pytania); Ctrl + kółko — bez powiększania strony. Ctrl + W / Ctrl +
-    // Shift + W (zamknięcie karty / okna) — nie do zatrzymania: pytanie `beforeunload` uzbrojone TYLKO na czas trzymania.
-    const trybKlawisz = (e) => S.tryb === 'wieze' && (e.ctrlKey || S.klawiszeTrybu.size > 0) && !/^F\d+$/.test(e.code);
+    // TRYB NAMIERZANIA (lewy Ctrl albo C trzymany): stan z własnych zdarzeń klawiszy (fokus traci — tryb gaśnie od razu,
+    // także w ukrytej karcie, gdzie klatki nie idą). Tylko w trybie: skróty Ctrl kolidujące z klawiszami gry
+    // (`SKROTY_TRYBU`) bez akcji przeglądarki, Ctrl + kółko bez powiększania strony; Ctrl + Shift + I / J / C i F-klawisze —
+    // zawsze przeglądarce. Ctrl + W / Ctrl + Shift + W (zamknięcie karty / okna) — nie do zatrzymania: pytanie
+    // `beforeunload` uzbrojone TYLKO na czas trzymania klawisza trybu. AltGr (polska klawiatura: ControlLeft + AltRight)
+    // nie włącza trybu — ControlLeft z Altem / AltGraph jest pomijany, a AltRight zdejmuje wcześniejszy ControlLeft.
+    const wTrybie = () => S.tryb === 'wieze' && S.klawiszeTrybu.size > 0;
+    const altGr = (e) => e.altKey || !!e.getModifierState?.('AltGraph');
     window.addEventListener('keydown', (e) => {
-      if (KLAWISZE_TRYBU.has(e.code)) S.klawiszeTrybu.add(e.code);
-      if (trybKlawisz(e)) e.preventDefault();
+      if (e.code === 'AltRight' || (e.code === 'ControlLeft' && altGr(e))) S.klawiszeTrybu.delete('ControlLeft');
+      else if (KLAWISZE_TRYBU.has(e.code) && !(e.code === 'KeyC' && e.ctrlKey && e.shiftKey)) S.klawiszeTrybu.add(e.code);
+      if (wTrybie() && e.ctrlKey && SKROTY_TRYBU.has(e.code) && !(e.shiftKey && NARZEDZIA_PRZEGLADARKI.has(e.code))) e.preventDefault();
     }, true);
     window.addEventListener('keyup', (e) => { if (KLAWISZE_TRYBU.has(e.code)) S.klawiszeTrybu.delete(e.code); }, true);
-    const zgas = () => S.klawiszeTrybu.clear();
+    const zgas = () => { S.klawiszeTrybu.clear(); S.namierzanie = false; };
     window.addEventListener('blur', zgas);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') zgas(); });
-    window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false, capture: true });
-    window.addEventListener('beforeunload', (e) => { if (S.namierzanie) { e.preventDefault(); e.returnValue = ''; } });
+    window.addEventListener('wheel', (e) => { if (e.ctrlKey && wTrybie()) e.preventDefault(); }, { passive: false, capture: true });
+    window.addEventListener('beforeunload', (e) => { if (wTrybie()) { e.preventDefault(); e.returnValue = ''; } });
     S.gotowy = true;
   },
 
@@ -229,6 +272,7 @@ export const modulWalki = {
     const gr = GRUPA_Z_AKCJI[id];
     if (gr) {
       // 1 / 2: grupa AUTO ↔ RĘKA (spust od nowa — trzymany LPM łapie grupę, która przeszła do ręki)
+      S.narzGrupa = null;                       // klawisz gracza — koniec trybu narzędzi „jedna grupa w ręku”
       const a = przelaczAuto(S, gr);
       wyslijAuto(S, ctx.F, gracz(ctx)?.id); wyslijOgien(ctx);
       komunikat(`${NAZWY_GRUP[gr].toUpperCase()}: ${a ? 'AUTO' : 'RĘKA'}`);
@@ -236,6 +280,8 @@ export const modulWalki = {
     }
     if (id === 'bron.rakieta') {
       // 3: salwa w cele — wynik (cele, wyrzutnie) wraca migawką (`poKrokuFizyki` → napis przy celowniku)
+      // w pauzie odrzucona (rozkaz czekałby w kolejce i salwa wyszłaby po zdjęciu pauzy, w cele sprzed pauzy)
+      if (ctx.S.pauza) { komunikat('PAUZA — SALWA NIE WYSZŁA', 'poza'); return true; }
       const g = gracz(ctx);
       if (g) ctx.F.salwaRakiet(g.id);
       return true;
@@ -268,7 +314,8 @@ export const modulWalki = {
     // lista celów (namiar T / Tab + wskazane; nieważne spadają) i maska automatu — do rdzenia po zmianie
     const g = gracz(ctx);
     if (g) {
-      zlozCele(S, ctx.hak?.interfejs?.namiarOkret?.() ?? -1, (id) => celWazny(ctx, id));
+      const prog = progWskazania(ctx);
+      zlozCele(S, namiarWrogi(ctx), (id) => celWazny(ctx, id), (id) => celWZasiegu(ctx, id, prog));
       wyslijCele(S, ctx.F, g.id); wyslijAuto(S, ctx.F, g.id);
     }
     if (ctx.S.pauza || !t.dtGry) return;
@@ -315,6 +362,9 @@ export const modulWalki = {
       cele: () => ({ lista: Array.from(S.cele.ids.subarray(0, S.cele.n)), namiar: S.cele.namiar, wskazane: S.wskazane.slice() }),
       /** Wskaż / zdejmij okręt `id` (narzędzia — jak LPM w trybie namierzania). */
       wskaz: (id) => wskazLubZdejmij(S, id),
+      /** Największy zasięg broni gracza po mnożniku [j.] i próg wskazania celów (≥ 1,1 × ten zasięg). */
+      zasiegMaks: () => zasiegMaks(ctx),
+      progWskazania: () => progWskazania(ctx),
       /** Okręt pod pikselem CSS (jak LPM w trybie namierzania) → id albo null. */
       okretPod: (x, y) => okretPodKursorem(ctx, x, y),
       /** Salwa rakiet w cele (jak klawisz 3). */

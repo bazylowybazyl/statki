@@ -22,7 +22,7 @@ import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja } from './encje.js';
 import { utworzEnvRadaru, odswiezEnv, cechyTerenu, krokCzujnikow } from './radar.js';
 import { utworzSkaner, impuls, krokSkanera } from './skaner.js';
-import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, encjaPodKursorem, zasiegNamiaru } from './namierzanie.js';
+import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, encjaPodKursorem, zasiegNamiaru, ustawZasiegBroniNamiaru } from './namierzanie.js';
 import { KokpitGry } from './kokpit.js';
 import { daneKokpitu, utworzDaneKokpitu, opisCelu, stanNapedu, utworzStanNapedu, stanWalki, utworzStanWalki } from './kokpitDane.js';
 import { utworzNakladke, rzutEncji } from './nakladka.js';
@@ -205,6 +205,8 @@ export const modulInterfejsu = {
     krokSkanera(I.sk, I.czas, (e) => {
       I.nak.scan.reveal(e, { aff: afiliacja(e), kind: 'ship' }, I.czas);
     });
+    // zasięg namiaru pokrywa broń: ≥ 1,1 × największy zasięg broni gracza po mnożniku (moduł walki)
+    ustawZasiegBroniNamiaru(ctx.hak?.walka?.zasiegMaks?.() || 0);
     pilnujCelu(I.namiar, I.sw.gracz);
   },
 
@@ -336,6 +338,8 @@ export const modulInterfejsu = {
       skan: () => modulInterfejsu.akcja('interfejs.skan', ctx),
       /** Id okrętu świata pod namiarem T / Tab (−1 — brak): moduł walki stawia go pierwszym na liście celów automatu. */
       namiarOkret() { const c = I.namiar?.cel; return c && !c.dead && c._ok ? c._ok.id : -1; },
+      /** Okręt lustra pod namiarem (obiekt — moduł walki sprawdza, że jest w bieżącym świecie, i stronę) albo null. */
+      namiarOkretObj() { const c = I.namiar?.cel; return c && !c.dead && c._ok ? c._ok : null; },
       /** Zasięg namiaru gracza [j.] (`resolveShipSensors`: lockRange) — cele wskazane dalej spadają z listy. */
       zasiegNamiaru: () => zasiegNamiaru(I.sw?.gracz),
       /** Namiar na okręt `klucz` (null — zwolnij). */

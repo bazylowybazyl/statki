@@ -261,7 +261,7 @@ export class Walka {
   /**
    * Salwa rakiet w cele (klawisz 3): gotowe wyrzutnie grupy RAKIETY po kolei między cele wskazane w zasięgu rakiet po
    * mnożniku, bez nich — wrogów w tym zasięgu (`celeSalwy`). Wynik: `W.salwaNr` (+1), `W.salwaCele` (liczba celów; −1
-   * broń zablokowana), `W.salwaWyrz` (wyrzutnie, które poszły). Rakiety wychodzą od najbliższego kroku walki.
+   * broń zablokowana, −2 — brak żywych wyrzutni), `W.salwaWyrz` (wyrzutnie, które poszły). Rakiety wychodzą od najbliższego kroku walki.
    */
   salwaRakiet(okretId) {
     const ok = this.okretId(okretId);
@@ -271,7 +271,7 @@ export class Walka {
     if (ok === this.sc.gracz ? blokadaNapedu(this.sc.naped) : !ok.dzialajacy) { W.salwaCele = -1; return 0; }
     let zas = 0;
     for (let i = 0; i < W.n; i++) if (W.def[i].grupa === GRUPY.RAKIETY && W.zyje[i]) { const z = this.lot(W.bron[i]).zasieg; if (z > zas) zas = z; }
-    if (!(zas > 0)) return 0;
+    if (!(zas > 0)) { W.salwaCele = -2; return 0; }
     const nap = this.sc.naped, duch = nap && nap.wyj && nap.wyj.duch ? this.sc.gracz : null;
     const n = celeSalwy(this, ok, W, zas, duch, this._celeS, this._celeD);
     W.salwaCele = n;
@@ -536,11 +536,14 @@ export class Walka {
 
   /**
    * Cel wieży i grupy na automacie: dotychczasowy, jeśli ważny (wskazany — działa; inny — wróg dla automatu) i w zasięgu;
-   * od nowa co `AUTOMAT.odswiezS` (kolejność listy wskazanych, bliższy wróg) albo gdy go nie ma (`wybierzCelWiezy`).
+   * wybór od nowa (`wybierzCelWiezy`) co `AUTOMAT.odswiezS` (kolejność listy wskazanych, bliższy wróg) i od razu, gdy cel
+   * przestał być ważny. Wieża BEZ celu szuka dopiero po upływie zegara — wybór kosztuje linię ognia na kandydata
+   * (setki próbek mapy), a wróg za własnym kadłubem tylnych wież nie pojawi się w każdym kroku.
    */
   _celAuto(ok, W, i, B) {
-    let t = W.celA[i] >= 0 ? this.okretId(W.celA[i]) : null;
+    let t = W.celA[i] >= 0 ? this.okretId(W.celA[i]) : null, szukaj = false;
     W.celT[i] -= DT;
+    if (W.celA[i] >= 0 && !t) szukaj = true;      // cel zniknął ze świata
     if (t) {
       let wsk = false;
       for (let k = 0; k < W.nWsk; k++) if (W.wsk[k] === t.id) { wsk = true; break; }
@@ -549,8 +552,9 @@ export class Walka {
         const q = t.model.bodies[0].pos, zs = this.lot(B).zasieg + t.d.promien;
         if ((q.x - _P[0]) ** 2 + (q.y - _P[1]) ** 2 + (q.z - _P[2]) ** 2 > zs * zs) t = null;
       }
+      if (!t) szukaj = true;                       // cel przestał być ważny — od razu następny
     }
-    if (!t || W.celT[i] <= 0) {
+    if (szukaj || W.celT[i] <= 0) {
       W.celT[i] = AUTOMAT.odswiezS;
       t = wybierzCelWiezy(this, ok, W, i, B, _P, _M, this._duch);
     }
