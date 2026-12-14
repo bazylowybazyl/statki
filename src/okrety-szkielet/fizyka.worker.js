@@ -52,6 +52,8 @@ const ROZKAZY = {
   ai: (nazwa, ...a) => sc.ai.rozkaz(nazwa, ...a),
   // wnętrzności okrętów wł. / wył. (`wnetrznosci/`: rdzeń, silniki, śmierć) — przełącznik w grze; przeżywa reset
   wnetrznosci: (wl) => sc.wnetrznosci.ustaw(wl),
+  // narzędzia (sceny `wn*` gra-zrzuty): rdzeń okrętu `id` w zero — śmierć od rdzenia w najbliższym kroku
+  zniszczRdzen: (id) => { const ok = sc.okrety.find((o) => o.id === id); if (!ok || !sc.wnetrznosci.wl) return false; sc.wnetrznosci.stan(ok).hp = 0; return true; },
   strzelM: (bron, ox, oy, oz, dx, dy, dz, idx) => wynikStrzalu(sc.strzelM(bron, ox, oy, oz, dx, dy, dz, idx >= 0 ? sc.okrety[idx] : null))
 };
 

@@ -122,14 +122,14 @@ export function krokLotu(s, w, dt = KROK_LOTU) {
     // ciągu w stronę martwych dysz) i moment (niżej, po sterach: skręt w stronę martwych łatwiejszy, w stronę żywych trudniejszy)
     if (s.znosCiagu !== 0) { const l = -a * s.znosCiagu; ax += -sin * l; ay += cos * l; }
     if (s.momentCiagu !== 0) {
-      const amax = s.momentMaks * sp.turnAccel * DEG;
+      const amax = s.momentMaks * sp.turnAccel * DEG;   // momentMaks ≤ 0,9 · obrotK — stery (obrotK) zawsze przeważają
       const al = -a * s.momentCiagu;     // żywe po lewej (+Y) burcie, ciąg +X → moment w prawo (−Z)
       s._alfaCiagu = al > amax ? amax : al < -amax ? -amax : al;
     }
   }
   // — wsteczny po zatrzymaniu: tabelowy ciąg, prędkość wstecz do `reverseSpeedFrac` limitu (jak okręty z tabeli)
   if (retro > 0 && s.wsteczny && -vFwd < sp.maxSpeed * (sp.reverseSpeedFrac || 0.4)) {
-    ax -= cos * sp.reverseAccel * retro; ay -= sin * sp.reverseAccel * retro;
+    ax -= cos * sp.reverseAccel * retro * s.ciag; ay -= sin * sp.reverseAccel * retro * s.ciag;   // wsteczny × udział silników
   }
   // — ciąg boczny Q / E (+ — lewa burta: (−sin, cos))
   const bok = (w.bokL ? 1 : 0) - (w.bokP ? 1 : 0);
@@ -145,7 +145,7 @@ export function krokLotu(s, w, dt = KROK_LOTU) {
   if (s.hamulec && !s.wsteczny) {
     const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
     if (v > 1e-4) {
-      const d = Math.min(v, s.naped.brakeAccel * dt);
+      const d = Math.min(v, s.naped.brakeAccel * s.ciag * dt);   // hamulec × udział silników (wnętrzności)
       s.vx -= (s.vx / v) * d; s.vy -= (s.vy / v) * d;
     }
   }

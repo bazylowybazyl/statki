@@ -447,6 +447,28 @@ export class ScenaSzkieletu {
     this.taran.aktywny = false;
     this.czas = 0;
     this._krokSwiata = 0;
+    // wnętrzności: zdarzenia sprzed resetu nie idą w wyniku rozkazu (lustro ma nowe okręty), wrak gracza od nowa
+    this.wnetrznosci.poczatekKroku();
+    this._graczWrak = false;
+  }
+
+  /**
+   * Gracz zginął (wnętrzności): dysze pionowe i boczne gasną, automat napędu staje (skok, ładowanie, hipercruise, TRAVEL TO —
+   * migawka mówi „bojowy”, gracz przestaje być duchem), prędkość ciała przycięta do limitu bojowego (wrak nie leci dalej
+   * z prędkością kinematyki skoku), obrót gaśnie jak u kukły. Raz na śmierć (`_graczWrak`; reset — od nowa).
+   */
+  _wrakGracza() {
+    this._graczWrak = true;
+    const sd = this.sterDysz; sd.pion = 0; sd.bok = 0; sd.obrot = 0;
+    const st = this.gracz.ster; st.x = st.y = st.z = st.obrot = 0;
+    for (const k in this.wejscie) this.wejscie[k] = false;
+    if (this.naped) {
+      this.naped.resetuj();
+      const o = this.naped.wyj; if (o) { o.kinematyka = false; o.duch = false; o.stery = null; }
+    }
+    const b = this.gracz.model.bodies[0], v = b.vel, vmax = this.lot?.spec?.maxSpeed || 600;
+    const sp = Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    if (sp > vmax) { const k = vmax / sp; v.x *= k; v.y *= k; v.z *= k; }
   }
 
   /** Taran okrętów: 'wgryzanie' | 'pchanie' (prawo styku wszystkich par; bez resetu). */
@@ -527,7 +549,9 @@ export class ScenaSzkieletu {
     this.bryly.poczatekKroku();     // ramy okrętów przed krokiem (także po teleporcie) — początek odcinków ruchu odłamków
     // lot gracza: stan lotu z ciała (prędkość, kurs, obrót) → krok lotu gry → prędkość i obrót z powrotem w ciało
     let tLot = 0;
-    // gracz zniszczony (wnętrzności: rdzeń albo rozpad) — bez lotu i napędu: wrak dryfuje
+    // gracz zniszczony (wnętrzności: rdzeń albo rozpad) — bez lotu i napędu: wrak dryfuje (raz: dysze gasną, automat
+    // napędu przerwany, prędkość kinematyki skoku / hipercruise'u przycięta do limitu bojowego)
+    if (this.gracz && this.gracz.zniszczony && !this._graczWrak) this._wrakGracza();
     if (this.gracz && !this.gracz.zniszczony) {
       const a = performance.now();
       const b = this.gracz.model.bodies[0], s = this.lot;

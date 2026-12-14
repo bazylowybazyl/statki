@@ -44,9 +44,10 @@ test('rdzeń: Yamato przez burtę w komorę → śmierć od rdzenia i wybuch rea
   assert.ok(n >= 3 && n <= 30, `trafienia Yamato do śmierci: ${n}`);
   assert.ok(rdzenDmg >= R.hp, `energia w rdzeniu ${rdzenDmg}`);
   assert.ok(zd && zd[0] === TYP_WN.RDZEN && zd[1] === cel.id, 'zdarzenie RDZEN');
+  // fala wybuchu w `falaKroki` krokach
+  for (let i = 0; i < 90; i++) sc.krok();
   assert.ok(cel.wybuchBelki > 50, `wybuch reaktora zerwał ${cel.wybuchBelki} belek`);
   assert.ok(cel.wybuchPlyty > 100, `wybuch reaktora oderwał ${cel.wybuchPlyty} płyt`);
-  for (let i = 0; i < 90; i++) sc.krok();
   assert.ok(cel.zerwLicz > zerw0 + 50 && cel.stan.licz.oderwane > pl0 + 100);
   assert.ok(cel.stan.wolne.length > 100, 'płyty lecą jako płyty (lot analityczny)');
   // okolica rozerwana: kadłub traci węzły ciała głównego (rozpad szkieletu wokół komory)
@@ -171,8 +172,9 @@ test('krok wnętrzności bez alokacji w stanie ustalonym', BEZ, async () => {
   for (let i = 0; i < 30; i++) sc.krok();
   const W = sc.wnetrznosci, s = { ciag: 1, momentCiagu: 0, znosCiagu: 0, obrotK: 1, momentMaks: 0.8 };
   const f = () => { W.poczatekKroku(); W.krok(); W.ciagLotu(sc.gracz, s); };
-  const b = await untilSteady(() => allocatedBytes(f, 1000), (x) => x < 2048, { warm: () => { for (let i = 0; i < 3000; i++) f(); } });
-  assert.ok(b < 2048, `alokacje kroku wnętrzności: ${b} B na 1000`);
+  // próg 4 KB na 1000 wywołań: sam pomiar ma ~1,5 KB narzutu; alokacja na wywołanie (≥ 16 B) daje ≥ 16 KB
+  const b = await untilSteady(() => allocatedBytes(f, 1000), (x) => x < 4096, { warm: () => { for (let i = 0; i < 3000; i++) f(); } });
+  assert.ok(b < 4096, `alokacje kroku wnętrzności: ${b} B na 1000`);
 });
 
 test('rozszczelnienie: płyty nad wnętrzem → wyrwy z normalną na zewnątrz; limity i zapas powietrza', BEZ, async () => {
@@ -226,4 +228,140 @@ test('urwane stanowisko: wieża ginie z gniazdem → zdarzenie z rodzajem zawart
   let st = 0;
   for (let i = 0; i < 30; i++) { sc.krok(); const Z = sc.wnetrznosci; for (let k = 0; k < Z.nZd; k++) if (Z.zd[k * ZD_WN] === TYP_WN.STANOWISKO) st++; }
   assert.equal(st, 0);
+});
+
+test('reset: zdarzenia sprzed resetu nie idą w wyniku rozkazu; martwy okręt po resecie żyje', BEZ, async () => {
+  const sc = await scena(true);
+  sc.wnetrznosci.stan(sc.kukly[0]).hp = 0;
+  sc.krok();
+  assert.ok(sc.wnetrznosci.nZd > 0);
+  sc.reset();
+  assert.equal(sc.wnetrznosci.nZd, 0, 'reset czyści zdarzenia kroku');
+  assert.equal(sc.kukly[0].zniszczony, false);
+  assert.equal(sc.wnetrznosci.wl, true, 'przełącznik przeżywa reset');
+});
+
+test('wrak nie wybucha drugi raz: po rozpadzie i z trybu „wraki” rdzeń, wyrwy i stanowiska milczą', BEZ, async () => {
+  const { wnetrznosciModelu, TYP_WN, ZD_WN } = await zModulow();
+  const sc = await scena(true);
+  const cel = sc.kukly[0];
+  sc.ustawKukly('wraki');
+  const R = wnetrznosciModelu(cel.d, cel.sz, cel.model.P0).rdzen;
+  let zd = 0;
+  for (let i = 0; i < 30; i++) { strzalBurta(sc, cel, R.x, -400, R.z); sc.krok(); zd += sc.wnetrznosci.nZd; }
+  assert.equal(zd, 0, 'wrak z trybu „wraki” — bez zdarzeń');
+  assert.equal(cel.zniszczony, false);
+  // śmierć przez rozpad, potem rdzeń w zero — bez wybuchu reaktora
+  const sc2 = await scena(true);
+  const c2 = sc2.kukly[0];
+  sc2.wnetrznosci.smierc(c2, 'test');
+  sc2.wnetrznosci.stan(c2).hp = 0;
+  const typy = [];
+  for (let i = 0; i < 5; i++) { sc2.krok(); for (let k = 0; k < sc2.wnetrznosci.nZd; k++) typy.push(sc2.wnetrznosci.zd[k * ZD_WN]); }
+  assert.ok(!typy.includes(TYP_WN.RDZEN), 'wrak po rozpadzie nie wybucha reaktorem');
+});
+
+test('komora z bieżących belek: kadłub pęknięty z reaktorem w odciętej części — komora nietrafialna', BEZ, async () => {
+  const { wnetrznosciModelu } = await zModulow();
+  const sc = await scena(true);
+  const cel = sc.kukly[0];
+  const W = sc.wnetrznosci, s = W.stan(cel), R = wnetrznosciModelu(cel.d, cel.sz, cel.model.P0).rdzen;
+  const c = [0, 0, 0];
+  assert.ok(W._srodekKomory(cel, s, c));
+  assert.ok(Math.hypot(c[0] - R.x, c[1] - R.y, c[2] - R.z) < 5, 'w spoczynku — miejsce z tabeli');
+  assert.ok(W.tRdzenia(cel, [R.x, -400, R.z], [0, 1, 0]) > 0);
+  // „kadłub pękł”: węzły komory poza ciałem głównym
+  const orig = cel.model.indeksCiala.bind(cel.model);
+  const wezlyKomory = new Set(); for (const e of s.W.komora) { wezlyKomory.add(cel.sz.a[e]); wezlyKomory.add(cel.sz.b[e]); }
+  cel.model.indeksCiala = (k) => (wezlyKomory.has(k) ? 1 : orig(k));
+  assert.equal(W._srodekKomory(cel, s, c), false);
+  assert.ok(Number.isNaN(W.tRdzenia(cel, [R.x, -400, R.z], [0, 1, 0])));
+  assert.equal(W.poTrafieniu(cel, { wybuch: 55, obrazenia: 1000 }, 900, R.x, R.y, R.z), 0);
+  cel.model.indeksCiala = orig;
+});
+
+test('rakieta: wybuch dochodzi do komory przez szkielet (droga), liczony raz — większe z toru i wybuchu', BEZ, async () => {
+  const { wnetrznosciModelu } = await zModulow();
+  const sc = await scena(true, ['frachtowiec']);
+  const cel = sc.kukly[0], W = sc.wnetrznosci, s = W.stan(cel);
+  const R = wnetrznosciModelu(cel.d, cel.sz, cel.model.P0).rdzen, rak = { wybuch: 55, obrazenia: 1000 };
+  // punkt na burcie przy maszynowni: wybuch przez szkielet słabszy niż w linii prostej
+  const pb = [R.x, cel.d.obrys.y0 + 2, R.z];
+  const d = Math.max(0, Math.hypot(pb[0] - R.x, pb[1] - R.y, pb[2] - R.z) - R.r), f = 1 - d / rak.wybuch;
+  const prosto = rak.obrazenia * 0.6 * f * f;
+  const hp0 = s.hp;
+  const dm = W.poTrafieniu(cel, rak, 0, pb[0], pb[1], pb[2]);
+  assert.ok(dm < prosto, `szkielet zjada część wybuchu: ${dm.toFixed(0)} < ${prosto.toFixed(0)}`);
+  // tor większy niż wybuch — liczony tylko tor
+  s.hp = hp0;
+  const dm2 = W.poTrafieniu(cel, rak, 400, pb[0], pb[1], pb[2]);
+  assert.equal(dm2, Math.max(400, dm));
+});
+
+test('silniki: moment z niesymetrii nie przeważa sterów; NPC z połową silników nie wpada w wirowanie', BEZ, async () => {
+  const { PRZYCZYNA } = await zModulow();
+  const { utworzLot, krokLotu, wejscieLotu } = await import('../src/okrety-szkielet/lot.js');
+  // model lotu: moment na suficie, ster przeciw — obrót idzie w stronę steru
+  const s = utworzLot({ x: 0, y: 0, z: 0, kurs: 0 }), w = wejscieLotu();
+  s.ciag = 0.4; s.obrotK = 0.76; s.momentCiagu = -1; s.znosCiagu = 0; s.momentMaks = Math.min(0.8, 0.9 * s.obrotK);
+  w.naprzod = true; w.dopalacz = true; w.prawo = true;
+  for (let i = 0; i < 120; i++) krokLotu(s, w, 1 / 60);
+  assert.ok(s.omega < 0, `ster w prawo wygrywa z momentem w lewo (ω ${s.omega.toFixed(3)})`);
+  // NPC Bellator z AI bez silników prawej burty: leci na gracza, prędkość kątowa w limicie
+  const sc = await scena(true);
+  const g = sc.gracz, cel = sc.kukly[0];
+  g.ustawPoze(0, -6000, 0, Math.PI / 2);
+  const st = sc.wnetrznosci.stan(cel), S = st.W.silniki;
+  for (let i = 0; i < S.n; i++) if (S.y[i] < -1) cel.stan.oderwij(cel.model, S.o[i], PRZYCZYNA.BRON, 0, 0, -5, 0);
+  sc.ai.rozkaz('wlacz', cel.id, true);
+  const b = cel.model.bodies[0], d0 = Math.hypot(b.pos.x - g.model.bodies[0].pos.x, b.pos.y - g.model.bodies[0].pos.y);
+  let wMax = 0;
+  for (let i = 0; i < 600; i++) { sc.krok(); wMax = Math.max(wMax, Math.abs(b.angVel.z)); }
+  const d1 = Math.hypot(b.pos.x - g.model.bodies[0].pos.x, b.pos.y - g.model.bodies[0].pos.y);
+  assert.ok(st.udzial < 0.7, `udział ciągu ${st.udzial}`);
+  const turnRate = cel.ai.lot.spec.turnRate * Math.PI / 180;
+  assert.ok(wMax <= turnRate * 1.05, `ω max ${wMax.toFixed(3)} ≤ ${turnRate.toFixed(3)}`);
+  assert.ok(d1 < d0 - 300, `podchodzi do celu: ${d0.toFixed(0)} → ${d1.toFixed(0)}`);
+});
+
+test('gracz: śmierć przez rozpad; śmierć w hipercruise — napęd staje, dysze gasną, prędkość w limicie; bez silników — bez skoku', BEZ, async () => {
+  const { PRZYCZYNA, TYP_WN, ZD_WN } = await zModulow();
+  const { utworzNapedSceny } = await import('../src/okrety-szkielet/naped/wpiecie.js');
+  const { BLOKADA_SILNIKOW } = await import('../src/okrety-szkielet/naped/automat.js');
+  // rozpad gracza
+  const sc = await scena(true);
+  const g = sc.gracz, sz = g.sz;
+  const glowne = []; for (let e = 0; e < sz.a.length; e++) if (sz.klasa[e] === 0) glowne.push(e);
+  g.model.zerwijBelki(glowne); for (const e of glowne) g.zerw[e] = 1;
+  const typy = [];
+  for (let i = 0; i < 30 && !g.zniszczony; i++) { sc.krok(); for (let k = 0; k < sc.wnetrznosci.nZd; k++) typy.push(sc.wnetrznosci.zd[k * ZD_WN]); }
+  assert.equal(g.zniszczony, true, 'gracz ginie przez rozpad');
+  assert.ok(typy.includes(TYP_WN.SMIERC));
+  // śmierć w hipercruise'ie
+  const sc2 = await scena(true);
+  sc2.naped = utworzNapedSceny(sc2);
+  const g2 = sc2.gracz;
+  g2.ustawPoze(0, -30000, 0, -Math.PI / 2);
+  sc2.naped.rozkaz('hiper');
+  for (let i = 0; i < 400; i++) sc2.krok();
+  assert.notEqual(sc2.naped.hc.state, 'idle', 'hipercruise w toku');
+  sc2.wejscie.lewo = true;
+  sc2.wnetrznosci.stan(g2).hp = 0;
+  for (let i = 0; i < 3; i++) sc2.krok();
+  assert.equal(g2.zniszczony, true);
+  assert.equal(sc2.naped.hc.state, 'idle', 'automat napędu przerwany');
+  assert.equal(sc2.naped.wyj.duch, false);
+  assert.equal(sc2.sterDysz.obrot, 0, 'dysze zgaszone');
+  const v = g2.model.bodies[0].vel;
+  assert.ok(Math.hypot(v.x, v.y, v.z) <= sc2.lot.spec.maxSpeed + 60, `wrak nie leci z prędkością hipercruise'u: ${Math.hypot(v.x, v.y, v.z).toFixed(0)}`);
+  // bez silników: skok i hipercruise nie startują
+  const sc3 = await scena(true);
+  sc3.naped = utworzNapedSceny(sc3);
+  const g3 = sc3.gracz, S = sc3.wnetrznosci.stan(g3).W.silniki;
+  for (let i = 0; i < S.n; i++) g3.stan.oderwij(g3.model, S.o[i], PRZYCZYNA.BRON, 0, 0, -5, 0);
+  sc3.krok(); sc3.krok();
+  assert.equal(sc3.naped.rozkaz('hiper'), BLOKADA_SILNIKOW);
+  assert.equal(sc3.naped.rozkaz('warp'), BLOKADA_SILNIKOW);
+  for (let i = 0; i < 30; i++) sc3.krok();
+  assert.equal(sc3.naped.hc.state, 'idle');
 });

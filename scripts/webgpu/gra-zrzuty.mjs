@@ -66,7 +66,7 @@
 // sceny ponad próg bloomu przy Słońcu za kamerą, widoczność z sondy blasku przy kamerze w Słońce przez pole.
 // cienOkretu (czarne pełzające plamy cienia przy skali ×10 — odczyt cienia we float32, 12-14; tylko na życzenie): okręt w pauzie
 // przestawiany o ułamki j., kamera wolna z rufy, odsetek zmienionych pikseli z cieniem Słońca i bez, A/B odczytu `--cienPrecyzja 0,1`.
-// Wnętrzności okrętu (tylko na życzenie: --sceny wnRdzen,wnRozpad,wnSilnik,wnWyrwa,wnStanowisko --out .tmp/gra-wn): śmierć od rdzenia, śmierć przez
+// Wnętrzności okrętu (tylko na życzenie: --sceny wnRdzen,wnRozpad,wnSilnik,wnWyrwa,wnStanowisko,wnGracz,wnKoszt --out .tmp/gra-wn): śmierć od rdzenia, śmierć przez
 // rozpad (wybuchy wtórne i dym), utrata silników jednej burty z kontencją silnika i lot AI, upust powietrza z wyrwy, urwane
 // stanowisko (naboje / ogniwa / rakiety) — zrzuty w kamerze zablokowanej i wolnej, liczby.
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
@@ -432,6 +432,35 @@ async function scenaWnetrznosci(sc) {
   await json(`${HAK}.reset()`); await czekaj(600);
   await json(`${W}.ustaw(true)`);
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.3 })`);
+  if (sc === 'wnGracz') {
+    // ŚMIERĆ GRACZA w hipercruise'ie i w ładowaniu skoku: napęd staje, dysze gasną, wrak nie leci z prędkością napędu
+    const gid = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz).id;
+    const etap = async (nazwa, start, czekajNa) => {
+      await json(`${HAK}.reset()`); await czekaj(800);
+      await json(`${HAK}.naped.${start}()`);
+      const t0 = Date.now(); let st = null;
+      while (Date.now() - t0 < 15000) { await czekaj(200); st = await json(`${HAK}.naped.stan()`); if (czekajNa(st)) break; }
+      const przed = { warp: st?.warp?.state, hiper: st?.hiper?.state, duch: st?.duch };
+      await json(`${W}.zniszczRdzen(${gid})`); await czekaj(1500);
+      const s2 = await json(`${HAK}.naped.stan()`), f = await json(`${HAK}.stats()`), g = f.fizyka.gracz;
+      const v = Math.hypot(...g.predkosc);
+      const r = { przed, po: { warp: s2.warp.state, hiper: s2.hiper.state, duch: s2.duch, komunikat: s2.komunikat }, predkosc: +v.toFixed(0),
+        gracz: (await json(`${W}.stan()`)).find((q) => q.id === gid), hud: f.hudLinia ?? null };
+      await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.12 })`); await czekaj(400); await zrzut(`35-${nazwa}-zablokowana`);
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: 140, kat: 60, zoom: 0.16, przes: [0, 0, 0] })`); await czekaj(400); await zrzut(`35-${nazwa}-wolna`);
+      console.log(`wnGracz ${nazwa}: ${JSON.stringify(r)}`);
+      if (!r.gracz?.zniszczony) { console.log(`wnGracz ${nazwa}: gracz nie zginął`); kod = 1; }
+      if (r.po.duch || r.po.hiper !== 'idle' || r.po.warp !== 'idle') { console.log(`wnGracz ${nazwa}: napęd nie stanął`); kod = 1; }
+      if (v > 900) { console.log(`wnGracz ${nazwa}: wrak leci ${v.toFixed(0)} j/s`); kod = 1; }
+      return r;
+    };
+    wynik.hipercruise = await etap('smierc-w-hipercruise', 'hiper', (s) => s?.hiper?.state === 'active');
+    wynik.ladowanie = await etap('smierc-w-ladowaniu-skoku', 'warp', (s) => s?.warp?.state === 'charging');
+    await json(`${HAK}.reset()`); await czekaj(600);
+    const s = await json(`${HAK}.stats()`);
+    wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+    return wynik;
+  }
   const gr = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz);
   const model = sc === 'wnRozpad' ? 'frachtowiec' : 'bellator';
   const pref = { wnRdzen: '30', wnRozpad: '31', wnSilnik: '32', wnWyrwa: '33', wnStanowisko: '34' }[sc];
@@ -2590,7 +2619,7 @@ try {
         await zablokowana();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
-      } else if (sc === 'wnRdzen' || sc === 'wnRozpad' || sc === 'wnSilnik' || sc === 'wnWyrwa' || sc === 'wnStanowisko' || sc === 'wnKoszt') {
+      } else if (sc === 'wnRdzen' || sc === 'wnRozpad' || sc === 'wnSilnik' || sc === 'wnWyrwa' || sc === 'wnStanowisko' || sc === 'wnKoszt' || sc === 'wnGracz') {
         raport.sceny[sc] = await scenaWnetrznosci(sc);
       } else if (sc === 'pasSlonce') {
         // PAS 3D POD NOWYM SŁOŃCEM (reguła `pas-asteroid`, „Nowa gra: pole 3D”): okręt przy szczycie pola, pauza, w każdym

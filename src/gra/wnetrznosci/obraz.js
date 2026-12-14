@@ -21,6 +21,7 @@ import { TYP_WN, ZD_WN } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js'
 import { POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { DamageFx, DAMAGE_STYLE, HP_KIND } from '../../3d/damageFx/damageFx.js';
+import { KolejkaWybuchow } from './kolejkaWybuchow.js';
 
 /** Rodzaj stanowiska z rekordu rdzenia (`rodzajStanowiska`: 0 naboje, 1 ogniwa, 2 rakiety) → odmiana efektu. */
 const RODZAJ_HP = [HP_KIND.KINETIC, HP_KIND.ENERGY, HP_KIND.ROCKET];
@@ -40,10 +41,9 @@ export class ObrazWnetrznosci {
   constructor(ctx) {
     this.ctx = ctx;
     this.wybuch = null;
-    // kolejka wybuchów opóźnionych: okręt (id), punkt w ramie M, chwila fizyki, profil, rozmiar, oś (rama M)
-    const N = OBRAZ_WNETRZNOSCI.maksKolejki;
-    this.qN = 0; this.qId = new Int32Array(N); this.qT = new Float64Array(N); this.qP = new Float64Array(N * 3);
-    this.qProf = new Array(N).fill(''); this.qS = new Float32Array(N); this.qOs = new Uint8Array(N);
+    // kolejka wybuchów opóźnionych: OBIEKT okrętu lustra, punkt w ramie M, chwila fizyki (reset — `poResecie`)
+    this.kolejka = new KolejkaWybuchow(OBRAZ_WNETRZNOSCI.maksKolejki);
+    this._odpal = (ok, lx, ly, lz, profil, size, os) => this._wybuchM(ok, lx, ly, lz, profil, size, os);
     this._g = [0, 0]; this._v = [0, 0]; this._p = [0, 0, 0]; this._o = { x: 0, y: 0, size: 1, profile: 'capital', vx: 0, vy: 0, z: 0, axisX: 0, axisY: 0 };
     this._m = [0, 0, 0];
     this.stat = { zdarzenia: 0, rdzen: 0, smierc: 0, silnik: 0, wyrwa: 0, stanowisko: 0, wybuchy: 0, odrzucone: 0, blad: null, damageFx: false };
@@ -53,12 +53,22 @@ export class ObrazWnetrznosci {
     this._d = [0, 0];
   }
 
-  /** Pośrednik encji okrętu `ok` dla fasady zniszczeń (obiekt trwały na okręt, poza odświeżana co klatkę). */
+  /**
+   * Reset świata (F9): kolejka wybuchów precz, emitery efektów zniszczeń starych okrętów gasną (pośrednik `removed` — fasada
+   * zwalnia slot w swoim kroku). Inaczej czas fizyki od 0 i id od 1 odpalały stare wybuchy na nowych okrętach.
+   */
+  poResecie() {
+    this.kolejka.wyczysc();
+    for (const e of this.encje.values()) { e.removed = true; e.dead = true; e.ok = null; }
+    this.encje.clear();
+  }
+
+  /** Pośrednik encji okrętu `ok` (klucz — obiekt lustra) dla fasady zniszczeń (obiekt trwały, poza odświeżana co klatkę). */
   _encja(ok) {
-    let e = this.encje.get(ok.id);
+    let e = this.encje.get(ok);
     if (!e) {
       e = { pos: { x: 0, y: 0 }, x: 0, y: 0, z: 0, angle: 0, vx: 0, vy: 0, angVel: 0, removed: false, dead: false, __cloakLook: null, ok };
-      this.encje.set(ok.id, e);
+      this.encje.set(ok, e);
       this._poza(e, ok, null);
     }
     return e;
@@ -89,10 +99,8 @@ export class ObrazWnetrznosci {
   przedRenderem() {
     if (!this.encje.size) return;
     const L = this.ctx.fiz.okrety, okr = this.ctx.okr3d;
-    for (const [id, e] of this.encje) {
-      let ok = null;
-      for (let i = 0; i < L.length; i++) if (L[i].id === id && L[i] === e.ok) { ok = L[i]; break; }
-      if (!ok) { e.removed = true; e.dead = true; this.encje.delete(id); continue; }
+    for (const [ok, e] of this.encje) {
+      if (L.indexOf(ok) < 0) { e.removed = true; e.dead = true; e.ok = null; this.encje.delete(ok); continue; }
       const ob = okr?.obrazOkretu?.(ok);
       this._poza(e, ok, ob && ob.rama && ob.okret === ok ? ob.rama : null);
     }
@@ -124,10 +132,7 @@ export class ObrazWnetrznosci {
   }
 
   _kolejka(ok, t, lx, ly, lz, profil, size, os = false) {
-    if (this.qN >= OBRAZ_WNETRZNOSCI.maksKolejki) { this.stat.odrzucone++; return; }
-    const i = this.qN++;
-    this.qId[i] = ok.id; this.qT[i] = t; this.qP[i * 3] = lx; this.qP[i * 3 + 1] = ly; this.qP[i * 3 + 2] = lz;
-    this.qProf[i] = profil; this.qS[i] = size; this.qOs[i] = os ? 1 : 0;
+    if (!this.kolejka.dodaj(ok, t, lx, ly, lz, profil, size, os)) this.stat.odrzucone++;
   }
 
   /** Losowa przypięta płyta okrętu (środek w ramie M — z pozy płyty) → out; false — brak. */
@@ -153,15 +158,8 @@ export class ObrazWnetrznosci {
       for (let k = 0; k + ZD_WN <= Z.length; k += ZD_WN) this._zdarzenie(Z, k, t);
     }
     if (W) W.zdKroku = null;
-    // opóźnione wybuchy
-    let i = 0;
-    while (i < this.qN) {
-      if (this.qT[i] > t) { i++; continue; }
-      const ok = this._okret(this.qId[i]);
-      if (ok) this._wybuchM(ok, this.qP[i * 3], this.qP[i * 3 + 1], this.qP[i * 3 + 2], this.qProf[i], this.qS[i], !!this.qOs[i]);
-      const j = --this.qN;
-      if (i !== j) { this.qId[i] = this.qId[j]; this.qT[i] = this.qT[j]; for (let q = 0; q < 3; q++) this.qP[i * 3 + q] = this.qP[j * 3 + q]; this.qProf[i] = this.qProf[j]; this.qS[i] = this.qS[j]; this.qOs[i] = this.qOs[j]; }
-    }
+    // opóźnione wybuchy (okręt usunięty — wpis przepada)
+    if (this.kolejka.n) this.kolejka.odpal(t, fiz.okrety, this._odpal);
   }
 
   _okret(id) { const L = this.ctx.fiz.okrety; for (let i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
@@ -175,14 +173,7 @@ export class ObrazWnetrznosci {
       this.stat.rdzen++;
       // punkt zdarzenia (świat) → rama M lustra
       const p = ok.model.doRamy(Z[o + 2], Z[o + 3], Z[o + 4], this._m);
-      const R = C.rdzen;
-      this._wybuchM(ok, p[0], p[1], p[2], 'capital', Math.min(R.sizeMax, R.size * L));
-      this._kolejka(ok, t + R.cutPo, p[0], p[1], p[2], 'cut', R.cut * L, true);
-      const q = this._p;
-      for (let k = 0; k < R.wtorne; k++) {
-        if (!this._punktKadluba(ok, q)) break;
-        this._kolejka(ok, t + R.wtorneOd + fxRandom.next() * (R.wtorneDo - R.wtorneOd), q[0], q[1], q[2], 'escort', R.wtorneSize * L);
-      }
+      this.wybuchReaktora(ok, p[0], p[1], p[2], L, t);
     } else if (typ === TYP_WN.SMIERC) {
       this.stat.smierc++;
       const S = C.smierc;
@@ -214,6 +205,24 @@ export class ObrazWnetrznosci {
     }
   }
 
+  /**
+   * WYBUCH REAKTORA — JEDNO MIEJSCE PODMIANY OBRAZU. AGENT: użytkownik chce reaktorów wybuchających „jak w Nexus: The
+   * Jupiter Incident” — to będzie NOWY efekt od zera (osobny moduł obrazu, sesja prowadząca 12-14); dzisiejsza sekwencja na
+   * gazie gry jest przejściowa. Podmieniasz tylko ciało tej metody: wejście — okręt lustra `ok`, środek komory w jego
+   * ramie M (lx, ly, lz), długość kadłuba L [j.], chwila fizyki t (kolejka `_kolejka` — chwile względem niej). Symulacja
+   * (fala rozrywająca kadłub) jest w rdzeniu i od obrazu nie zależy.
+   */
+  wybuchReaktora(ok, lx, ly, lz, L, t) {
+    const R = OBRAZ_WNETRZNOSCI.rdzen;
+    this._wybuchM(ok, lx, ly, lz, 'capital', Math.min(R.sizeMax, R.size * L));
+    this._kolejka(ok, t + R.cutPo, lx, ly, lz, 'cut', R.cut * L, true);
+    const q = this._p;
+    for (let k = 0; k < R.wtorne; k++) {
+      if (!this._punktKadluba(ok, q)) break;
+      this._kolejka(ok, t + R.wtorneOd + fxRandom.next() * (R.wtorneDo - R.wtorneOd), q[0], q[1], q[2], 'escort', R.wtorneSize * L);
+    }
+  }
+
   /** Zdarzenie efektu zniszczeń (fasada `DamageFx`, styl „Gaz”) w punkcie rekordu, z wysokością i pionem. */
   _zniszczenie(ok, Z, o, rodzaj, opts) {
     if (!this.stat.damageFx || !OBRAZ_WNETRZNOSCI.zniszczenia) return;
@@ -226,7 +235,7 @@ export class ObrazWnetrznosci {
   stats() {
     const s = this.wybuch?.system?.stats;
     const d = DamageFx.stats || {};
-    return { ...this.stat, kolejka: this.qN, wybuchyGaz: s ? { domeny: s.domains ?? null, spawnMs: s.spawnMs ?? null } : null,
+    return { ...this.stat, kolejka: this.kolejka.n, wybuchyGaz: s ? { domeny: s.domains ?? null, spawnMs: s.spawnMs ?? null } : null,
       zniszczenia: { upusty: d.vents ?? 0, silniki: d.engines ?? 0, stanowiska: d.hardpoints ?? 0, rakiety: d.rockets ?? 0, porcje: d.spawned ?? 0, odrzucone: d.dropped ?? 0 } };
   }
 }

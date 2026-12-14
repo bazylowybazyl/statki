@@ -74,7 +74,7 @@ const _carrier = createCarrier();
 function createVent() {
   return {
     active: false, entity: null,
-    lx: 0, ly: 0, lnx: 1, lny: 0, lz: 0, dz: 0,
+    lx: 0, ly: 0, lnx: 1, lny: 0, lz: 0, dz: 0, zWys: false,
     x: 0, y: 0, nx: 1, ny: 0,
     age: 0, radius: BREACH_REF_RADIUS, scale: 1, seed: 0, fire: 0, distAcc: 0, pressure: 0, style: DAMAGE_STYLE.GAZ,
     prof: createVentProfile()
@@ -84,7 +84,7 @@ function createVent() {
 function createEngine() {
   return {
     active: false, entity: null,
-    lx: 0, ly: 0, lnx: 1, lny: 0, lz: 0, dz: 0,
+    lx: 0, ly: 0, lnx: 1, lny: 0, lz: 0, dz: 0, zWys: false,
     x: 0, y: 0, nx: 1, ny: 0,
     age: 0, radius: ENGINE_REF_RADIUS, scale: 1, seed: 0, power: 0,
     leak: 4, dur: 12,
@@ -105,7 +105,7 @@ function createHardpoint() {
   for (let i = 0; i < HP_ROCKET_CAP; i++) rockets.push(createRocket());
   return {
     active: false, entity: null,
-    lx: 0, ly: 0, lnx: 1, lny: 0, lz: 0, dz: 0,
+    lx: 0, ly: 0, lnx: 1, lny: 0, lz: 0, dz: 0, zWys: false,
     x: 0, y: 0, nx: 1, ny: 0, cvx: 0, cvy: 0, cz: 0,
     age: 0, radius: HP_REF_RADIUS, scale: 1, seed: 0, kind: HP_KIND.KINETIC, power: 0,
     cook: 3, dur: 10,
@@ -122,7 +122,8 @@ function createHardpoint() {
  * (kierunek paczek). Bez opcji 0 — płaszczyzna gry, dema bit w bit.
  */
 function pion(slot, opts) {
-  slot.lz = Number.isFinite(opts?.lz) ? opts.lz : 0;
+  slot.zWys = Number.isFinite(opts?.lz);     // zdarzenie z wysokością (gra 3D) — rakiety stanowiska lecą na niej
+  slot.lz = slot.zWys ? opts.lz : 0;
   slot.dz = Number.isFinite(opts?.dz) ? opts.dz : 0;
 }
 function nosnik(c, slot) { c.z += slot.lz; return c; }
@@ -473,7 +474,7 @@ export const DamageFx = {
       if (r.age >= r.life) {
         r.active = false;
         if (r.pop && this._inView(r.x, r.y)) {
-          ActiveCarrier.z = h.cz;
+          ActiveCarrier.z = h.zWys ? h.cz : 0;
           try { if (h.style === DAMAGE_STYLE.IMPULS) rocketPulsePop(this.ctx, r, h.scale); else rocketPop(this.ctx, r, h.scale); } finally { ActiveCarrier.z = 0; }
         }
         continue;
@@ -488,7 +489,7 @@ export const DamageFx = {
       r.y += r.vy * dt;
       flying++;
       if (dt > 0 && this._inView(r.x, r.y)) {
-        ActiveCarrier.z = h.cz;    // gra 3D: rakieta leci na wysokości stanowiska (vx / vy nośnika — 0: leci sama)
+        ActiveCarrier.z = h.zWys ? h.cz : 0;    // gra 3D: rakieta leci na wysokości stanowiska (demo — płaszczyzna, jak dawniej)
         try { if (h.style === DAMAGE_STYLE.IMPULS) rocketPulseStep(this.ctx, r, h.scale, dt); else rocketStep(this.ctx, r, h.scale, dt); } finally { ActiveCarrier.z = 0; }
       }
     }

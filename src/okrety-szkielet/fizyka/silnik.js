@@ -424,6 +424,34 @@ export class ModelSilnik {
     return razem;
   }
 
+  /**
+   * Zerwanie belek z MASKI (`maska[e]` = 1 — belka szkieletu e do zerwania) — jak `zerwijBelki`, bez alokacji (impulsy
+   * wnętrzności okrętu w kroku: urwane stanowisko, fala wybuchu reaktora). Zwraca liczbę zerwanych.
+   */
+  zerwijBelkiMaska(maska) {
+    let razem = 0;
+    const B = this.bodies;
+    for (let i = 0; i < B.length; i++) {
+      const b = B[i];
+      if (b.dead) continue;
+      const e = b.beamStore, idxs = this._mapaBelekCiala(b).idxs;
+      let broke = 0;
+      for (let q = 0; q < e.count; q++) {
+        const k = idxs[q];
+        if (e.broken[q] || k < 0 || !maska[k]) continue;
+        e.broken[q] = 1; broke++;
+        activateNode(b, e.a[q]); activateNode(b, e.b[q]);
+      }
+      if (!broke) continue;
+      b.liveBeams = Math.max(0, (b.liveBeams || 0) - broke);
+      b.structureDirty = true; b.meshDirty = true; b._hashTick = -1;
+      D.wake(b, D.config.wakeHoldFrames);
+      if (!b.noSplit && !D.splitQueue.includes(b)) D.splitQueue.push(b);
+      razem += broke;
+    }
+    return razem;
+  }
+
   czesci() { return this.bodies.filter((b) => !b.dead && b.activeNodes > 0); }
   /** Węzły w obszarze aktywnym wszystkich ciał (miara pracy solvera). */
   aktywne() { let s = 0; for (const b of this.bodies) if (!b.dead) s += activeRegion(b).list.length; return s; }

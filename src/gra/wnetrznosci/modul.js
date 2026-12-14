@@ -7,7 +7,7 @@
 // Hak narzędzi `window.__gra.wnetrznosci`: stan(), rdzen(id), silniki(id), ustaw(wl), stats().
 // ============================================================
 import { ObrazWnetrznosci, OBRAZ_WNETRZNOSCI } from './obraz.js';
-import { wnetrznosciModelu, rodzajStanowiska } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js';
+import { wnetrznosciModelu, rodzajStanowiska, WNETRZNOSCI } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
 
@@ -39,8 +39,9 @@ export const modulWnetrznosci = {
     const R = ctx.przelaczniki;
     try { zastosuj(R && typeof R.dodaj === 'function' ? (R.ma?.(PRZELACZNIK_WNETRZNOSCI.id) ? R.wartosc(PRZELACZNIK_WNETRZNOSCI.id) : R.dodaj({ ...PRZELACZNIK_WNETRZNOSCI, przyZmianie: zastosuj })) : 'wl'); }
     catch (e) { ctx.zglos?.(`wnętrzności: przełącznik — ${e?.stack || e}`); zastosuj('wl'); }
-    ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') ctx.F.wnetrznosci?.(S.wl); });
     S.obraz = new ObrazWnetrznosci(ctx);
+    // reset (F9): stan przełącznika do rdzenia, kolejka wybuchów i emitery zniszczeń starych okrętów precz
+    ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { ctx.F.wnetrznosci?.(S.wl); S.obraz?.poResecie(); } });
     S.obraz.start();
   },
 
@@ -50,13 +51,14 @@ export const modulWnetrznosci = {
 
   liniaHud(ctx) {
     const g = ctx.fiz?.gracz;
-    if (!g || !S.wl) return '';
+    if (!g) return '';
+    // gracz zniszczony — komunikat zawsze (także po wyłączeniu przełącznika: wrak zostaje wrakiem do F9)
     if (g.zniszczony) return `${(g.d.nazwa || 'okręt').toUpperCase()} ZNISZCZONY (${g.wrakPowod || 'wrak'}) — F9: okręty od nowa`;
     const s = g.wnStan;
-    if (!s) return '';
+    if (!s || !S.wl) return '';
     const cz = [];
     if (s.rdzen < 0.999) cz.push(`rdzeń ${Math.round(s.rdzen * 100)}%`);
-    if (s.silniki > 0 && s.silnikiZywe < s.silniki) cz.push(`silniki ${s.silnikiZywe}/${s.silniki} (ciąg ${Math.round(s.ciag * 100)}%)`);
+    if (s.silniki > 0 && s.silnikiZywe < s.silniki) cz.push(`silniki ${s.silnikiZywe}/${s.silniki} (ciąg ${Math.round(s.ciag * 100)}%${s.ciag < WNETRZNOSCI.progNapedu ? ' — bez skoku i hipercruise\'u' : ''})`);
     return cz.join(' · ');
   },
 
@@ -85,6 +87,8 @@ export const modulWnetrznosci = {
         if (!ok) return null;
         return wiezeModelu(ok.d).map((w, i) => ({ i, bron: w.bron, lokalny: [...w.p], gora: w.gora, rodzaj: rodzajStanowiska(bronOkretu(w.bron)), zyje: ok.walka ? !!ok.walka.zyje[i] : true }));
       },
+      /** Narzędzia: rdzeń okrętu `id` w zero (worker) — śmierć od rdzenia w najbliższym kroku. → Promise bool. */
+      zniszczRdzen: (id) => ctx.F.zdalna.rozkaz('zniszczRdzen', id),
       ustaw: (wl) => { const v = wl ? 'wl' : 'wyl'; if (ctx.przelaczniki?.ma?.('wnetrznosci')) ctx.przelaczniki.ustaw('wnetrznosci', v); else { S.wl = !!wl; ctx.F.wnetrznosci?.(S.wl); } return S.wl; },
       wl: () => S.wl,
       /** A/B kosztu obrazu (narzędzia): { wybuchy, zniszczenia } — wybuchy na gazie / efekty zniszczeń z dema wł. / wył. */

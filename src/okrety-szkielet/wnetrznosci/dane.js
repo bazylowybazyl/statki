@@ -95,7 +95,10 @@ export function wnetrznosciModelu(d, sz, P0) {
     sil.x[i] = M.srodek[o * 3]; sil.y[i] = M.srodek[o * 3 + 1]; sil.z[i] = M.srodek[o * 3 + 2];
     sil.r[i] = Math.max(4, 0.3 * M.rozmiar[o]);
   }
-  w = Object.freeze({ rdzen, komora: Int32Array.from(kom), silniki: sil });
+  // środek belek komory w spoczynku (P0) — komora w biegu jedzie z przesunięciem bieżącego środka belek (`_srodekKomory`)
+  const sb = [0, 0, 0];
+  for (const e of kom) { const a = sz.a[e] * 3, b = sz.b[e] * 3; for (let q = 0; q < 3; q++) sb[q] += (P0[a + q] + P0[b + q]) * 0.5 / kom.length; }
+  w = Object.freeze({ rdzen, komora: Int32Array.from(kom), srodekBelek: Object.freeze(sb), silniki: sil });
   _pam.set(sz, w);
   return w;
 }
