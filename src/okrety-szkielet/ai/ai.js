@@ -110,7 +110,7 @@ export class AiSceny {
       // taran (styk okręt ↔ okręt, nie trafienie pociskiem): tłumik bezwładności kukły zamiast pilota (opór okrętu)
       if (sc.trybStabilizatorow === 'mocne' && sc.czas - (ok.ostatniStykOkretu ?? -1e9) < this.K.STABILIZATOR.oknoMocnych) continue;
       const a = performance.now();
-      krokPilota(ok, A, DT, this.K, sc.zStartu);
+      krokPilota(ok, A, DT, this.K, sc.zStartu, sc.wnetrznosci);
       A.steruje = true;
       tP += performance.now() - a;
     }

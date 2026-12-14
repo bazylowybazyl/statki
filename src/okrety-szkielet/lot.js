@@ -75,6 +75,9 @@ export function utworzLot({ x = 0, y = 0, z = PION.startZ, kurs = Math.PI / 2 } 
     dopalacz: false,
     hamulec: false,
     ciagGlowny: 0,          // ciąg główny w tym kroku (0 / 1)
+    // wnętrzności (`wnetrznosci/`): udział ciągu żywych silników, moment z niesymetrii [rad/s² na j/s² ciągu], mnożnik
+    // zdolności obrotu, sufit momentu (× przyspieszenie obrotu tabeli) — domyślnie pełny ciąg (jak przed wnętrznościami)
+    ciag: 1, momentCiagu: 0, znosCiagu: 0, obrotK: 1, momentMaks: 0.8, _alfaCiagu: 0,
     struga: STRUGA_LOTU.jalowy,
     przechyl: 0, pochyl: 0, // poza obrazu [rad]
     predkosc: 0,            // prędkość pozioma [j/s]
@@ -113,12 +116,20 @@ export function krokLotu(s, w, dt = KROK_LOTU) {
   let ax = 0, ay = 0;
   if (glowny > 0) {
     const kontra = 1 + KONTRA.maks * clamp(-vFwd / KONTRA.skala, 0, 1);
-    const a = SHIP_PHYSICS.SPEED * s.naped.mainForceScale * (s.dopalacz ? SHIP_PHYSICS.BOOST_MULT : 1) * kontra * glowny;
+    const a = SHIP_PHYSICS.SPEED * s.naped.mainForceScale * (s.dopalacz ? SHIP_PHYSICS.BOOST_MULT : 1) * kontra * glowny * s.ciag;
     ax += cos * a; ay += sin * a;
+    // ciąg niesymetryczny (zniszczone silniki po jednej burcie): linia ciągu poza środkiem masy — ZNOS w bok (składowa
+    // ciągu w stronę martwych dysz) i moment (niżej, po sterach: skręt w stronę martwych łatwiejszy, w stronę żywych trudniejszy)
+    if (s.znosCiagu !== 0) { const l = -a * s.znosCiagu; ax += -sin * l; ay += cos * l; }
+    if (s.momentCiagu !== 0) {
+      const amax = s.momentMaks * sp.turnAccel * DEG;   // momentMaks ≤ 0,9 · obrotK — stery (obrotK) zawsze przeważają
+      const al = -a * s.momentCiagu;     // żywe po lewej (+Y) burcie, ciąg +X → moment w prawo (−Z)
+      s._alfaCiagu = al > amax ? amax : al < -amax ? -amax : al;
+    }
   }
   // — wsteczny po zatrzymaniu: tabelowy ciąg, prędkość wstecz do `reverseSpeedFrac` limitu (jak okręty z tabeli)
   if (retro > 0 && s.wsteczny && -vFwd < sp.maxSpeed * (sp.reverseSpeedFrac || 0.4)) {
-    ax -= cos * sp.reverseAccel * retro; ay -= sin * sp.reverseAccel * retro;
+    ax -= cos * sp.reverseAccel * retro * s.ciag; ay -= sin * sp.reverseAccel * retro * s.ciag;   // wsteczny × udział silników
   }
   // — ciąg boczny Q / E (+ — lewa burta: (−sin, cos))
   const bok = (w.bokL ? 1 : 0) - (w.bokP ? 1 : 0);
@@ -134,7 +145,7 @@ export function krokLotu(s, w, dt = KROK_LOTU) {
   if (s.hamulec && !s.wsteczny) {
     const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
     if (v > 1e-4) {
-      const d = Math.min(v, s.naped.brakeAccel * dt);
+      const d = Math.min(v, s.naped.brakeAccel * s.ciag * dt);   // hamulec × udział silników (wnętrzności)
       s.vx -= (s.vx / v) * d; s.vy -= (s.vy / v) * d;
     }
   }
@@ -146,9 +157,10 @@ export function krokLotu(s, w, dt = KROK_LOTU) {
 
   // — obrót: tabelowe przyspieszenie i limit; puszczony ster — hamowanie (gra: brakeTurnAccel / 1,5 = turnAccel)
   const ster = (w.lewo ? 1 : 0) - (w.prawo ? 1 : 0);
-  const wmax = sp.turnRate * DEG;
-  if (ster !== 0) s.omega = clamp(s.omega + ster * sp.turnAccel * DEG * dt, -wmax, wmax);
-  else s.omega = zbliz(s.omega, 0, (s.naped.brakeTurnAccel / 1.5) * dt);
+  const wmax = sp.turnRate * DEG, ok = s.obrotK;
+  if (ster !== 0) s.omega = clamp(s.omega + ster * sp.turnAccel * ok * DEG * dt, -wmax, wmax);
+  else s.omega = zbliz(s.omega, 0, (s.naped.brakeTurnAccel / 1.5) * ok * dt);
+  if (s._alfaCiagu !== 0) { s.omega = clamp(s.omega + s._alfaCiagu * dt, -wmax, wmax); s._alfaCiagu = 0; }
   s.kurs = zawin(s.kurs + s.omega * dt);
 
   // — pion (demo): dysze pionowe, utrzymanie wysokości, granice

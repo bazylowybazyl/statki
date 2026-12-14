@@ -41,6 +41,9 @@ export class ObrazWalki {
     this.lista = [];
     this.wolne = [];
     this._g2 = [0, 0]; this._v2 = [0, 0]; this._n2 = [0, 0];
+    // ostatni obsłużony pakiet zdarzeń (`walka.zd` — nowy obiekt na każdy pakiet migawki): każdy pakiet raz, bez
+    // zerowania `walka.zd` — inne moduły (obraz tarcz) czytają te same zdarzenia niezależnie od kolejności w `MODULY_GRY`
+    this._ostZd = null;
     this._iskra = { traf: true, okret: null, swiat: [0, 0, 0], nSw: [0, 0, 0] };
     this._martwe = (b, s) => { if (b.__zyje) { b.__zyje = false; return; } this.pociski.delete(s); b.life = 0; this.wolne.push(b); };
     this._obrazOkretu = (ok) => this.ctx.okr3d.obrazOkretu(ok);
@@ -82,8 +85,9 @@ export class ObrazWalki {
   /** Po każdym kroku fizyki: zdarzenia kroku (strzały → błysk, trafienia → wybuch i iskry). */
   poKroku() {
     const W = this.ctx.fiz.walka, zd = W?.zd;
-    if (!zd) return;
-    if (!WeaponFx.available) { W.zd = null; return; }
+    if (!zd || zd === this._ostZd) return;
+    this._ostZd = zd;
+    if (!WeaponFx.available) return;
     const g = this._g2;
     const S = zd.strzaly;
     for (let k = 0; k < zd.nStrzalow; k++) {
@@ -126,7 +130,6 @@ export class ObrazWalki {
       this.stat.trafienia++;
       this.trafWg.set(T[o + 10], (this.trafWg.get(T[o + 10]) || 0) + 1);
     }
-    W.zd = null;
   }
 
   /** Przed renderem: wieże (rama obrazu tej klatki), pociski do WeaponFx na chwilę obrazu. */

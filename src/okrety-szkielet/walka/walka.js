@@ -65,6 +65,15 @@ export const ZD_TRAF = 14;      // punkt 3, normalna 3, prędkość celu 3, bro�
 export const ZD_TARCZA = 16;
 /** Klasa trafienia tarczy na indeks broni (`shieldImpactClass` karty — „special” tylko ciężki wolny strzał). */
 const KLASA_BRONI = Object.freeze(ID_BRONI.map((id) => KLASA_TARCZY[shieldImpactClass(id)] ?? KLASA_TARCZY.main));
+/**
+ * Klasa trafienia tarczy broni TESTOWEJ sceny (`BRONIE` dema: `strzelSwiat`, F7) — z karty broni, którą udaje (ta sama
+ * reguła `shieldImpactClass` co wieże): lekka = Tempest Mk II, ciężka = Yamato L Atlasa, rakieta = Cruise Missile Rack.
+ */
+export const KLASA_BRONI_TESTOWEJ = Object.freeze({
+  lekka: KLASA_TARCZY[shieldImpactClass('railgun_mk2')] ?? KLASA_TARCZY.main,
+  ciezka: KLASA_TARCZY[shieldImpactClass('special_yamato_l')] ?? KLASA_TARCZY.main,
+  rakieta: KLASA_TARCZY[shieldImpactClass('missile_rack')] ?? KLASA_TARCZY.main
+});
 
 const TWO_PI = Math.PI * 2;
 
@@ -216,13 +225,27 @@ export class Walka {
     if (!ok.walka) { ok.walka = new WiezeOkretu(ok); ok.walka.zapiszRame(); }
     return ok.walka;
   }
-  /** Tarcza okrętu (leniwie; null — model bez tarczy). Ta sama klasa w workerze i w lustrze (migawka pisze jej pola). */
+  /**
+   * Tarcza okrętu (null — model bez tarczy albo tarcze sceny nigdy niewłączone). Powstaje leniwie DOPIERO przy włączonych
+   * tarczach sceny (`sc.tarczeWl`) — rdzeń bez rozkazu `tarcze` (demo szkieletu, testy, narzędzia) nie buduje pól ani
+   * kształtów; raz zbudowana zostaje (wyłączenie przełącznika gasi pole, HP się odbudowuje). Ta sama klasa w workerze
+   * i w lustrze (migawka pisze jej pola).
+   */
   tarczaOkretu(ok) {
+    const T = ok.tarcza;
+    if (T !== undefined) return T;
+    return this.sc.tarczeWl ? this.utworzTarcze(ok) : null;
+  }
+  /** Tarcza okrętu bez pytania o przełącznik sceny (lustro: worker ją już ma — migawka niesie jej stan). */
+  utworzTarcze(ok) {
     if (ok.tarcza === undefined) { const def = tarczaModelu(ok.d.klucz); ok.tarcza = def ? new TarczaOkretu(ok, def) : null; }
     return ok.tarcza;
   }
+  /** Zdarzenia kroku od nowa: na początku kroku i w workerze PRZED rozkazem z wynikiem (wynik niesie tylko zdarzenia
+   *  rozkazu — inaczej zdarzenia ostatniego kroku szły do strony drugi raz). */
+  zerujZdarzenia() { this.nStrzalow = 0; this.nTrafien = 0; this.nTarcz = 0; }
   /** Pole okrętu istnieje: przełącznik sceny i okręt działa (wrak — bez tarczy; gracz zawsze). */
-  _poleIstnieje(ok) { return !!this.sc.tarczeWl && (ok === this.sc.gracz || ok.dzialajacy); }
+  _poleIstnieje(ok) { return !!this.sc.tarczeWl && (ok === this.sc.gracz ? !ok.zniszczony : ok.dzialajacy); }   // gracz zniszczony (wnętrzności) — bez pola
   /** Lot broni po nastawach (pamięć id → lot; bez alokacji w kroku). */
   lot(B) {
     let l = this._loty.get(B.id);
@@ -294,7 +317,7 @@ export class Walka {
     if (!ok) return 0;
     const W = this.wiezeOkretu(ok);
     W.salwaNr++; W.salwaCele = 0; W.salwaWyrz = 0;
-    if (ok === this.sc.gracz ? blokadaNapedu(this.sc.naped) : !ok.dzialajacy) { W.salwaCele = -1; return 0; }
+    if (ok === this.sc.gracz ? (blokadaNapedu(this.sc.naped) || ok.zniszczony) : !ok.dzialajacy) { W.salwaCele = -1; return 0; }
     let zas = 0;
     for (let i = 0; i < W.n; i++) if (W.def[i].grupa === GRUPY.RAKIETY && W.zyje[i]) { const z = this.lot(W.bron[i]).zasieg; if (z > zas) zas = z; }
     if (!(zas > 0)) { W.salwaCele = -2; return 0; }
@@ -328,7 +351,7 @@ export class Walka {
   krok() {
     const t0 = performance.now();
     this.krokId++;
-    this.nStrzalow = 0; this.nTrafien = 0; this.nTarcz = 0;
+    this.zerujZdarzenia();
     // gracz-duch (skok, rampa, hipercruise — warp niewrażliwy): pociski przez niego przechodzą (krok 5 — AI go nie trafia)
     const nap = this.sc.naped;
     this._duch = nap && nap.wyj && nap.wyj.duch ? this.sc.gracz : null;
@@ -442,11 +465,11 @@ export class Walka {
       if (len < 1e-6) continue;
       // POLE przed kadłubem: wejście odcinka (początek wewnątrz — nie), poza dziurą przebicia; kadłub tego okrętu pomijany
       if (pole) {
-        const tt = performance.now();
-        this.licz.testyTarcz++;
+        // czas testu pola: PRÓBKA co 16. test (× 16) — dwa odczyty zegara na każdy test kosztowały tyle co sam test
+        const probka = (this.licz.testyTarcz++ & 15) === 0, tt = probka ? performance.now() : 0;
         _seg[0] = _q0[0]; _seg[1] = _q0[1]; _seg[2] = _q0[2]; _seg[3] = _q1[0]; _seg[4] = _q1[1]; _seg[5] = _q1[2];
         const wchodzi = wejscieOdcinkaT(T.K, _seg), u = _seg[6];
-        this.licz.msTarcze += performance.now() - tt;
+        if (probka) this.licz.msTarcze += (performance.now() - tt) * 16;
         if (wchodzi) {
           const hx = _q0[0] + ddx * u, hy = _q0[1] + ddy * u, hz = _q0[2] + ddz * u;
           if (!T.dziuraW(hx, hy, hz)) {
@@ -561,19 +584,19 @@ export class Walka {
     // gracz w skoku, w ładowaniu skoku albo w hipercruise'ie (napęd kroku 2): wieże celują, ale spust jest ignorowany
     // (decyzja sesji prowadzącej 12-14); pociski już wystrzelone lecą dalej
     // okręt NPC, który przestał działać (wrak), nie strzela (krok 5); wieże celują dalej (obraz)
-    const blokada = ok === this.sc.gracz ? blokadaNapedu(this.sc.naped) : !ok.dzialajacy;
+    const blokada = ok === this.sc.gracz ? (blokadaNapedu(this.sc.naped) || ok.zniszczony) : !ok.dzialajacy;   // gracz zniszczony (wnętrzności) — milczy
     const b0 = ok.model.bodies[0], vb = b0.vel, wb = b0.angVel;
     let celOk = null;
     if (W.cel.tryb === 2) celOk = this.okretId(W.cel.celId);
     for (let i = 0; i < W.n; i++) {
       const w = W.def[i], B = W.bron[i];
-      if (W.zyje[i]) { if (!this._zyje(ok, w)) { W.zyje[i] = 0; W.salwa[i] = 0; W.rakC[i] = -1; W.celA[i] = -1; } }
+      if (W.zyje[i]) { if (!this._zyje(ok, w)) { W.zyje[i] = 0; W.salwa[i] = 0; W.rakC[i] = -1; W.celA[i] = -1; this.sc.wnetrznosci?.stanowisko(ok, w, B); } }   // wnętrzności: urwane stanowisko
       if (!W.zyje[i]) continue;
       if (W.przel[i] > 0) W.przel[i] = Math.max(0, W.przel[i] - DT);
       if (W.salwaT[i] > 0) W.salwaT[i] = Math.max(0, W.salwaT[i] - DT);
       ramaWiezy(ok, w, _P, _M);
       // salwa rakiet w toku — wychodzi niezależnie od spustu
-      if (W.salwa[i] > 0) { if (W.salwaT[i] <= 0) this._rakieta(ok, W, i, B, celOk, maCel); continue; }
+      if (W.salwa[i] > 0) { if (ok.zniszczony) { W.salwa[i] = 0; continue; } if (W.salwaT[i] <= 0) this._rakieta(ok, W, i, B, celOk, maCel); continue; }   // zniszczony (wnętrzności) — salwa urwana
       // cel wieży: grupa na AUTOMACIE — własny cel wieży (`automat.js`; bez celu celuje w cel okrętu, nie strzela), inaczej
       // cel okrętu (kursor gracza, mózg NPC) i spust grupy
       const auto = W.auto[w.grupa] === 1 && B.rodzaj !== RODZAJ.RAKIETA;

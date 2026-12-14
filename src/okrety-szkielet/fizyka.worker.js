@@ -56,6 +56,10 @@ const ROZKAZY = {
   naped: (nazwa, ...a) => (sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null),
   // AGENT (krok 5 — AI): rozkazy AI okrętów (`ai/ai.js`: wlacz, wszystkie, kukly, ustawienia, strona)
   ai: (nazwa, ...a) => sc.ai.rozkaz(nazwa, ...a),
+  // wnętrzności okrętów wł. / wył. (`wnetrznosci/`: rdzeń, silniki, śmierć) — przełącznik w grze; przeżywa reset
+  wnetrznosci: (wl) => sc.wnetrznosci.ustaw(wl),
+  // narzędzia (sceny `wn*` gra-zrzuty): rdzeń okrętu `id` w zero — śmierć od rdzenia w najbliższym kroku
+  zniszczRdzen: (id) => { const ok = sc.okrety.find((o) => o.id === id); if (!ok || !sc.wnetrznosci.wl) return false; sc.wnetrznosci.stan(ok).hp = 0; return true; },
   strzelM: (bron, ox, oy, oz, dx, dy, dz, idx) => wynikStrzalu(sc.strzelM(bron, ox, oy, oz, dx, dy, dz, idx >= 0 ? sc.okrety[idx] : null))
 };
 
@@ -83,6 +87,9 @@ self.onmessage = (ev) => {
       self.postMessage({ typ: 'stan', id: m.id, wymus: !!m.wymus, kroki, paczka }, transfer);
     } else if (m.typ === 'rozkaz') {
       const f = ROZKAZY[m.nazwa];
+      // zdarzenia walki od nowa: pakiet wyniku niesie tylko zdarzenia TEGO rozkazu (strzał testowy, pole), nie powtórkę
+      // zdarzeń ostatniego kroku — strona dostałaby je drugi raz (iskry, trafienia pola, efekty broni)
+      if (sc.walka) sc.walka.zerujZdarzenia();
       const wynik = f ? f(...(m.args || [])) : null;
       // stan po rozkazie (ramy i ciała — taran przestawia okręt; reszta zbiorczo, po resecie w całości)
       const krok = zbierzKrok(sc, 0);

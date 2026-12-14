@@ -47,7 +47,7 @@ export const TARCZE = Object.freeze({
  * Tarcze okrętów — liczby z dawnych tabel (sprawdza `tests/tarczeRdzen.test.mjs`):
  * Atlas — encja gracza starej gry (`src/game/shipEntity.js`: 18 000 HP, 150 HP/s po 2,5 s) i twardość z katalogu
  * kadłubów (`src/data/playerHullCatalog.js`: 2,5); Bellator i Iron Skull — pancernik TN / piracki
- * (`CAPITAL_SHIP_TEMPLATES` w `src/data/ships.js`: 7 200 HP, 320 HP/s po 5,2 s); frachtowiec — statki ruchu v2 tarcz nie
+ * (`SUPPORT_SHIP_TEMPLATES.battleship` / `.pirate_battleship` w `src/data/ships.js`: 7 200 HP, 320 HP/s po 5,2 s); frachtowiec — statki ruchu v2 tarcz nie
  * miały (null — bez tarczy).
  */
 export const TARCZE_MODELI = Object.freeze({

@@ -183,7 +183,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `scena-wojna` | Scena „Wojna”: floty z warpa, bitwa w głębi (tłum nad i pod płaszczyzną, planeta w głębi), bohaterowie, ujęcia kamery |
 | `fregata-zwiadu` | Fregata zwiadu w ładowni Atlasa |
 | `silniki` | Silniki MAIN / WARP / SIDE, zapłon i gaszenie; marki silników frakcji — sześć dysz i strug w trybach normalny, boost, hipercruise, warp (demo, niewpięte) |
-| `zniszczenia-kadluba` | Efekty zniszczeń kadłuba (demo, niewpięte): rozszczelnienie z upustem powietrza, utrata kontencji silnika (plazma) i urwany hardpoint (naboje, ogniwa, rakiety) w dwóch stylach obrazu — „Gaz” (pula „gaz w próżni”) i „Impuls” (błysk, refrakcja, iskry, łuki) (`src/3d/damageFx/`); zasady wyglądu, droga wpięcia w grę |
+| `zniszczenia-kadluba` | Efekty zniszczeń kadłuba: rozszczelnienie, kontencja silnika, urwany hardpoint w stylach „Gaz” i „Impuls” (`src/3d/damageFx/`); „wnętrzności” okrętu w nowej grze — rdzeń reaktora, silniki, śmierć z wybuchem i dymem (`src/okrety-szkielet/wnetrznosci/`, `src/gra/wnetrznosci/`) |
 | `drony-naprawcze` | Rój dronów naprawczych (R) |
 | `roj-przeladunkowy` | Rój dronów przeładunkowych (demo) |
 | `autostrada` | Autostrada wokół Ziemi (demo, niewpięte): sieć węzłów, ruch IDM i sygnalizacja K-7, Atlas na czerwonym, style wyglądu pasów, ślady z historii pozycji, układ „rama” pod stocznię K-7 (geometria pasów przez `geo`) |
@@ -200,7 +200,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `kontakt-czujnikow` | Czujniki w grze: CZUJKA na PPM (struna w stronę myszki — statki i budowle, błona 360° — ciała niebieskie), GRANICE WYKRYCIA (tafla: szara — ich kontakt, czerwona — ich wzrok, obustronnie) i KONTAKTY (obłok szarych X-ów); widok `src/ui/czujkaView.js`, obraz `src/3d/czujniki/` na warstwie nakładki; demo propozycji |
 | `radar-cic` | Radar taktyczny kokpitu, skan X, mapa CIC |
 | `zasieg-czujnikow` | Zasięg czujników (radarów) jak w Starsectorze: czujniki × sygnatura × osłona, KONTAKT / IDENTYFIKACJA, suma stref radarów, obraz czujników z gry, prototyp `?radarZasiegi` (ocena obustronna: wachlarz / struna / błona, warstwa ZASIĘGI w CIC, scena), demo 2D propozycji |
-| `kamera` | Kamera: zoom, rig, reżyser kadru, wstrząsy, kop warpa |
+| `kamera` | Kamera: zoom, rig, reżyser kadru, wstrząsy, kop warpa; kadr bitwy nowej gry |
 | `pyl-kosmiczny` | Pył kosmiczny: w nowej grze drobiny stojące w świecie 3D (wrażenie prędkości przy nieruchomym niebie, przełącznik w grze), pył starej gry (warstwy paralaksy) |
 | `menu` | Menu główne i jego tło 3D |
 | `opcje-grafiki` | Opcje grafiki: presety, dobór automatyczny, rozdzielczość dynamiczna, VSync, limit klatek |

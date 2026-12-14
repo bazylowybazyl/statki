@@ -48,7 +48,9 @@ paths:
   i dół kolumn mapy, burty w pionie), domknięta i wygładzona. Odstęp = 0,06 × połowa największego wymiaru + 12, w 24…54 j.
   JEDNA tablica dla rdzenia (test trafień) i obrazu (płytki) — jak dawna krzywa r(θ). Każdy punkt kadłuba z mapy leży
   w polu (test).
-- RDZEŃ (`tarcza.js`, `TarczaOkretu` na `ok.tarcza`, leniwie w `Walka.tarczaOkretu`; ta sama klasa w lustrze):
+- RDZEŃ (`tarcza.js`, `TarczaOkretu` na `ok.tarcza`, leniwie w `Walka.tarczaOkretu` — DOPIERO przy włączonych tarczach
+  sceny, potem zostaje; bez rozkazu `tarcze` rdzeń nie buduje tarcz ani kształtów, także przy rozkazach automatu i AI;
+  lustro tworzy ją z migawki — `utworzTarcze`, gdy worker ją ma; ta sama klasa w lustrze):
   stany WYŁ / ROZRUCH / AKTYWNA / PĘKANIE / GASZENIE, HP i odbudowa po przerwie, próg ponownego rozruchu 20% HP,
   blokowanie od postępu 0,2 — liczby `shieldSystem.js`. Krok tarcz na początku `Walka.krok` (przed lotem pocisków).
   Pole istnieje: przełącznik sceny `sc.tarczeWl` (rozkaz `tarcze(wl)`, przeżywa reset; RDZEŃ DOMYŚLNIE BEZ PÓL — testy,
@@ -57,18 +59,23 @@ paths:
   kadłubów; Bellator i Iron Skull 7 200, 320 HP/s po 5,2 s — szablon pancernika; frachtowiec — bez tarczy, statki ruchu
   tarcz nie miały). Test pilnuje zgodności z dawnymi tabelami.
 - TRAFIENIE (`walka.js`, `_zderzenie`): odcinek kroku pocisku w RAMIE M okrętu (ten sam ruch względny co kadłub) najpierw
-  w pole — `wejscieOdcinkaT` (marsz po cięciwie kuli-obwiedni i bisekcja, bez alokacji: odcinek i wynik w tablicy
-  typowanej — V8 pakuje liczby przekazywane do funkcji). POCZĄTEK ODCINKA WEWNĄTRZ POLA = brak wejścia (pocisk z własnego
+  w pole — `wejscieOdcinkaT` (marsz po cięciwie kuli-obwiedni w krokach ≤ 0,4 × odstęp DŁUGOŚCI ŚWIATA — krok liczony
+  w przestrzeni ścieśnionej rósł wzdłuż długiej osi i odcinek po skosie przeskakiwał cienki fragment pola — i bisekcja,
+  bez alokacji: odcinek i wynik w tablicy typowanej — V8 pakuje liczby przekazywane do funkcji; czas testów pola
+  `licz.msTarcze` z próbki co 16. testu). POCZĄTEK ODCINKA WEWNĄTRZ POLA = brak wejścia (pocisk z własnego
   pola, po przelocie przez dziurę, wróg w polu — trafia kadłub). Wejście poza dziurą: pocisk / rakieta / wiązka ginie na
   polu (koniec wiązki = punkt pola), HP − min(HP, obrażenia), zegar odbudowy od nowa, energia do przebicia, zdarzenie
   `ZD_TARCZA` (punkt i normalna ramy M, obrażenia, klasa `shieldImpactClass`, punkt świata, HP po); kadłub tego okrętu
-  się nie liczy. Strzał testowy sceny (`strzelSwiat`, F7) — to samo (`promienWPola`). Nowa ścieżka ostrzału → przez
+  się nie liczy. Strzał testowy sceny (`strzelSwiat`, F7) — to samo (`promienWPola`, klasa z karty broni, którą udaje —
+  `KLASA_BRONI_TESTOWEJ`). Nowa ścieżka ostrzału → przez
   `_zderzenie` / `promienWPola` (inaczej pole jej nie zatrzyma).
 - PRZEBICIE NA CPU (w starej grze mapa dziur wracała z GPU — obraz nie może zmieniać wyniku gry): biny kształtu = siatka
   nagrzewania. Trafienie dokłada energię klasy (`TARCZE.klasy` = `SHIELD_HIT_CLASS`: promień, energia + na obrażenia)
   binom w promieniu (gauss; siatka przestrzenna środków binów), energia stygnie (2,6 s); ponad progiem 1,4 × twardość
   rośnie przebicie B (1/0,7 s ÷ √twardość), B = 1 → DZIURA (bit binu), pod progiem B opada (1/2,5 s), B = 0 → dziura
   zamknięta. Lista gorących binów — krok kosztuje tyle, ile binów grzeje. Bity dziur idą do lustra tylko po zmianie.
+  Automat samymi działami (losowy punkt kadłuba po każdym strzale) nie dochodzi do progu — pole schodzi samym HP; dziurę
+  robi ogień w jeden punkt (ręka) albo bateria (klasa special) — pomiary: `docs/nowa-gra/TARCZE-3d-2026-12-14.md` § „Runda 2b”.
 - MIGAWKA (`migawkaTarcz.js` z `migawkaWalki.js`): na krok stan tarczy na okręt (6 liczb), przełącznik, zdarzenia pola,
   bity dziur po zmianie; lustro (`zastosujTarcze`) pisze `ok.tarcza` i `walka.zd.tarcze` / `nTarcz`.
 - OBRAZ (`shieldPool3D.js` — OBOK dawnej puli, która zostaje bez zmian dla dema i starej ścieżki): PŁYTKI-HEKSY z trzech
@@ -96,7 +103,9 @@ paths:
   geometria wszystkich modeli z tarczą wgrana przed rozgrzewką. Czas obrazu = czas gry strony (pauza stoi).
 - STRONA (`src/gra/tarcze/`): moduł `modulTarcz` (po walce w `MODULY_GRY`) — przełącznik w grze „Tarcze”
   (`tarcze`: włączone / wyłączone, `naZywo`, domyślnie włączone → rozkaz `tarcze`), obraz (`obraz.js`: zdarzenia pola
-  z każdego NOWEGO pakietu walki — także z wyniku rozkazu, po którym hak kroku nie idzie). Hak `window.__gra.tarcze`:
+  z każdego NOWEGO pakietu walki po tożsamości `walka.zd`, bez zerowania — tak samo efekty broni, kolejność modułów nie
+  gra roli; także z wyniku rozkazu, po którym hak kroku nie idzie; worker zeruje zdarzenia walki przed rozkazem z wynikiem —
+  wynik niesie tylko zdarzenia rozkazu). Hak `window.__gra.tarcze`:
   `stan()` (tarcze okrętów lustra i pula), `ustaw(wl)` (jak panel), `widoczne(wl)` (obraz wł. / wył. — pomiar GPU),
   `strojenie` (`TARCZE_3D_STROJENIE`, na żywo), `stres(n)` (sztuczne trafienia TYLKO w obrazie w `n` okrętów — pomiar GPU
   przy pełnej puli).
@@ -113,4 +122,4 @@ paths:
 - JAK SPRAWDZIĆ: `node --test tests/tarczeRdzen.test.mjs tests/tarczeObraz.test.mjs`; strona —
   `node scripts/webgpu/gra-zrzuty.mjs --sceny tarcze --out .tmp/tarcze` (zrzuty 30–37, `raport.sceny.tarcze`: HP,
   płyty, odbudowa, wróg, taran, koszt). Inne sceny narzędzia idą z `tarcze=wyl` w adresie (liczą trafienia w płyty),
-  `--tarcze wl` — z polami; sceny `start` i `pomiar` włączają tarcze same (ustawienie użytkownika). Pomiary i przebieg: `docs/nowa-gra/TARCZE-3d-2026-12-14.md`.
+  `--tarcze wl` — z polami; sceny `start` i `pomiar` włączają tarcze same (ustawienie użytkownika), a `start`, `tarcze` i `aiOdwrot` wyłączają je na końcu dla następnych scen. Pomiary i przebieg: `docs/nowa-gra/TARCZE-3d-2026-12-14.md`.
