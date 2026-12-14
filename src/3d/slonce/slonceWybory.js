@@ -13,6 +13,7 @@
 //   blask:   'slaby' | 'sredni' | 'mocny' — siła blasku w poście (tylko Słońce nowe);
 //   barwa:   'dzisiejsza' | 'cieplejsza' | 'pomaranczowa' — barwa tarczy, korony i blasku (tylko Słońce nowe; decyzja
 //            użytkownika 2026-12-14: „troszkę mocniej pomarańczowe, bo jest trochę za białe” — domyślnie cieplejsza).
+//   smugi:   'wylaczone' | 'subtelne' | 'mocne' — smugi Słońca („god rays”, `smugiSlonca.js`; tylko Słońce nowe).
 // Zmiana działa od razu (stan czytają co klatkę `DirectSun` i Core3D).
 // ============================================================
 
@@ -34,23 +35,42 @@ export const BARWY_SLONCA = Object.freeze({
   pomaranczowa: Object.freeze({ baza: Object.freeze([1.0, 0.66, 0.36]), glebia: 0.5, poKrzywej: 1 })
 });
 
-/** Domyślne: nowe Słońce, blask średni, barwa cieplejsza (decyzje użytkownika 2026-12-14). */
-export const SLONCE_DOMYSLNE = Object.freeze({ wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza' });
+export const SLONCE_SMUGI = Object.freeze(['wylaczone', 'subtelne', 'mocne']);
+
+/** Domyślne: nowe Słońce, blask średni, barwa cieplejsza (decyzje użytkownika 2026-12-14), smugi mocne. */
+export const SLONCE_DOMYSLNE = Object.freeze({ wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza', smugi: 'mocne' });
 
 /** Stan wyborów (jeden obiekt modułu — strona i narzędzia piszą przez `ustawSlonce`). */
 // `bezBlasku` — tylko narzędzia (pomiar „nowe bez blasku”), nie wybór gracza.
-// AGENT: SLONCE_STAN (wariant, blask, barwa) to stan modułu po stronie STRONY — czytają go DirectSun / SlonceNowe i Core3D
+// AGENT: SLONCE_STAN (wariant, blask, barwa, smugi) to stan modułu po stronie STRONY — czytają go DirectSun / SlonceNowe i Core3D
 // w tym samym wątku. Przy workerze renderu (`src/render/`, reguła `render-worker`) musi iść w migawce (nagłówek strony
 // albo rekord strumienia rozkazów przy zmianie), inaczej obraz w workerze zostanie przy wartościach domyślnych.
-export const SLONCE_STAN = { wariant: SLONCE_DOMYSLNE.wariant, blask: SLONCE_DOMYSLNE.blask, barwa: SLONCE_DOMYSLNE.barwa, bezBlasku: false, wersja: 0 };
+export const SLONCE_STAN = { wariant: SLONCE_DOMYSLNE.wariant, blask: SLONCE_DOMYSLNE.blask, barwa: SLONCE_DOMYSLNE.barwa, smugi: SLONCE_DOMYSLNE.smugi, bezBlasku: false, wersja: 0 };
 
 /** Zmiana wyborów (pola spoza list — pomijane). Zwraca kopię stanu. */
 export function ustawSlonce(o = {}) {
   if (o && SLONCE_WARIANTY.includes(o.wariant) && o.wariant !== SLONCE_STAN.wariant) { SLONCE_STAN.wariant = o.wariant; SLONCE_STAN.wersja++; }
   if (o && SLONCE_BLASKI.includes(o.blask) && o.blask !== SLONCE_STAN.blask) { SLONCE_STAN.blask = o.blask; SLONCE_STAN.wersja++; }
   if (o && SLONCE_BARWY.includes(o.barwa) && o.barwa !== SLONCE_STAN.barwa) { SLONCE_STAN.barwa = o.barwa; SLONCE_STAN.wersja++; }
+  if (o && SLONCE_SMUGI.includes(o.smugi) && o.smugi !== SLONCE_STAN.smugi) { SLONCE_STAN.smugi = o.smugi; SLONCE_STAN.wersja++; }
   if (o && typeof o.bezBlasku === 'boolean') SLONCE_STAN.bezBlasku = o.bezBlasku;
-  return { wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask, barwa: SLONCE_STAN.barwa };
+  return { wariant: SLONCE_STAN.wariant, blask: SLONCE_STAN.blask, barwa: SLONCE_STAN.barwa, smugi: SLONCE_STAN.smugi };
+}
+
+/**
+ * ZNACZNIK TARCZY w kanale alfa celu sceny (nowa gra): tarcza nowego Słońca (materiał nieprzezroczysty z własnym
+ * `fragmentNode` — three nie wymusza tam alfy 1) pisze w alfę tę liczbę; wszystko nieprzezroczyste przed nią (kadłub,
+ * planeta, ring) nadpisuje ją swoją alfą 1 (wspólna głębia), addytywne (korona — alfa 0, dysze, pociski, atmosfera) tylko
+ * dokładają kilka jednostek, zwykłe mieszanie (dym) daje widoczność ułamkową, a rozwiązanie MSAA — część piksela.
+ * Widoczna część tarczy w pikselu = clamp((1 − a) / (1 − ZNACZNIK)) (`widocznoscZAlfy`). „Uber” przywraca alfę 1 przed
+ * wyjściem na kanwę (`zastosujBlaskSlonca`). Liczba duża i ujemna: dodatki emiterów jej nie zjadają, HalfFloat ją mieści.
+ */
+export const ZNACZNIK_TARCZY = -1024;
+
+/** Lustro CPU: widoczna część tarczy w pikselu z alfy celu sceny. */
+export function widocznoscZAlfy(a) {
+  const v = (1 - a) / (1 - ZNACZNIK_TARCZY);
+  return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
 /** Mnożniki siły blasku poziomów (blask, welon). */
@@ -179,3 +199,46 @@ export function rzutTarczy(px, py, pz, kat, th, aspekt, out = { x: 0, y: 0, R: 0
   out.kraw = krawedzBlasku(ux * l, uy * l, 0, aspekt);
   return out;
 }
+
+/**
+ * SMUGI SŁOŃCA („god rays”, `smugiSlonca.js`): siła jasnych snopów i ciemnych klinów na poziom przełącznika.
+ * `jasne` — [HDR] snop przy brzegu tarczy (× barwa Słońca), `ciemne` — 0–1, ile poświaty blasku gasi zasłonięty promień.
+ */
+export const POZIOMY_SMUG = Object.freeze({
+  wylaczone: Object.freeze({ jasne: 0, ciemne: 0 }),
+  subtelne: Object.freeze({ jasne: 0.3, ciemne: 0.65 }),
+  mocne: Object.freeze({ jasne: 0.7, ciemne: 0.92 })
+});
+
+/** Nastawy smug (liczby dobrane na zrzutach — `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`). */
+export const SMUGI_TUNE = Object.freeze({
+  rozmiarOd: 0.55, rozmiarDo: 1.3,   // [pół wysokości kadru] promień rzutu tarczy, przy którym smugi gasną (tarcza zalewa kadr)
+  mala: 0.04, duza: 0.4,             // [pół wysokości kadru] promień rzutu „małej” (×10 z Ziemi) i „dużej” (×1) tarczy
+  jasneMala: 0.65, jasneDuza: 0.4,   // zasięg jasnych snopów od brzegu tarczy (e-krotny zanik, pół wysokości kadru)
+  klinyMala: 0.4, klinyDuza: 0.55,   // zasięg kontrastu ciemnych klinów (gasną w poświacie, nie na gwiazdach)
+  wylanianie: 1.0                    // wzmocnienie snopów przy częściowym zasłonięciu (× 4z(1 − z), z — zasłonięta część)
+});
+
+/** Kształt smug dla promienia rzutu tarczy `R` [pół wysokości kadru] — czysty. Zwraca out { jasne, kliny, wylanianie }. */
+export function ksztaltSmug(R, out = { jasne: 0, kliny: 0, wylanianie: 0 }) {
+  const T = SMUGI_TUNE;
+  const t = smooth(T.mala, T.duza, Math.max(0, Number(R) || 0));
+  out.jasne = T.jasneMala + (T.jasneDuza - T.jasneMala) * t;
+  out.kliny = T.klinyMala + (T.klinyDuza - T.klinyMala) * t;
+  out.wylanianie = T.wylanianie;
+  return out;
+}
+
+/**
+ * SIŁA SMUG — czysta: poziom przełącznika, promień rzutu tarczy `R` [pół wysokości kadru], wygaszenie za kadrem `kraw`
+ * (jak blask). Duża tarcza zalewająca kadr — gaśnie płynnie. Zwraca out { jasne, ciemne }.
+ */
+export function silaSmug(poziom, R, kraw = 1, out = { jasne: 0, ciemne: 0 }) {
+  const P = POZIOMY_SMUG[poziom] || POZIOMY_SMUG.wylaczone;
+  const T = SMUGI_TUNE;
+  const k = nasyc(Number(kraw) || 0) * (1 - smooth(T.rozmiarOd, T.rozmiarDo, Math.max(0, Number(R) || 0)));
+  out.jasne = P.jasne * k;
+  out.ciemne = P.ciemne * k;
+  return out;
+}
+

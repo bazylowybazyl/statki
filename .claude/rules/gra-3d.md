@@ -122,7 +122,7 @@ paths:
   przełącznik do zdjęcia, gdy użytkownik obejrzy przeliczenie; reguła `naped-gry`, § „Skala układu ×10”); „Słońce”
   dawne / nowe, „Blask Słońca” słaby / średni / mocny i „Barwa Słońca” dzisiejsza / cieplejsza / pomarańczowa
   (`slonce`, `slonceBlask`, `slonceBarwa`, `naZywo`; domyślnie nowe, średni, cieplejsza — moduł `src/gra/slonce/`, reguła
-  `planety`, § „Nowa gra: Słońce i blask”); „Pas asteroid” dywan (dawny) / cienki / gruby (`pasGrubosc`, `naZywo`, domyślnie
+  `slonce-gry`); „Pas asteroid” dywan (dawny) / cienki / gruby (`pasGrubosc`, `naZywo`, domyślnie
   cienki; `PRZELACZNIK_GRUBOSCI_PASA` w `src/game/beltVolume.js`, rejestracja w `start.js` → `startSwiata({ trybPasa })`;
   reguła `pas-asteroid`, „Nowa gra: pole 3D”); „Obraz skoku (warp)” bryła 3D / tafla / lejek (`obrazSkoku`, `naZywo` —
   moduł napędu, `src/gra/naped/obrazSkoku.js`; reguła `warp-efekty`, „Bryła kilwatera”) i „Ogon bryły skoku” wąski /
@@ -218,7 +218,7 @@ paths:
     czyszczenia — kula zasłania okręt za nią, okręt przed nią zasłania ją); near / far podaje kamera gry. Gałąź ortho
     z flagą (wspólna głębia po tle, `zakresKameryJedenSwiat`) — nieużywana przez grę.
   - SŁOŃCE NOWE (2026-12-14, wzorzec Worldsmith): tarcza z granulacją, korona i blask w poście z sondą zasłonięcia —
-    reguła `planety`, § „Nowa gra: Słońce i blask”; wariant dawne / nowe i siła blasku — przełączniki (`src/gra/slonce/`).
+    reguła `slonce-gry`; wariant dawne / nowe i siła blasku — przełączniki (`src/gra/slonce/`).
   - niebo NIERUCHOME, w nieskończoności (uwaga użytkownika 2026-12-14: „Ruszający się skybox — to pozostałość po 2D /
     izometrycznej wersji.”): stała macierz świat → niebo, obraz tylko z orientacji kamery; GameStars i zasłona pasa
     wyłączone — reguła `niebo`, § „Nowa gra: niebo nieruchome” (scena `niebo` narzędzia zrzutów).

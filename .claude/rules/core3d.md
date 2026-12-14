@@ -74,7 +74,7 @@ paths:
   Pass compute bloomu bierze listę kerneli spoza bloomu (`bloomPass.render(renderer, extra)` — pamięć szumu mgły wojny,
   SONDA ZASŁONIĘCIA SŁOŃCA): nowy odczyt sceny przed „uber” — kernel na tę listę, nie osobny pass. BLASK NOWEGO SŁOŃCA
   (nowa gra, `jedenSwiat`): uniformy `_blask` (gaszone w każdym `_updatePostUniforms`, włączane po `syncCamera` w
-  `_updateSunGlare`), gałąź „uber” po rulonie, przed nakładką i ACES — reguła `planety`, § „Nowa gra: Słońce i blask”.
+  `_updateSunGlare`), gałąź „uber” po rulonie, przed nakładką i ACES — reguła `slonce-gry`.
 
 - OBRÓT KADRU (`cam.roll`, 2026-10-19; obraca demo `dema/warp-ped.html` — kamera w skoku kursem w górę — i od
   2026-10-23 HIPERCRUISE gracza w grze, reguła `kamera`):

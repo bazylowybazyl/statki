@@ -1,0 +1,161 @@
+# Smugi Słońca („god rays”) — nowa gra (2026-12-14)
+
+Słowa użytkownika: „system cieniowania i shaftów — patrzę na słońce, przed kamerą jest statek — chcę mieć piękne shafty”,
+„efekciarsko i AAA”. Stan i zasady: reguła `planety`, § „Nowa gra: Słońce i blask”, akapit SMUGI. Kod:
+`src/3d/slonce/smugiSlonca.js` (kernele, odczyt w „uber”), `src/3d/slonce/blaskSlonca.js` (wpięcie w blask),
+`src/3d/slonce/slonceWybory.js` (`POZIOMY_SMUG`, `SMUGI_TUNE`, `silaSmug`, `ksztaltSmug`), `src/3d/core3d.js`
+(`_updateSunGlare`, `_renderPost`, rozgrzewka), przełącznik `src/gra/slonce/przelaczniki.js` (`slonceSmugi`).
+
+## Runda 3 (ten sam dzień) — stan obecny
+
+Uwagi sesji prowadzącej: (1) nalot na kadłubie przy dużej tarczy — maska zgadywała z koloru, a pokład w stylizowanym świetle
+gry ma jasność dużej tarczy (~1,1 HDR); (2) jeden szeroki snop o twardych brzegach „z latarni”. Plus niezależny przegląd kodu.
+
+- ZNACZNIK TARCZY W ALFIE celu sceny (`ZNACZNIK_TARCZY` −1024, `slonceWybory.js`): tarcza nowego Słońca pisze go w alfę
+  (własny `fragmentNode` — three wymusza alfę 1 tylko w zwykłym potoku materiału, `NodeMaterial.setupDiffuseColor`,
+  „OPAQUE”), wszystko nieprzezroczyste przed nią — alfę 1. Sprawdzone, kto czyta alfę: bloom (próg mnoży teksel przez
+  alfę progu, rozmycia piszą alfę 1, „uber” bierze max(rgb) bloomu — znacznik nie przechodzi), „uber” (alfa sceny idzie na
+  kanwę — `alpha: true`, premultiplied na czarnym tle strony; „uber” przywraca alfę 1 przy alfie < 0, poza gałęzią
+  blasku), kilwater (czyta tylko rgb kopii), DIST i nakładka (własne cele). Co pisze w alfę na tle tarczy: korona —
+  addytywnie z alfą 0; dysze, pociski, atmosfera — addytywnie (One, One), dokładają kilka jednostek (przy −1024
+  widoczność ~0,99 — emitery są przezroczyste); zwykłe mieszanie (dym) — widoczność 1 − α; tło — pod tarczą (tarcza
+  rysuje się w passie ring-planet po tle, okręty w passie gry po niej, wspólna głębia). Widoczność czytają maska smug,
+  sonda zasłonięcia (próbki do 0,97 promienia, bez progów jasności) i `naDysku` blasku. Dług „sonda porównuje kolor”
+  (jasny emiter przed tarczą liczony jako tarcza, plamy jako zasłona) — zdjęty.
+- Skutek: maska przy czystej tarczy jest pełna (podgląd `x1-3-obok-podglad1`, `x10-3-obok-podglad1`), obraz wył. / mocne
+  przy czystym widoku identyczny (środkowy pas kadru: 0 pikseli różnych przy ×10). Nalot na kadłubie przy ×1 zszedł
+  (piksele kadłuba w tarczy: runda 1 → 3: 132 → 100, 139 → 55; zostaje bloom tarczy, którego smugi nie ruszają).
+  Wachlarz cienkich snopów z rundy 2 (`x10-przesuw-mocne-3`) był w większości ARTEFAKTEM maski z koloru — jasne fragmenty
+  kadłuba za wieżą czytały się jako „widoczna tarcza”; z alfą sylwetka wieży z tego kąta zasłania tarczę jednym kształtem
+  bez luk (podgląd alfy), więc zostaje jeden prawdziwy snop i wachlarz poświaty.
+- SNOP „Z LATARNI”: zanik e-krotny 0,65 pół wysokości kadru przy małej tarczy, sufit pojedynczego snopu (szczelina × 3, do 1),
+  brzeg ostry przy tarczy, rozmyty po kącie (±1,2°) od ~0,1–0,6 pół wysokości.
+- Liczby rundy 3 (5120 × 1440, wył. / mocne na zmianę, 8 rund × 5 próbek, maszyna spokojna): Słońce w kadrze —
+  `gpuComputeMs` 0,244 [0,233–0,294] / 0,293 [0,259–0,323] ms (+0,05), czas klatki 1,807 [1,773–1,851] / 1,836
+  [1,792–1,874] ms (+0,03); poza kadrem 0,216 / 0,218 ms compute. Pipeline'y synchroniczne po przełączeniach: 0 (×1 i ×10).
+  Czysty widok (3-obok, środkowy pas kadru): ×10 — 0 pikseli różnych; ×1 — 25 pikseli, wszystkie w etykiecie kokpitu
+  „KURS / KAMERA WOLNA” (DOM). Seria wyłaniania ×10: zasłonięcie 0,88 → 0,80 → 0,74 → 0,60 → 0,41 → 0,34 → 0,24 → 0,02.
+- UWAGI PRZEGLĄDU: (1) smugi liczą się POZA bramką sondy (`If(vis > 0,002)`) — własna widoczność z maski; sonda próbkuje
+  do 0,97 promienia; (2) dziura w środku tarczy — dzielnik bez podłogi 1/NR, odcinek ≥ 0,001; (3) zdjęte znacznikiem alfy
+  i bramką zasłony `naTarczy` zasłonięciem ze stanu smug; (4) stan smug po przerwie bez wygładzania (`uPar.z` z Core3D),
+  NaN / spoza [0, 1] odsiany, `atan2(0, 0)` osłonięte; (5) komentarz `AGENT:` o podzielonym ekranie przy `_renderPost`;
+  (6) testy z lustrami CPU (`widocznoscOdcinkaCpu`, `katTeksela` / `uKierunku`), smugi poza bramką sondy, stan po przerwie,
+  znacznik.
+
+## Runda 2 (ten sam dzień)
+
+Ocena rundy 1 (sesja prowadząca): duża tarcza przyjęta; do poprawy (1) zarys tarczy na zasłonach (jaśniejsze koło na
+kadłubie przed tarczą, blady łuk obrysu na ciemnej stronie Ziemi), (2) MAŁA TARCZA — przy skali ×10 (widok domyślny,
+z Ziemi ~18 px promienia) efektu prawie nie było, ma być „ujęcie z plakatu”, (3) ciemne kliny jak szare pasy dymu na
+gwiazdach przy ×1.
+
+- MASKA BIEGUNOWA zamiast maski i rozmycia w ¼ ekranu: tekstura 1024 kąty × 64 promienie wokół środka tarczy (stały
+  rozmiar; rozdzielczość sama idzie za tarczą), próbki sceny w PEŁNEJ rozdzielczości (2 na teksel). Promień od piksela do
+  środka tarczy przecina ją wzdłuż promienia o tym samym kącie — widoczność promienia piksela poza tarczą zależy tylko od
+  kąta, w tarczy — od kąta i ρ. Kernele: maska (65 536 wątków), suma narastająca po ρ w 4 kanałach — ostry, ±1,2° po
+  kącie, szeroko ~7° z lewej i z prawej (1024 wątki × 64 kroki), stan — zasłonięta część pierścienia (compute(1), 128
+  kątów, wygładzona jak sonda). „Uber” robi 2 odczyty na piksel. Cienkie zasłony (maszty, luki między nadbudówkami) dają
+  cienkie smugi — kąt teksela 0,35°.
+- (1) ZARYS TARCZY: przyczyną był osobny człon „piksel zasłania tarczę” (Z) liczony TYLKO w tarczy oraz zasłona `naTarczy`
+  z vis² (promieniowe przejście 0,55–1,35 R na zasłaniającym). Teraz jedna widoczność N odcinka promienia tuż przy
+  pikselu: w tarczy [ρ − 0,2; ρ] (piksel zasłaniający sam siebie), poza nią pierścień [0,6; 1] — przejście ciągłe
+  (`SMUGI_ODCINEK`, test ciągłości), cień = (1 − ciemne · (1 − N))² (sylwetka prawie czarna), a `naTarczy` ze smugami
+  bierze tylko jasność piksela. W tarczy kanał rozmyty po kącie — oświetlony pokład przy dużej tarczy (~1,1 HDR) bywa
+  jasny jak tarcza i ostry kanał rozciągał takie plamki w promieniste pasma na kadłubie.
+- (2) MAŁA TARCZA: JASNE SNOPY = szczelina — widoczna, a zasłonięta z OBU stron (krawędź odsłoniętej części — zasłonięta
+  z jednej — snopu nie daje; pierwsza próba z symetrycznym górnoprzepustowym dawała dwie fałszywe belki wzdłuż pokładu)
+  × daleki zanik (`ksztaltSmug`: mała tarcza e-krotnie ~1,2 pół wysokości kadru, duża 0,4) × siła z zasłonięcia (0 bez
+  zasłon, wzmocnienie 4z(1 − z) przy częściowym — wyłanianie) + krótka poświata odsłoniętej części; przy tarczy snop × N²
+  piksela (kadłub przed tarczą go nie dostaje). Górny próg jasności 1,6–2,3 (okna i lampy to nie tarcza).
+- (3) KLINY: kontrast klina × e^(−odległość od brzegu / zasięg klinów) (mała 0,4, duża 0,55 pół wysokości) — klin kończy
+  się w poświacie.
+
+### Liczby rundy 2
+
+- Koszt (5120 × 1440, Chrome headless, wył. / mocne na zmianę, 8 rund × 5 próbek, Słońce z Ziemi ×1 w kadrze z okrętem):
+  `gpuComputeMs` mediana 0,378 [0,286–0,450] wył. / 0,336 [0,295–0,420] mocne — różnica w szumie (< 0,05 ms); czas
+  klatki 3,66 [3,13–4,44] / 3,52 [3,33–3,90] ms. Słońce poza kadrem: 0,232 / 0,235 ms compute (kernele nie idą).
+  Maszyna dzielona z innymi sesjami (kolejka Chrome) — liczby orientacyjne.
+- Pipeline'y synchroniczne po przełączeniach (smugi, wariant, blask): 0 przy ×1 i ×10.
+- Seria wyłaniania ×10 (8 klatek, okręt zjeżdża w dół, tarcza wychodzi zza wieży nadbudówki): zasłonięta część pierścienia
+  0,86 → 0,78 → 0,72 → 0,58 → 0,40 → 0,31 → 0,22 → 0,01 (płynnie, bez skoków); różnica sąsiednich klatek 3,2–4,2
+  (mocne) wobec 1,6–3,4 (bez) — snopy jadą z okrętem, bez migotania.
+- Obrót kamery (0,03° na klatkę): ×10 bez 3,65–3,68, mocne 3,60–4,17; ×1 bez ~2,65, mocne ~2,77.
+
+### Braki rundy 2
+
+- Maska dalej porównuje KOLOR: oświetlony pokład przy dużej tarczy (×1) bywa „widoczną tarczą” — na kadłubie zostaje
+  słaby, rozmyty nalot; plamy słoneczne mogą dać cienkie kliny.
+- Szczelinę widać tylko, gdy sylwetka ma luki w zasięgu tarczy — prosty pokład przed tarczą daje sam wachlarz poświaty bez
+  snopów (to zgodne z fizyką, ale mniej „plakatowe”).
+- Snop jest liniowym promieniem z ostrym brzegiem przy tarczy (kanał ostry) — przy bardzo małej tarczy (≤ 3 px) bywa
+  „laserowy”.
+
+## Runda 1 (historia)
+
+
+## Co zrobione
+
+- Tylko nowa gra (`Core3D.jedenSwiat`, perspektywa, Słońce nowe zgłoszone w klatce). Bez flagi nie powstaje nic: ani
+  kernele, ani tekstury, ani gałąź w „uber” (smugi budują się w `_createPost` razem z blaskiem, który bez flagi jest `null`).
+- 4 kernele compute w JEDNYM passie compute bloomu (lista `extra`, po sondzie zasłonięcia): maska zasłonięcia i trzy
+  przebiegi rozmycia promieniowego. Żadnych nowych passów renderu, celów ani composerów.
+- MASKA (¼ bufora sceny): O = pokrycie tarczą × (1 − widoczność). Pokrycie liczone z kąta między kierunkiem piksela
+  a kierunkiem do Słońca (atan2 iloczynu wektorowego i skalarnego) — dokładne także dla tarczy daleko od osi, gdzie koło
+  `rzutTarczy` wystaje bokami poza prawdziwą tarczę (tam koło dawało fałszywe zasłony). Widoczność: 4 odczyty sceny na
+  teksel (siatka NaN / Inf), jasność wobec jasności tarczy z pociemnieniem brzegu, próg 0,12–0,4 i GÓRNY próg 1,7–2,6.
+  Zasłony liczą się tylko w zewnętrznym pierścieniu tarczy (ρ ≥ 0,6 dla tarczy ≥ 12 tekseli promienia, płynnie do całej
+  tarczy przy ≤ 3 tekselach).
+- ROZMYCIE: próbki w s + (p − s) · e^(−t), przebiegi z krokiem Λ/8, Λ/64, Λ/512 po 8 próbek — złożenie to 512 próbek
+  równo w t ∈ [0, Λ), bez pasów i bez szumu (bez jittera — nic nie pełza w ruchu). Przebieg z maski czyta tylko próbki przy
+  tarczy. Λ = ln(najdalszy róg kadru / promień) + 0,25, w [1,5; 7].
+- Suma bez zasłon jest ANALITYCZNA (Gb: część próbek trafiająca w pierścień), więc N = 1 − Ob / Gb wynosi dokładnie 1, gdy
+  nic nie zasłania — zwykły widok Słońca bez „dziury” i bez zmian w poświacie.
+- „Uber”: poświata (`glare`), drobne promienie i welon × (1 − ciemne · (1 − N)) × (1 − ciemne · Z), gdzie Z to piksel
+  w tarczy, ciemny wobec tarczy (pełna rozdzielczość) — okręt przed tarczą jest ostrą, ciemną sylwetką (zdjęty dług
+  „okręt na tle tarczy dostaje blask” z `SLONCE-2026-12-14.md`), od jego końców i nadbudówek rozchodzą się kliny cienia
+  w poświacie. Jasne snopy: Rb = Gb − Ob × barwa Słońca × siła × zanik od brzegu (skala 0,25 · R + 0,25 pół wysokości),
+  × 0,3 → 1 z zasłonięciem tarczy z sondy (wygładzonym w czasie — snopy narastają, gdy okręt wchodzi na tarczę).
+- Siła: `silaSmug(poziom, R, kraw)` — subtelne (jasne 0,3, ciemne 0,65), mocne (0,7; 0,92); wygaszenie za kadrem jak blask;
+  tarcza zalewająca kadr (promień rzutu 0,55 → 1,3 pół wysokości) — gaśnie płynnie (Merkury ×1 bokiem: ~0,25).
+- Przełącznik w grze „Smugi Słońca: wyłączone / subtelne / mocne” (panel F2, na żywo, domyślnie mocne). Wyłączone —
+  kernele nie idą, gałąź „uber” za uniformem pominięta.
+- Rozgrzewka: `Core3D: smugi Słońca (compute)` (pusty przebieg na teksturach 1 × 1 przy poście). Pipeline'y synchroniczne
+  po przełączeniach smug, wariantu i blasku: 0 (scena `smugi`, ×1 i ×10).
+- Tekstury `rgba16float` (`StorageTexture`, jak bloom compute) idą za rozmiarem `composerTarget` (`przygotuj(W, H)`
+  w `_renderPost` — `setSize` i liczba wątków kerneli przy zmianie).
+- Podgląd narzędzi: `Core3D.smugiPodglad = 1` (R — zasłonięcie rozmyte × 4, G — jasne snopy, B — suma bez zasłon) i `= 2`
+  (jasność sceny wobec środka tarczy / 2; zielone — poniżej progu).
+
+## Liczby
+
+- Koszt (Chrome headless, 5120 × 1440, Słońce z Ziemi ×1 w kadrze z okrętem, wyłączone / mocne na zmianę na tej samej
+  stronie, 8 rund × 5 próbek, mediana `Core3D.gpuComputeMs` — pass compute bloomu z kernelami smug):
+  - maska w ½ bufora: 0,74 → 1,40 ms (+0,66 ms) — ponad budżet 0,3 ms;
+  - maska w ¼ bufora (stan domyślny): 0,71 → 0,81 ms (+0,10 ms);
+  - Słońce poza kadrem: 0,51 / 0,39 ms — kernele nie idą (różnica to szum).
+  Czas GPU całej klatki ma kwartyle 3–16 ms (maszyna dzielona z innym podagentem) — liczby orientacyjne; czas compute jest
+  stabilniejszy. Wybór ¼: smugi są rozmyte promieniowo, a sylwetka liczy się w pełnej rozdzielczości w „uber”.
+- Stabilność (obrót kamery o 0,03° na klatkę, 8 klatek, średnia różnica sąsiednich klatek 0–255 na kanał): ×1 bez smug
+  ~2,65, mocne ~2,60; ×10 bez ~3,66, mocne ~3,68 — smugi nie dokładają migotania.
+- Λ w kadrach: ×1 (Ziemia, promień rzutu ~0,44 pół wysokości) ~1,8; ×10 (~0,04) ~4,2.
+
+## Znane braki
+
+- Maska porównuje KOLOR (głębi celu MSAA nie da się czytać): rzecz o jasności w przedziale tarczy (np. słabo świecąca
+  dysza, kilwater) liczy się jako tarcza, a plamy słoneczne i ciemne szczeliny granulacji mogą dać drobne kliny przy dużej
+  tarczy (próg dobrany tak, by w zrzutach ich nie było).
+- Rzecz przed tarczą POZA kadrem nie rzuca klinów (maska zna tylko kadr); okręt na krawędzi kadru przed Słońcem tuż za
+  krawędzią — klin urywa się na krawędzi.
+- Przy małej tarczy (skala ×10, promień ~18–30 px) smugi są słabe — nie ma czego gasić (poświata mała, bez welonu);
+  efekt widać głównie jako ciemną sylwetkę i krótkie snopy.
+- Kadłub poza tarczą przy jej brzegu dostaje poświatę wg promienia do pierścienia; w tarczy sylwetka jest ciemna — przy
+  bardzo dużej tarczy widać na kadłubie granicę „w tarczy / poza tarczą” (słabą).
+- Smugi to zjawisko obrazu (soczewka / oko), bez ośrodka — nie rysują się na tle przed okrętem bliżej niż tarcza w sensie
+  głębi; to samo dotyczy blasku.
+
+## Zrzuty
+
+Scena `smugi` narzędzia `scripts/webgpu/gra-zrzuty.mjs` (`--out .tmp/smugi/x1`, `--query orbity=10 --out .tmp/smugi/x10`,
+koszt `--rozm 5120x1440 --smugiTylkoKoszt 1`): `30-smugi-x<skala>-<kadr>-<wylaczone|subtelne|mocne>.png`, podglądy
+`*-podglad1.png` / `*-podglad2.png`, seria `*-obrot-*`.

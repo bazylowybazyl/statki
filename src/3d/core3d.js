@@ -33,7 +33,8 @@ import { installPlaceholders } from './tsl/zamiennik.js';
 import { uniformNode, uniformsAdapter } from './tsl/uniformy.js';
 import { HEAT_TILE_PX, MAX_HEAT_HAZE_SOURCES, createPostUniforms, createUberPost, hdrBezpieczny, heatHazeTileMask } from './tsl/postGry.js';
 import { utworzBlaskSlonca, zbudujSondeSlonca } from './slonce/blaskSlonca.js';
-import { SLONCE_STAN, SLONCE_TUNE, rzutTarczy, silaBlasku } from './slonce/slonceWybory.js';
+import { zbudujSmugiSlonca } from './slonce/smugiSlonca.js';
+import { SLONCE_STAN, SLONCE_TUNE, ksztaltSmug, rzutTarczy, silaBlasku, silaSmug } from './slonce/slonceWybory.js';
 import { zbierzZakres } from './zakresyWysylki.js';
 import { BloomGryCompute } from './tsl/bloomCompute.js';
 import { resizeRenderTarget } from './renderTargetResize.js';
@@ -838,6 +839,8 @@ export const Core3D = {
   // (środek w scenie), kat (promień kątowy rysowany), katPrawdziwy, rad [3] (radiancja środka w scenie), barwa [3] }),
   // sonda do wysłania w passie compute bloomu (_sondaDue), czas poprzedniej klatki (wygładzenie), liczniki.
   _blask: null, slonceNowe: null, _sondaDue: false, _sondaT: -1, _blaskOut: { blask: 0, welon: 0 }, _rzutTarczy: { x: 0, y: 0, R: 0, kraw: 0, katSrodka: 0, katBrzegu: 0 }, _extraKernels: [],
+  // smugi Słońca (src/3d/slonce/smugiSlonca.js — kernele w passie compute bloomu, gdy _smugiDue)
+  _smugiDue: false, _smugiPoprz: false, smugiPodglad: false, _smugiOut: { jasne: 0, ciemne: 0 }, _smugiKsztalt: { jasne: 0, kliny: 0, wylanianie: 0 }, smugiStats: { klatki: 0, jasne: 0, ciemne: 0, zasieg: 0 },
   slonceStats: { klatki: 0, sonda: 0, sila: 0, welon: 0, x: 0, y: 0, R: 0 },
   // Pomiar bloomu: haki wokół passu compute (kubełek 'bloom', przed renderem postu).
   _onBloomRenderBegin: null, _onBloomRenderEnd: null, _bloomT0: 0,
@@ -1404,6 +1407,9 @@ export const Core3D = {
     // Sonda zasłonięcia Słońca (compute): pusty dispatch (uSondaOn = 0 — przepisuje wartość) pod kurtyną.
     const sonda = this._blask?.kernel;
     if (sonda && this.renderer) w.run('Core3D: sonda Słońca (compute)', () => this.renderer.compute(sonda));
+    // Smugi Słońca (3 kernele compute, maska biegunowa stałego rozmiaru): pusty przebieg (uSila.z = 0 — „uber” ich nie czyta).
+    const smugi = this._blask?.smugi;
+    if (smugi && this.renderer) w.run('Core3D: smugi Słońca (compute)', () => this.renderer.compute(smugi.przygotuj(1, 1)));
   },
 
   _failGpu(reason) {
@@ -1644,7 +1650,7 @@ export const Core3D = {
     // init(), przed urządzeniem, a post powstaje z urządzeniem): uniformy wspólne dla obu pipeline'ów, sonda zasłonięcia —
     // kernel compute w passie bloomu (czyta scenę po rozwiązaniu MSAA). Bez flagi „uber” bez blasku (WGSL jak dotąd).
     const blask = this.jedenSwiat === true ? utworzBlaskSlonca() : null;
-    if (blask) zbudujSondeSlonca(blask, sceneTexture, hdrBezpieczny);
+    if (blask) { zbudujSondeSlonca(blask, sceneTexture, hdrBezpieczny); zbudujSmugiSlonca(blask, sceneTexture, hdrBezpieczny); }
     this._blask = blask;
     const post = new THREE.RenderPipeline(renderer, createUberPost({ sceneTexture, bloomTexture: bloom.getTextureNode(), uniforms, distortion, distortionLayer, overlayLayer, blask }));
     post.outputColorTransform = false;
@@ -1669,6 +1675,7 @@ export const Core3D = {
       try { this._postBezBloomu?.dispose?.(); } catch { }
       try { this.bloomPass?.dispose?.(); } catch { }
       try { this._fogCache?.dispose?.(); } catch { }
+      try { this._blask?.smugi?.dispose?.(); } catch { }
       try { this.sunShadowTarget?.dispose?.(); } catch { }
       try { this.distortionTarget?.dispose?.(); } catch { }
       try { this.overlayTarget?.dispose?.(); } catch { }
@@ -2755,7 +2762,9 @@ export const Core3D = {
     if (u.uFogOn) u.uFogOn.value = 0;
     // Blask Słońca: domyślnie wyłączony (tło menu, renderSingle); render() włącza go po syncCamera (_updateSunGlare).
     if (this._blask) { this._blask.uBlask.value.w = 0; this._blask.uBlaskKolor.value.w = 0; this._blask.uSondaOn.value = 0; this._blask.uBlaskTarcza.value = 0; }
+    if (this._blask?.smugi) this._blask.smugi.uSila.value.z = 0;
     this._sondaDue = false;
+    this._smugiDue = false;
     if (count > 0 && this.heatHazeSources && this.heatHazeDirs) {
       const dst = u.uHeatSources.value;
       const dstDirs = u.uHeatDirs.value;
@@ -2823,6 +2832,25 @@ export const Core3D = {
     B.uSondaRad.value.set(s.rad[0], s.rad[1], s.rad[2], 1 - Math.exp(-dt / SLONCE_TUNE.sondaTau));
     B.uSondaOn.value = 1;
     this._sondaDue = true;
+    // SMUGI (smugiSlonca.js): kierunek do środka Słońca w osiach kamery (prawo, góra, przód), promień kątowy rysowanej
+    // tarczy, kąt piksela sceny; siła z przełącznika, wygaszenia za kadrem i rozmiaru tarczy; kształt (zasięg snopów
+    // i klinów) z promienia rzutu
+    const S = B.smugi;
+    if (!S) return;
+    const so = silaSmug(SLONCE_STAN.smugi, R, kraw, this._smugiOut);
+    if (!(so.jasne > 0 || so.ciemne > 0) || !this.composerTarget) return;
+    const kx = vx * e[0] + vy * e[1] + vz * e[2], ky = vx * e[4] + vy * e[5] + vz * e[6];
+    const kl = Math.sqrt(kx * kx + ky * ky + przod * przod) || 1;
+    const ks = ksztaltSmug(R, this._smugiKsztalt);
+    const zasieg = ks.jasne;
+    S.uKier.value.set(kx / kl, ky / kl, przod / kl, s.kat);
+    // z = 1: w poprzednim renderze smugi nie szły — stan smug bez wygładzania (bez zjawy snopów po przełączeniu)
+    S.uPar.value.set(th, aspekt, this._smugiPoprz ? 0 : 1, 2 * th / Math.max(1, this.composerTarget.height));
+    S.uSila.value.set(so.jasne, so.ciemne, 1, Number(this.smugiPodglad) || 0);
+    S.uKsztalt.value.set(ks.jasne, ks.kliny, ks.wylanianie, 0);
+    const ss = this.smugiStats;
+    ss.klatki++; ss.jasne = so.jasne; ss.ciemne = so.ciemne; ss.zasieg = zasieg;
+    this._smugiDue = true;
   },
 
 
@@ -2890,6 +2918,15 @@ export const Core3D = {
     if (fogKernel) extra.push(fogKernel);
     if (this._sondaDue && this._blask?.kernel) { extra.push(this._blask.kernel); this.slonceStats.sonda++; }
     this._sondaDue = false;
+    // Smugi Słońca (_updateSunGlare): maska biegunowa, suma narastająca, stan
+    if (this._smugiDue && this._blask?.smugi && this.composerTarget) {
+      const k = this._blask.smugi.przygotuj(this.composerTarget.width, this.composerTarget.height);
+      for (let i = 0; i < k.length; i++) extra.push(k[i]);
+    }
+    // AGENT: podzielony ekran / drugi renderSingle w klatce — każdy render liczy stan smug (jak sonda) i miesza go
+    // z poprzednim; przy dwóch widokach ze Słońcem stan jest wspólny (niskie ryzyko: gra nowa nie ma podzielonego ekranu).
+    this._smugiPoprz = this._smugiDue && !!this._blask?.smugi;
+    this._smugiDue = false;
     if (!bezBloomu && this.bloomPass) this.bloomPass.render(this.renderer, extra);
     else if (extra.length) this.renderer.compute(extra);
     const before = this._renderInfoBefore;
