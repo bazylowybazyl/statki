@@ -77,9 +77,11 @@ export function daneOkretu(ok, ob, gracz, out = {}) {
   const st = ok.stan;
   out.plyty = st ? st.n : 0;
   out.plytyOderwane = st && st.licz ? st.licz.oderwane || 0 : 0;
-  const T = ok.tarcza;
-  out.tarcza = T ? T.val : 0; out.tarczaMax = T ? T.max : 0; out.tarczaStan = T ? T.stan : 0;
-  out.tarczaBlokuje = !!(T && typeof T.blokuje === 'function' && T.blokuje());
+  // tarcza: HP tylko, gdy pole istnieje (przełącznik „Tarcze”, okręt nie jest wrakiem — `T.wl` z migawki) i nie jest
+  // wyłączone / gaszone; inaczej 0 (rdzeń ładuje HP także bez pola — pasek nie może pokazywać pełnej tarczy, której nie ma)
+  const T = ok.tarcza, jest = !!(T && T.wl !== false && T.stan !== 0 && T.stan !== 4);
+  out.tarcza = jest ? T.val : 0; out.tarczaMax = T ? T.max : 0; out.tarczaStan = T ? T.stan : 0;
+  out.tarczaBlokuje = !!(jest && typeof T.blokuje === 'function' && T.blokuje());
   out.czesci = ok.zdalne?.czesci ?? 1;
   out.dzialajacy = gracz ? true : ok.dzialajacy !== false;
   out.wrakPowod = ok.wrakPowod || null;

@@ -47,11 +47,19 @@ export const AI_OKRETOW = Object.freeze({
    */
   pilot: Object.freeze({ martwa: 8, hamowanie: 0.5, szybko: 260, cofanie: 2.6, kursCiagu: 0.6, pion: 6 }),
   /**
-   * ODWRÓT pod presją (capitalAI `updateCombatPressure`: uszkodzony okręt odchodzi na dalszy dystans): WYŁĄCZONY (decyzja
-   * sesji prowadzącej 2026-12-14) — bez tarcz okręt w odwrocie nie wraca i milknie; NPC walczy, aż stanie się wrakiem.
-   * Włączyć, gdy okręty dostaną tarcze (powrót z odbudową tarczy).
+   * ODWRÓT NA ODBUDOWĘ TARCZY (decyzja użytkownika 2026-12-14: „tak ma się wycofywać na odbudowę tarczy”): capitalAI
+   * `updateCombatPressure` z tarczą okrętu (`ok.tarcza` — tylko przy włączonych tarczach sceny): poniżej `backoffShield`
+   * osobowości okręt odchodzi, wraca od `recoverShield` (histereza: zwykły 30% → 70%, agresywny 15% → 50%, ostrożny
+   * 45% → 85%). `odwrotKadlub` false — próg KADŁUBA wyłączony: kadłub się nie odbudowuje, więc odwrót z kadłuba nie miałby
+   * powrotu (okręt uciekałby i milkł — dawny powód wyłączenia). Bez tarczy (frachtowiec, przełącznik „Tarcze” wył.)
+   * odwrotu nie ma — okręt walczy do wraku. Dystans odwrotu: większe z (dystans bojowy × `backoffRangeMul` osobowości,
+   * (zasięg dział i baterii celu + promienie) × `odwrotZapas`); w odwrocie okręt widzi cel do dystansu ÷ `odwrotWzrok`
+   * (nie gubi go i wraca po odbudowie — przy ×4 zasięg dział Atlasa przekracza zwykły wzrok).
    */
-  odwrot: false,
+  odwrot: true,
+  odwrotKadlub: false,
+  odwrotZapas: 1.15,
+  odwrotWzrok: 0.85,
   /** Dopalacz w dolocie: cel dalej niż `dopalaczK` × dystans bojowy. */
   dopalaczK: 3,
   /** Ruch wraku AI (okręt przestał działać): brak wygaszania ruchu poligonu — dryfuje z pędem. */
