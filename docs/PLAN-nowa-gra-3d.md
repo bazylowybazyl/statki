@@ -398,6 +398,29 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-14: KROK 5, CIEŃ I OBRAZ SKOKU 3D W `main` (dwie partie przez `orch/nowa-gra`). PARTIA 1 (`6d004c91`): PRZECIWNIK
+  LATA I STRZELA — krok 5 (gałąź `claude/wizardly-dhawan-1df973`, dwa niezależne przeglądy na Opusie + rundy poprawek): pilot
+  i mózg NPC w czystym rdzeniu (`src/okrety-szkielet/ai/`), strony konfliktu, zasięg broni po mnożniku z `walka.lot(B)`,
+  omijanie kul i płyty ringu, wrak milknie i dryfuje, moduł strony `src/gra/ai/` (F3 — wrogi Bellator z AI, F1 — AI wł. / wył.
+  wrogom bojowym, przełącznik „Kukły przy starcie”), reguła `ai-gry` (wiersz w indeksie `AGENTS.md`). Pojedynek przy
+  domyślnym ×2: wróg trzyma ~3 tys. j. (przy ×1 — 1,9 tys.), gracz rozbija Bellatora w ~47 s, wróg trafia gracza rzadziej
+  niż przy ×1 (87 wobec 310 trafień w 40 s — rozrzut z dwa razy większej odległości); podniesienie zasięgu w trakcie walki
+  nie odsuwa wroga (pasmo trzymania) — zostaje do oceny po locie użytkownika. CIEŃ SŁOŃCA WZGLĘDEM KAMERY (gałąź
+  `claude/nowa-gra-krok2-9886d9`, `0c8b573f`; zmianę w `core3d.js` przejrzała prowadząca): czarne pełzające plamy na
+  okręcie przy skali ×10 to samocień z odczytu mapy cienia we float32 (błąd odczytu ×1 — 1,3 j., ×5 — 6,6 j., ×10 — 10,8 j.
+  przy zapasie 3 j.); `PassShadowNode` z opcją `precyzyjny` za flagą jednego świata — po poprawce 0,0007 j. przy każdej
+  skali (A/B przy ×10: 1,59% → 0,17% zmienionych pikseli = tło); lista miejsc z float32 przy ×10:
+  `docs/nowa-gra/CIEN-duze-liczby-2026-12-14.md` (do obserwacji: odblask chmur planet przy kamerze tuż nad nimi, billboardy
+  `fxParticles3D`). Scalone drzewo: testy obszarów 265 / 267, zrzuty (start, pojedynek, trzech wrogów, salwa, zasięgi,
+  kokpit, lot, panel, cień okrętu) kod 0 i 0 pipeline'ów synchronicznych, pełny zestaw 5869 / 10 znanych czerwonych.
+  PARTIA 2 (`5ee17ff2`): OBRAZ SKOKU W 3D z sesji lejka (gałąź `claude/warp-lejek-285cd5`, `087ed32a`; słowa użytkownika
+  w tamtej sesji: „JEST GIT POPRAW WYJSCIE Z WARP (ZEBY NIE BYLO PLASKA LNIIA 2D TYLKO 3D OD SRODKA STATKU I WIR TEZ 3D
+  POZIOMY) I MERGUJ Z MAIN”): przełącznik „Obraz skoku (warp)” bryła 3D (domyślnie) / tafla / lejek, wir i wiązka wejścia
+  oraz wyjścia w 3D; kod przejrzała sesja prowadząca warp, u prowadzącej nową grę sprawdzenie po scaleniu: testy obszarów
+  413 / 414 (znany czerwony gazu), zrzuty (start, lot, kokpit w skoku, pył, Słońce, panel, pojedynek) kod 0 i 0 pipeline'ów
+  synchronicznych, pełny zestaw 5881 / 10 znanych czerwonych. Do zrobienia po stronie warpa: koszt GPU bryły przy
+  5120 × 1440, sonda blasku Słońca liczy bryłę jako tarczę. Gry na 5173 po tych partiach prowadząca nie sprawdzała
+  w przeglądarce (schowany panel — rAF stoi); ten sam kod przeszedł narzędzie zrzutów.
 - 2026-12-14: ZASIĘGI, NAPISY I PAS 3D W `main` (`1bd281f0`; trzy gałęzie po niezależnych przeglądach na Opusie i rundach
   poprawek; scalone drzewo: testy obszarów 448 / 451 (3 pominięte), narzędzie zrzutów kod 0 i 0 pipeline'ów synchronicznych,
   pełny zestaw 5843 testy / 10 znanych czerwonych; gra na 5173: gotowa, 0 błędów). ZASIĘGI: mnożnik w rdzeniu, rdzeń bez
