@@ -72,7 +72,8 @@ paths:
     seria / przerwa z agresji; rakiety od `rakietyOd` (1,2 km) i nie przy ostrożnym. Wieża NPC strzela tylko na cel w swoim
     zasięgu (`W.tylkoWZasiegu`, `walka.js`).
 - WYKRYWANIE W RDZENIU (warunek reguły `interfejs-gry`: AI nie czyta skanu ani namiaru strony): okręt widzi okręt wrogiej
-  strony bliżej niż `AI_OKRETOW.wykrycie` (12 tys. j., 3D, pozy kroku fizyki); gracz-duch (napęd: skok, rampa, hipercruise —
+  strony bliżej niż jego WZROK (3D, pozy kroku fizyki): większe z (`AI_OKRETOW.wykrycie` 12 tys. j., 1,3 × największy
+  zasięg jego żywej broni — wzrok dalej niż broń także przy mnożnikach zasięgu); gracz-duch (napęd: skok, rampa, hipercruise —
   `sc.naped.wyj.duch`) niewidoczny. DOCELOWO: `SensorSystem` (`src/game/sensorSystem.js` — czujniki × sygnatura × osłona,
   reguła `zasieg-czujnikow`) jako czysty moduł rdzenia liczony w workerze na tych samych pozach; mózg pyta go w `wybierzCel`
   zamiast progu odległości (jedno miejsce), a skan / namiar strony czytają wynik z migawki — nie odwrotnie.
@@ -94,7 +95,10 @@ paths:
   strefa kul planet (kule automatu napędu `sc.naped.kule` — tylko worker: większe z R + atmosfera i krawędzi płyty ringu
   `ring`, + 700 j.; NIE `rOmin` — ten ma zapas tras 2000 j., a start gry stoi 400 j. za `rOmin` Ziemi: wróg stawał w kanale
   między kukłami a strefą;
-  odpychanie ze składową styczną, zamiar za kulą → punkt na brzegu strefy po stronie okrętu), odwrót (wył.), pilot, poziomy
+  kolejno: punkt zamiaru w strefie → na brzeg, prędkość punktu bez składowej w głąb; zamiar za kulą → punkt objazdu
+  400 j. za brzegiem po stronie najbliższego punktu odcinka, cel za środkiem kuli — strona z pamięci okrętu; potem
+  odpychanie z BEZWZGLĘDNEJ głębokości w strefie (/ 700 j., najwyżej × 2 limitu bojowego) liczonej z drogą hamowania
+  przy ruchu ku kuli, ze składową styczną), odwrót (wył.), pilot, poziomy
   celności i agresji. Prędkości i przyspieszenia lotu — tylko z tabeli lotu kadłuba (nie tutaj).
 - DETERMINIZM: losowość mózgu z `prng` okrętu (ziarno z id); dwa przebiegi z tym samym ziarnem — bit w bit (test).
 

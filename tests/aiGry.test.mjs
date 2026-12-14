@@ -289,6 +289,58 @@ test('kula wielkości Ziemi z gracza tuż za strefą (start gry: 400 j. za `rOmi
   assert.ok(o.d < 1.3 * b.ai.m.idealny, `w walce: ${o.d.toFixed(0)} j. (dystans bojowy ${b.ai.m.idealny.toFixed(0)})`);
 });
 
+test('kula wielkości Ziemi: okręt rozpędzony ku niej (1400 j/s) hamuje przed płytą ringu; punkt na brzegu bez prędkości w głąb', BEZ, async () => {
+  const { utworzNapedSceny } = await import('../src/okrety-szkielet/naped/wpiecie.js');
+  const { AI_OKRETOW } = await import('../src/data/aiOkretow.js');
+  const sc = await scenaAi('atlas', []);
+  sc.naped = utworzNapedSceny(sc);
+  const g = sc.gracz, p = g.model.ramaM.o, ring = 55000, strefa = ring + AI_OKRETOW.kule.zapas;
+  // Ziemia na wschodzie, gracz tuż za strefą AI; wróg 6 km dalej od kuli, pędzi prosto na nią
+  const kula = { id: 'earth', x: p[0] + strefa + 400, y: p[1], z: 0, R: 37800, atm: 2646, ring, rOmin: ring + 2000 };
+  sc.naped.ustawKule([kula]);
+  const id = sc.dodajOkret('bellator', { x: p[0] - 6000, y: p[1] + 300, z: p[2], kurs: 0, vx: 1400, strona: 'piraci', ai: true });
+  const b = sc.okrety.find((o) => o.id === id);
+  // gracz leci w głąb strefy (punkt trzymania wroga i jego prędkość — za graczem)
+  sc.wejscie.prawo = true;
+  let min = Infinity;
+  kroki(sc, 30, (s, k) => { if (k === 60) { s.wejscie.prawo = false; s.wejscie.naprzod = true; } const q = b.model.bodies[0].pos; min = Math.min(min, Math.hypot(q.x - kula.x, q.y - kula.y)); });
+  assert.ok(min > ring + 0.5 * b.d.promien, `nie przecina płyty ringu (najbliżej ${(min - ring).toFixed(0)} j. od krawędzi płyty)`);
+  const Z = b.ai.zam, nx = (Z.px - kula.x), ny = (Z.py - kula.y), dn = Math.hypot(nx, ny);
+  assert.ok(dn >= strefa - 1, 'punkt zamiaru poza strefą');
+  assert.ok(Z.mvx * nx / dn + Z.mvy * ny / dn >= -1e-6, 'prędkość punktu bez składowej w głąb strefy');
+});
+
+test('objazd kuli z celem dokładnie za jej środkiem: strona objazdu z pamięci (bez przeskoków co decyzję)', BEZ, async () => {
+  const { utworzNapedSceny } = await import('../src/okrety-szkielet/naped/wpiecie.js');
+  const sc = await scenaAi('atlas', []);
+  sc.naped = utworzNapedSceny(sc);
+  const g = sc.gracz, p = g.model.ramaM.o;
+  // mała kula dokładnie między wrogiem a graczem (cel za środkiem), wróg stoi
+  sc.naped.ustawKule([{ id: 'k', x: p[0] + 4000, y: p[1], z: 0, R: 600, atm: 0, ring: 0, rOmin: 2600 }]);
+  const b = wrog(sc, 8000);
+  const znaki = [];
+  kroki(sc, 4, (s, k) => { if (k % 6 === 0 && b.ai.m.kulaObj) znaki.push(b.ai.m.kulaZnak); });
+  assert.ok(znaki.length > 5);
+  let zmiany = 0; for (let i = 1; i < znaki.length; i++) if (znaki[i] !== znaki[i - 1]) zmiany++;
+  assert.ok(zmiany <= 1, `strona objazdu stała (zmian ${zmiany} na ${znaki.length} decyzji)`);
+});
+
+test('wzrok dalej niż broń: wykrycie = większe z (12 tys. j., 1,3 × największy zasięg żywej broni)', BEZ, async () => {
+  const { decyzja } = await import('../src/okrety-szkielet/ai/mozg.js');
+  const { AI_OKRETOW } = await import('../src/data/aiOkretow.js');
+  const sc = await scenaAi('atlas', []);
+  const b = wrog(sc, 14000), A = b.ai, W = sc.walka.wiezeOkretu(b);
+  decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
+  assert.equal(A.m.wzrok, AI_OKRETOW.wykrycie);
+  assert.equal(A.m.celId, -1, '14 km — poza wzrokiem 12 km');
+  // zasięg broni × 2 (rakiety 6 tys. → 12 tys.; wzrok 15,6 tys.)
+  for (let i = 0; i < W.n; i++) W.bron[i] = Object.freeze({ ...W.bron[i], zasieg: W.bron[i].zasieg * 2 });
+  A.m.zmiana = 0;
+  decyzja(sc, b, A, 0.1, sc.ai.ust, sc.ai.K);
+  assert.ok(Math.abs(A.m.wzrok - 1.3 * A.m.maksZasieg) < 1e-6 && A.m.wzrok > 14000);
+  assert.equal(A.m.celId, sc.gracz.id, 'z dalszą bronią widzi dalej');
+});
+
 test('gracz w skoku (duch): NPC go nie trafia i po pamięci odpuszcza, nie ściga w nieskończoność', BEZ, async () => {
   const { utworzNapedSceny } = await import('../src/okrety-szkielet/naped/wpiecie.js');
   const { AI_OKRETOW } = await import('../src/data/aiOkretow.js');

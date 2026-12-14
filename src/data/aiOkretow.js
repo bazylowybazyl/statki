@@ -10,6 +10,8 @@ export const AI_OKRETOW = Object.freeze({
    * [j.] (3D). Gracz w skoku / hipercruise'ie (duch) jest niewidoczny. Docelowo: `SensorSystem` (reguła `ai-gry`).
    */
   wykrycie: 12000,
+  /** Wzrok dalej niż broń: wykrycie okrętu = większe z (`wykrycie`, `wzrokNadBronia` × największy zasięg jego żywej broni). */
+  wzrokNadBronia: 1.3,
   /** Cel poza wykryciem: mózg pamięta go `pamiec` s (leci na ostatnie miejsce), potem odpuszcza i staje. */
   pamiec: 3,
   /** Ponowny wybór celu co `zmianaCelu[0]` + los × `zmianaCelu[1]` s (najbliższy wrogi w wykryciu). */
@@ -35,7 +37,9 @@ export const AI_OKRETOW = Object.freeze({
    * okręt w strefie — odpychanie ułamkiem limitu bojowego, punkt zamiaru na brzeg strefy; zamiar ZA kulą — punkt objazdu
    * `objazd` j. za brzegiem strefy (stały zapas: przy Ziemi strefa ma ~57 tys. j. promienia).
    */
-  kule: Object.freeze({ zapas: 700, sila: 1, objazd: 400 }),
+  // odpychanie: min(`maksGlebia`, głębokość / `zapas`) × siła × limit bojowy; głębokość liczona z drogą hamowania przy
+  // ruchu ku kuli; `bezPamieci` — najbliższy punkt odcinka bliżej środka niż ten ułamek strefy: strona objazdu z pamięci
+  kule: Object.freeze({ zapas: 700, sila: 1, objazd: 400, maksGlebia: 2, bezPamieci: 0.2 }),
   /**
    * PILOT (stery jak klawisze gracza): martwa strefa prędkości [j/s], ułamek hamulca tabeli w dolocie, prędkość, od której
    * dziób idzie w kierunku lotu zamiast kursu bojowego [j/s], próg „cofanie dziobem do wroga” [rad], tolerancja kursu dla

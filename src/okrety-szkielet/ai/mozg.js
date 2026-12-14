@@ -120,7 +120,7 @@ export function nowyMozg(los) {
     seria: true, seriaT: 0, lok: new Float64Array(3), lokNowy: true,
     tryb: TRYB_AI.CZUWA, odl: 0, idealny: 0, stoiX: NaN, stoiY: NaN,
     // wynik pasma trzymania, zasięgi żywych wież (grupy 0–7) i bufor mediany baterii — bez alokacji w takcie
-    band: { range: 0, holding: false }, zaslLinia: false, idealE: -1, idealR: -1,
+    band: { range: 0, holding: false }, zaslLinia: false, idealE: -1, idealR: -1, kulaObj: null, kulaZnak: 1, wzrok: 0,
     zasieg: new Float64Array(8), _zas: new Float64Array(64), maksZasieg: 0, zasiegBaterii: 0
   };
 }
@@ -140,8 +140,8 @@ function kondycja(npc, ok, ST) {
 }
 
 /** Najbliższy wykryty wróg okrętu (albo null). */
-export function wybierzCel(sc, ok, duch) {
-  const p = ok.model.bodies[0].pos, R2 = AI_OKRETOW.wykrycie * AI_OKRETOW.wykrycie, L = sc.okrety;
+export function wybierzCel(sc, ok, duch, wzrok = AI_OKRETOW.wykrycie) {
+  const p = ok.model.bodies[0].pos, R2 = wzrok * wzrok, L = sc.okrety;
   let best = null, bestD = Infinity;
   for (let i = 0; i < L.length; i++) {
     const o = L[i];
@@ -171,12 +171,16 @@ export function decyzja(sc, ok, A, dt, U, K) {
     return;
   }
   const AO = AI_OKRETOW, duch = duchSceny(sc);
+  // zasięgi żywych wież (jedno miejsce — `zasiegiWiez`) i wzrok: WZROK DALEJ NIŻ BROŃ — większe z (wykrycie, 1,3 × największy
+  // zasięg własnej broni) — przy mnożnikach zasięgu broń nie sięga dalej, niż okręt widzi
+  zasiegiWiez(W, M);
+  M.wzrok = Math.max(AO.wykrycie, AO.wzrokNadBronia * M.maksZasieg);
   // — wybór celu (najbliższy wykryty wróg; ponownie co `zmianaCelu`)
   let cel = M.celId >= 0 ? okretId(sc, M.celId) : null;
   if (cel && (cel === duch || (cel !== sc.gracz && !cel.dzialajacy) || !wrogie(ok.strona, cel.strona))) cel = cel === duch ? cel : null;
   M.zmiana -= dt;
   if (!cel || M.zmiana <= 0) {
-    const nowy = wybierzCel(sc, ok, duch);
+    const nowy = wybierzCel(sc, ok, duch, M.wzrok);
     if (nowy) { cel = nowy; M.celId = nowy.id; M.pamiec = AO.pamiec; }
     M.zmiana = AO.zmianaCelu[0] + M.los() * AO.zmianaCelu[1];
   }
@@ -184,7 +188,7 @@ export function decyzja(sc, ok, A, dt, U, K) {
   let widoczny = false;
   if (cel && cel !== duch) {
     const q = cel.model.bodies[0].pos, dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z;
-    widoczny = dx * dx + dy * dy + dz * dz < AO.wykrycie * AO.wykrycie;
+    widoczny = dx * dx + dy * dy + dz * dz < M.wzrok * M.wzrok;
   }
   if (widoczny) { const q = cel.model.bodies[0].pos; M.pamiec = AO.pamiec; M.ostX = q.x; M.ostY = q.y; M.ostZ = q.z; }
   else if (M.celId >= 0) { M.pamiec -= dt; if (M.pamiec <= 0 || !cel) { M.celId = -1; cel = null; } }
@@ -206,7 +210,6 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // — adapter „świat AI” dla warstwy decyzji capitalAI
   const ag = AI_AGRESJA[U.agresja] || AI_AGRESJA.srednia;
   const burty = burtyModelu(ok.d), npc = M.npc;
-  zasiegiWiez(W, M);
   const R0 = ok.model.D._refreshRot(b);
   npc.x = p.x; npc.y = p.y; npc.angle = Math.atan2(R0[3], R0[0]); npc.radius = ok.d.promien; npc.aiPersonality = ag.osobowosc;
   npc.isPirate = ok.strona === 'piraci'; kondycja(npc, ok, K.STABILIZATOR); npc.maxHp = 1;
@@ -320,6 +323,7 @@ function punktNaKadlubie(cel, M, U, dist) {
 function separacja(sc, ok, Z, A) {
   const S = AI_OKRETOW.separacja, KU = AI_OKRETOW.kule, p = ok.model.bodies[0].pos, r = ok.d.promien;
   const vmax = (A.lot && A.lot.spec ? A.lot.spec.maxSpeed : 500);
+  const hamowanie = (A.lot && A.lot.spec ? A.lot.spec.decel : 300) * AI_OKRETOW.pilot.hamowanie;
   let sx = 0, sy = 0;
   const L = sc.okrety;
   for (let i = 0; i < L.length; i++) {
@@ -346,27 +350,45 @@ function separacja(sc, ok, Z, A) {
     // walka przy starcie wpadała w strefę (wróg stawał w kanale między kukłami a strefą)
     const k = kule[i], R = Math.max((k.R || 0) + (k.atm || 0), k.ring || 0) + KU.zapas;
     if (!(k.R > 0)) continue;
-    const dx = p.x - k.x, dy = p.y - k.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
-    if (d < R) {
-      const f = (1 - d / R) * KU.sila * vmax * 2, ax = dx / d, ay = dy / d;
-      sx += ax * f; sy += ay * f;
-      // obejście kuli: składowa styczna w stronę punktu zamiaru (cel za planetą — okręt okrąża strefę, nie wbija się w nią)
-      const wx = Z.px - p.x, wy = Z.py - p.y, sgn = (-ay * wx + ax * wy) >= 0 ? 1 : -1;
-      sx += -ay * sgn * f * S.obejscie; sy += ax * sgn * f * S.obejscie;
-    }
-    // zamiar za kulą (odcinek okręt → punkt przecina strefę): punkt pośredni na stycznej do strefy — objazd po brzegu
+    const M = A.m;
+    // 1) punkt zamiaru w strefie → na brzeg; prędkość punktu bez składowej w głąb strefy (gracz lecący w strefie przy ringu
+    //    nie wciąga wroga za sobą)
+    { const qx = Z.px - k.x, qy = Z.py - k.y, dq = Math.sqrt(qx * qx + qy * qy) || 1;
+      if (dq < R) {
+        const nx = qx / dq, ny = qy / dq;
+        Z.px = k.x + nx * R; Z.py = k.y + ny * R;
+        const vn = Z.mvx * nx + Z.mvy * ny;
+        if (vn < 0) { Z.mvx -= vn * nx; Z.mvy -= vn * ny; }
+      } }
+    // 2) zamiar za kulą (odcinek okręt → punkt przecina strefę): punkt objazdu `objazd` j. za brzegiem, po stronie
+    //    najbliższego punktu odcinka; cel dokładnie za środkiem — strona z pamięci okrętu (bez przeskoków co decyzję)
     { const wx = Z.px - p.x, wy = Z.py - p.y, w2 = wx * wx + wy * wy;
       if (w2 > 1) {
         let u = ((k.x - p.x) * wx + (k.y - p.y) * wy) / w2; u = u < 0 ? 0 : u > 1 ? 1 : u;
         const cx = p.x + wx * u - k.x, cy = p.y + wy * u - k.y, c2 = cx * cx + cy * cy;
         if (c2 < R * R && u > 0 && u < 1) {
-          // przesunięcie punktu zamiaru na brzeg strefy po stronie bliższej okrętowi (od środka kuli przez najbliższy punkt odcinka)
-          const cl = Math.sqrt(c2) || 1, ox = c2 > 1 ? cx / cl : -wy / Math.sqrt(w2), oy = c2 > 1 ? cy / cl : wx / Math.sqrt(w2);
+          const wl = Math.sqrt(w2), px_ = -wy / wl, py_ = wx / wl;      // prostopadła do odcinka
+          const cl = Math.sqrt(c2);
+          let znak = cx * px_ + cy * py_ >= 0 ? 1 : -1;
+          if (cl < KU.bezPamieci * R && M.kulaObj === k) znak = M.kulaZnak;
+          M.kulaObj = k; M.kulaZnak = znak;
+          const ox = cl >= KU.bezPamieci * R ? cx / cl : znak * px_, oy = cl >= KU.bezPamieci * R ? cy / cl : znak * py_;
           Z.px = k.x + ox * (R + KU.objazd); Z.py = k.y + oy * (R + KU.objazd); Z.mvx = 0; Z.mvy = 0;
         }
       } }
-    const qx = Z.px - k.x, qy = Z.py - k.y, dq = Math.sqrt(qx * qx + qy * qy) || 1;
-    if (dq < R) { Z.px = k.x + qx / dq * R; Z.py = k.y + qy / dq * R; }
+    // 3) odpychanie z BEZWZGLĘDNEJ głębokości w strefie (+ droga hamowania przy ruchu ku kuli): przy Ziemi (strefa ~57 tys. j.)
+    //    ułamek promienia dawał kilkanaście j/s — rozpędzony okręt wjeżdżał w płytę ringu
+    const dx = p.x - k.x, dy = p.y - k.y, d = Math.sqrt(dx * dx + dy * dy) || 1, ax = dx / d, ay = dy / d;
+    const v = ok.model.bodies[0].vel, vr = v.x * ax + v.y * ay;
+    const ham = vr < 0 ? (vr * vr) / (2 * hamowanie) : 0;
+    const glebia = R + ham - d;
+    if (glebia > 0) {
+      const f = Math.min(KU.maksGlebia, glebia / KU.zapas) * KU.sila * vmax;
+      sx += ax * f; sy += ay * f;
+      // obejście kuli: składowa styczna w stronę punktu zamiaru (już po objeździe)
+      const wx = Z.px - p.x, wy = Z.py - p.y, sgn = (-ay * wx + ax * wy) >= 0 ? 1 : -1;
+      sx += -ay * sgn * f * S.obejscie; sy += ax * sgn * f * S.obejscie;
+    }
   }
   Z.sx = sx; Z.sy = sy;
 }

@@ -172,8 +172,8 @@ export class OkretSzkieletu {
     // krok 5 (AI): strona, rekord AI (worker) / stan AI z migawki (lustro), ostatni styk okręt ↔ okręt — pola od początku
     // (jeden kształt obiektu: mózg czyta je w takcie bez dostępu polimorficznego)
     this.strona = 'neutralny'; this.ai = null; this.aiStan = null; this.ostatniStyk = undefined; this.ostatniStykOkretu = undefined;
-    this.strzalyLicz = 0;
-    this.kuklaResetu = false;     // kukła z resetu sceny (przełącznik „Kukły przy starcie” — `ai/ai.js`), nie okręt dodany w biegu         // wystrzały okrętu od powstania (walka; migawka AI — narzędzia, wrak ma milczeć)
+    this.strzalyLicz = 0;         // wystrzały okrętu od powstania (walka; migawka AI — narzędzia, wrak ma milczeć)
+    this.kuklaResetu = false;     // kukła z resetu sceny (przełącznik „Kukły przy starcie” — `ai/ai.js`), nie okręt dodany w biegu
     this._wolneKrok = -1;
     const sz = this.sz = stezenia ? d.szS : d.szB;
     const tw = d.twardosc || 1;
