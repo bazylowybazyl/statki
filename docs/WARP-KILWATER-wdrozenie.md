@@ -704,6 +704,12 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
   tarcza i blask za nią; sonda blasku: widoczność 0,98 z bryłą, 0,93 z taflą (jasna objętość przed tarczą liczy się jak
   tarcza — dług sondy z reguły `planety`), siła blasku 2,2 w obu. Kamera zablokowana (Słońce poza kadrem) — blask 0 w obu;
   bryła wokół statku z czapą, tafla — klin.
+- **Sprawdzenie przed scaleniem** (gałąź po `git merge main` z 2026-12-14, `ce121d06` + przełącznik): `gra-zrzuty.mjs
+  --sceny start,lot,kokpitNaped,pyl,slonce,przelaczniki` — kod 0, 0 błędów konsoli, 0 pipeline'ów synchronicznych (start
+  i podróż), pył gaśnie w skoku, przełączniki ×5 / ×1 jak w `main` (`.tmp/warp-lejek/gra2/`); `node scripts/pelne-testy.mjs`
+  — 5709 / 12 / 1 todo: niezdane to znane czerwone `main` (`budynkiMiasta*` ×3, `demaIndex`, `hullCutPush`,
+  `hullDamageMap`, `portBuildingSkinBake` ×2, `warpBezSkal` — gaz przestrzeni, `weaponFeelParity`) i dwa środowiskowe
+  worktree (końce linii: hala K-7, `shadowShaftsQuality`).
 - **Do zrobienia:** wejście i wyjście w 3D (projekt Gemini), koszt GPU przy 5120 × 1440 (pomiar czeka na ciszę), jasność
   zza rufy (wygląd prototypu — bez zmian bez słowa użytkownika).
 
