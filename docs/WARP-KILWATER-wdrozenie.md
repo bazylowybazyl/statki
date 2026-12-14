@@ -650,13 +650,17 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
 
 - **Przebieg kontrolny po scaleniu main** (`k4/`, flaga `tylkoKilwater`): start bez błędów konsoli, 0 pipeline'ów
   synchronicznych, pary tafla / lejek jak w `k1` (`k4/pary.jpg`).
-- **Koszt GPU (5120 × 1440, ta sama zamrożona klatka lotu):** KOŃCOWY POMIAR A/B — NIEWYKONANY (2026-12-14: czekanie na
-  ciszę 45 min bez skutku — cudze harnessy i ~1 GB wolnej pamięci). Są dwa wcześniejsze przebiegi, oba z szumem:
-  (1) `gpu5120/` — lejek jeszcze jedną siatką DoubleSide: brak 0,91 ms, tafla 0,89 ms, lejek 1,93 ms (koszt lejka ~+1,0 ms,
-  tafla w szumie); (2) rozkład `gpu-rozklad/` (3 próby na wariant, mediany): brak 0,84 ms, tafla 1,35 ms (+0,51), lejek
-  DoubleSide 1,42 ms (+0,59), lejek z samymi przednimi ścianami (dzisiejszy stan z kamerą poza lejkiem) 0,96 ms (+0,13).
-  Wniosek wstępny: z zewnątrz lejek nie droższy od tafli, z kamerą w lejku (tylne ściany) ~ tyle co tafla — mieści się
-  w progu ≤ 1,5 × tafla etapu A (~1,1 ms), ale wymaga powtórzenia w ciszy:
-  `node scripts/webgpu/warp-lejek-demo.mjs --tryby gpu --rozm 5120x1440 --out .tmp/warp-lejek/gpu-koniec`.
+- **Koszt GPU (5120 × 1440, zamrożona klatka lotu, 5 rund naprzemiennie bez / tafla / lejek, mediany i rozrzut; pomiar
+  końcowy 2026-12-14 13:10 w ciszy — `.tmp/warp-lejek/gpu-koniec/raport.json`, `--tryby gpu`):**
+  - **Z zewnątrz** (poza zablokowana, łuk w locie, same ściany przednie): bez 0,739 ms (0,714–0,754), tafla 1,222 ms
+    (1,026–1,273) → **+0,48 ms**, lejek 0,852 ms (0,837–1,057) → **+0,11 ms** (~¼ tafli; próg ≤ 1,5 × tafla spełniony).
+  - **Kamera w lejku** (wolna kamera 9 tys. j. za statkiem, prawie poziomo — kamera w lejku 1, ściany tylne 1): bez
+    2,288 ms (2,037–2,415), tafla 1,065 ms (0,992–1,376), lejek 2,020 ms (1,636–2,163). „Bez” wyszło DROŻSZE niż tafla —
+    w tej pozie nie jest dobrą bazą (przyczyny nie znalazłem: tryb „bez” chowa tylko siatki tafli i lejka; do osobnej
+    diagnozy w ciszy), więc kosztu lejka nie czytam jako różnicy do „bez”. Porównanie w tej samej klatce: lejek z kamerą
+    w środku = tafla **+0,95 ms**; razem z kosztem samej tafli (z zewnątrz ~0,5 ms) to ~1,2–1,5 ms — okolice progu
+    1,5 × tafla etapu A (~1,1 ms → ~1,65 ms), nie rozstrzygnięte.
+  - Wcześniejsze przebiegi (z szumem): jedna siatka DoubleSide ~+1,0 ms z zewnątrz (`gpu5120/`); rozkład 3 prób
+    (`gpu-rozklad/`) — tafla +0,51, lejek z samymi przednimi ścianami +0,13, z tylnymi +0,59 ms.
 
 <!-- LEJEK-WYNIKI -->
