@@ -14,7 +14,7 @@
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../core3d.js';
 import { KORONA_H, SLONCE_U, materialKoronySlonca, materialTarczySlonca } from './slonceNowe.tsl.js';
-import { SLONCE_STAN, wygladSlonca } from './slonceWybory.js';
+import { BARWY_SLONCA, SLONCE_STAN, wygladSlonca } from './slonceWybory.js';
 
 const LUM = [0.2126, 0.7152, 0.0722];
 const _m = new THREE.Matrix4();
@@ -63,7 +63,7 @@ export class SlonceNowe {
     Core3D.scene.add(this.group);
     this.wyglad = { promienRys: 0, energia: 1, jasnosc: 0, barwa: [1, 1, 1], px: 0, duza: 0 };
     // stan dla blasku Core3D (jeden obiekt — bez alokacji na klatkę)
-    this.stan = { on: false, x: 0, y: 0, z: 0, kat: 0, katPrawdziwy: 0, rad: [0, 0, 0], barwa: [1, 1, 1] };
+    this.stan = { on: false, x: 0, y: 0, z: 0, kat: 0, katPrawdziwy: 0, rad: [0, 0, 0], barwa: [1, 1, 1], poKrzywej: 0 };
     Core3D.slonceNowe = this.stan;
     this.dawne = dawne.filter(Boolean);
     _zywe.add(this);
@@ -95,7 +95,7 @@ export class SlonceNowe {
     const kat = Math.asin(Math.min(0.9999, R / d));
     const H = Math.max(1, Core3D.composerTarget?.height || Core3D.height || 900);
     const katPiksela = 2 * Math.tan(cp.fov * Math.PI / 360) / H;
-    const w = wygladSlonca(kat, katPiksela, this.wyglad);
+    const w = wygladSlonca(kat, katPiksela, this.wyglad, SLONCE_STAN.barwa);
     const Rr = d * Math.sin(Math.min(w.promienRys, 1.5));          // promień rysowanej kuli (≥ minPx px)
     if (!this.group.visible) this.group.visible = true;
     this.group.position.set(sx, sy, sz);
@@ -141,6 +141,7 @@ export class SlonceNowe {
     st.rad[0] = b[0] * j; st.rad[1] = b[1] * j; st.rad[2] = b[2] * j;
     const pk = Math.max(b[0], b[1], b[2], 1e-4);
     st.barwa[0] = b[0] / pk; st.barwa[1] = b[1] / pk; st.barwa[2] = b[2] / pk;
+    st.poKrzywej = (BARWY_SLONCA[SLONCE_STAN.barwa] || BARWY_SLONCA.dzisiejsza).poKrzywej;
   }
 
   dispose() {

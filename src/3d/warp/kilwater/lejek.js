@@ -20,7 +20,7 @@ import { SladToru, LEJEK, LEJEK_KADLUB_PRZED, odleglosciPierscieni, promienLejka
 import { PHASE } from './automat.js';
 import { growEndOf, growSoftOf } from './ksztalt.js';
 import { IMPLOZJA } from './ksztalt.js';
-import { BRYLA, UB, createBrylaMeshes, promienObrysu } from './brylaTSL.js';
+import { BRYLA, BRYLA_OGON, BRYLA_OGON_DOMYSLNY, UB, createBrylaMeshes, promienObrysu } from './brylaTSL.js';
 
 /**
  * tafla — obraz jak w grze; lejek — klin lotu i hamowania na lejku; bryla — wolumetryczny kilwater z prototypu Gemini 3D
@@ -51,6 +51,7 @@ export class LejekKilwatera {
     // bryła (prototyp Gemini 3D): stan prototypu — moc pola, początek i koniec śladu za rufą [j. prototypu], faza żyłek
     this.meshBryla = null;           // ściany przednie (kamera poza obrysem)
     this.meshBrylaW = null;          // ściany tylne (kamera w obrysie)
+    this.ogonBryly = BRYLA_OGON_DOMYSLNY; // szerokość ogona bryły (`BRYLA_OGON`: wąski / średni / szeroki — prototyp)
     const NB = BRYLA.pierscienie;
     this._bRR = new Float64Array(NB);
     this._bWL = { d: 0, r: 0, i: -1, q: Infinity };
@@ -59,7 +60,7 @@ export class LejekKilwatera {
     this._bTan = new Float64Array(NB * 3);
     this._b = { on: false, wf: 0, head: 0, tail: 0, flow: 0, wyjscie: -1, zegar: NaN, faza: -1,
       wir: 0, zacisk: 0, wirFaza: 0, wiazka: 0, wiazkaDo: 0 };
-    this.statsBryla = { widoczna: 0, wf: 0, head: 0, tail: 0, faza: '', wir: 0, wiazka: 0, wiazkaDo: 0 };
+    this.statsBryla = { widoczna: 0, wf: 0, head: 0, tail: 0, faza: '', wir: 0, wiazka: 0, wiazkaDo: 0, ogon: '' };
   }
 
   /** Siatka, rozgrzewka i krok Core3D.fx (po WarpNurt.init — kilwater tafli już jest). */
@@ -264,7 +265,7 @@ export class LejekKilwatera {
     b.flow += (2.4 + 10.5 * b.wf) * dt;
     const st = this.statsBryla;
     st.wf = +b.wf.toFixed(3); st.head = +b.head.toFixed(2); st.tail = +b.tail.toFixed(2); st.faza = PHASE_NAZWA[f] || '';
-    st.wir = +b.wir.toFixed(3); st.wiazka = +b.wiazka.toFixed(3); st.wiazkaDo = +b.wiazkaDo.toFixed(1);
+    st.wir = +b.wir.toFixed(3); st.wiazka = +b.wiazka.toFixed(3); st.wiazkaDo = +b.wiazkaDo.toFixed(1); st.ogon = this.ogonBryly;
     const slad = b.on && (b.tail > b.head + 0.2 || b.wf >= 0.01);
     const ww = b.wir > 0.002 || b.wiazka > 0.002;
     if (!on || (!slad && !ww)) { bm.visible = false; bw.visible = false; st.widoczna = 0; this.stats.widoczny = 0; return; }
@@ -279,11 +280,12 @@ export class LejekKilwatera {
     odleglosciPierscieni(odl0 * kP, odl1 * kP, N, odl, BRYLA.gestosc);
     this.slad.probkuj(odl, N, pos, tan);
     const A = UB.uSlad.array, rr = this._bRR;
+    const zbieg = BRYLA_OGON[this.ogonBryly] ?? BRYLA_OGON[BRYLA_OGON_DOMYSLNY];
     let R = 0;
     for (let i = 0; i < N; i++) {
       const s = BRYLA.srodekKadluba - odl[i] / kP;
       // obrys bez wcięć (jedna warstwa ścian tylnych na promień): otoczka śladu, wir, wiązka
-      R = Math.max(R, promienObrysu(s, slad ? b.wf : 0, b.wir, b.zacisk, b.wiazka > 0.002 ? b.wiazkaDo : -1e9));
+      R = Math.max(R, promienObrysu(s, slad ? b.wf : 0, b.wir, b.zacisk, b.wiazka > 0.002 ? b.wiazkaDo : -1e9, zbieg));
       const o = i * 3;
       A[i].set(pos[o], pos[o + 1], pos[o + 2], s);
       A[N + i].set(tan[o], tan[o + 1], tan[o + 2], R);
@@ -300,6 +302,7 @@ export class LejekKilwatera {
     UB.uWirFaza.value = b.wirFaza;
     UB.uWiazka.value = b.wiazka;
     UB.uWiazkaDo.value = b.wiazkaDo;
+    UB.uOgonZbieg.value = zbieg;
     UB.uFlowPhase.value = b.flow;
     UB.uUserRefraction.value = 1;
     UB.uUserWake.value = 1;

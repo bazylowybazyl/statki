@@ -38,7 +38,7 @@
 // i kropka oznaczone jako cel podróży, kursor nad kopułą nic nie ładuje, cel podróży poza kadrem — grot, PPM
 // z przeciągnięciem bez lotu, PPM klik — TRAVEL TO, drugi PPM w podróży jej nie przerywa; skala orbit `--query orbity=10`).
 // przelaczniki (panel F2 prawdziwym klawiszem, „Skala układu” ×5 kliknięciem myszy → „Zastosuj” → przeładowanie, wybór po
-// kolejnym przeładowaniu, przełącznik próbny `naZywo`, powrót do ×1; klik w panel nie dochodzi do kanwy — `--sceny przelaczniki`),
+// kolejnym przeładowaniu, przełącznik próbny `naZywo`, powrót do domyślnej ×10; klik w panel nie dochodzi do kanwy — `--sceny przelaczniki`),
 // pyl (PYŁ KOSMICZNY nowej gry — reguła `pyl-kosmiczny`, „Nowa gra: pył 3D”; tylko na życzenie: --sceny pyl [--out .tmp/pyl-3d]):
 // okręt z dala od ciał; pary zrzutów Z PYŁEM i BEZ w pauzie (ta sama klatka: wybór hakiem `__gra.pyl.ustaw` — jak
 // przełącznik w grze, bez parametru adresu) — spoczynek, lot bojowy, dopalacz, hipercruise; kamera zablokowana i wolna,
@@ -66,8 +66,18 @@
 // stronie — mediana i kwartyle GPU klatki i CPU kroku pasa). pasOlbrzym — Labirynt (pierwszy olbrzym) z boku i 40°
 // w każdym trybie (wyłączenie wokół olbrzyma: bryła w 3D, bez komina). pasSlonce — pas pod nowym Słońcem: kolor HDR
 // sceny ponad próg bloomu przy Słońcu za kamerą, widoczność z sondy blasku przy kamerze w Słońce przez pole.
+// chmury (odblask chmur i powierzchni Ziemi tuż nad nimi w pauzie, okręt przestawiany o ułamki j. — szum float32 przy
+// dużych liczbach; tylko na życzenie: --sceny chmury [--chmuryWys 300,1200] [--chmuryZoom 1.2]),
 // cienOkretu (czarne pełzające plamy cienia przy skali ×10 — odczyt cienia we float32, 12-14; tylko na życzenie): okręt w pauzie
 // przestawiany o ułamki j., kamera wolna z rufy, odsetek zmienionych pikseli z cieniem Słońca i bez, A/B odczytu `--cienPrecyzja 0,1`.
+// tarcze (TARCZE 3D — reguła `tarcze`, „Nowa gra: tarcze 3D”; tylko na życzenie: --sceny tarcze --out .tmp/tarcze): pole
+// Bellatora z boku (wieże Atlasa), z góry i z dołu (strzał testowy), pęknięcie, odbudowa z rozruchem, strzał wroga z AI w
+// gracza, taran przez pole — kamera zablokowana i wolna; koszt kroku z 3 wrogami (tarcze wł. / wył.) i GPU obrazu tarcz.
+// aiOdwrot (ODWRÓT AI NA ODBUDOWĘ TARCZY — reguła `ai-gry`; tylko na życzenie: --sceny aiOdwrot --out .tmp/odwrot): tarcze
+// wł., zasięgi ×4 / ×2, wrogi Bellator z AI, salwa gracza zdejmuje tarczę, wróg odchodzi poza zasięg dział gracza i wraca
+// po odbudowie (zrzuty 38*; kod 1 bez odejścia, bez wyjścia z zasięgu, bez powrotu albo z pętlą trybów).
+// TARCZE W INNYCH SCENACH: adres dostaje `tarcze=wyl` (sceny liczą trafienia w płyty), chyba że `--query` ma `tarcze=`
+// albo `--tarcze wl`.
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -259,6 +269,250 @@ async function kameraMiedzy(pozG, pozW, o = {}) {
   await czekaj(400);
 }
 
+/**
+ * Scena TARCZE (tarcze 3D — reguła `tarcze`, „Nowa gra: tarcze 3D”): pierwsza kukła Bellator z tarczą; trafienie z boku
+ * (wieże Atlasa), z góry i z dołu (strzał testowy), pęknięcie (rakiety testowe), odbudowa (rozruch po przerwie), strzał
+ * wroga z AI w gracza, taran przez pole — kamera zablokowana i wolna. Liczby: HP tarcz, zdarzenia, płyty, belki, koszt
+ * kroku fizyki z 3 wrogami (tarcze wł. / wył.), czas GPU obrazu tarcz w walce (obraz wł. / wył. na tej samej walce).
+ */
+async function scenaTarcz() {
+  const T = `${HAK}.tarcze`, wyn = {};
+  const stanT = () => json(`${T}.stan()`);
+  const okr = () => json(`${HAK}.walka.okrety()`);
+  const tarczaO = async (id) => (await stanT()).okrety.find((o) => o.id === id);
+  const sr = (P, k) => +(P.reduce((a, p) => a + (p[k] || 0), 0) / Math.max(1, P.length)).toFixed(3);
+  const pauza = async (wl) => { await json(`${HAK}.ustaw({ pauza: ${wl} })`); await klatki(3); };
+  await json(`${HAK}.reset()`); await czekaj(600);
+  await json(`${T}.ustaw(true)`); await czekaj(1800);
+  wyn.start = (await stanT()).okrety;
+  // SPOCZYNEK (po rozruchu pól, bez ostrzału): tarcze niewidoczne — pass tarcz Core3D pomijany (liczniki klatek obrazu)
+  {
+    const s0 = (await stanT()).obraz; await czekaj(2000); const s1 = (await stanT()).obraz;
+    wyn.spoczynek = { klatkiZPassem: s1.klatkiZPassem - s0.klatkiZPassem, klatkiBezPassu: s1.klatkiBezPassu - s0.klatkiBezPassu, aktywne: s1.aktywne };
+    if (wyn.spoczynek.klatkiZPassem > 0) { console.log(`TARCZE: pass tarcz w spoczynku (${JSON.stringify(wyn.spoczynek)})`); kod = 1; }
+  }
+  let O = await okr();
+  const B0 = O.find((o) => o.model === 'bellator' && !o.gracz);
+  // gracz burtą do kukły Bellator (jak scena salwy): 1500 j. na wschód, dziobem na północ — wieże Atlasa strzelają w burtę
+  await json(`${HAK}.ustawGracza('-', ${B0.pozycja[0] + 1500}, ${B0.pozycja[1] - 150}, ${B0.pozycja[2] + 120})`);
+  await czekaj(800);
+  O = await okr();
+  const G = O.find((o) => o.gracz), B = O.find((o) => o.id === B0.id);
+  const doB = [B.pozycja[0] - G.pozycja[0], B.pozycja[1] - G.pozycja[1], B.pozycja[2] - G.pozycja[2]];
+  const kamB = async (o) => { await json(`${HAK}.kamera({ tryb: 'wolna', az: ${o.az}, kat: ${o.kat}, zoom: ${o.zoom ?? 0.6}, przes: [${doB[0]}, ${doB[1]}, ${doB[2] + (o.dz || 0)}] })`); await klatki(4); };
+  const kam40 = async (zoom = 0.3) => { await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: ${zoom} })`); await klatki(4); };
+  const blokuje = (await tarczaO(B.id))?.blokuje;
+  if (!blokuje) { console.log(`TARCZE: pole Bellatora nie blokuje po rozruchu (${JSON.stringify(wyn.start)})`); kod = 1; }
+  // 1) Z BOKU: Tempesty Atlasa w burtę Bellatora; zrzuty w pauzie (efekt zamrożony w chwili ostrzału)
+  const hp0 = (await tarczaO(B.id)).val, pl0 = B.plytyOderwane;
+  await json(`${HAK}.walka.celuj({ okret: ${B.id}, lokalny: [40, 0, 10] })`); await czekaj(2500);
+  await json(`${HAK}.walka.ustaw({ grupa: 1 })`); await json(`${HAK}.walka.ogien(true)`);
+  await czekaj(1400);
+  await pauza(true);
+  await kam40(0.3); await zrzut('30-tarcza-bok-40');
+  await kamB({ az: 90, kat: 62, zoom: 0.8 }); await zrzut('30b-tarcza-bok-wolna');
+  await kamB({ az: 70, kat: 78, zoom: 1.5 }); await zrzut('30c-tarcza-bok-wolna-blisko');
+  await pauza(false);
+  await json(`${HAK}.walka.ogien(false)`); await czekaj(500);
+  O = await okr();
+  wyn.bok = { hpPrzed: hp0, hpPo: (await tarczaO(B.id)).val, plytyPrzed: pl0, plytyPo: O.find((o) => o.id === B.id).plytyOderwane };
+  if (!(wyn.bok.hpPo < hp0)) { console.log('TARCZE: ostrzał z boku nie zdjął HP tarczy'); kod = 1; }
+  if (wyn.bok.plytyPo !== pl0) { console.log(`TARCZE: przez aktywne pole odpadły płyty (${pl0} → ${wyn.bok.plytyPo})`); kod = 1; }
+  // 2) Z GÓRY i 3) Z DOŁU: strzał testowy (promień) pionowo w Bellatora; wynik strzału = trafienie kadłuba albo nie
+  for (const [nazwa, kier, plik, kamW] of [['gora', [0, 0, -1], '31-tarcza-z-gory', { az: 30, kat: 35, zoom: 0.8 }], ['dol', [0, 0, 1], '32-tarcza-z-dolu', { az: 90, kat: 88, zoom: 0.8, dz: -120 }]]) {
+    const h0 = (await tarczaO(B.id)).val;
+    let kadlub = 0;
+    for (let i = 0; i < 10; i++) { const r = await json(`${HAK}.strzal('${i % 4 === 3 ? 'ciezka' : 'lekka'}', { cel: 'bellator', dx: ${-150 + i * 30}, dy: ${(i % 3 - 1) * 50}, kierunek: [${kier}] })`); if (r && r.trafienie) kadlub++; }
+    await klatki(3);
+    await pauza(true);
+    await kam40(0.3); await zrzut(`${plik}-40`);
+    await kamB(kamW); await zrzut(`${plik}-wolna`);
+    await pauza(false);
+    wyn[nazwa] = { hpPrzed: h0, hpPo: (await tarczaO(B.id)).val, trafienKadluba: kadlub };
+    if (!(wyn[nazwa].hpPo < h0) || kadlub) { console.log(`TARCZE: strzał ${nazwa} — pole nie zatrzymało (${JSON.stringify(wyn[nazwa])})`); kod = 1; }
+  }
+  // 4) PĘKNIĘCIE: rakiety testowe (1000) do zera HP; pauza zaraz po pęknięciu i w trakcie kruszenia
+  let st = await tarczaO(B.id), n = 0;
+  while (st.val > 0 && n < 14) { await json(`${HAK}.strzal('rakieta', { cel: 'bellator', dx: 30, dy: 0, kierunek: [0.55, 0, -0.83] })`); n++; st = await tarczaO(B.id); }
+  await klatki(2); await pauza(true);
+  await kam40(0.3); await zrzut('33-tarcza-pekniecie-40');
+  await kamB({ az: 60, kat: 50, zoom: 0.8 }); await zrzut('33b-tarcza-pekniecie-wolna');
+  await pauza(false); await czekaj(350); await pauza(true);
+  await zrzut('33c-tarcza-pekniecie-pozniej');
+  await pauza(false);
+  st = await tarczaO(B.id);
+  wyn.pekniecie = { rakiet: n, stan: st.stan, val: st.val, blokuje: st.blokuje, obraz: (await stanT()).obraz.pekniecia };
+  if (st.blokuje) { console.log('TARCZE: po zerze HP pole dalej blokuje'); kod = 1; }
+  // przy zdjętej tarczy strzał trafia kadłub
+  const r0 = await json(`${HAK}.strzal('rakieta', { cel: 'bellator', dx: 0, dy: 0, kierunek: [0, 0, -1] })`);
+  wyn.bezTarczy = r0;
+  if (!r0?.trafienie) { console.log(`TARCZE: bez tarczy strzał nie trafił kadłuba (${JSON.stringify(r0)})`); kod = 1; }
+  // 5) ODBUDOWA: przerwa w ostrzale (5,2 s) + ładowanie do 20% (4,5 s) → rozruch (widoczny)
+  const t0 = Date.now();
+  while (Date.now() - t0 < 16000 && (await tarczaO(B.id)).stan !== 1) await czekaj(100);
+  wyn.odbudowa = { poS: +((Date.now() - t0) / 1000).toFixed(1), stan: (await tarczaO(B.id)).stan };
+  await czekaj(150); await pauza(true);
+  await kam40(0.3); await zrzut('34-tarcza-rozruch-40');
+  await kamB({ az: 60, kat: 50, zoom: 0.8 }); await zrzut('34b-tarcza-rozruch-wolna');
+  await pauza(false); await czekaj(900);
+  wyn.odbudowa.poRozruchu = await tarczaO(B.id);
+  if (wyn.odbudowa.stan !== 1 || !wyn.odbudowa.poRozruchu.blokuje) { console.log(`TARCZE: brak rozruchu po odbudowie (${JSON.stringify(wyn.odbudowa)})`); kod = 1; }
+  // 6) STRZAŁ WROGA W GRACZA: wrogi Bellator z AI, gracz bierny — HP tarczy gracza spada, płyty gracza całe
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
+  const g0 = (await stanT()).okrety.find((o) => o.model === 'atlas');
+  const plG0 = (await okr()).find((o) => o.gracz).plytyOderwane;
+  const idW = await json(`${HAK}.ai.dodaj('bellator', { odl: 3200 })`);
+  const w = await czekajNaWalke(idW, 4200, 40000);
+  { const t1 = Date.now(); while (Date.now() - t1 < 20000 && (await stanT()).okrety.find((o) => o.model === 'atlas').val >= g0.val - 400) await czekaj(300); }
+  await czekaj(200); await pauza(true);
+  const pozW = (await okr()).find((o) => o.id === idW)?.pozycja, pozG = (await okr()).find((o) => o.gracz).pozycja;
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.22 })`); await klatki(4);
+  await zrzut('35-tarcza-gracza-ostrzal-40');
+  if (pozW) { await kameraMiedzy(pozG, pozW, { az: -40, kat: 66, zoom: 0.35 }); await zrzut('35b-tarcza-gracza-ostrzal-wolna'); }
+  if (pozW) {
+    // z bliska od strony wroga: kamera nad graczem, patrzy w stronę gracza od wroga (azymut z kierunku gracz → wróg)
+    const az = Math.atan2(-(pozW[0] - pozG[0]), pozW[1] - pozG[1]) * 180 / Math.PI + 180;
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az.toFixed(1)}, kat: 62, zoom: 0.5, przes: [0, 0, 0] })`); await klatki(4);
+    await zrzut('35c-tarcza-gracza-z-bliska');
+  }
+  await pauza(false);
+  const g1 = (await stanT()).okrety.find((o) => o.model === 'atlas');
+  wyn.wrog = { walkaPoS: w.t, hpGraczaPrzed: g0.val, hpGraczaPo: g1.val, plytyGraczaPrzed: plG0, plytyGraczaPo: (await okr()).find((o) => o.gracz).plytyOderwane };
+  if (!(g1.val < g0.val)) { console.log('TARCZE: strzały wroga nie trafiły pola gracza'); kod = 1; }
+  if (g1.val > 0 && wyn.wrog.plytyGraczaPo !== plG0) { console.log('TARCZE: gracz stracił płyty przy aktywnym polu'); kod = 1; }
+  // 7) KOSZT: krok fizyki z 3 wrogami (tarcze wł. / wył.), czas GPU obrazu tarcz w tej walce (obraz wł. / wył.)
+  await json(`${HAK}.ai.dodaj('bellator', { odl: 3600 })`); await json(`${HAK}.ai.dodaj('iron-skull', { odl: 3600 })`);
+  await czekaj(9000);
+  await json(`${HAK}.walka.celuj({ okret: ${idW}, lokalny: [40, 0, 10] })`); await json(`${HAK}.ai.ogienGracza([1, 2], true)`);
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
+  await czekaj(1500);
+  await pauza(true); await zrzut('36-tarcze-bitwa-trzech-40'); await pauza(false);
+  const probki = async (ms) => { const P = [], t2 = Date.now(); while (Date.now() - t2 < ms) { await czekaj(250); const s = await json(`${HAK}.stats()`); const ob = (await stanT()).obraz; P.push({ krok: s.fizyka.krokMs, gpu: s.klatka.gpuMs, cpu: s.klatka.cpuMs, akt: ob.aktywne }); } return { krokMs: sr(P, 'krok'), gpuMs: sr(P, 'gpu'), cpuMs: sr(P, 'cpu'), slotyAktywne: sr(P, 'akt'), n: P.length }; };
+  const ab = [];
+  for (let r = 0; r < 3; r++) {
+    await json(`${T}.widoczne(true)`); const a = await probki(2500);
+    await json(`${T}.widoczne(false)`); const b = await probki(2500);
+    ab.push({ obrazWl: a, obrazWyl: b });
+  }
+  await json(`${T}.widoczne(true)`);
+  // PEŁNA PULA: 12 okrętów z tarczą (9 Bellatorów bez AI obok gracza + kukły + gracz), stres obrazu (sztuczne trafienia
+  // tylko w obrazie — tarcze stale obudzone), czas GPU obraz wł. / wył. na tej samej klatce
+  await json(`${HAK}.ai.ogienGracza([1, 2], false)`); await json(`${HAK}.walka.ogien(false)`);
+  {
+    const gp = (await okr()).find((o) => o.gracz).pozycja;
+    for (let i = 0; i < 9; i++) await json(`${HAK}.walka.dodajOkret('bellator', { x: ${gp[0]} + ${-2400} + ${i % 3} * 1600, y: ${gp[1]} + ${1800} + ${Math.floor(i / 3)} * 1100, z: ${gp[2]}, kurs: 0 })`);
+    await czekaj(1500);
+    await json(`${T}.stres(12)`); await czekaj(1500);
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 50, zoom: 0.07, przes: [0, 3000, 0] })`); await klatki(4);
+    await pauza(true); await zrzut('36b-tarcze-12-slotow-wolna'); await pauza(false);
+    const st12 = [];
+    for (let r = 0; r < 3; r++) {
+      await json(`${T}.widoczne(true)`); const a = await probki(2500);
+      await json(`${T}.widoczne(false)`); const b = await probki(2500);
+      st12.push({ obrazWl: a, obrazWyl: b });
+    }
+    await json(`${T}.widoczne(true)`); await json(`${T}.stres(0)`);
+    wyn.koszt12 = st12;
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
+  }
+  const kroki = [];
+  for (let r = 0; r < 2; r++) {
+    await json(`${T}.ustaw(true)`); await czekaj(800); const a = await probki(3000);
+    await json(`${T}.ustaw(false)`); await czekaj(800); const b = await probki(3000);
+    kroki.push({ tarczeWl: a, tarczeWyl: b });
+  }
+  const rdzen = await json(`${HAK}.walka.stats()`);
+  wyn.koszt = { gpu: ab, kroki, rdzen: { testyTarcz: rdzen.rdzen.testyTarcz, msTarcze: +rdzen.rdzen.msTarcze.toFixed(2), trafieniaTarcz: rdzen.rdzen.trafieniaTarcz, msKrokWalki: rdzen.rdzen.msKrok } };
+  await json(`${HAK}.ai.ogienGracza([1, 2], false)`); await json(`${HAK}.walka.ogien(false)`); await json(`${HAK}.walka.celuj(null)`);
+  await json(`${T}.ustaw(true)`);
+  wyn.obrazPoBitwie = (await stanT()).obraz;
+  // 8) TARAN przez pole: Atlas w pierwszą kukłę (pole nie zatrzymuje kadłuba — belki pękają jak bez tarczy)
+  await json(`${HAK}.reset()`); await czekaj(600); await json(`${T}.ustaw(true)`); await czekaj(1500);
+  const bel0 = (await json(`${HAK}.stats()`)).fizyka.kukly[0].belkiZerwane;
+  wyn.taranWynik = await json(`${HAK}.taran(300, 'prawa')`);
+  await czekaj(2000);
+  wyn.taran = { belkiPrzed: bel0, belkiPo: (await json(`${HAK}.stats()`)).fizyka.kukly[0].belkiZerwane };
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.3 })`); await klatki(4);
+  await zrzut('37-taran-przez-pole-40');
+  if (!(wyn.taran.belkiPo > bel0)) { console.log('TARCZE: taran nie zerwał belek (pole zatrzymało kadłub?)'); kod = 1; }
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
+  const s = await json(`${HAK}.stats()`);
+  wyn.pipelineSync = s.pipelineSync; wyn.bledy = s.bledy.length; wyn.koniec = await stanT();
+  console.log(`tarcze: bok ${JSON.stringify(wyn.bok)}; góra ${JSON.stringify(wyn.gora)}; dół ${JSON.stringify(wyn.dol)}; pęknięcie ${JSON.stringify(wyn.pekniecie)}; odbudowa ${JSON.stringify({ poS: wyn.odbudowa.poS })}; wróg ${JSON.stringify(wyn.wrog)}; taran ${JSON.stringify(wyn.taran)}; obraz ${JSON.stringify(wyn.obrazPoBitwie)}`);
+  console.log(`tarcze — koszt: ${JSON.stringify(wyn.koszt)}; 12 slotów: ${JSON.stringify(wyn.koszt12)}; spoczynek: ${JSON.stringify(wyn.spoczynek)}`);
+  return wyn;
+}
+
+/**
+ * Scena ODWRÓT AI (odwrót na odbudowę tarczy — reguła `ai-gry`, `tarcze`): tarcze wł., zasięgi ×4 / ×2 (nastawy wprost),
+ * wrogi Bellator z AI, gracz zdejmuje mu tarczę salwą (baterie i rakiety), przerywa ogień; wróg odchodzi poza zasięg dział
+ * gracza, odbudowuje tarczę i wraca. Liczby: tarcza przy odejściu, czas wyjścia z zasięgu, najdalej, czas powrotu, cykl.
+ */
+async function scenaOdwrot() {
+  const T = `${HAK}.tarcze`, wyn = {};
+  await json(`${HAK}.reset()`); await czekaj(600);
+  await json(`${T}.ustaw(true)`);
+  await json(`${HAK}.walka.ustawNastawy({ zasiegDzial: 4, zasiegRakiet: 2 })`);
+  await czekaj(1500);
+  const idW = await json(`${HAK}.ai.dodaj('bellator', { odl: 9000 })`);
+  const w = await czekajNaWalke(idW, 8000, 40000);
+  wyn.walkaPoS = w.t;
+  const grupy = await json(`${HAK}.walka.grupy()`);
+  const zasiegGracza = Math.max(...grupy.filter((g) => g.grupa === 1 || g.grupa === 2).map((g) => g.zasieg));
+  const ai = async () => (await json(`${HAK}.ai.stan()`)).find((o) => o.id === idW);
+  const tarczaW = async () => (await json(`${T}.stan()`)).okrety.find((o) => o.id === idW);
+  wyn.przed = { ai: await ai(), tarcza: await tarczaW(), zasiegGracza };
+  // salwa gracza do zdjęcia tarczy (bateria + rakiety), potem gracz przerywa ogień
+  await json(`${HAK}.walka.celuj({ okret: ${idW}, lokalny: [40, 0, 10] })`); await czekaj(2500);
+  await json(`${HAK}.ai.ogienGracza([1, 2, 3], true)`);
+  let t0 = Date.now(), st = await tarczaW();
+  while (Date.now() - t0 < 30000 && (await ai()).tryb !== 'odwrót') await czekaj(200);
+  await json(`${HAK}.ai.ogienGracza([1, 2, 3], false)`); await json(`${HAK}.walka.ogien(false)`); await json(`${HAK}.walka.celuj(null)`);
+  st = await tarczaW();
+  const a0 = await ai();
+  wyn.odejscie = { poOgniuS: +((Date.now() - t0) / 1000).toFixed(1), tryb: a0.tryb, tarczaProc: Math.round(st.val / st.max * 100), odl: a0.odl };
+  if (a0.tryb !== 'odwrót') { console.log(`ODWRÓT: wróg nie odchodzi (${JSON.stringify(wyn.odejscie)})`); kod = 1; }
+  await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.08 })`); await klatki(4);
+  await zrzut('38-odwrot-start-40');
+  await json(`${HAK}.ustaw({ pauza: false })`);
+  // śledzenie: wyjście poza zasięg dział gracza, najdalej, powrót (tryb ≠ odwrót), znów w walce (≤ 1,3 × dystans przed)
+  t0 = Date.now();
+  let tPoza = null, tPowrot = null, tWalka = null, maks = 0, zrzutDaleko = false, tarczaPowrot = null, zmian = 0, ost = 'odwrót';
+  while (Date.now() - t0 < 90000) {
+    await czekaj(300);
+    const a = await ai(), t = (Date.now() - t0) / 1000;
+    if (!a || !a.dzialajacy) break;
+    if (a.tryb !== ost) { zmian++; ost = a.tryb; }
+    maks = Math.max(maks, a.odl);
+    if (tPoza === null && a.odl > zasiegGracza) tPoza = t;
+    if (tPoza !== null && !zrzutDaleko) {
+      zrzutDaleko = true;
+      await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+      await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.035 })`); await klatki(4);
+      await zrzut('38b-odwrot-poza-zasiegiem-40');
+      const g = (await json(`${HAK}.ai.stan()`)).find((o) => o.gracz).pozycja;
+      await kameraMiedzy(g, a.pozycja, { az: -30, kat: 60, zoom: 0.05 }); await zrzut('38c-odwrot-wolna');
+      await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.08 })`);
+      await json(`${HAK}.ustaw({ pauza: false })`);
+    }
+    if (tPowrot === null && a.tryb !== 'odwrót') { tPowrot = t; const s = await tarczaW(); tarczaPowrot = Math.round(s.val / s.max * 100); }
+    if (tPowrot !== null && a.odl < wyn.przed.ai.odl * 1.3) { tWalka = t; break; }
+  }
+  await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.08 })`); await klatki(4);
+  await zrzut('38d-powrot-40');
+  await json(`${HAK}.ustaw({ pauza: false })`);
+  wyn.cykl = { zasiegGracza, wyjscieZZasieguS: tPoza, najdalej: maks, powrotS: tPowrot, tarczaPrzyPowrocieProc: tarczaPowrot, znowWWalceS: tWalka, zmianTrybu: zmian };
+  console.log(`aiOdwrot: przed ${JSON.stringify(wyn.przed.ai)}; odejście ${JSON.stringify(wyn.odejscie)}; cykl ${JSON.stringify(wyn.cykl)}`);
+  if (tPoza === null) { console.log('ODWRÓT: wróg nie wyszedł poza zasięg dział gracza'); kod = 1; }
+  if (tPowrot === null || tWalka === null) { console.log('ODWRÓT: wróg nie wrócił do walki'); kod = 1; }
+  if (zmian > 4) { console.log(`ODWRÓT: pętla trybów na progu (${zmian})`); kod = 1; }
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
+  await json(`${HAK}.walka.ustawNastawy({ zasiegDzial: 2, zasiegRakiet: 1.5 })`);
+  return wyn;
+}
+
 /** Sceny kroku 5 (AI) — wynik do raportu. */
 async function scenaAi(sc) {
   await json(`${HAK}.reset()`); await czekaj(600);
@@ -392,7 +646,11 @@ async function scenaAi(sc) {
 
 try {
   if (sceny.some((s) => s !== 'demo')) {
-    await cdp.send('Page.navigate', { url: `${base}/gra.html${args.query ? `?${args.query}` : ''}` });
+    // TARCZE (przełącznik „Tarcze”, domyślnie włączone): dawne sceny liczą trafienia w PŁYTY — idą z tarczami wyłączonymi
+    // (nadpisanie adresem tylko dla narzędzi); scena `tarcze` włącza je sama hakiem, `--tarcze wl` — wszystkie sceny z polami
+    const zapytanie = [args.query, !/(^|&)tarcze=/.test(String(args.query || '')) ? `tarcze=${args.tarcze === 'wl' ? 'wl' : 'wyl'}` : ''].filter(Boolean).join('&');
+    raport.zapytanie = zapytanie;
+    await cdp.send('Page.navigate', { url: `${base}/gra.html?${zapytanie}` });
     raport.gotowoscMs = await gotowosc(HAK);
     const s0 = await json(`${HAK}.stats()`);
     raport.start = s0;
@@ -400,9 +658,14 @@ try {
 
     for (const sc of sceny) {
       if (sc === 'start') {
+        // ustawienie użytkownika: tarcze włączone (rozruch pól wszystkich okrętów na starcie — kilka slotów od razu)
+        await json(`${HAK}.tarcze ? ${HAK}.tarcze.ustaw(true) : null`);
         await czekaj(1500);
         await zrzut('01-kamera40-ziemia-ring');
         raport.sceny.start = await json(`${HAK}.stats()`);
+        raport.sceny.startTarcze = await json(`${HAK}.tarcze ? ${HAK}.tarcze.stan() : null`);
+        // dalsze sceny liczą trafienia w płyty — tarcze znów wył. (adres `tarcze=wyl`, chyba że `--tarcze wl`)
+        if (args.tarcze !== 'wl') await json(`${HAK}.tarcze ? ${HAK}.tarcze.ustaw(false) : null`);
       } else if (sc === 'kamera') {
         // JEDNA kamera: zablokowana → (Alt) wolna bez skoku → obrót → (Alt) płynny powrót do tej samej pozy
         await json(`${HAK}.reset()`); await czekaj(300);
@@ -1025,7 +1288,8 @@ try {
         // nowe). Wybory przez hak modułu `window.__gra.slonce.ustaw` — przez rejestr przełączników, jak z panelu F2.
         const slonce = (o) => json(`${HAK}.slonce.ustaw(${JSON.stringify(o)})`);
         const sonda = () => json(`(async () => { const C = ${HAK}.wnetrze.Core3D; const f = C._blask ? new Float32Array(await C.renderer.getArrayBufferAsync(C._blask.bufor)) : null; const s = f ? { widocznosc: f[0], srodek: [f[1], f[2]], zmierzona: f[3] } : {}; return { ...s, ...C.slonceStats, kat: C.slonceNowe?.katPrawdziwy ?? null }; })()`);
-        const pref = `20-slonce-x${(args.query || '').match(/orbity=(\d+)/)?.[1] || 1}`;
+        // skala z gry (domyślna ×10 albo nadpisanie `--query orbity=N`)
+        const pref = `20-slonce-x${(await json(`${HAK}.przelaczniki?.wartosc?.('orbity') ?? null`)) ?? ((args.query || '').match(/orbity=(\d+)/)?.[1] || 1)}`;
         await json(`${HAK}.reset()`); await czekaj(300);
         await json(`${HAK}.ustaw({ pauza: true })`);
         const kule = await json(`${HAK}.kule()`), S = kule.find((k) => k.id === 'sun');
@@ -1048,7 +1312,95 @@ try {
           wyniki[nazwa] = w;
           console.log(`słońce ${nazwa}: kąt ${(w.nowe.kat * 180 / Math.PI).toFixed(2)}°, siła ${w.nowe.sila.toFixed(2)}, welon ${w.nowe.welon.toFixed(2)}, widoczność ${w.nowe.widocznosc?.toFixed(3)}`);
         };
+        // 0) BARWY SŁOŃCA (przełącznik „Barwa Słońca”, decyzja użytkownika 2026-12-14: „trochę za białe”): dzisiejsza /
+        //    cieplejsza / pomarańczowa z tych samych kadrów — Ziemia, Wenus, Merkury (z bliska), Jowisz i kamera zablokowana
+        //    przy Merkurym; przy każdym zrzucie położenie tarczy w px (`slonceStats` x, y, R — pół wysokości kadru), do odczytu
+        //    barwy środka, brzegu i blasku ze zrzutu. `--tylkoBarwy 1` — tylko ta seria (+ przełączenia).
         if (!args.tylkoKoszt) {
+          const barwy = {};
+          const kadryBarw = ['earth', 'venus', 'mercury', 'jupiter'].map((id) => {
+            const k = kule.find((c) => c.id === id), d = doSlonca(k);
+            const odl = (id === 'earth' ? ziemiaRing.outer : 1.6 * k.R) + k.atm + 4000 + 1.3 * oko(0.08);
+            return [id, async () => {
+              await json(`${HAK}.ustawGracza('${id}', ${d[0] * odl}, ${d[1] * odl}, 0, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89, zoom: 0.08, przes: [0, 0, 0] })`);
+            }];
+          });
+          {
+            const merk = kule.find((c) => c.id === 'mercury'), odlZ = Math.hypot(merk.x - S.x, merk.y - S.y);
+            kadryBarw.push(['zablokowana-merkury', async () => {
+              await json(`${HAK}.ustawGracza('sun', 0, ${-odlZ}, 0, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.08, przes: [0, 0, 0] })`);
+            }]);
+          }
+          for (const [nazwa, ustawKadr] of (args.barwyR2 ? [] : kadryBarw)) {
+            barwy[nazwa] = {};
+            for (const barwa of ['dzisiejsza', 'cieplejsza', 'pomaranczowa']) {
+              await slonce({ wariant: 'nowe', blask: 'sredni', barwa });
+              await ustawKadr(); await czekaj(900);
+              await zrzut(`${pref}-barwa-${nazwa}-${barwa}`);
+              const st = await json(`(() => { const C = ${HAK}.wnetrze.Core3D, s = C.slonceStats, n = C.slonceNowe; return { x: s.x, y: s.y, R: s.R, sila: s.sila, welon: s.welon, kat: n?.katPrawdziwy ?? null, barwa: n ? [...n.barwa] : null, rad: n ? [...n.rad] : null }; })()`);
+              barwy[nazwa][barwa] = st;
+            }
+            const b = barwy[nazwa].cieplejsza;
+            console.log(`barwy ${nazwa}: kąt ${((b.kat || 0) * 180 / Math.PI).toFixed(2)}°, tarcza (${b.x?.toFixed(3)}, ${b.y?.toFixed(3)}) R ${b.R?.toFixed(4)}, barwa cieplejsza ${b.barwa?.map((v) => v.toFixed(2)).join(' / ')}`);
+          }
+          await slonce({ wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza' });
+          wyniki.barwy = barwy;
+          // 0b) MASKA I WYGASZANIE BARWY PO KRZYWEJ (`--barwyR2 1` — tylko ta seria): (a) wystrzały ciężkiej broni z kamery
+          //     przez kadr na tle tarczy z bliska Merkurego (barwa cieplejsza; zrzut przed i w trakcie serii — błyski,
+          //     smugi, kadłub nie mają brać barwy Słońca); (b) tarcza wychodząca za brzeg kadru: azymut, przy którym siła
+          //     blasku spada do 0 (bisekcja po `slonceStats.sila`), zrzuty tuż przed i tuż za nim — barwa nie ma zniknąć skokiem
+          if (args.barwyR2) {
+            const m = kule.find((c) => c.id === 'mercury'), dm = doSlonca(m), odlM = 1.6 * m.R + 4000 + 1.3 * oko(0.2);
+            const r2 = {};
+            await slonce({ wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza' });
+            // (a) wybuchy trafień na kukle (Bellator) stojącej na tle tarczy — z Ziemi, gracz 2200 j. za kukłą (od Słońca),
+            //     kamera wolna w Słońce; A/B w jednym przebiegu: `Core3D._blask.uBlaskAB` 2 (przed rundą 2) / 1 (teraz)
+            {
+              await json(`${HAK}.reset()`); await czekaj(600);
+              const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z);
+              const poz = await json(`(() => { const f = ${HAK}.wnetrze.fiz; const b = f.okrety.find((o) => o.d.klucz === 'bellator') || f.kukly[0]; const p = b.model.bodies[0].pos; return [p.x, p.y, p.z]; })()`);
+              await json(`${HAK}.ustawGracza('_', ${poz[0] - d[0] * 2200}, ${poz[1] - d[1] * 2200}, ${poz[2]}, ${Math.PI / 2})`);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 88, zoom: 0.12, przes: [0, 0, 0] })`);
+              await czekaj(900);
+              for (const [ab, nazwa] of [[2, 'przed'], [1, 'po']]) {
+                await json(`(${HAK}.wnetrze.Core3D._blask.uBlaskAB.value = ${ab})`);
+                await json(`${HAK}.ustaw({ pauza: false })`);
+                await klatki(4);
+                await zrzut(`${pref}-r2-wybuch-${nazwa}-0`);
+                for (let i = 0; i < 6; i++) {
+                  await json(`${HAK}.strzal('${i % 3 === 2 ? 'rakieta' : 'ciezka'}', { cel: 'bellator', dx: ${-120 + i * 45}, dy: ${(i % 2) * 60 - 30}, kierunek: [${d[0].toFixed(4)}, ${d[1].toFixed(4)}, -0.25] })`);
+                  await klatki(2);
+                }
+                for (let k = 1; k <= 3; k++) { await klatki(6); await zrzut(`${pref}-r2-wybuch-${nazwa}-${k}`); }
+                await json(`${HAK}.ustaw({ pauza: true })`); await czekaj(1500);
+              }
+              await json(`(${HAK}.wnetrze.Core3D._blask.uBlaskAB.value = 1)`);
+            }
+            // (b) brzeg kadru: az od kierunku na Słońce w bok, bisekcja granicy siły blasku
+            await json(`${HAK}.ustawGracza('mercury', ${dm[0] * odlM}, ${dm[1] * odlM}, 0, ${Math.PI / 2})`);
+            await czekaj(600);
+            const sila = async (daz) => {
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azNa(dm) + daz).toFixed(4)}, kat: 89, zoom: 0.08, przes: [0, 0, 0] })`);
+              await klatki(3);
+              return (await json(`${HAK}.wnetrze.Core3D.slonceStats`)).sila;
+            };
+            let lo = 0, hi = 179;
+            if ((await sila(lo)) > 0 && !((await sila(hi)) > 0)) {
+              for (let k = 0; k < 16; k++) { const mid = (lo + hi) / 2; if ((await sila(mid)) > 0) lo = mid; else hi = mid; }
+              r2.brzegAz = { lo, hi };
+              for (const [nazwa, daz] of [['przed', lo - 0.6], ['tuz-przed', lo], ['tuz-za', hi], ['za', hi + 0.6]]) {
+                const s = await sila(daz); await czekaj(500);
+                await zrzut(`${pref}-r2-brzeg-${nazwa}`);
+                r2[nazwa] = { daz, sila: s };
+              }
+            } else r2.brzegAz = null;
+            console.log(`barwy r2: brzeg ${JSON.stringify(r2)}`);
+            wyniki.barwyR2 = r2;
+          }
+        }
+        if (!args.tylkoKoszt && !args.tylkoBarwy) {
           // 1) z okolic planet: gracz po stronie Słońca, kamera wolna za okrętem patrzy w Słońce (1° nad płaszczyzną)
           for (const id of ['mercury', 'earth', 'jupiter', 'neptune']) {
             const k = kule.find((c) => c.id === id), d = doSlonca(k);
@@ -1173,12 +1525,12 @@ try {
           await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89, zoom: 0.08, przes: [0, 0, 0] })`);
           await czekaj(500);
           const s0 = (await json(`${HAK}.stats()`)).pipelineSync;
-          const kroki = [{ wariant: 'dawne' }, { wariant: 'nowe' }, { blask: 'slaby' }, { blask: 'mocny' }, { blask: 'sredni' }, { wariant: 'dawne' }, { wariant: 'nowe' }];
+          const kroki = [{ wariant: 'dawne' }, { wariant: 'nowe' }, { blask: 'slaby' }, { blask: 'mocny' }, { blask: 'sredni' }, { barwa: 'dzisiejsza' }, { barwa: 'pomaranczowa' }, { barwa: 'cieplejsza' }, { wariant: 'dawne' }, { wariant: 'nowe' }];
           const po = [];
           for (const k of kroki) { await slonce(k); await czekaj(400); po.push({ ...k, pipelineSync: (await json(`${HAK}.stats()`)).pipelineSync - s0 }); }
           wyniki.przelaczenia = po;
           const n = po[po.length - 1].pipelineSync;
-          console.log(`przełączenia (nowe ↔ dawne, siły blasku): pipeline'y synchroniczne +${n}`);
+          console.log(`przełączenia (nowe ↔ dawne, siły blasku, barwy): pipeline'y synchroniczne +${n}`);
           if (n > 0) { console.log(`PRZEŁĄCZENIA: ${JSON.stringify((await json(`${HAK}.stats()`)).pipelineSyncNazwy)}`); kod = 1; }
         }
         // 7) KOSZT w JEDNYM przebiegu (maszyna bywa dzielona — osobnych przebiegów nie porównujemy): na tej samej stronie
@@ -1210,7 +1562,7 @@ try {
           const t = (w) => `${koszt[nazwa][w].gpu.med} [${koszt[nazwa][w].gpu.q1}–${koszt[nazwa][w].gpu.q3}]`;
           console.log(`koszt ${nazwa} (GPU ms, mediana [kwartyle]): dawne ${t('dawne')}, nowe ${t('nowe')}, nowe bez blasku ${t('noweBezBlasku')}`);
         };
-        if (!args.bezKosztu) {
+        if (!args.bezKosztu && !args.tylkoBarwy) {
           const z = kule.find((c) => c.id === 'earth'), d = doSlonca(z), odl = ziemiaRing.outer + z.atm + 4000 + 1.3 * oko(0.08);
           const m = kule.find((c) => c.id === 'mercury'), dm = doSlonca(m), odlM = 1.6 * m.R + 4000 + 1.3 * oko(0.08);
           await mierz('wKadrzeZiemia', async () => { await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${Math.PI / 2})`); await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 89, zoom: 0.08 })`); });
@@ -1977,8 +2329,9 @@ try {
       } else if (sc === 'przelaczniki') {
         // PRZEŁĄCZNIKI W GRZE (panel F2, `src/gra/przelaczniki/`): panel prawdziwym klawiszem, kliki prawdziwą myszą (CDP),
         // „Skala układu” ×5 → „Zastosuj” → przeładowanie, odległości celów × ~5, wybór przeżywa kolejne przeładowanie,
-        // powrót do ×1; klik w panel nie trafia do kanwy (strzał); przełącznik próbny `naZywo` działa bez przeładowania.
-        // Po scenie zapisany wybór skali = ×1 (kolejne sceny bez zmian).
+        // powrót do domyślnej (×10 — decyzja użytkownika 2026-12-14; przy `--query orbity=N` adres wygrywa z zapisem, więc
+        // scena sprawdza wtedy tylko panel); klik w panel nie trafia do kanwy (strzał); przełącznik próbny `naZywo` działa
+        // bez przeładowania. Po scenie zapisany wybór skali = domyślna (kolejne sceny bez zmian).
         const PZ = `${HAK}.przelaczniki`;
         const wyn = { etapy: [] };
         const mysz = async (x, y) => {
@@ -2018,7 +2371,9 @@ try {
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         await czekaj(600);
         const e0 = await etap('start');
-        if (e0.orbity !== 1) { console.log('PRZEŁĄCZNIKI: start nie w ×1'); kod = 1; }
+        const DOM = (await json(`${PZ}.lista()`)).find((p) => p.id === 'orbity')?.domyslna;
+        if (DOM !== 10) { console.log(`PRZEŁĄCZNIKI: domyślna skala ×${DOM}, nie ×10`); kod = 1; }
+        if (e0.orbity !== DOM) { console.log(`PRZEŁĄCZNIKI: start nie w domyślnej ×${DOM}`); kod = 1; }
         await zrzut('16-przelaczniki-zamkniety');
         // F2 prawdziwym klawiszem
         await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F2', code: 'F2', windowsVirtualKeyCode: 113 });
@@ -2036,7 +2391,7 @@ try {
         wyn.strzalPoKliku = JSON.stringify((await json(`${HAK}.stats()`)).fizyka.ostatniStrzal) !== strzalPrzed;
         if (wyn.klikKanwy !== 0 || wyn.strzalPoKliku) { console.log(`PRZEŁĄCZNIKI: klik w panel doszedł do gry (kanwa ${wyn.klikKanwy}, strzał ${wyn.strzalPoKliku})`); kod = 1; }
         if (st2.oczekujace.orbity !== 5) { console.log(`PRZEŁĄCZNIKI: wybór ×5 nie czeka na „Zastosuj” ${JSON.stringify(st2.oczekujace)}`); kod = 1; }
-        if (await json(`${PZ}.wybor('orbity')`) !== 1) { console.log('PRZEŁĄCZNIKI: klik opcji zapisał wybór przed „Zastosuj”'); kod = 1; }
+        if (await json(`${PZ}.wybor('orbity')`) !== DOM) { console.log('PRZEŁĄCZNIKI: klik opcji zapisał wybór przed „Zastosuj”'); kod = 1; }
         await zrzut('17-przelaczniki-wybor-x5');
         if (st2.prostokat) {
           const a = st2.prostokat, b = st2.przycisk, x0 = Math.min(a.x0, b.x0), y0 = Math.min(a.y0, b.y0);
@@ -2066,15 +2421,17 @@ try {
         if (wyn.naZywo.wartosc !== 'b' || !wyn.naZywo.bezPrzeladowania) { console.log(`PRZEŁĄCZNIKI: naZywo ${JSON.stringify(wyn.naZywo)}`); kod = 1; }
         await zrzut('19-panel-x5-i-proba');
         await json(`${PZ}.ustaw('probaNaZywo', 'a')`);
-        // powrót do ×1 przez panel
-        await klik('#przelaczniki-panel button[data-akcja="opcja"][data-id="orbity"][data-wartosc="1"]');
+        // powrót do domyślnej przez panel
+        await klik(`#przelaczniki-panel button[data-akcja="opcja"][data-id="orbity"][data-wartosc="${DOM}"]`);
         await klatki(4);
         await zastosujIPrzeladuj();
-        const e1 = await etap('powrót ×1');
-        if (e1.orbity !== 1 || e1.wybor !== 1) { console.log('PRZEŁĄCZNIKI: powrót do ×1 nie zadziałał'); kod = 1; }
+        const e1 = await etap(`powrót ×${DOM}`);
+        if (e1.orbity !== DOM || e1.wybor !== DOM) { console.log(`PRZEŁĄCZNIKI: powrót do ×${DOM} nie zadziałał`); kod = 1; }
         wyn.stosunekMarsaPowrot = +(e1.mars / e0.mars).toFixed(3);
+        // Mars ×5 / ×DOM: odległość od startu przy Ziemi rośnie z AU (~5 / DOM, start leży przy Ziemi)
+        if (Math.abs(wyn.stosunekMarsa5 * DOM / 5 - 1) > 0.15) { console.log(`PRZEŁĄCZNIKI: Mars ×5 / ×${DOM} = ${wyn.stosunekMarsa5}, oczekiwane ~${(5 / DOM).toFixed(2)}`); kod = 1; }
         raport.sceny.przelaczniki = wyn;
-        console.log(`przełączniki: Mars ×5 / ×1 = ${wyn.stosunekMarsa5}, po powrocie ${wyn.stosunekMarsaPowrot}`);
+        console.log(`przełączniki: Mars ×5 / ×${DOM} = ${wyn.stosunekMarsa5}, po powrocie ${wyn.stosunekMarsaPowrot}`);
       } else if (sc === 'pasLinie') {
         // CZARNE PROSTE LINIE PASA (zgłoszenie 12-14): przy Marsie, przy Ziemi, w pasie i przy Jowiszu — kamera zablokowana,
         // wolna z tyłu (nisko, wzdłuż kursu) i z boku; każda poza z siatką dna objętości pasa (`AsteroidBelt:volumeFloor`)
@@ -2188,6 +2545,44 @@ try {
           await json(`${HAK}.ustaw({ pauza: false })`);
         }
         raport.sceny.cienOkretu = wyn;
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: ${(H / 4800).toFixed(4)} })`);
+      } else if (sc === 'chmury') {
+        // ODBLASK CHMUR TUŻ NAD NIMI przy dużych liczbach (miejsce „do obserwacji” z docs/nowa-gra/CIEN-duze-liczby-2026-12-14.md:
+        // kierunek do kamery w chmurach i powierzchni planety liczony z pozycji świata we float32 — przy ×10 krok 8 j.):
+        // okręt w pauzie nad dzienną stroną Ziemi (`--chmuryWys 300,1200` j. nad R), kamera wolna z zewnątrz, nisko,
+        // patrzy na planetę; okręt przestawiany o ułamki j. — odsetek pikseli CAŁEGO kadru, które się zmieniają (szum
+        // odblasku skacze, zwykła paralaksa przy 0,4 j. jest pod progiem). Porównanie ×1 / ×10: `--query orbity=1`.
+        await json(`${HAK}.naped.przerwij?.()`);
+        const kule = await json(`${HAK}.kule()`), E = kule.find((k) => k.id === 'earth'), Sl = kule.find((k) => k.id === 'sun');
+        const ddx = Sl.x - E.x, ddy = Sl.y - E.y, dd = Math.hypot(ddx, ddy), ux = ddx / dd, uy = -ddy / dd;   // scena: y = północ
+        const az = Math.atan2(ux, -uy) * 180 / Math.PI;   // przód kamery (−sin az, cos az) = ku środkowi Ziemi
+        const kroki = Number(args.cienKroki) || 6;
+        const wyn = { R: E.R, atmosfera: E.atmosfera, az: +az.toFixed(2) };
+        for (const h of String(args.chmuryWys || '300,1200').split(',').map(Number)) {
+          const r = E.R + h;
+          await json(`${HAK}.ustawGracza('earth', ${ux * r}, ${uy * r}, 0, ${Math.PI / 2})`); await czekaj(800);
+          const p = (await json(`${HAK}.stats()`)).gracz.pozycja;
+          await json(`${HAK}.ustaw({ pauza: true })`);
+          await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az.toFixed(3)}, kat: 80, zoom: ${Number(args.chmuryZoom) || 1.2}, przes: [0, 0, 0] })`);
+          await json(`${HAK}.ustawGracza('-', ${p[0]} - 1, ${p[1]}, ${p[2]}, ${Math.PI / 2})`); await klatki(20);
+          const rozn = [];
+          let poprz = null;
+          for (let k = 0; k < kroki; k++) {
+            await json(`${HAK}.ustawGracza('-', ${p[0]} + ${k} * 0.37, ${p[1]} + ${k} * 0.23, ${p[2]}, ${Math.PI / 2})`);
+            await klatki(10);
+            const nz = `16-chmury-${h}-${k}`;
+            await zrzut(nz);
+            const obraz = readPng(join(out, `${nz}.png`));
+            if (poprz) rozn.push(roznicaPikseli(poprz, obraz, { x0: 0, y0: 0, x1: W - 1, y1: H - 1 }, 24).pikseleRoznicy);
+            poprz = obraz;
+            if (k > 0 && k < kroki - 1) rmSync(join(out, `${nz}.png`), { force: true });
+          }
+          wyn[`h${h}`] = { odsetekSredni: +(rozn.reduce((a, b) => a + b, 0) / Math.max(1, rozn.length) / (W * H) * 100).toFixed(4), pikseleZmienione: rozn, pozycja: p };
+          console.log(`chmury ${h} j. nad Ziemią: ${JSON.stringify(wyn[`h${h}`])}`);
+          await json(`${HAK}.ustaw({ pauza: false })`);
+        }
+        raport.sceny.chmury = wyn;
+        await json(`${HAK}.reset()`); await czekaj(600);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: ${(H / 4800).toFixed(4)} })`);
       } else if (sc === 'drganie') {
         // DRGANIE OBRAZU OKRĘTU DALEKO OD ZIEMI (dług FLOAT32): gracz przy Jowiszu w spoczynku — różnica pozycji płyt
@@ -2579,6 +2974,10 @@ try {
         raport.sceny.pyl = wyn;
         await json(`(() => { document.getElementById('pyl-bez-dom')?.remove(); return true; })()`);
         await zablokowana();
+      } else if (sc === 'aiOdwrot') {
+        raport.sceny.aiOdwrot = await scenaOdwrot();
+      } else if (sc === 'tarcze') {
+        raport.sceny.tarcze = await scenaTarcz();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'pasSlonce') {
@@ -2667,8 +3066,10 @@ try {
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
       } else if (sc === 'pomiar') {
-        // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera
+        // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera; TARCZE WŁĄCZONE (ustawienie
+        // użytkownika — seria lekkiej broni w frachtowiec, który tarczy nie ma, idzie w płyty jak dotąd)
         await json(`${HAK}.reset()`); await czekaj(300);
+        await json(`${HAK}.tarcze ? ${HAK}.tarcze.ustaw(true) : null`);
         const probki = [];
         await json(`${HAK}.ustaw({ klawisze: ['KeyW', 'KeyR'] })`);
         for (let i = 0; i < 12; i++) { await czekaj(250); const s = await json(`${HAK}.stats()`); probki.push({ fps: s.klatka.fps, cpuMs: s.klatka.cpuMs, gpuMs: s.klatka.gpuMs, krokMs: s.fizyka.krokMs, z: s.gracz?.z, v: s.gracz?.v }); }
@@ -2686,7 +3087,9 @@ try {
         const sr = (P, k) => +(P.reduce((a, p) => a + (p[k] || 0), 0) / P.length).toFixed(3);
         const srednio = (P) => ({ fps: sr(P, 'fps'), cpuMs: sr(P, 'cpuMs'), gpuMs: sr(P, 'gpuMs'), krokMs: sr(P, 'krokMs') });
         raport.sceny.pomiar = { probki, probkiOgnia, srednio: srednio(probki), srednioOgien: srednio(probkiOgnia), krokMaxMs: (await json(`${HAK}.stats()`)).fizyka.krokMaxMs };
-        console.log(`pomiar: lot ${JSON.stringify(raport.sceny.pomiar.srednio)}; ogień ${JSON.stringify(raport.sceny.pomiar.srednioOgien)}`);
+        raport.sceny.pomiar.tarcze = await json(`${HAK}.tarcze ? ${HAK}.tarcze.stan() : null`);
+        console.log(`pomiar (tarcze wł.): lot ${JSON.stringify(raport.sceny.pomiar.srednio)}; ogień ${JSON.stringify(raport.sceny.pomiar.srednioOgien)}`);
+        if (args.tarcze !== 'wl') await json(`${HAK}.tarcze ? ${HAK}.tarcze.ustaw(false) : null`);
       }
     }
     const sK = await json(`${HAK}.stats()`);

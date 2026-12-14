@@ -23,7 +23,7 @@ import { mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'vite';
-import { closeChrome } from '../dema/rdzen-cdp.js';
+import { closeChrome, czekajNaMiejsceChrome } from '../dema/rdzen-cdp.js';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
   if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : '1']);
@@ -274,6 +274,7 @@ async function main() {
   const base = `http://localhost:${server.httpServer.address().port}`;
   void port;
   const profile = join(tmpdir(), `halo-shots-${Date.now()}`);
+  await czekajNaMiejsceChrome(profile);   // kolejka Chrome narzędzi na cały komputer (dema/kolejka-chrome.js); oddaje closeChrome
   chromeProfile = profile;
   const dbgPort = 9333 + Math.floor(Math.random() * 500);
   const chrome = spawn(CHROME, [

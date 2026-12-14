@@ -190,8 +190,30 @@ export function beltShipRenderPose(e) {
   const p = RenderWorld.playerPose;
   return p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.angle) ? p : null;
 }
+
+/** Co ile klatek obraz pasa odświeża słońce skał po kolumnach cienia pól policzonych w tle (`_odswiezSwiatlo`). */
+export const SWIATLO_CO_KLATEK = 12;
 
 export class AsteroidBelt {
+  /**
+   * Okna cienia pól dokończone w tle (świat gry: `occlusion.wersjaSwiatla`, sektory w miejscu): co
+   * `SWIATLO_CO_KLATEK` klatek (i na koniec liczenia) — słońce wczytanych skał warstw, których prostokąt dotyka
+   * gotowych kolumn, i mapa pola (mgła, ośrodek, maska), gdy dotyka jej prostokąta. Bez `world.occlusion` (worker
+   * renderu) — nic. Kolumny pod graczem liczą się pierwsze, więc wlot w pole w trakcie liczenia daje cień najpóźniej
+   * po kilkunastu klatkach.
+   */
+  _odswiezSwiatlo(ox, oy) {
+    const occ = this.world && this.world.occlusion;
+    if (!occ || !(occ.wersjaSwiatla > this._swiatloSeen)) return;
+    if (++this._swiatloKlatki < SWIATLO_CO_KLATEK && occ.deferredPending) return;
+    this._swiatloKlatki = 0;
+    const seen = this._swiatloSeen;
+    this._swiatloSeen = occ.wersjaSwiatla;
+    for (let i = 0; i < this.layers.length; i++) this.layers[i].odswiezSlonce(occ, seen);
+    const r = this.fieldMap.rect;
+    if (this.fieldMap.valid && occ.zmianySwiatla(seen, r.x0 + ox, -(r.y0 + r.h) + oy, r.x0 + r.w + ox, -r.y0 + oy)) this.fieldMap.invalidate();
+  }
+
   /**
    * Część CPU (natychmiast, bez GPU): własna instancja pola i cienia pól na danych świata pasa gry.
    * @param {object} o
@@ -278,6 +300,10 @@ export class AsteroidBelt {
     this.miningView = null;
     this._takenVersion = -1;
     this._holeVersion = 0;
+    // Cień pól liczony w tle (nowa gra: okna Kuipera po starcie — `beltWorld.dokonczCien`): wersja światła świata gry
+    // widziana przez obraz i licznik klatek od ostatniego odświeżenia (`_odswiezSwiatlo`).
+    this._swiatloSeen = 0;
+    this._swiatloKlatki = 0;
     // tiltKx / tiltKy / tiltField — pochylona kamera: obraz wydobycia przesunięty jak skały pasa (src/render/miningTilt.js)
     this._minedFrame = { zoom: 1, originX: 0, originY: 0, camX: 0, camY: 0, tiltKx: 0, tiltKy: 0, tiltField: null };
     this._miningTilt = new MiningTiltField();
@@ -927,6 +953,7 @@ export class AsteroidBelt {
         this.fieldMap.invalidate();
       }
     }
+    this._odswiezSwiatlo(ox, oy);
     const mf = this._mapFrame;
     mf.viewW = f.viewW; mf.viewH = f.viewH; mf.focalPx = f.focalPx;
     mf.originX = ox; mf.originY = oy;

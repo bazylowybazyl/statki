@@ -6,6 +6,7 @@
 // Lustro (`zastosujWalke`) wkłada to w `sc.walka` strony (te same pola co w workerze: `n`, `px`…) i w `ok.walka`
 // okrętów (`WiezeOkretu`: tablice + poprzedni kurs i pochylenie do interpolacji obrazu); zdarzenia kroku — `walka.zd`.
 import { ZD_STRZAL, ZD_TRAF } from './walka.js';
+import { zbierzTarcze, zastosujTarcze, buforyTarcz } from '../tarcze/migawkaTarcz.js';
 
 /** Worker: walka po kroku → pakiet (tablice nowe — do przekazania bez kopii). */
 export function zbierzWalke(sc) {
@@ -26,6 +27,8 @@ export function zbierzWalke(sc) {
       celA: w.celA.slice(), auto: w.autoMaska, salwaNr: w.salwaNr, salwaCele: w.salwaCele, salwaWyrz: w.salwaWyrz };
   });
   return {
+    // tarcze (`tarcze/migawkaTarcz.js`): stan na okręt, przełącznik, zdarzenia pola, bity dziur po zmianie
+    ...zbierzTarcze(sc, W),
     n, serial: W.serial.slice(0, n), bron: W.bron.slice(0, n), rodzaj: W.rodzaj.slice(0, n), wiek: W.wiek.slice(0, n), pos, vel, ivel,
     strzaly: W.strzaly.slice(0, W.nStrzalow * ZD_STRZAL), trafienia: W.trafienia.slice(0, W.nTrafien * ZD_TRAF),
     wieze, licz: { ...W.licz },
@@ -46,7 +49,8 @@ export function zastosujWalke(sc, k) {
     W.ivx[i] = k.ivel[i * 3]; W.ivy[i] = k.ivel[i * 3 + 1]; W.ivz[i] = k.ivel[i * 3 + 2];
   }
   W.serial.set(k.serial.subarray(0, n)); W.bron.set(k.bron.subarray(0, n)); W.rodzaj.set(k.rodzaj.subarray(0, n)); W.wiek.set(k.wiek.subarray(0, n));
-  W.zd = { strzaly: k.strzaly, nStrzalow: k.strzaly.length / ZD_STRZAL, trafienia: k.trafienia, nTrafien: k.trafienia.length / ZD_TRAF };
+  W.zd = { strzaly: k.strzaly, nStrzalow: k.strzaly.length / ZD_STRZAL, trafienia: k.trafienia, nTrafien: k.trafienia.length / ZD_TRAF, tarcze: null, nTarcz: 0 };
+  zastosujTarcze(sc, W, k);
   Object.assign(W.licz, k.licz);
   if (k.nastawy) W.ustawNastawy(k.nastawy);
   sc.okrety.forEach((ok, i) => {
@@ -66,5 +70,5 @@ export function zastosujWalke(sc, k) {
 export function buforyWalki(k, out) {
   if (!k) return out;
   out.push(k.serial.buffer, k.bron.buffer, k.rodzaj.buffer, k.wiek.buffer, k.pos.buffer, k.vel.buffer, k.ivel.buffer, k.strzaly.buffer, k.trafienia.buffer);
-  return out;
+  return buforyTarcz(k, out);
 }

@@ -32,6 +32,7 @@ import { zastosujKadr } from '../kamera.js';
 import { View3D } from '../../game/view3D.js';
 import { Core3D } from '../../3d/core3d.js';
 import { LejekKilwatera, LEJEK_TRYB } from '../../3d/warp/kilwater/lejek.js';
+import { BRYLA_OGON_DOMYSLNY } from '../../3d/warp/kilwater/brylaTSL.js';
 
 /** Nastawy kadru i obrazu skoku (narzędzia: `__gra.naped.kadr`). */
 export const KADR_SKOKU = {
@@ -41,7 +42,9 @@ export const KADR_SKOKU = {
   oddalenie: 1,
   /** obraz lotu i wyjścia skoku: 'bryla' (wolumetryczny kilwater wokół toru), 'tafla' (etap A), 'lejek' (etap 1) —
    *  ustawia przełącznik w grze „Obraz skoku” */
-  obraz: 'bryla'
+  obraz: 'bryla',
+  /** szerokość ogona bryły: 'waski' / 'sredni' / 'szeroki' (prototyp) — przełącznik w grze „Ogon bryły skoku” */
+  ogonBryly: BRYLA_OGON_DOMYSLNY
 };
 
 /** Przełącznik w grze (rejestr `src/gra/przelaczniki.js`, panel F2): obraz lotu skoku gracza. Bez nowych pipeline'ów —
@@ -55,6 +58,18 @@ export const PRZELACZNIK_OBRAZU_SKOKU = Object.freeze({
     Object.freeze({ wartosc: 'lejek', etykieta: 'lejek' })
   ]),
   domyslna: 'bryla', tryb: 'naZywo'
+});
+
+/** Przełącznik w grze: szerokość ogona bryły (user 2026-12-14: „węższy tył — wali za szeroko”). Uniform — `naZywo`. */
+export const PRZELACZNIK_OGONA_BRYLY = Object.freeze({
+  id: 'brylaOgon', nazwa: 'Ogon bryły skoku', krotko: 'ogon',
+  opis: 'Szerokość śladu 3D za statkiem w skoku: wąski i średni — przy rufie jak dotąd, dalej przestaje się rozszerzać; szeroki — prototyp Gemini (wachlarz rośnie przez cały ślad).',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: 'waski', etykieta: 'wąski' }),
+    Object.freeze({ wartosc: 'sredni', etykieta: 'średni' }),
+    Object.freeze({ wartosc: 'szeroki', etykieta: 'szeroki (prototyp)' })
+  ]),
+  domyslna: BRYLA_OGON_DOMYSLNY, tryb: 'naZywo'
 });
 
 export class ObrazSkoku {
@@ -100,6 +115,9 @@ export class ObrazSkoku {
       const zastosuj = (v) => { KADR_SKOKU.obraz = String(v); };
       try { zastosuj(R.ma?.(PRZELACZNIK_OBRAZU_SKOKU.id) ? R.wartosc(PRZELACZNIK_OBRAZU_SKOKU.id) : R.dodaj({ ...PRZELACZNIK_OBRAZU_SKOKU, przyZmianie: zastosuj })); }
       catch (e) { this.ctx.zglos?.(`napęd: przełącznik obrazu skoku — ${e?.stack || e}`); }
+      const zastosujOgon = (v) => { KADR_SKOKU.ogonBryly = String(v); };
+      try { zastosujOgon(R.ma?.(PRZELACZNIK_OGONA_BRYLY.id) ? R.wartosc(PRZELACZNIK_OGONA_BRYLY.id) : R.dodaj({ ...PRZELACZNIK_OGONA_BRYLY, przyZmianie: zastosujOgon })); }
+      catch (e) { this.ctx.zglos?.(`napęd: przełącznik ogona bryły — ${e?.stack || e}`); }
     }
     const g = this.ctx.fiz?.gracz;
     if (g) { const ob = g.d.obrys; this.statek.w = ob.x1 - ob.x0; this.statek.h = ob.y1 - ob.y0; }
@@ -197,6 +215,7 @@ export class ObrazSkoku {
     if (this.bryla) {
       const ob = KADR_SKOKU.obraz;
       this.bryla.tryb = ob === 'tafla' ? LEJEK_TRYB.tafla : ob === 'lejek' ? LEJEK_TRYB.lejek : LEJEK_TRYB.bryla;
+      this.bryla.ogonBryly = KADR_SKOKU.ogonBryly;
       const bs = this._bStatek, bk = this._bKurs, k2 = this._v2, sc = this._bSc || (this._bSc = [0, 0, 0]);
       fizykaNaScene(ctx.u, pos[0], pos[1], Number(pos[2]) || 0, sc);     // pozycja: scena = początek fizyki + fizyka
       bs.x = sc[0]; bs.y = sc[1]; bs.z = sc[2];

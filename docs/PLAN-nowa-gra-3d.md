@@ -73,6 +73,28 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   mechanika i wygląd dawnych tarcz (niewidoczne w spokoju, płytki w miejscu trafienia, pęknięcie powściągliwe, blokują
   tylko ostrzał) — ale pole otula całą bryłę okrętu, a nie leży czaszą nad płaskim obrysem.
 
+- 2026-12-14, DECYZJE PO LOCIE (skala, zasięgi, kierowanie ogniem, Słońce) — odpowiedzi na listę prowadzącej:
+  - skala układu (×1 / ×5 / ×10): „X10”;
+  - zasięg dział i rakiet: „X4 rakiety x3”;
+  - walka z wrogiem: „OK ALE brakuje mi automatycznego strzelania - mialem tak wczesniej ze tempesty bily samodzielnie
+    ja walilem z yamato. rakiety bym zrobil wlacz/wylacz w cele. trzymajac lewy crtl moglbym rpzejsc w tryb namierzania
+    celow (klikanie  cele lpm) jesli tak zrobie to 1,2 to bylyby switche. rakiety wywolywane kllikam rakiety = puszcza sie
+    salwa w targety. nei matargetow to we wrogow w pobliozu.”;
+  - pas asteroid (cienki / gruby): „potestuje powiem później”;
+  - Słońce: „nowe, sredni jest OK, slonce moglobyb bycx troszke mocniej pomaranczowe bo jest troche za biale.”
+  - na pytanie prowadzącej, czy 1 i 2 przełączają grupę AUTO / RĘKA, a 3 puszcza salwę rakiet, oraz o pył kosmiczny:
+    „tak, dobrze, pyl zostaje”.
+
+- 2026-12-14, WNĘTRZNOŚCI OKRĘTU, KAMERA WALKI, ODWRÓT AI:
+  - zamówienie: „"wnetrznosci" statkow - rdzen,silniki oraz dym (ten co byl wczesniej jak statek ginal)” i „Mysle tez ze
+    trzeba dodac rozczelnienie, co jeszcze?”;
+  - na propozycję składu pierwszej partii (rdzeń reaktora, silniki, wybuch i dym śmierci, rozszczelnienie + urwane
+    stanowisko broni + prąd z rdzenia): „tak z urwanym stnaowiskiem broni ale bez pradu z rdzenia. (to te wnetrznosci tak?)”;
+  - styl efektów zniszczeń (demo `dema/zniszczenia-webgpu.html` ma dwa): „gaz nie impuls.”;
+  - czy wróg ma się wycofywać na odbudowę tarczy: „tak ma sie wycofywac na odbudowe tarczy.”;
+  - wróg przy zasięgach ×4 stoi poza kadrem (trzy wyjścia: kamera sama oddala się w walce / mniejszy domyślny zoom /
+    zostaje): „tak kamera sama sie oddala.”
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -201,6 +223,7 @@ i skałami pasa, hale K-7; szyki i floty AI, myśliwce; mapa gwiezdna 3D; kampan
    poprawek z przeglądu): przełącznik `?orbity=5|10` w `src/gra/mapaUkladu.js` (orbity planet i pola pasa × N; rozmiary
    planet, ringów i Słońca bez zmian), prędkości hipercruise'u i warpa × N; bez parametru gra bit w bit. Wartość docelową
    wybiera użytkownik w locie.
+   — DECYZJA (2026-12-14, po locie): „X10”. Skala ×10 staje się domyślną; przeliczenie reszty pod nią — sesja kroku 2.
 
 Rozstrzygnięte przez sesję prowadzącą (bez pytania): § 4; gniazda Tempest 07–10 i Helios 15–16 w danych szkieletu stoją na
 pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do poprawy w eksporcie z Blendera przy kroku 3.
@@ -402,6 +425,42 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-14: CZTERY RAPORTY, PRZEGLĄDY, NOWE ZLECENIA. Oddane: TARCZE 3D (`claude/nowa-gra-tarcze-ae7179`, `7dd54e61`:
+  pole wokół bryły z jednej tablicy dla rdzenia i obrazu, przebicie na CPU, nowa pula `shieldPool3D.js` obok dawnej, paski
+  KADŁUB = płyty / TARCZA = tarcza; Atlas 18 000 HP, Bellator i Iron Skull 7 200, frachtowiec bez tarczy), SKALA ×10
+  DOMYŚLNA (`claude/nowa-gra-krok2-9886d9`, `c5449292`: ładowanie 31 → 22 s, cień pól Kuipera liczony w tle), BARWA
+  SŁOŃCA (`claude/focused-varahamihira-a00fea`, `7e92bbf4`: przełącznik dzisiejsza / cieplejsza / pomarańczowa, barwa
+  po krzywej tonów; dotyka `core3d.js`), KIEROWANIE OGNIEM I ZASIĘGI ×4 / ×3 (`claude/nowa-gra-krok3-d5ffc7`, `64cceae6`:
+  grupy AUTO / RĘKA pod 1 / 2, automat w rdzeniu, tryb namierzania pod Ctrl albo C, salwa rakiet pod 3). Próbne scalenie
+  trzech pierwszych w `orch/nowa-gra` (jeden konflikt w regule `gra-3d`), testy obszarów 316 / 317 (1 pominięty).
+  Kierowanie ogniem koliduje z tarczami w `walka.js`, `fizyka.worker.js`, `src/gra/okrety.js` — wchodzi jako druga partia
+  (sesja broni dociąga `main` i rozwiązuje). PRZEGLĄDY (agenci na Opusie): skala i Słońce — bez blokad (do rundy 2: skały
+  Kuipera wczytane przed końcem liczenia cienia zostają jasne; maska barwy Słońca łapie jasne rzeczy przed tarczą, barwa
+  znika skokiem na brzegu kadru); tarcze — bez blokad (do rundy 2: kokpit pokazuje pełną tarczę na wraku i przy
+  wyłączonych tarczach, zdublowane zdarzenia trafień po rozkazie z wynikiem, rdzeń buduje pola bez rozkazu, pass tarcz
+  aktywny do końca gry po pierwszym trafieniu, koszt GPU przy 12 slotach niezmierzony); kierowanie ogniem — w toku.
+  Rozstrzygnięcia prowadzącej: frachtowiec bez tarczy; radar bez planet przy ×10; zasięg namiaru ponad zasięg Yamato
+  (12 tys. j. przy ×4). NOWE SESJE (Opus, własne worktree; decyzje § 1): „Wnętrzności okrętu” (`wnetrznosci-okretu`:
+  etap 1 — rdzeń reaktora, silniki, wybuch i dym śmierci w rdzeniu i obrazie; etap 2 — rozszczelnienie, utrata kontencji
+  silnika, urwane stanowisko broni z `src/3d/damageFx/` w stylu „Gaz”; bez prądu z rdzenia) i „Kamera w walce”
+  (`kamera-walki`: kadr bitwy w stanie zablokowanym, przełącznik F2). Sesja tarcz dostała rundę 2: odwrót AI na odbudowę
+  tarczy + poprawki z przeglądu. Na później z listy „co jeszcze”: mostek, zbiorniki paliwa, ładunek z ładowni, kapsuły
+  ratunkowe, wnętrze w przekroju.
+- 2026-12-14: DECYZJE PO LOCIE (§ 1) → trzy zlecenia do sesji z kontekstem (wszystkie na Opusie; z sesją tarcz biegną
+  cztery naraz). SKALA ×10 → sesja kroku 2: domyślna 10 (przełącznik zostaje do obejrzenia przeliczenia), przegląd „co
+  zakłada ×1” (progi scen i testów, czas ładowania pasa ~12 s, daleki plan, miejsca float32, widoczność planet z daleka).
+  ZASIĘGI ×4 / ×3 i KIEROWANIE OGNIEM → sesja kroku 3: domyślne nastaw (opcja rakiet ×3 dochodzi; liczby do tabeli
+  `src/data/weapons.js` dopiero przy balansie poszczególnych broni — rozstrzygnięcie prowadzącej), grupy dział AUTO / RĘKA
+  (1 — Tempesty, 2 — Yamato; domyślnie 1 AUTO, 2 RĘKA; LPM = grupy w ręce), automat w rdzeniu tą samą logiką co wieże NPC
+  (cele wskazane, bez nich wrogowie w zasięgu), tryb namierzania pod trzymanym lewym Ctrl (LPM dodaje / zdejmuje cel),
+  rakiety (3) = salwa od razu w cele wskazane, bez nich we wrogów w pobliżu. Odczytanie prowadzącej do potwierdzenia przez
+  użytkownika: „1, 2 to switche” = przełączniki AUTO / RĘKA grup; rakiety = salwa na naciśnięcie (nie stały automat)
+  — POTWIERDZONE tego samego dnia („tak, dobrze”); pył kosmiczny zostaje włączony.
+  PUŁAPKA Ctrl w przeglądarce: Ctrl + W zamyka kartę (W = ciąg), tego strona nie zatrzyma → ten sam tryb dodatkowo pod C,
+  ochrona przed zamknięciem na czas trzymania klawisza; w paczce Electrona problemu nie ma. BARWA SŁOŃCA → sesja Słońca:
+  nowe + średni blask zostają, przełącznik „Barwa Słońca” dzisiejsza / cieplejsza / pomarańczowa (domyślnie cieplejsza).
+  Sesja tarcz i sesja broni dotykają `src/okrety-szkielet/walka/` — uprzedzone o sobie; druga przy scalaniu dociąga `main`.
+  Pas (cienki / gruby) — użytkownik powie po testach; kolizje pasa czekają na jego słowo.
 - 2026-12-14: TARCZE W 3D → nowa sesja „Tarcze okrętów w 3D (nowa gra)” (`tarcze-3d`, Opus, własny worktree, gałąź
   z `main` `ae956488`). Zakres: stan tarczy i blokowanie ostrzału w czystym rdzeniu (`src/okrety-szkielet/tarcze/`, wpięcie
   w lot pocisków i rakiet), kształt = zamknięta powierzchnia wokół bryły okrętu (ta sama tablica dla rdzenia i obrazu),

@@ -106,10 +106,36 @@ function zasiegiWiez(walka, W, M) {
 
 // ------------------------------------------------------------------------------------------------- stan mózgu
 
+/**
+ * Największy zasięg dział i baterii (grupy 1 i 2) żywych wież celu po nastawach (`walka.lot`) — dystans odwrotu
+ * „poza zasięg ognia”. Rakiety pomijane (lecą z naprowadzaniem dalej niż zasięg odpalenia). Pętla bez alokacji.
+ */
+export function zasiegDzialCelu(walka, cel) {
+  const W = walka.wiezeOkretu(cel);
+  let mx = 0;
+  for (let i = 0; i < W.n; i++) {
+    if (!W.zyje[i]) continue;
+    const g = W.def[i].grupa, B = W.bron[i];
+    if (!B || (g !== GRUPY.DZIALA && g !== GRUPY.BATERIA)) continue;
+    const r = walka.lot(B).zasieg;
+    if (r > mx) mx = r;
+  }
+  return mx;
+}
+
+// osobowości bez progu kadłuba (odwrót tylko z tarczy — `AI_OKRETOW.odwrotKadlub`), raz na osobowość
+const _bezKadluba = new Map();
+function bezKadluba(id, p) {
+  let q = _bezKadluba.get(id);
+  if (!q) { q = Object.freeze({ ...p, backoffHull: 0 }); _bezKadluba.set(id, q); }
+  return q;
+}
+
 /** Adapter „świat AI” okrętu: pola, które czyta warstwa decyzji `capitalAiTuning` (bez `window`). */
 function npcAdapter() {
   // `engageRange` — dystans bojowy z wież (`zasiegiWiez` × osobowość); `resolveCapitalIdealRange` bierze go przed kartą broni
-  return { x: 0, y: 0, angle: 0, radius: 100, aiPersonality: 'steady', isPirate: false, hp: 1, maxHp: 1, engageRange: 0, __aiBackingOff: false };
+  // `shield` — tarcza rdzenia (odwrót na odbudowę tarczy) albo null
+  return { x: 0, y: 0, angle: 0, radius: 100, aiPersonality: 'steady', isPirate: false, hp: 1, maxHp: 1, engageRange: 0, __aiBackingOff: false, shield: null };
 }
 
 /** Stan mózgu okrętu (obiekt trwały; pilot — `A.zam`, `A.wej`, `A.lot`). */
@@ -119,7 +145,7 @@ export function nowyMozg(los) {
     celId: -1, pamiec: 0, ostX: 0, ostY: 0, ostZ: 0, zmiana: 0,
     kotwica: NaN, kotwicaCel: -1, zFaza: 0, zOkres: 10, zT: 0,
     seria: true, seriaT: 0, lok: new Float64Array(3), lokNowy: true,
-    tryb: TRYB_AI.CZUWA, odl: 0, idealny: 0, stoiX: NaN, stoiY: NaN,
+    tryb: TRYB_AI.CZUWA, odl: 0, idealny: 0, stoiX: NaN, stoiY: NaN, odwrotDystans: 0,
     // wynik pasma trzymania, zasięgi żywych wież (grupy 0–7) i bufor mediany baterii — bez alokacji w takcie
     band: { range: 0, holding: false }, zaslLinia: false, idealE: -1, idealR: -1, kulaObj: null, kulaZnak: 1, wzrok: 0,
     zasieg: new Float64Array(8), _zas: new Float64Array(64), maksZasieg: 0, zasiegBaterii: 0
@@ -176,6 +202,9 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // zasięg własnej broni) — przy mnożnikach zasięgu broń nie sięga dalej, niż okręt widzi
   zasiegiWiez(sc.walka, W, M);
   M.wzrok = Math.max(AO.wykrycie, AO.wzrokNadBronia * M.maksZasieg);
+  // w odwrocie okręt śledzi cel do dystansu odwrotu ÷ `odwrotWzrok` (zasięg dział gracza przy ×4 — 12 tys. j. — bywa dalej
+  // niż zwykły wzrok: bez tego zgubiłby cel i nie wrócił po odbudowie)
+  if (M.npc.__aiBackingOff && M.odwrotDystans > 0) M.wzrok = Math.max(M.wzrok, M.odwrotDystans / AO.odwrotWzrok);
   // — wybór celu (najbliższy wykryty wróg; ponownie co `zmianaCelu`)
   let cel = M.celId >= 0 ? okretId(sc, M.celId) : null;
   if (cel && (cel === duch || (cel !== sc.gracz && !cel.dzialajacy) || !wrogie(ok.strona, cel.strona))) cel = cel === duch ? cel : null;
@@ -218,14 +247,24 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // dystans bojowy capitalAI: mediana skutecznych zasięgów baterii × osobowość (`rangeMul`), podłoga z promieni w
   // `resolveCapitalIdealRange`; bez żywej baterii — wartości domyślne tamtej funkcji
   npc.engageRange = M.zasiegBaterii * personality.rangeMul;
-  // odwrót pod presją (capitalAI) — tylko z nastawą `AI_OKRETOW.odwrot` (dziś wył.: bez tarcz okręt walczy do wraku)
-  const presja = AO.odwrot ? updateCombatPressure(npc, personality) : 1;
+  // ODWRÓT NA ODBUDOWĘ TARCZY (`AI_OKRETOW.odwrot`): warstwa decyzji czyta `npc.shield` { val, max } — tarcza rdzenia
+  // (`ok.tarcza`, `TarczaOkretu` ma te pola) tylko przy włączonych tarczach sceny; bez tarczy — brak odwrotu (shieldFrac 1);
+  // próg kadłuba tylko z `odwrotKadlub` (kadłub się nie odbudowuje — odwrót bez powrotu)
+  npc.shield = sc.tarczeWl && ok.tarcza && ok.tarcza.max > 0 ? ok.tarcza : null;
+  const presja = AO.odwrot ? updateCombatPressure(npc, AO.odwrotKadlub ? personality : bezKadluba(ag.osobowosc, personality)) : 1;
   M.celTk.radius = cel ? cel.d.promien : 300;
   // capitalAI liczy dystans tylko przy zmianie wejść (zasięg baterii, osobowość, promień celu)
   if (M.idealE !== npc.engageRange || M.idealR !== M.celTk.radius) { M.idealny = resolveCapitalIdealRange(npc, M.celTk); M.idealE = npc.engageRange; M.idealR = M.celTk.radius; }
   const idealny = M.idealny;
   const odstep = npc.radius + M.celTk.radius + 300;
   const band = resolveHoldRange(dist, idealny, personality, presja, odstep, M.band);
+  // odwrót: poza zasięg dział i baterii celu (z zapasem), ale w wykryciu — cel zostaje widoczny, okręt wraca po odbudowie
+  if (presja > 1 && cel) {
+    const zc = zasiegDzialCelu(sc.walka, cel);
+    const r = Math.max(band.range, (zc + npc.radius + M.celTk.radius) * AO.odwrotZapas);
+    band.range = r; band.holding = false;
+  }
+  M.odwrotDystans = presja > 1 ? band.range : 0;
   // — punkt trzymania na kotwiczonym namiarze (capitalAI `computeHoldPoint`) z zygzakiem
   const teraz = Math.atan2(p.y - ty, p.x - tx);
   if (!Number.isFinite(M.kotwica) || M.kotwicaCel !== M.celId) {
@@ -243,7 +282,8 @@ export function decyzja(sc, ok, A, dt, U, K) {
   Z.px = tx + Math.cos(a) * band.range; Z.py = ty + Math.sin(a) * band.range;
   Z.mvx = band.holding ? 0 : tvx; Z.mvy = band.holding ? 0 : tvy;
   Z.przybycie = Math.max(50, npc.radius * 0.4);
-  Z.dopalacz = dist > band.range * AO.dopalaczK;
+  // dopalacz: daleki dolot albo odwrót, póki okręt nie doszedł na dystans odwrotu (wyjście z zasięgu ognia celu)
+  Z.dopalacz = dist > band.range * AO.dopalaczK || (presja > 1 && dist < band.range * 0.95);
   // kurs bojowy: kąt z największą liczbą dział (`resolveCombatFacing`); układ symetryczny — burta bliższa obecnemu kursowi
   const doCelu = Math.atan2(ty - p.y, tx - p.x);
   if (Math.abs(burty.bias) < 0.2) Z.face = doCelu;
@@ -251,6 +291,9 @@ export function decyzja(sc, ok, A, dt, U, K) {
     const oA = doCelu - burty.bias, oB = doCelu + burty.bias;
     Z.face = !burty.sym || Math.abs(zawin(oA - npc.angle)) <= Math.abs(zawin(oB - npc.angle)) ? oA : oB;
   }
+  // odwrót daleko od dystansu odwrotu: dziób w kierunku lotu (ucieka naprzód z dopalaczem; wstecz okręt cofa się wolno
+  // i nie wychodzi z zasięgu ognia przed odbudową) — na dystansie odwrotu znów kurs bojowy
+  if (presja > 1 && dist < band.range * 0.9) Z.face = NaN;
   // wysokość: cel + nadCelem, w granicach sceny
   const z0 = sc.zStartu ?? 0, G = K.granicaZ;
   Z.zc = Math.max(z0 - G, Math.min(z0 + G, tz + AO.nadCelem));

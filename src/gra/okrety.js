@@ -158,6 +158,8 @@ export function utworzFizyke(dane, haki) {
   F.autoGrup = (id, maska) => F.zdalna.wKrokach('autoGrup', id, maska);
   F.celeWskazane = (id, ids) => F.zdalna.wKrokach('celeWskazane', id, ids);
   F.salwaRakiet = (id) => F.zdalna.wKrokach('salwaRakiet', id);
+  /** Tarcze okrętów wł. / wył. (`tarcze/`, przełącznik „Tarcze”): worker z najbliższym krokiem; lustro bierze flagę z migawki. */
+  F.tarcze = (wl) => { F.zdalna.wKrokach('tarcze', !!wl); return !!wl; };
   /** Strzał promieniem (układ fizyki): o — początek, d — kierunek jednostkowy. */
   F.strzel = (bronId, o, d) => {
     const b = BRONIE[bronId];

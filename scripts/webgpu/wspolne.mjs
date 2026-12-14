@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { startVite, evaluate, sleep, repo, Cdp, closeChrome, trackChromeProfile, sweepStaleProfiles } from '../../dema/rdzen-cdp.js';
+import { startVite, evaluate, sleep, repo, Cdp, closeChrome, trackChromeProfile, sweepStaleProfiles, czekajNaMiejsceChrome, oddajMiejsceChrome } from '../../dema/rdzen-cdp.js';
 
 export { startVite, evaluate, sleep, repo };
 
@@ -30,6 +30,9 @@ export async function startChrome(o = {}) {
   // porzucone profile wcześniejszych przebiegów (ubitych przed zamknięciem) — rdzen-cdp.js, „PROFILE CHROME NARZĘDZI”
   try { sweepStaleProfiles(); } catch { /* sprzątanie nie blokuje startu */ }
   const profile = join(tmpdir(), `webgpu-cdp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
+  // kolejka na cały komputer (dema/kolejka-chrome.js): najwyżej 2 procesy z Chrome narzędzi naraz — każdy Chrome z grą
+  // na WebGPU deklaruje ~10–11 GB; limit HULLFALL_CHROME_MAX (0 = bez kolejki); miejsce oddaje `close()`
+  await czekajNaMiejsceChrome(profile);
   mkdirSync(profile, { recursive: true });
   const dbgPort = 9400 + Math.floor(Math.random() * 500);
   const args = [
@@ -46,7 +49,8 @@ export async function startChrome(o = {}) {
     ...(o.extraArgs || []),
     `--window-size=${W},${H}`, 'about:blank'
   ];
-  const chrome = spawn(CHROME, args, { stdio: 'ignore' });
+  let chrome;
+  try { chrome = spawn(CHROME, args, { stdio: 'ignore' }); } catch (e) { oddajMiejsceChrome(profile); throw e; }
   trackChromeProfile(chrome, profile);   // wyjście node (także wyjątek, Ctrl+C) zabija Chrome i usuwa profil
   let target = null;
   for (let i = 0; i < 80 && !target; i++) {
