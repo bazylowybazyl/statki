@@ -1,13 +1,65 @@
 ---
 paths:
   - "src/3d/dust/**"
+  - "src/gra/pyl/**"
+  - "tests/pylSwiata.test.mjs"
+  - "tests/spaceDust.test.mjs"
 ---
 
 # Pył kosmiczny — wrażenie lotu
 
 > Reguła obszaru (podział AGENTS.md, 2026-10-19). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 
-## Pył kosmiczny — wrażenie lotu (2026-10-05, `src/3d/dust/`)
+## Nowa gra: pył 3D (`Core3D.jedenSwiat`, 2026-12-14 — `pylSwiata.js`, `pylSwiata3D.js`, `src/gra/pyl/`)
+
+- Po co: niebo nowej gry jest NIERUCHOME (reguła `niebo`, § „Nowa gra: niebo nieruchome”) i płaskie warstwy gwiazd są
+  wyłączone, więc poza dyszami nic nie zdradzało ruchu okrętu. Pył nowej gry to drobiny, które STOJĄ W ŚWIECIE wokół
+  okrętu i mijają kamerę z prawdziwą paralaksą perspektywy (bliższe szybciej), a przy dużej prędkości wydłużają się
+  w smugi. Nie ma w nim przesuwania nieba ani warstw z udawaną paralaksą. Przyjęty charakter (uwagi użytkownika
+  2026-10-05): w spoczynku prawie niewidoczne, smugi dopiero w ruchu, bez agresywnej gęstości; ślad za rufą — odrzucony.
+- CO WZIĘTE, CO WŁASNE: wzięty jest wariant kamer 3D pyłu starej gry (sekcja niżej, „KAMERY 3D”) — sześcian drobin
+  wokół kamery zakotwiczony w świecie (fract(kamera / C) na CPU w double; shader dostaje położenie względem kamery,
+  więc okręt miliony j. od startu nie wnosi dużych liczb), oktawy kontenera z wagami (gęstość w kadrze stała przy każdym
+  zoomie), zanik przy kamerze i przy brzegu sześcianu (zawinięcie na przeciwną ścianę przy widoczności 0), graf
+  wierzchołków `createSpaceDust3DVertex` i wspólny fragment, tablica uniformów w tym samym układzie (lustro
+  `dust3DMoteRel`). Własne (`pylSwiata.js`):
+  - SMUGA Z PRĘDKOŚCI OKRĘTU, nie kamery: ogon = gdzie drobina była `shutter` temu względem okrętu, rzut kamerą klatki.
+    Obrót, przesuw i zoom wolnej kamery ruszają drobiny w kadrze (paralaksa), ale ich nie wydłużają ani nie rozjaśniają.
+  - PUDŁO ROŚNIE Z PRĘDKOŚCIĄ: odległość odniesienia oktaw = max(odległość kamery od celu, prędkość × `boxTime`). W
+    hipercruise'ie (20 tys. j/s; przy skali układu ×5 / ×10 odpowiednio więcej) widać pył DALSZY — prędkość drobin
+    w kadrze i długość smug mają naturalny sufit, ruch na klatkę zostaje krótszy od smugi (nic nie miga). Twardy sufit
+    długości: `streakMaxScreen` (ułamek wysokości kadru).
+  - progi jasności i sufit smugi w UŁAMKACH WYSOKOŚCI KADRU (`speedScreen`, `streakMaxScreen`) — ten sam obraz w 900p
+    i 1440p; `tuneKadru` przelicza je na piksele dla wspólnego zapisu `writeDust3DUniforms`.
+  - GĘSTOŚĆ przełącznikiem: ułamek drobin po randze (waga oktawy × ułamek) — rzadki ⊂ średni ⊂ gęsty, bez przebudowy
+    siatki (siatka ma zawsze `free3d.count` drobin na slot).
+  - głębia klipu przycięta do [0, 1] (`createSpaceDust3DVertex(…, { clampDepth: true })`): kamera gry ma bliską
+    płaszczyznę w 10% odległości od celu — bez przycięcia drobina mijająca kamerę znikałaby na niej skokiem.
+- OBRAZ (`pylSwiata3D.js`): jedna siatka instancji w passie gry (warstwa 0, perspektywa, wspólna głębia — okręty i kule
+  ciał zasłaniają pył za sobą; pył przed okrętem rysuje się na nim), addytywna, siatka w (0, 0, 0). Strona woła
+  `PylSwiata3D.klatka(stan)` (hak `przedRenderem`), krok efektów `Core3D.addFxStep` (`pylSwiata`) pisze uniformy
+  i odsłania siatkę. Rozgrzewka: wpis `pył świata (nowa gra)` kamerą perspektywy (`ortho: false`); siatka nie rysuje się,
+  póki wpis nie skończy. Światło efektów (`Core3D.fx.grid`) czytane jak w starej grze. POŚWIATY DYSZ NIE MA: okręty na
+  szkielecie nie zgłaszają dysz do `EngineFrame` (liczba stożków 0, pętla w shaderze pusta) — do zrobienia razem
+  z dyszami szkieletu w `EngineFrame`, nie osobno.
+- STRONA (`src/gra/pyl/`, moduł przez haki `src/gra/moduly.js`): `modul.js` — kamera klatki (`t.cam`: oko, odległość
+  od celu) i prędkość okrętu z lustra fizyki (osie fizyki = osie sceny) → `klatka`; `stanPylu.js` (czysty) — widoczność:
+  zwykły lot, dopalacz, hipercruise — 1; ładowanie skoku gasi z postępem ładowania, skok — 0, rampa wyjścia oddaje pył
+  z prędkości (`warpFade` × skala układu), wygładzenie `visTau`. Wygląd skoku należy do modułu napędu.
+- PRZEŁĄCZNIKI W GRZE (zasada z `AGENTS.md`: wariant do oceny = przełącznik w grze): „Pył kosmiczny” (`pyl`: włączony /
+  wyłączony, domyślnie włączony) i „Pył kosmiczny: gęstość” (`pylGestosc`: rzadki / średni / gęsty), tryb na żywo —
+  moduł rejestruje je w `ctx.przelaczniki`, gdy powłoka podaje rejestr; bez rejestru działają `PYL_DOMYSLNIE`
+  (`stanPylu.js`). Narzędzia przełączają hakiem `__gra.pyl.ustaw({ wlaczony, gestosc, odRazu })`, nie adresem.
+- JEDNO MIEJSCE STROJENIA: `PYL_SWIATA_TUNE` (`pylSwiata.js`) — gęstość (`free3d.count`, `density`), jasność
+  w spoczynku (`restAlpha`, `speedScreen`, `intensity`), smuga (`shutter`, `streakMaxScreen`), pudło z prędkości
+  (`boxTime`), skok (`warpFade`, `visTau`). Na żywo: `__gra.pyl.strojenie` (+ `przebuduj()` po zmianie `free3d`).
+- Sprawdzenie: `node --test tests/pylSwiata.test.mjs` (drobina stoi w świecie, zawinięcie przy widoczności 0, smuga
+  z prędkości okrętu z sufitem, pudło z prędkości, gęstość przy zoomie, widoczność z napędu, wpisy przełączników, moduł
+  tylko w nowej grze, WGSL w Node); gra: `node scripts/webgpu/gra-zrzuty.mjs --sceny pyl --out .tmp/pyl-3d
+  [--rozm 5120x1440]` — pary zrzutów z pyłem i bez (`*-para.png`), piksele zmienione między klatkami lotu, obrót
+  wolnej kamery (smuga 0), skok, koszt; liczby w `raport.sceny.pyl`.
+
+## Pył kosmiczny — wrażenie lotu (2026-10-05, `src/3d/dust/`) — pył starej gry (warstwy paralaksy), dema i wzory
 
 - Po co (zgłoszenie użytkownika: „nie czuć, że statek leci, zwłaszcza przy przybliżeniu”): w pustce jedynym odniesieniem były mgławica (paralaksa 0,02 — stoi) i gwiazdy w płaszczyźnie gry (przy zoomie 0,45 ~1 „szybka” gwiazda w kadrze). Pył = drobiny w warstwach PARALAKSY p (przesuw na ekranie = −p × ruch kamery × zoom; 0,36 / 0,6 / 1 / 1,45 pod kadłubami w passie ortho, z = −12, test głębi; 2,3 — rzadkie, rozmyte, w passie FG nad wszystkim), w ruchu SMUGA wzdłuż prędkości na ekranie (migawka `shutter`, głowa jaśniejsza) i jaśnieją (w spoczynku `restAlpha`).
 

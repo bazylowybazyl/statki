@@ -78,7 +78,7 @@ paths:
 ## Moduły gry — miejsce wpięcia kroków planu (`src/gra/moduly.js`)
 
 - Każdy krok planu wpina się w powłokę JEDNYM modułem z własnego katalogu: `src/gra/naped/` (krok 2), `src/gra/walka/`
-  (krok 3), `src/gra/interfejs/` (krok 4) — `modul.js` (obiekt z hakami) i `akcje.js` (czysta lista akcji, wchodzi do
+  (krok 3), `src/gra/interfejs/` (krok 4), `src/gra/pyl/` (pył kosmiczny) — `modul.js` (obiekt z hakami) i `akcje.js` (czysta lista akcji, wchodzi do
   `AKCJE_GRY`). Kontrakt haków, pola `ctx` i `t` — nagłówek `src/gra/moduly.js`; wywołania (czyste, test `graModuly`) —
   `src/gra/hakiModulow.js`. Haki: `start`, `akcja`, `wskaznik` (mysz), `przedKrokiem`, `poKrokuFizyki`, `poKamerze`, `przedRenderem`,
   `poRenderze`, `liniaHud`, `hak` (narzędzia: `window.__gra.<nazwa>`).
@@ -168,6 +168,9 @@ paths:
   - niebo NIERUCHOME, w nieskończoności (uwaga użytkownika 2026-12-14: „Ruszający się skybox — to pozostałość po 2D /
     izometrycznej wersji.”): stała macierz świat → niebo, obraz tylko z orientacji kamery; GameStars i zasłona pasa
     wyłączone — reguła `niebo`, § „Nowa gra: niebo nieruchome” (scena `niebo` narzędzia zrzutów).
+  - wrażenie prędkości przy nieruchomym niebie daje PYŁ KOSMICZNY: drobiny stojące w świecie wokół okrętu, smugi
+    z prędkości okrętu, w skoku gasną (moduł `src/gra/pyl/`, przełączniki w grze „Pył kosmiczny” i jego gęstość) —
+    reguła `pyl-kosmiczny`, § „Nowa gra: pył 3D” (scena `pyl` narzędzia zrzutów).
 - WLOT W PLANETĘ (bez blokady i mechaniki): `wlotWCialo` (`cialaNiebieskie.js`, z mapy układu i pozy gracza) — okręt
   wewnątrz kuli ciała z atmosferą (`atmosferaPlanety` = powłoka atmosfery obrazu, `src/data/atmosferyPlanet.js`: Ziemia 2646 j., Mars 1800,
   Jowisz 3360, Merkury 0) → linia HUD

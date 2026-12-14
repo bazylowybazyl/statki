@@ -31,6 +31,13 @@
 // kokpitNaped (kokpit w hipercruise'ie, w ładowaniu skoku i w skoku — prawdziwy napęd kroku 2; celownik zimny),
 // namiarSalwa (namiar na okręt z prawdziwego F6, salwa wież kroku 3 w namierzony cel, F10 usuwa namierzony — namiar spada,
 // F10 usuwa inny — namiar zostaje, F9 — namiar spada).
+// pyl (PYŁ KOSMICZNY nowej gry — reguła `pyl-kosmiczny`, „Nowa gra: pył 3D”; tylko na życzenie: --sceny pyl [--out .tmp/pyl-3d]):
+// okręt z dala od ciał; pary zrzutów Z PYŁEM i BEZ w pauzie (ta sama klatka: wybór hakiem `__gra.pyl.ustaw` — jak
+// przełącznik w grze, bez parametru adresu) — spoczynek, lot bojowy, dopalacz, hipercruise; kamera zablokowana i wolna,
+// zoom blisko i daleko, okręt nad i pod płaszczyzną, trzy gęstości; pliki `*-para.png` = obie połowy obok siebie.
+// Liczby: drobiny w kadrze (lustro CPU), piksele pyłu (z − bez), piksele zmienione między dwiema klatkami lotu z pyłem
+// i bez (poza prostokątem okrętu), obrót wolnej kamery przy stojącym okręcie (smuga 0), widoczność przez ładowanie
+// skoku, skok i wyjście, lot po skoku (miliony j. od startu), czas GPU klatki i koszt CPU kroku z pyłem i bez.
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -962,6 +969,205 @@ try {
         }
         raport.sceny.drganie = wyn;
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
+      } else if (sc === 'pyl') {
+        const PYL = `${HAK}.pyl`;
+        const Z0 = +(H / 4800).toFixed(4);
+        const wyn = { pary: {}, ruch: {}, gestosci: {} };
+        const poza = (a, b, wyklucz, prog = 12) => {
+          let n = 0, max = 0;
+          for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) {
+            if (wyklucz && x >= wyklucz.x0 && x <= wyklucz.x1 && y >= wyklucz.y0 && y <= wyklucz.y1) continue;
+            const i = (y * a.width + x) * 4;
+            const d = Math.max(Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1]), Math.abs(a.data[i + 2] - b.data[i + 2]));
+            if (d > prog) n++;
+            if (d > max) max = d;
+          }
+          return { piksele: n, najwiekszaRoznica: max };
+        };
+        const sklej = (nazwa, A, B) => {
+          const a = readPng(join(out, `${A}.png`)), b = readPng(join(out, `${B}.png`)), odstep = 6;
+          const w = a.width + odstep + b.width, d = new Uint8Array(w * a.height * 4).fill(255);
+          for (let y = 0; y < a.height; y++) {
+            d.set(a.data.subarray(y * a.width * 4, (y + 1) * a.width * 4), y * w * 4);
+            d.set(b.data.subarray(y * b.width * 4, (y + 1) * b.width * 4), (y * w + a.width + odstep) * 4);
+          }
+          const f = join(out, `${nazwa}.png`); writePng(f, { width: w, height: a.height, data: d }); raport.zrzuty.push(relative(repo, f).replace(/\\/g, '/'));
+        };
+        const prostokatGracza = async (zapas = 3.5) => {
+          const r = await json(`${HAK}.rzutGracza()`);
+          return r ? { x0: r.cx - r.r * zapas, y0: r.cy - r.r * zapas, x1: r.cx + r.r * zapas, y1: r.cy + r.r * zapas } : null;
+        };
+        const ustawPyl = (o) => json(`${PYL}.ustaw(${JSON.stringify({ ...o, odRazu: true })})`);
+        /** Ta sama klatka (pauza) z pyłem i bez: zrzuty, piksele pyłu, drobiny w kadrze; + szum (dwa zrzuty bez pyłu). */
+        const para = async (nazwa) => {
+          await json(`${HAK}.ustaw({ pauza: true })`); await czekaj(500);
+          await ustawPyl({ wlaczony: true }); await klatki(4);
+          const stan = await json(`${PYL}.stan()`), wKadrze = await json(`${PYL}.wKadrze()`), gr = (await json(`${HAK}.stats()`)).gracz;
+          await zrzut(`20-pyl-${nazwa}-z`);
+          await ustawPyl({ wlaczony: false }); await klatki(4);
+          await zrzut(`20-pyl-${nazwa}-bez`);
+          await klatki(4);
+          await zrzut(`20-pyl-${nazwa}-bez2`);
+          const A = readPng(join(out, `20-pyl-${nazwa}-z.png`)), B = readPng(join(out, `20-pyl-${nazwa}-bez.png`)), B2 = readPng(join(out, `20-pyl-${nazwa}-bez2.png`));
+          const pyl = poza(A, B, null), szum = poza(B, B2, null);
+          sklej(`20-pyl-${nazwa}-para`, `20-pyl-${nazwa}-z`, `20-pyl-${nazwa}-bez`);
+          rmSync(join(out, `20-pyl-${nazwa}-bez2.png`), { force: true });
+          raport.zrzuty = raport.zrzuty.filter((z) => !z.endsWith(`20-pyl-${nazwa}-bez2.png`));
+          wyn.pary[nazwa] = { v: gr?.v, z: gr?.z, widocznosc: stan.widocznosc, odniesienie: Math.round(stan.odniesienie), wKadrze, pikselePylu: pyl.piksele, najjasniejszaRoznica: pyl.najwiekszaRoznica, szumBezPylu: szum.piksele };
+          console.log(`pył ${nazwa}: v ${Math.round(gr?.v || 0)} j/s, drobin w kadrze ${wKadrze.liczba}, smuga śr. ${wKadrze.smugaSrednia.toFixed(1)} px (max ${wKadrze.smugaMax.toFixed(0)}), pikseli pyłu ${pyl.piksele} (szum bez pyłu ${szum.piksele}), najw. różnica ${pyl.najwiekszaRoznica}/255`);
+          await ustawPyl({ wlaczony: true });
+          await json(`${HAK}.ustaw({ pauza: false })`);
+        };
+        /** Dwie klatki lotu w odstępie `ms` (gra biegnie): ile pikseli poza okrętem się zmieniło — z pyłem i bez. */
+        const ruch = async (nazwa, ms = 120) => {
+          const w = {};
+          for (const [k, wl] of [['zPylem', true], ['bezPylu', false]]) {
+            await ustawPyl({ wlaczony: wl }); await klatki(6);
+            await zrzut(`21-ruch-${nazwa}-${k}-a`);
+            const r = await prostokatGracza();
+            await czekaj(ms);
+            await zrzut(`21-ruch-${nazwa}-${k}-b`);
+            const fa = readPng(join(out, `21-ruch-${nazwa}-${k}-a.png`)), fb = readPng(join(out, `21-ruch-${nazwa}-${k}-b.png`));
+            w[k] = poza(fa, fb, r).piksele; w[`${k}Prog40`] = poza(fa, fb, r, 40).piksele;
+            for (const q of ['a', 'b']) { rmSync(join(out, `21-ruch-${nazwa}-${k}-${q}.png`), { force: true }); raport.zrzuty = raport.zrzuty.filter((z) => !z.endsWith(`21-ruch-${nazwa}-${k}-${q}.png`)); }
+          }
+          await ustawPyl({ wlaczony: true });
+          wyn.ruch[nazwa] = { ...w, v: (await json(`${HAK}.stats()`)).gracz?.v };
+          console.log(`ruch ${nazwa}: pikseli zmienionych między klatkami (poza okrętem) z pyłem ${w.zPylem}, bez pyłu ${w.bezPylu} (próg 40/255: ${w.zPylemProg40} / ${w.bezPyluProg40})`);
+        };
+        const czekajNa = async (warunek, limitS = 40) => { const t0 = Date.now(); for (;;) { await klatki(4); if (await json(warunek)) return true; if (Date.now() - t0 > limitS * 1000) return false; } };
+        /** Czeka, aż prędkość okrętu przestanie rosnąć (limit trybu lotu). */
+        const stalaPredkosc = async (limitS = 30) => { const t0 = Date.now(); let p = -1; for (;;) { await czekaj(700); const v = (await json(`${HAK}.stats()`)).gracz.v; if (Math.abs(v - p) < 0.004 * Math.max(50, v) || Date.now() - t0 > limitS * 1000) return v; p = v; } };
+        const zablokowana = (zoom = Z0) => json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom}, przes: [0, 0, 0] })`);
+
+        // z dala od ciał i pasa: 150 tys. j. od Ziemi w stronę Słońca (przy pasie i skałach bliskich Ziemi tło ma własny gaz
+        // i skały — tam ruch już widać), kurs na północ (w górę kadru); HUD i panele DOM schowane na czas sceny (liczby
+        // i wskaźniki zmieniają się co klatkę — zakłócałyby różnice pikseli)
+        await json(`${HAK}.reset()`); await czekaj(300);
+        await json(`(() => { const s = document.createElement('style'); s.id = 'pyl-bez-dom'; s.textContent = 'body > *:not(#gl) { visibility: hidden !important; }'; document.head.appendChild(s); return true; })()`);
+        { const K = await json(`${HAK}.kule()`), zi = K.find((k) => k.id === 'earth'), sl = K.find((k) => k.id === 'sun') || { x: zi.x + 1, y: zi.y };
+          const dx = sl.x - zi.x, dy = sl.y - zi.y, l = Math.hypot(dx, dy) || 1;
+          wyn.miejsce = { odZiemi: 150000, kierunek: 'ku Słońcu' };
+          await json(`${HAK}.ustawGracza('earth', ${(dx / l * 150000).toFixed(1)}, ${(-dy / l * 150000).toFixed(1)}, 0, ${Math.PI / 2})`); }
+        await zablokowana(); await czekaj(2500);
+        wyn.stanStartu = await json(`${PYL}.stan()`);
+        // 1. SPOCZYNEK
+        await para('1-spoczynek-zablokowana');
+        // obrót wolnej kamery przy stojącym okręcie: drobiny jadą w kadrze (paralaksa), smug nie ma
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 20, kat: 60, zoom: ${Z0} })`); await czekaj(300);
+        { let maxSmuga = 0;
+          for (let i = 0; i < 12; i++) { await json(`${HAK}.kamera({ az: ${20 + (i + 1) * 9}, kat: ${60 + (i % 2) * 8}, odRazu: false })`); await klatki(3); maxSmuga = Math.max(maxSmuga, (await json(`${PYL}.wKadrze()`)).smugaMax); }
+          wyn.obrotKamery = { smugaMaxPx: maxSmuga, stan: await json(`${PYL}.stan()`) };
+          console.log(`obrót wolnej kamery przy stojącym okręcie: najdłuższa smuga ${maxSmuga} px`);
+          if (maxSmuga > 0.01) { console.log('PYŁ: obrót kamery robi smugi'); kod = 1; } }
+        await czekaj(1200);
+        await ruch('spoczynek', 120);
+        await para('1b-spoczynek-wolna');
+        // 2. LOT BOJOWY (W — limit 643 j/s)
+        await zablokowana();
+        // kilkadziesiąt j/s: krótki ciąg i puszczony ster
+        await json(`${HAK}.ustaw({ klawisze: ['KeyW'] })`);
+        await czekajNa(`${HAK}.stats().gracz.v > 45`, 10);
+        await json(`${HAK}.ustaw({ klawisze: [] })`); await czekaj(1200);
+        await ruch('wolny-lot');
+        await para('2a-wolny-lot');
+        await json(`${HAK}.ustaw({ klawisze: ['KeyW'] })`);
+        await stalaPredkosc();
+        await ruch('bojowy');
+        await para('2-bojowy-zablokowana');
+        await zablokowana(0.6); await czekaj(500); await para('2b-bojowy-zoom-blisko');
+        await zablokowana(0.05); await czekaj(500); await para('2c-bojowy-zoom-daleko');
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 55, kat: 72, zoom: ${Z0} })`); await czekaj(500);
+        await ruch('bojowy-wolna');
+        await para('2d-bojowy-wolna-z-boku');
+        // nad i pod płaszczyzną (R / F)
+        await zablokowana();
+        await json(`${HAK}.ustaw({ klawisze: ['KeyW', 'KeyR'] })`); await czekajNa(`${HAK}.stats().gracz.z > 600`, 30);
+        await para('2e-bojowy-nad-plaszczyzna');
+        await json(`${HAK}.ustaw({ klawisze: ['KeyW', 'KeyF'] })`); await czekajNa(`${HAK}.stats().gracz.z < -600`, 40);
+        await para('2f-bojowy-pod-plaszczyzna');
+        // 3. DOPALACZ (Shift — 1440 j/s)
+        await json(`${HAK}.ustaw({ klawisze: ['KeyW', 'ShiftLeft'] })`);
+        await stalaPredkosc();
+        await ruch('dopalacz');
+        await para('3-dopalacz-zablokowana');
+        for (const g of ['rzadki', 'sredni', 'gesty']) {
+          await ustawPyl({ gestosc: g }); await klatki(4);
+          await json(`${HAK}.ustaw({ pauza: true })`); await czekaj(300); await klatki(3);
+          wyn.gestosci[g] = await json(`${PYL}.wKadrze()`);
+          await zrzut(`22-pyl-dopalacz-gestosc-${g}`);
+          await json(`${HAK}.ustaw({ pauza: false })`);
+        }
+        await ustawPyl({ gestosc: 'sredni' });
+        console.log(`gęstości (drobin w kadrze): ${JSON.stringify(Object.fromEntries(Object.entries(wyn.gestosci).map(([k, v]) => [k, v.liczba])))}`);
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 55, kat: 72, zoom: ${Z0} })`); await czekaj(500);
+        await para('3b-dopalacz-wolna-z-boku');
+        await zablokowana(0.6); await czekaj(400); await para('3c-dopalacz-zoom-blisko');
+        // koszt: czas GPU klatki i CPU kroku z pyłem i bez (na przemian, lot z dopalaczem)
+        await zablokowana(); await czekaj(400);
+        { const P = { z: [], bez: [] };
+          for (let i = 0; i < 12; i++) {
+            const k = i % 2 ? 'bez' : 'z';
+            await ustawPyl({ wlaczony: k === 'z', gestosc: 'gesty' }); await czekaj(700);
+            const s = await json(`${HAK}.stats()`);
+            P[k].push({ gpuMs: s.klatka.gpuMs, cpuMs: s.klatka.cpuMs, fps: s.klatka.fps, rysunki: s.klatka.rysunki });
+          }
+          const sr = (T, k) => +(T.reduce((a, p) => a + (p[k] || 0), 0) / T.length).toFixed(3);
+          const mediana = (T, k) => { const v = T.map((p) => p[k] || 0).sort((a, b) => a - b); return +((v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2).toFixed(3); };
+          await ustawPyl({ wlaczony: true, gestosc: 'gesty' }); await klatki(4);
+          const cpuKroku = await json(`(() => { const p = ${PYL}; const n = 20000; const t0 = performance.now(); for (let i = 0; i < n; i++) p.krokTestowy(); return (performance.now() - t0) / n * 1000; })()`);
+          wyn.koszt = { rozdzielczosc: [W, H], gestosc: 'gesty', instancje: (await json(`${PYL}.stan()`)).instancje,
+            gpuMsZ: sr(P.z, 'gpuMs'), gpuMsBez: sr(P.bez, 'gpuMs'), gpuMsMedianaZ: mediana(P.z, 'gpuMs'), gpuMsMedianaBez: mediana(P.bez, 'gpuMs'),
+            cpuKlatkiMsZ: sr(P.z, 'cpuMs'), cpuKlatkiMsBez: sr(P.bez, 'cpuMs'), cpuKrokuPyluUs: +cpuKroku.toFixed(2), rysunkiZ: P.z[0]?.rysunki, rysunkiBez: P.bez[0]?.rysunki, probki: P };
+          console.log(`koszt (${W}×${H}, gęsty): GPU klatki z pyłem ${wyn.koszt.gpuMsZ} ms (mediana ${wyn.koszt.gpuMsMedianaZ}), bez ${wyn.koszt.gpuMsBez} ms (mediana ${wyn.koszt.gpuMsMedianaBez}); CPU kroku pyłu ${wyn.koszt.cpuKrokuPyluUs} µs; rysunki ${wyn.koszt.rysunkiZ} / ${wyn.koszt.rysunkiBez}`);
+          await ustawPyl({ wlaczony: true, gestosc: 'sredni' }); }
+        // 4. HIPERCRUISE (O — 20 tys. j/s × skala układu)
+        await json(`${HAK}.ustaw({ klawisze: [] })`);
+        await json(`${HAK}.naped.hiper()`);
+        const hiperOk = await czekajNa(`(() => { const s = ${HAK}.naped.stan(); return s.tryb === 'hiper' && ${HAK}.stats().gracz.v > 0.93 * (s.hiper.vmax || 20000); })()`, 60);
+        if (!hiperOk) { console.log('PYŁ: hipercruise nie doszedł do prędkości'); kod = 1; }
+        await ruch('hipercruise', 60);
+        await para('4-hipercruise-zablokowana');
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 55, kat: 72, zoom: ${Z0} })`); await czekaj(500);
+        await para('4b-hipercruise-wolna-z-boku');
+        await zablokowana(0.6); await czekaj(400); await para('4c-hipercruise-zoom-blisko');
+        await zablokowana(0.05); await czekaj(400); await para('4d-hipercruise-zoom-daleko');
+        await zablokowana();
+        await json(`${HAK}.naped.hiper()`);
+        await czekajNa(`${HAK}.naped.stan().tryb === 'bojowy'`, 30);
+        await json(`${HAK}.ustaw({ klawisze: ['KeyS'] })`); await czekajNa(`${HAK}.stats().gracz.v < 700`, 30);
+        await json(`${HAK}.ustaw({ klawisze: [] })`);
+        // 5. SKOK WARP: pył gaśnie płynnie w ładowaniu, w skoku go nie ma, po wyjściu wraca
+        { const przebieg = [];
+          await json(`${HAK}.naped.warp()`);
+          const t0 = Date.now();
+          let zrobiony = false, min = 1, wSkoku = null;
+          while (Date.now() - t0 < 6000) {
+            await klatki(2);
+            const st = await json(`${HAK}.naped.stan()`), p = await json(`${PYL}.stan()`);
+            przebieg.push({ t: +((Date.now() - t0) / 1000).toFixed(2), warp: st.warp.state, v: Math.round((await json(`${HAK}.stats()`)).gracz.v), widocznosc: p.widocznosc, rysuje: p.rysuje });
+            if (st.warp.state === 'charging' && p.widocznosc < 0.7 && !zrobiony) { zrobiony = true; await zrzut('23-pyl-ladowanie-skoku'); }
+            if (st.warp.state === 'active') { min = Math.min(min, p.widocznosc); if (p.widocznosc === 0 && !wSkoku) { wSkoku = p; await zrzut('23b-pyl-w-skoku-zgaszony'); } }
+            if (st.warp.state === 'active' && Date.now() - t0 > 3500) break;
+          }
+          await json(`${HAK}.naped.warp()`);
+          await czekajNa(`${HAK}.naped.stan().tryb === 'bojowy' && ${HAK}.stats().gracz.v < 2500`, 40);
+          await czekaj(1500);
+          const po = await json(`${PYL}.stan()`);
+          wyn.warp = { widocznoscWSkoku: min, rysujeWSkoku: wSkoku ? wSkoku.rysuje : null, poWyjsciu: po.widocznosc, przebieg };
+          console.log(`warp: widoczność pyłu w skoku ${min} (rysuje: ${wSkoku ? wSkoku.rysuje : '—'}), po wyjściu ${po.widocznosc}; przebieg ładowania ${przebieg.filter((q) => q.warp === 'charging').map((q) => q.widocznosc.toFixed(2)).join(' ')}`);
+          if (min > 0.001 || po.widocznosc < 0.99) { console.log('PYŁ: skok nie gasi pyłu albo pył nie wraca'); kod = 1; } }
+        // 6. PO SKOKU — miliony j. od startu: ten sam pył (kotwica w double), lot bojowy
+        await json(`${HAK}.ustaw({ klawisze: ['KeyW'] })`); await czekaj(1500); await stalaPredkosc();
+        { const g = (await json(`${HAK}.stats()`)).gracz; wyn.poSkoku = { odPoczatkuFizyki: Math.round(Math.hypot(...g.pozycja)) }; console.log(`po skoku: ${wyn.poSkoku.odPoczatkuFizyki} j. od początku fizyki`); }
+        await ruch('bojowy-po-skoku');
+        await para('6-bojowy-po-skoku');
+        await json(`${HAK}.ustaw({ klawisze: [] })`);
+        const sP = await json(`${HAK}.stats()`);
+        wyn.pipelineSync = sP.pipelineSync; wyn.bledy = sP.bledy.length;
+        raport.sceny.pyl = wyn;
+        await json(`(() => { document.getElementById('pyl-bez-dom')?.remove(); return true; })()`);
+        await zablokowana();
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera
         await json(`${HAK}.reset()`); await czekaj(300);
