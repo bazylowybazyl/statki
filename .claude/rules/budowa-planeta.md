@@ -56,9 +56,14 @@ paths:
 - `pakujPokrycie(cover, n, normalXY)` daje w R gęstość trawy, w G las, w BA nachylenie. Klasy terenu i pytania
   o miejsce korzystają z oryginalnego `cover`. Brzeg i spalony krąg korzystają z tych samych współrzędnych
   na gruncie i u nasady źdźbeł. Ściółka pod trawą tłumi połysk pod słońce przed obliczeniem odbicia wody.
-- `trawa3D` rysuje w perspektywie trzy gęstości płatów w jednej partii rozgrzewanej razem ze sceną.
+- `trawa3D` rysuje trzy gęstości źdźbeł i dwa pierścienie kęp w jednej partii. Ostatni sięga 462 m
+  od oka w perspektywie. W kamerze gry okno liczy się od środka widoku na wysokości `460 / widok.zoom`.
   Obrót płatu wynika z jego miejsca w świecie. Źdźbła przyjmują cień, ruch bierze czas z `pogoda3D`.
-  W oddaleniu i kamerze gry pozostaje filtrowana darń z tymi samymi pasmami podmuchów.
+  Po uśrednieniu kęp zostaje darń z mipmapami wilgotności, pasmami podmuchów i cieniem grup koron.
+  Okno maski ma 1152 m i 3072 tekseli w osi. Zapas uwzględnia ruch kamery i obrót skrajnego płatu.
+- Wariant ze startem z orbity ma własne progi `LASY_OBRAZ`. Przerzedzanie zaczyna się przy 1,06 px/m,
+  obowiązuje próg gatunku 1,24 px i dolna granica 0,10 px/m. Półbok okna w locie wynosi 540–2800 m.
+  Oceniaj też drzewa z kartek. Licznik instancji pozostałych gatunków pomija drzewa przeniesione do kartek.
 - `maskaTrawy` rzutuje trójkąty gruntu i działki budowli osobnych na lokalne okno po zmianie `grunt.rewizja`
   albo przesunięciu kamery. Chodniki i drogi wycinają źdźbła, miejskie trawniki są niższe. Sprawdź budowę
   i cofnięcie ulicy w tym samym ujęciu na pauzie, brzeg, otwarty zjazd i trawę nad tunelem.

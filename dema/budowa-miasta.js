@@ -450,7 +450,7 @@ async function main() {
         }
       } : {};
       lasy = L3.utworzLasy({ zestaw: zDrzew, katalog: gatunki, mapa, drzewa: [], uwaga, ...opcjeKartek,
-        N: START_ORBITA ? { ...L3.LASY_OBRAZ, skalaMaks: 1.48, wylaczOd: 0.21, pikselMin: 2.45 } : L3.LASY_OBRAZ });
+        N: START_ORBITA ? { ...L3.LASY_OBRAZ, rzadkoOd: 1.06, skalaMaks: 1.78, wylaczOd: 0.10, pikselMin: 1.24 } : L3.LASY_OBRAZ });
       if (kartki) { kartki.ustawWiatr(true); kartki.ustawBarwy(true); }
       const skraj = uniform(new THREE.Vector3());
       if (START_ORBITA) {
@@ -1929,7 +1929,7 @@ async function main() {
       // start z orbity: miasto albo planeta (w czasie rozgrzewki strony oba — na ekranie zostaje planeta)
       if (!ORB || S.rozgrzewkaMiasta || zOrbity((o) => o.rysujMiasto(), 'klatka') !== false) {
         niebo.pogoda?.krok(dt * Math.min(1, S.predkosc));
-        TM?.trawa.klatka(scenePass.camera, grunt, S.rozgrzewkaMiasta);
+        TM?.trawa.klatka(scenePass.camera, grunt, S.rozgrzewkaMiasta, widok);
         powietrze?.klatka(scenePass.camera, k3.st.d);
         if (S.rozgrzewkaMiasta) {
           rozgrzewamPass = true;
@@ -1960,7 +1960,7 @@ async function main() {
    * i najwyżej `LAS_3D.maks` m (dalej las daje barwa koron w gruncie i mgła), skala w punkcie patrzenia. `przygotuj` —
    * pod kurtyną: wszystkie komórki okna od razu. Zwraca true po przepisaniu (strona odświeża mapę cienia).
    */
-  const LAS_3D = Object.freeze({ maks: 1600, min: 400, naOdl: 2.2 });
+  const LAS_3D = START_ORBITA ? { maks: 2800, min: 540, naOdl: 2.45 } : { maks: 1600, min: 400, naOdl: 2.2 };
   function oknoLasu(przygotuj = false) {
     let cx = widok.x, cy = widok.y, ex, ey, zoom;
     if (tryb3D()) {

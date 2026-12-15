@@ -3,7 +3,7 @@
 import { R } from '../../src/game/cityPlan/grunt/przekroje.js';
 import { POZIOMY } from '../../src/game/cityBuilder/poziomyDrog.js';
 
-export const BOK_MASKI = 384, N_MASKI = 1024;
+export const BOK_MASKI = 1152, N_MASKI = 3072;
 const skala = N_MASKI / BOK_MASKI;
 
 // Przecięcia poziomej linii środków tekseli z dwiema krawędziami trójkąta.
