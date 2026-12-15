@@ -25,7 +25,7 @@ import { ukladSceny, twardoscModelu, stabilizatorModelu, masaGryModelu, MODELE_S
 import { K } from './fizyka/szkielet.js';
 import { DrganiaKadluba } from './fizyka/drgania.js';
 import { rzadszyJson, przepnijPlyty } from './fizyka/rzadsza.js';
-import { utworzLot, krokLotu, wejscieLotu, PION } from './lot.js';
+import { utworzLot, krokLotu, wejscieLotu, PION, postawaLotu } from './lot.js';
 import { createDriveTransmission } from '../game/flight/driveTransmission.js';
 // świat okrętów w biegu (dodaj / usuń, pary z siatki) i walka (wieże, pociski) — logika w osobnych plikach, tu wywołania
 import { resetSwiata, aktualizujPary, dodajOkret, usunOkret } from './swiat/swiatOkretow.js';
@@ -405,11 +405,16 @@ export class ScenaSzkieletu {
     // tarcze okrętów (`tarcze/`, przełącznik „Tarcze” nowej gry — rozkaz `tarcze`): rdzeń domyślnie BEZ pól (testy, dema,
     // narzędzia bez rozkazu — przebieg jak przed tarczami); przeżywa reset
     this.tarczeWl = false;
+    // tryb TARCZE gracza (rozkaz `postawaTarcz`, dawna postawa starej gry — `POSTAWA_TARCZ`): pole twardsze i widoczne,
+    // okręt wolniejszy; przeżywa reset
+    this.postawaTarcz = false;
     this.reset();
   }
 
   /** Tarcze okrętów włączone / wyłączone (pola gasną z animacją gaszenia, wstają rozruchem). */
   ustawTarcze(wl) { this.tarczeWl = !!wl; return this.tarczeWl; }
+  /** Tryb TARCZE gracza wł. / wył. (`POSTAWA_TARCZ`): tarcza gracza i koszt w locie — co krok w `krok`. */
+  ustawPostaweTarcz(wl) { this.postawaTarcz = !!wl; return this.postawaTarcz; }
 
   /** Wszystkie okręty od nowa w układzie startowym. */
   reset(o = {}) {
@@ -576,6 +581,7 @@ export class ScenaSzkieletu {
       const wejL = nap && nap.stery ? nap.stery : this.wejscie;
       if (nap && nap.kinematyka) zastosujKinematyke(this, nap); else {
       this.wnetrznosci.ciagLotu(this.gracz, s);     // ciąg z żywych silników (wnętrzności; wył. — pełny)
+      postawaLotu(s, this.postawaTarcz);            // tryb TARCZE: limit lotu, ciąg i obrót (dawna postawa)
       krokLotu(s, wejL, DT);
       // ster dysz (obraz): przyspieszenia z modelu lotu w udziałach tabeli — pion (+ w górę; utrzymanie wysokości
       // też pracuje dyszami), bok (Q / E), obrót (A / D i hamowanie obrotu)
@@ -653,6 +659,8 @@ export class ScenaSzkieletu {
     if (this.gracz && this.wnetrznosci.wl && !this.gracz.zniszczony) { const p = this.gracz.ocenRozbicie(); if (p) this.wnetrznosci.smierc(this.gracz, p); }
     this.czas += DT;
     // walka: wieże i pociski po kroku okrętów (trafienia jak strzał między krokami)
+    // tryb TARCZE gracza → jego tarcza (twardość, odbudowa, przyjmowane obrażenia) przed krokiem tarcz w walce
+    if (this.gracz && this.gracz.tarcza) this.gracz.tarcza.postawa = this.postawaTarcz && !this.gracz.zniszczony;
     { const a = performance.now(); this.walka.krok(); st.walkaMs = performance.now() - a; }
     // bomby: lot i fala wybuchu (po walce, przed wnętrznościami — rdzeń trafiony falą ginie w tym kroku)
     this.bomby.krok();

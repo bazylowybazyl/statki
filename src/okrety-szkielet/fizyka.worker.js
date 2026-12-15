@@ -44,6 +44,8 @@ const ROZKAZY = {
   bomba: (id, rodzaj, cel) => sc.bomby.zrzuc(id, rodzaj, cel),
   // tarcze okrętów (`tarcze/`) — przełącznik „Tarcze” w grze; przeżywa reset sceny
   tarcze: (wl) => sc.ustawTarcze(wl),
+  // tryb TARCZE gracza (dawna postawa: pole twardsze i widoczne, okręt wolniejszy) — przeżywa reset sceny
+  postawaTarcz: (wl) => sc.ustawPostaweTarcz(wl),
   taranuj: (v, strona) => sc.taranuj(v, strona),
   // gracz w miejscu (x, y, z — początek modelu, układ fizyki; kurs yaw), bez prędkości — narzędzia nowej gry (`__gra.ustawGracza`)
   ustawGracza: (x, y, z, yaw = Math.PI / 2) => { if (!sc.gracz) return false; sc.gracz.ustawPoze(x, y, z, yaw); return true; },
