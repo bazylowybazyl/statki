@@ -11,6 +11,9 @@
 // trafia, ×2 nie trafia albo daleka kamera gubi trafienia i pociski), kierowanie (kierowanie ogniem: automat dział bije
 // wroga z AI bez LPM, Ctrl / C + LPM prawdziwymi zdarzeniami wskazuje i zdejmuje cele, salwa rakiet (3) w dwa cele, bez
 // wskazanych we wroga, bez wrogów — nic i napis; 1 / 2 — AUTO ↔ RĘKA; skróty przeglądarki w trybie — zrzuty 22*).
+// Obrona punktowa (CIWS, reguła `walka-3d`, „Obrona punktowa”): obronaPunktowa — salwa trzech Bellatorów w Atlasa z PD i bez
+// (dochodzące rakiety, zestrzelone, krok fizyki, GPU / CPU klatki; zrzuty 70*), salwa Atlasa w Bellatora z PD (71*), zbliżenie
+// wolnej kamery na strumień CIWS w trzech odmianach wyglądu (72*).
 // Bomby (5 / 6, reguła `walka-3d`, „Bomby”): bomby [--bomby atom|plazma] — kursor nad Bellatorem, prawdziwy klawisz,
 // zrzuty 60–61 (lot, błysk, kula, dym / łuki), 62 — fala kulista w pauzie: z falą / bez (przełącznik „Fala uderzeniowa bomb”),
 // atom też „kulista + szybka”, to samo z boku (wolna kamera); stan okrętów; kod 1 — brak wybuchu, Bellator działa, Atlas
@@ -1488,6 +1491,116 @@ async function scenaBomb() {
   const s = await json(`${HAK}.stats()`);
   wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
   if (s.pipelineSync > 0) { console.log(`bomby: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
+  return wynik;
+}
+
+/**
+ * OBRONA PUNKTOWA (CIWS, 2026-12-15): kukły resetu usunięte, trzy Bellatory (piraci, bez AI — stoją, nie strzelają z dział)
+ * 9 tys. j. przed dziobem Atlasa; działa i bateria gracza w RĘCE (milczą).
+ *   A — salwa trzech Bellatorów (12 rakiet każdy) w Atlasa: z PD i bez — ile rakiet doszło, zestrzelone, krok fizyki workera,
+ *       czas GPU i CPU klatki (próbki co 250 ms przez cały lot salwy); zrzuty 70* (kamera zablokowana, z daleka);
+ *   B — salwa Atlasa (19 wyrzutni × 3) w środkowego Bellatora z jego PD (6 × CIWS): zestrzelone przez wroga; zrzut 71*;
+ *   C — zbliżenie WOLNEJ kamery na strumień CIWS Atlasa w środku salwy A: trzy odmiany wyglądu (przełącznik „Wygląd CIWS”)
+ *       w tej samej chwili (pauza) — zrzuty 72*.
+ * Kod 1: z PD doszło tyle samo rakiet co bez, PD nic nie zestrzeliło, PD wroga nic nie zestrzeliło, pipeline w klatce.
+ */
+async function scenaObronyPunktowej() {
+  const Wk = `${HAK}.walka`, wynik = {};
+  const sr = (P, k) => (P.length ? +(P.reduce((a, p) => a + (p[k] || 0), 0) / P.length).toFixed(3) : 0);
+  const mx = (P, k) => (P.length ? +Math.max(...P.map((p) => p[k] || 0)).toFixed(3) : 0);
+  const probka = async (P) => { const s = await json(`${HAK}.stats()`), o = await json(`${Wk}.obrona()`); P.push({ krok: s.fizyka.krokMs, gpu: s.klatka.gpuMs, cpu: s.klatka.cpuMs, fps: s.klatka.fps, pociskiPd: o.pociski, male: o.male }); };
+  const przygotuj = async (pd) => {
+    await json(`${HAK}.reset()`); await czekaj(800);
+    for (const o of await json(`${Wk}.okrety()`)) if (!o.gracz) await json(`${Wk}.usunOkret(${o.id})`);
+    await json(`${Wk}.ustawAuto(1, false)`); await json(`${Wk}.ustawAuto(2, false)`);
+    await json(`${Wk}.ustawObrone('${pd}')`);
+    const ids = [];
+    for (const bok of [-1800, 0, 1800]) ids.push(await json(`${HAK}.ai.dodaj('bellator', { odl: 9000, bok: ${bok}, strona: 'piraci', ai: false })`));
+    await czekaj(800);
+    return ids;
+  };
+  const licz = async () => { const st = await json(`${Wk}.stats()`); return { rdzen: st.rdzen, rakiety: st.fx?.rakietyOkretow || {} }; };
+  const kadrDaleko = async () => { await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.11 })`); await klatki(4); };
+  // A: salwa wroga w Atlasa, z PD i bez
+  wynik.wrogWAtlasa = {};
+  for (const pd of ['wyl', 'wszyscy']) {
+    const ids = await przygotuj(pd);
+    const g = (await json(`${Wk}.okrety()`)).find((o) => o.gracz);
+    await kadrDaleko();
+    const l0 = await licz();
+    for (const id of ids) await json(`${Wk}.salwaOkretu(${id}, ${g.id})`);
+    // do końca salwy: rakiety w rejestrze (`obrona().male`) — najpierw muszą wyjść z komór, potem zniknąć (limit 25 s)
+    const P = [], t0 = Date.now(); let zdjecia = 0, byly = false;
+    while (Date.now() - t0 < 25000) {
+      await czekaj(250); await probka(P);
+      const t = (Date.now() - t0) / 1000, male = P[P.length - 1].male;
+      if (male > 0) byly = true;
+      if (zdjecia === 0 && t > 3.0) { await zrzut(`70-pd-${pd}-salwa-lot`); zdjecia++; }
+      if (zdjecia === 1 && t > 4.4) { await zrzut(`70-pd-${pd}-salwa-obrona`); zdjecia++; }
+      if (byly && male === 0 && zdjecia >= 2) break;
+    }
+    const l1 = await licz();
+    const r = {
+      dochodzi: (l1.rakiety[g.id] || 0) - (l0.rakiety[g.id] || 0), zestrzelone: l1.rdzen.zestrzelone - l0.rdzen.zestrzelone,
+      pdStrzaly: l1.rdzen.pdStrzaly - l0.rdzen.pdStrzaly, pdTrafienia: l1.rdzen.pdTrafienia - l0.rdzen.pdTrafienia,
+      krokMs: sr(P, 'krok'), krokMaxMs: mx(P, 'krok'), gpuMs: sr(P, 'gpu'), gpuMaxMs: mx(P, 'gpu'), cpuMs: sr(P, 'cpu'), fps: sr(P, 'fps'), pociskiPdMax: mx(P, 'pociskiPd'), n: P.length
+    };
+    wynik.wrogWAtlasa[pd] = r;
+    console.log(`obrona punktowa A (${pd}): ${JSON.stringify(r)}`);
+  }
+  const A0 = wynik.wrogWAtlasa.wyl, A1 = wynik.wrogWAtlasa.wszyscy;
+  if (!(A1.zestrzelone > 0) || !(A1.dochodzi < A0.dochodzi)) { console.log('obrona punktowa: PD Atlasa nie zatrzymuje salwy'); kod = 1; }
+  // C: zbliżenie WOLNEJ kamery na CIWS dziobu Atlasa w ogniu (na żywo — w pauzie błysk wylotu gaśnie): Bellatory strzelają
+  // po kolei co 1,5 s (długi ostrzał), zrzuty dopiero, gdy wieże PD celują; trzy odmiany wyglądu, dwa ujęcia
+  {
+    const ids = await przygotuj('wszyscy');
+    const g = (await json(`${Wk}.okrety()`)).find((o) => o.gracz);
+    const wz = await json(`${Wk}.wiezePd()`);
+    const w0 = wz.reduce((b, w) => (!b || w.p[1] > b.p[1] ? w : b), null);   // wieża najbliżej salwy (dziób w +Y)
+    const zbl = { wieza: w0, ujecia: [] };
+    for (let k = 0; k < ids.length; k++) { await json(`${Wk}.salwaOkretu(${ids[k]}, ${g.id})`); await czekaj(1500); }
+    const t0 = Date.now();
+    while (Date.now() - t0 < 12000 && !((await json(`${Wk}.obrona()`)).celujace > 3)) await czekaj(100);
+    for (const [nazwa, kam, dy] of [['bok', { az: 75, kat: 68, zoom: 6 }, 30], ['z-gory', { az: 0, kat: 30, zoom: 1.4 }, 300]]) {
+      const przes = [w0.p[0] - g.pozycja[0], w0.p[1] - g.pozycja[1] + dy, w0.p[2] - g.pozycja[2] + 8];
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: ${kam.az}, kat: ${kam.kat}, przes: [${przes}], zoom: ${kam.zoom} })`); await czekaj(150);
+      for (const wy of ['zloty', 'strumien', 'iskry']) {
+        await json(`${Wk}.wygladCiws('${wy}')`); await czekaj(150);
+        const ob = await json(`${Wk}.obrona()`);
+        await zrzut(`72-ciws-${nazwa}-${wy}`);
+        zbl.ujecia.push({ ujecie: nazwa, wyglad: wy, celujace: ob.celujace, pociskiPd: ob.pociski, male: ob.male });
+      }
+    }
+    await json(`${Wk}.wygladCiws('zloty')`);
+    wynik.zblizenie = zbl;
+    console.log(`obrona punktowa C: ${JSON.stringify(zbl.ujecia)}`);
+    if (!zbl.ujecia.some((u) => u.pociskiPd > 0)) { console.log('obrona punktowa: zbliżenie bez ognia CIWS'); kod = 1; }
+  }
+  // B: salwa Atlasa w środkowego Bellatora z jego PD
+  {
+    const ids = await przygotuj('wszyscy');
+    const okr = await json(`${Wk}.okrety()`), g = okr.find((o) => o.gracz), b = okr.find((o) => o.id === ids[1]);
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 50, przes: [${b.pozycja[0] - g.pozycja[0]}, ${b.pozycja[1] - g.pozycja[1] - 600}, 0], zoom: 0.35 })`); await klatki(4);
+    const l0 = await licz();
+    await json(`${Wk}.salwaOkretu(${g.id}, ${b.id})`);
+    const P = [], t0 = Date.now(); let z = 0, byly = false;
+    while (Date.now() - t0 < 25000) {
+      await czekaj(250); await probka(P);
+      const male = P[P.length - 1].male;
+      if (male > 0) byly = true;
+      if (!z && Date.now() - t0 > 4200) { await zrzut('71-pd-wroga-salwa-gracza'); z = 1; }
+      if (byly && male === 0 && z) break;
+    }
+    const l1 = await licz();
+    wynik.graczWeWroga = { dochodzi: (l1.rakiety[b.id] || 0) - (l0.rakiety[b.id] || 0), zestrzelone: l1.rdzen.zestrzelone - l0.rdzen.zestrzelone,
+      pdStrzaly: l1.rdzen.pdStrzaly - l0.rdzen.pdStrzaly, krokMs: sr(P, 'krok'), krokMaxMs: mx(P, 'krok'), gpuMs: sr(P, 'gpu'), cpuMs: sr(P, 'cpu') };
+    console.log(`obrona punktowa B: ${JSON.stringify(wynik.graczWeWroga)}`);
+    if (!(wynik.graczWeWroga.zestrzelone > 0)) { console.log('obrona punktowa: PD wroga nic nie zestrzeliło'); kod = 1; }
+  }
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.3 })`);
+  const s = await json(`${HAK}.stats()`);
+  wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+  if (s.pipelineSync > 0) { console.log(`obrona punktowa: pipeline'y w klatce ${s.pipelineSync} ${JSON.stringify(s.pipelineSyncNazwy)}`); kod = 1; }
   return wynik;
 }
 
@@ -4309,6 +4422,8 @@ try {
         raport.sceny.odwrotProby = await scenaOdwrotProby();
       } else if (sc === 'tarcze') {
         raport.sceny.tarcze = await scenaTarcz();
+      } else if (sc === 'obronaPunktowa') {
+        raport.sceny.obronaPunktowa = await scenaObronyPunktowej();
       } else if (sc === 'bomby') {
         raport.sceny.bomby = await scenaBomb();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {

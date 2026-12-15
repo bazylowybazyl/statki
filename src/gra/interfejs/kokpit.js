@@ -50,7 +50,7 @@ const CSS_GRY = `
   /* prawa kolumna (karta celu, wyniki skanu) pod panelem celów podróży kroku 2 (prawy górny róg; wysokość panelu
      w zmiennej --pod-napedem hosta — ResizeObserver w modul.js) */
   .hud-col.right { top: max(calc(16 * var(--u)), var(--pod-napedem, 0px)); max-height: calc(100% - max(calc(16 * var(--u)), var(--pod-napedem, 0px)) - 110 * var(--u)); }
-  .gra-linia .wolna { color: #ffd27a; } .gra-linia .czesci { color: #ff8a6a; } .gra-linia:empty { display: none; }
+  .gra-linia .wolna { color: #ffd27a; } .gra-linia .czesci { color: #ff8a6a; } .gra-linia .pd-wyl { color: #ff8a6a; } .gra-linia:empty { display: none; }
   .slot.w-reku .slot-icon, .slot.w-reku .slot-name { color: #ffb070; filter: drop-shadow(0 0 5px rgba(255, 140, 60, .9)); }
 `;
 
@@ -111,7 +111,7 @@ export class KokpitGry extends CockpitUI {
     const linia = document.createElement('div');
     linia.className = 'gra-linia';
     this.els.cluster?.appendChild(linia);
-    this.liniaGry = { el: linia, kurs: span(linia), kamera: span(linia), czesci: span(linia, 'czesci'), naped: span(linia), cele: span(linia, 'cele') };
+    this.liniaGry = { el: linia, kurs: span(linia), kamera: span(linia), czesci: span(linia, 'czesci'), naped: span(linia), cele: span(linia, 'cele'), pd: span(linia, 'pd') };
     // wpisy startowe starej gry (Alt, łączność, CapsLock) nie dotyczą nowej gry
     this.logs.length = 0;
     this.renderFeed();
@@ -131,6 +131,8 @@ export class KokpitGry extends CockpitUI {
     pisz(l.czesci, o.czesci); l.czesci.hidden = !o.czesci;
     pisz(l.naped, o.naped); l.naped.hidden = !o.naped;
     pisz(l.cele, o.cele || ''); l.cele.hidden = !o.cele;
+    // obrona punktowa: „PD 19/19” (żywe / wszystkie lufy CIWS), wyłączona albo w skoku — na czerwono
+    pisz(l.pd, o.pd || ''); l.pd.hidden = !o.pd; l.pd.classList.toggle('pd-wyl', !!o.pdWyl);
     if (this.els.spRpm && this.els.spRpm.textContent !== o.wys) this.els.spRpm.textContent = o.wys;
     if (this.els.spGearWrap && this.els.spGearWrap.textContent !== o.pion) this.els.spGearWrap.textContent = o.pion;
     // broń w ręku świeci; znaczek slotu: AUTO / RĘKA (działa i bateria), SALWA (rakiety — klawisz 3)

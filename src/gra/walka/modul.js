@@ -33,8 +33,10 @@ import { celKursora } from '../../okrety-szkielet/walka/celowanie.js';
 import { GRUPY, NAZWY_GRUP, bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { DT } from '../../okrety-szkielet/stale.js';
+import { ramaWiezy } from '../../okrety-szkielet/walka/walka.js';
 import { NASTAWY_GRY } from '../../okrety-szkielet/walka/bronie.js';
-import { PRZELACZNIKI_WALKI, zarejestrujPrzelacznikiWalki } from './przelaczniki.js';
+import { PRZELACZNIKI_WALKI, zarejestrujPrzelacznikiWalki, PRZELACZNIK_OBRONY_PUNKTOWEJ, PRZELACZNIK_WYGLADU_CIWS } from './przelaczniki.js';
+import { ustawWygladCiws } from '../../3d/weapons/recipes.js';
 
 /** Kukły F6 po kolei (modele, które są w danych). */
 const KUKLY_F6 = ['bellator', 'frachtowiec', 'iron-skull'];
@@ -171,6 +173,24 @@ function dodajPrzedDziobem(ctx, model = null, odl = 2600) {
 }
 
 const GRUPY_GRACZA = Object.freeze([GRUPY.DZIALA, GRUPY.BATERIA, GRUPY.RAKIETY]);
+
+/** Stan obrony punktowej gracza (hak `obrona()`, kokpit, linia HUD) — obiekt TRWAŁY, liczony z lustra. */
+const _obrona = { wieze: 0, zywe: 0, aktywna: false, celujace: 0, zestrzelone: 0, tryb: 'wszyscy', wyglad: 'zloty', pociski: 0, male: 0 };
+function stanObrony(ctx) {
+  const g = gracz(ctx), W = g?.walka, fw = ctx.fiz.walka, O = _obrona;
+  O.wieze = 0; O.zywe = 0; O.celujace = 0;
+  if (g) {
+    const wieze = wiezeModelu(g.d);
+    for (let i = 0; i < wieze.length; i++) {
+      if (wieze[i].grupa !== GRUPY.OBRONA) continue;
+      O.wieze++;
+      if (W && W.zyje[i]) { O.zywe++; if (W.pd && W.pd.cel[i] >= 0) O.celujace++; }
+    }
+  }
+  O.aktywna = !!(W && W.pd && W.pd.aktywna);
+  O.zestrzelone = fw?.licz?.zestrzelone ?? 0; O.pociski = fw?.nPd ?? 0; O.male = fw?.maleIle ?? 0; O.tryb = fw?.pdTryb ?? O.tryb;
+  return O;
+}
 /** Wynik `grupy()` — obiekty TRWAŁE (kokpit czyta co klatkę: bez alokacji); pola broni i zasięgu liczone przy zmianie. */
 const _grupy = GRUPY_GRACZA.map((grupa) => ({ grupa, nazwa: NAZWY_GRUP[grupa], bron: null, wieze: 0, zywe: 0, gotowe: 0, przeladowanieS: 0, wRece: false, auto: false,
   zasieg: 0, predkosc: 0, czasLotu: 0 }));
@@ -219,6 +239,14 @@ export const modulWalki = {
     const zastosujNastawy = (n) => { S.nastawy = ctx.F.nastawyWalki(n); };
     try { zastosujNastawy(zarejestrujPrzelacznikiWalki(ctx.przelaczniki || null, zastosujNastawy)); }
     catch (e) { ctx.zglos?.(`walka: przełączniki — ${e?.stack || e}`); zastosujNastawy(NASTAWY_GRY); }
+    // obrona punktowa (kto ma PD) i wygląd CIWS — przełączniki w grze, na żywo
+    const zastosujObrone = (v) => { S.pdTryb = ctx.F.obronaPunktowa(v); };
+    const zastosujWyglad = (v) => { _obrona.wyglad = ustawWygladCiws(v); };
+    try {
+      const R = ctx.przelaczniki || null;
+      zastosujObrone(R ? R.dodaj({ ...PRZELACZNIK_OBRONY_PUNKTOWEJ, przyZmianie: zastosujObrone }) : PRZELACZNIK_OBRONY_PUNKTOWEJ.domyslna);
+      zastosujWyglad(R ? R.dodaj({ ...PRZELACZNIK_WYGLADU_CIWS, przyZmianie: zastosujWyglad }) : PRZELACZNIK_WYGLADU_CIWS.domyslna);
+    } catch (e) { ctx.zglos?.(`walka: przełączniki PD — ${e?.stack || e}`); }
     // kierowanie ogniem: grupy na automacie od startu (domyślnie działa AUTO, bateria RĘKA); lista celów dla innych modułów
     // (kamera w walce) — obiekt trwały { ids, n, namiar } w `ctx.celeWalki` (czytać, nie pisać)
     wyslijAuto(S, ctx.F, gracz(ctx)?.id, true);
@@ -231,10 +259,12 @@ export const modulWalki = {
     ctx.F.naZmianeOkretow.push((co) => {
       if (co === 'reset') {
         poResecie(S, ctx.F, gracz(ctx)?.id);
-        S.obraz?.trafWg.clear();                 // licznik trafień narzędzi — id okrętów liczą się od nowa
+        S.obraz?.trafWg.clear(); S.obraz?.rakietyWg.clear();   // liczniki trafień narzędzi — id okrętów liczą się od nowa
         S.nastawy = ctx.F.nastawyWalki(S.nastawy);   // nastawy przełączników do rdzenia po każdym resecie
+        if (S.pdTryb) S.pdTryb = ctx.F.obronaPunktowa(S.pdTryb);   // obrona punktowa — też
         S.salwaNr = 0;                               // licznik salw nowej `Walka` (migawka) liczy od zera
       }
+      S.obraz?.wieze.wyczyscWirniki(ctx.fiz);          // wirniki luf obrotowych okrętów, których już nie ma
       const t0 = performance.now(), r = ctx.okr3d.synchronizuj();
       if (co === 'dodajOkret') S.kosztDodania.push({ lustroMs: +(ctx.F.czasLustraDodania || 0).toFixed(2), obrazMs: +(performance.now() - t0).toFixed(2), ...r });
     });
@@ -346,7 +376,9 @@ export const modulWalki = {
   liniaHud(ctx) {
     if (S.tryb !== 'wieze') return 'broń testowa — F7: wieże';
     const a = (gr) => (S.auto[gr] ? 'AUTO' : 'RĘKA');
-    return `1 działa ${a(GRUPY.DZIALA)} · 2 bateria ${a(GRUPY.BATERIA)} · 3 salwa · cele ${S.cele.n}${S.namierzanie ? ' · NAMIERZANIE' : ''}${S.spust ? ' — ogień' : ''} · F7 broń testowa`;
+    const O = stanObrony(ctx);
+    const pd = O.wieze ? ` · PD ${O.zywe}/${O.wieze}${O.aktywna ? '' : ' wył.'}` : '';
+    return `1 działa ${a(GRUPY.DZIALA)} · 2 bateria ${a(GRUPY.BATERIA)} · 3 salwa · cele ${S.cele.n}${S.namierzanie ? ' · NAMIERZANIE' : ''}${S.spust ? ' — ogień' : ''}${pd} · F7 broń testowa`;
   },
 
   hak(ctx) {
@@ -396,6 +428,36 @@ export const modulWalki = {
        * Obiekty TRWAŁE (te same w każdej klatce — kopiuj, jeśli trzymasz dłużej).
        */
       grupy: () => stanGrup(ctx),
+      /**
+       * Obrona punktowa gracza (obiekt TRWAŁY — kokpit czyta co klatkę): wieże PD (CIWS), żywe, celujące teraz, obrona
+       * działa (przełącznik, skok, zniszczony), zestrzelone małe cele (wszystkie strony, od resetu), pociski PD w locie, małe
+       * cele w rejestrze (`male` — rakiety w locie),
+       * tryb przełącznika i wygląd CIWS.
+       */
+      obrona: () => stanObrony(ctx),
+      /** Obrona punktowa jak z panelu (narzędzia): 'wszyscy' | 'gracz' | 'wrogowie' | 'wyl' — przez rejestr. */
+      ustawObrone(tryb) {
+        const R = ctx.przelaczniki;
+        if (R?.ma?.(PRZELACZNIK_OBRONY_PUNKTOWEJ.id)) R.ustaw(PRZELACZNIK_OBRONY_PUNKTOWEJ.id, tryb); else S.pdTryb = ctx.F.obronaPunktowa(tryb);
+        return ctx.fiz.walka?.pdTryb;
+      },
+      /** Narzędzia: salwa rakiet okrętu `id` (także NPC) w okręt `celId` — cel wskazany okrętu i salwa (gotowe wyrzutnie). */
+      salwaOkretu(id, celId) { ctx.F.celeWskazane(id, [celId]); ctx.F.salwaRakiet(id); return true; },
+      /** Narzędzia: czopy wież obrony punktowej okrętu `id` (domyślnie gracza) w układzie fizyki (lustro). */
+      wiezePd(id) {
+        const ok = id == null ? gracz(ctx) : okretLustra(ctx, id);
+        if (!ok) return [];
+        const out = [], P = new Float64Array(3), M = new Float64Array(9);
+        const def = wiezeModelu(ok.d);
+        for (let i = 0; i < def.length; i++) if (def[i].grupa === GRUPY.OBRONA) { ramaWiezy(ok, def[i], P, M); out.push({ i, nazwa: def[i].nazwa, p: [P[0], P[1], P[2]].map((v) => +v.toFixed(1)), gora: [M[2], M[5], M[8]].map((v) => +v.toFixed(3)) }); }
+        return out;
+      },
+      /** Wygląd CIWS jak z panelu (narzędzia): 'zloty' | 'strumien' | 'iskry'. */
+      wygladCiws(v) {
+        const R = ctx.przelaczniki;
+        if (R?.ma?.(PRZELACZNIK_WYGLADU_CIWS.id)) R.ustaw(PRZELACZNIK_WYGLADU_CIWS.id, v); else _obrona.wyglad = ustawWygladCiws(v);
+        return _obrona.wyglad;
+      },
       /** Okręty świata (lustro). */
       okrety: () => ctx.fiz.okrety.map((ok) => {
         const b = ok.model.bodies[0], W = ok.walka;

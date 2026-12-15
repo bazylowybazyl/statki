@@ -1207,28 +1207,70 @@ RECIPES.laserPD = {
   }
 };
 
-// ── CIWS ─────────────────────────────────────────────────────────────────────
+// ── CIWS (minigun) ───────────────────────────────────────────────────────────
+// Słowa użytkownika (2026-12-15): „stare ciws było zielone, bardziej jak szybki laser powtarzalny — ciws to taki minigun,
+// trzeba to dopieścić”. Obraz: działko wielolufowe — gęsty strumień krótkich, jasnych smug w ciepłej barwie (smuga
+// = pocisk w locie, długość z prędkości), przy wylocie błysk gwiazdy i krótki jęzor płomienia, ŻAR wylotu (poświata
+// żyjąca dłużej niż odstęp strzałów — przy serii świeci ciągle), iskry i mosiężne łuski z boku. Rozrzut serii robi rdzeń
+// (`obronaPunktowa.js` — snop), wirowanie bloku luf — obraz wież (`wieze3D.js`). Trafienie w mały cel — iskry i błysk.
+// ODMIANY (przełącznik nowej gry „Wygląd CIWS”, `ustawWygladCiws`): `zloty` (domyślny) — złote smugi średniej długości;
+// `strumien` — długie pomarańczowe smugi zlewające się w strumień; `iskry` — krótkie biało-gorące kreski, mocniejszy błysk.
+// Barwa, szerokość i smuga pocisku są w obiekcie konfiguracji, który WeaponFx czyta co klatkę (ten sam obiekt na rozmiar —
+// zmiana działa od razu, bez nowego pipeline'u).
+export const WYGLAD_CIWS = Object.freeze({
+  zloty: Object.freeze({ kolor: [3.3, 2.05, 0.7], szer: 2.6, dl: 14, smuga: 0.008, minPx: 2.2, minGrow: 10,
+    blysk: [3.6, 2.8, 1.6], blysk1: [2.6, 1.0, 0.25], zar: [2.4, 0.95, 0.22], plomien: [3.4, 1.9, 0.55], s: 1, iskry: 3, swiatlo: 0.35 }),
+  strumien: Object.freeze({ kolor: [3.5, 1.45, 0.38], szer: 2.2, dl: 26, smuga: 0.04, minPx: 2, minGrow: 10,
+    blysk: [3.6, 2.4, 1.2], blysk1: [2.6, 0.75, 0.15], zar: [2.6, 0.8, 0.15], plomien: [3.4, 1.5, 0.4], s: 1, iskry: 2, swiatlo: 0.3 }),
+  iskry: Object.freeze({ kolor: [3.8, 3.1, 2.0], szer: 3.2, dl: 9, smuga: 0.0035, minPx: 2.6, minGrow: 10,
+    blysk: [4.0, 3.5, 2.6], blysk1: [3.0, 1.4, 0.4], zar: [2.8, 1.3, 0.4], plomien: [3.8, 2.6, 1.0], s: 1.35, iskry: 5, swiatlo: 0.5 })
+});
+export const WYGLAD_CIWS_DOMYSLNY = 'zloty';
+let _ciwsW = WYGLAD_CIWS[WYGLAD_CIWS_DOMYSLNY];
+// konfiguracja pocisku na rozmiar — STAŁE obiekty (WeaponFx trzyma je w pamięci po rodzinie i rozmiarze)
+const _ciwsConf = { S: { style: PSTYLE.TRACER, color: [0, 0, 0], width: 0, len: 0, streak: 0, trail: -1, light: null, minPx: 0, minGrow: 0 },
+  M: { style: PSTYLE.TRACER, color: [0, 0, 0], width: 0, len: 0, streak: 0, trail: -1, light: null, minPx: 0, minGrow: 0 } };
+function _ciwsZastosuj() {
+  for (const k of ['S', 'M']) {
+    const c = _ciwsConf[k], w = _ciwsW, m = k === 'M' ? 1.2 : 1;
+    c.color[0] = w.kolor[0]; c.color[1] = w.kolor[1]; c.color[2] = w.kolor[2];
+    c.width = w.szer * m; c.len = w.dl * m; c.streak = w.smuga; c.minPx = w.minPx; c.minGrow = w.minGrow;
+  }
+}
+_ciwsZastosuj();
+/** Odmiana wyglądu CIWS (`WYGLAD_CIWS`); nieznana — bez zmian. Zwraca nazwę bieżącej. */
+export function ustawWygladCiws(nazwa) {
+  if (WYGLAD_CIWS[nazwa]) { _ciwsW = WYGLAD_CIWS[nazwa]; _ciwsZastosuj(); }
+  for (const k in WYGLAD_CIWS) if (WYGLAD_CIWS[k] === _ciwsW) return k;
+  return WYGLAD_CIWS_DOMYSLNY;
+}
 RECIPES.ciws = {
   scale: 1.0,
   muzzle(ctx, m) {
-    const fx = ctx.fx;
-    const S = m.scale * this.scale;
+    const fx = ctx.fx, w = _ciwsW;
+    const S = m.scale * this.scale * w.s;
     const P = sp(m.x, m.y, _P);
     const D = sd(m.angle, _D);
-    E(fx.add, K.FLARE, 1, P, D).life(0.04, 0.04).s0(6 * S, 6 * S).s1(16 * S, 16 * S).color(2.6, 3.2, 2.4).color1(0.9, 2.2, 1.4).mix(20).fade(0.003, 2).grow(0.3).spin(3).emit();
-    E(fx.spark, K.SPARK, 2, P, D).cone(0.4, 0.18).speed(100 * S, 300 * S).life(0.08, 0.2).drag(1, 1).color(2.4, 3.0, 2.0).x01(6 * S, 0.8).x23(0.5, 1.1).emit();
-    if (fxRandom.next() < 0.3) E(fx.smoke, 0, 1, P, D).cone(0.5, 0.18).speed(8, 24).life(0.6, 1.1).s0(2, 2).s1(9, 9).color(0.3, 0.5, 0.35).color1(0.28, 0.29, 0.28).alpha(0.12, 0.12).fade(0.05, 1.3).grow(0.5).x01(6, 5).emit();
-    ctx.lights.flash(m.x, m.y, 0.6, 1.0, 0.75, 1.0, 60, 0.04, 1.5, 0, 20);
+    // błysk: gwiazda (krótka) + jęzor płomienia wzdłuż lufy + gorący rdzeń
+    E(fx.add, K.FLARE, 1, P, D).life(0.035, 0.035).s0(7 * S, 7 * S).s1(20 * S, 20 * S).colors(w.blysk, w.blysk1).mix(20).fade(0.003, 2).grow(0.3).spin(4).emit();
+    E(fx.add, K.PLUME, 1, P, D).life(0.04, 0.04).s0(3 * S, 15 * S).s1(2.5 * S, 5 * S).colors(w.plomien).emit();
+    E(fx.add, K.GLOW, 1, P, D).life(0.04, 0.04).s0(3 * S, 3 * S).s1(9 * S, 9 * S).colors(w.blysk, w.blysk1).mix(20).fade(0.003, 2).emit();
+    // ŻAR wylotu: poświata dłuższa niż odstęp strzałów serii (~0,06 s) — przy ciągłym ogniu lufa świeci bez przerwy
+    E(fx.add, K.GLOW, 1, off(P, D, -2 * S, _T), D).life(0.16, 0.16).s0(5 * S, 5 * S).s1(7 * S, 7 * S).colors(w.zar, w.zar).alpha(0.55, 0.55).fade(0.02, 1.6).emit();
+    // iskry z wylotu i łuski (mosiądz) w bok
+    E(fx.spark, K.SPARK, w.iskry, P, D).cone(0.3, 0.18).speed(160 * S, 420 * S).life(0.06, 0.18).drag(1.2, 1.2).color(3.0, 2.2, 1.1).x01(7 * S, 0.32).x23(0.06, 1.2).emit();
+    if (fxRandom.next() < 0.5) E(fx.debris, K.CASING, 1, off(P, D, -12 * m.scale, _T), rot(D, -1.6, _R)).cone(0.5, 0.18).speed(30 * S, 70 * S).life(0.8, 1.4).drag(0.4, 0.4).s0(0.7 * S, 0.7 * S).s1(0.7 * S, 0.7 * S).color(0.2, 0.08, 0.02).color1(BRASS[0], BRASS[1], BRASS[2]).spin(18).x01(3, 0).emit();
+    if (fxRandom.next() < 0.12) E(fx.smoke, 0, 1, off(P, D, 2 * S, _T), D).cone(0.5, 0.18).speed(8, 24).life(0.5, 0.9).s0(2, 2).s1(8, 8).color(0.7, 0.4, 0.15).color1(0.28, 0.27, 0.26).alpha(0.1, 0.1).fade(0.05, 1.3).grow(0.5).x01(6, 5).emit();
+    if (fxRandom.next() < w.swiatlo) ctx.lights.flash(m.x, m.y, 1.0, 0.62, 0.25, 1.1, 70 * S, 0.06, 1.5, 0.3, 20);
   },
-  projectile() {
-    return { style: PSTYLE.TRACER, color: [0.9, 2.6, 1.6], width: 3.6, len: 10, streak: 0.006, trail: -1, light: null };
-  },
+  projectile(size) { return size === 'M' || size === 'L' || size === 'Capital' ? _ciwsConf.M : _ciwsConf.S; },
   impact(ctx, p, hull, hit) {
     const P = sp(hit.x, hit.y, _P);
     const N = sv(hit.nx, hit.ny, _N);
-    E(ctx.fx.add, K.GLOW, 1, P, N).life(0.05, 0.05).s0(4, 4).s1(16, 16).color(2.6, 3.0, 2.4).color1(0.8, 1.6, 1.0).mix(20).fade(0.003, 2).emit();
-    E(ctx.fx.spark, K.SPARK, 6, P, N).cone(1.2, 0.18).speed(120, 380).life(0.1, 0.35).drag(1, 1).color(2.8, 2.4, 1.6).x01(10, 0.32).x23(0.06, 1.1).emit();
-    ctx.stamp(hull, hit.x, hit.y, 4, 1.2, 0.25, 0.2, 0);
+    const w = _ciwsW;
+    E(ctx.fx.add, K.GLOW, 1, P, N).life(0.05, 0.05).s0(4, 4).s1(18, 18).colors(w.blysk, w.blysk1).mix(20).fade(0.003, 2).emit();
+    E(ctx.fx.spark, K.SPARK, 7, P, N).cone(1.3, 0.18).speed(140, 420).life(0.1, 0.35).drag(1, 1).color(3.0, 2.2, 1.1).x01(10, 0.32).x23(0.06, 1.1).emit();
+    if (hull) ctx.stamp(hull, hit.x, hit.y, 4, 1.2, 0.25, 0.2, 0);
   }
 };
 

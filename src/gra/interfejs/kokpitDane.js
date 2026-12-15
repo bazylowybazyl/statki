@@ -63,7 +63,9 @@ export function stanNapedu(st, u, out = utworzStanNapedu()) {
 export function utworzStanWalki() {
   const slot = () => ({ jest: false, nazwa: '', _src: '', gotowosc: 1, wReku: false, auto: false, wieze: 0, zywe: 0, gotowe: 0, przeladowanie: 0 });
   // kierowanie ogniem (moduł walki): cele wskazane (liczba), tryb namierzania, komunikat przy celowniku
-  return { jest: false, main: slot(), special: slot(), missile: slot(), wReku: '', zasieg: NaN, celownik: null, cele: 0, namierzanie: false, autoBezReki: false, _reka: [] };
+  // obrona punktowa (hak `obrona()` modułu walki): lufy PD żywe / wszystkie, działa
+  return { jest: false, main: slot(), special: slot(), missile: slot(), wReku: '', zasieg: NaN, celownik: null, cele: 0, namierzanie: false, autoBezReki: false, _reka: [],
+    pd: { wieze: 0, zywe: 0, aktywna: false } };
 }
 
 /**
@@ -79,6 +81,10 @@ export function stanWalki(h, out = utworzStanWalki()) {
   let O = null;
   try { O = typeof h?.obrazCelow === 'function' ? h.obrazCelow() : null; } catch { O = null; }
   if (O) { out.cele = O.n | 0; out.namierzanie = !!O.namierzanie; }
+  let P = null;
+  try { P = typeof h?.obrona === 'function' ? h.obrona() : null; } catch { P = null; }
+  if (!out.pd) out.pd = { wieze: 0, zywe: 0, aktywna: false };
+  out.pd.wieze = P ? P.wieze | 0 : 0; out.pd.zywe = P ? P.zywe | 0 : 0; out.pd.aktywna = !!(P && P.aktywna);
   let grupy = null;
   try { grupy = typeof h?.grupy === 'function' ? h.grupy() : (Array.isArray(h?.grupy) ? h.grupy : null); } catch { grupy = null; }
   if (!Array.isArray(grupy)) return out;
@@ -160,13 +166,13 @@ export function utworzDaneKokpitu() {
       driveAuto: false, roadLights: false, power: 2, powerLeft: 0, driveShiftBoost: false, driveSpeedLimit: 0, driveModeMaxSpeed: V_MAX_LOTU },
     env: { locationName: '', weaponHud: { main: {}, special: {}, missile: {}, builtin: null, special_missile: null }, radar: null, target: null,
       lockedTargets: [], scanSerial: 0, repairActive: false, repair: null, boostActive: false, hangar: null, shipSystem: null },
-    linia: { kurs: '', wys: '', pion: '', kamera: '', czesci: '', naped: '' }
+    linia: { kurs: '', wys: '', pion: '', kamera: '', czesci: '', naped: '', pd: '', pdWyl: false }
   };
 }
 
 /** Teksty odczytów spoza klastra starej gry (kurs, wysokość, pion, kamera, części, napęd). */
 export function linieKokpitu(we, o) {
-  const g = we.gracz, c = o._c || (o._c = { kurs: NaN, wys: NaN, pion: NaN, czesci: -1, cele: -1, nam: false });
+  const g = we.gracz, c = o._c || (o._c = { kurs: NaN, wys: NaN, pion: NaN, czesci: -1, cele: -1, nam: false, pd: -2 });
   if (g) {
     const k = Math.round(kursNawigacyjny(g.kurs)) % 360, w = Math.round(g.wys), p = Math.round(g.vz);
     if (k !== c.kurs) { c.kurs = k; o.kurs = `KURS ${String(k).padStart(3, '0')}°`; }
@@ -194,6 +200,13 @@ export function linieKokpitu(we, o) {
   // kierowanie ogniem: liczba celów wskazanych, tryb namierzania
   const W = we.walka, n = W && W.jest ? W.cele : 0, nam = !!(W && W.namierzanie);
   if (n !== c.cele || nam !== c.nam) { c.cele = n; c.nam = nam; o.cele = nam ? `NAMIERZANIE · CELE ${n}` : n ? `CELE ${n}` : ''; }
+  // obrona punktowa: lufy CIWS żywe / wszystkie; wyłączona (przełącznik, skok, zniszczony) — „PD WYŁ.”
+  const pd = W && W.jest && W.pd ? W.pd : null, kpd = pd && pd.wieze ? pd.zywe * 1000 + pd.wieze * 2 + (pd.aktywna ? 1 : 0) : -1;
+  if (kpd !== c.pd) {
+    c.pd = kpd;
+    o.pd = kpd < 0 ? '' : `PD ${pd.zywe}/${pd.wieze}${pd.aktywna ? '' : ' WYŁ.'}`;
+    o.pdWyl = kpd >= 0 && (!pd.aktywna || pd.zywe === 0);
+  }
   return o;
 }
 
