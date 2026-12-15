@@ -1,7 +1,7 @@
 // Nowa gra — MYŚLIWCE: krok maszyn bez alokacji w stanie ustalonym (osobny plik — własny proces node: kształty obiektów
 // z innych testów robią odczyty polimorficzne). Pilot, całkowanie, siatka, zapytania mózgu, separacja i trafienia pocisków
 // — 0; mózg (takt 20 Hz) — strażnik regresji: dawny mózg starej gry pakuje liczby (`Math.hypot`, wyniki niewklejonych
-// funkcji) — kilkaset bajtów na takt (dług wspólny ze starą grą, reguła `mysliwce`, § „Nowa gra”).
+// funkcji) — kilkaset bajtów na takt (dług wspólny ze starą grą, reguła `mysliwce-gra`).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';

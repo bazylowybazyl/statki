@@ -211,6 +211,8 @@ export const modulMysliwcow = {
         return out;
       },
       encje: () => S.lista.length,
+      /** A/B kosztu obrazu (narzędzia): { partie, kreski } — true chowa. */
+      ukryj: (o = {}) => { if (S.obraz) Object.assign(S.obraz.ukryj, o); return S.obraz ? { ...S.obraz.ukryj } : null; },
       komunikat: () => (performance.now() < S.komunikat.do ? S.komunikat.txt : '')
     };
   }

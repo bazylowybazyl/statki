@@ -1,5 +1,5 @@
 // NOWA GRA — MYŚLIWCE W RDZENIU (moduł czysty: bez three, DOM i okna; liczony w workerze fizyki razem z `ScenaSzkieletu`).
-// Reguła `mysliwce`, § „Nowa gra”.
+// Reguła `mysliwce-gra`.
 //
 // Maszyny (myśliwce, bombowce — role z kart eskadr `src/data/fighterSquadrons.js`) to LEKKIE BYTY świata: nie mają
 // szkieletu ani płyt, latają w pełnym 3D. Decyzje i lot są dawnego systemu, PRZENIESIONE, nie napisane od nowa:

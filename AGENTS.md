@@ -162,6 +162,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `wybuchy-gaz` | Wybuchy WebGPU i gaz 3D: domeny, przeszkody, zbiorniki paliwa, dym zgniotu |
 | `flota-ai` | Szyk floty, formacje, omijanie przeszkód, rozkazy RTS, AI poza krokiem fizyki |
 | `mysliwce` | Myśliwce: pilot, role, bomby, eskadry gracza |
+| `mysliwce-gra` | Nowa gra: eskadry pod Z, bombowce, wrogie maszyny (rdzeń `mysliwce/`) |
 | `pilot-mysliwca` | Gracz za sterami myśliwca (prototyp) |
 | `bron-gracza` | Zasięgi broni, kierowanie ogniem, celownik, tryby okrętu pod ŚPM |
 | `systemy-f` | Systemy F i modyfikatory okrętu |

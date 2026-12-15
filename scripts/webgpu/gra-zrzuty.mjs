@@ -1634,6 +1634,18 @@ async function scenaMysliwcePomiar() {
     wynik[N] = { maszyn: sr(P, 'n'), krokMs: sr(P, 'krok'), krokMaxMs: mx(P, 'krok'), mysliwceMs: sr(P, 'mys'), mysliwceMaxMs: mx(P, 'mys'), walkaMs: sr(P, 'walka'),
       gpuMs: sr(P, 'gpu'), cpuMs: sr(P, 'cpu'), fps: sr(P, 'fps'), probek: P.length };
     if (N === 12) await zrzut('75-pomiar-12-eskadr');
+    // A/B obrazu przy największym N (`--ab 1`): ta sama bitwa — partie maszyn schowane, kreski schowane (różnica GPU = ich koszt)
+    if (args.ab && N === Math.max(...String(args.eskadry || '0,2,6,12').split(',').map(Number))) {
+      const ab = {};
+      for (const [nazwa, o] of [['bezPartii', '{ partie: true }'], ['bezKresek', '{ kreski: true }'], ['oba', '{ partie: true, kreski: true }'], ['znowu', '{ partie: false, kreski: false }']]) {
+        await json(`${M}.ukryj(${o})`); await czekaj(800);
+        const Q = [], t1 = Date.now();
+        while (Date.now() - t1 < 3000) { await czekaj(250); const s = await json(`${HAK}.stats()`); Q.push({ gpu: s.klatka.gpuMs, cpu: s.klatka.cpuMs }); }
+        ab[nazwa] = { gpuMs: sr(Q, 'gpu'), cpuMs: sr(Q, 'cpu') };
+      }
+      wynik.ab = ab;
+      console.log(`myśliwce pomiar A/B obrazu: ${JSON.stringify(ab)}`);
+    }
     console.log(`myśliwce pomiar ${N} eskadr: ${JSON.stringify(wynik[N])}`);
   }
   const s = await json(`${HAK}.stats()`);

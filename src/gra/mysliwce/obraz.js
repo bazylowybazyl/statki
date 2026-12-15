@@ -41,6 +41,7 @@ export class ObrazMysliwcow {
     this.kam = { x: 0, y: 0, zoom: 1 };
     this.stat = { maszyny: 0, odcinki: 0, wybuchy: 0, ms: 0 };
     this._ostZd = null;
+    this.ukryj = { partie: false, kreski: false };     // narzędzia (A/B kosztu): partie maszyn i bomb, kreski
     this._g = [0, 0]; this._v = [0, 0];
     this._b = { vfxKey: 'fighter_rocket', weaponSize: 'S', type: 'rocket', vx: 0, vy: 0, ivx: 0, ivy: 0, z: 0, owner: null };
     this._h = { nx: 1, ny: 0, relVx: 0, relVy: 0, kind: 'space', entity: null };
@@ -144,6 +145,8 @@ export class ObrazMysliwcow {
       nb++;
     }
     R.bombCount = nb;
+    if (this.ukryj.partie) { R.count = 0; R.bombCount = 0; }
+    if (this.ukryj.kreski) odc = 0;
     const kam = this.kam;
     kam.x = cam.x; kam.y = cam.y; kam.zoom = cam.zoom;
     this.f3d.update(R, kam, ctx.uklad?.SUN || null);

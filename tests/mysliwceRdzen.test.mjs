@@ -1,4 +1,4 @@
-// Nowa gra — MYŚLIWCE W RDZENIU (`src/okrety-szkielet/mysliwce/`, reguła `mysliwce`, § „Nowa gra”): eskadry gracza pod Z
+// Nowa gra — MYŚLIWCE W RDZENIU (`src/okrety-szkielet/mysliwce/`, reguła `mysliwce-gra`): eskadry gracza pod Z
 // (start z wyrzutni Atlasa, eskorta, atak, powrót i lądowanie), prześwit nad kadłubem (prawdziwa bryła — mapa wysokości),
 // dobór celów (cel z namiaru pierwszy), broń przez pulę walki (tarcza, płyty, IFF), kocioł bez „szału”, wrogi nosiciel,
 // styki (skok gracza, reset), migawka do lustra, determinizm.
