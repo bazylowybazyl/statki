@@ -770,6 +770,11 @@ async function scenaTarczeDawne() {
     }
     await pauza(false); await czekaj(300); await pauza(true); await zrzut(`${prefix}3-ciezkie-0.3s`);
     await odczekaj();
+    // to samo ciężkie trafienie w ZWYKŁYM kadrze gry (kamera zablokowana 40°, przybliżenie 0,2 — gracz i Bellator w kadrze); dawne
+    // nastawy strojono pod kamerę z góry z daleka (porównanie z demem: `tarcza-demo-kadry.mjs`, d3)
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`); await klatki(4);
+    await strzal('ciezka', 40, 0); await klatki(2); await pauza(true); await zrzut(`${prefix}3-ciezkie-chwila-40`);
+    await odczekaj(); await kamB();
     if (prefix === 'D') {
       // to samo ciężkie trafienie bez świateł trafień (dawne światła × 0)
       await json(`(() => { ${T}.dawne.lights = 0; return true; })()`);
@@ -892,7 +897,7 @@ async function scenaTarczeKoszt() {
     return { gpuMs: sr('gpu'), gpuMed: med('gpu'), computeMs: sr('comp'), aktywne: sr('akt'), n: P.length };
   };
   // dawny / bez iskier (rysunek i dispatch zostają — tylko siatka) / bez płytek / uproszczony / obraz wyłączony
-  const warianty = [['dawny', true], ['dawnyBezCompute', true], ['dawnyBezPlytek', true], ['uproszczony', true], ['dawny', false]];
+  const warianty = [['dawny', true], ['uproszczony', true], ['dawny', false]];
   for (const n of [1, 12]) {
     await json(`${T}.stres(${n})`); await czekaj(1500);
     if (n === 12) { await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3); await zrzut('K-12-slotow'); await json(`${HAK}.ustaw({ pauza: false })`); }
@@ -926,6 +931,30 @@ async function scenaTarczeKoszt() {
   const s = await json(`${HAK}.stats()`);
   wyn.pipelineSync = s.pipelineSync; wyn.bledy = s.bledy.length;
   console.log(`tarczeKoszt: ${JSON.stringify(wyn)}`);
+  if (args.tarcze !== 'wl') await json(`${T}.ustaw(false)`);
+  return wyn;
+}
+
+/** Scena TARCZE SLOTY (runda 4, pkt 1): 13 obudzonych tarcz na 12 slotów — w ostrzale (stres obrazu) i 5 s po nim. */
+async function scenaTarczeSloty() {
+  const T = `${HAK}.tarcze`, wyn = {};
+  await json(`${HAK}.reset()`); await czekaj(600);
+  await json(`${T}.ustaw(true)`); await czekaj(1500);
+  const gp = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz).pozycja;
+  for (let i = 0; i < 11; i++) await json(`${HAK}.walka.dodajOkret('bellator', { x: ${gp[0]} + ${-2400} + ${i % 4} * 1600, y: ${gp[1]} + ${1800} + ${Math.floor(i / 4)} * 1100, z: ${gp[2]}, kurs: 0 })`);
+  await czekaj(2500);
+  await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 50, zoom: 0.06, przes: [0, 3000, 0] })`); await klatki(4);
+  const st = async () => { const s = await json(`${T}.stan()`); return { przydzialy: s.obraz.przydzialy, wyparte: s.obraz.wyparte, aktywne: s.obraz.aktywne, wyparcia: s.wyparcia }; };
+  const a0 = await st();
+  await json(`${T}.stres(13)`); await czekaj(4000);
+  const a1 = await st();
+  await json(`${T}.stres(0)`); await czekaj(5000);
+  const a2 = await st();
+  wyn.ostrzal = { przydzialy: a1.przydzialy - a0.przydzialy, wyparte: a1.wyparte - a0.wyparte, aktywne: a1.aktywne };
+  wyn.po = { przydzialy: a2.przydzialy - a1.przydzialy, wyparte: a2.wyparte - a1.wyparte, aktywne: a2.aktywne };
+  wyn.dziennik = a2.wyparcia;
+  console.log(`tarczeSloty: ${JSON.stringify(wyn)}`);
+  if (wyn.ostrzal.wyparte + wyn.po.wyparte > 6) { console.log('TARCZE SLOTY: wypieranie w kółko'); kod = 1; }
   if (args.tarcze !== 'wl') await json(`${T}.ustaw(false)`);
   return wyn;
 }
@@ -4684,6 +4713,8 @@ try {
         raport.sceny.tarcze = await scenaTarcz();
       } else if (sc === 'tarczeDawne') {
         raport.sceny.tarczeDawne = await scenaTarczeDawne();
+      } else if (sc === 'tarczeSloty') {
+        raport.sceny.tarczeSloty = await scenaTarczeSloty();
       } else if (sc === 'tarczeKoszt') {
         raport.sceny.tarczeKoszt = await scenaTarczeKoszt();
       } else if (sc === 'bomby') {

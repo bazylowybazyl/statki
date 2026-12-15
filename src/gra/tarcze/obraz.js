@@ -32,7 +32,7 @@ import { ZD_TARCZA } from '../../okrety-szkielet/walka/walka.js';
 import { prng } from '../../okrety-szkielet/stale.js';
 import { fizykaNaGre, fizykaNaScene } from '../uklad.js';
 import { rzutNaEkran } from '../kamera.js';
-import { PRIORYTET_SLOTOW, wybierzSlot, moznaPrzydzielic, pekaTrwa } from './sloty.js';
+import { PRIORYTET_SLOTOW, wybierzSlot, moznaPrzydzielic, pekaTrwa, wagaSlotu } from './sloty.js';
 
 const S = STAN_TARCZY;
 /** Warstwa tarcz Core3D (pass tarcz po passie gry, wspólna głębia). */
@@ -305,17 +305,26 @@ export class ObrazTarcz {
   /**
    * Slot dla rekordu → numer albo −1 (dawne priorytety — `sloty.js`: w kadrze i ≥ 9 px, ≤ 3 przydziały na klatkę, wyparcie
    * najlżejszej z zapasem × 1,5, gracz i pole pokazane pierwsze, świeżo obudzone i pękające chronione). `wymus` —
-   * pęknięcie (poza limitem i zapasem, ale tylko w kadrze). Obudzenie (`budzonyT`) liczy się zawsze.
+   * pęknięcie (poza limitem i zapasem, ale tylko w kadrze). `obudz` — prawdziwe obudzenie (trafienie, przejście stanu,
+   * pole pokazane): `budzonyT` = teraz PRZED wyborem; pętla budzenia tarczy już obudzonej podaje false — inaczej kandydat
+   * miał zawsze wiek 0 i ważył kilka razy więcej niż tarcze w slotach (wypieranie w kółko po ustaniu ostrzału).
    */
-  _przydziel(r, wymus = false) {
-    r.budzonyT = this.czas;
+  _przydziel(r, wymus = false, obudz = true) {
+    if (obudz) r.budzonyT = this.czas;
     if (r.slot >= 0) return r.slot;
     this._ekran(r);
     if (!moznaPrzydzielic(r)) return -1;
     if (!wymus && this._przydzialy >= PRIORYTET_SLOTOW.przydzialyNaKlatke) return -1;
     const s = wybierzSlot(this.slotRek, r, this.czas, wymus);
     if (s < 0) return -1;
-    if (this.slotRek[s]) { this._zwolnij(this.slotRek[s]); this.stat.wyparte++; }
+    if (this.slotRek[s]) {
+      const o = this.slotRek[s], D = this._dzWyp || (this._dzWyp = []);
+      // dziennik ostatnich wyparć (narzędzia, `stan().wyparcia`): kto, kogo, wagi, promienie, wiek obudzenia
+      D.push({ t: +this.czas.toFixed(2), nowy: r.ok.id, wyparty: o.ok.id, wN: +wagaSlotu(r, this.czas).toFixed(2), wW: +wagaSlotu(o, this.czas).toFixed(2),
+        pxN: +r.rPx.toFixed(1), pxW: +o.rPx.toFixed(1), wiekN: +(this.czas - r.budzonyT).toFixed(2), wiekW: +(this.czas - o.budzonyT).toFixed(2), wymus });
+      if (D.length > 24) D.shift();
+      this._zwolnij(o); this.stat.wyparte++;
+    }
     this._przydzialy++; this.stat.przydzialy++;
     this.slotRek[s] = r; r.slot = s; r.slotT = this.czas;
     r.epoka = ++this._epoka[s];
@@ -395,7 +404,7 @@ export class ObrazTarcz {
       this._ekran(r);
       // obudzona tarcza w kadrze bierze slot (budzenie z przejść i pola pokazanego — bez przesuwania `budzonyT` co klatkę);
       // spokój albo zejście z kadru (poza pęknięciem) oddaje slot
-      if (obudzona && r.slot < 0) { const b = r.budzonyT; this._przydziel(r); if (!przejscie && r.show <= 0) r.budzonyT = b; }
+      if (obudzona && r.slot < 0) this._przydziel(r, false, false);   // obudzenie liczą trafienia i zmiany stanu (wyżej)
       else if (r.slot >= 0 && (!obudzona || (!r.naEkranie && !pekanie))) this._zwolnij(r);
     }
     // bloki slotów
@@ -741,7 +750,8 @@ export class ObrazTarcz {
         return { id: ok.id, model: ok.d.klucz, val: Math.round(T.val), max: T.max, stan: T.stan, postep: +T.postep.toFixed(3), dziury: T.nDziur,
           blokuje: T.blokuje(), postawa: !!T.postawa, slot: r ? r.slot : -1, pokaz: r ? +r.show.toFixed(2) : 0 };
       }),
-      obraz: { ...this.stat, iskryUzyte: this.pula.iskryUzyte, czas: +this.czas.toFixed(2) }
+      obraz: { ...this.stat, iskryUzyte: this.pula.iskryUzyte, czas: +this.czas.toFixed(2) },
+      wyparcia: (this._dzWyp || []).slice()
     };
   }
 }

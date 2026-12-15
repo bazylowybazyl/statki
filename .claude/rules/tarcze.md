@@ -125,7 +125,9 @@ paths:
   / (1 + czas od obudzenia), gracz i pole pokazane ponad wszystkimi), tylko z zapasem × 1,5; nie wypiera się pękających,
   obudzonych w ostatnich 0,35 s ani przydzielonych w ostatnich 0,5 s; zejście z kadru oddaje slot — dawne priorytety
   `shield3D.js` w czystym `src/gra/tarcze/sloty.js` (test). Bez nich tarcze obudzone ponad pojemność puli wypierały się
-  co klatkę, a każdy przydział zeruje stan płytek dawnej puli. Rysunki: płytki (instancje = aktywne sloty × 6144)
+  co klatkę, a każdy przydział zeruje stan płytek dawnej puli. Obudzenie (`budzonyT`) liczą tylko trafienia i zmiany stanu —
+  pętla budzenia przydziela slot BEZ odświeżania wieku (`_przydziel(r, false, false)`; inaczej kandydat ma zawsze wiek 0
+  i po ustaniu ostrzału tarcze wymieniały się w kółko — scena `tarczeSloty`). Rysunki: płytki (instancje = aktywne sloty × 6144)
   i iskry — warstwa tarcz 7 (pass tarcz Core3D po passie gry, wspólna głębia — płytki za kadłubem zasłonięte), zgłoszenie
   `setShieldLayerActive` co klatkę — W SPOCZYNKU PASS TARCZ SIĘ POMIJA: przy `Core3D.jedenSwiat` warstwa tarcz idzie
   ze zgłoszenia (`LAYERS_JEDEN_SWIAT_BEZ_TARCZ`, mała zmiana w `core3d.js`), liczniki `stat.klatkiZPassem` / `klatkiBezPassu`. Siatki w grupie okrętów (`okr3d.grupa`, początek fizyki), `position` = rama obrazu
