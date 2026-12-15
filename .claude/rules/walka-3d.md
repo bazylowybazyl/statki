@@ -379,7 +379,6 @@ paths:
 - `D._tick` przed krokiem modelu (`scena.js`) zakłada brak `D.pairFilter` (komentarz `AGENT:`).
 - Alokacje na trafienie (rzadkie): obiekt wyniku promienia i tablice `ro` / `rd` (`trafienia.js`), wynik `strzal`.
 
-- Obrona punktowa: bomb nie zestrzeliwuje (rozstrzygnięcie sesji prowadzącej); myśliwców w grze jeszcze nie ma (kontrakt
-  gotowy); flak nie ma pęknięcia w kuli (karta flak strzelałaby jak CIWS z mnożnikiem 0,025 — żaden okręt go dziś nie nosi).
+- Obrona punktowa: bomb nie zestrzeliwuje (rozstrzygnięcie sesji prowadzącej); myśliwce wpięte (reguła `mysliwce-gra`); flak nie ma pęknięcia w kuli (karta flak strzelałaby jak CIWS z mnożnikiem 0,025 — żaden okręt go dziś nie nosi).
 - Pierścień wież przy celowniku — krok 4 (hak `__gra.walka`); znaczniki celów wskazanych — nakładka interfejsu (reguła `interfejs-gry`).
 - Iron Skull: wieże bez modelu 3D (część GLB stoi, nie obraca się).

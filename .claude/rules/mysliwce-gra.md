@@ -58,7 +58,8 @@ paths:
 - BROŃ przez pulę walki (`walka.js`: `pociskZewnetrzny`, `wiazkaZewnetrzna` — laser przechwytujących, `rakietaZewnetrzna` —
   Żądło / Grom / torpeda lotnicza; cel rakiety — okręt i punkt w jego ramie M albo maszyna `rakCel = −2 − slot`,
   `bombaZewnetrzna`): te same trafienia w pole i płyty co pociski wież, te same efekty obrazu. Pocisk maszyny niesie stronę
-  (`Walka.iff`) — przechodzi przez okręty i maszyny niewrogie (dawne `friendlyFire.js`), trafia maszyny wroga kulą w RUCHU
+  (`Walka.stronaP` — jedno pole strony każdego pocisku, rakiety i wiązki; pocisk maszyny = broń z kartą `mountType: 'fighter'`,
+  tablica `BRON_MASZYN` w `walka.js` — nie strzelec −1, który mają też pociski testowe) — przechodzi przez okręty i maszyny niewrogie (dawne `friendlyFire.js`), trafia maszyny wroga kulą w RUCHU
   WZGLĘDNYM (`Mysliwce.trafOdcinek` — maszyny ruszają się w kroku po walce: p → p + v·DT); okręt bliżej na odcinku wygrywa.
   Działka maszyn (kategoria `ciws`) w OKRĘTY — 20% obrażeń karty (`bronOkretu`; decyzja użytkownika 2026-12-03), maszyna
   w maszynę — pełne. Pociski wież okrętów maszyn nie trafiają (działa główne nie biorą myśliwców — decyzja użytkownika;
@@ -98,7 +99,8 @@ paths:
   pochylenie, ciąg), zdarzenia (`ZD_MYS`: start, lądowanie, śmierć, zniknięcie), `gracz` — Float64Array 8 (w locie, w kolejce,
   pełny skład, rozkaz, wrogie, w hangarach, numer i kod wyniku Z), przełączniki, liczniki (co 30 kroków i przy zdarzeniach —
   lustro trzyma ostatnie);
-  lustro: `sc.mysliwce.lustro`. Pula walki niesie stronę pocisku (`iff`) — obraz bomb w barwie strony.
+  lustro: `sc.mysliwce.lustro`. Pakiet walki niesie stronę pocisku (`stronaP`) — obraz bomb w barwie strony. Rakiety i torpedy maszyn rysuje
+  obraz myśliwców (korpus) i receptura `WeaponFx` (płomień); `ObrazRakiet` (smugi rakiet okrętowych) je pomija.
 - STRONA (`src/gra/mysliwce/`): `modul.js` (Z, J, przełączniki, cele walki → rozkaz `cele`, wynik Z → komunikat, panel,
   ENCJE INTERFEJSU — `ctx.encjeDodatkowe` → OSOBNA lista interfejsu `sw.maszyny` (nie `npcs`): radar (klin myśliwca —
   `env.npcs` składane z obu list w rytmie radaru) i kwadraty IFF wrogich maszyn (sojusznicze — bez); NAMIAR T / Tab, skan X,
@@ -122,17 +124,26 @@ paths:
   ~48 B na maszynę); mózg ~600 B na takt (dawny mózg pakuje liczby — dług wspólny ze starą grą). Pomiar strony: scena
   `mysliwcePomiar` (`docs/nowa-gra/MYSLIWCE-2026-12-15.md`): 1600 × 900 — krok fizyki 0,16 → 0,58 ms (0 → 12 eskadr), GPU
   0,8 → 3,5 ms; 5120 × 1440 (headless) — krok < 1 ms przy 98 maszynach, GPU rośnie z efektami broni w kotle.
-- KONTRAKT MAŁYCH CELÓW (obrona punktowa — sesja „Obrona punktowa”, `walka/maleCele.js` po wejściu do `main`): stan maszyny
-  jako małego celu — `stanMalegoCelu(slot, out)` (pozycja świata, prędkość, promień, strona, hp, żyje), obrażenia —
-  `przyjmijObrazenia(slot, n)`, pozycja — `punktMaszyny(slot, gen, out)` (generacja z `pula[slot].gen` w chwili namiaru); śmierć przy hp ≤ 0 w kroku maszyn (zdarzenie,
-  zwolnienie slotu).
+- MAŁE CELE (obrona punktowa — `walka/maleCele.js`, reguła `obrona-punktowa-gra`): każda maszyna w locie jest w rejestrze
+  sceny (`sc.walka.male`, rodzaj MYSLIWIEC): `_maleCele` po ruchu kroku — nowa `dodaj` (strona, promień, hp, nosiciel,
+  cel = id atakowanego okrętu — jego PD bierze ją pierwszą), żywa `przesun` (świat), `ustawHp` i `cel` co krok; wcielenie
+  slotu `f.malyGen`; `_zwolnij` / `wyczysc` — `usun`. JEDNA PRAWDA hp: `f.hp` — trafienia innych broni idą w nie (rejestr
+  dostaje je przez `ustawHp`), trafienie PD rejestr odejmuje u siebie, a obsługa trafienia (`_trafionaPd`) to samo w
+  `f.hp`; obsługa śmierci (`_zestrzelonaPd`) zapomina slot, maszyna ginie w kroku maszyn (zdarzenie, strata hangaru).
+  Obsługi zapina `_podlaczMale` przy zmianie rejestru (nowy po każdym resecie). Zapalnik zbliżeniowy CIWS w maszyny —
+  rejestru. Rakiety i torpedy MASZYN są małymi celami (`rakietaZewnetrzna` → `dodaj` RAKIETA, cel — okręt) — PD celu je
+  zestrzeliwuje. Działka maszyn rakiet nie biją (mózg ich nie celuje). Liczby (Node, ~50 maszyn, 19 × CIWS Atlasa + 6
+  × Bellatora, 20 s): 12 maszyn i 8 rakiet maszyn zestrzelonych, 0 trafień PD w maszyny własnej strony (`licz.pdWlasne`),
+  krok fizyki 0,83 → 0,88 ms, walka 0,46 → 0,52 ms. Dawne wejścia kontraktu zostają: `stanMalegoCelu(slot, out)`,
+  `przyjmijObrazenia(slot, n)`, `punktMaszyny(slot, gen, out)`.
 - ZNANE BRAKI: PRZEŚWIT przy okręcie ROZBITYM na części — widok i mapa wysokości idą z ramy M ciała głównego: część odcięta,
   która odpływa, nie jest dla mózgu przeszkodą (maszyna może przez nią przelecieć), a miejsce po niej dalej jest „bryłą”.
   Pas bez przechyłu (`__hullBand` z obrysu) wystarcza do wyboru wysokości przelotu, bo sam test „nad kadłubem” liczy się
   w ramie M (z przechyłem i pochyleniem okrętu); okręt mocno przechylony (> ~30°) ma pas niższy niż prawdziwa burta — do
   poprawy, gdy AI okrętów zacznie się przechylać. Dawny płomień i dym rakiet (`RocketFx`) — rakiety maszyn rysują korpus w partii rakiet (`obraz.js`, jak
   dawne `fillFighterMissileFrame`) i smugę pocisku walki; błysk pola wyrzutni przy starcie / lądowaniu i dźwięk; malowanie wieżyczki kanonierki (kąt
-  0); pilotowanie maszyny przez gracza (Backspace) nie przeniesione; zestrzeliwanie bomb i torped przez PD — po kontrakcie.
+  0); pilotowanie maszyny przez gracza (Backspace) nie przeniesione; bomby maszyn nie są małymi celami (obrona punktowa bomb nie zestrzeliwuje — rozstrzygnięcie
+  sesji prowadzącej); łączenie impulsów tarcz od działek maszyn — po rundzie 4 tarcz.
 - SPRAWDZENIE: `node --test tests/mysliwceRdzen.test.mjs tests/mysliwceAlokacje.test.mjs` (wyrzutnie, Z: start → eskorta →
   atak → powrót i lądowanie, prześwit — maszyny poza bryłą okrętów z mapy wysokości, cel z namiaru, IFF, kocioł bez
   „szału” < 8 zawrotek / min, wrogi nosiciel, skok i reset, migawka, determinizm, bombowce z tarczą i bez; alokacje), stare
