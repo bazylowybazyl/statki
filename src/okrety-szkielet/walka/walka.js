@@ -386,6 +386,22 @@ export class Walka {
     }
   }
 
+  /**
+   * Parametry lotu rakiety MASZYNY (Żądło, Grom, torpeda lotnicza): dawny lot pocisków maszyn — prosto na punkt celu
+   * z naprowadzaniem karty, bez zimnego wyrzutu, wachlarza salwy okrętowej, kluczenia i łuku przelotowego (torpeda ze
+   * skrętem 22°/s po wachlarzu 30° uciekała w bok i nie trafiała); zapłon od razu, prędkość wylotu = prędkość karty.
+   */
+  _parMaszyny(id, naOkret, czasLotu, v) {
+    const k = id + (naOkret ? ':o' : ':m');
+    let p = this.parRak.get(k);
+    if (!p) {
+      const a = this._parRakiety(id, naOkret, czasLotu);
+      p = Object.freeze({ ...a, wyrzut: v, zaplon: 0, wachlarz: 0, czasWachlarza: 0, kluczenie: 0, luk: 0, skretStart: a.skret });
+      this.parRak.set(k, p);
+    }
+    return p;
+  }
+
   _parRakiety(id, naOkret, czasLotu) {
     let p = this.parRak.get(id);
     if (!p) {
@@ -648,7 +664,7 @@ export class Walka {
     if (bi < 0 || !def) return -1;
     const ri = this.rakWolne.pop(), r = this.rakiety[ri];
     const zasieg = Number(def.baseRange) || 2000, v = Number(def.baseSpeed) || 2000, zycie = zasieg / v + 1.3;
-    const par = this._parRakiety(id, okId >= 0, zycie);
+    const par = this._parMaszyny(id, okId >= 0, zycie, v);
     wystrzel(r, par, px, py, pz, dx, dy, dz, V[0], V[1], V[2], cx, cy, cz, 0, 1, this.los);
     this.rakCel[ri] = okId >= 0 ? okId : (slot >= 0 ? -2 - slot : -1);
     if (okId >= 0 && lok) { this.rakLok[ri * 3] = lok[0]; this.rakLok[ri * 3 + 1] = lok[1]; this.rakLok[ri * 3 + 2] = lok[2]; }

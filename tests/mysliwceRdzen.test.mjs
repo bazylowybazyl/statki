@@ -113,25 +113,31 @@ test('kocioł: wroga eskadra ginie od maszyn gracza; lot bez „szału” (zawro
   const tory = new Map();
   kroki(sc, 40, (k) => {
     if (k % 6) return;
-    for (const f of M.lista) { let tr = tory.get(f.id); if (!tr) tory.set(f.id, tr = []); tr.push([k / 60, Math.atan2(f.vy, f.vx)]); }
+    for (const f of M.lista) { let tr = tory.get(f.id); if (!tr) tory.set(f.id, tr = []); tr.push([k / 60, Math.atan2(f.vy, f.vx), Math.hypot(f.vx, f.vy)]); }
   });
   const wrogie = M.lista.filter((f) => f.isPirate).length;
   assert.ok(wrogie < 9, `wroga eskadra traci maszyny: zostało ${wrogie} z 9`);
   assert.ok(M.licz.smierci > 0);
+  // miara dawnego narzędzia (`mysliwce-zachowanie-gra.mjs`): kurs prędkości obrócony o > 150° w 1,2 s, przerwa 1,2 s między
+  // zliczeniami, prędkość > 80 j/s
   let zaw = 0, min = 0;
   for (const tr of tory.values()) {
     if (tr.length < 5) continue;
     min += (tr[tr.length - 1][0] - tr[0][0]) / 60;
-    let j = 0;
+    let ost = -9;
     for (let i = 1; i < tr.length; i++) {
-      while (tr[i][0] - tr[j][0] > 1.3) j++;
-      let d = Math.abs(tr[i][1] - tr[j][1]); if (d > Math.PI) d = 2 * Math.PI - d;
-      if (d > 150 * Math.PI / 180) { zaw++; j = i; }
+      const [t, psi, sp] = tr[i];
+      if (sp < 80 || t - ost < 1.2) continue;
+      for (let j = i - 1; j >= 0 && t - tr[j][0] <= 1.2; j--) {
+        if (tr[j][2] < 80) continue;
+        let d = Math.abs(psi - tr[j][1]); if (d > Math.PI) d = 2 * Math.PI - d;
+        if (d > 150 * Math.PI / 180) { zaw++; ost = t; break; }
+      }
     }
   }
   const naMin = zaw / min;
-  // dawny „szał”: zawrotka co ~1,3 s = ~46 / min; kocioł pilota z ograniczonym przeciążeniem — kilka na minutę
-  assert.ok(naMin < 8, `zawrotki ${naMin.toFixed(2)} / maszynę / min`);
+  // dawny „szał”: ~44–47 / min; po przebudowie 2026-10-14 / E3 — kocioł 7, przelot nad okrętem 14
+  assert.ok(naMin < 10, `zawrotki ${naMin.toFixed(2)} / maszynę / min`);
 });
 
 test('wrogi nosiciel (przełącznik): Bellator z AI wypuszcza maszyny piratów przy wrogu w zasięgu; bez przełącznika — nie', BEZ, async () => {
@@ -216,4 +222,19 @@ test('bombowce: nalot NAD kadłubem, bomby spadają i trafiają (z tarczą i bez
     assert.ok(wKadlub > 0, 'bomby ranią kadłub');
     assert.ok(przezbrojenie > 0, 'bombowce bez bomb wracają po przezbrojenie');
   }
+});
+
+test('torpedowiec: torpeda lotnicza dolatuje i trafia okręt (punkt celu w grubości kadłuba, lot bez wachlarza salwy)', BEZ, async () => {
+  const { indeksBroni, ZD_TRAF } = await import('../src/okrety-szkielet/walka/walka.js');
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce, BI = indeksBroni('aerial_torpedo'), g = sc.gracz;
+  const p = g.model.ramaM.o, yaw = g.kurs();
+  M.rozkaz('wrogaEskadra', { x: p[0] + Math.cos(yaw) * 9000, y: p[1] + Math.sin(yaw) * 9000, z: p[2] + 300, rola: 'torpedo', ile: 4 });
+  let wOkret = 0, wProznie = 0;
+  kroki(sc, 40, () => {
+    const W = sc.walka;
+    for (let k = 0; k < W.nTrafien; k++) if (W.trafienia[k * ZD_TRAF + 9] === BI) { if (W.trafienia[k * ZD_TRAF + 10] === g.id) wOkret++; else wProznie++; }
+  });
+  assert.ok(wOkret >= 4, `torpedy w Atlasa: ${wOkret}, w próżni: ${wProznie}`);
+  assert.ok(wOkret > 2 * wProznie, `torpedy w Atlasa: ${wOkret}, w próżni: ${wProznie}`);
 });

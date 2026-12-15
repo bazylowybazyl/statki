@@ -154,7 +154,7 @@ export class Mysliwce {
     this.SW = utworzSwiatMozgu(this);
     this._traf = -1;
     this._lead = new Float64Array(4);
-    this._v = new Float64Array(3);
+    this._v = new Float64Array(3); this._v2 = new Float64Array(3);
     this._p = [0, 0, 0];
     this.lustro = null;            // strona: ostatni pakiet migawki
   }
@@ -519,6 +519,11 @@ export class Mysliwce {
       if (target.__widok) {
         const q = this._p;
         target.ok.model.doRamy(target.x, target.y, tz, q);
+        // punkt celu rakiety / torpedy — środek grubości kadłuba w tym miejscu (mapa wysokości); wysokość z pasu całego
+        // obrysu wisiała nad niskim pokładem i rakieta wybuchała w próżni
+        const m = target.ok.d.mapa, cx = Math.floor((q[0] - m.x0) / m.cell) | 0, cy = Math.floor((q[1] - m.y0) / m.cell) | 0;
+        if (cx >= 0 && cy >= 0 && cx < m.W && cy < m.H && Number.isFinite(m.top[cy * m.W + cx])) q[2] = (m.top[cy * m.W + cx] + m.bot[cy * m.W + cx]) * 0.5;
+        { const P = this._v2; target.ok.model.zRamyT(q, 0, P); tx = P[0]; ty = P[1]; tz = P[2]; }
         W.rakietaZewnetrzna(def.id, px, py, pz, dx, dy, dz, V, npc.iff, target.ok.id, q, -1, tx, ty, tz);
       } else W.rakietaZewnetrzna(def.id, px, py, pz, dx, dy, dz, V, npc.iff, -1, null, target.slot, tx, ty, tz);
       return;
