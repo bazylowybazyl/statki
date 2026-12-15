@@ -3537,7 +3537,8 @@ try {
           if (!tylkoKadry || tylkoKadry.has('19-uzytkownik-a') || args.smugiPlynnosc || args.smugiParalaksa) {
             const mal = await zoomDla(0, W * 0.175);
             const rU = mal.r, zU = mal.zm;
-            const pionA = rU * 0.32 + Rpx * 2.2, pionB = rU * 0.16, pionKon = -rU * 0.05;
+            // koniec serii: tarcza i korona (do 2 R) całe za pokładem — `--smugiPlynnoscDaleko 1` — dawny koniec −0,05 r (rundy 5–6)
+            const pionA = rU * 0.32 + Rpx * 2.2, pionB = rU * 0.16, pionKon = args.smugiPlynnoscDaleko ? -rU * 0.05 : pionB - Rpx * 3.2;
             const bokU = -rU * 0.35;
             await zestaw('19-uzytkownik-a', () => kameraRufa(zU, bokU, 0, pionA));
             await zestaw('19-uzytkownik-b', () => kameraRufa(zU, bokU, 0, pionB));

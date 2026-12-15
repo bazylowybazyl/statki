@@ -6,7 +6,33 @@ Słowa użytkownika: „system cieniowania i shaftów — patrzę na słońce, p
 `src/3d/slonce/slonceWybory.js` (`POZIOMY_SMUG`, `SMUGI_TUNE`, `silaSmug`, `ksztaltSmug`), `src/3d/core3d.js`
 (`_updateSunGlare`, `_renderPost`, rozgrzewka), przełącznik `src/gra/slonce/przelaczniki.js` (`slonceSmugi`).
 
-## Runda 6 (2026-12-15) — cień bryły w przestrzeni ekranu i mgiełka, stan obecny
+## Runda 7 (2026-12-15) — cienkie cienie, źródło tarcza + korona, stała mgiełka, przegląd rundy 6 — stan obecny
+
+Ocena sesji prowadzącej po rundzie 6: model przyjęty (`R6-7-dziob` najlepszy); słabe — nad pokładem gładka brązowa mgła bez
+struktury, przy tarczy tuż za krawędzią światło znika prawie całkiem, poświata „oddycha” z obecnością zależną od
+zasłonięcia. Przegląd kodu rundy 6 — dwa błędy blokujące (czarne wcięcia przy wschodzie zza limbu; skok, gdy obiekt
+przechodzi brzeg tarczy od środka) i pięć nieblokujących.
+
+- PÓŁCIEŃ Z GEOMETRII: kernel zapisuje na kąt początek zasłony (pierwszy teksel z ostrym T < 0,9); „uber” miesza kanały
+  z odległości piksela OD ZASŁONY (ostry do 0,06, ±1,2° do 0,22, ±7° 0,3–0,9 pół wysokości kadru) — maszt daje linię,
+  która rozmywa się dopiero daleko.
+- ŹRÓDŁO = TARCZA + CIASNA KORONA: średnia ważona iloczynów pustki od startów 1 / 1,5 / 2 R (wagi 1 / 1 / 0,8; dobrane
+  serią płynności: 1 / 0,6 / 0,35 — 24%, 1 / 0,85 / 0,65 — 19%, 1 / 1 / 0,8 — 18%; szersze miękkie starty 0,9 R — 28%,
+  gorzej), start 1 × widoczność tarczy wzdłuż kąta (ważona polem), w tarczy zasłona wchodzi do iloczynu z wagą rosnącą od
+  ½ R, starty korony miękkie (½ R). Środek źródła = środek WIDOCZNEJ części tarczy z sondy, promień pełny (przegląd,
+  pkt 1: wschód bez czarnych wcięć; tarcza schowana — korona nad krawędzią); skala pustki dalej z prawdziwej tarczy
+  (inaczej niebo przy skrawku czytało się jako zasłona — ciemny pierścień, złapany na kadrze 15).
+- MGIEŁKA STAŁA: siła tylko z poziomu (mocne 0,28, subtelne 0,12 HDR) × T; obecność zależna od zasłonięcia usunięta.
+  Kryterium „0 pikseli przy czystym widoku” dla włączonych smug odwołane; „wyłączone” = obraz bez smug — przy okazji
+  znaleziony i poprawiony przeciek: po przełączeniu na „wyłączone” mgiełka zalewała cały kadr (uSila.x nieodświeżane,
+  domyślny wynik smugWUber); bramka na „smugi w tym renderze” i gaszenie uSila.x co render.
+- PRZEGLĄD RUNDY 6, nieblokujące: (3) ciemne kliny × wygaszenie za kadrem jeszcze raz — zrobione; (4) 6 próbek na teksel
+  (było 4) — zrobione; (5) D ważone polem (ρ) — zrobione; (6) `uKier`, `uPosw` usunięte, JSDoc poprawiony; `uKsztalt.x/z`
+  zostają zerami (jeden wektor), `sD[k]` jest teraz używane dla każdego sąsiada (źródło na kąt); (7) testy liczbowe:
+  limb 0,3 / 0,5 / 0,8 R nad środkiem — T obok skrawka > 0,9 pod 8–40°; obiekt przechodzący brzeg od środka — największy
+  skok T 0,15 na krok 0,04 R.
+
+## Runda 6 (2026-12-15) — cień bryły w przestrzeni ekranu i mgiełka
 
 Słowa użytkownika (do dwóch zrzutów z gry, poziom „mocne” rundy 5): „coś jest nie tak ze smugami — nie ma ich, ruszę lekko
 kamerę i jest dużo, ale jakby w 2D, a nie 3D — widzisz?”. Zrzut 1: Słońce całe tuż nad Atlasem — zero smug; zrzut 2:

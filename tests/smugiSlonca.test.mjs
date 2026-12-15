@@ -259,9 +259,10 @@ test('ŹRÓDŁO = tarcza + ciasna korona (lustro CPU): tarcza tuż za krawędzi�
   // kadłub zasłania od środka do ρ = g wzdłuż kąta (tarcza schowana na głębokość g − 1 za krawędzią), za nim pusto
   const T = (g) => odczytTCpu(profilTCpu((r) => (r < g ? 0 : 1), lnK).T, 12, lnK);
   let p = 2; const ciag = [];
-  for (const g of [0.6, 0.9, 1.0, 1.1, 1.3, 1.5, 1.7, 1.9, 2.1, 2.5]) { const t = T(g); ciag.push(t); assert.ok(t <= p + 1e-9, `monotonicznie (g ${g}: ${t})`); p = t; }
+  for (const g of [0.6, 0.9, 1.0, 1.1, 1.3, 1.5, 1.7, 1.9, 2.1, 2.5, 2.9, 3.3, 3.6]) { const t = T(g); ciag.push(t); assert.ok(t <= p + 1e-9, `monotonicznie (g ${g}: ${t})`); p = t; }
   assert.ok(T(1.1) > 0.3, `tarcza tuż za krawędzią — łuna z korony (${T(1.1)})`);
-  assert.ok(T(2.5) < 1e-9, 'głęboko — ciemno');
+  const koniec = Math.max(...W.SMUGI_TUNE.zrodloStarty);
+  assert.ok(T(koniec + 0.1) < 1e-9, `głęboko (za ostatnim startem korony, ${koniec} R) — ciemno`);
   for (let k = 1; k < ciag.length; k++) assert.ok(ciag[k - 1] - ciag[k] < 0.5, `bez skoku do zera: ${ciag}`);
   // cienki maszt za tarczą (ρ 3–3,1) — cień do końca promienia także od startów korony; maszt przy tarczy (ρ 1,2–1,3) —
   // starty korony leżą za nim: przeciek najwyżej śladowy z udziału korony? — nie: start 1,5 i 2 są ZA masztem, więc linia
