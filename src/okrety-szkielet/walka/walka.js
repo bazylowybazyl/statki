@@ -261,7 +261,9 @@ export class Walka {
     this._bezRuchu = false;
     this.krokId = 0;
     this.licz = { strzaly: 0, trafienia: 0, pudla: 0, msKrok: 0, msMax: 0, testyOkretow: 0, promienie: 0, msPromienie: 0, wlasnyTor: 0, torTesty: 0,
-      trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0, zestrzelone: 0, pdStrzaly: 0, pdTrafienia: 0, pdLimit: 0, pdWlasnyTor: 0, pdLinia: 0 };
+      trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0, zestrzelone: 0, pdStrzaly: 0, pdTrafienia: 0, pdLimit: 0, pdWlasnyTor: 0, pdLinia: 0,
+      // los rakiet (narzędzia: salwa policzona do końca — wystrzelone = zestrzelone + kadłub + tarcza + próżnia + koniec życia)
+      rakWystrzelone: 0, rakKadlub: 0, rakTarcza: 0, rakProznia: 0, rakKoniec: 0 };
   }
 
   /** Wieże okrętu (leniwie — okręt dodany w biegu dostaje je przy pierwszym kroku). */
@@ -480,6 +482,7 @@ export class Walka {
         if (wyb && !this._zderzenie(i, x0, y0, z0, x1, y1, z1)) {
           // zapalnik zbliżeniowy w próżni — wybuch bez celu (obraz: trafienie w przestrzeń)
           this._zdTraf(x1, y1, z1, 0, 0, 0, 0, 0, 0, this.bron[i], -1, 0, RODZAJ.RAKIETA, this.strzelec[i]);
+          this.licz.rakProznia++;
           this._usun(i); continue;
         }
         if (wyb) { this._usun(i); continue; }
@@ -505,7 +508,7 @@ export class Walka {
       if (this._zderzenie(i, x0, y0, z0, x1, y1, z1)) { this._usun(i); continue; }
       this.px[i] = x1; this.py[i] = y1; this.pz[i] = z1;
       this.wiek[i] += DT;
-      if (this.wiek[i] > this.zycie[i]) { this.licz.pudla++; this._usun(i); continue; }
+      if (this.wiek[i] > this.zycie[i]) { this.licz.pudla++; if (ri >= 0) this.licz.rakKoniec++; this._usun(i); continue; }
       i++;
     }
     this._wLocie = false;
@@ -608,6 +611,7 @@ export class Walka {
       this._pkt[0] = ax + (bx - ax) * bestU; this._pkt[1] = ay + (by - ay) * bestU; this._pkt[2] = az + (bz - az) * bestU;
       this.trafTarcze(bestOk, _tp[0], _tp[1], _tp[2], bronT ? bronT.obrazenia : 0, KLASA_BRONI[bi] ?? KLASA_TARCZY.main, this.rodzaj[i], bi,
         this._pkt[0], this._pkt[1], this._pkt[2], this.strzelec[i]);
+      if (this.rodzaj[i] === RODZAJ.RAKIETA) this.licz.rakTarcza++;
       return true;
     }
     if (!best) return false;
@@ -617,6 +621,7 @@ export class Walka {
     this._pkt[0] = w.swiat[0]; this._pkt[1] = w.swiat[1]; this._pkt[2] = w.swiat[2];
     this._zdTraf(w.swiat[0], w.swiat[1], w.swiat[2], w.nSw[0], w.nSw[1], w.nSw[2], v.x, v.y, v.z, this.bron[i], bestOk.id, w.oderwane.length, this.rodzaj[i], this.strzelec[i]);
     this.licz.trafienia++;
+    if (this.rodzaj[i] === RODZAJ.RAKIETA) this.licz.rakKadlub++;
     return true;
   }
 
@@ -945,6 +950,7 @@ export class Walka {
     const lot = this.lot(B), par = this._parRakiety(B.id, !!celOk, lot.zycie);
     wystrzel(r, par, _wy[0], _wy[1], _wy[2], _kd[0], _kd[1], _kd[2], _v[0], _v[1], _v[2], cx, cy, cz, k, B.salwa, this.los);
     this.rakCel[ri] = celOk ? celOk.id : -1;
+    this.licz.rakWystrzelone++;
     // mały cel (obrona punktowa): punkty życia i kula trafienia z broni rakiety, strona strzelca, cel — okręt
     this.rakBron[ri] = indeksBroni(B.id); this.rakZestrzel[ri] = 0;
     this.rakSlot[ri] = this.male.dodaj(RODZAJ_MALEGO.RAKIETA, ri, ok.strona || 'neutralny', promienRakiety(B.id), hpRakiety(B.id),

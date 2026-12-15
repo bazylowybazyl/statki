@@ -127,6 +127,13 @@ paths:
   undefined i wyjątek ginął w pustym `catch`) pod tym samym budżetem trafień na klatkę i kadrem. `weaponFx.js` i receptur dem
   nie zmienia (dema bez zmian). Wyjątki receptur przy strzale / trafieniu → `fx.bledyFx` (+ pierwszy `fx.bladFx`) w
   `__gra.walka.stats()` — narzędzia: ma być 0; liczniki `fx.wiazki`, `fx.trafieniaWiazek`.
+- LOS RAKIET (liczniki rdzenia `Walka.licz`, wszystkie rakiety — także bez PD): `rakWystrzelone` = `zestrzelone` + `rakKadlub` +
+  `rakTarcza` + `rakProznia` (zapalnik zbliżeniowy bez trafienia — wybuch w przestrzeni) + `rakKoniec` (koniec życia, minęła).
+  Narzędzia liczą salwę w tych licznikach (czas gry) do chwili, gdy każda wystrzelona ma los; „doszło” = kadłub + TARCZA (sam
+  kadłub z obrazu — `fx.rakietyOkretow` — nie widzi rakiet pochłoniętych przez pole). Salwa trzech Bellatorów w stojącego
+  Atlasa (36 rakiet, 2026-12-15): bez tarcz i PD — 25 w kadłub, 11 wybucha w próżni przy Atlasie (Node i strona tak samo);
+  z tarczami — 11 kadłub + 18 tarcza + 7 próżnia (strona) albo 17 + 18 + 1 (Node). Wybuch w próżni przy celu to naprowadzanie /
+  zapalnik rakiet (sesja broni), nie PD.
 - MIGAWKA: wieże okrętu niosą `pd` (slot celu na wieżę) i `pdAkt`; pakiet — `pdTryb`, `nPd`, `male` (małe cele w rejestrze,
   lustro `walka.maleIle`), liczniki `licz.zestrzelone`, `pdStrzaly`, `pdTrafienia`, `pdLimit`, `pdWlasnyTor`, `pdLinia`.
 - STRONA: przełączniki F2 „Obrona punktowa” (wszyscy / tylko Atlas / bez Atlasa / wyłączona, `naZywo`, po resecie
@@ -145,7 +152,7 @@ paths:
   strzał wieży rozpędza blok luf do pełnych obrotów, bez ognia zwalnia — kąt w macierzy instancji, bez pipeline'u.
   ODMIANY (przełącznik „Wygląd CIWS”, `WYGLAD_CIWS`, konfiguracja pocisku zmieniana w miejscu — bez pipeline'u): „złote
   smugi” (domyślnie), „strumień” (długie pomarańczowe), „białe iskry” (krótkie biało-gorące, mocniejszy błysk).
-- LICZBY (Node, nastawy gry, PD ×2; `node scripts/obrona-punktowa.mjs`, 9 tys. j.): trzy Bellatory (36 rakiet) w Atlasa —
+- LICZBY (Node, nastawy gry, PD ×2; `node scripts/obrona-punktowa.mjs [--scen A] [--salwy 1] [--tarcze 1]` — wynik z polem `los`, 9 tys. j.): trzy Bellatory (36 rakiet) w Atlasa —
   bez PD dochodzi 25, z PD 17 (zestrzelone 12, ~390 strzałów CIWS); Atlas (57 rakiet) w Bellatora — z PD dochodzi 56
   (zestrzelona 1: Bellator ma 6 luf, salwa przechodzi przez okno 3 tys. j. w ~1,5 s); wróg z AI przez 40 s (60 rakiet
   pojedynczo i seriami, `.tmp`-sonda) — bez PD trafia 12, z PD 3 (zestrzelone 53: PD nie jest nasycona); siedem okrętów
@@ -159,5 +166,6 @@ paths:
   Bellatorów w Atlasa, B — Atlas w Bellatora, C — siedem okrętów naraz: krok walki 0,44 → 0,49 ms średnio, najdłuższy 3,6 → 2,6 ms);
   strona — `node scripts/webgpu/gra-zrzuty.mjs --sceny obronaPunktowa --out .tmp/gra-pd` (zrzuty 70* — salwa wroga w Atlasa
   bez / z PD z daleka, 71 — salwa gracza w Bellatory z PD, 72* — zbliżenie wolnej kamery na strumień CIWS w trzech odmianach;
-  73 — laser PD neutralnego frachtowca przeciw salwie Bellatora; kod 1 — PD nie zatrzymuje salwy, PD wroga nic nie
-  zestrzeliło, laser PD bez impulsów albo trafienia bez obrazu, wyjątki receptur, pipeline w klatce).
+  73 — laser PD neutralnego frachtowca przeciw salwie Bellatora; kod 1 — salwa niepoliczona do końca (los rakiet), PD nie
+  zatrzymuje salwy (z PD zestrzelone < 6 albo doszło nie mniej niż bez PD; strona: bez tarcz 25 → 12, z tarczami `--tarcze wl`
+  29 → 21), PD wroga nic nie zestrzeliło, laser PD bez impulsów albo trafienia bez obrazu, wyjątki receptur, pipeline w klatce).

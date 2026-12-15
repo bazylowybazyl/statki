@@ -1938,35 +1938,43 @@ async function scenaObronyPunktowej() {
   };
   const licz = async () => { const st = await json(`${Wk}.stats()`); return { rdzen: st.rdzen, rakiety: st.fx?.rakietyOkretow || {} }; };
   const kadrDaleko = async () => { await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.11 })`); await klatki(4); };
-  // A: salwa wroga w Atlasa, z PD i bez
+  // A: salwa wroga w Atlasa, z PD i bez — LOS KAŻDEJ RAKIETY z liczników rdzenia (`licz.rak*`, czas gry): salwa policzona do
+  // końca, gdy wystrzelone = zestrzelone + kadłub + tarcza + próżnia (zapalnik) + koniec życia; „doszło” = kadłub + TARCZA
+  // (dawniej sam kadłub z obrazu: ile pochłonęła tarcza, zależało od jej stanu po wcześniejszych scenach — bez PD 15–30 z 36)
   wynik.wrogWAtlasa = {};
+  const los = (r) => ({ wystrzelone: r.rakWystrzelone || 0, zestrzelone: r.zestrzelone || 0, kadlub: r.rakKadlub || 0, tarcza: r.rakTarcza || 0, proznia: r.rakProznia || 0, koniec: r.rakKoniec || 0 });
   for (const pd of ['wyl', 'wszyscy']) {
     const ids = await przygotuj(pd);
     const g = (await json(`${Wk}.okrety()`)).find((o) => o.gracz);
     await kadrDaleko();
-    const l0 = await licz();
+    const l0 = await licz(), L0 = los(l0.rdzen);
     for (const id of ids) await json(`${Wk}.salwaOkretu(${id}, ${g.id})`);
-    // do końca salwy: rakiety w rejestrze (`obrona().male`) — najpierw muszą wyjść z komór, potem zniknąć (limit 25 s)
-    const P = [], t0 = Date.now(); let zdjecia = 0, byly = false;
-    while (Date.now() - t0 < 25000) {
+    // do końca salwy w liczbach rdzenia: wszystkie wystrzelone rakiety mają los (limit awaryjny 60 s ściany)
+    const P = [], t0 = Date.now(); let zdjecia = 0, d = null;
+    while (Date.now() - t0 < 60000) {
       await czekaj(250); await probka(P);
-      const t = (Date.now() - t0) / 1000, male = P[P.length - 1].male;
-      if (male > 0) byly = true;
+      const t = (Date.now() - t0) / 1000;
       if (zdjecia === 0 && t > 3.0) { await zrzut(`70-pd-${pd}-salwa-lot`); zdjecia++; }
       if (zdjecia === 1 && t > 4.4) { await zrzut(`70-pd-${pd}-salwa-obrona`); zdjecia++; }
-      if (byly && male === 0 && zdjecia >= 2) break;
+      const L = los((await json(`${Wk}.stats()`)).rdzen);
+      d = {}; for (const k in L) d[k] = L[k] - L0[k];
+      const koniec = d.zestrzelone + d.kadlub + d.tarcza + d.proznia + d.koniec;
+      if (d.wystrzelone > 0 && koniec >= d.wystrzelone && P[P.length - 1].male === 0 && zdjecia >= 2) break;
     }
     const l1 = await licz();
     const r = {
-      dochodzi: (l1.rakiety[g.id] || 0) - (l0.rakiety[g.id] || 0), zestrzelone: l1.rdzen.zestrzelone - l0.rdzen.zestrzelone,
-      pdStrzaly: l1.rdzen.pdStrzaly - l0.rdzen.pdStrzaly, pdTrafienia: l1.rdzen.pdTrafienia - l0.rdzen.pdTrafienia,
+      ...d, doszlo: d.kadlub + d.tarcza, kadlubObraz: (l1.rakiety[g.id] || 0) - (l0.rakiety[g.id] || 0),
+      pdStrzaly: l1.rdzen.pdStrzaly - l0.rdzen.pdStrzaly, pdTrafienia: l1.rdzen.pdTrafienia - l0.rdzen.pdTrafienia, pdLinia: (l1.rdzen.pdLinia || 0) - (l0.rdzen.pdLinia || 0),
       krokMs: sr(P, 'krok'), krokMaxMs: mx(P, 'krok'), gpuMs: sr(P, 'gpu'), gpuMaxMs: mx(P, 'gpu'), cpuMs: sr(P, 'cpu'), fps: sr(P, 'fps'), pociskiPdMax: mx(P, 'pociskiPd'), n: P.length
     };
     wynik.wrogWAtlasa[pd] = r;
     console.log(`obrona punktowa A (${pd}): ${JSON.stringify(r)}`);
+    if (r.zestrzelone + r.doszlo + r.proznia + r.koniec !== r.wystrzelone) { console.log(`obrona punktowa A (${pd}): salwa niepoliczona do końca (${JSON.stringify(d)})`); kod = 1; }
   }
   const A0 = wynik.wrogWAtlasa.wyl, A1 = wynik.wrogWAtlasa.wszyscy;
-  if (!(A1.zestrzelone > 0) || !(A1.dochodzi < A0.dochodzi)) { console.log('obrona punktowa: PD Atlasa nie zatrzymuje salwy'); kod = 1; }
+  // warunek na tym, co stabilne: PD zestrzeliwuje (Node: 11–13 z 36, strona 13–17) i z PD dochodzi mniej (z tarczą bez PD
+  // dochodzi ~35 z 36 — kadłub + tarcza; zapalnik w próżni ~1)
+  if (!(A1.zestrzelone >= 6) || !(A1.doszlo < A0.doszlo)) { console.log('obrona punktowa: PD Atlasa nie zatrzymuje salwy'); kod = 1; }
   // C: zbliżenie WOLNEJ kamery na CIWS dziobu Atlasa w ogniu (na żywo — w pauzie błysk wylotu gaśnie): Bellatory strzelają
   // po kolei co 1,5 s (długi ostrzał), zrzuty dopiero, gdy wieże PD celują; trzy odmiany wyglądu, dwa ujęcia
   {
