@@ -66,8 +66,12 @@ paths:
   kroku), rozrzut karty; trafienie tą samą drogą co pociski: pole, płyty (wybuch 34 j. — `bronOkretu`, kategoria `bomb`),
   belki, rdzeń reaktora przez wnętrzności (`tRdzenia`). Pomiar (Node, 12 bombowców na Bellatora, 30 s): z tarczą 68 bomb —
   60 w kadłub, 1 w pole (pole zbiły wcześniej działka), bez tarczy 64 / 68. Torpedowiec (torpeda — rakieta puli walki
-  w okręt) i kanonierka (orbita, wieżyczka) działają tymi samymi drogami (wrogi nosiciel je wypuszcza; dawny profil zejścia
-  torpedy `torpedoDescentVz` — nie: rakieta leci lotem `rakietyLot.js`).
+  w okręt) i kanonierka (orbita, wieżyczka) działają tymi samymi drogami (wrogi nosiciel je wypuszcza). RAKIETY I TORPEDY
+  MASZYN lecą lotem `rakietyLot.js` z parametrami maszyn (`Walka._parMaszyny`: bez zimnego wyrzutu, wachlarza salwy
+  okrętowej, kluczenia i łuku przelotowego — zapłon od razu; torpeda ze skrętem 22°/s po wachlarzu 30° uciekała w bok),
+  punkt celu w okręcie — ŚRODEK GRUBOŚCI KADŁUBA z mapy wysokości pod celowanym punktem (wysokość z pasu całego obrysu
+  wisiała nad niskim pokładem i rakieta wybuchała w próżni); dawny profil zejścia torpedy `torpedoDescentVz` — nie przeniesiony
+  (prawdziwa bryła zamiast pasa).
 - STYKI: skok / ładowanie / hipercruise gracza (duch) — maszyny gracza w locie wracają na pokład od razu (lądują w hangarze),
   start w skoku odrzucony; zniszczony nosiciel gracza — maszyny zostają w szyku przy wraku (widok neutralny), Z nie wydaje
   POWROTU; zniszczony nosiciel wroga — jego maszyny walczą dalej bez nosiciela (przezbrojenie w kręgu — dawne `rearmTimeAlone`);
