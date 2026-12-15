@@ -34,7 +34,7 @@ import { uniformNode, uniformsAdapter } from './tsl/uniformy.js';
 import { HEAT_TILE_PX, MAX_HEAT_HAZE_SOURCES, createPostUniforms, createUberPost, hdrBezpieczny, heatHazeTileMask } from './tsl/postGry.js';
 import { utworzBlaskSlonca, zbudujSondeSlonca } from './slonce/blaskSlonca.js';
 import { zbudujSmugiSlonca } from './slonce/smugiSlonca.js';
-import { SLONCE_STAN, SLONCE_TUNE, ksztaltSmug, rzutTarczy, silaBlasku, silaSmug } from './slonce/slonceWybory.js';
+import { SLONCE_STAN, SLONCE_TUNE, ksztaltSmug, poswiataSmug, rzutTarczy, silaBlasku, silaSmug } from './slonce/slonceWybory.js';
 import { zbierzZakres } from './zakresyWysylki.js';
 import { BloomGryCompute } from './tsl/bloomCompute.js';
 import { resizeRenderTarget } from './renderTargetResize.js';
@@ -840,7 +840,7 @@ export const Core3D = {
   // sonda do wysłania w passie compute bloomu (_sondaDue), czas poprzedniej klatki (wygładzenie), liczniki.
   _blask: null, slonceNowe: null, _sondaDue: false, _sondaT: -1, _blaskOut: { blask: 0, welon: 0 }, _rzutTarczy: { x: 0, y: 0, R: 0, kraw: 0, katSrodka: 0, katBrzegu: 0 }, _extraKernels: [],
   // smugi Słońca (src/3d/slonce/smugiSlonca.js — kernele w passie compute bloomu, gdy _smugiDue)
-  _smugiDue: false, _smugiPoprz: false, smugiPodglad: false, _smugiOut: { jasne: 0, ciemne: 0 }, _smugiKsztalt: { jasne: 0, kliny: 0, wylanianie: 0 }, smugiStats: { klatki: 0, jasne: 0, ciemne: 0, zasieg: 0 },
+  _smugiDue: false, _smugiPoprz: false, smugiPodglad: false, _smugiOut: { jasne: 0, ciemne: 0 }, _smugiKsztalt: { jasne: 0, kliny: 0, wylanianie: 0 }, _smugiPoswiata: { zasieg: 0, waga: 0, rhoKoniec: 0 }, smugiStats: { klatki: 0, jasne: 0, ciemne: 0, zasieg: 0 },
   slonceStats: { klatki: 0, sonda: 0, sila: 0, welon: 0, x: 0, y: 0, R: 0 },
   // Pomiar bloomu: haki wokół passu compute (kubełek 'bloom', przed renderem postu).
   _onBloomRenderBegin: null, _onBloomRenderEnd: null, _bloomT0: 0,
@@ -2848,6 +2848,9 @@ export const Core3D = {
     S.uPar.value.set(th, aspekt, this._smugiPoprz ? 0 : 1, 2 * th / Math.max(1, this.composerTarget.height));
     S.uSila.value.set(so.jasne, so.ciemne, 1, Number(this.smugiPodglad) || 0);
     S.uKsztalt.value.set(ks.jasne, ks.kliny, ks.wylanianie, 0);
+    // źródło smug = tarcza + poświata: koniec maski biegunowej (ln ρ), zasięg i waga poświaty
+    const pw = poswiataSmug(R, this._smugiPoswiata);
+    S.uPosw.value.set(Math.log(pw.rhoKoniec), pw.zasieg, pw.waga, 0);
     const ss = this.smugiStats;
     ss.klatki++; ss.jasne = so.jasne; ss.ciemne = so.ciemne; ss.zasieg = zasieg;
     this._smugiDue = true;

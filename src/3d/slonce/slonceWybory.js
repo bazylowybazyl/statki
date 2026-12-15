@@ -73,6 +73,22 @@ export function widocznoscZAlfy(a) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
+/**
+ * ZNACZNIK PUSTEGO NIEBA w alfie celu sceny (nowa gra, smugi z całej poświaty): sfera nieba kamer 3D (`skySphere.tsl.js`,
+ * tylko przy `Core3D.jedenSwiat`) pisze w alfę tę liczbę zamiast 1. Tarcza (−1024) leży jeszcze niżej — też „pusto”
+ * (źródło widać). Nieprzezroczyste nadpisuje alfą 1, zwykłe mieszanie daje a = α + znacznik · (1 − α), emitery addytywne
+ * dokładają kilka jednostek. PUSTKA piksela (nic nie zasłania źródła) = clamp((1 − a) / ((1 − ZNACZNIK) · ZAPAS))
+ * (`pustkaZAlfy`): ZAPAS < 1 — dodatek emitera do ~13 HDR (dysza, pocisk, gwiazda) nie udaje zasłony.
+ */
+export const ZNACZNIK_PUSTKI = -64;
+export const PUSTKA_ZAPAS = 0.8;
+
+/** Lustro CPU: pustka piksela (1 — tło albo tarcza, 0 — coś nieprzezroczystego) z alfy celu sceny. */
+export function pustkaZAlfy(a) {
+  const v = (1 - a) / ((1 - ZNACZNIK_PUSTKI) * PUSTKA_ZAPAS);
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
 /** Mnożniki siły blasku poziomów (blask, welon). */
 export const POZIOMY_BLASKU = Object.freeze({
   slaby: Object.freeze({ blask: 0.55, welon: 0.5 }),
@@ -216,8 +232,40 @@ export const SMUGI_TUNE = Object.freeze({
   mala: 0.04, duza: 0.4,             // [pół wysokości kadru] promień rzutu „małej” (×10 z Ziemi) i „dużej” (×1) tarczy
   jasneMala: 0.65, jasneDuza: 0.4,   // zasięg jasnych snopów od brzegu tarczy (e-krotny zanik, pół wysokości kadru)
   klinyMala: 0.4, klinyDuza: 0.55,   // zasięg kontrastu ciemnych klinów (gasną w poświacie, nie na gwiazdach)
-  wylanianie: 1.0                    // wzmocnienie snopów przy częściowym zasłonięciu (× 4z(1 − z), z — zasłonięta część)
+  wylanianie: 1.0,                   // wzmocnienie snopów przy częściowym zasłonięciu (× 4z(1 − z), z — zasłonięta część)
+  // ŹRÓDŁO SMUG = tarcza + poświata wokół niej (maska biegunowa poza tarczę): waga poświaty na jednostkę promienia
+  // e^(−odl. od brzegu / zasięg), z oknem do zera na `poswiataOkno` zasięgów; `poswiataWaga` — cała poświata wobec
+  // całego promienia tarczy (1 = tyle samo)
+  poswiataZasieg: 0.12,              // [pół wysokości kadru]
+  poswiataWaga: 1.0,
+  poswiataOkno: 5
 });
+
+/**
+ * Poświata źródła smug dla promienia rzutu tarczy `R` [pół wysokości kadru] — czyste. Zwraca out { zasieg [pół wys.],
+ * waga, rhoKoniec — koniec maski biegunowej w promieniach tarczy (dalej poświata ma wagę 0, N stałe) }.
+ */
+export function poswiataSmug(R, out = { zasieg: 0, waga: 0, rhoKoniec: 0 }) {
+  const T = SMUGI_TUNE;
+  const r = Math.max(Number(R) || 0, 1e-5);
+  out.zasieg = T.poswiataZasieg;
+  out.waga = T.poswiataWaga;
+  out.rhoKoniec = Math.min(Math.max(1 + T.poswiataOkno * T.poswiataZasieg / r, 1.6), 4000);
+  return out;
+}
+
+/**
+ * Waga źródła na jednostkę promienia [promienie tarczy] w odległości ρ od środka: w tarczy 1, poza nią poświata
+ * waga · (R / zasięg) · e^(−re / zasięg) · okno, re = (ρ − 1) · R [pół wysokości kadru] — całka poświaty = waga.
+ * Lustro CPU wzoru kernela maski (`smugiSlonca.js`).
+ */
+export function wagaZrodla(rho, R, zasieg = SMUGI_TUNE.poswiataZasieg, waga = SMUGI_TUNE.poswiataWaga) {
+  if (rho <= 1) return 1;
+  const re = (rho - 1) * R;
+  const o = SMUGI_TUNE.poswiataOkno * zasieg;
+  const okno = 1 - smooth(o * 0.6, o, re);
+  return waga * (R / zasieg) * Math.exp(-re / zasieg) * okno;
+}
 
 /** Kształt smug dla promienia rzutu tarczy `R` [pół wysokości kadru] — czysty. Zwraca out { jasne, kliny, wylanianie }. */
 export function ksztaltSmug(R, out = { jasne: 0, kliny: 0, wylanianie: 0 }) {

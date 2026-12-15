@@ -153,16 +153,18 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
   // widoczna część tarczy w tym pikselu (znacznik w alfie sceny) i ALFA 1 na wyjście — znacznik nie wychodzi na kanwę
   // (niezależnie od gałęzi blasku: tarcza bywa w kadrze także przy sile 0)
   const visPix = widocznoscZAlfy(sceneColor.a).toVar();
-  sceneColor.a.assign(select(sceneColor.a.lessThan(0.0), float(1.0), sceneColor.a));
+  // max(a, 1): znacznik tarczy i znacznik pustego nieba (oba ujemne, także po mieszaniu z dymem albo mgłą wojny) dają 1;
+  // przed znacznikami alfa za niebem była zawsze ≥ 1 (niebo pisało 1), więc obraz na kanwie bez zmian
+  sceneColor.a.assign(max(sceneColor.a, float(1.0)));
   If(S0.add(W0).greaterThan(1e-5), () => {
     const sondaW = B.sondaRO.element(0).toVar();
     const vis = clamp(sondaW.x, 0.0, 1.0).toVar();
     const p = vec2(uvTex.x.mul(2.0).sub(1.0).mul(uAspect), float(1.0).sub(uvTex.y).mul(2.0).sub(1.0)).toVar();
     // SMUGI (smugiSlonca.js, tylko z `B.smugi`) — POZA bramką sondy: mają własną widoczność z maski biegunowej (sonda przy
-    // wyłanianiu z sierpa daje ~0, a próg 0,002 skakałby przy wąskiej szczelinie). N — widoczność odcinka promienia
-    // piksel → tarcza tuż przy pikselu (w tarczy: piksel zasłaniający sam siebie = sylwetka; poza nią: kliny), ciągła na
-    // brzegu tarczy; kontrast klina gaśnie z odległością od brzegu (`uKsztalt.y`)
-    const smU = B.smugi ? smugiWUber(B, p) : null;
+    // wyłanianiu z sierpa daje ~0, a próg 0,002 skakałby przy wąskiej szczelinie). N — widoczna część źródła (tarcza
+    // + poświata) na promieniu od środka do piksela i własna pustka piksela (sylwetka); klin idzie od zasłony NA ZEWNĄTRZ,
+    // jego kontrast gaśnie z odległością od brzegu (`uKsztalt.y`)
+    const smU = B.smugi ? smugiWUber(B, p, uvTex) : null;
     const sm = smU ? smU.wynik : null;
     If(vis.greaterThan(0.002), () => {
       // źródło blasku = WIDOCZNA część tarczy: środek ciężkości z sondy, promień z pola (R · √widoczność) — tarcza
@@ -227,7 +229,7 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       // ze smugami zasłaniające piksele obsługuje N (bez promieniowego przejścia wokół zarysu tarczy na kadłubie)
       // — tylko gdy coś tarczę zasłania (stan smug): przy czystej tarczy blask DOKŁADNIE jak bez smug
       const zaslWaga = B.smugi
-        ? mix(max(naDysku, vis.mul(vis)), naDysku, B.smugi.uSila.z.mul(clamp(B.smugi.uSila.y.mul(1.5), 0.0, 1.0)).mul(smoothstep(0.005, 0.05, sm.y)))
+        ? mix(max(naDysku, vis.mul(vis)), naDysku, B.smugi.uSila.z.mul(clamp(B.smugi.uSila.y.mul(1.5), 0.0, 1.0)).mul(smoothstep(0.005, 0.05, smU.dod.x)))
         : max(naDysku, vis.mul(vis));
       const naTarczy = mix(float(1.0), smoothstep(R0.mul(0.55), R0.mul(1.35), r0).mul(0.88).add(0.12),
         clamp(R0.sub(0.025).div(0.06), 0.0, 1.0).mul(zaslWaga)).toVar();
@@ -262,23 +264,23 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       wTarczy.assign(B.uBlaskTarcza.mul(vis).mul(mix(smoothstep(0.0, 0.25, S0.add(W0)), float(1.0), step(1.5, B.uBlaskAB)))
         .mul(float(1.0).sub(smoothstep(R0.mul(1.2).add(0.01), R0.mul(3.0).add(0.06), r0))));
     });
-    // JASNE SNOPY smug: PROMIENIE — szczegół kątowy widoczności (luki między nadbudówkami, maszty) × widoczność promienia
-    // samego piksela w tarczy i tuż przy niej (kadłub przed tarczą snopu nie dostaje — ciągłe na brzegu), dalej pełne,
-    // z dalekim zanikiem
-    // (`uKsztalt.x` — przy małej tarczy rzędu wysokości kadru) + krótka poświata odsłoniętej części; siła z zasłoniętej
-    // części pierścienia tarczy (stan smug, wygładzony w czasie): bez zasłon zero (zwykły widok bez zmian), najmocniej
-    // przy częściowym zasłonięciu (wyłanianie zza nadbudówki)
+    // JASNE SNOPY smug: PROMIENIE — szczegół kątowy widoczności źródła (luki między nadbudówkami, maszty, poświata
+    // zaglądająca zza sylwetki) × widoczność piksela przy tarczy i jego własna pustka (kadłub przed snopem go nie dostaje),
+    // z dalekim zanikiem (`uKsztalt.x`) + krótka poświata odsłoniętej części (tylko przy zasłonie)
     if (sm) {
+      // siła z WIDOCZNEJ części źródła (tarcza + poświata, stan smug): gaśnie do zera dopiero, gdy nic nie widać; snopów bez
+      // zasłon i tak nie ma (szczelina wymaga zasłony z obu stron), więc zwykły widok bez zmian
       const zas = sm.y;
-      const obecnosc = smoothstep(0.01, 0.08, zas).mul(float(1.0).add(B.smugi.uKsztalt.z.mul(zas).mul(float(1.0).sub(zas)).mul(4.0)));
+      const obecnosc = smoothstep(0.0, 0.2, float(1.0).sub(zas)).mul(float(1.0).add(B.smugi.uKsztalt.z.mul(zas).mul(float(1.0).sub(zas)).mul(4.0)));
+      const pp = smU.dod.y;
       const re0 = sm.z;
       const L = max(B.smugi.uKsztalt.x, 1e-3);
       // sufit pojedynczego snopu (szeroka szczelina nie robi „latarni”), maska widocznością piksela przy tarczy
       const snop = min(sm.w.mul(3.0), float(1.0)).mul(mix(sm.x.mul(sm.x), float(1.0), smoothstep(0.0, 0.12, sm.z))).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
-        .add(sm.x.mul(0.25).mul(exp(re0.negate().div(L.mul(0.15)))));
+        .add(sm.x.mul(0.25).mul(exp(re0.negate().div(L.mul(0.15)))).mul(smoothstep(0.01, 0.08, zas))).mul(pp.mul(pp));
       sceneColor.rgb.addAssign(max(B.uBlaskKolor.xyz.mul(B.smugi.uSila.x.mul(snop).mul(obecnosc)), vec3(0.0)));
       If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
-      If(smU.podglad.x.lessThan(-1.5), () => { sceneColor.rgb.assign(vec3(visPix)); });
+      If(smU.podglad.x.lessThan(-1.5), () => { sceneColor.rgb.assign(vec3(smU.podglad.y)); });
     }
   });
   return wTarczy;
