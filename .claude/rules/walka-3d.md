@@ -10,6 +10,10 @@ paths:
   - "tests/walkaAutomat.test.mjs"
   - "tests/walkaAutomatAlokacje.test.mjs"
   - "tests/walkaZasiegi.test.mjs"
+  - "src/gra/bomby/**"
+  - "src/3d/bomby/**"
+  - "tests/bombyRdzen.test.mjs"
+  - "tests/bombyObraz.test.mjs"
 ---
 
 # Nowa gra: walka 3D — wieże, pociski, świat okrętów w biegu (krok 3 planu)
@@ -193,6 +197,53 @@ paths:
   `wylotLufyT`, `wyprzedzenieT`, `liniaOgniaZajeta`), bez parametrów domyślnych.
 - Pomiary (Node, nastawy gry ×4 / ×3): celność automatu dział — ~100% na 50% zasięgu, 91% na 90% (cel stoi), 82% na 90%
   przy 150 j/s w poprzek; czasy rozbicia Bellatora z automatem i bez — `docs/nowa-gra/ZASIEGI-broni-2026-12-14.md`.
+
+## Bomby: atomowa (5) i plazmowa (6) (prośba użytkownika 2026-12-15)
+
+- Słowa użytkownika (o demie lotu Bellatorem nad miastem): „tak przenieś do gry daj mi je pod klawisz 5 i 6” — obie bomby
+  z dema (`dema/miasto-lot/bomby.js`, `bombyFala.js`, `bombyObraz.js`; demo zostaje bez zmian) przeniesione do gry
+  w kosmosie. 5 — bomba atomowa, 6 — plazmowa; zrzut w punkt pod kursorem: okręt pod kursorem (punkt na jego powierzchni
+  — bomba leci za nim) albo płaszczyzna na wysokości gracza. Wynik przy celowniku (`ctx.komunikatWalki`) i w linii HUD
+  modułu (gotowość obu bomb); w pauzie klawisz odrzucony z napisem (jak salwa).
+- RDZEŃ (`walka/bomby.js`, `sc.bomby`, krok po walce, przed wnętrznościami — rdzeń reaktora trafiony falą ginie w tym samym
+  kroku; rozkaz `bomba(id, rodzaj, cel)` bez wyniku, wynik w migawce `bomby.wynik`): lot z luku pod kadłubem łukiem
+  Hermite'a (cel na okręcie — koniec łuku dogina się co krok), wybuch na końcu toru (w próżni bez „170 m nad gruntem”);
+  zasięg zrzutu 15 tys. j., przeładowanie 1,2 s na rodzaj (liczby dema), blokada w skoku / ładowaniu skoku / hipercruise'ie
+  i z okrętu zniszczonego. FALA: front r(t) jak w demie, okręt dostaje go PASMAMI ODLEGŁOŚCI (najmniej 40 j. na pasmo —
+  koszt ~2,5 ms na pasmo Atlasa): belki pękają z zanikiem E·(1 − d / zasięg)² (BEZ mnożnika twardości celu — wytrzymałość
+  jest w HP belek), płyty w kuli ognia (`para`) wyparowują (`ukryj`), dalej do `plyty` odrywają się i odlatują od wybuchu.
+  Pierwszy styk frontu: TARCZA bierze `tarcza` × siła fali (`trafTarcze`, klasa special — obraz trafienia pola), dalej idzie
+  tylko udział, którego pole nie pochłonęło (`przejscie`; promienie płyt × √przejscia); RDZEŃ REAKTORA przez
+  `wnetrznosci.poTrafieniu` (wybuch z zanikiem minus szkielet na drodze); PCHNIĘCIE węzłów (fala odpycha okręt). PLAZMA:
+  po implozji (0,16 s) kula 250 j. rośnie (0,28 s) i WYCINA wszystko w swoim promieniu (belki bez względu na HP, płyty
+  wyparowują) — okręt na brzegu zostaje z wyciętym kawałkiem; fala krótsza i słabsza. Zrzucający nie dostaje fali (bomba
+  z bliska nie rozbija własnego okrętu), gracz-duch też nie; wraki — tak. Bez losowości, bez alokacji w kroku poza zrzutem
+  i pierwszym stykiem frontu z okrętem. Liczby (Node, `tests/bombyRdzen.test.mjs` i sondy): atomowa na Bellatora rozbija
+  też frachtowiec 500 j. i Iron Skulla 950 j. obok; atomowa przy burcie Atlasa niszczy go także z pełną tarczą (pole
+  bierze ~60%), 600 j. dalej Atlas traci ~700 belek i ~150 płyt i przeżywa. Szczyty kroku fizyki przy wybuchu (do ~80 ms)
+  daje wybuch reaktora trafionego okrętu (wnętrzności), nie fala bomby.
+- MIGAWKA (`zbierzBomby` / `zastosujBomby`, pole `bomby` pakietu kroku): bomby w locie (`LOT_BOMBY`: punkt, prędkość,
+  rodzaj, id, t, T), wybuchy kroku (`ZD_BOMBA`: rodzaj, punkt, id, strzelec, cel, czas sceny), przeładowanie gracza, wynik
+  ostatniego zrzutu (`WYNIK_BOMBY`); lustro: `sc.bomby.lustro`.
+- OBRAZ (`src/gra/bomby/obraz.js` + `src/3d/bomby/`: kopie świadome prymitywów i materiałów dema — kłęby, smugi, poświaty,
+  kadłubki, kula ognia, kula plazmy): przebieg wybuchów jak w demie, przełożony na próżnię — atom: błysk, kula ognia rośnie,
+  wrze i stygnie w dym BEZ wznoszenia, „czapa” to kłęby z żarem odlatujące promieniście (obłok dookoła punktu), bez trzonu
+  pyłu, pyłu fali i pogorzeliska; plazma: implozja (rosnący punkt), błękitny błysk, kula z łukami wyładowań w przestrzeń,
+  zapadnięcie z drugim błyskiem, para i żar wyciętego metalu. Fala w demie była samą refrakcją — warstwa zniekształceń jest
+  w perspektywie wyłączona, więc fali na obrazie nie ma (skutek widać na okrętach). Błysk = podbicie bloomu
+  (`fx.post.bloomBoost`) + duża łuna (poświata-kula wygaszona do zera przy brzegu kwadu) w kroku `Core3D.fx` „bomby”; łuna
+  na kadłubach — światła efektów (`fx.lights.point`; kadłuby czytają je tylko w cieniu planet — bramka świateł własnych).
+  DUŻE LICZBY: grupa bomb w grupie okrętów, `position` = cel kamery (fizyka), bufory względem niego (`poczatekKlatki`),
+  w grafie `modelViewMatrix`. Czas obrazu = czas fizyki lustra (pauza stoi), bomby w locie interpolowane między krokami.
+  Rozgrzewka: wpis „bomby (…)” (`WARIANT_INSTANCJI`, kamera perspektywy). Reset (F9) czyści obraz.
+- Hak `window.__gra.bomby`: `zrzuc(rodzaj, cel?)`, `celPod(x, y)`, `rzut(x, y, z)`, `stan()`, `komunikat()`, `stats()`.
+- Sprawdzenie: `node --test tests/bombyRdzen.test.mjs tests/bombyObraz.test.mjs`; strona — `node scripts/webgpu/gra-zrzuty.mjs
+  --sceny bomby [--bomby atom|plazma] --out .tmp/gra-bomby` (kursor nad Bellatorem, prawdziwy klawisz 5 / 6, zrzuty 60–61:
+  lot, błysk, kula, dym / łuki; kod 1 — brak wybuchu, Bellator działa, Atlas ranny albo pipeline w klatce). Czasy kadrów
+  narzędzia są przybliżone (zrzut trwa ~0,2–0,4 s).
+- NIE MA (do decyzji): bomby u NPC, obrona punktowa przeciw bombom, styk bomby z kadłubem lub polem po drodze (wybucha
+  na końcu toru), bomby w kokpicie (sloty broni) i na radarze, wybuchy „jak w Nexusie” (decyzja użytkownika 12-14 —
+  osobny efekt od zera, czeka na wzory obrazu od użytkownika).
 
 ## Obraz i strona
 

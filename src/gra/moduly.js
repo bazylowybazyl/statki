@@ -28,7 +28,8 @@
 // Core3D, zglos(tekst), F (kanał rozkazów do rdzenia fizyki), fiz (LUSTRO rdzenia — tylko odczyt), okr3d (obraz okrętów),
 // sw (świat: planety, ring, pas), kule (ciała niebieskie), input (warstwa wejścia), hud, okno { W, H },
 // przelaczniki (rejestr PRZEŁĄCZNIKÓW W GRZE — `src/gra/przelaczniki.js`, od początku startu), celeWalki (moduł walki: lista
-// celów automatu { ids, n, namiar } — namiar T / Tab wrogi pierwszy, potem wskazane; obiekt trwały, tylko odczyt).
+// celów automatu { ids, n, namiar } — namiar T / Tab wrogi pierwszy, potem wskazane; obiekt trwały, tylko odczyt),
+// komunikatWalki(txt, kolor) (moduł walki: napis przy celowniku na ~2 s — kolor '' albo 'poza'; bomby piszą tędy).
 //
 // PRZEŁĄCZNIKI W GRZE (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze, nie `?x=`): moduł rejestruje
 // swój w `start(ctx)` JEDNĄ instrukcją, np.
@@ -77,6 +78,7 @@ import { modulKadru } from './kadr/modul.js';
 import { modulWnetrznosci } from './wnetrznosci/modul.js';
 import { modulTarcz } from './tarcze/modul.js';
 import { modulStoczni } from './stocznia/modul.js';
+import { modulBomb } from './bomby/modul.js';
 
 /** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, wnętrzności — wybuchy i dym
  * zdarzeń rdzenia (po walce: obraz trafień tego kroku już wyszedł), pył czyta kamerę po kadrze
@@ -86,7 +88,7 @@ import { modulStoczni } from './stocznia/modul.js';
  * interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
 // Zdarzenia kroku walki (`walka.zd`) czyta każdy moduł sam — po tożsamości pakietu, bez zerowania (walka: efekty broni,
 // tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
-export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulPylu, modulSlonca, modulSwiatla, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
+export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulBomb, modulPylu, modulSlonca, modulSwiatla, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
 
 export const modulyStart = (ctx) => startModulow(MODULY_GRY, ctx);
 export const modulyHak = (nazwa, ctx, arg) => hakModulow(MODULY_GRY, nazwa, ctx, arg);

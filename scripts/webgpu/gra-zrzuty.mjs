@@ -11,6 +11,8 @@
 // trafia, ×2 nie trafia albo daleka kamera gubi trafienia i pociski), kierowanie (kierowanie ogniem: automat dział bije
 // wroga z AI bez LPM, Ctrl / C + LPM prawdziwymi zdarzeniami wskazuje i zdejmuje cele, salwa rakiet (3) w dwa cele, bez
 // wskazanych we wroga, bez wrogów — nic i napis; 1 / 2 — AUTO ↔ RĘKA; skróty przeglądarki w trybie — zrzuty 22*).
+// Bomby (5 / 6, reguła `walka-3d`, „Bomby”): bomby [--bomby atom|plazma] — kursor nad Bellatorem, prawdziwy klawisz,
+// zrzuty 60–61 (lot, błysk, kula, dym / łuki), stan okrętów; kod 1 — brak wybuchu, Bellator działa, Atlas ranny. Na życzenie.
 // Sceny: start (kamera zablokowana przy Ziemi z ringiem), wolna (wolna kamera), taran (okręt wgryziony w kukłę), ostrzal
 // (kukła po ostrzale), wysokosc (gracz nad kukłą — zasłanianie; także z boku wolną kamerą), zoom (daleko / blisko),
 // kamera (JEDNA kamera perspektywy: stuknięcie Alt prawdziwym klawiszem — zablokowana → wolna bez skoku pikseli, obrót,
@@ -1385,6 +1387,63 @@ async function scenaAi(sc) {
  * bateria w silniki prawej burty, potem AI wł. (lot z niesymetrycznym ciągiem). Zrzuty sekwencji (pauza: kamera zablokowana
  * i wolna w tej samej chwili), liczby: trafienia do śmierci, rdzeń, ciąg, wybuchy, pipeline'y.
  */
+/**
+ * BOMBY (klawisze 5 / 6, `src/gra/bomby/`, rdzeń `walka/bomby.js`): atomowa, potem plazmowa w Bellatora z Atlasa — zrzut
+ * prawdziwym klawiszem (kursor nad Bellatorem) albo hakiem, zrzuty: lot, błysk, kula, dym / łuki, para; stan kukieł (belki,
+ * płyty, zniszczony), Atlas bez obrażeń, pipeline'y w klatce. Kod 1: bomba nie poszła, brak wybuchu, kukła cała, Atlas ranny.
+ */
+async function scenaBomb() {
+  const B = `${HAK}.bomby`, wynik = { przebiegi: [] };
+  for (const [rodzaj, nr, klaw, kadry] of [['atom', 0, 'Digit5', [0.05, 0.35, 1.2, 3.0, 8.0]], ['plazma', 1, 'Digit6', [0.08, 0.3, 0.7, 1.15, 3.0]]].filter((p) => !args.bomby || String(args.bomby).split(',').includes(p[0]))) {
+    await json(`${HAK}.reset()`); await czekaj(800);
+    await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
+    const w0 = (await json(`${B}.stats()`)).obraz.wybuchy;
+    const ok0 = await json(`${HAK}.walka.okrety()`);
+    const bel = ok0.find((o) => o.model === 'bellator'), at = ok0.find((o) => o.gracz);
+    // kamera wolna nad środkiem między Atlasem a Bellatorem, pochylona 40°
+    const pz = [(bel.pozycja[0] - at.pozycja[0]) * 0.6, (bel.pozycja[1] - at.pozycja[1]) * 0.6, 0];
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 0.7, przes: [${pz}], zoom: 0.16 })`); await czekaj(500);
+    // kursor nad Bellatorem (rzut środka) i prawdziwy klawisz
+    const px = await json(`${B}.rzut(${bel.pozycja})`);
+    let poszla = false;
+    if (px && px.przed) {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: px.x, y: px.y });
+      await czekaj(100);
+      const kv = { Digit5: 53, Digit6: 54 }[klaw];
+      await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: klaw.slice(-1), code: klaw, windowsVirtualKeyCode: kv });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: klaw.slice(-1), code: klaw, windowsVirtualKeyCode: kv });
+      poszla = true;
+    } else await json(`${B}.zrzuc('${rodzaj}', { okret: ${bel.id}, lokalny: [0, 0, 30] })`);
+    const r = { rodzaj, klawisz: poszla, cel: null, kadry: [] };
+    // lot: zrzut po ~0,6 s; czekanie na wybuch (licznik obrazu)
+    await czekaj(600); await zrzut(`60-bomba-${rodzaj}-lot`);
+    r.cel = (await json(`${B}.stats()`)).ostatniCel;
+    const t0 = Date.now(); let st = null;
+    while (Date.now() - t0 < 12000) { await klatki(2); st = await json(`${B}.stats()`); if (st.obraz.wybuchy > w0) break; }
+    const tw = Date.now();
+    if (!st || st.obraz.wybuchy <= w0) { console.log(`bomby ${rodzaj}: brak wybuchu`); kod = 1; }
+    for (const k of kadry) {
+      while (Date.now() - tw < k * 1000) await klatki(1);
+      await zrzut(`61-bomba-${rodzaj}-${String(k).replace('.', '_')}s`);
+      r.kadry.push({ t: k, ...(await json(`${B}.stats()`)).obraz });
+    }
+    await czekaj(1500);
+    const ok1 = await json(`${HAK}.walka.okrety()`);
+    r.okrety = ok1.map((o) => ({ id: o.id, model: o.model, gracz: !!o.gracz, dzialajacy: o.dzialajacy, zniszczony: o.zniszczony, belki: o.belkiZerwane, plyty: o.plytyOderwane }));
+    r.stan = await json(`${B}.stan()`);
+    const b1 = ok1.find((o) => o.id === bel.id), a1 = ok1.find((o) => o.gracz);
+    if (!b1 || b1.dzialajacy) { console.log(`bomby ${rodzaj}: Bellator dalej działa`); kod = 1; }
+    if (a1 && ((a1.belkiZerwane || 0) > 0 || (a1.plytyOderwane || 0) > 0)) { console.log(`bomby ${rodzaj}: Atlas (zrzucający) uszkodzony`); kod = 1; }
+    wynik.przebiegi.push(r);
+    console.log(`bomby ${rodzaj}: klawisz ${poszla}, cel ${JSON.stringify(r.cel)}, okręty ${JSON.stringify(r.okrety)}`);
+  }
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.3 })`);
+  const s = await json(`${HAK}.stats()`);
+  wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+  if (s.pipelineSync > 0) { console.log(`bomby: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
+  return wynik;
+}
+
 async function scenaWnetrznosci(sc) {
   const W = `${HAK}.wnetrznosci`, wynik = {};
   // kierowanie ogniem: grupy w RĘCE (działa domyślnie na AUTO — liczby trafień i śmierci mają iść tylko z ognia sceny)
@@ -4203,6 +4262,8 @@ try {
         raport.sceny.odwrotProby = await scenaOdwrotProby();
       } else if (sc === 'tarcze') {
         raport.sceny.tarcze = await scenaTarcz();
+      } else if (sc === 'bomby') {
+        raport.sceny.bomby = await scenaBomb();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'wnRdzen' || sc === 'wnRozpad' || sc === 'wnSilnik' || sc === 'wnWyrwa' || sc === 'wnStanowisko' || sc === 'wnKoszt' || sc === 'wnGracz') {

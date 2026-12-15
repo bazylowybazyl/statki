@@ -49,7 +49,7 @@ const ZASIEG_NAMIARU = 10000, ZAPAS_NAMIARU = 1.15, ZAPAS_BRONI = 1.1;
  * (narzędzia) i F-klawisze nigdy nie są blokowane.
  */
 const SKROTY_TRYBU = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyP', 'KeyH', 'KeyX', 'KeyT', 'KeyN', 'KeyB', 'KeyO',
-  'Digit1', 'Digit2', 'Digit3', 'Digit9', 'Space', 'Enter', 'Equal', 'Minus', 'Digit0']);
+  'Digit1', 'Digit2', 'Digit3', 'Digit5', 'Digit6', 'Digit9', 'Space', 'Enter', 'Equal', 'Minus', 'Digit0']);
 const NARZEDZIA_PRZEGLADARKI = new Set(['KeyI', 'KeyJ', 'KeyC']);
 const KOMUNIKAT_MS = 1800;
 
@@ -223,6 +223,8 @@ export const modulWalki = {
     // (kamera w walce) — obiekt trwały { ids, n, namiar } w `ctx.celeWalki` (czytać, nie pisać)
     wyslijAuto(S, ctx.F, gracz(ctx)?.id, true);
     ctx.celeWalki = S.cele;
+    // napis przy celowniku dla innych modułów (bomby: przeładowanie, poza zasięgiem) — ten sam, co salwy i trybu
+    ctx.komunikatWalki = komunikat;
     S.obraz = new ObrazWalki(ctx);
     await S.obraz.start();
     // obraz okrętów za listą lustra (dodanie / usunięcie w biegu, reset)
