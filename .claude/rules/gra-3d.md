@@ -334,7 +334,7 @@ paths:
   `new SwiatOkretow3D({ nowyWyglad: true })` w `start.js`; dema (`dema/warp-lejek`) mają graf płyt i belek jak dawniej
   i bez cienia ciał (Core3D liczy go tylko w trybie `ustawTrybCieniCial3D`).
   PRZEŁĄCZNIKI W GRZE (F2, na żywo — `src/gra/swiatlo/`): „Cień planet” (włączony / wyłączony), „Kadłub” (nowy / dawny
-  wygląd), „Światło Słońca” (z góry 49° / niżej 30° / prawdziwy kierunek; domyślnie 49° — decyzja użytkownika).
+  wygląd), „Światło Słońca” (z góry 49° / niżej 30° / prawdziwy kierunek; domyślnie 49° — decyzja użytkownika). PRZEŁĄCZNIKI TYMCZASOWE — czekają na decyzje użytkownika: „Światło Słońca” — który kąt zostaje (rekomendacja sesji: 30°); „Kadłub” — czy nowy wygląd zostaje; „Cień planet” — potwierdzenie, że zostaje włączony (potem wpisy znikają z panelu, przegrane warianty z kodu gry).
   Narzędzia: `gra-zrzuty.mjs --sceny cienPlanety,kadlub,swiatlaWlasne,faza,kierunekSlonca,poswiata [--swKoszt 1
   --swTylkoKoszt 1 --swRundy N] [--query orbity=10]`; hak `__gra.swiatlo.ustaw({ cien, kadlub, kierunek, nastawy, plyty,
   swiatlaWlasne })`; test `tests/cienCial.test.mjs`;

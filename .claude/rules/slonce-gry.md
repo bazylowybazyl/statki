@@ -196,3 +196,7 @@ paths:
   przez ring; dziobem; krawędź kadłuba z bliska i z daleka; zza Bellatora — każdy wyłączone / subtelne / mocne, podglądy;
   seria 8 klatek przesuwu okrętu przez tarczę z odczytem stanu; obrót kamery 8 klatek; pipeline'y po przełączeniach;
   koszt GPU wył. / mocne na zmianę, liczniki `Core3D.smugiStats`).
+- PRZEŁĄCZNIK „Smugi Słońca” JEST TYMCZASOWY (zasada z `AGENTS.md`): czeka na decyzję użytkownika, który poziom zostaje na stałe
+  („subtelne” — kliny i snopy tylko z prawdziwej sylwetki; „mocne” — do tego promienie wyłaniania ze strukturą dorysowaną szumem
+  po kącie; rekomendacja sesji: „mocne”) i czy wachlarz przy małym okręcie przed środkiem tarczy nie jest za duży (wtedy zasięg
+  promieni −30%). Po decyzji poziom staje się stałą, wpis znika z panelu.
