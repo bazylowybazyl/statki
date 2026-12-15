@@ -2672,7 +2672,10 @@ try {
         // okręt BURTĄ do kamery (kurs prostopadły do kierunku na Słońce): sylwetka z nadbudówkami na tle tarczy
         const yaw = Math.atan2(d[1], d[0]) + Math.PI / 2;
         const odl = ziemiaRing.outer + z.atm + 6000 + 1.3 * oko(0.05);
+        // `--smugiKadry a,b,…` — tylko te kadry (strojenie), `--smugiBezSerii 1` — bez serii przesuwu i obrotu
+        const tylkoKadry = args.smugiKadry ? new Set(String(args.smugiKadry).split(',')) : null;
         const zestaw = async (nazwa, ustawKadr) => {
+          if (tylkoKadry && !tylkoKadry.has(nazwa)) return;
           const w = {};
           for (const p of POZ) {
             await slonce({ smugi: p });
@@ -2691,6 +2694,7 @@ try {
         // podgląd narzędzi (`Core3D.smugiPodglad`): 1 — R zasłonięcie źródła na promieniu (1 − N), G N, B szczeliny × 4;
         // 2 — PUSTKA sceny z alfy (biel — niebo i tarcza, czerń — coś nieprzezroczystego)
         const podglad = async (nazwa) => {
+          if (tylkoKadry && !tylkoKadry.has(nazwa)) return;
           for (const t of [1, 2]) { await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = ${t})`); await czekaj(200); await zrzut(`${pref}-${nazwa}-podglad${t}`); }
           await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = 0)`);
         };
@@ -2730,7 +2734,7 @@ try {
           // 3b) CZYSTY WIDOK: nic w zasięgu poświaty (okręt mały, daleko pod Słońcem na ekranie)
           await zestaw('3-czysty', () => kameraRufa(zCz * 0.3, 0, 0, H * 0.42));
           // CZYSTY WIDOK: różnica wył. / mocne (piksele różne o > 2 na kanale; ma być 0 — bez zasłon smugi nic nie zmieniają)
-          {
+          if (!tylkoKadry || tylkoKadry.has('3-czysty')) {
             const a = readPng(join(out, `${pref}-3-czysty-wylaczone.png`)), b = readPng(join(out, `${pref}-3-czysty-mocne.png`));
             // środkowy pas kadru (x 25–75%, y bez 60 px góry i dołu): DOM po bokach (dziennik kokpitu, znaczniki, etykieta
             // przycisku przełączników „· Smugi wyłączone”) różni się między zrzutami niezależnie od obrazu
@@ -2843,8 +2847,8 @@ try {
             });
             await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
             // seria przesuwu: okręt z pokładem pod tarczą → przez tarczę → nad nią (pion celu kamery w px)
-            const przesuw = {};
-            for (const p of ['wylaczone', 'mocne']) {
+            const przesuw = { wylaczone: { rozn: [], zas: [] }, mocne: { rozn: [], zas: [] } };
+            for (const p of args.smugiBezSerii ? [] : ['wylaczone', 'mocne']) {
               await slonce({ smugi: p });
               const pliki = [], zas = [];
               for (let i = 0; i < 8; i++) {
@@ -2870,8 +2874,8 @@ try {
           // 7) STABILNOŚĆ: 8 klatek przy powolnym obrocie kamery (0,03° na klatkę) — średnia różnica sąsiednich klatek
           //    (0–255 na kanał) w okolicy tarczy ze smugami mocnymi i bez; zrzuty serii mocnej
           {
-            const seria = {};
-            for (const p of ['wylaczone', 'mocne']) {
+            const seria = { wylaczone: [], mocne: [] };
+            for (const p of args.smugiBezSerii ? [] : ['wylaczone', 'mocne']) {
               await slonce({ smugi: p });
               await kameraRufa(zCz, 0, 0, (rCz * 0.05 + Rpx * 0.25)); await czekaj(400);
               const pliki = [];

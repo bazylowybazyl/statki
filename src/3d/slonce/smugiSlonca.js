@@ -20,7 +20,7 @@
 // piksela (sylwetka w tarczy i w poświacie), szczeliny z różnicy kanałów. Dwa odczyty na piksel.
 // Koszt i liczby: `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
 // ============================================================
-import { PUSTKA_ZAPAS, SMUGI_TUNE, ZNACZNIK_PUSTKI, silaKierunkuWylania, wagaZrodla } from './slonceWybory.js';
+import { PUSTKA_TARCZA_DO, PUSTKA_TARCZA_OD, PUSTKA_ZAPAS, SMUGI_TUNE, ZNACZNIK_PUSTKI, ZNACZNIK_TARCZY, silaKierunkuWylania, wagaZrodla } from './slonceWybory.js';
 import { StorageTexture, StorageBufferAttribute, HalfFloatType, RGBAFormat, LinearFilter, ClampToEdgeWrapping, RepeatWrapping, Vector4 } from 'three/webgpu';
 import {
   Fn, If, Loop, Return, atan, clamp, cos, exp, float, floor, fract, int, length, log, max, min, mix, mod, select,
@@ -28,7 +28,7 @@ import {
 } from 'three/tsl';
 
 /** Rozmiar maski biegunowej: kąty × promienie; `wTarczy` — teksele promienia w tarczy (liniowo), reszta — poświata (log). */
-export const SMUGI_MASKA = Object.freeze({ katy: 1024, promienie: 96, wTarczy: 32 });
+export const SMUGI_MASKA = Object.freeze({ katy: 1024, promienie: 128, wTarczy: 32 });
 /** Rozmycie po kącie: kanał środkowy i szeroki — krok [°] i liczba próbek z każdej strony. */
 export const SMUGI_ROZMYCIE = Object.freeze({ srodkowy: [0.6, 2], szeroki: [1.0, 7] });
 /** Próbki alfy sceny na teksel maski (wzdłuż promienia). */
@@ -117,7 +117,11 @@ const vZT = (t) => clamp(t.sub(0.5 / SMUGI_MASKA.promienie), 0.5 / SMUGI_MASKA.p
 // TSL: ρ z t i t z ρ (lustra rhoZT / tZRho)
 const rhoT = (t, lnK) => select(t.lessThan(T1), t.div(T1), exp(t.sub(T1).div(1 - T1).mul(lnK)));
 const tRho = (rho, lnK) => clamp(select(rho.lessThan(1.0), rho.mul(T1), log(max(rho, 1.0)).div(lnK).mul(1 - T1).add(T1)), 0.0, 1.0);
-const pustkaTSL = (a) => clamp(float(1.0).sub(a).div((1 - ZNACZNIK_PUSTKI) * PUSTKA_ZAPAS), 0.0, 1.0);
+// pustka z alfy (lustro `pustkaZAlfy`): w rzucie tarczy skala znacznika tarczy, poza nią — nieba
+const pustkaTSL = (a, rho) => mix(
+  clamp(float(1.0).sub(a).div(1 - ZNACZNIK_TARCZY), 0.0, 1.0),
+  clamp(float(1.0).sub(a).div((1 - ZNACZNIK_PUSTKI) * PUSTKA_ZAPAS), 0.0, 1.0),
+  smoothstep(PUSTKA_TARCZA_OD, PUSTKA_TARCZA_DO, rho));
 
 /**
  * Smugi przy blasku `B` (`utworzBlaskSlonca`): tekstury, uniformy, bufor stanu i 3 kernele. `sceneTexture` — bufor sceny
@@ -183,11 +187,12 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
       const w = select(mid.lessThanEqual(1.0), float(1.0), gPosw).mul(hi.sub(lo)).toVar();
       const e = float(0.0).toVar();
       for (let k = 0; k < PROBKI; k++) {
-        const q = s.add(kier.mul(R.mul(rhoT(fj.add((k + 0.5) / PROBKI).div(NR), L)))).toVar();
+        const rk = rhoT(fj.add((k + 0.5) / PROBKI).div(NR), L).toVar();
+        const q = s.add(kier.mul(R.mul(rk))).toVar();
         const uvS = uvZP(q).toVar();
         const p = float(1.0).toVar();
         If(uvS.x.greaterThanEqual(0.0).and(uvS.y.greaterThanEqual(0.0)).and(uvS.x.lessThanEqual(1.0)).and(uvS.y.lessThanEqual(1.0)), () => {
-          p.assign(pustkaTSL(bezpieczny(texture(sceneTexture, uvS)).a));
+          p.assign(pustkaTSL(bezpieczny(texture(sceneTexture, uvS)).a, rk));
         });
         e.addAssign(p);
       }
@@ -331,7 +336,7 @@ export function smugiWUber(B, p, uvTex) {
     const zas = max(S.uPosw.y, 1e-4);
     const o = zas.mul(SMUGI_TUNE.poswiataOkno);
     const wP = exp(re.negate().div(zas.mul(1.5))).mul(float(1.0).sub(smoothstep(o.mul(0.6), o, re)));
-    const pPix = pustkaTSL(S.bezpieczny(texture(S.scena, uvTex, float(0))).a);
+    const pPix = pustkaTSL(S.bezpieczny(texture(S.scena, uvTex, float(0))).a, rho);
     const Pp = mix(float(1.0), pPix, wP).toVar();
     const N = min(Nk, Pp);
     // PROMIENIE: szczelina — widoczna, a zasłonięta Z OBU STRON (luki między nadbudówkami, między wieżami); krawędź

@@ -77,16 +77,26 @@ export function widocznoscZAlfy(a) {
  * ZNACZNIK PUSTEGO NIEBA w alfie celu sceny (nowa gra, smugi z całej poświaty): sfera nieba kamer 3D (`skySphere.tsl.js`,
  * tylko przy `Core3D.jedenSwiat`) pisze w alfę tę liczbę zamiast 1. Tarcza (−1024) leży jeszcze niżej — też „pusto”
  * (źródło widać). Nieprzezroczyste nadpisuje alfą 1, zwykłe mieszanie daje a = α + znacznik · (1 − α), emitery addytywne
- * dokładają kilka jednostek. PUSTKA piksela (nic nie zasłania źródła) = clamp((1 − a) / ((1 − ZNACZNIK) · ZAPAS))
- * (`pustkaZAlfy`): ZAPAS < 1 — dodatek emitera do ~13 HDR (dysza, pocisk, gwiazda) nie udaje zasłony.
+ * dokładają swoją alfę (do 1 na warstwę — iskry, cząstki, dysze `min(1, max(rgb))`). PUSTKA piksela (nic nie zasłania
+ * źródła) poza tarczą = clamp((1 − a) / ((1 − ZNACZNIK) · ZAPAS)) — ZAPAS < 1: do ~25 nakładających się warstw
+ * addytywnych o alfie 1 na niebie nie udaje zasłony; W RZUCIE TARCZY (ρ ≤ 0,85 promienia, przejście do 1) skala znacznika
+ * TARCZY (`widocznoscZAlfy`) — inaczej kadłub na 3 z 4 próbek MSAA albo dym przed tarczą czytały się jako pusto.
+ * −128: widoczność tarczy z nieba (1 + 128) / 1025 ≈ 0,13 — pod progiem `naDysku` 0,2.
  */
-export const ZNACZNIK_PUSTKI = -64;
+export const ZNACZNIK_PUSTKI = -128;
 export const PUSTKA_ZAPAS = 0.8;
+/** Przejście skali pustki tarcza → niebo [promienie rzutu tarczy] (`pustkaZAlfy`, kernel maski, sylwetka w „uber”). */
+export const PUSTKA_TARCZA_OD = 0.85, PUSTKA_TARCZA_DO = 1.0;
 
-/** Lustro CPU: pustka piksela (1 — tło albo tarcza, 0 — coś nieprzezroczystego) z alfy celu sceny. */
-export function pustkaZAlfy(a) {
-  const v = (1 - a) / ((1 - ZNACZNIK_PUSTKI) * PUSTKA_ZAPAS);
-  return v < 0 ? 0 : v > 1 ? 1 : v;
+/**
+ * Lustro CPU: pustka piksela (1 — tło albo tarcza, 0 — coś nieprzezroczystego) z alfy celu sceny; `rho` — odległość
+ * piksela od środka rzutu tarczy [promienie] (domyślnie poza tarczą).
+ */
+export function pustkaZAlfy(a, rho = 2) {
+  const n = (1 - a) / ((1 - ZNACZNIK_PUSTKI) * PUSTKA_ZAPAS);
+  const nieb = n < 0 ? 0 : n > 1 ? 1 : n;
+  const t = smooth(PUSTKA_TARCZA_OD, PUSTKA_TARCZA_DO, rho);
+  return widocznoscZAlfy(a) * (1 - t) + nieb * t;
 }
 
 /** Mnożniki siły blasku poziomów (blask, welon). */
@@ -225,7 +235,7 @@ export const POZIOMY_SMUG = Object.freeze({
   subtelne: Object.freeze({ jasne: 0.3, ciemne: 0.65, wylanianie: 0 }),
   // `wylanianie` — [HDR] PROMIENIE WYŁANIANIA (wachlarz smug z widocznej części źródła przy częściowej zasłonie, runda 5;
   // decyzja sesji prowadzącej 2026-12-15: tylko „mocne”, „subtelne” zostaje uczciwe)
-  mocne: Object.freeze({ jasne: 0.7, ciemne: 0.92, wylanianie: 1.6 })
+  mocne: Object.freeze({ jasne: 0.7, ciemne: 0.92, wylanianie: 0.5 })
 });
 
 /** Nastawy smug (liczby dobrane na zrzutach — `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`). */
@@ -244,9 +254,9 @@ export const SMUGI_TUNE = Object.freeze({
   // PROMIENIE WYŁANIANIA (`promienWylaniaCpu`): siła kierunku e^(−odl. pierwszej pustki od brzegu tarczy / `wylStart`)
   // — źródło tuż za krawędzią zasłony = mocny promień, głęboko = słaby; po promieniu e^(−s / `wylZanik`) i do zera
   // w [`wylKoniecOd`, `wylKoniecDo`] [pół wysokości kadru]
-  wylStart: 0.05,
-  wylZanik: 0.32,
-  wylKoniecOd: 0.45, wylKoniecDo: 0.85
+  wylStart: 0.02,
+  wylZanik: 0.22,
+  wylKoniecOd: 0.35, wylKoniecDo: 0.7
 });
 
 /**

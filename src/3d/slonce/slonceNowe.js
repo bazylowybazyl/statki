@@ -57,12 +57,15 @@ export class SlonceNowe {
     this.korona = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), materialKoronySlonca());
     this.korona.name = 'SlonceNoweKorona';
     this.korona.renderOrder = 5;
-    // tło za Słońcem: alfa „pusto” za płaszczyzną środka w zasięgu poświaty smug (materialTlaZaSloncem)
+    // tło za Słońcem: alfa „pusto” za płaszczyzną środka w zasięgu poświaty smug (materialTlaZaSloncem). Pass PLANET
+    // (warstwa planet, nie ring-planet): po nieprzezroczystych ciałach tego passa, PIERWSZY wśród przezroczystych
+    // (`renderOrder` −1000) — pierścień Saturna, atmosfery i poświaty limbu rysują się po nim i zostają zasłoną
     this.tloZa = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), materialTlaZaSloncem());
     this.tloZa.name = 'SlonceNoweTloZa';
-    this.tloZa.renderOrder = 6;
+    this.tloZa.renderOrder = -1000;
     this.group.add(this.tarcza, this.korona, this.tloZa);
     if (typeof warstwa === 'function') warstwa(this.group);
+    Core3D.enablePlanet3D?.(this.tloZa);
     this.group.visible = false;
     Core3D.scene.add(this.group);
     this.wyglad = { promienRys: 0, energia: 1, jasnosc: 0, barwa: [1, 1, 1], px: 0, duza: 0 };
@@ -75,8 +78,9 @@ export class SlonceNowe {
       _rozgrzewka = true;
       // kamera perspektywy (gra rysuje ścieżką free3d), warstwa ring-planet — jak atmosfery planet; nowe i dawne Słońce
       // wszystkich żywych egzemplarzy (siatki ukryte kompiluje rozgrzewka z odsłonięciem na czas wywołania)
-      const siatki = () => (_zywe.size ? [..._zywe].flatMap((s) => [s.tarcza, s.korona, s.tloZa, ...s.dawne]) : null);
+      const siatki = () => (_zywe.size ? [..._zywe].flatMap((s) => [s.tarcza, s.korona, ...s.dawne]) : null);
       Core3D.warmup.add({ name: 'Słońce nowe i dawne (jeden świat)', objects: siatki, layer: 6, ortho: false, phase: 'loading' });
+      Core3D.warmup.add({ name: 'Słońce nowe: tło za Słońcem (pass planet)', objects: () => (_zywe.size ? [..._zywe].map((s) => s.tloZa) : null), layer: 3, ortho: false, phase: 'loading' });
     }
   }
 

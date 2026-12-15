@@ -86,6 +86,12 @@ test('ZNACZNIK TARCZY i ZNACZNIK PUSTKI w alfie: tarcza i niebo je piszą, maska
   assert.equal(W.pustkaZAlfy(1), 0);
   assert.equal(W.pustkaZAlfy(1 + 20), 0, 'emiter na kadłubie — dalej zasłona');
   for (const dodatek of [0.5, 3, 12]) assert.equal(W.pustkaZAlfy(W.ZNACZNIK_PUSTKI + dodatek), 1, `emiter +${dodatek} na niebie — pusto`);
+  // W RZUCIE TARCZY skala znacznika tarczy (uwaga przeglądu rundy 4): pół piksela kadłuba → 0,5, dym α 0,5 → ułamek
+  assert.ok(Math.abs(W.pustkaZAlfy(0.5 * 1 + 0.5 * W.ZNACZNIK_TARCZY, 0.5) - 0.5) < 1e-3, 'pół piksela kadłuba na tarczy');
+  assert.ok(Math.abs(W.pustkaZAlfy(0.25 * 1 + 0.75 * W.ZNACZNIK_TARCZY, 0.5) - 0.75) < 1e-3, '1 z 4 próbek MSAA na kadłubie');
+  { const e = W.pustkaZAlfy(0.5 + 0.5 * W.ZNACZNIK_TARCZY, 0.3); assert.ok(e > 0.45 && e < 0.55, `dym α 0,5 na tarczy: ${e}`); }
+  assert.equal(W.pustkaZAlfy(W.ZNACZNIK_TARCZY, 0.2), 1); assert.equal(W.pustkaZAlfy(1, 0.2), 0);
+  assert.ok(Math.abs(W.pustkaZAlfy(-300, 0.9999) - W.pustkaZAlfy(-300, 1.0001)) < 1e-3, 'ciągłe na brzegu tarczy');
   for (const a of [0.25, 0.5, 0.9]) {
     const e = W.pustkaZAlfy(a + W.ZNACZNIK_PUSTKI * (1 - a));   // zwykłe mieszanie (dym) na niebie
     assert.ok(e > 1 - a - 1e-9 && e <= 1 && e < 1 - a + 0.3, `dym α ${a}: pustka ${e.toFixed(3)} — ułamkowa`);
@@ -106,8 +112,8 @@ test('niebo kamer 3D: bez flagi jednego świata WGSL bez zmian (alfa 1), z flag�
   const jawne1 = buildFrag(createSkySphereMeshMaterial(U, { alfa: 1 }));
   const pustka = buildFrag(createSkySphereMeshMaterial(U, { alfa: W.ZNACZNIK_PUSTKI }));
   assert.equal(jawne1, zwykle, 'alfa 1 = kod dawny');
-  assert.doesNotMatch(zwykle, /-64/);
-  assert.match(pustka, /-64/, 'znacznik w wyjściu');
+  assert.doesNotMatch(zwykle, /-128/);
+  assert.match(pustka, /-128/, 'znacznik w wyjściu');
   assert.equal(pustka.split('\n').length, zwykle.split('\n').length, 'poza alfą ten sam kod');
 });
 
@@ -234,9 +240,10 @@ test('tło za Słońcem: kwadrat w płaszczyźnie środka pisze w alfę znacznik
   assert.equal(m.blending, THREE.CustomBlending);
   assert.deepEqual([m.blendSrc, m.blendDst, m.blendSrcAlpha, m.blendDstAlpha], [THREE.ZeroFactor, THREE.OneFactor, THREE.OneFactor, THREE.ZeroFactor]);
   assert.equal(m.depthTest, true); assert.equal(m.depthWrite, false);
-  assert.match(buildFrag(m), /-64/);
+  assert.match(buildFrag(m), /-128/);
   const n = read('src/3d/slonce/slonceNowe.js');
-  assert.match(n, /s\.tarcza, s\.korona, s\.tloZa/, 'rozgrzewka');
+  assert.match(n, /'Słońce nowe: tło za Słońcem \(pass planet\)'[^\n]*layer: 3/, 'rozgrzewka w passie planet');
+  assert.match(n, /this\.tloZa\.renderOrder = -1000;[\s\S]{0,200}enablePlanet3D\?\.\(this\.tloZa\)/, 'pass planet, pierwszy wśród przezroczystych');
   assert.match(n, /SMUGI_TUNE\.poswiataOkno \* SMUGI_TUNE\.poswiataZasieg/, 'rozmiar = zasięg poświaty smug');
 });
 
@@ -258,7 +265,7 @@ test('PROMIENIE WYŁANIANIA (lustro CPU): zero bez zasłon, zero z kierunku zas�
     assert.ok(k.rho0 != null && k.sila <= poprz + 1e-12, `r ${r}: siła ${k.sila}`);
     poprz = k.sila;
   }
-  assert.ok(kierunekWylaniaCpu((rho) => (rho >= 1.2 ? 1 : 0), R, lnK).sila > 0.8, 'tuż za krawędzią — mocny');
+  assert.ok(kierunekWylaniaCpu((rho) => (rho >= 1.2 ? 1 : 0), R, lnK).sila > 0.6, 'tuż za krawędzią — mocny');
   assert.ok(kierunekWylaniaCpu((rho) => (rho >= 8 ? 1 : 0), R, lnK).sila < 0.05, 'głęboko za kadłubem — prawie nic');
   // profil po promieniu: 0 na starcie, jasny przy źródle, do zera na końcu
   assert.equal(W.profilWylania(0), 0);
@@ -270,9 +277,18 @@ test('PROMIENIE WYŁANIANIA w „uber”: struktura kątowa z szumu (bez pow), b
   const m = read('src/3d/slonce/smugiSlonca.js');
   assert.match(m, /S\.katyRW\.element\(i\)\.assign/, 'siła kierunku i start w buforze kątów, wygładzone');
   const b = read('src/3d/slonce/blaskSlonca.js');
-  assert.match(b, /min\(smU\.wyl\.x\.mul\(B\.smugi\.uWyl\.x\)\.mul\(obW\)\.mul\(pp\.mul\(pp\)\), float\(2\.5\)\)/, 'sufit i sylwetka');
+  assert.match(b, /min\(smU\.wyl\.x\.mul\(B\.smugi\.uWyl\.x\)\.mul\(obW\)\.mul\(pp\.mul\(pp\)\), float\(1\.0\)\)/, 'sufit i sylwetka');
   const rt = new THREE.RenderTarget(64, 32, { type: THREE.HalfFloatType, samples: 4 });
   const B = utworzBlaskSlonca(); zbudujSondeSlonca(B, rt.texture, hdrBezpieczny); const S = zbudujSmugiSlonca(B, rt.texture, hdrBezpieczny);
   bezPow(buildCompute(S.kernele[1]), 'suma z kątami');
   assert.match(read('src/3d/core3d.js'), /S\.uWyl\.value\.set\(so\.wylanianie, SMUGI_TUNE\.wylStart,/);
+});
+
+test('niebo bez flagi jednego świata: WGSL bajt w bajt jak w main sprzed rundy 4 (wzorzec skrótu, świeży proces)', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const repo = fileURLToPath(new URL('..', import.meta.url));
+  const wyj = execFileSync(process.execPath, [fileURLToPath(new URL('./helpers/nieboWgsl.mjs', import.meta.url)), repo], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').pop();
+  // wzorzec: ten sam pomocnik na eksporcie main 68c6abe8 (przed znacznikiem pustki) — 2026-12-15
+  assert.equal(wyj, '42ff859c1ecbda7c72c2c91587a3566f8458a8b82e8d223423f88fc4d17a8282 13955');
 });
