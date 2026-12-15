@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 globalThis.window = globalThis.window || {};
 const THREE = await import('three/webgpu');
 const { utworzBlaskSlonca, zbudujSondeSlonca } = await import('../src/3d/slonce/blaskSlonca.js');
-const { zbudujSmugiSlonca, SMUGI_MASKA, katTeksela, uKierunku, rhoZT, tZRho, profilNCpu, odczytNCpu, kierunekWylaniaCpu } = await import('../src/3d/slonce/smugiSlonca.js');
+const { zbudujSmugiSlonca, SMUGI_MASKA, SMUGI_ROZMYCIE, katTeksela, uKierunku, rhoZT, tZRho, profilTCpu, odczytTCpu } = await import('../src/3d/slonce/smugiSlonca.js');
 const { createSkySphereMeshMaterial, createSkySphereUniforms } = await import('../src/3d/skySphere.tsl.js');
 const W = await import('../src/3d/slonce/slonceWybory.js');
 const { createPostUniforms, createUberPost, hdrBezpieczny } = await import('../src/3d/tsl/postGry.js');
@@ -32,10 +32,8 @@ const buildCompute = (node) => { const b = renderer.backend.createNodeBuilder(no
 const bezPow = (wgsl, m) => assert.doesNotMatch(wgsl, /\bpow\s*\(/, `${m}: bez pow() (ujemna podstawa = NaN w WGSL)`);
 const body = (src, start) => { const i = src.indexOf(start); assert.ok(i >= 0, start); const j = src.indexOf('\n  },\n', i); return src.slice(i, j); };
 
-test('siła i kształt smug: poziomy przełącznika, wygaszenie za kadrem i przy tarczy zalewającej kadr; mała tarcza — dalekie snopy', () => {
-  assert.deepEqual(W.silaSmug('wylaczone', 0.1, 1), { jasne: 0, ciemne: 0, wylanianie: 0 });
-  assert.equal(W.silaSmug('subtelne', 0.1, 1).wylanianie, 0, '„subtelne” bez promieni wyłaniania (uczciwe)');
-  assert.ok(W.silaSmug('mocne', 0.1, 1).wylanianie > 0, '„mocne” — promienie wyłaniania');
+test('siła i kształt smug: jeden model, dwa poziomy siły; wygaszenie za kadrem i przy tarczy zalewającej kadr; mgiełka', () => {
+  assert.deepEqual(W.silaSmug('wylaczone', 0.1, 1), { jasne: 0, ciemne: 0 });
   const sub = W.silaSmug('subtelne', 0.1, 1), moc = W.silaSmug('mocne', 0.1, 1);
   assert.ok(moc.jasne > sub.jasne && moc.ciemne > sub.ciemne && sub.jasne > 0, 'mocne > subtelne > 0');
   assert.ok(moc.ciemne <= 1);
@@ -44,10 +42,16 @@ test('siła i kształt smug: poziomy przełącznika, wygaszenie za kadrem i przy
   assert.equal(W.silaSmug('mocne', 2, 1).jasne, 0);
   assert.equal(W.silaSmug('mocne', 0.1, 0).ciemne, 0, 'za kadrem — jak blask');
   assert.ok(Math.abs(W.silaSmug('mocne', 0.1, 0.5).jasne - moc.jasne * 0.5) < 1e-12, 'liniowo w wygaszeniu');
-  const mala = W.ksztaltSmug(0.04), duza = W.ksztaltSmug(0.44);
-  assert.ok(mala.jasne >= 0.5 && mala.jasne <= 0.8 && mala.jasne > duza.jasne, 'mała tarcza: snopy e-krotnie ~0,6–0,7 pół wysokości kadru (nie „latarnia”)');
-  assert.ok(duza.kliny < 0.8, 'duża tarcza: kontrast klinów gaśnie w poświacie');
-  assert.ok(mala.wylanianie > 0);
+  assert.ok(W.ksztaltSmug(0.44).kliny < 0.8 && W.ksztaltSmug(0.04).kliny > 0, 'kontrast klinów');
+  // mgiełka: 1 na brzegu, monotonicznie w dół, ogon do ~0,6–1,2 pół wysokości, zero na końcu zasięgu (bez skoku)
+  assert.ok(Math.abs(W.mgielka(0) - 1) < 1e-12);
+  let q = 2; for (let r = 0; r <= 2.2; r += 0.01) { const m = W.mgielka(r); assert.ok(m <= q + 1e-12); q = m; }
+  assert.ok(W.mgielka(0.6) > 0.1 && W.mgielka(1.2) > 0.02 && W.mgielka(1.2) < 0.1, 'ogon wykładniczy');
+  assert.equal(W.mgielka(W.SMUGI_TUNE.mgielkaKoniec), 0);
+  assert.ok(Math.abs(W.mgielka(1.499) - W.mgielka(1.501)) < 1e-3, 'bez kolistego cięcia');
+  // obecność: 0 dokładnie bez zasłon, gładka i rosnąca (bez progu)
+  assert.equal(W.obecnoscMgielki(0), 0);
+  let o = 0; for (let z = 0.001; z <= 1; z += 0.001) { const v = W.obecnoscMgielki(z); assert.ok(v > o && v - o < 0.03); o = v; }
 });
 
 test('kernele smug: maska biegunowa (scena w pełnej rozdzielczości, siatka NaN / Inf), suma narastająca, stan — WGSL bez pow()', () => {
@@ -60,9 +64,10 @@ test('kernele smug: maska biegunowa (scena w pełnej rozdzielczości, siatka NaN
   const [maska, suma, stan] = S.kernele.map(buildCompute);
   assert.match(maska, /fn hdrBezpieczny/);
   assert.equal((maska.match(/textureSampleLevel\(/g) || []).length, 4, 'cztery odczyty alfy sceny na teksel maski (wzdłuż promienia)');
-  assert.match(maska, /exp\(/, 'oś promienia: log poza tarczą, waga poświaty');
+  assert.match(maska, /exp\(/, 'oś promienia: log poza tarczą');
   for (const [n, w] of [['maska', maska], ['suma', suma], ['stan', stan]]) bezPow(w, n);
-  assert.match(suma, /for \(/, 'suma po promieniu w pętli');
+  assert.match(suma, /for \(/, 'przepuszczalność po promieniu w pętli');
+  assert.equal((suma.match(/textureSampleLevel\(/g) || []).length, 1 + 2 * SMUGI_ROZMYCIE.srodkowy[1] + 2 * SMUGI_ROZMYCIE.szeroki[1], 'kąt i sąsiedzi półcienia');
   assert.match(suma, /textureStore\(/);
   assert.match(stan, /slonceSmugiStan/);
   // rozmiar stały, liczba wątków: maska — teksele, suma — kąty, stan — 1
@@ -117,21 +122,15 @@ test('niebo kamer 3D: bez flagi jednego świata WGSL bez zmian (alfa 1), z flag�
   assert.equal(pustka.split('\n').length, zwykle.split('\n').length, 'poza alfą ten sam kod');
 });
 
-test('oś promienia maski: liniowo w tarczy, log do końca poświaty; t ↔ ρ odwracalne, ciągłe na brzegu tarczy', () => {
-  const lnK = Math.log(W.poswiataSmug(0.025).rhoKoniec);
-  assert.ok(W.poswiataSmug(0.025).rhoKoniec > 20, 'mała tarcza (×10): poświata sięga dziesiątek promieni');
-  assert.ok(W.poswiataSmug(1).rhoKoniec >= 1.6);
+test('oś promienia maski: liniowo w tarczy, log do końca mgiełki; t ↔ ρ odwracalne, ciągłe na brzegu tarczy', () => {
+  const lnK = Math.log(W.zasiegSmug(0.025).rhoKoniec);
+  assert.ok(W.zasiegSmug(0.025).rhoKoniec > 50, 'mała tarcza (×10): mgiełka sięga dziesiątek promieni');
+  assert.ok(W.zasiegSmug(1).rhoKoniec >= 1.6);
   for (let t = 0; t <= 1; t += 1 / 97) assert.ok(Math.abs(tZRho(rhoZT(t, lnK), lnK) - t) < 1e-9);
   const T1 = SMUGI_MASKA.wTarczy / SMUGI_MASKA.promienie;
   assert.ok(Math.abs(rhoZT(T1 - 1e-9, lnK) - 1) < 1e-6 && Math.abs(rhoZT(T1 + 1e-9, lnK) - 1) < 1e-6);
   assert.ok(Math.abs(rhoZT(1, lnK) - Math.exp(lnK)) < 1e-9);
-  assert.equal(tZRho(1e6, lnK), 1, 'za końcem — ostatni teksel (N stałe)');
-  // waga: w tarczy 1, poświata maleje i kończy się zerem w oknie; całka poświaty ≈ waga (× całość tarczy)
-  assert.equal(W.wagaZrodla(0.5, 0.025), 1);
-  let calka = 0; const R = 0.025, d = 0.001;
-  for (let r = 1 + d / 2; r < 40; r += d) calka += W.wagaZrodla(r, R) * d;
-  assert.ok(calka > 0.85 * W.SMUGI_TUNE.poswiataWaga && calka < 1.01 * W.SMUGI_TUNE.poswiataWaga, `całka poświaty ${calka}`);
-  assert.equal(W.wagaZrodla(W.poswiataSmug(R).rhoKoniec + 0.01, R), 0, 'za oknem 0');
+  assert.equal(tZRho(1e6, lnK), 1, 'za końcem — ostatni teksel');
 });
 
 test('„uber” z blaskiem i smugami: odczyt tekstury smug w gałęzi, bez pow(); bez flagi (blask null) — bez blasku i smug', () => {
@@ -177,29 +176,28 @@ test('Core3D: smugi tylko przy blasku (jeden świat), kernele w passie compute b
   assert.match(body(core, '  _registerPostWarmups() {'), /'Core3D: smugi Słońca \(compute\)'/);
 });
 
-test('lustro CPU: bez zasłon N = 1 DOKŁADNIE po całym promieniu (tarcza i poświata); zasłona daje klin tylko NA ZEWNĄTRZ', () => {
+test('lustro CPU: bez zasłon T = 1 DOKŁADNIE; zasłona zostawia cień DO KOŃCA promienia (bez wychodzenia światła za okrętem)', () => {
   for (const R of [0.0125, 0.025, 0.1, 0.4]) {
-    const lnK = Math.log(W.poswiataSmug(R).rhoKoniec);
-    const pusto = profilNCpu(() => 1, R, lnK);
-    for (const n of pusto) assert.equal(n, 1, `R ${R}: N bez zasłon`);
-    for (let rho = 0; rho <= 200; rho += 0.37) assert.equal(odczytNCpu(pusto, rho, lnK), 1);
+    const lnK = Math.log(W.zasiegSmug(R).rhoKoniec);
+    const { T, D } = profilTCpu(() => 1, lnK);
+    assert.equal(D, 1);
+    for (const t of T) assert.equal(t, 1, `R ${R}: T bez zasłon`);
+    for (let rho = 0; rho <= 200; rho += 0.37) assert.equal(odczytTCpu(T, rho, lnK), 1);
   }
-  const R = 0.025, lnK = Math.log(W.poswiataSmug(R).rhoKoniec);
-  // maszt w poświacie (ρ 3–3,6): przed nim N = 1, za nim N < 1 i stałe do końca (klin na zewnątrz)
-  const maszt = profilNCpu((r) => (r > 3 && r < 3.6 ? 0 : 1), R, lnK);
-  assert.equal(odczytNCpu(maszt, 2.5, lnK), 1, 'między tarczą a masztem — bez zmian');
-  const za = odczytNCpu(maszt, 8, lnK), daleko = odczytNCpu(maszt, 300, lnK);
-  assert.ok(za < 0.995 && za > 0.5, `za masztem klin (N ${za.toFixed(3)}), tarcza dalej widoczna — nie czerń`);
-  assert.ok(Math.abs(daleko - odczytNCpu(maszt, Math.exp(lnK) * 1.01, lnK)) < 1e-9, 'za końcem poświaty stałe');
-  // kadłub zasłania tarczę od ρ 0,2 i całą poświatę za nią: N małe
-  const kadlub = profilNCpu((r) => (r > 0.2 ? 0 : 1), R, lnK);
-  assert.ok(odczytNCpu(kadlub, 5, lnK) < 0.15, 'kadłub: ciemny klin');
-  // tarcza zasłonięta cała, poświata widać od ρ 2: N rośnie od zera na zewnątrz (poświata zagląda zza sylwetki)
-  const zaKadlubem = profilNCpu((r) => (r < 2 ? 0 : 1), R, lnK);
-  assert.ok(odczytNCpu(zaKadlubem, 1.5, lnK) < 1e-9);
-  assert.ok(odczytNCpu(zaKadlubem, 6, lnK) > odczytNCpu(zaKadlubem, 3, lnK) && odczytNCpu(zaKadlubem, 6, lnK) > 0.05);
-  // daleki mały okręt (ρ 20–20,5 — prawie koniec poświaty): N praktycznie 1
-  assert.ok(odczytNCpu(profilNCpu((r) => (r > 20 && r < 20.5 ? 0 : 1), R, lnK), 40, lnK) > 0.995, 'daleko od Słońca — bez pasów');
+  const R = 0.025, lnK = Math.log(W.zasiegSmug(R).rhoKoniec);
+  // maszt w poświacie (ρ 3–3,6): przed nim T = 1, za nim 0 do końca (cień bryły, nie „klin, który się rozjaśnia”)
+  const maszt = profilTCpu((r) => (r > 3 && r < 3.6 ? 0 : 1), lnK).T;
+  assert.equal(odczytTCpu(maszt, 2.5, lnK), 1, 'między tarczą a masztem — bez zmian');
+  for (const r of [5, 20, 60]) assert.ok(odczytTCpu(maszt, r, lnK) < 1e-6, `za masztem cień (ρ ${r})`);
+  // maszt cieńszy niż teksel (częściowa pustka) — cień częściowy
+  const cienki = profilTCpu((r) => (r > 3 && r < 3.04 ? 0 : 1), lnK).T;
+  const c = odczytTCpu(cienki, 10, lnK);
+  assert.ok(c > 0.2 && c < 0.95, `cienki maszt: ${c}`);
+  // kadłub zasłania połowę tarczy wzdłuż kąta (ρ > 0,5) — źródło w połowie, a za brzegiem wszystko pod kadłubem w cieniu
+  const pol = profilTCpu((r) => (r > 0.5 && r < 4 ? 0 : 1), lnK);
+  assert.ok(Math.abs(pol.D - 0.5) < 0.05); assert.ok(odczytTCpu(pol.T, 8, lnK) < 1e-6);
+  // tarcza widoczna, zasłona dalej nie — pełne światło
+  assert.equal(odczytTCpu(profilTCpu(() => 1, lnK).T, 30, lnK), 1);
 });
 
 test('lustro CPU: kąt teksela maski ↔ u w „uber” (y w górę, szew ±π)', () => {
@@ -221,15 +219,14 @@ test('smugi nie zależą od bramki sondy; stan po przerwie bez wygładzania i be
   const b = read('src/3d/slonce/blaskSlonca.js');
   const fn = b.slice(b.indexOf('export function zastosujBlaskSlonca'));
   const bramka = fn.indexOf('If(vis.greaterThan(0.002)');
-  assert.ok(fn.indexOf('smugiWUber(B, p, uvTex)') < bramka, 'N liczone przed bramką sondy');
-  const snop = fn.indexOf('const snop =');
-  // snop poza blokiem bramki: blok bramki zamyka się przed nim (licznik nawiasów od bramki)
+  assert.ok(fn.indexOf('smugiWUber(B, p, uvTex)') < bramka, 'T liczone przed bramką sondy');
+  const mg = fn.indexOf('const mg = mgielkaTSL(');
   let g = 0, koniec = -1;
   for (let i = fn.indexOf('{', bramka); i < fn.length; i++) { if (fn[i] === '{') g++; else if (fn[i] === '}') { g--; if (g === 0) { koniec = i; break; } } }
-  assert.ok(koniec > 0 && snop > koniec, 'jasne snopy poza gałęzią sondy (vis ≈ 0 przy wyłanianiu z sierpa)');
+  assert.ok(koniec > 0 && mg > koniec, 'mgiełka poza gałęzią sondy (tarcza schowana — mgiełka gaśnie z przepuszczalnością, nie z sondą)');
   const m = read('src/3d/slonce/smugiSlonca.js');
   assert.match(m, /select\(uPar\.z\.lessThan\(0\.5\), clamp\(B\.uSondaRad\.w, 0\.0, 1\.0\), float\(1\.0\)\)/, 'po przerwie k = 1');
-  assert.match(m, /mix\(select\(okX, prev\.x, zCala\), zCala, select\(okX, k, float\(1\.0\)\)\)/, 'NaN w stanie nie przeżywa');
+  assert.match(m, /mix\(select\(okX, prev\.x, zMg\), zMg, select\(okX, k, float\(1\.0\)\)\)/, 'NaN w stanie nie przeżywa');
   assert.match(m, /atan\(d\.y, d\.x\.add\(1e-12\)\)/);
   assert.match(read('src/3d/core3d.js'), /S\.uPar\.value\.set\(th, aspekt, this\._smugiPoprz \? 0 : 1,/);
 });
@@ -244,45 +241,17 @@ test('tło za Słońcem: kwadrat w płaszczyźnie środka pisze w alfę znacznik
   const n = read('src/3d/slonce/slonceNowe.js');
   assert.match(n, /for \(const warstwaTla of \[3, 5, 6\]\)/, 'rozgrzewka w passach ciał');
   assert.match(n, /this\.tloZa\.renderOrder = -1000;[\s\S]{0,200}enablePlanet3D\?\.\(this\.tloZa\);\s*this\.tloZa\.layers\.enable\(5\);\s*this\.tloZa\.layers\.enable\(6\);/, 'passy ciał, pierwszy wśród przezroczystych');
-  assert.match(n, /SMUGI_TUNE\.poswiataOkno \* SMUGI_TUNE\.poswiataZasieg/, 'rozmiar = zasięg poświaty smug');
+  assert.match(n, /SMUGI_TUNE\.mgielkaKoniec \* tgPol/, 'rozmiar = zasięg mgiełki smug');
 });
 
-test('PROMIENIE WYŁANIANIA (lustro CPU): zero bez zasłon, zero z kierunku zasłoniętego, siła maleje z głębokością pierwszej pustki', () => {
-  const R = 0.025, lnK = Math.log(W.poswiataSmug(R).rhoKoniec);
-  // bez zasłon: obecność 0 (zasłonięta część źródła 0) — wynik 0 niezależnie od siły kierunku
-  assert.equal(W.obecnoscWylania(0), 0);
-  assert.equal(W.obecnoscWylania(1), 0, 'nic nie widać — zero');
-  assert.ok(W.obecnoscWylania(0.4) > W.obecnoscWylania(0.05) && W.obecnoscWylania(0.4) > 1, 'najmocniej przy częściowej zasłonie');
-  // kierunek z widoczną tarczą — pełna siła, start od środka
-  const czysty = kierunekWylaniaCpu(() => 1, R, lnK);
-  assert.equal(czysty.rho0, 0); assert.equal(czysty.sila, 1);
-  // kierunek zasłonięty w całym zasięgu poświaty — zero
-  assert.equal(kierunekWylaniaCpu(() => 0, R, lnK).sila, 0);
-  // pustka od ρ = r: monotonicznie słabiej im głębiej (tuż za brzegiem tarczy mocno)
-  let poprz = 2;
-  for (const r of [0.5, 1.0, 1.3, 2, 3, 5, 8]) {
-    const k = kierunekWylaniaCpu((rho) => (rho >= r ? 1 : 0), R, lnK);
-    assert.ok(k.rho0 != null && k.sila <= poprz + 1e-12, `r ${r}: siła ${k.sila}`);
-    poprz = k.sila;
-  }
-  assert.ok(kierunekWylaniaCpu((rho) => (rho >= 1.2 ? 1 : 0), R, lnK).sila > 0.6, 'tuż za krawędzią — mocny');
-  assert.ok(kierunekWylaniaCpu((rho) => (rho >= 8 ? 1 : 0), R, lnK).sila < 0.05, 'głęboko za kadłubem — prawie nic');
-  // profil po promieniu: 0 na starcie, jasny przy źródle, do zera na końcu
-  assert.equal(W.profilWylania(0), 0);
-  assert.ok(W.profilWylania(0.02) > W.profilWylania(0.3) && W.profilWylania(0.3) > 0);
-  assert.equal(W.profilWylania(0.9), 0);
-});
-
-test('PROMIENIE WYŁANIANIA w „uber”: struktura kątowa z szumu (bez pow), bufor kątów w kernelu sumy, sufit jasności, pustka²', () => {
-  const m = read('src/3d/slonce/smugiSlonca.js');
-  assert.match(m, /S\.katyRW\.element\(i\)\.assign/, 'siła kierunku i start w buforze kątów, wygładzone');
+test('MGIEŁKA w „uber”: × przepuszczalność, × pustka² piksela, nie w tarczy, obecność gładka, bramka zasłony i zasięgu, sufit; bez promieni wyłaniania', () => {
   const b = read('src/3d/slonce/blaskSlonca.js');
-  assert.match(b, /min\(smU\.wyl\.x\.mul\(B\.smugi\.uWyl\.x\)\.mul\(obW\)\.mul\(smU\.wyl\.z\.mul\(smU\.wyl\.z\)\), float\(1\.0\)\)/, 'sufit i sylwetka (surowa pustka piksela)');
-  const rt = new THREE.RenderTarget(64, 32, { type: THREE.HalfFloatType, samples: 4 });
-  const B = utworzBlaskSlonca(); zbudujSondeSlonca(B, rt.texture, hdrBezpieczny); const S = zbudujSmugiSlonca(B, rt.texture, hdrBezpieczny);
-  bezPow(buildCompute(S.kernele[1]), 'suma z kątami');
-  assert.match(read('src/3d/core3d.js'), /S\.uWyl\.value\.set\(so\.wylanianie, SMUGI_TUNE\.wylStart,/);
-  assert.match(read('src/3d/core3d.js'), /fazyStruktury\(this\.frameNowMs\(\) \/ 1000/, 'fazy z CPU modulo okres');
+  assert.match(b, /If\(zas\.greaterThan\(0\.0\)\.and\(sm\.z\.lessThan\(SMUGI_TUNE\.mgielkaKoniec\)\)/, 'bramka: zasłona i zasięg');
+  assert.match(b, /float\(1\.0\)\.sub\(exp\(zas\.negate\(\)\.div\(SMUGI_TUNE\.obecnoscSkala\)\)\)/, 'obecność bez progu');
+  assert.match(b, /mgielkaTSL\(sm\.z\)\.mul\(sm\.w\)\.mul\(pp\.mul\(pp\)\)/, 'przepuszczalność i sylwetka');
+  assert.match(b, /float\(1\.5\)\)/, 'sufit');
+  const m = read('src/3d/slonce/smugiSlonca.js') + b + read('src/3d/core3d.js') + read('src/3d/slonce/slonceWybory.js');
+  for (const z of ['uWyl', 'uFazy', 'strukturaKata', 'fazyStruktury', 'slonceSmugiKaty', 'wylanianie', 'kierunekWylania']) assert.ok(!m.includes(z), `bez śladu promieni wyłaniania: ${z}`);
 });
 
 test('niebo bez flagi jednego świata: WGSL bajt w bajt jak w main sprzed rundy 4 (wzorzec skrótu, świeży proces)', async () => {
@@ -297,36 +266,18 @@ test('niebo bez flagi jednego świata: WGSL bajt w bajt jak w main sprzed rundy 
   assert.equal(wyj, '42ff859c1ecbda7c72c2c91587a3566f8458a8b82e8d223423f88fc4d17a8282 13955');
 });
 
-test('CZYSTY WIDOK PRZY MAŁEJ TARCZY (przegląd rundy 5): brzeg tarczy zmieszany z niebem w skali nieba — N = 1 dokładnie dla 1,7 / 3 / 6 / 18 px', () => {
+test('CZYSTY WIDOK PRZY MAŁEJ TARCZY (przegląd rundy 5): brzeg tarczy zmieszany z niebem w skali nieba — T = 1 dokładnie dla 1,7 / 3 / 6 / 18 px', () => {
   const T = W.ZNACZNIK_TARCZY, P = W.ZNACZNIK_PUSTKI;
   for (const rPx of [1.7, 3, 6, 18]) {
     const R = rPx * 2 / 900;          // pół wysokości kadru przy 900 px
-    const lnK = Math.log(W.poswiataSmug(R).rhoKoniec);
+    const lnK = Math.log(W.zasiegSmug(R).rhoKoniec);
     // alfa jak po MSAA i filtrze: tarcza do 1 px przed brzegiem, potem liniowo do nieba 1 px za brzegiem
     const alfa = (rho) => { const dpx = (rho - 1) * rPx; const f = Math.min(1, Math.max(0, (dpx + 1) / 2)); return T * (1 - f) + P * f; };
     const pustka = (rho) => W.pustkaZAlfy(alfa(rho), rho, rPx);
     for (let rho = 0; rho <= 3; rho += 0.01) assert.equal(pustka(rho), 1, `${rPx} px, ρ ${rho.toFixed(2)}`);
-    const prof = profilNCpu(pustka, R, lnK);
-    for (const n of prof) assert.equal(n, 1, `${rPx} px: N bez zasłon`);
+    const prof = profilTCpu(pustka, lnK).T;
+    for (const n of prof) assert.equal(n, 1, `${rPx} px: T bez zasłon`);
   }
   // w głębi dużej tarczy dalej skala tarczy (przegląd rundy 4): pół piksela kadłuba → 0,5
   assert.ok(Math.abs(W.pustkaZAlfy(0.5 + 0.5 * T, 0.5, 18) - 0.5) < 1e-3);
-});
-
-test('struktura kątowa: fazy modulo okres (bez przeskoku raz na godzinę), szum okresowy bez `mod`', async () => {
-  const { fazyStruktury, STRUKTURA_KATA } = await import('../src/3d/slonce/smugiSlonca.js');
-  for (const t of [0, 10, 3599.9, 3600, 3600.1, 86400, 1e7]) {
-    const f = fazyStruktury(t);
-    f.forEach((x, k) => {
-      assert.ok(x >= 0 && x < STRUKTURA_KATA.okresy[k], `t ${t}, faza ${k}: ${x}`);
-      const oczek = ((t * STRUKTURA_KATA.dryf[k]) % STRUKTURA_KATA.okresy[k] + STRUKTURA_KATA.okresy[k]) % STRUKTURA_KATA.okresy[k];
-      assert.ok(Math.abs(x - oczek) < 1e-6);
-    });
-  }
-  // ciągłość: dwie chwile o 1/240 s — fazy różnią się o dryf · dt (bez skoku), także przy dawnym zawinięciu 3600 s
-  const a = fazyStruktury(3600 - 1 / 480), b = fazyStruktury(3600 + 1 / 480);
-  a.forEach((x, k) => assert.ok(Math.abs(b[k] - x - STRUKTURA_KATA.dryf[k] / 240) < 1e-6 || Math.abs(Math.abs(b[k] - x) - STRUKTURA_KATA.okresy[k]) < 1e-3));
-  const m = read('src/3d/slonce/smugiSlonca.js');
-  assert.match(m, /k\.sub\(floor\(k\.add\(0\.5\)\.div\(F\)\)\.mul\(F\)\)/);
-  assert.doesNotMatch(m.slice(m.indexOf('function szumOkresowy'), m.indexOf('export function strukturaKata')), /mod\(c/);
 });

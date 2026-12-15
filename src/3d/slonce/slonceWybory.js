@@ -234,71 +234,55 @@ export function rzutTarczy(px, py, pz, kat, th, aspekt, out = { x: 0, y: 0, R: 0
 }
 
 /**
- * SMUGI SŁOŃCA („god rays”, `smugiSlonca.js`): siła jasnych snopów i ciemnych klinów na poziom przełącznika.
- * `jasne` — [HDR] snop przy brzegu tarczy (× barwa Słońca), `ciemne` — 0–1, ile poświaty blasku gasi zasłonięty promień.
+ * SMUGI SŁOŃCA („god rays”, `smugiSlonca.js`, runda 6 — cień bryły w przestrzeni ekranu): na poziom przełącznika
+ * `jasne` — [HDR] jasność MGIEŁKI przy brzegu tarczy (× barwa Słońca; ośrodek, w którym smugi widać), `ciemne` — 0–1,
+ * ile poświaty blasku gasi zasłonięty promień. Jeden model, dwa poziomy siły.
  */
 export const POZIOMY_SMUG = Object.freeze({
-  wylaczone: Object.freeze({ jasne: 0, ciemne: 0, wylanianie: 0 }),
-  subtelne: Object.freeze({ jasne: 0.3, ciemne: 0.65, wylanianie: 0 }),
-  // `wylanianie` — [HDR] PROMIENIE WYŁANIANIA (wachlarz smug z widocznej części źródła przy częściowej zasłonie, runda 5;
-  // decyzja sesji prowadzącej 2026-12-15: tylko „mocne”, „subtelne” zostaje uczciwe)
-  mocne: Object.freeze({ jasne: 0.7, ciemne: 0.92, wylanianie: 0.5 })
+  wylaczone: Object.freeze({ jasne: 0, ciemne: 0 }),
+  subtelne: Object.freeze({ jasne: 0.18, ciemne: 0.65 }),
+  mocne: Object.freeze({ jasne: 0.45, ciemne: 0.92 })
 });
 
 /** Nastawy smug (liczby dobrane na zrzutach — `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`). */
 export const SMUGI_TUNE = Object.freeze({
   rozmiarOd: 0.55, rozmiarDo: 1.3,   // [pół wysokości kadru] promień rzutu tarczy, przy którym smugi gasną (tarcza zalewa kadr)
   mala: 0.04, duza: 0.4,             // [pół wysokości kadru] promień rzutu „małej” (×10 z Ziemi) i „dużej” (×1) tarczy
-  jasneMala: 0.65, jasneDuza: 0.4,   // zasięg jasnych snopów od brzegu tarczy (e-krotny zanik, pół wysokości kadru)
-  klinyMala: 0.4, klinyDuza: 0.55,   // zasięg kontrastu ciemnych klinów (gasną w poświacie, nie na gwiazdach)
-  wylanianie: 1.0,                   // wzmocnienie snopów przy częściowym zasłonięciu (× 4z(1 − z), z — zasłonięta część)
-  // ŹRÓDŁO SMUG = tarcza + poświata wokół niej (maska biegunowa poza tarczę): waga poświaty na jednostkę promienia
-  // e^(−odl. od brzegu / zasięg), z oknem do zera na `poswiataOkno` zasięgów; `poswiataWaga` — cała poświata wobec
-  // całego promienia tarczy (1 = tyle samo)
-  poswiataZasieg: 0.12,              // [pół wysokości kadru]
-  poswiataWaga: 1.0,
-  poswiataOkno: 5,
-  // PROMIENIE WYŁANIANIA (`promienWylaniaCpu`): siła kierunku e^(−odl. pierwszej pustki od brzegu tarczy / `wylStart`)
-  // — źródło tuż za krawędzią zasłony = mocny promień, głęboko = słaby; po promieniu e^(−s / `wylZanik`) i do zera
-  // w [`wylKoniecOd`, `wylKoniecDo`] [pół wysokości kadru]
-  wylStart: 0.02,
-  wylZanik: 0.22,
-  wylKoniecOd: 0.35, wylKoniecDo: 0.7
+  klinyMala: 0.4, klinyDuza: 0.55,   // zasięg kontrastu ciemnych klinów w poświacie blasku (e-krotnie, pół wysokości kadru)
+  // MGIEŁKA (`mgielka`): ogon e^(−re / `mgielkaZasieg`) + jaśniejszy rdzeń przy tarczy e^(−re / `mgielkaRdzen`) (udział
+  // `mgielkaRdzenUdzial`), domknięta do zera w [`mgielkaKoniecOd`, `mgielkaKoniec`] — tam ogon ma ~1% (bez kolistego cięcia);
+  // `mgielkaKoniec` to też zasięg maski biegunowej i kwadratu tła za Słońcem
+  mgielkaZasieg: 0.35, mgielkaRdzen: 0.07, mgielkaRdzenUdzial: 0.35,
+  mgielkaKoniecOd: 1.5, mgielkaKoniec: 2.0,
+  // OBECNOŚĆ: 1 − e^(−z / `obecnoscSkala`), z — część mgiełki (ważona jej jasnością i polem) zasłonięta bryłami
+  obecnoscSkala: 0.05
 });
 
-/**
- * Poświata źródła smug dla promienia rzutu tarczy `R` [pół wysokości kadru] — czyste. Zwraca out { zasieg [pół wys.],
- * waga, rhoKoniec — koniec maski biegunowej w promieniach tarczy (dalej poświata ma wagę 0, N stałe) }.
- */
-export function poswiataSmug(R, out = { zasieg: 0, waga: 0, rhoKoniec: 0 }) {
-  const T = SMUGI_TUNE;
+/** Zasięg maski smug dla promienia rzutu tarczy `R` [pół wysokości kadru] — czyste: { rhoKoniec [promienie tarczy] }. */
+export function zasiegSmug(R, out = { rhoKoniec: 0 }) {
   const r = Math.max(Number(R) || 0, 1e-5);
-  out.zasieg = T.poswiataZasieg;
-  out.waga = T.poswiataWaga;
-  out.rhoKoniec = Math.min(Math.max(1 + T.poswiataOkno * T.poswiataZasieg / r, 1.6), 4000);
+  out.rhoKoniec = Math.min(Math.max(1 + SMUGI_TUNE.mgielkaKoniec / r, 1.6), 4000);
   return out;
 }
 
-/**
- * Waga źródła na jednostkę promienia [promienie tarczy] w odległości ρ od środka: w tarczy 1, poza nią poświata
- * waga · (R / zasięg) · e^(−re / zasięg) · okno, re = (ρ − 1) · R [pół wysokości kadru] — całka poświaty = waga.
- * Lustro CPU wzoru kernela maski (`smugiSlonca.js`).
- */
-export function wagaZrodla(rho, R, zasieg = SMUGI_TUNE.poswiataZasieg, waga = SMUGI_TUNE.poswiataWaga) {
-  if (rho <= 1) return 1;
-  const re = (rho - 1) * R;
-  const o = SMUGI_TUNE.poswiataOkno * zasieg;
-  const okno = 1 - smooth(o * 0.6, o, re);
-  return waga * (R / zasieg) * Math.exp(-re / zasieg) * okno;
+/** Profil mgiełki (0–1, 1 na brzegu tarczy) w odległości `re` od brzegu [pół wysokości kadru] — lustro „uber”. */
+export function mgielka(re) {
+  const T = SMUGI_TUNE;
+  const r = Math.max(re, 0);
+  const p = (1 - T.mgielkaRdzenUdzial) * Math.exp(-r / T.mgielkaZasieg) + T.mgielkaRdzenUdzial * Math.exp(-r / T.mgielkaRdzen);
+  return p * (1 - smooth(T.mgielkaKoniecOd, T.mgielkaKoniec, r));
 }
 
-/** Kształt smug dla promienia rzutu tarczy `R` [pół wysokości kadru] — czysty. Zwraca out { jasne, kliny, wylanianie }. */
-export function ksztaltSmug(R, out = { jasne: 0, kliny: 0, wylanianie: 0 }) {
+/** Obecność mgiełki z zasłoniętej części `z` (0–1) — gładka, 0 dokładnie przy z = 0, bez progów. */
+export function obecnoscMgielki(z) {
+  return 1 - Math.exp(-Math.max(0, Number(z) || 0) / SMUGI_TUNE.obecnoscSkala);
+}
+
+/** Zasięg kontrastu klinów dla promienia rzutu tarczy `R` [pół wysokości kadru] — czyste. Zwraca out { kliny }. */
+export function ksztaltSmug(R, out = { kliny: 0 }) {
   const T = SMUGI_TUNE;
   const t = smooth(T.mala, T.duza, Math.max(0, Number(R) || 0));
-  out.jasne = T.jasneMala + (T.jasneDuza - T.jasneMala) * t;
   out.kliny = T.klinyMala + (T.klinyDuza - T.klinyMala) * t;
-  out.wylanianie = T.wylanianie;
   return out;
 }
 
@@ -306,36 +290,11 @@ export function ksztaltSmug(R, out = { jasne: 0, kliny: 0, wylanianie: 0 }) {
  * SIŁA SMUG — czysta: poziom przełącznika, promień rzutu tarczy `R` [pół wysokości kadru], wygaszenie za kadrem `kraw`
  * (jak blask). Duża tarcza zalewająca kadr — gaśnie płynnie. Zwraca out { jasne, ciemne }.
  */
-export function silaSmug(poziom, R, kraw = 1, out = { jasne: 0, ciemne: 0, wylanianie: 0 }) {
+export function silaSmug(poziom, R, kraw = 1, out = { jasne: 0, ciemne: 0 }) {
   const P = POZIOMY_SMUG[poziom] || POZIOMY_SMUG.wylaczone;
   const T = SMUGI_TUNE;
   const k = nasyc(Number(kraw) || 0) * (1 - smooth(T.rozmiarOd, T.rozmiarDo, Math.max(0, Number(R) || 0)));
   out.jasne = P.jasne * k;
   out.ciemne = P.ciemne * k;
-  out.wylanianie = (P.wylanianie || 0) * k;
   return out;
 }
-
-/**
- * PROMIENIE WYŁANIANIA — lustro CPU kierunku (kernel sumy, `smugiSlonca.js`): `rho0` — pierwsza pustka na promieniu
- * [promienie tarczy] (null / < 0 — w zasięgu poświaty z tego kierunku źródła nie widać), `R` — promień rzutu tarczy [pół
- * wysokości kadru]. Siła 0–1: 1, gdy tarcza widoczna wzdłuż kierunku albo pustka tuż za brzegiem, maleje z głębokością.
- */
-export function silaKierunkuWylania(rho0, R, start = SMUGI_TUNE.wylStart) {
-  if (rho0 == null || !(rho0 >= 0)) return 0;
-  return Math.exp(-Math.max(rho0 - 1, 0) * Math.max(R, 0) / Math.max(start, 1e-4));
-}
-
-/** Obecność promieni wyłaniania z zasłoniętej części źródła `z` (stan smug): 0 bez zasłon i gdy nic nie widać. */
-export function obecnoscWylania(z) {
-  const zz = nasyc(z);
-  return smooth(0.02, 0.12, zz) * (1 + 4 * zz * (1 - zz)) * smooth(0, 0.2, 1 - zz);
-}
-
-/** Profil promienia wyłaniania wzdłuż promienia: `s` — odległość od startu [pół wysokości kadru]. */
-export function profilWylania(s) {
-  const T = SMUGI_TUNE;
-  if (!(s > 0)) return 0;
-  return smooth(0, 0.008, s) * Math.exp(-s / T.wylZanik) * (1 - smooth(T.wylKoniecOd, T.wylKoniecDo, s));
-}
-

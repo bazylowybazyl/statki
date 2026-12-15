@@ -129,9 +129,9 @@ export class SlonceNowe {
     _m.lookAt(_oko, _srodek, Math.abs(_oko.z - sz) > 0.999 * d ? _gora2 : _gora);
     this.korona.quaternion.setFromRotationMatrix(_m);
     this.korona.scale.set(Rr * rhoMax, Rr * rhoMax, 1);
-    // tło za Słońcem: pół boku = tarcza + zasięg poświaty smug (okno 5 zasięgów, pół wysokości kadru) z zapasem
+    // tło za Słońcem: pół boku = tarcza + zasięg mgiełki smug (pół wysokości kadru) z zapasem
     const tgPol = Math.tan(cp.fov * Math.PI / 360);
-    const tTlo = Math.min(1.3, w.promienRys + Math.atan(1.1 * SMUGI_TUNE.poswiataOkno * SMUGI_TUNE.poswiataZasieg * tgPol));
+    const tTlo = Math.min(1.3, w.promienRys + Math.atan(1.1 * SMUGI_TUNE.mgielkaKoniec * tgPol));
     this.tloZa.quaternion.copy(this.korona.quaternion);
     const sTlo = d * Math.tan(tTlo);
     this.tloZa.scale.set(sTlo, sTlo, 1);

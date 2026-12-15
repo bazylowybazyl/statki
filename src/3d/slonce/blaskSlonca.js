@@ -24,8 +24,8 @@ import {
   Fn, If, Loop, abs, atan, clamp, cos, dot, exp, float, floor, fract, length, log, max, min, mix, select, sin, smoothstep, sqrt, step,
   storage, texture, uint, uniform, vec2, vec3, vec4
 } from 'three/tsl';
-import { smugiWUber } from './smugiSlonca.js';
-import { ZNACZNIK_TARCZY } from './slonceWybory.js';
+import { mgielkaTSL, smugiWUber } from './smugiSlonca.js';
+import { SMUGI_TUNE, ZNACZNIK_TARCZY } from './slonceWybory.js';
 
 /** Widoczna część tarczy w pikselu z alfy celu sceny (znacznik tarczy — `slonceWybory.js`). */
 const widocznoscZAlfy = (a) => clamp(float(1.0).sub(a).div(1.0 - ZNACZNIK_TARCZY), 0.0, 1.0);
@@ -264,31 +264,20 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       wTarczy.assign(B.uBlaskTarcza.mul(vis).mul(mix(smoothstep(0.0, 0.25, S0.add(W0)), float(1.0), step(1.5, B.uBlaskAB)))
         .mul(float(1.0).sub(smoothstep(R0.mul(1.2).add(0.01), R0.mul(3.0).add(0.06), r0))));
     });
-    // JASNE SNOPY smug: PROMIENIE — szczegół kątowy widoczności źródła (luki między nadbudówkami, maszty, poświata
-    // zaglądająca zza sylwetki) × widoczność piksela przy tarczy i jego własna pustka (kadłub przed snopem go nie dostaje),
-    // z dalekim zanikiem (`uKsztalt.x`) + krótka poświata odsłoniętej części (tylko przy zasłonie)
+    // MGIEŁKA (runda 6 — ośrodek, w którym smugi widać): szeroka poświata barwy Słońca od brzegu tarczy × przepuszczalność
+    // do piksela (cień bryły: za kadłubem ciemne kliny, między nadbudówkami jasne pasy — z sylwetki, nie z szumu), nie na
+    // pikselach nieprzezroczystych (pustka²), w tarczy nic (tarcza świeci sama). Obecność gładka z zasłoniętej części
+    // mgiełki (stan smug, `obecnoscMgielki`): 0 DOKŁADNIE bez zasłon w jej zasięgu (zwykły widok bez zmian), rośnie,
+    // zanim okręt dotknie tarczy; bramka — liczy się tylko przy zasłonie i w zasięgu mgiełki
     if (sm) {
-      // siła z WIDOCZNEJ części źródła (tarcza + poświata, stan smug): gaśnie do zera dopiero, gdy nic nie widać; snopów bez
-      // zasłon i tak nie ma (szczelina wymaga zasłony z obu stron), więc zwykły widok bez zmian
       const zas = sm.y;
-      const obecnosc = smoothstep(0.0, 0.2, float(1.0).sub(zas)).mul(float(1.0).add(B.smugi.uKsztalt.z.mul(zas).mul(float(1.0).sub(zas)).mul(4.0)));
-      const pp = smU.dod.y;
-      const re0 = sm.z;
-      const L = max(B.smugi.uKsztalt.x, 1e-3);
-      // sufit pojedynczego snopu (szeroka szczelina nie robi „latarni”), maska widocznością piksela przy tarczy
-      const snop = min(sm.w.mul(3.0), float(1.0)).mul(mix(sm.x.mul(sm.x), float(1.0), smoothstep(0.0, 0.12, sm.z))).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
-        .add(sm.x.mul(0.25).mul(exp(re0.negate().div(L.mul(0.15)))).mul(smoothstep(0.01, 0.08, zas))).mul(pp.mul(pp));
-      // „mocne”: snop szczeliny też z wiązki cieńszych smug (struktura kątowa), nie jeden równy snop
-      // i krótszy (dalej niesie go wachlarz promieni wyłaniania) — bez „reflektora” przez pół kadru
-      const snopS = snop.mul(mix(float(1.0), smU.wyl.y.mul(exp(re0.negate().div(0.2))), step(0.5, B.smugi.uWyl.w)));
-      sceneColor.rgb.addAssign(max(B.uBlaskKolor.xyz.mul(B.smugi.uSila.x.mul(snopS).mul(obecnosc)), vec3(0.0)));
-      // PROMIENIE WYŁANIANIA („mocne”, runda 5): wachlarz smug z widocznej części źródła przy częściowej zasłonie — start
-      // w pierwszej pustce kierunku, siła z jej głębokości za zasłoną, obecność z zasłoniętej części źródła (0 bez zasłon
-      // i gdy nic nie widać — `obecnoscWylania`), nie na pikselach zasłaniających (pustka²), z sufitem
-      const zz = clamp(zas, 0.0, 1.0);
-      const obW = smoothstep(0.02, 0.12, zz).mul(float(1.0).add(zz.mul(float(1.0).sub(zz)).mul(4.0))).mul(smoothstep(0.0, 0.2, float(1.0).sub(zz)));
-      const wylJ = min(smU.wyl.x.mul(B.smugi.uWyl.x).mul(obW).mul(smU.wyl.z.mul(smU.wyl.z)), float(1.0));
-      sceneColor.rgb.addAssign(max(B.uBlaskKolor.xyz.mul(wylJ), vec3(0.0)));
+      If(zas.greaterThan(0.0).and(sm.z.lessThan(SMUGI_TUNE.mgielkaKoniec)).and(B.smugi.uSila.x.greaterThan(0.0)), () => {
+        const ob = float(1.0).sub(exp(zas.negate().div(SMUGI_TUNE.obecnoscSkala)));
+        const pp = smU.dod.y;
+        const r0 = length(p.sub(B.uBlask.xy)).div(max(B.uBlask.z, 1e-5));
+        const mg = mgielkaTSL(sm.z).mul(sm.w).mul(pp.mul(pp)).mul(smoothstep(0.98, 1.06, r0));
+        sceneColor.rgb.addAssign(max(B.uBlaskKolor.xyz.mul(min(B.smugi.uSila.x.mul(mg).mul(ob), float(1.5))), vec3(0.0)));
+      });
       If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
       If(smU.podglad.x.lessThan(-1.5), () => { sceneColor.rgb.assign(vec3(smU.podglad.y)); });
     }
