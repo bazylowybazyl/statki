@@ -31,7 +31,7 @@
 // celów automatu { ids, n, namiar } — namiar T / Tab wrogi pierwszy, potem wskazane; obiekt trwały, tylko odczyt),
 // komunikatWalki(txt, kolor) (moduł walki: napis przy celowniku na ~2 s — kolor '' albo 'poza'; bomby piszą tędy),
 // encjeDodatkowe (moduł myśliwców: encje interfejsu maszyn — tablica trwała, odświeżana w `poKamerze` przed interfejsem;
-// interfejs dokłada je do `npcs` świata interfejsu: radar, kwadraty IFF, namiar, skan).
+// interfejs trzyma je OSOBNO — `sw.maszyny`: radar i kwadraty IFF; namiar T / Tab, skan X i czujniki — tylko okręty).
 //
 // PRZEŁĄCZNIKI W GRZE (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze, nie `?x=`): moduł rejestruje
 // swój w `start(ctx)` JEDNĄ instrukcją, np.

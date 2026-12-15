@@ -22,10 +22,11 @@
 // kontrakt małych celów (`stanMalegoCelu`, `przyjmijObrazenia`).
 // ESKADRY GRACZA (rozkaz `z` — klawisz Z): bezczynne → START z hangarów Atlasa i ESKORTA → ATAK (cel z namiaru T / cele
 // wskazane pierwsze) → POWRÓT (lądowanie w wyrzutniach startu) → ESKORTA… (dawne `wpn.fighters`). Po wylądowaniu wszystkich
-// przy POWROCIE — bezczynne, następne Z startuje pełne eskadry (jak dawniej).
+// przy POWROCIE — bezczynne, następne Z startuje to, co jest w hangarach (stan na wyrzutnię, straty — odbudowa co 15 s).
 // WROGIE NOSICIELE (`wrogNosiciele`): okręt piratów z AI, który działa, wypuszcza partię maszyn (skład `CARRIER_WING_MIX`
-// piratów ze starej gry), gdy wróg jest w zasięgu — dawne `updateNpcHangars`.
-// STYKI: skok / hipercruise gracza (duch) — maszyny gracza w locie wracają na pokład od razu (lądują w hangarze);
+// piratów ze starej gry), gdy wróg jest w zasięgu — dawne `updateNpcHangars`; hangar z zapasem i odbudową jak u gracza.
+// STYKI: TRAVEL TO (skok / hipercruise), ładowanie skoku, rozruch hipercruise'u — POWRÓT; w skoku (duch) maszyny, które
+// nie zdążyły, znikają z błyskiem i wracają do hangaru BEZ straty;
 // zniszczony nosiciel gracza — maszyny zostają w szyku przy wraku, Z nie wydaje POWROTU; zniszczony nosiciel wroga —
 // maszyny walczą dalej bez nosiciela; reset sceny (F9) czyści wszystko.
 // BEZ ALOKACJI w kroku (pula obiektów maszyn, tablice typowane siatki i zdarzeń); alokuje start eskadry (kolejka).
@@ -157,7 +158,7 @@ export class Mysliwce {
     this._jest = new Int16Array(MYSLIWCE.wyrzutnieAtlasa);
     this._wypelnijHangary();
     this._skok = 0;                // stan skoku gracza w poprzednim kroku (`_stanSkoku`)
-    this.licz = { starty: 0, ladowania: 0, smierci: 0, strzaly: 0, trafienia: 0, bomby: 0, msKrok: 0, msMax: 0, msMozg: 0, msPilot: 0, mozgi: 0, odbudowane: 0, znikniecia: 0, trafieniaPd: 0, zestrzelonePd: 0, pdWlasne: 0 };
+    this.licz = { starty: 0, ladowania: 0, smierci: 0, strzaly: 0, trafienia: 0, bomby: 0, msKrok: 0, msMax: 0, msMozg: 0, msPilot: 0, mozgi: 0, odbudowane: 0, znikniecia: 0, trafieniaPd: 0, zestrzelonePd: 0, pdWlasne: 0, pdObrona: 0, odbudowaneWroga: 0 };
     // BOMBY LOTNICZE (mózg bombowca: `SW.FighterBombs` — punkt upadku i zrzut; wzór `fighterBombs.js`, prawdziwy spadek E4)
     this.bomby = { impactPoint: (b, t, out, def) => this._punktUpadku(b, t, out, def), drop: (b, t, def) => this._zrzut(b, t, def) };
     this.SW = utworzSwiatMozgu(this);
@@ -230,17 +231,28 @@ export class Mysliwce {
     return Math.max(1, getFighterSquadronDef(sklad[ti % sklad.length]).squadSize | 0);
   }
 
-  /** Hangary pełne, zegary odbudowy od zera (start, F9, zmiana składu). */
+  /**
+   * Hangary pełne względem maszyn poza nimi (start, F9 — w locie nic; ZMIANA SKŁADU — maszyny w locie i w kolejce zostają
+   * swoje: zapas = pojemność − w locie − w kolejce, straty się nie dopełniają), zegary odbudowy od zera.
+   */
   _wypelnijHangary() {
-    for (let ti = 0; ti < this.zapas.length; ti++) { this.zapas[ti] = this.pojemnosc(ti); this.odbudowa[ti] = 0; }
+    const J = this._jest;
+    this._poza(J);
+    for (let ti = 0; ti < this.zapas.length; ti++) { this.zapas[ti] = Math.max(0, this.pojemnosc(ti) - J[ti]); this.odbudowa[ti] = 0; }
+  }
+
+  /** Maszyny gracza poza hangarem na wyrzutnię (w locie + w kolejce startu) → J. */
+  _poza(J) {
+    J.fill(0);
+    for (let i = 0; i < this.lista.length; i++) { const f = this.lista[i]; if (f.playerOwned && f.eskadra >= 0 && f.eskadra < J.length) J[f.eskadra]++; }
+    for (let i = 0; i < this.kolejka.length; i++) { const q = this.kolejka[i]; if (q.gracz && q.eskadra >= 0 && q.eskadra < J.length) J[q.eskadra]++; }
   }
 
   /** Odbudowa strat: wyrzutnia z brakiem (pojemność − zapas − w locie − w kolejce) dostaje jedną maszynę co `odbudowaS`. */
   _odbudujHangary() {
     const Z = this.zapas, O = this.odbudowa, J = this._jest;
-    for (let ti = 0; ti < Z.length; ti++) J[ti] = Z[ti];
-    for (let i = 0; i < this.lista.length; i++) { const f = this.lista[i]; if (f.playerOwned && f.eskadra >= 0 && f.eskadra < J.length) J[f.eskadra]++; }
-    for (let i = 0; i < this.kolejka.length; i++) { const q = this.kolejka[i]; if (q.gracz && q.eskadra >= 0 && q.eskadra < J.length) J[q.eskadra]++; }
+    this._poza(J);
+    for (let ti = 0; ti < Z.length; ti++) J[ti] += Z[ti];
     for (let ti = 0; ti < Z.length; ti++) {
       if (J[ti] >= this.pojemnosc(ti)) { O[ti] = 0; continue; }
       O[ti] += DT;
@@ -422,11 +434,18 @@ export class Mysliwce {
 
   _duchGracza() { const n = this.sc.naped; return !!(n && n.wyj && n.wyj.duch); }
 
-  /** Skok gracza: 0 — nic, 1 — ładowanie skoku / rozruch hipercruise'u, 2 — w skoku (duch napędu). */
+  /**
+   * Skok gracza: 0 — nic, 1 — zapowiedź (TRAVEL TO ze skokiem albo hipercruise'em — już w obrocie przed nim, ładowanie skoku,
+   * rozruch hipercruise'u), 2 — w skoku (duch napędu). Ładowanie skoku trwa 0,8 s (`driveModes.js` `chargeTime`) — POWRÓT
+   * idzie od rozkazu podróży, żeby maszyny miały czas dolecieć (decyzja prowadzącej 2026-12-15).
+   */
   _stanSkoku() {
     const n = this.sc.naped;
     if (!n) return 0;
     if (n.wyj && n.wyj.duch) return 2;
+    const p = n.podroz;
+    if (p && (p.rodzaj === 'warp' || p.rodzaj === 'hiper' || p.rodzaj === '')) return 1;
+    if (n._startPodrozy) return 1;
     return (n.warp && n.warp.state !== 'idle') || (n.hc && n.hc.state !== 'idle') ? 1 : 0;
   }
 
@@ -644,7 +663,7 @@ export class Mysliwce {
       for (let i = this.glowa[this._hasz(cx, cy)]; i >= 0; i = this.nast[i]) {
         if (this.kx[i] !== cx || this.ky[i] !== cy) continue;
         const f = this.pula[i];
-        if (f.dead || !wrogie(strona, f.strona)) continue;
+        if (f.dead || f.hp <= 0 || !wrogie(strona, f.strona)) continue;
         const fz = f.z + zR;
         // ruch względny: początek względem p, koniec względem p + v·DT
         const u = segmentSphereToi(ax - f.x, ay - f.y, az - fz, bx - f.x - f.vx * DT, by - f.y - f.vy * DT, bz - fz - f.vz * DT, 0, 0, 0, (f.radius || 12) + MYSLIWCE.promienPocisku);
@@ -657,7 +676,7 @@ export class Mysliwce {
   /** Kontrakt małego celu: przyjęcie obrażeń przez maszynę (slot). */
   przyjmijObrazenia(slot, obrazenia) {
     const f = this.pula[slot];
-    if (!f || f.dead) return false;
+    if (!f || f.dead || f.hp <= 0) return false;      // zestrzelona w tym kroku — dalsze pociski przez nią przelatują
     f.hp -= obrazenia;
     this.licz.trafienia++;
     return true;
@@ -713,9 +732,9 @@ export class Mysliwce {
     const skok = this._stanSkoku();
     SW.ship = wg && !g.zniszczony && skok !== 2 ? wg : null;
     SW.__aiDecisionTickId = sc._krokSwiata;
-    // SKOK / HIPERCRUISE GRACZA (decyzja prowadzącego 2026-12-15): ładowanie — POWRÓT raz (maszyny lecą do wyrzutni,
-    // napęd nie czeka); skok (duch) — maszyny, które nie zdążyły, ZNIKAJĄ (zdarzenie — obraz: krótki błysk), to strata
-    // hangaru (odbudowa); kolejka startów gracza przepada (maszyny wracają do zapasu)
+    // SKOK / HIPERCRUISE GRACZA (decyzja prowadzącej 2026-12-15): rozkaz podróży / ładowanie — POWRÓT raz (maszyny lecą do
+    // wyrzutni, napęd nie czeka); skok (duch) — maszyny, które nie zdążyły, ZNIKAJĄ (zdarzenie — obraz: krótki błysk)
+    // i wracają do hangaru BEZ straty; kolejka startów gracza przepada (maszyny wracają do zapasu)
     if (skok === 1 && this._skok === 0 && this.rozkazGracza.order !== 'idle') this.rozkazGracza.order = 'return';
     if (skok === 2) {
       for (let i = this.kolejka.length - 1; i >= 0; i--) {
@@ -727,6 +746,7 @@ export class Mysliwce {
       for (let k = this.lista.length - 1; k >= 0; k--) {
         const f = this.lista[k];
         if (!f.playerOwned) continue;
+        if (f.eskadra >= 0 && f.eskadra < this.zapas.length) this.zapas[f.eskadra] = Math.min(this.pojemnosc(f.eskadra), this.zapas[f.eskadra] + 1);
         this._zdarzenie(ZD_TYP.ZNIKNIECIE, f); this.licz.znikniecia++; this._zwolnij(k);
       }
       if (this.rozkazGracza.order !== 'idle') this.rozkazGracza.order = 'idle';
@@ -758,12 +778,15 @@ export class Mysliwce {
       if (f.landed) {
         this._zdarzenie(ZD_TYP.LADOWANIE, f); this.licz.ladowania++;
         if (f.playerOwned && f.eskadra >= 0 && f.eskadra < this.zapas.length) this.zapas[f.eskadra] = Math.min(this.pojemnosc(f.eskadra), this.zapas[f.eskadra] + 1);
+        else if (!f.playerOwned && f.nosicielId >= 0) { const c = this.sc.walka.okretId(f.nosicielId); if (c && c.__hangar) c.__hangar.zapas++; }
         this._zwolnij(k);
       }
     }
     this._maleCele();
-    if (this.rozkazGracza.order === 'return' && !this.kolejka.some((q) => q.gracz)) {
-      let w = 0; for (const f of this.lista) if (f.playerOwned) w++;
+    if (this.rozkazGracza.order === 'return') {
+      let w = 0;
+      for (let i = 0; i < this.kolejka.length; i++) if (this.kolejka[i].gracz) w++;
+      for (let i = 0; i < this.lista.length; i++) if (this.lista[i].playerOwned) w++;
       if (!w) this.rozkazGracza.order = 'idle';
     }
     this._siatka();
@@ -820,17 +843,29 @@ export class Mysliwce {
     for (let i = 0; i < L.length; i++) {
       const ok = L[i];
       if (ok.strona !== 'piraci' || !ok.dzialajacy || !ok.ai || !ok.ai.wl) continue;
-      const H = ok.__hangar || (ok.__hangar = { cd: 1 + this.los() * 2, seq: 0 });
-      H.cd -= DT;
+      const maks = K.zatoki * K.naZatoke;
+      // HANGAR WROGA jak u gracza (decyzja prowadzącej 2026-12-15): `zapas` w hangarze, straty odbudowane po jednej maszynie
+      // na zatokę co `odbudowaS`, wylądowana wraca do zapasu (`laduj`); start bierze z zapasu
+      const H = ok.__hangar || (ok.__hangar = { cd: 1 + this.los() * 2, seq: 0, zapas: maks, odb: 0, t: 0 });
+      H.cd -= DT; H.t += DT;
       if (H.cd > 0) continue;
       H.cd = 0.5;
+      const dt = H.t; H.t = 0;
       let zywe = 0; for (const f of this.lista) if (f.nosicielId === ok.id && !f.dead) zywe++;
       for (const q of this.kolejka) if (q.nosiciel === ok.id) zywe++;
-      const maks = K.zatoki * K.naZatoke;
-      if (zywe >= maks || !this._wrogBlisko(ok, K.zasieg)) continue;
+      if (H.zapas + zywe < maks) {
+        H.odb += dt;
+        while (H.odb >= MYSLIWCE.odbudowaS && H.zapas + zywe < maks) {
+          H.odb -= MYSLIWCE.odbudowaS;
+          const d = Math.min(K.zatoki, maks - zywe - H.zapas);
+          H.zapas += d; this.licz.odbudowaneWroga += d;
+        }
+      } else H.odb = 0;
+      if (zywe >= maks || H.zapas <= 0 || !this._wrogBlisko(ok, K.zasieg)) continue;
       const tubes = this.wyrzutnie(ok, K.zatoki);
       if (!tubes.length) continue;
-      const ile = Math.min(K.partia, maks - zywe);
+      const ile = Math.min(K.partia, maks - zywe, H.zapas);
+      H.zapas -= ile;
       const perTube = new Array(tubes.length).fill(0);
       for (let k = 0; k < ile; k++) {
         const ti = k % tubes.length, def = getFighterSquadronDef(MYSLIWCE.mixPiratow[H.seq++ % MYSLIWCE.mixPiratow.length]);
@@ -907,9 +942,10 @@ export class Mysliwce {
     if (!f || f.dead || f.maly !== s) return;
     f.hp -= obrazenia;
     this.licz.trafieniaPd++;
-    // narzędzia: trafienie PD od okrętu niewrogiego maszynie (ma być 0 — filtr stron `trafienieMalych`)
+    // narzędzia: trafienie PD od okrętu niewrogiego maszynie, który NIE jest jej celem (ma być 0 — filtr stron
+    // `trafienieMalych`); okręt neutralny / sojuszniczy atakowany przez maszynę (wskazany gracza) broni się — to nie błąd
     const o = this.sc.walka.okretId(sprawca);
-    if (o && !wrogie(o.strona || 'neutralny', f.strona)) this.licz.pdWlasne++;
+    if (o && !wrogie(o.strona || 'neutralny', f.strona)) { if (this._male && this._male.cel[s] === sprawca) this.licz.pdObrona++; else this.licz.pdWlasne++; }
   }
 
   /** Obsługa śmierci od PD: slot rejestru już wolny — zapomniany; maszyna ginie w kroku maszyn (zdarzenie, strata eskadry). */
@@ -972,6 +1008,19 @@ export function zbierzMysliwce(sc) {
     // liczniki (narzędzia, hak) — co 30 kroków; lustro trzyma ostatnie
     licz: (sc._krokSwiata | 0) % 30 === 0 || M.nZd ? { ...M.licz } : null
   };
+}
+
+/**
+ * Bufory pakietu maszyn kroku do `transfer` (bez kopii przy `postMessage`): rekordy maszyn, zdarzenia, stan eskadr. Pakiet
+ * kroku musi być nowy na każdy krok (paczka niesie kilka kroków naraz), więc tablice powstają co krok — przekazanie zamiast
+ * kopii zdejmuje drugą alokację po stronie odbiorcy.
+ */
+export function buforyMysliwcow(k, out) {
+  if (!k) return out;
+  if (k.dane) out.push(k.dane.buffer);
+  if (k.zd) out.push(k.zd.buffer);
+  if (k.gracz) out.push(k.gracz.buffer);
+  return out;
 }
 
 /** Lustro strony: ostatni pakiet maszyn (`sc.mysliwce.lustro`) + poprzedni (interpolacja obrazu). */

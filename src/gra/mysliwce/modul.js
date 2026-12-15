@@ -3,9 +3,9 @@
 // Logika w rdzeniu (`src/okrety-szkielet/mysliwce/` — mózg i pilot ze starej gry, start z wyrzutni, broń przez pulę walki);
 // tu tylko: klawisz Z → rozkaz `mysliwce('z')` (start → ESKORTA → ATAK → POWRÓT → ESKORTA), cele walki (namiar T / cele
 // wskazane — `ctx.celeWalki`) → rozkaz `cele` (ATAK bierze pierwszy), przełączniki w grze (F2: „Myśliwce”, „Skład hangarów
-// Atlasa”, „Wróg wypuszcza myśliwce”), J — wroga eskadra (deweloperski), obraz (`obraz.js`), panel stanu eskadr (prawy
-// dolny róg — kokpit chowa mały HUD), encje interfejsu (`ctx.encjeDodatkowe` — radar, kwadraty IFF wrogich maszyn,
-// namiar, skan X).
+// Atlasa”, „Wróg wypuszcza myśliwce”), J — wroga eskadra (deweloperski), obraz (`obraz.js`), panel stanu eskadr (lewy
+// dolny róg nad przyciskiem F2), encje interfejsu (`ctx.encjeDodatkowe` → `sw.maszyny` interfejsu: radar i kwadraty IFF
+// wrogich maszyn; namiar T / Tab i skan X biorą tylko okręty).
 // ============================================================
 import { ObrazMysliwcow } from './obraz.js';
 import { POLA_MASZYNY, ROZKAZ, WYNIK_Z, FLAGI_MASZYNY } from '../../okrety-szkielet/mysliwce/mysliwce.js';

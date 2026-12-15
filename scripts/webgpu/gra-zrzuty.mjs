@@ -1887,6 +1887,66 @@ async function scenaMysliwcow() {
 }
 
 /**
+ * POMIAR ROZDZIELAJĄCY (myśliwce, runda 4 przeglądu): skąd płaskie +1,56 ms GPU kotła w 5120 × 1440 — obraz maszyn czy CIWS
+ * Atlasa (kocioł 2,5 km od Atlasa jest w zasięgu jego obrony punktowej). Ta sama bitwa (`--eskadry`, domyślnie 12) w wariantach,
+ * każdy od resetu i po kolei: odniesienie, PD wyłączona, wygląd CIWS „białe iskry” / „strumień”, tarcze wyłączone, partie maszyn
+ * schowane, kreski schowane, pełne efekty maszyn (bez tanich), kocioł dalej niż zasięg PD (`--kociolDaleko`, domyślnie 5000 j.).
+ * Próbki co 250 ms przez `--pomiarS` s (domyślnie 8): `gpuFrameMs`, `gpuComputeMs`, CPU klatki, krok fizyki, strzały i trafienia PD.
+ */
+async function scenaMysliwceRozdziel() {
+  const M = `${HAK}.mysliwce`, P = `${HAK}.przelaczniki`, wynik = { warianty: [] }, czasS = Number(args.pomiarS) || 8;
+  const N = Number(args.eskadry) || 12, daleko = Number(args.kociolDaleko) || 5000;
+  const sr = (Q, k) => +(Q.reduce((a, p) => a + p[k], 0) / Math.max(1, Q.length)).toFixed(3);
+  const WAR = [
+    ['odniesienie', null, null, 2500],
+    ['pdWyl', `${P}.ustaw('obronaPunktowa', 'wyl')`, `${P}.ustaw('obronaPunktowa', 'wszyscy')`, 2500],
+    ['ciwsIskry', `${P}.ustaw('wygladCiws', 'iskry')`, `${P}.ustaw('wygladCiws', 'zloty')`, 2500],
+    ['ciwsStrumien', `${P}.ustaw('wygladCiws', 'strumien')`, `${P}.ustaw('wygladCiws', 'zloty')`, 2500],
+    ['tarczeWyl', `${P}.ustaw('tarcze', 'wyl')`, `${P}.ustaw('tarcze', 'wl')`, 2500],
+    ['bezPartii', `${M}.ukryj({ partie: true })`, `${M}.ukryj({ partie: false })`, 2500],
+    ['bezKresek', `${M}.ukryj({ kreski: true })`, `${M}.ukryj({ kreski: false })`, 2500],
+    ['pelneEfekty', `${M}.ustaw({ tanieEfekty: false })`, `${M}.ustaw({ tanieEfekty: true })`, 2500],
+    ['kociolDaleko', null, null, daleko],
+    ['odniesienie2', null, null, 2500]
+  ].filter((w) => !args.warianty || String(args.warianty).split(',').includes(w[0]));
+  const gpuCompute = () => json(`(async () => (await import('/src/3d/core3d.js')).Core3D.gpuComputeMs ?? null)()`);
+  for (const [nazwa, wl, wyl, odl] of WAR) {
+    await json(`${HAK}.reset()`); await czekaj(800);
+    await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
+    await json(`${M}.ustaw({ wrog: false })`);
+    if (wl) await json(wl);
+    const a = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz);
+    const [x0, y0, z0] = a.pozycja;
+    for (let k = 0; k < N; k++) {
+      const strona = k % 2 ? 'piraci' : 'tn', bok = (Math.floor(k / 2) - (N / 4 - 0.5)) * 600;
+      await json(`${M}.wrogaEskadra({ x: ${x0 + bok}, y: ${y0 + odl + (k % 2 ? 1250 : -1250)}, z: ${z0 + 300}, rola: 'multirole', ile: 9, strona: '${strona}' })`);
+    }
+    // kamera na kotle (ten sam kadr we wszystkich wariantach — przesunięcie celu kamery do środka kotła)
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, ${odl}, 0], zoom: 0.12 })`);
+    await czekaj(3000);
+    const Q = [], t0 = Date.now(), w0 = (await json(`${HAK}.walka.stats()`))?.fx || {}, l0 = (await json(`${M}.stan()`))?.licz || {};
+    while (Date.now() - t0 < czasS * 1000) {
+      await czekaj(250);
+      const s = await json(`${HAK}.stats()`), m = await json(`${M}.stan()`);
+      Q.push({ gpu: s.klatka.gpuMs, gpuC: Number(await gpuCompute()) || 0, cpu: s.klatka.cpuMs, krok: s.fizyka.krokMs, fps: s.klatka.fps, n: m?.n ?? 0 });
+    }
+    const sek = (Date.now() - t0) / 1000, w1 = (await json(`${HAK}.walka.stats()`))?.fx || {}, l1 = (await json(`${M}.stan()`))?.licz || {};
+    const naS = (a0, a1, k) => +(((a1[k] || 0) - (a0[k] || 0)) / sek).toFixed(1);
+    const r = { wariant: nazwa, odl, maszyn: sr(Q, 'n'), gpuMs: sr(Q, 'gpu'), gpuComputeMs: sr(Q, 'gpuC'), cpuMs: sr(Q, 'cpu'), krokMs: sr(Q, 'krok'), fps: sr(Q, 'fps'),
+      strzalyNaS: naS(w0, w1, 'shots'), trafieniaNaS: naS(w0, w1, 'impacts'), taniNaS: naS(w0, w1, 'cheapMuzzles'),
+      zestrzeloneMaszynyNaS: naS(l0, l1, 'zestrzelonePd'), probek: Q.length };
+    wynik.warianty.push(r);
+    console.log(`myśliwce rozdziel ${nazwa}: ${JSON.stringify(r)}`);
+    if (nazwa === 'odniesienie') await zrzut('76-rozdziel-odniesienie');
+    if (wyl) await json(wyl);
+  }
+  const s = await json(`${HAK}.stats()`);
+  wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+  if (s.pipelineSync > 0) { console.log(`myśliwce rozdziel: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
+  return wynik;
+}
+
+/**
  * POMIAR MYŚLIWCÓW (zlecenie: krok fizyki i czas GPU przy 2, 6 i 12 eskadrach w bitwie): N eskadr po 9 maszyn — połowa TN,
  * połowa piratów, naprzeciw siebie 2,5 km przed Atlasem (kocioł); 3 s rozbiegu, potem `--pomiarS` s (domyślnie 8) próbek co
  * 250 ms: krok fizyki workera, część maszyn i walki w kroku, CPU i GPU klatki, kl/s. Wariant 0 — bez maszyn (odniesienie).
@@ -5096,6 +5156,8 @@ try {
         raport.sceny.mysliwce = await scenaMysliwcow();
       } else if (sc === 'mysliwcePomiar') {
         raport.sceny.mysliwcePomiar = await scenaMysliwcePomiar();
+      } else if (sc === 'mysliwceRozdziel') {
+        raport.sceny.mysliwceRozdziel = await scenaMysliwceRozdziel();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'wnRdzen' || sc === 'wnRozpad' || sc === 'wnSilnik' || sc === 'wnWyrwa' || sc === 'wnStanowisko' || sc === 'wnKoszt' || sc === 'wnGracz') {

@@ -125,6 +125,13 @@ function zapiszEncje(e, d, u, zPl, strona) {
 }
 
 /**
+ * Maszyny innych modułów (myśliwce — `ctx.encjeDodatkowe`, kształt encji maszyny) → OSOBNA lista `sw.maszyny`: radar
+ * (`odswiezEnv` składa ją z okrętami) i kwadraty IFF; `sw.npcs` zostaje listą okrętów — namiar T / Tab, skan X i czujniki.
+ */
+export function ustawMaszyny(sw, lista) { sw.maszyny = lista || BRAK_MASZYN; return sw; }
+const BRAK_MASZYN = Object.freeze([]);
+
+/**
  * Odświeżenie świata interfejsu z odczytów okrętów (`daneOkretu`). we = { u (układ), dane: [odczyty], zPlaszczyzny,
  * klasy: { klucz → klasa rejestru }, czesci: false — bez przeliczenia skupisk części }. Bez alokacji w stanie ustalonym
  * poza przeliczeniem części (~10 Hz).
