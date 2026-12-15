@@ -708,6 +708,12 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`; reguły `gra-3d`, `core3d`, nowa `slonce-gry` (wydzielona z `planety`).
   ZNANE SŁABOŚCI: smugi przy małej tarczy (×10) skromne — maska zna tylko tarczę (następny krok: zasłony całej poświaty ze
   znacznika nieba w alfie); światła własne ze średniej odległości słabe; faza krawędzi widoczna tylko z bliska.
+  DOPISEK (ten sam dzień, na słowo użytkownika „Tak, rób”): SMUGI Z CAŁEJ POŚWIATY w `main` — znacznik pustego nieba w alfie
+  celu sceny (`ZNACZNIK_PUSTKI`), maska biegunowa poza tarczę, na poziomie „mocne” PROMIENIE WYŁANIANIA (wachlarz smug, gdy coś
+  zasłania część tarczy albo poświaty; struktura dorysowana szumem po kącie, kierunki z prawdziwej maski); czysty widok = 0
+  różnych pikseli (także tarcza ~2–4 px z Neptuna). Trzy niezależne przeglądy kodu (rundy 3, 4, 5) z poprawkami. Kompromisy:
+  pierścień Saturna i atmosfery planet przy Słońcu nie rzucają klinów; kula ognia i gęsty dym bomby zasłaniają; kamera
+  zablokowana nie widzi Słońca (smugi to widok kamery wolnej). Czeka: który poziom smug zostaje na stałe.
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
