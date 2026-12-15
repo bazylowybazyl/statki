@@ -118,6 +118,22 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   - o plikach Nexusa (kopia z płyty CD-Action): czytanie i spisanie przepisu — „tak o to mi chodzilo”; kopiowanie plików —
     „nie nie plkanowalem tak tego zrobic”.
 
+- 2026-12-15, OBRONA PUNKTOWA, MYŚLIWCE, TARCZE 1:1, SMUGI RAKIET:
+  - „tak przenies, pusc sesje na bronie PD, pusc sesje na mysliwce i bombowce klawisz Z. Rakietom (klawisz 3) brakuje smug
+    - w demie latanie nad miastem smugi sa mozna je wziac do gry.” („tak przenies” = wygląd i zachowanie płytek tarczy
+    1:1 ze starej gry);
+  - „bronie pd = ciws strzelajace do mysliwcow i rakiet”;
+  - „tylko jedno ale stare ciws bylo zielone bardziej jak szybki laser powtarzal;ny - ciws to taki minigung - tyrzeba to
+    dopiescic”;
+  - „pas asteroid znacznie sie rozni od pasa ktore widzialem w tamtym repo, zrobie screeny i ci dam.”;
+  - „Tak brawa slonca jest ok.” (cieplejsza zostaje domyślna); „Nexusa musze zainstalowac”.
+- 2026-12-15, PRZEŁĄCZNIKI SĄ TYMCZASOWE, PRACA Z CODEXEM:
+  - „widze ze wszedzie sa przelaczniki - przyjdzie moment ze z f2 bedziemy je usuwac i defaultowac w grze. zeby nam to
+    nie uroslon i nie brudzilo kodu” (zasada w `AGENTS.md`: przełącznik jest tymczasowy — po decyzji wartość na stałe,
+    wpis i kod przegranych wariantów znikają);
+  - o niezacommitowanej pracy nad wybuchami, którą użytkownik robił z Codexem w `main`: „mysle ze juz jestz
+    acomittowane”, a przy drugiej porcji „Tak, zacommituj” (sesja prowadząca zacommitowała ją bez zmian treści).
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -448,6 +464,51 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-15: SMUGI RAKIET, LINIA OGNIA I TARCZE 1:1 W `main` (`6f6ac1fb`, przez `orch/nowa-gra`). WYBUCHY (praca
+  użytkownika z Codexem wprost w `main`): `8c7aab5c` (rozbłysk detonacji i powrót fali — zacommitowała sesja bomb na jego
+  prośbę) i `cd14e41d` (powrót fali zawraca pył i płyty, F2 „Prześwietlenie kamery” — 16 plików zacommitowanych przez
+  sesję prowadzącą na słowo „Tak, zacommituj”, bez zmian treści; przed commitem 199 testów obszarów zielonych). Wniosek:
+  praca Codexa w `main` blokuje przewinięcie, dopóki nie jest zacommitowana — commit po każdym kawałku albo własny
+  worktree. BROŃ (`ac20b1c8`): smugi rakiet z dema lotu nad miastem (`src/gra/walka/smugiRakiet.js`, F2 „Smugi rakiet”
+  ×1 / ×2 / ×3, domyślnie ×2), filtr toru własnego okrętu dla każdej lufy, rakieta nie trafia własnego okrętu do wyjścia
+  z obrysu. Sprawdzenie: testy obszarów 207 (4 pominięte); pełny zestaw 5913 / 10 znanych; narzędzie (start, kierowanie,
+  salwa, wnRdzen, aiPojedynek, bomby) — 0 błędów konsoli, trafienia własne 0; kod 1 tylko przez scenę bomb (plazma „fal
+  0”) — wada chwili pomiaru (zrzut bez pauzy zjadał czas gry), poprawiona przez sesję bomb w `70c1e4b2` (kadry w pauzie,
+  chwile czasem fizyki). TARCZE RUNDA 3 (`6b7eb49f`): dawna symulacja płytek na polu 3D (`src/3d/shield/tarczaDawna3D.js`:
+  ciało miękkie, żar, fala, szwy, odłamki, iskry), pęknięcie, poświata na pancerzu, pole pokazane i tryb TARCZE pod V
+  (twardość × 3, koszt w locie), F2 „Wygląd tarcz” jak w starej grze / uproszczony. PRZEGLĄD (agent Opus): bez blokad,
+  wynik gry nie zależy od obrazu; do rundy 4 — wypieranie slotów przy > 12 obudzonych tarczach kasuje stan płytek co
+  klatkę (brak dawnych priorytetów), ziarno płytki × 6151 psuje losowość odłamków, tryb TARCZE działa bez pola i w skoku,
+  warstwa DIST płytek bez testu głębi, czasza przez `Mesh.count`, iskry po całej puli, autopilot bez mnożników trybu oraz
+  lista „nie 1:1” (rozrzut odłamków, połysk, brzeg czaszy, poświata tylko z przodu, rozruch od szczytu; przebicie na
+  binach rdzenia zostaje). Rozstrzygnięcia prowadzącej: tryb TARCZE nic nie robi bez pola; w skoku pole się chowa;
+  pierwszeństwo slotów — gracz, pole pokazane, tarcze w kadrze. Sprawdzenie: testy obszarów 260 (4 pominięte); pełny
+  zestaw 5917 / 10 znanych; narzędzie (start, tarcze, tarczeDawne, tarczeKoszt, kierowanie, aiOdwrot, wnRdzen) kod 0, 0
+  pipeline'ów w klatce; po dołożeniu `70c1e4b2` — sceny bomby i tarczeDawne kod 0. Koszt 1600×900 przy jednej tarczy:
+  dawny wygląd ~2,65 ms karty wobec ~2,09 ms uproszczonego (pomiar szumny; 5120×1440 nie mierzone). Czeka na użytkownika:
+  jasność ciężkich trafień (kadr `D3-ciezkie-chwila`: błysk zakrywa większość okrętu). MYŚLIWCE (`bf7ac531`, nie w
+  `main`) — przegląd (agent Opus): BLOKADA — T / Tab łapią maszyny jako cel okrętu (wieże gubią cel, kadr goni maszynę);
+  wydajność — działka maszyn dają ~860 strzałów/s przy 54 maszynach i wszystkie idą pełną recepturą efektów (tanie
+  warianty się nie włączają). Runda 2 zlecona z rozstrzygnięciami prowadzącej: T / Tab tylko okręty; straty odbudowują
+  się powoli w hangarze, Z wypuszcza tyle, ile jest; przy skoku rozkaz powrotu, spóźnione maszyny znikają z efektem;
+  ATAK bije też wskazane cele neutralne; do tego podwójne obrażenia rakiety w maszynę, ponowne użycie slotu puli,
+  determinizm po F9, alokacje, styki (`scena.js`, `walka.js _usun`, `efekty.js`, jedno pole strony pocisku z obroną
+  punktową). Scalenie myśliwców dopiero po pomiarze A/B efektów i po wejściu obrony punktowej (jej runda 2 w toku).
+  PRZEŁĄCZNIKI: zasada „tymczasowy” w `AGENTS.md` (`68c6abe8`); pięć rozstrzygniętych (skala ×10, zasięgi ×4 / ×3,
+  Słońce nowe / średni / cieplejsza, pył, obraz skoku = bryła) czeka na rundę sprzątania — termin do potwierdzenia przez
+  użytkownika (rekomendacja: po bieżących pracach).
+- 2026-12-15: OBRONA PUNKTOWA, MYŚLIWCE, TARCZE 1:1 → zlecenia (§ 1; razem cztery sesje na Opusie). NOWE SESJE: „Obrona
+  punktowa: CIWS na rakiety i myśliwce” (`obrona-punktowa`: CIWS na małych gniazdach, automat PD w rdzeniu, punkty życia
+  rakiet i zapalnik zbliżeniowy jak w starej grze, wygląd „minigun” z odmianami pod F2; pisze KONTRAKT MAŁYCH CELÓW
+  `src/okrety-szkielet/walka/maleCele.js` pierwszym commitem) i „Myśliwce i bombowce pod Z” (`mysliwce-bombowce`: dawny
+  pilot i mózg przez adapter do czystego rdzenia `src/okrety-szkielet/mysliwce/`, eskadry gracza pod Z — eskorta / atak /
+  powrót, wrogie maszyny, obraz partii z `src/3d/fighters/`; etap 2 — bombowce i wpięcie w kontrakt małych celów).
+  Sesja tarcz: runda 3 — dawna symulacja płytek, pęknięcie, poświata na pancerzu, pole pokazane i tryb TARCZE, załamanie
+  obrazu (warstwa DIST działa w perspektywie od bomb), uproszczony wygląd zostaje pod przełącznikiem. Sesja broni: filtr
+  linii ognia + smugi rakiet z dema miasta (`dema/miasto-lot/rakiety.js`, `efektyDymu.js`) jako kopie w `src/3d/`.
+  WZORY WYBUCHÓW Z CODEXA oddane użytkownikowi (`.tmp/codex-wybuchy/out/`: plansze czterech faz bomby i reaktora + dwa
+  kadry swobodne); otwarte: czy fala ma być świecącym pierścieniem jak na planszach, czy samą refrakcją jak dotąd. Barwa
+  Słońca „cieplejsza” przyjęta. Pas asteroid: użytkownik da zrzuty z worldsmith do porównania.
 - 2026-12-15: STAN PO NOCY. Wszystkie gałęzie sesji prowadzonej nowej gry są w `main` (ostatnie: tarcze runda 2b
   `45a41bd5` — `900b375a`; wnętrzności runda 3 `34098c1a` — `04524c25`: same sceny narzędzia, reguła i docs). Runda 3
   wnętrzności wyjaśniła trzy padające stare sceny (`aiPojedynek`, `aiOdwrot`, `kadrOdwrot`): celowały w brzeg komory
@@ -647,6 +708,12 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`; reguły `gra-3d`, `core3d`, nowa `slonce-gry` (wydzielona z `planety`).
   ZNANE SŁABOŚCI: smugi przy małej tarczy (×10) skromne — maska zna tylko tarczę (następny krok: zasłony całej poświaty ze
   znacznika nieba w alfie); światła własne ze średniej odległości słabe; faza krawędzi widoczna tylko z bliska.
+  DOPISEK (ten sam dzień, na słowo użytkownika „Tak, rób”): SMUGI Z CAŁEJ POŚWIATY w `main` — znacznik pustego nieba w alfie
+  celu sceny (`ZNACZNIK_PUSTKI`), maska biegunowa poza tarczę, na poziomie „mocne” PROMIENIE WYŁANIANIA (wachlarz smug, gdy coś
+  zasłania część tarczy albo poświaty; struktura dorysowana szumem po kącie, kierunki z prawdziwej maski); czysty widok = 0
+  różnych pikseli (także tarcza ~2–4 px z Neptuna). Trzy niezależne przeglądy kodu (rundy 3, 4, 5) z poprawkami. Kompromisy:
+  pierścień Saturna i atmosfery planet przy Słońcu nie rzucają klinów; kula ognia i gęsty dym bomby zasłaniają; kamera
+  zablokowana nie widzi Słońca (smugi to widok kamery wolnej). Czeka: który poziom smug zostaje na stałe.
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 

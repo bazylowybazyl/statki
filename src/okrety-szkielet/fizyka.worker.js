@@ -38,6 +38,8 @@ const ROZKAZY = {
   nastawyWalki: (n) => sc.walka.ustawNastawy(n),
   // kierowanie ogniem gracza (`walka/automat.js`): grupy na automacie, cele wskazane, salwa rakiet w cele
   autoGrup: (id, maska) => sc.walka.autoGrup(id, maska),
+  // obrona punktowa (`walka/obronaPunktowa.js`, przełącznik w grze): wszyscy / gracz / wrogowie / wył.; przeżywa reset
+  obronaPunktowa: (tryb) => sc.walka.ustawObrone(tryb),
   celeWskazane: (id, ids) => sc.walka.celeWskazane(id, ids),
   salwaRakiet: (id) => sc.walka.salwaRakiet(id),
   // bomby (`walka/bomby.js`): zrzut bomby 'atom' | 'plazma' w cel — wynik migawką (`bomby.wynik`)
@@ -46,6 +48,8 @@ const ROZKAZY = {
   mysliwce: (nazwa, ...a) => sc.mysliwce.rozkaz(nazwa, ...a),
   // tarcze okrętów (`tarcze/`) — przełącznik „Tarcze” w grze; przeżywa reset sceny
   tarcze: (wl) => sc.ustawTarcze(wl),
+  // tryb TARCZE gracza (dawna postawa: pole twardsze i widoczne, okręt wolniejszy) — przeżywa reset sceny
+  postawaTarcz: (wl) => sc.ustawPostaweTarcz(wl),
   taranuj: (v, strona) => sc.taranuj(v, strona),
   // gracz w miejscu (x, y, z — początek modelu, układ fizyki; kurs yaw), bez prędkości — narzędzia nowej gry (`__gra.ustawGracza`)
   ustawGracza: (x, y, z, yaw = Math.PI / 2) => { if (!sc.gracz) return false; sc.gracz.ustawPoze(x, y, z, yaw); return true; },

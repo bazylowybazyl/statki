@@ -16,6 +16,7 @@
 // Krok stały 1/60 s (PHYS_HZ gry); obraz interpoluje między krokami (`pozaLotu`). Jednostki: 1 j. = 1 m (skala gry).
 import { createDriveTransmission, updateDriveTransmission, applyDriveSpeedGovernor, driveBoostSpeed } from '../game/flight/driveTransmission.js';
 import { SHIP_PHYSICS } from '../game/flight/thrusterModel.js';
+import { SHIP_STANCE_TUNE } from '../game/shipModes.js';
 
 const DEG = Math.PI / 180;
 /** Krok fizyki [s] — PHYS_HZ gry. */
@@ -78,6 +79,8 @@ export function utworzLot({ x = 0, y = 0, z = PION.startZ, kurs = Math.PI / 2 } 
     // wnętrzności (`wnetrznosci/`): udział ciągu żywych silników, moment z niesymetrii [rad/s² na j/s² ciągu], mnożnik
     // zdolności obrotu, sufit momentu (× przyspieszenie obrotu tabeli) — domyślnie pełny ciąg (jak przed wnętrznościami)
     ciag: 1, momentCiagu: 0, znosCiagu: 0, obrotK: 1, momentMaks: 0.8, _alfaCiagu: 0,
+    // tryb TARCZE gracza (`postawaLotu`): przyspieszenie obrotu i sufit prędkości obrotu (limit i ciąg — w napędzie)
+    obrotPostawa: 1, obrotMaksPostawa: 1,
     struga: STRUGA_LOTU.jalowy,
     przechyl: 0, pochyl: 0, // poza obrazu [rad]
     predkosc: 0,            // prędkość pozioma [j/s]
@@ -88,6 +91,18 @@ export function utworzLot({ x = 0, y = 0, z = PION.startZ, kurs = Math.PI / 2 } 
 }
 
 const _v = { x: 0, y: 0 };
+
+/**
+ * Tryb TARCZE (dawna postawa „TARCZE” starej gry, `SHIP_STANCE_TUNE.shield`): limit lotu × 0,4 i ciąg × 0,5 (regulator
+ * i ciąg napędu — `stanceLimit` / `stanceThrust`), przyspieszenie obrotu × 0,45, sufit obrotu × 0,55. wl = false — pełny lot.
+ */
+export function postawaLotu(s, wl) {
+  const P = SHIP_STANCE_TUNE.shield;
+  s.naped.stanceLimit = wl ? P.speed : 1;
+  s.naped.stanceThrust = wl ? P.thrust : 1;
+  s.obrotPostawa = wl ? P.turn : 1;
+  s.obrotMaksPostawa = wl ? P.turnRate : 1;
+}
 
 /** Jeden krok fizyki lotu (dt — krok stały). */
 export function krokLotu(s, w, dt = KROK_LOTU) {
@@ -157,7 +172,7 @@ export function krokLotu(s, w, dt = KROK_LOTU) {
 
   // — obrót: tabelowe przyspieszenie i limit; puszczony ster — hamowanie (gra: brakeTurnAccel / 1,5 = turnAccel)
   const ster = (w.lewo ? 1 : 0) - (w.prawo ? 1 : 0);
-  const wmax = sp.turnRate * DEG, ok = s.obrotK;
+  const wmax = sp.turnRate * DEG * s.obrotMaksPostawa, ok = s.obrotK * s.obrotPostawa;
   if (ster !== 0) s.omega = clamp(s.omega + ster * sp.turnAccel * ok * DEG * dt, -wmax, wmax);
   else s.omega = zbliz(s.omega, 0, (s.naped.brakeTurnAccel / 1.5) * ok * dt);
   if (s._alfaCiagu !== 0) { s.omega = clamp(s.omega + s._alfaCiagu * dt, -wmax, wmax); s._alfaCiagu = 0; }

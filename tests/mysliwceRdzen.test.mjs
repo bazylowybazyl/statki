@@ -221,6 +221,7 @@ test('torpedowiec: torpeda lotnicza dolatuje i trafia okręt (punkt celu w grubo
   const { indeksBroni, ZD_TRAF } = await import('../src/okrety-szkielet/walka/walka.js');
   const sc = await scenaAi('atlas', []);
   const M = sc.mysliwce, BI = indeksBroni('aerial_torpedo'), g = sc.gracz;
+  sc.walka.ustawObrone('wyl');      // celność lotu torpedy (zestrzeliwanie przez PD — test „torpedy maszyn są małymi celami”)
   const p = g.model.ramaM.o, yaw = g.kurs();
   M.rozkaz('wrogaEskadra', { x: p[0] + Math.cos(yaw) * 9000, y: p[1] + Math.sin(yaw) * 9000, z: p[2] + 300, rola: 'torpedo', ile: 4 });
   let wOkret = 0, wProznie = 0;
@@ -344,4 +345,38 @@ test('prześwit przy Bellatorze z AI w ruchu i zwrocie (atak, cel wskazany)', BE
   const v = b.model.bodies[0].vel;
   assert.ok(Math.hypot(v.x, v.y) > 20 || b.ai.m.tryb !== 0, 'Bellator z AI w ruchu');
   assert.ok(wewnatrz / probki < 0.003, `w bryle ruchomego Bellatora ${wewnatrz} z ${probki}`);
+});
+
+// ------------------------------------------------------------------------------------------------- obrona punktowa (małe cele)
+
+test('obrona punktowa: CIWS Bellatora zestrzeliwuje maszyny gracza (strata hangaru), CIWS Atlasa wrogie maszyny; własnych nie bije', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce;
+  const b = wrog(sc, 5000);
+  M.rozkaz('z'); kroki(sc, 4);
+  const pelny = M.stanGracza().pelny;
+  M.rozkaz('cele', [b.id]); M.rozkaz('z');
+  M.rozkaz('wrogaEskadra', { ile: 9 });          // wroga eskadra przed dziobem Atlasa — jego CIWS
+  const { indeksStrony } = await import('../src/okrety-szkielet/ai/strony.js');
+  const { ZD_MYS, ZD_TYP } = await import('../src/okrety-szkielet/mysliwce/mysliwce.js');
+  const IG = indeksStrony('gracz');
+  let smierciGracza = 0;
+  kroki(sc, 30, () => { for (let q = 0; q < M.nZd; q++) if (M.zd[q * ZD_MYS] === ZD_TYP.SMIERC && M.zd[q * ZD_MYS + 8] === IG) smierciGracza++; });
+  assert.ok(M.licz.zestrzelonePd > 0, `zestrzelone przez PD: ${M.licz.zestrzelonePd} (trafienia PD ${M.licz.trafieniaPd})`);
+  assert.equal(M.licz.pdWlasne, 0, 'PD nie bije maszyn własnej strony');
+  assert.ok(smierciGracza > 0, 'maszyny gracza giną (PD Bellatora i wroga eskadra)');
+  M.rozkaz('z');                                  // POWRÓT
+  let t = 0; while (M.rozkazGracza.order !== 'idle' && t < 3600) { sc.krok(); t++; }
+  // strata hangaru: brak, który odbudowa uzupełnia po jednej maszynie na wyrzutnię co 15 s (powrót trwa dłużej)
+  const s = M.stanGracza();
+  assert.ok(s.wHangarze < pelny || M.licz.odbudowane > 0, `straty w hangarach: ${s.wHangarze} / ${pelny}, odbudowane ${M.licz.odbudowane}`);
+});
+
+test('obrona punktowa: torpedy maszyn są małymi celami — CIWS celu je zestrzeliwuje', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce, W = sc.walka;
+  M.rozkaz('wrogaEskadra', { ile: 4, rola: 'torpedo' });
+  const z0 = W.licz.zestrzelone;
+  kroki(sc, 25);
+  assert.ok(W.licz.zestrzelone > z0, `torpedy zestrzelone: ${W.licz.zestrzelone - z0}`);
 });

@@ -158,12 +158,16 @@ export function utworzFizyke(dane, haki) {
   F.nastawyWalki = (n) => { F.zdalna.wKrokach('nastawyWalki', n); return fiz.walka.ustawNastawy(n); };
   // kierowanie ogniem (`walka/automat.js`) — tylko worker; lustro dostaje skutek migawką (maska, cel wieży, salwa)
   F.autoGrup = (id, maska) => F.zdalna.wKrokach('autoGrup', id, maska);
+  // obrona punktowa (`TRYB_PD`): worker z najbliższym krokiem, lustro od razu (migawka i tak niesie tryb)
+  F.obronaPunktowa = (tryb) => { F.zdalna.wKrokach('obronaPunktowa', tryb); return fiz.walka.ustawObrone(tryb); };
   F.celeWskazane = (id, ids) => F.zdalna.wKrokach('celeWskazane', id, ids);
   F.salwaRakiet = (id) => F.zdalna.wKrokach('salwaRakiet', id);
   /** Zrzut bomby ('atom' | 'plazma') w cel `{ punkt }` / `{ okret, lokalny }` (`walka/bomby.js`) — wynik migawką. */
   F.bomba = (id, rodzaj, cel) => F.zdalna.wKrokach('bomba', id, rodzaj, cel);
   /** Tarcze okrętów wł. / wył. (`tarcze/`, przełącznik „Tarcze”): worker z najbliższym krokiem; lustro bierze flagę z migawki. */
   F.tarcze = (wl) => { F.zdalna.wKrokach('tarcze', !!wl); return !!wl; };
+  /** Tryb TARCZE gracza wł. / wył. (`POSTAWA_TARCZ`): worker z najbliższym krokiem; lustro bierze flagę z migawki. */
+  F.postawaTarcz = (wl) => { F.zdalna.wKrokach('postawaTarcz', !!wl); return !!wl; };
   /** Strzał promieniem (układ fizyki): o — początek, d — kierunek jednostkowy. */
   F.strzel = (bronId, o, d) => {
     const b = BRONIE[bronId];

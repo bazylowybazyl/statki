@@ -44,6 +44,43 @@ export const PRZELACZNIK_PREDKOSCI_POCISKOW = Object.freeze({
   tryb: 'naZywo'
 });
 
+/**
+ * Obrona punktowa (CIWS na małych gniazdach — `walka/obronaPunktowa.js`): kto ma ją włączoną — porównanie walki z PD i bez
+ * (prośba sesji prowadzącej 2026-12-15). Na żywo: rozkaz `obronaPunktowa` do rdzenia; przeżywa reset (F9).
+ */
+export const PRZELACZNIK_OBRONY_PUNKTOWEJ = Object.freeze({
+  id: 'obronaPunktowa',
+  nazwa: 'Obrona punktowa',
+  krotko: 'PD',
+  opis: 'CIWS okrętów same zestrzeliwują rakiety i myśliwce wroga w zasięgu. „Wszyscy” (domyślnie) — Atlas i pozostałe okręty; „tylko Atlas”, „bez Atlasa” (wrogowie i neutralni) albo wyłączona — do porównania walki.',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: 'wszyscy', etykieta: 'wszyscy' }),
+    Object.freeze({ wartosc: 'gracz', etykieta: 'tylko Atlas' }),
+    Object.freeze({ wartosc: 'wrogowie', etykieta: 'bez Atlasa' }),
+    Object.freeze({ wartosc: 'wyl', etykieta: 'wyłączona' })
+  ]),
+  domyslna: 'wszyscy',
+  tryb: 'naZywo'
+});
+
+/**
+ * Wygląd CIWS (prośba użytkownika 2026-12-15: „ciws to taki minigun — trzeba to dopieścić”): odmiany smug i wylotu
+ * (`WYGLAD_CIWS` w `src/3d/weapons/recipes.js`). Na żywo: barwa i smuga w konfiguracji pocisku WeaponFx (bez pipeline'u).
+ */
+export const PRZELACZNIK_WYGLADU_CIWS = Object.freeze({
+  id: 'wygladCiws',
+  nazwa: 'Wygląd CIWS',
+  krotko: 'CIWS',
+  opis: 'Smugi działek obrony punktowej: „złote smugi” (domyślnie) — złote kreski średniej długości; „strumień” — długie pomarańczowe smugi zlewające się w ciągły strumień; „białe iskry” — krótkie biało-gorące kreski i mocniejszy błysk u wylotu.',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: 'zloty', etykieta: 'złote smugi' }),
+    Object.freeze({ wartosc: 'strumien', etykieta: 'strumień' }),
+    Object.freeze({ wartosc: 'iskry', etykieta: 'białe iskry' })
+  ]),
+  domyslna: 'zloty',
+  tryb: 'naZywo'
+});
+
 /** Przełączniki walki: pole nastaw rdzenia → wpis. */
 export const PRZELACZNIKI_WALKI = Object.freeze([
   Object.freeze({ pole: 'zasiegDzial', wpis: PRZELACZNIK_ZASIEGU_DZIAL }),

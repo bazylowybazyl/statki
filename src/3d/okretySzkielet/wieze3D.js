@@ -9,6 +9,9 @@
 // procesorze co klatkę; ~60–150 wież w kadrze).
 // Wieża na obiekcie W LOCIE (oderwany) leci z nim: poza z rekordu lotu (`lot` lustra, czas obrazu — jak shader płyt);
 // obiekt rozbity / ukryty — bez wieży. Kurs i pochylenie z migawki walki (`ok.walka`, interpolacja między krokami).
+// WIRNIK (część `spin` — blok luf obrotowych gatlinga, CIWS): obrót wokół osi lufy; ROZPĘDZANIE z ognia — strzał wieży
+// (`strzal(id, wieza, n, czas)` ze zdarzeń kroku) trzyma wirnik na pełnych obrotach, bez ognia zwalnia (`WIRNIK`); kąt
+// w macierzy instancji (CPU) — bez nowego materiału i pipeline'u.
 // Materiał: materiał broni gry (`createShipMaterial`) + mapa otoczenia płyt; jeden materiał, jeden układ atrybutów —
 // jeden pipeline (rozgrzewka: `zglosRozgrzewke`). Wszystko w grupie okrętów (układ fizyki).
 // Bez `window`, DOM i stanu gry.
@@ -28,6 +31,8 @@ import { kwatNaMacierz } from '../../okrety-szkielet/plyty/mocowania.js';
 // Pojemność na część (stała): nowy `InstancedMesh` w biegu = nowy NodeBuilder (uuid siatki w kluczu — pułapka 24),
 // więc bez wzrostu — nadmiar wież się nie rysuje (`stat.pominiete`).
 const POJEMNOSC = 1024;
+/** Wirnik luf obrotowych: pełne obroty [rad/s], rozpędzanie / zwalnianie [rad/s²], ogień „trwa” po strzale [s]. */
+export const WIRNIK = Object.freeze({ pelne: 52, rozped: 160, hamowanie: 26, trwa: 0.12 });
 const _m = new THREE.Matrix4(), _P = new Float64Array(3), _M = new Float64Array(9), _q = new Float64Array(4), _Rw = new Float64Array(9);
 
 /** Części jednej rodziny jako instancje (pierścień i obudowa — jedna na wieżę, lufa i wirnik — na lufę). */
@@ -92,7 +97,9 @@ export class WiezeObraz {
     this.material = matN;
     this.rodziny = new Map();
     this.gotowe = false;
-    this.stat = { wieze: 0, wLocie: 0, maxWsp: 0 };
+    this.stat = { wieze: 0, wLocie: 0, maxWsp: 0, wirniki: 0 };
+    this.wirniki = new Map();          // id okrętu → { kat, w, ost } (Float32Array na wieżę) — rozpędzanie luf obrotowych
+    this._tObrazu = NaN;
     this._maxWsp = 0; this._liczWsp = true;
   }
 
@@ -107,8 +114,36 @@ export class WiezeObraz {
    * Klatka: wieże wszystkich okrętów (obrazy z ramą obrazu tej klatki — po `SwiatOkretow3D.klatka`). czasObrazu — chwila
    * obrazu (lot obiektów), alpha — interpolacja kursu i pochylenia między krokami.
    */
+  /** Strzał wieży (zdarzenie kroku): wirnik okrętu `id`, wieży `i` (z `n` wież) na pełnych obrotach od chwili `czas`. */
+  strzal(id, i, n, czas) {
+    let s = this.wirniki.get(id);
+    if (!s || s.ost.length !== n) { s = { kat: new Float32Array(n), w: new Float32Array(n), ost: new Float32Array(n).fill(-1e9) }; this.wirniki.set(id, s); }
+    if (i >= 0 && i < n) s.ost[i] = czas;
+  }
+  /** Wirniki okrętów, których nie ma w świecie (usunięte, reset) — precz (przy zmianie listy okrętów). */
+  wyczyscWirniki(fiz) {
+    for (const id of this.wirniki.keys()) if (!fiz.okrety.some((o) => o.id === id)) this.wirniki.delete(id);
+    if (!fiz.okrety.length) this.wirniki.clear();
+  }
+  // kąty wirników na chwilę obrazu (dt obrazu; pauza — stoi)
+  _wirnikiKrok(czas) {
+    const dt = Number.isFinite(this._tObrazu) ? Math.max(0, Math.min(0.1, czas - this._tObrazu)) : 0;
+    this._tObrazu = czas;
+    let n = 0;
+    for (const s of this.wirniki.values()) {
+      const K = s.kat, W = s.w, O = s.ost;
+      for (let i = 0; i < K.length; i++) {
+        const cel = czas - O[i] < WIRNIK.trwa ? WIRNIK.pelne : 0, w = W[i];
+        W[i] = cel > w ? Math.min(cel, w + WIRNIK.rozped * dt) : Math.max(cel, w - WIRNIK.hamowanie * dt);
+        if (W[i] > 0) { K[i] = (K[i] + W[i] * dt) % (Math.PI * 2); n++; }
+      }
+    }
+    this.stat.wirniki = n;
+  }
+
   klatka(fiz, obrazOkretu, czasObrazu, alpha) {
     if (!this.gotowe) return;
+    this._wirnikiKrok(czasObrazu);
     for (const R of this.rodziny.values()) R.poczatek();
     this._maxWsp = 0;
     // DUŻE LICZBY (wzór dysz kroku 2, reguła `naped-gry`): macierze instancji we float32 względem początku przy graczu
@@ -123,7 +158,7 @@ export class WiezeObraz {
       const def = W.def || wiezeModelu(ok.d);
       // miara precyzji: tylko okręty blisko gracza (daleki okręt ma duże współrzędne, ale na ekranie jest mały)
       { const rp = ob.rama.pos, dx = rp[0] - pc[0], dy = rp[1] - pc[1], dz = rp[2] - pc[2]; this._liczWsp = dx * dx + dy * dy + dz * dz < 2e4 * 2e4; }
-      const st = ok.stan.stan;
+      const st = ok.stan.stan, wir = this.wirniki.get(ok.id) || null;
       for (let i = 0; i < def.length; i++) {
         const w = def[i];
         if (!w.rodzinaObrazu) continue;
@@ -140,7 +175,7 @@ export class WiezeObraz {
           yaw = W.yawPoprz[i] + dy * alpha; pitch = W.pitchPoprz[i] + (pitch - W.pitchPoprz[i]) * alpha;
         }
         _P[0] -= pc[0]; _P[1] -= pc[1]; _P[2] -= pc[2];
-        this._instancje(R, w, yaw, pitch);
+        this._instancje(R, w, yaw, pitch, wir && i < wir.kat.length ? wir.kat[i] : 0);
         nW++;
       }
     }
@@ -195,9 +230,10 @@ export class WiezeObraz {
   }
 
   // instancje części: pierścień (mocowanie), obudowa (kurs), lufy (kurs + pochylenie wokół czopu, przesunięcie lufy)
-  _instancje(R, w, yaw, pitch) {
+  _instancje(R, w, yaw, pitch, kat) {
     const s = w.skala, m = R.model;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const cr = Math.cos(kat), sr = Math.sin(kat);
     const C = R.czesci;
     for (let ci = 0; ci < C.length; ci++) {
       const c = C[ci];
@@ -208,7 +244,13 @@ export class WiezeObraz {
       for (let k = 0; k < c.na; k++) {
         const L = m.barrels[k], ox = m.barrelShift ? m.barrelShift[k] : 0, oy = L[0], oz = L[1];
         const rx = cp * ox - sp * oz + tx, ry = oy, rz = sp * ox + cp * oz + tz;
-        R.dodaj(c, this._baza(s, cy * cp, -sy, -cy * sp, sy * cp, cy, -sy * sp, sp, 0, cp, cy * rx - sy * ry, sy * rx + cy * ry, rz));
+        const tx2 = cy * rx - sy * ry, ty2 = sy * rx + cy * ry;
+        if (c.nazwa === 'spin' && kat !== 0) {
+          // wirnik: osie lufy × Rx(kąt) — kolumny 1 i 2 obrócone wokół osi lufy (kolumna 0)
+          const a01 = -sy, a11 = cy, a21 = 0, a02 = -cy * sp, a12 = -sy * sp, a22 = cp;
+          R.dodaj(c, this._baza(s, cy * cp, a01 * cr + a02 * sr, -a01 * sr + a02 * cr, sy * cp, a11 * cr + a12 * sr, -a11 * sr + a12 * cr,
+            sp, a21 * cr + a22 * sr, -a21 * sr + a22 * cr, tx2, ty2, rz));
+        } else R.dodaj(c, this._baza(s, cy * cp, -sy, -cy * sp, sy * cp, cy, -sy * sp, sp, 0, cp, tx2, ty2, rz));
       }
     }
   }

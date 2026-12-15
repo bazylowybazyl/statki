@@ -32,6 +32,7 @@
 // albo zdarzeniach); obraz nie zmienia wyniku. Bez alokacji w kroku (tablice per okręt raz; impulsy na maskach belek).
 // Wyłączone (`wl` = false, domyślnie w rdzeniu — testy, demo, narzędzia bez rozkazu): jak przed wnętrznościami.
 import { wnetrznosciModelu } from './dane.js';
+import { POWROT } from '../plyty/powrotFali.js';
 import { hpBelki, STROJ_BELEK_BRONI } from '../plyty/bronBelki.js';
 import { PRZYCZYNA, MAX_MOC } from '../plyty/mocowania.js';
 import { POZA_FLOAT } from '../plyty/plyty.js';
@@ -303,6 +304,8 @@ export class Wnetrznosci {
     if (!this._srodekKomory(ok, s, _c)) { _c[0] = R.x; _c[1] = R.y; _c[2] = R.z; }
     this._wybuch(ok, s, _c[0], _c[1], _c[2], R.r);
     ok.model.zRamy(_c[0], _c[1], _c[2], _p);
+    const p = POWROT.reaktor, ob = ok.d.obrys;
+    this.sc.powrotyFal?.dodaj(p, this.sc.czas, _p[0], _p[1], _p[2], Math.min(p.sizeMax, p.size * Math.max(100, ob.x1 - ob.x0)));
     this._zdarzenie(TYP_WN.RDZEN, ok, _p[0], _p[1], _p[2], R.r);
   }
 

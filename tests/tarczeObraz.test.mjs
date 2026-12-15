@@ -102,3 +102,53 @@ test('pula: model raz, aktywne sloty → liczba instancji, iskry w pierścieniu 
   pula.wyslijIskry(true);
   assert.deepEqual([pula.iskryBufor.updateRanges[0].start, pula.iskryBufor.updateRanges[0].count], [5 * ISKRA_3D_FLOAT, ISKRA_3D_FLOAT]);
 });
+
+test('sąsiedzi płytek (siatka fali i ciała miękkiego dawnej puli na polu 3D): ~6 w 3D, symetryczni, szew obszarów osi bez podwójnych płytek', BEZ, async () => {
+  const { ksztaltTarczy } = await import('../src/okrety-szkielet/tarcze/ksztalt.js');
+  const { plytkiTarczy, sasiedziPlytek, PLYTKA_FLOAT } = await import('../src/3d/shield/plytkiTarczy3D.js');
+  const { POJEMNOSC_3D } = await import('../src/3d/shield/shieldPool3D.js');
+  for (const k of ['atlas', 'bellator']) {
+    const K = ksztaltTarczy(await daneModelu(k));
+    const P = plytkiTarczy(K, POJEMNOSC_3D), D = P.dane, F = PLYTKA_FLOAT;
+    assert.ok(P.usunieteNaSzwie > 0, `${k}: szew obszarów osi przerzedzony`);
+    const nb = sasiedziPlytek(D, P.n, P.h, POJEMNOSC_3D);
+    let suma = 0, sym = 0, dmin = Infinity;
+    for (let i = 0; i < P.n; i++) for (let q = 0; q < 6; q++) {
+      const j = nb[i * 6 + q];
+      if (j < 0) continue;
+      suma++;
+      dmin = Math.min(dmin, Math.hypot(D[i * F] - D[j * F], D[i * F + 1] - D[j * F + 1], D[i * F + 2] - D[j * F + 2]));
+      for (let r = 0; r < 6; r++) if (nb[j * 6 + r] === i) { sym++; break; }
+    }
+    assert.ok(suma / P.n > 5.5, `${k}: średnio ${(suma / P.n).toFixed(2)} sąsiadów`);
+    assert.ok(sym / suma > 0.98, `${k}: symetria ${(sym / suma).toFixed(3)}`);
+    assert.ok(dmin > 0.55 * P.h, `${k}: najbliższe płytki ${(dmin / P.h).toFixed(2)} × odstęp (bez podwójnych na szwie)`);
+    for (let i = 0; i < P.n; i++) { const t = D[i * F + 11]; assert.ok(t >= 0 && t <= 1, 'czoło rozruchu t w [0, 1]'); }
+    for (let i = P.n * 6; i < POJEMNOSC_3D * 6; i++) assert.equal(nb[i], -1);
+  }
+});
+
+test('WGSL tarcz dawnych (port `shieldPool.js` na pole 3D): kernele ≤ 8 buforów storage, uniformy ≤ 12, bez pow, stałe nazwy bloków', async () => {
+  const { ShieldPool3D } = await import('../src/3d/shield/shieldPool3D.js');
+  const { PulaTarczDawnych3D, SLOT_D_VEC4 } = await import('../src/3d/shield/tarczaDawna3D.js');
+  const uproszczona = new ShieldPool3D();
+  const pula = new PulaTarczDawnych3D(uproszczona.tilesB, uproszczona.dziuryB);
+  for (const m of [pula.mesh, pula.distMesh, pula.glowMesh, pula.fieldMesh, pula.fieldDistMesh, pula.sparkMesh]) {
+    const r = buildRender(m);
+    assert.ok(count(r.vertex, /var<storage/g) <= 8, `${m.name}: storage ≤ 8`);
+    assert.ok(count(r.vertex, /var<uniform>/g) <= 12 && count(r.fragment, /var<uniform>/g) <= 12, `${m.name}: uniformy ≤ 12`);
+    assert.ok(!/\bpow\(/.test(r.vertex + r.fragment), `${m.name}: bez pow`);
+    assert.ok(r.ms < 3000, `${m.name}: budowa ${r.ms.toFixed(0)} ms`);
+  }
+  assert.ok(/tarczeDawneSloty/.test(buildRender(pula.mesh).vertex), 'stała nazwa bloku slotów');
+  for (const k of pula.kernels) {
+    const b = renderer.backend.createNodeBuilder(k, renderer);
+    b.build();
+    assert.ok(count(b.computeShader, /var<storage/g) <= 8, 'kernel: storage ≤ 8');
+    assert.ok(!/\bpow\(/.test(b.computeShader), 'kernel bez pow');
+  }
+  assert.equal(pula.slotData.length, 12 * SLOT_D_VEC4);
+  for (const v of pula.slotData) assert.equal(v.w, 0);
+  // poświata na pancerzu tylko od strony patrzącego (mnożenie się składa — dwie warstwy pola mnożyły tło)
+  assert.equal(pula.glowMaterial.side, THREE.FrontSide);
+});

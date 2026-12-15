@@ -13,3 +13,18 @@ export const PRZELACZNIK_TARCZ = Object.freeze({
   domyslna: 'wl',
   tryb: 'naZywo'
 });
+
+// „Wygląd tarcz”: jak w starej grze (symulacja płytek dawnej puli na polu 3D) / uproszczony (stan płytki ze wzoru) — na żywo,
+// obie pule są rozgrzane (decyzja użytkownika 2026-12-15: „tak przenieś” — dawny wygląd domyślnie, uproszczony do porównania).
+export const PRZELACZNIK_WYGLADU_TARCZ = Object.freeze({
+  id: 'tarczeWyglad',
+  nazwa: 'Wygląd tarcz',
+  krotko: 'wygląd tarcz',
+  opis: 'Jak w starej grze: płytki uginają się, żarzą i falują, pęknięcie kruszy pole, iskry ślizgają się po polu, pancerz pod trafieniem świeci. Uproszczony: lżejszy wygląd z poprzedniej wersji.',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: 'dawny', etykieta: 'jak w starej grze' }),
+    Object.freeze({ wartosc: 'uproszczony', etykieta: 'uproszczony' })
+  ]),
+  domyslna: 'dawny',
+  tryb: 'naZywo'
+});

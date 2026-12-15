@@ -76,12 +76,37 @@ paths:
   zamknięta. Lista gorących binów — krok kosztuje tyle, ile binów grzeje. Bity dziur idą do lustra tylko po zmianie.
   Automat samymi działami (losowy punkt kadłuba po każdym strzale) nie dochodzi do progu — pole schodzi samym HP; dziurę
   robi ogień w jeden punkt (ręka) albo bateria (klasa special) — pomiary: `docs/nowa-gra/TARCZE-3d-2026-12-14.md` § „Runda 2b”.
-- MIGAWKA (`migawkaTarcz.js` z `migawkaWalki.js`): na krok stan tarczy na okręt (6 liczb), przełącznik, zdarzenia pola,
+- MIGAWKA (`migawkaTarcz.js` z `migawkaWalki.js`): na krok stan tarczy na okręt (7 liczb — z trybem TARCZE), przełącznik i tryb TARCZE sceny, zdarzenia pola,
   bity dziur po zmianie; lustro (`zastosujTarcze`) pisze `ok.tarcza` i `walka.zd.tarcze` / `nTarcz`.
-- OBRAZ (`shieldPool3D.js` — OBOK dawnej puli, która zostaje bez zmian dla dema i starej ścieżki): PŁYTKI-HEKSY z trzech
+- OBRAZ — DWA WYGLĄDY (przełącznik w grze „Wygląd tarcz”, `tarczeWyglad`, `naZywo`; decyzja użytkownika 2026-12-15 „tak
+  przenieś”): „jak w starej grze” (DOMYŚLNIE, `tarczaDawna3D.js`, punkt niżej) i „uproszczony” (`shieldPool3D.js`, ten
+  punkt) — do porównania. Obie pule dzielą geometrię płytek (`tilesB`) i bity dziur; rekordy tarcz i sloty są wspólne
+  (`obraz.js`), obie rozgrzane; zmiana podmienia widoczność i zeruje stan płytek dawnej puli w zajętych slotach.
+- WYGLĄD „JAK W STAREJ GRZE” (`src/3d/shield/tarczaDawna3D.js`, `PulaTarczDawnych3D`): PORT dawnej puli (`shieldPool.js`
+  + klej `shield3D.js`) z płaskiej siatki czaszy na zamknięte pole 3D — te same kernele compute, liczby i shadery:
+  ciało miękkie (sprężyny do sąsiadów, ściskanie 3,2 ×, wybrzuszenie, płynięcie i wgniecenie plastyczne, gojenie), żar
+  i stres, fala h_tt = c²∇²h − γh_t − kh, energia z rozpływem (przeciążenie → pomarańcz), podkroki 1/480 s parami,
+  pęknięcie `SHIELD_SHATTER` (czoło rys, szwy zapalają się przed czołem, 8% odłamków lecących z fizyką, pył), rozruch
+  za czołem (od szczytu pola do dna — `t` płytki w `plytkiTarczy3D.js`), słabe pole, ISKRY compute (32 768, ślizg po
+  POWIERZCHNI pola: promień z mapy sześcianu kształtu w buforze `rbB`, mniejszość odlatuje), poświata na pancerzu,
+  DIST (przechył płytek; soczewka czaszy), tarcza POKAZANA (czasza z mapy kształtu, brzeg = SYLWETKA — fresnel, grubość
+  jak dawny brzeg ≥ `limbPx`, prądy energii trójrzutem, migotanie, zmarszczki `_zmarszczki`). Strojenie i światła z dawnej
+  gry (`TARCZE_DAWNE` w `obraz.js` = `SHIELD_TUNING`, `HIT_LIGHT`, `BREAK_SPARKS`, `CRACKLE`, światła rozgrzanych miejsc;
+  promienie klas × `sizeK` = clamp(połowa długości pola / 900, 0,35, 1,2) jak dawniej). Zmiany WYMUSZONE PRZEZ 3D:
+  przesunięcia ciała miękkiego w PŁASZCZYŹNIE STYCZNEJ płytki (`bazaStyczna(n)` — ta sama w każdym kernelu i shaderze;
+  wartości sąsiada przenoszone z jego bazy), SĄSIEDZI z odległości 3D (`sasiedziPlytek`: do 6 najbliższych w 1,45 h,
+  kierunki ≥ 35°; laplasjan 4 / (n d²), gradient 2 / (n d²)), pole bez brzegu (brak sąsiada = brak sprężyny), |h| maks.
+  0,7 × odstęp pola, przebicie liczy RDZEŃ (bit dziury binu → płytka odpada jak dawny odłamek przebicia, wraca po
+  zamknięciu). Kernele ≤ 8 buforów storage (podkrok: geometria, sąsiedzi, 3 pary ping-pong). POŚWIATA NA PANCERZU:
+  plamy mnożą obraz (dst · (1 + s)) z testem wspólnej głębi — TYLKO PRZÓD (płytki zwrócone do kamery) i każda plama
+  mnoży przez swój udział (1 + S)^(g / 2,6): mnożenie się SKŁADA, a ~8 nakładających się plam przy fali na całym polu
+  (pęknięcie) dawało × 20 i bloom na cały kadr; iloczyn sąsiadów = dawna suma ×2,6. Narzędzia: hak
+  `__gra.tarcze.warstwy({ plytki, iskry, poswiata, czasza, dist })` (rozbicie kadru), `dawne` (strojenie na żywo).
+- WYGLĄD UPROSZCZONY (`shieldPool3D.js` — OBOK dawnej puli, która zostaje bez zmian dla dema i starej ścieżki): PŁYTKI-HEKSY z trzech
   płaskich siatek heksów (osie ramy M, oba zwroty) rzutowanych na pole, płytka tam, gdzie oś dominuje w normalnej
   (`plytkiTarczy3D.js`, czysty; ~5 000 płytek na model, odstęp z pola powierzchni) — czysty plaster miodu na pokładzie,
-  dnie i burtach, szew na zaokrągleniach. Geometria raz na model w JEDNYM buforze storage; per slot blok uniformów
+  dnie i burtach; na zaokrągleniach z pary płytek różnych osi bliżej niż 0,6 h zostaje lepiej dopasowana (`szewOsi` —
+  bez podwójnych płytek na szwie). Geometria raz na model w JEDNYM buforze storage; per slot blok uniformów
   (`SLOT_3D`: poza ramy obrazu okrętu względem początku siatek, barwa i HP, stan pola, pęknięcie, środek kształtu)
   i 16 ostatnich trafień. STAN PŁYTKI ANALITYCZNIE w wierzchołku (bez kerneli): żar (energia × gauss promienia klasy,
   stygnie), błysk rdzenia, fala (pierścień 900 j./s: szwy naprężenia i ugięcie), wgniecenie sprężyste, rozruch /
@@ -95,7 +120,7 @@ paths:
   za okiem ginie; siatka iskier znika po końcu życia ostatniej (`iskryKoniec`).
   Światło trafienia i pęknięcia — `Core3D.fx.lights.flash` (barwa z HP).
 - PULA: `SLOTY_3D` 12 slotów; slot dostaje tarcza OBUDZONA (trafienie w ostatnich 4,5 s, rozruch, gaszenie, pęknięcie
-  do końca animacji); pełna pula wypiera najdawniej obudzoną. Rysunki: płytki (instancje = aktywne sloty × 6144)
+  do końca animacji, pole pokazane); pełna pula wypiera najdawniej obudzoną. Rysunki: płytki (instancje = aktywne sloty × 6144)
   i iskry — warstwa tarcz 7 (pass tarcz Core3D po passie gry, wspólna głębia — płytki za kadłubem zasłonięte), zgłoszenie
   `setShieldLayerActive` co klatkę — W SPOCZYNKU PASS TARCZ SIĘ POMIJA: przy `Core3D.jedenSwiat` warstwa tarcz idzie
   ze zgłoszenia (`LAYERS_JEDEN_SWIAT_BEZ_TARCZ`, mała zmiana w `core3d.js`), liczniki `stat.klatkiZPassem` / `klatkiBezPassu`. Siatki w grupie okrętów (`okr3d.grupa`, początek fizyki), `position` = rama obrazu
@@ -106,7 +131,8 @@ paths:
   z każdego NOWEGO pakietu walki po tożsamości `walka.zd`, bez zerowania — tak samo efekty broni, kolejność modułów nie
   gra roli; także z wyniku rozkazu, po którym hak kroku nie idzie; worker zeruje zdarzenia walki przed rozkazem z wynikiem —
   wynik niesie tylko zdarzenia rozkazu). Hak `window.__gra.tarcze`:
-  `stan()` (tarcze okrętów lustra i pula), `ustaw(wl)` (jak panel), `widoczne(wl)` (obraz wł. / wył. — pomiar GPU),
+  `stan()` (tarcze okrętów lustra i pula), `ustaw(wl)` (jak panel), `postawa(wl)` (tryb TARCZE jak V), `wyglad(v)`
+  (`'dawny'` | `'uproszczony'`, jak panel), `warstwy(o)`, `dawne`, `widoczne(wl)` (obraz wł. / wył. — pomiar GPU),
   `strojenie` (`TARCZE_3D_STROJENIE`, na żywo), `stres(n)` (sztuczne trafienia TYLKO w obrazie w `n` okrętów — pomiar GPU
   przy pełnej puli).
 - KOKPIT (`kokpitDane.js`): pasek KADŁUBA = płyty (przypięte / wszystkie), pasek TARCZY = HP tarczy, gdy pole istnieje
@@ -117,9 +143,18 @@ paths:
   `blokuje()`). ODWRÓT NA ODBUDOWĘ TARCZY (decyzja użytkownika 2026-12-14): mózg podaje `ok.tarcza` warstwie decyzji
   (`npc.shield`) tylko przy włączonych tarczach — okręt ze słabą tarczą odchodzi poza zasięg dział celu i wraca po
   odbudowie (histereza osobowości); bez tarcz odwrotu nie ma (reguła `ai-gry`, § „Odwrót na odbudowę tarczy”).
-- NIE MA (etapy dalej): załamanie tła przy polu (warstwa DIST wyłączona w kamerze perspektywy — reguła `gra-3d`),
-  poświata pola na pancerzu, tarcza POKAZANA (tryb TARCZE gracza), zmarszczki pokazanego pola.
+- TRYB TARCZE gracza (dawna postawa „TARCZE” starej gry, liczby 1:1 z `SHIP_STANCE_TUNE.shield` — `POSTAWA_TARCZ`
+  w `tarcza.js`): klawisz V (w starej grze koło trybów pod ŚPM; w nowej ŚPM przesuwa cel wolnej kamery) → rozkaz
+  `postawaTarcz(wl)` (scena `postawaTarcz`, przeżywa reset). Tarcza gracza: twardość × 3, odbudowa × 2,5 po 2 × krótszej
+  przerwie, przyjmuje 65% obrażeń; lot (`postawaLotu` w `lot.js`): limit × 0,4 i ciąg × 0,5 (napęd `stanceLimit` /
+  `stanceThrust`), przyspieszenie obrotu × 0,45, sufit obrotu × 0,55. Migawka: 7. pole tarczy (`T.postawa`) i flaga sceny
+  → lustro; obraz pokazuje pole (`r.show`, wejście / zejście 0,45 s) tylko w wyglądzie dawnym; linia HUD modułu.
+- NIE MA: przebicie na siatce płytek jak dawniej (dawna pula liczyła dziury na GPU i odczytywała je co 0,1 s — wynik gry
+  zależałby od obrazu; zostaje przebicie rdzenia na binach 6 × 24², płytki pokazują jego dziury).
 - JAK SPRAWDZIĆ: `node --test tests/tarczeRdzen.test.mjs tests/tarczeObraz.test.mjs`; strona —
   `node scripts/webgpu/gra-zrzuty.mjs --sceny tarcze --out .tmp/tarcze` (zrzuty 30–37, `raport.sceny.tarcze`: HP,
-  płyty, odbudowa, wróg, taran, koszt). Inne sceny narzędzia idą z `tarcze=wyl` w adresie (liczą trafienia w płyty),
-  `--tarcze wl` — z polami; sceny `start` i `pomiar` włączają tarcze same (ustawienie użytkownika), a `start`, `tarcze` i `aiOdwrot` wyłączają je na końcu dla następnych scen. Pomiary i przebieg: `docs/nowa-gra/TARCZE-3d-2026-12-14.md`.
+  płyty, odbudowa, wróg, taran, koszt); `--sceny tarczeDawne` — kadry porównawcze z demem dawnej tarczy (trafienie,
+  seria, ciężkie z rozbiciem na warstwy, pęknięcie z rozbiciem, rozruch, pole pokazane, te same kadry w wyglądzie
+  uproszczonym — prefiksy D / U; demo dawnej tarczy w tych chwilach: `node scripts/webgpu/tarcza-demo-kadry.mjs`); `--sceny tarczeKoszt [--rozm 5120x1440]` — czas GPU przy 1 i 12 obudzonych tarczach
+  (dawny / uproszczony / bez obrazu) i pola pokazanego. Inne sceny narzędzia idą z `tarcze=wyl` w adresie (liczą trafienia w płyty),
+  `--tarcze wl` — z polami; sceny `start` i `pomiar` włączają tarcze same (ustawienie użytkownika), a `start`, `tarcze`, `tarczeDawne`, `tarczeKoszt` i `aiOdwrot` wyłączają je na końcu dla następnych scen. Pomiary i przebieg: `docs/nowa-gra/TARCZE-3d-2026-12-14.md`.

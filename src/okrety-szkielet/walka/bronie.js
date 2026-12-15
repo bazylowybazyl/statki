@@ -32,13 +32,16 @@ export const RODZINY_WIEZ = Object.freeze({
   yamato2: Object.freeze({ t: [16, 10.2], lufy: [[-6.75, -0.8], [6.75, -0.8]], przes: [-2, -2], wylot: 42, pion: [-5, 50] }),
   yamato: Object.freeze({ t: [16, 10.2], lufy: [[-6.75, -0.8], [0, 0], [6.75, -0.8]], przes: [-2, 0, -2], wylot: 42, pion: [-5, 50] }),
   heliosPd: Object.freeze({ t: [5, 4], lufy: [[0, 0]], przes: null, wylot: 13, pion: [-10, 85] }),
+  // CIWS (obrona punktowa): blok luf obrotowych (wirnik `spin` modelu) na jednej osi lufy
+  ciws1: Object.freeze({ t: [4.5, 4], lufy: [[0, 0]], przes: null, wylot: 17.5, pion: [-10, 85] }),
+  ciws2: Object.freeze({ t: [4.5, 4], lufy: [[0, 0]], przes: null, wylot: 17.5, pion: [-10, 85] }),
   cruise: Object.freeze({ t: [0.5, 8.2], lufy: [[-5, 0], [0, 0], [5, 0]], przes: null, wylot: 15.5, pion: [0, 60], wyrzutnia: true })
 });
 
 /** Broń → rodzina modelu 3D (podzbiór `WEAPON3D_FAMILY` obrazu — te bronie, które stoją na gniazdach okrętów). */
 export const RODZINA_BRONI = Object.freeze({
   railgun_mk1: 'tempest1', railgun_mk2: 'tempest2', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1',
-  special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', missile_rack: 'cruise'
+  special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', missile_rack: 'cruise'
 });
 
 /** Skala modelu wieży (świat / lokalne) jak `weapon3DScale(def, klasaKadluba)` obrazu (te same tabele). */
@@ -68,6 +71,7 @@ export function bronOkretu(id) {
   const obrot = (OBROT_ROZMIARU[w.size] || 80) * DEG;
   const b = Object.freeze({
     id, nazwa: w.name || id, rozmiar: w.size || 'M', kategoria: w.category || '',
+    pd: w.mountType === 'aux',      // obrona punktowa — własny stały mnożnik zasięgu (`MNOZNIK_PD`), nie „Zasięg dział”
     rodzaj: rakieta ? RODZAJ.RAKIETA : wiazka ? RODZAJ.WIAZKA : RODZAJ.POCISK,
     rodzina,
     // prawo trafienia (`strzal`, `belkiStrzalu`)
@@ -124,6 +128,12 @@ export const NASTAWY_WALKI = Object.freeze({ zasiegDzial: 1, zasiegRakiet: 1, pr
 /** Domyślne PRZEŁĄCZNIKÓW nowej gry (decyzja użytkownika 2026-12-14 po locie: „X4 rakiety x3” — ×4 działa, ×3 rakiety,
  * prędkość rośnie z zasięgiem). Karty `MASTER_WEAPONS` nie zmieniamy — balans broni osobno. */
 export const NASTAWY_GRY = Object.freeze({ zasiegDzial: 4, zasiegRakiet: 3, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM });
+/**
+ * Zasięg OBRONY PUNKTOWEJ (CIWS, laser PD, flak): własny STAŁY mnożnik, nie przełącznik „Zasięg dział” (rozstrzygnięcie sesji
+ * prowadzącej 2026-12-15: ×4 dawał oknu ostrzału rakiety ~3,3 s i z salwy nie dochodziło nic; bez nowego przełącznika —
+ * liczba czeka na ocenę balansu użytkownika razem z liczbą luf). CIWS Mk I: 1500 → 3000 j., prędkość × 2 (tryb `zZasiegiem`).
+ */
+export const MNOZNIK_PD = 2;
 /** Mnożnik zasięgu rakiet karty w locie rdzenia (demo miasta: zasięg karty × 1,6 — łuk i wachlarz salwy). */
 export const ZAPAS_RAKIET = 1.6;
 /** Czas życia pocisku = zasięg / prędkość × zapas. */
@@ -148,7 +158,7 @@ const _lot = new Map();   // id broni → Map(klucz liczbowy k × tryb → lot) 
 export function lotBroni(B, n = NASTAWY_WALKI) {
   if (!B) return null;
   const rak = B.rodzaj === RODZAJ.RAKIETA;
-  const k = rak ? n.zasiegRakiet : n.zasiegDzial;
+  const k = rak ? n.zasiegRakiet : B.pd ? MNOZNIK_PD : n.zasiegDzial;
   const stala = !rak && n.predkosc === PREDKOSC_POCISKOW.STALA;
   let m = _lot.get(B.id);
   if (!m) { m = new Map(); _lot.set(B.id, m); }

@@ -77,7 +77,8 @@ export const zasiegBroni = (walka, B) => walka.lot(B).zasieg;
 export const zasiegSkuteczny = (walka, B) => { const L = walka.lot(B); return L.predkosc > 0 ? Math.min(L.zasieg, L.predkosc * AI_EFFECTIVE_TIME_OF_FLIGHT) : L.zasieg; };
 
 /**
- * Zasięgi żywych wież okrętu (W — `WiezeOkretu`) → M.zasieg[grupa] (największy w grupie), M.maksZasieg i M.zasiegBaterii
+ * Zasięgi żywych wież okrętu (W — `WiezeOkretu`; bez obrony punktowej — ona nie strzela do okrętów) → M.zasieg[grupa]
+ * (największy w grupie), M.maksZasieg i M.zasiegBaterii
  * (mediana skutecznych zasięgów dział i baterii — wzór `resolveMainBatteryRange`). Bez alokacji (tablice mózgu).
  */
 function zasiegiWiez(walka, W, M) {
@@ -87,7 +88,8 @@ function zasiegiWiez(walka, W, M) {
   for (let i = 0; i < W.n; i++) {
     if (!W.zyje[i]) continue;
     const B = W.bron[i], g = W.def[i].grupa;
-    if (!B) continue;
+    // obrona punktowa nie bije okrętów (bije sama małe cele — `walka/obronaPunktowa.js`): nie liczy się do zasięgu ognia AI
+    if (!B || g === GRUPY.OBRONA) continue;
     // = zasiegBroni / zasiegSkuteczny, rozpisane w pętli (liczby bez pudełek z wywołań)
     const L = walka.lot(B), r = L.zasieg;
     if (r > Z[g]) Z[g] = r;

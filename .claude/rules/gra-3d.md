@@ -141,7 +141,14 @@ paths:
   reguła `pas-asteroid`, „Nowa gra: pole 3D”); „Obraz skoku (warp)” bryła 3D / tafla / lejek (`obrazSkoku`, `naZywo` —
   moduł napędu, `src/gra/naped/obrazSkoku.js`; reguła `warp-efekty`, „Bryła kilwatera”) i „Ogon bryły skoku” wąski /
   średni / szeroki (`brylaOgon`, `naZywo`, domyślnie średni — tamże, „OGON — SZEROKOŚĆ”); „Fala uderzeniowa bomb” kulista /
-  kulista + szybka / wyłączona (`falaBomb`, `naZywo`, domyślnie kulista — moduł bomb, reguła `walka-3d`, „Bomby”). Parametry
+  kulista + szybka / wyłączona (`falaBomb`, domyślnie kulista) i „Wybuchy bomb i reaktorów” klasyczne / błysk /
+  błysk + powrót (`rozblyskDetonacji`, domyślnie błysk + powrót) i „Prześwietlenie kamery” wyłączone / łagodne / pełne
+  (`blyskKamery`, domyślnie pełne, wszystkie `naZywo` — reguła `walka-3d`, „Bomby”); „Smugi rakiet” ×1 jak w demie / ×2 /
+  ×3 (`smugiRakiet`, `naZywo`, domyślnie ×2 — moduł walki, reguła `walka-3d`, „OBRAZ RAKIET”); „Tarcze” włączone /
+  wyłączone i „Wygląd tarcz” jak w starej grze / uproszczony (`tarcze`, `tarczeWyglad`, `naZywo` — moduł tarcz, reguła
+  `tarcze`); „Obrona punktowa” wszyscy / tylko Atlas / bez Atlasa / wyłączona i „Wygląd CIWS” złote smugi / strumień /
+  białe iskry (`obronaPunktowa`, `wygladCiws`, `naZywo`, domyślnie wszyscy i złote smugi — moduł walki, reguła `walka-3d`,
+  „Obrona punktowa”). Parametry
   adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
   `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła
   `core3d`), `planety=stare`, `ksiezyce=orbita`, `k7=stara`, `bronieGlb`, `statkiGlebia`, `gpuSubmit=0`, `izo`, `dev`
@@ -336,7 +343,7 @@ paths:
   `new SwiatOkretow3D({ nowyWyglad: true })` w `start.js`; dema (`dema/warp-lejek`) mają graf płyt i belek jak dawniej
   i bez cienia ciał (Core3D liczy go tylko w trybie `ustawTrybCieniCial3D`).
   PRZEŁĄCZNIKI W GRZE (F2, na żywo — `src/gra/swiatlo/`): „Cień planet” (włączony / wyłączony), „Kadłub” (nowy / dawny
-  wygląd), „Światło Słońca” (z góry 49° / niżej 30° / prawdziwy kierunek; domyślnie 49° — decyzja użytkownika).
+  wygląd), „Światło Słońca” (z góry 49° / niżej 30° / prawdziwy kierunek; domyślnie 49° — decyzja użytkownika). PRZEŁĄCZNIKI TYMCZASOWE — czekają na decyzje użytkownika: „Światło Słońca” — który kąt zostaje (rekomendacja sesji: 30°); „Kadłub” — czy nowy wygląd zostaje; „Cień planet” — potwierdzenie, że zostaje włączony (potem wpisy znikają z panelu, przegrane warianty z kodu gry).
   Narzędzia: `gra-zrzuty.mjs --sceny cienPlanety,kadlub,swiatlaWlasne,faza,kierunekSlonca,poswiata [--swKoszt 1
   --swTylkoKoszt 1 --swRundy N] [--query orbity=10]`; hak `__gra.swiatlo.ustaw({ cien, kadlub, kierunek, nastawy, plyty,
   swiatlaWlasne })`; test `tests/cienCial.test.mjs`;

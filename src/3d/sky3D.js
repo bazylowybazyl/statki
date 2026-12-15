@@ -24,6 +24,7 @@ import {
   skyFixedWorldMatrix
 } from './skyScroll.js';
 import { WARP_STARS } from './warp/stars.js';
+import { ZNACZNIK_PUSTKI } from './slonce/slonceWybory.js';
 import {
   createSkySphereUniforms, createSkySphereFlatMaterial, createSkySphereMeshMaterial, createSkyStarQuadsMaterial,
   createSkyStarGeometry, buildSkyStarCatalog
@@ -74,7 +75,9 @@ export function createSky3D(scene, nebulaTexture = null) {
   // Niebo-sfera (SkySphere niżej, DECYZJE-2 N2): kamery 3D rysują tę samą treść co kamera z góry (equirect + gwiazdy
   // kierunków) w tej samej orientacji — jedno niebo; bez trybu sfery — dawna sfera z mgławicą w rzucie stereograficznym.
   if (SkySphere.active && SkySphere.U) {
-    const material = createSkySphereMeshMaterial(SkySphere.U);
+    // nowa gra (jeden świat): niebo pisze w alfę znacznik pustki — smugi Słońca widzą, gdzie nic nie zasłania źródła
+    const pustka = SkySphere.core?.jedenSwiat === true;
+    const material = createSkySphereMeshMaterial(SkySphere.U, pustka ? { alfa: ZNACZNIK_PUSTKI } : undefined);
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), material);
     mesh.name = 'Sky3D';
     mesh.frustumCulled = false;

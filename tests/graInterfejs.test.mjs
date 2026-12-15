@@ -361,6 +361,15 @@ test('kokpit (adaptery): prawdziwy kształt migawki napędu kroku 2 i grup broni
   const Wz = stanWalki({ grupy: () => [{ grupa: 1, nazwa: 'działa', wieze: 2, zywe: 2, gotowe: 2, wRece: false, zasieg: 3000 },
     { grupa: 2, nazwa: 'bateria główna', wieze: 3, zywe: 3, gotowe: 3, wRece: true, zasieg: 14000 }] });
   assert.equal(Wz.zasieg, 14000, 'zasięg grupy W RĘKU');
+  // obrona punktowa (hak `obrona()`): linia kokpitu „PD żywe/wszystkie”, wyłączona — „WYŁ.” na czerwono; bez haka — pusto
+  const grupyPd = () => [{ grupa: 1, nazwa: 'działa', wieze: 2, zywe: 2, gotowe: 2, wRece: false }];
+  const Wp = stanWalki({ grupy: grupyPd, obrona: () => ({ wieze: 19, zywe: 17, aktywna: true }) });
+  const lp = linieKokpitu({ gracz: null, walka: Wp }, {});
+  assert.equal(lp.pd, 'PD 17/19'); assert.equal(lp.pdWyl, false);
+  stanWalki({ grupy: grupyPd, obrona: () => ({ wieze: 19, zywe: 17, aktywna: false }) }, Wp);
+  linieKokpitu({ gracz: null, walka: Wp }, lp);
+  assert.equal(lp.pd, 'PD 17/19 WYŁ.'); assert.equal(lp.pdWyl, true);
+  assert.equal(linieKokpitu({ gracz: null, walka: stanWalki({ grupy: grupyPd }) }, {}).pd, '', 'bez obrony punktowej — bez napisu');
 });
 
 test('nakładka: układ napisów — kursor na celu = jeden wspólny wiersz, obok celu dwa bez nakładania; poza zasięgiem z haka', async () => {

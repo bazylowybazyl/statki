@@ -17,7 +17,7 @@
 // Części ukryte w obrazie (wieże zastąpione modelem broni, `walka/gniazda.js` — `ukryjCzesc`) wypadają z geometrii
 // modelu; trafienia fizyki mają swoje dane (`d.glb.trafienia`) bez zmian.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, clamp, cross, dFdx, dFdy, positionView, normalView, smoothstep, tan, cos, dot, float, hash, int, length, max, mix, mx_noise_float, normalGeometry, normalLocal, normalize, positionGeometry, select, sin, storage, uniform, varying, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, clamp, cross, dFdx, dFdy, positionView, normalView, smoothstep, tan, cos, dot, float, hash, int, length, max, min, mix, mx_noise_float, normalGeometry, normalLocal, normalize, positionGeometry, select, sin, storage, uniform, varying, vec3, vec4 } from 'three/tsl';
 import { SWIATLO_KADLUBA, klonZHakami, zastosujSwiatloKadluba } from './swiatloKadluba.js';
 import { LOT_FLOAT, POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
 import { zUgieciem, uniformyDrganObiektu } from './drganiaTSL.js';
@@ -226,13 +226,22 @@ export class ZasobyPlyt {
     const kolor = attribute('color', 'vec4');
     const mat = int(attribute('obj', 'float')).div(OBJ_MAT).add(int(this.u.bazaMat.div(WEKTORY_NA_MATERIAL)));
     const a = varying(this.wezelPbr.element(mat.mul(WEKTORY_NA_MATERIAL)), 'vPbrA'), b = varying(this.wezelPbr.element(mat.mul(WEKTORY_NA_MATERIAL).add(1)), 'vPbrB');
+    m.emissiveNode = b.xyz.mul(kolor.rgb);
     if (!this.nowyWyglad) {
       // graf jak przed nowym wyglądem (dema: `dema/warp-lejek` i inne strony z `SwiatOkretow3D`)
       m.colorNode = vec4(a.xyz.mul(kolor.rgb), 1.0);
       m.metalnessNode = a.w;
       m.roughnessNode = b.w;
     } else {
-      const c = varying(this.wezelPbr.element(mat.mul(WEKTORY_NA_MATERIAL).add(2)), 'vPbrC');
+      // Wiek od oderwania jest niezależny od początku ostatniego odcinka lotu (odbicia, powrót).
+      // Przenosimy go w wolnym kanale vPbrC. Ani nowej siatki, ani zapisu na kartę co klatkę.
+      const ob = int(attribute('obj', 'float')).mod(OBJ_MAT).add(int(this.u.bazaOb));
+      const ol = ob.mul(VEC4_LOTU);
+      const flaga = this.wezelLot.element(ol.add(1)).w;
+      const wiek = this.u.t.sub(this.wezelLot.element(ol.add(3)).w);
+      const odOderwania = select(flaga.equal(1.0), max(wiek, 0), float(100));
+      const lampa = this.wezelPbr.element(mat.mul(WEKTORY_NA_MATERIAL).add(2)).x;
+      const c = varying(vec4(lampa, odOderwania, 0, 0), 'vPbrC');
       this.flagaLampy = c.x;
       // zróżnicowanie płyt (nowy wygląd): hasz obiektu (etap wierzchołków) i szum w pozycji spoczynkowej
       const W = PLYTY_WYGLAD, k = W.sila.mul(SWIATLO_KADLUBA.nowy);
@@ -245,10 +254,22 @@ export class ZasobyPlyt {
       const chrop = mix(float(1.0), W.chrop.mul(float(0.7).add(h.y.mul(0.55))).mul(float(1.0).add(szum.mul(W.faktura))), k);
       // faza krawędzi: maska pasa przy twardej krawędzi (przetarcie: gładszy i jaśniejszy lakier), normalna skręcona ku krawędzi
       const fz = varying(attribute('faza', 'vec4'), 'vFaza');
+      // Wąski biały brzeg i przygasająca otoczka. Odległość od twardych krawędzi w geometrii
+      // spoczynkowej, więc żar nie przesuwa się po blasze podczas koziołkowania.
+      const pix = max(max(length(dFdx(positionView)), length(dFdy(positionView))), 1e-5);
+      const pas = clamp(pix.mul(1.18), 0.72, 3.2);
+      const brzeg = max(min(fz.x, min(fz.y, fz.z)), 0.0).div(pas);
+      const wiekZaru = c.y.div(h.z.mul(1.5).add(3.2));
+      const cieplo = clamp(float(1).sub(wiekZaru).add(szum.mul(0.13)).sub(brzeg.mul(0.18)), 0, 1);
+      const biel = smoothstep(0.85, 0.99, cieplo);
+      const pomarancz = smoothstep(0.27, 0.8, cieplo);
+      const zar = mix(vec3(0.62, 0.008, 0.001), vec3(3.25, 0.51, 0.024), pomarancz);
+      const maskaZaru = float(1).sub(smoothstep(0, 1.35, brzeg)).mul(smoothstep(0, 0.33, cieplo))
+        .mul(float(1).sub(smoothstep(0.78, 1, wiekZaru))).mul(clamp(pas.div(pix), 0, 1));
+      m.emissiveNode = m.emissiveNode.add(mix(zar, vec3(7, 5.2, 3.2), biel).mul(maskaZaru));
       const kF = W.fazaSila.mul(SWIATLO_KADLUBA.nowy);
       const maskaFazy = () => {
         // szerokość fazy w px: pas węższy niż ~1 px gaśnie (bez migotania z daleka)
-        const pix = max(max(length(dFdx(positionView)), length(dFdy(positionView))), 1e-5);
         const w = clamp(pix.mul(W.fazaPx), W.faza, W.fazaMax);
         const wPx = smoothstep(0.7, 1.2, w.div(pix));
         const t = vec3(float(1.0).sub(clamp(fz.xyz.div(w), 0.0, 1.0)));
@@ -287,7 +308,6 @@ export class ZasobyPlyt {
         return normalize(n.add(skret.mul(wPx.mul(kF))));
       })();
     }
-    m.emissiveNode = b.xyz.mul(kolor.rgb);
     m.positionNode = this._pozycja(false);
     m.castShadowPositionNode = this._pozycja(true);
     m.uniforms = {};

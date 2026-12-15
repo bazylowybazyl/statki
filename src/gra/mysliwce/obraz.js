@@ -160,7 +160,7 @@ export class ObrazMysliwcow {
       const X = u.X + x, Y = u.Y + y, dx = X - ex, dy = Y - ey, dz = z - ez, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const rMin = T.minPx * 0.5 * d * tg2 / H;
       R.bx[nb] = X; R.by[nb] = -Y; R.bz[nb] = z; R.bHeading[nb] = -Math.atan2(W.vy[i], W.vx[i]);
-      R.bT[nb] = Math.min(1, W.wiek[i] / 0.6); R.bAge[nb] = W.wiek[i]; R.bSide[nb] = W.iff ? (W.iff[i] === 3 ? 0 : 1) : 1; R.bRadius[nb] = 5 > rMin ? 5 : rMin;
+      R.bT[nb] = Math.min(1, W.wiek[i] / 0.6); R.bAge[nb] = W.wiek[i]; R.bSide[nb] = W.stronaP[i] === 3 ? 0 : 1; R.bRadius[nb] = 5 > rMin ? 5 : rMin;
       nb++;
     }
     R.bombCount = nb;
@@ -173,7 +173,7 @@ export class ObrazMysliwcow {
       const X = u.X + x, Y = u.Y + y, dx = X - ex, dy = Y - ey, dz = z - ez, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const rMin = T.minPx * 0.4 * d * tg2 / H, rx = W.vx[i] - W.ivx[i], ry = W.vy[i] - W.ivy[i], rz = W.vz[i] - W.ivz[i];
       R.mx[nm] = X; R.my[nm] = -Y; R.mz[nm] = z; R.mYaw[nm] = -Math.atan2(ry, rx); R.mPitch[nm] = Math.atan2(rz, Math.sqrt(rx * rx + ry * ry) || 1);
-      R.mSide[nm] = W.iff ? (W.iff[i] === 3 ? 0 : 1) : 1; R.mRadius[nm] = pr > rMin ? pr : rMin;
+      R.mSide[nm] = W.stronaP[i] === 3 ? 0 : 1; R.mRadius[nm] = pr > rMin ? pr : rMin;
       nm++;
     }
     R.missileCount = nm;

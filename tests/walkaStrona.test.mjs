@@ -187,3 +187,15 @@ test('kierowanie ogniem (strona, runda 2): namiar T / Tab tylko wrogi i z bież�
   assert.equal(C.namiar, -1); assert.equal(C.n, 0);
   assert.match(komunikatSalwy(-2, 0), /BRAK SPRAWNYCH WYRZUTNI/);
 });
+
+test('obraz rakiet: parametry z \`parametryRakiety\` (zapłon z karty, płomień, dym) skończone — NaN w płomieniu rysował czarne kwady', async () => {
+  const { parametryRakiety, RAKIETY } = await import('../src/okrety-szkielet/walka/rakietyLot.js');
+  for (const id of Object.keys(RAKIETY)) {
+    const P = parametryRakiety(id);
+    for (const v of [P.zaplon, P.dlugosc, P.promien, P.plomien.dl, P.plomien.szer, P.plomien.jasn, P.dym.w0, P.dym.w1, P.dym.zycie, P.dym.gestosc]) assert.ok(Number.isFinite(v) && v > 0, `${id}: ${JSON.stringify(P)}`);
+  }
+  assert.equal(RAKIETY.missile_rack.zaplon, undefined, 'sama tabela nie ma zapłonu — obraz bierze parametryRakiety');
+  const zrodlo = readFileSync('src/gra/walka/smugiRakiet.js', 'utf8');
+  assert.match(zrodlo, /parametryRakiety\(/);
+  assert.doesNotMatch(zrodlo, /Math\.random\(/);
+});

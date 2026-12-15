@@ -25,7 +25,7 @@ import { ukladSceny, twardoscModelu, stabilizatorModelu, masaGryModelu, MODELE_S
 import { K } from './fizyka/szkielet.js';
 import { DrganiaKadluba } from './fizyka/drgania.js';
 import { rzadszyJson, przepnijPlyty } from './fizyka/rzadsza.js';
-import { utworzLot, krokLotu, wejscieLotu, PION } from './lot.js';
+import { utworzLot, krokLotu, wejscieLotu, PION, postawaLotu } from './lot.js';
 import { createDriveTransmission } from '../game/flight/driveTransmission.js';
 // świat okrętów w biegu (dodaj / usuń, pary z siatki) i walka (wieże, pociski) — logika w osobnych plikach, tu wywołania
 import { resetSwiata, aktualizujPary, dodajOkret, usunOkret } from './swiat/swiatOkretow.js';
@@ -40,6 +40,7 @@ import { Wnetrznosci } from './wnetrznosci/wnetrznosci.js';
 import { Bomby } from './walka/bomby.js';
 // AGENT (myśliwce, 2026-12-15): eskadry maszyn (mózg i pilot ze starej gry, start z wyrzutni, broń przez pulę walki) — `mysliwce/`
 import { Mysliwce } from './mysliwce/mysliwce.js';
+import { PowrotyFal } from './plyty/powrotFali.js';
 
 import { DT, prng } from './stale.js';
 export { DT, prng };
@@ -406,14 +407,20 @@ export class ScenaSzkieletu {
     this.bomby = new Bomby(this);
     // myśliwce (`mysliwce/`): rozkazy `mysliwce`, krok po walce; przełączniki przeżywają reset, maszyny — nie
     this.mysliwce = new Mysliwce(this, { granicaZ: LOT_3D.granicaZ });
+    this.powrotyFal = new PowrotyFal();
     // tarcze okrętów (`tarcze/`, przełącznik „Tarcze” nowej gry — rozkaz `tarcze`): rdzeń domyślnie BEZ pól (testy, dema,
     // narzędzia bez rozkazu — przebieg jak przed tarczami); przeżywa reset
     this.tarczeWl = false;
+    // tryb TARCZE gracza (rozkaz `postawaTarcz`, dawna postawa starej gry — `POSTAWA_TARCZ`): pole twardsze i widoczne,
+    // okręt wolniejszy; przeżywa reset
+    this.postawaTarcz = false;
     this.reset();
   }
 
   /** Tarcze okrętów włączone / wyłączone (pola gasną z animacją gaszenia, wstają rozruchem). */
   ustawTarcze(wl) { this.tarczeWl = !!wl; return this.tarczeWl; }
+  /** Tryb TARCZE gracza wł. / wył. (`POSTAWA_TARCZ`): tarcza gracza i koszt w locie — co krok w `krok`. */
+  ustawPostaweTarcz(wl) { this.postawaTarcz = !!wl; return this.postawaTarcz; }
 
   /** Wszystkie okręty od nowa w układzie startowym. */
   reset(o = {}) {
@@ -449,7 +456,9 @@ export class ScenaSzkieletu {
     this.okrety = this.gracz ? [this.gracz, ...this.kukly] : this.kukly.slice();
     // id okrętów i pary styku z siatki (`swiat/swiatOkretow.js`: para powstaje, gdy okręty się zbliżą)
     resetSwiata(this);
+    const pdTryb = this.walka?.pdTryb;
     this.walka = new Walka(this, this.walka?.nastawy);   // nastawy zasięgu przeżywają reset
+    if (pdTryb) this.walka.ustawObrone(pdTryb);         // przełącznik obrony punktowej też
     // strony okrętów i AI kukieł (przełącznik „Kukły przy starcie”) — `ai/ai.js`
     this.ai.poResecie();
     // odłamki w locie zderzają się z bryłą każdego okrętu (`plyty/lotOdlamkow.js`); `zderzeniaOdlamkow = false` — dawny lot
@@ -467,6 +476,7 @@ export class ScenaSzkieletu {
     this._graczWrak = false;
     this.bomby.wyczysc();
     this.mysliwce?.wyczysc();
+    this.powrotyFal.n = 0;
   }
 
   /**
@@ -562,6 +572,7 @@ export class ScenaSzkieletu {
     const t0 = performance.now();
     const T = this.taran, st = this.stat, cel = this.cel;
     this.wnetrznosci.poczatekKroku();
+    this.walka.male.nowyKrok();      // małe cele (`walka/maleCele.js`): licznik kroku przed ruchem rakiet, myśliwców, bomb
     aktualizujPary(this);           // pary styku z siatki (okręty dodane / rozjechane)
     this.bryly.poczatekKroku();     // ramy okrętów przed krokiem (także po teleporcie) — początek odcinków ruchu odłamków
     // lot gracza: stan lotu z ciała (prędkość, kurs, obrót) → krok lotu gry → prędkość i obrót z powrotem w ciało
@@ -581,6 +592,7 @@ export class ScenaSzkieletu {
       const wejL = nap && nap.stery ? nap.stery : this.wejscie;
       if (nap && nap.kinematyka) zastosujKinematyke(this, nap); else {
       this.wnetrznosci.ciagLotu(this.gracz, s);     // ciąg z żywych silników (wnętrzności; wył. — pełny)
+      postawaLotu(s, this.postawaTarcz);            // tryb TARCZE: limit lotu, ciąg i obrót (dawna postawa)
       krokLotu(s, wejL, DT);
       // ster dysz (obraz): przyspieszenia z modelu lotu w udziałach tabeli — pion (+ w górę; utrzymanie wysokości
       // też pracuje dyszami), bok (Q / E), obrót (A / D i hamowanie obrotu)
@@ -658,6 +670,8 @@ export class ScenaSzkieletu {
     if (this.gracz && this.wnetrznosci.wl && !this.gracz.zniszczony) { const p = this.gracz.ocenRozbicie(); if (p) this.wnetrznosci.smierc(this.gracz, p); }
     this.czas += DT;
     // walka: wieże i pociski po kroku okrętów (trafienia jak strzał między krokami)
+    // tryb TARCZE gracza → jego tarcza (twardość, odbudowa, przyjmowane obrażenia) przed krokiem tarcz w walce
+    if (this.gracz && this.gracz.tarcza) this.gracz.tarcza.postawa = this.postawaTarcz && !this.gracz.zniszczony;
     { const a = performance.now(); this.walka.krok(); st.walkaMs = performance.now() - a; }
     // myśliwce: mózgi (20 Hz), pilot, start i lądowanie (po walce: trafienia pocisków tego kroku już na maszynach)
     { const a = performance.now(); this.mysliwce.krok(); st.mysliwceMs = performance.now() - a; }
@@ -665,6 +679,7 @@ export class ScenaSzkieletu {
     this.bomby.krok();
     // wnętrzności: rdzenie (trafienia walki tego kroku, taran), silniki, śmierć od rdzenia
     this.wnetrznosci.krok();
+    if (this.powrotyFal.n) this.powrotyFal.krok(this.okrety, this.czas);
     const dt = performance.now() - t0;
     st.kroki++; st.fizMs = dt; if (dt > st.fizMax) st.fizMax = dt;
     st.stykMs = tS; st.silnikMs = tSil; st.lotMs = tLot;

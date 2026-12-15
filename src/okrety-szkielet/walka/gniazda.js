@@ -10,13 +10,21 @@
 //  - `czesc__gniazdo-NNN` (Atlas — w danych są same gniazda, bez rodzaju broni): rodzaj z rozmiaru pudła
 //    (`ATLAS_GNIAZDA`, decyzja kroku 3 — do zmiany, gdy Blender dostanie rodzaje): duże 18 × 18 j. → Tempest Mk II albo
 //    Yamato L (`YAMATO_ATLASA`), komory 34 × 14 j. → wyrzutnie rakiet (pionowe, bez modelu — rakieta wychodzi z komory),
-//    małe 5,2 j. (obrona punktowa) i pokrywy komór — bez broni w kroku 3. Czop na wierzchu gniazda.
+//    pokrywy komór — bez broni. Małe gniazda 5,2 j. (obrona punktowa, 76 = 19 zestawów po 4 w kratce 25 j.): JEDNA lufa CIWS
+//    na zestaw (`ATLAS_GNIAZDA.pd`) — gniazdo zestawu najdalej od osi okrętu (burta), przy równych — najdalej od środka
+//    długości; 19 luf: 7 na lewej burcie, 7 na prawej, 5 na osi (dziób, śródokręcie, rufa) — obrona dookólna od dziobu po
+//    rufę, a cztery lufy na zestaw byłyby ~76 wież w każdym kroku i ~4× więcej pocisków przy tym samym pokryciu kątów.
+//    Czop na wierzchu gniazda.
+//  - BRON_MODELU: rodzaj z nazwy części podmieniony dla modelu (Bellator — piracki: Helios PD → CIWS Mk I, jak dawne
+//    wyposażenie pirackich okrętów gry 2D; frachtowiec TN zostaje z laserem Helios PD).
 // GÓRA / DÓŁ: gniazdo poniżej środka wysokości kadłuba w swoim miejscu (mapa wysokości) → wieża do góry nogami (`gora`
 // −1). Dane szkieletu (12-13) mają wszystkie wieże na pokładzie — także Tempest 07–10 i Helios 15–16 Bellatora, które
 // decyzja użytkownika D3 (2026-12-06) przeniosła pod kadłub: poprawka w eksporcie z Blendera, nie tutaj.
 import { bronOkretu, grupaBroni, skalaWiezy, RODZINY_WIEZ, GRUPY } from './bronie.js';
 
 /** Rodzaj z nazwy części `czesc__bron-<rodzaj>-NNN` → broń gry. */
+/** Podmiana broni z nazwy części dla modelu (klucz modelu → rodzaj z nazwy → broń). */
+export const BRON_MODELU = Object.freeze({ bellator: Object.freeze({ heliospd: 'ciws_mk1' }) });
 export const RODZAJ_Z_NAZWY = Object.freeze({
   tempest2: 'railgun_mk2', tempest1: 'railgun_mk1', heliospd: 'laser_pd_mk1', cruise: 'missile_rack',
   wiezaciezka: 'special_yamato_cannon', wiezapiracka: 'railgun_mk1'
@@ -26,6 +34,7 @@ export const RODZAJ_Z_NAZWY = Object.freeze({
 export const ATLAS_GNIAZDA = Object.freeze({
   duze: Object.freeze({ min: 14, max: 22, minZ: 8, bron: 'railgun_mk2' }),
   komora: Object.freeze({ min: 30, bron: 'missile_rack' }),
+  pd: Object.freeze({ max: 6, zestaw: 30, bron: 'ciws_mk1' }),
   skalaYamato: 0.62
 });
 /** Gniazda Atlasa z baterią główną (Yamato L): dziób, śródokręcie i rufa — po parze z obu burt. */
@@ -44,12 +53,14 @@ export function wiezeModelu(d) {
   const klasaKadluba = d.klucz === 'atlas' ? 'Capital' : 'L';
   const out = [];
   const naP0 = (x, y, z) => [us * x + ud[0] - com[0], us * y + ud[1] - com[1], us * z - com[2]];
+  const pdAtlasa = d.klucz === 'atlas' ? gniazdaPdAtlasa(ob) : null;
   for (let o = 0; o < ob.length; o++) {
     const e = ob[o], n = e.nazwa || '';
     let bron = null, p = null, yaw0 = 0, ukryj = false, skala = 0;
     const mb = /^czesc__bron-([a-z0-9]+)-\d+/i.exec(n);
     if (mb) {
-      bron = RODZAJ_Z_NAZWY[mb[1].toLowerCase()] || null;
+      const rn = mb[1].toLowerCase();
+      bron = BRON_MODELU[d.klucz]?.[rn] || RODZAJ_Z_NAZWY[rn] || null;
       if (!bron) continue;
       const t = e.transformacja;
       p = t?.poczatek ? naP0(t.poczatek[0], t.poczatek[1], t.poczatek[2]) : naP0((e.pudlo.min[0] + e.pudlo.max[0]) / 2, (e.pudlo.min[1] + e.pudlo.max[1]) / 2, e.pudlo.min[2]);
@@ -62,6 +73,7 @@ export function wiezeModelu(d) {
       const A = ATLAS_GNIAZDA;
       if (sx >= A.komora.min) { bron = A.komora.bron; }
       else if (sx >= A.duze.min && sx <= A.duze.max && sz >= A.duze.minZ) bron = YAMATO_ATLASA.includes(n) ? 'special_yamato_l' : A.duze.bron;
+      else if (pdAtlasa.has(o)) bron = A.pd.bron;
       else continue;
       // komora: wylot nad pokrywą (osobny obiekt 3,6 j. nad komorą — rakieta nie startuje w niej)
       p = naP0((e.pudlo.min[0] + e.pudlo.max[0]) / 2, (e.pudlo.min[1] + e.pudlo.max[1]) / 2, e.pudlo.max[2] + (bron === A.komora.bron ? 4 : 0));
@@ -90,6 +102,49 @@ export function wiezeModelu(d) {
   }
   d._wieze = Object.freeze(out);
   return d._wieze;
+}
+
+/**
+ * Małe gniazda Atlasa (obrona punktowa) z lufą: zestawy gniazd bliżej niż `pd.zestaw` j. w obu osiach (kratka 2 × 2 co 25 j.), w każdym jedno —
+ * najdalej od osi okrętu (|y|), przy równych najdalej od środka długości (|x|). → Set indeksów obiektów.
+ */
+function gniazdaPdAtlasa(ob) {
+  const A = ATLAS_GNIAZDA.pd, male = [];
+  for (let o = 0; o < ob.length; o++) {
+    const e = ob[o];
+    if (!/^czesc__gniazdo-\d+/.test(e.nazwa || '')) continue;
+    if (e.pudlo.max[0] - e.pudlo.min[0] > A.max) continue;
+    male.push({ o, x: (e.pudlo.min[0] + e.pudlo.max[0]) / 2, y: (e.pudlo.min[1] + e.pudlo.max[1]) / 2 });
+  }
+  const zestaw = new Int32Array(male.length).fill(-1);
+  let nz = 0;
+  for (let i = 0; i < male.length; i++) {
+    if (zestaw[i] >= 0) continue;
+    zestaw[i] = nz;
+    // rozrost zestawu (sąsiedzi sąsiadów — kratka 2 × 2)
+    for (let zm = true; zm;) {
+      zm = false;
+      for (let j = 0; j < male.length; j++) {
+        if (zestaw[j] >= 0) continue;
+        for (let k = 0; k < male.length; k++) {
+          if (zestaw[k] !== nz) continue;
+          if (Math.abs(male[j].x - male[k].x) < A.zestaw && Math.abs(male[j].y - male[k].y) < A.zestaw) { zestaw[j] = nz; zm = true; break; }
+        }
+      }
+    }
+    nz++;
+  }
+  const wybrane = new Set();
+  for (let z = 0; z < nz; z++) {
+    let best = null;
+    for (let i = 0; i < male.length; i++) {
+      if (zestaw[i] !== z) continue;
+      const g = male[i];
+      if (!best || Math.abs(g.y) > Math.abs(best.y) + 1e-6 || (Math.abs(Math.abs(g.y) - Math.abs(best.y)) <= 1e-6 && Math.abs(g.x) > Math.abs(best.x))) best = g;
+    }
+    if (best) wybrane.add(best.o);
+  }
+  return wybrane;
 }
 
 /** Liczba wież w grupach (opis, HUD). */

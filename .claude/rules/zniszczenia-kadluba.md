@@ -40,8 +40,14 @@ paths:
     (lot `StanPlyt`); węzły — pchnięcie promieniste w pierwszym kroku). Impulsy bez alokacji: maska belek okrętu
     i `ModelSilnik.zerwijBelkiMaska` (nie `belkiStrzalu` / `zerwijBelki` — tablice i `Set`).
   - PŁYTY W LOCIE A KOSZT: każda śmierć dokłada setki płyt (~10 µs na płytę na krok w zderzeniach). Z wnętrznościami
-    `StanPlyt.zderzeniaDoS` = 6 s (`odlamkiZderzeniaS`): płyta 6 s po ostatnim zdarzeniu lotu (oderwanie, odbicie) leci
-    już tylko w obrazie (rekord analityczny) — rdzeń jej nie liczy. Wyłączone / demo — Infinity (jak dawniej).
+    `StanPlyt.zderzeniaDoS` = 6 s (`odlamkiZderzeniaS`). Po 6 s od oderwania, odbicia lub powrotu fali płyta leci
+    z rekordu analitycznego bez zderzeń. Wyłączone / demo — Infinity.
+  - POWRÓT FALI bomb i rdzenia (`plyty/powrotFali.js`, `StanPlyt.powrotFali`) działa tylko na swobodne odłamki.
+    W chwili przecięcia zmienia prędkość promieniową oraz obrót zależnie od rozmiaru. Jeden bit na falę, jeden impuls
+    na odłamek i falę. Nowy odcinek lotu wędruje do obrazu zwykłą migawką, również dla starego odłamka.
+  - ŻAR PANCERZA (`partia.js`) na twardych krawędziach fazy. Kanał 15 rekordu lotu to czas oderwania względem
+    `tBazy` (dla części −1e6). Chłodzenie biel → pomarańcz → ciemna czerwień trwa 3,2–4,7 s od oderwania,
+    odbicia i powroty nie zerują wieku. Sprawdzenie w `tests/powrotFali.test.mjs`.
   - ŚMIERĆ PRZEZ ROZPAD (`ocenRozbicie`, także GRACZ — tylko z wnętrznościami): `smierc` → zdarzenie. Gracz zniszczony
     (`ScenaSzkieletu._wrakGracza`, raz): dysze i stery gasną, automat napędu staje (`resetuj` — skok, ładowanie,
     hipercruise, TRAVEL TO; gracz przestaje być duchem), prędkość przycięta do limitu bojowego; potem bez lotu (wrak
@@ -75,7 +81,9 @@ paths:
   `wybuchReaktora(…)` w `obraz.js` — JEDNO MIEJSCE podmiany obrazu wybuchu reaktora (użytkownik chce docelowo wybuchów „jak
   w Nexus: The Jupiter Incident” — nowy efekt od zera; dzisiejszy na gazie jest przejściowy). `obraz.js`: wybuchy na GAZIE (`createExplosionFactory`, opcja `z` — kamery 3D: domena, źródła, żar na prawdziwej
   wysokości; hak `muzzleGas` WeaponFx zdejmowany — walka bez gazu z luf jak dotąd): RDZEŃ — `capital` (0,17 L, ≤ 240) + `cut`
-  wzdłuż osi po 0,28 s + 2 × `escort` w płytach; ŚMIERĆ — `capital` w środku (0,13 L, ≤ 180; drugi wybuch w tej samej domenie gazu dokarmia
+  wzdłuż osi po 0,28 s + 2 × `escort` w płytach. Wyłącznie główna detonacja reaktora przekazuje punkt komory
+  przez `ctx.impulsReaktora` do puli poświat i fal DIST (F2 „Wybuchy bomb i reaktorów”, reguła `walka-3d`, „Bomby”).
+  ŚMIERĆ — `capital` w środku (0,13 L, ≤ 180; drugi wybuch w tej samej domenie gazu dokarmia
   ogień — biała kula przez sekundy) + 3–4 wtórne `cruiser` /
   `escort` w losowych płytach przez ~2 s (punkty w ramie M — jadą z wrakiem). Efekty zniszczeń z dema (`DamageFx`, styl
   „Gaz”) na pośredniku encji okrętu (układ gry, poza z ramy obrazu co klatkę): `breach` (WYRWA), `engine` (SILNIK —
@@ -91,7 +99,7 @@ paths:
   wroga, nie celują w Bellatora w [40, 0, 10] (brzeg komory — Yamato zabija rdzeń w ~3 trafieniach), tylko w
   `DZIOB_BELLATORA`; tryb „wrak” w trakcie sceny to błąd z powodem, nie „wyjście z odwrotu”. Pomiary i liczby:
   `docs/nowa-gra/WNETRZNOSCI-2026-12-14.md`.
-- Znane braki: refrakcja (fala, gorące powietrze) w perspektywie się nie rysuje (DIST wyłączona — reguła `gra-3d`); emitery
+- Znane braki: analityczne źródła refrakcji w perspektywie się nie rysują (działają siatki DIST, w tym fala reaktora — reguła `gra-3d`); emitery
   efektów zniszczeń nie gasną z płytą pod sobą (gasną z okrętem usuniętym / po czasie); wydech MAIN okrętów w nowej grze
   nie istnieje — zniszczony silnik nie ma czego gasić; brak przeszkód gazu z kadłubów (dym przenika przez wrak).
 

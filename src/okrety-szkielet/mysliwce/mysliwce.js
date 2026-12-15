@@ -41,6 +41,7 @@ import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { wrogie, indeksStrony, STRONY } from '../ai/strony.js';
 import { utworzSwiatMozgu } from './swiatMozgu.js';
 import { wyrzutnieModelu } from './hangary.js';
+import { RODZAJ_MALEGO } from '../walka/maleCele.js';
 
 export const MYSLIWCE = Object.freeze({
   maks: 512,                 // pula maszyn sceny
@@ -119,7 +120,7 @@ function nowaMaszyna(slot) {
     formationOffset: { x: 0, y: 0, z: 0 }, __tubeLocal: null, __tubeL: { x: 0, y: 0 },
     __launchFrom: null, __launchT: 0, __carrierParent: null,
     target: null, forceTarget: null, state: 'guard',
-    faza: 0, nosicielId: -1, iff: 0, eskadra: -1,
+    faza: 0, nosicielId: -1, iff: 0, eskadra: -1, maly: -1, malyGen: 0,
     ...POLA_LENIWE
   };
 }
@@ -156,7 +157,7 @@ export class Mysliwce {
     this._jest = new Int16Array(MYSLIWCE.wyrzutnieAtlasa);
     this._wypelnijHangary();
     this._skok = 0;                // stan skoku gracza w poprzednim kroku (`_stanSkoku`)
-    this.licz = { starty: 0, ladowania: 0, smierci: 0, strzaly: 0, trafienia: 0, bomby: 0, msKrok: 0, msMax: 0, msMozg: 0, msPilot: 0, mozgi: 0, odbudowane: 0, znikniecia: 0 };
+    this.licz = { starty: 0, ladowania: 0, smierci: 0, strzaly: 0, trafienia: 0, bomby: 0, msKrok: 0, msMax: 0, msMozg: 0, msPilot: 0, mozgi: 0, odbudowane: 0, znikniecia: 0, trafieniaPd: 0, zestrzelonePd: 0, pdWlasne: 0 };
     // BOMBY LOTNICZE (mózg bombowca: `SW.FighterBombs` — punkt upadku i zrzut; wzór `fighterBombs.js`, prawdziwy spadek E4)
     this.bomby = { impactPoint: (b, t, out, def) => this._punktUpadku(b, t, out, def), drop: (b, t, def) => this._zrzut(b, t, def) };
     this.SW = utworzSwiatMozgu(this);
@@ -165,6 +166,11 @@ export class Mysliwce {
     this._v = new Float64Array(3); this._v2 = new Float64Array(3);
     this._p = [0, 0, 0];
     this.lustro = null;            // strona: ostatni pakiet migawki
+    // MAŁE CELE (`walka/maleCele.js`, obrona punktowa): rejestr sceny (`sc.walka.male` — nowy po każdym resecie, obsługi
+    // zapinane przy zmianie), slot i wcielenie na maszynę (`f.maly`, `f.malyGen`); funkcje obsług stałe (bez domknięć w kroku)
+    this._male = null;
+    this._naTrafienie = (s, wl, obrazenia, sprawca) => this._trafionaPd(s, wl, obrazenia, sprawca);
+    this._naSmierc = (s, wl) => this._zestrzelonaPd(s, wl);
   }
 
   get n() { return this.lista.length; }
@@ -323,6 +329,7 @@ export class Mysliwce {
   _zwolnij(k) {
     const f = this.lista[k];
     f.dead = true;
+    if (f.maly >= 0) { if (this._male) this._male.usun(f.maly, f.malyGen); f.maly = -1; }
     const L = this.lista, j = L.length - 1;
     if (k !== j) L[k] = L[j];
     L.length = j;
@@ -331,7 +338,10 @@ export class Mysliwce {
 
   /** Wszystkie maszyny i kolejka startów od nowa (reset sceny, przełącznik wył.). */
   wyczysc() {
-    for (const f of this.lista) { f.dead = true; this.wolne.push(f.slot); }
+    for (const f of this.lista) {
+      f.dead = true; this.wolne.push(f.slot);
+      if (f.maly >= 0) { if (this._male) this._male.usun(f.maly, f.malyGen); f.maly = -1; }
+    }
     this.lista.length = 0;
     this.kolejka.length = 0;
     this.rozkazGracza.order = 'idle';
@@ -741,6 +751,7 @@ export class Mysliwce {
     }
     const tk = performance.now();
     // śmierć, lądowanie, koniec rozkazu POWRÓT
+    this._podlaczMale();
     for (let k = this.lista.length - 1; k >= 0; k--) {
       const f = this.lista[k];
       if (f.hp <= 0) { this._zdarzenie(ZD_TYP.SMIERC, f); this.licz.smierci++; this._zwolnij(k); continue; }
@@ -750,6 +761,7 @@ export class Mysliwce {
         this._zwolnij(k);
       }
     }
+    this._maleCele();
     if (this.rozkazGracza.order === 'return' && !this.kolejka.some((q) => q.gracz)) {
       let w = 0; for (const f of this.lista) if (f.playerOwned) w++;
       if (!w) this.rozkazGracza.order = 'idle';
@@ -850,6 +862,64 @@ export class Mysliwce {
   }
 
   // --------------------------------------------------------------------------------------------- kontrakt małych celów
+
+  /** Rejestr małych celów sceny (nowy po resecie): obsługi trafienia i śmierci MYŚLIWCA, stare sloty zapomniane. */
+  _podlaczMale() {
+    const R = this.sc.walka ? this.sc.walka.male : null;
+    if (R === this._male) return;
+    this._male = R;
+    for (let i = 0; i < this.pula.length; i++) this.pula[i].maly = -1;
+    if (!R) return;
+    R.obsluga(RODZAJ_MALEGO.MYSLIWIEC, this._naSmierc);
+    R.obslugaTrafienia(RODZAJ_MALEGO.MYSLIWIEC, this._naTrafienie);
+  }
+
+  /**
+   * Maszyny w rejestrze małych celów (po ruchu kroku): nowa — `dodaj` (strona, promień, hp, nosiciel, cel), żywa — `przesun`
+   * (pozycja z końca ruchu, świat), `ustawHp` (JEDNA prawda punktów życia: `f.hp`; rejestr ma lustro — trafienia innych broni
+   * `przyjmijObrazenia` / `wybuch` idą w `f.hp`, trafienia PD rejestr odejmuje u siebie i podaje obsłudze trafienia)
+   * i cel (`cel` — id atakowanego okrętu: jego obrona punktowa bierze maszynę pierwszą).
+   */
+  _maleCele() {
+    const R = this._male;
+    if (!R) return;
+    const zR = this.zRef;
+    for (let i = 0; i < this.lista.length; i++) {
+      const f = this.lista[i];
+      if (f.dead || f.landed || f.hp <= 0) continue;
+      const t = f.target, cel = t && t.__widok ? t.id : -1;
+      if (f.maly < 0) {
+        const s = R.dodaj(RODZAJ_MALEGO.MYSLIWIEC, f.slot, f.iff, f.radius || 12, f.hp, f.x, f.y, f.z + zR, f.vx, f.vy, f.vz, f.nosicielId, cel);
+        if (s < 0) continue;
+        f.maly = s; f.malyGen = R.gen[s];
+        R.ustawHp(s, f.malyGen, f.hp, f.maxHp);
+        continue;
+      }
+      R.przesun(f.maly, f.malyGen, f.x, f.y, f.z + zR, f.vx, f.vy, f.vz);
+      R.ustawHp(f.maly, f.malyGen, f.hp);
+      R.cel[f.maly] = cel;
+    }
+  }
+
+  /** Obsługa trafienia PD (rejestr odjął już swoje `hp`): ta sama strata w `f.hp`. */
+  _trafionaPd(s, wl, obrazenia, sprawca) {
+    const f = this.pula[wl];
+    if (!f || f.dead || f.maly !== s) return;
+    f.hp -= obrazenia;
+    this.licz.trafieniaPd++;
+    // narzędzia: trafienie PD od okrętu niewrogiego maszynie (ma być 0 — filtr stron `trafienieMalych`)
+    const o = this.sc.walka.okretId(sprawca);
+    if (o && !wrogie(o.strona || 'neutralny', f.strona)) this.licz.pdWlasne++;
+  }
+
+  /** Obsługa śmierci od PD: slot rejestru już wolny — zapomniany; maszyna ginie w kroku maszyn (zdarzenie, strata eskadry). */
+  _zestrzelonaPd(s, wl) {
+    const f = this.pula[wl];
+    if (!f || f.maly !== s) return;
+    f.maly = -1;
+    if (f.hp > 0) f.hp = 0;
+    this.licz.zestrzelonePd++;
+  }
 
   /** Stan maszyny jako małego celu (obrona punktowa): out { x, y, z, vx, vy, vz, r, strona, hp, zyje } (świat). */
   stanMalegoCelu(slot, out) {
