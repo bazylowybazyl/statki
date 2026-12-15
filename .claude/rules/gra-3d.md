@@ -135,7 +135,9 @@ paths:
   moduł napędu, `src/gra/naped/obrazSkoku.js`; reguła `warp-efekty`, „Bryła kilwatera”) i „Ogon bryły skoku” wąski /
   średni / szeroki (`brylaOgon`, `naZywo`, domyślnie średni — tamże, „OGON — SZEROKOŚĆ”); „Fala uderzeniowa bomb” kulista /
   kulista + szybka / wyłączona (`falaBomb`, domyślnie kulista) i „Wybuchy bomb i reaktorów” klasyczne / błysk /
-  błysk + powrót (`rozblyskDetonacji`, domyślnie błysk + powrót, oba `naZywo` — reguła `walka-3d`, „Bomby”). Parametry
+  błysk + powrót (`rozblyskDetonacji`, domyślnie błysk + powrót) i „Prześwietlenie kamery” wyłączone / łagodne / pełne
+  (`blyskKamery`, domyślnie pełne, wszystkie `naZywo` — reguła `walka-3d`, „Bomby”); „Smugi rakiet” ×1 jak w demie / ×2 /
+  ×3 (`smugiRakiet`, `naZywo`, domyślnie ×2 — moduł walki, reguła `walka-3d`, „OBRAZ RAKIET”). Parametry
   adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
   `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła
   `core3d`), `planety=stare`, `ksiezyce=orbita`, `k7=stara`, `bronieGlb`, `statkiGlebia`, `gpuSubmit=0`, `izo`, `dev`

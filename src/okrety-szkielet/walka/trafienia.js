@@ -138,9 +138,10 @@ export class SiatkaTrafien {
     const ex = ox + dx * L, ey = oy + dy * L;
     const ci1 = Math.floor((ex - x0) / C), cj1 = Math.floor((ey - y0) / C);
     const si = dx > 0 ? 1 : -1, sj = dy > 0 ? 1 : -1;
-    const tdx = Math.abs(dx) > 1e-12 ? C / Math.abs(dx) : Infinity, tdy = Math.abs(dy) > 1e-12 ? C / Math.abs(dy) : Infinity;
-    let tmx = Math.abs(dx) > 1e-12 ? ((dx > 0 ? (ci + 1) * C + x0 - ox : ox - (ci * C + x0)) / Math.abs(dx)) : Infinity;
-    let tmy = Math.abs(dy) > 1e-12 ? ((dy > 0 ? (cj + 1) * C + y0 - oy : oy - (cj * C + y0)) / Math.abs(dy)) : Infinity;
+    // 1e300, nie `Infinity`: zmienna pętli z literałem Infinity w kodzie zoptymalizowanym jest liczbą w pudełku (16 B na komórkę)
+    const tdx = Math.abs(dx) > 1e-12 ? C / Math.abs(dx) : 1e300, tdy = Math.abs(dy) > 1e-12 ? C / Math.abs(dy) : 1e300;
+    let tmx = Math.abs(dx) > 1e-12 ? ((dx > 0 ? (ci + 1) * C + x0 - ox : ox - (ci * C + x0)) / Math.abs(dx)) : 1e300;
+    let tmy = Math.abs(dy) > 1e-12 ? ((dy > 0 ? (cj + 1) * C + y0 - oy : oy - (cj * C + y0)) / Math.abs(dy)) : 1e300;
     for (let guard = 0; guard < 4096; guard++) {
       if (ci >= 0 && cj >= 0 && ci < W && cj < H) {
         const c = cj * W + ci;
@@ -172,6 +173,13 @@ const _wyk = (o) => _wSt[o] >= 2 || o === _wO;
  * `ScenaSzkieletu._promien`, ale z siatką kandydatów i długością. `pominObiekt` — obiekt pominięty (mocowanie własnej
  * wieży tuż po wylocie; −1 — żaden). Wynik w formacie `_promien` (z `ro`, `rd`) albo null.
  */
+/**
+ * `promienOdcinka` z punktem O [3] i kierunkiem w `D[3..5]` (tablice — gorąca pętla wież: liczby nie idą argumentami).
+ */
+export function promienOdcinkaT(ok, siatka, krokId, O, D, L, pominObiekt) {
+  return promienOdcinka(ok, siatka, krokId, O[0], O[1], O[2], D[3], D[4], D[5], L, pominObiekt);
+}
+
 export function promienOdcinka(ok, siatka, krokId, ox, oy, oz, dx, dy, dz, L, pominObiekt = -1) {
   siatka.odswiez(krokId);
   siatka.kandydaci(ox, oy, dx, dy, L, _n);

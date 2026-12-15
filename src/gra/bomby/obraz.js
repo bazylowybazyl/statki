@@ -19,6 +19,7 @@
 // ============================================================
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../../3d/core3d.js';
+import { OPTYKA_DETONACJI } from '../../3d/tsl/postGry.js';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
 import { utworzEfektyBomb, los } from '../../3d/bomby/efektyBomb3D.js';
 import { utworzKuleBomb } from '../../3d/bomby/kuleBomb3D.js';
@@ -30,14 +31,14 @@ import { ATOM, PLAZMA, REAKTOR, impulsDetonacji } from './impulsDetonacji.js';
 /** Dodatki obrazu (strojenie po kadrach; promienie [j.], czasy [s]) — liczby z dema (`OBRAZ_FALI`), bez gruntu. */
 export const OBRAZ_BOMB = {
   atom: {
-    kula: 290, rosnie: 0.12, ognia: 4.0, swiatlo: { moc: 90, zasieg: 4500 }, czapa: { od: 0.55, do: 2.6, naS: 70 },
+    kula: ATOM.kula, rosnie: 0.12, ognia: 4.0, swiatlo: { moc: 90, zasieg: 4500 }, czapa: { od: 0.55, do: 2.6, naS: 70 },
     // fala: front z rdzenia (grubość szer + szerNaR · r, siła [px przy 1440 px wysokości], gaśnie do gasnie × zasięg fali);
     // szybka — dawna fala w powietrzu z dema (`falaPow`: r = v · t^wyk + kula), przy niej front słabszy (`front`, jak grunt dema)
     fala: { szer: 55, szerNaR: 0.06, sila: 26, gasnie: 1.2, wykGasniecia: 0.7 },
     szybka: { v: 2600, wyk: 0.75, szer: 55, sila: 26, czas: 1.4, front: 15 }
   },
   plazma: {
-    implozja: 0.16, rosnie: 0.28, trzyma: 0.6, zapada: 0.24, swiatlo: { moc: 70, zasieg: 3500 }, luki: { co: 0.045, ile: [3, 7], od: 0.2, do: 2.6 },
+    implozja: BOMBY.plazma.implozja, rosnie: BOMBY.plazma.rosnie, trzyma: 0.6, zapada: 0.24, swiatlo: { moc: 70, zasieg: 3500 }, luki: { co: 0.045, ile: [3, 7], od: 0.2, do: 2.6 },
     fala: { szer: 38, szerNaR: 0.06, sila: 22, gasnie: 1.2, wykGasniecia: 0.7 },
     // soczewka implozji (dema: koło r = 420 · (1 − 0,35 u), siła 30 u², do środka) — gauss s = 0,47 r (szczyt na r / 3)
     implozjaFali: { r: 420, s: 0.47, sila: 30 }
@@ -63,6 +64,9 @@ export class ObrazBomb {
     this.kule = utworzKuleBomb(this.grupa);
     this.fale = utworzFaleKuliste(this.grupa);
     this.trybDetonacji = 'powrot';
+    this.mocKamery = 1;
+    this.kadr = new THREE.Vector4(0, 0, 0, 0);
+    this.slad = new THREE.Vector4(0, 0, 0, 0);
     this.reaktory = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, t0: 0, R: 0, ziarno: 0 }));
     this.nReaktorow = 0;
     this.trybFali = 'kula';             // przełącznik „Fala uderzeniowa bomb”: 'kula' | 'podwojna' | 'brak'
@@ -92,6 +96,8 @@ export class ObrazBomb {
     Core3D.addFxStep({
       name: 'bomby',
       spawn: () => {
+        OPTYKA_DETONACJI.kadr.value.copy(this.kadr);
+        OPTYKA_DETONACJI.slad.value.copy(this.slad);
         const fx = Core3D.fx;
         if (!fx) return;
         if (this.blysk > 0) fx.post.bloomBoost = Math.max(fx.post.bloomBoost || 0, this.blysk * OBRAZ_BOMB.blysk.bloom);
@@ -114,6 +120,8 @@ export class ObrazBomb {
     for (const w of this.wybuchy) this.kule.oddaj(w.kula);
     this.wybuchy.length = 0;
     this.nReaktorow = 0;
+    this.kadr.w = this.slad.w = 0;
+    OPTYKA_DETONACJI.kadr.value.w = OPTYKA_DETONACJI.slad.value.w = 0;
     this.blysk = 0;
     this.nSwiatel = 0;
     this.stat.poswiaty = this.stat.kleby = this.stat.wLocie = this.stat.fale = this.stat.powroty = 0;
@@ -127,6 +135,7 @@ export class ObrazBomb {
     if (this.nReaktorow === this.reaktory.length) return;
     const w = this.reaktory[this.nReaktorow++];
     w.x = p[0]; w.y = p[1]; w.z = p[2]; w.t0 = t; w.R = rozmiar;
+    w.obiektyw = false;
     w.ziarno = (id * 0.618034 + t) % 1;
     this.stat.reaktory++;
   }
@@ -158,7 +167,7 @@ export class ObrazBomb {
       if (!r) continue;
       this.wybuchy.push({
         nr, B: BOMBY[r], F: OBRAZ_BOMB[r], x: Z[o + 1], y: Z[o + 2], z: Z[o + 3], t0: Z[o + 7],
-        kula: null, luki: [], lukiT: 0, czapaAkum: 0, paraAkum: 0, ziarno: this.losuj()
+        kula: null, luki: [], lukiT: 0, czapaAkum: 0, paraAkum: 0, ziarno: this.losuj(), obiektyw: false
       });
       this.stat.wybuchy++;
     }
@@ -168,6 +177,7 @@ export class ObrazBomb {
   przedRenderem(czasObrazu, alpha, cam) {
     const ctx = this.ctx, e = this.efekty;
     this.nSwiatel = 0; this.blysk = 0;
+    this.kadr.w = this.slad.w = 0;
     this.fale.poczatek();
     this.stat.fale = this.stat.powroty = 0;
     if (!this.lot.size && !this.wybuchy.length && !this.nReaktorow && !e.aktywne) { this.czas = czasObrazu; return; }
@@ -181,6 +191,7 @@ export class ObrazBomb {
     scenaNaFizyke(ctx.u, cam.position.x, cam.position.y, cam.position.z, this._oko);
     const K = this._kam; K.przod = cam.przod; K.prawo = cam.prawo; K.gora = cam.gora;
     this._fovPersp = Number(cam.fov) || Core3D.cameraPersp?.fov || 50;
+    this._aspect = cam.aspect || Core3D.cameraPersp?.aspect || 16 / 9;
     // bomby w locie (obraz z kroku poprzedniego → bieżącego, chwila `alpha`)
     for (const b of this.lot.values()) this._lot(b, alpha);
     // wybuchy
@@ -196,7 +207,7 @@ export class ObrazBomb {
       for (let i = this.wybuchy.length - 1; i >= 0; i--) {
         const w = this.wybuchy[i], t = czasObrazu - w.t0, F = w.F;
         if (w.nr === 0) impulsDetonacji(this, w, ATOM, t, F.kula);
-        else impulsDetonacji(this, w, PLAZMA, t - F.implozja, w.B.kula, F.rosnie + F.trzyma + F.zapada);
+        else impulsDetonacji(this, w, PLAZMA, t - F.implozja, w.B.kula);
       }
     }
     for (let i = this.nReaktorow - 1; i >= 0; i--) {
