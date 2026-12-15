@@ -462,23 +462,57 @@ test('migawka: tryb TARCZE gracza trafia do lustra (pole tarczy i flaga sceny)',
   assert.equal(lu.kukly[0].tarcza.postawa, false);
 });
 
-test('tryb TARCZE bez skutku bez pola: tarcze wyłączone, pole pęknięte; autopilot dostaje mnożniki trybu (rozstrzygnięcie 2026-12-15)', BEZ, async () => {
+test('tryb TARCZE (rozstrzygnięcia 2026-12-15): bez tarcz nic; przy pękniętym polu tylko szybsza odbudowa; lot i pole pokazane z żywym polem poza hipercruise\'em; autopilot; F9', BEZ, async () => {
   const { STAN_TARCZY, POSTAWA_TARCZ } = await import('../src/okrety-szkielet/tarcze/tarcza.js');
+  const { utworzNapedSceny } = await import('../src/okrety-szkielet/naped/wpiecie.js');
   const sc = await scena('atlas', ['bellator']);
+  sc.naped = utworzNapedSceny(sc);              // jak worker (`fizyka.worker.js`) — automat napędu gracza
   sc.ustawPostaweTarcz(true);
   for (let i = 0; i < 3; i++) sc.krok();
   assert.equal(sc.lot.naped.stanceLimit, 1, 'tarcze wyłączone — lot bez zmian');
-  assert.ok(!sc.gracz.tarcza || !sc.gracz.tarcza.postawa);
+  assert.equal(sc.naped.postawa, null, 'tarcze wyłączone — autopilot bez trybu');
+  assert.ok(!sc.gracz.tarcza || (!sc.gracz.tarcza.postawa && !sc.gracz.tarcza.pokaz));
   sc.ustawTarcze(true);
   for (let i = 0; i < 90; i++) sc.krok();
-  assert.equal(sc.lot.naped.stanceLimit, POSTAWA_TARCZ.lot, 'z polem — tryb działa');
-  if (sc.naped) assert.equal(sc.naped.postawa, POSTAWA_TARCZ, 'autopilot zna tryb');
-  // pole pęknięte (HP 0) — tryb nie działa do ponownego rozruchu
-  sc.gracz.tarcza.val = 0; sc.gracz.tarcza.zegar = 30;
+  const T = sc.gracz.tarcza;
+  assert.equal(sc.lot.naped.stanceLimit, POSTAWA_TARCZ.lot, 'z polem — lot wolniejszy');
+  assert.equal(sc.naped.postawa, POSTAWA_TARCZ, 'autopilot zna tryb');
+  assert.ok(T.postawa && T.pokaz, 'z polem — odbudowa i pole pokazane');
+  // pole pęknięte: odbudowa × 2,5 zostaje, lot i pokazanie — nie
+  T.val = 0; T.zegar = 30;
   for (let i = 0; i < 3; i++) sc.krok();
-  assert.ok(sc.gracz.tarcza.stan === STAN_TARCZY.PEKANIE || sc.gracz.tarcza.stan === STAN_TARCZY.WYL);
+  assert.ok(T.stan === STAN_TARCZY.PEKANIE || T.stan === STAN_TARCZY.WYL);
   sc.krok();
   assert.equal(sc.lot.naped.stanceLimit, 1, 'pole pęknięte — lot bez zmian');
-  assert.equal(sc.gracz.tarcza.postawa, false);
-  if (sc.naped) assert.equal(sc.naped.postawa, null);
+  assert.equal(T.pokaz, false, 'pole pęknięte — bez pokazania');
+  assert.equal(T.postawa, true, 'pole pęknięte — tryb przyspiesza odbudowę');
+  assert.equal(sc.naped.postawa, null);
+  T.zegar = 0; const v0 = T.val;
+  for (let i = 0; i < 60; i++) sc.krok();
+  assert.ok(T.val - v0 > 150 * 2.5 * 0.9, `odbudowa w trybie: ${(T.val - v0).toFixed(0)} HP / s`);
+  // po odbudowie do 20% — rozruch, tryb wraca (lot, pokazanie)
+  T.val = T.max * 0.5;
+  for (let i = 0; i < 90; i++) sc.krok();
+  assert.ok(T.stan === STAN_TARCZY.ROZRUCH || T.stan === STAN_TARCZY.AKTYWNA);
+  assert.ok(T.pokaz && sc.lot.naped.stanceLimit === POSTAWA_TARCZ.lot, 'po odbudowie tryb wraca');
+  // hipercruise (prowadzenie kinematyczne): pole się chowa, tryb wraca po wyjściu
+  sc.naped.rozkaz('hiper');
+  let kin = false;
+  for (let i = 0; i < 900 && !kin; i++) { sc.krok(); kin = !!sc.naped.wyj.kinematyka; }
+  assert.ok(kin, 'hipercruise rusza');
+  sc.krok();
+  assert.equal(T.pokaz, false, 'w hipercruise\'ie pole schowane');
+  assert.equal(T.postawa, true, 'odbudowa trybu zostaje');
+  sc.naped.rozkaz('hiper');                       // wyjście
+  for (let i = 0; i < 1800 && sc.naped.wyj.kinematyka; i++) sc.krok();
+  sc.krok();
+  assert.equal(sc.naped.wyj.kinematyka, false, 'hipercruise skończony');
+  assert.equal(T.pokaz, true, 'po wyjściu tryb wraca');
+  // F9 (reset sceny): zamiar trybu zostaje
+  sc.reset();
+  assert.equal(sc.postawaTarcz, true);
+  // tarcze wyłączone w biegu — tryb bez skutku
+  sc.ustawTarcze(false);
+  for (let i = 0; i < 3; i++) sc.krok();
+  assert.equal(sc.lot.naped.stanceLimit, 1);
 });

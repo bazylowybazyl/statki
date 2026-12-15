@@ -32,7 +32,7 @@ import { ZD_TARCZA } from '../../okrety-szkielet/walka/walka.js';
 import { prng } from '../../okrety-szkielet/stale.js';
 import { fizykaNaGre, fizykaNaScene } from '../uklad.js';
 import { rzutNaEkran } from '../kamera.js';
-import { PRIORYTET_SLOTOW, wybierzSlot, moznaPrzydzielic, pekaTrwa, wagaSlotu } from './sloty.js';
+import { pekaTrwa, utworzPuleSlotow, przydzielSlot, zwolnijSlot, dziennikWyparc } from './sloty.js';
 
 const S = STAN_TARCZY;
 /** Warstwa tarcz Core3D (pass tarcz po passie gry, wspólna głębia). */
@@ -102,7 +102,8 @@ export class ObrazTarcz {
     this.czas = 0;
     this._dt = 0;
     this.rek = new Map();          // okręt lustra → rekord
-    this.slotRek = new Array(SLOTY_3D).fill(null);
+    this.P = utworzPuleSlotow(SLOTY_3D);   // przydział slotów (`sloty.js`)
+    this.slotRek = this.P.slotRek;
     this._akt = new Int32Array(SLOTY_3D);
     this._epoka = new Int32Array(SLOTY_3D);
     this.los = prng(0x7a3c1);
@@ -125,7 +126,7 @@ export class ObrazTarcz {
     this._siatkiWszystkie = [...this.pula.siatki(), ...this.dawna.siatkiTarcz(), ...this.dawna.siatkiDist()];
     this._t = [0, 0, 0]; this._n = [0, 0, 0]; this._te = [0, 0, 0];
     this._rzut = { x: 0, y: 0, glebia: 0, przed: false };
-    this._przydzialy = 0; this._klatkaNr = 0; this._cam = null;
+    this._klatkaNr = 0; this._cam = null;
   }
 
   /** Geometria płytek modeli z tarczą (raz, przed rozgrzewką), wpisy rozgrzewki i krok compute wyglądu dawnego. */
@@ -310,23 +311,12 @@ export class ObrazTarcz {
    * miał zawsze wiek 0 i ważył kilka razy więcej niż tarcze w slotach (wypieranie w kółko po ustaniu ostrzału).
    */
   _przydziel(r, wymus = false, obudz = true) {
-    if (obudz) r.budzonyT = this.czas;
-    if (r.slot >= 0) return r.slot;
+    if (r.slot >= 0) { if (obudz) r.budzonyT = this.czas; return r.slot; }
     this._ekran(r);
-    if (!moznaPrzydzielic(r)) return -1;
-    if (!wymus && this._przydzialy >= PRIORYTET_SLOTOW.przydzialyNaKlatke) return -1;
-    const s = wybierzSlot(this.slotRek, r, this.czas, wymus);
+    // przydział i wyparcie — prawdziwa ścieżka w czystym `sloty.js` (testy); tu tylko skutki na GPU i w rekordzie
+    const s = przydzielSlot(this.P, r, this.czas, wymus, obudz);
     if (s < 0) return -1;
-    if (this.slotRek[s]) {
-      const o = this.slotRek[s], D = this._dzWyp || (this._dzWyp = []);
-      // dziennik ostatnich wyparć (narzędzia, `stan().wyparcia`): kto, kogo, wagi, promienie, wiek obudzenia
-      D.push({ t: +this.czas.toFixed(2), nowy: r.ok.id, wyparty: o.ok.id, wN: +wagaSlotu(r, this.czas).toFixed(2), wW: +wagaSlotu(o, this.czas).toFixed(2),
-        pxN: +r.rPx.toFixed(1), pxW: +o.rPx.toFixed(1), wiekN: +(this.czas - r.budzonyT).toFixed(2), wiekW: +(this.czas - o.budzonyT).toFixed(2), wymus });
-      if (D.length > 24) D.shift();
-      this._zwolnij(o); this.stat.wyparte++;
-    }
-    this._przydzialy++; this.stat.przydzialy++;
-    this.slotRek[s] = r; r.slot = s; r.slotT = this.czas;
+    if (this.P.wyparty) this._poZwolnieniu(s);
     r.epoka = ++this._epoka[s];
     r.epokaT = this.czas;
     r.werDziur = -1;
@@ -360,10 +350,10 @@ export class ObrazTarcz {
     r.naEkranie = e.x + r.rPx >= 0 && e.x - r.rPx <= c.viewW && e.y + r.rPx >= 0 && e.y - r.rPx <= c.viewH;
   }
   _zwolnij(r) {
-    if (r.slot < 0) return;
-    const s = r.slot;
-    this.slotRek[s] = null;
-    r.slot = -1;
+    const s = zwolnijSlot(this.P, r);
+    if (s >= 0) this._poZwolnieniu(s);
+  }
+  _poZwolnieniu(s) {
     this.dawna.slotVec(s, SLOT_D.GEOM).w = 0;
     this.dawna.slotVec(s, SLOT_D.FLAGS).w = 0;
   }
@@ -396,7 +386,7 @@ export class ObrazTarcz {
         if (T.stan === S.GASZENIE) r.budzonyT = this.czas;
         r.stanPoprz = T.stan;
       }
-      const showOn = dawny && !!T.postawa && T.wl && (T.stan === S.AKTYWNA || T.stan === S.ROZRUCH);
+      const showOn = dawny && !!T.pokaz && T.wl && (T.stan === S.AKTYWNA || T.stan === S.ROZRUCH);
       r.show = showOn ? Math.min(1, r.show + fade) : Math.max(0, r.show - fade);
       const przejscie = T.stan === S.ROZRUCH || T.stan === S.GASZENIE || T.stan === S.PEKANIE;
       const pekanie = pekaTrwa(r, this.czas);
@@ -454,7 +444,7 @@ export class ObrazTarcz {
     Core3D.setShieldLayerActive(pass);
     if (pass) this.stat.klatkiZPassem++; else this.stat.klatkiBezPassu++;
     if (this.stres > 0) this._stres(dtGry);
-    this._przydzialy = 0;      // budżet przydziałów: zdarzenia następnego kroku (poKroku) i następna klatka
+    this.P.przydzialyKlatki = 0;   // budżet przydziałów: zdarzenia następnego kroku (poKroku) i następna klatka
   }
 
   /** Krok Core3D.fx (przed passami): compute wyglądu dawnego — zdarzenia, podkroki, stany, wygląd, iskry. */
@@ -491,7 +481,7 @@ export class ObrazTarcz {
     U.shatC.value.set(SH.crack, SH.crackRadial, SH.shardFrac, SH.power);
     // JEDNO `renderer.compute` na klatkę (zerowanie, zdarzenia, podkroki, stany, wygląd, iskry): każde wywołanie to osobny
     // przebieg compute i wysyłka do kolejki — trzy wywołania kosztowały ~0,5 ms GPU stałego narzutu przy jednej tarczy.
-    // Liczba wątków kerneli płytek = aktywne sloty × CAP (`count` węzła — three liczy dispatch przy zmianie), iskry — cała pula.
+    // Liczba wątków kerneli płytek = aktywne sloty × CAP (`count` węzła — three liczy dispatch przy zmianie), iskry — łuk żywych w pierścieniu (`zakresIskier`).
     const L = this._lista || (this._lista = []);
     L.length = 0;
     for (const k of d.kernels) if (k !== d.kSparks) k.count = watki;
@@ -527,22 +517,52 @@ export class ObrazTarcz {
   _stres(dt) {
     this._stresT = (this._stresT || 0) - Math.max(0, dt || 0);
     if (this._stresT > 0) return;
+    const fiz = this.ctx.fiz;
+    // ROZŁOŻONY (`stresNaSek` > 0): po kolei jedno trafienie co 1 / naSek s w kolejny z `stres` okrętów — ogień rozłożony
+    // w czasie (każda tarcza trafiana co n / naSek s); bez — wszystkie `stres` okrętów naraz co 0,12 s
+    if (this.stresNaSek > 0) {
+      this._stresT += 1 / this.stresNaSek;
+      if (this._stresT < 0) this._stresT = 0;
+      let k = 0;
+      const cel = (this._stresI = ((this._stresI || 0) + 1) % Math.max(1, this.stres));
+      for (const ok of fiz.okrety) {
+        if (!ok.tarcza || !this.pula.modele.get(ok.tarcza.K)) continue;
+        if (k++ === cel) { this._stresTraf(ok); break; }
+      }
+      return;
+    }
     this._stresT = 0.12;
-    const Z = this._stresZ || (this._stresZ = new Float64Array(16)), L = this.los, fiz = this.ctx.fiz;
     let k = 0;
     for (const ok of fiz.okrety) {
       if (k >= this.stres) break;
-      const T = ok.tarcza, w = T ? this.pula.modele.get(T.K) : null, ob = this.ctx.okr3d.obrazOkretu(ok);
-      if (!w || !ob || !ob.okret) continue;
-      k++;
-      const D = this.pula.tilesB.value.array, o = (w.indeks * POJEMNOSC_3D + Math.floor(L() * w.n)) * PLYTKA_FLOAT;
-      const R = ob.rama.R, P = ob.rama.pos, x = D[o], y = D[o + 1], z = D[o + 2];
-      Z[0] = ok.id; Z[1] = x; Z[2] = y; Z[3] = z; Z[4] = D[o + 4]; Z[5] = D[o + 5]; Z[6] = D[o + 6];
-      Z[7] = L() < 0.15 ? 450 : 10; Z[8] = Z[7] > 150 ? 2 : 1; Z[9] = 0; Z[10] = -1;
-      Z[11] = P[0] + R[0] * x + R[1] * y + R[2] * z; Z[12] = P[1] + R[3] * x + R[4] * y + R[5] * z; Z[13] = P[2] + R[6] * x + R[7] * y + R[8] * z;
-      Z[14] = T.max > 0 ? T.val / T.max : 1; Z[15] = -1;
-      this._trafienie(ok, Z, 0);
+      if (this._stresTraf(ok)) k++;
     }
+  }
+  _stresTraf(ok) {
+    const Z = this._stresZ || (this._stresZ = new Float64Array(16)), L = this.los;
+    const T = ok.tarcza, w = T ? this.pula.modele.get(T.K) : null, ob = this.ctx.okr3d.obrazOkretu(ok);
+    if (!w || !ob || !ob.okret) return false;
+    const D = this.pula.tilesB.value.array, o = (w.indeks * POJEMNOSC_3D + Math.floor(L() * w.n)) * PLYTKA_FLOAT;
+    const R = ob.rama.R, P = ob.rama.pos, x = D[o], y = D[o + 1], z = D[o + 2];
+    Z[0] = ok.id; Z[1] = x; Z[2] = y; Z[3] = z; Z[4] = D[o + 4]; Z[5] = D[o + 5]; Z[6] = D[o + 6];
+    Z[7] = this.stresCiezkie || L() < 0.15 ? 450 : 10; Z[8] = Z[7] > 150 ? 2 : 1; Z[9] = 0; Z[10] = -1;
+    Z[11] = P[0] + R[0] * x + R[1] * y + R[2] * z; Z[12] = P[1] + R[3] * x + R[4] * y + R[5] * z; Z[13] = P[2] + R[6] * x + R[7] * y + R[8] * z;
+    Z[14] = T.max > 0 ? T.val / T.max : 1; Z[15] = -1;
+    this._trafienie(ok, Z, 0);
+    return true;
+  }
+
+  /** Narzędzia (pomiar GPU): pęknięcie TYLKO W OBRAZIE `n` tarcz naraz (rdzeń bez zmian) — czoło, odłamki, iskry, trzaski. */
+  pekniecieObrazu(n) {
+    let k = 0;
+    for (const ok of this.ctx.fiz.okrety) {
+      if (k >= n) break;
+      const T = ok.tarcza;
+      if (!T || !this.pula.modele.get(T.K)) continue;
+      this._pekniecie(ok, T, this._rekord(ok));
+      k++;
+    }
+    return k;
   }
 
   _blokSlotu(s, r, ok, T, rama, w, px, py, pz) {
@@ -748,10 +768,10 @@ export class ObrazTarcz {
       okrety: fiz.okrety.filter((ok) => ok.tarcza).map((ok) => {
         const T = ok.tarcza, r = this.rek.get(ok);
         return { id: ok.id, model: ok.d.klucz, val: Math.round(T.val), max: T.max, stan: T.stan, postep: +T.postep.toFixed(3), dziury: T.nDziur,
-          blokuje: T.blokuje(), postawa: !!T.postawa, slot: r ? r.slot : -1, pokaz: r ? +r.show.toFixed(2) : 0 };
+          blokuje: T.blokuje(), postawa: !!T.postawa, pokazane: !!T.pokaz, slot: r ? r.slot : -1, pokaz: r ? +r.show.toFixed(2) : 0 };
       }),
-      obraz: { ...this.stat, iskryUzyte: this.pula.iskryUzyte, czas: +this.czas.toFixed(2) },
-      wyparcia: (this._dzWyp || []).slice()
+      obraz: { ...this.stat, przydzialy: this.P.przydzialy, wyparte: this.P.wyparte, iskryUzyte: this.pula.iskryUzyte, czas: +this.czas.toFixed(2) },
+      wyparcia: dziennikWyparc(this.P)
     };
   }
 }

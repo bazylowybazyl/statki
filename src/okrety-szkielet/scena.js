@@ -673,7 +673,14 @@ export class ScenaSzkieletu {
     this.czas += DT;
     // walka: wieże i pociski po kroku okrętów (trafienia jak strzał między krokami)
     // tryb TARCZE gracza → jego tarcza (twardość, odbudowa, przyjmowane obrażenia) przed krokiem tarcz w walce
-    if (this.gracz && this.gracz.tarcza) this.gracz.tarcza.postawa = !!this._postawaEfekt && !this.gracz.zniszczony;
+    // tryb TARCZE → tarcza gracza (rozstrzygnięcia 2026-12-15): ODBUDOWA (× 2,5, krótsza przerwa), przyjmowane obrażenia
+    // i twardość — przy włączonych tarczach i żywym graczu, także przy pękniętym polu (jak dawna postawa); SPOWOLNIENIE lotu
+    // i POKAZANIE pola (`pokaz`) — tylko przy żywym polu, poza skokiem i hipercruise'em (`_postawaEfekt`)
+    if (this.gracz && this.gracz.tarcza) {
+      const Tg = this.gracz.tarcza;
+      Tg.postawa = !!(this.postawaTarcz && this.tarczeWl && !this.gracz.zniszczony);
+      Tg.pokaz = !!this._postawaEfekt && !this.gracz.zniszczony;
+    }
     { const a = performance.now(); this.walka.krok(); st.walkaMs = performance.now() - a; }
     // bomby: lot i fala wybuchu (po walce, przed wnętrznościami — rdzeń trafiony falą ginie w tym kroku)
     this.bomby.krok();

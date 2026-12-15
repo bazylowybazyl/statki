@@ -110,7 +110,8 @@ export class TarczaOkretu {
     this.stan = S.ROZRUCH; this.postep = 0;   // start pola = rozruch (dawny stan 'activating' encji)
     this.pekanieT = 0;
     this.wl = true;                     // włączona (przełącznik „Tarcze” sceny, wrak — `krok`)
-    this.postawa = false;               // tryb TARCZE gracza (`POSTAWA_TARCZ`; scena ustawia co krok — `postawaTarcz`)
+    this.postawa = false;               // tryb TARCZE gracza: odbudowa, obrażenia, twardość (`POSTAWA_TARCZ`; scena co krok)
+    this.pokaz = false;                 // tryb TARCZE z żywym polem poza skokiem: pole pokazane (obraz), lot wolniejszy
     const n = this.K.nBinow;
     this.E = new Float32Array(n);       // energia binu
     this.B = new Float32Array(n);       // przebicie binu 0…1

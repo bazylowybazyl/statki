@@ -842,18 +842,7 @@ async function scenaTarczeDawne() {
   await czekaj(1200);
   await json(`${T}.ustaw(true)`); await czekaj(250); await pauza(true); await zrzut('D7-rozruch-po-wlaczeniu-0.25s'); await pauza(false);
   await czekaj(1500);
-  // WIĘCEJ OBUDZONYCH TARCZ NIŻ SLOTÓW (pkt 1): 13 tarcz w stresie obrazu przez 4 s — przydziały i wyparcia
-  { const gp = (await okr()).find((o) => o.gracz).pozycja;
-    for (let i = 0; i < 11; i++) await json(`${HAK}.walka.dodajOkret('bellator', { x: ${gp[0]} + ${-2400} + ${i % 4} * 1600, y: ${gp[1]} + ${1800} + ${Math.floor(i / 4)} * 1100, z: ${gp[2]}, kurs: 0 })`);
-    await czekaj(2500);
-    await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 50, zoom: 0.06, przes: [0, 3000, 0] })`); await klatki(4);
-    const a0 = (await stanT()).obraz;
-    await json(`${T}.stres(13)`); await czekaj(4000);
-    const a1 = (await stanT()).obraz;
-    await json(`${T}.stres(0)`);
-    wyn.trzynascie = { przydzialy: a1.przydzialy - a0.przydzialy, wyparte: a1.wyparte - a0.wyparte, aktywne: a1.aktywne };
-    if (wyn.trzynascie.przydzialy > 30) { console.log(`TARCZE DAWNE: sloty wypierają się w kółko (${JSON.stringify(wyn.trzynascie)})`); kod = 1; }
-    await faza('po 13 (4 s)'); await czekaj(5000); await faza('po 13 + 5 s'); }
+  // więcej obudzonych tarcz niż slotów — scena `tarczeSloty` (tu bez dodatkowych okrętów: kadry D i U tej samej sceny)
   // 7) te same kadry w wyglądzie uproszczonym
   await json(`${T}.wyglad('uproszczony')`); await czekaj(300);
   wyn.rakietUproszczony = await przebieg('U');
@@ -862,7 +851,7 @@ async function scenaTarczeDawne() {
   const s = await json(`${HAK}.stats()`);
   wyn.pipelineSync = s.pipelineSync; wyn.bledy = s.bledy.length; wyn.obraz = (await stanT()).obraz;
   console.log(`tarczeDawne: przydziały / wyparcia po fazach ${JSON.stringify(fazy)}`);
-  console.log(`tarczeDawne: ciężkie ${JSON.stringify([wyn.Dciezkie, wyn.Uciezkie])}; druga przy pokazanej ${JSON.stringify(wyn.pokazanaIDruga)}; 13 tarcz ${JSON.stringify(wyn.trzynascie)}; tryb bez tarcz ${JSON.stringify(wyn.postawaBezTarcz?.postawa)}`);
+  console.log(`tarczeDawne: ciężkie ${JSON.stringify([wyn.Dciezkie, wyn.Uciezkie])}; druga przy pokazanej ${JSON.stringify(wyn.pokazanaIDruga)}; tryb bez tarcz ${JSON.stringify(wyn.postawaBezTarcz?.postawa)}`);
   console.log(`tarczeDawne: ${JSON.stringify({ rakiet: wyn.rakietDawny, postawa: wyn.postawa, poPostawie: wyn.poPostawie, sync: wyn.pipelineSync, bledy: wyn.bledy, obraz: wyn.obraz })}`);
   if (!wyn.postawa?.postawa) { console.log('TARCZE DAWNE: tryb TARCZE nie doszedł do lustra'); kod = 1; }
   if (args.tarcze !== 'wl') await json(`${T}.ustaw(false)`);
@@ -919,8 +908,34 @@ async function scenaTarczeKoszt() {
     await json(`${T}.widoczne(true)`); await json(`${T}.wyglad('dawny')`);
   }
   await json(`${T}.stres(0)`); await czekaj(5000);
+  // OBCIĄŻENIA (przegląd rundy 4): obraz dawny wł. / wył. na tej samej scenie — (a) pełny pierścień iskier: 12 tarcz, same
+  // ciężkie trafienia co 0,12 s; (b) pęknięcie 12 tarcz naraz (tylko w obrazie, co 1,5 s); (c) 40 tarcz pod ogniem
+  // rozłożonym (wymiana slotów) — dodatkowe 28 okrętów
+  const obc = wyn.obciazenia = {};
+  const ab = async (nazwa, wlacz, wylacz) => {
+    const R = [];
+    for (let r = 0; r < 2; r++) {
+      await json(`${T}.widoczne(true)`); await wlacz(); const a = await probki(2500);
+      await json(`${T}.widoczne(false)`); const b = await probki(2500);
+      R.push({ dawny: a, bezObrazu: b });
+    }
+    await json(`${T}.widoczne(true)`); if (wylacz) await wylacz(); await czekaj(3000);
+    obc[nazwa] = R;
+  };
+  await ab('iskryPelne', async () => { await json(`${T}.stres(12, 0, true)`); await czekaj(800); },
+    async () => { await json(`${T}.stres(0)`); });
+  obc.iskryUzyte = (await json(`${T}.stan()`)).obraz.iskryUzyte;
+  await ab('pekniecie12', async () => {
+    await json(`(async () => { const h = ${T}; h.pekniecieObrazu(12); if (!h._pekT) h._pekT = setInterval(() => h.pekniecieObrazu(12), 1500); return true; })()`);
+    await czekaj(300);
+  }, async () => { await json(`(() => { clearInterval(${T}._pekT); ${T}._pekT = null; return true; })()`); });
+  for (let i = 0; i < 28; i++) await json(`${HAK}.walka.dodajOkret('bellator', { x: ${gp[0]} + ${-5600} + ${i % 8} * 1600, y: ${gp[1]} + ${4000} + ${Math.floor(i / 8)} * 1100, z: ${gp[2]}, kurs: 0 })`);
+  await czekaj(2500);
+  await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 45, zoom: 0.045, przes: [0, 4000, 0] })`); await klatki(4);
+  await ab('wymiana40', async () => { await json(`${T}.stres(40, 30)`); await czekaj(800); }, async () => { await json(`${T}.stres(0)`); });
+  await json(`${HAK}.reset()`); await czekaj(600); await json(`${T}.ustaw(true)`); await czekaj(1500);
   // tarcza pokazana gracza (tryb TARCZE): kamera przy graczu, wł. / wył.
-  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.3 })`); await klatki(4);
+  await json(`${HAK}.kamera({ tryb: 'wolna', az: 40, kat: 60, zoom: 0.9, przes: [0, 0, 0] })`); await klatki(4);   // czasza z bliska
   const pok = [];
   for (let r = 0; r < 3; r++) {
     await json(`${T}.postawa(true)`); await czekaj(1200); const a = await probki(2500);
@@ -935,26 +950,49 @@ async function scenaTarczeKoszt() {
   return wyn;
 }
 
-/** Scena TARCZE SLOTY (runda 4, pkt 1): 13 obudzonych tarcz na 12 slotów — w ostrzale (stres obrazu) i 5 s po nim. */
+/**
+ * Scena TARCZE SLOTY (pkt 1 / 5 przeglądów rund 4–5): więcej obudzonych tarcz niż slotów (12). (a) 13 tarcz trafianych naraz
+ * co 0,12 s i 5 s ciszy po ostrzale; (b) 13 / 20 / 40 tarcz pod ogniem ROZŁOŻONYM w czasie (30 trafień / s po kolei —
+ * każda tarcza co n / 30 s): wymiany slotów na sekundę i udział klatek, w których GRACZ ma slot (pierwszeństwo bezwzględne).
+ * Po każdym wariancie reset (dodane okręty znikają — następne sceny bez nich).
+ */
 async function scenaTarczeSloty() {
-  const T = `${HAK}.tarcze`, wyn = {};
-  await json(`${HAK}.reset()`); await czekaj(600);
-  await json(`${T}.ustaw(true)`); await czekaj(1500);
-  const gp = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz).pozycja;
-  for (let i = 0; i < 11; i++) await json(`${HAK}.walka.dodajOkret('bellator', { x: ${gp[0]} + ${-2400} + ${i % 4} * 1600, y: ${gp[1]} + ${1800} + ${Math.floor(i / 4)} * 1100, z: ${gp[2]}, kurs: 0 })`);
-  await czekaj(2500);
-  await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 50, zoom: 0.06, przes: [0, 3000, 0] })`); await klatki(4);
-  const st = async () => { const s = await json(`${T}.stan()`); return { przydzialy: s.obraz.przydzialy, wyparte: s.obraz.wyparte, aktywne: s.obraz.aktywne, wyparcia: s.wyparcia }; };
+  const T = `${HAK}.tarcze`, wyn = { rozlozony: {} };
+  const st = async () => { const s = await json(`${T}.stan()`); return { przydzialy: s.obraz.przydzialy, wyparte: s.obraz.wyparte, aktywne: s.obraz.aktywne, wyparcia: s.wyparcia, gracz: s.okrety.find((o) => o.model === 'atlas') }; };
+  const przygotuj = async (n) => {
+    await json(`${HAK}.reset()`); await czekaj(600);
+    await json(`${T}.ustaw(true)`); await czekaj(1200);
+    const gp = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz).pozycja;
+    for (let i = 0; i < n - 3; i++) await json(`${HAK}.walka.dodajOkret('bellator', { x: ${gp[0]} + ${-5600} + ${i % 8} * 1600, y: ${gp[1]} + ${1800} + ${Math.floor(i / 8)} * 1100, z: ${gp[2]}, kurs: 0 })`);
+    await czekaj(2500);
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 45, zoom: ${n > 20 ? 0.045 : 0.06}, przes: [0, 3000, 0] })`); await klatki(4);
+  };
+  // (a) wszystkie naraz i cisza po ostrzale
+  await przygotuj(13);
   const a0 = await st();
   await json(`${T}.stres(13)`); await czekaj(4000);
   const a1 = await st();
   await json(`${T}.stres(0)`); await czekaj(5000);
   const a2 = await st();
-  wyn.ostrzal = { przydzialy: a1.przydzialy - a0.przydzialy, wyparte: a1.wyparte - a0.wyparte, aktywne: a1.aktywne };
-  wyn.po = { przydzialy: a2.przydzialy - a1.przydzialy, wyparte: a2.wyparte - a1.wyparte, aktywne: a2.aktywne };
-  wyn.dziennik = a2.wyparcia;
+  wyn.naraz = { ostrzal: { przydzialy: a1.przydzialy - a0.przydzialy, wyparte: a1.wyparte - a0.wyparte }, cisza: { przydzialy: a2.przydzialy - a1.przydzialy, wyparte: a2.wyparte - a1.wyparte } };
+  // (b) ogień rozłożony w czasie
+  for (const n of [13, 20, 40]) {
+    await przygotuj(n);
+    await json(`${T}.stres(${n}, 30)`); await czekaj(1500);
+    const b0 = await st(), t0 = Date.now();
+    let probki = 0, zSlotem = 0;
+    while (Date.now() - t0 < 6000) { await czekaj(250); const g = (await st()).gracz; probki++; if (g && g.slot >= 0) zSlotem++; }
+    const b1 = await st(), sek = (Date.now() - t0) / 1000;
+    await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3); await zrzut(`S-rozlozony-${n}`); await json(`${HAK}.ustaw({ pauza: false })`);
+    await json(`${T}.stres(0)`);
+    wyn.rozlozony[n] = { wymianNaS: +((b1.wyparte - b0.wyparte) / sek).toFixed(2), przydzialowNaS: +((b1.przydzialy - b0.przydzialy) / sek).toFixed(2),
+      aktywne: b1.aktywne, graczMaSlot: `${zSlotem}/${probki}`, ostatnie: b1.wyparcia.slice(-3) };
+    if (zSlotem < probki) { console.log(`TARCZE SLOTY: gracz bez slotu przy ${n} tarczach (${zSlotem}/${probki})`); kod = 1; }
+  }
+  await json(`${HAK}.reset()`); await czekaj(600);
+  wyn.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
   console.log(`tarczeSloty: ${JSON.stringify(wyn)}`);
-  if (wyn.ostrzal.wyparte + wyn.po.wyparte > 6) { console.log('TARCZE SLOTY: wypieranie w kółko'); kod = 1; }
+  if (wyn.naraz.ostrzal.wyparte + wyn.naraz.cisza.wyparte > 6) { console.log('TARCZE SLOTY: wypieranie w kółko'); kod = 1; }
   if (args.tarcze !== 'wl') await json(`${T}.ustaw(false)`);
   return wyn;
 }

@@ -196,3 +196,71 @@ test('przydział slotów (dawne priorytety): wolny slot, gracz i pole pokazane p
   }
   assert.ok(przydzialy <= 13, `przydziałów w 4 s: ${przydzialy} (dawniej co klatkę)`);
 });
+
+test('przydział (prawdziwa ścieżka `przydzielSlot`): kandydat bez obudzenia nie wypiera po ustaniu ostrzału; gracz i pole pokazane — pierwszeństwo bezwzględne', async () => {
+  const { utworzPuleSlotow, przydzielSlot, zwolnijSlot, dziennikWyparc, PRIORYTET_SLOTOW: PR } = await import('../src/gra/tarcze/sloty.js');
+  const rek = (id, o) => ({ ok: { id }, slot: -1, gracz: false, show: 0, naEkranie: true, rPx: 25 + (id % 5), budzonyT: -1e9, slotT: -1e9, pekT: -1, pekKoniec: -1, ...o });
+  // 13 tarcz trafianych przez 4 s (co 0,12 s każda), potem 5 s ciszy — pętla budzenia co klatkę jak w obrazie (`obudz` = false)
+  const P = utworzPuleSlotow(12), L = [];
+  for (let i = 0; i < 13; i++) L.push(rek(i));
+  const klatka = (t, trafiane) => {
+    for (const r of L) {
+      if (trafiane && Math.floor(t / 0.12) !== Math.floor((t - 1 / 60) / 0.12)) przydzielSlot(P, r, t, false, true);   // trafienie: budzi
+      if (r.slot < 0 && t - r.budzonyT < 4.5) przydzielSlot(P, r, t, false, false);                                       // pętla budzenia
+    }
+    P.przydzialyKlatki = 0;
+  };
+  for (let k = 0; k < 240; k++) klatka(k / 60, true);
+  const poOstrzale = P.wyparte;
+  for (let k = 240; k < 540; k++) klatka(k / 60, false);
+  assert.equal(P.wyparte - poOstrzale, 0, `wyparcia po ustaniu ostrzału: ${P.wyparte - poOstrzale} (${JSON.stringify(dziennikWyparc(P).slice(-2))})`);
+  // gracz: wszystkie sloty świeżo trafiane (chronione), limit klatki zużyty — gracz i tak dostaje slot
+  const Q = utworzPuleSlotow(4);
+  for (let i = 0; i < 4; i++) przydzielSlot(Q, rek(100 + i, { rPx: 400 }), 10, false, true);
+  Q.przydzialyKlatki = PR.przydzialyNaKlatke;
+  const g = rek(1, { gracz: true, rPx: 20 });
+  assert.ok(przydzielSlot(Q, g, 10.1, false, true) >= 0, 'gracz dostaje slot mimo ochrony i limitu');
+  const p = rek(2, { show: 1, rPx: 20 });
+  assert.ok(przydzielSlot(Q, p, 10.1, false, true) >= 0, 'pole pokazane też');
+  assert.ok(Q.slotRek.includes(g), 'gracz nie wyparty przez pole pokazane');
+  // pękająca tarcza nie jest wypierana nawet przez gracza
+  const R = utworzPuleSlotow(1), pek = rek(3, { pekT: 10, pekKoniec: 12 });
+  przydzielSlot(R, pek, 10, true, true);
+  assert.equal(przydzielSlot(R, rek(4, { gracz: true }), 10.5, false, true), -1);
+  assert.equal(zwolnijSlot(R, pek), 0); assert.equal(R.slotRek[0], null);
+  assert.equal(P.dz.length, 24, 'dziennik — stały pierścień rekordów');
+});
+
+test('iskry: łuk żywych po zawinięciu pierścienia i przy przepełnieniu rejestru zgłoszeń (bez gubienia żywych iskier)', async () => {
+  const { ShieldPool3D } = await import('../src/3d/shield/shieldPool3D.js');
+  const { PulaTarczDawnych3D, DAWNA_ISKRY: N } = await import('../src/3d/shield/tarczaDawna3D.js');
+  const u = new ShieldPool3D(), d = new PulaTarczDawnych3D(u.tilesB, u.dziuryB);
+  const zglos = (n, koniec) => d.iskry(0, 0, 0, 0, 0, 0, 1, n, 1, 2, 0.5, 1, 0.2, 1, 1, 1, koniec);
+  zglos(100, 5);
+  assert.equal(d.zakresIskier(1), 100);
+  assert.equal(d.zakresIskier(6), 0, 'wszystkie zgasły');
+  // najstarsze żywe zgłoszenie od indeksu 100, potem ponad N iskier — łuk = cała pula
+  zglos(100, 50);
+  for (let i = 0; i < 9; i++) zglos(N >> 3, 50);
+  assert.equal(d.zakresIskier(10), N, 'po obiegu pierścienia — cała pula');
+  // przepełnienie rejestru (512 zgłoszeń): łuk nie krótszy niż liczba żywych iskier
+  const e = new PulaTarczDawnych3D(u.tilesB, u.dziuryB);
+  for (let i = 0; i < 600; i++) { e.iskry(0, 0, 0, 0, 0, 0, 1, 10, 1, 2, 0.5, 1, 0.2, 1, 1, 1, 50); if (i % 40 === 39) e.zatwierdzIskry(0); }   // ≤ 48 zgłoszeń na klatkę
+  assert.equal(e.zakresIskier(10), 6000, 'rejestr pełny — dwa najstarsze łączone');
+});
+
+test('WGSL tarcz dawnych: ziarno płytki 0…1 (bez × 6151), DIST tylko z przodu, czasza instancjonowana', async () => {
+  const { ShieldPool3D } = await import('../src/3d/shield/shieldPool3D.js');
+  const { PulaTarczDawnych3D } = await import('../src/3d/shield/tarczaDawna3D.js');
+  const u = new ShieldPool3D(), pula = new PulaTarczDawnych3D(u.tilesB, u.dziuryB);
+  const kod = [pula.mesh, pula.distMesh, pula.glowMesh].map((m) => { const r = buildRender(m); return r.vertex + r.fragment; }).join('\n');
+  const kernele = pula.kernels.map((k) => { const b = renderer.backend.createNodeBuilder(k, renderer); b.build(); return b.computeShader; }).join('\n');
+  assert.ok(!/6151/.test(kod + kernele), 'ziarno bez mnożnika');
+  assert.ok(/tdPrzod/.test(buildRender(pula.distMesh).vertex), 'DIST: płytki zwrócone do kamery');
+  assert.ok(!/tdPrzod/.test(buildRender(pula.mesh).vertex), 'rysunek płytek bez warunku przodu');
+  pula.ustawAktywne(new Int32Array([0, 5]), 2, true);
+  assert.equal(pula.fieldMesh.geometry.isInstancedBufferGeometry, true);
+  assert.equal(pula.fieldMesh.geometry.instanceCount, 2);
+  assert.equal(pula.fieldMesh.count, 1, 'Mesh.count = 1 (uuid siatki poza kluczem materiału)');
+  assert.equal(pula.fieldDistMesh.geometry, pula.fieldMesh.geometry);
+});

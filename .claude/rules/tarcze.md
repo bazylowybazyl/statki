@@ -87,7 +87,9 @@ paths:
   ciało miękkie (sprężyny do sąsiadów, ściskanie 3,2 ×, wybrzuszenie, płynięcie i wgniecenie plastyczne, gojenie), żar
   i stres, fala h_tt = c²∇²h − γh_t − kh, energia z rozpływem (przeciążenie → pomarańcz), podkroki 1/480 s parami,
   pęknięcie `SHIELD_SHATTER` (czoło rys, szwy zapalają się przed czołem, 8% odłamków lecących z fizyką, pył), rozruch
-  za czołem (od szczytu pola do dna — `t` płytki w `plytkiTarczy3D.js`), słabe pole, ISKRY compute (32 768, ślizg po
+  za czołem (od szczytu pola do dna — `t` płytki w `plytkiTarczy3D.js`), słabe pole, ISKRY compute (32 768 w pierścieniu,
+  rysunek i kernel tylko po ŁUKU ŻYWYCH — `zakresIskier`: od najstarszego żywego zgłoszenia; z łącznej liczby wyemitowanych,
+  więc po obiegu pierścienia łuk = cała pula; przepełnienie rejestru zgłoszeń łączy dwa najstarsze; ślizg po
   POWIERZCHNI pola: promień z mapy sześcianu kształtu w buforze `rbB`, mniejszość odlatuje), poświata na pancerzu,
   DIST (przechył płytek; soczewka czaszy), tarcza POKAZANA (czasza z mapy kształtu, brzeg = SYLWETKA — fresnel, grubość
   jak dawny brzeg ≥ `limbPx`, prądy energii trójrzutem, migotanie, zmarszczki `_zmarszczki`). Strojenie i światła z dawnej
@@ -96,7 +98,7 @@ paths:
   przesunięcia ciała miękkiego w PŁASZCZYŹNIE STYCZNEJ płytki (`bazaStyczna(n)` — ta sama w każdym kernelu i shaderze;
   wartości sąsiada przenoszone z jego bazy), SĄSIEDZI z odległości 3D (`sasiedziPlytek`: do 6 najbliższych w 1,45 h,
   kierunki ≥ 35°; laplasjan 4 / (n d²), gradient 2 / (n d²)), pole bez brzegu (brak sąsiada = brak sprężyny), |h| maks.
-  0,7 × odstęp pola, przebicie liczy RDZEŃ (bit dziury binu → płytka odpada jak dawny odłamek przebicia, wraca po
+  0,32 × odstęp pola, przebicie liczy RDZEŃ (bit dziury binu → płytka odpada jak dawny odłamek przebicia, wraca po
   zamknięciu). Kernele ≤ 8 buforów storage (podkrok: geometria, sąsiedzi, 3 pary ping-pong). POŚWIATA NA PANCERZU:
   plamy mnożą obraz (dst · (1 + s)) z testem wspólnej głębi — TYLKO PRZÓD (płytki zwrócone do kamery) i każda plama
   mnoży przez swój udział (1 + S)^(g / 2,6): mnożenie się SKŁADA, a ~8 nakładających się plam przy fali na całym polu
@@ -123,7 +125,8 @@ paths:
   do końca animacji, pole pokazane), W KADRZE i ≥ 9 px promienia na ekranie (`_ekran`: kula pola rzutem kamery
   ostatniej klatki); najwyżej 3 przydziały na klatkę (pęknięcie poza limitem); pełna pula wypiera NAJLŻEJSZĄ (waga = px
   / (1 + czas od obudzenia), gracz i pole pokazane ponad wszystkimi), tylko z zapasem × 1,5; nie wypiera się pękających,
-  obudzonych w ostatnich 0,35 s ani przydzielonych w ostatnich 0,5 s; zejście z kadru oddaje slot — dawne priorytety
+  obudzonych w ostatnich 0,35 s ani przydzielonych w ostatnich 0,5 s; GRACZ i POLE POKAZANE — pierwszeństwo bezwzględne (bez
+  ochrony, zapasu i limitu klatki; pękające dalej chronione); zejście z kadru oddaje slot — dawne priorytety
   `shield3D.js` w czystym `src/gra/tarcze/sloty.js` (test). Bez nich tarcze obudzone ponad pojemność puli wypierały się
   co klatkę, a każdy przydział zeruje stan płytek dawnej puli. Obudzenie (`budzonyT`) liczą tylko trafienia i zmiany stanu —
   pętla budzenia przydziela slot BEZ odświeżania wieku (`_przydziel(r, false, false)`; inaczej kandydat ma zawsze wiek 0
@@ -156,10 +159,11 @@ paths:
   przerwie, przyjmuje 65% obrażeń; lot (`postawaLotu` w `lot.js`): limit × 0,4 i ciąg × 0,5 (napęd `stanceLimit` /
   `stanceThrust`), przyspieszenie obrotu × 0,45, sufit obrotu × 0,55. Migawka: 7. pole tarczy (`T.postawa`) i flaga sceny
   → lustro; obraz pokazuje pole (`r.show`, wejście / zejście 0,45 s) tylko w wyglądzie dawnym; linia HUD modułu.
-  DZIAŁA TYLKO Z POLEM (rozstrzygnięcie 2026-12-15): tarcze sceny wł., gracz żywy, pole w rozruchu albo aktywne (pęknięte,
-  zgaszone — bez skutku: bez spowolnienia, bez napisu, bez pokazania), poza skokiem i hipercruise'em (prowadzenie
-  kinematyczne — pole pokazane chowa się, tryb wraca po wyjściu) — `sc._postawaEfekt` co krok; zamiar gracza
-  (`sc.postawaTarcz`, klawisz) zostaje. Autopilot napędu (`automat.js`: `this.postawa`) liczy obrót i limit lotu z mnożnikami
+  DWA SKUTKI (rozstrzygnięcia 2026-12-15): ODBUDOWA, przyjmowane obrażenia i twardość (`T.postawa`) — przy włączonych
+  tarczach i żywym graczu, także przy pękniętym polu (jak dawna postawa: szybsza odbudowa); SPOWOLNIENIE lotu i POKAZANIE
+  pola (`T.pokaz`, `sc._postawaEfekt`) — tylko przy żywym polu (rozruch, aktywne), poza skokiem i hipercruise'em (prowadzenie
+  kinematyczne — pole chowa się, tryb wraca po wyjściu). Zamiar gracza (`sc.postawaTarcz`, klawisz) zostaje (także po F9);
+  V bez pola → linia HUD „TRYB TARCZE — czeka na pole”. Migawka: pola 7 i 8 stanu tarczy (`postawa`, `pokaz`). Autopilot napędu (`automat.js`: `this.postawa`) liczy obrót i limit lotu z mnożnikami
   trybu (TRAVEL TO przy V nie przestrzeliwuje kursu).
 - RÓŻNICE WYGLĄDU DAWNEGO WOBEC `shieldPool.js` / `shield3D.js` (decyzje rundy 4, lista z przeglądu): przebicie na binach
   rdzenia (niżej); brzeg pola pokazanego = sylwetka — po zewnętrznej stronie nie ma powierzchni, więc dawna ostrzejsza
@@ -170,7 +174,11 @@ paths:
   sąsiadów (przy n = 6 bit w bit dawne); `sizeK` z połowy długości pola z odstępem = dawne `maxR` obrysu; bez „wsunięcia”
   punktu trafienia (`inset` trzymał krater w obrębie czaszy — pole zamknięte nie ma brzegu); rozruch od szczytu do dna
   (w 3D nie ma środka i brzegu czaszy); iskry bez spadania z krawędzi czaszy (pole zamknięte). Grubość iskier w j. świata
-  przeliczana na px z dolnym progiem — jak dawne `max(szerokość, sparkMinW)`.
+  przeliczana na px z dolnym progiem 1,3 px — jak dawne `max(szerokość, sparkMinW)`, gdzie klej `shield3D.js` co klatkę
+  ustawiał `sparkMinW = 1,3 / zoomPx` (wartość początkowa uniformu 1 j. nigdy nie szła do obrazu).
+- ZNANY BRAK: warstwa DIST nie ma bufora głębi — płytki zwrócone do kamery (przód pola) jednego okrętu wyginają też okręt
+  stojący PRZED nim i (przy wklęsłej kopercie pola) własny kadłub przed płytką; naprawa wymagałaby głębi w passie DIST
+  (zmiana `core3d.js`) — nie robiona.
 - DWIE PULE W PAMIĘCI GPU (dawna ~12 MB + uproszczona): przełącznik „Wygląd tarcz” jest tymczasowy — po decyzji użytkownika
   przegrany wygląd znika razem z przełącznikiem i swoją pulą.
 - NIE MA: przebicie na siatce płytek jak dawniej (dawna pula liczyła dziury na GPU i odczytywała je co 0,1 s — wynik gry
