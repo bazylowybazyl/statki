@@ -33,7 +33,7 @@ import { installPlaceholders } from './tsl/zamiennik.js';
 import { uniformNode, uniformsAdapter } from './tsl/uniformy.js';
 import { HEAT_TILE_PX, MAX_HEAT_HAZE_SOURCES, createPostUniforms, createUberPost, hdrBezpieczny, heatHazeTileMask } from './tsl/postGry.js';
 import { utworzBlaskSlonca, zbudujSondeSlonca } from './slonce/blaskSlonca.js';
-import { zbudujSmugiSlonca } from './slonce/smugiSlonca.js';
+import { fazyStruktury, zbudujSmugiSlonca } from './slonce/smugiSlonca.js';
 import { SLONCE_STAN, SLONCE_TUNE, SMUGI_TUNE, ksztaltSmug, poswiataSmug, rzutTarczy, silaBlasku, silaSmug } from './slonce/slonceWybory.js';
 import { zbierzZakres } from './zakresyWysylki.js';
 import { BloomGryCompute } from './tsl/bloomCompute.js';
@@ -2851,8 +2851,10 @@ export const Core3D = {
     // źródło smug = tarcza + poświata: koniec maski biegunowej (ln ρ), zasięg i waga poświaty
     const pw = poswiataSmug(R, this._smugiPoswiata);
     S.uPosw.value.set(Math.log(pw.rhoKoniec), pw.zasieg, pw.waga, 0);
-    // promienie wyłaniania („mocne”): siła, start, czas migotania (zawinięty — szum okresowy po kącie, dryf wolny)
-    S.uWyl.value.set(so.wylanianie, SMUGI_TUNE.wylStart, (this.frameNowMs() / 1000) % 3600, so.wylanianie > 0 ? 1 : 0);
+    // promienie wyłaniania („mocne”): siła, start; fazy struktury kątowej modulo okresy częstości (bez przeskoku wzoru)
+    S.uWyl.value.set(so.wylanianie, SMUGI_TUNE.wylStart, 0, so.wylanianie > 0 ? 1 : 0);
+    const fz = fazyStruktury(this.frameNowMs() / 1000, this._smugiFazy || (this._smugiFazy = [0, 0, 0]));
+    S.uFazy.value.set(fz[0], fz[1], fz[2], 0);
     const ss = this.smugiStats;
     ss.klatki++; ss.jasne = so.jasne; ss.ciemne = so.ciemne; ss.zasieg = zasieg;
     this._smugiDue = true;

@@ -87,11 +87,11 @@ test('ZNACZNIK TARCZY i ZNACZNIK PUSTKI w alfie: tarcza i niebo je piszą, maska
   assert.equal(W.pustkaZAlfy(1 + 20), 0, 'emiter na kadłubie — dalej zasłona');
   for (const dodatek of [0.5, 3, 12]) assert.equal(W.pustkaZAlfy(W.ZNACZNIK_PUSTKI + dodatek), 1, `emiter +${dodatek} na niebie — pusto`);
   // W RZUCIE TARCZY skala znacznika tarczy (uwaga przeglądu rundy 4): pół piksela kadłuba → 0,5, dym α 0,5 → ułamek
-  assert.ok(Math.abs(W.pustkaZAlfy(0.5 * 1 + 0.5 * W.ZNACZNIK_TARCZY, 0.5) - 0.5) < 1e-3, 'pół piksela kadłuba na tarczy');
-  assert.ok(Math.abs(W.pustkaZAlfy(0.25 * 1 + 0.75 * W.ZNACZNIK_TARCZY, 0.5) - 0.75) < 1e-3, '1 z 4 próbek MSAA na kadłubie');
-  { const e = W.pustkaZAlfy(0.5 + 0.5 * W.ZNACZNIK_TARCZY, 0.3); assert.ok(e > 0.45 && e < 0.55, `dym α 0,5 na tarczy: ${e}`); }
+  assert.ok(Math.abs(W.pustkaZAlfy(0.5 * 1 + 0.5 * W.ZNACZNIK_TARCZY, 0.5, 18) - 0.5) < 1e-3, 'pół piksela kadłuba na tarczy');
+  assert.ok(Math.abs(W.pustkaZAlfy(0.25 * 1 + 0.75 * W.ZNACZNIK_TARCZY, 0.5, 18) - 0.75) < 1e-3, '1 z 4 próbek MSAA na kadłubie');
+  { const e = W.pustkaZAlfy(0.5 + 0.5 * W.ZNACZNIK_TARCZY, 0.3, 18); assert.ok(e > 0.45 && e < 0.55, `dym α 0,5 na tarczy: ${e}`); }
   assert.equal(W.pustkaZAlfy(W.ZNACZNIK_TARCZY, 0.2), 1); assert.equal(W.pustkaZAlfy(1, 0.2), 0);
-  assert.ok(Math.abs(W.pustkaZAlfy(-300, 0.9999) - W.pustkaZAlfy(-300, 1.0001)) < 1e-3, 'ciągłe na brzegu tarczy');
+  { let mx = 0; for (let r = 0.7; r < 1.2; r += 1e-4) mx = Math.max(mx, Math.abs(W.pustkaZAlfy(-300, r + 1e-4, 18) - W.pustkaZAlfy(-300, r, 18))); assert.ok(mx < 0.01, `ciągłe przy przejściu skali (${mx})`); }
   for (const a of [0.25, 0.5, 0.9]) {
     const e = W.pustkaZAlfy(a + W.ZNACZNIK_PUSTKI * (1 - a));   // zwykłe mieszanie (dym) na niebie
     assert.ok(e > 1 - a - 1e-9 && e <= 1 && e < 1 - a + 0.3, `dym α ${a}: pustka ${e.toFixed(3)} — ułamkowa`);
@@ -282,13 +282,51 @@ test('PROMIENIE WYŁANIANIA w „uber”: struktura kątowa z szumu (bez pow), b
   const B = utworzBlaskSlonca(); zbudujSondeSlonca(B, rt.texture, hdrBezpieczny); const S = zbudujSmugiSlonca(B, rt.texture, hdrBezpieczny);
   bezPow(buildCompute(S.kernele[1]), 'suma z kątami');
   assert.match(read('src/3d/core3d.js'), /S\.uWyl\.value\.set\(so\.wylanianie, SMUGI_TUNE\.wylStart,/);
+  assert.match(read('src/3d/core3d.js'), /fazyStruktury\(this\.frameNowMs\(\) \/ 1000/, 'fazy z CPU modulo okres');
 });
 
 test('niebo bez flagi jednego świata: WGSL bajt w bajt jak w main sprzed rundy 4 (wzorzec skrótu, świeży proces)', async () => {
   const { execFileSync } = await import('node:child_process');
   const { fileURLToPath } = await import('node:url');
   const repo = fileURLToPath(new URL('..', import.meta.url));
-  const wyj = execFileSync(process.execPath, [fileURLToPath(new URL('./helpers/nieboWgsl.mjs', import.meta.url)), repo], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').pop();
+  let wyj;
+  try {
+    wyj = execFileSync(process.execPath, [fileURLToPath(new URL('./helpers/nieboWgsl.mjs', import.meta.url)), repo], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n').pop();
+  } catch (e) { assert.fail(`pomocnik skrótu WGSL nieba padł:\n${e.stderr || e.message}`); }
   // wzorzec: ten sam pomocnik na eksporcie main 68c6abe8 (przed znacznikiem pustki) — 2026-12-15
   assert.equal(wyj, '42ff859c1ecbda7c72c2c91587a3566f8458a8b82e8d223423f88fc4d17a8282 13955');
+});
+
+test('CZYSTY WIDOK PRZY MAŁEJ TARCZY (przegląd rundy 5): brzeg tarczy zmieszany z niebem w skali nieba — N = 1 dokładnie dla 1,7 / 3 / 6 / 18 px', () => {
+  const T = W.ZNACZNIK_TARCZY, P = W.ZNACZNIK_PUSTKI;
+  for (const rPx of [1.7, 3, 6, 18]) {
+    const R = rPx * 2 / 900;          // pół wysokości kadru przy 900 px
+    const lnK = Math.log(W.poswiataSmug(R).rhoKoniec);
+    // alfa jak po MSAA i filtrze: tarcza do 1 px przed brzegiem, potem liniowo do nieba 1 px za brzegiem
+    const alfa = (rho) => { const dpx = (rho - 1) * rPx; const f = Math.min(1, Math.max(0, (dpx + 1) / 2)); return T * (1 - f) + P * f; };
+    const pustka = (rho) => W.pustkaZAlfy(alfa(rho), rho, rPx);
+    for (let rho = 0; rho <= 3; rho += 0.01) assert.equal(pustka(rho), 1, `${rPx} px, ρ ${rho.toFixed(2)}`);
+    const prof = profilNCpu(pustka, R, lnK);
+    for (const n of prof) assert.equal(n, 1, `${rPx} px: N bez zasłon`);
+  }
+  // w głębi dużej tarczy dalej skala tarczy (przegląd rundy 4): pół piksela kadłuba → 0,5
+  assert.ok(Math.abs(W.pustkaZAlfy(0.5 + 0.5 * T, 0.5, 18) - 0.5) < 1e-3);
+});
+
+test('struktura kątowa: fazy modulo okres (bez przeskoku raz na godzinę), szum okresowy bez `mod`', async () => {
+  const { fazyStruktury, STRUKTURA_KATA } = await import('../src/3d/slonce/smugiSlonca.js');
+  for (const t of [0, 10, 3599.9, 3600, 3600.1, 86400, 1e7]) {
+    const f = fazyStruktury(t);
+    f.forEach((x, k) => {
+      assert.ok(x >= 0 && x < STRUKTURA_KATA.okresy[k], `t ${t}, faza ${k}: ${x}`);
+      const oczek = ((t * STRUKTURA_KATA.dryf[k]) % STRUKTURA_KATA.okresy[k] + STRUKTURA_KATA.okresy[k]) % STRUKTURA_KATA.okresy[k];
+      assert.ok(Math.abs(x - oczek) < 1e-6);
+    });
+  }
+  // ciągłość: dwie chwile o 1/240 s — fazy różnią się o dryf · dt (bez skoku), także przy dawnym zawinięciu 3600 s
+  const a = fazyStruktury(3600 - 1 / 480), b = fazyStruktury(3600 + 1 / 480);
+  a.forEach((x, k) => assert.ok(Math.abs(b[k] - x - STRUKTURA_KATA.dryf[k] / 240) < 1e-6 || Math.abs(Math.abs(b[k] - x) - STRUKTURA_KATA.okresy[k]) < 1e-3));
+  const m = read('src/3d/slonce/smugiSlonca.js');
+  assert.match(m, /k\.sub\(floor\(k\.add\(0\.5\)\.div\(F\)\)\.mul\(F\)\)/);
+  assert.doesNotMatch(m.slice(m.indexOf('function szumOkresowy'), m.indexOf('export function strukturaKata')), /mod\(c/);
 });

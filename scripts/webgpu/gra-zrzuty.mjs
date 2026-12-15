@@ -2813,6 +2813,29 @@ try {
             wyniki.czystyWidok = { pikseleRozne: n, maksRoznica: mx };
             console.log(`smugi czysty widok (3-czysty): pikseli różnych wył. / mocne ${n}, największa różnica ${mx}`);
           }
+          // 3b') CZYSTY WIDOK Z NEPTUNA (najmniejsza tarcza ~1,7–3 px; przegląd rundy 5) — wył. / subtelne / mocne identyczne
+          {
+            const nep = kule.find((c) => c.id === 'neptune');
+            if (nep && (!tylkoKadry || tylkoKadry.has('3-czysty-neptun'))) {
+              const dn = doSlonca(nep), zn = zCz * 0.3;
+              await zestaw('3-czysty-neptun', async () => {
+                await json(`${HAK}.ustawGracza('neptune', ${dn[0] * (nep.R + (nep.atm || 0) + 20000)}, ${dn[1] * (nep.R + (nep.atm || 0) + 20000)}, 0, ${Math.atan2(dn[1], dn[0])})`);
+                await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(dn).toFixed(4)}, kat: 89.5, zoom: ${zn}, przes: [0, 0, ${H * 0.42 / zn}] })`);
+              });
+              const rozne = (pa, pb) => {
+                const a = readPng(join(out, `${pref}-3-czysty-neptun-${pa}.png`)), b = readPng(join(out, `${pref}-3-czysty-neptun-${pb}.png`));
+                let n = 0;
+                for (let y = Math.max(60, Math.floor(a.height * 0.07)); y < Math.floor(a.height * 0.78); y++) for (let x = Math.floor(a.width * 0.25); x < Math.floor(a.width * 0.75); x++) {
+                  const k = (y * a.width + x) * 4;
+                  if (Math.max(Math.abs(a.data[k] - b.data[k]), Math.abs(a.data[k + 1] - b.data[k + 1]), Math.abs(a.data[k + 2] - b.data[k + 2])) > 2) n++;
+                }
+                return n;
+              };
+              wyniki.czystyNeptun = { subtelne: rozne('wylaczone', 'subtelne'), mocne: rozne('wylaczone', 'mocne'), R: wyniki.kadry['3-czysty-neptun']?.mocne?.R };
+              console.log(`smugi czysty widok z Neptuna (R ${(wyniki.czystyNeptun.R * H / 2).toFixed(1)} px): różnych wył. / subtelne ${wyniki.czystyNeptun.subtelne}, wył. / mocne ${wyniki.czystyNeptun.mocne}`);
+              await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
+            }
+          }
           // 3c) RUNDA 4 — Słońce tuż nad linią pokładu (z bliska i ze średniej odległości): dolna połowa tarczy i poświaty
           //     za kadłubem, maszty i wieże w górnej
           for (const [n, zm] of [['12-poklad-blisko', zCz], ['12-poklad-srednio', zCz * 0.4]]) {

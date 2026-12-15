@@ -20,7 +20,7 @@
 // piksela (sylwetka w tarczy i w poświacie), szczeliny z różnicy kanałów. Dwa odczyty na piksel.
 // Koszt i liczby: `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
 // ============================================================
-import { PUSTKA_TARCZA_DO, PUSTKA_TARCZA_OD, PUSTKA_ZAPAS, SMUGI_TUNE, ZNACZNIK_PUSTKI, ZNACZNIK_TARCZY, silaKierunkuWylania, wagaZrodla } from './slonceWybory.js';
+import { PUSTKA_BRZEG_PX, PUSTKA_PRZEJSCIE_PX, PUSTKA_ZAPAS, SMUGI_TUNE, ZNACZNIK_PUSTKI, ZNACZNIK_TARCZY, silaKierunkuWylania, wagaZrodla } from './slonceWybory.js';
 import { StorageTexture, StorageBufferAttribute, HalfFloatType, RGBAFormat, LinearFilter, ClampToEdgeWrapping, RepeatWrapping, Vector4 } from 'three/webgpu';
 import {
   Fn, If, Loop, Return, atan, clamp, cos, exp, float, floor, fract, int, length, log, max, min, mix, mod, select,
@@ -89,7 +89,9 @@ export function profilNCpu(pustka, R, lnK, zasieg = SMUGI_TUNE.poswiataZasieg, w
 }
 /**
  * PROMIENIE WYŁANIANIA — lustro CPU kernela sumy dla jednego kąta: pierwsza pustka na promieniu (teksel z pustką > 0,5,
- * początek teksela) i siła kierunku. Zwraca { rho0 (null — z tego kierunku źródła nie widać), sila }.
+ * początek teksela) i siła kierunku. Zwraca { rho0 (null — z tego kierunku źródła nie widać), sila }. Bramka wagi
+ * (> 1e−20) jak w kernelu; kernel czyta wagę z tekstury f16 (najmniejsza dodatnia ~6e−8), więc teksele z wagą
+ * < ~6e−8 (sam koniec okna poświaty) kernel pomija, a lustro nie — różnica tylko na krańcu zasięgu.
  */
 export function kierunekWylaniaCpu(pustka, R, lnK, start = SMUGI_TUNE.wylStart) {
   const NR = SMUGI_MASKA.promienie;
@@ -117,11 +119,17 @@ const vZT = (t) => clamp(t.sub(0.5 / SMUGI_MASKA.promienie), 0.5 / SMUGI_MASKA.p
 // TSL: ρ z t i t z ρ (lustra rhoZT / tZRho)
 const rhoT = (t, lnK) => select(t.lessThan(T1), t.div(T1), exp(t.sub(T1).div(1 - T1).mul(lnK)));
 const tRho = (rho, lnK) => clamp(select(rho.lessThan(1.0), rho.mul(T1), log(max(rho, 1.0)).div(lnK).mul(1 - T1).add(T1)), 0.0, 1.0);
-// pustka z alfy (lustro `pustkaZAlfy`): w rzucie tarczy skala znacznika tarczy, poza nią — nieba
-const pustkaTSL = (a, rho) => mix(
-  clamp(float(1.0).sub(a).div(1 - ZNACZNIK_TARCZY), 0.0, 1.0),
-  clamp(float(1.0).sub(a).div((1 - ZNACZNIK_PUSTKI) * PUSTKA_ZAPAS), 0.0, 1.0),
-  smoothstep(PUSTKA_TARCZA_OD, PUSTKA_TARCZA_DO, rho));
+// pustka z alfy (lustro `pustkaZAlfy`): w rzucie tarczy skala znacznika tarczy, poza nią i w pasie `PUSTKA_BRZEG_PX` px
+// przy brzegu — nieba; `rPx` — promień rzutu tarczy w px
+const pustkaTSL = (a, rho, rPx) => {
+  const od = float(1.0).sub(float(PUSTKA_BRZEG_PX + PUSTKA_PRZEJSCIE_PX).div(rPx));
+  return mix(
+    clamp(float(1.0).sub(a).div(1 - ZNACZNIK_TARCZY), 0.0, 1.0),
+    clamp(float(1.0).sub(a).div((1 - ZNACZNIK_PUSTKI) * PUSTKA_ZAPAS), 0.0, 1.0),
+    smoothstep(od, od.add(float(PUSTKA_PRZEJSCIE_PX).div(rPx)), rho));
+};
+// promień rzutu tarczy [px]: R [pół wysokości kadru] / (2 / H) = R · tg(pół FOV) / kąt piksela
+const promienPx = (R, uPar) => max(R.mul(uPar.x).div(max(uPar.w, 1e-9)), 1e-3);
 
 /**
  * Smugi przy blasku `B` (`utworzBlaskSlonca`): tekstury, uniformy, bufor stanu i 3 kernele. `sceneTexture` — bufor sceny
@@ -141,9 +149,11 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
     uSila: uniform(new Vector4(0, 0, 0, 0)),
     uKsztalt: uniform(new Vector4(0, 0, 0, 0)),
     uPosw: uniform(new Vector4(0, 0, 0, 0)),
-    // promienie wyłaniania: x — siła [HDR] (0 — wyłączone: „subtelne”), y — `wylStart`, z — czas migotania [s], w — 1 =
+    // promienie wyłaniania: x — siła [HDR] (0 — wyłączone: „subtelne”), y — `wylStart`, z — nieużywane, w — 1 =
     // struktura kątowa także w snopach szczelin
     uWyl: uniform(new Vector4(0, 0, 0, 0)),
+    // fazy struktury kątowej (xyz — komórki, `fazyStruktury`)
+    uFazy: uniform(new Vector4(0, 0, 0, 0)),
     maska: celSmug('slonceSmugi.maska'),
     suma: celSmug('slonceSmugi.suma'),
     scena: sceneTexture,
@@ -174,6 +184,7 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
       const kier = vec2(cos(th), sin(th)).toVar();
       const s = vec2(B.uBlask.x, B.uBlask.y).toVar();
       const R = max(B.uBlask.z, 1e-5).toVar();
+      const rPx = promienPx(R, uPar).toVar();
       const L = lnK.toVar();
       const fj = float(j);
       const lo = rhoT(fj.div(NR), L);
@@ -192,7 +203,7 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
         const uvS = uvZP(q).toVar();
         const p = float(1.0).toVar();
         If(uvS.x.greaterThanEqual(0.0).and(uvS.y.greaterThanEqual(0.0)).and(uvS.x.lessThanEqual(1.0)).and(uvS.y.lessThanEqual(1.0)), () => {
-          p.assign(pustkaTSL(bezpieczny(texture(sceneTexture, uvS)).a, rk));
+          p.assign(pustkaTSL(bezpieczny(texture(sceneTexture, uvS)).a, rk, rPx));
         });
         e.addAssign(p);
       }
@@ -280,23 +291,34 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
 }
 
 const NA_U = SMUGI_MASKA.katy;
+/** Częstości struktury kątowej [komórki na obwód] i ich dryf [komórki / s] (`strukturaKata`, `fazyStruktury`). */
+export const STRUKTURA_KATA = Object.freeze({ okresy: [37, 97, 233], dryf: [0.011, -0.017, 0.023] });
+/** Fazy trzech częstości w chwili `t` [s] — modulo okres (ciągłe w czasie, bez zawijania zegara). Zapis do `out` (3). */
+export function fazyStruktury(t, out = [0, 0, 0]) {
+  const { okresy, dryf } = STRUKTURA_KATA;
+  for (let k = 0; k < 3; k++) { const f = (t * dryf[k]) % okresy[k]; out[k] = f < 0 ? f + okresy[k] : f; }
+  return out;
+}
 // szum wartości okresowy po kącie (x w [0, F) — komórki modulo F; hasz z sin — wejście małe, całkowite)
 const haszKomorki = (c, sol) => fract(sin(c.mul(12.9898).add(sol)).mul(43758.5453));
 function szumOkresowy(x, F, sol) {
   const c = floor(x).toVar();
   const f = x.sub(c);
-  const a = haszKomorki(mod(c, F), sol), b = haszKomorki(mod(c.add(1.0), F), sol);
+  // c mod F bez `mod` (dzielenie na GPU z błędem do 2,5 ULP dawało przy c = k · F wynik F — szew na ±π): c całkowite
+  const modF = (k) => k.sub(floor(k.add(0.5).div(F)).mul(F));
+  const a = haszKomorki(modF(c), sol), b = haszKomorki(modF(c.add(1.0)), sol);
   return mix(a, b, f.mul(f).mul(float(3.0).sub(f.mul(2.0))));
 }
 /**
- * STRUKTURA KĄTOWA promieni wyłaniania: `u` — kąt (0–1), `s` — odległość od startu [pół wysokości kadru], `t` — czas.
+ * STRUKTURA KĄTOWA promieni wyłaniania: `u` — kąt (0–1), `s` — odległość od startu [pół wysokości kadru], `fazy` —
+ * vec3 przesunięć trzech częstości [komórki], liczonych na CPU modulo okres (`fazyStruktury` — bez przeskoku wzoru).
  * Trzy częstości (37 / 97 / 233 na obwód) z bardzo wolnym dryfem; przy źródle drobne smugi, dalej szersze i miększe.
  * Wynik ~0,12–1,5 (średnio ~0,6): kilkanaście–kilkadziesiąt smug różnej szerokości zamiast równego snopu.
  */
-export function strukturaKata(u, s, t) {
-  const n1 = szumOkresowy(u.mul(37.0).add(t.mul(0.011)), 37.0, 1.7);
-  const n2 = szumOkresowy(u.mul(97.0).sub(t.mul(0.017)), 97.0, 5.3);
-  const n3 = szumOkresowy(u.mul(233.0).add(t.mul(0.023)), 233.0, 9.1);
+export function strukturaKata(u, s, fazy) {
+  const n1 = szumOkresowy(u.mul(37.0).add(fazy.x), 37.0, 1.7);
+  const n2 = szumOkresowy(u.mul(97.0).add(fazy.y), 97.0, 5.3);
+  const n3 = szumOkresowy(u.mul(233.0).add(fazy.z), 233.0, 9.1);
   const drobne = n2.mul(0.5).add(n3.mul(0.5));
   const szerokie = n1.mul(0.6).add(n2.mul(0.4));
   const n = mix(drobne, szerokie, smoothstep(0.0, 0.35, s));
@@ -337,7 +359,7 @@ export function smugiWUber(B, p, uvTex) {
     const zas = max(S.uPosw.y, 1e-4);
     const o = zas.mul(SMUGI_TUNE.poswiataOkno);
     const wP = exp(re.negate().div(zas.mul(1.5))).mul(float(1.0).sub(smoothstep(o.mul(0.6), o, re)));
-    const pPix = pustkaTSL(S.bezpieczny(texture(S.scena, uvTex, float(0))).a, rho);
+    const pPix = pustkaTSL(S.bezpieczny(texture(S.scena, uvTex, float(0))).a, rho, promienPx(R, S.uPar));
     const Pp = mix(float(1.0), pPix, wP).toVar();
     const N = min(Nk, Pp);
     // PROMIENIE: szczelina — widoczna, a zasłonięta Z OBU STRON (luki między nadbudówkami, między wieżami); krawędź
@@ -349,7 +371,9 @@ export function smugiWUber(B, p, uvTex) {
     dod.assign(vec2(clamp(st.z, 0.0, 1.0), Pp));
     // PROMIENIE WYŁANIANIA (tylko „mocne”): kierunek z bufora kątów (dwa sąsiednie kąty), start w pierwszej pustce,
     // struktura z szumu po kącie (stała względem środka tarczy, wolne migotanie)
-    If(S.uWyl.x.greaterThan(0.0).or(S.uWyl.w.greaterThan(0.5)), () => {
+    // bramka: poziom, stan (coś zasłania źródło) i odległość (promień kończy się najdalej na końcu poświaty + zanik)
+    const zasiegMax = exp(max(S.uPosw.x, LN_MIN)).mul(R).add(SMUGI_TUNE.wylKoniecDo);
+    If(S.uWyl.x.greaterThan(0.0).or(S.uWyl.w.greaterThan(0.5)).and(st.x.greaterThan(0.005)).and(D.lessThan(zasiegMax)), () => {
       const fi = u.mul(NA_U).sub(0.5).toVar();
       const i0 = floor(fi).toVar();
       const fr = fi.sub(i0);
@@ -358,7 +382,7 @@ export function smugiWUber(B, p, uvTex) {
       const sila = clamp(mix(pa.x, pb.x, fr), 0.0, 1.0);
       const rho0 = max(rhoT(clamp(mix(pa.y, pb.y, fr), 0.0, 1.0), max(S.uPosw.x, LN_MIN)), 1.0);
       const s = max(rho.sub(rho0), 0.0).mul(R).toVar();
-      const str = strukturaKata(u, s, S.uWyl.z).toVar();
+      const str = strukturaKata(u, s, S.uFazy).toVar();
       const T = SMUGI_TUNE;
       const prof = smoothstep(0.0, 0.008, s).mul(exp(s.negate().div(T.wylZanik))).mul(float(1.0).sub(smoothstep(T.wylKoniecOd, T.wylKoniecDo, s)));
       wyl.assign(vec3(prof.mul(sila).mul(str), str, pPix));

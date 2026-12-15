@@ -79,23 +79,28 @@ export function widocznoscZAlfy(a) {
  * (źródło widać). Nieprzezroczyste nadpisuje alfą 1, zwykłe mieszanie daje a = α + znacznik · (1 − α), emitery addytywne
  * dokładają swoją alfę (do 1 na warstwę — iskry, cząstki, dysze `min(1, max(rgb))`). PUSTKA piksela (nic nie zasłania
  * źródła) poza tarczą = clamp((1 − a) / ((1 − ZNACZNIK) · ZAPAS)) — ZAPAS < 1: do ~25 nakładających się warstw
- * addytywnych o alfie 1 na niebie nie udaje zasłony; W RZUCIE TARCZY (ρ ≤ 0,85 promienia, przejście do 1) skala znacznika
- * TARCZY (`widocznoscZAlfy`) — inaczej kadłub na 3 z 4 próbek MSAA albo dym przed tarczą czytały się jako pusto.
+ * addytywnych o alfie 1 na niebie nie udaje zasłony; W RZUCIE TARCZY skala znacznika TARCZY (`widocznoscZAlfy`) —
+ * inaczej kadłub na 3 z 4 próbek MSAA albo dym przed tarczą czytały się jako pusto — ale NIE w pasie
+ * `PUSTKA_BRZEG_PX` px przy brzegu tarczy (przejście `PUSTKA_PRZEJSCIE_PX` px): tam piksele mieszają tarczę z niebem
+ * (MSAA, filtr) i w skali tarczy czytałyby się jako częściowa zasłona — przy tarczy kilku pikseli psuło to czysty widok.
+ * Tarcza ≤ ~2,5 px ma więc wszędzie skalę nieba (bez zasłon N = 1 dokładnie).
  * −128: widoczność tarczy z nieba (1 + 128) / 1025 ≈ 0,13 — pod progiem `naDysku` 0,2.
  */
 export const ZNACZNIK_PUSTKI = -128;
 export const PUSTKA_ZAPAS = 0.8;
-/** Przejście skali pustki tarcza → niebo [promienie rzutu tarczy] (`pustkaZAlfy`, kernel maski, sylwetka w „uber”). */
-export const PUSTKA_TARCZA_OD = 0.85, PUSTKA_TARCZA_DO = 1.0;
+/** Skala nieba w pasie [px] przy brzegu tarczy i szerokość przejścia [px] (`pustkaZAlfy`, kernel maski, „uber”). */
+export const PUSTKA_BRZEG_PX = 1.5, PUSTKA_PRZEJSCIE_PX = 1.0;
 
 /**
  * Lustro CPU: pustka piksela (1 — tło albo tarcza, 0 — coś nieprzezroczystego) z alfy celu sceny; `rho` — odległość
- * piksela od środka rzutu tarczy [promienie] (domyślnie poza tarczą).
+ * piksela od środka rzutu tarczy [promienie] (domyślnie poza tarczą), `rPx` — promień rzutu tarczy [px].
  */
-export function pustkaZAlfy(a, rho = 2) {
+export function pustkaZAlfy(a, rho = 2, rPx = 1e6) {
   const n = (1 - a) / ((1 - ZNACZNIK_PUSTKI) * PUSTKA_ZAPAS);
   const nieb = n < 0 ? 0 : n > 1 ? 1 : n;
-  const t = smooth(PUSTKA_TARCZA_OD, PUSTKA_TARCZA_DO, rho);
+  const r = Math.max(rPx, 1e-3);
+  const od = 1 - (PUSTKA_BRZEG_PX + PUSTKA_PRZEJSCIE_PX) / r;
+  const t = smooth(od, od + PUSTKA_PRZEJSCIE_PX / r, rho);
   return widocznoscZAlfy(a) * (1 - t) + nieb * t;
 }
 
