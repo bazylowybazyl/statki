@@ -207,6 +207,8 @@ export class Walka {
     this.bron = new Int16Array(N); this.rodzaj = new Uint8Array(N);
     this.strzelec = new Int32Array(N); this.mocObj = new Int32Array(N);
     this.serial = new Uint32Array(N); this.rak = new Int16Array(N).fill(-1);
+    // rakieta uzbrojona: wyszła z obrysu własnego okrętu (przedtem go nie trafia — skręca do celu, tor przy wyjściu nic nie mówi)
+    this.uzbr = new Uint8Array(N);
     this.nastSerial = 1;
     // rakiety (obiekty stanu `rakietyLot.js` — pula raz) i ich cele
     this.rakiety = Array.from({ length: WALKA.maksRakiet }, () => stanRakiety());
@@ -412,6 +414,7 @@ export class Walka {
         let wyb = krokRakiety(r, DT / 2, 0, -Infinity);
         if (!wyb) wyb = krokRakiety(r, DT / 2, 0, -Infinity);
         x1 = r.zyje ? r.x : r.wx; y1 = r.zyje ? r.y : r.wy; z1 = r.zyje ? r.z : r.wz;
+        if (!this.uzbr[i]) this._uzbroj(i, x1, y1, z1);
         this.vx[i] = r.vx; this.vy[i] = r.vy; this.vz[i] = r.vz;
         if (wyb && !this._zderzenie(i, x0, y0, z0, x1, y1, z1)) {
           // zapalnik zbliżeniowy w próżni — wybuch bez celu (obraz: trafienie w przestrzeń)
@@ -431,6 +434,13 @@ export class Walka {
     void L;
   }
 
+  /** Rakieta i w punkcie (x, y, z) poza obrysem własnego okrętu (+ 30 j.) → uzbrojona; strzelca nie ma — też. */
+  _uzbroj(i, x, y, z) {
+    const s = this.okretId(this.strzelec[i]);
+    const B = s && s.walka ? s.walka.obrys : null, m = 30;
+    if (!B || x < B[0] - m || x > B[3] + m || y < B[1] - m || y > B[4] + m || z < B[2] - m || z > B[5] + m) this.uzbr[i] = 1;
+  }
+
   _usun(i) {
     const j = --this.n;
     const ri = this.rak[i];
@@ -440,7 +450,7 @@ export class Walka {
       this.vx[i] = this.vx[j]; this.vy[i] = this.vy[j]; this.vz[i] = this.vz[j];
       this.ivx[i] = this.ivx[j]; this.ivy[i] = this.ivy[j]; this.ivz[i] = this.ivz[j];
       this.wiek[i] = this.wiek[j]; this.zycie[i] = this.zycie[j]; this.bron[i] = this.bron[j]; this.rodzaj[i] = this.rodzaj[j];
-      this.strzelec[i] = this.strzelec[j]; this.mocObj[i] = this.mocObj[j]; this.serial[i] = this.serial[j]; this.rak[i] = this.rak[j];
+      this.strzelec[i] = this.strzelec[j]; this.mocObj[i] = this.mocObj[j]; this.serial[i] = this.serial[j]; this.rak[i] = this.rak[j]; this.uzbr[i] = this.uzbr[j];
     }
     this.rak[j] = -1;
   }
@@ -485,10 +495,13 @@ export class Walka {
           }
         }
       }
+      // WŁASNY OKRĘT: pocisk i wiązka wychodzą tylko z toru sprawdzonego po siatce trafień (`_torWlasny`), więc przez
+      // `wykluczS` nie trafiają strzelca wcale (w kroku po wyjściu zwrot i drgania płyt przesuwają kadłub o ułamek jednostki
+      // wobec toru — dawne „trafienie własne w pierwszym odcinku”); rakieta — dopóki nie wyszła z jego obrysu (`uzbr`)
+      if (this.strzelec[i] === ok.id && (this.rak[i] >= 0 ? !this.uzbr[i] : this.wiek[i] < WALKA.wykluczS)) continue;
       if (!W.siatka) W.siatka = new SiatkaTrafien(ok);
-      const pomin = this.strzelec[i] === ok.id && this.wiek[i] < WALKA.wykluczS ? this.mocObj[i] : -1;
       this.licz.promienie++;
-      const traf = promienOdcinka(ok, W.siatka, this.krokId, _q0[0], _q0[1], _q0[2], ddx / len, ddy / len, ddz / len, len, pomin);
+      const traf = promienOdcinka(ok, W.siatka, this.krokId, _q0[0], _q0[1], _q0[2], ddx / len, ddy / len, ddz / len, len, -1);
       if (traf) { const u = traf.t / len; if (u < bestU) { bestU = u; best = traf; bestOk = ok; bestT = null; } }
     }
     this.licz.msPromienie += performance.now() - t0;
@@ -735,7 +748,7 @@ export class Walka {
       this.ivx[j] = _v[0]; this.ivy[j] = _v[1]; this.ivz[j] = _v[2];
       this.wiek[j] = 0; this.zycie[j] = lot.zycie;
       this.bron[j] = bi; this.rodzaj[j] = RODZAJ.POCISK; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
-      this.serial[j] = this.nastSerial++; this.rak[j] = -1;
+      this.serial[j] = this.nastSerial++; this.rak[j] = -1; this.uzbr[j] = 1;
       this._zdStrzal(_wy[0], _wy[1], _wy[2], dx, dy, dz, _v[0], _v[1], _v[2], bi, ok.id, i);
       this.licz.strzaly++; ok.strzalyLicz++;
     }
@@ -788,7 +801,7 @@ export class Walka {
     this.ivx[j] = _v[0]; this.ivy[j] = _v[1]; this.ivz[j] = _v[2];
     this.wiek[j] = 0; this.zycie[j] = lot.zycie + 0.5;
     this.bron[j] = bi; this.rodzaj[j] = RODZAJ.RAKIETA; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
-    this.serial[j] = this.nastSerial++; this.rak[j] = ri;
+    this.serial[j] = this.nastSerial++; this.rak[j] = ri; this.uzbr[j] = 0;
     this._zdStrzal(_wy[0], _wy[1], _wy[2], _kd[0], _kd[1], _kd[2], _v[0], _v[1], _v[2], bi, ok.id, i);
     this.licz.strzaly++; ok.strzalyLicz++;
   }
