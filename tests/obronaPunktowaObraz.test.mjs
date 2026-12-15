@@ -42,3 +42,19 @@ test('wygląd CIWS: odmiana zmienia konfigurację pocisku w miejscu; barwa ciep�
   assert.equal(ustawWygladCiws('nie-ma'), 'iskry', 'nieznana odmiana — bez zmian');
   ustawWygladCiws('zloty');
 });
+
+test('wiązki w obrazie gry: rodzinaWiazki — receptury z polem beam (bez ciągłej), trafienie wiązki z sygnaturą (ctx, hull, hit)', async () => {
+  const { rodzinaWiazki } = await import('../src/gra/walka/efekty.js');
+  const { RECIPES } = await import('../src/3d/weapons/recipes.js');
+  const { WEAPON_FX } = await import('../src/3d/weapons/weaponFxTable.js');
+  assert.equal(rodzinaWiazki('laser_pd_mk1'), 'laserPD');
+  assert.equal(rodzinaWiazki('fighter_laser'), 'fighterLaser');
+  assert.equal(rodzinaWiazki('beam_pulse'), 'beamP');
+  assert.equal(rodzinaWiazki('ciws_mk1'), null);
+  for (const id of Object.keys(WEAPON_FX)) {
+    const f = rodzinaWiazki(id);
+    if (WEAPON_FX[id].fx === 'beamC') assert.equal(f, null, `${id}: wiązka ciągła idzie swoją drogą`);
+    // receptura wiązki: impact(ctx, hull, hit) — 3 parametry (WeaponFx.impact woła pociski z 4: ctx, p, hull, hit)
+    if (f) assert.equal(RECIPES[f].impact.length, 3, `${id} → ${f}: sygnatura trafienia wiązki`);
+  }
+});

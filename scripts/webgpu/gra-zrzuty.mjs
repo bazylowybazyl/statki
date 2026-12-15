@@ -954,6 +954,8 @@ async function scenaTarczeKoszt() {
     await json(`${Wk}.ustawObrone('wszyscy')`);
     const ids = [];
     for (const bok of [-1800, 0, 1800]) ids.push(await json(`${HAK}.ai.dodaj('bellator', { odl: 9000, bok: ${bok}, strona: 'piraci', ai: false })`));
+    // bierne kukły (bez AI) mają obronę punktową wyłączoną (`obronaAktywna`) — scena mierzy PD, więc włącza ją jawnie
+    for (const id of ids) await json(`${Wk}.obronaOkretu(${id}, true)`);
     await czekaj(1500);
     const gid = (await json(`${Wk}.okrety()`)).find((o) => o.gracz).id;
     await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.11 })`); await klatki(4);
@@ -2159,6 +2161,56 @@ async function scenaAiRakietyPd() {
   return wynik;
 }
 
+/**
+ * LASER PD (część D sceny `obronaPunktowa`, osobno — scena `laserPd`): neutralny frachtowiec (3 × Helios PD) broni się przed
+ * salwą Bellatora w siebie: impulsy wiązki z końcem rysują się (`fx.wiazki`), trafienia wiązki idą recepturą wiązki
+ * (`fx.trafieniaWiazek`), wyjątki receptur — 0 (`fx.bledyFx`).
+ */
+async function czescLaserPd() {
+  const Wk = `${HAK}.walka`, wynik = {};
+  const licz = async () => { const st = await json(`${Wk}.stats()`); return { rdzen: st.rdzen, rakiety: st.fx?.rakietyOkretow || {} }; };
+  await json(`${HAK}.reset()`); await czekaj(800);
+  for (const o of await json(`${Wk}.okrety()`)) if (!o.gracz) await json(`${Wk}.usunOkret(${o.id})`);
+  await json(`${Wk}.ustawAuto(1, false)`); await json(`${Wk}.ustawAuto(2, false)`);
+  await json(`${Wk}.ustawObrone('wrogowie')`);   // „bez Atlasa” — strzały PD liczą się tylko z frachtowca
+  // frachtowiec BURTĄ do salwy: ustawiony dziobem do Atlasa ma rakiety Bellatora wzdłuż osi, a linia ognia jego trzech wież
+  // nad własnym kadłubem do rakiety na wysokości kadłuba jest zajęta (mapa) — nie strzela wcale (sonda 2026-12-15)
+  const fr0 = await json(`${HAK}.ai.dodaj('frachtowiec', { odl: 2500, bok: 0, strona: 'neutralny', ai: false })`);
+  await czekaj(400);
+  const o0 = await json(`${Wk}.okrety()`), g0 = o0.find((o) => o.gracz), q0 = o0.find((o) => o.id === fr0);
+  await json(`${Wk}.usunOkret(${fr0})`); await czekaj(200);
+  const kursBok = Math.atan2(g0.pozycja[1] - q0.pozycja[1], g0.pozycja[0] - q0.pozycja[0]) + Math.PI / 2;
+  const fr = await json(`${Wk}.dodajOkret('frachtowiec', { x: ${q0.pozycja[0]}, y: ${q0.pozycja[1]}, z: ${q0.pozycja[2]}, kurs: ${kursBok}, strona: 'neutralny', ai: false })`);
+  const bl = await json(`${HAK}.ai.dodaj('bellator', { odl: 8500, bok: 0, strona: 'piraci', ai: false })`);
+  await json(`${Wk}.obronaOkretu(${fr}, true)`);   // bierny frachtowiec — laser PD jawnie (`obronaAktywna`)
+  await czekaj(800);
+  const okr = await json(`${Wk}.okrety()`), g = okr.find((o) => o.gracz), f = okr.find((o) => o.id === fr);
+  const diag = { fr, bl, frachtowiec: f && { model: f.model, strona: f.strona, dziala: f.dziala ?? f.dzialajacy }, wiezePd: (await json(`${Wk}.wiezePd(${fr})`)).length };
+  await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 50, przes: [${f.pozycja[0] - g.pozycja[0]}, ${f.pozycja[1] - g.pozycja[1]}, 0], zoom: 0.5 })`); await klatki(4);
+  const f0 = (await json(`${Wk}.stats()`)).fx || {}, l0 = await licz();
+  await json(`${Wk}.salwaOkretu(${bl}, ${fr})`);
+  const t0 = Date.now(); let byly = false, z = 0;
+  while (Date.now() - t0 < 25000) {
+    await czekaj(250);
+    const male = (await json(`${Wk}.obrona()`)).male;
+    if (male > 0) byly = true;
+    if (!z && byly && (await json(`${Wk}.stats()`)).fx?.wiazki > (f0.wiazki || 0)) { await zrzut('73-pd-laser-frachtowca'); z = 1; }
+    if (byly && male === 0) break;
+  }
+  const f1 = (await json(`${Wk}.stats()`)).fx || {}, l1 = await licz();
+  wynik.r = { wiazki: (f1.wiazki || 0) - (f0.wiazki || 0), trafieniaWiazek: (f1.trafieniaWiazek || 0) - (f0.trafieniaWiazek || 0),
+    bledyFx: f1.bledyFx || 0, bladFx: f1.bladFx || '', pdStrzaly: l1.rdzen.pdStrzaly - l0.rdzen.pdStrzaly, pdTrafienia: l1.rdzen.pdTrafienia - l0.rdzen.pdTrafienia,
+    zestrzelone: l1.rdzen.zestrzelone - l0.rdzen.zestrzelone, dochodzi: (l1.rakiety[fr] || 0) - (l0.rakiety[fr] || 0), diag: { ...diag, kluczeFx: Object.keys(f1).join(',') } };
+  console.log(`obrona punktowa D (laser PD): ${JSON.stringify(wynik.r)}`);
+  if (!(wynik.r.wiazki > 0)) { console.log('obrona punktowa: laser PD frachtowca bez impulsów wiązki'); kod = 1; }
+  if (wynik.r.pdTrafienia > 0 && !(wynik.r.trafieniaWiazek > 0)) { console.log('obrona punktowa: trafienia lasera PD bez obrazu'); kod = 1; }
+  if (wynik.r.bledyFx > 0) { console.log(`obrona punktowa: wyjątki receptur ${wynik.r.bledyFx}: ${wynik.r.bladFx}`); kod = 1; }
+  const st = await json(`${HAK}.stats()`);
+  wynik.r.pipelineSync = st.pipelineSync;
+  if (st.pipelineSync > 0) { console.log(`obrona punktowa D: pipeline'y w klatce ${st.pipelineSync} ${JSON.stringify(st.pipelineSyncNazwy)}`); kod = 1; }
+  return wynik.r;
+}
+
 async function scenaObronyPunktowej() {
   const Wk = `${HAK}.walka`, wynik = {};
   const sr = (P, k) => (P.length ? +(P.reduce((a, p) => a + (p[k] || 0), 0) / P.length).toFixed(3) : 0);
@@ -2171,40 +2223,50 @@ async function scenaObronyPunktowej() {
     await json(`${Wk}.ustawObrone('${pd}')`);
     const ids = [];
     for (const bok of [-1800, 0, 1800]) ids.push(await json(`${HAK}.ai.dodaj('bellator', { odl: 9000, bok: ${bok}, strona: 'piraci', ai: false })`));
+    // bierne kukły (bez AI) mają obronę punktową wyłączoną (`obronaAktywna`) — scena mierzy PD, więc włącza ją jawnie
+    for (const id of ids) await json(`${Wk}.obronaOkretu(${id}, true)`);
     await czekaj(800);
     return ids;
   };
   const licz = async () => { const st = await json(`${Wk}.stats()`); return { rdzen: st.rdzen, rakiety: st.fx?.rakietyOkretow || {} }; };
   const kadrDaleko = async () => { await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.11 })`); await klatki(4); };
-  // A: salwa wroga w Atlasa, z PD i bez
+  // A: salwa wroga w Atlasa, z PD i bez — LOS KAŻDEJ RAKIETY z liczników rdzenia (`licz.rak*`, czas gry): salwa policzona do
+  // końca, gdy wystrzelone = zestrzelone + kadłub + tarcza + próżnia (zapalnik) + koniec życia; „doszło” = kadłub + TARCZA
+  // (dawniej sam kadłub z obrazu: ile pochłonęła tarcza, zależało od jej stanu po wcześniejszych scenach — bez PD 15–30 z 36)
   wynik.wrogWAtlasa = {};
+  const los = (r) => ({ wystrzelone: r.rakWystrzelone || 0, zestrzelone: r.zestrzelone || 0, kadlub: r.rakKadlub || 0, tarcza: r.rakTarcza || 0, proznia: r.rakProznia || 0, koniec: r.rakKoniec || 0 });
   for (const pd of ['wyl', 'wszyscy']) {
     const ids = await przygotuj(pd);
     const g = (await json(`${Wk}.okrety()`)).find((o) => o.gracz);
     await kadrDaleko();
-    const l0 = await licz();
+    const l0 = await licz(), L0 = los(l0.rdzen);
     for (const id of ids) await json(`${Wk}.salwaOkretu(${id}, ${g.id})`);
-    // do końca salwy: rakiety w rejestrze (`obrona().male`) — najpierw muszą wyjść z komór, potem zniknąć (limit 25 s)
-    const P = [], t0 = Date.now(); let zdjecia = 0, byly = false;
-    while (Date.now() - t0 < 25000) {
+    // do końca salwy w liczbach rdzenia: wszystkie wystrzelone rakiety mają los (limit awaryjny 60 s ściany)
+    const P = [], t0 = Date.now(); let zdjecia = 0, d = null;
+    while (Date.now() - t0 < 60000) {
       await czekaj(250); await probka(P);
-      const t = (Date.now() - t0) / 1000, male = P[P.length - 1].male;
-      if (male > 0) byly = true;
+      const t = (Date.now() - t0) / 1000;
       if (zdjecia === 0 && t > 3.0) { await zrzut(`70-pd-${pd}-salwa-lot`); zdjecia++; }
       if (zdjecia === 1 && t > 4.4) { await zrzut(`70-pd-${pd}-salwa-obrona`); zdjecia++; }
-      if (byly && male === 0 && zdjecia >= 2) break;
+      const L = los((await json(`${Wk}.stats()`)).rdzen);
+      d = {}; for (const k in L) d[k] = L[k] - L0[k];
+      const koniec = d.zestrzelone + d.kadlub + d.tarcza + d.proznia + d.koniec;
+      if (d.wystrzelone > 0 && koniec >= d.wystrzelone && P[P.length - 1].male === 0 && zdjecia >= 2) break;
     }
     const l1 = await licz();
     const r = {
-      dochodzi: (l1.rakiety[g.id] || 0) - (l0.rakiety[g.id] || 0), zestrzelone: l1.rdzen.zestrzelone - l0.rdzen.zestrzelone,
-      pdStrzaly: l1.rdzen.pdStrzaly - l0.rdzen.pdStrzaly, pdTrafienia: l1.rdzen.pdTrafienia - l0.rdzen.pdTrafienia,
+      ...d, doszlo: d.kadlub + d.tarcza, kadlubObraz: (l1.rakiety[g.id] || 0) - (l0.rakiety[g.id] || 0),
+      pdStrzaly: l1.rdzen.pdStrzaly - l0.rdzen.pdStrzaly, pdTrafienia: l1.rdzen.pdTrafienia - l0.rdzen.pdTrafienia, pdLinia: (l1.rdzen.pdLinia || 0) - (l0.rdzen.pdLinia || 0),
       krokMs: sr(P, 'krok'), krokMaxMs: mx(P, 'krok'), gpuMs: sr(P, 'gpu'), gpuMaxMs: mx(P, 'gpu'), cpuMs: sr(P, 'cpu'), fps: sr(P, 'fps'), pociskiPdMax: mx(P, 'pociskiPd'), n: P.length
     };
     wynik.wrogWAtlasa[pd] = r;
     console.log(`obrona punktowa A (${pd}): ${JSON.stringify(r)}`);
+    if (r.zestrzelone + r.doszlo + r.proznia + r.koniec !== r.wystrzelone) { console.log(`obrona punktowa A (${pd}): salwa niepoliczona do końca (${JSON.stringify(d)})`); kod = 1; }
   }
   const A0 = wynik.wrogWAtlasa.wyl, A1 = wynik.wrogWAtlasa.wszyscy;
-  if (!(A1.zestrzelone > 0) || !(A1.dochodzi < A0.dochodzi)) { console.log('obrona punktowa: PD Atlasa nie zatrzymuje salwy'); kod = 1; }
+  // warunek na tym, co stabilne: PD zestrzeliwuje (Node: 11–13 z 36, strona 13–17) i z PD dochodzi mniej (z tarczą bez PD
+  // dochodzi ~35 z 36 — kadłub + tarcza; zapalnik w próżni ~1)
+  if (!(A1.zestrzelone >= 6) || !(A1.doszlo < A0.doszlo)) { console.log('obrona punktowa: PD Atlasa nie zatrzymuje salwy'); kod = 1; }
   // C: zbliżenie WOLNEJ kamery na CIWS dziobu Atlasa w ogniu (na żywo — w pauzie błysk wylotu gaśnie): Bellatory strzelają
   // po kolei co 1,5 s (długi ostrzał), zrzuty dopiero, gdy wieże PD celują; trzy odmiany wyglądu, dwa ujęcia
   {
@@ -2252,6 +2314,7 @@ async function scenaObronyPunktowej() {
     console.log(`obrona punktowa B: ${JSON.stringify(wynik.graczWeWroga)}`);
     if (!(wynik.graczWeWroga.zestrzelone > 0)) { console.log('obrona punktowa: PD wroga nic nie zestrzeliło'); kod = 1; }
   }
+  wynik.laserPd = await czescLaserPd();
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.3 })`);
   const s = await json(`${HAK}.stats()`);
   wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
@@ -5355,6 +5418,8 @@ try {
         raport.sceny.tarcze = await scenaTarcz();
       } else if (sc === 'aiRakietyPd') {
         raport.sceny.aiRakietyPd = await scenaAiRakietyPd();
+      } else if (sc === 'laserPd') {
+        raport.sceny.laserPd = await czescLaserPd();
       } else if (sc === 'obronaPunktowa') {
         raport.sceny.obronaPunktowa = await scenaObronyPunktowej();
       } else if (sc === 'tarczeDawne') {

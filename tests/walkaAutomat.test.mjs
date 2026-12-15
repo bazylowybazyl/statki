@@ -292,3 +292,56 @@ test('linia ognia (runda 3b): wrogi Bellator z AI w walce z Atlasem — 0 trafie
   assert.ok(strzaly > 500, `strzały: ${strzaly}`);
   assert.equal(wlasne, 0, 'trafienia własne (gracz i NPC)');
 });
+
+// RAKIETY W STOJĄCY DUŻY OKRĘT (2026-12-15): punkt celu salwy leżał na pół wysokości OBRYSU — nad pokładem Atlasa w ~35%
+// losowań; rakieta z zapalnikiem okrętowym (2 j.) dolatywała do punktu w powietrzu i wybuchała obok kadłuba (11 z 36
+// w próżni). Punkt celu rakiety w pół kolumny kadłuba (`punktWKolumnie`) + wybuch obok kadłuba (`_wybuchObok`).
+async function salwaWStojacy(model, strzelcy, odl) {
+  const { NASTAWY_GRY } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const sc = await scenaAi(model, []);
+  zamrozAi(sc);
+  sc.walka.ustawNastawy(NASTAWY_GRY);
+  if (sc.walka.ustawObrone) sc.walka.ustawObrone('wyl');
+  const W = sc.walka, cel = sc.gracz, p = cel.model.ramaM.o;
+  const ws = strzelcy.map(([m, dx]) => {
+    const id = sc.dodajOkret(m, { x: p[0] + dx, y: p[1] + odl, z: p[2], kurs: 0, strona: 'piraci', ai: true });
+    return sc.okrety.find((q) => q.id === id);
+  });
+  const l0 = { ...W.licz };
+  for (const s of ws) {
+    const T = W.wiezeOkretu(s);
+    for (let i = 0; i < T.n; i++) if (T.def[i].grupa === RAKIETY) T.przel[i] = 0;
+    W.celeWskazane(s.id, [cel.id]);
+    W.salwaRakiet(s.id);
+  }
+  for (let k = 0; k < 900; k++) { sc.krok(); if (k > 120 && W.male.ile === 0) break; }
+  const d = (k) => W.licz[k] - l0[k];
+  return { wystrz: d('rakWystrzelone'), kadlub: d('rakKadlub'), tarcza: d('rakTarcza'), proznia: d('rakProznia'), koniec: d('rakKoniec') };
+}
+
+test('rakiety: salwa trzech Bellatorów w stojącego Atlasa — wszystkie w kadłub, w próżni ≤ 1 (dawniej 11 z 36)', BEZ, async () => {
+  const r = await salwaWStojacy('atlas', [['bellator', -1800], ['bellator', 0], ['bellator', 1800]], 9000);
+  assert.ok(r.wystrz >= 30, `wystrzelone: ${r.wystrz}`);
+  assert.ok(r.proznia <= 1, `w próżni: ${JSON.stringify(r)}`);
+  assert.ok(r.kadlub >= r.wystrz - 2, `w kadłub: ${JSON.stringify(r)}`);
+});
+
+test('rakiety: punkt celu (`punktWKolumnie` z punktu `punktSrodkaKadluba`) leży w kolumnie kadłuba każdego modelu', BEZ, async () => {
+  const { punktSrodkaKadluba, punktWKolumnie } = await import('../src/okrety-szkielet/walka/automat.js');
+  const { kolumna } = await import('../src/okrety-szkielet/fizyka/pole.js');
+  for (const m of ['atlas', 'bellator', 'frachtowiec', 'iron-skull']) {
+    const sc = await scenaAi(m, []);
+    const d = sc.gracz.d, A = new Float64Array(3), out = new Float64Array(3), k = {};
+    let a = 11; const L = () => { a = (a * 1103515245 + 12345) & 0x7fffffff; return a / 0x7fffffff; };
+    let poza = 0, dawniejPoza = 0;
+    for (let i = 0; i < 300; i++) {
+      punktSrodkaKadluba(d.obrys, L, 0, A);
+      const c0 = kolumna(d.mapa, A[0], A[1], k);
+      if (!c0 || A[2] > c0.top || A[2] < c0.bot) dawniejPoza++;
+      punktWKolumnie(d.obrys, d.mapa, A, 0, out);
+      const c = kolumna(d.mapa, out[0], out[1], k);
+      if (!c || out[2] > c.top || out[2] < c.bot) poza++;
+    }
+    assert.equal(poza, 0, `${m}: punkty poza kadłubem (dawniej ${dawniejPoza} / 300)`);
+  }
+});

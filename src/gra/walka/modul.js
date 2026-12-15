@@ -449,6 +449,8 @@ export const modulWalki = {
         return ctx.fiz.walka?.pdTryb;
       },
       /** Narzędzia: salwa rakiet okrętu `id` (także NPC) w okręt `celId` — cel wskazany okrętu i salwa (gotowe wyrzutnie). */
+      /** Narzędzia: obrona punktowa okrętu `id` jawnie (bierna kukła bez AI ma ją wyłączoną — sceny pomiaru PD włączają). */
+      obronaOkretu(id, wl = true) { return ctx.F.obronaOkretu(id, wl); },
       salwaOkretu(id, celId) { ctx.F.celeWskazane(id, [celId]); ctx.F.salwaRakiet(id); return true; },
       /** Narzędzia: czopy wież obrony punktowej okrętu `id` (domyślnie gracza) w układzie fizyki (lustro). */
       wiezePd(id) {

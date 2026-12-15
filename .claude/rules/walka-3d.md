@@ -89,6 +89,19 @@ paths:
     wyjdzie poza jego obrys + 30 j. (`uzbr`, `_uzbroj`); potem trafia jak każdy pocisk. Z tego szły trafienia własne
     w scenie `kierowanie` (salwa Bellatora z AI w 1,65 i 1,82 s walki; przegląd 32 ustawień: 14 z trafieniami rakietą,
     po poprawce 0) — test `walkaAutomat` (runda 3b), scena wypisuje broń, rodzaj i czas każdego trafienia własnego.
+  - RAKIETA W CEL NA OKRĘCIE (zapalnik 2 j. na punkcie celu): punkt celu rakiety → KOLUMNA KADŁUBA (`punktWKolumnie`,
+    `automat.js`: x, y bez zmian nad kadłubem, inaczej ku środkowi obrysu; z — pół drogi dno ↔ pokład z mapy wysokości `d.mapa`).
+    Punkt `punktSrodkaKadluba` leży na pół wysokości OBRYSU — nad pokładem tam, gdzie kadłub jest niższy niż nadbudówki
+    (Atlas: ~35% punktów): rakieta dolatywała do punktu w powietrzu i wybuchała obok (salwa 3 Bellatorów w stojącego
+    Atlasa: 11 z 36 w próżni). Wieże i NPC dalej celują w `punktSrodkaKadluba` (pocisk leci przez punkt dalej; punkt w kadłubie
+    dla wież dawał w teście `walkaAutomatAlokacje` alokacje w co 2.–3. przebiegu — skutek JIT na dalszej ścieżce wież).
+    WYBUCH OBOK KADŁUBA (`_wybuchObok`): rakieta, która odpaliła bez trafienia (wnęka, przerwa między modułami frachtowca,
+    dziura po wcześniejszych trafieniach), sprawdza odcinek dalej po torze na promień wybuchu karty (`explosionRadius`,
+    `WYBUCH_BRONI`) — kadłub albo pole tam = trafienie (`licz.rakObok`). To odpowiednik obrażeń obszarowych STAREJ gry
+    (`rocketSim._applyBlastDamage`: promień wybuchu, 30–100% obrażeń) — jeden punkt, bez kuli. Liczby (Node, `scripts/
+    obrona-punktowa.mjs --scen A`, 72 rakiety): bez tarcz 45 kadłub / 27 próżnia → 72 / 0; z tarczami 37 / 18 tarcza / 17 →
+    54 / 18 / 0; salwa Atlasa w frachtowca 38 / 19 → 52 / 5 (resztę zostawia rozbity mały okręt) — test `walkaAutomat`
+    („rakiety: …”).
   - trafienie: odcinek kroku w RUCHU WZGLĘDNYM każdego okrętu (początek w ramie z początku kroku, koniec — z końca) →
     pudło okrętu → siatka trafień → promień o długości odcinka; najbliższe wśród WSZYSTKICH okrętów, także własnego
     (własny okręt: wyżej, „WŁASNY OKRĘT W TRAFIENIU”); prawo trafienia jak strzał dema (`ScenaSzkieletu._trafienie`).

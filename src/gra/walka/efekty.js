@@ -26,6 +26,8 @@ import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
 import { ActiveCarrier } from '../../game/carrierVelocity.js';
 import { SimClock } from '../../game/simClock.js';
 import { MASTER_WEAPONS } from '../../data/weapons.js';
+import { RECIPES } from '../../3d/weapons/recipes.js';
+import { BEAM_LAYER_Z } from '../../3d/weapons/beams.js';
 import { WiezeObraz } from '../../3d/okretySzkielet/wieze3D.js';
 import { ID_BRONI, ZD_STRZAL, ZD_TRAF, ZD_ZESTRZELENIE } from '../../okrety-szkielet/walka/walka.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
@@ -34,6 +36,21 @@ import { FIGHTER_SQUADRON_DEFS } from '../../data/fighterSquadrons.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { ObrazRakiet } from './smugiRakiet.js';
 import { PRZELACZNIK_EFEKTOW_DZIAL } from './przelaczniki.js';
+
+/**
+ * Rodzina receptury WIĄZKI impulsowej broni `id` (laser PD, impuls, laser maszyn — receptura z polem `beam`, sygnatura
+ * trafienia `(ctx, hull, hit)`) albo null (pocisk, wiązka ciągła `beamC`). Pamięć po id.
+ */
+const _rodzinaWiazki = new Map();
+export function rodzinaWiazki(id) {
+  let f = _rodzinaWiazki.get(id);
+  if (f === undefined) {
+    const fx = WEAPON_FX[id]?.fx || null;
+    f = fx && fx !== 'beamC' && RECIPES[fx]?.beam ? fx : null;
+    _rodzinaWiazki.set(id, f);
+  }
+  return f;
+}
 
 /**
  * OBRAZ BRONI MASZYN (myśliwce — strzały bez okrętu, rdzeń `mysliwce/`): dziesiątki maszyn strzelają seriami, a wieże okrętów
@@ -70,7 +87,7 @@ export class ObrazWalki {
     this.pociski = new Map();       // serial → obiekt pocisku dla WeaponFx (stały między klatkami)
     this.lista = [];
     this.wolne = [];
-    this._g2 = [0, 0]; this._v2 = [0, 0]; this._n2 = [0, 0];
+    this._g2 = [0, 0]; this._g3 = [0, 0]; this._v2 = [0, 0]; this._n2 = [0, 0];
     // ostatni obsłużony pakiet zdarzeń (`walka.zd` — nowy obiekt na każdy pakiet migawki): każdy pakiet raz, bez
     // zerowania `walka.zd` — inne moduły (obraz tarcz) czytają te same zdarzenia niezależnie od kolejności w `MODULY_GRY`
     this._ostZd = null;
@@ -80,9 +97,13 @@ export class ObrazWalki {
     this._proxy = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, angVel: 0, angle: 0 };
     this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, ivz: 0, z: 0, owner: null };
     this._hit = { nx: 0, ny: 0, nz: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
-    this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false, zestrzelenia: 0, maszynyTanie: 0 };
+    // bledyFx — wyjątki receptur złapane przy strzale / trafieniu (narzędzia: ma być 0; pierwszy komunikat w `bladFx`)
+    this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false, zestrzelenia: 0, wiazki: 0, trafieniaWiazek: 0, bledyFx: 0, bladFx: '',
+      maszynyTanie: 0 };
+    this._hitW = { x: 0, y: 0, nx: 0, ny: 0 };   // trafienie wiązki (receptura `impact(ctx, hull, hit)`)
     this._okId = new Map();         // id → okręt lustra (`okretPoId`)
-    this._det = { weaponId: '', x: 0, y: 0, dirX: 0, dirY: 0, dirZ: 0, shooter: null };  // strzał dla `WeaponFx._onShot`
+    this._det = { weaponId: '', x: 0, y: 0, dirX: 0, dirY: 0, dirZ: 0, shooter: null,
+      isBeam: false, beam: { kind: 'pulse', startX: 0, startY: 0, endX: 0, endY: 0, startZ: 0, endZ: 0, hitEntity: null, nx: 0, ny: 0, width: 5 } };          // strzał dla `WeaponFx._onShot`
     this._pre = { x: 0, y: 0, angle: 0, scale: 1, entity: null };                          // lufa rozwiązana w rdzeniu
     this.trafWg = new Map();        // id trafionego okrętu (−1 — przestrzeń) → liczba trafień (narzędzia)
     this.rakietyWg = new Map();     // id okrętu → trafienia RAKIETĄ (narzędzia: ile rakiet doszło mimo obrony punktowej)
@@ -131,7 +152,8 @@ export class ObrazWalki {
       kadr: v ? [v.x0, v.y0, v.x1, v.y1].map((x) => Math.round(x)) : null, poczatek: o ? [Math.round(o.x), Math.round(o.y)] : null,
       kadrSwiatel: Core3D.fx?.lightView ? ['x0', 'y0', 'x1', 'y1'].map((k) => Math.round(Core3D.fx.lightView[k])) : null, swiatla: Core3D.fx?.stats?.lights ?? null,
       trafieniaOkretow: Object.fromEntries(this.trafWg), rakietyOkretow: Object.fromEntries(this.rakietyWg),
-      trafieniaWlasne: this.trafWlasne, trafieniaWlasneSzcz: this.wlasneSzcz.slice() };
+      trafieniaWlasne: this.trafWlasne, trafieniaWlasneSzcz: this.wlasneSzcz.slice(),
+      wiazki: this.stat.wiazki, trafieniaWiazek: this.stat.trafieniaWiazek, bledyFx: this.stat.bledyFx, bladFx: this.stat.bladFx };
   }
 
   /**
@@ -145,6 +167,12 @@ export class ObrazWalki {
     this._okId.clear();
     for (const q of this.ctx.fiz.okrety) this._okId.set(q.id, q);
     return this._okId.get(id) || null;
+  }
+
+  /** Wyjątek receptury (strzał / trafienie): licznik narzędzi i pierwszy komunikat — nie ginie po cichu. */
+  _bladFx(e) {
+    this.stat.bledyFx++;
+    if (!this.stat.bladFx) this.stat.bladFx = String(e?.stack || e).slice(0, 400);
   }
 
   /** Po każdym kroku fizyki: zdarzenia kroku (strzały → błysk, trafienia → wybuch i iskry). */
@@ -185,7 +213,20 @@ export class ObrazWalki {
       const D = this._det, Q = this._pre;
       D.weaponId = id; D.x = g[0]; D.y = g[1]; D.dirX = dx; D.dirY = dy; D.dirZ = S[o + 5];
       Q.x = g[0]; Q.y = g[1]; Q.angle = p.angle; Q.scale = skala; Q.entity = p;
-      try { WeaponFx._onShot(D, Q); } catch { /* brak receptury */ }
+      // WIĄZKA (laser PD, impuls, laser maszyn — koniec wiązki w rekordzie): impuls wiązki od wylotu do końca na prawdziwych
+      // wysokościach (warstwa wiązek; styl: laser PD — „pd”, impuls i laser maszyn — „pulse”); bez kadłuba — trafienie rysuje
+      // pętla trafień niżej (receptura wiązki z jej sygnaturą)
+      const fws = Number.isFinite(S[o + 12]) ? rodzinaWiazki(id) : null;
+      D.isBeam = !!fws;
+      if (fws) {
+        const g1 = this._g3, B = D.beam;
+        this._gra(S[o + 12], S[o + 13], g1);
+        B.kind = fws === 'laserPD' ? 'pd' : 'pulse';
+        B.startX = g[0]; B.startY = g[1]; B.endX = g1[0]; B.endY = g1[1];
+        B.startZ = S[o + 2] - BEAM_LAYER_Z; B.endZ = S[o + 14] - BEAM_LAYER_Z;
+        this.stat.wiazki++;
+      }
+      try { WeaponFx._onShot(D, Q); } catch (e) { this._bladFx(e); }
       this.stat.strzaly++;
     }
     const T = zd.trafienia;
@@ -205,12 +246,27 @@ export class ObrazWalki {
       const rm = EFEKTY_MASZYN.tanio ? this._rm[T[o + 9]] : 0;
       // działko maszyny: pełne trafienie co n-te (budżet klatki zostaje wieżom), reszta tani błysk
       const tanie = rm === MASZ.DZIALKO && (this._nTrafM++ % EFEKTY_MASZYN.pelnyCo) !== 0;
-      // bomba lotnicza maszyn (`mysliwce/`): cięższy wybuch bomby (receptura gry), nie trafienie pocisku
-      try {
-        if (def.category === 'bomb' && !zestrz) WeaponFx.bombBlast(g[0], g[1], (def.impactScale || 1), null);
-        else if (tanie) { WeaponFx.cheapImpactAt(b, g[0], g[1], 1); this.stat.maszynyTanie++; }
-        else WeaponFx.impact(b, g[0], g[1], zestrz ? ZESTRZELENIE_SKALA : 1, h);
-      } catch { /* receptura */ }
+      // trafienie WIĄZKI: receptura wiązki ma sygnaturę `impact(ctx, hull, hit)` — `WeaponFx.impact` (pociski: `(ctx, p, hull,
+      // hit)`) dawał jej `hit` = undefined (wyjątek połykany po zdjęciu miejsca z budżetu trafień, nic się nie rysowało)
+      const fw = T[o + 12] === RODZAJ.WIAZKA ? rodzinaWiazki(id) : null;
+      if (fw) {
+        const H = this._hitW;
+        H.x = g[0]; H.y = g[1]; H.nx = nn[0]; H.ny = nn[1];
+        if (!(H.nx * H.nx + H.ny * H.ny > 1e-9)) { const vl = Math.sqrt(v[0] * v[0] + v[1] * v[1]); H.nx = vl > 1e-6 ? -v[0] / vl : 0; H.ny = vl > 1e-6 ? -v[1] / vl : -1; }
+        // ten sam budżet bogatych trafień na klatkę i kadr co `WeaponFx.impact` (poza nim — bez obrazu)
+        if (WeaponFx._impactBudget > 0 && WeaponFx._inView(H.x, H.y, 200)) {
+          WeaponFx._impactBudget--;
+          try { RECIPES[fw].impact(WeaponFx.ctx, null, H); } catch (e) { this._bladFx(e); }
+          this.stat.trafieniaWiazek++;
+        }
+      } else {
+        // bomba lotnicza maszyn (`mysliwce/`): cięższy wybuch bomby (receptura gry), nie trafienie pocisku
+        try {
+          if (def.category === 'bomb' && !zestrz) WeaponFx.bombBlast(g[0], g[1], (def.impactScale || 1), null);
+          else if (tanie) { WeaponFx.cheapImpactAt(b, g[0], g[1], 1); this.stat.maszynyTanie++; }
+          else WeaponFx.impact(b, g[0], g[1], zestrz ? ZESTRZELENIE_SKALA : 1, h);
+        } catch (e) { this._bladFx(e); }
+      }
       if (zestrz) this.stat.zestrzelenia++;
       ActiveCarrier.clear();
       // iskry fizyczne trafienia (obraz okrętów — snop z normalnej); maszyny: działka i laser co n-te, rakiety ≤ sufit
