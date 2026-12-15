@@ -1561,6 +1561,19 @@ async function scenaMysliwcow() {
   wynik.atakRozkaz = (await json(`${M}.stan()`)).rozkaz;
   await probki(9000);
   await ujecia('72-atak', 0.95);
+  // zbliżenie na bombowiec gracza (rodzaj 3) w nalocie — pauza, wolna kamera przy nim (bomby w locie, wybuchy na kadłubie)
+  {
+    const L = await json(`${M}.lista()`), a = (await okrety()).find((o) => o.gracz);
+    const bw = L.find((q) => (q.flagi & 1) && q.rodzaj === 3 && q.stan === 4) || L.find((q) => (q.flagi & 1) && q.rodzaj === 3);
+    if (bw) {
+      await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: 160, kat: 65, przes: [${bw.x - a.pozycja[0]}, ${bw.y - a.pozycja[1]}, ${bw.z - a.pozycja[2]}], zoom: 1.6 })`); await klatki(6); await czekaj(300);
+      await zrzut('72-atak-bombowiec');
+      await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(2);
+    }
+    wynik.bomby = (await json(`${M}.stan()`))?.licz?.bomby ?? 0;
+    console.log(`myśliwce: bombowiec do zbliżenia ${bw ? 'jest' : 'brak'}, bomby zrzucone ${wynik.bomby}`);
+  }
   wynik.atak = await json(`${M}.stan()`); wynik.b1 = await stanB();
   console.log(`myśliwce: atak — rozkaz ${wynik.atakRozkaz}, Bellator płyty ${wynik.b0.plytyOderwane} → ${wynik.b1.plytyOderwane}, belki ${wynik.b0.belkiZerwane} → ${wynik.b1.belkiZerwane}, strzały ${wynik.atak?.licz?.strzaly}, trafienia maszyn ${wynik.atak?.licz?.trafienia}`);
   wynik.tarcz1 = wynik.atak?.trafieniaTarcz ?? 0;
