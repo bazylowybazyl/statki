@@ -158,7 +158,7 @@ test('barwy Słońca: cieplejsze po kolei, bez czerwieni z bliska, ta sama lumin
 test('przełączniki: wybory w jednym miejscu, wpisy rejestru (na żywo), ustawSlonce', () => {
   const ids = WPISY_PRZELACZNIKOW_SLONCA.map((w) => w.id);
   assert.deepEqual(ids, ['slonce', 'slonceBlask', 'slonceBarwa', 'slonceSmugi']);
-  assert.deepEqual(W.SLONCE_DOMYSLNE, { wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza', smugi: 'mocne' }, 'decyzja użytkownika 2026-12-14');
+  assert.deepEqual(W.SLONCE_DOMYSLNE, { wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza', smugi: 'subtelne' }, 'decyzja użytkownika 2026-12-14; smugi subtelne do przebudowy „mocnych” (2026-12-15)');
   for (const w of WPISY_PRZELACZNIKOW_SLONCA) {
     assert.equal(w.tryb, 'naZywo');
     assert.ok(w.opcje.length >= 2 && w.opcje.some((o) => o.wartosc === w.domyslna));

@@ -132,7 +132,7 @@ paths:
   × pustka² piksela (sylwetka ciemna), sufit 1 HDR × barwa Słońca, siła `POZIOMY_SMUG.mocne.wylanianie` 0,5. Na „mocne”
   snop szczeliny też bierze strukturę i gaśnie szybciej (e^(−s / 0,2)) — wiązka smug zamiast reflektora. Siła `silaSmug`
   (poziom, wygaszenie za kadrem jak blask, gaśnie przy promieniu rzutu 0,55–1,3 pół wysokości). Przełącznik „Smugi
-  Słońca: wyłączone / subtelne / mocne” (`slonceSmugi`, na żywo, domyślnie mocne; wyłączone — kernele nie idą; subtelne
+  Słońca: wyłączone / subtelne / mocne” (`slonceSmugi`, na żywo, domyślnie subtelne — „mocne” do przebudowy po uwadze użytkownika 2026-12-15: „nie ma ich, ruszę lekko kamerę i jest dużo, ale jakby w 2D, a nie 3D”; wyłączone — kernele nie idą; subtelne
   — kliny i snopy z zasłon, mocne — do tego promienie wyłaniania; czeka na decyzję użytkownika, który poziom zostaje). Rozgrzewka `Core3D: smugi Słońca (compute)`. Podgląd narzędzi
   `Core3D.smugiPodglad` = 1 (R 1 − N, G N, B szczeliny × 4) / 2 (pustka sceny z alfy). Bez flagi jednego świata nic
   z tego nie powstaje. Kamera ZABLOKOWANA (40° od pionu) Słońca nie widzi — leży ~25° nad górną krawędzią kadru; smugi
