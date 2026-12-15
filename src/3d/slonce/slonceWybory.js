@@ -255,7 +255,7 @@ export const SMUGI_TUNE = Object.freeze({
   mgielkaKoniecOd: 1.5, mgielkaKoniec: 2.0,
   // ŹRÓDŁO = tarcza + ciasna korona (runda 7): przepuszczalność liczona od kilku promieni startu [promienie tarczy]
   // z wagami jak korona — schowanie tarczy za krawędzią gasi światło stopniowo, nad krawędzią zostaje łuna
-  zrodloStarty: [1, 1.5, 2], zrodloWagi: [1, 0.6, 0.35],
+  zrodloStarty: [1, 1.5, 2], zrodloWagi: [1, 1.0, 0.8], zrodloMiekkosc: 0.5,
   // PÓŁCIEŃ z geometrii: odległość piksela od POCZĄTKU zasłony na jego promieniu [pół wysokości kadru] — ostry kanał do
   // `polcienOd`, ±1,2° do `polcienSzerokiOd`, ±7° od `polcienSzerokiDo`
   polcienOd: 0.06, polcienSrodekDo: 0.22, polcienSzerokiOd: 0.3, polcienSzerokiDo: 0.9

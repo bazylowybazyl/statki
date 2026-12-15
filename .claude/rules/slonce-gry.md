@@ -106,9 +106,9 @@ paths:
   znikła, wychodzi nad krawędź). MASKA BIEGUNOWA wokół źródła (`SMUGI_MASKA` 1024 kąty × 128 promieni: 32 liniowo w tarczy, reszta
   logarytmicznie do końca mgiełki, ln ρ końca liczony w shaderze z promienia źródła), 3 kernele compute na liście `extra`
   passa compute bloomu (po sondzie): (1) PUSTKA E z 6 odczytów alfy sceny wzdłuż promienia teksela (poza kadrem —
-  pusto); (2) PRZEPUSZCZALNOŚĆ: źródło = tarcza + ciasna korona — średnia ważona (`zrodloWagi` 1 / 0,6 / 0,35) iloczynów
-  pustki od startów `zrodloStarty` 1 / 1,5 / 2 R; start 1 × średnia pustki tarczy wzdłuż kąta ważona polem (ρ), zasłona
-  w tarczy wchodzi do iloczynu z wagą rosnącą od ½ R do brzegu, starty korony miękkie (½ R) — obiekt przechodzący brzeg
+  pusto); (2) PRZEPUSZCZALNOŚĆ: źródło = tarcza + ciasna korona — średnia ważona (`zrodloWagi`) iloczynów
+  pustki od startów `zrodloStarty` 1 / 1,5 / 2 R (wagi 1 / 1 / 0,8); start 1 × średnia pustki tarczy wzdłuż kąta ważona
+  polem (ρ), zasłona w tarczy wchodzi do iloczynu z wagą rosnącą od ½ R do brzegu, starty korony miękkie (`zrodloMiekkosc` ½ R) — obiekt przechodzący brzeg
   albo start przyciemnia promień stopniowo, nie w 1–2 px; co zasłonięte za startem, zostaje w cieniu do końca promienia;
   kanały: ostry, średnie sąsiednich kątów ±1,2° i ±7°, w — średnia pustki tarczy; do bufora kątów
   (`slonceSmugiZaslona`) — t POCZĄTKU ZASŁONY (ostre T < 0,9); (3) STAN: zasłonięta część tarczy (64 kąty), wygładzona

@@ -87,7 +87,7 @@ export function profilTCpu(pustka, lnK) {
     const sRho = Math.max(sRhoAcc, 1e-6);
     const sm = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
     P[0] *= j < NT ? 1 + (e - 1) * sm(0.5, 1, rj) : e;
-    ST.forEach((r0, q) => { if (q > 0) P[q] *= 1 + (e - 1) * sm(r0 - 0.5, r0, rj); });
+    ST.forEach((r0, q) => { if (q > 0) P[q] *= 1 + (e - 1) * sm(r0 - SMUGI_TUNE.zrodloMiekkosc, r0, rj); });
     let t = P[0] * (sD / sRho) * WG[0];
     for (let q = 1; q < ST.length; q++) t += P[q] * WG[q];
     T[j] = j < NT ? 1 : t / sumaW;
@@ -246,8 +246,8 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
           // start 1: w tarczy zasłona też wchodzi do przepuszczalności, z wagą rosnącą ku brzegowi (0 do ½ R, pełna na
           // brzegu) — obiekt przechodzący brzeg od środka przyciemnia promień stopniowo (~½ R drogi), nie w 1–2 px
           P[k][0].mulAssign(select(wTarczy, mix(float(1.0), e, smoothstep(0.5, 1.0, rj)), e));
-          // starty korony — miękko (waga rośnie na ½ R przed startem): zasłona mijająca start nie przełącza go skokiem
-          for (let q = 1; q < ST.length; q++) P[k][q].mulAssign(mix(float(1.0), e, smoothstep(ST[q] - 0.5, ST[q], rj)));
+          // starty korony — miękko (waga rośnie na `zrodloMiekkosc` R przed startem): zasłona mijająca start nie przełącza go skokiem
+          for (let q = 1; q < ST.length; q++) P[k][q].mulAssign(mix(float(1.0), e, smoothstep(ST[q] - SMUGI_TUNE.zrodloMiekkosc, ST[q], rj)));
           // start 1 (brzeg tarczy) niesie też widoczność tarczy wzdłuż kąta (ważoną polem — ρ)
           let t = P[k][0].mul(sD[k].div(sRho)).mul(WG[0]);
           for (let q = 1; q < ST.length; q++) t = t.add(P[k][q].mul(WG[q]));
