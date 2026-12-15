@@ -261,7 +261,7 @@ export class Walka {
     this._bezRuchu = false;
     this.krokId = 0;
     this.licz = { strzaly: 0, trafienia: 0, pudla: 0, msKrok: 0, msMax: 0, testyOkretow: 0, promienie: 0, msPromienie: 0, wlasnyTor: 0, torTesty: 0,
-      trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0, zestrzelone: 0, pdStrzaly: 0, pdTrafienia: 0, pdLimit: 0, pdWlasnyTor: 0 };
+      trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0, zestrzelone: 0, pdStrzaly: 0, pdTrafienia: 0, pdLimit: 0, pdWlasnyTor: 0, pdLinia: 0 };
   }
 
   /** Wieże okrętu (leniwie — okręt dodany w biegu dostaje je przy pierwszym kroku). */

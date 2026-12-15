@@ -340,7 +340,7 @@ export function wiezaPd(walka, ok, W, i, w, B, vb, wb, aktywna) {
   if (ok.d.mapa) {
     ok.model.doRamyT(_wy, 0, _q0); ok.model.doRamyT(_t, 0, _q1);
     // linia zajęta: bez strzału, ale z przeładowaniem — bez wylotu lufy i testu linii w każdym kroku; rychły wybór celu
-    if (liniaOgniaZajeta(ok.d.mapa, _q0, _q1, LINIA_OGNIA.krok, LINIA_OGNIA.zapas, LINIA_OGNIA.odLufy)) { W.blad[i] = Math.max(bl, PD.progCelowania * 1.01); W.przel[i] = B.przeladowanie; if (S.t[i] > PD.odswiezS / 3) S.t[i] = PD.odswiezS / 3; return; }
+    if (liniaOgniaZajeta(ok.d.mapa, _q0, _q1, LINIA_OGNIA.krok, LINIA_OGNIA.zapas, LINIA_OGNIA.odLufy)) { walka.licz.pdLinia++; W.blad[i] = Math.max(bl, PD.progCelowania * 1.01); W.przel[i] = B.przeladowanie; if (S.t[i] > PD.odswiezS / 3) S.t[i] = PD.odswiezS / 3; return; }
   }
   // kierunek: wylot → punkt wyprzedzenia (komputer ognia), rozrzut — snop
   let dx = tx - _wy[0], dy = ty - _wy[1], dz = tz - _wy[2];

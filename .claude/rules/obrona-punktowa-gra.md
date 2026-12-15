@@ -72,7 +72,9 @@ paths:
   rakietach, seria kończy cel; zasięg z wylotu, flak — rakiety do 0,6 zasięgu, pochylenie w zakresie modelu, linia ognia
   przez własny kadłub (najwyżej `probyLinii` 4 kandydatów); przed strzałem także tor po rozrzucie przez siatkę trafień własnego
   okrętu (`torPrzezWlasnyOkret` = `_torWlasny` dział — płyty, belki, inne wieże; zajęty — bez strzału, z przeładowaniem,
-  licznik `licz.pdWlasnyTor`). Celowanie z wyprzedzeniem z prędkości WZGLĘDNEJ, obrót wieży jak
+  licznik `licz.pdWlasnyTor`; linia przez mapę wysokości zajęta — `licz.pdLinia`). Skutek geometrii: okręt ustawiony dziobem albo rufą
+  do salwy, z rakietami na wysokości kadłuba wzdłuż osi, może nie oddać strzału (frachtowiec dziobem do Atlasa, salwa Bellatora
+  zza rufy: 0 strzałów laserów PD, burtą — strzela; sonda 2026-12-15). Celowanie z wyprzedzeniem z prędkości WZGLĘDNEJ, obrót wieży jak
   każda; strzał przy błędzie lufy < `progCelowania` 0,06 rad w kierunku punktu wyprzedzenia (komputer ognia) + rozrzut
   `PD.rozrzut` (0,008 rad pełny kąt — snop; karta 2D 0,10 rozsiewała serię na ±50 j. przy 1 km i w 3D trafiała 1–2%).
   Bez celu wieża milczy (bez strzelania w próżnię); limit pocisków PD naraz `maksPociskow` 1600 (`Walka.nPd`, licznik
@@ -92,6 +94,14 @@ paths:
   pudło świeci do celu + `zapasLotu` (`Walka._pdDlugosc`), nie do pełnego zasięgu (test). Pocisk i wiązka neutralnego
   trafiają tylko rakietę lecącą w strzelca (`strzelec` w `trafienieMalych` / `promienWMale`); laser PD bije rakiety × 0,5 —
   frachtowiec strzela do rakiet w siebie, ale Cruise (60 punktów życia, 8 na trafienie) zwykle przechodzi (balans).
+- NEUTRALNY BRONI SIĘ TAKŻE PRZED MYŚLIWCAMI GRACZA (zostaje, rozstrzygnięcie sesji prowadzącej 2026-12-15): myśliwiec ma w
+  slocie `cel` = id atakowanego okrętu, więc warunek „leci w TEN okręt” (`M.cel[s] === ok.id`, lista zagrożeń
+  `krokObronyOkretu` i `trafienieMalych` / `promienWMale`) obejmuje myśliwca gracza nasłanego na neutralny frachtowiec —
+  licznik `pdWlasne` po stronie myśliwców rośnie wtedy z założenia, to nie błąd filtra.
+- OGIEŃ BELLATORA W KRĄŻĄCE MYŚLIWCE (pomiar sesji myśliwców 2026-12-15: 312 strzałów PD w 40 s z 6 luf, celność 53%): mało jak
+  na ~17 strzałów/s lufy. Podejrzenie — obrót wieży (CIWS rozmiar S: 140°/s, `OBROT_ROZMIARU`) nie nadąża za maszyną
+  krążącą blisko, a strzał wymaga błędu lufy < `progCelowania`; sprawdza sesja myśliwców — jeśli przyczyna jest w automacie PD,
+  poprawka tutaj.
 - BLOKADY: gracz w skoku / ładowaniu skoku / hipercruise'ie albo zniszczony, NPC, który nie działa — PD celuje, nie strzela;
   wieża PD urwana (stanowisko — wnętrzności) wypada z obrony (cel zwolniony). ŚWIADOMA ZMIANA ROZGRYWKI: Atlas ma 19 nowych
   stanowisk do urwania — wnętrzności odpalają impuls „urwanego stanowiska” także dla każdej wieży CIWS (z limitem
@@ -109,8 +119,16 @@ paths:
   salwie ~0,45 zapytania na krok (pamięć toru na wieżę: nowy promień po zmianie kierunku > `torKat` albo co `torS`) → ~2 KB
   na krok; do zdjęcia przy przeróbce promienia na tablice. `licz.pdStrzaly` liczy strzały, które wyszły (pula pełna — nie).
   Obraz: zdarzenia strzału bez alokacji (mapa id → okręt `ObrazWalki.okretPoId`, stałe obiekty dla `WeaponFx._onShot`).
+- WIĄZKI W OBRAZIE (laser PD, impuls `beam_pulse`, laser maszyn `fighter_laser` — receptury z polem `beam`, `rodzinaWiazki(id)`
+  w `src/gra/walka/efekty.js`; JEDNA ścieżka dla okrętów i myśliwców): strzał z końcem wiązki (`ZD_STRZAL` pola 12–14) →
+  `WeaponFx._onShot` z `isBeam` i `beam` (styl „pd” dla laserPD, inaczej „pulse”; koniec na prawdziwej wysokości −
+  `BEAM_LAYER_Z`, bez kadłuba — trafienia nie rysuje impuls); trafienie `ZD_TRAF` z rodzajem `WIAZKA` → `RECIPES[fam].impact(ctx,
+  null, hit)` (sygnatura wiązki — `WeaponFx.impact` jest dla pocisków: `(ctx, p, hull, hit)`, wiązka dostawała tam `hit` =
+  undefined i wyjątek ginął w pustym `catch`) pod tym samym budżetem trafień na klatkę i kadrem. `weaponFx.js` i receptur dem
+  nie zmienia (dema bez zmian). Wyjątki receptur przy strzale / trafieniu → `fx.bledyFx` (+ pierwszy `fx.bladFx`) w
+  `__gra.walka.stats()` — narzędzia: ma być 0; liczniki `fx.wiazki`, `fx.trafieniaWiazek`.
 - MIGAWKA: wieże okrętu niosą `pd` (slot celu na wieżę) i `pdAkt`; pakiet — `pdTryb`, `nPd`, `male` (małe cele w rejestrze,
-  lustro `walka.maleIle`), liczniki `licz.zestrzelone`, `pdStrzaly`, `pdTrafienia`, `pdLimit`.
+  lustro `walka.maleIle`), liczniki `licz.zestrzelone`, `pdStrzaly`, `pdTrafienia`, `pdLimit`, `pdWlasnyTor`, `pdLinia`.
 - STRONA: przełączniki F2 „Obrona punktowa” (wszyscy / tylko Atlas / bez Atlasa / wyłączona, `naZywo`, po resecie
   wysyłany od nowa) i „Wygląd CIWS” (`naZywo`, niżej); kokpit — „PD 19/19” w linii nad kopułą (żywe / wszystkie lufy;
   wyłączona albo w skoku — „PD … WYŁ.” na czerwono), linia HUD modułu tak samo. Hak `__gra.walka`: `obrona()` (obiekt trwały:
@@ -141,4 +159,5 @@ paths:
   Bellatorów w Atlasa, B — Atlas w Bellatora, C — siedem okrętów naraz: krok walki 0,44 → 0,49 ms średnio, najdłuższy 3,6 → 2,6 ms);
   strona — `node scripts/webgpu/gra-zrzuty.mjs --sceny obronaPunktowa --out .tmp/gra-pd` (zrzuty 70* — salwa wroga w Atlasa
   bez / z PD z daleka, 71 — salwa gracza w Bellatory z PD, 72* — zbliżenie wolnej kamery na strumień CIWS w trzech odmianach;
-  kod 1 — PD nie zatrzymuje salwy, PD wroga nic nie zestrzeliło, pipeline w klatce).
+  73 — laser PD neutralnego frachtowca przeciw salwie Bellatora; kod 1 — PD nie zatrzymuje salwy, PD wroga nic nie
+  zestrzeliło, laser PD bez impulsów albo trafienia bez obrazu, wyjątki receptur, pipeline w klatce).
