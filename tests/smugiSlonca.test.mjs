@@ -168,7 +168,7 @@ test('Core3D: smugi tylko przy blasku (jeden świat), kernele w passie compute b
   assert.match(post, /this\._smugiPoprz = this\._smugiDue/, 'czy smugi szły w tym renderze (stan po przerwie)');
   assert.ok(post.indexOf('this.bloomPass.render(this.renderer, extra)') > post.indexOf('this._smugiDue = false'), 'w tym samym passie compute');
   const uni = body(core, '  _updatePostUniforms(heatOn, sourceCount, nowSec) {');
-  assert.match(uni, /this\._blask\.smugi\.uSila\.value\.z = 0;/);
+  assert.match(uni, /this\._blask\.smugi\.uSila\.value\.x = 0; this\._blask\.smugi\.uSila\.value\.z = 0;/, 'mgiełka i smugi gaszone co render');
   assert.match(uni, /this\._smugiDue = false;/);
   const glare = body(core, '  _updateSunGlare(freePerspective) {');
   assert.match(glare, /silaSmug\(SLONCE_STAN\.smugi, R, kraw, this\._smugiOut\)/);
@@ -247,7 +247,7 @@ test('tło za Słońcem: kwadrat w płaszczyźnie środka pisze w alfę znacznik
 
 test('MGIEŁKA w „uber”: stała siła × przepuszczalność × pustka² piksela, nie w tarczy, bramka zasięgu, sufit; bez obecności i promieni wyłaniania', () => {
   const b = read('src/3d/slonce/blaskSlonca.js');
-  assert.match(b, /If\(sm\.z\.lessThan\(SMUGI_TUNE\.mgielkaKoniec\)\.and\(B\.smugi\.uSila\.x\.greaterThan\(0\.0\)\)/, 'bramka: zasięg i poziom');
+  assert.match(b, /If\(B\.smugi\.uSila\.z\.greaterThan\(0\.5\)\.and\(sm\.z\.lessThan\(SMUGI_TUNE\.mgielkaKoniec\)\)\.and\(B\.smugi\.uSila\.x\.greaterThan\(0\.0\)\)/, 'bramka: smugi w tym renderze, zasięg i poziom');
   assert.match(b, /mgielkaTSL\(sm\.z\)\.mul\(sm\.w\)\.mul\(pp\.mul\(pp\)\)/, 'przepuszczalność i sylwetka');
   assert.match(b, /min\(B\.smugi\.uSila\.x\.mul\(mg\), float\(1\.0\)\)/, 'sufit, bez obecności');
   const m = read('src/3d/slonce/smugiSlonca.js') + b + read('src/3d/core3d.js') + read('src/3d/slonce/slonceWybory.js');

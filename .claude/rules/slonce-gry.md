@@ -85,7 +85,7 @@ paths:
   część TARCZY = clamp((1 − a) / (1 − ZNACZNIK_TARCZY)) (`widocznoscZAlfy`: niebo daje ~0,06 — pod progiem `naDysku`);
   PUSTKA piksela (nic nie zasłania źródła — niebo albo tarcza; `pustkaZAlfy(a, ρ)`): poza tarczą clamp((1 − a) /
   ((1 − ZNACZNIK_PUSTKI) · 0,8)) — zapas 0,8: do ~100 jednostek alfy dokładanej addytywnie (ok. 100 warstw emiterów
-  o alfie 1 — iskry, cząstki, dysze) na niebie nie udaje zasłony, dym α — pustka ~1 − α; W RZUCIE TARCZY skala znacznika
+  o alfie 1 na warstwę — iskry, cząstki, dysze) na niebie nie udaje zasłony, dym α — pustka ~1 − α; W RZUCIE TARCZY skala znacznika
   tarczy (jak `widocznoscZAlfy`) — kadłub na części próbek MSAA albo dym przed tarczą to ułamek, nie „pusto” — poza pasem
   `PUSTKA_BRZEG_PX` 1,5 px przy brzegu (przejście 1 px, liczone W PIKSELACH z promienia rzutu): tam piksele mieszają
   tarczę z niebem i zostaje skala nieba, więc bez zasłon P = 1 dokładnie także przy tarczy kilku pikseli (tarcza
@@ -100,32 +100,34 @@ paths:
 - SMUGI („god rays”, `src/3d/slonce/smugiSlonca.js`; słowa użytkownika 2026-12-14: „patrzę na słońce, przed kamerą jest
   statek — chcę mieć piękne shafty”; 2026-12-15 o wachlarzu rundy 5: „nie ma ich, ruszę lekko kamerę i jest dużo, ale
   jakby w 2D, a nie 3D” — ODRZUCONE: wzór promieni z szumu po kącie przyklejony do Słońca, włączany progiem; nie wraca):
-  CIEŃ BRYŁY W PRZESTRZENI EKRANU, jeden model, dwa poziomy siły. MASKA BIEGUNOWA wokół środka tarczy (`SMUGI_MASKA` 1024
-  kąty × 128 promieni stałego rozmiaru: 32 liniowo w tarczy, reszta logarytmicznie do końca mgiełki `rhoKoniec` = 1 +
-  `mgielkaKoniec` / R — `zasiegSmug`), 3 kernele compute na liście `extra` passa compute bloomu (po sondzie):
-  (1) PUSTKA E w (θ, ρ) z 4 odczytów alfy sceny wzdłuż promienia teksela (poza kadrem — pusto); (2) PRZEPUSZCZALNOŚĆ
-  DROGI P(θ, ρ) = Π E od brzegu tarczy na zewnątrz — co raz zasłonięte, zostaje w cieniu do końca promienia (światło nie
-  wychodzi znów za okrętem; maszt cieńszy niż teksel — cień częściowy), kanały: ostry, średnie P sąsiednich kątów ±1,2°
-  i ±7° (PÓŁCIEŃ — w „uber” ostry przy tarczy, miękki dalej), w — średnia pustki tarczy wzdłuż kąta; (3) STAN:
-  zasłonięta część TARCZY (64 kąty) i MGIEŁKI (32 kąty × 8 promieni z kanału ±7°, waga — jasność mgiełki × pole pierścienia;
-  1 − (1 − droga)(1 − tarcza)), wygładzone jak sonda (po przerwie bez wygładzania; NaN odsiany). Bez zasłon E = 1
-  i P = 1, stan 0 DOKŁADNIE (iloczyn i średnie jedynek; lustro CPU `profilTCpu` / `odczytTCpu`, `rhoZT` / `tZRho`).
-  „Uber” (`smugiWUber`): P w pikselu, własna pustka piksela (sylwetka przy tarczy), źródło = widoczna część CAŁEJ tarczy
-  (stan) — światło gaśnie płynnie z widocznością tarczy, kształt cienia daje P. (a) Poświata, drobne promienie i welon
-  blasku × (1 − ciemne · e^(−odl. / zasięg klinów) · (1 − N))² — ciemne kliny za bryłami. (b) MGIEŁKA — ośrodek, w którym
-  smugi widać: `mgielka(re)` (ogon e^(−re / 0,35) + rdzeń e^(−re / 0,07) przy tarczy, domknięcie do zera 1,5–2 pół
-  wysokości — bez kolistego cięcia) × barwa Słońca × `jasne` poziomu × widoczna część tarczy × P × pustka² piksela (nie
-  na kadłubie, nie w tarczy), sufit 1,5 HDR; OBECNOŚĆ `obecnoscMgielki` = 1 − e^(−z / 0,05), z — zasłonięta część
-  mgiełki: 0 DOKŁADNIE bez zasłon w jej zasięgu, rośnie płynnie, zanim okręt dotknie tarczy (bez progów); gałąź liczy
-  się tylko przy z > 0 i w zasięgu mgiełki. Słońce tuż nad pokładem: mgiełka nad okrętem, pod kadłubem ciemno; tarcza
-  za kadłubem — wąski wachlarz światła z widocznego skrawka; cień wędruje z sylwetką przy obrocie kamery (paralaksa).
-  Poziomy (`POZIOMY_SMUG`): subtelne — mgiełka 0,18 HDR, kliny 0,65; mocne — 0,45 / 0,92. Siła `silaSmug` (poziom,
-  wygaszenie za kadrem jak blask, gaśnie przy promieniu rzutu 0,55–1,3 pół wysokości). Przełącznik „Smugi Słońca:
-  wyłączone / subtelne / mocne” (`slonceSmugi`, na żywo, DOMYŚLNIE MOCNE — runda 6, decyzja sesji smug 2026-12-15;
-  wyłączone — kernele nie idą). Rozgrzewka `Core3D: smugi Słońca (compute)`. Podgląd narzędzi `Core3D.smugiPodglad` =
-  1 (R 1 − N, G N) / 2 (pustka sceny z alfy). Bez flagi jednego świata nic z tego nie powstaje. Kamera ZABLOKOWANA
-  (40° od pionu) Słońca nie widzi — leży ~25° nad górną krawędzią kadru; smugi są w kamerze wolnej. Liczby i braki:
-  `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
+  CIEŃ BRYŁY W PRZESTRZENI EKRANU w stałej, słabej MGIEŁCE, jeden model, dwa poziomy siły. ŹRÓDŁO (`zrodloSmug`): środek
+  WIDOCZNEJ części tarczy z sondy (`sondaW.yz`, wygładzony) i promień R · max(√widoczność, 0,25) — jak blask; promienie
+  maski idą od widocznego skrawka (wschód zza limbu bez czarnych wcięć po bokach; tarcza schowana — korona wokół miejsca,
+  gdzie znikła). MASKA BIEGUNOWA wokół źródła (`SMUGI_MASKA` 1024 kąty × 128 promieni: 32 liniowo w tarczy, reszta
+  logarytmicznie do końca mgiełki, ln ρ końca liczony w shaderze z promienia źródła), 3 kernele compute na liście `extra`
+  passa compute bloomu (po sondzie): (1) PUSTKA E z 6 odczytów alfy sceny wzdłuż promienia teksela (poza kadrem —
+  pusto); (2) PRZEPUSZCZALNOŚĆ: źródło = tarcza + ciasna korona — średnia ważona (`zrodloWagi` 1 / 0,6 / 0,35) iloczynów
+  pustki od startów `zrodloStarty` 1 / 1,5 / 2 R; start 1 × średnia pustki tarczy wzdłuż kąta ważona polem (ρ), zasłona
+  w tarczy wchodzi do iloczynu z wagą rosnącą od ½ R do brzegu, starty korony miękkie (½ R) — obiekt przechodzący brzeg
+  albo start przyciemnia promień stopniowo, nie w 1–2 px; co zasłonięte za startem, zostaje w cieniu do końca promienia;
+  kanały: ostry, średnie sąsiednich kątów ±1,2° i ±7°, w — średnia pustki tarczy; do bufora kątów
+  (`slonceSmugiZaslona`) — t POCZĄTKU ZASŁONY (ostre T < 0,9); (3) STAN: zasłonięta część tarczy (64 kąty), wygładzona
+  (zasłona `naTarczy` blasku). Lustro CPU `profilTCpu` / `odczytTCpu`, `rhoZT` / `tZRho`. „Uber” (`smugiWUber`): T
+  w pikselu z PÓŁCIENIEM Z GEOMETRII — odległość od początku zasłony na promieniu piksela (`polcienOd` 0,06 → ±1,2° do
+  0,22 → ±7° od 0,3 do 0,9 pół wysokości kadru): tuż za masztem ostra linia, dalej rozmywa się w mgiełce; własna pustka
+  piksela (sylwetka). (a) Poświata, drobne promienie i welon blasku × (1 − ciemne · e^(−odl. / zasięg klinów) · (1 − N))²
+  — ciemne kliny; `ciemne` gaśnie z wygaszeniem za kadrem mocniej niż mgiełka (zasłona ucięta krawędzią kadru nie robi
+  cienia ramy). (b) MGIEŁKA o STAŁEJ sile (tylko poziom i widoczne źródło — bez obecności zależnej od zasłonięcia, która
+  pulsowała przy ruchu kamery): `mgielka(re)` (ogon e^(−re / 0,35) + rdzeń e^(−re / 0,07), do zera 1,5–2 pół wysokości) ×
+  barwa Słońca × `jasne` × T × pustka² piksela (nie na kadłubie, nie w tarczy), sufit 1 HDR. Poziomy (`POZIOMY_SMUG`):
+  subtelne — mgiełka 0,12 HDR, kliny 0,65; mocne — 0,28 / 0,92 (gwiazdy i mgławica czytelne; cienie widać dzięki
+  kontrastowi). Czysty widok przy włączonych smugach NIE jest już kryterium (mgiełka stała); „wyłączone” — obraz dokładnie
+  jak bez smug (kernele nie idą). Siła `silaSmug` (poziom, wygaszenie za kadrem jak blask, gaśnie przy promieniu rzutu
+  0,55–1,3 pół wysokości). Przełącznik „Smugi Słońca: wyłączone / subtelne / mocne” (`slonceSmugi`, na żywo, DOMYŚLNIE
+  MOCNE — decyzja sesji smug 2026-12-15). Rozgrzewka `Core3D: smugi Słońca (compute)`. Podgląd narzędzi
+  `Core3D.smugiPodglad` = 1 (R 1 − N, G N) / 2 (pustka sceny z alfy). Bez flagi jednego świata nic z tego nie powstaje.
+  Kamera ZABLOKOWANA (40° od pionu) Słońca nie widzi — leży ~25° nad górną krawędzią kadru; smugi są w kamerze wolnej.
+  Liczby i braki: `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
 - PRZEŁĄCZNIKI (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze): „Słońce: dawne / nowe”,
   „Blask Słońca: słaby / średni / mocny”, „Barwa Słońca: dzisiejsza / cieplejsza / pomarańczowa” i „Smugi Słońca: wyłączone / subtelne / mocne” (na żywo, panel F2) — wpisy `src/gra/slonce/przelaczniki.js`, rejestruje je moduł
   `src/gra/slonce/modul.js` (przed panelem w `MODULY_GRY`; zapisany wybór działa od pierwszej klatki), stan w

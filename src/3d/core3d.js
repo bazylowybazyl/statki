@@ -2762,7 +2762,7 @@ export const Core3D = {
     if (u.uFogOn) u.uFogOn.value = 0;
     // Blask Słońca: domyślnie wyłączony (tło menu, renderSingle); render() włącza go po syncCamera (_updateSunGlare).
     if (this._blask) { this._blask.uBlask.value.w = 0; this._blask.uBlaskKolor.value.w = 0; this._blask.uSondaOn.value = 0; this._blask.uBlaskTarcza.value = 0; }
-    if (this._blask?.smugi) this._blask.smugi.uSila.value.z = 0;
+    if (this._blask?.smugi) { this._blask.smugi.uSila.value.x = 0; this._blask.smugi.uSila.value.z = 0; }
     this._sondaDue = false;
     this._smugiDue = false;
     if (count > 0 && this.heatHazeSources && this.heatHazeDirs) {

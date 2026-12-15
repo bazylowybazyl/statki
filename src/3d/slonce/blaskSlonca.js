@@ -269,7 +269,9 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
     // masztów cienkie linie — z sylwetki, nie z szumu), nie na pikselach nieprzezroczystych (pustka²), w tarczy nic.
     // Bez obecności zależnej od zasłonięcia (pulsowała przy ruchu kamery); bramka — zasięg mgiełki i poziom
     if (sm) {
-      If(sm.z.lessThan(SMUGI_TUNE.mgielkaKoniec).and(B.smugi.uSila.x.greaterThan(0.0)), () => {
+      // bramka także na „smugi w tym renderze” (uSila.z): przy „wyłączone” Core3D nie odświeża uSila.x, a wynik smugWUber
+      // ma wartości domyślne (re = 0, T = 1) — bez niej mgiełka zalewała cały kadr
+      If(B.smugi.uSila.z.greaterThan(0.5).and(sm.z.lessThan(SMUGI_TUNE.mgielkaKoniec)).and(B.smugi.uSila.x.greaterThan(0.0)), () => {
         const pp = smU.dod.y;
         const r0 = length(p.sub(B.uBlask.xy)).div(max(B.uBlask.z, 1e-5));
         const mg = mgielkaTSL(sm.z).mul(sm.w).mul(pp.mul(pp)).mul(smoothstep(0.98, 1.06, r0));
