@@ -121,7 +121,7 @@ function nowaMaszyna(slot) {
     formationOffset: { x: 0, y: 0, z: 0 }, __tubeLocal: null, __tubeL: { x: 0, y: 0 },
     __launchFrom: null, __launchT: 0, __carrierParent: null,
     target: null, forceTarget: null, state: 'guard',
-    faza: 0, nosicielId: -1, iff: 0, eskadra: -1, maly: -1, malyGen: 0,
+    faza: 0, nosicielId: -1, iff: 0, eskadra: -1, maly: -1, malyGen: 0, zrodlo: 0,
     ...POLA_LENIWE
   };
 }
@@ -158,7 +158,7 @@ export class Mysliwce {
     this._jest = new Int16Array(MYSLIWCE.wyrzutnieAtlasa);
     this._wypelnijHangary();
     this._skok = 0;                // stan skoku gracza w poprzednim kroku (`_stanSkoku`)
-    this.licz = { starty: 0, ladowania: 0, smierci: 0, strzaly: 0, trafienia: 0, bomby: 0, msKrok: 0, msMax: 0, msMozg: 0, msPilot: 0, mozgi: 0, odbudowane: 0, znikniecia: 0, trafieniaPd: 0, zestrzelonePd: 0, pdWlasne: 0, pdObrona: 0, odbudowaneWroga: 0 };
+    this.licz = { starty: 0, ladowania: 0, smierci: 0, strzaly: 0, trafienia: 0, bomby: 0, msKrok: 0, msMax: 0, msMozg: 0, msPilot: 0, mozgi: 0, odbudowane: 0, znikniecia: 0, trafieniaPd: 0, zestrzelonePd: 0, pdWlasne: 0, pdObrona: 0, odbudowaneWroga: 0, stratyPd: 0, stratyMaszyny: 0, stratyInne: 0 };
     // BOMBY LOTNICZE (mózg bombowca: `SW.FighterBombs` — punkt upadku i zrzut; wzór `fighterBombs.js`, prawdziwy spadek E4)
     this.bomby = { impactPoint: (b, t, out, def) => this._punktUpadku(b, t, out, def), drop: (b, t, def) => this._zrzut(b, t, def) };
     this.SW = utworzSwiatMozgu(this);
@@ -333,7 +333,7 @@ export class Mysliwce {
     f.formationOffset.x = f.formationOffset.y = f.formationOffset.z = 0;
     f.__tubeLocal = null; f.__launchFrom = null; f.__launchT = 0; f.__carrierParent = null;
     f.target = null; f.forceTarget = null; f.state = 'guard';
-    f.faza = (f.slot * 7) % this.takt; f.nosicielId = -1; f.iff = indeksStrony(strona); f.eskadra = -1;
+    f.faza = (f.slot * 7) % this.takt; f.nosicielId = -1; f.iff = indeksStrony(strona); f.eskadra = -1; f.zrodlo = 0;
     this.lista.push(f);
     return f;
   }
@@ -677,7 +677,7 @@ export class Mysliwce {
   przyjmijObrazenia(slot, obrazenia) {
     const f = this.pula[slot];
     if (!f || f.dead || f.hp <= 0) return false;      // zestrzelona w tym kroku — dalsze pociski przez nią przelatują
-    f.hp -= obrazenia;
+    f.hp -= obrazenia; f.zrodlo = 2;
     this.licz.trafienia++;
     return true;
   }
@@ -700,7 +700,7 @@ export class Mysliwce {
       const dx = f.x - x, dy = f.y - y, dz = f.z + zR - z, r = promien + (f.radius || 12);
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > r * r) continue;
-      f.hp -= obrazenia * (1 - Math.sqrt(d2) / r * 0.5);
+      f.hp -= obrazenia * (1 - Math.sqrt(d2) / r * 0.5); f.zrodlo = 2;
       this.licz.trafienia++;
     }
   }
@@ -774,7 +774,12 @@ export class Mysliwce {
     this._podlaczMale();
     for (let k = this.lista.length - 1; k >= 0; k--) {
       const f = this.lista[k];
-      if (f.hp <= 0) { this._zdarzenie(ZD_TYP.SMIERC, f); this.licz.smierci++; this._zwolnij(k); continue; }
+      if (f.hp <= 0) {
+        this._zdarzenie(ZD_TYP.SMIERC, f); this.licz.smierci++;
+        // straty gracza według ostatniego ciosu: obrona punktowa okrętu, broń maszyn wroga, inne (fala bomby, test)
+        if (f.playerOwned) { if (f.zrodlo === 1) this.licz.stratyPd++; else if (f.zrodlo === 2) this.licz.stratyMaszyny++; else this.licz.stratyInne++; }
+        this._zwolnij(k); continue;
+      }
       if (f.landed) {
         this._zdarzenie(ZD_TYP.LADOWANIE, f); this.licz.ladowania++;
         if (f.playerOwned && f.eskadra >= 0 && f.eskadra < this.zapas.length) this.zapas[f.eskadra] = Math.min(this.pojemnosc(f.eskadra), this.zapas[f.eskadra] + 1);
@@ -940,7 +945,7 @@ export class Mysliwce {
   _trafionaPd(s, wl, obrazenia, sprawca) {
     const f = this.pula[wl];
     if (!f || f.dead || f.maly !== s) return;
-    f.hp -= obrazenia;
+    f.hp -= obrazenia; f.zrodlo = 1;
     this.licz.trafieniaPd++;
     // narzędzia: trafienie PD od okrętu niewrogiego maszynie, który NIE jest jej celem (ma być 0 — filtr stron
     // `trafienieMalych`); okręt neutralny / sojuszniczy atakowany przez maszynę (wskazany gracza) broni się — to nie błąd

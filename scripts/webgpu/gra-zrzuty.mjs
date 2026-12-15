@@ -1847,10 +1847,12 @@ async function scenaMysliwcow() {
       await czekaj(100);
     }
   };
-  const ujecia = async (nazwa, kWolna = 0.5) => {
-    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(4); await czekaj(200);
+  // ujęcia: zablokowana (zoom podany — poprzednie zbliżenie nie przechodzi na kadr) i wolna; `srodek` — przesunięcie celu kamery
+  // od Atlasa (kocioł: środek maszyn), domyślnie Atlas
+  const ujecia = async (nazwa, kWolna = 0.5, srodek = null, zoomZ = 0.12) => {
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [${srodek || [0, 0, 0]}], zoom: ${zoomZ} })`); await klatki(4); await czekaj(200);
     await zrzut(`${nazwa}-zablokowana`);
-    await json(`${HAK}.kamera({ tryb: 'wolna', az: 30, kat: 62, przes: [${await przes(kWolna)}], zoom: 0.9 })`); await klatki(6); await czekaj(250);
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: 30, kat: 62, przes: [${srodek || await przes(kWolna)}], zoom: ${srodek ? 0.3 : 0.9} })`); await klatki(6); await czekaj(250);
     await zrzut(`${nazwa}-wolna`);
     await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(2);
   };
@@ -1884,8 +1886,10 @@ async function scenaMysliwcow() {
   wynik.atakRozkaz = (await json(`${M}.stan()`)).rozkaz;
   await probki(9000);
   await ujecia('72-atak', 0.95);
-  // zbliżenie na bombowiec gracza (rodzaj 3) w nalocie — pauza, wolna kamera przy nim (bomby w locie, wybuchy na kadłubie)
+  // zbliżenie na bombowiec gracza (rodzaj 3) w nalocie — pauza, wolna kamera przy nim (bomby w locie, wybuchy na kadłubie);
+  // bombowce lecą 7 km i wchodzą w nalot — czekanie na pierwsze bomby (najwyżej 20 s), nie stała chwila
   {
+    { const t0 = Date.now(); while (Date.now() - t0 < 20000) { if (((await json(`${M}.stan()`))?.licz?.bomby ?? 0) > 0) break; await czekaj(400); } }
     const L = await json(`${M}.lista()`), a = (await okrety()).find((o) => o.gracz);
     const bw = L.find((q) => (q.flagi & 1) && q.rodzaj === 3 && q.stan === 4) || L.find((q) => (q.flagi & 1) && q.rodzaj === 3);
     if (bw) {
@@ -1898,7 +1902,7 @@ async function scenaMysliwcow() {
     console.log(`myśliwce: bombowiec do zbliżenia ${bw ? 'jest' : 'brak'}, bomby zrzucone ${wynik.bomby}`);
   }
   wynik.atak = await json(`${M}.stan()`); wynik.b1 = await stanB();
-  console.log(`myśliwce: atak — rozkaz ${wynik.atakRozkaz}, Bellator płyty ${wynik.b0.plytyOderwane} → ${wynik.b1.plytyOderwane}, belki ${wynik.b0.belkiZerwane} → ${wynik.b1.belkiZerwane}, strzały ${wynik.atak?.licz?.strzaly}, trafienia maszyn ${wynik.atak?.licz?.trafienia}`);
+  console.log(`myśliwce: atak — rozkaz ${wynik.atakRozkaz}, Bellator płyty ${wynik.b0.plytyOderwane} → ${wynik.b1.plytyOderwane}, belki ${wynik.b0.belkiZerwane} → ${wynik.b1.belkiZerwane}, strzały maszyn ${wynik.atak?.licz?.strzaly}, trafienia W maszyny ${wynik.atak?.licz?.trafienia} (w ataku na Bellatora bez wrogich maszyn — 0)`);
   wynik.tarcz1 = wynik.atak?.trafieniaTarcz ?? 0;
   console.log(`myśliwce: atak — trafienia w pola ${wynik.tarcz0} → ${wynik.tarcz1}`);
   if (!(wynik.b1.plytyOderwane > wynik.b0.plytyOderwane || wynik.b1.belkiZerwane > wynik.b0.belkiZerwane || wynik.tarcz1 > wynik.tarcz0)) { console.log('myśliwce: Bellator bez trafień po ataku'); kod = 1; }
@@ -1906,7 +1910,13 @@ async function scenaMysliwcow() {
   await json(`${M}.ustaw({ wrog: true })`);
   await kl('KeyJ', 74); await czekaj(400);
   await probki(7000);
-  await ujecia('73-kociol', 0.5);
+  {
+    // kadr kotła: środek maszyn (przesunięcie celu kamery od Atlasa), zoom na cały kocioł
+    const L = await json(`${M}.lista()`), a = (await okrety()).find((o) => o.gracz);
+    let sx = 0, sy = 0, sz = 0; for (const f of L) { sx += f.x; sy += f.y; sz += f.z; }
+    const n = Math.max(1, L.length), srodek = L.length ? [sx / n - a.pozycja[0], sy / n - a.pozycja[1], sz / n - a.pozycja[2]].map((v) => Math.round(v)) : null;
+    await ujecia('73-kociol', 0.5, srodek, 0.06);
+  }
   wynik.kociol = await json(`${M}.stan()`);
   // T / Tab W KOTLE (prawdziwe klawisze): namiar bierze OKRĘT, nigdy maszynę (maszyny — radar i kwadraty IFF)
   {
@@ -1928,7 +1938,7 @@ async function scenaMysliwcow() {
   const t0 = Date.now(); let st = null;
   while (Date.now() - t0 < 25000) { st = await json(`${M}.stan()`); if (st && st.rozkaz === 'W HANGARACH') break; await czekaj(500); }
   wynik.powrot = st;
-  console.log(`myśliwce: powrót — rozkaz ${st?.rozkaz}, lądowania ${st?.licz?.ladowania}, śmierci ${st?.licz?.smierci}, w locie ${st?.wLocie}`);
+  console.log(`myśliwce: powrót — rozkaz ${st?.rozkaz}, lądowania ${st?.licz?.ladowania}, śmierci ${st?.licz?.smierci} (straty gracza: obrona punktowa ${st?.licz?.stratyPd}, maszyny wroga ${st?.licz?.stratyMaszyny}, inne ${st?.licz?.stratyInne}), w locie ${st?.wLocie}`);
   if (!(st?.licz?.ladowania > 0)) { console.log('myśliwce: brak lądowań'); kod = 1; }
   if (!(wynik.start?.n > 0 || wynik.start?.wKolejce > 0)) { console.log('myśliwce: brak startu'); kod = 1; }
   // zawrotki: zmiana kursu prędkości > 150° w oknie < 1,3 s (dawny „szał”: co ~1,3 s)
