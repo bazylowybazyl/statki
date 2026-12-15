@@ -95,6 +95,11 @@
 // po odbudowie (zrzuty 38*; kod 1 bez odejścia, bez wyjścia z zasięgu, bez powrotu albo z pętlą trybów).
 // TARCZE W INNYCH SCENACH: adres dostaje `tarcze=wyl` (sceny liczą trafienia w płyty), chyba że `--query` ma `tarcze=`
 // albo `--tarcze wl`.
+// perf (NAKŁADKA WYDAJNOŚCI — P, reguła `interfejs-gry`; tylko na życzenie: --sceny perf --out .tmp/perf): prawdziwe P włącza
+// nakładkę (zrzut 80, wycinek 80b), sztuczny skok CPU strony (`__gra.perf.wymusSkok(50)`) — nakładka łapie go z przyczyną
+// „CPU strony” w części „wejście i moduły przed krokiem” (moduł perf) — zrzut 81 / 81b; pauza pod Pause i ` (czas fizyki
+// stoi), P nie pauzuje i chowa nakładkę; koszt: CPU klatki (okno 5 s) z nakładką i bez na przemian, koszt jednego
+// odświeżenia DOM i wykresu z wymuszonym układem strony. Kod 1 — skok niezłapany albo źle przypisany, pauza nie działa.
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -125,7 +130,7 @@ const zrzut = async (nazwa) => { const f = join(out, `${nazwa}.png`); await scre
 const klatki = (n) => json(`${HAK}.runFrames(${n})`);
 const IF = `${HAK}.interfejs`;
 /** Klawisz prawdziwym zdarzeniem CDP (wciśnięcie i puszczenie) — klawisze deweloperskie F4 / F6 / F9 / F10. */
-const VK = { F1: 112, F3: 114, F4: 115, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121 };
+const VK = { F1: 112, F3: 114, F4: 115, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, KeyP: 80, Pause: 19, Backquote: 192 };
 const klawisz = async (code) => {
   await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: code, code, windowsVirtualKeyCode: VK[code] || 0 });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: code, code, windowsVirtualKeyCode: VK[code] || 0 });
@@ -4250,6 +4255,66 @@ try {
         raport.sceny.kokpitPomiar = { z: { cpuMs: sr(z, 'cpuMs'), fps: sr(z, 'fps'), kokpitMs: sr(z, 'kokpitMs'), radarMs: sr(z, 'radarMs'), nakladkaMs: sr(z, 'nakladkaMs'), encjeMs: sr(z, 'encjeMs') },
           bez: { cpuMs: sr(bez, 'cpuMs'), fps: sr(bez, 'fps') } };
         console.log(`kokpit pomiar: ${JSON.stringify(raport.sceny.kokpitPomiar)}`);
+      } else if (sc === 'perf') {
+        // NAKŁADKA WYDAJNOŚCI (P): prawdziwe klawisze, sztuczny skok, pauza pod nowymi klawiszami, koszt nakładki
+        const PF = `${HAK}.perf`, zle = [], wyn = {};
+        await json(`${HAK}.reset()`); await czekaj(800);
+        await json(`${PF}.pokaz(false)`); await json(`${PF}.wyczysc()`);
+        await klawisz('KeyP'); await czekaj(1500);
+        const s0 = await json(`${PF}.stan()`);
+        if (!s0.widoczna) zle.push('P nie pokazało nakładki');
+        wyn.start = { fps: s0.fps, medianaMs: s0.medianaMs, okresEkranuMs: s0.okresEkranuMs, skoki: s0.skokiWOknie };
+        await czekaj(1500);
+        await zrzut('80-perf-nakladka');
+        const pr = await json(`${PF}.prostokat()`);
+        if (pr) wycinek('80-perf-nakladka', '80b-perf-nakladka-wycinek', pr.x - 4, pr.y - 4, pr.w + 8, pr.h + 8);
+        // sztuczny skok: ~50 ms synchronicznej pracy strony w module perf (przed krokiem)
+        await json(`${PF}.wymusSkok(50)`); await czekaj(900);
+        const s1 = await json(`${PF}.stan()`);
+        // wymuszony skok — największy z ostatnich 2 s (po nim mogą przyjść zwykłe skoki maszyny)
+        const sk = s1.skoki.filter((x) => x.sTemu < 2).sort((a, b) => b.dtMs - a.dtMs)[0];
+        wyn.skok = sk ? { dtMs: sk.dtMs, przyczyna: sk.przyczyna, czesc: sk.czesc, cpuMs: sk.cpuMs, modul: sk.modul, kartaStan: sk.kartaStan, opis: sk.opis } : null;
+        if (!sk || sk.dtMs < 45) zle.push(`skok 50 ms niezłapany: ${JSON.stringify(sk)}`);
+        else if (sk.przyczyna !== 'CPU strony' || sk.czesc !== 'wejście i moduły przed krokiem' || sk.modul !== 'perf') zle.push(`skok źle przypisany: ${JSON.stringify(wyn.skok)}`);
+        await czekaj(400);
+        await zrzut('81-perf-skok');
+        if (pr) { const pr2 = await json(`${PF}.prostokat()`); wycinek('81-perf-skok', '81b-perf-skok-wycinek', pr2.x - 4, pr2.y - 4, pr2.w + 8, pr2.h + 8); }
+        // pauza: Pause i ` zatrzymują czas fizyki, drugie naciśnięcie wznawia; P nie pauzuje
+        const czasF = async () => (await json(`${HAK}.stats()`)).fizyka.czas;
+        const stoi = async () => { const a = await czasF(); await czekaj(400); return (await czasF()) === a; };
+        for (const k of ['Pause', 'Backquote']) {
+          await klawisz(k); await klatki(3);
+          const p1 = await stoi();
+          await klawisz(k); await klatki(3);
+          const p2 = await stoi();
+          wyn[`pauza${k}`] = { stoi: p1, poWznowieniu: p2 };
+          if (!p1) zle.push(`${k} nie pauzuje`);
+          if (p2) zle.push(`${k} nie wznawia`);
+        }
+        // koszt: CPU klatki w oknie z nakładką i bez — na przemian, po 4 rundy (headless szumi — liczy się też narzut wprost)
+        const koszt = { z: [], bez: [] };
+        for (let r = 0; r < 4; r++) {
+          for (const wl of (r & 1) ? [false, true] : [true, false]) {
+            await json(`${PF}.pokaz(${wl})`); await czekaj(5600);
+            const s = await json(`${PF}.stan()`);
+            (wl ? koszt.z : koszt.bez).push({ cpuSrMs: s.cpuSrMs, cpuMaksMs: s.cpuMaksMs, fpsSr: s.fpsSr, medianaMs: s.medianaMs, skoki: s.skokiWOknie });
+          }
+        }
+        await json(`${PF}.pokaz(true)`); await czekaj(300);
+        koszt.odswiezenie = await json(`${PF}.kosztOdswiezenia(30)`);
+        koszt.narzut = await json(`${PF}.narzut()`);
+        const sr = (L, k) => +(L.reduce((a, x) => a + x[k], 0) / L.length).toFixed(4);
+        koszt.srednio = { z: { cpuSrMs: sr(koszt.z, 'cpuSrMs'), fpsSr: sr(koszt.z, 'fpsSr') }, bez: { cpuSrMs: sr(koszt.bez, 'cpuSrMs'), fpsSr: sr(koszt.bez, 'fpsSr') } };
+        wyn.koszt = koszt;
+        // P chowa nakładkę i NIE pauzuje (czas fizyki płynie)
+        await klawisz('KeyP'); await klatki(3);
+        const s2 = await json(`${PF}.stan()`);
+        if (s2.widoczna) zle.push('drugie P nie schowało nakładki');
+        if (await stoi()) zle.push('P zatrzymało czas (pauza?)');
+        wyn.koniec = { widoczna: s2.widoczna, skokiOdStartu: s2.skokiOdStartu, progMs: s2.progMs };
+        raport.sceny.perf = wyn;
+        console.log(`perf: ${JSON.stringify({ start: wyn.start, skok: wyn.skok && { dtMs: wyn.skok.dtMs, przyczyna: wyn.skok.przyczyna, czesc: wyn.skok.czesc, modul: wyn.skok.modul }, pauza: [wyn.pauzaPause, wyn.pauzaBackquote], koszt: koszt.srednio, odswiezenie: koszt.odswiezenie, narzut: koszt.narzut })}`);
+        if (zle.length) { console.log(`NAKŁADKA WYDAJNOŚCI: ${zle.join('; ')}`); kod = 1; }
       } else if (sc === 'niebo') {
         // NIEBO NIERUCHOME (jeden świat): kamera zablokowana z dala od ciał, gwiazdy w tych samych pikselach po locie
         // z dopalaczem i po teleporcie; w wolnej kamerze obrót o znany kąt przesuwa gwiazdy zgodnie z rzutem kamery

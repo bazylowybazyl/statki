@@ -106,7 +106,7 @@ export class KokpitGry extends CockpitUI {
       el.title = 'Jeszcze nie w nowej grze';
     }
     const hints = sh.querySelector('.key-hints');
-    if (hints) hints.innerHTML = '<span><kbd>1</kbd><kbd>2</kbd>Auto / ręka</span><span><kbd>3</kbd>Salwa</span><span><kbd>C</kbd>+LPM Cele</span><span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span>';
+    if (hints) hints.innerHTML = '<span><kbd>1</kbd><kbd>2</kbd>Auto / ręka</span><span><kbd>3</kbd>Salwa</span><span><kbd>C</kbd>+LPM Cele</span><span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span><span><kbd>P</kbd>Wydajność</span><span><kbd>Pause</kbd>Pauza</span>';
     // linia nad kopułą: kurs, kamera, części, napęd
     const linia = document.createElement('div');
     linia.className = 'gra-linia';

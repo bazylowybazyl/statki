@@ -82,6 +82,7 @@ import { modulTarcz } from './tarcze/modul.js';
 import { modulStoczni } from './stocznia/modul.js';
 import { modulBomb } from './bomby/modul.js';
 import { modulMysliwcow } from './mysliwce/modul.js';
+import { modulPerf } from './perf/modul.js';
 
 /** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, wnętrzności — wybuchy i dym
  * zdarzeń rdzenia (po walce: obraz trafień tego kroku już wyszedł), pył czyta kamerę po kadrze
@@ -91,10 +92,17 @@ import { modulMysliwcow } from './mysliwce/modul.js';
  * interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
 // Zdarzenia kroku walki (`walka.zd`) czyta każdy moduł sam — po tożsamości pakietu, bez zerowania (walka: efekty broni,
 // tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
-export const MODULY_GRY = Object.freeze([modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
+// Nakładka wydajności (P) — PIERWSZA: jej `przedKrokiem` otwiera klatkę (próbka poprzedniej, zanim inne moduły coś zrobią);
+// tylko czyta, kolejności innych nie zmienia.
+export const MODULY_GRY = Object.freeze([modulPerf, modulNapedu,modulWalki, modulTarcz, modulWnetrznosci, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
+
+/** Czas modułów w hakach (ms, dokładany; zeruje nakładka wydajności) — liczony tylko przy `POMIAR_MODULOW.wl`. */
+export const CZASY_MODULOW = new Float64Array(MODULY_GRY.length);
+export const NAZWY_MODULOW = Object.freeze(MODULY_GRY.map((m) => m.nazwa));
+export const POMIAR_MODULOW = { wl: false };
 
 export const modulyStart = (ctx) => startModulow(MODULY_GRY, ctx);
-export const modulyHak = (nazwa, ctx, arg) => hakModulow(MODULY_GRY, nazwa, ctx, arg);
+export const modulyHak = (nazwa, ctx, arg) => hakModulow(MODULY_GRY, nazwa, ctx, arg, POMIAR_MODULOW.wl ? CZASY_MODULOW : null);
 export const modulyAkcja = (id, ctx) => akcjaModulow(MODULY_GRY, id, ctx);
 export const modulyWskaznik = (typ, e, ctx) => wskaznikModulow(MODULY_GRY, typ, e, ctx);
 export const modulyLinieHud = (ctx) => linieHudModulow(MODULY_GRY, ctx);
