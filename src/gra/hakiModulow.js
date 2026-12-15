@@ -11,12 +11,18 @@ export async function startModulow(moduly, ctx) {
   }
 }
 
-/** Hak bez wyniku (`przedKrokiem`, `poKrokuFizyki`, `poKamerze`, `poRenderze`) — bez alokacji, błąd modułu zgłaszany. */
-export function hakModulow(moduly, nazwa, ctx, arg) {
+/**
+ * Hak bez wyniku (`przedKrokiem`, `poKrokuFizyki`, `poKamerze`, `poRenderze`) — bez alokacji, błąd modułu zgłaszany.
+ * `czasy` (Float64Array o długości listy, opcjonalnie): ms każdego modułu DOKŁADANE (nakładka wydajności — P; bez niej
+ * null i zero wywołań zegara).
+ */
+export function hakModulow(moduly, nazwa, ctx, arg, czasy = null) {
   for (let i = 0; i < moduly.length; i++) {
     const f = moduly[i][nazwa];
     if (typeof f !== 'function') continue;
+    const t0 = czasy !== null ? performance.now() : 0;
     try { f.call(moduly[i], ctx, arg); } catch (e) { ctx.zglos?.(`Moduł ${moduly[i].nazwa}: ${nazwa} — ${e?.stack || e}`); }
+    if (czasy !== null) czasy[i] += performance.now() - t0;
   }
 }
 

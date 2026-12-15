@@ -41,7 +41,11 @@ const hak = window.__gra = { ready: false, error: null };
 const S = {
   bledy: [], uwagi: [], pipelineSync: 0, pipelineSyncNazwy: [], odsloniete: false,
   bron: 'ciezka', pauza: false, mysz: { x: 0, y: 0, lewy: false, prawy: false, srodek: false, shift: false, ost: 0 },
-  ostatnia: 0, klatki: 0, fps: 0, fpsK: 0, fpsT: 0, msCpu: 0, msCpuSr: 0, czasy: {}, czekajacy: [], trybKukiel: 'dzialajace'
+  ostatnia: 0, klatki: 0, fps: 0, fpsK: 0, fpsT: 0, msCpu: 0, msCpuSr: 0, czasy: {}, czekajacy: [], trybKukiel: 'dzialajace',
+  // części CPU OSTATNIEJ klatki [ms] (nakładka wydajności — P, `src/gra/perf/`): 0 wejście i moduły przed krokiem, 1 lustro
+  // fizyki (kroki z workera + `poKrokuFizyki`), 2 obraz okrętów, 3 kamera, świat i moduły przed renderem, 4 `Core3D.render`,
+  // 5 po renderze (interfejs, HUD); `msCpu` = suma
+  czesci: new Float64Array(6)
 };
 function zglos(t) {
   t = String(t);
@@ -251,11 +255,14 @@ async function main() {
     const dtGry = S.pauza ? 0 : dtK;
     T.teraz = teraz; T.dtK = dtK; T.dtGry = dtGry; T.alpha = 0; T.cam = null;
     modulyHak('przedKrokiem', ctx, T);
+    const tF = performance.now();
     const alpha = F.klatka(dtGry, wej);
+    const tO = performance.now();
     const czasObrazu = fiz.czas - (dtGry > 0 ? (1 - alpha) * DT : 0);
     // obraz okrętów (rama gracza w chwili obrazu — z niej kamera; kierunek kamery z poprzedniej klatki dla strug dysz)
     { const p = kam.cam.przod; _kamFwd[0] = p[0]; _kamFwd[1] = p[1]; _kamFwd[2] = p[2]; }
     okr3d.klatka(alpha, czasObrazu, _kamFwd);
+    const tS = performance.now();
     const og = okr3d.obrazGracza(), b0 = fiz.gracz ? fiz.gracz.model.bodies[0] : null;
     const pos = og ? og.rama.pos : _f;
     _f[0] = b0 ? b0.vel.x : 0; _f[1] = b0 ? b0.vel.y : 0;
@@ -277,15 +284,19 @@ async function main() {
     Core3D.syncCamera(cam);
     klatkaSwiata(sw, cam, dtGry, dtK, teraz);
     modulyHak('przedRenderem', ctx, T);
+    const tR = performance.now();
     Core3D.render();
+    const tP = performance.now();
     modulyHak('poRenderze', ctx, T);
     if (teraz - dodatkiT >= 200) { dodatkiT = teraz; dodatkiHud = modulyLinieHud(ctx); }
     // seria lekkiej broni przy trzymanym LPM
     if (S.mysz.lewy && S.bron === 'lekka' && !S.pauza && teraz - S.mysz.ost >= 1000 / BRONIE.lekka.kadencja) { S.mysz.ost = teraz; strzelEkran('lekka', S.mysz.x, S.mysz.y); }
     S.klatki++; S.fpsK++;
     if (teraz - S.fpsT >= 500) { S.fps = S.fpsK * 1000 / Math.max(1, teraz - S.fpsT); S.fpsK = 0; S.fpsT = teraz; }
-    S.msCpu = performance.now() - tK; S.msCpuSr = S.msCpuSr * 0.95 + S.msCpu * 0.05;
     if (og && b0) hud.aktualizuj(teraz, odczytHud(og.rama, b0.vel, zStartu), S.fps, { bron: S.bron, kamera: kam.cam.stan, kukly: S.trybKukiel, pauza: S.pauza, wlot: S.wlot, dodatki: dodatkiHud });
+    // CPU klatki z HUD-em (części dla nakładki wydajności — P)
+    S.msCpu = performance.now() - tK; S.msCpuSr = S.msCpuSr * 0.95 + S.msCpu * 0.05;
+    { const c = S.czesci; c[0] = tF - tK; c[1] = tO - tF; c[2] = tS - tO; c[3] = tR - tS; c[4] = tP - tR; c[5] = tK + S.msCpu - tP; }
     const cz = S.czekajacy;
     for (let i = cz.length - 1; i >= 0; i--) { if (--cz[i].n > 0) continue; const ok = cz[i].ok; cz.splice(i, 1); ok(true); }
   }

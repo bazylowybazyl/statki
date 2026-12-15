@@ -166,6 +166,19 @@ export function createZegarGpuKlatki() {
     return Z.settle();
   };
 
+  /**
+   * ms GPU JEDNEJ klatki `f` (render + compute) po rozliczeniu — nakładka wydajności przypisuje kartę do skoku klatki:
+   * ≥ 0 — klatka pełna (znaczniki od początku do końca), −1 — bez pełnej próbki (znaczniki co N-tą klatkę, pula pełna)
+   * albo poza pierścieniem, −2 — jeszcze nierozliczona (wynik zapytań wraca po kilku–kilkudziesięciu klatkach).
+   */
+  Z.msKlatki = (f) => {
+    if (!(f >= 0) || f > Z.fid || Z.fid - f >= RING) return -1;
+    if (f >= Z.nextSettle) return -2;
+    const j = f & RM, fl = flags[j];
+    if (!(fl & SAMPLED) || (fl & PART_R) || cnt[0][j] === 0) return -1;
+    return sum[0][j] + ((fl & PART_C) ? 0 : sum[1][j]);
+  };
+
   /** Rozliczenie klatek, których znaczniki wszystkich typów już wróciły; średnie ms na klatkę z klatek pełnych. */
   Z.settle = () => {
     let lim = Z.fid;
