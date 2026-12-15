@@ -101,9 +101,9 @@ paths:
   statek — chcę mieć piękne shafty”; 2026-12-15 o wachlarzu rundy 5: „nie ma ich, ruszę lekko kamerę i jest dużo, ale
   jakby w 2D, a nie 3D” — ODRZUCONE: wzór promieni z szumu po kącie przyklejony do Słońca, włączany progiem; nie wraca):
   CIEŃ BRYŁY W PRZESTRZENI EKRANU w stałej, słabej MGIEŁCE, jeden model, dwa poziomy siły. ŹRÓDŁO (`zrodloSmug`): środek
-  WIDOCZNEJ części tarczy z sondy (`sondaW.yz`, wygładzony) i promień R · max(√widoczność, 0,25) — jak blask; promienie
-  maski idą od widocznego skrawka (wschód zza limbu bez czarnych wcięć po bokach; tarcza schowana — korona wokół miejsca,
-  gdzie znikła). MASKA BIEGUNOWA wokół źródła (`SMUGI_MASKA` 1024 kąty × 128 promieni: 32 liniowo w tarczy, reszta
+  WIDOCZNEJ części tarczy z sondy (`sondaW.yz`, wygładzony) i PEŁNY promień tarczy; promienie maski idą od widocznego
+  skrawka (wschód zza limbu bez czarnych wcięć po bokach; tarcza schowana — korona 1,5 / 2 R wokół miejsca, gdzie
+  znikła, wychodzi nad krawędź). MASKA BIEGUNOWA wokół źródła (`SMUGI_MASKA` 1024 kąty × 128 promieni: 32 liniowo w tarczy, reszta
   logarytmicznie do końca mgiełki, ln ρ końca liczony w shaderze z promienia źródła), 3 kernele compute na liście `extra`
   passa compute bloomu (po sondzie): (1) PUSTKA E z 6 odczytów alfy sceny wzdłuż promienia teksela (poza kadrem —
   pusto); (2) PRZEPUSZCZALNOŚĆ: źródło = tarcza + ciasna korona — średnia ważona (`zrodloWagi` 1 / 0,6 / 0,35) iloczynów

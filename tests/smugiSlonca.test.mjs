@@ -318,7 +318,7 @@ test('PRZEGLĄD RUNDY 6 (1): wschód zza limbu — promienie od WIDOCZNEGO skraw
     // tarcza R = 1 wokół (0, 0), limb poziomy na wysokości h: widać tylko y > h; środek ciężkości i promień jak z sondy
     let n = 0, sx = 0, sy = 0, wid = 0;
     for (let i = 0; i < 4000; i++) { const r = Math.sqrt((i + 0.5) / 4000), a = i * 2.39996323; const x = r * Math.cos(a), y = r * Math.sin(a); n++; if (y > h) { wid++; sx += x; sy += y; } }
-    const vis = wid / n, o = [sx / wid, sy / wid], Rp = Math.max(Math.sqrt(vis), 0.25);
+    const o = [sx / wid, sy / wid], Rp = 1;   // promień źródła = pełny promień tarczy, środek — widoczny skrawek
     const R = 0.04, lnK = Math.log(1 + W.SMUGI_TUNE.mgielkaKoniec / (R * Rp));
     for (const kat of [8, 15, 25, 40]) {
       const a = kat * Math.PI / 180;

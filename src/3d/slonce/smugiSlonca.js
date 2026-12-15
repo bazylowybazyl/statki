@@ -22,7 +22,7 @@
 import { PUSTKA_BRZEG_PX, PUSTKA_PRZEJSCIE_PX, PUSTKA_ZAPAS, SMUGI_TUNE, ZNACZNIK_PUSTKI, ZNACZNIK_TARCZY, mgielka } from './slonceWybory.js';
 import { StorageTexture, StorageBufferAttribute, HalfFloatType, RGBAFormat, LinearFilter, ClampToEdgeWrapping, RepeatWrapping, Vector4 } from 'three/webgpu';
 import {
-  Fn, If, Loop, Return, atan, clamp, cos, exp, float, floor, int, length, log, max, min, mix, select, sqrt,
+  Fn, If, Loop, Return, atan, clamp, cos, exp, float, floor, int, length, log, max, min, mix, select,
   sin, smoothstep, storage, texture, textureStore, uint, uniform, uv, uvec2, vec2, vec3, vec4, instanceIndex
 } from 'three/tsl';
 
@@ -121,18 +121,16 @@ const pustkaTSL = (a, rho, rPx) => {
 };
 // promień rzutu tarczy [px]: R [pół wysokości kadru] / (2 / H) = R · tg(pół FOV) / kąt piksela
 const promienPx = (R, uPar) => max(R.mul(uPar.x).div(max(uPar.w, 1e-9)), 1e-3);
-/** Najmniejszy promień źródła smug wobec tarczy (tarcza schowana — korona wokół miejsca, gdzie znikła). */
-export const SMUGI_ZRODLO_MIN = 0.25;
 /**
  * ŹRÓDŁO SMUG (przegląd rundy 6): środek WIDOCZNEJ części tarczy z sondy (`sondaW.yz`, wygładzony w czasie — przy całej
- * tarczy ≈ środek) i promień R · max(√widoczność, `SMUGI_ZRODLO_MIN`) — jak blask. Promienie maski idą od widocznego
- * skrawka, nie od zasłoniętego środka (wschód zza limbu bez czarnych wcięć po bokach). Zwraca { o, R, lnK } (TSL).
+ * tarczy ≈ środek; tarcza schowana — miejsce, gdzie znikła) i PEŁNY promień tarczy (korona 1,5 / 2 R wokół skrawka
+ * wychodzi nad krawędź, za którą tarcza się schowała). Promienie maski idą od widocznego skrawka, nie od zasłoniętego
+ * środka (wschód zza limbu bez czarnych wcięć po bokach). Zwraca { o, R, lnK } (TSL).
  */
 function zrodloSmug(B) {
   const sw = B.sondaRO.element(0);
-  const R0 = max(B.uBlask.z, 1e-5);
-  const R = R0.mul(max(sqrt(clamp(sw.x, 0.0, 1.0)), SMUGI_ZRODLO_MIN));
-  const o = B.uBlask.xy.add(sw.yz.mul(R0));
+  const R = max(B.uBlask.z, 1e-5);
+  const o = B.uBlask.xy.add(sw.yz.mul(R));
   const lnK = clamp(log(float(1.0).add(float(SMUGI_TUNE.mgielkaKoniec).div(R))), LN_MIN, Math.log(4000));
   return { o, R, lnK };
 }
