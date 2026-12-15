@@ -16,12 +16,16 @@ paths:
 - CO GRACZ MA (`/gra.html`): Z — START z hangarów Atlasa (sześć wyrzutni, kolejka co 0,26 s na wyrzutnię, katapulta burtą,
   klin przy burcie) → ESKORTA (cele do 6 km, nie dalej niż 8 km od Atlasa) → Z: ATAK (cel z namiaru T / celów wskazanych
   pierwszy — `ctx.celeWalki`, 16 km) → Z: POWRÓT (lądowanie w wyrzutniach startu) → Z: ESKORTA…; po wylądowaniu wszystkich
-  przy POWROCIE — bezczynne, następne Z startuje pełne eskadry (jak dawniej). J — klawisz deweloperski: wroga eskadra
+  przy POWROCIE — bezczynne, następne Z startuje to, co jest w HANGARACH. HANGARY (decyzja prowadzącego 2026-12-15:
+  „straty nie uzupełniają się od ręki”): zapas na wyrzutnię (`Mysliwce.zapas`), wylądowana maszyna wraca do zapasu,
+  zniszczona i zostawiona w skoku — strata; ODBUDOWA: jedna maszyna na wyrzutnię co `MYSLIWCE.odbudowaS` = 15 s, gdy
+  wyrzutni brakuje (pojemność − zapas − w locie − w kolejce); puste hangary — Z: „HANGARY PUSTE — ODBUDOWA TRWA”
+  (`WYNIK_Z.PUSTE_HANGARY`); zmiana składu i F9 — hangary pełne. J — klawisz deweloperski: wroga eskadra
   6 km przed dziobem. Przełączniki F2 (na żywo): „Myśliwce” wł. / wył., „Skład hangarów Atlasa” (6 × myśliwce /
   4 × myśliwce + 2 × bombowce — domyślnie), „Wróg wypuszcza myśliwce” (okręt piratów z AI — F3 — wypuszcza partię
   maszyn z burt, gdy wróg jest w 12 km; skład dawnego `CARRIER_WING_MIX.pirate`: przechwytujące, kanonierka, bombowiec,
   myśliwiec, torpedowiec). Panel stanu eskadr nad przyciskiem F2 („MYŚLIWCE · ESKORTA · w locie 54 · wrogie 6 · Z”),
-  komunikaty przy celowniku (`ctx.komunikatWalki`), linia ściągi klawiszy.
+  komunikaty przy celowniku (`ctx.komunikatWalki`), linia ściągi klawiszy; panel: „· w hangarach 20/32”.
 - PRZENIESIONE, NIE NAPISANE OD NOWA: mózg (`src/ai/fighterBrain.js` — dawny `fighterAI.js` z decyzjami bez zmian; świat
   przez obiekt `SW`, `ustawSwiatMozgu`; `fighterAI.js` to dziś cienka warstwa starej gry: `window` → `SW`, testy `fighter*`
   bit w bit), pilot (`fighterFlight.js` bez zmian), karty eskadr, geometria startu (`fighterLaunch.js`), spadek bomb
@@ -58,7 +62,13 @@ paths:
   WZGLĘDNYM (`Mysliwce.trafOdcinek` — maszyny ruszają się w kroku po walce: p → p + v·DT); okręt bliżej na odcinku wygrywa.
   Działka maszyn (kategoria `ciws`) w OKRĘTY — 20% obrażeń karty (`bronOkretu`; decyzja użytkownika 2026-12-03), maszyna
   w maszynę — pełne. Pociski wież okrętów maszyn nie trafiają (działa główne nie biorą myśliwców — decyzja użytkownika;
-  obrona punktowa — kontrakt małych celów, niżej). Celowanie: wyprzedzenie 3D (`leadAim3D`) z prędkością względną, okręt —
+  obrona punktowa — kontrakt małych celów, niżej).
+  CEL WSKAZANY (namiar T, cele walki) KAŻDEJ strony jest celem maszyn gracza (decyzja prowadzącego 2026-12-15 — jak
+  wieże): `SW.isEnemyUnit` przyjmuje widok z `wskazany` dla `playerOwned`, `celNamiaru` nie wymaga wrogiej strony, pocisk
+  maszyny gracza nie przelatuje przez okręt wskazany (`Mysliwce.wskazany(id)` w `_zderzenie`). Pocisk maszyny w okręt z
+  polem: liczniki `walka.licz.maszynySpodPola` / `maszynyPrzezDziure` / `maszynyBezPola` — spod pola (początek odcinka już
+  w polu) 0,4–1% trafień w kadłub (Node, atak na Bellatora z tarczą, 40 s) — przelot przez pole zostaje bez zmian.
+  Celowanie: wyprzedzenie 3D (`leadAim3D`) z prędkością względną, okręt —
   wysokość promienia nosa w pasie (`shipAimHeight`), rozrzut karty w dwóch osiach.
 - BOMBOWCE: dawny nalot (`runBombRun`: oś kadłuba, prosty przelot NAD kadłubem, seria `bombsPerPass`, dobieg, nawrót,
   przezbrojenie przy nosicielu po zużyciu bomb). `SW.FighterBombs` = `Mysliwce.bomby`: punkt upadku (dawne `impactPoint`,
@@ -72,23 +82,40 @@ paths:
   punkt celu w okręcie — ŚRODEK GRUBOŚCI KADŁUBA z mapy wysokości pod celowanym punktem (wysokość z pasu całego obrysu
   wisiała nad niskim pokładem i rakieta wybuchała w próżni); dawny profil zejścia torpedy `torpedoDescentVz` — nie przeniesiony
   (prawdziwa bryła zamiast pasa).
-- STYKI: skok / ładowanie / hipercruise gracza (duch) — maszyny gracza w locie wracają na pokład od razu (lądują w hangarze),
-  start w skoku odrzucony; zniszczony nosiciel gracza — maszyny zostają w szyku przy wraku (widok neutralny), Z nie wydaje
+- STYKI: SKOK / HIPERCRUISE GRACZA (decyzja prowadzącego 2026-12-15, `_stanSkoku`: 1 — ładowanie skoku albo rozruch
+  hipercruise'u, 2 — duch napędu): na początku ładowania rozkaz POWRÓT (raz; napęd na maszyny nie czeka), w skoku maszyny,
+  które nie wylądowały, ZNIKAJĄ (zdarzenie `ZD_TYP.ZNIKNIECIE`; obraz — błysk GLINT i mała fala, ~0,45 s; to strata hangaru),
+  kolejka startów gracza wraca do zapasu; Z w ładowaniu i w skoku — „W SKOKU NIE STARTUJĄ”; zniszczony nosiciel gracza — maszyny zostają w szyku przy wraku (widok neutralny), Z nie wydaje
   POWROTU; zniszczony nosiciel wroga — jego maszyny walczą dalej bez nosiciela (przezbrojenie w kręgu — dawne `rearmTimeAlone`);
-  reset sceny (F9) czyści maszyny i kolejkę (przełączniki zostają). Kamera walki (kadr bitwy) maszyn nie śledzi — liczy
+  reset sceny (F9) = świeża scena: maszyny, kolejka, losowanie (`prng` tym samym ziarnem), numery maszyn, kolejność wolnych
+  slotów, hangary pełne (przełączniki zostają; test „F9: przebieg po resecie = świeża scena”). PONOWNE UŻYCIE SLOTU: rakieta
+  na maszynę niesie (slot, generacja) — `punktMaszyny(slot, gen, out)`, maszyna z nową generacją nie przejmuje rakiety (leci na
+  ostatni punkt); `_nowa` czyści u innych maszyn `target`, `forceTarget`, `squad.leader` i `__threat` wskazujące obiekt.
+  Rakieta trafiająca maszynę wprost: obrażenia trafienia raz, wybuch pomija trafiony slot (`wybuch(…, pomin)`). Kamera walki (kadr bitwy) maszyn nie śledzi — liczy
   tylko okręty.
 - MIGAWKA (`zbierzMysliwce` / `zastosujMysliwce`, pole `mysliwce` pakietu kroku): rekord `POLA_MASZYNY` (17 liczb: id,
   pozycja świata, prędkość, kurs, przechył z ω · v / przeciążenie × 65°, rodzaj, strona, hp, stan, flagi, nosiciel,
-  pochylenie, ciąg), zdarzenia (`ZD_MYS`: start, lądowanie, śmierć), stan eskadr gracza, wynik Z, przełączniki, liczniki;
+  pochylenie, ciąg), zdarzenia (`ZD_MYS`: start, lądowanie, śmierć, zniknięcie), `gracz` — Float64Array 8 (w locie, w kolejce,
+  pełny skład, rozkaz, wrogie, w hangarach, numer i kod wyniku Z), przełączniki, liczniki (co 30 kroków i przy zdarzeniach —
+  lustro trzyma ostatnie);
   lustro: `sc.mysliwce.lustro`. Pula walki niesie stronę pocisku (`iff`) — obraz bomb w barwie strony.
 - STRONA (`src/gra/mysliwce/`): `modul.js` (Z, J, przełączniki, cele walki → rozkaz `cele`, wynik Z → komunikat, panel,
-  ENCJE INTERFEJSU — `ctx.encjeDodatkowe`: interfejs dokłada je do `npcs` — radar (klin myśliwca), kwadraty IFF wrogich
-  maszyn (sojusznicze — bez), namiar T, skan X; znaczniki krawędzi myśliwców nie pokazują), `obraz.js` (partie
+  ENCJE INTERFEJSU — `ctx.encjeDodatkowe` → OSOBNA lista interfejsu `sw.maszyny` (nie `npcs`): radar (klin myśliwca —
+  `env.npcs` składane z obu list w rytmie radaru) i kwadraty IFF wrogich maszyn (sojusznicze — bez); NAMIAR T / Tab, skan X,
+  `SensorSystem` i znaczniki krawędzi — tylko okręty (decyzja prowadzącego 2026-12-15; strażnik `fighter` w
+  `moznaNamierzyc` i `encjaPodKursorem`); encje klatki w dwóch tablicach na zmianę (zniknięcia z poprzedniej, bez
+  iteracji mapy), cele walki porównane liczbami (bez klucza tekstowego)), `obraz.js` (partie
   `sharedFighters3D` z ramką `createFighterFrame`: pozycja na chwilę obrazu p + v·(czas obrazu − czas kroku), NAJMNIEJSZY
   promień na ekranie 5 px CSS liczony w perspektywie z odległości od oka; KRESKI — jedna siatka `LineSegments` addytywna:
   wskazówka wysokości do płaszczyzny gry z krzyżykiem u stopy (alfa 0,13, blednięcie w tłumie ponad 12 maszyn) i ślad
-  0,07 s lotu; bomby w locie — partia bomb; śmierć — `WeaponFx.impact` rakiety maszyn). Obraz walki (`efekty.js`) pomija
-  bomby w pociskach, a ich trafienie rysuje `WeaponFx.bombBlast`.
+  0,07 s lotu — wysyłka zakresami `zakresyWysylki.js`, bez DynamicDrawUsage; bomby w locie — partia bomb; śmierć —
+  `WeaponFx.impact` rakiety maszyn; zniknięcie w skoku — `WeaponFx.glint`). Obraz walki (`efekty.js`) pomija bomby
+  w pociskach, a ich trafienie rysuje `WeaponFx.bombBlast`. OBRAZ BRONI MASZYN (`EFEKTY_MASZYN` w `efekty.js`; budżet
+  pełnych błysków i trafień `WeaponFx` — 48 na klatkę — zostaje wieżom okrętów): działka — pełny błysk i trafienie co 4.,
+  reszta tani błysk (`WeaponFx.cheapMuzzleAt` / `cheapImpactAt` — jeden GLOW, bez świateł i budżetu); laser — impuls bez
+  błysku wylotu (receptura dokładała światło siatki na każdy impuls); iskry fizyczne trafień działek i lasera co 4., rakiet,
+  torped i bomb ≤ 30 (`iskryStrzalu(…, nMaks)`); strzał bez okrętu nie szuka okrętu (`okrety.find`). Hak narzędzi
+  `ustaw({ tanieEfekty })` — A/B w jednym przebiegu.
 - KOSZT (Node, 54 maszyny w eskorcie / kotle): część maszyn kroku ~0,15–0,45 ms (mózg ~0,1–0,3 ms, pilot ~0,05–0,13 ms);
   ostrzał 54 maszyn w kadłub: walka do ~2–3,5 ms w krokach z wieloma trafieniami w płyty (prawo trafienia `strzal` +
   belki — koszt na trafienie, nie maszyn). Alokacje: pilot, siatka, separacja, trafienia — 0 (pilot zależnie od JIT 0 albo
@@ -97,18 +124,25 @@ paths:
   0,8 → 3,5 ms; 5120 × 1440 (headless) — krok < 1 ms przy 98 maszynach, GPU rośnie z efektami broni w kotle.
 - KONTRAKT MAŁYCH CELÓW (obrona punktowa — sesja „Obrona punktowa”, `walka/maleCele.js` po wejściu do `main`): stan maszyny
   jako małego celu — `stanMalegoCelu(slot, out)` (pozycja świata, prędkość, promień, strona, hp, żyje), obrażenia —
-  `przyjmijObrazenia(slot, n)`, pozycja — `punktMaszyny(slot, out)`; śmierć przy hp ≤ 0 w kroku maszyn (zdarzenie,
+  `przyjmijObrazenia(slot, n)`, pozycja — `punktMaszyny(slot, gen, out)` (generacja z `pula[slot].gen` w chwili namiaru); śmierć przy hp ≤ 0 w kroku maszyn (zdarzenie,
   zwolnienie slotu).
-- ZNANE BRAKI: dawny płomień i dym rakiet (`RocketFx`) — rakiety maszyn rysują korpus w partii rakiet (`obraz.js`, jak
+- ZNANE BRAKI: PRZEŚWIT przy okręcie ROZBITYM na części — widok i mapa wysokości idą z ramy M ciała głównego: część odcięta,
+  która odpływa, nie jest dla mózgu przeszkodą (maszyna może przez nią przelecieć), a miejsce po niej dalej jest „bryłą”.
+  Pas bez przechyłu (`__hullBand` z obrysu) wystarcza do wyboru wysokości przelotu, bo sam test „nad kadłubem” liczy się
+  w ramie M (z przechyłem i pochyleniem okrętu); okręt mocno przechylony (> ~30°) ma pas niższy niż prawdziwa burta — do
+  poprawy, gdy AI okrętów zacznie się przechylać. Dawny płomień i dym rakiet (`RocketFx`) — rakiety maszyn rysują korpus w partii rakiet (`obraz.js`, jak
   dawne `fillFighterMissileFrame`) i smugę pocisku walki; błysk pola wyrzutni przy starcie / lądowaniu i dźwięk; malowanie wieżyczki kanonierki (kąt
   0); pilotowanie maszyny przez gracza (Backspace) nie przeniesione; zestrzeliwanie bomb i torped przez PD — po kontrakcie.
 - SPRAWDZENIE: `node --test tests/mysliwceRdzen.test.mjs tests/mysliwceAlokacje.test.mjs` (wyrzutnie, Z: start → eskorta →
   atak → powrót i lądowanie, prześwit — maszyny poza bryłą okrętów z mapy wysokości, cel z namiaru, IFF, kocioł bez
   „szału” < 8 zawrotek / min, wrogi nosiciel, skok i reset, migawka, determinizm, bombowce z tarczą i bez; alokacje), stare
-  testy `fighter*` (bit w bit); strona — `node scripts/webgpu/gra-zrzuty.mjs --sceny mysliwce --tarcze wl --out .tmp/gra-mys`
+  testy `fighter*` (bit w bit); w `mysliwceRdzen` też: wybuch raz, slot z generacją, F9 = świeża scena, hangary i odbudowa,
+  skok (POWRÓT w ładowaniu, zniknięcie w skoku), cel wskazany neutralny, prześwit przy Bellatorze z AI w ruchu; w
+  `graInterfejs` — T / Tab w kotle biorą okręt, radar widzi maszyny; `mysliwceAlokacje` to strażnik progów (nie „zero”); strona — `node scripts/webgpu/gra-zrzuty.mjs --sceny mysliwce --tarcze wl --out .tmp/gra-mys`
   (prawdziwe Z / J, zrzuty 70–74 z kamery zablokowanej i wolnej, zbliżenie, liczby: trafienia w pole i płyty Bellatora,
-  lądowania, zawrotki; kod 1 — brak startu, Bellator bez trafień, brak lądowań, pipeline w klatce) i `--sceny
-  mysliwcePomiar [--eskadry 0,2,6,12] [--pomiarS 8] [--rozm 5120x1440]`.
+  lądowania, zawrotki, T / Tab w kotle prawdziwymi klawiszami; kod 1 — brak startu, Bellator bez trafień, brak lądowań, namiar
+  na maszynie, pipeline w klatce) i `--sceny mysliwcePomiar [--eskadry 0,2,6,12] [--efekty pelne,tanie] [--ab 1] [--pomiarS 8]
+  [--rozm 5120x1440]` (5120 × 1440 — po zgłoszeniu sesji prowadzącej).
 
 
 > Reguła obszaru (podział AGENTS.md, 2026-10-19). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
