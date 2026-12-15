@@ -22,7 +22,7 @@
 import { PUSTKA_BRZEG_PX, PUSTKA_PRZEJSCIE_PX, PUSTKA_ZAPAS, SMUGI_TUNE, ZNACZNIK_PUSTKI, ZNACZNIK_TARCZY, mgielka } from './slonceWybory.js';
 import { StorageTexture, StorageBufferAttribute, HalfFloatType, RGBAFormat, LinearFilter, ClampToEdgeWrapping, RepeatWrapping, Vector4 } from 'three/webgpu';
 import {
-  Fn, If, Loop, Return, atan, clamp, cos, exp, float, int, length, log, max, min, mix, select,
+  Fn, If, Loop, Return, atan, clamp, cos, exp, float, floor, int, length, log, max, min, mix, select,
   sin, smoothstep, storage, texture, textureStore, uint, uniform, uv, uvec2, vec2, vec3, vec4, instanceIndex
 } from 'three/tsl';
 
@@ -67,21 +67,30 @@ export function tZRho(rho, lnK) {
   return Math.min(Math.max(t, 0), 1);
 }
 /**
- * PRZEPUSZCZALNOŚĆ DROGI wzdłuż jednego kąta (kanał ostry) — lustro kerneli 1 i 2: `pustka(ρ)` — pustka sceny (0–1),
- * `lnK` — ln ρ końca. Zwraca { T: Float64Array tekseli (teksel j = iloczyn pustki od brzegu do końca teksela; w tarczy
- * 1), D — średnia pustki tarczy wzdłuż kąta }.
+ * PRZEPUSZCZALNOŚĆ wzdłuż jednego kąta (kanał ostry) — lustro kerneli 1 i 2: `pustka(ρ)` — pustka sceny (0–1), `lnK`
+ * — ln ρ końca. Źródło = tarcza + ciasna korona: średnia ważona iloczynów pustki od startów `zrodloStarty` (start 1 × D).
+ * Zwraca { T: Float64Array tekseli (teksel j — na końcu teksela; w tarczy 1), D — średnia pustki tarczy wzdłuż kąta,
+ * tZas — t początku zasłony (2 — brak) }.
  */
 export function profilTCpu(pustka, lnK) {
   const NR = SMUGI_MASKA.promienie, NT = SMUGI_MASKA.wTarczy;
+  const ST = SMUGI_TUNE.zrodloStarty, WG = SMUGI_TUNE.zrodloWagi, sumaW = WG.reduce((a, b) => a + b, 0);
   const T = new Float64Array(NR);
-  let sD = 0, P = 1;
+  const P = ST.map(() => 1);
+  let sD = 0, tZas = 2;
   for (let j = 0; j < NR; j++) {
     let e = 0;
     for (let k = 0; k < PROBKI; k++) e += pustka(rhoZT((j + (k + 0.5) / PROBKI) / NR, lnK));
     e *= 1 / PROBKI;
-    if (j < NT) { sD += e; T[j] = 1; } else { P *= e; T[j] = P; }
+    const rj = rhoZT((j + 0.5) / NR, lnK);
+    if (j < NT) sD += e;
+    ST.forEach((r0, q) => { if (rj >= Math.max(r0, 1.0001)) P[q] *= e; });
+    let t = P[0] * (sD / Math.min(j + 1, NT)) * WG[0];
+    for (let q = 1; q < ST.length; q++) t += P[q] * WG[q];
+    T[j] = j < NT ? 1 : t / sumaW;
+    if (tZas > 1.5 && T[j] < 0.9) tZas = j / NR;
   }
-  return { T, D: sD / NT };
+  return { T, D: sD / NT, tZas };
 }
 
 /** Odczyt profilu w ρ jak w „uber” (liniowo między środkami tekseli, obcięcie do brzegów). */
@@ -110,6 +119,7 @@ const pustkaTSL = (a, rho, rPx) => {
 // promień rzutu tarczy [px]: R [pół wysokości kadru] / (2 / H) = R · tg(pół FOV) / kąt piksela
 const promienPx = (R, uPar) => max(R.mul(uPar.x).div(max(uPar.w, 1e-9)), 1e-3);
 
+const NA_U = SMUGI_MASKA.katy;
 /** Profil mgiełki w TSL (lustro `mgielka`, slonceWybory.js): `re` — odległość od brzegu tarczy [pół wysokości kadru]. */
 export function mgielkaTSL(re) {
   const T = SMUGI_TUNE;
@@ -143,9 +153,13 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
     bufor: attr,
     stanRW: storage(attr, 'vec4', 1).setName('slonceSmugiStan'),
     stanRO: storage(attr, 'vec4', 1).toReadOnly().setName('slonceSmugiStanOdczyt'),
+    // na kąt: t początku zasłony (oś maski; 2 — brak zasłony) — półcień z geometrii
+    buforZas: new StorageBufferAttribute(new Float32Array(SMUGI_MASKA.katy), 1),
     kernele: [],
     odczyt: null
   };
+  S.zasRW = storage(S.buforZas, 'float', NA).setName('slonceSmugiZaslona');
+  S.zasRO = storage(S.buforZas, 'float', NA).toReadOnly().setName('slonceSmugiZaslonaOdczyt');
   const { uPar, uPosw } = S;
   const uvZP = (q) => vec2(q.x.div(uPar.y).mul(0.5).add(0.5), float(0.5).sub(q.y.mul(0.5)));
   const lnK = max(uPosw.x, LN_MIN);
@@ -180,9 +194,10 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
     })().compute(NA * NR).setName('slonceSmugiMaska'));
   }
 
-  // 2) PRZEPUSZCZALNOŚĆ DROGI po ρ: dla każdego kąta i jego sąsiadów (półcień) iloczyn pustki od brzegu tarczy na
-  //    zewnątrz P i średnia pustki tarczy wzdłuż kąta D; zapis (P ostry, P ±1,2°, P ±7°, D ostry). Źródło w „uber” to
-  //    widoczna część CAŁEJ tarczy (stan), więc światło gaśnie płynnie z widocznością tarczy, a kształt cienia daje P
+  // 2) PRZEPUSZCZALNOŚĆ po ρ (runda 7): dla każdego kąta i jego sąsiadów (półcień) — źródło = tarcza + ciasna korona:
+  //    iloczyny pustki od kilku promieni startu (`zrodloStarty`, wagi `zrodloWagi` jak korona; start w tarczy × średnia
+  //    pustki tarczy wzdłuż kąta), średnia ważona; zapis (T ostry, T ±1,2°, T ±7°, D ostry) i do bufora kątów — t
+  //    POCZĄTKU ZASŁONY (pierwszy teksel, w którym ostre T spada poniżej 0,9; 2 — brak) dla półcienia z geometrii
   {
     const wej = texture(S.maska, vec2(0));
     const out = S.suma;
@@ -192,67 +207,59 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
     const nSr = przes.length;                      // 0 i ±k·kM — kanał środkowy
     for (let k = 1; k <= nW; k++) przes.push(k * kW / 360, -k * kW / 360);
     const szer = [0, ...przes.slice(nSr).map((_, x) => nSr + x)];   // 0 i ±k·kW — kanał szeroki
+    const ST = SMUGI_TUNE.zrodloStarty, WG = SMUGI_TUNE.zrodloWagi;
+    const sumaW = WG.reduce((a, b) => a + b, 0);
     S.kernele.push(Fn(() => {
       If(instanceIndex.greaterThanEqual(uint(NA)), () => { Return(); });
       const i = instanceIndex.toVar();
       const u0 = float(i).add(0.5).div(NA).toVar();
+      const L = lnK.toVar();
       const sD = przes.map(() => float(0.0).toVar());
-      const P = przes.map(() => float(1.0).toVar());
+      const P = przes.map(() => ST.map(() => float(1.0).toVar()));
+      const tZas = float(2.0).toVar();
       Loop({ start: int(0), end: int(NR), type: 'int', condition: '<' }, ({ i: j }) => {
         const v = float(j).add(0.5).div(NR).toVar();
         const wTarczy = j.lessThan(int(NT));
         const nTarczy = float(min(j.add(1), int(NT)));
+        const rj = rhoT(float(j).add(0.5).div(NR), L).toVar();
+        const po = ST.map((r0) => rj.greaterThanEqual(Math.max(r0, 1.0001)));   // teksel za startem (start 1 — za brzegiem)
         const T = przes.map((o, k) => {
           const e = texture(wej, vec2(u0.add(o), v)).r.toVar();
           sD[k].addAssign(select(wTarczy, e, float(0.0)));
-          P[k].mulAssign(select(wTarczy, float(1.0), e));
-          return P[k];
+          ST.forEach((_, q) => { P[k][q].mulAssign(select(po[q], e, float(1.0))); });
+          // start 1 (brzeg tarczy) niesie też widoczność tarczy wzdłuż kąta
+          let t = P[k][0].mul(sD[k].div(nTarczy)).mul(WG[0]);
+          for (let q = 1; q < ST.length; q++) t = t.add(P[k][q].mul(WG[q]));
+          return select(wTarczy, float(1.0), t.div(sumaW));
         });
+        If(tZas.greaterThan(1.5).and(T[0].lessThan(0.9)), () => { tZas.assign(float(j).div(NR)); });
         let sm = T[0];
         for (let k = 1; k < nSr; k++) sm = sm.add(T[k]);
         let sw = T[0];
         for (let k = 1; k < szer.length; k++) sw = sw.add(T[szer[k]]);
         textureStore(out, uvec2(i, uint(j)), clamp(vec4(T[0], sm.div(nSr), sw.div(szer.length), sD[0].div(nTarczy)), vec4(0.0), vec4(1.0)));
       });
+      S.zasRW.element(i).assign(tZas);
     })().compute(NA).setName('slonceSmugiSuma'));
   }
 
-  // 3) STAN: zasłonięta część MGIEŁKI (32 kąty × 8 promieni w pasie mgiełki z kanału SZEROKIEGO — każda próbka to średnia
-  //    15 kątów, więc wąska zasłona między próbkami nie znika; waga — jasność mgiełki × pole pierścienia) i TARCZY (D,
-  //    64 kąty); wygładzone w czasie (współczynnik klatki sondy). Jeden wątek — mało odczytów (koszt: kolejne odczyty
-  //    jednego wątku nie chowają opóźnień)
+  // 3) STAN: zasłonięta część TARCZY (D, 64 kąty), wygładzona w czasie (współczynnik klatki sondy) — zasłona `naTarczy`
+  //    blasku. Mgiełka ma stałą siłę (runda 7) — stan jej nie steruje
   {
     const C = texture(S.suma, vec2(0));
     const stan = S.stanRW;
-    const NK = 32, NP = 8, ND = 64;
+    const ND = 64;
     S.kernele.push(Fn(() => {
-      const R = max(B.uBlask.z, 1e-5).toVar();
-      const L = lnK.toVar();
-      const zas = float(0.0).toVar(), wsum = float(0.0).toVar(), dsum = float(0.0).toVar();
-      Loop(NP, ({ i: kp }) => {
-        const re = float(kp).add(0.5).div(NP).mul(SMUGI_TUNE.mgielkaKoniec).toVar();
-        const w = mgielkaTSL(re).mul(R.add(re)).toVar();
-        const v = vZT(tRho(re.div(R).add(1.0), L)).toVar();
-        Loop(NK, ({ i: ka }) => {
-          const u = float(ka).add(0.5).div(NK);
-          zas.addAssign(float(1.0).sub(texture(C, vec2(u, v)).b).mul(w));
-          wsum.addAssign(w);
-        });
-      });
+      const dsum = float(0.0).toVar();
       Loop(ND, ({ i: ka }) => {
         dsum.addAssign(texture(C, vec2(float(ka).add(0.5).div(ND), (NT + 0.5) / NR)).a);
       });
       const zT = clamp(float(1.0).sub(dsum.div(ND)), 0.0, 1.0).toVar();
-      // zasłonięta część mgiełki: droga (P) albo źródło (tarcza): 1 − (1 − zP)(1 − zT)
-      const zMg = clamp(float(1.0).sub(float(1.0).sub(clamp(zas.div(max(wsum, 1e-20)), 0.0, 1.0)).mul(float(1.0).sub(zT))), 0.0, 1.0).toVar();
       const prev = stan.element(0).toVar();
       // NaN / spoza [0, 1] w poprzednim stanie — bierzemy zmierzoną; po PRZERWIE w smugach (uPar.z = 1) bez wygładzania
-      const okX = prev.x.greaterThanEqual(0.0).and(prev.x.lessThanEqual(1.0));
       const okZ = prev.z.greaterThanEqual(0.0).and(prev.z.lessThanEqual(1.0));
       const k = select(uPar.z.lessThan(0.5), clamp(B.uSondaRad.w, 0.0, 1.0), float(1.0));
-      stan.element(0).assign(vec4(
-        mix(select(okX, prev.x, zMg), zMg, select(okX, k, float(1.0))), zMg,
-        mix(select(okZ, prev.z, zT), zT, select(okZ, k, float(1.0))), zT));
+      stan.element(0).assign(vec4(0.0, 0.0, mix(select(okZ, prev.z, zT), zT, select(okZ, k, float(1.0))), zT));
     })().compute(1).setName('slonceSmugiStan'));
   }
   // wynik dla „uber”: baza z jawnym UV (klony texture(baza, uv, poziom))
@@ -284,9 +291,15 @@ export function smugiWUber(B, p, uvTex) {
     const rho = D.div(R).toVar();
     const u = atan(d.y, d.x.add(1e-12)).mul(1 / DWA_PI).add(0.5).toVar();
     const Tv = clamp(texture(S.odczyt, vec2(u, vZT(tRho(rho, max(S.uPosw.x, LN_MIN)))), float(0)), vec4(0.0), vec4(1.0)).toVar();
-    // PÓŁCIEŃ: ostry przy tarczy, ±1,2° od ~0,02, ±7° od ~0,15–0,8 pół wysokości kadru od brzegu
     const re = max(D.sub(R), 0.0).toVar();
-    const Tk = mix(mix(Tv.x, Tv.y, smoothstep(0.0, 0.05, re)), Tv.z, smoothstep(0.15, 0.8, re));
+    // PÓŁCIEŃ Z GEOMETRII: odległość piksela od POCZĄTKU zasłony na jego promieniu (bufor kątów, najbliższy kąt) — tuż
+    // za masztem ostra linia, dalej ±1,2°, daleko ±7° (rozmywa się w mgiełce)
+    const iz = uint(clamp(floor(u.mul(NA_U)), 0.0, NA_U - 1));
+    const tz = S.zasRO.element(iz);
+    const rz = rhoT(min(tz, 1.0), max(S.uPosw.x, LN_MIN));
+    const dz = select(tz.greaterThan(1.5), float(0.0), max(rho.sub(rz), 0.0).mul(R)).toVar();
+    const TT = SMUGI_TUNE;
+    const Tk = mix(mix(Tv.x, Tv.y, smoothstep(TT.polcienOd, TT.polcienSrodekDo, dz)), Tv.z, smoothstep(TT.polcienSzerokiOd, TT.polcienSzerokiDo, dz));
     // w tarczy (ρ < 1) przepuszczalność drogi = 1 — piksel tarczy to źródło; zasłonę na nim daje własna pustka
     const Tp = select(rho.lessThan(1.0), float(1.0), Tk).toVar();
     const st = S.stanRO.element(0);
@@ -294,8 +307,8 @@ export function smugiWUber(B, p, uvTex) {
     const pPix = pustkaTSL(S.bezpieczny(texture(S.scena, uvTex, float(0))).a, rho, promienPx(R, S.uPar)).toVar();
     const wP = exp(re.negate().div(0.18));
     const N = min(Tp, mix(float(1.0), pPix, wP));
-    // w — przepuszczalność dla mgiełki: widoczna część tarczy × droga
-    wynik.assign(vec4(N, clamp(st.x, 0.0, 1.0), re, Tp.mul(float(1.0).sub(clamp(st.z, 0.0, 1.0)))));
+    // w — przepuszczalność dla mgiełki (źródło: tarcza + korona — w T)
+    wynik.assign(vec4(N, 0.0, re, Tp));
     dod.assign(vec2(clamp(st.z, 0.0, 1.0), pPix));
     If(S.uSila.w.greaterThan(0.5), () => { podglad.assign(vec3(float(1.0).sub(N), N, 0.0)); });
     If(S.uSila.w.greaterThan(1.5), () => { podglad.assign(vec3(-2.0, pPix, 0.0)); });

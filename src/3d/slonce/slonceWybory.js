@@ -239,8 +239,8 @@ export function rzutTarczy(px, py, pz, kat, th, aspekt, out = { x: 0, y: 0, R: 0
  */
 export const POZIOMY_SMUG = Object.freeze({
   wylaczone: Object.freeze({ jasne: 0, ciemne: 0 }),
-  subtelne: Object.freeze({ jasne: 0.18, ciemne: 0.65 }),
-  mocne: Object.freeze({ jasne: 0.45, ciemne: 0.92 })
+  subtelne: Object.freeze({ jasne: 0.12, ciemne: 0.65 }),
+  mocne: Object.freeze({ jasne: 0.28, ciemne: 0.92 })
 });
 
 /** Nastawy smug (liczby dobrane na zrzutach — `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`). */
@@ -253,8 +253,12 @@ export const SMUGI_TUNE = Object.freeze({
   // `mgielkaKoniec` to też zasięg maski biegunowej i kwadratu tła za Słońcem
   mgielkaZasieg: 0.35, mgielkaRdzen: 0.07, mgielkaRdzenUdzial: 0.35,
   mgielkaKoniecOd: 1.5, mgielkaKoniec: 2.0,
-  // OBECNOŚĆ: 1 − e^(−z / `obecnoscSkala`), z — część mgiełki (ważona jej jasnością i polem) zasłonięta bryłami
-  obecnoscSkala: 0.05
+  // ŹRÓDŁO = tarcza + ciasna korona (runda 7): przepuszczalność liczona od kilku promieni startu [promienie tarczy]
+  // z wagami jak korona — schowanie tarczy za krawędzią gasi światło stopniowo, nad krawędzią zostaje łuna
+  zrodloStarty: [1, 1.5, 2], zrodloWagi: [1, 0.6, 0.35],
+  // PÓŁCIEŃ z geometrii: odległość piksela od POCZĄTKU zasłony na jego promieniu [pół wysokości kadru] — ostry kanał do
+  // `polcienOd`, ±1,2° do `polcienSzerokiOd`, ±7° od `polcienSzerokiDo`
+  polcienOd: 0.06, polcienSrodekDo: 0.22, polcienSzerokiOd: 0.3, polcienSzerokiDo: 0.9
 });
 
 /** Zasięg maski smug dla promienia rzutu tarczy `R` [pół wysokości kadru] — czyste: { rhoKoniec [promienie tarczy] }. */
@@ -270,11 +274,6 @@ export function mgielka(re) {
   const r = Math.max(re, 0);
   const p = (1 - T.mgielkaRdzenUdzial) * Math.exp(-r / T.mgielkaZasieg) + T.mgielkaRdzenUdzial * Math.exp(-r / T.mgielkaRdzen);
   return p * (1 - smooth(T.mgielkaKoniecOd, T.mgielkaKoniec, r));
-}
-
-/** Obecność mgiełki z zasłoniętej części `z` (0–1) — gładka, 0 dokładnie przy z = 0, bez progów. */
-export function obecnoscMgielki(z) {
-  return 1 - Math.exp(-Math.max(0, Number(z) || 0) / SMUGI_TUNE.obecnoscSkala);
 }
 
 /** Zasięg kontrastu klinów dla promienia rzutu tarczy `R` [pół wysokości kadru] — czyste. Zwraca out { kliny }. */

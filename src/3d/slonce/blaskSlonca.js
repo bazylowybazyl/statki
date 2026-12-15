@@ -264,19 +264,16 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       wTarczy.assign(B.uBlaskTarcza.mul(vis).mul(mix(smoothstep(0.0, 0.25, S0.add(W0)), float(1.0), step(1.5, B.uBlaskAB)))
         .mul(float(1.0).sub(smoothstep(R0.mul(1.2).add(0.01), R0.mul(3.0).add(0.06), r0))));
     });
-    // MGIEŁKA (runda 6 — ośrodek, w którym smugi widać): szeroka poświata barwy Słońca od brzegu tarczy × przepuszczalność
-    // do piksela (cień bryły: za kadłubem ciemne kliny, między nadbudówkami jasne pasy — z sylwetki, nie z szumu), nie na
-    // pikselach nieprzezroczystych (pustka²), w tarczy nic (tarcza świeci sama). Obecność gładka z zasłoniętej części
-    // mgiełki (stan smug, `obecnoscMgielki`): 0 DOKŁADNIE bez zasłon w jej zasięgu (zwykły widok bez zmian), rośnie,
-    // zanim okręt dotknie tarczy; bramka — liczy się tylko przy zasłonie i w zasięgu mgiełki
+    // MGIEŁKA (runda 7 — ośrodek, w którym smugi widać): stała, słaba poświata barwy Słońca od brzegu tarczy (siła tylko
+    // z poziomu) × przepuszczalność do piksela (źródło: tarcza + ciasna korona; cień bryły: za kadłubem ciemne kliny, od
+    // masztów cienkie linie — z sylwetki, nie z szumu), nie na pikselach nieprzezroczystych (pustka²), w tarczy nic.
+    // Bez obecności zależnej od zasłonięcia (pulsowała przy ruchu kamery); bramka — zasięg mgiełki i poziom
     if (sm) {
-      const zas = sm.y;
-      If(zas.greaterThan(0.0).and(sm.z.lessThan(SMUGI_TUNE.mgielkaKoniec)).and(B.smugi.uSila.x.greaterThan(0.0)), () => {
-        const ob = float(1.0).sub(exp(zas.negate().div(SMUGI_TUNE.obecnoscSkala)));
+      If(sm.z.lessThan(SMUGI_TUNE.mgielkaKoniec).and(B.smugi.uSila.x.greaterThan(0.0)), () => {
         const pp = smU.dod.y;
         const r0 = length(p.sub(B.uBlask.xy)).div(max(B.uBlask.z, 1e-5));
         const mg = mgielkaTSL(sm.z).mul(sm.w).mul(pp.mul(pp)).mul(smoothstep(0.98, 1.06, r0));
-        sceneColor.rgb.addAssign(max(B.uBlaskKolor.xyz.mul(min(B.smugi.uSila.x.mul(mg).mul(ob), float(1.5))), vec3(0.0)));
+        sceneColor.rgb.addAssign(max(B.uBlaskKolor.xyz.mul(min(B.smugi.uSila.x.mul(mg), float(1.0))), vec3(0.0)));
       });
       If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
       If(smU.podglad.x.lessThan(-1.5), () => { sceneColor.rgb.assign(vec3(smU.podglad.y)); });

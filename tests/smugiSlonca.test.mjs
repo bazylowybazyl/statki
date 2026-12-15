@@ -49,9 +49,9 @@ test('siła i kształt smug: jeden model, dwa poziomy siły; wygaszenie za kadre
   assert.ok(W.mgielka(0.6) > 0.1 && W.mgielka(1.2) > 0.02 && W.mgielka(1.2) < 0.1, 'ogon wykładniczy');
   assert.equal(W.mgielka(W.SMUGI_TUNE.mgielkaKoniec), 0);
   assert.ok(Math.abs(W.mgielka(1.499) - W.mgielka(1.501)) < 1e-3, 'bez kolistego cięcia');
-  // obecność: 0 dokładnie bez zasłon, gładka i rosnąca (bez progu)
-  assert.equal(W.obecnoscMgielki(0), 0);
-  let o = 0; for (let z = 0.001; z <= 1; z += 0.001) { const v = W.obecnoscMgielki(z); assert.ok(v > o && v - o < 0.03); o = v; }
+  // mgiełka słaba (runda 7: stała siła, gwiazdy i mgławica czytelne): „mocne” ≤ 0,3 HDR
+  assert.ok(W.POZIOMY_SMUG.mocne.jasne <= 0.3 && W.POZIOMY_SMUG.subtelne.jasne < W.POZIOMY_SMUG.mocne.jasne);
+  assert.equal(W.obecnoscMgielki, undefined, 'bez obecności zależnej od zasłonięcia (pulsowała)');
 });
 
 test('kernele smug: maska biegunowa (scena w pełnej rozdzielczości, siatka NaN / Inf), suma narastająca, stan — WGSL bez pow()', () => {
@@ -226,7 +226,7 @@ test('smugi nie zależą od bramki sondy; stan po przerwie bez wygładzania i be
   assert.ok(koniec > 0 && mg > koniec, 'mgiełka poza gałęzią sondy (tarcza schowana — mgiełka gaśnie z przepuszczalnością, nie z sondą)');
   const m = read('src/3d/slonce/smugiSlonca.js');
   assert.match(m, /select\(uPar\.z\.lessThan\(0\.5\), clamp\(B\.uSondaRad\.w, 0\.0, 1\.0\), float\(1\.0\)\)/, 'po przerwie k = 1');
-  assert.match(m, /mix\(select\(okX, prev\.x, zMg\), zMg, select\(okX, k, float\(1\.0\)\)\)/, 'NaN w stanie nie przeżywa');
+  assert.match(m, /mix\(select\(okZ, prev\.z, zT\), zT, select\(okZ, k, float\(1\.0\)\)\)/, 'NaN w stanie nie przeżywa');
   assert.match(m, /atan\(d\.y, d\.x\.add\(1e-12\)\)/);
   assert.match(read('src/3d/core3d.js'), /S\.uPar\.value\.set\(th, aspekt, this\._smugiPoprz \? 0 : 1,/);
 });
@@ -245,14 +245,44 @@ test('tło za Słońcem: kwadrat w płaszczyźnie środka pisze w alfę znacznik
   assert.match(n, /SMUGI_TUNE\.mgielkaKoniec \* tgPol/, 'rozmiar = zasięg mgiełki smug');
 });
 
-test('MGIEŁKA w „uber”: × przepuszczalność, × pustka² piksela, nie w tarczy, obecność gładka, bramka zasłony i zasięgu, sufit; bez promieni wyłaniania', () => {
+test('MGIEŁKA w „uber”: stała siła × przepuszczalność × pustka² piksela, nie w tarczy, bramka zasięgu, sufit; bez obecności i promieni wyłaniania', () => {
   const b = read('src/3d/slonce/blaskSlonca.js');
-  assert.match(b, /If\(zas\.greaterThan\(0\.0\)\.and\(sm\.z\.lessThan\(SMUGI_TUNE\.mgielkaKoniec\)\)/, 'bramka: zasłona i zasięg');
-  assert.match(b, /float\(1\.0\)\.sub\(exp\(zas\.negate\(\)\.div\(SMUGI_TUNE\.obecnoscSkala\)\)\)/, 'obecność bez progu');
+  assert.match(b, /If\(sm\.z\.lessThan\(SMUGI_TUNE\.mgielkaKoniec\)\.and\(B\.smugi\.uSila\.x\.greaterThan\(0\.0\)\)/, 'bramka: zasięg i poziom');
   assert.match(b, /mgielkaTSL\(sm\.z\)\.mul\(sm\.w\)\.mul\(pp\.mul\(pp\)\)/, 'przepuszczalność i sylwetka');
-  assert.match(b, /float\(1\.5\)\)/, 'sufit');
+  assert.match(b, /min\(B\.smugi\.uSila\.x\.mul\(mg\), float\(1\.0\)\)/, 'sufit, bez obecności');
   const m = read('src/3d/slonce/smugiSlonca.js') + b + read('src/3d/core3d.js') + read('src/3d/slonce/slonceWybory.js');
-  for (const z of ['uWyl', 'uFazy', 'strukturaKata', 'fazyStruktury', 'slonceSmugiKaty', 'wylanianie', 'kierunekWylania']) assert.ok(!m.includes(z), `bez śladu promieni wyłaniania: ${z}`);
+  for (const z of ['uWyl', 'uFazy', 'strukturaKata', 'fazyStruktury', 'slonceSmugiKaty', 'wylanianie', 'kierunekWylania', 'obecnoscMgielki', 'obecnoscSkala']) assert.ok(!m.includes(z), `bez śladu: ${z}`);
+});
+
+test('ŹRÓDŁO = tarcza + ciasna korona (lustro CPU): tarcza tuż za krawędzią — łuna z korony, głębiej — ciemno; gaśnie stopniowo', () => {
+  const R = 0.025, lnK = Math.log(W.zasiegSmug(R).rhoKoniec);
+  // kadłub zasłania od środka do ρ = g wzdłuż kąta (tarcza schowana na głębokość g − 1 za krawędzią), za nim pusto
+  const T = (g) => odczytTCpu(profilTCpu((r) => (r < g ? 0 : 1), lnK).T, 12, lnK);
+  let p = 2; const ciag = [];
+  for (const g of [0.6, 0.9, 1.0, 1.1, 1.3, 1.5, 1.7, 1.9, 2.1, 2.5]) { const t = T(g); ciag.push(t); assert.ok(t <= p + 1e-9, `monotonicznie (g ${g}: ${t})`); p = t; }
+  assert.ok(T(1.1) > 0.3, `tarcza tuż za krawędzią — łuna z korony (${T(1.1)})`);
+  assert.ok(T(2.5) < 1e-9, 'głęboko — ciemno');
+  for (let k = 1; k < ciag.length; k++) assert.ok(ciag[k - 1] - ciag[k] < 0.5, `bez skoku do zera: ${ciag}`);
+  // cienki maszt za tarczą (ρ 3–3,1) — cień do końca promienia także od startów korony; maszt przy tarczy (ρ 1,2–1,3) —
+  // starty korony leżą za nim: przeciek najwyżej śladowy z udziału korony? — nie: start 1,5 i 2 są ZA masztem, więc linia
+  // jest jaśniejsza, ale wciąż wyraźna
+  assert.ok(odczytTCpu(profilTCpu((r) => (r > 3 && r < 3.6 ? 0 : 1), lnK).T, 8, lnK) < 1e-9);
+  const blisko = odczytTCpu(profilTCpu((r) => (r > 1.2 && r < 1.3 ? 0 : 1), lnK).T, 8, lnK);
+  assert.ok(blisko < 0.6, `maszt przy tarczy — wyraźna linia (${blisko})`);
+  // pod kadłubem (zasłona od środka aż za 2 R): ciemno
+  assert.ok(odczytTCpu(profilTCpu((r) => (r < 4 ? 0 : 1), lnK).T, 10, lnK) < 1e-9);
+});
+
+test('PÓŁCIEŃ Z GEOMETRII: początek zasłony w buforze kątów, ostry kanał tuż za zasłoną, rozmycie z odległością OD ZASŁONY', () => {
+  const R = 0.025, lnK = Math.log(W.zasiegSmug(R).rhoKoniec);
+  const { tZas } = profilTCpu((r) => (r > 3 && r < 3.2 ? 0 : 1), lnK);
+  assert.ok(tZas < 1 && Math.abs(rhoZT(tZas, lnK) - 3) < 0.3, `początek zasłony ~ρ 3 (${rhoZT(tZas, lnK)})`);
+  assert.equal(profilTCpu(() => 1, lnK).tZas, 2, 'bez zasłony — 2');
+  const T = W.SMUGI_TUNE;
+  assert.ok(T.polcienOd > 0.03 && T.polcienOd < T.polcienSrodekDo && T.polcienSrodekDo < T.polcienSzerokiOd && T.polcienSzerokiOd < T.polcienSzerokiDo);
+  const m = read('src/3d/slonce/smugiSlonca.js');
+  assert.match(m, /S\.zasRW\.element\(i\)\.assign\(tZas\)/);
+  assert.match(m, /smoothstep\(TT\.polcienOd, TT\.polcienSrodekDo, dz\)/, 'odległość od zasłony, nie od Słońca');
 });
 
 test('niebo bez flagi jednego świata: WGSL bajt w bajt jak w main sprzed rundy 4 (wzorzec skrótu, świeży proces)', async () => {
