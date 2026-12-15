@@ -1611,21 +1611,28 @@ async function scenaBomb() {
     r.cel = (await json(`${B}.stats()`)).ostatniCel;
     const t0 = Date.now(); let st = null;
     while (Date.now() - t0 < 12000) { await klatki(2); st = await json(`${B}.stats()`); if (st.obraz.wybuchy > w0) break; }
-    let tw = Date.now();
+    // Chwile kadrów liczone CZASEM FIZYKI od wykrycia wybuchu (wybuch był ≤ 2 klatki wcześniej), każdy kadr w PAUZIE:
+    // zrzut trwa ~0,2–1 s, a bez pauzy zjadał czas gry — kadry po nim wypadały później, niż podano (fala plazmy żyje
+    // do ~1,3 s, przy obciążonym komputerze A/B fali trafiał już po niej: „fal 0”).
+    const czasGry = () => json(`${HAK}.stats().fizyka.czas`);
+    const tg0 = await czasGry();
     if (!st || st.obraz.wybuchy <= w0) { console.log(`bomby ${rodzaj}: brak wybuchu`); kod = 1; }
     // FALA KULISTA (A/B w pauzie — ta sama zamrożona chwila wybuchu): z falą / bez (przełącznik „Fala uderzeniowa bomb”),
     // atom także „kulista + szybka”; potem to samo z boku (wolna kamera 80° od pionu — kąty haka w stopniach) — kula, nie
     // płaski pierścień
     const kFali = rodzaj === 'atom' ? 0.9 : 0.45;
     for (const k of [...kadry, kFali].sort((a, b) => a - b)) {
-      while (Date.now() - tw < k * 1000) await klatki(1);
+      while ((await czasGry()) - tg0 < k) await klatki(1);
+      await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+      const wiek = +((await czasGry()) - tg0).toFixed(3);
       if (k !== kFali) {
+        const tz = Date.now();
         await zrzut(`61-bomba-${rodzaj}-${String(k).replace('.', '_')}s`);
-        r.kadry.push({ t: k, ...(await json(`${B}.stats()`)).obraz });
+        r.kadry.push({ t: k, wiek, zrzutS: (Date.now() - tz) / 1000, ...(await json(`${B}.stats()`)).obraz });
+        await json(`${HAK}.ustaw({ pauza: false })`);
         continue;
       }
-      const tp = Date.now(), pref = `62-fala-${rodzaj}`, ab = { t: k };
-      await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+      const pref = `62-fala-${rodzaj}`, ab = { t: k, wiek };
       const ujecie = async (tryb, nazwa) => {
         await json(`${HAK}.przelaczniki.ustaw('falaBomb', '${tryb}')`); await klatki(4); await czekaj(150); await klatki(2);
         await zrzut(`${pref}-${nazwa}`);
@@ -1642,12 +1649,12 @@ async function scenaBomb() {
       await json(`${HAK}.przelaczniki.ustaw('falaBomb', 'kula')`);
       await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 0.7, przes: [${pz}], zoom: 0.16 })`); await klatki(4);
       await json(`${HAK}.ustaw({ pauza: false })`);
-      tw += Date.now() - tp;
       r.abFali = ab;
-      console.log(`bomby ${rodzaj}: fala — fal ${ab.kula.fale}, ${ab.kula.faleMaxPx?.toFixed?.(1)} px; różnica z falą / bez ${JSON.stringify(ab.roznica)}, z boku ${JSON.stringify(ab.roznicaBok)}`);
+      console.log(`bomby ${rodzaj}: fala (${wiek} s po wybuchu) — fal ${ab.kula.fale}, ${ab.kula.faleMaxPx?.toFixed?.(1)} px; różnica z falą / bez ${JSON.stringify(ab.roznica)}, z boku ${JSON.stringify(ab.roznicaBok)}`);
       if (!(ab.kula.fale > 0) || !(ab.roznica.pct8 > 0.2) || !(ab.roznicaBok.pct8 > 0.2)) { console.log(`bomby ${rodzaj}: fali nie widać`); kod = 1; }
       if (ab.brak.fale !== 0) { console.log(`bomby ${rodzaj}: fala mimo „wyłączona”`); kod = 1; }
     }
+    console.log(`bomby ${rodzaj}: kadry (chwila / czas gry przy pauzie / zrzut [s]) ${r.kadry.map((q) => `${q.t}/${q.wiek}/${q.zrzutS.toFixed(2)}`).join(', ')}`);
     await czekaj(1500);
     const ok1 = await json(`${HAK}.walka.okrety()`);
     r.okrety = ok1.map((o) => ({ id: o.id, model: o.model, gracz: !!o.gracz, dzialajacy: o.dzialajacy, zniszczony: o.zniszczony, belki: o.belkiZerwane, plyty: o.plytyOderwane }));
