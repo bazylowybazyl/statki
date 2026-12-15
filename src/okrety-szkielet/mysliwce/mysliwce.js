@@ -32,7 +32,7 @@
 import { DT, prng } from '../stale.js';
 import { ticksAt120 } from '../../game/stepDecay.js';
 import { runAdvancedFighterAI, ustawSwiatMozgu } from '../../ai/fighterBrain.js';
-import { stepFighterFlight, FIGHTER_FLIGHT_TUNE } from '../../game/flight/fighterFlight.js';
+import { stepFighterFlight, fighterFlightSpec, FIGHTER_FLIGHT_TUNE } from '../../game/flight/fighterFlight.js';
 import { getFighterSquadronDef } from '../../data/fighterSquadrons.js';
 import { chevronFormationOffset, computeLaunchVector, FIGHTER_LAUNCH } from '../../game/fighterLaunch.js';
 import { leadAim3D, shipAimHeight, segmentSphereToi } from '../../game/weapons3D.js';
@@ -71,8 +71,12 @@ export const ROZKAZ = Object.freeze({ idle: 0, escort: 1, attack: 2, return: 3 }
 /** Wynik rozkazu Z (migawka `wynik`). */
 export const WYNIK_Z = Object.freeze({ START: 1, ESKORTA: 2, ATAK: 3, POWROT: 4, START_TRWA: 0, BRAK_HANGAROW: -1, WYLACZONE: -2, ZNISZCZONY: -3, SKOK: -4 });
 
-/** Rekord maszyny w migawce (Float64): id, x, y, z (świat), vx, vy, vz, kurs, ω skrętu, rodzaj, strona, hp (0…1), stan, flagi, nosiciel, pochylenie. */
-export const POLA_MASZYNY = 16;
+/**
+ * Rekord maszyny w migawce (Float64): id, x, y, z (świat), vx, vy, vz, kurs, PRZECHYŁ [rad] (ω · v / przeciążenie karty ×
+ * 65° — dawne `fighterBankTarget`), rodzaj, strona, hp (0…1), stan, flagi, nosiciel, pochylenie, ciąg (0,25 + 0,75 · v / v_max).
+ */
+export const POLA_MASZYNY = 17;
+const PRZECHYL_MAKS = 65 * Math.PI / 180;
 /** Zdarzenie (Float64): typ (`ZD_TYP`), x, y, z (świat), vx, vy, vz, rodzaj, strona. */
 export const ZD_MYS = 9;
 export const ZD_TYP = Object.freeze({ START: 1, LADOWANIE: 2, SMIERC: 3 });
@@ -292,7 +296,7 @@ export class Mysliwce {
           radius: Math.sqrt(halfLen * halfLen + halfWid * halfWid), geomR: Math.sqrt(halfLen * halfLen + halfWid * halfWid), halfLen, halfWid,
           cxL: cx, cyL: cy, czL: (ob.z0 + ob.z1) / 2, zSrW: 0,
           dead: false, destroyed: false, isCapitalShip: true, fighter: false, type: 'okret', strona: 'neutralny', friendly: false, isPirate: false,
-          model3DProfileId: 'szkielet', shipFrame: undefined, __hullBand: null, wrak: false, _jest: true };
+          model3DProfileId: 'szkielet', shipFrame: undefined, __hullBand: null, wrak: false, aktywny: false, _jest: true };
         w.__hullBand = { zBot: 0, zTop: 0, id: 'szkielet', m: 'szkielet', f: undefined, t: 'okret', p: false };
         this.widoki.set(ok.id, w);
         zmiana = true;
@@ -313,6 +317,8 @@ export class Mysliwce {
       const strona = wrak ? 'neutralny' : (ok.strona || 'neutralny');
       if (wrak && !w.wrak) this._zapomnijCel(w);
       w.wrak = wrak;
+      // cel dla mózgu: gracz, okręt z AI albo okręt wskazany (cele walki gracza); bierne kukły — tylko wskazane
+      w.aktywny = ok === sc.gracz || !!(ok.ai && ok.ai.wl) || this.cele.indexOf(ok.id) >= 0;
       if (w.strona !== strona) { w.strona = strona; w.friendly = strona === 'gracz' || strona === 'tn'; w.isPirate = strona === 'piraci'; hb.p = w.isPirate; }
     }
     for (let i = this.widokiLista.length - 1; i >= 0; i--) {
@@ -747,10 +753,13 @@ export function zbierzMysliwce(sc) {
     const f = M.lista[k], o = k * POLA_MASZYNY;
     const vh = Math.sqrt(f.vx * f.vx + f.vy * f.vy);
     dane[o] = f.id; dane[o + 1] = f.x; dane[o + 2] = f.y; dane[o + 3] = f.z + zR; dane[o + 4] = f.vx; dane[o + 5] = f.vy; dane[o + 6] = f.vz;
-    dane[o + 7] = f.angle; dane[o + 8] = Number(f.__flOmega) || 0; dane[o + 9] = RODZAJ_MASZYNY[f.fighterDoctrine] ?? 0;
+    const spec = fighterFlightSpec(f), sp = Math.sqrt(vh * vh + f.vz * f.vz);
+    let bank = (Number(f.__flOmega) || 0) * vh / Math.max(1, spec.latAccel); bank = bank > 1 ? 1 : bank < -1 ? -1 : bank;
+    dane[o + 7] = f.angle; dane[o + 8] = bank * PRZECHYL_MAKS; dane[o + 9] = RODZAJ_MASZYNY[f.fighterDoctrine] ?? 0;
     dane[o + 10] = indeksStrony(f.strona); dane[o + 11] = f.maxHp > 0 ? Math.max(0, f.hp / f.maxHp) : 0; dane[o + 12] = STAN_MASZYNY[f.state] ?? 0;
     dane[o + 13] = (f.playerOwned ? FLAGA.GRACZ : 0) | (f.__launchFrom ? FLAGA.START : 0) | (f.state === 'rtb' ? FLAGA.POWROT : 0) | (f.isPirate ? FLAGA.PIRAT : 0);
     dane[o + 14] = f.nosicielId; dane[o + 15] = Math.atan2(f.vz, Math.max(vh, 1));
+    dane[o + 16] = Math.min(1, 0.25 + 0.75 * sp / Math.max(1, spec.maxSpeed));
   }
   const s = M.stanGracza();
   return {

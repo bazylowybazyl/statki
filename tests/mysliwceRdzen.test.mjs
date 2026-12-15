@@ -1,0 +1,194 @@
+// Nowa gra — MYŚLIWCE W RDZENIU (`src/okrety-szkielet/mysliwce/`, reguła `mysliwce`, § „Nowa gra”): eskadry gracza pod Z
+// (start z wyrzutni Atlasa, eskorta, atak, powrót i lądowanie), prześwit nad kadłubem (prawdziwa bryła — mapa wysokości),
+// dobór celów (cel z namiaru pierwszy), broń przez pulę walki (tarcza, płyty, IFF), kocioł bez „szału”, wrogi nosiciel,
+// styki (skok gracza, reset), migawka do lustra, determinizm.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
+
+const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów (assets/statki-szkielet)' };
+const kroki = (sc, s, co = null) => { for (let k = 0, n = Math.round(s * 60); k < n; k++) { sc.krok(); if (co) co(k); } };
+function wrog(sc, odl, { ai = false, model = 'bellator', dy = 0, dz = 0 } = {}) {
+  const p = sc.gracz.model.ramaM.o, yaw = sc.gracz.kurs();
+  const id = sc.dodajOkret(model, { x: p[0] + Math.cos(yaw) * odl - Math.sin(yaw) * dy, y: p[1] + Math.sin(yaw) * odl + Math.cos(yaw) * dy, z: p[2] + dz,
+    kurs: yaw + Math.PI, strona: 'piraci', ai, dzialajacy: true });
+  return sc.okrety.find((o) => o.id === id);
+}
+const gracza = (M) => M.lista.filter((f) => f.playerOwned);
+
+/** Maszyna wewnątrz bryły okrętu: komórka mapy wysokości pod nią i wysokość w [bot − r, top + r] (rama M). */
+function wBryle(ok, f, zRef, q = [0, 0, 0]) {
+  const m = ok.d.mapa, r = f.radius || 12;
+  ok.model.doRamy(f.x, f.y, f.z + zRef, q);
+  const cx = Math.floor((q[0] - m.x0) / m.cell), cy = Math.floor((q[1] - m.y0) / m.cell);
+  if (cx < 0 || cy < 0 || cx >= m.W || cy >= m.H) return false;
+  const c = cy * m.W + cx, t = m.top[c];
+  return Number.isFinite(t) && q[2] < t + r * 0.5 && q[2] > m.bot[c] - r * 0.5;
+}
+
+test('wyrzutnie Atlasa z wnęk burtowych: 3 na burtę, przy burcie, od dziobu do rufy', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  const T = sc.mysliwce.wyrzutnie(sc.gracz, 6);
+  assert.equal(T.length, 6);
+  assert.deepEqual(T.map((t) => t.side).sort(), [-1, -1, -1, 1, 1, 1]);
+  const ob = sc.gracz.d.obrys;
+  for (const t of T) {
+    assert.ok(/wneka/.test(t.nazwa), t.nazwa);
+    assert.ok(Math.abs(t.local.y) > 0.4 * (ob.y1 - ob.y0) / 2, `wyrzutnia przy burcie: y ${t.local.y}`);
+    assert.ok(t.local.x > ob.x0 && t.local.x < ob.x1);
+  }
+  // okręt bez wnęk (Bellator) — z obrysu mapy
+  const b = wrog(sc, 6000);
+  const TB = sc.mysliwce.wyrzutnie(b, 2);
+  assert.equal(TB.length, 2);
+});
+
+test('Z: start z hangarów → ESKORTA → ATAK → POWRÓT i lądowanie wszystkich; po lądowaniu bezczynne', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce;
+  assert.equal(M.rozkaz('z'), 1);
+  assert.equal(M.rozkazGracza.order, 'escort');
+  kroki(sc, 4);
+  const s = M.stanGracza();
+  assert.equal(s.wLocie, s.pelny, `wszystkie w locie po 4 s: ${JSON.stringify(s)}`);
+  assert.equal(s.pelny, 54);
+  // eskorta: maszyny przy Atlasie
+  const p = sc.gracz.model.bodies[0].pos;
+  kroki(sc, 4);
+  for (const f of gracza(M)) assert.ok(Math.hypot(f.x - p.x, f.y - p.y) < 6000, `eskorta przy Atlasie: ${Math.hypot(f.x - p.x, f.y - p.y)}`);
+  assert.equal(M.rozkaz('z'), 3); assert.equal(M.rozkazGracza.order, 'attack');
+  kroki(sc, 1);
+  assert.equal(M.rozkaz('z'), 4); assert.equal(M.rozkazGracza.order, 'return');
+  let t = 0;
+  while (M.rozkazGracza.order === 'return' && t < 60 * 60) { sc.krok(); t++; }
+  assert.equal(M.rozkazGracza.order, 'idle', `wszystkie wylądowały w ${(t / 60).toFixed(1)} s`);
+  assert.equal(M.licz.ladowania, 54);
+  assert.equal(M.n, 0);
+  // następne Z — start od nowa (pełne eskadry)
+  assert.equal(M.rozkaz('z'), 1);
+});
+
+test('prześwit: maszyny nie wchodzą w bryłę okrętów (mapa wysokości) — eskorta i atak na Bellatora', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce, b = wrog(sc, 5000);
+  M.rozkaz('z'); kroki(sc, 4);
+  M.rozkaz('cele', [b.id]); M.rozkaz('z');
+  let probki = 0, wewnatrz = 0, push = 0;
+  const q = [0, 0, 0];
+  kroki(sc, 25, (k) => {
+    if (k % 3) return;
+    for (const f of M.lista) {
+      if (f.__launchFrom) continue;        // start z wyrzutni (w płaszczyźnie, nosiciel zwolniony z prześwitu)
+      probki++;
+      if (wBryle(b, f, M.zRef, q) || wBryle(sc.gracz, f, M.zRef, q)) wewnatrz++;
+    }
+  });
+  for (const f of M.lista) push += f.__flPushN || 0;
+  assert.ok(probki > 5000, `próbki ${probki}`);
+  assert.ok(wewnatrz / probki < 0.002, `w bryle ${wewnatrz} z ${probki} próbek (wypchnięcia ${push})`);
+});
+
+test('ATAK: cel z namiaru pierwszy, Bellator dostaje (tarcza, potem płyty); własny Atlas bez ran od maszyn (IFF)', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  sc.ustawTarcze(true);
+  const M = sc.mysliwce, b = wrog(sc, 6000), c = wrog(sc, 6000, { model: 'iron-skull', dy: 2500 });
+  M.rozkaz('z'); kroki(sc, 4);
+  const at0 = sc.gracz.zerwLicz, atP0 = sc.gracz.stan.licz.oderwane || 0, tarcze0 = sc.walka.licz.trafieniaTarcz;
+  M.rozkaz('cele', [b.id]); M.rozkaz('z');
+  let naB = 0, naC = 0;
+  kroki(sc, 20, (k) => { if (k % 30 === 0) for (const f of M.lista) { if (f.target === M.widokOkretu(b.id)) naB++; else if (f.target === M.widokOkretu(c.id)) naC++; } });
+  assert.ok(naB > 4 * naC, `cel z namiaru pierwszy: na Bellatora ${naB}, na Iron Skulla ${naC}`);
+  assert.ok(sc.walka.licz.trafieniaTarcz > tarcze0, 'trafienia w pole Bellatora');
+  assert.ok((b.stan.licz.oderwane || 0) > 0 || b.zerwLicz > 0, `Bellator ranny: płyty ${b.stan.licz.oderwane}, belki ${b.zerwLicz}`);
+  assert.equal(sc.gracz.zerwLicz, at0, 'Atlas bez zerwanych belek od własnych maszyn');
+  assert.equal(sc.gracz.stan.licz.oderwane || 0, atP0, 'Atlas bez oderwanych płyt od własnych maszyn');
+});
+
+test('kocioł: wroga eskadra ginie od maszyn gracza; lot bez „szału” (zawrotki > 150° w < 1,3 s rzadko)', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce;
+  M.rozkaz('z'); kroki(sc, 4);
+  const p = sc.gracz.model.bodies[0].pos, yaw = sc.gracz.kurs();
+  M.rozkaz('wrogaEskadra', { x: p.x + Math.cos(yaw) * 5000, y: p.y + Math.sin(yaw) * 5000, z: p.z + 300, rola: 'multirole', ile: 9 });
+  const tory = new Map();
+  kroki(sc, 40, (k) => {
+    if (k % 6) return;
+    for (const f of M.lista) { let tr = tory.get(f.id); if (!tr) tory.set(f.id, tr = []); tr.push([k / 60, Math.atan2(f.vy, f.vx)]); }
+  });
+  const wrogie = M.lista.filter((f) => f.isPirate).length;
+  assert.ok(wrogie < 9, `wroga eskadra traci maszyny: zostało ${wrogie} z 9`);
+  assert.ok(M.licz.smierci > 0);
+  let zaw = 0, min = 0;
+  for (const tr of tory.values()) {
+    if (tr.length < 5) continue;
+    min += (tr[tr.length - 1][0] - tr[0][0]) / 60;
+    let j = 0;
+    for (let i = 1; i < tr.length; i++) {
+      while (tr[i][0] - tr[j][0] > 1.3) j++;
+      let d = Math.abs(tr[i][1] - tr[j][1]); if (d > Math.PI) d = 2 * Math.PI - d;
+      if (d > 150 * Math.PI / 180) { zaw++; j = i; }
+    }
+  }
+  const naMin = zaw / min;
+  // dawny „szał”: zawrotka co ~1,3 s = ~46 / min; kocioł pilota z ograniczonym przeciążeniem — kilka na minutę
+  assert.ok(naMin < 8, `zawrotki ${naMin.toFixed(2)} / maszynę / min`);
+});
+
+test('wrogi nosiciel (przełącznik): Bellator z AI wypuszcza maszyny piratów przy wrogu w zasięgu; bez przełącznika — nie', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce;
+  wrog(sc, 7000, { ai: true });
+  kroki(sc, 6);
+  assert.equal(M.n, 0, 'rdzeń domyślnie bez wrogich nosicieli');
+  M.rozkaz('wrogNosiciele', true);
+  kroki(sc, 6);
+  const piraci = M.lista.filter((f) => f.isPirate);
+  assert.ok(piraci.length >= 4, `maszyny piratów: ${piraci.length}`);
+  assert.ok(piraci.every((f) => f.squad.leader && f.squad.leader.__widok), 'nosiciel jako lider');
+});
+
+test('skok gracza: maszyny w locie wracają na pokład; reset czyści wszystko', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce;
+  M.rozkaz('z'); kroki(sc, 3);
+  assert.ok(M.n > 0);
+  M._duchGracza = () => true;          // gracz w skoku / hipercruise'ie (duch napędu)
+  kroki(sc, 0.1);
+  assert.equal(gracza(M).length, 0, 'maszyny gracza na pokładzie w skoku');
+  assert.equal(M.rozkazGracza.order, 'idle');
+  delete M._duchGracza;
+  M.rozkaz('z'); M.rozkaz('wrogaEskadra', { ile: 4 }); kroki(sc, 2);
+  assert.ok(M.n > 0);
+  sc.reset();
+  assert.equal(M.n, 0); assert.equal(M.kolejka.length, 0); assert.equal(M.rozkazGracza.order, 'idle');
+});
+
+test('migawka: pakiet maszyn → lustro (pola, zdarzenia startu, stan eskadr)', BEZ, async () => {
+  const { zbierzMysliwce, zastosujMysliwce, POLA_MASZYNY, ZD_MYS, ZD_TYP } = await import('../src/okrety-szkielet/mysliwce/mysliwce.js');
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce;
+  M.rozkaz('z');
+  let startow = 0;
+  kroki(sc, 1, () => { const k = zbierzMysliwce(sc); for (let i = 0; i < k.nZd; i++) if (k.zd[i * ZD_MYS] === ZD_TYP.START) startow++; });
+  const k = zbierzMysliwce(sc);
+  assert.equal(k.n, M.n);
+  assert.equal(k.dane.length, M.n * POLA_MASZYNY);
+  assert.ok(startow > 0 && startow === M.licz.starty, `zdarzenia startu ${startow}, starty ${M.licz.starty}`);
+  const f = M.lista[0];
+  assert.equal(k.dane[0], f.id); assert.equal(k.dane[1], f.x); assert.equal(k.dane[3], f.z + M.zRef);
+  assert.equal(k.gracz[3], 1, 'rozkaz ESKORTA');
+  const lustro = { mysliwce: { lustro: null, poprz: null } };
+  zastosujMysliwce(lustro, k);
+  assert.equal(lustro.mysliwce.lustro, k);
+});
+
+test('determinizm: dwa przebiegi z tym samym ziarnem — maszyny bit w bit', BEZ, async () => {
+  const przebieg = async () => {
+    const sc = await scenaAi('atlas', []);
+    const M = sc.mysliwce;
+    wrog(sc, 5000);
+    M.rozkaz('z'); kroki(sc, 3); M.rozkaz('wrogaEskadra', { ile: 6 }); M.rozkaz('z'); kroki(sc, 5);
+    return M.lista.map((f) => [f.id, f.x, f.y, f.z, f.hp]).sort((a, b) => a[0] - b[0]);
+  };
+  assert.deepEqual(await przebieg(), await przebieg());
+});

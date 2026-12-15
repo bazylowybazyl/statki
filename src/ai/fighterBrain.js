@@ -1922,7 +1922,16 @@ function runGuard(npc, dt, spec) {
     // Lider porusza się — slot jedzie z nim (dopasowanie prędkości), z daleka dolot.
     const lvx = (!isLeader && leader) ? targetVx(leader) : 0;
     const lvy = (!isLeader && leader) ? targetVy(leader) : 0;
-    const wantSpeed = Math.min(currentMax, distToSpot * kp);
+    let wantSpeed = Math.min(currentMax, distToSpot * kp);
+    // nowa gra (SW.guardDeadZone): dolot do miejsca w szyku ZBIEŻNY — prędkość względem lidera najwyżej √(przeciążenie ·
+    // odległość / 2) (promień skrętu < połowy odległości: łuk dochodzi do miejsca), w martwej strefie miejsca — tylko lot z
+    // liderem. Dawny regulator przy stojącym nosicielu krążył wokół miejsca w odległości ~500 j. (prędkość ~1500 j/s, promień
+    // skrętu większy niż odległość) — zawrotka co ~1,5 s. Stara gra — strefa 0, bez zmian.
+    const dz0 = SW.guardDeadZone;
+    if (dz0 > 0 && !isLeader) {
+      if (distToSpot < dz0) wantSpeed = 0;
+      else { const zb = Math.sqrt(spec.latAccel * distToSpot * 0.5); if (wantSpeed > zb) wantSpeed = zb; }
+    }
 
     const w = addSeparation(npc, want((dx / len) * wantSpeed + lvx, (dy / len) * wantSpeed + lvy));
     let face = NaN;

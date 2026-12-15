@@ -84,7 +84,8 @@ export function utworzSwiatMozgu(M) {
     random: () => M.los(),
     getLeadAim: wyprzedzenie2D,
     scoreAiTarget: (s, t, am) => ocenaCelu(s, t, am, SW.ship),
-    isEnemyUnit: (a, b) => !!a && !!b && !b.dead && a !== b && wrogie(a.strona, b.strona),
+    // okręt BIERNY (bez AI, nie gracz) jest celem tylko wskazany (cel walki gracza) — jak automat dział (`wrogAutomatu`)
+    isEnemyUnit: (a, b) => !!a && !!b && !b.dead && a !== b && wrogie(a.strona, b.strona) && (!b.__widok || b.aktywny),
     getUnitKind: (u) => (isCraft(u) ? 'fighter' : 'ship'),
     getFighterTargetGeom: (t, out) => {
       if (!t || !t.__widok) return false;
@@ -103,7 +104,9 @@ export function utworzSwiatMozgu(M) {
       sep.ax += ax || 0; sep.ay += ay || 0;
       return sep;
     },
-    FighterBombs: null
+    FighterBombs: null,
+    /** Martwa strefa miejsca w szyku [j.] (mózg: `runGuard`) — skrzydłowy przy miejscu leci z liderem, nie zawraca w miejscu. */
+    guardDeadZone: 60
   };
   return SW;
 }

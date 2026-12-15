@@ -1491,6 +1491,119 @@ async function scenaBomb() {
   return wynik;
 }
 
+/**
+ * MYŚLIWCE (reguła `mysliwce`, § „Nowa gra”): wrogi Bellator z AI 7 km przed dziobem (działa Atlasa w RĘCE — ogień robią
+ * maszyny), prawdziwy klawisz Z: START → ESKORTA → (namiar na Bellatora) Z: ATAK → J: wroga eskadra (KOCIOŁ) → Z: POWRÓT
+ * i lądowanie. Zrzuty z kamery zablokowanej i wolnej (z bliska), liczby z haka `__gra.mysliwce` (stan, lista) i walki
+ * (Bellator: płyty, belki, tarcza). Lot czytelny: zawrotki (zmiana kursu > 150° w < 1,3 s) na maszynę na minutę z listy.
+ * Kod 1: brak startu, ataku bez trafień w Bellatora, brak lądowań, pipeline w klatce.
+ */
+async function scenaMysliwcow() {
+  const M = `${HAK}.mysliwce`, wynik = {};
+  const kl = async (code, kc) => {
+    await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: code.slice(-1).toLowerCase(), code, windowsVirtualKeyCode: kc });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: code.slice(-1).toLowerCase(), code, windowsVirtualKeyCode: kc });
+  };
+  await json(`${HAK}.reset()`); await czekaj(800);
+  await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
+  if (args.sklad) await json(`${M}.ustaw({ sklad: '${args.sklad}' })`);
+  // atak na samego Bellatora (bez jego maszyn — doktryna myśliwców woli maszyny wroga); wrogie nosiciele — w kotle
+  await json(`${M}.ustaw({ wrog: false })`);
+  const idB = await json(`${HAK}.ai.dodaj('bellator', { odl: 7000, bok: 0, ai: true })`);
+  await czekaj(600);
+  const okrety = async () => (await json(`${HAK}.walka.okrety()`));
+  const at = (await okrety()).find((o) => o.gracz);
+  const stanB = async () => { const o = (await okrety()).find((q) => q.id === idB); const t = await json(`${HAK}.tarcze?.stan?.() ?? null`); return { ...o, tarcza: t }; };
+  const przes = async (k) => { const b = (await okrety()).find((q) => q.id === idB), a = (await okrety()).find((q) => q.gracz); return [(b.pozycja[0] - a.pozycja[0]) * k, (b.pozycja[1] - a.pozycja[1]) * k, 0]; };
+  // tor maszyn: próbki listy co ~100 ms (zawrotki — kurs prędkości)
+  const tory = new Map(), probki = async (ms) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      const L = await json(`${M}.lista()`), t = Date.now() / 1000;
+      for (const f of L) { let tr = tory.get(f.id); if (!tr) tory.set(f.id, tr = []); tr.push([t, Math.atan2(f.vy, f.vx), f.z, f.stan, f.flagi & 1]); }
+      await czekaj(100);
+    }
+  };
+  const ujecia = async (nazwa, kWolna = 0.5) => {
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(4); await czekaj(200);
+    await zrzut(`${nazwa}-zablokowana`);
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: 30, kat: 62, przes: [${await przes(kWolna)}], zoom: 0.9 })`); await klatki(6); await czekaj(250);
+    await zrzut(`${nazwa}-wolna`);
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(2);
+  };
+  wynik.b0 = await stanB(); wynik.tarcz0 = (await json(`${M}.stan()`))?.trafieniaTarcz ?? 0;
+  // START (Z)
+  await kl('KeyZ', 90); await czekaj(1200);
+  await json(`${HAK}.kamera({ tryb: 'wolna', az: 200, kat: 55, przes: [0, 0, 0], zoom: 0.45 })`); await klatki(4); await czekaj(200);
+  await zrzut('70-start-wolna');
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(4); await czekaj(200);
+  await zrzut('70-start-zablokowana');
+  wynik.start = await json(`${M}.stan()`);
+  console.log(`myśliwce: start — ${JSON.stringify({ n: wynik.start?.n, wLocie: wynik.start?.wLocie, kolejka: wynik.start?.wKolejce, rozkaz: wynik.start?.rozkaz })}`);
+  await probki(5000);
+  await ujecia('71-eskorta', 0.02);
+  // zbliżenie: pauza, wolna kamera z bliska przy maszynie gracza (sylwetka modelu, płomień, kreska wysokości)
+  {
+    const L = await json(`${M}.lista()`), a = (await okrety()).find((o) => o.gracz), f = L.find((q) => q.flagi & 1);
+    if (f) {
+      await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: 140, kat: 70, przes: [${f.x - a.pozycja[0]}, ${f.y - a.pozycja[1]}, ${f.z - a.pozycja[2]}], zoom: 7 })`); await klatki(6); await czekaj(300);
+      await zrzut('71-eskorta-zblizenie');
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: 140, kat: 70, przes: [${f.x - a.pozycja[0]}, ${f.y - a.pozycja[1]}, ${f.z - a.pozycja[2]}], zoom: 2 })`); await klatki(6); await czekaj(300);
+      await zrzut('71-eskorta-zblizenie2');
+      await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(2);
+    }
+  }
+  wynik.eskorta = await json(`${M}.stan()`);
+  // ATAK: namiar (cel wskazany) na Bellatora, Z
+  await json(`${HAK}.walka.wskaz(${idB})`);
+  await kl('KeyZ', 90); await czekaj(300);
+  wynik.atakRozkaz = (await json(`${M}.stan()`)).rozkaz;
+  await probki(9000);
+  await ujecia('72-atak', 0.95);
+  wynik.atak = await json(`${M}.stan()`); wynik.b1 = await stanB();
+  console.log(`myśliwce: atak — rozkaz ${wynik.atakRozkaz}, Bellator płyty ${wynik.b0.plytyOderwane} → ${wynik.b1.plytyOderwane}, belki ${wynik.b0.belkiZerwane} → ${wynik.b1.belkiZerwane}, strzały ${wynik.atak?.licz?.strzaly}, trafienia maszyn ${wynik.atak?.licz?.trafienia}`);
+  wynik.tarcz1 = wynik.atak?.trafieniaTarcz ?? 0;
+  console.log(`myśliwce: atak — trafienia w pola ${wynik.tarcz0} → ${wynik.tarcz1}`);
+  if (!(wynik.b1.plytyOderwane > wynik.b0.plytyOderwane || wynik.b1.belkiZerwane > wynik.b0.belkiZerwane || wynik.tarcz1 > wynik.tarcz0)) { console.log('myśliwce: Bellator bez trafień po ataku'); kod = 1; }
+  // KOCIOŁ: wroga eskadra (J) przed dziobem i maszyny wrogiego nosiciela
+  await json(`${M}.ustaw({ wrog: true })`);
+  await kl('KeyJ', 74); await czekaj(400);
+  await probki(7000);
+  await ujecia('73-kociol', 0.5);
+  wynik.kociol = await json(`${M}.stan()`);
+  // POWRÓT (Z) i lądowanie
+  await kl('KeyZ', 90); await czekaj(300);
+  wynik.powrotRozkaz = (await json(`${M}.stan()`)).rozkaz;
+  await probki(6000);
+  await ujecia('74-powrot', 0.02);
+  const t0 = Date.now(); let st = null;
+  while (Date.now() - t0 < 25000) { st = await json(`${M}.stan()`); if (st && st.rozkaz === 'W HANGARACH') break; await czekaj(500); }
+  wynik.powrot = st;
+  console.log(`myśliwce: powrót — rozkaz ${st?.rozkaz}, lądowania ${st?.licz?.ladowania}, śmierci ${st?.licz?.smierci}, w locie ${st?.wLocie}`);
+  if (!(st?.licz?.ladowania > 0)) { console.log('myśliwce: brak lądowań'); kod = 1; }
+  if (!(wynik.start?.n > 0 || wynik.start?.wKolejce > 0)) { console.log('myśliwce: brak startu'); kod = 1; }
+  // zawrotki: zmiana kursu prędkości > 150° w oknie < 1,3 s (dawny „szał”: co ~1,3 s)
+  let zaw = 0, minuty = 0;
+  for (const tr of tory.values()) {
+    if (tr.length < 5) continue;
+    minuty += (tr[tr.length - 1][0] - tr[0][0]) / 60;
+    let j = 0;
+    for (let i = 1; i < tr.length; i++) {
+      while (tr[i][0] - tr[j][0] > 1.3) j++;
+      let d = Math.abs(tr[i][1] - tr[j][1]); if (d > Math.PI) d = 2 * Math.PI - d;
+      if (d > 150 * Math.PI / 180) { zaw++; j = i; }
+    }
+  }
+  wynik.zawrotkiNaMinute = minuty > 0 ? +(zaw / minuty).toFixed(2) : null;
+  wynik.maszynMinut = +minuty.toFixed(1);
+  console.log(`myśliwce: zawrotki ${wynik.zawrotkiNaMinute} / maszynę / min (${wynik.maszynMinut} maszynominut)`);
+  const s = await json(`${HAK}.stats()`);
+  wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+  if (s.pipelineSync > 0) { console.log(`myśliwce: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
+  return wynik;
+}
+
 async function scenaWnetrznosci(sc) {
   const W = `${HAK}.wnetrznosci`, wynik = {};
   // kierowanie ogniem: grupy w RĘCE (działa domyślnie na AUTO — liczby trafień i śmierci mają iść tylko z ognia sceny)
@@ -4311,6 +4424,8 @@ try {
         raport.sceny.tarcze = await scenaTarcz();
       } else if (sc === 'bomby') {
         raport.sceny.bomby = await scenaBomb();
+      } else if (sc === 'mysliwce') {
+        raport.sceny.mysliwce = await scenaMysliwcow();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'wnRdzen' || sc === 'wnRozpad' || sc === 'wnSilnik' || sc === 'wnWyrwa' || sc === 'wnStanowisko' || sc === 'wnKoszt' || sc === 'wnGracz') {

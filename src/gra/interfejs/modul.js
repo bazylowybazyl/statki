@@ -73,6 +73,9 @@ function odswiezEncje(ctx, zCzesciami) {
   }
   I.odczyty.length = n;
   odswiezSwiat(I.sw, { u: ctx.u, dane: I.odczyty, zPlaszczyzny: I.zPl, klasy: I.klasy, czesci: zCzesciami });
+  // encje innych modułów (myśliwce — `ctx.encjeDodatkowe`, kształt encji `encje.js`): radar, IFF, namiar, skan
+  const ED = ctx.encjeDodatkowe;
+  if (ED) for (let i = 0; i < ED.length; i++) { I.sw.npcs.push(ED[i]); I.sw.wszystkie.push(ED[i]); }
 }
 
 export const modulInterfejsu = {

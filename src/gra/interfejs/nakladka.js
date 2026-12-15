@@ -152,7 +152,7 @@ export function utworzNakladke(kanwa) {
       iff.begin(v);
       for (let i = 0; i < sw.npcs.length; i++) {
         const e = sw.npcs[i];
-        if (e.dead || e.isWreck || e === cel) continue;
+        if (e.dead || e.isWreck || e === cel || (e.fighter && e.friendly)) continue;   // sojusznicze maszyny bez kwadratu (jak dawniej)
         const aff = e.strona === 'wrog' ? IFF_HOSTILE : (e.strona === 'sojusznik' ? IFF_FRIENDLY : IFF_NEUTRAL);
         iff.add(e.x, e.y, 0.5 * e.dlugosc, aff, false, e.z);
       }
