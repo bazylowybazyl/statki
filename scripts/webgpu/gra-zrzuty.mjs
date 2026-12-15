@@ -1815,6 +1815,207 @@ async function scenaBomb() {
 }
 
 /**
+ * MYŚLIWCE (reguła `mysliwce`, § „Nowa gra”): wrogi Bellator z AI 7 km przed dziobem (działa Atlasa w RĘCE — ogień robią
+ * maszyny), prawdziwy klawisz Z: START → ESKORTA → (namiar na Bellatora) Z: ATAK → J: wroga eskadra (KOCIOŁ) → Z: POWRÓT
+ * i lądowanie. Zrzuty z kamery zablokowanej i wolnej (z bliska), liczby z haka `__gra.mysliwce` (stan, lista) i walki
+ * (Bellator: płyty, belki, tarcza). Lot czytelny: zawrotki (zmiana kursu > 150° w < 1,3 s) na maszynę na minutę z listy.
+ * Kod 1: brak startu, ataku bez trafień w Bellatora, brak lądowań, pipeline w klatce.
+ */
+async function scenaMysliwcow() {
+  const M = `${HAK}.mysliwce`, wynik = {};
+  const kl = async (code, kc) => {
+    await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: code.slice(-1).toLowerCase(), code, windowsVirtualKeyCode: kc });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: code.slice(-1).toLowerCase(), code, windowsVirtualKeyCode: kc });
+  };
+  await json(`${HAK}.reset()`); await czekaj(800);
+  await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
+  if (args.sklad) await json(`${M}.ustaw({ sklad: '${args.sklad}' })`);
+  // atak na samego Bellatora (bez jego maszyn — doktryna myśliwców woli maszyny wroga); wrogie nosiciele — w kotle
+  await json(`${M}.ustaw({ wrog: false })`);
+  const idB = await json(`${HAK}.ai.dodaj('bellator', { odl: 7000, bok: 0, ai: true })`);
+  await czekaj(600);
+  const okrety = async () => (await json(`${HAK}.walka.okrety()`));
+  const at = (await okrety()).find((o) => o.gracz);
+  const stanB = async () => { const o = (await okrety()).find((q) => q.id === idB); const t = await json(`${HAK}.tarcze?.stan?.() ?? null`); return { ...o, tarcza: t }; };
+  const przes = async (k) => { const b = (await okrety()).find((q) => q.id === idB), a = (await okrety()).find((q) => q.gracz); return [(b.pozycja[0] - a.pozycja[0]) * k, (b.pozycja[1] - a.pozycja[1]) * k, 0]; };
+  // tor maszyn: próbki listy co ~100 ms (zawrotki — kurs prędkości)
+  const tory = new Map(), probki = async (ms) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < ms) {
+      const L = await json(`${M}.lista()`), t = Date.now() / 1000;
+      for (const f of L) { let tr = tory.get(f.id); if (!tr) tory.set(f.id, tr = []); tr.push([t, Math.atan2(f.vy, f.vx), f.z, f.stan, f.flagi & 1]); }
+      await czekaj(100);
+    }
+  };
+  const ujecia = async (nazwa, kWolna = 0.5) => {
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(4); await czekaj(200);
+    await zrzut(`${nazwa}-zablokowana`);
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: 30, kat: 62, przes: [${await przes(kWolna)}], zoom: 0.9 })`); await klatki(6); await czekaj(250);
+    await zrzut(`${nazwa}-wolna`);
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(2);
+  };
+  wynik.b0 = await stanB(); wynik.tarcz0 = (await json(`${M}.stan()`))?.trafieniaTarcz ?? 0;
+  // START (Z)
+  await kl('KeyZ', 90); await czekaj(1200);
+  await json(`${HAK}.kamera({ tryb: 'wolna', az: 200, kat: 55, przes: [0, 0, 0], zoom: 0.45 })`); await klatki(4); await czekaj(200);
+  await zrzut('70-start-wolna');
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(4); await czekaj(200);
+  await zrzut('70-start-zablokowana');
+  wynik.start = await json(`${M}.stan()`);
+  console.log(`myśliwce: start — ${JSON.stringify({ n: wynik.start?.n, wLocie: wynik.start?.wLocie, kolejka: wynik.start?.wKolejce, rozkaz: wynik.start?.rozkaz })}`);
+  await probki(5000);
+  await ujecia('71-eskorta', 0.02);
+  // zbliżenie: pauza, wolna kamera z bliska przy maszynie gracza (sylwetka modelu, płomień, kreska wysokości)
+  {
+    const L = await json(`${M}.lista()`), a = (await okrety()).find((o) => o.gracz), f = L.find((q) => q.flagi & 1);
+    if (f) {
+      await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: 140, kat: 70, przes: [${f.x - a.pozycja[0]}, ${f.y - a.pozycja[1]}, ${f.z - a.pozycja[2]}], zoom: 7 })`); await klatki(6); await czekaj(300);
+      await zrzut('71-eskorta-zblizenie');
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: 140, kat: 70, przes: [${f.x - a.pozycja[0]}, ${f.y - a.pozycja[1]}, ${f.z - a.pozycja[2]}], zoom: 2 })`); await klatki(6); await czekaj(300);
+      await zrzut('71-eskorta-zblizenie2');
+      await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(2);
+    }
+  }
+  wynik.eskorta = await json(`${M}.stan()`);
+  // ATAK: namiar (cel wskazany) na Bellatora, Z
+  await json(`${HAK}.walka.wskaz(${idB})`);
+  await kl('KeyZ', 90); await czekaj(300);
+  wynik.atakRozkaz = (await json(`${M}.stan()`)).rozkaz;
+  await probki(9000);
+  await ujecia('72-atak', 0.95);
+  // zbliżenie na bombowiec gracza (rodzaj 3) w nalocie — pauza, wolna kamera przy nim (bomby w locie, wybuchy na kadłubie)
+  {
+    const L = await json(`${M}.lista()`), a = (await okrety()).find((o) => o.gracz);
+    const bw = L.find((q) => (q.flagi & 1) && q.rodzaj === 3 && q.stan === 4) || L.find((q) => (q.flagi & 1) && q.rodzaj === 3);
+    if (bw) {
+      await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: 160, kat: 65, przes: [${bw.x - a.pozycja[0]}, ${bw.y - a.pozycja[1]}, ${bw.z - a.pozycja[2]}], zoom: 1.6 })`); await klatki(6); await czekaj(300);
+      await zrzut('72-atak-bombowiec');
+      await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(2);
+    }
+    wynik.bomby = (await json(`${M}.stan()`))?.licz?.bomby ?? 0;
+    console.log(`myśliwce: bombowiec do zbliżenia ${bw ? 'jest' : 'brak'}, bomby zrzucone ${wynik.bomby}`);
+  }
+  wynik.atak = await json(`${M}.stan()`); wynik.b1 = await stanB();
+  console.log(`myśliwce: atak — rozkaz ${wynik.atakRozkaz}, Bellator płyty ${wynik.b0.plytyOderwane} → ${wynik.b1.plytyOderwane}, belki ${wynik.b0.belkiZerwane} → ${wynik.b1.belkiZerwane}, strzały ${wynik.atak?.licz?.strzaly}, trafienia maszyn ${wynik.atak?.licz?.trafienia}`);
+  wynik.tarcz1 = wynik.atak?.trafieniaTarcz ?? 0;
+  console.log(`myśliwce: atak — trafienia w pola ${wynik.tarcz0} → ${wynik.tarcz1}`);
+  if (!(wynik.b1.plytyOderwane > wynik.b0.plytyOderwane || wynik.b1.belkiZerwane > wynik.b0.belkiZerwane || wynik.tarcz1 > wynik.tarcz0)) { console.log('myśliwce: Bellator bez trafień po ataku'); kod = 1; }
+  // KOCIOŁ: wroga eskadra (J) przed dziobem i maszyny wrogiego nosiciela
+  await json(`${M}.ustaw({ wrog: true })`);
+  await kl('KeyJ', 74); await czekaj(400);
+  await probki(7000);
+  await ujecia('73-kociol', 0.5);
+  wynik.kociol = await json(`${M}.stan()`);
+  // T / Tab W KOTLE (prawdziwe klawisze): namiar bierze OKRĘT, nigdy maszynę (maszyny — radar i kwadraty IFF)
+  {
+    const nm = async () => (await json(`${HAK}.interfejs.stan()`))?.namiar?.cel ?? null;
+    const tab = async () => { for (const type of ['rawKeyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); };
+    const N = [];
+    for (let i = 0; i < 2; i++) { await kl('KeyT', 84); await czekaj(200); N.push(await nm()); }
+    for (let i = 0; i < 4; i++) { await tab(); await czekaj(200); N.push(await nm()); }
+    wynik.namiaryWKotle = N;
+    console.log(`myśliwce: namiar T / Tab w kotle — ${JSON.stringify(N)}`);
+    if (N.some((k) => k === 'mysliwiec')) { console.log('myśliwce: namiar złapał maszynę'); kod = 1; }
+    if (!N.some((k) => k && k !== 'mysliwiec')) { console.log('myśliwce: T / Tab w kotle bez okrętu'); kod = 1; }
+  }
+  // POWRÓT (Z) i lądowanie
+  await kl('KeyZ', 90); await czekaj(300);
+  wynik.powrotRozkaz = (await json(`${M}.stan()`)).rozkaz;
+  await probki(6000);
+  await ujecia('74-powrot', 0.02);
+  const t0 = Date.now(); let st = null;
+  while (Date.now() - t0 < 25000) { st = await json(`${M}.stan()`); if (st && st.rozkaz === 'W HANGARACH') break; await czekaj(500); }
+  wynik.powrot = st;
+  console.log(`myśliwce: powrót — rozkaz ${st?.rozkaz}, lądowania ${st?.licz?.ladowania}, śmierci ${st?.licz?.smierci}, w locie ${st?.wLocie}`);
+  if (!(st?.licz?.ladowania > 0)) { console.log('myśliwce: brak lądowań'); kod = 1; }
+  if (!(wynik.start?.n > 0 || wynik.start?.wKolejce > 0)) { console.log('myśliwce: brak startu'); kod = 1; }
+  // zawrotki: zmiana kursu prędkości > 150° w oknie < 1,3 s (dawny „szał”: co ~1,3 s)
+  let zaw = 0, minuty = 0;
+  for (const tr of tory.values()) {
+    if (tr.length < 5) continue;
+    minuty += (tr[tr.length - 1][0] - tr[0][0]) / 60;
+    let j = 0;
+    for (let i = 1; i < tr.length; i++) {
+      while (tr[i][0] - tr[j][0] > 1.3) j++;
+      let d = Math.abs(tr[i][1] - tr[j][1]); if (d > Math.PI) d = 2 * Math.PI - d;
+      if (d > 150 * Math.PI / 180) { zaw++; j = i; }
+    }
+  }
+  wynik.zawrotkiNaMinute = minuty > 0 ? +(zaw / minuty).toFixed(2) : null;
+  wynik.maszynMinut = +minuty.toFixed(1);
+  console.log(`myśliwce: zawrotki ${wynik.zawrotkiNaMinute} / maszynę / min (${wynik.maszynMinut} maszynominut)`);
+  const s = await json(`${HAK}.stats()`);
+  wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+  if (s.pipelineSync > 0) { console.log(`myśliwce: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
+  return wynik;
+}
+
+/**
+ * POMIAR MYŚLIWCÓW (zlecenie: krok fizyki i czas GPU przy 2, 6 i 12 eskadrach w bitwie): N eskadr po 9 maszyn — połowa TN,
+ * połowa piratów, naprzeciw siebie 2,5 km przed Atlasem (kocioł); 3 s rozbiegu, potem `--pomiarS` s (domyślnie 8) próbek co
+ * 250 ms: krok fizyki workera, część maszyn i walki w kroku, CPU i GPU klatki, kl/s. Wariant 0 — bez maszyn (odniesienie).
+ */
+async function scenaMysliwcePomiar() {
+  const M = `${HAK}.mysliwce`, wynik = {}, czasS = Number(args.pomiarS) || 8;
+  const sr = (P, k) => +(P.reduce((a, p) => a + p[k], 0) / Math.max(1, P.length)).toFixed(3);
+  const mx = (P, k) => +Math.max(...P.map((p) => p[k])).toFixed(3);
+  // `--efekty pelne,tanie` — A/B obrazu broni maszyn (`EFEKTY_MASZYN.tanio` w `walka/efekty.js`): każdy wariant od resetu,
+  // ta sama bitwa; klucz wyniku „N” (domyślnie tylko tanie) albo „N-wariant”
+  const WAR = String(args.efekty || 'tanie').split(',');
+  for (const N of String(args.eskadry || '0,2,6,12').split(',').map(Number)) for (const war of WAR) {
+    const klucz = WAR.length > 1 ? `${N}-${war}` : N;
+    await json(`${HAK}.reset()`); await czekaj(800);
+    await json(`${M}.ustaw({ tanieEfekty: ${war !== 'pelne'} })`);
+    await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
+    await json(`${M}.ustaw({ wrog: false })`);
+    const a = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz);
+    const [x0, y0, z0] = a.pozycja;
+    for (let k = 0; k < N; k++) {
+      const strona = k % 2 ? 'piraci' : 'tn', bok = (Math.floor(k / 2) - (N / 4 - 0.5)) * 600;
+      await json(`${M}.wrogaEskadra({ x: ${x0 + bok}, y: ${y0 + 2500 + (k % 2 ? 1250 : -1250)}, z: ${z0 + 300}, rola: 'multirole', ile: 9, strona: '${strona}' })`);
+    }
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 2500, 0], zoom: 0.12 })`);
+    await czekaj(3000);
+    const P = [], t0 = Date.now();
+    const fx0 = (await json(`${HAK}.walka.stats()`))?.fx || {};
+    while (Date.now() - t0 < czasS * 1000) {
+      await czekaj(250);
+      const s = await json(`${HAK}.stats()`), m = await json(`${M}.stan()`), it = await json(`${HAK}.interfejs?.stan?.()?.pomiar ?? null`);
+      P.push({ krok: s.fizyka.krokMs, mys: m?.krok?.mysliwceMs ?? 0, walka: m?.krok?.walkaMs ?? 0, gpu: s.klatka.gpuMs, cpu: s.klatka.cpuMs, fps: s.klatka.fps, n: m?.n ?? 0,
+        radar: it?.radarMs ?? 0, nakl: it?.nakladkaMs ?? 0, encje: it?.encjeMs ?? 0, obrazMys: m?.obraz?.ms ?? 0 });
+    }
+    const fx1 = (await json(`${HAK}.walka.stats()`))?.fx || {}, sek = (Date.now() - t0) / 1000;
+    const naS = (k) => +(((fx1[k] || 0) - (fx0[k] || 0)) / sek).toFixed(1);
+    wynik[klucz] = { efekty: war, maszyn: sr(P, 'n'), krokMs: sr(P, 'krok'), krokMaxMs: mx(P, 'krok'), mysliwceMs: sr(P, 'mys'), mysliwceMaxMs: mx(P, 'mys'), walkaMs: sr(P, 'walka'),
+      gpuMs: sr(P, 'gpu'), cpuMs: sr(P, 'cpu'), fps: sr(P, 'fps'), probek: P.length,
+      // WeaponFx na sekundę (liczniki fasady) i części CPU strony: interfejs (radar ~10 Hz, nakładka, encje), obraz maszyn
+      fxNaS: { strzaly: naS('shots'), wyloty: naS('muzzles'), tanieWyloty: naS('cheapMuzzles'), trafienia: naS('impacts'), tanieTrafienia: naS('cheapImpacts') }, pociskiFx: fx1.bullets ?? null,
+      cpuCzesci: { radarMs: sr(P, 'radar'), nakladkaMs: sr(P, 'nakl'), encjeMs: sr(P, 'encje'), obrazMaszynMs: sr(P, 'obrazMys') } };
+    if (N === 12) await zrzut(`75-pomiar-12-eskadr-${war}`);
+    // A/B obrazu przy największym N (`--ab 1`): ta sama bitwa — partie maszyn schowane, kreski schowane (różnica GPU = ich koszt)
+    if (args.ab && war === WAR[WAR.length - 1] && N === Math.max(...String(args.eskadry || '0,2,6,12').split(',').map(Number))) {
+      const ab = {};
+      for (const [nazwa, o] of [['bezPartii', '{ partie: true }'], ['bezKresek', '{ kreski: true }'], ['oba', '{ partie: true, kreski: true }'], ['znowu', '{ partie: false, kreski: false }']]) {
+        await json(`${M}.ukryj(${o})`); await czekaj(800);
+        const Q = [], t1 = Date.now();
+        while (Date.now() - t1 < 3000) { await czekaj(250); const s = await json(`${HAK}.stats()`); Q.push({ gpu: s.klatka.gpuMs, cpu: s.klatka.cpuMs }); }
+        ab[nazwa] = { gpuMs: sr(Q, 'gpu'), cpuMs: sr(Q, 'cpu') };
+      }
+      wynik.ab = ab;
+      console.log(`myśliwce pomiar A/B obrazu: ${JSON.stringify(ab)}`);
+    }
+    console.log(`myśliwce pomiar ${N} eskadr (${war}): ${JSON.stringify(wynik[klucz])}`);
+  }
+  await json(`${M}.ustaw({ tanieEfekty: true })`);
+  const s = await json(`${HAK}.stats()`);
+  wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+  if (s.pipelineSync > 0) { console.log(`myśliwce pomiar: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
+  return wynik;
+}
+
+/**
  * OBRONA PUNKTOWA (CIWS, 2026-12-15): kukły resetu usunięte, trzy Bellatory (piraci, bez AI — stoją, nie strzelają z dział)
  * 9 tys. j. przed dziobem Atlasa; działa i bateria gracza w RĘCE (milczą).
  *   A — salwa trzech Bellatorów (12 rakiet każdy) w Atlasa: z PD i bez — ile rakiet doszło, zestrzelone, krok fizyki workera,
@@ -5019,6 +5220,10 @@ try {
         raport.sceny.tarczeKoszt = await scenaTarczeKoszt();
       } else if (sc === 'bomby') {
         raport.sceny.bomby = await scenaBomb();
+      } else if (sc === 'mysliwce') {
+        raport.sceny.mysliwce = await scenaMysliwcow();
+      } else if (sc === 'mysliwcePomiar') {
+        raport.sceny.mysliwcePomiar = await scenaMysliwcePomiar();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'wnRdzen' || sc === 'wnRozpad' || sc === 'wnSilnik' || sc === 'wnWyrwa' || sc === 'wnStanowisko' || sc === 'wnKoszt' || sc === 'wnGracz') {

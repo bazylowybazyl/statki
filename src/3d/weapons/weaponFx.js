@@ -726,6 +726,30 @@ export const WeaponFx = {
     return true;
   },
 
+  /**
+   * Tani błysk wylotu w punkcie (jeden GLOW w barwie broni, bez receptury, świateł i budżetu klatki) — strzały maszyn nowej
+   * gry ponad co n-ty pełny (`src/gra/walka/efekty.js`). Nośnik — bieżący `ActiveCarrier` (ustawia wołający).
+   */
+  cheapMuzzleAt(weaponId, x, y, angle, scale = 1) {
+    if (!this.available || !this._inView(x, y, 200)) return false;
+    const m = _m, c = muzzleColor(weaponId);
+    m.x = x; m.y = y; m.angle = angle; m.scale = scale > 0 ? scale : 1;
+    cheapMuzzle(this.ctx, m, c[0], c[1], c[2]);
+    this.stats.cheapMuzzles++;
+    return true;
+  },
+
+  /** Tani błysk trafienia pocisku `b` (barwa rodziny pocisku) bez receptury i budżetu klatki — jak `cheapMuzzleAt`. */
+  cheapImpactAt(b, x, y, scale = 1) {
+    if (!this.available || !b || !this._inView(x, y, 200)) return false;
+    const family = projectileFamilyFor(b);
+    if (!family) return false;
+    const conf = projectileConf(family, b.weaponSize || 'M');
+    cheapImpact(this.ctx, x, y, conf.color[0], conf.color[1], conf.color[2], 26 * scale);
+    this.stats.cheapImpacts++;
+    return true;
+  },
+
   // -------------------------------------------------------------------------
   // Wiązki (zdarzenia B–E)
 

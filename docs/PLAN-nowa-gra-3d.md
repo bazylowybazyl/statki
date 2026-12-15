@@ -464,6 +464,49 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-15: TARCZE RUNDA 5 I MYŚLIWCE W `main` (`e8887ac4`, przez `orch/nowa-gra`; po drodze `814da177`). TARCZE RUNDA 5
+  (`f9fd3589`): bezwzględne pierwszeństwo gracza i pola pokazanego w przydziale slotów (`src/gra/tarcze/sloty.js` — prawdziwa
+  ścieżka puli, testy ją wołają), łuk iskier po obiegu pierścienia, tryb TARCZE rozdzielony na `postawa` (odbudowa × 2,5,
+  twardość — także przy pękniętym polu, jak dawniej) i `pokaz` (pole pokazane i wolniejszy lot — tylko przy żywym polu,
+  poza skokiem), linia HUD „czeka na pole”. SPROSTOWANIE: punkt przeglądu o progu grubości iskier był błędny — dawna gra
+  ustawiała `U.sparkMinW.value = 1.3 / zoomPx` co klatkę (`src/3d/shield3D.js:632` w tagu), czyli 1,3 px ekranu jak dziś;
+  agent widział tylko wartość domyślną `uniform(1)` w `shieldPool.js`. Biała plama ciężkiego trafienia to więc nie błąd
+  skali, tylko decyzja o wyglądzie: użytkownik dostał cztery kadry (dziś / liczba iskier ciężkich trafień × 0,35, w kadrze
+  gry i z bliska; scena `tarczeJasnosc`, `929aaf3d`) z rekomendacją × 0,35 — CZEKA NA JEGO WYBÓR. Koszt w ciszy (dopłata
+  do wyłączonego obrazu, 5120×1440): 12 obudzonych tarcz +0,25 ms, pełny pierścień iskier +0,17, pole pokazane z bliska
+  +0,16, pęknięcie 12 naraz +0,12, 40 tarcz z wymianą — szum; przy ogniu rozłożonym 13 i 20 tarcz — 0 wymian slotów na
+  sekundę, 40 tarcz — ~17/s, gracz ma slot w każdej próbce. Sprawdzenie: testy obszarów 276 (4 pominięte); pełny zestaw
+  5946 / 10 znanych; narzędzie 12 scen — czyste poza sceną obrony punktowej (kod 1 w pełnej kolejce: bez PD doszło 15, z PD
+  18; dwa osobne przebiegi kod 0: 30 → 12 i 25 → 12). Przyczyna (sesja obrony punktowej, `f39ec4c6`, jeszcze poza `main`):
+  scena liczyła „doszłe” tylko z trafień kadłuba, a po scenie tarcz tarcze zostawały włączone i pochłaniały połowę salwy;
+  rdzeń dostał liczniki losu każdej rakiety (kadłub / tarcza / próżnia / koniec życia). Przy okazji wyszło, że 11 z 36
+  rakiet Bellatorów wybucha od zapalnika zbliżeniowego w próżni obok STOJĄCEGO Atlasa (z tarczami 7) — diagnoza i
+  poprawka zlecone sesji broni; oraz że Atlas wstrzymuje ~100 z ~400 strzałów PD na salwę (linia ognia przez własny
+  kadłub — licznik `pdLinia`). Poprawka sceny `aiPojedynek` (`d45801e4`: świeży wróg z haka w stałym miejscu zamiast F3
+  z licznikiem) w `main`. MYŚLIWCE (`ccc77a98`, rundy 1–3): rdzeń `src/okrety-szkielet/mysliwce/` (dawny mózg i pilot
+  przez adapter), eskadry gracza pod Z (start → eskorta → atak → powrót), 4 eskadry myśliwców + 2 bombowców z wnęk
+  burtowych Atlasa (48 maszyn), hangary ze stanem (odbudowa maszyny na wyrzutnię co 15 s), wrogie maszyny, osobna lista
+  maszyn w interfejsie (radar i znaczniki; T / Tab, skan X, automat wież i kadr bitwy biorą tylko okręty), wpięcie w
+  małe cele (CIWS strzela do maszyn, `gen`, `stronaP` jako jedyne pole strony), rakiety maszyn jako małe cele, tanie
+  efekty działek (pełny błysk co czwarty strzał), nowa reguła `mysliwce-gra`. PRZEGLĄDY (dwóch agentów Opus): runda 1 —
+  blokada T / Tab i lista poprawek; rundy 2–3 — bez blokad; do rundy 4: skok zabierał całe lotnictwo (POWRÓT szedł
+  dopiero w 0,8 s ładowania), zmiana składu w F2 dopełniała hangary bez strat, laser przechwytującego niewidoczny, a jego
+  trafienie rzucało wyjątek w recepturze wiązki i zjadało budżet 48 efektów wież (ten sam błąd miał laser PD — poprawka u
+  sesji obrony punktowej, `22fd8231`), bomby maszyn trafiały maszyny, alokacje migawki. Rozstrzygnięcia prowadzącej: T /
+  Tab tylko okręty; straty odbudowują się w hangarze; POWRÓT już przy rozkazie podróży, a spóźnione maszyny znikają z
+  błyskiem i wracają do hangaru BEZ straty (zmiana wcześniejszego „strata”); wrogie nosiciele z takim samym hangarem;
+  ATAK bije też wskazane cele neutralne; 20% obrażeń w okręty tylko dla kategorii `ciws`, jak dawniej. Liczby: pomiar
+  5120×1440 w ciszy — 0 eskadr GPU 1,04 ms / CPU klatki 2,90 / krok 0,10; 6 eskadr 2,60 / 3,15 / 0,43; 12 eskadr 2,60 /
+  3,19 / 0,55 (wcześniejsze „×3” było pomiarem na zajętym komputerze); płaskie +1,56 ms to według przeglądu głównie obraz
+  19 CIWS Atlasa — pomiar rozdzielający (`mysliwceRozdziel`) zlecony. Sondy nalotu: 54 maszyny gracza na Bellatora (6
+  CIWS) — strata 13 w 40 s, Bellator −1316 płyt; 9 wrogich myśliwców na Atlasa (19 CIWS) — wszystkie giną w 15 s, 6
+  bombowców — w 5 s bez jednej bomby (balans do oceny użytkownika razem z zasięgiem ×2 i liczbą luf). Sprawdzenie: testy
+  obszarów 422 (5 pominiętych); pełny zestaw 5968 / 10 znanych; narzędzie (start, mysliwce, obronaPunktowa, aiRakietyPd,
+  tarcze, tarczeSloty, kierowanie, salwa, aiPojedynek, aiOdwrot, wnRdzen, lot) kod 0, 0 pipeline'ów w klatce; w scenie
+  `mysliwce`: 48 maszyn w locie, atak — Bellator −855 płyt, bomby zrzucone 0, powrót — lądowania 25, śmierci 32 (do
+  wyjaśnienia przez sesję). Czeka: runda 4 myśliwców (`c1c6077d`) i gałąź obrony punktowej (`f39ec4c6`: obraz wiązek,
+  liczniki losu rakiet) — następna partia. LEKCJA: pomiary GPU w ciszy wymagają, żeby KAŻDA sesja z Chrome wiedziała o
+  ciszy — zlecając sceny jednej sesji w czasie pomiaru drugiej, prowadząca sama zaszumiła pomiar tarcz (powtórzony).
 - 2026-12-15: OBRONA PUNKTOWA I TARCZE RUNDA 4 W `main` (`c69da6eb`, przez `orch/nowa-gra`; po drodze `489693b8`). W
   międzyczasie do `main` weszły smugi Słońca z sesji „cień i smugi” (`604bb443`, zmienia `core3d.js` — uwzględnione w
   sprawdzeniach). OBRONA PUNKTOWA (`8a135362`, trzy rundy): CIWS na małych gniazdach (Atlas 19, Bellator 6), automat
@@ -488,10 +531,10 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   kadłub). Koszt zmierzony w ciszy: 12 obudzonych tarcz +0,32 ms (1600×900) / +0,29 ms (5120×1440), jedna — w szumie.
   PRZEGLĄD (agent Opus): bez blokad; do rundy 5 — gracz i pole pokazane mogą nie dostać slotu (ochrona i limit 3 na klatkę
   obejmują też gracza), łuk iskier za krótki po zawinięciu pierścienia 32 768, próg grubości iskier w px zamiast w j. świata
-  (to on robi białą plamę ciężkiego trafienia: iskra pokrywa 1,4–3,2 razy więcej niż dawniej przy zoomie 0,2), testy
+  (BŁĄD PRZEGLĄDU, sprostowany w następnym wpisie: dawna gra też miała próg 1,3 px ekranu — `src/3d/shield3D.js:632`), testy
   sprawdzające mniej niż nazwy, `fwidth`, dziennik wyparć. Rozstrzygnięcia prowadzącej: tryb TARCZE przy pękniętym polu
-  przyspiesza odbudowę jak w starej grze; V bez pola — linia HUD „czeka na pole”; próg iskier wraca do j. świata (bez
-  przełącznika), dopiero ten stan idzie do oceny jasności; gracz i pole pokazane mają bezwzględne pierwszeństwo slotów.
+  przyspiesza odbudowę jak w starej grze; V bez pola — linia HUD „czeka na pole”; (rozstrzygnięcie o progu iskier wycofane —
+  próg już jest 1:1); gracz i pole pokazane mają bezwzględne pierwszeństwo slotów.
   Sprawdzenie rundy 4: testy obszarów 264 (4 pominięte); pełny zestaw 5943 / 10 znanych; narzędzie (start, tarcze,
   tarczeDawne, tarczeSloty, obronaPunktowa, kierowanie, aiOdwrot, lot) kod 0. Runda 5 (`00beecab`) gotowa, czeka na pomiar
   w ciszy i następną partię. MYŚLIWCE: runda 2 oddana (`eba380f9`: T / Tab tylko okręty, hangary odbudowują maszynę na

@@ -31,6 +31,7 @@ import { WiezeObraz } from '../../3d/okretySzkielet/wieze3D.js';
 import { ID_BRONI, ZD_STRZAL, ZD_TRAF, ZD_ZESTRZELENIE } from '../../okrety-szkielet/walka/walka.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
+import { FIGHTER_SQUADRON_DEFS } from '../../data/fighterSquadrons.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { ObrazRakiet } from './smugiRakiet.js';
 
@@ -47,6 +48,28 @@ export function rodzinaWiazki(id) {
     _rodzinaWiazki.set(id, f);
   }
   return f;
+}
+
+/**
+ * OBRAZ BRONI MASZYN (myśliwce — strzały bez okrętu, rdzeń `mysliwce/`): dziesiątki maszyn strzelają seriami, a wieże okrętów
+ * mają mieć cały budżet pełnych błysków i trafień `WeaponFx` (48 na klatkę). `tanio` (narzędzia: A/B w jednym przebiegu):
+ * działka — pełny błysk i trafienie co `pelnyCo`-ty strzał / trafienie, reszta tani błysk (jeden GLOW, bez świateł i budżetu);
+ * laser — impuls bez błysku wylotu (receptura dokładała światło siatki na KAŻDY impuls); iskry fizyczne trafień działek co
+ * `iskryCo`-te, rakiet i torped ≤ `iskryRakiety` (snop okrętowy — 160).
+ */
+export const EFEKTY_MASZYN = { tanio: true, pelnyCo: 4, iskryCo: 4, iskryRakiety: 30 };
+const MASZ = Object.freeze({ DZIALKO: 1, LASER: 2, RAKIETA: 3, BOMBA: 4 });
+
+/** Broń maszyn po id puli walki → rodzaj (`MASZ`), 0 — broń okrętów. */
+function rodzajeBroniMaszyn() {
+  const t = new Uint8Array(ID_BRONI.length);
+  for (const d of Object.values(FIGHTER_SQUADRON_DEFS)) {
+    const g = ID_BRONI.indexOf(d.weaponId);
+    if (g >= 0) t[g] = MASTER_WEAPONS[d.weaponId]?.category === 'beam' ? MASZ.LASER : MASZ.DZIALKO;
+    const r = ID_BRONI.indexOf(d.missileId);
+    if (r >= 0) t[r] = MASTER_WEAPONS[d.missileId]?.category === 'bomb' ? MASZ.BOMBA : MASZ.RAKIETA;
+  }
+  return t;
 }
 
 /** Skala wybuchu rakiety zestrzelonej w locie (wybuch drona 42 j. × skala; trafienie w kadłub — 1). */
@@ -73,7 +96,8 @@ export class ObrazWalki {
     this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, z: 0, owner: null };
     this._hit = { nx: 0, ny: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
     // bledyFx — wyjątki receptur złapane przy strzale / trafieniu (narzędzia: ma być 0; pierwszy komunikat w `bladFx`)
-    this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false, zestrzelenia: 0, wiazki: 0, trafieniaWiazek: 0, bledyFx: 0, bladFx: '' };
+    this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false, zestrzelenia: 0, wiazki: 0, trafieniaWiazek: 0, bledyFx: 0, bladFx: '',
+      maszynyTanie: 0, maszynyBezBlysku: 0 };
     this._hitW = { x: 0, y: 0, nx: 0, ny: 0 };   // trafienie wiązki (receptura `impact(ctx, hull, hit)`)
     this._okId = new Map();         // id → okręt lustra (`okretPoId`)
     this._det = { weaponId: '', x: 0, y: 0, dirX: 0, dirY: 0, shooter: null,
@@ -86,6 +110,10 @@ export class ObrazWalki {
     // rakiety: kadłubek, płomień i smuga dymu jak w demie lotu nad miastem (`smugiRakiet.js`) — nie pociski `WeaponFx`
     this.rakiety = new ObrazRakiet(ctx);
     this.rakietyStare = false;      // narzędzia (A/B kosztu): rakiety jak dawniej — smuga pocisku `WeaponFx`
+    this._biBomby = ID_BRONI.indexOf('fighter_bomb');        // bomby lotnicze maszyn: obraz w partii bomb obrazu myśliwców
+    this._rm = rodzajeBroniMaszyn();
+    this._nStrzM = 0; this._nTrafM = 0; this._nIskM = 0;
+    this._nos = { vx: 0, vy: 0, t0: 0, clock: 0, z: 0 };     // nośnik efektu (ActiveCarrier kopiuje pola — bez literału na zdarzenie)
   }
 
   async start() {
@@ -154,6 +182,19 @@ export class ObrazWalki {
       const v = predkoscNaGre(S[o + 6], S[o + 7], this._v2);
       const p = this._proxy;
       p.x = g[0]; p.y = g[1]; p.z = S[o + 2] - FX_LAYER_Z; p.vx = v[0]; p.vy = v[1]; p.angle = Math.atan2(dy, dx);
+      const okId = S[o + 10], rm = this._rm[S[o + 9]];
+      if (okId < 0 && rm && EFEKTY_MASZYN.tanio) {
+        // maszyna: laser bez błysku (i bez światła siatki), działko — pełny błysk co n-ty, reszta tani
+        if (rm === MASZ.LASER) { this.stat.maszynyBezBlysku++; this.stat.strzaly++; continue; }
+        if (rm === MASZ.DZIALKO && (this._nStrzM++ % EFEKTY_MASZYN.pelnyCo) !== 0) {
+          const N = this._nos; N.vx = v[0]; N.vy = v[1]; N.t0 = SimClock.sim; N.z = p.z;
+          ActiveCarrier.set(N);
+          WeaponFx.cheapMuzzleAt(id, g[0], g[1], p.angle, 1);
+          ActiveCarrier.clear();
+          this.stat.maszynyTanie++; this.stat.strzaly++;
+          continue;
+        }
+      }
       // skala błysku = skala modelu wieży (Yamato L Atlasa 0,62 — receptura gry jest pod wieżę gry)
       const okS = this.okretPoId(S[o + 10]);
       const defS = okS ? wiezeModelu(okS.d) : null;
@@ -192,7 +233,11 @@ export class ObrazWalki {
       const v = predkoscNaGre(T[o + 6], T[o + 7], this._v2), nn = predkoscNaGre(T[o + 3], T[o + 4], this._n2);
       b.vx = v[0]; b.vy = v[1]; b.ivx = v[0]; b.ivy = v[1]; b.z = T[o + 2] - PROJECTILE_LAYER_Z;
       h.nx = nn[0]; h.ny = nn[1]; h.relVx = 0; h.relVy = 0; h.kind = T[o + 10] >= 0 ? 'hull' : 'space';
-      ActiveCarrier.set({ vx: v[0], vy: v[1], t0: SimClock.sim, clock: 0, z: T[o + 2] - FX_LAYER_Z });
+      const N = this._nos; N.vx = v[0]; N.vy = v[1]; N.t0 = SimClock.sim; N.z = T[o + 2] - FX_LAYER_Z;
+      ActiveCarrier.set(N);
+      const rm = EFEKTY_MASZYN.tanio ? this._rm[T[o + 9]] : 0;
+      // działko maszyny: pełne trafienie co n-te (budżet klatki zostaje wieżom), reszta tani błysk
+      const tanie = rm === MASZ.DZIALKO && (this._nTrafM++ % EFEKTY_MASZYN.pelnyCo) !== 0;
       // trafienie WIĄZKI: receptura wiązki ma sygnaturę `impact(ctx, hull, hit)` — `WeaponFx.impact` (pociski: `(ctx, p, hull,
       // hit)`) dawał jej `hit` = undefined (wyjątek połykany po zdjęciu miejsca z budżetu trafień, nic się nie rysowało)
       const fw = T[o + 12] === RODZAJ.WIAZKA ? rodzinaWiazki(id) : null;
@@ -207,18 +252,24 @@ export class ObrazWalki {
           this.stat.trafieniaWiazek++;
         }
       } else {
-        try { WeaponFx.impact(b, g[0], g[1], zestrz ? ZESTRZELENIE_SKALA : 1, h); } catch (e) { this._bladFx(e); }
+        // bomba lotnicza maszyn (`mysliwce/`): cięższy wybuch bomby (receptura gry), nie trafienie pocisku
+        try {
+          if (def.category === 'bomb' && !zestrz) WeaponFx.bombBlast(g[0], g[1], (def.impactScale || 1), null);
+          else if (tanie) { WeaponFx.cheapImpactAt(b, g[0], g[1], 1); this.stat.maszynyTanie++; }
+          else WeaponFx.impact(b, g[0], g[1], zestrz ? ZESTRZELENIE_SKALA : 1, h);
+        } catch (e) { this._bladFx(e); }
       }
       if (zestrz) this.stat.zestrzelenia++;
       ActiveCarrier.clear();
-      // iskry fizyczne trafienia (obraz okrętów — snop z normalnej)
-      if (T[o + 10] >= 0) {
+      // iskry fizyczne trafienia (obraz okrętów — snop z normalnej); maszyny: działka i laser co n-te, rakiety ≤ sufit
+      const iskry = T[o + 10] >= 0 && (!(rm === MASZ.DZIALKO || rm === MASZ.LASER) || (this._nIskM++ % EFEKTY_MASZYN.iskryCo) === 0);
+      if (iskry) {
         const ok = this.okretPoId(T[o + 10]);
         if (ok) {
           const ciezka = T[o + 12] === RODZAJ.RAKIETA ? 'rakieta' : (def.baseDamage || 0) >= 150 ? 'ciezka' : 'lekka';
           const I = this._iskra;
           I.okret = ok; I.swiat[0] = T[o]; I.swiat[1] = T[o + 1]; I.swiat[2] = T[o + 2]; I.nSw[0] = T[o + 3]; I.nSw[1] = T[o + 4]; I.nSw[2] = T[o + 5];
-          this.ctx.okr3d.iskryStrzalu(I, ciezka);
+          this.ctx.okr3d.iskryStrzalu(I, ciezka, rm === MASZ.RAKIETA || rm === MASZ.BOMBA ? EFEKTY_MASZYN.iskryRakiety : Infinity);
         }
       }
       this.stat.trafienia++;
@@ -240,7 +291,9 @@ export class ObrazWalki {
     if (!WeaponFx.available) return;
     L.length = 0;
     for (let i = 0; i < n; i++) {
-      if (W.rodzaj[i] === RODZAJ.RAKIETA && !this.rakietyStare) continue;     // rakiety rysuje `ObrazRakiet`
+      if (W.bron[i] === this._biBomby) continue;      // bomby lotnicze maszyn rysuje obraz myśliwców (partia bomb)
+      // rakiety okrętów rysuje `ObrazRakiet`; rakiety i torpedy MASZYN — tu (płomień receptury) + korpus obrazu myśliwców
+      if (W.rodzaj[i] === RODZAJ.RAKIETA && !this.rakietyStare && this._rm[W.bron[i]] !== MASZ.RAKIETA) continue;
       const s = W.serial[i];
       let b = this.pociski.get(s);
       if (!b) {
