@@ -929,7 +929,7 @@ async function scenaTarczeKoszt() {
   };
   await ab('iskryPelne', async () => { await json(`${T}.stres(12, 0, true)`); await czekaj(800); },
     async () => { await json(`${T}.stres(0)`); });
-  obc.iskryUzyte = (await json(`${T}.stan()`)).obraz.iskryUzyte;
+  { const o = (await json(`${T}.stan()`)).obraz; obc.iskry = { lukDawnej: o.iskryDawneLuk, wyemitowane: o.iskryDawneWyemitowane }; }
   await ab('pekniecie12', async () => {
     await json(`(async () => { const h = ${T}; h.pekniecieObrazu(12); if (!h._pekT) h._pekT = setInterval(() => h.pekniecieObrazu(12), 1500); return true; })()`);
     await czekaj(300);

@@ -770,7 +770,7 @@ export class ObrazTarcz {
         return { id: ok.id, model: ok.d.klucz, val: Math.round(T.val), max: T.max, stan: T.stan, postep: +T.postep.toFixed(3), dziury: T.nDziur,
           blokuje: T.blokuje(), postawa: !!T.postawa, pokazane: !!T.pokaz, slot: r ? r.slot : -1, pokaz: r ? +r.show.toFixed(2) : 0 };
       }),
-      obraz: { ...this.stat, przydzialy: this.P.przydzialy, wyparte: this.P.wyparte, iskryUzyte: this.pula.iskryUzyte, czas: +this.czas.toFixed(2) },
+      obraz: { ...this.stat, przydzialy: this.P.przydzialy, wyparte: this.P.wyparte, iskryUzyte: this.pula.iskryUzyte, iskryDawneLuk: this.dawna.iskryUzyte, iskryDawneWyemitowane: this.dawna._wyemitowane, czas: +this.czas.toFixed(2) },
       wyparcia: dziennikWyparc(this.P)
     };
   }
