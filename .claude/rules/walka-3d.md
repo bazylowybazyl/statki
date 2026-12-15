@@ -69,6 +69,16 @@ paths:
     wyprzedzenie (`wyprzedzenie`, `celowanie.js`) z prędkości WZGLĘDNEJ celu;
   - linia ognia: odcinek wylot → cel w ramie M na mapie wysokości modelu (`liniaPrzezKadlub`) — przez własny kadłub wieża
     nie strzela (cel przed dziobem na wysokości pokładu zasłania dziób: strzelają tylko wieże dziobowe — to zamierzone);
+  - TOR LUFY PRZEZ WŁASNY OKRĘT (każdy pocisk i wiązka, automat i spust ręczny): po rozrzucie, przed wyjściem pocisku
+    `_torWlasny` puszcza promień w ramie M po SIATCE TRAFIEŃ własnego okrętu (płyty, belki, inne wieże — ta sama geometria
+    co trafienie; bez obiektu mocowania tej wieży, długość 2 × promień + 100 j.); tor przecina okręt → ten pocisk nie wychodzi
+    (`licz.wlasnyTor`). Mapa wysokości przed spustem zostaje (tania, nie obraca wieży w kadłub), ale nie widzi belek, wież
+    obok ani rozrzutu luf — z niej szły trafienia własne w ruchu i zwrocie (~0,25 / s). Pomiar: 0 trafień własnych, ubytek
+    strzałów 1–3,5% (tylko te, które trafiały siebie; bez ruchu 0), krok walki bez zmian (~0,18 ms) — test `walkaAutomat`,
+    scena `kierowanie` (`fx.trafieniaWlasne` = 0). Koszt: jedno zapytanie siatki na pocisk przy wyjściu (jak krok lecącego
+    pocisku przy okręcie); zapytanie alokuje ~2–3,5 KB (promień w płyty `promienWObiekty` — DŁUG tej ścieżki, płaci go też
+    każdy lecący pocisk; DDA siatki po zamianie literału `Infinity` na 1e300 już nie: 1123 → 35 B — PUŁAPKA V8: zmienna
+    pętli z `Infinity` w kodzie zoptymalizowanym trzyma liczbę w pudełku).
   - trafienie: odcinek kroku w RUCHU WZGLĘDNYM każdego okrętu (początek w ramie z początku kroku, koniec — z końca) →
     pudło okrętu → siatka trafień → promień o długości odcinka; najbliższe wśród WSZYSTKICH okrętów, także własnego
     (bez mocowania własnej wieży przez `WALKA.wykluczS`); prawo trafienia jak strzał dema (`ScenaSzkieletu._trafienie`).
@@ -151,7 +161,9 @@ paths:
   biorą następny; 2) bez wskazanych w zasięgu wieży — NAJBLIŻSZY WRÓG (`wrogAutomatu`: wroga strona z `ai/strony.js`, okręt
   działa, AI WŁĄCZONE — bierne kukły i neutralni tylko jako wskazani). Punkt na kadłubie: losowy w środkowej części
   (`punktSrodkaKadluba` — wspólny z celem NPC w `mozg.js`, kolejność losowań NPC bez zmian), nowy po strzale przy następnym
-  wyborze (ogień nie wybija jednej dziury). Wskazany jest ważny, póki okręt działa (wrak spada).
+  wyborze (ogień nie wybija jednej dziury). Wskazany jest ważny, póki okręt działa (wrak spada). TARCZE: decyzja użytkownika
+  2026-12-15 (pytanie, czy automat ma przebijać tarczę, trzymając jeden punkt przez serię): „nie jakoś specjalnie jako mechanika,
+  że specjalnie przebija tarcze, po prostu niech ostrzeliwuje” — automat zostaje bez mechaniki pod przebicie.
 - SALWA RAKIET (klawisz 3): gotowe wyrzutnie grupy RAKIETY dzielone po kolei (w kółko) między cele wskazane w zasięgu rakiet
   po mnożniku (do środka okrętu), bez nich — między wrogów automatu w tym zasięgu (bliżsi pierwsi); bez celów — nic; bez żywych
   wyrzutni — wynik −2 („RAKIETY: BRAK SPRAWNYCH WYRZUTNI”); w PAUZIE klawisz 3 jest odrzucany z napisem (rozkaz czekałby

@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
+import { DLUGI } from './helpers/dlugie.mjs';
 
 const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów (assets/statki-szkielet)' };
 const DZIALA = 1, BATERIA = 2, RAKIETY = 3;
@@ -189,4 +190,59 @@ test('automat (runda 2): wieża bez celu szuka dopiero po zegarze, nie w każdym
   // salwa bez żywych wyrzutni
   for (let k = 0; k < T.n; k++) if (T.def[k].grupa === RAKIETY) T.zyje[k] = 0;
   assert.equal(W.salwaRakiet(g.id), 0); assert.equal(T.salwaCele, -2);
+});
+
+test('linia ognia (runda 3): tor lufy przez własny okręt — wykryty po siatce trafień (płyty, belki, inne wieże), na zewnątrz — wolny', BEZ, async () => {
+  const { torPrzezWlasnyOkret, ramaWiezy, wylotLufy } = await import('../src/okrety-szkielet/walka/walka.js');
+  const sc = await scenaAi('atlas', []);
+  sc.krok();
+  const g = sc.gracz, W = sc.walka, T = W.wiezeOkretu(g);
+  const c = g.model.bodies[0].pos;
+  let wKadlub = 0, naZewnatrz = 0, n = 0;
+  for (let i = 0; i < T.n; i++) {
+    const w = T.def[i];
+    if (!w.rodzina) continue;
+    const P = new Float64Array(3), M = new Float64Array(9), wy = new Float64Array(3), kd = new Float64Array(3);
+    ramaWiezy(g, w, P, M); wylotLufy(w, T.yaw[i], T.pitch[i], 0, P, M, wy, kd);
+    // przez środek okrętu (poziomo, na wysokości środka ciała) — tor idzie przez kadłub
+    const dx = c.x - wy[0], dy = c.y - wy[1], dz = c.z - wy[2], l = Math.hypot(dx, dy, dz);
+    if (torPrzezWlasnyOkret(W, g, w, wy, [dx / l, dy / l, dz / l])) wKadlub++;
+    // od kadłuba: od środka na zewnątrz przez wylot i w górę mocowania — wolny
+    const ox = wy[0] - c.x, oy = wy[1] - c.y, ol = Math.hypot(ox, oy), up = [M[2], M[5], M[8]];
+    const d2 = [ox / ol * 0.5 + up[0], oy / ol * 0.5 + up[1], up[2]], l2 = Math.hypot(...d2);
+    if (!torPrzezWlasnyOkret(W, g, w, wy, d2.map((v) => v / l2))) naZewnatrz++;
+    n++;
+  }
+  assert.ok(n > 10);
+  assert.ok(wKadlub >= n - 2, `tor przez środek okrętu wykryty: ${wKadlub} / ${n}`);
+  assert.ok(naZewnatrz >= n - 2, `tor od kadłuba wolny: ${naZewnatrz} / ${n}`);
+});
+
+test('linia ognia (runda 3): seria z automatu i z ręki w ruchu i w zwrocie — 0 trafień własnego kadłuba; bez ruchu nic nie ubywa', DLUGI, async () => {
+  const { ZD_TRAF, ZD_STRZAL } = await import('../src/okrety-szkielet/walka/walka.js');
+  const wyniki = {};
+  for (const scen of ['stoi', 'auto-ruch', 'auto-zwrot', 'reka-zwrot']) {
+    const sc = await scenaAi('atlas', []);
+    sc.walka.ustawNastawy({ zasiegDzial: 4 });
+    zamrozAi(sc);
+    const g = sc.gracz, p = g.model.ramaM.o, W = sc.walka;
+    const wrogowie = [];
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; const id = sc.dodajOkret('bellator', { x: p[0] + Math.cos(a) * 4200, y: p[1] + Math.sin(a) * 4200, z: p[2] + ((k % 3) - 1) * 300, kurs: a + Math.PI / 2, strona: 'piraci', ai: true }); sc.ai.rozkaz('wlacz', id, true); wrogowie.push(id); }
+    const reka = scen === 'reka-zwrot';
+    if (!reka) W.autoGrup(g.id, maska(DZIALA, BATERIA));
+    let strzaly = 0, wlasne = 0;
+    for (let k = 0; k < 60 * 15; k++) {
+      sc.wejscie.naprzod = scen !== 'stoi'; sc.wejscie.dopalacz = scen === 'auto-ruch';
+      sc.wejscie.lewo = scen.endsWith('zwrot') && (k % 600) < 300; sc.wejscie.prawo = scen.endsWith('zwrot') && (k % 600) >= 300;
+      if (reka && k % 30 === 0) { W.ogien(g.id, DZIALA, true, { okret: wrogowie[(k / 30) % 8], lokalny: [0, 0, 10] }); W.ogien(g.id, BATERIA, true); }
+      sc.krok();
+      for (let i = 0; i < W.nStrzalow; i++) if (W.strzaly[i * ZD_STRZAL + 10] === g.id) strzaly++;
+      for (let i = 0; i < W.nTrafien; i++) { const o = i * ZD_TRAF; if (W.trafienia[o + 10] === g.id && W.trafienia[o + 13] === g.id) wlasne++; }
+    }
+    wyniki[scen] = { strzaly, wlasne, wstrzymane: W.licz.wlasnyTor };
+    assert.equal(wlasne, 0, `${scen}: trafienia własnego kadłuba ${JSON.stringify(wyniki[scen])}`);
+    assert.ok(strzaly > 100, `${scen}: wieże strzelają ${JSON.stringify(wyniki[scen])}`);
+  }
+  assert.equal(wyniki.stoi.wstrzymane, 0, 'bez ruchu filtr nie zabiera żadnego strzału');
+  for (const k of ['auto-ruch', 'auto-zwrot', 'reka-zwrot']) assert.ok(wyniki[k].wstrzymane < 0.06 * (wyniki[k].strzaly + wyniki[k].wstrzymane), `${k}: ubyło za dużo ${JSON.stringify(wyniki[k])}`);
 });
