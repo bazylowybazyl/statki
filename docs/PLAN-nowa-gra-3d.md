@@ -118,6 +118,16 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   - o plikach Nexusa (kopia z płyty CD-Action): czytanie i spisanie przepisu — „tak o to mi chodzilo”; kopiowanie plików —
     „nie nie plkanowalem tak tego zrobic”.
 
+- 2026-12-15, OBRONA PUNKTOWA, MYŚLIWCE, TARCZE 1:1, SMUGI RAKIET:
+  - „tak przenies, pusc sesje na bronie PD, pusc sesje na mysliwce i bombowce klawisz Z. Rakietom (klawisz 3) brakuje smug
+    - w demie latanie nad miastem smugi sa mozna je wziac do gry.” („tak przenies” = wygląd i zachowanie płytek tarczy
+    1:1 ze starej gry);
+  - „bronie pd = ciws strzelajace do mysliwcow i rakiet”;
+  - „tylko jedno ale stare ciws bylo zielone bardziej jak szybki laser powtarzal;ny - ciws to taki minigung - tyrzeba to
+    dopiescic”;
+  - „pas asteroid znacznie sie rozni od pasa ktore widzialem w tamtym repo, zrobie screeny i ci dam.”;
+  - „Tak brawa slonca jest ok.” (cieplejsza zostaje domyślna); „Nexusa musze zainstalowac”.
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -448,6 +458,18 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-15: OBRONA PUNKTOWA, MYŚLIWCE, TARCZE 1:1 → zlecenia (§ 1; razem cztery sesje na Opusie). NOWE SESJE: „Obrona
+  punktowa: CIWS na rakiety i myśliwce” (`obrona-punktowa`: CIWS na małych gniazdach, automat PD w rdzeniu, punkty życia
+  rakiet i zapalnik zbliżeniowy jak w starej grze, wygląd „minigun” z odmianami pod F2; pisze KONTRAKT MAŁYCH CELÓW
+  `src/okrety-szkielet/walka/maleCele.js` pierwszym commitem) i „Myśliwce i bombowce pod Z” (`mysliwce-bombowce`: dawny
+  pilot i mózg przez adapter do czystego rdzenia `src/okrety-szkielet/mysliwce/`, eskadry gracza pod Z — eskorta / atak /
+  powrót, wrogie maszyny, obraz partii z `src/3d/fighters/`; etap 2 — bombowce i wpięcie w kontrakt małych celów).
+  Sesja tarcz: runda 3 — dawna symulacja płytek, pęknięcie, poświata na pancerzu, pole pokazane i tryb TARCZE, załamanie
+  obrazu (warstwa DIST działa w perspektywie od bomb), uproszczony wygląd zostaje pod przełącznikiem. Sesja broni: filtr
+  linii ognia + smugi rakiet z dema miasta (`dema/miasto-lot/rakiety.js`, `efektyDymu.js`) jako kopie w `src/3d/`.
+  WZORY WYBUCHÓW Z CODEXA oddane użytkownikowi (`.tmp/codex-wybuchy/out/`: plansze czterech faz bomby i reaktora + dwa
+  kadry swobodne); otwarte: czy fala ma być świecącym pierścieniem jak na planszach, czy samą refrakcją jak dotąd. Barwa
+  Słońca „cieplejsza” przyjęta. Pas asteroid: użytkownik da zrzuty z worldsmith do porównania.
 - 2026-12-15: STAN PO NOCY. Wszystkie gałęzie sesji prowadzonej nowej gry są w `main` (ostatnie: tarcze runda 2b
   `45a41bd5` — `900b375a`; wnętrzności runda 3 `34098c1a` — `04524c25`: same sceny narzędzia, reguła i docs). Runda 3
   wnętrzności wyjaśniła trzy padające stare sceny (`aiPojedynek`, `aiOdwrot`, `kadrOdwrot`): celowały w brzeg komory
