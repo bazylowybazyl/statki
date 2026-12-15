@@ -6,6 +6,22 @@ Słowa użytkownika: „system cieniowania i shaftów — patrzę na słońce, p
 `src/3d/slonce/slonceWybory.js` (`POZIOMY_SMUG`, `SMUGI_TUNE`, `silaSmug`, `ksztaltSmug`), `src/3d/core3d.js`
 (`_updateSunGlare`, `_renderPost`, rozgrzewka), przełącznik `src/gra/slonce/przelaczniki.js` (`slonceSmugi`).
 
+## Poprawki przeglądu rundy 7 (2026-12-15, przed scaleniem)
+
+- BLOKUJĄCE — zasłona w „półksiężycu”: przy źródle przesuniętym do skrawka koło ρ < 1 obejmowało niebo za brzegiem
+  prawdziwej tarczy i zasłona tam liczyła się jak na tarczy (antena 0,15–0,45 R za brzegiem: T = 1 aż do ρ = 1, potem
+  skok). Teraz maska zapisuje ρ względem prawdziwej tarczy (kanał g); „w tarczy”, waga zasłony w tarczy, starty korony
+  i T = 1 w tarczy w „uber” liczą się z niej. Lustro CPU: antena w półksiężycu 0,29–0,30 tuż za sobą jak przy całej
+  tarczy (było 0,64 po pierwszej poprawce, bo starty korony szły od przesuniętego źródła), bez skoku na łuku.
+- Sonda: pierścień 64 próbek przy brzegu do środka, środek wprost po klatce bez widoczności, próbki poza kadrem
+  widoczne dla środka (lustro `sondaCpu`, testy: limb 0,95 R, wschód z przeciwnej strony, tarcza w połowie za kadrem).
+- Drobne: opis nagłówka (6 odczytów, bez „obecności”), nieużywany import, stan czyta widoczność tarczy z ostatniego
+  teksela (przy źródle przesuniętym tarcza sięga dalej niż ρ = 1).
+- Kadry (`.tmp/smugi-r8/`, „przed” — `.tmp/smugi-r8-przed/`, `.tmp/smugi-r8b*/`, 5120 × 1440 — `.tmp/smugi-r8-5k*/`):
+  `20-kadlub-60` przed / po — różnica subtelna (cień przy prawej nadbudówce wyraźniejszy, łuna nad pokładem lekko
+  słabsza); seria wschodu z przeciwnej strony (`wschod-przeciw-0…7`) — scena nie odtworzyła wcięć także „przed”
+  (przypadek pokrywa test 2D); pipeline'y synchroniczne 0; testy obszaru 72 / 72.
+
 ## Runda 7 (2026-12-15) — cienkie cienie, źródło tarcza + korona, stała mgiełka, przegląd rundy 6 — stan obecny
 
 Ocena sesji prowadzącej po rundzie 6: model przyjęty (`R6-7-dziob` najlepszy); słabe — nad pokładem gładka brązowa mgła bez

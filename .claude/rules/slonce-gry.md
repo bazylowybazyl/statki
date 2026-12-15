@@ -66,7 +66,10 @@ paths:
   widoczność wygładzona (τ = `sondaTau` 0,08 s — narasta i gaśnie płynnie), ŚRODEK widocznej części (blask ze skrawka
   wschodzącego zza limbu, promień skuteczny R · √widoczność — bez pierścienia nad zasłoniętym środkiem), zmierzona.
   Próbki poza kadrem pominięte, wszystkie poza kadrem — wartość poprzednia. Brzeg za płaszczyzną boczną albo daleko za
-  kadrem — bez sondy.
+  kadrem — bez sondy. ŚRODEK (od przeglądu smug rundy 7): spirala + gęsty PIERŚCIEŃ przy brzegu (64 próbki r 0,9–0,99,
+  waga 0,3 — trafia skrawek cieńszy niż 0,15 R), próbki poza kadrem liczone do środka jako widoczne (tarcza w połowie za
+  krawędzią — źródło nie ucieka do kadru), po klatce bez widoczności (zmierzona 0) środek wprost — wschód z przeciwnej
+  strony bez dojazdu ze starego miejsca; widoczność (blask) dalej tylko ze spirali w kadrze. Lustro CPU `sondaCpu`.
 - ZNACZNIKI W ALFIE (nowa gra): tarcza nowego Słońca (nieprzezroczysta, własny `fragmentNode` — three wymusza alfę 1
   tylko w zwykłym potoku materiału) pisze w alfę celu sceny `ZNACZNIK_TARCZY` (−1024), a sfera nieba kamer 3D (tylko przy
   `jedenSwiat` — `createSkySphereMeshMaterial(U, { alfa })`, bez flagi WGSL bajt w bajt jak przed znacznikiem — test ze skrótem
@@ -108,7 +111,9 @@ paths:
   passa compute bloomu (po sondzie): (1) PUSTKA E z 6 odczytów alfy sceny wzdłuż promienia teksela (poza kadrem —
   pusto); (2) PRZEPUSZCZALNOŚĆ: źródło = tarcza + ciasna korona — średnia ważona (`zrodloWagi`) iloczynów
   pustki od startów `zrodloStarty` 1 / 1,5 / 2 R (wagi 1 / 1 / 0,8); start 1 × średnia pustki tarczy wzdłuż kąta ważona
-  polem (ρ), zasłona w tarczy wchodzi do iloczynu z wagą rosnącą od ½ R do brzegu, starty korony miękkie (`zrodloMiekkosc` ½ R) — obiekt przechodzący brzeg
+  polem (ρ), zasłona w tarczy wchodzi do iloczynu z wagą rosnącą od ½ R do brzegu, starty korony miękkie (`zrodloMiekkosc` ½ R);
+  „w tarczy”, waga zasłony w tarczy i starty korony liczą się z ρ względem PRAWDZIWEJ tarczy (kanał g maski), nie
+  z koła wokół przesuniętego źródła — półksiężyc nieba za brzegiem to droga (antena tam daje cień jak przy całej tarczy) — obiekt przechodzący brzeg
   albo start przyciemnia promień stopniowo, nie w 1–2 px; co zasłonięte za startem, zostaje w cieniu do końca promienia;
   kanały: ostry, średnie sąsiednich kątów ±1,2° i ±7°, w — średnia pustki tarczy; do bufora kątów
   (`slonceSmugiZaslona`) — t POCZĄTKU ZASŁONY (ostre T < 0,9); (3) STAN: zasłonięta część tarczy (64 kąty), wygładzona
