@@ -36,6 +36,8 @@ import { krokNapedu, zastosujKinematyke } from './naped/wpiecie.js';
 import { AiSceny } from './ai/ai.js';
 // AGENT (wnętrzności, 2026-12-14): rdzeń reaktora, ciąg z żywych silników, śmierć okrętu (zdarzenia dla obrazu) — `wnetrznosci/`
 import { Wnetrznosci } from './wnetrznosci/wnetrznosci.js';
+// AGENT (bomby, 2026-12-15): bomba atomowa i plazmowa z dema miasta (klawisze 5 / 6 gry) — `walka/bomby.js`
+import { Bomby } from './walka/bomby.js';
 
 import { DT, prng } from './stale.js';
 export { DT, prng };
@@ -398,6 +400,8 @@ export class ScenaSzkieletu {
     this.ai = new AiSceny(this, { STABILIZATOR, granicaZ: LOT_3D.granicaZ, poziomuj: LOT_3D.poziomuj });
     // wnętrzności okrętów: przełącznik (rozkaz `wnetrznosci`) przeżywa reset; domyślnie wył. (testy, demo, narzędzia)
     this.wnetrznosci = new Wnetrznosci(this);
+    // bomby (`walka/bomby.js`): zrzut rozkazem `bomba`, lot i fala wybuchu w kroku po walce; reset czyści
+    this.bomby = new Bomby(this);
     // tarcze okrętów (`tarcze/`, przełącznik „Tarcze” nowej gry — rozkaz `tarcze`): rdzeń domyślnie BEZ pól (testy, dema,
     // narzędzia bez rozkazu — przebieg jak przed tarczami); przeżywa reset
     this.tarczeWl = false;
@@ -457,6 +461,7 @@ export class ScenaSzkieletu {
     // wnętrzności: zdarzenia sprzed resetu nie idą w wyniku rozkazu (lustro ma nowe okręty), wrak gracza od nowa
     this.wnetrznosci.poczatekKroku();
     this._graczWrak = false;
+    this.bomby.wyczysc();
   }
 
   /**
@@ -649,6 +654,8 @@ export class ScenaSzkieletu {
     this.czas += DT;
     // walka: wieże i pociski po kroku okrętów (trafienia jak strzał między krokami)
     { const a = performance.now(); this.walka.krok(); st.walkaMs = performance.now() - a; }
+    // bomby: lot i fala wybuchu (po walce, przed wnętrznościami — rdzeń trafiony falą ginie w tym kroku)
+    this.bomby.krok();
     // wnętrzności: rdzenie (trafienia walki tego kroku, taran), silniki, śmierć od rdzenia
     this.wnetrznosci.krok();
     const dt = performance.now() - t0;

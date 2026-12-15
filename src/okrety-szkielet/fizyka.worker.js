@@ -40,6 +40,8 @@ const ROZKAZY = {
   autoGrup: (id, maska) => sc.walka.autoGrup(id, maska),
   celeWskazane: (id, ids) => sc.walka.celeWskazane(id, ids),
   salwaRakiet: (id) => sc.walka.salwaRakiet(id),
+  // bomby (`walka/bomby.js`): zrzut bomby 'atom' | 'plazma' w cel — wynik migawką (`bomby.wynik`)
+  bomba: (id, rodzaj, cel) => sc.bomby.zrzuc(id, rodzaj, cel),
   // tarcze okrętów (`tarcze/`) — przełącznik „Tarcze” w grze; przeżywa reset sceny
   tarcze: (wl) => sc.ustawTarcze(wl),
   taranuj: (v, strona) => sc.taranuj(v, strona),
