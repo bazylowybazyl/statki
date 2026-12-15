@@ -134,7 +134,8 @@ paths:
   reguła `pas-asteroid`, „Nowa gra: pole 3D”); „Obraz skoku (warp)” bryła 3D / tafla / lejek (`obrazSkoku`, `naZywo` —
   moduł napędu, `src/gra/naped/obrazSkoku.js`; reguła `warp-efekty`, „Bryła kilwatera”) i „Ogon bryły skoku” wąski /
   średni / szeroki (`brylaOgon`, `naZywo`, domyślnie średni — tamże, „OGON — SZEROKOŚĆ”); „Fala uderzeniowa bomb” kulista /
-  kulista + szybka / wyłączona (`falaBomb`, `naZywo`, domyślnie kulista — moduł bomb, reguła `walka-3d`, „Bomby”). Parametry
+  kulista + szybka / wyłączona (`falaBomb`, domyślnie kulista) i „Wybuchy bomb i reaktorów” klasyczne / błysk /
+  błysk + powrót (`rozblyskDetonacji`, domyślnie błysk + powrót, oba `naZywo` — reguła `walka-3d`, „Bomby”). Parametry
   adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
   `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła
   `core3d`), `planety=stare`, `ksiezyce=orbita`, `k7=stara`, `bronieGlb`, `statkiGlebia`, `gpuSubmit=0`, `izo`, `dev`

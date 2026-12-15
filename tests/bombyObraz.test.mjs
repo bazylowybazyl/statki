@@ -129,3 +129,90 @@ test('fala kulista: pula — pozycje względem grupy, skala opisana na kuli, pe�
   assert.equal(P.ustaw(0, 0, 0, 500, 50, 0), false, 'zerowa siła — bez fali');
   assert.equal(P.ustaw(0, 0, 0, 0, 50, 10), false, 'zerowy promień — bez fali');
 });
+
+// Obraz z faktycznego rekordu migawki, bez uruchamiania GPU. Kamera w odległym układzie świata.
+async function scenaDetonacji() {
+  const { ObrazBomb } = await import('../src/gra/bomby/obraz.js');
+  const X = 6e6, Y = -6e6;
+  const ctx = { u: { X, Y }, okr3d: { grupa: new THREE.Group() }, fiz: { bomby: {} } };
+  const cam = { cel: [X, Y, 0], position: { x: X, y: Y, z: 5000 }, przod: [0, 0, -1], prawo: [1, 0, 0], gora: [0, 1, 0], fov: 50 };
+  const o = new ObrazBomb(ctx);
+  const klatka = (t) => o.przedRenderem(t, 1, cam);
+  const bomba = (nr) => {
+    ctx.fiz.bomby.lustro = { n: 0, nZd: 1, zd: new Float64Array([nr, 300, -170, 35, 1, 1, 0, 0]) };
+    o.poKroku();
+  };
+  return { ctx, o, klatka, bomba };
+}
+
+test('detonacja: lokalny błysk, powrót za frontem, pauza i zmiana obu przełączników na żywo', async () => {
+  const { o, klatka, bomba } = await scenaDetonacji();
+  bomba(0);
+  klatka(0.02);
+  assert.equal(o.blysk, 0, 'brak globalnego podbicia bloomu');
+  const pw = o.efekty.siatki[2].geometry.attributes.iPwA.data.array;
+  assert.deepEqual([...pw.slice(0, 3)], [300, -170, 35]);
+  assert.ok(pw[7] > 1 && pw[11] === 3 && o.stat.poswiaty >= 2, 'białe centrum HDR i ciepła łuna');
+  klatka(1.05);
+  assert.equal(o.stat.powroty, 1);
+  const [front, powrot] = o.fale.siatki, R = powrot.userData.R, F = front.userData.R;
+  assert.ok(front.userData.amp > 0 && powrot.userData.amp < 0 && R < F);
+  klatka(1.05);
+  assert.equal(powrot.userData.R, R);
+  klatka(1.34);
+  assert.ok(powrot.userData.R < R && front.userData.R > F, 'promienie biegną w przeciwnych kierunkach');
+  o.trybDetonacji = 'blysk';
+  klatka(1.34);
+  assert.equal(o.stat.fale, 1);
+  o.trybDetonacji = 'powrot';
+  o.trybFali = 'brak';
+  klatka(1.34);
+  assert.equal(o.stat.fale, 0);
+  o.poResecie();
+  o.trybDetonacji = 'klasyczny';
+  bomba(0);
+  klatka(0.02);
+  assert.ok(o.blysk > 0 && o.stat.poswiaty === 1, 'klasyczny błysk');
+});
+
+test('plazma: soczewka przed zapłonem, ujemna powłoka przed zapadnięciem i koniec w chwili drugiego błysku', async () => {
+  const { o, klatka, bomba } = await scenaDetonacji();
+  bomba(1);
+  klatka(0.08);
+  assert.equal(o.stat.powroty, 0);
+  assert.equal(o.fale.siatki[0].userData.rodzaj, 1);
+  klatka(0.19);
+  assert.ok(o.stat.poswiaty >= 2);
+  klatka(1.08);
+  assert.equal(o.stat.powroty, 1);
+  klatka(1.29);
+  assert.equal(o.stat.powroty, 0);
+  assert.ok(o.stat.poswiaty > 0);
+});
+
+test('reaktor: jeden impuls z komory bez bomb, powrót mniejszy od frontu, wygaszenie i reset', async () => {
+  const { ObrazWnetrznosci } = await import('../src/gra/wnetrznosci/obraz.js');
+  const { ctx, o, klatka } = await scenaDetonacji();
+  ctx.impulsReaktora = (...args) => o.impulsReaktora(...args);
+  const wn = new ObrazWnetrznosci(ctx);
+  const ok = { id: 2, stan: { n: 0 }, model: { zRamy: (x, y, z) => [x + 80, y, z] } };
+  wn._punktKadluba = () => false;
+  wn.wybuchReaktora(ok, 20, -40, 35, 1000, 5);
+  assert.equal(o.nReaktorow, 1);
+  klatka(5.03);
+  assert.ok(o.stat.poswiaty >= 2 && o.nSwiatel === 1);
+  assert.deepEqual(o.fale.siatki[0].position.toArray(), [100, -40, 35]);
+  klatka(5.5);
+  const R = o.fale.siatki[0].userData.R;
+  klatka(5.84);
+  assert.equal(o.stat.powroty, 1);
+  assert.ok(o.fale.siatki[0].userData.R < R);
+  klatka(6.7);
+  assert.equal(o.nReaktorow, 0);
+  assert.equal(o.stat.poswiaty + o.stat.fale, 0);
+  o.impulsReaktora([0, 0, 50], 7, 150, 2);
+  klatka(7.05);
+  o.poResecie();
+  klatka(0);
+  assert.equal(o.nReaktorow + o.fale.n + o.nSwiatel + o.efekty.siatki[2].geometry.instanceCount, 0);
+});
