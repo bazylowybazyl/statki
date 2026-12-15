@@ -110,6 +110,14 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   - pytanie o szybszy start finalnej gry: „w finalnej wersji gry bedziemy mogli jakos przygotowac pliki zeby gra odpalala
     sie znacznie szybciej?” — odpowiedź: tak, wypiek pasa, brył ringu i danych okrętów przy paczce wydania.
 
+- 2026-12-15, AUTOMAT A TARCZA, WZORY WYBUCHÓW Z CODEXA:
+  - czy automat Tempestów ma umieć przebić tarczę (trzymać punkt przez serię): „nie jakos specjalnie jako mechanika ze
+    specjalnie przebija tarcze, poporstu niech ostrzeliwuje.”;
+  - „popros codexa o wygenerowanie inspiracji eksplozji, zobaczymy co jego siec neuronowa nadlubie.” / „eksplozja bomby
+    kosmicznej oraz eksplozja reaktora.”;
+  - o plikach Nexusa (kopia z płyty CD-Action): czytanie i spisanie przepisu — „tak o to mi chodzilo”; kopiowanie plików —
+    „nie nie plkanowalem tak tego zrobic”.
+
 ## 2. Stan (2026-12-13)
 
 - Dane czterech okrętów dema szkieletu są w repo: `assets/statki-szkielet/<model>/` (commit `95749ab5`). Narzędzie eksportu
@@ -440,6 +448,22 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-15: STAN PO NOCY. Wszystkie gałęzie sesji prowadzonej nowej gry są w `main` (ostatnie: tarcze runda 2b
+  `45a41bd5` — `900b375a`; wnętrzności runda 3 `34098c1a` — `04524c25`: same sceny narzędzia, reguła i docs). Runda 3
+  wnętrzności wyjaśniła trzy padające stare sceny (`aiPojedynek`, `aiOdwrot`, `kadrOdwrot`): celowały w brzeg komory
+  reaktora Bellatora (rdzeń 900 — 3 trafienia Yamato przez pokład), wróg ginął w ostrzale; sceny celują teraz w dziób,
+  wszystkie 18 scen narzędzia przechodzi przy domyślnych ustawieniach. ODWRÓT AI pod ciągłym ogniem gracza (10 prób): sam
+  automat Tempestów — 10 / 10 uchodzi (odwrót po 32–50 s walki); bateria Yamato w środek kadłuba — 9 / 10 uchodzi, 1 ginie
+  od rdzenia przed odwrotem. W `main` są też prace innych sesji: bomby atomowa / plazmowa pod 5 / 6 z kulistą falą
+  refrakcji (warstwa DIST działa w perspektywie), cień ciał 3D i smugi Słońca, makieta stoczni z klocków. Decyzja § 1:
+  automat Tempestów bez mechaniki pod przebicie tarczy — zostaje. Zlecone sesji broni: filtr linii ognia (automat i spust
+  ręczny trafiają własny kadłub ~6–7 razy na 25 s). Sesja tarcz czeka u siebie na odpowiedź użytkownika, czy przenieść
+  wygląd i zachowanie płytek 1:1 ze starej gry (dziś uproszczony wzór bez symulacji płytek na GPU, bez poświaty na
+  pancerzu, trybu TARCZE i załamania obrazu) — rekomendacja prowadzącej: tak, zamówienie brzmiało „stare tarcze”.
+  WZORY WYBUCHÓW: cztery obrazy z Codexa (bomba i reaktor: kadr swobodny + plansza czterech faz) w `.tmp/codex-wybuchy/`;
+  pliki Nexusa — gdy użytkownik poda ścieżkę. CZEKA NA UŻYTKOWNIKA: ocena walki z wnętrznościami i kamerą (potem runda
+  balansu: rdzeń Bellatora, obrażenia Yamato i Tempestów, tarcze wrogów), pas cienki / gruby, kolizje pasa, siła wybuchu
+  reaktora, jasność ciężkich trafień w tarczę, zdjęcie przełącznika skali po locie.
 - 2026-12-14: KAMERA WALKI I WNĘTRZNOŚCI OKRĘTU W `main` (`09ba3b57`, przez `orch/nowa-gra`). KAMERA
   (`claude/nowa-gra-kamera-walki-de83af`, `bf635e18`, po rundzie 2 z przeglądu i dociągnięciu `main`): kadr bitwy w stanie
   zablokowanym — czysty moduł `src/gra/kadrBitwy.js`, moduł strony `src/gra/kadr/`, przesunięcie środka przez rig; cele:
