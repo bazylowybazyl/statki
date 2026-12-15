@@ -1238,8 +1238,13 @@ async function scenaSwiatla(sc) {
 
 async function scenaAi(sc) {
   await json(`${HAK}.reset()`); await czekaj(600);
-  // gracz bierny jak przed kierowaniem ogniem (automat dział wył. — sceny AI mierzą ogień wroga i ogień ręczny gracza)
+  // gracz bierny jak przed kierowaniem ogniem (automat dział wył. — sceny AI mierzą ogień wroga i ogień ręczny gracza);
+  // obrona punktowa tylko u wrogów — CIWS Atlasa zestrzeliwałby rakiety wroga, które odrywają płyty biernego gracza
   await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`);
+  await json(`${HAK}.walka.ustawObrone?.('wrogowie') ?? null`);
+  try { return await scenaAiW(sc); } finally { await json(`${HAK}.walka.ustawObrone?.('wszyscy') ?? null`); }
+}
+async function scenaAiW(sc) {
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 })`);
   const IFs = async () => (await json(`${IF}.stan()`)).gracz;
   const graczPoz = async () => (await json(`${HAK}.ai.stan()`)).find((o) => o.gracz).pozycja;

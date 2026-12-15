@@ -279,7 +279,8 @@ paths:
 - NARZĘDZIA: `__gra.walka.ustaw({ grupa })` = jedna grupa w ręku jak przed kierowaniem ogniem (spust tylko jej, także rakiet;
   automat wył. — dawne sceny mierzą to samo co dotąd), `ustaw({ grupa: null })` / `ustawAuto` / klawisz 1 albo 2 —
   z powrotem stan gracza;
-  sceny AI zaczynają z działami w RĘCE (gracz bierny). Hak: `auto()`, `ustawAuto(g, wł)`, `cele()` ({ lista, namiar,
+  sceny AI zaczynają z działami w RĘCE (gracz bierny) i z obroną punktową tylko u wrogów (CIWS Atlasa zestrzeliwałby rakiety
+  wroga, które w `aiPojedynek` odrywają płyty biernego gracza). Hak: `auto()`, `ustawAuto(g, wł)`, `cele()` ({ lista, namiar,
   wskazane }), `wskaz(id)`, `okretPod(x, y)`, `salwa()`, `ostatniaSalwa()`, `komunikat()`, `celeWiez()`, `obrazCelow()`
   (obiekt trwały dla nakładki: ids, n, namiar, namierzanie, komunikat), `namierzanie`, `narzGrupa`, `zasiegMaks()`,
   `progWskazania()`.
