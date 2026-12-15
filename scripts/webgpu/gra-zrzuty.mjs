@@ -939,6 +939,28 @@ async function scenaTarczeKoszt() {
   await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 45, zoom: 0.045, przes: [0, 4000, 0] })`); await klatki(4);
   await ab('wymiana40', async () => { await json(`${T}.stres(40, 30)`); await czekaj(800); }, async () => { await json(`${T}.stres(0)`); });
   await json(`${HAK}.reset()`); await czekaj(600); await json(`${T}.ustaw(true)`); await czekaj(1500);
+  // (d) OBRONA PUNKTOWA (CIWS / laser PD idą przez `_zderzenie` — trafienia klasy pd w pola): trzy Bellatory z PD i Atlas
+  // z PD strzelają do siebie salwami rakiet co 1,5 s przy włączonych tarczach
+  {
+    const Wk = `${HAK}.walka`;
+    for (const o of await json(`${Wk}.okrety()`)) if (!o.gracz) await json(`${Wk}.usunOkret(${o.id})`);
+    await json(`${Wk}.ustawAuto(1, false)`); await json(`${Wk}.ustawAuto(2, false)`);
+    await json(`${Wk}.ustawObrone('wszyscy')`);
+    const ids = [];
+    for (const bok of [-1800, 0, 1800]) ids.push(await json(`${HAK}.ai.dodaj('bellator', { odl: 9000, bok: ${bok}, strona: 'piraci', ai: false })`));
+    await czekaj(1500);
+    const gid = (await json(`${Wk}.okrety()`)).find((o) => o.gracz).id;
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.11 })`); await klatki(4);
+    const t0 = (await json(`${T}.stan()`)).obraz.trafienia;
+    await ab('obronaPunktowa', async () => {
+      await json(`(() => { const W = ${Wk}; if (!W._salwyT) W._salwyT = setInterval(() => { for (const id of ${JSON.stringify(ids)}) W.salwaOkretu(id, ${gid}); W.salwaOkretu(${gid}, ${ids[1]}); }, 1500); return true; })()`);
+      await czekaj(2000);
+    }, async () => { await json(`(() => { clearInterval(${Wk}._salwyT); ${Wk}._salwyT = null; return true; })()`); });
+    obc.obronaPunktowaTrafienPola = (await json(`${T}.stan()`)).obraz.trafienia - t0;
+    obc.obronaPunktowaRdzen = (await json(`${Wk}.stats()`)).rdzen;
+    await json(`${Wk}.ustawObrone('wszyscy')`);   // domyślna przełącznika
+    await json(`${HAK}.reset()`); await czekaj(600); await json(`${T}.ustaw(true)`); await czekaj(1500);
+  }
   // tarcza pokazana gracza (tryb TARCZE): kamera przy graczu, wł. / wył.
   await json(`${HAK}.kamera({ tryb: 'wolna', az: 40, kat: 60, zoom: 0.9, przes: [0, 0, 0] })`); await klatki(4);   // czasza z bliska
   const pok = [];
