@@ -38,6 +38,10 @@ import { SiatkaTrafien, promienOdcinka, promienOdcinkaT } from './trafienia.js';
 import { parametryRakiety, stanRakiety, wystrzel, krokRakiety } from './rakietyLot.js';
 import { wyprzedzenieT, liniaOgniaZajeta } from './celowanie.js';
 import { AUTOMAT, wybierzCelWiezy, wskazanyWazny, wrogAutomatu, celeSalwy, punktSrodkaKadluba } from './automat.js';
+import { MaleCele, RODZAJ_MALEGO, MALE_CELE, wrogieI } from './maleCele.js';
+import { hpRakiety, promienRakiety, wiezaPd, krokObronyOkretu, stanObrony, PD_BRONI, PD_OBRAZENIA, trafienieMalych,
+  promienWMale, TRYB_PD } from './obronaPunktowa.js';
+import { indeksStrony } from '../ai/strony.js';
 import { POZA_FLOAT } from '../plyty/plyty.js';
 import { MAX_MOC } from '../plyty/mocowania.js';
 import { prng, DT } from '../stale.js';
@@ -58,6 +62,12 @@ export const indeksBroni = (id) => INDEKS_BRONI.get(id) ?? -1;
 /** Rozmiary rekordów zdarzeń (Float64Array). */
 export const ZD_STRZAL = 15;    // wylot 3, kierunek 3, prędkość strzelca 3, broń, okręt, wieża, koniec wiązki 3 (NaN)
 export const ZD_TRAF = 14;      // punkt 3, normalna 3, prędkość celu 3, broń, okręt, oderwane, rodzaj, strzelec
+/**
+ * Rodzaj zdarzenia trafienia (pole 12 `ZD_TRAF`) „mały cel zestrzelony w locie” (obrona punktowa): punkt = miejsce celu,
+ * prędkość = prędkość celu, broń = broń celu (rakieta), okręt −1, strzelec = okręt, którego PD go zestrzelił. Pozostałe
+ * wartości pola — `RODZAJ` pocisku (`bronie.js`: 0 pocisk, 1 rakieta, 2 wiązka).
+ */
+export const ZD_ZESTRZELENIE = 3;
 /**
  * Trafienie w POLE (16 liczb): okręt, punkt ramy M 3, normalna ramy M 3, obrażenia, klasa (`KLASA_TARCZY`), rodzaj, broń,
  * punkt świata 3, HP tarczy po trafieniu (udział 0…1), strzelec.
@@ -97,7 +107,11 @@ export class WiezeOkretu {
     this.zyje = new Uint8Array(n).fill(1);
     this.blad = new Float32Array(n).fill(9);   // błąd celowania [rad]
     this.bron = this.def.map((w) => bronOkretu(w.bron));
+    this.bi = Int16Array.from(this.def, (w) => indeksBroni(w.bron));   // indeks broni w kolejności kart (zdarzenia, PD)
     for (let i = 0; i < n; i++) this.yaw[i] = this.def[i].yaw0;
+    // OBRONA PUNKTOWA (`obronaPunktowa.js`): wieże grupy OBRONA same biją małe cele — stan tylko, gdy model je ma
+    this.nPd = 0; for (const w of this.def) if (w.grupa === GRUPY.OBRONA) this.nPd++;
+    this.pd = this.nPd ? stanObrony(n) : null;
     // cel okrętu: 0 brak, 1 punkt świata (x, y, z), 2 okręt `celId` + punkt w jego ramie M (x, y, z)
     this.cel = { tryb: 0, x: 0, y: 0, z: 0, celId: -1 };
     this.ogien = new Uint8Array(8);           // grupa → trzymany spust
@@ -216,6 +230,27 @@ export class Walka {
     this.rakCel = new Int32Array(WALKA.maksRakiet).fill(-1);
     this.rakLok = new Float64Array(WALKA.maksRakiet * 3);
     this.parRak = new Map();                   // id broni → [parametry, parametry z zapalnikiem okrętu]
+    // MAŁE CELE (`maleCele.js`): rakiety w locie są w rejestrze (slot na rakietę), obrona punktowa je zestrzeliwuje
+    this.male = new MaleCele();
+    this.rakSlot = new Int32Array(WALKA.maksRakiet).fill(-1);
+    this.rakGen = new Uint32Array(WALKA.maksRakiet);            // wcielenie slotu rakiety (`usun` / `przesun` z `gen`)
+    this.rakBron = new Int16Array(WALKA.maksRakiet);
+    this.rakZestrzel = new Uint8Array(WALKA.maksRakiet);   // zestrzelona — pocisk puli zdejmie się w swoim przebiegu
+    this._rakietaZestrzelona = (s, ri, sprawca) => this.rakietaZestrzelona(ri, sprawca);
+    this.male.obsluga(RODZAJ_MALEGO.RAKIETA, this._rakietaZestrzelona);
+    // obrona punktowa: przełącznik (rozkaz `obronaPunktowa`, przeżywa reset sceny), pociski PD w locie
+    this.pdTryb = TRYB_PD.WSZYSCY;
+    this.nPd = 0;
+    // STRONA POCISKU (indeks `indeksStrony` strony strzelca w chwili strzału) — KAŻDY pocisk, rakieta i wiązka: JEDNO pole
+    // strony pocisku dla wszystkich filtrów (PD: małe cele i okręty tylko wrogie; przy myśliwcach — ich IFF bez drugiej tablicy)
+    this.stronaP = new Uint8Array(N);
+    this._pdIdx = new Int32Array(MALE_CELE.maks).fill(-1);
+    this._mw = new Float64Array(2); this._segPd = new Float64Array(6);
+    this._pdZycie = new Float64Array(1);
+    this._pdDlugosc = new Float64Array(1);              // długość następnej wiązki PD [j.] (do celu z zapasem; 0 — zasięg broni)                // życie następnego pocisku PD [s] (do celu z zapasem; 0 — lot broni)
+    this._zestrzWLocie = 0;                             // rakiety zestrzelone w pętli pocisków (zdjęcie na jej końcu)
+    this._wLocie = false;                               // trwa pętla pocisków (`_lotPociskow`) — zestrzelenie bez `_usun`
+    this._pdLos = new Uint32Array([0x9e3779b9]);     // losowość PD (`losPd`: rozrzut, przeładowanie) — własny strumień
     this._celeS = new Int32Array(32); this._celeD = new Float64Array(32);   // cele salwy rakiet (bez alokacji)
     // zdarzenia kroku
     this.strzaly = new Float64Array(WALKA.maksZdarzen * ZD_STRZAL); this.nStrzalow = 0;
@@ -226,7 +261,7 @@ export class Walka {
     this._bezRuchu = false;
     this.krokId = 0;
     this.licz = { strzaly: 0, trafienia: 0, pudla: 0, msKrok: 0, msMax: 0, testyOkretow: 0, promienie: 0, msPromienie: 0, wlasnyTor: 0, torTesty: 0,
-      trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0 };
+      trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0, zestrzelone: 0, pdStrzaly: 0, pdTrafienia: 0, pdLimit: 0, pdWlasnyTor: 0 };
   }
 
   /** Wieże okrętu (leniwie — okręt dodany w biegu dostaje je przy pierwszym kroku). */
@@ -269,6 +304,11 @@ export class Walka {
     this.nastawy = nastawyWalki(n, this.nastawy);
     this._loty.clear(); this.parRak.clear();
     return this.nastawy;
+  }
+  /** Obrona punktowa (`TRYB_PD`: wszyscy / gracz / wrogowie / wył.) — rozkaz `obronaPunktowa`; zły tryb — bez zmian. */
+  ustawObrone(tryb) {
+    for (const k in TRYB_PD) if (TRYB_PD[k] === tryb) { this.pdTryb = tryb; break; }
+    return this.pdTryb;
   }
   okretId(id) { const L = this.sc.okrety; for (let i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
 
@@ -388,6 +428,23 @@ export class Walka {
     }
   }
 
+  /**
+   * Rakieta `ri` zestrzelona w locie (obsługa rejestru małych celów — `MaleCele.zadaj`): zdarzenie `ZD_ZESTRZELENIE`
+   * (mały wybuch w miejscu rakiety, bez obrażeń dla celu), rakieta gaśnie; pocisk puli zdejmuje się w swoim przebiegu.
+   */
+  rakietaZestrzelona(ri, sprawca) {
+    const r = this.rakiety[ri];
+    this.rakSlot[ri] = -1; this.rakZestrzel[ri] = 1;
+    if (!r.zyje) return;
+    r.zyje = false;
+    this.licz.zestrzelone++;
+    this._zdTraf(r.x, r.y, r.z, 0, 0, 0, r.vx, r.vy, r.vz, this.rakBron[ri], -1, 0, ZD_ZESTRZELENIE, sprawca);
+    // poza pętlą pocisków (laser PD w kroku wież): pocisk rakiety zdjęty od razu — migawka tego kroku już go nie niesie
+    // (inaczej rysowałby się jeszcze krok); w pętli pocisków zdejmuje go jego własny przebieg (`rakZestrzel`)
+    if (!this._wLocie) { for (let j = 0; j < this.n; j++) if (this.rak[j] === ri) { this._usun(j); break; } }
+    else this._zestrzWLocie++;   // w pętli pocisków — zdjęcie na jej końcu (migawka kroku bez zestrzelonej: smuga kończy się tu)
+  }
+
   _parRakiety(id, naOkret, czasLotu) {
     let p = this.parRak.get(id);
     if (!p) {
@@ -402,11 +459,14 @@ export class Walka {
 
   _lotPociskow() {
     const L = this.sc.okrety, R = this.rakiety;
+    this._wLocie = true;
     let i = 0;
     while (i < this.n) {
       const ri = this.rak[i];
       let x0 = this.px[i], y0 = this.py[i], z0 = this.pz[i], x1, y1, z1;
       if (ri >= 0) {
+        // zestrzelona przez obronę punktową (zdarzenie już poszło w `rakietaZestrzelona`) — bez wybuchu na celu
+        if (this.rakZestrzel[ri]) { this._usun(i); continue; }
         const r = R[ri];
         // cel rakiety na okręcie: punkt w jego ramie M → świat (naprowadzanie na ruchomy cel)
         const cid = this.rakCel[ri];
@@ -416,6 +476,7 @@ export class Walka {
         x1 = r.zyje ? r.x : r.wx; y1 = r.zyje ? r.y : r.wy; z1 = r.zyje ? r.z : r.wz;
         if (!this.uzbr[i]) this._uzbroj(i, x1, y1, z1);
         this.vx[i] = r.vx; this.vy[i] = r.vy; this.vz[i] = r.vz;
+        if (this.rakSlot[ri] >= 0) this.male.przesun(this.rakSlot[ri], this.rakGen[ri], x1, y1, z1, r.vx, r.vy, r.vz);
         if (wyb && !this._zderzenie(i, x0, y0, z0, x1, y1, z1)) {
           // zapalnik zbliżeniowy w próżni — wybuch bez celu (obraz: trafienie w przestrzeń)
           this._zdTraf(x1, y1, z1, 0, 0, 0, 0, 0, 0, this.bron[i], -1, 0, RODZAJ.RAKIETA, this.strzelec[i]);
@@ -424,12 +485,35 @@ export class Walka {
         if (wyb) { this._usun(i); continue; }
       } else {
         x1 = x0 + this.vx[i] * DT; y1 = y0 + this.vy[i] * DT; z1 = z0 + this.vz[i] * DT;
+        // pocisk obrony punktowej: najpierw małe cele wrogie strzelcowi (ruch względny, zapalnik CIWS w myśliwce), okręty —
+        // tylko do miejsca trafienia (tarcza / kadłub obcego okrętu przed celem zatrzymuje pocisk jak każdy inny)
+        const bi = this.bron[i];
+        const SG = this._segPd;
+        SG[0] = x0; SG[1] = y0; SG[2] = z0; SG[3] = x1; SG[4] = y1; SG[5] = z1;
+        if (PD_BRONI[bi] && this.male.ile > 0 && trafienieMalych(this.male, this.stronaP[i], bi, SG, this._mw, this.strzelec[i])) {
+          const s = this._mw[0], u = this._mw[1];
+          const hx = x0 + (x1 - x0) * u, hy = y0 + (y1 - y0) * u, hz = z0 + (z1 - z0) * u;
+          if (!this._zderzenie(i, x0, y0, z0, hx, hy, hz)) {
+            const M = this.male;
+            this._zdTraf(hx, hy, hz, 0, 0, 0, M.vx[s], M.vy[s], M.vz[s], bi, -1, 0, RODZAJ.POCISK, this.strzelec[i]);
+            this.licz.pdTrafienia++;
+            M.zadaj(s, PD_OBRAZENIA[bi], this.strzelec[i]);
+          }
+          this._usun(i); continue;
+        }
       }
       if (this._zderzenie(i, x0, y0, z0, x1, y1, z1)) { this._usun(i); continue; }
       this.px[i] = x1; this.py[i] = y1; this.pz[i] = z1;
       this.wiek[i] += DT;
       if (this.wiek[i] > this.zycie[i]) { this.licz.pudla++; this._usun(i); continue; }
       i++;
+    }
+    this._wLocie = false;
+    // rakiety zestrzelone w tej pętli, których przebieg już minął (wcześniej w puli niż pocisk PD) — precz teraz, nie w kroku
+    // następnym: migawka tego kroku ich nie niesie, więc smuga rakiety kończy się w miejscu zestrzelenia
+    if (this._zestrzWLocie > 0) {
+      this._zestrzWLocie = 0;
+      for (let j = 0; j < this.n;) { const r = this.rak[j]; if (r >= 0 && this.rakZestrzel[r]) this._usun(j); else j++; }
     }
     void L;
   }
@@ -444,13 +528,18 @@ export class Walka {
   _usun(i) {
     const j = --this.n;
     const ri = this.rak[i];
-    if (ri >= 0) { this.rakWolne.push(ri); this.rakCel[ri] = -1; this.rakiety[ri].zyje = false; }
+    if (this.rodzaj[i] === RODZAJ.POCISK && PD_BRONI[this.bron[i]]) this.nPd--;
+    if (ri >= 0) {
+      this.rakWolne.push(ri); this.rakCel[ri] = -1; this.rakiety[ri].zyje = false;
+      if (this.rakSlot[ri] >= 0) { this.male.usun(this.rakSlot[ri], this.rakGen[ri]); this.rakSlot[ri] = -1; }
+    }
     if (i !== j) {
       this.px[i] = this.px[j]; this.py[i] = this.py[j]; this.pz[i] = this.pz[j];
       this.vx[i] = this.vx[j]; this.vy[i] = this.vy[j]; this.vz[i] = this.vz[j];
       this.ivx[i] = this.ivx[j]; this.ivy[i] = this.ivy[j]; this.ivz[i] = this.ivz[j];
       this.wiek[i] = this.wiek[j]; this.zycie[i] = this.zycie[j]; this.bron[i] = this.bron[j]; this.rodzaj[i] = this.rodzaj[j];
       this.strzelec[i] = this.strzelec[j]; this.mocObj[i] = this.mocObj[j]; this.serial[i] = this.serial[j]; this.rak[i] = this.rak[j]; this.uzbr[i] = this.uzbr[j];
+      this.stronaP[i] = this.stronaP[j];
     }
     this.rak[j] = -1;
   }
@@ -463,12 +552,20 @@ export class Walka {
     const L = this.sc.okrety;
     const lx0 = Math.min(ax, bx), ly0 = Math.min(ay, by), lz0 = Math.min(az, bz), lx1 = Math.max(ax, bx), ly1 = Math.max(ay, by), lz1 = Math.max(az, bz);
     let best = null, bestU = Infinity, bestOk = null, bestT = null;
-    const t0 = performance.now();
+    // zegar promieni tylko przy pocisku w pudle okrętu: `performance.now()` oddaje liczbę w pudełku — dwa odczyty na KAŻDY pocisk
+    // w KAŻDYM kroku to ~100 B na pocisk (salwa z obroną punktową: setki pocisków, setki KB na krok)
+    let t0 = -1;
+    // pocisk obrony punktowej trafia TYLKO okręty wrogie swojej stronie (`stronaP`): własny okręt, sojusznicy i neutralni —
+    // pomijani (pudło CIWS wymierzone w rakietę nie rani okrętu, który ta rakieta goni; strzał szedł przez wolną linię ognia);
+    // strona okrętu (odczyt z mapy) sprawdzana dopiero po tanim teście pudła
+    const stPd = PD_BRONI[this.bron[i]] ? this.stronaP[i] : -1;
     for (let k = 0; k < L.length; k++) {
       const ok = L[k], W = ok.walka, B = W.obrys, T = ok.tarcza, pole = !!T && T.blokuje();
       if (ok === this._duch) continue;
       const m = pole ? 40 + T.K.odstep : 40;
       if (lx1 < B[0] - m || lx0 > B[3] + m || ly1 < B[1] - m || ly0 > B[4] + m || lz1 < B[2] - m || lz0 > B[5] + m) continue;
+      if (stPd >= 0 && !wrogieI(stPd, indeksStrony(ok.strona || 'neutralny'))) continue;
+      if (t0 < 0) t0 = performance.now();
       this.licz.testyOkretow++;
       // początek w ramie z początku kroku, koniec w ramie z końca (ruch względny)
       const p = W.poprz;
@@ -504,7 +601,7 @@ export class Walka {
       const traf = promienOdcinka(ok, W.siatka, this.krokId, _q0[0], _q0[1], _q0[2], ddx / len, ddy / len, ddz / len, len, -1);
       if (traf) { const u = traf.t / len; if (u < bestU) { bestU = u; best = traf; bestOk = ok; bestT = null; } }
     }
-    this.licz.msPromienie += performance.now() - t0;
+    if (t0 >= 0) this.licz.msPromienie += performance.now() - t0;
     if (bestT) {
       // trafienie w pole: punkt świata na odcinku (u), obrażenia broni do HP tarczy
       const bi = this.bron[i], bronT = bronOkretu(ID_BRONI[bi]);
@@ -608,12 +705,17 @@ export class Walka {
     const b0 = ok.model.bodies[0], vb = b0.vel, wb = b0.angVel;
     let celOk = null;
     if (W.cel.tryb === 2) celOk = this.okretId(W.cel.celId);
+    // obrona punktowa: zagrożenia okrętu raz na krok (wieże PD niżej wybierają z nich cele)
+    const pdAkt = W.pd ? krokObronyOkretu(this, ok, W, blokada) : false;
     for (let i = 0; i < W.n; i++) {
       const w = W.def[i], B = W.bron[i];
-      if (W.zyje[i]) { if (!this._zyje(ok, w)) { W.zyje[i] = 0; W.salwa[i] = 0; W.rakC[i] = -1; W.celA[i] = -1; this.sc.wnetrznosci?.stanowisko(ok, w, B); } }   // wnętrzności: urwane stanowisko
+      if (W.zyje[i]) { if (!this._zyje(ok, w)) { W.zyje[i] = 0; W.salwa[i] = 0; W.rakC[i] = -1; W.celA[i] = -1; if (W.pd) W.pd.cel[i] = -1; this.sc.wnetrznosci?.stanowisko(ok, w, B); } }   // wnętrzności: urwane stanowisko
       if (!W.zyje[i]) continue;
       if (W.przel[i] > 0) W.przel[i] = Math.max(0, W.przel[i] - DT);
       if (W.salwaT[i] > 0) W.salwaT[i] = Math.max(0, W.salwaT[i] - DT);
+      // obrona punktowa — własny cel (mały cel wroga), bez spustu i celu okrętu (`obronaPunktowa.js`); obrona wyłączona albo
+      // nic w zasięgu okrętu — bez ramy wieży i obrotu (koszt kroku jak przed obroną punktową)
+      if (W.pd && w.grupa === GRUPY.OBRONA) { wiezaPd(this, ok, W, i, w, B, vb, wb, pdAkt); continue; }
       ramaWiezy(ok, w, _P, _M);
       // salwa rakiet w toku — wychodzi niezależnie od spustu
       if (W.salwa[i] > 0) { if (ok.zniszczony) { W.salwa[i] = 0; continue; } if (W.salwaT[i] <= 0) this._rakieta(ok, W, i, B, celOk, maCel); continue; }   // zniszczony (wnętrzności) — salwa urwana
@@ -748,23 +850,72 @@ export class Walka {
       this.ivx[j] = _v[0]; this.ivy[j] = _v[1]; this.ivz[j] = _v[2];
       this.wiek[j] = 0; this.zycie[j] = lot.zycie;
       this.bron[j] = bi; this.rodzaj[j] = RODZAJ.POCISK; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
-      this.serial[j] = this.nastSerial++; this.rak[j] = -1; this.uzbr[j] = 1;
+      this.serial[j] = this.nastSerial++; this.rak[j] = -1; this.uzbr[j] = 1; this.stronaP[j] = indeksStrony(ok.strona || 'neutralny');
       this._zdStrzal(_wy[0], _wy[1], _wy[2], dx, dy, dz, _v[0], _v[1], _v[2], bi, ok.id, i);
       this.licz.strzaly++; ok.strzalyLicz++;
     }
   }
 
+  /**
+   * Strzał wieży obrony punktowej (`obronaPunktowa.js`): pocisk z wylotu P w kierunku D (jednostkowy, tablica) — prędkość
+   * lotu broni + prędkość punktu wylotu v; wiązka (laser PD) — `_wiazka`. Strona pocisku = strona okrętu (małe cele wrogie
+   * jej). Punkty i kierunek w tablicach (gorąca pętla — bez liczb w argumentach).
+   */
+  strzalPd(ok, w, i, B, bi, P, D, v) {
+    const dx = D[0], dy = D[1], dz = D[2];
+    if (B.rodzaj === RODZAJ.WIAZKA) { this.licz.pdStrzaly++; this._wiazka(ok, w, i, B, bi, P, dx, dy, dz, v); return; }
+    if (this.n >= WALKA.maksPociskow) return;            // pula pełna — strzału nie ma (licznik go nie liczy)
+    this.licz.pdStrzaly++;
+    const lot = this.lot(B), j = this.n++;
+    this.px[j] = P[0]; this.py[j] = P[1]; this.pz[j] = P[2];
+    this.vx[j] = dx * lot.predkosc + v[0]; this.vy[j] = dy * lot.predkosc + v[1]; this.vz[j] = dz * lot.predkosc + v[2];
+    this.ivx[j] = v[0]; this.ivy[j] = v[1]; this.ivz[j] = v[2];
+    // życie: do celu (odległość do punktu wyprzedzenia `_pdZycie[0]` [s] — `obronaPunktowa.js`) z zapasem, nie dłużej niż lot broni
+    const zc = this._pdZycie[0];
+    this._pdZycie[0] = 0;                                // jednorazowo (strzał spoza wieży PD — pełny lot broni)
+    this.wiek[j] = 0; this.zycie[j] = zc > 0 && zc < lot.zycie ? zc : lot.zycie;
+    this.bron[j] = bi; this.rodzaj[j] = RODZAJ.POCISK; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
+    this.serial[j] = this.nastSerial++; this.rak[j] = -1; this.uzbr[j] = 1; this.stronaP[j] = indeksStrony(ok.strona || 'neutralny');
+    this.nPd++;
+    // zdarzenie strzału wprost do tablicy (`_zdStrzal` ma parametry domyślne — niewklejone wywołanie pakowało 9 liczb)
+    if (this.nStrzalow < WALKA.maksZdarzen) {
+      const S = this.strzaly, o = this.nStrzalow++ * ZD_STRZAL;
+      S[o] = P[0]; S[o + 1] = P[1]; S[o + 2] = P[2]; S[o + 3] = dx; S[o + 4] = dy; S[o + 5] = dz; S[o + 6] = v[0]; S[o + 7] = v[1]; S[o + 8] = v[2];
+      S[o + 9] = bi; S[o + 10] = ok.id; S[o + 11] = i; S[o + 12] = NaN; S[o + 13] = NaN; S[o + 14] = NaN;
+    }
+    this.licz.strzaly++; ok.strzalyLicz++;
+  }
+
   _wiazka(ok, w, i, B, bi, P, dx, dy, dz, v) {
-    // promień natychmiast do zasięgu (wszystkie okręty, bez ruchu względnego): wykorzystuje odcinek pocisku
-    const zs = this.lot(B).zasieg;
-    const x1 = P[0] + dx * zs, y1 = P[1] + dy * zs, z1 = P[2] + dz * zs;
+    // promień natychmiast do zasięgu (wszystkie okręty, bez ruchu względnego): wykorzystuje odcinek pocisku; laser PD —
+    // do celu + zapas (`_pdDlugosc[0]` z wieży PD, jednorazowo): pudło nie świeci do pełnego zasięgu we wrogi kadłub
+    let zs = this.lot(B).zasieg;
+    const dpd = this._pdDlugosc[0];
+    this._pdDlugosc[0] = 0;
+    if (PD_BRONI[bi] && dpd > 0 && dpd < zs) zs = dpd;
+    let x1 = P[0] + dx * zs, y1 = P[1] + dy * zs, z1 = P[2] + dz * zs;
     if (this.n >= WALKA.maksPociskow) return;
+    // laser obrony punktowej: najpierw małe cele wrogie strzelcowi (w swoim miejscu teraz); trafiony — koniec wiązki na nim
+    let maly = -1;
+    const SG = this._segPd;
+    SG[0] = P[0]; SG[1] = P[1]; SG[2] = P[2]; SG[3] = x1; SG[4] = y1; SG[5] = z1;
+    if (PD_BRONI[bi] && this.male.ile > 0 && promienWMale(this.male, indeksStrony(ok.strona || 'neutralny'), SG, this._mw, ok.id)) {
+      maly = this._mw[0]; const u = this._mw[1];
+      x1 = P[0] + (x1 - P[0]) * u; y1 = P[1] + (y1 - P[1]) * u; z1 = P[2] + (z1 - P[2]) * u;
+    }
     const j = this.n;     // tymczasowy pocisk na końcu puli (bez zwiększania n)
     this.bron[j] = bi; this.rodzaj[j] = RODZAJ.WIAZKA; this.strzelec[j] = ok.id; this.mocObj[j] = w.o; this.wiek[j] = 0;
+    this.stronaP[j] = indeksStrony(ok.strona || 'neutralny');   // laser PD: okręty tylko wrogie (`_zderzenie`)
     // wiązka jest natychmiastowa: WSZYSTKIE okręty w ramie z końca kroku (bez ruchu względnego); koniec — kadłub albo pole
     this._bezRuchu = true;
     const traf = this._zderzenie(j, P[0], P[1], P[2], x1, y1, z1);
     this._bezRuchu = false;
+    if (maly >= 0 && !traf) {
+      const M = this.male;
+      this._zdTraf(x1, y1, z1, 0, 0, 0, M.vx[maly], M.vy[maly], M.vz[maly], bi, -1, 0, RODZAJ.WIAZKA, ok.id);
+      this.licz.pdTrafienia++;
+      M.zadaj(maly, PD_OBRAZENIA[bi], ok.id);
+    }
     const ex = traf ? this._pkt[0] : x1, ey = traf ? this._pkt[1] : y1, ez = traf ? this._pkt[2] : z1;
     this._zdStrzal(P[0], P[1], P[2], dx, dy, dz, v[0], v[1], v[2], bi, ok.id, i, ex, ey, ez);
     this.licz.strzaly++; ok.strzalyLicz++;
@@ -794,6 +945,11 @@ export class Walka {
     const lot = this.lot(B), par = this._parRakiety(B.id, !!celOk, lot.zycie);
     wystrzel(r, par, _wy[0], _wy[1], _wy[2], _kd[0], _kd[1], _kd[2], _v[0], _v[1], _v[2], cx, cy, cz, k, B.salwa, this.los);
     this.rakCel[ri] = celOk ? celOk.id : -1;
+    // mały cel (obrona punktowa): punkty życia i kula trafienia z broni rakiety, strona strzelca, cel — okręt
+    this.rakBron[ri] = indeksBroni(B.id); this.rakZestrzel[ri] = 0;
+    this.rakSlot[ri] = this.male.dodaj(RODZAJ_MALEGO.RAKIETA, ri, ok.strona || 'neutralny', promienRakiety(B.id), hpRakiety(B.id),
+      r.x, r.y, r.z, r.vx, r.vy, r.vz, ok.id, celOk ? celOk.id : -1);
+    if (this.rakSlot[ri] >= 0) this.rakGen[ri] = this.male.gen[this.rakSlot[ri]];
     if (celOk) { this.rakLok[ri * 3] = lok[lo]; this.rakLok[ri * 3 + 1] = lok[lo + 1]; this.rakLok[ri * 3 + 2] = lok[lo + 2]; }
     const j = this.n++, bi = indeksBroni(B.id);
     this.px[j] = _wy[0]; this.py[j] = _wy[1]; this.pz[j] = _wy[2];
@@ -801,7 +957,7 @@ export class Walka {
     this.ivx[j] = _v[0]; this.ivy[j] = _v[1]; this.ivz[j] = _v[2];
     this.wiek[j] = 0; this.zycie[j] = lot.zycie + 0.5;
     this.bron[j] = bi; this.rodzaj[j] = RODZAJ.RAKIETA; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
-    this.serial[j] = this.nastSerial++; this.rak[j] = ri; this.uzbr[j] = 0;
+    this.serial[j] = this.nastSerial++; this.rak[j] = ri; this.uzbr[j] = 0; this.stronaP[j] = indeksStrony(ok.strona || 'neutralny');
     this._zdStrzal(_wy[0], _wy[1], _wy[2], _kd[0], _kd[1], _kd[2], _v[0], _v[1], _v[2], bi, ok.id, i);
     this.licz.strzaly++; ok.strzalyLicz++;
   }

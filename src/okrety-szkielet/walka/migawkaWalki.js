@@ -1,7 +1,7 @@
 // NOWA GRA (krok 3) — MIGAWKA WALKI worker → strona (moduł czysty: bez three, DOM i okna). Wołana z `migawka.js`.
 //
 // Na KAŻDY krok: pociski w locie (tablice: serial, broń, rodzaj, pozycja f64, prędkość, prędkość odziedziczona, wiek),
-// wieże każdego okrętu (kurs, pochylenie, żywa, przeładowanie, błąd celowania — w kolejności `sc.okrety`; okręt bez wież
+// wieże każdego okrętu (kurs, pochylenie, żywa, przeładowanie, błąd celowania, cel wieży PD — w kolejności `sc.okrety`; okręt bez wież
 // — null), zdarzenia kroku (strzały `ZD_STRZAL`, trafienia `ZD_TRAF` — płaskie Float64Array). Bez obiektu na pocisk.
 // Lustro (`zastosujWalke`) wkłada to w `sc.walka` strony (te same pola co w workerze: `n`, `px`…) i w `ok.walka`
 // okrętów (`WiezeOkretu`: tablice + poprzedni kurs i pochylenie do interpolacji obrazu); zdarzenia kroku — `walka.zd`.
@@ -24,7 +24,9 @@ export function zbierzWalke(sc) {
     if (!w || !w.n) return null;
     return { yaw: w.yaw.slice(), pitch: w.pitch.slice(), zyje: w.zyje.slice(), przel: w.przel.slice(), blad: w.blad.slice(), salwa: w.salwa.slice(),
       // automat (`automat.js`): cel wieży, maska grup, ostatnia salwa w cele
-      celA: w.celA.slice(), auto: w.autoMaska, salwaNr: w.salwaNr, salwaCele: w.salwaCele, salwaWyrz: w.salwaWyrz };
+      celA: w.celA.slice(), auto: w.autoMaska, salwaNr: w.salwaNr, salwaCele: w.salwaCele, salwaWyrz: w.salwaWyrz,
+      // obrona punktowa (`obronaPunktowa.js`): cel wieży PD (slot małego celu, −1 brak), obrona okrętu działa
+      pd: w.pd ? w.pd.cel.slice() : null, pdAkt: w.pd ? w.pd.aktywna : false };
   });
   return {
     // tarcze (`tarcze/migawkaTarcz.js`): stan na okręt, przełącznik, zdarzenia pola, bity dziur po zmianie
@@ -32,6 +34,8 @@ export function zbierzWalke(sc) {
     n, serial: W.serial.slice(0, n), bron: W.bron.slice(0, n), rodzaj: W.rodzaj.slice(0, n), wiek: W.wiek.slice(0, n), pos, vel, ivel,
     strzaly: W.strzaly.slice(0, W.nStrzalow * ZD_STRZAL), trafienia: W.trafienia.slice(0, W.nTrafien * ZD_TRAF),
     wieze, licz: { ...W.licz },
+    // obrona punktowa: tryb przełącznika, pociski PD w locie, małe cele w rejestrze
+    pdTryb: W.pdTryb, nPd: W.nPd, male: W.male.ile,
     // nastawy zasięgu (`bronie.js`) — tylko po zmianie (rozkaz `nastawyWalki`, nowa `Walka` po resecie): lustro ma te same
     nastawy: W._nastawyWyslane !== W.nastawy ? (W._nastawyWyslane = W.nastawy) : null
   };
@@ -53,6 +57,8 @@ export function zastosujWalke(sc, k) {
   zastosujTarcze(sc, W, k);
   Object.assign(W.licz, k.licz);
   if (k.nastawy) W.ustawNastawy(k.nastawy);
+  if (k.pdTryb) W.ustawObrone(k.pdTryb);
+  W.nPd = k.nPd | 0; W.maleIle = k.male | 0;
   sc.okrety.forEach((ok, i) => {
     const w = k.wieze[i];
     if (!w) return;
@@ -63,6 +69,7 @@ export function zastosujWalke(sc, k) {
     if (w.celA) T.celA.set(w.celA);
     if (w.auto !== T.autoMaska) { T.autoMaska = w.auto | 0; for (let g = 0; g < T.auto.length; g++) T.auto[g] = (T.autoMaska >> g) & 1; }
     T.salwaNr = w.salwaNr | 0; T.salwaCele = w.salwaCele | 0; T.salwaWyrz = w.salwaWyrz | 0;
+    if (w.pd && T.pd) { T.pd.cel.set(w.pd); T.pd.aktywna = !!w.pdAkt; }
   });
 }
 

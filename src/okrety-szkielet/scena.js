@@ -454,7 +454,9 @@ export class ScenaSzkieletu {
     this.okrety = this.gracz ? [this.gracz, ...this.kukly] : this.kukly.slice();
     // id okrętów i pary styku z siatki (`swiat/swiatOkretow.js`: para powstaje, gdy okręty się zbliżą)
     resetSwiata(this);
+    const pdTryb = this.walka?.pdTryb;
     this.walka = new Walka(this, this.walka?.nastawy);   // nastawy zasięgu przeżywają reset
+    if (pdTryb) this.walka.ustawObrone(pdTryb);         // przełącznik obrony punktowej też
     // strony okrętów i AI kukieł (przełącznik „Kukły przy starcie”) — `ai/ai.js`
     this.ai.poResecie();
     // odłamki w locie zderzają się z bryłą każdego okrętu (`plyty/lotOdlamkow.js`); `zderzeniaOdlamkow = false` — dawny lot
@@ -567,6 +569,7 @@ export class ScenaSzkieletu {
     const t0 = performance.now();
     const T = this.taran, st = this.stat, cel = this.cel;
     this.wnetrznosci.poczatekKroku();
+    this.walka.male.nowyKrok();      // małe cele (`walka/maleCele.js`): licznik kroku przed ruchem rakiet, myśliwców, bomb
     aktualizujPary(this);           // pary styku z siatki (okręty dodane / rozjechane)
     this.bryly.poczatekKroku();     // ramy okrętów przed krokiem (także po teleporcie) — początek odcinków ruchu odłamków
     // lot gracza: stan lotu z ciała (prędkość, kurs, obrót) → krok lotu gry → prędkość i obrót z powrotem w ciało

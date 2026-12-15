@@ -25,11 +25,14 @@ import { ActiveCarrier } from '../../game/carrierVelocity.js';
 import { SimClock } from '../../game/simClock.js';
 import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { WiezeObraz } from '../../3d/okretySzkielet/wieze3D.js';
-import { ID_BRONI, ZD_STRZAL, ZD_TRAF } from '../../okrety-szkielet/walka/walka.js';
+import { ID_BRONI, ZD_STRZAL, ZD_TRAF, ZD_ZESTRZELENIE } from '../../okrety-szkielet/walka/walka.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { ObrazRakiet } from './smugiRakiet.js';
+
+/** Skala wybuchu rakiety zestrzelonej w locie (wybuch drona 42 j. × skala; trafienie w kadłub — 1). */
+const ZESTRZELENIE_SKALA = 0.7;
 
 export class ObrazWalki {
   constructor(ctx) {
@@ -51,8 +54,12 @@ export class ObrazWalki {
     this._proxy = { x: 0, y: 0, z: 0, vx: 0, vy: 0, angVel: 0, angle: 0 };
     this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, z: 0, owner: null };
     this._hit = { nx: 0, ny: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
-    this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false };
+    this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false, zestrzelenia: 0 };
+    this._okId = new Map();         // id → okręt lustra (`okretPoId`)
+    this._det = { weaponId: '', x: 0, y: 0, dirX: 0, dirY: 0, shooter: null };          // strzał dla `WeaponFx._onShot`
+    this._pre = { x: 0, y: 0, angle: 0, scale: 1, entity: null };                          // lufa rozwiązana w rdzeniu
     this.trafWg = new Map();        // id trafionego okrętu (−1 — przestrzeń) → liczba trafień (narzędzia)
+    this.rakietyWg = new Map();     // id okrętu → trafienia RAKIETĄ (narzędzia: ile rakiet doszło mimo obrony punktowej)
     this.trafWlasne = 0;            // trafienia własnego kadłuba (strzelec = trafiony; filtr toru — ma być 0)
     this.wlasneSzcz = [];           // pierwsze trafienia własne: broń, rodzaj pocisku, czas fizyki, punkt (narzędzia)
     // rakiety: kadłubek, płomień i smuga dymu jak w demie lotu nad miastem (`smugiRakiet.js`) — nie pociski `WeaponFx`
@@ -86,7 +93,21 @@ export class ObrazWalki {
     return { shots: f.shots, muzzles: f.muzzles, cheapMuzzles: f.cheapMuzzles, impacts: f.impacts, cheapImpacts: f.cheapImpacts, bullets: f.bullets, bulletsDrawn: f.bulletsDrawn,
       kadr: v ? [v.x0, v.y0, v.x1, v.y1].map((x) => Math.round(x)) : null, poczatek: o ? [Math.round(o.x), Math.round(o.y)] : null,
       kadrSwiatel: Core3D.fx?.lightView ? ['x0', 'y0', 'x1', 'y1'].map((k) => Math.round(Core3D.fx.lightView[k])) : null, swiatla: Core3D.fx?.stats?.lights ?? null,
-      trafieniaOkretow: Object.fromEntries(this.trafWg), trafieniaWlasne: this.trafWlasne, trafieniaWlasneSzcz: this.wlasneSzcz.slice() };
+      trafieniaOkretow: Object.fromEntries(this.trafWg), rakietyOkretow: Object.fromEntries(this.rakietyWg),
+      trafieniaWlasne: this.trafWlasne, trafieniaWlasneSzcz: this.wlasneSzcz.slice() };
+  }
+
+  /**
+   * Okręt lustra po id (−1 / brak — null): JEDNA mapa id → okręt (przebudowa, gdy wpis nie pasuje — okręty dodane / usunięte,
+   * reset); bez domknięcia `find` na każde zdarzenie (PD: setki strzałów na sekundę).
+   */
+  okretPoId(id) {
+    if (id < 0) return null;
+    let ok = this._okId.get(id);
+    if (ok && ok.id === id && this.ctx.fiz.okrety.includes(ok)) return ok;
+    this._okId.clear();
+    for (const q of this.ctx.fiz.okrety) this._okId.set(q.id, q);
+    return this._okId.get(id) || null;
   }
 
   /** Po każdym kroku fizyki: zdarzenia kroku (strzały → błysk, trafienia → wybuch i iskry). */
@@ -106,9 +127,16 @@ export class ObrazWalki {
       const p = this._proxy;
       p.x = g[0]; p.y = g[1]; p.z = S[o + 2] - FX_LAYER_Z; p.vx = v[0]; p.vy = v[1]; p.angle = Math.atan2(dy, dx);
       // skala błysku = skala modelu wieży (Yamato L Atlasa 0,62 — receptura gry jest pod wieżę gry)
-      const okS = this.ctx.fiz.okrety.find((q) => q.id === S[o + 10]);
-      const skala = okS ? (wiezeModelu(okS.d)[S[o + 11]]?.skala || 1) : 1;
-      try { WeaponFx._onShot({ weaponId: id, x: g[0], y: g[1], dirX: dx, dirY: dy, shooter: null }, { x: g[0], y: g[1], angle: p.angle, scale: skala, entity: p }); } catch { /* brak receptury */ }
+      const okS = this.okretPoId(S[o + 10]);
+      const defS = okS ? wiezeModelu(okS.d) : null;
+      const skala = defS ? (defS[S[o + 11]]?.skala || 1) : 1;
+      // wirnik luf obrotowych (CIWS): strzał rozpędza blok luf wieży
+      if (defS) this.wieze.strzal(okS.id, S[o + 11], defS.length, this.ctx.fiz.czas);
+      // stałe obiekty strzału (WeaponFx czyta je w wywołaniu i nie trzyma — PD daje setki strzałów na sekundę)
+      const D = this._det, Q = this._pre;
+      D.weaponId = id; D.x = g[0]; D.y = g[1]; D.dirX = dx; D.dirY = dy;
+      Q.x = g[0]; Q.y = g[1]; Q.angle = p.angle; Q.scale = skala; Q.entity = p;
+      try { WeaponFx._onShot(D, Q); } catch { /* brak receptury */ }
       this.stat.strzaly++;
     }
     const T = zd.trafienia;
@@ -117,16 +145,19 @@ export class ObrazWalki {
       if (!id) continue;
       this._gra(T[o], T[o + 1], g);
       const b = this._b, h = this._hit, def = MASTER_WEAPONS[id] || {};
-      b.vfxKey = id; b.weaponSize = def.size || 'M'; b.type = T[o + 12] === RODZAJ.RAKIETA ? 'rocket' : 'bullet';
+      // rakieta zestrzelona w locie (obrona punktowa) — mały wybuch w przestrzeni (rodzina rakiety: wybuch drona × skala)
+      const zestrz = T[o + 12] === ZD_ZESTRZELENIE;
+      b.vfxKey = id; b.weaponSize = def.size || 'M'; b.type = T[o + 12] === RODZAJ.RAKIETA || zestrz ? 'rocket' : 'bullet';
       const v = predkoscNaGre(T[o + 6], T[o + 7], this._v2), nn = predkoscNaGre(T[o + 3], T[o + 4], this._n2);
       b.vx = v[0]; b.vy = v[1]; b.ivx = v[0]; b.ivy = v[1]; b.z = T[o + 2] - PROJECTILE_LAYER_Z;
       h.nx = nn[0]; h.ny = nn[1]; h.relVx = 0; h.relVy = 0; h.kind = T[o + 10] >= 0 ? 'hull' : 'space';
       ActiveCarrier.set({ vx: v[0], vy: v[1], t0: SimClock.sim, clock: 0, z: T[o + 2] - FX_LAYER_Z });
-      try { WeaponFx.impact(b, g[0], g[1], 1, h); } catch { /* receptura */ }
+      try { WeaponFx.impact(b, g[0], g[1], zestrz ? ZESTRZELENIE_SKALA : 1, h); } catch { /* receptura */ }
+      if (zestrz) this.stat.zestrzelenia++;
       ActiveCarrier.clear();
       // iskry fizyczne trafienia (obraz okrętów — snop z normalnej)
       if (T[o + 10] >= 0) {
-        const ok = this.ctx.fiz.okrety.find((q) => q.id === T[o + 10]);
+        const ok = this.okretPoId(T[o + 10]);
         if (ok) {
           const ciezka = T[o + 12] === RODZAJ.RAKIETA ? 'rakieta' : (def.baseDamage || 0) >= 150 ? 'ciezka' : 'lekka';
           const I = this._iskra;
@@ -136,6 +167,7 @@ export class ObrazWalki {
       }
       this.stat.trafienia++;
       this.trafWg.set(T[o + 10], (this.trafWg.get(T[o + 10]) || 0) + 1);
+      if (T[o + 12] === RODZAJ.RAKIETA && T[o + 10] >= 0) this.rakietyWg.set(T[o + 10], (this.rakietyWg.get(T[o + 10]) || 0) + 1);
       if (T[o + 10] >= 0 && T[o + 10] === T[o + 13]) {   // okręt trafił sam siebie (narzędzia: ma być 0)
         this.trafWlasne++;
         if (this.wlasneSzcz.length < 16) this.wlasneSzcz.push({ bron: id, rodzaj: T[o + 12], okret: T[o + 10], czas: +this.ctx.fiz.czas.toFixed(2), punkt: [T[o], T[o + 1], T[o + 2]].map((v) => Math.round(v)) });
