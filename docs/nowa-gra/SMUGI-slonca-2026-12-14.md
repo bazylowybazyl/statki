@@ -45,7 +45,7 @@ Słońca, `13-ironskull` — jeden równy snop jak z reflektora). Decyzja (sesja
   3,66–3,71 — wzór promieni nie pełza. Koszt przy 5120 × 1440 (Słońce w kadrze, wył. / mocne na zmianę, 10 rund × 5
   próbek, maszyna współdzielona): czas klatki +0,076 ms (1,082 [1,034–1,114] → 1,158 [1,121–1,197]) i +0,125 ms w drugim
   przebiegu (bardziej obciążonym), `gpuComputeMs` +0,059 / +0,032; poza kadrem bez różnicy — w celu 0,3 ms.
-- Testy: obszar (smugi 17/17, słońce, niebo, Core3D, przełączniki, AGENTS) zielone; pełny zestaw 5910 / 10 czerwonych —
+- Testy: obszar (smugi 15/15, słońce, niebo, Core3D, przełączniki, AGENTS) zielone; pełny zestaw 5910 / 10 czerwonych —
   te same 10 co na main (budynki miasta ×3, spis dem, hullCutPush, hullDamageMap, portBuildingSkinBake ×2,
   reactorEditorCores, warpBezSkal, weaponFeelParity).
 - Zrzuty: `.tmp/smugi-r5e/` (×10, 1600 × 900, pełna scena z seriami i podglądami), `.tmp/smugi-r5e-x1/` (×1),
