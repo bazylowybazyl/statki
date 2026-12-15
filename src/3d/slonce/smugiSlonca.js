@@ -9,10 +9,10 @@
 // `extra` passa compute bloomu (bez passów renderu i celów — reguła `core3d`), tekstury stałego rozmiaru:
 //   1 MASKA (KATY × PROMIENIE): PUSTKA E w punkcie (θ, ρ) — 4 odczyty alfy sceny wzdłuż promienia teksela (`pustkaZAlfy`:
 //     niebo / tarcza — 1, nieprzezroczyste — 0, dym i krawędzie MSAA — ułamek; poza kadrem — pusto).
-//   2 PRZEPUSZCZALNOŚĆ wzdłuż każdego kąta: T(θ, ρ) = D(θ) · Π E od brzegu tarczy na zewnątrz, D — średnia pustki tarczy
-//     wzdłuż kąta (źródło). Co raz zasłonięte, zostaje w cieniu do końca promienia (światło nie wychodzi znów za
-//     okrętem). Kanały: ostry, ±1,2° i ±7° po kącie (średnie przepuszczalności sąsiednich kątów — półcień rosnący
-//     z odległością), w — D. Bez zasłon E = 1 i T = 1 DOKŁADNIE (iloczyn jedynek, średnie jedynek).
+//   2 PRZEPUSZCZALNOŚĆ DROGI wzdłuż każdego kąta: P(θ, ρ) = Π E od brzegu tarczy na zewnątrz — co raz zasłonięte, zostaje
+//     w cieniu do końca promienia (światło nie wychodzi znów za okrętem). Kanały: ostry, ±1,2° i ±7° po kącie (średnie
+//     sąsiednich kątów — półcień rosnący z odległością), w — średnia pustki tarczy wzdłuż kąta D. Źródło = widoczna część
+//     całej tarczy (stan): T = (1 − zasłonięta część tarczy) · P. Bez zasłon E = 1 i T = 1 DOKŁADNIE.
 //   3 STAN (compute(1)): zasłonięta część MGIEŁKI (ważona jej jasnością i polem pierścienia) i tarczy, wygładzone w czasie.
 // „Uber” (`smugiWUber`): T w pikselu (ostry przy tarczy → miękki dalej), własna pustka piksela (sylwetka). Blask mnoży
 // przez nie poświatę (ciemne kliny) i dokłada MGIEŁKĘ × T (ośrodek, w którym widać jasne pasy i cienie brył), obecność
@@ -67,9 +67,9 @@ export function tZRho(rho, lnK) {
   return Math.min(Math.max(t, 0), 1);
 }
 /**
- * PRZEPUSZCZALNOŚĆ wzdłuż jednego kąta (kanał ostry) — lustro kerneli 1 i 2: `pustka(ρ)` — pustka sceny (0–1), `lnK` —
- * ln ρ końca. Zwraca { T: Float64Array tekseli (teksel j = T na końcu teksela; w tarczy — średnia pustki tarczy do
- * teksela), D — widoczność tarczy wzdłuż kąta }.
+ * PRZEPUSZCZALNOŚĆ DROGI wzdłuż jednego kąta (kanał ostry) — lustro kerneli 1 i 2: `pustka(ρ)` — pustka sceny (0–1),
+ * `lnK` — ln ρ końca. Zwraca { T: Float64Array tekseli (teksel j = iloczyn pustki od brzegu do końca teksela; w tarczy
+ * 1), D — średnia pustki tarczy wzdłuż kąta }.
  */
 export function profilTCpu(pustka, lnK) {
   const NR = SMUGI_MASKA.promienie, NT = SMUGI_MASKA.wTarczy;
@@ -79,7 +79,7 @@ export function profilTCpu(pustka, lnK) {
     let e = 0;
     for (let k = 0; k < PROBKI; k++) e += pustka(rhoZT((j + (k + 0.5) / PROBKI) / NR, lnK));
     e *= 1 / PROBKI;
-    if (j < NT) { sD += e; T[j] = sD / (j + 1); } else { P *= e; T[j] = (sD / NT) * P; }
+    if (j < NT) { sD += e; T[j] = 1; } else { P *= e; T[j] = P; }
   }
   return { T, D: sD / NT };
 }
@@ -180,8 +180,9 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
     })().compute(NA * NR).setName('slonceSmugiMaska'));
   }
 
-  // 2) PRZEPUSZCZALNOŚĆ po ρ: dla każdego kąta i jego sąsiadów (półcień) średnia pustki tarczy D i iloczyn pustki od
-  //    brzegu tarczy na zewnątrz; zapis (T ostry, T ±1,2°, T ±7°, D ostry)
+  // 2) PRZEPUSZCZALNOŚĆ DROGI po ρ: dla każdego kąta i jego sąsiadów (półcień) iloczyn pustki od brzegu tarczy na
+  //    zewnątrz P i średnia pustki tarczy wzdłuż kąta D; zapis (P ostry, P ±1,2°, P ±7°, D ostry). Źródło w „uber” to
+  //    widoczna część CAŁEJ tarczy (stan), więc światło gaśnie płynnie z widocznością tarczy, a kształt cienia daje P
   {
     const wej = texture(S.maska, vec2(0));
     const out = S.suma;
@@ -205,7 +206,7 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
           const e = texture(wej, vec2(u0.add(o), v)).r.toVar();
           sD[k].addAssign(select(wTarczy, e, float(0.0)));
           P[k].mulAssign(select(wTarczy, float(1.0), e));
-          return sD[k].div(nTarczy).mul(P[k]);
+          return P[k];
         });
         let sm = T[0];
         for (let k = 1; k < nSr; k++) sm = sm.add(T[k]);
@@ -239,8 +240,9 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
       Loop(128, ({ i: ka }) => {
         dsum.addAssign(texture(C, vec2(float(ka).add(0.5).div(128), (NT + 0.5) / NR)).a);
       });
-      const zMg = clamp(zas.div(max(wsum, 1e-20)), 0.0, 1.0).toVar();
       const zT = clamp(float(1.0).sub(dsum.div(128)), 0.0, 1.0).toVar();
+      // zasłonięta część mgiełki: droga (P) albo źródło (tarcza): 1 − (1 − zP)(1 − zT)
+      const zMg = clamp(float(1.0).sub(float(1.0).sub(clamp(zas.div(max(wsum, 1e-20)), 0.0, 1.0)).mul(float(1.0).sub(zT))), 0.0, 1.0).toVar();
       const prev = stan.element(0).toVar();
       // NaN / spoza [0, 1] w poprzednim stanie — bierzemy zmierzoną; po PRZERWIE w smugach (uPar.z = 1) bez wygładzania
       const okX = prev.x.greaterThanEqual(0.0).and(prev.x.lessThanEqual(1.0));
@@ -283,14 +285,15 @@ export function smugiWUber(B, p, uvTex) {
     // PÓŁCIEŃ: ostry przy tarczy, ±1,2° od ~0,02, ±7° od ~0,15–0,8 pół wysokości kadru od brzegu
     const re = max(D.sub(R), 0.0).toVar();
     const Tk = mix(mix(Tv.x, Tv.y, smoothstep(0.0, 0.05, re)), Tv.z, smoothstep(0.15, 0.8, re));
-    // w tarczy (ρ < 1) przepuszczalność = 1 — piksel tarczy to źródło; zasłonę na nim daje własna pustka
+    // w tarczy (ρ < 1) przepuszczalność drogi = 1 — piksel tarczy to źródło; zasłonę na nim daje własna pustka
     const Tp = select(rho.lessThan(1.0), float(1.0), Tk).toVar();
+    const st = S.stanRO.element(0);
     // własna PUSTKA piksela (surowa alfa sceny): sylwetka w tarczy i w blasku przy niej
     const pPix = pustkaTSL(S.bezpieczny(texture(S.scena, uvTex, float(0))).a, rho, promienPx(R, S.uPar)).toVar();
     const wP = exp(re.negate().div(0.18));
     const N = min(Tp, mix(float(1.0), pPix, wP));
-    const st = S.stanRO.element(0);
-    wynik.assign(vec4(N, clamp(st.x, 0.0, 1.0), re, Tp));
+    // w — przepuszczalność dla mgiełki: widoczna część tarczy × droga
+    wynik.assign(vec4(N, clamp(st.x, 0.0, 1.0), re, Tp.mul(float(1.0).sub(clamp(st.z, 0.0, 1.0)))));
     dod.assign(vec2(clamp(st.z, 0.0, 1.0), pPix));
     If(S.uSila.w.greaterThan(0.5), () => { podglad.assign(vec3(float(1.0).sub(N), N, 0.0)); });
     If(S.uSila.w.greaterThan(1.5), () => { podglad.assign(vec3(-2.0, pPix, 0.0)); });

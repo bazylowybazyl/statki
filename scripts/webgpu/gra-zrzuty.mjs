@@ -3429,7 +3429,7 @@ try {
           }
           wyniki.kadry[nazwa] = w;
           const q = w.mocne;
-          console.log(`smugi ${nazwa}: R ${q.R.toFixed(3)}, kąt ${(q.kat * 180 / Math.PI).toFixed(2)}°, jasne ${q.smugi.jasne.toFixed(2)}, ciemne ${q.smugi.ciemne.toFixed(2)}, Λ ${q.smugi.zasieg.toFixed(2)}`);
+          console.log(`smugi ${nazwa}: R ${q.R.toFixed(3)}, kąt ${(q.kat * 180 / Math.PI).toFixed(2)}°, jasne ${q.smugi.jasne.toFixed(2)}, ciemne ${q.smugi.ciemne.toFixed(2)}, kliny ${(q.smugi.kliny ?? 0).toFixed(2)}`);
         };
         // kamera za rufą: okręt w stronę Słońca od Ziemi, kurs na Słońce, cel kamery przesunięty o `bokPx` px CSS w bok
         await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
@@ -3479,7 +3479,10 @@ try {
           await zestaw('3-obok', () => kameraRufa(zCz, 0, 0, Math.max(Rpx * 1.45, rCz * 0.6)));
           await podglad('3-obok');
           // 3b) CZYSTY WIDOK: nic w zasięgu poświaty (okręt mały, daleko pod Słońcem na ekranie)
+          // (od rundy 6 okręt schowany: mgiełka sięga ~2 pół wysokości kadru — czysty widok = nic w jej zasięgu)
+          await json(`${HAK}.pokazGracza(false)`);
           await zestaw('3-czysty', () => kameraRufa(zCz * 0.3, 0, 0, H * 0.42));
+          await json(`${HAK}.pokazGracza(true)`);
           // CZYSTY WIDOK: różnica wył. / mocne (piksele różne o > 2 na kanale; ma być 0 — bez zasłon smugi nic nie zmieniają)
           if (!tylkoKadry || tylkoKadry.has('3-czysty')) {
             const a = readPng(join(out, `${pref}-3-czysty-wylaczone.png`)), b = readPng(join(out, `${pref}-3-czysty-mocne.png`));
@@ -3503,8 +3506,10 @@ try {
               const dn = doSlonca(nep), zn = zCz * 0.3;
               await zestaw('3-czysty-neptun', async () => {
                 await json(`${HAK}.ustawGracza('neptune', ${dn[0] * (nep.R + (nep.atm || 0) + 20000)}, ${dn[1] * (nep.R + (nep.atm || 0) + 20000)}, 0, ${Math.atan2(dn[1], dn[0])})`);
+                await json(`${HAK}.pokazGracza(false)`);
                 await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(dn).toFixed(4)}, kat: 89.5, zoom: ${zn}, przes: [0, 0, ${H * 0.42 / zn}] })`);
               });
+              await json(`${HAK}.pokazGracza(true)`);
               const rozne = (pa, pb) => {
                 const a = readPng(join(out, `${pref}-3-czysty-neptun-${pa}.png`)), b = readPng(join(out, `${pref}-3-czysty-neptun-${pb}.png`));
                 let n = 0;
