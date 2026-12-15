@@ -229,7 +229,7 @@ paths:
   kadłubki, kula ognia, kula plazmy): przebieg wybuchów jak w demie, przełożony na próżnię — atom: błysk, kula ognia rośnie,
   wrze i stygnie w dym BEZ wznoszenia, „czapa” to kłęby z żarem odlatujące promieniście (obłok dookoła punktu), bez trzonu
   pyłu, pyłu fali i pogorzeliska; plazma: implozja (rosnący punkt), błękitny błysk, kula z łukami wyładowań w przestrzeń,
-  zapadnięcie z drugim błyskiem, para i żar wyciętego metalu. Błysk = podbicie bloomu
+  zapadnięcie z drugim błyskiem, para i żar wyciętego metalu. Wariant klasyczny = podbicie bloomu
   (`fx.post.bloomBoost`) + duża łuna (poświata-kula wygaszona do zera przy brzegu kwadu) w kroku `Core3D.fx` „bomby”; łuna
   na kadłubach — światła efektów (`fx.lights.point`; kadłuby czytają je tylko w cieniu planet — bramka świateł własnych).
   DUŻE LICZBY: grupa bomb w grupie okrętów, `position` = cel kamery (fizyka), bufory względem niego (`poczatekKlatki`),
@@ -253,6 +253,13 @@ paths:
   `onObjectUpdate`); DIST zgłaszany z kroku `Core3D.fx` „bomby” tylko w klatkach z falą; rozgrzewka — wpis „bomby: fala
   kulista (DIST)” (cel `distortionTarget` z warstwy siatki). Bez testu głębi (cel DIST nie ma głębi): okręt przed kulą też
   się łamie — przyjęte. Strojenie: `OBRAZ_BOMB.atom.fala` / `.szybka`, `.plazma.fala` / `.implozjaFali`, `.falaObraz`.
+- F2 „Wybuchy bomb i reaktorów” (`rozblyskDetonacji`, na żywo) — klasyczne / błysk / błysk + powrót (domyślny).
+  `src/gra/bomby/impulsDetonacji.js` korzysta z istniejących poświat i fal po wpisaniu głównych frontów.
+  Biały rdzeń i łuna HDR (rodzaj 3, przesunięcie ku oku wzdłuż promienia) są lokalne. Drobiny w 3D liczone z wieku
+  i ziarna. Powrót to osobna malejąca powłoka DIST o ujemnej amplitudzie. Atom ma ciepły błysk, plazma kończy
+  powrót przy zapadnięciu, reaktor dostaje własny front i powrót w miejscu komory (`ctx.impulsReaktora`).
+  Wyłączenie `falaBomb` gasi wszystkie te refrakcje. Bez zmian w symulacji. `stats().obraz.powroty` liczy bieżące
+  powłoki powrotne, `reaktory` przyjęte impulsy od startu.
 - Hak `window.__gra.bomby`: `zrzuc(rodzaj, cel?)`, `celPod(x, y)`, `rzut(x, y, z)`, `stan()`, `komunikat()`, `stats()`.
 - Sprawdzenie: `node --test tests/bombyRdzen.test.mjs tests/bombyObraz.test.mjs`; strona — `node scripts/webgpu/gra-zrzuty.mjs
   --sceny bomby [--bomby atom|plazma] --out .tmp/gra-bomby` (kursor nad Bellatorem, prawdziwy klawisz 5 / 6, zrzuty 60–61:

@@ -364,11 +364,15 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     const wzdl = float(xc.mul(dl).add(x.sub(xc).mul(A.w).mul(1.7))).toVar('pwWzdl');
     const P = vec3(A.xyz.add(kier.mul(wzdl)).add(bok.mul(y.mul(A.w)))).toVar('pwP');
     vPUv.assign(vec2(wzdl, y));
-    vPC.assign(attribute('iPwC', 'vec4'));
+    const C = attribute('iPwC', 'vec4');
+    vPC.assign(C);
     vPJ.assign(vec3(B.w, dl, A.w));
     const pv = vec4(modelViewMatrix.mul(vec4(P, 1))).toVar('pwPv');
-    // ku kamerze o szerokość: poświata przy kadłubie nie chowa się w nim
-    return cameraProjectionMatrix.mul(vec4(pv.xy, pv.z.add(A.w), 1));
+    // Małe światła wysuwamy z kadłuba. Szeroki błysk (3) przesuwamy wzdłuż promienia do oka:
+    // sam ruch w Z w perspektywie odsuwałby łunę od detonacji na brzegu kadru, a z bliska wchodził za oko.
+    const k = float(clamp(A.w.div(max(pv.z.negate(), 1)), 0, 0.27)).toVar('pwDoOka');
+    const wysuniete = vec3(pv.xy, pv.z.add(A.w));
+    return cameraProjectionMatrix.mul(vec4(C.w.greaterThan(2.5).select(pv.xyz.mul(float(1).sub(k)), wysuniete), 1));
   })();
   matP.fragmentNode = Fn(() => {
     const s = float(vPUv.x).toVar('pwS');
@@ -396,7 +400,9 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
       // gauss wygaszony do zera przy brzegu kwadu (r = 1): duża, jasna łuna błysku bez widocznej krawędzi kwadu
       const r = float(length(vec2(ds, y))).toVar('pwRk');
       const k = float(exp(r.mul(r).mul(-2.2)).mul(float(1).sub(smoothstep(0.62, 1.0, r)))).toVar('pwKk');
-      wyj.assign(mix(vPC.xyz, vec3(1), smoothstep(0.7, 1.0, k).mul(0.6)).mul(k).mul(vPJ.x));
+      // Rozbłysk ma osobne białe jądro, jego łuna zachowuje barwę aż do środka.
+      const biel = rodz.greaterThan(2.5).select(float(0), smoothstep(0.7, 1.0, k).mul(0.6));
+      wyj.assign(mix(vPC.xyz, vec3(1), biel).mul(k).mul(vPJ.x));
     });
     return vec4(wyj, 1);
   })();
@@ -406,7 +412,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
   siatkaP.renderOrder = 42;
   let nP = 0;
   const pocz = new Float64Array(3);          // początek klatki (układ fizyki) — pozycje poświat i kadłubków względem niego
-  /** Poświata tej klatki: odcinek (a → b, układ fizyki), pół szerokości, barwa, jasność HDR, rodzaj (0 płomień, 1 łuk, 2 kula). */
+  /** Poświata tej klatki: odcinek (a → b, układ fizyki), pół szerokości, barwa, jasność HDR, rodzaj (0 płomień, 1 łuk, 2 kula, 3 błysk). */
   function swiatlo(ax, ay, az, bx, by, bz, szer, r, g, b, jasn, rodz = 0) {
     if (nP >= poswiatMax) return;
     const o = REK_P * nP++, d = PW.dane;
@@ -627,6 +633,6 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
       for (const g of [K.geo, S.geo, PW.geo, kad.geo]) g.instanceCount = 0;
       uZarKol.value.set(0, 0, 0);
     },
-    stats: () => ({ ...stat }),
+    stats: (out = {}) => Object.assign(out, stat),
   };
 }

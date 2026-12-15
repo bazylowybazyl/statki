@@ -214,7 +214,9 @@ export class ObrazWnetrznosci {
    */
   wybuchReaktora(ok, lx, ly, lz, L, t) {
     const R = OBRAZ_WNETRZNOSCI.rdzen;
-    this._wybuchM(ok, lx, ly, lz, 'capital', Math.min(R.sizeMax, R.size * L));
+    const rozmiar = Math.min(R.sizeMax, R.size * L);
+    if (OBRAZ_WNETRZNOSCI.wybuchy) this.ctx.impulsReaktora?.(ok.model.zRamy(lx, ly, lz, this._p), t, rozmiar, ok.id);
+    this._wybuchM(ok, lx, ly, lz, 'capital', rozmiar);
     this._kolejka(ok, t + R.cutPo, lx, ly, lz, 'cut', R.cut * L, true);
     const q = this._p;
     for (let k = 0; k < R.wtorne; k++) {

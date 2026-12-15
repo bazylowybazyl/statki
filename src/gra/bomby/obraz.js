@@ -1,7 +1,7 @@
 // ============================================================
 // NOWA GRA — OBRAZ BOMB (strona): bomby w locie i wybuchy z migawki rdzenia (`src/okrety-szkielet/walka/bomby.js` —
 // lustro `fiz.bomby.lustro`) → kule, kłęby, smugi, poświaty (`src/3d/bomby/`), łuna na kadłubach (światła efektów
-// Core3D) i błysk (podbicie bloomu w kroku `Core3D.fx`). Przebieg wybuchów jak w demie lotu nad miastem
+// Core3D) i błysk (wspólny z wybuchem reaktora). Przebieg wybuchów jak w demie lotu nad miastem
 // (`dema/miasto-lot/bomby.js`: `klatkaAtomu`, `klatkaPlazmy`, `lukiPlazmy`), przełożony na próżnię:
 //  - ATOM: błysk, kula ognia rośnie, wrze i stygnie w dym — bez wznoszenia (w próżni nic nie unosi się); „czapa grzyba”
 //    to tu kłęby z żarem rodzące się w kuli i odlatujące promieniście (obłok dymu rośnie dookoła punktu); bez trzonu
@@ -25,6 +25,7 @@ import { utworzKuleBomb } from '../../3d/bomby/kuleBomb3D.js';
 import { utworzFaleKuliste, FALA_KULISTA } from '../../3d/bomby/falaKulista3D.js';
 import { BOMBY, RODZAJE_BOMB, ZD_BOMBA, LOT_BOMBY, promienFrontu } from '../../okrety-szkielet/walka/bomby.js';
 import { scenaNaFizyke, fizykaNaGre } from '../uklad.js';
+import { ATOM, PLAZMA, REAKTOR, impulsDetonacji } from './impulsDetonacji.js';
 
 /** Dodatki obrazu (strojenie po kadrach; promienie [j.], czasy [s]) — liczby z dema (`OBRAZ_FALI`), bez gruntu. */
 export const OBRAZ_BOMB = {
@@ -61,6 +62,9 @@ export class ObrazBomb {
     this.efekty = utworzEfektyBomb({ grupa: this.grupa, ziarno: 20261215 });
     this.kule = utworzKuleBomb(this.grupa);
     this.fale = utworzFaleKuliste(this.grupa);
+    this.trybDetonacji = 'powrot';
+    this.reaktory = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, t0: 0, R: 0, ziarno: 0 }));
+    this.nReaktorow = 0;
     this.trybFali = 'kula';             // przełącznik „Fala uderzeniowa bomb”: 'kula' | 'podwojna' | 'brak'
     this.losuj = los(20261215 ^ 0x5bd1);
     this.lot = new Map();               // id bomby → { nr, slad, a: Float64Array(6), b: Float64Array(6), nowa, widziana }
@@ -72,9 +76,12 @@ export class ObrazBomb {
     this._oko = new Float64Array(3);
     this._kam = { przod: [0, 0, -1], prawo: [1, 0, 0], gora: [0, 1, 0], oko: this._oko };
     // światła i błysk tej klatki — wpis w kroku `Core3D.fx` (bloom zerowany na początku klatki efektów)
-    this.swiatla = [];                  // { x, y, z, r, g, b, moc, zasieg } (świat fizyki)
+    this.swiatla = Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, r: 0, g: 0, b: 0, moc: 0, zasieg: 0 }));
+    this.nSwiatel = 0;
+    this._slonce = [0, 0, 0];
+    this._statEfektow = {};
     this.blysk = 0;
-    this.stat = { wybuchy: 0, wLocie: 0, kleby: 0, poswiaty: 0, fale: 0, faleMaxPx: 0 };
+    this.stat = { wybuchy: 0, wLocie: 0, kleby: 0, poswiaty: 0, fale: 0, faleMaxPx: 0, powroty: 0, reaktory: 0 };
   }
 
   start() {
@@ -91,7 +98,8 @@ export class ObrazBomb {
         // warstwa DIST tylko w klatkach z falą (flagę kasuje start klatki efektów — zgłoszenie z kroku)
         if (this.fale.n > 0) Core3D.setDistortLayerActive(true);
         const L = fx.lights;
-        for (const s of this.swiatla) {
+        for (let i = 0; i < this.nSwiatel; i++) {
+          const s = this.swiatla[i];
           fizykaNaGre(this.ctx.u, s.x, s.y, this._g);
           L.point(this._g[0], this._g[1], s.r, s.g, s.b, s.moc, s.zasieg, s.z);
         }
@@ -105,9 +113,22 @@ export class ObrazBomb {
     this.lot.clear();
     for (const w of this.wybuchy) this.kule.oddaj(w.kula);
     this.wybuchy.length = 0;
+    this.nReaktorow = 0;
+    this.blysk = 0;
+    this.nSwiatel = 0;
+    this.stat.poswiaty = this.stat.kleby = this.stat.wLocie = this.stat.fale = this.stat.powroty = 0;
     this.efekty.wyczysc();
     this.fale.wyczysc();
     this.czas = NaN;
+  }
+
+  /** Tylko główna detonacja komory. Kopia punktu z chwili zdarzenia, bez trzymania okrętu lub bufora lustra. */
+  impulsReaktora(p, t, rozmiar, id) {
+    if (this.nReaktorow === this.reaktory.length) return;
+    const w = this.reaktory[this.nReaktorow++];
+    w.x = p[0]; w.y = p[1]; w.z = p[2]; w.t0 = t; w.R = rozmiar;
+    w.ziarno = (id * 0.618034 + t) % 1;
+    this.stat.reaktory++;
   }
 
   /** Po kroku fizyki (pakiet kroku w lustrze): bomby w locie (pozycje kroku), wybuchy kroku. */
@@ -146,10 +167,10 @@ export class ObrazBomb {
   /** Klatka obrazu: początek przy celu kamery, bomby w locie (interpolacja), wybuchy, efekty. */
   przedRenderem(czasObrazu, alpha, cam) {
     const ctx = this.ctx, e = this.efekty;
-    this.swiatla.length = 0; this.blysk = 0;
+    this.nSwiatel = 0; this.blysk = 0;
     this.fale.poczatek();
-    this.stat.fale = 0;
-    if (!this.lot.size && !this.wybuchy.length && !e.aktywne) { this.czas = czasObrazu; return; }
+    this.stat.fale = this.stat.powroty = 0;
+    if (!this.lot.size && !this.wybuchy.length && !this.nReaktorow && !e.aktywne) { this.czas = czasObrazu; return; }
     const dt = Number.isFinite(this.czas) ? Math.max(0, Math.min(0.1, czasObrazu - this.czas)) : 0;
     this.czas = czasObrazu;
     // początek klatki: cel kamery (scena → fizyka); grupa w grupie okrętów (początek fizyki) — `position` = początek
@@ -170,9 +191,26 @@ export class ObrazBomb {
       if (w.nr === 0) zar = this._atom(w, t, dt) || zar; else zar = this._plazma(w, t, dt) || zar;
       if (t > OBRAZ_BOMB.koniec && !w.kula) this.wybuchy.splice(i, 1);
     }
+    // Najpierw fronty z symulacji i łuki, potem dodatkowe fale i drobiny w wolnych miejscach pul.
+    if (this.trybDetonacji !== 'klasyczny') {
+      for (let i = this.wybuchy.length - 1; i >= 0; i--) {
+        const w = this.wybuchy[i], t = czasObrazu - w.t0, F = w.F;
+        if (w.nr === 0) impulsDetonacji(this, w, ATOM, t, F.kula);
+        else impulsDetonacji(this, w, PLAZMA, t - F.implozja, w.B.kula, F.rosnie + F.trzyma + F.zapada);
+      }
+    }
+    for (let i = this.nReaktorow - 1; i >= 0; i--) {
+      const w = this.reaktory[i], t = czasObrazu - w.t0;
+      if (t > REAKTOR.zycie) {
+        this.reaktory[i] = this.reaktory[--this.nReaktorow];
+        this.reaktory[this.nReaktorow] = w;
+      } else impulsDetonacji(this, w, REAKTOR, t, w.R);
+    }
     if (!zar) e.zarKuli(this.pocz[0], this.pocz[1], this.pocz[2] - 1e6, 0, 0, 0, 500);
-    e.klatka(dt, K, ctx.okr3d?.kierunekSlonca ? [ctx.okr3d.kierunekSlonca.x, ctx.okr3d.kierunekSlonca.y, ctx.okr3d.kierunekSlonca.z] : null);
-    const st = e.stats();
+    const slonce = ctx.okr3d?.kierunekSlonca;
+    if (slonce) { this._slonce[0] = slonce.x; this._slonce[1] = slonce.y; this._slonce[2] = slonce.z; }
+    e.klatka(dt, K, slonce ? this._slonce : null);
+    const st = e.stats(this._statEfektow);
     this.stat.wLocie = this.lot.size; this.stat.kleby = st.kleby; this.stat.poswiaty = st.poswiaty; this.stat.fale = this.fale.n;
   }
 
@@ -216,6 +254,7 @@ export class ObrazBomb {
     if (!(A > 0.05)) return;
     if (this.fale.ustaw(w.x - this.pocz[0], w.y - this.pocz[1], w.z - this.pocz[2], R, szer, Math.sign(sila) * A, rodzaj, O.szum, w.ziarno)) {
       if (A > this.stat.faleMaxPx) this.stat.faleMaxPx = A;
+      if (sila < 0 && rodzaj === FALA_KULISTA.rodzaj.POWLOKA) this.stat.powroty++;
     }
   }
 
@@ -231,17 +270,20 @@ export class ObrazBomb {
   }
 
   _swiatlo(x, y, z, r, g, b, moc, zasieg) {
-    if (this.swiatla.length < 4 && moc > 0.05) this.swiatla.push({ x, y, z, r, g, b, moc, zasieg });
+    if (this.nSwiatel >= this.swiatla.length || !(moc > 0.05)) return;
+    const s = this.swiatla[this.nSwiatel++];
+    s.x = x; s.y = y; s.z = z; s.r = r; s.g = g; s.b = b; s.moc = moc; s.zasieg = zasieg;
   }
 
   /** ATOM: obraz klatki w chwili t po wybuchu. Zwraca true, gdy świeci dym (żar kuli). */
   _atom(w, t, dt) {
     const F = w.F, e = this.efekty, losuj = this.losuj;
-    // błysk całego kadru (krótki) — bloom i łuna punktu
-    const bl = Math.exp(-t / 0.06) * 1.3 + Math.exp(-t / 0.45) * 0.1;
-    this.blysk = Math.max(this.blysk, bl);
     const R = F.kula * Math.pow(1 - Math.exp(-t / F.rosnie), 0.55) + 15;
-    if (bl > 0.02) e.swiatlo(w.x, w.y, w.z, w.x, w.y, w.z, R * 2.4, 1.0, 0.93, 0.82, bl * 6, 2);
+    if (this.trybDetonacji === 'klasyczny') {
+      const bl = Math.exp(-t / 0.06) * 1.3 + Math.exp(-t / 0.45) * 0.1;
+      this.blysk = Math.max(this.blysk, bl);
+      if (bl > 0.02) e.swiatlo(w.x, w.y, w.z, w.x, w.y, w.z, R * 2.4, 1.0, 0.93, 0.82, bl * 6, 2);
+    }
     const cieplo = Math.max(0.1, 1 - 0.4 * t);
     const jasn = 10 * Math.exp(-t / 0.1) + 1.8 * Math.exp(-t / 1.2) + 0.45;
     const dym = Math.min(1, Math.max(0, (t - 0.9) / (F.ognia - 0.9)));
@@ -292,7 +334,7 @@ export class ObrazBomb {
     const { x, y, z } = w;
     let R = 0, jasn = 0;
     if (t < t0) {
-      // IMPLOZJA: rosnący punkt światła (soczewka do środka — warstwa zniekształceń wyłączona w perspektywie)
+      // IMPLOZJA: rosnący punkt światła i soczewka do środka na warstwie DIST.
       const u = t / t0, I = F.implozjaFali;
       e.swiatlo(x, y, z, x, y, z, 4 + 26 * u * u, 0.6, 0.86, 1.0, 10 + 30 * u, 2);
       this._swiatlo(x, y, z, 0.55, 0.8, 1.0, F.swiatlo.moc * 0.15 * u, F.swiatlo.zasieg);
@@ -301,9 +343,10 @@ export class ObrazBomb {
       return true;
     }
     const tb = t - t0;
-    const bl = Math.exp(-tb / 0.04) * 0.6 + (t > t3 ? Math.exp(-(t - t3) / 0.05) * 0.25 : 0);
-    this.blysk = Math.max(this.blysk, bl);
-    if (bl > 0.02) e.swiatlo(x, y, z, x, y, z, K * 2.2, 0.62, 0.86, 1.0, bl * 7, 2);
+    const klasyczny = this.trybDetonacji === 'klasyczny';
+    const bl = (klasyczny ? Math.exp(-tb / 0.04) * 0.6 : 0) + (t > t3 ? Math.exp(-(t - t3) / 0.05) * 0.25 : 0);
+    if (klasyczny) this.blysk = Math.max(this.blysk, bl);
+    if (bl > 0.02) e.swiatlo(x, y, z, x, y, z, K * 2.2, 0.62, 0.86, 1.0, bl * 7, klasyczny ? 2 : 3);
     if (t < t1) { const u = tb / F.rosnie; R = K * (1 - Math.pow(1 - u, 3)); jasn = 2.4 - 0.9 * u; }
     else if (t < t2) { R = K * (1 + 0.018 * Math.sin(t * 47) + 0.012 * Math.sin(t * 83)); jasn = 1.5 - 0.35 * (t - t1) / F.trzyma; }
     else if (t < t3) { const u = (t - t2) / F.zapada; R = K * (1 - u * u * u); jasn = 1.15 + 3.0 * u * u; }

@@ -75,7 +75,9 @@ paths:
   `wybuchReaktora(…)` w `obraz.js` — JEDNO MIEJSCE podmiany obrazu wybuchu reaktora (użytkownik chce docelowo wybuchów „jak
   w Nexus: The Jupiter Incident” — nowy efekt od zera; dzisiejszy na gazie jest przejściowy). `obraz.js`: wybuchy na GAZIE (`createExplosionFactory`, opcja `z` — kamery 3D: domena, źródła, żar na prawdziwej
   wysokości; hak `muzzleGas` WeaponFx zdejmowany — walka bez gazu z luf jak dotąd): RDZEŃ — `capital` (0,17 L, ≤ 240) + `cut`
-  wzdłuż osi po 0,28 s + 2 × `escort` w płytach; ŚMIERĆ — `capital` w środku (0,13 L, ≤ 180; drugi wybuch w tej samej domenie gazu dokarmia
+  wzdłuż osi po 0,28 s + 2 × `escort` w płytach. Wyłącznie główna detonacja reaktora przekazuje punkt komory
+  przez `ctx.impulsReaktora` do puli poświat i fal DIST (F2 „Wybuchy bomb i reaktorów”, reguła `walka-3d`, „Bomby”).
+  ŚMIERĆ — `capital` w środku (0,13 L, ≤ 180; drugi wybuch w tej samej domenie gazu dokarmia
   ogień — biała kula przez sekundy) + 3–4 wtórne `cruiser` /
   `escort` w losowych płytach przez ~2 s (punkty w ramie M — jadą z wrakiem). Efekty zniszczeń z dema (`DamageFx`, styl
   „Gaz”) na pośredniku encji okrętu (układ gry, poza z ramy obrazu co klatkę): `breach` (WYRWA), `engine` (SILNIK —
@@ -91,7 +93,7 @@ paths:
   wroga, nie celują w Bellatora w [40, 0, 10] (brzeg komory — Yamato zabija rdzeń w ~3 trafieniach), tylko w
   `DZIOB_BELLATORA`; tryb „wrak” w trakcie sceny to błąd z powodem, nie „wyjście z odwrotu”. Pomiary i liczby:
   `docs/nowa-gra/WNETRZNOSCI-2026-12-14.md`.
-- Znane braki: refrakcja (fala, gorące powietrze) w perspektywie się nie rysuje (DIST wyłączona — reguła `gra-3d`); emitery
+- Znane braki: analityczne źródła refrakcji w perspektywie się nie rysują (działają siatki DIST, w tym fala reaktora — reguła `gra-3d`); emitery
   efektów zniszczeń nie gasną z płytą pod sobą (gasną z okrętem usuniętym / po czasie); wydech MAIN okrętów w nowej grze
   nie istnieje — zniszczony silnik nie ma czego gasić; brak przeszkód gazu z kadłubów (dym przenika przez wrak).
 
