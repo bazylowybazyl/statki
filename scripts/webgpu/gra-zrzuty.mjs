@@ -798,7 +798,11 @@ async function scenaTarczeDawne() {
     await pauza(false); await czekaj(1200);
     return n;
   };
+  const fazy = wyn.wyparteFazy = [];
+  const faza = async (n) => { const o = (await stanT()).obraz; fazy.push([n, o.przydzialy, o.wyparte]); };
+  await faza('start');
   wyn.rakietDawny = await przebieg('D');
+  await faza('po D');
   // 6) TARCZA POKAZANA (tryb TARCZE gracza): kamera przy graczu
   await json(`${T}.postawa(true)`); await czekaj(1500);
   wyn.postawa = (await stanT()).okrety.find((o) => o.model === 'atlas');
@@ -810,16 +814,49 @@ async function scenaTarczeDawne() {
   await json(`${T}.warstwy({ dist: false })`); await klatki(3); await pauza(false);
   await json(`${HAK}.kamera({ tryb: 'wolna', az: 120, kat: 80, zoom: 0.9, przes: [0, 0, 0] })`); await czekaj(700);
   await pauza(true); await zrzut('D6-pokazana-wolna-bok'); await pauza(false);
+  // pkt 5 przeglądu rundy 3: przy polu pokazanym budzi się druga tarcza (trafienie w Bellatora) — zero pipeline'ów w klatce
+  { await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.12 })`); await klatki(4);   // gracz i Bellator w kadrze
+    const s0 = (await json(`${HAK}.stats()`)).pipelineSync;
+    for (let i = 0; i < 3; i++) { await strzal('lekka', 40 * i, 0); await klatki(3); }
+    await czekaj(400);
+    wyn.pokazanaIDruga = { syncPrzed: s0, syncPo: (await json(`${HAK}.stats()`)).pipelineSync, aktywne: (await stanT()).obraz.aktywne };
+    if (wyn.pokazanaIDruga.syncPo !== s0) { console.log(`TARCZE DAWNE: pipeline w klatce przy drugiej tarczy (${JSON.stringify(wyn.pokazanaIDruga)})`); kod = 1; } }
+  // tryb TARCZE bez skutku przy wyłączonych tarczach (rozstrzygnięcie 2026-12-15)
+  await json(`${T}.ustaw(false)`); await czekaj(900);
+  wyn.postawaBezTarcz = (await stanT()).okrety.find((o) => o.model === 'atlas') || null;
+  if (wyn.postawaBezTarcz?.postawa) { console.log('TARCZE DAWNE: tryb TARCZE działa przy wyłączonych tarczach'); kod = 1; }
+  await json(`${T}.ustaw(true)`); await czekaj(1500);
   wyn.postawaLot = (await json(`${HAK}.stats()`)).gracz || null;
   await json(`${T}.postawa(false)`); await czekaj(800);
   wyn.poPostawie = (await stanT()).okrety.find((o) => o.model === 'atlas');
+  await faza('po pokazanej');
+  // GASZENIE pola (przełącznik „Tarcze” wył.) i ponowny rozruch — kamera przy Bellatorze
+  await kamB();
+  await json(`${T}.ustaw(false)`); await czekaj(150); await pauza(true); await zrzut('D7-gaszenie-0.15s'); await pauza(false);
+  await czekaj(1200);
+  await json(`${T}.ustaw(true)`); await czekaj(250); await pauza(true); await zrzut('D7-rozruch-po-wlaczeniu-0.25s'); await pauza(false);
+  await czekaj(1500);
+  // WIĘCEJ OBUDZONYCH TARCZ NIŻ SLOTÓW (pkt 1): 13 tarcz w stresie obrazu przez 4 s — przydziały i wyparcia
+  { const gp = (await okr()).find((o) => o.gracz).pozycja;
+    for (let i = 0; i < 11; i++) await json(`${HAK}.walka.dodajOkret('bellator', { x: ${gp[0]} + ${-2400} + ${i % 4} * 1600, y: ${gp[1]} + ${1800} + ${Math.floor(i / 4)} * 1100, z: ${gp[2]}, kurs: 0 })`);
+    await czekaj(2500);
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 50, zoom: 0.06, przes: [0, 3000, 0] })`); await klatki(4);
+    const a0 = (await stanT()).obraz;
+    await json(`${T}.stres(13)`); await czekaj(4000);
+    const a1 = (await stanT()).obraz;
+    await json(`${T}.stres(0)`);
+    wyn.trzynascie = { przydzialy: a1.przydzialy - a0.przydzialy, wyparte: a1.wyparte - a0.wyparte, aktywne: a1.aktywne };
+    if (wyn.trzynascie.przydzialy > 30) { console.log(`TARCZE DAWNE: sloty wypierają się w kółko (${JSON.stringify(wyn.trzynascie)})`); kod = 1; }
+    await faza('po 13 (4 s)'); await czekaj(5000); await faza('po 13 + 5 s'); }
   // 7) te same kadry w wyglądzie uproszczonym
   await json(`${T}.wyglad('uproszczony')`); await czekaj(300);
   wyn.rakietUproszczony = await przebieg('U');
+  await faza('po U');
   await json(`${T}.wyglad('dawny')`);
   const s = await json(`${HAK}.stats()`);
   wyn.pipelineSync = s.pipelineSync; wyn.bledy = s.bledy.length; wyn.obraz = (await stanT()).obraz;
-  console.log(`tarczeDawne: ciężkie ${JSON.stringify([wyn.Dciezkie, wyn.Uciezkie])}`);
+  console.log(`tarczeDawne: przydziały / wyparcia po fazach ${JSON.stringify(fazy)}`);
+  console.log(`tarczeDawne: ciężkie ${JSON.stringify([wyn.Dciezkie, wyn.Uciezkie])}; druga przy pokazanej ${JSON.stringify(wyn.pokazanaIDruga)}; 13 tarcz ${JSON.stringify(wyn.trzynascie)}; tryb bez tarcz ${JSON.stringify(wyn.postawaBezTarcz?.postawa)}`);
   console.log(`tarczeDawne: ${JSON.stringify({ rakiet: wyn.rakietDawny, postawa: wyn.postawa, poPostawie: wyn.poPostawie, sync: wyn.pipelineSync, bledy: wyn.bledy, obraz: wyn.obraz })}`);
   if (!wyn.postawa?.postawa) { console.log('TARCZE DAWNE: tryb TARCZE nie doszedł do lustra'); kod = 1; }
   if (args.tarcze !== 'wl') await json(`${T}.ustaw(false)`);

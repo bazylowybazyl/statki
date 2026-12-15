@@ -120,7 +120,12 @@ paths:
   za okiem ginie; siatka iskier znika po końcu życia ostatniej (`iskryKoniec`).
   Światło trafienia i pęknięcia — `Core3D.fx.lights.flash` (barwa z HP).
 - PULA: `SLOTY_3D` 12 slotów; slot dostaje tarcza OBUDZONA (trafienie w ostatnich 4,5 s, rozruch, gaszenie, pęknięcie
-  do końca animacji, pole pokazane); pełna pula wypiera najdawniej obudzoną. Rysunki: płytki (instancje = aktywne sloty × 6144)
+  do końca animacji, pole pokazane), W KADRZE i ≥ 9 px promienia na ekranie (`_ekran`: kula pola rzutem kamery
+  ostatniej klatki); najwyżej 3 przydziały na klatkę (pęknięcie poza limitem); pełna pula wypiera NAJLŻEJSZĄ (waga = px
+  / (1 + czas od obudzenia), gracz i pole pokazane ponad wszystkimi), tylko z zapasem × 1,5; nie wypiera się pękających,
+  obudzonych w ostatnich 0,35 s ani przydzielonych w ostatnich 0,5 s; zejście z kadru oddaje slot — dawne priorytety
+  `shield3D.js` w czystym `src/gra/tarcze/sloty.js` (test). Bez nich tarcze obudzone ponad pojemność puli wypierały się
+  co klatkę, a każdy przydział zeruje stan płytek dawnej puli. Rysunki: płytki (instancje = aktywne sloty × 6144)
   i iskry — warstwa tarcz 7 (pass tarcz Core3D po passie gry, wspólna głębia — płytki za kadłubem zasłonięte), zgłoszenie
   `setShieldLayerActive` co klatkę — W SPOCZYNKU PASS TARCZ SIĘ POMIJA: przy `Core3D.jedenSwiat` warstwa tarcz idzie
   ze zgłoszenia (`LAYERS_JEDEN_SWIAT_BEZ_TARCZ`, mała zmiana w `core3d.js`), liczniki `stat.klatkiZPassem` / `klatkiBezPassu`. Siatki w grupie okrętów (`okr3d.grupa`, początek fizyki), `position` = rama obrazu
@@ -149,6 +154,23 @@ paths:
   przerwie, przyjmuje 65% obrażeń; lot (`postawaLotu` w `lot.js`): limit × 0,4 i ciąg × 0,5 (napęd `stanceLimit` /
   `stanceThrust`), przyspieszenie obrotu × 0,45, sufit obrotu × 0,55. Migawka: 7. pole tarczy (`T.postawa`) i flaga sceny
   → lustro; obraz pokazuje pole (`r.show`, wejście / zejście 0,45 s) tylko w wyglądzie dawnym; linia HUD modułu.
+  DZIAŁA TYLKO Z POLEM (rozstrzygnięcie 2026-12-15): tarcze sceny wł., gracz żywy, pole w rozruchu albo aktywne (pęknięte,
+  zgaszone — bez skutku: bez spowolnienia, bez napisu, bez pokazania), poza skokiem i hipercruise'em (prowadzenie
+  kinematyczne — pole pokazane chowa się, tryb wraca po wyjściu) — `sc._postawaEfekt` co krok; zamiar gracza
+  (`sc.postawaTarcz`, klawisz) zostaje. Autopilot napędu (`automat.js`: `this.postawa`) liczy obrót i limit lotu z mnożnikami
+  trybu (TRAVEL TO przy V nie przestrzeliwuje kursu).
+- RÓŻNICE WYGLĄDU DAWNEGO WOBEC `shieldPool.js` / `shield3D.js` (decyzje rundy 4, lista z przeglądu): przebicie na binach
+  rdzenia (niżej); brzeg pola pokazanego = sylwetka — po zewnętrznej stronie nie ma powierzchni, więc dawna ostrzejsza
+  zewnętrzna połowa gaussa brzegu i maska `inside` nie mają czego rysować (odległość od sylwetki z pochodnych ekranowych
+  n·v, bez założenia kuli; „crawl” — po kącie wokół osi widoku); poświata na pancerzu — tylko przód i iloczyn plam (inaczej
+  bloom na cały kadr), plama 0,8 × odstęp pod polem (rzut na kadłub); |h| maks. 0,32 × odstęp (ta sama proporcja do grubości
+  pola nad kadłubem co dawne 0,32 × wysokość czaszy); laplasjan 4 / (n d²) i rozpływ × 6 / n to dawne wzory dla dowolnej liczby
+  sąsiadów (przy n = 6 bit w bit dawne); `sizeK` z połowy długości pola z odstępem = dawne `maxR` obrysu; bez „wsunięcia”
+  punktu trafienia (`inset` trzymał krater w obrębie czaszy — pole zamknięte nie ma brzegu); rozruch od szczytu do dna
+  (w 3D nie ma środka i brzegu czaszy); iskry bez spadania z krawędzi czaszy (pole zamknięte). Grubość iskier w j. świata
+  przeliczana na px z dolnym progiem — jak dawne `max(szerokość, sparkMinW)`.
+- DWIE PULE W PAMIĘCI GPU (dawna ~12 MB + uproszczona): przełącznik „Wygląd tarcz” jest tymczasowy — po decyzji użytkownika
+  przegrany wygląd znika razem z przełącznikiem i swoją pulą.
 - NIE MA: przebicie na siatce płytek jak dawniej (dawna pula liczyła dziury na GPU i odczytywała je co 0,1 s — wynik gry
   zależałby od obrazu; zostaje przebicie rdzenia na binach 6 × 24², płytki pokazują jego dziury).
 - JAK SPRAWDZIĆ: `node --test tests/tarczeRdzen.test.mjs tests/tarczeObraz.test.mjs`; strona —
