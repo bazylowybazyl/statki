@@ -112,3 +112,24 @@ test('małe cele w scenie: salwa rakiet w rejestrze; zestrzelona gaśnie w locie
   assert.ok(TG.salwa.every((x) => x === 0), 'salwa wyszła cała');
   assert.equal(M.ile, 0, 'rejestr pusty po salwie');
 });
+
+test('małe cele: obsługa trafienia (każde, także śmiertelne — przed śmiercią) i ustawHp właściciela', () => {
+  const M = new MaleCele(4);
+  const traf = [], zgony = [];
+  M.obsluga(RODZAJ_MALEGO.MYSLIWIEC, (s, wl, sprawca) => zgony.push([s, wl, sprawca]));
+  M.obslugaTrafienia(RODZAJ_MALEGO.MYSLIWIEC, (s, wl, obr, sprawca) => traf.push([s, wl, obr, sprawca, zgony.length]));
+  const s = M.dodaj(RODZAJ_MALEGO.MYSLIWIEC, 42, 'piraci', 12, 100, 0, 0, 0, 0, 0, 0, -1, -1);
+  assert.equal(M.zadaj(s, 12, 7), false);
+  assert.deepEqual(traf, [[s, 42, 12, 7, 0]]);
+  // właściciel ma własne punkty życia (trafiony inną bronią): ustawia je w slocie
+  M.ustawHp(s, 20, 150);
+  assert.equal(M.hp[s], 20); assert.equal(M.hpMax[s], 150);
+  assert.equal(M.zadaj(s, 12, 7), false); assert.equal(M.hp[s], 8);
+  assert.equal(M.zadaj(s, 12, 7), true);
+  assert.equal(traf.length, 3); assert.equal(traf[2][4], 0, 'trafienie śmiertelne zgłoszone przed śmiercią');
+  assert.deepEqual(zgony, [[s, 42, 7]]);
+  // obsługa trafienia może sama usunąć cel — wtedy bez śmierci
+  const s2 = M.dodaj(RODZAJ_MALEGO.MYSLIWIEC, 43, 'piraci', 12, 5, 0, 0, 0, 0, 0, 0, -1, -1);
+  M.obslugaTrafienia(RODZAJ_MALEGO.MYSLIWIEC, (q) => M.usun(q));
+  assert.equal(M.zadaj(s2, 12, 7), false); assert.equal(M.zyje[s2], 0); assert.equal(zgony.length, 1);
+});

@@ -9,7 +9,7 @@
 // w zasięgu obrony (największy zasięg PD po mnożniku + promień okrętu), każdy z oceną „czas do okrętu” (odległość / prędkość
 // zbliżania; rakieta lecąca w TEN okręt — bez kary, inne — + `karaObcy` s), najwyżej `maksZagrozen` najgroźniejszych.
 // Liczba luf na każdym zagrożeniu (`pdPrz`) z bieżących celów wież.
-// WIEŻA PD (`krokWiezyPd`): cel ważny = żyje i to samo wcielenie slotu (`gen`) — martwy cel zwalnia wieżę OD RAZU (dawny błąd
+// WIEŻA PD (`wiezaPd`): cel ważny = żyje i to samo wcielenie slotu (`gen`) — martwy cel zwalnia wieżę OD RAZU (dawny błąd
 // gry 2D: sześć luf w tę samą martwą rakietę); wybór od nowa co `odswiezS` (rozłożone w czasie) albo gdy cel zginie / wyjdzie
 // z zasięgu: najlepsza ocena × (1 + `karaLufy` × lufy już na nim) wśród zagrożeń, które ta wieża sięga (zasięg z wylotu, flak
 // rakiety tylko do `zasiegFlakRakiety` × zasięgu, pochylenie w zakresie modelu), z wolną linią ognia (mapa wysokości modelu
@@ -37,7 +37,7 @@ import { RODZINY_WIEZ, RODZAJ, GRUPY } from './bronie.js';
 const GRUPA_OBRONY = GRUPY.OBRONA;
 import { RODZAJ_MALEGO, zapalnikDla } from './maleCele.js';
 import { wyprzedzenieT, liniaOgniaZajeta, LINIA_OGNIA } from './celowanie.js';
-import { wylotLufyT } from './walka.js';
+import { wylotLufyT, ramaWiezy } from './walka.js';
 import { indeksStrony } from '../ai/strony.js';
 import { DT } from '../stale.js';
 
@@ -61,7 +61,8 @@ export const PD = Object.freeze({
   trzymaj: 0.5,                 // ocena bieżącego celu wieży × tyle — zmiana tylko na wyraźnie groźniejszy (seria kończy cel)
   maksZagrozen: 48,
   probyLinii: 4,                // kandydaci sprawdzani linią ognia przy jednym wyborze
-  maksPociskow: 1600            // pociski PD w locie naraz (wszystkie okręty)
+  maksPociskow: 1600,           // pociski PD w locie naraz (wszystkie okręty)
+  zapasLotu: 300                // [j.] pocisk PD żyje do punktu wyprzedzenia celu + tyle (pudło nie leci przez cały zasięg)
 });
 
 /** Tryby przełącznika obrony punktowej (`Walka.pdTryb`, rozkaz `obronaPunktowa`). */
@@ -228,25 +229,49 @@ function wybierzCelPd(walka, ok, W, i, w, B, bi, P, M) {
     const k = _best[j], s = S.zK[k];
     _t[0] = Mc.x[s]; _t[1] = Mc.y[s]; _t[2] = Mc.z[s];
     if (liniaZajeta(ok, w, P, M, _t)) continue;
-    // przenosiny lufy: zwolnij poprzedni cel na liście, dolicz nowy
-    zmienCel(S, i, s, Mc);
-    S.zP[k]++;
+    // przenosiny lufy: zwolnij poprzedni cel na liście, dolicz nowy (ten sam cel — bez zmian w licznikach)
+    if (zmienCel(S, i, s, Mc)) S.zP[k]++;
     return s;
   }
   zmienCel(S, i, -1, Mc);
   return -1;
 }
+/**
+ * Cel wieży i → slot s (−1 — bez celu). Lufa na liście zagrożeń (`zP`) liczy się tylko przy celu ŻYWYM w tym samym
+ * wcieleniu slotu (`gen`): zwolnienie martwego celu, którego slot dostała już nowa rakieta, nie odejmuje lufy nowej.
+ * → true, gdy cel się zmienił (ten sam żywy cel — false, liczniki bez zmian).
+ */
 function zmienCel(S, i, s, Mc) {
   const s0 = S.cel[i];
-  if (s0 >= 0 && s0 !== s) for (let k = 0; k < S.nZ; k++) if (S.zK[k] === s0) { if (S.zP[k] > 0) S.zP[k]--; break; }
+  const liczony = s0 >= 0 && Mc.zyje[s0] === 1 && Mc.gen[s0] === S.gen[i];
+  if (liczony && s0 === s) return false;
+  if (liczony) for (let k = 0; k < S.nZ; k++) if (S.zK[k] === s0) { if (S.zP[k] > 0) S.zP[k]--; break; }
   S.cel[i] = s; S.gen[i] = s >= 0 ? Mc.gen[s] : 0;
+  return true;
+}
+/**
+ * Wieża PD bez pracy w tym kroku (obrona wyłączona albo nic w zasięgu okrętu): cel zwolniony, zegar wyboru biegnie,
+ * bez ramy wieży i obrotu — koszt kroku bez zagrożeń jak przed obroną punktową.
+ */
+function wiezaPdBezCelu(walka, W, i) {
+  const S = W.pd;
+  if (S.cel[i] >= 0) zmienCel(S, i, -1, walka.male);
+  if (S.t[i] > -1) S.t[i] -= DT;
+  W.blad[i] = 9; W.celA[i] = -1;
 }
 
+const _PW = new Float64Array(3), _MW = new Float64Array(9);
 /**
- * Wieża PD i okrętu ok w kroku: cel, obrót, strzał. P, M — rama wieży (`ramaWiezy`), vb / wb — prędkość i obrót kadłuba,
- * `aktywna` — obrona okrętu działa (`obronaAktywna`). Bez alokacji.
+ * Wieża PD i okrętu ok w kroku (`Walka._wieze` — jedno wywołanie DUŻEJ funkcji: kompilator jej nie wkleja, więc pętla wież
+ * zostaje w budżecie wklejania i małe funkcje w niej — `zawin`, wyprzedzenie — dalej się wklejają; mała funkcja-przejściówka
+ * zjadała ten budżet i pętla wież pakowała liczby): obrona wyłączona albo nic w zasięgu okrętu — wieża wolna
+ * (`wiezaPdBezCelu`, bez ramy wieży i obrotu); inaczej rama wieży (`ramaWiezy`), cel, obrót, strzał. vb / wb — prędkość
+ * i obrót kadłuba, `aktywna` — obrona okrętu działa (`obronaAktywna`). Bez alokacji.
  */
-export function krokWiezyPd(walka, ok, W, i, w, B, bi, P, M, vb, wb, aktywna) {
+export function wiezaPd(walka, ok, W, i, w, B, vb, wb, aktywna) {
+  if (!aktywna || W.pd.nZ === 0) { wiezaPdBezCelu(walka, W, i); return; }
+  const P = _PW, M = _MW, bi = W.bi[i];
+  ramaWiezy(ok, w, P, M);
   const S = W.pd, Mc = walka.male;
   let s = S.cel[i];
   // martwy cel (albo slot z nowym wcieleniem) — wieża wolna i wybiera od razu
@@ -315,6 +340,8 @@ export function krokWiezyPd(walka, ok, W, i, w, B, bi, P, M, vb, wb, aktywna) {
   const rx = _wy[0] - pos.x, ry = _wy[1] - pos.y, rzz = _wy[2] - pos.z;
   _v[0] = vb.x + wb.y * rzz - wb.z * ry; _v[1] = vb.y + wb.z * rx - wb.x * rzz; _v[2] = vb.z + wb.x * ry - wb.y * rx;
   _kd[0] = dx; _kd[1] = dy; _kd[2] = dz;      // kierunek w tablicy — liczby w argumentach wywołania niewklejonego idą w pudełka
+  // życie pocisku: do punktu wyprzedzenia + zapas, przy prędkości względnej pocisku (broń × k; prędkość okrętu bez znaczenia)
+  walka._pdZycie[0] = lot.predkosc > 0 ? (l + PD.zapasLotu) / lot.predkosc : 0;
   walka.strzalPd(ok, w, i, B, bi, _wy, _kd, _v);
   W.przel[i] = B.przeladowanie * (1 + (losPd(walka._pdLos) * 2 - 1) * 0.06);
   S.strzaly++;

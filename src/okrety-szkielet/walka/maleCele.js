@@ -19,6 +19,10 @@
 //      — rakiety w pętli pocisków) — rejestr przedłuża ruch prędkością (x + v · DT).
 //   4. Przy zniknięciu bytu z innej przyczyny (trafił, zgasł, despawn): `M.usun(slot)`. Slot ginie też sam w `zadaj`
 //      (wtedy właściciel dostaje wywołanie obsługi i NIE woła już `usun` — `M.zyje[slot]` jest 0; drugie `usun` nic nie robi).
+//   5. (opcjonalnie) TRAFIENIA, które nie zabiły: `M.obslugaTrafienia(rodzaj, fn)` — fn(slot, wlasciciel, obrazenia, sprawca,
+//      M) przy KAŻDYM trafieniu (także śmiertelnym — przed obsługą śmierci); właściciel z własnymi punktami życia (myśliwiec
+//      trafiany też innymi broniami) odejmuje je u siebie. Punkty życia w slocie ustawia `M.ustawHp(slot, hp, hpMax?)` (np. po
+//      trafieniu inną bronią) — rejestr zabija cel, gdy jego `hp` spadnie do zera w `zadaj`.
 //   Licznik kroków: `M.nowyKrok()` woła scena na początku KAŻDEGO kroku (`ScenaSzkieletu.krok`) — przed ruchem wszystkich
 //   bytów, więc kolejność modułów w kroku nie zmienia prawa trafienia.
 // KONTRAKT DLA STRZELAJĄCEGO (obrona punktowa, przyszłe działka myśliwców):
@@ -67,12 +71,21 @@ export class MaleCele {
     this.ile = 0;           // żywe
     this.krokNr = 0;
     this._obsluga = [null, null, null, null];
+    this._trafienie = [null, null, null, null];
     this.licz = { dodane: 0, zabite: 0, usuniete: 0, pelna: 0 };
     this._seg = new Float64Array(6);
   }
 
   /** Obsługa śmierci celu rodzaju `rodzaj` od obrażeń: fn(slot, wlasciciel, sprawca, rejestr). Raz przy starcie. */
   obsluga(rodzaj, fn) { this._obsluga[rodzaj] = fn; }
+  /** Obsługa każdego trafienia celu rodzaju `rodzaj`: fn(slot, wlasciciel, obrazenia, sprawca, rejestr). Raz przy starcie. */
+  obslugaTrafienia(rodzaj, fn) { this._trafienie[rodzaj] = fn; }
+  /** Punkty życia PD celu (właściciel z własnymi punktami życia); hpMax pominięty — bez zmian. hp ≤ 0 nie zabija sam. */
+  ustawHp(s, hp, hpMax) {
+    if (s < 0 || s >= this.hi || !this.zyje[s]) return;
+    this.hp[s] = hp;
+    if (hpMax !== undefined) this.hpMax[s] = hpMax;
+  }
   /** Początek kroku sceny (przed ruchem bytów). */
   nowyKrok() { this.krokNr++; }
 
@@ -118,7 +131,9 @@ export class MaleCele {
   zadaj(s, obrazenia, sprawca) {
     if (s < 0 || s >= this.hi || !this.zyje[s]) return false;
     this.hp[s] -= obrazenia;
-    if (this.hp[s] > 0) return false;
+    const ft = this._trafienie[this.rodzaj[s]];
+    if (ft) ft(s, this.wlasciciel[s], obrazenia, sprawca, this);
+    if (!this.zyje[s] || this.hp[s] > 0) return false;   // obsługa trafienia mogła usunąć cel albo dać mu punkty życia
     this.zyje[s] = 0; this.ile--; this.licz.zabite++;
     this.wolne[this.nWolnych++] = s;
     const fn = this._obsluga[this.rodzaj[s]];

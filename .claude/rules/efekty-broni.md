@@ -13,7 +13,8 @@ paths:
 ## Efekty broni (WeaponFx, `src/3d/weapons/` — port WebGPU, zadanie 17)
 
 - CIWS (2026-12-15, prośba użytkownika: „ciws to taki minigun — trzeba to dopieścić”): `RECIPES.ciws` to wygląd działka
-  wielolufowego — ciepłe smugi, błysk i żar wylotu, łuski, iskry — zamiast dawnego zielonego „szybkiego lasera”; odmiany
+  wielolufowego — ciepłe smugi, błysk i żar wylotu, łuski, iskry — zamiast dawnego zielonego „szybkiego lasera” TYLKO W GRZE
+  (po `ustawWygladCiws`; dema — dawna receptura bit w bit, test `obronaPunktowaObraz`); odmiany
   `WYGLAD_CIWS` / `ustawWygladCiws` (konfiguracja pocisku na rozmiar to STAŁY obiekt zmieniany w miejscu — WeaponFx czyta go
   co klatkę, bez pipeline'u). Opis i przełącznik nowej gry — reguła `walka-3d`, § „Obrona punktowa”.
 

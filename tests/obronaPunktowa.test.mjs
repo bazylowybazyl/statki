@@ -41,7 +41,7 @@ function atrapa(sc, x, y, z, vx = 0, vy = 0, vz = 0, strona = 'piraci', hp = 100
 /** Salwa okrętu w cel (wyrzutnie gotowe) i kroki do końca salwy: trafienia rakietą w cel, zestrzelenia, strzały PD. */
 async function salwa(sc, strzelcy, cel, maxKroki = 900) {
   const { ZD_TRAF, ZD_ZESTRZELENIE } = await import('../src/okrety-szkielet/walka/walka.js');
-  const W = sc.walka, r = { traf: 0, zest: 0, pdStrzaly0: W.licz.pdStrzaly, niezywy: 0, rozne: 0 };
+  const W = sc.walka, r = { traf: 0, zest: 0, pdStrzaly0: W.licz.pdStrzaly, niezywy: 0, rozne: 0, zlyLicznik: 0 };
   for (const s of strzelcy) {
     const T = W.wiezeOkretu(s);
     for (let i = 0; i < T.n; i++) if (T.def[i].grupa === RAKIETY) T.przel[i] = 0;
@@ -66,6 +66,13 @@ async function salwa(sc, strzelcy, cel, maxKroki = 900) {
         cele.add(s);
       }
       if (cele.size > r.rozne) r.rozne = cele.size;
+      // licznik luf na zagrożeniach (`zP`) = wieże, które naprawdę mają ten cel (każda raz)
+      const S = T.pd;
+      for (let k = 0; k < S.nZ; k++) {
+        let n = 0;
+        for (let i = 0; i < T.n; i++) if (S.cel[i] === S.zK[k] && W.male.zyje[S.zK[k]] && W.male.gen[S.zK[k]] === S.gen[i]) n++;
+        if (n !== S.zP[k]) r.zlyLicznik++;
+      }
     }
     if (k > 120 && W.male.ile === 0) break;
   }
@@ -86,6 +93,7 @@ test('PD Atlasa: salwa trzech Bellatorów w Atlasa — z PD dochodzi mniej rakie
   assert.ok(z.zest >= 20, `PD Atlasa zestrzeliwuje: ${z.zest}`);
   assert.ok(z.traf <= bez.traf * 0.3, `z PD dochodzi mniej: ${z.traf} (bez PD ${bez.traf})`);
   assert.equal(z.niezywy, 0, 'żadna lufa na martwym celu');
+  assert.equal(z.zlyLicznik, 0, 'licznik luf na celu = wieże z tym celem (bez podwójnego liczenia)');
   assert.ok(z.rozne >= 5, `lufy na różnych celach naraz: ${z.rozne}`);
 });
 
@@ -209,4 +217,68 @@ test('migawka: cel wieży PD, tryb obrony i liczniki idą do lustra', BEZ, async
   assert.equal(lustro.walka.pdTryb, 'gracz');
   assert.equal(lustro.walka.nPd, sc.walka.nPd);
   assert.equal(lustro.walka.licz.pdStrzaly, sc.walka.licz.pdStrzaly);
+});
+
+test('PD: pudła CIWS nie ranią sojuszników ani neutralnych; PD nie bije rakiet własnej strony', BEZ, async () => {
+  const { ZD_TRAF, indeksBroni } = await import('../src/okrety-szkielet/walka/walka.js');
+  const ciws = indeksBroni('ciws_mk1');
+  for (const odl of [4000, 2500]) {
+    // trzy Bellatory jednej strony, salwa Atlasa w środkowego: CIWS skrajnych strzelają do rakiet lecących w środkowego
+    const sc = await scenaPd({ tryb: 'wrogowie' });
+    const ws = [wrog(sc, -1800, odl), wrog(sc, 0, odl), wrog(sc, 1800, odl)], ids = ws.map((w) => w.id);
+    const W = sc.walka;
+    W.celeWskazane(sc.gracz.id, [ids[1]]); W.salwaRakiet(sc.gracz.id);
+    let ff = 0, zest = 0;
+    for (let k = 0; k < 900; k++) {
+      sc.krok();
+      for (let i = 0; i < W.nTrafien; i++) {
+        const o = i * ZD_TRAF, T = W.trafienia;
+        if (T[o + 9] === ciws && T[o + 10] >= 0 && ids.includes(T[o + 10])) ff++;
+        if (T[o + 12] === 3) zest++;
+      }
+      if (k > 120 && W.male.ile === 0) break;
+    }
+    assert.equal(ff, 0, `${odl} j.: trafienia CIWS w okręty własnej strony`);
+    assert.ok(zest > 0, `${odl} j.: zestrzelenia ${zest}`);
+  }
+  // neutralny frachtowiec za rakietą (na linii strzału CIWS Atlasa): 0 trafień CIWS w niego
+  {
+    const sc = await scenaPd();
+    const p = sc.gracz.model.ramaM.o, W = sc.walka;
+    const idN = sc.dodajOkret('frachtowiec', { x: p[0], y: p[1] + 3800, z: p[2] + 700, kurs: 0, strona: 'neutralny' });
+    atrapa(sc, p[0], p[1] + 2500, p[2] + 460, 0, 0, 0, 'piraci', 1e6);
+    let ffN = 0;
+    for (let k = 0; k < 240; k++) {
+      sc.krok();
+      for (let i = 0; i < W.nTrafien; i++) { const o = i * ZD_TRAF; if (W.trafienia[o + 9] === ciws && W.trafienia[o + 10] === idN) ffN++; }
+    }
+    assert.ok(W.licz.pdStrzaly > 30, `Atlas strzela do atrapy: ${W.licz.pdStrzaly}`);
+    assert.equal(ffN, 0, 'neutralny za celem — bez trafień CIWS');
+  }
+  // rakiety Atlasa w locie obok jego CIWS (salwa w Bellatora): Atlas do nich nie strzela; cele wież PD — tylko wrogie
+  {
+    const sc = await scenaPd({ tryb: 'gracz' });
+    const b = wrog(sc, 0, 7000), W = sc.walka, T = W.wiezeOkretu(sc.gracz);
+    W.celeWskazane(sc.gracz.id, [b.id]); W.salwaRakiet(sc.gracz.id);
+    for (let k = 0; k < 300; k++) {
+      sc.krok();
+      for (let i = 0; i < T.n; i++) { const s = T.pd ? T.pd.cel[i] : -1; if (s >= 0) assert.fail(`wieża PD Atlasa celuje w mały cel ${s} (własna rakieta)`); }
+    }
+    assert.equal(W.licz.pdStrzaly, 0, 'PD nie strzela do własnych rakiet');
+  }
+});
+
+test('PD: pocisk żyje do celu z zapasem (pudło nie leci przez cały zasięg)', BEZ, async () => {
+  const { PD } = await import('../src/okrety-szkielet/walka/obronaPunktowa.js');
+  const { NASTAWY_GRY, bronOkretu, lotBroni } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const sc = await scenaPd();
+  const p = sc.gracz.model.ramaM.o, W = sc.walka;
+  atrapa(sc, p[0], p[1] + 1500, p[2] + 400, 0, 0, 0, 'piraci', 1e6);
+  let zmax = 0;
+  for (let k = 0; k < 120; k++) { sc.krok(); for (let i = 0; i < W.n; i++) if (W.zycie[i] > zmax) zmax = W.zycie[i]; }
+  const lot = lotBroni(bronOkretu('ciws_mk1'), NASTAWY_GRY);
+  assert.ok(W.licz.pdStrzaly > 0);
+  assert.ok(zmax < lot.zycie * 0.5, `życie pocisku do celu ~1,6 tys. j.: ${zmax.toFixed(3)} s (lot broni ${lot.zycie.toFixed(3)} s)`);
+  assert.ok(zmax > (1500 - 300) / lot.predkosc, 'dolatuje do celu');
+  void PD;
 });

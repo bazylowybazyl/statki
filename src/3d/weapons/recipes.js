@@ -1213,6 +1213,10 @@ RECIPES.laserPD = {
 // = pocisk w locie, długość z prędkości), przy wylocie błysk gwiazdy i krótki jęzor płomienia, ŻAR wylotu (poświata
 // żyjąca dłużej niż odstęp strzałów — przy serii świeci ciągle), iskry i mosiężne łuski z boku. Rozrzut serii robi rdzeń
 // (`obronaPunktowa.js` — snop), wirowanie bloku luf — obraz wież (`wieze3D.js`). Trafienie w mały cel — iskry i błysk.
+// TYLKO NOWA GRA (rozstrzygnięcie sesji prowadzącej 2026-12-15: z rzeczy, które użytkownik widział w demach, nic nie zmieniamy
+// bez jego decyzji): `RECIPES.ciws` zostaje DAWNĄ recepturą (`CIWS_DAWNY` — dema `atlas3d-webgpu`, `halo_ring_demo`,
+// `zniszczenia-webgpu`… bit w bit), dopóki ktoś nie wywoła `ustawWygladCiws` — robi to tylko moduł walki gry (przełącznik
+// „Wygląd CIWS”); od tej chwili wylot, pocisk i trafienie CIWS idą z `CIWS_MINIGUN`.
 // ODMIANY (przełącznik nowej gry „Wygląd CIWS”, `ustawWygladCiws`): `zloty` (domyślny) — złote smugi średniej długości;
 // `strumien` — długie pomarańczowe smugi zlewające się w strumień; `iskry` — krótkie biało-gorące kreski, mocniejszy błysk.
 // Barwa, szerokość i smuga pocisku są w obiekcie konfiguracji, który WeaponFx czyta co klatkę (ten sam obiekt na rozmiar —
@@ -1227,28 +1231,67 @@ export const WYGLAD_CIWS = Object.freeze({
 });
 export const WYGLAD_CIWS_DOMYSLNY = 'zloty';
 let _ciwsW = WYGLAD_CIWS[WYGLAD_CIWS_DOMYSLNY];
+let _ciwsGra = false;                 // nowy wygląd włączony (gra) — bez tego dawna receptura (dema)
 // konfiguracja pocisku na rozmiar — STAŁE obiekty (WeaponFx trzyma je w pamięci po rodzinie i rozmiarze)
 const _ciwsConf = { S: { style: PSTYLE.TRACER, color: [0, 0, 0], width: 0, len: 0, streak: 0, trail: -1, light: null, minPx: 0, minGrow: 0 },
   M: { style: PSTYLE.TRACER, color: [0, 0, 0], width: 0, len: 0, streak: 0, trail: -1, light: null, minPx: 0, minGrow: 0 } };
+// dawny pocisk CIWS (dema): te same liczby co dawne `projectile()` dla każdego rozmiaru; minPx / minGrow 0 — domyślne WeaponFx
+const CIWS_DAWNY_POCISK = Object.freeze({ color: Object.freeze([0.9, 2.6, 1.6]), width: 3.6, len: 10, streak: 0.006 });
 function _ciwsZastosuj() {
   for (const k of ['S', 'M']) {
-    const c = _ciwsConf[k], w = _ciwsW, m = k === 'M' ? 1.2 : 1;
+    const c = _ciwsConf[k];
+    if (!_ciwsGra) {
+      const d = CIWS_DAWNY_POCISK;
+      c.color[0] = d.color[0]; c.color[1] = d.color[1]; c.color[2] = d.color[2];
+      c.width = d.width; c.len = d.len; c.streak = d.streak; c.minPx = 0; c.minGrow = 0;
+      continue;
+    }
+    const w = _ciwsW, m = k === 'M' ? 1.2 : 1;
     c.color[0] = w.kolor[0]; c.color[1] = w.kolor[1]; c.color[2] = w.kolor[2];
     c.width = w.szer * m; c.len = w.dl * m; c.streak = w.smuga; c.minPx = w.minPx; c.minGrow = w.minGrow;
   }
 }
 _ciwsZastosuj();
-/** Odmiana wyglądu CIWS (`WYGLAD_CIWS`); nieznana — bez zmian. Zwraca nazwę bieżącej. */
+/**
+ * Odmiana wyglądu CIWS (`WYGLAD_CIWS`) — i od pierwszego wywołania nowy wygląd w miejsce dawnego (tylko gra); nieznana
+ * odmiana — bez zmiany odmiany. Zwraca nazwę bieżącej.
+ */
 export function ustawWygladCiws(nazwa) {
-  if (WYGLAD_CIWS[nazwa]) { _ciwsW = WYGLAD_CIWS[nazwa]; _ciwsZastosuj(); }
+  if (WYGLAD_CIWS[nazwa]) _ciwsW = WYGLAD_CIWS[nazwa];
+  _ciwsGra = true;
+  _ciwsZastosuj();
   for (const k in WYGLAD_CIWS) if (WYGLAD_CIWS[k] === _ciwsW) return k;
   return WYGLAD_CIWS_DOMYSLNY;
 }
-RECIPES.ciws = {
-  scale: 1.0,
-  muzzle(ctx, m) {
+/** Czy CIWS rysuje się nowym wyglądem (gra po `ustawWygladCiws`), a nie dawnym (dema). */
+export const wygladCiwsGry = () => _ciwsGra;
+
+// DAWNA receptura CIWS (port dema bronie-webgpu, zadanie 17) — dema, bit w bit
+const CIWS_DAWNY = {
+  muzzle(ctx, m, S0) {
+    const fx = ctx.fx;
+    const S = m.scale * S0;
+    const P = sp(m.x, m.y, _P);
+    const D = sd(m.angle, _D);
+    E(fx.add, K.FLARE, 1, P, D).life(0.04, 0.04).s0(6 * S, 6 * S).s1(16 * S, 16 * S).color(2.6, 3.2, 2.4).color1(0.9, 2.2, 1.4).mix(20).fade(0.003, 2).grow(0.3).spin(3).emit();
+    E(fx.spark, K.SPARK, 2, P, D).cone(0.4, 0.18).speed(100 * S, 300 * S).life(0.08, 0.2).drag(1, 1).color(2.4, 3.0, 2.0).x01(6 * S, 0.8).x23(0.5, 1.1).emit();
+    if (fxRandom.next() < 0.3) E(fx.smoke, 0, 1, P, D).cone(0.5, 0.18).speed(8, 24).life(0.6, 1.1).s0(2, 2).s1(9, 9).color(0.3, 0.5, 0.35).color1(0.28, 0.29, 0.28).alpha(0.12, 0.12).fade(0.05, 1.3).grow(0.5).x01(6, 5).emit();
+    ctx.lights.flash(m.x, m.y, 0.6, 1.0, 0.75, 1.0, 60, 0.04, 1.5, 0, 20);
+  },
+  impact(ctx, p, hull, hit) {
+    const P = sp(hit.x, hit.y, _P);
+    const N = sv(hit.nx, hit.ny, _N);
+    E(ctx.fx.add, K.GLOW, 1, P, N).life(0.05, 0.05).s0(4, 4).s1(16, 16).color(2.6, 3.0, 2.4).color1(0.8, 1.6, 1.0).mix(20).fade(0.003, 2).emit();
+    E(ctx.fx.spark, K.SPARK, 6, P, N).cone(1.2, 0.18).speed(120, 380).life(0.1, 0.35).drag(1, 1).color(2.8, 2.4, 1.6).x01(10, 0.32).x23(0.06, 1.1).emit();
+    ctx.stamp(hull, hit.x, hit.y, 4, 1.2, 0.25, 0.2, 0);
+  }
+};
+
+// NOWY wygląd CIWS (minigun, gra)
+const CIWS_MINIGUN = {
+  muzzle(ctx, m, S0) {
     const fx = ctx.fx, w = _ciwsW;
-    const S = m.scale * this.scale * w.s;
+    const S = m.scale * S0 * w.s;
     const P = sp(m.x, m.y, _P);
     const D = sd(m.angle, _D);
     // błysk: gwiazda (krótka) + jęzor płomienia wzdłuż lufy + gorący rdzeń
@@ -1263,7 +1306,6 @@ RECIPES.ciws = {
     if (fxRandom.next() < 0.12) E(fx.smoke, 0, 1, off(P, D, 2 * S, _T), D).cone(0.5, 0.18).speed(8, 24).life(0.5, 0.9).s0(2, 2).s1(8, 8).color(0.7, 0.4, 0.15).color1(0.28, 0.27, 0.26).alpha(0.1, 0.1).fade(0.05, 1.3).grow(0.5).x01(6, 5).emit();
     if (fxRandom.next() < w.swiatlo) ctx.lights.flash(m.x, m.y, 1.0, 0.62, 0.25, 1.1, 70 * S, 0.06, 1.5, 0.3, 20);
   },
-  projectile(size) { return size === 'M' || size === 'L' || size === 'Capital' ? _ciwsConf.M : _ciwsConf.S; },
   impact(ctx, p, hull, hit) {
     const P = sp(hit.x, hit.y, _P);
     const N = sv(hit.nx, hit.ny, _N);
@@ -1272,6 +1314,14 @@ RECIPES.ciws = {
     E(ctx.fx.spark, K.SPARK, 7, P, N).cone(1.3, 0.18).speed(140, 420).life(0.1, 0.35).drag(1, 1).color(3.0, 2.2, 1.1).x01(10, 0.32).x23(0.06, 1.1).emit();
     if (hull) ctx.stamp(hull, hit.x, hit.y, 4, 1.2, 0.25, 0.2, 0);
   }
+};
+
+RECIPES.ciws = {
+  scale: 1.0,
+  muzzle(ctx, m) { (_ciwsGra ? CIWS_MINIGUN : CIWS_DAWNY).muzzle(ctx, m, this.scale); },
+  // konfiguracja pocisku: STAŁY obiekt na rozmiar (dawny wygląd — te same liczby dla każdego rozmiaru)
+  projectile(size) { return size === 'M' || size === 'L' || size === 'Capital' ? _ciwsConf.M : _ciwsConf.S; },
+  impact(ctx, p, hull, hit) { (_ciwsGra ? CIWS_MINIGUN : CIWS_DAWNY).impact(ctx, p, hull, hit); }
 };
 
 // ── BROŃ MASZYN (myśliwce, przebudowa uzbrojenia 2026-12-03) ─────────────────

@@ -2,7 +2,8 @@
 // koszt kroku walki. Scena jak w grze (rzadki szkielet, masy z gry), nastawy gry (×4 działa, ×3 rakiety), AI zamrożone
 // (cele stoją, nie strzelają z dział — liczy się tylko salwa i obrona).
 //   A — „wróg w Atlasa”: trzy Bellatory (piraci) w `--odl` j. przed Atlasem odpalają salwy rakiet w Atlasa (4 wyrzutnie × 3);
-//   B — „gracz we wroga”: Atlas odpala salwę (19 wyrzutni × 3) w Bellatora z obroną punktową (6 × CIWS Mk I).
+//   B — „gracz we wroga”: Atlas odpala salwę (19 wyrzutni × 3) w Bellatora z obroną punktową (6 × CIWS Mk I);
+//   C — „wiele okrętów”: sześć Bellatorów i Atlas naraz odpalają salwy w siebie (koszt kroku walki przy dużej bitwie).
 // Użycie: node scripts/obrona-punktowa.mjs [--odl 9000] [--salwy 2] [--json plik]
 import { writeFileSync } from 'node:fs';
 import { scenaAi } from '../tests/helpers/aiScena.mjs';
@@ -20,16 +21,16 @@ async function przebieg(scenariusz, pd) {
   W.ustawObrone(pd ? 'wszyscy' : 'wyl');
   const g = sc.gracz, p = g.model.ramaM.o;
   const wrogowie = [];
-  const ile = scenariusz === 'A' ? 3 : 1;
+  const ile = scenariusz === 'A' ? 3 : scenariusz === 'C' ? 6 : 1;
   for (let k = 0; k < ile; k++) {
-    const id = sc.dodajOkret('bellator', { x: p[0] + (k - (ile - 1) / 2) * 1800, y: p[1] + ODL, z: p[2], kurs: 0, strona: 'piraci', ai: true });
+    const id = sc.dodajOkret('bellator', { x: p[0] + (k - (ile - 1) / 2) * 1800, y: p[1] + ODL + (scenariusz === 'C' ? (k % 2) * 1500 : 0), z: p[2], kurs: 0, strona: 'piraci', ai: true });
     sc.ai.rozkaz('wlacz', id, true);
     wrogowie.push(id);
   }
-  const strzelcy = scenariusz === 'A' ? wrogowie : [g.id];
-  const cel = scenariusz === 'A' ? g.id : wrogowie[0];
-  for (const s of strzelcy) W.celeWskazane(s, [cel]);
-  const r = { scenariusz, pd, rakiety: 0, trafiaCel: 0, zestrzelone: 0, pdStrzaly: 0, pdTrafienia: 0, msWalka: 0, msWalkaMax: 0, kroki: 0, maksPdNaraz: 0 };
+  const strzelcy = scenariusz === 'A' ? wrogowie : scenariusz === 'C' ? [...wrogowie, g.id] : [g.id];
+  const cel = scenariusz === 'B' ? wrogowie[0] : g.id;
+  for (const s of strzelcy) W.celeWskazane(s, [s === g.id ? wrogowie[2] : cel]);
+  const r = { scenariusz, okrety: sc.okrety.length, pd, rakiety: 0, trafiaCel: 0, zestrzelone: 0, pdStrzaly: 0, pdTrafienia: 0, msWalka: 0, msWalkaMax: 0, kroki: 0, maksPdNaraz: 0 };
   const salwa = () => {
     for (const s of strzelcy) {
       const ok = sc.okrety.find((q) => q.id === s), T = W.wiezeOkretu(ok);
@@ -61,7 +62,7 @@ async function przebieg(scenariusz, pd) {
 }
 
 const wyniki = [];
-for (const s of ['A', 'B']) for (const pd of [false, true]) {
+for (const s of ['A', 'B', 'C']) for (const pd of [false, true]) {
   const r = await przebieg(s, pd);
   wyniki.push(r);
   console.log(JSON.stringify(r));
