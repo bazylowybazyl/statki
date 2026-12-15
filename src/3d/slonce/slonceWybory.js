@@ -37,10 +37,9 @@ export const BARWY_SLONCA = Object.freeze({
 
 export const SLONCE_SMUGI = Object.freeze(['wylaczone', 'subtelne', 'mocne']);
 
-/** Domyślne: nowe Słońce, blask średni, barwa cieplejsza (decyzje użytkownika 2026-12-14), smugi subtelne
- * (2026-12-15: użytkownik o poziomie „mocne” — „coś jest nie tak ze smugami — nie ma ich, ruszę lekko kamerę i jest dużo, ale jakby
- * w 2D, a nie 3D”; „mocne” do przebudowy, do tego czasu domyślnie „subtelne”). */
-export const SLONCE_DOMYSLNE = Object.freeze({ wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza', smugi: 'subtelne' });
+/** Domyślne: nowe Słońce, blask średni, barwa cieplejsza (decyzje użytkownika 2026-12-14), smugi mocne (runda 6,
+ * 2026-12-15: po odrzuceniu wachlarza „jakby w 2D” — jeden model cienia bryły i mgiełki, „mocne” to wyraźniejsza mgiełka). */
+export const SLONCE_DOMYSLNE = Object.freeze({ wariant: 'nowe', blask: 'sredni', barwa: 'cieplejsza', smugi: 'mocne' });
 
 /** Stan wyborów (jeden obiekt modułu — strona i narzędzia piszą przez `ustawSlonce`). */
 // `bezBlasku` — tylko narzędzia (pomiar „nowe bez blasku”), nie wybór gracza.
