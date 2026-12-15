@@ -3883,7 +3883,7 @@ try {
             await podglad(n);
           }
           // 3f) przegląd rundy 7: kadłub kryje ~60% tarczy, nadbudówka i maszty wystają za jej brzeg (źródło przesunięte do skrawka)
-          await zestaw('20-kadlub-60', () => kameraRufa(zCz, -rCz * 0.2, 0, Rpx * 0.3 + rCz * 0.13 - Rpx * 0.25));
+          await zestaw('20-kadlub-60', () => kameraRufa(zCz, -rCz * 0.2, 0, Rpx * 0.3 + rCz * 0.13 - Rpx * 0.95));
           await podglad('20-kadlub-60');
           // 3d) RUNDA 5 — tarcza TUŻ ZA krawędzią pokładu (schowana, blisko: wachlarz promieni wyłaniania wokół sylwetki)
           //     i Słońce w całości nad pokładem
