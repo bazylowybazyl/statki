@@ -26,7 +26,7 @@
 //     — indeks `indeksStrony`, `hp`, `hpMax`, `rodzaj`, `okret`, `cel`, `gen` — numer wcielenia slotu);
 //   - wroga strona: `M.wrogi(slot, stronaIndeks)`; cel dalej ten sam: `M.zyje[s] && M.gen[s] === genZapamietany`;
 //   - trafienie pociskiem: `u = M.trafienieOdcinka(s, ax, ay, az, bx, by, bz, zapas)` (odcinek pocisku w kroku; u ∈ [0, 1]
-//     albo −1), obrażenia: `M.zadaj(s, obrazenia, sprawca)` (true — cel zginął w tym trafieniu).
+//     albo −1; w gorącej pętli `trafienieOdcinkaT(s, SEG, zapas)` z odcinkiem w Float64Array(6)), obrażenia: `M.zadaj(s, obrazenia, sprawca)` (true — cel zginął w tym trafieniu).
 // ZAPALNIK ZBLIŻENIOWY CIWS (decyzja użytkownika 2026-12-03, gra 2D): pocisk CIWS mijający MYŚLIWCA bliżej niż `promien` +
 // `ZAPALNIK_CIWS` rani go — strzelający podaje `zapas` = `zapalnikDla(rodzaj, kategoria)` (rakiety i bomby — 0: trafienie
 // w kulę celu). Liczby punktów życia rakiet i mnożniki obrażeń broni PD — `obronaPunktowa.js` (`PD`).
@@ -68,6 +68,7 @@ export class MaleCele {
     this.krokNr = 0;
     this._obsluga = [null, null, null, null];
     this.licz = { dodane: 0, zabite: 0, usuniete: 0, pelna: 0 };
+    this._seg = new Float64Array(6);
   }
 
   /** Obsługa śmierci celu rodzaju `rodzaj` od obrażeń: fn(slot, wlasciciel, sprawca, rejestr). Raz przy starcie. */
@@ -131,6 +132,13 @@ export class MaleCele {
    * u ∈ [0, 1] (pierwsze wejście w kulę), inaczej −1.
    */
   trafienieOdcinka(s, ax, ay, az, bx, by, bz, zapas) {
+    const S = this._seg;
+    S[0] = ax; S[1] = ay; S[2] = az; S[3] = bx; S[4] = by; S[5] = bz;
+    return this.trafienieOdcinkaT(s, S, zapas);
+  }
+  /** `trafienieOdcinka` z odcinkiem w tablicy SEG = [ax, ay, az, bx, by, bz] (gorące pętle — bez liczb w argumentach). */
+  trafienieOdcinkaT(s, SEG, zapas) {
+    const ax = SEG[0], ay = SEG[1], az = SEG[2], bx = SEG[3], by = SEG[4], bz = SEG[5];
     let c0x, c0y, c0z, c1x, c1y, c1z;
     if (this.krokRuchu[s] === this.krokNr) { c0x = this.px[s]; c0y = this.py[s]; c0z = this.pz[s]; c1x = this.x[s]; c1y = this.y[s]; c1z = this.z[s]; }
     else { c0x = this.x[s]; c0y = this.y[s]; c0z = this.z[s]; c1x = c0x + this.vx[s] * DT; c1y = c0y + this.vy[s] * DT; c1z = c0z + this.vz[s] * DT; }

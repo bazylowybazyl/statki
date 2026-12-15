@@ -38,6 +38,8 @@ const ROZKAZY = {
   nastawyWalki: (n) => sc.walka.ustawNastawy(n),
   // kierowanie ogniem gracza (`walka/automat.js`): grupy na automacie, cele wskazane, salwa rakiet w cele
   autoGrup: (id, maska) => sc.walka.autoGrup(id, maska),
+  // obrona punktowa (`walka/obronaPunktowa.js`, przełącznik w grze): wszyscy / gracz / wrogowie / wył.; przeżywa reset
+  obronaPunktowa: (tryb) => sc.walka.ustawObrone(tryb),
   celeWskazane: (id, ids) => sc.walka.celeWskazane(id, ids),
   salwaRakiet: (id) => sc.walka.salwaRakiet(id),
   // bomby (`walka/bomby.js`): zrzut bomby 'atom' | 'plazma' w cel — wynik migawką (`bomby.wynik`)
