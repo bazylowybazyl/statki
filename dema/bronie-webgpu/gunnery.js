@@ -16,6 +16,7 @@ import { ATLAS_EDITOR_DEFAULTS } from '../../src/data/atlasHardpointDefaults.js'
 import { RECIPES, burnStep, droneBlast, deathRayPalette } from './recipes.js';
 import { SIZE_POWER, TRAIL_FAMILIES, hexHdr } from './arsenal.js';
 import { BEAM } from './beams.js';
+import { profilDziala } from '../../src/3d/weapons/dziala3D.js';
 
 const BEAM_ON = 2.6;      // cykl wiązki ciągłej w trybie auto: włączona / przerwa [s]
 const BEAM_OFF = 1.1;
@@ -54,7 +55,7 @@ export class Gunnery {
     this.stats = { shots: 0, hits: 0, pre: 0 };
     const self = this;
     this.ctx = {
-      fx, lights, trails,
+      fx, lights, trails, dziala: projectiles.dziala,
       get time() { return self.time; },
       after: (delay, fn) => self.events.push({ t: self.time + delay, fn }),
       shake: (mag, dur) => { if (mag > self.shakeReq.mag) { self.shakeReq.mag = mag; self.shakeReq.dur = dur; } },
@@ -72,7 +73,7 @@ export class Gunnery {
       targetHit: (p, d) => this._targetHit(p, d),
       fly: (p, x0, y0, x1, y1, dt) => {
         if (p.recipe?.fly) p.recipe.fly(this.ctx, p, x0, y0, x1, y1, dt);
-        if (p.light) this.lights.point(x1, y1, p.light[0], p.light[1], p.light[2], p.light[3], p.light[4], 30);
+        if (p.light && !(projectiles.dziala.wlaczone && profilDziala(p.weapon?.fx))) this.lights.point(x1, y1, p.light[0], p.light[1], p.light[2], p.light[3], p.light[4], 30);
         this.lastProjectile = p;
       }
     };
@@ -312,7 +313,13 @@ export class Gunnery {
     const R = this.recipe;
     const m = this.turrets.fire(t, w.recoil, { x: 0, y: 0, angle: 0, scale: 1, barrel: 0 }, barrel);
     if (w.mount === 'builtin') this._builtinMuzzle(m);
-    if (withMuzzle || w.pattern === 'twin') R.muzzle?.(this.ctx, m, w);
+    if (withMuzzle || w.pattern === 'twin') {
+      const d = this.projectiles.dziala, profil = d.wlaczone && profilDziala(w.fx);
+      if (profil) {
+        d.zdarzenie(profil, def.size, false, this.projectiles.time, m.x, -m.y, 14, Math.cos(m.angle), -Math.sin(m.angle), 0, 0, 0, 0, true);
+        if (profil.ciezki) this.ctx.shake(7, 0.30);
+      } else R.muzzle?.(this.ctx, m, w);
+    }
     this.stats.shots++;
     const conf = R.projectile ? R.projectile(w, m) : null;
     if (!conf) return;

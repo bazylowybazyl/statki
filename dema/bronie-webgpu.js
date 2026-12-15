@@ -477,7 +477,7 @@ function updateHud() {
   lines.push(`<span class="w">${d.name}</span>  <b>${d.size}</b> · ${w.id}`);
   const sp = Number.isFinite(d.baseSpeed) ? `${fmt(d.baseSpeed)} j/s` : 'wiązka';
   lines.push(`pocisk ${sp} · kadencja ${f2(d.cooldown)} s · obrażenia ${fmt(d.baseDamage)}${d.burstCount ? ` · salwa ${d.burstCount}` : ''}${w.charge ? ` · ładowanie ${f2(w.charge)} s` : ''}`);
-  lines.push(FX_NOTE[w.fx] || '');
+  lines.push(projectiles.dziala.wlaczone && w.fx === 'tempest' ? 'Tempest wystrzeliwuje wąski niebieski pocisk. Po trafieniu z pancerza tryska snop jonów.' : FX_NOTE[w.fx] || '');
   lines.push(`kamera: ${({ auto: 'całość', muzzle: 'wylot', target: 'cel', follow: 'za pociskiem', free: 'swobodna' })[S.camMode]} · tempo ${f2(S.timeScale)}${S.paused ? ' · PAUZA' : ''}${S.showcase ? ' · POKAZ' : ''}${S.autoFire ? '' : ' · ogień: LPM'}`);
   $('hud').innerHTML = lines.join('\n');
 }
@@ -595,6 +595,7 @@ function bindRange(id, outId, fmtFn, apply) {
 function bindControls() {
   const toggle = (id, fn) => { const el = $(id); el.addEventListener('change', () => fn(el.checked)); fn(el.checked); };
   toggle('t-bloom', (v) => { S.bloomOn = v; applyBloom(); });
+  toggle('t-dziala', (v) => { projectiles.dziala.wlaczone = v; projectiles.dziala.reset(); });
   toggle('t-dist', (v) => { U.distOn.value = v ? 1 : 0; });
   toggle('t-lights', (v) => { fxLights.enabled = v; U.armorFlash.value = v ? fxLights.gain : 0; });
   toggle('t-smokelight', (v) => { fx.U.smokeLight.value = v ? 1 : 0; });
@@ -655,7 +656,7 @@ async function start() {
   fx.setHullSdf(1, atlas.sdf.texture);
   fx.build();
   trails = new TrailSystem({ scene, noise });
-  projectiles = new ProjectileSystem({ scene, noise, trails });
+  projectiles = new ProjectileSystem({ scene, noise, trails, lights: fxLights });
   beams = new BeamSystem({ scene, noise });
   turrets = new TurretLayer({ scene, shared });
   const fighter = await loadImage(fighterUrl);
@@ -677,9 +678,12 @@ async function start() {
   scenePass.setup({ renderer });
   renderer.setRenderTarget(scenePass.renderTarget);
   target.yamatoArmor.mesh.count = 2;
+  projectiles.dziala.mesh.visible = true;
   try {
     await compileAsyncNaCelu(renderer, target.yamatoArmor.mesh, cam, scene);
+    await compileAsyncNaCelu(renderer, projectiles.dziala.mesh, cam, scene);
   } finally {
+    projectiles.dziala.mesh.visible = false;
     renderer.setRenderTarget(previousTarget);
     target.yamatoArmor.mesh.count = 0;
   }

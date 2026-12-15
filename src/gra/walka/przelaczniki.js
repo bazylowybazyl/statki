@@ -10,6 +10,19 @@ const etykietaMnoznika = (k) => `×${String(k).replace('.', ',')}`;
 /** Zasięg broni po mnożniku, zaokrąglony (do opisu opcji). */
 const zasiegPo = (id, k) => Math.round(bronOkretu(id).zasieg * k);
 
+export const PRZELACZNIK_EFEKTOW_DZIAL = Object.freeze({
+  id: 'efektyDzial',
+  nazwa: 'Efekty dział',
+  krotko: 'efekty dział',
+  opis: 'Tempest i Yamato. Porównaj błysk lufy, pocisk i trafienie w pancerz. Zmiana działa także podczas lotu pocisku.',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: '3d', etykieta: '3D' }),
+    Object.freeze({ wartosc: 'dawne', etykieta: 'dawne' })
+  ]),
+  domyslna: '3d',
+  tryb: 'naZywo'
+});
+
 export const PRZELACZNIK_ZASIEGU_DZIAL = Object.freeze({
   id: 'zasiegDzial',
   nazwa: 'Zasięg dział',

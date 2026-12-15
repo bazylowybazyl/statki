@@ -324,7 +324,11 @@ paths:
   chwilę obrazu, `z3`; strzał `_onShot` (lufa z rdzenia, skala = skala wieży, nośnik = prędkość wylotu na wysokości
   wylotu); trafienie `impact` z `ActiveCarrier`. JEDNA KAMERA (perspektywa): pule rysują się na z warstwy + z podanej
   (`PROJECTILE_LAYER_Z` 14, `FX_LAYER_Z` 15) — adapter podaje z ZDARZENIA minus warstwę, obraz leży na prawdziwej
-  wysokości. Rakiety rysuje `ObrazRakiet` (niżej), nie `WeaponFx` (narzędzia: `__gra.walka.rakietyStare(true)` — dawna smuga pocisku do A/B). Błysk i wybuch receptur leżą poziomo (receptury 2D).
+  wysokości. Rakiety rysuje `ObrazRakiet` (niżej), nie `WeaponFx` (narzędzia: `__gra.walka.rakietyStare(true)` — dawna smuga pocisku do A/B).
+  Tempest i Yamato dostają pełny kierunek lufy, normalną trafienia i prędkości XYZ z `ZD_STRZAL` i `ZD_TRAF`.
+  Partia `Dziala3D` (reguła `efekty-broni`) używa czasu obrazu `SimClock.sim + dtO`. Tarcze mają osobne trafienia
+  `ZD_TARCZA`. Tymczasowy przełącznik F2 „Efekty dział” (`efektyDzial`, na żywo, domyślnie 3D) czeka na ocenę
+  rozmiaru i czytelności salw. Wybór „dawne” przywraca receptury 2D.
   Zegar `SimClock.sim` przesuwa powłoka (`start.js`, raz na krok) — moduł nie woła `advance`. Przeliczenia fizyka → gra —
   `uklad.js`.
 - OBRAZ RAKIET (`src/gra/walka/smugiRakiet.js`, prośba użytkownika 2026-12-15: „Rakietom (klawisz 3) brakuje smug — w demie
@@ -353,6 +357,8 @@ paths:
 
 ## Jak sprawdzić
 
+- `node scripts/webgpu/gra-zrzuty.mjs --sceny dziala3D --out .tmp/dziala3D` — salwy obu grup w Bellatora powyżej
+  gracza, porównanie pocisków na tej samej klatce w pauzie, widok wzdłuż toru i uderzenie z dwóch kierunków.
 - `node --test tests/walkaRdzen.test.mjs` (geometria wież, gniazda, pocisk w ruchu względnym, dziedziczenie, cel wyżej /
   niżej, linia przez kadłub, wieża ginie z płytą, świat w biegu bit w bit, migawka do lustra, koszt kroku — próg z
   `HULLFALL_TESTY_WYDAJNOSC=1`); `tests/statkiSzkielet.test.mjs` (demo i worker), `tests/rdzenCzysty.test.mjs`.

@@ -12,6 +12,20 @@ paths:
 
 ## Efekty broni (WeaponFx, `src/3d/weapons/` — port WebGPU, zadanie 17)
 
+- **Tempest i Yamato w nowej grze oraz w demie** — `dziala3D.js` (`Dziala3D`). Jedna partia obejmuje oba rodzaje
+  pocisków, błyski luf i trafienia. Pudełko ogranicza rasteryzację elipsoidy emisji. Materiał TSL wyznacza najbliższy
+  środkowi punkt promienia widoku w układzie elipsoidy, także przy patrzeniu wzdłuż osi lotu. Test głębi włączony.
+  Rozmiar zależy od rodziny i rozmiaru broni. W locie długość ogranicza droga od wylotu w układzie strzelca, a próg
+  czytelności w px liczy shader z głębi. Ta ścieżka omija `PROJECTILE_LOOK.shutter`, `streak` i styl ORB / ION.
+  Wylot jedzie z prędkością lufy, trafienie z prędkością celu (XYZ). Iskry i kłęby rozchodzą się wokół normalnej płyty,
+  Yamato ma dodatkowo czoło fali. Kierunki są losowane raz na zdarzenie. Światła punktowe jadą z efektem także w pionie.
+  Bliskie trafienia salwy w ciągu 60 ms na tej samej stronie poszycia dzielą wyrzut i światło. Każde zostawia własny
+  błysk. Po wyczerpaniu budżetu wylotów lub trafień zostają same błyski. Limit iskier fizycznych to 4 i 16 na trafienie.
+  Współrzędne sceny są lokalizowane przed zapisem f32. Partia dostaje tylko zajęty zakres, bez własnego kernela.
+  W grze `WeaponFx.przygotujDziala3D` tworzy ją przy starcie, rozgrzewa ją `ObrazWalki`. Przełącznik tymczasowy F2
+  „Efekty dział” czeka na ocenę skali i czytelności nowych salw. W demie checkbox „efekty dział 3D” zachowuje dostęp
+  do wersji z helisą i kulą. Odginanie płyt działa przy obu ustawieniach. Testy `tests/dziala3D.test.mjs`.
+
 - CIWS (2026-12-15, prośba użytkownika: „ciws to taki minigun — trzeba to dopieścić”): `RECIPES.ciws` to wygląd działka
   wielolufowego — ciepłe smugi, błysk i żar wylotu, łuski, iskry — zamiast dawnego zielonego „szybkiego lasera” TYLKO W GRZE
   (po `ustawWygladCiws`; dema — dawna receptura bit w bit, test `obronaPunktowaObraz`); odmiany

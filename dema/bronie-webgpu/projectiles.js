@@ -15,6 +15,7 @@
 //   FLAK   — pocisk flak: krótki, rozżarzony łeb (widać, gdzie pęknie)
 
 import * as THREE from 'three/webgpu';
+import { Dziala3D, profilDziala } from '../../src/3d/weapons/dziala3D.js';
 import {
   Fn, float, int, uint, vec2, vec3, vec4, uniform, attributeArray, instanceIndex, positionGeometry,
   varyingProperty, texture, If, select, mix, clamp, smoothstep, exp, pow, sin, cos, max, min, abs, length, sqrt, atan
@@ -42,7 +43,8 @@ export const PROJECTILE_LOOK = {
 };
 
 export class ProjectileSystem {
-  constructor({ scene, noise, trails, renderOrder = 55 }) {
+  constructor({ scene, noise, trails, lights, renderOrder = 55 }) {
+    this.dziala = new Dziala3D(scene, noise, lights);
     this.trails = trails;
     this.noise = noise;
     this.list = [];
@@ -321,6 +323,8 @@ export class ProjectileSystem {
 
   /** frameDt — czas klatki obrazu [s] (migawka; w pauzie 0 — pocisk stoi, smuga bez migawki). */
   commit(zoom, frameDt = 1 / 60) {
+    const dziala = this.dziala.wlaczone ? this.dziala : null;
+    if (dziala) dziala.poczatek(0, 0);
     this.U.time.value = this.time;
     this.U.zoom.value = zoom;
     this.U.pixelCore.value = PROJECTILE_LOOK.pixelCore;
@@ -331,6 +335,11 @@ export class ProjectileSystem {
     let n = 0;
     for (const p of this.list) {
       if (n >= MAX) break;
+      const profil = dziala && profilDziala(p.weapon?.fx);
+      if (profil) {
+        dziala.pocisk(profil, p.weapon.def.size, p.x, -p.y, 14, p.vx, -p.vy, 0, p.age, p.seed);
+        continue;
+      }
       const spd = Math.hypot(p.vx, p.vy) || 1;
       const dx = p.vx / spd; const dy = p.vy / spd;
       const o = n * 12;
@@ -350,6 +359,7 @@ export class ProjectileSystem {
       D[o + 8] = p.color[0]; D[o + 9] = p.color[1]; D[o + 10] = p.color[2]; D[o + 11] = p.seed;
       n++;
     }
+    if (dziala) dziala.koniec(this.time);
     const attr = this.node.value;
     attr.clearUpdateRanges();
     attr.addUpdateRange(0, Math.max(1, n) * 12);
@@ -359,6 +369,7 @@ export class ProjectileSystem {
   }
 
   clear() {
+    this.dziala.reset();
     for (const p of this.list) { if (p.trail) this.trails.end(p.trail, p.x, p.y, this.time); this.pool.push(p); }
     this.list.length = 0;
   }
