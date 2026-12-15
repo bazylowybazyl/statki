@@ -43,6 +43,22 @@ w poświacie rzuca klin na zewnątrz, tarcza cała za kadłubem — promienie wo
   i pociski (`11-dysze-pociski`) — podgląd pustki pokazuje tylko kadłub, plazma dysz zasłoną nie jest; daleki mały okręt
   w poświacie (`9b`) — bez pasów. Każdy snop i klin z podglądu ma pokrycie w masce pustki (sprawdzone na kadrach
   1, 2, 6, 11, 12, 13).
+- TŁO ZA SŁOŃCEM: kontrola ×1 pokazała ciało (szara kula przy brzegu dużej tarczy) rzucające klin, choć leżało ZA
+  Słońcem — alfa nie zna głębi. Kwadrat w płaszczyźnie środka Słońca (`materialTlaZaSloncem`, `slonceNowe.js`: test
+  głębi bez zapisu, kolor (Zero, One), alfa (One, Zero) := znacznik pustki, pół boku = tarcza + 1,1 × zasięg poświaty)
+  ustawia „pusto” za Słońcem; to, co przed nim, odrzuca test głębi. Po tym czysty widok ×1: 0 pikseli różnych (przed:
+  9113).
+- Liczby (zrzuty 1600 × 900; koszt 5120 × 1440): czysty widok (`3-czysty`, okręt daleko pod Słońcem, środkowy pas kadru
+  bez kokpitu w DOM) — ×10 0 pikseli różnych wył. / mocne, ×1 0 (różnice całego kadru to tylko etykieta przycisku
+  przełączników i wartość TARCZA w kokpicie). Pipeline'y synchroniczne po przełączeniach: 0 (×1, ×10, 5120); błędy
+  konsoli 0. Seria przesuwu ×10 (zasłonięcie CAŁEGO źródła z poświatą): 0,60 → 0,58 → 0,49 → 0,38 → 0,39 → 0,23 → 0,13 →
+  0,08, różnica sąsiednich klatek mocne 1,86–2,49 wobec wył. 1,73–2,51 (bez skoków); obrót kamery: mocne 3,68–3,72
+  wobec wył. 3,66–3,71 — bez migotania. Koszt (Słońce w kadrze, wył. / mocne na zmianę, 10 rund × 5 próbek, maszyna
+  ZAJĘTA — drugi Chrome innej sesji, compute całości 1,5–2,9 ms wobec 0,24 w rundzie 3): `gpuComputeMs` +0,045 i +0,026 ms
+  (dwa przebiegi), czas klatki −0,18 / +0,10 ms (kwartyle zachodzą) — w szumie, poniżej celu 0,3 ms; poza kadrem bez
+  różnicy. Testy obszaru: smugi 12/12, słońce, niebo, Core3D, rozgrzewka, szew, GLSL — zielone. Pełny zestaw: 5906 / 11
+  czerwonych — 10 znanych z main (budynki miasta ×3, spis dem, hullCutPush, hullDamageMap, portBuildingSkinBake ×2,
+  reactorEditorCores, warpBezSkal, weaponFeelParity) + `capitalAiFlight` (przechodzi sam i na main — wrażliwy na obciążenie).
 - KAMERA ZABLOKOWANA: poza 40° od pionu patrzy 25–75° pod horyzont, a Słońce leży w płaszczyźnie gry w nieskończoności
   (0° pod horyzontem) — w tej pozie Słońca w kadrze nie ma nigdy (kadr `14-zablokowana`: rzut tarczy poza kadrem, smugi
   wygaszone `silaSmug` · krawędź, obraz bez artefaktów). Smugi są widokiem kamery wolnej (Alt).
