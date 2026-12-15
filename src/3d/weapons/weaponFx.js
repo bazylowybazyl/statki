@@ -25,7 +25,8 @@
 
 import { Core3D } from '../core3d.js';
 import { RenderWorld } from '../../render/renderWorld.js';
-import { GpuFx } from './gpuFx.js';
+import { GpuFx, FX_LAYER_Z } from './gpuFx.js';
+import { Dziala3D, profilDziala } from './dziala3D.js';
 import { ProjectileSystem, PSTYLE, PROJECTILE_LAYER_Z } from './projectiles.js';
 import { TrailSystem, TRAIL_LAYER_Z } from './trails.js';
 import { BeamSystem, BEAM, PULSE_SPEED } from './beams.js';
@@ -271,6 +272,7 @@ const _rayVisual = {
 
 export const WeaponFx = {
   gpu: null,
+  dziala3D: null,
   projectiles: null,
   trails: null,
   beams: null,
@@ -355,6 +357,11 @@ export const WeaponFx = {
     this._bindBus();
     this._ready = true;
     return true;
+  },
+
+  /** Tylko nowa gra. Adapter dodaje tę partię do rozgrzewki kamery perspektywy. */
+  przygotujDziala3D() {
+    return this.dziala3D ??= new Dziala3D(Core3D.scene, fxNoise.tile2D(), Core3D.fx.lights);
   },
 
   _warmSystems(c) {
@@ -571,6 +578,16 @@ export const WeaponFx = {
     const x = Number(detail.x); const y = Number(detail.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const w = weaponCtx(id);
+    const profil = this.dziala3D?.wlaczone && pre?.entity && profilDziala(w.fx);
+    if (profil) {
+      if (!this._inView(x, y, 200)) return;
+      const e = pre.entity, pelne = this._muzzleBudget > 0;
+      if (pelne) { this._muzzleBudget--; this.stats.muzzles++; }
+      else this.stats.cheapMuzzles++;
+      this.dziala3D.zdarzenie(profil, w.size, false, SimClock.sim, x, -y, e.z + FX_LAYER_Z,
+        detail.dirX, -detail.dirY, detail.dirZ ?? 0, e.vx, -e.vy, e.vz ?? 0, pelne);
+      return;
+    }
     // Promień śmierci: wylot (zawsze bogaty, bez LOD wieżyczki) i wiązka idą z rekordu RAY_FIRE (deathRayFire) — szyna
     // niesie tylko dźwięk, odrzut wieży i wstrząs strzału (strona gry).
     if (entry.fx === 'deathRay') return;
@@ -1000,6 +1017,15 @@ export const WeaponFx = {
     const st = ref.__fx;
     if (st && st.bullet === ref && !hit?.through) { st.endX = x; st.endY = y; st.endZ = (Number(b.z) || 0) + this._shotLift(st, st.bullet); st.endSet = true; }
     let family = projectileFamilyFor(b);
+    const profil = this.dziala3D?.wlaczone && hit && profilDziala(family);
+    if (profil) {
+      if (!this._inView(x, y, 400)) return false;
+      const pelne = this._impactBudget > 0;
+      if (pelne) this._impactBudget--; else this.stats.cheapImpacts++;
+      this.dziala3D.zdarzenie(profil, b.weaponSize, true, SimClock.sim, x, -y, b.z + PROJECTILE_LAYER_Z,
+        hit.nx, -hit.ny, hit.nz ?? 0, b.ivx, -b.ivy, b.ivz ?? 0, pelne);
+      return true;
+    }
     const hx = hit ? hit.nx : 0; const hy = hit ? hit.ny : 0;
     const relVx = hit ? hit.relVx : (Number(b.vx) || 0) - (Number(b.ivx) || 0);
     const relVy = hit ? hit.relVy : (Number(b.vy) || 0) - (Number(b.ivy) || 0);
@@ -1764,7 +1790,7 @@ export const WeaponFx = {
    * Co klatkę renderu (updateHexShips3D, po Turret2D.sync): stan pocisków (styl, smuga,
    * lot, światło), bufor rysunku pocisków, wstrząs strzałów, bank Fx3D.
    */
-  sync(bullets) {
+  sync(bullets, czasObrazu = SimClock.sim) {
     // zegar klatki efektów (znacznik rAF strony — Core3D.frameNowMs), nie chwila rysowania: krok banku Fx3D i migawka
     // pocisków równe co vsync
     const nowMs = Core3D.frameNowMs();
@@ -1789,6 +1815,8 @@ export const WeaponFx = {
     const o = Core3D.fx.origin;
     const ox = o.x; const oy = o.y;
     this._prjOriginX = ox; this._prjOriginY = oy;
+    const dziala = this.dziala3D?.wlaczone ? this.dziala3D : null;
+    if (dziala) dziala.poczatek(ox, oy);
     const lights = Core3D.fx.lights;
     let live = 0, drawn = 0;
     for (let i = 0; i < list.length; i++) {
@@ -1843,12 +1871,19 @@ export const WeaponFx = {
           ActiveCarrier.set(_carrier);
           try { st.recipe.fly(this.ctx, st, st.lastX, st.lastY, x, y); } finally { ActiveCarrier.clear(); }
         }
-        const L = st.conf.light;
-        if (L) lights.point(x, y, L[0], L[1], L[2], L[3], L[4], 30);
-        this._addProjectile(st.conf, x, y, st.rvx, st.rvy, Number(b.age) || 0, st.wScale, st.seed, ox, oy, st);
+        const profil = dziala && profilDziala(st.family);
+        if (profil) {
+          dziala.pocisk(profil, b.weaponSize, x, -y, z + PROJECTILE_LAYER_Z, st.rvx, -st.rvy, st.rvz,
+            b.age + Math.min(0, czasObrazu - SimClock.sim), st.seed);
+        } else {
+          const L = st.conf.light;
+          if (L) lights.point(x, y, L[0], L[1], L[2], L[3], L[4], 30);
+          this._addProjectile(st.conf, x, y, st.rvx, st.rvy, Number(b.age) || 0, st.wScale, st.seed, ox, oy, st);
+        }
       }
       st.lastX = x; st.lastY = y; st.lastZ = z;
     }
+    if (dziala) dziala.koniec(czasObrazu);
     this.stats.bullets = live;
     this.stats.bulletsDrawn = drawn;   // w kadrze efektów (`_inView`) — narzędzia: zasięgi pod 3D
     // pociski, których już nie ma w tablicy: smuga domknięta w punkcie trafienia albo ostatniej pozie
@@ -2051,6 +2086,7 @@ export const WeaponFx = {
     for (const r of this._rays) this._releaseRay(r);
     for (const h of this._rayHolds) { h.active = false; h.owner = null; }
     this.gpu.reset();
+    this.dziala3D?.reset();
     this.trails.reset();
     this.projectiles.begin();
     this.projectiles.commit(1);

@@ -20,7 +20,8 @@ paths:
   „straty nie uzupełniają się od ręki”): zapas na wyrzutnię (`Mysliwce.zapas`), wylądowana maszyna wraca do zapasu,
   zniszczona i zostawiona w skoku — strata; ODBUDOWA: jedna maszyna na wyrzutnię co `MYSLIWCE.odbudowaS` = 15 s, gdy
   wyrzutni brakuje (pojemność − zapas − w locie − w kolejce); puste hangary — Z: „HANGARY PUSTE — ODBUDOWA TRWA”
-  (`WYNIK_Z.PUSTE_HANGARY`); zmiana składu i F9 — hangary pełne. J — klawisz deweloperski: wroga eskadra
+  (`WYNIK_Z.PUSTE_HANGARY`); F9 — hangary pełne; ZMIANA SKŁADU — zapas = pojemność − w locie − w kolejce (maszyny
+  poza hangarem zostają swoje, nic się nie dubluje). J — klawisz deweloperski: wroga eskadra
   6 km przed dziobem. Przełączniki F2 (na żywo): „Myśliwce” wł. / wył., „Skład hangarów Atlasa” (6 × myśliwce /
   4 × myśliwce + 2 × bombowce — domyślnie), „Wróg wypuszcza myśliwce” (okręt piratów z AI — F3 — wypuszcza partię
   maszyn z burt, gdy wróg jest w 12 km; skład dawnego `CARRIER_WING_MIX.pirate`: przechwytujące, kanonierka, bombowiec,
@@ -83,9 +84,12 @@ paths:
   punkt celu w okręcie — ŚRODEK GRUBOŚCI KADŁUBA z mapy wysokości pod celowanym punktem (wysokość z pasu całego obrysu
   wisiała nad niskim pokładem i rakieta wybuchała w próżni); dawny profil zejścia torpedy `torpedoDescentVz` — nie przeniesiony
   (prawdziwa bryła zamiast pasa).
-- STYKI: SKOK / HIPERCRUISE GRACZA (decyzja prowadzącego 2026-12-15, `_stanSkoku`: 1 — ładowanie skoku albo rozruch
-  hipercruise'u, 2 — duch napędu): na początku ładowania rozkaz POWRÓT (raz; napęd na maszyny nie czeka), w skoku maszyny,
-  które nie wylądowały, ZNIKAJĄ (zdarzenie `ZD_TYP.ZNIKNIECIE`; obraz — błysk GLINT i mała fala, ~0,45 s; to strata hangaru),
+- STYKI: SKOK / HIPERCRUISE GRACZA (decyzja prowadzącej 2026-12-15, zmieniona w przeglądzie rund 2–3; `_stanSkoku`:
+  1 — rozkaz TRAVEL TO ze skokiem albo hipercruise'em (`naped.podroz`, już w obrocie przed nim), ładowanie skoku, rozruch
+  hipercruise'u; 2 — duch napędu): POWRÓT od rozkazu podróży (raz; napęd na maszyny nie czeka — ładowanie skoku trwa tylko
+  0,8 s, `driveModes.js` `chargeTime`; obrót TRAVEL TO daje maszynom czas), w skoku maszyny, które nie wylądowały, ZNIKAJĄ
+  (zdarzenie `ZD_TYP.ZNIKNIECIE`; obraz — błysk GLINT i mała fala, ~0,45 s) i WRACAJĄ DO HANGARU BEZ STRATY (test na prawdziwym
+  automacie napędu: ten sam krok skoku z maszynami i bez),
   kolejka startów gracza wraca do zapasu; Z w ładowaniu i w skoku — „W SKOKU NIE STARTUJĄ”; zniszczony nosiciel gracza — maszyny zostają w szyku przy wraku (widok neutralny), Z nie wydaje
   POWROTU; zniszczony nosiciel wroga — jego maszyny walczą dalej bez nosiciela (przezbrojenie w kręgu — dawne `rearmTimeAlone`);
   reset sceny (F9) = świeża scena: maszyny, kolejka, losowanie (`prng` tym samym ziarnem), numery maszyn, kolejność wolnych
@@ -121,7 +125,10 @@ paths:
 - KOSZT (Node, 54 maszyny w eskorcie / kotle): część maszyn kroku ~0,15–0,45 ms (mózg ~0,1–0,3 ms, pilot ~0,05–0,13 ms);
   ostrzał 54 maszyn w kadłub: walka do ~2–3,5 ms w krokach z wieloma trafieniami w płyty (prawo trafienia `strzal` +
   belki — koszt na trafienie, nie maszyn). Alokacje: pilot, siatka, separacja, trafienia — 0 (pilot zależnie od JIT 0 albo
-  ~48 B na maszynę); mózg ~600 B na takt (dawny mózg pakuje liczby — dług wspólny ze starą grą). Pomiar strony: scena
+  ~48 B na maszynę); DŁUG: mózg ~600 B na takt (dawny mózg pakuje liczby — `Math.hypot`, wyniki niewklejonych funkcji;
+  wspólny ze starą grą) — 20 Hz × 54 maszyny ≈ 650 KB/s śmieci w workerze; zdejmuje go przepisanie gorących funkcji mózgu na
+  bufory (zmiana starej gry — testy `fighter*` bit w bit). Pakiet migawki maszyn powstaje co krok (paczka niesie kilka kroków),
+  bufory idą `transfer` (`buforyMysliwcow`), nie kopią. Pomiar strony: scena
   `mysliwcePomiar` (`docs/nowa-gra/MYSLIWCE-2026-12-15.md`): 1600 × 900 — krok fizyki 0,16 → 0,58 ms (0 → 12 eskadr), GPU
   0,8 → 3,5 ms; 5120 × 1440 (headless) — krok < 1 ms przy 98 maszynach, GPU rośnie z efektami broni w kotle.
 - MAŁE CELE (obrona punktowa — `walka/maleCele.js`, reguła `obrona-punktowa-gra`): każda maszyna w locie jest w rejestrze
@@ -136,6 +143,22 @@ paths:
   × Bellatora, 20 s): 12 maszyn i 8 rakiet maszyn zestrzelonych, 0 trafień PD w maszyny własnej strony (`licz.pdWlasne`),
   krok fizyki 0,83 → 0,88 ms, walka 0,46 → 0,52 ms. Dawne wejścia kontraktu zostają: `stanMalegoCelu(slot, out)`,
   `przyjmijObrazenia(slot, n)`, `punktMaszyny(slot, gen, out)`.
+- WROGIE NOSICIELE MAJĄ HANGAR jak gracz (decyzja prowadzącej 2026-12-15): `ok.__hangar.zapas` (zatoki × maszyny na zatokę
+  = 8), start bierze z zapasu, wylądowana wraca, strata — odbudowa po jednej maszynie na zatokę co `odbudowaS` (15 s;
+  `licz.odbudowaneWroga`).
+- BOMBY MASZYN maszyn nie trafiają (`walka.js`: pocisk z `az` ≠ 0 pomija `trafOdcinek` — spada na okręt). Maszyna z hp ≤ 0
+  (zestrzelona w tym kroku walki) nie łapie dalszych pocisków (`trafOdcinek`, `przyjmijObrazenia`). Obrażenia działek
+  maszyn w okręty: 20% tylko kategoria `ciws` (Szerszeń, Taran, działko obronne); laser przechwytującego (`beam`) i działko
+  kanonierki (`autocannon`) — pełne (jak w starej grze; balans oceni użytkownik).
+- LASER MASZYN rysuje wspólna ścieżka wiązek modułu walki (`efekty.js`, sesja obrony punktowej: impuls `pdLaser` z końca
+  wiązki zdarzenia strzału, trafienie receptury wiązki) — rdzeń daje `ZD_STRZAL` z końcem i `ZD_TRAF` rodzaju WIAZKA.
+- REJESTR MAŁYCH CELÓW: pula maszyn 512 + rakiety 512 = 1024 = `MALE_CELE.maks` — dziś się nie przepełni; dołożenie bomb
+  (albo większej puli) do rejestru wymaga podniesienia limitu. `licz.pdWlasne` — trafienie PD od okrętu niewrogiego, który
+  NIE jest celem maszyny (ma być 0); okręt wskazany (neutralny / sojuszniczy) atakowany przez maszyny gracza broni się —
+  `licz.pdObrona`.
+- NALOT (sondy przeglądu prowadzącej, Node; balans — decyzja użytkownika): 54 myśliwce gracza na Bellatora (6 CIWS) — po
+  40 s strata 13 maszyn (24%), Bellator −1316 płyt i dalej działa; 9 wrogich myśliwców na Atlasa (19 CIWS) — 6 zabitych
+  w 5 s, wszystkie w 15 s, Atlas bez strat płyt; 6 wrogich bombowców — wszystkie w 5 s, ani jednej bomby.
 - ZNANE BRAKI: PRZEŚWIT przy okręcie ROZBITYM na części — widok i mapa wysokości idą z ramy M ciała głównego: część odcięta,
   która odpływa, nie jest dla mózgu przeszkodą (maszyna może przez nią przelecieć), a miejsce po niej dalej jest „bryłą”.
   Pas bez przechyłu (`__hullBand` z obrysu) wystarcza do wyboru wysokości przelotu, bo sam test „nad kadłubem” liczy się

@@ -33,7 +33,7 @@ test('Core3D.frameNowMs: zegar z zewnątrz (worker), inaczej znacznik rAF strony
 
 test('moduły efektów biorą czas klatki z Core3D.frameNowMs (WeaponFx.sync, kadłuby, odłamki)', () => {
   const src = (p) => readFileSync(new URL(`../src/3d/${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const sync = src('weapons/weaponFx.js').match(/\n  sync\(bullets\) \{[\s\S]*?\n  \},?\n/);
+  const sync = src('weapons/weaponFx.js').match(/\n  sync\(bullets(?:,[^)\n]*)?\) \{[\s\S]*?\n  \},?\n/);
   assert.ok(sync, 'WeaponFx.sync');
   assert.match(sync[0], /Core3D\.frameNowMs\(\)/);
   assert.doesNotMatch(sync[0], /performance\.now\(\)/);

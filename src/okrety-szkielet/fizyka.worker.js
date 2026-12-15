@@ -10,6 +10,7 @@ import { ScenaSzkieletu, daneModelu } from './scena.js';
 import { parsujGlb } from './obraz/glb.js';
 import { zbierzKrok, zbierzPaczke } from './migawka.js';
 import { buforyWalki } from './walka/migawkaWalki.js';
+import { buforyMysliwcow } from './mysliwce/mysliwce.js';
 // AGENT (krok 2 — napęd): automat napędu gracza żyje tylko w workerze (stan na stronę — pole `naped` pakietu kroku)
 import { utworzNapedSceny } from './naped/wpiecie.js';
 
@@ -40,6 +41,8 @@ const ROZKAZY = {
   autoGrup: (id, maska) => sc.walka.autoGrup(id, maska),
   // obrona punktowa (`walka/obronaPunktowa.js`, przełącznik w grze): wszyscy / gracz / wrogowie / wył.; przeżywa reset
   obronaPunktowa: (tryb) => sc.walka.ustawObrone(tryb),
+  // obrona punktowa okrętu jawnie (narzędzia: bierna kukła bez AI ma PD wyłączoną — `obronaAktywna`)
+  obronaOkretu: (id, wl) => sc.walka.obronaOkretu(id, wl),
   celeWskazane: (id, ids) => sc.walka.celeWskazane(id, ids),
   salwaRakiet: (id) => sc.walka.salwaRakiet(id),
   // bomby (`walka/bomby.js`): zrzut bomby 'atom' | 'plazma' w cel — wynik migawką (`bomby.wynik`)
@@ -91,7 +94,7 @@ self.onmessage = (ev) => {
       const kroki = [];
       for (let i = 0; i < m.n; i++) { const dt = sc.krok(); kroki.push(zbierzKrok(sc, dt)); }
       const { paczka, transfer } = zbierzPaczke(sc, znane, false);
-      for (const k of kroki) buforyWalki(k.walka, transfer);     // tablice walki bez kopii
+      for (const k of kroki) { buforyWalki(k.walka, transfer); buforyMysliwcow(k.mysliwce, transfer); }     // tablice walki i maszyn bez kopii
       self.postMessage({ typ: 'stan', id: m.id, wymus: !!m.wymus, kroki, paczka }, transfer);
     } else if (m.typ === 'rozkaz') {
       const f = ROZKAZY[m.nazwa];
@@ -102,7 +105,7 @@ self.onmessage = (ev) => {
       // stan po rozkazie (ramy i ciała — taran przestawia okręt; reszta zbiorczo, po resecie w całości)
       const krok = zbierzKrok(sc, 0);
       const { paczka, transfer } = zbierzPaczke(sc, znane, m.nazwa === 'reset');
-      buforyWalki(krok.walka, transfer);
+      buforyWalki(krok.walka, transfer); buforyMysliwcow(krok.mysliwce, transfer);
       self.postMessage({ typ: 'wynik', id: m.id, nazwa: m.nazwa, args: m.args, wynik, krok, paczka }, transfer);
     }
   } catch (e) { self.postMessage({ typ: 'blad', id: m.id, blad: String(e?.stack || e) }); }

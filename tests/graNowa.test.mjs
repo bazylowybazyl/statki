@@ -131,6 +131,8 @@ test('akcje: unikalne id, bez kolizji klawiszy, R góra / F dół, Alt — wolna
   assert.deepEqual([...UKLAD_KLAWISZY_GRY['lot.dol']], ['KeyF']);
   assert.equal(akcjaZbocza('AltLeft'), null, 'Alt to stuknięcie, nie zbocze wciśnięcia');
   assert.equal(akcjaZbocza('KeyW'), null);
+  assert.equal(akcjaZbocza('Digit7'), 'bomba.supernova');
+  assert.equal(akcjaZbocza('Numpad7'), 'bomba.supernova');
   // klawisze deweloperskie: F4 taran, F6 / F7 / F10 — walka, F8 kukły, F9 od nowa; F5 zostaje przeglądarce (przeładowanie);
   // litery T / X i Tab — interfejs
   assert.equal(akcjaZbocza('F4'), 'scena.taran');

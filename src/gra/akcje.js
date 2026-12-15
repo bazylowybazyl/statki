@@ -22,6 +22,7 @@ import { AKCJE_TARCZ } from './tarcze/akcje.js';
 import { AKCJE_WNETRZNOSCI } from './wnetrznosci/akcje.js';
 import { AKCJE_BOMB } from './bomby/akcje.js';
 import { AKCJE_MYSLIWCOW } from './mysliwce/akcje.js';
+import { AKCJE_PERF } from './perf/akcje.js';
 
 /**
  * rodzaj: 'hold' — trzymanie (czyta krok), 'edge' — zbocze (raz na wciśnięcie, `akcjaZbocza`), 'tap' — STUKNIĘCIE: akcja
@@ -48,11 +49,12 @@ const AKCJE_BAZOWE = [
   { id: 'kukly.tryb', nazwa: 'Kukły: działające / wraki', rodzaj: 'edge', klawisze: ['F8'] },
   { id: 'scena.taran', nazwa: 'Taran pokazowy w pierwszą kukłę', rodzaj: 'edge', klawisze: ['F4'] },
   { id: 'scena.reset', nazwa: 'Okręty od nowa', rodzaj: 'edge', klawisze: ['F9'] },
-  { id: 'gra.pauza', nazwa: 'Pauza', rodzaj: 'edge', klawisze: ['KeyP'] },
+  // pauza: Pause i ` / ~ (P to od 2026-12-15 nakładka wydajności — `perf/akcje.js`; F10 zajęty przez „usuń dodany”)
+  { id: 'gra.pauza', nazwa: 'Pauza', rodzaj: 'edge', klawisze: ['Pause', 'Backquote'] },
   { id: 'hud.ukryj', nazwa: 'HUD wł. / wył.', rodzaj: 'edge', klawisze: ['KeyH'] }
 ];
 /** Wszystkie akcje gry: powłoka + moduły kroków planu (`src/gra/moduly.js`); kolizje klawiszy pilnuje test `graNowa`. */
-export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU, ...AKCJE_PYLU, ...AKCJE_SLONCA, ...AKCJE_SWIATLA, ...AKCJE_AI, ...AKCJE_TARCZ, ...AKCJE_KADRU, ...AKCJE_WNETRZNOSCI, ...AKCJE_BOMB, ...AKCJE_MYSLIWCOW, ...AKCJE_PRZELACZNIKOW]);
+export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU, ...AKCJE_PYLU, ...AKCJE_SLONCA, ...AKCJE_SWIATLA, ...AKCJE_AI, ...AKCJE_TARCZ, ...AKCJE_KADRU, ...AKCJE_WNETRZNOSCI, ...AKCJE_BOMB, ...AKCJE_MYSLIWCOW, ...AKCJE_PERF, ...AKCJE_PRZELACZNIKOW]);
 
 export const AKCJA_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map((a) => [a.id, a])));
 /** Układ klawiatury dla `createInput` (id → kody). */
@@ -109,5 +111,5 @@ export function wejscieLotuZAkcji(input, w) {
 
 /** Jedna linia ściągi klawiszy do HUD. */
 export function sciagaKlawiszy() {
-  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał (grupy w RĘCE) · 1/2 działa/bateria AUTO↔RĘKA · 3 salwa rakiet · Ctrl lub C + LPM wskaż / zdejmij cel · Z myśliwce (start / eskorta / atak / powrót) · X skan · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · F2 przełączniki · F3 wróg z AI · F1 AI wł./wył. · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · P pauza · H HUD';
+  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał (grupy w RĘCE) · 1/2 działa/bateria AUTO↔RĘKA · 3 salwa rakiet · 5 atom · 6 plazma · 7 Supernova · Ctrl lub C + LPM wskaż / zdejmij cel · Z myśliwce (start / eskorta / atak / powrót) · X skan · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · F2 przełączniki · F3 wróg z AI · F1 AI wł./wył. · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · Pause lub ` pauza · P wydajność · H HUD';
 }

@@ -51,7 +51,7 @@ const ZASIEG_NAMIARU = 10000, ZAPAS_NAMIARU = 1.15, ZAPAS_BRONI = 1.1;
  * (narzędzia) i F-klawisze nigdy nie są blokowane.
  */
 const SKROTY_TRYBU = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyP', 'KeyH', 'KeyX', 'KeyT', 'KeyN', 'KeyB', 'KeyO',
-  'Digit1', 'Digit2', 'Digit3', 'Digit5', 'Digit6', 'Digit9', 'Space', 'Enter', 'Equal', 'Minus', 'Digit0']);
+  'Digit1', 'Digit2', 'Digit3', 'Digit5', 'Digit6', 'Digit7', 'Digit9', 'Space', 'Enter', 'Equal', 'Minus', 'Digit0']);
 const NARZEDZIA_PRZEGLADARKI = new Set(['KeyI', 'KeyJ', 'KeyC']);
 const KOMUNIKAT_MS = 1800;
 
@@ -259,6 +259,7 @@ export const modulWalki = {
     ctx.F.naZmianeOkretow.push((co) => {
       if (co === 'reset') {
         poResecie(S, ctx.F, gracz(ctx)?.id);
+        S.obraz?.dziala?.reset();
         S.obraz?.trafWg.clear(); S.obraz?.rakietyWg.clear();   // liczniki trafień narzędzi — id okrętów liczą się od nowa
         if (S.obraz) { S.obraz.trafWlasne = 0; S.obraz.wlasneSzcz.length = 0; S.obraz.rakiety.poResecie(); }
         S.nastawy = ctx.F.nastawyWalki(S.nastawy);   // nastawy przełączników do rdzenia po każdym resecie
@@ -402,7 +403,7 @@ export const modulWalki = {
       progWskazania: () => progWskazania(ctx),
       /** Narzędzia (A/B kosztu obrazu rakiet): true — rakiety jak dawniej (smuga pocisku `WeaponFx`), false — smugi z dema. */
       /** Narzędzia: widoczność siatek obrazu rakiet (bit 0 smugi, 1 kłęby, 2 poświaty, 3 kadłubki). */
-      rakietySiatki(maska = 15) { const s = S.obraz?.rakiety.efekty.siatki || []; s.forEach((m, k) => { m.visible = !!((maska >> k) & 1); }); return s.map((m) => m.name); },
+      rakietySiatki(maska = 15) { const s = S.obraz?.rakiety.efekty.siatki || []; s.forEach((m, k) => { m.visible = !!((maska >> Math.min(k, 3)) & 1); }); return s.map((m) => m.name); },
       rakietyDiag() { const e = S.obraz?.rakiety.efekty; if (!e) return null; const m = e.siatki[2].material, g = e.siatki[2].geometry; const a = g.getAttribute('iPwA'), d = a.data.array; return { blending: m.blending, src: m.blendSrc, dst: m.blendDst, transparent: m.transparent, n: g.instanceCount, prob: Array.from(d.slice(0, 24)).map((v) => +v.toFixed(2)) }; },
       rakietyStare(wl) { if (S.obraz) { S.obraz.rakietyStare = !!wl; if (wl) S.obraz.rakiety.poResecie(); } return !!wl; },
       /** Okręt pod pikselem CSS (jak LPM w trybie namierzania) → id albo null. */
@@ -448,6 +449,8 @@ export const modulWalki = {
         return ctx.fiz.walka?.pdTryb;
       },
       /** Narzędzia: salwa rakiet okrętu `id` (także NPC) w okręt `celId` — cel wskazany okrętu i salwa (gotowe wyrzutnie). */
+      /** Narzędzia: obrona punktowa okrętu `id` jawnie (bierna kukła bez AI ma ją wyłączoną — sceny pomiaru PD włączają). */
+      obronaOkretu(id, wl = true) { return ctx.F.obronaOkretu(id, wl); },
       salwaOkretu(id, celId) { ctx.F.celeWskazane(id, [celId]); ctx.F.salwaRakiet(id); return true; },
       /** Narzędzia: czopy wież obrony punktowej okrętu `id` (domyślnie gracza) w układzie fizyki (lustro). */
       wiezePd(id) {

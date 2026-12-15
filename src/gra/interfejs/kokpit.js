@@ -36,6 +36,7 @@ const CSS_GRY = `
   }
   .feed-zone, .feed-line, .vital-readout, .drive-readout, .drive-value b, .drive-value b.cue, .drive-value b.danger, .gear-readout,
   .slot, .slot-key, .slot-auto, .key-hints, .radar-top, .gra-linia { text-shadow: var(--obrys); }
+  .czas-supernovy { color: #e3c2ff; font-variant-numeric: tabular-nums; }
   .slot.on .slot-icon { text-shadow: var(--obrys), 0 0 10px rgba(34, 211, 106, .7); }
   .slot.w-reku .slot-icon, .slot.w-reku .slot-name { text-shadow: var(--obrys); }
   /* przygaszenie spokoju (broń bez wrogów, odczyty kadłuba w spoczynku) słabsze niż w starej grze: przezroczystość gasi
@@ -106,7 +107,8 @@ export class KokpitGry extends CockpitUI {
       el.title = 'Jeszcze nie w nowej grze';
     }
     const hints = sh.querySelector('.key-hints');
-    if (hints) hints.innerHTML = '<span><kbd>1</kbd><kbd>2</kbd>Auto / ręka</span><span><kbd>3</kbd>Salwa</span><span><kbd>C</kbd>+LPM Cele</span><span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span>';
+    if (hints) hints.innerHTML = '<span><kbd>1</kbd><kbd>2</kbd>Auto / ręka</span><span><kbd>3</kbd>Salwa</span><span><kbd>5</kbd><kbd>6</kbd>Bomby</span><span><kbd>7</kbd>Supernova<b class="czas-supernovy"></b></span><span><kbd>C</kbd>+LPM Cele</span><span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span><span><kbd>P</kbd>Wydajność</span><span><kbd>Pause</kbd>Pauza</span>';
+    this.supernova = hints?.querySelector('.czas-supernovy');
     // linia nad kopułą: kurs, kamera, części, napęd
     const linia = document.createElement('div');
     linia.className = 'gra-linia';
@@ -122,8 +124,13 @@ export class KokpitGry extends CockpitUI {
   }
 
   /** Dane z `daneKokpitu` (wołane rzadziej niż klatka). */
-  aktualizujGre(d) {
+  aktualizujGre(d, czasSupernovy = 0) {
     this.update(d.ship, d.sys, d.env);
+    const sekundy = Math.ceil(czasSupernovy);
+    if (sekundy !== this._sekundySupernovy) {
+      this._sekundySupernovy = sekundy;
+      pisz(this.supernova, sekundy > 0 ? ` · ${sekundy} s` : '');
+    }
     const l = this.liniaGry, o = d.linia;
     if (!l) return;
     pisz(l.kurs, o.kurs);

@@ -49,6 +49,7 @@ export function utworzTrawe({ U, niebo, uvMapy, wypalenie, nA, nP }) {
   t.anisotropy = 4;
   t.needsUpdate = true;
   const czas = niebo?.pogoda?.czas ?? float(0);
+  const oko = uniform(new THREE.Vector3());
   const pole = (xy, wierzcholek) => {
     const probka = p => wierzcholek ? texture(t, p, float(0)) : texture(t, p);
     const duze = probka(xy.div(187));
@@ -67,11 +68,23 @@ export function utworzTrawe({ U, niebo, uvMapy, wypalenie, nA, nP }) {
   // przez darń, jaśniejsze pasma biegną zgodnie z kierunkiem wiatru chmur.
   function darn(xy, albedo, udzial, miejska) {
     const { sucha, sila, gestosc, detal } = pole(xy, false);
-    const odcien = mix(vec3(0.48, 0.69, 0.51), vec3(0.96, 0.84, 0.57), sucha);
-    const wzor = detal.mul(1.21).add(0.18).mul(gestosc.mul(0.29).add(0.84)).mul(sila.mul(0.2).add(0.9));
-    const cien = smoothstep(12, 132, length(cameraPosition.sub(vec3(xy, 0)))).mul(0.48).add(0.52);
+    // Duże płaty i smugi podszycia pozostają w mipach po uśrednieniu źdźbeł.
+    const polana = texture(t, xy.div(794)).r;
+    const pas = texture(t, vec2(xy.x.add(xy.y.mul(0.36)), xy.y.sub(xy.x.mul(0.36))).div(vec2(226, 95))).r;
+    const d = length(oko.sub(vec3(xy, 0)));
+    const dal = smoothstep(18, 176, d);
+    const siano = smoothstep(0.32, 0.71, polana.mul(0.58).add(pas.mul(0.42)));
+    const odcien = mix(vec3(0.42, 0.69, 0.44), vec3(1.04, 0.87, 0.53), mix(sucha, siano, dal.mul(0.62)));
+    const wzor = detal.mul(1.21).add(0.18).mul(gestosc.mul(0.36).add(0.8)).mul(sila.mul(0.29).add(0.85))
+      .mul(mix(float(1), pas.mul(0.72).add(0.64), dal));
+    const cien = smoothstep(12, 148, d).mul(0.41).add(0.52);
     const kolor = mix(albedo, albedo.mul(odcien).mul(wzor).mul(cien), udzial);
-    return { kolor, trawnik: mix(float(1), wzor, miejska.mul(0.72)) };
+    // Grupy koron i ich cień od strony odsłonecznej mają własne mipmapy.
+    // Zostają też pod lasem 3D podczas przerzedzania modeli.
+    const grupa = texture(t, xy.div(273)).r;
+    const cienGrupy = texture(t, xy.add(U.uSlonce.mul(6)).div(273)).r;
+    const podszyt = grupa.sub(cienGrupy).mul(1.42).add(polana.sub(0.5).mul(0.44)).add(0.87).clamp(0.47, 1.24);
+    return { kolor, podszyt, trawnik: mix(float(1), wzor, miejska.mul(0.72)) };
   }
 
   const maska = new THREE.DataTexture(new Uint8Array(N_MASKI * N_MASKI), N_MASKI, N_MASKI, THREE.RedFormat);
@@ -97,17 +110,18 @@ export function utworzTrawe({ U, niebo, uvMapy, wypalenie, nA, nP }) {
     const koszona = smoothstep(0.53, 0.95, podloze).oneMinus().toVar();
     const brzeg = alb.a.mul(255 / JEDNOSTKI_BRZEGU).sub(0.5).mul(U.uRama.w);
     const laka = smoothstep(0.04, 0.78, pk).mul(smoothstep(-6.3, -2.7, brzeg).oneMinus()).mul(wypalenie(xy).oneMinus());
-    const zasieg = bok.mul(ZASIEG);
-    const d = length(cameraPosition.sub(vec3(xy, 0)));
-    const zanik = smoothstep(zasieg.mul(0.49), zasieg, d).oneMinus();
+    const dal = smoothstep(5, 11, bok);
+    const zasieg = bok.mul(mix(float(ZASIEG), float(ZASIEG_DAL), dal));
+    const d = length(oko.sub(vec3(xy, 0))).div(zasieg);
+    const zanik = smoothstep(0.62, 1, d).oneMinus().mul(mix(float(1), smoothstep(OD, 0.38, d), dal));
     const sk = mix(laka, float(0.29), koszona).mul(smoothstep(0.32, 0.49, podloze)).mul(zanik).toVar();
     const { sucha, sila, gestosc } = pole(xy, true);
     const szelest = sin(dot(xy, vec2(3.7, 1.6)).sub(czas.mul(4.2)).add(lisc.z.mul(2.4)));
     const wiatr = vec2(0.93, 0.36).mul(sila.mul(0.49).add(0.04).add(szelest.mul(0.105)));
     const kier = obroc(luk).div(bok).toVar();
     const pochylenie = kier.add(wiatr).toVar();
-    const wys = sk.mul(lisc.y).mul(gestosc.mul(0.87).add(0.59)).toVar();
-    const rozwarcie = vec2(kier.y.negate(), kier.x).mul(lisc.x).mul(max(1, bok.mul(0.66)));
+    const wys = sk.mul(lisc.y).mul(gestosc.mul(0.87).add(0.59)).mul(dal.mul(0.48).add(1)).toVar();
+    const rozwarcie = vec2(kier.y.negate(), kier.x).mul(lisc.x).mul(max(1, bok.mul(dal.mul(0.47).add(0.66))));
     const p = xy.add(pochylenie.mul(h2).mul(wys)).add(rozwarcie.mul(sk));
     const z = h.mul(wys).mul(sila.mul(-0.15).add(1)).add(koszona.mul(0.17)).sub(0.014);
 
@@ -120,8 +134,14 @@ export function utworzTrawe({ U, niebo, uvMapy, wypalenie, nA, nP }) {
     const barwa = mix(baza, alb.rgb, koszona.oneMinus().mul(0.24));
     const koniec = mix(barwa, vec3(0.38, 0.272, 0.11), lisc.w);
     const jas = h.mul(1.35).add(0.34).add(blask).mul(lisc.z).mul(sila.mul(0.21).add(0.91));
-    kolor.assign(koniec.mul(jas).mul(mix(vec3(0.64, 0.78, 0.78), vec3(1.32, 1.13, 0.86), h)));
-    normalna.assign(cameraViewMatrix.mul(vec4(pochylenie.mul(0.62), 1, 0)).xyz);
+    const blisko = koniec.mul(jas).mul(mix(vec3(0.64, 0.78, 0.78), vec3(1.32, 1.13, 0.86), h));
+    // Poniżej piksela ciemna nasada miga na tle darni. Uśredniamy światło
+    // całej kępy i prostujemy normalną ku powierzchni łąki.
+    const kepa = alb.rgb.mul(mix(vec3(0.44, 0.68, 0.38), vec3(1.12, 0.94, 0.53), sucha))
+      .mul(h.mul(0.72).add(0.76)).mul(sila.mul(0.29).add(0.86));
+    const filtr = smoothstep(48, 204, d.mul(zasieg)).mul(koszona.oneMinus()).mul(0.89);
+    kolor.assign(mix(blisko, kepa, filtr));
+    normalna.assign(cameraViewMatrix.mul(vec4(pochylenie.mul(mix(0.62, 0.16, filtr)), 1, 0)).xyz);
     return vec3(p, z);
   })();
   m.normalNode = normalize(normalna);
@@ -133,14 +153,16 @@ export function utworzTrawe({ U, niebo, uvMapy, wypalenie, nA, nP }) {
   mesh.frustumCulled = false;
   mesh.matrixAutoUpdate = false;
   const dzialki = new Map();
-  const klatka = oknoTrawy(mesh, okno.value, maska, U, dzialki);
+  const klatka = oknoTrawy(mesh, okno.value, maska, U, dzialki, oko.value);
   return { mesh, darn, klatka, dzialki };
 }
 
-// Trzy nakładające się siatki płatów, każda gaśnie przed granicą własnego okna.
-// Źdźbła z rzadszej warstwy są szersze. Wszystkie warstwy w jednym rysunku.
-const BOKI = [1.22, 2.28, 4.9], ZASIEG = 27;
-const LIMIT = BOKI.length * (2 * ZASIEG + 3) ** 2;
+// Trzy siatki źdźbeł i dwa rzadsze pierścienie kęp w jednym rysunku.
+// Okno maski obejmuje najdalszy pierścień z zapasem na ruch i obrót płatu.
+const BOKI = [1.22, 2.28, 4.9, 11.6, 22], ZASIEG = 27, ZASIEG_DAL = 21, OD = 0.18;
+const PROMIEN = BOKI.at(-1) * ZASIEG_DAL;
+const ZAPAS = BOK_MASKI / 2 - PROMIEN - BOKI.at(-1) * 1.5;
+const LIMIT = 3 * (2 * ZASIEG + 3) ** 2 + 2 * (2 * ZASIEG_DAL + 3) ** 2;
 function geometriaTrawy() {
   const g = new THREE.InstancedBufferGeometry();
   const pozycje = [], lisc = [], luk = [], indeks = [], los = losowanie(57177);
@@ -183,19 +205,22 @@ function geometriaTrawy() {
   return g;
 }
 
-function oknoTrawy(mesh, okno, maska, U, dzialki) {
+function oknoTrawy(mesh, okno, maska, U, dzialki, oko) {
   const g = mesh.geometry, plat = g.attributes.plat, dane = plat.array;
   const frustum = new THREE.Frustum(), mac = new THREE.Matrix4(), poprzednia = new THREE.Matrix4(), kula = new THREE.Sphere();
   let rewizja = -1;
-  return (kam, grunt, rozgrzewka) => {
+  return (kam, grunt, rozgrzewka, widok) => {
     if (rozgrzewka) { mesh.visible = true; return; }
-    const { x, y, z } = kam.position;
-    // Poniżej kilku pikseli na metr zostaje tylko filtrowana darń.
-    if (!U.uTeren.value || !kam.isPerspectiveCamera || z >= BOKI[BOKI.length - 1] * ZASIEG) {
+    // Kamera gry ma umowną wysokość. Dobieramy rozmiar kęp ze skali rzutu.
+    if (kam.isPerspectiveCamera) oko.copy(kam.position);
+    else if (widok) oko.set(widok.x, widok.y, 460 / widok.zoom);
+    else oko.set(0, 0, PROMIEN);
+    const { x, y, z } = oko;
+    if (!U.uTeren.value || z >= PROMIEN) {
       mesh.visible = false;
       return;
     }
-    if (rewizja !== grunt.rewizja || Math.abs(x - okno.x - BOK_MASKI / 2) > 40 || Math.abs(y - okno.y - BOK_MASKI / 2) > 40) {
+    if (rewizja !== grunt.rewizja || Math.abs(x - okno.x - BOK_MASKI / 2) > ZAPAS || Math.abs(y - okno.y - BOK_MASKI / 2) > ZAPAS) {
       okno.set(Math.round(x / 3) * 3 - BOK_MASKI / 2, Math.round(y / 3) * 3 - BOK_MASKI / 2);
       rzutGruntu(maska.image.data, grunt.siatki, okno.x, okno.y, dzialki);
       maska.needsUpdate = true;
@@ -207,16 +232,17 @@ function oknoTrawy(mesh, okno, maska, U, dzialki) {
     frustum.setFromProjectionMatrix(mac, THREE.WebGPUCoordinateSystem);
     let n = 0;
     for (let k = 0; k < BOKI.length; k++) {
-      const bok = BOKI[k], r = bok * ZASIEG;
+      const bok = BOKI[k], zakres = k < 3 ? ZASIEG : ZASIEG_DAL, r = bok * zakres;
       if (z >= r) continue;
       const ix = Math.floor(x / bok), iy = Math.floor(y / bok);
       const h = Math.sqrt(r * r - z * z) + bok;
       kula.radius = bok + 1.4;
-      for (let j = iy - ZASIEG - 1; j <= iy + ZASIEG + 1; j++) {
+      const wew2 = k < 3 ? 0 : (r * OD - bok) ** 2 - z * z;
+      for (let j = iy - zakres - 1; j <= iy + zakres + 1; j++) {
         const cy = (j + 0.5) * bok, dy = cy - y;
-        for (let i = ix - ZASIEG - 1; i <= ix + ZASIEG + 1; i++) {
+        for (let i = ix - zakres - 1; i <= ix + zakres + 1; i++) {
           const cx = (i + 0.5) * bok, dx = cx - x;
-          if (dx * dx + dy * dy > h * h) continue;
+          if (dx * dx + dy * dy > h * h || dx * dx + dy * dy < wew2) continue;
           kula.center.set(cx, cy, 0.4);
           if (!frustum.intersectsSphere(kula)) continue;
           const hash = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ k;

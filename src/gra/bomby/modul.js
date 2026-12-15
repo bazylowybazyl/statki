@@ -1,9 +1,9 @@
 // ============================================================
-// NOWA GRA — MODUŁ BOMB (klej strony): klawisz 5 — bomba atomowa, 6 — bomba plazmowa (prośba użytkownika 2026-12-15:
-// bomby z dema lotu Bellatorem nad miastem „pod klawisz 5 i 6”). Zrzut w punkt pod kursorem: okręt pod kursorem (punkt
+// NOWA GRA — MODUŁ BOMB (klej strony): klawisz 5 — bomba atomowa, 6 — plazmowa, 7 — Supernova.
+// Zrzut w punkt pod kursorem: okręt pod kursorem (punkt
 // na jego powierzchni — bomba jedzie za nim) albo płaszczyzna na wysokości gracza; rozkaz `bomba` do rdzenia
 // (`src/okrety-szkielet/walka/bomby.js` — lot, fala, tarcza, rdzeń reaktora), wynik i wybuchy wracają migawką.
-// Komunikat przy celowniku (pole `ctx.komunikatWalki` modułu walki) i linia HUD (gotowość obu bomb). Obraz — `obraz.js`.
+// Komunikat przy celowniku (pole `ctx.komunikatWalki` modułu walki) i linia HUD (gotowość bomb). Obraz — `obraz.js`.
 // F2: fala kulista i wspólny dla bomb i rdzenia wariant rozbłysku, oba na żywo.
 // ============================================================
 import { ObrazBomb } from './obraz.js';
@@ -13,7 +13,7 @@ import { celKursora } from '../../okrety-szkielet/walka/celowanie.js';
 import { BOMBY, RODZAJE_BOMB, WYNIK_BOMBY } from '../../okrety-szkielet/walka/bomby.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 
-const AKCJA_RODZAJ = Object.freeze({ 'bomba.atom': 'atom', 'bomba.plazma': 'plazma' });
+const AKCJA_RODZAJ = Object.freeze({ 'bomba.atom': 'atom', 'bomba.plazma': 'plazma', 'bomba.supernova': 'supernova' });
 
 /** Przełącznik w grze: fala uderzeniowa bomb (sama refrakcja, kula w 3D — prośba użytkownika 2026-12-15). */
 export const PRZELACZNIK_FALI_BOMB = Object.freeze({
@@ -67,7 +67,7 @@ const S = {
 const _o = [0, 0, 0], _r = { o: [0, 0, 0], d: [0, 0, 0] };
 
 const gracz = (ctx) => ctx.fiz?.gracz || null;
-const nazwaBomby = (nr) => (nr === 0 ? 'BOMBA A' : nr === 1 ? 'BOMBA P' : 'BOMBA');
+const nazwaBomby = (nr) => (nr === 0 ? 'BOMBA A' : nr === 1 ? 'BOMBA P' : nr === BOMBY.supernova.nr ? 'SUPERNOVA' : 'BOMBA');
 
 function komunikat(ctx, txt, kolor = '') {
   S.komunikat.txt = txt; S.komunikat.do = performance.now() + KOMUNIKAT_MS;
@@ -166,12 +166,12 @@ export const modulBomb = {
     const L = ctx.fiz?.bomby?.lustro, g = L?.gotowe;
     const st = (i) => (g && g[i] > 0 ? `${g[i].toFixed(1).replace('.', ',')} s` : 'gotowa');
     const kom = performance.now() < S.komunikat.do ? ` · ${S.komunikat.txt}` : '';
-    return `5 bomba A ${st(0)} · 6 bomba P ${st(1)}${kom}`;
+    return `5 bomba A ${st(0)} · 6 bomba P ${st(1)} · 7 Supernova ${st(BOMBY.supernova.nr)}${kom}`;
   },
 
   hak(ctx) {
     return {
-      /** Zrzut jak klawisz 5 / 6; cel: `{ punkt }` (fizyka) / `{ okret, lokalny }` albo z kursora. */
+      /** Zrzut jak klawisz 5 / 6 / 7; cel: `{ punkt }` (fizyka) / `{ okret, lokalny }` albo z kursora. */
       zrzuc: (rodzaj, cel = null) => zrzuc(ctx, rodzaj, cel),
       /** Cel spod piksela CSS (jak kursor w chwili klawisza). */
       celPod: (x, y) => celBombyZKursora(ctx, x, y),

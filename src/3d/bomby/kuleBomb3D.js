@@ -4,17 +4,15 @@
 //  - KULA OGNIA: sfera z „wrzącą” powierzchnią (fraktalny szum 3D płynący na zewnątrz, guzy w wierzchołku), barwa
 //    z temperatury (biel → żółć → pomarańcz → czerwień, brzeg chłodniejszy), stygnie w ciemny dym od plam szumu.
 //    Mieszanie premultiplied — świeci i zasłania.
-//  - KULA PLAZMY: czyste światło (addytywnie): ostry, jasny brzeg (fresnel), cienkie włókna wyładowań od środka, białe
-//    jądro; elektryczny błękit i biel.
+//  - KULA PLAZMY: prześwitująca niebieska powłoka z włóknami wyładowań, jasny brzeg i rdzeń.
 // Wartości per kula w `userData` (t, jasn, cieplo, dym, ziarno) czytane przez `onObjectUpdate` — jeden graf, wiele kul.
 // Pozycje: siatki wiszą w grupie właściciela (początek przy kamerze) — `position` kuli względem niej (małe liczby).
 import * as THREE from 'three/webgpu';
 import {
   Fn, uniform, float, vec3, vec4, max, mix, smoothstep, abs, normalize, clamp, pow,
-  positionLocal, normalView, mx_noise_float, mx_fractal_noise_float,
+  positionLocal, positionView, dot, normalView, mx_noise_float, mx_fractal_noise_float,
 } from 'three/tsl';
 import { mieszaniePremul } from './efektyBomb3D.js';
-import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 
 /** Pule kul (jednocześnie trwające wybuchy). */
 export const KULE_BOMB = Object.freeze({ ognia: 4, plazmy: 4 });
@@ -33,6 +31,7 @@ const rampa = (T) => {
 
 /** Kula ognia: uniformy z userData — t, jasn, cieplo (0…1), dym (0…1), ziarno. */
 export function materialKuliOgnia() {
+  const nowy = uObiektu('nowy');
   const uT = uObiektu('t'), uJasn = uObiektu('jasn', 1), uCieplo = uObiektu('cieplo', 1), uDym = uObiektu('dym', 0), uZ = uObiektu('ziarno', 0.3);
   const m = new THREE.NodeMaterial();
   m.name = 'Bomby — kula ognia';
@@ -41,16 +40,21 @@ export function materialKuliOgnia() {
   m.positionNode = Fn(() => {
     const p = vec3(positionLocal).toVar('koP');
     const g = float(mx_noise_float(p.mul(2.3).add(vec3(uZ.mul(17), uZ.mul(5), uT.mul(-0.9))))).toVar('koG');
-    return vec3(p.mul(float(1).add(g.mul(0.075))));
+    return vec3(p.mul(float(1).add(g.mul(nowy.mul(0.19).add(0.075)))));
   })();
   m.fragmentNode = Fn(() => {
     const n = vec3(normalize(normalView)).toVar('koN');
-    const ndv = float(clamp(abs(n.z), 0, 1)).toVar('koNdv');
+    const ndv = float(clamp(abs(dot(n, normalize(positionView))), 0, 1)).toVar('koNdv');
     const p = vec3(normalize(positionLocal)).toVar('koPl');
     const turb = float(mx_fractal_noise_float(p.mul(3.1).add(vec3(uZ.mul(11), uZ.mul(3), uT.mul(-1.15))), 4, 2.0, 0.55, 0.5).add(0.5)).toVar('koTurb');
     const drob = float(mx_noise_float(p.mul(9.0).add(vec3(0, uZ.mul(7), uT.mul(-2.3)))).mul(0.5).add(0.5)).toVar('koDrob');
     const T = float(clamp(uCieplo.mul(mix(float(0.72), float(1.0), ndv)).add(turb.sub(0.5).mul(0.5)).add(drob.sub(0.5).mul(0.16)), 0, 1)).toVar('koT');
-    const E = vec3(rampa(T).mul(uJasn).mul(T.mul(0.75).add(0.25))).toVar('koE');
+    // Chłodna skorupa pęka wzdłuż pasm gorącego gazu. Oddzielny spadek emisji w szczelinach.
+    const pekniecia = float(1).sub(smoothstep(0.025, 0.14, abs(turb.add(drob.mul(0.16)).sub(0.56))));
+    const temp = clamp(T.add(nowy.mul(turb.sub(0.73).mul(1.25).add(pekniecia.mul(0.32)))), 0, 1).toVar();
+    const goracy = rampa(temp).mul(temp.mul(0.75).add(0.25));
+    const skorupa = goracy.mul(vec3(0.53, 0.18, 0.046)).mul(pekniecia.mul(1.35).add(0.55));
+    const E = vec3(mix(goracy, skorupa, nowy.mul(smoothstep(0.06, 0.27, uT))).mul(uJasn)).toVar('koE');
     const dym = float(smoothstep(0.32, 0.7, uDym.add(float(0.55).sub(turb).mul(0.7)))).toVar('koDym');
     const kDym = vec3(vec3(0.075, 0.06, 0.05).mul(mix(float(0.6), float(1.2), ndv))).toVar('koKd');
     const rgb = vec3(mix(E, kDym, dym)).toVar('koRgb');
@@ -60,16 +64,17 @@ export function materialKuliOgnia() {
   return m;
 }
 
-/** Kula plazmy: czyste światło (addytywnie); uniformy z userData — t, jasn, ziarno. */
+/** Kula plazmy. Własna emisja oraz częściowe zasłonięcie tła (w dawnym wariancie samo światło). */
 export function materialKuliPlazmy() {
+  const nowy = uObiektu('nowy');
   const uT = uObiektu('t'), uJasn = uObiektu('jasn', 1), uZ = uObiektu('ziarno', 0.7);
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.FrontSide });
   m.name = 'Bomby — kula plazmy';
-  m.forceSinglePass = true;
-  blendAddytywnePremul(m);
+  mieszaniePremul(m);
+  m.side = THREE.FrontSide;
   m.fragmentNode = Fn(() => {
     const n = vec3(normalize(normalView)).toVar('kpN');
-    const ndv = float(clamp(abs(n.z), 0, 1)).toVar('kpNdv');
+    const ndv = float(clamp(abs(dot(n, normalize(positionView))), 0, 1)).toVar('kpNdv');
     const p = vec3(normalize(positionLocal)).toVar('kpP');
     const f = float(float(1).sub(ndv)).toVar('kpF');
     const brzeg = float(pow(f, 3.0).mul(1.1).add(pow(f, 14.0).mul(2.6))).toVar('kpBrzeg');
@@ -82,7 +87,13 @@ export function materialKuliPlazmy() {
     const jadro = float(pow(ndv, 8.0).mul(0.55).add(pow(ndv, 1.5).mul(0.1))).toVar('kpJ');
     const blekit = vec3(0.14, 0.36, 1.0), cyjan = vec3(0.38, 0.84, 1.0), biel = vec3(0.9, 0.96, 1.0);
     const c = vec3(blekit.mul(brzeg.mul(0.75).add(0.16)).add(cyjan.mul(wlokna.add(brzeg.mul(0.35)))).add(biel.mul(jadro))).toVar('kpC');
-    return vec4(c.mul(uJasn), 1);
+    const fiolet = vec3(0.078, 0.006, 0.43).mul(brzeg.add(0.18));
+    const wyladowania = vec3(0.008, 0.43, 1.21).mul(wlokna.mul(1.32).add(brzeg.mul(0.37)));
+    const rdzen = vec3(0.07, 0.55, 1.46).mul(jadro);
+    // Pomiędzy włóknami widać kawałki kadłuba. Przy błysku rdzenia okrętu
+    // powłoka musi wciąż zachować barwę, także gdy pokrywa cały środek kadru.
+    const krycie = smoothstep(0, 0.24, ndv).mul(clamp(wlokna.mul(0.48).add(0.67), 0, 0.95));
+    return vec4(mix(c, fiolet.add(wyladowania).add(rdzen), nowy).mul(uJasn), krycie.mul(nowy));
   })();
   return m;
 }

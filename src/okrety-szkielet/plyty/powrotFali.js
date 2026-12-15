@@ -1,8 +1,9 @@
 // Powrót fali działa wyłącznie na swobodne odłamki. Ten sam zegar i tor ma powłoka DIST.
-// Czasy względem zapłonu (plazma po implozji), promień w wielokrotnościach kuli.
+// Czasy względem zapłonu (plazma i Supernova po implozji), promień w wielokrotnościach kuli.
 export const POWROT = Object.freeze({
   atom: Object.freeze({ powrotOd: 0.94, powrotDo: 1.68, promien: 3.1, kula: 290 }),
   plazma: Object.freeze({ powrotOd: 0.64, powrotDo: 1.12, promien: 2.85 }),
+  supernova: Object.freeze({ powrotOd: 2.6, powrotDo: 4.7, promien: 3.85, kula: 1500 }),
   reaktor: Object.freeze({ powrotOd: 0.56, powrotDo: 1.08, promien: 4.1, size: 0.17, sizeMax: 240 })
 });
 

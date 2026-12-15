@@ -94,7 +94,10 @@ paths:
   DIST (przechył płytek; soczewka czaszy), tarcza POKAZANA (czasza z mapy kształtu, brzeg = SYLWETKA — fresnel, grubość
   jak dawny brzeg ≥ `limbPx`, prądy energii trójrzutem, migotanie, zmarszczki `_zmarszczki`). Strojenie i światła z dawnej
   gry (`TARCZE_DAWNE` w `obraz.js` = `SHIELD_TUNING`, `HIT_LIGHT`, `BREAK_SPARKS`, `CRACKLE`, światła rozgrzanych miejsc;
-  promienie klas × `sizeK` = clamp(połowa długości pola / 900, 0,35, 1,2) jak dawniej). Zmiany WYMUSZONE PRZEZ 3D:
+  promienie klas × `sizeK` = clamp(połowa długości pola / 900, 0,35, 1,2) jak dawniej). JASNOŚĆ CIĘŻKICH TRAFIEŃ (klasa
+  special: biel na znacznej części trafionego okrętu, głównie od iskier) — decyzja użytkownika 2026-12-15 po porównaniu kadrów
+  „dziś” i „iskry special × 0,35”: „Zostaw jak dziś”. Sprawa zamknięta — nie proponować ponownie zmniejszania iskier ani
+  przyciemniania ciężkich trafień. Zmiany WYMUSZONE PRZEZ 3D:
   przesunięcia ciała miękkiego w PŁASZCZYŹNIE STYCZNEJ płytki (`bazaStyczna(n)` — ta sama w każdym kernelu i shaderze;
   wartości sąsiada przenoszone z jego bazy), SĄSIEDZI z odległości 3D (`sasiedziPlytek`: do 6 najbliższych w 1,45 h,
   kierunki ≥ 35°; laplasjan 4 / (n d²), gradient 2 / (n d²)), pole bez brzegu (brak sąsiada = brak sprężyny), |h| maks.

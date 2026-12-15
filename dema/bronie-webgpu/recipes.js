@@ -13,6 +13,7 @@
 
 import { K } from './gpuFx.js';
 import { PSTYLE } from './projectiles.js';
+import { profilDziala } from '../../src/3d/weapons/dziala3D.js';
 import { BEAM } from './beams.js';
 import { hexHdr, SIZE_POWER } from './arsenal.js';
 
@@ -204,6 +205,7 @@ RECIPES.tempest = {
   scale: 1.7,
   leadIn: 0.03,
   preFire(ctx, m, w) {
+    if (ctx.dziala?.wlaczone) return;
     const S = m.scale * this.scale;
     const P = scenePos(m.x, m.y, {});
     const D = sceneDir(m.angle, {});
@@ -276,6 +278,11 @@ RECIPES.tempest = {
   impact(ctx, p, hull, hit) {
     const { fx } = ctx;
     const I = p.power;
+    ctx.stamp(hull, hit.x, hit.y, 20 * I, 2.6, 0.5, 0.62, 1.0);
+    if (ctx.dziala?.wlaczone) {
+      ctx.dziala.zdarzenie(profilDziala('tempest'), p.weapon.def.size, true, ctx.time, hit.x, -hit.y, 14, hit.nx, -hit.ny, 0, 0, 0, 0, true);
+      return;
+    }
     const P = scenePos(hit.x, hit.y, {});
     const N = sceneVec(hit.nx, hit.ny);
     const Din = sceneVec(p.vx, p.vy);
@@ -293,7 +300,6 @@ RECIPES.tempest = {
     ctx.after(0.07, () => hullArcs(ctx, hull, hit.x, hit.y, Math.round(5 * I), 15 * I, 60 * I, [0.9, 2.0, 3.4], [0.08, 0.2], 5));
     ctx.lights.flash(hit.x, hit.y, 0.55, 0.85, 1.0, 7 * I, 280 * I, 0.16, { decay: 2, z: 40 });
     ctx.lights.flash(hit.x, hit.y, 0.3, 0.65, 1.0, 1.2 * I, 180 * I, 0.7, { decay: 1.5, flicker: 0.8, z: 40 });
-    ctx.stamp(hull, hit.x, hit.y, 20 * I, 2.6, 0.5, 0.62, 1.0);
   }
 };
 
@@ -464,15 +470,22 @@ RECIPES.yamato = {
   // Ogon pocisku = ogon ORB w shaderze (projectiles.js): streak 0,035 → ~315 j. przy 9000 j/s. Bez efektu lotu
   // (jak w grze, 2026-10-13): łuki i iskry raz na klatkę w miejscu pocisku leżały grudkami co ~150 j.
   impact(ctx, p, hull, hit) {
-    const { fx } = ctx;
-    const P = scenePos(hit.x, hit.y, _P);
-    const N = sceneVec(hit.nx, hit.ny);
-
     const armor = hull?.yamatoArmor;
     if (armor) {
       armor.sound.play('contact');
       if (armor.mesh.visible) armor.hit(hit, p);
     }
+    // Chłodne nacięcie na wejściu. Po odgięciu blachy pęka głębsza warstwa.
+    ctx.stamp(hull, hit.x - hit.nx * 8, hit.y - hit.ny * 8,
+      18, 0.24, 0.72, 0.78, 0, hit.nx, hit.ny, 1.3);
+    ctx.shake(1.8, 0.075);
+    if (ctx.dziala?.wlaczone) {
+      ctx.dziala.zdarzenie(profilDziala('yamato'), p.weapon.def.size, true, ctx.time, hit.x, -hit.y, 14, hit.nx, -hit.ny, 0, 0, 0, 0, true);
+      return;
+    }
+    const { fx } = ctx;
+    const P = scenePos(hit.x, hit.y, _P);
+    const N = sceneVec(hit.nx, hit.ny);
     const along = perp(N);
     const speed = Math.sqrt(p.vx * p.vx + p.vy * p.vy) || 1;
     const slide = (p.vx * along.x - p.vy * along.y) / speed;
@@ -502,10 +515,6 @@ RECIPES.yamato = {
     E(fx.dist, K.HEAT, 1, P, N, {
       life: 1.15, v: 5, s0: 22, s1: 58, a: 0.18, fin: 0.16, fout: 1.1
     });
-    // Chłodne nacięcie na wejściu. Po odgięciu blachy pęka głębsza warstwa.
-    ctx.stamp(hull, hit.x - hit.nx * 8, hit.y - hit.ny * 8,
-      18, 0.24, 0.72, 0.78, 0, hit.nx, hit.ny, 1.3);
-    ctx.shake(1.8, 0.075);
   }
 };
 

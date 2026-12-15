@@ -4,12 +4,12 @@
 //   A — „wróg w Atlasa”: trzy Bellatory (piraci) w `--odl` j. przed Atlasem odpalają salwy rakiet w Atlasa (4 wyrzutnie × 3);
 //   B — „gracz we wroga”: Atlas odpala salwę (19 wyrzutni × 3) w Bellatora z obroną punktową (6 × CIWS Mk I);
 //   C — „wiele okrętów”: sześć Bellatorów i Atlas naraz odpalają salwy w siebie (koszt kroku walki przy dużej bitwie).
-// Użycie: node scripts/obrona-punktowa.mjs [--odl 9000] [--salwy 2] [--json plik]
+// Użycie: node scripts/obrona-punktowa.mjs [--odl 9000] [--salwy 2] [--scen A,B,C] [--tarcze 1] [--json plik]
 import { writeFileSync } from 'node:fs';
 import { scenaAi } from '../tests/helpers/aiScena.mjs';
 
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
-const ODL = Number(arg('odl', 9000)), SALWY = Number(arg('salwy', 2)), JSONP = arg('json', null);
+const ODL = Number(arg('odl', 9000)), SALWY = Number(arg('salwy', 2)), JSONP = arg('json', null), SCEN = String(arg('scen', 'A,B,C')).split(',');
 
 async function przebieg(scenariusz, pd) {
   const { ZD_TRAF, ZD_ZESTRZELENIE } = await import('../src/okrety-szkielet/walka/walka.js');
@@ -19,6 +19,7 @@ async function przebieg(scenariusz, pd) {
   const W = sc.walka;
   W.ustawNastawy(NASTAWY_GRY);
   W.ustawObrone(pd ? 'wszyscy' : 'wyl');
+  if (arg('tarcze', '0') === '1') sc.tarczeWl = true;
   const g = sc.gracz, p = g.model.ramaM.o;
   const wrogowie = [];
   const ile = scenariusz === 'A' ? 3 : scenariusz === 'C' ? 6 : 1;
@@ -58,11 +59,14 @@ async function przebieg(scenariusz, pd) {
   r.pdStrzaly = W.licz.pdStrzaly; r.pdTrafienia = W.licz.pdTrafienia;
   r.msWalka = +(r.msWalka / r.kroki).toFixed(3); r.msWalkaMax = +r.msWalkaMax.toFixed(2);
   r.strzalyWszystkie = W.licz.strzaly - strzalyPrzed;
+  // los rakiet (wszystkie salwy): wystrzelone = zestrzelone + kadłub + tarcza + próżnia (zapalnik) + koniec życia (minęły)
+  const L = W.licz;
+  r.los = { wystrzelone: L.rakWystrzelone, zestrzelone: L.zestrzelone, kadlub: L.rakKadlub, tarcza: L.rakTarcza, proznia: L.rakProznia, koniec: L.rakKoniec, tarcze: !!sc.tarczeWl };
   return r;
 }
 
 const wyniki = [];
-for (const s of ['A', 'B', 'C']) for (const pd of [false, true]) {
+for (const s of SCEN) for (const pd of [false, true]) {
   const r = await przebieg(s, pd);
   wyniki.push(r);
   console.log(JSON.stringify(r));

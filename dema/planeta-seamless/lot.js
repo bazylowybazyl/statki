@@ -1,11 +1,14 @@
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../../src/3d/core3d.js';
+import { FrameLimiter } from '../../src/render/frameLimiter.js';
+import { gfxFrameLimitFps, gfxFrameLimitFromQuery, loadGfxSettings } from '../../src/game/graphicsQuality.js';
 import { compileAsyncNaCelu } from '../../src/3d/rozgrzewka.js';
 import { describePlanet } from '../../src/3d/planetGen/planetGenSpec.js';
 import { PlanetGenBaker } from '../../src/3d/planetGen/planetGenBaker.js';
 import { TAU, clamp, mix, smooth, przygotujPole, probka } from './pole.js';
-import { POGODA } from './chmury.js';
+import { CYKLON, POGODA } from './chmury.js';
 import { scenaPlanety } from './planeta.js';
+import { wczytajDrzewaLiscie } from '../budynki-miasta/drzewaLiscie3D.js';
 
 const el = s => document.querySelector(s);
 const canvas = el('canvas'), suwak = el('input'), przycisk = el('#lot');
@@ -50,6 +53,9 @@ function punkty(p) {
     if (!cel) throw Error('Wypiek nie zawiera rzeki lub linii brzegowej.');
     miejsca.push(cel);
   }
+  miejsca.push({ ...CYKLON, kurs: 0 });
+  // Zakole z uwag o znikających kłębach. Stały kadr do porównania obu wariantów.
+  miejsca.push({ lon: 0.67488233, lat: 0.34616804, kurs: 0 });
   return miejsca;
 }
 
@@ -58,12 +64,25 @@ async function start() {
   Core3D.init(canvas);
   if (!await Core3D.ready) throw Error('Ta przeglądarka nie udostępnia WebGPU.');
   const renderer = Core3D.renderer;
+  const parametry = new URLSearchParams(location.search);
+  const mierz = parametry.get('gpu') === '1' && renderer.backend.trackTimestamp;
+  const czasPogody = parametry.has('czas') && Number.isFinite(Number(parametry.get('czas')))
+    ? Number(parametry.get('czas')) : null;
   renderer.autoClear = true;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // Jak w Core3D, materiały kończą się linearDoSrgb. Przy SRGBColorSpace
+  // three dodaje po kompilacji cel pośredni i przebudowuje wszystkie potoki.
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.backend.trackTimestamp = false;
   komunikat('Wyznaczanie pasm górskich i dorzeczy…');
   const baker = new PlanetGenBaker(renderer);
-  await baker.compile(['terran']);
+  // Zestaw buków z dema miasta jest osobnym eksportem Blendera. Bez plików
+  // zachowujemy roślinność w materiale ziemi i kępy w obu skalach.
+  const las = wczytajDrzewaLiscie().catch(blad => {
+    console.warn('Nie udało się wczytać modeli buków.', blad.message);
+    return null;
+  });
+  const [buki] = await Promise.all([las, baker.compile(['terran'])]);
   const spec = describePlanet({ type: 'terran', seed: 21 });
   const [baked] = await baker.bakeSystem([spec], { size: 2048, drainSize: 2048, cities: false });
   const R = spec.rKm * 1000;
@@ -72,8 +91,29 @@ async function start() {
   baker.dispose();
   komunikat('Przygotowywanie lotu…');
   const cele = punkty(p);
-  const { scena, ustaw } = scenaPlanety(p);
   const kamera = new THREE.PerspectiveCamera(51, 1, 0.2, 9 * R);
+  const { scena, ustaw, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow, sdf } =
+    scenaPlanety(p, czasPogody, parametry.get('sdf') === '1', null, buki, kamera);
+  const relief = el('#relief');
+  let pasma = true;
+  relief.onclick = () => {
+    pasma = !pasma;
+    rzezbaOrbity(pasma);
+    relief.textContent = pasma ? 'Rzeźba z orbity · wzmocniona' : 'Rzeźba z orbity · bazowa';
+    relief.setAttribute('aria-pressed', String(pasma));
+    relief.blur();
+  };
+  const ilosc = el('#ilosc');
+  let rzadkie = parametry.get('kleby') !== 'liczne';
+  function pokazIlosc() {
+    iloscKlebow(rzadkie);
+    ilosc.textContent = rzadkie ? 'Kłęby · rzadkie' : 'Kłęby · liczne';
+    ilosc.setAttribute('aria-pressed', String(rzadkie));
+  }
+  pokazIlosc();
+  ilosc.onclick = () => { rzadkie = !rzadkie; pokazIlosc(); ilosc.blur(); };
+  // Jednorazowy wypiek i rozgrzewka podczas ładowania, przed pierwszą klatką.
+  await renderer.computeAsync(wypiekFrontow);
   const s = {}, swiatlo = new THREE.Vector3(), kier = new THREE.Vector3(), cel = new THREE.Vector3();
   const ray = new THREE.Raycaster(), mysz = new THREE.Vector2();
   const min = 2, max = 4.8 * R;
@@ -82,15 +122,28 @@ async function start() {
     const tan = Math.tan(kamera.fov * stopien * 0.5) * kamera.aspect * 0.86;
     return Math.min(max, R * Math.max(2.12, Math.sqrt(1 + 1 / (tan * tan)) - 1));
   };
-  let lon = cele[0].lon, lat = cele[0].lat, kurs = 0, pochylenie = 0, tilt = 0;
-  let wys, target, lot, miejsce = 0, chmury = 1, typChmur = 0, pora = 0;
-  let panorama = 0, pulap = 1;
+  // Opcjonalny start nad rzeką, ze słońcem oświetlającym kłęby z boku.
+  const nadChmurami = parametry.get('widok') === 'nad-chmurami';
+  const przelot = parametry.get('widok') === 'przelot';
+  const zakole = parametry.get('widok') === 'zakole';
+  const granie = parametry.get('widok') === 'granie', laka = parametry.get('widok') === 'laka';
+  const stok = parametry.get('widok') === 'stok', zbocze = parametry.get('widok') === 'zbocze';
+  const pory = [0, 0.31, 0.49, 0.79, 1.57, 2.36, 3.14, 3.39, 3.64, 3.93, 4.71, 5.5];
+  const pulapPokazu = granie ? 3600 : laka ? 100 : stok ? min : zbocze ? 900 : 1130000;
+  let miejsce = zakole || laka ? 4 : przelot ? 2 : nadChmurami ? 1 : 0, czasDnia = nadChmurami ? 1 : 0;
+  let kadr = nadChmurami ? 33 : granie ? 22 : laka ? 4 : zbocze ? 9 : 0;
+  let lon = cele[miejsce].lon, lat = cele[miejsce].lat, kurs = przelot ? cele[2].kurs : 0, pochylenie = 0, tilt = 0;
+  let wys, target, lot, chmury = parametry.get('chmury') === '0' ? 0 : 1, typChmur = 0;
+  let panorama = przelot ? 1 : 0, pulap = przelot ? 6750 : 1;
   let czas = 0, ostatni = 0, panel = -1;
   const log = Math.log(max / min);
   const doSuwaka = h => 1000 * Math.log(max / h) / log;
   const klawisze = new Set(), dotyk = new Map();
-  const wysokosci = [0, 95000, 1150, min, 6750];
+  const limit = gfxFrameLimitFromQuery(location.search) ?? loadGfxSettings(localStorage).frameLimit;
+  const limiter = new FrameLimiter({ fps: gfxFrameLimitFps(limit) });
+  const wysokosci = [0, 95000, 1150, min, 6750, 25];
   function rozmiar() {
+    limiter.forceNext();
     renderer.setPixelRatio(Math.min(1.5, devicePixelRatio));
     renderer.setSize(innerWidth, innerHeight, false);
     kamera.aspect = innerWidth / Math.max(1, innerHeight);
@@ -99,20 +152,32 @@ async function start() {
     kamera.updateProjectionMatrix();
   }
   rozmiar();
-  wys = target = start();
+  wys = target = zakole ? 400000 : przelot ? pulap : nadChmurami || granie || laka || stok || zbocze ? pulapPokazu : start();
   addEventListener('resize', rozmiar);
   function slonce() {
-    const a = cele[0].lon + 1.24 + pora, b = 0.49;
+    const a = cele[0].lon + 1.24 + pory[czasDnia], b = 0.49;
     swiatlo.set(-Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b));
   }
   slonce();
 
-  function ustawKamere() {
-    probka(p, lon, lat, s);
-    wysokosci[4] = Math.max(850, 6750 - s.h);
+  // Kamera stoi `wys` nad gruntem wygładzonym w skali własnej wysokości (pole.js, probka),
+  // z krótkim filtrem w czasie. Pełna rzeźba jest tylko dolnym ogranicznikiem: co najmniej
+  // 0,35 wys nad nią. Przy stojącym zegarze i po skoku kamery filtr ustawia się od razu.
+  let baza = null, czasBazy = 0;
+  // `korekta`: drugie ustawienie w tej samej klatce (zoom do kursora) nie rusza zegara filtra.
+  function ustawKamere(korekta = false) {
+    probka(p, lon, lat, s, wys);
+    const dno = s.h - 0.65 * wys, podstawa = Math.max(s.gladka, dno);
+    const odRazu = baza === null || !korekta && czas === czasBazy || Math.abs(podstawa - baza) > 4 * wys;
+    baza = odRazu ? podstawa : korekta ? Math.max(dno, baza)
+      : Math.max(dno, podstawa + (baza - podstawa) * Math.exp((czasBazy - czas) / 0.22));
+    if (!korekta) czasBazy = czas;
+    s.baza = baza;
+    wysokosci[4] = Math.max(850, 6750 - baza);
     const auto = 87 - 20 * smooth(2, 8, Math.log(wys)) - 67 * smooth(6.7, 11.6, Math.log(wys));
     const widok = panorama * (1 - smooth(0, 1.8, Math.abs(Math.log(wys / pulap))));
-    tilt = clamp(pochylenie + mix(auto, 79, widok), -12, 104) * stopien;
+    const pokaz = kadr && kadr * (1 - smooth(0, 1.8, Math.abs(Math.log(wys / pulapPokazu))));
+    tilt = clamp(pochylenie + pokaz + mix(auto, 79, widok), -12, 104) * stopien;
     kamera.position.set(0, 0, wys);
     kamera.near = Math.min(wys * 0.085, 350000);
     kamera.updateProjectionMatrix();
@@ -125,8 +190,20 @@ async function start() {
     ustaw(lon, lat, wys, s, swiatlo, czas, chmury, typChmur);
   }
   ustawKamere();
-  Core3D.warmup.add({ name: 'Planeta 21 — powierzchnia i atmosfera', objects: () => scena.children, phase: 'loading' });
-  await compileAsyncNaCelu(renderer, scena, kamera);
+  // Demo rysuje wprost przez Core3D.renderer. Uruchamia zarejestrowany krok
+  // po ostatecznej korekcie kamery, raz na obraz jak w pętli Core3D.
+  const kontekstSdf = { renderer };
+  if (sdf) {
+    Core3D.addFxStep(sdf.krok);
+    sdf.krok.warm(kontekstSdf);
+  }
+  Core3D.warmup.add({ name: 'Planeta 21 — powierzchnia, roślinność i atmosfera', objects: () => scena.children, phase: 'loading' });
+  // compileAsync pomija niewidoczne siatki. Przy starcie z orbity żaden
+  // z płatów jeszcze się nie rysuje, ale wszystkie muszą być rozgrzane.
+  const ukryte = scena.children.filter(o => !o.visible);
+  for (const o of ukryte) o.visible = true;
+  try { await compileAsyncNaCelu(renderer, scena, kamera); }
+  finally { for (const o of ukryte) o.visible = false; }
 
   const fmt = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 1 });
   function hud() {
@@ -156,7 +233,7 @@ async function start() {
   }
   function lec(h, sekundy, punkt, wChmurach = false) {
     if (wChmurach) pulap = h;
-    lot = { t: 0, sekundy, panorama, widok: Number(wChmurach), a: Math.log(wys), b: Math.log(h), lon, lat, kurs, pochylenie,
+    lot = { t: 0, sekundy, panorama, kadr, widok: Number(wChmurach), a: Math.log(wys), b: Math.log(h), lon, lat, kurs, pochylenie,
       dlon: punkt ? kat(punkt.lon - lon) : 0, dlat: punkt ? punkt.lat - lat : 0,
       dk: punkt ? kat(punkt.kurs - kurs) : 0 };
     target = h;
@@ -175,37 +252,90 @@ async function start() {
   function przesun(x, y) {
     if (!x && !y) return;
     stop();
+    kotwica = null;
     miejsce = -1;
     const c = Math.cos(kurs), a = Math.sin(kurs);
     lat = clamp(lat + (y * c - x * a) / R, -maksLat, maksLat);
     lon = kat(lon + (x * c + y * a) / (R * Math.max(0.001, Math.cos(lat))));
   }
-  function klik(x, y) {
+  // Punkt gruntu pod pikselem ekranu. Zwraca false, gdy promień mija planetę.
+  const traf = {}, trafiony = {};
+  function trafienie(x, y, out) {
     mysz.set(2 * x / innerWidth - 1, 1 - 2 * y / innerHeight);
     ray.setFromCamera(mysz, kamera);
     const d = ray.ray.direction;
     let r = R + s.h, l, b;
     // Iteracja promienia do sfery o lokalnej wysokości w punkcie trafienia.
-    const z = R + s.h + wys, traf = {};
+    const z = R + s.baza + wys;
     for (let i = 0; i < 6; i++) {
       const delta = r * r - z * z * (1 - d.z * d.z);
-      if (d.z > 0 || delta < 0) return;
+      if (d.z > 0 || delta < 0) return false;
       const t = -z * d.z - Math.sqrt(delta);
-      if (t <= 0) return;
+      if (t <= 0) return false;
       const dx = t * d.x, dy = t * d.y, dz = z + t * d.z;
       const bok = dz * Math.cos(lat) - dy * Math.sin(lat);
       l = kat(lon + Math.atan2(dx, bok));
       b = Math.asin(clamp((dy * Math.cos(lat) + dz * Math.sin(lat)) / r, -1, 1));
       r = R + probka(p, l, b, traf).h;
     }
+    out.lon = l; out.lat = b;
+    return true;
+  }
+  function klik(x, y) {
+    if (!trafienie(x, y, trafiony)) return;
     miejsce = -1;
-    lec(wys, 0.8, { lon: l, lat: b, kurs });
+    lec(wys, 0.8, { lon: trafiony.lon, lat: trafiony.lat, kurs });
+  }
+  // Zoom kółkiem trzyma pod kursorem ten sam punkt gruntu. Wysokość zmienia też pochylenie,
+  // więc po każdym kroku punkt pod kamerą przesuwa się o tyle, o ile uciekł punkt spod kursora.
+  // Kursor na niebie, lot, przesuwanie i obrót zwalniają kotwicę — wtedy zoom idzie w pion.
+  let kotwica = null;
+  function zakotwicz(x, y) {
+    if (kotwica && Math.abs(kotwica.x - x) + Math.abs(kotwica.y - y) <= 3) return;
+    kotwica = trafienie(x, y, trafiony) ? { x, y, lon: trafiony.lon, lat: trafiony.lat } : null;
+  }
+  function trzymajPunkt() {
+    if (!kotwica) return;
+    for (let i = 0; i < 2 && kotwica; i++) {
+      const dlat = trafienie(kotwica.x, kotwica.y, trafiony) ? kotwica.lat - trafiony.lat : 9;
+      const dlon = kat(kotwica.lon - trafiony.lon);
+      // Punkt za horyzontem albo skok o pół globu: puszczamy, zamiast gonić.
+      if (lot || Math.abs(dlat) + Math.abs(dlon) > 0.6) kotwica = null;
+      else {
+        lat = clamp(lat + dlat, -maksLat, maksLat);
+        lon = kat(lon + dlon);
+        miejsce = -1;
+        ustawKamere(true);
+      }
+    }
+    if (wys === target) kotwica = null;
   }
   function ukryj() {
     el('main').hidden = !el('main').hidden;
     el('#back').hidden = !el('main').hidden;
   }
   el('#back').onclick = el('#hide').onclick = ukryj;
+  const jakosc = el('#jakosc');
+  let oszczedne = parametry.get('jakosc') === 'lekka';
+  function pokazJakosc() {
+    jakoscChmur(oszczedne);
+    jakosc.textContent = oszczedne ? 'Chmury · tryb lekki' : 'Chmury · pełna jakość';
+    jakosc.setAttribute('aria-pressed', String(oszczedne));
+  }
+  pokazJakosc();
+  jakosc.onclick = () => { oszczedne = !oszczedne; pokazJakosc(); jakosc.blur(); };
+  const model = el('#sdf');
+  if (sdf) {
+    model.hidden = false;
+    model.onclick = () => {
+      const on = !sdf.stan().wlaczone;
+      sdf.ustaw(on);
+      model.textContent = on ? 'Lot · SDF' : 'Lot · klasyczny';
+      model.setAttribute('aria-pressed', String(on));
+      model.blur();
+    };
+  }
+  el('#cloud').setAttribute('aria-pressed', String(!!chmury));
   el('#cloud').onclick = () => {
     chmury = 1 - chmury;
     el('#cloud').setAttribute('aria-pressed', String(!!chmury));
@@ -218,11 +348,8 @@ async function start() {
     rodzaj.blur();
   };
   // Dodatkowe położenia między pełnym dniem i nocą dają niskie światło na krawędziach chmur.
-  const pory = [0, 0.31, 0.49, 0.79, 1.57, 2.36, 3.14, 3.39, 3.64, 3.93, 4.71, 5.5];
-  let czasDnia = 0;
   el('#light').onclick = () => {
     czasDnia = (czasDnia + 1) % pory.length;
-    pora = pory[czasDnia];
     slonce();
   };
   przycisk.onclick = ladowanie;
@@ -230,6 +357,17 @@ async function start() {
   miejsca.forEach((b, i) => {
     b.onclick = () => {
       miejsce = i;
+      if (i === 4) {
+        const blisko = Math.abs(kat(lon - cele[i].lon)) + Math.abs(lat - cele[i].lat) < 0.0002;
+        lec(100, wys < 1200 && blisko ? 1.6 : 6, cele[i]);
+        return;
+      }
+      if (i === 3) {
+        rodzaj.selectedIndex = 0;
+        rodzaj.onchange();
+        lec(2020000, wys < 100000 ? 5 : 2.8, cele[i]);
+        return;
+      }
       lec(wys < 100000 ? 48000 : wys, wys < 100000 ? 4 : 1.6, cele[i]);
     };
   });
@@ -245,6 +383,7 @@ async function start() {
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     przybliz(clamp(e.deltaY * (e.deltaMode ? 0.066 : 0.0038), -1.5, 1.5));
+    zakotwicz(e.clientX, e.clientY);
   }, { passive: false });
   const rozpietosc = () => {
     const [a, b] = dotyk.values();
@@ -252,6 +391,7 @@ async function start() {
   };
   canvas.onpointerdown = e => {
     canvas.setPointerCapture(e.pointerId);
+    kotwica = null;
     dotyk.set(e.pointerId, { x: e.clientX, y: e.clientY, ruch: 0, obrot: e.button !== 0 || e.shiftKey });
     if (dotyk.size > 1) for (const k of dotyk.values()) k.ruch = 10;
   };
@@ -283,13 +423,17 @@ async function start() {
     if (e.code === 'Space') { e.preventDefault(); ladowanie(); }
     if (e.code === 'KeyH') ukryj();
     if (e.code === 'KeyC') el('#cloud').click();
+    if (e.code === 'KeyQ') jakosc.click();
+    if (e.code === 'KeyK') ilosc.click();
+    if (e.code === 'KeyR') relief.click();
+    if (e.code === 'KeyB' && sdf) model.click();
     if (e.code === 'KeyF') el('[data-level="4"]').click();
     if (e.code === 'KeyV') {
       rodzaj.selectedIndex = (typChmur + 1) % POGODA.length;
       rodzaj.onchange();
     }
     if (e.code === 'KeyL') el('#light').click();
-    if (e.code === 'Escape') { stop(); pochylenie = 0; }
+    if (e.code === 'Escape') { stop(); pochylenie = kadr = 0; }
   });
   addEventListener('keyup', e => klawisze.delete(e.code));
   addEventListener('blur', () => { klawisze.clear(); dotyk.clear(); });
@@ -311,6 +455,7 @@ async function start() {
       lat = f.lat + f.dlat * przelot;
       kurs = f.kurs + f.dk * t;
       pochylenie = f.pochylenie * (1 - t);
+      kadr = f.kadr * (1 - t);
       panorama = mix(f.panorama, f.widok, t);
       if (f.t >= 1) lot = null;
     } else {
@@ -318,32 +463,69 @@ async function start() {
       if (Math.abs(target - wys) < 0.00001 * wys) wys = target;
     }
   }
+  // Demo rysuje scenę raz na klatkę. Podczas odczytu puli nie zbieramy
+  // następnych znaczników, więc jedno rozwiązanie obejmuje jeden render.
+  let odczyt = false, gpuMs = null, gpuProbki = 0;
+  let odczytSdf = false;
+  const czasSdf = { pole: null, swiatlo: null, probki: 0 };
+  const odczytano = ms => {
+    odczyt = false;
+    if (Number.isFinite(ms) && ms > 0) { gpuMs = ms; gpuProbki++; }
+  };
+  const gpu = el('#gpu');
+  let ostatniGpu = 0;
   let ostatniLon, ostatniaLat, ostatniaWys, ostatnieMiejsce, poprzedniLot, ostatniTilt;
   function klatka(ms) {
+    requestAnimationFrame(klatka);
+    if (!limiter.tick(ms)) return;
     const dt = Math.min(0.09, (ms - ostatni) / 1000);
     ostatni = ms;
     czas += dt;
     krok(dt);
     ustawKamere();
+    trzymajPunkt();
+    if (sdf) {
+      if (mierz) renderer.backend.trackTimestamp = !odczytSdf;
+      const rodzajPracy = sdf.krok.update(kontekstSdf);
+      if (rodzajPracy && mierz && !odczytSdf) {
+        odczytSdf = true;
+        renderer.resolveTimestampsAsync('compute').then(wynik => {
+          if (Number.isFinite(wynik) && wynik > 0) {
+            czasSdf[rodzajPracy] = wynik;
+            czasSdf.probki++;
+          }
+          odczytSdf = false;
+        }, () => { odczytSdf = false; });
+      }
+    }
     if (ms - panel > 66 && !el('main').hidden && (lot || wys !== target || lon !== ostatniLon ||
       lat !== ostatniaLat || wys !== ostatniaWys || miejsce !== ostatnieMiejsce || poprzedniLot !== lot || ostatniTilt !== tilt)) {
       hud();
       panel = ms;
       ostatniLon = lon; ostatniaLat = lat; ostatniaWys = wys; ostatnieMiejsce = miejsce; poprzedniLot = lot; ostatniTilt = tilt;
     }
+    if (mierz) renderer.backend.trackTimestamp = !odczyt;
     renderer.render(scena, kamera);
-    requestAnimationFrame(klatka);
+    if (mierz && !odczyt) {
+      odczyt = true;
+      renderer.resolveTimestampsAsync('render').then(odczytano, () => { odczyt = false; });
+      if (gpuMs !== null && ms - ostatniGpu > 250 && !el('main').hidden) {
+        gpu.textContent = 'GPU · ' + gpuMs.toFixed(2) + ' ms';
+        ostatniGpu = ms;
+      }
+    }
   }
   el('main').hidden = false;
   el('#start').remove();
   hud();
   requestAnimationFrame(klatka);
   Object.assign(debug, { ready: true, cele, R, sample: (l, b) => probka(p, l, b),
-    stats: () => ({ lon, lat, wys, kurs, tilt, chmury, typChmur, ...s }),
+    stats: () => ({ lon, lat, wys, kurs, tilt, chmury, typChmur, oszczedne, rzadkie, pasma, buki: !!buki, sdf: sdf?.stan(),
+      czas: czasPogody ?? czas, gpuMs, gpuProbki, czasSdf: { ...czasSdf }, ...s }),
     view(h, i = 0, k = cele[i].kurs, tilt = 0) {
-      stop(); wys = target = clamp(h, min, max);
+      stop(); wys = target = clamp(h, min, max); baza = kotwica = null;
       lon = cele[i].lon; lat = cele[i].lat; miejsce = i;
-      kurs = k; pochylenie = tilt; panorama = 0; panel = -100;
+      kurs = k; pochylenie = tilt; panorama = kadr = 0; panel = -100;
     },
     frames: n => new Promise(resolve => {
       function tick() { if (--n <= 0) resolve(); else requestAnimationFrame(tick); }

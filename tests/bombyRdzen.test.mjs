@@ -39,6 +39,36 @@ test('bomby: front fali rośnie do zasięgu, tor zaczyna się w luku i kończy w
   assert.equal(d[0], 0);
 });
 
+test('Supernova przechodzi przez formację w 3D po zapłonie, oszczędza własny okręt i cel ponad zasięgiem', BEZ, async () => {
+  const sc = await scenaAi('bellator');
+  sc.wnetrznosci.ustaw(true);
+  sc.ustawTarcze(true);
+  const g = sc.gracz, [x, y, z] = pozycja(g), cel = { punkt: [x + 3800, y, z] };
+  for (const [dx, dy, dz] of [[0, 0, 0], [2000, 0, 0], [-2000, 1900, 0], [0, -3700, 0], [0, 0, 5500], [0, 0, 9700]]) {
+    sc.dodajOkret('iron-skull', { x: cel.punkt[0] + dx, y: y + dy, z: z + dz, kurs: 0 });
+  }
+  const grupa = sc.kukly.slice(0, 5), poza = sc.kukly[5];
+  assert.equal(sc.bomby.zrzuc(g.id, 'supernova', cel), B.WYNIK_BOMBY.POSZLA);
+  assert.deepEqual(B.zbierzBomby(sc).gotowe, [0, 0, 45]);
+  assert.equal(sc.bomby.zrzuc(g.id, 'supernova', cel), B.WYNIK_BOMBY.PRZELADOWANIE);
+  const b = sc.bomby.lista[0];
+  kroki(sc, b.T + b.B.implozja - 0.1);
+  assert.equal(b.kont.size, 0, 'brak trafień podczas implozji');
+  kroki(sc, 0.65);
+  assert.ok(b.kont.has(grupa[0].id) && !b.kont.has(grupa[4].id), 'kolejność przejścia frontu');
+  kroki(sc, 3.5);
+  assert.equal(b.kont.size, grupa.length);
+  assert.ok(grupa.every(o => o.zniszczony && o.zerwLicz > 0), 'cała formacja zniszczona');
+  for (const o of [poza, g]) {
+    assert.ok(!o.zniszczony);
+    assert.equal(o.zerwLicz, 0);
+    assert.equal(b.kont.has(o.id), false);
+  }
+  assert.ok(sc.bomby.przeladowanie(g, b.nr) > 0);
+  sc.czas = 45;
+  assert.equal(sc.bomby.zrzuc(g.id, 'supernova', cel), B.WYNIK_BOMBY.POSZLA);
+});
+
 test('bomby: atomowa w okręt — cel rozbity, zrzucający bez obrażeń, zdarzenie i migawka do lustra', BEZ, async () => {
   const { zbierzKrok, zastosujKrok } = await import('../src/okrety-szkielet/migawka.js');
   const sc = await scenaAi('bellator', ['iron-skull', 'frachtowiec']);

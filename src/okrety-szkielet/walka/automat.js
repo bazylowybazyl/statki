@@ -56,6 +56,29 @@ export function punktSrodkaKadluba(ob, L, blad, out) {
   return out;
 }
 
+/**
+ * PUNKT CELU RAKIETY W KADŁUBIE: punkt A[o..o+2] (rama M celu ≈ P0 mapy) → out[0..2] w KOLUMNIE KADŁUBA: x, y bez zmian, gdy
+ * pod nim jest kadłub (mapa wysokości `d.mapa`), inaczej przesunięte ku środkowi obrysu (½, ¼, 0); z — pół drogi między dnem
+ * a pokładem tej kolumny. Rakieta ma zapalnik na punkcie celu (`_parRakiety`, 2 j.): punkt na pół wysokości OBRYSU
+ * (`punktSrodkaKadluba`) leżał nad pokładem tam, gdzie kadłub jest niższy niż nadbudówki (Atlas: ~35% punktów) — rakieta
+ * dolatywała do punktu w powietrzu i wybuchała obok kadłuba. Wieże i NPC celują dalej w punkt z `punktSrodkaKadluba`
+ * (pocisk leci przez punkt dalej). Bez mapy — punkt bez zmian.
+ */
+export function punktWKolumnie(ob, mapa, A, o, out) {
+  out[0] = A[o]; out[1] = A[o + 1]; out[2] = A[o + 2];
+  if (!mapa) return out;
+  const cx = (ob.x0 + ob.x1) / 2, cy = (ob.y0 + ob.y1) / 2;
+  for (let k = 0; k < 4; k++) {
+    const s = k === 3 ? 0 : 1 / (1 << k);
+    const x = cx + (A[o] - cx) * s, y = cy + (A[o + 1] - cy) * s;
+    const ix = Math.round((x - mapa.x0) / mapa.cell), iy = Math.round((y - mapa.y0) / mapa.cell);
+    if (ix < 0 || iy < 0 || ix >= mapa.W || iy >= mapa.H) continue;
+    const p = iy * mapa.W + ix;
+    if (mapa.top[p] > -1e30) { out[0] = x; out[1] = y; out[2] = (mapa.top[p] + mapa.bot[p]) / 2; return out; }
+  }
+  return out;
+}
+
 const _c = new Float64Array(3), _q = new Float64Array(3), _s = new Float64Array(3), _w = new Float64Array(3), _o = new Float64Array(3);
 
 /**

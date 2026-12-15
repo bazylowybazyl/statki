@@ -89,6 +89,19 @@ paths:
     wyjdzie poza jego obrys + 30 j. (`uzbr`, `_uzbroj`); potem trafia jak każdy pocisk. Z tego szły trafienia własne
     w scenie `kierowanie` (salwa Bellatora z AI w 1,65 i 1,82 s walki; przegląd 32 ustawień: 14 z trafieniami rakietą,
     po poprawce 0) — test `walkaAutomat` (runda 3b), scena wypisuje broń, rodzaj i czas każdego trafienia własnego.
+  - RAKIETA W CEL NA OKRĘCIE (zapalnik 2 j. na punkcie celu): punkt celu rakiety → KOLUMNA KADŁUBA (`punktWKolumnie`,
+    `automat.js`: x, y bez zmian nad kadłubem, inaczej ku środkowi obrysu; z — pół drogi dno ↔ pokład z mapy wysokości `d.mapa`).
+    Punkt `punktSrodkaKadluba` leży na pół wysokości OBRYSU — nad pokładem tam, gdzie kadłub jest niższy niż nadbudówki
+    (Atlas: ~35% punktów): rakieta dolatywała do punktu w powietrzu i wybuchała obok (salwa 3 Bellatorów w stojącego
+    Atlasa: 11 z 36 w próżni). Wieże i NPC dalej celują w `punktSrodkaKadluba` (pocisk leci przez punkt dalej; punkt w kadłubie
+    dla wież dawał w teście `walkaAutomatAlokacje` alokacje w co 2.–3. przebiegu — skutek JIT na dalszej ścieżce wież).
+    WYBUCH OBOK KADŁUBA (`_wybuchObok`): rakieta, która odpaliła bez trafienia (wnęka, przerwa między modułami frachtowca,
+    dziura po wcześniejszych trafieniach), sprawdza odcinek dalej po torze na promień wybuchu karty (`explosionRadius`,
+    `WYBUCH_BRONI`) — kadłub albo pole tam = trafienie (`licz.rakObok`). To odpowiednik obrażeń obszarowych STAREJ gry
+    (`rocketSim._applyBlastDamage`: promień wybuchu, 30–100% obrażeń) — jeden punkt, bez kuli. Liczby (Node, `scripts/
+    obrona-punktowa.mjs --scen A`, 72 rakiety): bez tarcz 45 kadłub / 27 próżnia → 72 / 0; z tarczami 37 / 18 tarcza / 17 →
+    54 / 18 / 0; salwa Atlasa w frachtowca 38 / 19 → 52 / 5 (resztę zostawia rozbity mały okręt) — test `walkaAutomat`
+    („rakiety: …”).
   - trafienie: odcinek kroku w RUCHU WZGLĘDNYM każdego okrętu (początek w ramie z początku kroku, koniec — z końca) →
     pudło okrętu → siatka trafień → promień o długości odcinka; najbliższe wśród WSZYSTKICH okrętów, także własnego
     (własny okręt: wyżej, „WŁASNY OKRĘT W TRAFIENIU”); prawo trafienia jak strzał dema (`ScenaSzkieletu._trafienie`).
@@ -226,17 +239,25 @@ paths:
 - Pomiary (Node, nastawy gry ×4 / ×3): celność automatu dział — ~100% na 50% zasięgu, 91% na 90% (cel stoi), 82% na 90%
   przy 150 j/s w poprzek; czasy rozbicia Bellatora z automatem i bez — `docs/nowa-gra/ZASIEGI-broni-2026-12-14.md`.
 
-## Bomby: atomowa (5) i plazmowa (6) (prośba użytkownika 2026-12-15)
+## Bomby — atomowa (5), plazmowa (6) i Supernova (7)
 
 - Słowa użytkownika (o demie lotu Bellatorem nad miastem): „tak przenieś do gry daj mi je pod klawisz 5 i 6” — obie bomby
   z dema (`dema/miasto-lot/bomby.js`, `bombyFala.js`, `bombyObraz.js`; demo zostaje bez zmian) przeniesione do gry
-  w kosmosie. 5 — bomba atomowa, 6 — plazmowa; zrzut w punkt pod kursorem: okręt pod kursorem (punkt na jego powierzchni
+  w kosmosie. Wszystkie trzy bomby lecą w punkt pod kursorem, na okręt (punkt na jego powierzchni
   — bomba leci za nim) albo płaszczyzna na wysokości gracza. Wynik przy celowniku (`ctx.komunikatWalki`) i w linii HUD
-  modułu (gotowość obu bomb); w pauzie klawisz odrzucony z napisem (jak salwa).
+  modułu (gotowość bomb). W pauzie klawisz odrzucony z napisem (jak salwa).
+- Supernova (`Digit7` / `Numpad7`, `bomba.supernova`, indeks 2 w `RODZAJE_BOMB` i `gotowe`).
+  Po 0,8 s zapadania gwiazdy fala przechodzi przez formację w 3D do 8700 j. (6 × promień atomowej).
+  Obrażenia z odległością maleją. Fala omija zrzucającego, obejmuje też sojuszników. Powrót działa na luźne płyty.
+  `src/gra/bomby/supernova.js` odtwarza lot, zapadanie, wyrzut wzdłuż biegunów i wygasanie na zegarze obrazu.
+  `src/3d/bomby/supernova3D.js` zawiera pulę fotosfer i dysków o wspólnej osi ze strugami.
+  Korzysta z rozgrzewki bomb, szumu i partii poświat. Front, powrót, błysk i ustawienia F2 jak przy innych bombach.
+  Próba na formacji 12 Bellatorów z okrętem kontrolnym poza falą i kadrami z kilku stron
+  przez `node scripts/webgpu/gra-zrzuty.mjs --sceny supernova --tarcze wl --out .tmp/supernova`.
 - RDZEŃ (`walka/bomby.js`, `sc.bomby`, krok po walce, przed wnętrznościami — rdzeń reaktora trafiony falą ginie w tym samym
   kroku; rozkaz `bomba(id, rodzaj, cel)` bez wyniku, wynik w migawce `bomby.wynik`): lot z luku pod kadłubem łukiem
   Hermite'a (cel na okręcie — koniec łuku dogina się co krok), wybuch na końcu toru (w próżni bez „170 m nad gruntem”);
-  zasięg zrzutu 15 tys. j., przeładowanie 1,2 s na rodzaj (liczby dema), blokada w skoku / ładowaniu skoku / hipercruise'ie
+  zasięg zrzutu 15 tys. j., osobne przeładowania (atom i plazma po 1,2 s, Supernova 45 s), blokada w skoku / ładowaniu skoku / hipercruise'ie
   i z okrętu zniszczonego. FALA: front r(t) jak w demie, okręt dostaje go PASMAMI ODLEGŁOŚCI (najmniej 40 j. na pasmo —
   koszt ~2,5 ms na pasmo Atlasa): belki pękają z zanikiem E·(1 − d / zasięg)² (BEZ mnożnika twardości celu — wytrzymałość
   jest w HP belek), płyty w kuli ognia (`para`) wyparowują (`ukryj`), dalej do `plyty` odrywają się i odlatują od wybuchu.
@@ -254,7 +275,7 @@ paths:
   rodzaj, id, t, T), wybuchy kroku (`ZD_BOMBA`: rodzaj, punkt, id, strzelec, cel, czas sceny), przeładowanie gracza, wynik
   ostatniego zrzutu (`WYNIK_BOMBY`); lustro: `sc.bomby.lustro`.
 - OBRAZ (`src/gra/bomby/obraz.js` + `src/3d/bomby/`: kopie świadome prymitywów i materiałów dema — kłęby, smugi, poświaty,
-  kadłubki, kula ognia, kula plazmy): przebieg wybuchów jak w demie, przełożony na próżnię — atom: błysk, kula ognia rośnie,
+  kadłubki, kula ognia, kula plazmy). W próżni przy wybuchu atomowym po błysku kula ognia rośnie,
   wrze i stygnie w dym BEZ wznoszenia, „czapa” to kłęby z żarem odlatujące promieniście (obłok dookoła punktu), bez trzonu
   pyłu, pyłu fali i pogorzeliska; plazma: implozja (rosnący punkt), błękitny błysk, kula z łukami wyładowań w przestrzeń,
   zapadnięcie z drugim błyskiem, para i żar wyciętego metalu. Wariant klasyczny = podbicie bloomu
@@ -263,6 +284,11 @@ paths:
   DUŻE LICZBY: grupa bomb w grupie okrętów, `position` = cel kamery (fizyka), bufory względem niego (`poczatekKlatki`),
   w grafie `modelViewMatrix`. Czas obrazu = czas fizyki lustra (pauza stoi), bomby w locie interpolowane między krokami.
   Rozgrzewka: wpis „bomby (…)” (`WARIANT_INSTANCJI`, kamera perspektywy). Reset (F9) czyści obraz.
+- `koronaDetonacji.js` korzysta ze wspólnej partii poświat. W nowym wariancie 5 ma stygnącą skorupę
+  i nierówne wyrzuty rozpalonego gazu. Pod 6 włókna zbiegają się podczas implozji i zapadania,
+  a pasma wyładowań wirują wokół kuli. Położenie pasm wynika z wieku i ziarna zdarzenia.
+  Wariant wybiera „Efekty rakiet i bomb” (niżej). Osobne ustawienia błysku kamery, fali i powrotu
+  nadal obowiązują, wybuch reaktora ma własny profil.
 - FALA UDERZENIOWA — KULISTA (prośba użytkownika 2026-12-15: „w grze była fajna refrakcja / fala uderzeniowa — potrzebuję
   też taką fajną falę uderzeniową, tylko kulistą, w grze”): SAMA REFRAKCJA, bez świecącego obrysu (`src/3d/bomby/
   falaKulista3D.js`). Kula w świecie, nie pierścień w ekranie jak w demie: siatka kuli (strona tylna) na warstwie DIST
@@ -324,22 +350,32 @@ paths:
   chwilę obrazu, `z3`; strzał `_onShot` (lufa z rdzenia, skala = skala wieży, nośnik = prędkość wylotu na wysokości
   wylotu); trafienie `impact` z `ActiveCarrier`. JEDNA KAMERA (perspektywa): pule rysują się na z warstwy + z podanej
   (`PROJECTILE_LAYER_Z` 14, `FX_LAYER_Z` 15) — adapter podaje z ZDARZENIA minus warstwę, obraz leży na prawdziwej
-  wysokości. Rakiety rysuje `ObrazRakiet` (niżej), nie `WeaponFx` (narzędzia: `__gra.walka.rakietyStare(true)` — dawna smuga pocisku do A/B). Błysk i wybuch receptur leżą poziomo (receptury 2D).
+  wysokości. Rakiety rysuje `ObrazRakiet` (niżej), nie `WeaponFx` (narzędzia: `__gra.walka.rakietyStare(true)` — dawna smuga pocisku do A/B).
+  Tempest i Yamato dostają pełny kierunek lufy, normalną trafienia i prędkości XYZ z `ZD_STRZAL` i `ZD_TRAF`.
+  Partia `Dziala3D` (reguła `efekty-broni`) używa czasu obrazu `SimClock.sim + dtO`. Tarcze mają osobne trafienia
+  `ZD_TARCZA`. Tymczasowy przełącznik F2 „Efekty dział” (`efektyDzial`, na żywo, domyślnie 3D) czeka na ocenę
+  rozmiaru i czytelności salw. Wybór „dawne” przywraca receptury 2D.
   Zegar `SimClock.sim` przesuwa powłoka (`start.js`, raz na krok) — moduł nie woła `advance`. Przeliczenia fizyka → gra —
   `uklad.js`.
 - OBRAZ RAKIET (`src/gra/walka/smugiRakiet.js`, prośba użytkownika 2026-12-15: „Rakietom (klawisz 3) brakuje smug — w demie
   latanie nad miastem smugi są, można je wziąć do gry.”): kadłubek, płomień dyszy (narasta 0,08 s, migocze), łuna dyszy
-  i smuga dymu od zapłonu — przebieg 1:1 z `dema/miasto-lot/rakiety.js` (`klatka`), parametry z `parametryRakiety` (tabela
+  i smuga dymu od zapłonu. Parametry z `parametryRakiety` (tabela
   `RAKIETY` + zapłon z karty; SAMA TABELA NIE MA `zaplon` — narastanie płomienia wychodziło NaN, a NaN w buforze połówkowym
   rysuje czarne kwady). Prymitywy: kopia obrazu dema pod kosmos zrobiona przez sesję bomb (`src/3d/bomby/efektyBomb3D.js`),
-  WŁASNA instancja z pulami pod salwy kilku okrętów (512 smug, 512 kadłubków, 1280 poświat; salwa Atlasa = 57 rakiet),
+  WŁASNA instancja z pulami pod salwy kilku okrętów (512 smug, 512 kadłubków, 3072 poświaty, 768 kłębów, salwa Atlasa = 57 rakiet),
   0 zasobów per rakieta, rozgrzewka „rakiety: smugi, płomienie, kadłubki”. Rakiety z lustra walki (rodzaj RAKIETA) na
   chwilę obrazu; rakieta, której nie ma w lustrze (trafiła, zgasła, zestrzelona), kończy smugę w ostatnim miejscu — smuga
-  zostaje w świecie i gaśnie po `dym.zycie`. Czas efektów = czas obrazu (pauza stoi), początek klatki przy celu kamery.
+  zostaje w świecie. Punkty żyją przez `dym.zycie` na potrzeby F2. W nowym obrazie krycie cienkich włókien
+  spada kwadratowo do zera przez 1,65 s. Czas efektów = czas obrazu (pauza stoi), początek klatki przy celu kamery.
   PRZEŁĄCZNIK W GRZE (F2) „Smugi rakiet” (`smugiRakiet`, na żywo): grubość smug, płomieni i kadłubków ×1 (jak w demie — demo
-  patrzy z ~0,35 px/j., kadr gry z 0,08–0,2 px/j., więc ×1 daje 1–2 px) / ×2 (domyślnie) / ×3. Kadłubek z emisją 0,3
-  (w próżni strona bez Słońca byłaby czarna). Koszt GPU salwy bez różnicy wobec dawnej smugi pocisku (scena `rakiety`:
-  ~0,47 ms obie). Hak: `rakietySiatki(maska)`, `rakietyDiag()`, `stats().rakiety`.
+  patrzy z ~0,35 px/j., kadr gry z 0,08–0,2 px/j., więc ×1 daje 1–2 px) / ×2 (domyślnie) / ×3.
+  Hak: `rakietySiatki(maska)` (bit 3 dla obu wersji kadłubka), `rakietyDiag()`, `stats().rakiety`.
+- Tymczasowe F2 „Efekty rakiet i bomb” (`efektyRakiet`, na żywo, domyślnie nowe) czeka na ocenę czytelności
+  dymu i detonacji pod 3, 5 i 6. Warianty dzielą punkty smug i bufor instancji kadłubków (`kadlubki3D.js`).
+  Nowe trafienia salwy i zestrzelenia w locie trafiają z `ZD_TRAF` do puli `trafieniaRakiet.js`
+  (128 zdarzeń, rozrzut i dryf w 3D). Do porównania samych trafień potrzebna jest kolejna salwa.
+  Pociski maszyn pozostają na ścieżce myśliwców. Testy `tests/efektyRakiet.test.mjs`, `tests/bombyObraz.test.mjs`,
+  sceny WebGPU `rakiety,bomby`.
 - Hak `przedRenderem` (`moduly.js`): po świecie klatki, przed `Core3D.render()` — wieże, rakiety i `WeaponFx.sync`.
 - `src/gra/walka/stanWalki.js` (czysty, test `walkaStrona`): cel do rdzenia tylko po zmianie (≥ 2 j., okręt, rodzaj —
   porównanie liczb, stałe obiekty celu), spust grupy, RESET świata (`poResecie`: spust i cel od nowa, lista okrętów F6
@@ -353,6 +389,8 @@ paths:
 
 ## Jak sprawdzić
 
+- `node scripts/webgpu/gra-zrzuty.mjs --sceny dziala3D --out .tmp/dziala3D` — salwy obu grup w Bellatora powyżej
+  gracza, porównanie pocisków na tej samej klatce w pauzie, widok wzdłuż toru i uderzenie z dwóch kierunków.
 - `node --test tests/walkaRdzen.test.mjs` (geometria wież, gniazda, pocisk w ruchu względnym, dziedziczenie, cel wyżej /
   niżej, linia przez kadłub, wieża ginie z płytą, świat w biegu bit w bit, migawka do lustra, koszt kroku — próg z
   `HULLFALL_TESTY_WYDAJNOSC=1`); `tests/statkiSzkielet.test.mjs` (demo i worker), `tests/rdzenCzysty.test.mjs`.

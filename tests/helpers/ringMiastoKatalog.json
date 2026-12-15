@@ -1,0 +1,1405 @@
+{
+"zrodlo": "dema/budynki-miasta/tn2/spis.json (migawka 2026-12-14)",
+"modele": [
+{
+"nazwa": "tn-dw-78x52-h-z1",
+"rzut": [
+77.7,
+51.7
+],
+"wysokosc": 63.3
+},
+{
+"nazwa": "tn-dw-78x52-h-z2",
+"rzut": [
+77.7,
+51.7
+],
+"wysokosc": 77.65
+},
+{
+"nazwa": "tn-dw-78x52-h-z3",
+"rzut": [
+77.7,
+51.7
+],
+"wysokosc": 91.67
+},
+{
+"nazwa": "tn-hc-104x104-h-z1",
+"rzut": [
+104.6,
+104.6
+],
+"wysokosc": 91.4
+},
+{
+"nazwa": "tn-hc-104x104-h-z2",
+"rzut": [
+104.6,
+104.6
+],
+"wysokosc": 83.0
+},
+{
+"nazwa": "tn-hc-104x104-h-z3",
+"rzut": [
+104.6,
+104.6
+],
+"wysokosc": 84.87
+},
+{
+"nazwa": "tn-hc-104x104-w-z1",
+"rzut": [
+104.6,
+104.6
+],
+"wysokosc": 42.07
+},
+{
+"nazwa": "tn-hc-104x104-w-z2",
+"rzut": [
+104.6,
+104.6
+],
+"wysokosc": 68.47
+},
+{
+"nazwa": "tn-hc-104x104-w-z3",
+"rzut": [
+104.6,
+104.6
+],
+"wysokosc": 62.0
+},
+{
+"nazwa": "tn-hc-104x104-w-z4",
+"rzut": [
+104.6,
+104.6
+],
+"wysokosc": 59.6
+},
+{
+"nazwa": "tn-hc-104x104-w-z5",
+"rzut": [
+104.6,
+104.6
+],
+"wysokosc": 33.67
+},
+{
+"nazwa": "tn-hg-104x78-n-z1",
+"rzut": [
+104.5,
+77.7
+],
+"wysokosc": 54.47
+},
+{
+"nazwa": "tn-hg-104x78-n-z2",
+"rzut": [
+104.5,
+77.7
+],
+"wysokosc": 54.47
+},
+{
+"nazwa": "tn-hg-104x78-n-z3",
+"rzut": [
+104.5,
+77.7
+],
+"wysokosc": 56.47
+},
+{
+"nazwa": "tn-hm-78x52-d-z1",
+"rzut": [
+77.7,
+51.7
+],
+"wysokosc": 17.53
+},
+{
+"nazwa": "tn-hm-78x52-d-z2",
+"rzut": [
+77.7,
+51.7
+],
+"wysokosc": 17.34
+},
+{
+"nazwa": "tn-hp-26x26-d-z1",
+"rzut": [
+25.7,
+25.7
+],
+"wysokosc": 17.0
+},
+{
+"nazwa": "tn-hp-26x26-d-z2",
+"rzut": [
+25.7,
+25.7
+],
+"wysokosc": 17.0
+},
+{
+"nazwa": "tn-hp-26x26-d-z3",
+"rzut": [
+25.7,
+25.7
+],
+"wysokosc": 17.0
+},
+{
+"nazwa": "tn-hp-52x26-d-z1",
+"rzut": [
+51.7,
+25.7
+],
+"wysokosc": 17.0
+},
+{
+"nazwa": "tn-hp-52x26-d-z2",
+"rzut": [
+51.7,
+25.7
+],
+"wysokosc": 17.0
+},
+{
+"nazwa": "tn-hs-24-d-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 13.27
+},
+{
+"nazwa": "tn-hs-24-d-z2",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 13.67
+},
+{
+"nazwa": "tn-hs-24-d-z3",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 13.27
+},
+{
+"nazwa": "tn-hs-32-d-z1",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 13.67
+},
+{
+"nazwa": "tn-hs-32-d-z2",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 13.27
+},
+{
+"nazwa": "tn-hs-32-d-z3",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 13.27
+},
+{
+"nazwa": "tn-hs-44-d-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 13.52
+},
+{
+"nazwa": "tn-hs-44-d-z2",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 13.52
+},
+{
+"nazwa": "tn-hs-44-d-z3",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 13.52
+},
+{
+"nazwa": "tn-hw-52x52-h-kluby-z1",
+"rzut": [
+51.7,
+51.7
+],
+"wysokosc": 59.2
+},
+{
+"nazwa": "tn-hw-52x52-h-kluby-z2",
+"rzut": [
+51.7,
+51.7
+],
+"wysokosc": 65.8
+},
+{
+"nazwa": "tn-hw-52x52-h-z1",
+"rzut": [
+52.5,
+52.5
+],
+"wysokosc": 88.87
+},
+{
+"nazwa": "tn-hw-52x52-h-z2",
+"rzut": [
+52.5,
+52.5
+],
+"wysokosc": 71.67
+},
+{
+"nazwa": "tn-hz-24-n-rozrywkowy-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 31.45
+},
+{
+"nazwa": "tn-hz-24-n-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 33.67
+},
+{
+"nazwa": "tn-hz-24-n-z2",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 32.67
+},
+{
+"nazwa": "tn-hz-24-w-rozrywkowy-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 31.45
+},
+{
+"nazwa": "tn-hz-24-w-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 57.07
+},
+{
+"nazwa": "tn-hz-24-w-z2",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 45.87
+},
+{
+"nazwa": "tn-hz-32-n-rozrywkowy-z1",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 34.87
+},
+{
+"nazwa": "tn-hz-32-n-z1",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 40.27
+},
+{
+"nazwa": "tn-hz-32-n-z2",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 40.27
+},
+{
+"nazwa": "tn-hz-32-w-rozrywkowy-z1",
+"rzut": [
+37.65,
+23.2
+],
+"wysokosc": 34.47
+},
+{
+"nazwa": "tn-hz-32-w-z1",
+"rzut": [
+37.65,
+23.2
+],
+"wysokosc": 56.67
+},
+{
+"nazwa": "tn-hz-32-w-z2",
+"rzut": [
+37.65,
+23.2
+],
+"wysokosc": 52.67
+},
+{
+"nazwa": "tn-hz-44-n-dom-towarowy-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 23.57
+},
+{
+"nazwa": "tn-hz-44-n-rozrywkowy-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 30.47
+},
+{
+"nazwa": "tn-hz-44-n-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 41.92
+},
+{
+"nazwa": "tn-hz-44-n-z2",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 32.25
+},
+{
+"nazwa": "tn-hz-44-w-dom-towarowy-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 25.62
+},
+{
+"nazwa": "tn-hz-44-w-rozrywkowy-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 28.47
+},
+{
+"nazwa": "tn-hz-44-w-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 54.93
+},
+{
+"nazwa": "tn-hz-44-w-z2",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 50.32
+},
+{
+"nazwa": "tn-hz-60-n-dom-towarowy-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 25.37
+},
+{
+"nazwa": "tn-hz-60-n-rozrywkowy-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 32.47
+},
+{
+"nazwa": "tn-hz-60-n-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 38.27
+},
+{
+"nazwa": "tn-hz-60-n-z2",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 37.87
+},
+{
+"nazwa": "tn-hz-60-w-dom-towarowy-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 25.77
+},
+{
+"nazwa": "tn-hz-60-w-rozrywkowy-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 33.71
+},
+{
+"nazwa": "tn-hz-60-w-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 58.47
+},
+{
+"nazwa": "tn-hz-60-w-z2",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 50.07
+},
+{
+"nazwa": "tn-hz-80-n-dom-towarowy-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 25.37
+},
+{
+"nazwa": "tn-hz-80-n-rozrywkowy-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 34.87
+},
+{
+"nazwa": "tn-hz-80-n-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 36.67
+},
+{
+"nazwa": "tn-hz-80-n-z2",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 33.67
+},
+{
+"nazwa": "tn-hz-80-w-dom-towarowy-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 28.47
+},
+{
+"nazwa": "tn-hz-80-w-rozrywkowy-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 28.87
+},
+{
+"nazwa": "tn-hz-80-w-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 58.47
+},
+{
+"nazwa": "tn-hz-80-w-z2",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 58.87
+},
+{
+"nazwa": "tn-kw-104x104-n-z1",
+"rzut": [
+103.7,
+103.7
+],
+"wysokosc": 27.64
+},
+{
+"nazwa": "tn-kw-104x104-n-z2",
+"rzut": [
+103.7,
+103.7
+],
+"wysokosc": 36.47
+},
+{
+"nazwa": "tn-kw-78x78-n-z1",
+"rzut": [
+77.7,
+77.7
+],
+"wysokosc": 35.21
+},
+{
+"nazwa": "tn-kw-78x78-n-z2",
+"rzut": [
+77.7,
+77.7
+],
+"wysokosc": 34.68
+},
+{
+"nazwa": "tn-kw-78x78-w-z1",
+"rzut": [
+77.7,
+77.7
+],
+"wysokosc": 45.82
+},
+{
+"nazwa": "tn-kw-78x78-w-z2",
+"rzut": [
+77.7,
+77.7
+],
+"wysokosc": 54.82
+},
+{
+"nazwa": "tn-os-104x104-h-z1",
+"rzut": [
+103.7,
+103.7
+],
+"wysokosc": 68.27
+},
+{
+"nazwa": "tn-os-104x104-h-z2",
+"rzut": [
+103.7,
+103.7
+],
+"wysokosc": 79.67
+},
+{
+"nazwa": "tn-os-104x104-w-z1",
+"rzut": [
+103.7,
+103.7
+],
+"wysokosc": 65.77
+},
+{
+"nazwa": "tn-os-104x104-w-z2",
+"rzut": [
+103.7,
+103.7
+],
+"wysokosc": 82.67
+},
+{
+"nazwa": "tn-os-104x78-h-z1",
+"rzut": [
+103.7,
+77.7
+],
+"wysokosc": 66.45
+},
+{
+"nazwa": "tn-os-104x78-w-z1",
+"rzut": [
+103.7,
+77.7
+],
+"wysokosc": 64.91
+},
+{
+"nazwa": "tn-pg-32-n-z1",
+"rzut": [
+37.2,
+54.4
+],
+"wysokosc": 33.17
+},
+{
+"nazwa": "tn-pg-32-n-z2",
+"rzut": [
+37.2,
+54.4
+],
+"wysokosc": 25.77
+},
+{
+"nazwa": "tn-pg-32-w-z1",
+"rzut": [
+37.2,
+54.4
+],
+"wysokosc": 49.27
+},
+{
+"nazwa": "tn-pg-32-w-z2",
+"rzut": [
+37.2,
+54.4
+],
+"wysokosc": 45.57
+},
+{
+"nazwa": "tn-pg-44-n-z1",
+"rzut": [
+49.2,
+54.4
+],
+"wysokosc": 28.51
+},
+{
+"nazwa": "tn-pg-44-n-z2",
+"rzut": [
+49.2,
+54.4
+],
+"wysokosc": 25.57
+},
+{
+"nazwa": "tn-pg-44-w-z1",
+"rzut": [
+49.2,
+54.4
+],
+"wysokosc": 36.45
+},
+{
+"nazwa": "tn-pg-44-w-z2",
+"rzut": [
+49.2,
+54.4
+],
+"wysokosc": 50.07
+},
+{
+"nazwa": "tn-pg-60-n-z1",
+"rzut": [
+65.2,
+54.4
+],
+"wysokosc": 21.77
+},
+{
+"nazwa": "tn-pg-60-n-z2",
+"rzut": [
+65.2,
+54.4
+],
+"wysokosc": 24.09
+},
+{
+"nazwa": "tn-pg-60-w-z1",
+"rzut": [
+65.2,
+54.4
+],
+"wysokosc": 44.22
+},
+{
+"nazwa": "tn-pg-60-w-z2",
+"rzut": [
+65.2,
+54.4
+],
+"wysokosc": 44.35
+},
+{
+"nazwa": "tn-pz-24-n-brama-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 33.07
+},
+{
+"nazwa": "tn-pz-24-n-narozny-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 25.96
+},
+{
+"nazwa": "tn-pz-24-n-tarasowy-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 29.07
+},
+{
+"nazwa": "tn-pz-24-n-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 22.45
+},
+{
+"nazwa": "tn-pz-24-n-z2",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 30.67
+},
+{
+"nazwa": "tn-pz-24-n-z3",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 28.37
+},
+{
+"nazwa": "tn-pz-24-w-brama-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 38.13
+},
+{
+"nazwa": "tn-pz-24-w-cofniety-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 38.07
+},
+{
+"nazwa": "tn-pz-24-w-narozny-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 47.07
+},
+{
+"nazwa": "tn-pz-24-w-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 36.47
+},
+{
+"nazwa": "tn-pz-24-w-z2",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 42.97
+},
+{
+"nazwa": "tn-pz-24-w-z3",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 55.97
+},
+{
+"nazwa": "tn-pz-32-n-brama-z1",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 22.87
+},
+{
+"nazwa": "tn-pz-32-n-cofniety-z1",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 31.6
+},
+{
+"nazwa": "tn-pz-32-n-skrzydla-z1",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 30.27
+},
+{
+"nazwa": "tn-pz-32-n-z1",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 31.36
+},
+{
+"nazwa": "tn-pz-32-n-z2",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 22.47
+},
+{
+"nazwa": "tn-pz-32-n-z3",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 25.82
+},
+{
+"nazwa": "tn-pz-32-w-cofniety-z1",
+"rzut": [
+37.65,
+23.2
+],
+"wysokosc": 54.27
+},
+{
+"nazwa": "tn-pz-32-w-skrzydla-z1",
+"rzut": [
+37.65,
+23.2
+],
+"wysokosc": 45.47
+},
+{
+"nazwa": "tn-pz-32-w-tarasowy-z1",
+"rzut": [
+37.65,
+23.2
+],
+"wysokosc": 38.05
+},
+{
+"nazwa": "tn-pz-32-w-z1",
+"rzut": [
+37.65,
+23.2
+],
+"wysokosc": 46.54
+},
+{
+"nazwa": "tn-pz-32-w-z2",
+"rzut": [
+37.65,
+23.2
+],
+"wysokosc": 41.4
+},
+{
+"nazwa": "tn-pz-32-w-z3",
+"rzut": [
+37.65,
+23.2
+],
+"wysokosc": 46.95
+},
+{
+"nazwa": "tn-pz-44-n-narozny-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 43.37
+},
+{
+"nazwa": "tn-pz-44-n-skrzydla-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 27.07
+},
+{
+"nazwa": "tn-pz-44-n-tarasowy-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 28.61
+},
+{
+"nazwa": "tn-pz-44-n-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 33.57
+},
+{
+"nazwa": "tn-pz-44-n-z2",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 31.58
+},
+{
+"nazwa": "tn-pz-44-n-z3",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 28.13
+},
+{
+"nazwa": "tn-pz-44-w-brama-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 41.96
+},
+{
+"nazwa": "tn-pz-44-w-narozny-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 58.47
+},
+{
+"nazwa": "tn-pz-44-w-tarasowy-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 40.26
+},
+{
+"nazwa": "tn-pz-44-w-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 46.61
+},
+{
+"nazwa": "tn-pz-44-w-z2",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 50.07
+},
+{
+"nazwa": "tn-pz-44-w-z3",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 36.47
+},
+{
+"nazwa": "tn-pz-60-n-brama-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 27.07
+},
+{
+"nazwa": "tn-pz-60-n-cofniety-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 24.99
+},
+{
+"nazwa": "tn-pz-60-n-narozny-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 32.37
+},
+{
+"nazwa": "tn-pz-60-n-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 28.97
+},
+{
+"nazwa": "tn-pz-60-n-z2",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 34.61
+},
+{
+"nazwa": "tn-pz-60-n-z3",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 28.37
+},
+{
+"nazwa": "tn-pz-60-w-brama-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 43.12
+},
+{
+"nazwa": "tn-pz-60-w-cofniety-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 43.28
+},
+{
+"nazwa": "tn-pz-60-w-skrzydla-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 57.84
+},
+{
+"nazwa": "tn-pz-60-w-z1",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 35.77
+},
+{
+"nazwa": "tn-pz-60-w-z2",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 46.03
+},
+{
+"nazwa": "tn-pz-60-w-z3",
+"rzut": [
+65.2,
+23.2
+],
+"wysokosc": 34.87
+},
+{
+"nazwa": "tn-pz-80-n-cofniety-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 31.27
+},
+{
+"nazwa": "tn-pz-80-n-skrzydla-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 24.17
+},
+{
+"nazwa": "tn-pz-80-n-tarasowy-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 35.64
+},
+{
+"nazwa": "tn-pz-80-n-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 28.47
+},
+{
+"nazwa": "tn-pz-80-n-z2",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 32.62
+},
+{
+"nazwa": "tn-pz-80-n-z3",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 32.65
+},
+{
+"nazwa": "tn-pz-80-w-narozny-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 43.26
+},
+{
+"nazwa": "tn-pz-80-w-skrzydla-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 47.16
+},
+{
+"nazwa": "tn-pz-80-w-tarasowy-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 45.33
+},
+{
+"nazwa": "tn-pz-80-w-z1",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 37.67
+},
+{
+"nazwa": "tn-pz-80-w-z2",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 52.57
+},
+{
+"nazwa": "tn-pz-80-w-z3",
+"rzut": [
+85.2,
+23.2
+],
+"wysokosc": 41.57
+},
+{
+"nazwa": "tn-sz-24-d-z1",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 11.46
+},
+{
+"nazwa": "tn-sz-24-d-z2",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 9.81
+},
+{
+"nazwa": "tn-sz-24-d-z3",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 12.11
+},
+{
+"nazwa": "tn-sz-24-d-z4",
+"rzut": [
+29.2,
+23.2
+],
+"wysokosc": 8.06
+},
+{
+"nazwa": "tn-sz-32-d-z1",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 13.31
+},
+{
+"nazwa": "tn-sz-32-d-z2",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 11.91
+},
+{
+"nazwa": "tn-sz-32-d-z3",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 11.66
+},
+{
+"nazwa": "tn-sz-32-d-z4",
+"rzut": [
+37.2,
+23.2
+],
+"wysokosc": 8.51
+},
+{
+"nazwa": "tn-sz-44-d-z1",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 13.81
+},
+{
+"nazwa": "tn-sz-44-d-z2",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 13.51
+},
+{
+"nazwa": "tn-sz-44-d-z3",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 13.42
+},
+{
+"nazwa": "tn-sz-44-d-z4",
+"rzut": [
+49.2,
+23.2
+],
+"wysokosc": 13.57
+},
+{
+"nazwa": "tn-wp-52x52-h-z1",
+"rzut": [
+51.7,
+51.7
+],
+"wysokosc": 73.67
+},
+{
+"nazwa": "tn-wp-52x52-h-z2",
+"rzut": [
+51.7,
+51.7
+],
+"wysokosc": 94.97
+},
+{
+"nazwa": "tn-wp-52x52-h-z3",
+"rzut": [
+51.7,
+51.7
+],
+"wysokosc": 80.25
+},
+{
+"nazwa": "tn-zg-32-h-z1",
+"rzut": [
+38.1,
+23.66
+],
+"wysokosc": 76.05
+},
+{
+"nazwa": "tn-zg-32-h-z2",
+"rzut": [
+38.1,
+23.66
+],
+"wysokosc": 79.95
+},
+{
+"nazwa": "tn-zg-44-h-z1",
+"rzut": [
+50.13,
+24.07
+],
+"wysokosc": 81.09
+},
+{
+"nazwa": "tn-zg-44-h-z2",
+"rzut": [
+50.13,
+24.07
+],
+"wysokosc": 71.41
+},
+{
+"nazwa": "tn-zg-60-h-z1",
+"rzut": [
+66.1,
+24.07
+],
+"wysokosc": 77.27
+},
+{
+"nazwa": "tn-zg-60-h-z2",
+"rzut": [
+66.1,
+24.07
+],
+"wysokosc": 84.97
+}
+]
+}

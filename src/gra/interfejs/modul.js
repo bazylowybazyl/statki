@@ -19,11 +19,12 @@ import { SensorSystem } from '../../game/sensorSystem.js';
 import { createRadarFeed } from '../../ui/radar/radarFeed.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
-import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja } from './encje.js';
+import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja, ustawMaszyny } from './encje.js';
 import { utworzEnvRadaru, odswiezEnv, cechyTerenu, krokCzujnikow } from './radar.js';
 import { utworzSkaner, impuls, krokSkanera } from './skaner.js';
 import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, encjaPodKursorem, zasiegNamiaru, ustawZasiegBroniNamiaru } from './namierzanie.js';
 import { KokpitGry } from './kokpit.js';
+import { BOMBY } from '../../okrety-szkielet/walka/bomby.js';
 import { daneKokpitu, utworzDaneKokpitu, opisCelu, stanNapedu, utworzStanNapedu, stanWalki, utworzStanWalki } from './kokpitDane.js';
 import { utworzNakladke, rzutEncji } from './nakladka.js';
 import { utworzWidok, punktCelowaniaSceny } from './widok.js';
@@ -63,8 +64,6 @@ function migawkaNapedu(h) {
   try { return h.stan() || null; } catch { return null; }
 }
 
-const BRAK_MASZYN = Object.freeze([]);
-
 /** Encje interfejsu z lustra: pozy obrazu tej klatki (`okr3d.obrazy`), części ~10 Hz. */
 function odswiezEncje(ctx, zCzesciami) {
   const fiz = ctx.fiz, obrazy = ctx.okr3d?.obrazy || [];
@@ -77,7 +76,7 @@ function odswiezEncje(ctx, zCzesciami) {
   odswiezSwiat(I.sw, { u: ctx.u, dane: I.odczyty, zPlaszczyzny: I.zPl, klasy: I.klasy, czesci: zCzesciami });
   // maszyny innych modułów (myśliwce — `ctx.encjeDodatkowe`, kształt encji `encje.js`): OSOBNA lista `sw.maszyny` — radar
   // i kwadraty IFF; namiar T / Tab, skan X i `SensorSystem` liczą tylko okręty (`sw.npcs`)
-  I.sw.maszyny = ctx.encjeDodatkowe || BRAK_MASZYN;
+  ustawMaszyny(I.sw, ctx.encjeDodatkowe);
 }
 
 export const modulInterfejsu = {
@@ -264,7 +263,7 @@ export const modulInterfejsu = {
       if (wlot !== I._wlot) { I._wlot = wlot; I._lokacja = wlot ? `${wlot} — atmosfera` : ''; }
       we.lokacja = I._lokacja;
       daneKokpitu(we, I.dane);
-      I.kokpit.aktualizujGre(I.dane);
+      I.kokpit.aktualizujGre(I.dane, ctx.fiz.bomby?.lustro?.gotowe[BOMBY.supernova.nr]);
       I.pomiar.kokpitMs = performance.now() - t2;
     }
     // nakładka co klatkę (pozy tej klatki)

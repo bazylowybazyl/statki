@@ -145,6 +145,40 @@ async function scenaDetonacji() {
   return { ctx, o, klatka, bomba, cam };
 }
 
+test('Supernova: materiały, zapadanie, zapłon, pauza, wygaszenie i reset', async () => {
+  const { o, klatka, bomba, cam } = await scenaDetonacji();
+  cam.position.z = 18000;
+  bomba(2);
+  const [g, d] = o.supernovy.siatki;
+  for (const m of [g, d]) {
+    const wgsl = buildRender(m);
+    assert.ok(wgsl.vertex.length > 100 && wgsl.fragment.length > 100);
+    assert.ok(m.material.depthTest && !m.material.depthWrite);
+  }
+  klatka(0.45);
+  assert.ok(g.visible && d.visible && o.stat.fale === 1 && o.kadr.w === 0);
+  const r = g.scale.x;
+  klatka(0.78);
+  assert.ok(g.scale.x < r);
+  klatka(0.85);
+  assert.ok(o.kadr.w > 0 && o.stat.fale === 1);
+  klatka(1.7);
+  assert.ok(g.scale.x > 1000 && d.scale.x > 4000 && o.stat.poswiaty > 100);
+  const rd = d.scale.x;
+  o.trybFali = 'brak';
+  klatka(1.7);
+  assert.equal(o.stat.fale, 0);
+  assert.equal(d.scale.x, rd);
+  klatka(6);
+  assert.ok(!g.visible && d.visible);
+  klatka(8);
+  assert.ok(!g.visible && !d.visible && !o.wybuchy.length);
+  bomba(2);
+  klatka(1);
+  o.poResecie();
+  assert.ok(o.supernovy.siatki.every(m => !m.visible));
+});
+
 test('obiektyw zapamiętuje rzut, nie sumuje błysków, działa w pauzie i wygasa do zera', async () => {
   const { o, klatka, bomba, cam } = await scenaDetonacji();
   bomba(0);
