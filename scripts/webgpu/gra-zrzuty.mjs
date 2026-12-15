@@ -1902,6 +1902,14 @@ async function scenaMysliwcow() {
     console.log(`myśliwce: bombowiec do zbliżenia ${bw ? 'jest' : 'brak'}, bomby zrzucone ${wynik.bomby}`);
   }
   wynik.atak = await json(`${M}.stan()`); wynik.b1 = await stanB();
+  {
+    // diagnoza ataku: stany mózgu maszyn gracza (kody `STAN_MASZYNY`) i odległość do Bellatora
+    const L = await json(`${M}.lista()`), b = (await okrety()).find((q) => q.id === idB), hist = {};
+    const d = []; for (const f of L) if (f.flagi & 1) { hist[f.stan] = (hist[f.stan] || 0) + 1; d.push(Math.round(Math.hypot(f.x - b.pozycja[0], f.y - b.pozycja[1]))); }
+    d.sort((x, y) => x - y);
+    wynik.atakStany = hist; wynik.atakOdlMed = d[d.length >> 1] ?? null;
+    console.log(`myśliwce: atak — stany maszyn gracza ${JSON.stringify(hist)}, mediana odległości do Bellatora ${wynik.atakOdlMed} j.`);
+  }
   console.log(`myśliwce: atak — rozkaz ${wynik.atakRozkaz}, Bellator płyty ${wynik.b0.plytyOderwane} → ${wynik.b1.plytyOderwane}, belki ${wynik.b0.belkiZerwane} → ${wynik.b1.belkiZerwane}, strzały maszyn ${wynik.atak?.licz?.strzaly}, trafienia W maszyny ${wynik.atak?.licz?.trafienia} (w ataku na Bellatora bez wrogich maszyn — 0)`);
   wynik.tarcz1 = wynik.atak?.trafieniaTarcz ?? 0;
   console.log(`myśliwce: atak — trafienia w pola ${wynik.tarcz0} → ${wynik.tarcz1}`);
@@ -1985,6 +1993,8 @@ async function scenaMysliwceRozdziel() {
     ['kociolDaleko', null, null, daleko],
     ['odniesienie2', null, null, 2500]
   ].filter((w) => !args.warianty || String(args.warianty).split(',').includes(w[0]));
+  // `--kolejnosc a,b,a,c…` — przeplot z powtórzeniami (odniesienie między wariantami: dryf GPU w czasie przebiegu)
+  if (args.kolejnosc) { const po = new Map(WAR.map((w) => [w[0], w])); WAR.length = 0; for (const n of String(args.kolejnosc).split(',')) if (po.has(n)) WAR.push(po.get(n)); }
   const gpuCompute = () => json(`(async () => (await import('/src/3d/core3d.js')).Core3D.gpuComputeMs ?? null)()`);
   for (const [nazwa, wl, wyl, odl] of WAR) {
     await json(`${HAK}.reset()`); await czekaj(800);
