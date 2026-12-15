@@ -19,6 +19,7 @@ import { createExplosionFactory } from '../../3d/explosions/explosionFx.js';
 import { fxRandom } from '../../3d/fx/fxRandom.js';
 import { TYP_WN, ZD_WN } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js';
 import { POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
+import { POWROT } from '../../okrety-szkielet/plyty/powrotFali.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { DamageFx, DAMAGE_STYLE, HP_KIND } from '../../3d/damageFx/damageFx.js';
 import { KolejkaWybuchow } from './kolejkaWybuchow.js';
@@ -30,7 +31,7 @@ const WARSTWA_ZNISZCZEN = 24;
 
 /** Strojenie sekwencji (rozmiar = ułamek długości kadłuba; jednostka `size` fabryki — kula ognia R = size × profil.fire). */
 export const OBRAZ_WNETRZNOSCI = {
-  rdzen: { size: 0.17, sizeMax: 240, cut: 0.1, cutPo: 0.28, wtorne: 2, wtorneSize: 0.05, wtorneOd: 0.5, wtorneDo: 1.6 },
+  rdzen: { size: POWROT.reaktor.size, sizeMax: POWROT.reaktor.sizeMax, cut: 0.1, cutPo: 0.28, wtorne: 2, wtorneSize: 0.05, wtorneOd: 0.5, wtorneDo: 1.6 },
   smierc: { size0: 0.13, size0Max: 180, wtorne: [3, 4], size: [0.05, 0.085], od: 0.25, do: 2.2 },
   maksKolejki: 64,
   // A/B kosztu (hak narzędzi `strojenie`): wybuchy na gazie i efekty zniszczeń z dema osobno

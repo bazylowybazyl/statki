@@ -142,8 +142,61 @@ async function scenaDetonacji() {
     ctx.fiz.bomby.lustro = { n: 0, nZd: 1, zd: new Float64Array([nr, 300, -170, 35, 1, 1, 0, 0]) };
     o.poKroku();
   };
-  return { ctx, o, klatka, bomba };
+  return { ctx, o, klatka, bomba, cam };
 }
+
+test('obiektyw zapamiętuje rzut, nie sumuje błysków, działa w pauzie i wygasa do zera', async () => {
+  const { o, klatka, bomba, cam } = await scenaDetonacji();
+  bomba(0);
+  klatka(0.025);
+  const szczyt = o.kadr.w;
+  assert.ok(szczyt > 0 && szczyt <= 3);
+  bomba(0);
+  klatka(0.025);
+  assert.equal(o.kadr.w, szczyt);
+  const x = o.kadr.x;
+  cam.position.x += 1200;
+  klatka(0.22);
+  assert.ok(o.kadr.w < szczyt && o.slad.w > 0);
+  assert.equal(o.kadr.x, x, 'powidok pozostaje na matrycy przy ruchu kamery');
+  o.mocKamery = 0;
+  klatka(0.22);
+  assert.equal(o.kadr.w + o.slad.w, 0);
+  o.mocKamery = 1;
+  klatka(1.2);
+  assert.equal(o.kadr.w + o.slad.w, 0);
+  o.poResecie();
+  cam.position.x += 5e4;
+  bomba(0);
+  klatka(0.03);
+  assert.equal(o.kadr.w + o.slad.w, 0, 'błysk poza kadrem');
+});
+
+test('drobiny plazmy ciągną ogon na zewnątrz w chwili powrotu, znikają po zapadnięciu', async () => {
+  const { o, klatka, bomba } = await scenaDetonacji();
+  bomba(1);
+  klatka(1.18);
+  const { geometry: g } = o.efekty.siatki[2];
+  const pw = g.attributes.iPwA.data.array;
+  let doSrodka = 0;
+  for (let i = 0; i < g.instanceCount * 12; i += 12) {
+    if (pw[i + 11] !== 0) continue;
+    const a = (pw[i] - 300) ** 2 + (pw[i + 1] + 170) ** 2 + (pw[i + 2] - 35) ** 2;
+    const b = (pw[i + 4] - 300) ** 2 + (pw[i + 5] + 170) ** 2 + (pw[i + 6] - 35) ** 2;
+    if (a < b) doSrodka++;
+  }
+  assert.ok(doSrodka > 40);
+  // Ta sama pula zawiera również aktywne łuki plazmy (rodzaj 1).
+  const bezDrobin = () => {
+    for (let i = 0; i < g.instanceCount * 12; i += 12) assert.notEqual(pw[i + 11], 0);
+  };
+  o.trybDetonacji = 'blysk';
+  klatka(1.18);
+  bezDrobin();
+  o.trybDetonacji = 'powrot';
+  klatka(1.3);
+  bezDrobin();
+});
 
 test('detonacja: lokalny błysk, powrót za frontem, pauza i zmiana obu przełączników na żywo', async () => {
   const { o, klatka, bomba } = await scenaDetonacji();

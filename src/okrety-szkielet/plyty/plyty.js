@@ -18,7 +18,7 @@ import { STROJ_LOTU } from './lotOdlamkow.js';
 
 export const POZA_FLOAT = 36;
 /** Rekord lotu na obiekt: [p0 − kotwica, t0 − tBazy], [v, flaga: 0 przypięty / 1 w locie / 2 rozbity], [q0 (w, x, y, z)],
- *  [ω, 0], [środek obiektu (geometria), rozmiar (cień płyt w locie)]. */
+ *  [ω, czas oderwania płyty − tBazy (część bez żaru: −1e6)], [środek obiektu (geometria), rozmiar (cień płyt w locie)]. */
 export const LOT_FLOAT = 20;
 /** Co ile sekund czas rekordów przesuwa się do nowej bazy (float32 na karcie: t − t0 bez utraty dokładności). */
 export const BAZA_CZASU_S = 300;
@@ -90,16 +90,18 @@ export class StanPlyt {
     this.rozbicia = [];                             // rozbicia drobnych odłamków w tym kroku: { o, x, y, z, nx, ny, nz, hx, hy, hz, vx, vy, vz }
     // lot analityczny: stan startowy (procesor, double) i rekord dla karty (float32, względem kotwicy i bazy czasu)
     this.lotT0 = new Float64Array(n); this.lotP0 = new Float64Array(n * 3); this.lotQ0 = new Float64Array(n * 4);
+    this.tOderwania = new Float64Array(n);
+    this.powroty = new Uint32Array(n);
     this.odbiciaO = new Uint8Array(n); this.krokOderw = new Int32Array(n).fill(-1); this._krokNr = 0;
     this.lot = new Float32Array(n * LOT_FLOAT);
     this.kotwica = new Float64Array(3); this.kotwicaUst = false; this.tBazy = 0;
     this.lotBrud = new Int32Array(n); this.lotBrudN = 0; this._lotZnak = new Uint8Array(n); this.lotWszystko = false;
     this.licz = { oderwane: 0, odbicia: 0, dopasowania: 0, czasMs: 0, czasMaxMs: 0, kroki: 0, ostMs: 0, msPrzypiete: 0, msLot: 0, msZerwane: 0,
-      rozbite: 0, odbiciaOkretow: 0 };
+      rozbite: 0, odbiciaOkretow: 0, poruszoneFala: 0 };
     this._hit = { okret: -1, s: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, hx: 0, hy: 0, hz: 0 };
     // AGENT: pola leniwe od razu (stały kształt obiektu — bez deoptymalizacji gorących pętli płyt)
     this._Xpop = null; this._ruch = null; this._rotCache = null; this._rotWer = -1; this._rotFn = null;
-    // [s] płyta w locie dłużej niż tyle od ostatniego zdarzenia lotu (oderwanie, odbicie) przestaje się zderzać — leci już
+    // [s] płyta w locie dłużej niż tyle od ostatniego zdarzenia lotu (oderwanie, odbicie, powrót) przestaje się zderzać — leci już
     // tylko w obrazie (rekord analityczny), rdzeń jej nie liczy. Infinity — zawsze (demo, testy); nowa gra z wnętrznościami
     // ustawia skończony (`wnetrznosci.js` — każda śmierć okrętu dokłada setki płyt, ~10 µs na płytę na krok)
     this.zderzeniaDoS = Infinity;
@@ -316,6 +318,8 @@ export class StanPlyt {
     // lot analityczny od chwili oderwania (pierwsze oderwanie ustawia kotwicę rekordów karty — początek ramy okrętu)
     if (!this.kotwicaUst) { this.kotwica[0] = rm.o[0]; this.kotwica[1] = rm.o[1]; this.kotwica[2] = rm.o[2]; this.kotwicaUst = true; this.tBazy = Math.floor(czas / BAZA_CZASU_S) * BAZA_CZASU_S; }
     this.krokOderw[o] = this._krokNr;
+    this.tOderwania[o] = czas;
+    this.powroty[o] = 0;
     this._kotwicz(o, czas);
     this.wolne.push(o);
     this.licz.oderwane++;
@@ -335,7 +339,8 @@ export class StanPlyt {
     L[b] = this.lotP0[o * 3] - K[0]; L[b + 1] = this.lotP0[o * 3 + 1] - K[1]; L[b + 2] = this.lotP0[o * 3 + 2] - K[2]; L[b + 3] = this.lotT0[o] - this.tBazy;
     L[b + 4] = this.wv[o * 3]; L[b + 5] = this.wv[o * 3 + 1]; L[b + 6] = this.wv[o * 3 + 2]; L[b + 7] = this.stan[o] === 1 ? 1 : this.stan[o] === 3 ? 2 : 0;
     for (let q = 0; q < 4; q++) L[b + 8 + q] = this.lotQ0[o * 4 + q];
-    L[b + 12] = this.ww[o * 3]; L[b + 13] = this.ww[o * 3 + 1]; L[b + 14] = this.ww[o * 3 + 2]; L[b + 15] = 0;
+    L[b + 12] = this.ww[o * 3]; L[b + 13] = this.ww[o * 3 + 1]; L[b + 14] = this.ww[o * 3 + 2];
+    L[b + 15] = M.typ[o] === 0 ? this.tOderwania[o] - this.tBazy : -1e6;
     L[b + 16] = M.srodek[o * 3]; L[b + 17] = M.srodek[o * 3 + 1]; L[b + 18] = M.srodek[o * 3 + 2]; L[b + 19] = M.rozmiar[o];
     if (!this._lotZnak[o]) { this._lotZnak[o] = 1; this.lotBrud[this.lotBrudN++] = o; }
   }
@@ -350,6 +355,39 @@ export class StanPlyt {
     const d = t - this.lotT0[o], b3 = o * 3, b4 = o * 4;
     this.wp[b3] = this.lotP0[b3] + this.wv[b3] * d; this.wp[b3 + 1] = this.lotP0[b3 + 1] + this.wv[b3 + 1] * d; this.wp[b3 + 2] = this.lotP0[b3 + 2] + this.wv[b3 + 2] * d;
     obrotZOmega(this.lotQ0, b4, this.ww[b3], this.ww[b3 + 1], this.ww[b3 + 2], d, this.wq, b4);
+  }
+
+  // Fala wracająca przecina tor odłamka. Zmienia składową promieniową i obrót tylko raz.
+  // Przywrócenie lotu z rekordu działa też na starych płytach bez bieżących zderzeń.
+  powrotFali(f, t, dt, r0, r1) {
+    const V = this.wv, W = this.ww, P = this.lotP0;
+    for (let i = 0; i < this.wolne.length; i++) {
+      const o = this.wolne[i];
+      if (this.stan[o] !== 1) continue;
+      if (f.u === 0) this.powroty[o] &= ~f.bit;
+      if (this.powroty[o] & f.bit) continue;
+      const b = o * 3, wiek = t - this.lotT0[o];
+      const x = P[b] - f.x + wiek * V[b], y = P[b + 1] - f.y + wiek * V[b + 1], z = P[b + 2] - f.z + wiek * V[b + 2];
+      const d2 = x * x + y * y + z * z;
+      if (d2 < r1 * r1 || d2 < 1e-8) continue;
+      const h = Math.min(dt, wiek);
+      const x0 = x - h * V[b], y0 = y - h * V[b + 1], z0 = z - h * V[b + 2];
+      if (x0 * x0 + y0 * y0 + z0 * z0 > r0 * r0) continue;
+      this.powroty[o] |= f.bit;
+      this._wChwili(o, t);
+      const d = Math.sqrt(d2), nx = x / d, ny = y / d, nz = z / d;
+      const v = V[b] * nx + V[b + 1] * ny + V[b + 2] * nz;
+      const lekkosc = 1 / (1 + this.M.rozmiar[o] / 48);
+      // Drobina zawraca, duża płyta przede wszystkim wyhamowuje. W środku impuls słabnie.
+      const udzial = lekkosc * Math.min(1, d / (0.18 * f.R));
+      const dv = udzial * (Math.min(96, 0.21 * f.R) + 0.88 * Math.min(220, Math.max(0, v)));
+      V[b] -= nx * dv; V[b + 1] -= ny * dv; V[b + 2] -= nz * dv;
+      // Nierówny chwyt za brzeg, moment prostopadły do promienia, bez losowania w kroku.
+      const k = (o & 1 ? 1 : -1) * 2.4 * udzial;
+      W[b] += k * (ny - 0.4 * nz); W[b + 1] += k * (0.6 * nz - nx); W[b + 2] += k * (0.4 * nx - 0.6 * ny);
+      this._kotwicz(o, t);
+      this.licz.poruszoneFala++;
+    }
   }
 
   // lot wolnych do końca kroku (czas + dt) i zderzenia: bryły okrętów (`bryly`, odcinek ruchu względnego), taran

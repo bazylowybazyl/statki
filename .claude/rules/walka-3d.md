@@ -258,8 +258,12 @@ paths:
   Biały rdzeń i łuna HDR (rodzaj 3, przesunięcie ku oku wzdłuż promienia) są lokalne. Drobiny w 3D liczone z wieku
   i ziarna. Powrót to osobna malejąca powłoka DIST o ujemnej amplitudzie. Atom ma ciepły błysk, plazma kończy
   powrót przy zapadnięciu, reaktor dostaje własny front i powrót w miejscu komory (`ctx.impulsReaktora`).
-  Wyłączenie `falaBomb` gasi wszystkie te refrakcje. Bez zmian w symulacji. `stats().obraz.powroty` liczy bieżące
-  powłoki powrotne, `reaktory` przyjęte impulsy od startu.
+  Wyłączenie `falaBomb` gasi refrakcje. Pył wariantu z powrotem zawraca po spotkaniu z powłoką. Tor w
+  `plyty/powrotFali.js` wspólny dla pyłu, DIST i swobodnych płyt. Ruch płyt jest niezależny od grafiki
+  (reguła `zniszczenia-kadluba`). `stats().obraz.powroty` liczy powłoki powrotne, `reaktory` impulsy od startu.
+- F2 „Prześwietlenie kamery” (`blyskKamery`, na żywo) działa przy obu nowych wariantach wybuchu. Wspólny post
+  `postGry.js` przed nakładką i ACES / AgX. Szczyt ekspozycji ~32 ms, potem wygaszenie. Powidok z rzutu błysku
+  w chwili zapłonu zostaje na ekranie. Poza kadrem brak prześwietlenia, przy kilku błyskach wygrywa najsilniejszy.
 - Hak `window.__gra.bomby`: `zrzuc(rodzaj, cel?)`, `celPod(x, y)`, `rzut(x, y, z)`, `stan()`, `komunikat()`, `stats()`.
 - Sprawdzenie: `node --test tests/bombyRdzen.test.mjs tests/bombyObraz.test.mjs`; strona — `node scripts/webgpu/gra-zrzuty.mjs
   --sceny bomby [--bomby atom|plazma] --out .tmp/gra-bomby` (kursor nad Bellatorem, prawdziwy klawisz 5 / 6, zrzuty 60–61:
