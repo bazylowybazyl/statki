@@ -133,6 +133,11 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
     wpis i kod przegranych wariantów znikają);
   - o niezacommitowanej pracy nad wybuchami, którą użytkownik robił z Codexem w `main`: „mysle ze juz jestz
     acomittowane”, a przy drugiej porcji „Tak, zacommituj” (sesja prowadząca zacommitowała ją bez zmian treści).
+- 2026-12-15, WIECZÓR — JASNOŚĆ TARCZ, LICZNIK POD P, DZIAŁA:
+  - jasność ciężkich trafień w tarczę, po czterech kadrach (dziś / 35% iskier): „Zostaw jak dziś” — sprawa zamknięta;
+  - „zlec dodanie perf (klawisz p) pokazujacego fps i spike'i” — P = licznik wydajności, pauza przechodzi na `Pause`
+    i `` ` `` (klawisz nad Tabem);
+  - o niezacommitowanej pracy nad efektami dział w `main`: „Tak, zacommituj”.
 
 ## 2. Stan (2026-12-13)
 
@@ -212,7 +217,7 @@ Zasady wycięcia (krok 0, osobna gałąź z `main`, scalenie po przeglądzie):
 - Gra nie mieszka w HTML: strona to cienka powłoka, pętla i klej w modułach `src/`.
 - Alt (interpretacja słów użytkownika z 12-13): naciśnięcie przełącza tryb dowodzenia — wolna kamera, a od kroku z flotą
   także rozkazy (następca trybu floty z G); drugie naciśnięcie wraca do kamery okrętu. W kroku 1 sam przełącznik kamery.
-- Klawisze, które straciły miejsce przez R / F: taran (dawne F) idzie na G, naprawa dronami (dawne R) na Spację, pauza na P
+- Klawisze, które straciły miejsce przez R / F: taran (dawne F) idzie na G, naprawa dronami (dawne R) na Spację, pauza na P (od 2026-12-15 pauza na `Pause` / `` ` ``, P = licznik wydajności)
   (decyzja użytkownika 12-13). Żadnej z tych akcji nie ma w krokach 1–2.
 - NIEBO NIERUCHOME (słowa użytkownika 12-14, § 1): w nowej grze niebo jest w nieskończoności — obraz nieba i gwiazd tła
   zależy wyłącznie od orientacji kamery; lot, hipercruise i warp go nie obracają. Dawne „prawo tempa nieba” (sfera obracana
@@ -464,6 +469,23 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-15: LICZNIK WYDAJNOŚCI POD P, MYŚLIWCE RUNDA 4 I DZIAŁA 3D W `main` (`07080a22`, przez `orch/nowa-gra`). LICZNIK
+  (`cc6da7cd`, `src/gra/perf/`): FPS, średnia 5 s, „1% low”, wykres czasu klatki, skoki (klatka > 1,9 × mediana albo
+  mediana + 6 ms — przy 240 Hz ~10 ms) z przyczyną: CPU strony (część pętli, moduł), karta, pipeline, poza pętlą JS;
+  koszt haków ~0,01 ms na klatkę; GC nie da się wykryć; hak `__gra.perf`, scena `perf`. MYŚLIWCE RUNDA 4 (`f2a41881`):
+  POWRÓT już przy rozkazie podróży, maszyny spóźnione na skok wracają do hangaru bez straty, skład hangarów bez darmowego
+  dopełniania, wrogie nosiciele z hangarem, straty według sprawcy. Pomiar rozdzielający koszt (5120×1440) NIE wyszedł —
+  odniesienia 4,8–13,4 ms, najpewniej gra użytkownika na tej samej karcie; pewne tylko, że ~80% strzałów w kotle to CIWS
+  Atlasa; powtórka, gdy użytkownik nie gra. DZIAŁA 3D (praca z głównego folderu, na słowo użytkownika, `e27db135`):
+  Tempest i Yamato — pocisk, błysk lufy i trafienie jedną partią (`src/3d/weapons/dziala3D.js`, gra i demo broni), F2
+  „Efekty dział” 3D / dawne — czeka na jego ocenę skali i czytelności. Konflikt z rundą 4 w `efekty.js` (pola XYZ + liczniki)
+  złożony. Sprawdzenie: przed działami — testy obszarów 217, pełny zestaw 5980 / 10 znanych, narzędzie 8 scen kod 0; po
+  złożeniu z działami — testy obszarów 277 (3 pominięte), narzędzie (start, perf, dziala3D, salwa, kierowanie, mysliwce)
+  kod 0, 0 błędów konsoli; pełny zestaw puszczony po przewinięciu. NASTĘPNA PARTIA (sesja broni): rakiety Bellatorów nie
+  mijają stojącego Atlasa (`52ed4876`: 36 z 36 w kadłub, było 25 + 11 w próżni), obraz wiązek i liczniki losu rakiet
+  (gałąź obrony punktowej `f39ec4c6`), bierne kukły bez obrony punktowej (rozstrzygnięcie prowadzącej: kukła Bellatora
+  1,7 km od Atlasa zabija większość maszyn w eskorcie). Wniosek praktyczny: po przewinięciu `main` użytkownik musi
+  odświeżyć kartę z grą — inaczej miesza stare i nowe moduły (RangeError w `migawkaWalki.js`, 19:55).
 - 2026-12-15: TARCZE RUNDA 5 I MYŚLIWCE W `main` (`e8887ac4`, przez `orch/nowa-gra`; po drodze `814da177`). TARCZE RUNDA 5
   (`f9fd3589`): bezwzględne pierwszeństwo gracza i pola pokazanego w przydziale slotów (`src/gra/tarcze/sloty.js` — prawdziwa
   ścieżka puli, testy ją wołają), łuk iskier po obiegu pierścienia, tryb TARCZE rozdzielony na `postawa` (odbudowa × 2,5,
