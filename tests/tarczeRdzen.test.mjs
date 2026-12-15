@@ -400,3 +400,64 @@ test('kanał workera: zdarzenia pola po rozkazie z wynikiem idą do strony RAZ (
   assert.equal(wzor.walka.licz.trafieniaTarcz, 2);
   assert.equal(zdarzenia, 2, 'strona dostała każde zdarzenie pola raz');
 });
+
+test('tryb TARCZE gracza (dawna postawa `SHIP_STANCE_TUNE.shield`): pole twardsze, szybsza odbudowa, mniej obrażeń, wolniejszy lot', BEZ, async () => {
+  const { TarczaOkretu, TARCZE_MODELI, POSTAWA_TARCZ } = await import('../src/okrety-szkielet/tarcze/tarcza.js');
+  const { SHIP_STANCE_TUNE } = await import('../src/game/shipModes.js');
+  const P = SHIP_STANCE_TUNE.shield;
+  assert.deepEqual([POSTAWA_TARCZ.twardosc, POSTAWA_TARCZ.odbudowa, POSTAWA_TARCZ.opoznienie, POSTAWA_TARCZ.przyjmuje, POSTAWA_TARCZ.lot, POSTAWA_TARCZ.ciag, POSTAWA_TARCZ.obrot, POSTAWA_TARCZ.obrotMaks],
+    [3, 2.5, 0.5, 0.65, 0.4, 0.5, 0.45, 0.55], 'liczby dawnej postawy');
+  assert.equal(POSTAWA_TARCZ.twardosc, P.shieldHardness);
+  // przebicie: w postawie potrzeba więcej trafień w jeden punkt
+  const d = await daneModelu('bellator');
+  const ile = (postawa) => {
+    const T = new TarczaOkretu({ d }, TARCZE_MODELI.bellator);
+    T.postawa = postawa; T.max = T.val = 1e9; T.stan = 2; T.postep = 1;
+    const c = T.K.c, z = c[2] + T.K.e[2] * 0.9;
+    let n = 0;
+    while (!T.nDziur && n < 2000) { T.trafienie(c[0], c[1], z, 450, 2); T.krok(1 / 60, true); n++; }
+    return n;
+  };
+  const a = ile(false), b = ile(true);
+  assert.ok(b > a * 1.5, `postawa ${b} trafień do dziury, bez ${a}`);
+  // obrażenia × 0,65, odbudowa × 2,5 po 2 × krótszej przerwie
+  const T = new TarczaOkretu({ d }, TARCZE_MODELI.bellator);
+  T.stan = 2; T.postep = 1; T.postawa = true;
+  T.trafienie(0, 0, 0, 1000, 1);
+  assert.equal(T.max - T.val, 650);
+  const v0 = T.val;
+  for (let i = 0; i < 60 * 3; i++) T.krok(1 / 60, true);   // 3 s: przerwa 2,6 s, potem odbudowa 320 × 2,5 HP/s
+  const odb = T.val - v0;
+  assert.ok(odb > 320 * 2.5 * 0.3 && odb < 320 * 2.5 * 0.5, `odbudowa ${odb.toFixed(0)} HP w 0,4 s`);
+  // scena: rozkaz postawy → tarcza gracza i lot (regulator, ciąg, obrót); przeżywa reset
+  const sc = await scena('atlas', ['bellator']);
+  sc.ustawTarcze(true);
+  sc.ustawPostaweTarcz(true);
+  for (let i = 0; i < 3; i++) sc.krok();
+  assert.equal(sc.gracz.tarcza.postawa, true);
+  assert.equal(sc.lot.naped.stanceLimit, P.speed); assert.equal(sc.lot.naped.stanceThrust, P.thrust);
+  assert.equal(sc.lot.obrotPostawa, P.turn); assert.equal(sc.lot.obrotMaksPostawa, P.turnRate);
+  // prędkość z pełnym ciągiem po 8 s: w postawie ≤ ~0,4 limitu
+  const v = (wl) => {
+    sc.reset(); sc.ustawPostaweTarcz(wl);
+    sc.wejscie.naprzod = true;
+    for (let i = 0; i < 60 * 8; i++) sc.krok();
+    sc.wejscie.naprzod = false;
+    return sc.lot.predkosc;
+  };
+  const vP = v(true), vN = v(false);
+  assert.ok(vP < vN * 0.5, `prędkość w postawie ${vP.toFixed(0)}, bez ${vN.toFixed(0)}`);
+  sc.ustawPostaweTarcz(false); sc.krok();
+  assert.equal(sc.lot.naped.stanceLimit, 1); assert.equal(sc.gracz.tarcza.postawa, false);
+});
+
+test('migawka: tryb TARCZE gracza trafia do lustra (pole tarczy i flaga sceny)', BEZ, async () => {
+  const { zbierzTarcze, zastosujTarcze } = await import('../src/okrety-szkielet/tarcze/migawkaTarcz.js');
+  const sc = await scena('atlas', ['bellator']), lu = await scena('atlas', ['bellator'], { lustro: true });
+  sc.ustawTarcze(true); sc.ustawPostaweTarcz(true);
+  for (let i = 0; i < 3; i++) sc.krok();
+  zastosujTarcze(lu, lu.walka, zbierzTarcze(sc, sc.walka));
+  assert.equal(lu.postawaTarcz, true);
+  assert.equal(lu.gracz.tarcza.postawa, true);
+  assert.equal(lu.kukly[0].tarcza.postawa, false);
+});

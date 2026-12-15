@@ -159,6 +159,8 @@ paths:
   `PD.rozrzut` (0,008 rad pełny kąt — snop; karta 2D 0,10 rozsiewała serię na ±50 j. przy 1 km i w 3D trafiała 1–2%).
   Bez celu wieża milczy (bez strzelania w próżnię); limit pocisków PD naraz `maksPociskow` 1600 (`Walka.nPd`, licznik
   `licz.pdLimit`). Losowość PD — własny strumień `losPd` (xorshift na `Walka._pdLos`; deterministyczny, bez pudełek liczb).
+- STRONA POCISKU: `Walka.stronaP` (indeks `indeksStrony` strony strzelca w chwili strzału) ma KAŻDY pocisk, rakieta i wiązka —
+  jedno pole strony pocisku dla filtrów (PD dziś, IFF myśliwców po ujednoliceniu — bez drugiej tablicy).
 - POCISK PD (`_lotPociskow`): odcinek kroku najpierw w małe cele WROGIE stronie strzelca (`stronaP` pocisku; ruch względny
   `trafienieOdcinkaT`, zapalnik CIWS 20 j. w myśliwce), okręty — tylko do miejsca trafienia i TYLKO WROGIE stronie pocisku
   (tarcza i kadłub wroga zatrzymują pocisk PD jak każdy — test); własny okręt, sojusznicy i neutralni — pomijani (pudło CIWS
@@ -398,8 +400,10 @@ paths:
   --sceny bomby [--bomby atom|plazma] --out .tmp/gra-bomby` (kursor nad Bellatorem, prawdziwy klawisz 5 / 6, zrzuty 60–61:
   lot, błysk, kula, dym / łuki; 62 — fala w pauzie: ta sama chwila z falą / bez / „kulista + szybka”, to samo z boku —
   wolna kamera 80° od pionu, kąty haka kamery w STOPNIACH; kod 1 — brak wybuchu, Bellator działa, Atlas ranny, fali nie
-  widać albo pipeline w klatce). Czasy kadrów narzędzia są przybliżone (zrzut trwa ~0,2–0,4 s); w pauzie zegar efektów
-  biegnie dalej (iskry, błyski), więc różnica kadrów z falą / bez zawiera też je — o fali rozstrzyga `stats().obraz.fale`.
+  widać albo pipeline w klatce). Chwile kadrów liczy CZAS FIZYKI od wykrycia wybuchu, każdy kadr w pauzie (zrzut trwa
+  0,6–1,2 s — bez pauzy kadry wypadały później, a A/B fali plazmy, która żyje do ~1,3 s, trafiał już po niej); w logu
+  i w `raport.json` przy kadrze `wiek` (czas gry przy pauzie). W pauzie zegar efektów biegnie dalej (iskry, błyski), więc
+  różnica kadrów z falą / bez zawiera też je — o fali rozstrzyga `stats().obraz.fale`.
 - NIE MA (do decyzji): bomby u NPC, obrona punktowa przeciw bombom, styk bomby z kadłubem lub polem po drodze (wybucha
   na końcu toru), bomby w kokpicie (sloty broni) i na radarze, wybuchy „jak w Nexusie” (decyzja użytkownika 12-14 —
   osobny efekt od zera, czeka na wzory obrazu od użytkownika).

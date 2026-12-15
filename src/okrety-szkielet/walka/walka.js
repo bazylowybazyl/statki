@@ -237,9 +237,11 @@ export class Walka {
     this.rakZestrzel = new Uint8Array(WALKA.maksRakiet);   // zestrzelona — pocisk puli zdejmie się w swoim przebiegu
     this._rakietaZestrzelona = (s, ri, sprawca) => this.rakietaZestrzelona(ri, sprawca);
     this.male.obsluga(RODZAJ_MALEGO.RAKIETA, this._rakietaZestrzelona);
-    // obrona punktowa: przełącznik (rozkaz `obronaPunktowa`, przeżywa reset sceny), pociski PD w locie, strona pocisku
+    // obrona punktowa: przełącznik (rozkaz `obronaPunktowa`, przeżywa reset sceny), pociski PD w locie
     this.pdTryb = TRYB_PD.WSZYSCY;
     this.nPd = 0;
+    // STRONA POCISKU (indeks `indeksStrony` strony strzelca w chwili strzału) — KAŻDY pocisk, rakieta i wiązka: JEDNO pole
+    // strony pocisku dla wszystkich filtrów (PD: małe cele i okręty tylko wrogie; przy myśliwcach — ich IFF bez drugiej tablicy)
     this.stronaP = new Uint8Array(N);
     this._pdIdx = new Int32Array(MALE_CELE.maks).fill(-1);
     this._mw = new Float64Array(2); this._segPd = new Float64Array(6);
@@ -841,7 +843,7 @@ export class Walka {
       this.ivx[j] = _v[0]; this.ivy[j] = _v[1]; this.ivz[j] = _v[2];
       this.wiek[j] = 0; this.zycie[j] = lot.zycie;
       this.bron[j] = bi; this.rodzaj[j] = RODZAJ.POCISK; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
-      this.serial[j] = this.nastSerial++; this.rak[j] = -1; this.uzbr[j] = 1;
+      this.serial[j] = this.nastSerial++; this.rak[j] = -1; this.uzbr[j] = 1; this.stronaP[j] = indeksStrony(ok.strona || 'neutralny');
       this._zdStrzal(_wy[0], _wy[1], _wy[2], dx, dy, dz, _v[0], _v[1], _v[2], bi, ok.id, i);
       this.licz.strzaly++; ok.strzalyLicz++;
     }
@@ -937,7 +939,7 @@ export class Walka {
     this.ivx[j] = _v[0]; this.ivy[j] = _v[1]; this.ivz[j] = _v[2];
     this.wiek[j] = 0; this.zycie[j] = lot.zycie + 0.5;
     this.bron[j] = bi; this.rodzaj[j] = RODZAJ.RAKIETA; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
-    this.serial[j] = this.nastSerial++; this.rak[j] = ri; this.uzbr[j] = 0;
+    this.serial[j] = this.nastSerial++; this.rak[j] = ri; this.uzbr[j] = 0; this.stronaP[j] = indeksStrony(ok.strona || 'neutralny');
     this._zdStrzal(_wy[0], _wy[1], _wy[2], _kd[0], _kd[1], _kd[2], _v[0], _v[1], _v[2], bi, ok.id, i);
     this.licz.strzaly++; ok.strzalyLicz++;
   }
