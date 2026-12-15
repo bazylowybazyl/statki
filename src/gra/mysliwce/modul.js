@@ -22,7 +22,7 @@ export const PRZELACZNIK_SKLADU = Object.freeze({
   id: 'mysliwceSklad', nazwa: 'Skład hangarów Atlasa', krotko: 'skład hangarów',
   opis: 'Co startuje z sześciu wyrzutni Atlasa przy następnym Z: sześć eskadr myśliwców (jak dawniej) albo cztery eskadry myśliwców i dwie bombowców.',
   opcje: Object.freeze([Object.freeze({ wartosc: 'mysliwce', etykieta: '6 × myśliwce' }), Object.freeze({ wartosc: 'mieszany', etykieta: '4 × myśliwce + 2 × bombowce' })]),
-  domyslna: 'mysliwce', tryb: 'naZywo'
+  domyslna: 'mieszany', tryb: 'naZywo'
 });
 export const PRZELACZNIK_WROGA = Object.freeze({
   id: 'mysliwceWrog', nazwa: 'Wróg wypuszcza myśliwce', krotko: 'wróg bez myśliwców',
@@ -197,7 +197,7 @@ export const modulMysliwcow = {
         if (!L) return null;
         const [wLocie, wKolejce, pelny, roz, wrogie] = L.gracz;
         return { n: L.n, wLocie, wKolejce, pelny, rozkaz: NAZWA_ROZKAZU[roz], wrogie, wynik: [...L.wynik], wl: L.wl, sklad: L.sklad, wrogNosiciele: L.wrogNosiciele,
-          licz: { ...L.licz }, trafieniaTarcz: ctx.fiz.walka?.licz?.trafieniaTarcz ?? null, obraz: S.obraz ? { ...S.obraz.stat, f3d: { ...S.obraz.f3d.stats, byKind: Array.from(S.obraz.f3d.stats.byKind) } } : null, tekst: S.txt };
+          krok: { fizMs: ctx.fiz.stat.fizMs, mysliwceMs: ctx.fiz.stat.mysliwceMs, walkaMs: ctx.fiz.stat.walkaMs }, licz: { ...L.licz }, trafieniaTarcz: ctx.fiz.walka?.licz?.trafieniaTarcz ?? null, obraz: S.obraz ? { ...S.obraz.stat, f3d: { ...S.obraz.f3d.stats, byKind: Array.from(S.obraz.f3d.stats.byKind) } } : null, tekst: S.txt };
       },
       /** Maszyny (fizyka): [{ id, x, y, z, vx, vy, vz, kurs, rodzaj, strona, hp, stan, flagi, nosiciel }]. */
       lista: () => {

@@ -192,3 +192,28 @@ test('determinizm: dwa przebiegi z tym samym ziarnem — maszyny bit w bit', BEZ
   };
   assert.deepEqual(await przebieg(), await przebieg());
 });
+
+test('bombowce: nalot NAD kadłubem, bomby spadają i trafiają (z tarczą i bez), powrót po przezbrojenie', BEZ, async () => {
+  const { indeksBroni, ZD_TRAF, ZD_TARCZA } = await import('../src/okrety-szkielet/walka/walka.js');
+  const BI = indeksBroni('fighter_bomb');
+  for (const tarcze of [true, false]) {
+    const sc = await scenaAi('atlas', []);
+    sc.ustawTarcze(tarcze);
+    const M = sc.mysliwce;
+    M.rozkaz('sklad', 'mieszany');
+    const b = wrog(sc, 6000);
+    M.rozkaz('z'); kroki(sc, 4);
+    M.rozkaz('cele', [b.id]); M.rozkaz('z');
+    let wKadlub = 0, wPole = 0, przezbrojenie = 0;
+    kroki(sc, 30, () => {
+      const W = sc.walka;
+      for (let k = 0; k < W.nTrafien; k++) if (W.trafienia[k * ZD_TRAF + 9] === BI && W.trafienia[k * ZD_TRAF + 10] === b.id) wKadlub++;
+      for (let k = 0; k < W.nTarcz; k++) if (W.tarczeZd[k * ZD_TARCZA + 10] === BI) wPole++;
+      for (const f of M.lista) if (f.state === 'rearm') przezbrojenie++;
+    });
+    assert.ok(M.licz.bomby >= 24, `zrzucone bomby: ${M.licz.bomby}`);
+    assert.ok(wKadlub + wPole >= 0.7 * M.licz.bomby, `tarcze ${tarcze}: trafienia bomb ${wKadlub} w kadłub + ${wPole} w pole z ${M.licz.bomby}`);
+    assert.ok(wKadlub > 0, 'bomby ranią kadłub');
+    assert.ok(przezbrojenie > 0, 'bombowce bez bomb wracają po przezbrojenie');
+  }
+});

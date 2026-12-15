@@ -36,6 +36,7 @@ import { stepFighterFlight, fighterFlightSpec, FIGHTER_FLIGHT_TUNE } from '../..
 import { getFighterSquadronDef } from '../../data/fighterSquadrons.js';
 import { chevronFormationOffset, computeLaunchVector, FIGHTER_LAUNCH } from '../../game/fighterLaunch.js';
 import { leadAim3D, shipAimHeight, segmentSphereToi } from '../../game/weapons3D.js';
+import { bombFallTime, FIGHTER_BOMB_FALL_ACCEL } from '../../game/fighterBombs.js';
 import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { wrogie, indeksStrony, STRONY } from '../ai/strony.js';
 import { utworzSwiatMozgu } from './swiatMozgu.js';
@@ -147,7 +148,9 @@ export class Mysliwce {
     this._kubly = new Int32Array(HASH); this._nKubly = 0;
     this.zd = new Float64Array(256 * ZD_MYS); this.nZd = 0;
     this.wynikNr = 0; this.wynikKod = 0;
-    this.licz = { starty: 0, ladowania: 0, smierci: 0, strzaly: 0, trafienia: 0, msKrok: 0, msMax: 0, msMozg: 0, msPilot: 0, mozgi: 0 };
+    this.licz = { starty: 0, ladowania: 0, smierci: 0, strzaly: 0, trafienia: 0, bomby: 0, msKrok: 0, msMax: 0, msMozg: 0, msPilot: 0, mozgi: 0 };
+    // BOMBY LOTNICZE (mózg bombowca: `SW.FighterBombs` — punkt upadku i zrzut; wzór `fighterBombs.js`, prawdziwy spadek E4)
+    this.bomby = { impactPoint: (b, t, out, def) => this._punktUpadku(b, t, out, def), drop: (b, t, def) => this._zrzut(b, t, def) };
     this.SW = utworzSwiatMozgu(this);
     this._traf = -1;
     this._lead = new Float64Array(4);
@@ -523,6 +526,38 @@ export class Mysliwce {
     if (wiazka) { W.wiazkaZewnetrzna(def.id, px, py, pz, dx, dy, dz, Number(def.baseRange) || 1000, npc.iff, npc.vx, npc.vy, npc.vz); return; }
     const zycie = (Number(def.baseRange) || 1200) / speed * 1.05;
     W.pociskZewnetrzny(def.id, px, py, pz, dx * speed + npc.vx, dy * speed + npc.vy, dz * speed + npc.vz, npc.vx, npc.vy, npc.vz, zycie, npc.iff);
+  }
+
+  /**
+   * Punkt upadku bomby zrzuconej teraz (dawne `FighterBombs.impactPoint`, spadek 3D): bomba niesie prędkość bombowca
+   * i spada ku brzegowi pasa kadłuba celu po swojej stronie z przyspieszeniem broni (`fallAccel` / 720 j/s²); punkt
+   * w ruchu względnym (cel jedzie swoją prędkością). → out { x, y, t }; false — cel nie jest okrętem.
+   */
+  _punktUpadku(npc, t, out, def) {
+    if (!npc || !t || !t.__widok || t.dead) return false;
+    const hb = t.__hullBand, z = npc.z, down = z >= (hb.zBot + hb.zTop) * 0.5;
+    const h = down ? z - hb.zTop : hb.zBot - z, v0 = (down ? -1 : 1) * npc.vz;
+    const a = Number(def?.fallAccel) || FIGHTER_BOMB_FALL_ACCEL;
+    const tf = bombFallTime(h, v0, a);
+    out.x = npc.x + (npc.vx - t.vx) * tf; out.y = npc.y + (npc.vy - t.vy) * tf; out.t = tf;
+    return true;
+  }
+
+  /** Zrzut bomby (dawne `FighterBombs.drop`): pocisk puli walki z przyspieszeniem ku kadłubowi celu, rozrzut karty. */
+  _zrzut(npc, t, def) {
+    const W = this.sc.walka;
+    if (!W || !npc || !t || !t.__widok || t.dead || !def) return false;
+    const hb = t.__hullBand, down = npc.z >= (hb.zBot + hb.zTop) * 0.5;
+    const a = Number(def.fallAccel) || FIGHTER_BOMB_FALL_ACCEL;
+    let x = npc.x, y = npc.y;
+    const sc = Number(def.bombScatter) || 0;
+    if (sc > 0) { const ang = this.los() * Math.PI * 2, r = sc * Math.sqrt(this.los()); x += Math.cos(ang) * r; y += Math.sin(ang) * r; }
+    const V = this._v; V[0] = npc.vx; V[1] = npc.vy; V[2] = npc.vz;
+    const r0 = (npc.radius || 16) * 0.6;
+    const j = W.bombaZewnetrzna(def.id, x, y, npc.z + this.zRef + (down ? -r0 : r0), V, down ? -a : a, npc.iff, 4);
+    if (j < 0) return false;
+    this.licz.bomby++;
+    return true;
   }
 
   /**

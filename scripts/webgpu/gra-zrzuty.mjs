@@ -1604,6 +1604,44 @@ async function scenaMysliwcow() {
   return wynik;
 }
 
+/**
+ * POMIAR MYŚLIWCÓW (zlecenie: krok fizyki i czas GPU przy 2, 6 i 12 eskadrach w bitwie): N eskadr po 9 maszyn — połowa TN,
+ * połowa piratów, naprzeciw siebie 2,5 km przed Atlasem (kocioł); 3 s rozbiegu, potem `--pomiarS` s (domyślnie 8) próbek co
+ * 250 ms: krok fizyki workera, część maszyn i walki w kroku, CPU i GPU klatki, kl/s. Wariant 0 — bez maszyn (odniesienie).
+ */
+async function scenaMysliwcePomiar() {
+  const M = `${HAK}.mysliwce`, wynik = {}, czasS = Number(args.pomiarS) || 8;
+  const sr = (P, k) => +(P.reduce((a, p) => a + p[k], 0) / Math.max(1, P.length)).toFixed(3);
+  const mx = (P, k) => +Math.max(...P.map((p) => p[k])).toFixed(3);
+  for (const N of String(args.eskadry || '0,2,6,12').split(',').map(Number)) {
+    await json(`${HAK}.reset()`); await czekaj(800);
+    await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
+    await json(`${M}.ustaw({ wrog: false })`);
+    const a = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz);
+    const [x0, y0, z0] = a.pozycja;
+    for (let k = 0; k < N; k++) {
+      const strona = k % 2 ? 'piraci' : 'tn', bok = (Math.floor(k / 2) - (N / 4 - 0.5)) * 600;
+      await json(`${M}.wrogaEskadra({ x: ${x0 + bok}, y: ${y0 + 2500 + (k % 2 ? 1250 : -1250)}, z: ${z0 + 300}, rola: 'multirole', ile: 9, strona: '${strona}' })`);
+    }
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 2500, 0], zoom: 0.12 })`);
+    await czekaj(3000);
+    const P = [], t0 = Date.now();
+    while (Date.now() - t0 < czasS * 1000) {
+      await czekaj(250);
+      const s = await json(`${HAK}.stats()`), m = await json(`${M}.stan()`);
+      P.push({ krok: s.fizyka.krokMs, mys: m?.krok?.mysliwceMs ?? 0, walka: m?.krok?.walkaMs ?? 0, gpu: s.klatka.gpuMs, cpu: s.klatka.cpuMs, fps: s.klatka.fps, n: m?.n ?? 0 });
+    }
+    wynik[N] = { maszyn: sr(P, 'n'), krokMs: sr(P, 'krok'), krokMaxMs: mx(P, 'krok'), mysliwceMs: sr(P, 'mys'), mysliwceMaxMs: mx(P, 'mys'), walkaMs: sr(P, 'walka'),
+      gpuMs: sr(P, 'gpu'), cpuMs: sr(P, 'cpu'), fps: sr(P, 'fps'), probek: P.length };
+    if (N === 12) await zrzut('75-pomiar-12-eskadr');
+    console.log(`myśliwce pomiar ${N} eskadr: ${JSON.stringify(wynik[N])}`);
+  }
+  const s = await json(`${HAK}.stats()`);
+  wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+  if (s.pipelineSync > 0) { console.log(`myśliwce pomiar: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
+  return wynik;
+}
+
 async function scenaWnetrznosci(sc) {
   const W = `${HAK}.wnetrznosci`, wynik = {};
   // kierowanie ogniem: grupy w RĘCE (działa domyślnie na AUTO — liczby trafień i śmierci mają iść tylko z ognia sceny)
@@ -4426,6 +4464,8 @@ try {
         raport.sceny.bomby = await scenaBomb();
       } else if (sc === 'mysliwce') {
         raport.sceny.mysliwce = await scenaMysliwcow();
+      } else if (sc === 'mysliwcePomiar') {
+        raport.sceny.mysliwcePomiar = await scenaMysliwcePomiar();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'wnRdzen' || sc === 'wnRozpad' || sc === 'wnSilnik' || sc === 'wnWyrwa' || sc === 'wnStanowisko' || sc === 'wnKoszt' || sc === 'wnGracz') {

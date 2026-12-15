@@ -203,6 +203,8 @@ export class Walka {
     // `friendlyFire.js`), trafia maszyny wroga (hak `sc.mysliwce.trafOdcinek`); −1 — pocisk wieży okrętu (maszyn nie trafia:
     // działa okrętów nie biorą myśliwców — decyzja użytkownika; obrona punktowa — kontrakt małych celów)
     this.iff = new Int8Array(N).fill(-1);
+    // przyspieszenie pionowe pocisku [j/s²] (bomba lotnicza maszyny — spadek ku kadłubowi celu; reszta 0): tor dokładny w kroku
+    this.az = new Float32Array(N);
     this.strzelec = new Int32Array(N); this.mocObj = new Int32Array(N);
     this.serial = new Uint32Array(N); this.rak = new Int16Array(N).fill(-1);
     this.nastSerial = 1;
@@ -421,6 +423,8 @@ export class Walka {
         if (wyb) { this._usun(i); continue; }
       } else {
         x1 = x0 + this.vx[i] * DT; y1 = y0 + this.vy[i] * DT; z1 = z0 + this.vz[i] * DT;
+        const az = this.az[i];
+        if (az !== 0) { z1 += 0.5 * az * DT * DT; this.vz[i] += az * DT; }   // bomba: spadek ze stałym przyspieszeniem (dokładnie)
       }
       // pocisk maszyny w maszyny wroga (kula w ruchu względnym) — okręt bliżej na odcinku wygrywa
       if (this.iff[i] >= 0 && this.sc.mysliwce && this.sc.mysliwce.n) {
@@ -450,9 +454,9 @@ export class Walka {
       this.vx[i] = this.vx[j]; this.vy[i] = this.vy[j]; this.vz[i] = this.vz[j];
       this.ivx[i] = this.ivx[j]; this.ivy[i] = this.ivy[j]; this.ivz[i] = this.ivz[j];
       this.wiek[i] = this.wiek[j]; this.zycie[i] = this.zycie[j]; this.bron[i] = this.bron[j]; this.rodzaj[i] = this.rodzaj[j];
-      this.strzelec[i] = this.strzelec[j]; this.mocObj[i] = this.mocObj[j]; this.serial[i] = this.serial[j]; this.rak[i] = this.rak[j]; this.iff[i] = this.iff[j];
+      this.strzelec[i] = this.strzelec[j]; this.mocObj[i] = this.mocObj[j]; this.serial[i] = this.serial[j]; this.rak[i] = this.rak[j]; this.iff[i] = this.iff[j]; this.az[i] = this.az[j];
     }
-    this.rak[j] = -1; this.iff[j] = -1;
+    this.rak[j] = -1; this.iff[j] = -1; this.az[j] = 0;
   }
 
   /**
@@ -588,6 +592,24 @@ export class Walka {
     this.serial[j] = this.nastSerial++; this.rak[j] = -1; this.iff[j] = iff;
     const ex = vx - ivx, ey = vy - ivy, ez = vz - ivz, l = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1;
     this._zdStrzal(px, py, pz, ex / l, ey / l, ez / l, ivx, ivy, ivz, bi, -1, -1);
+    this.licz.strzaly++;
+    return j;
+  }
+
+  /**
+   * BOMBA LOTNICZA maszyny (`fighter_bomb`): wylot, prędkość bombowca (V — prędkość bomby na starcie), przyspieszenie pionowe
+   * `az` (spadek ku kadłubowi celu), IFF, życie [s]. Trafienie tą samą drogą co pociski (pole, płyty, belki, rdzeń reaktora
+   * przez wnętrzności); bomba jest pociskiem bez zdarzenia strzału (obraz rysuje ją sam — partia bomb).
+   */
+  bombaZewnetrzna(id, px, py, pz, V, az, iff, zycie) {
+    if (this.n >= WALKA.maksPociskow) return -1;
+    const bi = indeksBroni(id);
+    if (bi < 0) return -1;
+    const j = this.n++;
+    this.px[j] = px; this.py[j] = py; this.pz[j] = pz; this.vx[j] = V[0]; this.vy[j] = V[1]; this.vz[j] = V[2];
+    this.ivx[j] = V[0]; this.ivy[j] = V[1]; this.ivz[j] = V[2]; this.wiek[j] = 0; this.zycie[j] = zycie;
+    this.bron[j] = bi; this.rodzaj[j] = RODZAJ.POCISK; this.strzelec[j] = -1; this.mocObj[j] = -1;
+    this.serial[j] = this.nastSerial++; this.rak[j] = -1; this.iff[j] = iff; this.az[j] = az;
     this.licz.strzaly++;
     return j;
   }

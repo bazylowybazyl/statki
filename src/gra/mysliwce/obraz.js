@@ -21,6 +21,9 @@ import { ActiveCarrier } from '../../game/carrierVelocity.js';
 import { SimClock } from '../../game/simClock.js';
 import { POLA_MASZYNY, ZD_MYS, ZD_TYP, FLAGI_MASZYNY } from '../../okrety-szkielet/mysliwce/mysliwce.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
+import { ID_BRONI } from '../../okrety-szkielet/walka/walka.js';
+
+const BI_BOMBY = ID_BRONI.indexOf('fighter_bomb');
 
 export const OBRAZ_MYSLIWCOW = {
   minPx: 5,              // najmniejszy promień maszyny na ekranie [px CSS]
@@ -127,7 +130,20 @@ export class ObrazMysliwcow {
         odc = this._odc(odc, bx, by, bz, bx - vx * k, by - vy * k, bz - vz * k, kol, T.slad.jasn, 0);
       }
     }
-    R.count = m; R.bombCount = 0; R.missileCount = 0;
+    R.count = m; R.missileCount = 0;
+    // bomby lotnicze w locie (pula walki lustra — bron `fighter_bomb`): partia bomb dawnego obrazu, lampka miga, przed upadkiem stała
+    const W = fiz.walka;
+    let nb = 0;
+    if (W && BI_BOMBY >= 0) for (let i = 0; i < W.n && nb < R.bombCap; i++) {
+      if (W.bron[i] !== BI_BOMBY) continue;
+      const x = W.px[i] + W.vx[i] * dtO, y = W.py[i] + W.vy[i] * dtO, z = W.pz[i] + W.vz[i] * dtO;
+      const X = u.X + x, Y = u.Y + y, dx = X - ex, dy = Y - ey, dz = z - ez, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const rMin = T.minPx * 0.5 * d * tg2 / H;
+      R.bx[nb] = X; R.by[nb] = -Y; R.bz[nb] = z; R.bHeading[nb] = -Math.atan2(W.vy[i], W.vx[i]);
+      R.bT[nb] = Math.min(1, W.wiek[i] / 0.6); R.bAge[nb] = W.wiek[i]; R.bSide[nb] = W.iff ? (W.iff[i] === 3 ? 0 : 1) : 1; R.bRadius[nb] = 5 > rMin ? 5 : rMin;
+      nb++;
+    }
+    R.bombCount = nb;
     const kam = this.kam;
     kam.x = cam.x; kam.y = cam.y; kam.zoom = cam.zoom;
     this.f3d.update(R, kam, ctx.uklad?.SUN || null);

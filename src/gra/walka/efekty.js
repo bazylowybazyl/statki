@@ -51,7 +51,8 @@ export class ObrazWalki {
     this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, z: 0, owner: null };
     this._hit = { nx: 0, ny: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
     this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false };
-    this.trafWg = new Map();        // id trafionego okrętu (−1 — przestrzeń) → liczba trafień (narzędzia)
+    this.trafWg = new Map();
+    this._biBomby = ID_BRONI.indexOf('fighter_bomb');        // id trafionego okrętu (−1 — przestrzeń) → liczba trafień (narzędzia)
   }
 
   async start() {
@@ -115,7 +116,8 @@ export class ObrazWalki {
       b.vx = v[0]; b.vy = v[1]; b.ivx = v[0]; b.ivy = v[1]; b.z = T[o + 2] - PROJECTILE_LAYER_Z;
       h.nx = nn[0]; h.ny = nn[1]; h.relVx = 0; h.relVy = 0; h.kind = T[o + 10] >= 0 ? 'hull' : 'space';
       ActiveCarrier.set({ vx: v[0], vy: v[1], t0: SimClock.sim, clock: 0, z: T[o + 2] - FX_LAYER_Z });
-      try { WeaponFx.impact(b, g[0], g[1], 1, h); } catch { /* receptura */ }
+      // bomba lotnicza maszyn (`mysliwce/`): cięższy wybuch bomby (receptura gry), nie trafienie pocisku
+      try { if (def.category === 'bomb') WeaponFx.bombBlast(g[0], g[1], (def.impactScale || 1), null); else WeaponFx.impact(b, g[0], g[1], 1, h); } catch { /* receptura */ }
       ActiveCarrier.clear();
       // iskry fizyczne trafienia (obraz okrętów — snop z normalnej)
       if (T[o + 10] >= 0) {
@@ -140,6 +142,7 @@ export class ObrazWalki {
     const W = fiz.walka, n = W.n, dtO = czasObrazu - fiz.czas, L = this.lista, g = this._g2;
     L.length = 0;
     for (let i = 0; i < n; i++) {
+      if (W.bron[i] === this._biBomby) continue;      // bomby lotnicze maszyn rysuje obraz myśliwców (partia bomb)
       const s = W.serial[i];
       let b = this.pociski.get(s);
       if (!b) {

@@ -104,7 +104,7 @@ export function utworzSwiatMozgu(M) {
       sep.ax += ax || 0; sep.ay += ay || 0;
       return sep;
     },
-    FighterBombs: null,
+    FighterBombs: M.bomby,
     /** Martwa strefa miejsca w szyku [j.] (mózg: `runGuard`) — skrzydłowy przy miejscu leci z liderem, nie zawraca w miejscu. */
     guardDeadZone: 60
   };
