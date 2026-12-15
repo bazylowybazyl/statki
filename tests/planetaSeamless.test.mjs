@@ -1,23 +1,46 @@
 import test from 'node:test';
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
+import { DLUGI } from './helpers/dlugie.mjs';
 import { scenaPlanety } from '../dema/planeta-seamless/planeta.js';
-import { POGODA, PODSTAWA, STROP, PIETRO_WYSOKIE } from '../dema/planeta-seamless/chmury.js';
+import { gestoscChmur, zajetyOdcinek } from '../dema/planeta-seamless/poleChmur.js';
+import { polePrzeplywu, usrednijSzum } from '../dema/planeta-seamless/filtrKlebow.js';
+import { POGODA, PODSTAWA, STROP, PIETRO_WYSOKIE, ustawPowloke } from '../dema/planeta-seamless/chmury.js';
+import { wagaSdf, zapasSdf } from '../dema/planeta-seamless/chmurySdf.js';
 import assert from 'node:assert/strict';
 import { DRAIN_CODE_STEP, drainFlowEncode } from '../src/3d/planetGen/planetGenDrainage.js';
-import { TAU, N, przygotujPole, probka, szum, pierscienie, zasieg } from '../dema/planeta-seamless/pole.js';
+import { TAU, N, OKRES, przygotujPole, probka, szum, stok, grzbiet, pierscienie, zasieg } from '../dema/planeta-seamless/pole.js';
 
 const w = 32, h = 16, R = 5675000;
 
-test('wspólna atmosfera nad gruntem i na niebie buduje oba grafy WGSL bez GPU', () => {
+function sprawdzProbki(kod) {
+  // Ten sam promień po obrocie kamery pada na inny piksel. Losowanie fazy
+  // z numeru piksela zmieniało jego gęstość nawet z zatrzymanym wiatrem.
+  assert.doesNotMatch(kod, /\bfragCoord\.xy\b/);
+  assert.doesNotMatch(kod, /NaN|Infinity|undefined/);
+}
+
+function atrapaRenderera() {
   // Atrapa urządzenia jak w planetGenNear.test.mjs. Generujemy kod, bez init i rysowania.
   const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
   const renderer = new THREE.WebGPURenderer({ canvas });
   renderer.hasFeature = () => false;
-  const { scena, ustaw } = scenaPlanety(p);
+  return renderer;
+}
+
+test('wspólna atmosfera nad gruntem i na niebie buduje oba grafy WGSL bez GPU', () => {
+  const renderer = atrapaRenderera();
+  const { scena, ustaw, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow } = scenaPlanety(p, null, false, null, buk());
+  const wypiek = renderer.backend.createNodeBuilder(wypiekFrontow, renderer);
+  wypiek.build();
+  assert.match(wypiek.computeShader, /textureStore/);
+  assert.match(wypiek.computeShader, /texture_storage_2d<rgba8unorm/);
+  assert.doesNotMatch(wypiek.computeShader, /NaN|Infinity|undefined/);
   assert.ok(PODSTAWA > 0 && STROP > PODSTAWA && PIETRO_WYSOKIE > STROP);
   const kamera = new THREE.PerspectiveCamera();
   const materialy = scena.children.map(o => o.material);
-  assert.equal(materialy.length, 2);
+  assert.equal(materialy.length, 11);
+  assert.equal(new Set(materialy).size, 8, 'trzy odmiany i dalszy model dzielą jeden graf');
   for (const obiekt of scena.children) {
     const b = renderer.backend.createNodeBuilder(obiekt, renderer);
     b.material = b.context.material = obiekt.material;
@@ -25,14 +48,55 @@ test('wspólna atmosfera nad gruntem i na niebie buduje oba grafy WGSL bez GPU',
     b.camera = kamera;
     b.build();
     assert.match(b.fragmentShader, /texture_3d<f32>/);
-    assert.match(b.fragmentShader, /textureSampleLevel/);
+    // Odczyt mapy pogody wewnątrz marszu w obu materiałach. Sama tekstura
+    // szumu 3D też generuje textureSampleLevel, trzeba rozróżnić zasoby.
+    const tekstury = b.getBindings().flatMap(g => g.bindings).filter(t => t.isSampledTexture);
+    const pasma = tekstury.find(t => t.texture.name === 'Planeta 21 — wysokość pasm');
+    if (obiekt === scena.children[0]) {
+      assert.ok(pasma);
+      const t = pasma.texture;
+      assert.equal(t.wrapS, THREE.RepeatWrapping);
+      assert.equal(t.wrapT, THREE.ClampToEdgeWrapping);
+      assert.ok(t.generateMipmaps);
+      assert.equal(t.type, THREE.HalfFloatType);
+      for (let i = 0; i < w * h; i++) {
+        const z = Math.max(0, p.mapa[4 * i]);
+        assert.ok(Math.abs(THREE.DataUtils.fromHalfFloat(t.image.data[i]) - z) <= z / 1024);
+      }
+      const odczyt = 'textureSampleLevel( ' + pasma.name + ',';
+      assert.ok(b.fragmentShader.split(odczyt).length > 8, 'stok i horyzont w świetle dużych form');
+      assert.ok(!b.vertexShader.includes(odczyt), 'rzeźba z orbity nie przesuwa wierzchołków');
+    } else assert.equal(pasma, undefined);
+    const mapa = tekstury.find(t => t.texture.name === 'Planeta 21 — fronty');
+    assert.ok(mapa);
+    const odczyt = 'textureSampleLevel( ' + mapa.name + ',';
+    const petle = b.fragmentShader.split('for (').slice(1);
+    const przeplyw = tekstury.find(t => t.texture === polePrzeplywu());
+    assert.ok(przeplyw, 'wspólne przesunięcie kłębów');
+    const czytaPrzeplyw = kod => kod.includes('textureSampleLevel( ' + przeplyw.name + ',');
+    assert.ok(petle.filter(czytaPrzeplyw).length >= 2, 'przesunięcie obowiązuje także w świetle i cieniu');
+    if (obiekt.geometry.isInstancedBufferGeometry) {
+      assert.match(b.vertexShader, /korzen/);
+      assert.ok(petle.filter(kod => kod.includes(odczyt)).length >= 2, 'chmury zasłaniają rośliny i rzucają na nie cień');
+      sprawdzProbki(b.fragmentShader);
+      continue;
+    }
+    assert.ok(petle.filter(kod => kod.split('break;')[0].includes(odczyt)).length >= 2);
+    // Dolne piętro w obu materiałach i jego cień w materiale gruntu.
+    const skale = tekstury.find(t => t.texture.name === 'Planeta 21 — średnie kłębów');
+    assert.ok(skale);
+    const czytaFiltr = kod => kod.split('break;')[0].includes('textureSampleLevel( ' + skale.name + ',');
+    assert.ok(petle.filter(czytaFiltr).length >= (obiekt === scena.children[0] ? 2 : 1));
     assert.match(b.fragmentShader, /break;/);
-    assert.doesNotMatch(b.fragmentShader, /NaN|Infinity|undefined/);
+    sprawdzProbki(b.fragmentShader);
   }
   const slonce = new THREE.Vector3(1, 0, 0);
   assert.equal(new Set(POGODA.map(p => p.wagi.join(','))).size, POGODA.length);
   for (const [i, typ] of POGODA.entries()) {
     assert.equal(typ.wagi.reduce((sum, w) => sum + w, 0), i === 0 ? 0 : 1);
+    jakoscChmur(Boolean(i % 2));
+    iloscKlebow(Boolean(i % 2));
+    rzezbaOrbity(Boolean(i % 2));
     ustaw(0, lat, 2, probka(p, 0, lat), slonce, 10, 1, i);
     scena.children.forEach((o, j) => assert.equal(o.material, materialy[j]));
   }
@@ -47,6 +111,279 @@ d.data[ujscie + 1] = drainFlowEncode(510);
 const p = przygotujPole(d, R, 21);
 const lat = Math.PI * 0.5 / h;
 const prawie = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) < eps, a + ' ≠ ' + b);
+
+function buk() {
+  const g = new THREE.BoxGeometry();
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4));
+  const odmiany = [0, 1, 2].map(i => ({
+    lod: [{ wezel: 'buk' }, { wezel: 'buk' }], srodekObrazka: [0, 0, 7 + i], bokObrazka: 18 + i
+  }));
+  return { manifest: { odmiany,
+      impostory: { azymuty: 8, elewacje: [20, 50, 80] } },
+    geometrie: new Map([['buk', g]]),
+    tekstury: { kora: new THREE.Texture(), liscie: new THREE.Texture(), imp: new THREE.Texture(), impN: new THREE.Texture() } };
+}
+
+test('wypiętrzenie gór nie zmienia poziomu nizin i dna morza', () => {
+  assert.equal(p.mapa[4 * (8 * w + 5)], 4900 + (4900 - 1250) * 0.35);
+  assert.equal(p.mapa[4 * (8 * w + 13)], -3200);
+  assert.equal(p.mapa[4 * (8 * w + 9)], 210);
+});
+
+test('rośliny na wyżynie liczą zasięg od gruntu i zachowują korzenie po powrocie', () => {
+  const mapa = p.mapa.slice();
+  // Wilgotna wyżyna z zagajnikiem w promieniu pełnych modeli.
+  for (let i = 0; i < mapa.length; i += 4) mapa.set([1160, 0.77, 0.75, 0.26], i);
+  const wyzyna = { ...p, mapa, rzeki: new Uint8Array(mapa.length) };
+  const kamera = new THREE.PerspectiveCamera(51, 1.6, 0.2, R);
+  kamera.up.set(0, 0, 1);
+  const { scena, ustaw } = scenaPlanety(wyzyna, null, false, null, buk(), kamera);
+  const slonce = new THREE.Vector3(1, 0, 0);
+  const widok = (lon, h, kierunek = 1) => {
+    kamera.position.set(0, 0, h);
+    kamera.lookAt(0, 100 * kierunek, 0);
+    kamera.updateMatrixWorld();
+    const s = probka(wyzyna, lon, lat);
+    for (let i = 0; i < 32; i++) {
+      ustaw(lon, lat, h, s, slonce, 0, 0);
+      if (s.roslinnoscGotowa) return i + 1;
+    }
+    assert.fail('niepełne okno roślinności');
+  };
+  const [, , kepy, trawa, drzewa, zagajniki, rumosz, runo, ...odmiany] = scena.children;
+  const korzenie = m => m.geometry.attributes.korzen.array.slice(0, 4 * m.geometry.instanceCount);
+  assert.ok(widok(0, 4) > 1, 'po skoku okno zapełnia się porcjami');
+  assert.ok(kepy.visible && trawa.visible && drzewa.visible);
+  assert.ok(runo.visible && runo.geometry.instanceCount > 0);
+  assert.equal(odmiany.length, 3);
+  assert.ok(odmiany.every(m => m.visible && m.material === drzewa.material && m.geometry.instanceCount > 0));
+  const pnie = odmiany.map(korzenie), dal = korzenie(zagajniki);
+  assert.ok(dal.length > 0);
+  assert.ok(rumosz.visible && rumosz.geometry.instanceCount > 0);
+  const kamienie = korzenie(rumosz);
+  const przed = korzenie(drzewa), blisko = korzenie(trawa), wersja = trawa.geometry.attributes.korzen.version;
+  assert.equal(widok(0, 6), 1);
+  assert.equal(trawa.geometry.attributes.korzen.version, wersja);
+  widok(0, 4, -1);
+  assert.notDeepEqual(korzenie(trawa), blisko, 'obrót zmienia wysyłany wycinek łąki');
+  assert.deepEqual(korzenie(drzewa), przed, 'poza kadrem nadal potrzebujemy cienia drzew');
+  widok(0, 4);
+  assert.deepEqual(korzenie(trawa), blisko);
+  widok(0, 100);
+  assert.ok(!runo.visible && trawa.visible && odmiany.every(m => m.visible));
+  widok(0, 350);
+  assert.ok(odmiany.every(m => !m.visible));
+  assert.ok(!rumosz.visible);
+  assert.ok(kepy.visible && !trawa.visible && drzewa.visible);
+  widok(0, 750);
+  assert.ok(kepy.visible && drzewa.visible);
+  widok(0, 900);
+  assert.ok(!kepy.visible && drzewa.visible);
+  widok(0, 1200);
+  assert.ok(!kepy.visible && !trawa.visible && !drzewa.visible && zagajniki.visible);
+  for (const wys of [4000, 6000]) {
+    widok(0, wys);
+    assert.ok(zagajniki.visible);
+    assert.deepEqual(korzenie(zagajniki), dal);
+  }
+  widok(0, 7000);
+  assert.ok(!zagajniki.visible);
+  widok(0.002, 4);
+  widok(0, 4);
+  assert.deepEqual(korzenie(drzewa), przed);
+  assert.deepEqual(korzenie(trawa), blisko);
+  assert.deepEqual(odmiany.map(korzenie), pnie);
+  assert.deepEqual(korzenie(zagajniki), dal);
+  assert.deepEqual(korzenie(rumosz), kamienie);
+});
+
+test('bez lokalnej zmiany gęstość zachowuje węzeł, a maska odcinka nie powstaje', () => {
+  const baza = uniform(0);
+  assert.equal(gestoscChmur({}, null, baza, 'widok'), baza);
+  assert.equal(gestoscChmur({}, null, baza, 'orbita-widok', {}), baza);
+  assert.equal(zajetyOdcinek({}, null, null, null, null), null);
+  assert.throws(() => scenaPlanety(p, null, true, { gestosc() {} }), /przecina/);
+});
+
+test('ochrona obejmuje środek odcinka chmur i kończy się przed zasłaniającym go gruntem', () => {
+  // Przekrój jednej osi. Kamera jest w 10 km, początek warstwy w 12 km.
+  const km = n => ({ n, add: x => km(n + x.n), mul: x => km(n * x.n) });
+  const zmiana = { przecina: (a, b) => ({ toVar: () => a.n <= 15 && b.n >= 15 }) };
+  const przecina = dlugosc => zajetyOdcinek({ zmiana }, km(10), km(1), km(2), km(dlugosc));
+  assert.equal(przecina(4), true);
+  assert.equal(przecina(2), false);
+});
+
+test('wspólne wejście gęstości obejmuje widok, oświetlenie, grunt, orbitę i oba wypieki SDF', DLUGI, () => {
+  const renderer = atrapaRenderera();
+  const znaczniki = new Map(), granica = uniform(0).setName('granicaObszaru');
+  const { scena, sdf } = scenaPlanety(p, null, true, {
+    gestosc(km, baza, rodzaj) {
+      // Zerowe znaczniki pozwalają sprawdzić, które odczyty trafiły aż do WGSL.
+      const nazwa = 'pole_' + rodzaj.replaceAll('-', '_');
+      if (!znaczniki.has(nazwa)) znaczniki.set(nazwa, uniform(0).setName(nazwa));
+      return baza.add(km.x.mul(znaczniki.get(nazwa)));
+    },
+    przecina(a, b) {
+      // Oba końce mogą leżeć poza sprawdzaną płaszczyzną.
+      return a.x.min(b.x).lessThanEqual(granica).and(a.x.max(b.x).greaterThanEqual(granica));
+    }
+  });
+  const kod = obiekt => {
+    const b = renderer.backend.createNodeBuilder(obiekt, renderer);
+    if (obiekt.material) {
+      b.material = b.context.material = obiekt.material;
+      b.scene = scena;
+      b.camera = new THREE.PerspectiveCamera();
+    }
+    b.build();
+    const wgsl = b.fragmentShader || b.computeShader;
+    sprawdzProbki(wgsl);
+    // Oświetlenie czyta już przesuniętą masę z atlasu SDF.
+    const przesuwa = b.getBindings().some(g => g.bindings.some(t => t.texture === polePrzeplywu()));
+    assert.equal(przesuwa, obiekt !== sdf.kroki.at(-1), 'pole przepływu stosujemy raz przy wyznaczaniu masy');
+    return new Set(wgsl.match(/\b(?:pole_\w+|granicaObszaru)\b/g));
+  };
+  assert.deepEqual(kod(sdf.kroki[0]), new Set(['pole_sdf_masa']));
+  assert.deepEqual(kod(sdf.kroki.at(-1)), new Set(['pole_sdf_slonce', 'pole_sdf_niebo']));
+  const wspolne = ['pole_widok', 'pole_slonce', 'pole_pierzaste', 'pole_niskie_widok',
+    'pole_niskie_slonce', 'pole_orbita_widok', 'pole_orbita_slonce', 'granicaObszaru'];
+  assert.deepEqual(kod(scena.children[0]), new Set([...wspolne, 'pole_grunt', 'pole_orbita_grunt']));
+  assert.deepEqual(kod(scena.children[1]), new Set(wspolne));
+});
+
+test('przesunięcie kłębów jest płynne lokalnie i traci korelację po około 59 km', () => {
+  const pole = polePrzeplywu();
+  const { width: n, data } = pole.image;
+  assert.equal(pole.minFilter, THREE.LinearFilter);
+  for (const owijanie of [pole.wrapS, pole.wrapT, pole.wrapR]) assert.equal(owijanie, THREE.RepeatWrapping);
+  const odstep = Math.round(n / (517 * 0.017));
+  for (let k = 0; k < 4; k++) for (const krok of [4, 4 * n, 4 * n * n]) {
+    let energia = 0, obok = 0, dalej = 0;
+    for (let i = k; i < data.length; i += 4) {
+      const j = Math.floor(i / krok) % n, a = data[i] / 255 - 0.5;
+      energia += a * a;
+      obok += a * (data[i + ((j + 1) % n - j) * krok] / 255 - 0.5);
+      dalej += a * (data[i + ((j + odstep) % n - j) * krok] / 255 - 0.5);
+    }
+    const rms = Math.sqrt(energia / n ** 3);
+    assert.ok(rms > 0.1 && rms < 0.2);
+    assert.ok(obok / energia > 0.9);
+    assert.ok(Math.abs(dalej / energia) < 0.12);
+  }
+});
+
+test('filtr kłębów zachowuje średnią, domyka szew i tłumi drobny kontrast', () => {
+  const n = 32, dane = new Uint8Array(n ** 3 * 4);
+  for (let i = 0; i < n ** 3; i++) dane[4 * i] = i % n === 0 ? 240 : 80;
+  const skale = usrednijSzum(dane, n);
+  let poprzedni = 160;
+  for (let k = 0; k < 4; k++) {
+    let suma = 0;
+    for (let i = k; i < skale.length; i += 4) suma += skale[i];
+    prawie(suma / n ** 3, 85, 0.5);
+    assert.equal(skale[k + 4], skale[k + 4 * (n - 1)]);
+    const kontrast = skale[k] - skale[k + 4 * n / 2];
+    assert.ok(kontrast >= 0 && kontrast < poprzedni);
+    poprzedni = kontrast;
+  }
+});
+
+test('SDF buduje wypiek 3D i oba materiały, zmiana słońca przelicza tylko światło', () => {
+  const renderer = atrapaRenderera();
+  const { scena, ustaw, sdf, iloscKlebow } = scenaPlanety(p, null, true);
+  const kamera = new THREE.PerspectiveCamera();
+  for (const k of sdf.kroki) {
+    const b = renderer.backend.createNodeBuilder(k, renderer);
+    b.build();
+    assert.match(b.computeShader, /texture_storage_3d<rgba16float, write>/);
+    assert.doesNotMatch(b.computeShader, /NaN|Infinity|undefined/);
+  }
+  for (const o of scena.children) {
+    const b = renderer.backend.createNodeBuilder(o, renderer);
+    b.material = b.context.material = o.material;
+    b.scene = scena;
+    b.camera = kamera;
+    b.build();
+    assert.ok(b.getBindings().flatMap(g => g.bindings).some(t => t.isSampledTexture && t.texture === sdf.mapa));
+    sprawdzProbki(b.fragmentShader);
+  }
+  const slonce = new THREE.Vector3(1, 0, 0);
+  const ustawWidok = (lon, wys, czas, typ = 0) => ustaw(lon, lat, wys, probka(p, lon, lat), slonce, czas, 1, typ);
+  const prace = [];
+  const ctx = { renderer: { compute: k => prace.push(k) } };
+  ustawWidok(0, 6750, 0);
+  sdf.krok.warm(ctx);
+  sdf.krok.update(ctx);
+  assert.equal(sdf.stan().waga, 1);
+  ustawWidok(0.0001, 6700, 2);
+  sdf.krok.update(ctx);
+  assert.deepEqual(prace, [sdf.kroki]);
+  slonce.set(0, 1, 0);
+  ustawWidok(0.0001, 6700, 3);
+  sdf.krok.update(ctx);
+  assert.equal(prace[1], sdf.kroki.at(-1));
+  ustawWidok(0.4, 800000, 6);
+  sdf.krok.update(ctx);
+  assert.equal(sdf.stan().waga, 0);
+  assert.equal(prace.length, 2);
+  ustawWidok(0.4, 6750, 8);
+  sdf.krok.update(ctx);
+  assert.equal(prace[2], sdf.kroki);
+  ustawWidok(0.4, 6750, 9, 3);
+  sdf.krok.update(ctx);
+  assert.equal(prace[3], sdf.kroki);
+  const pion = sdf.Z.value.clone(), wschod = sdf.E.value.clone();
+  ustawWidok(0.4013, 6750, 9, 3);
+  sdf.krok.update(ctx);
+  assert.equal(prace[4], sdf.kroki);
+  const komorki = (R / 1000) * sdf.Z.value.dot(wschod) / sdf.Z.value.dot(pion) / 0.48;
+  prawie(komorki, Math.round(komorki));
+  prawie(sdf.Z.value.dot(sdf.E.value), 0);
+  prawie(sdf.E.value.dot(sdf.N.value), 0);
+  ustawWidok(0.4013, 6750, 10, 4);
+  sdf.krok.update(ctx);
+  assert.equal(sdf.stan().waga, 0);
+  assert.equal(prace.length, 5);
+  ustawWidok(0.4013, 6750, 11, 0);
+  sdf.ustaw(false);
+  sdf.krok.update(ctx);
+  assert.equal(sdf.stan().waga, 0);
+  sdf.ustaw(true);
+  sdf.krok.update(ctx);
+  iloscKlebow(true);
+  assert.equal(sdf.krok.update(ctx), 'pole');
+  assert.equal(sdf.krok.update(ctx), undefined);
+  iloscKlebow(false);
+  assert.equal(sdf.krok.update(ctx), 'pole');
+  assert.ok(wagaSdf(30500) > 0 && wagaSdf(30500) < 1);
+  assert.ok(zapasSdf(sdf.dz) > 1.5 * Math.sqrt(2 * 0.48 ** 2 + sdf.dz ** 2));
+});
+
+test('lot w chmurach zachowuje skalę, a kamera przy zmianie modeli pozostaje nad obiema bryłami', () => {
+  const profil = new THREE.Vector4();
+  for (const wys of [2, 6750, STROP * 1000, 40000]) {
+    ustawPowloke(profil, R, wys);
+    prawie((profil.x - 1) * R, PODSTAWA * 1000);
+    prawie((profil.x + profil.y - 1) * R, STROP * 1000);
+    prawie(profil.w, PIETRO_WYSOKIE);
+    assert.equal(profil.z, 0);
+  }
+  let waga = 0, grubosc = 0;
+  for (let wys = 40000; wys <= 600000; wys += 1000) {
+    ustawPowloke(profil, R, wys);
+    assert.ok(profil.z >= waga && profil.z - waga < 0.013);
+    if (wys < 360000) assert.ok(profil.z < 1);
+    else assert.equal(profil.z, 1);
+    if (wys === 200000) assert.ok(profil.z > 0.5 && profil.z < 0.8);
+    assert.ok(profil.y >= grubosc && profil.y > 0);
+    assert.ok(wys > profil.w * 1000 && profil.w * 1000 > (profil.x + profil.y - 1) * R);
+    waga = profil.z;
+    grubosc = profil.y;
+  }
+  assert.equal(waga, 1);
+  assert.ok(grubosc > (STROP - PODSTAWA) * 1000 / R);
+});
 
 test('na tym samym równoleżniku występują góra, rzeka i morze', () => {
   const gora = probka(p, 5.5 * TAU / w, lat);
@@ -86,6 +423,30 @@ test('przesuwanie początku układu kamery zachowuje szczegóły wszystkich okta
   prawie(a, szum(p.noise, -2.29 + N, 0.33 - N, 1.21 + 2 * N));
   prawie(szum(p.noise, -1e-7, 0.3, 0.48), szum(p.noise, 1e-7, 0.3, 0.48));
   assert.ok(a >= 0 && a <= 1);
+});
+
+test('drobna rzeźba ma ciągłą wysokość i styczną również na ścianach czworościanów', () => {
+  const e = 1e-5;
+  for (const [x, y, z] of [[0.35, 0.35, 0.1], [1.71, 1.71, 1.71], [-0.5, 1.3, 0.7], [-2.7, -2.7, -3.2]]) {
+    const f = stok(p.noise, x, y, z);
+    prawie(stok(p.noise, x - OKRES, y, z + OKRES * 2), f, 1e-10);
+    prawie(stok(p.noise, x, y + OKRES, z), f, 1e-10);
+    prawie((f - stok(p.noise, x - e, y, z)) / e, (stok(p.noise, x + e, y, z) - f) / e, 0.0002);
+  }
+});
+
+test('nachylenie zboczy i grzbietów w skali regionu nie zanika wzdłuż osi dawnej siatki', () => {
+  for (const profil of [n => n, grzbiet]) {
+    let naStyku = 0, obok = 0;
+    for (let i = 0; i < 2048; i++) {
+      const teren = x => profil(stok(p.noise, x, i * 0.711, i * 0.379));
+      const dx = x => teren(x + 0.001) - teren(x - 0.001);
+      naStyku += dx(i) ** 2;
+      obok += dx(i + 0.41) ** 2;
+    }
+    const stosunek = Math.sqrt(naStyku / obok);
+    assert.ok(stosunek > 0.85 && stosunek < 1.15, String(stosunek));
+  }
 });
 
 test('siatka jest jednym dyskiem z jedynym brzegiem za horyzontem', () => {
