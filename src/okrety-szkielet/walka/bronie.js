@@ -59,7 +59,9 @@ export function bronOkretu(id) {
   if (!w) { _cache.set(id, null); return null; }
   const rakieta = w.category === 'rocket' || w.category === 'torpedo';
   const wiazka = !rakieta && !Number.isFinite(Number(w.baseSpeed));
-  const obr = Number(w.baseDamage) || 10;
+  // działka MASZYN (`mountType: 'fighter'`, kategoria ciws) w okręty — 20% obrażeń karty (decyzja użytkownika 2026-12-03
+  // „zostaw 20%”; maszyna w maszynę — pełne obrażenia, `walka._trafMaszyne`)
+  const obr = (Number(w.baseDamage) || 10) * (w.mountType === 'fighter' && w.category === 'ciws' ? 0.2 : 1);
   const rodzina = RODZINA_BRONI[id] || null;
   const R = rodzina ? RODZINY_WIEZ[rodzina] : null;
   const obrot = (OBROT_ROZMIARU[w.size] || 80) * DEG;

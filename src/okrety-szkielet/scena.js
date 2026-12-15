@@ -38,6 +38,8 @@ import { AiSceny } from './ai/ai.js';
 import { Wnetrznosci } from './wnetrznosci/wnetrznosci.js';
 // AGENT (bomby, 2026-12-15): bomba atomowa i plazmowa z dema miasta (klawisze 5 / 6 gry) — `walka/bomby.js`
 import { Bomby } from './walka/bomby.js';
+// AGENT (myśliwce, 2026-12-15): eskadry maszyn (mózg i pilot ze starej gry, start z wyrzutni, broń przez pulę walki) — `mysliwce/`
+import { Mysliwce } from './mysliwce/mysliwce.js';
 
 import { DT, prng } from './stale.js';
 export { DT, prng };
@@ -395,13 +397,15 @@ export class ScenaSzkieletu {
     this.taran = new Taran({ pudla: pudlaT || [{ c: [0, 0, 0], h: [10, 10, 10] }], M: MASA_TARANU });
     this.wejscie = wejscieLotu();
     this.sterDysz = { pion: 0, bok: 0, obrot: 0 };
-    this.stat = { kroki: 0, fizMs: 0, fizMax: 0, stykMs: 0, plytyMs: 0, belkiMs: 0, silnikMs: 0, lotMs: 0, walkaMs: 0, aiMs: 0 };
+    this.stat = { kroki: 0, fizMs: 0, fizMax: 0, stykMs: 0, plytyMs: 0, belkiMs: 0, silnikMs: 0, lotMs: 0, walkaMs: 0, aiMs: 0, mysliwceMs: 0 };
     // AI okrętów (krok 5): ustawienia i przełącznik kukieł przeżywają reset
     this.ai = new AiSceny(this, { STABILIZATOR, granicaZ: LOT_3D.granicaZ, poziomuj: LOT_3D.poziomuj });
     // wnętrzności okrętów: przełącznik (rozkaz `wnetrznosci`) przeżywa reset; domyślnie wył. (testy, demo, narzędzia)
     this.wnetrznosci = new Wnetrznosci(this);
     // bomby (`walka/bomby.js`): zrzut rozkazem `bomba`, lot i fala wybuchu w kroku po walce; reset czyści
     this.bomby = new Bomby(this);
+    // myśliwce (`mysliwce/`): rozkazy `mysliwce`, krok po walce; przełączniki przeżywają reset, maszyny — nie
+    this.mysliwce = new Mysliwce(this, { granicaZ: LOT_3D.granicaZ });
     // tarcze okrętów (`tarcze/`, przełącznik „Tarcze” nowej gry — rozkaz `tarcze`): rdzeń domyślnie BEZ pól (testy, dema,
     // narzędzia bez rozkazu — przebieg jak przed tarczami); przeżywa reset
     this.tarczeWl = false;
@@ -462,6 +466,7 @@ export class ScenaSzkieletu {
     this.wnetrznosci.poczatekKroku();
     this._graczWrak = false;
     this.bomby.wyczysc();
+    this.mysliwce?.wyczysc();
   }
 
   /**
@@ -654,6 +659,8 @@ export class ScenaSzkieletu {
     this.czas += DT;
     // walka: wieże i pociski po kroku okrętów (trafienia jak strzał między krokami)
     { const a = performance.now(); this.walka.krok(); st.walkaMs = performance.now() - a; }
+    // myśliwce: mózgi (20 Hz), pilot, start i lądowanie (po walce: trafienia pocisków tego kroku już na maszynach)
+    { const a = performance.now(); this.mysliwce.krok(); st.mysliwceMs = performance.now() - a; }
     // bomby: lot i fala wybuchu (po walce, przed wnętrznościami — rdzeń trafiony falą ginie w tym kroku)
     this.bomby.krok();
     // wnętrzności: rdzenie (trafienia walki tego kroku, taran), silniki, śmierć od rdzenia

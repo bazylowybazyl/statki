@@ -42,6 +42,8 @@ const ROZKAZY = {
   salwaRakiet: (id) => sc.walka.salwaRakiet(id),
   // bomby (`walka/bomby.js`): zrzut bomby 'atom' | 'plazma' w cel — wynik migawką (`bomby.wynik`)
   bomba: (id, rodzaj, cel) => sc.bomby.zrzuc(id, rodzaj, cel),
+  // myśliwce (`mysliwce/`): z (klawisz Z), rozkaz, cele, wl, sklad, wrogNosiciele, wrogaEskadra — wynik migawką
+  mysliwce: (nazwa, ...a) => sc.mysliwce.rozkaz(nazwa, ...a),
   // tarcze okrętów (`tarcze/`) — przełącznik „Tarcze” w grze; przeżywa reset sceny
   tarcze: (wl) => sc.ustawTarcze(wl),
   taranuj: (v, strona) => sc.taranuj(v, strona),

@@ -1,0 +1,774 @@
+// NOWA GRA — MYŚLIWCE W RDZENIU (moduł czysty: bez three, DOM i okna; liczony w workerze fizyki razem z `ScenaSzkieletu`).
+// Reguła `mysliwce`, § „Nowa gra”.
+//
+// Maszyny (myśliwce, bombowce — role z kart eskadr `src/data/fighterSquadrons.js`) to LEKKIE BYTY świata: nie mają
+// szkieletu ani płyt, latają w pełnym 3D. Decyzje i lot są dawnego systemu, PRZENIESIONE, nie napisane od nowa:
+//  - MÓZG — `src/ai/fighterBrain.js` (role, doktryny, kocioł, przeloty, powrót, wysokość w 3D, bramka ognia 3D) w takcie
+//    20 Hz (`ticksAt120(6)`, faza z numeru maszyny — mózgi rozłożone na kroki), świat przez adapter `swiatMozgu.js`;
+//  - PILOT — `src/game/flight/fighterFlight.js` w KAŻDYM kroku 60 Hz (zamiar → lot z ograniczonym przeciążeniem, kanał
+//    pionowy, awaryjne wypchnięcie z pasa kadłuba — myśliwiec nie rozbija się o kadłub); pozycję całkuje ten moduł;
+//  - START z wyrzutni (`fighterLaunch.js`: katapulta burtą, klin przy burcie, kolejka co 0,26 s na wyrzutnię) — wyrzutnie
+//    z danych kadłuba (`hangary.js`).
+// UKŁAD MÓZGU: x, y — fizyka (X wschód, Y północ); z — wysokość nad PŁASZCZYZNĄ STARTU sceny (`sc.zStartu`), tej samej, od
+// której liczy się granica wysokości okrętów (± `LOT_3D.granicaZ`). Sufit pilota (`altCeil`) = granica + 600 (dawny zakres
+// lotu maszyn nad najwyżej lecącym okrętem). Przelot, lądowanie i kocioł — względem wysokości NOSICIELA (`altRef`).
+// Świat → maszyna: okręty widzi mózg przez WIDOKI (`_widoki`: środek obrysu, kurs ramy M, półosie obrysu mapy, pas
+// wysokości z obrysu i ramy, prędkość ciała) — trwały obiekt na okręt, odświeżany co krok.
+// BROŃ (`strzal`): pociski, wiązki i rakiety maszyn idą PULĄ WALKI (`walka.js`: `pociskZewnetrzny`, `wiazkaZewnetrzna`,
+// `rakietaZewnetrzna`) — ta sama droga trafień w tarczę i płyty co pociski wież, te same efekty obrazu. Pocisk maszyny niesie
+// stronę (IFF — nie rani swoich: dawne `friendlyFire.js`), trafia maszyny wroga (kula w ruchu względnym, `trafOdcinek`) —
+// hak pętli pocisków walki. Działka maszyn w okręty — 20% obrażeń (`bronOkretu`: decyzja użytkownika 2026-12-03).
+// Pociski wież okrętów maszyn NIE trafiają (działa główne nie biorą myśliwców — decyzja użytkownika); obrona punktowa —
+// kontrakt małych celów (`stanMalegoCelu`, `przyjmijObrazenia`).
+// ESKADRY GRACZA (rozkaz `z` — klawisz Z): bezczynne → START z hangarów Atlasa i ESKORTA → ATAK (cel z namiaru T / cele
+// wskazane pierwsze) → POWRÓT (lądowanie w wyrzutniach startu) → ESKORTA… (dawne `wpn.fighters`). Po wylądowaniu wszystkich
+// przy POWROCIE — bezczynne, następne Z startuje pełne eskadry (jak dawniej).
+// WROGIE NOSICIELE (`wrogNosiciele`): okręt piratów z AI, który działa, wypuszcza partię maszyn (skład `CARRIER_WING_MIX`
+// piratów ze starej gry), gdy wróg jest w zasięgu — dawne `updateNpcHangars`.
+// STYKI: skok / hipercruise gracza (duch) — maszyny gracza w locie wracają na pokład od razu (lądują w hangarze);
+// zniszczony nosiciel gracza — maszyny zostają w szyku przy wraku, Z nie wydaje POWROTU; zniszczony nosiciel wroga —
+// maszyny walczą dalej bez nosiciela; reset sceny (F9) czyści wszystko.
+// BEZ ALOKACJI w kroku (pula obiektów maszyn, tablice typowane siatki i zdarzeń); alokuje start eskadry (kolejka).
+import { DT, prng } from '../stale.js';
+import { ticksAt120 } from '../../game/stepDecay.js';
+import { runAdvancedFighterAI, ustawSwiatMozgu } from '../../ai/fighterBrain.js';
+import { stepFighterFlight, FIGHTER_FLIGHT_TUNE } from '../../game/flight/fighterFlight.js';
+import { getFighterSquadronDef } from '../../data/fighterSquadrons.js';
+import { chevronFormationOffset, computeLaunchVector, FIGHTER_LAUNCH } from '../../game/fighterLaunch.js';
+import { leadAim3D, shipAimHeight, segmentSphereToi } from '../../game/weapons3D.js';
+import { MASTER_WEAPONS } from '../../data/weapons.js';
+import { wrogie, indeksStrony, STRONY } from '../ai/strony.js';
+import { utworzSwiatMozgu } from './swiatMozgu.js';
+import { wyrzutnieModelu } from './hangary.js';
+
+export const MYSLIWCE = Object.freeze({
+  maks: 512,                 // pula maszyn sceny
+  taktMozgu120: 6,           // mózg 20 Hz (jak dawniej)
+  komorka: 600,              // siatka maszyn [j.] (trafienia, zapytania mózgu)
+  sufitNad: 600,             // sufit pilota = granica wysokości okrętów + tyle
+  wyrzutnieAtlasa: 6,        // 3 na burtę (dawne 6 hardpointów 'hangar' Atlasa)
+  promienPocisku: 2,
+  /** Skład hangarów gracza (eskadra na wyrzutnię, kolejność wyrzutni od dziobu, naprzemiennie burty). */
+  sklady: Object.freeze({
+    mysliwce: Object.freeze(['multirole', 'multirole', 'multirole', 'multirole', 'multirole', 'multirole']),
+    mieszany: Object.freeze(['multirole', 'multirole', 'multirole', 'multirole', 'bomber', 'bomber'])
+  }),
+  /** Wrogi nosiciel (dawne `updateNpcHangars`): zatoki, maszyny na zatokę, partia startu, przerwa [s], zasięg wroga [j.]
+   *  (dawne 9 km → zasięg wykrycia AI nowej gry 12 km). */
+  wrog: Object.freeze({ zatoki: 2, naZatoke: 4, partia: 4, przerwa: 4.5, przerwaRozrzut: 2.5, zasieg: 12000 }),
+  /** Skład grupy lotniczej piratów (dawne `CARRIER_WING_MIX.pirate`). */
+  mixPiratow: Object.freeze(['interceptor', 'interceptor', 'gunship', 'interceptor', 'bomber', 'multirole', 'torpedo', 'interceptor']),
+  /** Działka maszyn w okręty — ułamek obrażeń karty (decyzja użytkownika 2026-12-03 „zostaw 20%”). */
+  dzialkaWOkrety: 0.2
+});
+
+/** Rodzaj obrazu na doktrynę (kolejność `FIGHTER_KINDS` obrazu: myśliwiec, przechwytujący, szturmowy, bombowiec, torpedowiec, kanonierka). */
+export const RODZAJ_MASZYNY = Object.freeze({ fighter: 0, interceptor: 1, strike: 2, bomber: 3, torpedo: 4, gunship: 5 });
+/** Stan mózgu → kod migawki. */
+export const STAN_MASZYNY = Object.freeze({ guard: 0, engage_formation: 1, dogfight3D: 2, strafe: 3, bomb_run: 4, torp_run: 5, orbit: 6, rearm: 7, rtb: 8 });
+/** Rozkaz eskadr gracza → kod. */
+export const ROZKAZ = Object.freeze({ idle: 0, escort: 1, attack: 2, return: 3 });
+/** Wynik rozkazu Z (migawka `wynik`). */
+export const WYNIK_Z = Object.freeze({ START: 1, ESKORTA: 2, ATAK: 3, POWROT: 4, START_TRWA: 0, BRAK_HANGAROW: -1, WYLACZONE: -2, ZNISZCZONY: -3, SKOK: -4 });
+
+/** Rekord maszyny w migawce (Float64): id, x, y, z (świat), vx, vy, vz, kurs, ω skrętu, rodzaj, strona, hp (0…1), stan, flagi, nosiciel, pochylenie. */
+export const POLA_MASZYNY = 16;
+/** Zdarzenie (Float64): typ (`ZD_TYP`), x, y, z (świat), vx, vy, vz, rodzaj, strona. */
+export const ZD_MYS = 9;
+export const ZD_TYP = Object.freeze({ START: 1, LADOWANIE: 2, SMIERC: 3 });
+const FLAGA = Object.freeze({ GRACZ: 1, START: 2, POWROT: 4, PIRAT: 8 });
+
+const HASH = 4096;
+
+/** Pola bazowe maszyny (pozostałe — leniwe pola mózgu i pilota — zerowane przy ponownym użyciu obiektu z puli). */
+function nowaMaszyna(slot) {
+  return {
+    slot, id: 0, gen: 0, dead: true, landed: false, destroyed: false,
+    x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, angle: 0,
+    fighter: true, type: 'fighter', squadronId: 'multirole', squadronName: '', fighterDoctrine: 'fighter', __docSq: null,
+    strona: 'gracz', friendly: true, isPirate: false, playerOwned: false,
+    hp: 1, maxHp: 1, accel: 0, maxSpeed: 0, turn: 0, turnAccel: 0, radius: 12, mass: 1, separationRange: 30,
+    gun: '', msl: '', mslAmmo: 0, gunCD: 0, mslCD: 0,
+    squad: { leader: null, type: 'fighter', squadronId: '' }, squadronIndex: 0, formIndex: 0,
+    formationOffset: { x: 0, y: 0, z: 0 }, __tubeLocal: null, __tubeL: { x: 0, y: 0 },
+    __launchFrom: null, __launchT: 0, __carrierParent: null,
+    target: null, forceTarget: null, state: 'guard',
+    faza: 0, nosicielId: -1, iff: 0, eskadra: -1
+  };
+}
+const BAZA = new Set(Object.keys(nowaMaszyna(0)));
+
+export class Mysliwce {
+  /** K — stałe sceny { granicaZ } (bez importu `scena.js` — cykl modułów). */
+  constructor(sc, K = {}) {
+    this.sc = sc;
+    this.granicaZ = Number(K.granicaZ) || 1000;
+    this.wl = true;                // przełącznik w grze „Myśliwce”
+    this.sklad = 'mysliwce';
+    this.wrogNosiciele = false;    // rdzeń domyślnie bez (testy AI okrętów, dema); gra — przełącznik „Wróg wypuszcza myśliwce”
+    this.takt = ticksAt120(MYSLIWCE.taktMozgu120, DT);
+    const N = MYSLIWCE.maks;
+    this.pula = Array.from({ length: N }, (_, i) => nowaMaszyna(i));
+    this.wolne = []; for (let i = N - 1; i >= 0; i--) this.wolne.push(i);
+    this.lista = [];
+    this.rozkazGracza = { order: 'idle' };
+    this.cele = [];                // id okrętów: namiar T pierwszy, potem wskazane (strona — `ctx.celeWalki`)
+    this.widoki = new Map(); this.widokiLista = [];
+    this.kolejka = [];
+    this.los = prng(0x5f17e);
+    this.zRef = 0;
+    this.nastId = 1;
+    // siatka maszyn (2D, komórka `komorka`): kubełki z łańcuchem, komórka zapisana — bez duplikatów przy kolizji haszy
+    this.glowa = new Int32Array(HASH).fill(-1); this.nast = new Int32Array(N); this.kx = new Int32Array(N); this.ky = new Int32Array(N);
+    this._kubly = new Int32Array(HASH); this._nKubly = 0;
+    this.zd = new Float64Array(256 * ZD_MYS); this.nZd = 0;
+    this.wynikNr = 0; this.wynikKod = 0;
+    this.licz = { starty: 0, ladowania: 0, smierci: 0, strzaly: 0, trafienia: 0, msKrok: 0, msMax: 0, msMozg: 0, msPilot: 0, mozgi: 0 };
+    this.SW = utworzSwiatMozgu(this);
+    this._traf = -1;
+    this._lead = new Float64Array(4);
+    this._v = new Float64Array(3);
+    this._p = [0, 0, 0];
+    this.lustro = null;            // strona: ostatni pakiet migawki
+  }
+
+  get n() { return this.lista.length; }
+
+  // --------------------------------------------------------------------------------------------- rozkazy
+
+  rozkaz(nazwa, ...a) {
+    switch (nazwa) {
+      case 'z': return this.z();
+      case 'rozkaz': { const o = a[0]; if (ROZKAZ[o] !== undefined && o !== 'idle') this.rozkazGracza.order = o; return this.rozkazGracza.order; }
+      case 'cele': this.cele = Array.isArray(a[0]) ? a[0].filter(Number.isFinite) : []; return this.cele.length;
+      case 'wl': this.wl = !!a[0]; if (!this.wl) this.wyczysc(); return this.wl;
+      case 'sklad': if (MYSLIWCE.sklady[a[0]]) this.sklad = a[0]; return this.sklad;
+      case 'wrogNosiciele': this.wrogNosiciele = !!a[0]; return this.wrogNosiciele;
+      case 'wrogaEskadra': return this.wrogaEskadra(a[0] || {});
+      default: return null;
+    }
+  }
+
+  _wynik(kod) { this.wynikNr++; this.wynikKod = kod; return kod; }
+
+  /** Klawisz Z: start → eskorta → atak → powrót → eskorta (dawne `wpn.fighters`). */
+  z() {
+    const g = this.sc.gracz;
+    if (!this.wl) return this._wynik(WYNIK_Z.WYLACZONE);
+    if (!g) return this._wynik(WYNIK_Z.BRAK_HANGAROW);
+    if (this._duchGracza()) return this._wynik(WYNIK_Z.SKOK);
+    const R = this.rozkazGracza;
+    if (this.kolejka.some((q) => q.gracz)) return this._wynik(WYNIK_Z.START_TRWA);
+    let wLocie = 0; for (const f of this.lista) if (f.playerOwned) wLocie++;
+    if (R.order === 'idle' || wLocie === 0) {
+      if (g.zniszczony) return this._wynik(WYNIK_Z.ZNISZCZONY);
+      const n = this.startGracza();
+      if (!n) return this._wynik(WYNIK_Z.BRAK_HANGAROW);
+      R.order = 'escort';
+      return this._wynik(WYNIK_Z.START);
+    }
+    if (R.order === 'escort') { R.order = 'attack'; return this._wynik(WYNIK_Z.ATAK); }
+    if (R.order === 'attack') {
+      if (g.zniszczony) { R.order = 'escort'; return this._wynik(WYNIK_Z.ZNISZCZONY); }
+      R.order = 'return'; return this._wynik(WYNIK_Z.POWROT);
+    }
+    R.order = 'escort';
+    return this._wynik(WYNIK_Z.ESKORTA);
+  }
+
+  /** Wyrzutnie okrętu (raz na model; pamięć w danych modelu). */
+  wyrzutnie(ok, ile) {
+    const d = ok.d, k = `_wyrzutnie${ile}`;
+    return d[k] || (d[k] = wyrzutnieModelu(d, ile));
+  }
+
+  /** Start eskadr gracza ze wszystkich wyrzutni Atlasa (pełne eskadry ze składu). → liczba maszyn w kolejce. */
+  startGracza() {
+    const g = this.sc.gracz;
+    const tubes = this.wyrzutnie(g, MYSLIWCE.wyrzutnieAtlasa);
+    if (!tubes.length) return 0;
+    const sklad = MYSLIWCE.sklady[this.sklad] || MYSLIWCE.sklady.mysliwce;
+    let n = 0;
+    for (let ti = 0; ti < tubes.length; ti++) {
+      const def = getFighterSquadronDef(sklad[ti % sklad.length]);
+      const ile = Math.max(1, def.squadSize | 0);
+      for (let s = 0; s < ile; s++) {
+        this.kolejka.push({ gracz: true, nosiciel: g.id, tube: tubes[ti], def, slot: s, ile, eskadra: ti,
+          strona: 'gracz', delay: s * FIGHTER_LAUNCH.INTERVAL + (tubes.length > 1 ? (ti / tubes.length) * FIGHTER_LAUNCH.INTERVAL * 0.5 : 0) });
+        n++;
+      }
+    }
+    return n;
+  }
+
+  /** Wroga eskadra (narzędzia / klawisz deweloperski): { x, y, z (fizyka; domyślnie 6 km przed dziobem gracza), rola, ile }. → liczba. */
+  wrogaEskadra(o) {
+    const g = this.sc.gracz;
+    const def = getFighterSquadronDef(o.rola || 'multirole');
+    const ile = Math.max(1, Math.min(24, o.ile | 0 || def.squadSize || 6));
+    let x = o.x, y = o.y, z = o.z;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      if (!g) return 0;
+      const b = g.model.bodies[0], yaw = g.kurs();
+      x = b.pos.x + Math.cos(yaw) * 6000; y = b.pos.y + Math.sin(yaw) * 6000; z = b.pos.z + 300;
+    }
+    if (!Number.isFinite(z)) z = this.zRef + 300;
+    const ang = g ? Math.atan2(g.model.bodies[0].pos.y - y, g.model.bodies[0].pos.x - x) : 0;
+    let lider = null;
+    for (let i = 0; i < ile; i++) {
+      const f = this._nowa(def, o.strona || 'piraci');
+      if (!f) break;
+      const row = Math.ceil(i / 2), wing = i === 0 ? 0 : (i % 2 ? -1 : 1);
+      const lx = -row * 140, ly = wing * row * 110, c = Math.cos(ang), s = Math.sin(ang);
+      f.x = x + lx * c - ly * s; f.y = y + lx * s + ly * c; f.z = z - this.zRef;
+      f.vx = c * def.maxSpeed * 0.6; f.vy = s * def.maxSpeed * 0.6; f.vz = 0; f.angle = ang;
+      if (!lider) lider = f;
+      f.squad.leader = lider; f.formationOffset.x = lx; f.formationOffset.y = ly; f.formationOffset.z = -wing * row * 18;
+      this._zdarzenie(ZD_TYP.START, f);
+    }
+    return ile;
+  }
+
+  // --------------------------------------------------------------------------------------------- pula
+
+  _nowa(def, strona) {
+    if (!this.wolne.length) return null;
+    const f = this.pula[this.wolne.pop()];
+    for (const k in f) if (!BAZA.has(k)) f[k] = undefined;        // leniwe pola mózgu i pilota z poprzedniego życia
+    // obiekt bywał celem innych maszyn — odwołania do niego nie mogą ożyć z nową maszyną
+    for (const o of this.lista) { if (o.target === f) o.target = null; if (o.forceTarget === f) o.forceTarget = null; }
+    f.id = this.nastId++; f.gen++;
+    f.dead = false; f.landed = false; f.destroyed = false;
+    f.x = f.y = f.z = f.vx = f.vy = f.vz = 0; f.angle = 0;
+    f.type = def.id === 'interceptor' ? 'interceptor' : 'fighter';
+    f.squadronId = def.id; f.squadronName = def.name; f.fighterDoctrine = def.doctrine || 'fighter'; f.__docSq = def.id;
+    f.strona = strona; f.friendly = strona === 'gracz' || strona === 'tn'; f.isPirate = strona === 'piraci'; f.playerOwned = strona === 'gracz';
+    f.hp = def.hp; f.maxHp = def.hp; f.accel = def.accel; f.maxSpeed = def.maxSpeed; f.turn = def.turn; f.turnAccel = def.turn * 4;
+    f.radius = def.radius; f.mass = def.mass; f.separationRange = def.separationRange;
+    f.gun = def.weaponId; f.msl = def.missileId; f.mslAmmo = def.missileAmmo; f.gunCD = 0.5; f.mslCD = 0;
+    f.squad.leader = null; f.squad.squadronId = def.id; f.squadronIndex = 0; f.formIndex = 0;
+    f.formationOffset.x = f.formationOffset.y = f.formationOffset.z = 0;
+    f.__tubeLocal = null; f.__launchFrom = null; f.__launchT = 0; f.__carrierParent = null;
+    f.target = null; f.forceTarget = null; f.state = 'guard';
+    f.faza = (f.slot * 7) % this.takt; f.nosicielId = -1; f.iff = indeksStrony(strona); f.eskadra = -1;
+    this.lista.push(f);
+    return f;
+  }
+
+  _zwolnij(k) {
+    const f = this.lista[k];
+    f.dead = true;
+    const L = this.lista, j = L.length - 1;
+    if (k !== j) L[k] = L[j];
+    L.length = j;
+    this.wolne.push(f.slot);
+  }
+
+  /** Wszystkie maszyny i kolejka startów od nowa (reset sceny, przełącznik wył.). */
+  wyczysc() {
+    for (const f of this.lista) { f.dead = true; this.wolne.push(f.slot); }
+    this.lista.length = 0;
+    this.kolejka.length = 0;
+    this.rozkazGracza.order = 'idle';
+    this.widoki.clear(); this.widokiLista.length = 0;
+    this.glowa.fill(-1);
+    this.nZd = 0;
+  }
+
+  // --------------------------------------------------------------------------------------------- widoki okrętów
+
+  /** Widoki okrętów dla mózgu (środek obrysu, kurs, półosie, pas, prędkość) — co krok, bez alokacji poza nowym okrętem. */
+  _widoki() {
+    const sc = this.sc, L = sc.okrety;
+    for (const w of this.widokiLista) w._jest = false;
+    let zmiana = false;
+    for (let i = 0; i < L.length; i++) {
+      const ok = L[i];
+      let w = this.widoki.get(ok.id);
+      if (!w || w.ok !== ok) {
+        const ob = ok.d.obrys, cx = (ob.x0 + ob.x1) / 2, cy = (ob.y0 + ob.y1) / 2;
+        const halfLen = (ob.x1 - ob.x0) / 2, halfWid = (ob.y1 - ob.y0) / 2;
+        w = { __widok: true, ok, id: ok.id, x: 0, y: 0, pos: { x: 0, y: 0 }, vx: 0, vy: 0, z: 0, zOdn: 0, angle: 0,
+          radius: Math.sqrt(halfLen * halfLen + halfWid * halfWid), geomR: Math.sqrt(halfLen * halfLen + halfWid * halfWid), halfLen, halfWid,
+          cxL: cx, cyL: cy, czL: (ob.z0 + ob.z1) / 2, zSrW: 0,
+          dead: false, destroyed: false, isCapitalShip: true, fighter: false, type: 'okret', strona: 'neutralny', friendly: false, isPirate: false,
+          model3DProfileId: 'szkielet', shipFrame: undefined, __hullBand: null, wrak: false, _jest: true };
+        w.__hullBand = { zBot: 0, zTop: 0, id: 'szkielet', m: 'szkielet', f: undefined, t: 'okret', p: false };
+        this.widoki.set(ok.id, w);
+        zmiana = true;
+      }
+      w._jest = true;
+      const P = this._p;
+      ok.model.zRamy(w.cxL, w.cyL, w.czL, P);
+      w.x = w.pos.x = P[0]; w.y = w.pos.y = P[1]; w.zSrW = P[2];
+      const r = ok.model.ramaM, b = ok.model.bodies[0];
+      w.angle = Math.atan2(r.R[3], r.R[0]);
+      w.vx = b.vel.x; w.vy = b.vel.y;
+      w.zOdn = r.o[2] - this.zRef;
+      const ob = ok.d.obrys, hb = w.__hullBand;
+      hb.zBot = P[2] - w.czL + ob.z0 - this.zRef; hb.zTop = P[2] - w.czL + ob.z1 - this.zRef;
+      w.z = (hb.zBot + hb.zTop) * 0.5;
+      // wrak (rozbity / zniszczony): neutralny dla mózgu — nie cel, ale dalej przeszkoda (prześwit); maszyny przestają go bić
+      const wrak = ok === sc.gracz ? !!ok.zniszczony : !ok.dzialajacy;
+      const strona = wrak ? 'neutralny' : (ok.strona || 'neutralny');
+      if (wrak && !w.wrak) this._zapomnijCel(w);
+      w.wrak = wrak;
+      if (w.strona !== strona) { w.strona = strona; w.friendly = strona === 'gracz' || strona === 'tn'; w.isPirate = strona === 'piraci'; hb.p = w.isPirate; }
+    }
+    for (let i = this.widokiLista.length - 1; i >= 0; i--) {
+      const w = this.widokiLista[i];
+      if (w._jest) continue;
+      w.dead = true; w.destroyed = true;
+      this.widoki.delete(w.id);
+      this._zapomnijCel(w);
+      for (const f of this.lista) { if (f.squad.leader === w) f.squad.leader = null; if (f.__carrierParent === w) f.__carrierParent = null; if (f.__launchFrom === w) f.__launchFrom = null; }
+      zmiana = true;
+    }
+    if (zmiana) { this.widokiLista.length = 0; for (const w of this.widoki.values()) this.widokiLista.push(w); }
+    // nosiciel wroga stał się wrakiem — jego maszyny walczą dalej bez nosiciela (gracz: zostają w szyku przy wraku)
+    for (const f of this.lista) {
+      const c = f.__carrierParent;
+      if (c && c.wrak && !f.playerOwned) { f.__carrierParent = null; if (f.squad.leader === c) f.squad.leader = null; }
+    }
+  }
+
+  _zapomnijCel(w) {
+    for (const f of this.lista) { if (f.target === w) f.target = null; if (f.forceTarget === w) f.forceTarget = null; }
+  }
+
+  widokOkretu(id) { return this.widoki.get(id) || null; }
+
+  _duchGracza() { const n = this.sc.naped; return !!(n && n.wyj && n.wyj.duch); }
+
+  // --------------------------------------------------------------------------------------------- świat mózgu
+
+  /** Cel z namiaru gracza (pierwszy z listy celów strony, wrogi i działający). */
+  celNamiaru() {
+    for (let i = 0; i < this.cele.length; i++) {
+      const w = this.widoki.get(this.cele[i]);
+      if (w && !w.dead && !w.wrak && wrogie('gracz', w.strona)) return w;
+    }
+    return null;
+  }
+
+  wysokoscOdniesienia(f) {
+    const c = f.__carrierParent || f.squad.leader;
+    if (c && c.__widok) return c.zOdn;
+    return 0;
+  }
+
+  /** Punkt (x, y) nad kadłubem okrętu: komórka mapy wysokości z bryłą (rama M na wysokości środka obrysu). */
+  nadKadlubem(t, x, y) {
+    if (!t) return false;
+    if (!t.__widok) { const dx = x - t.x, dy = y - t.y, r = Math.max(20, t.radius || 12); return dx * dx + dy * dy <= r * r; }
+    const ok = t.ok, m = ok.d.mapa, q = this._p;
+    ok.model.doRamy(x, y, t.zSrW, q);
+    const cx = Math.floor((q[0] - m.x0) / m.cell), cy = Math.floor((q[1] - m.y0) / m.cell);
+    if (cx < 0 || cy < 0 || cx >= m.W || cy >= m.H) return false;
+    return Number.isFinite(m.top[cy * m.W + cx]);
+  }
+
+  /** Zapytanie siatki (2D): maszyny i okręty w promieniu r → buf, zwraca liczbę. */
+  zapytaj(x, y, r, buf) {
+    let n = 0;
+    const C = MYSLIWCE.komorka, r2 = r * r;
+    const x0 = Math.floor((x - r) / C), x1 = Math.floor((x + r) / C), y0 = Math.floor((y - r) / C), y1 = Math.floor((y + r) / C);
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+      for (let i = this.glowa[this._hasz(cx, cy)]; i >= 0; i = this.nast[i]) {
+        if (this.kx[i] !== cx || this.ky[i] !== cy) continue;
+        const f = this.pula[i];
+        if (f.dead) continue;
+        const dx = f.x - x, dy = f.y - y;
+        if (dx * dx + dy * dy <= r2) buf[n++] = f;
+      }
+    }
+    for (const w of this.widokiLista) {
+      if (w.dead) continue;
+      const dx = w.x - x, dy = w.y - y, rr = r + w.geomR;
+      if (dx * dx + dy * dy <= rr * rr) buf[n++] = w;
+    }
+    return n;
+  }
+
+  _hasz(cx, cy) { return (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) & (HASH - 1); }
+
+  _siatka() {
+    for (let k = 0; k < this._nKubly; k++) this.glowa[this._kubly[k]] = -1;
+    this._nKubly = 0;
+    const C = MYSLIWCE.komorka;
+    for (const f of this.lista) {
+      const cx = Math.floor(f.x / C), cy = Math.floor(f.y / C), h = this._hasz(cx, cy), i = f.slot;
+      this.kx[i] = cx; this.ky[i] = cy;
+      if (this.glowa[h] < 0 && this._nKubly < HASH) this._kubly[this._nKubly++] = h;
+      this.nast[i] = this.glowa[h]; this.glowa[h] = i;
+    }
+  }
+
+  /** Wybór celu (wzór `aiUtils.aiPickBestTarget`): okręty i maszyny wrogie w zasięgu, najlepsza ocena. */
+  najlepszyCel(self, zasieg) {
+    const SW = this.SW, r2 = zasieg * zasieg;
+    let best = null, bestS = -Infinity;
+    for (const w of this.widokiLista) {
+      if (!SW.isEnemyUnit(self, w)) continue;
+      const dx = w.x - self.x, dy = w.y - self.y;
+      if (dx * dx + dy * dy > r2) continue;
+      const s = SW.scoreAiTarget(self, w, true);
+      if (s > bestS) { bestS = s; best = w; }
+    }
+    for (const u of this.lista) {
+      if (!SW.isEnemyUnit(self, u)) continue;
+      const dx = u.x - self.x, dy = u.y - self.y;
+      if (dx * dx + dy * dy > r2) continue;
+      const s = SW.scoreAiTarget(self, u, true);
+      if (s > bestS) { bestS = s; best = u; }
+    }
+    return best;
+  }
+
+  /** Separacja (wzór dawnej `applySeparationForces` dla par maszyn, w 3D). → out { ax, ay }. */
+  separacja(npc, out) {
+    out.ax = 0; out.ay = 0;
+    const C = MYSLIWCE.komorka, R = 450, inCombat = !!npc.target;
+    const x0 = Math.floor((npc.x - R) / C), x1 = Math.floor((npc.x + R) / C), y0 = Math.floor((npc.y - R) / C), y1 = Math.floor((npc.y + R) / C);
+    const myR = npc.radius || 20, gain = 1 / Math.max(1, npc.mass || 1);
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+      for (let i = this.glowa[this._hasz(cx, cy)]; i >= 0; i = this.nast[i]) {
+        if (this.kx[i] !== cx || this.ky[i] !== cy) continue;
+        const o = this.pula[i];
+        if (o === npc || o.dead) continue;
+        const dx = npc.x - o.x, dy = npc.y - o.y, dz = npc.z - o.z, d2 = dx * dx + dy * dy + dz * dz;
+        const pr = myR + (o.radius || 20), enemy = wrogie(npc.strona, o.strona);
+        const safe = enemy ? pr + 10 : pr + (inCombat ? 22 : 46);
+        if (!(d2 < safe * safe)) continue;
+        const d = Math.sqrt(d2) || 1, f = (safe - d) * (enemy ? 6 : (inCombat ? 8 : 12)) * gain;
+        out.ax += (dx / d) * f; out.ay += (dy / d) * f;
+      }
+    }
+    return out;
+  }
+
+  // --------------------------------------------------------------------------------------------- broń
+
+  /** Strzał maszyny (mózg: `spawnBulletAdapter`) — pocisk, wiązka albo rakieta przez pulę walki. */
+  strzal(npc, target, def) {
+    const W = this.sc.walka;
+    if (!W || !def || !target || npc.dead) return;
+    const zW = npc.z + this.zRef;
+    const L = this._lead, V = this._v;
+    // punkt celu (świat) i jego prędkość
+    let tx, ty, tz, tvx, tvy, tvz = 0;
+    if (target.__widok) {
+      tx = target.x; ty = target.y; tvx = target.vx; tvy = target.vy;
+      const hb = target.__hullBand, dx = tx - npc.x, dy = ty - npc.y, dh = Math.sqrt(dx * dx + dy * dy);
+      const vh = Math.sqrt(npc.vx * npc.vx + npc.vy * npc.vy);
+      let tanP = npc.vz / Math.max(vh, 1); if (tanP > 6) tanP = 6; else if (tanP < -6) tanP = -6;
+      tz = shipAimHeight(zW, dh, tanP, hb.zBot + this.zRef, hb.zTop + this.zRef);
+    } else { tx = target.x; ty = target.y; tz = target.z + this.zRef; tvx = target.vx; tvy = target.vy; tvz = target.vz; }
+    const rakieta = def.category === 'rocket' || def.category === 'torpedo';
+    const wiazka = !rakieta && !Number.isFinite(Number(def.baseSpeed));
+    const speed = rakieta || wiazka ? Infinity : Number(def.baseSpeed) || 2000;
+    leadAim3D(tx - npc.x, ty - npc.y, tz - zW, tvx - npc.vx, tvy - npc.vy, tvz - npc.vz, speed, L);
+    let dl = Math.sqrt(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]) || 1;
+    let dx = L[0] / dl, dy = L[1] / dl, dz = L[2] / dl;
+    const sp = Number(def.spread) || 0;
+    if (sp > 0 && !rakieta) {
+      // rozrzut w dwóch osiach ⟂ kierunku (jak wieże walki)
+      const ux = Math.abs(dz) < 0.9 ? 0 : 1, uz = Math.abs(dz) < 0.9 ? 1 : 0;
+      let ax = dy * uz, ay = dz * ux - dx * uz, az = -dy * ux;
+      const al = Math.sqrt(ax * ax + ay * ay + az * az) || 1; ax /= al; ay /= al; az /= al;
+      const bx = dy * az - dz * ay, by = dz * ax - dx * az, bz = dx * ay - dy * ax;
+      const r1 = (this.los() * 2 - 1) * sp * 0.5, r2 = (this.los() * 2 - 1) * sp * 0.5;
+      dx += ax * r1 + bx * r2; dy += ay * r1 + by * r2; dz += az * r1 + bz * r2;
+      dl = Math.sqrt(dx * dx + dy * dy + dz * dz); dx /= dl; dy /= dl; dz /= dl;
+    }
+    const r0 = (npc.radius || 12) + 2;
+    const px = npc.x + dx * r0, py = npc.y + dy * r0, pz = zW + dz * r0;
+    this.licz.strzaly++;
+    if (rakieta) {
+      V[0] = npc.vx; V[1] = npc.vy; V[2] = npc.vz;
+      if (target.__widok) {
+        const q = this._p;
+        target.ok.model.doRamy(target.x, target.y, tz, q);
+        W.rakietaZewnetrzna(def.id, px, py, pz, dx, dy, dz, V, npc.iff, target.ok.id, q, -1, tx, ty, tz);
+      } else W.rakietaZewnetrzna(def.id, px, py, pz, dx, dy, dz, V, npc.iff, -1, null, target.slot, tx, ty, tz);
+      return;
+    }
+    if (wiazka) { W.wiazkaZewnetrzna(def.id, px, py, pz, dx, dy, dz, Number(def.baseRange) || 1000, npc.iff, npc.vx, npc.vy, npc.vz); return; }
+    const zycie = (Number(def.baseRange) || 1200) / speed * 1.05;
+    W.pociskZewnetrzny(def.id, px, py, pz, dx * speed + npc.vx, dy * speed + npc.vy, dz * speed + npc.vz, npc.vx, npc.vy, npc.vz, zycie, npc.iff);
+  }
+
+  /**
+   * Odcinek pocisku (świat; a — początek kroku, b — koniec) w maszyny strony wrogiej `iff` (indeks `STRONY`): kula maszyny
+   * w RUCHU WZGLĘDNYM (maszyna w kroku z p do p + v·DT — walka liczy się przed krokiem maszyn). → ułamek odcinka [0, 1]
+   * najbliższego trafienia albo −1; maszyna w `this._traf`. Bez alokacji.
+   */
+  trafOdcinek(ax, ay, az, bx, by, bz, iff) {
+    this._traf = -1;
+    if (!this.lista.length || iff < 0) return -1;
+    const strona = STRONY[iff], C = MYSLIWCE.komorka, zR = this.zRef, pad = 80;
+    const x0 = Math.floor((Math.min(ax, bx) - pad) / C), x1 = Math.floor((Math.max(ax, bx) + pad) / C);
+    const y0 = Math.floor((Math.min(ay, by) - pad) / C), y1 = Math.floor((Math.max(ay, by) + pad) / C);
+    let best = 2;
+    for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+      for (let i = this.glowa[this._hasz(cx, cy)]; i >= 0; i = this.nast[i]) {
+        if (this.kx[i] !== cx || this.ky[i] !== cy) continue;
+        const f = this.pula[i];
+        if (f.dead || !wrogie(strona, f.strona)) continue;
+        const fz = f.z + zR;
+        // ruch względny: początek względem p, koniec względem p + v·DT
+        const u = segmentSphereToi(ax - f.x, ay - f.y, az - fz, bx - f.x - f.vx * DT, by - f.y - f.vy * DT, bz - fz - f.vz * DT, 0, 0, 0, (f.radius || 12) + MYSLIWCE.promienPocisku);
+        if (u >= 0 && u < best) { best = u; this._traf = i; }
+      }
+    }
+    return best <= 1 ? best : -1;
+  }
+
+  /** Kontrakt małego celu: przyjęcie obrażeń przez maszynę (slot). */
+  przyjmijObrazenia(slot, obrazenia) {
+    const f = this.pula[slot];
+    if (!f || f.dead) return false;
+    f.hp -= obrazenia;
+    this.licz.trafienia++;
+    return true;
+  }
+
+  /** Pozycja maszyny (slot) w świecie → out (3); false — nie żyje. */
+  punktMaszyny(slot, out) {
+    const f = this.pula[slot];
+    if (!f || f.dead) return false;
+    out[0] = f.x; out[1] = f.y; out[2] = f.z + this.zRef;
+    return true;
+  }
+
+  /** Wybuch (rakieta) w świecie: maszyny strony wrogiej `iff` w promieniu dostają obrażenia z zanikiem liniowym. */
+  wybuch(x, y, z, promien, obrazenia, iff) {
+    if (!this.lista.length || !(promien > 0)) return;
+    const strona = iff >= 0 ? STRONY[iff] : null, zR = this.zRef;
+    for (const f of this.lista) {
+      if (f.dead || (strona && !wrogie(strona, f.strona))) continue;
+      const dx = f.x - x, dy = f.y - y, dz = f.z + zR - z, r = promien + (f.radius || 12);
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > r * r) continue;
+      f.hp -= obrazenia * (1 - Math.sqrt(d2) / r * 0.5);
+      this.licz.trafienia++;
+    }
+  }
+
+  /** Lądowanie maszyny (mózg: `landFighter`) — znika w hangarze nosiciela. */
+  laduj(npc) {
+    if (!npc || npc.dead) return false;
+    npc.landed = true;
+    return true;
+  }
+
+  // --------------------------------------------------------------------------------------------- krok
+
+  /** Krok 60 Hz po walce (ramy okrętów z końca kroku, trafienia pocisków tego kroku już na maszynach). */
+  krok() {
+    const t0 = performance.now(), sc = this.sc;
+    this.nZd = 0;
+    if (!this.wl) { if (this.lista.length) this.wyczysc(); return; }
+    if (!this.lista.length && !this.kolejka.length && !this.wrogNosiciele) return;
+    // sufit pilota: granica wysokości okrętów + 600 (AGENT: wspólne strojenie modułu pilota — rdzeń nowej gry podnosi je
+    // raz; stara gra i jej testy liczą w osobnym wątku / procesie z dawnymi 600 j.)
+    FIGHTER_FLIGHT_TUNE.altCeil = this.granicaZ + MYSLIWCE.sufitNad;
+    ustawSwiatMozgu(this.SW);
+    this.zRef = sc.zStartu ?? 0;
+    this._widoki();
+    const SW = this.SW, g = sc.gracz;
+    const wg = g ? this.widoki.get(g.id) : null;
+    SW.ship = wg && !g.zniszczony && !this._duchGracza() ? wg : null;
+    SW.__aiDecisionTickId = sc._krokSwiata;
+    // skok / hipercruise gracza: maszyny gracza w locie wracają na pokład od razu (decyzja sesji: zostawione w miejscu
+    // skoku zostałyby miliony j. za nosicielem)
+    if (this._duchGracza()) {
+      let k = 0;
+      for (const f of this.lista) if (f.playerOwned && !f.dead) { f.landed = true; k++; }
+      for (let i = this.kolejka.length - 1; i >= 0; i--) if (this.kolejka[i].gracz) this.kolejka.splice(i, 1);
+      if (k) this.rozkazGracza.order = 'idle';
+    }
+    this._kolejkaStartow();
+    if (this.wrogNosiciele) this._nosicieleWroga();
+    // mózgi w takcie (faza na maszynę), pilot co krok, całkowanie pozycji
+    const tm = performance.now(), takt = this.takt, kS = sc._krokSwiata, dtM = takt * DT;
+    let mozgi = 0;
+    for (let i = 0; i < this.lista.length; i++) {
+      const f = this.lista[i];
+      if (f.dead || f.landed || f.hp <= 0) continue;
+      if ((kS + f.faza) % takt === 0) { runAdvancedFighterAI(f, dtM); mozgi++; }
+    }
+    const tp = performance.now();
+    for (let i = 0; i < this.lista.length; i++) {
+      const f = this.lista[i];
+      if (f.dead || f.landed) continue;
+      stepFighterFlight(f, DT);
+      f.x += f.vx * DT; f.y += f.vy * DT; f.z += f.vz * DT;
+    }
+    const tk = performance.now();
+    // śmierć, lądowanie, koniec rozkazu POWRÓT
+    for (let k = this.lista.length - 1; k >= 0; k--) {
+      const f = this.lista[k];
+      if (f.hp <= 0) { this._zdarzenie(ZD_TYP.SMIERC, f); this.licz.smierci++; this._zwolnij(k); continue; }
+      if (f.landed) { this._zdarzenie(ZD_TYP.LADOWANIE, f); this.licz.ladowania++; this._zwolnij(k); }
+    }
+    if (this.rozkazGracza.order === 'return' && !this.kolejka.some((q) => q.gracz)) {
+      let w = 0; for (const f of this.lista) if (f.playerOwned) w++;
+      if (!w) this.rozkazGracza.order = 'idle';
+    }
+    this._siatka();
+    const d = performance.now() - t0;
+    this.licz.msKrok = d; if (d > this.licz.msMax) this.licz.msMax = d;
+    this.licz.msMozg = tp - tm; this.licz.msPilot = tk - tp; this.licz.mozgi = mozgi;
+  }
+
+  _kolejkaStartow() {
+    const Q = this.kolejka;
+    if (!Q.length) return;
+    let w = 0;
+    for (let i = 0; i < Q.length; i++) {
+      const q = Q[i];
+      q.delay -= DT;
+      if (q.delay > 0) { Q[w++] = q; continue; }
+      this._startZWyrzutni(q);
+    }
+    Q.length = w;
+  }
+
+  /** Start jednej maszyny z wyrzutni nosiciela (dawne `spawnFighterFromTube` / `spawnCarrierFighter`). */
+  _startZWyrzutni(q) {
+    const ok = this.sc.okrety.find((o) => o.id === q.nosiciel);
+    const w = ok ? this.widoki.get(ok.id) : null;
+    if (!ok || !w || w.wrak) return null;
+    const f = this._nowa(q.def, q.strona);
+    if (!f) return null;
+    const ob = ok.d.obrys, tube = q.tube;
+    const halfBeam = Math.max(Math.abs(ob.y0), Math.abs(ob.y1), Math.abs(tube.local.y) * 1.05, 120);
+    // punkt wyrzutni w świecie (rama M → świat), katapulta burtą (wektor z `computeLaunchVector` w kursie ramy)
+    const r = ok.model.ramaM, b = ok.model.bodies[0], P = this._p;
+    ok.model.zRamy(0, 0, tube.z, P);
+    const nosiciel = { x: P[0], y: P[1], vx: b.vel.x, vy: b.vel.y, angle: Math.atan2(r.R[3], r.R[0]) };
+    const lv = computeLaunchVector(nosiciel, tube, halfBeam);
+    f.x = lv.x; f.y = lv.y; f.z = P[2] - this.zRef; f.vx = lv.vx; f.vy = lv.vy; f.vz = b.vel.z; f.angle = lv.angle;
+    f.__launchFrom = w; f.__launchT = 0;
+    f.__carrierParent = w; f.nosicielId = ok.id;
+    f.squad.leader = w; f.squadronIndex = q.eskadra; f.eskadra = q.eskadra; f.formIndex = q.slot;
+    const fo = chevronFormationOffset(tube.sideRank || 0, tube.side, q.slot, q.ile, halfBeam);
+    // klin liczony względem środka obrysu (punkt odniesienia widoku), nie początku ramy
+    f.formationOffset.x = fo.x; f.formationOffset.y = fo.y; f.formationOffset.z = fo.z;
+    const landClear = Math.max(FIGHTER_LAUNCH.MIN_CLEARANCE, (halfBeam - Math.abs(tube.local.y)) * 0.75);
+    f.__tubeL.x = tube.local.x - w.cxL; f.__tubeL.y = tube.local.y + tube.side * landClear - w.cyL;
+    f.__tubeLocal = f.__tubeL;
+    this.licz.starty++;
+    this._zdarzenie(ZD_TYP.START, f);
+    return f;
+  }
+
+  /** Wrogie nosiciele (dawne `updateNpcHangars`): okręt piratów z AI wypuszcza partię, gdy wróg jest w zasięgu. */
+  _nosicieleWroga() {
+    const K = MYSLIWCE.wrog, L = this.sc.okrety;
+    for (let i = 0; i < L.length; i++) {
+      const ok = L[i];
+      if (ok.strona !== 'piraci' || !ok.dzialajacy || !ok.ai || !ok.ai.wl) continue;
+      const H = ok.__hangar || (ok.__hangar = { cd: 1 + this.los() * 2, seq: 0 });
+      H.cd -= DT;
+      if (H.cd > 0) continue;
+      H.cd = 0.5;
+      let zywe = 0; for (const f of this.lista) if (f.nosicielId === ok.id && !f.dead) zywe++;
+      for (const q of this.kolejka) if (q.nosiciel === ok.id) zywe++;
+      const maks = K.zatoki * K.naZatoke;
+      if (zywe >= maks || !this._wrogBlisko(ok, K.zasieg)) continue;
+      const tubes = this.wyrzutnie(ok, K.zatoki);
+      if (!tubes.length) continue;
+      const ile = Math.min(K.partia, maks - zywe);
+      const perTube = new Array(tubes.length).fill(0);
+      for (let k = 0; k < ile; k++) {
+        const ti = k % tubes.length, def = getFighterSquadronDef(MYSLIWCE.mixPiratow[H.seq++ % MYSLIWCE.mixPiratow.length]);
+        this.kolejka.push({ gracz: false, nosiciel: ok.id, tube: tubes[ti], def, slot: Math.floor(zywe / tubes.length) + perTube[ti], ile: K.naZatoke,
+          eskadra: -1, strona: 'piraci', delay: perTube[ti] * FIGHTER_LAUNCH.INTERVAL + ti * 0.08 });
+        perTube[ti]++;
+      }
+      H.cd = K.przerwa + this.los() * K.przerwaRozrzut;
+    }
+  }
+
+  _wrogBlisko(ok, r) {
+    const p = ok.model.bodies[0].pos, L = this.sc.okrety;
+    for (let i = 0; i < L.length; i++) {
+      const o = L[i];
+      if (o === ok || !wrogie(ok.strona, o.strona)) continue;
+      if (o === this.sc.gracz ? (o.zniszczony || this._duchGracza()) : !o.dzialajacy) continue;
+      const q = o.model.bodies[0].pos, dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z;
+      if (dx * dx + dy * dy + dz * dz <= r * r) return true;
+    }
+    return false;
+  }
+
+  _zdarzenie(typ, f) {
+    if (this.nZd >= this.zd.length / ZD_MYS) return;
+    const Z = this.zd, o = this.nZd++ * ZD_MYS;
+    Z[o] = typ; Z[o + 1] = f.x; Z[o + 2] = f.y; Z[o + 3] = f.z + this.zRef; Z[o + 4] = f.vx; Z[o + 5] = f.vy; Z[o + 6] = f.vz;
+    Z[o + 7] = RODZAJ_MASZYNY[f.fighterDoctrine] ?? 0; Z[o + 8] = indeksStrony(f.strona);
+  }
+
+  // --------------------------------------------------------------------------------------------- kontrakt małych celów
+
+  /** Stan maszyny jako małego celu (obrona punktowa): out { x, y, z, vx, vy, vz, r, strona, hp, zyje } (świat). */
+  stanMalegoCelu(slot, out) {
+    const f = this.pula[slot];
+    out.zyje = !!f && !f.dead && !f.landed;
+    if (!out.zyje) return out;
+    out.x = f.x; out.y = f.y; out.z = f.z + this.zRef; out.vx = f.vx; out.vy = f.vy; out.vz = f.vz;
+    out.r = f.radius || 12; out.strona = f.strona; out.hp = f.hp;
+    return out;
+  }
+
+  // --------------------------------------------------------------------------------------------- odczyt
+
+  /** Liczniki eskadr gracza: w locie, w kolejce startu, w hangarze (pełny skład − w locie). */
+  stanGracza() {
+    let wLocie = 0, wrogie_ = 0;
+    for (const f of this.lista) { if (f.playerOwned) wLocie++; else if (f.isPirate) wrogie_++; }
+    let wKolejce = 0; for (const q of this.kolejka) if (q.gracz) wKolejce++;
+    const sklad = MYSLIWCE.sklady[this.sklad] || MYSLIWCE.sklady.mysliwce;
+    let pelny = 0; for (let i = 0; i < MYSLIWCE.wyrzutnieAtlasa; i++) pelny += getFighterSquadronDef(sklad[i % sklad.length]).squadSize | 0;
+    return { wLocie, wKolejce, pelny, wrogie: wrogie_, rozkaz: this.rozkazGracza.order };
+  }
+}
+
+// ------------------------------------------------------------------------------------------------- migawka
+
+/** Pakiet kroku (worker → strona): maszyny (rekordy `POLA_MASZYNY`), zdarzenia kroku, stan eskadr gracza, wynik Z. */
+export function zbierzMysliwce(sc) {
+  const M = sc.mysliwce;
+  if (!M) return null;
+  const n = M.lista.length, dane = n ? new Float64Array(n * POLA_MASZYNY) : null, zR = M.zRef;
+  for (let k = 0; k < n; k++) {
+    const f = M.lista[k], o = k * POLA_MASZYNY;
+    const vh = Math.sqrt(f.vx * f.vx + f.vy * f.vy);
+    dane[o] = f.id; dane[o + 1] = f.x; dane[o + 2] = f.y; dane[o + 3] = f.z + zR; dane[o + 4] = f.vx; dane[o + 5] = f.vy; dane[o + 6] = f.vz;
+    dane[o + 7] = f.angle; dane[o + 8] = Number(f.__flOmega) || 0; dane[o + 9] = RODZAJ_MASZYNY[f.fighterDoctrine] ?? 0;
+    dane[o + 10] = indeksStrony(f.strona); dane[o + 11] = f.maxHp > 0 ? Math.max(0, f.hp / f.maxHp) : 0; dane[o + 12] = STAN_MASZYNY[f.state] ?? 0;
+    dane[o + 13] = (f.playerOwned ? FLAGA.GRACZ : 0) | (f.__launchFrom ? FLAGA.START : 0) | (f.state === 'rtb' ? FLAGA.POWROT : 0) | (f.isPirate ? FLAGA.PIRAT : 0);
+    dane[o + 14] = f.nosicielId; dane[o + 15] = Math.atan2(f.vz, Math.max(vh, 1));
+  }
+  const s = M.stanGracza();
+  return {
+    n, dane, zRef: zR,
+    nZd: M.nZd, zd: M.nZd ? M.zd.slice(0, M.nZd * ZD_MYS) : null,
+    gracz: [s.wLocie, s.wKolejce, s.pelny, ROZKAZ[s.rozkaz] ?? 0, s.wrogie],
+    wynik: [M.wynikNr, M.wynikKod],
+    wl: M.wl, sklad: M.sklad, wrogNosiciele: M.wrogNosiciele,
+    licz: { ...M.licz }
+  };
+}
+
+/** Lustro strony: ostatni pakiet maszyn (`sc.mysliwce.lustro`) + poprzedni (interpolacja obrazu). */
+export function zastosujMysliwce(sc, k) {
+  const M = sc.mysliwce;
+  if (!M) return;
+  M.poprz = M.lustro;
+  M.lustro = k || null;
+}
+
+export { FLAGA as FLAGI_MASZYNY };
