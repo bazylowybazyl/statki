@@ -32,6 +32,20 @@ przechodzi brzeg tarczy od środka) i pięć nieblokujących.
   limb 0,3 / 0,5 / 0,8 R nad środkiem — T obok skrawka > 0,9 pod 8–40°; obiekt przechodzący brzeg od środka — największy
   skok T 0,15 na krok 0,04 R.
 
+- Liczby rundy 7 (×10 1600 × 900 — `.tmp/smugi-r7h/`; 5120 × 1440 — `.tmp/smugi-r7-5k/`): pipeline'y synchroniczne 0.
+  SERIA PŁYNNOŚCI (|mocne − wył.| luminancji na piksel, 16 klatek od „Słońce wyraźnie nad okrętem” do „tarcza i korona
+  całe za pokładem”): 9,32 9,13 8,93 8,70 8,46 8,19 7,90 7,59 7,26 7,04 6,92 6,79 4,67 2,31 0,67 0,07 — największy skok
+  25% maksimum (cel ≤ 15% NIE osiągnięty): tarcza z koroną do 2 R chowa się na ~2 R drogi = 4 krokach kamery (9,5 px,
+  tarcza 36 px). Korona 4 startów (do 3,2 R) dawała 19%, ale maszt przy tarczy przepuszczał 2/3 światła (słabsze cienie
+  — zrzut `1-czesc`) — wybrane 3 starty. DRYF małego okrętu od środka tarczy przez brzeg (16 klatek): 0,302–0,329,
+  największy skok 6,9%. WSCHÓD (widoczna część tarczy 0,04–0,63): mgiełka wokół skrawka pełna, bez wcięć (`wschod-0…9`).
+  KOSZT 5120 × 1440 (maszyna spokojniejsza: kwartyle wąskie; wył. / mocne na zmianę, 10 rund × 5 próbek, Słońce w kadrze):
+  czas klatki 1,101 [1,052–1,140] → 1,127 [1,101–1,171] ms (+0,026), `gpuComputeMs` 1,212 → 1,277 ms (+0,065); poza kadrem
+  bez różnicy. Cienkie maszty przy tarczy: w 5120 × 1440 cień wieży nadbudówki wyraźny, cienka antena — słabo (leży w pasie
+  startów korony, przepuszcza ~½ światła).
+- Testy: obszar (smugi 19/19, słońce, niebo, Core3D, przełączniki, AGENTS) zielone; pełny zestaw 5970 / 10 czerwonych —
+  te same 10 co na main.
+
 ## Runda 6 (2026-12-15) — cień bryły w przestrzeni ekranu i mgiełka
 
 Słowa użytkownika (do dwóch zrzutów z gry, poziom „mocne” rundy 5): „coś jest nie tak ze smugami — nie ma ich, ruszę lekko
