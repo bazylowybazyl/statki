@@ -217,12 +217,14 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
     })().compute(NA).setName('slonceSmugiSuma'));
   }
 
-  // 3) STAN: zasłonięta część MGIEŁKI (64 kąty × 16 promieni w pasie mgiełki, waga — jej jasność × pole pierścienia)
-  //    i TARCZY (D, 128 kątów); wygładzone w czasie (współczynnik klatki sondy)
+  // 3) STAN: zasłonięta część MGIEŁKI (32 kąty × 8 promieni w pasie mgiełki z kanału SZEROKIEGO — każda próbka to średnia
+  //    15 kątów, więc wąska zasłona między próbkami nie znika; waga — jasność mgiełki × pole pierścienia) i TARCZY (D,
+  //    64 kąty); wygładzone w czasie (współczynnik klatki sondy). Jeden wątek — mało odczytów (koszt: kolejne odczyty
+  //    jednego wątku nie chowają opóźnień)
   {
     const C = texture(S.suma, vec2(0));
     const stan = S.stanRW;
-    const NK = 64, NP = 16;
+    const NK = 32, NP = 8, ND = 64;
     S.kernele.push(Fn(() => {
       const R = max(B.uBlask.z, 1e-5).toVar();
       const L = lnK.toVar();
@@ -233,14 +235,14 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
         const v = vZT(tRho(re.div(R).add(1.0), L)).toVar();
         Loop(NK, ({ i: ka }) => {
           const u = float(ka).add(0.5).div(NK);
-          zas.addAssign(float(1.0).sub(texture(C, vec2(u, v)).g).mul(w));
+          zas.addAssign(float(1.0).sub(texture(C, vec2(u, v)).b).mul(w));
           wsum.addAssign(w);
         });
       });
-      Loop(128, ({ i: ka }) => {
-        dsum.addAssign(texture(C, vec2(float(ka).add(0.5).div(128), (NT + 0.5) / NR)).a);
+      Loop(ND, ({ i: ka }) => {
+        dsum.addAssign(texture(C, vec2(float(ka).add(0.5).div(ND), (NT + 0.5) / NR)).a);
       });
-      const zT = clamp(float(1.0).sub(dsum.div(128)), 0.0, 1.0).toVar();
+      const zT = clamp(float(1.0).sub(dsum.div(ND)), 0.0, 1.0).toVar();
       // zasłonięta część mgiełki: droga (P) albo źródło (tarcza): 1 − (1 − zP)(1 − zT)
       const zMg = clamp(float(1.0).sub(float(1.0).sub(clamp(zas.div(max(wsum, 1e-20)), 0.0, 1.0)).mul(float(1.0).sub(zT))), 0.0, 1.0).toVar();
       const prev = stan.element(0).toVar();

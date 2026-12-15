@@ -6,6 +6,29 @@ Słowa użytkownika: „system cieniowania i shaftów — patrzę na słońce, p
 `src/3d/slonce/slonceWybory.js` (`POZIOMY_SMUG`, `SMUGI_TUNE`, `silaSmug`, `ksztaltSmug`), `src/3d/core3d.js`
 (`_updateSunGlare`, `_renderPost`, rozgrzewka), przełącznik `src/gra/slonce/przelaczniki.js` (`slonceSmugi`).
 
+## Runda 6 (2026-12-15) — cień bryły w przestrzeni ekranu i mgiełka, stan obecny
+
+Słowa użytkownika (do dwóch zrzutów z gry, poziom „mocne” rundy 5): „coś jest nie tak ze smugami — nie ma ich, ruszę lekko
+kamerę i jest dużo, ale jakby w 2D, a nie 3D — widzisz?”. Zrzut 1: Słońce całe tuż nad Atlasem — zero smug; zrzut 2:
+kamera odrobinę niżej, tarcza dotyka nadbudówki — pełny wachlarz ~40 szprych dookoła, także pod kadłub, kolisty „stempel”.
+
+- ODRZUCONE I USUNIĘTE: promienie wyłaniania rundy 5 (bufor kierunków, szum po kącie, fazy, uniformy, testy) i jasne snopy
+  szczelin z rund 2–4. Przyczyny (odtworzone w narzędziu, kadry `19-uzytkownik-a/-b`, seria płynności): (1) SKOK — obecność
+  z progu zasłonięcia, a siła kierunku pełna wszędzie, gdzie widać tarczę: muśnięcie tarczy włączało cały wachlarz
+  (seria „przed”: 0 0 0,009 0,19 0,56 1,17 2,08 3,09 3,57 4,25 5,57 2,22 …, największy skok 60% maksimum); (2) PŁASKOŚĆ
+  — szprychy z szumu przyklejonego do ekranowej pozycji Słońca, niezależne od kształtu okrętu, wychodzące też zza
+  kadłuba po drugiej stronie, kończące się na jednym promieniu.
+- MODEL (jeden, dwa poziomy siły): przepuszczalność drogi P = Π pustki od brzegu tarczy na zewnątrz (co zasłonięte, zostaje
+  w cieniu do końca promienia), półcień z uśrednienia P sąsiednich kątów rosnący z odległością; źródło = widoczna część
+  całej tarczy (stan; najpierw D(θ) wzdłuż kąta — przy chowaniu tarczy za pokład skok 41% maksimum w jednej klatce,
+  z widocznością całej tarczy 29,5%); MGIEŁKA (ogon e^(−re / 0,35) + rdzeń przy tarczy, do zera na 1,5–2 pół
+  wysokości) × P × pustka² piksela; ciemne kliny w poświacie blasku z tego samego P; obecność mgiełki 1 − e^(−z / 0,05)
+  z zasłoniętej części mgiełki ważonej jej jasnością — bez progów. Domyślnie „mocne” (mgiełka 0,45 HDR), „subtelne” 0,18.
+- Czysty widok = nic w zasięgu mgiełki (~2 pół wysokości kadru — prawie cały kadr): kadry `3-czysty` i `3-czysty-neptun`
+  z okrętem schowanym. Przy Neptunie kwadrat „tło za Słońcem” nadpisywał znacznik tarczy (przód kuli i płaszczyzna
+  środka w tej samej 24-bitowej głębi) → tarcza „zasłonięta” w 0,5% → mgiełka na całym kadrze; poprawione ściśle
+  mniejszą głębią kwadratu (stan z Neptuna: 0,00018 / 0,00002, 0 pikseli różnych).
+
 ## Poprawki przeglądu rundy 5 (2026-12-15, przed scaleniem)
 
 - CZYSTY WIDOK PRZY MAŁEJ TARCZY: pas skali znacznika tarczy (ρ 0,85–1) czytał piksele brzegu (tarcza + niebo przez
@@ -20,7 +43,7 @@ Słowa użytkownika: „system cieniowania i shaftów — patrzę na słońce, p
 - Kontrola: `3-czysty` (Ziemia) 0 pikseli, pipeline'y synchroniczne 0, para `15-tuz-za-krawedzia` przed / po — wachlarz
   ten sam w charakterze (wzór smug inny, bo fazy idą teraz z zegara bez zawijania).
 
-## Runda 5 (2026-12-15) — promienie wyłaniania na „mocne”
+## Runda 5 (2026-12-15) — promienie wyłaniania na „mocne” (odrzucone w rundzie 6)
 
 Ocena sesji prowadzącej po rundzie 4: technika przyjęta, obraz za skromny („mocne” ma być efektowne; `2-cala` bez śladu
 Słońca, `13-ironskull` — jeden równy snop jak z reflektora). Decyzja (sesja prowadząca, w ramach słów użytkownika
