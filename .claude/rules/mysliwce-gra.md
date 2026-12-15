@@ -93,7 +93,8 @@ paths:
   ostrzał 54 maszyn w kadłub: walka do ~2–3,5 ms w krokach z wieloma trafieniami w płyty (prawo trafienia `strzal` +
   belki — koszt na trafienie, nie maszyn). Alokacje: pilot, siatka, separacja, trafienia — 0 (pilot zależnie od JIT 0 albo
   ~48 B na maszynę); mózg ~600 B na takt (dawny mózg pakuje liczby — dług wspólny ze starą grą). Pomiar strony: scena
-  `mysliwcePomiar` (`docs/nowa-gra/MYSLIWCE-2026-12-15.md`).
+  `mysliwcePomiar` (`docs/nowa-gra/MYSLIWCE-2026-12-15.md`): 1600 × 900 — krok fizyki 0,16 → 0,58 ms (0 → 12 eskadr), GPU
+  0,8 → 3,5 ms; 5120 × 1440 (headless) — krok < 1 ms przy 98 maszynach, GPU rośnie z efektami broni w kotle.
 - KONTRAKT MAŁYCH CELÓW (obrona punktowa — sesja „Obrona punktowa”, `walka/maleCele.js` po wejściu do `main`): stan maszyny
   jako małego celu — `stanMalegoCelu(slot, out)` (pozycja świata, prędkość, promień, strona, hp, żyje), obrażenia —
   `przyjmijObrazenia(slot, n)`, pozycja — `punktMaszyny(slot, out)`; śmierć przy hp ≤ 0 w kroku maszyn (zdarzenie,
