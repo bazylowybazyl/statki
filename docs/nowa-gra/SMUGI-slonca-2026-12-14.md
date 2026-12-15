@@ -6,7 +6,36 @@ Słowa użytkownika: „system cieniowania i shaftów — patrzę na słońce, p
 `src/3d/slonce/slonceWybory.js` (`POZIOMY_SMUG`, `SMUGI_TUNE`, `silaSmug`, `ksztaltSmug`), `src/3d/core3d.js`
 (`_updateSunGlare`, `_renderPost`, rozgrzewka), przełącznik `src/gra/slonce/przelaczniki.js` (`slonceSmugi`).
 
-## Runda 4 (2026-12-15) — smugi z całej poświaty, stan obecny
+## Runda 5 (2026-12-15) — promienie wyłaniania na „mocne”, stan obecny
+
+Ocena sesji prowadzącej po rundzie 4: technika przyjęta, obraz za skromny („mocne” ma być efektowne; `2-cala` bez śladu
+Słońca, `13-ironskull` — jeden równy snop jak z reflektora). Decyzja (sesja prowadząca, w ramach słów użytkownika
+„efekciarsko i AAA”): „subtelne” zostaje uczciwe, „mocne” dostaje PROMIENIE WYŁANIANIA — artystyczne, zakotwiczone w masce.
+
+- PROMIENIE WYŁANIANIA: kernel sumy szuka na każdym kącie pierwszej pustki r₀ i zapisuje do bufora kątów siłę kierunku
+  e^(−max(r₀ − 1, 0) · R / 0,02) (wygładzoną w czasie); „uber” rysuje promień od r₀ z profilem e^(−s / 0,22) do zera na
+  0,35–0,7 pół wysokości, ze STRUKTURĄ KĄTOWĄ (szum okresowy 37 / 97 / 233 komórek na obwód, stały względem środka
+  tarczy, wolny dryf), × obecność z zasłoniętej części źródła (0 bez zasłon, najmocniej przy częściowej), × pustka²
+  piksela, sufit 1 HDR. Snop szczeliny na „mocne” też ze strukturą i krótszy (e^(−s / 0,2)) — Iron Skull: wiązka smug
+  zamiast reflektora. Pierwsze strojenie (siła 1,6, start 0,05) przepalało kadr i dawało wachlarz spod kadłuba przy
+  tarczy głęboko za nim — zostało 0,5 / 0,02.
+- UWAGI PRZEGLĄDU RUNDY 4 (zrobione): (1) pustka w rzucie tarczy (ρ ≤ 0,85, przejście do 1) w skali znacznika tarczy —
+  kadłub na części próbek MSAA i dym przed tarczą to ułamek (testy: pół piksela → 0,5, 1 z 4 próbek → 0,75, dym α 0,5
+  → ~0,5); (2) kwadrat „tło za Słońcem” w passach planet, poświat i ring-planet (jedna siatka na warstwach 3 / 5 / 6),
+  pierwszy wśród przezroczystych — przezroczyste ciała (pierścień Saturna, atmosfery, poświaty limbu) rysują się po nim
+  i zasłaniają; nieprzezroczyste ciało za Słońcem z każdego z tych passów — pusto (kontrola ×1: kula za Słońcem —
+  w rundzie 4 na passie ring-planet przepadała, po przeniesieniu tylko do passa planet wróciła, teraz 0 pikseli);
+  (3) znacznik pustki −128 (było −64) — ~100 jednostek alfy dodawanej addytywnie na niebie nie udaje zasłony, komentarz
+  poprawiony (warstwy, nie HDR); wybuch bomby w poświacie: kula ognia i gęsty dym czytają się jako zasłona (pustka ~0,
+  kadr `17-bomba`) — świadomie, obłok przed Słońcem zasłania poświatę; czynników alfy wspólnego `blendAddytywnePremul`
+  nie ruszałem (używa go dużo efektów i dem); (4) 128 tekseli promienia (32 + 96 log) — odstęp próbek w dalszej poświacie
+  ~5 px przy 1440 (było ~8); (5) test „bez flagi” porównuje skrót WGSL nieba ze wzorcem z main 68c6abe8 (świeży proces,
+  `tests/helpers/nieboWgsl.mjs`).
+- PROMIENIE NIE NA ZASŁONACH: pierwszy przebieg pokazał wachlarz na ciemnej stronie Ziemi przy wschodzie — waga własnej
+  pustki gasła z poświatą; promienie wyłaniania biorą SUROWĄ pustkę piksela (planeta, kadłub daleko od tarczy — bez
+  promieni).
+
+## Runda 4 (2026-12-15) — smugi z całej poświaty
 
 Zlecenie sesji prowadzącej (użytkownik: „Tak, rób”): źródłem smug ma być nie tylko tarcza, ale cała poświata; okręt
 w poświacie rzuca klin na zewnątrz, tarcza cała za kadłubem — promienie wokół sylwetki, czysty widok bez zmian.

@@ -2792,6 +2792,22 @@ try {
             await podglad('6-ring');
             await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
           }
+          // 6c) przegląd rundy 4, pkt 2: pierścień Saturna (przezroczysty, pass planet) na tle poświaty — po stronie nocnej,
+          //     bokiem poza kulą, tuż nad płaszczyzną pierścienia: pierścień ma zasłaniać poświatę jak w obrazie
+          {
+            const sat = kule.find((c) => c.id === 'saturn');
+            if (sat && (!tylkoKadry || tylkoKadry.has('18-saturn'))) {
+              const ds = doSlonca(sat), bs = [-ds[1], ds[0]], yawS = Math.atan2(ds[1], ds[0]) + Math.PI / 2;
+              await zestaw('18-saturn', async () => {
+                await json(`${HAK}.ustawGracza('saturn', ${-ds[0] * sat.R * 3 + bs[0] * sat.R * 1.25}, ${-ds[1] * sat.R * 3 + bs[1] * sat.R * 1.25}, ${sat.R * 0.06}, ${yawS})`);
+                await json(`${HAK}.pokazGracza(false)`);
+                await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(ds).toFixed(3)}, kat: 89.2, zoom: 0.02, przes: [0, 0, 0] })`);
+              });
+              await podglad('18-saturn');
+              await json(`${HAK}.pokazGracza(true)`);
+              await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
+            }
+          }
           // 6b) RUNDA 2 — kadry pod małą tarczę (skala ×10 domyślna): dziobem, krawędź kadłuba z bliska (okręt na pół kadru)
           //     i z daleka (okręt mały), zza Bellatora; seria 8 klatek przesuwu okrętu w pionie przez tarczę (wyłanianie zza
           //     nadbudówki: zasłonięta część pierścienia z bufora stanu smug, różnica sąsiednich klatek)
