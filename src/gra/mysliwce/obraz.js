@@ -24,6 +24,7 @@ import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { ID_BRONI } from '../../okrety-szkielet/walka/walka.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { MASTER_WEAPONS } from '../../data/weapons.js';
+import { zbierzZakres } from '../../3d/zakresyWysylki.js';
 
 const BI_BOMBY = ID_BRONI.indexOf('fighter_bomb');
 /** Rakiety MASZYN (karta `mountType: 'fighter'`, rakieta / torpeda) — korpus w partii rakiet dawnego obrazu (indeks broni → promień). */
@@ -37,7 +38,9 @@ export const OBRAZ_MYSLIWCOW = {
   minPx: 5,              // najmniejszy promień maszyny na ekranie [px CSS]
   slad: { s: 0.07, jasn: 0.55, minV: 300 },          // ślad: długość w czasie lotu [s], jasność przy maszynie (HDR addytywnie)
   wysokosc: { alfa: 0.13, tlum: 12, minAlfa: 0.5, min: 15, stopa: 0.75 },   // dawna wskazówka: alfa, próg tłumu, |Δz| ≥ min
-  barwy: { swoj: [0.24, 0.75, 1.0], wrog: [1.0, 0.29, 0.25] }
+  barwy: { swoj: [0.24, 0.75, 1.0], wrog: [1.0, 0.29, 0.25] },
+  // maszyna zostawiona w skoku gracza (`ZD_TYP.ZNIKNIECIE`): błysk (rekord GLINT) i mała fala refrakcji — kilka klatek, nie jedna
+  znikniecie: { size: 70, life: 0.45, barwa: [1.6, 2.4, 4.0], fala: 140, falaLife: 0.4 }
 };
 const MAKS_ODC = 512 * 5;
 
@@ -47,7 +50,7 @@ export class ObrazMysliwcow {
     this.f3d = sharedFighters3D();
     this.ramka = createFighterFrame();
     this.kam = { x: 0, y: 0, zoom: 1 };
-    this.stat = { maszyny: 0, odcinki: 0, wybuchy: 0, ms: 0 };
+    this.stat = { maszyny: 0, odcinki: 0, wybuchy: 0, znikniecia: 0, ms: 0 };
     this._ostZd = null;
     this.ukryj = { partie: false, kreski: false };     // narzędzia (A/B kosztu): partie maszyn i bomb, kreski
     this._g = [0, 0]; this._v = [0, 0];
@@ -57,7 +60,7 @@ export class ObrazMysliwcow {
     const geo = new THREE.BufferGeometry();
     this.poz = new Float32Array(MAKS_ODC * 6); this.kol = new Float32Array(MAKS_ODC * 6);
     this.aPoz = new THREE.BufferAttribute(this.poz, 3); this.aKol = new THREE.BufferAttribute(this.kol, 3);
-    this.aPoz.setUsage(THREE.DynamicDrawUsage); this.aKol.setUsage(THREE.DynamicDrawUsage);
+    // wysyłka zakresami (`zakresyWysylki.js`): DynamicDrawUsage w WebGPU wysyła cały bufor przy każdym renderze
     geo.setAttribute('position', this.aPoz); geo.setAttribute('color', this.aKol);
     geo.setDrawRange(0, 0);
     const mat = new THREE.LineBasicNodeMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true });
@@ -74,7 +77,7 @@ export class ObrazMysliwcow {
     Core3D.warmup.add({ name: 'myśliwce: kreski wysokości i ślady', objects: () => [this.kreski], phase: 'loading', ortho: false });
   }
 
-  /** Po kroku fizyki: zdarzenia rdzenia (śmierć → wybuch). */
+  /** Po kroku fizyki: zdarzenia rdzenia (śmierć → wybuch, zniknięcie w skoku → błysk). */
   poKroku() {
     const L = this.ctx.fiz.mysliwce?.lustro;
     if (!L || L === this._ostZd) return;
@@ -83,14 +86,22 @@ export class ObrazMysliwcow {
     const Z = L.zd, g = this._g;
     for (let k = 0; k < L.nZd; k++) {
       const o = k * ZD_MYS;
-      if (Z[o] !== ZD_TYP.SMIERC) continue;
+      const typ = Z[o];
+      if (typ !== ZD_TYP.SMIERC && typ !== ZD_TYP.ZNIKNIECIE) continue;
       fizykaNaGre(this.ctx.u, Z[o + 1], Z[o + 2], g);
       const v = predkoscNaGre(Z[o + 4], Z[o + 5], this._v), b = this._b, h = this._h;
       b.vx = v[0]; b.vy = v[1]; b.ivx = v[0]; b.ivy = v[1]; b.z = Z[o + 3] - FX_LAYER_Z;
       ActiveCarrier.set({ vx: v[0], vy: v[1], t0: SimClock.sim, clock: 0, z: Z[o + 3] - FX_LAYER_Z });
-      try { WeaponFx.impact(b, g[0], g[1], 1.4, h); } catch { /* receptura */ }
+      if (typ === ZD_TYP.SMIERC) {
+        try { WeaponFx.impact(b, g[0], g[1], 1.4, h); } catch { /* receptura */ }
+        this.stat.wybuchy++;
+      } else {
+        const E = OBRAZ_MYSLIWCOW.znikniecie, c = E.barwa;
+        WeaponFx.glint(0, g[0], g[1], E.size, E.life, c[0], c[1], c[2]);
+        WeaponFx.glint(1, g[0], g[1], E.fala, E.falaLife, c[0], c[1], c[2]);
+        this.stat.znikniecia++;
+      }
       ActiveCarrier.clear();
-      this.stat.wybuchy++;
     }
   }
 
@@ -174,8 +185,7 @@ export class ObrazMysliwcow {
     const geo = this.kreski.geometry;
     geo.setDrawRange(0, odc * 2);
     if (odc) {
-      this.aPoz.clearUpdateRanges(); this.aPoz.addUpdateRange(0, odc * 6); this.aPoz.needsUpdate = true;
-      this.aKol.clearUpdateRanges(); this.aKol.addUpdateRange(0, odc * 6); this.aKol.needsUpdate = true;
+      zbierzZakres(this.aPoz, 0, odc * 6); zbierzZakres(this.aKol, 0, odc * 6);
     }
     this.kreski.visible = odc > 0;
     this.stat.maszyny = m; this.stat.odcinki = odc; this.stat.ms = performance.now() - t0;

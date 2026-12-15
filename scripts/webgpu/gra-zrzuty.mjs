@@ -1585,6 +1585,18 @@ async function scenaMysliwcow() {
   await probki(7000);
   await ujecia('73-kociol', 0.5);
   wynik.kociol = await json(`${M}.stan()`);
+  // T / Tab W KOTLE (prawdziwe klawisze): namiar bierze OKRĘT, nigdy maszynę (maszyny — radar i kwadraty IFF)
+  {
+    const nm = async () => (await json(`${HAK}.interfejs.stan()`))?.namiar?.cel ?? null;
+    const tab = async () => { for (const type of ['rawKeyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); };
+    const N = [];
+    for (let i = 0; i < 2; i++) { await kl('KeyT', 84); await czekaj(200); N.push(await nm()); }
+    for (let i = 0; i < 4; i++) { await tab(); await czekaj(200); N.push(await nm()); }
+    wynik.namiaryWKotle = N;
+    console.log(`myśliwce: namiar T / Tab w kotle — ${JSON.stringify(N)}`);
+    if (N.some((k) => k === 'mysliwiec')) { console.log('myśliwce: namiar złapał maszynę'); kod = 1; }
+    if (!N.some((k) => k && k !== 'mysliwiec')) { console.log('myśliwce: T / Tab w kotle bez okrętu'); kod = 1; }
+  }
   // POWRÓT (Z) i lądowanie
   await kl('KeyZ', 90); await czekaj(300);
   wynik.powrotRozkaz = (await json(`${M}.stan()`)).rozkaz;
@@ -1626,8 +1638,13 @@ async function scenaMysliwcePomiar() {
   const M = `${HAK}.mysliwce`, wynik = {}, czasS = Number(args.pomiarS) || 8;
   const sr = (P, k) => +(P.reduce((a, p) => a + p[k], 0) / Math.max(1, P.length)).toFixed(3);
   const mx = (P, k) => +Math.max(...P.map((p) => p[k])).toFixed(3);
-  for (const N of String(args.eskadry || '0,2,6,12').split(',').map(Number)) {
+  // `--efekty pelne,tanie` — A/B obrazu broni maszyn (`EFEKTY_MASZYN.tanio` w `walka/efekty.js`): każdy wariant od resetu,
+  // ta sama bitwa; klucz wyniku „N” (domyślnie tylko tanie) albo „N-wariant”
+  const WAR = String(args.efekty || 'tanie').split(',');
+  for (const N of String(args.eskadry || '0,2,6,12').split(',').map(Number)) for (const war of WAR) {
+    const klucz = WAR.length > 1 ? `${N}-${war}` : N;
     await json(`${HAK}.reset()`); await czekaj(800);
+    await json(`${M}.ustaw({ tanieEfekty: ${war !== 'pelne'} })`);
     await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
     await json(`${M}.ustaw({ wrog: false })`);
     const a = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz);
@@ -1639,16 +1656,23 @@ async function scenaMysliwcePomiar() {
     await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 2500, 0], zoom: 0.12 })`);
     await czekaj(3000);
     const P = [], t0 = Date.now();
+    const fx0 = (await json(`${HAK}.walka.stats()`))?.fx || {};
     while (Date.now() - t0 < czasS * 1000) {
       await czekaj(250);
-      const s = await json(`${HAK}.stats()`), m = await json(`${M}.stan()`);
-      P.push({ krok: s.fizyka.krokMs, mys: m?.krok?.mysliwceMs ?? 0, walka: m?.krok?.walkaMs ?? 0, gpu: s.klatka.gpuMs, cpu: s.klatka.cpuMs, fps: s.klatka.fps, n: m?.n ?? 0 });
+      const s = await json(`${HAK}.stats()`), m = await json(`${M}.stan()`), it = await json(`${HAK}.interfejs?.stan?.()?.pomiar ?? null`);
+      P.push({ krok: s.fizyka.krokMs, mys: m?.krok?.mysliwceMs ?? 0, walka: m?.krok?.walkaMs ?? 0, gpu: s.klatka.gpuMs, cpu: s.klatka.cpuMs, fps: s.klatka.fps, n: m?.n ?? 0,
+        radar: it?.radarMs ?? 0, nakl: it?.nakladkaMs ?? 0, encje: it?.encjeMs ?? 0, obrazMys: m?.obraz?.ms ?? 0 });
     }
-    wynik[N] = { maszyn: sr(P, 'n'), krokMs: sr(P, 'krok'), krokMaxMs: mx(P, 'krok'), mysliwceMs: sr(P, 'mys'), mysliwceMaxMs: mx(P, 'mys'), walkaMs: sr(P, 'walka'),
-      gpuMs: sr(P, 'gpu'), cpuMs: sr(P, 'cpu'), fps: sr(P, 'fps'), probek: P.length };
-    if (N === 12) await zrzut('75-pomiar-12-eskadr');
+    const fx1 = (await json(`${HAK}.walka.stats()`))?.fx || {}, sek = (Date.now() - t0) / 1000;
+    const naS = (k) => +(((fx1[k] || 0) - (fx0[k] || 0)) / sek).toFixed(1);
+    wynik[klucz] = { efekty: war, maszyn: sr(P, 'n'), krokMs: sr(P, 'krok'), krokMaxMs: mx(P, 'krok'), mysliwceMs: sr(P, 'mys'), mysliwceMaxMs: mx(P, 'mys'), walkaMs: sr(P, 'walka'),
+      gpuMs: sr(P, 'gpu'), cpuMs: sr(P, 'cpu'), fps: sr(P, 'fps'), probek: P.length,
+      // WeaponFx na sekundę (liczniki fasady) i części CPU strony: interfejs (radar ~10 Hz, nakładka, encje), obraz maszyn
+      fxNaS: { strzaly: naS('shots'), wyloty: naS('muzzles'), tanieWyloty: naS('cheapMuzzles'), trafienia: naS('impacts'), tanieTrafienia: naS('cheapImpacts') }, pociskiFx: fx1.bullets ?? null,
+      cpuCzesci: { radarMs: sr(P, 'radar'), nakladkaMs: sr(P, 'nakl'), encjeMs: sr(P, 'encje'), obrazMaszynMs: sr(P, 'obrazMys') } };
+    if (N === 12) await zrzut(`75-pomiar-12-eskadr-${war}`);
     // A/B obrazu przy największym N (`--ab 1`): ta sama bitwa — partie maszyn schowane, kreski schowane (różnica GPU = ich koszt)
-    if (args.ab && N === Math.max(...String(args.eskadry || '0,2,6,12').split(',').map(Number))) {
+    if (args.ab && war === WAR[WAR.length - 1] && N === Math.max(...String(args.eskadry || '0,2,6,12').split(',').map(Number))) {
       const ab = {};
       for (const [nazwa, o] of [['bezPartii', '{ partie: true }'], ['bezKresek', '{ kreski: true }'], ['oba', '{ partie: true, kreski: true }'], ['znowu', '{ partie: false, kreski: false }']]) {
         await json(`${M}.ukryj(${o})`); await czekaj(800);
@@ -1659,8 +1683,9 @@ async function scenaMysliwcePomiar() {
       wynik.ab = ab;
       console.log(`myśliwce pomiar A/B obrazu: ${JSON.stringify(ab)}`);
     }
-    console.log(`myśliwce pomiar ${N} eskadr: ${JSON.stringify(wynik[N])}`);
+    console.log(`myśliwce pomiar ${N} eskadr (${war}): ${JSON.stringify(wynik[klucz])}`);
   }
+  await json(`${M}.ustaw({ tanieEfekty: true })`);
   const s = await json(`${HAK}.stats()`);
   wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
   if (s.pipelineSync > 0) { console.log(`myśliwce pomiar: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }

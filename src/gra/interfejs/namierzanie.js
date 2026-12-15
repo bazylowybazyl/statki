@@ -33,7 +33,9 @@ export function zasiegNamiaru(gracz) {
 
 /** Czy encję można namierzyć: żywa, nie gracz, nie część, w zasięgu, nie ukryta (mgła wojny). */
 export function moznaNamierzyc(gracz, e, ukryty = null, zasieg = zasiegNamiaru(gracz)) {
-  if (!gracz || !e || e === gracz || e.dead || e.czesc) return false;
+  // namiar (T, Tab, klik) — tylko OKRĘTY: maszyny (myśliwce) są na radarze i w kwadratach IFF, nie w namiarze (decyzja
+  // prowadzącego 2026-12-15); strażnik i na liście maszyn podanej przez pomyłkę
+  if (!gracz || !e || e === gracz || e.dead || e.czesc || e.fighter) return false;
   if (ukryty && ukryty(e)) return false;
   return odl3(gracz, e) <= zasieg;
 }
@@ -108,7 +110,7 @@ export function encjaPodKursorem(widok, encje, mx, my, minPx = 28, _p = { x: 0, 
   let best = null, bestD = Infinity;
   for (let i = 0; i < encje.length; i++) {
     const e = encje[i];
-    if (!e || e.dead || e.czesc || e.strona === 'gracz') continue;
+    if (!e || e.dead || e.czesc || e.fighter || e.strona === 'gracz') continue;
     widok.project(e.x, e.y, _p, e.z || 0);
     if (!(_p.depth > 0)) continue;
     const dx = _p.x - mx, dy = _p.y - my, d = Math.sqrt(dx * dx + dy * dy);

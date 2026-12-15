@@ -96,7 +96,7 @@ export function daneOkretu(ok, ob, gracz, out = {}) {
 
 /** Świat interfejsu: gracz, okręty innych (npcs dla modułów HUD), części (wraki), mapa encji. */
 export function utworzSwiatInterfejsu() {
-  return { gracz: null, npcs: [], czesci: [], wszystkie: [], _mapa: new Map(), _okrety: [], _poprz: [], _siatka: new Map(), zPlaszczyzny: 0, numer: 0, _nast: 0 };
+  return { gracz: null, npcs: [], maszyny: [], czesci: [], wszystkie: [], _mapa: new Map(), _okrety: [], _poprz: [], _siatka: new Map(), zPlaszczyzny: 0, numer: 0, _nast: 0 };
 }
 
 const _g = [0, 0];

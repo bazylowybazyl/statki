@@ -85,7 +85,8 @@ export function utworzSwiatMozgu(M) {
     getLeadAim: wyprzedzenie2D,
     scoreAiTarget: (s, t, am) => ocenaCelu(s, t, am, SW.ship),
     // okręt BIERNY (bez AI, nie gracz) jest celem tylko wskazany (cel walki gracza) — jak automat dział (`wrogAutomatu`)
-    isEnemyUnit: (a, b) => !!a && !!b && !b.dead && a !== b && wrogie(a.strona, b.strona) && (!b.__widok || b.aktywny),
+    // okręt WSKAZANY przez gracza (namiar T, cele walki) — cel jego maszyn każdej strony (rozkaz gracza, jak wieże)
+    isEnemyUnit: (a, b) => !!a && !!b && !b.dead && a !== b && ((wrogie(a.strona, b.strona) && (!b.__widok || b.aktywny)) || (a.playerOwned && b.wskazany === true)),
     getUnitKind: (u) => (isCraft(u) ? 'fighter' : 'ship'),
     getFighterTargetGeom: (t, out) => {
       if (!t || !t.__widok) return false;

@@ -11,6 +11,7 @@ import { ObrazMysliwcow } from './obraz.js';
 import { POLA_MASZYNY, ROZKAZ, WYNIK_Z, FLAGI_MASZYNY } from '../../okrety-szkielet/mysliwce/mysliwce.js';
 import { fizykaNaGre } from '../uklad.js';
 import { DT } from '../../okrety-szkielet/stale.js';
+import { EFEKTY_MASZYN } from '../walka/efekty.js';
 
 export const PRZELACZNIK_MYSLIWCOW = Object.freeze({
   id: 'mysliwce', nazwa: 'Myśliwce', krotko: 'myśliwce',
@@ -33,7 +34,9 @@ export const PRZELACZNIK_WROGA = Object.freeze({
 
 const NAZWA_ROZKAZU = ['W HANGARACH', 'ESKORTA', 'ATAK', 'POWRÓT'];
 const S = {
-  obraz: null, panel: null, txt: '', wynikNr: 0, celeKlucz: '', encje: new Map(), lista: [], numer: 0,
+  obraz: null, panel: null, txt: '', wynikNr: 0, encje: new Map(), lista: [], numer: 0,
+  listaA: [], listaB: [],                       // encje klatki na zmianę (poprzednia — przegląd zniknięć bez iteracji mapy)
+  cele: new Float64Array(16), nCele: -1,        // ostatnio wysłane cele walki (porównanie liczb, bez klucza tekstowego)
   komunikat: { txt: '', do: 0 }, rozkazy: 0
 };
 
@@ -53,6 +56,7 @@ export function tekstWynikuZ(kod) {
     case WYNIK_Z.WYLACZONE: return 'MYŚLIWCE WYŁĄCZONE (F2)';
     case WYNIK_Z.ZNISZCZONY: return 'MYŚLIWCE: NOSICIEL ZNISZCZONY — BEZ LĄDOWANIA';
     case WYNIK_Z.SKOK: return 'MYŚLIWCE: W SKOKU NIE STARTUJĄ';
+    case WYNIK_Z.PUSTE_HANGARY: return 'MYŚLIWCE: HANGARY PUSTE — ODBUDOWA TRWA';
     default: return 'MYŚLIWCE: BRAK HANGARÓW';
   }
 }
@@ -68,7 +72,7 @@ function encjaMaszyny(id) {
     friendly: false, isPirate: false, wrogi: false, playerOwned: false, isCapitalShip: false, isWreck: false, dead: false,
     hp: 1, maxHp: 1, hull: { val: 1, max: 1 }, plyty: 0, plytyMax: 0, czesci: 1, dzialajacy: true, wrakPowod: null,
     rdzen: 1, silnikiZywe: -1, silniki: -1, zniszczony: false, tarcza: 0, tarczaMax: 0, tarczaStan: 0, tarczaBlokuje: false,
-    sensors: null, czesc: false, okret: null, wysokosc3D: true, _sensorAwareness: 0, _sensorDist: Infinity, _nr: 0
+    sensors: null, czesc: false, okret: null, wysokosc3D: true, _sensorAwareness: 0, _sensorDist: Infinity, _nr: 0, _idM: id
   };
 }
 const NAZWY_RODZAJU = ['MYŚLIWIEC', 'PRZECHWYTUJĄCY', 'SZTURMOWY', 'BOMBOWIEC', 'TORPEDOWIEC', 'KANONIERKA'];
@@ -76,7 +80,8 @@ const _g = [0, 0];
 
 /** Encje maszyn z lustra (pozy kroku + v · czas od kroku) → `ctx.encjeDodatkowe` (bez alokacji poza nową maszyną). */
 function odswiezEncje(ctx, dtO) {
-  const L = ctx.fiz.mysliwce?.lustro, out = S.lista, nr = ++S.numer;
+  const L = ctx.fiz.mysliwce?.lustro, nr = ++S.numer;
+  const prev = S.lista, out = S.lista = prev === S.listaA ? S.listaB : S.listaA;
   out.length = 0;
   const n = L && L.dane ? L.n : 0, D = L ? L.dane : null, zPl = L ? L.zRef : 0;
   for (let i = 0; i < n; i++) {
@@ -97,7 +102,7 @@ function odswiezEncje(ctx, dtO) {
     out.push(e);
   }
   // maszyny, których już nie ma (śmierć, lądowanie, reset) — martwe, poza mapą (namiar i ślady radaru gasną)
-  for (const [id, e] of S.encje) if (e._nr !== nr) { e.dead = true; S.encje.delete(id); }
+  for (let i = 0; i < prev.length; i++) { const e = prev[i]; if (e._nr !== nr && !e.dead) { e.dead = true; S.encje.delete(e._idM); } }
   ctx.encjeDodatkowe = out;
 }
 
@@ -119,6 +124,7 @@ export const modulMysliwcow = {
   async start(ctx) {
     S.obraz = new ObrazMysliwcow(ctx);
     await S.obraz.start();
+    S.lista = S.listaA;
     ctx.encjeDodatkowe = S.lista;
     const P = ctx.przelaczniki;
     const wl = (v) => wyslij(ctx, 'wl', v !== 'wyl');
@@ -127,7 +133,7 @@ export const modulMysliwcow = {
     wl(P?.dodaj ? P.dodaj({ ...PRZELACZNIK_MYSLIWCOW, przyZmianie: wl }) : PRZELACZNIK_MYSLIWCOW.domyslna);
     sklad(P?.dodaj ? P.dodaj({ ...PRZELACZNIK_SKLADU, przyZmianie: sklad }) : PRZELACZNIK_SKLADU.domyslna);
     wrog(P?.dodaj ? P.dodaj({ ...PRZELACZNIK_WROGA, przyZmianie: wrog }) : PRZELACZNIK_WROGA.domyslna);
-    ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { S.obraz?.poResecie(); S.celeKlucz = ''; } });
+    ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { S.obraz?.poResecie(); S.nCele = -1; } });
     S.panel = panel();
   },
 
@@ -144,15 +150,19 @@ export const modulMysliwcow = {
   poKrokuFizyki(ctx) {
     S.obraz?.poKroku();
     const L = ctx.fiz.mysliwce?.lustro;
-    if (L && L.wynik && L.wynik[0] !== S.wynikNr) {
-      S.wynikNr = L.wynik[0];
-      if (L.wynik[0] > 0) komunikat(ctx, tekstWynikuZ(L.wynik[1]), L.wynik[1] > 0 ? '' : 'poza');
+    if (L && L.gracz && L.gracz[6] !== S.wynikNr) {
+      S.wynikNr = L.gracz[6];
+      if (L.gracz[6] > 0) komunikat(ctx, tekstWynikuZ(L.gracz[7]), L.gracz[7] > 0 ? '' : 'poza');
     }
     // cele walki (namiar T pierwszy, potem wskazane) → rdzeń po zmianie
-    const c = ctx.celeWalki;
-    let k = '';
-    if (c && c.n) for (let i = 0; i < c.n; i++) k += `${c.ids[i]},`;
-    if (k !== S.celeKlucz) { S.celeKlucz = k; wyslij(ctx, 'cele', c && c.n ? Array.from(c.ids).slice(0, c.n) : []); }
+    const c = ctx.celeWalki, n = c && c.n ? Math.min(c.n, S.cele.length) : 0;
+    let zmiana = n !== S.nCele;
+    for (let i = 0; i < n && !zmiana; i++) zmiana = S.cele[i] !== c.ids[i];
+    if (zmiana) {
+      S.nCele = n;
+      for (let i = 0; i < n; i++) S.cele[i] = c.ids[i];
+      wyslij(ctx, 'cele', n ? Array.from(c.ids).slice(0, n) : []);
+    }
   },
 
   poKamerze(ctx, t) {
@@ -170,9 +180,8 @@ export const modulMysliwcow = {
     let txt = 'Z — MYŚLIWCE';
     if (L && L.wl === false) txt = 'MYŚLIWCE WYŁĄCZONE (F2)';
     else if (L && L.gracz) {
-      const [wLocie, wKolejce, pelny, roz, wrogie] = L.gracz;
-      const wHangarze = pelny;
-      txt = `MYŚLIWCE · ${NAZWA_ROZKAZU[roz] || ''} · w locie ${wLocie + wKolejce}${roz === ROZKAZ.idle ? ` · w hangarach ${wHangarze}` : ''}${wrogie ? ` · wrogie ${wrogie}` : ''} · Z`;
+      const G = L.gracz, wLocie = G[0], wKolejce = G[1], pelny = G[2], roz = G[3], wrogie = G[4], wHangarze = G[5];
+      txt = `MYŚLIWCE · ${NAZWA_ROZKAZU[roz] || ''} · w locie ${wLocie + wKolejce} · w hangarach ${wHangarze}/${pelny}${wrogie ? ` · wrogie ${wrogie}` : ''} · Z`;
     }
     if (txt !== S.txt && S.panel) { S.txt = txt; S.panel.textContent = txt; }
   },
@@ -190,13 +199,14 @@ export const modulMysliwcow = {
       rozkaz: (o) => wyslij(ctx, 'rozkaz', o),
       /** Wroga eskadra: { x, y, z (fizyka), rola, ile, strona }. */
       wrogaEskadra: (o = {}) => wyslij(ctx, 'wrogaEskadra', o),
-      ustaw: (o = {}) => { if (o.wl !== undefined) wyslij(ctx, 'wl', !!o.wl); if (o.sklad) wyslij(ctx, 'sklad', o.sklad); if (o.wrog !== undefined) wyslij(ctx, 'wrogNosiciele', !!o.wrog); },
+      // `tanieEfekty` — narzędzia (A/B obrazu broni maszyn w jednym przebiegu, `EFEKTY_MASZYN` w `walka/efekty.js`)
+      ustaw: (o = {}) => { if (o.wl !== undefined) wyslij(ctx, 'wl', !!o.wl); if (o.sklad) wyslij(ctx, 'sklad', o.sklad); if (o.wrog !== undefined) wyslij(ctx, 'wrogNosiciele', !!o.wrog); if (o.tanieEfekty !== undefined) EFEKTY_MASZYN.tanio = !!o.tanieEfekty; },
       /** Stan z lustra: liczby eskadr gracza, rozkaz, wynik Z, liczniki rdzenia, obraz. */
       stan: () => {
         const L = ctx.fiz.mysliwce?.lustro;
         if (!L) return null;
-        const [wLocie, wKolejce, pelny, roz, wrogie] = L.gracz;
-        return { n: L.n, wLocie, wKolejce, pelny, rozkaz: NAZWA_ROZKAZU[roz], wrogie, wynik: [...L.wynik], wl: L.wl, sklad: L.sklad, wrogNosiciele: L.wrogNosiciele,
+        const [wLocie, wKolejce, pelny, roz, wrogie, wHangarze, wynikNr, wynikKod] = L.gracz;
+        return { n: L.n, wLocie, wKolejce, pelny, wHangarze, rozkaz: NAZWA_ROZKAZU[roz], wrogie, wynik: [wynikNr, wynikKod], wl: L.wl, sklad: L.sklad, wrogNosiciele: L.wrogNosiciele,
           krok: { fizMs: ctx.fiz.stat.fizMs, mysliwceMs: ctx.fiz.stat.mysliwceMs, walkaMs: ctx.fiz.stat.walkaMs }, licz: { ...L.licz }, trafieniaTarcz: ctx.fiz.walka?.licz?.trafieniaTarcz ?? null, obraz: S.obraz ? { ...S.obraz.stat, f3d: { ...S.obraz.f3d.stats, byKind: Array.from(S.obraz.f3d.stats.byKind) } } : null, tekst: S.txt };
       },
       /** Maszyny (fizyka): [{ id, x, y, z, vx, vy, vz, kurs, rodzaj, strona, hp, stan, flagi, nosiciel }]. */

@@ -1,7 +1,9 @@
-// Nowa gra — MYŚLIWCE: krok maszyn bez alokacji w stanie ustalonym (osobny plik — własny proces node: kształty obiektów
-// z innych testów robią odczyty polimorficzne). Pilot, całkowanie, siatka, zapytania mózgu, separacja i trafienia pocisków
-// — 0; mózg (takt 20 Hz) — strażnik regresji: dawny mózg starej gry pakuje liczby (`Math.hypot`, wyniki niewklejonych
-// funkcji) — kilkaset bajtów na takt (dług wspólny ze starą grą, reguła `mysliwce-gra`).
+// Nowa gra — MYŚLIWCE: STRAŻNIK REGRESJI ALOKACJI kroku maszyn w stanie ustalonym (osobny plik — własny proces node:
+// kształty obiektów z innych testów robią odczyty polimorficzne). To NIE jest test „zero alokacji”: progi dopuszczają
+// pakowanie liczb w argumentach niewklejonych wywołań — pilot ≤ 64 B na maszynę na krok (JIT: 0 albo ~48 B), siatka < 4 KB
+// na 500 przebiegów, zapytanie mózgu i separacja ≤ 48 B na maszynę, trafienie odcinka ≤ 80 B na wywołanie, mózg (takt 20 Hz)
+// < 1 KB na takt (dawny mózg starej gry pakuje liczby — `Math.hypot`, wyniki niewklejonych funkcji; dług wspólny ze starą
+// grą, reguła `mysliwce-gra`). Łapie alokację na kandydata, na parę albo obiekt na maszynę.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
@@ -9,7 +11,7 @@ import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 
 const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów (assets/statki-szkielet)' };
 
-test('pilot, siatka, separacja i trafienia maszyn bez alokacji; mózg w granicy dawnego', BEZ, async () => {
+test('alokacje kroku maszyn w progach (pilot ≤ 64 B / maszynę, zapytania ≤ 48 B, trafienia ≤ 80 B, mózg < 1 KB / takt)', BEZ, async () => {
   const { runAdvancedFighterAI } = await import('../src/ai/fighterBrain.js');
   const { stepFighterFlight } = await import('../src/game/flight/fighterFlight.js');
   const sc = await scenaAi('atlas', []);

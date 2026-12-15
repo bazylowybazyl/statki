@@ -60,7 +60,10 @@ export const MYSLIWCE = Object.freeze({
   /** Skład grupy lotniczej piratów (dawne `CARRIER_WING_MIX.pirate`). */
   mixPiratow: Object.freeze(['interceptor', 'interceptor', 'gunship', 'interceptor', 'bomber', 'multirole', 'torpedo', 'interceptor']),
   /** Działka maszyn w okręty — ułamek obrażeń karty (decyzja użytkownika 2026-12-03 „zostaw 20%”). */
-  dzialkaWOkrety: 0.2
+  dzialkaWOkrety: 0.2,
+  /** Odbudowa strat hangaru gracza [s]: jedna maszyna na wyrzutnię co tyle (decyzja prowadzącego 2026-12-15 — straty nie
+   *  uzupełniają się od ręki; maszyna wylądowana wraca do zapasu, zniszczona i zostawiona w skoku — odbudowa). */
+  odbudowaS: 15
 });
 
 /** Rodzaj obrazu na doktrynę (kolejność `FIGHTER_KINDS` obrazu: myśliwiec, przechwytujący, szturmowy, bombowiec, torpedowiec, kanonierka). */
@@ -70,7 +73,7 @@ export const STAN_MASZYNY = Object.freeze({ guard: 0, engage_formation: 1, dogfi
 /** Rozkaz eskadr gracza → kod. */
 export const ROZKAZ = Object.freeze({ idle: 0, escort: 1, attack: 2, return: 3 });
 /** Wynik rozkazu Z (migawka `wynik`). */
-export const WYNIK_Z = Object.freeze({ START: 1, ESKORTA: 2, ATAK: 3, POWROT: 4, START_TRWA: 0, BRAK_HANGAROW: -1, WYLACZONE: -2, ZNISZCZONY: -3, SKOK: -4 });
+export const WYNIK_Z = Object.freeze({ START: 1, ESKORTA: 2, ATAK: 3, POWROT: 4, START_TRWA: 0, BRAK_HANGAROW: -1, WYLACZONE: -2, ZNISZCZONY: -3, SKOK: -4, PUSTE_HANGARY: -5 });
 
 /**
  * Rekord maszyny w migawce (Float64): id, x, y, z (świat), vx, vy, vz, kurs, PRZECHYŁ [rad] (ω · v / przeciążenie karty ×
@@ -80,7 +83,7 @@ export const POLA_MASZYNY = 17;
 const PRZECHYL_MAKS = 65 * Math.PI / 180;
 /** Zdarzenie (Float64): typ (`ZD_TYP`), x, y, z (świat), vx, vy, vz, rodzaj, strona. */
 export const ZD_MYS = 9;
-export const ZD_TYP = Object.freeze({ START: 1, LADOWANIE: 2, SMIERC: 3 });
+export const ZD_TYP = Object.freeze({ START: 1, LADOWANIE: 2, SMIERC: 3, ZNIKNIECIE: 4 });
 const FLAGA = Object.freeze({ GRACZ: 1, START: 2, POWROT: 4, PIRAT: 8 });
 
 const HASH = 4096;
@@ -148,7 +151,12 @@ export class Mysliwce {
     this._kubly = new Int32Array(HASH); this._nKubly = 0;
     this.zd = new Float64Array(256 * ZD_MYS); this.nZd = 0;
     this.wynikNr = 0; this.wynikKod = 0;
-    this.licz = { starty: 0, ladowania: 0, smierci: 0, strzaly: 0, trafienia: 0, bomby: 0, msKrok: 0, msMax: 0, msMozg: 0, msPilot: 0, mozgi: 0 };
+    // HANGARY GRACZA (na wyrzutnię Atlasa): zapas w hangarze i zegar odbudowy strat
+    this.zapas = new Int16Array(MYSLIWCE.wyrzutnieAtlasa); this.odbudowa = new Float64Array(MYSLIWCE.wyrzutnieAtlasa);
+    this._jest = new Int16Array(MYSLIWCE.wyrzutnieAtlasa);
+    this._wypelnijHangary();
+    this._skok = 0;                // stan skoku gracza w poprzednim kroku (`_stanSkoku`)
+    this.licz = { starty: 0, ladowania: 0, smierci: 0, strzaly: 0, trafienia: 0, bomby: 0, msKrok: 0, msMax: 0, msMozg: 0, msPilot: 0, mozgi: 0, odbudowane: 0, znikniecia: 0 };
     // BOMBY LOTNICZE (mózg bombowca: `SW.FighterBombs` — punkt upadku i zrzut; wzór `fighterBombs.js`, prawdziwy spadek E4)
     this.bomby = { impactPoint: (b, t, out, def) => this._punktUpadku(b, t, out, def), drop: (b, t, def) => this._zrzut(b, t, def) };
     this.SW = utworzSwiatMozgu(this);
@@ -169,7 +177,7 @@ export class Mysliwce {
       case 'rozkaz': { const o = a[0]; if (ROZKAZ[o] !== undefined && o !== 'idle') this.rozkazGracza.order = o; return this.rozkazGracza.order; }
       case 'cele': this.cele = Array.isArray(a[0]) ? a[0].filter(Number.isFinite) : []; return this.cele.length;
       case 'wl': this.wl = !!a[0]; if (!this.wl) this.wyczysc(); return this.wl;
-      case 'sklad': if (MYSLIWCE.sklady[a[0]]) this.sklad = a[0]; return this.sklad;
+      case 'sklad': if (MYSLIWCE.sklady[a[0]] && a[0] !== this.sklad) { this.sklad = a[0]; this._wypelnijHangary(); } return this.sklad;
       case 'wrogNosiciele': this.wrogNosiciele = !!a[0]; return this.wrogNosiciele;
       case 'wrogaEskadra': return this.wrogaEskadra(a[0] || {});
       default: return null;
@@ -183,14 +191,15 @@ export class Mysliwce {
     const g = this.sc.gracz;
     if (!this.wl) return this._wynik(WYNIK_Z.WYLACZONE);
     if (!g) return this._wynik(WYNIK_Z.BRAK_HANGAROW);
-    if (this._duchGracza()) return this._wynik(WYNIK_Z.SKOK);
+    if (this._stanSkoku()) return this._wynik(WYNIK_Z.SKOK);
     const R = this.rozkazGracza;
     if (this.kolejka.some((q) => q.gracz)) return this._wynik(WYNIK_Z.START_TRWA);
     let wLocie = 0; for (const f of this.lista) if (f.playerOwned) wLocie++;
     if (R.order === 'idle' || wLocie === 0) {
       if (g.zniszczony) return this._wynik(WYNIK_Z.ZNISZCZONY);
       const n = this.startGracza();
-      if (!n) return this._wynik(WYNIK_Z.BRAK_HANGAROW);
+      if (n < 0) return this._wynik(WYNIK_Z.BRAK_HANGAROW);
+      if (!n) return this._wynik(WYNIK_Z.PUSTE_HANGARY);
       R.order = 'escort';
       return this._wynik(WYNIK_Z.START);
     }
@@ -209,16 +218,41 @@ export class Mysliwce {
     return d[k] || (d[k] = wyrzutnieModelu(d, ile));
   }
 
-  /** Start eskadr gracza ze wszystkich wyrzutni Atlasa (pełne eskadry ze składu). → liczba maszyn w kolejce. */
+  /** Pojemność hangaru wyrzutni `ti` (eskadra składu). */
+  pojemnosc(ti) {
+    const sklad = MYSLIWCE.sklady[this.sklad] || MYSLIWCE.sklady.mysliwce;
+    return Math.max(1, getFighterSquadronDef(sklad[ti % sklad.length]).squadSize | 0);
+  }
+
+  /** Hangary pełne, zegary odbudowy od zera (start, F9, zmiana składu). */
+  _wypelnijHangary() {
+    for (let ti = 0; ti < this.zapas.length; ti++) { this.zapas[ti] = this.pojemnosc(ti); this.odbudowa[ti] = 0; }
+  }
+
+  /** Odbudowa strat: wyrzutnia z brakiem (pojemność − zapas − w locie − w kolejce) dostaje jedną maszynę co `odbudowaS`. */
+  _odbudujHangary() {
+    const Z = this.zapas, O = this.odbudowa, J = this._jest;
+    for (let ti = 0; ti < Z.length; ti++) J[ti] = Z[ti];
+    for (let i = 0; i < this.lista.length; i++) { const f = this.lista[i]; if (f.playerOwned && f.eskadra >= 0 && f.eskadra < J.length) J[f.eskadra]++; }
+    for (let i = 0; i < this.kolejka.length; i++) { const q = this.kolejka[i]; if (q.gracz && q.eskadra >= 0 && q.eskadra < J.length) J[q.eskadra]++; }
+    for (let ti = 0; ti < Z.length; ti++) {
+      if (J[ti] >= this.pojemnosc(ti)) { O[ti] = 0; continue; }
+      O[ti] += DT;
+      if (O[ti] >= MYSLIWCE.odbudowaS) { O[ti] = 0; Z[ti]++; this.licz.odbudowane++; }
+    }
+  }
+
+  /** Start eskadr gracza z wyrzutni Atlasa — tyle maszyn, ile jest w hangarach. → liczba maszyn w kolejce (−1: brak wyrzutni). */
   startGracza() {
     const g = this.sc.gracz;
     const tubes = this.wyrzutnie(g, MYSLIWCE.wyrzutnieAtlasa);
-    if (!tubes.length) return 0;
+    if (!tubes.length) return -1;
     const sklad = MYSLIWCE.sklady[this.sklad] || MYSLIWCE.sklady.mysliwce;
     let n = 0;
     for (let ti = 0; ti < tubes.length; ti++) {
       const def = getFighterSquadronDef(sklad[ti % sklad.length]);
-      const ile = Math.max(1, def.squadSize | 0);
+      const ile = Math.max(0, Math.min(this.zapas[ti] | 0, def.squadSize | 0));
+      this.zapas[ti] -= ile;
       for (let s = 0; s < ile; s++) {
         this.kolejka.push({ gracz: true, nosiciel: g.id, tube: tubes[ti], def, slot: s, ile, eskadra: ti,
           strona: 'gracz', delay: s * FIGHTER_LAUNCH.INTERVAL + (tubes.length > 1 ? (ti / tubes.length) * FIGHTER_LAUNCH.INTERVAL * 0.5 : 0) });
@@ -263,8 +297,11 @@ export class Mysliwce {
     const f = this.pula[this.wolne.pop()];
     for (let i = 0; i < LENIWE.length; i++) f[LENIWE[i]] = POLA_LENIWE[LENIWE[i]];   // leniwe pola z poprzedniego życia
     for (const k in f) if (!BAZA.has(k)) f[k] = undefined;        // pola spoza listy (rzadkie gałęzie mózgu)
-    // obiekt bywał celem innych maszyn — odwołania do niego nie mogą ożyć z nową maszyną
-    for (const o of this.lista) { if (o.target === f) o.target = null; if (o.forceTarget === f) o.forceTarget = null; }
+    // obiekt bywał celem, liderem albo zagrożeniem innych maszyn — odwołania do niego nie mogą ożyć z nową maszyną
+    for (const o of this.lista) {
+      if (o.target === f) o.target = null; if (o.forceTarget === f) o.forceTarget = null;
+      if (o.squad.leader === f) o.squad.leader = null; if (o.__threat === f) o.__threat = null;
+    }
     f.id = this.nastId++; f.gen++;
     f.dead = false; f.landed = false; f.destroyed = false;
     f.x = f.y = f.z = f.vx = f.vy = f.vz = 0; f.angle = 0;
@@ -301,6 +338,10 @@ export class Mysliwce {
     this.widoki.clear(); this.widokiLista.length = 0;
     this.glowa.fill(-1);
     this.nZd = 0;
+    // F9 = świeża scena: losowanie, numery maszyn i kolejność wolnych slotów od nowa, hangary pełne
+    this.los = prng(0x5f17e); this.nastId = 1;
+    this.wolne.length = 0; for (let i = this.pula.length - 1; i >= 0; i--) this.wolne.push(i);
+    this._wypelnijHangary(); this._skok = 0;
   }
 
   // --------------------------------------------------------------------------------------------- widoki okrętów
@@ -320,7 +361,7 @@ export class Mysliwce {
           radius: Math.sqrt(halfLen * halfLen + halfWid * halfWid), geomR: Math.sqrt(halfLen * halfLen + halfWid * halfWid), halfLen, halfWid,
           cxL: cx, cyL: cy, czL: (ob.z0 + ob.z1) / 2, zSrW: 0,
           dead: false, destroyed: false, isCapitalShip: true, fighter: false, type: 'okret', strona: 'neutralny', friendly: false, isPirate: false,
-          model3DProfileId: 'szkielet', shipFrame: undefined, __hullBand: null, wrak: false, aktywny: false, _jest: true };
+          model3DProfileId: 'szkielet', shipFrame: undefined, __hullBand: null, wrak: false, aktywny: false, wskazany: false, _jest: true };
         w.__hullBand = { zBot: 0, zTop: 0, id: 'szkielet', m: 'szkielet', f: undefined, t: 'okret', p: false };
         this.widoki.set(ok.id, w);
         zmiana = true;
@@ -342,7 +383,8 @@ export class Mysliwce {
       if (wrak && !w.wrak) this._zapomnijCel(w);
       w.wrak = wrak;
       // cel dla mózgu: gracz, okręt z AI albo okręt wskazany (cele walki gracza); bierne kukły — tylko wskazane
-      w.aktywny = ok === sc.gracz || !!(ok.ai && ok.ai.wl) || this.cele.indexOf(ok.id) >= 0;
+      w.wskazany = ok !== sc.gracz && !wrak && this.cele.indexOf(ok.id) >= 0;
+      w.aktywny = ok === sc.gracz || !!(ok.ai && ok.ai.wl) || w.wskazany;
       if (w.strona !== strona) { w.strona = strona; w.friendly = strona === 'gracz' || strona === 'tn'; w.isPirate = strona === 'piraci'; hb.p = w.isPirate; }
     }
     for (let i = this.widokiLista.length - 1; i >= 0; i--) {
@@ -370,13 +412,24 @@ export class Mysliwce {
 
   _duchGracza() { const n = this.sc.naped; return !!(n && n.wyj && n.wyj.duch); }
 
+  /** Skok gracza: 0 — nic, 1 — ładowanie skoku / rozruch hipercruise'u, 2 — w skoku (duch napędu). */
+  _stanSkoku() {
+    const n = this.sc.naped;
+    if (!n) return 0;
+    if (n.wyj && n.wyj.duch) return 2;
+    return (n.warp && n.warp.state !== 'idle') || (n.hc && n.hc.state !== 'idle') ? 1 : 0;
+  }
+
+  /** Okręt wskazany przez gracza (cele walki: namiar T i wskazane) — maszyny gracza biją go jak wieże, każdej strony. */
+  wskazany(okId) { return this.cele.indexOf(okId) >= 0; }
+
   // --------------------------------------------------------------------------------------------- świat mózgu
 
-  /** Cel z namiaru gracza (pierwszy z listy celów strony, wrogi i działający). */
+  /** Cel z namiaru gracza (pierwszy z listy celów strony, działający — także neutralny: rozkaz gracza, jak wieże). */
   celNamiaru() {
     for (let i = 0; i < this.cele.length; i++) {
       const w = this.widoki.get(this.cele[i]);
-      if (w && !w.dead && !w.wrak && wrogie('gracz', w.strona)) return w;
+      if (w && !w.dead && !w.wrak && w.wskazany) return w;
     }
     return null;
   }
@@ -600,20 +653,21 @@ export class Mysliwce {
     return true;
   }
 
-  /** Pozycja maszyny (slot) w świecie → out (3); false — nie żyje. */
-  punktMaszyny(slot, out) {
+  /** Pozycja maszyny (slot, generacja z chwili namiaru) w świecie → out (3); false — nie żyje albo slot ma już inną maszynę. */
+  punktMaszyny(slot, gen, out) {
     const f = this.pula[slot];
-    if (!f || f.dead) return false;
+    if (!f || f.dead || f.gen !== gen) return false;
     out[0] = f.x; out[1] = f.y; out[2] = f.z + this.zRef;
     return true;
   }
 
-  /** Wybuch (rakieta) w świecie: maszyny strony wrogiej `iff` w promieniu dostają obrażenia z zanikiem liniowym. */
-  wybuch(x, y, z, promien, obrazenia, iff) {
+  /** Wybuch (rakieta) w świecie: maszyny strony wrogiej `iff` w promieniu dostają obrażenia z zanikiem liniowym;
+   *  `pomin` — slot trafiony wprost (obrażenia już przyjęte). */
+  wybuch(x, y, z, promien, obrazenia, iff, pomin = -1) {
     if (!this.lista.length || !(promien > 0)) return;
     const strona = iff >= 0 ? STRONY[iff] : null, zR = this.zRef;
     for (const f of this.lista) {
-      if (f.dead || (strona && !wrogie(strona, f.strona))) continue;
+      if (f.dead || f.slot === pomin || (strona && !wrogie(strona, f.strona))) continue;
       const dx = f.x - x, dy = f.y - y, dz = f.z + zR - z, r = promien + (f.radius || 12);
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > r * r) continue;
@@ -636,6 +690,7 @@ export class Mysliwce {
     const t0 = performance.now(), sc = this.sc;
     this.nZd = 0;
     if (!this.wl) { if (this.lista.length) this.wyczysc(); return; }
+    if (this.sc.gracz && !this.sc.gracz.zniszczony) this._odbudujHangary();
     if (!this.lista.length && !this.kolejka.length && !this.wrogNosiciele) return;
     // sufit pilota: granica wysokości okrętów + 600 (AGENT: wspólne strojenie modułu pilota — rdzeń nowej gry podnosi je
     // raz; stara gra i jej testy liczą w osobnym wątku / procesie z dawnymi 600 j.)
@@ -645,16 +700,28 @@ export class Mysliwce {
     this._widoki();
     const SW = this.SW, g = sc.gracz;
     const wg = g ? this.widoki.get(g.id) : null;
-    SW.ship = wg && !g.zniszczony && !this._duchGracza() ? wg : null;
+    const skok = this._stanSkoku();
+    SW.ship = wg && !g.zniszczony && skok !== 2 ? wg : null;
     SW.__aiDecisionTickId = sc._krokSwiata;
-    // skok / hipercruise gracza: maszyny gracza w locie wracają na pokład od razu (decyzja sesji: zostawione w miejscu
-    // skoku zostałyby miliony j. za nosicielem)
-    if (this._duchGracza()) {
-      let k = 0;
-      for (const f of this.lista) if (f.playerOwned && !f.dead) { f.landed = true; k++; }
-      for (let i = this.kolejka.length - 1; i >= 0; i--) if (this.kolejka[i].gracz) this.kolejka.splice(i, 1);
-      if (k) this.rozkazGracza.order = 'idle';
+    // SKOK / HIPERCRUISE GRACZA (decyzja prowadzącego 2026-12-15): ładowanie — POWRÓT raz (maszyny lecą do wyrzutni,
+    // napęd nie czeka); skok (duch) — maszyny, które nie zdążyły, ZNIKAJĄ (zdarzenie — obraz: krótki błysk), to strata
+    // hangaru (odbudowa); kolejka startów gracza przepada (maszyny wracają do zapasu)
+    if (skok === 1 && this._skok === 0 && this.rozkazGracza.order !== 'idle') this.rozkazGracza.order = 'return';
+    if (skok === 2) {
+      for (let i = this.kolejka.length - 1; i >= 0; i--) {
+        const q = this.kolejka[i];
+        if (!q.gracz) continue;
+        if (q.eskadra >= 0 && q.eskadra < this.zapas.length) this.zapas[q.eskadra]++;
+        this.kolejka.splice(i, 1);
+      }
+      for (let k = this.lista.length - 1; k >= 0; k--) {
+        const f = this.lista[k];
+        if (!f.playerOwned) continue;
+        this._zdarzenie(ZD_TYP.ZNIKNIECIE, f); this.licz.znikniecia++; this._zwolnij(k);
+      }
+      if (this.rozkazGracza.order !== 'idle') this.rozkazGracza.order = 'idle';
     }
+    this._skok = skok;
     this._kolejkaStartow();
     if (this.wrogNosiciele) this._nosicieleWroga();
     // mózgi w takcie (faza na maszynę), pilot co krok, całkowanie pozycji
@@ -677,7 +744,11 @@ export class Mysliwce {
     for (let k = this.lista.length - 1; k >= 0; k--) {
       const f = this.lista[k];
       if (f.hp <= 0) { this._zdarzenie(ZD_TYP.SMIERC, f); this.licz.smierci++; this._zwolnij(k); continue; }
-      if (f.landed) { this._zdarzenie(ZD_TYP.LADOWANIE, f); this.licz.ladowania++; this._zwolnij(k); }
+      if (f.landed) {
+        this._zdarzenie(ZD_TYP.LADOWANIE, f); this.licz.ladowania++;
+        if (f.playerOwned && f.eskadra >= 0 && f.eskadra < this.zapas.length) this.zapas[f.eskadra] = Math.min(this.pojemnosc(f.eskadra), this.zapas[f.eskadra] + 1);
+        this._zwolnij(k);
+      }
     }
     if (this.rozkazGracza.order === 'return' && !this.kolejka.some((q) => q.gracz)) {
       let w = 0; for (const f of this.lista) if (f.playerOwned) w++;
@@ -797,9 +868,8 @@ export class Mysliwce {
     let wLocie = 0, wrogie_ = 0;
     for (const f of this.lista) { if (f.playerOwned) wLocie++; else if (f.isPirate) wrogie_++; }
     let wKolejce = 0; for (const q of this.kolejka) if (q.gracz) wKolejce++;
-    const sklad = MYSLIWCE.sklady[this.sklad] || MYSLIWCE.sklady.mysliwce;
-    let pelny = 0; for (let i = 0; i < MYSLIWCE.wyrzutnieAtlasa; i++) pelny += getFighterSquadronDef(sklad[i % sklad.length]).squadSize | 0;
-    return { wLocie, wKolejce, pelny, wrogie: wrogie_, rozkaz: this.rozkazGracza.order };
+    let pelny = 0, wHangarze = 0; for (let i = 0; i < this.zapas.length; i++) { pelny += this.pojemnosc(i); wHangarze += this.zapas[i]; }
+    return { wLocie, wKolejce, pelny, wHangarze, wrogie: wrogie_, rozkaz: this.rozkazGracza.order };
   }
 }
 
@@ -826,10 +896,11 @@ export function zbierzMysliwce(sc) {
   return {
     n, dane, zRef: zR,
     nZd: M.nZd, zd: M.nZd ? M.zd.slice(0, M.nZd * ZD_MYS) : null,
-    gracz: [s.wLocie, s.wKolejce, s.pelny, ROZKAZ[s.rozkaz] ?? 0, s.wrogie],
-    wynik: [M.wynikNr, M.wynikKod],
+    // stan eskadr gracza: w locie, w kolejce, pełny skład, rozkaz, wrogie, w hangarach, numer i kod wyniku Z
+    gracz: Float64Array.of(s.wLocie, s.wKolejce, s.pelny, ROZKAZ[s.rozkaz] ?? 0, s.wrogie, s.wHangarze, M.wynikNr, M.wynikKod),
     wl: M.wl, sklad: M.sklad, wrogNosiciele: M.wrogNosiciele,
-    licz: { ...M.licz }
+    // liczniki (narzędzia, hak) — co 30 kroków; lustro trzyma ostatnie
+    licz: (sc._krokSwiata | 0) % 30 === 0 || M.nZd ? { ...M.licz } : null
   };
 }
 
@@ -838,6 +909,7 @@ export function zastosujMysliwce(sc, k) {
   const M = sc.mysliwce;
   if (!M) return;
   M.poprz = M.lustro;
+  if (k && !k.licz && M.poprz) k.licz = M.poprz.licz;
   M.lustro = k || null;
 }
 

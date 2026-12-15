@@ -152,9 +152,16 @@ export function utworzNakladke(kanwa) {
       iff.begin(v);
       for (let i = 0; i < sw.npcs.length; i++) {
         const e = sw.npcs[i];
-        if (e.dead || e.isWreck || e === cel || (e.fighter && e.friendly)) continue;   // sojusznicze maszyny bez kwadratu (jak dawniej)
+        if (e.dead || e.isWreck || e === cel) continue;
         const aff = e.strona === 'wrog' ? IFF_HOSTILE : (e.strona === 'sojusznik' ? IFF_FRIENDLY : IFF_NEUTRAL);
         iff.add(e.x, e.y, 0.5 * e.dlugosc, aff, false, e.z);
+      }
+      // maszyny (myśliwce, `sw.maszyny`): kwadraty tylko wrogich — sojusznicze bez kwadratu (jak dawniej)
+      const MS = sw.maszyny;
+      if (MS) for (let i = 0; i < MS.length; i++) {
+        const e = MS[i];
+        if (e.dead || e.friendly || e.strona !== 'wrog') continue;
+        iff.add(e.x, e.y, 0.5 * e.dlugosc, IFF_HOSTILE, false, e.z);
       }
       N.stat.iff = iff.draw(ctx);
       // 2b. ciała: kropki z nazwą (małe na ekranie), ładowanie namiaru kursorem, oznaczony cel podróży (w kadrze)

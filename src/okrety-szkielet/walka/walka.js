@@ -212,6 +212,7 @@ export class Walka {
     this.rakiety = Array.from({ length: WALKA.maksRakiet }, () => stanRakiety());
     this.rakWolne = []; for (let i = WALKA.maksRakiet - 1; i >= 0; i--) this.rakWolne.push(i);
     this.rakCel = new Int32Array(WALKA.maksRakiet).fill(-1);
+    this.rakGen = new Uint32Array(WALKA.maksRakiet);    // cel-maszyna rakiety: generacja slotu (`mysliwce/`) — slot użyty ponownie nie przejmuje rakiety
     this.rakLok = new Float64Array(WALKA.maksRakiet * 3);
     this.parRak = new Map();                   // id broni → [parametry, parametry z zapalnikiem okrętu]
     this._celeS = new Int32Array(32); this._celeD = new Float64Array(32);   // cele salwy rakiet (bez alokacji)
@@ -224,7 +225,7 @@ export class Walka {
     this._bezRuchu = false;
     this.krokId = 0;
     this.licz = { strzaly: 0, trafienia: 0, pudla: 0, msKrok: 0, msMax: 0, testyOkretow: 0, promienie: 0, msPromienie: 0,
-      trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0 };
+      trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0, maszynySpodPola: 0, maszynyPrzezDziure: 0, maszynyBezPola: 0 };
   }
 
   /** Wieże okrętu (leniwie — okręt dodany w biegu dostaje je przy pierwszym kroku). */
@@ -425,7 +426,9 @@ export class Walka {
         // cel rakiety na okręcie: punkt w jego ramie M → świat (naprowadzanie na ruchomy cel)
         const cid = this.rakCel[ri];
         if (cid >= 0) { const c = this.okretId(cid); if (c) { c.model.zRamyT(this.rakLok, ri * 3, _v); r.cx = _v[0]; r.cy = _v[1]; r.cz = _v[2]; } }
-        else if (cid <= -2 && this.sc.mysliwce && this.sc.mysliwce.punktMaszyny(-2 - cid, _v)) { r.cx = _v[0]; r.cy = _v[1]; r.cz = _v[2]; }   // cel — maszyna
+        else if (cid <= -2 && this.sc.mysliwce) {   // cel — maszyna (slot, generacja); zginęła albo slot ma nową maszynę — rakieta leci na ostatni punkt
+          if (this.sc.mysliwce.punktMaszyny(-2 - cid, this.rakGen[ri], _v)) { r.cx = _v[0]; r.cy = _v[1]; r.cz = _v[2]; } else this.rakCel[ri] = -1;
+        }
         let wyb = krokRakiety(r, DT / 2, 0, -Infinity);
         if (!wyb) wyb = krokRakiety(r, DT / 2, 0, -Infinity);
         x1 = r.zyje ? r.x : r.wx; y1 = r.zyje ? r.y : r.wy; z1 = r.zyje ? r.z : r.wz;
@@ -482,13 +485,14 @@ export class Walka {
   _zderzenie(i, ax, ay, az, bx, by, bz) {
     const L = this.sc.okrety;
     const lx0 = Math.min(ax, bx), ly0 = Math.min(ay, by), lz0 = Math.min(az, bz), lx1 = Math.max(ax, bx), ly1 = Math.max(ay, by), lz1 = Math.max(az, bz);
-    let best = null, bestU = Infinity, bestOk = null, bestT = null;
+    let best = null, bestU = Infinity, bestOk = null, bestT = null, bestPole = 0;
     const iffS = this.iff[i] >= 0 ? STRONY[this.iff[i]] : null;
     const t0 = performance.now();
     for (let k = 0; k < L.length; k++) {
       const ok = L[k], W = ok.walka, B = W.obrys, T = ok.tarcza, pole = !!T && T.blokuje();
       if (ok === this._duch) continue;
-      if (iffS !== null && !wrogie(iffS, ok.strona)) continue;     // pocisk maszyny przez swoich i neutralnych
+      // pocisk maszyny przez swoich i neutralnych — poza okrętem WSKAZANYM przez gracza (rozkaz: maszyny gracza go biją)
+      if (iffS !== null && !wrogie(iffS, ok.strona) && !(iffS === 'gracz' && ok !== this.sc.gracz && this.sc.mysliwce && this.sc.mysliwce.wskazany(ok.id))) continue;
       const m = pole ? 40 + T.K.odstep : 40;
       if (lx1 < B[0] - m || lx0 > B[3] + m || ly1 < B[1] - m || ly0 > B[4] + m || lz1 < B[2] - m || lz0 > B[5] + m) continue;
       this.licz.testyOkretow++;
@@ -503,6 +507,7 @@ export class Walka {
       const len = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
       if (len < 1e-6) continue;
       // POLE przed kadłubem: wejście odcinka (początek wewnątrz — nie), poza dziurą przebicia; kadłub tego okrętu pomijany
+      let spodPola = 0;
       if (pole) {
         // czas testu pola: PRÓBKA co 16. test (× 16) — dwa odczyty zegara na każdy test kosztowały tyle co sam test
         const probka = (this.licz.testyTarcz++ & 15) === 0, tt = probka ? performance.now() : 0;
@@ -515,14 +520,17 @@ export class Walka {
             if (u < bestU) { bestU = u; best = null; bestOk = ok; bestT = T; _tp[0] = hx; _tp[1] = hy; _tp[2] = hz; }
             continue;
           }
-        }
+          spodPola = 2;
+        } else spodPola = 1;
       }
       if (!W.siatka) W.siatka = new SiatkaTrafien(ok);
       const pomin = this.strzelec[i] === ok.id && this.wiek[i] < WALKA.wykluczS ? this.mocObj[i] : -1;
       this.licz.promienie++;
       const traf = promienOdcinka(ok, W.siatka, this.krokId, _q0[0], _q0[1], _q0[2], ddx / len, ddy / len, ddz / len, len, pomin);
-      if (traf) { const u = traf.t / len; if (u < bestU) { bestU = u; best = traf; bestOk = ok; bestT = null; } }
+      if (traf) { const u = traf.t / len; if (u < bestU) { bestU = u; best = traf; bestOk = ok; bestT = null; bestPole = spodPola; } }
     }
+    // pocisk maszyny w kadłub okrętu z polem: 1 — początek odcinka już w polu (spod pola), 2 — przez dziurę pola
+    if (best && bestT === null && this.iff[i] >= 0) { if (bestPole === 1) this.licz.maszynySpodPola++; else if (bestPole === 2) this.licz.maszynyPrzezDziure++; else this.licz.maszynyBezPola++; }
     this.licz.msPromienie += performance.now() - t0;
     if (bestT) {
       // trafienie w pole: punkt świata na odcinku (u), obrażenia broni do HP tarczy
@@ -589,7 +597,7 @@ export class Walka {
     M.przyjmijObrazenia(slot, dmg);
     const f = M.pula[slot], l = Math.sqrt(this.vx[i] * this.vx[i] + this.vy[i] * this.vy[i] + this.vz[i] * this.vz[i]) || 1;
     this._zdTraf(x, y, z, -this.vx[i] / l, -this.vy[i] / l, -this.vz[i] / l, f.vx, f.vy, f.vz, this.bron[i], -1, 0, this.rodzaj[i], this.strzelec[i]);
-    if (this.rodzaj[i] === RODZAJ.RAKIETA && def) M.wybuch(x, y, z, Number(def.explosionRadius) || 40, dmg, this.iff[i]);
+    if (this.rodzaj[i] === RODZAJ.RAKIETA && def) M.wybuch(x, y, z, Number(def.explosionRadius) || 40, dmg, this.iff[i], slot);   // trafiona wprost — raz
     this.licz.trafienia++;
   }
 
@@ -667,6 +675,7 @@ export class Walka {
     const par = this._parMaszyny(id, okId >= 0, zycie, v);
     wystrzel(r, par, px, py, pz, dx, dy, dz, V[0], V[1], V[2], cx, cy, cz, 0, 1, this.los);
     this.rakCel[ri] = okId >= 0 ? okId : (slot >= 0 ? -2 - slot : -1);
+    this.rakGen[ri] = slot >= 0 && this.sc.mysliwce ? this.sc.mysliwce.pula[slot].gen : 0;
     if (okId >= 0 && lok) { this.rakLok[ri * 3] = lok[0]; this.rakLok[ri * 3 + 1] = lok[1]; this.rakLok[ri * 3 + 2] = lok[2]; }
     const j = this.n++;
     this.px[j] = px; this.py[j] = py; this.pz[j] = pz; this.vx[j] = r.vx; this.vy[j] = r.vy; this.vz[j] = r.vz;

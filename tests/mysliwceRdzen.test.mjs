@@ -153,16 +153,9 @@ test('wrogi nosiciel (przełącznik): Bellator z AI wypuszcza maszyny piratów p
   assert.ok(piraci.every((f) => f.squad.leader && f.squad.leader.__widok), 'nosiciel jako lider');
 });
 
-test('skok gracza: maszyny w locie wracają na pokład; reset czyści wszystko', BEZ, async () => {
+test('reset (F9) czyści maszyny, kolejkę i rozkaz', BEZ, async () => {
   const sc = await scenaAi('atlas', []);
   const M = sc.mysliwce;
-  M.rozkaz('z'); kroki(sc, 3);
-  assert.ok(M.n > 0);
-  M._duchGracza = () => true;          // gracz w skoku / hipercruise'ie (duch napędu)
-  kroki(sc, 0.1);
-  assert.equal(gracza(M).length, 0, 'maszyny gracza na pokładzie w skoku');
-  assert.equal(M.rozkazGracza.order, 'idle');
-  delete M._duchGracza;
   M.rozkaz('z'); M.rozkaz('wrogaEskadra', { ile: 4 }); kroki(sc, 2);
   assert.ok(M.n > 0);
   sc.reset();
@@ -237,4 +230,118 @@ test('torpedowiec: torpeda lotnicza dolatuje i trafia okręt (punkt celu w grubo
   });
   assert.ok(wOkret >= 4, `torpedy w Atlasa: ${wOkret}, w próżni: ${wProznie}`);
   assert.ok(wOkret > 2 * wProznie, `torpedy w Atlasa: ${wOkret}, w próżni: ${wProznie}`);
+});
+
+test('rakieta trafiająca maszynę wprost liczy obrażenia raz (wybuch pomija trafioną)', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce, W = sc.walka;
+  M.rozkaz('wrogaEskadra', { ile: 1, rola: 'gunship' });
+  const f = M.lista[0], hp0 = f.hp;
+  const zW = f.z + M.zRef;
+  W.pociskZewnetrzny('fighter_cannon', f.x - 30, f.y, zW, 0, 0, 0, 0, 0, 0, 1, 1);
+  const j = W.n - 1; W.rodzaj[j] = 1;    // jak rakieta (rodzaj RAKIETA) — `_trafMaszyne` z wybuchem
+  W._trafMaszyne(j, f.slot, f.x, f.y, zW);
+  assert.equal(hp0 - f.hp, 12, `obrażenia raz (12), było ${hp0 - f.hp}`);
+});
+
+test('ponowne użycie slotu puli: rakieta, lider i zagrożenie nie przechodzą na nową maszynę', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce;
+  M.rozkaz('wrogaEskadra', { ile: 3 });
+  const lider = M.lista[0], skrzydlowy = M.lista[1], slot = lider.slot, gen = lider.gen;
+  skrzydlowy.__threat = lider;
+  const P = [0, 0, 0];
+  assert.ok(M.punktMaszyny(slot, gen, P), 'cel żyje');
+  lider.hp = -1; sc.krok();                       // lider ginie, slot wraca do puli
+  assert.equal(M.punktMaszyny(slot, gen, P), false, 'rakieta porzuca martwy cel');
+  M.rozkaz('z'); for (let i = 0; i < 60; i++) sc.krok();
+  const nowa = M.pula[slot];
+  assert.ok(!nowa.dead && nowa.playerOwned, 'slot zajęty przez maszynę gracza');
+  assert.equal(M.punktMaszyny(slot, gen, P), false, 'stara generacja nie wskazuje nowej maszyny');
+  assert.notEqual(skrzydlowy.squad.leader, nowa, 'skrzydłowy wroga nie leci za maszyną gracza');
+  assert.notEqual(skrzydlowy.__threat, nowa);
+});
+
+test('F9: przebieg po resecie = przebieg świeżej sceny (losowanie i numery maszyn od nowa)', BEZ, async () => {
+  const przebieg = (sc) => {
+    const M = sc.mysliwce;
+    M.rozkaz('z'); for (let i = 0; i < 180; i++) sc.krok();
+    M.rozkaz('wrogaEskadra', { ile: 6 }); for (let i = 0; i < 240; i++) sc.krok();
+    return M.lista.map((f) => [f.id, f.x, f.y, f.z, f.hp]).sort((a, b) => a[0] - b[0]);
+  };
+  const a = await scenaAi('atlas', []);
+  przebieg(a); a.reset();
+  const poResecie = przebieg(a);
+  const swieza = przebieg(await scenaAi('atlas', []));
+  assert.deepEqual(poResecie, swieza);
+});
+
+test('straty zostają: hangar ma stan, zniszczone maszyny odbudowują się powoli, Z wypuszcza tyle, ile jest', BEZ, async () => {
+  const { MYSLIWCE } = await import('../src/okrety-szkielet/mysliwce/mysliwce.js');
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce;
+  M.rozkaz('z'); for (let i = 0; i < 240; i++) sc.krok();
+  const pelny = M.stanGracza().pelny;
+  let zabite = 0;
+  for (const f of M.lista) if (f.playerOwned && zabite < 10) { f.hp = -1; zabite++; }
+  sc.krok();
+  M.rozkaz('z'); M.rozkaz('z');                  // atak, powrót
+  let t = 0; while (M.rozkazGracza.order !== 'idle' && t < 3600) { sc.krok(); t++; }
+  const s0 = M.stanGracza();
+  assert.equal(s0.wHangarze, pelny - zabite + M.licz.odbudowane, `w hangarach po powrocie: ${s0.wHangarze} (odbudowane ${M.licz.odbudowane})`);
+  assert.ok(s0.wHangarze < pelny, 'straty nie wróciły od ręki');
+  // odbudowa: jedna maszyna na hangar co `odbudowaS`
+  const n = Math.ceil(MYSLIWCE.odbudowaS * 60) + 2;
+  for (let i = 0; i < n; i++) sc.krok();
+  const s1 = M.stanGracza();
+  assert.ok(s1.wHangarze > s0.wHangarze && s1.wHangarze <= s0.wHangarze + MYSLIWCE.wyrzutnieAtlasa, `odbudowa: ${s0.wHangarze} → ${s1.wHangarze}`);
+  M.rozkaz('z'); for (let i = 0; i < 300; i++) sc.krok();
+  assert.equal(M.stanGracza().wLocie, s1.wHangarze, 'Z wypuszcza tyle, ile jest w hangarach');
+});
+
+test('skok: ładowanie skoku wydaje POWRÓT, w skoku maszyny, które nie zdążyły, znikają ze zdarzeniem; napęd nie czeka', BEZ, async () => {
+  const { zbierzMysliwce, ZD_MYS, ZD_TYP } = await import('../src/okrety-szkielet/mysliwce/mysliwce.js');
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce;
+  M.rozkaz('z'); for (let i = 0; i < 300; i++) sc.krok();
+  M._stanSkoku = () => 1;                         // ładowanie skoku
+  sc.krok();
+  assert.equal(M.rozkazGracza.order, 'return');
+  M._stanSkoku = () => 2;                         // skok (duch)
+  let znikniecia = 0;
+  for (let i = 0; i < 90; i++) { sc.krok(); const k = zbierzMysliwce(sc); for (let q = 0; q < k.nZd; q++) if (k.zd[q * ZD_MYS] === ZD_TYP.ZNIKNIECIE) znikniecia++; }
+  assert.equal(M.lista.filter((f) => f.playerOwned).length, 0, 'w skoku żadnej maszyny gracza w locie');
+  assert.ok(znikniecia > 0, 'zdarzenia zniknięcia (obraz: krótki efekt)');
+  delete M._stanSkoku;
+  assert.equal(M.rozkazGracza.order, 'idle');
+});
+
+test('cel wskazany NEUTRALNY: eskadry na ATAKU biją go i trafiają (jak wieże — rozkaz gracza)', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce;
+  const fr = wrog(sc, 6000, { model: 'frachtowiec' });
+  sc.ai.rozkaz('strona', fr.id, 'neutralny');
+  M.rozkaz('z'); kroki(sc, 4);
+  M.rozkaz('cele', [fr.id]); M.rozkaz('z');
+  const t0 = sc.walka.licz.trafienia;
+  kroki(sc, 15);
+  assert.ok((fr.stan.licz.oderwane || 0) > 0 || fr.zerwLicz > 0, `frachtowiec ranny: płyty ${fr.stan.licz.oderwane}, belki ${fr.zerwLicz}`);
+  assert.ok(sc.walka.licz.trafienia > t0);
+});
+
+test('prześwit przy Bellatorze z AI w ruchu i zwrocie (atak, cel wskazany)', BEZ, async () => {
+  const sc = await scenaAi('atlas', []);
+  sc.ustawTarcze(false);
+  const M = sc.mysliwce, b = wrog(sc, 5000, { ai: true });
+  M.rozkaz('z'); kroki(sc, 4);
+  M.rozkaz('cele', [b.id]); M.rozkaz('z');
+  let probki = 0, wewnatrz = 0;
+  const q = [0, 0, 0];
+  kroki(sc, 30, (k) => {
+    if (k % 3) return;
+    for (const f of M.lista) { if (f.__launchFrom) continue; probki++; if (wBryle(b, f, M.zRef, q)) wewnatrz++; }
+  });
+  const v = b.model.bodies[0].vel;
+  assert.ok(Math.hypot(v.x, v.y) > 20 || b.ai.m.tryb !== 0, 'Bellator z AI w ruchu');
+  assert.ok(wewnatrz / probki < 0.003, `w bryle ruchomego Bellatora ${wewnatrz} z ${probki}`);
 });

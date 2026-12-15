@@ -63,6 +63,8 @@ function migawkaNapedu(h) {
   try { return h.stan() || null; } catch { return null; }
 }
 
+const BRAK_MASZYN = Object.freeze([]);
+
 /** Encje interfejsu z lustra: pozy obrazu tej klatki (`okr3d.obrazy`), części ~10 Hz. */
 function odswiezEncje(ctx, zCzesciami) {
   const fiz = ctx.fiz, obrazy = ctx.okr3d?.obrazy || [];
@@ -73,9 +75,9 @@ function odswiezEncje(ctx, zCzesciami) {
   }
   I.odczyty.length = n;
   odswiezSwiat(I.sw, { u: ctx.u, dane: I.odczyty, zPlaszczyzny: I.zPl, klasy: I.klasy, czesci: zCzesciami });
-  // encje innych modułów (myśliwce — `ctx.encjeDodatkowe`, kształt encji `encje.js`): radar, IFF, namiar, skan
-  const ED = ctx.encjeDodatkowe;
-  if (ED) for (let i = 0; i < ED.length; i++) { I.sw.npcs.push(ED[i]); I.sw.wszystkie.push(ED[i]); }
+  // maszyny innych modułów (myśliwce — `ctx.encjeDodatkowe`, kształt encji `encje.js`): OSOBNA lista `sw.maszyny` — radar
+  // i kwadraty IFF; namiar T / Tab, skan X i `SensorSystem` liczą tylko okręty (`sw.npcs`)
+  I.sw.maszyny = ctx.encjeDodatkowe || BRAK_MASZYN;
 }
 
 export const modulInterfejsu = {
