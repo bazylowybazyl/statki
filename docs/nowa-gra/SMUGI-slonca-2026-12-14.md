@@ -29,6 +29,20 @@ kamera odrobinę niżej, tarcza dotyka nadbudówki — pełny wachlarz ~40 szpry
   środka w tej samej 24-bitowej głębi) → tarcza „zasłonięta” w 0,5% → mgiełka na całym kadrze; poprawione ściśle
   mniejszą głębią kwadratu (stan z Neptuna: 0,00018 / 0,00002, 0 pikseli różnych).
 
+- Liczby rundy 6 (×10, 1600 × 900 — `.tmp/smugi-r6d/`; ×1 — `.tmp/smugi-r6d-x1/`; 5120 × 1440 — `.tmp/smugi-r6d-5k/`):
+  czysty widok 0 pikseli różnych (Ziemia ×10, ×1, 5120; Neptun ×10 R 3,8 px — wył. / subtelne i wył. / mocne);
+  pipeline'y synchroniczne po przełączeniach 0; SERIA PŁYNNOŚCI (16 klatek kamery od „Słońce wyraźnie nad okrętem” do
+  „całe za kadłubem”, dodana jasność na piksel mocne − wył.): 12,73 12,35 11,91 11,40 10,83 10,19 9,47 8,70 7,90 6,85
+  4,61 0,87 0 0,01 0,01 0,01 — monotonicznie, największy skok 29% maksimum w klatkach, w których chowa się tarcza (krok
+  kamery ~9,5 px, tarcza 36 px); przed: 0 0 0,009 0,19 0,56 … 5,57 2,22 …, skok 60%. Obrót kamery: różnica sąsiednich
+  klatek mocne 3,56–3,61 wobec wył. 3,65–3,70; PARALAKSA (`paralaksa-0…7`) — cień kadłuba obraca się z sylwetką.
+  Koszt przy 5120 × 1440: maszyna mocno obciążona (kwartyle „wył.” do 16 ms) — mediany czasu klatki 1,057 → 0,985 ms,
+  `gpuComputeMs` 2,32 → 2,24 ms po odchudzeniu kernela stanu (przedtem 64 × 16 odczytów w jednym wątku: compute
+  +0,75 ms w jednym przebiegu); w szumie, do powtórzenia na spokojnej maszynie.
+- Testy: obszar (smugi 15/15, słońce, niebo, Core3D, przełączniki, AGENTS) zielone; pełny zestaw 5966 / 10 czerwonych —
+  te same 10 co na main (budynki miasta ×3, spis dem, hullCutPush, hullDamageMap, portBuildingSkinBake ×2,
+  reactorEditorCores, warpBezSkal, weaponFeelParity).
+
 ## Poprawki przeglądu rundy 5 (2026-12-15, przed scaleniem)
 
 - CZYSTY WIDOK PRZY MAŁEJ TARCZY: pas skali znacznika tarczy (ρ 0,85–1) czytał piksele brzegu (tarcza + niebo przez
