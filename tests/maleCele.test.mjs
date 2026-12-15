@@ -16,7 +16,8 @@ const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów (assets/statki-s
 function atrapa(M, x, y, z, vx, vy, vz, strona = 'piraci') {
   const m = { slot: -1, x, y, z, vx, vy, vz, zginal: 0, sprawca: -1 };
   m.slot = M.dodaj(RODZAJ_MALEGO.MYSLIWIEC, 7, strona, 12, 100, x, y, z, vx, vy, vz, 3, -1);
-  m.krok = () => { m.x += m.vx * DT; m.y += m.vy * DT; m.z += m.vz * DT; M.przesun(m.slot, m.x, m.y, m.z, m.vx, m.vy, m.vz); };
+  m.gen = M.gen[m.slot];
+  m.krok = () => { m.x += m.vx * DT; m.y += m.vy * DT; m.z += m.vz * DT; M.przesun(m.slot, m.gen, m.x, m.y, m.z, m.vx, m.vy, m.vz); };
   return m;
 }
 
@@ -48,10 +49,15 @@ test('małe cele: atrapa myśliwca — dodaj, ruch, trafienie odcinkiem w ruchu 
   assert.equal(M.zadaj(m.slot, 60, 5), true);
   assert.deepEqual(zgony, [[m.slot, 7, 5]]);
   assert.equal(M.zyje[m.slot], 0); assert.equal(M.ile, 0);
-  assert.equal(M.zadaj(m.slot, 60, 5), false); M.usun(m.slot); assert.equal(M.ile, 0);
+  assert.equal(M.zadaj(m.slot, 60, 5), false); M.usun(m.slot, m.gen); assert.equal(M.ile, 0);
   // slot wraca do puli; nowe wcielenie ma inny numer `gen`
   const g0 = M.gen[m.slot], m2 = atrapa(M, 0, 0, 0, 0, 0, 0);
   assert.equal(m2.slot, m.slot); assert.notEqual(M.gen[m2.slot], g0);
+  // SPÓŹNIONE wywołania właściciela martwego bytu (stare wcielenie) nie ruszają nowego bytu w tym slocie
+  M.przesun(m.slot, m.gen, 999, 999, 999, 0, 0, 0); assert.equal(M.x[m2.slot], 0, 'przesun ze starym gen — nic');
+  M.ustawHp(m.slot, m.gen, 1); assert.equal(M.hp[m2.slot], 100, 'ustawHp ze starym gen — nic');
+  M.usun(m.slot, m.gen); assert.equal(M.zyje[m2.slot], 1, 'usun ze starym gen — nic');
+  M.usun(m2.slot, m2.gen); assert.equal(M.zyje[m2.slot], 0);
 });
 
 test('małe cele: wrogość stron po indeksach, pula pełna, rakiety — punkty życia i kula z broni', () => {
@@ -122,7 +128,7 @@ test('małe cele: obsługa trafienia (każde, także śmiertelne — przed śmie
   assert.equal(M.zadaj(s, 12, 7), false);
   assert.deepEqual(traf, [[s, 42, 12, 7, 0]]);
   // właściciel ma własne punkty życia (trafiony inną bronią): ustawia je w slocie
-  M.ustawHp(s, 20, 150);
+  M.ustawHp(s, M.gen[s], 20, 150);
   assert.equal(M.hp[s], 20); assert.equal(M.hpMax[s], 150);
   assert.equal(M.zadaj(s, 12, 7), false); assert.equal(M.hp[s], 8);
   assert.equal(M.zadaj(s, 12, 7), true);
@@ -130,6 +136,6 @@ test('małe cele: obsługa trafienia (każde, także śmiertelne — przed śmie
   assert.deepEqual(zgony, [[s, 42, 7]]);
   // obsługa trafienia może sama usunąć cel — wtedy bez śmierci
   const s2 = M.dodaj(RODZAJ_MALEGO.MYSLIWIEC, 43, 'piraci', 12, 5, 0, 0, 0, 0, 0, 0, -1, -1);
-  M.obslugaTrafienia(RODZAJ_MALEGO.MYSLIWIEC, (q) => M.usun(q));
+  M.obslugaTrafienia(RODZAJ_MALEGO.MYSLIWIEC, (q) => M.usun(q, M.gen[q]));
   assert.equal(M.zadaj(s2, 12, 7), false); assert.equal(M.zyje[s2], 0); assert.equal(zgony.length, 1);
 });

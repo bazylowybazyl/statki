@@ -52,11 +52,11 @@ export const PRZELACZNIK_OBRONY_PUNKTOWEJ = Object.freeze({
   id: 'obronaPunktowa',
   nazwa: 'Obrona punktowa',
   krotko: 'PD',
-  opis: 'CIWS okrętów same zestrzeliwują rakiety i myśliwce wroga w zasięgu. „Wszyscy” (domyślnie) — Atlas i wrogowie; „tylko Atlas”, „tylko wrogowie” albo wyłączona — do porównania walki.',
+  opis: 'CIWS okrętów same zestrzeliwują rakiety i myśliwce wroga w zasięgu. „Wszyscy” (domyślnie) — Atlas i pozostałe okręty; „tylko Atlas”, „bez Atlasa” (wrogowie i neutralni) albo wyłączona — do porównania walki.',
   opcje: Object.freeze([
     Object.freeze({ wartosc: 'wszyscy', etykieta: 'wszyscy' }),
     Object.freeze({ wartosc: 'gracz', etykieta: 'tylko Atlas' }),
-    Object.freeze({ wartosc: 'wrogowie', etykieta: 'tylko wrogowie' }),
+    Object.freeze({ wartosc: 'wrogowie', etykieta: 'bez Atlasa' }),
     Object.freeze({ wartosc: 'wyl', etykieta: 'wyłączona' })
   ]),
   domyslna: 'wszyscy',

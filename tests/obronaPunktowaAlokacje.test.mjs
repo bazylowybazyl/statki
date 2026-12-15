@@ -23,13 +23,13 @@ test('wieże PD Atlasa przy salwie wroga w zasięgu — krok wież i test pocisk
   });
   W.ustawObrone('wyl');
   for (const b of ws) { W.celeWskazane(b.id, [g.id]); W.salwaRakiet(b.id); }
-  // rakiety w zasięgu PD Atlasa (≤ ~5 tys. j.), obrona dopiero teraz włączona
+  // rakiety w zasięgu PD Atlasa (CIWS ×2 — 3 tys. j.), obrona dopiero teraz włączona
   const gp = g.model.bodies[0].pos;
   for (let k = 0; k < 600; k++) {
     sc.krok();
     let dmin = Infinity;
     for (let s = 0; s < W.male.hi; s++) if (W.male.zyje[s]) dmin = Math.min(dmin, Math.hypot(W.male.x[s] - gp.x, W.male.y[s] - gp.y, W.male.z[s] - gp.z));
-    if (dmin < 4500) break;
+    if (dmin < 2500) break;
   }
   W.ustawObrone('wszyscy');
   assert.ok(W.male.ile >= 20, `rakiety w locie: ${W.male.ile}`);
@@ -45,8 +45,8 @@ test('wieże PD Atlasa przy salwie wroga w zasięgu — krok wież i test pocisk
   const f2 = () => { T.przel.fill(0); W._wieze(g); };
   let strzalyNaWyw = 0;
   const b2 = await untilSteady(() => {
-    const s0 = W.licz.pdStrzaly, b = allocatedBytes(f2, 600);
-    strzalyNaWyw = (W.licz.pdStrzaly - s0) / 600;
+    const s0 = T.pd.strzaly, b = allocatedBytes(f2, 600);   // strzały wieży (pula pełna — `licz.pdStrzaly` ich nie liczy)
+    strzalyNaWyw = (T.pd.strzaly - s0) / 600;
     return b;
   }, (x) => x < 600 * 64 * Math.max(1, strzalyNaWyw), { warm: () => { for (let i = 0; i < 2000; i++) f2(); } });
   W.n = n0;
@@ -55,7 +55,8 @@ test('wieże PD Atlasa przy salwie wroga w zasięgu — krok wież i test pocisk
   // pocisk PD w małe cele (pętla po rejestrze)
   const out = new Float64Array(2), bi = indeksBroni('ciws_mk1'), st = 1;
   const SG = new Float64Array(6);
-  const f3 = (i) => { SG[0] = gp.x; SG[1] = gp.y + i; SG[2] = gp.z + 100; SG[3] = gp.x + 50; SG[4] = gp.y + 4000; SG[5] = gp.z + 300; trafienieMalych(W.male, st, bi, SG, out); };
+  const f3 = (i) => { SG[0] = gp.x; SG[1] = gp.y + i; SG[2] = gp.z + 100; SG[3] = gp.x + 50; SG[4] = gp.y + 4000; SG[5] = gp.z + 300; trafienieMalych(W.male, st, bi, SG, out, -1); };
   const b3 = await untilSteady(() => allocatedBytes(f3, 2000), (x) => x < 4096, { warm: () => { for (let i = 0; i < 4000; i++) f3(i); } });
   assert.ok(b3 < 4096, `alokacje testu pocisku PD w małe cele: ${b3} B na 2000 (pudełko = 16 B na wywołanie)`);
 });
+
