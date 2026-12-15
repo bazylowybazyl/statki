@@ -3550,14 +3550,39 @@ try {
                 const pl = {};
                 for (const p of ['wylaczone', 'mocne']) {
                   await slonce({ smugi: p }); await kameraRufa(zU, bokU, 0, pion); await czekaj(i === 0 ? 500 : 300);
-                  const n = `${pref}-plynnosc-${String(i).padStart(2, '0')}-${p}`; await zrzut(n); pl[p] = lum(readPng(join(out, `${n}.png`)));
+                  const n = `${pref}-plynnosc-${String(i).padStart(2, '0')}-${p}`; await zrzut(n); pl[p] = readPng(join(out, `${n}.png`));
                 }
-                sumy.push(Math.max(0, pl.mocne - pl.wylaczone) / (W * H));
+                // od rundy 7: suma |mocne − wył.| luminancji na piksel (smugi i rozjaśniają — mgiełka — i ściemniają — cienie)
+                let sAbs = 0;
+                for (let k = 0; k < pl.mocne.data.length; k += 4) sAbs += Math.abs(0.2126 * (pl.mocne.data[k] - pl.wylaczone.data[k]) + 0.7152 * (pl.mocne.data[k + 1] - pl.wylaczone.data[k + 1]) + 0.0722 * (pl.mocne.data[k + 2] - pl.wylaczone.data[k + 2]));
+                sumy.push(sAbs / (W * H));
               }
               const mx = Math.max(...sumy, 1e-9);
               let skok = 0; for (let i = 1; i < sumy.length; i++) skok = Math.max(skok, Math.abs(sumy[i] - sumy[i - 1]) / mx);
               wyniki.plynnosc = { sumy: sumy.map((v) => +v.toFixed(3)), najwiekszySkok: +skok.toFixed(3) };
-              console.log(`smugi płynność (dodana jasność na piksel, mocne − wył.): ${wyniki.plynnosc.sumy.join(' ')}; największy skok ${(skok * 100).toFixed(1)}% maksimum`);
+              console.log(`smugi płynność (|mocne − wył.| luminancji na piksel): ${wyniki.plynnosc.sumy.join(' ')}; największy skok ${(skok * 100).toFixed(1)}% maksimum`);
+              await slonce({ smugi: 'mocne' });
+            }
+            // DRYF (`--smugiDryf 1`, przegląd rundy 6): MAŁY okręt (≈ ½ średnicy tarczy) od środka tarczy na zewnątrz przez
+            // jej brzeg, 16 klatek, ta sama miara co płynność
+            if (args.smugiDryf) {
+              const mly = await zoomDla(0, Rpx * 0.55);
+              const sumyD = [];
+              for (let i = 0; i < 16; i++) {
+                const pion = Rpx * 2.4 * i / 15;
+                const pl = {};
+                for (const p of ['wylaczone', 'mocne']) {
+                  await slonce({ smugi: p }); await kameraRufa(mly.zm, 0, 0, pion); await czekaj(i === 0 ? 500 : 300);
+                  const n = `${pref}-dryf-${String(i).padStart(2, '0')}-${p}`; await zrzut(n); pl[p] = readPng(join(out, `${n}.png`));
+                }
+                let sAbs = 0;
+                for (let k = 0; k < pl.mocne.data.length; k += 4) sAbs += Math.abs(0.2126 * (pl.mocne.data[k] - pl.wylaczone.data[k]) + 0.7152 * (pl.mocne.data[k + 1] - pl.wylaczone.data[k + 1]) + 0.0722 * (pl.mocne.data[k + 2] - pl.wylaczone.data[k + 2]));
+                sumyD.push(sAbs / (W * H));
+              }
+              const mxD = Math.max(...sumyD, 1e-9);
+              let skD = 0; for (let i = 1; i < sumyD.length; i++) skD = Math.max(skD, Math.abs(sumyD[i] - sumyD[i - 1]) / mxD);
+              wyniki.dryf = { sumy: sumyD.map((v) => +v.toFixed(3)), najwiekszySkok: +skD.toFixed(3) };
+              console.log(`smugi dryf małego okrętu przez brzeg tarczy (|mocne − wył.| na piksel): ${wyniki.dryf.sumy.join(' ')}; największy skok ${(skD * 100).toFixed(1)}% maksimum`);
               await slonce({ smugi: 'mocne' });
             }
             if (args.smugiParalaksa) {
@@ -3589,6 +3614,25 @@ try {
               });
             }
             await podglad('4-wschod-b');
+            // WSCHÓD — seria (`--smugiWschod 1`, przegląd rundy 6): tarcza coraz wyżej zza limbu; widoczna część z sondy
+            if (args.smugiWschod) {
+              const stanS = () => json(`(async () => { const C = ${HAK}.wnetrze.Core3D; const f = new Float32Array(await C.renderer.getArrayBufferAsync(C._blask.bufor)); return +f[0].toFixed(3); })()`);
+              const ws = [];
+              for (let k = 0; k < 10; k++) {
+                const f = 0.985 + k * 0.004;
+                for (const p of ['wylaczone', 'mocne']) {
+                  await slonce({ smugi: p });
+                  await json(`${HAK}.ustawGracza('earth', ${-d[0] * za} + ${bok[0]} * ${z.R} * ${f}, ${-d[1] * za} + ${bok[1]} * ${z.R} * ${f}, 7000, ${yaw})`);
+                  await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 88, zoom: 0.06, przes: [0, 0, 0] })`);
+                  await czekaj(450);
+                  await zrzut(`${pref}-wschod-${k}-${p}`);
+                }
+                ws.push({ k, f: +f.toFixed(3), widocznosc: await stanS() });
+              }
+              wyniki.wschod = ws;
+              console.log(`smugi wschód (k: widoczna część tarczy): ${ws.map((w) => `${w.k}:${w.widocznosc}`).join(' ')}`);
+              await slonce({ smugi: 'mocne' });
+            }
             await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
           }
           // 5) Słońce tuż za krawędzią kadru (z lewej): obrót o pół FOV w poziomie + promień kątowy tarczy · 1,2

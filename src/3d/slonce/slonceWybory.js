@@ -293,6 +293,8 @@ export function silaSmug(poziom, R, kraw = 1, out = { jasne: 0, ciemne: 0 }) {
   const T = SMUGI_TUNE;
   const k = nasyc(Number(kraw) || 0) * (1 - smooth(T.rozmiarOd, T.rozmiarDo, Math.max(0, Number(R) || 0)));
   out.jasne = P.jasne * k;
-  out.ciemne = P.ciemne * k;
+  // ciemne kliny gasną z wygaszeniem za kadrem mocniej niż mgiełka (× krawędź jeszcze raz): zasłona ucięta krawędzią kadru
+  // (poza kadrem — pusto) nie wygląda jak cień ramy przy obrocie kamery
+  out.ciemne = P.ciemne * k * nasyc(Number(kraw) || 0);
   return out;
 }

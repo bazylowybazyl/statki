@@ -63,7 +63,7 @@ test('kernele smug: maska biegunowa (scena w pełnej rozdzielczości, siatka NaN
   assert.equal(S.kernele.length, 3, 'maska + suma + stan');
   const [maska, suma, stan] = S.kernele.map(buildCompute);
   assert.match(maska, /fn hdrBezpieczny/);
-  assert.equal((maska.match(/textureSampleLevel\(/g) || []).length, 4, 'cztery odczyty alfy sceny na teksel maski (wzdłuż promienia)');
+  assert.equal((maska.match(/textureSampleLevel\(/g) || []).length, 6, 'sześć odczytów alfy sceny na teksel maski (wzdłuż promienia)');
   assert.match(maska, /exp\(/, 'oś promienia: log poza tarczą');
   for (const [n, w] of [['maska', maska], ['suma', suma], ['stan', stan]]) bezPow(w, n);
   assert.match(suma, /for \(/, 'przepuszczalność po promieniu w pętli');
@@ -74,7 +74,7 @@ test('kernele smug: maska biegunowa (scena w pełnej rozdzielczości, siatka NaN
   assert.equal(S.maska.image.width, SMUGI_MASKA.katy); assert.equal(S.suma.image.height, SMUGI_MASKA.promienie);
   assert.deepEqual(S.kernele.map((k) => k.count), [SMUGI_MASKA.katy * SMUGI_MASKA.promienie, SMUGI_MASKA.katy, 1]);
   assert.equal(S.przygotuj(5120, 1440), S.kernele, 'ta sama lista; tekstury maski mają STAŁY rozmiar (nie idą za buforem sceny)');
-  for (const u of [S.uKier, S.uPar, S.uSila, S.uKsztalt, S.uPosw]) assert.deepEqual(u.value.toArray(), [0, 0, 0, 0], 'pułapka 46');
+  for (const u of [S.uPar, S.uSila, S.uKsztalt]) assert.deepEqual(u.value.toArray(), [0, 0, 0, 0], 'pułapka 46');
 });
 
 test('ZNACZNIK TARCZY i ZNACZNIK PUSTKI w alfie: tarcza i niebo je piszą, maska i sonda czytają, „uber” przywraca alfę ≥ 1; lustra CPU', async () => {
@@ -195,7 +195,7 @@ test('lustro CPU: bez zasłon T = 1 DOKŁADNIE; zasłona zostawia cień DO KOŃC
   assert.ok(c > 0.2 && c < 0.95, `cienki maszt: ${c}`);
   // kadłub zasłania połowę tarczy wzdłuż kąta (ρ > 0,5) — źródło w połowie, a za brzegiem wszystko pod kadłubem w cieniu
   const pol = profilTCpu((r) => (r > 0.5 && r < 4 ? 0 : 1), lnK);
-  assert.ok(Math.abs(pol.D - 0.5) < 0.05); assert.ok(odczytTCpu(pol.T, 8, lnK) < 1e-6);
+  assert.ok(Math.abs(pol.D - 0.25) < 0.05, 'D ważone polem (przegląd rundy 6): zewnętrzna połowa promienia = 3/4 pola'); assert.ok(odczytTCpu(pol.T, 8, lnK) < 1e-6);
   // tarcza widoczna, zasłona dalej nie — pełne światło
   assert.equal(odczytTCpu(profilTCpu(() => 1, lnK).T, 30, lnK), 1);
 });
@@ -311,4 +311,36 @@ test('CZYSTY WIDOK PRZY MAŁEJ TARCZY (przegląd rundy 5): brzeg tarczy zmieszan
   }
   // w głębi dużej tarczy dalej skala tarczy (przegląd rundy 4): pół piksela kadłuba → 0,5
   assert.ok(Math.abs(W.pustkaZAlfy(0.5 + 0.5 * T, 0.5, 18) - 0.5) < 1e-3);
+});
+
+test('PRZEGLĄD RUNDY 6 (1): wschód zza limbu — promienie od WIDOCZNEGO skrawka, nad limbem obok skrawka T ≈ 1 (bez czarnych wcięć)', () => {
+  for (const h of [0.3, 0.5, 0.8]) {
+    // tarcza R = 1 wokół (0, 0), limb poziomy na wysokości h: widać tylko y > h; środek ciężkości i promień jak z sondy
+    let n = 0, sx = 0, sy = 0, wid = 0;
+    for (let i = 0; i < 4000; i++) { const r = Math.sqrt((i + 0.5) / 4000), a = i * 2.39996323; const x = r * Math.cos(a), y = r * Math.sin(a); n++; if (y > h) { wid++; sx += x; sy += y; } }
+    const vis = wid / n, o = [sx / wid, sy / wid], Rp = Math.max(Math.sqrt(vis), 0.25);
+    const R = 0.04, lnK = Math.log(1 + W.SMUGI_TUNE.mgielkaKoniec / (R * Rp));
+    for (const kat of [8, 15, 25, 40]) {
+      const a = kat * Math.PI / 180;
+      for (const strona of [1, -1]) {
+        const d = [strona * Math.cos(a), Math.sin(a)];
+        const pustka = (rho) => ((o[1] + d[1] * rho * Rp) > h ? 1 : 0);
+        const t = odczytTCpu(profilTCpu(pustka, lnK).T, 2 / (Rp), lnK);
+        assert.ok(t > 0.9, `limb ${h} R, ${kat}° ${strona > 0 ? 'w prawo' : 'w lewo'}: T ${t.toFixed(3)}`);
+      }
+    }
+  }
+});
+
+test('PRZEGLĄD RUNDY 6 (2): mały obiekt przechodzi brzeg tarczy od środka — przepuszczalność za nim zmienia się płynnie (bez skoku na brzegu)', () => {
+  const R = 0.025, lnK = Math.log(W.zasiegSmug(R).rhoKoniec);
+  const ciag = [];
+  for (let c = 0.2; c <= 1.8 + 1e-9; c += 0.04) {
+    const t = odczytTCpu(profilTCpu((r) => (Math.abs(r - c) < 0.15 ? 0 : 1), lnK).T, 10, lnK);
+    ciag.push(t);
+  }
+  let skok = 0; for (let k = 1; k < ciag.length; k++) skok = Math.max(skok, Math.abs(ciag[k] - ciag[k - 1]));
+  // krok obiektu 0,04 R (~0,7 px przy tarczy 18 px): dawniej 1 → 0 na ~1,5 px (≈ 0,5 na krok)
+  assert.ok(skok < 0.15, `największy skok ${skok.toFixed(3)}: ${ciag.map((x) => x.toFixed(2)).join(' ')}`);
+  assert.ok(ciag[0] > 0.8, 'obiekt przy środku tarczy — cień częściowy, nie pełny');
 });
