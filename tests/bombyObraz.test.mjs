@@ -60,3 +60,72 @@ test('bomby: tekstura szumu taka jak w demie (te same liczby przy tym samym ziar
   const a = danePolaSzumu(32, 7), b = demo(32, 7);
   assert.deepEqual(Array.from(a), Array.from(b));
 });
+
+// ── FALA KULISTA (warstwa DIST, prośba użytkownika 2026-12-15: „fajna fala uderzeniowa, tylko kulista”)
+
+test('fala kulista: WGSL buduje się; warstwa DIST, mieszanie (One, One), strona tylna, środek z modelViewMatrix', async () => {
+  const { utworzFaleKuliste } = await import('../src/3d/bomby/falaKulista3D.js');
+  const { FX_DISTORT_LAYER } = await import('../src/3d/fx/fxFrame.js');
+  const grupa = new THREE.Group();
+  const P = utworzFaleKuliste(grupa, 2);
+  const m = P.siatki[0];
+  assert.equal(m.layers.mask, 1 << FX_DISTORT_LAYER, 'tylko warstwa DIST');
+  const mat = m.material;
+  assert.equal(mat.side, THREE.BackSide);
+  assert.equal(mat.blending, THREE.CustomBlending);
+  assert.equal(mat.blendSrc, THREE.OneFactor); assert.equal(mat.blendDst, THREE.OneFactor);
+  assert.equal(mat.premultipliedAlpha, false, 'bez mnożenia przez alfę (warstwa DIST sumuje przesunięcia)');
+  assert.equal(mat.depthTest, false); assert.equal(mat.depthWrite, false);
+  assert.equal(P.siatki[1].material, mat, 'jeden materiał na pulę (jeden pipeline)');
+  const w = buildRender(m);
+  assert.ok(w.vertex.length > 100 && w.fragment.length > 100, 'WGSL');
+  assert.ok(!/cameraViewMatrix/.test(w.vertex), 'wierzchołki bez cameraViewMatrix (duże liczby świata)');
+  assert.ok(/vFalaKulistaSrodek/.test(w.fragment), 'środek kuli z wierzchołków (varying)');
+});
+
+test('fala kulista: profil powłoki — pierścień na brzegu, odwrotna fala w środku, zero w środku, bez NaN', async () => {
+  const { zgiecieFali, normaPowloki } = await import('../src/3d/bomby/falaKulista3D.js');
+  for (const [R, w] of [[1000, 100], [1600, 150], [300, 60], [50, 40]]) {
+    const n = normaPowloki(R, w);
+    assert.ok(n > 0 && Number.isFinite(n), `norma ${R}/${w}`);
+    let mx = 0, bMx = 0, mn = 0;
+    for (let i = 0; i <= 2000; i++) {
+      const b = (R + 4 * w) * i / 2000, v = zgiecieFali(b, R, w) * n;
+      assert.ok(Number.isFinite(v), `skończone: b=${b}`);
+      if (v > mx) { mx = v; bMx = b; }
+      if (v < mn) mn = v;
+    }
+    assert.ok(Math.abs(mx - 1) < 0.02, `szczyt = 1 po normie (${mx})`);
+    assert.ok(bMx > R - 0.5 * w && bMx < R + 1.2 * w, `szczyt przy brzegu kuli (${bMx} wobec R ${R})`);
+    if (R / w >= 3) assert.ok(mn < -0.1 && mn > -0.9, `odwrotna fala przed brzegiem (${mn})`);
+    assert.ok(Math.abs(zgiecieFali(0, R, w)) < 1e-12, 'w środku zero');
+    assert.ok(Math.abs(zgiecieFali(R + 6 * w, R, w) * n) < 0.05, 'daleko za brzegiem prawie zero');
+  }
+  // niezależne od skali (przesunięcie zależy od kształtu, nie od jednostek)
+  assert.ok(Math.abs(zgiecieFali(950, 1000, 100) - zgiecieFali(9500, 10000, 1000)) < 1e-6);
+  // skrajne liczby: bez NaN i nieskończoności
+  for (const [b, R, w] of [[1e5, 10, 1e-3], [0.5, 1e-3, 1e-3], [3000, 2000, 0.01], [1999.9, 2000, 0.01]]) {
+    assert.ok(Number.isFinite(zgiecieFali(b, R, w)), `${b}/${R}/${w}`);
+  }
+});
+
+test('fala kulista: pula — pozycje względem grupy, skala opisana na kuli, pełna pula i zerowa siła bez fali', async () => {
+  const { utworzFaleKuliste, FALA_KULISTA } = await import('../src/3d/bomby/falaKulista3D.js');
+  const grupa = new THREE.Group();
+  grupa.position.set(5.2e6, -3.1e6, 40);
+  const P = utworzFaleKuliste(grupa, 2);
+  P.poczatek();
+  assert.equal(P.ustaw(120, -40, 5, 1000, 100, 30, 0, 0.2, 0.7), true);
+  assert.equal(P.ustaw(0, 0, 0, 200, 0, -20, FALA_KULISTA.rodzaj.KULA), true);
+  assert.equal(P.ustaw(0, 0, 0, 200, 10, 5), false, 'pula pełna');
+  assert.equal(P.n, 2);
+  const [a, k] = P.siatki;
+  assert.deepEqual([a.position.x, a.position.y, a.position.z], [120, -40, 5]);
+  assert.ok(Math.abs(a.scale.x - (1000 + FALA_KULISTA.zapas * 100) / FALA_KULISTA.wpisanie) < 1e-9, 'kula rysowana z zapasem ogona profilu');
+  assert.ok(a.visible && k.visible);
+  assert.equal(k.userData.rodzaj, 1); assert.equal(k.userData.norma, FALA_KULISTA.normaKuli); assert.ok(k.userData.amp < 0, 'implozja do środka');
+  P.poczatek();
+  assert.equal(P.n, 0); assert.ok(!a.visible && !k.visible, 'początek klatki chowa fale');
+  assert.equal(P.ustaw(0, 0, 0, 500, 50, 0), false, 'zerowa siła — bez fali');
+  assert.equal(P.ustaw(0, 0, 0, 0, 50, 10), false, 'zerowy promień — bez fali');
+});

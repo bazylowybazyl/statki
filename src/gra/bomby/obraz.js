@@ -8,8 +8,11 @@
 //    pyłu z gruntu, pyłu fali i pogorzeliska (nie ma gruntu).
 //  - PLAZMA: implozja (rosnący punkt światła), błękitny błysk, kula plazmy rośnie, trzyma się z wyładowaniami (łuki
 //    w przestrzeń dookoła), zapada się z drugim błyskiem; zostaje para i żar wyciętego metalu.
-// Fala uderzeniowa w demie była SAMĄ REFRAKCJĄ (decyzja użytkownika o falach) — warstwa zniekształceń jest w kamerze
-// perspektywy wyłączona (reguła `gra-3d`), więc fali na obrazie dziś nie ma; skutek fali widać na okrętach (rdzeń).
+// FALA UDERZENIOWA — SAMA REFRAKCJA (decyzja użytkownika o falach), KULISTA (prośba użytkownika 2026-12-15): kula na
+// warstwie zniekształceń DIST (`src/3d/bomby/falaKulista3D.js`; w nowej grze warstwa siatek DIST działa w perspektywie).
+// Front fali na obrazie = front fali w rdzeniu (`promienFrontu`, czas od implozji) — fala dochodzi do okrętu w chwili, gdy
+// ten pęka; gaśnie za zasięgiem fali. Plazma: najpierw soczewka implozji (kula gaussowska, do środka). Przełącznik w grze
+// „Fala uderzeniowa bomb” (F2): kulista (front) / kulista + szybka fala atomowej jak w demie (`falaPow` dema) / wyłączona.
 // Czas: czas fizyki lustra (pauza — wybuch stoi), obraz w chwili `czasObrazu` (interpolacja między krokami). Duże liczby:
 // grupa bomb w grupie okrętów (początek fizyki), `position` = początek klatki przy celu kamery, bufory względem niego.
 // Losowość — ziarno (mulberry32), nie `Math.random`. Obraz nie zmienia wyniku gry.
@@ -19,13 +22,28 @@ import { Core3D } from '../../3d/core3d.js';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
 import { utworzEfektyBomb, los } from '../../3d/bomby/efektyBomb3D.js';
 import { utworzKuleBomb } from '../../3d/bomby/kuleBomb3D.js';
-import { BOMBY, RODZAJE_BOMB, ZD_BOMBA, LOT_BOMBY } from '../../okrety-szkielet/walka/bomby.js';
+import { utworzFaleKuliste, FALA_KULISTA } from '../../3d/bomby/falaKulista3D.js';
+import { BOMBY, RODZAJE_BOMB, ZD_BOMBA, LOT_BOMBY, promienFrontu } from '../../okrety-szkielet/walka/bomby.js';
 import { scenaNaFizyke, fizykaNaGre } from '../uklad.js';
 
 /** Dodatki obrazu (strojenie po kadrach; promienie [j.], czasy [s]) — liczby z dema (`OBRAZ_FALI`), bez gruntu. */
 export const OBRAZ_BOMB = {
-  atom: { kula: 290, rosnie: 0.12, ognia: 4.0, swiatlo: { moc: 90, zasieg: 4500 }, czapa: { od: 0.55, do: 2.6, naS: 70 } },
-  plazma: { implozja: 0.16, rosnie: 0.28, trzyma: 0.6, zapada: 0.24, swiatlo: { moc: 70, zasieg: 3500 }, luki: { co: 0.045, ile: [3, 7], od: 0.2, do: 2.6 } },
+  atom: {
+    kula: 290, rosnie: 0.12, ognia: 4.0, swiatlo: { moc: 90, zasieg: 4500 }, czapa: { od: 0.55, do: 2.6, naS: 70 },
+    // fala: front z rdzenia (grubość szer + szerNaR · r, siła [px przy 1440 px wysokości], gaśnie do gasnie × zasięg fali);
+    // szybka — dawna fala w powietrzu z dema (`falaPow`: r = v · t^wyk + kula), przy niej front słabszy (`front`, jak grunt dema)
+    fala: { szer: 55, szerNaR: 0.06, sila: 26, gasnie: 1.2, wykGasniecia: 0.7 },
+    szybka: { v: 2600, wyk: 0.75, szer: 55, sila: 26, czas: 1.4, front: 15 }
+  },
+  plazma: {
+    implozja: 0.16, rosnie: 0.28, trzyma: 0.6, zapada: 0.24, swiatlo: { moc: 70, zasieg: 3500 }, luki: { co: 0.045, ile: [3, 7], od: 0.2, do: 2.6 },
+    fala: { szer: 38, szerNaR: 0.06, sila: 22, gasnie: 1.2, wykGasniecia: 0.7 },
+    // soczewka implozji (dema: koło r = 420 · (1 − 0,35 u), siła 30 u², do środka) — gauss s = 0,47 r (szczyt na r / 3)
+    implozjaFali: { r: 420, s: 0.47, sila: 30 }
+  },
+  // fala na ekranie: szum siły na kuli, sufit amplitudy względem promienia kuli na ekranie (mała kula z daleka nie
+  // rozrywa obrazu), skala siły z wysokością bufora (liczby dema — 2560 × 1440)
+  falaObraz: { szum: 0.22, kRel: 0.1, wysBufora: 1440 },
   // bomba w locie: skala kadłubka, płomienia i smugi względem dema (okręty gry są dużo dalej od kamery niż miasto)
   lot: { skala: 2.4 },
   blysk: { bloom: 1.4 },      // podbicie bloomu przy pełnym błysku (Core3D: siła bazowa 0,85)
@@ -42,6 +60,8 @@ export class ObrazBomb {
     ctx.okr3d.grupa.add(this.grupa);
     this.efekty = utworzEfektyBomb({ grupa: this.grupa, ziarno: 20261215 });
     this.kule = utworzKuleBomb(this.grupa);
+    this.fale = utworzFaleKuliste(this.grupa);
+    this.trybFali = 'kula';             // przełącznik „Fala uderzeniowa bomb”: 'kula' | 'podwojna' | 'brak'
     this.losuj = los(20261215 ^ 0x5bd1);
     this.lot = new Map();               // id bomby → { nr, slad, a: Float64Array(6), b: Float64Array(6), nowa, widziana }
     this.wybuchy = [];                  // { nr, B, F, x, y, z, t0, kula, luki, lukiT, czapaAkum, paraAkum, ziarno }
@@ -54,18 +74,22 @@ export class ObrazBomb {
     // światła i błysk tej klatki — wpis w kroku `Core3D.fx` (bloom zerowany na początku klatki efektów)
     this.swiatla = [];                  // { x, y, z, r, g, b, moc, zasieg } (świat fizyki)
     this.blysk = 0;
-    this.stat = { wybuchy: 0, wLocie: 0, kleby: 0, poswiaty: 0 };
+    this.stat = { wybuchy: 0, wLocie: 0, kleby: 0, poswiaty: 0, fale: 0, faleMaxPx: 0 };
   }
 
   start() {
     const siatki = () => [...this.efekty.siatki, ...this.kule.siatki];
     Core3D.warmup.add({ name: 'bomby (kule, kłęby, smugi, poświaty, kadłubki)', objects: siatki, phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
+    // fala kulista: warstwa DIST (cel `distortionTarget` z warstwy siatki), kamera perspektywy; jeden materiał na pulę
+    Core3D.warmup.add({ name: 'bomby: fala kulista (DIST)', objects: () => [this.fale.siatki[0]], phase: 'loading', ortho: false });
     Core3D.addFxStep({
       name: 'bomby',
       spawn: () => {
         const fx = Core3D.fx;
         if (!fx) return;
         if (this.blysk > 0) fx.post.bloomBoost = Math.max(fx.post.bloomBoost || 0, this.blysk * OBRAZ_BOMB.blysk.bloom);
+        // warstwa DIST tylko w klatkach z falą (flagę kasuje start klatki efektów — zgłoszenie z kroku)
+        if (this.fale.n > 0) Core3D.setDistortLayerActive(true);
         const L = fx.lights;
         for (const s of this.swiatla) {
           fizykaNaGre(this.ctx.u, s.x, s.y, this._g);
@@ -82,6 +106,7 @@ export class ObrazBomb {
     for (const w of this.wybuchy) this.kule.oddaj(w.kula);
     this.wybuchy.length = 0;
     this.efekty.wyczysc();
+    this.fale.wyczysc();
     this.czas = NaN;
   }
 
@@ -122,6 +147,8 @@ export class ObrazBomb {
   przedRenderem(czasObrazu, alpha, cam) {
     const ctx = this.ctx, e = this.efekty;
     this.swiatla.length = 0; this.blysk = 0;
+    this.fale.poczatek();
+    this.stat.fale = 0;
     if (!this.lot.size && !this.wybuchy.length && !e.aktywne) { this.czas = czasObrazu; return; }
     const dt = Number.isFinite(this.czas) ? Math.max(0, Math.min(0.1, czasObrazu - this.czas)) : 0;
     this.czas = czasObrazu;
@@ -132,6 +159,7 @@ export class ObrazBomb {
     e.poczatekKlatki(this.pocz[0], this.pocz[1], this.pocz[2]);
     scenaNaFizyke(ctx.u, cam.position.x, cam.position.y, cam.position.z, this._oko);
     const K = this._kam; K.przod = cam.przod; K.prawo = cam.prawo; K.gora = cam.gora;
+    this._fovPersp = Number(cam.fov) || Core3D.cameraPersp?.fov || 50;
     // bomby w locie (obraz z kroku poprzedniego → bieżącego, chwila `alpha`)
     for (const b of this.lot.values()) this._lot(b, alpha);
     // wybuchy
@@ -145,7 +173,7 @@ export class ObrazBomb {
     if (!zar) e.zarKuli(this.pocz[0], this.pocz[1], this.pocz[2] - 1e6, 0, 0, 0, 500);
     e.klatka(dt, K, ctx.okr3d?.kierunekSlonca ? [ctx.okr3d.kierunekSlonca.x, ctx.okr3d.kierunekSlonca.y, ctx.okr3d.kierunekSlonca.z] : null);
     const st = e.stats();
-    this.stat.wLocie = this.lot.size; this.stat.kleby = st.kleby; this.stat.poswiaty = st.poswiaty;
+    this.stat.wLocie = this.lot.size; this.stat.kleby = st.kleby; this.stat.poswiaty = st.poswiaty; this.stat.fale = this.fale.n;
   }
 
   _lot(b, alpha) {
@@ -164,6 +192,42 @@ export class ObrazBomb {
       e.punktSladu(b.slad, x - kx * 9 * s, y - ky * 9 * s, z - kz * 9 * s, false, Math.max(12 * s, v * 0.032));
       e.glowaSladu(b.slad, x - kx * 9 * s, y - ky * 9 * s, z - kz * 9 * s);
     }
+  }
+
+  /**
+   * Fala kulista w tej klatce: środek wybuchu w, promień R, grubość szer [j.], siła [px przy wysokości bufora dema; ujemna —
+   * do środka], rodzaj (`FALA_KULISTA.rodzaj`; KULA: R = s Gaussa). Amplituda: siła × (wysokość bufora / 1440), najwyżej
+   * kRel × promień kuli na ekranie; gaśnie, gdy oko kamery wchodzi w kulę (warstwa liczy promień przez całą kulę).
+   */
+  _fala(w, R, szer, sila, rodzaj = FALA_KULISTA.rodzaj.POWLOKA) {
+    if (this.trybFali === 'brak' || !(R > 1) || !(Math.abs(sila) > 0.01)) return;
+    const O = OBRAZ_BOMB.falaObraz;
+    const dx = w.x - this._oko[0], dy = w.y - this._oko[1], dz = w.z - this._oko[2];
+    const D = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const Rz = rodzaj === FALA_KULISTA.rodzaj.KULA ? R * 1.6 : R + 0.5 * szer;
+    const uO = (D / Math.max(1, Rz) - 1.05) / 0.3;
+    if (!(uO > 0)) return;
+    const kOko = uO >= 1 ? 1 : uO * uO * (3 - 2 * uO);
+    const cel = Core3D.composerTarget;
+    const H = cel?.height || 1080;
+    const f = (0.5 * H) / Math.tan((this._fovPersp || 50) * Math.PI / 360);
+    const Rpx = (R * f) / Math.max(D, 1);
+    const A = Math.min(Math.abs(sila) * H / O.wysBufora, O.kRel * Rpx) * kOko;
+    if (!(A > 0.05)) return;
+    if (this.fale.ustaw(w.x - this.pocz[0], w.y - this.pocz[1], w.z - this.pocz[2], R, szer, Math.sign(sila) * A, rodzaj, O.szum, w.ziarno)) {
+      if (A > this.stat.faleMaxPx) this.stat.faleMaxPx = A;
+    }
+  }
+
+  /** Front fali z rdzenia: promień w chwili t (od implozji), grubość, siła gasnąca za zasięgiem fali. */
+  _front(w, t, sila) {
+    const B = w.B, P = w.F.fala;
+    const tf = t - B.implozja;
+    if (!(tf > 0)) return;
+    const r = promienFrontu(tf, B.front);
+    const u = r / (B.zasieg * P.gasnie);
+    if (!(u < 1)) return;
+    this._fala(w, r, P.szer + P.szerNaR * r, sila * Math.pow(1 - u, P.wykGasniecia));
   }
 
   _swiatlo(x, y, z, r, g, b, moc, zasieg) {
@@ -196,6 +260,12 @@ export class ObrazBomb {
     this._swiatlo(w.x, w.y, w.z, cr, cg, cb, moc * F.swiatlo.moc, F.swiatlo.zasieg);
     const kz = Math.min(3, moc * 2.67);
     this.efekty.zarKuli(w.x, w.y, w.z, cr * kz, cg * kz, cb * kz, R * 2.2 * 2.5);
+    // fala uderzeniowa: front z rdzenia (+ szybka fala dema w trybie „podwójna”)
+    if (this.trybFali === 'podwojna') {
+      const S2 = F.szybka;
+      if (t < S2.czas) this._fala(w, S2.v * Math.pow(t, S2.wyk) + R, S2.szer, S2.sila * (1 - t / S2.czas));
+      this._front(w, t, S2.front);
+    } else this._front(w, t, F.fala.sila);
     // „czapa”: kłęby z żarem rodzą się w kuli i odlatują promieniście (w próżni obłok rośnie dookoła punktu)
     const C = F.czapa;
     if (t > C.od && t < C.do) {
@@ -223,9 +293,11 @@ export class ObrazBomb {
     let R = 0, jasn = 0;
     if (t < t0) {
       // IMPLOZJA: rosnący punkt światła (soczewka do środka — warstwa zniekształceń wyłączona w perspektywie)
-      const u = t / t0;
+      const u = t / t0, I = F.implozjaFali;
       e.swiatlo(x, y, z, x, y, z, 4 + 26 * u * u, 0.6, 0.86, 1.0, 10 + 30 * u, 2);
       this._swiatlo(x, y, z, 0.55, 0.8, 1.0, F.swiatlo.moc * 0.15 * u, F.swiatlo.zasieg);
+      // soczewka implozji: przestrzeń wciągana do punktu (amplituda ujemna — do środka)
+      this._fala(w, I.s * I.r * (1 - 0.35 * u), 0, -I.sila * u * u, FALA_KULISTA.rodzaj.KULA);
       return true;
     }
     const tb = t - t0;
@@ -248,6 +320,8 @@ export class ObrazBomb {
     else e.zarKuli(x, y, z, 1.0 * 0.6, 0.45 * 0.6, 0.15 * 0.6, K * 3);
     if (t < t3) this._swiatlo(x, y, z, 0.55, 0.82, 1.0, F.swiatlo.moc * (0.35 + 0.65 * Math.exp(-tb / 0.18)) * Math.min(1, R / (K * 0.3) + 0.2), F.swiatlo.zasieg);
     else this._swiatlo(x, y, z, 1.0, 0.45, 0.15, F.swiatlo.moc * 0.08 * Math.exp(-(t - t3) / 4), F.swiatlo.zasieg * 0.4);
+    // fala uderzeniowa: front z rdzenia (czas od implozji)
+    this._front(w, t, F.fala.sila);
     // łuki wyładowań: od kuli w przestrzeń dookoła, migoczą
     if (t > F.luki.od && t < F.luki.do) this._luki(w, dt, R);
     // para i żar wyciętego metalu po zapadnięciu

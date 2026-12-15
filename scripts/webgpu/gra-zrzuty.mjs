@@ -12,7 +12,9 @@
 // wroga z AI bez LPM, Ctrl / C + LPM prawdziwymi zdarzeniami wskazuje i zdejmuje cele, salwa rakiet (3) w dwa cele, bez
 // wskazanych we wroga, bez wrogów — nic i napis; 1 / 2 — AUTO ↔ RĘKA; skróty przeglądarki w trybie — zrzuty 22*).
 // Bomby (5 / 6, reguła `walka-3d`, „Bomby”): bomby [--bomby atom|plazma] — kursor nad Bellatorem, prawdziwy klawisz,
-// zrzuty 60–61 (lot, błysk, kula, dym / łuki), stan okrętów; kod 1 — brak wybuchu, Bellator działa, Atlas ranny. Na życzenie.
+// zrzuty 60–61 (lot, błysk, kula, dym / łuki), 62 — fala kulista w pauzie: z falą / bez (przełącznik „Fala uderzeniowa bomb”),
+// atom też „kulista + szybka”, to samo z boku (wolna kamera); stan okrętów; kod 1 — brak wybuchu, Bellator działa, Atlas
+// ranny, fali nie widać (różnica kadrów z falą / bez ≤ 0,2% pikseli) albo fala mimo „wyłączona”. Na życzenie.
 // Sceny: start (kamera zablokowana przy Ziemi z ringiem), wolna (wolna kamera), taran (okręt wgryziony w kukłę), ostrzal
 // (kukła po ostrzale), wysokosc (gracz nad kukłą — zasłanianie; także z boku wolną kamerą), zoom (daleko / blisko),
 // kamera (JEDNA kamera perspektywy: stuknięcie Alt prawdziwym klawiszem — zablokowana → wolna bez skoku pikseli, obrót,
@@ -1392,6 +1394,21 @@ async function scenaAi(sc) {
  * prawdziwym klawiszem (kursor nad Bellatorem) albo hakiem, zrzuty: lot, błysk, kula, dym / łuki, para; stan kukieł (belki,
  * płyty, zniszczony), Atlas bez obrażeń, pipeline'y w klatce. Kod 1: bomba nie poszła, brak wybuchu, kukła cała, Atlas ranny.
  */
+/** Różnica dwóch zrzutów tego przebiegu (nazwy bez .png): odsetek pikseli z różnicą > 8 i > 32 na 255. */
+function roznicaZrzutow(na, nb) {
+  const a = readPng(join(out, `${na}.png`)), b = readPng(join(out, `${nb}.png`));
+  if (a.width !== b.width || a.height !== b.height) return { pct8: NaN, pct32: NaN };
+  const n = a.width * a.height;
+  let d8 = 0, d32 = 0;
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    const m = Math.max(Math.abs(a.data[o] - b.data[o]), Math.abs(a.data[o + 1] - b.data[o + 1]), Math.abs(a.data[o + 2] - b.data[o + 2]));
+    if (m > 8) d8++;
+    if (m > 32) d32++;
+  }
+  return { pct8: +(100 * d8 / n).toFixed(3), pct32: +(100 * d32 / n).toFixed(3) };
+}
+
 async function scenaBomb() {
   const B = `${HAK}.bomby`, wynik = { przebiegi: [] };
   for (const [rodzaj, nr, klaw, kadry] of [['atom', 0, 'Digit5', [0.05, 0.35, 1.2, 3.0, 8.0]], ['plazma', 1, 'Digit6', [0.08, 0.3, 0.7, 1.15, 3.0]]].filter((p) => !args.bomby || String(args.bomby).split(',').includes(p[0]))) {
@@ -1420,12 +1437,42 @@ async function scenaBomb() {
     r.cel = (await json(`${B}.stats()`)).ostatniCel;
     const t0 = Date.now(); let st = null;
     while (Date.now() - t0 < 12000) { await klatki(2); st = await json(`${B}.stats()`); if (st.obraz.wybuchy > w0) break; }
-    const tw = Date.now();
+    let tw = Date.now();
     if (!st || st.obraz.wybuchy <= w0) { console.log(`bomby ${rodzaj}: brak wybuchu`); kod = 1; }
-    for (const k of kadry) {
+    // FALA KULISTA (A/B w pauzie — ta sama zamrożona chwila wybuchu): z falą / bez (przełącznik „Fala uderzeniowa bomb”),
+    // atom także „kulista + szybka”; potem to samo z boku (wolna kamera 80° od pionu — kąty haka w stopniach) — kula, nie
+    // płaski pierścień
+    const kFali = rodzaj === 'atom' ? 0.9 : 0.45;
+    for (const k of [...kadry, kFali].sort((a, b) => a - b)) {
       while (Date.now() - tw < k * 1000) await klatki(1);
-      await zrzut(`61-bomba-${rodzaj}-${String(k).replace('.', '_')}s`);
-      r.kadry.push({ t: k, ...(await json(`${B}.stats()`)).obraz });
+      if (k !== kFali) {
+        await zrzut(`61-bomba-${rodzaj}-${String(k).replace('.', '_')}s`);
+        r.kadry.push({ t: k, ...(await json(`${B}.stats()`)).obraz });
+        continue;
+      }
+      const tp = Date.now(), pref = `62-fala-${rodzaj}`, ab = { t: k };
+      await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+      const ujecie = async (tryb, nazwa) => {
+        await json(`${HAK}.przelaczniki.ustaw('falaBomb', '${tryb}')`); await klatki(4); await czekaj(150); await klatki(2);
+        await zrzut(`${pref}-${nazwa}`);
+        return (await json(`${B}.stats()`)).obraz;
+      };
+      ab.kula = await ujecie('kula', 'kula');
+      ab.brak = await ujecie('brak', 'brak');
+      ab.roznica = roznicaZrzutow(`${pref}-kula`, `${pref}-brak`);
+      if (rodzaj === 'atom') { ab.podwojna = await ujecie('podwojna', 'podwojna'); ab.roznicaPodwojna = roznicaZrzutow(`${pref}-podwojna`, `${pref}-kula`); }
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: 60, kat: 80, przes: [${pz}], zoom: 0.16 })`); await klatki(6); await czekaj(300);
+      ab.bokKula = await ujecie('kula', 'bok-kula');
+      ab.bokBrak = await ujecie('brak', 'bok-brak');
+      ab.roznicaBok = roznicaZrzutow(`${pref}-bok-kula`, `${pref}-bok-brak`);
+      await json(`${HAK}.przelaczniki.ustaw('falaBomb', 'kula')`);
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 0.7, przes: [${pz}], zoom: 0.16 })`); await klatki(4);
+      await json(`${HAK}.ustaw({ pauza: false })`);
+      tw += Date.now() - tp;
+      r.abFali = ab;
+      console.log(`bomby ${rodzaj}: fala — fal ${ab.kula.fale}, ${ab.kula.faleMaxPx?.toFixed?.(1)} px; różnica z falą / bez ${JSON.stringify(ab.roznica)}, z boku ${JSON.stringify(ab.roznicaBok)}`);
+      if (!(ab.kula.fale > 0) || !(ab.roznica.pct8 > 0.2) || !(ab.roznicaBok.pct8 > 0.2)) { console.log(`bomby ${rodzaj}: fali nie widać`); kod = 1; }
+      if (ab.brak.fale !== 0) { console.log(`bomby ${rodzaj}: fala mimo „wyłączona”`); kod = 1; }
     }
     await czekaj(1500);
     const ok1 = await json(`${HAK}.walka.okrety()`);

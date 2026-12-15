@@ -229,18 +229,37 @@ paths:
   kadłubki, kula ognia, kula plazmy): przebieg wybuchów jak w demie, przełożony na próżnię — atom: błysk, kula ognia rośnie,
   wrze i stygnie w dym BEZ wznoszenia, „czapa” to kłęby z żarem odlatujące promieniście (obłok dookoła punktu), bez trzonu
   pyłu, pyłu fali i pogorzeliska; plazma: implozja (rosnący punkt), błękitny błysk, kula z łukami wyładowań w przestrzeń,
-  zapadnięcie z drugim błyskiem, para i żar wyciętego metalu. Fala w demie była samą refrakcją — warstwa zniekształceń jest
-  w perspektywie wyłączona, więc fali na obrazie nie ma (skutek widać na okrętach). Błysk = podbicie bloomu
+  zapadnięcie z drugim błyskiem, para i żar wyciętego metalu. Błysk = podbicie bloomu
   (`fx.post.bloomBoost`) + duża łuna (poświata-kula wygaszona do zera przy brzegu kwadu) w kroku `Core3D.fx` „bomby”; łuna
   na kadłubach — światła efektów (`fx.lights.point`; kadłuby czytają je tylko w cieniu planet — bramka świateł własnych).
   DUŻE LICZBY: grupa bomb w grupie okrętów, `position` = cel kamery (fizyka), bufory względem niego (`poczatekKlatki`),
   w grafie `modelViewMatrix`. Czas obrazu = czas fizyki lustra (pauza stoi), bomby w locie interpolowane między krokami.
   Rozgrzewka: wpis „bomby (…)” (`WARIANT_INSTANCJI`, kamera perspektywy). Reset (F9) czyści obraz.
+- FALA UDERZENIOWA — KULISTA (prośba użytkownika 2026-12-15: „w grze była fajna refrakcja / fala uderzeniowa — potrzebuję
+  też taką fajną falę uderzeniową, tylko kulistą, w grze”): SAMA REFRAKCJA, bez świecącego obrysu (`src/3d/bomby/
+  falaKulista3D.js`). Kula w świecie, nie pierścień w ekranie jak w demie: siatka kuli (strona tylna) na warstwie DIST
+  (`FX_DISTORT_LAYER` — w nowej grze warstwa siatek działa w perspektywie), w każdym pikselu odległość b środka kuli od
+  promienia z oka i przesunięcie = −dT/db, T — grubość powłoki [R ± w/2] przebita promieniem (wygładzone √, postać bez
+  znoszenia się liczb; lustro CPU `zgiecieFali`, norma `normaPowloki` — szczyt = amplituda): ostry pierścień tuż za
+  brzegiem kuli, słabsza odwrotna fala przed nim, lekkie ściśnięcie w kole; z każdej strony (wolna kamera) to ta sama kula.
+  Kierunek w ekranie — xy w przestrzeni widoku; szum siły na kuli (kierunek w świecie, ziarno wybuchu); aberracja barw
+  warstwy DIST (`postGry.js`, do 2,5 px). FRONT NA OBRAZIE = FRONT W RDZENIU (`promienFrontu`, czas od implozji) — fala
+  dochodzi do okrętu, kiedy ten pęka; grubość `szer` + `szerNaR` · r, siła [px przy 1440 px wysokości bufora] × (1 − r /
+  (1,2 · zasięg fali))^0,7, sufit `kRel` (0,1) × promień kuli na ekranie, gaśnie, gdy oko kamery wchodzi w kulę (warstwa
+  liczy promień przez całą kulę). Plazma: przed kulą soczewka implozji (rodzaj KULA — gauss, amplituda ujemna, do
+  środka). PRZEŁĄCZNIK W GRZE (F2) „Fala uderzeniowa bomb” (`falaBomb`, `naZywo`, `PRZELACZNIK_FALI_BOMB` w `modul.js`):
+  kulista (domyślnie) / kulista + szybka (atom: dawna fala w powietrzu z dema — `szybka`, r = 2600 · t^0,75 + kula,
+  front wtedy słabszy) / wyłączona. Pula 8 fal (`FALA_KULISTA.ile`), jeden materiał i pipeline (wartości w `userData`,
+  `onObjectUpdate`); DIST zgłaszany z kroku `Core3D.fx` „bomby” tylko w klatkach z falą; rozgrzewka — wpis „bomby: fala
+  kulista (DIST)” (cel `distortionTarget` z warstwy siatki). Bez testu głębi (cel DIST nie ma głębi): okręt przed kulą też
+  się łamie — przyjęte. Strojenie: `OBRAZ_BOMB.atom.fala` / `.szybka`, `.plazma.fala` / `.implozjaFali`, `.falaObraz`.
 - Hak `window.__gra.bomby`: `zrzuc(rodzaj, cel?)`, `celPod(x, y)`, `rzut(x, y, z)`, `stan()`, `komunikat()`, `stats()`.
 - Sprawdzenie: `node --test tests/bombyRdzen.test.mjs tests/bombyObraz.test.mjs`; strona — `node scripts/webgpu/gra-zrzuty.mjs
   --sceny bomby [--bomby atom|plazma] --out .tmp/gra-bomby` (kursor nad Bellatorem, prawdziwy klawisz 5 / 6, zrzuty 60–61:
-  lot, błysk, kula, dym / łuki; kod 1 — brak wybuchu, Bellator działa, Atlas ranny albo pipeline w klatce). Czasy kadrów
-  narzędzia są przybliżone (zrzut trwa ~0,2–0,4 s).
+  lot, błysk, kula, dym / łuki; 62 — fala w pauzie: ta sama chwila z falą / bez / „kulista + szybka”, to samo z boku —
+  wolna kamera 80° od pionu, kąty haka kamery w STOPNIACH; kod 1 — brak wybuchu, Bellator działa, Atlas ranny, fali nie
+  widać albo pipeline w klatce). Czasy kadrów narzędzia są przybliżone (zrzut trwa ~0,2–0,4 s); w pauzie zegar efektów
+  biegnie dalej (iskry, błyski), więc różnica kadrów z falą / bez zawiera też je — o fali rozstrzyga `stats().obraz.fale`.
 - NIE MA (do decyzji): bomby u NPC, obrona punktowa przeciw bombom, styk bomby z kadłubem lub polem po drodze (wybucha
   na końcu toru), bomby w kokpicie (sloty broni) i na radarze, wybuchy „jak w Nexusie” (decyzja użytkownika 12-14 —
   osobny efekt od zera, czeka na wzory obrazu od użytkownika).

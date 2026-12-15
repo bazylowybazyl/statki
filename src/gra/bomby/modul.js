@@ -4,6 +4,7 @@
 // na jego powierzchni — bomba jedzie za nim) albo płaszczyzna na wysokości gracza; rozkaz `bomba` do rdzenia
 // (`src/okrety-szkielet/walka/bomby.js` — lot, fala, tarcza, rdzeń reaktora), wynik i wybuchy wracają migawką.
 // Komunikat przy celowniku (pole `ctx.komunikatWalki` modułu walki) i linia HUD (gotowość obu bomb). Obraz — `obraz.js`.
+// Przełącznik w grze (F2) „Fala uderzeniowa bomb” — kula fali (refrakcja) w obrazie, na żywo.
 // ============================================================
 import { ObrazBomb } from './obraz.js';
 import { promienEkranu, rzutNaEkran } from '../kamera.js';
@@ -13,6 +14,21 @@ import { BOMBY, RODZAJE_BOMB, WYNIK_BOMBY } from '../../okrety-szkielet/walka/bo
 import { DT } from '../../okrety-szkielet/stale.js';
 
 const AKCJA_RODZAJ = Object.freeze({ 'bomba.atom': 'atom', 'bomba.plazma': 'plazma' });
+
+/** Przełącznik w grze: fala uderzeniowa bomb (sama refrakcja, kula w 3D — prośba użytkownika 2026-12-15). */
+export const PRZELACZNIK_FALI_BOMB = Object.freeze({
+  id: 'falaBomb',
+  nazwa: 'Fala uderzeniowa bomb',
+  krotko: 'fala bomb',
+  opis: 'Kula fali, która łamie obraz (sama refrakcja, bez świecącego obrysu). „Kulista” — kula idzie z frontem fali, który łamie okręty; „kulista + szybka” — przy bombie atomowej dochodzi szybsza fala z dema lotu nad miastem; „wyłączona” — bez fali na obrazie.',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: 'kula', etykieta: 'kulista' }),
+    Object.freeze({ wartosc: 'podwojna', etykieta: 'kulista + szybka' }),
+    Object.freeze({ wartosc: 'brak', etykieta: 'wyłączona' })
+  ]),
+  domyslna: 'kula',
+  tryb: 'naZywo'
+});
 const KOMUNIKAT_MS = 2200;
 
 const S = {
@@ -77,6 +93,8 @@ export const modulBomb = {
   async start(ctx) {
     S.obraz = new ObrazBomb(ctx);
     S.obraz.start();
+    const fala = (v) => { if (S.obraz) S.obraz.trybFali = v; };
+    fala(ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_FALI_BOMB, przyZmianie: fala }) : PRZELACZNIK_FALI_BOMB.domyslna);
     ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { S.obraz?.poResecie(); S.wynikNr = 0; } });
     S.gotowy = true;
   },
@@ -131,7 +149,7 @@ export const modulBomb = {
       /** Lustro: bomby w locie, przeładowanie, wynik ostatniego zrzutu. */
       stan: () => { const L = ctx.fiz.bomby?.lustro; return L ? { wLocie: L.n, aktywne: L.aktywne, gotowe: [...L.gotowe], wynik: [...L.wynik] } : null; },
       komunikat: () => (performance.now() < S.komunikat.do ? S.komunikat.txt : ''),
-      stats: () => ({ zrzuty: S.zrzuty, ostatniCel: S.ostatniCel, obraz: S.obraz ? { ...S.obraz.stat, wybuchyWToku: S.obraz.wybuchy.length } : null })
+      stats: () => ({ zrzuty: S.zrzuty, ostatniCel: S.ostatniCel, obraz: S.obraz ? { ...S.obraz.stat, wybuchyWToku: S.obraz.wybuchy.length, trybFali: S.obraz.trybFali } : null })
     };
   }
 };

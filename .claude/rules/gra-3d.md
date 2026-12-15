@@ -133,7 +133,8 @@ paths:
   cienki; `PRZELACZNIK_GRUBOSCI_PASA` w `src/game/beltVolume.js`, rejestracja w `start.js` → `startSwiata({ trybPasa })`;
   reguła `pas-asteroid`, „Nowa gra: pole 3D”); „Obraz skoku (warp)” bryła 3D / tafla / lejek (`obrazSkoku`, `naZywo` —
   moduł napędu, `src/gra/naped/obrazSkoku.js`; reguła `warp-efekty`, „Bryła kilwatera”) i „Ogon bryły skoku” wąski /
-  średni / szeroki (`brylaOgon`, `naZywo`, domyślnie średni — tamże, „OGON — SZEROKOŚĆ”). Parametry
+  średni / szeroki (`brylaOgon`, `naZywo`, domyślnie średni — tamże, „OGON — SZEROKOŚĆ”); „Fala uderzeniowa bomb” kulista /
+  kulista + szybka / wyłączona (`falaBomb`, `naZywo`, domyślnie kulista — moduł bomb, reguła `walka-3d`, „Bomby”). Parametry
   adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
   `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła
   `core3d`), `planety=stare`, `ksiezyce=orbita`, `k7=stara`, `bronieGlb`, `statkiGlebia`, `gpuSubmit=0`, `izo`, `dev`
@@ -250,9 +251,11 @@ paths:
   - maska słońca (smugi i cienie ciał w ekranie, `_renderSunShadowMask`) liczy tarcze ciał jak w płaszczyźnie gry
     (`pushShaftDiscWorld` z promieniem rysowanej kuli) — w perspektywie `free3d` maska jest wyłączona (jak dawniej w wolnej
     kamerze);
-  - refrakcja DIST, gorące powietrze, nakładka czujników, mgła wojny w poście i pass kilwatera liczą się z płaszczyzny gry
-    (w perspektywie `free3d` wyłączone, jak dotąd w wolnej kamerze — teraz w całej grze; pass kilwatera skoku gracza
-    działa w perspektywie od kroku 2 — reguła `naped-gry`);
+  - źródła analityczne zniekształceń (`Core3D.fxDistortion()`: fale, implozja, gorące powietrze), nakładka czujników, mgła
+    wojny w poście i pass kilwatera liczą się z płaszczyzny gry (w perspektywie `free3d` wyłączone, jak dotąd w wolnej
+    kamerze — teraz w całej grze; pass kilwatera skoku gracza działa w perspektywie od kroku 2 — reguła `naped-gry`).
+    WARSTWA SIATEK DIST (`FX_DISTORT_LAYER`) przy `jedenSwiat` działa w perspektywie — refrakcja w nowej grze idzie tędy
+    (opływ hipercruise'u, kula fali bomb `src/3d/bomby/falaKulista3D.js`: przesunięcie liczone w przestrzeni widoku);
   - pas asteroid: POLE 3D (2026-12-14) — skały w objętości wokół płaszczyzny gry (warstwa lotu: pasmo gry i gruz; środek
     i głębia — tło poza nią po obu stronach), wysokość z `src/game/beltVolume.js` (dana świata), grubość — przełącznik
     w grze „Pas asteroid” (`pasGrubosc`, `naZywo`); okno pola z `View3D` (moduł napędu, `obrazSkoku.js: _widok3D`)
