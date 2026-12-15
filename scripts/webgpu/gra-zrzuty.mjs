@@ -4,6 +4,7 @@
 //   node scripts/webgpu/gra-zrzuty.mjs [--out .tmp/gra] [--rozm 1600x900] [--sceny start,kamera,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,niebo,pomiar,demo] [--query a=b&c=d]
 //
 // Sceny krok 3 (walka): salwa (wieże Atlasa w Bellatora — kamera zablokowana, wolna, wieże z bliska), wyzej (cel 400 j.
+// wyżej), dziala3D (Tempest i Yamato, porównanie w pauzie, widok wzdłuż i w poprzek lotu, trafienie w cel 440 j.
 // wyżej), rozpad (frachtowiec od baterii głównej i rakiet), dodanie (5 okrętów w biegu: pipeline'y i najdłuższa klatka;
 // usunięcie), testowa (broń testowa z dema pod F7), cienie (cień kukły i płyty w locie — wartości okrętu w passie cienia),
 // walkaDaleko (przy Marsie, miliony j. od początku fizyki: kukła, salwa, rakiety, rozpad, drganie wież), zasiegi (zasięgi
@@ -2479,6 +2480,65 @@ try {
         await zrzut('04b-bellator-po-ostrzale-z-bliska');
         await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`);
         raport.sceny.ostrzal = { strzaly, kukly: (await json(`${HAK}.stats()`)).fizyka.kukly };
+      } else if (sc === 'dziala3D') {
+        // Salwy w podniesiony cel. Ten sam pocisk w pauzie przed i po przełączeniu efektów w F2.
+        const W = HAK + '.walka', P = HAK + '.przelaczniki';
+        const kadr = async (nazwa, przes, zoom, az, kat) => {
+          await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az}, kat: ${kat}, zoom: ${zoom}, przes: [${przes}] })`);
+          await klatki(4); await zrzut(nazwa);
+        };
+        const zatrzymaj = async (warunek) => json(`(async () => {
+          const gra = ${HAK}, fx = window.WeaponFx, start = performance.now();
+          gra.ustaw({ pauza: false });
+          while (!(${warunek})) {
+            if (performance.now() - start > 12000) throw Error('Brak zdarzenia dział');
+            await new Promise(requestAnimationFrame);
+          }
+          gra.ustaw({ pauza: true });
+          await gra.runFrames(4);
+        })()`);
+        raport.sceny[sc] = {};
+        await json("document.body.classList.add('bez-hud')");
+        for (const grupa of [1, 2]) {
+          const nazwa = grupa === 1 ? 'tempest' : 'yamato';
+          await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.reset()`); await klatki(10);
+          const gr = (await json(`${W}.okrety()`)).find((o) => o.gracz).pozycja;
+          const id = await json(`${W}.dodajOkret('bellator', { x: ${gr[0] - 6200}, y: ${gr[1] + 950}, z: ${gr[2] + 440}, kurs: 1.57 })`);
+          await klatki(6);
+          await json(`${W}.ustaw({ grupa: ${grupa} })`);
+          await json(`${W}.celuj({ okret: ${id}, lokalny: [0, 0, 0] })`);
+          await czekaj(2600);
+          const traf = await json('window.WeaponFx.stats.impacts');
+          await json(`${W}.ogien(true)`);
+          await zatrzymaj(`fx._active.some(s => s.family === '${nazwa}' && s.bullet.age >= 0.045)`);
+          await json(`${W}.ogien(false)`);
+          const lot = await json(`(() => {
+            const d = window.WeaponFx.dziala3D;
+            const o = ${HAK}.stats().poczatek;
+            return d.ile && [d.dane[0] + d.ox - o.X - ${gr[0]}, d.dane[1] + d.oy - o.Y - ${gr[1]}, d.dane[2] - ${gr[2]}];
+          })()`);
+          if (!lot) throw Error('Brak pocisku w pauzie: ' + nazwa);
+          await kadr(nazwa + '-salwa', [-3100, 475, 220], 0.18, 0, 40);
+          await kadr(nazwa + '-lot', lot, 1.75, 12, 66);
+          await json(`${P}.ustaw('efektyDzial','dawne')`);
+          await kadr(nazwa + '-dawne', lot, 1.75, 12, 66);
+          await json(`${P}.ustaw('efektyDzial','3d')`);
+          await kadr(nazwa + '-wzdluz', lot, 1.75, -92, 86);
+          await zatrzymaj(`fx.stats.impacts > ${traf}`);
+          await kadr(nazwa + '-trafienie', [-6200, 950, 440], 1.35, 44, 58);
+          const t = await json('window.SimClock.sim');
+          await zatrzymaj(`window.SimClock.sim >= ${t + (grupa === 1 ? 0.075 : 0.14)}`);
+          await kadr(nazwa + '-wyrzut', [-6200, 950, 440], 1.35, 44, 58);
+          await kadr(nazwa + '-burta', [-6200, 950, 440], 1.15, 5, 76);
+          const stan = await json(`${W}.stats()`);
+          raport.sceny[sc][nazwa] = { lot, stan };
+          if (!stan.fx.trafieniaOkretow[id]) throw Error('Brak trafienia w cel: ' + nazwa);
+        }
+        await json("document.body.classList.remove('bez-hud')");
+        await json(`${W}.celuj(null)`); await json(`${W}.ustaw({ grupa: null })`);
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.2, przes: [0, 0, 0] })`);
+        await json(`${HAK}.reset()`);
       } else if (sc === 'salwa') {
         // krok 3: salwa wież Atlasa w Bellatora (działa + bateria główna) — 40° z bliska i wolna kamera
         // cel na lewym trawersie, 120 j. niżej (wieże pokładu strzelają przez burtę; cel przed dziobem na wysokości pokładu

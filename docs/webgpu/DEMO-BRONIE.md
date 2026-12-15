@@ -19,6 +19,10 @@ Statystyki strzału (prędkość, kadencja, rozrzut, zasięg, salwy flak, promie
 `MASTER_WEAPONS`, odrzut i wstrząs z `FX_PROFILE` (`src/vfx/turret2D.js`), gniazda z `ATLAS_EDITOR_DEFAULTS`,
 wieżyczki z atlasów gry (`assets/weapons/*-atlas-*.png`), skala wieżyczki = `SCALE_BY_SIZE × CATEGORY_TRIM`.
 
+**Tempest i Yamato w 3D.** Domyślnie oba działa pokazują błysk, lot i uderzenie z gry (`src/3d/weapons/dziala3D.js`).
+Wyłącz „efekty dział 3D”, żeby zobaczyć poprzedni wygląd salwy. W obu wariantach Yamato odgina płyty celu.
+Demo zachowuje kamerę z góry i prędkości z kart broni. W grze przełącznik jest pod F2, w wierszu „Efekty dział”.
+
 **Stan z gry (2026-11-10).** Demo dogonione do efektów broni w grze (`src/3d/weapons/`): katalog jak `WEAPON_FX`
 (34 bronie — doszły Yamato L, Oszczep, Kolec, Lanca, Lanca L, działko kanonierki i Promień Śmierci „Gungnir”), odrzut
 i wstrząs z danych broni (`recoil`, `shake`), smugi gazu tylko Hexlance'a i Mjolnira (`TRAIL_FAMILIES`) z ciągłością
