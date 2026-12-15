@@ -30,6 +30,7 @@ import { RODZAJ } from './bronie.js';
 import { hpBelki } from '../plyty/bronBelki.js';
 import { PRZYCZYNA } from '../plyty/mocowania.js';
 import { POZA_FLOAT } from '../plyty/plyty.js';
+import { POWROT } from '../plyty/powrotFali.js';
 
 /** Rodzaje bomb (numer w migawce = indeks). */
 export const RODZAJE_BOMB = Object.freeze(['atom', 'plazma']);
@@ -257,6 +258,8 @@ export class Bomby {
   _wybuch(b) {
     b.faza = 1; b.tw = 0;
     b.x = b.p[0]; b.y = b.p[1]; b.z = b.p[2];
+    const p = POWROT[RODZAJE_BOMB[b.nr]];
+    this.sc.powrotyFal?.dodaj(p, this.sc.czas + b.B.implozja, b.x, b.y, b.z, p.kula ?? b.B.kula);
     b.kont = new Map();
     this.licz.wybuchy++;
     if (this.nZd < BOMBY_LIMIT.maksZdarzen) {

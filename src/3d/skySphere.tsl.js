@@ -138,8 +138,13 @@ export function createSkySphereFlatMaterial(U, { cacheWrite = false } = {}) {
 
 // ── kamery 3D: sfera wokół oka ─────────────────────────────────────────────────────────────────────────────
 
-/** Materiał sfery nieba kamer 3D (BackSide, siatka w oku kamery — sky3D.js). */
-export function createSkySphereMeshMaterial(U) {
+/**
+ * Materiał sfery nieba kamer 3D (BackSide, siatka w oku kamery — sky3D.js). `alfa` — co niebo pisze w kanał alfa celu
+ * sceny: 1 (domyślnie, WGSL jak dawniej) albo ZNACZNIK PUSTKI nowej gry (`Core3D.jedenSwiat` — smugi Słońca czytają
+ * z alfy, gdzie nic nie zasłania źródła; `slonceWybory.js`). Materiał nieprzezroczysty z własnym `fragmentNode`
+ * — three nie wymusza tu alfy 1.
+ */
+export function createSkySphereMeshMaterial(U, { alfa = 1 } = {}) {
   const m = baseMaterial(SKY_SPHERE_MATERIAL_NAMES.mesh);
   m.side = THREE.BackSide;
   m.fragmentNode = Fn(() => {
@@ -153,7 +158,7 @@ export function createSkySphereMeshMaterial(U) {
     const grids = SKY_SPHERE_STARS.grids.map((_, i) => ({ i, near: i < SKY_SPHERE_STARS.fine ? 2 : 3 }));
     const stars = skyStarFieldDir(d, radPx, smooth, uint(1), { grids });
     const color = acesGryInv(smooth.add(stars.mul(U.starGain)).mul(U.brightness));
-    return vec4(color, 1.0);
+    return vec4(color, alfa === 1 ? 1.0 : float(alfa));
   })();
   return m;
 }

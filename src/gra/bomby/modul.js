@@ -4,7 +4,7 @@
 // na jego powierzchni — bomba jedzie za nim) albo płaszczyzna na wysokości gracza; rozkaz `bomba` do rdzenia
 // (`src/okrety-szkielet/walka/bomby.js` — lot, fala, tarcza, rdzeń reaktora), wynik i wybuchy wracają migawką.
 // Komunikat przy celowniku (pole `ctx.komunikatWalki` modułu walki) i linia HUD (gotowość obu bomb). Obraz — `obraz.js`.
-// Przełącznik w grze (F2) „Fala uderzeniowa bomb” — kula fali (refrakcja) w obrazie, na żywo.
+// F2: fala kulista i wspólny dla bomb i rdzenia wariant rozbłysku, oba na żywo.
 // ============================================================
 import { ObrazBomb } from './obraz.js';
 import { promienEkranu, rzutNaEkran } from '../kamera.js';
@@ -20,13 +20,39 @@ export const PRZELACZNIK_FALI_BOMB = Object.freeze({
   id: 'falaBomb',
   nazwa: 'Fala uderzeniowa bomb',
   krotko: 'fala bomb',
-  opis: 'Kula fali, która łamie obraz (sama refrakcja, bez świecącego obrysu). „Kulista” — kula idzie z frontem fali, który łamie okręty; „kulista + szybka” — przy bombie atomowej dochodzi szybsza fala z dema lotu nad miastem; „wyłączona” — bez fali na obrazie.',
+  opis: 'Kulista fala załamuje obraz w chwili pękania okrętów. Przy atomie można dodać szybszą falę. Wyłączenie usuwa też refrakcję powrotną i fale reaktora.',
   opcje: Object.freeze([
     Object.freeze({ wartosc: 'kula', etykieta: 'kulista' }),
     Object.freeze({ wartosc: 'podwojna', etykieta: 'kulista + szybka' }),
     Object.freeze({ wartosc: 'brak', etykieta: 'wyłączona' })
   ]),
   domyslna: 'kula',
+  tryb: 'naZywo'
+});
+export const PRZELACZNIK_DETONACJI = Object.freeze({
+  id: 'rozblyskDetonacji',
+  nazwa: 'Wybuchy bomb i reaktorów',
+  krotko: 'wybuchy',
+  opis: 'Wariant z powrotem pokazuje falę wracającą do środka i porywany przez nią pył. Ruch oderwanych płyt jest niezależny od ustawień grafiki.',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: 'klasyczny', etykieta: 'klasyczne' }),
+    Object.freeze({ wartosc: 'blysk', etykieta: 'błysk' }),
+    Object.freeze({ wartosc: 'powrot', etykieta: 'błysk + powrót' })
+  ]),
+  domyslna: 'powrot',
+  tryb: 'naZywo'
+});
+const PRZELACZNIK_KAMERY = Object.freeze({
+  id: 'blyskKamery',
+  nazwa: 'Prześwietlenie kamery',
+  krotko: 'prześwietlenie',
+  opis: 'Krótki skok ekspozycji i powidok widocznego wybuchu bomby lub reaktora. Wariant klasyczny pomija ten efekt.',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: 'brak', etykieta: 'wyłączone' }),
+    Object.freeze({ wartosc: 'slabe', etykieta: 'łagodne' }),
+    Object.freeze({ wartosc: 'pelne', etykieta: 'pełne' })
+  ]),
+  domyslna: 'pelne',
   tryb: 'naZywo'
 });
 const KOMUNIKAT_MS = 2200;
@@ -95,6 +121,11 @@ export const modulBomb = {
     S.obraz.start();
     const fala = (v) => { if (S.obraz) S.obraz.trybFali = v; };
     fala(ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_FALI_BOMB, przyZmianie: fala }) : PRZELACZNIK_FALI_BOMB.domyslna);
+    const styl = (v) => { S.obraz.trybDetonacji = v; };
+    styl(ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_DETONACJI, przyZmianie: styl }) : PRZELACZNIK_DETONACJI.domyslna);
+    const kamera = (v) => { S.obraz.mocKamery = v === 'brak' ? 0 : v === 'slabe' ? 0.35 : 1; };
+    kamera(ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_KAMERY, przyZmianie: kamera }) : PRZELACZNIK_KAMERY.domyslna);
+    ctx.impulsReaktora = (p, t, rozmiar, id) => S.obraz.impulsReaktora(p, t, rozmiar, id);
     ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { S.obraz?.poResecie(); S.wynikNr = 0; } });
     S.gotowy = true;
   },
@@ -149,7 +180,7 @@ export const modulBomb = {
       /** Lustro: bomby w locie, przeładowanie, wynik ostatniego zrzutu. */
       stan: () => { const L = ctx.fiz.bomby?.lustro; return L ? { wLocie: L.n, aktywne: L.aktywne, gotowe: [...L.gotowe], wynik: [...L.wynik] } : null; },
       komunikat: () => (performance.now() < S.komunikat.do ? S.komunikat.txt : ''),
-      stats: () => ({ zrzuty: S.zrzuty, ostatniCel: S.ostatniCel, obraz: S.obraz ? { ...S.obraz.stat, wybuchyWToku: S.obraz.wybuchy.length, trybFali: S.obraz.trybFali } : null })
+      stats: () => ({ zrzuty: S.zrzuty, ostatniCel: S.ostatniCel, obraz: S.obraz ? { ...S.obraz.stat, wybuchyWToku: S.obraz.wybuchy.length, trybFali: S.obraz.trybFali, trybDetonacji: S.obraz.trybDetonacji } : null })
     };
   }
 };

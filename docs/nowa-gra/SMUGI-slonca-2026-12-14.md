@@ -1,12 +1,127 @@
 # Smugi Słońca („god rays”) — nowa gra (2026-12-14)
 
 Słowa użytkownika: „system cieniowania i shaftów — patrzę na słońce, przed kamerą jest statek — chcę mieć piękne shafty”,
-„efekciarsko i AAA”. Stan i zasady: reguła `planety`, § „Nowa gra: Słońce i blask”, akapit SMUGI. Kod:
+„efekciarsko i AAA”. Stan i zasady: reguła `slonce-gry`, akapity ZNACZNIKI W ALFIE i SMUGI. Kod:
 `src/3d/slonce/smugiSlonca.js` (kernele, odczyt w „uber”), `src/3d/slonce/blaskSlonca.js` (wpięcie w blask),
 `src/3d/slonce/slonceWybory.js` (`POZIOMY_SMUG`, `SMUGI_TUNE`, `silaSmug`, `ksztaltSmug`), `src/3d/core3d.js`
 (`_updateSunGlare`, `_renderPost`, rozgrzewka), przełącznik `src/gra/slonce/przelaczniki.js` (`slonceSmugi`).
 
-## Runda 3 (ten sam dzień) — stan obecny
+## Poprawki przeglądu rundy 5 (2026-12-15, przed scaleniem)
+
+- CZYSTY WIDOK PRZY MAŁEJ TARCZY: pas skali znacznika tarczy (ρ 0,85–1) czytał piksele brzegu (tarcza + niebo przez
+  MSAA i filtr) jako częściową zasłonę — przy tarczy ≤ ~3 px zasłonięta część źródła ~0,02–0,05, na „mocne” wachlarz wokół
+  niezasłoniętego Słońca. Teraz skala nieba w pasie 1,5 px przy brzegu (przejście 1 px, w pikselach z promienia rzutu).
+  Kadr `3-czysty-neptun` (×10): przy 1600 × 900 (R 3,8 px) wył. / subtelne i wył. / mocne — 0 pikseli różnych; przy
+  800 × 450 (R 1,9 px) — 0 wokół Słońca (różnice tylko w kokpicie i panelu celów w DOM, które w małym oknie wchodzą
+  w pas metryki). Lustro CPU: N = 1 dokładnie dla tarczy 1,7 / 3 / 6 / 18 px z brzegiem zmieszanym z niebem.
+- Fazy struktury kątowej z CPU modulo okres (`fazyStruktury`) — bez przeskoku wzoru raz na godzinę; szum okresowy bez
+  `mod` GPU (c − F · floor((c + 0,5) / F)); gałąź promieni wyłaniania bramkowana stanem (> 0,005) i odległością (koniec
+  poświaty + zanik); komentarz bramki wagi f16 w lustrze; pomocnik skrótu WGSL nieba pokazuje stderr przy porażce.
+- Kontrola: `3-czysty` (Ziemia) 0 pikseli, pipeline'y synchroniczne 0, para `15-tuz-za-krawedzia` przed / po — wachlarz
+  ten sam w charakterze (wzór smug inny, bo fazy idą teraz z zegara bez zawijania).
+
+## Runda 5 (2026-12-15) — promienie wyłaniania na „mocne”
+
+Ocena sesji prowadzącej po rundzie 4: technika przyjęta, obraz za skromny („mocne” ma być efektowne; `2-cala` bez śladu
+Słońca, `13-ironskull` — jeden równy snop jak z reflektora). Decyzja (sesja prowadząca, w ramach słów użytkownika
+„efekciarsko i AAA”): „subtelne” zostaje uczciwe, „mocne” dostaje PROMIENIE WYŁANIANIA — artystyczne, zakotwiczone w masce.
+
+- PROMIENIE WYŁANIANIA: kernel sumy szuka na każdym kącie pierwszej pustki r₀ i zapisuje do bufora kątów siłę kierunku
+  e^(−max(r₀ − 1, 0) · R / 0,02) (wygładzoną w czasie); „uber” rysuje promień od r₀ z profilem e^(−s / 0,22) do zera na
+  0,35–0,7 pół wysokości, ze STRUKTURĄ KĄTOWĄ (szum okresowy 37 / 97 / 233 komórek na obwód, stały względem środka
+  tarczy, wolny dryf), × obecność z zasłoniętej części źródła (0 bez zasłon, najmocniej przy częściowej), × pustka²
+  piksela, sufit 1 HDR. Snop szczeliny na „mocne” też ze strukturą i krótszy (e^(−s / 0,2)) — Iron Skull: wiązka smug
+  zamiast reflektora. Pierwsze strojenie (siła 1,6, start 0,05) przepalało kadr i dawało wachlarz spod kadłuba przy
+  tarczy głęboko za nim — zostało 0,5 / 0,02.
+- UWAGI PRZEGLĄDU RUNDY 4 (zrobione): (1) pustka w rzucie tarczy (ρ ≤ 0,85, przejście do 1) w skali znacznika tarczy —
+  kadłub na części próbek MSAA i dym przed tarczą to ułamek (testy: pół piksela → 0,5, 1 z 4 próbek → 0,75, dym α 0,5
+  → ~0,5); (2) kwadrat „tło za Słońcem” w passach planet, poświat i ring-planet (jedna siatka na warstwach 3 / 5 / 6),
+  pierwszy wśród przezroczystych; nieprzezroczyste ciało za Słońcem z każdego z tych passów — pusto. Kompromis
+  (kadr `18-saturn`, podgląd pustki): kwadraty passów 5 / 6 kasują alfę przezroczystych z passa planet, więc pierścień
+  Saturna i atmosfery zwykłych planet w zasięgu poświaty NIE zasłaniają (dalej — tak; przejście przy wadze poświaty ~0);
+  przezroczyste z passów 5 / 6 zasłaniają. Pełne rozwiązanie wymaga głębi przezroczystych albo szablonu — nie w tej
+  rundzie; wybrane, bo kula za Słońcem psuła czysty widok ×1 w zwykłym kadrze z Ziemi (kontrola ×1: kula za Słońcem —
+  w rundzie 4 na passie ring-planet przepadała, po przeniesieniu tylko do passa planet wróciła, teraz 0 pikseli);
+  (3) znacznik pustki −128 (było −64) — ~100 jednostek alfy dodawanej addytywnie na niebie nie udaje zasłony, komentarz
+  poprawiony (warstwy, nie HDR); wybuch bomby w poświacie: kula ognia i gęsty dym czytają się jako zasłona (pustka ~0,
+  kadr `17-bomba`) — świadomie, obłok przed Słońcem zasłania poświatę; czynników alfy wspólnego `blendAddytywnePremul`
+  nie ruszałem (używa go dużo efektów i dem); (4) 128 tekseli promienia (32 + 96 log) — odstęp próbek w dalszej poświacie
+  ~5 px przy 1440 (było ~8); (5) test „bez flagi” porównuje skrót WGSL nieba ze wzorcem z main 68c6abe8 (świeży proces,
+  `tests/helpers/nieboWgsl.mjs`).
+- PROMIENIE NIE NA ZASŁONACH: pierwszy przebieg pokazał wachlarz na ciemnej stronie Ziemi przy wschodzie — waga własnej
+  pustki gasła z poświatą; promienie wyłaniania biorą SUROWĄ pustkę piksela (planeta, kadłub daleko od tarczy — bez
+  promieni).
+
+- Liczby rundy 5: czysty widok `3-czysty` wył. / mocne — 0 pikseli różnych przy ×10 (1600 × 900 i 5120 × 1440) i ×1
+  (metryka bez paneli DOM: górne 7% i dolne 22% kadru); pipeline'y synchroniczne po przełączeniach 0, błędy konsoli 0.
+  Seria wyłaniania ×10 (zasłonięcie całego źródła 0,62 → 0,08): różnica sąsiednich klatek mocne 1,99–4,06 (jeden skok
+  przy pojawieniu się wachlarza) wobec wył. 1,73–2,53; obrót kamery 0,03° / klatkę: mocne 3,69–3,73 wobec wył.
+  3,66–3,71 — wzór promieni nie pełza. Koszt przy 5120 × 1440 (Słońce w kadrze, wył. / mocne na zmianę, 10 rund × 5
+  próbek, maszyna współdzielona): czas klatki +0,076 ms (1,082 [1,034–1,114] → 1,158 [1,121–1,197]) i +0,125 ms w drugim
+  przebiegu (bardziej obciążonym), `gpuComputeMs` +0,059 / +0,032; poza kadrem bez różnicy — w celu 0,3 ms.
+- Testy: obszar (smugi 15/15, słońce, niebo, Core3D, przełączniki, AGENTS) zielone; pełny zestaw 5910 / 10 czerwonych —
+  te same 10 co na main (budynki miasta ×3, spis dem, hullCutPush, hullDamageMap, portBuildingSkinBake ×2,
+  reactorEditorCores, warpBezSkal, weaponFeelParity).
+- Zrzuty: `.tmp/smugi-r5e/` (×10, 1600 × 900, pełna scena z seriami i podglądami), `.tmp/smugi-r5e-x1/` (×1),
+  `.tmp/smugi-r5f-5k/` (×10, 5120 × 1440), `.tmp/smugi-r5c/` (bomba w poświacie z podglądem pustki).
+
+## Runda 4 (2026-12-15) — smugi z całej poświaty
+
+Zlecenie sesji prowadzącej (użytkownik: „Tak, rób”): źródłem smug ma być nie tylko tarcza, ale cała poświata; okręt
+w poświacie rzuca klin na zewnątrz, tarcza cała za kadłubem — promienie wokół sylwetki, czysty widok bez zmian.
+
+- ZNACZNIK PUSTEGO NIEBA: w passie tła przy `jedenSwiat` piksele tła pokrywa sfera nieba kamer 3D (`Sky3D`,
+  `createSkySphereMeshMaterial` — mgławica i gwiazdy są w jej materiale; czworokąt kamery z góry, kwady jasnych gwiazd
+  i GameStars w nowej grze się nie rysują). Pisze w alfę `ZNACZNIK_PUSTKI` −64 (opcja `alfa` materiału, tylko przy
+  fladze — bez niej WGSL bez zmian, test). Pustka = clamp((1 − a) / (65 · 0,8)): niebo i tarcza 1, nieprzezroczyste 0,
+  emiter do ~13 HDR na niebie 1, dym α — ~1 − α (zapas 0,8 zawyża o ≤ 0,25). Tarcza dalej czyta `widocznoscZAlfy`
+  (niebo daje ~0,06, pod progiem `naDysku` 0,2).
+- AUDYT ALFY (uzupełnienie rundy 3): czynników mieszania czytających alfę celu (`DstAlphaFactor`,
+  `OneMinusDstAlphaFactor`) w `src/3d` nie ma — wszystkie `blendDstAlpha` to One / OneMinusSrcAlpha (alfa celu po
+  zwykłym mieszaniu = α + a · (1 − α), po addytywnym — a + dodatek); `DstColorFactor` tylko w tarczach (kolor, nie
+  alfa). Czytają alfę sceny: bloom (rozmycia piszą 1), „uber” (`sampleScene` dokłada do alfy max(rgb) bloomu —
+  dlatego pustka piksela w „uber” idzie z osobnego odczytu SUROWEJ alfy; mgła wojny miesza alfę do 1 — w nowej grze
+  wyłączona; DIST i rozszczepienie przenoszą alfę), kanwa (`alpha: true`, premultiplied na czarnej stronie). Wyjście:
+  „uber” daje max(a, 1) — przed znacznikami alfa za niebem była zawsze ≥ 1 (niebo pisało 1, mieszanie jej nie
+  obniża), więc obraz na kanwie bez zmian także po mieszaniu znacznika z dymem czy mgłą. Przezroczyste na tle nieba
+  (dym, gaz, tarcze okrętów 3D, pył, atmosfera) dają pustkę ułamkową — zasłaniają źródło częściowo. Czyste 0 (sfera
+  nieba schowana — w nowej grze nie występuje) czyta się jako zasłona wszędzie.
+- MASKA Z POŚWIATĄ: oś promienia maski 32 teksele liniowo w tarczy + 64 logarytmicznie do końca poświaty (`rhoKoniec`
+  = 1 + 5 · 0,12 / R — przy ×10 z Ziemi R ≈ 0,04 pół wysokości: ~16 promieni tarczy, ~0,6 pół wysokości kadru od brzegu);
+  waga źródła g(ρ): tarcza 1, poświata e^(−odl. / 0,12) z oknem, całka poświaty = całość tarczy. N = Σ g · E / Σ g od
+  środka do piksela (cztery kanały z własnymi mianownikami — bez zasłon N = 1 bit w bit). Dawny odcinek [ρ − 0,2; ρ]
+  w tarczy i pierścień [0,6; 1] poza nią zastąpiła suma narastająca + WŁASNA pustka piksela (sylwetka w tarczy
+  i w poświacie przy niej). Snopy biorą siłę z widocznej części całego źródła (stan smug: zasłonięta część całości
+  i osobno tarczy — tarcza steruje zasłoną `naTarczy`).
+- Co widać (zrzuty `.tmp/smugi-r4/`, 1600 × 900, ×10): pokład na wysokości środka tarczy (`12-poklad-blisko`) — dolna
+  połowa poświaty ciemnieje, pod kadłubem dwa słabe snopy z uskoków dolnej krawędzi (podgląd: N ~0,5 pod pokładem,
+  szczeliny = realne uskoki sylwetki); tarcza cała za kadłubem (`2-cala`) — nad kadłubem cienkie snopy z wcięć
+  nadbudówki, pod kadłubem miękka poświata zaglądająca spod dna (podgląd: N 0 na wysokości kadłuba, rośnie na zewnątrz);
+  Iron Skull (`13-ironskull`) — długi snop z „paszczy” dziobu (podgląd pustki: prawdziwe wcięcie sylwetki); ring
+  i limb Ziemi (`6-ring`, `4-wschod-b`) — szeroki klin po stronie planety, okręt przy ringu tnie wąski pas; dysze
+  i pociski (`11-dysze-pociski`) — podgląd pustki pokazuje tylko kadłub, plazma dysz zasłoną nie jest; daleki mały okręt
+  w poświacie (`9b`) — bez pasów. Każdy snop i klin z podglądu ma pokrycie w masce pustki (sprawdzone na kadrach
+  1, 2, 6, 11, 12, 13).
+- TŁO ZA SŁOŃCEM: kontrola ×1 pokazała ciało (szara kula przy brzegu dużej tarczy) rzucające klin, choć leżało ZA
+  Słońcem — alfa nie zna głębi. Kwadrat w płaszczyźnie środka Słońca (`materialTlaZaSloncem`, `slonceNowe.js`: test
+  głębi bez zapisu, kolor (Zero, One), alfa (One, Zero) := znacznik pustki, pół boku = tarcza + 1,1 × zasięg poświaty)
+  ustawia „pusto” za Słońcem; to, co przed nim, odrzuca test głębi. Po tym czysty widok ×1: 0 pikseli różnych (przed:
+  9113).
+- Liczby (zrzuty 1600 × 900; koszt 5120 × 1440): czysty widok (`3-czysty`, okręt daleko pod Słońcem, środkowy pas kadru
+  bez kokpitu w DOM) — ×10 0 pikseli różnych wył. / mocne, ×1 0 (różnice całego kadru to tylko etykieta przycisku
+  przełączników i wartość TARCZA w kokpicie). Pipeline'y synchroniczne po przełączeniach: 0 (×1, ×10, 5120); błędy
+  konsoli 0. Seria przesuwu ×10 (zasłonięcie CAŁEGO źródła z poświatą): 0,60 → 0,58 → 0,49 → 0,38 → 0,39 → 0,23 → 0,13 →
+  0,08, różnica sąsiednich klatek mocne 1,86–2,49 wobec wył. 1,73–2,51 (bez skoków); obrót kamery: mocne 3,68–3,72
+  wobec wył. 3,66–3,71 — bez migotania. Koszt (Słońce w kadrze, wył. / mocne na zmianę, 10 rund × 5 próbek, maszyna
+  ZAJĘTA — drugi Chrome innej sesji, compute całości 1,5–2,9 ms wobec 0,24 w rundzie 3): `gpuComputeMs` +0,045 i +0,026 ms
+  (dwa przebiegi), czas klatki −0,18 / +0,10 ms (kwartyle zachodzą) — w szumie, poniżej celu 0,3 ms; poza kadrem bez
+  różnicy. Testy obszaru: smugi 12/12, słońce, niebo, Core3D, rozgrzewka, szew, GLSL — zielone. Pełny zestaw: 5906 / 11
+  czerwonych — 10 znanych z main (budynki miasta ×3, spis dem, hullCutPush, hullDamageMap, portBuildingSkinBake ×2,
+  reactorEditorCores, warpBezSkal, weaponFeelParity) + `capitalAiFlight` (przechodzi sam i na main — wrażliwy na obciążenie).
+- KAMERA ZABLOKOWANA: poza 40° od pionu patrzy 25–75° pod horyzont, a Słońce leży w płaszczyźnie gry w nieskończoności
+  (0° pod horyzontem) — w tej pozie Słońca w kadrze nie ma nigdy (kadr `14-zablokowana`: rzut tarczy poza kadrem, smugi
+  wygaszone `silaSmug` · krawędź, obraz bez artefaktów). Smugi są widokiem kamery wolnej (Alt).
+
 
 Uwagi sesji prowadzącej: (1) nalot na kadłubie przy dużej tarczy — maska zgadywała z koloru, a pokład w stylizowanym świetle
 gry ma jasność dużej tarczy (~1,1 HDR); (2) jeden szeroki snop o twardych brzegach „z latarni”. Plus niezależny przegląd kodu.

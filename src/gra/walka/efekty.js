@@ -29,6 +29,7 @@ import { ID_BRONI, ZD_STRZAL, ZD_TRAF } from '../../okrety-szkielet/walka/walka.
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
+import { ObrazRakiet } from './smugiRakiet.js';
 
 export class ObrazWalki {
   constructor(ctx) {
@@ -52,11 +53,17 @@ export class ObrazWalki {
     this._hit = { nx: 0, ny: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
     this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false };
     this.trafWg = new Map();        // id trafionego okrętu (−1 — przestrzeń) → liczba trafień (narzędzia)
+    this.trafWlasne = 0;            // trafienia własnego kadłuba (strzelec = trafiony; filtr toru — ma być 0)
+    this.wlasneSzcz = [];           // pierwsze trafienia własne: broń, rodzaj pocisku, czas fizyki, punkt (narzędzia)
+    // rakiety: kadłubek, płomień i smuga dymu jak w demie lotu nad miastem (`smugiRakiet.js`) — nie pociski `WeaponFx`
+    this.rakiety = new ObrazRakiet(ctx);
+    this.rakietyStare = false;      // narzędzia (A/B kosztu): rakiety jak dawniej — smuga pocisku `WeaponFx`
   }
 
   async start() {
     await this.wieze.przygotuj();
     this.wieze.zglosRozgrzewke();
+    this.rakiety.start();
     try { WeaponFx.ensure(); this.stat.fx = !!WeaponFx.available; } catch (e) { this.ctx.zglos?.(`WeaponFx: ${e?.stack || e}`); }
     // pule efektów broni w kamerze gry (perspektywa — `ortho: false`; krok `weapons` rozgrzewa passem ortho)
     const siatki = () => {
@@ -79,7 +86,7 @@ export class ObrazWalki {
     return { shots: f.shots, muzzles: f.muzzles, cheapMuzzles: f.cheapMuzzles, impacts: f.impacts, cheapImpacts: f.cheapImpacts, bullets: f.bullets, bulletsDrawn: f.bulletsDrawn,
       kadr: v ? [v.x0, v.y0, v.x1, v.y1].map((x) => Math.round(x)) : null, poczatek: o ? [Math.round(o.x), Math.round(o.y)] : null,
       kadrSwiatel: Core3D.fx?.lightView ? ['x0', 'y0', 'x1', 'y1'].map((k) => Math.round(Core3D.fx.lightView[k])) : null, swiatla: Core3D.fx?.stats?.lights ?? null,
-      trafieniaOkretow: Object.fromEntries(this.trafWg) };
+      trafieniaOkretow: Object.fromEntries(this.trafWg), trafieniaWlasne: this.trafWlasne, trafieniaWlasneSzcz: this.wlasneSzcz.slice() };
   }
 
   /** Po każdym kroku fizyki: zdarzenia kroku (strzały → błysk, trafienia → wybuch i iskry). */
@@ -129,17 +136,23 @@ export class ObrazWalki {
       }
       this.stat.trafienia++;
       this.trafWg.set(T[o + 10], (this.trafWg.get(T[o + 10]) || 0) + 1);
+      if (T[o + 10] >= 0 && T[o + 10] === T[o + 13]) {   // okręt trafił sam siebie (narzędzia: ma być 0)
+        this.trafWlasne++;
+        if (this.wlasneSzcz.length < 16) this.wlasneSzcz.push({ bron: id, rodzaj: T[o + 12], okret: T[o + 10], czas: +this.ctx.fiz.czas.toFixed(2), punkt: [T[o], T[o + 1], T[o + 2]].map((v) => Math.round(v)) });
+      }
     }
   }
 
-  /** Przed renderem: wieże (rama obrazu tej klatki), pociski do WeaponFx na chwilę obrazu. */
-  przedRenderem(czasObrazu, alpha) {
+  /** Przed renderem: wieże (rama obrazu tej klatki), rakiety (smugi, płomienie), pociski do WeaponFx na chwilę obrazu. */
+  przedRenderem(czasObrazu, alpha, cam = null) {
     const ctx = this.ctx, fiz = ctx.fiz;
     this.wieze.klatka(fiz, this._obrazOkretu, czasObrazu, alpha);
-    if (!WeaponFx.available) return;
     const W = fiz.walka, n = W.n, dtO = czasObrazu - fiz.czas, L = this.lista, g = this._g2;
+    if (cam && W && !this.rakietyStare) { try { this.rakiety.przedRenderem(czasObrazu, dtO, cam); } catch (e) { ctx.zglos?.(`rakiety: ${e?.stack || e}`); } }
+    if (!WeaponFx.available) return;
     L.length = 0;
     for (let i = 0; i < n; i++) {
+      if (W.rodzaj[i] === RODZAJ.RAKIETA && !this.rakietyStare) continue;     // rakiety rysuje `ObrazRakiet`
       const s = W.serial[i];
       let b = this.pociski.get(s);
       if (!b) {

@@ -26,7 +26,7 @@ import {
   positionLocal, positionViewDirection, select, sin, smoothstep, sqrt, uint, uniform, uvec3, varying, vec2, vec3, vec4
 } from 'three/tsl';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
-import { ZNACZNIK_TARCZY } from './slonceWybory.js';
+import { ZNACZNIK_PUSTKI, ZNACZNIK_TARCZY } from './slonceWybory.js';
 
 /** Uniformy obu materiałów (`.value`; ustawia `SlonceNowe` co klatkę). Wektory od zer (pułapka 46). */
 export const SLONCE_U = {
@@ -349,5 +349,32 @@ export function materialKoronySlonca() {
   m.forceSinglePass = true;
   blendAddytywnePremul(m);
   m.fragmentNode = grafySlonca().korona;
+  return m;
+}
+
+/**
+ * Materiał TŁA ZA SŁOŃCEM (smugi z całej poświaty): kwadrat w płaszczyźnie środka Słońca, test głębi bez zapisu, kolor
+ * celu bez zmian (Zero, One), alfa := ZNACZNIK_PUSTKI (One, Zero). Wszystko ZA płaszczyzną środka (planeta, ring, skały
+ * po drugiej stronie Słońca) dostaje w alfie „pusto” — poświata leży przed nim, więc nie rzuca klinów; to, co przed
+ * Słońcem, test głębi odrzuca (zasłania), a tarcza (przód kuli bliżej) zostaje z ZNACZNIKIEM TARCZY.
+ */
+export function materialTlaZaSloncem() {
+  const m = new THREE.NodeMaterial();
+  m.name = 'SlonceNoweTloZa';
+  m.lights = false;
+  m.fog = false;
+  m.transparent = true;
+  m.depthWrite = false;
+  m.depthTest = true;
+  m.side = THREE.DoubleSide;
+  m.forceSinglePass = true;
+  m.blending = THREE.CustomBlending;
+  m.blendEquation = THREE.AddEquation;
+  m.blendSrc = THREE.ZeroFactor;
+  m.blendDst = THREE.OneFactor;
+  m.blendEquationAlpha = THREE.AddEquation;
+  m.blendSrcAlpha = THREE.OneFactor;
+  m.blendDstAlpha = THREE.ZeroFactor;
+  m.fragmentNode = vec4(0.0, 0.0, 0.0, ZNACZNIK_PUSTKI);
   return m;
 }

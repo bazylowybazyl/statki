@@ -10,7 +10,8 @@
 // broni pod 3D: cel 5600 j. przy ×1 i ×2 — przed / po, cel w ruchu, wolna kamera daleko — efekty w kadrze; kod 1, gdy ×1
 // trafia, ×2 nie trafia albo daleka kamera gubi trafienia i pociski), kierowanie (kierowanie ogniem: automat dział bije
 // wroga z AI bez LPM, Ctrl / C + LPM prawdziwymi zdarzeniami wskazuje i zdejmuje cele, salwa rakiet (3) w dwa cele, bez
-// wskazanych we wroga, bez wrogów — nic i napis; 1 / 2 — AUTO ↔ RĘKA; skróty przeglądarki w trybie — zrzuty 22*).
+// wskazanych we wroga, bez wrogów — nic i napis; 1 / 2 — AUTO ↔ RĘKA; skróty przeglądarki w trybie — zrzuty 22*), rakiety
+// (obraz rakiet z dema lotu nad miastem: salwa we wskazanego Bellatora, zrzuty 23*, koszt GPU nowy / dawny obraz).
 // Bomby (5 / 6, reguła `walka-3d`, „Bomby”): bomby [--bomby atom|plazma] — kursor nad Bellatorem, prawdziwy klawisz,
 // zrzuty 60–61 (lot, błysk, kula, dym / łuki), 62 — fala kulista w pauzie: z falą / bez (przełącznik „Fala uderzeniowa bomb”),
 // atom też „kulista + szybka”, to samo z boku (wolna kamera); stan okrętów; kod 1 — brak wybuchu, Bellator działa, Atlas
@@ -100,7 +101,7 @@ import { maskiCial, punktyGwiazd, przesuniecieNieba, obrotKamery } from './niebo
 const args = parseArgs();
 const out = join(repo, args.out || '.tmp/gra');
 const [W, H] = String(args.rozm || '1600x900').split('x').map(Number);
-const sceny = String(args.sceny || 'start,kamera,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,salwa,zasiegi,kierowanie,wyzej,rozpad,dodanie,testowa,cienie,walkaDaleko,pomiar,demo').split(',');
+const sceny = String(args.sceny || 'start,kamera,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,salwa,zasiegi,kierowanie,rakiety,wyzej,rozpad,dodanie,testowa,cienie,walkaDaleko,pomiar,demo').split(',');
 mkdirSync(out, { recursive: true });
 // katalog z JEDNEGO przebiegu: stare zrzuty i raport tego katalogu precz (podkatalogi — np. inne rozdzielczości — zostają)
 for (const n of readdirSync(out)) if (/\.png$|^raport\.json$/.test(n)) rmSync(join(out, n), { force: true });
@@ -1647,21 +1648,28 @@ async function scenaBomb() {
     r.cel = (await json(`${B}.stats()`)).ostatniCel;
     const t0 = Date.now(); let st = null;
     while (Date.now() - t0 < 12000) { await klatki(2); st = await json(`${B}.stats()`); if (st.obraz.wybuchy > w0) break; }
-    let tw = Date.now();
+    // Chwile kadrów liczone CZASEM FIZYKI od wykrycia wybuchu (wybuch był ≤ 2 klatki wcześniej), każdy kadr w PAUZIE:
+    // zrzut trwa ~0,2–1 s, a bez pauzy zjadał czas gry — kadry po nim wypadały później, niż podano (fala plazmy żyje
+    // do ~1,3 s, przy obciążonym komputerze A/B fali trafiał już po niej: „fal 0”).
+    const czasGry = () => json(`${HAK}.stats().fizyka.czas`);
+    const tg0 = await czasGry();
     if (!st || st.obraz.wybuchy <= w0) { console.log(`bomby ${rodzaj}: brak wybuchu`); kod = 1; }
     // FALA KULISTA (A/B w pauzie — ta sama zamrożona chwila wybuchu): z falą / bez (przełącznik „Fala uderzeniowa bomb”),
     // atom także „kulista + szybka”; potem to samo z boku (wolna kamera 80° od pionu — kąty haka w stopniach) — kula, nie
     // płaski pierścień
     const kFali = rodzaj === 'atom' ? 0.9 : 0.45;
     for (const k of [...kadry, kFali].sort((a, b) => a - b)) {
-      while (Date.now() - tw < k * 1000) await klatki(1);
+      while ((await czasGry()) - tg0 < k) await klatki(1);
+      await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+      const wiek = +((await czasGry()) - tg0).toFixed(3);
       if (k !== kFali) {
+        const tz = Date.now();
         await zrzut(`61-bomba-${rodzaj}-${String(k).replace('.', '_')}s`);
-        r.kadry.push({ t: k, ...(await json(`${B}.stats()`)).obraz });
+        r.kadry.push({ t: k, wiek, zrzutS: (Date.now() - tz) / 1000, ...(await json(`${B}.stats()`)).obraz });
+        await json(`${HAK}.ustaw({ pauza: false })`);
         continue;
       }
-      const tp = Date.now(), pref = `62-fala-${rodzaj}`, ab = { t: k };
-      await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+      const pref = `62-fala-${rodzaj}`, ab = { t: k, wiek };
       const ujecie = async (tryb, nazwa) => {
         await json(`${HAK}.przelaczniki.ustaw('falaBomb', '${tryb}')`); await klatki(4); await czekaj(150); await klatki(2);
         await zrzut(`${pref}-${nazwa}`);
@@ -1678,12 +1686,12 @@ async function scenaBomb() {
       await json(`${HAK}.przelaczniki.ustaw('falaBomb', 'kula')`);
       await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 0.7, przes: [${pz}], zoom: 0.16 })`); await klatki(4);
       await json(`${HAK}.ustaw({ pauza: false })`);
-      tw += Date.now() - tp;
       r.abFali = ab;
-      console.log(`bomby ${rodzaj}: fala — fal ${ab.kula.fale}, ${ab.kula.faleMaxPx?.toFixed?.(1)} px; różnica z falą / bez ${JSON.stringify(ab.roznica)}, z boku ${JSON.stringify(ab.roznicaBok)}`);
+      console.log(`bomby ${rodzaj}: fala (${wiek} s po wybuchu) — fal ${ab.kula.fale}, ${ab.kula.faleMaxPx?.toFixed?.(1)} px; różnica z falą / bez ${JSON.stringify(ab.roznica)}, z boku ${JSON.stringify(ab.roznicaBok)}`);
       if (!(ab.kula.fale > 0) || !(ab.roznica.pct8 > 0.2) || !(ab.roznicaBok.pct8 > 0.2)) { console.log(`bomby ${rodzaj}: fali nie widać`); kod = 1; }
       if (ab.brak.fale !== 0) { console.log(`bomby ${rodzaj}: fala mimo „wyłączona”`); kod = 1; }
     }
+    console.log(`bomby ${rodzaj}: kadry (chwila / czas gry przy pauzie / zrzut [s]) ${r.kadry.map((q) => `${q.t}/${q.wiek}/${q.zrzutS.toFixed(2)}`).join(', ')}`);
     await czekaj(1500);
     const ok1 = await json(`${HAK}.walka.okrety()`);
     r.okrety = ok1.map((o) => ({ id: o.id, model: o.model, gracz: !!o.gracz, dzialajacy: o.dzialajacy, zniszczony: o.zniszczony, belki: o.belkiZerwane, plyty: o.plytyOderwane }));
@@ -2222,12 +2230,72 @@ try {
         wyn.po21 = (await json(`${HAK}.walka.grupy()`)).map((g) => ({ grupa: g.grupa, auto: g.auto, wRece: g.wRece }));
         await cyfra(1); await klatki(4);
         if (!(wyn.po2[1].auto && wyn.po2[0].auto) || wyn.po21[0].auto || wyn.po21[1].auto) { console.log(`kierowanie: 1 / 2 ${JSON.stringify([wyn.po2, wyn.po21])}`); kod = 1; }
+        // trafienia własnego kadłuba przez całą scenę (filtr toru lufy w rdzeniu — ma być 0) i strzały wstrzymane filtrem
+        { const st = await json(`${HAK}.walka.stats()`); wyn.trafieniaWlasne = st.fx?.trafieniaWlasne ?? null; wyn.wstrzymaneTorem = st.rdzen?.wlasnyTor ?? null; wyn.trafieniaWlasneSzcz = st.fx?.trafieniaWlasneSzcz ?? null;
+          if (wyn.trafieniaWlasne !== 0) { console.log(`kierowanie: okręt trafił sam siebie ${wyn.trafieniaWlasne} razy`); kod = 1; } }
         raport.sceny.kierowanie = wyn;
         // gracz bez sterów ma stać (Ctrl / C, kliknięcia, salwa nie ruszają okrętu)
         { const vMax = Math.max(...Object.values(wyn.vGracza)); if (vMax > 15) { console.log(`kierowanie: gracz rusza się bez sterów ${JSON.stringify(wyn.vGracza)}`); kod = 1; } }
         console.log(`kierowanie: skróty w trybie ${JSON.stringify(wyn.zapobieganie)}, bez trybu ${JSON.stringify(wyn.bezTrybu)}; AltGr ${JSON.stringify(wyn.altGr)}; lewy Alt → ${wyn.altLewy}; namiar neutralny ${JSON.stringify(wyn.namiarNeutralny?.lista)}, wrogi ${JSON.stringify(wyn.namiarWrogi?.lista)}; daleki ${JSON.stringify(wyn.daleki)}`);
+        console.log(`kierowanie: trafienia własne ${wyn.trafieniaWlasne}${wyn.trafieniaWlasne ? ` ${JSON.stringify(wyn.trafieniaWlasneSzcz)}` : ''}, strzały wstrzymane filtrem toru ${wyn.wstrzymaneTorem}`);
         console.log(`kierowanie: kadr domyślny ${JSON.stringify(wyn.kadrDomyslny)}; prędkość gracza ${JSON.stringify(wyn.vGracza)}`);
         console.log(`kierowanie: automat — strzały Atlasa ${wyn.automat.strzalyAtlasa}, trafienia wroga ${wyn.automat.trafWroga}, kukieł ${wyn.automat.trafKukiel}, wieże na wrogu ${wyn.automat.wiezeNaWrogu}; wskazane ${JSON.stringify(wyn.cele.wskazane)} (namiar ${wyn.cele.namiar}); po C ${JSON.stringify(wyn.poZdjeciu)} → ${JSON.stringify(wyn.poPonownym)}; automat na wskazanych ${JSON.stringify({ f: wyn.automatWskazane.frach, s: wyn.automatWskazane.skull, w: wyn.automatWskazane.wrog })}; salwa ${JSON.stringify(wyn.salwa)} „${wyn.salwaNapis}”; bez wskazanych ${JSON.stringify(wyn.salwaWrog)}; pusta ${JSON.stringify(wyn.salwaPusta)} „${wyn.salwaPustaNapis}”; skróty ${JSON.stringify(wyn.zapobieganie)}`);
+      } else if (sc === 'rakiety') {
+        // OBRAZ RAKIET (prośba użytkownika 12-15: smugi jak w demie lotu nad miastem): salwa Atlasa (klawisz 3 — prawdziwy
+        // klawisz) we wskazanego Bellatora 5 tys. j. przed dziobem; zrzuty w locie z kamery zablokowanej (23a, 23b) i wolnej
+        // z boku w pauzie (23c), smugi po trafieniu (23d); koszt GPU salwy: nowy obraz (smugi, płomienie, kadłubki) i dawny
+        // (smuga pocisku `WeaponFx`) na przemian, mediana `gpuMs` z 2,5 s lotu salwy.
+        if (await json(`${HAK}.naped ? true : false`)) await json(`${HAK}.naped.przerwij()`);
+        const wyn = { koszt: { nowe: [], stare: [] } };
+        await json(`${HAK}.reset()`); await czekaj(400);
+        for (const o of await json(`${HAK}.walka.okrety()`)) if (!o.gracz) await json(`${HAK}.walka.usunOkret(${o.id})`);
+        await json(`${HAK}.walka.ustawNastawy({ zasiegDzial: 4, zasiegRakiet: 3, predkosc: 'zZasiegiem' })`);
+        await json(`${HAK}.walka.ustawAuto(1, false)`); await json(`${HAK}.walka.ustawAuto(2, false)`);
+        const P = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz).pozycja;
+        const cel = await json(`${HAK}.walka.dodajOkret('bellator', { x: ${P[0] + 600}, y: ${P[1] + 5000}, z: ${P[2]}, kurs: 0 })`);
+        await klatki(10);
+        await json(`${HAK}.walka.wskaz(${cel})`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.075 })`);
+        const gotowe = async () => { const t = Date.now(); while (Date.now() - t < 20000) { const g = (await json(`${HAK}.walka.grupy()`)).find((q) => q.grupa === 3); if (g.gotowe === g.zywe) return true; await czekaj(300); } return false; };
+        const trzy = async () => { const o = { key: '3', code: 'Digit3', windowsVirtualKeyCode: 51 }; await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...o }); await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...o }); };
+        const mediana = (a) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? +s[s.length >> 1].toFixed(3) : null; };
+        // zrzuty (nowy obraz)
+        await gotowe(); await trzy();
+        await czekaj(700); await zrzut('23a-rakiety-salwa-40');
+        wyn.wLocie = (await json(`${HAK}.walka.stats()`)).rakiety;
+        await czekaj(700); await zrzut('23b-rakiety-salwa-40-dalej');
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.19 })`); await klatki(4); await zrzut('23b2-rakiety-salwa-40-zoom-domyslny');
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.075 })`);
+        await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: -70, kat: 72, zoom: 0.11, przes: [0, 2200, 0] })`); await klatki(6);
+        await zrzut('23c-rakiety-salwa-wolna-z-boku');
+        if (args.rakietyIzoluj) { await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.19 })`); await klatki(4); for (const m of [1, 4, 8, 0]) { wyn.siatki = await json(`${HAK}.walka.rakietySiatki(${m})`); await klatki(3); await zrzut(`23x-rakiety-siatki-${m}`); } await json(`${HAK}.walka.rakietySiatki(15)`); wyn.diag = await json(`${HAK}.walka.rakietyDiag()`); console.log('diag', JSON.stringify(wyn.diag)); }
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.075 })`);
+        await czekaj(2500); await zrzut('23d-rakiety-smugi-po-trafieniu');
+        wyn.poTrafieniu = (await json(`${HAK}.walka.stats()`)).rakiety;
+        // koszt GPU salwy: na przemian nowy / dawny obraz
+        for (const wariant of ['nowe', 'stare', 'nowe', 'stare']) {
+          await json(`${HAK}.walka.rakietyStare(${wariant === 'stare'})`);
+          await gotowe(); await czekaj(1500);
+          const P0 = [], t0 = Date.now();
+          while (Date.now() - t0 < 1500) { await czekaj(100); P0.push((await json(`${HAK}.stats()`)).klatka.gpuMs); }
+          await trzy(); await czekaj(300);
+          const P1 = [], t1 = Date.now();
+          while (Date.now() - t1 < 2500) { await czekaj(100); P1.push((await json(`${HAK}.stats()`)).klatka.gpuMs); }
+          wyn.koszt[wariant].push({ bezSalwy: mediana(P0), salwa: mediana(P1) });
+        }
+        await json(`${HAK}.walka.rakietyStare(false)`);
+        // grubość ×1 (jak w demie) — ta sama salwa dla porównania
+        await json(`${HAK}.przelaczniki.ustaw('smugiRakiet', 1)`);
+        { const c2 = await json(`${HAK}.walka.dodajOkret('bellator', { x: ${P[0] - 600}, y: ${P[1] + 5000}, z: ${P[2]}, kurs: 0 })`); await klatki(6); await json(`${HAK}.walka.wskaz(${c2})`); }
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.19 })`);
+        await gotowe(); await trzy(); await czekaj(1400);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.19 })`); await klatki(4); await zrzut('23e-rakiety-grubosc-x1-zoom-domyslny');
+        await json(`${HAK}.przelaczniki.ustaw('smugiRakiet', 2)`);
+        raport.sceny.rakiety = wyn;
+        console.log(`rakiety: w locie ${JSON.stringify(wyn.wLocie)}; po trafieniu ${JSON.stringify(wyn.poTrafieniu)}; GPU [ms] nowe ${JSON.stringify(wyn.koszt.nowe)}, dawne ${JSON.stringify(wyn.koszt.stare)}`);
+        if (!(wyn.wLocie?.wLocie > 10 && wyn.wLocie?.slady > 10 && wyn.wLocie?.poswiaty > 10)) { console.log('rakiety: brak smug / płomieni w locie'); kod = 1; }
       } else if (sc === 'zasiegi') {
         // ZASIĘGI BRONI POD 3D (zadanie użytkownika 12-14: „strzelam do połowy odległości”): sam Atlas (kukły startowe
         // usunięte) i Bellator 5600 j. od niego (przed dziobem, lekko w prawo, 120 j. niżej — start przy ringu Ziemi jak na
@@ -2882,7 +2950,10 @@ try {
         // okręt BURTĄ do kamery (kurs prostopadły do kierunku na Słońce): sylwetka z nadbudówkami na tle tarczy
         const yaw = Math.atan2(d[1], d[0]) + Math.PI / 2;
         const odl = ziemiaRing.outer + z.atm + 6000 + 1.3 * oko(0.05);
+        // `--smugiKadry a,b,…` — tylko te kadry (strojenie), `--smugiBezSerii 1` — bez serii przesuwu i obrotu
+        const tylkoKadry = args.smugiKadry ? new Set(String(args.smugiKadry).split(',')) : null;
         const zestaw = async (nazwa, ustawKadr) => {
+          if (tylkoKadry && !tylkoKadry.has(nazwa)) return;
           const w = {};
           for (const p of POZ) {
             await slonce({ smugi: p });
@@ -2898,9 +2969,10 @@ try {
         await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
         // `bokPx` / `pionPx` — przesunięcie celu kamery w px CSS (okręt jedzie w kadrze w przeciwną stronę)
         const kameraRufa = (zoom, bokPx = 0, daz = 0, pionPx = 0, kat = 89.5) => json(`${HAK}.kamera({ tryb: 'wolna', az: ${(azNa(d) + daz).toFixed(4)}, kat: ${kat}, zoom: ${zoom}, przes: [${bok[0] * bokPx / zoom}, ${bok[1] * bokPx / zoom}, ${pionPx / zoom}] })`);
-        // podgląd narzędzi (`Core3D.smugiPodglad`): 1 — R zasłonięcie rozmyte × 4, G jasne snopy, B suma bez zasłon; 2 — jasność
-        // sceny wobec środka tarczy / 2 (zielone — poniżej 0,12: próg maski)
+        // podgląd narzędzi (`Core3D.smugiPodglad`): 1 — R zasłonięcie źródła na promieniu (1 − N), G N, B szczeliny × 4;
+        // 2 — PUSTKA sceny z alfy (biel — niebo i tarcza, czerń — coś nieprzezroczystego)
         const podglad = async (nazwa) => {
+          if (tylkoKadry && !tylkoKadry.has(nazwa)) return;
           for (const t of [1, 2]) { await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = ${t})`); await czekaj(200); await zrzut(`${pref}-${nazwa}-podglad${t}`); }
           await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = 0)`);
         };
@@ -2933,23 +3005,66 @@ try {
           await podglad('1-czesc');
           // 2) cała tarcza
           await zestaw('2-cala', () => kameraRufa(zCa, 0, 0, -b.r * 0.06));
+          await podglad('2-cala');
+          // runda 5: tarcza GŁĘBOKO za kadłubem (środek kadłuba w pionie) — ma zostać ciemno
+          await zestaw('2b-gleboko', () => kameraRufa(zCa, 0, 0, b.r * 0.01));
+          await podglad('2b-gleboko');
           // 3) okręt obok tarczy
           await zestaw('3-obok', () => kameraRufa(zCz, 0, 0, Math.max(Rpx * 1.45, rCz * 0.6)));
           await podglad('3-obok');
+          // 3b) CZYSTY WIDOK: nic w zasięgu poświaty (okręt mały, daleko pod Słońcem na ekranie)
+          await zestaw('3-czysty', () => kameraRufa(zCz * 0.3, 0, 0, H * 0.42));
           // CZYSTY WIDOK: różnica wył. / mocne (piksele różne o > 2 na kanale; ma być 0 — bez zasłon smugi nic nie zmieniają)
-          {
-            const a = readPng(join(out, `${pref}-3-obok-wylaczone.png`)), b = readPng(join(out, `${pref}-3-obok-mocne.png`));
+          if (!tylkoKadry || tylkoKadry.has('3-czysty')) {
+            const a = readPng(join(out, `${pref}-3-czysty-wylaczone.png`)), b = readPng(join(out, `${pref}-3-czysty-mocne.png`));
             // środkowy pas kadru (x 25–75%, y bez 60 px góry i dołu): DOM po bokach (dziennik kokpitu, znaczniki, etykieta
             // przycisku przełączników „· Smugi wyłączone”) różni się między zrzutami niezależnie od obrazu
             let n = 0, mx = 0;
-            for (let y = 60; y < a.height - 60; y++) for (let x = Math.floor(a.width * 0.25); x < Math.floor(a.width * 0.75); x++) {
+            // (od rundy 4: bez dolnych 22% — kokpit w DOM, wartość TARCZA różni się między zrzutami)
+            // (górne 7% — panele DOM u góry przy 5120 × 1440)
+            for (let y = Math.max(60, Math.floor(a.height * 0.07)); y < Math.floor(a.height * 0.78); y++) for (let x = Math.floor(a.width * 0.25); x < Math.floor(a.width * 0.75); x++) {
               const k = (y * a.width + x) * 4;
               const dd = Math.max(Math.abs(a.data[k] - b.data[k]), Math.abs(a.data[k + 1] - b.data[k + 1]), Math.abs(a.data[k + 2] - b.data[k + 2]));
               if (dd > 2) n++; if (dd > mx) mx = dd;
             }
             wyniki.czystyWidok = { pikseleRozne: n, maksRoznica: mx };
-            console.log(`smugi czysty widok (3-obok): pikseli różnych wył. / mocne ${n}, największa różnica ${mx}`);
+            console.log(`smugi czysty widok (3-czysty): pikseli różnych wył. / mocne ${n}, największa różnica ${mx}`);
           }
+          // 3b') CZYSTY WIDOK Z NEPTUNA (najmniejsza tarcza ~1,7–3 px; przegląd rundy 5) — wył. / subtelne / mocne identyczne
+          {
+            const nep = kule.find((c) => c.id === 'neptune');
+            if (nep && (!tylkoKadry || tylkoKadry.has('3-czysty-neptun'))) {
+              const dn = doSlonca(nep), zn = zCz * 0.3;
+              await zestaw('3-czysty-neptun', async () => {
+                await json(`${HAK}.ustawGracza('neptune', ${dn[0] * (nep.R + (nep.atm || 0) + 20000)}, ${dn[1] * (nep.R + (nep.atm || 0) + 20000)}, 0, ${Math.atan2(dn[1], dn[0])})`);
+                await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(dn).toFixed(4)}, kat: 89.5, zoom: ${zn}, przes: [0, 0, ${H * 0.42 / zn}] })`);
+              });
+              const rozne = (pa, pb) => {
+                const a = readPng(join(out, `${pref}-3-czysty-neptun-${pa}.png`)), b = readPng(join(out, `${pref}-3-czysty-neptun-${pb}.png`));
+                let n = 0;
+                for (let y = Math.max(60, Math.floor(a.height * 0.07)); y < Math.floor(a.height * 0.78); y++) for (let x = Math.floor(a.width * 0.25); x < Math.floor(a.width * 0.75); x++) {
+                  const k = (y * a.width + x) * 4;
+                  if (Math.max(Math.abs(a.data[k] - b.data[k]), Math.abs(a.data[k + 1] - b.data[k + 1]), Math.abs(a.data[k + 2] - b.data[k + 2])) > 2) n++;
+                }
+                return n;
+              };
+              wyniki.czystyNeptun = { subtelne: rozne('wylaczone', 'subtelne'), mocne: rozne('wylaczone', 'mocne'), R: wyniki.kadry['3-czysty-neptun']?.mocne?.R };
+              console.log(`smugi czysty widok z Neptuna (R ${(wyniki.czystyNeptun.R * H / 2).toFixed(1)} px): różnych wył. / subtelne ${wyniki.czystyNeptun.subtelne}, wył. / mocne ${wyniki.czystyNeptun.mocne}`);
+              await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
+            }
+          }
+          // 3c) RUNDA 4 — Słońce tuż nad linią pokładu (z bliska i ze średniej odległości): dolna połowa tarczy i poświaty
+          //     za kadłubem, maszty i wieże w górnej
+          for (const [n, zm] of [['12-poklad-blisko', zCz], ['12-poklad-srednio', zCz * 0.4]]) {
+            const r = rCz * zm / zCz;
+            await zestaw(n, () => kameraRufa(zm, -r * 0.2, 0, Rpx * 0.3 + r * 0.13));
+            await podglad(n);
+          }
+          // 3d) RUNDA 5 — tarcza TUŻ ZA krawędzią pokładu (schowana, blisko: wachlarz promieni wyłaniania wokół sylwetki)
+          //     i Słońce w całości nad pokładem
+          await zestaw('15-tuz-za-krawedzia', () => kameraRufa(zCz, -rCz * 0.2, 0, Rpx * 0.3 + rCz * 0.13 - Rpx * 1.4));
+          await podglad('15-tuz-za-krawedzia');
+          await zestaw('16-nad-pokladem', () => kameraRufa(zCz, -rCz * 0.2, 0, Rpx * 0.3 + rCz * 0.13 + Rpx * 1.6));
           // 4) wschód zza limbu Ziemi: gracz po stronie nocnej, tarcza wychodzi zza krawędzi (dwa kroki)
           {
             const za = ziemiaRing.outer + 9000;
@@ -2959,6 +3074,7 @@ try {
                 await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 88, zoom: 0.06, przes: [0, 0, 0] })`);
               });
             }
+            await podglad('4-wschod-b');
             await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
           }
           // 5) Słońce tuż za krawędzią kadru (z lewej): obrót o pół FOV w poziomie + promień kątowy tarczy · 1,2
@@ -2977,11 +3093,27 @@ try {
             await podglad('6-ring');
             await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
           }
+          // 6c) przegląd rundy 4, pkt 2: pierścień Saturna (przezroczysty, pass planet) na tle poświaty — po stronie nocnej,
+          //     bokiem poza kulą, tuż nad płaszczyzną pierścienia: pierścień ma zasłaniać poświatę jak w obrazie
+          {
+            const sat = kule.find((c) => c.id === 'saturn');
+            if (sat && (!tylkoKadry || tylkoKadry.has('18-saturn'))) {
+              const ds = doSlonca(sat), bs = [-ds[1], ds[0]], yawS = Math.atan2(ds[1], ds[0]) + Math.PI / 2;
+              await zestaw('18-saturn', async () => {
+                await json(`${HAK}.ustawGracza('saturn', ${-ds[0] * sat.R * 3 + bs[0] * sat.R * 1.25}, ${-ds[1] * sat.R * 3 + bs[1] * sat.R * 1.25}, ${sat.R * 0.06}, ${yawS})`);
+                await json(`${HAK}.pokazGracza(false)`);
+                await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(ds).toFixed(3)}, kat: 89.2, zoom: 0.02, przes: [0, 0, 0] })`);
+              });
+              await podglad('18-saturn');
+              await json(`${HAK}.pokazGracza(true)`);
+              await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
+            }
+          }
           // 6b) RUNDA 2 — kadry pod małą tarczę (skala ×10 domyślna): dziobem, krawędź kadłuba z bliska (okręt na pół kadru)
           //     i z daleka (okręt mały), zza Bellatora; seria 8 klatek przesuwu okrętu w pionie przez tarczę (wyłanianie zza
           //     nadbudówki: zasłonięta część pierścienia z bufora stanu smug, różnica sąsiednich klatek)
           {
-            const stanSmug = () => json(`(async () => { const C = ${HAK}.wnetrze.Core3D; const S = C._blask?.smugi; if (!S) return null; const f = new Float32Array(await C.renderer.getArrayBufferAsync(S.bufor)); return { zas: +f[0].toFixed(3), zmierzona: +f[1].toFixed(3) }; })()`);
+            const stanSmug = () => json(`(async () => { const C = ${HAK}.wnetrze.Core3D; const S = C._blask?.smugi; if (!S) return null; const f = new Float32Array(await C.renderer.getArrayBufferAsync(S.bufor)); return { zas: +f[0].toFixed(3), zmierzona: +f[1].toFixed(3), zasTarczy: +f[2].toFixed(3) }; })()`);
             const yawDziob = Math.atan2(-d[1], -d[0]);
             await zestaw('7-dziob', async () => {
               await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yawDziob})`);
@@ -2992,20 +3124,42 @@ try {
             await zestaw('8-krawedz-blisko', () => kameraRufa(bl.zm, bl.r * 0.92, 0, Rpx * 0.3));
             const dl = await zoomDla(3, 0);
             await zestaw('9-krawedz-daleko', () => kameraRufa(dl.zm, dl.r * 0.92, 0, Rpx * 0.3));
+            // mały daleki okręt przechodzi przez poświatę (nie przez tarczę)
+            await zestaw('9b-daleko-w-poswiacie', () => kameraRufa(zCz * 0.15, 0, 0, Rpx * 3.5));
+            await podglad('9b-daleko-w-poswiacie');
             // zza Bellatora: gracz po przeciwnej stronie kukły niż Słońce (ukryty), cel kamery na kukle
             {
               const f = (await json(`${HAK}.stats()`)).fizyka;
-              const kb = f.kukly.find((x) => x.model === 'bellator');
-              if (kb) {
+              for (const [model, nr] of [['bellator', '10-bellator'], ['iron-skull', '13-ironskull']]) {
+                const kb = f.kukly.find((x) => x.model === model);
+                if (!kb) { console.log(`smugi: brak kukły ${model}`); continue; }
                 const L = 2500;
                 await json(`${HAK}.ustawGracza('-', ${kb.pozycja[0] - d[0] * L}, ${kb.pozycja[1] - d[1] * L}, ${kb.pozycja[2]}, ${yaw})`);
                 await json(`${HAK}.pokazGracza(false)`);
-                for (const [n, pion] of [['10-bellator', 0.06], ['10-bellator-b', 0.0]]) {
+                for (const [n, pion] of [[nr, 0.06], [`${nr}-b`, 0.0]]) {
                   await zestaw(n, () => json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(4)}, kat: 89.5, zoom: ${zCz * 2.5}, przes: [${d[0] * L}, ${d[1] * L}, ${pion * rCz / zCz}] })`));
+                }
+                await podglad(nr);
+                // przegląd rundy 4, pkt 3: wybuch bomby (stos emiterów addytywnych) w poświacie — czy nie udaje zasłony
+                if (model === 'iron-skull' && (!tylkoKadry || tylkoKadry.has('17-bomba'))) {
+                  await slonce({ smugi: 'mocne' });
+                  await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(4)}, kat: 89.5, zoom: ${zCz * 2.5}, przes: [${d[0] * L}, ${d[1] * L}, ${0.06 * rCz / zCz}] })`);
+                  await json(`${HAK}.bomby.zrzuc('atom', { punkt: [${kb.pozycja[0]}, ${kb.pozycja[1]}, ${kb.pozycja[2]}] })`);
+                  await json(`${HAK}.ustaw({ pauza: false })`);
+                  for (const [ms, n] of [[1800, 'a'], [900, 'b']]) {
+                    await czekaj(ms);
+                    await json(`${HAK}.ustaw({ pauza: true })`); await czekaj(150);
+                    await zrzut(`${pref}-17-bomba-${n}-mocne`);
+                    await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = 2)`); await czekaj(150); await zrzut(`${pref}-17-bomba-${n}-podglad2`);
+                    await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = 1)`); await czekaj(150); await zrzut(`${pref}-17-bomba-${n}-podglad1`);
+                    await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = 0)`);
+                    await json(`${HAK}.ustaw({ pauza: false })`);
+                  }
+                  await json(`${HAK}.ustaw({ pauza: true })`);
                 }
                 await json(`${HAK}.pokazGracza(true)`);
                 await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
-              } else console.log('smugi: brak kukły bellator');
+              }
             }
             // DYSZE I POCISKI na tle tarczy (znacznik tarczy w alfie: emitery addytywne są przezroczyste, nie zasłaniają
             // i nie udają tarczy): rufą do kamery z ciągiem, seria lekkiej broni w środek kadru (ku Słońcu)
@@ -3019,11 +3173,20 @@ try {
                 await czekaj(250);
                 await json(`${HAK}.ustaw({ pauza: true, klawisze: [] })`);
               });
+              await podglad('11-dysze-pociski');
               await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
             }
+            // KAMERA ZABLOKOWANA (domyślna poza gry: 40° od pionu z południa, kurs okrętu na Słońce) — Słońce leży w płaszczyźnie
+            // gry w nieskończoności, więc w tej pozie jest ~25° NAD górną krawędzią kadru; kadr sprawdza, że smugi nic nie
+            // robią, gdy źródło jest poza kadrem
+            await zestaw('14-zablokowana', async () => {
+              await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${Math.atan2(d[1], d[0])})`);
+              await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`);
+            });
+            await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
             // seria przesuwu: okręt z pokładem pod tarczą → przez tarczę → nad nią (pion celu kamery w px)
-            const przesuw = {};
-            for (const p of ['wylaczone', 'mocne']) {
+            const przesuw = { wylaczone: { rozn: [], zas: [] }, mocne: { rozn: [], zas: [] } };
+            for (const p of args.smugiBezSerii ? [] : ['wylaczone', 'mocne']) {
               await slonce({ smugi: p });
               const pliki = [], zas = [];
               for (let i = 0; i < 8; i++) {
@@ -3049,8 +3212,8 @@ try {
           // 7) STABILNOŚĆ: 8 klatek przy powolnym obrocie kamery (0,03° na klatkę) — średnia różnica sąsiednich klatek
           //    (0–255 na kanał) w okolicy tarczy ze smugami mocnymi i bez; zrzuty serii mocnej
           {
-            const seria = {};
-            for (const p of ['wylaczone', 'mocne']) {
+            const seria = { wylaczone: [], mocne: [] };
+            for (const p of args.smugiBezSerii ? [] : ['wylaczone', 'mocne']) {
               await slonce({ smugi: p });
               await kameraRufa(zCz, 0, 0, (rCz * 0.05 + Rpx * 0.25)); await czekaj(400);
               const pliki = [];
