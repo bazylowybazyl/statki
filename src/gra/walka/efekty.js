@@ -36,8 +36,8 @@ import { ObrazRakiet } from './smugiRakiet.js';
  * OBRAZ BRONI MASZYN (myśliwce — strzały bez okrętu, rdzeń `mysliwce/`): dziesiątki maszyn strzelają seriami, a wieże okrętów
  * mają mieć cały budżet pełnych błysków i trafień `WeaponFx` (48 na klatkę). `tanio` (narzędzia: A/B w jednym przebiegu):
  * działka — pełny błysk i trafienie co `pelnyCo`-ty strzał / trafienie, reszta tani błysk (jeden GLOW, bez świateł i budżetu);
- * laser — impuls bez błysku wylotu (receptura dokładała światło siatki na KAŻDY impuls); iskry fizyczne trafień działek co
- * `iskryCo`-te, rakiet i torped ≤ `iskryRakiety` (snop okrętowy — 160).
+ * laser — ścieżką wiązek (impuls `pdLaser` z końca wiązki, błysk wylotu receptury za LOD i budżetem wylotów); iskry fizyczne
+ * trafień działek i lasera co `iskryCo`-te, rakiet i torped ≤ `iskryRakiety` (snop okrętowy — 160).
  */
 export const EFEKTY_MASZYN = { tanio: true, pelnyCo: 4, iskryCo: 4, iskryRakiety: 30 };
 const MASZ = Object.freeze({ DZIALKO: 1, LASER: 2, RAKIETA: 3, BOMBA: 4 });
@@ -77,7 +77,7 @@ export class ObrazWalki {
     this._proxy = { x: 0, y: 0, z: 0, vx: 0, vy: 0, angVel: 0, angle: 0 };
     this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, z: 0, owner: null };
     this._hit = { nx: 0, ny: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
-    this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false, zestrzelenia: 0, maszynyTanie: 0, maszynyBezBlysku: 0 };
+    this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false, zestrzelenia: 0, maszynyTanie: 0 };
     this._okId = new Map();         // id → okręt lustra (`okretPoId`)
     this._det = { weaponId: '', x: 0, y: 0, dirX: 0, dirY: 0, shooter: null };          // strzał dla `WeaponFx._onShot`
     this._pre = { x: 0, y: 0, angle: 0, scale: 1, entity: null };                          // lufa rozwiązana w rdzeniu
@@ -155,8 +155,7 @@ export class ObrazWalki {
       p.x = g[0]; p.y = g[1]; p.z = S[o + 2] - FX_LAYER_Z; p.vx = v[0]; p.vy = v[1]; p.angle = Math.atan2(dy, dx);
       const okId = S[o + 10], rm = this._rm[S[o + 9]];
       if (okId < 0 && rm && EFEKTY_MASZYN.tanio) {
-        // maszyna: laser bez błysku (i bez światła siatki), działko — pełny błysk co n-ty, reszta tani
-        if (rm === MASZ.LASER) { this.stat.maszynyBezBlysku++; this.stat.strzaly++; continue; }
+        // maszyna: działko — pełny błysk co n-ty, reszta tani; laser — ścieżką wiązek (impuls z końca wiązki zdarzenia strzału)
         if (rm === MASZ.DZIALKO && (this._nStrzM++ % EFEKTY_MASZYN.pelnyCo) !== 0) {
           const N = this._nos; N.vx = v[0]; N.vy = v[1]; N.t0 = SimClock.sim; N.z = p.z;
           ActiveCarrier.set(N);

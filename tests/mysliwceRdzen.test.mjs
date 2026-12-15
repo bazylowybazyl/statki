@@ -8,10 +8,10 @@ import { saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
 
 const BEZ = saDaneOkretow ? {} : { skip: 'brak danych okrętów (assets/statki-szkielet)' };
 const kroki = (sc, s, co = null) => { for (let k = 0, n = Math.round(s * 60); k < n; k++) { sc.krok(); if (co) co(k); } };
-function wrog(sc, odl, { ai = false, model = 'bellator', dy = 0, dz = 0 } = {}) {
+function wrog(sc, odl, { ai = false, model = 'bellator', dy = 0, dz = 0, tylem = false } = {}) {
   const p = sc.gracz.model.ramaM.o, yaw = sc.gracz.kurs();
   const id = sc.dodajOkret(model, { x: p[0] + Math.cos(yaw) * odl - Math.sin(yaw) * dy, y: p[1] + Math.sin(yaw) * odl + Math.cos(yaw) * dy, z: p[2] + dz,
-    kurs: yaw + Math.PI, strona: 'piraci', ai, dzialajacy: true });
+    kurs: tylem ? yaw : yaw + Math.PI, strona: 'piraci', ai, dzialajacy: true });
   return sc.okrety.find((o) => o.id === id);
 }
 const gracza = (M) => M.lista.filter((f) => f.playerOwned);
@@ -233,16 +233,26 @@ test('torpedowiec: torpeda lotnicza dolatuje i trafia okręt (punkt celu w grubo
   assert.ok(wOkret > 2 * wProznie, `torpedy w Atlasa: ${wOkret}, w próżni: ${wProznie}`);
 });
 
-test('rakieta trafiająca maszynę wprost liczy obrażenia raz (wybuch pomija trafioną)', BEZ, async () => {
+test('rakieta trafiająca maszynę wprost liczy obrażenia raz (wybuch pomija trafioną) — prawdziwa rakieta maszyny', BEZ, async () => {
+  const { MASTER_WEAPONS } = await import('../src/data/weapons.js');
+  const { indeksStrony } = await import('../src/okrety-szkielet/ai/strony.js');
   const sc = await scenaAi('atlas', []);
   const M = sc.mysliwce, W = sc.walka;
   M.rozkaz('wrogaEskadra', { ile: 1, rola: 'gunship' });
-  const f = M.lista[0], hp0 = f.hp;
-  const zW = f.z + M.zRef;
-  W.pociskZewnetrzny('fighter_cannon', f.x - 30, f.y, zW, 0, 0, 0, 0, 0, 0, 1, 1);
-  const j = W.n - 1; W.rodzaj[j] = 1;    // jak rakieta (rodzaj RAKIETA) — `_trafMaszyne` z wybuchem
-  W._trafMaszyne(j, f.slot, f.x, f.y, zW);
-  assert.equal(hp0 - f.hp, 12, `obrażenia raz (12), było ${hp0 - f.hp}`);
+  const f = M.lista[0];
+  f.hp = f.maxHp = 1e6;                      // przeżyje — liczy się suma obrażeń z jednej rakiety
+  const dmg = MASTER_WEAPONS.fighter_missile.baseDamage, zR = M.zRef;
+  const d = [Math.cos(f.angle), Math.sin(f.angle), 0];
+  // wyrzut 250 j. przed maszyną, w jej stronę — rakieta goni ją (slot, generacja) i trafia wprost
+  const px = f.x + d[0] * 250, py = f.y + d[1] * 250, pz = f.z + zR;
+  const j = W.rakietaZewnetrzna('fighter_missile', px, py, pz, -d[0], -d[1], 0, [0, 0, 0], indeksStrony('gracz'), -1, null, f.slot, f.x, f.y, f.z + zR);
+  assert.ok(j >= 0);
+  const hp0 = f.hp;
+  for (let k = 0; k < 120 && f.hp === hp0; k++) sc.krok();
+  for (let k = 0; k < 10; k++) sc.krok();      // wybuch tego samego kroku już policzony; kolejne kroki — nic
+  const strata = hp0 - f.hp;
+  assert.ok(strata > 0, 'rakieta doleciała');
+  assert.ok(strata <= dmg + 1e-6, `obrażenia ${strata} ≤ ${dmg} (trafienie wprost raz, bez wybuchu na tej samej maszynie)`);
 });
 
 test('ponowne użycie slotu puli: rakieta, lider i zagrożenie nie przechodzą na nową maszynę', BEZ, async () => {
@@ -300,21 +310,67 @@ test('straty zostają: hangar ma stan, zniszczone maszyny odbudowują się powol
   assert.equal(M.stanGracza().wLocie, s1.wHangarze, 'Z wypuszcza tyle, ile jest w hangarach');
 });
 
-test('skok: ładowanie skoku wydaje POWRÓT, w skoku maszyny, które nie zdążyły, znikają ze zdarzeniem; napęd nie czeka', BEZ, async () => {
+test('skok na prawdziwym automacie napędu: POWRÓT od rozkazu TRAVEL TO, w skoku maszyny znikają BEZ straty; napęd nie czeka', BEZ, async () => {
   const { zbierzMysliwce, ZD_MYS, ZD_TYP } = await import('../src/okrety-szkielet/mysliwce/mysliwce.js');
+  const { utworzNapedSceny } = await import('../src/okrety-szkielet/naped/wpiecie.js');
+  /** Krok skoku (duch napędu) po rozkazie TRAVEL TO 300 tys. j. na północ; z maszynami albo bez. */
+  const przebieg = async (zMaszynami) => {
+    const sc = await scenaAi('atlas', []);
+    sc.naped = utworzNapedSceny(sc);
+    const M = sc.mysliwce;
+    if (zMaszynami) { M.rozkaz('z'); for (let i = 0; i < 300; i++) sc.krok(); }
+    // cel ZA rufą (300 tys. j.): obrót o 180° przed ładowaniem skoku — czas, który POWRÓT daje maszynom
+    const p = sc.gracz.model.ramaM.o, yaw = sc.gracz.kurs();
+    sc.naped.ustawCel({ x: p[0] - Math.cos(yaw) * 300000, y: p[1] - Math.sin(yaw) * 300000, z: p[2], nazwa: 'punkt' }); sc.naped.lec();
+    let krokPowrotu = -1, krokDucha = -1, znikniecia = 0;
+    for (let k = 0; k < 60 * 40 && krokDucha < 0; k++) {
+      sc.krok();
+      if (krokPowrotu < 0 && M.rozkazGracza.order === 'return') krokPowrotu = k;
+      const pk = zbierzMysliwce(sc);
+      for (let q = 0; q < pk.nZd; q++) if (pk.zd[q * ZD_MYS] === ZD_TYP.ZNIKNIECIE) znikniecia++;
+      if (sc.naped.wyj.duch) krokDucha = k;
+    }
+    for (let k = 0; k < 3; k++) { sc.krok(); const pk = zbierzMysliwce(sc); for (let q = 0; q < pk.nZd; q++) if (pk.zd[q * ZD_MYS] === ZD_TYP.ZNIKNIECIE) znikniecia++; }
+    return { sc, M, krokPowrotu, krokDucha, znikniecia };
+  };
+  const a = await przebieg(true), b = await przebieg(false);
+  assert.ok(a.krokDucha > 0, 'skok ruszył');
+  assert.equal(a.krokDucha, b.krokDucha, 'napęd nie czeka na maszyny (ten sam krok skoku z maszynami i bez)');
+  assert.ok(a.krokPowrotu >= 0 && a.krokPowrotu < 5, `POWRÓT od rozkazu podróży (krok ${a.krokPowrotu}), przed ładowaniem skoku`);
+  assert.ok(a.krokDucha - a.krokPowrotu > 60, `maszyny mają czas: ${((a.krokDucha - a.krokPowrotu) / 60).toFixed(1)} s od POWROTU do skoku`);
+  assert.equal(a.M.lista.filter((f) => f.playerOwned).length, 0, 'w skoku żadnej maszyny gracza w locie');
+  const s = a.M.stanGracza();
+  assert.equal(s.wHangarze, s.pelny, `bez straty: w hangarach ${s.wHangarze} / ${s.pelny} (znikło ${a.znikniecia}, lądowania ${a.M.licz.ladowania})`);
+  assert.equal(a.M.rozkazGracza.order, 'idle');
+});
+
+test('zmiana składu hangarów nie dopełnia strat: zapas = pojemność − w locie − w kolejce', BEZ, async () => {
   const sc = await scenaAi('atlas', []);
   const M = sc.mysliwce;
-  M.rozkaz('z'); for (let i = 0; i < 300; i++) sc.krok();
-  M._stanSkoku = () => 1;                         // ładowanie skoku
+  M.rozkaz('z'); kroki(sc, 4);
+  let zabite = 0;
+  for (const f of M.lista) if (f.playerOwned && zabite < 20) { f.hp = -1; zabite++; }
   sc.krok();
-  assert.equal(M.rozkazGracza.order, 'return');
-  M._stanSkoku = () => 2;                         // skok (duch)
-  let znikniecia = 0;
-  for (let i = 0; i < 90; i++) { sc.krok(); const k = zbierzMysliwce(sc); for (let q = 0; q < k.nZd; q++) if (k.zd[q * ZD_MYS] === ZD_TYP.ZNIKNIECIE) znikniecia++; }
-  assert.equal(M.lista.filter((f) => f.playerOwned).length, 0, 'w skoku żadnej maszyny gracza w locie');
-  assert.ok(znikniecia > 0, 'zdarzenia zniknięcia (obraz: krótki efekt)');
-  delete M._stanSkoku;
-  assert.equal(M.rozkazGracza.order, 'idle');
+  for (const sklad of ['mieszany', 'mysliwce', 'mieszany']) {
+    M.rozkaz('sklad', sklad); sc.krok();
+    const s = M.stanGracza();
+    assert.ok(s.wHangarze + s.wLocie + s.wKolejce <= s.pelny, `${sklad}: w hangarach ${s.wHangarze} + w locie ${s.wLocie} + w kolejce ${s.wKolejce} ≤ ${s.pelny}`);
+  }
+});
+
+test('wrogi nosiciel ma hangar ze stanem: po stracie partii następne tylko z zapasu i odbudowy', BEZ, async () => {
+  const { MYSLIWCE } = await import('../src/okrety-szkielet/mysliwce/mysliwce.js');
+  const sc = await scenaAi('atlas', []);
+  const M = sc.mysliwce;
+  M.rozkaz('wrogNosiciele', true);
+  wrog(sc, 6000, { ai: true });
+  const maks = MYSLIWCE.wrog.zatoki * MYSLIWCE.wrog.naZatoke;
+  let startyWroga = 0;
+  // każda maszyna piratów ginie zaraz po starcie (zestrzelona) — dawniej nosiciel wypuszczał 4 co 4,5–7 s bez końca
+  kroki(sc, 40, () => { for (const f of M.lista) if (f.isPirate && f.hp > 0 && !f.__liczona) { f.__liczona = true; startyWroga++; f.hp = -1; } });
+  assert.ok(startyWroga >= 4, `nosiciel wypuścił maszyny: ${startyWroga}`);
+  assert.ok(startyWroga <= maks + M.licz.odbudowaneWroga, `starty ${startyWroga} ≤ zapas ${maks} + odbudowa ${M.licz.odbudowaneWroga}`);
+  assert.ok(M.licz.odbudowaneWroga <= MYSLIWCE.wrog.zatoki * Math.ceil(40 / MYSLIWCE.odbudowaS), 'odbudowa wroga ~1 maszyna na zatokę co 15 s');
 });
 
 test('cel wskazany NEUTRALNY: eskadry na ATAKU biją go i trafiają (jak wieże — rozkaz gracza)', BEZ, async () => {
@@ -333,17 +389,19 @@ test('cel wskazany NEUTRALNY: eskadry na ATAKU biją go i trafiają (jak wieże 
 test('prześwit przy Bellatorze z AI w ruchu i zwrocie (atak, cel wskazany)', BEZ, async () => {
   const sc = await scenaAi('atlas', []);
   sc.ustawTarcze(false);
-  const M = sc.mysliwce, b = wrog(sc, 5000, { ai: true });
+  const M = sc.mysliwce, b = wrog(sc, 5000, { ai: true, tylem: true });   // tyłem do Atlasa — AI zawraca do walki
   M.rozkaz('z'); kroki(sc, 4);
   M.rozkaz('cele', [b.id]); M.rozkaz('z');
+  const p0x = b.model.bodies[0].pos.x, p0y = b.model.bodies[0].pos.y, k0 = b.kurs();
   let probki = 0, wewnatrz = 0;
   const q = [0, 0, 0];
   kroki(sc, 30, (k) => {
     if (k % 3) return;
     for (const f of M.lista) { if (f.__launchFrom) continue; probki++; if (wBryle(b, f, M.zRef, q)) wewnatrz++; }
   });
-  const v = b.model.bodies[0].vel;
-  assert.ok(Math.hypot(v.x, v.y) > 20 || b.ai.m.tryb !== 0, 'Bellator z AI w ruchu');
+  const p1 = b.model.bodies[0].pos, dr = Math.hypot(p1.x - p0x, p1.y - p0y);
+  let dk = Math.abs(b.kurs() - k0); if (dk > Math.PI) dk = 2 * Math.PI - dk;
+  assert.ok(dr > 300 && dk > 0.15, `Bellator z AI w ruchu (${dr.toFixed(0)} j.) i zwrocie (${(dk * 180 / Math.PI).toFixed(0)}°)`);
   assert.ok(wewnatrz / probki < 0.003, `w bryle ruchomego Bellatora ${wewnatrz} z ${probki}`);
 });
 

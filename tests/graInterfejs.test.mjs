@@ -1,7 +1,7 @@
 // Nowa gra 3D, krok 4 — interfejs i skaner: czyste części (`src/gra/interfejs/`, reguła `interfejs-gry`).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja, STRONA_MODELU } from '../src/gra/interfejs/encje.js';
+import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja, STRONA_MODELU, ustawMaszyny } from '../src/gra/interfejs/encje.js';
 import { utworzWidok, punktCelowaniaSceny } from '../src/gra/interfejs/widok.js';
 import { utworzEnvRadaru, odswiezEnv, cechyTerenu, krokCzujnikow } from '../src/gra/interfejs/radar.js';
 import { utworzSkaner, impuls, krokSkanera, kandydaciSkanu, czasOdkrycia } from '../src/gra/interfejs/skaner.js';
@@ -256,8 +256,16 @@ test('maszyny (myśliwce) poza namiarem: T i Tab biorą okręty, radar widzi oba
   const sw = swiatZ([okret('atlas', 0, 0, 0, { gracz: true }), okret('bellator', 4000, 0, 0)]);
   const mysliwiec = (x, y, z, strona) => ({ id: 'mys-' + x, klucz: 'mys-' + x, fighter: true, isCapitalShip: false, type: 'fighter', strona, friendly: false,
     x, y, z, dead: false, dlugosc: 14, szerokosc: 14 });
-  // maszyny w kotle bliżej niż okręt, także podane przez pomyłkę razem z okrętami
-  sw.maszyny = [mysliwiec(300, 0, 0, 'wrog'), mysliwiec(500, 40, 0, 'wrog')];
+  // ścieżka modułu interfejsu: maszyny z `ctx.encjeDodatkowe` → `ustawMaszyny` (osobna lista), okręty — `sw.npcs`
+  ustawMaszyny(sw, [mysliwiec(300, 0, 0, 'wrog'), mysliwiec(500, 40, 0, 'wrog')]);
+  odswiezSwiat(sw, { u: utworzUklad(1e6, -2e6), dane: sw._dane.map((o) => daneOkretu(o, null, o._gracz)), zPlaszczyzny: 0, klasy: { atlas: 'superkapitał', bellator: 'pancernik' } });
+  assert.ok(sw.npcs.every((e) => !e.fighter), 'lista okrętów po odświeżeniu bez maszyn');
+  const n0 = utworzNamiar();
+  namierzT(n0, sw.gracz, sw.npcs, null);
+  assert.equal(n0.cel.klucz, 'bellator', 'T modułu (lista okrętów) — okręt');
+  namierzNastepny(n0, sw.gracz, sw.npcs);
+  assert.equal(n0.cel.klucz, 'bellator', 'Tab modułu — okręt');
+  // strażnik: maszyny podane przez pomyłkę razem z okrętami
   const razem = [...sw.maszyny, ...sw.npcs];
   const n = utworzNamiar();
   namierzT(n, sw.gracz, razem, null);

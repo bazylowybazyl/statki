@@ -534,8 +534,9 @@ export class Walka {
           this._usun(i); continue;
         }
       }
-      // pocisk MASZYNY (broń `BRON_MASZYN`, strona `stronaP`) w maszyny wroga (kula w ruchu względnym) — okręt bliżej na odcinku wygrywa
-      if (BRON_MASZYN[this.bron[i]] && this.sc.mysliwce && this.sc.mysliwce.n) {
+      // pocisk MASZYNY (broń `BRON_MASZYN`, strona `stronaP`) w maszyny wroga (kula w ruchu względnym) — okręt bliżej na odcinku
+      // wygrywa; BOMBA (przyspieszenie `az` ≠ 0) maszyn nie trafia — spada na okręt
+      if (BRON_MASZYN[this.bron[i]] && this.az[i] === 0 && this.sc.mysliwce && this.sc.mysliwce.n) {
         const u = this.sc.mysliwce.trafOdcinek(x0, y0, z0, x1, y1, z1, this.stronaP[i]);
         if (u >= 0) {
           const hx = x0 + (x1 - x0) * u, hy = y0 + (y1 - y0) * u, hz = z0 + (z1 - z0) * u, slot = this.sc.mysliwce._traf;

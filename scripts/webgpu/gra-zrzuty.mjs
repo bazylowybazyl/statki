@@ -1847,10 +1847,12 @@ async function scenaMysliwcow() {
       await czekaj(100);
     }
   };
-  const ujecia = async (nazwa, kWolna = 0.5) => {
-    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(4); await czekaj(200);
+  // ujęcia: zablokowana (zoom podany — poprzednie zbliżenie nie przechodzi na kadr) i wolna; `srodek` — przesunięcie celu kamery
+  // od Atlasa (kocioł: środek maszyn), domyślnie Atlas
+  const ujecia = async (nazwa, kWolna = 0.5, srodek = null, zoomZ = 0.12) => {
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [${srodek || [0, 0, 0]}], zoom: ${zoomZ} })`); await klatki(4); await czekaj(200);
     await zrzut(`${nazwa}-zablokowana`);
-    await json(`${HAK}.kamera({ tryb: 'wolna', az: 30, kat: 62, przes: [${await przes(kWolna)}], zoom: 0.9 })`); await klatki(6); await czekaj(250);
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: 30, kat: 62, przes: [${srodek || await przes(kWolna)}], zoom: ${srodek ? 0.3 : 0.9} })`); await klatki(6); await czekaj(250);
     await zrzut(`${nazwa}-wolna`);
     await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(2);
   };
@@ -1884,8 +1886,10 @@ async function scenaMysliwcow() {
   wynik.atakRozkaz = (await json(`${M}.stan()`)).rozkaz;
   await probki(9000);
   await ujecia('72-atak', 0.95);
-  // zbliżenie na bombowiec gracza (rodzaj 3) w nalocie — pauza, wolna kamera przy nim (bomby w locie, wybuchy na kadłubie)
+  // zbliżenie na bombowiec gracza (rodzaj 3) w nalocie — pauza, wolna kamera przy nim (bomby w locie, wybuchy na kadłubie);
+  // bombowce lecą 7 km i wchodzą w nalot — czekanie na pierwsze bomby (najwyżej 20 s), nie stała chwila
   {
+    { const t0 = Date.now(); while (Date.now() - t0 < 20000) { if (((await json(`${M}.stan()`))?.licz?.bomby ?? 0) > 0) break; await czekaj(400); } }
     const L = await json(`${M}.lista()`), a = (await okrety()).find((o) => o.gracz);
     const bw = L.find((q) => (q.flagi & 1) && q.rodzaj === 3 && q.stan === 4) || L.find((q) => (q.flagi & 1) && q.rodzaj === 3);
     if (bw) {
@@ -1898,7 +1902,15 @@ async function scenaMysliwcow() {
     console.log(`myśliwce: bombowiec do zbliżenia ${bw ? 'jest' : 'brak'}, bomby zrzucone ${wynik.bomby}`);
   }
   wynik.atak = await json(`${M}.stan()`); wynik.b1 = await stanB();
-  console.log(`myśliwce: atak — rozkaz ${wynik.atakRozkaz}, Bellator płyty ${wynik.b0.plytyOderwane} → ${wynik.b1.plytyOderwane}, belki ${wynik.b0.belkiZerwane} → ${wynik.b1.belkiZerwane}, strzały ${wynik.atak?.licz?.strzaly}, trafienia maszyn ${wynik.atak?.licz?.trafienia}`);
+  {
+    // diagnoza ataku: stany mózgu maszyn gracza (kody `STAN_MASZYNY`) i odległość do Bellatora
+    const L = await json(`${M}.lista()`), b = (await okrety()).find((q) => q.id === idB), hist = {};
+    const d = []; for (const f of L) if (f.flagi & 1) { hist[f.stan] = (hist[f.stan] || 0) + 1; d.push(Math.round(Math.hypot(f.x - b.pozycja[0], f.y - b.pozycja[1]))); }
+    d.sort((x, y) => x - y);
+    wynik.atakStany = hist; wynik.atakOdlMed = d[d.length >> 1] ?? null;
+    console.log(`myśliwce: atak — stany maszyn gracza ${JSON.stringify(hist)}, mediana odległości do Bellatora ${wynik.atakOdlMed} j.`);
+  }
+  console.log(`myśliwce: atak — rozkaz ${wynik.atakRozkaz}, Bellator płyty ${wynik.b0.plytyOderwane} → ${wynik.b1.plytyOderwane}, belki ${wynik.b0.belkiZerwane} → ${wynik.b1.belkiZerwane}, strzały maszyn ${wynik.atak?.licz?.strzaly}, trafienia W maszyny ${wynik.atak?.licz?.trafienia} (w ataku na Bellatora bez wrogich maszyn — 0)`);
   wynik.tarcz1 = wynik.atak?.trafieniaTarcz ?? 0;
   console.log(`myśliwce: atak — trafienia w pola ${wynik.tarcz0} → ${wynik.tarcz1}`);
   if (!(wynik.b1.plytyOderwane > wynik.b0.plytyOderwane || wynik.b1.belkiZerwane > wynik.b0.belkiZerwane || wynik.tarcz1 > wynik.tarcz0)) { console.log('myśliwce: Bellator bez trafień po ataku'); kod = 1; }
@@ -1906,7 +1918,13 @@ async function scenaMysliwcow() {
   await json(`${M}.ustaw({ wrog: true })`);
   await kl('KeyJ', 74); await czekaj(400);
   await probki(7000);
-  await ujecia('73-kociol', 0.5);
+  {
+    // kadr kotła: środek maszyn (przesunięcie celu kamery od Atlasa), zoom na cały kocioł
+    const L = await json(`${M}.lista()`), a = (await okrety()).find((o) => o.gracz);
+    let sx = 0, sy = 0, sz = 0; for (const f of L) { sx += f.x; sy += f.y; sz += f.z; }
+    const n = Math.max(1, L.length), srodek = L.length ? [sx / n - a.pozycja[0], sy / n - a.pozycja[1], sz / n - a.pozycja[2]].map((v) => Math.round(v)) : null;
+    await ujecia('73-kociol', 0.5, srodek, 0.06);
+  }
   wynik.kociol = await json(`${M}.stan()`);
   // T / Tab W KOTLE (prawdziwe klawisze): namiar bierze OKRĘT, nigdy maszynę (maszyny — radar i kwadraty IFF)
   {
@@ -1928,7 +1946,7 @@ async function scenaMysliwcow() {
   const t0 = Date.now(); let st = null;
   while (Date.now() - t0 < 25000) { st = await json(`${M}.stan()`); if (st && st.rozkaz === 'W HANGARACH') break; await czekaj(500); }
   wynik.powrot = st;
-  console.log(`myśliwce: powrót — rozkaz ${st?.rozkaz}, lądowania ${st?.licz?.ladowania}, śmierci ${st?.licz?.smierci}, w locie ${st?.wLocie}`);
+  console.log(`myśliwce: powrót — rozkaz ${st?.rozkaz}, lądowania ${st?.licz?.ladowania}, śmierci ${st?.licz?.smierci} (straty gracza: obrona punktowa ${st?.licz?.stratyPd}, maszyny wroga ${st?.licz?.stratyMaszyny}, inne ${st?.licz?.stratyInne}), w locie ${st?.wLocie}`);
   if (!(st?.licz?.ladowania > 0)) { console.log('myśliwce: brak lądowań'); kod = 1; }
   if (!(wynik.start?.n > 0 || wynik.start?.wKolejce > 0)) { console.log('myśliwce: brak startu'); kod = 1; }
   // zawrotki: zmiana kursu prędkości > 150° w oknie < 1,3 s (dawny „szał”: co ~1,3 s)
@@ -1949,6 +1967,68 @@ async function scenaMysliwcow() {
   const s = await json(`${HAK}.stats()`);
   wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
   if (s.pipelineSync > 0) { console.log(`myśliwce: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
+  return wynik;
+}
+
+/**
+ * POMIAR ROZDZIELAJĄCY (myśliwce, runda 4 przeglądu): skąd płaskie +1,56 ms GPU kotła w 5120 × 1440 — obraz maszyn czy CIWS
+ * Atlasa (kocioł 2,5 km od Atlasa jest w zasięgu jego obrony punktowej). Ta sama bitwa (`--eskadry`, domyślnie 12) w wariantach,
+ * każdy od resetu i po kolei: odniesienie, PD wyłączona, wygląd CIWS „białe iskry” / „strumień”, tarcze wyłączone, partie maszyn
+ * schowane, kreski schowane, pełne efekty maszyn (bez tanich), kocioł dalej niż zasięg PD (`--kociolDaleko`, domyślnie 5000 j.).
+ * Próbki co 250 ms przez `--pomiarS` s (domyślnie 8): `gpuFrameMs`, `gpuComputeMs`, CPU klatki, krok fizyki, strzały i trafienia PD.
+ */
+async function scenaMysliwceRozdziel() {
+  const M = `${HAK}.mysliwce`, P = `${HAK}.przelaczniki`, wynik = { warianty: [] }, czasS = Number(args.pomiarS) || 8;
+  const N = Number(args.eskadry) || 12, daleko = Number(args.kociolDaleko) || 5000;
+  const sr = (Q, k) => +(Q.reduce((a, p) => a + p[k], 0) / Math.max(1, Q.length)).toFixed(3);
+  const WAR = [
+    ['odniesienie', null, null, 2500],
+    ['pdWyl', `${P}.ustaw('obronaPunktowa', 'wyl')`, `${P}.ustaw('obronaPunktowa', 'wszyscy')`, 2500],
+    ['ciwsIskry', `${P}.ustaw('wygladCiws', 'iskry')`, `${P}.ustaw('wygladCiws', 'zloty')`, 2500],
+    ['ciwsStrumien', `${P}.ustaw('wygladCiws', 'strumien')`, `${P}.ustaw('wygladCiws', 'zloty')`, 2500],
+    ['tarczeWyl', `${P}.ustaw('tarcze', 'wyl')`, `${P}.ustaw('tarcze', 'wl')`, 2500],
+    ['bezPartii', `${M}.ukryj({ partie: true })`, `${M}.ukryj({ partie: false })`, 2500],
+    ['bezKresek', `${M}.ukryj({ kreski: true })`, `${M}.ukryj({ kreski: false })`, 2500],
+    ['pelneEfekty', `${M}.ustaw({ tanieEfekty: false })`, `${M}.ustaw({ tanieEfekty: true })`, 2500],
+    ['kociolDaleko', null, null, daleko],
+    ['odniesienie2', null, null, 2500]
+  ].filter((w) => !args.warianty || String(args.warianty).split(',').includes(w[0]));
+  // `--kolejnosc a,b,a,c…` — przeplot z powtórzeniami (odniesienie między wariantami: dryf GPU w czasie przebiegu)
+  if (args.kolejnosc) { const po = new Map(WAR.map((w) => [w[0], w])); WAR.length = 0; for (const n of String(args.kolejnosc).split(',')) if (po.has(n)) WAR.push(po.get(n)); }
+  const gpuCompute = () => json(`(async () => (await import('/src/3d/core3d.js')).Core3D.gpuComputeMs ?? null)()`);
+  for (const [nazwa, wl, wyl, odl] of WAR) {
+    await json(`${HAK}.reset()`); await czekaj(800);
+    await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
+    await json(`${M}.ustaw({ wrog: false })`);
+    if (wl) await json(wl);
+    const a = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz);
+    const [x0, y0, z0] = a.pozycja;
+    for (let k = 0; k < N; k++) {
+      const strona = k % 2 ? 'piraci' : 'tn', bok = (Math.floor(k / 2) - (N / 4 - 0.5)) * 600;
+      await json(`${M}.wrogaEskadra({ x: ${x0 + bok}, y: ${y0 + odl + (k % 2 ? 1250 : -1250)}, z: ${z0 + 300}, rola: 'multirole', ile: 9, strona: '${strona}' })`);
+    }
+    // kamera na kotle (ten sam kadr we wszystkich wariantach — przesunięcie celu kamery do środka kotła)
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, ${odl}, 0], zoom: 0.12 })`);
+    await czekaj(3000);
+    const Q = [], t0 = Date.now(), w0 = (await json(`${HAK}.walka.stats()`))?.fx || {}, l0 = (await json(`${M}.stan()`))?.licz || {};
+    while (Date.now() - t0 < czasS * 1000) {
+      await czekaj(250);
+      const s = await json(`${HAK}.stats()`), m = await json(`${M}.stan()`);
+      Q.push({ gpu: s.klatka.gpuMs, gpuC: Number(await gpuCompute()) || 0, cpu: s.klatka.cpuMs, krok: s.fizyka.krokMs, fps: s.klatka.fps, n: m?.n ?? 0 });
+    }
+    const sek = (Date.now() - t0) / 1000, w1 = (await json(`${HAK}.walka.stats()`))?.fx || {}, l1 = (await json(`${M}.stan()`))?.licz || {};
+    const naS = (a0, a1, k) => +(((a1[k] || 0) - (a0[k] || 0)) / sek).toFixed(1);
+    const r = { wariant: nazwa, odl, maszyn: sr(Q, 'n'), gpuMs: sr(Q, 'gpu'), gpuComputeMs: sr(Q, 'gpuC'), cpuMs: sr(Q, 'cpu'), krokMs: sr(Q, 'krok'), fps: sr(Q, 'fps'),
+      strzalyNaS: naS(w0, w1, 'shots'), trafieniaNaS: naS(w0, w1, 'impacts'), taniNaS: naS(w0, w1, 'cheapMuzzles'),
+      zestrzeloneMaszynyNaS: naS(l0, l1, 'zestrzelonePd'), probek: Q.length };
+    wynik.warianty.push(r);
+    console.log(`myśliwce rozdziel ${nazwa}: ${JSON.stringify(r)}`);
+    if (nazwa === 'odniesienie') await zrzut('76-rozdziel-odniesienie');
+    if (wyl) await json(wyl);
+  }
+  const s = await json(`${HAK}.stats()`);
+  wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+  if (s.pipelineSync > 0) { console.log(`myśliwce rozdziel: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
   return wynik;
 }
 
@@ -5164,6 +5244,8 @@ try {
         raport.sceny.mysliwce = await scenaMysliwcow();
       } else if (sc === 'mysliwcePomiar') {
         raport.sceny.mysliwcePomiar = await scenaMysliwcePomiar();
+      } else if (sc === 'mysliwceRozdziel') {
+        raport.sceny.mysliwceRozdziel = await scenaMysliwceRozdziel();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'wnRdzen' || sc === 'wnRozpad' || sc === 'wnSilnik' || sc === 'wnWyrwa' || sc === 'wnStanowisko' || sc === 'wnKoszt' || sc === 'wnGracz') {

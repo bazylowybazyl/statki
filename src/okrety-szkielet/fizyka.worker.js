@@ -10,6 +10,7 @@ import { ScenaSzkieletu, daneModelu } from './scena.js';
 import { parsujGlb } from './obraz/glb.js';
 import { zbierzKrok, zbierzPaczke } from './migawka.js';
 import { buforyWalki } from './walka/migawkaWalki.js';
+import { buforyMysliwcow } from './mysliwce/mysliwce.js';
 // AGENT (krok 2 — napęd): automat napędu gracza żyje tylko w workerze (stan na stronę — pole `naped` pakietu kroku)
 import { utworzNapedSceny } from './naped/wpiecie.js';
 
@@ -91,7 +92,7 @@ self.onmessage = (ev) => {
       const kroki = [];
       for (let i = 0; i < m.n; i++) { const dt = sc.krok(); kroki.push(zbierzKrok(sc, dt)); }
       const { paczka, transfer } = zbierzPaczke(sc, znane, false);
-      for (const k of kroki) buforyWalki(k.walka, transfer);     // tablice walki bez kopii
+      for (const k of kroki) { buforyWalki(k.walka, transfer); buforyMysliwcow(k.mysliwce, transfer); }     // tablice walki i maszyn bez kopii
       self.postMessage({ typ: 'stan', id: m.id, wymus: !!m.wymus, kroki, paczka }, transfer);
     } else if (m.typ === 'rozkaz') {
       const f = ROZKAZY[m.nazwa];
@@ -102,7 +103,7 @@ self.onmessage = (ev) => {
       // stan po rozkazie (ramy i ciała — taran przestawia okręt; reszta zbiorczo, po resecie w całości)
       const krok = zbierzKrok(sc, 0);
       const { paczka, transfer } = zbierzPaczke(sc, znane, m.nazwa === 'reset');
-      buforyWalki(krok.walka, transfer);
+      buforyWalki(krok.walka, transfer); buforyMysliwcow(krok.mysliwce, transfer);
       self.postMessage({ typ: 'wynik', id: m.id, nazwa: m.nazwa, args: m.args, wynik, krok, paczka }, transfer);
     }
   } catch (e) { self.postMessage({ typ: 'blad', id: m.id, blad: String(e?.stack || e) }); }
