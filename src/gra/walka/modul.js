@@ -51,7 +51,7 @@ const ZASIEG_NAMIARU = 10000, ZAPAS_NAMIARU = 1.15, ZAPAS_BRONI = 1.1;
  * (narzędzia) i F-klawisze nigdy nie są blokowane.
  */
 const SKROTY_TRYBU = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyP', 'KeyH', 'KeyX', 'KeyT', 'KeyN', 'KeyB', 'KeyO',
-  'Digit1', 'Digit2', 'Digit3', 'Digit5', 'Digit6', 'Digit9', 'Space', 'Enter', 'Equal', 'Minus', 'Digit0']);
+  'Digit1', 'Digit2', 'Digit3', 'Digit5', 'Digit6', 'Digit7', 'Digit9', 'Space', 'Enter', 'Equal', 'Minus', 'Digit0']);
 const NARZEDZIA_PRZEGLADARKI = new Set(['KeyI', 'KeyJ', 'KeyC']);
 const KOMUNIKAT_MS = 1800;
 

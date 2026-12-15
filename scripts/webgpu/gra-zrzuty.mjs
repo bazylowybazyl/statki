@@ -1733,6 +1733,80 @@ function roznicaZrzutow(na, nb) {
   return { pct8: +(100 * d8 / n).toFixed(3), pct32: +(100 * d32 / n).toFixed(3) };
 }
 
+// --sceny supernova — rzeczywisty klawisz 7, formacja poza zasięgiem atomowej
+// i jeden okręt kontrolny poza falą. Ujęcia z różnych stron zatrzymane w czasie gry.
+async function scenaSupernovy() {
+  const Wk = `${HAK}.walka`, B = `${HAK}.bomby`;
+  await json(`${HAK}.reset()`); await czekaj(700);
+  const okrety = await json(`${Wk}.okrety()`), gracz = okrety.find(o => o.gracz);
+  for (const o of okrety) if (!o.gracz) await json(`${Wk}.usunOkret(${o.id})`);
+  for (const i of [1, 2]) await json(`${Wk}.ustawAuto(${i}, false)`);
+  await json(`${HAK}.wnetrznosci.ustaw(true)`);
+  const [x, y, z] = gracz.pozycja, cel = [x - 11000, y, z], grupa = [];
+  const dodaj = (dx, dy, dz) => json(`${Wk}.dodajOkret('bellator', {
+    x: ${cel[0] + dx}, y: ${cel[1] + dy}, z: ${z + dz}, kurs: ${Math.atan2(-dy, -dx)}, ai: false, dzialajacy: true })`);
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6, r = 2100 + (i % 4) * 1120;
+    grupa.push(await dodaj(r * Math.cos(a), r * Math.sin(a), (i % 3 - 1) * 530));
+  }
+  const poza = await dodaj(-9700, 0, 0);
+  const kamera = async (wys = 12300, kat = 40, az = 0) => {
+    await json(`${HAK}.kamera({ tryb:'wolna', az:${az}, kat:${kat}, zoom:${H / wys}, przes:[-11000,0,0] })`);
+    await klatki(5);
+  };
+  await kamera();
+  const px = await json(`${B}.rzut(${cel})`), w0 = (await json(`${B}.stats()`)).obraz.wybuchy;
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: px.x, y: px.y });
+  await klatki(3);
+  const czas = () => json(`${HAK}.stats().fizyka.czas`);
+  const start = await czas(), limit = Date.now() + 90000;
+  const doChwili = async (cel) => {
+    while ((await czas()) < cel) {
+      if (Date.now() > limit) throw new Error('Supernova: czas gry stanął');
+      await klatki(1);
+    }
+  };
+  for (const type of ['rawKeyDown', 'keyUp']) {
+    await cdp.send('Input.dispatchKeyEvent', { type, key: '7', code: 'Digit7', windowsVirtualKeyCode: 55 });
+  }
+  await doChwili(start + 1.9);
+  const stan = await json(`${B}.stan()`);
+  if (stan?.wynik[2] !== 2 || !(stan.gotowe[2] > 0)) throw new Error('Supernova: brak zrzutu z klawiatury');
+  await zrzut('00-kokpit');
+  while ((await json(`${B}.stats()`)).obraz.wybuchy === w0) {
+    if (Date.now() > limit) throw new Error('Supernova: brak wybuchu');
+    await klatki(1);
+  }
+  const poczatek = await czas(), kadry = [];
+  const hud = await json("document.body.classList.contains('bez-hud')");
+  await json("document.body.classList.add('bez-hud')");
+  try {
+    for (const [t, nazwa] of [[0.35, '01-implozja'], [0.83, '02-zaplon'], [1.19, '03-wyrzut'],
+      [1.78, '04-supernova'], [2.55, '06-fala'], [3.8, '07-powrot'], [5.15, '08-mglawica'], [8, '09-wraki']]) {
+      await doChwili(poczatek + t);
+      await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+      const st = await json(`${HAK}.wnetrznosci.stan()`);
+      const zniszczone = st.filter(o => grupa.includes(o.id) && o.zniszczony).length;
+      kadry.push({ nazwa, wiek: (await czas()) - poczatek, zniszczone, ...(await json(`${B}.stats()`)).obraz });
+      await zrzut(nazwa);
+      if (nazwa === '04-supernova') {
+        await kamera(8150, 67, -33); await zrzut('05-z-boku');
+        await kamera(10100, 13, 30); await zrzut('05-z-gory'); await kamera();
+      }
+      await json(`${HAK}.ustaw({ pauza: false })`);
+    }
+  } finally {
+    if (!hud) await json("document.body.classList.remove('bez-hud')");
+    await json(`${HAK}.ustaw({ pauza: false })`);
+  }
+  const koniec = await json(`${HAK}.wnetrznosci.stan()`);
+  const kontrola = koniec.filter(o => o.id === poza || o.id === gracz.id);
+  const trafione = kadry.at(-1).zniszczone;
+  if (kadry[0].zniszczone || trafione !== grupa.length || kontrola.length !== 2 || kontrola.some(o => o.rdzen < 1 || o.zniszczony)) kod = 1;
+  console.log(`Supernova: ${trafione}/${grupa.length} zniszczonych, gracz i okręt kontrolny: ${kontrola.map(o => o.rdzen)}`);
+  return { stan, kadry, kontrola };
+}
+
 async function scenaBomb() {
   const B = `${HAK}.bomby`, wynik = { przebiegi: [] };
   for (const [rodzaj, nr, klaw, kadry] of [['atom', 0, 'Digit5', [0.05, 0.35, 1.2, 3.0, 8.0]], ['plazma', 1, 'Digit6', [0.08, 0.3, 0.7, 1.15, 3.0]]].filter((p) => !args.bomby || String(args.bomby).split(',').includes(p[0]))) {
@@ -5428,6 +5502,8 @@ try {
         raport.sceny.tarczeSloty = await scenaTarczeSloty();
       } else if (sc === 'tarczeKoszt') {
         raport.sceny.tarczeKoszt = await scenaTarczeKoszt();
+      } else if (sc === 'supernova') {
+        raport.sceny.supernova = await scenaSupernovy();
       } else if (sc === 'bomby') {
         raport.sceny.bomby = await scenaBomb();
       } else if (sc === 'mysliwce') {

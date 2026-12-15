@@ -5,9 +5,9 @@
 // DOSTARCZENIE (jak demo): bomba spada z luku pod kadłubem (prędkość okrętu + opad w dół ramy okrętu), silnik ślizgu
 // prowadzi ją łukiem Hermite'a do punktu celu (wejście z góry). Cel: punkt świata albo punkt w ramie M okrętu (jedzie
 // z nim — łuk dogina się co krok do bieżącego punktu). Wybuch na końcu toru (w próżni nie ma gruntu: atomowa nie wybucha
-// „170 m nad celem”, obie wybuchają w punkcie celu). Zasięg zrzutu `zasiegZrzutu`, przeładowanie na rodzaj i okręt.
+// „170 m nad celem”, wszystkie wybuchają w punkcie celu). Zasięg zrzutu `zasiegZrzutu`, przeładowanie na rodzaj i okręt.
 //
-// WYBUCH — dwa różne przebiegi (stałe `BOMBY`, front fali r(t) jak demo):
+// WYBUCH (stałe `BOMBY`, front fali r(t) jak demo):
 //  - ATOMOWA: front fali idzie od punktu wybuchu; okręt, do którego dochodzi, dostaje go PASMAMI ODLEGŁOŚCI (co krok
 //    pasmo, które front przeszedł, najmniej `BOMBY_LIMIT.pasmo` j. — koszt): belki pękają z zanikiem (energia
 //    (1 − d / zasięg)² — bez mnożnika twardości celu: wytrzymałość jest w HP belek), płyty w kuli ognia (`para`)
@@ -18,6 +18,7 @@
 //  - PLAZMOWA: po implozji kula plazmy rośnie (`kula`, `rosnie`) i WYCINA wszystko w swoim promieniu (czyste cięcie:
 //    belki pękają bez względu na HP, płyty wyparowują — okręt na brzegu zostaje z wyciętym kawałkiem); fala krótsza
 //    i słabsza niż atomowej.
+//  - SUPERNOVA: po zapadnięciu gwiazdy jedna fala przechodzi przez całą formację, jak w atomowej, bez wycinania.
 // Okręt, który zrzucił bombę, fali nie dostaje (zapalnik z kodem swój-obcy — bomba z bliska nie rozbija zrzucającego);
 // gracz-duch (skok, hipercruise) też nie. Wraki — tak (fala rozrzuca szczątki).
 //
@@ -33,7 +34,7 @@ import { POZA_FLOAT } from '../plyty/plyty.js';
 import { POWROT } from '../plyty/powrotFali.js';
 
 /** Rodzaje bomb (numer w migawce = indeks). */
-export const RODZAJE_BOMB = Object.freeze(['atom', 'plazma']);
+export const RODZAJE_BOMB = Object.freeze(['atom', 'plazma', 'supernova']);
 
 /**
  * Stałe bomb (jednostki gry = metry dema). Front: r(t) = R · (t / T)^wyk do T, dalej z prędkością z chwili T do 1,25 R.
@@ -74,6 +75,17 @@ export const BOMBY = Object.freeze({
     rdzen: Object.freeze({ obrazenia: 22000, wybuch: 450 }),
     lot: Object.freeze({ zrzut: 24, opad: 60, czasMin: 1.5, czasMax: 5, predkosc: 3000, nachylenie: 1.0 }),
     przeladowanie: 1.2, zasiegZrzutu: 15000
+  }),
+  supernova: Object.freeze({
+    id: 'supernova', nr: 2, nazwa: 'Supernova', skrot: 'S',
+    front: Object.freeze({ R: 9000, T: 2.8, wyk: 0.68 }),
+    zasieg: 8700, para: 1500, silaWyk: 0.7,
+    kula: 0, implozja: 0.8, rosnie: 0,
+    energia: 100000, plyty: 6800, plytyV: Object.freeze([90, 390]),
+    pchniecie: 120, tarcza: 140000,
+    rdzen: Object.freeze({ obrazenia: 240000, wybuch: 8100 }),
+    lot: Object.freeze({ zrzut: 24, opad: 60, czasMin: 1.9, czasMax: 6, predkosc: 3300, nachylenie: 1.04 }),
+    przeladowanie: 45, zasiegZrzutu: 15000
   })
 });
 
@@ -183,7 +195,7 @@ export class Bomby {
   }
 
   /**
-   * Zrzut bomby `rodzaj` ('atom' | 'plazma') z okrętu `okretId` w cel: `{ punkt: [x, y, z] }` (świat fizyki) albo
+   * Zrzut bomby `rodzaj` z RODZAJE_BOMB z okrętu `okretId` w cel: `{ punkt: [x, y, z] }` (świat fizyki) albo
    * `{ okret: id, lokalny: [x, y, z] }` (rama M celu). → kod `WYNIK_BOMBY` (też w migawce: `wynikNr`, `wynikKod`).
    */
   zrzuc(okretId, rodzaj, cel) {
@@ -424,11 +436,12 @@ export function zbierzBomby(sc) {
       o += LOT_BOMBY;
     }
   }
-  const g = sc.gracz;
+  const gotowe = new Array(RODZAJE_BOMB.length);
+  for (let nr = 0; nr < gotowe.length; nr++) gotowe[nr] = Bm.przeladowanie(sc.gracz, nr);
   return {
     n, lot,
     nZd: Bm.nZd, zd: Bm.nZd ? Bm.zd.slice(0, Bm.nZd * ZD_BOMBA) : null,
-    gotowe: g ? [Bm.przeladowanie(g, 0), Bm.przeladowanie(g, 1)] : [0, 0],
+    gotowe,
     wynik: [Bm.wynikNr, Bm.wynikKod, Bm.wynikRodzaj],
     aktywne: Bm.lista.length
   };

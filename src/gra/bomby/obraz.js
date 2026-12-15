@@ -8,6 +8,7 @@
 //    pyłu z gruntu, pyłu fali i pogorzeliska (nie ma gruntu).
 //  - PLAZMA: implozja (rosnący punkt światła), błękitny błysk, kula plazmy rośnie, trzyma się z wyładowaniami (łuki
 //    w przestrzeń dookoła), zapada się z drugim błyskiem; zostaje para i żar wyciętego metalu.
+//  - SUPERNOVA: zapadająca się gwiazda, wyrzuty z biegunów i dysk materii (`supernova.js`).
 // FALA UDERZENIOWA — SAMA REFRAKCJA (decyzja użytkownika o falach), KULISTA (prośba użytkownika 2026-12-15): kula na
 // warstwie zniekształceń DIST (`src/3d/bomby/falaKulista3D.js`; w nowej grze warstwa siatek DIST działa w perspektywie).
 // Front fali na obrazie = front fali w rdzeniu (`promienFrontu`, czas od implozji) — fala dochodzi do okrętu w chwili, gdy
@@ -26,7 +27,9 @@ import { utworzKuleBomb } from '../../3d/bomby/kuleBomb3D.js';
 import { utworzFaleKuliste, FALA_KULISTA } from '../../3d/bomby/falaKulista3D.js';
 import { BOMBY, RODZAJE_BOMB, ZD_BOMBA, LOT_BOMBY, promienFrontu } from '../../okrety-szkielet/walka/bomby.js';
 import { scenaNaFizyke, fizykaNaGre } from '../uklad.js';
-import { ATOM, PLAZMA, REAKTOR, impulsDetonacji } from './impulsDetonacji.js';
+import { ATOM, PLAZMA, SUPERNOVA, REAKTOR, impulsDetonacji } from './impulsDetonacji.js';
+import { utworzSupernovy } from '../../3d/bomby/supernova3D.js';
+import { lotSupernovy, supernova } from './supernova.js';
 import { rozpryskOgnia, skupieniePlazmy, wstegiPlazmy } from './koronaDetonacji.js';
 
 /** Dodatki obrazu (strojenie po kadrach; promienie [j.], czasy [s]) — liczby z dema (`OBRAZ_FALI`), bez gruntu. */
@@ -43,6 +46,10 @@ export const OBRAZ_BOMB = {
     fala: { szer: 38, szerNaR: 0.06, sila: 22, gasnie: 1.2, wykGasniecia: 0.7 },
     // soczewka implozji (dema: koło r = 420 · (1 − 0,35 u), siła 30 u², do środka) — gauss s = 0,47 r (szczyt na r / 3)
     implozjaFali: { r: 420, s: 0.47, sila: 30 }
+  },
+  supernova: {
+    kula: SUPERNOVA.kula, poZaplonie: 7,
+    fala: { szer: 155, szerNaR: 0.055, sila: 40, gasnie: 1.15, wykGasniecia: 0.65 }
   },
   // fala na ekranie: szum siły na kuli, sufit amplitudy względem promienia kuli na ekranie (mała kula z daleka nie
   // rozrywa obrazu), skala siły z wysokością bufora (liczby dema — 2560 × 1440)
@@ -63,6 +70,7 @@ export class ObrazBomb {
     ctx.okr3d.grupa.add(this.grupa);
     this.efekty = utworzEfektyBomb({ grupa: this.grupa, ziarno: 20261215, poswiatMax: 3072 });
     this.kule = utworzKuleBomb(this.grupa);
+    this.supernovy = utworzSupernovy(this.grupa, this.efekty.szum);
     this.fale = utworzFaleKuliste(this.grupa);
     this.trybDetonacji = 'powrot';
     this.mocKamery = 1;
@@ -90,7 +98,7 @@ export class ObrazBomb {
   }
 
   start() {
-    const siatki = () => [...this.efekty.siatki, ...this.kule.siatki];
+    const siatki = () => [...this.efekty.siatki, ...this.kule.siatki, ...this.supernovy.siatki];
     Core3D.warmup.add({ name: 'bomby (kule, kłęby, smugi, poświaty, kadłubki)', objects: siatki, phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
     // fala kulista: warstwa DIST (cel `distortionTarget` z warstwy siatki), kamera perspektywy; jeden materiał na pulę
     Core3D.warmup.add({ name: 'bomby: fala kulista (DIST)', objects: () => [this.fale.siatki[0]], phase: 'loading', ortho: false });
@@ -128,6 +136,7 @@ export class ObrazBomb {
     this.stat.poswiaty = this.stat.kleby = this.stat.wLocie = this.stat.fale = this.stat.powroty = 0;
     this.efekty.wyczysc();
     this.fale.wyczysc();
+    this.supernovy.poczatek();
     this.czas = NaN;
   }
 
@@ -153,7 +162,11 @@ export class ObrazBomb {
       let b = this.lot.get(id);
       if (!b) {
         const s = OBRAZ_BOMB.lot.skala;
-        b = { nr: lot[o + 6], slad: this.efekty.slad(1.4 * s, 9 * s, 3.2, 0.42, 0.78, 0.78, 0.8, 0.5, 9 * s, 5 + lot[o + 6]), a: new Float64Array(6), b: new Float64Array(6), nowa: true, widziana: true, t: 0 };
+        const nr = lot[o + 6];
+        const slad = nr === BOMBY.supernova.nr
+          ? this.efekty.slad(18, 53, 1.2, 0.48, 0.44, 0.15, 1, 0.1, 26, 6)
+          : this.efekty.slad(1.4 * s, 9 * s, 3.2, 0.42, 0.78, 0.78, 0.8, 0.5, 9 * s, 5 + nr);
+        b = { nr, slad, a: new Float64Array(6), b: new Float64Array(6), nowa: true, widziana: true, t: 0 };
         this.lot.set(id, b);
       }
       if (b.nowa) { for (let q = 0; q < 6; q++) b.a[q] = lot[o + q]; b.nowa = false; } else b.a.set(b.b);
@@ -180,6 +193,7 @@ export class ObrazBomb {
     this.nSwiatel = 0; this.blysk = 0;
     this.kadr.w = this.slad.w = 0;
     this.fale.poczatek();
+    this.supernovy.poczatek();
     this.stat.fale = this.stat.powroty = 0;
     if (!this.lot.size && !this.wybuchy.length && !this.nReaktorow && !e.aktywne) { this.czas = czasObrazu; return; }
     const dt = Number.isFinite(this.czas) ? Math.max(0, Math.min(0.1, czasObrazu - this.czas)) : 0;
@@ -202,6 +216,11 @@ export class ObrazBomb {
     for (let i = this.wybuchy.length - 1; i >= 0; i--) {
       const w = this.wybuchy[i], t = czasObrazu - w.t0;
       if (t < 0) continue;
+      if (w.B === BOMBY.supernova) {
+        if (t - w.B.implozja < w.F.poZaplonie) supernova(this, w, t);
+        else this.wybuchy.splice(i, 1);
+        continue;
+      }
       if (w.nr === 0) zar = this._atom(w, t, dt) || zar; else zar = this._plazma(w, t, dt) || zar;
       if (t > OBRAZ_BOMB.koniec && !w.kula) this.wybuchy.splice(i, 1);
     }
@@ -210,6 +229,7 @@ export class ObrazBomb {
       for (let i = this.wybuchy.length - 1; i >= 0; i--) {
         const w = this.wybuchy[i], t = czasObrazu - w.t0, F = w.F;
         if (w.nr === 0) impulsDetonacji(this, w, ATOM, t, F.kula);
+        else if (w.B === BOMBY.supernova) impulsDetonacji(this, w, SUPERNOVA, t - w.B.implozja, F.kula);
         else impulsDetonacji(this, w, PLAZMA, t - F.implozja, w.B.kula);
       }
     }
@@ -233,6 +253,7 @@ export class ObrazBomb {
     const x = b.a[0] + (b.b[0] - b.a[0]) * alpha, y = b.a[1] + (b.b[1] - b.a[1]) * alpha, z = b.a[2] + (b.b[2] - b.a[2]) * alpha;
     const vx = b.b[3], vy = b.b[4], vz = b.b[5], v = Math.sqrt(vx * vx + vy * vy + vz * vz);
     const kx = v ? vx / v : 1, ky = v ? vy / v : 0, kz = v ? vz / v : 0;
+    if (b.nr === BOMBY.supernova.nr) return lotSupernovy(e, b, x, y, z, kx, ky, kz, v, this.czas);
     const atom = b.nr === 0;
     if (this.nowe) {
       const t = this.czas, narast = Math.max(0, Math.min(1, (b.t - 0.35) / 0.2));

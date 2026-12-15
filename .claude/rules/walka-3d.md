@@ -239,17 +239,25 @@ paths:
 - Pomiary (Node, nastawy gry ×4 / ×3): celność automatu dział — ~100% na 50% zasięgu, 91% na 90% (cel stoi), 82% na 90%
   przy 150 j/s w poprzek; czasy rozbicia Bellatora z automatem i bez — `docs/nowa-gra/ZASIEGI-broni-2026-12-14.md`.
 
-## Bomby: atomowa (5) i plazmowa (6) (prośba użytkownika 2026-12-15)
+## Bomby — atomowa (5), plazmowa (6) i Supernova (7)
 
 - Słowa użytkownika (o demie lotu Bellatorem nad miastem): „tak przenieś do gry daj mi je pod klawisz 5 i 6” — obie bomby
   z dema (`dema/miasto-lot/bomby.js`, `bombyFala.js`, `bombyObraz.js`; demo zostaje bez zmian) przeniesione do gry
-  w kosmosie. 5 — bomba atomowa, 6 — plazmowa; zrzut w punkt pod kursorem: okręt pod kursorem (punkt na jego powierzchni
+  w kosmosie. Wszystkie trzy bomby lecą w punkt pod kursorem, na okręt (punkt na jego powierzchni
   — bomba leci za nim) albo płaszczyzna na wysokości gracza. Wynik przy celowniku (`ctx.komunikatWalki`) i w linii HUD
-  modułu (gotowość obu bomb); w pauzie klawisz odrzucony z napisem (jak salwa).
+  modułu (gotowość bomb). W pauzie klawisz odrzucony z napisem (jak salwa).
+- Supernova (`Digit7` / `Numpad7`, `bomba.supernova`, indeks 2 w `RODZAJE_BOMB` i `gotowe`).
+  Po 0,8 s zapadania gwiazdy fala przechodzi przez formację w 3D do 8700 j. (6 × promień atomowej).
+  Obrażenia z odległością maleją. Fala omija zrzucającego, obejmuje też sojuszników. Powrót działa na luźne płyty.
+  `src/gra/bomby/supernova.js` odtwarza lot, zapadanie, wyrzut wzdłuż biegunów i wygasanie na zegarze obrazu.
+  `src/3d/bomby/supernova3D.js` zawiera pulę fotosfer i dysków o wspólnej osi ze strugami.
+  Korzysta z rozgrzewki bomb, szumu i partii poświat. Front, powrót, błysk i ustawienia F2 jak przy innych bombach.
+  Próba na formacji 12 Bellatorów z okrętem kontrolnym poza falą i kadrami z kilku stron
+  przez `node scripts/webgpu/gra-zrzuty.mjs --sceny supernova --tarcze wl --out .tmp/supernova`.
 - RDZEŃ (`walka/bomby.js`, `sc.bomby`, krok po walce, przed wnętrznościami — rdzeń reaktora trafiony falą ginie w tym samym
   kroku; rozkaz `bomba(id, rodzaj, cel)` bez wyniku, wynik w migawce `bomby.wynik`): lot z luku pod kadłubem łukiem
   Hermite'a (cel na okręcie — koniec łuku dogina się co krok), wybuch na końcu toru (w próżni bez „170 m nad gruntem”);
-  zasięg zrzutu 15 tys. j., przeładowanie 1,2 s na rodzaj (liczby dema), blokada w skoku / ładowaniu skoku / hipercruise'ie
+  zasięg zrzutu 15 tys. j., osobne przeładowania (atom i plazma po 1,2 s, Supernova 45 s), blokada w skoku / ładowaniu skoku / hipercruise'ie
   i z okrętu zniszczonego. FALA: front r(t) jak w demie, okręt dostaje go PASMAMI ODLEGŁOŚCI (najmniej 40 j. na pasmo —
   koszt ~2,5 ms na pasmo Atlasa): belki pękają z zanikiem E·(1 − d / zasięg)² (BEZ mnożnika twardości celu — wytrzymałość
   jest w HP belek), płyty w kuli ognia (`para`) wyparowują (`ukryj`), dalej do `plyty` odrywają się i odlatują od wybuchu.

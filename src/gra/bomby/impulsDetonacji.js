@@ -11,6 +11,10 @@ export const PLAZMA = {
   kolor: [0.045, 0.38, 1], czas: 0.085, zasieg: 3.1, drobiny: 64, zycie: 0.82,
   ...POWROT.plazma, sila: 17
 };
+export const SUPERNOVA = {
+  kolor: [0.47, 0.1, 1], czas: 0.11, zasieg: 3.1, drobiny: 112, zycie: 2.45,
+  ...POWROT.supernova, sila: 23
+};
 export const REAKTOR = {
   kolor: [0.12, 0.71, 1], czas: 0.105, zasieg: 4.5, drobiny: 80, zycie: 1.42,
   ...POWROT.reaktor, sila: 14
@@ -20,7 +24,7 @@ export const REAKTOR = {
 // Obrót z ziarna zdarzenia. W pauzie i po zmianie wariantu drobiny leżą w tych samych miejscach.
 const losuj = los(0x93f1b6);
 const drobiny = [];
-const liczbaDrobin = Math.max(ATOM.drobiny, PLAZMA.drobiny, REAKTOR.drobiny);
+const liczbaDrobin = Math.max(ATOM.drobiny, PLAZMA.drobiny, REAKTOR.drobiny, SUPERNOVA.drobiny);
 for (let i = 0; i < liczbaDrobin; i++) {
   const poprzednia = drobiny[i - i % 4];
   const a = poprzednia ? poprzednia.a + (losuj() - 0.5) * 0.21 : losuj() * 2 * Math.PI;

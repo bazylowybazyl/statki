@@ -23,7 +23,8 @@ paths:
   w kawałkach) · HIPERCRUISE / WARP (tryb napędu kroku 2). Sloty: 1 / 2 / 3 — grupy wież kroku 3 (działa, bateria główna,
   rakiety: łuk gotowości = gotowe / żywe, grupy w RĘCE świecą; znaczek nad slotem — AUTO / RĘKA dla dział i baterii, SALWA dla
   rakiet — kierowanie ogniem, reguła `walka-3d`; bez modułu walki — broń testowa kroku 1) i X SKAN; w linii nad kopułą
-  CELE n (cele wskazane; w trybie namierzania „NAMIERZANIE · CELE n”); podpowiedzi klawiszy: 1 / 2 auto / ręka, 3 salwa, C + LPM cele; reszta
+  CELE n (cele wskazane, w trybie namierzania „NAMIERZANIE · CELE n”). Podpowiedzi obejmują 1 / 2 auto / ręka,
+  3 salwa, 5 / 6 bomby, 7 Supernova (odliczanie z migawki `bomby.gotowe` w pełnych sekundach) i C + LPM cele. Reszta
   slotów starej gry ukryta. Kontrolka WARP miga w ładowaniu skoku, świeci w skoku. Karta celu (SZKIELET / PŁYTY, odległość
   3D, Δz) i wyniki skanu (10 s) w prawej kolumnie POD panelem CELÓW PODRÓŻY kroku 2 (prawy górny róg — wysokość panelu
   przez `ResizeObserver` do zmiennej `--pod-napedem` hosta kokpitu). Przyciski kokpitu bez akcji w nowej grze (CIC, Stab,

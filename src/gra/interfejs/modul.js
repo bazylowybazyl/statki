@@ -24,6 +24,7 @@ import { utworzEnvRadaru, odswiezEnv, cechyTerenu, krokCzujnikow } from './radar
 import { utworzSkaner, impuls, krokSkanera } from './skaner.js';
 import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, encjaPodKursorem, zasiegNamiaru, ustawZasiegBroniNamiaru } from './namierzanie.js';
 import { KokpitGry } from './kokpit.js';
+import { BOMBY } from '../../okrety-szkielet/walka/bomby.js';
 import { daneKokpitu, utworzDaneKokpitu, opisCelu, stanNapedu, utworzStanNapedu, stanWalki, utworzStanWalki } from './kokpitDane.js';
 import { utworzNakladke, rzutEncji } from './nakladka.js';
 import { utworzWidok, punktCelowaniaSceny } from './widok.js';
@@ -262,7 +263,7 @@ export const modulInterfejsu = {
       if (wlot !== I._wlot) { I._wlot = wlot; I._lokacja = wlot ? `${wlot} — atmosfera` : ''; }
       we.lokacja = I._lokacja;
       daneKokpitu(we, I.dane);
-      I.kokpit.aktualizujGre(I.dane);
+      I.kokpit.aktualizujGre(I.dane, ctx.fiz.bomby?.lustro?.gotowe[BOMBY.supernova.nr]);
       I.pomiar.kokpitMs = performance.now() - t2;
     }
     // nakładka co klatkę (pozy tej klatki)
