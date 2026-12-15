@@ -237,6 +237,7 @@ test('tło za Słońcem: kwadrat w płaszczyźnie środka pisze w alfę znacznik
   assert.equal(m.blending, THREE.CustomBlending);
   assert.deepEqual([m.blendSrc, m.blendDst, m.blendSrcAlpha, m.blendDstAlpha], [THREE.ZeroFactor, THREE.OneFactor, THREE.OneFactor, THREE.ZeroFactor]);
   assert.equal(m.depthTest, true); assert.equal(m.depthWrite, false);
+  assert.equal(m.depthFunc, THREE.LessDepth, 'ściśle mniejsza głębia — tarcza daleko nie traci znacznika');
   assert.match(buildFrag(m), /-128/);
   const n = read('src/3d/slonce/slonceNowe.js');
   assert.match(n, /for \(const warstwaTla of \[3, 5, 6\]\)/, 'rozgrzewka w passach ciał');

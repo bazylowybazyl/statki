@@ -3509,6 +3509,11 @@ try {
                 await json(`${HAK}.pokazGracza(false)`);
                 await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(dn).toFixed(4)}, kat: 89.5, zoom: ${zn}, przes: [0, 0, ${H * 0.42 / zn}] })`);
               });
+              await json(`${HAK}.pokazGracza(false)`);
+              await slonce({ smugi: 'mocne' }); await czekaj(300);
+              wyniki.stanNeptun = await json(`(async () => { const C = ${HAK}.wnetrze.Core3D; const S = C._blask?.smugi; if (!S) return null; return [...new Float32Array(await C.renderer.getArrayBufferAsync(S.bufor))].map((x) => +x.toFixed(5)); })()`);
+              console.log(`smugi stan z Neptuna (mgiełka wygł., zmierz., tarcza wygł., zmierz.): ${wyniki.stanNeptun}`);
+              await podglad('3-czysty-neptun');
               await json(`${HAK}.pokazGracza(true)`);
               const rozne = (pa, pb) => {
                 const a = readPng(join(out, `${pref}-3-czysty-neptun-${pa}.png`)), b = readPng(join(out, `${pref}-3-czysty-neptun-${pb}.png`));

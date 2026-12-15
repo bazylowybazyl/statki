@@ -366,6 +366,9 @@ export function materialTlaZaSloncem() {
   m.transparent = true;
   m.depthWrite = false;
   m.depthTest = true;
+  // ŚCIŚLE mniejsza głębia: przy Słońcu daleko (Neptun ×10) przód kuli i płaszczyzna środka kwantują się do tej samej
+  // wartości 24-bitowej głębi — przy LessEqual kwadrat nadpisywał znacznik TARCZY i tarcza czytała się jako zasłonięta
+  m.depthFunc = THREE.LessDepth;
   m.side = THREE.DoubleSide;
   m.forceSinglePass = true;
   m.blending = THREE.CustomBlending;
