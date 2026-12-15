@@ -1,12 +1,12 @@
 // NOWA GRA — MIGAWKA TARCZ worker → strona (moduł czysty; wołana z `walka/migawkaWalki.js`).
 //
 // Na KAŻDY krok: stan tarczy okrętu w kolejności `sc.okrety` (Float32Array, `POLA_TARCZY` liczb na okręt: ma tarczę,
-// HP, max, stan, postęp, liczba dziur, tryb TARCZE), przełącznik sceny, zdarzenia trafień pola (`ZD_TARCZA` — Float64Array) i BITY
+// HP, max, stan, postęp, liczba dziur, tryb TARCZE — odbudowa, tryb TARCZE — pole pokazane / lot), przełącznik sceny, zdarzenia trafień pola (`ZD_TARCZA` — Float64Array) i BITY
 // DZIUR przebicia tylko okrętów, którym się zmieniły (rzadkie). Lustro (`zastosujTarcze`) pisze to w `ok.tarcza`
 // (`TarczaOkretu` — ta sama klasa co w workerze; kształt liczony na stronie z tych samych danych) i `walka.zd.tarcze`.
 import { ZD_TARCZA } from '../walka/walka.js';
 
-export const POLA_TARCZY = 7;
+export const POLA_TARCZY = 8;
 
 /** Worker: tarcze po kroku → pola pakietu walki. */
 export function zbierzTarcze(sc, W) {
@@ -15,7 +15,7 @@ export function zbierzTarcze(sc, W) {
   for (let i = 0; i < L.length; i++) {
     const T = L[i].tarcza, o = i * POLA_TARCZY;
     if (!T) continue;
-    st[o] = 1; st[o + 1] = T.val; st[o + 2] = T.max; st[o + 3] = T.stan; st[o + 4] = T.postep; st[o + 5] = T.nDziur; st[o + 6] = T.postawa ? 1 : 0;
+    st[o] = 1; st[o + 1] = T.val; st[o + 2] = T.max; st[o + 3] = T.stan; st[o + 4] = T.postep; st[o + 5] = T.nDziur; st[o + 6] = T.postawa ? 1 : 0; st[o + 7] = T.pokaz ? 1 : 0;
     if (T._werWyslana !== T.wersjaDziur) {
       T._werWyslana = T.wersjaDziur;
       (dziury || (dziury = [])).push({ i, bity: T.dziury.slice() });
@@ -35,7 +35,7 @@ export function zastosujTarcze(sc, W, k) {
     if (!st[o]) continue;
     const T = W.utworzTarcze(L[i]);     // worker ją ma (st[o] = 1 tylko dla zbudowanej tarczy)
     if (!T) continue;
-    T.val = st[o + 1]; T.max = st[o + 2]; T.stan = st[o + 3]; T.postep = st[o + 4]; T.nDziur = st[o + 5]; T.postawa = st[o + 6] > 0.5;
+    T.val = st[o + 1]; T.max = st[o + 2]; T.stan = st[o + 3]; T.postep = st[o + 4]; T.nDziur = st[o + 5]; T.postawa = st[o + 6] > 0.5; T.pokaz = st[o + 7] > 0.5;
     T.wl = sc.tarczeWl && (L[i] === sc.gracz || L[i].dzialajacy !== false);
   }
   if (k.dziury) for (const d of k.dziury) {

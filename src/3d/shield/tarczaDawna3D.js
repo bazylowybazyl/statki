@@ -31,7 +31,7 @@
 // slotu względem początku siatek (klej `src/gra/tarcze/obraz.js`).
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, Loop, abs, atan, cameraProjectionMatrix, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, instancedArray,
+  Fn, If, Loop, abs, atan, cameraProjectionMatrix, clamp, cos, cross, dFdx, dFdy, dot, exp, float, floor, fract, fwidth, instancedArray,
   instanceIndex, int, length, max, min, mix, modelViewMatrix, normalize, positionGeometry, screenSize, select, sin, smoothstep,
   sqrt, step, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4, texture, hash, saturate, log
 } from 'three/tsl';
@@ -659,7 +659,7 @@ export class PulaTarczDawnych3D {
       vP.assign(pv);
       const klip = vec4(cameraProjectionMatrix.mul(vec4(pv, 1.0))).toVar();
       // DIST (cel bez głębi): tylko płytki zwrócone do kamery — trafienie w tylną stronę pola nie wygina kadłuba z przodu
-      const przod = tylkoPoza ? step(0.0, dot(nv0, pv.negate())) : float(1.0);
+      const przod = tylkoPoza ? float(step(0.0, dot(nv0, pv.negate()))).toVar('tdPrzod') : float(1.0);
       return mix(vec4(2.0, 2.0, 2.0, 1.0), klip, step(1e-6, scale).mul(przod));
     })();
 
@@ -911,9 +911,10 @@ export class PulaTarczDawnych3D {
       const nv = normalize(vFn).toVar();
       const V = normalize(vFp.negate()).toVar();
       const nvd = abs(dot(nv, V)).toVar();
-      // pochodna na początku (pułapki 15, 29): odległość od sylwetki w px = n·v / (2 · |∇(n·v)|) — dla każdego kształtu
+      // pochodna na początku (pułapki 15, 29): odległość od sylwetki w px = n·v / (2 · |∇(n·v)|) — dla każdego kształtu;
+      // długość gradientu (nie `fwidth` = |dx| + |dy|, które na skośnych krawędziach zaniża odległość do √2 razy)
       const fwN = float(0.0).toVar();
-      fwN.assign(fwidth(nvd));
+      fwN.assign(length(vec2(dFdx(nvd), dFdy(nvd))));
       const R = max(prm(slotF, SLOT_D.MISC).z, 1.0).toVar();
       const pxj = screenSize.y.mul(0.5).mul(cameraProjectionMatrix.element(int(1)).y).div(max(vFp.z.negate(), 1.0)).toVar();
       return { slotF, nv, V, nvd, R, pxj, fwN };
@@ -1136,7 +1137,10 @@ export class PulaTarczDawnych3D {
     this._spCount = 0;
     this.iskryUzyte = 0;
     // zgłoszenia w locie (pierścień): początek w puli, koniec życia [czas obrazu] — łuk żywych iskier
-    this._zgl = { od: new Int32Array(512), koniec: new Float64Array(512), glowa: 0, ogon: 0 };
+    // `cum` — łączna liczba iskier wyemitowanych przed zgłoszeniem (po zawinięciu pierścienia indeks `od` nie mówi, ile
+    // iskier od niego minęło); przepełnienie rejestru łączy dwa najstarsze zgłoszenia (łuk nie gubi żywych iskier)
+    this._zgl = { od: new Int32Array(512), cum: new Float64Array(512), koniec: new Float64Array(512), glowa: 0, ogon: 0 };
+    this._wyemitowane = 0;
   }
 
   /** Model (wpis `ShieldPool3D.zarejestrujModel` + kształt K): sąsiedzi płytek i mapa sześcianu kształtu → GPU (raz). */
@@ -1181,10 +1185,17 @@ export class PulaTarczDawnych3D {
     this.spC[i].set(vmin, vmax, lmin, lmax);
     this.spD[i].set(flyFrac, heat, width, spread);
     this.spE[i].set(slot, 0, 0, 0);
-    const Z = this._zgl, q = Z.glowa;
-    Z.od[q] = this._spCursor; Z.koniec[q] = koniec;
+    const Z = this._zgl;
+    if (((Z.glowa + 1) & 511) === Z.ogon) {
+      // rejestr pełny: dwa najstarsze w jedno (początek starszego, koniec życia późniejszy)
+      const a = Z.ogon, b = (a + 1) & 511;
+      Z.od[b] = Z.od[a]; Z.cum[b] = Z.cum[a]; if (Z.koniec[a] > Z.koniec[b]) Z.koniec[b] = Z.koniec[a];
+      Z.ogon = b;
+    }
+    const q = Z.glowa;
+    Z.od[q] = this._spCursor; Z.cum[q] = this._wyemitowane; Z.koniec[q] = koniec;
     Z.glowa = (q + 1) & 511;
-    if (Z.glowa === Z.ogon) Z.ogon = (Z.ogon + 1) & 511;   // przepełnienie rejestru — najstarsze zgłoszenie odpada
+    this._wyemitowane += n;
     this._spCursor = (this._spCursor + n) % DAWNA_ISKRY;
     return n;
   }
@@ -1197,10 +1208,10 @@ export class PulaTarczDawnych3D {
     while (Z.ogon !== Z.glowa && Z.koniec[Z.ogon] < czas) Z.ogon = (Z.ogon + 1) & 511;
     let len = 0;
     if (Z.ogon !== Z.glowa) {
-      const od = Z.od[Z.ogon];
-      len = (this._spCursor - od + N) % N;
-      if (len === 0) len = N;
-      this.U.spOd.value = od;
+      const odZgl = this._wyemitowane - Z.cum[Z.ogon];
+      // od najstarszego żywego zgłoszenia wyemitowano ≥ N iskier — pierścień obiegł całość: łuk = cała pula od kursora
+      if (odZgl >= N) { len = N; this.U.spOd.value = this._spCursor; }
+      else { len = odZgl; this.U.spOd.value = Z.od[Z.ogon]; }
     }
     this.iskryUzyte = len;
     this.sparkMesh.geometry.instanceCount = len;

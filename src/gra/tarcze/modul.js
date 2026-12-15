@@ -43,9 +43,10 @@ export const modulTarcz = {
   przedRenderem(ctx, t) { S.obraz?.klatka(t.dtGry, t.cam); },
 
   liniaHud(ctx) {
-    // tryb działa tylko z polem (bez skoku, pęknięcia, przy włączonych tarczach) — lustro niesie stan skuteczny
-    const p = !!ctx.fiz?.gracz?.tarcza?.postawa;
-    return p ? 'TRYB TARCZE (V): pole twardsze i widoczne, lot × 0,4' : '';
+    // zamiar (V) z flagi sceny; pole pokazane i wolniejszy lot tylko z żywym polem poza skokiem (lustro: `T.pokaz`)
+    const fiz = ctx.fiz;
+    if (!fiz?.postawaTarcz) return '';
+    return fiz.gracz?.tarcza?.pokaz ? 'TRYB TARCZE (V): pole twardsze i widoczne, lot × 0,4' : 'TRYB TARCZE — czeka na pole';
   },
 
   hak(ctx) {
@@ -70,7 +71,12 @@ export const modulTarcz = {
       /** Obraz pól wł. / wył. (pomiar kosztu GPU na tej samej klatce; rdzeń i blokowanie bez zmian). */
       widoczne(wl) { if (S.obraz) S.obraz.pokaz = !!wl; return !!wl; },
       /** Stres obrazu (pomiar GPU przy pełnej puli): sztuczne trafienia tylko w obrazie w `n` okrętów z tarczą; 0 — wył. */
-      stres(n = 12) { if (S.obraz) S.obraz.stres = Math.max(0, n | 0); return S.obraz ? S.obraz.stres : 0; },
+      stres(n = 12, naSek = 0, ciezkie = false) {
+        if (S.obraz) { S.obraz.stres = Math.max(0, n | 0); S.obraz.stresNaSek = Math.max(0, +naSek || 0); S.obraz.stresCiezkie = !!ciezkie; }
+        return S.obraz ? S.obraz.stres : 0;
+      },
+      /** Pęknięcie tylko w obrazie `n` tarcz naraz (pomiar GPU; rdzeń bez zmian). */
+      pekniecieObrazu(n = 12) { return S.obraz ? S.obraz.pekniecieObrazu(n) : 0; },
       strojenie: TARCZE_3D_STROJENIE,
       dawne: TARCZE_DAWNE
     };
