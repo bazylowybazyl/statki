@@ -1,0 +1,615 @@
+// Płaty na równoleżnikach sfery. Liczba płatów w pasie jest całkowita,
+// dzięki czemu po przejściu przez południk wracają te same rośliny.
+// Pozycja pnia jest liczona raz, w podwójnej precyzji. Dopiero po odjęciu
+// początku okna przekazujemy ją do GPU.
+import * as THREE from 'three/webgpu';
+import {
+  Fn, attribute, dot, length, max, mix, normalize, positionGeometry, sin, smoothstep, float,
+  Discard, cross, floor, fract, step, texture, uniform, uv, varyingProperty, vec2, vec3, vec4,
+  atan, exp, uniformArray, int
+} from 'three/tsl';
+import { zbierzZakres } from '../../src/3d/zakresyWysylki.js';
+import { probka, smooth, TAU, SKALE, OSIE, szum } from './pole.js';
+import { mapaPodloza } from './podloze.js';
+
+function los(i) {
+  i = Math.imul(i ^ (i >>> 16), 0x7feb352d);
+  i = Math.imul(i ^ (i >>> 15), 0x846ca68b);
+  return ((i ^ (i >>> 16)) >>> 0) / 4294967296;
+}
+
+function pole(p, s, i) {
+  const a = OSIE[i], l = SKALE[i], t = 2 * (s.x * a[0] + s.y * a[1] + s.z * a[2]);
+  return szum(p.noise, (s.x - t * a[0]) / l, (s.y - t * a[1]) / l, (s.z - t * a[2]) / l);
+}
+
+// Te same skale wilgotności i plam lasu co w materiale powierzchni.
+export function zwarcie(p, s) {
+  const plama = pole(p, s, 5) * 0.55 + pole(p, s, 6) * 0.30 + pole(p, s, 7) * 0.15;
+  const rejon = (pole(p, s, 2) - 0.5) * 0.54 + (pole(p, s, 3) - 0.5) * 0.33 - (pole(p, s, 4) - 0.5) * 0.26;
+  return smooth(0.45, 0.64, plama + rejon + (s[2] - 0.5) * 0.47);
+}
+
+const BOK = 13;
+export const LAS = 920, DALEKI_LAS = 6900, TRAWA = 172, KEPY = TRAWA * 5;
+const RUNO = 54;
+const PELNY_BUK = 180, PODZIAL_LASU = 4;
+const LIMIT = 11 ** 2 * (Math.ceil(BOK / PODZIAL_LASU) * PODZIAL_LASU) ** 2;
+export const RUMOSZ = 112;
+const MIN_SKALA = 0.105, ZMIANA_SKALI = 1.16;
+// Względne położenia buków w zagajniku w metrach, wspólne dla atlasu i modeli.
+const UKLAD = Array.from({ length: 16 }, (_, i) => ({
+  x: (i % 4 - 1.5 + los(i + 11) - 0.5) * 16,
+  y: (Math.floor(i / 4) - 1.5 + los(i + 56) - 0.5) * 16,
+  z: los(i * 13 + 19)
+}));
+// Małe kępy i ich odległa reprezentacja rosną wokół tych samych punktów.
+const TRAWNIK = Array.from({ length: 25 }, (_, i) => ({
+  x: (i % 5 - 2.5 + los(i + 24)) * (KEPY / (4.48 * BOK * 5)),
+  y: (Math.floor(i / 5) - 2.5 + los(i + 133)) * (KEPY / (4.48 * BOK * 5)),
+  z: los(i + 77) * 0.21 - 0.105
+}));
+function kolejnosc(bok) {
+  const pol = (bok - 1) / 2;
+  return Array.from({ length: bok * bok }, (_, i) => ({
+    x: i % bok - pol, y: Math.floor(i / bok) - pol
+  })).sort((a, b) => a.x * a.x + a.y * a.y - b.x * b.x - b.y * b.y);
+}
+const BLISKO = kolejnosc(11), DALEKO = kolejnosc(19);
+function korzen(dane, n, s, R, ziarno) {
+  const r = 1 + s.h / R;
+  dane[n] = s.x * r;
+  dane[n + 1] = s.y * r;
+  dane[n + 2] = s.z * r;
+  dane[n + 3] = ziarno;
+  return n + 4;
+}
+
+function zasiej(p, plat, i, j, kolumny, pasy, rodzaj, s, podzial) {
+  // Bliski płat drzew to ćwiartka w każdej osi tego samego płatu
+  // zagajników. Zmienia się dokładność próbkowania wysokości pni.
+  const ix = Math.floor(i / podzial), iy = Math.floor(j / podzial);
+  const runo = rodzaj === 'runo', trawa = rodzaj === 'trawa' || runo, kamienie = rodzaj === 'rumosz';
+  const pocz = Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ (runo ? 71391 : trawa ? 84275 : kamienie ? 321133 : 0);
+  const rozrzut = trawa && !runo ? 0.29 : 0.8;
+  const x0 = Math.floor(i % podzial * BOK / podzial), x1 = Math.floor((i % podzial + 1) * BOK / podzial);
+  const y0 = Math.floor(j % podzial * BOK / podzial), y1 = Math.floor((j % podzial + 1) * BOK / podzial);
+  let n = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const k = x + y * BOK;
+    const id = pocz + 11 * k;
+    const lon = TAU * (ix + (x + 0.5 + rozrzut * (los(id) - 0.5)) / BOK) * podzial / kolumny;
+    const lat = Math.PI * ((iy + (y + 0.5 + rozrzut * (los(id + 1) - 0.5)) / BOK) * podzial / pasy - 0.5);
+    probka(p, lon, lat, s);
+    if (s.teren < 9 || s.brt < 0.0016) continue;
+    const cieplo = s[1] - (s.h - s[0] + Math.max(0, s[0] - 1250) * (0.35 / 1.35)) * 0.00016;
+    if (kamienie) {
+      const skaly = Math.max(smooth(1150, 2650, s.h), 1 - smooth(0.27, 0.49, cieplo));
+      const plamy = pole(p, s, 8) * 0.64 + pole(p, s, 10) * 0.36;
+      const udzial = smooth(0.28, 0.72, plamy) * (0.055 + skaly * 0.86);
+      if (los(id + 2) < udzial) {
+        const rozmiar = los(id + 3) * (0.62 + 0.38 * skaly);
+        n = korzen(plat.dane, n, s, p.R, rozmiar);
+      }
+      continue;
+    }
+    const klimat = smooth(trawa ? 0.22 : 0.34, 0.48, cieplo) * smooth(0.17, 0.42, s[2]);
+    if (klimat <= 0) continue;
+    const las = zwarcie(p, s);
+    const gestosc = klimat * (trawa ? 1 - (runo ? 0.12 : 0.065) * las : 0.014 + 0.97 * las);
+    if (los(id + 2) >= gestosc) continue;
+    // Odcień łąki jest wspólny dla obu poziomów kęp i gruntu.
+    const ziarno = trawa ? 0.11 + 0.78 * (pole(p, s, 7) * 0.6 + pole(p, s, 8) * 0.4)
+      + (runo ? (los(id + 3) - 0.5) * 0.32 : 0) : los(id + 3);
+    if (podzial === 1) {
+      n = korzen(plat.dane, n, s, p.R, ziarno);
+      continue;
+    }
+    const a = ziarno * 135.7, skala = trawa ? 1 : 0.76 + ziarno * 0.69;
+    const u = Math.sin(a) * skala, v = Math.cos(a) * skala, r = p.R * Math.max(0.00001, Math.cos(lat));
+    const rozklad = trawa ? TRAWNIK : UKLAD;
+    for (let t = 0; t < rozklad.length; t++) {
+      // Prześwity pod koronami powstają pojedynczo, wewnątrz płatu.
+      if (trawa && los(id + 11741 + t * 173) < las * 0.42) continue;
+      const b = rozklad[t];
+      const l = lon + (b.x * u - b.y * v) / r, szer = lat + (b.y * u + b.x * v) / p.R;
+      probka(p, l, szer, s);
+      if (s.teren < 6 || s.brt < 0.001) continue;
+      n = korzen(plat.dane, n, s, p.R, (ziarno + b.z) % 1);
+    }
+  }
+  plat.i = i; plat.j = j; plat.n = n;
+}
+
+// Trawa nie rzuca cienia poza własnym płatem. Wysyłamy tylko kępy w polu
+// widzenia z zapasem na obrót (~0,05 rad), lot o 0,34 boku okna, zmianę
+// wysokości i ugięcie źdźbeł. Nie sortujemy bufora przy każdym ruchu.
+function kadrTrawy(u, promien) {
+  const kamera = u.kamera, obrot = new THREE.Quaternion();
+  const macierz = new THREE.Matrix4(), kadr = new THREE.Frustum();
+  const kula = new THREE.Sphere(new THREE.Vector3(), promien * 0.17 + (promien === KEPY ? 15 : 4));
+  const od = new THREE.Vector3();
+  let aspekt = 0, wysokosc = 0;
+  function aktualny() {
+    return aspekt === kamera.aspect && Math.abs(obrot.dot(kamera.quaternion)) > 0.9997 &&
+      Math.abs(wysokosc - u.baza.value - u.wys.value) < promien * 0.03;
+  }
+  function ustaw() {
+    aspekt = kamera.aspect;
+    wysokosc = u.baza.value + u.wys.value;
+    obrot.copy(kamera.quaternion);
+    macierz.multiplyMatrices(kamera.projectionMatrix, kamera.matrixWorldInverse);
+    kadr.setFromProjectionMatrix(macierz, kamera.coordinateSystem);
+  }
+  function przecina(x, y, z) {
+    od.set(x, y, z);
+    kula.center.set(od.dot(u.E.value), od.dot(u.N.value), od.dot(u.Z.value) - u.baza.value);
+    return kadr.intersectsSphere(kula);
+  }
+  return { aktualny, ustaw, przecina };
+}
+
+function okno(p, mesh, offset, rodzaj, promien, cien, kadr = null) {
+  const g = mesh.geometry, a = g.attributes.korzen;
+  const daleko = promien === DALEKI_LAS;
+  const podzial = promien === LAS ? PODZIAL_LASU : promien === TRAWA ? 5 : 1;
+  const porzadek = daleko ? DALEKO : BLISKO, szerokosc = daleko ? 19 : 11;
+  const porcja = daleko ? 15 : 6;
+  const plat = Array.from({ length: porzadek.length }, () => ({
+    dane: new Float64Array((Math.ceil(BOK / podzial) * podzial) ** 2 * 4), i: -1, j: -1, n: 0
+  }));
+  const bok = (daleko ? LAS * PODZIAL_LASU : promien) / 4.48;
+  const pasy = Math.round(p.R * Math.PI / (bok * podzial)) * podzial;
+  const s = {};
+  let x = 0, y = 0, z = 0, pelne = false, wyslane = false;
+  return (lon, lat, h, tu) => {
+    // Podczas zejścia wypełniaj okno z wyprzedzeniem. Po skoku na drugą
+    // półkulę najpierw powstaje środek, z ograniczoną liczbą próbek na krok.
+    const rysuj = h < promien;
+    if (h >= promien * 2.4 || tu.h > 5300 || tu[0] < -950) {
+      mesh.visible = false;
+      return true;
+    }
+    offset.set(x - tu.x, y - tu.y, z - tu.z);
+    if (pelne && (!rysuj || (wyslane && (!kadr || kadr.aktualny()))) && offset.lengthSq() < bok * bok * 0.11) {
+      mesh.visible = rysuj && g.instanceCount > 0;
+      return true;
+    }
+    x = tu.x; y = tu.y; z = tu.z; offset.set(0, 0, 0);
+    if (kadr && rysuj) kadr.ustaw();
+    const rzad = Math.floor((lat / Math.PI + 0.5) * pasy);
+    let n = 0, nowe = 0;
+    pelne = true;
+    const radialna = 1 + tu.h / p.R;
+    const ox = x * radialna, oy = y * radialna, oz = z * radialna;
+    for (let nr = 0; nr < porzadek.length; nr++) {
+      const { x: di, y: dj } = porzadek[nr];
+      const j = rzad + dj;
+      if (j < 0 || j >= pasy) continue;
+      const pas = (Math.floor(j / podzial) + 0.5) * podzial;
+      const kolumny = Math.max(1, Math.round(2 * pasy / podzial * Math.sin(Math.PI * pas / pasy))) * podzial;
+      if (di < -Math.floor(kolumny / 2) || di >= Math.ceil(kolumny / 2)) continue;
+      const indeks = Math.floor(lon / TAU * kolumny) + di;
+      const i = ((indeks % kolumny) + kolumny) % kolumny;
+      const q = plat[(j % szerokosc) * szerokosc + ((indeks % szerokosc) + szerokosc) % szerokosc];
+      if (q.i !== i || q.j !== j) {
+        if (nowe >= porcja) { pelne = false; continue; }
+        zasiej(p, q, i, j, kolumny, pasy, rodzaj, s, podzial);
+        nowe++;
+      }
+      if (!rysuj) continue;
+      const d = q.dane;
+      for (let t = 0; t < q.n; t += 4) {
+        // Odległość od gruntu pod kamerą, również na wyżynach.
+        const dx = d[t] - ox, dy = d[t + 1] - oy, dz = d[t + 2] - oz;
+        if (dx * dx + dy * dy + dz * dz > (promien + bok * 0.34) ** 2) continue;
+        if (kadr && !kadr.przecina(d[t] - x, d[t + 1] - y, d[t + 2] - z)) continue;
+        a.setXYZW(n++, d[t] - x, d[t + 1] - y, d[t + 2] - z, d[t + 3]);
+      }
+    }
+    wyslane = rysuj;
+    mesh.visible = n > 0;
+    if (!rysuj) return pelne;
+    g.instanceCount = n;
+    if (cien) cien.zapisz(a.array, n);
+    if (n) zbierzZakres(a, 0, n * 4);
+    return pelne;
+  };
+}
+
+const N_CIEN = 768;
+
+// Rzut koron i kamieni na płaszczyznę styczną w środku okna. Przesunięcie
+// cienia zależy od słońca, sama mapa zmienia się tylko przy zmianie okna.
+export function cienPokrycia(u, promien) {
+  const daleko = promien === DALEKI_LAS, rumosz = promien === RUMOSZ;
+  const bokCienia = 2 * promien + (daleko ? 148 : rumosz ? 4 : 36);
+  const dane = new Uint8Array(N_CIEN * N_CIEN);
+  const t = new THREE.DataTexture(dane, N_CIEN, N_CIEN, THREE.RedFormat);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  const offset = uniform(new THREE.Vector3()), E = uniform(new THREE.Vector3()), N = uniform(new THREE.Vector3());
+  const aktywne = uniform(0);
+  function zapisz(a, n) {
+    const e = E.value.copy(u.E.value), b = N.value.copy(u.N.value), sk = N_CIEN / bokCienia;
+    dane.fill(0);
+    for (let i = 0; i < n * 4; i += 4) {
+      const x = (a[i] * e.x + a[i + 1] * e.y + a[i + 2] * e.z) * sk + N_CIEN / 2 - 0.5;
+      const y = (a[i] * b.x + a[i + 1] * b.y + a[i + 2] * b.z) * sk + N_CIEN / 2 - 0.5;
+      const z = a[i + 3];
+      const r = (rumosz ? (MIN_SKALA + ZMIANA_SKALI * z ** 4) * 1.65 :
+        daleko ? (0.76 + 0.69 * z) * 42 : (0.73 * z + 0.64) * 7.7) * sk;
+      for (let v = Math.max(0, Math.ceil(y - r)); v <= Math.min(y + r, N_CIEN - 1); v++) {
+        for (let w = Math.max(0, Math.ceil(x - r)); w <= Math.min(x + r, N_CIEN - 1); w++) {
+          const d = ((v - y) ** 2 + (w - x) ** 2) / (r * r);
+          const j = v * N_CIEN + w;
+          dane[j] = Math.max(dane[j], Math.min(255, 350 * (1 - d)));
+        }
+      }
+    }
+    t.needsUpdate = true;
+  }
+  function probkuj(lok) {
+    const swiat = u.E.mul(lok.x).add(u.N.mul(lok.y)).sub(offset);
+    const q = vec2(dot(swiat, E), dot(swiat, N)).div(bokCienia).add(0.5);
+    const slonce = u.sun.xy.mul((rumosz ? 0.29 : 9) / bokCienia).div(max(0.25, u.sun.z));
+    const a = texture(t, q, 0).r, b = texture(t, q.add(slonce), 0).r;
+    const d = length(lok.sub(vec3(0, 0, u.wys)));
+    const sila = daleko ? smoothstep(410, 840, d).mul(0.72) : 1;
+    return a.mul(rumosz ? 0.5 : 0.31).add(b.mul(rumosz ? 0.43 : 0.63))
+      .mul(smoothstep(promien * 0.55, promien, d).oneMinus()).mul(aktywne).mul(sila);
+  }
+  return { offset, aktywne, zapisz, probkuj };
+}
+
+// Kępy trawy i buk z tego samego zestawu z Blendera co w demie miasta.
+function roslina(buk, daleka, runo) {
+  const g = new THREE.InstancedBufferGeometry();
+  if (buk && daleka) {
+    // Grupa drzew w jednym egzemplarzu. Przy tej podziałce są już
+    // za małe na osobną geometrię liści i pni.
+    const pozycje = [], rogi = [], indeks = [];
+    for (let k = 0; k < UKLAD.length; k++) {
+      const { x, y, z } = UKLAD[k], n = k * 4;
+      for (let i = 0; i < 4; i++) {
+        pozycje.push(x, y, z);
+        rogi.push(i % 2, i >> 1);
+      }
+      indeks.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
+    }
+    g.setIndex(indeks);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pozycje, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(rogi, 2));
+  } else if (buk) {
+    const geo = buk.geometrie.get(buk.manifest.odmiany[0].lod[1].wezel);
+    g.setAttribute('pelny', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count), 1));
+    for (const nazwa of ['position', 'color', 'uv', 'normal']) g.setAttribute(nazwa, geo.attributes[nazwa]);
+    g.setIndex(geo.index);
+  } else {
+    const pozycje = [], barwy = [], indeks = [];
+    // Ostatni kanał oznacza kłos z bliska, a w dalszych kępach położenie wszerz.
+    function wierzch(x, y, z, t, ton, znak = 0) {
+      pozycje.push(x, y, z);
+      barwy.push(t, ton, Math.max(0, z) ** 2, znak);
+    }
+    const lisc = (x, y, kat, h, szer, luk, ton, dlugi) => {
+      const u = Math.cos(kat), v = Math.sin(kat), dx = u * szer, dy = v * szer;
+      const bx = v * luk, by = -u * luk;
+      const n = pozycje.length / 3;
+      wierzch(x - dx, y - dy, daleka ? -0.31 : -0.11, 0, ton);
+      wierzch(x + dx, y + dy, daleka ? -0.31 : -0.11, 0, ton, daleka ? 1 : 0);
+      indeks.push(n, n + 1, n + 2);
+      if (daleka) {
+        wierzch(x + bx - dx * 0.81, y + by - dy * 0.81, h, 1, ton);
+        wierzch(x + bx + dx * 0.81, y + by + dy * 0.81, h, 1, ton, 1);
+        indeks.push(n + 1, n + 3, n + 2);
+        return;
+      }
+      if (dlugi) {
+        wierzch(x + bx * 0.31 - dx * 0.52, y + by * 0.31 - dy * 0.52, h * 0.57, 0.6, ton);
+        wierzch(x + bx * 0.31 + dx * 0.52, y + by * 0.31 + dy * 0.52, h * 0.57, 0.6, ton);
+        indeks.push(n + 1, n + 3, n + 2, n + 2, n + 3, n + 4);
+      }
+      wierzch(x + bx, y + by, h, 1, ton);
+    };
+    if (daleka) {
+      for (let i = 0; i < TRAWNIK.length; i++) {
+        const { x, y, z } = TRAWNIK[i];
+        for (let j = 0; j < 4; j++) {
+          const n = i * 4 + j;
+          lisc(x + los(n + 475) * 1.8 - 0.9, y + los(n + 77) * 1.8 - 0.9, n * 2.4,
+            0.47 + 0.55 * los(n + 115), 0.37 + 0.38 * los(n + 71), 0.34 + 0.4 * los(n + 888),
+            z * 2 + los(n) * 0.4, false);
+        }
+      }
+    } else {
+      const ile = runo ? 24 : 46;
+      for (let i = 0; i < ile; i++) {
+        const kat = i * 2.4, od = Math.sqrt((i + 0.5) / ile);
+        const x = Math.sin(kat) * od * (runo ? 0.91 : 2.02), y = Math.cos(kat) * od * (runo ? 0.72 : 1.66);
+        const h = (runo ? 0.09 + los(i + 174) * 0.23 : 0.32 + los(i + 357) * 0.44) * (1.22 - 0.52 * od);
+        for (let j = 0; j < 4; j++) {
+          const n = i * 4 + j, a = n * 2.4, l = h * (0.63 + los(n + 991) * 0.56);
+          lisc(x + 0.09 * Math.cos(a), y + 0.09 * Math.sin(a), a, l,
+            (runo ? 0.009 : 0.014) + 0.021 * los(n + 11), (0.27 + 0.52 * los(n + 97)) * l,
+            los(n + 36) * 0.44 - 0.12, j === 0 && (!runo || i % 2 === 0));
+        }
+        if (!runo && i % 6 === 0) {
+          const dx = Math.cos(kat) * 0.009, dy = Math.sin(kat) * 0.009, z = h * 1.12;
+          // Kłos dzieli wierzchołek ze źdźbłem również przy silnym podmuchu.
+          lisc(x, y, kat, z, 0.013, 0, 0.22, true);
+          const n = pozycje.length / 3 - 1;
+          wierzch(x - dx, y - dy, z + 0.04, 0.87, 0.37, 1);
+          wierzch(x + dx, y + dy, z + 0.04, 0.87, 0.37, 1);
+          wierzch(x, y, z + 0.12, 1, 0.42, 1);
+          indeks.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
+        }
+      }
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pozycje, 3));
+    g.setAttribute('barwa', new THREE.Float32BufferAttribute(barwy, 4));
+    g.setIndex(indeks);
+  }
+  const limit = buk && daleka ? DALEKO.length * BOK ** 2 : LIMIT;
+  g.setAttribute('korzen', new THREE.InstancedBufferAttribute(new Float32Array(limit * 4), 4));
+  g.instanceCount = 1;
+  return g;
+}
+
+// Pełne modele dostają tylko pnie z najbliższej części gotowego okna.
+// Podział na odmiany i wysyłka buforów wyłącznie po przesunięciu okna.
+function najblizszeBuki(buk, mat, g, u) {
+  const modele = buk.manifest.odmiany.map(odmiana => {
+    const geo = buk.geometrie.get((odmiana.lod[0] ?? odmiana.lod[1]).wezel);
+    const kopia = new THREE.InstancedBufferGeometry();
+    kopia.setAttribute('pelny', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(1), 1));
+    for (const nazwa of ['position', 'normal', 'uv', 'color']) kopia.setAttribute(nazwa, geo.attributes[nazwa]);
+    kopia.setIndex(geo.index);
+    kopia.setAttribute('korzen', new THREE.InstancedBufferAttribute(new Float32Array(LIMIT * 4), 4));
+    kopia.instanceCount = 1;
+    const mesh = new THREE.Mesh(kopia, mat);
+    mesh.name = 'Planeta 21 — buk z bliska';
+    mesh.frustumCulled = mesh.matrixAutoUpdate = false;
+    return mesh;
+  });
+  const a = g.attributes.korzen;
+  let wersja = -1;
+  function ustaw(h) {
+    if (h < PELNY_BUK && wersja !== a.version && g.instanceCount) {
+      for (let i = 0; i < modele.length; i++) modele[i].geometry.instanceCount = 0;
+      const dane = a.array, r = PELNY_BUK + 76;
+      for (let i = 0; i < g.instanceCount * 4; i += 4) {
+        const x = dane[i], y = dane[i + 1], z = dane[i + 2], k = dane[i + 3];
+        const e = u.E.value, n = u.N.value;
+        const dx = x * e.x + y * e.y + z * e.z, dy = x * n.x + y * n.y + z * n.z;
+        if (dx * dx + dy * dy > r * r) continue;
+        const m = modele[Math.floor(k * modele.length) % modele.length].geometry;
+        m.attributes.korzen.setXYZW(m.instanceCount++, x, y, z, k);
+      }
+      for (let i = 0; i < modele.length; i++) {
+        const m = modele[i].geometry;
+        if (m.instanceCount) zbierzZakres(m.attributes.korzen, 0, m.instanceCount * 4);
+      }
+      wersja = a.version;
+    }
+    for (let i = 0; i < modele.length; i++) modele[i].visible = h < PELNY_BUK && g.instanceCount > 0 && modele[i].geometry.instanceCount > 0;
+  }
+  return { modele, ustaw };
+}
+
+// Skala jest wspólna dla modelu i atlasu. Każdy pień zmienia poziom
+// w innym miejscu pasa, bez kurczenia korony na granicy dwóch poziomów.
+export function poszycie(p, u, buk, pogoda, korony, poziom = 'blisko') {
+  const daleka = poziom === 'daleko', runo = poziom === 'runo';
+  const trawa = !buk, zagajnik = buk && daleka;
+  const promien = runo ? RUNO : trawa ? (daleka ? KEPY : TRAWA) : zagajnik ? DALEKI_LAS : LAS;
+  const offset = trawa ? uniform(new THREE.Vector3()) : korony.offset;
+  const mat = new THREE.MeshBasicNodeMaterial({ toneMapped: false, side: THREE.DoubleSide });
+  mat.name = runo ? 'Planeta 21 — runo' : trawa ? 'Planeta 21 — kępy' : zagajnik ? 'Planeta 21 — zagajniki' : 'Planeta 21 — drzewa';
+  const gdzie = varyingProperty('vec3', 'vRoslina');
+  const kolor = varyingProperty('vec3', 'vListowie');
+  const klatka = varyingProperty('vec2', 'vObrazek');
+  const oswietlenie = varyingProperty('vec3', 'vSwiatloRoslin');
+  const odmiany = zagajnik && uniformArray(buk.manifest.odmiany.map(o =>
+    new THREE.Vector4(...o.srodekObrazka, o.bokObrazka)), 'vec4');
+  const obroc = (v, cs) => cs.mul(v.x).add(vec2(cs.y.negate(), cs.x).mul(v.y));
+  mat.positionNode = Fn(() => {
+    const korzen = attribute('korzen', 'vec4'), ziarno = korzen.w;
+    const swiat = korzen.xyz.add(offset).toVar();
+    const lokalnie = vec3(dot(swiat, u.E), dot(swiat, u.N), dot(swiat, u.Z).sub(u.baza)).toVar();
+    const oko = vec3(0, 0, u.wys);
+    const w = positionGeometry;
+    const a = ziarno.mul(135.7), cs = vec2(sin(a), sin(a.add(Math.PI / 2)));
+    const obrot = obroc(w, cs).toVar();
+    if (trawa) {
+      const d = length(lokalnie.sub(oko)).toVar();
+      const koniec = smoothstep(promien * 0.7, promien, d).oneMinus();
+      const waga = daleka ? koniec.mul(smoothstep(85, 145, d)) : koniec;
+      const cechy = attribute('barwa', 'vec4');
+      const szczyt = cechy.x, ton = ziarno.add(cechy.y.mul(0.39));
+      const alpejska = smoothstep(1280, 2800, lokalnie.z.add(u.baza));
+      const sucha = smoothstep(runo ? 0.48 : 0.39, 0.79, ton.add(alpejska.mul(0.18)));
+      const barwa = mix(vec3(0.049, 0.127, 0.023), vec3(0.248, 0.19, 0.055), sucha);
+      const lisc = daleka ? barwa : mix(barwa, vec3(0.36, 0.245, 0.092), cechy.w.mul(0.74));
+      // W miarę oddalania pojedyncze nasady mieszają się z kolorem całej kępy.
+      const gradient = daleka ? szczyt.mul(0.32).add(0.72) :
+        mix(szczyt.mul(0.93).add(0.25), szczyt.mul(0.37).add(0.69), smoothstep(13, 66, d));
+      const jas = gradient.mul(cechy.y.mul(0.33).add(0.93));
+      if (daleka) oswietlenie.assign(vec3(cechy.w, szczyt, cechy.y));
+      kolor.assign(lisc.mul(jas).mul(alpejska.mul(-0.15).add(1)));
+      const os = vec3(...OSIE[8]);
+      const faza = swiat.sub(os.mul(dot(swiat, os).mul(2))).div(SKALE[8]).add(u.faza[8]);
+      const fala = faza.x.add(faza.z).mul(TAU);
+      const wiatr = sin(fala.add(u.czas.mul(2.5))).mul(0.21).add(0.17)
+        .add(sin(a.add(u.czas.mul(4.6))).mul(0.09)).mul(cechy.z);
+      const xy = obrot.add(vec2(1, 0.36).mul(wiatr));
+      const wysokosc = w.z.mul(ziarno.mul(0.71).add(0.69)).mul(alpejska.mul(-0.34).add(1));
+      const pos = lokalnie.add(vec3(xy.mul(step(0.01, waga)), wysokosc.mul(waga).sub(waga.oneMinus().mul(0.32)))).toVar();
+      gdzie.assign(pos);
+      return pos;
+    }
+
+    const typ = zagajnik ? fract(ziarno.add(w.z)).toVar() : ziarno;
+    const baza = zagajnik ? lokalnie.add(vec3(obrot.mul(ziarno.mul(0.69).add(0.76)), 0)).toVar() : lokalnie;
+    const d = length(baza.sub(oko)).toVar();
+    const zmiana = fract(typ.mul(43.17)).mul(305).add(532);
+    const rozmiar = typ.mul(0.71).add(0.73);
+    const ton = fract(typ.mul(71.93));
+    kolor.assign(mix(vec3(0.19, 0.32, 0.53), vec3(0.71, 0.65, 0.46), ton));
+    if (zagajnik) {
+      const { azymuty, elewacje } = buk.manifest.impostory;
+      const odmiana = floor(typ.mul(buk.manifest.odmiany.length));
+      const wymiar = odmiany.element(int(odmiana));
+      const kat = typ.mul(135.7), os = vec2(sin(kat), sin(kat.add(Math.PI / 2))).toVar();
+      const koniec = fract(typ.mul(17.37)).mul(DALEKI_LAS * 0.31).add(DALEKI_LAS * 0.69);
+      const widac = step(zmiana, d).mul(step(d, koniec));
+      const sr = baza.add(vec3(obroc(wymiar, os), wymiar.z).mul(rozmiar)).toVar();
+      const doOka = normalize(oko.sub(sr)).toVar();
+      const prawo = normalize(vec3(doOka.y.negate(), doOka.x.add(1e-5), 0)).toVar();
+      const gora = cross(doOka, prawo);
+      const kolumna = floor(fract(atan(doOka.y, doOka.x).add(kat).sub(Math.PI / 2)
+        .div(TAU).add(0.5 / azymuty)).mul(azymuty));
+      const rzad = step(0.57, doOka.z).add(step(0.91, doOka.z)).add(odmiana.mul(elewacje.length));
+      klatka.assign(vec2(kolumna.add(uv().x), rzad.add(uv().y.oneMinus()))
+        .div(vec2(azymuty, buk.manifest.odmiany.length * elewacje.length)));
+      const rog = prawo.mul(uv().x.sub(0.5)).add(gora.mul(uv().y.sub(0.5)));
+      const pos = sr.add(rog.mul(wymiar.w).mul(rozmiar).mul(widac)).toVar();
+      oswietlenie.assign(vec3(os, typ));
+      gdzie.assign(pos);
+      return pos;
+    }
+    const poziom = attribute('pelny', 'float');
+    const bliski = step(d, fract(typ.mul(17.37)).mul(77).add(97));
+    const widac = mix(bliski.oneMinus(), bliski, poziom).mul(step(zmiana, d).oneMinus());
+    const cechy = attribute('color', 'vec4');
+    const wiatr = sin(a.add(u.czas.mul(1.1))).mul(0.14).add(0.08).mul(w.z.mul(0.071))
+      .add(sin(cechy.w.mul(TAU).add(u.czas.mul(3))).mul(cechy.z).mul(0.061));
+    const z = w.z.sub(max(0, w.z.negate().add(1)).mul(0.79));
+    const pos = lokalnie.add(vec3(obrot.add(vec2(1, 0.33).mul(wiatr)), z).mul(rozmiar).mul(widac)).toVar();
+    const normalna = attribute('normal', 'vec3');
+    oswietlenie.assign(vec3(obroc(normalna, cs), normalna.z));
+    gdzie.assign(pos);
+    return pos;
+  })();
+  mat.colorNode = Fn(() => {
+    const dzien = smoothstep(-0.14, 0.18, u.sun.z);
+    const dystans = length(gdzie.sub(vec3(0, 0, u.wys))).toVar();
+    const albedo = vec3(0).toVar(), strona = float(1).toVar();
+    if (zagajnik) {
+      const listki = texture(buk.tekstury.imp, klatka).toVar();
+      const n = texture(buk.tekstury.impN, klatka).rgb.mul(2).sub(1).toVar();
+      Discard(listki.a.lessThan(mix(0.29, 0.14, smoothstep(1400, 5400, dystans))));
+      const normalna = normalize(vec3(obroc(n, oswietlenie.xy), n.z));
+      strona.assign(max(0, dot(normalna, u.sun).mul(0.85).add(0.15)));
+      albedo.assign(listki.rgb.mul(kolor));
+    } else if (buk) {
+      const dane = attribute('color', 'vec4'), rodzaj = step(0.5, dane.y);
+      const liscie = texture(buk.tekstury.liscie, uv()).toVar();
+      const kora = texture(buk.tekstury.kora, uv()).toVar();
+      Discard(liscie.a.lessThan(0.34).and(rodzaj.greaterThan(0.5)));
+      const n = normalize(oswietlenie);
+      const mu = dot(n, u.sun);
+      strona.assign(max(0, mu.add(rodzaj.mul(0.16))).add(mu.negate().max(0).mul(rodzaj).mul(0.21)));
+      const koraPnia = kora.rgb.mul(vec3(0.35, 0.296, 0.24));
+      albedo.assign(mix(koraPnia, liscie.rgb.mul(kolor), rodzaj).mul(dane.x.mul(0.62).add(0.38)));
+    } else {
+      if (daleka) {
+        // Kilka przechylonych końcówek na płacie. Z daleka drobne
+        // prześwity ustępują niskiemu, ciągłemu obrysowi roślin.
+        const x = oswietlenie.x.mul(4.5).add(oswietlenie.z.mul(7)).add(oswietlenie.y.mul(0.46));
+        const szpic = fract(x).sub(0.5).abs().mul(0.95).add(fract(floor(x).mul(0.618)).mul(0.18));
+        const brzeg = mix(szpic, 0.27, smoothstep(170, 390, dystans));
+        Discard(oswietlenie.y.add(brzeg).greaterThan(1.05));
+      }
+      strona.assign(max(0, u.sun.z).mul(0.84).add(0.26));
+      albedo.assign(kolor.mul(korony.probkuj(gdzie).mul(0.77).oneMinus()));
+    }
+    const sw = pogoda.cien(gdzie);
+    const osw = vec3(1.17, 0.99, 0.77).mul(sw).mul(strona).mul(smoothstep(-0.08, 0.35, u.sun.z)).mul(1.28)
+      .add(vec3(0.191, 0.242, 0.319)).mul(dzien.mul(0.95).add(0.05));
+    const ukos = length(gdzie.xy).div(max(1, dystans));
+    const gestosc = mix(1 / 20500, 1 / 155000, smoothstep(0, 9300, u.wys))
+      .mul(mix(0.24, 1, smoothstep(0.31, 0.99, ukos)));
+    const dal = exp(dystans.negate().mul(gestosc)).oneMinus().mul(0.86);
+    return pogoda.widok(gdzie, mix(albedo.mul(osw), vec3(0.35, 0.54, 0.79).mul(dzien), dal));
+  })();
+  const mesh = new THREE.Mesh(roslina(buk, daleka, runo), mat);
+  mesh.name = mat.name;
+  mesh.frustumCulled = false;
+  mesh.matrixAutoUpdate = false;
+  const kadr = trawa && u.kamera ? kadrTrawy(u, promien) : null;
+  const aktualizuj = okno(p, mesh, offset.value, runo ? 'runo' : trawa ? 'trawa' : 'las', promien, trawa ? null : korony, kadr);
+  const detal = buk && !daleka && najblizszeBuki(buk, mat, mesh.geometry, u);
+  function ustaw(lon, lat, wys, s) {
+    const gotowe = aktualizuj(lon, lat, wys, s);
+    if (detal) detal.ustaw(mesh.visible ? wys : Infinity);
+    return gotowe;
+  }
+  return { mesh, ustaw, modele: detal ? detal.modele : [] };
+}
+
+// Odłamy są częściowo zagłębione w zboczu. Płaszczyzny cięcia
+// i proporcje łamią symetrię bryły. Wszystkie odłamy to jeden rysunek.
+function odlam() {
+  const bryla = new THREE.IcosahedronGeometry(1, 1);
+  const a = bryla.attributes.position;
+  for (let i = 0; i < a.count; i++) {
+    const x = a.getX(i), y = a.getY(i), z = a.getZ(i);
+    const r = 0.96 + 0.088 * Math.sin(4 * x + 7 * y + 3 * z);
+    a.setXYZ(i, r * Math.min(x, 0.77 - 0.26 * z), r * y * 0.82,
+      r * Math.min(z, 0.69 + 0.11 * x - 0.29 * y, 0.88 - 0.67 * x + 0.12 * y));
+  }
+  bryla.computeVertexNormals();
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', a);
+  g.setAttribute('sciana', bryla.attributes.normal);
+  g.setAttribute('korzen', new THREE.InstancedBufferAttribute(new Float32Array(LIMIT * 4), 4));
+  g.instanceCount = 1;
+  return g;
+}
+
+export function rumosz(p, u, pogoda, podstawa, korony) {
+  const mat = new THREE.MeshBasicNodeMaterial({ toneMapped: false });
+  mat.name = 'Planeta 21 — rumosz';
+  const gdzie = varyingProperty('vec3', 'vKamien'), normalna = varyingProperty('vec3', 'vSciana');
+  const powierzchnia = varyingProperty('vec4', 'vOdlam');
+  mat.positionNode = Fn(() => {
+    const a = attribute('korzen', 'vec4'), z = a.w;
+    const swiat = a.xyz.add(podstawa.offset).toVar();
+    const baza = vec3(dot(swiat, u.E), dot(swiat, u.N), dot(swiat, u.Z).sub(u.baza)).toVar();
+    const d = length(baza.sub(vec3(0, 0, u.wys)));
+    const r = z.pow2().pow2().mul(ZMIANA_SKALI).add(MIN_SKALA)
+      .mul(smoothstep(RUMOSZ * 0.56, RUMOSZ, d).oneMinus()).toVar();
+    const os = sin(vec2(1.57079633, 0).add(z.mul(491))).toVar();
+    const proporcje = vec3(1.07, fract(z.mul(31)).mul(0.53).add(0.63), fract(z.mul(83)).mul(0.84).add(0.41));
+    const skos = sin(vec2(1.57079633, 0).add(sin(z.mul(137)).mul(0.73))).toVar();
+    const obroc = v => {
+      const yz = skos.mul(v.y).add(vec2(skos.y.negate(), skos.x).mul(v.z));
+      return vec3(os.mul(v.x).add(vec2(os.y.negate(), os.x).mul(yz.x)), yz.y);
+    };
+    const w = positionGeometry.mul(proporcje).toVar();
+    const lokalnie = obroc(w).toVar();
+    const pos = baza.add(lokalnie.mul(r)).toVar();
+    const n = normalize(attribute('sciana', 'vec3').div(proporcje));
+    normalna.assign(obroc(mix(n, normalize(w), 0.39)));
+    gdzie.assign(pos);
+    powierzchnia.assign(vec4(w.xy.add(w.z.mul(vec2(0.21, 0.52))).mul(r).add(z.mul(7)),
+      smoothstep(-0.3, 0.52, lokalnie.z), fract(z.mul(71))));
+    return pos;
+  })();
+  mat.colorNode = Fn(() => {
+    const odlam = texture(mapaPodloza(), powierzchnia.xy.mul(0.83)).toVar();
+    const albedo = mix(vec3(0.083, 0.085, 0.082), vec3(0.247, 0.201, 0.145), powierzchnia.w)
+      .mul(odlam.b.mul(1.55).add(0.225)).mul(powierzchnia.z.mul(0.55).add(0.45));
+    const n = normalize(normalna.add(vec3(odlam.rg.sub(0.5).mul(0.74), 0)));
+    const sw = max(0, dot(n, u.sun)).mul(pogoda.cien(gdzie)).mul(1.38);
+    const osw = vec3(0.168, 0.188, 0.239).add(vec3(1.17, 0.99, 0.77).mul(sw));
+    const dzien = smoothstep(-0.14, 0.18, u.sun.z).mul(0.95).add(0.05);
+    return pogoda.widok(gdzie, albedo.mul(osw).mul(dzien).mul(korony.probkuj(gdzie).mul(0.82).oneMinus()));
+  })();
+  const mesh = new THREE.Mesh(odlam(), mat);
+  mesh.name = mat.name;
+  mesh.frustumCulled = false;
+  mesh.matrixAutoUpdate = false;
+  return { mesh, ustaw: okno(p, mesh, podstawa.offset.value, 'rumosz', RUMOSZ, podstawa) };
+}

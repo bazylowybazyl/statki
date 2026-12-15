@@ -119,7 +119,7 @@ export function impulsDetonacji(obraz, w, profil, t, R) {
     const r = Math.min(R, 0.11 * glebia);
     const cr = profil.kolor[0], cg = profil.kolor[1], cb = profil.kolor[2];
     if (k > 0.002) e.swiatlo(x, y, z, x, y, z, r * (0.94 + 0.26 * a), 1, 0.97, 0.93, 8.5 * k, 3);
-    const luna = Math.exp(-a * 1.25);
+    const luna = Math.exp(-a * (obraz.nowe && profil !== REAKTOR ? 2.6 : 1.25));
     e.swiatlo(x, y, z, x, y, z, r * profil.zasieg * (1 - 0.18 * k), cr, cg, cb, 1.35 * luna, 3);
     if (profil === REAKTOR) obraz._swiatlo(x, y, z, cr, cg, cb, 75 * luna, R * 13);
   }

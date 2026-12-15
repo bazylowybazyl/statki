@@ -813,6 +813,31 @@ export class HaloCityChunkSet {
     this.next = new Int32Array(maxChunks);
     this._sphere = new THREE.Sphere();
     this._c = new THREE.Vector3();
+    // kawałki ukryte przez hosta (`setHide` — demo `dema/ring-miasto.html`: własna zabudowa na łuku); null = jak dawniej
+    this.hide = null;
+  }
+
+  // Łuki bez budynków tej klasy (kąty lokalne ringu): kawałek, który choć częścią wchodzi w łuk, nie rysuje się.
+  // null / pusta lista — wybór jak dawniej (bez tablicy, ta sama ścieżka w `select`).
+  setHide(arcs) {
+    if (!Array.isArray(arcs) || !arcs.length) { this.hide = null; this.selN = -1; return; }
+    const hide = new Uint8Array(this.count);
+    for (const a of arcs) {
+      const t0 = Number(a?.theta0);
+      const t1 = Number(a?.theta1);
+      if (!Number.isFinite(t0) || !Number.isFinite(t1)) continue;
+      let span = t1 - t0;
+      span -= HALO_TAU * Math.floor(span / HALO_TAU);
+      const mid = t0 + span * 0.5;
+      const half = span * 0.5 + this.chunkAngle * 0.5;
+      for (let c = 0; c < this.count; c++) {
+        let d = (c + 0.5) * this.chunkAngle - mid;
+        d -= HALO_TAU * Math.round(d / HALO_TAU);
+        if (Math.abs(d) < half) hide[c] = 1;
+      }
+    }
+    this.hide = hide;
+    this.selN = -1;   // wymuś przepisanie bufora przy najbliższym wyborze
   }
 
   // Od kawałka kamery na zewnątrz w obie strony — najbliższe pierwsze.
@@ -857,6 +882,7 @@ export class HaloCityChunkSet {
             continue;
           }
           if (h <= 0 || d * minPx > h) continue;
+          if (this.hide !== null && this.hide[c] === 1) continue;
           this._sphere.center.copy(this._c);
           this._sphere.radius = half + h + 50;
           if (frustum && !frustum.intersectsSphere(this._sphere)) continue;
@@ -982,6 +1008,12 @@ export class HaloCity {
     const near = L.isInsideAir(camLocal.x, camLocal.y, camLocal.z) || Math.abs(f.alt) < this.lod.treeAltitude;
     this.trees.geometry.instanceCount = near ? this.treeCount : 0;
     this.treeGrid.w = Math.min(Math.max(f.t, 0), L.floor.length);
+  }
+
+  // Łuki habitatu bez dawnych budynków (ogrody, szkło, przemysł) — hak hosta `ring.setCityHide`; drzewa zostają.
+  setHide(arcs) {
+    this.garden.setHide(arcs);
+    this.industry.setHide(arcs);
   }
 
   get meshes() {

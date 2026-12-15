@@ -124,7 +124,7 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
     const kop = clamp(float(1).sub(dot(f, f).mul(3.2)), 0.0, 1.0);
     const sw = clamp(dot(f, U.uSlonce).mul(1.6).add(0.78), 0.35, 1.25).mul(kop.mul(0.35).add(0.65));
     const kontrast = float(1).sub(smoothstep(1.1, 2.5, ww));
-    const korony = mix(float(0.86), sw, kontrast).mul(n1.mul(0.25).add(0.87));
+    const korony = mix(float(0.86), sw, kontrast).mul(darn.podszyt);
     const kol = alb.mul(mix(float(1), korony, las)).toVar();
     kol.assign(woda.dno(kol));
     // poza mapą: średnia barwa lądu z plamami
@@ -155,7 +155,8 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
   const barwaSpal = mix(mix(vec3(0.055, 0.042, 0.03), vec3(0.018, 0.016, 0.015), zweglony), vec3(0.15, 0.135, 0.11), brzegS.mul(0.75));
   const maskaSpal = wypalenie(dSn).mul(jestTeren).mul(U.uTeren);
   material.colorNode = Fn(() => {
-    const s = vec3(0).toVar(); s.assign(stary.mul(darn.trawnik));
+    const podszyt = mix(float(1), darn.podszyt, lasStrony.mul(jestTeren).mul(U.uTeren));
+    const s = vec3(0).toVar(); s.assign(stary.mul(darn.trawnik).mul(podszyt));
     const t = vec3(0).toVar(); t.assign(teren);
     const k = vec3(0).toVar(); k.assign(mix(s, t, maska.mul(U.uTeren)));
     return mix(k, barwaSpal.mul(szum(xyS.mul(0.6)).mul(0.3).add(0.85)), maskaSpal);

@@ -216,6 +216,7 @@ export function createHaloRing(options = {}) {
     applyLayers();
     applySun();
     for (const [part, visible] of Object.entries(state.visible)) applyVisible(part, visible);
+    if (state.cityHide) parts.city.setHide(state.cityHide);
   }
 
   function disposeParts() {
@@ -492,6 +493,13 @@ export function createHaloRing(options = {}) {
     setLayers(map = {}) {
       state.layers = { ...state.layers, ...map };
       applyLayers();
+    },
+
+    // Łuki habitatu bez dawnych budynków miasta (kąty lokalne ringu: [{ theta0, theta1 }], null — jak dawniej) — hak
+    // demo `dema/ring-miasto.html` (własna zabudowa na wycinku). Bez wywołania wybór kawałków miasta bit w bit jak dawniej.
+    setCityHide(arcs) {
+      state.cityHide = Array.isArray(arcs) && arcs.length ? arcs.map((a) => ({ theta0: +a.theta0, theta1: +a.theta1 })) : null;
+      if (parts) parts.city.setHide(state.cityHide);
     },
 
     // Widoczność części (także przed zbudowaniem — nakłada się przy podpięciu).

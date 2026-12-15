@@ -29,7 +29,7 @@ import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { RECIPES } from '../../3d/weapons/recipes.js';
 import { BEAM_LAYER_Z } from '../../3d/weapons/beams.js';
 import { WiezeObraz } from '../../3d/okretySzkielet/wieze3D.js';
-import { ID_BRONI, ZD_STRZAL, ZD_TRAF, ZD_ZESTRZELENIE } from '../../okrety-szkielet/walka/walka.js';
+import { ID_BRONI, BRON_MASZYN, ZD_STRZAL, ZD_TRAF, ZD_ZESTRZELENIE } from '../../okrety-szkielet/walka/walka.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { FIGHTER_SQUADRON_DEFS } from '../../data/fighterSquadrons.js';
@@ -235,7 +235,7 @@ export class ObrazWalki {
       if (!id) continue;
       this._gra(T[o], T[o + 1], g);
       const b = this._b, h = this._hit, def = MASTER_WEAPONS[id] || {};
-      // rakieta zestrzelona w locie (obrona punktowa) — mały wybuch w przestrzeni (rodzina rakiety: wybuch drona × skala)
+      // Rakieta zestrzelona w locie (obrona punktowa) — mały wybuch w przestrzeni.
       const zestrz = T[o + 12] === ZD_ZESTRZELENIE;
       b.vfxKey = id; b.weaponSize = def.size || 'M'; b.type = T[o + 12] === RODZAJ.RAKIETA || zestrz ? 'rocket' : 'bullet';
       const v = predkoscNaGre(T[o + 6], T[o + 7], this._v2), nn = predkoscNaGre(T[o + 3], T[o + 4], this._n2);
@@ -246,6 +246,7 @@ export class ObrazWalki {
       const rm = EFEKTY_MASZYN.tanio ? this._rm[T[o + 9]] : 0;
       // działko maszyny: pełne trafienie co n-te (budżet klatki zostaje wieżom), reszta tani błysk
       const tanie = rm === MASZ.DZIALKO && (this._nTrafM++ % EFEKTY_MASZYN.pelnyCo) !== 0;
+      const salwa = b.type === 'rocket' && !BRON_MASZYN[T[o + 9]] && !this.rakietyStare && this.rakiety.nowe;
       // trafienie WIĄZKI: receptura wiązki ma sygnaturę `impact(ctx, hull, hit)` — `WeaponFx.impact` (pociski: `(ctx, p, hull,
       // hit)`) dawał jej `hit` = undefined (wyjątek połykany po zdjęciu miejsca z budżetu trafień, nic się nie rysowało)
       const fw = T[o + 12] === RODZAJ.WIAZKA ? rodzinaWiazki(id) : null;
@@ -261,7 +262,8 @@ export class ObrazWalki {
         }
       } else {
         // bomba lotnicza maszyn (`mysliwce/`): cięższy wybuch bomby (receptura gry), nie trafienie pocisku
-        try {
+        if (salwa) this.rakiety.trafienia.dodaj(this.rakiety.efekty, T, o, this.ctx.fiz.czas, zestrz);
+        else try {
           if (def.category === 'bomb' && !zestrz) WeaponFx.bombBlast(g[0], g[1], (def.impactScale || 1), null);
           else if (tanie) { WeaponFx.cheapImpactAt(b, g[0], g[1], 1); this.stat.maszynyTanie++; }
           else WeaponFx.impact(b, g[0], g[1], zestrz ? ZESTRZELENIE_SKALA : 1, h);
@@ -280,7 +282,7 @@ export class ObrazWalki {
           // Efekt 3D ma własny wyrzut. Zostaje kilka dłużej stygnących iskier fizycznych.
           const profil = this.dziala?.wlaczone && profilDziala(WEAPON_FX[id]?.fx);
           const limit = rm === MASZ.RAKIETA || rm === MASZ.BOMBA ? EFEKTY_MASZYN.iskryRakiety : Infinity;
-          this.ctx.okr3d.iskryStrzalu(I, ciezka, profil ? (profil.ciezki ? 16 : 4) : limit);
+          this.ctx.okr3d.iskryStrzalu(I, ciezka, salwa ? 18 : profil ? (profil.ciezki ? 16 : 4) : limit);
         }
       }
       this.stat.trafienia++;

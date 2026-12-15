@@ -1,5 +1,5 @@
 // ============================================================
-// NOWA GRA — OBRAZ RAKIET (strona): kadłubek, płomień i łuna dyszy, smuga dymu — 1:1 z dema lotu nad miastem
+// NOWA GRA — OBRAZ RAKIET (strona): płomień, smuga dymu i trafienie. Wariant klasyczny z dema lotu nad miastem
 // (`dema/miasto-lot/rakiety.js` → `klatka`: smuga od zapłonu, płomień narasta 0,08 s i migocze, łuna dyszy; parametry
 // obrazu z tej samej tabeli `RAKIETY` co lot w rdzeniu — `dlugosc`, `promien`, `plomien`, `dym`). Prośba użytkownika
 // 2026-12-15: „Rakietom (klawisz 3) brakuje smug — w demie latanie nad miastem smugi są, można je wziąć do gry.”
@@ -16,16 +16,17 @@
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../../3d/core3d.js';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
-import { utworzEfektyBomb, los } from '../../3d/bomby/efektyBomb3D.js';
+import { utworzEfektyBomb } from '../../3d/bomby/efektyBomb3D.js';
 import { parametryRakiety } from '../../okrety-szkielet/walka/rakietyLot.js';
 import { ID_BRONI, BRON_MASZYN } from '../../okrety-szkielet/walka/walka.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { scenaNaFizyke } from '../uklad.js';
+import { TrafieniaRakiet } from './trafieniaRakiet.js';
 // rakiety i torpedy MASZYN (`BRON_MASZYN` rdzenia) rysuje obraz myśliwców (korpus w partii rakiet) i płomień receptury `WeaponFx`
 
 /** Strojenie obrazu rakiet (liczby z dema). */
 export const OBRAZ_RAKIET = Object.freeze({
-  pule: Object.freeze({ sladowMax: 512, kadlubkowMax: 512, poswiatMax: 1280, kulMax: 16, punktowSladu: 96 }),
+  pule: Object.freeze({ sladowMax: 512, kadlubkowMax: 512, poswiatMax: 3072, kulMax: 768, punktowSladu: 96 }),
   barwaDymu: Object.freeze([0.78, 0.77, 0.76]), gorace: 0.7,
   // kadłubek: w demie szary w świetle nieba miasta; w próżni strona bez Słońca jest czarna — lekka emisja (czytelny szary)
   kadlubekEm: 0.3
@@ -49,7 +50,8 @@ export class ObrazRakiet {
     this.grupa.name = 'Rakiety (smugi, płomienie, kadłubki)';
     ctx.okr3d.grupa.add(this.grupa);
     this.efekty = utworzEfektyBomb({ grupa: this.grupa, ziarno: 20261216, ...OBRAZ_RAKIET.pule });
-    this.losuj = los(20261216 ^ 0x9e37);
+    this._statEfektow = {};
+    this.trafienia = new TrafieniaRakiet();
     this.rak = new Map();               // serial → { slad, x, y, z, widziana } (obiekty z puli — bez alokacji w biegu)
     this.wolne = [];
     this.pocz = new Float64Array(3);
@@ -75,16 +77,28 @@ export class ObrazRakiet {
     // przełącznik „Smugi rakiet” (nowe smugi biorą nową grubość; lecące — od następnego punktu: szerokość smugi jest przy jej starcie)
     const R = this.ctx.przelaczniki;
     if (R && typeof R.dodaj === 'function') {
+      if (!R.ma?.('efektyRakiet')) R.dodaj({
+        id: 'efektyRakiet', nazwa: 'Efekty rakiet i bomb', krotko: 'rakiety i bomby',
+        opis: 'Klawisze 3, 5 i 6. Porównaj smugi, płomienie i wybuchy. Dla porównania trafień salwy oddaj nową salwę.',
+        opcje: [{ wartosc: 'nowe', etykieta: 'nowe' }, { wartosc: 'dawne', etykieta: 'dawne' }],
+        domyslna: 'nowe', tryb: 'naZywo'
+      });
       const zastosuj = (v) => { this.skala = Number(v) > 0 ? Number(v) : 1; };
       try { zastosuj(R.ma?.(PRZELACZNIK_SMUG_RAKIET.id) ? R.wartosc(PRZELACZNIK_SMUG_RAKIET.id) : R.dodaj({ ...PRZELACZNIK_SMUG_RAKIET, przyZmianie: zastosuj })); } catch (e) { this.ctx.zglos?.(`przełącznik smug rakiet: ${e?.stack || e}`); }
     }
     Core3D.warmup.add({ name: 'rakiety: smugi, płomienie, kadłubki (kamera 3D)', objects: () => this.efekty.siatki, phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
   }
 
+  get nowe() {
+    const p = this.ctx.przelaczniki;
+    return !p?.ma?.('efektyRakiet') || p.wartosc('efektyRakiet') !== 'dawne';
+  }
+
   /** Reset świata (F9): rakiety i smugi precz. */
   poResecie() {
     this.rak.forEach((r) => this.wolne.push(r));
     this.rak.clear();
+    this.trafienia.n = this.trafienia.nast = 0;
     this.efekty.wyczysc();
     this.czas = NaN;
   }
@@ -98,13 +112,14 @@ export class ObrazRakiet {
     if (!W) return;
     let jest = false;
     for (let i = 0; i < W.n; i++) if (W.rodzaj[i] === RODZAJ.RAKIETA && !BRON_MASZYN[W.bron[i]]) { jest = true; break; }
-    if (!jest && !this.rak.size && !e.aktywne) { this.czas = czasObrazu; return; }
+    if (!jest && !this.rak.size && !this.trafienia.n && !e.aktywne) { this.czas = czasObrazu; return; }
     const dt = Number.isFinite(this.czas) ? Math.max(0, Math.min(0.1, czasObrazu - this.czas)) : 0;
     this.czas = czasObrazu;
     scenaNaFizyke(ctx.u, cam.cel[0], cam.cel[1], cam.cel[2], this.pocz);
     this.grupa.position.set(this.pocz[0], this.pocz[1], this.pocz[2]);
     this.grupa.updateMatrixWorld(true);
-    e.poczatekKlatki(this.pocz[0], this.pocz[1], this.pocz[2]);
+    const nowe = this.nowe;
+    e.poczatekKlatki(this.pocz[0], this.pocz[1], this.pocz[2], nowe);
     scenaNaFizyke(ctx.u, cam.position.x, cam.position.y, cam.position.z, this._oko);
     const K = this._kam; K.przod = cam.przod; K.prawo = cam.prawo; K.gora = cam.gora;
     const s = this.skala, B = OBRAZ_RAKIET.barwaDymu;
@@ -119,30 +134,38 @@ export class ObrazRakiet {
       r.widziana = true;
       const vx = W.vx[i], vy = W.vy[i], vz = W.vz[i];
       const x = W.px[i] + vx * dtO, y = W.py[i] + vy * dtO, z = W.pz[i] + vz * dtO;
-      r.x = x; r.y = y; r.z = z;
-      const v = Math.max(1e-6, Math.sqrt(vx * vx + vy * vy + vz * vz));
-      const ex = vx / v, ey = vy / v, ez = vz / v, t = W.wiek[i] + Math.max(0, dtO);
-      e.kadlubek(x, y, z, ex, ey, ez, P.dlugosc * s, P.promien * s, 0.5, 0.52, 0.55, OBRAZ_RAKIET.kadlubekEm);
+      const v = Math.sqrt(vx * vx + vy * vy + vz * vz);
+      const ex = v ? vx / v : 1, ey = v ? vy / v : 0, ez = v ? vz / v : 0, t = Math.max(0, W.wiek[i] + dtO);
+      const narast = Math.max(0, Math.min(1, (t - P.zaplon) / 0.08));
+      const faza = ser * 2.4 + t * 43, mig = 1 + 0.08 * Math.sin(faza) + 0.05 * Math.sin(faza * 1.73);
+      if (nowe) e.kadlubek(x, y, z, ex, ey, ez, P.dlugosc * s, P.promien * s, 3, narast, 1.3 * mig);
+      else e.kadlubek(x, y, z, ex, ey, ez, P.dlugosc * s, P.promien * s, 0.5, 0.52, 0.55, OBRAZ_RAKIET.kadlubekEm);
       wLocie++;
       if (t < P.zaplon) continue;
       // smuga od zapłonu, płomień i łuna dyszy (migocze) — `dema/miasto-lot/rakiety.js`
       const D = P.dlugosc * 0.5 * s;
       const nx = x - ex * D, ny = y - ey * D, nz = z - ez * D;
       const odst = (P.rodzaj === 'grad' ? 9 : 14) * s;
-      if (r.slad < 0) r.slad = e.slad(P.dym.w0 * s, P.dym.w1 * s, P.dym.zycie, P.dym.gestosc, B[0], B[1], B[2], OBRAZ_RAKIET.gorace, odst);
+      r.x = nx; r.y = ny; r.z = nz;
+      if (r.slad < 0) r.slad = e.slad(P.dym.w0 * s, P.dym.w1 * s, P.dym.zycie, P.dym.gestosc, B[0], B[1], B[2], OBRAZ_RAKIET.gorace, odst, 3);
       e.punktSladu(r.slad, nx, ny, nz, false, Math.min(60 * s, Math.max(odst, v * 0.022 * s)));
       e.glowaSladu(r.slad, nx, ny, nz);
-      const narast = Math.min(1, (t - P.zaplon) / 0.08);
-      const mig = 0.85 + 0.3 * this.losuj();
       const L = P.plomien.dl * s * narast * mig;
+      if (nowe) {
+        const szer = P.plomien.szer * s;
+        e.swiatlo(nx, ny, nz, nx - ex * L, ny - ey * L, nz - ez * L, szer * 0.52, 1, 0.23, 0.024, P.plomien.jasn * narast * 0.57, 4);
+        e.swiatlo(nx, ny, nz, nx, ny, nz, szer * 1.26, 1, 0.28, 0.04, 1.85 * narast * mig, 3);
+        continue;
+      }
       e.swiatlo(nx, ny, nz, nx - ex * L, ny - ey * L, nz - ez * L, P.plomien.szer * s * 0.5, 1.0, 0.5, 0.16, P.plomien.jasn * narast, 0);
       e.swiatlo(nx, ny, nz, nx, ny, nz, P.plomien.szer * s * 1.4, 1.0, 0.55, 0.2, 2.2 * narast, 2);
     }
     this.rak.forEach(this._koniec);
+    this.trafienia.rysuj(e, czasObrazu);
     const ks = ctx.okr3d?.kierunekSlonca, SL = this._slonce;
     if (ks) { SL[0] = ks.x; SL[1] = ks.y; SL[2] = ks.z; }
     e.klatka(dt, K, ks ? SL : null);
-    const st = e.stats();
+    const st = e.stats(this._statEfektow);
     this.stat.wLocie = wLocie; this.stat.slady = st.slady; this.stat.poswiaty = st.poswiaty; this.stat.kadlubki = st.kadlubki;
   }
 }
