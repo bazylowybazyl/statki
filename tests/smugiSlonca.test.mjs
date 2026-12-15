@@ -242,8 +242,8 @@ test('tło za Słońcem: kwadrat w płaszczyźnie środka pisze w alfę znacznik
   assert.equal(m.depthTest, true); assert.equal(m.depthWrite, false);
   assert.match(buildFrag(m), /-128/);
   const n = read('src/3d/slonce/slonceNowe.js');
-  assert.match(n, /'Słońce nowe: tło za Słońcem \(pass planet\)'[^\n]*layer: 3/, 'rozgrzewka w passie planet');
-  assert.match(n, /this\.tloZa\.renderOrder = -1000;[\s\S]{0,200}enablePlanet3D\?\.\(this\.tloZa\)/, 'pass planet, pierwszy wśród przezroczystych');
+  assert.match(n, /for \(const warstwaTla of \[3, 5, 6\]\)/, 'rozgrzewka w passach ciał');
+  assert.match(n, /this\.tloZa\.renderOrder = -1000;[\s\S]{0,200}enablePlanet3D\?\.\(this\.tloZa\);\s*this\.tloZa\.layers\.enable\(5\);\s*this\.tloZa\.layers\.enable\(6\);/, 'passy ciał, pierwszy wśród przezroczystych');
   assert.match(n, /SMUGI_TUNE\.poswiataOkno \* SMUGI_TUNE\.poswiataZasieg/, 'rozmiar = zasięg poświaty smug');
 });
 
@@ -277,7 +277,7 @@ test('PROMIENIE WYŁANIANIA w „uber”: struktura kątowa z szumu (bez pow), b
   const m = read('src/3d/slonce/smugiSlonca.js');
   assert.match(m, /S\.katyRW\.element\(i\)\.assign/, 'siła kierunku i start w buforze kątów, wygładzone');
   const b = read('src/3d/slonce/blaskSlonca.js');
-  assert.match(b, /min\(smU\.wyl\.x\.mul\(B\.smugi\.uWyl\.x\)\.mul\(obW\)\.mul\(pp\.mul\(pp\)\), float\(1\.0\)\)/, 'sufit i sylwetka');
+  assert.match(b, /min\(smU\.wyl\.x\.mul\(B\.smugi\.uWyl\.x\)\.mul\(obW\)\.mul\(smU\.wyl\.z\.mul\(smU\.wyl\.z\)\), float\(1\.0\)\)/, 'sufit i sylwetka (surowa pustka piksela)');
   const rt = new THREE.RenderTarget(64, 32, { type: THREE.HalfFloatType, samples: 4 });
   const B = utworzBlaskSlonca(); zbudujSondeSlonca(B, rt.texture, hdrBezpieczny); const S = zbudujSmugiSlonca(B, rt.texture, hdrBezpieczny);
   bezPow(buildCompute(S.kernele[1]), 'suma z kątami');

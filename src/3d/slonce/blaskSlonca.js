@@ -287,7 +287,7 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       // i gdy nic nie widać — `obecnoscWylania`), nie na pikselach zasłaniających (pustka²), z sufitem
       const zz = clamp(zas, 0.0, 1.0);
       const obW = smoothstep(0.02, 0.12, zz).mul(float(1.0).add(zz.mul(float(1.0).sub(zz)).mul(4.0))).mul(smoothstep(0.0, 0.2, float(1.0).sub(zz)));
-      const wylJ = min(smU.wyl.x.mul(B.smugi.uWyl.x).mul(obW).mul(pp.mul(pp)), float(1.0));
+      const wylJ = min(smU.wyl.x.mul(B.smugi.uWyl.x).mul(obW).mul(smU.wyl.z.mul(smU.wyl.z)), float(1.0));
       sceneColor.rgb.addAssign(max(B.uBlaskKolor.xyz.mul(wylJ), vec3(0.0)));
       If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
       If(smU.podglad.x.lessThan(-1.5), () => { sceneColor.rgb.assign(vec3(smU.podglad.y)); });

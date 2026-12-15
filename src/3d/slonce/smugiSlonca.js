@@ -317,7 +317,8 @@ export function smugiWUber(B, p, uvTex) {
   const wynik = vec4(1.0, 0.0, 0.0, 0.0).toVar();
   const dod = vec2(0.0, 1.0).toVar();
   // promienie wyłaniania: x — profil × siła kierunku × struktura, y — struktura kątowa w pikselu (1 bez promieni)
-  const wyl = vec2(0.0, 1.0).toVar();
+  // z — surowa pustka piksela (promienie nie rysują się na niczym nieprzezroczystym, także daleko od tarczy)
+  const wyl = vec3(0.0, 1.0, 1.0).toVar();
   const podglad = vec3(-1.0).toVar();
   If(S.uSila.z.greaterThan(0.5), () => {
     const R = max(B.uBlask.z, 1e-5);
@@ -360,7 +361,7 @@ export function smugiWUber(B, p, uvTex) {
       const str = strukturaKata(u, s, S.uWyl.z).toVar();
       const T = SMUGI_TUNE;
       const prof = smoothstep(0.0, 0.008, s).mul(exp(s.negate().div(T.wylZanik))).mul(float(1.0).sub(smoothstep(T.wylKoniecOd, T.wylKoniecDo, s)));
-      wyl.assign(vec2(prof.mul(sila).mul(str), str));
+      wyl.assign(vec3(prof.mul(sila).mul(str), str, pPix));
     });
     If(S.uSila.w.greaterThan(0.5), () => { podglad.assign(vec3(float(1.0).sub(N), N, promienie.mul(4.0).add(wyl.x))); });
     If(S.uSila.w.greaterThan(1.5), () => { podglad.assign(vec3(-2.0, pPix, 0.0)); });

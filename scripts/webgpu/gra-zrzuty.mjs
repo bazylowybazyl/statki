@@ -2743,7 +2743,8 @@ try {
             // przycisku przełączników „· Smugi wyłączone”) różni się między zrzutami niezależnie od obrazu
             let n = 0, mx = 0;
             // (od rundy 4: bez dolnych 22% — kokpit w DOM, wartość TARCZA różni się między zrzutami)
-            for (let y = 60; y < Math.floor(a.height * 0.78); y++) for (let x = Math.floor(a.width * 0.25); x < Math.floor(a.width * 0.75); x++) {
+            // (górne 7% — panele DOM u góry przy 5120 × 1440)
+            for (let y = Math.max(60, Math.floor(a.height * 0.07)); y < Math.floor(a.height * 0.78); y++) for (let x = Math.floor(a.width * 0.25); x < Math.floor(a.width * 0.75); x++) {
               const k = (y * a.width + x) * 4;
               const dd = Math.max(Math.abs(a.data[k] - b.data[k]), Math.abs(a.data[k + 1] - b.data[k + 1]), Math.abs(a.data[k + 2] - b.data[k + 2]));
               if (dd > 2) n++; if (dd > mx) mx = dd;
