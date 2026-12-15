@@ -29,6 +29,7 @@ import { ID_BRONI, ZD_STRZAL, ZD_TRAF } from '../../okrety-szkielet/walka/walka.
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
+import { ObrazRakiet } from './smugiRakiet.js';
 
 export class ObrazWalki {
   constructor(ctx) {
@@ -53,11 +54,15 @@ export class ObrazWalki {
     this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false };
     this.trafWg = new Map();        // id trafionego okrętu (−1 — przestrzeń) → liczba trafień (narzędzia)
     this.trafWlasne = 0;            // trafienia własnego kadłuba (strzelec = trafiony; filtr toru — ma być 0)
+    // rakiety: kadłubek, płomień i smuga dymu jak w demie lotu nad miastem (`smugiRakiet.js`) — nie pociski `WeaponFx`
+    this.rakiety = new ObrazRakiet(ctx);
+    this.rakietyStare = false;      // narzędzia (A/B kosztu): rakiety jak dawniej — smuga pocisku `WeaponFx`
   }
 
   async start() {
     await this.wieze.przygotuj();
     this.wieze.zglosRozgrzewke();
+    this.rakiety.start();
     try { WeaponFx.ensure(); this.stat.fx = !!WeaponFx.available; } catch (e) { this.ctx.zglos?.(`WeaponFx: ${e?.stack || e}`); }
     // pule efektów broni w kamerze gry (perspektywa — `ortho: false`; krok `weapons` rozgrzewa passem ortho)
     const siatki = () => {
@@ -134,14 +139,16 @@ export class ObrazWalki {
     }
   }
 
-  /** Przed renderem: wieże (rama obrazu tej klatki), pociski do WeaponFx na chwilę obrazu. */
-  przedRenderem(czasObrazu, alpha) {
+  /** Przed renderem: wieże (rama obrazu tej klatki), rakiety (smugi, płomienie), pociski do WeaponFx na chwilę obrazu. */
+  przedRenderem(czasObrazu, alpha, cam = null) {
     const ctx = this.ctx, fiz = ctx.fiz;
     this.wieze.klatka(fiz, this._obrazOkretu, czasObrazu, alpha);
-    if (!WeaponFx.available) return;
     const W = fiz.walka, n = W.n, dtO = czasObrazu - fiz.czas, L = this.lista, g = this._g2;
+    if (cam && W && !this.rakietyStare) { try { this.rakiety.przedRenderem(czasObrazu, dtO, cam); } catch (e) { ctx.zglos?.(`rakiety: ${e?.stack || e}`); } }
+    if (!WeaponFx.available) return;
     L.length = 0;
     for (let i = 0; i < n; i++) {
+      if (W.rodzaj[i] === RODZAJ.RAKIETA && !this.rakietyStare) continue;     // rakiety rysuje `ObrazRakiet`
       const s = W.serial[i];
       let b = this.pociski.get(s);
       if (!b) {

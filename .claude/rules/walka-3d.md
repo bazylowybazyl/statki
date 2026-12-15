@@ -295,10 +295,23 @@ paths:
   chwilę obrazu, `z3`; strzał `_onShot` (lufa z rdzenia, skala = skala wieży, nośnik = prędkość wylotu na wysokości
   wylotu); trafienie `impact` z `ActiveCarrier`. JEDNA KAMERA (perspektywa): pule rysują się na z warstwy + z podanej
   (`PROJECTILE_LAYER_Z` 14, `FX_LAYER_Z` 15) — adapter podaje z ZDARZENIA minus warstwę, obraz leży na prawdziwej
-  wysokości. Rakiety — smuga pocisku `type: 'rocket'` (bez `RocketFx`). Błysk i wybuch receptur leżą poziomo (receptury 2D).
+  wysokości. Rakiety rysuje `ObrazRakiet` (niżej), nie `WeaponFx` (narzędzia: `__gra.walka.rakietyStare(true)` — dawna smuga pocisku do A/B). Błysk i wybuch receptur leżą poziomo (receptury 2D).
   Zegar `SimClock.sim` przesuwa powłoka (`start.js`, raz na krok) — moduł nie woła `advance`. Przeliczenia fizyka → gra —
   `uklad.js`.
-- Hak `przedRenderem` (`moduly.js`): po świecie klatki, przed `Core3D.render()` — wieże i `WeaponFx.sync`.
+- OBRAZ RAKIET (`src/gra/walka/smugiRakiet.js`, prośba użytkownika 2026-12-15: „Rakietom (klawisz 3) brakuje smug — w demie
+  latanie nad miastem smugi są, można je wziąć do gry.”): kadłubek, płomień dyszy (narasta 0,08 s, migocze), łuna dyszy
+  i smuga dymu od zapłonu — przebieg 1:1 z `dema/miasto-lot/rakiety.js` (`klatka`), parametry z `parametryRakiety` (tabela
+  `RAKIETY` + zapłon z karty; SAMA TABELA NIE MA `zaplon` — narastanie płomienia wychodziło NaN, a NaN w buforze połówkowym
+  rysuje czarne kwady). Prymitywy: kopia obrazu dema pod kosmos zrobiona przez sesję bomb (`src/3d/bomby/efektyBomb3D.js`),
+  WŁASNA instancja z pulami pod salwy kilku okrętów (512 smug, 512 kadłubków, 1280 poświat; salwa Atlasa = 57 rakiet),
+  0 zasobów per rakieta, rozgrzewka „rakiety: smugi, płomienie, kadłubki”. Rakiety z lustra walki (rodzaj RAKIETA) na
+  chwilę obrazu; rakieta, której nie ma w lustrze (trafiła, zgasła, zestrzelona), kończy smugę w ostatnim miejscu — smuga
+  zostaje w świecie i gaśnie po `dym.zycie`. Czas efektów = czas obrazu (pauza stoi), początek klatki przy celu kamery.
+  PRZEŁĄCZNIK W GRZE (F2) „Smugi rakiet” (`smugiRakiet`, na żywo): grubość smug, płomieni i kadłubków ×1 (jak w demie — demo
+  patrzy z ~0,35 px/j., kadr gry z 0,08–0,2 px/j., więc ×1 daje 1–2 px) / ×2 (domyślnie) / ×3. Kadłubek z emisją 0,3
+  (w próżni strona bez Słońca byłaby czarna). Koszt GPU salwy bez różnicy wobec dawnej smugi pocisku (scena `rakiety`:
+  ~0,47 ms obie). Hak: `rakietySiatki(maska)`, `rakietyDiag()`, `stats().rakiety`.
+- Hak `przedRenderem` (`moduly.js`): po świecie klatki, przed `Core3D.render()` — wieże, rakiety i `WeaponFx.sync`.
 - `src/gra/walka/stanWalki.js` (czysty, test `walkaStrona`): cel do rdzenia tylko po zmianie (≥ 2 j., okręt, rodzaj —
   porównanie liczb, stałe obiekty celu), spust grupy, RESET świata (`poResecie`: spust i cel od nowa, lista okrętów F6
   pusta — F10 nie usuwa cudzego id).
@@ -317,6 +330,9 @@ paths:
 - `node --test tests/walkaAutomat.test.mjs tests/walkaAutomatAlokacje.test.mjs` (kierowanie ogniem: automat bije wroga bez
   spustu, wskazane przed wrogami i w kolejności, neutralny / bierna kukła tylko wskazane, zasięg po mnożniku, skok, wrak,
   salwa rozdzielona, migawka; alokacje pętli wież); strona — `node scripts/webgpu/gra-zrzuty.mjs --sceny kierowanie` (zrzuty 22*).
+- Obraz rakiet: `node scripts/webgpu/gra-zrzuty.mjs --sceny rakiety [--rakietyIzoluj 1]` (salwa we wskazanego Bellatora, zrzuty
+  23a–23e: kamera zablokowana, domyślny zoom, wolna z boku w pauzie, smugi po trafieniu, grubość ×1; koszt GPU nowy / dawny
+  obraz; `--rakietyIzoluj` — zrzuty każdej siatki osobno i podgląd danych poświat).
 - `node --test tests/walkaZasiegi.test.mjs` (zasięgi pod 3D: `lotBroni`, życie pocisku × k, oba tryby prędkości, brak
   tunelowania, przełączenie w biegu, rakiety, cel w ruchu, przełączniki w grze).
 - `node scripts/webgpu/gra-zrzuty.mjs --sceny salwa,zasiegi,wyzej,rozpad,dodanie,testowa,cienie,walkaDaleko --out .tmp/gra3` — zrzuty 10–14, 19 (zasięgi),
@@ -336,6 +352,5 @@ paths:
 
 - Obrona punktowa (76 małych gniazd Atlasa bez broni; Helios PD Bellatora z AI strzela w okręt z bliska) — przeciw rakietom
   wroga jeszcze nie celuje.
-- `RocketFx` (płomień, dym rakiet gry) niewpięty — rakiety rysują się smugą pocisku.
 - Pierścień wież przy celowniku — krok 4 (hak `__gra.walka`); znaczniki celów wskazanych — nakładka interfejsu (reguła `interfejs-gry`).
 - Iron Skull: wieże bez modelu 3D (część GLB stoi, nie obraca się).
