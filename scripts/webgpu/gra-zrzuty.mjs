@@ -1031,6 +1031,8 @@ async function scenaTarczeSloty() {
  */
 async function scenaOdwrot() {
   const T = `${HAK}.tarcze`, wyn = {};
+  // nastawy zasięgu sprzed sceny — przywracane na końcu (dalsze sceny mają mieć zasięgi gry, nie te z tej sceny)
+  const nastawyPrzed = await json(`${HAK}.walka.nastawy?.() ?? null`);
   await json(`${HAK}.reset()`); await czekaj(600);
   await json(`${T}.ustaw(true)`);
   await json(`${HAK}.walka.ustawNastawy({ zasiegDzial: 4, zasiegRakiet: 2 })`);
@@ -1093,7 +1095,8 @@ async function scenaOdwrot() {
   if (tPowrot === null || tWalka === null) { console.log('ODWRÓT: wróg nie wrócił do walki'); kod = 1; }
   if (zmian > 4) { console.log(`ODWRÓT: pętla trybów na progu (${zmian})`); kod = 1; }
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
-  await json(`${HAK}.walka.ustawNastawy({ zasiegDzial: 2, zasiegRakiet: 1.5 })`);
+  // nastawy sprzed sceny (dawniej stałe ×2 / ×1,5 — domyślne gry sprzed decyzji „×4 / ×3”, przechodziły do dalszych scen)
+  if (nastawyPrzed) await json(`${HAK}.walka.ustawNastawy(${JSON.stringify(nastawyPrzed)})`);
   // dalsze sceny liczą trafienia w płyty — tarcze znów wył. (jak po scenie `start`), chyba że `--tarcze wl`
   if (args.tarcze !== 'wl') await json(`${HAK}.tarcze ? ${HAK}.tarcze.ustaw(false) : null`);
   return wyn;
@@ -1584,30 +1587,33 @@ async function scenaAiW(sc) {
     await json(`${HAK}.ai.ogienGracza([1, 2, 3], false)`); await json(`${HAK}.walka.ogien(false)`); await json(`${HAK}.walka.celuj(null)`);
     wynik.ogienGracza = { odl: (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id).odl, plytyWrogaPrzed: pw0, plytyWrogaPo: await plytyWroga() };
     // WNĘTRZNOŚCI (domyślnie wł.): po 10 s ognia wszystkich grup wróg bywa wrakiem (rdzeń, rozpad) albo bez silników — stan do
-    // logu; dystans przy przełączniku zasięgu mierzy się na ŻYWYM i SPRAWNYM wrogu (świeży z F3, gdy pierwszy nie nadaje się)
+    // logu
     const wnStan = async (id) => (await json(`${HAK}.wnetrznosci?.stan?.() ?? []`)).find((q) => q.id === id) || null;
     const s1 = await wnStan(w.id);
     wynik.wrogPoOstrzale = s1 ? { zyje: !s1.zniszczony && s1.dzialajacy, wrak: s1.wrakPowod, rdzen: s1.rdzen, silniki: `${s1.silnikiZywe}/${s1.silniki}`, ciag: s1.ciag } : null;
     console.log(`aiPojedynek: wróg po 10 s ostrzału — ${s1 ? (s1.zniszczony || !s1.dzialajacy ? `WRAK (${s1.wrakPowod})` : 'żyje') : '?'}, rdzeń ${s1?.rdzen ?? '?'}, silniki ${s1 ? `${s1.silnikiZywe}/${s1.silniki}` : '?'} (ciąg ${s1?.ciag ?? '?'}), płyty oderwane ${wynik.ogienGracza.plytyWrogaPo}`);
-    let wz = w;
-    if (!s1 || s1.zniszczony || !s1.dzialajacy || s1.ciag < 0.9) {
-      await klawisz('F3'); await czekaj(800);
-      const nowy = (await wrogowieAi()).filter((q) => q.id !== w.id).pop();
-      if (!nowy) { console.log('AI: F3 nie dodał drugiego wroga'); kod = 1; return wynik; }
-      wz = nowy;
-      const wk = await czekajNaWalke(nowy.id);
-      if (wk.t === null) { console.log(`AI: drugi wróg nie podszedł (${JSON.stringify(wk.stan)})`); kod = 1; }
-      await czekaj(8000);   // dojście na dystans bojowy przy domyślnym zasięgu
-      wynik.drugiWrog = { id: nowy.id, walkaS: wk.t };
-    }
+    // PRZEŁĄCZNIK ZASIĘGU: zawsze ŚWIEŻY wróg w STAŁYM, CZYSTYM miejscu — pozostałe okręty (pierwszy wróg, kukły) usunięte,
+    // nowy przez hak `ai.dodaj` 5,5 tys. j. na wprost dziobu (nie F3: jego odsunięcie w bok rośnie z licznikiem wrogów, który
+    // nie zeruje się między scenami — wróg lądował za rzędem kukieł albo przy ringu i stał ~2,3 tys. j. zamiast ~6,3 tys.);
+    // dystans domyślny dopiero, gdy wróg ustoi w paśmie trzymania (zmiana < 60 j. przez 3 s, najwyżej 40 s)
+    for (const q of await json(`${HAK}.walka.okrety()`)) if (!q.gracz) await json(`${HAK}.walka.usunOkret(${q.id})`);
+    await czekaj(400);
+    const idZ = await json(`${HAK}.ai.dodaj('bellator', { odl: 5500, bok: 0 })`);
+    const wz = (await wrogowieAi()).find((q) => q.id === idZ);
+    if (!wz) { console.log('AI: hak nie dodał wroga do testu zasięgu'); kod = 1; return wynik; }
+    const wk = await czekajNaWalke(wz.id);
+    if (wk.t === null) { console.log(`AI: wróg do testu zasięgu nie podszedł (${JSON.stringify(wk.stan)})`); kod = 1; }
     const odlZ = async () => (await json(`${HAK}.ai.stan()`)).find((q) => q.id === wz.id).odl;
+    { const t0 = Date.now(); let pop = await odlZ(), stoi = 0;
+      while (Date.now() - t0 < 40000 && stoi < 3) { await czekaj(1000); const o2 = await odlZ(); stoi = Math.abs(o2 - pop) < 60 ? stoi + 1 : 0; pop = o2; } }
+    wynik.wrogZasiegu = { id: wz.id, walkaS: wk.t };
     const odlDom = await odlZ();
     const dom = await json(`${HAK}.przelaczniki.wartosc('zasiegDzial')`);
     await json(`${HAK}.przelaczniki.ustaw('zasiegDzial', 1)`); await czekaj(15000);
     wynik.zasiegX1 = { odl: await odlZ(), grupy: (await json(`${HAK}.walka.grupy()`)).map((q) => q.zasieg) };
     await json(`${HAK}.przelaczniki.ustaw('zasiegDzial', ${JSON.stringify(dom)})`); await czekaj(15000);
     wynik.zasiegDomyslny = { k: dom, odlPrzed: odlDom, odl: await odlZ(), grupy: (await json(`${HAK}.walka.grupy()`)).map((q) => q.zasieg) };
-    console.log(`aiPojedynek: zasięgi — gracz z ${wynik.ogienGracza.odl} j.: płyty wroga ${pw0} → ${wynik.ogienGracza.plytyWrogaPo} oderwanych w 10 s; wróg do testu zasięgu ${wz === w ? 'ten sam' : `świeży (id ${wz.id})`}, ×${dom} ${odlDom} j.; „Zasięg dział” ×1 → ${wynik.zasiegX1.odl} j. (grupy ${wynik.zasiegX1.grupy}); ×${dom} → ${wynik.zasiegDomyslny.odl} j. (grupy ${wynik.zasiegDomyslny.grupy})`);
+    console.log(`aiPojedynek: zasięgi — gracz z ${wynik.ogienGracza.odl} j.: płyty wroga ${pw0} → ${wynik.ogienGracza.plytyWrogaPo} oderwanych w 10 s; wróg do testu zasięgu świeży (id ${wz.id}, hak, 5,5 tys. j. na wprost), ×${dom} ${odlDom} j.; „Zasięg dział” ×1 → ${wynik.zasiegX1.odl} j. (grupy ${wynik.zasiegX1.grupy}); ×${dom} → ${wynik.zasiegDomyslny.odl} j. (grupy ${wynik.zasiegDomyslny.grupy})`);
     if (!(wynik.ogienGracza.plytyWrogaPo > pw0)) { console.log('AI: gracz nie trafia wroga z jego dystansu'); kod = 1; }
     // ×1 w trakcie walki: wróg podchodzi na krótszy dystans bojowy; powrót do ×2 — wróg STOI w paśmie trzymania capitalAI
     // (`resolveHoldRange`: bliżej niż dystans bojowy, dalej niż dolna granica pasma — nie cofa się), więc dystans zostaje
@@ -2554,6 +2560,7 @@ try {
         console.log(`rakiety: w locie ${JSON.stringify(wyn.wLocie)}; po trafieniu ${JSON.stringify(wyn.poTrafieniu)}; GPU [ms] nowe ${JSON.stringify(wyn.koszt.nowe)}, dawne ${JSON.stringify(wyn.koszt.stare)}`);
         if (!(wyn.wLocie?.wLocie > 10 && wyn.wLocie?.slady > 10 && wyn.wLocie?.poswiaty > 10)) { console.log('rakiety: brak smug / płomieni w locie'); kod = 1; }
       } else if (sc === 'zasiegi') {
+        const nastawyPrzedZasiegami = await json(`${HAK}.walka.nastawy?.() ?? null`);   // przywracane na końcu sceny
         // ZASIĘGI BRONI POD 3D (zadanie użytkownika 12-14: „strzelam do połowy odległości”): sam Atlas (kukły startowe
         // usunięte) i Bellator 5600 j. od niego (przed dziobem, lekko w prawo, 120 j. niżej — start przy ringu Ziemi jak na
         // zrzucie użytkownika). ×1 (dawny: Tempest 2250 j., Yamato 3000 j. — pociski gasną w połowie drogi), ×2 (4500 /
@@ -2642,7 +2649,8 @@ try {
           console.log(`zasięgi ×3, cel w ruchu, kamera daleko: ${JSON.stringify(wyn.wRuchu)}`);
           await json(`${HAK}.walka.usunOkret(${id})`);
         }
-        await json(`${HAK}.walka.ustawNastawy({ zasiegDzial: 2, zasiegRakiet: 1.5, predkosc: 'zZasiegiem' })`);
+        // nastawy sprzed sceny (dawniej stałe ×2 / ×1,5 — przechodziły do dalszych scen zamiast zasięgów gry ×4 / ×3)
+        if (nastawyPrzedZasiegami) await json(`${HAK}.walka.ustawNastawy(${JSON.stringify(nastawyPrzedZasiegami)})`);
         await json(`${HAK}.reset()`); await czekaj(300);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
         raport.sceny.zasiegi = wyn;
