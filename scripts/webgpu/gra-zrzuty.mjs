@@ -3519,6 +3519,44 @@ try {
               await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
             }
           }
+          // 3e) RUNDA 6 — KADRY UŻYTKOWNIKA (2026-12-15: „nie ma ich, ruszę lekko kamerę i jest dużo, ale jakby w 2D”): okręt
+          //     mały (~35% szerokości kadru), kamera wolna za rufą; A — Słońce całe tuż nad okrętem, B — tarcza dotyka
+          //     nadbudówki. Seria PŁYNNOŚCI (`--smugiPlynnosc 1`): 16 klatek od „wyraźnie nad” do „całe za kadłubem”, w każdej
+          //     suma jasności dodanej przez smugi (mocne − wyłączone, luminancja 0–255 na piksel, cały kadr). PARALAKSA
+          //     (`--smugiParalaksa 1`): 8 klatek obrotu kamery wokół okrętu przy Słońcu za nadbudówką.
+          if (!tylkoKadry || tylkoKadry.has('19-uzytkownik-a') || args.smugiPlynnosc || args.smugiParalaksa) {
+            const mal = await zoomDla(0, W * 0.175);
+            const rU = mal.r, zU = mal.zm;
+            const pionA = rU * 0.32 + Rpx * 2.2, pionB = rU * 0.16, pionKon = -rU * 0.05;
+            const bokU = -rU * 0.35;
+            await zestaw('19-uzytkownik-a', () => kameraRufa(zU, bokU, 0, pionA));
+            await zestaw('19-uzytkownik-b', () => kameraRufa(zU, bokU, 0, pionB));
+            await podglad('19-uzytkownik-b');
+            const lum = (img) => { let t = 0; for (let k = 0; k < img.data.length; k += 4) t += 0.2126 * img.data[k] + 0.7152 * img.data[k + 1] + 0.0722 * img.data[k + 2]; return t; };
+            if (args.smugiPlynnosc) {
+              const sumy = [];
+              for (let i = 0; i < 16; i++) {
+                const pion = pionA + (pionKon - pionA) * i / 15;
+                const pl = {};
+                for (const p of ['wylaczone', 'mocne']) {
+                  await slonce({ smugi: p }); await kameraRufa(zU, bokU, 0, pion); await czekaj(i === 0 ? 500 : 300);
+                  const n = `${pref}-plynnosc-${String(i).padStart(2, '0')}-${p}`; await zrzut(n); pl[p] = lum(readPng(join(out, `${n}.png`)));
+                }
+                sumy.push(Math.max(0, pl.mocne - pl.wylaczone) / (W * H));
+              }
+              const mx = Math.max(...sumy, 1e-9);
+              let skok = 0; for (let i = 1; i < sumy.length; i++) skok = Math.max(skok, Math.abs(sumy[i] - sumy[i - 1]) / mx);
+              wyniki.plynnosc = { sumy: sumy.map((v) => +v.toFixed(3)), najwiekszySkok: +skok.toFixed(3) };
+              console.log(`smugi płynność (dodana jasność na piksel, mocne − wył.): ${wyniki.plynnosc.sumy.join(' ')}; największy skok ${(skok * 100).toFixed(1)}% maksimum`);
+              await slonce({ smugi: 'mocne' });
+            }
+            if (args.smugiParalaksa) {
+              for (let i = 0; i < 8; i++) {
+                await kameraRufa(zU, bokU, -6 + i * 12 / 7, pionB); await czekaj(i === 0 ? 500 : 300);
+                await zrzut(`${pref}-paralaksa-${i}`);
+              }
+            }
+          }
           // 3c) RUNDA 4 — Słońce tuż nad linią pokładu (z bliska i ze średniej odległości): dolna połowa tarczy i poświaty
           //     za kadłubem, maszty i wieże w górnej
           for (const [n, zm] of [['12-poklad-blisko', zCz], ['12-poklad-srednio', zCz * 0.4]]) {
