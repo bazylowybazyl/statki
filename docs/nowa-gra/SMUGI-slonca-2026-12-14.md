@@ -6,7 +6,21 @@ Słowa użytkownika: „system cieniowania i shaftów — patrzę na słońce, p
 `src/3d/slonce/slonceWybory.js` (`POZIOMY_SMUG`, `SMUGI_TUNE`, `silaSmug`, `ksztaltSmug`), `src/3d/core3d.js`
 (`_updateSunGlare`, `_renderPost`, rozgrzewka), przełącznik `src/gra/slonce/przelaczniki.js` (`slonceSmugi`).
 
-## Runda 5 (2026-12-15) — promienie wyłaniania na „mocne”, stan obecny
+## Poprawki przeglądu rundy 5 (2026-12-15, przed scaleniem)
+
+- CZYSTY WIDOK PRZY MAŁEJ TARCZY: pas skali znacznika tarczy (ρ 0,85–1) czytał piksele brzegu (tarcza + niebo przez
+  MSAA i filtr) jako częściową zasłonę — przy tarczy ≤ ~3 px zasłonięta część źródła ~0,02–0,05, na „mocne” wachlarz wokół
+  niezasłoniętego Słońca. Teraz skala nieba w pasie 1,5 px przy brzegu (przejście 1 px, w pikselach z promienia rzutu).
+  Kadr `3-czysty-neptun` (×10): przy 1600 × 900 (R 3,8 px) wył. / subtelne i wył. / mocne — 0 pikseli różnych; przy
+  800 × 450 (R 1,9 px) — 0 wokół Słońca (różnice tylko w kokpicie i panelu celów w DOM, które w małym oknie wchodzą
+  w pas metryki). Lustro CPU: N = 1 dokładnie dla tarczy 1,7 / 3 / 6 / 18 px z brzegiem zmieszanym z niebem.
+- Fazy struktury kątowej z CPU modulo okres (`fazyStruktury`) — bez przeskoku wzoru raz na godzinę; szum okresowy bez
+  `mod` GPU (c − F · floor((c + 0,5) / F)); gałąź promieni wyłaniania bramkowana stanem (> 0,005) i odległością (koniec
+  poświaty + zanik); komentarz bramki wagi f16 w lustrze; pomocnik skrótu WGSL nieba pokazuje stderr przy porażce.
+- Kontrola: `3-czysty` (Ziemia) 0 pikseli, pipeline'y synchroniczne 0, para `15-tuz-za-krawedzia` przed / po — wachlarz
+  ten sam w charakterze (wzór smug inny, bo fazy idą teraz z zegara bez zawijania).
+
+## Runda 5 (2026-12-15) — promienie wyłaniania na „mocne”
 
 Ocena sesji prowadzącej po rundzie 4: technika przyjęta, obraz za skromny („mocne” ma być efektowne; `2-cala` bez śladu
 Słońca, `13-ironskull` — jeden równy snop jak z reflektora). Decyzja (sesja prowadząca, w ramach słów użytkownika

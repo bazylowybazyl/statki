@@ -85,9 +85,11 @@ paths:
   część TARCZY = clamp((1 − a) / (1 − ZNACZNIK_TARCZY)) (`widocznoscZAlfy`: niebo daje ~0,06 — pod progiem `naDysku`);
   PUSTKA piksela (nic nie zasłania źródła — niebo albo tarcza; `pustkaZAlfy(a, ρ)`): poza tarczą clamp((1 − a) /
   ((1 − ZNACZNIK_PUSTKI) · 0,8)) — zapas 0,8: do ~100 jednostek alfy dokładanej addytywnie (ok. 100 warstw emiterów
-  o alfie 1 — iskry, cząstki, dysze) na niebie nie udaje zasłony, dym α — pustka ~1 − α; W RZUCIE TARCZY (ρ ≤ 0,85,
-  przejście do 1) skala znacznika tarczy (jak `widocznoscZAlfy`) — kadłub na części próbek MSAA albo dym przed tarczą to
-  ułamek, nie „pusto”. Kula ognia i gęsty dym wybuchu bomby czytają się jako zasłona (pustka ~0 — podgląd kadru
+  o alfie 1 — iskry, cząstki, dysze) na niebie nie udaje zasłony, dym α — pustka ~1 − α; W RZUCIE TARCZY skala znacznika
+  tarczy (jak `widocznoscZAlfy`) — kadłub na części próbek MSAA albo dym przed tarczą to ułamek, nie „pusto” — poza pasem
+  `PUSTKA_BRZEG_PX` 1,5 px przy brzegu (przejście 1 px, liczone W PIKSELACH z promienia rzutu): tam piksele mieszają
+  tarczę z niebem i zostaje skala nieba, więc bez zasłon N = 1 dokładnie także przy tarczy kilku pikseli (tarcza
+  ≤ ~2,5 px ma wszędzie skalę nieba; test lustra 1,7 / 3 / 6 / 18 px, kadr `3-czysty-neptun`). Kula ognia i gęsty dym wybuchu bomby czytają się jako zasłona (pustka ~0 — podgląd kadru
   `17-bomba`): świadomie, ognisty obłok przed Słońcem zasłania poświatę. Tarczę czytają sonda
   i `naDysku`, pustkę — maska smug i sylwetka w „uber” (z SUROWEJ alfy sceny — w `sceneColor.a` „uber” jest już bloom).
   „Uber” daje na wyjście max(a, 1) (`zastosujBlaskSlonca`, poza gałęzią blasku): przed znacznikami alfa za niebem była
@@ -123,7 +125,9 @@ paths:
   widoczna albo tuż za krawędzią = 1, głęboko za kadłubem ~0, bez pustki w zasięgu = 0 (lustro `kierunekWylaniaCpu`,
   `silaKierunkuWylania`). „Uber”: promień startuje w r₀ (nie wcześniej niż brzeg tarczy), profil e^(−s / 0,22) do zera
   na 0,35–0,7 pół wysokości (`profilWylania`), STRUKTURA KĄTOWA `strukturaKata` (szum okresowy po kącie 37 / 97 / 233
-  na obwód, stały względem środka tarczy, dryf ~0,01–0,02 komórki / s; przy źródle drobne smugi, dalej szersze), × obecność
+  na obwód, stały względem środka tarczy, dryf ~0,01–0,02 komórki / s — fazy liczy CPU modulo okres, `fazyStruktury`,
+  uniform `uFazy`: bez przeskoku wzoru; modulo komórki bez `mod` GPU — bez szwu na ±π; przy źródle drobne smugi, dalej
+  szersze), gałąź liczona tylko przy zasłonie (stan > 0,005) i w zasięgu (koniec poświaty + zanik), × obecność
   z zasłoniętej części źródła (`obecnoscWylania`: 0 bez zasłon, najmocniej przy częściowej, 0 gdy nic nie widać),
   × pustka² piksela (sylwetka ciemna), sufit 1 HDR × barwa Słońca, siła `POZIOMY_SMUG.mocne.wylanianie` 0,5. Na „mocne”
   snop szczeliny też bierze strukturę i gaśnie szybciej (e^(−s / 0,2)) — wiązka smug zamiast reflektora. Siła `silaSmug`
