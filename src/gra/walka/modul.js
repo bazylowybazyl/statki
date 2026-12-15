@@ -259,6 +259,7 @@ export const modulWalki = {
     ctx.F.naZmianeOkretow.push((co) => {
       if (co === 'reset') {
         poResecie(S, ctx.F, gracz(ctx)?.id);
+        S.obraz?.dziala?.reset();
         S.obraz?.trafWg.clear(); S.obraz?.rakietyWg.clear();   // liczniki trafień narzędzi — id okrętów liczą się od nowa
         if (S.obraz) { S.obraz.trafWlasne = 0; S.obraz.wlasneSzcz.length = 0; S.obraz.rakiety.poResecie(); }
         S.nastawy = ctx.F.nastawyWalki(S.nastawy);   // nastawy przełączników do rdzenia po każdym resecie

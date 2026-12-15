@@ -2,6 +2,8 @@
 paths:
   - "src/gra/interfejs/**"
   - "tests/graInterfejs.test.mjs"
+  - "src/gra/perf/**"
+  - "tests/perfGry.test.mjs"
 ---
 
 # Interfejs nowej gry: kokpit, radar, skan X, namiar, znaczniki, celownik (krok 4 planu)
@@ -245,6 +247,48 @@ paths:
   6. Sprawdzanie: WGSL w Node (`tests/kontaktyCzujnikow.test.mjs` — bez `pow`, stałe nazwy bloków, czas budowy), scena
      `czujka` w `gra-zrzuty.mjs` w stanie zablokowanym i wolnym, 0 pipeline'ów synchronicznych, koszt GPU przy 5120 × 1440.
 
+## Nakładka wydajności (P)
+
+- PROŚBA UŻYTKOWNIKA 2026-12-15: „perf (klawisz p) pokazujacy fps i spike'i” — gra w 5120 × 1440 przy 240 Hz bez narzędzi.
+  P (akcja `perf.nakladka`, `src/gra/perf/akcje.js`) pokazuje / chowa nakładkę; stan w `localStorage` (`hullfall.gra.perf`).
+  PAUZA przeszła z P na `Pause` i `` ` `` / `~` (`gra.pauza` w `src/gra/akcje.js`; F10 zajęty przez „usuń dodany”); legenda
+  klawiszy kokpitu i ściąga HUD — `P Wydajność`, `Pause Pauza`. H chowa też nakładkę (`body.bez-hud`).
+- MIEJSCE: lewy bok ekranu od 18% wysokości (lewy górny róg — dziennik, prawy górny — cele podróży, dół — kokpit i F2),
+  skala `--pf` = wysokość okna / 1000 (1–1,4; 5120 × 1440 → 532 × ~630 px), bez myszy, z-index 45 (nad kokpitem i F2,
+  pod kurtyną i błędami), wysokość przycięta nad dolnymi panelami.
+- POKAZUJE: kl/s z pętli (`S.fps`) i medianę odstępu; okno 5 s — średnie kl/s, 1% low (1000 / p99 odstępu), najgorszą
+  klatkę; ekran wykryty z rAF (5. procentyl odstępu przyciągnięty do znanej częstotliwości ±6%, pamięć najkrótszego) i
+  budżet klatki, zgubione klatki ekranu (Σ round(odstęp / okres) − 1); WYKRES 5 s (kanwa 2D, kolumna = maksimum, skoki
+  na czerwono, linia budżetu i próg skoku); SKOKI: liczba w oknie, próg i 4 ostatnie (wiersz: ms, kiedy, PRZYCZYNA;
+  rozbicie: CPU z dwiema największymi częściami, najwolniejszy moduł, karta, krok fizyki); wiersze stałe — krok
+  fizyki (śr. / maks. z okna, walka, AI, maszyny), karta (`gpuFrameMs` + `gpuComputeMs`, „co 4. klatka”), pipeline'y w
+  klatce od startu, CPU klatki, okręty / pociski / maszyny / małe cele z lustra, bufor rysowania i `pxScale`.
+- SKOK = odstęp > max(1,9 × mediana okna, mediana + 6 ms) (240 Hz: 10,2 ms — jedna zgubiona klatka ekranu nie, dwie
+  tak; 60 Hz: 31,7 ms); od mediany, nie od budżetu — limit klatek albo gra stale wolniejsza niż ekran nie robi skoków
+  (nowa pętla nie ma dziś limitu klatek). Odstęp > 1 s (karta w tle) — przerwa, nie próbka; pierwsze 30 próbek bez
+  wykrywania. PRZYCZYNA (`ocenPrzyczyne`): pipeline skompilowany w klatce (dwie ostatnie klatki — przestój bywa klatkę
+  po utworzeniu) → CPU strony ≥ 60% odstępu (część największa; przy widocznej nakładce też najwolniejszy moduł) → karta
+  ≥ 60% odstępu → „poza pętlą JS (przeglądarka, GC, karta)”. Próbka klatki N niesie pracę klatki N−1 (to ona opóźniła N).
+- CZĘŚCI CPU (`S.czesci` w `start.js`, 6 znaczników `performance.now()` na klatkę): wejście i moduły przed krokiem,
+  lustro fizyki (`F.klatka` z `poKrokuFizyki`), obraz okrętów, kamera + świat + moduły, `Core3D.render`, po renderze
+  (interfejs, HUD). `S.msCpu` obejmuje od 2026-12-15 też `hud.aktualizuj`. Czas modułów w hakach
+  (`CZASY_MODULOW` w `moduly.js`, `hakModulow(…, czasy)`) — tylko przy widocznej nakładce (2 wywołania zegara na
+  moduł i hak).
+- KARTA: znaczniki GPU są co `gpuTimerSampleEvery` (4) klatek Core3D i wracają po kilku–kilkudziesięciu klatkach — skok
+  dostaje numer klatki zegara (`Core3D.gpuFrameId`), a czas karty jego klatki (największy z klatek fid−2…fid) dochodzi
+  po rozliczeniu (`Core3D.gpuFrameMsOf` → `zegarGpuKlatki.msKlatki`: ≥ 0, −1 bez próbki, −2 nierozliczona); bez
+  próbki — „karta ~X (bez próbki tej klatki)” ze średniej. GC: Chrome nie daje stronie zdarzeń odśmiecania — nie
+  wykrywane osobno, ląduje w „poza pętlą”.
+- KOSZT: zbieranie działa zawsze (lista skoków sprzed włączenia) — pierścień tablic typowanych, histogram 0,25 ms,
+  pula rekordów skoków, BEZ ALOKACJI (strażnik w `tests/perfGry.test.mjs`; pułapki V8 tej ścieżki: liczba double
+  w zmiennej domknięcia, metoda zwracająca double, wyrażenie z `Infinity` — każde pakowało wynik). DOM i wykres —
+  co 250 ms i tylko przy widocznej nakładce (`poRenderze`; lista skoków — przy nowym skoku albo co 1 s). Zmierzone
+  (5120 × 1440, headless): haki nakładki 0,010 ms na klatkę, zegar czasu modułów 42 × 0,25 µs = 0,011 ms na klatkę,
+  odświeżenie DOM i wykresu z wymuszonym układem 0,33 ms (z listą 0,48 ms) raz na 250 ms; różnica średniego CPU
+  klatki z nakładką i bez ginie w szumie headless. Moduł `perf` jest PIERWSZY w `MODULY_GRY` (jego
+  `przedKrokiem` otwiera klatkę). Hak narzędzi `__gra.perf`: `stan()`, `pokaz(wl)`, `wymusSkok(ms)`, `wyczysc()`,
+  `kosztOdswiezenia(n)`, `prostokat()`.
+
 ## Jak sprawdzić
 
 - `node --test tests/graInterfejs.test.mjs` (encje z lustra, części, rzut w stanie zablokowanym = `rzutNaEkran` i cel wyżej
@@ -253,7 +297,10 @@ paths:
   namiar T / Tab / spadek, encja pod kursorem z wysokością, dane kokpitu z modułami i bez, czujniki bez mgły, akcje,
   adaptery czujki, tożsamość encji: usunięcie ostatniego i ze środka, dodanie, reset, stałe części, adaptery na prawdziwym
   kształcie migawki napędu i `grupy()` walki, strażnik czystości); `tests/graNowa.test.mjs` (klawisze F4 / F6–F10, F5 dla
-  przeglądarki, T / X / Tab); `tests/rdzenCzysty.test.mjs`.
+  przeglądarki, T / X / Tab); `tests/rdzenCzysty.test.mjs`; nakładka wydajności — `tests/perfGry.test.mjs` (okno,
+  próg, przyczyny, okres ekranu, `msKlatki` zegara GPU, bez alokacji, klawisze P / Pause / `) i scena `perf`
+  (`--sceny perf --out .tmp/perf`: prawdziwe P, sztuczny skok 50 ms przypisany CPU strony, pauza pod Pause i `,
+  koszt z nakładką i bez).
 - Strona: `node scripts/webgpu/gra-zrzuty.mjs --out .tmp/gra-krok4 --sceny start,kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar
   [--rozm 5120x1440]` — kokpit (+ wycinek kopuły), radar z trzema kukłami (≥ 3 ślady), skan przed / w trakcie / po
   (3 wykryte), namiar na cel 400 j. wyżej w stanie zablokowanym i wolnym (px pierścienia = rzut celu, wycinek przy celu;

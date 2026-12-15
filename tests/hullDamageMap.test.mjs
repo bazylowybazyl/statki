@@ -402,11 +402,12 @@ test('źródło stempla: pocisk, broń, id; rodziny 27 broni dema zgodne z tabel
     }
   }
   assert.ok(S.STAMP.yamatoL.impact[S.S_R] < S.STAMP.yamato.impact[S.S_R]);
-  // Parametry z wywołań ctx.stamp w recepturach dema (recipes.js): kilka kontrolnych.
+  // Yamato w demie odgina płyty osobno. Stempel krateru kadłuba belkowego pochodzi z receptury gry.
   const demo = read('dema/bronie-webgpu/recipes.js');
+  const gra = read('src/3d/weapons/recipes.js');
   for (const [fam, needle] of [['armata', 'ctx.stamp(hull, hit.x, hit.y, 62, 3.2, 0.95, 0.76, 0)'], ['vulcan', 'ctx.stamp(hull, hit.x, hit.y, 7, 1.5, 0.35, 0.3, 0)'],
     ['plasmaGatling', 'ctx.stamp(hull, hit.x, hit.y, 34, 2.2, 0.55, 0.56, 0.8)'], ['yamato', 'ctx.stamp(hull, hit.x, hit.y, 130, 3.6, 1.0, 0.9, 0.4)']]) {
-    assert.ok(demo.includes(needle), `demo: ${needle}`);
+    assert.ok((fam === 'yamato' ? gra : demo).includes(needle), `${fam}: ${needle}`);
     const e = S.STAMP[fam].impact;
     const nums = needle.match(/[\d.]+/g).slice(-5).map(Number);
     assert.deepEqual([e[S.S_R], e[S.S_HEAT], e[S.S_SCORCH], e[S.S_HOLE], e[S.S_ION]], nums, fam);

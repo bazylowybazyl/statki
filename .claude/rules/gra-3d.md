@@ -23,7 +23,7 @@ paths:
   Iron Skull), Słońce, planety, pas asteroid, niebo. Lot jak demo szkieletu (W / S ciąg, A / D obrót, Q / E boki, Shift
   dopalacz), pion R w górę / F w dół, kółko — zoom, stuknięcie Alt (przy puszczeniu, bez innego klawisza w trakcie) — kamera
   zablokowana ↔ wolna (w wolnej PPM obrót, ŚPM / Shift + PPM przesuw), LPM —
-  strzał promieniem z kamery w kursor (1 / 2 / 3 — lekka seria / ciężka / rakieta, jak demo), P — pauza, H — HUD;
+  strzał promieniem z kamery w kursor (1 / 2 / 3 — lekka seria / ciężka / rakieta, jak demo), Pause albo ` — pauza, P — nakładka wydajności (reguła `interfejs-gry`), H — HUD;
   klawisze deweloperskie: F4 — taran pokazowy w pierwszą kukłę, F8 — kukły działające ↔ wraki, F9 — okręty od nowa
   (krok 3: F6 / F7 / F10; F5 zostaje przeładowaniem strony — `KODY_BEZ_DOMYSLNEJ` w `akcje.js`). HUD w DOM (prędkość, kurs,
   wysokość nad płaszczyzną, pion, kl/s, ściąga). Poza krokiem 1: warp, wieże i pociski, AI, kokpit, menu, zapis, worker
@@ -148,7 +148,8 @@ paths:
   wyłączone i „Wygląd tarcz” jak w starej grze / uproszczony (`tarcze`, `tarczeWyglad`, `naZywo` — moduł tarcz, reguła
   `tarcze`); „Obrona punktowa” wszyscy / tylko Atlas / bez Atlasa / wyłączona i „Wygląd CIWS” złote smugi / strumień /
   białe iskry (`obronaPunktowa`, `wygladCiws`, `naZywo`, domyślnie wszyscy i złote smugi — moduł walki, reguła `walka-3d`,
-  „Obrona punktowa”). Parametry
+  „Obrona punktowa”). „Efekty dział” (`efektyDzial`, na żywo, 3D / dawne) pozwalają ocenić skalę pocisków i uderzeń
+  Tempesta i Yamato (reguła `efekty-broni`). Parametry
   adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
   `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła
   `core3d`), `planety=stare`, `ksiezyce=orbita`, `k7=stara`, `bronieGlb`, `statkiGlebia`, `gpuSubmit=0`, `izo`, `dev`

@@ -869,6 +869,10 @@ export const Core3D = {
   _gpuTimerGateFrame: -1,
   _gpuSplitHalf: 0,
   _gpuClock: null,
+  // Numer BIEŻĄCEJ klatki Core3D zegara GPU (rośnie na końcu render()) i ms GPU jednej rozliczonej klatki
+  // (−1 bez pełnej próbki, −2 nierozliczona — `zegarGpuKlatki.msKlatki`); nakładka wydajności nowej gry (P).
+  get gpuFrameId() { return this._gpuClock ? this._gpuClock.fid : -1; },
+  gpuFrameMsOf(fid) { return this._gpuClock ? this._gpuClock.msKlatki(fid) : -1; },
   _gpuTimestampFeature: false,
   _onGpuRenderTimestamp: null,
   _onGpuComputeTimestamp: null,

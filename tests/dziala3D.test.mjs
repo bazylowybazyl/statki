@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three/webgpu';
+import { Core3D } from '../src/3d/core3d.js';
+import { FxFrame } from '../src/3d/fx/fxFrame.js';
+import { Dziala3D, profilDziala } from '../src/3d/weapons/dziala3D.js';
+import { WeaponFx } from '../src/3d/weapons/weaponFx.js';
+import { FX_LAYER_Z } from '../src/3d/weapons/gpuFx.js';
+import { PROJECTILE_LAYER_Z } from '../src/3d/weapons/projectiles.js';
+import { WEAPON_FX } from '../src/3d/weapons/weaponFxTable.js';
+import { RECIPES as DEMO } from '../dema/bronie-webgpu/recipes.js';
+import { PRZELACZNIK_EFEKTOW_DZIAL } from '../src/gra/walka/przelaczniki.js';
+import { utworzRejestr } from '../src/gra/przelaczniki.js';
+
+const nowaPartia = () => new Dziala3D(new THREE.Scene(), new THREE.Texture(), { point() {} });
+const yamato = profilDziala('yamato'), tempest = profilDziala('tempest');
+const X = 63123456, Y = -69912345;
+
+test('Tempest i Yamato we wszystkich rozmiarach, bez zmiany CIWS i broni maszyn', () => {
+  const ids = Object.keys(WEAPON_FX).filter(id => profilDziala(WEAPON_FX[id].fx));
+  assert.deepEqual(ids.sort(), ['railgun_mk1', 'railgun_mk2', 'special_yamato_cannon', 'special_yamato_l', 'tempest_ion_l', 'tempest_ion_s']);
+  const R = utworzRejestr();
+  assert.equal(R.dodaj(PRZELACZNIK_EFEKTOW_DZIAL), '3d');
+  R.ustaw('efektyDzial', 'dawne');
+  assert.equal(R.wartosc('efektyDzial'), 'dawne');
+});
+
+test('oś 3D i rozmiar pocisku niezależne od mnożnika prędkości, ogon kończy się przed lufą', () => {
+  const d = nowaPartia();
+  for (const p of [tempest, yamato]) {
+    const lot = (v, t) => {
+      d.poczatek(X, Y);
+      d.pocisk(p, 'M', X + 0.125, Y - 0.25, 30, 0, 0, -v, t, 0.2);
+      d.koniec(t);
+      return d.dane.slice(0, d.ile * 16);
+    };
+    const a = lot(8000, 0.1);
+    assert.deepEqual(a, lot(32000, 0.1));
+    assert.deepEqual([...a.slice(0, 3)], [0.125, -0.25, 30 + p.dlugosc / 2]);
+    assert.deepEqual([...a.slice(4, 7)], [0, 0, -1]);
+    assert.ok(a[7] <= (p.ciezki ? 11 : 6));
+    assert.ok(a[19] * 2 <= (p.ciezki ? 160 : 90));
+    const b = lot(8000, 0.001);
+    for (let i = 0; i < b.length; i += 16) assert.ok(b[i + 2] + b[i + 3] <= 38);
+    assert.equal(lot(8000, 0).length, 0);
+    assert.ok(!d.mesh.visible);
+  }
+});
+
+test('wyrzut za normalną, ruch celu XYZ, pauza, koniec i reset puli', () => {
+  const d = nowaPartia();
+  for (const [nx, ny, nz] of [[0, 0, 1], [0, 0, -1], [0.6, -0.8, 0], [0, 0, 0]]) {
+    d.reset();
+    d.zdarzenie(yamato, 'L', true, 10, X, Y, 10, nx, ny, nz, 100, -200, 300, true);
+    const klatka = (t) => {
+      d.poczatek(X, Y); d.koniec(t);
+      return d.dane.slice(0, d.ile * 16);
+    };
+    const a = klatka(10.1);
+    assert.ok(a.length > 10 * 16 && a.every(Number.isFinite));
+    assert.deepEqual(klatka(10.1), a);
+    for (let i = 0; i < a.length; i += 16) {
+      const z = nx || ny || nz ? nz : 1;
+      assert.ok((a[i] - 10) * nx + (a[i + 1] + 20) * ny + (a[i + 2] - 40) * z > 0);
+    }
+    assert.equal(klatka(11).length, 0);
+    assert.equal(d.aktywne, 0);
+  }
+});
+
+test('salwa ma osobne błyski i jedną falę w miejscu trafienia na ruchomej płycie', () => {
+  const d = nowaPartia();
+  const traf = (t, z, nz) => d.zdarzenie(yamato, 'L', true, t, X, Y, z, 0, 0, nz, 0, 0, 4000, true);
+  traf(0, 0, 1);
+  traf(0.04, 160, 1);   // tu jest już pierwsza fala
+  traf(0.04, 160, -1);  // przeciwna strona
+  traf(0.04, 340, 1);   // inne miejsce
+  traf(0.11, 440, 1);   // osobna salwa
+  assert.deepEqual(d.zdarzenia.slice(0, 5).map(e => e.pelne), [true, false, true, true, true]);
+  d.poczatek(X, Y);
+  d.koniec(0.12);
+  const rodzaje = d.dane.slice(0, d.ile * 16).filter((_, i) => i % 16 === 11);
+  assert.equal(rodzaje.filter(k => k === 0).length, 5);
+  assert.equal(rodzaje.filter(k => k === 2).length, 4);
+});
+
+test('przepełnienie pierścienia, tani błysk bez świateł, interpolacja nośnika i stabilny wariant instancji', () => {
+  const d = nowaPartia(), pula = d.zdarzenia.length;
+  d.swiatla.point = () => assert.fail('tani błysk nie pobiera światła');
+  for (let i = 0; i < pula + 15; i++) d.zdarzenie(tempest, 'M', false, 1, X + i, Y, 20, 1, 0, 0, 0, 0, 500, false);
+  d.poczatek(X, Y); d.koniec(0.99);
+  assert.equal(d.ile, pula);
+  assert.equal(d.dane[0], pula + 14);
+  assert.equal(d.dane[2], 15);
+  assert.equal(d.dane[(pula - 1) * 16], 15);
+  d.reset();
+  d.zdarzenie(yamato, 'L', true, 1, X, Y, 0, 0, 1, 0, 0, 0, 0, false);
+  d.poczatek(X, Y); d.koniec(1.05);
+  assert.equal(d.mesh.count, 2);
+  assert.deepEqual([...d.dane.slice(24, 27)], [0, 0, 0]);
+  d.poczatek(X, Y); d.koniec(2);
+  assert.ok(!d.mesh.visible);
+});
+
+test('WeaponFx rysuje wylot, lot i trafienie w skali świata tylko raz, z prędkością względną', () => {
+  Core3D.isInitialized = true;
+  Core3D.scene = new THREE.Scene();
+  Core3D.fx = new FxFrame();
+  assert.ok(WeaponFx.ensure());
+  const d = WeaponFx.przygotujDziala3D();
+  const id = 'railgun_mk2';
+  const b = { vfxKey: id, weaponSize: 'M', type: 'bullet', life: 1, age: 0.1, x: 10, y: 25, z: 90 - PROJECTILE_LAYER_Z,
+    vx: 15, vy: -28, vz: 8007, ivx: 15, ivy: -28, ivz: 7, z3: true };
+  WeaponFx._onShot({ weaponId: id, x: 10, y: 25, dirX: 0, dirY: 0, dirZ: 1 },
+    { entity: { vx: 15, vy: -28, vz: 7, z: 70 - FX_LAYER_Z } });
+  assert.equal(d.zdarzenia[0].z, 70);
+  assert.equal(d.zdarzenia[0].dz, 1);
+  WeaponFx.sync([b]);
+  assert.equal(WeaponFx.projectiles.count, 0);
+  assert.ok(d.dane[4] === 0 && d.dane[5] === 0 && d.dane[6] === 1);
+  assert.equal(d.dane[2] + d.dane[3], 90);
+  WeaponFx.impact(b, 10, 25, 1, { nx: 0, ny: 0, nz: -1 });
+  const e = d.zdarzenia[1];
+  assert.deepEqual([e.x, e.y, e.z, e.dz, e.vx, e.vy, e.vz], [10, -25, 90, -1, 15, 28, 7]);
+  assert.deepEqual([WeaponFx.gpu.add.total, WeaponFx.gpu.spark.total], [0, 0]);
+  d.wlaczone = false; d.reset();
+  WeaponFx.sync([b]);
+  assert.equal(WeaponFx.projectiles.count, 1);
+  assert.equal(d.mesh.visible, false);
+  WeaponFx.reset();
+});
+
+test('demo korzysta z tej samej partii i zachowuje odginanie płyt oraz nacięcie Yamato', () => {
+  const dziala = nowaPartia();
+  let plyty = 0, stempel;
+  const hull = { yamatoArmor: { sound: { play() {} }, mesh: { visible: true }, hit() { plyty++; } } };
+  const ctx = { dziala, time: 1, stamp(...a) { stempel = a; }, shake() {} };
+  const p = { weapon: { def: { size: 'L' } }, power: 1 };
+  const hit = { x: 100, y: 20, nx: 1, ny: 0 };
+  DEMO.yamato.impact(ctx, p, hull, hit);
+  assert.equal(plyty, 1);
+  assert.deepEqual(stempel.slice(1, 4), [92, 20, 18]);
+  DEMO.tempest.impact(ctx, p, hull, hit);
+  assert.deepEqual(dziala.zdarzenia.slice(0, 2).map(e => e.profil), [yamato, tempest]);
+});
+
+test('WGSL z głębią, promieniem w osiach bryły i wygaszonym brzegiem dla obu kamer', () => {
+  const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
+  const renderer = new THREE.WebGPURenderer({ canvas });
+  renderer.hasFeature = () => false;
+  const { mesh } = nowaPartia();
+  assert.equal(mesh.material.depthTest, true);
+  assert.equal(mesh.material.depthWrite, false);
+  for (const camera of [new THREE.OrthographicCamera(), new THREE.PerspectiveCamera()]) {
+    const b = renderer.backend.createNodeBuilder(mesh, renderer);
+    b.material = b.context.material = mesh.material;
+    b.scene = mesh.parent; b.camera = camera; b.build();
+    assert.match(b.vertexShader, /modelViewMatrix/);
+    assert.match(b.vertexShader, /dziala3D\.value/);
+    assert.match(b.fragmentShader, /normalize\( vDzRay/);
+    assert.match(b.fragmentShader, /smoothstep\( 0.8, 1.0/);
+  }
+});

@@ -4,6 +4,7 @@
 //   node scripts/webgpu/gra-zrzuty.mjs [--out .tmp/gra] [--rozm 1600x900] [--sceny start,kamera,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,niebo,pomiar,demo] [--query a=b&c=d]
 //
 // Sceny krok 3 (walka): salwa (wieże Atlasa w Bellatora — kamera zablokowana, wolna, wieże z bliska), wyzej (cel 400 j.
+// wyżej), dziala3D (Tempest i Yamato, porównanie w pauzie, widok wzdłuż i w poprzek lotu, trafienie w cel 440 j.
 // wyżej), rozpad (frachtowiec od baterii głównej i rakiet), dodanie (5 okrętów w biegu: pipeline'y i najdłuższa klatka;
 // usunięcie), testowa (broń testowa z dema pod F7), cienie (cień kukły i płyty w locie — wartości okrętu w passie cienia),
 // walkaDaleko (przy Marsie, miliony j. od początku fizyki: kukła, salwa, rakiety, rozpad, drganie wież), zasiegi (zasięgi
@@ -95,6 +96,11 @@
 // po odbudowie (zrzuty 38*; kod 1 bez odejścia, bez wyjścia z zasięgu, bez powrotu albo z pętlą trybów).
 // TARCZE W INNYCH SCENACH: adres dostaje `tarcze=wyl` (sceny liczą trafienia w płyty), chyba że `--query` ma `tarcze=`
 // albo `--tarcze wl`.
+// perf (NAKŁADKA WYDAJNOŚCI — P, reguła `interfejs-gry`; tylko na życzenie: --sceny perf --out .tmp/perf): prawdziwe P włącza
+// nakładkę (zrzut 80, wycinek 80b), sztuczny skok CPU strony (`__gra.perf.wymusSkok(50)`) — nakładka łapie go z przyczyną
+// „CPU strony” w części „wejście i moduły przed krokiem” (moduł perf) — zrzut 81 / 81b; pauza pod Pause i ` (czas fizyki
+// stoi), P nie pauzuje i chowa nakładkę; koszt: CPU klatki (okno 5 s) z nakładką i bez na przemian, koszt jednego
+// odświeżenia DOM i wykresu z wymuszonym układem strony. Kod 1 — skok niezłapany albo źle przypisany, pauza nie działa.
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -125,7 +131,7 @@ const zrzut = async (nazwa) => { const f = join(out, `${nazwa}.png`); await scre
 const klatki = (n) => json(`${HAK}.runFrames(${n})`);
 const IF = `${HAK}.interfejs`;
 /** Klawisz prawdziwym zdarzeniem CDP (wciśnięcie i puszczenie) — klawisze deweloperskie F4 / F6 / F9 / F10. */
-const VK = { F1: 112, F3: 114, F4: 115, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121 };
+const VK = { F1: 112, F3: 114, F4: 115, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, KeyP: 80, Pause: 19, Backquote: 192 };
 const klawisz = async (code) => {
   await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: code, code, windowsVirtualKeyCode: VK[code] || 0 });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: code, code, windowsVirtualKeyCode: VK[code] || 0 });
@@ -1847,10 +1853,12 @@ async function scenaMysliwcow() {
       await czekaj(100);
     }
   };
-  const ujecia = async (nazwa, kWolna = 0.5) => {
-    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(4); await czekaj(200);
+  // ujęcia: zablokowana (zoom podany — poprzednie zbliżenie nie przechodzi na kadr) i wolna; `srodek` — przesunięcie celu kamery
+  // od Atlasa (kocioł: środek maszyn), domyślnie Atlas
+  const ujecia = async (nazwa, kWolna = 0.5, srodek = null, zoomZ = 0.12) => {
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [${srodek || [0, 0, 0]}], zoom: ${zoomZ} })`); await klatki(4); await czekaj(200);
     await zrzut(`${nazwa}-zablokowana`);
-    await json(`${HAK}.kamera({ tryb: 'wolna', az: 30, kat: 62, przes: [${await przes(kWolna)}], zoom: 0.9 })`); await klatki(6); await czekaj(250);
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: 30, kat: 62, przes: [${srodek || await przes(kWolna)}], zoom: ${srodek ? 0.3 : 0.9} })`); await klatki(6); await czekaj(250);
     await zrzut(`${nazwa}-wolna`);
     await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(2);
   };
@@ -1884,8 +1892,10 @@ async function scenaMysliwcow() {
   wynik.atakRozkaz = (await json(`${M}.stan()`)).rozkaz;
   await probki(9000);
   await ujecia('72-atak', 0.95);
-  // zbliżenie na bombowiec gracza (rodzaj 3) w nalocie — pauza, wolna kamera przy nim (bomby w locie, wybuchy na kadłubie)
+  // zbliżenie na bombowiec gracza (rodzaj 3) w nalocie — pauza, wolna kamera przy nim (bomby w locie, wybuchy na kadłubie);
+  // bombowce lecą 7 km i wchodzą w nalot — czekanie na pierwsze bomby (najwyżej 20 s), nie stała chwila
   {
+    { const t0 = Date.now(); while (Date.now() - t0 < 20000) { if (((await json(`${M}.stan()`))?.licz?.bomby ?? 0) > 0) break; await czekaj(400); } }
     const L = await json(`${M}.lista()`), a = (await okrety()).find((o) => o.gracz);
     const bw = L.find((q) => (q.flagi & 1) && q.rodzaj === 3 && q.stan === 4) || L.find((q) => (q.flagi & 1) && q.rodzaj === 3);
     if (bw) {
@@ -1898,7 +1908,15 @@ async function scenaMysliwcow() {
     console.log(`myśliwce: bombowiec do zbliżenia ${bw ? 'jest' : 'brak'}, bomby zrzucone ${wynik.bomby}`);
   }
   wynik.atak = await json(`${M}.stan()`); wynik.b1 = await stanB();
-  console.log(`myśliwce: atak — rozkaz ${wynik.atakRozkaz}, Bellator płyty ${wynik.b0.plytyOderwane} → ${wynik.b1.plytyOderwane}, belki ${wynik.b0.belkiZerwane} → ${wynik.b1.belkiZerwane}, strzały ${wynik.atak?.licz?.strzaly}, trafienia maszyn ${wynik.atak?.licz?.trafienia}`);
+  {
+    // diagnoza ataku: stany mózgu maszyn gracza (kody `STAN_MASZYNY`) i odległość do Bellatora
+    const L = await json(`${M}.lista()`), b = (await okrety()).find((q) => q.id === idB), hist = {};
+    const d = []; for (const f of L) if (f.flagi & 1) { hist[f.stan] = (hist[f.stan] || 0) + 1; d.push(Math.round(Math.hypot(f.x - b.pozycja[0], f.y - b.pozycja[1]))); }
+    d.sort((x, y) => x - y);
+    wynik.atakStany = hist; wynik.atakOdlMed = d[d.length >> 1] ?? null;
+    console.log(`myśliwce: atak — stany maszyn gracza ${JSON.stringify(hist)}, mediana odległości do Bellatora ${wynik.atakOdlMed} j.`);
+  }
+  console.log(`myśliwce: atak — rozkaz ${wynik.atakRozkaz}, Bellator płyty ${wynik.b0.plytyOderwane} → ${wynik.b1.plytyOderwane}, belki ${wynik.b0.belkiZerwane} → ${wynik.b1.belkiZerwane}, strzały maszyn ${wynik.atak?.licz?.strzaly}, trafienia W maszyny ${wynik.atak?.licz?.trafienia} (w ataku na Bellatora bez wrogich maszyn — 0)`);
   wynik.tarcz1 = wynik.atak?.trafieniaTarcz ?? 0;
   console.log(`myśliwce: atak — trafienia w pola ${wynik.tarcz0} → ${wynik.tarcz1}`);
   if (!(wynik.b1.plytyOderwane > wynik.b0.plytyOderwane || wynik.b1.belkiZerwane > wynik.b0.belkiZerwane || wynik.tarcz1 > wynik.tarcz0)) { console.log('myśliwce: Bellator bez trafień po ataku'); kod = 1; }
@@ -1906,7 +1924,13 @@ async function scenaMysliwcow() {
   await json(`${M}.ustaw({ wrog: true })`);
   await kl('KeyJ', 74); await czekaj(400);
   await probki(7000);
-  await ujecia('73-kociol', 0.5);
+  {
+    // kadr kotła: środek maszyn (przesunięcie celu kamery od Atlasa), zoom na cały kocioł
+    const L = await json(`${M}.lista()`), a = (await okrety()).find((o) => o.gracz);
+    let sx = 0, sy = 0, sz = 0; for (const f of L) { sx += f.x; sy += f.y; sz += f.z; }
+    const n = Math.max(1, L.length), srodek = L.length ? [sx / n - a.pozycja[0], sy / n - a.pozycja[1], sz / n - a.pozycja[2]].map((v) => Math.round(v)) : null;
+    await ujecia('73-kociol', 0.5, srodek, 0.06);
+  }
   wynik.kociol = await json(`${M}.stan()`);
   // T / Tab W KOTLE (prawdziwe klawisze): namiar bierze OKRĘT, nigdy maszynę (maszyny — radar i kwadraty IFF)
   {
@@ -1928,7 +1952,7 @@ async function scenaMysliwcow() {
   const t0 = Date.now(); let st = null;
   while (Date.now() - t0 < 25000) { st = await json(`${M}.stan()`); if (st && st.rozkaz === 'W HANGARACH') break; await czekaj(500); }
   wynik.powrot = st;
-  console.log(`myśliwce: powrót — rozkaz ${st?.rozkaz}, lądowania ${st?.licz?.ladowania}, śmierci ${st?.licz?.smierci}, w locie ${st?.wLocie}`);
+  console.log(`myśliwce: powrót — rozkaz ${st?.rozkaz}, lądowania ${st?.licz?.ladowania}, śmierci ${st?.licz?.smierci} (straty gracza: obrona punktowa ${st?.licz?.stratyPd}, maszyny wroga ${st?.licz?.stratyMaszyny}, inne ${st?.licz?.stratyInne}), w locie ${st?.wLocie}`);
   if (!(st?.licz?.ladowania > 0)) { console.log('myśliwce: brak lądowań'); kod = 1; }
   if (!(wynik.start?.n > 0 || wynik.start?.wKolejce > 0)) { console.log('myśliwce: brak startu'); kod = 1; }
   // zawrotki: zmiana kursu prędkości > 150° w oknie < 1,3 s (dawny „szał”: co ~1,3 s)
@@ -1949,6 +1973,68 @@ async function scenaMysliwcow() {
   const s = await json(`${HAK}.stats()`);
   wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
   if (s.pipelineSync > 0) { console.log(`myśliwce: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
+  return wynik;
+}
+
+/**
+ * POMIAR ROZDZIELAJĄCY (myśliwce, runda 4 przeglądu): skąd płaskie +1,56 ms GPU kotła w 5120 × 1440 — obraz maszyn czy CIWS
+ * Atlasa (kocioł 2,5 km od Atlasa jest w zasięgu jego obrony punktowej). Ta sama bitwa (`--eskadry`, domyślnie 12) w wariantach,
+ * każdy od resetu i po kolei: odniesienie, PD wyłączona, wygląd CIWS „białe iskry” / „strumień”, tarcze wyłączone, partie maszyn
+ * schowane, kreski schowane, pełne efekty maszyn (bez tanich), kocioł dalej niż zasięg PD (`--kociolDaleko`, domyślnie 5000 j.).
+ * Próbki co 250 ms przez `--pomiarS` s (domyślnie 8): `gpuFrameMs`, `gpuComputeMs`, CPU klatki, krok fizyki, strzały i trafienia PD.
+ */
+async function scenaMysliwceRozdziel() {
+  const M = `${HAK}.mysliwce`, P = `${HAK}.przelaczniki`, wynik = { warianty: [] }, czasS = Number(args.pomiarS) || 8;
+  const N = Number(args.eskadry) || 12, daleko = Number(args.kociolDaleko) || 5000;
+  const sr = (Q, k) => +(Q.reduce((a, p) => a + p[k], 0) / Math.max(1, Q.length)).toFixed(3);
+  const WAR = [
+    ['odniesienie', null, null, 2500],
+    ['pdWyl', `${P}.ustaw('obronaPunktowa', 'wyl')`, `${P}.ustaw('obronaPunktowa', 'wszyscy')`, 2500],
+    ['ciwsIskry', `${P}.ustaw('wygladCiws', 'iskry')`, `${P}.ustaw('wygladCiws', 'zloty')`, 2500],
+    ['ciwsStrumien', `${P}.ustaw('wygladCiws', 'strumien')`, `${P}.ustaw('wygladCiws', 'zloty')`, 2500],
+    ['tarczeWyl', `${P}.ustaw('tarcze', 'wyl')`, `${P}.ustaw('tarcze', 'wl')`, 2500],
+    ['bezPartii', `${M}.ukryj({ partie: true })`, `${M}.ukryj({ partie: false })`, 2500],
+    ['bezKresek', `${M}.ukryj({ kreski: true })`, `${M}.ukryj({ kreski: false })`, 2500],
+    ['pelneEfekty', `${M}.ustaw({ tanieEfekty: false })`, `${M}.ustaw({ tanieEfekty: true })`, 2500],
+    ['kociolDaleko', null, null, daleko],
+    ['odniesienie2', null, null, 2500]
+  ].filter((w) => !args.warianty || String(args.warianty).split(',').includes(w[0]));
+  // `--kolejnosc a,b,a,c…` — przeplot z powtórzeniami (odniesienie między wariantami: dryf GPU w czasie przebiegu)
+  if (args.kolejnosc) { const po = new Map(WAR.map((w) => [w[0], w])); WAR.length = 0; for (const n of String(args.kolejnosc).split(',')) if (po.has(n)) WAR.push(po.get(n)); }
+  const gpuCompute = () => json(`(async () => (await import('/src/3d/core3d.js')).Core3D.gpuComputeMs ?? null)()`);
+  for (const [nazwa, wl, wyl, odl] of WAR) {
+    await json(`${HAK}.reset()`); await czekaj(800);
+    await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
+    await json(`${M}.ustaw({ wrog: false })`);
+    if (wl) await json(wl);
+    const a = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz);
+    const [x0, y0, z0] = a.pozycja;
+    for (let k = 0; k < N; k++) {
+      const strona = k % 2 ? 'piraci' : 'tn', bok = (Math.floor(k / 2) - (N / 4 - 0.5)) * 600;
+      await json(`${M}.wrogaEskadra({ x: ${x0 + bok}, y: ${y0 + odl + (k % 2 ? 1250 : -1250)}, z: ${z0 + 300}, rola: 'multirole', ile: 9, strona: '${strona}' })`);
+    }
+    // kamera na kotle (ten sam kadr we wszystkich wariantach — przesunięcie celu kamery do środka kotła)
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, ${odl}, 0], zoom: 0.12 })`);
+    await czekaj(3000);
+    const Q = [], t0 = Date.now(), w0 = (await json(`${HAK}.walka.stats()`))?.fx || {}, l0 = (await json(`${M}.stan()`))?.licz || {};
+    while (Date.now() - t0 < czasS * 1000) {
+      await czekaj(250);
+      const s = await json(`${HAK}.stats()`), m = await json(`${M}.stan()`);
+      Q.push({ gpu: s.klatka.gpuMs, gpuC: Number(await gpuCompute()) || 0, cpu: s.klatka.cpuMs, krok: s.fizyka.krokMs, fps: s.klatka.fps, n: m?.n ?? 0 });
+    }
+    const sek = (Date.now() - t0) / 1000, w1 = (await json(`${HAK}.walka.stats()`))?.fx || {}, l1 = (await json(`${M}.stan()`))?.licz || {};
+    const naS = (a0, a1, k) => +(((a1[k] || 0) - (a0[k] || 0)) / sek).toFixed(1);
+    const r = { wariant: nazwa, odl, maszyn: sr(Q, 'n'), gpuMs: sr(Q, 'gpu'), gpuComputeMs: sr(Q, 'gpuC'), cpuMs: sr(Q, 'cpu'), krokMs: sr(Q, 'krok'), fps: sr(Q, 'fps'),
+      strzalyNaS: naS(w0, w1, 'shots'), trafieniaNaS: naS(w0, w1, 'impacts'), taniNaS: naS(w0, w1, 'cheapMuzzles'),
+      zestrzeloneMaszynyNaS: naS(l0, l1, 'zestrzelonePd'), probek: Q.length };
+    wynik.warianty.push(r);
+    console.log(`myśliwce rozdziel ${nazwa}: ${JSON.stringify(r)}`);
+    if (nazwa === 'odniesienie') await zrzut('76-rozdziel-odniesienie');
+    if (wyl) await json(wyl);
+  }
+  const s = await json(`${HAK}.stats()`);
+  wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+  if (s.pipelineSync > 0) { console.log(`myśliwce rozdziel: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
   return wynik;
 }
 
@@ -2537,6 +2623,65 @@ try {
         await zrzut('04b-bellator-po-ostrzale-z-bliska');
         await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`);
         raport.sceny.ostrzal = { strzaly, kukly: (await json(`${HAK}.stats()`)).fizyka.kukly };
+      } else if (sc === 'dziala3D') {
+        // Salwy w podniesiony cel. Ten sam pocisk w pauzie przed i po przełączeniu efektów w F2.
+        const W = HAK + '.walka', P = HAK + '.przelaczniki';
+        const kadr = async (nazwa, przes, zoom, az, kat) => {
+          await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az}, kat: ${kat}, zoom: ${zoom}, przes: [${przes}] })`);
+          await klatki(4); await zrzut(nazwa);
+        };
+        const zatrzymaj = async (warunek) => json(`(async () => {
+          const gra = ${HAK}, fx = window.WeaponFx, start = performance.now();
+          gra.ustaw({ pauza: false });
+          while (!(${warunek})) {
+            if (performance.now() - start > 12000) throw Error('Brak zdarzenia dział');
+            await new Promise(requestAnimationFrame);
+          }
+          gra.ustaw({ pauza: true });
+          await gra.runFrames(4);
+        })()`);
+        raport.sceny[sc] = {};
+        await json("document.body.classList.add('bez-hud')");
+        for (const grupa of [1, 2]) {
+          const nazwa = grupa === 1 ? 'tempest' : 'yamato';
+          await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.reset()`); await klatki(10);
+          const gr = (await json(`${W}.okrety()`)).find((o) => o.gracz).pozycja;
+          const id = await json(`${W}.dodajOkret('bellator', { x: ${gr[0] - 6200}, y: ${gr[1] + 950}, z: ${gr[2] + 440}, kurs: 1.57 })`);
+          await klatki(6);
+          await json(`${W}.ustaw({ grupa: ${grupa} })`);
+          await json(`${W}.celuj({ okret: ${id}, lokalny: [0, 0, 0] })`);
+          await czekaj(2600);
+          const traf = await json('window.WeaponFx.stats.impacts');
+          await json(`${W}.ogien(true)`);
+          await zatrzymaj(`fx._active.some(s => s.family === '${nazwa}' && s.bullet.age >= 0.045)`);
+          await json(`${W}.ogien(false)`);
+          const lot = await json(`(() => {
+            const d = window.WeaponFx.dziala3D;
+            const o = ${HAK}.stats().poczatek;
+            return d.ile && [d.dane[0] + d.ox - o.X - ${gr[0]}, d.dane[1] + d.oy - o.Y - ${gr[1]}, d.dane[2] - ${gr[2]}];
+          })()`);
+          if (!lot) throw Error('Brak pocisku w pauzie: ' + nazwa);
+          await kadr(nazwa + '-salwa', [-3100, 475, 220], 0.18, 0, 40);
+          await kadr(nazwa + '-lot', lot, 1.75, 12, 66);
+          await json(`${P}.ustaw('efektyDzial','dawne')`);
+          await kadr(nazwa + '-dawne', lot, 1.75, 12, 66);
+          await json(`${P}.ustaw('efektyDzial','3d')`);
+          await kadr(nazwa + '-wzdluz', lot, 1.75, -92, 86);
+          await zatrzymaj(`fx.stats.impacts > ${traf}`);
+          await kadr(nazwa + '-trafienie', [-6200, 950, 440], 1.35, 44, 58);
+          const t = await json('window.SimClock.sim');
+          await zatrzymaj(`window.SimClock.sim >= ${t + (grupa === 1 ? 0.075 : 0.14)}`);
+          await kadr(nazwa + '-wyrzut', [-6200, 950, 440], 1.35, 44, 58);
+          await kadr(nazwa + '-burta', [-6200, 950, 440], 1.15, 5, 76);
+          const stan = await json(`${W}.stats()`);
+          raport.sceny[sc][nazwa] = { lot, stan };
+          if (!stan.fx.trafieniaOkretow[id]) throw Error('Brak trafienia w cel: ' + nazwa);
+        }
+        await json("document.body.classList.remove('bez-hud')");
+        await json(`${W}.celuj(null)`); await json(`${W}.ustaw({ grupa: null })`);
+        await json(`${HAK}.ustaw({ pauza: false })`);
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: 0.2, przes: [0, 0, 0] })`);
+        await json(`${HAK}.reset()`);
       } else if (sc === 'salwa') {
         // krok 3: salwa wież Atlasa w Bellatora (działa + bateria główna) — 40° z bliska i wolna kamera
         // cel na lewym trawersie, 120 j. niżej (wieże pokładu strzelają przez burtę; cel przed dziobem na wysokości pokładu
@@ -4308,6 +4453,66 @@ try {
         raport.sceny.kokpitPomiar = { z: { cpuMs: sr(z, 'cpuMs'), fps: sr(z, 'fps'), kokpitMs: sr(z, 'kokpitMs'), radarMs: sr(z, 'radarMs'), nakladkaMs: sr(z, 'nakladkaMs'), encjeMs: sr(z, 'encjeMs') },
           bez: { cpuMs: sr(bez, 'cpuMs'), fps: sr(bez, 'fps') } };
         console.log(`kokpit pomiar: ${JSON.stringify(raport.sceny.kokpitPomiar)}`);
+      } else if (sc === 'perf') {
+        // NAKŁADKA WYDAJNOŚCI (P): prawdziwe klawisze, sztuczny skok, pauza pod nowymi klawiszami, koszt nakładki
+        const PF = `${HAK}.perf`, zle = [], wyn = {};
+        await json(`${HAK}.reset()`); await czekaj(800);
+        await json(`${PF}.pokaz(false)`); await json(`${PF}.wyczysc()`);
+        await klawisz('KeyP'); await czekaj(1500);
+        const s0 = await json(`${PF}.stan()`);
+        if (!s0.widoczna) zle.push('P nie pokazało nakładki');
+        wyn.start = { fps: s0.fps, medianaMs: s0.medianaMs, okresEkranuMs: s0.okresEkranuMs, skoki: s0.skokiWOknie };
+        await czekaj(1500);
+        await zrzut('80-perf-nakladka');
+        const pr = await json(`${PF}.prostokat()`);
+        if (pr) wycinek('80-perf-nakladka', '80b-perf-nakladka-wycinek', pr.x - 4, pr.y - 4, pr.w + 8, pr.h + 8);
+        // sztuczny skok: ~50 ms synchronicznej pracy strony w module perf (przed krokiem)
+        await json(`${PF}.wymusSkok(50)`); await czekaj(900);
+        const s1 = await json(`${PF}.stan()`);
+        // wymuszony skok — największy z ostatnich 2 s (po nim mogą przyjść zwykłe skoki maszyny)
+        const sk = s1.skoki.filter((x) => x.sTemu < 2).sort((a, b) => b.dtMs - a.dtMs)[0];
+        wyn.skok = sk ? { dtMs: sk.dtMs, przyczyna: sk.przyczyna, czesc: sk.czesc, cpuMs: sk.cpuMs, modul: sk.modul, kartaStan: sk.kartaStan, opis: sk.opis } : null;
+        if (!sk || sk.dtMs < 45) zle.push(`skok 50 ms niezłapany: ${JSON.stringify(sk)}`);
+        else if (sk.przyczyna !== 'CPU strony' || sk.czesc !== 'wejście i moduły przed krokiem' || sk.modul !== 'perf') zle.push(`skok źle przypisany: ${JSON.stringify(wyn.skok)}`);
+        await czekaj(400);
+        await zrzut('81-perf-skok');
+        if (pr) { const pr2 = await json(`${PF}.prostokat()`); wycinek('81-perf-skok', '81b-perf-skok-wycinek', pr2.x - 4, pr2.y - 4, pr2.w + 8, pr2.h + 8); }
+        // pauza: Pause i ` zatrzymują czas fizyki, drugie naciśnięcie wznawia; P nie pauzuje
+        const czasF = async () => (await json(`${HAK}.stats()`)).fizyka.czas;
+        const stoi = async () => { const a = await czasF(); await czekaj(400); return (await czasF()) === a; };
+        for (const k of ['Pause', 'Backquote']) {
+          await klawisz(k); await klatki(3);
+          const p1 = await stoi();
+          await klawisz(k); await klatki(3);
+          const p2 = await stoi();
+          wyn[`pauza${k}`] = { stoi: p1, poWznowieniu: p2 };
+          if (!p1) zle.push(`${k} nie pauzuje`);
+          if (p2) zle.push(`${k} nie wznawia`);
+        }
+        // koszt: CPU klatki w oknie z nakładką i bez — na przemian, po 4 rundy (headless szumi — liczy się też narzut wprost)
+        const koszt = { z: [], bez: [] };
+        for (let r = 0; r < 4; r++) {
+          for (const wl of (r & 1) ? [false, true] : [true, false]) {
+            await json(`${PF}.pokaz(${wl})`); await czekaj(5600);
+            const s = await json(`${PF}.stan()`);
+            (wl ? koszt.z : koszt.bez).push({ cpuSrMs: s.cpuSrMs, cpuMaksMs: s.cpuMaksMs, fpsSr: s.fpsSr, medianaMs: s.medianaMs, skoki: s.skokiWOknie });
+          }
+        }
+        await json(`${PF}.pokaz(true)`); await czekaj(300);
+        koszt.odswiezenie = await json(`${PF}.kosztOdswiezenia(30)`);
+        koszt.narzut = await json(`${PF}.narzut()`);
+        const sr = (L, k) => +(L.reduce((a, x) => a + x[k], 0) / L.length).toFixed(4);
+        koszt.srednio = { z: { cpuSrMs: sr(koszt.z, 'cpuSrMs'), fpsSr: sr(koszt.z, 'fpsSr') }, bez: { cpuSrMs: sr(koszt.bez, 'cpuSrMs'), fpsSr: sr(koszt.bez, 'fpsSr') } };
+        wyn.koszt = koszt;
+        // P chowa nakładkę i NIE pauzuje (czas fizyki płynie)
+        await klawisz('KeyP'); await klatki(3);
+        const s2 = await json(`${PF}.stan()`);
+        if (s2.widoczna) zle.push('drugie P nie schowało nakładki');
+        if (await stoi()) zle.push('P zatrzymało czas (pauza?)');
+        wyn.koniec = { widoczna: s2.widoczna, skokiOdStartu: s2.skokiOdStartu, progMs: s2.progMs };
+        raport.sceny.perf = wyn;
+        console.log(`perf: ${JSON.stringify({ start: wyn.start, skok: wyn.skok && { dtMs: wyn.skok.dtMs, przyczyna: wyn.skok.przyczyna, czesc: wyn.skok.czesc, modul: wyn.skok.modul }, pauza: [wyn.pauzaPause, wyn.pauzaBackquote], koszt: koszt.srednio, odswiezenie: koszt.odswiezenie, narzut: koszt.narzut })}`);
+        if (zle.length) { console.log(`NAKŁADKA WYDAJNOŚCI: ${zle.join('; ')}`); kod = 1; }
       } else if (sc === 'niebo') {
         // NIEBO NIERUCHOME (jeden świat): kamera zablokowana z dala od ciał, gwiazdy w tych samych pikselach po locie
         // z dopalaczem i po teleporcie; w wolnej kamerze obrót o znany kąt przesuwa gwiazdy zgodnie z rzutem kamery
@@ -5224,6 +5429,8 @@ try {
         raport.sceny.mysliwce = await scenaMysliwcow();
       } else if (sc === 'mysliwcePomiar') {
         raport.sceny.mysliwcePomiar = await scenaMysliwcePomiar();
+      } else if (sc === 'mysliwceRozdziel') {
+        raport.sceny.mysliwceRozdziel = await scenaMysliwceRozdziel();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'wnRdzen' || sc === 'wnRozpad' || sc === 'wnSilnik' || sc === 'wnWyrwa' || sc === 'wnStanowisko' || sc === 'wnKoszt' || sc === 'wnGracz') {

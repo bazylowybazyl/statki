@@ -6,17 +6,19 @@
 // do rekordów SHOT / IMPACT): pociski — stałe obiekty puli po serialu (`sync` trzyma na nich stan efektu), pozycja
 // dociągnięta na chwilę obrazu (p + v · (czas obrazu − czas kroku)), z wysokością rozgrywki (`z`, `vz`, `z3`), prędkość
 // odziedziczona (`ivx`…) — smuga z prędkości względnej. Strzał: `_onShot` z lufą rozwiązaną w rdzeniu (punkt, kurs
-// w płaszczyźnie) i nośnikiem = prędkość wylotu na wysokości wylotu. Trafienie: `impact` z nośnikiem `ActiveCarrier`
-// (prędkość celu, wysokość punktu), normalna w płaszczyźnie. Układ: przeliczenia fizyka → gra tylko przez `uklad.js`.
+// 3D) i nośnikiem = prędkość wylotu na wysokości wylotu. Trafienie: `impact` z nośnikiem `ActiveCarrier`
+// (prędkość celu, wysokość punktu) i normalną 3D. Układ: przeliczenia fizyka → gra tylko przez `uklad.js`.
 // JEDNA KAMERA (perspektywa, decyzja użytkownika 12-13): pule rysują się na z warstwy + z podanej (pociski
 // `PROJECTILE_LAYER_Z`, błyski i trafienia `FX_LAYER_Z`; przesunięcie warstw `tiltLayerShift` działało tylko w dawnej
 // kamerze ortho) — adapter podaje z ZDARZENIA minus warstwę, więc obraz leży na prawdziwej wysokości.
 // SimClock (zegar nośników) przesuwa powłoka raz na krok fizyki (`start.js`).
-// WIEDZA: błysk i wybuch receptur leżą w płaszczyźnie poziomej (receptury 2D); lot pocisku jest w pełni 3D.
+// Tempest i Yamato korzystają z partii Dziala3D, pozostałe receptury z pul WeaponFx.
 // ODSTĘPSTWO (przyjęte przez sesję prowadzącą do czasu workera renderu): moduł strony woła `WeaponFx` wprost zamiast
 // rekordów strumienia rozkazów (SHOT / IMPACT).
 // ============================================================
 import { WeaponFx } from '../../3d/weapons/weaponFx.js';
+import { WEAPON_FX } from '../../3d/weapons/weaponFxTable.js';
+import { profilDziala } from '../../3d/weapons/dziala3D.js';
 import { FX_LAYER_Z } from '../../3d/weapons/gpuFx.js';
 import { PROJECTILE_LAYER_Z } from '../../3d/weapons/projectiles.js';
 import { Core3D } from '../../3d/core3d.js';
@@ -25,7 +27,6 @@ import { ActiveCarrier } from '../../game/carrierVelocity.js';
 import { SimClock } from '../../game/simClock.js';
 import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { RECIPES } from '../../3d/weapons/recipes.js';
-import { WEAPON_FX } from '../../3d/weapons/weaponFxTable.js';
 import { BEAM_LAYER_Z } from '../../3d/weapons/beams.js';
 import { WiezeObraz } from '../../3d/okretySzkielet/wieze3D.js';
 import { ID_BRONI, ZD_STRZAL, ZD_TRAF, ZD_ZESTRZELENIE } from '../../okrety-szkielet/walka/walka.js';
@@ -34,6 +35,7 @@ import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { FIGHTER_SQUADRON_DEFS } from '../../data/fighterSquadrons.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { ObrazRakiet } from './smugiRakiet.js';
+import { PRZELACZNIK_EFEKTOW_DZIAL } from './przelaczniki.js';
 
 /**
  * Rodzina receptury WIĄZKI impulsowej broni `id` (laser PD, impuls, laser maszyn — receptura z polem `beam`, sygnatura
@@ -54,8 +56,8 @@ export function rodzinaWiazki(id) {
  * OBRAZ BRONI MASZYN (myśliwce — strzały bez okrętu, rdzeń `mysliwce/`): dziesiątki maszyn strzelają seriami, a wieże okrętów
  * mają mieć cały budżet pełnych błysków i trafień `WeaponFx` (48 na klatkę). `tanio` (narzędzia: A/B w jednym przebiegu):
  * działka — pełny błysk i trafienie co `pelnyCo`-ty strzał / trafienie, reszta tani błysk (jeden GLOW, bez świateł i budżetu);
- * laser — impuls bez błysku wylotu (receptura dokładała światło siatki na KAŻDY impuls); iskry fizyczne trafień działek co
- * `iskryCo`-te, rakiet i torped ≤ `iskryRakiety` (snop okrętowy — 160).
+ * laser — ścieżką wiązek (impuls `pdLaser` z końca wiązki, błysk wylotu receptury za LOD i budżetem wylotów); iskry fizyczne
+ * trafień działek i lasera co `iskryCo`-te, rakiet i torped ≤ `iskryRakiety` (snop okrętowy — 160).
  */
 export const EFEKTY_MASZYN = { tanio: true, pelnyCo: 4, iskryCo: 4, iskryRakiety: 30 };
 const MASZ = Object.freeze({ DZIALKO: 1, LASER: 2, RAKIETA: 3, BOMBA: 4 });
@@ -92,15 +94,15 @@ export class ObrazWalki {
     this._iskra = { traf: true, okret: null, swiat: [0, 0, 0], nSw: [0, 0, 0] };
     this._martwe = (b, s) => { if (b.__zyje) { b.__zyje = false; return; } this.pociski.delete(s); b.life = 0; this.wolne.push(b); };
     this._obrazOkretu = (ok) => this.ctx.okr3d.obrazOkretu(ok);
-    this._proxy = { x: 0, y: 0, z: 0, vx: 0, vy: 0, angVel: 0, angle: 0 };
-    this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, z: 0, owner: null };
-    this._hit = { nx: 0, ny: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
+    this._proxy = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, angVel: 0, angle: 0 };
+    this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, ivz: 0, z: 0, owner: null };
+    this._hit = { nx: 0, ny: 0, nz: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
     // bledyFx — wyjątki receptur złapane przy strzale / trafieniu (narzędzia: ma być 0; pierwszy komunikat w `bladFx`)
     this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false, zestrzelenia: 0, wiazki: 0, trafieniaWiazek: 0, bledyFx: 0, bladFx: '',
-      maszynyTanie: 0, maszynyBezBlysku: 0 };
+      maszynyTanie: 0 };
     this._hitW = { x: 0, y: 0, nx: 0, ny: 0 };   // trafienie wiązki (receptura `impact(ctx, hull, hit)`)
     this._okId = new Map();         // id → okręt lustra (`okretPoId`)
-    this._det = { weaponId: '', x: 0, y: 0, dirX: 0, dirY: 0, shooter: null,
+    this._det = { weaponId: '', x: 0, y: 0, dirX: 0, dirY: 0, dirZ: 0, shooter: null,
       isBeam: false, beam: { kind: 'pulse', startX: 0, startY: 0, endX: 0, endY: 0, startZ: 0, endZ: 0, hitEntity: null, nx: 0, ny: 0, width: 5 } };          // strzał dla `WeaponFx._onShot`
     this._pre = { x: 0, y: 0, angle: 0, scale: 1, entity: null };                          // lufa rozwiązana w rdzeniu
     this.trafWg = new Map();        // id trafionego okrętu (−1 — przestrzeń) → liczba trafień (narzędzia)
@@ -121,9 +123,16 @@ export class ObrazWalki {
     this.wieze.zglosRozgrzewke();
     this.rakiety.start();
     try { WeaponFx.ensure(); this.stat.fx = !!WeaponFx.available; } catch (e) { this.ctx.zglos?.(`WeaponFx: ${e?.stack || e}`); }
+    if (this.stat.fx) {
+      const d = this.dziala = WeaponFx.przygotujDziala3D();
+      const R = this.ctx.przelaczniki;
+      const zastosuj = (v) => { d.wlaczone = v === '3d'; d.reset(); };
+      zastosuj(R ? R.dodaj({ ...PRZELACZNIK_EFEKTOW_DZIAL, przyZmianie: zastosuj }) : PRZELACZNIK_EFEKTOW_DZIAL.domyslna);
+    }
     // pule efektów broni w kamerze gry (perspektywa — `ortho: false`; krok `weapons` rozgrzewa passem ortho)
     const siatki = () => {
       const s = [];
+      if (this.dziala) s.push(this.dziala.mesh);
       for (const k of ['projectiles', 'trails', 'beams']) { const o = WeaponFx[k]; if (o && o.mesh) s.push(o.mesh); }
       for (const m of WeaponFx.gpu?.meshes || []) if (m !== WeaponFx.gpu.distMesh) s.push(m);
       return s;
@@ -181,11 +190,10 @@ export class ObrazWalki {
       const kd = predkoscNaGre(S[o + 3], S[o + 4], this._n2), dx = kd[0], dy = kd[1];
       const v = predkoscNaGre(S[o + 6], S[o + 7], this._v2);
       const p = this._proxy;
-      p.x = g[0]; p.y = g[1]; p.z = S[o + 2] - FX_LAYER_Z; p.vx = v[0]; p.vy = v[1]; p.angle = Math.atan2(dy, dx);
+      p.x = g[0]; p.y = g[1]; p.z = S[o + 2] - FX_LAYER_Z; p.vx = v[0]; p.vy = v[1]; p.vz = S[o + 8]; p.angle = Math.atan2(dy, dx);
       const okId = S[o + 10], rm = this._rm[S[o + 9]];
       if (okId < 0 && rm && EFEKTY_MASZYN.tanio) {
-        // maszyna: laser bez błysku (i bez światła siatki), działko — pełny błysk co n-ty, reszta tani
-        if (rm === MASZ.LASER) { this.stat.maszynyBezBlysku++; this.stat.strzaly++; continue; }
+        // maszyna: działko — pełny błysk co n-ty, reszta tani; laser — ścieżką wiązek (impuls z końca wiązki zdarzenia strzału)
         if (rm === MASZ.DZIALKO && (this._nStrzM++ % EFEKTY_MASZYN.pelnyCo) !== 0) {
           const N = this._nos; N.vx = v[0]; N.vy = v[1]; N.t0 = SimClock.sim; N.z = p.z;
           ActiveCarrier.set(N);
@@ -203,7 +211,7 @@ export class ObrazWalki {
       if (defS) this.wieze.strzal(okS.id, S[o + 11], defS.length, this.ctx.fiz.czas);
       // stałe obiekty strzału (WeaponFx czyta je w wywołaniu i nie trzyma — PD daje setki strzałów na sekundę)
       const D = this._det, Q = this._pre;
-      D.weaponId = id; D.x = g[0]; D.y = g[1]; D.dirX = dx; D.dirY = dy;
+      D.weaponId = id; D.x = g[0]; D.y = g[1]; D.dirX = dx; D.dirY = dy; D.dirZ = S[o + 5];
       Q.x = g[0]; Q.y = g[1]; Q.angle = p.angle; Q.scale = skala; Q.entity = p;
       // WIĄZKA (laser PD, impuls, laser maszyn — koniec wiązki w rekordzie): impuls wiązki od wylotu do końca na prawdziwych
       // wysokościach (warstwa wiązek; styl: laser PD — „pd”, impuls i laser maszyn — „pulse”); bez kadłuba — trafienie rysuje
@@ -231,8 +239,8 @@ export class ObrazWalki {
       const zestrz = T[o + 12] === ZD_ZESTRZELENIE;
       b.vfxKey = id; b.weaponSize = def.size || 'M'; b.type = T[o + 12] === RODZAJ.RAKIETA || zestrz ? 'rocket' : 'bullet';
       const v = predkoscNaGre(T[o + 6], T[o + 7], this._v2), nn = predkoscNaGre(T[o + 3], T[o + 4], this._n2);
-      b.vx = v[0]; b.vy = v[1]; b.ivx = v[0]; b.ivy = v[1]; b.z = T[o + 2] - PROJECTILE_LAYER_Z;
-      h.nx = nn[0]; h.ny = nn[1]; h.relVx = 0; h.relVy = 0; h.kind = T[o + 10] >= 0 ? 'hull' : 'space';
+      b.vx = v[0]; b.vy = v[1]; b.ivx = v[0]; b.ivy = v[1]; b.ivz = T[o + 8]; b.z = T[o + 2] - PROJECTILE_LAYER_Z;
+      h.nx = nn[0]; h.ny = nn[1]; h.nz = T[o + 5]; h.relVx = 0; h.relVy = 0; h.kind = T[o + 10] >= 0 ? 'hull' : 'space';
       const N = this._nos; N.vx = v[0]; N.vy = v[1]; N.t0 = SimClock.sim; N.z = T[o + 2] - FX_LAYER_Z;
       ActiveCarrier.set(N);
       const rm = EFEKTY_MASZYN.tanio ? this._rm[T[o + 9]] : 0;
@@ -269,7 +277,10 @@ export class ObrazWalki {
           const ciezka = T[o + 12] === RODZAJ.RAKIETA ? 'rakieta' : (def.baseDamage || 0) >= 150 ? 'ciezka' : 'lekka';
           const I = this._iskra;
           I.okret = ok; I.swiat[0] = T[o]; I.swiat[1] = T[o + 1]; I.swiat[2] = T[o + 2]; I.nSw[0] = T[o + 3]; I.nSw[1] = T[o + 4]; I.nSw[2] = T[o + 5];
-          this.ctx.okr3d.iskryStrzalu(I, ciezka, rm === MASZ.RAKIETA || rm === MASZ.BOMBA ? EFEKTY_MASZYN.iskryRakiety : Infinity);
+          // Efekt 3D ma własny wyrzut. Zostaje kilka dłużej stygnących iskier fizycznych.
+          const profil = this.dziala?.wlaczone && profilDziala(WEAPON_FX[id]?.fx);
+          const limit = rm === MASZ.RAKIETA || rm === MASZ.BOMBA ? EFEKTY_MASZYN.iskryRakiety : Infinity;
+          this.ctx.okr3d.iskryStrzalu(I, ciezka, profil ? (profil.ciezki ? 16 : 4) : limit);
         }
       }
       this.stat.trafienia++;
@@ -314,6 +325,6 @@ export class ObrazWalki {
     }
     this.pociski.forEach(this._martwe);
     this.stat.pociski = L.length;
-    try { WeaponFx.sync(L); } catch (e) { ctx.zglos?.(`WeaponFx.sync: ${e?.stack || e}`); }
+    try { WeaponFx.sync(L, SimClock.sim + dtO); } catch (e) { ctx.zglos?.(`WeaponFx.sync: ${e?.stack || e}`); }
   }
 }
