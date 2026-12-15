@@ -70,7 +70,10 @@ paths:
 - ZNACZNIKI W ALFIE (nowa gra): tarcza nowego Słońca (nieprzezroczysta, własny `fragmentNode` — three wymusza alfę 1
   tylko w zwykłym potoku materiału) pisze w alfę celu sceny `ZNACZNIK_TARCZY` (−1024), a sfera nieba kamer 3D (tylko przy
   `jedenSwiat` — `createSkySphereMeshMaterial(U, { alfa })`, bez flagi WGSL bez zmian, test) `ZNACZNIK_PUSTKI` (−64,
-  `slonceWybory.js`). Wszystko nieprzezroczyste nadpisuje alfę swoją (1), addytywne (korona — alfa 0, dysze, pociski,
+  `slonceWybory.js`), a kwadrat TŁA ZA SŁOŃCEM (`materialTlaZaSloncem`, płaszczyzna środka Słońca, test głębi bez zapisu,
+  kolor (Zero, One), alfa (One, Zero), pół boku = tarcza + 1,1 × zasięg poświaty smug) ustawia znacznik pustki na
+  wszystkim ZA Słońcem — ciało po drugiej stronie nie rzuca klina w poświacie (alfa nie zna głębi). Wszystko
+  nieprzezroczyste przed Słońcem nadpisuje alfę swoją (1), addytywne (korona — alfa 0, dysze, pociski,
   atmosfera) dokładają kilka jednostek, zwykłe mieszanie daje a = α + znacznik · (1 − α), MSAA — część piksela. Widoczna
   część TARCZY = clamp((1 − a) / (1 − ZNACZNIK_TARCZY)) (`widocznoscZAlfy`: niebo daje ~0,06 — pod progiem `naDysku`);
   PUSTKA piksela (nic nie zasłania źródła — niebo albo tarcza) = clamp((1 − a) / ((1 − ZNACZNIK_PUSTKI) · 0,8))
