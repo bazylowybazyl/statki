@@ -847,18 +847,7 @@ async function scenaTarczeDawne() {
   await czekaj(1200);
   await json(`${T}.ustaw(true)`); await czekaj(250); await pauza(true); await zrzut('D7-rozruch-po-wlaczeniu-0.25s'); await pauza(false);
   await czekaj(1500);
-  // WIĘCEJ OBUDZONYCH TARCZ NIŻ SLOTÓW (pkt 1): 13 tarcz w stresie obrazu przez 4 s — przydziały i wyparcia
-  { const gp = (await okr()).find((o) => o.gracz).pozycja;
-    for (let i = 0; i < 11; i++) await json(`${HAK}.walka.dodajOkret('bellator', { x: ${gp[0]} + ${-2400} + ${i % 4} * 1600, y: ${gp[1]} + ${1800} + ${Math.floor(i / 4)} * 1100, z: ${gp[2]}, kurs: 0 })`);
-    await czekaj(2500);
-    await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 50, zoom: 0.06, przes: [0, 3000, 0] })`); await klatki(4);
-    const a0 = (await stanT()).obraz;
-    await json(`${T}.stres(13)`); await czekaj(4000);
-    const a1 = (await stanT()).obraz;
-    await json(`${T}.stres(0)`);
-    wyn.trzynascie = { przydzialy: a1.przydzialy - a0.przydzialy, wyparte: a1.wyparte - a0.wyparte, aktywne: a1.aktywne };
-    if (wyn.trzynascie.przydzialy > 30) { console.log(`TARCZE DAWNE: sloty wypierają się w kółko (${JSON.stringify(wyn.trzynascie)})`); kod = 1; }
-    await faza('po 13 (4 s)'); await czekaj(5000); await faza('po 13 + 5 s'); }
+  // więcej obudzonych tarcz niż slotów — scena `tarczeSloty` (tu bez dodatkowych okrętów: kadry D i U tej samej sceny)
   // 7) te same kadry w wyglądzie uproszczonym
   await json(`${T}.wyglad('uproszczony')`); await czekaj(300);
   wyn.rakietUproszczony = await przebieg('U');
@@ -867,7 +856,7 @@ async function scenaTarczeDawne() {
   const s = await json(`${HAK}.stats()`);
   wyn.pipelineSync = s.pipelineSync; wyn.bledy = s.bledy.length; wyn.obraz = (await stanT()).obraz;
   console.log(`tarczeDawne: przydziały / wyparcia po fazach ${JSON.stringify(fazy)}`);
-  console.log(`tarczeDawne: ciężkie ${JSON.stringify([wyn.Dciezkie, wyn.Uciezkie])}; druga przy pokazanej ${JSON.stringify(wyn.pokazanaIDruga)}; 13 tarcz ${JSON.stringify(wyn.trzynascie)}; tryb bez tarcz ${JSON.stringify(wyn.postawaBezTarcz?.postawa)}`);
+  console.log(`tarczeDawne: ciężkie ${JSON.stringify([wyn.Dciezkie, wyn.Uciezkie])}; druga przy pokazanej ${JSON.stringify(wyn.pokazanaIDruga)}; tryb bez tarcz ${JSON.stringify(wyn.postawaBezTarcz?.postawa)}`);
   console.log(`tarczeDawne: ${JSON.stringify({ rakiet: wyn.rakietDawny, postawa: wyn.postawa, poPostawie: wyn.poPostawie, sync: wyn.pipelineSync, bledy: wyn.bledy, obraz: wyn.obraz })}`);
   if (!wyn.postawa?.postawa) { console.log('TARCZE DAWNE: tryb TARCZE nie doszedł do lustra'); kod = 1; }
   if (args.tarcze !== 'wl') await json(`${T}.ustaw(false)`);
@@ -924,8 +913,56 @@ async function scenaTarczeKoszt() {
     await json(`${T}.widoczne(true)`); await json(`${T}.wyglad('dawny')`);
   }
   await json(`${T}.stres(0)`); await czekaj(5000);
+  // OBCIĄŻENIA (przegląd rundy 4): obraz dawny wł. / wył. na tej samej scenie — (a) pełny pierścień iskier: 12 tarcz, same
+  // ciężkie trafienia co 0,12 s; (b) pęknięcie 12 tarcz naraz (tylko w obrazie, co 1,5 s); (c) 40 tarcz pod ogniem
+  // rozłożonym (wymiana slotów) — dodatkowe 28 okrętów
+  const obc = wyn.obciazenia = {};
+  const ab = async (nazwa, wlacz, wylacz) => {
+    const R = [];
+    for (let r = 0; r < 2; r++) {
+      await json(`${T}.widoczne(true)`); await wlacz(); const a = await probki(2500);
+      await json(`${T}.widoczne(false)`); const b = await probki(2500);
+      R.push({ dawny: a, bezObrazu: b });
+    }
+    await json(`${T}.widoczne(true)`); if (wylacz) await wylacz(); await czekaj(3000);
+    obc[nazwa] = R;
+  };
+  await ab('iskryPelne', async () => { await json(`${T}.stres(12, 0, true)`); await czekaj(800); },
+    async () => { await json(`${T}.stres(0)`); });
+  { const o = (await json(`${T}.stan()`)).obraz; obc.iskry = { lukDawnej: o.iskryDawneLuk, wyemitowane: o.iskryDawneWyemitowane }; }
+  await ab('pekniecie12', async () => {
+    await json(`(async () => { const h = ${T}; h.pekniecieObrazu(12); if (!h._pekT) h._pekT = setInterval(() => h.pekniecieObrazu(12), 1500); return true; })()`);
+    await czekaj(300);
+  }, async () => { await json(`(() => { clearInterval(${T}._pekT); ${T}._pekT = null; return true; })()`); });
+  for (let i = 0; i < 28; i++) await json(`${HAK}.walka.dodajOkret('bellator', { x: ${gp[0]} + ${-5600} + ${i % 8} * 1600, y: ${gp[1]} + ${4000} + ${Math.floor(i / 8)} * 1100, z: ${gp[2]}, kurs: 0 })`);
+  await czekaj(2500);
+  await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 45, zoom: 0.045, przes: [0, 4000, 0] })`); await klatki(4);
+  await ab('wymiana40', async () => { await json(`${T}.stres(40, 30)`); await czekaj(800); }, async () => { await json(`${T}.stres(0)`); });
+  await json(`${HAK}.reset()`); await czekaj(600); await json(`${T}.ustaw(true)`); await czekaj(1500);
+  // (d) OBRONA PUNKTOWA (CIWS / laser PD idą przez `_zderzenie` — trafienia klasy pd w pola): trzy Bellatory z PD i Atlas
+  // z PD strzelają do siebie salwami rakiet co 1,5 s przy włączonych tarczach
+  {
+    const Wk = `${HAK}.walka`;
+    for (const o of await json(`${Wk}.okrety()`)) if (!o.gracz) await json(`${Wk}.usunOkret(${o.id})`);
+    await json(`${Wk}.ustawAuto(1, false)`); await json(`${Wk}.ustawAuto(2, false)`);
+    await json(`${Wk}.ustawObrone('wszyscy')`);
+    const ids = [];
+    for (const bok of [-1800, 0, 1800]) ids.push(await json(`${HAK}.ai.dodaj('bellator', { odl: 9000, bok: ${bok}, strona: 'piraci', ai: false })`));
+    await czekaj(1500);
+    const gid = (await json(`${Wk}.okrety()`)).find((o) => o.gracz).id;
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.11 })`); await klatki(4);
+    const t0 = (await json(`${T}.stan()`)).obraz.trafienia;
+    await ab('obronaPunktowa', async () => {
+      await json(`(() => { const W = ${Wk}; if (!W._salwyT) W._salwyT = setInterval(() => { for (const id of ${JSON.stringify(ids)}) W.salwaOkretu(id, ${gid}); W.salwaOkretu(${gid}, ${ids[1]}); }, 1500); return true; })()`);
+      await czekaj(2000);
+    }, async () => { await json(`(() => { clearInterval(${Wk}._salwyT); ${Wk}._salwyT = null; return true; })()`); });
+    obc.obronaPunktowaTrafienPola = (await json(`${T}.stan()`)).obraz.trafienia - t0;
+    obc.obronaPunktowaRdzen = (await json(`${Wk}.stats()`)).rdzen;
+    await json(`${Wk}.ustawObrone('wszyscy')`);   // domyślna przełącznika
+    await json(`${HAK}.reset()`); await czekaj(600); await json(`${T}.ustaw(true)`); await czekaj(1500);
+  }
   // tarcza pokazana gracza (tryb TARCZE): kamera przy graczu, wł. / wył.
-  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.3 })`); await klatki(4);
+  await json(`${HAK}.kamera({ tryb: 'wolna', az: 40, kat: 60, zoom: 0.9, przes: [0, 0, 0] })`); await klatki(4);   // czasza z bliska
   const pok = [];
   for (let r = 0; r < 3; r++) {
     await json(`${T}.postawa(true)`); await czekaj(1200); const a = await probki(2500);
@@ -940,26 +977,49 @@ async function scenaTarczeKoszt() {
   return wyn;
 }
 
-/** Scena TARCZE SLOTY (runda 4, pkt 1): 13 obudzonych tarcz na 12 slotów — w ostrzale (stres obrazu) i 5 s po nim. */
+/**
+ * Scena TARCZE SLOTY (pkt 1 / 5 przeglądów rund 4–5): więcej obudzonych tarcz niż slotów (12). (a) 13 tarcz trafianych naraz
+ * co 0,12 s i 5 s ciszy po ostrzale; (b) 13 / 20 / 40 tarcz pod ogniem ROZŁOŻONYM w czasie (30 trafień / s po kolei —
+ * każda tarcza co n / 30 s): wymiany slotów na sekundę i udział klatek, w których GRACZ ma slot (pierwszeństwo bezwzględne).
+ * Po każdym wariancie reset (dodane okręty znikają — następne sceny bez nich).
+ */
 async function scenaTarczeSloty() {
-  const T = `${HAK}.tarcze`, wyn = {};
-  await json(`${HAK}.reset()`); await czekaj(600);
-  await json(`${T}.ustaw(true)`); await czekaj(1500);
-  const gp = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz).pozycja;
-  for (let i = 0; i < 11; i++) await json(`${HAK}.walka.dodajOkret('bellator', { x: ${gp[0]} + ${-2400} + ${i % 4} * 1600, y: ${gp[1]} + ${1800} + ${Math.floor(i / 4)} * 1100, z: ${gp[2]}, kurs: 0 })`);
-  await czekaj(2500);
-  await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 50, zoom: 0.06, przes: [0, 3000, 0] })`); await klatki(4);
-  const st = async () => { const s = await json(`${T}.stan()`); return { przydzialy: s.obraz.przydzialy, wyparte: s.obraz.wyparte, aktywne: s.obraz.aktywne, wyparcia: s.wyparcia }; };
+  const T = `${HAK}.tarcze`, wyn = { rozlozony: {} };
+  const st = async () => { const s = await json(`${T}.stan()`); return { przydzialy: s.obraz.przydzialy, wyparte: s.obraz.wyparte, aktywne: s.obraz.aktywne, wyparcia: s.wyparcia, gracz: s.okrety.find((o) => o.model === 'atlas') }; };
+  const przygotuj = async (n) => {
+    await json(`${HAK}.reset()`); await czekaj(600);
+    await json(`${T}.ustaw(true)`); await czekaj(1200);
+    const gp = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz).pozycja;
+    for (let i = 0; i < n - 3; i++) await json(`${HAK}.walka.dodajOkret('bellator', { x: ${gp[0]} + ${-5600} + ${i % 8} * 1600, y: ${gp[1]} + ${1800} + ${Math.floor(i / 8)} * 1100, z: ${gp[2]}, kurs: 0 })`);
+    await czekaj(2500);
+    await json(`${HAK}.kamera({ tryb: 'wolna', az: 0, kat: 45, zoom: ${n > 20 ? 0.045 : 0.06}, przes: [0, 3000, 0] })`); await klatki(4);
+  };
+  // (a) wszystkie naraz i cisza po ostrzale
+  await przygotuj(13);
   const a0 = await st();
   await json(`${T}.stres(13)`); await czekaj(4000);
   const a1 = await st();
   await json(`${T}.stres(0)`); await czekaj(5000);
   const a2 = await st();
-  wyn.ostrzal = { przydzialy: a1.przydzialy - a0.przydzialy, wyparte: a1.wyparte - a0.wyparte, aktywne: a1.aktywne };
-  wyn.po = { przydzialy: a2.przydzialy - a1.przydzialy, wyparte: a2.wyparte - a1.wyparte, aktywne: a2.aktywne };
-  wyn.dziennik = a2.wyparcia;
+  wyn.naraz = { ostrzal: { przydzialy: a1.przydzialy - a0.przydzialy, wyparte: a1.wyparte - a0.wyparte }, cisza: { przydzialy: a2.przydzialy - a1.przydzialy, wyparte: a2.wyparte - a1.wyparte } };
+  // (b) ogień rozłożony w czasie
+  for (const n of [13, 20, 40]) {
+    await przygotuj(n);
+    await json(`${T}.stres(${n}, 30)`); await czekaj(1500);
+    const b0 = await st(), t0 = Date.now();
+    let probki = 0, zSlotem = 0;
+    while (Date.now() - t0 < 6000) { await czekaj(250); const g = (await st()).gracz; probki++; if (g && g.slot >= 0) zSlotem++; }
+    const b1 = await st(), sek = (Date.now() - t0) / 1000;
+    await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3); await zrzut(`S-rozlozony-${n}`); await json(`${HAK}.ustaw({ pauza: false })`);
+    await json(`${T}.stres(0)`);
+    wyn.rozlozony[n] = { wymianNaS: +((b1.wyparte - b0.wyparte) / sek).toFixed(2), przydzialowNaS: +((b1.przydzialy - b0.przydzialy) / sek).toFixed(2),
+      aktywne: b1.aktywne, graczMaSlot: `${zSlotem}/${probki}`, ostatnie: b1.wyparcia.slice(-3) };
+    if (zSlotem < probki) { console.log(`TARCZE SLOTY: gracz bez slotu przy ${n} tarczach (${zSlotem}/${probki})`); kod = 1; }
+  }
+  await json(`${HAK}.reset()`); await czekaj(600);
+  wyn.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
   console.log(`tarczeSloty: ${JSON.stringify(wyn)}`);
-  if (wyn.ostrzal.wyparte + wyn.po.wyparte > 6) { console.log('TARCZE SLOTY: wypieranie w kółko'); kod = 1; }
+  if (wyn.naraz.ostrzal.wyparte + wyn.naraz.cisza.wyparte > 6) { console.log('TARCZE SLOTY: wypieranie w kółko'); kod = 1; }
   if (args.tarcze !== 'wl') await json(`${T}.ustaw(false)`);
   return wyn;
 }
@@ -971,6 +1031,8 @@ async function scenaTarczeSloty() {
  */
 async function scenaOdwrot() {
   const T = `${HAK}.tarcze`, wyn = {};
+  // nastawy zasięgu sprzed sceny — przywracane na końcu (dalsze sceny mają mieć zasięgi gry, nie te z tej sceny)
+  const nastawyPrzed = await json(`${HAK}.walka.nastawy?.() ?? null`);
   await json(`${HAK}.reset()`); await czekaj(600);
   await json(`${T}.ustaw(true)`);
   await json(`${HAK}.walka.ustawNastawy({ zasiegDzial: 4, zasiegRakiet: 2 })`);
@@ -1033,7 +1095,8 @@ async function scenaOdwrot() {
   if (tPowrot === null || tWalka === null) { console.log('ODWRÓT: wróg nie wrócił do walki'); kod = 1; }
   if (zmian > 4) { console.log(`ODWRÓT: pętla trybów na progu (${zmian})`); kod = 1; }
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
-  await json(`${HAK}.walka.ustawNastawy({ zasiegDzial: 2, zasiegRakiet: 1.5 })`);
+  // nastawy sprzed sceny (dawniej stałe ×2 / ×1,5 — domyślne gry sprzed decyzji „×4 / ×3”, przechodziły do dalszych scen)
+  if (nastawyPrzed) await json(`${HAK}.walka.ustawNastawy(${JSON.stringify(nastawyPrzed)})`);
   // dalsze sceny liczą trafienia w płyty — tarcze znów wył. (jak po scenie `start`), chyba że `--tarcze wl`
   if (args.tarcze !== 'wl') await json(`${HAK}.tarcze ? ${HAK}.tarcze.ustaw(false) : null`);
   return wyn;
@@ -1524,30 +1587,33 @@ async function scenaAiW(sc) {
     await json(`${HAK}.ai.ogienGracza([1, 2, 3], false)`); await json(`${HAK}.walka.ogien(false)`); await json(`${HAK}.walka.celuj(null)`);
     wynik.ogienGracza = { odl: (await json(`${HAK}.ai.stan()`)).find((q) => q.id === w.id).odl, plytyWrogaPrzed: pw0, plytyWrogaPo: await plytyWroga() };
     // WNĘTRZNOŚCI (domyślnie wł.): po 10 s ognia wszystkich grup wróg bywa wrakiem (rdzeń, rozpad) albo bez silników — stan do
-    // logu; dystans przy przełączniku zasięgu mierzy się na ŻYWYM i SPRAWNYM wrogu (świeży z F3, gdy pierwszy nie nadaje się)
+    // logu
     const wnStan = async (id) => (await json(`${HAK}.wnetrznosci?.stan?.() ?? []`)).find((q) => q.id === id) || null;
     const s1 = await wnStan(w.id);
     wynik.wrogPoOstrzale = s1 ? { zyje: !s1.zniszczony && s1.dzialajacy, wrak: s1.wrakPowod, rdzen: s1.rdzen, silniki: `${s1.silnikiZywe}/${s1.silniki}`, ciag: s1.ciag } : null;
     console.log(`aiPojedynek: wróg po 10 s ostrzału — ${s1 ? (s1.zniszczony || !s1.dzialajacy ? `WRAK (${s1.wrakPowod})` : 'żyje') : '?'}, rdzeń ${s1?.rdzen ?? '?'}, silniki ${s1 ? `${s1.silnikiZywe}/${s1.silniki}` : '?'} (ciąg ${s1?.ciag ?? '?'}), płyty oderwane ${wynik.ogienGracza.plytyWrogaPo}`);
-    let wz = w;
-    if (!s1 || s1.zniszczony || !s1.dzialajacy || s1.ciag < 0.9) {
-      await klawisz('F3'); await czekaj(800);
-      const nowy = (await wrogowieAi()).filter((q) => q.id !== w.id).pop();
-      if (!nowy) { console.log('AI: F3 nie dodał drugiego wroga'); kod = 1; return wynik; }
-      wz = nowy;
-      const wk = await czekajNaWalke(nowy.id);
-      if (wk.t === null) { console.log(`AI: drugi wróg nie podszedł (${JSON.stringify(wk.stan)})`); kod = 1; }
-      await czekaj(8000);   // dojście na dystans bojowy przy domyślnym zasięgu
-      wynik.drugiWrog = { id: nowy.id, walkaS: wk.t };
-    }
+    // PRZEŁĄCZNIK ZASIĘGU: zawsze ŚWIEŻY wróg w STAŁYM, CZYSTYM miejscu — pozostałe okręty (pierwszy wróg, kukły) usunięte,
+    // nowy przez hak `ai.dodaj` 5,5 tys. j. na wprost dziobu (nie F3: jego odsunięcie w bok rośnie z licznikiem wrogów, który
+    // nie zeruje się między scenami — wróg lądował za rzędem kukieł albo przy ringu i stał ~2,3 tys. j. zamiast ~6,3 tys.);
+    // dystans domyślny dopiero, gdy wróg ustoi w paśmie trzymania (zmiana < 60 j. przez 3 s, najwyżej 40 s)
+    for (const q of await json(`${HAK}.walka.okrety()`)) if (!q.gracz) await json(`${HAK}.walka.usunOkret(${q.id})`);
+    await czekaj(400);
+    const idZ = await json(`${HAK}.ai.dodaj('bellator', { odl: 5500, bok: 0 })`);
+    const wz = (await wrogowieAi()).find((q) => q.id === idZ);
+    if (!wz) { console.log('AI: hak nie dodał wroga do testu zasięgu'); kod = 1; return wynik; }
+    const wk = await czekajNaWalke(wz.id);
+    if (wk.t === null) { console.log(`AI: wróg do testu zasięgu nie podszedł (${JSON.stringify(wk.stan)})`); kod = 1; }
     const odlZ = async () => (await json(`${HAK}.ai.stan()`)).find((q) => q.id === wz.id).odl;
+    { const t0 = Date.now(); let pop = await odlZ(), stoi = 0;
+      while (Date.now() - t0 < 40000 && stoi < 3) { await czekaj(1000); const o2 = await odlZ(); stoi = Math.abs(o2 - pop) < 60 ? stoi + 1 : 0; pop = o2; } }
+    wynik.wrogZasiegu = { id: wz.id, walkaS: wk.t };
     const odlDom = await odlZ();
     const dom = await json(`${HAK}.przelaczniki.wartosc('zasiegDzial')`);
     await json(`${HAK}.przelaczniki.ustaw('zasiegDzial', 1)`); await czekaj(15000);
     wynik.zasiegX1 = { odl: await odlZ(), grupy: (await json(`${HAK}.walka.grupy()`)).map((q) => q.zasieg) };
     await json(`${HAK}.przelaczniki.ustaw('zasiegDzial', ${JSON.stringify(dom)})`); await czekaj(15000);
     wynik.zasiegDomyslny = { k: dom, odlPrzed: odlDom, odl: await odlZ(), grupy: (await json(`${HAK}.walka.grupy()`)).map((q) => q.zasieg) };
-    console.log(`aiPojedynek: zasięgi — gracz z ${wynik.ogienGracza.odl} j.: płyty wroga ${pw0} → ${wynik.ogienGracza.plytyWrogaPo} oderwanych w 10 s; wróg do testu zasięgu ${wz === w ? 'ten sam' : `świeży (id ${wz.id})`}, ×${dom} ${odlDom} j.; „Zasięg dział” ×1 → ${wynik.zasiegX1.odl} j. (grupy ${wynik.zasiegX1.grupy}); ×${dom} → ${wynik.zasiegDomyslny.odl} j. (grupy ${wynik.zasiegDomyslny.grupy})`);
+    console.log(`aiPojedynek: zasięgi — gracz z ${wynik.ogienGracza.odl} j.: płyty wroga ${pw0} → ${wynik.ogienGracza.plytyWrogaPo} oderwanych w 10 s; wróg do testu zasięgu świeży (id ${wz.id}, hak, 5,5 tys. j. na wprost), ×${dom} ${odlDom} j.; „Zasięg dział” ×1 → ${wynik.zasiegX1.odl} j. (grupy ${wynik.zasiegX1.grupy}); ×${dom} → ${wynik.zasiegDomyslny.odl} j. (grupy ${wynik.zasiegDomyslny.grupy})`);
     if (!(wynik.ogienGracza.plytyWrogaPo > pw0)) { console.log('AI: gracz nie trafia wroga z jego dystansu'); kod = 1; }
     // ×1 w trakcie walki: wróg podchodzi na krótszy dystans bojowy; powrót do ×2 — wróg STOI w paśmie trzymania capitalAI
     // (`resolveHoldRange`: bliżej niż dystans bojowy, dalej niż dolna granica pasma — nie cofa się), więc dystans zostaje
@@ -2755,6 +2821,7 @@ try {
         console.log(`rakiety: w locie ${JSON.stringify(wyn.wLocie)}; po trafieniu ${JSON.stringify(wyn.poTrafieniu)}; GPU [ms] nowe ${JSON.stringify(wyn.koszt.nowe)}, dawne ${JSON.stringify(wyn.koszt.stare)}`);
         if (!(wyn.wLocie?.wLocie > 10 && wyn.wLocie?.slady > 10 && wyn.wLocie?.poswiaty > 10)) { console.log('rakiety: brak smug / płomieni w locie'); kod = 1; }
       } else if (sc === 'zasiegi') {
+        const nastawyPrzedZasiegami = await json(`${HAK}.walka.nastawy?.() ?? null`);   // przywracane na końcu sceny
         // ZASIĘGI BRONI POD 3D (zadanie użytkownika 12-14: „strzelam do połowy odległości”): sam Atlas (kukły startowe
         // usunięte) i Bellator 5600 j. od niego (przed dziobem, lekko w prawo, 120 j. niżej — start przy ringu Ziemi jak na
         // zrzucie użytkownika). ×1 (dawny: Tempest 2250 j., Yamato 3000 j. — pociski gasną w połowie drogi), ×2 (4500 /
@@ -2843,7 +2910,8 @@ try {
           console.log(`zasięgi ×3, cel w ruchu, kamera daleko: ${JSON.stringify(wyn.wRuchu)}`);
           await json(`${HAK}.walka.usunOkret(${id})`);
         }
-        await json(`${HAK}.walka.ustawNastawy({ zasiegDzial: 2, zasiegRakiet: 1.5, predkosc: 'zZasiegiem' })`);
+        // nastawy sprzed sceny (dawniej stałe ×2 / ×1,5 — przechodziły do dalszych scen zamiast zasięgów gry ×4 / ×3)
+        if (nastawyPrzedZasiegami) await json(`${HAK}.walka.ustawNastawy(${JSON.stringify(nastawyPrzedZasiegami)})`);
         await json(`${HAK}.reset()`); await czekaj(300);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.25 })`);
         raport.sceny.zasiegi = wyn;
