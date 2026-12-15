@@ -83,6 +83,13 @@ paths:
   strona `src/gra/wnetrznosci/` — reguła `zniszczenia-kadluba`, „Nowa gra”. Gracz może zginąć (`ok.zniszczony`): bez lotu
   i ognia, F9 od nowa.
 
+## Myśliwce i bombowce (2026-12-15)
+
+- Z — eskadry Atlasa (start z wyrzutni we wnękach burtowych, eskorta, atak, powrót), J — wroga eskadra (deweloperski), okręt
+  piratów z AI wypuszcza swoje maszyny (przełącznik). Rdzeń `src/okrety-szkielet/mysliwce/` (mózg i pilot ze starej gry przez
+  adapter świata `SW`, broń przez pulę walki), strona `src/gra/mysliwce/`, encje interfejsu przez `ctx.encjeDodatkowe` —
+  reguła `mysliwce-gra`.
+
 ## Moduły gry — miejsce wpięcia kroków planu (`src/gra/moduly.js`)
 
 - Każdy krok planu wpina się w powłokę JEDNYM modułem z własnego katalogu: `src/gra/naped/` (krok 2), `src/gra/walka/`

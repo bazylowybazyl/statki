@@ -324,12 +324,14 @@ export class SwiatOkretow3D {
     this.stat.przesuwyIskier = (this.stat.przesuwyIskier || 0) + 1;
   }
   /** Snop iskier trafienia (wynik strzału fizyki: punkt `swiat`, normalna `nSw`, okręt). */
-  iskryStrzalu(w, bronId) {
+  /** `nMaks` — sufit liczby iskier snopa (broń maszyn: rakiety i torpedy ≤ 30, `src/gra/walka/efekty.js`). */
+  iskryStrzalu(w, bronId, nMaks = Infinity) {
     if (!w || !w.traf) return;
     const okS = typeof w.okret === 'number' ? this.fiz.okrety[w.okret] : w.okret;
     if (!okS) return;
     const bron = BRONIE[bronId], v = okS.model.bodies[0].vel;
-    const n = bron.wybuch > 0 ? 160 : bron.obrazenia > 100 ? 90 : 10;
+    let n = bron.wybuch > 0 ? 160 : bron.obrazenia > 100 ? 90 : 10;
+    if (n > nMaks) n = nMaks;
     const vmax = bron.wybuch > 0 ? 420 : bron.obrazenia > 100 ? 320 : 180;
     this._budzet = Math.max(this._budzet, n);
     this._snop(w.swiat[0], w.swiat[1], w.swiat[2], w.nSw[0], w.nSw[1], w.nSw[2], n, 40, vmax, v.x, v.y, v.z);

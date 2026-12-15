@@ -18,9 +18,10 @@ import { Core3D } from '../../3d/core3d.js';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
 import { utworzEfektyBomb, los } from '../../3d/bomby/efektyBomb3D.js';
 import { parametryRakiety } from '../../okrety-szkielet/walka/rakietyLot.js';
-import { ID_BRONI } from '../../okrety-szkielet/walka/walka.js';
+import { ID_BRONI, BRON_MASZYN } from '../../okrety-szkielet/walka/walka.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { scenaNaFizyke } from '../uklad.js';
+// rakiety i torpedy MASZYN (`BRON_MASZYN` rdzenia) rysuje obraz myśliwców (korpus w partii rakiet) i płomień receptury `WeaponFx`
 
 /** Strojenie obrazu rakiet (liczby z dema). */
 export const OBRAZ_RAKIET = Object.freeze({
@@ -96,7 +97,7 @@ export class ObrazRakiet {
     const ctx = this.ctx, e = this.efekty, W = ctx.fiz.walka;
     if (!W) return;
     let jest = false;
-    for (let i = 0; i < W.n; i++) if (W.rodzaj[i] === RODZAJ.RAKIETA) { jest = true; break; }
+    for (let i = 0; i < W.n; i++) if (W.rodzaj[i] === RODZAJ.RAKIETA && !BRON_MASZYN[W.bron[i]]) { jest = true; break; }
     if (!jest && !this.rak.size && !e.aktywne) { this.czas = czasObrazu; return; }
     const dt = Number.isFinite(this.czas) ? Math.max(0, Math.min(0.1, czasObrazu - this.czas)) : 0;
     this.czas = czasObrazu;
@@ -109,7 +110,7 @@ export class ObrazRakiet {
     const s = this.skala, B = OBRAZ_RAKIET.barwaDymu;
     let wLocie = 0;
     for (let i = 0; i < W.n; i++) {
-      if (W.rodzaj[i] !== RODZAJ.RAKIETA) continue;
+      if (W.rodzaj[i] !== RODZAJ.RAKIETA || BRON_MASZYN[W.bron[i]]) continue;
       let P = this._par.get(W.bron[i]);
       if (!P) { P = parametryRakiety(ID_BRONI[W.bron[i]] || 'missile_rack'); this._par.set(W.bron[i], P); }
       const ser = W.serial[i];

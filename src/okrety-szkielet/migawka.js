@@ -15,6 +15,7 @@ import { zbierzWalke, zastosujWalke } from './walka/migawkaWalki.js';
 import { zbierzAi, zastosujAi } from './ai/ai.js';
 import { zbierzWnetrznosci, zastosujWnetrznosci } from './wnetrznosci/wnetrznosci.js';
 import { zbierzBomby, zastosujBomby } from './walka/bomby.js';
+import { zbierzMysliwce, zastosujMysliwce } from './mysliwce/mysliwce.js';
 
 const RAMA = 12, CIALO = 13;    // rama M: pos 3, R 9 (sh i o liczone z pos, R, sh — sh osobno); ciało: pos 3, vel 3, angVel 3, quat 4
 
@@ -53,6 +54,8 @@ export function zbierzKrok(sc, dt) {
     wn: sc.wnetrznosci ? zbierzWnetrznosci(sc) : null,
     // AGENT (bomby): bomby w locie, wybuchy kroku, przeładowanie gracza, wynik zrzutu — lustro: `sc.bomby.lustro`
     bomby: sc.bomby ? zbierzBomby(sc) : null,
+    // AGENT (myśliwce): maszyny w locie, zdarzenia (start, lądowanie, śmierć), stan eskadr gracza — lustro: `sc.mysliwce.lustro`
+    mysliwce: sc.mysliwce ? zbierzMysliwce(sc) : null,
     // AGENT (krok 2 — napęd): stan automatu napędu gracza (worker) — lustro strony trzyma go w `napedStan`
     naped: sc.naped ? sc.naped.migawka() : null
   };
@@ -131,6 +134,7 @@ export function zastosujKrok(sc, k) {
   if (k.ai) zastosujAi(sc, k.ai);
   if (k.wn) zastosujWnetrznosci(sc, k.wn);
   if (k.bomby !== undefined) zastosujBomby(sc, k.bomby);
+  if (k.mysliwce !== undefined) zastosujMysliwce(sc, k.mysliwce);
 }
 
 /**

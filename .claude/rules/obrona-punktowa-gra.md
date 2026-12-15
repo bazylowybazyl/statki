@@ -39,13 +39,13 @@ paths:
   robią); `zadaj` odejmuje `hp` PRZED obsługą trafienia (obsługa widzi `hp` po trafieniu i może je ustawić / usunąć cel); z
   puli pocisków `Walka` w małe cele trafiają tylko pociski i wiązki PD (`PD_BRONI`); działka myśliwców bijące rakiety —
   `trafienieMalych(M, stronaI, bi, SEG, wynik, strzelec)` (SEG — Float64Array(6) odcinka kroku, `strzelec` — id albo −1);
-  `iff` myśliwców — `indeksStrony`, to samo kodowanie co `Walka.stronaP` (jedno pole strony pocisku).
+  pociski myśliwców niosą stronę w `Walka.stronaP` (broń maszyn — `BRON_MASZYN`).
 - RAKIETY (wpięte, `walka.js`): każda wystrzelona dostaje slot (punkty życia PD `hpRakiety` — manewrująca 60, szybka 40,
   Supernowa 80, Hydra 60, pole karty `pdHp`, inne 20; kula `promienRakiety` — 6 / 5 / 10 / 3,5 j.; strona strzelca, cel —
   okręt salwy); zestrzelona (`rakietaZestrzelona`) gaśnie w locie bez obrażeń dla celu: zdarzenie `ZD_TRAF` z polem
   rodzaju `ZD_ZESTRZELENIE` (3; punkt i prędkość rakiety, okręt −1, strzelec = okręt obrony), `licz.zestrzelone`; pocisk
-  puli zdejmuje się w swoim przebiegu (`rakZestrzel`). MYŚLIWCE (sesja myśliwców): wejście gotowe, test na atrapie
-  (`tests/maleCele.test.mjs`).
+  puli zdejmuje się w swoim przebiegu (`rakZestrzel`). MYŚLIWCE i ich rakiety: wpięte (reguła `mysliwce-gra`,
+  „MAŁE CELE”; test na atrapie — `tests/maleCele.test.mjs`, na maszynach — `tests/mysliwceRdzen.test.mjs`).
 
 ## Obrona punktowa (CIWS, 2026-12-15)
 
@@ -81,7 +81,7 @@ paths:
   rakiety ~3,3 s i z salwy nie dochodziło nic); bez przełącznika w F2 — liczba czeka na ocenę balansu użytkownika razem z liczbą
   luf. Losowość PD — własny strumień `losPd` (xorshift na `Walka._pdLos`; deterministyczny, bez pudełek liczb).
 - STRONA POCISKU: `Walka.stronaP` (indeks `indeksStrony` strony strzelca w chwili strzału) ma KAŻDY pocisk, rakieta i wiązka —
-  jedno pole strony pocisku dla filtrów (PD dziś, IFF myśliwców po ujednoliceniu — bez drugiej tablicy).
+  jedno pole strony pocisku dla filtrów (PD i pociski maszyn — bez drugiej tablicy).
 - POCISK PD (`_lotPociskow`): odcinek kroku najpierw w małe cele WROGIE stronie strzelca (`stronaP` pocisku; ruch względny
   `trafienieOdcinkaT`, zapalnik CIWS 20 j. w myśliwce), okręty — tylko do miejsca trafienia i TYLKO WROGIE stronie pocisku
   (tarcza i kadłub wroga zatrzymują pocisk PD jak każdy — test); własny okręt, sojusznicy i neutralni — pomijani (pudło CIWS

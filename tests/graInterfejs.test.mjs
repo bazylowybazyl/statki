@@ -252,6 +252,28 @@ test('namierzanie: T — wróg najbliższy / pod kursorem, ponownie — zwolnij;
   assert.equal(n.cel, null, 'cel daleko poza zasięgiem namiaru — namiar spada');
 });
 
+test('maszyny (myśliwce) poza namiarem: T i Tab biorą okręty, radar widzi oba (osobna lista `sw.maszyny`)', () => {
+  const sw = swiatZ([okret('atlas', 0, 0, 0, { gracz: true }), okret('bellator', 4000, 0, 0)]);
+  const mysliwiec = (x, y, z, strona) => ({ id: 'mys-' + x, klucz: 'mys-' + x, fighter: true, isCapitalShip: false, type: 'fighter', strona, friendly: false,
+    x, y, z, dead: false, dlugosc: 14, szerokosc: 14 });
+  // maszyny w kotle bliżej niż okręt, także podane przez pomyłkę razem z okrętami
+  sw.maszyny = [mysliwiec(300, 0, 0, 'wrog'), mysliwiec(500, 40, 0, 'wrog')];
+  const razem = [...sw.maszyny, ...sw.npcs];
+  const n = utworzNamiar();
+  namierzT(n, sw.gracz, razem, null);
+  assert.equal(n.cel.klucz, 'bellator', 'T w kotle bierze okręt, nie maszynę');
+  namierzT(n, sw.gracz, razem, sw.maszyny[0]);
+  assert.equal(n.cel, null, 'maszyna pod kursorem — jak T bez kursora (najbliższy okręt, ten sam cel — zwolnienie)');
+  namierzNastepny(n, sw.gracz, razem);
+  assert.equal(n.cel.klucz, 'bellator');
+  namierzNastepny(n, sw.gracz, razem);
+  assert.equal(n.cel.klucz, 'bellator', 'Tab nie przechodzi na maszyny');
+  const env = utworzEnvRadaru({ cechy: [], ringi: null, pas: null });
+  odswiezEnv(env, { swiat: sw, skaner: utworzSkaner(), namiar: n, zasieg: 20000 });
+  assert.equal(env.npcs.length, 3, 'radar: okręt + 2 maszyny');
+  assert.equal(sw.npcs.length, 1, 'lista okrętów bez maszyn');
+});
+
 test('namierzanie: encja pod kursorem z rzutu z wysokością', () => {
   const u = utworzUklad(0, 0);
   const kam = utworzKamere(1600, 900);

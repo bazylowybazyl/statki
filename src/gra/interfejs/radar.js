@@ -57,7 +57,15 @@ export function utworzEnvRadaru(opcje = {}) {
 export function odswiezEnv(env, we) {
   const sw = we.swiat;
   env.ship = sw.gracz;
-  env.npcs = sw.npcs;
+  // okręty + maszyny (myśliwce, `sw.maszyny`) — jedna tablica trwała, składana w rytmie radaru (10 Hz)
+  const M = sw.maszyny;
+  if (M && M.length) {
+    const L = sw._npcsRadaru || (sw._npcsRadaru = []);
+    L.length = 0;
+    for (let i = 0; i < sw.npcs.length; i++) L.push(sw.npcs[i]);
+    for (let i = 0; i < M.length; i++) L.push(M[i]);
+    env.npcs = L;
+  } else env.npcs = sw.npcs;
   env.wrecks = sw.czesci;
   env.lockedTargets = we.namiar ? we.namiar.zablokowane : null;
   env.selectedTarget = we.namiar ? we.namiar.cel : null;

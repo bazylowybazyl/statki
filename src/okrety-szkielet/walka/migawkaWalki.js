@@ -32,6 +32,8 @@ export function zbierzWalke(sc) {
     // tarcze (`tarcze/migawkaTarcz.js`): stan na okręt, przełącznik, zdarzenia pola, bity dziur po zmianie
     ...zbierzTarcze(sc, W),
     n, serial: W.serial.slice(0, n), bron: W.bron.slice(0, n), rodzaj: W.rodzaj.slice(0, n), wiek: W.wiek.slice(0, n), pos, vel, ivel,
+    // strona pocisku (`stronaP`, indeks `indeksStrony`) — obraz bomb i rakiet maszyn w barwie strony
+    stronaP: W.stronaP.slice(0, n),
     strzaly: W.strzaly.slice(0, W.nStrzalow * ZD_STRZAL), trafienia: W.trafienia.slice(0, W.nTrafien * ZD_TRAF),
     wieze, licz: { ...W.licz },
     // obrona punktowa: tryb przełącznika, pociski PD w locie, małe cele w rejestrze
@@ -52,6 +54,7 @@ export function zastosujWalke(sc, k) {
     W.vx[i] = k.vel[i * 3]; W.vy[i] = k.vel[i * 3 + 1]; W.vz[i] = k.vel[i * 3 + 2];
     W.ivx[i] = k.ivel[i * 3]; W.ivy[i] = k.ivel[i * 3 + 1]; W.ivz[i] = k.ivel[i * 3 + 2];
   }
+  if (k.stronaP) W.stronaP.set(k.stronaP.subarray(0, n));
   W.serial.set(k.serial.subarray(0, n)); W.bron.set(k.bron.subarray(0, n)); W.rodzaj.set(k.rodzaj.subarray(0, n)); W.wiek.set(k.wiek.subarray(0, n));
   W.zd = { strzaly: k.strzaly, nStrzalow: k.strzaly.length / ZD_STRZAL, trafienia: k.trafienia, nTrafien: k.trafienia.length / ZD_TRAF, tarcze: null, nTarcz: 0 };
   zastosujTarcze(sc, W, k);
@@ -76,6 +79,7 @@ export function zastosujWalke(sc, k) {
 /** Bufory pakietu walki do `transfer`. */
 export function buforyWalki(k, out) {
   if (!k) return out;
+  if (k.stronaP) out.push(k.stronaP.buffer);
   out.push(k.serial.buffer, k.bron.buffer, k.rodzaj.buffer, k.wiek.buffer, k.pos.buffer, k.vel.buffer, k.ivel.buffer, k.strzaly.buffer, k.trafienia.buffer);
   return buforyTarcz(k, out);
 }
