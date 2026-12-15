@@ -2728,6 +2728,9 @@ try {
           // 2) cała tarcza
           await zestaw('2-cala', () => kameraRufa(zCa, 0, 0, -b.r * 0.06));
           await podglad('2-cala');
+          // runda 5: tarcza GŁĘBOKO za kadłubem (środek kadłuba w pionie) — ma zostać ciemno
+          await zestaw('2b-gleboko', () => kameraRufa(zCa, 0, 0, b.r * 0.01));
+          await podglad('2b-gleboko');
           // 3) okręt obok tarczy
           await zestaw('3-obok', () => kameraRufa(zCz, 0, 0, Math.max(Rpx * 1.45, rCz * 0.6)));
           await podglad('3-obok');
@@ -2819,6 +2822,23 @@ try {
                   await zestaw(n, () => json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(4)}, kat: 89.5, zoom: ${zCz * 2.5}, przes: [${d[0] * L}, ${d[1] * L}, ${pion * rCz / zCz}] })`));
                 }
                 await podglad(nr);
+                // przegląd rundy 4, pkt 3: wybuch bomby (stos emiterów addytywnych) w poświacie — czy nie udaje zasłony
+                if (model === 'iron-skull' && (!tylkoKadry || tylkoKadry.has('17-bomba'))) {
+                  await slonce({ smugi: 'mocne' });
+                  await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(4)}, kat: 89.5, zoom: ${zCz * 2.5}, przes: [${d[0] * L}, ${d[1] * L}, ${0.06 * rCz / zCz}] })`);
+                  await json(`${HAK}.bomby.zrzuc('atom', { punkt: [${kb.pozycja[0]}, ${kb.pozycja[1]}, ${kb.pozycja[2]}] })`);
+                  await json(`${HAK}.ustaw({ pauza: false })`);
+                  for (const [ms, n] of [[1800, 'a'], [900, 'b']]) {
+                    await czekaj(ms);
+                    await json(`${HAK}.ustaw({ pauza: true })`); await czekaj(150);
+                    await zrzut(`${pref}-17-bomba-${n}-mocne`);
+                    await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = 2)`); await czekaj(150); await zrzut(`${pref}-17-bomba-${n}-podglad2`);
+                    await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = 1)`); await czekaj(150); await zrzut(`${pref}-17-bomba-${n}-podglad1`);
+                    await json(`(${HAK}.wnetrze.Core3D.smugiPodglad = 0)`);
+                    await json(`${HAK}.ustaw({ pauza: false })`);
+                  }
+                  await json(`${HAK}.ustaw({ pauza: true })`);
+                }
                 await json(`${HAK}.pokazGracza(true)`);
                 await json(`${HAK}.ustawGracza('earth', ${d[0] * odl}, ${d[1] * odl}, 0, ${yaw})`);
               }

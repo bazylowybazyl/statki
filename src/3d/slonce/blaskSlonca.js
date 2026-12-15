@@ -279,7 +279,8 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       const snop = min(sm.w.mul(3.0), float(1.0)).mul(mix(sm.x.mul(sm.x), float(1.0), smoothstep(0.0, 0.12, sm.z))).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
         .add(sm.x.mul(0.25).mul(exp(re0.negate().div(L.mul(0.15)))).mul(smoothstep(0.01, 0.08, zas))).mul(pp.mul(pp));
       // „mocne”: snop szczeliny też z wiązki cieńszych smug (struktura kątowa), nie jeden równy snop
-      const snopS = snop.mul(mix(float(1.0), smU.wyl.y, step(0.5, B.smugi.uWyl.w)));
+      // i krótszy (dalej niesie go wachlarz promieni wyłaniania) — bez „reflektora” przez pół kadru
+      const snopS = snop.mul(mix(float(1.0), smU.wyl.y.mul(exp(re0.negate().div(0.2))), step(0.5, B.smugi.uWyl.w)));
       sceneColor.rgb.addAssign(max(B.uBlaskKolor.xyz.mul(B.smugi.uSila.x.mul(snopS).mul(obecnosc)), vec3(0.0)));
       // PROMIENIE WYŁANIANIA („mocne”, runda 5): wachlarz smug z widocznej części źródła przy częściowej zasłonie — start
       // w pierwszej pustce kierunku, siła z jej głębokości za zasłoną, obecność z zasłoniętej części źródła (0 bez zasłon
