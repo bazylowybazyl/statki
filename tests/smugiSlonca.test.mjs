@@ -225,3 +225,15 @@ test('smugi nie zależą od bramki sondy; stan po przerwie bez wygładzania i be
   assert.match(m, /atan\(d\.y, d\.x\.add\(1e-12\)\)/);
   assert.match(read('src/3d/core3d.js'), /S\.uPar\.value\.set\(th, aspekt, this\._smugiPoprz \? 0 : 1,/);
 });
+
+test('tło za Słońcem: kwadrat w płaszczyźnie środka pisze w alfę znacznik pustki, kolor celu bez zmian, test głębi bez zapisu; w rozgrzewce', async () => {
+  const { materialTlaZaSloncem } = await import('../src/3d/slonce/slonceNowe.tsl.js');
+  const m = materialTlaZaSloncem();
+  assert.equal(m.blending, THREE.CustomBlending);
+  assert.deepEqual([m.blendSrc, m.blendDst, m.blendSrcAlpha, m.blendDstAlpha], [THREE.ZeroFactor, THREE.OneFactor, THREE.OneFactor, THREE.ZeroFactor]);
+  assert.equal(m.depthTest, true); assert.equal(m.depthWrite, false);
+  assert.match(buildFrag(m), /-64/);
+  const n = read('src/3d/slonce/slonceNowe.js');
+  assert.match(n, /s\.tarcza, s\.korona, s\.tloZa/, 'rozgrzewka');
+  assert.match(n, /SMUGI_TUNE\.poswiataOkno \* SMUGI_TUNE\.poswiataZasieg/, 'rozmiar = zasięg poświaty smug');
+});

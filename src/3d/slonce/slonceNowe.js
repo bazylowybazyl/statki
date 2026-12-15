@@ -13,8 +13,8 @@
 // ============================================================
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../core3d.js';
-import { KORONA_H, SLONCE_U, materialKoronySlonca, materialTarczySlonca } from './slonceNowe.tsl.js';
-import { BARWY_SLONCA, SLONCE_STAN, wygladSlonca } from './slonceWybory.js';
+import { KORONA_H, SLONCE_U, materialKoronySlonca, materialTarczySlonca, materialTlaZaSloncem } from './slonceNowe.tsl.js';
+import { BARWY_SLONCA, SLONCE_STAN, SMUGI_TUNE, wygladSlonca } from './slonceWybory.js';
 
 const LUM = [0.2126, 0.7152, 0.0722];
 const _m = new THREE.Matrix4();
@@ -57,7 +57,11 @@ export class SlonceNowe {
     this.korona = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), materialKoronySlonca());
     this.korona.name = 'SlonceNoweKorona';
     this.korona.renderOrder = 5;
-    this.group.add(this.tarcza, this.korona);
+    // tło za Słońcem: alfa „pusto” za płaszczyzną środka w zasięgu poświaty smug (materialTlaZaSloncem)
+    this.tloZa = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), materialTlaZaSloncem());
+    this.tloZa.name = 'SlonceNoweTloZa';
+    this.tloZa.renderOrder = 6;
+    this.group.add(this.tarcza, this.korona, this.tloZa);
     if (typeof warstwa === 'function') warstwa(this.group);
     this.group.visible = false;
     Core3D.scene.add(this.group);
@@ -71,7 +75,7 @@ export class SlonceNowe {
       _rozgrzewka = true;
       // kamera perspektywy (gra rysuje ścieżką free3d), warstwa ring-planet — jak atmosfery planet; nowe i dawne Słońce
       // wszystkich żywych egzemplarzy (siatki ukryte kompiluje rozgrzewka z odsłonięciem na czas wywołania)
-      const siatki = () => (_zywe.size ? [..._zywe].flatMap((s) => [s.tarcza, s.korona, ...s.dawne]) : null);
+      const siatki = () => (_zywe.size ? [..._zywe].flatMap((s) => [s.tarcza, s.korona, s.tloZa, ...s.dawne]) : null);
       Core3D.warmup.add({ name: 'Słońce nowe i dawne (jeden świat)', objects: siatki, layer: 6, ortho: false, phase: 'loading' });
     }
   }
@@ -116,6 +120,12 @@ export class SlonceNowe {
     _m.lookAt(_oko, _srodek, Math.abs(_oko.z - sz) > 0.999 * d ? _gora2 : _gora);
     this.korona.quaternion.setFromRotationMatrix(_m);
     this.korona.scale.set(Rr * rhoMax, Rr * rhoMax, 1);
+    // tło za Słońcem: pół boku = tarcza + zasięg poświaty smug (okno 5 zasięgów, pół wysokości kadru) z zapasem
+    const tgPol = Math.tan(cp.fov * Math.PI / 360);
+    const tTlo = Math.min(1.3, w.promienRys + Math.atan(1.1 * SMUGI_TUNE.poswiataOkno * SMUGI_TUNE.poswiataZasieg * tgPol));
+    this.tloZa.quaternion.copy(this.korona.quaternion);
+    const sTlo = d * Math.tan(tTlo);
+    this.tloZa.scale.set(sTlo, sTlo, 1);
     this.group.updateMatrixWorld(true);
     // uniformy (wzorzec: radiancja = barwa × jasność, korona z luminancji ≥ 5, zasięg struktury z jasności)
     const U = SLONCE_U;
@@ -150,5 +160,6 @@ export class SlonceNowe {
     if (Core3D.slonceNowe === this.stan) Core3D.slonceNowe = null;
     this.tarcza.geometry.dispose();
     this.korona.geometry.dispose();
+    this.tloZa.geometry.dispose();
   }
 }

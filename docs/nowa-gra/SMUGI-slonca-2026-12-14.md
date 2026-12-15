@@ -1,12 +1,52 @@
 # Smugi Słońca („god rays”) — nowa gra (2026-12-14)
 
 Słowa użytkownika: „system cieniowania i shaftów — patrzę na słońce, przed kamerą jest statek — chcę mieć piękne shafty”,
-„efekciarsko i AAA”. Stan i zasady: reguła `planety`, § „Nowa gra: Słońce i blask”, akapit SMUGI. Kod:
+„efekciarsko i AAA”. Stan i zasady: reguła `slonce-gry`, akapity ZNACZNIKI W ALFIE i SMUGI. Kod:
 `src/3d/slonce/smugiSlonca.js` (kernele, odczyt w „uber”), `src/3d/slonce/blaskSlonca.js` (wpięcie w blask),
 `src/3d/slonce/slonceWybory.js` (`POZIOMY_SMUG`, `SMUGI_TUNE`, `silaSmug`, `ksztaltSmug`), `src/3d/core3d.js`
 (`_updateSunGlare`, `_renderPost`, rozgrzewka), przełącznik `src/gra/slonce/przelaczniki.js` (`slonceSmugi`).
 
-## Runda 3 (ten sam dzień) — stan obecny
+## Runda 4 (2026-12-15) — smugi z całej poświaty, stan obecny
+
+Zlecenie sesji prowadzącej (użytkownik: „Tak, rób”): źródłem smug ma być nie tylko tarcza, ale cała poświata; okręt
+w poświacie rzuca klin na zewnątrz, tarcza cała za kadłubem — promienie wokół sylwetki, czysty widok bez zmian.
+
+- ZNACZNIK PUSTEGO NIEBA: w passie tła przy `jedenSwiat` piksele tła pokrywa sfera nieba kamer 3D (`Sky3D`,
+  `createSkySphereMeshMaterial` — mgławica i gwiazdy są w jej materiale; czworokąt kamery z góry, kwady jasnych gwiazd
+  i GameStars w nowej grze się nie rysują). Pisze w alfę `ZNACZNIK_PUSTKI` −64 (opcja `alfa` materiału, tylko przy
+  fladze — bez niej WGSL bez zmian, test). Pustka = clamp((1 − a) / (65 · 0,8)): niebo i tarcza 1, nieprzezroczyste 0,
+  emiter do ~13 HDR na niebie 1, dym α — ~1 − α (zapas 0,8 zawyża o ≤ 0,25). Tarcza dalej czyta `widocznoscZAlfy`
+  (niebo daje ~0,06, pod progiem `naDysku` 0,2).
+- AUDYT ALFY (uzupełnienie rundy 3): czynników mieszania czytających alfę celu (`DstAlphaFactor`,
+  `OneMinusDstAlphaFactor`) w `src/3d` nie ma — wszystkie `blendDstAlpha` to One / OneMinusSrcAlpha (alfa celu po
+  zwykłym mieszaniu = α + a · (1 − α), po addytywnym — a + dodatek); `DstColorFactor` tylko w tarczach (kolor, nie
+  alfa). Czytają alfę sceny: bloom (rozmycia piszą 1), „uber” (`sampleScene` dokłada do alfy max(rgb) bloomu —
+  dlatego pustka piksela w „uber” idzie z osobnego odczytu SUROWEJ alfy; mgła wojny miesza alfę do 1 — w nowej grze
+  wyłączona; DIST i rozszczepienie przenoszą alfę), kanwa (`alpha: true`, premultiplied na czarnej stronie). Wyjście:
+  „uber” daje max(a, 1) — przed znacznikami alfa za niebem była zawsze ≥ 1 (niebo pisało 1, mieszanie jej nie
+  obniża), więc obraz na kanwie bez zmian także po mieszaniu znacznika z dymem czy mgłą. Przezroczyste na tle nieba
+  (dym, gaz, tarcze okrętów 3D, pył, atmosfera) dają pustkę ułamkową — zasłaniają źródło częściowo. Czyste 0 (sfera
+  nieba schowana — w nowej grze nie występuje) czyta się jako zasłona wszędzie.
+- MASKA Z POŚWIATĄ: oś promienia maski 32 teksele liniowo w tarczy + 64 logarytmicznie do końca poświaty (`rhoKoniec`
+  = 1 + 5 · 0,12 / R — przy ×10 z Ziemi R ≈ 0,04 pół wysokości: ~16 promieni tarczy, ~0,6 pół wysokości kadru od brzegu);
+  waga źródła g(ρ): tarcza 1, poświata e^(−odl. / 0,12) z oknem, całka poświaty = całość tarczy. N = Σ g · E / Σ g od
+  środka do piksela (cztery kanały z własnymi mianownikami — bez zasłon N = 1 bit w bit). Dawny odcinek [ρ − 0,2; ρ]
+  w tarczy i pierścień [0,6; 1] poza nią zastąpiła suma narastająca + WŁASNA pustka piksela (sylwetka w tarczy
+  i w poświacie przy niej). Snopy biorą siłę z widocznej części całego źródła (stan smug: zasłonięta część całości
+  i osobno tarczy — tarcza steruje zasłoną `naTarczy`).
+- Co widać (zrzuty `.tmp/smugi-r4/`, 1600 × 900, ×10): pokład na wysokości środka tarczy (`12-poklad-blisko`) — dolna
+  połowa poświaty ciemnieje, pod kadłubem dwa słabe snopy z uskoków dolnej krawędzi (podgląd: N ~0,5 pod pokładem,
+  szczeliny = realne uskoki sylwetki); tarcza cała za kadłubem (`2-cala`) — nad kadłubem cienkie snopy z wcięć
+  nadbudówki, pod kadłubem miękka poświata zaglądająca spod dna (podgląd: N 0 na wysokości kadłuba, rośnie na zewnątrz);
+  Iron Skull (`13-ironskull`) — długi snop z „paszczy” dziobu (podgląd pustki: prawdziwe wcięcie sylwetki); ring
+  i limb Ziemi (`6-ring`, `4-wschod-b`) — szeroki klin po stronie planety, okręt przy ringu tnie wąski pas; dysze
+  i pociski (`11-dysze-pociski`) — podgląd pustki pokazuje tylko kadłub, plazma dysz zasłoną nie jest; daleki mały okręt
+  w poświacie (`9b`) — bez pasów. Każdy snop i klin z podglądu ma pokrycie w masce pustki (sprawdzone na kadrach
+  1, 2, 6, 11, 12, 13).
+- KAMERA ZABLOKOWANA: poza 40° od pionu patrzy 25–75° pod horyzont, a Słońce leży w płaszczyźnie gry w nieskończoności
+  (0° pod horyzontem) — w tej pozie Słońca w kadrze nie ma nigdy (kadr `14-zablokowana`: rzut tarczy poza kadrem, smugi
+  wygaszone `silaSmug` · krawędź, obraz bez artefaktów). Smugi są widokiem kamery wolnej (Alt).
+
 
 Uwagi sesji prowadzącej: (1) nalot na kadłubie przy dużej tarczy — maska zgadywała z koloru, a pokład w stylizowanym świetle
 gry ma jasność dużej tarczy (~1,1 HDR); (2) jeden szeroki snop o twardych brzegach „z latarni”. Plus niezależny przegląd kodu.
