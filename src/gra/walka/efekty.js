@@ -55,6 +55,9 @@ export class ObrazWalki {
     this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, z: 0, owner: null };
     this._hit = { nx: 0, ny: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
     this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false, zestrzelenia: 0 };
+    this._okId = new Map();         // id → okręt lustra (`okretPoId`)
+    this._det = { weaponId: '', x: 0, y: 0, dirX: 0, dirY: 0, shooter: null };          // strzał dla `WeaponFx._onShot`
+    this._pre = { x: 0, y: 0, angle: 0, scale: 1, entity: null };                          // lufa rozwiązana w rdzeniu
     this.trafWg = new Map();        // id trafionego okrętu (−1 — przestrzeń) → liczba trafień (narzędzia)
     this.rakietyWg = new Map();     // id okrętu → trafienia RAKIETĄ (narzędzia: ile rakiet doszło mimo obrony punktowej)
     this.trafWlasne = 0;            // trafienia własnego kadłuba (strzelec = trafiony; filtr toru — ma być 0)
@@ -94,6 +97,19 @@ export class ObrazWalki {
       trafieniaWlasne: this.trafWlasne, trafieniaWlasneSzcz: this.wlasneSzcz.slice() };
   }
 
+  /**
+   * Okręt lustra po id (−1 / brak — null): JEDNA mapa id → okręt (przebudowa, gdy wpis nie pasuje — okręty dodane / usunięte,
+   * reset); bez domknięcia `find` na każde zdarzenie (PD: setki strzałów na sekundę).
+   */
+  okretPoId(id) {
+    if (id < 0) return null;
+    let ok = this._okId.get(id);
+    if (ok && ok.id === id && this.ctx.fiz.okrety.includes(ok)) return ok;
+    this._okId.clear();
+    for (const q of this.ctx.fiz.okrety) this._okId.set(q.id, q);
+    return this._okId.get(id) || null;
+  }
+
   /** Po każdym kroku fizyki: zdarzenia kroku (strzały → błysk, trafienia → wybuch i iskry). */
   poKroku() {
     const W = this.ctx.fiz.walka, zd = W?.zd;
@@ -111,12 +127,16 @@ export class ObrazWalki {
       const p = this._proxy;
       p.x = g[0]; p.y = g[1]; p.z = S[o + 2] - FX_LAYER_Z; p.vx = v[0]; p.vy = v[1]; p.angle = Math.atan2(dy, dx);
       // skala błysku = skala modelu wieży (Yamato L Atlasa 0,62 — receptura gry jest pod wieżę gry)
-      const okS = this.ctx.fiz.okrety.find((q) => q.id === S[o + 10]);
+      const okS = this.okretPoId(S[o + 10]);
       const defS = okS ? wiezeModelu(okS.d) : null;
       const skala = defS ? (defS[S[o + 11]]?.skala || 1) : 1;
       // wirnik luf obrotowych (CIWS): strzał rozpędza blok luf wieży
       if (defS) this.wieze.strzal(okS.id, S[o + 11], defS.length, this.ctx.fiz.czas);
-      try { WeaponFx._onShot({ weaponId: id, x: g[0], y: g[1], dirX: dx, dirY: dy, shooter: null }, { x: g[0], y: g[1], angle: p.angle, scale: skala, entity: p }); } catch { /* brak receptury */ }
+      // stałe obiekty strzału (WeaponFx czyta je w wywołaniu i nie trzyma — PD daje setki strzałów na sekundę)
+      const D = this._det, Q = this._pre;
+      D.weaponId = id; D.x = g[0]; D.y = g[1]; D.dirX = dx; D.dirY = dy;
+      Q.x = g[0]; Q.y = g[1]; Q.angle = p.angle; Q.scale = skala; Q.entity = p;
+      try { WeaponFx._onShot(D, Q); } catch { /* brak receptury */ }
       this.stat.strzaly++;
     }
     const T = zd.trafienia;
@@ -137,7 +157,7 @@ export class ObrazWalki {
       ActiveCarrier.clear();
       // iskry fizyczne trafienia (obraz okrętów — snop z normalnej)
       if (T[o + 10] >= 0) {
-        const ok = this.ctx.fiz.okrety.find((q) => q.id === T[o + 10]);
+        const ok = this.okretPoId(T[o + 10]);
         if (ok) {
           const ciezka = T[o + 12] === RODZAJ.RAKIETA ? 'rakieta' : (def.baseDamage || 0) >= 150 ? 'ciezka' : 'lekka';
           const I = this._iskra;

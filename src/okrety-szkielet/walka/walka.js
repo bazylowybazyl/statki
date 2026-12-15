@@ -552,15 +552,20 @@ export class Walka {
     const L = this.sc.okrety;
     const lx0 = Math.min(ax, bx), ly0 = Math.min(ay, by), lz0 = Math.min(az, bz), lx1 = Math.max(ax, bx), ly1 = Math.max(ay, by), lz1 = Math.max(az, bz);
     let best = null, bestU = Infinity, bestOk = null, bestT = null;
-    const t0 = performance.now();
+    // zegar promieni tylko przy pocisku w pudle okrętu: `performance.now()` oddaje liczbę w pudełku — dwa odczyty na KAŻDY pocisk
+    // w KAŻDYM kroku to ~100 B na pocisk (salwa z obroną punktową: setki pocisków, setki KB na krok)
+    let t0 = -1;
     // pocisk obrony punktowej trafia TYLKO okręty wrogie swojej stronie (`stronaP`): własny okręt, sojusznicy i neutralni —
-    // pomijani (pudło CIWS wymierzone w rakietę nie rani okrętu, który ta rakieta goni; strzał szedł przez wolną linię ognia)
+    // pomijani (pudło CIWS wymierzone w rakietę nie rani okrętu, który ta rakieta goni; strzał szedł przez wolną linię ognia);
+    // strona okrętu (odczyt z mapy) sprawdzana dopiero po tanim teście pudła
     const stPd = PD_BRONI[this.bron[i]] ? this.stronaP[i] : -1;
     for (let k = 0; k < L.length; k++) {
       const ok = L[k], W = ok.walka, B = W.obrys, T = ok.tarcza, pole = !!T && T.blokuje();
-      if (ok === this._duch || (stPd >= 0 && !wrogieI(stPd, indeksStrony(ok.strona || 'neutralny')))) continue;
+      if (ok === this._duch) continue;
       const m = pole ? 40 + T.K.odstep : 40;
       if (lx1 < B[0] - m || lx0 > B[3] + m || ly1 < B[1] - m || ly0 > B[4] + m || lz1 < B[2] - m || lz0 > B[5] + m) continue;
+      if (stPd >= 0 && !wrogieI(stPd, indeksStrony(ok.strona || 'neutralny'))) continue;
+      if (t0 < 0) t0 = performance.now();
       this.licz.testyOkretow++;
       // początek w ramie z początku kroku, koniec w ramie z końca (ruch względny)
       const p = W.poprz;
@@ -596,7 +601,7 @@ export class Walka {
       const traf = promienOdcinka(ok, W.siatka, this.krokId, _q0[0], _q0[1], _q0[2], ddx / len, ddy / len, ddz / len, len, -1);
       if (traf) { const u = traf.t / len; if (u < bestU) { bestU = u; best = traf; bestOk = ok; bestT = null; } }
     }
-    this.licz.msPromienie += performance.now() - t0;
+    if (t0 >= 0) this.licz.msPromienie += performance.now() - t0;
     if (bestT) {
       // trafienie w pole: punkt świata na odcinku (u), obrażenia broni do HP tarczy
       const bi = this.bron[i], bronT = bronOkretu(ID_BRONI[bi]);
@@ -857,10 +862,10 @@ export class Walka {
    * jej). Punkty i kierunek w tablicach (gorąca pętla — bez liczb w argumentach).
    */
   strzalPd(ok, w, i, B, bi, P, D, v) {
-    this.licz.pdStrzaly++;
     const dx = D[0], dy = D[1], dz = D[2];
-    if (B.rodzaj === RODZAJ.WIAZKA) { this._wiazka(ok, w, i, B, bi, P, dx, dy, dz, v); return; }
-    if (this.n >= WALKA.maksPociskow) return;
+    if (B.rodzaj === RODZAJ.WIAZKA) { this.licz.pdStrzaly++; this._wiazka(ok, w, i, B, bi, P, dx, dy, dz, v); return; }
+    if (this.n >= WALKA.maksPociskow) return;            // pula pełna — strzału nie ma (licznik go nie liczy)
+    this.licz.pdStrzaly++;
     const lot = this.lot(B), j = this.n++;
     this.px[j] = P[0]; this.py[j] = P[1]; this.pz[j] = P[2];
     this.vx[j] = dx * lot.predkosc + v[0]; this.vy[j] = dy * lot.predkosc + v[1]; this.vz[j] = dz * lot.predkosc + v[2];
@@ -872,7 +877,12 @@ export class Walka {
     this.bron[j] = bi; this.rodzaj[j] = RODZAJ.POCISK; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
     this.serial[j] = this.nastSerial++; this.rak[j] = -1; this.uzbr[j] = 1; this.stronaP[j] = indeksStrony(ok.strona || 'neutralny');
     this.nPd++;
-    this._zdStrzal(P[0], P[1], P[2], dx, dy, dz, v[0], v[1], v[2], bi, ok.id, i);
+    // zdarzenie strzału wprost do tablicy (`_zdStrzal` ma parametry domyślne — niewklejone wywołanie pakowało 9 liczb)
+    if (this.nStrzalow < WALKA.maksZdarzen) {
+      const S = this.strzaly, o = this.nStrzalow++ * ZD_STRZAL;
+      S[o] = P[0]; S[o + 1] = P[1]; S[o + 2] = P[2]; S[o + 3] = dx; S[o + 4] = dy; S[o + 5] = dz; S[o + 6] = v[0]; S[o + 7] = v[1]; S[o + 8] = v[2];
+      S[o + 9] = bi; S[o + 10] = ok.id; S[o + 11] = i; S[o + 12] = NaN; S[o + 13] = NaN; S[o + 14] = NaN;
+    }
     this.licz.strzaly++; ok.strzalyLicz++;
   }
 

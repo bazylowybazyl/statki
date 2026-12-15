@@ -45,8 +45,8 @@ test('wieże PD Atlasa przy salwie wroga w zasięgu — krok wież i test pocisk
   const f2 = () => { T.przel.fill(0); W._wieze(g); };
   let strzalyNaWyw = 0;
   const b2 = await untilSteady(() => {
-    const s0 = W.licz.pdStrzaly, b = allocatedBytes(f2, 600);
-    strzalyNaWyw = (W.licz.pdStrzaly - s0) / 600;
+    const s0 = T.pd.strzaly, b = allocatedBytes(f2, 600);   // strzały wieży (pula pełna — `licz.pdStrzaly` ich nie liczy)
+    strzalyNaWyw = (T.pd.strzaly - s0) / 600;
     return b;
   }, (x) => x < 600 * 64 * Math.max(1, strzalyNaWyw), { warm: () => { for (let i = 0; i < 2000; i++) f2(); } });
   W.n = n0;
@@ -59,3 +59,4 @@ test('wieże PD Atlasa przy salwie wroga w zasięgu — krok wież i test pocisk
   const b3 = await untilSteady(() => allocatedBytes(f3, 2000), (x) => x < 4096, { warm: () => { for (let i = 0; i < 4000; i++) f3(i); } });
   assert.ok(b3 < 4096, `alokacje testu pocisku PD w małe cele: ${b3} B na 2000 (pudełko = 16 B na wywołanie)`);
 });
+

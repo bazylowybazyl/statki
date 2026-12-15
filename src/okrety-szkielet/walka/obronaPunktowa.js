@@ -63,13 +63,16 @@ export const PD = Object.freeze({
   trzymaj: 0.5,                 // ocena bieżącego celu wieży × tyle — zmiana tylko na wyraźnie groźniejszy (seria kończy cel)
   maksZagrozen: 48,
   probyLinii: 4,                // kandydaci sprawdzani linią ognia przy jednym wyborze
-  maksPociskow: 1600,
+  maksPociskow: 1600,           // pociski PD w locie naraz (wszystkie okręty)
   torKat: 0.02,                 // [rad] tor przez własny okręt sprawdzany od nowa po zmianie kierunku o tyle (rozrzut 0,008 — w środku)
-  torS: 0.25,                   // [s] … i nie rzadziej niż co tyle (kadłub drga, płyty odpadają)           // pociski PD w locie naraz (wszystkie okręty)
+  torS: 0.25,                   // [s] … i nie rzadziej niż co tyle (kadłub drga, płyty odpadają)
   zapasLotu: 300                // [j.] pocisk PD żyje do punktu wyprzedzenia celu + tyle (pudło nie leci przez cały zasięg)
 });
 
-/** Tryby przełącznika obrony punktowej (`Walka.pdTryb`, rozkaz `obronaPunktowa`). */
+/**
+ * Tryby przełącznika obrony punktowej (`Walka.pdTryb`, rozkaz `obronaPunktowa`). `wrogowie` (nazwa zapisu zostaje) znaczy
+ * „wszyscy poza Atlasem” — także neutralni (bronią się przed rakietami w siebie); etykieta w panelu: „bez Atlasa”.
+ */
 export const TRYB_PD = Object.freeze({ WSZYSCY: 'wszyscy', GRACZ: 'gracz', WROGOWIE: 'wrogowie', WYL: 'wyl' });
 
 /** Punkty życia PD rakiety broni `id`. */
@@ -186,7 +189,6 @@ export function losPd(st) {
   st[0] = x;
   return (x >>> 0) / 4294967296;
 }
-const zawin = (a) => { a %= TWO_PI; if (a > Math.PI) a -= TWO_PI; else if (a < -Math.PI) a += TWO_PI; return a; };
 
 /** Kąt pochylenia celu (świat T) w układzie wieży (czop P, osie M) mieści się w zakresie modelu (+ zapas). */
 function pochylenieWZakresie(w, B, P, M, tx, ty, tz) {
@@ -284,14 +286,13 @@ export function wiezaPd(walka, ok, W, i, w, B, vb, wb, aktywna) {
   // martwy cel (albo slot z nowym wcieleniem) — wieża wolna i wybiera od razu
   if (s >= 0 && !(Mc.zyje[s] && Mc.gen[s] === S.gen[i])) { s = -1; zmienCel(S, i, -1, Mc); S.t[i] = 0; }
   S.t[i] -= DT;
-  if (aktywna && S.nZ > 0) {
-    if (s >= 0) {
-      const zas = walka.lot(B).zasieg, dx = Mc.x[s] - P[0], dy = Mc.y[s] - P[1], dz = Mc.z[s] - P[2];
-      if (dx * dx + dy * dy + dz * dz > zas * zas) { s = -1; zmienCel(S, i, -1, Mc); S.t[i] = 0; }
-    }
-    // wybór (z celem — co odswiezS, bez celu — co odswiezS / 3: wybór kosztuje linię ognia na kandydata)
-    if (S.t[i] <= 0) { s = wybierzCelPd(walka, ok, W, i, w, B, bi, P, M); S.t[i] = s < 0 ? PD.odswiezS / 3 : PD.odswiezS; }
-  } else if (s >= 0) { zmienCel(S, i, -1, Mc); s = -1; }
+  // (obrona działa i są zagrożenia — inaczej `wiezaPdBezCelu` na początku)
+  if (s >= 0) {
+    const zas = walka.lot(B).zasieg, dx = Mc.x[s] - P[0], dy = Mc.y[s] - P[1], dz = Mc.z[s] - P[2];
+    if (dx * dx + dy * dy + dz * dz > zas * zas) { s = -1; zmienCel(S, i, -1, Mc); S.t[i] = 0; }
+  }
+  // wybór (z celem — co odswiezS, bez celu — co odswiezS / 3: wybór kosztuje linię ognia na kandydata)
+  if (S.t[i] <= 0) { s = wybierzCelPd(walka, ok, W, i, w, B, bi, P, M); S.t[i] = s < 0 ? PD.odswiezS / 3 : PD.odswiezS; }
   if (s < 0) { W.blad[i] = 9; W.celA[i] = -1; return; }
   W.celA[i] = -1;
   // punkt z wyprzedzeniem (prędkość względna — pocisk dziedziczy prędkość okrętu); wiązka — bez wyprzedzenia
@@ -313,22 +314,33 @@ export function wiezaPd(walka, ok, W, i, w, B, vb, wb, aktywna) {
     const hz = Math.max(1, Math.sqrt(lx * lx + ly * ly) - R.t[0] * w.skala);
     const pitchD = Math.atan2(lz - R.t[1] * w.skala, hz);
     const pc = Math.min(B.katMax, Math.max(B.katMin, pitchD));
-    const dy = zawin(yawD - W.yaw[i]), my = B.obrot * DT;
-    W.yaw[i] = zawin(W.yaw[i] + (dy > my ? my : dy < -my ? -my : dy));
+    // kąty zawinięte w [−π, π] w miejscu (funkcja `zawin` nie wkleja się w tej dużej funkcji — liczby szły w pudełka)
+    let dy = (yawD - W.yaw[i]) % TWO_PI; if (dy > Math.PI) dy -= TWO_PI; else if (dy < -Math.PI) dy += TWO_PI;
+    const my = B.obrot * DT;
+    let ny = (W.yaw[i] + (dy > my ? my : dy < -my ? -my : dy)) % TWO_PI; if (ny > Math.PI) ny -= TWO_PI; else if (ny < -Math.PI) ny += TWO_PI;
+    W.yaw[i] = ny;
     const dp = pc - W.pitch[i], mp = B.obrotPion * DT;
     W.pitch[i] += dp > mp ? mp : dp < -mp ? -mp : dp;
-    bl = Math.abs(zawin(yawD - W.yaw[i])) + Math.abs(pitchD - W.pitch[i]);
+    let ry = (yawD - W.yaw[i]) % TWO_PI; if (ry > Math.PI) ry -= TWO_PI; else if (ry < -Math.PI) ry += TWO_PI;
+    bl = (ry < 0 ? -ry : ry) + Math.abs(pitchD - W.pitch[i]);
   }
   W.blad[i] = bl;
-  if (!aktywna || W.przel[i] > 0 || bl > PD.progCelowania) return;
+  if (W.przel[i] > 0 || bl > PD.progCelowania) return;
   if (walka.nPd >= PD.maksPociskow) { walka.licz.pdLimit++; return; }
-  // wylot lufy (obrót lufy po tym kroku), linia ognia z wylotu w punkt wyprzedzenia
-  _yp[0] = W.yaw[i]; _yp[1] = W.pitch[i];
-  wylotLufyT(w, _yp, 0, P, M, _wy, _kd);
+  // wylot lufy 0 (obrót lufy po tym kroku) — `wylotLufyT` w miejscu: wołana z PD ~raz na krok nie wchodziła w kod
+  // optymalizowany i pakowała liczby (~2 KB na wywołanie); linia ognia z wylotu w punkt wyprzedzenia
+  if (R) {
+    const yw = W.yaw[i], pt = W.pitch[i], cy = Math.cos(yw), sy = Math.sin(yw), cp = Math.cos(pt), sp = Math.sin(pt), s = w.skala;
+    const fx = cp * cy, fy = cp * sy, fz = sp, ux = -sp * cy, uy = -sp * sy, uz = cp;
+    const L0 = R.lufy[0], dl = R.wylot + (R.przes ? R.przes[0] : 0);
+    const lx = (R.t[0] * cy + fx * dl - sy * L0[0] + ux * L0[1]) * s, ly = (R.t[0] * sy + fy * dl + cy * L0[0] + uy * L0[1]) * s, lz = (R.t[1] + fz * dl + uz * L0[1]) * s;
+    _wy[0] = P[0] + M[0] * lx + M[1] * ly + M[2] * lz; _wy[1] = P[1] + M[3] * lx + M[4] * ly + M[5] * lz; _wy[2] = P[2] + M[6] * lx + M[7] * ly + M[8] * lz;
+  } else { _yp[0] = W.yaw[i]; _yp[1] = W.pitch[i]; wylotLufyT(w, _yp, 0, P, M, _wy, _kd); }
   _t[0] = tx; _t[1] = ty; _t[2] = tz;
   if (ok.d.mapa) {
     ok.model.doRamyT(_wy, 0, _q0); ok.model.doRamyT(_t, 0, _q1);
-    if (liniaOgniaZajeta(ok.d.mapa, _q0, _q1, LINIA_OGNIA.krok, LINIA_OGNIA.zapas, LINIA_OGNIA.odLufy)) { W.blad[i] = Math.max(bl, PD.progCelowania * 1.01); if (S.t[i] > PD.odswiezS / 3) S.t[i] = PD.odswiezS / 3; return; }
+    // linia zajęta: bez strzału, ale z przeładowaniem — bez wylotu lufy i testu linii w każdym kroku; rychły wybór celu
+    if (liniaOgniaZajeta(ok.d.mapa, _q0, _q1, LINIA_OGNIA.krok, LINIA_OGNIA.zapas, LINIA_OGNIA.odLufy)) { W.blad[i] = Math.max(bl, PD.progCelowania * 1.01); W.przel[i] = B.przeladowanie; if (S.t[i] > PD.odswiezS / 3) S.t[i] = PD.odswiezS / 3; return; }
   }
   // kierunek: wylot → punkt wyprzedzenia (komputer ognia), rozrzut — snop
   let dx = tx - _wy[0], dy = ty - _wy[1], dz = tz - _wy[2];

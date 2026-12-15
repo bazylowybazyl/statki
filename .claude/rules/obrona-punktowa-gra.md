@@ -31,6 +31,15 @@ paths:
   obrazenia, sprawca, M) (myśliwiec z własnymi punktami życia odejmuje je u siebie), punkty życia w slocie — `M.ustawHp(slot,
   gen, hp, hpMax?)`. ZAPALNIK CIWS: `zapas = zapalnikDla(rodzaj, kategoria)` — pocisk kategorii `ciws` mija MYŚLIWCA bliżej niż
   promień + `ZAPALNIK_CIWS` 20 j. → rani (decyzja użytkownika 2026-12-03); rakiety i bomby — sama kula.
+- STYKI DLA SESJI MYŚLIWCÓW (kontrakt — lista z przeglądu 2026-12-15): obsługi `M.obsluga(MYSLIWIEC, fn)` /
+  `M.obslugaTrafienia(MYSLIWIEC, fn)` rejestruje się po KAŻDYM resecie sceny (`sc.reset` tworzy nową `Walka` i nowy rejestr);
+  `dodaj(MYSLIWIEC, indeks, strona, promień, hp, x, y, z, vx, vy, vz, okret, cel)` — `okret` = okręt-matka, `cel` = id
+  atakowanego okrętu (PD celu bierze go pierwszy), strona zapisuje się raz (indeks `indeksStrony`); zaraz potem `gen`;
+  `przesun(slot, gen, …)` co krok po ruchu; po obsłudze śmierci slot się zapomina (spóźnione wywołania ze starym `gen` nic nie
+  robią); `zadaj` odejmuje `hp` PRZED obsługą trafienia (obsługa widzi `hp` po trafieniu i może je ustawić / usunąć cel); z
+  puli pocisków `Walka` w małe cele trafiają tylko pociski i wiązki PD (`PD_BRONI`); działka myśliwców bijące rakiety —
+  `trafienieMalych(M, stronaI, bi, SEG, wynik, strzelec)` (SEG — Float64Array(6) odcinka kroku, `strzelec` — id albo −1);
+  `iff` myśliwców — `indeksStrony`, to samo kodowanie co `Walka.stronaP` (jedno pole strony pocisku).
 - RAKIETY (wpięte, `walka.js`): każda wystrzelona dostaje slot (punkty życia PD `hpRakiety` — manewrująca 60, szybka 40,
   Supernowa 80, Hydra 60, pole karty `pdHp`, inne 20; kula `promienRakiety` — 6 / 5 / 10 / 3,5 j.; strona strzelca, cel —
   okręt salwy); zestrzelona (`rakietaZestrzelona`) gaśnie w locie bez obrażeń dla celu: zdarzenie `ZD_TRAF` z polem
@@ -84,16 +93,25 @@ paths:
   trafiają tylko rakietę lecącą w strzelca (`strzelec` w `trafienieMalych` / `promienWMale`); laser PD bije rakiety × 0,5 —
   frachtowiec strzela do rakiet w siebie, ale Cruise (60 punktów życia, 8 na trafienie) zwykle przechodzi (balans).
 - BLOKADY: gracz w skoku / ładowaniu skoku / hipercruise'ie albo zniszczony, NPC, który nie działa — PD celuje, nie strzela;
-  wieża PD urwana (stanowisko — wnętrzności) wypada z obrony (cel zwolniony). PRZEŁĄCZNIK `Walka.pdTryb` (`TRYB_PD`: wszyscy /
-  gracz / wrogowie / wył.; rozkaz `obronaPunktowa`, przeżywa reset sceny). Rdzeń domyślnie: wszyscy.
+  wieża PD urwana (stanowisko — wnętrzności) wypada z obrony (cel zwolniony). ŚWIADOMA ZMIANA ROZGRYWKI: Atlas ma 19 nowych
+  stanowisk do urwania — wnętrzności odpalają impuls „urwanego stanowiska” także dla każdej wieży CIWS (z limitem
+  częstotliwości impulsów). PRZEŁĄCZNIK `Walka.pdTryb` (`TRYB_PD`: wszyscy / gracz / `wrogowie` — w praktyce „bez Atlasa”,
+  także neutralni; etykieta w panelu „bez Atlasa” / wył.; rozkaz `obronaPunktowa`, przeżywa reset sceny). Rdzeń domyślnie:
+  wszyscy.
 - BOMBY (5 / 6) — PD ich NIE zestrzeliwuje (rozstrzygnięcie sesji prowadzącej 2026-12-15); kontrakt ma rodzaj BOMBA — wpięcie
   = `M.dodaj` w `bomby.js`. KOLEJNOŚĆ W KROKU: rakieta i pocisk PD tuż przy okręcie w tym samym kroku — wynik zależy od kolejności
   w puli (rakieta pierwsza — trafia; pocisk pierwszy — zestrzelona), różnica jednego kroku, zostaje. Rakieta zestrzelona laserem
   PD (krok wież) znika z puli od razu (`_wLocie`), zestrzelona pociskiem w pętli pocisków — na jej końcu (`_zestrzWLocie`):
   migawka kroku zestrzelenia jej nie niesie, więc smuga `ObrazRakiet` kończy się w miejscu zestrzelenia (test).
+- PAMIĘĆ (Node, stan ustalony JIT, trzy Bellatory, 36 rakiet — `tests/obronaPunktowaKrokAlokacje.test.mjs`): krok walki bez
+  PD ~4,7 KB (lot rakiet), z PD ~8,6 KB. DŁUG: zapytanie toru przez własny okręt (`_torWlasny` → `promienOdcinka` →
+  `promienWObiekty` / `promienWBelki`, kod promienia sesji broni: liczby argumentami, obiekty wyników) kosztuje ~4–5 KB, przy
+  salwie ~0,45 zapytania na krok (pamięć toru na wieżę: nowy promień po zmianie kierunku > `torKat` albo co `torS`) → ~2 KB
+  na krok; do zdjęcia przy przeróbce promienia na tablice. `licz.pdStrzaly` liczy strzały, które wyszły (pula pełna — nie).
+  Obraz: zdarzenia strzału bez alokacji (mapa id → okręt `ObrazWalki.okretPoId`, stałe obiekty dla `WeaponFx._onShot`).
 - MIGAWKA: wieże okrętu niosą `pd` (slot celu na wieżę) i `pdAkt`; pakiet — `pdTryb`, `nPd`, `male` (małe cele w rejestrze,
   lustro `walka.maleIle`), liczniki `licz.zestrzelone`, `pdStrzaly`, `pdTrafienia`, `pdLimit`.
-- STRONA: przełączniki F2 „Obrona punktowa” (wszyscy / tylko Atlas / tylko wrogowie / wyłączona, `naZywo`, po resecie
+- STRONA: przełączniki F2 „Obrona punktowa” (wszyscy / tylko Atlas / bez Atlasa / wyłączona, `naZywo`, po resecie
   wysyłany od nowa) i „Wygląd CIWS” (`naZywo`, niżej); kokpit — „PD 19/19” w linii nad kopułą (żywe / wszystkie lufy;
   wyłączona albo w skoku — „PD … WYŁ.” na czerwono), linia HUD modułu tak samo. Hak `__gra.walka`: `obrona()` (obiekt trwały:
   wieże, żywe, celujące, aktywna, zestrzelone, pociski PD, małe cele, tryb, wygląd), `ustawObrone(tryb)`, `wygladCiws(v)`,

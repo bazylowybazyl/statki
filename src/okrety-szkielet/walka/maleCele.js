@@ -27,12 +27,14 @@
 //      M) przy KAŻDYM trafieniu (także śmiertelnym — przed obsługą śmierci); właściciel z własnymi punktami życia (myśliwiec
 //      trafiany też innymi broniami) odejmuje je u siebie. Punkty życia w slocie ustawia `M.ustawHp(slot, hp, hpMax?)` (np. po
 //      trafieniu inną bronią; `M.ustawHp(slot, gen, hp, hpMax?)`) — rejestr zabija cel, gdy jego `hp` spadnie do zera w `zadaj`.
+//   6. Obsługi (`obsluga`, `obslugaTrafienia`) rejestruje się po KAŻDYM resecie sceny — `sc.reset` tworzy nową `Walka`
+//      i nowy rejestr (`sc.walka.male`). `zadaj` odejmuje `hp` PRZED obsługą trafienia.
 //   Licznik kroków: `M.nowyKrok()` woła scena na początku KAŻDEGO kroku (`ScenaSzkieletu.krok`) — przed ruchem wszystkich
 //   bytów, więc kolejność modułów w kroku nie zmienia prawa trafienia.
 // KONTRAKT DLA STRZELAJĄCEGO (obrona punktowa, przyszłe działka myśliwców):
 //   - przegląd: pętla `for (let s = 0; s < M.hi; s++) if (M.zyje[s]) …` (pola: `x y z`, `vx vy vz`, `promien`, `strona`
 //     — indeks `indeksStrony`, `hp`, `hpMax`, `rodzaj`, `okret`, `cel`, `gen` — numer wcielenia slotu);
-//   - wroga strona: `M.wrogi(slot, stronaIndeks)`; cel dalej ten sam: `M.zyje[s] && M.gen[s] === genZapamietany`;
+//   - wroga strona: `M.wrogi(slot, stronaIndeks)` (indeks `indeksStrony` — to samo kodowanie co `Walka.stronaP` pocisku); cel dalej ten sam: `M.zyje[s] && M.gen[s] === genZapamietany`;
 //   - trafienie pociskiem: `u = M.trafienieOdcinka(s, ax, ay, az, bx, by, bz, zapas)` (odcinek pocisku w kroku; u ∈ [0, 1]
 //     albo −1; w gorącej pętli `trafienieOdcinkaT(s, SEG, zapas)` z odcinkiem w Float64Array(6)), obrażenia: `M.zadaj(s, obrazenia, sprawca)` (true — cel zginął w tym trafieniu).
 // ZAPALNIK ZBLIŻENIOWY CIWS (decyzja użytkownika 2026-12-03, gra 2D): pocisk CIWS mijający MYŚLIWCA bliżej niż `promien` +
