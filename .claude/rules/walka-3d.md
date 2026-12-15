@@ -254,7 +254,7 @@ paths:
   rodzaj, id, t, T), wybuchy kroku (`ZD_BOMBA`: rodzaj, punkt, id, strzelec, cel, czas sceny), przeładowanie gracza, wynik
   ostatniego zrzutu (`WYNIK_BOMBY`); lustro: `sc.bomby.lustro`.
 - OBRAZ (`src/gra/bomby/obraz.js` + `src/3d/bomby/`: kopie świadome prymitywów i materiałów dema — kłęby, smugi, poświaty,
-  kadłubki, kula ognia, kula plazmy): przebieg wybuchów jak w demie, przełożony na próżnię — atom: błysk, kula ognia rośnie,
+  kadłubki, kula ognia, kula plazmy). W próżni przy wybuchu atomowym po błysku kula ognia rośnie,
   wrze i stygnie w dym BEZ wznoszenia, „czapa” to kłęby z żarem odlatujące promieniście (obłok dookoła punktu), bez trzonu
   pyłu, pyłu fali i pogorzeliska; plazma: implozja (rosnący punkt), błękitny błysk, kula z łukami wyładowań w przestrzeń,
   zapadnięcie z drugim błyskiem, para i żar wyciętego metalu. Wariant klasyczny = podbicie bloomu
@@ -263,6 +263,11 @@ paths:
   DUŻE LICZBY: grupa bomb w grupie okrętów, `position` = cel kamery (fizyka), bufory względem niego (`poczatekKlatki`),
   w grafie `modelViewMatrix`. Czas obrazu = czas fizyki lustra (pauza stoi), bomby w locie interpolowane między krokami.
   Rozgrzewka: wpis „bomby (…)” (`WARIANT_INSTANCJI`, kamera perspektywy). Reset (F9) czyści obraz.
+- `koronaDetonacji.js` korzysta ze wspólnej partii poświat. W nowym wariancie 5 ma stygnącą skorupę
+  i nierówne wyrzuty rozpalonego gazu. Pod 6 włókna zbiegają się podczas implozji i zapadania,
+  a pasma wyładowań wirują wokół kuli. Położenie pasm wynika z wieku i ziarna zdarzenia.
+  Wariant wybiera „Efekty rakiet i bomb” (niżej). Osobne ustawienia błysku kamery, fali i powrotu
+  nadal obowiązują, wybuch reaktora ma własny profil.
 - FALA UDERZENIOWA — KULISTA (prośba użytkownika 2026-12-15: „w grze była fajna refrakcja / fala uderzeniowa — potrzebuję
   też taką fajną falę uderzeniową, tylko kulistą, w grze”): SAMA REFRAKCJA, bez świecącego obrysu (`src/3d/bomby/
   falaKulista3D.js`). Kula w świecie, nie pierścień w ekranie jak w demie: siatka kuli (strona tylna) na warstwie DIST
@@ -333,17 +338,23 @@ paths:
   `uklad.js`.
 - OBRAZ RAKIET (`src/gra/walka/smugiRakiet.js`, prośba użytkownika 2026-12-15: „Rakietom (klawisz 3) brakuje smug — w demie
   latanie nad miastem smugi są, można je wziąć do gry.”): kadłubek, płomień dyszy (narasta 0,08 s, migocze), łuna dyszy
-  i smuga dymu od zapłonu — przebieg 1:1 z `dema/miasto-lot/rakiety.js` (`klatka`), parametry z `parametryRakiety` (tabela
+  i smuga dymu od zapłonu. Parametry z `parametryRakiety` (tabela
   `RAKIETY` + zapłon z karty; SAMA TABELA NIE MA `zaplon` — narastanie płomienia wychodziło NaN, a NaN w buforze połówkowym
   rysuje czarne kwady). Prymitywy: kopia obrazu dema pod kosmos zrobiona przez sesję bomb (`src/3d/bomby/efektyBomb3D.js`),
-  WŁASNA instancja z pulami pod salwy kilku okrętów (512 smug, 512 kadłubków, 1280 poświat; salwa Atlasa = 57 rakiet),
+  WŁASNA instancja z pulami pod salwy kilku okrętów (512 smug, 512 kadłubków, 3072 poświaty, 768 kłębów, salwa Atlasa = 57 rakiet),
   0 zasobów per rakieta, rozgrzewka „rakiety: smugi, płomienie, kadłubki”. Rakiety z lustra walki (rodzaj RAKIETA) na
   chwilę obrazu; rakieta, której nie ma w lustrze (trafiła, zgasła, zestrzelona), kończy smugę w ostatnim miejscu — smuga
-  zostaje w świecie i gaśnie po `dym.zycie`. Czas efektów = czas obrazu (pauza stoi), początek klatki przy celu kamery.
+  zostaje w świecie. Punkty żyją przez `dym.zycie` na potrzeby F2. W nowym obrazie krycie cienkich włókien
+  spada kwadratowo do zera przez 1,65 s. Czas efektów = czas obrazu (pauza stoi), początek klatki przy celu kamery.
   PRZEŁĄCZNIK W GRZE (F2) „Smugi rakiet” (`smugiRakiet`, na żywo): grubość smug, płomieni i kadłubków ×1 (jak w demie — demo
-  patrzy z ~0,35 px/j., kadr gry z 0,08–0,2 px/j., więc ×1 daje 1–2 px) / ×2 (domyślnie) / ×3. Kadłubek z emisją 0,3
-  (w próżni strona bez Słońca byłaby czarna). Koszt GPU salwy bez różnicy wobec dawnej smugi pocisku (scena `rakiety`:
-  ~0,47 ms obie). Hak: `rakietySiatki(maska)`, `rakietyDiag()`, `stats().rakiety`.
+  patrzy z ~0,35 px/j., kadr gry z 0,08–0,2 px/j., więc ×1 daje 1–2 px) / ×2 (domyślnie) / ×3.
+  Hak: `rakietySiatki(maska)` (bit 3 dla obu wersji kadłubka), `rakietyDiag()`, `stats().rakiety`.
+- Tymczasowe F2 „Efekty rakiet i bomb” (`efektyRakiet`, na żywo, domyślnie nowe) czeka na ocenę czytelności
+  dymu i detonacji pod 3, 5 i 6. Warianty dzielą punkty smug i bufor instancji kadłubków (`kadlubki3D.js`).
+  Nowe trafienia salwy i zestrzelenia w locie trafiają z `ZD_TRAF` do puli `trafieniaRakiet.js`
+  (128 zdarzeń, rozrzut i dryf w 3D). Do porównania samych trafień potrzebna jest kolejna salwa.
+  Pociski maszyn pozostają na ścieżce myśliwców. Testy `tests/efektyRakiet.test.mjs`, `tests/bombyObraz.test.mjs`,
+  sceny WebGPU `rakiety,bomby`.
 - Hak `przedRenderem` (`moduly.js`): po świecie klatki, przed `Core3D.render()` — wieże, rakiety i `WeaponFx.sync`.
 - `src/gra/walka/stanWalki.js` (czysty, test `walkaStrona`): cel do rdzenia tylko po zmianie (≥ 2 j., okręt, rodzaj —
   porównanie liczb, stałe obiekty celu), spust grupy, RESET świata (`poResecie`: spust i cel od nowa, lista okrętów F6

@@ -16,7 +16,7 @@
 //  - SMUGI DYMU: ślad bomby = lista punktów (pozycja, chwila); wstęga między punktami zwrócona do kamery, szerokość
 //    rośnie z wiekiem punktu; gorący początek przy dyszy.
 //  - POŚWIATY (addytywne, HDR): odcinek z zaokrąglonymi końcami — płomień dyszy, łuk wyładowania, kula (łuna, błysk).
-//  - KADŁUBKI: bomby — walec z nosem, oświetlony (MeshStandardNodeMaterial), oś z kierunku lotu.
+//  - KADŁUBKI: 3 profile z kierunkiem lotu lub walec z nosem dla porównania.
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, positionGeometry, normalGeometry, normalLocal, uniform, float, vec2, vec3, vec4, max, mix, smoothstep,
@@ -25,6 +25,7 @@ import {
 } from 'three/tsl';
 import { zbierzZakres } from '../zakresyWysylki.js';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
+import { utworzKadlubki3D } from './kadlubki3D.js';
 
 /** Generator z ziarnem (mulberry32). */
 export function los(z) {
@@ -145,6 +146,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
   const losuj = los(ziarno);
   const szum = teksturaSzumu();
   const uKierKam = uniform(new THREE.Vector3(0, 0, -1)).setName('uBmKierKam');
+  const uOko = uniform(new THREE.Vector3()).setName('uBmOko');
   const uSlonceW = uniform(new THREE.Vector3(0, 0, 1)).setName('uBmSlonceW');       // ku słońcu, w widoku
   const uSlonceS = uniform(new THREE.Vector3(0, 0, 1)).setName('uBmSlonceS');       // ku słońcu, w świecie
   // ŚWIATŁO KULI OGNIA: pozycja względem początku klatki, barwa × moc, zasięg [j.] (bez wybuchu — barwa 0)
@@ -218,7 +220,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     p: new Float64Array(3 * kulMax), v: new Float32Array(3 * kulMax), wiek: new Float32Array(kulMax), zycie: new Float32Array(kulMax).fill(-1),
     r0: new Float32Array(kulMax), r1: new Float32Array(kulMax), ziarno: new Float32Array(kulMax), gest: new Float32Array(kulMax),
     zar: new Float32Array(kulMax), alb: new Float32Array(3 * kulMax), zk: new Float32Array(3 * kulMax), opor: new Float32Array(kulMax),
-    rosnie: new Uint8Array(kulMax),
+    rosnie: new Uint8Array(kulMax), czapa: new Uint8Array(kulMax),
   };
   const glebK = new Float64Array(kulMax), kolejK = new Uint16Array(kulMax);
 
@@ -226,7 +228,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
    * Kłąb: pozycja, prędkość, promień od r0 do r1 (`rosnie` 1 — szybko i potem wolno, 0 — jak √t), życie [s], gęstość
    * (krycie), albedo (r, g, b), żar (moc HDR) i jego barwa, opór [1/s], opóźnienie [s].
    */
-  function kleb(x, y, z, vx, vy, vz, r0, r1, zycie, gest, ar, ag, ab, zar = 0, zr = 1, zg = 0.45, zb = 0.12, opor = 0.6, opoznienie = 0, rosnie = 0) {
+  function kleb(x, y, z, vx, vy, vz, r0, r1, zycie, gest, ar, ag, ab, zar = 0, zr = 1, zg = 0.45, zb = 0.12, opor = 0.6, opoznienie = 0, rosnie = 0, czapa = false) {
     const k = KP.nast;
     KP.nast = (k + 1) % KP.n;
     KP.p[3 * k] = x; KP.p[3 * k + 1] = y; KP.p[3 * k + 2] = z;
@@ -234,7 +236,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     KP.wiek[k] = -opoznienie; KP.zycie[k] = zycie; KP.r0[k] = r0; KP.r1[k] = r1; KP.ziarno[k] = losuj(); KP.gest[k] = gest;
     KP.alb[3 * k] = ar; KP.alb[3 * k + 1] = ag; KP.alb[3 * k + 2] = ab;
     KP.zar[k] = zar; KP.zk[3 * k] = zr; KP.zk[3 * k + 1] = zg; KP.zk[3 * k + 2] = zb;
-    KP.opor[k] = opor; KP.rosnie[k] = rosnie;
+    KP.opor[k] = opor; KP.rosnie[k] = rosnie; KP.czapa[k] = czapa;
     return k;
   }
 
@@ -260,8 +262,9 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     const y = float(positionGeometry.y).toVar('sdY');
     const tA = vec3(normalize(Ct.xyz.add(vec3(1e-6, 0, 0)))).toVar('sdTa');
     const tB = vec3(normalize(Dt.xyz.add(vec3(1e-6, 0, 0)))).toVar('sdTb');
-    const bokA = vec3(normalize(cross(tA, uKierKam).add(vec3(0, 0, 1e-6)))).toVar('sdBa');
-    const bokB = vec3(normalize(cross(tB, uKierKam).add(vec3(0, 0, 1e-6)))).toVar('sdBb');
+    // W perspektywie każdy węzeł ma inny promień do oka. Sąsiednie odcinki współdzielą bok.
+    const bokA = vec3(normalize(cross(tA, A.xyz.sub(uOko)).add(vec3(0, 0, 1e-6)))).toVar('sdBa');
+    const bokB = vec3(normalize(cross(tB, B.xyz.sub(uOko)).add(vec3(0, 0, 1e-6)))).toVar('sdBb');
     const P = vec3(mix(A.xyz.add(bokA.mul(y.mul(A.w))), B.xyz.add(bokB.mul(y.mul(B.w))), x)).toVar('sdP');
     vSUv.assign(vec2(x, y));
     vSE.assign(E);
@@ -284,9 +287,30 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     const strona = float(dot(vSBok, uSlonceS)).toVar('sdStr');
     const sw = float(clamp(strona.mul(y).mul(0.35).add(0.75).add(n2.g.sub(0.5).mul(0.3)), 0.25, 1.2)).toVar('sdSw');
     const swiatlo = float(sw.add(uOtoczenie.mul(0.6))).toVar('sdSwi');
-    const gor = float(vSE.w.mul(smoothstep(1.0, 0.0, abs(y)))).toVar('sdGor');
-    const e = vec3(vec3(1.0, 0.42, 0.1).mul(gor).mul(3.0)).toVar('sdE');
-    return vec4(vSF.xyz.mul(swiatlo).add(e).mul(a), a);
+    // Dla klasycznego śladu E.w to żar. Warianty 3D mają tu numer stylu,
+    // a zamiast albedo w F.xyz przekazują temperaturę obu końców i wiek.
+    const kolor = vec3(0).toVar(), krycie = float(a).toVar();
+    If(vSE.w.lessThan(1.5), () => {
+      const gor = vSE.w.mul(float(1).sub(smoothstep(0, 1, abs(y))));
+      kolor.assign(vSF.xyz.mul(swiatlo).add(vec3(3, 1.26, 0.3).mul(gor)));
+    }).Else(() => {
+      const salwa = vSE.w.lessThan(4), jon = vSE.w.greaterThan(5.5);
+      const zar = mix(vSF.x, vSF.y, clamp(vSUv.x, 0, 1)).toVar();
+      // Rozciągnięte włókna ze zmiennym prześwitem. Krawędź jest zawsze przezroczysta,
+      // a podmuch przesuwa środek coraz mocniej w miarę stygnięcia.
+      const os = y.add(n1.r.sub(0.5).mul(vSF.z)).add(n2.g.sub(0.5).mul(0.14)).toVar();
+      const r2 = os.mul(os).toVar();
+      const pasmo = exp(r2.mul(-5)).mul(0.44).add(exp(r2.mul(-24)).mul(0.56));
+      const przejscie = smoothstep(0.03, 0.92, grudy.mul(0.64).add(n1.g.mul(0.36)));
+      const nitki = pasmo.mul(przejscie.mul(1.35).add(0.08)).mul(n2.r.mul(0.65).add(0.68));
+      krycie.assign(clamp(nitki.mul(float(1).sub(smoothstep(0.68, 1, abs(y)))).mul(vSAl).mul(vSF.w), 0, 0.6));
+      const pyl = salwa.select(vec3(0.28, 0.33, 0.4), vec3(0.43, 0.32, 0.27));
+      const popiol = jon.select(vec3(0.18, 0.21, 0.68), pyl).mul(swiatlo);
+      const cieplo = salwa.select(vec3(0.8, 0.26, 0.05), vec3(2.6, 0.49, 0.035));
+      const jonizacja = mix(vec3(0.4, 0.1, 2.4), vec3(0.02, 2.9, 5), zar);
+      kolor.assign(popiol.add(jon.select(jonizacja, cieplo).mul(zar).mul(exp(r2.mul(-9)))));
+    });
+    return vec4(kolor.mul(krycie), krycie);
   })();
   const siatkaS = new THREE.Mesh(S.geo, matS);
   siatkaS.name = 'Bomby — smugi dymu';
@@ -295,6 +319,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
 
   const KS = punktowSladu;
   const SL = {
+    styl: new Uint8Array(sladowMax),
     zyje: new Uint8Array(sladowMax), aktywny: new Uint8Array(sladowMax), n: new Uint16Array(sladowMax), p0: new Uint16Array(sladowMax),
     pt: new Float64Array(sladowMax * KS * 3), tUr: new Float32Array(sladowMax * KS), sDl: new Float32Array(sladowMax * KS),
     w0: new Float32Array(sladowMax), w1: new Float32Array(sladowMax), zycie: new Float32Array(sladowMax), gest: new Float32Array(sladowMax),
@@ -305,7 +330,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
   let czas = 0;
   let nastSlad = 0;
   /** Nowy ślad: pół szerokości w0 → w1 [j.], życie punktu [s], gęstość, albedo, gorący początek (0…1), odstęp punktów [j.]. */
-  function slad(w0, w1, zycie, gest, ar, ag, ab, gorace = 0.6, odstep = 12) {
+  function slad(w0, w1, zycie, gest, ar, ag, ab, gorace = 0.6, odstep = 12, styl = 0) {
     let k = -1;
     for (let q = 0; q < sladowMax; q++) { const c = (nastSlad + q) % sladowMax; if (!SL.zyje[c]) { k = c; break; } }
     if (k < 0) k = nastSlad;
@@ -313,7 +338,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     SL.zyje[k] = 1; SL.aktywny[k] = 1; SL.n[k] = 0; SL.p0[k] = 0;
     SL.w0[k] = w0; SL.w1[k] = w1; SL.zycie[k] = zycie; SL.gest[k] = gest;
     SL.alb[3 * k] = ar; SL.alb[3 * k + 1] = ag; SL.alb[3 * k + 2] = ab; SL.ziarno[k] = losuj(); SL.gorace[k] = gorace; SL.odstep[k] = odstep;
-    SL.ostT[k] = -1e9; SL.maGlowe[k] = 0;
+    SL.ostT[k] = -1e9; SL.maGlowe[k] = 0; SL.styl[k] = styl;
     return k;
   }
   function glowaSladu(k, x, y, z) {
@@ -329,7 +354,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
       const dx = x - SL.pt[3 * ip], dy = y - SL.pt[3 * ip + 1], dz = z - SL.pt[3 * ip + 2];
       const d2 = dx * dx + dy * dy + dz * dz;
       const od = odstep > 0 ? odstep : SL.odstep[k];
-      if (!wymus && d2 < od * od && czas - SL.ostT[k] < 0.05) return;
+      if (d2 < 1e-8 || (!wymus && d2 < od * od && czas - SL.ostT[k] < 0.05)) return;
       dl = SL.sDl[ip] + Math.sqrt(d2);
     }
     let q;
@@ -359,7 +384,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     const dl = float(length(os)).toVar('pwDl');
     const zero = float(smoothstep(1e-3, 2e-3, dl)).toVar('pwZero');
     const kier = vec3(normalize(mix(normalize(cross(uKierKam, vec3(0.31, 0.7, 0.2))), os.div(max(dl, 1e-3)), zero))).toVar('pwKier');
-    const bok = vec3(normalize(cross(kier, uKierKam).add(vec3(0, 0, 1e-6)))).toVar('pwBok');
+    const bok = vec3(normalize(cross(kier, A.xyz.sub(uOko)).add(vec3(0, 0, 1e-6)))).toVar('pwBok');
     const xc = float(clamp(x, 0, 1)).toVar('pwXc');
     const wzdl = float(xc.mul(dl).add(x.sub(xc).mul(A.w).mul(1.7))).toVar('pwWzdl');
     const P = vec3(A.xyz.add(kier.mul(wzdl)).add(bok.mul(y.mul(A.w)))).toVar('pwP');
@@ -372,7 +397,8 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     // sam ruch w Z w perspektywie odsuwałby łunę od detonacji na brzegu kadru, a z bliska wchodził za oko.
     const k = float(clamp(A.w.div(max(pv.z.negate(), 1)), 0, 0.27)).toVar('pwDoOka');
     const wysuniete = vec3(pv.xy, pv.z.add(A.w));
-    return cameraProjectionMatrix.mul(vec4(C.w.greaterThan(2.5).select(pv.xyz.mul(float(1).sub(k)), wysuniete), 1));
+    const poz = C.w.greaterThan(2.5).select(pv.xyz.mul(float(1).sub(k)), wysuniete);
+    return cameraProjectionMatrix.mul(vec4(C.w.greaterThan(3.5).select(pv.xyz, poz), 1));
   })();
   matP.fragmentNode = Fn(() => {
     const s = float(vPUv.x).toVar('pwS');
@@ -382,7 +408,28 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     const ds = float(max(max(s.negate(), s.sub(dl)), 0).div(w)).toVar('pwDs');
     const rodz = float(vPC.w).toVar('pwRodz');
     const wyj = vec3(0).toVar('pwWyj');
-    If(rodz.lessThan(0.5), () => {
+    If(rodz.greaterThan(4.5), () => {
+      // 5 + ziarno — rozżarzony gaz z kuli ognia. Zmienna gęstość i strzępienie brzegów.
+      const u = clamp(s.div(dl), 0, 1), z = rodz.sub(5);
+      const n = texture(szum, vec2(u.mul(0.38).add(z), y.mul(0.11).sub(uCzas.mul(0.09)))).level(0).toVar();
+      const r = length(vec2(y.mul(u.mul(1.7).add(1)), ds)).add(n.r.sub(0.5).mul(0.49));
+      const ksztalt = float(1).sub(smoothstep(0.04, 0.83, r));
+      const kolor = mix(vPC.xyz, vec3(1, 0.34, 0.028), n.g.mul(ksztalt));
+      wyj.assign(kolor.mul(ksztalt).mul(n.b.mul(0.86).add(0.14)).mul(vPJ.x));
+    }).ElseIf(rodz.greaterThan(3.5), () => {
+      // Struga napędu. Biały rdzeń w kilku przewężeniach, dłuższa barwna otoczka.
+      // Jawny poziom tekstury w gałęzi zależnej od instancji (bez pochodnych w niejednolitym przepływie).
+      const u = clamp(s.div(dl), 0, 1).toVar();
+      const n = texture(szum, vec2(u.mul(0.29).sub(uCzas.mul(0.53)), y.mul(0.09))).level(0).toVar();
+      const fala = cos(u.mul(31).sub(uCzas.mul(4.5)).add(n.r.mul(0.7))).toVar();
+      const zw = float(1).sub(u.mul(0.83)).mul(fala.mul(0.15).add(0.96));
+      const r = y.add(n.g.sub(0.5).mul(0.16).mul(u)).div(zw).toVar();
+      const rr = r.mul(r).add(ds.mul(ds).mul(3)).toVar();
+      const serce = exp(rr.mul(-13)).mul(float(1).sub(smoothstep(0.04, 0.62, u))).mul(fala.mul(0.22).add(0.78));
+      const otoczka = exp(rr.mul(-4.6)).mul(n.b.mul(0.44).add(0.51));
+      const przyDyszy = float(1).sub(smoothstep(0.0, 1.0, u));
+      wyj.assign(vec3(0.94, 0.96, 1).mul(serce).add(vPC.xyz.mul(otoczka)).mul(przyDyszy).mul(vPJ.x));
+    }).ElseIf(rodz.lessThan(0.5), () => {
       const u = float(clamp(s.div(dl), 0, 1)).toVar('pwU');
       const zw = float(mix(float(1), float(0.3), u)).toVar('pwZw');
       const r = float(length(vec2(ds, y.div(zw)))).toVar('pwR');
@@ -404,7 +451,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
       const biel = rodz.greaterThan(2.5).select(float(0), smoothstep(0.7, 1.0, k).mul(0.6));
       wyj.assign(mix(vPC.xyz, vec3(1), biel).mul(k).mul(vPJ.x));
     });
-    return vec4(wyj, 1);
+    return vec4(wyj, clamp(max(wyj.r, max(wyj.g, wyj.b)), 0, 1));
   })();
   const siatkaP = new THREE.Mesh(PW.geo, matP);
   siatkaP.name = 'Bomby — poświaty';
@@ -412,7 +459,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
   siatkaP.renderOrder = 42;
   let nP = 0;
   const pocz = new Float64Array(3);          // początek klatki (układ fizyki) — pozycje poświat i kadłubków względem niego
-  /** Poświata tej klatki: odcinek (a → b, układ fizyki), pół szerokości, barwa, jasność HDR, rodzaj (0 płomień, 1 łuk, 2 kula, 3 błysk). */
+  /** Poświata tej klatki: odcinek (a → b, układ fizyki), pół szerokości, barwa, jasność HDR, rodzaj (0 płomień, 1 łuk, 2 kula, 3 błysk, 4 struga). */
   function swiatlo(ax, ay, az, bx, by, bz, szer, r, g, b, jasn, rodz = 0) {
     if (nP >= poswiatMax) return;
     const o = REK_P * nP++, d = PW.dane;
@@ -475,7 +522,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
   siatkaB.castShadow = false;
   siatkaB.receiveShadow = false;
   let nB = 0;
-  /** Kadłubek tej klatki: środek (układ fizyki), kierunek nosa, długość i promień [j.], barwa, emisja (0…). */
+  /** Kadłubek: środek, kierunek nosa, długość, promień. Ostatnie pola: klasyczny RGB i emisja lub klawisz, ciąg, żar pasów, rezerwa. */
   function kadlubek(x, y, z, dx, dy, dz, dl, promien, r, g, b, em = 0) {
     if (nB >= kadlubkowMax) return;
     const o = REK_B * nB++, d = kad.dane;
@@ -484,7 +531,8 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     d[o + 8] = r; d[o + 9] = g; d[o + 10] = b; d[o + 11] = em;
   }
 
-  grupa.add(siatkaS, siatkaK, siatkaP, siatkaB);
+  const korpusy = utworzKadlubki3D(kad.geo, uSlonceW);
+  grupa.add(siatkaS, siatkaK, siatkaP, siatkaB, korpusy);
 
   const stat = { kleby: 0, segmenty: 0, slady: 0, poswiaty: 0, kadlubki: 0 };
   /** Pół szerokości wstęgi w wieku w [s]: od w0, rozrost do w1 (1 − e^(−w / 0,9)). */
@@ -496,6 +544,28 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     const b = 1 - Math.min(1, Math.max(0, (w - 0.45 * z) / (0.55 * z)));
     return a * b * b;
   };
+  // Typ śladu odpowiada klawiszowi. Punkty zostają w tej samej puli podczas zmiany F2.
+  // W salwie nakłada się nawet 57 smug — krycie pojedynczej nitki szybko opada po zapłonie.
+  const czasZaniku = (styl) => styl === 3 ? 1.65 : styl === 6 ? 1.55 : 2.25;
+  function barwaSladu(k, wA, wB, d, o) {
+    const styl = nowe ? SL.styl[k] : 0;
+    if (!styl) {
+      d[o + 19] = SL.gorace[k] * Math.max(0, 1 - wB / 0.22);
+      d[o + 20] = SL.alb[3 * k]; d[o + 21] = SL.alb[3 * k + 1]; d[o + 22] = SL.alb[3 * k + 2]; d[o + 23] = SL.gest[k];
+      return;
+    }
+    const salwa = styl === 3, jon = styl === 6;
+    const stygnie = salwa ? 0.17 : jon ? 0.95 : 0.46;
+    const zanik = czasZaniku(styl);
+    const a = Math.max(0, 1 - wA / zanik), b = Math.max(0, 1 - wB / zanik);
+    d[o + 11] *= a * a;
+    d[o + 15] *= b * b;
+    d[o + 19] = styl;
+    d[o + 20] = Math.max(0, 1 - wA / stygnie);
+    d[o + 21] = Math.max(0, 1 - wB / stygnie);
+    d[o + 22] = 0.18 + (1 - b) * 0.68;
+    d[o + 23] = SL.gest[k] * (salwa ? 0.38 : jon ? 1.25 : 0.95);
+  }
   /** Punkt śladu i względem początku klatki → d[o..o+2] (w próżni punkt stoi — bez wiatru i unoszenia). */
   const pozycjaPunktu = (i, d, o) => {
     d[o] = SL.pt[3 * i] - pocz[0]; d[o + 1] = SL.pt[3 * i + 1] - pocz[1]; d[o + 2] = SL.pt[3 * i + 2] - pocz[2];
@@ -505,7 +575,8 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
    * Początek następnej klatki (przed wpisaniem poświat i kadłubków): punkt odniesienia buforów (układ fizyki, przy
    * kamerze) — ten sam, który właściciel stawia w `grupa.position`.
    */
-  function poczatekKlatki(x, y, z) { pocz[0] = x; pocz[1] = y; pocz[2] = z; }
+  let nowe = false;
+  function poczatekKlatki(x, y, z, lot3D = false) { pocz[0] = x; pocz[1] = y; pocz[2] = z; nowe = lot3D; }
 
   /**
    * Klatka (po wpisaniu poświat i kadłubków tej klatki): ruch kłębów i śladów, dane instancji, kłęby od tyłu.
@@ -523,6 +594,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
       uSlonceW.value.set(s.x * Rr[0] + s.y * Rr[1] + s.z * Rr[2], s.x * U[0] + s.y * U[1] + s.z * U[2], -(s.x * P[0] + s.y * P[1] + s.z * P[2]));
     }
     const ox = kamera.oko[0], oy = kamera.oko[1], oz = kamera.oko[2];
+    uOko.value.set(ox - pocz[0], oy - pocz[1], oz - pocz[2]);
     let n = 0;
     for (let k = 0; k < KP.n; k++) {
       if (KP.zycie[k] <= 0) continue;
@@ -548,6 +620,12 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
       d[o + 4] = t; d[o + 5] = KP.ziarno[k]; d[o + 6] = KP.gest[k]; d[o + 7] = KP.zar[k];
       d[o + 8] = KP.alb[b]; d[o + 9] = KP.alb[b + 1]; d[o + 10] = KP.alb[b + 2]; d[o + 11] = 0;
       d[o + 12] = KP.zk[b]; d[o + 13] = KP.zk[b + 1]; d[o + 14] = KP.zk[b + 2]; d[o + 15] = 0;
+      // F2 zmienia również kłęby powstałe przed przełączeniem, bez powtórnego losowania.
+      if (nowe && KP.czapa[k]) {
+        d[o + 6] *= 0.66;
+        if (KP.zar[k] > 1) d[o + 7] *= 0.42;
+        d[o + 13] = 0.15; d[o + 14] = 0.016;
+      }
     }
     K.geo.instanceCount = n;
     if (n) zbierzZakres(K.bufor, 0, REK_K * n);
@@ -562,11 +640,12 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
       const najm = nk ? SL.tUr[k * KS + (p0 + nk - 1) % KS] : czas;
       if (!SL.aktywny[k] && czas - najm >= zycie) { SL.zyje[k] = 0; continue; }
       slady++;
+      const start = s, widocznosc = nowe && SL.styl[k] ? czasZaniku(SL.styl[k]) : zycie;
       for (let q = 0; q + 1 < nk; q++) {
         if (s >= segMax) break;
         const i0 = k * KS + (p0 + q) % KS, i1 = k * KS + (p0 + q + 1) % KS;
         const wA = czas - SL.tUr[i0], wB = czas - SL.tUr[i1];
-        if (wA >= zycie && wB >= zycie) continue;
+        if (wB >= widocznosc) continue;
         const iP = q > 0 ? k * KS + (p0 + q - 1) % KS : i0;
         const iN = q + 2 < nk ? k * KS + (p0 + q + 2) % KS : i1;
         const o = REK_S * s++;
@@ -579,12 +658,14 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
         e[o + 12] = SL.pt[3 * iN] - SL.pt[3 * i0]; e[o + 13] = SL.pt[3 * iN + 1] - SL.pt[3 * i0 + 1]; e[o + 14] = SL.pt[3 * iN + 2] - SL.pt[3 * i0 + 2];
         e[o + 15] = alfa(k, wB);
         e[o + 16] = SL.sDl[i0]; e[o + 17] = SL.sDl[i1]; e[o + 18] = SL.ziarno[k];
-        e[o + 19] = SL.gorace[k] * Math.max(0, 1 - wB / 0.22);
-        e[o + 20] = SL.alb[3 * k]; e[o + 21] = SL.alb[3 * k + 1]; e[o + 22] = SL.alb[3 * k + 2]; e[o + 23] = SL.gest[k];
+        barwaSladu(k, wA, wB, e, o);
       }
       if (SL.maGlowe[k] && SL.aktywny[k] && nk > 0 && s < segMax) {
         const iL = k * KS + (p0 + nk - 1) % KS, iP = nk > 1 ? k * KS + (p0 + nk - 2) % KS : iL;
         const gx = SL.glowa[3 * k], gy = SL.glowa[3 * k + 1], gz = SL.glowa[3 * k + 2];
+        const dx = gx - SL.pt[3 * iL], dy = gy - SL.pt[3 * iL + 1], dz = gz - SL.pt[3 * iL + 2];
+        const dl = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (dl < 1e-4) continue;
         const wL = czas - SL.tUr[iL];
         const o = REK_S * s++;
         pozycjaPunktu(iL, e, o);
@@ -592,11 +673,13 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
         e[o + 4] = gx - pocz[0]; e[o + 5] = gy - pocz[1]; e[o + 6] = gz - pocz[2]; e[o + 7] = SL.w0[k];
         e[o + 8] = gx - SL.pt[3 * iP]; e[o + 9] = gy - SL.pt[3 * iP + 1]; e[o + 10] = gz - SL.pt[3 * iP + 2];
         e[o + 11] = alfa(k, wL);
-        e[o + 12] = gx - SL.pt[3 * iL]; e[o + 13] = gy - SL.pt[3 * iL + 1]; e[o + 14] = gz - SL.pt[3 * iL + 2];
+        if (s - 1 > start) {
+          e[o - REK_S + 12] = e[o + 8]; e[o - REK_S + 13] = e[o + 9]; e[o - REK_S + 14] = e[o + 10];
+        }
+        e[o + 12] = dx; e[o + 13] = dy; e[o + 14] = dz;
         e[o + 15] = 0;
-        const dl = Math.sqrt(e[o + 12] * e[o + 12] + e[o + 13] * e[o + 13] + e[o + 14] * e[o + 14]);
-        e[o + 16] = SL.sDl[iL]; e[o + 17] = SL.sDl[iL] + dl; e[o + 18] = SL.ziarno[k]; e[o + 19] = SL.gorace[k];
-        e[o + 20] = SL.alb[3 * k]; e[o + 21] = SL.alb[3 * k + 1]; e[o + 22] = SL.alb[3 * k + 2]; e[o + 23] = SL.gest[k];
+        e[o + 16] = SL.sDl[iL]; e[o + 17] = SL.sDl[iL] + dl; e[o + 18] = SL.ziarno[k];
+        barwaSladu(k, wL, 0, e, o);
       }
     }
     S.geo.instanceCount = s;
@@ -607,7 +690,8 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
     if (nP) zbierzZakres(PW.bufor, 0, REK_P * nP);
     stat.poswiaty = nP;
     nP = 0;
-    kad.geo.instanceCount = nB;
+    kad.geo.instanceCount = nowe ? 0 : nB;
+    korpusy.geometry.instanceCount = nowe ? nB : 0;
     if (nB) zbierzZakres(kad.bufor, 0, REK_B * nB);
     stat.kadlubki = nB;
     nB = 0;
@@ -621,7 +705,7 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
   }
 
   return {
-    siatki: [siatkaS, siatkaK, siatkaP, siatkaB],
+    siatki: [siatkaS, siatkaK, siatkaP, siatkaB, korpusy],
     szum, uniformy: { uZarPoz, uZarKol, uZarR, uKierKam, uSlonceW, uSlonceS, uCzas, uOtoczenie },
     kleb, slad, punktSladu, glowaSladu, koniecSladu, swiatlo, kadlubek, zarKuli, poczatekKlatki, klatka,
     get czas() { return czas; },
@@ -630,7 +714,8 @@ export function utworzEfektyBomb({ grupa, ziarno = 777, kulMax = 4096, sladowMax
       KP.zycie.fill(-1);
       SL.zyje.fill(0); SL.aktywny.fill(0);
       nP = 0; nB = 0;
-      for (const g of [K.geo, S.geo, PW.geo, kad.geo]) g.instanceCount = 0;
+      for (const g of [K.geo, S.geo, PW.geo, kad.geo, korpusy.geometry]) g.instanceCount = 0;
+      stat.kleby = stat.segmenty = stat.slady = stat.kadlubki = stat.poswiaty = 0;
       uZarKol.value.set(0, 0, 0);
     },
     stats: (out = {}) => Object.assign(out, stat),

@@ -403,7 +403,7 @@ export const modulWalki = {
       progWskazania: () => progWskazania(ctx),
       /** Narzędzia (A/B kosztu obrazu rakiet): true — rakiety jak dawniej (smuga pocisku `WeaponFx`), false — smugi z dema. */
       /** Narzędzia: widoczność siatek obrazu rakiet (bit 0 smugi, 1 kłęby, 2 poświaty, 3 kadłubki). */
-      rakietySiatki(maska = 15) { const s = S.obraz?.rakiety.efekty.siatki || []; s.forEach((m, k) => { m.visible = !!((maska >> k) & 1); }); return s.map((m) => m.name); },
+      rakietySiatki(maska = 15) { const s = S.obraz?.rakiety.efekty.siatki || []; s.forEach((m, k) => { m.visible = !!((maska >> Math.min(k, 3)) & 1); }); return s.map((m) => m.name); },
       rakietyDiag() { const e = S.obraz?.rakiety.efekty; if (!e) return null; const m = e.siatki[2].material, g = e.siatki[2].geometry; const a = g.getAttribute('iPwA'), d = a.data.array; return { blending: m.blending, src: m.blendSrc, dst: m.blendDst, transparent: m.transparent, n: g.instanceCount, prob: Array.from(d.slice(0, 24)).map((v) => +v.toFixed(2)) }; },
       rakietyStare(wl) { if (S.obraz) { S.obraz.rakietyStare = !!wl; if (wl) S.obraz.rakiety.poResecie(); } return !!wl; },
       /** Okręt pod pikselem CSS (jak LPM w trybie namierzania) → id albo null. */

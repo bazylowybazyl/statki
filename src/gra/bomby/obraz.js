@@ -27,6 +27,7 @@ import { utworzFaleKuliste, FALA_KULISTA } from '../../3d/bomby/falaKulista3D.js
 import { BOMBY, RODZAJE_BOMB, ZD_BOMBA, LOT_BOMBY, promienFrontu } from '../../okrety-szkielet/walka/bomby.js';
 import { scenaNaFizyke, fizykaNaGre } from '../uklad.js';
 import { ATOM, PLAZMA, REAKTOR, impulsDetonacji } from './impulsDetonacji.js';
+import { rozpryskOgnia, skupieniePlazmy, wstegiPlazmy } from './koronaDetonacji.js';
 
 /** Dodatki obrazu (strojenie po kadrach; promienie [j.], czasy [s]) — liczby z dema (`OBRAZ_FALI`), bez gruntu. */
 export const OBRAZ_BOMB = {
@@ -60,7 +61,7 @@ export class ObrazBomb {
     this.grupa = new THREE.Group();
     this.grupa.name = 'Bomby (obraz)';
     ctx.okr3d.grupa.add(this.grupa);
-    this.efekty = utworzEfektyBomb({ grupa: this.grupa, ziarno: 20261215 });
+    this.efekty = utworzEfektyBomb({ grupa: this.grupa, ziarno: 20261215, poswiatMax: 3072 });
     this.kule = utworzKuleBomb(this.grupa);
     this.fale = utworzFaleKuliste(this.grupa);
     this.trybDetonacji = 'powrot';
@@ -152,7 +153,7 @@ export class ObrazBomb {
       let b = this.lot.get(id);
       if (!b) {
         const s = OBRAZ_BOMB.lot.skala;
-        b = { nr: lot[o + 6], slad: this.efekty.slad(1.4 * s, 9 * s, 3.2, 0.42, 0.78, 0.78, 0.8, 0.5, 9 * s), a: new Float64Array(6), b: new Float64Array(6), nowa: true, widziana: true, t: 0 };
+        b = { nr: lot[o + 6], slad: this.efekty.slad(1.4 * s, 9 * s, 3.2, 0.42, 0.78, 0.78, 0.8, 0.5, 9 * s, 5 + lot[o + 6]), a: new Float64Array(6), b: new Float64Array(6), nowa: true, widziana: true, t: 0 };
         this.lot.set(id, b);
       }
       if (b.nowa) { for (let q = 0; q < 6; q++) b.a[q] = lot[o + q]; b.nowa = false; } else b.a.set(b.b);
@@ -187,7 +188,9 @@ export class ObrazBomb {
     scenaNaFizyke(ctx.u, cam.cel[0], cam.cel[1], cam.cel[2], this.pocz);
     this.grupa.position.set(this.pocz[0], this.pocz[1], this.pocz[2]);
     this.grupa.updateMatrixWorld(true);
-    e.poczatekKlatki(this.pocz[0], this.pocz[1], this.pocz[2]);
+    const p = ctx.przelaczniki;
+    this.nowe = !p?.ma?.('efektyRakiet') || p.wartosc('efektyRakiet') !== 'dawne';
+    e.poczatekKlatki(this.pocz[0], this.pocz[1], this.pocz[2], this.nowe);
     scenaNaFizyke(ctx.u, cam.position.x, cam.position.y, cam.position.z, this._oko);
     const K = this._kam; K.przod = cam.przod; K.prawo = cam.prawo; K.gora = cam.gora;
     this._fovPersp = Number(cam.fov) || Core3D.cameraPersp?.fov || 50;
@@ -228,9 +231,25 @@ export class ObrazBomb {
   _lot(b, alpha) {
     const e = this.efekty, s = OBRAZ_BOMB.lot.skala;
     const x = b.a[0] + (b.b[0] - b.a[0]) * alpha, y = b.a[1] + (b.b[1] - b.a[1]) * alpha, z = b.a[2] + (b.b[2] - b.a[2]) * alpha;
-    const vx = b.b[3], vy = b.b[4], vz = b.b[5], v = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
-    const kx = vx / v, ky = vy / v, kz = vz / v;
+    const vx = b.b[3], vy = b.b[4], vz = b.b[5], v = Math.sqrt(vx * vx + vy * vy + vz * vz);
+    const kx = v ? vx / v : 1, ky = v ? vy / v : 0, kz = v ? vz / v : 0;
     const atom = b.nr === 0;
+    if (this.nowe) {
+      const t = this.czas, narast = Math.max(0, Math.min(1, (b.t - 0.35) / 0.2));
+      const puls = 0.5 + 0.5 * Math.sin(t * (atom ? 13 : 21));
+      const dl = (atom ? 16 : 18) * s, r = (atom ? 2.45 : 2) * s;
+      e.kadlubek(x, y, z, kx, ky, kz, dl, r, atom ? 5 : 6, narast, 1.6 + 2.6 * puls);
+      const cr = atom ? 1 : 0.035, cg = atom ? 0.17 : 0.62, cb = atom ? 0.015 : 1;
+      e.swiatlo(x, y, z, x, y, z, r * 2.9, cr, cg, cb, 0.27 + 0.48 * puls, 3);
+      if (!narast) return;
+      const nx = x - kx * dl * 0.5, ny = y - ky * dl * 0.5, nz = z - kz * dl * 0.5;
+      const L = (atom ? 36 : 49) * s * narast * (1 + 0.045 * Math.sin(t * 61));
+      e.swiatlo(nx, ny, nz, nx - kx * L, ny - ky * L, nz - kz * L, 4.1 * s, cr, cg, cb, 12 * narast, 4);
+      e.swiatlo(nx, ny, nz, nx, ny, nz, 10.5 * s, atom ? 1 : 0.19, atom ? 0.21 : 0.27, cb, (2.1 + 0.5 * puls) * narast, 3);
+      e.punktSladu(b.slad, nx, ny, nz, false, Math.max(12 * s, v * 0.032));
+      e.glowaSladu(b.slad, nx, ny, nz);
+      return;
+    }
     // kadłub bomby, światło pozycyjne (miga), płomień ślizgu po zwolnieniu z luku, smuga
     e.kadlubek(x, y, z, kx, ky, kz, 15 * s, 1.5 * s, 0.2, 0.2, atom ? 0.17 : 0.26, atom ? 0 : 0.25);
     const mig = Math.sin(b.t * 18) > 0.2 ? 1 : 0.25;
@@ -301,7 +320,7 @@ export class ObrazBomb {
     if (!w.kula && dym < 1 && t < F.ognia) { w.kula = this.kule.kulaOgnia(); if (w.kula) w.kula.userData.ziarno = w.ziarno; }
     if (w.kula) {
       const u = w.kula.userData;
-      u.t = t; u.jasn = jasn; u.cieplo = cieplo; u.dym = dym;
+      u.t = t; u.jasn = jasn; u.cieplo = cieplo; u.dym = dym; u.nowy = this.nowe ? 1 : 0;
       w.kula.position.set(w.x - this.pocz[0], w.y - this.pocz[1], w.z - this.pocz[2]);
       w.kula.scale.setScalar(R);
       w.kula.updateMatrixWorld();
@@ -311,7 +330,7 @@ export class ObrazBomb {
     const moc = Math.exp(-t / 0.25) + 0.3 * Math.exp(-t / 2.4);
     const cr = 1.0, cg = 0.62 + 0.3 * cieplo, cb = 0.32 + 0.45 * cieplo * cieplo;
     this._swiatlo(w.x, w.y, w.z, cr, cg, cb, moc * F.swiatlo.moc, F.swiatlo.zasieg);
-    const kz = Math.min(3, moc * 2.67);
+    const kz = Math.min(3, moc * (this.nowe ? 1.35 : 2.67));
     this.efekty.zarKuli(w.x, w.y, w.z, cr * kz, cg * kz, cb * kz, R * 2.2 * 2.5);
     // fala uderzeniowa: front z rdzenia (+ szybka fala dema w trybie „podwójna”)
     if (this.trybFali === 'podwojna') {
@@ -319,6 +338,7 @@ export class ObrazBomb {
       if (t < S2.czas) this._fala(w, S2.v * Math.pow(t, S2.wyk) + R, S2.szer, S2.sila * (1 - t / S2.czas));
       this._front(w, t, S2.front);
     } else this._front(w, t, F.fala.sila);
+    if (this.nowe) rozpryskOgnia(e, w, t, R);
     // „czapa”: kłęby z żarem rodzą się w kuli i odlatują promieniście (w próżni obłok rośnie dookoła punktu)
     const C = F.czapa;
     if (t > C.od && t < C.do) {
@@ -332,7 +352,7 @@ export class ObrazBomb {
         const goracy = losuj() < 0.45;
         e.kleb(w.x + nx * rr, w.y + ny * rr, w.z + nz * rr, nx * vo, ny * vo, nz * vo,
           R * (0.3 + 0.15 * losuj()), R * (0.62 + 0.3 * losuj()), goracy ? 3.2 + 1.5 * losuj() : 20 + 8 * losuj(), goracy ? 0.5 : 0.62,
-          goracy ? 0.16 : 0.3, goracy ? 0.12 : 0.26, goracy ? 0.1 : 0.23, goracy ? 3.5 + 2 * losuj() : 0.12, 1.0, 0.42, 0.1, 0.32, 0, 1);
+          goracy ? 0.16 : 0.3, goracy ? 0.12 : 0.26, goracy ? 0.1 : 0.23, goracy ? 3.5 + 2 * losuj() : 0.12, 1.0, 0.42, 0.1, 0.32, 0, 1, true);
       }
     }
     return moc > 0.01;
@@ -347,6 +367,7 @@ export class ObrazBomb {
     if (t < t0) {
       // IMPLOZJA: rosnący punkt światła i soczewka do środka na warstwie DIST.
       const u = t / t0, I = F.implozjaFali;
+      if (this.nowe) skupieniePlazmy(e, w, u, K);
       e.swiatlo(x, y, z, x, y, z, 4 + 26 * u * u, 0.6, 0.86, 1.0, 10 + 30 * u, 2);
       this._swiatlo(x, y, z, 0.55, 0.8, 1.0, F.swiatlo.moc * 0.15 * u, F.swiatlo.zasieg);
       // soczewka implozji: przestrzeń wciągana do punktu (amplituda ujemna — do środka)
@@ -364,7 +385,7 @@ export class ObrazBomb {
     if (!w.kula && t < t3 && !w.kulaByla) { w.kula = this.kule.kulaPlazmy(); w.kulaByla = true; if (w.kula) w.kula.userData.ziarno = w.ziarno; }
     if (w.kula) {
       const u = w.kula.userData;
-      u.t = t; u.jasn = jasn;
+      u.t = t; u.jasn = jasn; u.nowy = this.nowe ? 1 : 0;
       if (R > 0.5) { w.kula.position.set(x - this.pocz[0], y - this.pocz[1], z - this.pocz[2]); w.kula.scale.setScalar(R); w.kula.updateMatrixWorld(); }
       if (t >= t3) { this.kule.oddaj(w.kula); w.kula = null; }
     }
@@ -377,6 +398,10 @@ export class ObrazBomb {
     // fala uderzeniowa: front z rdzenia (czas od implozji)
     this._front(w, t, F.fala.sila);
     // łuki wyładowań: od kuli w przestrzeń dookoła, migoczą
+    if (this.nowe) {
+      wstegiPlazmy(e, w, tb, R, K);
+      if (t > t2 && t < t3) skupieniePlazmy(e, w, (t - t2) / F.zapada, K);
+    }
     if (t > F.luki.od && t < F.luki.do) this._luki(w, dt, R);
     // para i żar wyciętego metalu po zapadnięciu
     if (t > t3 - 0.1 && t < t3 + 3.5) {
@@ -417,8 +442,10 @@ export class ObrazBomb {
       }
     }
     for (const l of w.luki) {
-      const p = l.pts, mig = 0.55 + 0.45 * losuj();
-      for (let q = 0; q + 5 < p.length; q += 3) e.swiatlo(p[q], p[q + 1], p[q + 2], p[q + 3], p[q + 4], p[q + 5], l.szer * 2, 0.5, 0.8, 1.0, l.jasn * mig, 1);
+      const p = l.pts, mig = 0.77 + 0.22 * Math.sin(this.czas * 78 + l.jasn);
+      const sila = this.nowe ? 0.68 * Math.min(1, (L.do - (this.czas - w.t0)) * 1.6) : 1;
+      for (let q = 0; q + 5 < p.length; q += 3) e.swiatlo(p[q], p[q + 1], p[q + 2], p[q + 3], p[q + 4], p[q + 5], l.szer * 2,
+        this.nowe ? 0.22 : 0.5, this.nowe ? 0.53 : 0.8, 1.0, l.jasn * mig * sila, 1);
     }
   }
 }
