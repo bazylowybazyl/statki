@@ -753,6 +753,10 @@ let _altWant = NaN;
 let _altClimb = Infinity;
 let _altExempt = null;     // własny nosiciel przy starcie i lądowaniu — bez prześwitu i bez wypychania
 let _altClear = NaN;       // prześwit tego taktu (NaN — hullClear; przelot nad okrętem — strafeClear)
+// Wysokość odniesienia maszyny w tym takcie (nowa gra: nosiciel — SW.altRef; stara gra: 0 — płaszczyzna gry): poziom
+// lądowania, startu i przezbrojenia, środek pasa kotła (dogAltMax), podejście od dołu (underAlt). Przelot (fighterBaseAlt)
+// dokłada ją sam.
+let _altRef = 0;
 function wantAlt(z, climbMax = Infinity) {
   _altWant = z;
   _altClimb = climbMax;
@@ -906,7 +910,7 @@ function commitAltitude(npc, dt, spec) {
       || hullBoxDist(lf, hullGeomOf(lf), npc.x, npc.y) > T.launchClear) {
       npc.__launchFrom = null;
     } else {
-      want = 0;
+      want = _altRef;
       climb = Infinity;
       exempt = lf;
     }
@@ -929,6 +933,7 @@ export function holdFighterAltitude(npc, offZ = 0, dt = 0.05) {
     clearFighterHullObstacle(npc);
     return;
   }
+  _altRef = SW.altRef ? SW.altRef(npc) : 0;
   _altWant = fighterBaseAlt(npc) + (Number(offZ) || 0);
   _altClimb = Infinity;
   _altExempt = null;
@@ -1001,6 +1006,7 @@ export function runAdvancedFighterAI(npc, dt) {
   _altClimb = Infinity;
   _altExempt = null;
   _altClear = NaN;
+  _altRef = SW.altRef ? SW.altRef(npc) : 0;
   runFighterBrain(npc, dt);
   commitAltitude(npc, dt, fighterFlightSpec(npc));
 }
@@ -1319,13 +1325,14 @@ function runDogfight(npc, target, tx, ty, dist, env, spec, dt) {
 // Wysokość uniku w kotle: o defendJinkZ w stronę `dir`, a przy suficie — w drugą.
 function dogAlt(z) {
   const m = FIGHTER_AI_TUNE.dogAltMax;
-  return z > m ? m : (z < -m ? -m : z);
+  const hi = _altRef + m, lo = _altRef - m;
+  return z > hi ? hi : (z < lo ? lo : z);
 }
 function jinkAltitude(z, dir) {
   const T = FIGHTER_AI_TUNE;
   const lim = T.dogAltMax;
   let w = z + dir * T.defendJinkZ;
-  if (w > lim || w < -lim) w = z - dir * T.defendJinkZ;
+  if (w > _altRef + lim || w < _altRef - lim) w = z - dir * T.defendJinkZ;
   return w;
 }
 
@@ -1345,7 +1352,7 @@ function strafeApproachAlt(npc, band, below, env) {
   // (bramka ognia 3D), nie dopiero w trakcie przejścia z lotu poziomego.
   const glide = env.gunRange * T.diveLead * Math.tan(T.diveDeg * Math.PI / 180);
   let z;
-  if (below) z = Math.min(-T.underAlt, band.zBot - T.hullClear - T.diveMinDrop, band.zBot - glide);
+  if (below) z = Math.min(_altRef - T.underAlt, band.zBot - T.hullClear - T.diveMinDrop, band.zBot - glide);
   else z = Math.max(fighterBaseAlt(npc), band.zTop + T.hullClear + T.diveMinDrop, band.zTop + glide);
   return z > lim ? lim : (z < -lim ? -lim : z);
 }
@@ -1714,7 +1721,7 @@ function runRearm(npc, dt, spec) {
     const cr = T.flat ? Math.max(150, Number(carrier.radius) || 150) : Math.max(150, Number(carrier.radius) || 150, hullGeomOf(carrier).r);
     const d = Math.hypot(cx - npc.x, cy - npc.y);
     const near = cr + 900;
-    if (!T.flat && d < near + 1500) wantAlt(0);
+    if (!T.flat && d < near + 1500) wantAlt(_altRef);
     if (d > near) {
       flyTo(npc, cx, cy, Math.min(spec.maxSpeed, d * 1.2 + 300), Infinity, NaN, true);
     } else {
@@ -1794,7 +1801,7 @@ function runReturnToBay(npc, dt, spec) {
   setFighterIntent(npc, w.x, w.y, Infinity, NaN);
   const rel = Math.hypot((npc.vx || 0) - cvx, (npc.vy || 0) - cvy);
   if (d < Math.max(70, (npc.radius || 12) * 4) + rel * 0.05) {
-    if (FIGHTER_AI_TUNE.flat || Math.abs(Number(npc.z) || 0) < FIGHTER_AI_TUNE.landAlt) SW.landFighter?.(npc);
+    if (FIGHTER_AI_TUNE.flat || Math.abs((Number(npc.z) || 0) - _altRef) < FIGHTER_AI_TUNE.landAlt) SW.landFighter?.(npc);
   }
 }
 
@@ -1816,7 +1823,7 @@ function runReturnToBay3D(npc, spec, carrier, cx, cy, bx, by, cvx, cvy, tube) {
   if (ph > 0 && ly < Math.abs(tube.y) - 120) ph = 0;            // nad kadłubem — od nowa, górą
   const dP = len2(px - npc.x, py - npc.y);
   if (ph === 0 && dP < 260 && ly > Math.abs(tube.y) + 150) ph = 1;
-  const z = Number(npc.z) || 0;
+  const z = (Number(npc.z) || 0) - _altRef;     // nowa gra: wysokość względem nosiciela (stara gra: _altRef = 0)
   if (ph === 1 && (z < 0 ? -z : z) < T.landAlt) ph = 2;
   npc.__rtbPh = ph;
   const gx = ph === 2 ? bx : px;
@@ -1828,7 +1835,7 @@ function runReturnToBay3D(npc, spec, carrier, cx, cy, bx, by, cvx, cvy, tube) {
   const w = want((dx / Math.max(1, d)) * approach + cvx, (dy / Math.max(1, d)) * approach + cvy);
   setFighterIntent(npc, w.x, w.y, Infinity, NaN);
   if (ph === 0) return;             // wysokość przelotowa (domyślna) do punktu podejścia
-  wantAlt(0);
+  wantAlt(_altRef);
   _altExempt = carrier;
   if (ph !== 2) return;
   const rel = len2((npc.vx || 0) - cvx, (npc.vy || 0) - cvy);
