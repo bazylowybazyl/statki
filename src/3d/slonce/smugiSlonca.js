@@ -189,7 +189,8 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
       const zr = zrodloSmug(B);
       const s = vec2(zr.o).toVar();
       const R = float(zr.R).toVar();
-      const rPx = promienPx(R, uPar).toVar();
+      const R0 = max(B.uBlask.z, 1e-5).toVar();
+      const rPx = promienPx(R0, uPar).toVar();
       const L = float(zr.lnK).toVar();
       const fj = float(j);
       const e = float(0.0).toVar();
@@ -199,7 +200,9 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
         const uvS = uvZP(q).toVar();
         const p = float(1.0).toVar();
         If(uvS.x.greaterThanEqual(0.0).and(uvS.y.greaterThanEqual(0.0)).and(uvS.x.lessThanEqual(1.0)).and(uvS.y.lessThanEqual(1.0)), () => {
-          p.assign(pustkaTSL(bezpieczny(texture(sceneTexture, uvS)).a, rk, rPx));
+          // skala pustki z PRAWDZIWEJ tarczy (środek i promień rzutu), nie ze źródła smug przesuniętego do skrawka — inaczej
+          // niebo przy skrawku czytało się w skali tarczy jako zasłona (ciemny pierścień wokół tarczy)
+          p.assign(pustkaTSL(bezpieczny(texture(sceneTexture, uvS)).a, length(q.sub(B.uBlask.xy)).div(R0), rPx));
         });
         e.addAssign(p);
       }
@@ -327,7 +330,8 @@ export function smugiWUber(B, p, uvTex) {
     const Tp = select(rho.lessThan(1.0), float(1.0), Tk).toVar();
     const st = S.stanRO.element(0);
     // własna PUSTKA piksela (surowa alfa sceny): sylwetka w tarczy i w blasku przy niej
-    const pPix = pustkaTSL(S.bezpieczny(texture(S.scena, uvTex, float(0))).a, rho, promienPx(R, S.uPar)).toVar();
+    const R0 = max(B.uBlask.z, 1e-5);
+    const pPix = pustkaTSL(S.bezpieczny(texture(S.scena, uvTex, float(0))).a, length(p.sub(B.uBlask.xy)).div(R0), promienPx(R0, S.uPar)).toVar();
     const wP = exp(re.negate().div(0.18));
     const N = min(Tp, mix(float(1.0), pPix, wP));
     // w — przepuszczalność dla mgiełki (źródło: tarcza + korona — w T)

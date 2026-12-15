@@ -3619,7 +3619,7 @@ try {
               const stanS = () => json(`(async () => { const C = ${HAK}.wnetrze.Core3D; const f = new Float32Array(await C.renderer.getArrayBufferAsync(C._blask.bufor)); return +f[0].toFixed(3); })()`);
               const ws = [];
               for (let k = 0; k < 10; k++) {
-                const f = 0.985 + k * 0.004;
+                const f = 0.962 + k * 0.004;
                 for (const p of ['wylaczone', 'mocne']) {
                   await slonce({ smugi: p });
                   await json(`${HAK}.ustawGracza('earth', ${-d[0] * za} + ${bok[0]} * ${z.R} * ${f}, ${-d[1] * za} + ${bok[1]} * ${z.R} * ${f}, 7000, ${yaw})`);
