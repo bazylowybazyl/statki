@@ -108,6 +108,11 @@ paths:
   częstotliwości impulsów). PRZEŁĄCZNIK `Walka.pdTryb` (`TRYB_PD`: wszyscy / gracz / `wrogowie` — w praktyce „bez Atlasa”,
   także neutralni; etykieta w panelu „bez Atlasa” / wył.; rozkaz `obronaPunktowa`, przeżywa reset sceny). Rdzeń domyślnie:
   wszyscy.
+- BIERNA KUKŁA (okręt NPC z wyłączonym AI, także neutralny frachtowiec bez AI) ma PD WYŁĄCZONĄ (`obronaAktywna`;
+  rozstrzygnięcie sesji prowadzącej 2026-12-15: CIWS biernej kukły Bellatora 1,7 km od Atlasa zabijał większość maszyn gracza
+  w eskorcie). Gracz i okręty z AI — bez zmian. Narzędzia i sceny pomiaru PD włączają ją jawnie: `Walka.obronaOkretu(id, true)`
+  (rozkaz `obronaOkretu`, `ok.pdJawna`; hak `__gra.walka.obronaOkretu(id, wl)`; nie przeżywa resetu) — scena `obronaPunktowa`
+  robi to dla swoich Bellatorów i frachtowca. Test: `obronaPunktowa` („PD biernej kukły”).
 - BOMBY (5 / 6) — PD ich NIE zestrzeliwuje (rozstrzygnięcie sesji prowadzącej 2026-12-15); kontrakt ma rodzaj BOMBA — wpięcie
   = `M.dodaj` w `bomby.js`. KOLEJNOŚĆ W KROKU: rakieta i pocisk PD tuż przy okręcie w tym samym kroku — wynik zależy od kolejności
   w puli (rakieta pierwsza — trafia; pocisk pierwszy — zestrzelona), różnica jednego kroku, zostaje. Rakieta zestrzelona laserem

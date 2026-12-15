@@ -309,6 +309,7 @@ test('PD neutralnego: frachtowiec (3 × laser PD) broni się przed rakietami W N
     const sc = await scenaPd();
     const p = sc.gracz.model.ramaM.o, W = sc.walka;
     const idF = sc.dodajOkret('frachtowiec', { x: p[0] + 1200, y: p[1] + 2200, z: p[2], kurs: 0, strona: 'neutralny' });
+    W.obronaOkretu(idF, true);   // frachtowiec bez AI = bierna kukła (PD wyłączona) — test mierzy jego laser PD, więc jawnie
     const b = wrog(sc, 0, 7000);
     const cel = wFrachtowiec ? idF : sc.gracz.id;
     W.celeWskazane(b.id, [cel]); W.salwaRakiet(b.id);
@@ -332,4 +333,31 @@ test('PD neutralnego: frachtowiec (3 × laser PD) broni się przed rakietami W N
   void PD;
   const obok = await przebieg(false);
   assert.equal(obok.strzalyF, 0, 'rakiety lecące w Atlasa obok neutralnego — neutralny nie strzela');
+});
+
+test('PD biernej kukły (okręt NPC bez AI) wyłączona; gracz i okręt z AI — bez zmian; narzędzia włączają jawnie', BEZ, async () => {
+  const { obronaAktywna } = await import('../src/okrety-szkielet/walka/obronaPunktowa.js');
+  const sc = await scenaPd({ tryb: 'wszyscy' });
+  const W = sc.walka, p = sc.gracz.model.ramaM.o;
+  const kId = sc.dodajOkret('bellator', { x: p[0] + 1700, y: p[1], z: p[2], kurs: 0, strona: 'neutralny' });
+  const kukla = sc.okrety.find((q) => q.id === kId), zAi = wrog(sc, 0, 9000);
+  assert.equal(obronaAktywna(W, sc.gracz, false), true, 'gracz');
+  assert.equal(obronaAktywna(W, zAi, false), true, 'okręt z AI');
+  assert.equal(obronaAktywna(W, kukla, false), false, 'bierna kukła');
+  // salwa okrętu z AI W BIERNĄ KUKŁĘ: jej CIWS milczy (z obroną jawnie włączoną — strzela: drugi przebieg)
+  const strzalyKukly = () => W.wiezeOkretu(kukla).pd?.strzaly | 0;
+  const s0 = strzalyKukly();
+  const T = W.wiezeOkretu(zAi);
+  for (let i = 0; i < T.n; i++) if (T.def[i].grupa === RAKIETY) T.przel[i] = 0;
+  W.celeWskazane(zAi.id, [kId]); W.salwaRakiet(zAi.id);
+  for (let k = 0; k < 600; k++) { sc.krok(); if (k > 120 && W.male.ile === 0) break; }
+  assert.equal(strzalyKukly() - s0, 0, 'CIWS biernej kukły milczy');
+  W.obronaOkretu(kId, true);
+  for (let i = 0; i < T.n; i++) if (T.def[i].grupa === RAKIETY) T.przel[i] = 0;
+  W.salwaRakiet(zAi.id);
+  for (let k = 0; k < 600; k++) { sc.krok(); if (k > 120 && W.male.ile === 0) break; }
+  assert.ok(strzalyKukly() - s0 > 5, `kukła z obroną jawnie strzela: ${strzalyKukly() - s0}`);
+  assert.equal(obronaAktywna(W, kukla, false), true, 'jawnie włączona');
+  W.obronaOkretu(kId, false);
+  assert.equal(obronaAktywna(W, kukla, false), false);
 });

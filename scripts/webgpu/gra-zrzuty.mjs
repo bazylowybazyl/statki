@@ -954,6 +954,8 @@ async function scenaTarczeKoszt() {
     await json(`${Wk}.ustawObrone('wszyscy')`);
     const ids = [];
     for (const bok of [-1800, 0, 1800]) ids.push(await json(`${HAK}.ai.dodaj('bellator', { odl: 9000, bok: ${bok}, strona: 'piraci', ai: false })`));
+    // bierne kukły (bez AI) mają obronę punktową wyłączoną (`obronaAktywna`) — scena mierzy PD, więc włącza ją jawnie
+    for (const id of ids) await json(`${Wk}.obronaOkretu(${id}, true)`);
     await czekaj(1500);
     const gid = (await json(`${Wk}.okrety()`)).find((o) => o.gracz).id;
     await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.11 })`); await klatki(4);
@@ -2180,6 +2182,7 @@ async function czescLaserPd() {
   const kursBok = Math.atan2(g0.pozycja[1] - q0.pozycja[1], g0.pozycja[0] - q0.pozycja[0]) + Math.PI / 2;
   const fr = await json(`${Wk}.dodajOkret('frachtowiec', { x: ${q0.pozycja[0]}, y: ${q0.pozycja[1]}, z: ${q0.pozycja[2]}, kurs: ${kursBok}, strona: 'neutralny', ai: false })`);
   const bl = await json(`${HAK}.ai.dodaj('bellator', { odl: 8500, bok: 0, strona: 'piraci', ai: false })`);
+  await json(`${Wk}.obronaOkretu(${fr}, true)`);   // bierny frachtowiec — laser PD jawnie (`obronaAktywna`)
   await czekaj(800);
   const okr = await json(`${Wk}.okrety()`), g = okr.find((o) => o.gracz), f = okr.find((o) => o.id === fr);
   const diag = { fr, bl, frachtowiec: f && { model: f.model, strona: f.strona, dziala: f.dziala ?? f.dzialajacy }, wiezePd: (await json(`${Wk}.wiezePd(${fr})`)).length };
@@ -2220,6 +2223,8 @@ async function scenaObronyPunktowej() {
     await json(`${Wk}.ustawObrone('${pd}')`);
     const ids = [];
     for (const bok of [-1800, 0, 1800]) ids.push(await json(`${HAK}.ai.dodaj('bellator', { odl: 9000, bok: ${bok}, strona: 'piraci', ai: false })`));
+    // bierne kukły (bez AI) mają obronę punktową wyłączoną (`obronaAktywna`) — scena mierzy PD, więc włącza ją jawnie
+    for (const id of ids) await json(`${Wk}.obronaOkretu(${id}, true)`);
     await czekaj(800);
     return ids;
   };

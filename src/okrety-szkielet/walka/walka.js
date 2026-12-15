@@ -324,6 +324,13 @@ export class Walka {
     for (const k in TRYB_PD) if (TRYB_PD[k] === tryb) { this.pdTryb = tryb; break; }
     return this.pdTryb;
   }
+  /** Obrona punktowa okrętu `id` jawnie: true — działa także bez AI (narzędzia, sceny pomiaru PD), false / null — zwykła reguła. */
+  obronaOkretu(id, wl) {
+    const ok = this.okretId(id);
+    if (!ok) return false;
+    ok.pdJawna = !!wl;
+    return true;
+  }
   okretId(id) { const L = this.sc.okrety; for (let i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
 
   // ------------------------------------------------------------------------------------------------- rozkazy

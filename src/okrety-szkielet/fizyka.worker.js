@@ -41,6 +41,8 @@ const ROZKAZY = {
   autoGrup: (id, maska) => sc.walka.autoGrup(id, maska),
   // obrona punktowa (`walka/obronaPunktowa.js`, przełącznik w grze): wszyscy / gracz / wrogowie / wył.; przeżywa reset
   obronaPunktowa: (tryb) => sc.walka.ustawObrone(tryb),
+  // obrona punktowa okrętu jawnie (narzędzia: bierna kukła bez AI ma PD wyłączoną — `obronaAktywna`)
+  obronaOkretu: (id, wl) => sc.walka.obronaOkretu(id, wl),
   celeWskazane: (id, ids) => sc.walka.celeWskazane(id, ids),
   salwaRakiet: (id) => sc.walka.salwaRakiet(id),
   // bomby (`walka/bomby.js`): zrzut bomby 'atom' | 'plazma' w cel — wynik migawką (`bomby.wynik`)
