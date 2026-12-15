@@ -35,6 +35,17 @@ statki/
 # Kopie zapasowe assetów
 assets/_alpha_fix_backups_*/
 
+# Modele budynków z wypieku w Blenderze (~830 MB) — poza gitem, dopóki zestaw nie jest ostateczny
+# (decyzja użytkownika 2026-12-08 / 2026-12-15). Dema ich używają z dysku; kopia:
+# D:\HULLFALL-modele-budynkow-2026-12-15.zip (modele + źródła skryptów Blendera z .tmp/blender).
+dema/budynki-miasta/ccg/
+dema/budynki-miasta/cytadela/
+dema/budynki-miasta/drzewa-liscie/
+dema/budynki-miasta/lz/
+dema/budynki-miasta/modele/
+dema/budynki-miasta/tn/
+dema/budynki-miasta/tn2/
+
 # Lokalne ustawienia Claude Code (launch.json zostaje wspólny)
 .claude/settings.local.json
 
