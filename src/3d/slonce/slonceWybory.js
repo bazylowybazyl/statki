@@ -221,9 +221,11 @@ export function rzutTarczy(px, py, pz, kat, th, aspekt, out = { x: 0, y: 0, R: 0
  * `jasne` — [HDR] snop przy brzegu tarczy (× barwa Słońca), `ciemne` — 0–1, ile poświaty blasku gasi zasłonięty promień.
  */
 export const POZIOMY_SMUG = Object.freeze({
-  wylaczone: Object.freeze({ jasne: 0, ciemne: 0 }),
-  subtelne: Object.freeze({ jasne: 0.3, ciemne: 0.65 }),
-  mocne: Object.freeze({ jasne: 0.7, ciemne: 0.92 })
+  wylaczone: Object.freeze({ jasne: 0, ciemne: 0, wylanianie: 0 }),
+  subtelne: Object.freeze({ jasne: 0.3, ciemne: 0.65, wylanianie: 0 }),
+  // `wylanianie` — [HDR] PROMIENIE WYŁANIANIA (wachlarz smug z widocznej części źródła przy częściowej zasłonie, runda 5;
+  // decyzja sesji prowadzącej 2026-12-15: tylko „mocne”, „subtelne” zostaje uczciwe)
+  mocne: Object.freeze({ jasne: 0.7, ciemne: 0.92, wylanianie: 1.6 })
 });
 
 /** Nastawy smug (liczby dobrane na zrzutach — `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`). */
@@ -238,7 +240,13 @@ export const SMUGI_TUNE = Object.freeze({
   // całego promienia tarczy (1 = tyle samo)
   poswiataZasieg: 0.12,              // [pół wysokości kadru]
   poswiataWaga: 1.0,
-  poswiataOkno: 5
+  poswiataOkno: 5,
+  // PROMIENIE WYŁANIANIA (`promienWylaniaCpu`): siła kierunku e^(−odl. pierwszej pustki od brzegu tarczy / `wylStart`)
+  // — źródło tuż za krawędzią zasłony = mocny promień, głęboko = słaby; po promieniu e^(−s / `wylZanik`) i do zera
+  // w [`wylKoniecOd`, `wylKoniecDo`] [pół wysokości kadru]
+  wylStart: 0.05,
+  wylZanik: 0.32,
+  wylKoniecOd: 0.45, wylKoniecDo: 0.85
 });
 
 /**
@@ -281,12 +289,36 @@ export function ksztaltSmug(R, out = { jasne: 0, kliny: 0, wylanianie: 0 }) {
  * SIŁA SMUG — czysta: poziom przełącznika, promień rzutu tarczy `R` [pół wysokości kadru], wygaszenie za kadrem `kraw`
  * (jak blask). Duża tarcza zalewająca kadr — gaśnie płynnie. Zwraca out { jasne, ciemne }.
  */
-export function silaSmug(poziom, R, kraw = 1, out = { jasne: 0, ciemne: 0 }) {
+export function silaSmug(poziom, R, kraw = 1, out = { jasne: 0, ciemne: 0, wylanianie: 0 }) {
   const P = POZIOMY_SMUG[poziom] || POZIOMY_SMUG.wylaczone;
   const T = SMUGI_TUNE;
   const k = nasyc(Number(kraw) || 0) * (1 - smooth(T.rozmiarOd, T.rozmiarDo, Math.max(0, Number(R) || 0)));
   out.jasne = P.jasne * k;
   out.ciemne = P.ciemne * k;
+  out.wylanianie = (P.wylanianie || 0) * k;
   return out;
+}
+
+/**
+ * PROMIENIE WYŁANIANIA — lustro CPU kierunku (kernel sumy, `smugiSlonca.js`): `rho0` — pierwsza pustka na promieniu
+ * [promienie tarczy] (null / < 0 — w zasięgu poświaty z tego kierunku źródła nie widać), `R` — promień rzutu tarczy [pół
+ * wysokości kadru]. Siła 0–1: 1, gdy tarcza widoczna wzdłuż kierunku albo pustka tuż za brzegiem, maleje z głębokością.
+ */
+export function silaKierunkuWylania(rho0, R, start = SMUGI_TUNE.wylStart) {
+  if (rho0 == null || !(rho0 >= 0)) return 0;
+  return Math.exp(-Math.max(rho0 - 1, 0) * Math.max(R, 0) / Math.max(start, 1e-4));
+}
+
+/** Obecność promieni wyłaniania z zasłoniętej części źródła `z` (stan smug): 0 bez zasłon i gdy nic nie widać. */
+export function obecnoscWylania(z) {
+  const zz = nasyc(z);
+  return smooth(0.02, 0.12, zz) * (1 + 4 * zz * (1 - zz)) * smooth(0, 0.2, 1 - zz);
+}
+
+/** Profil promienia wyłaniania wzdłuż promienia: `s` — odległość od startu [pół wysokości kadru]. */
+export function profilWylania(s) {
+  const T = SMUGI_TUNE;
+  if (!(s > 0)) return 0;
+  return smooth(0, 0.008, s) * Math.exp(-s / T.wylZanik) * (1 - smooth(T.wylKoniecOd, T.wylKoniecDo, s));
 }
 

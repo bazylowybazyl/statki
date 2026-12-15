@@ -2751,6 +2751,11 @@ try {
             await zestaw(n, () => kameraRufa(zm, -r * 0.2, 0, Rpx * 0.3 + r * 0.13));
             await podglad(n);
           }
+          // 3d) RUNDA 5 — tarcza TUŻ ZA krawędzią pokładu (schowana, blisko: wachlarz promieni wyłaniania wokół sylwetki)
+          //     i Słońce w całości nad pokładem
+          await zestaw('15-tuz-za-krawedzia', () => kameraRufa(zCz, -rCz * 0.2, 0, Rpx * 0.3 + rCz * 0.13 - Rpx * 1.4));
+          await podglad('15-tuz-za-krawedzia');
+          await zestaw('16-nad-pokladem', () => kameraRufa(zCz, -rCz * 0.2, 0, Rpx * 0.3 + rCz * 0.13 + Rpx * 1.6));
           // 4) wschód zza limbu Ziemi: gracz po stronie nocnej, tarcza wychodzi zza krawędzi (dwa kroki)
           {
             const za = ziemiaRing.outer + 9000;

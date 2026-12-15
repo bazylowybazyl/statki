@@ -20,10 +20,10 @@
 // piksela (sylwetka w tarczy i w poświacie), szczeliny z różnicy kanałów. Dwa odczyty na piksel.
 // Koszt i liczby: `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
 // ============================================================
-import { PUSTKA_ZAPAS, SMUGI_TUNE, ZNACZNIK_PUSTKI, wagaZrodla } from './slonceWybory.js';
+import { PUSTKA_ZAPAS, SMUGI_TUNE, ZNACZNIK_PUSTKI, silaKierunkuWylania, wagaZrodla } from './slonceWybory.js';
 import { StorageTexture, StorageBufferAttribute, HalfFloatType, RGBAFormat, LinearFilter, ClampToEdgeWrapping, RepeatWrapping, Vector4 } from 'three/webgpu';
 import {
-  Fn, If, Loop, Return, atan, clamp, cos, exp, float, int, length, log, max, min, mix, select,
+  Fn, If, Loop, Return, atan, clamp, cos, exp, float, floor, fract, int, length, log, max, min, mix, mod, select,
   sin, smoothstep, storage, texture, textureStore, uint, uniform, uv, uvec2, vec2, vec3, vec4, instanceIndex
 } from 'three/tsl';
 
@@ -87,6 +87,22 @@ export function profilNCpu(pustka, R, lnK, zasieg = SMUGI_TUNE.poswiataZasieg, w
   }
   return out;
 }
+/**
+ * PROMIENIE WYŁANIANIA — lustro CPU kernela sumy dla jednego kąta: pierwsza pustka na promieniu (teksel z pustką > 0,5,
+ * początek teksela) i siła kierunku. Zwraca { rho0 (null — z tego kierunku źródła nie widać), sila }.
+ */
+export function kierunekWylaniaCpu(pustka, R, lnK, start = SMUGI_TUNE.wylStart) {
+  const NR = SMUGI_MASKA.promienie;
+  for (let j = 0; j < NR; j++) {
+    const mid = rhoZT((j + 0.5) / NR, lnK);
+    if (!(wagaZrodla(mid, R) > 1e-20)) continue;
+    let e = 0;
+    for (let k = 0; k < PROBKI; k++) e += pustka(rhoZT((j + (k + 0.5) / PROBKI) / NR, lnK));
+    if (e / PROBKI > 0.5) { const rho0 = rhoZT(j / NR, lnK); return { rho0, sila: silaKierunkuWylania(rho0, R, start) }; }
+  }
+  return { rho0: null, sila: 0 };
+}
+
 /** Odczyt profilu w ρ jak w „uber” (liniowo między środkami tekseli, obcięcie do brzegów). */
 export function odczytNCpu(profil, rho, lnK) {
   const NR = SMUGI_MASKA.promienie;
@@ -121,16 +137,23 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
     uSila: uniform(new Vector4(0, 0, 0, 0)),
     uKsztalt: uniform(new Vector4(0, 0, 0, 0)),
     uPosw: uniform(new Vector4(0, 0, 0, 0)),
+    // promienie wyłaniania: x — siła [HDR] (0 — wyłączone: „subtelne”), y — `wylStart`, z — czas migotania [s], w — 1 =
+    // struktura kątowa także w snopach szczelin
+    uWyl: uniform(new Vector4(0, 0, 0, 0)),
     maska: celSmug('slonceSmugi.maska'),
     suma: celSmug('slonceSmugi.suma'),
     scena: sceneTexture,
     bezpieczny,
     bufor: attr,
+    // na kąt: x — siła kierunku promieni wyłaniania (wygładzona), y — t pierwszej pustki (oś maski, wygładzone)
+    buforKatow: new StorageBufferAttribute(new Float32Array(SMUGI_MASKA.katy * 4), 4),
     stanRW: storage(attr, 'vec4', 1).setName('slonceSmugiStan'),
     stanRO: storage(attr, 'vec4', 1).toReadOnly().setName('slonceSmugiStanOdczyt'),
     kernele: [],
     odczyt: null
   };
+  S.katyRW = storage(S.buforKatow, 'vec4', NA).setName('slonceSmugiKaty');
+  S.katyRO = storage(S.buforKatow, 'vec4', NA).toReadOnly().setName('slonceSmugiKatyOdczyt');
   const { uPar, uPosw } = S;
   const uvZP = (q) => vec2(q.x.div(uPar.y).mul(0.5).add(0.5), float(0.5).sub(q.y.mul(0.5)));
   const lnK = max(uPosw.x, LN_MIN);
@@ -186,9 +209,11 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
       const i = instanceIndex.toVar();
       const u0 = float(i).add(0.5).div(NA).toVar();
       const ns = vec4(0.0).toVar(), ds = vec4(0.0).toVar();   // liczniki i mianowniki kanałów (s, m, l, p)
+      const r0 = float(-1.0).toVar();                          // t pierwszej pustki (promienie wyłaniania), −1 — brak
       Loop({ start: int(0), end: int(NR), type: 'int', condition: '<' }, ({ i: j }) => {
         const v = float(j).add(0.5).div(NR).toVar();
         const c0 = texture(wej, vec2(u0, v)).toVar();
+        If(r0.lessThan(0.0).and(c0.y.greaterThan(1e-20)).and(c0.x.greaterThan(c0.y.mul(0.5))), () => { r0.assign(float(j).div(NR)); });
         const sm = vec2(0.0).toVar(), sl = vec2(0.0).toVar(), sp = vec2(0.0).toVar();
         for (let k = -nM; k <= nM; k++) sm.addAssign(texture(wej, vec2(u0.add(k * dM), v)).xy);
         for (let k = 1; k <= nW; k++) {
@@ -199,6 +224,16 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
         ds.addAssign(vec4(c0.y, sm.y, sl.y, sp.y));
         textureStore(out, uvec2(i, uint(j)), clamp(ns.div(max(ds, vec4(1e-30))), vec4(0.0), vec4(1.0)));
       });
+      // PROMIENIE WYŁANIANIA: siła kierunku z pierwszej pustki (lustro `kierunekWylaniaCpu`), wygładzona w czasie jak stan
+      const R = max(B.uBlask.z, 1e-5);
+      const znal = r0.greaterThanEqual(0.0);
+      const rho0 = rhoT(max(r0, 0.0), lnK);
+      const sila = select(znal, exp(max(rho0.sub(1.0), 0.0).mul(R).negate().div(max(S.uWyl.y, 1e-4))), float(0.0));
+      const prev = S.katyRW.element(i).toVar();
+      const ok = prev.x.greaterThanEqual(0.0).and(prev.x.lessThanEqual(1.0)).and(prev.y.greaterThanEqual(0.0)).and(prev.y.lessThanEqual(1.0));
+      const k = select(ok.and(uPar.z.lessThan(0.5)), clamp(B.uSondaRad.w, 0.0, 1.0), float(1.0));
+      const t0 = select(znal, r0, select(ok, prev.y, float(1.0)));
+      S.katyRW.element(i).assign(vec4(mix(select(ok, prev.x, sila), sila, k), mix(select(ok, prev.y, t0), t0, k), 0.0, 0.0));
     })().compute(NA).setName('slonceSmugiSuma'));
   }
 
@@ -239,6 +274,31 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
   return S;
 }
 
+const NA_U = SMUGI_MASKA.katy;
+// szum wartości okresowy po kącie (x w [0, F) — komórki modulo F; hasz z sin — wejście małe, całkowite)
+const haszKomorki = (c, sol) => fract(sin(c.mul(12.9898).add(sol)).mul(43758.5453));
+function szumOkresowy(x, F, sol) {
+  const c = floor(x).toVar();
+  const f = x.sub(c);
+  const a = haszKomorki(mod(c, F), sol), b = haszKomorki(mod(c.add(1.0), F), sol);
+  return mix(a, b, f.mul(f).mul(float(3.0).sub(f.mul(2.0))));
+}
+/**
+ * STRUKTURA KĄTOWA promieni wyłaniania: `u` — kąt (0–1), `s` — odległość od startu [pół wysokości kadru], `t` — czas.
+ * Trzy częstości (37 / 97 / 233 na obwód) z bardzo wolnym dryfem; przy źródle drobne smugi, dalej szersze i miększe.
+ * Wynik ~0,12–1,5 (średnio ~0,6): kilkanaście–kilkadziesiąt smug różnej szerokości zamiast równego snopu.
+ */
+export function strukturaKata(u, s, t) {
+  const n1 = szumOkresowy(u.mul(37.0).add(t.mul(0.011)), 37.0, 1.7);
+  const n2 = szumOkresowy(u.mul(97.0).sub(t.mul(0.017)), 97.0, 5.3);
+  const n3 = szumOkresowy(u.mul(233.0).add(t.mul(0.023)), 233.0, 9.1);
+  const drobne = n2.mul(0.5).add(n3.mul(0.5));
+  const szerokie = n1.mul(0.6).add(n2.mul(0.4));
+  const n = mix(drobne, szerokie, smoothstep(0.0, 0.35, s));
+  const w = smoothstep(0.32, 0.88, n);
+  return w.mul(w).mul(1.4).add(0.12);
+}
+
 /**
  * Smugi w „uber” (wklejane w gałąź blasku): `p` — piksel w pół wysokości kadru (y w górę), `uvTex` — UV kwadu (v od
  * góry; surowa alfa sceny — w `sceneColor.a` „uber” jest już dodany bloom). Zwraca { wynik — vec4 var (x — N: widoczna
@@ -251,6 +311,8 @@ export function smugiWUber(B, p, uvTex) {
   const S = B.smugi;
   const wynik = vec4(1.0, 0.0, 0.0, 0.0).toVar();
   const dod = vec2(0.0, 1.0).toVar();
+  // promienie wyłaniania: x — profil × siła kierunku × struktura, y — struktura kątowa w pikselu (1 bez promieni)
+  const wyl = vec2(0.0, 1.0).toVar();
   const podglad = vec3(-1.0).toVar();
   If(S.uSila.z.greaterThan(0.5), () => {
     const R = max(B.uBlask.z, 1e-5);
@@ -279,8 +341,24 @@ export function smugiWUber(B, p, uvTex) {
     const st = S.stanRO.element(0);
     wynik.assign(vec4(N, clamp(st.x, 0.0, 1.0), re, promienie));
     dod.assign(vec2(clamp(st.z, 0.0, 1.0), Pp));
-    If(S.uSila.w.greaterThan(0.5), () => { podglad.assign(vec3(float(1.0).sub(N), N, promienie.mul(4.0))); });
+    // PROMIENIE WYŁANIANIA (tylko „mocne”): kierunek z bufora kątów (dwa sąsiednie kąty), start w pierwszej pustce,
+    // struktura z szumu po kącie (stała względem środka tarczy, wolne migotanie)
+    If(S.uWyl.x.greaterThan(0.0).or(S.uWyl.w.greaterThan(0.5)), () => {
+      const fi = u.mul(NA_U).sub(0.5).toVar();
+      const i0 = floor(fi).toVar();
+      const fr = fi.sub(i0);
+      const ia = uint(mod(i0.add(NA_U), NA_U)), ib = uint(mod(i0.add(NA_U + 1), NA_U));
+      const pa = S.katyRO.element(ia), pb = S.katyRO.element(ib);
+      const sila = clamp(mix(pa.x, pb.x, fr), 0.0, 1.0);
+      const rho0 = max(rhoT(clamp(mix(pa.y, pb.y, fr), 0.0, 1.0), max(S.uPosw.x, LN_MIN)), 1.0);
+      const s = max(rho.sub(rho0), 0.0).mul(R).toVar();
+      const str = strukturaKata(u, s, S.uWyl.z).toVar();
+      const T = SMUGI_TUNE;
+      const prof = smoothstep(0.0, 0.008, s).mul(exp(s.negate().div(T.wylZanik))).mul(float(1.0).sub(smoothstep(T.wylKoniecOd, T.wylKoniecDo, s)));
+      wyl.assign(vec2(prof.mul(sila).mul(str), str));
+    });
+    If(S.uSila.w.greaterThan(0.5), () => { podglad.assign(vec3(float(1.0).sub(N), N, promienie.mul(4.0).add(wyl.x))); });
     If(S.uSila.w.greaterThan(1.5), () => { podglad.assign(vec3(-2.0, pPix, 0.0)); });
   });
-  return { wynik, dod, podglad };
+  return { wynik, dod, wyl, podglad };
 }

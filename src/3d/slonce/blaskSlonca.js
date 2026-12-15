@@ -278,7 +278,16 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
       // sufit pojedynczego snopu (szeroka szczelina nie robi „latarni”), maska widocznością piksela przy tarczy
       const snop = min(sm.w.mul(3.0), float(1.0)).mul(mix(sm.x.mul(sm.x), float(1.0), smoothstep(0.0, 0.12, sm.z))).mul(exp(re0.negate().div(L))).mul(float(0.5).div(re0.div(L).mul(6.0).add(1.0)).add(0.5))
         .add(sm.x.mul(0.25).mul(exp(re0.negate().div(L.mul(0.15)))).mul(smoothstep(0.01, 0.08, zas))).mul(pp.mul(pp));
-      sceneColor.rgb.addAssign(max(B.uBlaskKolor.xyz.mul(B.smugi.uSila.x.mul(snop).mul(obecnosc)), vec3(0.0)));
+      // „mocne”: snop szczeliny też z wiązki cieńszych smug (struktura kątowa), nie jeden równy snop
+      const snopS = snop.mul(mix(float(1.0), smU.wyl.y, step(0.5, B.smugi.uWyl.w)));
+      sceneColor.rgb.addAssign(max(B.uBlaskKolor.xyz.mul(B.smugi.uSila.x.mul(snopS).mul(obecnosc)), vec3(0.0)));
+      // PROMIENIE WYŁANIANIA („mocne”, runda 5): wachlarz smug z widocznej części źródła przy częściowej zasłonie — start
+      // w pierwszej pustce kierunku, siła z jej głębokości za zasłoną, obecność z zasłoniętej części źródła (0 bez zasłon
+      // i gdy nic nie widać — `obecnoscWylania`), nie na pikselach zasłaniających (pustka²), z sufitem
+      const zz = clamp(zas, 0.0, 1.0);
+      const obW = smoothstep(0.02, 0.12, zz).mul(float(1.0).add(zz.mul(float(1.0).sub(zz)).mul(4.0))).mul(smoothstep(0.0, 0.2, float(1.0).sub(zz)));
+      const wylJ = min(smU.wyl.x.mul(B.smugi.uWyl.x).mul(obW).mul(pp.mul(pp)), float(2.5));
+      sceneColor.rgb.addAssign(max(B.uBlaskKolor.xyz.mul(wylJ), vec3(0.0)));
       If(smU.podglad.x.greaterThanEqual(0.0), () => { sceneColor.rgb.assign(smU.podglad); });
       If(smU.podglad.x.lessThan(-1.5), () => { sceneColor.rgb.assign(vec3(smU.podglad.y)); });
     }

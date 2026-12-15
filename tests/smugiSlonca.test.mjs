@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 globalThis.window = globalThis.window || {};
 const THREE = await import('three/webgpu');
 const { utworzBlaskSlonca, zbudujSondeSlonca } = await import('../src/3d/slonce/blaskSlonca.js');
-const { zbudujSmugiSlonca, SMUGI_MASKA, katTeksela, uKierunku, rhoZT, tZRho, profilNCpu, odczytNCpu } = await import('../src/3d/slonce/smugiSlonca.js');
+const { zbudujSmugiSlonca, SMUGI_MASKA, katTeksela, uKierunku, rhoZT, tZRho, profilNCpu, odczytNCpu, kierunekWylaniaCpu } = await import('../src/3d/slonce/smugiSlonca.js');
 const { createSkySphereMeshMaterial, createSkySphereUniforms } = await import('../src/3d/skySphere.tsl.js');
 const W = await import('../src/3d/slonce/slonceWybory.js');
 const { createPostUniforms, createUberPost, hdrBezpieczny } = await import('../src/3d/tsl/postGry.js');
@@ -33,7 +33,9 @@ const bezPow = (wgsl, m) => assert.doesNotMatch(wgsl, /\bpow\s*\(/, `${m}: bez p
 const body = (src, start) => { const i = src.indexOf(start); assert.ok(i >= 0, start); const j = src.indexOf('\n  },\n', i); return src.slice(i, j); };
 
 test('siła i kształt smug: poziomy przełącznika, wygaszenie za kadrem i przy tarczy zalewającej kadr; mała tarcza — dalekie snopy', () => {
-  assert.deepEqual(W.silaSmug('wylaczone', 0.1, 1), { jasne: 0, ciemne: 0 });
+  assert.deepEqual(W.silaSmug('wylaczone', 0.1, 1), { jasne: 0, ciemne: 0, wylanianie: 0 });
+  assert.equal(W.silaSmug('subtelne', 0.1, 1).wylanianie, 0, '„subtelne” bez promieni wyłaniania (uczciwe)');
+  assert.ok(W.silaSmug('mocne', 0.1, 1).wylanianie > 0, '„mocne” — promienie wyłaniania');
   const sub = W.silaSmug('subtelne', 0.1, 1), moc = W.silaSmug('mocne', 0.1, 1);
   assert.ok(moc.jasne > sub.jasne && moc.ciemne > sub.ciemne && sub.jasne > 0, 'mocne > subtelne > 0');
   assert.ok(moc.ciemne <= 1);
@@ -236,4 +238,41 @@ test('tło za Słońcem: kwadrat w płaszczyźnie środka pisze w alfę znacznik
   const n = read('src/3d/slonce/slonceNowe.js');
   assert.match(n, /s\.tarcza, s\.korona, s\.tloZa/, 'rozgrzewka');
   assert.match(n, /SMUGI_TUNE\.poswiataOkno \* SMUGI_TUNE\.poswiataZasieg/, 'rozmiar = zasięg poświaty smug');
+});
+
+test('PROMIENIE WYŁANIANIA (lustro CPU): zero bez zasłon, zero z kierunku zasłoniętego, siła maleje z głębokością pierwszej pustki', () => {
+  const R = 0.025, lnK = Math.log(W.poswiataSmug(R).rhoKoniec);
+  // bez zasłon: obecność 0 (zasłonięta część źródła 0) — wynik 0 niezależnie od siły kierunku
+  assert.equal(W.obecnoscWylania(0), 0);
+  assert.equal(W.obecnoscWylania(1), 0, 'nic nie widać — zero');
+  assert.ok(W.obecnoscWylania(0.4) > W.obecnoscWylania(0.05) && W.obecnoscWylania(0.4) > 1, 'najmocniej przy częściowej zasłonie');
+  // kierunek z widoczną tarczą — pełna siła, start od środka
+  const czysty = kierunekWylaniaCpu(() => 1, R, lnK);
+  assert.equal(czysty.rho0, 0); assert.equal(czysty.sila, 1);
+  // kierunek zasłonięty w całym zasięgu poświaty — zero
+  assert.equal(kierunekWylaniaCpu(() => 0, R, lnK).sila, 0);
+  // pustka od ρ = r: monotonicznie słabiej im głębiej (tuż za brzegiem tarczy mocno)
+  let poprz = 2;
+  for (const r of [0.5, 1.0, 1.3, 2, 3, 5, 8]) {
+    const k = kierunekWylaniaCpu((rho) => (rho >= r ? 1 : 0), R, lnK);
+    assert.ok(k.rho0 != null && k.sila <= poprz + 1e-12, `r ${r}: siła ${k.sila}`);
+    poprz = k.sila;
+  }
+  assert.ok(kierunekWylaniaCpu((rho) => (rho >= 1.2 ? 1 : 0), R, lnK).sila > 0.8, 'tuż za krawędzią — mocny');
+  assert.ok(kierunekWylaniaCpu((rho) => (rho >= 8 ? 1 : 0), R, lnK).sila < 0.05, 'głęboko za kadłubem — prawie nic');
+  // profil po promieniu: 0 na starcie, jasny przy źródle, do zera na końcu
+  assert.equal(W.profilWylania(0), 0);
+  assert.ok(W.profilWylania(0.02) > W.profilWylania(0.3) && W.profilWylania(0.3) > 0);
+  assert.equal(W.profilWylania(0.9), 0);
+});
+
+test('PROMIENIE WYŁANIANIA w „uber”: struktura kątowa z szumu (bez pow), bufor kątów w kernelu sumy, sufit jasności, pustka²', () => {
+  const m = read('src/3d/slonce/smugiSlonca.js');
+  assert.match(m, /S\.katyRW\.element\(i\)\.assign/, 'siła kierunku i start w buforze kątów, wygładzone');
+  const b = read('src/3d/slonce/blaskSlonca.js');
+  assert.match(b, /min\(smU\.wyl\.x\.mul\(B\.smugi\.uWyl\.x\)\.mul\(obW\)\.mul\(pp\.mul\(pp\)\), float\(2\.5\)\)/, 'sufit i sylwetka');
+  const rt = new THREE.RenderTarget(64, 32, { type: THREE.HalfFloatType, samples: 4 });
+  const B = utworzBlaskSlonca(); zbudujSondeSlonca(B, rt.texture, hdrBezpieczny); const S = zbudujSmugiSlonca(B, rt.texture, hdrBezpieczny);
+  bezPow(buildCompute(S.kernele[1]), 'suma z kątami');
+  assert.match(read('src/3d/core3d.js'), /S\.uWyl\.value\.set\(so\.wylanianie, SMUGI_TUNE\.wylStart,/);
 });

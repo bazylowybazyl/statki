@@ -30,7 +30,7 @@ export const WPISY_PRZELACZNIKOW_SLONCA = Object.freeze([
   }),
   Object.freeze({
     id: 'slonceSmugi', nazwa: 'Smugi Słońca', krotko: 'Smugi',
-    opis: 'Smugi światła od nowego Słońca („god rays”): okręt, ring albo planeta przed tarczą rzuca ciemne kliny w blasku, a przez szczeliny między nadbudówkami przechodzą jasne snopy.',
+    opis: 'Smugi światła od nowego Słońca („god rays”): okręt, ring albo planeta przed tarczą lub jej poświatą rzuca ciemne kliny, a przez szczeliny między nadbudówkami przechodzą jasne snopy. Subtelne — tylko to, co wynika z zasłony; mocne — do tego wachlarz smug wychodzący zza krawędzi, gdy Słońce wyłania się zza okrętu.',
     opcje: [{ wartosc: 'wylaczone', etykieta: 'wyłączone' }, { wartosc: 'subtelne', etykieta: 'subtelne' }, { wartosc: 'mocne', etykieta: 'mocne' }],
     domyslna: SLONCE_DOMYSLNE.smugi, tryb: 'naZywo',
     przyZmianie: (v) => ustawSlonce({ smugi: v })
