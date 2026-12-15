@@ -14,6 +14,7 @@
 //  • WRAK nie ma tarczy (pole gaśnie); słabe pole (< 35% HP) — obraz czerwienieje i drga (`TARCZE.slabe`).
 // Bez alokacji w kroku: tablice typowane, lista gorących binów.
 import { ksztaltTarczy, binPunktu } from './ksztalt.js';
+import { SHIP_STANCE_TUNE } from '../../game/shipModes.js';
 
 export const STAN_TARCZY = Object.freeze({ WYL: 0, ROZRUCH: 1, AKTYWNA: 2, PEKANIE: 3, GASZENIE: 4 });
 const S = STAN_TARCZY;
@@ -22,7 +23,19 @@ const S = STAN_TARCZY;
 export const KLASA_TARCZY = Object.freeze({ pd: 0, main: 1, special: 2 });
 export const NAZWY_KLAS_TARCZY = Object.freeze(['pd', 'main', 'special']);
 
+/**
+ * TRYB TARCZE gracza (dawna postawa „TARCZE” — `SHIP_STANCE_TUNE.shield` w `src/game/shipModes.js`, liczby 1:1): pole
+ * 3× twardsze na przebicie i widoczne, odbudowa 2,5× szybsza i 2× wcześniej, przyjmuje 65% obrażeń; okręt wolniejszy
+ * (limit lotu × 0,4, ciąg × 0,5) i mniej zwrotny (przyspieszenie obrotu × 0,45, największa prędkość obrotu × 0,55).
+ */
+const _P = SHIP_STANCE_TUNE.shield;
+export const POSTAWA_TARCZ = Object.freeze({
+  twardosc: _P.shieldHardness, odbudowa: _P.shieldRegen, opoznienie: _P.shieldDelay, przyjmuje: _P.shieldTaken,
+  lot: _P.speed, ciag: _P.thrust, obrot: _P.turn, obrotMaks: _P.turnRate
+});
+
 export const TARCZE = Object.freeze({
+  postawa: POSTAWA_TARCZ,
   progAktywacji: 0.2,       // HP / max — ponowny rozruch (SHIELD_REACTIVATION_HP_THRESHOLD)
   progBlokowania: 0.2,      // postęp rozruchu, od którego pole blokuje (SHIELD_BLOCKING_ACTIVATION_THRESHOLD)
   aktywacja: 1.8,           // 1/s — postęp rozruchu (ACTIVATION_SPEED)
@@ -97,6 +110,7 @@ export class TarczaOkretu {
     this.stan = S.ROZRUCH; this.postep = 0;   // start pola = rozruch (dawny stan 'activating' encji)
     this.pekanieT = 0;
     this.wl = true;                     // włączona (przełącznik „Tarcze” sceny, wrak — `krok`)
+    this.postawa = false;               // tryb TARCZE gracza (`POSTAWA_TARCZ`; scena ustawia co krok — `postawaTarcz`)
     const n = this.K.nBinow;
     this.E = new Float32Array(n);       // energia binu
     this.B = new Float32Array(n);       // przebicie binu 0…1
@@ -162,7 +176,7 @@ export class TarczaOkretu {
 
   _odbudowa(dt) {
     if (this.zegar > 0) this.zegar = Math.max(0, this.zegar - dt);
-    else if (this.val < this.max) this.val = Math.min(this.max, this.val + this.odbudowa * dt);
+    else if (this.val < this.max) this.val = Math.min(this.max, this.val + this.odbudowa * (this.postawa ? POSTAWA_TARCZ.odbudowa : 1) * dt);
   }
 
   /**
@@ -171,9 +185,9 @@ export class TarczaOkretu {
    */
   trafienie(x, y, z, obrazenia, klasa) {
     const dmg = Math.max(0, obrazenia || 0);
-    const a = Math.min(this.val, dmg);
+    const a = Math.min(this.val, dmg * (this.postawa ? POSTAWA_TARCZ.przyjmuje : 1));
     this.val -= a;
-    this.zegar = this.opoznienie;
+    this.zegar = this.opoznienie * (this.postawa ? POSTAWA_TARCZ.opoznienie : 1);
     this.licz.trafienia++; this.licz.pochloniete += a;
     this._nagrzej(x, y, z, dmg, klasa);
     return a;
@@ -210,8 +224,9 @@ export class TarczaOkretu {
 
   _stygnij(dt) {
     if (!this._nGor) return;
-    const ch = Math.exp(-dt / TARCZE.chlodzenie), prog = TARCZE.prog * this.twardosc;
-    const narast = TARCZE.tempoPrzebicia / Math.sqrt(this.twardosc) * dt, opad = TARCZE.zamykanie * dt;
+    const tw = this.twardosc * (this.postawa ? POSTAWA_TARCZ.twardosc : 1);
+    const ch = Math.exp(-dt / TARCZE.chlodzenie), prog = TARCZE.prog * tw;
+    const narast = TARCZE.tempoPrzebicia / Math.sqrt(tw) * dt, opad = TARCZE.zamykanie * dt;
     const E = this.E, B = this.B, L = this._gor;
     let i = 0;
     while (i < this._nGor) {
