@@ -68,6 +68,7 @@ export function bronOkretu(id) {
   const obrot = (OBROT_ROZMIARU[w.size] || 80) * DEG;
   const b = Object.freeze({
     id, nazwa: w.name || id, rozmiar: w.size || 'M', kategoria: w.category || '',
+    pd: w.mountType === 'aux',      // obrona punktowa — własny stały mnożnik zasięgu (`MNOZNIK_PD`), nie „Zasięg dział”
     rodzaj: rakieta ? RODZAJ.RAKIETA : wiazka ? RODZAJ.WIAZKA : RODZAJ.POCISK,
     rodzina,
     // prawo trafienia (`strzal`, `belkiStrzalu`)
@@ -124,6 +125,12 @@ export const NASTAWY_WALKI = Object.freeze({ zasiegDzial: 1, zasiegRakiet: 1, pr
 /** Domyślne PRZEŁĄCZNIKÓW nowej gry (decyzja użytkownika 2026-12-14 po locie: „X4 rakiety x3” — ×4 działa, ×3 rakiety,
  * prędkość rośnie z zasięgiem). Karty `MASTER_WEAPONS` nie zmieniamy — balans broni osobno. */
 export const NASTAWY_GRY = Object.freeze({ zasiegDzial: 4, zasiegRakiet: 3, predkosc: PREDKOSC_POCISKOW.Z_ZASIEGIEM });
+/**
+ * Zasięg OBRONY PUNKTOWEJ (CIWS, laser PD, flak): własny STAŁY mnożnik, nie przełącznik „Zasięg dział” (rozstrzygnięcie sesji
+ * prowadzącej 2026-12-15: ×4 dawał oknu ostrzału rakiety ~3,3 s i z salwy nie dochodziło nic; bez nowego przełącznika —
+ * liczba czeka na ocenę balansu użytkownika razem z liczbą luf). CIWS Mk I: 1500 → 3000 j., prędkość × 2 (tryb `zZasiegiem`).
+ */
+export const MNOZNIK_PD = 2;
 /** Mnożnik zasięgu rakiet karty w locie rdzenia (demo miasta: zasięg karty × 1,6 — łuk i wachlarz salwy). */
 export const ZAPAS_RAKIET = 1.6;
 /** Czas życia pocisku = zasięg / prędkość × zapas. */
@@ -148,7 +155,7 @@ const _lot = new Map();   // id broni → Map(klucz liczbowy k × tryb → lot) 
 export function lotBroni(B, n = NASTAWY_WALKI) {
   if (!B) return null;
   const rak = B.rodzaj === RODZAJ.RAKIETA;
-  const k = rak ? n.zasiegRakiet : n.zasiegDzial;
+  const k = rak ? n.zasiegRakiet : B.pd ? MNOZNIK_PD : n.zasiegDzial;
   const stala = !rak && n.predkosc === PREDKOSC_POCISKOW.STALA;
   let m = _lot.get(B.id);
   if (!m) { m = new Map(); _lot.set(B.id, m); }

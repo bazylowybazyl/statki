@@ -147,7 +147,7 @@ export function krokObronyOkretu(walka, ok, W, blokada) {
   const R = zasMaks + (ok.d.promien || 500), R2 = R * R;
   const zK = S.zK, zS = S.zS;
   for (let s = 0; s < M.hi; s++) {
-    if (!M.zyje[s] || !M.wrogi(s, st)) continue;
+    if (!M.zyje[s] || !(M.wrogi(s, st) || (M.cel[s] === ok.id && M.strona[s] !== st))) continue;   // wróg albo leci w TEN okręt
     const dx = M.x[s] - p.x, dy = M.y[s] - p.y, dz = M.z[s] - p.z, d2 = dx * dx + dy * dy + dz * dz;
     if (d2 > R2) continue;
     const d = Math.sqrt(d2) || 1;
@@ -364,23 +364,25 @@ export function wiezaPd(walka, ok, W, i, w, B, vb, wb, aktywna) {
   }
   // życie pocisku: do punktu wyprzedzenia + zapas, przy prędkości względnej pocisku (broń × k; prędkość okrętu bez znaczenia)
   walka._pdZycie[0] = lot.predkosc > 0 ? (l + PD.zapasLotu) / lot.predkosc : 0;
+  walka._pdDlugosc[0] = l + PD.zapasLotu;      // wiązka (laser PD): do celu z zapasem
   walka.strzalPd(ok, w, i, B, bi, _wy, _kd, _v);
   W.przel[i] = B.przeladowanie * (1 + (losPd(walka._pdLos) * 2 - 1) * 0.06);
   S.strzaly++;
 }
 
 /**
- * Pocisk PD (odcinek kroku w SEG = [ax, ay, az, bx, by, bz], świat) broni `bi` w małe cele wrogie stronie `stronaI`:
+ * Pocisk PD (odcinek kroku w SEG = [ax, ay, az, bx, by, bz], świat) broni `bi` w małe cele wrogie stronie `stronaI` albo
+ * lecące w okręt `strzelec` (id, −1 — brak; okręt neutralny broni się przed rakietą wycelowaną w niego):
  * najbliższe trafienie → slot w `wynik[0]`, u w `wynik[1]`; true / false. Zapalnik CIWS w myśliwce — `PD_ZAPALNIK[bi]`.
  * Odcinek w tablicy — gorąca pętla pocisków (liczby w argumentach wywołania niewklejonego idą w pudełka).
  */
-export function trafienieMalych(M, stronaI, bi, SEG, wynik) {
+export function trafienieMalych(M, stronaI, bi, SEG, wynik, strzelec) {
   const ax = SEG[0], ay = SEG[1], az = SEG[2];
   const L = Math.abs(SEG[3] - ax) + Math.abs(SEG[4] - ay) + Math.abs(SEG[5] - az);
   const zap = PD_ZAPALNIK[bi];
   let best = -1, bestU = 2;
   for (let s = 0; s < M.hi; s++) {
-    if (!M.zyje[s] || !M.wrogi(s, stronaI)) continue;
+    if (!M.zyje[s] || !(M.wrogi(s, stronaI) || (M.cel[s] === strzelec && strzelec >= 0 && M.strona[s] !== stronaI))) continue;
     // szybkie odrzucenie: pudło odcinka ± (ruch celu + kula + zapas)
     const z = M.rodzaj[s] === RODZAJ_MALEGO.MYSLIWIEC ? zap : 0;
     const R = L + (Math.abs(M.vx[s]) + Math.abs(M.vy[s]) + Math.abs(M.vz[s])) * DT * 2 + M.promien[s] + z + 1;
@@ -394,12 +396,12 @@ export function trafienieMalych(M, stronaI, bi, SEG, wynik) {
 }
 
 /** Promień wiązki PD (SEG jak wyżej; natychmiast: cele w swoim miejscu teraz) w małe cele wrogie → slot i u w `wynik`. */
-export function promienWMale(M, stronaI, SEG, wynik) {
+export function promienWMale(M, stronaI, SEG, wynik, strzelec) {
   const ax = SEG[0], ay = SEG[1], az = SEG[2], sx = SEG[3] - ax, sy = SEG[4] - ay, sz = SEG[5] - az, L2 = sx * sx + sy * sy + sz * sz;
   if (L2 < 1e-9) return false;
   let best = -1, bestU = 2;
   for (let s = 0; s < M.hi; s++) {
-    if (!M.zyje[s] || !M.wrogi(s, stronaI)) continue;
+    if (!M.zyje[s] || !(M.wrogi(s, stronaI) || (M.cel[s] === strzelec && strzelec >= 0 && M.strona[s] !== stronaI))) continue;
     const ox = M.x[s] - ax, oy = M.y[s] - ay, oz = M.z[s] - az;
     const u = (ox * sx + oy * sy + oz * sz) / L2;
     if (u < 0 || u > 1) continue;

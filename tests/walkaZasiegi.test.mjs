@@ -40,7 +40,9 @@ async function wstawPocisk(sc, p, v, bronId = 'railgun_mk2', zycie = 5) {
 
 test('lotBroni: zasięg × k, prędkość rośnie z zasięgiem albo stała (czas lotu × k), rakiety i wiązki; nastawy z wejścia', async () => {
   const { bronOkretu, lotBroni, nastawyWalki, NASTAWY_WALKI, NASTAWY_GRY, ZAPAS_ZYCIA, RODZAJ } = await import('../src/okrety-szkielet/walka/bronie.js');
-  const T = bronOkretu('railgun_mk2'), Y = bronOkretu('special_yamato_l'), R = bronOkretu('missile_rack'), PD = bronOkretu('laser_pd_mk1');
+  const { MNOZNIK_PD } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const T = bronOkretu('railgun_mk2'), Y = bronOkretu('special_yamato_l'), R = bronOkretu('missile_rack'), WZ = bronOkretu('beam_continuous');
+  const PD = bronOkretu('laser_pd_mk1'), CW = bronOkretu('ciws_mk1');
   assert.equal(T.zasieg, 2250); assert.equal(Y.zasieg, 3000);   // karta zostaje (dema)
   for (const k of [1, 2, 3, 4]) {
     const zz = lotBroni(T, nastawyWalki({ zasiegDzial: k, predkosc: 'zZasiegiem' }));
@@ -50,7 +52,11 @@ test('lotBroni: zasięg × k, prędkość rośnie z zasięgiem albo stała (czas
     const st = lotBroni(Y, nastawyWalki({ zasiegDzial: k, predkosc: 'stala' }));
     assert.equal(st.zasieg, 3000 * k); assert.equal(st.predkosc, 9000);
     assert.ok(Math.abs(st.czasLotu - 3000 * k / 9000) < 1e-12, 'czas lotu × k');
-    assert.equal(lotBroni(PD, nastawyWalki({ zasiegDzial: k })).zasieg, PD.zasieg * k, 'wiązka × k');
+    assert.equal(lotBroni(WZ, nastawyWalki({ zasiegDzial: k })).zasieg, WZ.zasieg * k, 'wiązka × k');
+    // obrona punktowa: STAŁY mnożnik (`MNOZNIK_PD`), nie „Zasięg dział” (rozstrzygnięcie sesji prowadzącej 2026-12-15)
+    assert.equal(lotBroni(PD, nastawyWalki({ zasiegDzial: k })).zasieg, PD.zasieg * MNOZNIK_PD, 'laser PD — stały mnożnik');
+    const cw = lotBroni(CW, nastawyWalki({ zasiegDzial: k, predkosc: 'zZasiegiem' }));
+    assert.equal(cw.zasieg, 1500 * MNOZNIK_PD); assert.equal(cw.predkosc, CW.predkosc * MNOZNIK_PD);
   }
   // rakiety: osobny mnożnik, prędkość z karty, życie rośnie z zasięgiem
   assert.equal(R.rodzaj, RODZAJ.RAKIETA);

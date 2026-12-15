@@ -233,6 +233,7 @@ export class Walka {
     // MAŁE CELE (`maleCele.js`): rakiety w locie są w rejestrze (slot na rakietę), obrona punktowa je zestrzeliwuje
     this.male = new MaleCele();
     this.rakSlot = new Int32Array(WALKA.maksRakiet).fill(-1);
+    this.rakGen = new Uint32Array(WALKA.maksRakiet);            // wcielenie slotu rakiety (`usun` / `przesun` z `gen`)
     this.rakBron = new Int16Array(WALKA.maksRakiet);
     this.rakZestrzel = new Uint8Array(WALKA.maksRakiet);   // zestrzelona — pocisk puli zdejmie się w swoim przebiegu
     this._rakietaZestrzelona = (s, ri, sprawca) => this.rakietaZestrzelona(ri, sprawca);
@@ -245,7 +246,8 @@ export class Walka {
     this.stronaP = new Uint8Array(N);
     this._pdIdx = new Int32Array(MALE_CELE.maks).fill(-1);
     this._mw = new Float64Array(2); this._segPd = new Float64Array(6);
-    this._pdZycie = new Float64Array(1);                // życie następnego pocisku PD [s] (do celu z zapasem; 0 — lot broni)
+    this._pdZycie = new Float64Array(1);
+    this._pdDlugosc = new Float64Array(1);              // długość następnej wiązki PD [j.] (do celu z zapasem; 0 — zasięg broni)                // życie następnego pocisku PD [s] (do celu z zapasem; 0 — lot broni)
     this._zestrzWLocie = 0;                             // rakiety zestrzelone w pętli pocisków (zdjęcie na jej końcu)
     this._wLocie = false;                               // trwa pętla pocisków (`_lotPociskow`) — zestrzelenie bez `_usun`
     this._pdLos = new Uint32Array([0x9e3779b9]);     // losowość PD (`losPd`: rozrzut, przeładowanie) — własny strumień
@@ -474,7 +476,7 @@ export class Walka {
         x1 = r.zyje ? r.x : r.wx; y1 = r.zyje ? r.y : r.wy; z1 = r.zyje ? r.z : r.wz;
         if (!this.uzbr[i]) this._uzbroj(i, x1, y1, z1);
         this.vx[i] = r.vx; this.vy[i] = r.vy; this.vz[i] = r.vz;
-        if (this.rakSlot[ri] >= 0) this.male.przesun(this.rakSlot[ri], x1, y1, z1, r.vx, r.vy, r.vz);
+        if (this.rakSlot[ri] >= 0) this.male.przesun(this.rakSlot[ri], this.rakGen[ri], x1, y1, z1, r.vx, r.vy, r.vz);
         if (wyb && !this._zderzenie(i, x0, y0, z0, x1, y1, z1)) {
           // zapalnik zbliżeniowy w próżni — wybuch bez celu (obraz: trafienie w przestrzeń)
           this._zdTraf(x1, y1, z1, 0, 0, 0, 0, 0, 0, this.bron[i], -1, 0, RODZAJ.RAKIETA, this.strzelec[i]);
@@ -488,7 +490,7 @@ export class Walka {
         const bi = this.bron[i];
         const SG = this._segPd;
         SG[0] = x0; SG[1] = y0; SG[2] = z0; SG[3] = x1; SG[4] = y1; SG[5] = z1;
-        if (PD_BRONI[bi] && this.male.ile > 0 && trafienieMalych(this.male, this.stronaP[i], bi, SG, this._mw)) {
+        if (PD_BRONI[bi] && this.male.ile > 0 && trafienieMalych(this.male, this.stronaP[i], bi, SG, this._mw, this.strzelec[i])) {
           const s = this._mw[0], u = this._mw[1];
           const hx = x0 + (x1 - x0) * u, hy = y0 + (y1 - y0) * u, hz = z0 + (z1 - z0) * u;
           if (!this._zderzenie(i, x0, y0, z0, hx, hy, hz)) {
@@ -529,7 +531,7 @@ export class Walka {
     if (this.rodzaj[i] === RODZAJ.POCISK && PD_BRONI[this.bron[i]]) this.nPd--;
     if (ri >= 0) {
       this.rakWolne.push(ri); this.rakCel[ri] = -1; this.rakiety[ri].zyje = false;
-      if (this.rakSlot[ri] >= 0) { this.male.usun(this.rakSlot[ri]); this.rakSlot[ri] = -1; }
+      if (this.rakSlot[ri] >= 0) { this.male.usun(this.rakSlot[ri], this.rakGen[ri]); this.rakSlot[ri] = -1; }
     }
     if (i !== j) {
       this.px[i] = this.px[j]; this.py[i] = this.py[j]; this.pz[i] = this.pz[j];
@@ -865,6 +867,7 @@ export class Walka {
     this.ivx[j] = v[0]; this.ivy[j] = v[1]; this.ivz[j] = v[2];
     // życie: do celu (odległość do punktu wyprzedzenia `_pdZycie[0]` [s] — `obronaPunktowa.js`) z zapasem, nie dłużej niż lot broni
     const zc = this._pdZycie[0];
+    this._pdZycie[0] = 0;                                // jednorazowo (strzał spoza wieży PD — pełny lot broni)
     this.wiek[j] = 0; this.zycie[j] = zc > 0 && zc < lot.zycie ? zc : lot.zycie;
     this.bron[j] = bi; this.rodzaj[j] = RODZAJ.POCISK; this.strzelec[j] = ok.id; this.mocObj[j] = w.o;
     this.serial[j] = this.nastSerial++; this.rak[j] = -1; this.uzbr[j] = 1; this.stronaP[j] = indeksStrony(ok.strona || 'neutralny');
@@ -874,15 +877,19 @@ export class Walka {
   }
 
   _wiazka(ok, w, i, B, bi, P, dx, dy, dz, v) {
-    // promień natychmiast do zasięgu (wszystkie okręty, bez ruchu względnego): wykorzystuje odcinek pocisku
-    const zs = this.lot(B).zasieg;
+    // promień natychmiast do zasięgu (wszystkie okręty, bez ruchu względnego): wykorzystuje odcinek pocisku; laser PD —
+    // do celu + zapas (`_pdDlugosc[0]` z wieży PD, jednorazowo): pudło nie świeci do pełnego zasięgu we wrogi kadłub
+    let zs = this.lot(B).zasieg;
+    const dpd = this._pdDlugosc[0];
+    this._pdDlugosc[0] = 0;
+    if (PD_BRONI[bi] && dpd > 0 && dpd < zs) zs = dpd;
     let x1 = P[0] + dx * zs, y1 = P[1] + dy * zs, z1 = P[2] + dz * zs;
     if (this.n >= WALKA.maksPociskow) return;
     // laser obrony punktowej: najpierw małe cele wrogie strzelcowi (w swoim miejscu teraz); trafiony — koniec wiązki na nim
     let maly = -1;
     const SG = this._segPd;
     SG[0] = P[0]; SG[1] = P[1]; SG[2] = P[2]; SG[3] = x1; SG[4] = y1; SG[5] = z1;
-    if (PD_BRONI[bi] && this.male.ile > 0 && promienWMale(this.male, indeksStrony(ok.strona || 'neutralny'), SG, this._mw)) {
+    if (PD_BRONI[bi] && this.male.ile > 0 && promienWMale(this.male, indeksStrony(ok.strona || 'neutralny'), SG, this._mw, ok.id)) {
       maly = this._mw[0]; const u = this._mw[1];
       x1 = P[0] + (x1 - P[0]) * u; y1 = P[1] + (y1 - P[1]) * u; z1 = P[2] + (z1 - P[2]) * u;
     }
@@ -932,6 +939,7 @@ export class Walka {
     this.rakBron[ri] = indeksBroni(B.id); this.rakZestrzel[ri] = 0;
     this.rakSlot[ri] = this.male.dodaj(RODZAJ_MALEGO.RAKIETA, ri, ok.strona || 'neutralny', promienRakiety(B.id), hpRakiety(B.id),
       r.x, r.y, r.z, r.vx, r.vy, r.vz, ok.id, celOk ? celOk.id : -1);
+    if (this.rakSlot[ri] >= 0) this.rakGen[ri] = this.male.gen[this.rakSlot[ri]];
     if (celOk) { this.rakLok[ri * 3] = lok[lo]; this.rakLok[ri * 3 + 1] = lok[lo + 1]; this.rakLok[ri * 3 + 2] = lok[lo + 2]; }
     const j = this.n++, bi = indeksBroni(B.id);
     this.px[j] = _wy[0]; this.py[j] = _wy[1]; this.pz[j] = _wy[2];

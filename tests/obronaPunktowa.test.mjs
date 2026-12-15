@@ -35,7 +35,8 @@ function atrapa(sc, x, y, z, vx = 0, vy = 0, vz = 0, strona = 'piraci', hp = 100
   a.slot = M.dodaj(RODZAJ_MALEGO.MYSLIWIEC, 99, strona, 12, hp, x, y, z, vx, vy, vz, -1, -1);
   M.obsluga(RODZAJ_MALEGO.MYSLIWIEC, () => { a.zginal = true; });
   const nk = M.nowyKrok.bind(M);
-  M.nowyKrok = () => { nk(); if (!a.zginal) { a.x += a.vx * DT; a.y += a.vy * DT; a.z += a.vz * DT; M.przesun(a.slot, a.x, a.y, a.z, a.vx, a.vy, a.vz); } };
+  a.gen = M.gen[a.slot];
+  M.nowyKrok = () => { nk(); if (!a.zginal) { a.x += a.vx * DT; a.y += a.vy * DT; a.z += a.vz * DT; M.przesun(a.slot, a.gen, a.x, a.y, a.z, a.vx, a.vy, a.vz); } };
   return a;
 }
 /** Salwa okrętu w cel (wyrzutnie gotowe) i kroki do końca salwy: trafienia rakietą w cel, zestrzelenia, strzały PD. */
@@ -92,8 +93,9 @@ test('PD Atlasa: salwa trzech Bellatorów w Atlasa — z PD dochodzi mniej rakie
   const bez = wyniki.wyl, z = wyniki.wszyscy;
   assert.equal(bez.zest, 0); assert.equal(bez.pdStrzaly, 0, 'PD wyłączona — bez strzałów');
   assert.ok(bez.traf >= 20, `bez PD rakiety dochodzą: ${bez.traf}`);
-  assert.ok(z.zest >= 20, `PD Atlasa zestrzeliwuje: ${z.zest}`);
-  assert.ok(z.traf <= bez.traf * 0.3, `z PD dochodzi mniej: ${z.traf} (bez PD ${bez.traf})`);
+  // zasięg PD ×2 (stały mnożnik): ~12 zestrzelonych z 36, dochodzi ~17 (bez PD ~25) — balans czeka na ocenę użytkownika
+  assert.ok(z.zest >= 8, `PD Atlasa zestrzeliwuje: ${z.zest}`);
+  assert.ok(z.traf <= bez.traf * 0.85, `z PD dochodzi mniej: ${z.traf} (bez PD ${bez.traf})`);
   assert.equal(z.niezywy, 0, 'żadna lufa na martwym celu');
   assert.equal(z.zlyLicznik, 0, 'licznik luf na celu = wieże z tym celem (bez podwójnego liczenia)');
   assert.equal(z.zestrzWPuli, 0, 'zestrzelona rakieta znika z puli w kroku zestrzelenia');
@@ -104,8 +106,8 @@ test('PD wroga: salwa gracza w Bellatora — CIWS Bellatora zestrzeliwuje częś
   const sc = await scenaPd();
   const b = wrog(sc, 0, 9000);
   const r = await salwa(sc, [sc.gracz], b);
-  assert.ok(r.pdStrzaly > 30, `Bellator strzela z CIWS: ${r.pdStrzaly}`);
-  assert.ok(r.zest >= 2, `zestrzelone rakiety gracza: ${r.zest}`);
+  assert.ok(r.pdStrzaly > 15, `Bellator strzela z CIWS: ${r.pdStrzaly}`);
+  assert.ok(r.zest >= 1, `zestrzelone rakiety gracza: ${r.zest}`);
   assert.equal(r.niezywy, 0);
 });
 
@@ -138,10 +140,10 @@ test('PD: zapalnik CIWS — pocisk mijający myśliwca o 25 j. rani go; ten sam 
   const rak = M.dodaj(RODZAJ_MALEGO.RAKIETA, 1, 'piraci', 6, 60, 0, 500, 0, 0, 0, 0, -1, -1);
   const ciws = indeksBroni('ciws_mk1'), laser = indeksBroni('laser_pd_mk1'), st = indeksStrony('gracz'), out = new Float64Array(2);
   assert.equal(PD_ZAPALNIK[ciws], 20); assert.equal(PD_ZAPALNIK[laser], 0);
-  assert.ok(trafienieMalych(M, st, ciws, seg(-100, 25, 0, 100, 25, 0), out) && out[0] === mys, 'CIWS: zapalnik przy myśliwcu');
-  assert.ok(!trafienieMalych(M, st, laser, seg(-100, 25, 0, 100, 25, 0), out), 'bez zapalnika — pudło');
-  assert.ok(!trafienieMalych(M, st, ciws, seg(-100, 525, 0, 100, 525, 0), out), 'rakieta: zapalnik nie działa');
-  assert.ok(!trafienieMalych(M, indeksStrony('piraci'), ciws, seg(-100, 0, 0, 100, 0, 0), out), 'własnej strony nie bije');
+  assert.ok(trafienieMalych(M, st, ciws, seg(-100, 25, 0, 100, 25, 0), out, -1) && out[0] === mys, 'CIWS: zapalnik przy myśliwcu');
+  assert.ok(!trafienieMalych(M, st, laser, seg(-100, 25, 0, 100, 25, 0), out, -1), 'bez zapalnika — pudło');
+  assert.ok(!trafienieMalych(M, st, ciws, seg(-100, 525, 0, 100, 525, 0), out, -1), 'rakieta: zapalnik nie działa');
+  assert.ok(!trafienieMalych(M, indeksStrony("piraci"), ciws, seg(-100, 0, 0, 100, 0, 0), out, -1), 'własnej strony nie bije');
   void rak;
 });
 
@@ -199,7 +201,10 @@ test('PD: pocisk CIWS trafia tarczę obcego okrętu jak każdy pocisk; mały cel
       for (let q = 0; q < W.nTarcz; q++) if (W.tarczeZd[q * ZD_TARCZA] === b.id && W.tarczeZd[q * ZD_TARCZA + 10] === indeksBroni('ciws_mk1')) polaCiws++;
     }
   }
-  for (let k = 0; k < 60; k++) sc.krok();
+  for (let k = 0; k < 60; k++) {
+    sc.krok();
+    for (let q = 0; q < W.nTarcz; q++) if (W.tarczeZd[q * ZD_TARCZA] === b.id && W.tarczeZd[q * ZD_TARCZA + 10] === indeksBroni('ciws_mk1')) polaCiws++;
+  }
   assert.ok(polaCiws >= 15, `pociski CIWS na tarczy Bellatora: ${polaCiws}`);
   assert.ok(!a.zginal && W.male.hp[a.slot] === 100, 'mały cel za tarczą nietknięty');
 });
@@ -276,12 +281,55 @@ test('PD: pocisk żyje do celu z zapasem (pudło nie leci przez cały zasięg)',
   const { NASTAWY_GRY, bronOkretu, lotBroni } = await import('../src/okrety-szkielet/walka/bronie.js');
   const sc = await scenaPd();
   const p = sc.gracz.model.ramaM.o, W = sc.walka;
-  atrapa(sc, p[0], p[1] + 1500, p[2] + 400, 0, 0, 0, 'piraci', 1e6);
-  let zmax = 0;
-  for (let k = 0; k < 120; k++) { sc.krok(); for (let i = 0; i < W.n; i++) if (W.zycie[i] > zmax) zmax = W.zycie[i]; }
+  const a = atrapa(sc, p[0], p[1] + 1500, p[2] + 400, 0, 0, 0, 'piraci', 1e6);
   const lot = lotBroni(bronOkretu('ciws_mk1'), NASTAWY_GRY);
-  assert.ok(W.licz.pdStrzaly > 0);
-  assert.ok(zmax < lot.zycie * 0.5, `życie pocisku do celu ~1,6 tys. j.: ${zmax.toFixed(3)} s (lot broni ${lot.zycie.toFixed(3)} s)`);
-  assert.ok(zmax > (1500 - 300) / lot.predkosc, 'dolatuje do celu');
+  let n = 0, zle = 0, krotsze = 0;
+  for (let k = 0; k < 120; k++) {
+    sc.krok();
+    // pocisk wystrzelony w tym kroku (wiek 0, w miejscu wylotu): życie ≤ (odległość do celu + zapas) / prędkość
+    for (let i = 0; i < W.n; i++) {
+      if (W.wiek[i] !== 0 || W.rak[i] >= 0) continue;
+      n++;
+      const d = Math.hypot(a.x - W.px[i], a.y - W.py[i], a.z - W.pz[i]);
+      if (W.zycie[i] > (d + PD.zapasLotu) / lot.predkosc * 1.05 + 1e-6) zle++;
+      if (W.zycie[i] < lot.zycie - 1e-6) krotsze++;
+    }
+  }
+  assert.ok(n > 20, `strzały PD: ${n}`);
+  assert.equal(zle, 0, 'życie pocisku nie dłuższe niż lot do celu z zapasem');
+  assert.ok(krotsze === n, `każdy krótszy niż pełny lot broni (${krotsze} / ${n})`);
+});
+
+test('PD neutralnego: frachtowiec (3 × laser PD) broni się przed rakietami W NIEGO, do cudzych nie strzela; wiązka do celu + zapas', BEZ, async () => {
+  const { ZD_STRZAL, ZD_ZESTRZELENIE, indeksBroni } = await import('../src/okrety-szkielet/walka/walka.js');
+  const { PD } = await import('../src/okrety-szkielet/walka/obronaPunktowa.js');
+  const { NASTAWY_GRY, bronOkretu, lotBroni } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const laser = indeksBroni('laser_pd_mk1'), zasL = lotBroni(bronOkretu('laser_pd_mk1'), NASTAWY_GRY).zasieg;
+  const przebieg = async (wFrachtowiec) => {
+    const sc = await scenaPd();
+    const p = sc.gracz.model.ramaM.o, W = sc.walka;
+    const idF = sc.dodajOkret('frachtowiec', { x: p[0] + 1200, y: p[1] + 2200, z: p[2], kurs: 0, strona: 'neutralny' });
+    const b = wrog(sc, 0, 7000);
+    const cel = wFrachtowiec ? idF : sc.gracz.id;
+    W.celeWskazane(b.id, [cel]); W.salwaRakiet(b.id);
+    const r = { strzalyF: 0, zest: 0, wiazki: [], zestF: 0 };
+    for (let k = 0; k < 900; k++) {
+      sc.krok();
+      for (let i = 0; i < W.nStrzalow; i++) {
+        const o = i * ZD_STRZAL, S = W.strzaly;
+        if (S[o + 10] === idF && S[o + 9] === laser) { r.strzalyF++; r.wiazki.push(Math.hypot(S[o + 12] - S[o], S[o + 13] - S[o + 1], S[o + 14] - S[o + 2])); }
+      }
+      for (let i = 0; i < W.nTrafien; i++) if (W.trafienia[i * 14 + 12] === ZD_ZESTRZELENIE && W.trafienia[i * 14 + 13] === idF) r.zestF++;
+      if (k > 120 && W.male.ile === 0) break;
+    }
+    return r;
+  };
+  const wNiego = await przebieg(true);
+  assert.ok(wNiego.strzalyF > 2, `frachtowiec strzela do rakiet w niego: ${wNiego.strzalyF}`);
+  // zestrzeleń zwykle brak: laser PD bije rakiety × 0,5 (8 obrażeń na trafienie wobec 60 punktów życia Cruise) — balans
+  // wiązka PD: do celu + zapas, nie do pełnego zasięgu (pudło nie świeci we wrogi kadłub za rakietą)
+  assert.ok(wNiego.wiazki.every((d) => d < zasL - 50), `wiązki krótsze niż zasięg ${zasL}: najdłuższa ${Math.max(...wNiego.wiazki).toFixed(0)}`);
   void PD;
+  const obok = await przebieg(false);
+  assert.equal(obok.strzalyF, 0, 'rakiety lecące w Atlasa obok neutralnego — neutralny nie strzela');
 });

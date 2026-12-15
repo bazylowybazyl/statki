@@ -13,16 +13,20 @@
 //      indeks / id), `strona` — napis strony (`ai/strony.js`: 'gracz' | 'tn' | 'piraci' | 'neutralny'), `promien` [j.] —
 //      kula trafienia, `hp` — punkty życia PD, `okret` — id okrętu, który go wysłał (−1 brak), `cel` — id okrętu, w który
 //      leci (−1 brak; obrona punktowa celu bierze go pierwszy). Wynik −1 — pula pełna (byt leci bez obrony przed nim).
-//   3. W KAŻDYM kroku 60 Hz po ruchu bytu: `M.przesun(slot, x, y, z, vx, vy, vz)` — pozycja z KOŃCA ruchu tego kroku
+//      Właściciel zapamiętuje też WCIELENIE slotu `gen = M.gen[slot]` i podaje je przy każdym `przesun` / `usun` /
+//      `ustawHp`: slot zwolniony śmiercią w `zadaj` może w tym samym kroku dostać inny byt (rakieta) — wywołanie ze starym
+//      wcieleniem nic nie robi (nie przesuwa ani nie kasuje cudzego celu).
+//   3. W KAŻDYM kroku 60 Hz po ruchu bytu: `M.przesun(slot, gen, x, y, z, vx, vy, vz)` — pozycja z KOŃCA ruchu tego kroku
 //      i prędkość [j./s]. Rejestr pamięta pozycję sprzed ruchu (początek kroku), więc pocisk PD liczy trafienie odcinkiem
 //      w RUCHU WZGLĘDNYM (`trafienieOdcinka`). Cel nieprzesunięty w tym kroku (jego ruch przyjdzie później w tym samym kroku
 //      — rakiety w pętli pocisków) — rejestr przedłuża ruch prędkością (x + v · DT).
-//   4. Przy zniknięciu bytu z innej przyczyny (trafił, zgasł, despawn): `M.usun(slot)`. Slot ginie też sam w `zadaj`
-//      (wtedy właściciel dostaje wywołanie obsługi i NIE woła już `usun` — `M.zyje[slot]` jest 0; drugie `usun` nic nie robi).
+//   4. Przy zniknięciu bytu z innej przyczyny (trafił, zgasł, despawn): `M.usun(slot, gen)`. Slot ginie też sam w `zadaj`
+//      (wtedy właściciel dostaje wywołanie obsługi i zapomina slot; spóźnione `usun` / `przesun` ze starym `gen` nic nie robi,
+//      nawet gdy slot ma już nowy byt).
 //   5. (opcjonalnie) TRAFIENIA, które nie zabiły: `M.obslugaTrafienia(rodzaj, fn)` — fn(slot, wlasciciel, obrazenia, sprawca,
 //      M) przy KAŻDYM trafieniu (także śmiertelnym — przed obsługą śmierci); właściciel z własnymi punktami życia (myśliwiec
 //      trafiany też innymi broniami) odejmuje je u siebie. Punkty życia w slocie ustawia `M.ustawHp(slot, hp, hpMax?)` (np. po
-//      trafieniu inną bronią) — rejestr zabija cel, gdy jego `hp` spadnie do zera w `zadaj`.
+//      trafieniu inną bronią; `M.ustawHp(slot, gen, hp, hpMax?)`) — rejestr zabija cel, gdy jego `hp` spadnie do zera w `zadaj`.
 //   Licznik kroków: `M.nowyKrok()` woła scena na początku KAŻDEGO kroku (`ScenaSzkieletu.krok`) — przed ruchem wszystkich
 //   bytów, więc kolejność modułów w kroku nie zmienia prawa trafienia.
 // KONTRAKT DLA STRZELAJĄCEGO (obrona punktowa, przyszłe działka myśliwców):
@@ -80,9 +84,9 @@ export class MaleCele {
   obsluga(rodzaj, fn) { this._obsluga[rodzaj] = fn; }
   /** Obsługa każdego trafienia celu rodzaju `rodzaj`: fn(slot, wlasciciel, obrazenia, sprawca, rejestr). Raz przy starcie. */
   obslugaTrafienia(rodzaj, fn) { this._trafienie[rodzaj] = fn; }
-  /** Punkty życia PD celu (właściciel z własnymi punktami życia); hpMax pominięty — bez zmian. hp ≤ 0 nie zabija sam. */
-  ustawHp(s, hp, hpMax) {
-    if (s < 0 || s >= this.hi || !this.zyje[s]) return;
+  /** Punkty życia PD celu (wcielenie `gen`; właściciel z własnymi punktami życia); hpMax pominięty — bez zmian. hp ≤ 0 nie zabija sam. */
+  ustawHp(s, gen, hp, hpMax) {
+    if (s < 0 || s >= this.hi || !this.zyje[s] || this.gen[s] !== gen) return;
     this.hp[s] = hp;
     if (hpMax !== undefined) this.hpMax[s] = hpMax;
   }
@@ -106,17 +110,17 @@ export class MaleCele {
     return s;
   }
 
-  /** Pozycja z końca ruchu tego kroku i prędkość [j./s] (raz na krok, po ruchu). */
-  przesun(s, x, y, z, vx, vy, vz) {
-    if (s < 0 || !this.zyje[s]) return;
+  /** Pozycja z końca ruchu tego kroku i prędkość [j./s] (raz na krok, po ruchu); `gen` — wcielenie slotu właściciela. */
+  przesun(s, gen, x, y, z, vx, vy, vz) {
+    if (s < 0 || !this.zyje[s] || this.gen[s] !== gen) return;
     if (this.krokRuchu[s] !== this.krokNr) { this.px[s] = this.x[s]; this.py[s] = this.y[s]; this.pz[s] = this.z[s]; this.krokRuchu[s] = this.krokNr; }
     this.x[s] = x; this.y[s] = y; this.z[s] = z;
     this.vx[s] = vx; this.vy[s] = vy; this.vz[s] = vz;
   }
 
-  /** Cel znika (nie od obrażeń) — bez wołania obsługi. */
-  usun(s) {
-    if (s < 0 || s >= this.hi || !this.zyje[s]) return;
+  /** Cel znika (nie od obrażeń) — bez wołania obsługi; `gen` — wcielenie slotu właściciela (inne — nic). */
+  usun(s, gen) {
+    if (s < 0 || s >= this.hi || !this.zyje[s] || this.gen[s] !== gen) return;
     this.zyje[s] = 0; this.ile--; this.licz.usuniete++;
     this.wolne[this.nWolnych++] = s;
   }
