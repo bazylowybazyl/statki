@@ -18,7 +18,9 @@
 // < `progCelowania`: kierunek z wylotu w punkt wyprzedzenia (komputer ognia dociąga ostatnie ułamki stopnia) + rozrzut
 // `rozrzut[id]` (snop, nie karta 2D — 0,10 rad rozsiewał serię CIWS na ±50 j. przy 1 km), cel żyje jeszcze raz przed
 // strzałem, linia ognia przez własny kadłub — nie, limit pocisków PD naraz `maksPociskow` (bez strzelania w próżnię: bez
-// celu wieża milczy). Wiązka (laser PD) — promień w małe cele (`Walka._wiazka`). Blokada: gracz w skoku / ładowaniu skoku /
+// celu wieża milczy). Linia ognia: mapa wysokości (tani odrzut), potem tor po rozrzucie przez siatkę trafień własnego okrętu
+// (`torPrzezWlasnyOkret`, jak działa — pocisk CIWS nie przelatuje przez własne płyty, belki ani wieże; wynik pamiętany na wieżę,
+// nowy test po zmianie kierunku o `torKat` albo co `torS` — seria w jeden cel to jeden promień). Wiązka (laser PD) — promień w małe cele (`Walka._wiazka`). Blokada: gracz w skoku / ładowaniu skoku /
 // hipercruise'ie i zniszczony, NPC, który nie działa (wrak), przełącznik obrony punktowej (`Walka.pdTryb`) — wieża celuje
 // dalej za celem, nie strzela.
 // POCISK PD (`Walka._lotPociskow`): odcinek kroku w małe cele wrogiej strony strzelca (ruch względny, zapalnik CIWS przeciw
@@ -37,7 +39,7 @@ import { RODZINY_WIEZ, RODZAJ, GRUPY } from './bronie.js';
 const GRUPA_OBRONY = GRUPY.OBRONA;
 import { RODZAJ_MALEGO, zapalnikDla } from './maleCele.js';
 import { wyprzedzenieT, liniaOgniaZajeta, LINIA_OGNIA } from './celowanie.js';
-import { wylotLufyT, ramaWiezy } from './walka.js';
+import { wylotLufyT, ramaWiezy, torPrzezWlasnyOkret } from './walka.js';
 import { indeksStrony } from '../ai/strony.js';
 import { DT } from '../stale.js';
 
@@ -61,7 +63,9 @@ export const PD = Object.freeze({
   trzymaj: 0.5,                 // ocena bieżącego celu wieży × tyle — zmiana tylko na wyraźnie groźniejszy (seria kończy cel)
   maksZagrozen: 48,
   probyLinii: 4,                // kandydaci sprawdzani linią ognia przy jednym wyborze
-  maksPociskow: 1600,           // pociski PD w locie naraz (wszystkie okręty)
+  maksPociskow: 1600,
+  torKat: 0.02,                 // [rad] tor przez własny okręt sprawdzany od nowa po zmianie kierunku o tyle (rozrzut 0,008 — w środku)
+  torS: 0.25,                   // [s] … i nie rzadziej niż co tyle (kadłub drga, płyty odpadają)           // pociski PD w locie naraz (wszystkie okręty)
   zapasLotu: 300                // [j.] pocisk PD żyje do punktu wyprzedzenia celu + tyle (pudło nie leci przez cały zasięg)
 });
 
@@ -110,7 +114,9 @@ export function stanObrony(n) {
   return {
     cel: new Int32Array(n).fill(-1), gen: new Uint32Array(n), t,
     zK: new Int32Array(PD.maksZagrozen), zS: new Float32Array(PD.maksZagrozen), zP: new Int16Array(PD.maksZagrozen), nZ: 0,
-    aktywna: false, strzaly: 0
+    aktywna: false, strzaly: 0,
+    // pamięć toru przez własny okręt (siatka trafień — promień kosztuje ~0,4 KB i kilka µs): kierunek, wynik, czas sceny
+    torD: new Float32Array(n * 3), torWynik: new Int8Array(n).fill(-1), torT: new Float64Array(n)
   };
 }
 
@@ -168,6 +174,7 @@ const _l = new Float64Array(3), _o = new Float64Array(3), _t = new Float64Array(
 const _E = new Float64Array(7), _a = new Float64Array(4), _yp = new Float64Array(2), _wy = new Float64Array(3), _kd = new Float64Array(3), _v = new Float64Array(3);
 const _best = new Int32Array(8), _bestS = new Float64Array(8);
 const TWO_PI = Math.PI * 2;
+const TOR_COS = Math.cos(PD.torKat);
 /**
  * Losowość PD (rozrzut, przeładowanie): własny strumień xorshift32 na `Uint32Array` sceny (`walka._pdLos`, ziarno stałe —
  * deterministyczny w workerze), mała funkcja wklejana przez kompilator — `walka.los()` (domknięcie `prng` przez pole) w pętli
@@ -340,6 +347,21 @@ export function wiezaPd(walka, ok, W, i, w, B, vb, wb, aktywna) {
   const rx = _wy[0] - pos.x, ry = _wy[1] - pos.y, rzz = _wy[2] - pos.z;
   _v[0] = vb.x + wb.y * rzz - wb.z * ry; _v[1] = vb.y + wb.z * rx - wb.x * rzz; _v[2] = vb.z + wb.x * ry - wb.y * rx;
   _kd[0] = dx; _kd[1] = dy; _kd[2] = dz;      // kierunek w tablicy — liczby w argumentach wywołania niewklejonego idą w pudełka
+  // TOR PRZEZ WŁASNY OKRĘT po rozrzucie (siatka trafień — płyty, belki, inne wieże; ta sama droga co działa, `_torWlasny`):
+  // mapa wysokości wyżej nie widzi belek ani wież obok. Zajęty — bez strzału, ale z przeładowaniem (bez promienia w każdym
+  // kroku) i z rychłym wyborem celu
+  let zajety = S.torWynik[i];
+  const o3 = i * 3, cz = walka.sc.czas;
+  if (zajety < 0 || cz - S.torT[i] > PD.torS || S.torD[o3] * dx + S.torD[o3 + 1] * dy + S.torD[o3 + 2] * dz < TOR_COS) {
+    zajety = torPrzezWlasnyOkret(walka, ok, w, _wy, _kd) ? 1 : 0;
+    S.torWynik[i] = zajety; S.torT[i] = cz; S.torD[o3] = dx; S.torD[o3 + 1] = dy; S.torD[o3 + 2] = dz;
+  }
+  if (zajety) {
+    walka.licz.pdWlasnyTor++;
+    W.przel[i] = B.przeladowanie;
+    if (S.t[i] > PD.odswiezS / 3) S.t[i] = PD.odswiezS / 3;
+    return;
+  }
   // życie pocisku: do punktu wyprzedzenia + zapas, przy prędkości względnej pocisku (broń × k; prędkość okrętu bez znaczenia)
   walka._pdZycie[0] = lot.predkosc > 0 ? (l + PD.zapasLotu) / lot.predkosc : 0;
   walka.strzalPd(ok, w, i, B, bi, _wy, _kd, _v);

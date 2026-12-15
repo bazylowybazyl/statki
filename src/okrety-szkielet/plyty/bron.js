@@ -73,7 +73,8 @@ export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = nu
     while (i > 0 && kand.t[i - 1] > t0) { kand.t[i] = kand.t[i - 1]; kand.o[i] = kand.o[i - 1]; i--; }
     kand.t[i] = t0; kand.o[i] = o;
   }
-  let best = tMax < 1e9 ? tMax : Infinity, bo = -1, bnx = 0, bny = 0, bnz = 0;
+  // 1e300, nie `Infinity` (zmienna pętli z literałem Infinity w kodzie zoptymalizowanym trzyma liczbę w pudełku)
+  let best = tMax < 1e9 ? tMax : 1e300, bo = -1, bnx = 0, bny = 0, bnz = 0;
   for (let c = 0; c < nk; c++) {
     if (kand.t[c] > best) break;
     const o = kand.o[c], b = o * POZA_FLOAT;

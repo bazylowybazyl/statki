@@ -260,6 +260,7 @@ export const modulWalki = {
       if (co === 'reset') {
         poResecie(S, ctx.F, gracz(ctx)?.id);
         S.obraz?.trafWg.clear(); S.obraz?.rakietyWg.clear();   // liczniki trafień narzędzi — id okrętów liczą się od nowa
+        if (S.obraz) { S.obraz.trafWlasne = 0; S.obraz.wlasneSzcz.length = 0; S.obraz.rakiety.poResecie(); }
         S.nastawy = ctx.F.nastawyWalki(S.nastawy);   // nastawy przełączników do rdzenia po każdym resecie
         if (S.pdTryb) S.pdTryb = ctx.F.obronaPunktowa(S.pdTryb);   // obrona punktowa — też
         S.salwaNr = 0;                               // licznik salw nowej `Walka` (migawka) liczy od zera
@@ -369,7 +370,7 @@ export const modulWalki = {
     { const K = S.klatki, n = performance.now(); if (K.ost) { const d = n - K.ost; K.n++; K.suma += d; if (d > K.max) K.max = d; } K.ost = n; }
     const fiz = ctx.fiz;
     const czasObrazu = fiz.czas - (t.dtGry > 0 ? (1 - t.alpha) * DT : 0);
-    S.obraz.przedRenderem(czasObrazu, t.dtGry > 0 ? t.alpha : 1);
+    S.obraz.przedRenderem(czasObrazu, t.dtGry > 0 ? t.alpha : 1, t.cam);
     fizykaNaScene(ctx.u, S.punkt.fizyka[0], S.punkt.fizyka[1], S.punkt.fizyka[2], S.punkt.scena);
   },
 
@@ -399,6 +400,11 @@ export const modulWalki = {
       /** Największy zasięg broni gracza po mnożniku [j.] i próg wskazania celów (≥ 1,1 × ten zasięg). */
       zasiegMaks: () => zasiegMaks(ctx),
       progWskazania: () => progWskazania(ctx),
+      /** Narzędzia (A/B kosztu obrazu rakiet): true — rakiety jak dawniej (smuga pocisku `WeaponFx`), false — smugi z dema. */
+      /** Narzędzia: widoczność siatek obrazu rakiet (bit 0 smugi, 1 kłęby, 2 poświaty, 3 kadłubki). */
+      rakietySiatki(maska = 15) { const s = S.obraz?.rakiety.efekty.siatki || []; s.forEach((m, k) => { m.visible = !!((maska >> k) & 1); }); return s.map((m) => m.name); },
+      rakietyDiag() { const e = S.obraz?.rakiety.efekty; if (!e) return null; const m = e.siatki[2].material, g = e.siatki[2].geometry; const a = g.getAttribute('iPwA'), d = a.data.array; return { blending: m.blending, src: m.blendSrc, dst: m.blendDst, transparent: m.transparent, n: g.instanceCount, prob: Array.from(d.slice(0, 24)).map((v) => +v.toFixed(2)) }; },
+      rakietyStare(wl) { if (S.obraz) { S.obraz.rakietyStare = !!wl; if (wl) S.obraz.rakiety.poResecie(); } return !!wl; },
       /** Okręt pod pikselem CSS (jak LPM w trybie namierzania) → id albo null. */
       okretPod: (x, y) => okretPodKursorem(ctx, x, y),
       /** Salwa rakiet w cele (jak klawisz 3). */
@@ -504,7 +510,7 @@ export const modulWalki = {
       klatki: () => ({ n: S.klatki.n, srMs: S.klatki.n ? +(S.klatki.suma / S.klatki.n).toFixed(2) : 0, maxMs: +S.klatki.max.toFixed(2) }),
       zerujKlatki() { S.klatki.n = 0; S.klatki.suma = 0; S.klatki.max = 0; S.klatki.ost = 0; return true; },
       stats: () => ({ obraz: { ...S.obraz?.stat }, wieze3D: { ...S.obraz?.wieze.stat }, rdzen: { ...ctx.fiz.walka?.licz }, pociski: ctx.fiz.walka?.n ?? 0,
-        fx: S.obraz?.fxStats() ?? null, nastawy: { ...S.nastawy },
+        fx: S.obraz?.fxStats() ?? null, rakiety: S.obraz ? { ...S.obraz.rakiety.stat } : null, nastawy: { ...S.nastawy },
         pulaPlyt: { ...ctx.okr3d.zasoby.licz } })
     };
   }

@@ -41,7 +41,7 @@ function atrapa(sc, x, y, z, vx = 0, vy = 0, vz = 0, strona = 'piraci', hp = 100
 /** Salwa okrętu w cel (wyrzutnie gotowe) i kroki do końca salwy: trafienia rakietą w cel, zestrzelenia, strzały PD. */
 async function salwa(sc, strzelcy, cel, maxKroki = 900) {
   const { ZD_TRAF, ZD_ZESTRZELENIE } = await import('../src/okrety-szkielet/walka/walka.js');
-  const W = sc.walka, r = { traf: 0, zest: 0, pdStrzaly0: W.licz.pdStrzaly, niezywy: 0, rozne: 0, zlyLicznik: 0 };
+  const W = sc.walka, r = { traf: 0, zest: 0, pdStrzaly0: W.licz.pdStrzaly, niezywy: 0, rozne: 0, zlyLicznik: 0, zestrzWPuli: 0 };
   for (const s of strzelcy) {
     const T = W.wiezeOkretu(s);
     for (let i = 0; i < T.n; i++) if (T.def[i].grupa === RAKIETY) T.przel[i] = 0;
@@ -55,6 +55,8 @@ async function salwa(sc, strzelcy, cel, maxKroki = 900) {
       if (W.trafienia[o + 12] === 1 && W.trafienia[o + 10] === cel.id) r.traf++;
       if (W.trafienia[o + 12] === ZD_ZESTRZELENIE) r.zest++;
     }
+    // rakieta zestrzelona w tym kroku nie zostaje w puli (migawka jej nie niesie — smuga kończy się w miejscu zestrzelenia)
+    for (let i = 0; i < W.n; i++) if (W.rak[i] >= 0 && W.rakZestrzel[W.rak[i]]) r.zestrzWPuli++;
     // lufy PD obrońcy: nigdy na martwym celu, rozłożone po celach
     const T = W.wiezeOkretu(cel);
     if (T.pd) {
@@ -94,6 +96,7 @@ test('PD Atlasa: salwa trzech Bellatorów w Atlasa — z PD dochodzi mniej rakie
   assert.ok(z.traf <= bez.traf * 0.3, `z PD dochodzi mniej: ${z.traf} (bez PD ${bez.traf})`);
   assert.equal(z.niezywy, 0, 'żadna lufa na martwym celu');
   assert.equal(z.zlyLicznik, 0, 'licznik luf na celu = wieże z tym celem (bez podwójnego liczenia)');
+  assert.equal(z.zestrzWPuli, 0, 'zestrzelona rakieta znika z puli w kroku zestrzelenia');
   assert.ok(z.rozne >= 5, `lufy na różnych celach naraz: ${z.rozne}`);
 });
 

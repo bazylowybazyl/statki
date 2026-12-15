@@ -38,6 +38,7 @@ import { AiSceny } from './ai/ai.js';
 import { Wnetrznosci } from './wnetrznosci/wnetrznosci.js';
 // AGENT (bomby, 2026-12-15): bomba atomowa i plazmowa z dema miasta (klawisze 5 / 6 gry) — `walka/bomby.js`
 import { Bomby } from './walka/bomby.js';
+import { PowrotyFal } from './plyty/powrotFali.js';
 
 import { DT, prng } from './stale.js';
 export { DT, prng };
@@ -402,6 +403,7 @@ export class ScenaSzkieletu {
     this.wnetrznosci = new Wnetrznosci(this);
     // bomby (`walka/bomby.js`): zrzut rozkazem `bomba`, lot i fala wybuchu w kroku po walce; reset czyści
     this.bomby = new Bomby(this);
+    this.powrotyFal = new PowrotyFal();
     // tarcze okrętów (`tarcze/`, przełącznik „Tarcze” nowej gry — rozkaz `tarcze`): rdzeń domyślnie BEZ pól (testy, dema,
     // narzędzia bez rozkazu — przebieg jak przed tarczami); przeżywa reset
     this.tarczeWl = false;
@@ -464,6 +466,7 @@ export class ScenaSzkieletu {
     this.wnetrznosci.poczatekKroku();
     this._graczWrak = false;
     this.bomby.wyczysc();
+    this.powrotyFal.n = 0;
   }
 
   /**
@@ -661,6 +664,7 @@ export class ScenaSzkieletu {
     this.bomby.krok();
     // wnętrzności: rdzenie (trafienia walki tego kroku, taran), silniki, śmierć od rdzenia
     this.wnetrznosci.krok();
+    if (this.powrotyFal.n) this.powrotyFal.krok(this.okrety, this.czas);
     const dt = performance.now() - t0;
     st.kroki++; st.fizMs = dt; if (dt > st.fizMax) st.fizMax = dt;
     st.stykMs = tS; st.silnikMs = tSil; st.lotMs = tLot;

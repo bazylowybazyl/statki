@@ -62,6 +62,13 @@ import { barwaTarczyPoKrzywej, zastosujBlaskSlonca } from '../slonce/blaskSlonca
 /** Ile źródeł gorącego powietrza przyjmuje uber w klatce (Core3D.pushHeatHazeWorld). */
 export const MAX_HEAT_HAZE_SOURCES = 24;
 
+// Obiektyw gry, wartości z kroku efektów bomb. Miejsce powidoku w UV ekranu, promień
+// w wysokościach kadru. Zerowe natężenia omijają gałąź również w demach.
+export const OPTYKA_DETONACJI = {
+  kadr: uniform(new Vector4(0, 0, 0, 0)),    // x, y, promień, nadwyżka ekspozycji
+  slad: uniform(new Vector4(0, 0, 0, 0))     // rgb powidoku, natężenie powidoku
+};
+
 // ── Kafle gorącego powietrza (2026-10-17, audyt renderu przy 5120 × 1440 — docs/AUDYT-render-worker-2026-10-17.md § 7.2)
 // Pętla po ≤ 24 źródłach szła dla KAŻDEGO piksela, a w bitwie źródła to dysze ~4 px promienia (24 dysze — 0,16 % ekranu):
 // 0,3–0,4 ms GPU postu samego przeglądu źródeł. CPU (Core3D._updatePostUniforms → heatHazeTileMask) zaznacza w kaflach
@@ -474,6 +481,18 @@ export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, di
 
     // Blask nowego Słońca (nowa gra): poświata, gwiazda, promienie, smuga, odbicia, welon — × widoczność z sondy.
     const wTarczy = blask ? zastosujBlaskSlonca(blask, sceneColor, uvTex, uAspect) : null;
+
+    // Optyka przed nakładką i krzywą tonów. Wspólny post dla ACES i AgX, bez kopii
+    // poprzedniej klatki. Powidok to ślad najjaśniejszej części błysku na matrycy.
+    const { kadr, slad } = OPTYKA_DETONACJI;
+    If(kadr.w.add(slad.w).greaterThan(0.0001), () => {
+      const xy = uvTex.sub(kadr.xy).mul(vec2(uAspect, 1)).div(max(kadr.z, 0.001));
+      const d2 = dot(xy, xy).toVar();
+      const plama = exp(d2.mul(-1.9)).add(exp(d2.mul(-0.3)).mul(0.2));
+      sceneColor.rgb.mulAssign(kadr.w.add(1.0));
+      sceneColor.rgb.addAssign(vec3(1.0, 0.977, 0.94).mul(kadr.w.mul(0.018)));
+      sceneColor.rgb.addAssign(slad.rgb.mul(slad.w).mul(plama));
+    });
 
     // Nakładka czujników (src/3d/czujniki/): premultiplied „over” po mgle wojny — rgb + scena × (1 − alfa).
     if (overlayBase) {
