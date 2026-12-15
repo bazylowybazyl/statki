@@ -1025,6 +1025,40 @@ async function scenaTarczeSloty() {
 }
 
 /**
+ * Scena TARCZE JASNOŚĆ (do decyzji użytkownika o ciężkich trafieniach): to samo ciężkie trafienie (klasa special) w zwykłym
+ * kadrze gry (kamera zablokowana, przybliżenie 0,2) i w wolnej kamerze z bliska — dziś i z liczbą iskier klasy special
+ * × `--iskrySpecial` (domyślnie 0,35). Wariant tylko w stronie na czas kadru (`SHIELD_SPARK_CLASS.special.count`), kod bez zmian.
+ */
+async function scenaTarczeJasnosc() {
+  const T = `${HAK}.tarcze`, wyn = {}, k = Number(args.iskrySpecial || 0.35);
+  await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`);
+  const pauza = async (wl) => { await json(`${HAK}.ustaw({ pauza: ${wl} })`); await klatki(3); };
+  await json(`${HAK}.reset()`); await czekaj(600);
+  await json(`${T}.ustaw(true)`); await json(`${T}.wyglad('dawny')`); await czekaj(2200);
+  let O = await json(`${HAK}.walka.okrety()`);
+  const B0 = O.find((o) => o.model === 'bellator' && !o.gracz);
+  await json(`${HAK}.ustawGracza('-', ${B0.pozycja[0] + 2600}, ${B0.pozycja[1] - 150}, ${B0.pozycja[2] + 120})`);
+  await czekaj(800);
+  O = await json(`${HAK}.walka.okrety()`);
+  const G = O.find((o) => o.gracz), B = O.find((o) => o.id === B0.id);
+  const doB = [B.pozycja[0] - G.pozycja[0], B.pozycja[1] - G.pozycja[1], B.pozycja[2] - G.pozycja[2]];
+  const iskry = async (mn) => json(`(async () => { const m = await import('/src/3d/shield/shieldPool.js'); const c = m.SHIELD_SPARK_CLASS.special; c._dawne = c._dawne || c.count.slice(); c.count = c._dawne.map((v) => v * ${mn}); return c.count; })()`);
+  for (const [w, mn] of [['dzis', 1], ['iskry' + String(k).replace('.', ','), k]]) {
+    wyn[w] = { liczbaIskierSpecial: await iskry(mn) };
+    for (const [kadr, kam] of [['40', `{ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.2 }`], ['wolna', `{ tryb: 'wolna', az: 75, kat: 62, zoom: 1.1, przes: [${doB}] }`]]) {
+      await json(`${HAK}.kamera(${kam})`); await klatki(4);
+      await json(`${HAK}.strzal('ciezka', { cel: 'bellator', dx: 40, dy: 0, kierunek: [-1, 0, -0.35] })`); await klatki(2);
+      await pauza(true); await zrzut(`J-${w}-ciezkie-${kadr}`); await pauza(false); await czekaj(5000);
+    }
+  }
+  await iskry(1);
+  wyn.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
+  console.log(`tarczeJasnosc: ${JSON.stringify(wyn)}`);
+  if (args.tarcze !== 'wl') await json(`${T}.ustaw(false)`);
+  return wyn;
+}
+
+/**
  * Scena ODWRÓT AI (odwrót na odbudowę tarczy — reguła `ai-gry`, `tarcze`): tarcze wł., zasięgi ×4 / ×2 (nastawy wprost),
  * wrogi Bellator z AI, gracz zdejmuje mu tarczę salwą (baterie i rakiety), przerywa ogień; wróg odchodzi poza zasięg dział
  * gracza, odbudowuje tarczę i wraca. Liczby: tarcza przy odejściu, czas wyjścia z zasięgu, najdalej, czas powrotu, cykl.
@@ -4947,6 +4981,8 @@ try {
         raport.sceny.tarczeDawne = await scenaTarczeDawne();
       } else if (sc === 'tarczeSloty') {
         raport.sceny.tarczeSloty = await scenaTarczeSloty();
+      } else if (sc === 'tarczeJasnosc') {
+        raport.sceny.tarczeJasnosc = await scenaTarczeJasnosc();
       } else if (sc === 'tarczeKoszt') {
         raport.sceny.tarczeKoszt = await scenaTarczeKoszt();
       } else if (sc === 'bomby') {
