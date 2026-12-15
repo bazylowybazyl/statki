@@ -11,8 +11,8 @@ Słowa użytkownika: „system cieniowania i shaftów — patrzę na słońce, p
 - BLOKUJĄCE — zasłona w „półksiężycu”: przy źródle przesuniętym do skrawka koło ρ < 1 obejmowało niebo za brzegiem
   prawdziwej tarczy i zasłona tam liczyła się jak na tarczy (antena 0,15–0,45 R za brzegiem: T = 1 aż do ρ = 1, potem
   skok). Teraz maska zapisuje ρ względem prawdziwej tarczy (kanał g); „w tarczy”, waga zasłony w tarczy, starty korony
-  i T = 1 w tarczy w „uber” liczą się z niej. Lustro CPU: antena w półksiężycu 0,29–0,30 tuż za sobą jak przy całej
-  tarczy (było 0,64 po pierwszej poprawce, bo starty korony szły od przesuniętego źródła), bez skoku na łuku.
+  i T = 1 w tarczy w „uber” liczą się z niej. Lustro CPU: antena w półksiężycu 0,286 tuż za sobą wobec 0,287 przy całej
+  tarczy (0,643 po pierwszej poprawce, bo starty korony szły od przesuniętego źródła), bez skoku na łuku.
 - Sonda: pierścień 64 próbek przy brzegu do środka, środek wprost po klatce bez widoczności, próbki poza kadrem
   widoczne dla środka (lustro `sondaCpu`, testy: limb 0,95 R, wschód z przeciwnej strony, tarcza w połowie za kadrem).
 - Drobne: opis nagłówka (6 odczytów, bez „obecności”), nieużywany import, stan czyta widoczność tarczy z ostatniego
