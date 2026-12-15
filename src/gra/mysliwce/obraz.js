@@ -22,8 +22,16 @@ import { SimClock } from '../../game/simClock.js';
 import { POLA_MASZYNY, ZD_MYS, ZD_TYP, FLAGI_MASZYNY } from '../../okrety-szkielet/mysliwce/mysliwce.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { ID_BRONI } from '../../okrety-szkielet/walka/walka.js';
+import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
+import { MASTER_WEAPONS } from '../../data/weapons.js';
 
 const BI_BOMBY = ID_BRONI.indexOf('fighter_bomb');
+/** Rakiety MASZYN (karta `mountType: 'fighter'`, rakieta / torpeda) — korpus w partii rakiet dawnego obrazu (indeks broni → promień). */
+const PROMIEN_RAKIETY = new Float32Array(ID_BRONI.length);
+for (let i = 0; i < ID_BRONI.length; i++) {
+  const d = MASTER_WEAPONS[ID_BRONI[i]];
+  if (d && d.mountType === 'fighter' && (d.category === 'rocket' || d.category === 'torpedo')) PROMIEN_RAKIETY[i] = ID_BRONI[i] === 'aerial_torpedo' ? 7 : ID_BRONI[i] === 'fighter_rocket' ? 5.6 : 4.5;
+}
 
 export const OBRAZ_MYSLIWCOW = {
   minPx: 5,              // najmniejszy promień maszyny na ekranie [px CSS]
@@ -131,7 +139,7 @@ export class ObrazMysliwcow {
         odc = this._odc(odc, bx, by, bz, bx - vx * k, by - vy * k, bz - vz * k, kol, T.slad.jasn, 0);
       }
     }
-    R.count = m; R.missileCount = 0;
+    R.count = m;
     // bomby lotnicze w locie (pula walki lustra — bron `fighter_bomb`): partia bomb dawnego obrazu, lampka miga, przed upadkiem stała
     const W = fiz.walka;
     let nb = 0;
@@ -145,7 +153,20 @@ export class ObrazMysliwcow {
       nb++;
     }
     R.bombCount = nb;
-    if (this.ukryj.partie) { R.count = 0; R.bombCount = 0; }
+    // rakiety i torpedy maszyn w locie: korpus wzdłuż ruchu względem strzelca (jak smuga pocisku), dysza świeci
+    let nm = 0;
+    if (W) for (let i = 0; i < W.n && nm < R.missileCap; i++) {
+      const pr = PROMIEN_RAKIETY[W.bron[i]];
+      if (!(pr > 0) || W.rodzaj[i] !== RODZAJ.RAKIETA) continue;
+      const x = W.px[i] + W.vx[i] * dtO, y = W.py[i] + W.vy[i] * dtO, z = W.pz[i] + W.vz[i] * dtO;
+      const X = u.X + x, Y = u.Y + y, dx = X - ex, dy = Y - ey, dz = z - ez, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const rMin = T.minPx * 0.4 * d * tg2 / H, rx = W.vx[i] - W.ivx[i], ry = W.vy[i] - W.ivy[i], rz = W.vz[i] - W.ivz[i];
+      R.mx[nm] = X; R.my[nm] = -Y; R.mz[nm] = z; R.mYaw[nm] = -Math.atan2(ry, rx); R.mPitch[nm] = Math.atan2(rz, Math.sqrt(rx * rx + ry * ry) || 1);
+      R.mSide[nm] = W.iff ? (W.iff[i] === 3 ? 0 : 1) : 1; R.mRadius[nm] = pr > rMin ? pr : rMin;
+      nm++;
+    }
+    R.missileCount = nm;
+    if (this.ukryj.partie) { R.count = 0; R.bombCount = 0; R.missileCount = 0; }
     if (this.ukryj.kreski) odc = 0;
     const kam = this.kam;
     kam.x = cam.x; kam.y = cam.y; kam.zoom = cam.zoom;

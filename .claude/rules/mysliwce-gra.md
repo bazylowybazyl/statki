@@ -98,8 +98,8 @@ paths:
   jako małego celu — `stanMalegoCelu(slot, out)` (pozycja świata, prędkość, promień, strona, hp, żyje), obrażenia —
   `przyjmijObrazenia(slot, n)`, pozycja — `punktMaszyny(slot, out)`; śmierć przy hp ≤ 0 w kroku maszyn (zdarzenie,
   zwolnienie slotu).
-- ZNANE BRAKI: dawne smugi rakiet maszyn (`RocketFx`) i ramka rakiet partii (`fillFighterMissileFrame`) — rakiety maszyn
-  rysuje smuga pocisku walki; błysk pola wyrzutni przy starcie / lądowaniu i dźwięk; malowanie wieżyczki kanonierki (kąt
+- ZNANE BRAKI: dawny płomień i dym rakiet (`RocketFx`) — rakiety maszyn rysują korpus w partii rakiet (`obraz.js`, jak
+  dawne `fillFighterMissileFrame`) i smugę pocisku walki; błysk pola wyrzutni przy starcie / lądowaniu i dźwięk; malowanie wieżyczki kanonierki (kąt
   0); pilotowanie maszyny przez gracza (Backspace) nie przeniesione; zestrzeliwanie bomb i torped przez PD — po kontrakcie.
 - SPRAWDZENIE: `node --test tests/mysliwceRdzen.test.mjs tests/mysliwceAlokacje.test.mjs` (wyrzutnie, Z: start → eskorta →
   atak → powrót i lądowanie, prześwit — maszyny poza bryłą okrętów z mapy wysokości, cel z namiaru, IFF, kocioł bez
