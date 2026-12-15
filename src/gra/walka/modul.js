@@ -232,7 +232,7 @@ export const modulWalki = {
       if (co === 'reset') {
         poResecie(S, ctx.F, gracz(ctx)?.id);
         S.obraz?.trafWg.clear();                 // licznik trafień narzędzi — id okrętów liczą się od nowa
-        if (S.obraz) { S.obraz.trafWlasne = 0; S.obraz.rakiety.poResecie(); }
+        if (S.obraz) { S.obraz.trafWlasne = 0; S.obraz.wlasneSzcz.length = 0; S.obraz.rakiety.poResecie(); }
         S.nastawy = ctx.F.nastawyWalki(S.nastawy);   // nastawy przełączników do rdzenia po każdym resecie
         S.salwaNr = 0;                               // licznik salw nowej `Walka` (migawka) liczy od zera
       }

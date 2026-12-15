@@ -78,10 +78,17 @@ paths:
     scena `kierowanie` (`fx.trafieniaWlasne` = 0). Koszt: jedno zapytanie siatki na pocisk przy wyjściu (jak krok lecącego
     pocisku przy okręcie); zapytanie alokuje ~2–3,5 KB (promień w płyty `promienWObiekty` — DŁUG tej ścieżki, płaci go też
     każdy lecący pocisk; DDA siatki po zamianie literału `Infinity` na 1e300 już nie: 1123 → 35 B — PUŁAPKA V8: zmienna
-    pętli z `Infinity` w kodzie zoptymalizowanym trzyma liczbę w pudełku).
+    pętli z `Infinity` w kodzie zoptymalizowanym trzyma liczbę w pudełku; zamiana nie zmienia wyniku — 16 000 promieni
+    w czterech modelach, 0 rozbieżności).
+  - WŁASNY OKRĘT W TRAFIENIU: pocisk i wiązka przez `WALKA.wykluczS` od wyjścia nie trafiają strzelca wcale (tor już
+    sprawdzony; w kroku po wyjściu zwrot i drgania płyt przesuwały kadłub o ułamek jednostki wobec toru). RAKIETA startuje
+    z komory i skręca do celu nad własnym kadłubem (tor przy wyjściu nic o tym nie mówi) — nie trafia strzelca, dopóki nie
+    wyjdzie poza jego obrys + 30 j. (`uzbr`, `_uzbroj`); potem trafia jak każdy pocisk. Z tego szły trafienia własne
+    w scenie `kierowanie` (salwa Bellatora z AI w 1,65 i 1,82 s walki; przegląd 32 ustawień: 14 z trafieniami rakietą,
+    po poprawce 0) — test `walkaAutomat` (runda 3b), scena wypisuje broń, rodzaj i czas każdego trafienia własnego.
   - trafienie: odcinek kroku w RUCHU WZGLĘDNYM każdego okrętu (początek w ramie z początku kroku, koniec — z końca) →
     pudło okrętu → siatka trafień → promień o długości odcinka; najbliższe wśród WSZYSTKICH okrętów, także własnego
-    (bez mocowania własnej wieży przez `WALKA.wykluczS`); prawo trafienia jak strzał dema (`ScenaSzkieletu._trafienie`).
+    (własny okręt: wyżej, „WŁASNY OKRĘT W TRAFIENIU”); prawo trafienia jak strzał dema (`ScenaSzkieletu._trafienie`).
 - `walka/trafienia.js` — `SiatkaTrafien` okrętu: siatka w rzucie XY ramy M z pudłami obiektów i belek (zapas 6 j.),
   przebudowa przy dryfie (> 3 j.), zmianie stanu obiektu albo zerwaniu belki; zapytanie — DDA po komórkach odcinka, płyty
   w locie osobno. `promienWObiekty` / `promienWBelki` (`plyty/`) mają długość i listę kandydatów (bez nich — jak w demie).

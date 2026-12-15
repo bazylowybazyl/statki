@@ -2014,13 +2014,13 @@ try {
         await cyfra(1); await klatki(4);
         if (!(wyn.po2[1].auto && wyn.po2[0].auto) || wyn.po21[0].auto || wyn.po21[1].auto) { console.log(`kierowanie: 1 / 2 ${JSON.stringify([wyn.po2, wyn.po21])}`); kod = 1; }
         // trafienia własnego kadłuba przez całą scenę (filtr toru lufy w rdzeniu — ma być 0) i strzały wstrzymane filtrem
-        { const st = await json(`${HAK}.walka.stats()`); wyn.trafieniaWlasne = st.fx?.trafieniaWlasne ?? null; wyn.wstrzymaneTorem = st.rdzen?.wlasnyTor ?? null;
+        { const st = await json(`${HAK}.walka.stats()`); wyn.trafieniaWlasne = st.fx?.trafieniaWlasne ?? null; wyn.wstrzymaneTorem = st.rdzen?.wlasnyTor ?? null; wyn.trafieniaWlasneSzcz = st.fx?.trafieniaWlasneSzcz ?? null;
           if (wyn.trafieniaWlasne !== 0) { console.log(`kierowanie: okręt trafił sam siebie ${wyn.trafieniaWlasne} razy`); kod = 1; } }
         raport.sceny.kierowanie = wyn;
         // gracz bez sterów ma stać (Ctrl / C, kliknięcia, salwa nie ruszają okrętu)
         { const vMax = Math.max(...Object.values(wyn.vGracza)); if (vMax > 15) { console.log(`kierowanie: gracz rusza się bez sterów ${JSON.stringify(wyn.vGracza)}`); kod = 1; } }
         console.log(`kierowanie: skróty w trybie ${JSON.stringify(wyn.zapobieganie)}, bez trybu ${JSON.stringify(wyn.bezTrybu)}; AltGr ${JSON.stringify(wyn.altGr)}; lewy Alt → ${wyn.altLewy}; namiar neutralny ${JSON.stringify(wyn.namiarNeutralny?.lista)}, wrogi ${JSON.stringify(wyn.namiarWrogi?.lista)}; daleki ${JSON.stringify(wyn.daleki)}`);
-        console.log(`kierowanie: trafienia własne ${wyn.trafieniaWlasne}, strzały wstrzymane filtrem toru ${wyn.wstrzymaneTorem}`);
+        console.log(`kierowanie: trafienia własne ${wyn.trafieniaWlasne}${wyn.trafieniaWlasne ? ` ${JSON.stringify(wyn.trafieniaWlasneSzcz)}` : ''}, strzały wstrzymane filtrem toru ${wyn.wstrzymaneTorem}`);
         console.log(`kierowanie: kadr domyślny ${JSON.stringify(wyn.kadrDomyslny)}; prędkość gracza ${JSON.stringify(wyn.vGracza)}`);
         console.log(`kierowanie: automat — strzały Atlasa ${wyn.automat.strzalyAtlasa}, trafienia wroga ${wyn.automat.trafWroga}, kukieł ${wyn.automat.trafKukiel}, wieże na wrogu ${wyn.automat.wiezeNaWrogu}; wskazane ${JSON.stringify(wyn.cele.wskazane)} (namiar ${wyn.cele.namiar}); po C ${JSON.stringify(wyn.poZdjeciu)} → ${JSON.stringify(wyn.poPonownym)}; automat na wskazanych ${JSON.stringify({ f: wyn.automatWskazane.frach, s: wyn.automatWskazane.skull, w: wyn.automatWskazane.wrog })}; salwa ${JSON.stringify(wyn.salwa)} „${wyn.salwaNapis}”; bez wskazanych ${JSON.stringify(wyn.salwaWrog)}; pusta ${JSON.stringify(wyn.salwaPusta)} „${wyn.salwaPustaNapis}”; skróty ${JSON.stringify(wyn.zapobieganie)}`);
       } else if (sc === 'rakiety') {

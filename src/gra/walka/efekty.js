@@ -54,6 +54,7 @@ export class ObrazWalki {
     this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false };
     this.trafWg = new Map();        // id trafionego okrętu (−1 — przestrzeń) → liczba trafień (narzędzia)
     this.trafWlasne = 0;            // trafienia własnego kadłuba (strzelec = trafiony; filtr toru — ma być 0)
+    this.wlasneSzcz = [];           // pierwsze trafienia własne: broń, rodzaj pocisku, czas fizyki, punkt (narzędzia)
     // rakiety: kadłubek, płomień i smuga dymu jak w demie lotu nad miastem (`smugiRakiet.js`) — nie pociski `WeaponFx`
     this.rakiety = new ObrazRakiet(ctx);
     this.rakietyStare = false;      // narzędzia (A/B kosztu): rakiety jak dawniej — smuga pocisku `WeaponFx`
@@ -85,7 +86,7 @@ export class ObrazWalki {
     return { shots: f.shots, muzzles: f.muzzles, cheapMuzzles: f.cheapMuzzles, impacts: f.impacts, cheapImpacts: f.cheapImpacts, bullets: f.bullets, bulletsDrawn: f.bulletsDrawn,
       kadr: v ? [v.x0, v.y0, v.x1, v.y1].map((x) => Math.round(x)) : null, poczatek: o ? [Math.round(o.x), Math.round(o.y)] : null,
       kadrSwiatel: Core3D.fx?.lightView ? ['x0', 'y0', 'x1', 'y1'].map((k) => Math.round(Core3D.fx.lightView[k])) : null, swiatla: Core3D.fx?.stats?.lights ?? null,
-      trafieniaOkretow: Object.fromEntries(this.trafWg), trafieniaWlasne: this.trafWlasne };
+      trafieniaOkretow: Object.fromEntries(this.trafWg), trafieniaWlasne: this.trafWlasne, trafieniaWlasneSzcz: this.wlasneSzcz.slice() };
   }
 
   /** Po każdym kroku fizyki: zdarzenia kroku (strzały → błysk, trafienia → wybuch i iskry). */
@@ -135,7 +136,10 @@ export class ObrazWalki {
       }
       this.stat.trafienia++;
       this.trafWg.set(T[o + 10], (this.trafWg.get(T[o + 10]) || 0) + 1);
-      if (T[o + 10] >= 0 && T[o + 10] === T[o + 13]) this.trafWlasne++;   // okręt trafił sam siebie (narzędzia: ma być 0)
+      if (T[o + 10] >= 0 && T[o + 10] === T[o + 13]) {   // okręt trafił sam siebie (narzędzia: ma być 0)
+        this.trafWlasne++;
+        if (this.wlasneSzcz.length < 16) this.wlasneSzcz.push({ bron: id, rodzaj: T[o + 12], okret: T[o + 10], czas: +this.ctx.fiz.czas.toFixed(2), punkt: [T[o], T[o + 1], T[o + 2]].map((v) => Math.round(v)) });
+      }
     }
   }
 

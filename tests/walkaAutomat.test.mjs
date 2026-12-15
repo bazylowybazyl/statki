@@ -246,3 +246,49 @@ test('linia ognia (runda 3): seria z automatu i z ręki w ruchu i w zwrocie — 
   assert.equal(wyniki.stoi.wstrzymane, 0, 'bez ruchu filtr nie zabiera żadnego strzału');
   for (const k of ['auto-ruch', 'auto-zwrot', 'reka-zwrot']) assert.ok(wyniki[k].wstrzymane < 0.06 * (wyniki[k].strzaly + wyniki[k].wstrzymane), `${k}: ubyło za dużo ${JSON.stringify(wyniki[k])}`);
 });
+
+test('linia ognia (runda 3b): rakiety Bellatora z AI nie trafiają go przy wyjściu (uzbrojenie za obrysem) — bez poprawki trafienia w 1,65 i 1,82 s', BEZ, async () => {
+  const { ZD_TRAF } = await import('../src/okrety-szkielet/walka/walka.js');
+  const { RODZAJ } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const sc = await scenaAi('atlas', []);
+  sc.walka.ustawNastawy({ zasiegDzial: 4, zasiegRakiet: 3 });
+  const g = sc.gracz, p = g.model.ramaM.o, W = sc.walka;
+  const id = sc.dodajOkret('bellator', { x: p[0] + 4500, y: p[1], z: p[2], kurs: 0, strona: 'piraci', ai: true });
+  sc.ai.rozkaz('wlacz', id, true);
+  let rakiety = 0, wlasneRak = 0, wlasne = 0, nieuzbrDaleko = 0;
+  const b = sc.okrety.find((o) => o.id === id);
+  for (let k = 0; k < 60 * 4; k++) {
+    sc.krok();
+    for (let i = 0; i < W.nTrafien; i++) { const o = i * ZD_TRAF; if (W.trafienia[o + 10] >= 0 && W.trafienia[o + 10] === W.trafienia[o + 13]) { wlasne++; if (W.trafienia[o + 12] === RODZAJ.RAKIETA) wlasneRak++; } }
+    const B = b.walka.obrys;
+    for (let i = 0; i < W.n; i++) {
+      if (W.rak[i] < 0 || W.strzelec[i] !== id) continue;
+      if (W.wiek[i] === 0) rakiety++;
+      if (!W.uzbr[i] && (W.px[i] < B[0] - 300 || W.px[i] > B[3] + 300 || W.py[i] < B[1] - 300 || W.py[i] > B[4] + 300)) nieuzbrDaleko++;
+    }
+  }
+  assert.ok(rakiety > 5, `Bellator strzela rakietami: ${rakiety}`);
+  assert.equal(wlasneRak, 0, 'rakiety w własny kadłub');
+  assert.equal(wlasne, 0, 'trafienia własne');
+  assert.equal(nieuzbrDaleko, 0, 'rakieta za obrysem jest uzbrojona');
+});
+
+test('linia ognia (runda 3b): wrogi Bellator z AI w walce z Atlasem — 0 trafień własnych (pociski w zwrocie, rakiety)', DLUGI, async () => {
+  const { ZD_TRAF } = await import('../src/okrety-szkielet/walka/walka.js');
+  let wlasne = 0, strzaly = 0;
+  for (const [odl, bok] of [[5500, 0], [5000, 1200], [3000, -1500], [7000, 400]]) {
+    const sc = await scenaAi('atlas', []);
+    sc.walka.ustawNastawy({ zasiegDzial: 4, zasiegRakiet: 3 });
+    const g = sc.gracz, p = g.model.ramaM.o, W = sc.walka;
+    const id = sc.dodajOkret('bellator', { x: p[0] + bok, y: p[1] + odl, z: p[2], kurs: -Math.PI / 2, strona: 'piraci', ai: true });
+    sc.ai.rozkaz('wlacz', id, true);
+    W.autoGrup(g.id, maska(DZIALA));
+    for (let k = 0; k < 60 * 40; k++) {
+      sc.krok();
+      strzaly += W.nStrzalow;
+      for (let i = 0; i < W.nTrafien; i++) { const o = i * ZD_TRAF; if (W.trafienia[o + 10] >= 0 && W.trafienia[o + 10] === W.trafienia[o + 13]) wlasne++; }
+    }
+  }
+  assert.ok(strzaly > 500, `strzały: ${strzaly}`);
+  assert.equal(wlasne, 0, 'trafienia własne (gracz i NPC)');
+});
