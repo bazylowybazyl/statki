@@ -111,6 +111,7 @@ export const BLOKADA_SILNIKOW = 'NAPĘD: silniki główne zniszczone — bez sko
 export class NapedGracza {
   constructor(o = {}) {
     this.spec = o.spec;
+    this.postawa = null;          // tryb TARCZE gracza (`POSTAWA_TARCZ` — scena co krok): obrót i limit lotu autopilota
     this.dlugosc = Math.max(40, Number(o.dlugosc) || 1800);
     const drives = playerHullDrives(o.kadlub || 'atlas', this.spec?.flightClass || 'supercapital');
     this.warpDriveId = o.warpDrive || drives.warp;
@@ -624,7 +625,8 @@ export class NapedGracza {
   /** Autopilot bojowy: obrót dzioba do kursu `kat` (klawisze A / D modelu lotu z przewidywaniem hamowania obrotu). */
   _autopilotObrot(s, kat, dt, st = this._steruj()) {
     const blad = zawin(kat - s.yaw);
-    const acc = (this.spec?.turnAccel || 12) * DEG;
+    // tryb TARCZE gracza (scena podaje `this.postawa` = `POSTAWA_TARCZ` albo null): przyspieszenie obrotu × 0,45
+    const acc = (this.spec?.turnAccel || 12) * DEG * (this.postawa ? this.postawa.obrot : 1);
     const w = s.omega;
     const stopKat = (w * w) / (2 * acc) + Math.abs(w) * dt * 2;
     // w stronę błędu, dopóki droga hamowania obrotu mniejsza niż błąd; potem puszczony ster gasi obrót
@@ -640,7 +642,8 @@ export class NapedGracza {
     this._pionStery(st, q.z, s.z);
     const blad = Math.abs(zawin(kat - s.yaw));
     const hamulec = Math.max(60, (this.spec?.decel || 200));
-    const vCel = Math.min((this.spec?.maxSpeed || 500), Math.sqrt(2 * hamulec * 0.7 * Math.max(0, d - NAPED.przylot * 0.3)));
+    const vMaks = (this.spec?.maxSpeed || 500) * (this.postawa ? this.postawa.lot : 1);   // tryb TARCZE: limit lotu × 0,4
+    const vCel = Math.min(vMaks, Math.sqrt(2 * hamulec * 0.7 * Math.max(0, d - NAPED.przylot * 0.3)));
     // prędkość w kierunku celu
     const vk = d > 1e-6 ? (s.vx * (q.x - s.x) + s.vy * (q.y - s.y)) / d : 0;
     if (d < NAPED.przylot && v < 30) { st.wstecz = true; if (v <= NAPED.stoj) { this.podroz.i++; this._wybierzOdcinek(s); } return; }

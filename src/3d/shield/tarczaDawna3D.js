@@ -25,9 +25,10 @@
 // pokazanej = SYLWETKA pola (fresnel), przebicie liczy RDZEŃ (bity dziur binów → płytki odpadają jak przy przebiciu).
 //
 // PULA: `SLOTY_3D` slotów × `POJEMNOSC_3D` płytek (stan GPU), geometria płytek wspólna z pulą uproszczoną (bufor
-// `tilesB` i bity dziur `dziuryB` z `ShieldPool3D` — wgrane raz). Kernele = jeden dispatch po wszystkich slotach (sloty
-// bez tarczy wychodzą od razu), rysunki = instancje aktywnych slotów. Duże liczby: siatki w grupie okrętów, poza slotu
-// względem początku siatek (klej `src/gra/tarcze/obraz.js`).
+// `tilesB` i bity dziur `dziuryB` z `ShieldPool3D` — wgrane raz). Kernele płytek liczą tylko AKTYWNE sloty (wątki
+// k · CAP + płytka → slot z listy aktywnych, `count` = n · CAP), iskry — łuk żywych w pierścieniu; wszystko jednym
+// `renderer.compute` na klatkę (klej). Rysunki = instancje aktywnych slotów. Duże liczby: siatki w grupie okrętów, poza
+// slotu względem początku siatek (klej `src/gra/tarcze/obraz.js`).
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Loop, abs, atan, cameraProjectionMatrix, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, instancedArray,
@@ -68,7 +69,7 @@ export const SLOT_D = Object.freeze({
   MISC: 12,            // epoka slotu (iskry starsze gasną), liczba płytek, średni promień pola, słabe pole (0..1)
   HARD: 13,            // próg przeciążenia (energia × twardość), wł. pęknięcia (0/1), pokaż tarczę (0..1), —
   CEN: 14,             // środek kształtu (rama M) xyz, —
-  EXT: 15              // połowy wymiarów kształtu e xyz, —
+  EXT: 15              // połowy wymiarów kształtu e xyz, odstęp pola od kadłuba
 });
 
 // Pokazana tarcza: strojenie jak `SHIELD_TUNING.field` dawnej gry (`shield3D.js`).
@@ -104,7 +105,7 @@ export class PulaTarczDawnych3D {
       shatD: uniform(new THREE.Vector4(0, 0, 0, 0)), shatC: uniform(new THREE.Vector4(0, 0, 0, 0)),
       evCount: uniform(0, 'int'),
       sparkGain: uniform(1), sparkMinPx: uniform(1.3),
-      spCount: uniform(0, 'int'), spSeed: uniform(0),
+      spCount: uniform(0, 'int'), spSeed: uniform(0), spOd: uniform(0, 'int'),
       fieldA: uniform(new THREE.Vector4(1, 4, 1.3, 1)), fieldB: uniform(new THREE.Vector4(1, 1, 1, 1)),
       fieldC: uniform(new THREE.Vector4(1, 1, 1, 0.12))
     };
@@ -402,7 +403,7 @@ export class PulaTarczDawnych3D {
         const dt = U.dt;
         const shOn = prm(slot, SLOT_D.HARD).y.greaterThan(0.5).toVar();
         const distS = length(r.xyz.sub(sh.xyz)).toVar();
-        const seed = nr.w.mul(6151.0).toVar();
+        const seed = nr.w.toVar();       // ziarno płytki 0…1 jak dawne `r.w` (shieldHash12 traci rozdzielczość przy dużych wejściach)
         const tReach = sh.w.add(distS.div(max(shk.x, 1.0)));
         const tDetach = tReach.add(shieldHash12(vec2(seed.mul(71.0), 5.1)).mul(shk.y));
         const hitS = shOn.and(U.time.greaterThanEqual(tDetach)).toVar();
@@ -426,7 +427,7 @@ export class PulaTarczDawnych3D {
             const radial = normalize(r.xyz.sub(cen.xyz).add(vec3(1e-3, 0.0, 0.0)));
             const sp = SC.w.mul(h1.mul(0.7).add(0.65)).mul(select(shard, float(1.0), SD.z)).toVar();
             const v3 = away.mul(near.mul(SV.x)).add(radial.mul(SV.z)).add(nr.xyz.mul(SV.z.mul(0.6)))
-              .add(vec3(h2.sub(0.5), h3.sub(0.5), h1.sub(0.5)).mul(SV.w.mul(2.0))).mul(sp);
+              .add(t1.mul(h2.sub(0.5)).add(t2.mul(h3.sub(0.5))).add(nr.xyz.mul(h1.mul(0.5))).mul(SV.w.mul(2.0))).mul(sp);
             const hl = shieldHash12(vec2(seed.mul(131.0), 2.9));
             const life = select(shard, mix(SL.x, SL.y, hl), mix(SL.z, SL.w, hl));
             fp.assign(vec4(d3, 1e-4));
@@ -437,7 +438,7 @@ export class PulaTarczDawnych3D {
           }).ElseIf(hitB, () => {
             // przebicie: wyrzut wzdłuż normalnej z ruchem płytki (jak dawna pula)
             const sp = h1.mul(0.8).add(0.6).mul(260.0);
-            const v3 = t1.mul(dd.z).add(t2.mul(dd.w)).mul(0.6).add(nr.xyz.mul(sp.mul(0.55))).add(vec3(h2.sub(0.5), h3.sub(0.5), h1.sub(0.5)).mul(160.0));
+            const v3 = t1.mul(dd.z).add(t2.mul(dd.w)).mul(0.6).add(nr.xyz.mul(sp.mul(0.55))).add(t1.mul(h2.sub(0.5)).add(t2.mul(h3.sub(0.5))).add(nr.xyz.mul(h1.mul(0.5))).mul(160.0));
             fp.assign(vec4(d3, 1e-4));
             dd.assign(vec4(v3, h2.sub(0.5).mul(16.0)));
             s.assign(vec4(0.0, s.y, 0.0, 0.0));
@@ -495,7 +496,7 @@ export class PulaTarczDawnych3D {
         const cell = geom.x.toVar();
         const thr = max(prm(slot, SLOT_D.HARD).x, 0.05).toVar();
         const shOn = prm(slot, SLOT_D.HARD).y.greaterThan(0.5);
-        const seed = nr.w.mul(6151.0).toVar();
+        const seed = nr.w.toVar();       // ziarno płytki 0…1 jak dawne `r.w` (shieldHash12 traci rozdzielczość przy dużych wejściach)
         If(s.x.lessThan(0.0), () => {
           const distS = length(r.xyz.sub(sh.xyz));
           const since = U.time.sub(sh.w.add(distS.div(max(shk.x, 1.0)))).toVar();
@@ -573,7 +574,7 @@ export class PulaTarczDawnych3D {
       const poseA = vec4(poseB.element(id)).toVar();
       const lookA = vec4(lookB.element(id)).toVar();
       const tiltA = vec4(tiltB.element(id)).toVar();
-      const seed = nrmA.w.mul(6151.0).toVar();
+      const seed = nrmA.w.toVar();
       const jest = float(step(float(tile).add(0.5), miscV.y)).mul(step(0.5, geomV.w)).toVar();
       const isFly = float(step(1e-5, poseA.w)).toVar();
       const n0 = vec3(normalize(nrmA.xyz)).toVar();
@@ -657,7 +658,9 @@ export class PulaTarczDawnych3D {
       vSB.assign(sB);
       vP.assign(pv);
       const klip = vec4(cameraProjectionMatrix.mul(vec4(pv, 1.0))).toVar();
-      return mix(vec4(2.0, 2.0, 2.0, 1.0), klip, step(1e-6, scale));
+      // DIST (cel bez głębi): tylko płytki zwrócone do kamery — trafienie w tylną stronę pola nie wygina kadłuba z przodu
+      const przod = tylkoPoza ? step(0.0, dot(nv0, pv.negate())) : float(1.0);
+      return mix(vec4(2.0, 2.0, 2.0, 1.0), klip, step(1e-6, scale).mul(przod));
     })();
 
     const breakCol = vec3(1.0, 0.35, 0.22);
@@ -745,10 +748,10 @@ export class PulaTarczDawnych3D {
       const fieldCol = mix(base, vec3(0.75, 0.9, 1.0), 0.2);
       const showE = fieldCol.mul(latK.add(cellK).add(rippleK)).mul(sA.z).mul(sA.w.oneMinus()).mul(step(0.0001, sB.z))
         .add(mix(fieldCol, vec3(0.85, 0.95, 1.0), 0.55).mul(popK.mul(seam.mul(0.55).add(0.05))));
-      // połysk: płytka przechylona falą łapie światło (potęga ~64 mnożeniem — bez pow)
-      const sp1 = max(dot(Nv, Hv), 0.0);
-      const sp2 = sp1.mul(sp1), sp4 = sp2.mul(sp2), sp8 = sp4.mul(sp4), sp16 = sp8.mul(sp8), sp32 = sp16.mul(sp16);
-      const spec = sCol.mul(sp32.mul(sp32).mul(tiltK).mul(0.8).mul(U.spec)).mul(body.add(edge));
+      // połysk: płytka przechylona falą łapie światło — potęga 70 jak dawna `pow(max(n·h, 0), 70)`, przez exp / log
+      // z podstawą ≥ 1e-4 (bez `pow` — ujemna podstawa w WGSL to NaN)
+      const sp1 = max(dot(Nv, Hv), 1e-4);
+      const spec = sCol.mul(exp(log(sp1).mul(70.0)).mul(tiltK).mul(0.8).mul(U.spec)).mul(body.add(edge));
       const attE = heatE.add(stressE).add(flashE).add(formE).add(spec).add(showE);
       // odłamki pęknięcia: szkło pola — jasny brzeg, stygnie do ciemnej czerwieni; pył — same linie rys
       const k = saturate(flyAge.div(max(lk.y, 0.05))).toVar();
@@ -830,7 +833,7 @@ export class PulaTarczDawnych3D {
       const showK = float(0.0).toVar();
       If(showV.greaterThan(0.0).and(att.greaterThan(0.5)), () => {
         const f = fieldFlow(restA.xyz, n0, geomV.x).mul(U.fieldB.y);
-        const seed = vec4(TILES.element(b0.add(1))).w.mul(6151.0);
+        const seed = vec4(TILES.element(b0.add(1))).w;
         const hAppear = shieldHash12(vec2(seed.mul(149.0), 7.7));
         const appearV = smoothstep(hAppear.mul(0.72), hAppear.mul(0.72).add(0.28), showV);
         showK.assign(appearV.mul(U.fieldC.y).mul(float(0.01).add(f.mul(sqrt(f)).mul(0.11))));
@@ -840,7 +843,9 @@ export class PulaTarczDawnych3D {
       const jest = float(step(float(tile).add(0.5), miscV.y)).mul(step(0.5, geomV.w)).mul(step(0.004, glowK)).toVar();
       const [t1, t2] = bazaStyczna(normalize(n0));
       const q = positionGeometry.xy;
-      const L = restA.xyz.add(t1.mul(q.x).add(t2.mul(q.y)).mul(geomV.x.mul(1.3)));
+      // plama na RZUCIE na kadłub (dawniej pod płytkami czaszy, na pancerzu): 0,8 × odstęp pola w głąb — kadłub leży ~odstęp
+      // pod polem (pole = otoczka kul o promieniu odstępu wokół kadłuba), plama zostaje tuż nad nim (test głębi ją przycina)
+      const L = restA.xyz.sub(n0.mul(prm(slot, SLOT_D.EXT).w.mul(0.8))).add(t1.mul(q.x).add(t2.mul(q.y)).mul(geomV.x.mul(1.3)));
       const p = vec3(dot(r0.xyz, L), dot(r1.xyz, L), dot(r2.xyz, L)).add(pos.xyz);
       vGl.assign(vec4(glowK, eN, q));
       vGs.assign(float(slot));
@@ -872,6 +877,7 @@ export class PulaTarczDawnych3D {
     const vFn = varyingProperty('vec3', 'v_tdFieldNv');
     const vFr = varyingProperty('vec4', 'v_tdFieldR');   // rama M xyz, slot
     const vFnm = varyingProperty('vec3', 'v_tdFieldN');  // normalna ramy M
+    const vFc = varyingProperty('vec3', 'v_tdFieldC');   // środek kształtu w przestrzeni widoku (kąt wokół osi widoku — „crawl”)
     const fieldVertex = Fn(() => {
       const k = int(instanceIndex).toVar();
       const slot = int(ACT.element(k).x).toVar();
@@ -895,6 +901,8 @@ export class PulaTarczDawnych3D {
       vFn.assign(normalize(modelViewMatrix.mul(vec4(nw, 0.0)).xyz));
       vFr.assign(vec4(P0, float(slot)));
       vFnm.assign(nn);
+      const cw = vec3(dot(r0.xyz, cen.xyz), dot(r1.xyz, cen.xyz), dot(r2.xyz, cen.xyz)).add(pos.xyz);
+      vFc.assign(modelViewMatrix.mul(vec4(cw, 1.0)).xyz);
       const klip = vec4(cameraProjectionMatrix.mul(vec4(pv, 1.0))).toVar();
       return mix(vec4(2.0, 2.0, 2.0, 1.0), klip, step(0.0005, show));
     })();
@@ -903,9 +911,12 @@ export class PulaTarczDawnych3D {
       const nv = normalize(vFn).toVar();
       const V = normalize(vFp.negate()).toVar();
       const nvd = abs(dot(nv, V)).toVar();
+      // pochodna na początku (pułapki 15, 29): odległość od sylwetki w px = n·v / (2 · |∇(n·v)|) — dla każdego kształtu
+      const fwN = float(0.0).toVar();
+      fwN.assign(fwidth(nvd));
       const R = max(prm(slotF, SLOT_D.MISC).z, 1.0).toVar();
       const pxj = screenSize.y.mul(0.5).mul(cameraProjectionMatrix.element(int(1)).y).div(max(vFp.z.negate(), 1.0)).toVar();
-      return { slotF, nv, V, nvd, R, pxj };
+      return { slotF, nv, V, nvd, R, pxj, fwN };
     };
     const fmat = this.fieldMaterial = new THREE.MeshBasicNodeMaterial();
     fmat.name = 'tarczeDawne/czasza';
@@ -917,15 +928,16 @@ export class PulaTarczDawnych3D {
     fmat.blendEquationAlpha = THREE.AddEquation; fmat.blendSrcAlpha = THREE.ZeroFactor; fmat.blendDstAlpha = THREE.OneFactor;
     fmat.vertexNode = fieldVertex;
     fmat.fragmentNode = Fn(() => {
-      const { slotF, nvd, R, pxj } = fieldShade();
+      const { slotF, nvd, R, pxj, fwN } = fieldShade();
       const look = prm(slotF, SLOT_D.LOOK).toVar();
       const cell = prm(slotF, SLOT_D.GEOM).x.toVar();
       const show = prm(slotF, SLOT_D.HARD).z.toVar();
       const lp = prm(slotF, SLOT_D.MISC).w.toVar();
       const FA = U.fieldA, FB = U.fieldB;
       const base = mix(vec3(1.0, 0.08, 0.04), look.xyz, look.w).toVar();
-      // odległość od sylwetki [j.]: kula o promieniu R — d ≈ R · (n·v)² / 2; brzeg jak dawny (gauss, ≥ limbPx px)
-      const d = R.mul(nvd).mul(nvd).mul(0.5).toVar();
+      // odległość od sylwetki [j.]: przy sylwetce n·v ≈ √(2d / ρ) (ρ — promień krzywizny), więc d = n·v / (2 |∇(n·v)|) w px,
+      // ÷ px na j. — bez założenia kuli (dawny brzeg obrysu: gauss odległości, grubość ≥ limbPx px)
+      const d = nvd.div(max(fwN, 1e-5).mul(2.0)).div(max(pxj, 1e-4)).toVar();
       const sig = min(max(FA.y, FA.z.div(max(pxj, 1e-4))), R.mul(0.025)).toVar();
       const q = d.div(sig);
       const limb = exp(q.mul(q).negate()).toVar();
@@ -935,7 +947,10 @@ export class PulaTarczDawnych3D {
       const band = smoothstep(0.5, 1.0, tR);
       const band3 = band.mul(band).mul(band);
       const flow = fieldFlow(vFr.xyz, vFnm, cell).mul(FB.y).toVar();
-      const limbK = limb.mul(1.55).mul(float(0.7).add(flow.mul(0.85))).add(tail.mul(0.3).mul(float(0.6).add(flow.mul(0.8))));
+      // drobne przebiegi wzdłuż brzegu (dawny „crawl”): szum po kącie wokół osi widoku przez środek pola, 6 okresów na obwód
+      const kat = atan(vFp.y.sub(vFc.y), vFp.x.sub(vFc.x)).mul(6.0 / (2 * Math.PI));
+      const crawl = texture(noiseTex, vec2(kat.sub(U.time.mul(U.fieldC.z).mul(0.045)), 0.61), float(0.0)).b;
+      const limbK = limb.mul(1.55).mul(float(0.7).add(flow.mul(0.85)).add(crawl.mul(0.35))).add(tail.mul(0.3).mul(float(0.6).add(flow.mul(0.8))));
       const E = base.mul(limbK.mul(FA.x).add(band3.mul(band).mul(FA.w).mul(0.085).mul(float(0.25).add(flow.mul(1.6))))
         .add(FB.w.mul(0.012))).add(vec3(0.85, 0.95, 1.0).mul(limb.mul(limb).mul(0.42).mul(FA.x)));
       const on = smoothstep(0.0, 0.55, show);
@@ -993,7 +1008,8 @@ export class PulaTarczDawnych3D {
     this._gpuOnly.push(vel, info);
     const TWO_PI = Math.PI * 2;
     this.kSparks = Fn(() => {
-      const idx = instanceIndex;
+      // wątek → indeks pierścienia w łuku żywych iskier (`zakresIskier`: od najstarszego żywego zgłoszenia do kursora)
+      const idx = int(instanceIndex).add(U.spOd).mod(int(N)).toVar();
       const fi = float(idx).toVar();
       const p = vec4(pos.element(idx)).toVar();
       const v = vec4(vel.element(idx)).toVar();
@@ -1063,7 +1079,7 @@ export class PulaTarczDawnych3D {
     ms.blendEquation = THREE.AddEquation; ms.blendSrc = THREE.OneFactor; ms.blendDst = THREE.OneFactor;
     ms.blendEquationAlpha = THREE.AddEquation; ms.blendSrcAlpha = THREE.ZeroFactor; ms.blendDstAlpha = THREE.OneFactor;
     ms.vertexNode = Fn(() => {
-      const idx = int(instanceIndex).toVar();
+      const idx = int(instanceIndex).add(U.spOd).mod(int(N)).toVar();
       const a = vec4(pos.element(idx)).toVar(), b = vec4(vel.element(idx)).toVar(), c = vec4(info.element(idx)).toVar();
       const slot = int(c.w).toVar();
       const sb = slot.mul(SV).toVar();
@@ -1111,7 +1127,7 @@ export class PulaTarczDawnych3D {
     const gi = new THREE.InstancedBufferGeometry();
     gi.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3));
     gi.setIndex([0, 1, 2, 0, 2, 3]);
-    gi.instanceCount = 0;       // najwyższy użyty indeks pierścienia (`iskry`) — bez wierzchołków nieużywanej części
+    gi.instanceCount = 0;       // długość łuku żywych iskier (`zakresIskier`)
     gi.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     const smesh = this.sparkMesh = new THREE.Mesh(gi, ms);
     smesh.name = 'tarcze dawne: iskry';
@@ -1119,6 +1135,8 @@ export class PulaTarczDawnych3D {
     this._spCursor = 0;
     this._spCount = 0;
     this.iskryUzyte = 0;
+    // zgłoszenia w locie (pierścień): początek w puli, koniec życia [czas obrazu] — łuk żywych iskier
+    this._zgl = { od: new Int32Array(512), koniec: new Float64Array(512), glowa: 0, ogon: 0 };
   }
 
   /** Model (wpis `ShieldPool3D.zarejestrujModel` + kształt K): sąsiedzi płytek i mapa sześcianu kształtu → GPU (raz). */
@@ -1153,7 +1171,7 @@ export class PulaTarczDawnych3D {
   zatwierdzZdarzenia() { const n = this._evN; this.U.evCount.value = n; this._evN = 0; return n; }
 
   /** Zgłoszenie iskier (rama M slotu): punkt, normalna, liczba, prędkość min / maks, życie min / maks, lot, żar, grubość, rozrzut. */
-  iskry(slot, x, y, z, nx, ny, nz, count, vmin, vmax, lmin, lmax, flyFrac, heat, width, spread) {
+  iskry(slot, x, y, z, nx, ny, nz, count, vmin, vmax, lmin, lmax, flyFrac, heat, width, spread, koniec = Infinity) {
     if (this._spCount >= DAWNA_ZGLOSZENIA_ISKIER) return 0;
     const n = Math.min(Math.floor(count), DAWNA_ISKRY >> 3);
     if (n <= 0) return 0;
@@ -1163,11 +1181,31 @@ export class PulaTarczDawnych3D {
     this.spC[i].set(vmin, vmax, lmin, lmax);
     this.spD[i].set(flyFrac, heat, width, spread);
     this.spE[i].set(slot, 0, 0, 0);
-    if (this._spCursor + n > this.iskryUzyte) this.iskryUzyte = Math.min(DAWNA_ISKRY, this._spCursor + n);
-    if (this._spCursor + n > DAWNA_ISKRY) this.iskryUzyte = DAWNA_ISKRY;
-    this.sparkMesh.geometry.instanceCount = this.iskryUzyte;
+    const Z = this._zgl, q = Z.glowa;
+    Z.od[q] = this._spCursor; Z.koniec[q] = koniec;
+    Z.glowa = (q + 1) & 511;
+    if (Z.glowa === Z.ogon) Z.ogon = (Z.ogon + 1) & 511;   // przepełnienie rejestru — najstarsze zgłoszenie odpada
     this._spCursor = (this._spCursor + n) % DAWNA_ISKRY;
     return n;
+  }
+  /**
+   * Łuk żywych iskier na chwilę `czas`: od najstarszego zgłoszenia, które jeszcze żyje, do kursora → `U.spOd`, liczba
+   * instancji rysunku i wątków kernela (pełny obieg pierścienia — cała pula). Zwraca długość łuku.
+   */
+  zakresIskier(czas) {
+    const Z = this._zgl, N = DAWNA_ISKRY;
+    while (Z.ogon !== Z.glowa && Z.koniec[Z.ogon] < czas) Z.ogon = (Z.ogon + 1) & 511;
+    let len = 0;
+    if (Z.ogon !== Z.glowa) {
+      const od = Z.od[Z.ogon];
+      len = (this._spCursor - od + N) % N;
+      if (len === 0) len = N;
+      this.U.spOd.value = od;
+    }
+    this.iskryUzyte = len;
+    this.sparkMesh.geometry.instanceCount = len;
+    this.kSparks.count = Math.max(1, len);
+    return len;
   }
   zatwierdzIskry(seed) {
     this.U.spCount.value = this._spCount; this.U.spSeed.value = seed;
@@ -1180,8 +1218,7 @@ export class PulaTarczDawnych3D {
     const ni = n * CAP;
     this.mesh.geometry.instanceCount = ni;
     this.glowMesh.geometry.instanceCount = ni;
-    this.fieldMesh.count = n;
-    this.fieldDistMesh.count = n;
+    this.fieldMesh.geometry.instanceCount = n;      // geometria wspólna z warstwą DIST
     this.mesh.visible = n > 0;
     this.distMesh.visible = n > 0;
     this.glowMesh.visible = n > 0;
@@ -1236,7 +1273,9 @@ function geometriaCzaszy(G = 28) {
       if (s > 0) idx.push(p0, p1, p3, p0, p3, p2); else idx.push(p0, p3, p1, p0, p2, p3);
     }
   }
-  const g = new THREE.BufferGeometry();
+  // instancjonowana (instancja = aktywny slot) — `Mesh.count > 1` dopisywałby uuid siatki do klucza materiału (budowa w klatce)
+  const g = new THREE.InstancedBufferGeometry();
+  g.instanceCount = 0;
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);

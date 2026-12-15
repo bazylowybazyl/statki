@@ -461,3 +461,24 @@ test('migawka: tryb TARCZE gracza trafia do lustra (pole tarczy i flaga sceny)',
   assert.equal(lu.gracz.tarcza.postawa, true);
   assert.equal(lu.kukly[0].tarcza.postawa, false);
 });
+
+test('tryb TARCZE bez skutku bez pola: tarcze wyłączone, pole pęknięte; autopilot dostaje mnożniki trybu (rozstrzygnięcie 2026-12-15)', BEZ, async () => {
+  const { STAN_TARCZY, POSTAWA_TARCZ } = await import('../src/okrety-szkielet/tarcze/tarcza.js');
+  const sc = await scena('atlas', ['bellator']);
+  sc.ustawPostaweTarcz(true);
+  for (let i = 0; i < 3; i++) sc.krok();
+  assert.equal(sc.lot.naped.stanceLimit, 1, 'tarcze wyłączone — lot bez zmian');
+  assert.ok(!sc.gracz.tarcza || !sc.gracz.tarcza.postawa);
+  sc.ustawTarcze(true);
+  for (let i = 0; i < 90; i++) sc.krok();
+  assert.equal(sc.lot.naped.stanceLimit, POSTAWA_TARCZ.lot, 'z polem — tryb działa');
+  if (sc.naped) assert.equal(sc.naped.postawa, POSTAWA_TARCZ, 'autopilot zna tryb');
+  // pole pęknięte (HP 0) — tryb nie działa do ponownego rozruchu
+  sc.gracz.tarcza.val = 0; sc.gracz.tarcza.zegar = 30;
+  for (let i = 0; i < 3; i++) sc.krok();
+  assert.ok(sc.gracz.tarcza.stan === STAN_TARCZY.PEKANIE || sc.gracz.tarcza.stan === STAN_TARCZY.WYL);
+  sc.krok();
+  assert.equal(sc.lot.naped.stanceLimit, 1, 'pole pęknięte — lot bez zmian');
+  assert.equal(sc.gracz.tarcza.postawa, false);
+  if (sc.naped) assert.equal(sc.naped.postawa, null);
+});
