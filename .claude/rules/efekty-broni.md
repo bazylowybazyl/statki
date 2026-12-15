@@ -12,6 +12,12 @@ paths:
 
 ## Efekty broni (WeaponFx, `src/3d/weapons/` — port WebGPU, zadanie 17)
 
+- CIWS (2026-12-15, prośba użytkownika: „ciws to taki minigun — trzeba to dopieścić”): `RECIPES.ciws` to wygląd działka
+  wielolufowego — ciepłe smugi, błysk i żar wylotu, łuski, iskry — zamiast dawnego zielonego „szybkiego lasera” TYLKO W GRZE
+  (po `ustawWygladCiws`; dema — dawna receptura bit w bit, test `obronaPunktowaObraz`); odmiany
+  `WYGLAD_CIWS` / `ustawWygladCiws` (konfiguracja pocisku na rozmiar to STAŁY obiekt zmieniany w miejscu — WeaponFx czyta go
+  co klatkę, bez pipeline'u). Opis i przełącznik nowej gry — reguła `walka-3d`, § „Obrona punktowa”.
+
 - Wszystkie 27 broni (działa Capital/L/M/S, wiązki, CIWS, laser PD, flak) mają efekty z dema `bronie-webgpu`; dawne `weapon3DSystem.js`, `slugTrail3D.js`, `muzzleFx3D.js`, `railgunFx3D.js`, fabryki trafień overlaya, `FlakBurstVFX` i metody broni `CanvasVFX` (wyloty, trafienia, wiązki kanwy) są usunięte (zadania 17, 19, 24), a od 2026-12-03 cały `CanvasVFX` (`src/vfx/canvasParticleSystem.js` — pocisk Osy, cząstki, błyski i pierścienie kanwy; czyszczenie po 2D, punkt niżej). Efekt to tylko obraz: strzał, lot, trafienie i obrażenia liczy gra.
 
 - Moduły: `weaponFxTable.js` (`WEAPON_FX`: broń → rodzina receptury, `SIZE_POWER`, `projectileFamilyFor` dla pocisków spoza tabeli), `recipes.js` (receptury rodzin: `preFire`, `muzzle`, `projectile(size)`, `fly`, `impact`, `charge`, `kerf`, `exit`, `stuck`, `burst`, `beam`), `gpuFx.js` (pule ADD / SPARK / SMOKE / DEBRIS / DIST / ARC — paczki rozwijane w kernelu, nośnik w paczce, początek przy kamerze), `projectiles.js` (8 stylów, jeden draw call), `trails.js` (smugi), `beams.js` (wiązka ciągła, impuls, laser PD), `weaponFx.js` (fasada `WeaponFx`).

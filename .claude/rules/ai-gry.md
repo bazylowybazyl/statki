@@ -22,7 +22,8 @@ paths:
   albo w dół — idzie za nim w pionie), omija inne okręty i kule planet (strefa: kula z atmosferą albo płyta ringu + 700 j.),
   przy słabej tarczy ODCHODZI NA ODBUDOWĘ i wraca (sekcja „Odwrót na odbudowę tarczy” niżej; bez tarczy walczy, aż stanie
   się wrakiem), strzela seriami
-  z przerwami (Tempesty, baterie, rakiety od 1,2 km, obrona punktowa z bliska), traci wieże z płytami. Rozbity (próg wraku
+  z przerwami (Tempesty, baterie, rakiety od 1,2 km; obrona punktowa NIE jest bronią AI — bije sama małe cele, reguła
+  `walka-3d`, § „Obrona punktowa”), traci wieże z płytami. Rozbity (próg wraku
   `ocenRozbicie`) milknie i DRYFUJE z pędem. Gracz w skoku / hipercruise'ie jest dla AI niewidoczny i nietrafialny; po 3 s
   pamięci okręt odpuszcza i staje.
 - Klawisze deweloperskie: F3 — wrogi Bellator z AI 5 km przed dziobem (kolejne na zmianę w lewo i w prawo, co 900 j.),
@@ -67,7 +68,8 @@ paths:
   - ZASIĘG BRONI — JEDNO MIEJSCE (`zasiegBroni` / `zasiegSkuteczny` w `mozg.js`): LOT broni ŻYWYCH wież okrętu po
     nastawach walki — `sc.walka.lot(W.bron[i])` (mnożnik zasięgu pod 3D: reguła `walka-3d`, § „Zasięgi pod 3D”; pola `zasieg`,
     `predkosc`, pamięć po id broni) — ta sama droga, z której `walka.js` liczy życie pocisku, wyprzedzenie i bramkę
-    `W.tylkoWZasiegu`; liczony w KAŻDEJ decyzji (`zasiegiWiez`: największy w grupie → spust grupy i wzrok, mediana
+    `W.tylkoWZasiegu`; liczony w KAŻDEJ decyzji (`zasiegiWiez`, BEZ grupy OBRONA — CIWS / laser PD nie strzelają do okrętów,
+    rozstrzygnięcie sesji prowadzącej 2026-12-15; dystans Bellatora bez zmian, ~6,27 tys. j.: największy w grupie → spust grupy i wzrok, mediana
     skutecznych zasięgów dział i baterii × osobowość → `npc.engageRange` → `resolveCapitalIdealRange`). Ani `B.zasieg`
     (karta, ×1 — mnożnik zmienia lot, nie rekord broni), ani karta gry (`MASTER_WEAPONS`). Rdzeń bez rozkazu `nastawyWalki`
     strzela ×1; gra wysyła nastawy gry (działa ×4, rakiety ×3 — decyzja użytkownika 12-14) przy starcie i po resecie — dystans
@@ -154,8 +156,8 @@ paths:
 - ALOKACJE: `krokLotu` (model lotu, `driveTransmission`) alokuje ~180 B na wywołanie (liczby w pudełkach V8 przy zapisie
   pól stanu napędu) — dług wspólny z lotem gracza; mózg — 70–150 B na decyzję (10 Hz, liczby w pudełkach V8, wynik zależy
   od JIT; strażnik 256 B łapie obiekt tworzony na każdą wieżę).
-- Szyki, dowódca floty, rozkazy RTS, myśliwce, `fleetAwareness`, unik rakiet, obrona punktowa przeciw rakietom (dziś PD strzela
-  w okręt z bliska) — następne kroki (plan § 5 „Dalej”).
+- Szyki, dowódca floty, rozkazy RTS, myśliwce, `fleetAwareness`, unik rakiet — następne kroki (plan § 5 „Dalej”). Frachtowiec
+  TN nie ma broni przeciw okrętom (3 × laser PD) — z AI podchodzi i nie strzela.
 - Separacja to odpychanie prędkości zadanej ze składową styczną (bez CPA z `aiNeighborKernels` i bez objazdu
   `computeObstacleDetour`), tylko w płaszczyźnie XY: dwa okręty AI lecące na siebie czołowo mogą się otrzeć. Kule planet —
   odpychanie, obejście i punkt na brzegu strefy, bez trasy (graf) wokół kilku kul; z dopalaczem okręt wchodzi w strefę

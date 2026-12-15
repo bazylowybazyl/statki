@@ -13,6 +13,15 @@ paths:
 
 > Reguła obszaru (podział AGENTS.md, 2026-10-19). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
 
+## Nowa gra: punkty życia rakiet i obrona punktowa (2026-12-15)
+
+- Rakiety nowej gry (`src/okrety-szkielet/walka/walka.js`, lot `rakietyLot.js`) są MAŁYMI CELAMI (`walka/maleCele.js`): każda
+  wystrzelona dostaje slot z punktami życia PD jak w grze 2D (`hpRakiety`: manewrująca 60, szybka 40, Hydra 60, Supernowa 80,
+  pole karty `pdHp`, inne — mikrorakiety — 20) i kulą trafienia (`promienRakiety` 6 / 5 / 6 / 10, inne 3,5 j.); obrażenia
+  broni PD × CIWS 1 / laser 0,5 / flak 0,025 (`PD.mnoznik`, `walka/obronaPunktowa.js`). Zestrzelona gaśnie w locie bez obrażeń
+  dla celu (zdarzenie `ZD_ZESTRZELENIE`, obraz — mały wybuch). Obrona punktowa, kontrakt i liczby — reguła `walka-3d`,
+  § „Małe cele” i § „Obrona punktowa”. Poniżej — gra 2D (historia, tag `checkpoint-stara-gra-2026-12-13`).
+
 ## Rakiety (`src/3d/rockets/`, port WebGPU zadanie 19; opis `docs/webgpu/DEMO-RAKIETY.md` § Port w grze)
 
 - Zasięg lotu rakiety z salwy pochodzi z `weaponRangeFor(strzelec, broń, baseRange)` w `resolveRocketProfile`, prędkość z `weaponSpeedMul`; każda komora liczy je dla swojego strzelca przy wyrzucie. Bazy okrętowe są krótsze, a kadłub dodaje premię z `src/data/shipRanges.js` (×1…×2). Nie przywracaj podłogi 3 km — krótkie rakiety fregaty muszą kończyć lot na rzeczywistym zasięgu. `fire()` bez strzelca dostaje surowy profil (dema, samodzielne testy lotu); testy lotu na Atlasie używają `tests/helpers/hullWeapons.mjs`. Obrona punktowa i broń myśliwców nie dostają premii kadłuba.

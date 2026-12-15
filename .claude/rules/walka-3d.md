@@ -10,6 +10,8 @@ paths:
   - "tests/walkaAutomat.test.mjs"
   - "tests/walkaAutomatAlokacje.test.mjs"
   - "tests/walkaZasiegi.test.mjs"
+  - "tests/maleCele.test.mjs"
+  - "tests/obronaPunktowa*.test.mjs"
   - "src/gra/bomby/**"
   - "src/3d/bomby/**"
   - "tests/bombyRdzen.test.mjs"
@@ -31,7 +33,10 @@ paths:
   z rozmiaru broni, pochylenie w zakresie modelu wieży); wieża AUTO bez celu też celuje w kursor (nie strzela).
 - F7 — broń testowa z dema (promień z kamery: LPM, 1 / 2 / 3 wracają do powłoki) ↔ wieże; F6 — kukła przed dziobem
   (Bellator, frachtowiec, Iron Skull po kolei, burtą do gracza), F10 — usuń ostatnio dodany okręt (F5, F8, F9 — klawisze deweloperskie powłoki z kroku 4).
-- Wieże są cechą KAŻDEGO okrętu (Bellator 20, frachtowiec 3, Iron Skull 12), a rozkaz ognia przyjmuje okręt i cel.
+- Obrona punktowa: 19 × CIWS na małych gniazdach Atlasa sama zestrzeliwuje rakiety (i myśliwce — przez kontrakt małych celów)
+  wroga (§ „Obrona punktowa”); przełącznik F2 „Obrona punktowa”, „Wygląd CIWS”; w kokpicie „PD 19/19”.
+- Wieże są cechą KAŻDEGO okrętu (Bellator 20, w tym 6 × CIWS, frachtowiec 3 × laser PD, Iron Skull 12), a rozkaz ognia
+  przyjmuje okręt i cel.
   NPC strzelają z AI (krok 5, reguła `ai-gry`): mózg pisze cel i spust wież okrętu; wieża NPC z `W.tylkoWZasiegu` strzela
   tylko na cel w swoim zasięgu, okręt, który przestał działać, nie strzela, a gracz-duch (skok, hipercruise) nie dostaje
   trafień.
@@ -56,7 +61,7 @@ paths:
 - `walka/gniazda.js` — wieże z danych szkieletu (`plyty.json`): `czesc__bron-<rodzaj>-NNN` (wieża jest częścią modelu:
   czop w `transformacja.poczatek`, obraz chowa część i rysuje model broni — poza Iron Skullem, którego wieże pirackie nie
   mają modelu 3D — `rodzinaObrazu` null, rysuje je samo GLB; `rodzina` zostaje dla geometrii wylotu) i `czesc__gniazdo-NNN` Atlasa (rodzaj z rozmiaru pudła — `ATLAS_GNIAZDA`, Yamato na `YAMATO_ATLASA`;
-  małe gniazda obrony punktowej i pokrywy komór — bez broni). Dolna wieża (czop poniżej połowy wysokości kadłuba) — do góry
+  małe gniazda obrony punktowej — CIWS, jeden na zestaw 4 gniazd, § „Obrona punktowa”; pokrywy komór — bez broni). Dolna wieża (czop poniżej połowy wysokości kadłuba) — do góry
   nogami. DANE: Tempest 07–10 i Helios 15–16 Bellatora stoją na pokładzie, choć decyzja użytkownika D3 (2026-12-06) każe
   pod kadłub — poprawka w eksporcie z Blendera, nie w kodzie.
 - `walka/walka.js` — `Walka` (na scenie): wieże okrętu (`WiezeOkretu`, leniwie), pula pocisków (tablice typowane,
@@ -99,6 +104,112 @@ paths:
 - ROZKAZY: `dodajOkret`, `usunOkret` (z wynikiem — lustro wykonuje to samo z tymi samymi argumentami w `przedWynikiem`,
   `src/gra/okrety.js`), `celuj(id, cel)`, `ogien(id, grupa, trzymaj, cel?)` — BEZ wyniku, z najbliższą prośbą o kroki
   (`FizykaZdalna.wKrokach`; cel: `{ punkt: [x, y, z] }` fizyki albo `{ okret: id, lokalny: [x, y, z] }` ramy M celu).
+
+## Małe cele (kontrakt dla obrony punktowej i myśliwców, 2026-12-15)
+
+- JEDNO MIEJSCE: `walka/maleCele.js` (`MaleCele`, na scenie `sc.walka.male`; reset sceny — nowy rejestr z nową `Walka`):
+  pula slotów na tablicach typowanych (`x y z`, `vx vy vz`, początek ruchu kroku, `promien`, `strona` — indeks
+  `indeksStrony`, `hp` / `hpMax`, `zyje`, `rodzaj` — `RODZAJ_MALEGO` RAKIETA / MYSLIWIEC / BOMBA, `wlasciciel`, `okret`
+  wysyłający, `cel` — okręt, w który leci, `gen` — wcielenie slotu), bez alokacji w kroku. Opis kontraktu słowo w słowo —
+  nagłówek pliku.
+- WŁAŚCICIEL CELU: raz `M.obsluga(rodzaj, fn)` (śmierć od obrażeń: fn(slot, wlasciciel, sprawca, M) — właściciel gasi swój
+  byt), `slot = M.dodaj(rodzaj, wlasciciel, strona, promien, hp, x, y, z, vx, vy, vz, okret, cel)` (−1 — pula pełna),
+  w KAŻDYM kroku po ruchu `M.przesun(slot, x, y, z, vx, vy, vz)` (koniec ruchu kroku; rejestr pamięta początek), przy
+  zniknięciu z innej przyczyny `M.usun(slot)`. Licznik kroku `M.nowyKrok()` woła scena na początku `krok()` — kolejność
+  modułów w kroku nie zmienia prawa trafienia (cel jeszcze nieprzesunięty w tym kroku — tor z prędkości).
+- STRZELAJĄCY: przegląd `for (s < M.hi) if (M.zyje[s])`, wróg `M.wrogi(s, stronaI)`, trafienie odcinkiem pocisku w RUCHU
+  WZGLĘDNYM `M.trafienieOdcinka(s, a…, b…, zapas)` (u ∈ [0, 1] albo −1), obrażenia `M.zadaj(s, obr, sprawca)` (true —
+  zginął); każde trafienie (także śmiertelne, przed śmiercią) — `M.obslugaTrafienia(rodzaj, fn)` → fn(slot, wlasciciel,
+  obrazenia, sprawca, M) (myśliwiec z własnymi punktami życia odejmuje je u siebie), punkty życia w slocie — `M.ustawHp(slot,
+  hp, hpMax?)`. ZAPALNIK CIWS: `zapas = zapalnikDla(rodzaj, kategoria)` — pocisk kategorii `ciws` mija MYŚLIWCA bliżej niż
+  promień + `ZAPALNIK_CIWS` 20 j. → rani (decyzja użytkownika 2026-12-03); rakiety i bomby — sama kula.
+- RAKIETY (wpięte, `walka.js`): każda wystrzelona dostaje slot (punkty życia PD `hpRakiety` — manewrująca 60, szybka 40,
+  Supernowa 80, Hydra 60, pole karty `pdHp`, inne 20; kula `promienRakiety` — 6 / 5 / 10 / 3,5 j.; strona strzelca, cel —
+  okręt salwy); zestrzelona (`rakietaZestrzelona`) gaśnie w locie bez obrażeń dla celu: zdarzenie `ZD_TRAF` z polem
+  rodzaju `ZD_ZESTRZELENIE` (3; punkt i prędkość rakiety, okręt −1, strzelec = okręt obrony), `licz.zestrzelone`; pocisk
+  puli zdejmuje się w swoim przebiegu (`rakZestrzel`). MYŚLIWCE (sesja myśliwców): wejście gotowe, test na atrapie
+  (`tests/maleCele.test.mjs`).
+
+## Obrona punktowa (CIWS, 2026-12-15)
+
+- Słowa użytkownika: „bronie pd = ciws strzelające do myśliwców i rakiet”; „stare ciws było zielone, bardziej jak szybki
+  laser powtarzalny — ciws to taki minigun, trzeba to dopieścić”. Zadanie sesji prowadzącej 2026-12-15 (pkt 1–7).
+- WYPOSAŻENIE (`walka/gniazda.js`): Atlas — 19 × CIWS Mk I (`ATLAS_GNIAZDA.pd`): 76 małych gniazd to 19 zestawów po 4 w kratce
+  25 j.; jedna lufa na zestaw (gniazdo najdalej od osi okrętu, przy równych — od środka długości): 7 na lewej burcie, 7 na
+  prawej, 5 na osi, od dziobu po rufę — dookólnie, a 4 lufy na zestaw to ~4× więcej wież i pocisków przy tym samym pokryciu
+  kątów. Wszystkie gniazda są na pokładzie (pochylenie CIWS −10° … 85°) — cel głęboko pod kadłubem jest poza polem ostrzału.
+  Bellator (piracki) — Helios PD z nazwy części → CIWS Mk I (`BRON_MODELU`, jak dawne wyposażenie pirackich okrętów gry 2D):
+  6 wież; frachtowiec TN — 3 × laser Helios PD (bez zmian); Iron Skull — bez obrony punktowej. Modele: rodziny `ciws1` /
+  `ciws2` (`RODZINY_WIEZ` = układ `weapons3D.js`, test zgodności), blok luf obrotowych (`spin`).
+- RDZEŃ (`walka/obronaPunktowa.js`, `wiezaPd` — jedno wywołanie z pętli `Walka._wieze`, DUŻA funkcja: mała przejściówka zjadała
+  budżet wklejania V8 i pętla wież zaczynała pakować liczby — test `walkaAutomatAlokacje`): wieże grupy OBRONA (karta
+  `mountType: 'aux'`) nie biorą spustu ani celu okrętu i NIE strzelają do okrętów (rozstrzygnięcie sesji prowadzącej
+  2026-12-15; AI nie wlicza ich do zasięgu ognia — `zasiegiWiez`); obrona wyłączona albo nic w zasięgu okrętu — wieża bez ramy
+  i obrotu (koszt 19 luf Atlasa bez zagrożeń ~0,3 µs na krok); każda sama bije MAŁE CELE wroga z rejestru (§ „Małe cele”) — raz na krok okrętu lista
+  zagrożeń (wrogie strony, w zasięgu PD po mnożniku nastaw + promień okrętu, ocena = czas do okrętu: odległość / prędkość
+  zbliżania, rakieta lecąca w INNY okręt + `karaObcy` 3 s, najwyżej `maksZagrozen` 48); wybór celu wieży co `odswiezS`
+  0,15 s (rozłożony między wieże), od razu, gdy cel zginie (wcielenie slotu `gen` — lufa nigdy nie bije martwego celu) albo
+  wyjdzie z zasięgu: ocena × (1 + `karaLufy` × lufy już na nim — licznik `zP` z wcieleniem slotu, ten sam cel nie liczy się
+  drugi raz, test niezmiennika) × (`trzymaj` 0,5 dla bieżącego) — lufy rozkładają się po
+  rakietach, seria kończy cel; zasięg z wylotu, flak — rakiety do 0,6 zasięgu, pochylenie w zakresie modelu, linia ognia
+  przez własny kadłub (najwyżej `probyLinii` 4 kandydatów); przed strzałem także tor po rozrzucie przez siatkę trafień własnego
+  okrętu (`torPrzezWlasnyOkret` = `_torWlasny` dział — płyty, belki, inne wieże; zajęty — bez strzału, z przeładowaniem,
+  licznik `licz.pdWlasnyTor`). Celowanie z wyprzedzeniem z prędkości WZGLĘDNEJ, obrót wieży jak
+  każda; strzał przy błędzie lufy < `progCelowania` 0,06 rad w kierunku punktu wyprzedzenia (komputer ognia) + rozrzut
+  `PD.rozrzut` (0,008 rad pełny kąt — snop; karta 2D 0,10 rozsiewała serię na ±50 j. przy 1 km i w 3D trafiała 1–2%).
+  Bez celu wieża milczy (bez strzelania w próżnię); limit pocisków PD naraz `maksPociskow` 1600 (`Walka.nPd`, licznik
+  `licz.pdLimit`). Losowość PD — własny strumień `losPd` (xorshift na `Walka._pdLos`; deterministyczny, bez pudełek liczb).
+- STRONA POCISKU: `Walka.stronaP` (indeks `indeksStrony` strony strzelca w chwili strzału) ma KAŻDY pocisk, rakieta i wiązka —
+  jedno pole strony pocisku dla filtrów (PD dziś, IFF myśliwców po ujednoliceniu — bez drugiej tablicy).
+- POCISK PD (`_lotPociskow`): odcinek kroku najpierw w małe cele WROGIE stronie strzelca (`stronaP` pocisku; ruch względny
+  `trafienieOdcinkaT`, zapalnik CIWS 20 j. w myśliwce), okręty — tylko do miejsca trafienia i TYLKO WROGIE stronie pocisku
+  (tarcza i kadłub wroga zatrzymują pocisk PD jak każdy — test); własny okręt, sojusznicy i neutralni — pomijani (pudło CIWS
+  w rakietę lecącą w sojusznika trafiało jego kadłub: 15–19 trafień na salwę, sonda przeglądu 2026-12-15 → 0). Pocisk żyje do
+  punktu wyprzedzenia celu + `zapasLotu` 300 j. (`Walka._pdZycie`), nie przez cały zasięg. Laser PD — te same zasady. Obrażenia małego celu: `PD_OBRAZENIA` = karta × mnożnik
+  (CIWS 1, laser 0,5, flak 0,025). Trafienie — zdarzenie `ZD_TRAF` (okręt −1; obraz: iskry), śmierć rakiety —
+  `ZD_ZESTRZELENIE`. Laser PD (`_wiazka`): promień w małe cele w ich miejscu teraz (`promienWMale`), koniec wiązki na celu.
+- BLOKADY: gracz w skoku / ładowaniu skoku / hipercruise'ie albo zniszczony, NPC, który nie działa — PD celuje, nie strzela;
+  wieża PD urwana (stanowisko — wnętrzności) wypada z obrony (cel zwolniony). PRZEŁĄCZNIK `Walka.pdTryb` (`TRYB_PD`: wszyscy /
+  gracz / wrogowie / wył.; rozkaz `obronaPunktowa`, przeżywa reset sceny). Rdzeń domyślnie: wszyscy.
+- BOMBY (5 / 6) — PD ich NIE zestrzeliwuje (rozstrzygnięcie sesji prowadzącej 2026-12-15); kontrakt ma rodzaj BOMBA — wpięcie
+  = `M.dodaj` w `bomby.js`. KOLEJNOŚĆ W KROKU: rakieta i pocisk PD tuż przy okręcie w tym samym kroku — wynik zależy od kolejności
+  w puli (rakieta pierwsza — trafia; pocisk pierwszy — zestrzelona), różnica jednego kroku, zostaje. Rakieta zestrzelona laserem
+  PD (krok wież) znika z puli od razu (`_wLocie`), zestrzelona pociskiem w pętli pocisków — na jej końcu (`_zestrzWLocie`):
+  migawka kroku zestrzelenia jej nie niesie, więc smuga `ObrazRakiet` kończy się w miejscu zestrzelenia (test).
+- MIGAWKA: wieże okrętu niosą `pd` (slot celu na wieżę) i `pdAkt`; pakiet — `pdTryb`, `nPd`, `male` (małe cele w rejestrze,
+  lustro `walka.maleIle`), liczniki `licz.zestrzelone`, `pdStrzaly`, `pdTrafienia`, `pdLimit`.
+- STRONA: przełączniki F2 „Obrona punktowa” (wszyscy / tylko Atlas / tylko wrogowie / wyłączona, `naZywo`, po resecie
+  wysyłany od nowa) i „Wygląd CIWS” (`naZywo`, niżej); kokpit — „PD 19/19” w linii nad kopułą (żywe / wszystkie lufy;
+  wyłączona albo w skoku — „PD … WYŁ.” na czerwono), linia HUD modułu tak samo. Hak `__gra.walka`: `obrona()` (obiekt trwały:
+  wieże, żywe, celujące, aktywna, zestrzelone, pociski PD, małe cele, tryb, wygląd), `ustawObrone(tryb)`, `wygladCiws(v)`,
+  `salwaOkretu(id, celId)` (salwa NPC w cel — narzędzia), `wiezePd(id?)` (czopy wież PD), `stats().fx.rakietyOkretow`
+  (trafienia rakietą na okręt).
+- WYGLĄD „MINIGUN” — TYLKO W GRZE (`RECIPES.ciws`, `src/3d/weapons/recipes.js`, `CIWS_MINIGUN`; dema bez wywołania
+  `ustawWygladCiws` mają dawną recepturę `CIWS_DAWNY` bit w bit — rozstrzygnięcie sesji prowadzącej: z rzeczy widzianych przez
+  użytkownika w demach nic bez jego decyzji; moduł walki gry włącza nowy wygląd przełącznikiem): ciepłe smugi (TRACER, barwa HDR > 1 — bloom), długość =
+  `dl` + prędkość × `smuga`, najmniejsza szerokość na ekranie `minPx` 2 px do `minGrow` × szerokości (czytelne z kamery
+  zablokowanej z daleka); wylot: gwiazda błysku, krótki jęzor płomienia, ŻAR wylotu (poświata 0,16 s — przy serii co 0,06 s
+  świeci ciągle), iskry, mosiężne łuski, rzadki dym, światło co któryś strzał; trafienie małego celu — iskry; rakieta
+  zestrzelona — mały wybuch w przestrzeni (`droneBlast` × 0,7, `efekty.js`). Wirnik luf obrotowych (`wieze3D.js`, `WIRNIK`):
+  strzał wieży rozpędza blok luf do pełnych obrotów, bez ognia zwalnia — kąt w macierzy instancji, bez pipeline'u.
+  ODMIANY (przełącznik „Wygląd CIWS”, `WYGLAD_CIWS`, konfiguracja pocisku zmieniana w miejscu — bez pipeline'u): „złote
+  smugi” (domyślnie), „strumień” (długie pomarańczowe), „białe iskry” (krótkie biało-gorące, mocniejszy błysk).
+- LICZBY (Node, `node scripts/obrona-punktowa.mjs`, nastawy gry, 9 tys. j.): trzy Bellatory (36 rakiet) w Atlasa — bez PD
+  dochodzi 25, z PD ~1 (CIWS Atlasa zestrzeliwuje ~30); Atlas (57 rakiet) w Bellatora — z PD jednego Bellatora dochodzi ~43
+  (zestrzelone ~9: 6 luf, z czego ~4 widzi salwę). Krok walki z PD przy salwie ≤ bez PD (~0,2–0,3 ms średnio); pocisków PD
+  naraz najwyżej ~130. Strona (scena `obronaPunktowa`, 1600 × 900, trzy przebiegi 2026-12-15): salwa trzech Bellatorów
+  w Atlasa — bez PD dochodzi 15–27 z 36 (część rakiet mija), z PD 0–2 (zestrzelone 28–33, ~550 strzałów CIWS, ~30% trafień);
+  salwa Atlasa (57) w środkowego Bellatora — CIWS trzech Bellatorów zestrzeliwują 36, dochodzi 20; krok fizyki z PD przy
+  salwie 0,4–0,5 ms (bez PD 0,4–1,0 — mniej wybuchów na kadłubie), GPU klatki +~0,5 ms (0,9 → 1,4 ms), pocisków PD naraz
+  ≤ ~140, 0 pipeline'ów w klatce.
+- GRA DOMYŚLNA Z PD: scena `aiRakietyPd` narzędzia zrzutów (w domyślnym przejściu razem z `obronaPunktowa`) — PD gracza
+  włączona, wróg z AI strzela także rakietami (zestrzelone, doszły, płyty), Bellator z AI z bliska bez laserów PD.
+- Sprawdzenie: `node --test tests/maleCele.test.mjs tests/obronaPunktowa.test.mjs tests/obronaPunktowaAlokacje.test.mjs
+  tests/obronaPunktowaObraz.test.mjs`; koszt i zestrzelenia w Node — `node scripts/obrona-punktowa.mjs` (A — salwa trzech
+  Bellatorów w Atlasa, B — Atlas w Bellatora, C — siedem okrętów naraz: krok walki 0,44 → 0,49 ms średnio, najdłuższy 3,6 → 2,6 ms);
+  strona — `node scripts/webgpu/gra-zrzuty.mjs --sceny obronaPunktowa --out .tmp/gra-pd` (zrzuty 70* — salwa wroga w Atlasa
+  bez / z PD z daleka, 71 — salwa gracza w Bellatory z PD, 72* — zbliżenie wolnej kamery na strumień CIWS w trzech odmianach;
+  kod 1 — PD nie zatrzymuje salwy, PD wroga nic nie zestrzeliło, pipeline w klatce).
 
 ## Zasięgi pod 3D (zadanie użytkownika 2026-12-14)
 
@@ -206,7 +317,8 @@ paths:
 - NARZĘDZIA: `__gra.walka.ustaw({ grupa })` = jedna grupa w ręku jak przed kierowaniem ogniem (spust tylko jej, także rakiet;
   automat wył. — dawne sceny mierzą to samo co dotąd), `ustaw({ grupa: null })` / `ustawAuto` / klawisz 1 albo 2 —
   z powrotem stan gracza;
-  sceny AI zaczynają z działami w RĘCE (gracz bierny). Hak: `auto()`, `ustawAuto(g, wł)`, `cele()` ({ lista, namiar,
+  sceny AI zaczynają z działami w RĘCE (gracz bierny) i z obroną punktową tylko u wrogów (CIWS Atlasa zestrzeliwałby rakiety
+  wroga, które w `aiPojedynek` odrywają płyty biernego gracza). Hak: `auto()`, `ustawAuto(g, wł)`, `cele()` ({ lista, namiar,
   wskazane }), `wskaz(id)`, `okretPod(x, y)`, `salwa()`, `ostatniaSalwa()`, `komunikat()`, `celeWiez()`, `obrazCelow()`
   (obiekt trwały dla nakładki: ids, n, namiar, namierzanie, komunikat), `namierzanie`, `narzGrupa`, `zasiegMaks()`,
   `progWskazania()`.
@@ -370,7 +482,7 @@ paths:
 - `D._tick` przed krokiem modelu (`scena.js`) zakłada brak `D.pairFilter` (komentarz `AGENT:`).
 - Alokacje na trafienie (rzadkie): obiekt wyniku promienia i tablice `ro` / `rd` (`trafienia.js`), wynik `strzal`.
 
-- Obrona punktowa (76 małych gniazd Atlasa bez broni; Helios PD Bellatora z AI strzela w okręt z bliska) — przeciw rakietom
-  wroga jeszcze nie celuje.
+- Obrona punktowa: bomb nie zestrzeliwuje (rozstrzygnięcie sesji prowadzącej); myśliwców w grze jeszcze nie ma (kontrakt
+  gotowy); flak nie ma pęknięcia w kuli (karta flak strzelałaby jak CIWS z mnożnikiem 0,025 — żaden okręt go dziś nie nosi).
 - Pierścień wież przy celowniku — krok 4 (hak `__gra.walka`); znaczniki celów wskazanych — nakładka interfejsu (reguła `interfejs-gry`).
 - Iron Skull: wieże bez modelu 3D (część GLB stoi, nie obraca się).

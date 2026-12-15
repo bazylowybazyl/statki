@@ -32,13 +32,16 @@ export const RODZINY_WIEZ = Object.freeze({
   yamato2: Object.freeze({ t: [16, 10.2], lufy: [[-6.75, -0.8], [6.75, -0.8]], przes: [-2, -2], wylot: 42, pion: [-5, 50] }),
   yamato: Object.freeze({ t: [16, 10.2], lufy: [[-6.75, -0.8], [0, 0], [6.75, -0.8]], przes: [-2, 0, -2], wylot: 42, pion: [-5, 50] }),
   heliosPd: Object.freeze({ t: [5, 4], lufy: [[0, 0]], przes: null, wylot: 13, pion: [-10, 85] }),
+  // CIWS (obrona punktowa): blok luf obrotowych (wirnik `spin` modelu) na jednej osi lufy
+  ciws1: Object.freeze({ t: [4.5, 4], lufy: [[0, 0]], przes: null, wylot: 17.5, pion: [-10, 85] }),
+  ciws2: Object.freeze({ t: [4.5, 4], lufy: [[0, 0]], przes: null, wylot: 17.5, pion: [-10, 85] }),
   cruise: Object.freeze({ t: [0.5, 8.2], lufy: [[-5, 0], [0, 0], [5, 0]], przes: null, wylot: 15.5, pion: [0, 60], wyrzutnia: true })
 });
 
 /** Broń → rodzina modelu 3D (podzbiór `WEAPON3D_FAMILY` obrazu — te bronie, które stoją na gniazdach okrętów). */
 export const RODZINA_BRONI = Object.freeze({
   railgun_mk1: 'tempest1', railgun_mk2: 'tempest2', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1',
-  special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', missile_rack: 'cruise'
+  special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', missile_rack: 'cruise'
 });
 
 /** Skala modelu wieży (świat / lokalne) jak `weapon3DScale(def, klasaKadluba)` obrazu (te same tabele). */

@@ -56,17 +56,25 @@ test('geometria wież rdzenia = układ modeli broni 3D (czop, lufy, wylot, pochy
     assert.deepEqual([...m.pitch], R.pion, `${fam} pochylenie`);
     assert.deepEqual(m.barrelShift ? [...m.barrelShift] : null, R.przes, `${fam} przesunięcie luf`);
   }
-  for (const id of ['railgun_mk2', 'special_yamato_l', 'laser_pd_mk1', 'missile_rack']) {
+  for (const id of ['railgun_mk2', 'special_yamato_l', 'laser_pd_mk1', 'ciws_mk1', 'ciws_mk2', 'missile_rack']) {
     for (const t of ['L', 'Capital']) assert.ok(Math.abs(skalaWiezy(id, t) - weapon3DScale(MASTER_WEAPONS[id], t)) < 1e-12, `${id} skala ${t}`);
   }
 });
 
-test('gniazda: Atlas 12 Tempest + 8 Yamato L + 19 wyrzutni, Bellator 20 wież z części GLB; czop przy obiekcie', BEZ, async () => {
+test('gniazda: Atlas 12 Tempest + 8 Yamato L + 19 wyrzutni + 19 CIWS, Bellator 20 wież z części GLB (6 CIWS); czop przy obiekcie', BEZ, async () => {
   const { wiezeModelu, liczbyGrup } = await import('../src/okrety-szkielet/walka/gniazda.js');
   const sc = await scena('atlas', ['bellator']);
   const wa = wiezeModelu(sc.dane('atlas')), wb = wiezeModelu(sc.dane('bellator'));
-  assert.deepEqual(liczbyGrup(wa), { 1: 12, 2: 8, 3: 19, 4: 0 });
+  assert.deepEqual(liczbyGrup(wa), { 1: 12, 2: 8, 3: 19, 4: 19 });
+  assert.ok(wa.filter((w) => w.grupa === 4).every((w) => w.bron === 'ciws_mk1' && w.rodzinaObrazu === 'ciws1'), 'Atlas: CIWS Mk I z modelem');
+  // jedna lufa na zestaw 4 małych gniazd: każde dwie lufy PD dalej niż 30 j. (zestawy w kratce 25 j.)
+  const pd = wa.filter((w) => w.grupa === 4);
+  for (let a = 0; a < pd.length; a++) for (let b = a + 1; b < pd.length; b++) assert.ok(Math.hypot(pd[a].p[0] - pd[b].p[0], pd[a].p[1] - pd[b].p[1]) > 30, 'lufa na zestaw');
+  // dookólnie: obie burty i oś
+  assert.ok(pd.filter((w) => w.p[1] > 60).length >= 6 && pd.filter((w) => w.p[1] < -60).length >= 6, 'lewa i prawa burta');
   assert.equal(wb.length, 20);
+  assert.deepEqual(liczbyGrup(wb)[4], 6);
+  assert.ok(wb.filter((w) => w.grupa === 4).every((w) => w.bron === 'ciws_mk1'), 'Bellator: Helios PD → CIWS Mk I (piraci)');
   assert.ok(wb.every((w) => w.ukryjCzesc && w.rodzina), 'wieże Bellatora: część GLB zastąpiona modelem');
   // czop leży w pudle swojego obiektu (rama P0) z zapasem
   for (const [d, W] of [[sc.dane('atlas'), wa], [sc.dane('bellator'), wb]]) {
