@@ -30,7 +30,9 @@ import { STAN_TARCZY, TARCZE, tarczaModelu, NAZWY_KLAS_TARCZY } from '../../okre
 import { ksztaltTarczy } from '../../okrety-szkielet/tarcze/ksztalt.js';
 import { ZD_TARCZA } from '../../okrety-szkielet/walka/walka.js';
 import { prng } from '../../okrety-szkielet/stale.js';
-import { fizykaNaGre } from '../uklad.js';
+import { fizykaNaGre, fizykaNaScene } from '../uklad.js';
+import { rzutNaEkran } from '../kamera.js';
+import { PRIORYTET_SLOTOW, wybierzSlot, moznaPrzydzielic, pekaTrwa, wagaSlotu } from './sloty.js';
 
 const S = STAN_TARCZY;
 /** Warstwa tarcz Core3D (pass tarcz po passie gry, wspólna głębia). */
@@ -83,7 +85,8 @@ const _g = [0, 0];
 /** Rekord tarczy okrętu po stronie obrazu (pamięć trafień i slotu). */
 function nowyRekord(ok) {
   return { ok, slot: -1, epoka: 0, ostTraf: -1e9, ostPunkt: [0, 0, 0], maPunkt: false, traf: new Float64Array(TRAFIEN_SLOTU * 6), glowa: 0,
-    stanPoprz: -1, pekT: -1, pekP: [0, 0, 0], pekKoniec: -1, werDziur: -1, budzonyT: -1e9,
+    stanPoprz: -1, pekT: -1, pekP: [0, 0, 0], pekKoniec: -1, werDziur: -1, budzonyT: -1e9, slotT: -1e9,
+    gracz: false, naEkranie: true, rPx: 0, ekranKl: -1,
     // wygląd dawny
     resetMode: 0, epokaT: 0, frontSpeed: 1300, show: 0, rippleT: 0, sizeK: 1, meanR: 1,
     hot: Array.from({ length: MAX_HOT }, () => ({ on: false, x: 0, y: 0, z: 0, e: 0 })),
@@ -114,13 +117,15 @@ export class ObrazTarcz {
     this._iskryDo = -1;
     this._warm = false; this._cpuDrop = false;
     this.stat = { aktywne: 0, trafienia: 0, iskry: 0, pekniecia: 0, wyparte: 0, modele: 0, plytki: {}, sasiedzi: {}, klatkiZPassem: 0, klatkiBezPassu: 0,
-      dispatchy: 0, pokazane: 0 };
+      dispatchy: 0, pokazane: 0, przydzialy: 0 };
     const G = ctx.okr3d.grupa;
     for (const m of this.pula.siatki()) { Core3D.enableShield3D(m); G.add(m); }
     for (const m of this.dawna.siatkiTarcz()) { Core3D.enableShield3D(m); G.add(m); }
     for (const m of this.dawna.siatkiDist()) { m.layers.set(FX_DISTORT_LAYER); G.add(m); }
     this._siatkiWszystkie = [...this.pula.siatki(), ...this.dawna.siatkiTarcz(), ...this.dawna.siatkiDist()];
-    this._t = [0, 0, 0]; this._n = [0, 0, 0];
+    this._t = [0, 0, 0]; this._n = [0, 0, 0]; this._te = [0, 0, 0];
+    this._rzut = { x: 0, y: 0, glebia: 0, przed: false };
+    this._przydzialy = 0; this._klatkaNr = 0; this._cam = null;
   }
 
   /** Geometria płytek modeli z tarczą (raz, przed rozgrzewką), wpisy rozgrzewki i krok compute wyglądu dawnego. */
@@ -264,7 +269,8 @@ export class ObrazTarcz {
 
   _iskry(r, x, y, z, nx, ny, nz, count, vmin, vmax, lmin, lmax, fly, heat, width, spread) {
     if (r.slot < 0 || !(TARCZE_DAWNE.sparks > 0)) return;
-    const n = this.dawna.iskry(r.slot, x, y, z, nx, ny, nz, count * TARCZE_DAWNE.sparks, vmin, vmax, lmin, lmax, fly, heat, width, spread);
+    const n = this.dawna.iskry(r.slot, x, y, z, nx, ny, nz, count * TARCZE_DAWNE.sparks, vmin, vmax, lmin, lmax, fly, heat, width, spread,
+      this.czas + lmax + 0.1);
     if (n > 0) { this.stat.iskry += n; if (this.czas + lmax + 0.1 > this._iskryDo) this._iskryDo = this.czas + lmax + 0.1; }
   }
 
@@ -296,20 +302,31 @@ export class ObrazTarcz {
     fl.flash(_g[0], _g[1], rr * 0.6 + 0.4, gg * 0.6 + 0.4, bb * 0.6 + 0.4, moc, zasieg, zycie, 2, 0, wz);
   }
 
-  /** Slot dla rekordu (wolny albo wyparty najdawniej obudzony) → numer albo −1. */
-  _przydziel(r) {
-    r.budzonyT = this.czas;
+  /**
+   * Slot dla rekordu → numer albo −1 (dawne priorytety — `sloty.js`: w kadrze i ≥ 9 px, ≤ 3 przydziały na klatkę, wyparcie
+   * najlżejszej z zapasem × 1,5, gracz i pole pokazane pierwsze, świeżo obudzone i pękające chronione). `wymus` —
+   * pęknięcie (poza limitem i zapasem, ale tylko w kadrze). `obudz` — prawdziwe obudzenie (trafienie, przejście stanu,
+   * pole pokazane): `budzonyT` = teraz PRZED wyborem; pętla budzenia tarczy już obudzonej podaje false — inaczej kandydat
+   * miał zawsze wiek 0 i ważył kilka razy więcej niż tarcze w slotach (wypieranie w kółko po ustaniu ostrzału).
+   */
+  _przydziel(r, wymus = false, obudz = true) {
+    if (obudz) r.budzonyT = this.czas;
     if (r.slot >= 0) return r.slot;
-    let s = this.slotRek.indexOf(null);
-    if (s < 0) {
-      let best = -1, tb = Infinity;
-      for (let q = 0; q < SLOTY_3D; q++) { const o = this.slotRek[q]; if (o && o.budzonyT < tb) { tb = o.budzonyT; best = q; } }
-      if (best < 0) return -1;
-      this._zwolnij(this.slotRek[best]);
-      this.stat.wyparte++;
-      s = best;
+    this._ekran(r);
+    if (!moznaPrzydzielic(r)) return -1;
+    if (!wymus && this._przydzialy >= PRIORYTET_SLOTOW.przydzialyNaKlatke) return -1;
+    const s = wybierzSlot(this.slotRek, r, this.czas, wymus);
+    if (s < 0) return -1;
+    if (this.slotRek[s]) {
+      const o = this.slotRek[s], D = this._dzWyp || (this._dzWyp = []);
+      // dziennik ostatnich wyparć (narzędzia, `stan().wyparcia`): kto, kogo, wagi, promienie, wiek obudzenia
+      D.push({ t: +this.czas.toFixed(2), nowy: r.ok.id, wyparty: o.ok.id, wN: +wagaSlotu(r, this.czas).toFixed(2), wW: +wagaSlotu(o, this.czas).toFixed(2),
+        pxN: +r.rPx.toFixed(1), pxW: +o.rPx.toFixed(1), wiekN: +(this.czas - r.budzonyT).toFixed(2), wiekW: +(this.czas - o.budzonyT).toFixed(2), wymus });
+      if (D.length > 24) D.shift();
+      this._zwolnij(o); this.stat.wyparte++;
     }
-    this.slotRek[s] = r; r.slot = s;
+    this._przydzialy++; this.stat.przydzialy++;
+    this.slotRek[s] = r; r.slot = s; r.slotT = this.czas;
     r.epoka = ++this._epoka[s];
     r.epokaT = this.czas;
     r.werDziur = -1;
@@ -319,6 +336,28 @@ export class ObrazTarcz {
     this._resetPending = true;
     for (const h of r.hot) h.on = false;
     return s;
+  }
+  /**
+   * Tarcza na ekranie (kamera ostatniej klatki): `rPx` — promień pola [px CSS], `naEkranie` — kula pola przecina kadr. Raz na
+   * klatkę na rekord (`ekranKl`); bez kamery (testy, pierwsza klatka) — na ekranie.
+   */
+  _ekran(r) {
+    if (r.ekranKl === this._klatkaNr) return;
+    r.ekranKl = this._klatkaNr;
+    const c = this._cam, ok = r.ok, T = ok.tarcza;
+    r.gracz = ok === this.ctx.fiz.gracz;
+    if (!c || !c.przod || !T) { r.naEkranie = true; r.rPx = 1e4; return; }
+    const ob = this.ctx.okr3d.obrazOkretu(ok);
+    if (!ob || !ob.okret) { r.naEkranie = false; r.rPx = 0; return; }
+    const K = T.K, R = ob.rama.R, P = ob.rama.pos, c0 = K.c;
+    const x = P[0] + R[0] * c0[0] + R[1] * c0[1] + R[2] * c0[2], y = P[1] + R[3] * c0[0] + R[4] * c0[1] + R[5] * c0[2];
+    const z = P[2] + R[6] * c0[0] + R[7] * c0[1] + R[8] * c0[2];
+    const Rk = Math.max(K.e[0], K.e[1], K.e[2]) * K.maxR;
+    fizykaNaScene(this.ctx.u, x, y, z, this._te);
+    const e = rzutNaEkran(c, this._te[0], this._te[1], this._te[2], this._rzut);
+    if (!(e.glebia > Rk)) { r.naEkranie = e.glebia > -Rk; r.rPx = r.naEkranie ? 1e4 : 0; return; }
+    r.rPx = Rk * (c.viewH / 2) / (e.glebia * Math.tan(c.fov * Math.PI / 360));
+    r.naEkranie = e.x + r.rPx >= 0 && e.x - r.rPx <= c.viewW && e.y + r.rPx >= 0 && e.y - r.rPx <= c.viewH;
   }
   _zwolnij(r) {
     if (r.slot < 0) return;
@@ -330,7 +369,9 @@ export class ObrazTarcz {
   }
 
   /** Klatka obrazu: czas, obudzenie i zwolnienie slotów, bloki slotów, iskry; dtGry — czas gry klatki (0 w pauzie). */
-  klatka(dtGry) {
+  klatka(dtGry, cam = null) {
+    this._cam = cam;
+    this._klatkaNr = (this._klatkaNr || 0) + 1;
     const dt = Math.max(0, dtGry || 0);
     this._dt = Math.min(0.1, dt);
     this.czas += dt;
@@ -358,10 +399,13 @@ export class ObrazTarcz {
       const showOn = dawny && !!T.postawa && T.wl && (T.stan === S.AKTYWNA || T.stan === S.ROZRUCH);
       r.show = showOn ? Math.min(1, r.show + fade) : Math.max(0, r.show - fade);
       const przejscie = T.stan === S.ROZRUCH || T.stan === S.GASZENIE || T.stan === S.PEKANIE;
-      const pekanie = r.pekT >= 0 && this.czas < r.pekKoniec;
+      const pekanie = pekaTrwa(r, this.czas);
       const obudzona = przejscie || pekanie || r.show > 0 || this.czas - r.ostTraf < TARCZE_OBRAZ.budzenie;
-      if (obudzona && r.slot < 0) this._przydziel(r);
-      else if (!obudzona && r.slot >= 0) this._zwolnij(r);
+      this._ekran(r);
+      // obudzona tarcza w kadrze bierze slot (budzenie z przejść i pola pokazanego — bez przesuwania `budzonyT` co klatkę);
+      // spokój albo zejście z kadru (poza pęknięciem) oddaje slot
+      if (obudzona && r.slot < 0) this._przydziel(r, false, false);   // obudzenie liczą trafienia i zmiany stanu (wyżej)
+      else if (r.slot >= 0 && (!obudzona || (!r.naEkranie && !pekanie))) this._zwolnij(r);
     }
     // bloki slotów
     let n = 0, pokazane = 0;
@@ -380,7 +424,9 @@ export class ObrazTarcz {
       }
     }
     if (!this.pokaz) n = 0;    // A/B kosztu obrazu (narzędzia: `__gra.tarcze.widoczne(false)`) — rdzeń bez zmian
-    const iskryDawne = dawny && n > 0 && this.czas < this._iskryDo;
+    // łuk żywych iskier (rysunek i kernel tylko po nim — po zawinięciu pierścienia nie cała pula)
+    const lukIskier = dawny ? this.dawna.zakresIskier(this.czas) : 0;
+    const iskryDawne = dawny && n > 0 && lukIskier > 0;
     if (dawny) {
       pula.ustawAktywne(this._akt, 0);
       pula.wyslijIskry(false, this.czas);
@@ -408,6 +454,7 @@ export class ObrazTarcz {
     Core3D.setShieldLayerActive(pass);
     if (pass) this.stat.klatkiZPassem++; else this.stat.klatkiBezPassu++;
     if (this.stres > 0) this._stres(dtGry);
+    this._przydzialy = 0;      // budżet przydziałów: zdarzenia następnego kroku (poKroku) i następna klatka
   }
 
   /** Krok Core3D.fx (przed passami): compute wyglądu dawnego — zdarzenia, podkroki, stany, wygląd, iskry. */
@@ -460,7 +507,8 @@ export class ObrazTarcz {
     d.zatwierdzZdarzenia();
     const G = d.group(pary * 2);
     for (let i = 0; i < G.length; i++) L.push(G[i]);
-    if (this.czas < this._iskryDo) { d.zatwierdzIskry(Math.floor(this.los() * 1e6)); L.push(d.kSparks); }
+    // łuk od nowa tuż przed dispatchem: zgłoszenia po klatce (stres narzędzi) też dostają wątki w tej klatce
+    if (d.zakresIskier(this.czas) > 0) { d.zatwierdzIskry(Math.floor(this.los() * 1e6)); L.push(d.kSparks); }
     else d.zatwierdzIskry(0);
     renderer.compute(L);
     this.stat.dispatchy++;
@@ -538,8 +586,9 @@ export class ObrazTarcz {
     const diff = D.diffusion * r.sizeK * r.sizeK;
     d.slotVec(s, SLOT_D.SOFT2).set(0.1 * cell, 0.46 * cell, Math.min(0.2, 4 * 400 * h / (cell * cell)), Math.min(0.15, diff * h * (2 / 3) / (cell * cell)));
     const cWave = Math.min(D.waveSpeed, 0.45 * cell / h);
-    // |h| maks.: dawne 0,32 × wysokość czaszy (≈ 0,85 × najmniejszy promień obrysu) — tu 0,7 × odstęp pola
-    d.slotVec(s, SLOT_D.WAVE).set(cWave * cWave, D.damping, D.stiffness, K.odstep * 0.7);
+    // |h| maks.: dawne 0,32 × wysokość czaszy, czyli grubości pola nad kadłubem — w 3D pole stoi odstęp nad kadłubem (większa
+    // fala zanurzałaby płytki w pancerz), więc ta sama proporcja: 0,32 × odstęp
+    d.slotVec(s, SLOT_D.WAVE).set(cWave * cWave, D.damping, D.stiffness, K.odstep * 0.32);
     const shOn = r.pekT >= 0 && this.czas < r.pekKoniec;
     // po końcu pęknięcia chwila −1: rysy krawędzi (6 haszy w wierzchołku) liczą się tylko w trakcie pęknięcia
     d.slotVec(s, SLOT_D.SHAT).set(r.pekP[0], r.pekP[1], r.pekP[2], shOn ? r.pekT : -1);
@@ -551,7 +600,7 @@ export class ObrazTarcz {
     const tw = (T.twardosc || 1) * (T.postawa ? TARCZE.postawa.twardosc : 1);
     d.slotVec(s, SLOT_D.HARD).set(Math.max(0.05, D.threshold) * tw, shOn ? 1 : 0, r.show, 0);
     d.slotVec(s, SLOT_D.CEN).set(K.c[0], K.c[1], K.c[2], 0);
-    d.slotVec(s, SLOT_D.EXT).set(K.e[0], K.e[1], K.e[2], 0);
+    d.slotVec(s, SLOT_D.EXT).set(K.e[0], K.e[1], K.e[2], K.odstep);
     if (r.werDziur !== T.wersjaDziur) { r.werDziur = T.wersjaDziur; this.pula.ustawDziury(s, T.nDziur ? T.dziury : null); }
   }
 
@@ -626,7 +675,7 @@ export class ObrazTarcz {
       r.pekKoniec = this.czas + dMax / sh.predkosc + sh.zycieOdl[1] + 0.2;
     }
     this.stat.pekniecia++;
-    const s = this._przydziel(r);
+    const s = this._przydziel(r, true);
     const ob = this.ctx.okr3d.obrazOkretu(ok);
     const swiat = (q, out) => {
       const Rm = ob.rama.R, P = ob.rama.pos;
@@ -701,7 +750,8 @@ export class ObrazTarcz {
         return { id: ok.id, model: ok.d.klucz, val: Math.round(T.val), max: T.max, stan: T.stan, postep: +T.postep.toFixed(3), dziury: T.nDziur,
           blokuje: T.blokuje(), postawa: !!T.postawa, slot: r ? r.slot : -1, pokaz: r ? +r.show.toFixed(2) : 0 };
       }),
-      obraz: { ...this.stat, iskryUzyte: this.pula.iskryUzyte, czas: +this.czas.toFixed(2) }
+      obraz: { ...this.stat, iskryUzyte: this.pula.iskryUzyte, czas: +this.czas.toFixed(2) },
+      wyparcia: (this._dzWyp || []).slice()
     };
   }
 }

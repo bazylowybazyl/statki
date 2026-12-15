@@ -26,6 +26,7 @@ import { K } from './fizyka/szkielet.js';
 import { DrganiaKadluba } from './fizyka/drgania.js';
 import { rzadszyJson, przepnijPlyty } from './fizyka/rzadsza.js';
 import { utworzLot, krokLotu, wejscieLotu, PION, postawaLotu } from './lot.js';
+import { STAN_TARCZY, POSTAWA_TARCZ } from './tarcze/tarcza.js';
 import { createDriveTransmission } from '../game/flight/driveTransmission.js';
 // świat okrętów w biegu (dodaj / usuń, pary z siatki) i walka (wieże, pociski) — logika w osobnych plikach, tu wywołania
 import { resetSwiata, aktualizujPary, dodajOkret, usunOkret } from './swiat/swiatOkretow.js';
@@ -410,6 +411,7 @@ export class ScenaSzkieletu {
     // tryb TARCZE gracza (rozkaz `postawaTarcz`, dawna postawa starej gry — `POSTAWA_TARCZ`): pole twardsze i widoczne,
     // okręt wolniejszy; przeżywa reset
     this.postawaTarcz = false;
+    this._postawaEfekt = false;                     // tryb TARCZE w tym kroku (z polem, poza skokiem) — tarcza, lot, migawka
     this.reset();
   }
 
@@ -575,6 +577,7 @@ export class ScenaSzkieletu {
     // gracz zniszczony (wnętrzności: rdzeń albo rozpad) — bez lotu i napędu: wrak dryfuje (raz: dysze gasną, automat
     // napędu przerwany, prędkość kinematyki skoku / hipercruise'u przycięta do limitu bojowego)
     if (this.gracz && this.gracz.zniszczony && !this._graczWrak) this._wrakGracza();
+    this._postawaEfekt = false;
     if (this.gracz && !this.gracz.zniszczony) {
       const a = performance.now();
       const b = this.gracz.model.bodies[0], s = this.lot;
@@ -583,11 +586,18 @@ export class ScenaSzkieletu {
       s.vx = b.vel.x; s.vy = b.vel.y; s.vz = b.vel.z; s.z = (PION.minZ + PION.maxZ) / 2; s.kurs = this.gracz.kurs(); s.omega = b.angVel.z;
       const vz0 = s.vz, om0 = s.omega;
       // AGENT (krok 2 — napęd): automat napędu (worker; lustro go nie ma) — stery autopilota albo prowadzenie kinematyczne
+      // tryb TARCZE działa tylko z polem: tarcze sceny wł., gracz żywy, pole nie pęknięte / nie zgaszone (rozruch i aktywne);
+      // w skoku i hipercruise'ie (prowadzenie kinematyczne) — nieaktywny, wraca po wyjściu (rozstrzygnięcie 2026-12-15)
+      const Tg = this.gracz.tarcza;
+      const poleJest = !!(this.tarczeWl && Tg && Tg.wl && (Tg.stan === STAN_TARCZY.AKTYWNA || Tg.stan === STAN_TARCZY.ROZRUCH));
+      const postawaChce = this.postawaTarcz && poleJest;
+      if (this.naped) this.naped.postawa = postawaChce ? POSTAWA_TARCZ : null;   // autopilot zna mniejsze przyspieszenia
       const nap = this.naped ? krokNapedu(this, DT) : null;
+      this._postawaEfekt = postawaChce && !(nap && nap.kinematyka);
       const wejL = nap && nap.stery ? nap.stery : this.wejscie;
       if (nap && nap.kinematyka) zastosujKinematyke(this, nap); else {
       this.wnetrznosci.ciagLotu(this.gracz, s);     // ciąg z żywych silników (wnętrzności; wył. — pełny)
-      postawaLotu(s, this.postawaTarcz);            // tryb TARCZE: limit lotu, ciąg i obrót (dawna postawa)
+      postawaLotu(s, this._postawaEfekt);           // tryb TARCZE: limit lotu, ciąg i obrót (dawna postawa)
       krokLotu(s, wejL, DT);
       // ster dysz (obraz): przyspieszenia z modelu lotu w udziałach tabeli — pion (+ w górę; utrzymanie wysokości
       // też pracuje dyszami), bok (Q / E), obrót (A / D i hamowanie obrotu)
@@ -666,7 +676,7 @@ export class ScenaSzkieletu {
     this.czas += DT;
     // walka: wieże i pociski po kroku okrętów (trafienia jak strzał między krokami)
     // tryb TARCZE gracza → jego tarcza (twardość, odbudowa, przyjmowane obrażenia) przed krokiem tarcz w walce
-    if (this.gracz && this.gracz.tarcza) this.gracz.tarcza.postawa = this.postawaTarcz && !this.gracz.zniszczony;
+    if (this.gracz && this.gracz.tarcza) this.gracz.tarcza.postawa = !!this._postawaEfekt && !this.gracz.zniszczony;
     { const a = performance.now(); this.walka.krok(); st.walkaMs = performance.now() - a; }
     // bomby: lot i fala wybuchu (po walce, przed wnętrznościami — rdzeń trafiony falą ginie w tym kroku)
     this.bomby.krok();
