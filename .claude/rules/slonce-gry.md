@@ -192,6 +192,7 @@ paths:
   przez ring; dziobem; krawędź kadłuba z bliska i z daleka; zza Bellatora — każdy wyłączone / subtelne / mocne, podglądy;
   seria 8 klatek przesuwu okrętu przez tarczę z odczytem stanu; obrót kamery 8 klatek; pipeline'y po przełączeniach;
   koszt GPU wył. / mocne na zmianę, liczniki `Core3D.smugiStats`).
-- PRZEŁĄCZNIK „Smugi Słońca” JEST TYMCZASOWY (zasada z `AGENTS.md`): czeka na decyzję użytkownika, który poziom zostaje na stałe
-  („subtelne” albo „mocne” — ten sam model cienia bryły i mgiełki, różnica tylko w sile; rekomendacja sesji: „mocne”). Po
-  decyzji poziom staje się stałą, wpis znika z panelu.
+- PRZEŁĄCZNIK „Smugi Słońca” JEST TYMCZASOWY (zasada z `AGENTS.md`): czeka na decyzję użytkownika po obejrzeniu wersji „cień
+  bryły” (w `main` od 2026-12-15) — który poziom zostaje na stałe (oba to jedna technika, różnią się jasnością mgiełki; rekomendacja
+  sesji: „mocne”) i czy jasność mgiełki wystarcza (0,28 HDR; zapas do 0,35). Po decyzji poziom staje się stałą, wpis znika z panelu.
+  NIE WRACAJ do wachlarza promieni z szumu po kącie (użytkownik: „nie ma ich, ruszę lekko kamerę i jest dużo, ale jakby w 2D, a nie 3D”).

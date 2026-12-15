@@ -832,6 +832,11 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   różnych pikseli (także tarcza ~2–4 px z Neptuna). Trzy niezależne przeglądy kodu (rundy 3, 4, 5) z poprawkami. Kompromisy:
   pierścień Saturna i atmosfery planet przy Słońcu nie rzucają klinów; kula ognia i gęsty dym bomby zasłaniają; kamera
   zablokowana nie widzi Słońca (smugi to widok kamery wolnej). Czeka: który poziom smug zostaje na stałe.
+  DOPISEK 2 (uwaga użytkownika do dwóch zrzutów: „coś jest nie tak ze smugami — nie ma ich, ruszę lekko kamerę i jest dużo, ale
+  jakby w 2D, a nie 3D”): promienie wyłaniania USUNIĘTE, w `main` smugi jako CIEŃ BRYŁY — przepuszczalność drogi światła z maski
+  (co raz zasłonięte, zostaje w cieniu), stała słaba mgiełka wokół Słońca, półcień z odległości od zasłony, źródło = tarcza
+  z ciasną koroną od środka widocznej części. Dwa przeglądy kodu (rundy 6 i 7), błędy blokujące poprawione. Braki: cienkie
+  anteny nie dają linii, skok jasności przy chowaniu tarczy do 25% na ~9,5 px ruchu. Czeka na ocenę użytkownika.
 
 ## 8. Audyty (2026-12-13, agenci na Opusie, tylko odczyt)
 
