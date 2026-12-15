@@ -84,7 +84,25 @@ const FLAGA = Object.freeze({ GRACZ: 1, START: 2, POWROT: 4, PIRAT: 8 });
 
 const HASH = 4096;
 
-/** Pola bazowe maszyny (pozostałe — leniwe pola mózgu i pilota — zerowane przy ponownym użyciu obiektu z puli). */
+/**
+ * LENIWE POLA mózgu i pilota (fighterBrain.js, fighterFlight.js) zadeklarowane z góry — jeden kształt obiektu i pola liczbowe
+ * od początku liczbowe: pole zerowane na `undefined` przy ponownym użyciu obiektu z puli staje się polem ogólnym i każdy
+ * zapis liczby pakuje ją na stercie (pomiar: pilot ~650 B, zapytanie siatki ~1–2 KB na wywołanie). Wartości o tej samej
+ * semantyce co brak pola: 0 dla `(pole || 0)` i pól ustawianych przed odczytem, NaN dla `Number.isFinite(pole)`, Infinity
+ * dla sufitów (`__flTurn`, `__flVzMax`), null dla obiektów. `__setupAway` zostaje `undefined` (mózg pyta `=== undefined`).
+ */
+export const POLA_LENIWE = Object.freeze({
+  __flSpec: null, __fighterEnv: null, __aiClock: 0, __bombCd: 0, __defCd: 0, targetCommitT: 0, subT: 0, retargetTimer: 0, dogfightTime: 0,
+  __altSq: 0, __altOwn: 0, __altSeedOn: false, __flOn: false, __flWx: 0, __flWy: 0, __flTurn: Infinity, __flFace: NaN, __flWz: 0,
+  __flVzMax: Infinity, __flOmega: 0, angVel: 0, desiredAngle: 0, __obOn: false, __obX: 0, __obY: 0, __obVx: 0, __obVy: 0, __obC: 1,
+  __obS: 0, __obHL: 0, __obHW: 0, __obZb: 0, __obZt: 0, __obAge: 0, __flPushDir: 0, __flPushN: 0, sub: '', __runInit: false,
+  __threat: null, __defSide: 0, __jinkAt: 0, __defZ: NaN, __mergeSide: 0, __turnSide: 0, __breakSide: 0, __orbDir: 0, __strPass: 0,
+  __strOff: 0, __strBelow: false, __strTarget: null, __bombsPass: 0, __bombRuns: 0, __bombTarget: null, __rearmT: 0, __rearmCx: NaN,
+  __rearmCy: NaN, __runDx: 0, __runDy: 0, __runHalf: 0, __beamX: 0, __beamY: 0, __outAng: 0, __orbTarget: null, __torpTarget: null,
+  __rtbPh: 0, __mslAmmoMax: 0, turretAngle: NaN, __turAim: NaN, __setupAway: undefined
+});
+
+/** Pola bazowe maszyny + leniwe pola mózgu i pilota (`POLA_LENIWE`); obce pola — zerowane przy ponownym użyciu obiektu z puli. */
 function nowaMaszyna(slot) {
   return {
     slot, id: 0, gen: 0, dead: true, landed: false, destroyed: false,
@@ -97,10 +115,12 @@ function nowaMaszyna(slot) {
     formationOffset: { x: 0, y: 0, z: 0 }, __tubeLocal: null, __tubeL: { x: 0, y: 0 },
     __launchFrom: null, __launchT: 0, __carrierParent: null,
     target: null, forceTarget: null, state: 'guard',
-    faza: 0, nosicielId: -1, iff: 0, eskadra: -1
+    faza: 0, nosicielId: -1, iff: 0, eskadra: -1,
+    ...POLA_LENIWE
   };
 }
 const BAZA = new Set(Object.keys(nowaMaszyna(0)));
+const LENIWE = Object.keys(POLA_LENIWE);
 
 export class Mysliwce {
   /** K — stałe sceny { granicaZ } (bez importu `scena.js` — cykl modułów). */
@@ -238,7 +258,8 @@ export class Mysliwce {
   _nowa(def, strona) {
     if (!this.wolne.length) return null;
     const f = this.pula[this.wolne.pop()];
-    for (const k in f) if (!BAZA.has(k)) f[k] = undefined;        // leniwe pola mózgu i pilota z poprzedniego życia
+    for (let i = 0; i < LENIWE.length; i++) f[LENIWE[i]] = POLA_LENIWE[LENIWE[i]];   // leniwe pola z poprzedniego życia
+    for (const k in f) if (!BAZA.has(k)) f[k] = undefined;        // pola spoza listy (rzadkie gałęzie mózgu)
     // obiekt bywał celem innych maszyn — odwołania do niego nie mogą ożyć z nową maszyną
     for (const o of this.lista) { if (o.target === f) o.target = null; if (o.forceTarget === f) o.forceTarget = null; }
     f.id = this.nastId++; f.gen++;
@@ -378,7 +399,7 @@ export class Mysliwce {
   zapytaj(x, y, r, buf) {
     let n = 0;
     const C = MYSLIWCE.komorka, r2 = r * r;
-    const x0 = Math.floor((x - r) / C), x1 = Math.floor((x + r) / C), y0 = Math.floor((y - r) / C), y1 = Math.floor((y + r) / C);
+    const x0 = (Math.floor((x - r) / C) | 0), x1 = (Math.floor((x + r) / C) | 0), y0 = (Math.floor((y - r) / C) | 0), y1 = (Math.floor((y + r) / C) | 0);
     for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
       for (let i = this.glowa[this._hasz(cx, cy)]; i >= 0; i = this.nast[i]) {
         if (this.kx[i] !== cx || this.ky[i] !== cy) continue;
@@ -403,7 +424,7 @@ export class Mysliwce {
     this._nKubly = 0;
     const C = MYSLIWCE.komorka;
     for (const f of this.lista) {
-      const cx = Math.floor(f.x / C), cy = Math.floor(f.y / C), h = this._hasz(cx, cy), i = f.slot;
+      const cx = Math.floor(f.x / C) | 0, cy = Math.floor(f.y / C) | 0, h = this._hasz(cx, cy), i = f.slot;
       this.kx[i] = cx; this.ky[i] = cy;
       if (this.glowa[h] < 0 && this._nKubly < HASH) this._kubly[this._nKubly++] = h;
       this.nast[i] = this.glowa[h]; this.glowa[h] = i;
@@ -435,7 +456,7 @@ export class Mysliwce {
   separacja(npc, out) {
     out.ax = 0; out.ay = 0;
     const C = MYSLIWCE.komorka, R = 450, inCombat = !!npc.target;
-    const x0 = Math.floor((npc.x - R) / C), x1 = Math.floor((npc.x + R) / C), y0 = Math.floor((npc.y - R) / C), y1 = Math.floor((npc.y + R) / C);
+    const x0 = (Math.floor((npc.x - R) / C) | 0), x1 = (Math.floor((npc.x + R) / C) | 0), y0 = (Math.floor((npc.y - R) / C) | 0), y1 = (Math.floor((npc.y + R) / C) | 0);
     const myR = npc.radius || 20, gain = 1 / Math.max(1, npc.mass || 1);
     for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
       for (let i = this.glowa[this._hasz(cx, cy)]; i >= 0; i = this.nast[i]) {
@@ -513,8 +534,8 @@ export class Mysliwce {
     this._traf = -1;
     if (!this.lista.length || iff < 0) return -1;
     const strona = STRONY[iff], C = MYSLIWCE.komorka, zR = this.zRef, pad = 80;
-    const x0 = Math.floor((Math.min(ax, bx) - pad) / C), x1 = Math.floor((Math.max(ax, bx) + pad) / C);
-    const y0 = Math.floor((Math.min(ay, by) - pad) / C), y1 = Math.floor((Math.max(ay, by) + pad) / C);
+    const x0 = (Math.floor((Math.min(ax, bx) - pad) / C) | 0), x1 = (Math.floor((Math.max(ax, bx) + pad) / C) | 0);
+    const y0 = (Math.floor((Math.min(ay, by) - pad) / C) | 0), y1 = (Math.floor((Math.max(ay, by) + pad) / C) | 0);
     let best = 2;
     for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
       for (let i = this.glowa[this._hasz(cx, cy)]; i >= 0; i = this.nast[i]) {
