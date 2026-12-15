@@ -164,6 +164,8 @@ export function utworzFizyke(dane, haki) {
   F.bomba = (id, rodzaj, cel) => F.zdalna.wKrokach('bomba', id, rodzaj, cel);
   /** Tarcze okrętów wł. / wył. (`tarcze/`, przełącznik „Tarcze”): worker z najbliższym krokiem; lustro bierze flagę z migawki. */
   F.tarcze = (wl) => { F.zdalna.wKrokach('tarcze', !!wl); return !!wl; };
+  /** Tryb TARCZE gracza wł. / wył. (`POSTAWA_TARCZ`): worker z najbliższym krokiem; lustro bierze flagę z migawki. */
+  F.postawaTarcz = (wl) => { F.zdalna.wKrokach('postawaTarcz', !!wl); return !!wl; };
   /** Strzał promieniem (układ fizyki): o — początek, d — kierunek jednostkowy. */
   F.strzel = (bronId, o, d) => {
     const b = BRONIE[bronId];
