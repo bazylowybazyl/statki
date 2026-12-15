@@ -73,11 +73,13 @@ paths:
   wzorca z main, `tests/helpers/nieboWgsl.mjs`) `ZNACZNIK_PUSTKI` (−128,
   `slonceWybory.js`), a kwadrat TŁA ZA SŁOŃCEM (`materialTlaZaSloncem`, płaszczyzna środka Słońca, test głębi bez zapisu,
   kolor (Zero, One), alfa (One, Zero), pół boku = tarcza + 1,1 × zasięg poświaty smug) ustawia znacznik pustki na
-  nieprzezroczystym ZA Słońcem — ciało po drugiej stronie nie rzuca klina w poświacie (alfa nie zna głębi). Kwadrat idzie
-  w PASSIE PLANET (warstwa 3), pierwszy wśród przezroczystych (`renderOrder` −1000): przezroczyste ciała (pierścień
-  Saturna, atmosfery, poświaty limbu) rysują się po nim i ZASŁANIAJĄ częściowo (pustka ~1 − α) — także te za Słońcem;
-  nieprzezroczyste z passów halo i ring-planet za Słońcem (ring „Halo”, planeta z ringiem po drugiej stronie) zasłaniają
-  dalej (rzadkie, świadomie). Wszystko
+  nieprzezroczystym ZA Słońcem — ciało po drugiej stronie nie rzuca klina w poświacie (alfa nie zna głębi). Jedna siatka
+  na warstwach PASSÓW CIAŁ 3 / 5 / 6 (planety, poświaty, ring-planety), w każdym pierwsza wśród przezroczystych
+  (`renderOrder` −1000), po nieprzezroczystych passa. Skutek (świadomie, bez głębi przezroczystych nie da się lepiej):
+  przezroczyste z passów 5 / 6 (atmosfery planet z ringiem) zasłaniają częściowo; przezroczyste z passa planet (pierścień
+  Saturna, atmosfery zwykłych planet, poświaty limbu) w zasięgu kwadratu NIE zasłaniają — kasują je kwadraty passów 5 / 6
+  (kadr `18-saturn`: pierścień w poświacie bez klina, poza zasięgiem kwadratu — zasłona; przejście leży tam, gdzie waga
+  poświaty jest już ~0, więc bez szwu w obrazie). Wszystko
   nieprzezroczyste przed Słońcem nadpisuje alfę swoją (1), addytywne (korona — alfa 0, dysze, pociski,
   atmosfera) dokładają kilka jednostek, zwykłe mieszanie daje a = α + znacznik · (1 − α), MSAA — część piksela. Widoczna
   część TARCZY = clamp((1 − a) / (1 − ZNACZNIK_TARCZY)) (`widocznoscZAlfy`: niebo daje ~0,06 — pod progiem `naDysku`);

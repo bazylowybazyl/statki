@@ -22,8 +22,11 @@ Słońca, `13-ironskull` — jeden równy snop jak z reflektora). Decyzja (sesja
 - UWAGI PRZEGLĄDU RUNDY 4 (zrobione): (1) pustka w rzucie tarczy (ρ ≤ 0,85, przejście do 1) w skali znacznika tarczy —
   kadłub na części próbek MSAA i dym przed tarczą to ułamek (testy: pół piksela → 0,5, 1 z 4 próbek → 0,75, dym α 0,5
   → ~0,5); (2) kwadrat „tło za Słońcem” w passach planet, poświat i ring-planet (jedna siatka na warstwach 3 / 5 / 6),
-  pierwszy wśród przezroczystych — przezroczyste ciała (pierścień Saturna, atmosfery, poświaty limbu) rysują się po nim
-  i zasłaniają; nieprzezroczyste ciało za Słońcem z każdego z tych passów — pusto (kontrola ×1: kula za Słońcem —
+  pierwszy wśród przezroczystych; nieprzezroczyste ciało za Słońcem z każdego z tych passów — pusto. Kompromis
+  (kadr `18-saturn`, podgląd pustki): kwadraty passów 5 / 6 kasują alfę przezroczystych z passa planet, więc pierścień
+  Saturna i atmosfery zwykłych planet w zasięgu poświaty NIE zasłaniają (dalej — tak; przejście przy wadze poświaty ~0);
+  przezroczyste z passów 5 / 6 zasłaniają. Pełne rozwiązanie wymaga głębi przezroczystych albo szablonu — nie w tej
+  rundzie; wybrane, bo kula za Słońcem psuła czysty widok ×1 w zwykłym kadrze z Ziemi (kontrola ×1: kula za Słońcem —
   w rundzie 4 na passie ring-planet przepadała, po przeniesieniu tylko do passa planet wróciła, teraz 0 pikseli);
   (3) znacznik pustki −128 (było −64) — ~100 jednostek alfy dodawanej addytywnie na niebie nie udaje zasłony, komentarz
   poprawiony (warstwy, nie HDR); wybuch bomby w poświacie: kula ognia i gęsty dym czytają się jako zasłona (pustka ~0,
