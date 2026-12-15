@@ -10,6 +10,8 @@ paths:
   - "tests/walkaAutomat.test.mjs"
   - "tests/walkaAutomatAlokacje.test.mjs"
   - "tests/walkaZasiegi.test.mjs"
+  - "tests/maleCele.test.mjs"
+  - "tests/obronaPunktowa*.test.mjs"
   - "src/gra/bomby/**"
   - "src/3d/bomby/**"
   - "tests/bombyRdzen.test.mjs"
@@ -82,6 +84,29 @@ paths:
 - ROZKAZY: `dodajOkret`, `usunOkret` (z wynikiem — lustro wykonuje to samo z tymi samymi argumentami w `przedWynikiem`,
   `src/gra/okrety.js`), `celuj(id, cel)`, `ogien(id, grupa, trzymaj, cel?)` — BEZ wyniku, z najbliższą prośbą o kroki
   (`FizykaZdalna.wKrokach`; cel: `{ punkt: [x, y, z] }` fizyki albo `{ okret: id, lokalny: [x, y, z] }` ramy M celu).
+
+## Małe cele (kontrakt dla obrony punktowej i myśliwców, 2026-12-15)
+
+- JEDNO MIEJSCE: `walka/maleCele.js` (`MaleCele`, na scenie `sc.walka.male`; reset sceny — nowy rejestr z nową `Walka`):
+  pula slotów na tablicach typowanych (`x y z`, `vx vy vz`, początek ruchu kroku, `promien`, `strona` — indeks
+  `indeksStrony`, `hp` / `hpMax`, `zyje`, `rodzaj` — `RODZAJ_MALEGO` RAKIETA / MYSLIWIEC / BOMBA, `wlasciciel`, `okret`
+  wysyłający, `cel` — okręt, w który leci, `gen` — wcielenie slotu), bez alokacji w kroku. Opis kontraktu słowo w słowo —
+  nagłówek pliku.
+- WŁAŚCICIEL CELU: raz `M.obsluga(rodzaj, fn)` (śmierć od obrażeń: fn(slot, wlasciciel, sprawca, M) — właściciel gasi swój
+  byt), `slot = M.dodaj(rodzaj, wlasciciel, strona, promien, hp, x, y, z, vx, vy, vz, okret, cel)` (−1 — pula pełna),
+  w KAŻDYM kroku po ruchu `M.przesun(slot, x, y, z, vx, vy, vz)` (koniec ruchu kroku; rejestr pamięta początek), przy
+  zniknięciu z innej przyczyny `M.usun(slot)`. Licznik kroku `M.nowyKrok()` woła scena na początku `krok()` — kolejność
+  modułów w kroku nie zmienia prawa trafienia (cel jeszcze nieprzesunięty w tym kroku — tor z prędkości).
+- STRZELAJĄCY: przegląd `for (s < M.hi) if (M.zyje[s])`, wróg `M.wrogi(s, stronaI)`, trafienie odcinkiem pocisku w RUCHU
+  WZGLĘDNYM `M.trafienieOdcinka(s, a…, b…, zapas)` (u ∈ [0, 1] albo −1), obrażenia `M.zadaj(s, obr, sprawca)` (true —
+  zginął). ZAPALNIK CIWS: `zapas = zapalnikDla(rodzaj, kategoria)` — pocisk kategorii `ciws` mija MYŚLIWCA bliżej niż
+  promień + `ZAPALNIK_CIWS` 20 j. → rani (decyzja użytkownika 2026-12-03); rakiety i bomby — sama kula.
+- RAKIETY (wpięte, `walka.js`): każda wystrzelona dostaje slot (punkty życia PD `hpRakiety` — manewrująca 60, szybka 40,
+  Supernowa 80, Hydra 60, pole karty `pdHp`, inne 20; kula `promienRakiety` — 6 / 5 / 10 / 3,5 j.; strona strzelca, cel —
+  okręt salwy); zestrzelona (`rakietaZestrzelona`) gaśnie w locie bez obrażeń dla celu: zdarzenie `ZD_TRAF` z polem
+  rodzaju `ZD_ZESTRZELENIE` (3; punkt i prędkość rakiety, okręt −1, strzelec = okręt obrony), `licz.zestrzelone`; pocisk
+  puli zdejmuje się w swoim przebiegu (`rakZestrzel`). MYŚLIWCE (sesja myśliwców): wejście gotowe, test na atrapie
+  (`tests/maleCele.test.mjs`).
 
 ## Zasięgi pod 3D (zadanie użytkownika 2026-12-14)
 

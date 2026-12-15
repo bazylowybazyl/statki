@@ -38,6 +38,8 @@ import { SiatkaTrafien, promienOdcinka } from './trafienia.js';
 import { parametryRakiety, stanRakiety, wystrzel, krokRakiety } from './rakietyLot.js';
 import { wyprzedzenieT, liniaOgniaZajeta } from './celowanie.js';
 import { AUTOMAT, wybierzCelWiezy, wskazanyWazny, wrogAutomatu, celeSalwy, punktSrodkaKadluba } from './automat.js';
+import { MaleCele, RODZAJ_MALEGO } from './maleCele.js';
+import { hpRakiety, promienRakiety } from './obronaPunktowa.js';
 import { POZA_FLOAT } from '../plyty/plyty.js';
 import { MAX_MOC } from '../plyty/mocowania.js';
 import { prng, DT } from '../stale.js';
@@ -58,6 +60,12 @@ export const indeksBroni = (id) => INDEKS_BRONI.get(id) ?? -1;
 /** Rozmiary rekordów zdarzeń (Float64Array). */
 export const ZD_STRZAL = 15;    // wylot 3, kierunek 3, prędkość strzelca 3, broń, okręt, wieża, koniec wiązki 3 (NaN)
 export const ZD_TRAF = 14;      // punkt 3, normalna 3, prędkość celu 3, broń, okręt, oderwane, rodzaj, strzelec
+/**
+ * Rodzaj zdarzenia trafienia (pole 12 `ZD_TRAF`) „mały cel zestrzelony w locie” (obrona punktowa): punkt = miejsce celu,
+ * prędkość = prędkość celu, broń = broń celu (rakieta), okręt −1, strzelec = okręt, którego PD go zestrzelił. Pozostałe
+ * wartości pola — `RODZAJ` pocisku (`bronie.js`: 0 pocisk, 1 rakieta, 2 wiązka).
+ */
+export const ZD_ZESTRZELENIE = 3;
 /**
  * Trafienie w POLE (16 liczb): okręt, punkt ramy M 3, normalna ramy M 3, obrażenia, klasa (`KLASA_TARCZY`), rodzaj, broń,
  * punkt świata 3, HP tarczy po trafieniu (udział 0…1), strzelec.
@@ -207,6 +215,13 @@ export class Walka {
     this.rakCel = new Int32Array(WALKA.maksRakiet).fill(-1);
     this.rakLok = new Float64Array(WALKA.maksRakiet * 3);
     this.parRak = new Map();                   // id broni → [parametry, parametry z zapalnikiem okrętu]
+    // MAŁE CELE (`maleCele.js`): rakiety w locie są w rejestrze (slot na rakietę), obrona punktowa je zestrzeliwuje
+    this.male = new MaleCele();
+    this.rakSlot = new Int32Array(WALKA.maksRakiet).fill(-1);
+    this.rakBron = new Int16Array(WALKA.maksRakiet);
+    this.rakZestrzel = new Uint8Array(WALKA.maksRakiet);   // zestrzelona — pocisk puli zdejmie się w swoim przebiegu
+    this._rakietaZestrzelona = (s, ri, sprawca) => this.rakietaZestrzelona(ri, sprawca);
+    this.male.obsluga(RODZAJ_MALEGO.RAKIETA, this._rakietaZestrzelona);
     this._celeS = new Int32Array(32); this._celeD = new Float64Array(32);   // cele salwy rakiet (bez alokacji)
     // zdarzenia kroku
     this.strzaly = new Float64Array(WALKA.maksZdarzen * ZD_STRZAL); this.nStrzalow = 0;
@@ -217,7 +232,7 @@ export class Walka {
     this._bezRuchu = false;
     this.krokId = 0;
     this.licz = { strzaly: 0, trafienia: 0, pudla: 0, msKrok: 0, msMax: 0, testyOkretow: 0, promienie: 0, msPromienie: 0,
-      trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0 };
+      trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0, zestrzelone: 0 };
   }
 
   /** Wieże okrętu (leniwie — okręt dodany w biegu dostaje je przy pierwszym kroku). */
@@ -379,6 +394,19 @@ export class Walka {
     }
   }
 
+  /**
+   * Rakieta `ri` zestrzelona w locie (obsługa rejestru małych celów — `MaleCele.zadaj`): zdarzenie `ZD_ZESTRZELENIE`
+   * (mały wybuch w miejscu rakiety, bez obrażeń dla celu), rakieta gaśnie; pocisk puli zdejmuje się w swoim przebiegu.
+   */
+  rakietaZestrzelona(ri, sprawca) {
+    const r = this.rakiety[ri];
+    this.rakSlot[ri] = -1; this.rakZestrzel[ri] = 1;
+    if (!r.zyje) return;
+    r.zyje = false;
+    this.licz.zestrzelone++;
+    this._zdTraf(r.x, r.y, r.z, 0, 0, 0, r.vx, r.vy, r.vz, this.rakBron[ri], -1, 0, ZD_ZESTRZELENIE, sprawca);
+  }
+
   _parRakiety(id, naOkret, czasLotu) {
     let p = this.parRak.get(id);
     if (!p) {
@@ -398,6 +426,8 @@ export class Walka {
       const ri = this.rak[i];
       let x0 = this.px[i], y0 = this.py[i], z0 = this.pz[i], x1, y1, z1;
       if (ri >= 0) {
+        // zestrzelona przez obronę punktową (zdarzenie już poszło w `rakietaZestrzelona`) — bez wybuchu na celu
+        if (this.rakZestrzel[ri]) { this._usun(i); continue; }
         const r = R[ri];
         // cel rakiety na okręcie: punkt w jego ramie M → świat (naprowadzanie na ruchomy cel)
         const cid = this.rakCel[ri];
@@ -406,6 +436,7 @@ export class Walka {
         if (!wyb) wyb = krokRakiety(r, DT / 2, 0, -Infinity);
         x1 = r.zyje ? r.x : r.wx; y1 = r.zyje ? r.y : r.wy; z1 = r.zyje ? r.z : r.wz;
         this.vx[i] = r.vx; this.vy[i] = r.vy; this.vz[i] = r.vz;
+        if (this.rakSlot[ri] >= 0) this.male.przesun(this.rakSlot[ri], x1, y1, z1, r.vx, r.vy, r.vz);
         if (wyb && !this._zderzenie(i, x0, y0, z0, x1, y1, z1)) {
           // zapalnik zbliżeniowy w próżni — wybuch bez celu (obraz: trafienie w przestrzeń)
           this._zdTraf(x1, y1, z1, 0, 0, 0, 0, 0, 0, this.bron[i], -1, 0, RODZAJ.RAKIETA, this.strzelec[i]);
@@ -427,7 +458,10 @@ export class Walka {
   _usun(i) {
     const j = --this.n;
     const ri = this.rak[i];
-    if (ri >= 0) { this.rakWolne.push(ri); this.rakCel[ri] = -1; this.rakiety[ri].zyje = false; }
+    if (ri >= 0) {
+      this.rakWolne.push(ri); this.rakCel[ri] = -1; this.rakiety[ri].zyje = false;
+      if (this.rakSlot[ri] >= 0) { this.male.usun(this.rakSlot[ri]); this.rakSlot[ri] = -1; }
+    }
     if (i !== j) {
       this.px[i] = this.px[j]; this.py[i] = this.py[j]; this.pz[i] = this.pz[j];
       this.vx[i] = this.vx[j]; this.vy[i] = this.vy[j]; this.vz[i] = this.vz[j];
@@ -755,6 +789,10 @@ export class Walka {
     const lot = this.lot(B), par = this._parRakiety(B.id, !!celOk, lot.zycie);
     wystrzel(r, par, _wy[0], _wy[1], _wy[2], _kd[0], _kd[1], _kd[2], _v[0], _v[1], _v[2], cx, cy, cz, k, B.salwa, this.los);
     this.rakCel[ri] = celOk ? celOk.id : -1;
+    // mały cel (obrona punktowa): punkty życia i kula trafienia z broni rakiety, strona strzelca, cel — okręt
+    this.rakBron[ri] = indeksBroni(B.id); this.rakZestrzel[ri] = 0;
+    this.rakSlot[ri] = this.male.dodaj(RODZAJ_MALEGO.RAKIETA, ri, ok.strona || 'neutralny', promienRakiety(B.id), hpRakiety(B.id),
+      r.x, r.y, r.z, r.vx, r.vy, r.vz, ok.id, celOk ? celOk.id : -1);
     if (celOk) { this.rakLok[ri * 3] = lok[lo]; this.rakLok[ri * 3 + 1] = lok[lo + 1]; this.rakLok[ri * 3 + 2] = lok[lo + 2]; }
     const j = this.n++, bi = indeksBroni(B.id);
     this.px[j] = _wy[0]; this.py[j] = _wy[1]; this.pz[j] = _wy[2];

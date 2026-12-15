@@ -557,6 +557,7 @@ export class ScenaSzkieletu {
     const t0 = performance.now();
     const T = this.taran, st = this.stat, cel = this.cel;
     this.wnetrznosci.poczatekKroku();
+    this.walka.male.nowyKrok();      // małe cele (`walka/maleCele.js`): licznik kroku przed ruchem rakiet, myśliwców, bomb
     aktualizujPary(this);           // pary styku z siatki (okręty dodane / rozjechane)
     this.bryly.poczatekKroku();     // ramy okrętów przed krokiem (także po teleporcie) — początek odcinków ruchu odłamków
     // lot gracza: stan lotu z ciała (prędkość, kurs, obrót) → krok lotu gry → prędkość i obrót z powrotem w ciało
