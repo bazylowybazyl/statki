@@ -345,3 +345,38 @@ test('PRZEGLĄD RUNDY 6 (2): mały obiekt przechodzi brzeg tarczy od środka —
   assert.ok(skok < 0.15, `największy skok ${skok.toFixed(3)}: ${ciag.map((x) => x.toFixed(2)).join(' ')}`);
   assert.ok(ciag[0] > 0.8, 'obiekt przy środku tarczy — cień częściowy, nie pełny');
 });
+
+test('PRZEGLĄD RUNDY 7 (1): antena w półksiężycu nieba wokół przesuniętego źródła — cień jak przy całej tarczy, bez skoku na ρ = 1', () => {
+  const R = 0.025;
+  // cała tarcza: źródło w środku, antena 0,15–0,45 R za brzegiem wzdłuż +x
+  const lnK0 = Math.log(1 + W.SMUGI_TUNE.mgielkaKoniec / R);
+  const pelna = profilTCpu((r) => (r > 1.15 && r < 1.45 ? 0 : 1), lnK0);
+  const tPelna = odczytTCpu(pelna.T, 1.6, lnK0);
+  // kadłub kryje 60% tarczy (x < −0,2), źródło przesunięte do (0,54; 0,02): ten sam kierunek +x, ρ prawdziwe = 0,54 + ρ
+  const sx = 0.54;
+  const prz = profilTCpu((r) => { const x = sx + r; return x > 1.15 && x < 1.45 ? 0 : 1; }, lnK0, (r) => Math.abs(sx + r));
+  const tPrz = odczytTCpu(prz.T, 1.6 - sx, lnK0);
+  assert.ok(Math.abs(tPrz - tPelna) < 0.2, `cień tuż za anteną: przesunięte ${tPrz.toFixed(3)}, cała tarcza ${tPelna.toFixed(3)}`);
+  assert.ok(tPrz < 0.8, `antena daje cień (${tPrz.toFixed(3)})`);
+  // ciągłość przez ρ = 1 źródła (dawniej T = 1 aż do ρ = 1, potem skok)
+  let skok = 0, prev = null;
+  for (let r = 0.8; r <= 1.3; r += 0.01) { const t = odczytTCpu(prz.T, r, lnK0); if (prev != null) skok = Math.max(skok, Math.abs(t - prev)); prev = t; }
+  assert.ok(skok < 0.15, `bez skoku na łuku (${skok.toFixed(3)})`);
+});
+
+test('PRZEGLĄD RUNDY 7 (2, 3): sonda — skrawek przy limbie 0,95 R trafiony pierścieniem, po klatce bez widoczności środek wprost; tarcza poza kadrem nie ucieka do kadru', async () => {
+  const { sondaCpu } = await import('../src/3d/slonce/blaskSlonca.js');
+  // limb 0,95 R: widać tylko y > 0,95; stary początek (0, 0) po zaćmieniu (zmierzona 0)
+  const limb = (x, y) => (y > 0.95 ? 1 : 0);
+  const po = sondaCpu(limb, { vis: 0, sx: 0, sy: 0, zmierzona: 0 }, 0.1);
+  assert.ok(po.sy > 0.9, `środek od razu przy skrawku (${po.sy.toFixed(3)}), nie dojazd ze starego miejsca`);
+  // wschód z PRZECIWNEJ strony: stary środek przy y = −0,9 (zachód po drugiej stronie), potem nic, potem skrawek u góry
+  const s1 = sondaCpu(() => 0, { vis: 0.1, sx: 0, sy: -0.9, zmierzona: 0.05 }, 0.1);
+  const s2 = sondaCpu(limb, s1, 0.1);
+  assert.ok(s2.sy > 0.9, `wschód z drugiej strony — środek wprost (${s2.sy.toFixed(3)})`);
+  // tarcza w połowie poza kadrem (x > 0 — poza), niezasłonięta: środek ~ środek tarczy (nie ~0,42 R do kadru)
+  const pol = sondaCpu((x) => (x > 0 ? null : 1), { vis: 1, sx: 0, sy: 0, zmierzona: 1 }, 1);
+  assert.ok(Math.abs(pol.sx) < 0.08, `źródło nie ucieka do kadru (${pol.sx.toFixed(3)})`);
+  // widoczność (blask) dalej z próbek w kadrze — bez zmian dla całej tarczy
+  assert.ok(Math.abs(pol.vis - 1) < 1e-9);
+});

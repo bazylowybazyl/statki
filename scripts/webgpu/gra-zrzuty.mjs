@@ -3882,6 +3882,9 @@ try {
             await zestaw(n, () => kameraRufa(zm, -r * 0.2, 0, Rpx * 0.3 + r * 0.13));
             await podglad(n);
           }
+          // 3f) przegląd rundy 7: kadłub kryje ~60% tarczy, nadbudówka i maszty wystają za jej brzeg (źródło przesunięte do skrawka)
+          await zestaw('20-kadlub-60', () => kameraRufa(zCz, -rCz * 0.2, 0, Rpx * 0.3 + rCz * 0.13 - Rpx * 0.25));
+          await podglad('20-kadlub-60');
           // 3d) RUNDA 5 — tarcza TUŻ ZA krawędzią pokładu (schowana, blisko: wachlarz promieni wyłaniania wokół sylwetki)
           //     i Słońce w całości nad pokładem
           await zestaw('15-tuz-za-krawedzia', () => kameraRufa(zCz, -rCz * 0.2, 0, Rpx * 0.3 + rCz * 0.13 - Rpx * 1.4));
@@ -3897,6 +3900,19 @@ try {
               });
             }
             await podglad('4-wschod-b');
+            // WSCHÓD Z PRZECIWNEJ STRONY po zaćmieniu (`--smugiWschodPrzeciw 1`, przegląd rundy 7): Słońce schowane za Ziemią
+            // przy jednym brzegu, potem skrawek przy PRZECIWNYM brzegu — 8 kolejnych klatek (początek źródła ma od razu
+            // stanąć przy skrawku, bez czarnych wcięć)
+            if (args.smugiWschodPrzeciw) {
+              await slonce({ smugi: 'mocne' });
+              await json(`${HAK}.ustawGracza('earth', ${-d[0] * za} + ${bok[0]} * ${z.R} * 0.995, ${-d[1] * za} + ${bok[1]} * ${z.R} * 0.995, 7000, ${yaw})`);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 88, zoom: 0.06, przes: [0, 0, 0] })`);
+              await czekaj(600);
+              await json(`${HAK}.ustawGracza('earth', ${-d[0] * za}, ${-d[1] * za}, 7000, ${yaw})`); await czekaj(500);
+              await json(`${HAK}.ustawGracza('earth', ${-d[0] * za} - ${bok[0]} * ${z.R} * 0.975, ${-d[1] * za} - ${bok[1]} * ${z.R} * 0.975, 7000, ${yaw})`);
+              await json(`${HAK}.kamera({ tryb: 'wolna', az: ${azNa(d).toFixed(3)}, kat: 88, zoom: 0.06, przes: [0, 0, 0] })`);
+              for (let i = 0; i < 8; i++) { await klatki(1); await zrzut(`${pref}-wschod-przeciw-${i}`); }
+            }
             // WSCHÓD — seria (`--smugiWschod 1`, przegląd rundy 6): tarcza coraz wyżej zza limbu; widoczna część z sondy
             if (args.smugiWschod) {
               const stanS = () => json(`(async () => { const C = ${HAK}.wnetrze.Core3D; const f = new Float32Array(await C.renderer.getArrayBufferAsync(C._blask.bufor)); return +f[0].toFixed(3); })()`);

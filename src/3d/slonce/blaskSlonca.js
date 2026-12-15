@@ -67,12 +67,40 @@ export function utworzBlaskSlonca() {
 
 /** Lustro CPU: pociemnienie brzegowe wzorca w punkcie r (0 — środek, 1 — brzeg) — waga oczekiwanej jasności próbki. */
 // promień próbek do 0,97 tarczy (znacznik w alfie — pas brzegu już nie przeszkadza; zasłona w sierpie 0,78–1 R też się liczy)
-export const SONDA = Object.freeze({ probki: 64, promien: 0.97 });
+export const SONDA = Object.freeze({ probki: 64, promien: 0.97, pierscien: 64, pierscienR: [0.9, 0.99], wagaPierscienia: 0.3 });
 
 /**
- * Kernel sondy (compute(1) — 64 odczyty; koszt pomijalny): czyta teksturę sceny PO rozwiązaniu MSAA (w passie compute
+ * LUSTRO CPU sondy (testy): `widoczny(x, y)` — widoczność punktu tarczy (0–1; x, y w promieniach, y w górę) albo null —
+ * poza kadrem; `prev` — { vis, sx, sy, zmierzona } poprzedni stan; `k` — współczynnik klatki. Zwraca nowy stan. Te same
+ * próbki i wzory co kernel `zbudujSondeSlonca`: widoczność z 64 próbek spirali (poza kadrem pominięte), ŚRODEK widocznej
+ * części ze spirali i gęstego PIERŚCIENIA przy brzegu (64 próbki r 0,9–0,99, waga 0,3 — trafia skrawek cieńszy niż
+ * 0,15 R), próbki poza kadrem liczone do środka jako widoczne (tarcza w połowie za krawędzią kadru — źródło na środku
+ * tarczy), a po klatce bez nic widocznego (`zmierzona` = 0) środek brany wprost (bez dojazdu ze starego miejsca).
+ */
+export function sondaCpu(widoczny, prev, k) {
+  let suma = 0, n = 0, wc = 0, cx = 0, cy = 0;
+  const probka = (r, a, wagaC, doWid) => {
+    const x = r * Math.cos(a), y = r * Math.sin(a);
+    const v = widoczny(x, y);
+    if (v == null) { wc += wagaC; cx += x * wagaC; cy += y * wagaC; return; }
+    if (doWid) { suma += v; n++; }
+    wc += v * wagaC; cx += x * v * wagaC; cy += y * v * wagaC;
+  };
+  for (let i = 0; i < SONDA.probki; i++) probka(Math.sqrt((i + 0.5) / SONDA.probki) * SONDA.promien, i * 2.39996323, 1, true);
+  const [r0, r1] = SONDA.pierscienR;
+  for (let i = 0; i < SONDA.pierscien; i++) probka(r0 + (r1 - r0) * ((i * 0.618034) % 1), (i + 0.5) * 2 * Math.PI / SONDA.pierscien, SONDA.wagaPierscienia, false);
+  const zmierzona = n > 0.5 ? suma / n : prev.zmierzona;
+  const ma = wc > 1e-3;
+  const sx = ma ? cx / wc : prev.sx, sy = ma ? cy / wc : prev.sy;
+  const kS = prev.zmierzona > 1e-4 ? k : 1;
+  const c = (x) => Math.min(1, Math.max(-1, x));
+  return { vis: Math.min(1, Math.max(0, prev.vis + (zmierzona - prev.vis) * k)), sx: c(prev.sx + (sx - prev.sx) * kS), sy: c(prev.sy + (sy - prev.sy) * kS), zmierzona };
+}
+
+/**
+ * Kernel sondy (compute(1) — 64 + 64 odczyty; koszt pomijalny): czyta teksturę sceny PO rozwiązaniu MSAA (w passie compute
  * bloomu, przed „uber”). `bezpieczny` — siatka NaN / Inf (`hdrBezpieczny` z postGry.js, podana przez Core3D — bez
- * cyklu importów).
+ * cyklu importów). Lustro CPU: `sondaCpu`.
  */
 export function zbudujSondeSlonca(B, sceneTexture, bezpieczny) {
   const sonda = B.sondaRW;
@@ -80,31 +108,46 @@ export function zbudujSondeSlonca(B, sceneTexture, bezpieczny) {
     const prev = sonda.element(0).toVar();
     const suma = float(0.0).toVar();
     const n = float(0.0).toVar();
-    const srodek = vec2(0.0).toVar();   // Σ widoczność · przesunięcie próbki [promienie tarczy] (y w górę kadru)
+    const wc = float(0.0).toVar();
+    const srodek = vec2(0.0).toVar();   // Σ waga · widoczność · przesunięcie próbki [promienie tarczy] (y w górę kadru)
     If(B.uSondaOn.greaterThan(0.5), () => {
-      Loop(SONDA.probki, ({ i }) => {
-        const fi = float(i).toVar();
-        const r = sqrt(fi.add(0.5).div(SONDA.probki)).mul(SONDA.promien).toVar();
-        const a = fi.mul(2.39996323).toVar();
+      const probka = (r, a, wagaC, doWid) => {
         // y UV od góry — „w górę” kadru to −v
         const uvS = B.uSonda.xy.add(vec2(cos(a), sin(a).negate()).mul(r).mul(B.uSonda.zw)).toVar();
+        const poz = vec2(cos(a), sin(a)).mul(r);
         If(uvS.x.greaterThanEqual(0.0).and(uvS.y.greaterThanEqual(0.0)).and(uvS.x.lessThanEqual(1.0)).and(uvS.y.lessThanEqual(1.0)), () => {
           // widoczność z ZNACZNIKA TARCZY w alfie sceny (nie z jasności — oświetlony kadłub, okna i dysze przed tarczą
           // nie udają tarczy; emitery addytywne są przezroczyste)
           const w = widocznoscZAlfy(bezpieczny(texture(sceneTexture, uvS)).a).toVar();
-          suma.addAssign(w);
-          srodek.addAssign(vec2(cos(a), sin(a)).mul(r).mul(w));
-          n.addAssign(1.0);
+          if (doWid) { suma.addAssign(w); n.addAssign(1.0); }
+          srodek.addAssign(poz.mul(w.mul(wagaC)));
+          wc.addAssign(w.mul(wagaC));
+        }).Else(() => {
+          // poza kadrem — do ŚRODKA liczona jako widoczna (tarcza w połowie za krawędzią kadru: źródło nie ucieka do kadru)
+          srodek.addAssign(poz.mul(wagaC));
+          wc.addAssign(wagaC);
         });
+      };
+      Loop(SONDA.probki, ({ i }) => {
+        const fi = float(i).toVar();
+        probka(sqrt(fi.add(0.5).div(SONDA.probki)).mul(SONDA.promien).toVar(), fi.mul(2.39996323).toVar(), 1.0, true);
+      });
+      // gęsty PIERŚCIEŃ przy brzegu (tylko do środka): skrawek cieńszy niż 0,15 R też go ma
+      const [r0, r1] = SONDA.pierscienR;
+      Loop(SONDA.pierscien, ({ i }) => {
+        const fi = float(i).toVar();
+        probka(fract(fi.mul(0.618034)).mul(r1 - r0).add(r0).toVar(), fi.add(0.5).mul(2 * Math.PI / SONDA.pierscien).toVar(), SONDA.wagaPierscienia, false);
       });
     });
-    const zmierzona = select(n.greaterThan(0.5), suma.div(max(n, 1.0)), prev.x).toVar();
+    const zmierzona = select(n.greaterThan(0.5), suma.div(max(n, 1.0)), prev.w).toVar();
     // środek widocznej części tarczy (wschód zza limbu — blask ze skrawka, nie z zasłoniętego środka); nic nie widać albo
     // wszystko poza kadrem — poprzedni
-    const sr = select(suma.greaterThan(1e-3), srodek.div(max(suma, 1e-3)), prev.yz).toVar();
+    const sr = select(wc.greaterThan(1e-3), srodek.div(max(wc, 1e-3)), prev.yz).toVar();
     const k = clamp(B.uSondaRad.w, 0.0, 1.0);
+    // po klatce, w której nic nie było widać — środek wprost (wschód z drugiej strony bez dojazdu ze starego miejsca)
+    const kS = select(prev.w.greaterThan(1e-4), k, float(1.0));
     const nowa = clamp(mix(prev.x, zmierzona, k), 0.0, 1.0);
-    sonda.element(0).assign(vec4(nowa, clamp(mix(prev.yz, sr, k), vec2(-1.0), vec2(1.0)), zmierzona));
+    sonda.element(0).assign(vec4(nowa, clamp(mix(prev.yz, sr, kS), vec2(-1.0), vec2(1.0)), zmierzona));
   })().compute(1).setName('slonceSonda');
   return B.kernel;
 }
