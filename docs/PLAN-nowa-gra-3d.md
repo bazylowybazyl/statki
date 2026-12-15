@@ -469,6 +469,23 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-15: RAKIETY TRAFIAJĄ W DUŻY OKRĘT, WIĄZKI, BIERNE KUKŁY BEZ PD W `main` (`7aa5cba7`, przez `orch/nowa-gra`).
+  RAKIETY (`52ed4876`, sesja broni): punkt celu leżał na pół wysokości OBRYSU — nad pokładem tam, gdzie kadłub jest niższy
+  od nadbudówek (Atlas ~35% punktów), więc zapalnik odpalał w powietrzu; teraz punkt w kolumnie kadłuba z mapy wysokości
+  (`punktWKolumnie`), a rakieta odpalona bez trafienia sprawdza jeszcze odcinek na promień wybuchu karty (`_wybuchObok`).
+  Salwa 36 rakiet w stojącego Atlasa: 25 w kadłub + 11 w próżni → 36 w kadłub; z CIWS 23 dochodzą, 13 zestrzelonych.
+  WIĄZKI (gałąź obrony punktowej, `22fd8231`): laser PD, impuls i laser maszyn recepturą wiązki, wyjątki receptur liczone
+  (`bledyFx`); liczniki losu każdej rakiety w rdzeniu. KUKŁY (`be8757fb`): okręt NPC bez AI ma obronę punktową wyłączoną
+  (rozstrzygnięcie prowadzącej), narzędzia włączają ją jawnie (`obronaOkretu`); scena `mysliwce`: straty gracza od PD
+  31 → 1, lądowania 15 → 46. W trakcie sprawdzania do `main` weszła praca użytkownika (`d142e257`: smugi, trafienia
+  rakiet, wybuchy obu bomb; do tego dema planety i miasta) — konflikt w obsłudze trafień `efekty.js` złożony: wiązka →
+  receptura wiązki, rakieta okrętu → nowa partia trafień rakiet, reszta → bomba / tani błysk / pełne trafienie.
+  Sprawdzenie: przed dociągnięciem `main` — testy obszarów 315, pełny zestaw 5993 (8 znanych czerwonych + `fleetFormation`
+  pod obciążeniem, osobno 20/20), narzędzie 9 scen kod 0; po — testy obszarów 220 (czerwony tylko znany spis dem),
+  narzędzie (start, rakiety, salwa, kierowanie, bomby, obronaPunktowa, mysliwce) kod 0, 0 błędów konsoli. Pełny zestaw na
+  `main` z działami 3D: 5990 / 8 znanych (praca nad działami naprawiła `weaponFeelParity` i `hullDamageMap`). Skrzynka
+  wiadomości od Codexa: użytkownik — „Nie trzeba”. Czeka na ocenę w grze: balans CIWS (zasięg ×2, 19 luf) przy rakietach,
+  które już nie chybiają, wygląd CIWS, „Efekty dział”, myśliwce; pomiar kosztu kotła, gdy użytkownik nie gra.
 - 2026-12-15: LICZNIK WYDAJNOŚCI POD P, MYŚLIWCE RUNDA 4 I DZIAŁA 3D W `main` (`07080a22`, przez `orch/nowa-gra`). LICZNIK
   (`cc6da7cd`, `src/gra/perf/`): FPS, średnia 5 s, „1% low”, wykres czasu klatki, skoki (klatka > 1,9 × mediana albo
   mediana + 6 ms — przy 240 Hz ~10 ms) z przyczyną: CPU strony (część pętli, moduł), karta, pipeline, poza pętlą JS;
