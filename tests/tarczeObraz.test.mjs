@@ -152,3 +152,47 @@ test('WGSL tarcz dawnych (port `shieldPool.js` na pole 3D): kernele ≤ 8 bufor�
   // poświata na pancerzu tylko od strony patrzącego (mnożenie się składa — dwie warstwy pola mnożyły tło)
   assert.equal(pula.glowMaterial.side, THREE.FrontSide);
 });
+
+test('przydział slotów (dawne priorytety): wolny slot, gracz i pole pokazane pierwsze, zapas × 1,5, ochrona świeżo obudzonych, bez wypierania w kółko', async () => {
+  const { wybierzSlot, wagaSlotu, moznaPrzydzielic, PRIORYTET_SLOTOW: P } = await import('../src/gra/tarcze/sloty.js');
+  const rek = (o) => ({ gracz: false, show: 0, naEkranie: true, rPx: 100, budzonyT: 0, slotT: 0, pekT: -1, pekKoniec: -1, ...o });
+  const pula = new Array(3).fill(null);
+  assert.equal(wybierzSlot(pula, rek(), 10), 0, 'wolny slot');
+  assert.equal(moznaPrzydzielic(rek({ rPx: 5 })), false, 'za mała na ekranie');
+  assert.equal(moznaPrzydzielic(rek({ naEkranie: false })), false, 'poza kadrem');
+  assert.equal(moznaPrzydzielic(rek({ rPx: 5, gracz: true })), true, 'gracz zawsze (w kadrze)');
+  // pełna pula: trzy tarcze obudzone 2 s temu
+  const A = rek({ rPx: 100, budzonyT: 8 }), B = rek({ rPx: 60, budzonyT: 8 }), C = rek({ rPx: 300, budzonyT: 8 });
+  const pelna = [A, B, C];
+  assert.equal(wybierzSlot(pelna, rek({ rPx: 25, budzonyT: 10 }), 10), -1, 'kandydat za lekki (B: 60 / (1 + 2 s) × 1,5 = 30)');
+  assert.equal(wybierzSlot(pelna, rek({ rPx: 200, budzonyT: 10 }), 10), 1, 'wypiera najlżejszą (B)');
+  B.budzonyT = 9.8;
+  assert.notEqual(wybierzSlot(pelna, rek({ rPx: 400, budzonyT: 10 }), 10), 1, 'świeżo obudzona chroniona');
+  B.budzonyT = 8; B.slotT = 9.7;
+  assert.notEqual(wybierzSlot(pelna, rek({ rPx: 400, budzonyT: 10 }), 10), 1, 'świeżo przydzielona chroniona');
+  B.slotT = 0; B.pekT = 9; B.pekKoniec = 11;
+  assert.notEqual(wybierzSlot(pelna, rek({ rPx: 400, budzonyT: 10 }), 10, true), 1, 'pękająca chroniona nawet przy wymuszeniu');
+  B.pekT = -1;
+  // gracz i pole pokazane wypierają zwykłe tarcze, zwykła nie wypiera gracza
+  assert.ok(wagaSlotu(rek({ gracz: true, rPx: 10 }), 10) > wagaSlotu(rek({ rPx: 1e4 }), 10));
+  const zGraczem = [rek({ gracz: true, rPx: 10, budzonyT: 0 }), rek({ show: 1, rPx: 10, budzonyT: 0 }), rek({ rPx: 50, budzonyT: 0 })];
+  assert.equal(wybierzSlot(zGraczem, rek({ rPx: 1e4, budzonyT: 10 }), 10), 2, 'gracz i pole pokazane zostają');
+  assert.ok(P.przydzialyNaKlatke === 3 && P.minPx === 9 && P.zapas === 1.5, 'dawne liczby (shield3D.js)');
+  // 13 tarcz obudzonych na 12 slotów: symulacja klatek — trzynasta nie wypiera w kółko (bez zerowania stanu co klatkę)
+  const sloty = new Array(12).fill(null), wszystkie = [];
+  for (let i = 0; i < 13; i++) wszystkie.push(rek({ rPx: 80 + i, budzonyT: 0, slot: -1 }));
+  let przydzialy = 0;
+  for (let kl = 0; kl < 240; kl++) {
+    const t = kl / 60;
+    let budzet = P.przydzialyNaKlatke;
+    for (const r of wszystkie) {
+      if (kl % 7 === 0) r.budzonyT = t;          // wszystkie stale trafiane
+      if (r.slot >= 0 || budzet <= 0) continue;
+      const s = wybierzSlot(sloty, r, t);
+      if (s < 0) continue;
+      if (sloty[s]) sloty[s].slot = -1;
+      sloty[s] = r; r.slot = s; r.slotT = t; budzet--; przydzialy++;
+    }
+  }
+  assert.ok(przydzialy <= 13, `przydziałów w 4 s: ${przydzialy} (dawniej co klatkę)`);
+});

@@ -40,10 +40,11 @@ export const modulTarcz = {
 
   poKrokuFizyki() { S.obraz?.poKroku(); },
 
-  przedRenderem(ctx, t) { S.obraz?.klatka(t.dtGry); },
+  przedRenderem(ctx, t) { S.obraz?.klatka(t.dtGry, t.cam); },
 
   liniaHud(ctx) {
-    const p = !!ctx.fiz?.postawaTarcz;
+    // tryb działa tylko z polem (bez skoku, pęknięcia, przy włączonych tarczach) — lustro niesie stan skuteczny
+    const p = !!ctx.fiz?.gracz?.tarcza?.postawa;
     return p ? 'TRYB TARCZE (V): pole twardsze i widoczne, lot × 0,4' : '';
   },
 

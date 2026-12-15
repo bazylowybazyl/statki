@@ -464,6 +464,42 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-15: OBRONA PUNKTOWA I TARCZE RUNDA 4 W `main` (`c69da6eb`, przez `orch/nowa-gra`; po drodze `489693b8`). W
+  międzyczasie do `main` weszły smugi Słońca z sesji „cień i smugi” (`604bb443`, zmienia `core3d.js` — uwzględnione w
+  sprawdzeniach). OBRONA PUNKTOWA (`8a135362`, trzy rundy): CIWS na małych gniazdach (Atlas 19, Bellator 6), automat
+  celów w rdzeniu (`walka/obronaPunktowa.js`), kontrakt małych celów (`walka/maleCele.js`, wcielenia slotów `gen`), punkty
+  życia rakiet i zapalnik zbliżeniowy, wygląd „minigun” w trzech odmianach (F2 „Wygląd CIWS”), strona pocisku `stronaP` dla
+  każdego pocisku, nowa reguła `obrona-punktowa-gra` (wydzielona z `walka-3d`, która przekroczyła 50 000 znaków).
+  PRZEGLĄD RUNDY 2 (agent Opus): blokada z pierwszego przeglądu zdjęta (sonda: 60–78 pocisków PD na salwę przez pudło
+  sojusznika, 0 trafień w kadłuby); runda 3 — zasięg PD własnym stałym mnożnikiem ×2 zamiast „Zasięg dział” ×4 (przy ×4 z
+  salwy nie dochodziło nic: 19 luf zdejmowało ~14 rakiet na sekundę), laser PD do celu + zapas, neutralny broni się przed
+  rakietami w siebie, `gen` w kontrakcie, mniej alokacji na strzał. Rozstrzygnięcia prowadzącej: CIWS tylko małe cele,
+  bomb nie zestrzeliwuje, dema z dawnym CIWS bez zmian, mnożnik ×2 bez nowego przełącznika. Liczby (strona, ×2): 3
+  Bellatory → Atlas 36 rakiet — dochodzi 7–12, zestrzelone 13–17 (bez PD dochodzi 15–25); Atlas → Bellatory 57 rakiet —
+  dochodzi 49, zestrzelone 8; wróg z AI — zestrzelone 43, doszło 0. Sprawdzenie: testy obszarów 298 (5 pominiętych); pełny
+  zestaw 5941 / 10 znanych; narzędzie (start, obronaPunktowa, aiRakietyPd, rakiety, kierowanie, salwa, bomby) — 0 błędów,
+  0 pipeline'ów w klatce; scena `aiPojedynek` kod 1 w tej kolejności scen (świeży wróg 2327 j. zamiast ~6270) — WADA
+  NARZĘDZIA, nie gry: ten sam osobny przebieg na stanie sprzed PD (`d29e2f70`) i po dał 2937 / 2946 j. (F3 stawia wroga
+  z odsunięciem od licznika `S.nrWroga`, który nie zeruje się między scenami — okręt ląduje za rzędem kukieł albo przy
+  ringu); poprawka sceny zlecona sesji obrony punktowej. Czeka na użytkownika: odmiana wyglądu CIWS (sesja poleca „złote
+  smugi”) i balans (zasięg ×2 przy 19 lufach). TARCZE RUNDA 4 (`b31da232`): priorytety slotów (`src/gra/tarcze/sloty.js`),
+  ziarno płytki 0–1, tryb TARCZE tylko z polem, DIST tylko płytki zwrócone do kamery, czasza instancjonowana, łuk iskier,
+  autopilot z mnożnikami trybu, zgodność z dawną pulą (rozrzut odłamków, połysk 70, „crawl”, plama poświaty na rzucie na
+  kadłub). Koszt zmierzony w ciszy: 12 obudzonych tarcz +0,32 ms (1600×900) / +0,29 ms (5120×1440), jedna — w szumie.
+  PRZEGLĄD (agent Opus): bez blokad; do rundy 5 — gracz i pole pokazane mogą nie dostać slotu (ochrona i limit 3 na klatkę
+  obejmują też gracza), łuk iskier za krótki po zawinięciu pierścienia 32 768, próg grubości iskier w px zamiast w j. świata
+  (to on robi białą plamę ciężkiego trafienia: iskra pokrywa 1,4–3,2 razy więcej niż dawniej przy zoomie 0,2), testy
+  sprawdzające mniej niż nazwy, `fwidth`, dziennik wyparć. Rozstrzygnięcia prowadzącej: tryb TARCZE przy pękniętym polu
+  przyspiesza odbudowę jak w starej grze; V bez pola — linia HUD „czeka na pole”; próg iskier wraca do j. świata (bez
+  przełącznika), dopiero ten stan idzie do oceny jasności; gracz i pole pokazane mają bezwzględne pierwszeństwo slotów.
+  Sprawdzenie rundy 4: testy obszarów 264 (4 pominięte); pełny zestaw 5943 / 10 znanych; narzędzie (start, tarcze,
+  tarczeDawne, tarczeSloty, obronaPunktowa, kierowanie, aiOdwrot, lot) kod 0. Runda 5 (`00beecab`) gotowa, czeka na pomiar
+  w ciszy i następną partię. MYŚLIWCE: runda 2 oddana (`eba380f9`: T / Tab tylko okręty, hangary odbudowują maszynę na
+  wyrzutnię co 15 s — 48 maszyn po 2 min 15 s, skok = POWRÓT i błysk dla spóźnionych, strata w skoku liczy się jak strata,
+  tanie efekty działek co czwarty strzał; A/B 1600×900: karta ~1,45 ms przy 6 i 12 eskadrach — wcześniejszego „×3” nie
+  potwierdza); po sygnale „obrona punktowa w `main`” scala `main`, przechodzi na `stronaP`, wpina się w małe cele i mierzy
+  5120×1440 z bazą 0 eskadr. Pomiary GPU idą po kolei na sygnał „WOLNE” (jeden pomiar tarcz nałożył się na przebiegi
+  prowadzącej i został powtórzony).
 - 2026-12-15: SMUGI RAKIET, LINIA OGNIA I TARCZE 1:1 W `main` (`6f6ac1fb`, przez `orch/nowa-gra`). WYBUCHY (praca
   użytkownika z Codexem wprost w `main`): `8c7aab5c` (rozbłysk detonacji i powrót fali — zacommitowała sesja bomb na jego
   prośbę) i `cd14e41d` (powrót fali zawraca pył i płyty, F2 „Prześwietlenie kamery” — 16 plików zacommitowanych przez
