@@ -9,12 +9,14 @@ import * as THREE from 'three/webgpu';
 import { WARIANT_INSTANCJI } from '../../rozgrzewka.js';
 import { zbierzZakres } from '../../zakresyWysylki.js';
 import {
-  I_BLOOM, I_LUNA, NAZWY_PALET, PALETY, STROJENIE, V, WIERSZY, czasZycia, daneRampy, promienPierscienia, skalaCzasu, wierszeWybuchu
+  I_BLOOM, I_KULA, I_LUNA, NAZWY_PALET, PALETY, STROJENIE, V, WIERSZY, czasDoBlysku, czasZapasci, czasZycia, daneRampy, promienDysku, promienPierscienia, skalaCzasu, wierszeWybuchu
 } from './profil.js';
 import { liczSzum3D, szum3D } from './szum.js';
-import { materialChmury, materialCienia, materialIskier, materialOdlamkow, materialSmug, materialSmugi, materialSwiatla, utworzZasoby } from './materialy.tsl.js';
+import {
+  WARSTWA_DIST, materialBlony, materialChmury, materialCienia, materialKrawedzi, materialKuli, materialIskier, materialOdlamkow, materialSmug, materialSmugi, materialSwiatla, utworzZasoby
+} from './materialy.tsl.js';
 
-export { promienPierscienia, czasZycia, STROJENIE, NAZWY_PALET };
+export { promienPierscienia, promienDysku, czasZycia, czasDoBlysku, czasZapasci, STROJENIE, NAZWY_PALET };
 
 const N_SZUM = 64, N_RAMPA = 128;
 
@@ -51,23 +53,32 @@ const kwad = () => new THREE.PlaneGeometry(2, 2);
 /** Wstęga smugi: x 0…1 wzdłuż, y −1…1 w poprzek. */
 const wstega = () => { const g = new THREE.PlaneGeometry(1, 2, 28, 1); g.translate(0.5, 0, 0); return g; };
 
+/** Wstęga krawędzi dysku: x 0…1 wokół, y −1…1 w poprzek. */
+const okrag = () => { const g = new THREE.PlaneGeometry(1, 2, 192, 1); g.translate(0.5, 0, 0); return g; };
+
 /** Siatki wybuchu na wspólnych zasobach (osobno — testy budują z nich WGSL w Node). [siatka, instancji na wybuch] */
 export function utworzSiatki(Z) {
   const S = STROJENIE, L = [
     ['odłamki', new THREE.BoxGeometry(1.6, 1.6, 1.6), materialOdlamkow(Z), S.odlamkow, 0],
     ['cień', kwad(), materialCienia(Z), 1, 59],
+    ['kula: tył', kwad(), materialKuli(Z, false), 1, 59.5],
     ['światło', kwad(), materialSwiatla(Z, false), 1, 60],
     ['smugi z tyłu', wstega(), materialSmug(Z, -1), S.smug, 61],
     ['chmura', kwad(), materialChmury(Z), 1, 62],
     ['smugi z przodu', wstega(), materialSmug(Z, 1), S.smug, 63],
+    ['kula: przód', kwad(), materialKuli(Z, true), 1, 63.3],
+    ['dysk: błona', kwad(), materialBlony(Z), 1, 63.5],
+    ['dysk: krawędź', okrag(), materialKrawedzi(Z), 1, 63.6],
     ['zasłona', kwad(), materialSwiatla(Z, true), 2, 64],
     ['iskry', kwad(), materialIskier(Z), S.smug + S.iskier, 65],
-    ['smuga obiektywu', kwad(), materialSmugi(Z), 1, 66]
+    ['smuga obiektywu', kwad(), materialSmugi(Z), 1, 66],
+    ['dysk: refrakcja', kwad(), materialBlony(Z, true), 1, 0]
   ];
   return L.map(([nazwa, geo, mat, ile, kolejnosc]) => {
     const s = new THREE.Mesh(instancje(geo), mat);
     s.name = `Wybuch reaktora — ${nazwa}`; s.frustumCulled = false; s.renderOrder = kolejnosc; s.userData.ile = ile;
     s.castShadow = s.receiveShadow = false;
+    if (nazwa === 'dysk: refrakcja') s.layers.set(WARSTWA_DIST);
     return s;
   });
 }
@@ -87,7 +98,7 @@ export class WybuchReaktora {
     // światła okolicy i bloom tej klatki (krok efektów Core3D czyta je przed passami)
     this.swiatla = new Float64Array(STROJENIE.pula * 5); this.nSwiatel = 0; this._b = new Float64Array(1);
     this.rampa = daneRampy(N_RAMPA);
-    this._oko = new THREE.Vector3(); this._p = new THREE.Vector3();
+    this.dysk = false;           // w tej klatce jest krawędź dysku (warstwa DIST)
     this.stat = { aktywne: 0, odrzucone: 0, rysunki: 0 };
   }
 
@@ -126,7 +137,7 @@ export class WybuchReaktora {
   ustawPalete(paleta) { if (PALETY[paleta]) for (const w of this.pula) w.paleta = paleta; }
 
   klatka({ t, kamera, poczatek }) {
-    this.nSwiatel = 0; this._b[0] = 0;
+    this.nSwiatel = 0; this._b[0] = 0; this.dysk = false;
     if (!this.siatki) return;
     let n = 0;
     const D = this.dane, S = this.swiatla;
@@ -143,9 +154,10 @@ export class WybuchReaktora {
       const q = n * WIERSZY * 4;
       D[q] = x; D[q + 1] = y; D[q + 2] = z; D[q + 4] = dt;
       if (!wierszeWybuchu(D, q, w)) continue;
+      if (D[q + 54] > 0.004) this.dysk = true;
       // światło na okolicę: barwa z rampy chmury, moc ze świecenia zalania
       const o = this.nSwiatel++ * 5;
-      S[o] = r[12] + poczatek[0] + x; S[o + 1] = r[13] + poczatek[1] + y; S[o + 2] = r[14] + poczatek[2] + z; S[o + 3] = V[I_LUNA]; S[o + 4] = i;
+      S[o] = r[12] + poczatek[0] + x; S[o + 1] = r[13] + poczatek[1] + y; S[o + 2] = r[14] + poczatek[2] + z; S[o + 3] = Math.max(V[I_LUNA], 0.045 * V[I_KULA]); S[o + 4] = i;
       // bloom słabnie tym mocniej, im większą część wysokości kadru zajmuje zalanie (z daleka to zwykły jasny punkt)
       const odl = Math.sqrt((x - ox) * (x - ox) + (y - oy) * (y - oy) + (z - oz) * (z - oz));
       const u = Math.min(1, (w.L * 1.5) / Math.max(1, odl * Math.tan(kamera.fov * Math.PI / 360)) / 0.25);
@@ -161,6 +173,8 @@ export class WybuchReaktora {
     this.grupa.updateMatrixWorld(true);
     Z.uOko.value.set(ox, oy, oz);
     Z.uPrawo.value.set(e[0], e[1], e[2]); Z.uGora.value.set(e[4], e[5], e[6]); Z.uPrzod.value.set(-e[8], -e[9], -e[10]);
+    Z.uFaza.value = (t * 143.7) % 1;
+    Z.uRefr.value = (this.Core3D?.distortionTarget?.height || this.Core3D?.composerTarget?.height || 1080) / 1440;
     Z.uPx.value = 2 * Math.tan(kamera.fov * Math.PI / 360) / (this.Core3D?.composerTarget?.height || 1080);
   }
 
@@ -169,6 +183,7 @@ export class WybuchReaktora {
     const fx = this.Core3D?.fx;
     if (!fx || !this.stat.aktywne) return;
     if (this._b[0] < 0) fx.post.bloomBoost = (fx.post.bloomBoost || 0) + this._b[0] * (this.Core3D.bloomBaseStrength || 0);
+    if (this.dysk) this.Core3D.setDistortLayerActive(true);
     const S = this.swiatla, C = STROJENIE.swiatlo;
     for (let i = 0; i < this.nSwiatel; i++) {
       const o = i * 5, w = this.pula[S[o + 4]], moc = S[o + 3] * C.moc;

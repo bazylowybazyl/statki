@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { wybuchDoTestow, promienPierscienia, czasZycia, STROJENIE, NAZWY_PALET } from '../src/3d/wybuchReaktora/fable/index.js';
+import { wybuchDoTestow, promienPierscienia, promienDysku, czasZycia, czasDoBlysku, STROJENIE, NAZWY_PALET } from '../src/3d/wybuchReaktora/fable/index.js';
 import { KRZYWE, PALETY, WIERSZY, daneRampy, krzywa, skalaCzasu, swiatloCpu, wartosc, wierszeWybuchu } from '../src/3d/wybuchReaktora/fable/profil.js';
 import { szum3D } from '../src/3d/wybuchReaktora/fable/szum.js';
 import { acesGryCpu, linearDoSrgbCpu } from '../src/3d/tsl/kolorGry.js';
@@ -52,7 +52,10 @@ test('wybuch reaktora: żaden indeks bufora nie powstaje z niezaokrąglonego ani
 });
 
 const ekran = (c) => c.map((v) => Math.round(255 * linearDoSrgbCpu(acesGryCpu(v))));
-const wiersze = (n, o = {}) => { const W = new Float64Array(4 * WIERSZY); W[4] = n; return wierszeWybuchu(W, 0, { L: 600, ziarno: 0.3, paleta: 'pomaranczowy', ...o }) ? W : null; };
+/** Wiersze w chwili n OD BŁYSKU (od detonacji — `od0`), czas Bellatora. */
+const BL = STROJENIE.blyskPo;
+const wiersze = (n, o = {}) => wierszeOd0((n + BL) * skalaCzasu(o.L || 600), o);
+const wierszeOd0 = (t, o = {}) => { const W = new Float64Array(4 * WIERSZY); W[4] = t; return wierszeWybuchu(W, 0, { L: 600, ziarno: 0.3, paleta: 'pomaranczowy', ...o }) ? W : null; };
 
 test('krzywa: przechodzi przez punkty, między nimi nie wyskakuje poza sąsiadów, poza zakresem stoi', () => {
   const P = [0, 0, 1, 2, 2, 2, 3, 0.5], K = krzywa(P);
@@ -86,9 +89,9 @@ test('światło: zalanie trwa ~3 s bez zmiany, barwy blisko tabeli wzoru (bez ch
 });
 
 test('pierścień: promienie z tabeli wzoru, rośnie bez zawracania, po zalaniu znika', () => {
-  for (const [t, r] of [[0.07, 0.6], [0.11, 0.85], [0.18, 1.3], [0.26, 1.7], [0.31, 2.0], [0.36, 2.3]]) assert.ok(Math.abs(promienPierscienia(t, 600) / 600 - r) < 0.04, `${t}`);
-  let p = 0; for (let t = 0.01; t < 0.69; t += 0.01) { const r = promienPierscienia(t, 600); assert.ok(r > p); p = r; }
-  assert.equal(promienPierscienia(5, 600), 0);
+  for (const [t, r] of [[0.07, 0.6], [0.11, 0.85], [0.18, 1.3], [0.26, 1.7], [0.31, 2.0], [0.36, 2.3]]) assert.ok(Math.abs(promienPierscienia(BL + t, 600) / 600 - r) < 0.04, `${t}`);
+  let p = 0; for (let t = 0.01; t < 0.69; t += 0.01) { const r = promienPierscienia(BL + t, 600); assert.ok(r > p); p = r; }
+  assert.equal(promienPierscienia(5, 600), 0); assert.equal(promienPierscienia(1, 600), 0, 'przed błyskiem nie ma pierścienia');
   assert.equal(wiersze(0.7)[18], 0);
 });
 
@@ -96,9 +99,9 @@ test('skalowanie z L: Atlas większy i dłużej niż Bellator; rozmiary w L, cza
   assert.equal(skalaCzasu(600), 1);
   assert.ok(skalaCzasu(1700) > 1.25 && skalaCzasu(1700) < 1.35);
   assert.ok(czasZycia(1700) > czasZycia(600) * 1.25);
-  const k = skalaCzasu(1700), a = wiersze(5), b = wiersze(5 * k, { L: 1700 });
+  const k = skalaCzasu(1700), a = wiersze(5), b = wiersze(5, { L: 1700 });
   for (const i of [8, 12, 16, 24, 25]) assert.ok(Math.abs(a[i] - b[i]) < 1e-9, `wiersz ${i}`);
-  assert.ok(Math.abs(promienPierscienia(0.18 * k, 1700) / 1700 - promienPierscienia(0.18, 600) / 600) < 1e-9);
+  assert.ok(Math.abs(promienPierscienia((BL + 0.18) * k, 1700) / 1700 - promienPierscienia(BL + 0.18, 600) / 600) < 1e-9);
   assert.ok(skalaCzasu(1) >= STROJENIE.czasZakres[0] && skalaCzasu(1e6) <= STROJENIE.czasZakres[1]);
 });
 
@@ -108,10 +111,10 @@ test('palety: trzy barwy, rampa stygnięcia gaśnie od bieli, wszystkie wiersze 
   NAZWY_PALET.forEach((p, w) => {
     const a = ekran([...R.subarray(4 * w * N, 4 * w * N + 3)]); assert.ok(Math.min(...a) > 250, `${p}: ${a}`);
     for (let i = 1; i < N; i++) for (let c = 0; c < 3; c++) assert.ok(R[4 * (w * N + i) + c] <= R[4 * (w * N + i - 1) + c] + 1e-6, `${p} ${i}`);
-    for (let t = 0; t < STROJENIE.koniec; t += 0.037) { const W = wiersze(t, { paleta: p }); for (const v of W) assert.ok(Number.isFinite(v)); assert.ok(W[8] >= 0 && W[16] > 0 && W[17] > 0 && W[12] > 0 && W[14] > 0); }
+    for (let t = -BL; t < STROJENIE.koniec; t += 0.037) { const W = wiersze(t, { paleta: p }); for (const v of W) assert.ok(Number.isFinite(v)); assert.ok(W[8] >= 0 && W[16] >= 0 && W[17] > 0 && W[12] > 0 && W[14] > 0); }
     assert.equal(PALETY[p].rampa.length % 4, 0);
   });
-  assert.equal(wiersze(-0.01), null); assert.equal(wiersze(STROJENIE.koniec + 0.01), null);
+  assert.equal(wierszeOd0(-0.01), null); assert.equal(wiersze(STROJENIE.koniec + 0.01), null);
 });
 
 test('szum 3D: powtarzalny, zawijany, guzy i wolny szum w pełnym zakresie', () => {
@@ -147,7 +150,7 @@ test('moduł: pula, wypieranie najstarszego, koniec życia, reset, liczniki inst
   assert.equal(w.stats().aktywne, STROJENIE.pula); assert.equal(w.stats().odrzucone, 1);
   assert.ok(!w.pula.some((q) => q.zyje && q.t0 === 10), 'najstarszy ustąpił miejsca');
   for (const s of w.siatki) assert.equal(s.geometry.instanceCount, STROJENIE.pula * s.userData.ile);
-  w.klatka({ t: 30, kamera: k, poczatek });
+  w.klatka({ t: 32, kamera: k, poczatek });
   assert.equal(w.stats().aktywne, 0); assert.ok(!w.grupa.visible && w.siatki.every((s) => s.geometry.instanceCount === 0));
   start(w, { t0: 30 }); w.klatka({ t: 31, kamera: k, poczatek }); assert.equal(w.stats().aktywne, 1);
   w.wyczysc(); w.klatka({ t: 31, kamera: k, poczatek }); assert.equal(w.stats().aktywne, 0);
@@ -157,7 +160,7 @@ test('moduł: światło na okolicę i bloom — pełne w zalaniu, gasną do zera
   assert.ok(wartosc(KRZYWE.luna, 1.5) > 0.9 && wartosc(KRZYWE.luna, 12.2) === 0);
   assert.ok(wartosc(KRZYWE.bloom, 1.5) === 1 && wartosc(KRZYWE.bloom, 11) === 0);
   const { w, kamera: k, poczatek } = scena();
-  start(w); w.klatka({ t: 12, kamera: k, poczatek });
+  start(w, { t0: 10 - BL }); w.klatka({ t: 12, kamera: k, poczatek });
   assert.ok(w.stats().bloom < -0.5 && w.nSwiatel === 1);
   k.position.z = 3e5; k.updateMatrixWorld(true); w.klatka({ t: 12, kamera: k, poczatek });
   assert.ok(w.stats().bloom > -0.1);
@@ -171,6 +174,25 @@ test('moduł: klatka bez alokacji', async () => {
   const b = await untilSteady(() => allocatedBytes(krok, 2000), (x) => x < 128000, { warm: () => { for (let q = 0; q < 2000; q++) krok(); } });
   // próg 64 B na klatkę: liczby na wejściu (czas w obiekcie klatki) V8 pakuje na stercie; obiekt albo tablica to więcej
   assert.ok(b < 128000, `klatka alokuje: ${b} B / 2000 klatek`);
+});
+
+test('początek: najpierw dysk fali i kula w ciemności, światło dopiero od błysku', () => {
+  // dysk: promienie ze zlecenia użytkownika (2026-12-16), rośnie bez zawracania, gaśnie przed błyskiem
+  for (const [t, r] of [[0.25, 1.9], [0.5, 2.9], [1, 3.7]]) assert.ok(Math.abs(promienDysku(t, 600) / 600 - r) < 0.05, `dysk ${t}`);
+  assert.equal(promienDysku(0.05, 600), 0); assert.equal(promienDysku(1.5, 600), 0);
+  assert.equal(czasDoBlysku(600), BL); assert.ok(czasDoBlysku(1700) > BL * 1.25);
+  let kula = 0;
+  for (let t = 0.01; t < BL - 0.005; t += 0.01) {
+    const W = wierszeOd0(t);
+    assert.ok(Math.max(...swiatloCpu(W, 0, 1.2)) < 1e-3, `zalanie przed błyskiem ${t}`);
+    assert.equal(W[18] + W[20] + W[21] + W[30], 0, `pierścień, jądro, smuga obiektywu i chmura przed błyskiem ${t}`);
+    if (t > 0.35 && t < 1.2) { assert.ok(W[56] >= kula && W[57] > 0.9, `kula ${t}`); kula = W[56]; }
+  }
+  assert.ok(Math.abs(kula - 0.41) < 0.02);
+  const W = wierszeOd0(BL + 0.03);
+  assert.ok(W[20] > 15 && W[8] > 0.3, 'błysk uderza od razu'); assert.equal(wierszeOd0(BL + 0.1)[57], 0, 'kula znika w błysku');
+  // normalna dysku: jednostkowa, pochylona najwyżej o kąt ze strojenia
+  for (let z = 0; z < 1; z += 0.05) { const Q = wierszeOd0(0.3, { ziarno: z }); assert.ok(Math.abs(Math.hypot(Q[60], Q[61], Q[62]) - 1) < 1e-9 && Q[62] >= Math.cos((STROJENIE.dysk.pochylenie + 0.01) * Math.PI / 180)); }
 });
 
 // ── KLEJ STRONY: przełącznik autorów, dryf, reset (autor-atrapa z kontraktu `docs/BRIEF-wybuch-reaktora.md`)
@@ -196,7 +218,7 @@ test('klej: zdarzenie idzie do wybranego autora, zmiana autora i barwy przejmuje
   const A = o.obrazy.get('a'), B = o.obrazy.get('b'), w = A.L[0];
   assert.deepEqual([w.x, w.y, w.z, w.vx, w.L, w.t0, w.paleta], [501, 2, 3, 30, 600, 50, 'pomaranczowy']);
   assert.ok(w.ziarno >= 0 && w.ziarno < 1);
-  assert.equal(fale.length, 1); assert.equal(fale[0][4].L, 600); assert.ok(fale[0][4].pierscien(0.18, 600) > 700);
+  assert.equal(fale.length, 1); assert.equal(fale[0][4].L, 600); assert.ok(fale[0][4].pierscien(BL + 0.18, 600) > 700);
   o.przedRenderem(51, { cel: [1100, 2200, 5] });
   assert.equal(A.klatki.at(-1).t, 51); assert.deepEqual(A.klatki.at(-1).poczatek, [100, 200, 5]);
   o.zamroz(0.25); o.przedRenderem(58, { cel: [1100, 2200, 5] }); assert.equal(A.klatki.at(-1).t, 50.25); o.zamroz(null);

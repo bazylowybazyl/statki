@@ -149,7 +149,7 @@ export class ObrazBomb {
     w.obiektyw = false;
     w.ziarno = (id * 0.618034 + t) % 1;
     // nowy wybuch reaktora (`src/gra/wnetrznosci/wybuchReaktora.js`): tylko refrakcja, front ze świetlnym pierścieniem
-    w.nowy = nowy ? { x: p[0], y: p[1], z: p[2], vx: nowy.vx, vy: nowy.vy, vz: nowy.vz, L: nowy.L, pierscien: nowy.pierscien } : null;
+    w.nowy = nowy ? { x: p[0], y: p[1], z: p[2], vx: nowy.vx, vy: nowy.vy, vz: nowy.vz, L: nowy.L, pierscien: nowy.pierscien, zapasc: nowy.zapasc || 0 } : null;
     this.stat.reaktory++;
   }
 
@@ -238,7 +238,7 @@ export class ObrazBomb {
     }
     for (let i = this.nReaktorow - 1; i >= 0; i--) {
       const w = this.reaktory[i], t = czasObrazu - w.t0;
-      if (t > REAKTOR.zycie) {
+      if (t > (w.nowy ? REAKTOR.zycie + 2 : REAKTOR.zycie)) {
         this.reaktory[i] = this.reaktory[--this.nReaktorow];
         this.reaktory[this.nReaktorow] = w;
       } else if (w.nowy) this._falaNowegoReaktora(w, t);
@@ -313,13 +313,14 @@ export class ObrazBomb {
     }
   }
 
-  /** Nowy wybuch reaktora: sama refrakcja — front biegnie z pierścieniem światła, potem powrót jak w `REAKTOR` (ruch blach). */
+  /** Nowy wybuch reaktora: sama refrakcja — zapaść do punktu (soczewka do środka), powrót jak w `REAKTOR` (ruch blach), słaby front przy błysku. */
   _falaNowegoReaktora(w, t) {
     const n = w.nowy;
     if (t < 0 || this.trybDetonacji === 'klasyczny') return;
     w.x = n.x + n.vx * t; w.y = n.y + n.vy * t; w.z = n.z + n.vz * t;
+    if (t < n.zapasc) { const z = t / n.zapasc; this._fala(w, 0.4 * n.L * (1 - 0.45 * z), 0, -34 * Math.sin(Math.PI * Math.pow(z, 1.6)), FALA_KULISTA.rodzaj.KULA); }
     const r = n.pierscien(t, n.L), u = r / (3.4 * n.L);
-    if (r > 0 && u < 1) this._fala(w, r, 0.1 * n.L + 0.08 * r, 30 * (1 - u * u));
+    if (r > 0 && u < 1) this._fala(w, r, 0.1 * n.L + 0.08 * r, 14 * (1 - u * u));
     if (this.trybDetonacji !== 'powrot' || t <= REAKTOR.powrotOd || t >= REAKTOR.powrotDo) return;
     const q = (t - REAKTOR.powrotOd) / (REAKTOR.powrotDo - REAKTOR.powrotOd), rp = promienPowrotu(w.R * REAKTOR.promien, q);
     this._fala(w, rp, Math.min(0.35 * rp, 0.23 * w.R + 0.06 * rp), -REAKTOR.sila * Math.sin(Math.PI * q));

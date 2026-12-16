@@ -305,13 +305,17 @@ test('reaktor: jeden impuls z komory bez bomb, powrót mniejszy od frontu, wygas
 });
 
 test('nowy wybuch reaktora: sama refrakcja razem z pierścieniem światła i dryfem okrętu, bez dawnego błysku i świateł', async () => {
-  const { promienPierscienia } = await import('../src/3d/wybuchReaktora/fable/index.js');
+  const { promienPierscienia, czasDoBlysku, czasZapasci } = await import('../src/3d/wybuchReaktora/fable/index.js');
   const { o, klatka } = await scenaDetonacji();
-  o.impulsReaktora([0, 0, 50], 5, 102, 2, { vx: 40, vy: 0, vz: 0, L: 600, pierscien: promienPierscienia });
-  klatka(5.18);
+  o.impulsReaktora([0, 0, 50], 5, 102, 2, { vx: 40, vy: 0, vz: 0, L: 600, pierscien: promienPierscienia, zapasc: czasZapasci(600) });
+  klatka(5.06);
+  assert.equal(o.stat.fale, 1); assert.equal(o.fale.siatki[0].userData.rodzaj, 1, 'zapaść: soczewka do środka');
+  const b = czasDoBlysku(600);
+  klatka(5.3); assert.equal(o.stat.fale, 0, 'przy dysku kulista fala milczy');
+  klatka(5.84); assert.equal(o.stat.powroty, 1);
+  klatka(5 + b + 0.1);
   assert.equal(o.stat.fale, 1); assert.equal(o.stat.poswiaty + o.nSwiatel, 0);
   const u = o.fale.siatki[0];
-  assert.ok(Math.abs(u.userData.R - promienPierscienia(0.18, 600)) < 1e-6 && Math.abs(u.position.x - 7.2) < 1e-6);
-  klatka(5.84); assert.equal(o.stat.powroty, 1);
-  klatka(6.7); assert.equal(o.nReaktorow, 0);
+  assert.ok(Math.abs(u.userData.R - promienPierscienia(b + 0.1, 600)) < 1e-6 && Math.abs(u.position.x - 40 * (b + 0.1)) < 1e-6);
+  klatka(9); assert.equal(o.nReaktorow, 0);
 });

@@ -2541,16 +2541,20 @@ async function scenaObronyPunktowej() {
  * (b) wolna z bliska (okręt ~180 px przy szerokości 1280). Z (b) — mediana barw na okręgach r / L (kąty z dala od poziomej
  * smugi) obok tabeli wzoru (`barwy` w raporcie). Opcje: --wrModel (okręt kukły); --wrSzybko 1
  * — bez strzelania (rdzeń w zero rozkazem) i bez czekania (jedna chwila świata, obraz przewijany); --wrKadry ab | a | b;
- * --wrBarwy 1 — trzy barwy; --wrDwa 1 — dwa wybuchy naraz; --wrTrzy 1 — trzy nachodzące na siebie; --wrBok 1 — widok z boku; --wrGracz 1 — ginie Atlas gracza;
+ * --wrBarwy 1 — trzy barwy; --wrDwa 1 — dwa wybuchy naraz; --wrTrzy 1 — trzy nachodzące na siebie; --wrPoczatek 1 — sam początek
+ * (dysk fali, kula, błysk) w chwilach od DETONACJI: kamera gry, z bliska i z boku (poza tym wszystkie czasy sceny są OD BŁYSKU, jak w tabeli wzoru); --wrBok 1 — widok z boku; --wrGracz 1 — ginie Atlas gracza;
  * --wrPomiar N — koszt GPU na zatrzymanym obrazie, N par na przemian z wybuchem / bez (cały kadr);
  * --wrPomiarTylko <kawałek nazwy chwili>.
  */
 const WZOR_CZASY = [0.05, 0.11, 0.18, 0.26, 0.36, 0.5, 1, 2.7, 3.7, 4.7, 5.7, 6.7, 7.7, 8.7, 9.7, 10.7, 11.7];
+const POCZATEK_CZASY = [0.03, 0.08, 0.15, 0.25, 0.4, 0.6, 0.8, 1, 1.2, 1.3, 1.35, 1.5, 1.8];
 const WZOR_R = [0.11, 0.34, 0.57, 0.8, 1, 1.3, 1.7, 2.3, 2.8];
 async function scenaWybuchuReaktora() {
   const Wk = `${HAK}.walka`, Wn = `${HAK}.wnetrznosci`, wynik = { kadry: {}, barwy: {} };
   const szybko = !!Number(args.wrSzybko || 0), kadry = String(args.wrKadry || 'ab'), model = String(args.wrModel || 'bellator'), gracz = !!Number(args.wrGracz || 0);
-  const czasy = args.wrCzasy ? String(args.wrCzasy).split(',').map(Number) : WZOR_CZASY;
+  const poczatek = !!Number(args.wrPoczatek || 0);
+  let blysk = 0;             // s od detonacji do błysku (tego wybuchu)
+  const czasy = args.wrCzasy ? String(args.wrCzasy).split(',').map(Number) : poczatek ? POCZATEK_CZASY : WZOR_CZASY;
   await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.reset()`); await czekaj(800);
   await json(`${Wk}.ustawAuto?.(1, false) ?? null`); await json(`${Wk}.ustawAuto?.(2, false) ?? null`);
   await json(`${Wn}.ustaw(true)`);
@@ -2568,13 +2572,13 @@ async function scenaWybuchuReaktora() {
     await json(`${Wk}.celuj({ okret: ${cel}, lokalny: [${R.lokalny}] })`);
     await json(`${Wk}.ustaw({ grupa: 2 })`); await json(`${Wk}.ogien(true)`);
   };
-  /** Świat do chwili `s` od (ostatniej) detonacji, pauza, obraz dokładnie w tej chwili. */
-  const doChwili = (s, ile = 1) => json(`(async () => {
+  /** Świat do chwili `s` od błysku (`odDet` — od detonacji) ostatniego wybuchu, pauza, obraz dokładnie w tej chwili. */
+  const doChwili = (s, ile = 1, odDet = false) => json(`(async () => {
     const g = window.__gra, R = g.wnetrznosci.reaktor, raf = () => new Promise(requestAnimationFrame), t0 = performance.now();
     R.zamroz(null); g.ustaw({ pauza: false });
     for (;;) {
       const L = R.stan(), w = L[L.length - 1], cz = g.wnetrze.fiz.czas;
-      if (L.length >= ${ile} && cz - w.t0 >= ${s}) { g.ustaw({ pauza: true }); g.walka.ogien(false); g.walka.celuj(null); R.zamroz(${s}); await raf(); await raf(); return { t: cz - w.t0, stan: L }; }
+      if (L.length >= ${ile} && cz - w.t0 >= ${s} + ${odDet ? 0 : 1} * w.blysk) { const od = ${odDet ? 0 : 1} * w.blysk; g.ustaw({ pauza: true }); g.walka.ogien(false); g.walka.celuj(null); R.zamroz(${s} + od); await raf(); await raf(); return { t: cz - w.t0 - od, stan: L, od }; }
       if (performance.now() - t0 > 100000) return null;
       await raf();
     }
@@ -2604,12 +2608,17 @@ async function scenaWybuchuReaktora() {
   await odpal(id);
   let pierwszy = true;
   for (const s of czasy) {
-    const r = szybko && !pierwszy ? await json(`(async () => { ${Wn}.reaktor.zamroz(${s}); return { t: ${s} }; })()`) : await doChwili(szybko ? 1.2 : s);
+    const r = szybko && !pierwszy ? await json(`(async () => { ${Wn}.reaktor.zamroz(${s + blysk}); return { t: ${s}, od: ${blysk} }; })()`) : await doChwili(szybko ? (poczatek ? 0.7 : 1.2) : s, 1, poczatek);
     if (!r) { console.log(`wybuchReaktora: brak detonacji przed ${s} s`); kod = 1; break; }
-    if (szybko && pierwszy) await json(`${Wn}.reaktor.zamroz(${s})`);
+    if (pierwszy) blysk = r.od;
+    if (szybko && pierwszy) await json(`${Wn}.reaktor.zamroz(${s + blysk})`);
     pierwszy = false;
-    const { przes, L: Ld } = await przesWybuchu(s), n = `36-${String(s.toFixed(2)).padStart(5, '0')}`;
+    const { przes, L: Ld } = await przesWybuchu(s + blysk), n = `${poczatek ? '35-poczatek' : '36'}-${String(s.toFixed(2)).padStart(5, '0')}`;
     if (kadry.includes('a')) await wKadrze(`${n}-a`, { tryb: 'zablokowana', przes: [przes[0] * 0.5, przes[1], 0], zoom: 0.2 * W / 1600 });
+    if (poczatek) {
+      await wKadrze(`${n}-c`, { tryb: 'wolna', az: 20, kat: 50, przes, zoom: zoomB(Ld) * 2.4 });
+      await wKadrze(`${n}-d`, { tryb: 'wolna', az: 35, kat: 86, przes, zoom: zoomB(Ld) });
+    } else
     if (kadry.includes('b')) {
       await wKadrze(`${n}-b`, { tryb: 'wolna', az: Number(args.wrAz ?? 20), kat: Number(args.wrKat ?? 48), przes, zoom: zoomB(Ld) });
       wynik.barwy[s] = barwy(`${n}-b`, zoomB(Ld) * Ld);
@@ -2617,7 +2626,7 @@ async function scenaWybuchuReaktora() {
     }
     wynik.kadry[s] = +r.t.toFixed(3);
   }
-  const kadrB = async (nazwa, s, o = {}) => { const { przes, L: Ld } = await przesWybuchu(s); await json(`${Wn}.reaktor.zamroz(${s})`); await wKadrze(nazwa, { tryb: 'wolna', az: 20, kat: 48, przes, zoom: zoomB(Ld), ...o }); };
+  const kadrB = async (nazwa, s0, o = {}) => { const s = s0 + blysk, { przes, L: Ld } = await przesWybuchu(s); await json(`${Wn}.reaktor.zamroz(${s})`); await wKadrze(nazwa, { tryb: 'wolna', az: 20, kat: 48, przes, zoom: zoomB(Ld), ...o }); };
   if (Number(args.wrBarwy || 0)) {
     for (const b of ['zielony', 'blekitny', 'pomaranczowy']) {
       await json(`${HAK}.przelaczniki.ustaw('barwaReaktora', '${b}')`);
@@ -2625,7 +2634,7 @@ async function scenaWybuchuReaktora() {
     }
   }
   if (Number(args.wrBok || 0)) for (const s of [0.18, 5.7, 7.7, 9.2]) { await kadrB(`38-bok-${s}`, s, { az: 35, kat: 86 }); await kadrB(`38-z-gory-${s}`, s, { az: 0, kat: 4 }); await kadrB(`38-blisko-${s}`, s, { az: 160, kat: 60, zoom: zoomB(600) * 2.6 }); }
-  if (Number(args.wrPomiar || 0)) wynik.pomiar = await pomiarWybuchuReaktora(Number(args.wrPomiar), przesWybuchu, zoomB);
+  if (Number(args.wrPomiar || 0)) wynik.pomiar = await pomiarWybuchuReaktora(Number(args.wrPomiar), przesWybuchu, zoomB, blysk);
   if (Number(args.wrDwa || 0)) {
     await json(`${Wn}.reaktor.zamroz(null)`); await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.reset()`); await czekaj(800);
     const a = await dodaj(1700, 300), b = await dodaj(2900, -350, 150, 0.6);
@@ -2681,11 +2690,11 @@ async function trzyWybuchyNaraz(dodaj, doChwili, wKadrze) {
   return w;
 }
 /** Koszt GPU nowego wybuchu: zatrzymany obraz, pary faz z wybuchem / bez (grupa ukryta) na przemian (ABBA), w kilku chwilach. */
-async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB) {
+async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB, blysk) {
   const w = {}, FAZA = Number(args.wrFazaMs) || 700;
-  for (const [nazwa, s, skala] of [['plateau 1,5 s', 1.5, 1], ['chmura 5,7 s', 5.7, 1], ['chmura 8,2 s', 8.2, 1], ['chmura 5,7 s blisko', 5.7, 1.9], ['chmura 8,2 s blisko', 8.2, 1.9]]) {
+  for (const [nazwa, s0, skala] of [['dysk 0,3 s', 0.3 - blysk, 1], ['kula 1,1 s blisko', 1.1 - blysk, 1.9], ['plateau 1,5 s', 1.5, 1], ['chmura 5,7 s', 5.7, 1], ['chmura 8,2 s', 8.2, 1], ['chmura 5,7 s blisko', 5.7, 1.9], ['chmura 8,2 s blisko', 8.2, 1.9]]) {
     if (args.wrPomiarTylko && !nazwa.includes(String(args.wrPomiarTylko))) continue;
-    const { przes, L: Ld } = await przesWybuchu(s);
+    const s = s0 + blysk, { przes, L: Ld } = await przesWybuchu(s);
     await json(`${HAK}.wnetrznosci.reaktor.zamroz(${s})`);
     await json(`${HAK}.kamera(${JSON.stringify({ tryb: 'wolna', az: 20, kat: 48, przes, zoom: zoomB(Ld) * skala })})`); await klatki(8);
     await zrzut(`36-pomiar-${nazwa.replace(/[ ,]+/g, '-')}`);
