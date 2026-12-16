@@ -50,7 +50,7 @@ export const STROJENIE = {
   odlamkow: 320, iskier: 200,
   // ── otoczenie
   swiatlo: { moc: 120, zasieg: 11 },         // światło na okolicę (Core3D.fx.lights): moc HDR i zasięg w L
-  bloom: -0.72,                              // w trakcie zalania bloom gry słabnie (inaczej biel zjada sylwetki)
+  bloom: -0.85,                              // w trakcie zalania bloom gry słabnie o ten ułamek siły bazowej (inaczej biel zjada sylwetki)
 };
 
 const S = {
@@ -131,7 +131,7 @@ export function promienPierscienia(t, L) {
 // pierscien — barwa pierwszej chwili, krem — pełna; obiektyw — pozioma smuga; rampa — stygnięcie chmury: [u, r, g, b]…
 export const PALETY = {
   pomaranczowy: {
-    moc: 1, P: [1, 0, 0], S: [0, 1, 0], T: [0, 0, 1], s: [1.6, 0.295], t: [0.43, 0.03], sMax: [1.08, 0.86], tMax: 0.55, biel: [1, 1, 1],
+    moc: 1, P: [1, 0, 0], S: [0, 1, 0], T: [0, 0, 1], s: [1.55, 0.295], t: [0.43, 0.03], sMax: [0.99, 0.84], tMax: 0.55, biel: [1, 1, 1],
     pierscien: [1, 0.66, 0.24], krem: [1, 0.8, 0.52], obiektyw: [0.1, 0.27, 1], dym: [0.03, 0.013, 0.005],
     rampa: [0, 8, 8, 6.5, 0.14, 8, 7.6, 2.6, 0.27, 8, 6.4, 1.0, 0.4, 7.6, 3.4, 0.36, 0.53, 6.4, 1.35, 0.13, 0.66, 3.0, 0.42, 0.042, 0.8, 0.62, 0.15, 0.022, 0.91, 0.13, 0.046, 0.012, 1, 0.012, 0.006, 0.003]
   },

@@ -168,7 +168,7 @@ export class WybuchReaktora {
   _krokEfektow() {
     const fx = this.Core3D?.fx;
     if (!fx || !this.stat.aktywne) return;
-    if (this._b[0] < 0) fx.post.bloomBoost = (fx.post.bloomBoost || 0) + this._b[0];
+    if (this._b[0] < 0) fx.post.bloomBoost = (fx.post.bloomBoost || 0) + this._b[0] * (this.Core3D.bloomBaseStrength || 0);
     const S = this.swiatla, C = STROJENIE.swiatlo;
     for (let i = 0; i < this.nSwiatel; i++) {
       const o = i * 5, w = this.pula[S[o + 4]], moc = S[o + 3] * C.moc;
