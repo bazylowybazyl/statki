@@ -2743,7 +2743,7 @@ async function faleWRoznychKierunkach(dodaj, wKadrze, ileFal) {
 /** Koszt GPU nowego wybuchu: zatrzymany obraz, pary faz z wybuchem / bez (grupa ukryta) na przemian (ABBA), w kilku chwilach. */
 async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB, blysk, co = 'wybuch') {   // co: 'promienie' — koszt samych promieni
   const w = {}, FAZA = Number(args.wrFazaMs) || 700;
-  for (const [nazwa, s0, skala] of [['dysk 0,3 s', 0.3 - blysk, 1], ['kula 1,1 s blisko', 1.1 - blysk, 1.9], ['plateau 1,5 s', 1.5, 1], ['chmura 5,7 s', 5.7, 1], ['chmura 8,2 s', 8.2, 1], ['chmura 5,7 s blisko', 5.7, 1.9], ['chmura 8,2 s blisko', 8.2, 1.9]]) {
+  for (const [nazwa, s0, skala] of [['dysk 0,3 s', 0.3 - blysk, 1], ['kula 1,1 s blisko', 1.1 - blysk, 1.9], ['błysk 0,3 s', 0.3, 1], ['plateau 1,5 s', 1.5, 1], ['chmura 5,7 s', 5.7, 1], ['chmura 8,2 s', 8.2, 1], ['chmura 5,7 s blisko', 5.7, 1.9], ['chmura 8,2 s blisko', 8.2, 1.9]]) {
     if (args.wrPomiarTylko && !nazwa.includes(String(args.wrPomiarTylko))) continue;
     const s = s0 + blysk, { przes, L: Ld } = await przesWybuchu(s);
     await json(`${HAK}.wnetrznosci.reaktor.zamroz(${s})`);

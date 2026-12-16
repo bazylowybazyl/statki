@@ -97,9 +97,13 @@ paths:
   i `naDysku`, pustkę — maska smug i sylwetka w „uber” (z SUROWEJ alfy sceny — w `sceneColor.a` „uber” jest już bloom).
   „Uber” daje na wyjście max(a, 1) (`zastosujBlaskSlonca`, poza gałęzią blasku): przed znacznikami alfa za niebem była
   zawsze ≥ 1. Bloom (rozmycia piszą alfę 1) i kilwater (czyta rgb) znaczników nie widzą; czynników mieszania z alfą
-  celu (DstAlpha) w `src/3d` nie ma (stan 2026-12-15). Nowy materiał rysowany w passach świata, który pisze alfę bez
+  celu (DstAlpha) w `src/3d` nie ma (stan 2026-12-15; `DstAlpha = One` kwadu wybuchu niżej tylko dodaje). Nowy materiał rysowany w passach świata, który pisze alfę bez
   mieszania: nieprzezroczysty — 1 (zasłania), tło — znacznik pustki; bez nieba (sfera schowana, czyste 0) wszystko
   czyta się jako zasłona.
+- PRZESUNIĘCIE ZA WYBUCHEM REAKTORA (promienie wybuchu, reguła `zniszczenia-kadluba`): w trakcie wybuchu jego kwad odejmuje 16
+  (`PRZESUNIECIE_WYBUCHU`) od alfy wszystkiego, co leży ZA wybuchem — nieprzesunięte stoi przed nim. Każdy odczyt znacznika
+  Słońca idzie przez `alfaBezWybuchu(B, a)` (smugiSlonca.js; lustro `bezPrzesuniecia`): pod progiem −7 dodaje
+  `B.uPrzesWybuchu` (16 w renderze z wybuchem, inaczej 0 — te same liczby co bez promieni). Nowy czytelnik alfy sceny woła to samo.
 - SMUGI („god rays”, `src/3d/slonce/smugiSlonca.js`; słowa użytkownika 2026-12-14: „patrzę na słońce, przed kamerą jest
   statek — chcę mieć piękne shafty”; 2026-12-15 o wachlarzu rundy 5: „nie ma ich, ruszę lekko kamerę i jest dużo, ale
   jakby w 2D, a nie 3D” — ODRZUCONE: wzór promieni z szumu po kącie przyklejony do Słońca, włączany progiem; nie wraca):

@@ -29,7 +29,7 @@ const tRho = (rho, lnK) => clamp(select(rho.lessThan(1), rho.mul(T1), log(max(rh
 const zaTSL = (a) => clamp(float(1).sub(a).div(1 - PROG_PRZESUNIECIA), 0, 1);
 
 /** Promienie pierścieni kwadu znacznika [L] i jak daleko ZA środkiem leżą: w źródle płaszczyzna środka, dalej w bok — głębiej. */
-const PIERSCIENIE = [0.35, 0.7, 1.1, 1.6, PROMIENIE_TUNE.koniec * 1.25], cofniecie = (r) => Math.min(r, 1.6) * 0.8;
+const PIERSCIENIE = [0.35, 0.7, 1.1, 1.6, PROMIENIE_TUNE.koniec * 1.25], cofniecie = (r) => Math.max(0, Math.min(r, 1.6) - 0.7) * 1.42;
 /**
  * Kwad znacznika (jednostka = L; ustawia go wybuch: środek, obrót kamery) — płytki lej cofający się od kamery: okręt stojący
  * OBOK wybuchu rzuca cień cały, a płaszczyzna przez środek przecinała jego kadłub na część zasłaniającą i „tło” (czarny dziób).
@@ -159,7 +159,7 @@ export function zastosujPromienieWybuchu(S, sceneColor, uvTex, uAspect) {
       const zal = sur.mul(inverseSqrt(sur.mul(sur).div(121).add(1))).mul(float(1).sub(smoothstep(Z[0], Z[1], r))).add(S.uZal.w.mul(exp(y.mul(y).negate())));
       // (× 2: błona fali i bloom też są światłem wybuchu — bez zapasu krawędź fali odcinała się w cieniu ostrym kołem)
       const ulamek = clamp(zal.mul(2).div(max(max(sceneColor.r, max(sceneColor.g, sceneColor.b)), 1e-3)), 0, 1);
-      sceneColor.rgb.mulAssign(float(1).sub(S.uSila.y.mul(float(1).sub(swiatlo)).mul(ulamek).mul(wz).mul(za)));
+      sceneColor.rgb.mulAssign(float(1).sub(S.uSila.y.mul(float(1).sub(swiatlo)).mul(ulamek).mul(wz).mul(mix(float(T.naZaslonie), float(1), za))));
       // MGIEŁKA
       const re = max(D.sub(R), 0).div(max(S.uPar.y, 1e-6)).div(max(S.uPar.z, 1e-3)).toVar();
       const mg = exp(re.negate()).mul(1 - T.rdzenUdzial).add(exp(re.div(-T.rdzen)).mul(T.rdzenUdzial)).mul(float(1).sub(smoothstep(T.koniecOd * T.koniec, T.koniec, r)));

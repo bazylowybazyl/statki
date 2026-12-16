@@ -152,7 +152,8 @@ paths:
   „Obrona punktowa”). „Efekty rakiet i bomb” (`efektyRakiet`, na żywo, domyślnie nowe)
   pozwalają ocenić dym salwy oraz wybuchy pod 3, 5 i 6 (reguła `walka-3d`). „Wybuch reaktora” nowy — Fable / dawny
   i „Barwa wybuchu reaktora” pomarańczowa / zielona / błękitna (`wybuchReaktora`, `barwaReaktora`, `naZywo`, domyślnie nowy
-  i pomarańczowa — czekają na wybór użytkownika spośród wersji autorów i na barwę; reguła `zniszczenia-kadluba`, „Nowa gra”). Parametry
+  i pomarańczowa — czekają na wybór użytkownika spośród wersji autorów i na barwę; reguła `zniszczenia-kadluba`, „Nowa gra”)
+  oraz „Promienie wybuchu” wyłączone / zwykłe / mocne (`promienieWybuchu`, `naZywo`, domyślnie zwykłe — czeka na wybór siły). Parametry
   adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
   `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła
   `core3d`), `planety=stare`, `ksiezyce=orbita`, `k7=stara`, `bronieGlb`, `statkiGlebia`, `gpuSubmit=0`, `izo`, `dev`

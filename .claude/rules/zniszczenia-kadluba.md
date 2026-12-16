@@ -7,6 +7,7 @@ paths:
   - "tests/damageFx.test.mjs"
   - "src/okrety-szkielet/wnetrznosci/**"
   - "src/gra/wnetrznosci/**"
+  - "src/3d/wybuchReaktora/**"
   - "tests/wnetrznosciRdzen.test.mjs"
 ---
 
@@ -101,6 +102,18 @@ paths:
   szerokiego kadru); bloom gry słabnie w zalaniu (`STROJENIE.bloom`), inaczej biel zjada sylwetki. Skala czasu (L / 600)^0,25.
   Fala refrakcji: `ctx.impulsReaktora(…, dane)` — zapaść, powrót z ruchem blach i słaby front przy błysku, bez dawnego błysku,
   drobin i prześwietlenia.
+  PROMIENIE („wybuch powinien oświetlać tak jak słońce — robić raysy”, 12-16; `src/3d/wybuchReaktora/promienie.tsl.js` — GPU,
+  `promienieProfil.js` — poziomy i rachunki): technika smug Słońca, cień z prawdziwych sylwetek, nie szum po kącie. Kwad
+  znacznika (`utworzKwadPromieni`, płytki lej: w źródle płaszczyzna środka, w bok cofa się do 1,3 L — płaska przecinała
+  kadłub okrętu stojącego obok) przesuwa alfę tego, co za wybuchem; 2 kernele w passie compute bloomu (maska biegunowa 1024 × 96,
+  światło źródła wzdłuż kąta = jasność sceny w kuli / chmurze × zasłony), w „uber”: cień gasi część piksela pochodzącą z zalania,
+  w świetle dochodzi mgiełka barwy zalania. Siła, promień źródła i zasięg w czasie — krzywe `prom*` w `fable/profil.js`
+  (długości w L). Jedno źródło naraz (`przejscieZrodla`: stare gaśnie, potem nowe narasta). Core3D bierze zgłoszenie klatki
+  `Core3D.promienieWybuchu`; bez wybuchu kernele nie idą. ŚWIATŁO NA KADŁUBACH: do dwóch źródeł w haku `swiatloKadluba.js`
+  (`SWIATLO_WYBUCHU`, `ustawSwiatloWybuchu` — klej podaje `kadluby` modułu, miejsce względem oka), bez bramki cienia ciał,
+  krzywe `kadl*`, moc `STROJENIE.kadluby`; bryły belek go nie biorą. Przełącznik „Promienie wybuchu” (`promienieWybuchu`:
+  wyłączone / zwykłe / mocne) czeka na wybór siły. Sprawdzenie: `node --test tests/promienieWybuchu.test.mjs`, scena
+  `wybuchReaktora` z `--wrPromienie 1` (świat leci naprawdę; `--wrMaska 1` — podgląd maski, `--wrBurty 1` — bez światła na kadłubach, `--wrPomiar N` — koszt promieni).
   PRZEŁĄCZNIKI TYMCZASOWE: „Wybuch reaktora” (`wybuchReaktora`: nowy — Fable / dawny) i „Barwa wybuchu reaktora”
   (`barwaReaktora`: pomarańczowa / zielona / błękitna) — czekają na wybór autora (dojdą wersje Astry i Gemini) i barwy; potem
   wpisy i przegrane wersje znikają. Sprawdzenie: `node --test tests/wybuchReaktora.test.mjs`, scena `wybuchReaktora` narzędzia

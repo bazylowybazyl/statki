@@ -13,6 +13,7 @@ export const PROMIENIE_TUNE = Object.freeze({
   koniec: 9,                       // zasięg mgiełki, maski i kwadu znacznika [L]
   koniecOd: 0.6,                   // od tego ułamka zasięgu mgiełka domyka się do zera
   rdzen: 0.22, rdzenUdzial: 0.3,   // jaśniejszy rdzeń mgiełki: ułamek zasięgu i udział
+  naZaslonie: 0.4,                 // ile cienia bierze zalanie NAD samą zasłoną (ośrodek przed nią też stoi w jej cieniu)
   wZrodle: 0.35,                   // mgiełka nad samym źródłem (przed nim też jest ośrodek)
   // PÓŁCIEŃ z odległości od zasłony [L]: ostro — ±1° — ±6° (źródło jest rozległe, cień rozmywa się w mgiełce)
   polcienOd: 0.08, polcienSrodekDo: 0.5, polcienSzerokiOd: 0.8, polcienSzerokiDo: 3.2,

@@ -56,7 +56,7 @@ export const STROJENIE = {
   odlamkow: 320, iskier: 200,
   // ── otoczenie
   swiatlo: { moc: 120, zasieg: 11 },         // światło na okolicę (Core3D.fx.lights): moc HDR i zasięg w L
-  kadluby: { moc: 34, zasieg: 11, blisko: 0.8 },   // światło wprost na kadłubach (`swiatloKadluba.js`): moc [jak barwa światła Słońca], zasięg i odległość połowy mocy [L]
+  kadluby: { moc: 100, zasieg: 11, blisko: 0.8 },   // światło wprost na kadłubach (`swiatloKadluba.js`): moc [jak barwa światła Słońca], zasięg i odległość połowy mocy [L]
   bloom: -0.85,                              // w trakcie zalania bloom gry słabnie o ten ułamek siły bazowej (inaczej biel zjada sylwetki)
 };
 
@@ -114,7 +114,7 @@ const S = {
   promRef: krzywa([0, 2, 4.5, 2, 6.5, 1.6, 7.7, 1.1, 8.7, 0.6, 9.7, 0.25, 10.7, 0.08, 12, 0.03]),
   // światło na kadłuby okolicy (ułamek `STROJENIE.kadluby.moc`): przed błyskiem sama kula, potem błysk, zalanie i stygnięcie
   kadlPocz: krzywa([0.16, 0, 0.5, 0.06, 1.2, 0.16, 1.3, 0.8, 1.4, 0]),
-  kadl: krzywa([0, 0, 0.02, 1, 0.14, 1, 0.45, 0.62, 3.2, 0.55, 4.5, 0.34, 6, 0.19, 7.5, 0.09, 9, 0.03, 10.5, 0]),
+  kadl: krzywa([0, 0, 0.02, 1, 0.14, 1, 0.45, 0.62, 3.2, 0.55, 4.5, 0.38, 6, 0.26, 7.5, 0.16, 9, 0.07, 10.5, 0]),
   // przygaszenie wszystkiego, co stoi przed środkiem (sylwetki na jasnym tle)
   cien: krzywa([0.05, 0, 0.35, 0.6, 0.7, 0.8, 5, 0.84, 6.7, 0.74, 8, 0.45, 9.4, 0.12, 10.4, 0]),
 };
