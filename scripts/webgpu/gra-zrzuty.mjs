@@ -2280,6 +2280,32 @@ async function scenaKresek() {
   console.log(`kreski POMIAR ${W}×${H}: ${JSON.stringify(wynik.pomiar)}`);
   if (!(wynik.pomiar.klatkiNaFaze.z > 3) || !(wynik.pomiar.probkiGpuNaFaze.z > 0)) { console.log('kreski: w pauzie obraz się nie przelicza'); kod = 1; }
   await json(`${HAK}.ustaw({ pauza: false })`);
+  // ZNISZCZONY i SKOK (świeży świat): Bellator 400 j. wyżej ma kreskę, po śmierci (rdzeń, bateria główna) — nie; drugi okręt
+  // trzyma swoją, w hipercruisie gracza gaśnie, po przerwaniu wraca
+  await json(`${HAK}.reset()`); await czekaj(800);
+  const ile = async () => (await json(`${M}.stan()`))?.obraz?.okretyZKreska;
+  const g2 = (await json(`${Wk}.okrety()`)).find((o) => o.gracz).pozycja;
+  const ofiara = await json(`${Wk}.dodajOkret('bellator', { x: ${g2[0] + 1500}, y: ${g2[1]}, z: ${g2[2] + 400}, kurs: ${-Math.PI / 2}, dzialajacy: true })`);
+  await json(`${Wk}.dodajOkret('bellator', { x: ${g2[0] - 1900}, y: ${g2[1] + 700}, z: ${g2[2] + 700}, kurs: 0.6, strona: 'piraci' })`);
+  await czekaj(1200);
+  const stany = wynik.stany = { zywe: await ile() };
+  const R = await json(`${HAK}.wnetrznosci.rdzen(${ofiara})`);
+  await json(`${Wk}.celuj({ okret: ${ofiara}, lokalny: [${R.lokalny}] })`);
+  await json(`${Wk}.ustaw({ grupa: 2 })`); await json(`${Wk}.ogien(true)`);
+  for (const t0 = Date.now(); Date.now() - t0 < 90000;) {
+    await klatki(3);
+    if ((await json(`${HAK}.wnetrznosci.stan()`)).find((q) => q.id === ofiara)?.zniszczony) { stany.smiercS = (Date.now() - t0) / 1000; break; }
+  }
+  await json(`${Wk}.ogien(false)`); await json(`${Wk}.celuj(null)`); await czekaj(600);
+  stany.poSmierci = await ile();
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 300, 0], zoom: 0.16 })`); await klatki(6); await zrzut('97-kreski-po-smierci');
+  await json(`${HAK}.naped.hiper()`); await czekaj(2500);
+  stany.hiper = (await json(`${HAK}.naped.stan()`))?.hiper?.state; stany.wHiperze = await ile(); await zrzut('98-kreski-hipercruise');
+  await json(`${HAK}.naped.przerwij()`);
+  for (const t0 = Date.now(); Date.now() - t0 < 30000 && (await json(`${HAK}.naped.stan()`))?.tryb !== 'bojowy';) await czekaj(200);
+  await czekaj(2500); stany.poHiperze = await ile();
+  console.log(`kreski STANY: ${JSON.stringify(stany)}`);
+  if (stany.zywe !== 2 || stany.poSmierci !== 1 || stany.wHiperze !== 0 || stany.poHiperze !== 1) { console.log('kreski: zła liczba kresek po śmierci albo w hipercruisie'); kod = 1; }
   await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`);
   const s = await json(`${HAK}.stats()`);
   wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
