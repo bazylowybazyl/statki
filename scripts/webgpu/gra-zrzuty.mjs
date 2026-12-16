@@ -4,7 +4,7 @@
 //   node scripts/webgpu/gra-zrzuty.mjs [--out .tmp/gra] [--rozm 1600x900] [--sceny start,kamera,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,niebo,pomiar,demo] [--query a=b&c=d]
 //
 // Sceny krok 3 (walka): salwa (wieże Atlasa w Bellatora — kamera zablokowana, wolna, wieże z bliska), wyzej (cel 400 j.
-// wyżej), dziala3D (Tempest i Yamato, porównanie w pauzie, widok wzdłuż i w poprzek lotu, trafienie w cel 440 j.
+// wyżej), dziala3D (Tempest i Yamato, pocisk w pauzie, widok wzdłuż i w poprzek lotu, trafienie w cel 440 j.
 // wyżej), rozpad (frachtowiec od baterii głównej i rakiet), dodanie (5 okrętów w biegu: pipeline'y i najdłuższa klatka;
 // usunięcie), testowa (broń testowa z dema pod F7), cienie (cień kukły i płyty w locie — wartości okrętu w passie cienia),
 // walkaDaleko (przy Marsie, miliony j. od początku fizyki: kukła, salwa, rakiety, rozpad, drganie wież), zasiegi (zasięgi
@@ -2703,8 +2703,8 @@ try {
         await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`);
         raport.sceny.ostrzal = { strzaly, kukly: (await json(`${HAK}.stats()`)).fizyka.kukly };
       } else if (sc === 'dziala3D') {
-        // Salwy w podniesiony cel. Ten sam pocisk w pauzie przed i po przełączeniu efektów w F2.
-        const W = HAK + '.walka', P = HAK + '.przelaczniki';
+        // Salwy w podniesiony cel. Pocisk w pauzie z poprzek i wzdłuż lotu, trafienie, wyrzut.
+        const W = HAK + '.walka';
         const kadr = async (nazwa, przes, zoom, az, kat) => {
           await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az}, kat: ${kat}, zoom: ${zoom}, przes: [${przes}] })`);
           await klatki(4); await zrzut(nazwa);
@@ -2742,9 +2742,6 @@ try {
           if (!lot) throw Error('Brak pocisku w pauzie: ' + nazwa);
           await kadr(nazwa + '-salwa', [-3100, 475, 220], 0.18, 0, 40);
           await kadr(nazwa + '-lot', lot, 1.75, 12, 66);
-          await json(`${P}.ustaw('efektyDzial','dawne')`);
-          await kadr(nazwa + '-dawne', lot, 1.75, 12, 66);
-          await json(`${P}.ustaw('efektyDzial','3d')`);
           await kadr(nazwa + '-wzdluz', lot, 1.75, -92, 86);
           await zatrzymaj(`fx.stats.impacts > ${traf}`);
           await kadr(nazwa + '-trafienie', [-6200, 950, 440], 1.35, 44, 58);

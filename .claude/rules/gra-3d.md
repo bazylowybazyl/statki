@@ -148,8 +148,7 @@ paths:
   wyłączone i „Wygląd tarcz” jak w starej grze / uproszczony (`tarcze`, `tarczeWyglad`, `naZywo` — moduł tarcz, reguła
   `tarcze`); „Obrona punktowa” wszyscy / tylko Atlas / bez Atlasa / wyłączona i „Wygląd CIWS” złote smugi / strumień /
   białe iskry (`obronaPunktowa`, `wygladCiws`, `naZywo`, domyślnie wszyscy i złote smugi — moduł walki, reguła `walka-3d`,
-  „Obrona punktowa”). „Efekty dział” (`efektyDzial`, na żywo, 3D / dawne) pozwalają ocenić skalę pocisków i uderzeń
-  Tempesta i Yamato (reguła `efekty-broni`). „Efekty rakiet i bomb” (`efektyRakiet`, na żywo, domyślnie nowe)
+  „Obrona punktowa”). „Efekty rakiet i bomb” (`efektyRakiet`, na żywo, domyślnie nowe)
   pozwalają ocenić dym salwy oraz wybuchy pod 3, 5 i 6 (reguła `walka-3d`). Parametry
   adresu nowej gry, które zostają NARZĘDZIOWE (decyzje już zapadły albo to pomiar): `ziarno` (świat powtarzalny dla zrzutów),
   `nieboRuch=1` (A/B pomiaru nieba — decyzja: niebo nieruchome), `ton=agx` (A/B krzywej tonów — domyślnie ACES, reguła

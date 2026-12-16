@@ -9,8 +9,8 @@ import { FX_LAYER_Z } from '../src/3d/weapons/gpuFx.js';
 import { PROJECTILE_LAYER_Z } from '../src/3d/weapons/projectiles.js';
 import { WEAPON_FX } from '../src/3d/weapons/weaponFxTable.js';
 import { RECIPES as DEMO } from '../dema/bronie-webgpu/recipes.js';
-import { PRZELACZNIK_EFEKTOW_DZIAL } from '../src/gra/walka/przelaczniki.js';
-import { utworzRejestr } from '../src/gra/przelaczniki.js';
+import * as PRZELACZNIKI_WALKI from '../src/gra/walka/przelaczniki.js';
+import { readFileSync } from 'node:fs';
 
 const nowaPartia = () => new Dziala3D(new THREE.Scene(), new THREE.Texture(), { point() {} });
 const yamato = profilDziala('yamato'), tempest = profilDziala('tempest');
@@ -19,10 +19,14 @@ const X = 63123456, Y = -69912345;
 test('Tempest i Yamato we wszystkich rozmiarach, bez zmiany CIWS i broni maszyn', () => {
   const ids = Object.keys(WEAPON_FX).filter(id => profilDziala(WEAPON_FX[id].fx));
   assert.deepEqual(ids.sort(), ['railgun_mk1', 'railgun_mk2', 'special_yamato_cannon', 'special_yamato_l', 'tempest_ion_l', 'tempest_ion_s']);
-  const R = utworzRejestr();
-  assert.equal(R.dodaj(PRZELACZNIK_EFEKTOW_DZIAL), '3d');
-  R.ustaw('efektyDzial', 'dawne');
-  assert.equal(R.wartosc('efektyDzial'), 'dawne');
+});
+
+test('gra zawsze rysuje Tempest i Yamato partią 3D — bez przełącznika F2 „Efekty dział”', () => {
+  assert.ok(!Object.values(PRZELACZNIKI_WALKI).some((w) => w && w.id === 'efektyDzial'));
+  const src = readFileSync(new URL('../src/gra/walka/efekty.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /efektyDzial|PRZELACZNIK_EFEKTOW_DZIAL/);
+  assert.match(src, /this\.dziala\.wlaczone = true/);
+  assert.equal(nowaPartia().wlaczone, true);
 });
 
 test('oś 3D i rozmiar pocisku niezależne od mnożnika prędkości, ogon kończy się przed lufą', () => {

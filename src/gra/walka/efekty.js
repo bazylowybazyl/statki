@@ -35,7 +35,6 @@ import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { FIGHTER_SQUADRON_DEFS } from '../../data/fighterSquadrons.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { ObrazRakiet } from './smugiRakiet.js';
-import { PRZELACZNIK_EFEKTOW_DZIAL } from './przelaczniki.js';
 
 /**
  * Rodzina receptury WIĄZKI impulsowej broni `id` (laser PD, impuls, laser maszyn — receptura z polem `beam`, sygnatura
@@ -124,10 +123,9 @@ export class ObrazWalki {
     this.rakiety.start();
     try { WeaponFx.ensure(); this.stat.fx = !!WeaponFx.available; } catch (e) { this.ctx.zglos?.(`WeaponFx: ${e?.stack || e}`); }
     if (this.stat.fx) {
-      const d = this.dziala = WeaponFx.przygotujDziala3D();
-      const R = this.ctx.przelaczniki;
-      const zastosuj = (v) => { d.wlaczone = v === '3d'; d.reset(); };
-      zastosuj(R ? R.dodaj({ ...PRZELACZNIK_EFEKTOW_DZIAL, przyZmianie: zastosuj }) : PRZELACZNIK_EFEKTOW_DZIAL.domyslna);
+      // Tempest i Yamato w grze zawsze z partii 3D (`wlaczone` przełącza tylko demo broni — checkbox „efekty dział 3D”)
+      this.dziala = WeaponFx.przygotujDziala3D();
+      this.dziala.wlaczone = true;
     }
     // pule efektów broni w kamerze gry (perspektywa — `ortho: false`; krok `weapons` rozgrzewa passem ortho)
     const siatki = () => {

@@ -353,8 +353,8 @@ paths:
   wysokości. Rakiety rysuje `ObrazRakiet` (niżej), nie `WeaponFx` (narzędzia: `__gra.walka.rakietyStare(true)` — dawna smuga pocisku do A/B).
   Tempest i Yamato dostają pełny kierunek lufy, normalną trafienia i prędkości XYZ z `ZD_STRZAL` i `ZD_TRAF`.
   Partia `Dziala3D` (reguła `efekty-broni`) używa czasu obrazu `SimClock.sim + dtO`. Tarcze mają osobne trafienia
-  `ZD_TARCZA`. Tymczasowy przełącznik F2 „Efekty dział” (`efektyDzial`, na żywo, domyślnie 3D) czeka na ocenę
-  rozmiaru i czytelności salw. Wybór „dawne” przywraca receptury 2D.
+  `ZD_TARCZA`. Tempest i Yamato w grze zawsze z partii 3D (`Dziala3D`, bez przełącznika F2 —
+  decyzja użytkownika 2026-12-16); dawne receptury 2D tych dział zostają tylko w demie broni.
   Zegar `SimClock.sim` przesuwa powłoka (`start.js`, raz na krok) — moduł nie woła `advance`. Przeliczenia fizyka → gra —
   `uklad.js`.
 - OBRAZ RAKIET (`src/gra/walka/smugiRakiet.js`, prośba użytkownika 2026-12-15: „Rakietom (klawisz 3) brakuje smug — w demie

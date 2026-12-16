@@ -22,9 +22,10 @@ paths:
   Bliskie trafienia salwy w ciągu 60 ms na tej samej stronie poszycia dzielą wyrzut i światło. Każde zostawia własny
   błysk. Po wyczerpaniu budżetu wylotów lub trafień zostają same błyski. Limit iskier fizycznych to 4 i 16 na trafienie.
   Współrzędne sceny są lokalizowane przed zapisem f32. Partia dostaje tylko zajęty zakres, bez własnego kernela.
-  W grze `WeaponFx.przygotujDziala3D` tworzy ją przy starcie, rozgrzewa ją `ObrazWalki`. Przełącznik tymczasowy F2
-  „Efekty dział” czeka na ocenę skali i czytelności nowych salw. W demie checkbox „efekty dział 3D” zachowuje dostęp
-  do wersji z helisą i kulą. Odginanie płyt działa przy obu ustawieniach. Testy `tests/dziala3D.test.mjs`.
+  W grze `WeaponFx.przygotujDziala3D` tworzy ją przy starcie, rozgrzewa ją `ObrazWalki`; gra rysuje Tempest i Yamato
+  zawsze tą partią (decyzja użytkownika 2026-12-16 — wybór „nowe”, bez przełącznika F2). Dawne receptury (helisa, kula)
+  zostają tylko dla dema: checkbox „efekty dział 3D” (`Dziala3D.wlaczone`). Odginanie płyt działa przy obu ustawieniach
+  dema. Testy `tests/dziala3D.test.mjs`.
 
 - CIWS (2026-12-15, prośba użytkownika: „ciws to taki minigun — trzeba to dopieścić”): `RECIPES.ciws` to wygląd działka
   wielolufowego — ciepłe smugi, błysk i żar wylotu, łuski, iskry — zamiast dawnego zielonego „szybkiego lasera” TYLKO W GRZE
