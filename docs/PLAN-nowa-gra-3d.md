@@ -152,6 +152,8 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   - po obejrzeniu pierwszej wersji: „tak jest ok, chociaz dopracowalbym pierwsza fale uderzeniową, swiatlo :bije od raz: a
     najpiew powinnismy zobaczyc fale uderzeniowa / okrag/ cos w stylu bomby boba feetta […] i chwile po fali najupierw "kule"
     srodkowa i to jak statek sie tam rozpada a potem flash i mocne swiatlo. jak swiatlo opada kula jest nawet fajna.”
+  - „fala uderzeniowa leci po warstwie gameplayu, niech leci w roznych kierunkach (niech obraca sie) w roznych kierunkach.”;
+  - „wybuch powinien oswietlac tak jak slonce - robic raysy.”
 
 ## 2. Stan (2026-12-13)
 
@@ -483,6 +485,15 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-16: PROMIENIE WYBUCHU I ŚWIATŁO NA OKRĘTACH W `main` (`13241cea`, autor Fable, przez `orch/nowa-gra`). Fala wybuchu
+  (`5cb60b73`) leci w losowej płaszczyźnie i obraca się w locie o 45–75°. Promienie: druga instancja maszyny smug Słońca
+  (`src/3d/wybuchReaktora/promienie.tsl.js`) — cień prawdziwych sylwetek (wrak, płyty, okręty) w mgiełce wybuchu; tło za
+  wybuchem oznacza przesunięcie alfy o −16, bez wybuchu Słońce bez zmian. Światło punktowe na kadłubach
+  (`swiatloKadluba.js`, do 2 źródeł, bez bramki cienia). F2 „Promienie wybuchu” wyłączone / zwykłe / mocne. Koszt promieni
+  0,04–0,16 ms GPU w 5120×1440. Sprawdzenie: pełny zestaw 6061 zielonych, 8 znanych czerwonych; narzędzie (start,
+  wybuchReaktora, wnRdzen, smugi) kod 0. ZOSTAJE: światło słabo łapią pokłady (pada płasko), bryły belek go nie mają
+  (zmiana w `partia.js` — po cudzej pracy nad odgięciami), koszt światła na kadłubach niezmierzony, rozsiew głębi
+  widoczny z bliska na kadłubie stojącym w zalaniu.
 - 2026-12-16: NOWY WYBUCH REAKTORA W `main` (`da390d3b`, autor Fable, przez `orch/nowa-gra`). Wzór zmierzony z nagrania
   (`docs/nowa-gra/WZOR-wybuch-nexus-2026-12-16.md`), zlecenie i kontrakt modułu `docs/BRIEF-wybuch-reaktora.md`, moduł
   `src/3d/wybuchReaktora/fable/`, klej `src/gra/wnetrznosci/wybuchReaktora.js` (kolejny autor = jeden wpis `AUTORZY`).
