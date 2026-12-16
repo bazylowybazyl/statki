@@ -17,6 +17,18 @@ nasze reaktory właśnie tak wybuchały”, „nie widziałem gry, która by to 
 
 Wzór wyznacza poprzeczkę i przebieg, nie technikę. Można zrobić lepiej niż oryginał z 2004 roku.
 
+## Kolejność po ocenie użytkownika (2026-12-16) — ważniejsza niż wzór
+
+Użytkownik po obejrzeniu pierwszej wersji: „dopracowałbym pierwszą falę uderzeniową, światło bije od razu: a najpierw powinniśmy
+zobaczyć falę uderzeniową / okrąg / coś w stylu bomby Boba Fetta […] i chwilę po fali najpierw »kulę« środkową i to, jak statek się
+tam rozpada, a potem flash i mocne światło. Jak światło opada, kula jest nawet fajna.” (ładunek sejsmiczny z „Ataku klonów”)
+
+1. 0–0,1 s: zapaść do ostrego punktu w komorze, bez łuny.
+2. 0,1–1,2 s: FALA — cienka, ostra jak brzytwa świetlista tarcza w płaszczyźnie okrętu (z boku cienka linia), do ~3,7 L; kadr
+   zostaje ciemny, gwiazdy widać.
+3. 0,3–1,3 s: KULA w środku, 0,12 → 0,4 L, jasność umiarkowana — widać, jak okręt się w niej rozpada (sylwetki kawałków).
+4. ~1,3 s: błysk i mocne światło; dalej jak we wzorze (plateau ~3 s, chmura, stygnięcie), tylko przesunięte o te 1,3 s.
+
 ## Na czym to robi wrażenie (w tej kolejności)
 
 1. Światło ZALEWA okolicę okrętu i TRWA około 3 sekund. Zwykły błysk na 0,2 s to porażka tego efektu.
