@@ -27,11 +27,11 @@ paths:
   zostają tylko dla dema: checkbox „efekty dział 3D” (`Dziala3D.wlaczone`). Odginanie płyt działa przy obu ustawieniach
   dema. Testy `tests/dziala3D.test.mjs`.
 
-- CIWS (2026-12-15, prośba użytkownika: „ciws to taki minigun — trzeba to dopieścić”): `RECIPES.ciws` to wygląd działka
-  wielolufowego — ciepłe smugi, błysk i żar wylotu, łuski, iskry — zamiast dawnego zielonego „szybkiego lasera” TYLKO W GRZE
-  (po `ustawWygladCiws`; dema — dawna receptura bit w bit, test `obronaPunktowaObraz`); odmiany
-  `WYGLAD_CIWS` / `ustawWygladCiws` (konfiguracja pocisku na rozmiar to STAŁY obiekt zmieniany w miejscu — WeaponFx czyta go
-  co klatkę, bez pipeline'u). Opis i przełącznik nowej gry — reguła `walka-3d`, § „Obrona punktowa”.
+- **CIWS w nowej grze** — `WeaponFx` czyta `profilCiwsGry()` z `recipes.js` po `ustawWygladCiws`. Wylot, lot
+  i trafienie idą do tej samej partii `Dziala3D` co Tempest i Yamato. W locie dwie elipsoidy bez światła punktowego.
+  Łuski i rzadki dym przy zbliżeniu korzystają z pul `dodatkiCiws`. Bez partii zostaje receptura `CIWS_MINIGUN`.
+  W demach profil jest pusty i działa `CIWS_DAWNY`. Odmiany F2 i opis efektów w regule `obrona-punktowa-gra`,
+  testy `tests/obronaPunktowaObraz.test.mjs`.
 
 - Wszystkie 27 broni (działa Capital/L/M/S, wiązki, CIWS, laser PD, flak) mają efekty z dema `bronie-webgpu`; dawne `weapon3DSystem.js`, `slugTrail3D.js`, `muzzleFx3D.js`, `railgunFx3D.js`, fabryki trafień overlaya, `FlakBurstVFX` i metody broni `CanvasVFX` (wyloty, trafienia, wiązki kanwy) są usunięte (zadania 17, 19, 24), a od 2026-12-03 cały `CanvasVFX` (`src/vfx/canvasParticleSystem.js` — pocisk Osy, cząstki, błyski i pierścienie kanwy; czyszczenie po 2D, punkt niżej). Efekt to tylko obraz: strzał, lot, trafienie i obrażenia liczy gra.
 

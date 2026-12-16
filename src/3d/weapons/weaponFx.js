@@ -32,7 +32,7 @@ import { TrailSystem, TRAIL_LAYER_Z } from './trails.js';
 import { BeamSystem, BEAM, PULSE_SPEED } from './beams.js';
 import {
   RECIPES, runAfter, burnStep, droneBlast, bombBlast, bombDud, cheapMuzzle, cheapImpact, createChargeState, deathRayPalette,
-  BULLET_ROCKET, glintFx
+  BULLET_ROCKET, glintFx, profilCiwsGry, dodatkiCiws
 } from './recipes.js';
 import { WEAPON_FX, projectileFamilyFor, hexHdr, SIZE_POWER, TRAIL_FAMILIES } from './weaponFxTable.js';
 import { RAY_HIT, RAY_STATE, RAY_FLAG } from '../../render/renderCommands.js';
@@ -133,6 +133,11 @@ function weaponCtx(id) {
     _weaponCtx.set(id, w);
   }
   return w;
+}
+
+// Demo broni używa profilDziala bez CIWS. W grze wszystkie trzy fazy czytają tę samą odmianę F2.
+function profilGry(rodzina) {
+  return rodzina === 'ciws' ? profilCiwsGry() : profilDziala(rodzina);
 }
 
 // Konfiguracja pocisku (styl, barwa, smuga, światło) — raz na rodzinę i rozmiar.
@@ -578,7 +583,7 @@ export const WeaponFx = {
     const x = Number(detail.x); const y = Number(detail.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const w = weaponCtx(id);
-    const profil = this.dziala3D?.wlaczone && pre?.entity && profilDziala(w.fx);
+    const profil = this.dziala3D?.wlaczone && pre?.entity && profilGry(w.fx);
     if (profil) {
       if (!this._inView(x, y, 200)) return;
       const e = pre.entity, pelne = this._muzzleBudget > 0;
@@ -586,6 +591,10 @@ export const WeaponFx = {
       else this.stats.cheapMuzzles++;
       this.dziala3D.zdarzenie(profil, w.size, false, SimClock.sim, x, -y, e.z + FX_LAYER_Z,
         detail.dirX, -detail.dirY, detail.dirZ ?? 0, e.vx, -e.vy, e.vz ?? 0, pelne);
+      if (profil.ciws && pelne && 45 * pre.scale * this._pxAt(x, y, e.z) >= MUZZLE_RICH_PX) {
+        ActiveCarrier.set(writeCarrier(e, x, y, true, _carrier));
+        try { dodatkiCiws(this.ctx.fx, pre, pre.scale * profil.s); } finally { ActiveCarrier.clear(); }
+      }
       return;
     }
     // Promień śmierci: wylot (zawsze bogaty, bez LOD wieżyczki) i wiązka idą z rekordu RAY_FIRE (deathRayFire) — szyna
@@ -1017,7 +1026,7 @@ export const WeaponFx = {
     const st = ref.__fx;
     if (st && st.bullet === ref && !hit?.through) { st.endX = x; st.endY = y; st.endZ = (Number(b.z) || 0) + this._shotLift(st, st.bullet); st.endSet = true; }
     let family = projectileFamilyFor(b);
-    const profil = this.dziala3D?.wlaczone && hit && profilDziala(family);
+    const profil = this.dziala3D?.wlaczone && hit && profilGry(family);
     if (profil) {
       if (!this._inView(x, y, 400)) return false;
       const pelne = this._impactBudget > 0;
@@ -1871,7 +1880,7 @@ export const WeaponFx = {
           ActiveCarrier.set(_carrier);
           try { st.recipe.fly(this.ctx, st, st.lastX, st.lastY, x, y); } finally { ActiveCarrier.clear(); }
         }
-        const profil = dziala && profilDziala(st.family);
+        const profil = dziala && profilGry(st.family);
         if (profil) {
           dziala.pocisk(profil, b.weaponSize, x, -y, z + PROJECTILE_LAYER_Z, st.rvx, -st.rvy, st.rvz,
             b.age + Math.min(0, czasObrazu - SimClock.sim), st.seed);

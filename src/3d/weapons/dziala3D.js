@@ -1,4 +1,4 @@
-// Tempest i Yamato — wspólna partia gry i dema. Układ SCENY (x, −y gry, z), czas obrazu w sekundach.
+// Tempest i Yamato oraz CIWS (tylko gra). Układ SCENY (x, −y gry, z), czas obrazu w sekundach.
 // Bryła emisji = elipsoida obrotowa. Pudełko ogranicza rasteryzację, profil światła liczymy z promienia
 // widoku w układzie elipsoidy. Wzdłuż osi lotu widać okrągłe jądro, także na skraju kadru perspektywy.
 import * as THREE from 'three/webgpu';
@@ -96,13 +96,15 @@ function material(bufor, szum) {
 }
 
 // Kierunki raz przy trafieniu. Stożek na zewnątrz płyty, również przy trafieniu pionowym.
-function snop(e) {
+function snop(e, dookola = false) {
   const nx = e.dx, ny = e.dy, nz = e.dz;
   const l = Math.sqrt(nx * nx + ny * ny);
   const bx = l > 1e-6 ? -ny / l : 1, by = l > 1e-6 ? nx / l : 0;
   const v = e.strugi;
   for (let i = 0; i < e.n; i++) {
-    const a = fxRandom.next() * 2 * Math.PI, c = 0.06 + 0.94 * fxRandom.next(), s = Math.sqrt(1 - c * c);
+    const a = fxRandom.next() * 2 * Math.PI;
+    const c = dookola ? 2 * fxRandom.next() - 1 : 0.06 + 0.94 * fxRandom.next();
+    const s = Math.sqrt(1 - c * c);
     const u = s * Math.cos(a), w = s * Math.sin(a), j = i * 4;
     v[j] = nx * c + bx * u - nz * by * w;
     v[j + 1] = ny * c + by * u + nz * bx * w;
@@ -145,7 +147,7 @@ export class Dziala3D {
       const e = this.zdarzenia[(this.glowa + ZDARZENIA - 1 - i) % ZDARZENIA];
       const t = czas - e.czas;
       if (t > 0.06) break;
-      if (!e.n || e.profil !== profil || e.dx * dx + e.dy * dy + e.dz * dz <= 0) continue;
+      if (!e.traf || !e.n || e.profil !== profil || e.dx * dx + e.dy * dy + e.dz * dz <= 0) continue;
       const a = x - e.x - t * e.vx, b = y - e.y - t * e.vy, c = z - e.z - t * e.vz;
       if (a * a + b * b + c * c < r * r) return true;
     }
@@ -161,9 +163,17 @@ export class Dziala3D {
     e.dx = l > 1e-6 ? dx / l : 0; e.dy = l > 1e-6 ? dy / l : 0; e.dz = l > 1e-6 ? dz / l : 1;
     e.x = x; e.y = y; e.z = z; e.vx = vx; e.vy = vy; e.vz = vz;
     e.profil = profil; e.traf = traf; e.pelne = pelne; e.czas = czas;
+    e.ziarno = fxRandom.next();
+    if (profil.ciws) {
+      e.skala = (rozmiar === 'S' ? 1 : 1.2) * profil.s;
+      e.zycie = traf ? 0.235 : 0.135;
+      e.n = pelne ? (traf ? 8 : profil.iskry) : 0;
+      // W przestrzeni migawka daje zerową normalną. Iskry rozchodzą się wokół celu we wszystkich osiach.
+      if (e.n) snop(e, traf && l < 1e-6);
+      return;
+    }
     e.skala = skala(profil, rozmiar) * (profil.ciezki ? 1 : 0.48);
     e.zycie = traf ? (profil.ciezki ? 0.62 : 0.31) : (profil.ciezki ? 0.16 : 0.085);
-    e.ziarno = fxRandom.next();
     e.n = pelne && traf ? (profil.ciezki ? SNOP : 10) : 0;
     if (e.n) snop(e);
   }
@@ -185,7 +195,21 @@ export class Dziala3D {
   pocisk(p, rozmiar, x, y, z, vx, vy, vz, wiek, seed) {
     const v = Math.sqrt(vx * vx + vy * vy + vz * vz);
     if (!(v > 0) || !(wiek > 0)) return;
-    const dx = vx / v, dy = vy / v, dz = vz / v, k = skala(p, rozmiar);
+    const dx = vx / v, dy = vy / v, dz = vz / v;
+    if (p.ciws) {
+      // Krótki, rozgrzany czubek nad zwężającym się śladem. Obie bryły kończą się w punkcie
+      // z migawki. Stałe ziarno pocisku różnicuje serię bez migotania przy zmianie liczby klatek.
+      const k = rozmiar === 'S' ? 1 : 1.2, droga = v * wiek;
+      const a = Math.min(droga, k * p.dl * 0.62) * 0.5;
+      const h = Math.min(droga, k * p.ogon * (0.82 + 0.36 * seed)) * 0.5;
+      const r = k * p.szer * 0.85, c = p.kolor, moc = 0.48 + 0.32 * seed;
+      this._bryla(x - dx * a, y - dy * a, z - dz * a, dx, dy, dz, a, r, RDZEN,
+        c[0] * moc, c[1] * moc, c[2] * moc, p.minPx, wiek, seed, 1.8 * moc);
+      this._bryla(x - dx * h, y - dy * h, z - dz * h, dx, dy, dz, h, r * 0.67, STRUGA,
+        c[0] * moc, c[1] * moc * 0.73, c[2] * moc * 0.51, p.minPx * 0.75, wiek, seed, 0);
+      return;
+    }
+    const k = skala(p, rozmiar);
     const droga = v * wiek, r = p.promien * k, a = Math.min(droga, p.dlugosc * k) * 0.5;
     const h = Math.min(droga, p.ogon * k) * 0.5;
     this._bryla(x - dx * a, y - dy * a, z - dz * a, dx, dy, dz, a, r, RDZEN, p.r, p.g, p.b, p.piksele, wiek, seed, 3.6);
@@ -195,6 +219,41 @@ export class Dziala3D {
       this._bryla(x - dx * q, y - dy * q, z - dz * q, dx, dy, dz, q, r * 1.3, PLAZMA, 0.03, 0.74, 0.92, 0, wiek * 5, seed, 0);
     }
     this.swiatla.point(x, -y, p.r, p.g, p.b, p.ciezki ? 1.4 : 0.48, (p.ciezki ? 210 : 95) * k, z);
+  }
+
+  _ciws(e) {
+    const p = e.profil, u = e.u, f = 1 - u, k = e.skala, x = e.px, y = e.py, z = e.pz;
+    const dx = e.dx, dy = e.dy, dz = e.dz, seed = e.ziarno;
+    const blask = Math.max(0, 1 - u * (e.traf ? 3.2 : 2.6));
+    const b = blask * blask * (0.74 + 0.52 * seed);
+    const cieplo = f * f, c = p.zar, sw = p.blysk;
+    const r = k * (e.traf ? 7 + 20 * u : 3.4 + 2.6 * blask);
+    // Impuls i żar pomiędzy kolejnymi błyskami, jeden wpis również po wyczerpaniu budżetu.
+    this._bryla(x, y, z, dx, dy, dz, r, r, RDZEN,
+      sw[0] * b + c[0] * cieplo, sw[1] * b + c[1] * cieplo, sw[2] * b + c[2] * cieplo,
+      e.traf ? 4.8 : 3.2, u, seed, b * 3);
+    if (!e.pelne) return;
+    if (blask > 0) {
+      if (e.traf) {
+        const a = k * (13 + 36 * Math.sqrt(u));
+        this._bryla(x, y, z, dx, dy, dz, a, a, PLAZMA, 2.4 * b, 0.48 * b, 0.035 * b, 6, u, seed, 0);
+      } else {
+        const a = (7 + 5 * seed) * k * (0.55 + blask * 0.45), pl = p.plomien;
+        this._bryla(x + dx * a, y + dy * a, z + dz * a, -dx, -dy, -dz, a, k * 5, STRUGA,
+          pl[0] * blask, pl[1] * blask, pl[2] * blask, 1.9, u, seed, 0);
+      }
+      if (e.traf || seed < p.swiatlo) this.swiatla.point(x, -y, 1, 0.43, 0.12, 2.5 * b, k * (e.traf ? 104 : 69), z);
+    }
+    if (u === 0) return;
+    // Wylot rozrzuca krótkie igły. Przy trafieniu dłuższe odpryski gasną od bieli do miedzi.
+    const v = e.strugi, droga = k * (e.traf ? 79 : 27) * (1 - Math.exp(-2.6 * u));
+    const jasnosc = cieplo * Math.min(1, u * 15);
+    for (let i = 0; i < e.n; i++) {
+      const j = i * 4, sx = v[j], sy = v[j + 1], sz = v[j + 2], w = v[j + 3];
+      const l = w * droga, a = Math.min(l, k * (e.traf ? 12 : 5) * w * f), moc = jasnosc * (w + 0.25);
+      this._bryla(x + sx * l, y + sy * l, z + sz * l, sx, sy, sz, a, k * (e.traf ? 1.25 : 0.59), STRUGA,
+        3.8 * moc, (1.7 * f + 0.14) * moc, f * f * 0.36 * moc, e.traf ? 1.55 : 0.78, u, w, moc * f);
+    }
   }
 
   _wylot(e) {
@@ -254,7 +313,8 @@ export class Dziala3D {
       // W pierwszej klatce interpolacja cofa także nośnik, wiek błysku zatrzymuje się na zerze.
       e.u = Math.max(0, t) / e.zycie;
       e.px = e.x + e.vx * t; e.py = e.y + e.vy * t; e.pz = e.z + e.vz * t;
-      if (e.traf) this._trafienie(e);
+      if (e.profil.ciws) this._ciws(e);
+      else if (e.traf) this._trafienie(e);
       else this._wylot(e);
     }
     this.aktywne = zywe;

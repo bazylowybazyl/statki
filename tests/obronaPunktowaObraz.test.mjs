@@ -43,6 +43,76 @@ test('wygląd CIWS: odmiana zmienia konfigurację pocisku w miejscu; barwa ciep�
   ustawWygladCiws('zloty');
 });
 
+test('CIWS w partii 3D: lot po osi Z, stała długość smugi, granica wylotu i zmiana F2 w locie', async () => {
+  const THREE = await import('three/webgpu');
+  const { Dziala3D } = await import('../src/3d/weapons/dziala3D.js');
+  const { ustawWygladCiws, profilCiwsGry } = await import('../src/3d/weapons/recipes.js');
+  const d = new Dziala3D(new THREE.Scene(), new THREE.Texture(), { point() { assert.fail('światło na każdym pocisku'); } });
+  const x = 17234567, y = -5543210;
+  const lot = (v, t, rozmiar = 'S') => {
+    d.poczatek(x, y);
+    d.pocisk(profilCiwsGry(), rozmiar, x + 0.125, y + 0.25, 30, 0, 0, -v, t, 0.5);
+    d.koniec(0);
+    assert.equal(d.ile, 2);
+    const b = d.dane;
+    for (const i of [0, 16]) {
+      assert.deepEqual([...b.slice(i, i + 2)], [0.125, 0.25]);
+      assert.equal(b[i + 6], -1);
+      assert.ok(Math.abs(b[i + 2] - b[i + 3] - 30) < 1e-5, 'czubek w punkcie migawki (f32)');
+      assert.ok(b[i + 3] * 2 <= v * t + 1e-5);
+    }
+    return b[19] * 2;
+  };
+  ustawWygladCiws('zloty');
+  const dl = lot(2000, 0.1);
+  assert.equal(lot(4000, 0.1), dl);
+  assert.equal(lot(2000, 0.001), 2);
+  assert.ok(lot(2000, 0.1, 'M') > dl);
+  ustawWygladCiws('iskry');
+  assert.ok(lot(2000, 0.1) < dl);
+  ustawWygladCiws('strumien');
+  assert.ok(lot(2000, 0.1) > dl);
+  ustawWygladCiws('zloty');
+});
+
+test('CIWS Mk I i II: jeden obraz, ruch błysku XYZ, trafienie bez normalnej i pauza', async () => {
+  const THREE = await import('three/webgpu');
+  const { Core3D } = await import('../src/3d/core3d.js');
+  const { FxFrame } = await import('../src/3d/fx/fxFrame.js');
+  const { WeaponFx } = await import('../src/3d/weapons/weaponFx.js');
+  const { FX_LAYER_Z } = await import('../src/3d/weapons/gpuFx.js');
+  const { PROJECTILE_LAYER_Z } = await import('../src/3d/weapons/projectiles.js');
+  const { ustawWygladCiws } = await import('../src/3d/weapons/recipes.js');
+  ustawWygladCiws('zloty');
+  Core3D.isInitialized = true;
+  Core3D.scene = new THREE.Scene();
+  Core3D.fx = new FxFrame();
+  assert.ok(WeaponFx.ensure());
+  const d = WeaponFx.przygotujDziala3D();
+  for (const id of ['ciws_mk1', 'ciws_mk2']) {
+    const b = { vfxKey: id, weaponSize: id === 'ciws_mk1' ? 'S' : 'M', type: 'bullet', life: 1, age: 0.1,
+      x: 10, y: 25, z: 70 - PROJECTILE_LAYER_Z, vx: 10, vy: -20, vz: 2030, ivx: 10, ivy: -20, ivz: 30, z3: true };
+    WeaponFx._onShot({ weaponId: id, x: 10, y: 25, dirX: 0, dirY: 0, dirZ: 1 },
+      { x: 10, y: 25, angle: 0, scale: 0.4, entity: { vx: 10, vy: -20, vz: 30, z: 50 - FX_LAYER_Z } });
+    WeaponFx.sync([b]);
+    assert.equal(WeaponFx.projectiles.count, 0);
+    assert.equal(d.zdarzenia[0].dz, 1);
+    assert.ok(d.zdarzenia[0].profil.ciws);
+    WeaponFx.impact(b, 10, 25, 1, { nx: 0, ny: 0, nz: 0 });
+    assert.deepEqual([WeaponFx.gpu.add.total, WeaponFx.gpu.spark.total], [0, 0]);
+    const klatka = (t) => {
+      d.poczatek(10, -25); d.koniec(d.zdarzenia[0].czas + t);
+      return d.dane.slice(0, d.ile * 16);
+    };
+    const a = klatka(0.1);
+    assert.ok(a.every(Number.isFinite) && a.length >= 9 * 16);
+    assert.deepEqual([...a.slice(0, 3)], [1, 2, 73]);
+    assert.deepEqual(klatka(0.1), a);
+    assert.equal(klatka(0.5).length, 0);
+    WeaponFx.reset();
+  }
+});
+
 test('wiązki w obrazie gry: rodzinaWiazki — receptury z polem beam (bez ciągłej), trafienie wiązki z sygnaturą (ctx, hull, hit)', async () => {
   const { rodzinaWiazki } = await import('../src/gra/walka/efekty.js');
   const { RECIPES } = await import('../src/3d/weapons/recipes.js');
