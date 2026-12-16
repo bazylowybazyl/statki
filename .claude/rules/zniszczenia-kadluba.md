@@ -84,16 +84,26 @@ paths:
   samym czasem i ziarnem; dryf z prędkością okrętu z chwili detonacji). Moduł Fable `src/3d/wybuchReaktora/fable/`: `profil.js`
   (czysty: STROJENIE, krzywe czasu z pomiaru wzoru, palety, wiersze bufora, lustro CPU światła), `materialy.tsl.js`
   (jeden bufor storage wierszy, wzory cząstek z haszu numeru i ziarna — bez atrybutów instancji), `szum.js`, `index.js`.
+  KOLEJNOŚĆ (decyzja użytkownika 2026-12-16 po obejrzeniu: „najpierw powinniśmy zobaczyć falę uderzeniową / okrąg / coś
+  w stylu bomby Boba Fetta […] i chwilę po fali najpierw »kulę« środkową i to, jak statek się tam rozpada, a potem flash
+  i mocne światło”; plateau, chmurę i stygnięcie chwali — nie ruszać): 0–0,1 s zapaść do punktu (soczewka do środka z puli fal
+  bomb), 0,1–1,3 s cienki DYSK fali w płaszczyźnie okrętu (pochylenie z ziarna do 12°, z boku linia, refrakcja na krawędzi
+  z własnej siatki DIST), 0,3–1,3 s KULA plazmy z prawdziwymi płytami jako sylwetkami (tył kuli rysowany za okrętem), kadr
+  ciemny; błysk po `STROJENIE.blyskPo` 1,3 s i dalej przebieg wzoru. Krzywe od detonacji — lista `OD_DETONACJI`, reszta od błysku;
+  tabela barw wzoru liczy się od błysku. Przy błysku pierścień twarzą do kamery to ledwie ślad (jedyną wielką falą jest dysk).
+  AGENT: numer wybuchu we fragmencie tylko przez `numerWybuchu` (varying całkowity, płaski), indeks bufora zaokrąglany —
+  zwykły varying float dał pasy na drugim wybuchu (zgłoszenie użytkownika, test pilnuje).
   Zasady obrazu: jedna liczba (prima) prowadzi barwę od brązu do kremu, biel osobno; światło ma krycie tła rosnące
   z jasnością i dwie warstwy zasłony PRZED wybuchem z głębią rozsianą na piksel (okręt wchodzi w blask bez linii cięcia);
   CIEŃ rysowany przed światłem gasi wrak i płyty przed środkiem — sylwetki; chmura to marsz po kuli z guzami Worleya w dwóch
   skalach, głębia między środkiem a powierzchnią; wszystkie koła liczone jako brzeg KULI (zgodne z falą refrakcji z boku
   szerokiego kadru); bloom gry słabnie w zalaniu (`STROJENIE.bloom`), inaczej biel zjada sylwetki. Skala czasu (L / 600)^0,25.
-  Fala refrakcji: `ctx.impulsReaktora(…, dane)` — front z pierścieniem światła, bez dawnego błysku, drobin i prześwietlenia.
+  Fala refrakcji: `ctx.impulsReaktora(…, dane)` — zapaść, powrót z ruchem blach i słaby front przy błysku, bez dawnego błysku,
+  drobin i prześwietlenia.
   PRZEŁĄCZNIKI TYMCZASOWE: „Wybuch reaktora” (`wybuchReaktora`: nowy — Fable / dawny) i „Barwa wybuchu reaktora”
   (`barwaReaktora`: pomarańczowa / zielona / błękitna) — czekają na wybór autora (dojdą wersje Astry i Gemini) i barwy; potem
   wpisy i przegrane wersje znikają. Sprawdzenie: `node --test tests/wybuchReaktora.test.mjs`, scena `wybuchReaktora` narzędzia
-  (`--wrSzybko 1` — przewijanie na zatrzymanym świecie, opcje w opisie funkcji); hak `__gra.wnetrznosci.reaktor.zamroz(s)`;
+  (`--wrSzybko 1` — przewijanie na zatrzymanym świecie, `--wrPoczatek 1` — dysk i kula, `--wrTrzy 1` — trzy wybuchy naraz); hak `__gra.wnetrznosci.reaktor.zamroz(s)`;
   liczby — `docs/nowa-gra/WYBUCH-reaktora-fable-2026-12-16.md`. Wariant DAWNY i pozostałe wybuchy: GAZ (`createExplosionFactory`, opcja `z` — kamery 3D: domena, źródła, żar na prawdziwej
   wysokości; hak `muzzleGas` WeaponFx zdejmowany — walka bez gazu z luf jak dotąd): RDZEŃ — `capital` (0,17 L, ≤ 240) + `cut`
   wzdłuż osi po 0,28 s + 2 × `escort` w płytach. Wyłącznie główna detonacja reaktora przekazuje punkt komory

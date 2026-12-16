@@ -2677,7 +2677,7 @@ async function trzyWybuchyNaraz(dodaj, doChwili, wKadrze) {
   };
   const kadr = async (nazwa) => { await json(`${Wn}.reaktor.zamroz(null)`); await wKadrze(nazwa, { tryb: 'zablokowana', przes: [1500, 100, 0], zoom: 0.24 * H / 900 }); w[nazwa] = szpilki(nazwa); };
   await json(`${Wn}.zniszczRdzen(${id[0]})`);
-  for (const [k, ile, chwile] of [[0, 1, [0.5, 1.2]], [1, 2, [0.18, 0.5, 1.0]], [2, 3, [0.18, 0.5, 1.5, 3.4, 4.5, 5.5, 6.5, 8]]]) {
+  for (const [k, ile, chwile] of [[0, 1, [0.5, 1.2]], [1, 2, [0.18, 0.5, 1.0]], [2, 3, [0.18, 0.5, 1.5, 3.4, 4.5, 5.5, 6.5]]]) {
     if (k) { await json(`${HAK}.ustaw({ pauza: false })`); await json(`${Wn}.zniszczRdzen(${id[k]})`); }
     for (const s of chwile) {
       const r = await doChwili(s, ile);
