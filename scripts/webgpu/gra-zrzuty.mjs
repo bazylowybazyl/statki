@@ -2623,7 +2623,7 @@ async function scenaWybuchuReaktora() {
       for (const s of [0.11, 0.18, 1, 4.7, 7.7, 9.7]) await kadrB(`37-${b}-${s}`, s);
     }
   }
-  if (Number(args.wrBok || 0)) for (const s of [0.18, 5.7, 7.7, 9.2]) { await kadrB(`38-bok-${s}`, s, { az: 100, kat: 86 }); await kadrB(`38-z-gory-${s}`, s, { az: 0, kat: 4 }); await kadrB(`38-blisko-${s}`, s, { az: 160, kat: 60, zoom: zoomB(600) * 2.6 }); }
+  if (Number(args.wrBok || 0)) for (const s of [0.18, 5.7, 7.7, 9.2]) { await kadrB(`38-bok-${s}`, s, { az: 35, kat: 86 }); await kadrB(`38-z-gory-${s}`, s, { az: 0, kat: 4 }); await kadrB(`38-blisko-${s}`, s, { az: 160, kat: 60, zoom: zoomB(600) * 2.6 }); }
   if (Number(args.wrPomiar || 0)) wynik.pomiar = await pomiarWybuchuReaktora(Number(args.wrPomiar), przesWybuchu, zoomB);
   if (Number(args.wrDwa || 0)) {
     await json(`${Wn}.reaktor.zamroz(null)`); await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.reset()`); await czekaj(800);

@@ -12,7 +12,7 @@ import {
   NAZWY_PALET, PALETY, STROJENIE, WIERSZY, bloomWybuchu, czasZycia, daneRampy, lunaWybuchu, promienPierscienia, wierszeWybuchu
 } from './profil.js';
 import { liczSzum3D, szum3D } from './szum.js';
-import { materialChmury, materialIskier, materialOdlamkow, materialSmug, materialSmugi, materialSwiatla, utworzZasoby } from './materialy.tsl.js';
+import { materialChmury, materialCienia, materialIskier, materialOdlamkow, materialSmug, materialSmugi, materialSwiatla, utworzZasoby } from './materialy.tsl.js';
 
 export { promienPierscienia, czasZycia, STROJENIE, NAZWY_PALET };
 
@@ -54,7 +54,8 @@ const wstega = () => { const g = new THREE.PlaneGeometry(1, 2, 28, 1); g.transla
 /** Siatki wybuchu na wspólnych zasobach (osobno — testy budują z nich WGSL w Node). [siatka, instancji na wybuch] */
 export function utworzSiatki(Z) {
   const S = STROJENIE, L = [
-    ['odłamki', new THREE.IcosahedronGeometry(1, 0), materialOdlamkow(Z), S.odlamkow, 0],
+    ['odłamki', new THREE.BoxGeometry(1.6, 1.6, 1.6), materialOdlamkow(Z), S.odlamkow, 0],
+    ['cień', kwad(), materialCienia(Z), 1, 59],
     ['światło', kwad(), materialSwiatla(Z, false), 1, 60],
     ['smugi z tyłu', wstega(), materialSmug(Z, -1), S.smug, 61],
     ['chmura', kwad(), materialChmury(Z), 1, 62],

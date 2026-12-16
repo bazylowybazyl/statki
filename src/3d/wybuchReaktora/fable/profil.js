@@ -47,7 +47,7 @@ export const STROJENIE = {
   zaslonaZ: [0.5, 1.25], zaslonaSzer: [0.3, 0.45], tloSzer: 0.22,   // ich wysunięcie ku oku i rozsiew głębi
   // ── smugi dymu i szczątki
   smug: 11, smugaOd: [3.1, 4.9], smugaDo: [10.2, 12.2],
-  odlamkow: 190, iskier: 170,
+  odlamkow: 320, iskier: 200,
   // ── otoczenie
   swiatlo: { moc: 120, zasieg: 11 },         // światło na okolicę (Core3D.fx.lights): moc HDR i zasięg w L
   bloom: -0.62,                              // w trakcie zalania bloom gry słabnie (inaczej biel zjada sylwetki)
@@ -67,24 +67,26 @@ const S = {
   bielR: krzywa([0.3, 0.55, 0.52, 1.0, 0.75, 1.62, 3.1, 1.62, 3.7, 1.25, 4.7, 0.95, 6.5, 0.8]),
   // PIERŚCIEŃ (tabela promieni wzoru), moc HDR, barwa (0 — wybuch, 1 — krem), grubość
   pierscienR: krzywa([0, 0.04, 0.03, 0.31, 0.07, 0.6, 0.11, 0.85, 0.14, 1.03, 0.18, 1.3, 0.21, 1.46, 0.26, 1.72, 0.31, 2.0, 0.36, 2.3, 0.5, 3.1, 0.7, 4.2]),
-  pierscienMoc: krzywa([0.015, 0, 0.04, 0.9, 0.1, 1.5, 0.15, 4.4, 0.2, 4.2, 0.26, 1.7, 0.31, 0.85, 0.36, 0.45, 0.46, 0.12, 0.56, 0]),
+  pierscienMoc: krzywa([0.015, 0, 0.04, 0.9, 0.1, 1.5, 0.15, 3.6, 0.2, 3.4, 0.26, 1.6, 0.31, 0.85, 0.36, 0.45, 0.46, 0.12, 0.56, 0]),
   pierscienBarwa: krzywa([0.05, 0, 0.12, 0.9, 0.15, 1]),
   pierscienGrub: krzywa([0.02, 0.07, 0.11, 0.1, 0.2, 0.16, 0.36, 0.34, 0.56, 0.5]),
   // BŁYSK: jądro z promieniami, smuga obiektywu
   jadro: krzywa([0, 0, 0.012, 22, 0.06, 24, 0.2, 14, 0.4, 7, 0.75, 0]),
-  smuga: krzywa([0, 0, 0.015, 2.4, 0.1, 1.9, 0.4, 1.1, 0.8, 0.7, 3.2, 0.6, 6, 0.22, 9, 0.04, 10.5, 0]),
+  smuga: krzywa([0, 0, 0.015, 2.4, 0.1, 1.9, 0.4, 1.1, 0.8, 0.7, 3.2, 0.55, 5, 0.2, 7, 0.05, 8.5, 0]),
   // CHMURA: promień [L], miejsce na rampie stygnięcia, gęstość, rozpad (0…1), pusty środek, plamy sadzy, krycie
   chmuraR: krzywa([0, 0.03, 0.05, 0.13, 0.11, 0.17, 0.26, 0.22, 0.36, 0.26, 0.7, 0.38, 2, 0.6, 3.6, 0.76, 5, 0.85, 7, 0.94, 9, 1.01, 12.5, 1.09]),
-  chmuraU: krzywa([0, 0.1, 0.4, 0.12, 0.7, 0.04, 3.4, 0.04, 4.4, 0.08, 5.7, 0.17, 6.7, 0.28, 7.7, 0.41, 8.7, 0.54, 9.7, 0.68, 10.7, 0.82, 11.7, 0.94, 12.4, 1]),
+  chmuraU: krzywa([0, 0.1, 0.4, 0.12, 0.7, 0.04, 3.4, 0.04, 4.4, 0.08, 5.7, 0.17, 6.7, 0.28, 7.7, 0.41, 8.7, 0.55, 9.7, 0.71, 10.7, 0.86, 11.7, 0.97, 12.4, 1.05]),
   chmuraGest: krzywa([0, 55, 5.5, 55, 7.5, 34, 9, 16, 10.5, 7, 12, 3]),
   rozpad: krzywa([4.6, 0, 6, 0.08, 7.5, 0.25, 9, 0.5, 10.5, 0.78, 12.4, 1.15]),
-  pusto: krzywa([5.5, 0, 7.5, 0.16, 9, 0.34, 10.5, 0.5, 12.4, 0.62]),
-  sadza: krzywa([4.2, 0, 5.2, 0.16, 6.5, 0.34, 8, 0.5, 10, 0.5]),
+  pusto: krzywa([6, 0, 8, 0.12, 9.5, 0.28, 11, 0.45, 12.4, 0.6]),
+  sadza: krzywa([4.2, 0, 5.2, 0.14, 6.5, 0.3, 8, 0.42, 9.5, 0.36, 11, 0.24]),
   chmuraA: krzywa([0, 0, 0.03, 1, 10.6, 1, 12.3, 0]),
   // bloom gry (ułamek STROJENIE.bloom), światło na okolicę (ułamek mocy), udział zasłony
-  bloom: krzywa([0, 0, 0.12, 0.35, 0.5, 1, 6.8, 1, 8.5, 0.55, 10.5, 0]),
+  bloom: krzywa([0, 0, 0.03, 0.75, 0.5, 1, 6.8, 1, 8.5, 0.65, 10.5, 0]),
   luna: krzywa([0, 0, 0.02, 0.7, 0.2, 0.8, 0.6, 1, 3.2, 0.95, 4.5, 0.6, 6, 0.36, 7.5, 0.18, 9, 0.07, 11, 0.01, 12, 0]),
-  zaslona: krzywa([0, 0.6, 0.6, 1, 3.4, 1, 5, 0.6, 7, 0.5, 12, 0.5]),
+  zaslona: krzywa([0, 0.6, 0.6, 1, 3.3, 1, 4.2, 0.62, 5.2, 0.3, 6.5, 0.2, 12, 0.2]),
+  // przygaszenie wszystkiego, co stoi przed środkiem (sylwetki na jasnym tle)
+  cien: krzywa([0.05, 0, 0.35, 0.6, 0.7, 0.8, 5, 0.84, 6.7, 0.74, 8, 0.45, 9.4, 0.12, 10.4, 0]),
 };
 export const KRZYWE = Object.freeze(S);
 
@@ -169,7 +171,7 @@ export function wierszeWybuchu(out, o, w, t, dx, dy, dz) {
   const b = out[o + 19];
   for (let c = 0; c < 3; c++) out[o + 44 + c] = p.pierscien[c] * (1 - b) + p.krem[c] * b;
   out[o + 47] = p.sMax[0] * (1 - e) + p.sMax[1] * e;
-  barwa(out, o + 48, p.obiektyw, 0);
+  barwa(out, o + 48, p.obiektyw, wartosc(S.cien, n));
   return true;
 }
 function barwa(out, o, v, w) { out[o] = v[0]; out[o + 1] = v[1]; out[o + 2] = v[2]; out[o + 3] = w; }
