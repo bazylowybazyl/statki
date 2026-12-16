@@ -2542,7 +2542,8 @@ async function scenaObronyPunktowej() {
  * smugi) obok tabeli wzoru (`barwy` w raporcie). Opcje: --wrModel (okręt kukły); --wrSzybko 1
  * — bez strzelania (rdzeń w zero rozkazem) i bez czekania (jedna chwila świata, obraz przewijany); --wrKadry ab | a | b;
  * --wrBarwy 1 — trzy barwy; --wrDwa 1 — dwa wybuchy naraz; --wrBok 1 — widok z boku; --wrGracz 1 — ginie Atlas gracza;
- * --wrPomiar N — koszt GPU na zatrzymanym obrazie, N par na przemian z wybuchem / bez (cały kadr).
+ * --wrPomiar N — koszt GPU na zatrzymanym obrazie, N par na przemian z wybuchem / bez (cały kadr);
+ * --wrPomiarTylko <kawałek nazwy chwili>.
  */
 const WZOR_CZASY = [0.05, 0.11, 0.18, 0.26, 0.36, 0.5, 1, 2.7, 3.7, 4.7, 5.7, 6.7, 7.7, 8.7, 9.7, 10.7, 11.7];
 const WZOR_R = [0.11, 0.34, 0.57, 0.8, 1, 1.3, 1.7, 2.3, 2.8];
@@ -2650,6 +2651,7 @@ async function scenaWybuchuReaktora() {
 async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB) {
   const w = {}, FAZA = Number(args.wrFazaMs) || 700;
   for (const [nazwa, s, skala] of [['plateau 1,5 s', 1.5, 1], ['chmura 5,7 s', 5.7, 1], ['chmura 8,2 s', 8.2, 1], ['chmura 5,7 s blisko', 5.7, 1.9], ['chmura 8,2 s blisko', 8.2, 1.9]]) {
+    if (args.wrPomiarTylko && !nazwa.includes(String(args.wrPomiarTylko))) continue;
     const { przes, L: Ld } = await przesWybuchu(s);
     await json(`${HAK}.wnetrznosci.reaktor.zamroz(${s})`);
     await json(`${HAK}.kamera(${JSON.stringify({ tryb: 'wolna', az: 20, kat: 48, przes, zoom: zoomB(Ld) * skala })})`); await klatki(8);

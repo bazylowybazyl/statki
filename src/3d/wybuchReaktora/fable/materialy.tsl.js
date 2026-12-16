@@ -99,10 +99,12 @@ export function materialSwiatla(Z, przod) {
     vP.assign(positionGeometry.xy.mul(SZ.zasieg[1]));
     vS.assign(slot);
     // waga warstwy, głębokość środka warstwy, pół rozsiewu głębi [j.]
-    const waga = przod ? mix(float(SZ.zaslona[0]), float(SZ.zaslona[1]), k).mul(w3.w) : float(1).sub(w3.w.mul(SZ.zaslona[0] + SZ.zaslona[1]));
+    const wp = przod ? zm('float', mix(float(SZ.zaslona[0]), float(SZ.zaslona[1]), k).mul(w3.w)) : null;
+    // warstwa o wadze kilku procent nic nie wnosi, a kosztuje pełny kadr — gaśnie i wypada
+    const waga = przod ? wp.mul(smoothstep(0.03, 0.055, wp)) : float(1).sub(w3.w.mul(SZ.zaslona[0] + SZ.zaslona[1]));
     const pv = zm('vec3', kwadKuli(c, vP.x.mul(w0.w), vP.y.mul(w0.w)).mul(s));
     vM.assign(vec4(waga.mul(smoothstep(0.03, 0.3, s)), pv.z.negate(), (przod ? mix(float(SZ.zaslonaSzer[0]), float(SZ.zaslonaSzer[1]), k) : float(SZ.tloSzer)).mul(w0.w), length(c).div(w0.w)));
-    If(zc.greaterThan(w0.w.mul(0.05)).and(s.greaterThan(0.03)), () => {
+    If(zc.greaterThan(w0.w.mul(0.05)).and(s.greaterThan(0.03)).and(vM.x.greaterThan(0.005)), () => {
       out.assign(cameraProjectionMatrix.mul(vec4(pv, 1)));
     });
     return out;
@@ -178,7 +180,7 @@ export function materialCienia(Z) {
 const CIEN_R = 2.7;
 
 // ── CHMURA ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const KROKI = 30, OBW = 1.16, SKALA = 0.36;
+const KROKI = 28, OBW = 1.16, SKALA = 0.36;
 export function materialChmury(Z) {
   const m = bazowy('chmura');
   const vP = varyingProperty('vec3', 'vWrcP'), vO = varyingProperty('vec3', 'vWrcO'), vS = varyingProperty('float', 'vWrcSlot');
@@ -226,20 +228,20 @@ export function materialChmury(Z) {
         n.assign(texture3D(Z.szum, p.mul(SKALA).add(off)).level(0));
         h.assign(guz(n));
         d.assign(r.sub(h.mul(0.84).add(0.36)));
-        // przy samej powierzchni druga, drobniejsza warstwa guzów (dalej szkoda próbki)
-        If(d.lessThan(0.1), () => {
+        // tylko przy powierzchni druga, drobniejsza warstwa guzów (dalej i głębiej szkoda próbki — zostaje wartość z brzegu)
+        If(d.lessThan(0.1).and(d.greaterThan(-0.13)), () => {
           drob.assign(texture3D(Z.szum, p.mul(SKALA * 3.1).add(off.yzx)).level(0));
           d.addAssign(float(0.6).sub(guz(drob)).mul(0.17));
         });
         d.addAssign(w6.w.mul(n.a.mul(-1.5).add(1.02)).mul(0.65));
         d.assign(max(d, w7.x.mul(n.a.mul(1.1).add(0.5)).sub(r)));
       };
-      const pozno = zm('float', clamp(w6.w.mul(1.3), 0, 1)), drg = zm('float', ign().mul(0.24).add(0.88));
+      const pozno = zm('float', clamp(w6.w.mul(1.3), 0, 1)), drg = zm('float', ign().mul(0.4).add(0.8));
       Loop({ start: int(0), end: int(KROKI), type: 'int', condition: '<' }, () => {
-        If(t.greaterThan(tk).or(prz.lessThan(0.02)), () => { Break(); });
+        If(t.greaterThan(tk).or(prz.lessThan(0.045)), () => { Break(); });
         pole(t);
         If(d.greaterThan(0.004), () => {
-          krok.assign(max(d.mul(0.46), 0.016));
+          krok.assign(max(d.mul(pozno.mul(0.1).add(0.46)), pozno.mul(0.012).add(0.016)).mul(mix(float(1), drg, pozno)));   // rzadki dym nie ma ostrego brzegu — kroki mogą być dłuższe
           t.addAssign(krok);
         }).Else(() => {
           // pierwsze trafienie: połowienie ostatniego kroku (bez tego na guzach widać warstwice), faktura i rzeźba
@@ -262,7 +264,7 @@ export function materialChmury(Z) {
           const brzeg = smoothstep(0.35, 1.05, r), glab = zm('float', min(d.negate(), 0.3));
           const u = zm('float', faza.add(bruzda.sub(0.42).mul(float(0.2).add(faza.mul(0.34)))).add(brzeg.mul(float(0.05).add(pozno.mul(0.16)))).sub(rel.mul(float(0.055).add(faza.mul(0.06))))
             .add(sadza).add(pozno.mul(float(0.1).sub(glab.mul(1.5)))));
-          krok.assign(mix(float(0.045), float(0.06), pozno).mul(mix(float(1), drg, pozno)));
+          krok.assign(mix(float(0.045), float(0.068), pozno).mul(mix(float(1), drg, pozno)));
           const gest = clamp(glab.mul(mix(float(9), float(5), pozno)).add(mix(float(0.22), float(0.03), pozno)), 0, 1).mul(float(1).sub(sadza.mul(pozno).mul(1.5)).max(0.1));
           const a = zm('float', exp(w6.z.mul(krok).mul(gest).negate()).oneMinus());
           kol.addAssign(zRampy(Z, u, wP).mul(a.mul(prz)));
