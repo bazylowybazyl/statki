@@ -67,6 +67,7 @@ const stosunek = (a, b) => a.mul(b).mul(inverseSqrt(a.mul(a).add(b.mul(b))));
 
 /**
  * Światło wybuchu na promieniu r [L] (bez pierścienia i jądra) — lustro CPU: `swiatloCpu`. W — wiersze 1…3, 8…11 slotu.
+ * `W.moc` (jeśli jest) dostaje jasność primy z bielą — z niej krycie tła.
  */
 function swiatloTSL(r, W) {
   const u = zm('float', malej(STROJENIE.zasieg[0], STROJENIE.zasieg[1], r));
@@ -76,7 +77,9 @@ function swiatloTSL(r, W) {
   const lp = zm('float', max(P, 1e-5).log2());
   const S = P.mul(stosunek(W.w2.z.mul(lp.mul(-0.42).exp2()), W.w11.w));
   const T = P.mul(stosunek(W.w2.w.mul(lp.mul(-0.65).exp2()), W.w1.w));
-  return W.w8.xyz.mul(P).add(W.w9.xyz.mul(S)).add(W.w10.xyz.mul(T)).add(W.w2.y.mul(exp(y.mul(y).negate())));
+  const B = zm('float', W.w2.y.mul(exp(y.mul(y).negate())));
+  if (W.moc) W.moc.assign(P.add(B));
+  return W.w8.xyz.mul(P).add(W.w9.xyz.mul(S)).add(W.w10.xyz.mul(T)).add(B);
 }
 
 // ── ŚWIATŁO ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -109,10 +112,13 @@ export function materialSwiatla(Z, przod) {
     const slot = vS, W = { w1: zm('vec4', Z.wiersz(slot, 1)), w2: zm('vec4', Z.wiersz(slot, 2)), w3: zm('vec4', Z.wiersz(slot, 3)),
       w8: Z.wiersz(slot, 8), w9: Z.wiersz(slot, 9), w10: Z.wiersz(slot, 10), w11: zm('vec4', Z.wiersz(slot, 11)) };
     const r = zm('float', length(vP));
-    const kol = vec3(0).toVar();
+    const kol = vec3(0).toVar(), alfa = float(0).toVar();
+    if (!przod) W.moc = float(0).toVar();
     If(r.lessThan(SZ.zasieg[1]), () => {
       kol.assign(swiatloTSL(r, W).mul(vM.x));
       if (!przod) {
+        // gwiazdy i tło ZA wybuchem znikają w blasku: krycie rośnie z jasnością (samo dodawanie zostawiało szary nalot tła)
+        alfa.assign(W.moc.mul(7).div(W.moc.mul(7).add(1)).mul(0.985));
         const w4 = zm('vec4', Z.wiersz(slot, 4)), w5 = zm('vec4', Z.wiersz(slot, 5));
         // PIERŚCIEŃ: brzeg kuli — ostry z zewnątrz, opada do środka; drobne włókna po obwodzie
         // brzeg kuli promienia R z odległości D leży w płaszczyźnie środka na R / √(1 − (R / D)²); oko w kuli — nie widać go
@@ -131,12 +137,14 @@ export function materialSwiatla(Z, przod) {
           const a = texture3D(Z.szum, vec3(kat.mul(0.9), W.w1.y.mul(3.7))).level(0), b = texture3D(Z.szum, vec3(kat.mul(2.3), W.w1.y.mul(5.1).add(0.4))).level(0);
           const ost = zm('float', clamp(a.g.mul(0.5).add(b.g.mul(0.75)).sub(0.48), 0, 0.8));
           const dl = zm('float', ost.mul(ost).mul(0.5).add(0.035).mul(float(0.6).add(W.w1.x.mul(2.2).min(0.6))));
-          const pr = exp(r.div(dl).negate()).mul(0.55), s = exp(r.mul(r).div(-0.0075)).mul(1.4);
+          const pr = zm('float', exp(r.div(dl).negate()).mul(0.55)), s = exp(r.mul(r).div(-0.0075)).mul(1.4);
+          // krótka pionowa smuga w barwie wybuchu
+          pr.addAssign(exp(abs(vP.x).mul(-42)).mul(exp(abs(vP.y).mul(-4.2))).mul(0.16));
           kol.addAssign(mix(W.w8.xyz.mul(1.1).add(W.w9.xyz.mul(0.55)), vec3(1), clamp(s.mul(1.3), 0, 1)).mul(pr.add(s)).mul(w5.x).mul(malej(0.5, 1.1, r)));
         });
       }
     });
-    return vec4(kol, 0);
+    return vec4(kol, alfa);
   })();
   return m;
 }

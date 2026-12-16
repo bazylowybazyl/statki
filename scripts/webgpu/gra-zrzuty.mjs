@@ -2657,7 +2657,7 @@ async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB) {
     const wyn = await json(`(async () => {
       const C = (await import('/src/3d/core3d.js')).Core3D, raf = () => new Promise(requestAnimationFrame), R = window.__gra.wnetrznosci.reaktor;
       // dolny kwartyl fazy: inne programy na karcie tylko DODAJĄ czasu do znaczników (wywłaszczenie), nigdy nie ujmują
-      const med = (A) => { const B = A.slice().sort((x, y) => x - y); return B.length > 3 ? B[B.length >> 2] : null; };
+      const med = (A) => { const B = A.slice().sort((x, y) => x - y); return B.length > 2 ? B[B.length >> 2] : null; };
       let klatek = 0, probek = 0, czas = 0;
       const coIle = C.gpuTimerSampleEvery; C.gpuTimerSampleEvery = 1;
       const faza = async (ukryj) => {

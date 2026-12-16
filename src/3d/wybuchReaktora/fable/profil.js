@@ -42,7 +42,7 @@ export const STROJENIE = {
   czasZakres: [0.85, 1.4],
   koniec: 12.6,                              // po tym czasie wybuch znika z puli
   // ── światło
-  zasieg: [3.1, 6.6],                        // zalanie wygasza się do zera między tymi promieniami
+  zasieg: [3.4, 7.0],                        // zalanie wygasza się do zera między tymi promieniami
   zaslona: [0.30, 0.16],                     // ułamek światła w dwóch warstwach PRZED wybuchem (zasłona na bliskich okrętach)
   zaslonaZ: [0.5, 1.25], zaslonaSzer: [0.3, 0.45], tloSzer: 0.22,   // ich wysunięcie ku oku i rozsiew głębi
   // ── smugi dymu i szczątki
@@ -50,7 +50,7 @@ export const STROJENIE = {
   odlamkow: 320, iskier: 200,
   // ── otoczenie
   swiatlo: { moc: 120, zasieg: 11 },         // światło na okolicę (Core3D.fx.lights): moc HDR i zasięg w L
-  bloom: -0.62,                              // w trakcie zalania bloom gry słabnie (inaczej biel zjada sylwetki)
+  bloom: -0.72,                              // w trakcie zalania bloom gry słabnie (inaczej biel zjada sylwetki)
 };
 
 const S = {
@@ -63,8 +63,8 @@ const S = {
   rdzenMoc: krzywa([0, 18, 0.1, 22, 0.5, 14, 0.8, 6, 3.2, 5, 4.2, 2, 5.5, 0.8, 8, 0.15, 9.5, 0]),
   rdzenR: krzywa([0, 0.05, 0.05, 0.17, 0.11, 0.27, 0.18, 0.36, 0.26, 0.5, 0.36, 0.68, 0.51, 0.88, 0.8, 1.2, 3.2, 1.2, 4.7, 0.9, 8, 0.6]),
   // biel: moc i promień
-  biel: krzywa([0.3, 0, 0.42, 0.5, 0.52, 2.2, 0.64, 6, 0.75, 8, 3.15, 8, 3.7, 3.6, 4.3, 1.3, 5.0, 0.4, 6.0, 0.08, 6.8, 0]),
-  bielR: krzywa([0.3, 0.55, 0.52, 1.0, 0.75, 1.62, 3.1, 1.62, 3.7, 1.25, 4.7, 0.95, 6.5, 0.8]),
+  biel: krzywa([0.3, 0, 0.42, 0.4, 0.52, 1.6, 0.64, 5, 0.78, 8, 3.15, 8, 3.7, 3.6, 4.3, 1.3, 5.0, 0.4, 6.0, 0.08, 6.8, 0]),
+  bielR: krzywa([0.3, 0.5, 0.52, 0.8, 0.78, 1.55, 3.1, 1.55, 3.7, 1.15, 4.7, 0.9, 6.5, 0.8]),
   // PIERŚCIEŃ (tabela promieni wzoru), moc HDR, barwa (0 — wybuch, 1 — krem), grubość
   pierscienR: krzywa([0, 0.04, 0.03, 0.31, 0.07, 0.6, 0.11, 0.85, 0.14, 1.03, 0.18, 1.3, 0.21, 1.46, 0.26, 1.72, 0.31, 2.0, 0.36, 2.3, 0.5, 3.1, 0.7, 4.2]),
   pierscienMoc: krzywa([0.015, 0, 0.04, 0.9, 0.1, 1.5, 0.15, 3.6, 0.2, 3.4, 0.26, 1.6, 0.31, 0.85, 0.36, 0.45, 0.46, 0.12, 0.56, 0]),
@@ -74,7 +74,7 @@ const S = {
   jadro: krzywa([0, 0, 0.012, 22, 0.06, 24, 0.2, 14, 0.4, 7, 0.75, 0]),
   smuga: krzywa([0, 0, 0.015, 2.4, 0.1, 1.9, 0.4, 1.1, 0.8, 0.7, 3.2, 0.55, 5, 0.2, 7, 0.05, 8.5, 0]),
   // CHMURA: promień [L], miejsce na rampie stygnięcia, gęstość, rozpad (0…1), pusty środek, plamy sadzy, krycie
-  chmuraR: krzywa([0, 0.03, 0.05, 0.13, 0.11, 0.17, 0.26, 0.22, 0.36, 0.26, 0.7, 0.38, 2, 0.6, 3.6, 0.76, 5, 0.85, 7, 0.94, 9, 1.01, 12.5, 1.09]),
+  chmuraR: krzywa([0, 0.03, 0.05, 0.13, 0.11, 0.17, 0.26, 0.22, 0.36, 0.26, 0.7, 0.38, 2, 0.62, 3.6, 0.84, 5, 0.97, 7, 1.08, 9, 1.15, 12.5, 1.22]),
   chmuraU: krzywa([0, 0.1, 0.4, 0.12, 0.7, 0.04, 3.4, 0.04, 4.4, 0.08, 5.7, 0.17, 6.7, 0.28, 7.7, 0.41, 8.7, 0.55, 9.7, 0.695, 10.7, 0.83, 11.7, 0.95, 12.4, 1.05]),
   chmuraGest: krzywa([0, 55, 5.5, 55, 7.5, 34, 9, 16, 10.5, 7, 12, 3]),
   rozpad: krzywa([4.6, 0, 6, 0.08, 7.5, 0.25, 9, 0.5, 10.5, 0.78, 12.4, 1.15]),
@@ -131,7 +131,7 @@ export function promienPierscienia(t, L) {
 // pierscien — barwa pierwszej chwili, krem — pełna; obiektyw — pozioma smuga; rampa — stygnięcie chmury: [u, r, g, b]…
 export const PALETY = {
   pomaranczowy: {
-    moc: 1, P: [1, 0, 0], S: [0, 1, 0], T: [0, 0, 1], s: [1.35, 0.27], t: [0.5, 0.032], sMax: [0.95, 0.72], tMax: 0.7, biel: [1, 1, 1],
+    moc: 1, P: [1, 0, 0], S: [0, 1, 0], T: [0, 0, 1], s: [1.6, 0.295], t: [0.43, 0.03], sMax: [1.08, 0.86], tMax: 0.55, biel: [1, 1, 1],
     pierscien: [1, 0.66, 0.24], krem: [1, 0.8, 0.52], obiektyw: [0.1, 0.27, 1], dym: [0.03, 0.013, 0.005],
     rampa: [0, 8, 8, 6.5, 0.14, 8, 7.6, 2.6, 0.27, 8, 6.4, 1.0, 0.4, 7.6, 3.4, 0.36, 0.53, 6.4, 1.35, 0.13, 0.66, 3.0, 0.42, 0.042, 0.8, 0.62, 0.15, 0.022, 0.91, 0.13, 0.046, 0.012, 1, 0.012, 0.006, 0.003]
   },
