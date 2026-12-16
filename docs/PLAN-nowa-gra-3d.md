@@ -138,6 +138,13 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   - „zlec dodanie perf (klawisz p) pokazujacego fps i spike'i” — P = licznik wydajności, pauza przechodzi na `Pause`
     i `` ` `` (klawisz nad Tabem);
   - o niezacommitowanej pracy nad efektami dział w `main`: „Tak, zacommituj”.
+- 2026-12-16, BALANS CIWS, DZIAŁA, KRESKI (odpowiedzi na listę do oceny):
+  - 19 luf CIWS na Atlasie: „mysle ze tak - wkoncu w grze bedzie latal z flota i ochronią go przed rakietami fregaty PD” —
+    Atlasowi obrony nie dokładać; przy flocie gracza zaplanować fregaty obrony punktowej w osłonie;
+  - „Efekty dział”: „nowe” — 3D na stałe, przełącznik zdjęty;
+  - myśliwce pod Z: „zostawic kreski i dodac kreski do statkow - czy rysowanie kresek wplywa na wydajnosc?” — odpowiedź:
+    koszt w szumie pomiaru (niżej, § 7);
+  - wygląd CIWS — bez odpowiedzi (pytanie zadane ponownie w rozmowie); licznik pod P: „zaraz”.
 
 ## 2. Stan (2026-12-13)
 
@@ -469,6 +476,15 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-16: KRESKI WYSOKOŚCI OKRĘTÓW I KONIEC PRZEŁĄCZNIKA „EFEKTY DZIAŁ” W `main` (`2d663b9d`, przez `orch/nowa-gra`,
+  agent na Opusie). KRESKI (`9bea2fd8`): każdy okręt ma kreskę do płaszczyzny startu i znak kursu u stopy, w tej samej siatce
+  co kreski maszyn (`src/gra/mysliwce/kreski.js`); przy płaszczyźnie, po zniszczeniu i w skoku gracza — bez kreski. Koszt na
+  zamrożonym obrazie (~90 maszyn, 365–381 odcinków, 12 par na przemian): GPU +0,005 ms (Q1…Q3 −0,001…+0,013, przebieg
+  z gęstymi próbkami, 1600×900), w 5120×1440 różnice ±0,06 ms w obie strony — w szumie; CPU bez różnicy. „EFEKTY DZIAŁ”
+  (`1dfc673d`): gra zawsze rysuje Tempest i Yamato partią 3D, dawne receptury tylko w demie broni. Sprawdzenie: testy
+  obszarów zielone, narzędzie (start, kreski, dziala3D, mysliwce, salwa) kod 0; w scenie `kreski` także śmierć okrętu
+  i hipercruise. ZALEGŁE: w regule `walka-3d` zostało zdanie o przełączniku „Efekty dział” — plik miał w `main` cudzą
+  niezacommitowaną pracę (odgięcia płyt), poprawić po jej zacommitowaniu.
 - 2026-12-15: RAKIETY TRAFIAJĄ W DUŻY OKRĘT, WIĄZKI, BIERNE KUKŁY BEZ PD W `main` (`7aa5cba7`, przez `orch/nowa-gra`).
   RAKIETY (`52ed4876`, sesja broni): punkt celu leżał na pół wysokości OBRYSU — nad pokładem tam, gdzie kadłub jest niższy
   od nadbudówek (Atlas ~35% punktów), więc zapalnik odpalał w powietrzu; teraz punkt w kolumnie kadłuba z mapy wysokości
