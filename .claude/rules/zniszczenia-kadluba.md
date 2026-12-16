@@ -87,7 +87,8 @@ paths:
   KOLEJNOŚĆ (decyzja użytkownika 2026-12-16 po obejrzeniu: „najpierw powinniśmy zobaczyć falę uderzeniową / okrąg / coś
   w stylu bomby Boba Fetta […] i chwilę po fali najpierw »kulę« środkową i to, jak statek się tam rozpada, a potem flash
   i mocne światło”; plateau, chmurę i stygnięcie chwali — nie ruszać): 0–0,1 s zapaść do punktu (soczewka do środka z puli fal
-  bomb), 0,1–1,3 s cienki DYSK fali w płaszczyźnie okrętu (pochylenie z ziarna do 12°, z boku linia, refrakcja na krawędzi
+  bomb), 0,1–1,3 s cienki DYSK fali w losowej płaszczyźnie, która obraca się w locie o 45–75° (`normalnaDysku`; użytkownik 2026-12-16: „niech
+  leci w różnych kierunkach”; do kamery zablokowanej ani kantem, ani wprost, z boku linia, refrakcja na krawędzi
   z własnej siatki DIST), 0,3–1,3 s KULA plazmy z prawdziwymi płytami jako sylwetkami (tył kuli rysowany za okrętem), kadr
   ciemny; błysk po `STROJENIE.blyskPo` 1,3 s i dalej przebieg wzoru. Krzywe od detonacji — lista `OD_DETONACJI`, reszta od błysku;
   tabela barw wzoru liczy się od błysku. Przy błysku pierścień twarzą do kamery to ledwie ślad (jedyną wielką falą jest dysk).

@@ -8,7 +8,7 @@
 //  - CHMURA: bryła liczona marszem w kuli — kula z guzami (Worley w dwóch skalach), twardy brzeg, barwa z rampy stygnięcia,
 //    plamy sadzy, potem rozpad w strzępy. Głębia fragmentu między środkiem a trafioną powierzchnią — wrak i płyty przed nią
 //    są ciemnymi sylwetkami, a przecięcie idzie po guzach.
-//  - DYSK fali: błona w płaszczyźnie okrętu i krawędź jako wstęga nie cieńsza niż ~1,6 px (z boku dalej cienka linia);
+//  - DYSK fali: błona w losowej płaszczyźnie i krawędź jako wstęga nie cieńsza niż ~1,6 px (z boku dalej cienka linia);
 //    osobna siatka na warstwie DIST załamuje obraz na krawędzi. KULA plazmy w dwóch warstwach: tył za okrętem (prawdziwe
 //    płyty są na nim sylwetkami), przód — sam brzeg i włókna.
 //  - SMUGI: wstęgi ciemnego dymu (krycie) za płonącymi kawałkami, osobno te za chmurą i przed nią.
@@ -190,8 +190,11 @@ export function materialCienia(Z) {
 }
 
 // ── DYSK FALI ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Oś u i v płaszczyzny dysku o normalnej N (zawsze blisko pionu). */
-const bazaDysku = (N) => { const u = zm('vec3', normalize(cross(vec3(0, 1, 0), N))); return [u, zm('vec3', cross(N, u))]; };
+/** Oś u i v płaszczyzny dysku o normalnej N: baza ciągła dla N.z > −1 (dysk obraca się w locie — włókna nie przeskakują). */
+const bazaDysku = (N) => {
+  const a = zm('float', float(1).div(max(N.z.add(1), 0.02))), b = zm('float', N.x.mul(N.y).mul(a).negate());
+  return [zm('vec3', vec3(float(1).sub(N.x.mul(N.x).mul(a)), b, N.x.negate())), zm('vec3', vec3(b, float(1).sub(N.y.mul(N.y).mul(a)), N.y.negate()))];
+};
 
 /** Błona dysku: prawie przezroczysta, promieniste włókna, krótki ogon za krawędzią. `dist` — załamanie obrazu na krawędzi (px). */
 export function materialBlony(Z, dist = false) {

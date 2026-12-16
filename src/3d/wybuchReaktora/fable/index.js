@@ -9,14 +9,14 @@ import * as THREE from 'three/webgpu';
 import { WARIANT_INSTANCJI } from '../../rozgrzewka.js';
 import { zbierzZakres } from '../../zakresyWysylki.js';
 import {
-  I_BLOOM, I_BLOOM0, I_KULA, I_LUNA, NAZWY_PALET, PALETY, STROJENIE, V, WIERSZY, czasDoBlysku, czasZapasci, czasZycia, daneRampy, promienDysku, promienPierscienia, skalaCzasu, wierszeWybuchu
+  I_BLOOM, I_BLOOM0, I_KULA, I_LUNA, NAZWY_PALET, PALETY, STROJENIE, V, WIERSZY, czasDoBlysku, czasZapasci, czasZycia, daneRampy, normalnaDysku, promienDysku, promienPierscienia, skalaCzasu, wierszeWybuchu
 } from './profil.js';
 import { liczSzum3D, szum3D } from './szum.js';
 import {
   WARSTWA_DIST, materialBlony, materialChmury, materialCienia, materialKrawedzi, materialKuli, materialIskier, materialOdlamkow, materialSmug, materialSmugi, materialSwiatla, utworzZasoby
 } from './materialy.tsl.js';
 
-export { promienPierscienia, promienDysku, czasZycia, czasDoBlysku, czasZapasci, STROJENIE, NAZWY_PALET };
+export { normalnaDysku, promienPierscienia, promienDysku, czasZycia, czasDoBlysku, czasZapasci, STROJENIE, NAZWY_PALET };
 
 const N_SZUM = 64, N_RAMPA = 128;
 

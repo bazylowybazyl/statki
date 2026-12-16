@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { wybuchDoTestow, promienPierscienia, promienDysku, czasZycia, czasDoBlysku, STROJENIE, NAZWY_PALET } from '../src/3d/wybuchReaktora/fable/index.js';
+import { wybuchDoTestow, normalnaDysku, promienPierscienia, promienDysku, czasZycia, czasDoBlysku, STROJENIE, NAZWY_PALET } from '../src/3d/wybuchReaktora/fable/index.js';
 import { KRZYWE, PALETY, WIERSZY, daneRampy, krzywa, skalaCzasu, swiatloCpu, wartosc, wierszeWybuchu } from '../src/3d/wybuchReaktora/fable/profil.js';
 import { szum3D } from '../src/3d/wybuchReaktora/fable/szum.js';
 import { acesGryCpu, linearDoSrgbCpu } from '../src/3d/tsl/kolorGry.js';
@@ -191,8 +191,32 @@ test('początek: najpierw dysk fali i kula w ciemności, światło dopiero od b�
   assert.ok(Math.abs(kula - 0.41) < 0.02);
   const W = wierszeOd0(BL + 0.03);
   assert.ok(W[20] > 15 && W[8] > 0.3, 'błysk uderza od razu'); assert.equal(wierszeOd0(BL + 0.1)[57], 0, 'kula znika w błysku');
-  // normalna dysku: jednostkowa, pochylona najwyżej o kąt ze strojenia
-  for (let z = 0; z < 1; z += 0.05) { const Q = wierszeOd0(0.3, { ziarno: z }); assert.ok(Math.abs(Math.hypot(Q[60], Q[61], Q[62]) - 1) < 1e-9 && Q[62] >= Math.cos((STROJENIE.dysk.pochylenie + 0.01) * Math.PI / 180)); }
+});
+
+test('dysk fali: każdy wybuch w inną stronę, obraca się w locie, nigdy kantem do kamery gry', () => {
+  const D = STROJENIE.dysk, kam = [0, -Math.sin(40 * Math.PI / 180), Math.cos(40 * Math.PI / 180)], il = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  let pion = 0, plasko = 0; const kierunki = [];
+  for (let i = 0; i < 400; i++) {
+    const z = (i * 0.618034 + 0.013) % 1, N0 = normalnaDysku(z, 0.1, [0, 0, 0]);
+    let pop = N0;
+    for (let t = 0.1; t <= 1.3; t += 0.04) {
+      const N = normalnaDysku(z, t, [0, 0, 0]);
+      assert.ok(Math.abs(il(N, N) - 1) < 1e-9, 'jednostkowa'); assert.ok(N[2] > -0.9, 'baza w shaderze ciągła');
+      assert.ok(Math.abs(il(N, kam)) >= D.doKamery[0] - 1e-6, `kant: ziarno ${z}, t ${t}`);
+      assert.ok(il(N, pop) > Math.cos(9 * Math.PI / 180), 'obrót płynny'); pop = N;
+    }
+    const kat = Math.acos(il(N0, pop)) * 180 / Math.PI;
+    assert.ok(kat > D.obrot[0] - 2 && kat < D.obrot[1] + 1, `obrót ${kat}°`);
+    assert.ok(Math.abs(il(pop, kam)) <= D.doKamery[1] + 0.02, `koło: ziarno ${z}`);
+    if (Math.abs(N0[2]) < 0.5) pion++; if (Math.abs(N0[2]) > 0.85) plasko++;
+    kierunki.push(N0);
+  }
+  assert.ok(pion > 100 && plasko > 20, `różne kierunki: stojące ${pion}, leżące ${plasko} z 400`);
+  // wiersz bufora niesie tę samą normalną, a kolejne wybuchy wyraźnie różne płaszczyzny
+  const Q = wierszeOd0(0.3, { ziarno: 0.4 }), N = normalnaDysku(0.4, 0.3, [0, 0, 0]);
+  assert.ok(Math.abs(Q[60] - N[0]) + Math.abs(Q[61] - N[1]) + Math.abs(Q[62] - N[2]) < 1e-5);
+  let rozne = 0; for (let i = 1; i < kierunki.length; i++) if (Math.abs(il(kierunki[i], kierunki[i - 1])) < Math.cos(20 * Math.PI / 180)) rozne++;
+  assert.ok(rozne > 320, `sąsiednie ziarna ${rozne}`);
 });
 
 // ── KLEJ STRONY: przełącznik autorów, dryf, reset (autor-atrapa z kontraktu `docs/BRIEF-wybuch-reaktora.md`)

@@ -7,7 +7,7 @@
 //    brzegi zielenieją) — jedna liczba prowadzi barwę od brązu przez bursztyn i żółć do kremu. Druga warstwa, BIEL, wchodzi po 0,4 s, trzyma ~3 s i gaśnie pierwsza.
 //  - CHMURA bierze barwę z rampy stygnięcia (0 — biel, 1 — wygasła), ta sama dla iskier i płomyków.
 // POCZĄTEK (prośba użytkownika 2026-12-16, wzór: ładunek sejsmiczny Jango Fetta): najpierw ciemno — zapaść do punktu, cienki
-// DYSK fali w płaszczyźnie okrętu i kula plazmy, w której okręt się rozpada; dopiero po `blyskPo` błysk i cały przebieg
+// DYSK fali w losowej płaszczyźnie (obraca się w locie) i kula plazmy, w której okręt się rozpada; dopiero po `blyskPo` błysk i cały przebieg
 // z Nexusa. Krzywe z `OD_DETONACJI` liczą czas od detonacji, pozostałe od błysku.
 // Czas `n` = (t − t0) / skala czasu; skala rośnie z L (Atlas świeci dłużej niż Bellator). Wszystko zależy tylko od
 // (t − t0, ziarno, L, paleta).
@@ -50,7 +50,7 @@ export const STROJENIE = {
   zaslona: [0.30, 0.16],                     // ułamek światła w dwóch warstwach PRZED wybuchem (zasłona na bliskich okrętach)
   zaslonaZ: [0.5, 1.25], zaslonaSzer: [0.16, 0.2], tloSzer: 0.1,   // ich wysunięcie ku oku i rozsiew głębi
   // ── dysk fali i kula
-  dysk: { pochylenie: 12, ogon: 0.13, krawedz: 0.0055, jasnosc: 16, refrakcja: 24 },     // pochylenie do … stopni (z ziarna), grubość krawędzi [L], refrakcja [px przy 1440]
+  dysk: { obrot: [45, 75], obrotTau: 0.45, doKamery: [0.24, 0.66], ogon: 0.13, krawedz: 0.0055, jasnosc: 16, refrakcja: 24 },     // obrót w locie [°] i jego stała czasu, |cos| kąta normalnej do kamery gry (kant … koło), grubość krawędzi [L], refrakcja [px przy 1440]
   // ── smugi dymu i szczątki
   smug: 11, smugaOd: [3.1, 4.9], smugaDo: [10.2, 12.2],
   odlamkow: 320, iskier: 200,
@@ -142,6 +142,42 @@ export const czasDoBlysku = (L) => STROJENIE.blyskPo * skalaCzasu(L);
 /** Ile sekund trwa zapaść do punktu przed falą. */
 export const czasZapasci = (L) => 0.1 * skalaCzasu(L);
 
+/** Kierunek do kamery zablokowanej gry (z południa, 40° od pionu) — fala nie może stać do niej dokładnie kantem. */
+const DO_KAMERY = [0, -Math.sin(40 * Math.PI / 180), Math.cos(40 * Math.PI / 180)];
+const ulamek = (x) => x - Math.floor(x);
+/**
+ * Normalna DYSKU fali w chwili nd [s Bellatora] od detonacji → out[o … o + 2]. Każdy wybuch ma własną płaszczyznę w dowolnym
+ * kierunku (z ziarna) i obraca się w locie wokół osi leżącej w tej płaszczyźnie, coraz wolniej (użytkownik 2026-12-16: „niech
+ * leci w różnych kierunkach (niech obraca się)”). Z kolejnych losów wygrywa pierwszy, przy którym fala przez cały lot nie stoi
+ * kantem do kamery gry, a pod koniec nie patrzy w nią wprost (koło przestaje wyglądać jak tarcza w przestrzeni). Bez alokacji; z > −1 przez cały obrót (baza w shaderze ciągła).
+ */
+export function normalnaDysku(ziarno, nd, out, o = 0) { WE[0] = ziarno; WE[1] = nd; liczNormalna(out, o); return out; }
+/** Wejście przez bufor: liczby zmiennoprzecinkowe w argumentach niewklejonej funkcji alokują. */
+const WE = new Float64Array(2);
+function liczNormalna(out, o) {
+  const ziarno = WE[0], nd = WE[1];
+  const D = STROJENIE.dysk, pelny = 1 - Math.exp(-1.2 / D.obrotTau), faza = (1 - Math.exp(-Math.max(0, nd - 0.1) / D.obrotTau)) / pelny;
+  let nx = 0, ny = 0, nz = 1, ax = 1, ay = 0, az = 0, kat = 0;
+  for (let k = 0; k < 64; k++) {
+    nz = ulamek(ziarno * 977.13 + k * 0.7548777);                       // półkula z ≥ 0 wystarcza: N i −N to ten sam dysk
+    const fi = 2 * Math.PI * ulamek(ziarno * 1597.7 + k * 0.5698403), s = Math.sqrt(1 - nz * nz);
+    nx = s * Math.cos(fi); ny = s * Math.sin(fi);
+    // oś obrotu w płaszczyźnie dysku: baza (u, v) normalnej i kąt z ziarna
+    const a = 1 / (1 + nz), b = -nx * ny * a, psi = 2 * Math.PI * ulamek(ziarno * 313.1 + k * 0.618034), cp = Math.cos(psi), sp = Math.sin(psi);
+    ax = cp * (1 - nx * nx * a) + sp * b; ay = cp * b + sp * (1 - ny * ny * a); az = -cp * nx - sp * ny;
+    kat = (D.obrot[0] + (D.obrot[1] - D.obrot[0]) * ulamek(ziarno * 71.7 + k * 0.4142)) * Math.PI / 180;
+    // N obrócone wokół osi a ⟂ N: N cos + (a × N) sin; do kamery — cały obrót, nie tylko końce (zmiana znaku = kant po drodze)
+    const p = nx * DO_KAMERY[0] + ny * DO_KAMERY[1] + nz * DO_KAMERY[2];
+    const q = (ay * nz - az * ny) * DO_KAMERY[0] + (az * nx - ax * nz) * DO_KAMERY[1] + (ax * ny - ay * nx) * DO_KAMERY[2];
+    const e = p * Math.cos(kat) + q * Math.sin(kat);
+    // połowa obrotu wypada ~0,3 s po starcie fali: od tej chwili ma być widać nachyloną tarczę
+    const h = p * Math.cos(kat * 0.6) + q * Math.sin(kat * 0.6), zk = nz * Math.cos(kat) + (ax * ny - ay * nx) * Math.sin(kat);
+    if (p * e > 0 && zk > -0.85 && Math.abs(p) >= D.doKamery[0] && Math.abs(e) >= D.doKamery[0] && Math.abs(e) <= D.doKamery[1] && Math.abs(h) <= D.doKamery[1] + 0.12) break;
+  }
+  const c = Math.cos(kat * faza), s = Math.sin(kat * faza);
+  out[o] = nx * c + (ay * nz - az * ny) * s; out[o + 1] = ny * c + (az * nx - ax * nz) * s; out[o + 2] = nz * c + (ax * ny - ay * nx) * s;
+}
+
 /** Promień krawędzi DYSKU fali [j.] w chwili t [s] od detonacji; 0 — przed falą i po niej. */
 export function promienDysku(t, L) {
   const n = t / skalaCzasu(L);
@@ -228,8 +264,8 @@ export function wierszeWybuchu(out, o, w) {
   // wiersze początku: czas od detonacji, dysk (promień, moc krawędzi, błona), kula (promień, krycie, jasność, punkt), normalna dysku
   out[o + 52] = nd; out[o + 53] = V[I.dyskR]; out[o + 54] = V[I.dyskMoc]; out[o + 55] = V[I.blona];
   out[o + 56] = V[I.kulaR]; out[o + 57] = V[I.kulaA]; out[o + 58] = V[I.kulaJ]; out[o + 59] = V[I.punkt];
-  const kat = STROJENIE.dysk.pochylenie * (0.35 + 0.65 * ((w.ziarno * 7.31) % 1)) * Math.PI / 180, az = w.ziarno * 2 * Math.PI;
-  out[o + 60] = Math.sin(kat) * Math.cos(az); out[o + 61] = Math.sin(kat) * Math.sin(az); out[o + 62] = Math.cos(kat);
+  out[o + 60] = 0; out[o + 61] = 0; out[o + 62] = 1;
+  if (nd < 1.35) { WE[0] = w.ziarno; WE[1] = nd; liczNormalna(out, o + 60); }
   out[o + 63] = 0.8 + 1.9 * s * s * (3 - 2 * s);
   return true;
 }

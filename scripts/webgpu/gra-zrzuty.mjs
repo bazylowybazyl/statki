@@ -2541,7 +2541,7 @@ async function scenaObronyPunktowej() {
  * (b) wolna z bliska (okręt ~180 px przy szerokości 1280). Z (b) — mediana barw na okręgach r / L (kąty z dala od poziomej
  * smugi) obok tabeli wzoru (`barwy` w raporcie). Opcje: --wrModel (okręt kukły); --wrSzybko 1
  * — bez strzelania (rdzeń w zero rozkazem) i bez czekania (jedna chwila świata, obraz przewijany); --wrKadry ab | a | b;
- * --wrBarwy 1 — trzy barwy; --wrDwa 1 — dwa wybuchy naraz; --wrTrzy 1 — trzy nachodzące na siebie; --wrPoczatek 1 — sam początek
+ * --wrBarwy 1 — trzy barwy; --wrDwa 1 — dwa wybuchy naraz; --wrTrzy 1 — trzy nachodzące na siebie; --wrFale N — N wybuchów, każdy z falą w innej płaszczyźnie (chwile 0,15 / 0,4 / 0,8 s od detonacji); --wrPoczatek 1 — sam początek
  * (dysk fali, kula, błysk) w chwilach od DETONACJI: kamera gry, z bliska i z boku (poza tym wszystkie czasy sceny są OD BŁYSKU, jak w tabeli wzoru); --wrBok 1 — widok z boku; --wrGracz 1 — ginie Atlas gracza;
  * --wrPomiar N — koszt GPU na zatrzymanym obrazie, N par na przemian z wybuchem / bez (cały kadr);
  * --wrPomiarTylko <kawałek nazwy chwili>.
@@ -2648,6 +2648,7 @@ async function scenaWybuchuReaktora() {
     }
   }
   if (Number(args.wrTrzy || 0)) wynik.trzy = await trzyWybuchyNaraz(dodaj, doChwili, wKadrze);
+  if (Number(args.wrFale || 0)) wynik.fale = await faleWRoznychKierunkach(dodaj, wKadrze, Number(args.wrFale));
   wynik.stats = await json(`${Wn}.reaktor.stats()`);
   await json(`${Wn}.reaktor.zamroz(null)`); await json(`${HAK}.ustaw({ pauza: false })`);
   await json("document.body.classList.remove('bez-hud')");
@@ -2687,6 +2688,24 @@ async function trzyWybuchyNaraz(dodaj, doChwili, wKadrze) {
       console.log(`  ${n}: wiek wybuchów ${wiek.join(' / ')} s, szpilki ${w[n]}%`);
     }
   }
+  return w;
+}
+/** FALE W RÓŻNYCH KIERUNKACH (`--wrFale N`): N razy świeży świat i śmierć Bellatora; obraz przewijany na zatrzymanym świecie. */
+async function faleWRoznychKierunkach(dodaj, wKadrze, ileFal) {
+  const Wn = `${HAK}.wnetrznosci`, w = [];
+  for (let i = 0; i < ileFal; i++) {
+    await json(`${Wn}.reaktor.zamroz(null)`); await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.reset()`); await czekaj(700 + 330 * i);
+    const id = await dodaj(1500, 100);
+    await czekaj(500); await json(`${Wn}.zniszczRdzen(${id})`);
+    for (const t0 = Date.now(); Date.now() - t0 < 8000 && !(await json(`${Wn}.reaktor.stan()`)).length;) await klatki(1);
+    await json(`${HAK}.ustaw({ pauza: true })`);
+    const q = (await json(`${Wn}.reaktor.stan()`))[0];
+    if (!q) { console.log('wybuchReaktora: fale — brak wybuchu'); kod = 1; return w; }
+    for (const t of [0.15, 0.4, 0.8]) { await json(`${Wn}.reaktor.zamroz(${t})`); await wKadrze(`45-fala-${i + 1}-${t.toFixed(2)}`, { tryb: 'zablokowana', przes: [750, 50, 0], zoom: 0.17 * H / 900 }); }
+    w.push(+q.ziarno.toFixed(4));
+  }
+  await json(`${Wn}.reaktor.zamroz(null)`); await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.reset()`);
+  console.log(`wybuchReaktora: fale, ziarna ${w.join(' / ')}`);
   return w;
 }
 /** Koszt GPU nowego wybuchu: zatrzymany obraz, pary faz z wybuchem / bez (grupa ukryta) na przemian (ABBA), w kilku chwilach. */
