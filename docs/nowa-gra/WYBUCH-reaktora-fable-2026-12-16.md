@@ -45,3 +45,24 @@ Numer wybuchu szedł do fragmentu zwykłym varyingiem float; dla numeru 1 bywał
 pikseli czytała wiersze pierwszego wybuchu. Odsetek pikseli odstających od sąsiada nad i pod sobą, trzy wybuchy naraz,
 1600 × 900: przed poprawką do 3,5%, po niej 0,17–0,97% (jeden wybuch 0,26–0,28%). Ostatnie ~1% brało się z kratki rozsiewu
 głębi — potem węższej i przesuwanej z czasem obrazu.
+
+## Promienie i światło na kadłubach (12-16)
+
+Opis i zasady — reguła `zniszczenia-kadluba`. Koszt promieni „zwykłe” wobec „wyłączone” (`--wrPromienie 1 --wrPomiar 10
+--rozm 5120x1440`, obraz zatrzymany, 10 par na przemian, mediana różnicy czasu GPU i ćwiartki):
+
+| chwila | różnica [ms] | ćwiartki |
+|---|---|---|
+| dysk 0,3 s | 0,125 | 0,09 – 0,15 |
+| kula 1,1 s, blisko | 0,05 | −0,02 – 0,08 |
+| błysk + 0,3 s | 0,14 | 0,12 – 0,16 |
+| zalanie + 1,5 s | 0,13 | 0,12 – 0,15 |
+| chmura + 5,7 s | 0,08 | 0,07 – 0,10 |
+| chmura + 8,2 s | 0,12 | 0,08 – 0,24 |
+| chmura + 5,7 s, blisko | 0,16 | 0,06 – 0,18 |
+| chmura + 8,2 s, blisko | 0,04 | 0,02 – 0,05 |
+
+Pomiar zrobiony przy mocy światła kadłubów 100 (światło jest włączone po obu stronach porównania — jego kosztu osobno nie ma).
+Próby odrzucone po zrzutach: znacznik w płaskiej płaszczyźnie środka (przecinał kadłub stojącego obok Atlasa — czarny dziób),
+barwa mgiełki z rampy stygnięcia (cytrynowa na złotym zalaniu — teraz barwa zalania na 2,2 L), małe źródło 0,4 L w zalaniu (za mocne
+cienie przy okręcie zasłaniającym środek — teraz ~1 L).

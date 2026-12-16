@@ -137,3 +137,15 @@ test('Core3D: promienie po blasku, gaszone co render, kernele tylko ze zgłoszen
   const { PRZELACZNIK_PROMIENI_WYBUCHU: X } = await import('../src/gra/wnetrznosci/wybuchReaktora.js');
   assert.deepEqual(X.opcje.map((o) => o.wartosc), Object.keys(P.POZIOMY_PROMIENI)); assert.equal(X.domyslna, 'zwykle'); assert.equal(X.tryb, 'naZywo');
 });
+
+test('klatka z promieniami i światłem kadłubów bez alokacji', async () => {
+  const { allocatedBytes, untilSteady } = await import('./helpers/alokacje.mjs');
+  const w = egzemplarz(), kamera = kam(), K = { t: 0, kamera, poczatek: [100, 50, 0] };
+  w.start({ x: 0, y: 0, z: 0, L: 600, t0: 10, ziarno: 0.3 }); w.start({ x: 900, y: 0, z: 0, L: 1700, t0: 11, ziarno: 0.7 });
+  let i = 0, zgloszone = 0;
+  const krok = () => { K.t = 11 + (i++ % 900) * 0.01; w.klatka(K); S.ustawSwiatloWybuchu(w.kadluby, w.nKadlubow, kamera); if (w.promienie.on) zgloszone++; };
+  // próg jak w `wybuchReaktora.test.mjs` (64 B — liczby na wejściu), z zapasem na liczby w polach zgłoszenia; obiekt na klatkę to więcej
+  const b = await untilSteady(() => allocatedBytes(krok, 2000), (x) => x < 256000, { warm: () => { for (let q = 0; q < 2000; q++) krok(); } });
+  assert.ok(zgloszone > 1000); assert.ok(b < 256000, `klatka alokuje: ${b} B / 2000 klatek`);
+  console.log(`# alokacje: ${(b / 2000).toFixed(0)} B / klatkę`);
+});
