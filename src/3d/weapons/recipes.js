@@ -1216,17 +1216,17 @@ RECIPES.laserPD = {
 // TYLKO NOWA GRA (rozstrzygnięcie sesji prowadzącej 2026-12-15: z rzeczy, które użytkownik widział w demach, nic nie zmieniamy
 // bez jego decyzji): `RECIPES.ciws` zostaje DAWNĄ recepturą (`CIWS_DAWNY` — dema `atlas3d-webgpu`, `halo_ring_demo`,
 // `zniszczenia-webgpu`… bit w bit), dopóki ktoś nie wywoła `ustawWygladCiws` — robi to tylko moduł walki gry (przełącznik
-// „Wygląd CIWS”); od tej chwili wylot, pocisk i trafienie CIWS idą z `CIWS_MINIGUN`.
+// „Wygląd CIWS”). W grze WeaponFx przekazuje profil do Dziala3D, a bez tej partii działa CIWS_MINIGUN.
 // ODMIANY (przełącznik nowej gry „Wygląd CIWS”, `ustawWygladCiws`): `zloty` (domyślny) — złote smugi średniej długości;
 // `strumien` — długie pomarańczowe smugi zlewające się w strumień; `iskry` — krótkie biało-gorące kreski, mocniejszy błysk.
 // Barwa, szerokość i smuga pocisku są w obiekcie konfiguracji, który WeaponFx czyta co klatkę (ten sam obiekt na rozmiar —
 // zmiana działa od razu, bez nowego pipeline'u).
 export const WYGLAD_CIWS = Object.freeze({
-  zloty: Object.freeze({ kolor: [3.3, 2.05, 0.7], szer: 2.6, dl: 14, smuga: 0.008, minPx: 2.2, minGrow: 10,
+  zloty: Object.freeze({ ciws: true, ogon: 61, kolor: [3.3, 1.48, 0.22], szer: 2.6, dl: 14, smuga: 0.008, minPx: 2.2, minGrow: 10,
     blysk: [3.6, 2.8, 1.6], blysk1: [2.6, 1.0, 0.25], zar: [2.4, 0.95, 0.22], plomien: [3.4, 1.9, 0.55], s: 1, iskry: 3, swiatlo: 0.35 }),
-  strumien: Object.freeze({ kolor: [3.5, 1.45, 0.38], szer: 2.2, dl: 26, smuga: 0.04, minPx: 2, minGrow: 10,
+  strumien: Object.freeze({ ciws: true, ogon: 172, kolor: [3.5, 0.78, 0.09], szer: 2.2, dl: 26, smuga: 0.04, minPx: 2, minGrow: 10,
     blysk: [3.6, 2.4, 1.2], blysk1: [2.6, 0.75, 0.15], zar: [2.6, 0.8, 0.15], plomien: [3.4, 1.5, 0.4], s: 1, iskry: 2, swiatlo: 0.3 }),
-  iskry: Object.freeze({ kolor: [3.8, 3.1, 2.0], szer: 3.2, dl: 9, smuga: 0.0035, minPx: 2.6, minGrow: 10,
+  iskry: Object.freeze({ ciws: true, ogon: 29, kolor: [3.8, 3.1, 2.0], szer: 3.2, dl: 9, smuga: 0.0035, minPx: 2.6, minGrow: 10,
     blysk: [4.0, 3.5, 2.6], blysk1: [3.0, 1.4, 0.4], zar: [2.8, 1.3, 0.4], plomien: [3.8, 2.6, 1.0], s: 1.35, iskry: 5, swiatlo: 0.5 })
 });
 export const WYGLAD_CIWS_DOMYSLNY = 'zloty';
@@ -1265,6 +1265,7 @@ export function ustawWygladCiws(nazwa) {
 }
 /** Czy CIWS rysuje się nowym wyglądem (gra po `ustawWygladCiws`), a nie dawnym (dema). */
 export const wygladCiwsGry = () => _ciwsGra;
+export const profilCiwsGry = () => _ciwsGra ? _ciwsW : null;
 
 // DAWNA receptura CIWS (port dema bronie-webgpu, zadanie 17) — dema, bit w bit
 const CIWS_DAWNY = {
@@ -1287,7 +1288,14 @@ const CIWS_DAWNY = {
   }
 };
 
-// NOWY wygląd CIWS (minigun, gra)
+// Łuski i rzadki dym z istniejących pul, wspólne dla obu ścieżek gry przy zbliżeniu.
+export function dodatkiCiws(fx, m, S) {
+  const P = sp(m.x, m.y, _P), D = sd(m.angle, _D);
+  if (fxRandom.next() < 0.5) E(fx.debris, K.CASING, 1, off(P, D, -12 * m.scale, _T), rot(D, -1.6, _R)).cone(0.5, 0.18).speed(30 * S, 70 * S).life(0.8, 1.4).drag(0.4, 0.4).s0(0.7 * S, 0.7 * S).s1(0.7 * S, 0.7 * S).color(0.2, 0.08, 0.02).color1(BRASS[0], BRASS[1], BRASS[2]).spin(18).x01(3, 0).emit();
+  if (fxRandom.next() < 0.12) E(fx.smoke, 0, 1, off(P, D, 2 * S, _T), D).cone(0.5, 0.18).speed(8, 24).life(0.5, 0.9).s0(2, 2).s1(8, 8).color(0.7, 0.4, 0.15).color1(0.28, 0.27, 0.26).alpha(0.1, 0.1).fade(0.05, 1.3).grow(0.5).x01(6, 5).emit();
+}
+
+// Receptura gry bez partii Dziala3D.
 const CIWS_MINIGUN = {
   muzzle(ctx, m, S0) {
     const fx = ctx.fx, w = _ciwsW;
@@ -1300,10 +1308,9 @@ const CIWS_MINIGUN = {
     E(fx.add, K.GLOW, 1, P, D).life(0.04, 0.04).s0(3 * S, 3 * S).s1(9 * S, 9 * S).colors(w.blysk, w.blysk1).mix(20).fade(0.003, 2).emit();
     // ŻAR wylotu: poświata dłuższa niż odstęp strzałów serii (~0,06 s) — przy ciągłym ogniu lufa świeci bez przerwy
     E(fx.add, K.GLOW, 1, off(P, D, -2 * S, _T), D).life(0.16, 0.16).s0(5 * S, 5 * S).s1(7 * S, 7 * S).colors(w.zar, w.zar).alpha(0.55, 0.55).fade(0.02, 1.6).emit();
-    // iskry z wylotu i łuski (mosiądz) w bok
+    // iskry z wylotu
     E(fx.spark, K.SPARK, w.iskry, P, D).cone(0.3, 0.18).speed(160 * S, 420 * S).life(0.06, 0.18).drag(1.2, 1.2).color(3.0, 2.2, 1.1).x01(7 * S, 0.32).x23(0.06, 1.2).emit();
-    if (fxRandom.next() < 0.5) E(fx.debris, K.CASING, 1, off(P, D, -12 * m.scale, _T), rot(D, -1.6, _R)).cone(0.5, 0.18).speed(30 * S, 70 * S).life(0.8, 1.4).drag(0.4, 0.4).s0(0.7 * S, 0.7 * S).s1(0.7 * S, 0.7 * S).color(0.2, 0.08, 0.02).color1(BRASS[0], BRASS[1], BRASS[2]).spin(18).x01(3, 0).emit();
-    if (fxRandom.next() < 0.12) E(fx.smoke, 0, 1, off(P, D, 2 * S, _T), D).cone(0.5, 0.18).speed(8, 24).life(0.5, 0.9).s0(2, 2).s1(8, 8).color(0.7, 0.4, 0.15).color1(0.28, 0.27, 0.26).alpha(0.1, 0.1).fade(0.05, 1.3).grow(0.5).x01(6, 5).emit();
+    dodatkiCiws(fx, m, S);
     if (fxRandom.next() < w.swiatlo) ctx.lights.flash(m.x, m.y, 1.0, 0.62, 0.25, 1.1, 70 * S, 0.06, 1.5, 0.3, 20);
   },
   impact(ctx, p, hull, hit) {

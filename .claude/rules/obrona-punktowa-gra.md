@@ -147,16 +147,16 @@ paths:
   wieże, żywe, celujące, aktywna, zestrzelone, pociski PD, małe cele, tryb, wygląd), `ustawObrone(tryb)`, `wygladCiws(v)`,
   `salwaOkretu(id, celId)` (salwa NPC w cel — narzędzia), `wiezePd(id?)` (czopy wież PD), `stats().fx.rakietyOkretow`
   (trafienia rakietą na okręt).
-- WYGLĄD „MINIGUN” — TYLKO W GRZE (`RECIPES.ciws`, `src/3d/weapons/recipes.js`, `CIWS_MINIGUN`; dema bez wywołania
-  `ustawWygladCiws` mają dawną recepturę `CIWS_DAWNY` bit w bit — rozstrzygnięcie sesji prowadzącej: z rzeczy widzianych przez
-  użytkownika w demach nic bez jego decyzji; moduł walki gry włącza nowy wygląd przełącznikiem): ciepłe smugi (TRACER, barwa HDR > 1 — bloom), długość =
-  `dl` + prędkość × `smuga`, najmniejsza szerokość na ekranie `minPx` 2 px do `minGrow` × szerokości (czytelne z kamery
-  zablokowanej z daleka); wylot: gwiazda błysku, krótki jęzor płomienia, ŻAR wylotu (poświata 0,16 s — przy serii co 0,06 s
-  świeci ciągle), iskry, mosiężne łuski, rzadki dym, światło co któryś strzał; trafienie małego celu — iskry; rakieta
-  zestrzelona — mały wybuch w przestrzeni (`droneBlast` × 0,7, `efekty.js`). Wirnik luf obrotowych (`wieze3D.js`, `WIRNIK`):
-  strzał wieży rozpędza blok luf do pełnych obrotów, bez ognia zwalnia — kąt w macierzy instancji, bez pipeline'u.
-  ODMIANY (przełącznik „Wygląd CIWS”, `WYGLAD_CIWS`, konfiguracja pocisku zmieniana w miejscu — bez pipeline'u): „złote
-  smugi” (domyślnie), „strumień” (długie pomarańczowe), „białe iskry” (krótkie biało-gorące, mocniejszy błysk).
+- WYGLĄD CIWS — w grze `WeaponFx` kieruje Mk I i Mk II do wspólnej partii `Dziala3D` z Tempestem i Yamato.
+  W F2 „Wygląd CIWS” czeka na wybór docelowej odmiany. „Złote smugi” (domyślne), „strumień” (długie pomarańczowe)
+  i „białe iskry” (krótkie, mocniejszy błysk) zmieniają także pociski w locie. Profil z `WYGLAD_CIWS` obowiązuje od
+  `ustawWygladCiws` w grze. Dema zachowują `CIWS_DAWNY`.
+  - Rdzeń i zwężająca się smuga leżą w osi ruchu względem strzelca w XYZ. Długość ogranicza przebyta droga,
+    potem decydują odmiana, rozmiar i stałe ziarno pocisku. Minimum ekranowe zależy od głębi w kamerze.
+  - Błysk w osi lufy, żar do 135 ms między strzałami i krótkie iskry jadą z wylotem. Przy zbliżeniu dochodzą
+    mosiężne łuski i rzadki dym. Wirnik luf (`wieze3D.js`, `WIRNIK`) rozpędza się w serii, potem zwalnia.
+  - Błysk trafienia i odpryski gasną do 235 ms w układzie celu. Bez normalnej iskry lecą we wszystkich kierunkach,
+    na płycie na zewnątrz. Zestrzelenie rakiety ma osobny wybuch z jej efektów. Testy `obronaPunktowaObraz`.
 - LICZBY (Node, nastawy gry, PD ×2; `node scripts/obrona-punktowa.mjs [--scen A] [--salwy 1] [--tarcze 1]` — wynik z polem `los`, 9 tys. j.): trzy Bellatory (36 rakiet) w Atlasa —
   bez PD dochodzi 25, z PD 17 (zestrzelone 12, ~390 strzałów CIWS); Atlas (57 rakiet) w Bellatora — z PD dochodzi 56
   (zestrzelona 1: Bellator ma 6 luf, salwa przechodzi przez okno 3 tys. j. w ~1,5 s); wróg z AI przez 40 s (60 rakiet
