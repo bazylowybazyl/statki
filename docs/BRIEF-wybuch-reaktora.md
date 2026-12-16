@@ -28,7 +28,7 @@ Wzór wyznacza poprzeczkę i przebieg, nie technikę. Można zrobić lepiej niż
 
 - Kamera: perspektywa 50°, domyślnie z południa, 40° od pionu; gracz może ją dowolnie obracać i przybliżać. Z każdej strony
   efekt ma być bryłą w przestrzeni. Typowo okręt ma 100–200 px, z bliska wypełnia kadr. Ekran użytkownika: 5120 × 1440, 240 Hz.
-- L: frachtowiec ~500 j., Bellator ~590 j., Atlas ~1,5 tys. j. Do kilku wybuchów naraz.
+- L: Bellator ~600 j., frachtowiec ~900 j., Iron Skull ~1300 j., Atlas ~1700 j. Do kilku wybuchów naraz.
 - three.js r183, `three/webgpu`, wyłącznie TSL, jeden renderer Core3D, post i bloom gry (HDR, próg ~0,9, ACES). Pułapki:
   `.claude/rules/webgpu-tsl.md`. Zasady repo: `AGENTS.md`.
 - Pule i grafy raz, zero alokacji i zero kompilacji pipeline'ów w klatce, barwa przez uniform. Koszt z bliska (cały kadr
