@@ -155,3 +155,39 @@ test('moduł: klatka bez alokacji', async () => {
   // próg 64 B na klatkę: liczby na wejściu (czas w obiekcie klatki) V8 pakuje na stercie; obiekt albo tablica to więcej
   assert.ok(b < 128000, `klatka alokuje: ${b} B / 2000 klatek`);
 });
+
+// ── KLEJ STRONY: przełącznik autorów, dryf, reset (autor-atrapa z kontraktu `docs/BRIEF-wybuch-reaktora.md`)
+test('klej: zdarzenie idzie do wybranego autora, zmiana autora i barwy przejmuje trwające wybuchy, reset czyści', async () => {
+  const { ObrazWybuchuReaktora, PRZELACZNIK_WYBUCHU_REAKTORA, PRZELACZNIK_BARWY_REAKTORA } = await import('../src/gra/wnetrznosci/wybuchReaktora.js');
+  const { utworzRejestr } = await import('../src/gra/przelaczniki.js');
+  class Atrapa {
+    constructor({ rodzic }) { this.rodzic = rodzic; this.L = []; this.klatki = []; }
+    async przygotuj() { this.gotowy = true; }
+    start(w) { this.L.push({ ...w }); }
+    klatka(k) { this.klatki.push({ t: k.t, poczatek: [...k.poczatek] }); }
+    wyczysc() { this.L.length = 0; }
+    stats() { return { aktywne: this.L.length }; }
+  }
+  const autor = (wartosc) => ({ wartosc, etykieta: wartosc, Klasa: Atrapa, pierscien: promienPierscienia, zycie: czasZycia });
+  const fale = [], ctx = { u: { X: 1000, Y: 2000 }, okr3d: { grupa: new THREE.Group() }, impulsReaktora: (...a) => fale.push(a) };
+  const o = new ObrazWybuchuReaktora(ctx, { core: { cameraPersp: 'kamera' }, autorzy: [autor('a'), autor('b')] });
+  await o.start();
+  assert.equal(o.aktywny, false, 'wariant dawny — nowy obraz nie bierze zdarzeń');
+  o.ustawWariant('a');
+  const ok = { id: 7, model: { zRamy: (x, y, z) => [x + 500, y, z], bodies: [{ vel: { x: 30, y: 0, z: 0 } }] } };
+  o.detonacja(ok, 1, 2, 3, 600, 50, 102);
+  const A = o.obrazy.get('a'), B = o.obrazy.get('b'), w = A.L[0];
+  assert.deepEqual([w.x, w.y, w.z, w.vx, w.L, w.t0, w.paleta], [501, 2, 3, 30, 600, 50, 'pomaranczowy']);
+  assert.ok(w.ziarno >= 0 && w.ziarno < 1);
+  assert.equal(fale.length, 1); assert.equal(fale[0][4].L, 600); assert.ok(fale[0][4].pierscien(0.18, 600) > 700);
+  o.przedRenderem(51, { cel: [1100, 2200, 5] });
+  assert.equal(A.klatki.at(-1).t, 51); assert.deepEqual(A.klatki.at(-1).poczatek, [100, 200, 5]);
+  o.zamroz(0.25); o.przedRenderem(58, { cel: [1100, 2200, 5] }); assert.equal(A.klatki.at(-1).t, 50.25); o.zamroz(null);
+  o.ustawBarwe('zielony'); assert.equal(A.L.length, 1); assert.equal(A.L[0].paleta, 'zielony');
+  o.ustawWariant('b'); assert.equal(A.L.length, 0); assert.equal(B.L[0].t0, 50); assert.equal(B.L[0].ziarno, w.ziarno); assert.equal(B.L[0].paleta, 'zielony');
+  o.poResecie(); assert.equal(o.stan().length + B.L.length, 0);
+  const R = utworzRejestr();
+  assert.equal(R.dodaj({ ...PRZELACZNIK_WYBUCHU_REAKTORA }), 'fable'); assert.equal(R.dodaj({ ...PRZELACZNIK_BARWY_REAKTORA }), 'pomaranczowy');
+  assert.ok([PRZELACZNIK_WYBUCHU_REAKTORA, PRZELACZNIK_BARWY_REAKTORA].every((p) => p.tryb === 'naZywo'));
+  assert.deepEqual(PRZELACZNIK_BARWY_REAKTORA.opcje.map((q) => q.wartosc), [...NAZWY_PALET]);
+});

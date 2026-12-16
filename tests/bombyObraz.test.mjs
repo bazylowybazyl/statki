@@ -303,3 +303,15 @@ test('reaktor: jeden impuls z komory bez bomb, powrót mniejszy od frontu, wygas
   klatka(0);
   assert.equal(o.nReaktorow + o.fale.n + o.nSwiatel + o.efekty.siatki[2].geometry.instanceCount, 0);
 });
+
+test('nowy wybuch reaktora: sama refrakcja razem z pierścieniem światła i dryfem okrętu, bez dawnego błysku i świateł', async () => {
+  const { promienPierscienia } = await import('../src/3d/wybuchReaktora/fable/index.js');
+  const { o, klatka } = await scenaDetonacji();
+  o.impulsReaktora([0, 0, 50], 5, 102, 2, { vx: 40, vy: 0, vz: 0, L: 600, pierscien: promienPierscienia });
+  klatka(5.18);
+  assert.equal(o.stat.fale, 1); assert.equal(o.stat.poswiaty + o.nSwiatel, 0);
+  const u = o.fale.siatki[0];
+  assert.ok(Math.abs(u.userData.R - promienPierscienia(0.18, 600)) < 1e-6 && Math.abs(u.position.x - 7.2) < 1e-6);
+  klatka(5.84); assert.equal(o.stat.powroty, 1);
+  klatka(6.7); assert.equal(o.nReaktorow, 0);
+});

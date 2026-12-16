@@ -78,11 +78,27 @@ paths:
   linia HUD (gracz zniszczony, rdzeń, silniki), kokpit i karta celu (`kokpitDane.js`: RDZEŃ % · SILNIKI n/m, OKRĘT ZNISZCZONY).
   `kolejkaWybuchow.js` (czysta): opóźnione wybuchy po OBIEKCIE okrętu lustra, czyszczona przy resecie (F9 — czas fizyki od
   0, id od 1); `ObrazWnetrznosci.poResecie` gasi też emitery efektów zniszczeń starych okrętów (pośrednik `removed`).
-  `wybuchReaktora(…)` w `obraz.js` — JEDNO MIEJSCE podmiany obrazu wybuchu reaktora (użytkownik chce docelowo wybuchów „jak
-  w Nexus: The Jupiter Incident” — nowy efekt od zera; dzisiejszy na gazie jest przejściowy). `obraz.js`: wybuchy na GAZIE (`createExplosionFactory`, opcja `z` — kamery 3D: domena, źródła, żar na prawdziwej
+  WYBUCH REAKTORA (12-16, wzór z Nexus: The Jupiter Incident — `docs/nowa-gra/WZOR-wybuch-nexus-2026-12-16.md`, zlecenie
+  i kontrakt modułu `docs/BRIEF-wybuch-reaktora.md`): `wybuchReaktora(…)` w `obraz.js` oddaje zdarzenie klejowi
+  `wybuchReaktora.js` (lista `AUTORZY` — kolejny autor = jeden wpis; trwające wybuchy przechodzą do wybranego autora z tym
+  samym czasem i ziarnem; dryf z prędkością okrętu z chwili detonacji). Moduł Fable `src/3d/wybuchReaktora/fable/`: `profil.js`
+  (czysty: STROJENIE, krzywe czasu z pomiaru wzoru, palety, wiersze bufora, lustro CPU światła), `materialy.tsl.js`
+  (jeden bufor storage wierszy, wzory cząstek z haszu numeru i ziarna — bez atrybutów instancji), `szum.js`, `index.js`.
+  Zasady obrazu: jedna liczba (prima) prowadzi barwę od brązu do kremu, biel osobno; światło ma krycie tła rosnące
+  z jasnością i dwie warstwy zasłony PRZED wybuchem z głębią rozsianą na piksel (okręt wchodzi w blask bez linii cięcia);
+  CIEŃ rysowany przed światłem gasi wrak i płyty przed środkiem — sylwetki; chmura to marsz po kuli z guzami Worleya w dwóch
+  skalach, głębia między środkiem a powierzchnią; wszystkie koła liczone jako brzeg KULI (zgodne z falą refrakcji z boku
+  szerokiego kadru); bloom gry słabnie w zalaniu (`STROJENIE.bloom`), inaczej biel zjada sylwetki. Skala czasu (L / 600)^0,25.
+  Fala refrakcji: `ctx.impulsReaktora(…, dane)` — front z pierścieniem światła, bez dawnego błysku, drobin i prześwietlenia.
+  PRZEŁĄCZNIKI TYMCZASOWE: „Wybuch reaktora” (`wybuchReaktora`: nowy — Fable / dawny) i „Barwa wybuchu reaktora”
+  (`barwaReaktora`: pomarańczowa / zielona / błękitna) — czekają na wybór autora (dojdą wersje Astry i Gemini) i barwy; potem
+  wpisy i przegrane wersje znikają. Sprawdzenie: `node --test tests/wybuchReaktora.test.mjs`, scena `wybuchReaktora` narzędzia
+  (`--wrSzybko 1` — przewijanie na zatrzymanym świecie, opcje w opisie funkcji); hak `__gra.wnetrznosci.reaktor.zamroz(s)`;
+  liczby — `docs/nowa-gra/WYBUCH-reaktora-fable-2026-12-16.md`. Wariant DAWNY i pozostałe wybuchy: GAZ (`createExplosionFactory`, opcja `z` — kamery 3D: domena, źródła, żar na prawdziwej
   wysokości; hak `muzzleGas` WeaponFx zdejmowany — walka bez gazu z luf jak dotąd): RDZEŃ — `capital` (0,17 L, ≤ 240) + `cut`
   wzdłuż osi po 0,28 s + 2 × `escort` w płytach. Wyłącznie główna detonacja reaktora przekazuje punkt komory
-  przez `ctx.impulsReaktora` do puli poświat i fal DIST (F2 „Wybuchy bomb i reaktorów”, reguła `walka-3d`, „Bomby”).
+  przez `ctx.impulsReaktora` do puli poświat i fal DIST (F2 „Wybuchy bomb i reaktorów”, reguła `walka-3d`, „Bomby”; przy
+  nowym wybuchu ten przełącznik steruje tylko falami refrakcji).
   ŚMIERĆ — `capital` w środku (0,13 L, ≤ 180; drugi wybuch w tej samej domenie gazu dokarmia
   ogień — biała kula przez sekundy) + 3–4 wtórne `cruiser` /
   `escort` w losowych płytach przez ~2 s (punkty w ramie M — jadą z wrakiem). Efekty zniszczeń z dema (`DamageFx`, styl
