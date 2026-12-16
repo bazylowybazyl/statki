@@ -10,6 +10,7 @@
 // ============================================================
 import { Core3D } from '../../3d/core3d.js';
 import { WybuchReaktora as WybuchFable, promienPierscienia as pierscienFable, czasZycia as zycieFable, czasDoBlysku as blyskFable, czasZapasci as zapascFable } from '../../3d/wybuchReaktora/fable/index.js';
+import { ustawSwiatloWybuchu } from '../../3d/okretySzkielet/swiatloKadluba.js';
 import { scenaNaFizyke } from '../uklad.js';
 
 export const AUTORZY = Object.freeze([
@@ -37,6 +38,19 @@ export const PRZELACZNIK_BARWY_REAKTORA = Object.freeze({
   domyslna: 'pomaranczowy',
   tryb: 'naZywo'
 });
+export const PRZELACZNIK_PROMIENI_WYBUCHU = Object.freeze({
+  id: 'promienieWybuchu',
+  nazwa: 'Promienie wybuchu',
+  krotko: 'promienie wybuchu',
+  opis: 'Snopy światła nowego wybuchu reaktora: wrak, lecące płyty i okręty przed wybuchem rzucają cienie w jego mgiełce, jak przy Słońcu.',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: 'wylaczone', etykieta: 'wyłączone' }),
+    Object.freeze({ wartosc: 'zwykle', etykieta: 'zwykłe' }),
+    Object.freeze({ wartosc: 'mocne', etykieta: 'mocne' })
+  ]),
+  domyslna: 'zwykle',
+  tryb: 'naZywo'
+});
 
 const POJEMNOSC = 8;
 const rekord = () => ({ zyje: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, L: 0, t0: 0, ziarno: 0, paleta: '', pierscien: null, zapasc: 0, blysk: 0 });
@@ -54,6 +68,7 @@ export class ObrazWybuchuReaktora {
     this._k = { t: 0, kamera: null, poczatek: this.poczatek };
     this._p = [0, 0, 0];
     this.zamrozony = null;       // narzędzia: chwila od detonacji [s] zamiast czasu gry
+    this.bezKadlubow = false;    // narzędzia (A/B): bez światła wybuchu wprost na kadłubach
     this.ukryty = false;         // narzędzia (koszt A/B): wybuch trwa, ale nic nie rysuje
     this.stat = { odpalone: 0 };
   }
@@ -69,6 +84,9 @@ export class ObrazWybuchuReaktora {
     this.wariant = v;
     if (this.obraz) for (const w of this.trwa) if (w.zyje) { w.paleta = this.barwa; this.obraz.start(w); }
   }
+
+  /** Poziom promieni (przełącznik) — wszyscy autorzy, którzy je mają. */
+  ustawPromienie(v) { for (const o of this.obrazy.values()) o.ustawPromienie?.(v); }
 
   ustawBarwe(v) {
     this.barwa = v;
@@ -91,7 +109,7 @@ export class ObrazWybuchuReaktora {
     this.stat.odpalone++;
   }
 
-  poResecie() { for (const w of this.trwa) w.zyje = false; for (const o of this.obrazy.values()) o.wyczysc(); this.zamrozony = null; }
+  poResecie() { for (const w of this.trwa) w.zyje = false; for (const o of this.obrazy.values()) o.wyczysc(); this.zamrozony = null; ustawSwiatloWybuchu(null, 0, null); }
 
   /** Klatka: `czas` — czas fizyki obrazu, `cam` — kamera klatki gry (cel kadru = początek małych liczb). */
   przedRenderem(czas, cam) {
@@ -102,13 +120,15 @@ export class ObrazWybuchuReaktora {
       if (this.zamrozony !== null) { w.zyje = true; n++; t = w.t0 + this.zamrozony; }
     }
     const o = this.obraz;
-    if (!o || (!n && !o.stats().aktywne)) return;
-    if (this.ukryty) { o.wyczysc(); this._wroci = true; return; }
+    if (!o || (!n && !o.stats().aktywne)) { ustawSwiatloWybuchu(null, 0, null); return; }
+    if (this.ukryty) { o.wyczysc(); this._wroci = true; ustawSwiatloWybuchu(null, 0, null); return; }
     if (this._wroci) { this._wroci = false; for (const w of this.trwa) if (w.zyje) o.start(w); }
     scenaNaFizyke(this.ctx.u, cam.cel[0], cam.cel[1], cam.cel[2], this.poczatek);
     const K = this._k;
     K.t = t; K.kamera = this.core.cameraPersp;
     o.klatka(K);
+    // światło wprost na kadłubach (moduł wybuchu nie zna okrętów); oko — kamera tego samego renderu
+    ustawSwiatloWybuchu(o.kadluby, this.bezKadlubow ? 0 : o.nKadlubow || 0, K.kamera);
   }
 
   /** Narzędzia: zatrzymany obraz w chwili `s` od detonacji (ostatniej, gdy trwa kilka) — null wraca do czasu gry. */

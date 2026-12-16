@@ -24,7 +24,7 @@ import {
   Fn, If, Loop, abs, atan, clamp, cos, dot, exp, float, floor, fract, length, log, max, min, mix, select, sin, smoothstep, sqrt, step,
   storage, texture, uint, uniform, vec2, vec3, vec4
 } from 'three/tsl';
-import { mgielkaTSL, smugiWUber } from './smugiSlonca.js';
+import { alfaBezWybuchu, mgielkaTSL, smugiWUber } from './smugiSlonca.js';
 import { SMUGI_TUNE, ZNACZNIK_TARCZY } from './slonceWybory.js';
 
 /** Widoczna część tarczy w pikselu z alfy celu sceny (znacznik tarczy — `slonceWybory.js`). */
@@ -49,6 +49,8 @@ export function utworzBlaskSlonca() {
     uSondaRad: uniform(new THREE.Vector4(0, 0, 0, 0)),
     uSondaOn: uniform(0),
     uBlaskTarcza: uniform(0),
+    // przesunięcie alfy za wybuchem reaktora w tym renderze (0 — nie ma go; promienie wybuchu)
+    uPrzesWybuchu: uniform(0),
     // A/B NARZĘDZI (nie wybór gracza): 1 — barwa po krzywej z maską „to Słońce” i wygaszaniem z siłą blasku, 2 — jak przed
     // rundą 2 (bez maski i wygaszania; porównanie zrzutów w scenie `slonce`, `--barwyR2 1`). Wartości 1 / 2, nie 0 / 1 —
     // pułapka 46 (powrót uniformu do zera po kompilacji nie dochodzi do GPU)
@@ -61,7 +63,9 @@ export function utworzBlaskSlonca() {
     sondaRO: storage(attr, 'vec4', 1).toReadOnly().setName('slonceSondaOdczyt'),
     kernel: null,
     // smugi Słońca (smugiSlonca.js — `zbudujSmugiSlonca`) albo null
-    smugi: null
+    smugi: null,
+    // promienie wybuchu reaktora (src/3d/wybuchReaktora/promienie.tsl.js) albo null
+    promienie: null
   };
 }
 
@@ -118,7 +122,7 @@ export function zbudujSondeSlonca(B, sceneTexture, bezpieczny) {
         If(uvS.x.greaterThanEqual(0.0).and(uvS.y.greaterThanEqual(0.0)).and(uvS.x.lessThanEqual(1.0)).and(uvS.y.lessThanEqual(1.0)), () => {
           // widoczność z ZNACZNIKA TARCZY w alfie sceny (nie z jasności — oświetlony kadłub, okna i dysze przed tarczą
           // nie udają tarczy; emitery addytywne są przezroczyste)
-          const w = widocznoscZAlfy(bezpieczny(texture(sceneTexture, uvS)).a).toVar();
+          const w = widocznoscZAlfy(alfaBezWybuchu(B, bezpieczny(texture(sceneTexture, uvS)).a.toVar())).toVar();
           if (doWid) { suma.addAssign(w); n.addAssign(1.0); }
           srodek.addAssign(poz.mul(w.mul(wagaC)));
           wc.addAssign(w.mul(wagaC));
@@ -195,7 +199,7 @@ export function zastosujBlaskSlonca(B, sceneColor, uvTex, uAspect) {
   wTarczy.assign(0.0);
   // widoczna część tarczy w tym pikselu (znacznik w alfie sceny) i ALFA 1 na wyjście — znacznik nie wychodzi na kanwę
   // (niezależnie od gałęzi blasku: tarcza bywa w kadrze także przy sile 0)
-  const visPix = widocznoscZAlfy(sceneColor.a).toVar();
+  const visPix = widocznoscZAlfy(alfaBezWybuchu(B, sceneColor.a)).toVar();
   // max(a, 1): znacznik tarczy i znacznik pustego nieba (oba ujemne, także po mieszaniu z dymem albo mgłą wojny) dają 1;
   // przed znacznikami alfa za niebem była zawsze ≥ 1 (niebo pisało 1), więc obraz na kanwie bez zmian
   sceneColor.a.assign(max(sceneColor.a, float(1.0)));

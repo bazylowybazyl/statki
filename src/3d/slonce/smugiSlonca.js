@@ -20,7 +20,7 @@
 // przez nie poświatę (ciemne kliny) i dokłada stałą, słabą MGIEŁKĘ × T (ośrodek, w którym widać cienie brył).
 // Koszt i liczby: `docs/nowa-gra/SMUGI-slonca-2026-12-14.md`.
 // ============================================================
-import { PUSTKA_BRZEG_PX, PUSTKA_PRZEJSCIE_PX, PUSTKA_ZAPAS, SMUGI_TUNE, ZNACZNIK_PUSTKI, ZNACZNIK_TARCZY } from './slonceWybory.js';
+import { PROG_PRZESUNIECIA, PUSTKA_BRZEG_PX, PUSTKA_PRZEJSCIE_PX, PUSTKA_ZAPAS, SMUGI_TUNE, ZNACZNIK_PUSTKI, ZNACZNIK_TARCZY } from './slonceWybory.js';
 import { StorageTexture, StorageBufferAttribute, HalfFloatType, RGBAFormat, LinearFilter, ClampToEdgeWrapping, RepeatWrapping, Vector4 } from 'three/webgpu';
 import {
   Fn, If, Loop, Return, atan, clamp, cos, exp, float, floor, int, length, log, max, min, mix, select,
@@ -37,8 +37,8 @@ const DWA_PI = Math.PI * 2;
 const T1 = SMUGI_MASKA.wTarczy / SMUGI_MASKA.promienie;
 const LN_MIN = Math.log(1.6);
 
-function celSmug(nazwa) {
-  const t = new StorageTexture(SMUGI_MASKA.katy, SMUGI_MASKA.promienie);
+export function celSmug(nazwa, katy = SMUGI_MASKA.katy, promienie = SMUGI_MASKA.promienie) {
+  const t = new StorageTexture(katy, promienie);
   t.type = HalfFloatType;
   t.format = RGBAFormat;
   t.minFilter = LinearFilter;
@@ -106,6 +106,9 @@ export function odczytTCpu(profil, rho, lnK) {
   const j = Math.floor(xc), f = xc - j;
   return profil[j] * (1 - f) + profil[Math.min(j + 1, NR - 1)] * f;
 }
+
+/** Alfa sceny bez przesunięcia za wybuchem reaktora (`bezPrzesuniecia`, slonceWybory.js); bez wybuchu dodaje 0. */
+export const alfaBezWybuchu = (B, a) => a.add(select(a.lessThan(PROG_PRZESUNIECIA), B.uPrzesWybuchu, float(0.0)));
 
 // t osi promienia → v tekstury (teksel j trzyma wartość na końcu teksela, t = (j + 1) / NR)
 const vZT = (t) => clamp(t.sub(0.5 / SMUGI_MASKA.promienie), 0.5 / SMUGI_MASKA.promienie, 1 - 0.5 / SMUGI_MASKA.promienie);
@@ -204,7 +207,7 @@ export function zbudujSmugiSlonca(B, sceneTexture, bezpieczny) {
         If(uvS.x.greaterThanEqual(0.0).and(uvS.y.greaterThanEqual(0.0)).and(uvS.x.lessThanEqual(1.0)).and(uvS.y.lessThanEqual(1.0)), () => {
           // skala pustki z PRAWDZIWEJ tarczy (środek i promień rzutu), nie ze źródła smug przesuniętego do skrawka — inaczej
           // niebo przy skrawku czytało się w skali tarczy jako zasłona (ciemny pierścień wokół tarczy)
-          p.assign(pustkaTSL(bezpieczny(texture(sceneTexture, uvS)).a, length(q.sub(B.uBlask.xy)).div(R0), rPx));
+          p.assign(pustkaTSL(alfaBezWybuchu(B, bezpieczny(texture(sceneTexture, uvS)).a.toVar()), length(q.sub(B.uBlask.xy)).div(R0), rPx));
         });
         e.addAssign(p);
       }
@@ -338,7 +341,7 @@ export function smugiWUber(B, p, uvTex) {
     const st = S.stanRO.element(0);
     // własna PUSTKA piksela (surowa alfa sceny): sylwetka w tarczy i w blasku przy niej
     const R0 = max(B.uBlask.z, 1e-5);
-    const pPix = pustkaTSL(S.bezpieczny(texture(S.scena, uvTex, float(0))).a, length(p.sub(B.uBlask.xy)).div(R0), promienPx(R0, S.uPar)).toVar();
+    const pPix = pustkaTSL(alfaBezWybuchu(B, S.bezpieczny(texture(S.scena, uvTex, float(0))).a.toVar()), length(p.sub(B.uBlask.xy)).div(R0), promienPx(R0, S.uPar)).toVar();
     const wP = exp(re.negate().div(0.18));
     const N = min(Tp, mix(float(1.0), pPix, wP));
     // w — przepuszczalność dla mgiełki (źródło: tarcza + korona — w T)

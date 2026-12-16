@@ -56,6 +56,7 @@ export const STROJENIE = {
   odlamkow: 320, iskier: 200,
   // ── otoczenie
   swiatlo: { moc: 120, zasieg: 11 },         // światło na okolicę (Core3D.fx.lights): moc HDR i zasięg w L
+  kadluby: { moc: 34, zasieg: 11, blisko: 0.8 },   // światło wprost na kadłubach (`swiatloKadluba.js`): moc [jak barwa światła Słońca], zasięg i odległość połowy mocy [L]
   bloom: -0.85,                              // w trakcie zalania bloom gry słabnie o ten ułamek siły bazowej (inaczej biel zjada sylwetki)
 };
 
@@ -102,13 +103,25 @@ const S = {
   // rozżarzone krawędzie rozrywanych płyt z pełnym bloomem to biała plama zanim pokaże się kula
   bloomPocz: krzywa([0, 0, 0.04, 0.8, 0.35, 0.75, 0.7, 0.25, 1.2, 0.2, 1.3, 0]),
   zaslona: krzywa([0, 0.6, 0.6, 1, 3.3, 1, 4.2, 0.62, 5.2, 0.3, 6.5, 0.2, 12, 0.2]),
+  // PROMIENIE (`../promienie.tsl.js`): moc mgiełki przed błyskiem (od detonacji) i po nim, promień źródła i zasięg mgiełki [L],
+  // gaszenie zalania w cieniu, barwa z rampy stygnięcia, jasność [HDR], od której punkt źródła świeci w pełni
+  promPocz: krzywa([0.14, 0, 0.35, 0.55, 0.7, 0.85, 1.15, 1.15, 1.3, 1.2, 1.45, 0.7, 1.6, 0]),
+  prom: krzywa([0, 0, 0.03, 1, 0.22, 1, 0.6, 0.6, 3, 0.5, 4, 0.55, 5.5, 0.62, 7, 0.5, 8.3, 0.32, 9.6, 0.13, 10.8, 0.02, 11.8, 0]),
+  promR: krzywa([0, 0.26, 0.1, 0.35, 0.3, 0.6, 0.6, 0.9, 3.2, 1, 4.5, 0.94, 6, 0.9, 9, 0.95, 12, 1]),
+  promZ: krzywa([0, 1.1, 0.08, 2.6, 3.2, 2.4, 5.5, 2, 9, 1.5, 12, 1.2]),
+  promC: krzywa([0, 0, 0.06, 1, 3.5, 1, 6, 0.9, 9, 0.6, 11, 0]),
+  promU: krzywa([0, 0.36, 0.03, 0.08, 0.1, 0.2, 0.25, 0.3, 0.5, 0.24, 0.9, 0.14, 3, 0.16, 5, 0.32, 7, 0.44, 9, 0.56, 11, 0.64]),
+  promRef: krzywa([0, 2, 4.5, 2, 6.5, 1.6, 7.7, 1.1, 8.7, 0.6, 9.7, 0.25, 10.7, 0.08, 12, 0.03]),
+  // światło na kadłuby okolicy (ułamek `STROJENIE.kadluby.moc`): przed błyskiem sama kula, potem błysk, zalanie i stygnięcie
+  kadlPocz: krzywa([0.16, 0, 0.5, 0.06, 1.2, 0.16, 1.3, 0.8, 1.4, 0]),
+  kadl: krzywa([0, 0, 0.02, 1, 0.14, 1, 0.45, 0.62, 3.2, 0.55, 4.5, 0.34, 6, 0.19, 7.5, 0.09, 9, 0.03, 10.5, 0]),
   // przygaszenie wszystkiego, co stoi przed środkiem (sylwetki na jasnym tle)
   cien: krzywa([0.05, 0, 0.35, 0.6, 0.7, 0.8, 5, 0.84, 6.7, 0.74, 8, 0.45, 9.4, 0.12, 10.4, 0]),
 };
 export const KRZYWE = Object.freeze(S);
 // Wartości wszystkich krzywych jednej chwili w jednej tablicy (`V`; chwila na wejściu w `V[N_K]`): liczby double wracające
 // z funkcji V8 pakuje na stercie, a klatka ma nie alokować.
-const OD_DETONACJI = new Set(['dyskR', 'dyskMoc', 'blona', 'punkt', 'kulaR', 'kulaA', 'kulaJ', 'cienPocz', 'bloomPocz']);
+const OD_DETONACJI = new Set(['dyskR', 'dyskMoc', 'blona', 'punkt', 'kulaR', 'kulaA', 'kulaJ', 'cienPocz', 'bloomPocz', 'promPocz', 'kadlPocz']);
 const NAZWY = Object.keys(S), ZERO = Uint8Array.from(NAZWY, (k) => (OD_DETONACJI.has(k) ? 1 : 0)), LISTA = NAZWY.map((k) => S[k]), N_K = LISTA.length;
 const I = Object.freeze(Object.fromEntries(NAZWY.map((k, i) => [k, i])));
 export const V = new Float64Array(N_K + 2);
@@ -269,8 +282,8 @@ export function wierszeWybuchu(out, o, w) {
   out[o + 63] = 0.8 + 1.9 * s * s * (3 - 2 * s);
   return true;
 }
-/** Miejsca w `V`: ułamek mocy światła na okolicę (0…1) i osłabienia bloomu (0…1) ostatnio policzonej chwili. */
-export const I_LUNA = I.luna, I_BLOOM = I.bloom, I_BLOOM0 = I.bloomPocz, I_KULA = I.kulaA;
+/** Miejsca w `V` (`MIEJSCE` — wszystkie): ułamek mocy światła na okolicę (0…1) i osłabienia bloomu (0…1) ostatnio policzonej chwili. */
+export const I_LUNA = I.luna, I_BLOOM = I.bloom, I_BLOOM0 = I.bloomPocz, I_KULA = I.kulaA, MIEJSCE = I;
 
 /** Stosunek kanału do primy z gładkim sufitem. */
 const stosunek = (a, b) => (a * b) / Math.sqrt(a * a + b * b);

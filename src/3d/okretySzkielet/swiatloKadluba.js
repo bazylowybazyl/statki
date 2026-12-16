@@ -24,6 +24,7 @@ import {
   If, acos, min, cameraViewMatrix, clamp, diffuseColor, dot, float, length, max, metalness, mix, normalView, normalize, renderGroup,
   select, sin, smoothstep, uniform, vec3, vec4
 } from 'three/tsl';
+import { Vector4 } from 'three/webgpu';
 import { enableGridLights } from '../fx/lightGrid.js';
 import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 
@@ -63,6 +64,37 @@ export const SWIATLO_KADLUBA_DOMYSLNE = Object.freeze(Object.fromEntries(Object.
 export function ustawSwiatloKadluba(o = {}) {
   for (const [k, v] of Object.entries(o)) if (SWIATLO_KADLUBA[k] && Number.isFinite(Number(v))) SWIATLO_KADLUBA[k].value = Number(v);
   return Object.fromEntries(Object.entries(SWIATLO_KADLUBA).map(([k, u]) => [k, u.value]));
+}
+
+// ŚWIATŁO WYBUCHU REAKTORA wprost na kadłubach (użytkownik 2026-12-16: „wybuch powinien oświetlać tak jak słońce”): do dwóch
+// źródeł, miejsce WZGLĘDEM OKA (duże liczby tylko na CPU), bez bramki cienia ciał — siatka świateł działa tylko w cieniu planet.
+// `poz` — xyz, zasięg [j.]; `barwa` — barwa × moc (jak barwa światła Słońca), odległość połowy mocy [j.]. Moc 0 — gałąź stoi.
+const zrodloWybuchu = () => Object.freeze({ poz: shared(new Vector4(0, 0, 0, 0)), barwa: shared(new Vector4(0, 0, 0, 0)) });
+export const SWIATLO_WYBUCHU = Object.freeze([zrodloWybuchu(), zrodloWybuchu()]);
+/** Ile mocy światła wybuchu dociera na odległość `d` [j.] (lustro grafu): połowa w `blisko`, zero od `zasieg`. */
+export function spadekWybuchu(d, blisko, zasieg) {
+  const q = d / Math.max(blisko, 1e-3), w = Math.max(0, 1 - Math.pow(d / Math.max(zasieg, 1e-3), 4));
+  return w * w / (1 + q * q);
+}
+/**
+ * Światła wybuchów tej klatki: `dane` — po 8 liczb (x, y, z sceny, zasięg, r, g, b × moc, połowa mocy), `n` źródeł (najwyżej
+ * 2), `kamera` — kamera tego renderu (macierz świata aktualna). Bez alokacji; n = 0 gasi.
+ */
+export function ustawSwiatloWybuchu(dane, n, kamera) {
+  const oko = n > 0 ? kamera.matrixWorld.elements : null;
+  for (let i = 0; i < 2; i++) {
+    const Z = SWIATLO_WYBUCHU[i], o = i * 8;
+    if (i >= n) { if (Z.poz.value.w !== 0) { Z.poz.value.set(0, 0, 0, 0); Z.barwa.value.set(0, 0, 0, 0); } continue; }
+    Z.poz.value.set(dane[o] - oko[12], dane[o + 1] - oko[13], dane[o + 2] - oko[14], dane[o + 3]);
+    Z.barwa.value.set(dane[o + 4], dane[o + 5], dane[o + 6], Math.max(1, dane[o + 7]));
+  }
+}
+/** Źródło `i` w punkcie P (względem oka): { L — kierunek do źródła (świat), barwa }. */
+function zWybuchu(Z, P) {
+  const d = vec3(Z.poz.xyz.sub(P)).toVar(), dl = float(max(length(d), 1.0)).toVar();
+  const q = dl.div(Z.barwa.w), x = dl.div(Z.poz.w), x2 = x.mul(x), w = max(float(1.0).sub(x2.mul(x2)), 0.0);
+  // kula wybuchu jest duża: z bliska świeci też zza krawędzi pokładu (zawinięcie = jej rozmiar kątowy)
+  return { L: d.div(dl), barwa: Z.barwa.xyz.mul(w.mul(w)).div(q.mul(q).add(1.0)), wrap: clamp(float(0.7).div(q), 0.0, 0.6) };
 }
 
 const U = SWIATLO_KADLUBA;
@@ -147,6 +179,13 @@ function owin(model, V, fill, P, gasnie, sufit) {
         const w = p.wrap;
         const dod = max(nl.add(w).div(w.add(1.0)), 0.0).sub(max(nl, 0.0));
         rl.directDiffuse.addAssign(barwa.mul(max(dod, 0.0)).mul(diffuseColor.rgb.mul(float(1.0).sub(metalness))).mul(1 / Math.PI));
+      });
+      // wybuchy reaktorów: rozproszone i połysk modelu klasy, druga strona kadłuba zostaje ciemna
+      if (rl && rl.directDiffuse) for (const Z of SWIATLO_WYBUCHU) If(Z.poz.w.greaterThan(0.0), () => {
+        const z = zWybuchu(Z, P), Lw = vec3(normalize(cameraViewMatrix.mul(vec4(z.L, 0.0)).xyz)).toVar();
+        const barwa = vec3(z.barwa).toVar(), nl = dot(normalView, Lw).toVar(), zw = z.wrap;
+        direct.call(this, { lightDirection: Lw, lightColor: barwa, reflectedLight: rl, lightNode: null }, builder);
+        rl.directDiffuse.addAssign(barwa.mul(max(max(nl.add(zw).div(zw.add(1.0)), 0.0).sub(max(nl, 0.0)), 0.0)).mul(diffuseColor.rgb.mul(float(1.0).sub(metalness))).mul(1 / Math.PI));
       });
       return wynik;
     };

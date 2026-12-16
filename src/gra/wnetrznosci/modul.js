@@ -7,7 +7,7 @@
 // Hak narzędzi `window.__gra.wnetrznosci`: stan(), rdzen(id), silniki(id), ustaw(wl), stats().
 // ============================================================
 import { ObrazWnetrznosci, OBRAZ_WNETRZNOSCI } from './obraz.js';
-import { PRZELACZNIK_BARWY_REAKTORA, PRZELACZNIK_WYBUCHU_REAKTORA } from './wybuchReaktora.js';
+import { PRZELACZNIK_BARWY_REAKTORA, PRZELACZNIK_PROMIENI_WYBUCHU, PRZELACZNIK_WYBUCHU_REAKTORA } from './wybuchReaktora.js';
 import { wnetrznosciModelu, rodzajStanowiska, WNETRZNOSCI } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
@@ -44,6 +44,8 @@ export const modulWnetrznosci = {
     S.obraz = new ObrazWnetrznosci(ctx);
     const reaktor = S.obraz.reaktor, barwa = (v) => reaktor.ustawBarwe(v), wariant = (v) => reaktor.ustawWariant(v);
     barwa(R?.dodaj ? R.dodaj({ ...PRZELACZNIK_BARWY_REAKTORA, przyZmianie: barwa }) : PRZELACZNIK_BARWY_REAKTORA.domyslna);
+    const promienie = (v) => reaktor.ustawPromienie(v);
+    promienie(R?.dodaj ? R.dodaj({ ...PRZELACZNIK_PROMIENI_WYBUCHU, przyZmianie: promienie }) : PRZELACZNIK_PROMIENI_WYBUCHU.domyslna);
     wariant(R?.dodaj ? R.dodaj({ ...PRZELACZNIK_WYBUCHU_REAKTORA, przyZmianie: wariant }) : PRZELACZNIK_WYBUCHU_REAKTORA.domyslna);
     // reset (F9): stan przełącznika do rdzenia, kolejka wybuchów i emitery zniszczeń starych okrętów precz
     ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { ctx.F.wnetrznosci?.(S.wl); S.obraz?.poResecie(); } });
@@ -101,6 +103,7 @@ export const modulWnetrznosci = {
       zniszczRdzen: (id) => ctx.F.zdalna.rozkaz('zniszczRdzen', id),
       /** Wybuch reaktora (narzędzia): obraz zatrzymany `s` sekund od detonacji (null — czas gry) i trwające wybuchy. */
       reaktor: { zamroz: (s = null) => S.obraz?.reaktor.zamroz(s), stan: () => S.obraz?.reaktor.stan() ?? [], stats: () => S.obraz?.reaktor.stats() ?? null,
+        kadluby: (wl = true) => { if (S.obraz) S.obraz.reaktor.bezKadlubow = !wl; return !!wl; },
         ukryj: (u = true) => { if (S.obraz) S.obraz.reaktor.ukryty = !!u; return !!u; } },
       ustaw: (wl) => { const v = wl ? 'wl' : 'wyl'; if (ctx.przelaczniki?.ma?.('wnetrznosci')) ctx.przelaczniki.ustaw('wnetrznosci', v); else { S.wl = !!wl; ctx.F.wnetrznosci?.(S.wl); } return S.wl; },
       wl: () => S.wl,

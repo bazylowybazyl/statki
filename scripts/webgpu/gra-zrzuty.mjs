@@ -2544,7 +2544,8 @@ async function scenaObronyPunktowej() {
  * --wrBarwy 1 — trzy barwy; --wrDwa 1 — dwa wybuchy naraz; --wrTrzy 1 — trzy nachodzące na siebie; --wrFale N — N wybuchów, każdy z falą w innej płaszczyźnie (chwile 0,15 / 0,4 / 0,8 s od detonacji); --wrPoczatek 1 — sam początek
  * (dysk fali, kula, błysk) w chwilach od DETONACJI: kamera gry, z bliska i z boku (poza tym wszystkie czasy sceny są OD BŁYSKU, jak w tabeli wzoru); --wrBok 1 — widok z boku; --wrGracz 1 — ginie Atlas gracza;
  * --wrPomiar N — koszt GPU na zatrzymanym obrazie, N par na przemian z wybuchem / bez (cały kadr);
- * --wrPomiarTylko <kawałek nazwy chwili>.
+ * --wrPomiarTylko <kawałek nazwy chwili>; --wrPromienie 1 — snopy światła i burty okrętów w locie szczątków: bez / z
+ * (--wrPoziomy wylaczone,zwykle,mocne), --wrBurty 1 — kadr bez światła na kadłubach, --wrMaska 1 — podgląd maski.
  */
 const WZOR_CZASY = [0.05, 0.11, 0.18, 0.26, 0.36, 0.5, 1, 2.7, 3.7, 4.7, 5.7, 6.7, 7.7, 8.7, 9.7, 10.7, 11.7];
 const POCZATEK_CZASY = [0.03, 0.08, 0.15, 0.25, 0.4, 0.6, 0.8, 1, 1.2, 1.3, 1.35, 1.5, 1.8];
@@ -2561,8 +2562,11 @@ async function scenaWybuchuReaktora() {
   const g0 = (await json(`${Wk}.okrety()`)).find((o) => o.gracz).pozycja;
   let id = (await json(`${Wk}.okrety()`)).find((o) => o.gracz).id;
   const dodaj = (dx, dy, dz = 0, kurs = -Math.PI / 2, m = model) => json(`${Wk}.dodajOkret('${m}', { x: ${g0[0] + dx}, y: ${g0[1] + dy}, z: ${g0[2] + dz}, kurs: ${kurs}, dzialajacy: true })`);
-  if (!gracz) id = await dodaj(1900, 0);
-  const sasiad = await dodaj(1900 + 420, 620, 0, 2.6, 'bellator');
+  const promienie = !!Number(args.wrPromienie || 0);
+  // promienie: ginący obok Atlasa, drugi Bellator między nim a kamerą gry (na południe i wyżej), trzeci tuż za nim
+  if (!gracz) id = promienie ? await dodaj(950, 420) : await dodaj(1900, 0);
+  const sasiad = promienie ? await dodaj(950 + 330, 420 - 420, 420, 0.5, 'bellator') : await dodaj(1900 + 420, 620, 0, 2.6, 'bellator');
+  if (promienie) await dodaj(950 - 620, 420 + 560, -60, 2.4, 'bellator');
   await czekaj(900);
   await json("document.body.classList.add('bez-hud')");
   const sync0 = (await json(`${HAK}.stats()`)).pipelineSync;
@@ -2605,6 +2609,34 @@ async function scenaWybuchuReaktora() {
     }
     return w;
   };
+  if (promienie) {
+    // PROMIENIE (`--wrPromienie 1`): świat leci naprawdę (szczątki w locie), w każdej chwili od detonacji pauza i kadry bez / z
+    // promieniami (`--wrPoziomy`), kamera gry i z bliska; `-ciemne-burty` — bez światła wprost na kadłubach
+    const C = "(await import('/src/3d/core3d.js')).Core3D";
+    await json(`${Wn}.zniszczRdzen(${id})`);
+    for (const s of args.wrCzasy ? czasy : [0.6, 1, 1.35, 1.6, 3, 6, 8, 9.5]) {
+      const r = await doChwili(s, 1, true);
+      if (!r) { kod = 1; break; }
+      const { przes, L: Ld } = await przesWybuchu(s), n = `37-prom-${String(s.toFixed(2)).padStart(5, '0')}`;
+      for (const [k, o] of [['a', { tryb: 'zablokowana', przes: [przes[0] * 0.8, przes[1], 0], zoom: 0.3 * W / 1600 }], ['b', { tryb: 'wolna', az: Number(args.wrAz ?? 25), kat: Number(args.wrKat ?? 50), przes, zoom: zoomB(Ld) * 1.9 }]]) {
+        if (!kadry.includes(k)) continue;
+        for (const p of String(args.wrPoziomy || 'wylaczone,zwykle').split(',')) {
+          await json(`${HAK}.przelaczniki.ustaw('promienieWybuchu', '${p}')`); await wKadrze(`${n}-${k}-${p}`, o);
+        }
+        if (Number(args.wrBurty || 0)) { await json(`${Wn}.reaktor.kadluby(false)`); await wKadrze(`${n}-${k}-ciemne-burty`, o); await json(`${Wn}.reaktor.kadluby(true)`); }
+        if (Number(args.wrMaska || 0)) { await json(`(async () => { ${C}.promieniePodglad = 1; return 1; })()`); await wKadrze(`${n}-${k}-maska`, o); await json(`(async () => { ${C}.promieniePodglad = 0; return 1; })()`); }
+      }
+      wynik.kadry[s] = +r.t.toFixed(3);
+    }
+    await json(`${HAK}.przelaczniki.ustaw('promienieWybuchu', 'zwykle')`);
+    wynik.promienie = await json(`(async () => ({ ...${C}.promienieStats }))()`);
+    if (Number(args.wrPomiar || 0)) wynik.pomiar = await pomiarWybuchuReaktora(Number(args.wrPomiar), przesWybuchu, zoomB, (await json(`${Wn}.reaktor.stan()`)).at(-1).blysk, 'promienie');
+    const s = await json(`${HAK}.stats()`);
+    wynik.pipelineSync = s.pipelineSync - sync0;
+    if (wynik.pipelineSync > 0) { console.log(`wybuchReaktora: pipeline'y w klatce ${wynik.pipelineSync} ${JSON.stringify(s.pipelineSyncNazwy)}`); kod = 1; }
+    await json(`${Wn}.reaktor.zamroz(null)`); await json(`${HAK}.ustaw({ pauza: false })`); await json("document.body.classList.remove('bez-hud')");
+    return wynik;
+  }
   await odpal(id);
   let pierwszy = true;
   for (const s of czasy) {
@@ -2709,7 +2741,7 @@ async function faleWRoznychKierunkach(dodaj, wKadrze, ileFal) {
   return w;
 }
 /** Koszt GPU nowego wybuchu: zatrzymany obraz, pary faz z wybuchem / bez (grupa ukryta) na przemian (ABBA), w kilku chwilach. */
-async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB, blysk) {
+async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB, blysk, co = 'wybuch') {   // co: 'promienie' — koszt samych promieni
   const w = {}, FAZA = Number(args.wrFazaMs) || 700;
   for (const [nazwa, s0, skala] of [['dysk 0,3 s', 0.3 - blysk, 1], ['kula 1,1 s blisko', 1.1 - blysk, 1.9], ['plateau 1,5 s', 1.5, 1], ['chmura 5,7 s', 5.7, 1], ['chmura 8,2 s', 8.2, 1], ['chmura 5,7 s blisko', 5.7, 1.9], ['chmura 8,2 s blisko', 8.2, 1.9]]) {
     if (args.wrPomiarTylko && !nazwa.includes(String(args.wrPomiarTylko))) continue;
@@ -2724,7 +2756,7 @@ async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB, blysk) {
       let klatek = 0, probek = 0, czas = 0;
       const coIle = C.gpuTimerSampleEvery; C.gpuTimerSampleEvery = 1;
       const faza = async (ukryj) => {
-        R.ukryj(ukryj); for (let i = 0; i < 10; i++) await raf();
+        if (${co === 'promienie'}) window.__gra.przelaczniki.ustaw('promienieWybuchu', ukryj ? 'wylaczone' : 'zwykle'); else R.ukryj(ukryj); for (let i = 0; i < 10; i++) await raf();
         // faza = stała liczba próbek zegara GPU (przy zajętej karcie przychodzą rzadko), najdłużej 8 × faza
         const gpu = [], t0 = performance.now(); let s0 = C.gpuFrameSamples;
         while (gpu.length < 12 && performance.now() - t0 < ${FAZA * 8}) { await raf(); klatek++; if (C.gpuFrameSamples !== s0) { s0 = C.gpuFrameSamples; gpu.push(C.gpuFrameMs); } }

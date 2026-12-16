@@ -58,6 +58,7 @@ import { RULON, rulonInverse } from '../warp/rulon.js';
 import { applyFogOfWar, createFogPostUniforms } from '../fog/fogOfWarPost.js';
 import { CLOAK_SCREEN, applyCloakScreens, applyCloakView, cloakViewUniform } from '../cloak/cloakView.js';
 import { barwaTarczyPoKrzywej, zastosujBlaskSlonca } from '../slonce/blaskSlonca.js';
+import { zastosujPromienieWybuchu } from '../wybuchReaktora/promienie.tsl.js';
 
 /** Ile źródeł gorącego powietrza przyjmuje uber w klatce (Core3D.pushHeatHazeWorld). */
 export const MAX_HEAT_HAZE_SOURCES = 24;
@@ -479,6 +480,8 @@ export function createUberPost({ sceneTexture, bloomTexture = null, uniforms, di
       sceneColor.rgb.mulAssign(rulonInv.z);
     });
 
+    // Promienie wybuchu reaktora (nowa gra): cień sylwetek w jego świetle — przed blaskiem, który zdejmuje znaczniki z alfy.
+    if (blask?.promienie) zastosujPromienieWybuchu(blask.promienie, sceneColor, uvTex, uAspect);
     // Blask nowego Słońca (nowa gra): poświata, gwiazda, promienie, smuga, odbicia, welon — × widoczność z sondy.
     const wTarczy = blask ? zastosujBlaskSlonca(blask, sceneColor, uvTex, uAspect) : null;
 

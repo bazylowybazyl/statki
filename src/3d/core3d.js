@@ -34,7 +34,9 @@ import { uniformNode, uniformsAdapter } from './tsl/uniformy.js';
 import { HEAT_TILE_PX, MAX_HEAT_HAZE_SOURCES, createPostUniforms, createUberPost, hdrBezpieczny, heatHazeTileMask } from './tsl/postGry.js';
 import { utworzBlaskSlonca, zbudujSondeSlonca } from './slonce/blaskSlonca.js';
 import { zbudujSmugiSlonca } from './slonce/smugiSlonca.js';
-import { SLONCE_STAN, SLONCE_TUNE, ksztaltSmug, rzutTarczy, silaBlasku, silaSmug } from './slonce/slonceWybory.js';
+import { zbudujPromienieWybuchu } from './wybuchReaktora/promienie.tsl.js';
+import { PROMIENIE_TUNE, rzutZrodla } from './wybuchReaktora/promienieProfil.js';
+import { PRZESUNIECIE_WYBUCHU, SLONCE_STAN, SLONCE_TUNE, ksztaltSmug, rzutTarczy, silaBlasku, silaSmug } from './slonce/slonceWybory.js';
 import { zbierzZakres } from './zakresyWysylki.js';
 import { BloomGryCompute } from './tsl/bloomCompute.js';
 import { resizeRenderTarget } from './renderTargetResize.js';
@@ -840,6 +842,8 @@ export const Core3D = {
   // sonda do wysłania w passie compute bloomu (_sondaDue), czas poprzedniej klatki (wygładzenie), liczniki.
   _blask: null, slonceNowe: null, _sondaDue: false, _sondaT: -1, _blaskOut: { blask: 0, welon: 0 }, _rzutTarczy: { x: 0, y: 0, R: 0, kraw: 0, katSrodka: 0, katBrzegu: 0 }, _extraKernels: [],
   // smugi Słońca (src/3d/slonce/smugiSlonca.js — kernele w passie compute bloomu, gdy _smugiDue)
+  // promienie wybuchu reaktora (src/3d/wybuchReaktora/promienie.tsl.js): zgłoszenie klatki pisze moduł wybuchu (null — brak)
+  promienieWybuchu: null, _promienieDue: false, promieniePodglad: 0, promienieStats: { klatki: 0, kernele: 0, jasne: 0, kraw: 0 }, _rzutPromieni: { x: 0, y: 0, l: 0, R: 0, kraw: 0 },
   _smugiDue: false, _smugiPoprz: false, smugiPodglad: false, _smugiOut: { jasne: 0, ciemne: 0 }, _smugiKsztalt: { kliny: 0 }, smugiStats: { klatki: 0, jasne: 0, ciemne: 0, kliny: 0 },
   slonceStats: { klatki: 0, sonda: 0, sila: 0, welon: 0, x: 0, y: 0, R: 0 },
   // Pomiar bloomu: haki wokół passu compute (kubełek 'bloom', przed renderem postu).
@@ -1414,6 +1418,9 @@ export const Core3D = {
     // Smugi Słońca (3 kernele compute, maska biegunowa stałego rozmiaru): pusty przebieg (uSila.z = 0 — „uber” ich nie czyta).
     const smugi = this._blask?.smugi;
     if (smugi && this.renderer) w.run('Core3D: smugi Słońca (compute)', () => this.renderer.compute(smugi.przygotuj(1, 1)));
+    // Promienie wybuchu reaktora (2 kernele, maska stałego rozmiaru): pusty przebieg — „uber” czyta je tylko w trakcie wybuchu.
+    const promienie = this._blask?.promienie;
+    if (promienie && this.renderer) w.run('Core3D: promienie wybuchu (compute)', () => this.renderer.compute(promienie.kernele));
   },
 
   _failGpu(reason) {
@@ -1655,6 +1662,7 @@ export const Core3D = {
     // kernel compute w passie bloomu (czyta scenę po rozwiązaniu MSAA). Bez flagi „uber” bez blasku (WGSL jak dotąd).
     const blask = this.jedenSwiat === true ? utworzBlaskSlonca() : null;
     if (blask) { zbudujSondeSlonca(blask, sceneTexture, hdrBezpieczny); zbudujSmugiSlonca(blask, sceneTexture, hdrBezpieczny); }
+    if (blask) zbudujPromienieWybuchu(blask, sceneTexture, hdrBezpieczny);
     this._blask = blask;
     const post = new THREE.RenderPipeline(renderer, createUberPost({ sceneTexture, bloomTexture: bloom.getTextureNode(), uniforms, distortion, distortionLayer, overlayLayer, blask }));
     post.outputColorTransform = false;
@@ -1680,6 +1688,7 @@ export const Core3D = {
       try { this.bloomPass?.dispose?.(); } catch { }
       try { this._fogCache?.dispose?.(); } catch { }
       try { this._blask?.smugi?.dispose?.(); } catch { }
+      try { this._blask?.promienie?.dispose?.(); } catch { }
       try { this.sunShadowTarget?.dispose?.(); } catch { }
       try { this.distortionTarget?.dispose?.(); } catch { }
       try { this.overlayTarget?.dispose?.(); } catch { }
@@ -2513,6 +2522,7 @@ export const Core3D = {
     if (this.jedenSwiat === true && cienCial3DWlaczony()) aktualizujCienCial(this, sun, freePerspective ? this.cameraPersp : this.cameraOrtho);
     this._updateFogUniforms(freePerspective);
     this._updateSunGlare(freePerspective);
+    this._updatePromienieWybuchu(freePerspective);
     renderer.setRenderTarget(this.composerTarget);
     // MSAA rozwiązuje tylko OSTATNI pass sceny tego renderu (_skipIntermediateResolves): composerTarget.texture czyta
     // dopiero post, a wcześniejsze passy trzymają próbki (storeOp store) dla następnych.
@@ -2767,8 +2777,10 @@ export const Core3D = {
     // Blask Słońca: domyślnie wyłączony (tło menu, renderSingle); render() włącza go po syncCamera (_updateSunGlare).
     if (this._blask) { this._blask.uBlask.value.w = 0; this._blask.uBlaskKolor.value.w = 0; this._blask.uSondaOn.value = 0; this._blask.uBlaskTarcza.value = 0; }
     if (this._blask?.smugi) { this._blask.smugi.uSila.value.x = 0; this._blask.smugi.uSila.value.z = 0; }
+    if (this._blask?.promienie) { this._blask.uPrzesWybuchu.value = 0; this._blask.promienie.uSila.value.z = 0; }
     this._sondaDue = false;
     this._smugiDue = false;
+    this._promienieDue = false;
     if (count > 0 && this.heatHazeSources && this.heatHazeDirs) {
       const dst = u.uHeatSources.value;
       const dstDirs = u.uHeatDirs.value;
@@ -2853,6 +2865,29 @@ export const Core3D = {
     this._smugiDue = true;
   },
 
+  // PROMIENIE WYBUCHU REAKTORA (po syncCamera): zgłoszenie modułu wybuchu (`promienieWybuchu`) rzutowane na kamerę tego
+  // renderu. Zgłoszone = jego kwad przesuwa alfę w passie gry, więc czytelnicy znaczników Słońca muszą to odjąć — także
+  // wtedy, gdy samych promieni nie widać (źródło za kadrem).
+  _updatePromienieWybuchu(freePerspective) {
+    const B = this._blask, S = B?.promienie, r = this.promienieWybuchu;
+    if (!S || !r || r.on !== true || !freePerspective || !this.composerTarget) return;
+    B.uPrzesWybuchu.value = PRZESUNIECIE_WYBUCHU;
+    const cp = this.cameraPersp, e = cp.matrixWorld.elements;
+    const vx = r.x - e[12], vy = r.y - e[13], vz = r.z - e[14];
+    const aspekt = cp.aspect > 0 ? cp.aspect : this.width / Math.max(1, this.height);
+    const q = rzutZrodla(vx * e[0] + vy * e[1] + vz * e[2], vx * e[4] + vy * e[5] + vz * e[6], -(vx * e[8] + vy * e[9] + vz * e[10]), r.L, r.R, Math.tan(cp.fov * Math.PI / 360), aspekt, this._rzutPromieni);
+    const jasne = r.jasne * q.kraw, ciemne = r.ciemne * q.kraw, st = this.promienieStats;
+    st.klatki++; st.jasne = jasne; st.kraw = q.kraw;
+    if (!(jasne > 1e-3 || ciemne > 1e-3)) return;
+    S.uZr.value.set(q.x, q.y, q.R, Math.max(0.5, Math.log(Math.max(1.6, PROMIENIE_TUNE.koniec * q.l / q.R))));
+    S.uPar.value.set(aspekt, q.l, r.zasieg, 0);
+    S.uSila.value.set(jasne, ciemne, 1, Number(this.promieniePodglad) || 0);
+    S.uBarwa.value.set(r.barwa[0], r.barwa[1], r.barwa[2], Math.max(1e-3, r.ref));
+    S.uZal.value.set(r.zal[0], r.zal[1], r.zal[2], r.zal[3]);
+    S.uZal2.value.set(r.zal[4], 0, 0, 0);
+    this._promienieDue = true;
+  },
+
 
   /** Mgła wojny: świat mgły gry (createFogWorld z src/3d/fog/fogOfWarView.js) albo null — bez mgły. */
   setFogOfWar(world) {
@@ -2927,6 +2962,12 @@ export const Core3D = {
     // z poprzednim; przy dwóch widokach ze Słońcem stan jest wspólny (niskie ryzyko: gra nowa nie ma podzielonego ekranu).
     this._smugiPoprz = this._smugiDue && !!this._blask?.smugi;
     this._smugiDue = false;
+    if (this._promienieDue) {
+      const k = this._blask.promienie.kernele;
+      for (let i = 0; i < k.length; i++) extra.push(k[i]);
+      this.promienieStats.kernele += k.length;
+      this._promienieDue = false;
+    }
     if (!bezBloomu && this.bloomPass) this.bloomPass.render(this.renderer, extra);
     else if (extra.length) this.renderer.compute(extra);
     const before = this._renderInfoBefore;

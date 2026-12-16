@@ -105,6 +105,22 @@ export function pustkaZAlfy(a, rho = 2, rPx = 1e6) {
   return widocznoscZAlfy(a) * (1 - t) + nieb * t;
 }
 
+/**
+ * PRZESUNIĘCIE ALFY za wybuchem reaktora (promienie wybuchu, `src/3d/wybuchReaktora/promienie.tsl.js`): kwad w płaszczyźnie
+ * środka wybuchu, na końcu jego kolejki, z testem głębi odejmuje tyle od alfy wszystkiego, co leży ZA wybuchem — piksel
+ * nieprzesunięty (nieprzezroczysty ~1) stoi PRZED nim i rzuca cień w jego świetle. Czytelnicy znaczników Słońca odejmują
+ * przesunięcie (`bezPrzesuniecia`: wartość pod progiem + 16; bez wybuchu dodają 0 — te same liczby co bez promieni). 16 z
+ * progiem w połowie: do 8 jednostek alfy warstw addytywnych nie myli strony, a niebo poza kwadem (−128 + 16) zostaje puste.
+ */
+export const PRZESUNIECIE_WYBUCHU = 16, PROG_PRZESUNIECIA = -7;
+/** Lustro CPU odczytu znaczników Słońca: alfa sceny bez przesunięcia (`wl` — wybuch z promieniami w tym renderze). */
+export const bezPrzesuniecia = (a, wl) => a + (a < PROG_PRZESUNIECIA ? (wl ? PRZESUNIECIE_WYBUCHU : 0) : 0);
+/** Lustro CPU: czy piksel leży ZA wybuchem (1) czy zasłania go (0), ułamek między nimi. */
+export function zaWybuchem(a) {
+  const v = (1 - a) / (1 - PROG_PRZESUNIECIA);
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
 /** Mnożniki siły blasku poziomów (blask, welon). */
 export const POZIOMY_BLASKU = Object.freeze({
   slaby: Object.freeze({ blask: 0.55, welon: 0.5 }),
