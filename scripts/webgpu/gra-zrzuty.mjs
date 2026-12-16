@@ -2541,7 +2541,7 @@ async function scenaObronyPunktowej() {
  * (b) wolna z bliska (okręt ~180 px przy szerokości 1280). Z (b) — mediana barw na okręgach r / L (kąty z dala od poziomej
  * smugi) obok tabeli wzoru (`barwy` w raporcie). Opcje: --wrModel (okręt kukły); --wrSzybko 1
  * — bez strzelania (rdzeń w zero rozkazem) i bez czekania (jedna chwila świata, obraz przewijany); --wrKadry ab | a | b;
- * --wrBarwy 1 — trzy barwy; --wrDwa 1 — dwa wybuchy naraz; --wrBok 1 — widok z boku; --wrGracz 1 — ginie Atlas gracza;
+ * --wrBarwy 1 — trzy barwy; --wrDwa 1 — dwa wybuchy naraz; --wrTrzy 1 — trzy nachodzące na siebie; --wrBok 1 — widok z boku; --wrGracz 1 — ginie Atlas gracza;
  * --wrPomiar N — koszt GPU na zatrzymanym obrazie, N par na przemian z wybuchem / bez (cały kadr);
  * --wrPomiarTylko <kawałek nazwy chwili>.
  */
@@ -2638,6 +2638,7 @@ async function scenaWybuchuReaktora() {
       await wKadrze(`39-dwa-${s}`, { tryb: 'zablokowana', przes: [2300, 0, 0], zoom: 0.24 * W / 1600 });
     }
   }
+  if (Number(args.wrTrzy || 0)) wynik.trzy = await trzyWybuchyNaraz(dodaj, doChwili, wKadrze);
   wynik.stats = await json(`${Wn}.reaktor.stats()`);
   await json(`${Wn}.reaktor.zamroz(null)`); await json(`${HAK}.ustaw({ pauza: false })`);
   await json("document.body.classList.remove('bez-hud')");
@@ -2646,6 +2647,38 @@ async function scenaWybuchuReaktora() {
   if (wynik.pipelineSync > 0) { console.log(`wybuchReaktora: pipeline'y w klatce ${wynik.pipelineSync} ${JSON.stringify(s.pipelineSyncNazwy)}`); kod = 1; }
   if (!(wynik.stats?.odpalone > 0)) { console.log('wybuchReaktora: wybuch nie poszedł do nowego obrazu'); kod = 1; }
   return wynik;
+}
+/**
+ * TRZY WYBUCHY NARAZ (`--wrTrzy 1`): miejsca bufora 0, 1 i 2, każdy zaczyna się, gdy poprzednie trwają, poświaty nachodzą na
+ * siebie. `szpilki` — odsetek pikseli odstających o ponad 24 / 255 w tę samą stronę od sąsiada NAD i POD sobą: czytanie
+ * wierszy cudzego wybuchu (12-16: `int` z interpolowanego numeru miejsca) daje gęste poziome pasy, czyli skok tej liczby.
+ */
+async function trzyWybuchyNaraz(dodaj, doChwili, wKadrze) {
+  const Wn = `${HAK}.wnetrznosci`, w = {};
+  await json(`${Wn}.reaktor.zamroz(null)`); await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.reset()`); await czekaj(800);
+  const id = [await dodaj(1500, 250), await dodaj(2250, -350, 150, 0.6), await dodaj(2050, 800, -100, 2.2)];
+  await czekaj(700);
+  const szpilki = (nazwa) => {
+    const a = readPng(join(out, `${nazwa}.png`)), D = a.data, r = a.width * 4; let n = 0, razem = 0;
+    for (let y = 1; y < a.height - 1; y++) for (let x = 0; x < a.width; x++) {
+      const i = (y * a.width + x) * 4 + 1, g = D[i] - D[i - r], d = D[i] - D[i + r];
+      razem++; if (g * d > 0 && Math.abs(g) > 24 && Math.abs(d) > 24) n++;
+    }
+    return +(100 * n / razem).toFixed(3);
+  };
+  const kadr = async (nazwa) => { await json(`${Wn}.reaktor.zamroz(null)`); await wKadrze(nazwa, { tryb: 'zablokowana', przes: [1500, 100, 0], zoom: 0.24 * H / 900 }); w[nazwa] = szpilki(nazwa); };
+  await json(`${Wn}.zniszczRdzen(${id[0]})`);
+  for (const [k, ile, chwile] of [[0, 1, [0.5, 1.2]], [1, 2, [0.18, 0.5, 1.0]], [2, 3, [0.18, 0.5, 1.5, 3.4, 4.5, 5.5, 6.5, 8]]]) {
+    if (k) { await json(`${HAK}.ustaw({ pauza: false })`); await json(`${Wn}.zniszczRdzen(${id[k]})`); }
+    for (const s of chwile) {
+      const r = await doChwili(s, ile);
+      if (!r) { console.log(`wybuchReaktora: trzy naraz — brak wybuchu ${k + 1}`); kod = 1; return w; }
+      const n = `40-trzy-${k + 1}-${s.toFixed(2)}`; await kadr(n);
+      const wiek = r.stan.map((q) => +(r.stan.at(-1).t0 + s - q.t0).toFixed(2));
+      console.log(`  ${n}: wiek wybuchów ${wiek.join(' / ')} s, szpilki ${w[n]}%`);
+    }
+  }
+  return w;
 }
 /** Koszt GPU nowego wybuchu: zatrzymany obraz, pary faz z wybuchem / bez (grupa ukryta) na przemian (ABBA), w kilku chwilach. */
 async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB) {

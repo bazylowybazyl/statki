@@ -15,7 +15,7 @@ import * as THREE from 'three/webgpu';
 import {
   Break, Fn, If, Loop, abs, cameraProjectionMatrix, clamp, cos, cross, depth, dot, exp, float, floor, fract, hash, instanceIndex, int,
   inverseSqrt, length, max, min, mix, modelViewMatrix, normalize, positionGeometry, pow, screenCoordinate, sin, smoothstep, sqrt,
-  step, storage, texture, texture3D, uint, uniform, varyingProperty, vec2, vec3, vec4
+  step, storage, texture, texture3D, uint, uniform, varying, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { mieszaniePremul } from '../../bomby/efektyBomb3D.js';
 import { STROJENIE, WIERSZY } from './profil.js';
@@ -35,7 +35,8 @@ export function utworzZasoby(daneWierszy, szum, rampa) {
   const wezel = storage(atr, 'vec4', daneWierszy.length / 4).toReadOnly().setName('wybuchReaktoraWiersze');
   return {
     atr, szum, rampa,
-    wiersz: (slot, k) => wezel.element(int(slot).mul(WIERSZY).add(k)),
+    // + 0,5: numer przychodzi jako liczba zmiennoprzecinkowa, a `int` ucina (0,9999999 → 0 — wiersze cudzego wybuchu)
+    wiersz: (slot, k) => wezel.element(int(float(slot).add(0.5)).mul(WIERSZY).add(k)),
     uOko: uniform(new THREE.Vector3()).setName('uWrOko'),          // oko względem początku klatki
     uPrawo: uniform(new THREE.Vector3(1, 0, 0)).setName('uWrPrawo'),
     uGora: uniform(new THREE.Vector3(0, 1, 0)).setName('uWrGora'),
@@ -58,6 +59,11 @@ const kwadKuli = (c, x, y) => {
 };
 /** Numer wybuchu i numer we wzorze z numeru instancji. */
 const podzial = (n) => [zm('float', floor(float(instanceIndex).add(0.5).div(n))), zm('float', float(instanceIndex).sub(floor(float(instanceIndex).add(0.5).div(n)).mul(n)))];
+/**
+ * Numer wybuchu we FRAGMENCIE: varying całkowity, interpolacja płaska. AGENT: zwykły varying typu float dla numeru 1 daje raz
+ * 1,0, raz 0,9999999 — część pikseli czytała wiersze pierwszego wybuchu (gęste poziome pasy przy drugim i trzecim).
+ */
+const numerWybuchu = (n, nazwa) => varying(int(instanceIndex.div(uint(n))), nazwa).setInterpolation('flat', 'either');
 /** Los 0…1 numeru `k` (kolejka `q`) dla ziarna wybuchu. */
 const los = (k, q, ziarno) => hash(uint(k.add(0.5)).mul(uint(31)).add(uint(q)).add(uint(ziarno.mul(65521)).mul(uint(7919))));
 /** Barwa z rampy stygnięcia: u 0 (biel) … 1 (wygasła), w — wiersz palety. */
@@ -86,8 +92,8 @@ function swiatloTSL(r, W) {
 /** przod = false: 1 warstwa na wybuch (tło, jądro, pierścień); true: 2 warstwy zasłony przed wybuchem. */
 export function materialSwiatla(Z, przod) {
   const m = bazowy(przod ? 'zasłona światła' : 'światło i pierścień');
-  const vP = varyingProperty('vec2', 'vWrP'), vS = varyingProperty('float', 'vWrSlot'), vM = varyingProperty('vec4', 'vWrM');
-  const n = przod ? 2 : 1, SZ = STROJENIE;
+  const vP = varyingProperty('vec2', 'vWrP'), vM = varyingProperty('vec4', 'vWrM');
+  const n = przod ? 2 : 1, SZ = STROJENIE, vS = numerWybuchu(n, 'vWrSlot');
   m.vertexNode = Fn(() => {
     const [slot, k] = podzial(n);
     const w0 = zm('vec4', Z.wiersz(slot, 0)), w3 = zm('vec4', Z.wiersz(slot, 3));
@@ -97,7 +103,6 @@ export function materialSwiatla(Z, przod) {
     const dz = przod ? mix(float(SZ.zaslonaZ[0]), float(SZ.zaslonaZ[1]), k) : float(0);
     const zc = zm('float', c.z.negate()), s = zm('float', float(1).sub(dz.mul(w0.w).div(max(zc, 1))));
     vP.assign(positionGeometry.xy.mul(SZ.zasieg[1]));
-    vS.assign(slot);
     // waga warstwy, głębokość środka warstwy, pół rozsiewu głębi [j.]
     const wp = przod ? zm('float', mix(float(SZ.zaslona[0]), float(SZ.zaslona[1]), k).mul(w3.w)) : null;
     // warstwa o wadze kilku procent nic nie wnosi, a kosztuje pełny kadr — gaśnie i wypada
@@ -183,14 +188,14 @@ const CIEN_R = 2.7;
 const KROKI = 28, OBW = 1.16, SKALA = 0.36;
 export function materialChmury(Z) {
   const m = bazowy('chmura');
-  const vP = varyingProperty('vec3', 'vWrcP'), vO = varyingProperty('vec3', 'vWrcO'), vS = varyingProperty('float', 'vWrcSlot');
+  const vP = varyingProperty('vec3', 'vWrcP'), vO = varyingProperty('vec3', 'vWrcO'), vS = numerWybuchu(1, 'vWrcSlot');
   m.vertexNode = Fn(() => {
     const [slot] = podzial(1);
     const w0 = zm('vec4', Z.wiersz(slot, 0)), w6 = zm('vec4', Z.wiersz(slot, 6)), w7 = zm('vec4', Z.wiersz(slot, 7));
     const out = vec4(POZA).toVar();
     const R = zm('float', w6.x.mul(w0.w)), o = zm('vec3', Z.uOko.sub(w0.xyz).div(max(R, 1e-3)));   // oko w promieniach chmury
     const D = zm('float', length(o));
-    vS.assign(slot); vO.assign(o); vP.assign(vec3(0));
+    vO.assign(o); vP.assign(vec3(0));
     If(w7.z.greaterThan(0.002).and(D.lessThan(OBW * 1.3)), () => {
       // oko w kuli albo tuż przy niej: kwad na cały kadr tuż przed okiem
       const p = zm('vec3', o.add(Z.uPrzod.add(Z.uPrawo.mul(positionGeometry.x.mul(4))).add(Z.uGora.mul(positionGeometry.y.mul(2))).mul(0.25)));
@@ -236,7 +241,7 @@ export function materialChmury(Z) {
         d.addAssign(w6.w.mul(n.a.mul(-1.5).add(1.02)).mul(0.65));
         d.assign(max(d, w7.x.mul(n.a.mul(1.1).add(0.5)).sub(r)));
       };
-      const pozno = zm('float', clamp(w6.w.mul(1.3), 0, 1)), drg = zm('float', ign().mul(0.4).add(0.8));
+      const pozno = zm('float', clamp(w6.w.mul(1.3), 0, 1)), drg = zm('float', ign().mul(0.2).add(0.9));
       Loop({ start: int(0), end: int(KROKI), type: 'int', condition: '<' }, () => {
         If(t.greaterThan(tk).or(prz.lessThan(0.045)), () => { Break(); });
         pole(t);
@@ -298,12 +303,12 @@ function torKawalka(k, n, ziarno) {
 /** strona: −1 — smugi za środkiem (pod chmurą), +1 — przed środkiem (na chmurze). */
 export function materialSmug(Z, strona) {
   const N = STROJENIE.smug, m = bazowy(strona < 0 ? 'smugi dymu za chmurą' : 'smugi dymu');
-  const vA = varyingProperty('vec4', 'vWrsA'), vB = varyingProperty('vec4', 'vWrsB'), vS = varyingProperty('float', 'vWrsSlot');
+  const vA = varyingProperty('vec4', 'vWrsA'), vB = varyingProperty('vec4', 'vWrsB'), vS = numerWybuchu(N, 'vWrsSlot');
   m.vertexNode = Fn(() => {
     const [slot, k] = podzial(N);
     const w0 = zm('vec4', Z.wiersz(slot, 0)), w1 = zm('vec4', Z.wiersz(slot, 1)), w5 = zm('vec4', Z.wiersz(slot, 5));
     const out = vec4(POZA).toVar();
-    vS.assign(slot); vA.assign(vec4(0)); vB.assign(vec4(0));
+    vA.assign(vec4(0)); vB.assign(vec4(0));
     const tor = torKawalka(k, N, w1.y);
     const glowa = zm('vec3', tor(w1.x));
     // część smug krótsza (kawałek gaśnie wcześniej) — nie wszystkie sięgają głowy
@@ -350,7 +355,7 @@ export function materialOdlamkow(Z) {
   const N = STROJENIE.odlamkow, m = new THREE.NodeMaterial();
   m.name = 'Wybuch reaktora — odłamki';
   m.lights = false; m.map = null; m.side = THREE.DoubleSide;
-  const vN = varyingProperty('vec3', 'vWroN'), vC = varyingProperty('vec4', 'vWroC'), vS = varyingProperty('float', 'vWroSlot');
+  const vN = varyingProperty('vec3', 'vWroN'), vC = varyingProperty('vec4', 'vWroC'), vS = numerWybuchu(N, 'vWroSlot');
   m.vertexNode = Fn(() => {
     const [slot, k] = podzial(N);
     const w0 = zm('vec4', Z.wiersz(slot, 0)), w1 = zm('vec4', Z.wiersz(slot, 1));
@@ -372,7 +377,6 @@ export function materialOdlamkow(Z) {
     const p = zm('vec3', obr(nar.mul(sk)));
     vN.assign(obr(normalize(positionGeometry.div(sk))));
     vC.assign(vec4(kier.mul(ro), l3.mul(0.4).add(w1.x.mul(0.1)).add(0.25)));
-    vS.assign(slot);
     return cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(c.add(p.mul(rr)), 1)));
   })();
   m.fragmentNode = Fn(() => {
@@ -447,12 +451,12 @@ export function materialIskier(Z) {
 // ── SMUGA OBIEKTYWU: pozioma, przez cały kadr, chłodna ────────────────────────────────────────────────────────────────────
 export function materialSmugi(Z) {
   const m = bazowy('smuga obiektywu');
-  const vP = varyingProperty('vec4', 'vWrlP'), vS = varyingProperty('float', 'vWrlSlot');
+  const vP = varyingProperty('vec4', 'vWrlP'), vS = numerWybuchu(1, 'vWrlSlot');
   m.vertexNode = Fn(() => {
     const [slot] = podzial(1);
     const w0 = zm('vec4', Z.wiersz(slot, 0)), w5 = zm('vec4', Z.wiersz(slot, 5));
     const out = vec4(POZA).toVar();
-    vP.assign(vec4(0)); vS.assign(slot);
+    vP.assign(vec4(0));
     const c = zm('vec3', modelViewMatrix.mul(vec4(w0.xyz, 1)).xyz), zc = zm('float', c.z.negate());
     If(w5.y.greaterThan(0.004).and(zc.greaterThan(w0.w.mul(0.1))), () => {
       // warstwa wysunięta o 1,25 L (jak zasłona światła), ten sam obraz na ekranie

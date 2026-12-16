@@ -34,6 +34,23 @@ test('wybuch reaktora: WGSL wszystkich siatek buduje się w Node, bez stałych o
   }
 });
 
+test('wybuch reaktora: żaden indeks bufora nie powstaje z niezaokrąglonego ani gładko interpolowanego numeru wybuchu', () => {
+  // zgłoszenie użytkownika 2026-12-16: pasy i szum na drugim wybuchu — `int` z varyingu 0,9999999 czytał wiersze pierwszego
+  const w = wybuchDoTestow();
+  for (const s of w.siatki) {
+    const k = buduj(s);
+    for (const [etap, kod] of [['wierzchołek', k.v], ['fragment', k.f]]) {
+      let ile = 0;
+      for (const m of kod.matchAll(/wybuchReaktoraWiersze\.value\[([^\]]+)\]/g)) { ile++; assert.match(m[1], /i32\( \( .+ \+ 0\.5 \) \)/, `${s.name}, ${etap}: indeks bez zaokrąglenia — ${m[1]}`); }
+      if (ile) for (const m of kod.matchAll(/@location\( \d+ \)([^\n]*Slot : [^\n,)]+)/g)) assert.match(m[1], /@interpolate\( ?flat.*Slot : i32/, `${s.name}, ${etap}: numer wybuchu gładko interpolowany — ${m[1]}`);
+    }
+    // wybuch ma swój numer we fragmencie wszędzie, gdzie fragment czyta bufor
+    if (/wybuchReaktoraWiersze\.value/.test(k.f)) assert.match(k.f, /Slot : i32/, s.name);
+    // obcięcie do całkowitej (int / uint / floor) nie dostaje żadnego varyingu wprost
+    assert.ok(!/(i32|u32|floor)\( (varyings\.)?vWr\w+(\.\w+)? \)/.test(k.f.replace(/f32\( vWr\w*Slot \)/g, 'f32( numer )')), `${s.name}: obcięty varying`);
+  }
+});
+
 const ekran = (c) => c.map((v) => Math.round(255 * linearDoSrgbCpu(acesGryCpu(v))));
 const wiersze = (n, o = {}) => { const W = new Float64Array(4 * WIERSZY); W[4] = n; return wierszeWybuchu(W, 0, { L: 600, ziarno: 0.3, paleta: 'pomaranczowy', ...o }) ? W : null; };
 
