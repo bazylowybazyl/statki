@@ -145,6 +145,13 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   - myśliwce pod Z: „zostawic kreski i dodac kreski do statkow - czy rysowanie kresek wplywa na wydajnosc?” — odpowiedź:
     koszt w szumie pomiaru (niżej, § 7);
   - wygląd CIWS — bez odpowiedzi (pytanie zadane ponownie w rozmowie); licznik pod P: „zaraz”.
+- 2026-12-16, WYBUCH REAKTORA „JAK W NEXUSIE”:
+  - wzór: nagranie `youtube.com/watch?v=RpGrzvMjwiY`, 4:49:23–4:49:36 i 2:42:53 („tez masz wybuch w innym kolorze”);
+  - agonia przed wybuchem, kto robi: „najpierw sam wybuch. niech fable programuje, rzuce tez astrze i dajmy prompta do
+    gemini” — trzy próby, użytkownik wybiera;
+  - po obejrzeniu pierwszej wersji: „tak jest ok, chociaz dopracowalbym pierwsza fale uderzeniową, swiatlo :bije od raz: a
+    najpiew powinnismy zobaczyc fale uderzeniowa / okrag/ cos w stylu bomby boba feetta […] i chwile po fali najupierw "kule"
+    srodkowa i to jak statek sie tam rozpada a potem flash i mocne swiatlo. jak swiatlo opada kula jest nawet fajna.”
 
 ## 2. Stan (2026-12-13)
 
@@ -476,6 +483,17 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-16: NOWY WYBUCH REAKTORA W `main` (`da390d3b`, autor Fable, przez `orch/nowa-gra`). Wzór zmierzony z nagrania
+  (`docs/nowa-gra/WZOR-wybuch-nexus-2026-12-16.md`), zlecenie i kontrakt modułu `docs/BRIEF-wybuch-reaktora.md`, moduł
+  `src/3d/wybuchReaktora/fable/`, klej `src/gra/wnetrznosci/wybuchReaktora.js` (kolejny autor = jeden wpis `AUTORZY`).
+  Kolejność: zapaść do punktu, ostry dysk fali w płaszczyźnie okrętu, kula z rozpadającym się okrętem, po 1,3 s błysk,
+  ~3 s zalania światłem, stygnąca chmura, ciemne smugi za szczątkami. F2: „Wybuch reaktora” (nowy / dawny) i „Barwa wybuchu
+  reaktora” (pomarańczowa / zielona / błękitna). Po drodze użytkownik znalazł pasy na drugim wybuchu: numer wybuchu szedł
+  do fragmentu interpolowany i obcięty do całości — teraz płaski i zaokrąglany, z testem. Koszt 5120×1440: dysk 0,11 ms,
+  zalanie 0,43 ms, chmura na cały kadr 0,72–0,97 ms GPU. Sprawdzenie na stanie z `main` (w tym CIWS w partii 3D,
+  `9660940a`): testy obszarów 154 zielone, narzędzie (start, wybuchReaktora, wnRdzen, obronaPunktowa, bomby, salwa) kod 0.
+  CZEKA: ocena w grze (długość bieli z bliska, barwa), wersje Astry i Gemini, czy kadłuby w słońcu mają łapać światło
+  wybuchu (zmiana materiału kadłuba), agonia jako drugi krok.
 - 2026-12-16: KRESKI WYSOKOŚCI OKRĘTÓW I KONIEC PRZEŁĄCZNIKA „EFEKTY DZIAŁ” W `main` (`2d663b9d`, przez `orch/nowa-gra`,
   agent na Opusie). KRESKI (`9bea2fd8`): każdy okręt ma kreskę do płaszczyzny startu i znak kursu u stopy, w tej samej siatce
   co kreski maszyn (`src/gra/mysliwce/kreski.js`); przy płaszczyźnie, po zniszczeniu i w skoku gracza — bez kreski. Koszt na
