@@ -8,7 +8,7 @@
 //  - CHMURA: bryła liczona marszem w kuli — kula z guzami (Worley w dwóch skalach), twardy brzeg, barwa z rampy stygnięcia,
 //    plamy sadzy, potem rozpad w strzępy. Głębia fragmentu między środkiem a trafioną powierzchnią — wrak i płyty przed nią
 //    są ciemnymi sylwetkami, a przecięcie idzie po guzach.
-//  - DYSK fali: błona w płaszczyźnie okrętu i krawędź jako wstęga nie cieńsza niż ~1,4 px (z boku dalej cienka linia);
+//  - DYSK fali: błona w płaszczyźnie okrętu i krawędź jako wstęga nie cieńsza niż ~1,6 px (z boku dalej cienka linia);
 //    osobna siatka na warstwie DIST załamuje obraz na krawędzi. KULA plazmy w dwóch warstwach: tył za okrętem (prawdziwe
 //    płyty są na nim sylwetkami), przód — sam brzeg i włókna.
 //  - SMUGI: wstęgi ciemnego dymu (krycie) za płonącymi kawałkami, osobno te za chmurą i przed nią.
@@ -222,8 +222,8 @@ export function materialBlony(Z, dist = false) {
     // włókna: szum na okręgu kierunków, wydłużony wzdłuż promienia
     const n1 = zm('vec4', texture3D(Z.szum, vec3(kat.mul(1.9), w1.y.mul(5.3).add(r.mul(0.06)))).level(0)), n2 = zm('vec4', texture3D(Z.szum, vec3(kat.mul(5.1), w1.y.mul(2.9).add(r.mul(0.11)))).level(0));
     const wl = zm('float', clamp(n1.b.mul(0.6).add(n2.b.mul(0.8)).sub(0.75), 0, 1)), wl2 = zm('float', wl.mul(wl));
-    const ogon = exp(d.div(R.mul(0.03).add(STROJENIE.dysk.ogon))).mul(wl2.mul(2.2).add(0.16)).mul(w13.z);
-    const srodek = wl2.mul(0.2).add(0.012).mul(smoothstep(0.02, 0.9, r.div(R))).mul(w13.w);
+    const ogon = exp(d.div(R.mul(0.03).add(STROJENIE.dysk.ogon))).mul(wl2.mul(1.15).add(0.13)).mul(w13.z);
+    const srodek = wl2.mul(0.11).add(0.01).mul(smoothstep(0.02, 0.9, r.div(R))).mul(w13.w);
     return vec4(barwa.mul(ogon.add(srodek)).mul(step(d, 0)), 0);
   })();
   if (dist) {
@@ -234,7 +234,7 @@ export function materialBlony(Z, dist = false) {
 }
 export const WARSTWA_DIST = FX_DISTORT_LAYER;
 
-/** Krawędź dysku: wstęga wokół okręgu twarzą do oka — ostra z każdej strony, nigdy cieńsza niż ~1,4 px. */
+/** Krawędź dysku: wstęga wokół okręgu twarzą do oka — ostra z każdej strony, nigdy cieńsza niż ~1,6 px. */
 export function materialKrawedzi(Z) {
   const m = bazowy('dysk: krawędź');
   const vP = varyingProperty('vec3', 'vWrkrP'), vS = numerWybuchu(1, 'vWrkrSlot');
@@ -248,8 +248,8 @@ export function materialKrawedzi(Z) {
       const p = zm('vec3', w0.xyz.add(u.mul(cs).add(v.mul(sn)).mul(w13.y.mul(w0.w))));
       const pv = zm('vec3', modelViewMatrix.mul(vec4(p, 1)).xyz), st = zm('vec3', modelViewMatrix.mul(vec4(v.mul(cs).sub(u.mul(sn)), 0)).xyz);
       const b = zm('vec3', cross(st, pv.negate())), bok = zm('vec3', b.mul(inverseSqrt(max(dot(b, b), 1e-9))));
-      const s0 = zm('float', w0.w.mul(STROJENIE.dysk.krawedz)), s = zm('float', max(s0, pv.z.negate().max(1).mul(Z.uPx).mul(1.4)));
-      vP.assign(vec3(positionGeometry.y, w13.z.mul(clamp(s0.div(s), 0.35, 1)), f));
+      const s0 = zm('float', w0.w.mul(STROJENIE.dysk.krawedz)), s = zm('float', max(s0, pv.z.negate().max(1).mul(Z.uPx).mul(1.6)));
+      vP.assign(vec3(positionGeometry.y, w13.z.mul(clamp(s0.div(s), 0.6, 1)), f));
       out.assign(cameraProjectionMatrix.mul(vec4(pv.add(bok.mul(positionGeometry.y.mul(s))), 1)));
     });
     return out;
@@ -259,7 +259,7 @@ export function materialKrawedzi(Z) {
     const rdzen = exp(y.mul(-9)), skraj = float(1).sub(y).max(0);
     // biel z nutą barwy wybuchu, nierówna po obwodzie
     const nier = sin(vP.z.mul(7).add(1.3)).mul(sin(vP.z.mul(17))).mul(0.16).add(0.9);
-    return vec4(mix(w11.xyz, vec3(1), 0.55).mul(rdzen).add(w11.xyz.mul(0.22)).mul(skraj).mul(vP.y.mul(nier).mul(STROJENIE.dysk.jasnosc)), 0);
+    return vec4(mix(w11.xyz, vec3(1), 0.72).mul(rdzen).add(w11.xyz.mul(0.22)).mul(skraj).mul(vP.y.mul(nier).mul(STROJENIE.dysk.jasnosc)), 0);
   })();
   return m;
 }

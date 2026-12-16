@@ -50,7 +50,7 @@ export const STROJENIE = {
   zaslona: [0.30, 0.16],                     // ułamek światła w dwóch warstwach PRZED wybuchem (zasłona na bliskich okrętach)
   zaslonaZ: [0.5, 1.25], zaslonaSzer: [0.16, 0.2], tloSzer: 0.1,   // ich wysunięcie ku oku i rozsiew głębi
   // ── dysk fali i kula
-  dysk: { pochylenie: 12, ogon: 0.13, krawedz: 0.0055, jasnosc: 9, refrakcja: 24 },     // pochylenie do … stopni (z ziarna), grubość krawędzi [L], refrakcja [px przy 1440]
+  dysk: { pochylenie: 12, ogon: 0.13, krawedz: 0.0055, jasnosc: 16, refrakcja: 24 },     // pochylenie do … stopni (z ziarna), grubość krawędzi [L], refrakcja [px przy 1440]
   // ── smugi dymu i szczątki
   smug: 11, smugaOd: [3.1, 4.9], smugaDo: [10.2, 12.2],
   odlamkow: 320, iskier: 200,
@@ -61,7 +61,7 @@ export const STROJENIE = {
 
 const S = {
   // ŚWIATŁO: prima na 1,7 L
-  A: krzywa([0, 0.02, 0.025, 0.5, 0.06, 0.4, 0.11, 0.16, 0.17, 0.12, 0.26, 0.26, 0.36, 0.55, 0.51, 1.35, 0.72, 2.7, 3.0, 2.6, 3.7, 1.9, 4.7, 1.2, 5.7, 0.82, 6.7, 0.52,
+  A: krzywa([0, 0.02, 0.025, 0.5, 0.08, 0.42, 0.16, 0.36, 0.26, 0.42, 0.36, 0.55, 0.51, 1.35, 0.72, 2.7, 3.0, 2.6, 3.7, 1.9, 4.7, 1.2, 5.7, 0.82, 6.7, 0.52,
     7.7, 0.28, 8.7, 0.125, 9.7, 0.045, 10.7, 0.015, 11.7, 0.004, 12.4, 0.0002], { log: true }),
   // etap barwy: 1 — ciepło (sekunda i tercja małe), 0 — plateau
   etap: krzywa([0, 1, 0.2, 0.93, 0.36, 0.7, 0.51, 0.35, 0.72, 0, 3.1, 0, 3.7, 0.17, 4.7, 0.4, 5.7, 0.57, 6.7, 0.78, 7.7, 0.97, 8.2, 1]),
@@ -69,11 +69,11 @@ const S = {
   rdzenMoc: krzywa([0, 18, 0.1, 22, 0.24, 17, 0.36, 11, 0.5, 8.5, 0.8, 6, 3.2, 5, 4.2, 2, 5.5, 0.8, 8, 0.15, 9.5, 0]),
   rdzenR: krzywa([0, 0.05, 0.05, 0.17, 0.11, 0.27, 0.18, 0.36, 0.26, 0.52, 0.36, 0.76, 0.51, 1.02, 0.8, 1.25, 3.2, 1.2, 4.7, 0.9, 8, 0.6]),
   // biel: moc i promień
-  biel: krzywa([0.3, 0, 0.42, 0.4, 0.52, 1.6, 0.64, 5, 0.78, 8, 3.15, 8, 3.7, 3.6, 4.3, 1.3, 5.0, 0.4, 6.0, 0.08, 6.8, 0]),
-  bielR: krzywa([0.3, 0.5, 0.52, 0.8, 0.78, 1.55, 3.1, 1.55, 3.7, 1.15, 4.7, 0.9, 6.5, 0.8]),
+  biel: krzywa([0, 0, 0.018, 7, 0.05, 5, 0.12, 0.9, 0.2, 0.25, 0.32, 0.15, 0.42, 0.4, 0.52, 1.6, 0.64, 5, 0.78, 8, 3.15, 8, 3.7, 3.6, 4.3, 1.3, 5.0, 0.4, 6.0, 0.08, 6.8, 0]),
+  bielR: krzywa([0, 0.9, 0.05, 0.75, 0.15, 0.5, 0.3, 0.5, 0.52, 0.8, 0.78, 1.55, 3.1, 1.55, 3.7, 1.15, 4.7, 0.9, 6.5, 0.8]),
   // PIERŚCIEŃ (tabela promieni wzoru), moc HDR, barwa (0 — wybuch, 1 — krem), grubość
   pierscienR: krzywa([0, 0.04, 0.03, 0.31, 0.07, 0.6, 0.11, 0.85, 0.14, 1.03, 0.18, 1.3, 0.21, 1.46, 0.26, 1.72, 0.31, 2.0, 0.36, 2.3, 0.5, 3.1, 0.7, 4.2]),
-  pierscienMoc: krzywa([0.015, 0, 0.04, 0.5, 0.1, 0.8, 0.15, 1.1, 0.2, 0.8, 0.26, 0.4, 0.31, 0.2, 0.4, 0]),
+  pierscienMoc: krzywa([0.015, 0, 0.04, 0.12, 0.12, 0.2, 0.2, 0.14, 0.32, 0]),      // przy błysku ledwie ślad: jedyną wielką falą jest dysk
   pierscienBarwa: krzywa([0.05, 0, 0.12, 0.9, 0.15, 1]),
   pierscienGrub: krzywa([0.02, 0.07, 0.11, 0.1, 0.2, 0.16, 0.36, 0.34, 0.56, 0.5]),
   // BŁYSK: jądro z promieniami, smuga obiektywu
@@ -98,7 +98,9 @@ const S = {
   kulaR: krzywa([0, 0.04, 0.14, 0.06, 0.3, 0.13, 0.6, 0.25, 0.95, 0.35, 1.2, 0.41, 1.235, 0.4, 1.3, 0.26, 1.37, 0.2]),
   kulaA: krzywa([0.16, 0, 0.34, 1, 1.3, 1, 1.37, 0]),
   kulaJ: krzywa([0.2, 0.5, 0.6, 0.8, 1.2, 1, 1.3, 2.4]),
-  cienPocz: krzywa([0, 0, 0.05, 0.4, 0.1, 0.55, 0.3, 0.5, 0.7, 0.62, 1.3, 0.7, 1.42, 0.35, 1.6, 0]),
+  cienPocz: krzywa([0, 0, 0.05, 0.62, 0.1, 0.84, 0.35, 0.84, 0.7, 0.72, 1.3, 0.74, 1.42, 0.35, 1.6, 0]),
+  // rozżarzone krawędzie rozrywanych płyt z pełnym bloomem to biała plama zanim pokaże się kula
+  bloomPocz: krzywa([0, 0, 0.04, 0.8, 0.35, 0.75, 0.7, 0.25, 1.2, 0.2, 1.3, 0]),
   zaslona: krzywa([0, 0.6, 0.6, 1, 3.3, 1, 4.2, 0.62, 5.2, 0.3, 6.5, 0.2, 12, 0.2]),
   // przygaszenie wszystkiego, co stoi przed środkiem (sylwetki na jasnym tle)
   cien: krzywa([0.05, 0, 0.35, 0.6, 0.7, 0.8, 5, 0.84, 6.7, 0.74, 8, 0.45, 9.4, 0.12, 10.4, 0]),
@@ -106,7 +108,7 @@ const S = {
 export const KRZYWE = Object.freeze(S);
 // Wartości wszystkich krzywych jednej chwili w jednej tablicy (`V`; chwila na wejściu w `V[N_K]`): liczby double wracające
 // z funkcji V8 pakuje na stercie, a klatka ma nie alokować.
-const OD_DETONACJI = new Set(['dyskR', 'dyskMoc', 'blona', 'punkt', 'kulaR', 'kulaA', 'kulaJ', 'cienPocz']);
+const OD_DETONACJI = new Set(['dyskR', 'dyskMoc', 'blona', 'punkt', 'kulaR', 'kulaA', 'kulaJ', 'cienPocz', 'bloomPocz']);
 const NAZWY = Object.keys(S), ZERO = Uint8Array.from(NAZWY, (k) => (OD_DETONACJI.has(k) ? 1 : 0)), LISTA = NAZWY.map((k) => S[k]), N_K = LISTA.length;
 const I = Object.freeze(Object.fromEntries(NAZWY.map((k, i) => [k, i])));
 export const V = new Float64Array(N_K + 2);
@@ -232,7 +234,7 @@ export function wierszeWybuchu(out, o, w) {
   return true;
 }
 /** Miejsca w `V`: ułamek mocy światła na okolicę (0…1) i osłabienia bloomu (0…1) ostatnio policzonej chwili. */
-export const I_LUNA = I.luna, I_BLOOM = I.bloom, I_KULA = I.kulaA;
+export const I_LUNA = I.luna, I_BLOOM = I.bloom, I_BLOOM0 = I.bloomPocz, I_KULA = I.kulaA;
 
 /** Stosunek kanału do primy z gładkim sufitem. */
 const stosunek = (a, b) => (a * b) / Math.sqrt(a * a + b * b);

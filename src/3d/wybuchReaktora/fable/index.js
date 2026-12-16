@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import { WARIANT_INSTANCJI } from '../../rozgrzewka.js';
 import { zbierzZakres } from '../../zakresyWysylki.js';
 import {
-  I_BLOOM, I_KULA, I_LUNA, NAZWY_PALET, PALETY, STROJENIE, V, WIERSZY, czasDoBlysku, czasZapasci, czasZycia, daneRampy, promienDysku, promienPierscienia, skalaCzasu, wierszeWybuchu
+  I_BLOOM, I_BLOOM0, I_KULA, I_LUNA, NAZWY_PALET, PALETY, STROJENIE, V, WIERSZY, czasDoBlysku, czasZapasci, czasZycia, daneRampy, promienDysku, promienPierscienia, skalaCzasu, wierszeWybuchu
 } from './profil.js';
 import { liczSzum3D, szum3D } from './szum.js';
 import {
@@ -161,7 +161,8 @@ export class WybuchReaktora {
       // bloom słabnie tym mocniej, im większą część wysokości kadru zajmuje zalanie (z daleka to zwykły jasny punkt)
       const odl = Math.sqrt((x - ox) * (x - ox) + (y - oy) * (y - oy) + (z - oz) * (z - oz));
       const u = Math.min(1, (w.L * 1.5) / Math.max(1, odl * Math.tan(kamera.fov * Math.PI / 360)) / 0.25);
-      if (STROJENIE.bloom * V[I_BLOOM] * u < this._b[0]) this._b[0] = STROJENIE.bloom * V[I_BLOOM] * u;
+      const b = STROJENIE.bloom * Math.max(V[I_BLOOM], V[I_BLOOM0]) * u;
+      if (b < this._b[0]) this._b[0] = b;
       n++;
     }
     this.grupa.visible = n > 0;
