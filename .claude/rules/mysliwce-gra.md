@@ -122,6 +122,19 @@ paths:
   błysku wylotu (receptura dokładała światło siatki na każdy impuls); iskry fizyczne trafień działek i lasera co 4., rakiet,
   torped i bomb ≤ 30 (`iskryStrzalu(…, nMaks)`); strzał bez okrętu nie szuka okrętu (`okrety.find`). Hak narzędzi
   `ustaw({ tanieEfekty })` — A/B w jednym przebiegu.
+- KRESKI OKRĘTÓW (decyzja użytkownika 2026-12-16: „zostawic kreski i dodac kreski do statkow”): każdy okręt (gracz
+  i pozostałe) ma w TEJ SAMEJ siatce co kreski maszyn (`obraz.js`, zero dodatkowych rysunków, odcinki okrętów pierwsze —
+  miejsce 64 × 3 odcinki zarezerwowane przed maszynami) kreskę od środka kadłuba do płaszczyzny startu (`L.zRef`, bez
+  lustra maszyn — z gracza przy starcie) i znak u stopy: odcinek wzdłuż kursu (0,32 długości kadłuba ku dziobowi, 0,18 ku
+  rufie) i poprzeczkę w stopie (± 0,06 długości). Czysta część `kreski.js` (`kreskaOkretu`, `progKreski`, `barwaKreski`,
+  `napedBlokujeKreski`; test `tests/kreskiWysokosci.test.mjs`). Pozycja i kurs z RAMY OBRAZU (`okr3d.obrazy[i].rama` — chwila
+  obrazu), strona przez `stronaInterfejsu` (gracz / sojusznik — niebieska jak maszyny, wróg — czerwona, neutralny —
+  bursztyn 0,9 / 0,66 / 0,34); jasność addytywnie pion 0,2, stopa 0,32 × barwa (pod progiem bloomu). PRÓG: |Δz| ≤ pół
+  wysokości kadłuba (obrys z0–z1) + 10 j. — bez kreski, potem smoothstep na max(30 j., 0,6 · pół wysokości). Zniszczony
+  (`ok.zniszczony`) i gracz ukryty (`pokazGracza`) — bez kreski; w skoku i hipercruisie gracza (ładowanie, lot, rampa,
+  rozruch — jak blokada kadru bitwy) kreski okrętów gasną wykładniczo (τ 0,25 s), kreski maszyn bez zmian. Bez
+  przełącznika F2. Hak `ukryj({ kreski })` chowa wszystkie kreski; `stan().obraz`: `odcinkiOkretow`, `okretyZKreska`.
+  Koszt (scena `kreski` narzędzia — pomiar na zamrożonym obrazie): `docs/nowa-gra/MYSLIWCE-2026-12-15.md`, „Kreski okrętów”.
 - KOSZT (Node, 54 maszyny w eskorcie / kotle): część maszyn kroku ~0,15–0,45 ms (mózg ~0,1–0,3 ms, pilot ~0,05–0,13 ms);
   ostrzał 54 maszyn w kadłub: walka do ~2–3,5 ms w krokach z wieloma trafieniami w płyty (prawo trafienia `strzal` +
   belki — koszt na trafienie, nie maszyn). Alokacje: pilot, siatka, separacja, trafienia — 0 (pilot zależnie od JIT 0 albo

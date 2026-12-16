@@ -9,6 +9,8 @@
 // trafienia rakiety maszyny (`WeaponFx.impact`) w punkcie śmierci.
 // DUŻE LICZBY: partie stawiają się przy kamerze same (`sceneOriginNearCamera`); kreski — w grupie okrętów (początek fizyki)
 // z `position` = punkt gracza w fizyce, bufor względem niego. Obraz nie zmienia wyniku gry.
+// KRESKI OKRĘTÓW (2026-12-16, „dodac kreski do statkow”): ta sama siatka — kreska do płaszczyzny startu i znak kursu u stopy
+// każdego okrętu z ramy obrazu (`kreski.js`, czysta część); bez dodatkowego rysunku, działa też bez maszyn.
 // ============================================================
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../../3d/core3d.js';
@@ -25,6 +27,9 @@ import { ID_BRONI } from '../../okrety-szkielet/walka/walka.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { zbierzZakres } from '../../3d/zakresyWysylki.js';
+import { yawZMacierzy } from '../uklad.js';
+import { stronaInterfejsu } from '../interfejs/encje.js';
+import { kreskaOkretu, napedBlokujeKreski, krokMnoznika, ODCINKI_OKRETU } from './kreski.js';
 
 const BI_BOMBY = ID_BRONI.indexOf('fighter_bomb');
 /** Rakiety MASZYN (karta `mountType: 'fighter'`, rakieta / torpeda) — korpus w partii rakiet dawnego obrazu (indeks broni → promień). */
@@ -42,7 +47,9 @@ export const OBRAZ_MYSLIWCOW = {
   // maszyna zostawiona w skoku gracza (`ZD_TYP.ZNIKNIECIE`): błysk (rekord GLINT) i mała fala refrakcji — kilka klatek, nie jedna
   znikniecie: { size: 70, life: 0.45, barwa: [1.6, 2.4, 4.0], fala: 140, falaLife: 0.4 }
 };
-const MAKS_ODC = 512 * 5;
+/** Okręty z kreską (gracz i pozostałe) — miejsce w buforze przed odcinkami maszyn. */
+const MAKS_OKRETOW = 64;
+const MAKS_ODC = 512 * 5 + MAKS_OKRETOW * ODCINKI_OKRETU;
 
 export class ObrazMysliwcow {
   constructor(ctx) {
@@ -50,7 +57,12 @@ export class ObrazMysliwcow {
     this.f3d = sharedFighters3D();
     this.ramka = createFighterFrame();
     this.kam = { x: 0, y: 0, zoom: 1 };
-    this.stat = { maszyny: 0, odcinki: 0, wybuchy: 0, znikniecia: 0, ms: 0 };
+    this.stat = { maszyny: 0, odcinki: 0, odcinkiOkretow: 0, okretyZKreska: 0, wybuchy: 0, znikniecia: 0, ms: 0 };
+    // kreski okrętów: płaszczyzna startu bez lustra maszyn (gracz przy starcie — jak interfejs), mnożnik skoku gracza
+    this.zStartu = ctx.fiz?.gracz ? ctx.fiz.gracz.model.ramaM.o[2] : 0;
+    this.mSkok = 1; this._tSkok = null;
+    this._dOk = { x: 0, y: 0, z: 0, yaw: 0, dlugosc: 0, wys: 0, strona: 'neutralny', zniszczony: false };
+    this._o = { x: 0, y: 0, z: 0 };
     this._ostZd = null;
     this.ukryj = { partie: false, kreski: false };     // narzędzia (A/B kosztu): partie maszyn i bomb, kreski
     this._g = [0, 0]; this._v = [0, 0];
@@ -116,10 +128,11 @@ export class ObrazMysliwcow {
     const g = fiz.gracz, ob = g ? g.model.ramaM.o : null;
     const gx = ob ? ob[0] : 0, gy = ob ? ob[1] : 0, gz = ob ? ob[2] : 0;
     this.kreski.position.set(gx, gy, gz);
-    const zPl = L ? L.zRef : 0;
+    const zPl = L && L.zRef != null ? L.zRef : this.zStartu;
     const P = this.poz, C = this.kol, D = L ? L.dane : null;
     const kAlfa = n > T.wysokosc.tlum ? Math.max(T.wysokosc.minAlfa, Math.sqrt(T.wysokosc.tlum / n)) : 1;
-    let m = 0, odc = 0;
+    let m = 0, odc = this._kreskiOkretow(czasObrazu, gx, gy, gz, zPl);
+    const odcOkr = odc;
     for (let i = 0; i < n && m < R.cap; i++) {
       const o = i * POLA_MASZYNY;
       const vx = D[o + 4], vy = D[o + 5], vz = D[o + 6];
@@ -188,7 +201,40 @@ export class ObrazMysliwcow {
       zbierzZakres(this.aPoz, 0, odc * 6); zbierzZakres(this.aKol, 0, odc * 6);
     }
     this.kreski.visible = odc > 0;
-    this.stat.maszyny = m; this.stat.odcinki = odc; this.stat.ms = performance.now() - t0;
+    this.stat.maszyny = m; this.stat.odcinki = odc; this.stat.odcinkiOkretow = this.ukryj.kreski ? 0 : odcOkr; this.stat.ms = performance.now() - t0;
+  }
+
+  /**
+   * Kreski okrętów (gracz i pozostałe) od indeksu 0: rama obrazu tej klatki (`okr3d.obrazy` — chwila obrazu, jak
+   * `daneOkretu` interfejsu), strona jak interfejs (`stronaInterfejsu`), w skoku / hipercruisie gracza gasną. Zwraca liczbę odcinków.
+   */
+  _kreskiOkretow(czasObrazu, gx, gy, gz, zPl) {
+    const ctx = this.ctx, fiz = ctx.fiz, okr = ctx.okr3d;
+    const dt = this._tSkok == null ? 0 : Math.min(0.1, Math.max(0, czasObrazu - this._tSkok));
+    this._tSkok = czasObrazu;
+    this.mSkok = krokMnoznika(this.mSkok, napedBlokujeKreski(fiz.napedStan) ? 0 : 1, dt);
+    let k = 0, ile = 0;
+    const L = fiz.okrety, obrazy = okr ? okr.obrazy : null;
+    if (!L || !obrazy || !(this.mSkok > 0)) { this.stat.okretyZKreska = 0; return 0; }
+    const d = this._dOk, o = this._o;
+    o.x = gx; o.y = gy; o.z = gz;
+    for (let i = 0; i < L.length && ile < MAKS_OKRETOW; i++) {
+      const ok = L[i], ob = obrazy[i];
+      if (!ob || ob.okret !== ok || !ob.rama) continue;          // okręt bez obrazu tej klatki (dodany przed synchronizacją)
+      const gracz = ok === fiz.gracz;
+      if (gracz && okr.pokazGracza === false) continue;
+      const R = ob.rama, ob2 = ok.d.obrys;
+      d.x = R.pos[0]; d.y = R.pos[1]; d.z = R.pos[2]; d.yaw = yawZMacierzy(R.R);
+      d.dlugosc = ob2 ? ob2.x1 - ob2.x0 : 2 * (ok.d.promien || 100);
+      d.wys = ob2 && Number.isFinite(ob2.z1 - ob2.z0) ? ob2.z1 - ob2.z0 : (ok.d.promien || 100) * 0.5;
+      d.strona = gracz ? 'gracz' : stronaInterfejsu(ok.strona, ok.d.klucz);
+      d.zniszczony = !!ok.zniszczony;
+      const k1 = kreskaOkretu(this.poz, this.kol, k, MAKS_OKRETOW * ODCINKI_OKRETU, d, o, zPl, this.mSkok);
+      if (k1 > k) ile++;
+      k = k1;
+    }
+    this.stat.okretyZKreska = ile;
+    return k;
   }
 
   _odc(k, x0, y0, z0, x1, y1, z1, kol, a0, a1) {

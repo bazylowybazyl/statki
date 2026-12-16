@@ -101,6 +101,8 @@
 // „CPU strony” w części „wejście i moduły przed krokiem” (moduł perf) — zrzut 81 / 81b; pauza pod Pause i ` (czas fizyki
 // stoi), P nie pauzuje i chowa nakładkę; koszt: CPU klatki (okno 5 s) z nakładką i bez na przemian, koszt jednego
 // odświeżenia DOM i wykresu z wymuszonym układem strony. Kod 1 — skok niezłapany albo źle przypisany, pauza nie działa.
+// kreski (kreski wysokości okrętów, 12-16; tylko na życzenie: --sceny kreski [--eskadry 12] [--kreskiPary 12] [--kreskiFazaMs 500]): kadry
+// okrętu wyżej / niżej / na płaszczyźnie w kamerze zablokowanej i wolnej oraz pomiar kresek na zamrożonym obrazie (opis przy `scenaKresek`).
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
 // Wynik: <out>/*.png, <out>/raport.json (katalog czyszczony z *.png i raportu na starcie; `scenyPrzebiegu`, ścieżki z --out). Kod wyjścia 1: błąd strony / konsoli, pipeline skompilowany w klatce po starcie.
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
@@ -2174,6 +2176,115 @@ async function scenaMysliwcePomiar() {
   const s = await json(`${HAK}.stats()`);
   wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
   if (s.pipelineSync > 0) { console.log(`myśliwce pomiar: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
+  return wynik;
+}
+
+/**
+ * KRESKI WYSOKOŚCI OKRĘTÓW (2026-12-16, `src/gra/mysliwce/kreski.js`; użytkownik: „dodac kreski do statkow - czy rysowanie
+ * kresek wplywa na wydajnosc?”): okręty wyżej (piraci), niżej (TN), frachtowiec neutralny nisko (w progu narastania) i kukły
+ * resetu na płaszczyźnie — kadry w kamerze zablokowanej i wolnej z boku / z ukosa, zbliżenia (bez HUD). POMIAR na ZAMROŻONYM
+ * obrazie: + `--eskadry` (domyślnie 12) eskadr maszyn nad płaszczyzną, pauza, potem `--kreskiPary` (domyślnie 12) par faz
+ * po `--kreskiFazaMs` (500) ms: kreski widoczne / schowane (`__gra.mysliwce.ukryj({ kreski })`) na przemian (ABBA), w fazie —
+ * mediana `Core3D.gpuFrameMs` z nowych próbek, CPU klatki (średnia krocząca strony na końcu fazy), CPU obrazu maszyn i kresek
+ * (`obraz.ms`), odcinki, rysunki. Wynik: mediany obu stanów i różnica z kwartylami różnic par. Sprawdza, że w pauzie obraz się
+ * przelicza (numer klatki, próbki GPU, różnica zrzutów z kreskami i bez). Kod 1 — brak kresek okrętów, okręt na płaszczyźnie
+ * z kreską, pauza bez przeliczeń, pipeline w klatce.
+ */
+async function scenaKresek() {
+  const Wk = `${HAK}.walka`, M = `${HAK}.mysliwce`, wynik = {};
+  await json(`${HAK}.ustaw({ pauza: false })`);
+  await json(`${HAK}.reset()`); await czekaj(800);
+  await json(`${Wk}.ustawAuto?.(1, false) ?? null`); await json(`${Wk}.ustawAuto?.(2, false) ?? null`);
+  await json(`${M}.ustaw({ wrog: false })`);
+  const a = (await json(`${Wk}.okrety()`)).find((o) => o.gracz);
+  const [x0, y0, z0] = a.pozycja;
+  const id = {};
+  id.wyzej = await json(`${Wk}.dodajOkret('bellator', { x: ${x0 - 1900}, y: ${y0 + 700}, z: ${z0 + 700}, kurs: 0.6, strona: 'piraci' })`);
+  id.nizej = await json(`${Wk}.dodajOkret('bellator', { x: ${x0 + 1900}, y: ${y0 + 700}, z: ${z0 - 700}, kurs: 2.4, strona: 'tn' })`);
+  id.neutralny = await json(`${Wk}.dodajOkret('frachtowiec', { x: ${x0}, y: ${y0 + 2300}, z: ${z0 + 260}, kurs: 3.14, strona: 'neutralny' })`);
+  await czekaj(1500);
+  await json(`${HAK}.ustaw({ pauza: true })`); await klatki(6);
+  const ok = await json(`${Wk}.okrety()`);
+  const st0 = await json(`${M}.stan()`);
+  wynik.okrety = ok.map((o) => ({ id: o.id, model: o.model, gracz: !!o.gracz, dz: Math.round(o.pozycja[2] - z0) }));
+  wynik.kreskiOkretow = { okretyZKreska: st0?.obraz?.okretyZKreska, odcinki: st0?.obraz?.odcinkiOkretow };
+  console.log(`kreski: okręty ${JSON.stringify(wynik.okrety)}, z kreską ${wynik.kreskiOkretow.okretyZKreska} (${wynik.kreskiOkretow.odcinki} odcinków)`);
+  // gracz i kukły resetu stoją na płaszczyźnie (bez kreski), trzy dodane — z kreską (frachtowiec 260 j. nad — w narastaniu albo pełna)
+  if (wynik.kreskiOkretow.okretyZKreska !== 3) { console.log('kreski: oczekiwane 3 okręty z kreską'); kod = 1; }
+  const przesDo = (k) => { const o = ok.find((q) => q.id === id[k]); return [o.pozycja[0] - x0, o.pozycja[1] - y0, o.pozycja[2] - z0].map((v) => Math.round(v)); };
+  const kadr = async (nazwa, o) => { await json(`${HAK}.kamera(${JSON.stringify(o)})`); await klatki(8); await zrzut(nazwa); };
+  await kadr('90-kreski-zablokowana', { tryb: 'zablokowana', przes: [0, 900, 0], zoom: 0.16 });
+  await json("document.body.classList.add('bez-hud')");
+  await kadr('90b-kreski-zablokowana-bez-hud', { tryb: 'zablokowana', przes: [0, 900, 0], zoom: 0.16 });
+  await kadr('91-kreski-wolna-z-boku', { tryb: 'wolna', az: 0, kat: 84, przes: [0, 900, 0], zoom: 0.16 });
+  await kadr('92-kreski-wolna-z-ukosa', { tryb: 'wolna', az: 35, kat: 62, przes: [0, 900, 0], zoom: 0.16 });
+  await kadr('93-kreski-wyzej-zblizenie', { tryb: 'wolna', az: 20, kat: 70, przes: przesDo('wyzej').map((v, i) => i === 2 ? Math.round(v / 2) : v), zoom: 0.4 });
+  await kadr('94-kreski-nizej-zblizenie', { tryb: 'wolna', az: -20, kat: 70, przes: przesDo('nizej').map((v, i) => i === 2 ? Math.round(v / 2) : v), zoom: 0.4 });
+  await kadr('95-kreski-neutralny-zblizenie', { tryb: 'wolna', az: 10, kat: 72, przes: przesDo('neutralny'), zoom: 0.4 });
+  // ta sama klatka bez kresek (pauza): obraz się przelicza, różnica = kreski
+  await json(`${HAK}.kamera(${JSON.stringify({ tryb: 'zablokowana', przes: [0, 900, 0], zoom: 0.16 })})`); await klatki(8);
+  await json(`${M}.ukryj({ kreski: true })`); await klatki(8); await zrzut('90c-bez-kresek-bez-hud');
+  await json(`${M}.ukryj({ kreski: false })`); await klatki(8);
+  wynik.roznicaZKreskamiIBez = roznicaZrzutow('90b-kreski-zablokowana-bez-hud', '90c-bez-kresek-bez-hud');
+  console.log(`kreski: różnica kadru z kreskami i bez (pauza) ${JSON.stringify(wynik.roznicaZKreskamiIBez)}`);
+  if (!(wynik.roznicaZKreskamiIBez.pct8 > 0)) { console.log('kreski: zrzut bez kresek = z kreskami'); kod = 1; }
+  await json("document.body.classList.remove('bez-hud')");
+  // POMIAR: maszyny nad płaszczyzną (bitwa), potem zamrożony obraz
+  await json(`${HAK}.ustaw({ pauza: false })`);
+  const N = args.eskadry != null ? Number(args.eskadry) : 12;
+  for (let k = 0; k < N; k++) {
+    const strona = k % 2 ? 'piraci' : 'tn', bok = (Math.floor(k / 2) - (N / 4 - 0.5)) * 600;
+    await json(`${M}.wrogaEskadra({ x: ${x0 + bok}, y: ${y0 + 1500 + (k % 2 ? 1250 : -1250)}, z: ${z0 + 300 + (k % 3) * 250}, rola: 'multirole', ile: 9, strona: '${strona}' })`);
+  }
+  await czekaj(3000);
+  await json(`${HAK}.ustaw({ pauza: true })`);
+  await json(`${HAK}.kamera(${JSON.stringify({ tryb: 'zablokowana', przes: [0, 1200, 0], zoom: 0.1 })})`); await klatki(10);
+  await zrzut('96-kreski-pomiar-kadr');
+  const PARY = Number(args.kreskiPary) || 12, FAZA = Number(args.kreskiFazaMs) || 500;
+  const pom = await json(`(async () => {
+    const C = (await import('/src/3d/core3d.js')).Core3D, g = window.__gra, M = g.mysliwce;
+    const raf = () => new Promise(requestAnimationFrame);
+    const med = (A) => { if (!A.length) return null; const B = A.slice().sort((x, y) => x - y); return B[B.length >> 1]; };
+    const faza = async (ukryj) => {
+      M.ukryj({ kreski: ukryj });
+      for (let i = 0; i < 10; i++) await raf();
+      const gpu = [], obr = []; let s0 = C.gpuFrameSamples; const n0 = g.stats().klatka.numer, t0 = performance.now();
+      while (performance.now() - t0 < ${FAZA}) {
+        await raf();
+        if (C.gpuFrameSamples !== s0) { s0 = C.gpuFrameSamples; gpu.push(C.gpuFrameMs); }
+        obr.push(M.stan().obraz.ms);
+      }
+      const st = g.stats(), m = M.stan().obraz;
+      return { gpu: med(gpu), nGpu: gpu.length, cpu: st.klatka.cpuMs, obrazMs: med(obr), klatki: st.klatka.numer - n0, rysunki: st.klatka.rysunki, odcinki: m.odcinki, odcinkiOkretow: m.odcinkiOkretow, maszyny: m.maszyny };
+    };
+    const P = [];
+    for (let i = 0; i < ${PARY}; i++) {
+      const kol = i % 2 ? [true, false] : [false, true];
+      const r = {};
+      for (const u of kol) r[u ? 'bez' : 'z'] = await faza(u);
+      P.push(r);
+    }
+    M.ukryj({ kreski: false });
+    return { pary: P, pauza: g.stats().klatka };
+  })()`, 600000);
+  const q = (A, p) => { const B = A.filter((v) => v != null).sort((x, y) => x - y); if (!B.length) return null; return +B[Math.min(B.length - 1, Math.floor(p * B.length))].toFixed(3); };
+  const pole = (k, s) => pom.pary.map((r) => r[s][k]);
+  const roznice = (k) => pom.pary.map((r) => r.z[k] - r.bez[k]);
+  const opis = (k) => ({ z: q(pole(k, 'z'), 0.5), bez: q(pole(k, 'bez'), 0.5), roznicaMed: q(roznice(k), 0.5), roznicaQ1: q(roznice(k), 0.25), roznicaQ3: q(roznice(k), 0.75), roznicaMin: q(roznice(k), 0), roznicaMax: q(roznice(k), 0.999) });
+  const r0 = pom.pary[0];
+  wynik.pomiar = { rozm: [W, H], pary: pom.pary.length, fazaMs: FAZA, eskadry: N,
+    gpuMs: opis('gpu'), cpuKlatkiMs: opis('cpu'), cpuObrazuMaszynIKresekMs: opis('obrazMs'),
+    klatkiNaFaze: { z: q(pole('klatki', 'z'), 0.5), bez: q(pole('klatki', 'bez'), 0.5) }, probkiGpuNaFaze: { z: q(pole('nGpu', 'z'), 0.5), bez: q(pole('nGpu', 'bez'), 0.5) },
+    odcinki: r0.z.odcinki, odcinkiOkretow: r0.z.odcinkiOkretow, maszyny: r0.z.maszyny, odcinkiBez: r0.bez.odcinki,
+    rysunki: { z: r0.z.rysunki, bez: r0.bez.rysunki } };
+  console.log(`kreski POMIAR ${W}×${H}: ${JSON.stringify(wynik.pomiar)}`);
+  if (!(wynik.pomiar.klatkiNaFaze.z > 3) || !(wynik.pomiar.probkiGpuNaFaze.z > 0)) { console.log('kreski: w pauzie obraz się nie przelicza'); kod = 1; }
+  await json(`${HAK}.ustaw({ pauza: false })`);
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`);
+  const s = await json(`${HAK}.stats()`);
+  wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+  if (s.pipelineSync > 0) { console.log(`kreski: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
+  await json(`${HAK}.reset()`);
   return wynik;
 }
 
@@ -5614,6 +5725,8 @@ try {
         raport.sceny.bomby = await scenaBomb();
       } else if (sc === 'mysliwce') {
         raport.sceny.mysliwce = await scenaMysliwcow();
+      } else if (sc === 'kreski') {
+        raport.sceny.kreski = await scenaKresek();
       } else if (sc === 'mysliwcePomiar') {
         raport.sceny.mysliwcePomiar = await scenaMysliwcePomiar();
       } else if (sc === 'mysliwceRozdziel') {
