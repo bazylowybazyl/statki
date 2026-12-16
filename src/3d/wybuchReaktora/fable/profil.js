@@ -89,8 +89,28 @@ const S = {
   cien: krzywa([0.05, 0, 0.35, 0.6, 0.7, 0.8, 5, 0.84, 6.7, 0.74, 8, 0.45, 9.4, 0.12, 10.4, 0]),
 };
 export const KRZYWE = Object.freeze(S);
+// Wartości wszystkich krzywych jednej chwili w jednej tablicy (`V`; chwila na wejściu w `V[N_K]`): liczby double wracające
+// z funkcji V8 pakuje na stercie, a klatka ma nie alokować.
+const NAZWY = Object.keys(S), LISTA = NAZWY.map((k) => S[k]), N_K = LISTA.length;
+const I = Object.freeze(Object.fromEntries(NAZWY.map((k, i) => [k, i])));
+export const V = new Float64Array(N_K + 1);
+/** Krzywe w chwili `V[N_K]` (czas Bellatora) → V. */
+function policz() {
+  const t = V[N_K];
+  for (let j = 0; j < N_K; j++) {
+    const K = LISTA[j], T = K.T, W = K.V, M = K.M, n = K.n;
+    let w = W[0];
+    if (t >= T[n - 1]) w = W[n - 1];
+    else if (t > T[0]) {
+      let i = 0;
+      while (t >= T[i + 1]) i++;
+      const h = T[i + 1] - T[i], u = (t - T[i]) / h, u2 = u * u, u3 = u2 * u;
+      w = W[i] * (2 * u3 - 3 * u2 + 1) + W[i + 1] * (3 * u2 - 2 * u3) + h * (M[i] * (u3 - 2 * u2 + u) + M[i + 1] * (u3 - u2));
+    }
+    V[j] = K.log ? Math.exp(w) : w;
+  }
+}
 
-const g3 = (x, a, b) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
 const PLATEAU_OD = 0.95, PLATEAU_DO = 3.25;   // chmura biała na białym — nie rysujemy jej
 
 /** Skala czasu wybuchu okrętu długości L (Bellator 1; Atlas ~1,3). */
@@ -111,7 +131,7 @@ export function promienPierscienia(t, L) {
 // pierscien — barwa pierwszej chwili, krem — pełna; obiektyw — pozioma smuga; rampa — stygnięcie chmury: [u, r, g, b]…
 export const PALETY = {
   pomaranczowy: {
-    moc: 1, P: [1, 0, 0], S: [0, 1, 0], T: [0, 0, 1], s: [1.35, 0.27], t: [0.5, 0.032], sMax: [1.15, 0.72], tMax: 0.7, biel: [1, 1, 1],
+    moc: 1, P: [1, 0, 0], S: [0, 1, 0], T: [0, 0, 1], s: [1.35, 0.27], t: [0.5, 0.032], sMax: [0.95, 0.72], tMax: 0.7, biel: [1, 1, 1],
     pierscien: [1, 0.66, 0.24], krem: [1, 0.8, 0.52], obiektyw: [0.1, 0.27, 1], dym: [0.03, 0.013, 0.005],
     rampa: [0, 8, 8, 6.5, 0.14, 8, 7.6, 2.6, 0.27, 8, 6.4, 1.0, 0.4, 7.6, 3.4, 0.36, 0.53, 6.4, 1.35, 0.13, 0.66, 3.0, 0.42, 0.042, 0.8, 0.62, 0.15, 0.022, 0.91, 0.13, 0.046, 0.012, 1, 0.012, 0.006, 0.003]
   },
@@ -148,37 +168,39 @@ export function daneRampy(N = 128) {
 // ── WIERSZE SLOTU (vec4) — jeden bufor storage czytany przez wszystkie materiały
 export const WIERSZY = 13;
 /**
- * Wiersze wybuchu w chwili t do `out` od `o` (liczby × 4 · WIERSZY): pozycja względem początku (dx, dy, dz) już policzona
- * przez wołającego. Zwraca false, gdy wybuch się skończył albo nie zaczął. Bez alokacji.
+ * Wiersze wybuchu `w` (pola L, ziarno, paleta, opcjonalnie k — skala czasu) do `out` od `o` (4 · WIERSZY liczb). Chwila od
+ * detonacji i położenie względem początku klatki są już w `out[o + 4]` (czas [s]) i `out[o … o + 2]`. Zwraca false, gdy
+ * wybuch się nie zaczął albo skończył. Bez alokacji; krzywe chwili zostają w `V` (`I_LUNA`, `I_BLOOM`).
  */
-export function wierszeWybuchu(out, o, w, t, dx, dy, dz) {
-  const k = skalaCzasu(w.L), n = t / k;
+export function wierszeWybuchu(out, o, w) {
+  const k = w.k || skalaCzasu(w.L), n = out[o + 4] / k;
   if (!(n >= 0) || n > STROJENIE.koniec) return false;
-  const p = PALETY[w.paleta] || PALETY.pomaranczowy, e = wartosc(S.etap, n);
-  const widac = n < PLATEAU_OD || n > PLATEAU_DO;
-  out[o] = dx; out[o + 1] = dy; out[o + 2] = dz; out[o + 3] = w.L;
-  out[o + 4] = n; out[o + 5] = w.ziarno; out[o + 6] = k; out[o + 7] = p.tMax;
-  out[o + 8] = wartosc(S.A, n) * p.moc; out[o + 9] = wartosc(S.biel, n);
+  const nr = Math.max(0, NAZWY_PALET.indexOf(w.paleta)), p = PALETY[NAZWY_PALET[nr]];
+  V[N_K] = n; policz();
+  const e = V[I.etap], od = STROJENIE.smugaOd, ido = STROJENIE.smugaDo;
+  out[o + 3] = w.L; out[o + 4] = n; out[o + 5] = w.ziarno; out[o + 6] = k; out[o + 7] = p.tMax;
+  out[o + 8] = V[I.A] * p.moc; out[o + 9] = V[I.biel];
   out[o + 10] = Math.exp(Math.log(p.s[0]) * (1 - e) + Math.log(p.s[1]) * e); out[o + 11] = Math.exp(Math.log(p.t[0]) * (1 - e) + Math.log(p.t[1]) * e);
-  out[o + 12] = wartosc(S.rdzenR, n); out[o + 13] = wartosc(S.rdzenMoc, n) * p.moc; out[o + 14] = wartosc(S.bielR, n); out[o + 15] = wartosc(S.zaslona, n);
-  out[o + 16] = wartosc(S.pierscienR, n); out[o + 17] = wartosc(S.pierscienGrub, n); out[o + 18] = wartosc(S.pierscienMoc, n); out[o + 19] = wartosc(S.pierscienBarwa, n);
-  out[o + 20] = wartosc(S.jadro, n); out[o + 21] = wartosc(S.smuga, n); out[o + 22] = g3(n, STROJENIE.smugaOd[0], STROJENIE.smugaOd[1]) * (1 - g3(n, STROJENIE.smugaDo[0], STROJENIE.smugaDo[1]));
-  out[o + 23] = (NAZWY_PALET.indexOf(PALETY[w.paleta] ? w.paleta : 'pomaranczowy') + 0.5) / NAZWY_PALET.length;
-  out[o + 24] = wartosc(S.chmuraR, n); out[o + 25] = wartosc(S.chmuraU, n); out[o + 26] = wartosc(S.chmuraGest, n); out[o + 27] = wartosc(S.rozpad, n);
-  out[o + 28] = wartosc(S.pusto, n); out[o + 29] = wartosc(S.sadza, n); out[o + 30] = widac ? wartosc(S.chmuraA, n) : 0; out[o + 31] = e;
-  barwa(out, o + 32, p.P, p.dym[0]); barwa(out, o + 36, p.S, p.dym[1]); barwa(out, o + 40, p.T, p.dym[2]);
-  // barwa pierścienia tej chwili (od barwy wybuchu do kremu) i sufit sekundy względem primy
-  const b = out[o + 19];
-  for (let c = 0; c < 3; c++) out[o + 44 + c] = p.pierscien[c] * (1 - b) + p.krem[c] * b;
-  out[o + 47] = p.sMax[0] * (1 - e) + p.sMax[1] * e;
-  barwa(out, o + 48, p.obiektyw, wartosc(S.cien, n));
+  out[o + 12] = V[I.rdzenR]; out[o + 13] = V[I.rdzenMoc] * p.moc; out[o + 14] = V[I.bielR]; out[o + 15] = V[I.zaslona];
+  out[o + 16] = V[I.pierscienR]; out[o + 17] = V[I.pierscienGrub]; out[o + 18] = V[I.pierscienMoc]; out[o + 19] = V[I.pierscienBarwa];
+  let a = Math.max(0, Math.min(1, (n - od[0]) / (od[1] - od[0]))), b = Math.max(0, Math.min(1, (n - ido[0]) / (ido[1] - ido[0])));
+  a = a * a * (3 - 2 * a); b = b * b * (3 - 2 * b);
+  out[o + 20] = V[I.jadro]; out[o + 21] = V[I.smuga]; out[o + 22] = a * (1 - b); out[o + 23] = (nr + 0.5) / NAZWY_PALET.length;
+  out[o + 24] = V[I.chmuraR]; out[o + 25] = V[I.chmuraU]; out[o + 26] = V[I.chmuraGest]; out[o + 27] = V[I.rozpad];
+  out[o + 28] = V[I.pusto]; out[o + 29] = V[I.sadza]; out[o + 30] = n < PLATEAU_OD || n > PLATEAU_DO ? V[I.chmuraA] : 0; out[o + 31] = e;
+  for (let c = 0; c < 3; c++) {
+    out[o + 32 + c] = p.P[c]; out[o + 36 + c] = p.S[c]; out[o + 40 + c] = p.T[c];
+    out[o + 35 + 4 * c] = p.dym[c];
+    // barwa pierścienia tej chwili (od barwy wybuchu do kremu)
+    out[o + 44 + c] = p.pierscien[c] * (1 - V[I.pierscienBarwa]) + p.krem[c] * V[I.pierscienBarwa];
+    out[o + 48 + c] = p.obiektyw[c];
+  }
+  out[o + 47] = p.sMax[0] * (1 - e) + p.sMax[1] * e;      // sufit sekundy względem primy
+  out[o + 51] = V[I.cien];
   return true;
 }
-function barwa(out, o, v, w) { out[o] = v[0]; out[o + 1] = v[1]; out[o + 2] = v[2]; out[o + 3] = w; }
-
-/** Otoczenie w chwili t: ułamek mocy światła na okolicę (0…1) i osłabienia bloomu (0…1). */
-export const lunaWybuchu = (t, L) => wartosc(S.luna, t / skalaCzasu(L));
-export const bloomWybuchu = (t, L) => wartosc(S.bloom, t / skalaCzasu(L));
+/** Miejsca w `V`: ułamek mocy światła na okolicę (0…1) i osłabienia bloomu (0…1) ostatnio policzonej chwili. */
+export const I_LUNA = I.luna, I_BLOOM = I.bloom;
 
 /** Stosunek kanału do primy z gładkim sufitem. */
 const stosunek = (a, b) => (a * b) / Math.sqrt(a * a + b * b);
@@ -190,7 +212,7 @@ export function swiatloCpu(W, o, r, out = [0, 0, 0]) {
   const A = W[o + 8], biel = W[o + 9], gS = W[o + 10], gT = W[o + 11], rR = W[o + 12], rM = W[o + 13], bR = W[o + 14];
   const u = Math.max(0, Math.min(1, (r - STROJENIE.zasieg[0]) / (STROJENIE.zasieg[1] - STROJENIE.zasieg[0]))), cien = 1 - u * u * (3 - 2 * u);
   const q = 3.24 / (r * r + 0.35), x = r / rR, y = (r / bR) * (r / bR);
-  const P = Math.min(11, A * Math.pow(q, 1.3) + rM * Math.exp(-x * x)) * cien;
+  const sur = A * Math.pow(q, 1.3) + rM * Math.exp(-x * x), P = sur / Math.sqrt(1 + sur * sur / 121) * cien;
   const Q = Math.max(P, 1e-5), Sk = P * stosunek(gS * Math.pow(Q, -0.42), W[o + 47]), Tk = P * stosunek(gT * Math.pow(Q, -0.65), W[o + 7]), B = biel * Math.exp(-y * y);
   for (let c = 0; c < 3; c++) out[c] = P * W[o + 32 + c] + Sk * W[o + 36 + c] + Tk * W[o + 40 + c] + B;
   return out;

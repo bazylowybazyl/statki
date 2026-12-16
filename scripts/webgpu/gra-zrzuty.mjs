@@ -2648,7 +2648,7 @@ async function scenaWybuchuReaktora() {
 }
 /** Koszt GPU nowego wybuchu: zatrzymany obraz, pary faz z wybuchem / bez (grupa ukryta) na przemian (ABBA), w kilku chwilach. */
 async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB) {
-  const w = {}, FAZA = Number(args.wrFazaMs) || 400;
+  const w = {}, FAZA = Number(args.wrFazaMs) || 1200;
   for (const [nazwa, s, skala] of [['plateau 1,5 s', 1.5, 1], ['chmura 5,7 s', 5.7, 1], ['chmura 8,2 s', 8.2, 1], ['chmura 5,7 s blisko', 5.7, 3], ['chmura 8,2 s blisko', 8.2, 3]]) {
     const { przes, L: Ld } = await przesWybuchu(s);
     await json(`${HAK}.wnetrznosci.reaktor.zamroz(${s})`);
@@ -2668,8 +2668,9 @@ async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB) {
       R.ukryj(false); return P;
     })()`, 600000);
     const q = (A, p) => { const B = A.filter((v) => v != null && Number.isFinite(v)).sort((x, y) => x - y); return B.length ? +B[Math.min(B.length - 1, Math.floor(p * B.length))].toFixed(3) : null; };
-    const r = P.map((x) => x.z - x.bez);
-    w[nazwa] = { z: q(P.map((x) => x.z), 0.5), bez: q(P.map((x) => x.bez), 0.5), roznica: q(r, 0.5), q1: q(r, 0.25), q3: q(r, 0.75), min: q(r, 0), max: q(r, 0.999) };
+    const r = P.filter((x) => x.z != null && x.bez != null).map((x) => x.z - x.bez);
+    if (r.length < P.length / 2) { console.log(`wybuchReaktora POMIAR ${nazwa}: za mało próbek GPU (${r.length} par z ${P.length})`); kod = 1; }
+    w[nazwa] = { par: r.length, z: q(P.map((x) => x.z), 0.5), bez: q(P.map((x) => x.bez), 0.5), roznica: q(r, 0.5), q1: q(r, 0.25), q3: q(r, 0.75), min: q(r, 0), max: q(r, 0.999) };
     console.log(`wybuchReaktora POMIAR ${W}×${H} ${nazwa}: ${JSON.stringify(w[nazwa])}`);
   }
   return w;

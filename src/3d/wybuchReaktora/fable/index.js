@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import { WARIANT_INSTANCJI } from '../../rozgrzewka.js';
 import { zbierzZakres } from '../../zakresyWysylki.js';
 import {
-  NAZWY_PALET, PALETY, STROJENIE, WIERSZY, bloomWybuchu, czasZycia, daneRampy, lunaWybuchu, promienPierscienia, wierszeWybuchu
+  I_BLOOM, I_LUNA, NAZWY_PALET, PALETY, STROJENIE, V, WIERSZY, czasZycia, daneRampy, promienPierscienia, skalaCzasu, wierszeWybuchu
 } from './profil.js';
 import { liczSzum3D, szum3D } from './szum.js';
 import { materialChmury, materialCienia, materialIskier, materialOdlamkow, materialSmug, materialSmugi, materialSwiatla, utworzZasoby } from './materialy.tsl.js';
@@ -72,7 +72,7 @@ export function utworzSiatki(Z) {
   });
 }
 
-const pusty = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, L: 600, t0: 0, ziarno: 0, paleta: 'pomaranczowy', zyje: false });
+const pusty = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, L: 600, t0: 0, ziarno: 0, paleta: 'pomaranczowy', zyje: false, k: 1, koniec: 0 });
 
 export class WybuchReaktora {
   constructor({ Core3D, rodzic }) {
@@ -85,7 +85,7 @@ export class WybuchReaktora {
     this.dane = new Float32Array(STROJENIE.pula * WIERSZY * 4);
     this.siatki = null; this.Z = null;
     // światła okolicy i bloom tej klatki (krok efektów Core3D czyta je przed passami)
-    this.swiatla = new Float64Array(STROJENIE.pula * 5); this.nSwiatel = 0; this.bloom = 0;
+    this.swiatla = new Float64Array(STROJENIE.pula * 5); this.nSwiatel = 0; this._b = new Float64Array(1);
     this.rampa = daneRampy(N_RAMPA);
     this._oko = new THREE.Vector3(); this._p = new THREE.Vector3();
     this.stat = { aktywne: 0, odrzucone: 0, rysunki: 0 };
@@ -117,7 +117,7 @@ export class WybuchReaktora {
     let w = null;
     for (const q of this.pula) if (!q.zyje) { w = q; break; }
     if (!w) { w = this.pula[0]; for (const q of this.pula) if (q.t0 < w.t0) w = q; this.stat.odrzucone++; }
-    w.x = x; w.y = y; w.z = z; w.vx = vx; w.vy = vy; w.vz = vz; w.L = Math.max(1, L); w.t0 = t0;
+    w.x = x; w.y = y; w.z = z; w.vx = vx; w.vy = vy; w.vz = vz; w.L = Math.max(1, L); w.t0 = t0; w.k = skalaCzasu(w.L); w.koniec = czasZycia(w.L);
     w.ziarno = ((ziarno % 1) + 1) % 1; w.paleta = PALETY[paleta] ? paleta : 'pomaranczowy'; w.zyje = true;
     return true;
   }
@@ -126,7 +126,7 @@ export class WybuchReaktora {
   ustawPalete(paleta) { if (PALETY[paleta]) for (const w of this.pula) w.paleta = paleta; }
 
   klatka({ t, kamera, poczatek }) {
-    this.nSwiatel = 0; this.bloom = 0;
+    this.nSwiatel = 0; this._b[0] = 0;
     if (!this.siatki) return;
     let n = 0;
     const D = this.dane, S = this.swiatla;
@@ -138,16 +138,18 @@ export class WybuchReaktora {
       const w = this.pula[i];
       if (!w.zyje) continue;
       const dt = t - w.t0;
-      if (dt > czasZycia(w.L)) { w.zyje = false; continue; }
+      if (dt > w.koniec) { w.zyje = false; continue; }
       const x = w.x + w.vx * dt - poczatek[0], y = w.y + w.vy * dt - poczatek[1], z = w.z + w.vz * dt - poczatek[2];
-      if (!wierszeWybuchu(D, n * WIERSZY * 4, w, dt, x, y, z)) continue;
+      const q = n * WIERSZY * 4;
+      D[q] = x; D[q + 1] = y; D[q + 2] = z; D[q + 4] = dt;
+      if (!wierszeWybuchu(D, q, w)) continue;
       // światło na okolicę: barwa z rampy chmury, moc ze świecenia zalania
-      const luna = lunaWybuchu(dt, w.L), o = this.nSwiatel++ * 5;
-      S[o] = r[12] + poczatek[0] + x; S[o + 1] = r[13] + poczatek[1] + y; S[o + 2] = r[14] + poczatek[2] + z; S[o + 3] = luna; S[o + 4] = i;
+      const o = this.nSwiatel++ * 5;
+      S[o] = r[12] + poczatek[0] + x; S[o + 1] = r[13] + poczatek[1] + y; S[o + 2] = r[14] + poczatek[2] + z; S[o + 3] = V[I_LUNA]; S[o + 4] = i;
       // bloom słabnie tym mocniej, im większą część wysokości kadru zajmuje zalanie (z daleka to zwykły jasny punkt)
       const odl = Math.sqrt((x - ox) * (x - ox) + (y - oy) * (y - oy) + (z - oz) * (z - oz));
       const u = Math.min(1, (w.L * 1.5) / Math.max(1, odl * Math.tan(kamera.fov * Math.PI / 360)) / 0.25);
-      this.bloom = Math.min(this.bloom, STROJENIE.bloom * bloomWybuchu(dt, w.L) * u);
+      if (STROJENIE.bloom * V[I_BLOOM] * u < this._b[0]) this._b[0] = STROJENIE.bloom * V[I_BLOOM] * u;
       n++;
     }
     this.grupa.visible = n > 0;
@@ -159,15 +161,14 @@ export class WybuchReaktora {
     this.grupa.updateMatrixWorld(true);
     Z.uOko.value.set(ox, oy, oz);
     Z.uPrawo.value.set(e[0], e[1], e[2]); Z.uGora.value.set(e[4], e[5], e[6]); Z.uPrzod.value.set(-e[8], -e[9], -e[10]);
-    const H = this.Core3D?.composerTarget?.height || 1080;
-    Z.uPx.value = 2 * Math.tan(kamera.fov * Math.PI / 360) / H;
+    Z.uPx.value = 2 * Math.tan(kamera.fov * Math.PI / 360) / (this.Core3D?.composerTarget?.height || 1080);
   }
 
   /** Krok efektów Core3D: światło na kadłuby okolicy (siatka świateł) i osłabienie bloomu w trakcie zalania. */
   _krokEfektow() {
     const fx = this.Core3D?.fx;
     if (!fx || !this.stat.aktywne) return;
-    if (this.bloom < 0) fx.post.bloomBoost = (fx.post.bloomBoost || 0) + this.bloom;
+    if (this._b[0] < 0) fx.post.bloomBoost = (fx.post.bloomBoost || 0) + this._b[0];
     const S = this.swiatla, C = STROJENIE.swiatlo;
     for (let i = 0; i < this.nSwiatel; i++) {
       const o = i * 5, w = this.pula[S[o + 4]], moc = S[o + 3] * C.moc;
@@ -179,11 +180,11 @@ export class WybuchReaktora {
 
   wyczysc() {
     for (const w of this.pula) w.zyje = false;
-    this.grupa.visible = false; this.stat.aktywne = 0; this.nSwiatel = 0; this.bloom = 0;
+    this.grupa.visible = false; this.stat.aktywne = 0; this.nSwiatel = 0; this._b[0] = 0;
     if (this.siatki) for (const s of this.siatki) s.geometry.instanceCount = 0;
   }
 
-  stats() { return { aktywne: this.stat.aktywne, odrzucone: this.stat.odrzucone, bloom: this.bloom }; }
+  stats() { return { aktywne: this.stat.aktywne, odrzucone: this.stat.odrzucone, bloom: this._b[0] }; }
 }
 
 /** Egzemplarz bez Core3D i rozgrzewki (testy): dane szumu od razu, mała kostka. */

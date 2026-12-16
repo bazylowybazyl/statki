@@ -4,7 +4,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { wybuchDoTestow } from '../src/3d/wybuchReaktora/fable/index.js';
+import { wybuchDoTestow, promienPierscienia, czasZycia, STROJENIE, NAZWY_PALET } from '../src/3d/wybuchReaktora/fable/index.js';
+import { KRZYWE, PALETY, WIERSZY, daneRampy, krzywa, skalaCzasu, swiatloCpu, wartosc, wierszeWybuchu } from '../src/3d/wybuchReaktora/fable/profil.js';
+import { szum3D } from '../src/3d/wybuchReaktora/fable/szum.js';
+import { acesGryCpu, linearDoSrgbCpu } from '../src/3d/tsl/kolorGry.js';
+import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 
 const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
 const renderer = new THREE.WebGPURenderer({ canvas });
@@ -28,4 +32,126 @@ test('wybuch reaktora: WGSL wszystkich siatek buduje się w Node, bez stałych o
     assert.ok(!/cameraViewMatrix/.test(k.v), `${s.name}: pozycja przez modelViewMatrix`);
     for (const m of (k.v + k.f).matchAll(/smoothstep\( *([\d.-]+), *([\d.-]+),/g)) assert.ok(Number(m[1]) < Number(m[2]), `${s.name}: ${m[0]}`);
   }
+});
+
+const ekran = (c) => c.map((v) => Math.round(255 * linearDoSrgbCpu(acesGryCpu(v))));
+const wiersze = (n, o = {}) => { const W = new Float64Array(4 * WIERSZY); W[4] = n; return wierszeWybuchu(W, 0, { L: 600, ziarno: 0.3, paleta: 'pomaranczowy', ...o }) ? W : null; };
+
+test('krzywa: przechodzi przez punkty, między nimi nie wyskakuje poza sąsiadów, poza zakresem stoi', () => {
+  const P = [0, 0, 1, 2, 2, 2, 3, 0.5], K = krzywa(P);
+  for (let i = 0; i < P.length; i += 2) assert.ok(Math.abs(wartosc(K, P[i]) - P[i + 1]) < 1e-9);
+  for (let t = 0; t <= 3; t += 0.01) { const i = Math.min(2, Math.floor(t)), a = P[2 * i + 1], b = P[2 * i + 3], v = wartosc(K, t); assert.ok(v >= Math.min(a, b) - 1e-9 && v <= Math.max(a, b) + 1e-9, `t ${t}`); }
+  assert.equal(wartosc(K, -5), 0); assert.equal(wartosc(K, 9), 0.5);
+});
+
+test('światło: zalanie trwa ~3 s bez zmiany, barwy blisko tabeli wzoru (bez chmury i bloomu)', () => {
+  // mediana sRGB wzoru na okręgach 1,3 / 1,7 / 2,3 L (`docs/nowa-gra/WZOR-wybuch-nexus-2026-12-16.md`)
+  const TAB = { 1: ['255 255 255', '254 255 244', '238 244 211'], 2.7: ['255 255 255', '254 255 244', '238 244 211'], 4.7: ['253 244 157', '239 228 137', '212 199 113'],
+    6.7: ['236 196 66', '215 174 56', '165 131 42'], 8.7: ['165 117 29', '122 82 25', '77 59 23'] };
+  for (const [t, K] of Object.entries(TAB)) {
+    const W = wiersze(Number(t));
+    [1.3, 1.7, 2.3].forEach((r, i) => {
+      const a = ekran(swiatloCpu(W, 0, r)), b = K[i].split(' ').map(Number);
+      for (let c = 0; c < 3; c++) assert.ok(Math.abs(a[c] - b[c]) <= 28, `t ${t} r ${r}: ${a} wobec ${b}`);
+    });
+  }
+  // plateau: 0,8…3 s — jasność na 2 L stoi (najwyżej ±4 / 255), środek biały
+  const W0 = ekran(swiatloCpu(wiersze(0.8), 0, 2));
+  for (let t = 0.8; t <= 3.05; t += 0.05) {
+    const W = wiersze(t), a = ekran(swiatloCpu(W, 0, 2));
+    for (let c = 0; c < 3; c++) assert.ok(Math.abs(a[c] - W0[c]) <= 4, `plateau ${t}: ${a} / ${W0}`);
+    assert.ok(Math.min(...ekran(swiatloCpu(W, 0, 0.5))) >= 250);
+  }
+  // potem gaśnie bez zawracania, na końcu nic
+  let p = 1e9;
+  for (let t = 3.2; t < 12.4; t += 0.1) { const v = swiatloCpu(wiersze(t), 0, 1.5)[0]; assert.ok(v <= p + 1e-6, `stygnięcie ${t}`); p = v; }
+  assert.ok(p < 0.01);
+});
+
+test('pierścień: promienie z tabeli wzoru, rośnie bez zawracania, po zalaniu znika', () => {
+  for (const [t, r] of [[0.07, 0.6], [0.11, 0.85], [0.18, 1.3], [0.26, 1.7], [0.31, 2.0], [0.36, 2.3]]) assert.ok(Math.abs(promienPierscienia(t, 600) / 600 - r) < 0.04, `${t}`);
+  let p = 0; for (let t = 0.01; t < 0.69; t += 0.01) { const r = promienPierscienia(t, 600); assert.ok(r > p); p = r; }
+  assert.equal(promienPierscienia(5, 600), 0);
+  assert.equal(wiersze(0.7)[18], 0);
+});
+
+test('skalowanie z L: Atlas większy i dłużej niż Bellator; rozmiary w L, czas z pierwiastka', () => {
+  assert.equal(skalaCzasu(600), 1);
+  assert.ok(skalaCzasu(1700) > 1.25 && skalaCzasu(1700) < 1.35);
+  assert.ok(czasZycia(1700) > czasZycia(600) * 1.25);
+  const k = skalaCzasu(1700), a = wiersze(5), b = wiersze(5 * k, { L: 1700 });
+  for (const i of [8, 12, 16, 24, 25]) assert.ok(Math.abs(a[i] - b[i]) < 1e-9, `wiersz ${i}`);
+  assert.ok(Math.abs(promienPierscienia(0.18 * k, 1700) / 1700 - promienPierscienia(0.18, 600) / 600) < 1e-9);
+  assert.ok(skalaCzasu(1) >= STROJENIE.czasZakres[0] && skalaCzasu(1e6) <= STROJENIE.czasZakres[1]);
+});
+
+test('palety: trzy barwy, rampa stygnięcia gaśnie od bieli, wszystkie wiersze skończone', () => {
+  assert.deepEqual([...NAZWY_PALET], ['pomaranczowy', 'zielony', 'blekitny']);
+  const N = 64, R = daneRampy(N);
+  NAZWY_PALET.forEach((p, w) => {
+    const a = ekran([...R.subarray(4 * w * N, 4 * w * N + 3)]); assert.ok(Math.min(...a) > 250, `${p}: ${a}`);
+    for (let i = 1; i < N; i++) for (let c = 0; c < 3; c++) assert.ok(R[4 * (w * N + i) + c] <= R[4 * (w * N + i - 1) + c] + 1e-6, `${p} ${i}`);
+    for (let t = 0; t < STROJENIE.koniec; t += 0.037) { const W = wiersze(t, { paleta: p }); for (const v of W) assert.ok(Number.isFinite(v)); assert.ok(W[8] >= 0 && W[16] > 0 && W[17] > 0 && W[12] > 0 && W[14] > 0); }
+    assert.equal(PALETY[p].rampa.length % 4, 0);
+  });
+  assert.equal(wiersze(-0.01), null); assert.equal(wiersze(STROJENIE.koniec + 0.01), null);
+});
+
+test('szum 3D: powtarzalny, zawijany, guzy i wolny szum w pełnym zakresie', () => {
+  const a = szum3D(32, 5), b = szum3D(32, 5);
+  assert.deepEqual(a, b); assert.notDeepEqual(a, szum3D(32, 6));
+  for (let c = 0; c < 4; c++) { let lo = 255, hi = 0; for (let i = c; i < a.length; i += 4) { lo = Math.min(lo, a[i]); hi = Math.max(hi, a[i]); } assert.ok(lo < 110 && hi > 200, `kanał ${c}: ${lo}…${hi}`); }
+});
+
+const kamera = () => { const k = new THREE.PerspectiveCamera(50, 16 / 9, 1, 1e6); k.position.set(5.2e6, -3.1e6 - 3000, 3600); k.lookAt(5.2e6, -3.1e6, 0); k.updateMatrixWorld(true); return k; };
+const scena = () => { const rodzic = new THREE.Object3D(); rodzic.position.set(5.2e6, -3.1e6, 0); rodzic.updateMatrixWorld(true); return { w: wybuchDoTestow(rodzic), kamera: kamera(), poczatek: [10, 20, 0] }; };
+const start = (w, o = {}) => w.start({ x: 100, y: -40, z: 5, vx: 12, vy: 0, vz: -3, L: 600, t0: 10, ziarno: 0.42, paleta: 'pomaranczowy', ...o });
+
+test('moduł: cofnięcie czasu daje tę samą klatkę, dryf z prędkością okrętu, pozycje względem początku', () => {
+  const { w, kamera: k, poczatek } = scena();
+  start(w);
+  w.klatka({ t: 13, kamera: k, poczatek });
+  const a = w.dane.slice(0, 4 * WIERSZY), oko = w.Z.uOko.value.clone();
+  assert.ok(Math.abs(a[0] - (100 + 36 - 10)) < 1e-3 && Math.abs(a[1] - (-40 - 20)) < 1e-3 && Math.abs(a[2] - (5 - 9)) < 1e-3);
+  assert.ok(Math.abs(oko.x + 10) < 1e-3 && Math.abs(oko.y + 3020) < 1e-3 && Math.abs(oko.z - 3600) < 1e-3, `oko ${oko.toArray()}`);
+  w.klatka({ t: 17.3, kamera: k, poczatek });
+  assert.notDeepEqual(w.dane.slice(0, 4 * WIERSZY), a);
+  w.klatka({ t: 13, kamera: k, poczatek });
+  assert.deepEqual(w.dane.slice(0, 4 * WIERSZY), a);
+  // sprzed detonacji (cofnięty zegar) — nic, ale wybuch dalej czeka na swoją chwilę
+  w.klatka({ t: 9, kamera: k, poczatek }); assert.equal(w.stats().aktywne, 0); assert.equal(w.grupa.visible, false);
+  w.klatka({ t: 13, kamera: k, poczatek }); assert.equal(w.stats().aktywne, 1);
+});
+
+test('moduł: pula, wypieranie najstarszego, koniec życia, reset, liczniki instancji', () => {
+  const { w, kamera: k, poczatek } = scena();
+  for (let i = 0; i < STROJENIE.pula + 1; i++) start(w, { t0: 10 + i * 0.1 });
+  w.klatka({ t: 11, kamera: k, poczatek });
+  assert.equal(w.stats().aktywne, STROJENIE.pula); assert.equal(w.stats().odrzucone, 1);
+  assert.ok(!w.pula.some((q) => q.zyje && q.t0 === 10), 'najstarszy ustąpił miejsca');
+  for (const s of w.siatki) assert.equal(s.geometry.instanceCount, STROJENIE.pula * s.userData.ile);
+  w.klatka({ t: 30, kamera: k, poczatek });
+  assert.equal(w.stats().aktywne, 0); assert.ok(!w.grupa.visible && w.siatki.every((s) => s.geometry.instanceCount === 0));
+  start(w, { t0: 30 }); w.klatka({ t: 31, kamera: k, poczatek }); assert.equal(w.stats().aktywne, 1);
+  w.wyczysc(); w.klatka({ t: 31, kamera: k, poczatek }); assert.equal(w.stats().aktywne, 0);
+});
+
+test('moduł: światło na okolicę i bloom — pełne w zalaniu, gasną do zera; bloom słabnie z bliska, nie z daleka', () => {
+  assert.ok(wartosc(KRZYWE.luna, 1.5) > 0.9 && wartosc(KRZYWE.luna, 12.2) === 0);
+  assert.ok(wartosc(KRZYWE.bloom, 1.5) === 1 && wartosc(KRZYWE.bloom, 11) === 0);
+  const { w, kamera: k, poczatek } = scena();
+  start(w); w.klatka({ t: 12, kamera: k, poczatek });
+  assert.ok(w.stats().bloom < -0.5 && w.nSwiatel === 1);
+  k.position.z = 3e5; k.updateMatrixWorld(true); w.klatka({ t: 12, kamera: k, poczatek });
+  assert.ok(w.stats().bloom > -0.1);
+});
+
+test('moduł: klatka bez alokacji', async () => {
+  const { w, kamera: k, poczatek } = scena(), K = { t: 0, kamera: k, poczatek };
+  start(w); start(w, { t0: 11, L: 1700 });
+  let i = 0;
+  const krok = () => { K.t = 11 + (i++ % 900) * 0.01; w.klatka(K); };
+  const b = await untilSteady(() => allocatedBytes(krok, 2000), (x) => x < 128000, { warm: () => { for (let q = 0; q < 2000; q++) krok(); } });
+  // próg 64 B na klatkę: liczby na wejściu (czas w obiekcie klatki) V8 pakuje na stercie; obiekt albo tablica to więcej
+  assert.ok(b < 128000, `klatka alokuje: ${b} B / 2000 klatek`);
 });

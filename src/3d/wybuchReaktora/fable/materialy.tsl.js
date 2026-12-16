@@ -63,7 +63,8 @@ const stosunek = (a, b) => a.mul(b).mul(inverseSqrt(a.mul(a).add(b.mul(b))));
 function swiatloTSL(r, W) {
   const u = zm('float', malej(STROJENIE.zasieg[0], STROJENIE.zasieg[1], r));
   const x = r.div(W.w3.x), y = r.div(W.w3.z);
-  const P = zm('float', min(W.w2.x.mul(pow(float(3.24).div(r.mul(r).add(0.35)), float(1.3))).add(W.w3.y.mul(exp(x.mul(x).negate()))), 11).mul(u));
+  const sur = zm('float', W.w2.x.mul(pow(float(3.24).div(r.mul(r).add(0.35)), float(1.3))).add(W.w3.y.mul(exp(x.mul(x).negate()))));
+  const P = zm('float', sur.mul(inverseSqrt(sur.mul(sur).div(121).add(1))).mul(u));      // gładki sufit 11 (ostry rysował okrąg)
   const lp = zm('float', max(P, 1e-5).log2());
   const S = P.mul(stosunek(W.w2.z.mul(lp.mul(-0.42).exp2()), W.w11.w));
   const T = P.mul(stosunek(W.w2.w.mul(lp.mul(-0.65).exp2()), W.w1.w));
@@ -88,7 +89,7 @@ export function materialSwiatla(Z, przod) {
     vS.assign(slot);
     // waga warstwy, głębokość środka warstwy, pół rozsiewu głębi [j.]
     const waga = przod ? mix(float(SZ.zaslona[0]), float(SZ.zaslona[1]), k).mul(w3.w) : float(1).sub(w3.w.mul(SZ.zaslona[0] + SZ.zaslona[1]));
-    vM.assign(vec3(waga, zc.mul(s), (przod ? mix(float(SZ.zaslonaSzer[0]), float(SZ.zaslonaSzer[1]), k) : float(SZ.tloSzer)).mul(w0.w)));
+    vM.assign(vec3(waga.mul(smoothstep(0.03, 0.3, s)), zc.mul(s), (przod ? mix(float(SZ.zaslonaSzer[0]), float(SZ.zaslonaSzer[1]), k) : float(SZ.tloSzer)).mul(w0.w)));
     If(zc.greaterThan(w0.w.mul(0.05)).and(s.greaterThan(0.03)), () => {
       out.assign(cameraProjectionMatrix.mul(vec4(c.xy.add(vP.mul(w0.w)).mul(s), c.z.mul(s), 1)));
     });
@@ -169,7 +170,12 @@ export function materialChmury(Z) {
     const R = zm('float', w6.x.mul(w0.w)), o = zm('vec3', Z.uOko.sub(w0.xyz).div(max(R, 1e-3)));   // oko w promieniach chmury
     const D = zm('float', length(o));
     vS.assign(slot); vO.assign(o); vP.assign(vec3(0));
-    If(w7.z.greaterThan(0.002).and(D.greaterThan(OBW * 1.04)), () => {
+    If(w7.z.greaterThan(0.002).and(D.lessThan(OBW * 1.3)), () => {
+      // oko w kuli albo tuż przy niej: kwad na cały kadr tuż przed okiem
+      const p = zm('vec3', o.add(Z.uPrzod.add(Z.uPrawo.mul(positionGeometry.x.mul(4))).add(Z.uGora.mul(positionGeometry.y.mul(2))).mul(0.25)));
+      vP.assign(p);
+      out.assign(cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(w0.xyz.add(p.mul(R)), 1))));
+    }).ElseIf(w7.z.greaterThan(0.002), () => {
       // kwad styczny do kuli: prostopadły do promienia do środka, pół boku = sinus kąta kuli / cosinus
       const kier = zm('vec3', o.div(D)), px = zm('vec3', normalize(cross(Z.uGora, kier))), py = cross(kier, px);
       const h = float(OBW).mul(D).mul(inverseSqrt(D.mul(D).sub(OBW * OBW))).mul(1.01);
