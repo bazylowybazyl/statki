@@ -48,6 +48,14 @@ export function utworzZasoby(daneWierszy, szum, rampa) {
 const bazowy = (nazwa) => { const m = new THREE.NodeMaterial(); m.name = `Wybuch reaktora — ${nazwa}`; mieszaniePremul(m); return m; };
 /** Głębia okna (0…1) punktu na głębokości widoku `zv` (< 0). */
 const glebiaOkna = (zv) => cameraProjectionMatrix.element(2).z.mul(zv).add(cameraProjectionMatrix.element(3).z).div(zv.negate());
+/**
+ * Punkt kwadu prostopadłego do promienia oko → środek `c` (widok): x, y w jednostkach świata. Tak rzutuje się brzeg kuli,
+ * więc pierścień, zalanie, chmura i kulista fala refrakcji mają ten sam obrys także z dala od środka szerokiego kadru.
+ */
+const kwadKuli = (c, x, y) => {
+  const k = zm('vec3', normalize(c)), px = zm('vec3', normalize(vec3(k.z, 0, k.x.negate()))), py = cross(px, k);
+  return c.add(px.negate().mul(x)).add(py.negate().mul(y));
+};
 /** Numer wybuchu i numer we wzorze z numeru instancji. */
 const podzial = (n) => [zm('float', floor(float(instanceIndex).add(0.5).div(n))), zm('float', float(instanceIndex).sub(floor(float(instanceIndex).add(0.5).div(n)).mul(n)))];
 /** Los 0…1 numeru `k` (kolejka `q`) dla ziarna wybuchu. */
@@ -75,7 +83,7 @@ function swiatloTSL(r, W) {
 /** przod = false: 1 warstwa na wybuch (tło, jądro, pierścień); true: 2 warstwy zasłony przed wybuchem. */
 export function materialSwiatla(Z, przod) {
   const m = bazowy(przod ? 'zasłona światła' : 'światło i pierścień');
-  const vP = varyingProperty('vec2', 'vWrP'), vS = varyingProperty('float', 'vWrSlot'), vM = varyingProperty('vec3', 'vWrM');
+  const vP = varyingProperty('vec2', 'vWrP'), vS = varyingProperty('float', 'vWrSlot'), vM = varyingProperty('vec4', 'vWrM');
   const n = przod ? 2 : 1, SZ = STROJENIE;
   m.vertexNode = Fn(() => {
     const [slot, k] = podzial(n);
@@ -89,9 +97,10 @@ export function materialSwiatla(Z, przod) {
     vS.assign(slot);
     // waga warstwy, głębokość środka warstwy, pół rozsiewu głębi [j.]
     const waga = przod ? mix(float(SZ.zaslona[0]), float(SZ.zaslona[1]), k).mul(w3.w) : float(1).sub(w3.w.mul(SZ.zaslona[0] + SZ.zaslona[1]));
-    vM.assign(vec3(waga.mul(smoothstep(0.03, 0.3, s)), zc.mul(s), (przod ? mix(float(SZ.zaslonaSzer[0]), float(SZ.zaslonaSzer[1]), k) : float(SZ.tloSzer)).mul(w0.w)));
+    const pv = zm('vec3', kwadKuli(c, vP.x.mul(w0.w), vP.y.mul(w0.w)).mul(s));
+    vM.assign(vec4(waga.mul(smoothstep(0.03, 0.3, s)), pv.z.negate(), (przod ? mix(float(SZ.zaslonaSzer[0]), float(SZ.zaslonaSzer[1]), k) : float(SZ.tloSzer)).mul(w0.w), length(c).div(w0.w)));
     If(zc.greaterThan(w0.w.mul(0.05)).and(s.greaterThan(0.03)), () => {
-      out.assign(cameraProjectionMatrix.mul(vec4(c.xy.add(vP.mul(w0.w)).mul(s), c.z.mul(s), 1)));
+      out.assign(cameraProjectionMatrix.mul(vec4(pv, 1)));
     });
     return out;
   })();
@@ -106,13 +115,15 @@ export function materialSwiatla(Z, przod) {
       if (!przod) {
         const w4 = zm('vec4', Z.wiersz(slot, 4)), w5 = zm('vec4', Z.wiersz(slot, 5));
         // PIERŚCIEŃ: brzeg kuli — ostry z zewnątrz, opada do środka; drobne włókna po obwodzie
-        If(w4.z.greaterThan(0.004), () => {
-          const d = zm('float', r.sub(w4.x)), g = w4.y;
+        // brzeg kuli promienia R z odległości D leży w płaszczyźnie środka na R / √(1 − (R / D)²); oko w kuli — nie widać go
+        const q = zm('float', w4.x.div(max(vM.w, 0.01))), wid = zm('float', float(1).sub(smoothstep(0.75, 0.95, q)));
+        If(w4.z.mul(wid).greaterThan(0.004), () => {
+          const d = zm('float', r.sub(w4.x.mul(inverseSqrt(max(float(1).sub(q.mul(q)), 0.05))))), g = w4.y;
           const kat = vP.div(max(r, 1e-3));
           const wl = texture3D(Z.szum, vec3(kat.mul(0.72), W.w1.y.add(r.mul(0.05)))).level(0);
           const wew = exp(d.negate().div(g).negate()), zew = exp(d.div(g.mul(0.2)).mul(d.div(g.mul(0.2))).negate());
           const p = zm('float', d.lessThan(0).select(wew.mul(0.8).add(exp(d.div(g.mul(0.3)).mul(d.div(g.mul(0.3))).negate()).mul(0.45)), zew.mul(1.25)));
-          kol.addAssign(W.w11.xyz.mul(w4.z).mul(p).mul(float(0.82).add(wl.g.mul(0.28))));
+          kol.addAssign(W.w11.xyz.mul(w4.z.mul(wid)).mul(p).mul(float(0.82).add(wl.g.mul(0.28))));
         });
         // JĄDRO: białe serce i nierówne promienie (szum na okręgu kierunków)
         If(w5.x.greaterThan(0.01).and(r.lessThan(1.1)), () => {
@@ -146,7 +157,7 @@ export function materialCienia(Z) {
     const out = vec4(POZA).toVar(), s = zm('float', float(1).sub(w0.w.mul(1.4).div(max(zc, 1))));
     vP.assign(vec3(positionGeometry.xy, moc));
     If(moc.greaterThan(0.01).and(zc.greaterThan(w0.w.mul(0.05))).and(s.greaterThan(0.03)), () => {
-      out.assign(cameraProjectionMatrix.mul(vec4(c.xy.add(positionGeometry.xy.mul(w0.w.mul(CIEN_R))).mul(s), c.z.mul(s), 1)));
+      out.assign(cameraProjectionMatrix.mul(vec4(kwadKuli(c, positionGeometry.x.mul(w0.w.mul(CIEN_R)), positionGeometry.y.mul(w0.w.mul(CIEN_R))).mul(s), 1)));
     });
     return out;
   })();

@@ -2648,29 +2648,35 @@ async function scenaWybuchuReaktora() {
 }
 /** Koszt GPU nowego wybuchu: zatrzymany obraz, pary faz z wybuchem / bez (grupa ukryta) na przemian (ABBA), w kilku chwilach. */
 async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB) {
-  const w = {}, FAZA = Number(args.wrFazaMs) || 1200;
-  for (const [nazwa, s, skala] of [['plateau 1,5 s', 1.5, 1], ['chmura 5,7 s', 5.7, 1], ['chmura 8,2 s', 8.2, 1], ['chmura 5,7 s blisko', 5.7, 3], ['chmura 8,2 s blisko', 8.2, 3]]) {
+  const w = {}, FAZA = Number(args.wrFazaMs) || 700;
+  for (const [nazwa, s, skala] of [['plateau 1,5 s', 1.5, 1], ['chmura 5,7 s', 5.7, 1], ['chmura 8,2 s', 8.2, 1], ['chmura 5,7 s blisko', 5.7, 1.9], ['chmura 8,2 s blisko', 8.2, 1.9]]) {
     const { przes, L: Ld } = await przesWybuchu(s);
     await json(`${HAK}.wnetrznosci.reaktor.zamroz(${s})`);
     await json(`${HAK}.kamera(${JSON.stringify({ tryb: 'wolna', az: 20, kat: 48, przes, zoom: zoomB(Ld) * skala })})`); await klatki(8);
     await zrzut(`36-pomiar-${nazwa.replace(/[ ,]+/g, '-')}`);
-    const P = await json(`(async () => {
+    const wyn = await json(`(async () => {
       const C = (await import('/src/3d/core3d.js')).Core3D, raf = () => new Promise(requestAnimationFrame), R = window.__gra.wnetrznosci.reaktor;
-      const med = (A) => { const B = A.slice().sort((x, y) => x - y); return B.length ? B[B.length >> 1] : null; };
+      // dolny kwartyl fazy: inne programy na karcie tylko DODAJĄ czasu do znaczników (wywłaszczenie), nigdy nie ujmują
+      const med = (A) => { const B = A.slice().sort((x, y) => x - y); return B.length > 3 ? B[B.length >> 2] : null; };
+      let klatek = 0, probek = 0, czas = 0;
+      const coIle = C.gpuTimerSampleEvery; C.gpuTimerSampleEvery = 1;
       const faza = async (ukryj) => {
         R.ukryj(ukryj); for (let i = 0; i < 10; i++) await raf();
+        // faza = stała liczba próbek zegara GPU (przy zajętej karcie przychodzą rzadko), najdłużej 8 × faza
         const gpu = [], t0 = performance.now(); let s0 = C.gpuFrameSamples;
-        while (performance.now() - t0 < ${FAZA}) { await raf(); if (C.gpuFrameSamples !== s0) { s0 = C.gpuFrameSamples; gpu.push(C.gpuFrameMs); } }
+        while (gpu.length < 12 && performance.now() - t0 < ${FAZA * 8}) { await raf(); klatek++; if (C.gpuFrameSamples !== s0) { s0 = C.gpuFrameSamples; gpu.push(C.gpuFrameMs); } }
+        probek += gpu.length; czas += performance.now() - t0;
         return med(gpu);
       };
       const P = [];
       for (let i = 0; i < ${pary}; i++) { const r = {}; for (const u of i % 2 ? [true, false] : [false, true]) r[u ? 'bez' : 'z'] = await faza(u); P.push(r); }
-      R.ukryj(false); return P;
+      R.ukryj(false); C.gpuTimerSampleEvery = coIle; return { P, klatek, probek, czas: Math.round(czas) };
     })()`, 600000);
+    const P = wyn.P;
     const q = (A, p) => { const B = A.filter((v) => v != null && Number.isFinite(v)).sort((x, y) => x - y); return B.length ? +B[Math.min(B.length - 1, Math.floor(p * B.length))].toFixed(3) : null; };
     const r = P.filter((x) => x.z != null && x.bez != null).map((x) => x.z - x.bez);
     if (r.length < P.length / 2) { console.log(`wybuchReaktora POMIAR ${nazwa}: za mało próbek GPU (${r.length} par z ${P.length})`); kod = 1; }
-    w[nazwa] = { par: r.length, z: q(P.map((x) => x.z), 0.5), bez: q(P.map((x) => x.bez), 0.5), roznica: q(r, 0.5), q1: q(r, 0.25), q3: q(r, 0.75), min: q(r, 0), max: q(r, 0.999) };
+    w[nazwa] = { par: r.length, klatek: wyn.klatek, probek: wyn.probek, czasMs: wyn.czas, z: q(P.map((x) => x.z), 0.5), bez: q(P.map((x) => x.bez), 0.5), roznica: q(r, 0.5), q1: q(r, 0.25), q3: q(r, 0.75), min: q(r, 0), max: q(r, 0.999) };
     console.log(`wybuchReaktora POMIAR ${W}×${H} ${nazwa}: ${JSON.stringify(w[nazwa])}`);
   }
   return w;
