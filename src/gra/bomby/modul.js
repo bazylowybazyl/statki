@@ -125,7 +125,7 @@ export const modulBomb = {
     styl(ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_DETONACJI, przyZmianie: styl }) : PRZELACZNIK_DETONACJI.domyslna);
     const kamera = (v) => { S.obraz.mocKamery = v === 'brak' ? 0 : v === 'slabe' ? 0.35 : 1; };
     kamera(ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_KAMERY, przyZmianie: kamera }) : PRZELACZNIK_KAMERY.domyslna);
-    ctx.impulsReaktora = (p, t, rozmiar, id) => S.obraz.impulsReaktora(p, t, rozmiar, id);
+    ctx.impulsReaktora = (p, t, rozmiar, id, nowy) => S.obraz.impulsReaktora(p, t, rozmiar, id, nowy);
     ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { S.obraz?.poResecie(); S.wynikNr = 0; } });
     S.gotowy = true;
   },

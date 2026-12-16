@@ -7,9 +7,11 @@
 // Hak narzędzi `window.__gra.wnetrznosci`: stan(), rdzen(id), silniki(id), ustaw(wl), stats().
 // ============================================================
 import { ObrazWnetrznosci, OBRAZ_WNETRZNOSCI } from './obraz.js';
+import { PRZELACZNIK_BARWY_REAKTORA, PRZELACZNIK_WYBUCHU_REAKTORA } from './wybuchReaktora.js';
 import { wnetrznosciModelu, rodzajStanowiska, WNETRZNOSCI } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
+import { DT } from '../../okrety-szkielet/stale.js';
 
 export const PRZELACZNIK_WNETRZNOSCI = Object.freeze({
   id: 'wnetrznosci',
@@ -40,14 +42,22 @@ export const modulWnetrznosci = {
     try { zastosuj(R && typeof R.dodaj === 'function' ? (R.ma?.(PRZELACZNIK_WNETRZNOSCI.id) ? R.wartosc(PRZELACZNIK_WNETRZNOSCI.id) : R.dodaj({ ...PRZELACZNIK_WNETRZNOSCI, przyZmianie: zastosuj })) : 'wl'); }
     catch (e) { ctx.zglos?.(`wnętrzności: przełącznik — ${e?.stack || e}`); zastosuj('wl'); }
     S.obraz = new ObrazWnetrznosci(ctx);
+    const reaktor = S.obraz.reaktor, barwa = (v) => reaktor.ustawBarwe(v), wariant = (v) => reaktor.ustawWariant(v);
+    barwa(R?.dodaj ? R.dodaj({ ...PRZELACZNIK_BARWY_REAKTORA, przyZmianie: barwa }) : PRZELACZNIK_BARWY_REAKTORA.domyslna);
+    wariant(R?.dodaj ? R.dodaj({ ...PRZELACZNIK_WYBUCHU_REAKTORA, przyZmianie: wariant }) : PRZELACZNIK_WYBUCHU_REAKTORA.domyslna);
     // reset (F9): stan przełącznika do rdzenia, kolejka wybuchów i emitery zniszczeń starych okrętów precz
     ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { ctx.F.wnetrznosci?.(S.wl); S.obraz?.poResecie(); } });
     S.obraz.start();
+    try { await reaktor.start(); } catch (e) { reaktor.ustawWariant('dawny'); ctx.zglos?.(`wnętrzności: wybuch reaktora — ${e?.stack || e}`); }
   },
 
   poKrokuFizyki() { S.obraz?.poKroku(); },
 
-  przedRenderem() { S.obraz?.przedRenderem(); },
+  przedRenderem(ctx, t) {
+    if (!S.obraz) return;
+    S.obraz.przedRenderem();
+    S.obraz.reaktor.przedRenderem(ctx.fiz.czas - (t.dtGry > 0 ? (1 - t.alpha) * DT : 0), t.cam);
+  },
 
   liniaHud(ctx) {
     const g = ctx.fiz?.gracz;
@@ -89,6 +99,9 @@ export const modulWnetrznosci = {
       },
       /** Narzędzia: rdzeń okrętu `id` w zero (worker) — śmierć od rdzenia w najbliższym kroku. → Promise bool. */
       zniszczRdzen: (id) => ctx.F.zdalna.rozkaz('zniszczRdzen', id),
+      /** Wybuch reaktora (narzędzia): obraz zatrzymany `s` sekund od detonacji (null — czas gry) i trwające wybuchy. */
+      reaktor: { zamroz: (s = null) => S.obraz?.reaktor.zamroz(s), stan: () => S.obraz?.reaktor.stan() ?? [], stats: () => S.obraz?.reaktor.stats() ?? null,
+        ukryj: (u = true) => { if (S.obraz) S.obraz.reaktor.ukryty = !!u; return !!u; } },
       ustaw: (wl) => { const v = wl ? 'wl' : 'wyl'; if (ctx.przelaczniki?.ma?.('wnetrznosci')) ctx.przelaczniki.ustaw('wnetrznosci', v); else { S.wl = !!wl; ctx.F.wnetrznosci?.(S.wl); } return S.wl; },
       wl: () => S.wl,
       /** A/B kosztu obrazu (narzędzia): { wybuchy, zniszczenia } — wybuchy na gazie / efekty zniszczeń z dema wł. / wył. */

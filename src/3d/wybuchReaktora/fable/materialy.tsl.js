@@ -1,0 +1,396 @@
+// WYBUCH REAKTORA (Fable) — MATERIAŁY (TSL). Jeden graf na rodzaj, wszystkie czytają jeden bufor wierszy wybuchów
+// (`profil.js`, `wierszeWybuchu`); instancja = (miejsce wybuchu, numer w jego wzorze), a wzór (kierunki, prędkości, rozmiary)
+// liczy wierzchołek z haszu numeru i ziarna — bez atrybutów instancji i bez pracy CPU na cząstkę.
+//
+//  - ŚWIATŁO: kwad twarzą do kadru w środku wybuchu (zalanie, jądro z promieniami, pierścień). Część światła idzie w dwóch
+//    warstwach PRZED wybuchem (zasłona na bliskich okrętach); każda warstwa ma głębię rozsianą na piksel, więc kadłub, który
+//    przez nią przechodzi, wchodzi w światło stopniowo, a nie po linii cięcia.
+//  - CHMURA: bryła liczona marszem w kuli — kula z guzami (Worley w dwóch skalach), twardy brzeg, barwa z rampy stygnięcia,
+//    plamy sadzy, potem rozpad w strzępy. Głębia fragmentu między środkiem a trafioną powierzchnią — wrak i płyty przed nią
+//    są ciemnymi sylwetkami, a przecięcie idzie po guzach.
+//  - SMUGI: wstęgi ciemnego dymu (krycie) za płonącymi kawałkami, osobno te za chmurą i przed nią.
+//  - ODŁAMKI: małe nieprzezroczyste bryły (sylwetki), ISKRY: płomyki na czele smug i drobne iskry, SMUGA OBIEKTYWU.
+// Mieszanie wszędzie (One, 1 − α): α 0 dokłada światło i nie rusza znacznika pustki w alfie sceny, α > 0 zasłania.
+import * as THREE from 'three/webgpu';
+import {
+  Break, Fn, If, Loop, abs, cameraProjectionMatrix, clamp, cos, cross, depth, dot, exp, float, floor, fract, hash, instanceIndex, int,
+  inverseSqrt, length, max, min, mix, modelViewMatrix, normalize, positionGeometry, pow, screenCoordinate, sin, smoothstep, sqrt,
+  step, storage, texture, texture3D, uint, uniform, varyingProperty, vec2, vec3, vec4
+} from 'three/tsl';
+import { mieszaniePremul } from '../../bomby/efektyBomb3D.js';
+import { STROJENIE, WIERSZY } from './profil.js';
+
+const TAU = Math.PI * 2;
+const POZA = vec4(2, 2, 2, 1);
+/** Zmienna o stałym typie przypisana w miejscu (pułapki 29, 40 reguły `webgpu-tsl`). */
+const zm = (typ, wyr) => { const v = (typ === 'float' ? float(0) : typ === 'vec2' ? vec2(0) : typ === 'vec3' ? vec3(0) : vec4(0)).toVar(); v.assign(wyr); return v; };
+/** 1 poniżej `od`, 0 powyżej `do` (smoothstep z odwróconymi stałymi progami to błąd WGSL — pułapka 6). */
+const malej = (od, ido, x) => float(1).sub(smoothstep(od, ido, x));
+/** Szum piksela (IGN) 0…1 — rozsiew głębi warstw światła. */
+const ign = () => fract(fract(screenCoordinate.x.mul(0.06711056).add(screenCoordinate.y.mul(0.00583715))).mul(52.9829189));
+
+/** Wspólne zasoby materiałów: bufor wierszy, szum 3D, rampa, uniformy klatki. */
+export function utworzZasoby(daneWierszy, szum, rampa) {
+  const atr = new THREE.StorageBufferAttribute(daneWierszy, 4);
+  const wezel = storage(atr, 'vec4', daneWierszy.length / 4).toReadOnly().setName('wybuchReaktoraWiersze');
+  return {
+    atr, szum, rampa,
+    wiersz: (slot, k) => wezel.element(int(slot).mul(WIERSZY).add(k)),
+    uOko: uniform(new THREE.Vector3()).setName('uWrOko'),          // oko względem początku klatki
+    uPrawo: uniform(new THREE.Vector3(1, 0, 0)).setName('uWrPrawo'),
+    uGora: uniform(new THREE.Vector3(0, 1, 0)).setName('uWrGora'),
+    uPrzod: uniform(new THREE.Vector3(0, 0, -1)).setName('uWrPrzod'),
+    uPx: uniform(0.001).setName('uWrPx')                           // rozmiar piksela na jednostkę głębi
+  };
+}
+
+const bazowy = (nazwa) => { const m = new THREE.NodeMaterial(); m.name = `Wybuch reaktora — ${nazwa}`; mieszaniePremul(m); return m; };
+/** Głębia okna (0…1) punktu na głębokości widoku `zv` (< 0). */
+const glebiaOkna = (zv) => cameraProjectionMatrix.element(2).z.mul(zv).add(cameraProjectionMatrix.element(3).z).div(zv.negate());
+/** Numer wybuchu i numer we wzorze z numeru instancji. */
+const podzial = (n) => [zm('float', floor(float(instanceIndex).add(0.5).div(n))), zm('float', float(instanceIndex).sub(floor(float(instanceIndex).add(0.5).div(n)).mul(n)))];
+/** Los 0…1 numeru `k` (kolejka `q`) dla ziarna wybuchu. */
+const los = (k, q, ziarno) => hash(uint(k.add(0.5)).mul(uint(31)).add(uint(q)).add(uint(ziarno.mul(65521)).mul(uint(7919))));
+/** Barwa z rampy stygnięcia: u 0 (biel) … 1 (wygasła), w — wiersz palety. */
+const zRampy = (Z, u, w) => texture(Z.rampa, vec2(clamp(u, 0.004, 0.996), w)).level(0).rgb;
+/** Stosunek kanału do primy z gładkim sufitem (`stosunek` w profil.js). */
+const stosunek = (a, b) => a.mul(b).mul(inverseSqrt(a.mul(a).add(b.mul(b))));
+
+/**
+ * Światło wybuchu na promieniu r [L] (bez pierścienia i jądra) — lustro CPU: `swiatloCpu`. W — wiersze 1…3, 8…11 slotu.
+ */
+function swiatloTSL(r, W) {
+  const u = zm('float', malej(STROJENIE.zasieg[0], STROJENIE.zasieg[1], r));
+  const x = r.div(W.w3.x), y = r.div(W.w3.z);
+  const P = zm('float', min(W.w2.x.mul(pow(float(3.24).div(r.mul(r).add(0.35)), float(1.3))).add(W.w3.y.mul(exp(x.mul(x).negate()))), 11).mul(u));
+  const lp = zm('float', max(P, 1e-5).log2());
+  const S = P.mul(stosunek(W.w2.z.mul(lp.mul(-0.42).exp2()), W.w11.w));
+  const T = P.mul(stosunek(W.w2.w.mul(lp.mul(-0.65).exp2()), W.w1.w));
+  return W.w8.xyz.mul(P).add(W.w9.xyz.mul(S)).add(W.w10.xyz.mul(T)).add(W.w2.y.mul(exp(y.mul(y).negate())));
+}
+
+// ── ŚWIATŁO ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** przod = false: 1 warstwa na wybuch (tło, jądro, pierścień); true: 2 warstwy zasłony przed wybuchem. */
+export function materialSwiatla(Z, przod) {
+  const m = bazowy(przod ? 'zasłona światła' : 'światło i pierścień');
+  const vP = varyingProperty('vec2', 'vWrP'), vS = varyingProperty('float', 'vWrSlot'), vM = varyingProperty('vec3', 'vWrM');
+  const n = przod ? 2 : 1, SZ = STROJENIE;
+  m.vertexNode = Fn(() => {
+    const [slot, k] = podzial(n);
+    const w0 = zm('vec4', Z.wiersz(slot, 0)), w3 = zm('vec4', Z.wiersz(slot, 3));
+    const c = zm('vec3', modelViewMatrix.mul(vec4(w0.xyz, 1)).xyz);
+    const out = vec4(POZA).toVar();
+    // warstwa wysunięta ku oku o `dz` L: to samo miejsce i rozmiar na ekranie (skala wzdłuż promienia)
+    const dz = przod ? mix(float(SZ.zaslonaZ[0]), float(SZ.zaslonaZ[1]), k) : float(0);
+    const zc = zm('float', c.z.negate()), s = zm('float', float(1).sub(dz.mul(w0.w).div(max(zc, 1))));
+    vP.assign(positionGeometry.xy.mul(SZ.zasieg[1]));
+    vS.assign(slot);
+    // waga warstwy, głębokość środka warstwy, pół rozsiewu głębi [j.]
+    const waga = przod ? mix(float(SZ.zaslona[0]), float(SZ.zaslona[1]), k).mul(w3.w) : float(1).sub(w3.w.mul(SZ.zaslona[0] + SZ.zaslona[1]));
+    vM.assign(vec3(waga, zc.mul(s), (przod ? mix(float(SZ.zaslonaSzer[0]), float(SZ.zaslonaSzer[1]), k) : float(SZ.tloSzer)).mul(w0.w)));
+    If(zc.greaterThan(w0.w.mul(0.05)).and(s.greaterThan(0.03)), () => {
+      out.assign(cameraProjectionMatrix.mul(vec4(c.xy.add(vP.mul(w0.w)).mul(s), c.z.mul(s), 1)));
+    });
+    return out;
+  })();
+  m.depthNode = Fn(() => clamp(glebiaOkna(min(vM.y.add(ign().mul(2).sub(1).mul(vM.z)), vM.y.mul(1.9)).max(1).negate()), 0, 1))();
+  m.fragmentNode = Fn(() => {
+    const slot = vS, W = { w1: zm('vec4', Z.wiersz(slot, 1)), w2: zm('vec4', Z.wiersz(slot, 2)), w3: zm('vec4', Z.wiersz(slot, 3)),
+      w8: Z.wiersz(slot, 8), w9: Z.wiersz(slot, 9), w10: Z.wiersz(slot, 10), w11: zm('vec4', Z.wiersz(slot, 11)) };
+    const r = zm('float', length(vP));
+    const kol = vec3(0).toVar();
+    If(r.lessThan(SZ.zasieg[1]), () => {
+      kol.assign(swiatloTSL(r, W).mul(vM.x));
+      if (!przod) {
+        const w4 = zm('vec4', Z.wiersz(slot, 4)), w5 = zm('vec4', Z.wiersz(slot, 5));
+        // PIERŚCIEŃ: brzeg kuli — ostry z zewnątrz, opada do środka; drobne włókna po obwodzie
+        If(w4.z.greaterThan(0.004), () => {
+          const d = zm('float', r.sub(w4.x)), g = w4.y;
+          const kat = vP.div(max(r, 1e-3));
+          const wl = texture3D(Z.szum, vec3(kat.mul(0.72), W.w1.y.add(r.mul(0.05)))).level(0);
+          const wew = exp(d.negate().div(g).negate()), zew = exp(d.div(g.mul(0.2)).mul(d.div(g.mul(0.2))).negate());
+          const p = zm('float', d.lessThan(0).select(wew.mul(0.8).add(exp(d.div(g.mul(0.3)).mul(d.div(g.mul(0.3))).negate()).mul(0.45)), zew.mul(1.25)));
+          kol.addAssign(W.w11.xyz.mul(w4.z).mul(p).mul(float(0.82).add(wl.g.mul(0.28))));
+        });
+        // JĄDRO: białe serce i nierówne promienie (szum na okręgu kierunków)
+        If(w5.x.greaterThan(0.01).and(r.lessThan(1.1)), () => {
+          const kat = vP.div(max(r, 1e-3));
+          const a = texture3D(Z.szum, vec3(kat.mul(0.5), W.w1.y.mul(3.7))).level(0), b = texture3D(Z.szum, vec3(kat.mul(1.25), W.w1.y.mul(5.1).add(0.4))).level(0);
+          const ost = zm('float', clamp(a.a.mul(0.65).add(b.b.mul(0.6)).sub(0.42), 0, 1));
+          const dl = zm('float', ost.mul(ost).mul(0.75).add(0.05).mul(float(0.55).add(W.w1.x.mul(2.2).min(0.6))));
+          const pr = exp(r.div(dl).negate()).mul(0.55), s = exp(r.mul(r).div(-0.0075)).mul(1.4);
+          kol.addAssign(mix(W.w8.xyz.mul(1.1).add(W.w9.xyz.mul(0.55)), vec3(1), clamp(s.mul(1.3), 0, 1)).mul(pr.add(s)).mul(w5.x).mul(malej(0.5, 1.1, r)));
+        });
+      }
+    });
+    return vec4(kol, 0);
+  })();
+  return m;
+}
+
+// ── CHMURA ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+const KROKI = 30, OBW = 1.16, SKALA = 0.36;
+export function materialChmury(Z) {
+  const m = bazowy('chmura');
+  const vP = varyingProperty('vec3', 'vWrcP'), vO = varyingProperty('vec3', 'vWrcO'), vS = varyingProperty('float', 'vWrcSlot');
+  m.vertexNode = Fn(() => {
+    const [slot] = podzial(1);
+    const w0 = zm('vec4', Z.wiersz(slot, 0)), w6 = zm('vec4', Z.wiersz(slot, 6)), w7 = zm('vec4', Z.wiersz(slot, 7));
+    const out = vec4(POZA).toVar();
+    const R = zm('float', w6.x.mul(w0.w)), o = zm('vec3', Z.uOko.sub(w0.xyz).div(max(R, 1e-3)));   // oko w promieniach chmury
+    const D = zm('float', length(o));
+    vS.assign(slot); vO.assign(o); vP.assign(vec3(0));
+    If(w7.z.greaterThan(0.002).and(D.greaterThan(OBW * 1.04)), () => {
+      // kwad styczny do kuli: prostopadły do promienia do środka, pół boku = sinus kąta kuli / cosinus
+      const kier = zm('vec3', o.div(D)), px = zm('vec3', normalize(cross(Z.uGora, kier))), py = cross(kier, px);
+      const h = float(OBW).mul(D).mul(inverseSqrt(D.mul(D).sub(OBW * OBW))).mul(1.01);
+      const p = zm('vec3', px.mul(positionGeometry.x).add(py.mul(positionGeometry.y)).mul(h));
+      vP.assign(p);
+      out.assign(cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(w0.xyz.add(p.mul(R)), 1))));
+    });
+    return out;
+  })();
+  m.fragmentNode = Fn(() => {
+    const slot = vS;
+    const w0 = zm('vec4', Z.wiersz(slot, 0)), w1 = zm('vec4', Z.wiersz(slot, 1)), w6 = zm('vec4', Z.wiersz(slot, 6)), w7 = zm('vec4', Z.wiersz(slot, 7));
+    const wP = zm('float', Z.wiersz(slot, 5).w);
+    const ro = zm('vec3', vO), rd = zm('vec3', normalize(vP.sub(vO)));
+    const b = zm('float', dot(ro, rd)), disc = zm('float', b.mul(b).sub(dot(ro, ro)).add(OBW * OBW));
+    const kol = vec3(0).toVar(), prz = float(1).toVar(), traf = float(-1).toVar();
+    If(disc.greaterThan(0), () => {
+      const sq = zm('float', sqrt(disc)), t = zm('float', max(b.negate().sub(sq), 0)), tk = zm('float', b.negate().add(sq));
+      // przesunięcie wzoru z ziarna i powolne „wrzenie” (obraz zależy tylko od czasu wybuchu)
+      const off = zm('vec3', vec3(fract(w1.y.mul(13.7)), fract(w1.y.mul(57.3)), fract(w1.y.mul(101.9)).add(w1.x.mul(0.006))).add(0.5));
+      const faza = zm('float', clamp(w6.y, 0, 1));
+      const p = vec3(0).toVar(), n = vec4(0).toVar(), r = float(0).toVar(), h = float(0).toVar(), d = float(0).toVar(), krok = float(0).toVar();
+      const rel = float(0).toVar(), drob = vec4(0).toVar();
+      Loop({ start: int(0), end: int(KROKI), type: 'int', condition: '<' }, () => {
+        If(t.greaterThan(tk).or(prz.lessThan(0.02)), () => { Break(); });
+        p.assign(ro.add(rd.mul(t)));
+        r.assign(length(p));
+        n.assign(texture3D(Z.szum, p.mul(SKALA).add(off)).level(0));
+        h.assign(n.r.mul(0.58).add(n.g.mul(0.3)).add(n.b.mul(0.12)));
+        // powierzchnia: guzy 0,45…1,05 promienia; rozpad zjada ją wolnym szumem, środek pustoszeje
+        d.assign(r.sub(h.mul(0.78).add(0.4)));
+        d.addAssign(w6.w.mul(n.a.mul(-1.5).add(1.02)).mul(float(0.65)));
+        d.assign(max(d, w7.x.mul(n.a.mul(1.1).add(0.5)).sub(r)));
+        If(d.greaterThan(0.006), () => {
+          t.addAssign(max(d.mul(0.48), 0.018));
+        }).Else(() => {
+          // pierwsze trafienie: drobna faktura i rzeźba (różnica szumu ku stałemu kierunkowi kadru)
+          If(traf.lessThan(0), () => {
+            traf.assign(t);
+            drob.assign(texture3D(Z.szum, p.mul(SKALA * 2.9).add(off.yzx)).level(0));
+            const kier = Z.uGora.mul(0.8).sub(Z.uPrawo.mul(0.45)).sub(rd.mul(0.4));
+            const q = texture3D(Z.szum, p.add(kier.mul(0.1)).mul(SKALA).add(off)).level(0);
+            rel.assign(clamp(h.sub(q.r.mul(0.58).add(q.g.mul(0.3)).add(q.b.mul(0.12))).mul(3.2).add(drob.g.sub(0.68).mul(0.55)), -1, 1));
+          });
+          // MIEJSCE NA RAMPIE: bruzdy i brzeg stygną pierwsze, głębiej gorąco; plamy sadzy ciemnieją z czasem
+          const brzeg = smoothstep(0.5, 1.02, r), bruzda = float(0.72).sub(h);
+          const sadza = zm('float', smoothstep(0.56, 0.86, drob.a.mul(0.55).add(n.a.mul(0.35)).add(drob.b.oneMinus().mul(0.3))).mul(w7.y));
+          const u = zm('float', faza.add(brzeg.mul(0.07).add(bruzda.mul(0.42)).mul(float(0.45).add(faza.mul(0.9)))).sub(rel.mul(0.1)).add(sadza).sub(d.negate().mul(0.35).min(0.12)));
+          krok.assign(mix(float(0.045), float(0.085), w6.w.min(1)));
+          const a = zm('float', exp(w6.z.mul(krok).mul(clamp(d.negate().mul(9).add(0.22), 0, 1)).negate()).oneMinus());
+          kol.addAssign(zRampy(Z, u, wP).mul(a.mul(prz)));
+          prz.mulAssign(a.oneMinus());
+          t.addAssign(krok);
+        });
+      });
+    });
+    const alfa = zm('float', prz.oneMinus().mul(w7.z));
+    // głębia: od płaszczyzny środka ku trafionej powierzchni (wrak przed nią — sylwetka)
+    const R = w6.x.mul(w0.w), zS = zm('float', dot(ro.negate(), Z.uPrzod).mul(R)), zT = zm('float', traf.lessThan(0).select(zS, traf.mul(dot(rd, Z.uPrzod)).mul(R)));
+    depth.assign(clamp(glebiaOkna(max(mix(zS, zT, 0.45), 1).negate()), 0, 1)).toStack();
+    return vec4(kol.mul(w7.z), alfa);
+  })();
+  return m;
+}
+
+// ── TOR kawałka (smuga, płomyk): kierunki po spirali Fibonacciego z rozrzutem, droga ρ(τ) [L] ────────────────────────────
+const ZLOTY = 2.399963;
+function torKawalka(k, n, ziarno) {
+  const z = zm('float', clamp(float(1).sub(k.add(0.5).add(los(k, 1, ziarno).sub(0.5).mul(0.9)).mul(2 / n)), -0.98, 0.98));
+  const f = zm('float', k.mul(ZLOTY).add(ziarno.mul(TAU)).add(los(k, 2, ziarno).sub(0.5).mul(0.9)));
+  const q = zm('float', sqrt(max(float(1).sub(z.mul(z)), 0)));
+  const kier = zm('vec3', vec3(q.mul(cos(f)), q.mul(sin(f)), z));
+  const bok = zm('vec3', normalize(cross(kier, vec3(sin(f), cos(f).negate(), 0.37))));
+  const v = zm('float', los(k, 3, ziarno).mul(0.11).add(0.19)), gie = zm('float', los(k, 4, ziarno).sub(0.5).mul(0.02));
+  return (tau) => kier.mul(v.mul(tau).add(float(0.22).mul(exp(tau.mul(-2.5)).oneMinus()))).add(bok.mul(gie.mul(tau).mul(tau)));
+}
+
+// ── SMUGI DYMU ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** strona: −1 — smugi za środkiem (pod chmurą), +1 — przed środkiem (na chmurze). */
+export function materialSmug(Z, strona) {
+  const N = STROJENIE.smug, m = bazowy(strona < 0 ? 'smugi dymu za chmurą' : 'smugi dymu');
+  const vA = varyingProperty('vec4', 'vWrsA'), vB = varyingProperty('vec4', 'vWrsB'), vS = varyingProperty('float', 'vWrsSlot');
+  m.vertexNode = Fn(() => {
+    const [slot, k] = podzial(N);
+    const w0 = zm('vec4', Z.wiersz(slot, 0)), w1 = zm('vec4', Z.wiersz(slot, 1)), w5 = zm('vec4', Z.wiersz(slot, 5));
+    const out = vec4(POZA).toVar();
+    vS.assign(slot); vA.assign(vec4(0)); vB.assign(vec4(0));
+    const tor = torKawalka(k, N, w1.y);
+    const glowa = zm('vec3', tor(w1.x));
+    // część smug krótsza (kawałek gaśnie wcześniej) — nie wszystkie sięgają głowy
+    If(w5.z.greaterThan(0.003).and(dot(glowa, Z.uOko.sub(w0.xyz)).mul(strona).greaterThanEqual(0)), () => {
+      const s = positionGeometry.x, tau = zm('float', mix(float(0.35), w1.x, s)), wiek = zm('float', max(w1.x.sub(tau), 0));
+      const p = zm('vec3', tor(tau)), q = zm('vec3', tor(tau.add(0.05)));
+      const los1 = zm('float', los(k, 5, w1.y));
+      const szer = zm('float', sqrt(wiek).mul(0.036).add(0.011).mul(los1.mul(0.75).add(0.65)));
+      const pv = zm('vec3', modelViewMatrix.mul(vec4(w0.xyz.add(p.mul(w0.w)), 1)).xyz), qv = zm('vec3', modelViewMatrix.mul(vec4(w0.xyz.add(q.mul(w0.w)), 1)).xyz);
+      const bok = zm('vec3', cross(qv.sub(pv), pv.negate()));
+      const b = zm('vec3', bok.mul(inverseSqrt(max(dot(bok, bok), 1e-6))));
+      const ro = zm('float', length(p));
+      vA.assign(vec4(ro, positionGeometry.y, wiek, szer));
+      vB.assign(vec4(los1, w5.z, length(p), s));
+      out.assign(cameraProjectionMatrix.mul(vec4(pv.add(b.mul(positionGeometry.y.mul(szer).mul(1.5).mul(w0.w))), 1)));
+    });
+    return out;
+  })();
+  m.fragmentNode = Fn(() => {
+    const slot = vS;
+    const w6 = zm('vec4', Z.wiersz(slot, 6)), w1 = zm('vec4', Z.wiersz(slot, 1));
+    const W = { w1, w2: zm('vec4', Z.wiersz(slot, 2)), w3: zm('vec4', Z.wiersz(slot, 3)), w8: zm('vec4', Z.wiersz(slot, 8)), w9: zm('vec4', Z.wiersz(slot, 9)), w10: zm('vec4', Z.wiersz(slot, 10)), w11: zm('vec4', Z.wiersz(slot, 11)) };
+    const ro = vA.x, v = zm('float', vA.y.mul(1.5)), szer = vA.w;
+    // kłęby zostają w miejscu (współrzędna = droga), rosną z wiekiem
+    const n1 = zm('vec4', texture3D(Z.szum, vec3(ro.mul(0.62), v.mul(szer).mul(0.9).add(vB.x.mul(3.1)), vB.x.mul(7.3).add(vA.z.mul(0.004)))).level(0));
+    const n2 = zm('vec4', texture3D(Z.szum, vec3(ro.mul(1.7), v.mul(szer).mul(2.2).add(vB.x.mul(1.7)), vB.x.mul(4.9))).level(0));
+    const ksz = float(1.05).sub(abs(v)).add(n1.g.sub(0.62).mul(1.25)).add(n2.r.sub(0.65).mul(0.6));
+    const a = zm('float', smoothstep(0.05, 0.6, ksz).mul(0.93));
+    a.mulAssign(smoothstep(w6.x.mul(0.5), w6.x.mul(1.02), ro));                        // wychodzi z chmury
+    a.mulAssign(float(1).sub(smoothstep(4.5, 11, vA.z).mul(0.45)).mul(vB.y));           // stary dym rzednie
+    a.mulAssign(smoothstep(0, 0.06, vA.z.mul(0.5).add(0.02)));
+    // dym: ciemny, z łuną wybuchu od środka; przy płomyku żarzy się
+    const dym = vec3(W.w8.w, W.w9.w, W.w10.w), luna = swiatloTSL(max(ro, 0.6), W);
+    const zar = zm('float', exp(vA.z.mul(-3.4)).mul(clamp(n2.g.mul(1.6).sub(0.4), 0, 1)));
+    const kol = dym.mul(float(0.5).add(n1.g.mul(0.9))).add(min(luna, vec3(3)).mul(n2.g.mul(0.022).add(0.006))).add(zRampy(Z, float(0.62).add(vA.z.mul(0.25)), Z.wiersz(slot, 5).w).mul(zar).mul(0.8));
+    return vec4(kol.mul(a), a);
+  })();
+  return m;
+}
+
+// ── ODŁAMKI (sylwetki) ─────────────────────────────────────────────────────────────────────────────────────────────────
+export function materialOdlamkow(Z) {
+  const N = STROJENIE.odlamkow, m = new THREE.NodeMaterial();
+  m.name = 'Wybuch reaktora — odłamki';
+  m.lights = false; m.map = null; m.side = THREE.DoubleSide;
+  const vN = varyingProperty('vec3', 'vWroN'), vC = varyingProperty('vec4', 'vWroC'), vS = varyingProperty('float', 'vWroSlot');
+  m.vertexNode = Fn(() => {
+    const [slot, k] = podzial(N);
+    const w0 = zm('vec4', Z.wiersz(slot, 0)), w1 = zm('vec4', Z.wiersz(slot, 1));
+    const z = zm('float', los(k, 11, w1.y).mul(2).sub(1)), f = los(k, 12, w1.y).mul(TAU), q = sqrt(max(float(1).sub(z.mul(z)), 0));
+    const kier = zm('vec3', vec3(q.mul(cos(f)), q.mul(sin(f)), z));
+    const l3 = zm('float', los(k, 13, w1.y)), l4 = zm('float', los(k, 14, w1.y)), l5 = zm('float', los(k, 15, w1.y));
+    // prędkość 0,03…0,42 L/s (większość wolna), rozmiar 0,0035…0,03 L (większość drobna)
+    const ro = float(0.1).add(l5.mul(0.2)).mul(exp(w1.x.mul(-3)).oneMinus()).add(l3.mul(l3).mul(0.39).add(0.03).mul(w1.x));
+    const roz = zm('float', l4.mul(l4).mul(l4).mul(0.023).add(0.0035).mul(w0.w).mul(smoothstep(0.02, 0.2, w1.x)).mul(malej(10.4, 12.2, w1.x)));
+    const c = zm('vec3', w0.xyz.add(kier.mul(ro).mul(w0.w)));
+    // najmniej ~0,8 px na ekranie
+    const gl = zm('float', max(dot(c.sub(Z.uOko), Z.uPrzod), 1)), rr = zm('float', max(roz, gl.mul(Z.uPx).mul(0.8).mul(step(1e-4, roz))));
+    // bryła: płaski, nierówny kawałek; obrót Rodriguesa wokół osi z losu
+    const sk = vec3(float(0.5).add(l5.mul(0.9)), float(0.35).add(l3.mul(0.6)), float(0.16).add(l4.mul(0.5)));
+    const os = zm('vec3', normalize(vec3(l4.sub(0.5), l5.sub(0.5), l3.sub(0.45)))), kat = zm('float', w1.x.mul(l5.mul(5).add(0.6)).add(l4.mul(TAU)));
+    const obr = (v) => { const cs = cos(kat), sn = sin(kat); return v.mul(cs).add(cross(os, v).mul(sn)).add(os.mul(dot(os, v).mul(float(1).sub(cs)))); };
+    const p = zm('vec3', obr(positionGeometry.mul(sk)));
+    vN.assign(obr(normalize(positionGeometry.div(sk))));
+    vC.assign(vec4(kier.mul(ro), l3.mul(0.4).add(w1.x.mul(0.1)).add(0.25)));
+    vS.assign(slot);
+    return cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(c.add(p.mul(rr)), 1)));
+  })();
+  m.fragmentNode = Fn(() => {
+    const slot = vS;
+    const W = { w1: zm('vec4', Z.wiersz(slot, 1)), w2: zm('vec4', Z.wiersz(slot, 2)), w3: zm('vec4', Z.wiersz(slot, 3)), w8: Z.wiersz(slot, 8), w9: Z.wiersz(slot, 9), w10: Z.wiersz(slot, 10), w11: zm('vec4', Z.wiersz(slot, 11)) };
+    const N1 = normalize(vN), ro = zm('float', length(vC.xyz)), ku = vC.xyz.div(max(ro, 1e-3)).negate();
+    const luna = min(swiatloTSL(max(ro, 0.5), W), vec3(2.5));
+    const kol = vec3(0.012).add(luna.mul(clamp(dot(N1, ku), 0, 1).mul(0.2))).add(zRampy(Z, vC.w.add(0.3), Z.wiersz(slot, 5).w).mul(0.3).mul(malej(0.75, 1, vC.w.add(0.3))));
+    return vec4(kol, 1);
+  })();
+  return m;
+}
+
+// ── ISKRY I PŁOMYKI ────────────────────────────────────────────────────────────────────────────────────────────────────
+export function materialIskier(Z) {
+  const M = STROJENIE.smug, N = M + STROJENIE.iskier, m = bazowy('iskry i płomyki');
+  const vP = varyingProperty('vec2', 'vWriP'), vK = varyingProperty('vec4', 'vWriK');
+  m.vertexNode = Fn(() => {
+    const [slot, k] = podzial(N);
+    const w0 = zm('vec4', Z.wiersz(slot, 0)), w1 = zm('vec4', Z.wiersz(slot, 1)), w5 = zm('vec4', Z.wiersz(slot, 5));
+    const out = vec4(POZA).toVar();
+    vP.assign(positionGeometry.xy); vK.assign(vec4(0));
+    const a = vec3(0).toVar(), e = vec3(0).toVar(), szer = float(0).toVar(), u = float(0).toVar(), moc = float(0).toVar(), plomyk = zm('float', step(k, M - 0.5));
+    const t = w1.x;
+    If(plomyk.greaterThan(0.5), () => {
+      // PŁOMYK na czele smugi: jasna głowa, ogon wzdłuż toru; od 3,5 s widać go na tle chmury, gaśnie do ~11 s
+      const tor = torKawalka(k, M, w1.y), l = zm('float', los(k, 6, w1.y)), dg = l.mul(0.22).add(0.24);
+      a.assign(tor(t)); e.assign(tor(max(t.sub(dg), 0.02)));
+      szer.assign(l.mul(0.006).add(0.011));
+      const mig = sin(t.mul(l.mul(9).add(23)).add(l.mul(40))).mul(0.13).add(0.87);
+      u.assign(float(0.3).add(smoothstep(6, 11.5, t).mul(0.5)).add(l.mul(0.08)));
+      moc.assign(mig.mul(smoothstep(0.5, 1.2, t)).mul(float(1).sub(smoothstep(l.mul(1.6).add(9.2), l.mul(1.6).add(10.6), t))));
+    }).Else(() => {
+      // ISKRA: część leci szybko w błysku (0–2 s), reszta tli się między smugami; tor prosty, smużka z prędkości
+      const l1 = zm('float', los(k, 21, w1.y)), l2 = zm('float', los(k, 22, w1.y)), l3 = zm('float', los(k, 23, w1.y)), l4 = zm('float', los(k, 24, w1.y));
+      const z = l1.mul(2).sub(1), q = sqrt(max(float(1).sub(z.mul(z)), 0)), f = l2.mul(TAU), szybka = zm('float', step(l3, 0.45));
+      const kier = zm('vec3', vec3(q.mul(cos(f)), q.mul(sin(f)), z));
+      const zycie = zm('float', mix(l4.mul(4.5).add(5.5), l4.mul(1.5).add(0.5), szybka)), v = zm('float', mix(l3.mul(0.34).add(0.06), l4.mul(1.7).add(0.6), szybka));
+      const ro = (tt) => v.mul(tt).add(0.08);
+      a.assign(kier.mul(ro(t))); e.assign(kier.mul(ro(max(t.sub(0.05), 0))));
+      szer.assign(mix(float(0.0026), float(0.0034), szybka));
+      const x = t.div(zycie);
+      u.assign(x.mul(0.5).add(0.26));
+      moc.assign(smoothstep(0, 0.04, t).mul(malej(0.7, 1, x)).mul(0.8));
+    });
+    If(moc.greaterThan(0.004), () => {
+      const av = zm('vec3', modelViewMatrix.mul(vec4(w0.xyz.add(a.mul(w0.w)), 1)).xyz), ev = zm('vec3', modelViewMatrix.mul(vec4(w0.xyz.add(e.mul(w0.w)), 1)).xyz);
+      const gl = zm('float', max(av.z.negate(), 1)), s0 = szer.mul(w0.w), s = zm('float', max(s0, gl.mul(Z.uPx).mul(0.75)));
+      // smużka cieńsza niż piksel — szerokość piksela, jasność w dół
+      const j = moc.mul(clamp(s0.div(s), 0.25, 1));
+      const os = zm('vec2', av.xy.div(av.z.negate().max(1)).sub(ev.xy.div(ev.z.negate().max(1)))), dl = zm('float', length(os));
+      const o = zm('vec2', mix(vec2(1, 0), os.div(max(dl, 1e-9)), step(1e-7, dl)));
+      const bok = vec2(o.y.negate(), o.x), x = positionGeometry.x, kon = zm('float', step(0, x));
+      const c = mix(ev, av, kon);
+      vK.assign(vec4(u, j, plomyk, w5.w));
+      const xy = c.xy.add(o.mul(x.mul(s))).add(bok.mul(positionGeometry.y.mul(s).mul(mix(float(0.45), float(1), kon))));
+      out.assign(cameraProjectionMatrix.mul(vec4(xy, c.z, 1)));
+    });
+    return out;
+  })();
+  m.fragmentNode = Fn(() => {
+    // x: 0 ogon … 1 głowa
+    const x = zm('float', vP.x.mul(0.5).add(0.5)), y = abs(vP.y);
+    const glow = malej(0.1, 1, y).mul(smoothstep(0, 0.75, x)).mul(malej(0.8, 1, x));
+    const iskra = malej(0.2, 1, y).mul(x.mul(0.8).add(0.2));
+    const kol = zRampy(Z, vK.x.add(x.oneMinus().mul(0.3)), vK.w).mul(mix(iskra, glow, vK.z)).mul(vK.y);
+    return vec4(kol, 0);
+  })();
+  return m;
+}
+
+// ── SMUGA OBIEKTYWU: pozioma, przez cały kadr, chłodna ────────────────────────────────────────────────────────────────────
+export function materialSmugi(Z) {
+  const m = bazowy('smuga obiektywu');
+  const vP = varyingProperty('vec4', 'vWrlP'), vS = varyingProperty('float', 'vWrlSlot');
+  m.vertexNode = Fn(() => {
+    const [slot] = podzial(1);
+    const w0 = zm('vec4', Z.wiersz(slot, 0)), w5 = zm('vec4', Z.wiersz(slot, 5));
+    const out = vec4(POZA).toVar();
+    vP.assign(vec4(0)); vS.assign(slot);
+    const c = zm('vec3', modelViewMatrix.mul(vec4(w0.xyz, 1)).xyz), zc = zm('float', c.z.negate());
+    If(w5.y.greaterThan(0.004).and(zc.greaterThan(w0.w.mul(0.1))), () => {
+      // warstwa wysunięta o 1,25 L (jak zasłona światła), ten sam obraz na ekranie
+      const k = zm('float', max(float(1).sub(w0.w.mul(1.25).div(zc)), 0.05)), q = zm('vec4', cameraProjectionMatrix.mul(vec4(c.mul(k), 1)));
+      const h = zm('float', max(w0.w.mul(0.12), zc.mul(Z.uPx).mul(7)));                // pół wysokości pasa [j.] w głębi środka
+      const x = positionGeometry.x, nx = q.x.div(q.w), sx = cameraProjectionMatrix.element(0).x, sy = cameraProjectionMatrix.element(1).y;
+      vP.assign(vec4(x.sub(nx).mul(zc).div(sx).div(w0.w), positionGeometry.y, w5.y, h.div(w0.w)));
+      out.assign(vec4(x.mul(q.w), q.y.add(positionGeometry.y.mul(h).mul(sy).div(zc).mul(q.w)), q.z, q.w));
+    });
+    return out;
+  })();
+  m.fragmentNode = Fn(() => {
+    const dx = abs(vP.x), y = zm('float', vP.y.mul(vP.y));
+    const wz = exp(y.mul(-70)).mul(1.0).add(exp(y.mul(-7)).mul(0.16)).mul(malej(0.6, 1, abs(vP.y)));
+    const dl = exp(dx.mul(-0.75)).mul(0.85).add(exp(dx.mul(-0.16)).mul(0.3));
+    const kol = Z.wiersz(vS, 12).xyz.add(vec3(0.6, 0.6, 0.35).mul(exp(dx.mul(-2.2))));
+    return vec4(kol.mul(wz.mul(dl).mul(vP.z)), 0);
+  })();
+  return m;
+}

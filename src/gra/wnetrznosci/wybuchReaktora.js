@@ -1,0 +1,117 @@
+// ============================================================
+// NOWA GRA — WYBUCH REAKTORA (klej strony): zdarzenie rdzenia → nowy efekt według wzoru z Nexusa
+// (`docs/BRIEF-wybuch-reaktora.md`, kontrakt modułu; opis i pomiar wzoru `docs/nowa-gra/WZOR-wybuch-nexus-2026-12-16.md`).
+// KOLEJNY AUTOR = jeden wpis w `AUTORZY` (klasa z kontraktu + promień pierścienia dla fali refrakcji) — przełącznik, pula,
+// reset i haki narzędzi są wspólne. Moduły wszystkich autorów wstają i rozgrzewają się przy starcie gry, więc zmiana w F2
+// działa na żywo bez nowych pipeline'ów; trwające wybuchy przechodzą do wybranego autora z tym samym czasem i ziarnem.
+// Wybuch dryfuje z prędkością okrętu z chwili detonacji. Czas — czas fizyki obrazu (pauza stoi, F9 czyści).
+// FALA REFRAKCJI (kulista, pula bomb): `ctx.impulsReaktora` z danymi pierścienia — front biegnie razem z nim.
+// ============================================================
+import { Core3D } from '../../3d/core3d.js';
+import { WybuchReaktora as WybuchFable, promienPierscienia as pierscienFable, czasZycia as zycieFable } from '../../3d/wybuchReaktora/fable/index.js';
+import { scenaNaFizyke } from '../uklad.js';
+
+export const AUTORZY = Object.freeze([
+  Object.freeze({ wartosc: 'fable', etykieta: 'nowy — Fable', Klasa: WybuchFable, pierscien: pierscienFable, zycie: zycieFable })
+]);
+export const PRZELACZNIK_WYBUCHU_REAKTORA = Object.freeze({
+  id: 'wybuchReaktora',
+  nazwa: 'Wybuch reaktora',
+  krotko: 'wybuch reaktora',
+  opis: 'Obraz wybuchu, od którego ginie okręt z przebitym rdzeniem: nowy — błysk, pierścień, trzy sekundy zalania światłem, stygnąca chmura i smugi dymu; dawny — krótka kula ognia na gazie gry. Skutki w walce są te same.',
+  opcje: Object.freeze([...AUTORZY.map((a) => Object.freeze({ wartosc: a.wartosc, etykieta: a.etykieta })), Object.freeze({ wartosc: 'dawny', etykieta: 'dawny' })]),
+  domyslna: 'fable',
+  tryb: 'naZywo'
+});
+export const PRZELACZNIK_BARWY_REAKTORA = Object.freeze({
+  id: 'barwaReaktora',
+  nazwa: 'Barwa wybuchu reaktora',
+  krotko: 'barwa reaktora',
+  opis: 'Barwa nowego wybuchu reaktora (środek zalania zawsze biały).',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: 'pomaranczowy', etykieta: 'pomarańczowa' }),
+    Object.freeze({ wartosc: 'zielony', etykieta: 'zielona' }),
+    Object.freeze({ wartosc: 'blekitny', etykieta: 'błękitna' })
+  ]),
+  domyslna: 'pomaranczowy',
+  tryb: 'naZywo'
+});
+
+const POJEMNOSC = 8;
+const rekord = () => ({ zyje: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, L: 0, t0: 0, ziarno: 0, paleta: '', pierscien: null });
+
+export class ObrazWybuchuReaktora {
+  constructor(ctx, { core = Core3D, autorzy = AUTORZY } = {}) {
+    this.ctx = ctx;
+    this.autorzy = autorzy;
+    this.obrazy = new Map(autorzy.map((a) => [a.wartosc, new a.Klasa({ Core3D: core, rodzic: ctx.okr3d.grupa })]));
+    this.core = core;
+    this.wariant = 'dawny';
+    this.barwa = PRZELACZNIK_BARWY_REAKTORA.domyslna;
+    this.trwa = Array.from({ length: POJEMNOSC }, rekord);
+    this.poczatek = [0, 0, 0];
+    this._k = { t: 0, kamera: null, poczatek: this.poczatek };
+    this._p = [0, 0, 0];
+    this.zamrozony = null;       // narzędzia: chwila od detonacji [s] zamiast czasu gry
+    this.ukryty = false;         // narzędzia (koszt A/B): wybuch trwa, ale nic nie rysuje
+    this.stat = { odpalone: 0 };
+  }
+  get obraz() { return this.obrazy.get(this.wariant) || null; }
+  /** Czy zdarzenie rdzenia idzie do nowego efektu (false — dawna sekwencja na gazie gry). */
+  get aktywny() { return !!this.obraz; }
+
+  async start() { for (const o of this.obrazy.values()) await o.przygotuj(); }
+
+  ustawWariant(v) {
+    if (v === this.wariant) return;
+    this.obraz?.wyczysc();
+    this.wariant = v;
+    if (this.obraz) for (const w of this.trwa) if (w.zyje) { w.paleta = this.barwa; this.obraz.start(w); }
+  }
+
+  ustawBarwe(v) {
+    this.barwa = v;
+    const o = this.obraz;
+    for (const w of this.trwa) w.paleta = v;
+    if (o?.ustawPalete) o.ustawPalete(v);
+    else if (o) { o.wyczysc(); for (const w of this.trwa) if (w.zyje) o.start(w); }
+  }
+
+  /** Detonacja rdzenia okrętu lustra `ok` w punkcie jego ramy M, w chwili fizyki t; `rozmiar` — miara fali powrotnej (rdzeń). */
+  detonacja(ok, lx, ly, lz, L, t, rozmiar) {
+    const p = ok.model.zRamy(lx, ly, lz, this._p), v = ok.model.bodies[0].vel;
+    let w = this.trwa[0];
+    for (const q of this.trwa) { if (!q.zyje) { w = q; break; } if (q.t0 < w.t0) w = q; }
+    const a = this.autorzy.find((q) => q.wartosc === this.wariant);
+    w.zyje = true; w.x = p[0]; w.y = p[1]; w.z = p[2]; w.vx = v.x; w.vy = v.y; w.vz = v.z; w.L = L; w.t0 = t;
+    w.ziarno = (ok.id * 0.618034 + t * 0.37) % 1; w.paleta = this.barwa; w.pierscien = a.pierscien; w.zycie = a.zycie(L);
+    this.obraz.start(w);
+    this.ctx.impulsReaktora?.(p, t, rozmiar, ok.id, w);
+    this.stat.odpalone++;
+  }
+
+  poResecie() { for (const w of this.trwa) w.zyje = false; for (const o of this.obrazy.values()) o.wyczysc(); this.zamrozony = null; }
+
+  /** Klatka: `czas` — czas fizyki obrazu, `cam` — kamera klatki gry (cel kadru = początek małych liczb). */
+  przedRenderem(czas, cam) {
+    let n = 0, t = czas;
+    for (const w of this.trwa) {
+      if (!w.zyje) continue;
+      if (czas - w.t0 > w.zycie) w.zyje = false; else n++;
+      if (this.zamrozony !== null) { w.zyje = true; n++; t = w.t0 + this.zamrozony; }
+    }
+    const o = this.obraz;
+    if (!o || (!n && !o.stats().aktywne)) return;
+    if (this.ukryty) { o.wyczysc(); this._wroci = true; return; }
+    if (this._wroci) { this._wroci = false; for (const w of this.trwa) if (w.zyje) o.start(w); }
+    scenaNaFizyke(this.ctx.u, cam.cel[0], cam.cel[1], cam.cel[2], this.poczatek);
+    const K = this._k;
+    K.t = t; K.kamera = this.core.cameraPersp;
+    o.klatka(K);
+  }
+
+  /** Narzędzia: zatrzymany obraz w chwili `s` od detonacji (ostatniej, gdy trwa kilka) — null wraca do czasu gry. */
+  zamroz(s = null) { this.zamrozony = s === null ? null : Number(s); return this.zamrozony; }
+  stan() { return this.trwa.filter((w) => w.zyje).map((w) => ({ x: w.x, y: w.y, z: w.z, v: [w.vx, w.vy, w.vz], L: w.L, t0: w.t0, ziarno: w.ziarno, paleta: w.paleta })); }
+  stats() { const s = this.obraz?.stats(); return { wariant: this.wariant, barwa: this.barwa, odpalone: this.stat.odpalone, aktywne: s?.aktywne ?? 0, bloom: s?.bloom ?? 0 }; }
+}

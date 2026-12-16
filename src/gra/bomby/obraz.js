@@ -26,6 +26,7 @@ import { utworzEfektyBomb, los } from '../../3d/bomby/efektyBomb3D.js';
 import { utworzKuleBomb } from '../../3d/bomby/kuleBomb3D.js';
 import { utworzFaleKuliste, FALA_KULISTA } from '../../3d/bomby/falaKulista3D.js';
 import { BOMBY, RODZAJE_BOMB, ZD_BOMBA, LOT_BOMBY, promienFrontu } from '../../okrety-szkielet/walka/bomby.js';
+import { promienPowrotu } from '../../okrety-szkielet/plyty/powrotFali.js';
 import { scenaNaFizyke, fizykaNaGre } from '../uklad.js';
 import { ATOM, PLAZMA, SUPERNOVA, REAKTOR, impulsDetonacji } from './impulsDetonacji.js';
 import { utworzSupernovy } from '../../3d/bomby/supernova3D.js';
@@ -76,7 +77,7 @@ export class ObrazBomb {
     this.mocKamery = 1;
     this.kadr = new THREE.Vector4(0, 0, 0, 0);
     this.slad = new THREE.Vector4(0, 0, 0, 0);
-    this.reaktory = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, t0: 0, R: 0, ziarno: 0 }));
+    this.reaktory = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, t0: 0, R: 0, ziarno: 0, nowy: null }));
     this.nReaktorow = 0;
     this.trybFali = 'kula';             // przełącznik „Fala uderzeniowa bomb”: 'kula' | 'podwojna' | 'brak'
     this.losuj = los(20261215 ^ 0x5bd1);
@@ -141,12 +142,14 @@ export class ObrazBomb {
   }
 
   /** Tylko główna detonacja komory. Kopia punktu z chwili zdarzenia, bez trzymania okrętu lub bufora lustra. */
-  impulsReaktora(p, t, rozmiar, id) {
+  impulsReaktora(p, t, rozmiar, id, nowy = null) {
     if (this.nReaktorow === this.reaktory.length) return;
     const w = this.reaktory[this.nReaktorow++];
     w.x = p[0]; w.y = p[1]; w.z = p[2]; w.t0 = t; w.R = rozmiar;
     w.obiektyw = false;
     w.ziarno = (id * 0.618034 + t) % 1;
+    // nowy wybuch reaktora (`src/gra/wnetrznosci/wybuchReaktora.js`): tylko refrakcja, front ze świetlnym pierścieniem
+    w.nowy = nowy ? { x: p[0], y: p[1], z: p[2], vx: nowy.vx, vy: nowy.vy, vz: nowy.vz, L: nowy.L, pierscien: nowy.pierscien } : null;
     this.stat.reaktory++;
   }
 
@@ -238,7 +241,8 @@ export class ObrazBomb {
       if (t > REAKTOR.zycie) {
         this.reaktory[i] = this.reaktory[--this.nReaktorow];
         this.reaktory[this.nReaktorow] = w;
-      } else impulsDetonacji(this, w, REAKTOR, t, w.R);
+      } else if (w.nowy) this._falaNowegoReaktora(w, t);
+      else impulsDetonacji(this, w, REAKTOR, t, w.R);
     }
     if (!zar) e.zarKuli(this.pocz[0], this.pocz[1], this.pocz[2] - 1e6, 0, 0, 0, 500);
     const slonce = ctx.okr3d?.kierunekSlonca;
@@ -307,6 +311,18 @@ export class ObrazBomb {
       if (A > this.stat.faleMaxPx) this.stat.faleMaxPx = A;
       if (sila < 0 && rodzaj === FALA_KULISTA.rodzaj.POWLOKA) this.stat.powroty++;
     }
+  }
+
+  /** Nowy wybuch reaktora: sama refrakcja — front biegnie z pierścieniem światła, potem powrót jak w `REAKTOR` (ruch blach). */
+  _falaNowegoReaktora(w, t) {
+    const n = w.nowy;
+    if (t < 0 || this.trybDetonacji === 'klasyczny') return;
+    w.x = n.x + n.vx * t; w.y = n.y + n.vy * t; w.z = n.z + n.vz * t;
+    const r = n.pierscien(t, n.L), u = r / (3.4 * n.L);
+    if (r > 0 && u < 1) this._fala(w, r, 0.1 * n.L + 0.08 * r, 30 * (1 - u * u));
+    if (this.trybDetonacji !== 'powrot' || t <= REAKTOR.powrotOd || t >= REAKTOR.powrotDo) return;
+    const q = (t - REAKTOR.powrotOd) / (REAKTOR.powrotDo - REAKTOR.powrotOd), rp = promienPowrotu(w.R * REAKTOR.promien, q);
+    this._fala(w, rp, Math.min(0.35 * rp, 0.23 * w.R + 0.06 * rp), -REAKTOR.sila * Math.sin(Math.PI * q));
   }
 
   /** Front fali z rdzenia: promień w chwili t (od implozji), grubość, siła gasnąca za zasięgiem fali. */

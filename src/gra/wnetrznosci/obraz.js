@@ -3,7 +3,8 @@
 // lustro `fiz.wnetrznosci.zdKroku`) → wybuchy na GAZIE gry (`src/3d/explosions/` + `src/3d/gas/`: kula ognia, strumienie
 // gazu z miejsca wybuchu, żar, odłamki, DYM, który się rozchodzi i znika — „dym, co był wcześniej, jak statek ginął”).
 //
-//  - RDZEŃ (wybuch reaktora): duży wybuch w komorze (profil `capital`, rozmiar z długości kadłuba), po chwili drugi wzdłuż
+//  - RDZEŃ (wybuch reaktora): nowy efekt według wzoru z Nexusa (`wybuchReaktora.js`, przełącznik F2 „Wybuch reaktora”);
+//    wariant dawny — na gazie: duży wybuch w komorze (profil `capital`, rozmiar z długości kadłuba), po chwili drugi wzdłuż
 //    osi kadłuba (`cut` — strumienie gazu z rozerwanego środka) i dwa mniejsze wtórne w płytach obok;
 //  - ŚMIERĆ przez rozpad konstrukcji: wybuch w środku (`capital`, mniejszy niż reaktor; dym z niego) i 3–4
 //    mniejsze wybuchy wtórne w różnych miejscach kadłuba przez ~2 s.
@@ -23,6 +24,7 @@ import { POWROT } from '../../okrety-szkielet/plyty/powrotFali.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { DamageFx, DAMAGE_STYLE, HP_KIND } from '../../3d/damageFx/damageFx.js';
 import { KolejkaWybuchow } from './kolejkaWybuchow.js';
+import { ObrazWybuchuReaktora } from './wybuchReaktora.js';
 
 /** Rodzaj stanowiska z rekordu rdzenia (`rodzajStanowiska`: 0 naboje, 1 ogniwa, 2 rakiety) → odmiana efektu. */
 const RODZAJ_HP = [HP_KIND.KINETIC, HP_KIND.ENERGY, HP_KIND.ROCKET];
@@ -52,6 +54,7 @@ export class ObrazWnetrznosci {
     // prędkość, obrót, wysokość z) — fasada przypina emiter do niego i co klatkę bierze jego pozę (wrak dryfuje, emiter z nim)
     this.encje = new Map();
     this._d = [0, 0];
+    this.reaktor = new ObrazWybuchuReaktora(ctx);
   }
 
   /**
@@ -60,6 +63,7 @@ export class ObrazWnetrznosci {
    */
   poResecie() {
     this.kolejka.wyczysc();
+    this.reaktor.poResecie();
     for (const e of this.encje.values()) { e.removed = true; e.dead = true; e.ok = null; }
     this.encje.clear();
   }
@@ -207,15 +211,15 @@ export class ObrazWnetrznosci {
   }
 
   /**
-   * WYBUCH REAKTORA — JEDNO MIEJSCE PODMIANY OBRAZU. AGENT: użytkownik chce reaktorów wybuchających „jak w Nexus: The
-   * Jupiter Incident” — to będzie NOWY efekt od zera (osobny moduł obrazu, sesja prowadząca 12-14); dzisiejsza sekwencja na
-   * gazie gry jest przejściowa. Podmieniasz tylko ciało tej metody: wejście — okręt lustra `ok`, środek komory w jego
-   * ramie M (lx, ly, lz), długość kadłuba L [j.], chwila fizyki t (kolejka `_kolejka` — chwile względem niej). Symulacja
-   * (fala rozrywająca kadłub) jest w rdzeniu i od obrazu nie zależy.
+   * WYBUCH REAKTORA — JEDNO MIEJSCE PODMIANY OBRAZU: okręt lustra `ok`, środek komory w jego ramie M (lx, ly, lz), długość
+   * kadłuba L [j.], chwila fizyki t. Nowy efekt „jak w Nexus: The Jupiter Incident” — `wybuchReaktora.js` (autorzy
+   * w przełączniku); wariant „dawny” — sekwencja na gazie gry niżej (chwile kolejki względem t). Symulacja (fala
+   * rozrywająca kadłub) jest w rdzeniu i od obrazu nie zależy.
    */
   wybuchReaktora(ok, lx, ly, lz, L, t) {
     const R = OBRAZ_WNETRZNOSCI.rdzen;
     const rozmiar = Math.min(R.sizeMax, R.size * L);
+    if (this.reaktor.aktywny) { if (OBRAZ_WNETRZNOSCI.wybuchy) this.reaktor.detonacja(ok, lx, ly, lz, L, t, rozmiar); return; }
     if (OBRAZ_WNETRZNOSCI.wybuchy) this.ctx.impulsReaktora?.(ok.model.zRamy(lx, ly, lz, this._p), t, rozmiar, ok.id);
     this._wybuchM(ok, lx, ly, lz, 'capital', rozmiar);
     this._kolejka(ok, t + R.cutPo, lx, ly, lz, 'cut', R.cut * L, true);
@@ -238,7 +242,7 @@ export class ObrazWnetrznosci {
   stats() {
     const s = this.wybuch?.system?.stats;
     const d = DamageFx.stats || {};
-    return { ...this.stat, kolejka: this.kolejka.n, wybuchyGaz: s ? { domeny: s.domains ?? null, spawnMs: s.spawnMs ?? null } : null,
+    return { ...this.stat, reaktor: this.reaktor.stats(), kolejka: this.kolejka.n, wybuchyGaz: s ? { domeny: s.domains ?? null, spawnMs: s.spawnMs ?? null } : null,
       zniszczenia: { upusty: d.vents ?? 0, silniki: d.engines ?? 0, stanowiska: d.hardpoints ?? 0, rakiety: d.rockets ?? 0, porcje: d.spawned ?? 0, odrzucone: d.dropped ?? 0 } };
   }
 }

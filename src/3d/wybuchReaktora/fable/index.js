@@ -1,0 +1,196 @@
+// WYBUCH REAKTORA (Fable) — wejście modułu według kontraktu `docs/BRIEF-wybuch-reaktora.md`. Obraz zależy tylko od
+// (t − t0, ziarno, L, paleta): cofnięcie czasu daje tę samą klatkę, pauza stoi. Przebieg i strojenie — `profil.js`,
+// materiały — `materialy.tsl.js`, szum — `szum.js`.
+//
+// Układ: `rodzic` w układzie fizyki; siatki wiszą w grupie z `position` = początek klatki (duże liczby tylko na CPU, double),
+// do bufora wierszy idzie pozycja względem początku. Pula `STROJENIE.pula`; pełna — najstarszy ustępuje miejsca.
+// W klatce: policzenie wierszy aktywnych wybuchów (kilkadziesiąt liczb), wysyłka zakresu, liczniki instancji. Bez alokacji.
+import * as THREE from 'three/webgpu';
+import { WARIANT_INSTANCJI } from '../../rozgrzewka.js';
+import { zbierzZakres } from '../../zakresyWysylki.js';
+import {
+  NAZWY_PALET, PALETY, STROJENIE, WIERSZY, bloomWybuchu, czasZycia, daneRampy, lunaWybuchu, promienPierscienia, wierszeWybuchu
+} from './profil.js';
+import { liczSzum3D, szum3D } from './szum.js';
+import { materialChmury, materialIskier, materialOdlamkow, materialSmug, materialSmugi, materialSwiatla, utworzZasoby } from './materialy.tsl.js';
+
+export { promienPierscienia, czasZycia, STROJENIE, NAZWY_PALET };
+
+const N_SZUM = 64, N_RAMPA = 128;
+
+/** Tekstura 3D szumu z danych RGBA8 (zawijana, liniowa, jeden poziom). */
+export function teksturaSzumu3D(dane, N = N_SZUM) {
+  const t = new THREE.Data3DTexture(dane, N, N, N);
+  t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.NoColorSpace;
+  t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false; t.unpackAlignment = 1; t.name = 'wybuch reaktora — szum 3D'; t.needsUpdate = true;
+  return t;
+}
+/** Rampa stygnięcia (wiersz na paletę) jako tekstura połówkowa. */
+export function teksturaRampy() {
+  const d = daneRampy(N_RAMPA), h = new Uint16Array(d.length);
+  for (let i = 0; i < d.length; i++) h[i] = THREE.DataUtils.toHalfFloat(d[i]);
+  const t = new THREE.DataTexture(h, N_RAMPA, NAZWY_PALET.length, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.colorSpace = THREE.NoColorSpace;
+  t.name = 'wybuch reaktora — rampa stygnięcia'; t.needsUpdate = true;
+  return t;
+}
+
+/** Geometria instancji z samą pozycją; pudła z góry — pozycje i tak przestawia wierzchołek. */
+function instancje(zrodlo) {
+  const g = new THREE.InstancedBufferGeometry();
+  if (zrodlo.index) g.index = zrodlo.index;
+  g.setAttribute('position', zrodlo.attributes.position);
+  g.instanceCount = 0;
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
+  g.boundingBox = new THREE.Box3(new THREE.Vector3(-1e7, -1e7, -1e7), new THREE.Vector3(1e7, 1e7, 1e7));
+  return g;
+}
+const kwad = () => new THREE.PlaneGeometry(2, 2);
+/** Wstęga smugi: x 0…1 wzdłuż, y −1…1 w poprzek. */
+const wstega = () => { const g = new THREE.PlaneGeometry(1, 2, 28, 1); g.translate(0.5, 0, 0); return g; };
+
+/** Siatki wybuchu na wspólnych zasobach (osobno — testy budują z nich WGSL w Node). [siatka, instancji na wybuch] */
+export function utworzSiatki(Z) {
+  const S = STROJENIE, L = [
+    ['odłamki', new THREE.IcosahedronGeometry(1, 0), materialOdlamkow(Z), S.odlamkow, 0],
+    ['światło', kwad(), materialSwiatla(Z, false), 1, 60],
+    ['smugi z tyłu', wstega(), materialSmug(Z, -1), S.smug, 61],
+    ['chmura', kwad(), materialChmury(Z), 1, 62],
+    ['smugi z przodu', wstega(), materialSmug(Z, 1), S.smug, 63],
+    ['zasłona', kwad(), materialSwiatla(Z, true), 2, 64],
+    ['iskry', kwad(), materialIskier(Z), S.smug + S.iskier, 65],
+    ['smuga obiektywu', kwad(), materialSmugi(Z), 1, 66]
+  ];
+  return L.map(([nazwa, geo, mat, ile, kolejnosc]) => {
+    const s = new THREE.Mesh(instancje(geo), mat);
+    s.name = `Wybuch reaktora — ${nazwa}`; s.frustumCulled = false; s.renderOrder = kolejnosc; s.userData.ile = ile;
+    s.castShadow = s.receiveShadow = false;
+    return s;
+  });
+}
+
+const pusty = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, L: 600, t0: 0, ziarno: 0, paleta: 'pomaranczowy', zyje: false });
+
+export class WybuchReaktora {
+  constructor({ Core3D, rodzic }) {
+    this.Core3D = Core3D;
+    this.grupa = new THREE.Group();
+    this.grupa.name = 'Wybuch reaktora (Fable)';
+    this.grupa.visible = false;
+    rodzic.add(this.grupa);
+    this.pula = Array.from({ length: STROJENIE.pula }, pusty);
+    this.dane = new Float32Array(STROJENIE.pula * WIERSZY * 4);
+    this.siatki = null; this.Z = null;
+    // światła okolicy i bloom tej klatki (krok efektów Core3D czyta je przed passami)
+    this.swiatla = new Float64Array(STROJENIE.pula * 5); this.nSwiatel = 0; this.bloom = 0;
+    this.rampa = daneRampy(N_RAMPA);
+    this._oko = new THREE.Vector3(); this._p = new THREE.Vector3();
+    this.stat = { aktywne: 0, odrzucone: 0, rysunki: 0 };
+  }
+
+  /** Szum 3D porcjami (po ~8 ms), siatki, wpis rozgrzewki, krok efektów (światło na okolicę, bloom). */
+  async przygotuj() {
+    if (this.siatki) return;
+    const g = liczSzum3D(N_SZUM);
+    let dane = null, t0 = performance.now();
+    for (;;) {
+      const r = g.next();
+      if (r.done) { dane = r.value; break; }
+      if (performance.now() - t0 > 8) { await new Promise((ok) => setTimeout(ok, 0)); t0 = performance.now(); }
+    }
+    this._zbuduj(dane);
+    const C = this.Core3D;
+    C?.warmup?.add({ name: 'wybuch reaktora (Fable)', objects: () => this.siatki, phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
+    C?.addFxStep?.({ name: 'wybuch reaktora (Fable)', spawn: () => this._krokEfektow() });
+  }
+
+  _zbuduj(dane) {
+    this.Z = utworzZasoby(this.dane, teksturaSzumu3D(dane), teksturaRampy());
+    this.siatki = utworzSiatki(this.Z);
+    for (const s of this.siatki) this.grupa.add(s);
+  }
+
+  start({ x, y, z, vx = 0, vy = 0, vz = 0, L, t0, ziarno = 0.5, paleta = 'pomaranczowy' }) {
+    let w = null;
+    for (const q of this.pula) if (!q.zyje) { w = q; break; }
+    if (!w) { w = this.pula[0]; for (const q of this.pula) if (q.t0 < w.t0) w = q; this.stat.odrzucone++; }
+    w.x = x; w.y = y; w.z = z; w.vx = vx; w.vy = vy; w.vz = vz; w.L = Math.max(1, L); w.t0 = t0;
+    w.ziarno = ((ziarno % 1) + 1) % 1; w.paleta = PALETY[paleta] ? paleta : 'pomaranczowy'; w.zyje = true;
+    return true;
+  }
+
+  /** Barwa trwających i następnych wybuchów (przełącznik w grze — na żywo). */
+  ustawPalete(paleta) { if (PALETY[paleta]) for (const w of this.pula) w.paleta = paleta; }
+
+  klatka({ t, kamera, poczatek }) {
+    this.nSwiatel = 0; this.bloom = 0;
+    if (!this.siatki) return;
+    let n = 0;
+    const D = this.dane, S = this.swiatla;
+    const e = kamera.matrixWorld.elements, Z = this.Z;
+    // oko względem początku: kamera jest w SCENIE, początek w układzie rodzica (jego przesunięcie — początek fizyki)
+    const r = this.grupa.parent.matrixWorld.elements;
+    const ox = e[12] - r[12] - poczatek[0], oy = e[13] - r[13] - poczatek[1], oz = e[14] - r[14] - poczatek[2];
+    for (let i = 0; i < this.pula.length; i++) {
+      const w = this.pula[i];
+      if (!w.zyje) continue;
+      const dt = t - w.t0;
+      if (dt > czasZycia(w.L)) { w.zyje = false; continue; }
+      const x = w.x + w.vx * dt - poczatek[0], y = w.y + w.vy * dt - poczatek[1], z = w.z + w.vz * dt - poczatek[2];
+      if (!wierszeWybuchu(D, n * WIERSZY * 4, w, dt, x, y, z)) continue;
+      // światło na okolicę: barwa z rampy chmury, moc ze świecenia zalania
+      const luna = lunaWybuchu(dt, w.L), o = this.nSwiatel++ * 5;
+      S[o] = r[12] + poczatek[0] + x; S[o + 1] = r[13] + poczatek[1] + y; S[o + 2] = r[14] + poczatek[2] + z; S[o + 3] = luna; S[o + 4] = i;
+      // bloom słabnie tym mocniej, im większą część wysokości kadru zajmuje zalanie (z daleka to zwykły jasny punkt)
+      const odl = Math.sqrt((x - ox) * (x - ox) + (y - oy) * (y - oy) + (z - oz) * (z - oz));
+      const u = Math.min(1, (w.L * 1.5) / Math.max(1, odl * Math.tan(kamera.fov * Math.PI / 360)) / 0.25);
+      this.bloom = Math.min(this.bloom, STROJENIE.bloom * bloomWybuchu(dt, w.L) * u);
+      n++;
+    }
+    this.grupa.visible = n > 0;
+    this.stat.aktywne = n;
+    for (const s of this.siatki) s.geometry.instanceCount = n * s.userData.ile;
+    if (!n) return;
+    zbierzZakres(Z.atr, 0, n * WIERSZY * 4);
+    this.grupa.position.set(poczatek[0], poczatek[1], poczatek[2]);
+    this.grupa.updateMatrixWorld(true);
+    Z.uOko.value.set(ox, oy, oz);
+    Z.uPrawo.value.set(e[0], e[1], e[2]); Z.uGora.value.set(e[4], e[5], e[6]); Z.uPrzod.value.set(-e[8], -e[9], -e[10]);
+    const H = this.Core3D?.composerTarget?.height || 1080;
+    Z.uPx.value = 2 * Math.tan(kamera.fov * Math.PI / 360) / H;
+  }
+
+  /** Krok efektów Core3D: światło na kadłuby okolicy (siatka świateł) i osłabienie bloomu w trakcie zalania. */
+  _krokEfektow() {
+    const fx = this.Core3D?.fx;
+    if (!fx || !this.stat.aktywne) return;
+    if (this.bloom < 0) fx.post.bloomBoost = (fx.post.bloomBoost || 0) + this.bloom;
+    const S = this.swiatla, C = STROJENIE.swiatlo;
+    for (let i = 0; i < this.nSwiatel; i++) {
+      const o = i * 5, w = this.pula[S[o + 4]], moc = S[o + 3] * C.moc;
+      if (!(moc > 0.05)) continue;
+      const k = 4 * (NAZWY_PALET.indexOf(w.paleta) * N_RAMPA + Math.round((0.52 - 0.22 * S[o + 3]) * (N_RAMPA - 1))), R = this.rampa, m = Math.max(R[k], R[k + 1], R[k + 2], 1e-3);
+      fx.lights.point(S[o], -S[o + 1], R[k] / m, R[k + 1] / m, R[k + 2] / m, moc, C.zasieg * w.L, S[o + 2]);
+    }
+  }
+
+  wyczysc() {
+    for (const w of this.pula) w.zyje = false;
+    this.grupa.visible = false; this.stat.aktywne = 0; this.nSwiatel = 0; this.bloom = 0;
+    if (this.siatki) for (const s of this.siatki) s.geometry.instanceCount = 0;
+  }
+
+  stats() { return { aktywne: this.stat.aktywne, odrzucone: this.stat.odrzucone, bloom: this.bloom }; }
+}
+
+/** Egzemplarz bez Core3D i rozgrzewki (testy): dane szumu od razu, mała kostka. */
+export function wybuchDoTestow(rodzic = new THREE.Object3D(), N = 8) {
+  const w = new WybuchReaktora({ Core3D: null, rodzic });
+  const d = szum3D(N, 1);
+  w.Z = utworzZasoby(w.dane, teksturaSzumu3D(d, N), teksturaRampy());
+  w.siatki = utworzSiatki(w.Z);
+  for (const s of w.siatki) w.grupa.add(s);
+  return w;
+}

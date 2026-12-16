@@ -101,6 +101,8 @@
 // „CPU strony” w części „wejście i moduły przed krokiem” (moduł perf) — zrzut 81 / 81b; pauza pod Pause i ` (czas fizyki
 // stoi), P nie pauzuje i chowa nakładkę; koszt: CPU klatki (okno 5 s) z nakładką i bez na przemian, koszt jednego
 // odświeżenia DOM i wykresu z wymuszonym układem strony. Kod 1 — skok niezłapany albo źle przypisany, pauza nie działa.
+// wybuchReaktora (nowy wybuch reaktora według wzoru z Nexusa, 12-16; tylko na życzenie): chwile wzoru, kadry (a) zablokowana i (b) z bliska,
+//   barwy na okręgach r / L; opcje --wr… w opisie `scenaWybuchuReaktora`.
 // kreski (kreski wysokości okrętów, 12-16; tylko na życzenie: --sceny kreski [--eskadry 12] [--kreskiPary 12] [--kreskiFazaMs 500]): kadry
 // okrętu wyżej / niżej / na płaszczyźnie w kamerze zablokowanej i wolnej oraz pomiar kresek na zamrożonym obrazie (opis przy `scenaKresek`).
 // Domyślny zestaw scen bez scen kroku 4 (dodaj: --sceny kokpit,radar,skan,namiar,krawedz,czujka,kokpitNaped,namiarSalwa,kokpitPomiar).
@@ -2531,6 +2533,146 @@ async function scenaObronyPunktowej() {
   wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
   if (s.pipelineSync > 0) { console.log(`obrona punktowa: pipeline'y w klatce ${s.pipelineSync} ${JSON.stringify(s.pipelineSyncNazwy)}`); kod = 1; }
   return wynik;
+}
+
+/**
+ * WYBUCH REAKTORA (12-16; wzór `docs/nowa-gra/WZOR-wybuch-nexus-2026-12-16.md`): Bellator ginie od baterii głównej w komorę
+ * reaktora, czas zatrzymywany w chwilach wzoru (`--wrCzasy`), w każdej kadry: (a) kamera zablokowana, typowe oddalenie,
+ * (b) wolna z bliska (okręt ~180 px przy szerokości 1280). Z (b) — mediana barw na okręgach r / L (kąty z dala od poziomej
+ * smugi) obok tabeli wzoru (`barwy` w raporcie). Opcje: --wrModel (okręt kukły); --wrSzybko 1
+ * — bez strzelania (rdzeń w zero rozkazem) i bez czekania (jedna chwila świata, obraz przewijany); --wrKadry ab | a | b;
+ * --wrBarwy 1 — trzy barwy; --wrDwa 1 — dwa wybuchy naraz; --wrBok 1 — widok z boku; --wrGracz 1 — ginie Atlas gracza;
+ * --wrPomiar N — koszt GPU na zatrzymanym obrazie, N par na przemian z wybuchem / bez (cały kadr).
+ */
+const WZOR_CZASY = [0.05, 0.11, 0.18, 0.26, 0.36, 0.5, 1, 2.7, 3.7, 4.7, 5.7, 6.7, 7.7, 8.7, 9.7, 10.7, 11.7];
+const WZOR_R = [0.11, 0.34, 0.57, 0.8, 1, 1.3, 1.7, 2.3, 2.8];
+async function scenaWybuchuReaktora() {
+  const Wk = `${HAK}.walka`, Wn = `${HAK}.wnetrznosci`, wynik = { kadry: {}, barwy: {} };
+  const szybko = !!Number(args.wrSzybko || 0), kadry = String(args.wrKadry || 'ab'), model = String(args.wrModel || 'bellator'), gracz = !!Number(args.wrGracz || 0);
+  const czasy = args.wrCzasy ? String(args.wrCzasy).split(',').map(Number) : WZOR_CZASY;
+  await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.reset()`); await czekaj(800);
+  await json(`${Wk}.ustawAuto?.(1, false) ?? null`); await json(`${Wk}.ustawAuto?.(2, false) ?? null`);
+  await json(`${Wn}.ustaw(true)`);
+  const g0 = (await json(`${Wk}.okrety()`)).find((o) => o.gracz).pozycja;
+  let id = (await json(`${Wk}.okrety()`)).find((o) => o.gracz).id;
+  const dodaj = (dx, dy, dz = 0, kurs = -Math.PI / 2, m = model) => json(`${Wk}.dodajOkret('${m}', { x: ${g0[0] + dx}, y: ${g0[1] + dy}, z: ${g0[2] + dz}, kurs: ${kurs}, dzialajacy: true })`);
+  if (!gracz) id = await dodaj(1900, 0);
+  const sasiad = await dodaj(1900 + 420, 620, 0, 2.6, 'bellator');
+  await czekaj(900);
+  await json("document.body.classList.add('bez-hud')");
+  const sync0 = (await json(`${HAK}.stats()`)).pipelineSync;
+  const odpal = async (cel) => {
+    if (szybko || gracz) { await json(`${Wn}.zniszczRdzen(${cel})`); return; }
+    const R = await json(`${Wn}.rdzen(${cel})`);
+    await json(`${Wk}.celuj({ okret: ${cel}, lokalny: [${R.lokalny}] })`);
+    await json(`${Wk}.ustaw({ grupa: 2 })`); await json(`${Wk}.ogien(true)`);
+  };
+  /** Świat do chwili `s` od (ostatniej) detonacji, pauza, obraz dokładnie w tej chwili. */
+  const doChwili = (s, ile = 1) => json(`(async () => {
+    const g = window.__gra, R = g.wnetrznosci.reaktor, raf = () => new Promise(requestAnimationFrame), t0 = performance.now();
+    R.zamroz(null); g.ustaw({ pauza: false });
+    for (;;) {
+      const L = R.stan(), w = L[L.length - 1], cz = g.wnetrze.fiz.czas;
+      if (L.length >= ${ile} && cz - w.t0 >= ${s}) { g.ustaw({ pauza: true }); g.walka.ogien(false); g.walka.celuj(null); R.zamroz(${s}); await raf(); await raf(); return { t: cz - w.t0, stan: L }; }
+      if (performance.now() - t0 > 100000) return null;
+      await raf();
+    }
+  })()`, 120000);
+  const wKadrze = async (nazwa, o) => { await json(`${HAK}.kamera(${JSON.stringify(o)})`); await klatki(5); await zrzut(nazwa); };
+  /** Środek wybuchu tej chwili względem gracza (kadr) — z dryfem. */
+  const przesWybuchu = async (s, i = -1) => {
+    const L = await json(`${Wn}.reaktor.stan()`), w = L.at(i), g = (await json(`${Wk}.okrety()`)).find((q) => q.gracz).pozycja;
+    return { przes: [w.x + w.v[0] * s - g[0], w.y + w.v[1] * s - g[1], w.z + w.v[2] * s - g[2]], L: w.L };
+  };
+  const zoomB = (Ld) => +(180 * (W / 1280) / Ld).toFixed(4);
+  const barwy = (nazwa, Lpx) => {
+    const a = readPng(join(out, `${nazwa}.png`)), k = a.width / W, cx = a.width / 2, cy = a.height / 2, w = [];
+    for (const r of WZOR_R) {
+      const P = [[], [], []];
+      for (let i = 0; i < 360; i++) {
+        const f = i * Math.PI / 180;
+        if (Math.abs(Math.sin(f)) < 0.2) continue;
+        const x = Math.round(cx + Math.cos(f) * r * Lpx * k), y = Math.round(cy + Math.sin(f) * r * Lpx * k);
+        if (x < 0 || y < 0 || x >= a.width || y >= a.height) continue;
+        for (let c = 0; c < 3; c++) P[c].push(a.data[4 * (y * a.width + x) + c]);
+      }
+      w.push(P[0].length > 20 ? P.map((v) => { v.sort((p, q) => p - q); return v[v.length >> 1]; }).join(' ') : '—');
+    }
+    return w;
+  };
+  await odpal(id);
+  let pierwszy = true;
+  for (const s of czasy) {
+    const r = szybko && !pierwszy ? await json(`(async () => { ${Wn}.reaktor.zamroz(${s}); return { t: ${s} }; })()`) : await doChwili(szybko ? 1.2 : s);
+    if (!r) { console.log(`wybuchReaktora: brak detonacji przed ${s} s`); kod = 1; break; }
+    if (szybko && pierwszy) await json(`${Wn}.reaktor.zamroz(${s})`);
+    pierwszy = false;
+    const { przes, L: Ld } = await przesWybuchu(s), n = `36-${String(s.toFixed(2)).padStart(5, '0')}`;
+    if (kadry.includes('a')) await wKadrze(`${n}-a`, { tryb: 'zablokowana', przes: [przes[0] * 0.5, przes[1], 0], zoom: 0.2 * W / 1600 });
+    if (kadry.includes('b')) {
+      await wKadrze(`${n}-b`, { tryb: 'wolna', az: Number(args.wrAz ?? 20), kat: Number(args.wrKat ?? 48), przes, zoom: zoomB(Ld) });
+      wynik.barwy[s] = barwy(`${n}-b`, zoomB(Ld) * Ld);
+      console.log(`  ${s} s: ${wynik.barwy[s].join(' | ')}`);
+    }
+    wynik.kadry[s] = +r.t.toFixed(3);
+  }
+  const kadrB = async (nazwa, s, o = {}) => { const { przes, L: Ld } = await przesWybuchu(s); await json(`${Wn}.reaktor.zamroz(${s})`); await wKadrze(nazwa, { tryb: 'wolna', az: 20, kat: 48, przes, zoom: zoomB(Ld), ...o }); };
+  if (Number(args.wrBarwy || 0)) {
+    for (const b of ['zielony', 'blekitny', 'pomaranczowy']) {
+      await json(`${HAK}.przelaczniki.ustaw('barwaReaktora', '${b}')`);
+      for (const s of [0.11, 0.18, 1, 4.7, 7.7, 9.7]) await kadrB(`37-${b}-${s}`, s);
+    }
+  }
+  if (Number(args.wrBok || 0)) for (const s of [0.18, 5.7, 7.7, 9.2]) { await kadrB(`38-bok-${s}`, s, { az: 100, kat: 86 }); await kadrB(`38-z-gory-${s}`, s, { az: 0, kat: 4 }); await kadrB(`38-blisko-${s}`, s, { az: 160, kat: 60, zoom: zoomB(600) * 2.6 }); }
+  if (Number(args.wrPomiar || 0)) wynik.pomiar = await pomiarWybuchuReaktora(Number(args.wrPomiar), przesWybuchu, zoomB);
+  if (Number(args.wrDwa || 0)) {
+    await json(`${Wn}.reaktor.zamroz(null)`); await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.reset()`); await czekaj(800);
+    const a = await dodaj(1700, 300), b = await dodaj(2900, -350, 150, 0.6);
+    await czekaj(700);
+    await json(`${Wn}.zniszczRdzen(${a})`); await czekaj(1600); await json(`${Wn}.zniszczRdzen(${b})`);
+    for (const s of [0.18, 3.8, 6.4]) {
+      const r = await doChwili(s, 2);
+      if (!r) { console.log('wybuchReaktora: brak drugiego wybuchu'); kod = 1; break; }
+      await json(`${Wn}.reaktor.zamroz(null)`);      // dwa różne czasy — obraz z czasu gry (pauza)
+      await wKadrze(`39-dwa-${s}`, { tryb: 'zablokowana', przes: [2300, 0, 0], zoom: 0.24 * W / 1600 });
+    }
+  }
+  wynik.stats = await json(`${Wn}.reaktor.stats()`);
+  await json(`${Wn}.reaktor.zamroz(null)`); await json(`${HAK}.ustaw({ pauza: false })`);
+  await json("document.body.classList.remove('bez-hud')");
+  const s = await json(`${HAK}.stats()`);
+  wynik.sasiad = sasiad; wynik.pipelineSync = s.pipelineSync - sync0; wynik.bledy = s.bledy.length;
+  if (wynik.pipelineSync > 0) { console.log(`wybuchReaktora: pipeline'y w klatce ${wynik.pipelineSync} ${JSON.stringify(s.pipelineSyncNazwy)}`); kod = 1; }
+  if (!(wynik.stats?.odpalone > 0)) { console.log('wybuchReaktora: wybuch nie poszedł do nowego obrazu'); kod = 1; }
+  return wynik;
+}
+/** Koszt GPU nowego wybuchu: zatrzymany obraz, pary faz z wybuchem / bez (grupa ukryta) na przemian (ABBA), w kilku chwilach. */
+async function pomiarWybuchuReaktora(pary, przesWybuchu, zoomB) {
+  const w = {}, FAZA = Number(args.wrFazaMs) || 400;
+  for (const [nazwa, s, skala] of [['plateau 1,5 s', 1.5, 1], ['chmura 5,7 s', 5.7, 1], ['chmura 8,2 s', 8.2, 1], ['chmura 5,7 s blisko', 5.7, 3], ['chmura 8,2 s blisko', 8.2, 3]]) {
+    const { przes, L: Ld } = await przesWybuchu(s);
+    await json(`${HAK}.wnetrznosci.reaktor.zamroz(${s})`);
+    await json(`${HAK}.kamera(${JSON.stringify({ tryb: 'wolna', az: 20, kat: 48, przes, zoom: zoomB(Ld) * skala })})`); await klatki(8);
+    await zrzut(`36-pomiar-${nazwa.replace(/[ ,]+/g, '-')}`);
+    const P = await json(`(async () => {
+      const C = (await import('/src/3d/core3d.js')).Core3D, raf = () => new Promise(requestAnimationFrame), R = window.__gra.wnetrznosci.reaktor;
+      const med = (A) => { const B = A.slice().sort((x, y) => x - y); return B.length ? B[B.length >> 1] : null; };
+      const faza = async (ukryj) => {
+        R.ukryj(ukryj); for (let i = 0; i < 10; i++) await raf();
+        const gpu = [], t0 = performance.now(); let s0 = C.gpuFrameSamples;
+        while (performance.now() - t0 < ${FAZA}) { await raf(); if (C.gpuFrameSamples !== s0) { s0 = C.gpuFrameSamples; gpu.push(C.gpuFrameMs); } }
+        return med(gpu);
+      };
+      const P = [];
+      for (let i = 0; i < ${pary}; i++) { const r = {}; for (const u of i % 2 ? [true, false] : [false, true]) r[u ? 'bez' : 'z'] = await faza(u); P.push(r); }
+      R.ukryj(false); return P;
+    })()`, 600000);
+    const q = (A, p) => { const B = A.filter((v) => v != null && Number.isFinite(v)).sort((x, y) => x - y); return B.length ? +B[Math.min(B.length - 1, Math.floor(p * B.length))].toFixed(3) : null; };
+    const r = P.map((x) => x.z - x.bez);
+    w[nazwa] = { z: q(P.map((x) => x.z), 0.5), bez: q(P.map((x) => x.bez), 0.5), roznica: q(r, 0.5), q1: q(r, 0.25), q3: q(r, 0.75), min: q(r, 0), max: q(r, 0.999) };
+    console.log(`wybuchReaktora POMIAR ${W}×${H} ${nazwa}: ${JSON.stringify(w[nazwa])}`);
+  }
+  return w;
 }
 
 async function scenaWnetrznosci(sc) {
@@ -5759,6 +5901,8 @@ try {
         raport.sceny.mysliwceRozdziel = await scenaMysliwceRozdziel();
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
+      } else if (sc === 'wybuchReaktora') {
+        raport.sceny.wybuchReaktora = await scenaWybuchuReaktora();
       } else if (sc === 'wnRdzen' || sc === 'wnRozpad' || sc === 'wnSilnik' || sc === 'wnWyrwa' || sc === 'wnStanowisko' || sc === 'wnKoszt' || sc === 'wnGracz') {
         raport.sceny[sc] = await scenaWnetrznosci(sc);
       } else if (sc === 'pasSlonce') {

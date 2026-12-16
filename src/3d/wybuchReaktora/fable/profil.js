@@ -1,0 +1,195 @@
+// WYBUCH REAKTORA (Fable) — PROFIL CZASU I STROJENIE. Moduł czysty: bez three i strony.
+//
+// Wzór: `docs/nowa-gra/WZOR-wybuch-nexus-2026-12-16.md` — przebieg, rozmiary w długościach okrętu L i barwy po tonowaniu
+// (tabela mediany sRGB na okręgach). Liczby tutaj to odwrotność tej tabeli przez krzywą tonów gry (`acesGry` + sRGB):
+//  - ŚWIATŁO ma kanał PRIMA (pomarańczowy: czerwień) = A(t) · f(r), f ~ (r² + ε)^−1,3 z f(1,7 L) = 1; pozostałe kanały to
+//    potęgi primy: sekunda = gS(t) · P^0,58, tercja = gT(t) · P^0,35 (z sufitem stosunku do primy — bez niego dalekie
+//    brzegi zielenieją) — jedna liczba prowadzi barwę od brązu przez bursztyn i żółć do kremu. Druga warstwa, BIEL, wchodzi po 0,4 s, trzyma ~3 s i gaśnie pierwsza.
+//  - CHMURA bierze barwę z rampy stygnięcia (0 — biel, 1 — wygasła), ta sama dla iskier i płomyków.
+// Czas `n` = (t − t0) / skala czasu; skala rośnie z L (Atlas świeci dłużej niż Bellator). Wszystko zależy tylko od
+// (t − t0, ziarno, L, paleta).
+
+/** Krzywa przez punkty [t, v, t, v…]: monotoniczny sześcian (Fritsch–Carlson), poza zakresem stała. `log` — w logarytmie. */
+export function krzywa(punkty, { log = false } = {}) {
+  const n = punkty.length / 2, T = new Float64Array(n), V = new Float64Array(n), M = new Float64Array(n);
+  for (let i = 0; i < n; i++) { T[i] = punkty[2 * i]; V[i] = log ? Math.log(Math.max(1e-6, punkty[2 * i + 1])) : punkty[2 * i + 1]; }
+  for (let i = 0; i < n; i++) {
+    const a = i > 0 ? (V[i] - V[i - 1]) / (T[i] - T[i - 1]) : 0, b = i < n - 1 ? (V[i + 1] - V[i]) / (T[i + 1] - T[i]) : 0;
+    M[i] = i === 0 || i === n - 1 || a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  }
+  return Object.freeze({ T, V, M, n, log });
+}
+
+/** Wartość krzywej w chwili t (bez alokacji). */
+export function wartosc(K, t) {
+  const { T, V, M, n } = K;
+  let w;
+  if (!(t > T[0])) w = V[0];
+  else if (t >= T[n - 1]) w = V[n - 1];
+  else {
+    let i = 0;
+    while (t >= T[i + 1]) i++;
+    const h = T[i + 1] - T[i], u = (t - T[i]) / h, u2 = u * u, u3 = u2 * u;
+    w = V[i] * (2 * u3 - 3 * u2 + 1) + V[i + 1] * (3 * u2 - 2 * u3) + h * (M[i] * (u3 - 2 * u2 + u) + M[i + 1] * (u3 - u2));
+  }
+  return K.log ? Math.exp(w) : w;
+}
+
+/** STROJENIE — jeden obiekt. Rozmiary w L, czasy w sekundach Bellatora (L = 600 j.). */
+export const STROJENIE = {
+  pula: 6,                                   // wybuchów naraz
+  czasL: 600, czasWyk: 0.25,                 // skala czasu = (L / czasL)^czasWyk, w granicach czasZakres
+  czasZakres: [0.85, 1.4],
+  koniec: 12.6,                              // po tym czasie wybuch znika z puli
+  // ── światło
+  zasieg: [3.1, 6.6],                        // zalanie wygasza się do zera między tymi promieniami
+  zaslona: [0.30, 0.16],                     // ułamek światła w dwóch warstwach PRZED wybuchem (zasłona na bliskich okrętach)
+  zaslonaZ: [0.5, 1.25], zaslonaSzer: [0.3, 0.45], tloSzer: 0.22,   // ich wysunięcie ku oku i rozsiew głębi
+  // ── smugi dymu i szczątki
+  smug: 11, smugaOd: [3.1, 4.9], smugaDo: [10.2, 12.2],
+  odlamkow: 190, iskier: 170,
+  // ── otoczenie
+  swiatlo: { moc: 120, zasieg: 11 },         // światło na okolicę (Core3D.fx.lights): moc HDR i zasięg w L
+  bloom: -0.62,                              // w trakcie zalania bloom gry słabnie (inaczej biel zjada sylwetki)
+};
+
+const S = {
+  // ŚWIATŁO: prima na 1,7 L
+  A: krzywa([0, 0.0005, 0.05, 0.012, 0.11, 0.03, 0.18, 0.08, 0.26, 0.24, 0.36, 0.55, 0.51, 1.35, 0.72, 2.7, 3.0, 2.6, 3.7, 1.9, 4.7, 1.2, 5.7, 0.82, 6.7, 0.52,
+    7.7, 0.28, 8.7, 0.125, 9.7, 0.045, 10.7, 0.015, 11.7, 0.004, 12.4, 0.0002], { log: true }),
+  // etap barwy: 1 — ciepło (sekunda i tercja małe), 0 — plateau
+  etap: krzywa([0, 1, 0.2, 0.93, 0.36, 0.7, 0.51, 0.35, 0.72, 0, 3.1, 0, 3.7, 0.17, 4.7, 0.4, 5.7, 0.57, 6.7, 0.78, 7.7, 0.97, 8.2, 1]),
+  // rdzeń światła: gauss wokół środka (zalanie rośnie od niego)
+  rdzenMoc: krzywa([0, 18, 0.1, 22, 0.5, 14, 0.8, 6, 3.2, 5, 4.2, 2, 5.5, 0.8, 8, 0.15, 9.5, 0]),
+  rdzenR: krzywa([0, 0.05, 0.05, 0.17, 0.11, 0.27, 0.18, 0.36, 0.26, 0.5, 0.36, 0.68, 0.51, 0.88, 0.8, 1.2, 3.2, 1.2, 4.7, 0.9, 8, 0.6]),
+  // biel: moc i promień
+  biel: krzywa([0.3, 0, 0.42, 0.5, 0.52, 2.2, 0.64, 6, 0.75, 8, 3.15, 8, 3.7, 3.6, 4.3, 1.3, 5.0, 0.4, 6.0, 0.08, 6.8, 0]),
+  bielR: krzywa([0.3, 0.55, 0.52, 1.0, 0.75, 1.62, 3.1, 1.62, 3.7, 1.25, 4.7, 0.95, 6.5, 0.8]),
+  // PIERŚCIEŃ (tabela promieni wzoru), moc HDR, barwa (0 — wybuch, 1 — krem), grubość
+  pierscienR: krzywa([0, 0.04, 0.03, 0.31, 0.07, 0.6, 0.11, 0.85, 0.14, 1.03, 0.18, 1.3, 0.21, 1.46, 0.26, 1.72, 0.31, 2.0, 0.36, 2.3, 0.5, 3.1, 0.7, 4.2]),
+  pierscienMoc: krzywa([0.015, 0, 0.04, 0.9, 0.1, 1.5, 0.15, 4.4, 0.2, 4.2, 0.26, 1.7, 0.31, 0.85, 0.36, 0.45, 0.46, 0.12, 0.56, 0]),
+  pierscienBarwa: krzywa([0.05, 0, 0.12, 0.9, 0.15, 1]),
+  pierscienGrub: krzywa([0.02, 0.07, 0.11, 0.1, 0.2, 0.16, 0.36, 0.34, 0.56, 0.5]),
+  // BŁYSK: jądro z promieniami, smuga obiektywu
+  jadro: krzywa([0, 0, 0.012, 22, 0.06, 24, 0.2, 14, 0.4, 7, 0.75, 0]),
+  smuga: krzywa([0, 0, 0.015, 2.4, 0.1, 1.9, 0.4, 1.1, 0.8, 0.7, 3.2, 0.6, 6, 0.22, 9, 0.04, 10.5, 0]),
+  // CHMURA: promień [L], miejsce na rampie stygnięcia, gęstość, rozpad (0…1), pusty środek, plamy sadzy, krycie
+  chmuraR: krzywa([0, 0.03, 0.05, 0.13, 0.11, 0.17, 0.26, 0.22, 0.36, 0.26, 0.7, 0.38, 2, 0.6, 3.6, 0.76, 5, 0.85, 7, 0.94, 9, 1.01, 12.5, 1.09]),
+  chmuraU: krzywa([0, 0.1, 0.4, 0.12, 0.7, 0.04, 3.4, 0.04, 4.4, 0.08, 5.7, 0.17, 6.7, 0.28, 7.7, 0.41, 8.7, 0.54, 9.7, 0.68, 10.7, 0.82, 11.7, 0.94, 12.4, 1]),
+  chmuraGest: krzywa([0, 55, 5.5, 55, 7.5, 34, 9, 16, 10.5, 7, 12, 3]),
+  rozpad: krzywa([4.6, 0, 6, 0.08, 7.5, 0.25, 9, 0.5, 10.5, 0.78, 12.4, 1.15]),
+  pusto: krzywa([5.5, 0, 7.5, 0.16, 9, 0.34, 10.5, 0.5, 12.4, 0.62]),
+  sadza: krzywa([4.2, 0, 5.2, 0.16, 6.5, 0.34, 8, 0.5, 10, 0.5]),
+  chmuraA: krzywa([0, 0, 0.03, 1, 10.6, 1, 12.3, 0]),
+  // bloom gry (ułamek STROJENIE.bloom), światło na okolicę (ułamek mocy), udział zasłony
+  bloom: krzywa([0, 0, 0.12, 0.35, 0.5, 1, 6.8, 1, 8.5, 0.55, 10.5, 0]),
+  luna: krzywa([0, 0, 0.02, 0.7, 0.2, 0.8, 0.6, 1, 3.2, 0.95, 4.5, 0.6, 6, 0.36, 7.5, 0.18, 9, 0.07, 11, 0.01, 12, 0]),
+  zaslona: krzywa([0, 0.6, 0.6, 1, 3.4, 1, 5, 0.6, 7, 0.5, 12, 0.5]),
+};
+export const KRZYWE = Object.freeze(S);
+
+const g3 = (x, a, b) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+const PLATEAU_OD = 0.95, PLATEAU_DO = 3.25;   // chmura biała na białym — nie rysujemy jej
+
+/** Skala czasu wybuchu okrętu długości L (Bellator 1; Atlas ~1,3). */
+export function skalaCzasu(L) {
+  const [a, b] = STROJENIE.czasZakres;
+  return Math.max(a, Math.min(b, Math.pow(Math.max(1, L) / STROJENIE.czasL, STROJENIE.czasWyk)));
+}
+/** Ile sekund żyje obraz wybuchu okrętu długości L. */
+export const czasZycia = (L) => STROJENIE.koniec * skalaCzasu(L);
+
+/** Promień świetlnego pierścienia [j.] w chwili t [s] od detonacji; 0 — pierścienia już nie ma (fala refrakcji biegnie z nim). */
+export function promienPierscienia(t, L) {
+  const n = t / skalaCzasu(L);
+  return n <= 0 || n > 0.7 ? 0 : wartosc(S.pierscienR, n) * L;
+}
+
+// ── PALETY. P / S / T — barwy (liniowe) primy, sekundy i tercji światła; s / t — ich mnożniki [plateau, stygnięcie];
+// pierscien — barwa pierwszej chwili, krem — pełna; obiektyw — pozioma smuga; rampa — stygnięcie chmury: [u, r, g, b]…
+export const PALETY = {
+  pomaranczowy: {
+    moc: 1, P: [1, 0, 0], S: [0, 1, 0], T: [0, 0, 1], s: [1.35, 0.27], t: [0.5, 0.032], sMax: [1.15, 0.72], tMax: 0.7, biel: [1, 1, 1],
+    pierscien: [1, 0.66, 0.24], krem: [1, 0.8, 0.52], obiektyw: [0.1, 0.27, 1], dym: [0.03, 0.013, 0.005],
+    rampa: [0, 8, 8, 6.5, 0.14, 8, 7.6, 2.6, 0.27, 8, 6.4, 1.0, 0.4, 7.6, 3.4, 0.36, 0.53, 6.4, 1.35, 0.13, 0.66, 3.0, 0.42, 0.042, 0.8, 0.62, 0.15, 0.022, 0.91, 0.13, 0.046, 0.012, 1, 0.012, 0.006, 0.003]
+  },
+  zielony: {
+    moc: 0.72, P: [0, 1, 0], S: [1, 0, 0], T: [0, 0, 1], s: [0.34, 0.46], t: [0.46, 0.06], sMax: [0.5, 0.85], tMax: 0.4, biel: [0.94, 1, 0.97],
+    pierscien: [0.2, 1, 0.22], krem: [0.95, 1, 0.9], obiektyw: [0.08, 0.2, 1], dym: [0.012, 0.018, 0.005],
+    rampa: [0, 7.4, 8, 7.2, 0.14, 5.4, 8, 3.6, 0.27, 3.2, 8, 1.3, 0.4, 2.0, 7.4, 0.5, 0.53, 1.25, 4.4, 0.17, 0.66, 0.62, 1.4, 0.07, 0.8, 0.2, 0.36, 0.026, 0.91, 0.055, 0.085, 0.01, 1, 0.006, 0.009, 0.003]
+  },
+  blekitny: {
+    moc: 0.95, P: [0.03, 0.13, 1], S: [0.04, 1, 0.1], T: [1, 0.12, 0.05], s: [0.95, 0.2], t: [0.5, 0.03], sMax: [0.9, 0.42], tMax: 0.35, biel: [0.95, 0.98, 1],
+    pierscien: [0.12, 0.5, 1], krem: [0.82, 0.94, 1], obiektyw: [0.35, 0.22, 1], dym: [0.008, 0.013, 0.028],
+    rampa: [0, 7.2, 8, 8, 0.14, 3.4, 7.6, 8, 0.27, 1.5, 6.0, 8, 0.4, 0.62, 3.4, 8, 0.53, 0.25, 1.6, 7, 0.66, 0.1, 0.62, 3.4, 0.8, 0.035, 0.2, 0.95, 0.91, 0.012, 0.05, 0.2, 1, 0.003, 0.007, 0.02]
+  }
+};
+export const NAZWY_PALET = Object.freeze(Object.keys(PALETY));
+
+/** Rampa stygnięcia wszystkich palet (N × 3 RGBA f32, log-liniowa między punktami). */
+export function daneRampy(N = 128) {
+  const out = new Float32Array(N * NAZWY_PALET.length * 4);
+  NAZWY_PALET.forEach((nazwa, w) => {
+    const K = PALETY[nazwa].rampa, n = K.length / 4;
+    for (let i = 0; i < N; i++) {
+      const u = i / (N - 1);
+      let k = 0;
+      while (k < n - 2 && u > K[4 * (k + 1)]) k++;
+      const a = Math.max(0, Math.min(1, (u - K[4 * k]) / (K[4 * k + 4] - K[4 * k])));
+      for (let c = 0; c < 3; c++) out[4 * (w * N + i) + c] = Math.exp(Math.log(K[4 * k + 1 + c]) * (1 - a) + Math.log(K[4 * k + 5 + c]) * a);
+      out[4 * (w * N + i) + 3] = 1;
+    }
+  });
+  return out;
+}
+
+// ── WIERSZE SLOTU (vec4) — jeden bufor storage czytany przez wszystkie materiały
+export const WIERSZY = 13;
+/**
+ * Wiersze wybuchu w chwili t do `out` od `o` (liczby × 4 · WIERSZY): pozycja względem początku (dx, dy, dz) już policzona
+ * przez wołającego. Zwraca false, gdy wybuch się skończył albo nie zaczął. Bez alokacji.
+ */
+export function wierszeWybuchu(out, o, w, t, dx, dy, dz) {
+  const k = skalaCzasu(w.L), n = t / k;
+  if (!(n >= 0) || n > STROJENIE.koniec) return false;
+  const p = PALETY[w.paleta] || PALETY.pomaranczowy, e = wartosc(S.etap, n);
+  const widac = n < PLATEAU_OD || n > PLATEAU_DO;
+  out[o] = dx; out[o + 1] = dy; out[o + 2] = dz; out[o + 3] = w.L;
+  out[o + 4] = n; out[o + 5] = w.ziarno; out[o + 6] = k; out[o + 7] = p.tMax;
+  out[o + 8] = wartosc(S.A, n) * p.moc; out[o + 9] = wartosc(S.biel, n);
+  out[o + 10] = Math.exp(Math.log(p.s[0]) * (1 - e) + Math.log(p.s[1]) * e); out[o + 11] = Math.exp(Math.log(p.t[0]) * (1 - e) + Math.log(p.t[1]) * e);
+  out[o + 12] = wartosc(S.rdzenR, n); out[o + 13] = wartosc(S.rdzenMoc, n) * p.moc; out[o + 14] = wartosc(S.bielR, n); out[o + 15] = wartosc(S.zaslona, n);
+  out[o + 16] = wartosc(S.pierscienR, n); out[o + 17] = wartosc(S.pierscienGrub, n); out[o + 18] = wartosc(S.pierscienMoc, n); out[o + 19] = wartosc(S.pierscienBarwa, n);
+  out[o + 20] = wartosc(S.jadro, n); out[o + 21] = wartosc(S.smuga, n); out[o + 22] = g3(n, STROJENIE.smugaOd[0], STROJENIE.smugaOd[1]) * (1 - g3(n, STROJENIE.smugaDo[0], STROJENIE.smugaDo[1]));
+  out[o + 23] = (NAZWY_PALET.indexOf(PALETY[w.paleta] ? w.paleta : 'pomaranczowy') + 0.5) / NAZWY_PALET.length;
+  out[o + 24] = wartosc(S.chmuraR, n); out[o + 25] = wartosc(S.chmuraU, n); out[o + 26] = wartosc(S.chmuraGest, n); out[o + 27] = wartosc(S.rozpad, n);
+  out[o + 28] = wartosc(S.pusto, n); out[o + 29] = wartosc(S.sadza, n); out[o + 30] = widac ? wartosc(S.chmuraA, n) : 0; out[o + 31] = e;
+  barwa(out, o + 32, p.P, p.dym[0]); barwa(out, o + 36, p.S, p.dym[1]); barwa(out, o + 40, p.T, p.dym[2]);
+  // barwa pierścienia tej chwili (od barwy wybuchu do kremu) i sufit sekundy względem primy
+  const b = out[o + 19];
+  for (let c = 0; c < 3; c++) out[o + 44 + c] = p.pierscien[c] * (1 - b) + p.krem[c] * b;
+  out[o + 47] = p.sMax[0] * (1 - e) + p.sMax[1] * e;
+  barwa(out, o + 48, p.obiektyw, 0);
+  return true;
+}
+function barwa(out, o, v, w) { out[o] = v[0]; out[o + 1] = v[1]; out[o + 2] = v[2]; out[o + 3] = w; }
+
+/** Otoczenie w chwili t: ułamek mocy światła na okolicę (0…1) i osłabienia bloomu (0…1). */
+export const lunaWybuchu = (t, L) => wartosc(S.luna, t / skalaCzasu(L));
+export const bloomWybuchu = (t, L) => wartosc(S.bloom, t / skalaCzasu(L));
+
+/** Stosunek kanału do primy z gładkim sufitem. */
+const stosunek = (a, b) => (a * b) / Math.sqrt(a * a + b * b);
+/**
+ * LUSTRO CPU światła (bez pierścienia, jądra, chmury i bloomu): liniowe RGB na promieniu r [L] z wierszy slotu — testy
+ * i porównanie z tabelą wzoru. Te same wzory co `swiatloTSL` (materialy.tsl.js).
+ */
+export function swiatloCpu(W, o, r, out = [0, 0, 0]) {
+  const A = W[o + 8], biel = W[o + 9], gS = W[o + 10], gT = W[o + 11], rR = W[o + 12], rM = W[o + 13], bR = W[o + 14];
+  const u = Math.max(0, Math.min(1, (r - STROJENIE.zasieg[0]) / (STROJENIE.zasieg[1] - STROJENIE.zasieg[0]))), cien = 1 - u * u * (3 - 2 * u);
+  const q = 3.24 / (r * r + 0.35), x = r / rR, y = (r / bR) * (r / bR);
+  const P = Math.min(11, A * Math.pow(q, 1.3) + rM * Math.exp(-x * x)) * cien;
+  const Q = Math.max(P, 1e-5), Sk = P * stosunek(gS * Math.pow(Q, -0.42), W[o + 47]), Tk = P * stosunek(gT * Math.pow(Q, -0.65), W[o + 7]), B = biel * Math.exp(-y * y);
+  for (let c = 0; c < 3; c++) out[c] = P * W[o + 32 + c] + Sk * W[o + 36 + c] + Tk * W[o + 40 + c] + B;
+  return out;
+}
