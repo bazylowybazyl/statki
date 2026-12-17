@@ -296,7 +296,7 @@ export class ObrazWalki {
   /** Przed renderem: wieże (rama obrazu tej klatki), rakiety (smugi, płomienie), pociski do WeaponFx na chwilę obrazu. */
   przedRenderem(czasObrazu, alpha, cam = null) {
     const ctx = this.ctx, fiz = ctx.fiz;
-    this.wieze.klatka(fiz, this._obrazOkretu, czasObrazu, alpha);
+    this.wieze.klatka(fiz, this._obrazOkretu, czasObrazu, alpha, cam);
     const W = fiz.walka, n = W.n, dtO = czasObrazu - fiz.czas, L = this.lista, g = this._g2;
     if (cam && W && !this.rakietyStare) { try { this.rakiety.przedRenderem(czasObrazu, dtO, cam); } catch (e) { ctx.zglos?.(`rakiety: ${e?.stack || e}`); } }
     if (!WeaponFx.available) return;

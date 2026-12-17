@@ -73,6 +73,7 @@ export class ObrazOkretu {
     this.prev = { o: [0, 0, 0], q: new Float64Array([1, 0, 0, 0]) };
     this.cur = { o: [0, 0, 0], q: new Float64Array([1, 0, 0, 0]) };
     this.rama = { pos: [0, 0, 0], R: new Float64Array(9), sh: [0, 0, 0] };
+    this.lodWiez = new Int8Array(wiezeModelu(d).length);
     this.okret = null;
     this._qa = new Float64Array(4);
     this._zakres = [0, 0];
@@ -81,6 +82,7 @@ export class ObrazOkretu {
   }
   /** Podpięcie okrętu fizyki (lustra): stan płyt pisze od teraz do buforów GPU tego obrazu. */
   podepnij(okret) {
+    this.lodWiez.fill(-1);
     this.okret = okret;
     if (!okret) { this.partie.grupa.visible = false; return; }
     this.partie.grupa.visible = true;

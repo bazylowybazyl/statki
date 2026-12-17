@@ -12,6 +12,8 @@ paths:
   - "src/okrety-szkielet/swiat/**"
   - "src/gra/walka/**"
   - "src/3d/okretySzkielet/wieze3D.js"
+  - "src/3d/okretySzkielet/lodWiez.js"
+  - "tests/lodWiez.test.mjs"
   - "src/3d/okretySzkielet/partia.js"
   - "tests/walkaRdzen.test.mjs"
   - "tests/walkaStrona.test.mjs"
@@ -373,6 +375,15 @@ paths:
   pochylenie wokół czopu); obiekt w locie — poza z rekordu lotu (wieża leci z płytą). Pojemność stała (`POJEMNOSC` na
   część) — nowy `InstancedMesh` w biegu to nowy NodeBuilder (pułapka 24 `webgpu-tsl`). Partia gry `turretBatch3D.js` obraca
   tylko kursem — tu nieużywana.
+- Widoczność wież (`lodWiez.js`) liczymy z kamery bieżącej klatki w układzie fizyki. Każde mocowanie ma
+  własną kulę z zapasem na obrót lufy. Po oderwaniu decyduje miejsce płyty w locie. Kula kadłuba z odłamkami
+  nie wpływa na ten test. Odrzucenie dotyczy tylko obrazu, także przy powrocie kamery wirnik ma bieżący kąt.
+  Długość modelu na głębokości mocowania poniżej 3 px CSS wyłącza rysunek, powrót od 3,5 px.
+  Tempest i Yamato mają LOD 1 z GLB (próg 40 px), rodziny bez pary GLB używają uproszczonej obudowy i luf
+  z wymiarów modelu (18 px). Histereza ±10% w `ObrazOkretu.lodWiez`. Oba poziomy i oba materiały
+  rozgrzewamy przy ładowaniu. W `__gra.walka.stats().wieze3D` licznik `wieze` obejmuje wszystkie istniejące
+  modele, `lod0` i `lod1` zliczają rysowane, `male`, `pozaKadrem` i `pominiete` (limit partii) podają resztę.
+  Testy w `tests/lodWiez.test.mjs`.
 - `src/gra/walka/efekty.js` — `WeaponFx` WPROST (render na wątku strony): pociski = stałe obiekty po serialu, pozycja na
   chwilę obrazu, `z3`; strzał `_onShot` (lufa z rdzenia, skala = skala wieży, nośnik = prędkość wylotu na wysokości
   wylotu); trafienie `impact` z `ActiveCarrier`. JEDNA KAMERA (perspektywa): pule rysują się na z warstwy + z podanej
