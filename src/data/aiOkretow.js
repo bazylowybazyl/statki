@@ -47,7 +47,9 @@ export const AI_OKRETOW = Object.freeze({
    */
   pilot: Object.freeze({ martwa: 8, hamowanie: 0.5, szybko: 260, cofanie: 2.6, kursCiagu: 0.6, pion: 6 }),
   /**
-   * ODWRÓT NA ODBUDOWĘ TARCZY (decyzja użytkownika 2026-12-14: „tak ma się wycofywać na odbudowę tarczy”): capitalAI
+   * BEZ TARCZY OKRĘT WALCZY DALEJ (decyzja użytkownika 2026-12-17: „uciekanie statków, jak nie mają tarczy, jest nużące”,
+   * „wszyscy tylko uciekają, jak im tarcza padnie”): odwrót ma tylko agresja z `odwrot: true` w `AI_AGRESJA` (ostrożny).
+   * ODWRÓT NA ODBUDOWĘ TARCZY u ostrożnego: capitalAI
    * `updateCombatPressure` z tarczą okrętu (`ok.tarcza` — tylko przy włączonych tarczach sceny): poniżej `backoffShield`
    * osobowości okręt odchodzi, wraca od `recoverShield` (histereza: zwykły 30% → 70%, agresywny 15% → 50%, ostrożny
    * 45% → 85%). `odwrotKadlub` false — próg KADŁUBA wyłączony: kadłub się nie odbudowuje, więc odwrót z kadłuba nie miałby
@@ -80,10 +82,10 @@ export const AI_CELNOSC = Object.freeze({
 
 /**
  * AGRESJA przeciwnika (przełącznik w grze): osobowość mózgu (`AI_PERSONALITIES` z `src/ai/capitalAiTuning.js` — dystans
- * bojowy i pasmo trzymania; odwrót przy uszkodzeniu tylko z `AI_OKRETOW.odwrot`), dyscyplina ognia (seria / przerwa [s]) i rakiety.
+ * bojowy i pasmo trzymania), odwrót na odbudowę tarczy (`odwrot` — tylko ostrożny; reszta walczy do końca), dyscyplina ognia (seria / przerwa [s]) i rakiety.
  */
 export const AI_AGRESJA = Object.freeze({
-  niska: Object.freeze({ osobowosc: 'cautious', seria: 2.5, przerwa: 2.5, rakiety: false, etykieta: 'ostrożny' }),
+  niska: Object.freeze({ osobowosc: 'cautious', odwrot: true, seria: 2.5, przerwa: 2.5, rakiety: false, etykieta: 'ostrożny' }),
   srednia: Object.freeze({ osobowosc: 'steady', seria: 3.5, przerwa: 1.5, rakiety: true, etykieta: 'zwykły' }),
   wysoka: Object.freeze({ osobowosc: 'aggressive', seria: 5, przerwa: 0.6, rakiety: true, etykieta: 'agresywny' })
 });

@@ -253,7 +253,10 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // (`ok.tarcza`, `TarczaOkretu` ma te pola) tylko przy włączonych tarczach sceny; bez tarczy — brak odwrotu (shieldFrac 1);
   // próg kadłuba tylko z `odwrotKadlub` (kadłub się nie odbudowuje — odwrót bez powrotu)
   npc.shield = sc.tarczeWl && ok.tarcza && ok.tarcza.max > 0 ? ok.tarcza : null;
-  const presja = AO.odwrot ? updateCombatPressure(npc, AO.odwrotKadlub ? personality : bezKadluba(ag.osobowosc, personality)) : 1;
+  // odwrót tylko przy agresji z `odwrot` (ostrożny) — pozostali bez tarczy walczą dalej na swoim dystansie
+  const odchodzi = AO.odwrot && ag.odwrot === true;
+  if (!odchodzi) npc.__aiBackingOff = false;
+  const presja = odchodzi ? updateCombatPressure(npc, AO.odwrotKadlub ? personality : bezKadluba(ag.osobowosc, personality)) : 1;
   M.celTk.radius = cel ? cel.d.promien : 300;
   // capitalAI liczy dystans tylko przy zmianie wejść (zasięg baterii, osobowość, promień celu)
   if (M.idealE !== npc.engageRange || M.idealR !== M.celTk.radius) { M.idealny = resolveCapitalIdealRange(npc, M.celTk); M.idealE = npc.engageRange; M.idealR = M.celTk.radius; }

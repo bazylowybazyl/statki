@@ -20,7 +20,7 @@ paths:
 - Wrogi okręt LATA tym samym modelem lotu co Atlas (stery, nie teleport), podchodzi na dystans bojowy, trzyma go na
   kotwiczonym namiarze z zygzakiem, ustawia się dziobem albo burtą według swoich wież, wisi 60 j. nad celem (gracz w górę
   albo w dół — idzie za nim w pionie), omija inne okręty i kule planet (strefa: kula z atmosferą albo płyta ringu + 700 j.),
-  przy słabej tarczy ODCHODZI NA ODBUDOWĘ i wraca (sekcja „Odwrót na odbudowę tarczy” niżej; bez tarczy walczy, aż stanie
+  bez tarczy WALCZY DALEJ (odwrót na odbudowę ma tylko agresja „ostrożny” — sekcja niżej), aż stanie
   się wrakiem), strzela seriami
   z przerwami (Tempesty, baterie, rakiety od 1,2 km; obrona punktowa NIE jest bronią AI — bije sama małe cele, reguła
   `walka-3d`, § „Obrona punktowa”), traci wieże z płytami. Rozbity (próg wraku
@@ -110,7 +110,13 @@ paths:
   celności i agresji. Prędkości i przyspieszenia lotu — tylko z tabeli lotu kadłuba (nie tutaj).
 - DETERMINIZM: losowość mózgu z `prng` okrętu (ziarno z id); dwa przebiegi z tym samym ziarnem — bit w bit (test).
 
-## Odwrót na odbudowę tarczy (decyzja użytkownika 2026-12-14: „tak ma się wycofywać na odbudowę tarczy”)
+## Bez tarczy okręt walczy dalej; odwrót na odbudowę tylko „ostrożny” (decyzja użytkownika 2026-12-17)
+
+- Słowa użytkownika po dużej bitwie: „uciekanie statków, jak nie mają tarczy, jest nużące […] wszyscy tylko uciekają, jak im
+  tarcza padnie”. Agresja zwykła (domyślna) i agresywna: z pękniętą tarczą okręt zostaje na swoim dystansie bojowym i strzela,
+  aż stanie się wrakiem. Odwrót ma tylko agresja z `odwrot: true` w `AI_AGRESJA` (ostrożny; F2 „Przeciwnik: agresja”) —
+  opis niżej dotyczy jej. Zmiana agresji w trakcie odwrotu kończy go od razu. Bitwa 4 na 4 w Node (150 s): czas w odwrocie
+  57% → 0%, średnia odległość do celu 9,9 → 5,5 tys. j.
 
 - Mózg podaje warstwie decyzji `npc.shield` = tarcza rdzenia (`ok.tarcza`: `val`, `max` — reguła `tarcze`, § „Nowa gra:
   tarcze 3D”) TYLKO przy włączonych tarczach sceny (`sc.tarczeWl`); bez tarczy (przełącznik „Tarcze” wył., model bez

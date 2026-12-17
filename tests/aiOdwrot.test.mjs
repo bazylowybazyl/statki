@@ -1,5 +1,5 @@
-// Nowa gra — ODWRÓT AI NA ODBUDOWĘ TARCZY (`src/okrety-szkielet/ai/mozg.js`, `AI_OKRETOW.odwrot`; decyzja użytkownika
-// 2026-12-14: „tak ma się wycofywać na odbudowę tarczy”): okręt z pękniętą / słabą tarczą odchodzi poza zasięg dział
+// Nowa gra — OKRĘT BEZ TARCZY (`src/okrety-szkielet/ai/mozg.js`; decyzja użytkownika 2026-12-17: „uciekanie statków, jak nie
+// mają tarczy, jest nużące”): zwykły i agresywny walczy dalej; ODWRÓT NA ODBUDOWĘ TARCZY ma tylko ostrożny: okręt z pękniętą / słabą tarczą odchodzi poza zasięg dział
 // celu, wraca po odbudowie (cykl przy zasięgach ×4); histereza bez pętli na progu; bez tarcz (przełącznik wył.) i przy
 // niskim kadłubie — bez odwrotu (walczy do wraku); wrak nie wraca; kula planety na drodze odwrotu omijana. Liczby cyklu
 // wypisuje `t.diagnostic`. Dane okrętów z `assets/statki-szkielet/` (bez plików — testy pominięte).
@@ -21,6 +21,7 @@ async function scena(o = {}) {
   const sc = await scenaAi('atlas', []);
   sc.walka.ustawNastawy(NASTAWY_X4);
   sc.ustawTarcze(o.tarcze !== false);
+  sc.ai.rozkaz('ustawienia', { agresja: o.agresja || 'niska' });     // odwrót ma tylko „ostrożny”
   return sc;
 }
 const sekundy = (sc, s, co) => { for (let k = 0, n = Math.round(s * 60); k < n; k++) { sc.krok(); if (co && co(sc, k) === true) return k / 60; } return null; };
@@ -55,12 +56,12 @@ test('odwrót i powrót przy zasięgach ×4: tarcza 10% → odchodzi poza zasię
   assert.ok(maks < (zasiegGracza + b.d.promien + g.d.promien) * 1.3, `nie ucieka dalej niż trzeba (${maks.toFixed(0)} j.)`);
   assert.ok(b.ai.m.celId === g.id, 'trzyma cel w odwrocie');
   assert.ok(tPowrot !== null, 'wraca po odbudowie tarczy');
-  assert.ok(T.val / T.max >= 0.69, 'wraca od progu powrotu (70% — zwykły)');
+  assert.ok(T.val / T.max >= 0.84, 'wraca od progu powrotu (85% — ostrożny)');
   assert.ok(tWalka !== null, 'znów w walce');
   assert.ok(zmian <= 4, `bez pętli na progu: zmian trybu ${zmian}`);
 });
 
-test('histereza: między progiem odejścia a powrotu tryb się nie zmienia (30% → 70%)', BEZ, async () => {
+test('histereza: między progiem odejścia a powrotu tryb się nie zmienia (45% → 85%)', BEZ, async () => {
   const { TRYB_AI } = await import('../src/okrety-szkielet/ai/mozg.js');
   const sc = await scena();
   const b = wrog(sc, 9000), M = b.ai.m;
@@ -72,9 +73,9 @@ test('histereza: między progiem odejścia a powrotu tryb się nie zmienia (30% 
   T.val = 0.2 * T.max;
   assert.ok(sekundy(sc, 1, () => M.tryb === TRYB_AI.ODWROT) !== null, '20% — odwrót');
   T.val = 0.5 * T.max;
-  assert.equal(sekundy(sc, 4, () => M.tryb !== TRYB_AI.ODWROT), null, '50% w odwrocie — dalej odwrót (bez powrotu przed 70%)');
-  T.val = 0.75 * T.max;
-  assert.ok(sekundy(sc, 1, () => M.tryb !== TRYB_AI.ODWROT) !== null, '75% — powrót');
+  assert.equal(sekundy(sc, 4, () => M.tryb !== TRYB_AI.ODWROT), null, '50% w odwrocie — dalej odwrót (bez powrotu przed 85%)');
+  T.val = 0.9 * T.max;
+  assert.ok(sekundy(sc, 1, () => M.tryb !== TRYB_AI.ODWROT) !== null, '90% — powrót');
 });
 
 test('bez odwrotu: tarcze wyłączone (przełącznik) i niski kadłub — walczy do wraku jak dotąd', BEZ, async () => {
@@ -134,4 +135,26 @@ test('odwrót omija kulę planety na drodze (płyta ringu + zapas)', BEZ, async 
   sekundy(sc, 30, () => { const r = b.model.bodies[0].pos; min = Math.min(min, Math.hypot(r.x - kula.x, r.y - kula.y)); if (M.tryb === TRYB_AI.ODWROT) odw = true; });
   assert.ok(odw, 'odwrót');
   assert.ok(min > kula.ring + b.d.promien * 0.5, `nie wchodzi w płytę ringu (najbliżej ${min.toFixed(0)} j., płyta ${kula.ring})`);
+});
+
+test('bez tarczy walczy dalej (zwykły i agresywny): trzyma swój dystans i strzela, nie ucieka', BEZ, async () => {
+  const { TRYB_AI } = await import('../src/okrety-szkielet/ai/mozg.js');
+  for (const agresja of ['srednia', 'wysoka']) {
+    const sc = await scena({ agresja });
+    const b = wrog(sc, 9000), g = sc.gracz, M = b.ai.m;
+    sekundy(sc, 25);
+    const d0 = odleglosc(b, g).d, T = b.tarcza;
+    T.odbudowa = 0; T.val = 0;
+    let odw = 0, ogien = 0, n = 0, maks = 0;
+    sekundy(sc, 20, () => { n++; if (M.tryb === TRYB_AI.ODWROT) odw++; if (b.walkaStan?.ogien?.some?.((v) => v) || M.seria) ogien++; maks = Math.max(maks, odleglosc(b, g).d); });
+    assert.equal(odw, 0, `${agresja}: bez odwrotu`);
+    assert.ok(maks < Math.max(d0, M.idealny) * 1.25, `${agresja}: zostaje na dystansie bojowym (${maks.toFixed(0)} j., przed ${d0.toFixed(0)}, dystans ${M.idealny.toFixed(0)})`);
+    assert.ok(ogien > n * 0.4, `${agresja}: strzela dalej (${ogien} z ${n} kroków)`);
+  }
+  // zmiana agresji w trakcie odwrotu kończy odwrót
+  const sc = await scena(), b = wrog(sc, 9000), M = b.ai.m;
+  sekundy(sc, 20); b.tarcza.odbudowa = 0; b.tarcza.val = 0; sekundy(sc, 1);
+  assert.equal(M.tryb, TRYB_AI.ODWROT);
+  sc.ai.rozkaz('ustawienia', { agresja: 'srednia' }); sekundy(sc, 0.5);
+  assert.notEqual(M.tryb, TRYB_AI.ODWROT, 'zwykły wraca do walki od razu');
 });

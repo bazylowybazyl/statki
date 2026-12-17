@@ -5970,11 +5970,20 @@ try {
       } else if (sc === 'kadrWalki') {
         raport.sceny[sc] = await scenaKadrWalki();
       } else if (sc === 'kadrOdwrot') {
+        // odwrót na odbudowę tarczy ma tylko agresja „ostrożny” (decyzja użytkownika 2026-12-17)
+        await json(`${HAK}.przelaczniki.ustaw('aiAgresja', 'niska')`);
         raport.sceny[sc] = await scenaKadrOdwrot();
+        await json(`${HAK}.przelaczniki.ustaw('aiAgresja', 'srednia')`);
       } else if (sc === 'aiOdwrot') {
+        // odwrót na odbudowę tarczy ma tylko agresja „ostrożny” (decyzja użytkownika 2026-12-17)
+        await json(`${HAK}.przelaczniki.ustaw('aiAgresja', 'niska')`);
         raport.sceny.aiOdwrot = await scenaOdwrot();
+        await json(`${HAK}.przelaczniki.ustaw('aiAgresja', 'srednia')`);
       } else if (sc === 'odwrotProby') {
+        // odwrót na odbudowę tarczy ma tylko agresja „ostrożny” (decyzja użytkownika 2026-12-17)
+        await json(`${HAK}.przelaczniki.ustaw('aiAgresja', 'niska')`);
         raport.sceny.odwrotProby = await scenaOdwrotProby();
+        await json(`${HAK}.przelaczniki.ustaw('aiAgresja', 'srednia')`);
       } else if (sc === 'tarcze') {
         raport.sceny.tarcze = await scenaTarcz();
       } else if (sc === 'aiRakietyPd') {
