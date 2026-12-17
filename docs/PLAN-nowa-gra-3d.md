@@ -154,6 +154,8 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
     srodkowa i to jak statek sie tam rozpada a potem flash i mocne swiatlo. jak swiatlo opada kula jest nawet fajna.”
   - „fala uderzeniowa leci po warstwie gameplayu, niech leci w roznych kierunkach (niech obraca sie) w roznych kierunkach.”;
   - „wybuch powinien oswietlac tak jak slonce - robic raysy.”
+- 2026-12-17, AI BEZ TARCZY (zmienia decyzję z 12-14 „tak ma sie wycofywac na odbudowe tarczy”): „uciekanie statkow jak nie maja
+  tarczy jest nużące ai jest do poprawy. Zespawnowalem duza bitwe i wszyscy tylko uciekaja jak im tarcza padnie.”
 
 ## 2. Stan (2026-12-13)
 
@@ -485,6 +487,10 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-17: AI BEZ TARCZY WALCZY DALEJ W `main` (`8ef1d4f8`). Odwrót na odbudowę tarczy ma tylko agresja „ostrożny”.
+  Bitwa 4 na 4 w Node (150 s): czas w odwrocie 57% → 0%, średnia odległość do celu 9,9 → 5,5 tys. j. ZALEGŁE: sceny `aiOdwrot`,
+  `kadrOdwrot`, `odwrotProby` narzędzia muszą ustawić agresję „niska” (plik miał cudzą pracę w `main`). DO ZROBIENIA: szersza
+  poprawa AI dużej bitwy (wspólny cel, role, manewr zamiast stania na dystansie) — po odnowieniu limitu 20 grudnia.
 - 2026-12-16: PROMIENIE WYBUCHU I ŚWIATŁO NA OKRĘTACH W `main` (`13241cea`, autor Fable, przez `orch/nowa-gra`). Fala wybuchu
   (`5cb60b73`) leci w losowej płaszczyźnie i obraca się w locie o 45–75°. Promienie: druga instancja maszyny smug Słońca
   (`src/3d/wybuchReaktora/promienie.tsl.js`) — cień prawdziwych sylwetek (wrak, płyty, okręty) w mgiełce wybuchu; tło za
