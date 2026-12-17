@@ -71,7 +71,7 @@ export const modulPrzelacznikow = {
   przelacz(otworz) {
     this.otwarty = otworz === undefined ? !this.otwarty : !!otworz;
     if (this.dom) { this.dom.panel.hidden = !this.otwarty; this.dom.przycisk.classList.toggle('otwarty', this.otwarty); }
-    if (this.otwarty) this._odswiez(true);
+    if (this.otwarty) { this.ctx.hak?.ai?.panel(false); this._odswiez(true); }
     return this.otwarty;
   },
 

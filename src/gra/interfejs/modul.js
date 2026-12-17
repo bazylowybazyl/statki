@@ -44,9 +44,8 @@ const I = {
   naped: utworzStanNapedu(), walka: utworzStanWalki(),
   // namierzanie ciał kursorem: stan ładowania, cele napędu (~10 Hz), ich rzuty (co klatkę), strefy paneli (px CSS)
   nc: utworzNamiarCial(), cele: null, rzutyCial: [], tCele: -1e9, kandydat: null, nadKanwa: false,
-  // [0] panel napędu, [1] karta celu, [2] wyniki skanu, [3] kokpit (co klatkę), [4] przycisk i [5] panel przełączników (F2)
-  strefy: [{ x0: 0, y0: 0, x1: 0, y1: 0 }, { x0: 0, y0: 0, x1: 0, y1: 0 }, { x0: 0, y0: 0, x1: 0, y1: 0 }, { x0: 0, y0: 0, x1: 0, y1: 0 },
-    { x0: 0, y0: 0, x1: 0, y1: 0 }, { x0: 0, y0: 0, x1: 0, y1: 0 }],
+  // [0] panel napędu, [1] karta celu, [2] wyniki skanu, [3] kokpit, [4–5] przycisk i panel F2, [6–7] przycisk i panel G
+  strefy: Array.from({ length: 8 }, () => ({ x0: 0, y0: 0, x1: 0, y1: 0 })),
   przyciski: 0,  // `e.buttons` ostatniego zdarzenia wskaźnika na kanwie (1 LPM, 2 PPM, 4 ŚPM)
   wejMysz: { lewy: false, prawy: false, srodek: false },   // wejście `ladowanieWstrzymane` (obiekt trwały)
   przel: null,   // { przycisk, panel } panelu przełączników (moduł panelu startuje po interfejsie — szukane ~10 Hz)
@@ -112,6 +111,7 @@ export const modulInterfejsu = {
     document.body.classList.add('z-kokpitem');
     // karta celu i wyniki skanu pod panelem celów podróży kroku 2 (prawy górny róg) — wysokość panelu do zmiennej CSS
     const panelNapedu = document.getElementById('naped-panel');
+    const floty = document.getElementById('floty-przycisk'), panelFlot = document.getElementById('floty-panel');
     // strefy paneli (px CSS) — znaczniki ciał ich nie zasłaniają, kursor nad nimi niczego nie ładuje: panel napędu, karta
     // celu, wyniki skanu (prostokąty z `getBoundingClientRect` przy zmianie rozmiaru, nie co klatkę)
     const zapiszStrefe = (o, el) => {
@@ -121,6 +121,7 @@ export const modulInterfejsu = {
     const odswiezStrefy = () => {
       zapiszStrefe(I.strefy[0], panelNapedu); zapiszStrefe(I.strefy[1], kp.els?.targetPanel); zapiszStrefe(I.strefy[2], kp.els?.scanPanel);
       zapiszStrefe(I.strefy[4], I.przel?.przycisk); zapiszStrefe(I.strefy[5], I.przel?.panel);
+      zapiszStrefe(I.strefy[6], floty); zapiszStrefe(I.strefy[7], panelFlot);
     };
     // panel przełączników (lewy dolny róg) powstaje w starcie swojego modułu, PO interfejsie: elementy szukane w klatce
     // (~10 Hz, `krokCial`) do znalezienia, potem `ResizeObserver` (otwarcie / zamknięcie panelu zmienia jego rozmiar)
@@ -152,7 +153,8 @@ export const modulInterfejsu = {
     }
     if (typeof ResizeObserver === 'function') {
       const ro = new ResizeObserver(odswiezStrefy);
-      for (const el of [kp.els?.targetPanel, kp.els?.scanPanel]) if (el) ro.observe(el);
+      // Pokazanie licznika P przesuwa panel flot.
+      for (const el of [kp.els?.targetPanel, kp.els?.scanPanel, floty, panelFlot, document.getElementById('perf-gry')]) if (el) ro.observe(el);
     }
     window.addEventListener('resize', odswiezStrefy);
     // nakładka 2D (blok „KOKPIT” w `gra.html`; utworzona tu, gdy jej nie ma)

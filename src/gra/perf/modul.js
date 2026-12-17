@@ -267,7 +267,8 @@ export const modulPerf = {
       pokaz: (wl = true) => pokaz(ctx, wl),
       /** Sztuczny skok CPU strony: synchroniczna praca `ms` w najbliższej klatce (w `przedKrokiem` modułu perf). */
       wymusSkok(ms = 50) { P.wymus = Math.max(0, Math.min(500, +ms || 0)); return P.wymus; },
-      wyczysc() { P.O.wyczysc(); return true; },
+      // Pierwszy odstęp po wyzerowaniu zawiera jeszcze koszt poprzedniej klatki (np. rozstawienia flot).
+      wyczysc() { P.O.wyczysc(); P.poprzT = 0; return true; },
       /** Koszt jednego odświeżenia nakładki (DOM, wykres, wymuszony układ strony) [ms] — średnia z `n` (narzędzia). */
       kosztOdswiezenia(n = 20) {
         if (!P.el || !P.widoczna) return null;

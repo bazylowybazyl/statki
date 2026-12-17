@@ -52,5 +52,5 @@ export function liniaAi(fiz) {
     ai++;
     if (ok.strona === 'piraci') { n++; if (s.cel >= 0 && ok.dzialajacy) walka++; }
   }
-  return ai ? `AI: wrogów ${n} (w walce ${walka}) · F3 wróg · F1 AI wył.` : 'F3 wróg z AI · F1 AI wł.';
+  return ai ? `AI: swoich ${ai - n} · wrogów ${n} (w walce ${walka}) · G floty · F3 wróg · F1 AI wroga ${n ? 'wył.' : 'wł.'}` : 'G floty · F3 wróg z AI · F1 AI wł.';
 }

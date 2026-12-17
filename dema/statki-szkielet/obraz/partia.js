@@ -1,11 +1,12 @@
+import { lukPlytyTSL } from '../../../src/3d/okretySzkielet/lukPlytyTSL.js';
 // Demo „okręt na szkielecie z płytami” — OBRAZ PŁYT I CZĘŚCI W PARTIACH (TSL, three r183 WebGPU).
 //
 // Jedna siatka na okręt (wszystkie materiały GLB; numer materiału w atrybucie `obj`, parametry PBR w tablicy uniformów). Wierzchołek: pozycja spoczynkowa (rama P0),
 // normalna, barwa (unorm8), identyfikator obiektu (`obj`), wagi skórowania do 6 punktów mocowania (`skinA`, `skinB`
-// unorm8). Pozy obiektów w JEDNYM buforze storage (`StorageBufferAttribute`, 9 × vec4 na obiekt: wiersze R | t, 6 reszt
+// unorm8). Pozy obiektów w JEDNYM buforze storage (`StorageBufferAttribute`, 12 × vec4 na obiekt: wiersze R | t, 6 reszt i 3 wektory łuku
 // w układzie obiektu) — wspólnym dla wszystkich materiałów; strona wysyła tylko zmieniony zakres obiektów.
-// Wierzchołek: v' = R (v + Σ w_k r_k / Σ w_k) + t, normalna R n (gięcie nie obraca normalnej — płyty wygięte o kilka
-// jednostek na 30 j. długości). Grupa siatek wisi w RAMIE M (macierz grupy = poza ciała głównego, `ramaM`).
+// Łuk obraca też normalną. Potem nakładamy reszty szkieletu i pozę bryły.
+// Grupa siatek wisi w RAMIE M (macierz grupy = poza ciała głównego, `ramaM`).
 // Graf raz na okręt (tablica PBR i bufor póz są węzłami okrętu).
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, cos, cross, dot, float, int, length, max, normalGeometry, normalLocal, normalize, positionGeometry, select, sin, storage, uniform, uniformArray, varying, vec3, vec4 } from 'three/tsl';
@@ -133,9 +134,11 @@ export class PartiePlyt {
       d.addAssign(P.element(o.add(6)).xyz.mul(wa.w));
       d.addAssign(P.element(o.add(7)).xyz.mul(wb.x));
       d.addAssign(P.element(o.add(8)).xyz.mul(wb.y));
-      const v = vec3(positionGeometry.add(d.div(s))).toVar();
+      const v = vec3(positionGeometry).toVar();
       const r0 = vec4(P.element(o)).toVar(), r1 = vec4(P.element(o.add(1))).toVar(), r2 = vec4(P.element(o.add(2))).toVar();
       const n = vec3(normalGeometry).toVar();
+      lukPlytyTSL(P, o, v, n);
+      v.addAssign(d.div(s));
       const nA = vec3(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n)).toVar();
       const pA0 = vec3(dot(r0.xyz, v).add(r0.w), dot(r1.xyz, v).add(r1.w), dot(r2.xyz, v).add(r2.w));
       // płyta przypięta gnie się z kadłubem — przy odciętej części nie (znacznik w w pierwszej reszty, `plyty.js`)

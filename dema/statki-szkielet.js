@@ -35,7 +35,7 @@ import { DyszeObraz, DyszeOkretu } from './statki-szkielet/obraz/dysze3D.js';
 import { rozstawDysz } from '../src/okrety-szkielet/obraz/rozstawDysz.js';
 import { kwatNaMacierz, macierzNaKwat } from '../src/okrety-szkielet/plyty/mocowania.js';
 import { BRONIE } from '../src/okrety-szkielet/plyty/bron.js';
-import { LOT_FLOAT } from '../src/okrety-szkielet/plyty/plyty.js';
+import { LOT_FLOAT, POZA_FLOAT } from '../src/okrety-szkielet/plyty/plyty.js';
 import { uniformyDrgan, ustawDrgania } from './statki-szkielet/obraz/drganiaTSL.js';
 import { parsujGlb, partieProste } from '../src/okrety-szkielet/obraz/glb.js';
 import { PartiePlyt, siatkiSztywne, CIEN_LOTU } from './statki-szkielet/obraz/partia.js';
@@ -121,7 +121,7 @@ class ObrazOkretu {
   constructor(d, nazwa) {
     this.nazwa = nazwa; this.d = d;
     this.drg = uniformyDrgan();          // sprężystość: ugięcie kadłuba (płyty przypięte i bryły belek)
-    this.partie = new PartiePlyt(d.glb.partie, new Float32Array(d.M.n * 36), d.M.n, new Float32Array(d.M.n * LOT_FLOAT), this.drg,
+    this.partie = new PartiePlyt(d.glb.partie, new Float32Array(d.M.n * POZA_FLOAT), d.M.n, new Float32Array(d.M.n * LOT_FLOAT), this.drg,
       { typ: d.M.typ, naprawa: NAPRAWA_TROJKATOW });
     this.partie.grupa.name = `płyty: ${nazwa}`;
     // linie szkieletu na żądanie, po jednym zestawie na szkielet (pełna / rzadsze siatki, ze stężeniami i bez) —

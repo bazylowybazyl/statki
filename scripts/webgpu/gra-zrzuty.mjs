@@ -135,7 +135,7 @@ const zrzut = async (nazwa) => { const f = join(out, `${nazwa}.png`); await scre
 const klatki = (n) => json(`${HAK}.runFrames(${n})`);
 const IF = `${HAK}.interfejs`;
 /** Klawisz prawdziwym zdarzeniem CDP (wciśnięcie i puszczenie) — klawisze deweloperskie F4 / F6 / F9 / F10. */
-const VK = { F1: 112, F3: 114, F4: 115, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, KeyP: 80, Pause: 19, Backquote: 192 };
+const VK = { F1: 112, F3: 114, F4: 115, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, KeyG: 71, KeyP: 80, Pause: 19, Backquote: 192 };
 const klawisz = async (code) => {
   await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: code, code, windowsVirtualKeyCode: VK[code] || 0 });
   await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: code, code, windowsVirtualKeyCode: VK[code] || 0 });
@@ -6001,6 +6001,58 @@ try {
         raport.sceny.mysliwcePomiar = await scenaMysliwcePomiar();
       } else if (sc === 'mysliwceRozdziel') {
         raport.sceny.mysliwceRozdziel = await scenaMysliwceRozdziel();
+      } else if (sc === 'floty') {
+        // Panel G: prawdziwe kliki, posiłki w pauzie i nowa bitwa (--naStrone 1/3/5/10/15/20).
+        const n = Number(args.naStrone || 5);
+        const klik = async (sel) => {
+          const p = await json(`(() => {
+            const b = document.querySelector(${JSON.stringify(sel)});
+            if (!b || b.disabled) return null;
+            b.scrollIntoView({block:'nearest'});
+            const r = b.getBoundingClientRect();
+            return r.width ? { x:r.left+r.width/2, y:r.top+r.height/2 } : null;
+          })()`);
+          if (!p) throw new Error(`floty: brak przycisku ${sel}`);
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...p });
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...p, button: 'left', buttons: 1, clickCount: 1 });
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p, button: 'left', buttons: 0, clickCount: 1 });
+          await klatki(3);
+        };
+        const sprawdz = async (tn, piraci) => {
+          const a = await json(`${HAK}.ai.stan()`), s = await json(`${HAK}.stats()`);
+          if (a.length !== tn + piraci + 1 || s.okretyObraz.length !== a.length ||
+            a.filter((o) => o.ai && o.strona === 'tn').length !== tn || a.filter((o) => o.ai && o.strona === 'piraci').length !== piraci) {
+            throw new Error(`floty: oczekiwano ${tn} na ${piraci}, jest ${JSON.stringify(a)}`);
+          }
+        };
+        await json(`${HAK}.reset()`);
+        await json(`${HAK}.ustaw({pauza:true})`);
+        await klawisz('KeyG'); await klatki(4);
+        await zrzut('floty-panel');
+        await klik('[data-model="frachtowiec"] .tn [data-jeden]');
+        await klik('[data-model="iron-skull"] .piraci [data-jeden]');
+        await sprawdz(1, 1);
+        await klik('[data-ile="3"]');
+        await klik('[data-model="atlas"] .tn [data-zmien="1"]');
+        await klik('[data-flota="tn"]'); await sprawdz(5, 1);
+        await klik('[data-flota="piraci"]'); await sprawdz(5, 4);
+        await klik('[data-perf]');
+        await klik(`[data-ile="${n}"]`);
+        await zrzut('floty-sklad');
+        await klik('[data-bitwa]'); await sprawdz(n, n);
+        await json(`${HAK}.ustaw({pauza:false})`);
+        const t0 = Date.now();
+        while ((await json(`${HAK}.stats().fizyka.czas`)) < 3 && Date.now() - t0 < 45000) await klatki(4);
+        const a = await json(`${HAK}.ai.stan()`), strzaly = await json(`${HAK}.ai.strzaly()`);
+        const perf = await json(`${HAK}.perf.stan()`);
+        const ogien = (s) => a.filter((o) => o.strona === s && strzaly[o.id] > 0).length;
+        raport.sceny.floty = { n, swoi: ogien('tn'), wrogowie: ogien('piraci'), perf, strzaly };
+        console.log(`floty: ${n} na ${n}, strzela ${ogien('tn')} swoich i ${ogien('piraci')} wrogów, krok ${perf.krokSrMs} ms`);
+        if (!ogien('tn') || !ogien('piraci') || !perf.widoczna) kod = 1;
+        await zrzut('floty-walka');
+        await klawisz('F9'); await klatki(4);
+        if ((await json(`${HAK}.ai.stan()`)).length !== 4) throw new Error('floty: F9 nie odtworzył kukieł');
+        await klawisz('KeyP');
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'wybuchReaktora') {

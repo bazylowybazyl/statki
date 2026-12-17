@@ -1,7 +1,7 @@
 // Demo „okręt na szkielecie z płytami” — STAN PŁYT I CZĘŚCI (bez three i DOM; obraz czyta `poza` i zakres zmian).
 //
 // Obiekt PRZYPIĘTY: co krok fizyki punkty mocowania w ramie M (`mocowania.js`), a gdy się ruszyły — nowa poza i reszty
-// (wygięcie) do bufora `poza` (36 liczb na obiekt: wiersze R | t, 6 reszt vec4 w układzie obiektu) i warunek oderwania.
+// (wygięcie) do bufora `poza` (wiersze R | t, 6 reszt vec4, 3 vec4 łuku w układzie obiektu) i warunek oderwania.
 // Zespół, którego węzły odpadły jako osobne ciało silnika, jedzie z nim sam z siebie (punkty mocowania liczą się
 // z węzłów, gdziekolwiek są).
 // Obiekt WOLNY (oderwany): bryła sztywna w świecie w kształcie z chwili zerwania (reszty zamrożone): środek pw, obrót
@@ -12,11 +12,12 @@
 // środek i ZDERZENIA (`lotOdlamkow.js`: bryła każdego okrętu, odcinek ruchu względnego, wejście w bryłę) — odbicie albo
 // rozbicie drobnego odłamka (stan 3: znika ze snopem iskier na stronie — decyzja użytkownika 12-09) przestawia rekord.
 import {
-  MAX_MOC, MIN_PARA, PRZYCZYNA, PROG_ROZCIAGNIECIA, dopasujPoze, kwatNaMacierz, punktyBiezace, rozciagniecie
+  LUK, MAX_MOC, MIN_PARA, POZA_FLOAT, PRZYCZYNA, PROG_ROZCIAGNIECIA, dopasujPoze, kwatNaMacierz, punktyBiezace, rozciagniecie
 } from './mocowania.js';
 import { STROJ_LOTU } from './lotOdlamkow.js';
+import { Odgiecia } from './odgiecia.js';
 
-export const POZA_FLOAT = 36;
+export { POZA_FLOAT };
 /** Rekord lotu na obiekt: [p0 − kotwica, t0 − tBazy], [v, flaga: 0 przypięty / 1 w locie / 2 rozbity], [q0 (w, x, y, z)],
  *  [ω, czas oderwania płyty − tBazy (część bez żaru: −1e6)], [środek obiektu (geometria), rozmiar (cień płyt w locie)]. */
 export const LOT_FLOAT = 20;
@@ -58,6 +59,8 @@ export class StanPlyt {
     this.kwat = new Float64Array(n * 4);
     for (let i = 0; i < n; i++) this.kwat[i * 4] = 1;
     this.poza = new Float32Array(n * POZA_FLOAT);
+    this.odgiecia = new Odgiecia(o.lustro ? 0 : n, o.aabb, o.trafienia);
+    this.zapasPozy = new Float32Array(n);          // promień reszt skóry do testów trafień
     this.ugiecie = new Float32Array(n);            // największa reszta [j.] (miara wygięcia)
     this.przeciazenie = new Uint8Array(n);         // kroki z rzędu ponad progiem rozciągnięcia
     this._czekajace = 0;                           // obiekty ponad progiem, które jeszcze nie odpadły
@@ -119,6 +122,14 @@ export class StanPlyt {
       if (reszty18) { P[q] = reszty18[k * 3]; P[q + 1] = reszty18[k * 3 + 1]; P[q + 2] = reszty18[k * 3 + 2]; } else { P[q] = P[q + 1] = P[q + 2] = 0; }
       P[q + 3] = 0;
     }
+    this.zapasPozy[o] = Math.max(0, this.ugiecie[o]);
+    if (this.odgiecia.lok[o] >= 0) {
+      this.odgiecia.naloz(this, o, b);
+    }
+  }
+
+  odgnij(o, x, y, z, nx, ny, nz, sila = 1, traf = null) {
+    this.odgiecia.traf(this, o, o * POZA_FLOAT, x, y, z, nx, ny, nz, sila, traf);
   }
 
   /**
@@ -129,6 +140,7 @@ export class StanPlyt {
   krok(model, X, czas, zerw, sz, nowe, taran, dt, spokoj = false, bryly = null) {
     const t0 = performance.now();
     this.zdarzenia.length = 0; this.rozbicia.length = 0; this._krokNr++;
+    if (this.odgiecia.nDrga) this.odgiecia.krok(this, dt);
     const M = this.M, n = this.n, P0 = this.P0;
     if (nowe) {
       // udział zerwanych belek każdego węzła
@@ -255,6 +267,7 @@ export class StanPlyt {
    */
   ukryj(o) {
     if (this.stan[o] === 2) return;
+    this.odgiecia.zdejmij(o);
     this.stan[o] = 2;
     const b = o * POZA_FLOAT, P = this.poza;
     for (let i = 0; i < POZA_FLOAT; i++) P[b + i] = 0;
@@ -263,6 +276,7 @@ export class StanPlyt {
 
   oderwij(model, o, przyczyna, kx, ky, kz, czas) {
     if (this.stan[o] !== 0) return false;
+    this.odgiecia.zdejmij(o);
     const M = this.M, b = o * POZA_FLOAT, P = this.poza, rm = model.ramaM;
     this.stan[o] = 1; this.przyczyna[o] = przyczyna; this.czasOderwania[o] = czas;
     // kształt z chwili zerwania, z wygięciem najwyżej STROJ_PLYT.zgniot × rozmiar (skala jednolita reszt)
@@ -273,11 +287,12 @@ export class StanPlyt {
       if (mx > lim) { const sk = lim / mx; for (let k = 0; k < MAX_MOC; k++) { const q = b + 12 + k * 4; P[q] *= sk; P[q + 1] *= sk; P[q + 2] *= sk; } this.ugiecie[o] = lim; }
     }
     // AGENT: ODŁAMEK BEZ ROZCIĄGNIĘCIA (12-10, strażnik rozciągnięć w obrazie, `.tmp/szkielet-opt/rzadki/straz.mjs`):
-    // zamrożone reszty odłamka czyta tylko obraz (shader płyt: R (v + Σ w r) + t), a kształt z chwili zerwania bywał
+    // zamrożone reszty odłamka czytają obraz i trafienia (R (v + Σ w r) + t), a kształt z chwili zerwania bywał
     // rozciągnięty do 1,6× (para mocowań: |P_j + r_j − P_i − r_i| / |P_j − P_i|) — płyta przypięta odpada przy 1 + rozcTwardy,
     // ale w kroku taranu węzły skaczą dalej. Reszty skalowane jednolicie tak, żeby żadna para nie przekraczała tej granicy
     // (zgniecenie — skrócenie pary — zostaje). Fizyka bez zmian: lot jest bryłą sztywną ze środka i obrotu.
     przytnijRozciagniecie(M, o, P, b + 12, 1 + STROJ_PLYT.rozcTwardy);
+    this._brud(o);
     // poza w ramie M → świat: Rw = Rm · Ro, środek obiektu (M) → świat
     for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) _R[r * 3 + q] = P[b + r * 4 + q];
     const Rm = rm.R;
@@ -440,6 +455,9 @@ export class StanPlyt {
     const liczone = -vn > S.vOdbiciaLiczonego;
     if (this.M.rozmiar[o] < S.drobny && (-vn > S.vRozbicia || (liczone && this.odbiciaO[o] + 1 >= S.odbiciaDoRozbicia))) {
       this.stan[o] = 3; this.licz.rozbite++;
+      // Po rozbiciu ostatniego egzemplarza model zwalnia gęste trójkąty.
+      const luk = o * POZA_FLOAT + LUK + 3;
+      if (this.poza[luk]) { this.poza[luk] = 0; this._brud(o); }
       this.rozbicia.push({ o, x: H.x, y: H.y, z: H.z, nx: H.nx, ny: H.ny, nz: H.nz, hx: H.hx, hy: H.hy, hz: H.hz, vx: this.wv[b3], vy: this.wv[b3 + 1], vz: this.wv[b3 + 2] });
       this._zapiszLot(o);
       return;

@@ -5,7 +5,7 @@
 // (pocisk Atlasa zaczyna W jego kuli), więc 200 pocisków w walce dawało ~20 ms na krok. Tu: płaska siatka w rzucie XY
 // RAMY M okrętu (komórka `KOMORKA` j.) z obiektami przypiętymi (pudło w ramie M z pozy) i belkami (odcinek ± przekrój);
 // promień kroku pocisku przechodzi tylko komórki pod swoim odcinkiem i testuje ich kandydatów. Płyty w locie (stan 1)
-// są poza siatką — test wszystkich (zwykle kilkadziesiąt).
+// oraz odgięte są poza siatką. Zmiana zawiasu w połowie salwy nie wymaga przebudowy.
 // ODŚWIEŻANIE: przy zapytaniu (raz na krok okrętu) przegląd dryfu — przesunięcie początku pozy obiektu albo węzła od
 // chwili budowy > `ZAPAS` / 2, zmiana stanu obiektu albo zerwanie belki → przebudowa (~0,3–1 ms; w spoczynku i ruchu
 // sztywnym rama M stoi, więc siatka żyje długo). Pudła i odcinki mają zapas `ZAPAS`, więc dryf poniżej progu nie gubi
@@ -24,6 +24,7 @@ export class SiatkaTrafien {
     this.krok = -1;
     this.tObj = new Float32Array(n * 3);          // początek pozy obiektu przy budowie
     this.stObj = new Uint8Array(n);               // stan obiektu przy budowie
+    this.zapasObj = new Float32Array(n);
     this.Xb = new Float64Array(nw * 3);           // węzły przy budowie
     this.zerwB = new Uint8Array(m);
     this.znakO = new Uint32Array(n); this.znakB = new Uint32Array(m); this.znak = 0;
@@ -43,7 +44,8 @@ export class SiatkaTrafien {
     for (let o = 0; o < n; o++) {
       const s = st.stan[o];
       if (s !== S[o]) return true;
-      if (s !== 0) continue;
+      if (s !== 0 || st.odgiecia.lok[o] >= 0) continue;
+      if (st.zapasPozy[o] - this.zapasObj[o] > SIATKA_TRAFIEN.zapas * 0.5) return true;
       const b = o * POZA_FLOAT, dx = P[b + 3] - T[o * 3], dy = P[b + 7] - T[o * 3 + 1], dz = P[b + 11] - T[o * 3 + 2];
       if (dx * dx + dy * dy + dz * dz > lim2) return true;
     }
@@ -64,6 +66,7 @@ export class SiatkaTrafien {
     this.licz.przebudowy++;
     this.zbud = true;
     this.Xb.set(X); this.zerwB.set(ok.zerw); this.stObj.set(st.stan);
+    this.zapasObj.set(st.zapasPozy);
     // pudła obiektów (rama M) i odcinków belek → obrys siatki
     const bo = this._bo && this._bo.length >= n * 4 ? this._bo : (this._bo = new Float64Array(n * 4));
     const bb = this._bb && this._bb.length >= m * 4 ? this._bb : (this._bb = new Float64Array(m * 4));
@@ -71,14 +74,15 @@ export class SiatkaTrafien {
     for (let o = 0; o < n; o++) {
       const b = o * POZA_FLOAT, a = o * 6;
       this.tObj[o * 3] = P[b + 3]; this.tObj[o * 3 + 1] = P[b + 7]; this.tObj[o * 3 + 2] = P[b + 11];
-      if (st.stan[o] !== 0 || A[a] > 1e8) { bo[o * 4] = NaN; continue; }
+      if (st.stan[o] !== 0 || st.odgiecia.lok[o] >= 0 || A[a] > 1e8) { bo[o * 4] = NaN; continue; }
       // pudło lokalne → rama M: środek + |R| · półwymiary
       const cx = (A[a] + A[a + 3]) * 0.5, cy = (A[a + 1] + A[a + 4]) * 0.5, cz = (A[a + 2] + A[a + 5]) * 0.5;
       const hx = (A[a + 3] - A[a]) * 0.5, hy = (A[a + 4] - A[a + 1]) * 0.5, hz = (A[a + 5] - A[a + 2]) * 0.5;
       const mx = P[b] * cx + P[b + 1] * cy + P[b + 2] * cz + P[b + 3];
       const my = P[b + 4] * cx + P[b + 5] * cy + P[b + 6] * cz + P[b + 7];
-      const ex = Math.abs(P[b]) * hx + Math.abs(P[b + 1]) * hy + Math.abs(P[b + 2]) * hz + Z;
-      const ey = Math.abs(P[b + 4]) * hx + Math.abs(P[b + 5]) * hy + Math.abs(P[b + 6]) * hz + Z;
+      const z = Z + st.zapasPozy[o];
+      const ex = Math.abs(P[b]) * hx + Math.abs(P[b + 1]) * hy + Math.abs(P[b + 2]) * hz + z;
+      const ey = Math.abs(P[b + 4]) * hx + Math.abs(P[b + 5]) * hy + Math.abs(P[b + 6]) * hz + z;
       bo[o * 4] = mx - ex; bo[o * 4 + 1] = my - ey; bo[o * 4 + 2] = mx + ex; bo[o * 4 + 3] = my + ey;
       if (mx - ex < x0) x0 = mx - ex; if (my - ey < y0) y0 = my - ey; if (mx + ex > x1) x1 = mx + ex; if (my + ey > y1) y1 = my + ey;
     }
@@ -157,6 +161,10 @@ export class SiatkaTrafien {
     // płyty w locie — poza siatką
     const st = this.ok.stan, L2 = st.wolne;
     for (let i = 0; i < L2.length; i++) { const o = L2[i]; if (st.stan[o] === 1 && ZO[o] !== zn) { ZO[o] = zn; KO[nO++] = o; } }
+    // Kolejny pocisk w TYM SAMYM kroku widzi już wystający brzeg, nawet w innej komórce.
+    const od = st.odgiecia;
+    const ile = od.n ? od.kandydaci(ox, oy, -1e30, ex, ey, 1e30) : 0;
+    for (let i = 0; i < ile; i++) { const o = od.kand[i]; if (ZO[o] !== zn) { ZO[o] = zn; KO[nO++] = o; } }
     this.licz.kandydaci += nO + nB;
     out[0] = nO; out[1] = nB;
     return out;

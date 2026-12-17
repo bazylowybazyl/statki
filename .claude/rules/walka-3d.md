@@ -1,6 +1,14 @@
 ---
 paths:
   - "src/okrety-szkielet/walka/**"
+  - "src/okrety-szkielet/plyty/**"
+  - "src/okrety-szkielet/obraz/glb.js"
+  - "src/okrety-szkielet/obraz/podzialPlyt.js"
+  - "src/3d/okretySzkielet/lukPlytyTSL.js"
+  - "src/3d/okretySzkielet/indeksPlyt.js"
+  - "src/okrety-szkielet/fizyka/stykOkretow.js"
+  - "scripts/walka-odgiecia.mjs"
+  - "tests/odgieciaPlyt.test.mjs"
   - "src/okrety-szkielet/swiat/**"
   - "src/gra/walka/**"
   - "src/3d/okretySzkielet/wieze3D.js"
@@ -107,7 +115,26 @@ paths:
     (własny okręt: wyżej, „WŁASNY OKRĘT W TRAFIENIU”); prawo trafienia jak strzał dema (`ScenaSzkieletu._trafienie`).
 - `walka/trafienia.js` — `SiatkaTrafien` okrętu: siatka w rzucie XY ramy M z pudłami obiektów i belek (zapas 6 j.),
   przebudowa przy dryfie (> 3 j.), zmianie stanu obiektu albo zerwaniu belki; zapytanie — DDA po komórkach odcinka, płyty
-  w locie osobno. `promienWObiekty` / `promienWBelki` (`plyty/`) mają długość i listę kandydatów (bez nich — jak w demie).
+  w locie i odgięte osobno. `promienWObiekty` / `promienWBelki` (`plyty/`) mają długość i listę kandydatów (bez nich — jak w demie).
+- **Odgięcie poszycia** na istniejących płytach (`M.typ === 0`). Każda ma jeden fałd. Pierwsze trafienie wybiera
+  kierunek w płaszczyźnie największego trójkąta GLB. Kolejne pogłębiają i przesuwają fałd w stronę trafienia
+  (współrzędne barycentryczne na zagiętym trójkącie dają punkt w P0). Ubytek HP daje wgniot, powyżej 15% również
+  łuk, powyżej 80% gasnące drgania. Przy natychmiastowym zerwaniu decyduje siła ciosu względem wytrzymałości.
+  Blacha zachowuje kształt w locie. Części wyposażenia mają własne mocowania.
+  - `obraz/podzialPlyt.js` dzieli długie krawędzie przy wczytaniu. Mapa wysokości i testy nieuszkodzonych płyt
+    używają oryginalnych trójkątów. W grze `indeksPlyt.js` dołącza gęste trójkąty do wspólnego indeksu modelu,
+    gdy choć jeden jego egzemplarz ma uszkodzoną daną płytę. Po zniknięciu ostatniego wraca prosty indeks.
+    W `poza` (48 liczb na obiekt) kanał `w` drugiej reszty przenosi głębokość wgniotu,
+    ostatnie 3 vec4 to punkt i długość łuku, kierunek i przesunięcie, normalna i kąt. Przechodzą przez migawkę.
+  - `plyty/luk.js` i `lukPlytyTSL.js` muszą być zgodne. Najpierw lokalny wgniot i łuk o krzywiźnie malejącej
+    ku bokom, potem reszty szkieletu z sześciu wag bajtowych normalizowanych przez sumę. Dotyczy też cienia.
+  - `plyty/geometriaTrafien.js` zapamiętuje wygięte wierzchołki i pudła grup 16 trójkątów raz na model i obiekt.
+    Kluczem są reszty i łuk. Zmiana egzemplarza o innym kształcie wymaga przeliczenia, sam ruch bryły nie.
+    Osobna lista odgiętych płyt pozwala trafić w brzeg lub przez szczelinę w tym samym kroku co poprzedni pocisk.
+    Odcinek lotu odłamka sprawdza też te trójkąty. Styk dwóch kadłubów dodaje do bryły z mapy wysokości próbkę
+    najbardziej wystającego wierzchołka zagięcia. Pęd dostaje węzeł przeciwległego mocowania.
+  - Sprawdzenie geometrii przez `node --test tests/odgieciaPlyt.test.mjs`, koszt kroku rdzenia przez
+    `node scripts/walka-odgiecia.mjs 40` (Atlas przeciw Bellatorowi, nastawy gry, okna kroków liczone od spustu).
 - `walka/celowanie.js` — `wyprzedzenie`, `liniaPrzezKadlub`, `celKursora` (strona: promień kursora po mapach wysokości
   okrętów LUSTRA — tylko odczyt).
 - `walka/migawkaWalki.js` — pakiet kroku: pociski (tablice), wieże okrętów (kurs, pochylenie, żywa, przeładowanie, błąd,
