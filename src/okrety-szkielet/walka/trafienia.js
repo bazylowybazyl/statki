@@ -10,6 +10,7 @@
 // chwili budowy > `ZAPAS` / 2, zmiana stanu obiektu albo zerwanie belki → przebudowa (~0,3–1 ms; w spoczynku i ruchu
 // sztywnym rama M stoi, więc siatka żyje długo). Pudła i odcinki mają zapas `ZAPAS`, więc dryf poniżej progu nie gubi
 // trafień.
+import { SiatkaWolnych } from './siatkaWolnych.js';
 import { POZA_FLOAT } from '../plyty/plyty.js';
 import { promienWObiekty } from '../plyty/bron.js';
 import { promienWBelki, STROJ_BELEK_BRONI } from '../plyty/bronBelki.js';
@@ -22,6 +23,7 @@ export class SiatkaTrafien {
     const n = ok.stan.n, m = ok.sz.a.length, nw = ok.sz.n;
     this.zbud = false;
     this.krok = -1;
+    this.wolne = new SiatkaWolnych(n);
     this.tObj = new Float32Array(n * 3);          // początek pozy obiektu przy budowie
     this.stObj = new Uint8Array(n);               // stan obiektu przy budowie
     this.Xb = new Float64Array(nw * 3);           // węzły przy budowie
@@ -126,7 +128,7 @@ export class SiatkaTrafien {
    * Kandydaci odcinka (rama M) o → o + d·L: obiekty → `kandO[0..nO)`, belki → `kandB[0..nB)`. Komórki pod odcinkiem
    * (DDA po rzucie XY), bez powtórzeń (znaczniki). Zwraca [nO, nB] w `out`.
    */
-  kandydaci(ox, oy, dx, dy, L, out) {
+  kandydaci(ox, oy, oz, dx, dy, dz, L, out) {
     this.licz.zapytania++;
     const C = SIATKA_TRAFIEN.komorka, W = this.W, H = this.H, x0 = this.x0, y0 = this.y0, off = this._off, wp = this._wp;
     let zn = ++this.znak;
@@ -154,9 +156,9 @@ export class SiatkaTrafien {
       if (ci === ci1 && cj === cj1) break;
       if (tmx < tmy) { if (tmx > L) break; tmx += tdx; ci += si; } else { if (tmy > L) break; tmy += tdy; cj += sj; }
     }
-    // płyty w locie — poza siatką
+    // płyty w locie — własna siatka (`siatkaWolnych.js`), budowana raz na krok w `promienOdcinka`
     const st = this.ok.stan, L2 = st.wolne;
-    for (let i = 0; i < L2.length; i++) { const o = L2[i]; if (st.stan[o] === 1 && ZO[o] !== zn) { ZO[o] = zn; KO[nO++] = o; } }
+    if (L2.length) nO = this.wolne.kandydaci(st, ox, oy, oz, dx, dy, dz, L, ZO, zn, KO, nO);
     this.licz.kandydaci += nO + nB;
     out[0] = nO; out[1] = nB;
     return out;
@@ -182,10 +184,12 @@ export function promienOdcinkaT(ok, siatka, krokId, O, D, L, pominObiekt) {
 
 export function promienOdcinka(ok, siatka, krokId, ox, oy, oz, dx, dy, dz, L, pominObiekt = -1) {
   siatka.odswiez(krokId);
-  siatka.kandydaci(ox, oy, dx, dy, L, _n);
+  if (ok.stan.wolne.length && (ok._wolneKrok !== krokId || siatka.wolne.nBud < 0 || siatka.wolne.nBud > ok.stan.wolne.length)) {
+    ok.stan.pozyWolnychDoPromienia(ok.model); siatka.wolne.buduj(ok.stan, ok.d.glb.trafienia.aabb); ok._wolneKrok = krokId;
+  }
+  siatka.kandydaci(ox, oy, oz, dx, dy, dz, L, _n);
   const nO = _n[0], nB = _n[1];
   if (!nO && !nB) return null;
-  if (ok._wolneKrok !== krokId && ok.stan.wolne.length) { ok.stan.pozyWolnychDoPromienia(ok.model); ok._wolneKrok = krokId; }
   const st = ok.stan;
   _wSt = st.stan; _wO = pominObiekt;
   const tp = nO ? promienWObiekty(st, ok.d.glb.trafienia, ox, oy, oz, dx, dy, dz, _wyk, L, siatka.kandO, nO) : null;
