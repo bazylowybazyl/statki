@@ -21,11 +21,16 @@ export const STROJ_LOTU = Object.freeze({ sprezystosc: 0.25, tarcie: 0.25, obrot
 const _c = { top: 0, bot: 0 }, _a = [0, 0, 0], _b = [0, 0, 0], _p = [0, 0, 0];
 const _traf = { o: 0, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
 
+let WERSJA = 0;
 export class BrylyOkretow {
+  // LUZ PŁYT (bez zmiany wyniku): `ruch` — suma największych przesunięć pudeł okrętów (na oś), `luz` — odstęp odcinka od
+  // najbliższego pudła z ostatniego `zderzenie`. Płyta nie może dojść do okrętu, póki jej droga + przyrost `ruch` < luz
+  // (`StanPlyt._lot`). `wersja` — nowy zestaw okrętów unieważnia zapamiętane odstępy.
   /** @param okrety [{ model (ModelSilnik), mapa (mapa wysokości, rama M), V (objetoscZMapy), obrys }] */
   constructor(okrety) {
     this.o = okrety.map((k) => ({ ...k, poprz: { pos: [0, 0, 0], R: new Float64Array(9), sh: [0, 0, 0] }, pudlo: new Float64Array(6) }));
     this.licz = { testyPudel: 0, odcinki: 0, probki: 0, zderzenia: 0 };
+    this.ruch = 0; this.luz = 0; this.wersja = ++WERSJA; this._stare = new Float64Array(6);
     this.poczatekKroku();
   }
   /** Okręt dodany w biegu (nowa gra, `swiat/swiatOkretow.js`): { model, mapa, V, obrys }. */
@@ -34,7 +39,7 @@ export class BrylyOkretow {
     const r = s.model.ramaM, p = s.poprz;
     for (let q = 0; q < 3; q++) { p.pos[q] = r.pos[q]; p.sh[q] = r.sh[q]; }
     for (let q = 0; q < 9; q++) p.R[q] = r.R[q];
-    this.o.push(s);
+    this.o.push(s); this.wersja = ++WERSJA;
   }
   /** Okręt usunięty w biegu (po modelu silnika). */
   usun(model) { const i = this.o.findIndex((s) => s.model === model); if (i >= 0) this.o.splice(i, 1); }
@@ -48,8 +53,11 @@ export class BrylyOkretow {
   }
   /** Po kroku silnika (ramy policzone): pudła okrętów w świecie — suma obrysu w ramie poprzedniej i bieżącej + zapas. */
   poKrokuSilnika() {
+    let maks = 0;
+    const S = this._stare;
     for (const s of this.o) {
       const B = s.pudlo, ob = s.obrys, m = s.model;
+      for (let q = 0; q < 6; q++) S[q] = B[q];
       B[0] = B[1] = B[2] = Infinity; B[3] = B[4] = B[5] = -Infinity;
       for (let k = 0; k < 2; k++) {
         const r = k === 0 ? s.poprz : m.ramaM;
@@ -62,7 +70,9 @@ export class BrylyOkretow {
       }
       const zap = s.mapa.cell * 2 + (s.stan?.odgiecia.zapas || 0);
       B[0] -= zap; B[1] -= zap; B[2] -= zap; B[3] += zap; B[4] += zap; B[5] += zap;
+      for (let q = 0; q < 6; q++) { const d = Math.abs(B[q] - S[q]); if (!(d <= maks)) maks = d; }
     }
+    this.ruch += maks;
   }
 
   /**
@@ -72,14 +82,20 @@ export class BrylyOkretow {
    */
   zderzenie(ax, ay, az, bx, by, bz, out) {
     const lx0 = Math.min(ax, bx), ly0 = Math.min(ay, by), lz0 = Math.min(az, bz), lx1 = Math.max(ax, bx), ly1 = Math.max(ay, by), lz1 = Math.max(az, bz);
-    let best = Infinity;
+    let best = Infinity, luz = 1e30;
     for (let i = 0; i < this.o.length; i++) {
       const s = this.o[i], B = s.pudlo;
       this.licz.testyPudel++;
-      if (lx1 < B[0] || lx0 > B[3] || ly1 < B[1] || ly0 > B[4] || lz1 < B[2] || lz0 > B[5]) continue;
+      if (lx1 < B[0] || lx0 > B[3] || ly1 < B[1] || ly0 > B[4] || lz1 < B[2] || lz0 > B[5]) {
+        const g = Math.max(B[0] - lx1, lx0 - B[3], B[1] - ly1, ly0 - B[4], B[2] - lz1, lz0 - B[5]);
+        if (g < luz) luz = g;
+        continue;
+      }
+      luz = 0;
       const t = this._odcinek(s, ax, ay, az, bx, by, bz, best, out);
       if (t < best) { best = t; out.okret = i; }
     }
+    this.luz = luz;
     if (best === Infinity) return false;
     this.licz.zderzenia++;
     return true;

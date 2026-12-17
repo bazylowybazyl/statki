@@ -344,6 +344,7 @@ export class StanPlyt {
 
   /** Stan startowy lotu = bieżący (wp, wq, wv, ww) w chwili t; rekord karty do wysyłki. */
   _kotwicz(o, t) {
+    if (this.prog) this.prog[o] = 0;      // zmiana toru — odstęp od okrętów (`_lot`) liczony od nowa
     this.lotT0[o] = t;
     for (let q = 0; q < 3; q++) this.lotP0[o * 3 + q] = this.wp[o * 3 + q];
     for (let q = 0; q < 4; q++) this.lotQ0[o * 4 + q] = this.wq[o * 4 + q];
@@ -427,6 +428,10 @@ export class StanPlyt {
       }
     }
     const zdo = this.zderzeniaDoS;
+    // próg luzu płyty (`BrylyOkretow.ruch` / `luz`): póki ruch okrętów + droga płyty < próg, zderzenie jest niemożliwe
+    if (!this.prog || this.prog.length < this.stan.length) this.prog = new Float64Array(this.stan.length);
+    const prog = this.prog, ruch = bryly ? bryly.ruch : 0;
+    if (bryly && this._luzWersja !== bryly.wersja) { prog.fill(0); this._luzWersja = bryly.wersja; }
     for (let i = 0; i < n; i++) {
       const o = L[i];
       if (this.stan[o] !== 1) continue;
@@ -436,10 +441,15 @@ export class StanPlyt {
       for (let q = 0; q < 4; q++) this.wqPrev[b4 + q] = this.wq[b4 + q];
       this._wChwili(o, t1);
       // krok oderwania: początek odcinka liczony z ramy bieżącej — bez testu (odłam i tak startuje przy kadłubie)
-      if (bryly && this.krokOderw[o] !== this._krokNr &&
-        bryly.zderzenie(this.wpPrev[b3], this.wpPrev[b3 + 1], this.wpPrev[b3 + 2], this.wp[b3], this.wp[b3 + 1], this.wp[b3 + 2], H)) {
-        this._zderzenie(o, H, t1);
-        if (this.stan[o] !== 1) continue;
+      if (bryly && this.krokOderw[o] !== this._krokNr) {
+        const vm = Math.max(Math.abs(this.wv[b3]), Math.abs(this.wv[b3 + 1]), Math.abs(this.wv[b3 + 2])) * 1.0001;
+        if (!(ruch + vm * t1 < prog[o])) {
+          if (bryly.zderzenie(this.wpPrev[b3], this.wpPrev[b3 + 1], this.wpPrev[b3 + 2], this.wp[b3], this.wp[b3 + 1], this.wp[b3 + 2], H)) {
+            this._zderzenie(o, H, t1);
+            prog[o] = 0;
+            if (this.stan[o] !== 1) continue;
+          } else prog[o] = bryly.luz > 1 ? bryly.luz - 0.5 + ruch + vm * t1 : 0;
+        }
       }
       if (taran && taran.aktywny && taran.wnikniecie(this.wp[b3], this.wp[b3 + 1], this.wp[b3 + 2], _w)) this._odbijOdTaranu(taran, o, _w, t1);
     }
