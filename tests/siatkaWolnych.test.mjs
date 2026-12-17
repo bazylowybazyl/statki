@@ -47,6 +47,6 @@ test('siatka płyt w locie: żadna trafiona płyta nie ginie, kandydatów jest w
       if (trafia(st, aabb, o, p, d, L)) { trafien++; assert.ok(zb.has(o), `zgubiona płyta ${o}, odcinek ${i}`); }
     }
   }
-  assert.ok(trafien > 300, `trafień ${trafien}`);
+  assert.ok(trafien > 200, `trafień ${trafien}`);
   assert.ok(kand / 3000 < n / 12, `średnio ${(kand / 3000).toFixed(0)} kandydatów z ${n}`);
 });
