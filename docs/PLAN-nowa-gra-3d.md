@@ -487,6 +487,13 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-17: DUŻA BITWA — SIATKA PŁYT W LOCIE, ODGINANIE PŁYT I PANEL BITEW W `main` (`08564359`). Licznik P użytkownika
+  (41 okrętów): fizyka 45 ms na krok przy budżecie 16,7, karta 12–13 ms, procesor strony ~9 ms. Przyczyna: każdy pocisk testował
+  wszystkie oderwane płyty (po 90 s ~23 tys. w locie); `walka/siatkaWolnych.js` daje kandydatów z siatki, przebieg bitwy
+  identyczny. Krok w Node, 20 na 20, 75–90 s: 52 → 31 ms (bez odginania płyt 77 → 16). Praca z głównego folderu (odginanie
+  i wyginanie płyt, panel bitew pod G) zacommitowana na słowo użytkownika (`cd533f2d`). Pełny zestaw 6075 / 8 znanych
+  czerwonych. NASTĘPNE: `zderzenie` i `_lot` płyt w locie (~10 ms — uśpić dalekie), koszt odginania, potem render i okręty
+  na wątku strony. Scena `aiOdwrot` (ostrożny) kończy się śmiercią wroga w odwrocie — do przestrojenia.
 - 2026-12-17: AI BEZ TARCZY WALCZY DALEJ W `main` (`8ef1d4f8`). Odwrót na odbudowę tarczy ma tylko agresja „ostrożny”.
   Bitwa 4 na 4 w Node (150 s): czas w odwrocie 57% → 0%, średnia odległość do celu 9,9 → 5,5 tys. j. ZALEGŁE: sceny `aiOdwrot`,
   `kadrOdwrot`, `odwrotProby` narzędzia muszą ustawić agresję „niska” (plik miał cudzą pracę w `main`). DO ZROBIENIA: szersza
