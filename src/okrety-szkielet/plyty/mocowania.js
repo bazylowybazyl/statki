@@ -18,6 +18,8 @@
 // Obiekt oderwany leci jako jedna bryła w kształcie z chwili zerwania (reszty zamrożone w układzie obiektu).
 
 export const MAX_MOC = 6;
+export const LUK = 12 + MAX_MOC * 4;
+export const POZA_FLOAT = LUK + 12;  // + punkt, kierunek i normalna z parametrami łuku
 /** Udział zerwanych belek węzła, od którego węzeł liczy się jako zerwany. */
 export const PROG_WEZLA = 0.34;
 /** Rozciągnięcie blachy między punktami mocowania (Δl / l) przy wytrzymałości mocowania 1. */

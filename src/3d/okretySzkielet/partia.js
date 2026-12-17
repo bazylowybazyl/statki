@@ -4,10 +4,10 @@
 //
 // Jedna siatka na okręt (wszystkie materiały GLB; numer materiału w atrybucie `obj`, parametry PBR w tablicy uniformów). Wierzchołek: pozycja spoczynkowa (rama P0),
 // normalna, barwa (unorm8), identyfikator obiektu (`obj`), wagi skórowania do 6 punktów mocowania (`skinA`, `skinB`
-// unorm8). Pozy obiektów w JEDNYM buforze storage (`StorageBufferAttribute`, 9 × vec4 na obiekt: wiersze R | t, 6 reszt
+// unorm8). Pozy obiektów w JEDNYM buforze storage (`StorageBufferAttribute`, 12 × vec4 na obiekt: wiersze R | t, 6 reszt i 3 wektory łuku
 // w układzie obiektu) — wspólnym dla wszystkich materiałów; strona wysyła tylko zmieniony zakres obiektów.
-// Wierzchołek: v' = R (v + Σ w_k r_k / Σ w_k) + t, normalna R n (gięcie nie obraca normalnej — płyty wygięte o kilka
-// jednostek na 30 j. długości). Grupa siatek wisi w RAMIE M (macierz grupy = poza ciała głównego, `ramaM`).
+// Łuk obraca też normalną. Potem nakładamy reszty szkieletu i pozę bryły.
+// Grupa siatek wisi w RAMIE M (macierz grupy = poza ciała głównego, `ramaM`).
 // GRA (krok 3, 2026-12-13 — dług „MATERIAŁ NA OKRĘT” z reguły `gra-3d` zdjęty): GRAF RAZ NA RODZAJ. Pozy i rekordy lotu
 // WSZYSTKICH okrętów w jednej puli buforów storage (`ZasobyPlyt`: zakres obiektów na okręt, przydział i zwrot w biegu),
 // parametry PBR materiałów GLB w puli tablicy (zakres na MODEL), geometria — raz na model (wspólna dla okrętów tego
@@ -17,6 +17,8 @@
 // Części ukryte w obrazie (wieże zastąpione modelem broni, `walka/gniazda.js` — `ukryjCzesc`) wypadają z geometrii
 // modelu; trafienia fizyki mają swoje dane (`d.glb.trafienia`) bez zmian.
 import * as THREE from 'three/webgpu';
+import { lukPlytyTSL } from './lukPlytyTSL.js';
+import { IndeksPlyt } from './indeksPlyt.js';
 import { Fn, attribute, clamp, cross, dFdx, dFdy, positionView, normalView, smoothstep, tan, cos, dot, float, hash, int, length, max, min, mix, mx_noise_float, normalGeometry, normalLocal, normalize, positionGeometry, select, sin, storage, uniform, varying, vec3, vec4 } from 'three/tsl';
 import { SWIATLO_KADLUBA, klonZHakami, zastosujSwiatloKadluba } from './swiatloKadluba.js';
 import { LOT_FLOAT, POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
@@ -162,7 +164,7 @@ export class ZasobyPlyt {
     if (nOb >= OBJ_MAT) throw new Error(`płyty: ${nOb} obiektów — więcej niż OBJ_MAT (${OBJ_MAT})`);
     const pbr = this.pbrDla(klucz, partie);
     let nW = 0, nI = 0;
-    for (const P of partie) { nW += P.pos.length / 3; nI += P.idx.length; }
+    for (const P of partie) { nW += P.pos.length / 3; nI += (P.idxP0 || P.idx).length; }
     const pos = new Float32Array(nW * 3), nor = new Float32Array(nW * 3), col = new Uint8Array(nW * 4), skA = new Uint8Array(nW * 4), skB = new Uint8Array(nW * 4);
     const obj = new Float32Array(nW), idx = new Uint32Array(nI);
     let w0 = 0, i0 = 0;
@@ -170,9 +172,10 @@ export class ZasobyPlyt {
       const n = P.pos.length / 3;
       pos.set(P.pos, w0 * 3); nor.set(P.nor, w0 * 3); col.set(P.col, w0 * 4); skA.set(P.skinA, w0 * 4); skB.set(P.skinB, w0 * 4);
       for (let k = 0; k < n; k++) obj[w0 + k] = P.obj[k] + m * OBJ_MAT;
-      for (let t = 0; t < P.idx.length; t += 3) {
-        if (ukryte && ukryte.has(P.obj[P.idx[t]])) continue;
-        idx[i0++] = P.idx[t] + w0; idx[i0++] = P.idx[t + 1] + w0; idx[i0++] = P.idx[t + 2] + w0;
+      const I = P.idxP0 || P.idx;
+      for (let t = 0; t < I.length; t += 3) {
+        if (ukryte && ukryte.has(P.obj[I[t]])) continue;
+        idx[i0++] = I[t] + w0; idx[i0++] = I[t + 1] + w0; idx[i0++] = I[t + 2] + w0;
       }
       w0 += n;
     });
@@ -191,7 +194,9 @@ export class ZasobyPlyt {
     // ten sam pipeline; stara geometria zwolniona). Bez Workera (testy w Node) — od razu. Bez nowego wyglądu (dema) — bez fazy.
     const nV = G.pos.length / 3;
     const g = nowaGeometria(G, null);
-    g0 = { geo: g, naprawa, pbr, lampy: lampyModelu(partie, ukryte), faza: null, siatki: new Set() };
+    const podzial = d.glb.trafienia?.zagiete ? new IndeksPlyt(d.glb.trafienia, nOb, OBJ_MAT) : null;
+    podzial?.ustawGeometrie(g);
+    g0 = { geo: g, podzial, naprawa, pbr, lampy: lampyModelu(partie, ukryte), faza: null, siatki: new Set() };
     if (this.nowyWyglad && opcje.faza !== false) {
       g0.faza = { wierzcholkiZrodla: nV, msWatekStrony: 0, msWorker: null, gotowa: false };
       const t0 = performance.now();
@@ -211,6 +216,7 @@ export class ZasobyPlyt {
   _podmienGeometrie(g0, U, stat) {
     const t0 = performance.now();
     const stara = g0.geo, g = nowaGeometria(U, U.faza);
+    g0.podzial?.ustawGeometrie(g);
     g0.geo = g;
     for (const s of g0.siatki) s.geometry = g;
     if (stara !== g) stara.dispose();
@@ -329,9 +335,11 @@ export class ZasobyPlyt {
       d.addAssign(P.element(o.add(6)).xyz.mul(wa.w));
       d.addAssign(P.element(o.add(7)).xyz.mul(wb.x));
       d.addAssign(P.element(o.add(8)).xyz.mul(wb.y));
-      const v = vec3(positionGeometry.add(d.div(s))).toVar();
+      const v = vec3(positionGeometry).toVar();
       const r0 = vec4(P.element(o)).toVar(), r1 = vec4(P.element(o.add(1))).toVar(), r2 = vec4(P.element(o.add(2))).toVar();
       const n = vec3(normalGeometry).toVar();
+      lukPlytyTSL(P, o, v, n);
+      v.addAssign(d.div(s));
       const nA = vec3(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n)).toVar();
       const pA0 = vec3(dot(r0.xyz, v).add(r0.w), dot(r1.xyz, v).add(r1.w), dot(r2.xyz, v).add(r2.w));
       // płyta przypięta gnie się z kadłubem — przy odciętej części nie (znacznik w w pierwszej reszty, `plyty.js`)
@@ -483,6 +491,7 @@ export class PartiePlyt {
     this.lot = zasoby.atrLot.array.subarray(this.baza * LOT_FLOAT, (this.baza + nOb) * LOT_FLOAT);
     this.poza.fill(0); this.lot.fill(0);
     const G = zasoby.geometria(d, ukryte, opcje);
+    this.zagiete = G.podzial ? new Uint8Array(nOb) : null;
     this.naprawa = G.naprawa;
     this.lampy = G.lampy || [];
     this.grupa = new THREE.Group();
@@ -516,6 +525,7 @@ export class PartiePlyt {
   /** Wysyłka zmienionych obiektów [lo, hi) (zakresy puli zbierane do końca klatki). */
   wyslij(lo, hi) {
     if (hi <= lo) return 0;
+    this.G.podzial?.zmien(this.zagiete, this.poza, lo, hi);
     zbierzZakresy(this.z.atrPoz, (this.baza + lo) * POZA_FLOAT, (hi - lo) * POZA_FLOAT);
     return hi - lo;
   }
@@ -555,6 +565,7 @@ export class PartiePlyt {
   /** Zwrot zakresu puli (okręt usunięty); geometria modelu i materiał bazowy zostają. */
   zwolnij() {
     if (this.baza < 0) return;
+    this.G.podzial?.zmien(this.zagiete, null, 0, this.nOb);
     this.z.zwolnij(this.baza, this.nOb);
     this.baza = -1;
     this.grupa.removeFromParent();

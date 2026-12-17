@@ -6,7 +6,7 @@
 // z lustra (`ok.strona`, `ok.aiStan` z migawki). Pilot, mózg, wybór celu, wykrywanie i ogień NPC liczy rdzeń w workerze
 // (`src/okrety-szkielet/ai/`) — tu nic z tego.
 // KLAWISZE deweloperskie: F3 — wrogi Bellator z AI przed dziobem (kolejne na zmianę w lewo i w prawo), F1 — AI okrętów
-// bojowych strony wroga wł. / wył. (frachtowiec i TN bez mózgu bojowego). PRZEŁĄCZNIKI W GRZE (panel F2): „Kukły przy starcie: bierne / z AI”, „Przeciwnik: celność”,
+// bojowych strony wroga wł. / wył., G — panel flot obu stron. PRZEŁĄCZNIKI W GRZE (panel F2): „Kukły przy starcie: bierne / z AI”, „Przeciwnik: celność”,
 // „Przeciwnik: agresja” — na żywo.
 // Hak narzędzi `window.__gra.ai`: stan(), dodaj(model, o), wlacz(id, wl), wszystkie(wl), kukly(wl), ustaw({ celnosc,
 // agresja }), strona(id, s), ustawienia(), stats().
@@ -14,6 +14,7 @@
 import { PRZELACZNIK_KUKIEL, PRZELACZNIK_CELNOSCI, PRZELACZNIK_AGRESJI, miejscePrzedDziobem, stanOkretowAi, liniaAi } from './stanAi.js';
 import { AI_DOMYSLNE } from '../../data/aiOkretow.js';
 import { bojowyWrog } from '../../okrety-szkielet/ai/ai.js';
+import { panelFlot } from './panelFlot.js';
 
 const S = { ust: { ...AI_DOMYSLNE }, kukly: false, nrWroga: 0, gotowy: false, bazaStrzalow: new Map() };
 
@@ -48,9 +49,12 @@ export const modulAi = {
     wyslijUstawienia(ctx);
     ctx.F.ai('kukly', S.kukly);
     S.gotowy = true;
+    if (typeof document !== 'undefined') this.panel = panelFlot(ctx);
   },
 
   akcja(id, ctx) {
+    if (id === 'ai.floty') { this.panel?.przelacz(); return true; }
+    if (id === 'ai.zamknijFloty' && this.panel?.otwarty) { this.panel.przelacz(false); return true; }
     if (id === 'ai.dodajWroga') { dodaj(ctx, 'bellator'); return true; }
     if (id === 'ai.przelacz') {
       const fiz = ctx.fiz;
@@ -61,10 +65,14 @@ export const modulAi = {
     return false;
   },
 
-  liniaHud(ctx) { return ctx.fiz ? liniaAi(ctx.fiz) : ''; },
+  liniaHud(ctx) {
+    if (this.panel?.otwarty) this.panel.liczniki();
+    return ctx.fiz ? liniaAi(ctx.fiz) : '';
+  },
 
   hak(ctx) {
     return {
+      panel: (wl) => this.panel?.przelacz(wl),
       /** Okręty lustra: id, model, strona, AI, tryb mózgu, id celu, odległość do celu, działający, pozycja (fizyka). */
       stan: () => stanOkretowAi(ctx.fiz),
       /** Okręt przed dziobem gracza: model, { odl, bok, dz, strona ('piraci' | 'tn' | 'neutralny'), ai } → Promise id. */

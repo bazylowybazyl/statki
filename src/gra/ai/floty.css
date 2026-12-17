@@ -1,0 +1,110 @@
+/* Poligon (G). Własny przycisk obok F2, panel ponad kokpitem, pod kurtyną gry. */
+#floty-przycisk, #floty-panel {
+  position: fixed;
+  left: 12px;
+  z-index: 46;
+  box-sizing: border-box;
+  color: var(--ink);
+  font: 12px ui-monospace, Consolas, monospace;
+  user-select: none;
+}
+#floty-przycisk {
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100px;
+  padding: 4px 10px;
+  border: 1px solid #ffb07061;
+  border-radius: 5px;
+  background: #101419eb;
+  cursor: pointer;
+}
+#floty-przycisk svg { width: 16px; height: 14px; color: var(--accent); }
+#floty-przycisk:hover, #floty-przycisk[aria-expanded=true] { border-color: var(--accent); background: #37271e; }
+#floty-przycisk b { color: var(--accent); }
+#floty-panel {
+  --tn: #80dcfb;
+  --piraci: #ff958c;
+  --dim: #9cabb9;
+  bottom: 46px;
+  width: min(450px, calc(100vw - 24px));
+  max-height: calc(100vh - 60px);
+  padding: 15px 17px 13px;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  background: linear-gradient(140deg, #121f2bfa, #080f18fa 55%);
+  border: 1px solid #40505e;
+  border-radius: 8px;
+  box-shadow: 0 8px 32px #0009;
+  cursor: default;
+}
+body:not(.z-kokpitem) #floty-przycisk { bottom: 110px; }
+body:not(.z-kokpitem) #floty-panel { bottom: 144px; max-height: calc(100vh - 156px); }
+body.bez-hud #floty-przycisk, body.bez-hud #floty-panel, #floty-panel[hidden] { display: none; }
+/* Przy pomiarach zostaw licznik P na widoku, jeśli oba panele mieszczą się obok siebie. */
+@media (min-width: 1060px) {
+  body:has(#perf-gry:not([hidden])) #floty-panel { left: calc(24px + clamp(380px, 38vh, 532px)); }
+}
+#floty-panel .tn { --barwa: var(--tn); color: var(--tn); }
+#floty-panel .piraci { --barwa: var(--piraci); color: var(--piraci); }
+#floty-panel button {
+  color: var(--barwa, var(--ink));
+  font: inherit;
+  padding: 0 8px;
+  min-height: 30px;
+  border-radius: 4px;
+  border: 1px solid #3c4b5a;
+  background: #172330;
+  cursor: pointer;
+}
+#floty-panel button:not(:disabled):hover { border-color: currentColor; filter: brightness(1.23); }
+#floty-panel button:not(:disabled):active { filter: brightness(.8); }
+#floty-panel button:disabled { opacity: .38; cursor: default; }
+#floty-panel header, #floty-panel .stan, #floty-panel .model, #floty-panel .rozmiary { display: flex; align-items: center; gap: 10px; }
+#floty-panel header svg { width: 23px; color: var(--accent); }
+#floty-panel header strong { font: 600 19px "Segoe UI", system-ui, sans-serif; margin-right: auto; }
+#floty-panel header button { font-size: 11px; color: var(--dim); background: none; border-color: transparent; padding: 0 4px; }
+#floty-panel [data-zamknij] { font-size: 21px; line-height: 1; }
+#floty-panel kbd { color: var(--ink); font: inherit; border-radius: 3px; border: 1px solid #465460; padding: 1px 4px; }
+body:has(#perf-gry:not([hidden])) #floty-panel [data-perf] { color: var(--tn); }
+#floty-panel .stan { margin: 8px 0 14px; gap: 16px; color: var(--dim); font-size: 11px; }
+#floty-panel .stan b { font-weight: 500; }
+#floty-panel .stan span { margin-left: auto; color: var(--accent); }
+#floty-panel .tryb, #floty-panel .posilki { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#floty-panel .tryb { gap: 3px; padding: 3px; background: #030911ad; border: 1px solid var(--line); border-radius: 6px; }
+#floty-panel .tryb button { color: var(--dim); background: transparent; border-color: transparent; }
+#floty-panel .tryb [aria-pressed=true] { background: #273747; border-color: #3a4d5e; color: white; }
+#floty-panel .rzad { display: grid; grid-template-columns: minmax(0, 1fr) 24% 24%; gap: 10px; align-items: center; min-height: 54px; border-bottom: 1px solid var(--line); }
+#floty-panel .nazwy { min-height: 38px; color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: 1.2px; }
+#floty-panel .nazwy span:not(:first-child) { text-align: center; }
+#floty-panel .model { font: 600 14px/1.3 "Segoe UI", system-ui, sans-serif; }
+#floty-panel .model svg { width: 53px; height: 30px; color: #b7c8da; flex: none; }
+#floty-panel small { display: block; font-size: 11px; font-weight: 400; color: var(--dim); }
+#floty-panel small::first-letter { text-transform: uppercase; }
+#floty-panel .jeden, #floty-panel .posilki button {
+  width: 100%;
+  font-weight: 600;
+  border-color: color-mix(in srgb, var(--barwa) 35%, transparent);
+  background: color-mix(in srgb, var(--barwa) 10%, transparent);
+}
+#floty-panel .liczba { display: flex; align-items: center; justify-content: space-between; font-size: 15px; }
+#floty-panel .liczba button { padding: 0; width: 30%; }
+#floty-panel[data-tryb=jeden] .liczba, #floty-panel[data-tryb=sklad] .jeden { display: none; }
+#floty-panel .rozmiary { margin: 14px 0 10px; gap: 5px; }
+#floty-panel .rozmiary span { color: var(--dim); margin-right: 6px; }
+#floty-panel .rozmiary button { flex: 1; padding: 0; }
+#floty-panel .rozmiary [aria-pressed=true] { border-color: var(--accent); background: #ffb07020; color: var(--accent); }
+#floty-panel .posilki button { min-height: 36px; }
+#floty-panel .bitwa { width: 100%; margin-top: 9px; color: #201206; background: var(--accent); border: none; min-height: 40px; font: bold 15px "Segoe UI", system-ui, sans-serif; }
+#floty-panel .info, #floty-panel footer { font: 12px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--dim); }
+#floty-panel .info { margin-top: 10px; color: var(--ink); }
+#floty-panel footer button { color: var(--ink); background: transparent; padding: 0 4px; border: 0; min-height: 20px; }
+#floty-panel footer kbd { font-size: 10px; }
+@media (max-width: 450px) {
+  #floty-panel { padding: 10px; }
+  #floty-panel .model svg { display: none; }
+  #floty-panel .stan, #floty-panel .rzad, #floty-panel header { gap: 5px; }
+  #floty-panel header strong { font-size: 16px; }
+}

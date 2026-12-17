@@ -194,7 +194,9 @@ export class OkretSzkieletu {
     this.pk = lustro ? null : punktyStyku(d.probki, this.model.P0, sz.n, [0, 0, 0]);
     this.styk = lustro ? { slady: new Float32Array(0), nSladow: 0, dmaxRamy: 0 } : new StykSzkieletu(this.model, this.pk);
     this.los = prng(ziarno);
-    this.stan = new StanPlyt(d.M, { P0: this.model.P0, stopnie: stopnieWezlow(sz), mapa: d.mapa, com: [0, 0, 0], klasy: d.pj, los: this.los, twardosc: d.twardosc || 1 });
+    this.stan = new StanPlyt(d.M, { P0: this.model.P0, stopnie: stopnieWezlow(sz), mapa: d.mapa, com: [0, 0, 0],
+      klasy: d.pj, los: this.los, twardosc: d.twardosc || 1, lustro, trafienia: d.glb.trafienia });
+    if (!lustro) this.styk.plyty = this.stan;
     // części udające konstrukcję (kratownica pocięta w komórki) — ukryte: konstrukcję rysują bryły belek fizyki
     for (let o = 0; o < d.M.n; o++) if (/^czesc__kratownica/.test(d.M.nazwa[o])) this.stan.ukryj(o);
     this.X = new Float64Array(sz.n * 3);
@@ -465,7 +467,7 @@ export class ScenaSzkieletu {
     this.ai.poResecie();
     // odłamki w locie zderzają się z bryłą każdego okrętu (`plyty/lotOdlamkow.js`); `zderzeniaOdlamkow = false` — dawny lot
     // bez zderzeń (A/B)
-    this.bryly = new BrylyOkretow(this.okrety.map((ok) => ({ model: ok.model, mapa: ok.d.mapa, V: ok.d.objetosc, obrys: ok.d.obrys })));
+    this.bryly = new BrylyOkretow(this.okrety.map((ok) => ({ model: ok.model, mapa: ok.d.mapa, V: ok.d.objetosc, obrys: ok.d.obrys, stan: ok.stan, trafienia: ok.d.glb.trafienia })));
     this.ustawSprezystosc(!!this.sprezystosc);
     this.ustawZgniot(this.trybZgniotu);
     if (this.zderzeniaOdlamkow === undefined) this.zderzeniaOdlamkow = true;

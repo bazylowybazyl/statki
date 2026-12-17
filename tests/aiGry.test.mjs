@@ -138,7 +138,11 @@ test('NPC dolatuje i trzyma dystans bojowy, wisi nad celem, trafia biernego grac
   const v = b.model.bodies[0].vel;
   assert.ok(Math.hypot(v.x, v.y) < 200, 'nie przelatuje obok — trzyma się punktu');
   assert.ok((L.traf.get(`${b.id}>${g.id}`) || 0) > 5, `trafienia w gracza: ${L.traf.get(`${b.id}>${g.id}`)}`);
-  assert.ok(g.zerwLicz > 0 && g.stan.licz.oderwane > 0, 'gracz traci belki i płyty');
+  assert.ok(g.stan.licz.oderwane > 0, 'gracz traci płyty');
+  // Przy zawiniętej płycie drugi pocisk tej samej salwy może trafić w inną
+  // warstwę. Na przerwanie belki uwzględniamy też następną salwę NPC.
+  kroki(sc, 5, L.zbierz);
+  assert.ok(g.zerwLicz > 0, 'gracz traci belki');
 });
 
 test('wróg z F3 (5 km przed dziobem) obchodzi rząd kukieł między sobą a graczem i dochodzi do walki', BEZ, async () => {

@@ -375,6 +375,7 @@ export class Wnetrznosci {
       const l = d > 1e-6 ? d : 1, ux = d > 1e-6 ? mx / l : 0, uy = d > 1e-6 ? my / l : 0, uz = d > 1e-6 ? mz / l : 1;
       const kx = Rm[0] * ux + Rm[1] * uy + Rm[2] * uz, ky = Rm[3] * ux + Rm[4] * uy + Rm[5] * uz, kz = Rm[6] * ux + Rm[7] * uy + Rm[8] * uz;
       st.hp[o] = 0;
+      st.odgnij(o, cx, cy, cz, ux, uy, uz);
       if (st.oderwij(m, o, PRZYCZYNA.BRON, kx * v, ky * v, kz * v, this.sc.czas)) nPl++;
     }
     _wynik.plyty = nPl;

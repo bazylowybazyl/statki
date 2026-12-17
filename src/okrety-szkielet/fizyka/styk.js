@@ -26,6 +26,7 @@ export class StykSzkieletu {
   /** @param model ModelSilnik, @param pk punkty styku (`punktyStyku`) */
   constructor(model, pk) {
     this.model = model; this.pk = pk;
+    this.plyty = null;
     this.indeks = new IndeksStyku(pk.rest, pk.n, 16);
     this.kand = new Int32Array(1024); this.nKand = 0;
     this.obce = new Int32Array(0); this._werObcych = -1;

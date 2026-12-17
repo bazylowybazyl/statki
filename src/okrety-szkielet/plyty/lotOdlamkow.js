@@ -2,12 +2,13 @@
 //
 // 12-09, użytkownik: „odłamki fizyczne… żeby nie przelatywały przeze mnie, tylko się odbijały / niszczyły”. Płyta lub
 // część w locie (środek obiektu) zderza się z bryłą KAŻDEGO okrętu sceny: bryła = mapa wysokości okrętu (kolumny wierzch /
-// dno w ramie M, ta sama co styk okrętów), bez odkształceń. Test na ODCINKU RUCHU WZGLĘDNEGO w kroku: początek w ramie
+// dno w ramie M, ta sama co styk okrętów) i odgięte płyty. Test na ODCINKU RUCHU WZGLĘDNEGO w kroku: początek w ramie
 // okrętu z poprzedniego kroku, koniec w ramie z tego kroku (bez tunelowania przy 500 j/s i obrocie okrętu); zderzenie
 // = WEJŚCIE (punkt na zewnątrz → punkt w bryle), więc odłam, który startuje w bryle (płyta zerwana z kadłuba, odłam
 // w strefie zgniotu), leci, dopóki z niej nie wyjdzie. Wstępnie pudło okrętu w świecie (suma pudeł z obu ram + zapas).
 // Odłamki nie zadają okrętom pędu ani szkód (iskry na stronie).
 import { kolumna } from '../fizyka/pole.js';
+import { promienWObiekty } from './bron.js';
 
 /** Nastawy lotu i zderzeń odłamków. drobny — rozmiar obiektu (przekątna pudła) [j.], poniżej którego odłamek się rozbija:
  *  przy prędkości normalnej ponad vRozbicia [j/s] albo przy odbiciu numer `odbiciaDoRozbicia`. */
@@ -18,6 +19,7 @@ export const STROJ_LOTU = Object.freeze({ sprezystosc: 0.25, tarcie: 0.25, obrot
   wypchniecie: 0.5, krokProbki: 2, maksProbek: 64 });
 
 const _c = { top: 0, bot: 0 }, _a = [0, 0, 0], _b = [0, 0, 0], _p = [0, 0, 0];
+const _traf = { o: 0, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
 
 export class BrylyOkretow {
   /** @param okrety [{ model (ModelSilnik), mapa (mapa wysokości, rama M), V (objetoscZMapy), obrys }] */
@@ -58,7 +60,7 @@ export class BrylyOkretow {
           if (wx > B[3]) B[3] = wx; if (wy > B[4]) B[4] = wy; if (wz > B[5]) B[5] = wz;
         }
       }
-      const zap = s.mapa.cell * 2;
+      const zap = s.mapa.cell * 2 + (s.stan?.odgiecia.zapas || 0);
       B[0] -= zap; B[1] -= zap; B[2] -= zap; B[3] += zap; B[4] += zap; B[5] += zap;
     }
   }
@@ -91,19 +93,34 @@ export class BrylyOkretow {
     { const dx = ax - p.pos[0], dy = ay - p.pos[1], dz = az - p.pos[2];
       _a[0] = R[0] * dx + R[3] * dy + R[6] * dz - p.sh[0]; _a[1] = R[1] * dx + R[4] * dy + R[7] * dz - p.sh[1]; _a[2] = R[2] * dx + R[5] * dy + R[8] * dz - p.sh[2]; }
     m.doRamy(bx, by, bz, _b);
-    const c = mapa.cell;
+    const c = mapa.cell, od = s.stan?.odgiecia;
+    const L = Math.sqrt((_b[0] - _a[0]) ** 2 + (_b[1] - _a[1]) ** 2 + (_b[2] - _a[2]) ** 2);
+    let brzeg = null;
+    const ile = od && od.n && L > 1e-5 ? od.kandydaci(_a[0], _a[1], _a[2], _b[0], _b[1], _b[2]) : 0;
+    if (ile) {
+      brzeg = promienWObiekty(s.stan, s.trafienia, _a[0], _a[1], _a[2],
+        (_b[0] - _a[0]) / L, (_b[1] - _a[1]) / L, (_b[2] - _a[2]) / L,
+        null, L * Math.min(limit, 1), od.kand, ile, _traf);
+      if (brzeg) limit = brzeg.t / L;
+    }
+    const t = this._wejscie(s, limit, L, c, ob, out);
+    if (!brzeg || t < limit) return t;
+    return this._odbicie(m, limit, brzeg.x, brzeg.y, brzeg.z, brzeg.nx, brzeg.ny, brzeg.nz, out);
+  }
+
+  _wejscie(s, limit, L, c, ob, out) {
+    const mapa = s.mapa;
     if (Math.max(_a[0], _b[0]) < ob.x0 - c || Math.min(_a[0], _b[0]) > ob.x1 + c || Math.max(_a[1], _b[1]) < ob.y0 - c || Math.min(_a[1], _b[1]) > ob.y1 + c ||
       Math.max(_a[2], _b[2]) < ob.z0 - c || Math.min(_a[2], _b[2]) > ob.z1 + c) return Infinity;
-    const L = Math.sqrt((_b[0] - _a[0]) ** 2 + (_b[1] - _a[1]) ** 2 + (_b[2] - _a[2]) ** 2);
     const n = Math.min(STROJ_LOTU.maksProbek, Math.max(1, Math.ceil(L / STROJ_LOTU.krokProbki)));
     let poprzW = this._wBryle(mapa, _a[0], _a[1], _a[2]);
     let t0 = 0, t1 = -1;
     for (let k = 1; k <= n; k++) {
-      const t = k / n;
-      if (t >= limit) break;
+      const t = Math.min(k / n, limit);
       this.licz.probki++;
       const w = this._wBryle(mapa, _a[0] + (_b[0] - _a[0]) * t, _a[1] + (_b[1] - _a[1]) * t, _a[2] + (_b[2] - _a[2]) * t);
       if (w && !poprzW) { t0 = (k - 1) / n; t1 = t; break; }
+      if (t >= limit) break;
       poprzW = w;
     }
     if (t1 < 0) return Infinity;
@@ -133,6 +150,9 @@ export class BrylyOkretow {
       const l = Math.sqrt(nx * nx + ny * ny) || 1; nx /= l; ny /= l;
       if (nx === 0 && ny === 0) nz = 1;
     }
+    return this._odbicie(s.model, t0, ox, oy, oz, nx, ny, nz, out);
+  }
+  _odbicie(m, t0, ox, oy, oz, nx, ny, nz, out) {
     // punkt wyjścia na zewnątrz (rama bieżąca) → świat; normalna → świat
     const wy = STROJ_LOTU.wypchniecie;
     m.zRamy(ox + nx * wy, oy + ny * wy, oz + nz * wy, _p);

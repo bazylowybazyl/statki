@@ -1,3 +1,4 @@
+import { podzielPlyty } from './podzialPlyt.js';
 // Demo „okręt na szkielecie z płytami” — CZYTNIK GLB (moduł czysty: ArrayBuffer → tablice; bez three).
 //
 // `pancernik-tn-plyty.glb` (1687 obiektów `plyta__…` / `czesc__…`, 2782 prymitywy, 13 materiałów) → PARTIE po
@@ -89,9 +90,6 @@ export function partieZGlb(glb, indeksObiektu, M, com, uklad = null) {
   }
   // 3) wypełnienie
   const nOb = M.n;
-  const triLicz = new Int32Array(nOb + 1);
-  const offsetPartii = new Int32Array(nMat); { let s = 0; for (let m = 0; m < nMat; m++) { offsetPartii[m] = s; s += nW[m]; } }
-  const totW = nW.reduce((a, b) => a + b, 0);
   const wagi = new Float64Array(MAX_MOC);
   for (const q of prym) {
     const pm = q.p.material ?? 0, P = partie[pm], o = q.o, Mw = q.M;
@@ -129,24 +127,51 @@ export function partieZGlb(glb, indeksObiektu, M, com, uklad = null) {
     }
     for (let t = 0; t < ind.count; t++) P.idx[P._i + t] = ind.d[t] + w0;
     P._i += ind.count; P._w += pos.count;
-    triLicz[o + 1] += ind.count;
   }
-  // 4) dane trafień: wszystkie wierzchołki (rama P0), trójkąty po obiekcie
-  const tpos = new Float32Array(totW * 3);
-  for (let m = 0; m < nMat; m++) tpos.set(partie[m].pos, offsetPartii[m] * 3);
-  const triStart = new Int32Array(nOb + 1);
-  for (let o = 0; o < nOb; o++) triStart[o + 1] = triStart[o] + triLicz[o + 1];
-  const tri = new Uint32Array(triStart[nOb]);
-  const wsk = triStart.slice(0, nOb);
-  for (let m = 0; m < nMat; m++) {
-    const P = partie[m], off = offsetPartii[m];
-    for (let t = 0; t < P.idx.length; t += 3) {
-      const o = P.obj[P.idx[t]];
-      const q = wsk[o]; tri[q] = P.idx[t] + off; tri[q + 1] = P.idx[t + 1] + off; tri[q + 2] = P.idx[t + 2] + off; wsk[o] = q + 3;
+  // 4) Te same wierzchołki i bajty wag w trafieniach i obrazie. Dla mapy
+  // wysokości i sztywnych płyt zachowujemy tańsze, oryginalne trójkąty.
+  const oryginal = partie.map(p => p.idx);
+  let totW = 0;
+  for (const p of partie) {
+    delete p._w; delete p._i;
+    p.idxP0 = p.idx;
+    podzielPlyty(p, M);
+    totW += p.wierzcholki;
+  }
+  const pos = new Float32Array(totW * 3), wagiTrafien = new Uint8Array(totW * MAX_MOC);
+  let off = 0;
+  for (const p of partie) {
+    pos.set(p.pos, off * 3);
+    for (let w = 0; w < p.wierzcholki; w++) {
+      const iw = (off + w) * MAX_MOC;
+      for (let c = 0; c < 4; c++) wagiTrafien[iw + c] = p.skinA[w * 4 + c];
+      wagiTrafien[iw + 4] = p.skinB[w * 4]; wagiTrafien[iw + 5] = p.skinB[w * 4 + 1];
     }
+    off += p.wierzcholki;
   }
-  for (const P of partie) { delete P._w; delete P._i; }
-  return { partie: partie.filter((p) => p.wierzcholki > 0), trafienia: { pos: tpos, triStart, tri }, brakujace: brak, wierzcholki: totW, trojkaty: tri.length / 3 };
+  function grupuj(indeksy) {
+    const triStart = new Int32Array(nOb + 1);
+    for (let m = 0; m < nMat; m++) {
+      const idx = indeksy[m], obj = partie[m].obj;
+      for (let t = 0; t < idx.length; t += 3) triStart[obj[idx[t]] + 1] += 3;
+    }
+    for (let o = 0; o < nOb; o++) triStart[o + 1] += triStart[o];
+    const tri = new Uint32Array(triStart[nOb]), wsk = triStart.slice(0, nOb);
+    let baza = 0;
+    for (let m = 0; m < nMat; m++) {
+      const idx = indeksy[m], p = partie[m];
+      for (let t = 0; t < idx.length; t += 3) {
+        const o = p.obj[idx[t]], q = wsk[o];
+        tri[q] = idx[t] + baza; tri[q + 1] = idx[t + 1] + baza; tri[q + 2] = idx[t + 2] + baza;
+        wsk[o] = q + 3;
+      }
+      baza += p.wierzcholki;
+    }
+    return { pos, triStart, tri, wagi: wagiTrafien };
+  }
+  const trafienia = grupuj(oryginal);
+  trafienia.zagiete = grupuj(partie.map(p => p.idx));
+  return { partie: partie.filter(p => p.wierzcholki > 0), trafienia, brakujace: brak, wierzcholki: totW, trojkaty: trafienia.zagiete.tri.length / 3 };
 }
 
 /** Wszystkie trójkąty GLB w układzie okrętu (bez środka masy) — model taranu i mapa wysokości. */

@@ -220,12 +220,15 @@ export class SwiatOkretow3D {
    * usunięcia i po resecie.
    */
   synchronizuj() {
-    const fiz = this.fiz, zywe = new Set();
+    const fiz = this.fiz, zywe = new Map();
     let dodane = 0, usuniete = 0;
+    // Najpierw zwrot zakresów płyt. Przy wymianie całych flot obie bitwy nie muszą mieścić się w puli naraz.
+    for (const ok of fiz.okrety) zywe.set(ok.id, ok.d);
+    for (const [id, ob] of this.poId) {
+      if (zywe.get(id) !== ob.d) { this._usunObraz(id); usuniete++; }
+    }
     for (const ok of fiz.okrety) {
-      zywe.add(ok.id);
       let ob = this.poId.get(ok.id);
-      if (ob && ob.d !== ok.d) { this._usunObraz(ok.id); ob = null; usuniete++; }
       if (!ob) {
         ob = new ObrazOkretu(ok.d, ok.d.nazwa || ok.d.klucz, this.zasoby, this.matBelek, (d, sz) => this._widocznoscDla(d, sz));
         this.poId.set(ok.id, ob);
@@ -234,7 +237,6 @@ export class SwiatOkretow3D {
       }
       if (ob.okret !== ok) ob.podepnij(ok);
     }
-    for (const id of [...this.poId.keys()]) if (!zywe.has(id)) { this._usunObraz(id); usuniete++; }
     this.obrazy.length = 0;
     for (const ok of fiz.okrety) this.obrazy.push(this.poId.get(ok.id));
     return { dodane, usuniete };

@@ -1,3 +1,4 @@
+import { POZA_FLOAT } from '../src/okrety-szkielet/plyty/mocowania.js';
 // Demo „okręt na szkielecie z płytami” (dema/statki-szkielet.html): czyste moduły — mocowania płyt (poza, gięcie,
 // skóra), warunek oderwania, indeks styku, płyty w locie. Dane okrętów z `assets/statki-szkielet/<model>/` (w repo od
 // 12-13; źródło — eksport Blendera `.tmp/blender/<model>/eksport/`) — testy na danych pomijają się, gdy plików nie ma.
@@ -801,7 +802,7 @@ test('płyty: jedna siatka na okręt — partie scalone, numer materiału w `obj
     skinA: new Uint8Array(nW * 4), skinB: new Uint8Array(nW * 4), obj: new Float32Array(nW).fill(obiekt), idx: Uint32Array.from([0, 1, 2]) });
   const matA = { pbrMetallicRoughness: { baseColorFactor: [0.5, 0.4, 0.3, 1], metallicFactor: 0.7, roughnessFactor: 0.2 } };
   const matB = { emissiveFactor: [1, 0.5, 0], extensions: { KHR_materials_emissive_strength: { emissiveStrength: 4 } } };
-  const P = new PartiePlyt([partia(0, 3, 5, matA), partia(1, 4, 7, matB)], new Float32Array(10 * 36), 10);
+  const P = new PartiePlyt([partia(0, 3, 5, matA), partia(1, 4, 7, matB)], new Float32Array(10 * POZA_FLOAT), 10);
   assert.equal(P.siatki.length, 1, 'jeden rysunek na okręt');
   const g = P.siatki[0].geometry;
   assert.deepEqual(Array.from(g.getAttribute('obj').array), [5, 5, 5, 7 + OBJ_MAT, 7 + OBJ_MAT, 7 + OBJ_MAT, 7 + OBJ_MAT]);
@@ -1175,7 +1176,7 @@ test('obraz za częściami: frachtowiec przecięty taranem 600 j/s — obraz bel
         let sx = 0, sy = 0, sz = 0, ax = 0, ay = 0, az = 0, c = 0;
         for (let j = 0; j < M.nRozne[o]; j++) { const w = M.rozne[o * MAX_MOC + j]; if (!(X[w * 3] === X[w * 3])) continue; sx += X[w * 3]; sy += X[w * 3 + 1]; sz += X[w * 3 + 2]; ax += P0[w * 3]; ay += P0[w * 3 + 1]; az += P0[w * 3 + 2]; c++; }
         if (!c) continue;
-        const P = st.poza, b = o * 36, c0 = M.srodek[o * 3], c1 = M.srodek[o * 3 + 1], c2 = M.srodek[o * 3 + 2];
+        const P = st.poza, b = o * POZA_FLOAT, c0 = M.srodek[o * 3], c1 = M.srodek[o * 3 + 1], c2 = M.srodek[o * 3 + 2];
         const tx = P[b] * c0 + P[b + 1] * c1 + P[b + 2] * c2 + P[b + 3], ty = P[b + 4] * c0 + P[b + 5] * c1 + P[b + 6] * c2 + P[b + 7], tz = P[b + 8] * c0 + P[b + 9] * c1 + P[b + 10] * c2 + P[b + 11];
         plytyMax = Math.max(plytyMax, Math.hypot(tx - sx / c - (c0 - ax / c), ty - sy / c - (c1 - ay / c), tz - sz / c - (c2 - az / c)));
       }

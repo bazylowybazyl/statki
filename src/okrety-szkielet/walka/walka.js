@@ -639,7 +639,7 @@ export class Walka {
     for (let k = 0; k < L.length; k++) {
       const ok = L[k], W = ok.walka, B = W.obrys, T = ok.tarcza, pole = !!T && T.blokuje();
       if (ok === this._duch) continue;
-      const m = pole ? 40 + T.K.odstep : 40;
+      const m = 40 + Math.max(pole ? T.K.odstep : 0, ok.stan.odgiecia.zapas);
       if (lx1 < B[0] - m || lx0 > B[3] + m || ly1 < B[1] - m || ly0 > B[4] + m || lz1 < B[2] - m || lz0 > B[5] + m) continue;
       if (stPd >= 0 && !wrogieI(stPd, indeksStrony(ok.strona || 'neutralny'))) continue;
       if (stM >= 0 && !wrogieI(stM, indeksStrony(ok.strona || 'neutralny'))

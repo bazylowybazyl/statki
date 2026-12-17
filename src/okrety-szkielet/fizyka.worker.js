@@ -7,6 +7,7 @@
 //     (rozkazy — [[nazwa, ...args]] wykonane przed krokami, bez wyniku: celowanie i spust broni — `walka/walka.js`)
 //   { typ: 'rozkaz', id, nazwa, args }                                            → { typ: 'wynik', id, wynik, krok, paczka }
 import { ScenaSzkieletu, daneModelu } from './scena.js';
+import { planFlot, zastosujFloty } from './swiat/floty.js';
 import { parsujGlb } from './obraz/glb.js';
 import { zbierzKrok, zbierzPaczke } from './migawka.js';
 import { buforyWalki } from './walka/migawkaWalki.js';
@@ -28,10 +29,15 @@ function wynikStrzalu(w) {
 }
 
 const ROZKAZY = {
-  reset: (o) => { sc.reset(o || {}); znane.wolne = new Map(); znane.stan = new Map(); return true; },
+  reset: (o) => { sc.reset(o || {}); return true; },
   // świat okrętów w biegu (`swiat/swiatOkretow.js`) — lustro strony wykonuje to samo z tymi samymi argumentami
   dodajOkret: (klucz, miejsce) => sc.dodajOkret(klucz, miejsce),
   usunOkret: (id) => sc.usunOkret(id),
+  floty: (sklad) => {
+    const plan = planFlot(sc, sklad);
+    zastosujFloty(sc, plan);
+    return plan;
+  },
   // walka (`walka/walka.js`): cel okrętu i spust grupy
   celuj: (id, cel) => sc.walka.celuj(id, cel),
   ogien: (id, grupa, trzymaj, cel) => sc.walka.ogien(id, grupa, trzymaj, cel),
@@ -104,7 +110,9 @@ self.onmessage = (ev) => {
       const wynik = f ? f(...(m.args || [])) : null;
       // stan po rozkazie (ramy i ciała — taran przestawia okręt; reszta zbiorczo, po resecie w całości)
       const krok = zbierzKrok(sc, 0);
-      const { paczka, transfer } = zbierzPaczke(sc, znane, m.nazwa === 'reset');
+      const reset = m.nazwa === 'reset' || (m.nazwa === 'floty' && wynik.odNowa);
+      if (reset) { znane.wolne.clear(); znane.stan.clear(); }
+      const { paczka, transfer } = zbierzPaczke(sc, znane, reset);
       buforyWalki(krok.walka, transfer); buforyMysliwcow(krok.mysliwce, transfer);
       self.postMessage({ typ: 'wynik', id: m.id, nazwa: m.nazwa, args: m.args, wynik, krok, paczka }, transfer);
     }

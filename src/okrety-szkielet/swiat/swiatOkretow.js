@@ -122,7 +122,7 @@ export function dodajOkret(sc, klucz, m = {}) {
   sc.okrety.push(ok);
   // strona (jawna albo z modelu) i AI okrętu (krok 5 — `ai/ai.js`); lustro robi to samo z tymi samymi argumentami
   if (sc.ai) { sc.ai.nadajStrone(ok, m.strona); if (m.ai) sc.ai.wlacz(ok, true); }
-  if (sc.bryly?.dodaj) sc.bryly.dodaj({ model: ok.model, mapa: d.mapa, V: d.objetosc, obrys: d.obrys });
+  if (sc.bryly?.dodaj) sc.bryly.dodaj({ model: ok.model, mapa: d.mapa, V: d.objetosc, obrys: d.obrys, stan: ok.stan, trafienia: d.glb.trafienia });
   return id;
 }
 

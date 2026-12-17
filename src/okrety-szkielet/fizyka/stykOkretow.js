@@ -252,10 +252,22 @@ export class StykOkretow {
     if (ruch) { vx /= vl; vy /= vl; vz /= vl; }
     const ocena = (d, nx, ny, nz) => ruch ? d / Math.max(0.15, -(nx * vx + ny * vy + nz * vz)) : d;
     const kwez = this._kwez, kwag = this._kwag;
-    for (let a = 0; a < nk; a++) {
-      const s = wP[a];
-      if (P.cialoPunktu(s) !== cialo) continue;
-      this._wRamie(P, XP, s, _p);
+    // Wystające brzegi mogą być poza indeksem próbek spoczynkowych. Jak inne punkty
+    // kadłuba testujemy je o bryłę sąsiada, z ramieniem siły w miejscu kontaktu.
+    const od = cialo === 0 ? P.plyty?.odgiecia : null;
+    const ile = nk + (od ? od.n : 0);
+    for (let a = 0; a < ile; a++) {
+      let s;
+      if (a < nk) {
+        s = wP[a];
+        if (P.cialoPunktu(s) !== cialo) continue;
+        this._wRamie(P, XP, s, _p);
+      } else {
+        const o = od.lista[a - nk], w = P.plyty.M.wezel[od.zawias[o] / 3];
+        if (od.kat[o] <= 0 || w < 0 || mP.indeksCiala(w) !== 0) continue;
+        s = P.pk.nProbek + w;
+        _p[0] = od.brzeg[o * 3]; _p[1] = od.brzeg[o * 3 + 1]; _p[2] = od.brzeg[o * 3 + 2];
+      }
       if (!(_p[0] === _p[0])) continue;
       mP.zRamy(_p[0], _p[1], _p[2], _m);
       mQ.doRamy(_m[0], _m[1], _m[2], _m);          // punkt P w ramie M okrętu Q
@@ -320,7 +332,8 @@ export class StykOkretow {
       this.kP[i] = ktoryP; this.kS[i] = s; this.kD[i] = d;
       this.kN[i * 3] = wx * sg; this.kN[i * 3 + 1] = wy * sg; this.kN[i * 3 + 2] = wz * sg;
       for (let q = 0; q < KQ; q++) { this.kQw[i * KQ + q] = q < nw ? kwez[q] : -1; this.kQg[i * KQ + q] = q < nw ? kwag[q] : 0; }
-      P.pozycja(s, _p);
+      if (a < nk) P.pozycja(s, _p);
+      else mP.zRamy(_p[0], _p[1], _p[2], _p);
       this.kX[i * 3] = _p[0]; this.kX[i * 3 + 1] = _p[1]; this.kX[i * 3 + 2] = _p[2];
     }
   }
@@ -400,7 +413,7 @@ export class StykOkretow {
     const bA = mA.bodies[0], bB = mB.bodies[0];
     // sfery ciał głównych
     const dx = bA.pos.x - bB.pos.x, dy = bA.pos.y - bB.pos.y, dz = bA.pos.z - bB.pos.z;
-    const rs = bA.radius + bB.radius + 40;
+    const rs = bA.radius + bB.radius + 40 + (A.plyty?.odgiecia.zapas || 0) + (B.plyty?.odgiecia.zapas || 0);
     if (dx * dx + dy * dy + dz * dz > rs * rs) {
       this._krokId = krokId; this.stat.pekniete = 0;
       this._styczCzesci(dt, prawo, XA, XB);

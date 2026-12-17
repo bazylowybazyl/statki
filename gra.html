@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HULLFALL — nowa gra 3D</title>
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/gra/ai/floty.css">
 <!-- NOWA GRA 3D (krok 1, docs/PLAN-nowa-gra-3d.md): cienka powłoka — kanwa Core3D, kurtyna, HUD w DOM. Pętla, kamera,
      wejście i HUD: src/gra/ (start.js). Reguła obszaru: .claude/rules/gra-3d.md. -->
 <style>
@@ -32,7 +33,7 @@
   /* PRZEŁĄCZNIKI W GRZE (src/gra/przelaczniki/modul.js, rejestr src/gra/przelaczniki.js, F2): przycisk w LEWYM DOLNYM rogu,
      panel nad nim w górę — lewy górny róg to dziennik kokpitu, prawy górny — cele podróży i karta celu, dół środka i prawy
      dolny róg — kokpit; bez kokpitu przycisk staje nad małym HUD-em. Nad nakładką i kokpitem, pod kurtyną i błędami. */
-  #przelaczniki-przycisk { position: fixed; left: 12px; bottom: 12px; z-index: 40; padding: 4px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font: 12px ui-monospace, Consolas, monospace; cursor: pointer; max-width: min(400px, calc(100vw - 24px)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #przelaczniki-przycisk { position: fixed; left: 118px; bottom: 12px; z-index: 40; padding: 4px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font: 12px ui-monospace, Consolas, monospace; cursor: pointer; max-width: min(400px, 30vw, calc(100vw - 130px)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   #przelaczniki-przycisk:hover, #przelaczniki-przycisk.otwarty { color: var(--ink); border-color: #b0c8d860; }
   #przelaczniki-przycisk b { color: var(--ink); font-weight: 600; }
   #przelaczniki-przycisk .ikona { color: var(--accent); }

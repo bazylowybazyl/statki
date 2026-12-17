@@ -26,6 +26,7 @@ import { daneModelu, pudlaTaranu, ScenaSzkieletu, DT } from '../okrety-szkielet/
 import { MODELE_SZKIELETU, GRACZ, GRACZ_ZAPASOWY, KUKLY, plikiModelu } from '../okrety-szkielet/modele.js';
 import { parsujGlb } from '../okrety-szkielet/obraz/glb.js';
 import { FizykaZdalna } from '../okrety-szkielet/fizykaZdalna.js';
+import { zastosujFloty } from '../okrety-szkielet/swiat/floty.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
 
 const TARAN_GLB = '/assets/statki-szkielet/pancernik-tn/pancernik-tn-lod1.glb';
@@ -104,11 +105,13 @@ export function utworzFizyke(dane, haki) {
     // lustro wykonuje te same zmiany świata co worker, z tymi samymi argumentami (te same id i kolejność okrętów)
     przedWynikiem: (nazwa, m) => {
       if (nazwa === 'reset') fiz.reset(m.args[0]);
+      else if (nazwa === 'floty') zastosujFloty(fiz, m.wynik);
       else if (nazwa === 'dodajOkret') { const t0 = performance.now(); fiz.dodajOkret(...m.args); F.czasLustraDodania = performance.now() - t0; }
       else if (nazwa === 'usunOkret') fiz.usunOkret(m.args[0]);
     },
     poWyniku: (nazwa, wynik) => {
-      if (nazwa === 'reset') { haki.poResecie?.(); zmianaOkretow('reset'); }
+      if (nazwa === 'reset' || (nazwa === 'floty' && wynik.odNowa)) { haki.poResecie?.(); zmianaOkretow('reset'); }
+      else if (nazwa === 'floty' && !wynik.blad) zmianaOkretow('floty');
       else if (nazwa === 'dodajOkret' || nazwa === 'usunOkret') zmianaOkretow(nazwa);
       else if (nazwa === 'taranuj') { F.ostatniTaran = wynik; haki.poTaranie?.(wynik); }
       else if (nazwa === 'ustawGracza') haki.poTaranie?.(wynik);    // skok pozy: rama obrazu bez interpolacji ze starego miejsca
@@ -142,6 +145,8 @@ export function utworzFizyke(dane, haki) {
   F.ustawKukly = (t) => F.zdalna.rozkaz('ustawKukly', t);
   /** Okręt w biegu (klucz modelu, miejsce w układzie fizyki: { x, y, z, kurs, vx, vy, vz, dzialajacy, strona, ai }) → Promise id. */
   F.dodajOkret = (klucz, miejsce) => F.zdalna.rozkaz('dodajOkret', klucz, miejsce);
+  /** Obie strony w jednym rozkazie → plan rozmieszczenia albo { blad }. */
+  F.floty = (sklad) => F.zdalna.rozkaz('floty', sklad);
   /** Usunięcie okrętu w biegu (gracz zostaje) → Promise true / false. */
   F.usunOkret = (id) => F.zdalna.rozkaz('usunOkret', id);
   /** Walka (rozkazy bez wyniku, z najbliższym krokiem): cel okrętu i spust grupy. */

@@ -2,7 +2,7 @@
 // Moduł czysty (bez three i DOM).
 //
 // TRAFIENIE: promień (rama M) → każdy obiekt (przypięty albo w locie) w swoim układzie spoczynkowym (odwrotność pozy
-// R | t; wygięcie pomijane) → pudło obiektu (test płyt) → kandydaci po odległości wejścia → trójkąty kandydatów
+// R | t) → pudło z zapasem na wygięcie → kandydaci po odległości wejścia → trójkąty po wygięciu
 // (Möller–Trumbore), aż następne pudło zaczyna się dalej niż najbliższe trafienie.
 //
 // PRAWO OBRAŻEŃ (polecenie, pkt 3):
@@ -13,8 +13,9 @@
 //  - PĘD pocisku (obrażenia × 800, konwencja trafień gry) — impuls na sztywne ciało w punkcie trafienia (pęd celu
 //    zachowany; pchnięcie węzłów to ruch względny, który silnik wygasza w obszarze aktywnym);
 //  - rakieta: wybuch — obiekty w promieniu dostają obrażenia z opadaniem, węzły — pchnięcie promieniste.
-import { POZA_FLOAT } from './plyty.js';
-import { PRZYCZYNA } from './mocowania.js';
+import { BLOK, przygotujLuk, wygnij } from './geometriaTrafien.js';
+export { pudlaObiektow } from './geometriaTrafien.js';
+import { LUK, POZA_FLOAT, PRZYCZYNA } from './mocowania.js';
 
 /** Bronie dema (obrażenia jak w tabeli gry: Tempest Mk I 12, Yamato L 450, rakieta 1000). */
 export const BRONIE = Object.freeze({
@@ -33,12 +34,31 @@ export const PED_NA_OBRAZENIA = 40;
 export const STROJ_BRONI = { pchniecie: 6000, dvMax: 400 };
 
 const _o = new Float64Array(3), _d = new Float64Array(3);
+const _tri = new Float64Array(9);
+
+// Szczegółowa część może mieć kilka tysięcy trójkątów. Odrzucamy całe grupy
+// przed liczeniem wag. Zapas obejmuje każdą resztę, w tym zagięcie brzegu.
+function przecinaBlok(A, i, zapas, koniec) {
+  let start = 0;
+  for (let k = 0; k < 3; k++) {
+    const mn = A[i + k] - zapas - _o[k], mx = A[i + k + 3] + zapas - _o[k];
+    if (Math.abs(_d[k]) < 1e-12) {
+      if (mn > 0 || mx < 0) return false;
+      continue;
+    }
+    const a = mn / _d[k], b = mx / _d[k];
+    start = Math.max(start, Math.min(a, b));
+    koniec = Math.min(koniec, Math.max(a, b));
+    if (start > koniec) return false;
+  }
+  return true;
+}
 
 /**
  * Dane trafień: { pos: Float32Array (wierzchołki w P0), triStart: Int32Array(n + 1), tri: Uint32Array (indeksy
- * wierzchołków, trójki), aabb: Float32Array(n · 6) }.
+ * wierzchołków, trójki), wagi: Uint8Array (6 na wierzchołek), aabb: Float32Array(n · 6) }.
  */
-export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = null, tMax = 1e9, lista = null, nLista = 0) {
+export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = null, tMax = 1e9, lista = null, nLista = 0, out = null) {
   // tMax — długość odcinka (pocisk w kroku: dalej nie szuka); lista / nLista — kandydaci z siatki trafień
   // (`walka/trafienia.js`), bez listy — wszystkie obiekty (strzał promieniem dema)
   const n = stan.n, P = stan.poza, A = dane.aabb;
@@ -55,12 +75,12 @@ export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = nu
     const lx = P[b] * px + P[b + 4] * py + P[b + 8] * pz, ly = P[b + 1] * px + P[b + 5] * py + P[b + 9] * pz, lz = P[b + 2] * px + P[b + 6] * py + P[b + 10] * pz;
     const kx = P[b] * dx + P[b + 4] * dy + P[b + 8] * dz, ky = P[b + 1] * dx + P[b + 5] * dy + P[b + 9] * dz, kz = P[b + 2] * dx + P[b + 6] * dy + P[b + 10] * dz;
     let t0 = 0, t1 = tMax;
-    const a = o * 6;
-    // slab x, y, z (zapas 0,5 j.)
+    const a = o * 6, zapas = 0.5 + stan.zapasPozy[o];
+    // Ważona suma reszt nigdy nie wyjdzie poza największą z nich.
     let ok = true;
     for (let q = 0; q < 3 && ok; q++) {
       const l = q === 0 ? lx : q === 1 ? ly : lz, k = q === 0 ? kx : q === 1 ? ky : kz;
-      const mn = A[a + q] - 0.5, mx = A[a + 3 + q] + 0.5;
+      const mn = A[a + q] - zapas, mx = A[a + 3 + q] + zapas;
       if (Math.abs(k) < 1e-12) { if (l < mn || l > mx) ok = false; continue; }
       let ta = (mn - l) / k, tb = (mx - l) / k;
       if (ta > tb) { const s = ta; ta = tb; tb = s; }
@@ -74,6 +94,7 @@ export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = nu
     kand.t[i] = t0; kand.o[i] = o;
   }
   // 1e300, nie `Infinity` (zmienna pętli z literałem Infinity w kodzie zoptymalizowanym trzyma liczbę w pudełku)
+  let x0 = 0, y0 = 0, z0 = 0;
   let best = tMax < 1e9 ? tMax : 1e300, bo = -1, bnx = 0, bny = 0, bnz = 0;
   for (let c = 0; c < nk; c++) {
     if (kand.t[c] > best) break;
@@ -81,9 +102,30 @@ export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = nu
     const px = ox - P[b + 3], py = oy - P[b + 7], pz = oz - P[b + 11];
     _o[0] = P[b] * px + P[b + 4] * py + P[b + 8] * pz; _o[1] = P[b + 1] * px + P[b + 5] * py + P[b + 9] * pz; _o[2] = P[b + 2] * px + P[b + 6] * py + P[b + 10] * pz;
     _d[0] = P[b] * dx + P[b + 4] * dy + P[b + 8] * dz; _d[1] = P[b + 1] * dx + P[b + 5] * dy + P[b + 9] * dz; _d[2] = P[b + 2] * dx + P[b + 6] * dy + P[b + 10] * dz;
-    const V = dane.pos, T = dane.tri;
-    for (let t = dane.triStart[o]; t < dane.triStart[o + 1]; t += 3) {
-      const i0 = T[t] * 3, i1 = T[t + 1] * 3, i2 = T[t + 2] * 3;
+    const siatka = P[b + LUK + 3] && dane.zagiete ? dane.zagiete : dane;
+    const luk = siatka !== dane;
+    if (luk) {
+      przygotujLuk(siatka, P, o, b);
+      if (!przecinaBlok(siatka.aabb, o * 6, 1e-4, best)) continue;
+    }
+    const T = siatka.tri, W = !luk && stan.zapasPozy[o] > 1e-5 ? dane.wagi : null;
+    const V = luk ? siatka.wygiete : W ? _tri : dane.pos;
+    const start = siatka.triStart[o], end = siatka.triStart[o + 1];
+    let blok = dane.bloki && siatka.bloki && end - start > BLOK ? siatka.blokStart[o] * 6 : -1;
+    let nastepny = blok >= 0 ? start : end;
+    for (let t = start; t < end; t += 3) {
+      if (t === nastepny) {
+        nastepny += BLOK;
+        blok += 6;
+        if (!przecinaBlok(siatka.bloki, blok - 6, luk ? 1e-4 : stan.zapasPozy[o] + 1e-4, best)) { t += BLOK - 3; continue; }
+      }
+      let i0 = T[t] * 3, i1 = T[t + 1] * 3, i2 = T[t + 2] * 3;
+      if (W) {
+        wygnij(dane.pos, W, P, b, T[t], 0, _tri);
+        wygnij(dane.pos, W, P, b, T[t + 1], 3, _tri);
+        wygnij(dane.pos, W, P, b, T[t + 2], 6, _tri);
+        i0 = 0; i1 = 3; i2 = 6;
+      }
       const e1x = V[i1] - V[i0], e1y = V[i1 + 1] - V[i0 + 1], e1z = V[i1 + 2] - V[i0 + 2];
       const e2x = V[i2] - V[i0], e2y = V[i2 + 1] - V[i0 + 1], e2z = V[i2 + 2] - V[i0 + 2];
       const hx = _d[1] * e2z - _d[2] * e2y, hy = _d[2] * e2x - _d[0] * e2z, hz = _d[0] * e2y - _d[1] * e2x;
@@ -99,6 +141,10 @@ export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = nu
       const tt = f * (e2x * qx + e2y * qy + e2z * qz);
       if (tt <= 1e-4 || tt >= best) continue;
       best = tt; bo = o;
+      const a = T[t] * 3, b1 = T[t + 1] * 3, c1 = T[t + 2] * 3, X = dane.pos;
+      x0 = (1 - u - v) * X[a] + u * X[b1] + v * X[c1];
+      y0 = (1 - u - v) * X[a + 1] + u * X[b1 + 1] + v * X[c1 + 1];
+      z0 = (1 - u - v) * X[a + 2] + u * X[b1 + 2] + v * X[c1 + 2];
       // normalna (układ obiektu) → rama M
       let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
       const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
@@ -109,22 +155,11 @@ export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = nu
   if (bo < 0) return null;
   let nx = bnx, ny = bny, nz = bnz;
   if (nx * dx + ny * dy + nz * dz > 0) { nx = -nx; ny = -ny; nz = -nz; }
-  return { o: bo, t: best, x: ox + dx * best, y: oy + dy * best, z: oz + dz * best, nx, ny, nz };
-}
-
-/** Pudła obiektów (układ spoczynkowy) z wierzchołków. */
-export function pudlaObiektow(dane, n) {
-  const A = new Float32Array(n * 6), V = dane.pos, T = dane.tri;
-  for (let o = 0; o < n; o++) {
-    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-    for (let t = dane.triStart[o]; t < dane.triStart[o + 1]; t++) {
-      const i = T[t] * 3, x = V[i], y = V[i + 1], z = V[i + 2];
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
-    }
-    if (x0 > x1) { x0 = y0 = z0 = 1e9; x1 = y1 = z1 = 1e9; }
-    A.set([x0, y0, z0, x1, y1, z1], o * 6);
-  }
-  return A;
+  const traf = out || {};
+  traf.o = bo; traf.t = best; traf.x0 = x0; traf.y0 = y0; traf.z0 = z0;
+  traf.x = ox + dx * best; traf.y = oy + dy * best; traf.z = oz + dz * best;
+  traf.nx = nx; traf.ny = ny; traf.nz = nz;
+  return traf;
 }
 
 /**
@@ -167,6 +202,8 @@ export function strzal(model, stan, X, traf, bron, dx, dy, dz, czas) {
     }
     const poch = Math.min(stan.hp[o], e * stan.pochlanianie[o]);
     stan.hp[o] -= poch;
+    if (poch > 0) stan.odgnij(o, traf.x, traf.y, traf.z, traf.nx, traf.ny, traf.nz,
+      e * stan.pochlanianie[o] / stan.hpMax[o], o === traf.o ? traf : null);
     wynik.pochloniete += poch;
     reszta += e - poch;
     if (stan.hp[o] <= 1e-6) {
