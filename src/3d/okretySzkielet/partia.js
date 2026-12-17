@@ -19,9 +19,11 @@
 import * as THREE from 'three/webgpu';
 import { lukPlytyTSL } from './lukPlytyTSL.js';
 import { IndeksPlyt } from './indeksPlyt.js';
+import { indeksyZlomu, ZlomOkretu } from './zlom.js';
 import { Fn, attribute, clamp, cross, dFdx, dFdy, positionView, normalView, smoothstep, tan, cos, dot, float, hash, int, length, max, min, mix, mx_noise_float, normalGeometry, normalLocal, normalize, positionGeometry, select, sin, storage, uniform, varying, vec3, vec4 } from 'three/tsl';
 import { SWIATLO_KADLUBA, klonZHakami, zastosujSwiatloKadluba } from './swiatloKadluba.js';
 import { LOT_FLOAT, POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
+import { LUK } from '../../okrety-szkielet/plyty/mocowania.js';
 import { zUgieciem, uniformyDrganObiektu } from './drganiaTSL.js';
 import { naprawTrojkaty } from '../../okrety-szkielet/obraz/naprawaTrojkatow.js';
 import { fazaKrawedzi, ukladZFaza, naF16, FAZA_DUZO } from './fazaKrawedzi.js';
@@ -29,6 +31,7 @@ import { zbierzZakresy, scalZakresy } from '../zakresyWysylki.js';
 
 const VEC4_NA_OBIEKT = POZA_FLOAT / 4;
 const VEC4_LOTU = LOT_FLOAT / 4;
+const OKNO_LOTU_S = 0.25;
 /** Cień płyt w locie (przełącznik strony, wspólny dla okrętów): 0 — wszystkie (jak dotąd), 1 — tylko duże
  *  (rozmiar ≥ `CIEN_DUZE_OD`), 2 — żadne. Tylko pass mapy cienia (`castShadowPositionNode`); obraz bez zmian. */
 export const CIEN_LOTU = { tryb: uniform(0), duzeOd: uniform(30) };
@@ -79,6 +82,7 @@ export class ZasobyPlyt {
     this.geometrie = new Map();            // klucz modelu → { geo, naprawa }
     // węzły wartości okrętu (graf wspólny)
     this.u = {
+      kadlub: uniform(0).onObjectUpdate(({ object }) => object?.userData?.bezOdlamkow ? 1 : 0),
       bazaOb: zObiektu('bazaOb', 0), bazaMat: zObiektu('bazaMat', 0), t: zObiektu('t', 0),
       rmT: zObiektu('rmT', new THREE.Matrix3()), pm: zObiektu('pm', new THREE.Vector3())
     };
@@ -194,9 +198,11 @@ export class ZasobyPlyt {
     // ten sam pipeline; stara geometria zwolniona). Bez Workera (testy w Node) — od razu. Bez nowego wyglądu (dema) — bez fazy.
     const nV = G.pos.length / 3;
     const g = nowaGeometria(G, null);
+    const zlom = this.nowyWyglad ? indeksyZlomu(g, nOb, OBJ_MAT) : null;
     const podzial = d.glb.trafienia?.zagiete ? new IndeksPlyt(d.glb.trafienia, nOb, OBJ_MAT) : null;
     podzial?.ustawGeometrie(g);
     g0 = { geo: g, podzial, naprawa, pbr, lampy: lampyModelu(partie, ukryte), faza: null, siatki: new Set() };
+    if (zlom) { g0.zlom = zlom; g0.odlamki = new Set(); }
     if (this.nowyWyglad && opcje.faza !== false) {
       g0.faza = { wierzcholkiZrodla: nV, msWatekStrony: 0, msWorker: null, gotowa: false };
       const t0 = performance.now();
@@ -216,7 +222,15 @@ export class ZasobyPlyt {
   _podmienGeometrie(g0, U, stat) {
     const t0 = performance.now();
     const stara = g0.geo, g = nowaGeometria(U, U.faza);
+    if (g0.zlom) {
+      g0.zlom = indeksyZlomu(g, g0.zlom.pelny.triStart.length - 1, OBJ_MAT);
+      if (g0.pulaZlomu) {
+        for (const kopia of g0.pulaZlomu) kopia.dispose();
+        g0.pulaZlomu.length = 0;
+      }
+    }
     g0.podzial?.ustawGeometrie(g);
+    if (g0.zlom) for (const z of g0.odlamki) z.podmienGeometrie(g);
     g0.geo = g;
     for (const s of g0.siatki) s.geometry = g;
     if (stara !== g) stara.dispose();
@@ -369,10 +383,12 @@ export class ZasobyPlyt {
         normalLocal.assign(normalize(select(lec, nL, nA).add(nT)));
       } else normalLocal.assign(normalize(select(lec, nL, nA)));
       // rozbity — trójkąty zwinięte do punktu
-      if (!cien) return select(lec, pL, select(rozb, vec3(0.0), pA));
+      // Współdzielony indeks kadłuba. Płytę w locie rysuje wyłącznie osobny indeks złomu.
+      const pomin = rozb.or(lec.and(U.kadlub.greaterThan(0.5)));
+      if (!cien) return select(pomin, vec3(0.0), select(lec, pL, pA));
       // pass cienia: płyta w locie bez cienia wg przełącznika (tryb 2 — żadna, tryb 1 — mniejsze niż próg)
       const bezCienia = lec.and(CIEN_LOTU.tryb.greaterThan(1.5).or(CIEN_LOTU.tryb.greaterThan(0.5).and(L4.w.lessThan(CIEN_LOTU.duzeOd))));
-      return select(bezCienia.or(rozb), vec3(0.0), select(lec, pL, pA));
+      return select(bezCienia.or(pomin), vec3(0.0), select(lec, pL, pA));
     })();
   }
 
@@ -396,7 +412,7 @@ function nowaGeometria(G, faza) {
   // atrybut fazy jest w grafie materiału nowego wyglądu — KAŻDA geometria płyt go ma (bez fazy: same `FAZA_DUZO`)
   g.setAttribute('faza', new THREE.Float16BufferAttribute(faza || new Uint16Array(nV * 4).fill(naF16(FAZA_DUZO)), 4));
   g.setIndex(new THREE.BufferAttribute(G.idx instanceof Uint32Array ? G.idx.slice() : Uint32Array.from(G.idx), 1));
-  // obiekty ruszają się dowolnie (w locie daleko od okrętu) — bez cullingu po kuli geometrii
+  // Sortowanie używa środka geometrii. Kula do odrzucania jest na siatce każdego egzemplarza.
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
   return g;
 }
@@ -508,12 +524,26 @@ export class PartiePlyt {
     this.mNowy = mN; this.mDawny = mD;
     const sm = new THREE.Mesh(G.geo, zasoby.nowy ? mN : mD);
     sm.name = 'płyty (wszystkie materiały)';
-    sm.frustumCulled = false;
+    sm.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+    this.promienKadluba = 0;
+    this.promienie = new Float64Array(nOb);
+    this.sprawdzPromien = false;
+    this.promienBazowy = Infinity;
+    this.kulaLotu = new THREE.Sphere();
+    this.lotOd = -Infinity;
+    this.mocowania = d.M;
     sm.castShadow = true; sm.receiveShadow = true;
     this.grupa.add(sm);
     this.siatki = [sm]; this.materialy = mN === mD ? [mN] : [mN, mD];
     // geometria modelu bywa podmieniana (faza krawędzi z workera) — siatka na liście modelu
     this.G = G; G.siatki?.add(sm);
+    if (G.zlom) {
+      sm.userData.bezOdlamkow = true;
+      this.zlom = new ZlomOkretu(this, sm.material);
+      G.odlamki.add(this.zlom);
+      this.siatki.push(this.zlom.siatka);
+      this.grupa.add(this.zlom.siatka);
+    }
   }
 
   /** Wygląd kadłuba (przełącznik „Kadłub”): materiał siatki nowy albo dawny (oba rozgrzane — bez kompilacji w klatce). */
@@ -525,14 +555,48 @@ export class PartiePlyt {
   /** Wysyłka zmienionych obiektów [lo, hi) (zakresy puli zbierane do końca klatki). */
   wyslij(lo, hi) {
     if (hi <= lo) return 0;
+    // Poza przesuwa również fragmenty z odciętymi węzłami. Zapamiętujemy ich zasięg,
+    // żeby po odpadnięciu skrajnej płyty zmniejszyć kulę bez ponownego liczenia poz.
+    const P = this.poza, M = this.mocowania, C = M.srodek;
+    const caly = lo === 0 && hi === this.nOb;
+    if (caly) { this.promienKadluba = 0; this.sprawdzPromien = false; }
+    for (let o = lo; o < hi; o++) {
+      if (this.lot[o * LOT_FLOAT + 7] > 0) {
+        this.lotOd = -Infinity;
+        this._promien(o, 0);
+        continue;
+      }
+      const b = o * POZA_FLOAT, i = o * 3;
+      const x = P[b] * C[i] + P[b + 1] * C[i + 1] + P[b + 2] * C[i + 2] + P[b + 3];
+      const y = P[b + 4] * C[i] + P[b + 5] * C[i + 1] + P[b + 6] * C[i + 2] + P[b + 7];
+      const z = P[b + 8] * C[i] + P[b + 9] * C[i + 1] + P[b + 10] * C[i + 2] + P[b + 11];
+      // Przekątna pudła obejmuje obiekt, zapas na reszty mocowań oraz łuk po trafieniu.
+      this._promien(o, Math.sqrt(x*x + y*y + z*z) + M.rozmiar[o] * (P[b + LUK + 3] > 0 ? 4 : 1.5));
+    }
     this.G.podzial?.zmien(this.zagiete, this.poza, lo, hi);
     zbierzZakresy(this.z.atrPoz, (this.baza + lo) * POZA_FLOAT, (hi - lo) * POZA_FLOAT);
     return hi - lo;
   }
 
+  _promien(o, r) {
+    if (r >= this.promienKadluba) { this.promienKadluba = r; this.sprawdzPromien = false; }
+    else if (this.promienie[o] === this.promienKadluba) this.sprawdzPromien = true;
+    this.promienie[o] = r;
+  }
+
   /** Rekordy lotu do wysyłki: lista obiektów (n) albo wszystkie obiekty okrętu. */
   wyslijLot(lista, n, wszystko) {
     const a = this.z.atrLot, b = this.baza;
+    if (wszystko || n) {
+      this.lotOd = -Infinity;
+      this.zlom?.zmienLot(lista, n, wszystko);
+      // Przy samym oderwaniu migawka może przesłać tylko rekord lotu.
+      const ile = wszystko ? this.nOb : n;
+      for (let i = 0; i < ile; i++) {
+        const o = wszystko ? i : lista[i];
+        if (this.lot[o * LOT_FLOAT + 7] > 0) this._promien(o, 0);
+      }
+    }
     if (wszystko) { zbierzZakresy(a, b * LOT_FLOAT, this.nOb * LOT_FLOAT); return this.nOb; }
     if (!n) return 0;
     if (n <= 48) for (let i = 0; i < n; i++) zbierzZakresy(a, (b + lista[i]) * LOT_FLOAT, LOT_FLOAT);
@@ -549,6 +613,43 @@ export class PartiePlyt {
     const R = rama.R;
     this.u.rmT.value.set(R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]);
     this.u.pm.value.set(rama.pos[0] - kotwica[0], rama.pos[1] - kotwica[1], rama.pos[2] - kotwica[2]);
+  }
+
+  /** Odrzucanie niezależnie przez kamerę gry i kamerę cienia. Lot trwa również po wygaśnięciu kolizji. */
+  ustawKule(wolne, drgania) {
+    if (this.sprawdzPromien) {
+      let r = 0;
+      for (let i = 0; i < this.nOb; i++) r = Math.max(r, this.promienie[i]);
+      this.promienKadluba = r;
+      this.sprawdzPromien = false;
+    }
+    let r = this.promienKadluba + drgania;
+    // Dema używające dawnego materiału bez osobnego indeksu nadal rysują lot wspólnie.
+    if (!this.zlom && wolne.length) {
+      const t = this.u.t.value, p = this.u.pm.value;
+      if (t < this.lotOd || t > this.lotOd + OKNO_LOTU_S) this._kulaLotu(wolne, p, t);
+      if (this.kulaLotu.radius > 0) r = Math.max(r, this.kulaLotu.radius + this.kulaLotu.center.distanceTo(p));
+    }
+    this.promienBazowy = r + 1;
+    this.siatki[0].boundingSphere.radius = this.promienBazowy + (this.siatki[0].geometry.userData.zapasLod || 0);
+  }
+
+  // Między odbiciami środek leci po prostej. Kula obejmująca oba końce odcinka
+  // wystarcza do kolejnej zmiany toru lub końca okna. Ruch ramy doliczamy w ustawKule.
+  _kulaLotu(wolne, p, t) {
+    const L = this.lot;
+    let r = 0;
+    for (let i = 0; i < wolne.length; i++) {
+      const o = wolne[i], b = o * LOT_FLOAT;
+      if (L[b + 7] !== 1) continue;
+      const dt = t - L[b + 3];
+      const x = L[b] + dt * L[b + 4] - p.x, y = L[b + 1] + dt * L[b + 5] - p.y, z = L[b + 2] + dt * L[b + 6] - p.z;
+      const x1 = x + OKNO_LOTU_S * L[b + 4], y1 = y + OKNO_LOTU_S * L[b + 5], z1 = z + OKNO_LOTU_S * L[b + 6];
+      const d2 = Math.max(x * x + y * y + z * z, x1 * x1 + y1 * y1 + z1 * z1);
+      r = Math.max(r, Math.sqrt(d2) + L[b + 19] * (this.poza[o * POZA_FLOAT + LUK + 3] > 0 ? 4 : 1.5));
+    }
+    this.kulaLotu.set(p, r);
+    this.lotOd = t;
   }
 
   /** Rama M → macierz grupy (pos, R wierszami, sh). */
@@ -570,6 +671,7 @@ export class PartiePlyt {
     this.baza = -1;
     this.grupa.removeFromParent();
     for (const s of this.siatki) this.G?.siatki?.delete(s);
+    if (this.zlom) { this.G.odlamki.delete(this.zlom); this.zlom.zwolnij(); }
     for (const m of this.materialy) m.dispose();
   }
 }

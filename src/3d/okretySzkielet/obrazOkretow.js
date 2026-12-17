@@ -31,7 +31,9 @@
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../core3d.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
-import { PartiePlyt, ZasobyPlyt } from './partia.js';
+import { PartiePlyt, ZasobyPlyt, CIEN_LOTU } from './partia.js';
+import { KadrZlomu } from './zlom.js';
+import { RenderWorld } from '../../render/renderWorld.js';
 import { BelkiBryly, materialBelek } from './belki3D.js';
 import { DyszeObraz, DyszeOkretu } from './dysze3D.js';
 import { wartosciDrgan, ustawDrgania } from './drganiaTSL.js';
@@ -88,8 +90,8 @@ export class ObrazOkretu {
     this.partie.grupa.visible = true;
     // tablice stanu płyt lustra → widoki puli GPU (migawka pisze wprost do nich)
     if (okret.stan.poza !== this.partie.poza) { this.partie.poza.set(okret.stan.poza); okret.stan.poza = this.partie.poza; }
-    this.partie.wyslij(0, okret.stan.n);
     if (okret.stan.lot !== this.partie.lot) { this.partie.lot.set(okret.stan.lot); okret.stan.lot = this.partie.lot; }
+    this.partie.wyslij(0, okret.stan.n);
     okret.stan.wezLotBrud(() => {}); this.partie.wyslijLot(null, 0, true);
     this.zapisz(); this.zapisz();
     for (const B of this.bryly.values()) B.resetWidocznosci();
@@ -124,6 +126,9 @@ export class ObrazOkretu {
     const n = this.partie.wyslij(this._zakres[0], this._zakres[1]) + this._wyslaneLot;
     this._wyslaneLot = 0;
     if (ok.brylyBrudne) { const B = this.brylyDla(ok); B.ustawWezly(ok.X, ok.czescWezla); B.aktualizujWidocznosc(ok); B.ustawStan(ok.zerw); ok.brylyBrudne = false; }
+    const q = this.drg.q.value;
+    const zapas = (Math.abs(q.x) + Math.abs(q.y)) * (2 / 3) + 2 * Math.abs(q.z) * this.drg.r.value;
+    this.partie.ustawKule(ok.stan.wolne, zapas);
     return n;
   }
   brylyDla(ok) {
@@ -199,6 +204,19 @@ export class SwiatOkretow3D {
     Core3D.scene.add(this.grupa);
     // światła własne okrętów w cieniu ciał (krok `Core3D.fx` — siatka świateł; `swiatlaWlasne.js`)
     this._krokSwiatel = this.nowyWyglad ? zarejestrujSwiatlaWlasne(this) : null;
+    if (this.nowyWyglad) {
+      this.kadrZlomu = new KadrZlomu();
+      Core3D.addFxStep({ name: 'widoczność złomu', order: 13, update: () => this.ustawZlom() });
+    }
+  }
+  /** Po synchronizacji macierzy światła, przed rysowaniem mapy cienia i obrazu. */
+  ustawZlom() {
+    const kadr = this.kadrZlomu;
+    kadr.ustaw(Core3D.getPassCamera(true), RenderWorld.viewHeight, Core3D._sunShadowLight, CIEN_LOTU.tryb.value, CIEN_LOTU.duzeOd.value);
+    for (let i = 0; i < this.obrazy.length; i++) {
+      const ob = this.obrazy[i], st = ob.okret.stan;
+      ob.partie.zlom.aktualizuj(kadr, st.wolne, this.grupa.position, st.kotwica);
+    }
   }
   /** Początek fizyki w scenie Core3D (double). */
   ustawPoczatek(x, y, z = 0) {

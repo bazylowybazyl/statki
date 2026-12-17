@@ -366,6 +366,16 @@ paths:
   3000 j. w górę) × cień ciał (`swiatloBelek`).
 - Cień: płyty rzucają i odbierają cień słońca (pass mapy cienia Core3D); płaszczyzny-łapacze cienia pod płaszczyzną gry
   wyłączone (`Core3D.planeShadowCatcher = false` w `start.js`) — przy prawdziwej wysokości byłyby podłogą w próżni.
+- Kamery gry i cienia niezależnie odrzucają siatki poza kadrem. Kula kadłuba (`PartiePlyt.ustawKule`) obejmuje
+  drgania i płyty na szkielecie, również na odciętych sekcjach. Po oderwaniu skrajnej płyty kurczy się.
+  `boundingSphere` jest na siatce egzemplarza, bo geometria jest wspólna dla modelu.
+- Złom w grze (`src/3d/okretySzkielet/zlom.js`) ma osobną kulę i indeks na okręt. Korzysta z tych samych
+  wierzchołków, materiałów i rekordów lotu co kadłub. Rozgrzewka obejmuje obie siatki i ich cienie.
+  `SwiatOkretow3D.ustawZlom` po synchronizacji macierzy sprawdza sektory 512 j. i odcinki lotu na maks. 0,35 s.
+  Odbicie aktualizuje wybór danej płyty. Próg rysowania wynosi 1,5 px CSS dla obrazu i 1,5 teksela dla cienia.
+  Od 16 px płyta dostaje pełny detal w granicach bufora. Po jego zapełnieniu kolejne płyty zachowują uproszczony
+  obrys. Wiek i odległość od okrętu nie usuwają złomu. Obraz tylko czyta listę `wolne` i dane lotu.
+  W demach bez osobnej siatki złomu kula nadal obejmuje lot. Testy `zlomOkretow`.
 - Rozgrzewka: `SwiatOkretow3D.zglosRozgrzewke()` (płyty i bryły belek, pass cienia płyt, dysze i iskry z
   `WARIANT_INSTANCJI`) przed `Core3D.warmup.flush`; mapa otoczenia przed materiałami (tekstura w kluczu). Licznik
   pipeline'ów synchronicznych po odsłonięciu w `start.js` (`stats().pipelineSync`) — ma być 0.
