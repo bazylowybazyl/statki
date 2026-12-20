@@ -165,6 +165,8 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   - rozgrzewka gry ponad limit i koszt zabudowy Terra Nova: „tak optymalizacja nie byla robiona”;
   - AI nie omija megastacji (omija tylko okrąg płyty ringu): „ai nie bylo ruszane”;
   - nieaktualne zdania w regułach (flak, supercapital poza rejestrem): „to popraw” — poprawione.
+- 2026-12-20, OKRĘTY MARSA: „wepnij pozostale statki marsa do gry upewnij sie ze dziala ich lod, dorob lod mysliwcow
+  i bombowcow,maja fizyczne wnetrze wszystkie statki?”; modele gotowe: „astra skonczyla prace nad fregata i destroyerem.”
 
 ## 2. Stan (2026-12-13)
 
@@ -496,6 +498,25 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-20: OKRĘTY I MASZYNY MARSA W GRZE (`cc00a668`; dwóch agentów Opus w osobnych katalogach roboczych, przegląd i scalenie
+  — sesja prowadząca). OKRĘTY: pancernik (700 j.), niszczyciel M-07 (320 j.) i fregata M-14 (160 j.) — eksport szkieletu
+  z płytami (`scripts/blender/mars/eksport_gry.py <model>`, oba profile po `sprawdz.py`, dolne baterie, przebicia szkieletu
+  rzadkiego 0), rejestr, tarcza 8600 / 2600 / 800, reaktor 1100 / 540 / 240 HP, masa 60 / 30 / 12 tys.; uzbrojenie
+  z arsenału Marsa (Phobos, Valkyrie, Hydra, Flak, laser PD) + nowa karta `mars_grot` (działo osiowe M-07: 900 obrażeń,
+  stożek ±6°, przeładowanie 14 s) i torpedy M-14 (`torpedo_salvo`); panel G: przycisk „Flota Marsa”. LOD 0 / 0,5 / 1 / 2:
+  pancernik 231 / 105 / 30 / 10 tys. trójkątów, M-07 129 / 74 / 14 / 5,6 tys., M-14 102 / 61 / 16 / 6,2 tys. MASZYNY:
+  myśliwiec i bombowiec Marsa z trzema poziomami składanymi z brył (4452 / 1664 / 646 i 6581 / 1929 / 1051 trójkątów —
+  pełne modele koncepcyjne miały 91 i 260 tys.), `node scripts/mysliwce-mars-gry.mjs --blender`; okręt z kluczem `…-mars`
+  wypuszcza maszyny Marsa (flaga MARS w rekordzie maszyny). Koszt 3 eskadr w kadrze jak maszyn TN (GPU 1,1–1,5 ms przy
+  1600×900). Fizyczne wnętrze (szkielet belek, części, komora reaktora) mają wszystkie okręty w grze — 10 modeli.
+  Sprawdzenie: pełny zestaw na gałęzi 6452 zielone; czerwone znane + końce wierszy i pliki spoza gita w katalogu roboczym;
+  dwa liczniki tabeli efektów broni poprawione przy scalaniu; w `main` testy okrętów, broni i LOD 140 z 140; sceny
+  `start,floty,flotaMarsa` i `start,mysliwce,mysliwceMars` — kod 0, 0 pipeline'ów synchronicznych; zrzuty obejrzane.
+  ROZSTRZYGNIĘCIA AGENTÓW (do oceny): wieże na skosach burt stoją pionowo na kołnierzu (gra nie pochyla osi wieży),
+  dodatkowy laser PD na mostku M-14 (model go nie ma), role myśliwca / przechwytującego / szturmowego → myśliwiec Marsa,
+  bombowca / torpedowca / kanonierki → bombowiec Marsa, czerwone pasy maszyn stałe. ZOSTAJE: Mars bez własnej strony
+  konfliktu (panel G wybiera), start gry w narzędziu ~85 s i rozgrzewka ~42 s przy limicie 30 s (bez zmiany po dodaniu
+  modeli), okręt AI strony sojuszniczej nie wypuszcza maszyn, skrzynia ładunku na LOD 1 / 2 bombowca i torpedowca TN.
 - 2026-12-20: PRACA Z ASTRĄ 12-17 … 12-20 W `main` (`b22c1ce8` — 602 pliki z folderu roboczego jednym commitem, na słowo
   użytkownika; wcześniej tego dnia sesje Astry same zapisały m.in. `53dd670e`, `f4fc895c`, `53684d16`, `d64b37ce`, `23d97bdc`,
   `7b9c52d7`, `80895d5d`). Sesja prowadząca tylko PRZECZYTAŁA ten stan (trzech agentów + wyrywkowo kod), gry w ruchu nie
