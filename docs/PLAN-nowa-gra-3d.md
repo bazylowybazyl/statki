@@ -167,6 +167,8 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   - nieaktualne zdania w regułach (flak, supercapital poza rejestrem): „to popraw” — poprawione.
 - 2026-12-20, OKRĘTY MARSA: „wepnij pozostale statki marsa do gry upewnij sie ze dziala ich lod, dorob lod mysliwcow
   i bombowcow,maja fizyczne wnetrze wszystkie statki?”; modele gotowe: „astra skonczyla prace nad fregata i destroyerem.”
+- 2026-12-20, WIEŻE NA SKOSACH BURT: na pytanie „Pochylić wieże na skosach burt tak jak w modelach Astry, czy zostawić pionowe?”
+  — „Pochyl jak w modelu”.
 
 ## 2. Stan (2026-12-13)
 
@@ -498,6 +500,17 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-20: WIEŻE MARSA POCHYLONE JAK W MODELU W `main` (`5e6ba0ec`, agent Opus, przegląd — sesja prowadząca). Mocowanie wieży
+  ma w rdzeniu pełną orientację (oś obrotu = normalna płyty): namiar, limity pochylenia, wylot lufy, linia ognia, obrona
+  punktowa i kurs bojowy AI liczą się w układzie mocowania; pion i wieża dolna to szczególny przypadek tej samej ścieżki.
+  Pochylone: 6 wież burtowych pancernika (22,5° za burtę) i 2 wieże „Obrona P / L” M-07 (29°), bez poziomych kołnierzy;
+  oba okręty wyeksportowane od nowa (GLB, oba profile, dolne baterie, LOD; przebicia 0). Supercapital bez zmian — jego
+  model nie ma pochylonych wież (stopy na pochyłym pokładzie dokłada eksport). Okręty TN i piratów: skrót stanu bitwy
+  (7 okrętów, 900 kroków) identyczny przed i po, test `wiezePochylone`. Sprawdzenie: pełny zestaw na gałęzi 6460 zielonych,
+  10 czerwonych — wszystkie znane; w `main` testy wież, walki, obrony punktowej i AI zielone; scena `wiezeMarsa` narzędzia
+  zrzutów kod 0, zbliżenia obejrzane. Reguła `walka-3d` wróciła pod limit (pomiary do `docs/nowa-gra/KROK3-walka-…`).
+  ZOSTAJE: pochylone wieże burtowe sięgają nisko za burtę (częściowo praca dolnych baterii) — do oceny; pochylona wieża
+  na oderwanej płycie w locie bez zrzutu.
 - 2026-12-20: OKRĘTY I MASZYNY MARSA W GRZE (`cc00a668`; dwóch agentów Opus w osobnych katalogach roboczych, przegląd i scalenie
   — sesja prowadząca). OKRĘTY: pancernik (700 j.), niszczyciel M-07 (320 j.) i fregata M-14 (160 j.) — eksport szkieletu
   z płytami (`scripts/blender/mars/eksport_gry.py <model>`, oba profile po `sprawdz.py`, dolne baterie, przebicia szkieletu
