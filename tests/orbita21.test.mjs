@@ -385,6 +385,26 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
   ustaw(lukBramy21(o,0)+o.obwod,3);
   assert.equal(stan.bramy,otwarty);
   assert.equal(stan.odprawa,4);
+  // Przy G0001 w miejscu trzech baterii stoją galerie lotnicze. Dalej
+  // od terminala obie wersje rozdzielni mają ten sam adres po obiegu.
+  const baterie=grupaLod('Zasilanie');
+  const zasilanie=i=>montaz.adres(i,montaz.pola.zasilanie);
+  const widac=(lod,id)=>baterie.some(b=>b.name.endsWith('-LOD')===lod &&
+    b.userData.adresyTN.subarray(0,b.geometry.instanceCount).includes(id));
+  const bramaG=sektorBramy21(o,0);
+  for(const i of [bramaG-1,bramaG,bramaG+1])assert.ok(!adresy().includes(zasilanie(i)));
+  const idZ=zasilanie(bramaG+2);
+  assert.ok(widac(false,idZ));
+  ustaw((bramaG+18)*o.krok,3);
+  assert.ok(widac(true,idZ) && !widac(false,idZ));
+  montaz.ustaw(idZ,false);
+  ustaw((bramaG+18)*o.krok+o.obwod,3);
+  assert.ok(!adresy().includes(idZ));
+  ustaw(lukBramy21(o,0),3);
+  assert.ok(!adresy().includes(idZ));
+  montaz.ustaw(idZ,true);
+  ustaw(lukBramy21(o,0),3);
+  assert.ok(widac(false,idZ));
   // Część stanowisk jest wolna. W wybranym do podejścia mocowanie
   // i stojący na nim TN-L znikają i wracają razem z konstrukcją.
   const dok=podejscia.STANOWISKO;
@@ -459,6 +479,32 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
   montaz.ustaw(dom,true);
   osiedle(31830,-15307,-330,2);
   assert.deepEqual(gdzie(dom).map(m=>m.name),[bliska.name]);
+
+  // Najwyższe pierzeje zostają widoczne na stoku za bramą. Ulica i drzewa
+  // nie muszą wchodzić do puli, gdy kamera ogląda miasto z orbity.
+  osiedle(31830,-15307,-330,2);
+  const pierzeje=P.miasto.siatki.filter(m=>/:Pierzeja-[45](-LOD)?$/.test(m.name));
+  const wysokie=pierzeje.flatMap(m=>[...dzialki(m)]);
+  assert.ok(wysokie.length>200);
+  osiedle(31830,27200,7800,2);
+  const daleko=new Set(dzialki(daleka));
+  const wysoki=wysokie.find(id=>daleko.has(id));
+  assert.ok(wysoki);
+  assert.equal(stan.miasto.dominanty,daleko.size);
+  assert.ok(daleko.size>1000);
+  assert.equal(stan.miasto.domy,0);
+  assert.equal(stan.miasto.aut,0);
+  assert.equal(stan.miasto.gaje,0);
+  assert.deepEqual(gdzie(wysoki).map(m=>m.name),[daleka.name]);
+  montaz.ustaw(wysoki,false);
+  osiedle(31830,27200,7800,2);
+  assert.equal(gdzie(wysoki).length,0);
+  osiedle(31830,-15307,-330,2);
+  assert.equal(gdzie(wysoki).length,0);
+  montaz.ustaw(wysoki,true);
+  osiedle(31830+o.obwod,-15307,-330,2);
+  assert.equal(gdzie(wysoki).length,1);
+  assert.ok(pierzeje.includes(gdzie(wysoki)[0]));
 
   // Zielony pasaż ma jeden adres pomimo osobnego szkła, drzew i szkieletu.
   osiedle(24600,-1784,-364,4.2);

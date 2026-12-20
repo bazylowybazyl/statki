@@ -22,7 +22,7 @@ const TYPY = Object.freeze({
   Brama: 2, 'Brama-LOD': 2, PasDna: 64, Pylon: 16, 'Pylon-M': 40, 'Pylon-LOD': 260, Pasaz: 24, 'Pasaz-LOD': 72, Pochylnia: 8, Chlodnia: 8,
   'Pochylnia-LOD': 36, 'Chlodnia-LOD': 36,
   Portal: 2, 'Portal-LOD': 10, Odprawa: 2, 'Odprawa-LOD': 10, Przelot: 2, 'Przelot-LOD': 10,
-  'Hala-LOD': 128, Zatoka: 2, Kil: 36, 'Kil-LOD': 96, Warsztat: 8, Zasilanie: 46
+  'Hala-LOD': 128, Zatoka: 2, Kil: 36, 'Kil-LOD': 96, Warsztat: 8, Zasilanie: 12, 'Zasilanie-LOD': 56
 });
 
 function materialTarasow(slonce,arkusz,biura,zegar=null,prog=null) {
@@ -260,7 +260,9 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
       if (od <= 46 && (wlot || (!dok && !hala))) {
         dodaj(podstawa + pola.kil, od <= 4 ? 'Kil' : 'Kil-LOD', s);
         if (wlot) continue;
-        if (od <= 4) dodaj(podstawa + pola.zasilanie, 'Zasilanie', s);
+        // Nad wręgami ciągnie się magistrala. To samo mocowanie i ten
+        // sam obrys chłodnic po zmianie modelu na uproszczony z orbity.
+        if (od <= 30) dodaj(podstawa + pola.zasilanie, od <= 4 ? 'Zasilanie' : 'Zasilanie-LOD', s);
         const pole=podstawa+pola.zaklad;
         if(r01 || od>12) {
           dodaj(pole,r01?'Warsztat':'Hala-LOD',s);

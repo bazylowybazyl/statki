@@ -19,6 +19,14 @@ function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,kolor) {
     const pole=texture(mapa,vec2(0));
     const lod=clamp(log2(odl.mul(1/9340)),.33,2.95).toVar();
     const tex=pole.sample(uv).level(lod).toVar();
+    // Niebieski kanał jest nocnym rzutem ulic oraz elewacji. Główne
+    // jezdnie mają pas 55–62, dachy nie przekraczają 43 (skala 0–255).
+    // Po odfiltrowaniu dachów zostaje przebieg dróg z rzeczywistego
+    // planu miasta. Druga próbka obejmuje cały kwartał przy tym samym UV.
+    const rejon=pole.sample(uv).level(lod.add(2.6)).toVar();
+    const jezdnia=float(1).sub(smoothstep(.04,.185,tex.a));
+    const szlak=smoothstep(.073,.181,tex.b).mul(jezdnia).toVar();
+    const gestosc=smoothstep(.039,.167,rejon.a).toVar();
     const kuOku=normalize(V).toVar();
     const poziom=vec2(dot(kuOku,X),dot(kuOku,Y).negate()).toVar();
     const kat=max(.115,dot(kuOku,N)).toVar();
@@ -45,9 +53,15 @@ function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,kolor) {
     const drzewo=vec3(.026,.073,.035).mul(E.add(.18));
     const szyby=vec3(.013,.026,.043).mul(E.mul(.24).add(.29));
     const cieple=vec3(1,.486,.193);
-    const lampy=swieci.mul(.527).mul(brzeg.mul(-.65).add(1))
-      .add(brzeg.mul(smoothstep(.25,.96,okna)).mul(.108));
-    const miasto=mix(mix(grunt,drzewo,tex.g),szyby,brzeg);
+    // Na ukośnym stoku jasne piętra tworzą ciągi wzdłuż zabudowy.
+    // Wysokość zgrupowanych dachów odróżnia osiedla od parków i placów.
+    const przeswit=float(1).sub(brzeg.mul(.79));
+    const arteria=szlak.mul(przeswit).mul(.43);
+    const okiennice=brzeg.mul(smoothstep(.28,.92,okna)).mul(.137);
+    const lampy=swieci.mul(.56).mul(przeswit).add(okiennice)
+      .mul(gestosc.mul(.74).add(.56)).add(arteria);
+    const miasto=mix(mix(grunt,drzewo,tex.g),szyby,brzeg)
+      .mul(gestosc.mul(.53).add(.87));
     const mgla=smoothstep(16000,125000,odl).mul(.36);
     const horyzont=mix(miasto.add(cieple.mul(lampy)),vec3(.026,.041,.067),mgla);
     kolor.assign(mix(kolor,horyzont,dal));

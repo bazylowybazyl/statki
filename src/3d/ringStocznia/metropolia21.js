@@ -19,17 +19,20 @@ function dzialki(dane,drogi) {
   // Podział przestrzenny po pierwotnych współrzędnych działki, nie po
   // położeniu domu w danym poziomie szczegółowości.
   const gestosc=576, m=P.L/gestosc, n=P.W/gestosc, tab=[];
-  const duze=[];
+  const duze=[],dominanty=[];
   for (let i=0;i<m*n;++i) tab.push({s:(i%m+.5)*gestosc,t:(floor(i/m)+.5)*gestosc,id:[],drogi:[]});
   for (let j=0;j<dane.length;j+=8) {
     if (dane[j+3]>=256 && (dane[j+3]<280 || (dane[j+3]>=290 && dane[j+3]<300))) duze.push(j);
+    // Dwa najwyższe modele pierzei tworzą drugą linię dachów za wieżami.
+    // Pozostają na tych samych parcelach przy zmianie dystansu i nachylenia.
+    else if(dane[j+3]===284 || dane[j+3]===285) dominanty.push(j);
     else tab[floor(dane[j]/gestosc)%m+m*floor(dane[j+1]/gestosc)].id.push(j);
   }
   for (let j=0;j<drogi.length;j+=12) {
     const s=drogi[j+11],t=(drogi[j+1]+drogi[j+4])/2;
     tab[floor(s/gestosc)%m+m*floor(t/gestosc)].drogi.push(j);
   }
-  return { tab,duze };
+  return { tab,duze,dominanty };
 }
 // Orientacja pod budynkiem jest stała dla danego numeru dzielnicy.
 // Bufor ma rozmiar jednego planu. Przy przekraczaniu granicy komórki
@@ -66,7 +69,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
   const u=rozwiniecie21(o);
   const [dane,tn2]=await Promise.all([wczytajDzielnice21(),wczytajModele()]);
   const {domy:d}=dane;
-  const {tab,duze}=dzialki(d,dane.drogi);
+  const {tab,duze,dominanty}=dzialki(d,dane.drogi);
   const numerTarasu=dane.n+dane.k;
   let numery=0;
   const drogiGorne=new Uint32Array(dane.k);
@@ -115,6 +118,15 @@ export async function wczytajMiasto21(uklad,modele,L) {
   for (let i=0;i<6;++i) bloki[280+i]=para('Pierzeja-'+i,1870,152);
   for (let i=0;i<3;++i) bloki[290+i]=para('Skwer-'+i,98,28);
   for (let i=0;i<3;++i) bloki[300+i]=para('Pawilon-'+i,310,47);
+  // Uproszczony obrys bierzemy z obu modeli Blendera,
+  // bez poszerzania bryły do pełnej wielkości działki.
+  const obrysy=[];
+  for(const typ of [284,285]) {
+    const g=bloki[typ][0].mesh.geometry;
+    g.computeBoundingBox();
+    const {min,max}=g.boundingBox;
+    obrysy[typ]={x:max.x-min.x,y:max.y-min.y};
+  }
   const podpory=para('Konsola',68,16);
   const pasaz=[para('Ogrod',330,26),para('Peron',124,14)];
   const szklo=szkloGalerii21(L);
@@ -129,7 +141,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
   statyczne.push(ruch.jezdnia,ruch.odnoga,ruch.kolebka,ruch.latarnie,ruch.semafory);
   const partie=[...statyczne,...cienie,...ruch.flota];
   const siatki=[grunt.mesh,...partie.map(p=>p.mesh)];
-  const stan={pawilony:0,domy:0,wieze:0,ogrody:0,gaje:0,trojkaty:0,aut:0,piesi:0,pociagow:0,przystanki:0,tarasy:0,jezdnie:0};
+  const stan={dominanty:0,pawilony:0,domy:0,wieze:0,ogrody:0,gaje:0,trojkaty:0,aut:0,piesi:0,pociagow:0,przystanki:0,tarasy:0,jezdnie:0};
   const oko={x:0,y:0,z:0}, widok={x:Infinity,y:0,z:0};
   const poz={},kafel={};
   let x0=0,y0=0,sektor=NaN,rewizja=-1;
@@ -464,7 +476,31 @@ export async function wczytajMiasto21(uklad,modele,L) {
     const g=pasmo21(u,s,t<14300?0:1,odcinek);
     return abs(g.t-t)<247*g.w+r;
   }
+  function pierzeja(j,t,id,dl) {
+    ustawOsie21(bloki[d[j+3]][+(dl<1710**2)],poz,id,0,
+      Math.min(1.05,d[j+4]/95),Math.min(1.32,d[j+5]/59),d[j],t,d[j+2]);
+    stan.pierzeje++;
+  }
+
   function artykulacja(k,s0,sOka) {
+    // Z bramy i z orbity wciąż widać miejskie pierzeje o wysokości
+    // 169 i 203 m. Daleko wystarczają dwie ściany i dach. Nie włączamy
+    // przy tym pozostałych domów, drzew ani ruchu w oddalonych dzielnicach.
+    for(const j of dominanty) {
+      const s=s0+d[j]*u.skala, t=d[j+1], wys=d[j+6];
+      const zasieg=wys*303;
+      if(abs(sOka-s)>zasieg || wPorcie21(o,s,t,d[j+4]*.55) || przejscie(s,t,d[j+4]*.56)) continue;
+      const id=adres(k,j/8);
+      if(!montaz.obecny(id)) continue;
+      rama.punkt(s,t,-.27,poz,d[j+2]);
+      const dl=odl2(poz);
+      if(dl>zasieg*zasieg || poza(poz,330)) continue;
+      if(dl>Math.min(21800,8700+wys*68)**2) {
+        const obrys=obrysy[d[j+3]];
+        ustawOsie21(sylwety,poz,id,obrys.x*Math.min(1.05,d[j+4]/95),obrys.y*Math.min(1.32,d[j+5]/59),wys);
+        stan.dominanty++;
+      } else pierzeja(j,t,id,dl);
+    }
     for (const przystanek of dane.kolej.perony) {
       const j=przystanek.i, s=s0+d[j]*u.skala, t=d[j+1];
       if (abs(s-sOka)>18300) continue;
@@ -519,9 +555,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
           pawilon(typ,id,dl,j);
         } else if (duzy) {
           if(dl>prog*prog) continue;
-          const part=bloki[typ][+(dl<1710**2)];
-          ustawOsie21(part,poz,id,0,Math.min(1.05,d[j+4]/95),Math.min(1.32,d[j+5]/59),d[j],t,d[j+2]);
-          stan.pierzeje++;
+          pierzeja(j,t,id,dl);
         } else if (typ===-1) {
           zagajnik(j,id,dl);
         } else {
@@ -559,7 +593,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
       widok.x=x; widok.y=y; widok.z=z;
       for (const p of statyczne) p.n=0;
       ruch.odnow();
-      stan.tarasy=stan.przystanki=stan.pawilony=stan.pierzeje=stan.domy=stan.wieze=stan.ogrody=stan.gaje=0;
+      stan.tarasy=stan.przystanki=stan.pawilony=stan.pierzeje=stan.dominanty=stan.domy=stan.wieze=stan.ogrody=stan.gaje=0;
       if (wZasiegu) {
         ogrody();
         gornyTaras(sOka);

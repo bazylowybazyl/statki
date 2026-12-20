@@ -135,6 +135,39 @@ test('Stanowisko TN-L ma wolną skrajnię kadłuba. Wszystkie loggie mają ciąg
   }
 });
 
+test('Z orbity widać oba radiatory, magistralę i pasy burty na każdej wysokości',()=>{
+  function promien(model, punkt, kierunek) {
+    const g=modele.get(model), p=g.attributes.position, i=g.index.array;
+    const r=new Ray(new Vector3(...punkt),new Vector3(...kierunek));
+    const t=new Triangle(),q=new Vector3();
+    let odl=Infinity;
+    for(let j=0;j<i.length;j+=3) {
+      t.setFromAttributeAndIndices(p,i[j],i[j+1],i[j+2]);
+      if(r.intersectTriangle(t.a,t.b,t.c,true,q)) odl=Math.min(odl,r.origin.distanceTo(q));
+    }
+    assert.ok(Number.isFinite(odl),model+' otwór widziany z '+punkt);
+    return odl;
+  }
+  for(const sufiks of ['','-LOD']) {
+    for(const x of [-900,-427,0,427,900]) {
+      for(const z of [-2368,-2200,-1755,-1423,-1133,-1061]) {
+        const d=promien('Kil'+sufiks,[x,13000,z],[0,-1,0]);
+        assert.ok(d<1300 && d>750);
+      }
+    }
+    for(const x of [-446,446]) {
+      const d=promien('Zasilanie'+sufiks,[x,9723,0],[0,0,-1]);
+      assert.ok(d>200 && d<300);
+    }
+    for(const x of [-919,0,919]) {
+      const d=promien('Zasilanie'+sufiks,[x,10741,0],[0,0,-1]);
+      assert.ok(d>470 && d<540);
+    }
+  }
+  const trojkaty=id=>modele.get(id).index.count/3;
+  assert.ok(trojkaty('Zasilanie-LOD')+trojkaty('Kil-LOD')<395);
+});
+
 test('Bramy G w obu LOD mają otwartą skrajnię od zewnątrz do kanału i miejsca odprawy w skrzydłach',()=>{
   // Pylon w bramie jest obrócony o pół obrotu i kończy się
   // pod górną krawędzią pomostu. Kil podpiera go od kosmosu.
