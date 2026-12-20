@@ -3547,6 +3547,48 @@ export const Core3D = {
   // passami scen; warm raz przy gotowym urządzeniu (puste dispatche, prewarmPass siatek).
   addFxStep(step) { return this.fx ? this.fx.addStep(step) : step; },
 
+  // Głębia liniowa do całkowania chmur. Ten sam rzut i siatka co w passie
+  // planety. Oddzielny cel bez MSAA, zanim zacznie się rysowanie świata.
+  glebiaPlanety() {
+    const renderer = this.renderer, kamera = this.cameraPersp;
+    const cel = new THREE.RenderTarget(1, 1, {
+      type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter, generateMipmaps: false
+    });
+    cel.texture.name = 'Planeta — droga do powierzchni i wysokość';
+    const scena = new THREE.Scene(), kolor = new THREE.Color();
+    const wykonaj = kompilacja => {
+      const poprzedni = renderer.getRenderTarget(), maska = kamera.layers.mask;
+      const alfa = renderer.getClearAlpha();
+      renderer.getClearColor(kolor);
+      try {
+        kamera.layers.set(0);
+        renderer.setRenderTarget(cel);
+        if (kompilacja) return compileAsyncNaCelu(renderer, scena, kamera);
+        renderer.setClearColor(0, 0);
+        renderCzyszczac(renderer, scena, kamera, true, true, false);
+      } finally {
+        renderer.setRenderTarget(poprzedni);
+        renderer.setClearColor(kolor, alfa);
+        kamera.layers.mask = maska;
+      }
+    };
+    return {
+      tekstura: cel.texture,
+      warm: obiekt => {
+        scena.add(obiekt);
+        renderer.initRenderTarget(cel);
+        return this.warmup.track(wykonaj(true));
+      },
+      rysuj(obiekt, oryginal, x, y) {
+        resizeRenderTarget(cel, x, y, renderer);
+        obiekt.matrix.copy(oryginal.matrixWorld);
+        obiekt.matrixWorld.copy(oryginal.matrixWorld);
+        wykonaj(false);
+      }
+    };
+  },
+
   // Haki przed passem sceny (zadanie 23): fn(camera, pass) tuż przed renderer.render passa o tej nazwie
   // ('ortho', 'fg', …) — z kamerą TEGO passa (podzielony ekran: raz na widok). Wzór: zapis danych per
   // kadłub z macierzą model-widok (HullObjectStore, hexShips3D.tsl.js).

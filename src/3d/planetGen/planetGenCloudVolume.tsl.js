@@ -177,7 +177,8 @@ const fadeOf = (cov, hN) => smoothstep(0.0, 0.06, hN).mul(float(1.0).sub(smooths
 
 /**
  * KSZTAŁT CHMUR w punkcie x układu kuli chmur. `P` = { r0, thick — podstawa i grubość powłoki [R], freq — częstość
- * kłębów, time — czas szumu [s], noise — tekstura szumu 3D, wxv — pogoda (czas, wiatr, 1 — włączona), towers — wieże
+ * kłębów, time — czas szumu [s], noise — tekstura szumu 3D, wxv — pogoda (czas, wiatr, 1 — włączona)
+ * lub null dla współrzędnych już przesuniętych przez wiatr, towers — wieże
  * burzowe 0…1, storm — (opcjonalnie) burza 0…1 z `stormAt` }; `cov` — pokrycie z mapy w tym miejscu (w burzy
  * podniesione przez wołającego: `stormCover`), `reg` — `cloudRegime` (w burzy niestabilność = 1).
  * Opcje: `puffs: false` (stała JS) — bez szumu kłębów (średnia gęstość masy + wieże: dalekie próbki światła);
@@ -221,7 +222,7 @@ export function cloudShape(x, P, cov, reg, opts = {}) {
   conv.assign(smoothstep(0.68, 0.85, reg.x).mul(smoothstep(0.3, 0.6, cov)).mul(P.towers));
   // ponad najwyższym możliwym wierzchem (próg powyżej całego szumu) i poza strefą wież — bez próbek szumu
   If(fade.greaterThan(0.002).and(thrFloor.add(hN.mul(slope)).lessThan(0.88).or(conv.greaterThan(0.01))), () => {
-    const B = bandFrames(x, P.wxv);
+    const B = P.wxv ? bandFrames(x, P.wxv) : { xr: x };
     const drift = vec3(P.time.mul(0.006), 0.0, P.time.mul(0.004));
     // pion ściśnięty 5×: wzór czytany w KOLUMNIE (prawie stały wzdłuż promienia planety)
     const rc = P.r0.add(hN.mul(P.thick).mul(0.2)).div(len).toVar();
@@ -237,7 +238,7 @@ export function cloudShape(x, P, cov, reg, opts = {}) {
     };
     const v = vec4(0.0).toVar();
     v.assign(sample(B.xr));
-    If(B.seam.greaterThan(0.002), () => {
+    if (B.seam) If(B.seam.greaterThan(0.002), () => {
       const v1 = sample(B.x2);
       v.assign(vec4(mixNoise(v.x, v1.x, B.seam, N_MED), mixNoise(v.y, v1.y, B.seam, N_MED), mix(v.zw, v1.zw, B.seam)));
     });
@@ -291,7 +292,7 @@ export function cloudShape(x, P, cov, reg, opts = {}) {
       const tower = (xq) => texture3D(P.noise, xq.mul(rc).mul(P.freq).add(drift), float(0.0)).r;
       const nT = float(0.0).toVar();
       nT.assign(tower(B.xr));
-      If(B.seam.greaterThan(0.002), () => { nT.assign(mixNoise(nT, tower(B.x2), B.seam, N_MED)); });
+      if (B.seam) If(B.seam.greaterThan(0.002), () => { nT.assign(mixNoise(nT, tower(B.x2), B.seam, N_MED)); });
       // KOWADŁO: gruba płyta w pasie ~0,5–0,82 wysokości (próg niższy — szersza niż trzon; cienka płyta pod samym
       // stropem była półprzezroczysta i ziarnista), PONAD nią próg rośnie — wybijają tylko rdzenie najmocniejszych
       // wież (kopuły nad kowadłem, z własnym cieniem). Burza: więcej wież i szersze kowadło — zlewa się w tarczę

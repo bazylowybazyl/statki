@@ -33,8 +33,8 @@
 
 /** Największe przesunięcie węzła drzewa od środka komórki [komórki] — przy większym odcinki mogłyby się skrzyżować. */
 export const DRAIN_JITTER = 0.22;
-export const DRAIN_CODE_STEP = 25;
-export const DRAIN_FLOW_K = 12;
+import { DRAIN_CODE_STEP, DRAIN_FLOW_K, drainFlowEncode, drainFlowDecode } from '../../data/formatTerenu.js';
+export { DRAIN_CODE_STEP, DRAIN_FLOW_K, drainFlowEncode, drainFlowDecode };
 export const DRAIN_SEA_K = 32;
 // SMUGI OSADU w morzu przy ujściach (kanał A): rzeka o log2(1 + przepływ) ≥ LF0 niesie do morza muł; siła smugi
 // rośnie do LF1, zasięg od ~1,5 do 1,5 + PLUME_CELLS komórek (siatka 2048 komórek w obwodzie; gęstsza siatka —
@@ -51,8 +51,6 @@ const FILL_DEPTH = 16;
 const DX = [1, 0, -1, 0, 1, -1, -1, 1];     // najpierw boki (0–3), potem przekątne (4–7)
 const DY = [0, 1, 0, -1, 1, 1, -1, -1];
 
-export const drainFlowEncode = (flow) => Math.min(255, Math.round(Math.log2(1 + flow) * DRAIN_FLOW_K));
-export const drainFlowDecode = (g) => Math.pow(2, g / DRAIN_FLOW_K) - 1;
 
 /**
  * @param {Float32Array} height  wysokość [km] W × H (≤ 0 = morze), wiersz 0 = biegun S

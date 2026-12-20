@@ -24,6 +24,46 @@
         <button data-site="2"><svg viewBox="0 0 24 24"><path d="M2 14q3 3 6 0t6 0t7 0M2 19q3 3 6 0t6 0t7 0M6 10a6 6 0 0 1 12 0"/></svg>Wybrzeże</button>
         <button data-site="3" title="Leć nad oko cyklonu"><svg viewBox="0 0 24 24"><path d="M21 5C14 0 3 4 4 13c.4 5 7 8 11 4s0-10-4-7c-3 2 0 6 2 3M3 19c7 5 18 1 17-8-.3-3-2-5-5-6"/></svg>Cyklon</button>
         <button data-site="4" title="Zejdź nad łąkę i las na wyżynie"><svg viewBox="0 0 24 24"><path d="M3 20h18M8 20c0-5-1-8-5-11 5 1 8 4 9 10 0-7 2-12 8-16-3 5-4 9-4 14 1-3 3-5 6-6-2 2-3 6-3 9"/></svg>Łąka</button>
+        <select id="pustynie" aria-label="Pustynie i półpustynie" title="Leć nad wybrany krajobraz pustynny">
+          <option value="" disabled selected>Pustynie</option>
+          <option value="5">Wydmy</option>
+          <option value="6">Płaskowyż</option>
+          <option value="11">Góry stołowe</option>
+          <option value="12">Martwe drzewo</option>
+          <option value="9">Kanion</option>
+          <option value="10">Oaza</option>
+          <option value="7">Solnisko</option>
+          <option value="8">Półpustynia</option>
+        </select>
+        <select id="bieguny" aria-label="Krainy polarne i tundra" title="Leć nad wybraną krainę polarną">
+          <option value="" disabled selected>Bieguny</option>
+          <option value="13">Lądolód południowy</option>
+          <option value="14">Czapa północna</option>
+          <option value="15">Pękająca kra</option>
+          <option value="16">Góry lodowe</option>
+          <option value="17">Fiord</option>
+          <option value="18">Lodowiec dolinny</option>
+          <option value="19">Jezioro polodowcowe</option>
+          <option value="20">Tundra</option>
+          <option value="21">Śnieżne granie</option>
+        </select>
+        <select id="wody" aria-label="Rzeka i ocean" title="Podążaj wzdłuż rzeki od źródła do oceanu">
+          <option value="" disabled selected>Wody</option>
+          <option value="22">Źródło w górach</option>
+          <option value="23">Bystrza</option>
+          <option value="24">Leśna dolina</option>
+          <option value="25">Zakola</option>
+          <option value="26">Ujście do morza</option>
+          <option value="28">Przybój</option>
+          <option value="27">Fale oceanu</option>
+        </select>
+        <select id="promienie" aria-label="Promienie słońca" title="Leć pod chmury warstwowe w niskim słońcu">
+          <option value="" disabled selected>Promienie</option>
+          <option value="29">Smugi nad lasem</option>
+          <option value="30">Światło na wzgórzu</option>
+          <option value="31">Prześwit nad łąką</option>
+          <option value="32">Górska dolina</option>
+        </select>
       </nav>
       <div class="tools glass">
         <button id="cloud" title="Chmury (C)" aria-pressed="true" aria-label="Chmury"><svg viewBox="0 0 24 24"><path d="M7 18a5 5 0 1 1-1-10 6 6 0 0 1 11 2 4 4 0 1 1 1 8Z"/></svg></button>
@@ -35,6 +75,7 @@
     <div id="cel" aria-hidden="true"></div>
     <aside><small>Wysokość nad terenem</small><div id="alt"></div><div id="teren"></div><div id="geo"></div>
       <button id="relief" class="glass" title="Porównaj oświetlenie pasm z orbity (R)" aria-pressed="true">Rzeźba z orbity · wzmocniona</button>
+      <button id="sezon" class="glass" title="Zmień nachylenie światła słonecznego">Lato na północy</button>
       <button id="jakosc" class="glass" title="Zmień jakość chmur (Q)" aria-pressed="false">Chmury · pełna jakość</button>
       <button id="ilosc" class="glass" title="Zmień liczbę małych kłębów przy dobrej pogodzie (K)" aria-pressed="true">Kłęby · rzadkie</button>
       <button id="sdf" class="glass" title="Porównaj chmury poniżej 40 km (B)" aria-pressed="true" hidden>Lot · SDF</button>

@@ -99,13 +99,13 @@ export function mapaPodloza(zbocze = false) {
 
 // Rzuty ważone kierunkiem na kuli. Zmiana osi dominującej i przejście
 // przez biegun są ciągłe. Używamy pochodnych pozycji sprzed rozgałęzień.
-export function faktura(u, v, dir, dx, dy, piksel, adresOktawy, odbij) {
+export function faktura(u, delta, dir, dx, dy, piksel, adresOktawy, odbij) {
   const spadek = vec3(0).toVar(), ton = float(0).toVar(), plyty = float(0).toVar();
   function warstwa(i, okres, sila) {
     const bok = SKALE[i] * okres;
     const mapa = mapaPodloza(bok > 50);
     If(piksel.lessThan(bok / 9), () => {
-      const q = adresOktawy(u, v.delta, i).div(okres).toVar();
+      const q = adresOktawy(u, delta, i).div(okres).toVar();
       const gx = odbij(dx, i).div(bok).toVar(), gy = odbij(dy, i).div(bok).toVar();
       const osie = odbij(dir, i).pow2().pow2().toVar();
       const w = osie.div(dot(osie, vec3(1))).toVar();

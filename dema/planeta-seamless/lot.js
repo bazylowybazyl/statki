@@ -5,9 +5,10 @@ import { gfxFrameLimitFps, gfxFrameLimitFromQuery, loadGfxSettings } from '../..
 import { compileAsyncNaCelu } from '../../src/3d/rozgrzewka.js';
 import { describePlanet } from '../../src/3d/planetGen/planetGenSpec.js';
 import { PlanetGenBaker } from '../../src/3d/planetGen/planetGenBaker.js';
-import { TAU, clamp, mix, smooth, przygotujPole, probka } from './pole.js';
+import { TAU, clamp, mix, smooth, przygotujPole, probka, krajobrazPolarny } from './pole.js';
 import { CYKLON, POGODA } from './chmury.js';
 import { scenaPlanety } from './planeta.js';
+import { dalej, naRzece } from './dorzecza.js';
 import { wczytajDrzewaLiscie } from '../budynki-miasta/drzewaLiscie3D.js';
 
 const el = s => document.querySelector(s);
@@ -18,6 +19,34 @@ const stopien = Math.PI / 180;
 const kat = x => Math.atan2(Math.sin(x), Math.cos(x));
 const maksLat = Math.PI / 2 - 1e-6;
 const komunikat = s => { el('#start p').textContent = s; };
+
+// Zaczynamy w jednym paśmie, pozostałe punkty śledzą rzeczywistych
+// odbiorców spływu z wypieku danego GPU aż do oceanu.
+function szlakWodny(p) {
+  let start = -1, odleglosc = Infinity;
+  for (let i = 0; i < p.poziomy.length; i++) {
+    if ((p.rzeki[4 * i + 3] & 15) !== 15 || p.poziomy[i] < 3000) continue;
+    const lon = (i % p.w + 0.5) * TAU / p.w, lat = ((Math.floor(i / p.w) + 0.5) / p.h - 0.5) * Math.PI;
+    const d = Math.abs(lon - 0.61206) + Math.abs(lat - 0.21016);
+    if (d < odleglosc) { start = i; odleglosc = d; }
+  }
+  const szlak = [];
+  for (let i = start; i >= 0 && p.rzeki[i * 4 + 2]; i = dalej(p, i)) szlak.push(i);
+  const cel = (nr, t, pulap, kadr, obrot = 0) => {
+    if (!szlak.length) return;
+    const a = naRzece(p, szlak[Math.min(nr, szlak.length - 1)], t);
+    return { ...a, kurs: a.kurs + obrot, pulap, kadr };
+  };
+  return [
+    cel(0, 0.018, 154, -7, Math.PI),
+    cel(2, 0.25, 3.5, -5),
+    cel(8, 0.38, 5, -5),
+    cel(15, 0.32, 3270, -6),
+    cel(szlak.length - 1, 0.69, 1350, -7, -0.18),
+    { lon: 0.335, lat: 0.28, kurs: 1.31, pulap: 2.4, kadr: -5 },
+    { lon: 0.83783032162, lat: 0.08, kurs: 3.16, pulap: 3.4, kadr: -7 }
+  ];
+}
 
 function punkty(p) {
   const { w, h, mapa, rzeki } = p;
@@ -56,6 +85,49 @@ function punkty(p) {
   miejsca.push({ ...CYKLON, kurs: 0 });
   // Zakole z uwag o znikających kłębach. Stały kadr do porównania obu wariantów.
   miejsca.push({ lon: 0.67488233, lat: 0.34616804, kurs: 0 });
+  // Punkty widokowe pustyni są współrzędnymi tej samej planety.
+  miejsca.push(
+    { lon: 0.711262175, lat: 0.290642722, kurs: -0.68, pulap: 315 },
+    { lon: 0.762388452, lat: 0.296058292, kurs: 1.9, pulap: 900 },
+    { lon: 0.70102922, lat: 0.314466062, kurs: 0, pulap: 95000 },
+    { lon: 0.786932144, lat: 0.274582561, kurs: 0, pulap: 20 }
+  );
+  // Przebieg rzeki oraz wolne niecki pod oazy zależą od wypieku.
+  for (const zrodlo of [false, true]) {
+    let cel, najlepszy = Infinity;
+    for (let j = 0; j < p.suche.length; j += 4) {
+      if (p.suche[j] < 215 || (zrodlo ? p.suche[j + 3] !== 255 : !rzeki[j + 2])) continue;
+      const lon = kat((j / 4 % w + 0.5) * TAU / w);
+      const lat = ((Math.floor(j / (4 * w)) + 0.5) / h - 0.5) * Math.PI;
+      const d = Math.abs(lon - (zrodlo ? 0.74398 : 0.71637)) + Math.abs(lat - (zrodlo ? 0.23777 : 0.29913));
+      if (d >= najlepszy) continue;
+      najlepszy = d;
+      cel = zrodlo ? { lon, lat, kurs: 1.15, pulap: 3380, kadr: -51 } : { lon, lat, kurs: -0.6, pulap: 490 };
+    }
+    miejsca.push(cel);
+  }
+  // Widok na ostańce od strony nasłonecznionej i drugi u stóp
+  // martwego drzewa. Oba punkty znajdują się na tym samym płaskowyżu.
+  miejsca.push(
+    { lon: 0.76226103725, lat: 0.29613176912, kurs: 3.68, pulap: 150, kadr: 9 },
+    { lon: 0.76239629498, lat: 0.29584259380, kurs: 4.70, pulap: 3.1, kadr: 4 }
+  );
+  miejsca.push(
+    { lon: 1.63, lat: -1.37, kurs: 3.14, pulap: 6530000, kadr: 7 },
+    { lon: 1.66, lat: 1.4, kurs: 0, pulap: 9440000 },
+    { lon: 1.84832952, lat: 1.2122917358, kurs: 0, pulap: 29500, kadr: -31 },
+    { lon: 1.4232420283, lat: 1.1867455251, kurs: 4.188, pulap: 22, kadr: 6 },
+    { lon: 2.0601361981, lat: 1.041572955, kurs: 3.6091, pulap: 340, kadr: 7 },
+    { lon: 1.8116313105, lat: 0.9894176082, kurs: Math.PI, pulap: 810, kadr: 1 },
+    { lon: 2.1184274681, lat: 1.0170292624, kurs: 0, pulap: 3350, kadr: -51 },
+    { lon: 2.188822892, lat: 0.99856907, kurs: 1.0472, pulap: 3.8 },
+    { lon: 1.6838057782, lat: -1.3905047426, kurs: 0.8976, pulap: 190, kadr: 26 },
+    ...szlakWodny(p),
+    { lon: 0.462193293, lat: 0.21, kurs: 0.71217, pulap: 345, kadr: 18.1, pora: 0 },
+    { lon: 0.509424102, lat: 0.134047475, kurs: 0.80887, pulap: 180, kadr: 12.46, pora: 0 },
+    { lon: 0.368093172, lat: 0.50655, kurs: 0.75, pulap: 14, kadr: 7.1, pora: 0 },
+    { lon: 1.176334341, lat: 0.17581484, kurs: 0.77623, pulap: 61, kadr: 7.18, pora: 2 }
+  );
   return miejsca;
 }
 
@@ -92,7 +164,7 @@ async function start() {
   komunikat('Przygotowywanie lotu…');
   const cele = punkty(p);
   const kamera = new THREE.PerspectiveCamera(51, 1, 0.2, 9 * R);
-  const { scena, ustaw, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow, sdf } =
+  const { scena, ustaw, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow, promienie, sdf } =
     scenaPlanety(p, czasPogody, parametry.get('sdf') === '1', null, buki, kamera);
   const relief = el('#relief');
   let pasma = true;
@@ -129,13 +201,13 @@ async function start() {
   const granie = parametry.get('widok') === 'granie', laka = parametry.get('widok') === 'laka';
   const stok = parametry.get('widok') === 'stok', zbocze = parametry.get('widok') === 'zbocze';
   const pory = [0, 0.31, 0.49, 0.79, 1.57, 2.36, 3.14, 3.39, 3.64, 3.93, 4.71, 5.5];
-  const pulapPokazu = granie ? 3600 : laka ? 100 : stok ? min : zbocze ? 900 : 1130000;
+  let pulapPokazu = granie ? 3600 : laka ? 100 : stok ? min : zbocze ? 900 : 1130000;
   let miejsce = zakole || laka ? 4 : przelot ? 2 : nadChmurami ? 1 : 0, czasDnia = nadChmurami ? 1 : 0;
   let kadr = nadChmurami ? 33 : granie ? 22 : laka ? 4 : zbocze ? 9 : 0;
   let lon = cele[miejsce].lon, lat = cele[miejsce].lat, kurs = przelot ? cele[2].kurs : 0, pochylenie = 0, tilt = 0;
   let wys, target, lot, chmury = parametry.get('chmury') === '0' ? 0 : 1, typChmur = 0;
   let panorama = przelot ? 1 : 0, pulap = przelot ? 6750 : 1;
-  let czas = 0, ostatni = 0, panel = -1;
+  let czas = 0, poczatekPogody = 0, ostatni = 0, panel = -1;
   const log = Math.log(max / min);
   const doSuwaka = h => 1000 * Math.log(max / h) / log;
   const klawisze = new Set(), dotyk = new Map();
@@ -154,10 +226,20 @@ async function start() {
   rozmiar();
   wys = target = zakole ? 400000 : przelot ? pulap : nadChmurami || granie || laka || stok || zbocze ? pulapPokazu : start();
   addEventListener('resize', rozmiar);
+  const sezon = el('#sezon');
+  let deklinacja = 0.49;
   function slonce() {
-    const a = cele[0].lon + 1.24 + pory[czasDnia], b = 0.49;
+    const a = cele[0].lon + 1.24 + pory[czasDnia], b = deklinacja;
     swiatlo.set(-Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b));
+    const opis = b < 0 ? 'Lato na południu' : 'Lato na północy';
+    if (sezon.textContent !== opis) sezon.textContent = opis;
   }
+  sezon.onclick = () => {
+    deklinacja = deklinacja < 0 ? 0.49 : -0.49;
+    if (lot) lot.slonceCel = lot.slonceStart = deklinacja;
+    slonce();
+    sezon.blur();
+  };
   slonce();
 
   // Kamera stoi `wys` nad gruntem wygładzonym w skali własnej wysokości (pole.js, probka),
@@ -187,15 +269,17 @@ async function start() {
     cel.z += wys;
     kamera.lookAt(cel);
     kamera.updateMatrixWorld();
-    ustaw(lon, lat, wys, s, swiatlo, czas, chmury, typChmur);
+    ustaw(lon, lat, wys, s, swiatlo, czas, chmury, typChmur, czas - poczatekPogody);
   }
   ustawKamere();
   // Demo rysuje wprost przez Core3D.renderer. Uruchamia zarejestrowany krok
   // po ostatecznej korekcie kamery, raz na obraz jak w pętli Core3D.
-  const kontekstSdf = { renderer };
+  const kontekstChmur = { renderer };
+  Core3D.addFxStep(promienie.krok);
+  promienie.krok.warm(kontekstChmur);
   if (sdf) {
     Core3D.addFxStep(sdf.krok);
-    sdf.krok.warm(kontekstSdf);
+    sdf.krok.warm(kontekstChmur);
   }
   Core3D.warmup.add({ name: 'Planeta 21 — powierzchnia, roślinność i atmosfera', objects: () => scena.children, phase: 'loading' });
   // compileAsync pomija niewidoczne siatki. Przy starcie z orbity żaden
@@ -211,8 +295,11 @@ async function start() {
     const precyzja = wys < 1000 ? 5 : 4;
     el('#geo').textContent = (Math.abs(lat) / stopien).toFixed(precyzja) + '°' + (lat >= 0 ? 'N' : 'S') + '  ·  '
       + (Math.abs(kat(lon)) / stopien).toFixed(precyzja) + '°' + (kat(lon) >= 0 ? 'E' : 'W');
-    const rodzaj = s.teren <= 0 ? 'Ocean' : s.brt < 0 ? 'Rzeka' : s.h < 18 ? 'Wybrzeże'
-      : s.h > 1800 ? 'Góry' : s[1] < 0.1 ? 'Tundra' : s[2] < 0.2 ? 'Pustynia' : s[2] < 0.38 ? 'Step' : 'Ląd';
+    const rodzaj = (s.zrodlo > 0 && s.rzeka < 0 && s.h > 0 && s.lodowiec < 0.1 ? 'Źródło' : krajobrazPolarny(s)) ||
+      (s.teren <= 0 ? 'Ocean' : s.jezioro < 0.038 && s.susza > 0 ? 'Oaza' : s.brt < 0 && s.susza > 0.6 ? 'Rzeka w kanionie'
+      : s.brt < 0 ? 'Rzeka' : s.h < 18 ? 'Wybrzeże' : s.oaza > 0.45 ? 'Dolina rzeczna'
+        : s.sol > 0.49 ? 'Solnisko' : s.piasek > 0.45 ? 'Pustynia piaszczysta' : s.skalna > 0.45 ? 'Pustynia skalista'
+          : s.h > 1800 ? 'Góry' : s.susza > 0.29 ? 'Półpustynia' : s[2] < 0.38 ? 'Step' : 'Ląd');
     el('#teren').textContent = rodzaj + ' · ' + fmt.format(Math.round(s.h)) + ' m n.p.m.';
     if (!suwak.matches(':active')) suwak.value = doSuwaka(wys);
     przycisk.textContent = lot ? 'Ⅱ  Zatrzymaj' : wys < 10 ? '↑  Na orbitę' : '↓  Ląduj';
@@ -221,6 +308,10 @@ async function start() {
     el('#cel').style.opacity = Math.abs(odchylenie) > 0.7 ? 0 : 1;
     el('#cel').style.top = (50 + 50 * odchylenie) + '%';
     miejsca.forEach((b, i) => b.setAttribute('aria-pressed', String(miejsce === i)));
+    pustynie.classList.toggle('active', miejsce >= 5 && miejsce < 13);
+    bieguny.classList.toggle('active', miejsce >= 13 && miejsce < 22);
+    wody.classList.toggle('active', miejsce >= 22 && miejsce < 29);
+    swiatloMenu.classList.toggle('active', miejsce >= 29);
     poziomy.forEach(b => {
       const i = Number(b.dataset.level);
       const warstwa = panorama > 0.5 && Math.abs(Math.log(wys / pulap)) < 0.46;
@@ -233,7 +324,9 @@ async function start() {
   }
   function lec(h, sekundy, punkt, wChmurach = false) {
     if (wChmurach) pulap = h;
-    lot = { t: 0, sekundy, panorama, kadr, widok: Number(wChmurach), a: Math.log(wys), b: Math.log(h), lon, lat, kurs, pochylenie,
+    lot = { t: 0, sekundy, panorama, kadr, kadrCel: punkt?.kadr ?? 0, widok: Number(wChmurach), pulapPokazu,
+      a: Math.log(wys), b: Math.log(h), lon, lat, kurs, pochylenie,
+      slonceStart: deklinacja, slonceCel: punkt && miejsce >= 0 ? (punkt.lat < -0.7 ? -0.49 : 0.49) : deklinacja,
       dlon: punkt ? kat(punkt.lon - lon) : 0, dlat: punkt ? punkt.lat - lat : 0,
       dk: punkt ? kat(punkt.kurs - kurs) : 0 };
     target = h;
@@ -353,6 +446,29 @@ async function start() {
     slonce();
   };
   przycisk.onclick = ladowanie;
+  const pustynie = el('#pustynie'), bieguny = el('#bieguny'), wody = el('#wody');
+  const swiatloMenu = el('#promienie');
+  for (const menu of [pustynie, bieguny, wody, swiatloMenu]) {
+    for (const opcja of menu.options) if (opcja.value && !cele[Number(opcja.value)]) opcja.disabled = true;
+    menu.onchange = () => {
+      miejsce = Number(menu.value);
+      menu.selectedIndex = 0;
+      menu.blur();
+      const punkt = cele[miejsce];
+      const sekundy = clamp(Math.abs(Math.log(wys / punkt.pulap)) * 0.52, 3.2, 6);
+      if (menu === swiatloMenu) {
+        czasDnia = punkt.pora;
+        slonce();
+        rodzaj.selectedIndex = 2;
+        rodzaj.onchange();
+        // Po dolocie wiatr przesuwa lukę od tej samej fazy. Zegar
+        // fal, traw i filtra kamery płynie bez zmian.
+        poczatekPogody = czas + sekundy;
+      }
+      lec(punkt.pulap, sekundy, punkt);
+      if (menu === swiatloMenu) lot.dk += 0.42 * (1 - smooth(0.35, 1.45, kamera.aspect));
+    };
+  }
   suwak.oninput = () => { stop(); target = max * Math.exp(-log * suwak.value / 1000); };
   miejsca.forEach((b, i) => {
     b.onclick = () => {
@@ -418,7 +534,7 @@ async function start() {
   };
   canvas.onpointercancel = e => dotyk.delete(e.pointerId);
   addEventListener('keydown', e => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || e.target instanceof HTMLSelectElement) return;
     klawisze.add(e.code);
     if (e.code === 'Space') { e.preventDefault(); ladowanie(); }
     if (e.code === 'KeyH') ukryj();
@@ -444,6 +560,10 @@ async function start() {
     if (lot) {
       const f = lot;
       const t = smooth(0, 1, f.t += dt / f.sekundy);
+      if (f.slonceStart !== f.slonceCel) {
+        deklinacja = mix(f.slonceStart, f.slonceCel, t);
+        slonce();
+      }
       const podnies = Math.max(f.a, f.b, Math.log(1 + R * Math.max(Math.abs(f.dlon), Math.abs(f.dlat)) * 0.48));
       let przelot = t;
       if (podnies > Math.max(f.a, f.b)) {
@@ -455,7 +575,10 @@ async function start() {
       lat = f.lat + f.dlat * przelot;
       kurs = f.kurs + f.dk * t;
       pochylenie = f.pochylenie * (1 - t);
-      kadr = f.kadr * (1 - t);
+      // Każdy kadr wygasa względem własnej wysokości. Przy zmianie
+      // celu np. z oazy na suche drzewo kąt pozostaje ciągły.
+      pulapPokazu = t < 0.5 ? f.pulapPokazu : target;
+      kadr = t < 0.5 ? f.kadr * (1 - smooth(0, 0.5, t)) : f.kadrCel * smooth(0.5, 1, t);
       panorama = mix(f.panorama, f.widok, t);
       if (f.t >= 1) lot = null;
     } else {
@@ -465,7 +588,7 @@ async function start() {
   }
   // Demo rysuje scenę raz na klatkę. Podczas odczytu puli nie zbieramy
   // następnych znaczników, więc jedno rozwiązanie obejmuje jeden render.
-  let odczyt = false, gpuMs = null, gpuProbki = 0;
+  let odczyt = false, gpuMs = null, gpuProbki = 0, promienieMs = 0;
   let odczytSdf = false;
   const czasSdf = { pole: null, swiatlo: null, probki: 0 };
   const odczytano = ms => {
@@ -485,9 +608,9 @@ async function start() {
     ustawKamere();
     trzymajPunkt();
     if (sdf) {
-      if (mierz) renderer.backend.trackTimestamp = !odczytSdf;
-      const rodzajPracy = sdf.krok.update(kontekstSdf);
-      if (rodzajPracy && mierz && !odczytSdf) {
+      if (mierz) renderer.backend.trackTimestamp = !odczytSdf && !odczyt;
+      const rodzajPracy = sdf.krok.update(kontekstChmur);
+      if (rodzajPracy && mierz && !odczytSdf && !odczyt) {
         odczytSdf = true;
         renderer.resolveTimestampsAsync('compute').then(wynik => {
           if (Number.isFinite(wynik) && wynik > 0) {
@@ -498,17 +621,25 @@ async function start() {
         }, () => { odczytSdf = false; });
       }
     }
+    // Odczyt SDF ma oddzielną statystykę. W tej samej puli znaczników
+    // nie zaczynamy następnego pomiaru, dopóki poprzedni trwa.
+    const pomiar = mierz && !odczyt && !odczytSdf;
+    if (mierz) renderer.backend.trackTimestamp = pomiar;
+    const liczonoSwiatlo = promienie.krok.update(kontekstChmur);
     if (ms - panel > 66 && !el('main').hidden && (lot || wys !== target || lon !== ostatniLon ||
       lat !== ostatniaLat || wys !== ostatniaWys || miejsce !== ostatnieMiejsce || poprzedniLot !== lot || ostatniTilt !== tilt)) {
       hud();
       panel = ms;
       ostatniLon = lon; ostatniaLat = lat; ostatniaWys = wys; ostatnieMiejsce = miejsce; poprzedniLot = lot; ostatniTilt = tilt;
     }
-    if (mierz) renderer.backend.trackTimestamp = !odczyt;
     renderer.render(scena, kamera);
-    if (mierz && !odczyt) {
+    if (pomiar) {
       odczyt = true;
-      renderer.resolveTimestampsAsync('render').then(odczytano, () => { odczyt = false; });
+      Promise.all([renderer.resolveTimestampsAsync('render'),
+        liczonoSwiatlo ? renderer.resolveTimestampsAsync('compute') : 0]).then(([render, mapa]) => {
+        promienieMs = mapa || 0;
+        odczytano(render + promienieMs);
+      }, () => { odczyt = false; });
       if (gpuMs !== null && ms - ostatniGpu > 250 && !el('main').hidden) {
         gpu.textContent = 'GPU · ' + gpuMs.toFixed(2) + ' ms';
         ostatniGpu = ms;
@@ -521,10 +652,13 @@ async function start() {
   requestAnimationFrame(klatka);
   Object.assign(debug, { ready: true, cele, R, sample: (l, b) => probka(p, l, b),
     stats: () => ({ lon, lat, wys, kurs, tilt, chmury, typChmur, oszczedne, rzadkie, pasma, buki: !!buki, sdf: sdf?.stan(),
-      czas: czasPogody ?? czas, gpuMs, gpuProbki, czasSdf: { ...czasSdf }, ...s }),
+      czas: czasPogody ?? czas, gpuMs, gpuProbki, promienieMs, wagaSwiatla: promienie.waga.value,
+      czasSdf: { ...czasSdf }, ...s }),
     view(h, i = 0, k = cele[i].kurs, tilt = 0) {
       stop(); wys = target = clamp(h, min, max); baza = kotwica = null;
       lon = cele[i].lon; lat = cele[i].lat; miejsce = i;
+      deklinacja = lat < -0.7 ? -0.49 : 0.49;
+      slonce();
       kurs = k; pochylenie = tilt; panorama = kadr = 0; panel = -100;
     },
     frames: n => new Promise(resolve => {

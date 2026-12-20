@@ -141,7 +141,7 @@ export function przygotujSdf(u, R, dol, strop, parametry, gestoscBazowa) {
     pogoda.copy(u.pogoda.value);
     rzadkie = u.rzadkie.value;
     kierunekSlonca(slonce);
-    czas = u.czas.value;
+    czas = u.czasChmur.value;
     dryf.value.set(0, 0, 0);
     renderer.compute(kroki);
     wypieki++;
@@ -154,7 +154,7 @@ export function przygotujSdf(u, R, dol, strop, parametry, gestoscBazowa) {
     update({ renderer }) {
       waga.value = wlaczone && u.obloki.value && !u.pogoda.value.w ? wagaSdf(u.wys.value + u.baza.value) : 0;
       if (!waga.value) return;
-      const dt = u.czas.value - czas;
+      const dt = u.czasChmur.value - czas;
       const km2 = Z.value.distanceToSquared(u.Z.value) * R * R;
       dryf.value.set(0.021 * dt, 0.003 * dt, 0.014 * dt);
       if (!gotowe || km2 > 36 || Math.abs(dt) > 85 || rzadkie !== u.rzadkie.value || !pogoda.equals(u.pogoda.value)) {

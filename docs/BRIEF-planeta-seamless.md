@@ -288,17 +288,17 @@ Co zostaje:
   odległości, drobniejsze są tylko w świetle. Więcej szczegółu w sylwetce = więcej pierścieni (`PASY`), po pomiarze
   kosztu.
 
-### G. Przebijanie chmur przez statek (wymóg na później; teraz tylko nie zamykać drogi)
+### G. Przebijanie chmur przez statek
 
 Czego chce użytkownik (2026-12-14): statek przelatujący przez chmury ma je fizycznie przebijać i rozganiać, tak jak
 robi to samolot. Ma to być widać także z ziemi, przy patrzeniu w górę. Cel: efektowne lądowania z kosmosu, z „pełną
 aerodynamiką statku”. Wcześniej (2026-12-11), przy scenie lądowania cytadeli, powiedział to samo inaczej: chce pod
 tym prawdziwej fizyki i wolumetrycznego powietrza, a nie przybliżeń.
 
-Stan: nie wdrażać teraz. Kolejność zostaje: stabilność chmur (F.4–F.5), potem koszt (B), a dopiero potem prototyp
-przebijania jako osobne zadanie, na słowo użytkownika. Teraz są tylko wymogi G.1–G.4 wobec kodu chmur.
+Na prośbę użytkownika z 18 grudnia działa prototyp w demie lądowania Cytadeli. Opis w sekcji
+„Odpowiedź Astry”. Poniżej pierwotne założenia dla wspólnego modelu statków.
 
-Dlaczego dzisiejszy kod tego nie da:
+Ograniczenia wyjściowego modelu chmur
 
 - Model klasyczny: gęstość to wzór (`gestosc` w `chmury.js`). Nic nie może go zmienić.
 - SDF: wypiek tego samego wzoru w komórkach o boku 480 m (`chmurySdf.js`: `DX = 0.48`, 32 poziomy). Cytadela ma około
@@ -986,3 +986,133 @@ wyniosła odpowiednio 12,62, 24,02, 29,04, 29,42 i 11,14 na 255. Na 20 i 3,6 km 
 były identyczne. Zero synchronicznych kompilacji po starcie i błędów WebGPU.
 W oddzielnych przebiegach bez chmur czas GPU na pełnej tarczy wyniósł 0,30 → 0,33 ms,
 na 400 km 1,05 → 1,12 ms. Czasy orientacyjne przy równoległej pracy innych sesji.
+
+### B. Pomijanie pustych fragmentów chmur (17 grudnia 2026)
+
+W pełnej rozdzielczości zachowane są położenia próbek, filtr kłębów, cienie i oświetlenie.
+`wZasiegu` ogranicza spód i wierzch kolumny również w marszu widoku. Zerowy profil pozwala
+pominąć szczegóły kłębu. Wewnątrz chmury promień światła korzysta tylko z pierwszego testu,
+bo ponowne rozgałęzienie kosztowało więcej w gęstych partiach. Smugi omijają przedziały
+nad warstwą pyłu, a bryła orbitalna z własnym dryfem pomija obroty pasów wiatru.
+
+Chrome WebGPU, 5120 × 1440, 16 ustawień kamery. Średnia różnic między medianami czasu GPU
+z chmurami i bez nich w ms (12 odczytów przed, 18 po). Pełna jakość 15,68 → 13,59,
+lekka 8,90 → 7,66. Nad rzeką na 600 m pełna 13,50 → 4,59. Nad górami do 3 km sam koszt
+chmur wzrósł o 0,07–0,25 ms, czas całej sceny zmienił się o najwyżej 0,05 ms.
+Wyniki są orientacyjne i zależą od obciążenia karty.
+
+W `.tmp/koszt-chmur/` serie `przed-duze` i `po-duze` mają 48 identycznych par PNG
+po rozkodowaniu, w tym 16 bez chmur. Osobno 24 pary 1440 × 900 i 16 par 1024 × 640
+w ruchu, z klasycznym modelem i SDF, również bez różnic. Aby powtórzyć kontrolę, uruchom
+`node scripts/webgpu/planeta-seamless-demo.mjs --lekkaPng --out .tmp/po --wzorzec .tmp/przed`
+po zapisaniu serii odniesienia z tymi samymi opcjami. Dla ruchu użyj `--stabilnosc --sdf`.
+
+### F.5. Widok podczas lądowania i spod chmur (18 grudnia 2026)
+
+Pod warstwą początek całej siatki próbek przesuwał się z punktem przecięcia promienia
+z podstawą chmur. Przy niskim kącie nad horyzontem ruch oka o kilka metrów przesuwał
+próbki o dziesiątki metrów. Dodatkowy rozrzut wewnątrz kroku zmieniał fakturę kłębów.
+Teraz przy zejściu strome promienie próbkują stałe poziomy wysokości. Przy małym kącie
+odstęp wzdłuż promienia ma górną granicę. Każda próbka wypada w środku przedziału,
+a drobne skale na krawędzi kłębu są filtrowane zależnie od jego długości.
+W demie lądowania punkt odniesienia leży nad wybranym celem, także przy obrocie pod Altem.
+
+`node scripts/webgpu/planeta-seamless-demo.mjs --stabilnosc --sdf --out .tmp/stalosc`
+mierzy średnią bezwzględną zmianę kanałów RGB (0–255). Poniższe wyniki dotyczą kadru
+1024 × 640 z zatrzymaną pogodą. W trzech próbach kamera przemieszcza się o 40 m wzdłuż
+osi widoku, a pomiar obejmuje środkowe 42 × 42 px. Przy horyzoncie oko unosi się o 4 m,
+a pomiar obejmuje pas o wysokości 42 px. Zmiana zawiera również naturalną paralaksę.
+
+| Ujęcie w okolicy Doliny Nery | Przed | Po | Po z SDF |
+|---|---:|---:|---:|
+| Zejście pod kątem 40° od pionu | 3,534 | 0,621 | 0,650 |
+| W warstwie | 1,436 | 0,812 | 0,879 |
+| Horyzont | 3,107 | 0,884 | 0,852 |
+| Od dołu, 13° nad horyzontem | 0,383 | 0,390 | 0,543 |
+
+Kadry porównawcze dotyczą wspólnego renderera planety. Osobno
+`node scripts/webgpu/ladowanie-cytadeli-demo.mjs --ciagly --bezPanelu`
+sprawdza przelot i zapisuje widoki lądowania, w tym dwa po obrocie wolnej kamery.
+
+### G. Przebicie przez Iglicę B (18 grudnia 2026)
+
+Prototyp działa w `dema/ladowanie-cytadeli.html`. G w czasie lotu lub po lądowaniu
+przełącza na stanowisko obok lądowiska. Domyślna ławica nad celem jest opcjonalna.
+Przy naturalnej pogodzie ślad widać tylko tam, gdzie tor przecina chmury.
+
+`sladChmur.js` odczytuje z trajektorii przejście osłony przez każdy poziom co 50 m.
+Siła oporu i boczny udział strug hamujących dzielone przez prędkość pionową dają
+impuls na metr wysokości. Model całkuje rozszerzanie się zanikającego podmuchu
+w każdym przekroju, z uwzględnieniem gęstości atmosfery i rozłożenia klap. Przekroje
+dryfują z wiatrem. Od 35 do 180 s po przelocie napływ powietrza zamyka prześwit.
+Powrót do mapy kończy symulację lądowania.
+
+`przeplywChmur.js` przesyła na GPU 257 przekrojów w jednej teksturze RGBA16F.
+Dla próbek objętościowych odtwarza położenie źródłowe kropel i mnoży gęstość
+przez pochodną pola źródłowego względem docelowego. Tak powstaje zagęszczony
+brzeg, który wpływa też na światło i cień. W odczytach gotowej masy z orbity
+i wysokich chmur stosuje tylko mnożnik gęstości. Ślad ma wspólne współrzędne
+z pogodą, niezależne od pozycji oka i liczby wyrenderowanych klatek.
+
+Model śladu zakłada pojedyncze zejście przez dany poziom. Poza otoczeniem
+kadłuba transport jest poziomy, z profilem pogody kolumny docelowej. Udziały
+pędu, czas mieszania i limit promienia 900 m są parametrami demonstratora.
+
+`node scripts/webgpu/ladowanie-cytadeli-demo.mjs --slad --bezPanelu`
+porównuje na pauzie niebo po lądowaniu i po zarośnięciu śladu. Stoją zarówno
+kamera, jak i pogoda. `--orbitalny` uruchamia ten sam zestaw kadrów dla łuku.
+
+### G. Przepływ w otoczeniu kadłuba (18 grudnia 2026)
+
+W obrębie 576 × 576 × 864 m wokół Iglicy `tunel.js` wyznacza ruch powietrza
+na siatce 3D o kroku przestrzennym 9 m. Dolna granica leży 144 m poniżej
+podstawy. Prędkość, ciśnienie i wirowość wynikają z poprzedniego stanu gazu,
+napływu, przeszkód i źródeł pędu na wylotach dysz. Na obrzeżu siatki wpływ
+lokalnego przemieszczenia zanika płynnie. Oś domeny podąża za pochyleniem
+kadłuba na łuku. Próbki gęstości dla widoku i oświetlenia uwzględniają
+również pionowe przenoszenie kropel. Zagęszczenie na brzegu i długi ślad
+po opuszczeniu obszaru nadal liczy model przekrojów.
+
+To przybliżenie nieściśliwego przepływu za falą uderzeniową. Siły toru wynikają
+z bilansu na osi osłony. Lokalne wiry z GPU nie zmieniają trajektorii.
+Pasmo żaru biegnie z prędkością 0,78 prędkości lotu do 2450 m/s w czasie
+pokazu. Napływ w solverze jest spowolniony za falą i ograniczony do 910 m/s.
+
+Do sprawdzenia służy `node scripts/webgpu/ladowanie-cytadeli-demo.mjs --turbulencje --film`.
+Pole zachowuje stan na pauzie. Przeskok o ponad osiem kroków lub cofnięcie
+w narzędziu rozpoczyna lokalną symulację od świeżego napływu z rozbiegiem
+12 kroków. Pozycja, faza włókien i ślad w skali kilometrów wynikają z trajektorii.
+
+### Gaz za falą Iglicy
+
+W obu trybach wejścia `lot.js` przekazuje składową prędkości normalną do osłony
+do `hipersonika.js`. Na osi osłony obowiązują [równania skoku na fali normalnej](https://www.grc.nasa.gov/www/BGH/normal.html).
+Do Mach 2 gaz ma stałe ciepła właściwe. Powyżej tej prędkości bilans entalpii
+obejmuje [drgania i energie wiązań azotu oraz tlenu](https://ntrs.nasa.gov/api/citations/19980237039/downloads/19980237039.pdf#page=33).
+Udziały rozpadu wynikają z [modelu gazu dysocjującego](https://www.icas.org/icas_archive/ICAS1958/Page%20287%20Monaghan%20et%20al_opt.pdf#page=4)
+stosowanego oddzielnie dla N₂ i O₂. Metoda Illinois zamyka bilans energii,
+a iteracja Newtona rozwiązuje równanie pędu dla zmiennej liczby cząstek.
+
+Na dużym Machu przyjmujemy [odstęp fali jak dla kuli](https://ntrs.nasa.gov/api/citations/19710014348/downloads/19710014348.pdf#page=9)
+o promieniu osłony 104,5 m. Odstęp maleje wraz ze wzrostem sprężenia.
+Do ciśnienia za falą dodajemy ciśnienie dynamiczne pozostałego strumienia.
+Przyjęty dla Iglicy współczynnik 0,745 przelicza nadciśnienie na osi na
+średni nacisk. Jego rzut wzdłuż i w poprzek toru daje opór i nośność.
+Strumień Suttona–Gravesa ma ograniczenie dostępnej energii kinetycznej
+i przybliżoną korektę o wzrost entalpii przy gorącej ściance. Osłona gromadzi
+ciepło i oddaje je przez promieniowanie oraz konwekcję.
+
+Produkcja elektronów obejmuje [reakcję N + O → NO⁺ + e⁻, wiersz 12 tabeli I](https://ntrs.nasa.gov/api/citations/20000028375/downloads/20000028375.pdf#page=45).
+Dla rekombinacji bierzemy [wartość zmierzoną w 300 K](https://journals.aps.org/pra/abstract/10.1103/PhysRevA.57.3627)
+i zakładamy zależność β = 4·10⁻¹³ √(300 K / T) m³/s. Na osi czas reakcji
+to odstęp fali podzielony przez prędkość za falą. W polu 3D rozwiązujemy
+dnₑ/dt = P − βnₑ² po adwekcji, przy lokalnym T i koncentracji atomów.
+Tekstura RGBA16F przechowuje nadwyżkę temperatury w K, nₑ w jednostkach
+10¹⁷ m⁻³, √(n_N n_O) w jednostkach 10²¹ m⁻³ i zanikającą poświatę.
+
+To model z jedną reakcją jonizacji i jedną temperaturą gazu. Nie obejmuje
+pełnej kinetyki plazmy, ablacji ani promieniowania widmowego. Kształt barku
+fali, chłodzenie w śladzie i kolory są przybliżeniami na potrzeby obrazu.
+Na pionowym torze gorący gaz świeci mimo śladowej jonizacji. Na łuku widać
+też niebieskobiałą warstwę przy osłonie. W panelu wartość w ppm opisuje
+stosunek liczby elektronów do liczby ciężkich cząstek na osi.

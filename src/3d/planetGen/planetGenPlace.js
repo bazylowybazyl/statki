@@ -14,10 +14,9 @@ import { mix32 } from './planetGenRng.js';
 import { terrainForestColor, PLANET_VEGETATION } from './planetGenTerrainMap.js';
 
 // kodowanie klimatu w 8 bitach (pola `temp` i `moist` w `baked.drainage`)
-export const PLACE_T = Object.freeze({ lo: -1, hi: 2 });
-export const PLACE_M = Object.freeze({ lo: -0.5, hi: 2 });
+import { PLACE_T, PLACE_M, decodeClimate } from '../../data/formatTerenu.js';
+export { PLACE_T, PLACE_M, decodeClimate };
 export const encodeClimate = (v, R) => Math.max(0, Math.min(255, Math.round((v - R.lo) / (R.hi - R.lo) * 255)));
-export const decodeClimate = (b, R) => R.lo + b / 255 * (R.hi - R.lo);
 /** Jak mocno barwy roślinności mapy idą ku barwie lasu planety (0 — paleta mapy, 1 — barwa planety). */
 export const PLACE_TINT = 0.5;
 

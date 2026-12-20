@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>HULLFALL · Lądowanie cytadeli</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./ladowanie-cytadeli/panel.css">
+  <style>
+    body { margin:0; overflow:hidden; background:#030710; color:#edf5ff; font:15px "Segoe UI",system-ui,sans-serif }
+    canvas { width:100vw; height:100dvh; display:block; touch-action:none }
+    [hidden] { display:none!important }
+    #start { position:fixed; inset:0; z-index:30; display:grid; place-content:center; text-align:center;
+      background:radial-gradient(ellipse at 50% 140%,#28547a,#0c1929 44%,#030710 72%) }
+    #start b { color:#ffb264; text-transform:uppercase; font:600 12px Consolas,monospace; letter-spacing:.23em }
+    #start h1 { font-size:clamp(24px,4vw,48px); font-weight:400; margin:12px 0 }
+    #start p { color:#afc5d8; margin:6px auto; max-width:80vw }
+    #start progress { width:240px; height:4px; accent-color:#ffb264; margin:26px auto }
+  </style>
+</head>
+<body>
+  <canvas aria-label="Planeta 21 i cytadela Iglica B"></canvas>
+  <div id="hud"></div>
+  <div id="start" role="status"><b>HULLFALL &nbsp; / &nbsp; Iglica B</b><h1>Lądowanie cytadeli</h1>
+    <p>Uruchamiam WebGPU…</p><progress max="5" value="0"></progress>
+  </div>
+  <script type="module" src="./ladowanie-cytadeli/start.js"></script>
+</body>
+</html>

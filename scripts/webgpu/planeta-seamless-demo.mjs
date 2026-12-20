@@ -4,12 +4,18 @@
 // --zoom zapisuje pary z góry, zgodność rozkładu i stosunek średnich przy podwojeniu wysokości.
 // --miejsce 1 wybiera rzekę, 4 zakole, domyślnie wybrzeże (2). Domyślnie B, --liczne wybiera A.
 // --zoom --miejsce 5 bada na równiku nad oceanem powtórki skupisk co 58,8 km.
+// --zoom --miejsce 6 sprawdza, czy zwarta chmura nad lasem utrzymuje rdzeń z orbity aż do 25 km.
 // --sdf dodaje wariant 3 poniżej 40 km. --lot porównuje modele z pułapu chmur przy nachyleniu 79°.
-// --stabilnosc porównuje promienie w oku cyklonu po obrocie i po przelocie wzdłuż osi widoku.
+// --stabilnosc sprawdza obrót, przelot, widok od dołu i ruch w poprzek szwu na styku trzech kierunków.
+// --wzorzec <katalog> porównuje każdy zapisany kadr chmur piksel po pikselu z wcześniejszą serią.
 // --teren porównuje ujęcia grani, rzeki i wyżyny po wypełnieniu płatów roślinności.
 // --pasma porównuje rzeźbę wzmocnioną z bazową (przycisk R) od orbity do niskiego lotu.
+// --pustynie sprawdza widok z orbity, region, grunt i dolot do wszystkich miejsc z menu „Pustynie”.
+// --bieguny sprawdza obie czapy, lód morski, lodowiec, fiord i tundrę oraz dolot z menu „Bieguny”.
+// --wody sprawdza trasę jednej rzeki od źródła do morza i fale na oceanie.
+// --promienie sprawdza doloty pod chmury, ruch światła i wygaszenie po zachodzie.
 // --roslinnosc sprawdza przejścia od źdźbeł do widoku regionu bez zasłony chmur.
-import { join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { attachLogs, evaluate, parseArgs, screenshotPng, startChrome, startVite, waitFor } from './wspolne.mjs';
 import { readPng } from './png.mjs';
@@ -17,12 +23,18 @@ import { readPng } from './png.mjs';
 const args = parseArgs();
 const out = args.out || '.tmp/planeta-ciagla/pomiar';
 const pionowo = !!(args.ruch || args.zoom);
-const teren = !!(args.teren || args.roslinnosc || args.pasma);
+const biom = !!(args.pustynie || args.bieguny || args.wody || args.promienie);
+const teren = !!(args.teren || args.roslinnosc || args.pasma || biom);
+const wzorzec = args.wzorzec;
+if (wzorzec && (typeof wzorzec !== 'string' || resolve(wzorzec) === resolve(out) || teren || args.bezPng))
+  throw Error('Porównanie wymaga osobnego katalogu wzorców i serii chmur z zapisem PNG przy zatrzymanym wietrze.');
+const zrzuty = [];
 const width = Number(args.width || (args.stabilnosc ? 1024 : pionowo || args.lot || teren ? 1440 : 5120));
 const height = Number(args.height || (args.stabilnosc ? 640 : pionowo || args.lot || teren ? 900 : 1440));
 const probki = Number(args.probki || 12);
 if (!Number.isInteger(probki) || probki <= 0) throw Error('Liczba próbek musi być dodatnią liczbą całkowitą.');
-const kadry = args.stabilnosc ? [] : args.pasma ? [[0, [12031000, 4200000, 1600000, 400000, 95000, 20000, 3600]]] : args.roslinnosc ? [
+const kadry = args.stabilnosc ? [] : args.pustynie ? [[0, [12031000, 95000]], [5, [2100000, 95000, 315, 2]]]
+  : args.pasma ? [[0, [12031000, 4200000, 1600000, 400000, 95000, 20000, 3600]]] : args.roslinnosc ? [
   [4, [2, 12, 25, 60, 100, 180, 300, 450, 700, 920, 1200, 1800, 2500, 3500, 4000, 5600, 8000, 12500, 23000, 50000, 95000]],
   [0, [2, 900, 3600, 20000, 95000, 190000]], [1, [95000]], [2, [95000]]
 ] : args.teren ? [[0, [3600, 900, 120, 2]], [1, [6000]], [4, [4000, 1200, 450, 100, 25, 2]]]
@@ -132,6 +144,86 @@ function zgodnoscPrzyZoomie(bez, z) {
   };
 }
 
+// Ta sama okolica pod kamerą w kolejnych zbliżeniach. Mapa mierzy dodatni
+// wkład względem klatki bez chmur. Ciemny las w prześwitach obniża wynik.
+function wkladRdzenia(mapa, wys) {
+  const metrNaPiksel = 2 * wys * Math.tan(51 * Math.PI / 360) / height;
+  const x = Math.floor(width / 2), y = Math.floor(height / 2);
+  const r = Math.min(x, y, Math.max(1, Math.floor(6000 / metrNaPiksel)));
+  let suma = 0;
+  for (let j = y - r; j < y + r; j++) for (let i = x - r; i < x + r; i++) suma += mapa[j * width + i];
+  return +(suma / (4 * r * r)).toFixed(4);
+}
+
+// Środek kadru patrzy wzdłuż (1, 1, -1) w układzie planety. Na dolnym
+// ramieniu Y promienie mają x = -z. Przy tych długościach geograficznych
+// fazy X i Z poprzedniej siatki różniły się o pół okresu. Przesunięcie
+// o 2 m zmieniało obraz głównie w wąskim pasie, mimo zatrzymanego wiatru.
+async function szewChmur(js, zdjecie, lekko) {
+  const lon = lekko ? 0.94360342337 : 0.94358338799;
+  const ujecie = async d => {
+    await js(`const lat=0.186888775, i=h.cele.length;
+      if(h.stats().oszczedne!==${lekko})document.querySelector('#jakosc').click();
+      h.cele.push({lon:${lon}+${d}/(h.R*Math.cos(lat)),lat,kurs:0.17745753});
+      h.view(7400,i);await h.frames(3);
+      h.view(7400,i,undefined,46.765125-h.stats().tilt*180/Math.PI);
+      h.cele.pop();await h.frames(6);`);
+    const plik = join(out, 'szew-' + (lekko ? 'lekka' : 'pelna') + (d < 0 ? '-a.png' : '-b.png'));
+    await zdjecie(plik);
+    return readPng(plik).data;
+  };
+  const a = await ujecie(-1), b = await ujecie(1);
+  function pas(offset) {
+    let suma = 0, n = 0;
+    for (let y = Math.floor(height * 0.64); y < height * 0.93; y++) {
+      // Nachylenie rzutu x = -z dla kursu i pochylenia powyżej.
+      const linia = width / 2 + (y + 0.5 - height / 2) * 0.21741 + offset * height;
+      for (let x = Math.floor(linia - height * 0.018); x <= linia + height * 0.018; x++) {
+        const i = (y * width + x) * 4;
+        for (let c = i; c < i + 3; c++, n++) suma += Math.abs(a[c] - b[c]);
+      }
+    }
+    return +(suma / n).toFixed(3);
+  }
+  const szew = pas(0), obok = (pas(-0.086) + pas(0.086)) / 2;
+  if (!(szew <= obok * 2 + 0.5)) throw Error('Niestabilny pas chmur ' + szew + ', obok ' + obok);
+  return { szew, obok };
+}
+
+// Poza okiem niżu. Przesuwamy kamerę wzdłuż środkowego promienia o 40 m,
+// korygując krzywiznę i zmianę wysokości gruntu. Przy zatrzymanej pogodzie
+// w małym wycinku dalekiej chmury zostaje minimalna paralaksa. Przy horyzoncie
+// dodatkowo testujemy pionowy ruch oka o 4 m, jak przy zmianie kąta na ziemi.
+async function przezChmury(js, zdjecie, model) {
+  const wyniki = {};
+  for (const [nazwa, z, stopnie, zachod, pion] of [
+    ['nad-nera', 6510, 40, 1550], ['w-warstwie', 4600, 76, 1550],
+    ['horyzont', 450, 96, 0, true], ['od-dolu', 450, 103, 0]
+  ]) {
+    const para = [];
+    for (const d of [-20, 20]) {
+      await js(`const t=${stopnie}*Math.PI/180, d=${pion ? 0 : d}, x=d*Math.sin(t), z=h.R+${z + (pion ? d / 10 : 0)}-d*Math.cos(t);
+        const a=Math.atan2(x,z), lat=0.35677165776463404+a, lon=0.49773327308573-${zachod}/(h.R*Math.cos(0.35677165776463404));
+        const i=h.cele.push({lon,lat,kurs:0})-1, r=Math.sqrt(x*x+z*z)-h.R;
+        let wys=r-h.sample(lon,lat).h;
+        for(let j=0;j<3;j++){h.view(wys,i,0);await h.frames(2);wys=r-h.stats().baza;}
+        h.view(wys,i,0,(t+a-h.stats().tilt)*180/Math.PI);h.cele.pop();await h.frames(4);
+        if(Math.abs(h.stats().wys+h.stats().baza-r)>0.05)throw Error('Wysokość oka');`);
+      const plik = join(out, nazwa + '-' + model + (d < 0 ? '-a.png' : '-b.png'));
+      await zdjecie(plik);
+      para.push(readPng(plik).data);
+    }
+    let suma = 0, n = 0;
+    const r = Math.round(height / 30), rx = pion ? width / 2 : r;
+    for (let y = height / 2 - r; y < height / 2 + r; y++) for (let x = width / 2 - rx; x < width / 2 + rx; x++) {
+      const i = (y * width + x) * 4;
+      for (let c = i; c < i + 3; c++, n++) suma += Math.abs(para[0][c] - para[1][c]);
+    }
+    wyniki[nazwa] = +(suma / n).toFixed(3);
+  }
+  return wyniki;
+}
+
 // Dwa symetryczne wiersze po zmianie pochylenia mają identyczne promienie na całej szerokości.
 // Przy przesunięciu kamery wzdłuż promienia środkowego zgodność jest przybliżona w jego sąsiedztwie.
 async function stabilnosc(js, zdjecie, sdf) {
@@ -169,10 +261,25 @@ async function stabilnosc(js, zdjecie, sdf) {
     const lot = srodek(c, d);
     const nad = srodek(await ujecie('nad-a', 57, -45, 16500), await ujecie('nad-b', 57, 45, 16500));
     const wynik = { model: model ? 'SDF' : 'klasyczny', width, height, obrot, lot, nad };
+    if (!model && width >= height / 2) {
+      wynik.pelna = await szewChmur(js, zdjecie, false);
+      wynik.lekka = await szewChmur(js, zdjecie, true);
+      await js("document.querySelector('#jakosc').click()");
+    }
+    wynik.przelot = await przezChmury(js, zdjecie, model);
     console.log(JSON.stringify(wynik));
     wyniki.push(wynik);
   }
   writeFileSync(join(out, 'wyniki.json'), JSON.stringify(wyniki, null, 2));
+  // Progi dotyczą wyłącznie powtarzalnego kadru odniesienia. Zmiana
+  // rozdzielczości lub zachmurzenia zmienia szczegół widoczny w wycinku.
+  if (width === 1024 && height === 640 && !args.liczne) {
+    for (const { model, przelot } of wyniki) {
+      for (const [kadr, blad] of Object.entries(przelot)) {
+        if (!(blad <= 1.3)) throw Error(`Niestabilne chmury (${model}, ${kadr}), zmiana RGB ${blad}`);
+      }
+    }
+  }
 }
 
 const { server, base } = await startVite(Number(args.port || 5491));
@@ -180,11 +287,17 @@ let chrome, logsDema;
 try {
   chrome = await startChrome({ width, height, takt: true });
   const { cdp } = chrome, logs = await attachLogs(chrome);
+  const zapiszKadr = async plik => {
+    await screenshotPng(cdp, plik);
+    if (wzorzec) zrzuty.push(plik);
+  };
   logsDema = () => logs.all();
   const js = code => evaluate(cdp, '(async()=>{const h=window.__seamless;' + code + '})()');
   const sdf = !!(args.sdf || args.lot);
   if (teren) {
-    if (pionowo || args.lot || args.stabilnosc || (args.roslinnosc && (args.teren || args.sdf)) ||
+    if (pionowo || args.lot || args.stabilnosc || [args.pustynie, args.bieguny, args.wody, args.promienie].filter(Boolean).length > 1 ||
+        (biom && (args.teren || args.sdf || args.roslinnosc || args.pasma)) ||
+        (args.roslinnosc && (args.teren || args.sdf)) ||
         (args.pasma && (args.roslinnosc || args.teren || args.sdf || args.bezPng)))
       throw Error('Uruchom serię ujęć terenu lub roślinności osobno od pozostałych serii.');
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
@@ -195,7 +308,8 @@ try {
         return utworz.call(this, opis);
       };` });
   }
-  await cdp.send('Page.navigate', { url: base + '/dema/planeta-seamless.html?gpu=1&czas=0' + (sdf ? '&sdf=1' : '') });
+  await cdp.send('Page.navigate', { url: base + '/dema/planeta-seamless.html?gpu=1' +
+    (args.promienie ? '' : '&czas=0') + (sdf ? '&sdf=1' : '') });
   if (!await waitFor(cdp, 'window.__seamless?.ready || window.__seamless?.error', 180000)) throw Error('Start dema');
   const blad = await js('return h.error');
   if (blad) throw Error(blad);
@@ -206,10 +320,14 @@ try {
   await js('document.querySelector("#hide").click();await h.frames(8)');
   if (args.zoom && Number(args.miejsce) === 5)
     await js('h.cele[5] = { lon: Math.PI / 2, lat: 0, kurs: 0 }');
-  if (args.stabilnosc) await stabilnosc(js, plik => screenshotPng(cdp, plik), sdf);
-  for (const [miejsce, szereg] of kadry) for (const wys of szereg) {
+  if (args.zoom && Number(args.miejsce) === 6)
+    await js('h.cele[6] = { lon: 0.943570716, lat: 0.186888775, kurs: 0 }');
+  if (args.stabilnosc) await stabilnosc(js, zapiszKadr, sdf);
+  const ujecia = args.promienie ? [] : args.wody ? await js('return h.cele.slice(22,29).map((c,k)=>[22+k,[c.pulap]])')
+    : args.bieguny ? await js('return h.cele.slice(13,22).map((c,k)=>[13+k,k===0?[c.pulap,95000]:[c.pulap]])') : kadry;
+  for (const [miejsce, szereg] of ujecia) for (const wys of szereg) {
     const wynik = { miejsce, wys, width, height };
-    const warianty = args.roslinnosc || args.pasma ? [0] : pionowo ? [0, 1] : [0, 1, 2];
+    const warianty = args.roslinnosc || args.pasma ? [0] : pionowo || biom ? [0, 1] : [0, 1, 2];
     if (sdf && wys < 40000) warianty.push(3);
     for (const wariant of warianty) {
       const chmury = Number(wariant !== 0);
@@ -221,7 +339,11 @@ try {
         if(h.stats().oszczedne!==${wariant === 2})document.querySelector('#jakosc').click();
         if(h.stats().chmury!==${chmury})document.querySelector('#cloud').click();
         if(h.stats().oszczedne!==${wariant === 2}||h.stats().chmury!==${chmury})throw Error('Tryb chmur');
-        if(${teren}){
+        if(${!!(args.bieguny || args.wody)}){
+          h.view(z,i,undefined,z===h.cele[i].pulap ? h.cele[i].kadr||0 : 0);
+        }else if(${!!args.pustynie}){
+          h.view(z,i,z>=95000?0:undefined);
+        }else if(${teren}){
           h.view(z,i,0);await h.frames(3);h.view(z,i,0,${nachylenie(miejsce, wys)}-h.stats().tilt*180/Math.PI);
         }else if(${!!args.lot}){
           h.view(z,i);await h.frames(3);h.view(z,i,undefined,79-h.stats().tilt*180/Math.PI);
@@ -248,7 +370,7 @@ try {
         if (pomiar.probki > przedSdf && pomiar.pole) wynik.wypiekMs = +pomiar.pole.toFixed(3);
       }
       const zapisz = wariant !== 2 || args.lekkaPng || (miejsce === 2 && wys === 6700);
-      if ((!args.bezPng && zapisz) || pionowo) await screenshotPng(cdp, plik);
+      if ((!args.bezPng && zapisz) || pionowo) await zapiszKadr(plik);
       if (args.pasma) {
         const bazowy = join(out, nazwa + '-baza.png');
         const przelacz = () => js('document.querySelector("#relief").click();await h.frames(5);return h.stats().pasma');
@@ -265,7 +387,7 @@ try {
           h.view(z,i,0);await h.frames(3);h.view(z,i,0,-h.stats().tilt*180/Math.PI);
           cel.lon=lon;await h.frames(8);`);
         const drugi = join(out, nazwa + '-ruch.png');
-        await screenshotPng(cdp, drugi);
+        await zapiszKadr(drugi);
         const a = readPng(plik), b = readPng(drugi);
         if (a.width !== width || a.height !== height) throw Error('Rozmiar bufora');
         wynik[wariant === 3 ? 'sdfRoznica' : chmury ? 'zRoznica' : 'bezRoznica'] = [3, 2, 4].map(dx => roznica(a, b, dx));
@@ -275,6 +397,10 @@ try {
       const plik = join(out, miejsce + '-' + wys);
       Object.assign(wynik, zgodnoscPrzyZoomie(readPng(plik + '-0.png'), readPng(plik + '-1.png')));
       if (miejsce === 5) Object.assign(wynik, powtorkiChmur(poprzedniaMapa, wys));
+      if (miejsce === 6 && wys <= 400000) {
+        wynik.wkladRdzenia = wkladRdzenia(poprzedniaMapa, wys);
+        if (wynik.wkladRdzenia < 0.80) throw Error('Rozpad rdzenia nad lasem przy ' + wys + ' m, wkład ' + wynik.wkladRdzenia);
+      }
     }
     if (wynik.zMs && wynik.bezMs) wynik.kosztMs = +(wynik.zMs - wynik.bezMs).toFixed(3);
     if (wynik.lekkaMs && wynik.bezMs) wynik.kosztLekkaMs = +(wynik.lekkaMs - wynik.bezMs).toFixed(3);
@@ -283,7 +409,55 @@ try {
     wyniki.push(wynik);
     writeFileSync(join(out, 'wyniki.json'), JSON.stringify(wyniki, null, 2));
   }
-  if (teren && !args.pasma) {
+  if (args.promienie) {
+    const miejsca = await js('return Array.from(document.querySelector("#promienie").options).slice(1).map(o=>+o.value)');
+    if (miejsca.length !== 4 || await js('return h.stats().wagaSwiatla')) throw Error('Menu promieni lub orbita');
+    for (const i of miejsca) {
+      await js(`const menu=document.querySelector('#promienie');menu.value='${i}';menu.dispatchEvent(new Event('change'))`);
+      if (!await waitFor(cdp, `(()=>{const h=window.__seamless,s=h.stats(),c=h.cele[${i}];
+        return Math.abs(s.wys-c.pulap)<0.001 && Math.abs(s.lon-c.lon)<1e-8 && s.roslinnoscGotowa &&
+          s.wagaSwiatla>0.95 && s.typChmur===2})()`, 60000)) throw Error('Brak prześwitu w miejscu ' + i);
+      await js('await h.frames(5)');
+      await screenshotPng(cdp, join(out, i + '-smugi.png'));
+      const { gpuMs, promienieMs } = await js('return h.stats()');
+      wyniki.push({ miejsce: i, gpuMs, promienieMs });
+      console.log(wyniki.at(-1));
+      if (i === miejsca[0]) {
+        await js('const t=h.stats().czas;while(h.stats().czas<t+3)await h.frames(2)');
+        await screenshotPng(cdp, join(out, i + '-wiatr.png'));
+        const a = readPng(join(out, i + '-smugi.png')), b = readPng(join(out, i + '-wiatr.png'));
+        if (!roznica(a, b, 0)) throw Error('Wiatr nie przesuwa światła');
+        await js('document.querySelector("#cloud").click();await h.frames(5)');
+        if (await js('return h.stats().wagaSwiatla')) throw Error('Smugi bez chmur');
+        await screenshotPng(cdp, join(out, i + '-bez.png'));
+      }
+    }
+    await js('for(let i=0;i<3;i++)document.querySelector("#light").click();await h.frames(6)');
+    if (await js('return h.stats().wagaSwiatla')) throw Error('Smugi nocą');
+    await screenshotPng(cdp, join(out, 'noc.png'));
+    await js('document.querySelector("#hide").click();document.querySelector("#promienie").selectedIndex=1;document.querySelector("#promienie").onchange()');
+    if (!await waitFor(cdp, 'Math.abs(window.__seamless.stats().wys-345)<0.001', 60000)) throw Error('Powrót nad las');
+    await screenshotPng(cdp, join(out, 'panel.png'));
+    writeFileSync(join(out, 'wyniki.json'), JSON.stringify(wyniki, null, 2));
+  } else if (biom) {
+    await js('document.querySelector("#hide").click();h.view(12031000,0);await h.frames(3)');
+    const cele = args.wody ? [[22, 'Źródło'], [23, 'Rzeka'], [24, 'Rzeka'], [25, 'Rzeka'], [26, 'Rzeka'], [27, 'Ocean'], [28, 'Wybrzeże']]
+      : args.bieguny ? [[13, 'Lądolód'], [14, 'Czapa polarna'], [15, 'Pak lodowy'], [16, 'Ocean'],
+      [17, 'Fiord'], [18, 'Lodowiec'], [19, 'Jezioro polodowcowe'], [20, 'Tundra'], [21, 'Lądolód']]
+      : [[5, 'Pustynia piaszczysta'], [6, 'Pustynia skalista'], [9, 'Rzeka w kanionie'],
+        [10, 'Oaza'], [11, 'Pustynia skalista'], [12, 'Pustynia skalista'], [7, 'Solnisko'], [8, 'Półpustynia']];
+    for (const [i, typ] of cele) {
+      await js(`const menu=document.querySelector('#${args.wody ? 'wody' : args.bieguny ? 'bieguny' : 'pustynie'}');menu.value='${i}';menu.dispatchEvent(new Event('change'))`);
+      const cel = `window.__seamless.cele[${i}]`;
+      if (!await waitFor(cdp, `Math.abs(window.__seamless.stats().wys-${cel}.pulap)<0.001 &&
+        Math.abs(window.__seamless.stats().lat-${cel}.lat)<1e-8 &&
+        Math.abs(window.__seamless.stats().lon-${cel}.lon)<1e-8 &&
+        window.__seamless.stats().roslinnoscGotowa && document.querySelector('#teren').textContent.startsWith('${typ}')`, 60000))
+        throw Error('Nie udało się dolecieć do celu ' + typ);
+      await screenshotPng(cdp, join(out, i + '-panel.png'));
+      console.log('Dolot', typ, await js('return h.stats().wys'));
+    }
+  } else if (teren && !args.pasma) {
     await js(`document.querySelector('#hide').click();
       document.querySelector('[data-site="4"]').click();`);
     if (!await waitFor(cdp, 'Math.abs(window.__seamless.stats().wys-100)<0.01 && window.__seamless.stats().roslinnoscGotowa', 60000))
@@ -310,4 +484,15 @@ try {
 } finally {
   await chrome?.close();
   await server.close();
+}
+
+// Dekodowanie po pomiarach. Porównujemy wartości kanałów, niezależnie od kompresji PNG.
+if (wzorzec) {
+  const rozne = zrzuty.filter(plik => {
+    const a = readPng(join(wzorzec, basename(plik))), b = readPng(plik);
+    return a.width !== b.width || a.height !== b.height || Buffer.compare(a.data, b.data) !== 0;
+  });
+  if (!zrzuty.length) throw Error('Brak kadrów do porównania.');
+  if (rozne.length) throw Error('Różnice względem wzorca w plikach ' + rozne.join(', '));
+  console.log('Kadry identyczne ze wzorcem', zrzuty.length);
 }

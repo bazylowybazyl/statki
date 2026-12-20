@@ -20,17 +20,28 @@ export const DOL_ORBITY = 0.0014, GRUBOSC_ORBITY = 0.012;
 function model(p) {
   return {
     r0: float(1 + DOL_ORBITY), thick: float(GRUBOSC_ORBITY), noise: p.n, freq: float(23), towers: float(1),
-    time: p.czas.mul(-0.02), wxv: vec4(0)
+    // Dryf nakłada już kolumna. Nie ma drugiego układu pasów wiatru.
+    time: float(0), wxv: null
   };
 }
 
-// Rzut dolnej części orbitalnych skupisk do mapy pogody. Ten sam próg, szum
-// i kształt co w marszu, średnia gęstość między podstawą a 28% wysokości.
+// Przekrój przy podstawie pomijał rozległe kowadła. Całkujemy całą kolumnę
+// raz na teksel mapy frontów. W A zostaje miara grubości optycznej z zapasem
+// na różnice między litą wieżą a cieńszą ławą. Bez lokalnych zaburzeń.
 export function skupiskaOrbity(szum, dir, pog) {
-  const P = model({ n: szum, czas: float(0) });
-  const x = dir.mul(P.r0.add(P.thick.mul(0.14)));
-  // Stała statystyka pogody. Wypiek raz na planetę nie utrwala lokalnych zmian.
-  return masaBazowa(cloudShape(x, { ...P, storm: pog.w }, pokrycie(pog), typ(pog), { stepH: float(0.28) }));
+  const P = model({ n: szum });
+  const cov = pokrycie(pog).toVar();
+  const tau = float(0).toVar();
+  const n = 5;
+  If(cov.greaterThan(0.02), () => {
+    Loop(n, ({ i }) => {
+      const h = float(i).add(0.5).div(n);
+      const x = dir.mul(P.r0.add(P.thick.mul(h)));
+      const s = cloudShape(x, { ...P, storm: pog.w }, cov, typ(pog), { stepH: float(1 / n), sharp: float(2.4) });
+      tau.addAssign(masaBazowa(s));
+    });
+  });
+  return odw(exp(tau.mul(-7 / n)));
 }
 
 // Przy zoomie pion rozciąga się w geometrii. Wzór szumu ma zawsze tę samą
@@ -38,18 +49,42 @@ export function skupiskaOrbity(szum, dir, pog) {
 function kolumna(P, p, x, pog, opcje) {
   const r = length(x).toVar();
   const h = r.sub(p.r0).div(p.grubosc);
-  const q = x.mul(P.r0.add(h.mul(P.thick)).div(r));
+  // Identyczny dryf kierunku jak w odczycie mapy. Niezależne przesunięcie
+  // szumu rozsuwało widoczną z orbity bryłę i jej rdzeń po kilku minutach.
+  const dir = normalize(x.div(r).sub(p.dryf)).toVar();
+  const q = dir.mul(P.r0.add(h.mul(P.thick)));
   const s = cloudShape(q, { ...P, storm: pog.w }, pokrycie(pog), typ(pog), opcje);
   // Nawet w zwartym kowadle lokalna kopuła zanika przed końcem
   // powłoki. Oświetlenie i cienie widzą ten sam przekrój.
   If(h.greaterThan(0.44).and(s.d.greaterThan(0)), () => {
-    const wierzch = texture3D(p.n, x.div(r).sub(p.dryf).mul(36), float(0)).rgb.toVar();
+    const wierzch = texture3D(p.n, dir.mul(36), float(0)).rgb.toVar();
     const k = smoothstep(0.31, 0.72, dot(wierzch, vec3(0.58, 0.3, 0.12)));
     const szczyt = k.mul(0.32).add(0.68).toVar();
     s.fade.mulAssign(odw(smoothstep(szczyt.sub(0.24), szczyt, h)));
     s.topUp.assign(min(s.topUp, max(0, szczyt.sub(h))));
   });
   return s;
+}
+
+// Trzy przedziały wysokości zamiast jednego rzutu z góry. Każdy zachowuje
+// własną grubość optyczną, żeby zmiana kierunku światła i paralaksa działały
+// również podczas szybkiego przelotu. Wypiek tylko przy tworzeniu planety.
+export function pietraOrbity(p, dir, pog) {
+  const P = model(p);
+  const suma = vec3(0).toVar();
+  If(pokrycie(pog).greaterThan(0.02), () => {
+    const n = 12;
+    Loop(n, ({ i }) => {
+      const h = float(i).add(0.5).div(n).toVar();
+      const x = dir.mul(P.r0.add(P.thick.mul(h))).toVar();
+      const s = kolumna(P, p, x, pog, { stepH: float(1 / n), sharp: float(1.48),
+        detail: { w: vec3(0.82, 0, 0), fine: float(83) } });
+      const masa = gestoscChmur(p, x, masaBazowa(s), 'orbita-wypiek', s.hN);
+      const w = clamp(float(1).sub(h.mul(3).sub(vec3(0.5, 1.5, 2.5)).abs()), 0, 1);
+      suma.addAssign(w.mul(masa.mul(10.2 / n)));
+    });
+  });
+  return odw(exp(suma.negate()));
 }
 
 // Trzy wysokości w powłoce, każdy punkt na promieniu ku słońcu. Na skraju
@@ -112,7 +147,7 @@ export function brylaOrbity(p, oKm, ray, bKm, dystans, pogoda) {
   const kolor = vec3(0).toVar(), przez = float(1).toVar();
   If(d.greaterThan(0).and(start.greaterThan(0)).and(odcinek.greaterThan(0)), () => {
     const skos = odw(clamp(blisko.div(r1), 0, 1)).pow2().toVar();
-    const piksel = start.div(screenSize.y).mul(skos.mul(2.4).add(1.46)).toVar();
+    const piksel = start.div(p.wysokoscPx ?? screenSize.y).mul(skos.mul(2.4).add(1.46)).toVar();
     // Najdrobniejszy Worley ma 24 komórki na okres. Tłumimy erozję
     // i połysk wierzchu, zanim pojedyncza komórka stanie się punktem.
     const w = vec3(odw(smoothstep(0.0012, 0.004, piksel)),
