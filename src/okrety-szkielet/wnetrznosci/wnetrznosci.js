@@ -525,12 +525,15 @@ export class Wnetrznosci {
     // czop w spoczynku (poza obiektu w P0 = tożsamość) — gniazdo w kadłubie, nie wieża, która odlatuje z płytą
     const R = Math.max(12, T.stanowiskoPromien * sk);
     this._impuls(ok, s, p[0], p[1], p[2], R, T.stanowiskoEnergia * sk, R, T.stanowiskoV[0], T.stanowiskoV[1], 30);
-    const m = ok.model, Rm = m.ramaM.R, g = w.gora || 1;
+    const m = ok.model, Rm = m.ramaM.R, g = w.gora || 1, O = w.osie;
     m.zRamy(p[0], p[1], p[2], _p);
-    // kierunek „na zewnątrz”: góra gniazda (wieża dolna — w dół) z domieszką burty
+    // kierunek „na zewnątrz”: góra gniazda (wieża dolna — w dół, mocowanie pochylone — jego oś) z domieszką burty
     const ly = p[1] >= 0 ? 0.35 : -0.35;
-    const rodzaj = rodzajStanowiska(B);
-    this._zdarzenie(TYP_WN.STANOWISKO, ok, _p[0], _p[1], _p[2], rodzaj * 1000 + Math.round(15 + 14 * sk), Rm[1] * ly + Rm[2] * g, Rm[4] * ly + Rm[5] * g, Rm[7] * ly + Rm[8] * g);
+    const rodzaj = rodzajStanowiska(B), roz = rodzaj * 1000 + Math.round(15 + 14 * sk);
+    if (O) {
+      const ux = O[2], uy = O[5] + ly, uz = O[8];
+      this._zdarzenie(TYP_WN.STANOWISKO, ok, _p[0], _p[1], _p[2], roz, Rm[0] * ux + Rm[1] * uy + Rm[2] * uz, Rm[3] * ux + Rm[4] * uy + Rm[5] * uz, Rm[6] * ux + Rm[7] * uy + Rm[8] * uz);
+    } else this._zdarzenie(TYP_WN.STANOWISKO, ok, _p[0], _p[1], _p[2], roz, Rm[1] * ly + Rm[2] * g, Rm[4] * ly + Rm[5] * g, Rm[7] * ly + Rm[8] * g);
   }
 
   /** Silniki okrętu: żywe części, udział ciągu, ramię momentu; zdarzenie przy utracie. */

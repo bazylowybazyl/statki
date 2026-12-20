@@ -263,11 +263,12 @@ export class WiezeObraz {
     _P[0] = rama.pos[0] + Rm[0] * qx + Rm[1] * qy + Rm[2] * qz;
     _P[1] = rama.pos[1] + Rm[3] * qx + Rm[4] * qy + Rm[5] * qz;
     _P[2] = rama.pos[2] + Rm[6] * qx + Rm[7] * qy + Rm[8] * qz;
-    const g = w.gora;
+    const O = w.osie, g = O ? 1 : w.gora;
     for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
       const v = Rm[r * 3] * A[b + c] + Rm[r * 3 + 1] * A[b + 4 + c] + Rm[r * 3 + 2] * A[b + 8 + c];
       _M[r * 3 + c] = c === 0 ? v : v * g;
     }
+    if (O) osieMocowania(O);
   }
 
   // obiekt w locie: poza z rekordu lotu (świat = kotwica + rekord) w chwili obrazu
@@ -282,8 +283,9 @@ export class WiezeObraz {
     _P[0] = px + _Rw[0] * cx + _Rw[1] * cy + _Rw[2] * cz;
     _P[1] = py + _Rw[3] * cx + _Rw[4] * cy + _Rw[5] * cz;
     _P[2] = pz + _Rw[6] * cx + _Rw[7] * cy + _Rw[8] * cz;
-    const g = w.gora;
+    const O = w.osie, g = O ? 1 : w.gora;
     for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) _M[r * 3 + c] = c === 0 ? _Rw[r * 3 + c] : _Rw[r * 3 + c] * g;
+    if (O) osieMocowania(O);
   }
 
   // macierz części: [M · a · s | P + M · t · s] (a — osie części w układzie wieży, t — przesunięcie w układzie wieży)
@@ -353,5 +355,18 @@ export class WiezeObraz {
       return () => { s.material = m0; if (typeof przywrocI === 'function') przywrocI(); };
     } };
     Core3D.warmup.add({ name: 'wieże okrętów (gra, drugi wygląd kadłuba)', objects: () => this.siatkiRozgrzewki(), phase: 'loading', variant: drugi, ortho: false });
+  }
+}
+
+// Mocowanie pochylone (`w.osie`, gniazda.js): _M = S · O, gdzie S = _M liczone bez znaku dolnej wieży (g = 1 przy `osie`).
+// Ta sama orientacja co `ramaWiezy` rdzenia.
+const _S = new Float64Array(9);
+function osieMocowania(O) {
+  _S.set(_M);
+  for (let r = 0; r < 3; r++) {
+    const s0 = _S[r * 3], s1 = _S[r * 3 + 1], s2 = _S[r * 3 + 2];
+    _M[r * 3] = s0 * O[0] + s1 * O[3] + s2 * O[6];
+    _M[r * 3 + 1] = s0 * O[1] + s1 * O[4] + s2 * O[7];
+    _M[r * 3 + 2] = s0 * O[2] + s1 * O[5] + s2 * O[8];
   }
 }

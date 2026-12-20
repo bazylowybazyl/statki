@@ -52,7 +52,8 @@ export const YAMATO_ATLASA = Object.freeze(['czesc__gniazdo-001', 'czesc__gniazd
 /**
  * Definicje wież modelu `d` (`daneModelu` / wariant — lista obiektów ta sama): tablica { o, nazwa, bron, grupa, rodzina
  * (geometria wylotu), rodzinaObrazu (model wieży w obrazie albo null),
- * skala, p: [x, y, z] (czop, rama P0 = model − com), gora (+1 / −1), yaw0, wyrzutnia, tuba (wylot w osi przód), ukryjCzesc }. Liczone raz na
+ * skala, p: [x, y, z] (czop, rama P0 = model − com), gora (+1 / −1), osie (orientacja mocowania pochylonego albo null),
+ * yaw0, wyrzutnia, tuba (wylot w osi przód), ukryjCzesc }. Liczone raz na
  * model (pamięć w `d._wieze`; warianty szkieletu dzielą listę obiektów i GLB).
  */
 export function wiezeModelu(d) {
@@ -64,7 +65,7 @@ export function wiezeModelu(d) {
   const pdAtlasa = d.klucz === 'atlas' ? gniazdaPdAtlasa(ob) : null;
   for (let o = 0; o < ob.length; o++) {
     const e = ob[o], n = e.nazwa || '';
-    let bron = null, p = null, yaw0 = 0, ukryj = false, skala = 0, wyrz = null;
+    let bron = null, p = null, yaw0 = 0, ukryj = false, skala = 0, wyrz = null, osie = null;
     const mb = /^czesc__bron-([a-z0-9]+)-\d+/i.exec(n);
     if (mb) {
       const rn = mb[1].toLowerCase();
@@ -73,6 +74,8 @@ export function wiezeModelu(d) {
       const t = e.transformacja;
       p = t?.poczatek ? naP0(t.poczatek[0], t.poczatek[1], t.poczatek[2]) : naP0((e.pudlo.min[0] + e.pudlo.max[0]) / 2, (e.pudlo.min[1] + e.pudlo.max[1]) / 2, e.pudlo.min[2]);
       yaw0 = Number(e.kursSpoczynkowy ?? t?.obrotZ) || 0;
+      osie = rej?.mars ? osieMocowania(t?.macierz) : null;
+      if (osie) yaw0 = Number(e.kursSpoczynkowy) || 0;    // kurs spoczynkowy w płaszczyźnie mocowania
       const fam = bronOkretu(bron)?.rodzina;
       wyrz = WYRZUTNIE_Z_NAZWY[rn] || null;
       ukryj = !!fam && !rej?.mars; // Mars eksportuje samą podstawę pod wieżę.
@@ -81,7 +84,8 @@ export function wiezeModelu(d) {
       skala = d.klucz === 'iron-skull' ? us : skalaWiezy(bron, klasaKadluba) * us;
       if (wyrz) skala = us;
       else if (rej?.wiezeZPodstawy && WIENIEC_MARSA[fam]) {
-        const r = 0.5 * Math.min(e.pudlo.max[0] - e.pudlo.min[0], e.pudlo.max[1] - e.pudlo.min[1]);
+        // `wieniec` z eksportu (promień obrotnicy, mocowania pochylone) albo z pudła podstawy
+        const r = e.wieniec > 0 ? e.wieniec / WIENIEC_PODSTAWY : 0.5 * Math.min(e.pudlo.max[0] - e.pudlo.min[0], e.pudlo.max[1] - e.pudlo.min[1]);
         skala = WIENIEC_PODSTAWY * r * us / WIENIEC_MARSA[fam];
       }
     } else if (/^czesc__gniazdo-\d+/.test(n) && d.klucz === 'atlas') {
@@ -99,7 +103,7 @@ export function wiezeModelu(d) {
     } else continue;
     const B = bronOkretu(bron);
     if (!B) continue;
-    const osZ = e.gora ?? e.transformacja?.macierz?.[2]?.[2];
+    const osZ = osie ? osie[8] : e.gora ?? e.transformacja?.macierz?.[2]?.[2];
     let gora = osZ < 0 ? -1 : 1;
     const m = d.mapa;
     if (m && osZ == null) {
@@ -113,7 +117,7 @@ export function wiezeModelu(d) {
     out.push(Object.freeze({
       o, nazwa: n, bron, grupa: grupaBroni(bron), rodzina: komora ? null : (R ? B.rodzina : null),
       rodzinaObrazu: komora || !R ? null : B.rodzina,
-      skala: skala || 1, p: Object.freeze(p), gora, yaw0, wyrzutnia: !!(R?.wyrzutnia) || komora, tuba: wyrz === 'przod', ukryjCzesc: ukryj
+      skala: skala || 1, p: Object.freeze(p), gora, osie, yaw0, wyrzutnia: !!(R?.wyrzutnia) || komora, tuba: wyrz === 'przod', ukryjCzesc: ukryj
     }));
   }
   d._wieze = Object.freeze(out);
@@ -165,6 +169,23 @@ function gniazdaPdAtlasa(ob) {
     if (best) wybrane.add(best.o);
   }
   return wybrane;
+}
+
+/**
+ * Orientacja POCHYLONEGO mocowania (wieże Marsa na skosach burt, oś obrotu prostopadła do płyty — decyzja użytkownika
+ * 2026-12-20: „Pochyl jak w modelu”): obrót z macierzy węzła GLB (`transformacja.macierz`, układ modelu) jako 3×3 wierszami
+ * (kolumny: przód, lewo, oś obrotu), kolumny znormalizowane. Mocowanie z osią w pionie (w górę albo w dół, |oś z| ≥
+ * `PROG_PIONU`) zostaje na dawnej ścieżce znaku `gora` (null) — wynik bit w bit jak przed pochylonymi mocowaniami.
+ */
+export const PROG_PIONU = 0.9995;
+export function osieMocowania(m) {
+  if (!m) return null;
+  const O = new Array(9);
+  for (let c = 0; c < 3; c++) {
+    const l = Math.sqrt(m[0][c] * m[0][c] + m[1][c] * m[1][c] + m[2][c] * m[2][c]) || 1;
+    for (let r = 0; r < 3; r++) O[r * 3 + c] = m[r][c] / l;
+  }
+  return Math.abs(O[8]) < PROG_PIONU ? Object.freeze(O) : null;
 }
 
 /** Liczba wież w grupach (opis, HUD). */

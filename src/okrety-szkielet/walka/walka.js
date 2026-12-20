@@ -163,7 +163,8 @@ const _tp = new Float64Array(3), _tn = [0, 0, 0], _seg = new Float64Array(7);
 
 /**
  * Rama wieży i w świecie: czop → P (3), osie wieży (kolumny: przód, lewo, góra) → M (3×3 wierszami). Mocowanie: poza
- * obiektu `def.o` (rama M) i rama M okrętu; wieża dolna — obrót o 180° wokół osi przód.
+ * obiektu `def.o` (rama M) i rama M okrętu; wieża dolna — obrót o 180° wokół osi przód; mocowanie pochylone (`w.osie`,
+ * 3×3 wierszami w ramie P0: kolumny przód, lewo, oś obrotu = normalna płyty) — pełny obrót zamiast znaku `gora`.
  */
 export function ramaWiezy(ok, w, P = _P, M = _M) {
   const rm = ok.model.ramaM, Rm = rm.R, A = ok.stan.poza, b = w.o * POZA_FLOAT;
@@ -174,8 +175,19 @@ export function ramaWiezy(ok, w, P = _P, M = _M) {
   const qz = A[b + 8] * p[0] + A[b + 9] * p[1] + A[b + 10] * p[2] + A[b + 11];
   _qr[0] = qx; _qr[1] = qy; _qr[2] = qz;
   ok.model.zRamyT(_qr, 0, P);
-  // osie: Rm · Ro · B, B = diag(1, g, g)
-  const g = w.gora;
+  // osie: Rm · Ro · B, B = diag(1, g, g) — albo pełna orientacja pochylonego mocowania (`w.osie`, gniazda.js)
+  const g = w.gora, O = w.osie;
+  if (O) {
+    for (let r = 0; r < 3; r++) {
+      const s0 = Rm[r * 3] * A[b] + Rm[r * 3 + 1] * A[b + 4] + Rm[r * 3 + 2] * A[b + 8];
+      const s1 = Rm[r * 3] * A[b + 1] + Rm[r * 3 + 1] * A[b + 5] + Rm[r * 3 + 2] * A[b + 9];
+      const s2 = Rm[r * 3] * A[b + 2] + Rm[r * 3 + 1] * A[b + 6] + Rm[r * 3 + 2] * A[b + 10];
+      M[r * 3] = s0 * O[0] + s1 * O[3] + s2 * O[6];
+      M[r * 3 + 1] = s0 * O[1] + s1 * O[4] + s2 * O[7];
+      M[r * 3 + 2] = s0 * O[2] + s1 * O[5] + s2 * O[8];
+    }
+    return P;
+  }
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
     const s = Rm[r * 3] * A[b + c] + Rm[r * 3 + 1] * A[b + 4 + c] + Rm[r * 3 + 2] * A[b + 8 + c];
     M[r * 3 + c] = c === 0 ? s : s * g;

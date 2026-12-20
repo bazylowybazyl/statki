@@ -63,11 +63,13 @@ for (const k of NOWE) {
       assert.equal(w.ukryjCzesc, false, 'podstawa zostaje w obrazie');
       const e = d.pj.obiekty[w.o], R = w.rodzina && RODZINY_WIEZ[w.rodzina];
       if (R) {
-        const r = 0.5 * Math.min(e.pudlo.max[0] - e.pudlo.min[0], e.pudlo.max[1] - e.pudlo.min[1]);
+        // promień podstawy: z eksportu (mocowania pochylone — `wieniec`) albo pół mniejszego boku pudła
+        const r = e.wieniec > 0 ? e.wieniec / WIENIEC_PODSTAWY : 0.5 * Math.min(e.pudlo.max[0] - e.pudlo.min[0], e.pudlo.max[1] - e.pudlo.min[1]);
         assert.ok(Math.abs(w.skala * WIENIEC_MARSA[w.rodzina] - WIENIEC_PODSTAWY * r) < 1e-9, `${w.nazwa} wieniec na podstawie`);
         assert.ok(r > 3 && r < 25, w.nazwa);
         // dolna wieża pod dnem, górna nad pokładem w swoim miejscu (oś Z gniazda)
         assert.equal(w.gora, Math.sign(e.transformacja.macierz[2][2]));
+        if (w.osie) assert.ok(Math.abs(w.osie[8]) < 0.95, `${w.nazwa}: oś pochylona jak w modelu`);
       } else {
         assert.ok(w.wyrzutnia && bronOkretu(w.bron).rodzaj === 1, `${w.nazwa}: wyrzutnia bez wieży`);
         assert.equal(w.skala, 1);

@@ -51,14 +51,19 @@ export function burtyModelu(d) {
       if (w.grupa !== GRUPY.DZIALA && w.grupa !== GRUPY.BATERIA) continue;
       const R = RODZINY_WIEZ[w.rodzina];
       if (R) {
-        const B = bronOkretu(w.bron), g = w.gora;
-        const dx = x - w.p[0], dy = (y - w.p[1]) * g, dz = (z - w.p[2]) * g;
+        const B = bronOkretu(w.bron), g = w.gora, O = w.osie;
+        let dx = x - w.p[0], dy = (y - w.p[1]) * g, dz = (z - w.p[2]) * g;
+        if (O) {
+          // mocowanie pochylone: punkt w układzie mocowania (Oᵀ · d)
+          const ex = x - w.p[0], ey = y - w.p[1], ez = z - w.p[2];
+          dx = O[0] * ex + O[3] * ey + O[6] * ez; dy = O[1] * ex + O[4] * ey + O[7] * ez; dz = O[2] * ex + O[5] * ey + O[8] * ez;
+        }
         const h = Math.max(1, Math.sqrt(dx * dx + dy * dy) - R.t[0] * w.skala);
         const pitch = Math.atan2(dz - R.t[1] * w.skala, h);
         if (pitch < B.katMin || pitch > B.katMax) continue;
         // Ta sama lufa co w kontroli przed spustem w Walka._wieze, w ramie nieuszkodzonego modelu.
         osie[4] = osie[8] = g;
-        wylotLufy(w, Math.atan2(dy, dx), pitch, 0, w.p, osie, wylot, kierunek);
+        wylotLufy(w, Math.atan2(dy, dx), pitch, 0, w.p, O || osie, wylot, kierunek);
         if (m && liniaPrzezKadlub(m, wylot[0], wylot[1], wylot[2], x, y, z)) continue;
       }
       n++;

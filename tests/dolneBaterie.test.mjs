@@ -77,7 +77,9 @@ const male = {
 function sprawdzSektor(salwa, nazwa, pd) {
   const obie = nazwa === 'lewa' || nazwa === 'prawa';
   const cisza = nazwa === 'zasloniety' || (nazwa === 'pion' && !pd);
-  const strony = new Set([...salwa].map(w => w.gora));
+  // Wieże na skosach burt (okręty Marsa, `w.osie`) liczą się do pokładu (gora 1), ale sięgają też w dół za burtę —
+  // w sektorze „pod” ich nie liczymy; w sektorach ciszy (zasłonięty cel, pion bez PD) nie strzela żadna.
+  const strony = new Set([...salwa].filter(w => !w.osie || nazwa !== 'pod').map(w => w.gora));
   assert.deepEqual(strony, new Set(cisza ? [] : obie ? [-1, 1] : [nazwa === 'nad' ? 1 : -1]), nazwa);
 }
 
