@@ -20,6 +20,7 @@ import { buildHaloLandmarkPlan } from '../src/3d/haloRing/haloRingLandmarks.js';
 import { buildHaloDomePlan } from '../src/3d/haloRing/haloRingDomes.js';
 import { RING_PLANET_WORLD_RADII } from '../src/3d/ringScale.js';
 import { HALO_RING_PLANETS } from '../src/game/haloRingPlanets.js';
+import skalaTN from '../src/3d/ringStocznia/skalaTN.json' with { type: 'json' };
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const layoutOf = (key, extra = {}) => createHaloRingLayout({
@@ -116,6 +117,60 @@ test('Ziemia w grze: wstęga 9000 dodaje rzędy bloków przy tym samym rozstawie
   const now = byName(obecny).garden.geometry;
   assert.equal(now.getAttribute('aLot').count, HALO_CITY.gardenChunkBlocks * 72 * 6 * 2 * 8);
   assert.equal(now.getAttribute('position').count * 46, old.getAttribute('position').count * 72);
+});
+
+test('Terra Nova zachowuje bloki w panoramie R01 i zwalnia instancje po zejściu poniżej progu ekranowego', () => {
+  const { city, layout, quality } = makeParts('earth', 'high', HALO_RING_PLANETS.earth.geometry);
+  const kat = 2 * Math.tan(25 * Math.PI / 180) / 720;
+  // Panorama przy Atlasie, 50° / 720p. Najbliższa podłoga jest 26,56 km od oka.
+  const cam = new THREE.Vector3(-42593.8301, -52990.2975, 10773.8315);
+  city.update(cam, kat, null);
+  assert.equal(city.gardenGrid.z, 1);
+  assert.equal(city.gardenGrid.w, 1);
+  assert.ok(Math.abs(city.industryGrid.w - 0.173) < 0.001, 'dawny zasięg przemysłu');
+  assert.ok(city.stats.gardenChunks > 0 && city.stats.gardenChunks <= quality.lod.cityChunks[0]);
+  assert.equal(city.garden.mesh.geometry.instanceCount, city.stats.gardenChunks);
+  const wersja = city.garden.attr.version;
+  city.update(cam, kat, null);
+  assert.equal(city.garden.attr.version, wersja, 'powtórka kadru bez przepisywania bufora');
+
+  const widocznosc = (odleglosc, piksel = kat) => {
+    cam.set(layout.radii.floorMid + odleglosc, 0, 0);
+    city.update(cam, piksel, null);
+    return city.gardenGrid.w;
+  };
+  for (const d of [3000, 17000, 26561, 30000, 31500]) assert.equal(widocznosc(d), 1);
+  assert.equal(city.industryGrid.w, 0);
+  const polowa = widocznosc(50000);
+  assert.ok(polowa > 0 && polowa < 1);
+  assert.equal(widocznosc(50000, kat / 2), 1, 'dwukrotnie więcej pikseli w pionie');
+  assert.equal(widocznosc(100000), 0);
+  assert.equal(city.garden.mesh.geometry.instanceCount, 0);
+  assert.equal(city.trees.geometry.instanceCount, 0);
+});
+
+test('Mars i Jowisz zachowują poprzedni zasięg LOD miasta', () => {
+  for (const key of ['mars', 'jupiter']) {
+    const { city, layout } = makeParts(key, 'high', HALO_RING_PLANETS[key].geometry);
+    city.update(new THREE.Vector3(layout.radii.floorMid + 23500, 0, 0), 0.0009, null);
+    assert.equal(city.gardenGrid.z, 0, key);
+    assert.equal(city.gardenGrid.w, 0.5, key);
+    assert.equal(city.gardenGrid.w, city.industryGrid.w, key);
+  }
+});
+
+test('WGSL bloków TN liczy jeden próg dla podstawy i nadbudowy oraz filtruje okna w skali R01', () => {
+  const { out } = allWGSL();
+  const v = mainBody(out.garden.vertex);
+  const f = mainBody(out.garden.fragment);
+  assert.equal(v.match(/haloRelFromPolar\(/g)?.length, 1, 'wspólna kotwica');
+  const ziarno = /varyings\.vHaloSeed = (nodeVar\d+);/.exec(v)?.[1];
+  assert.ok(ziarno && v.includes('fract( ( ' + ziarno + ' * 41.37 ) )'), 'próg przypisany do działki');
+  assert.match(v, /\.z \* mix\( nodeVar\d+, 1\.0, object\.nodeUniform\d+\.z \)/, 'pełny pion obu części');
+  assert.match(v, /32\.0 \* mix\( nodeVar\d+, 7\.0, object\.nodeUniform\d+\.z \)/, 'aktywna fasada z LOD');
+  const okresy = Array.from(f.matchAll(/fwidth\( \( nodeVar\d+\.[xz] \/ ([\d.]+) \) \)/g), m => Number(m[1]));
+  assert.deepEqual(okresy, [skalaTN.przeslo, skalaTN.pietro, 12 * skalaTN.pietro]);
+  assert.match(f, /mix\( 0\.12, 0\.3, nodeVar\d+ \), smoothstep\( 0\.32, 0\.95,/, 'uśrednianie odległych pasów okien');
 });
 
 test('megastruktura, miasto i zestaw przemysłowy: bez GLSL', () => {

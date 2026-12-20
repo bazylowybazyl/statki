@@ -1,0 +1,145 @@
+import { planBram21, poleBramy21, lukBramy21, najblizszaBrama21 } from './bramy21.js';
+import { rozwiniecie21 } from './dzielnice21.js';
+// Planeta 21. Położenia na osi zapisujemy w metrach, dodatni kierunek to lot
+// przed siebie z dokami po lewej i miastem po prawej. Zmiana promienia planety
+// wpływa na kąty między portami, a wszystkie wymiary lokalne pozostają w metrach.
+const TAU = Math.PI * 2;
+export const WYSOKOSC_C21 = 350000;
+export const HALA_C21 = 49000;
+export const PORTY_C21 = Object.freeze({ R01: 0, H02: -33000, M03: 27000, P04: 74000 });
+export const PRZELADUNEK = 14 * 1892;
+
+// Stały adres obiektu to numer przęsła po obwodzie i miejsce na przekroju.
+// Nie zależy od położenia w oknie rysowania ani od wersji LOD. Zużyte
+// miejsca zachowują numer po wymianie modelu. R01 jest początkiem układu.
+const POLA = Object.freeze({
+  zebra: 0,   // 0..3, dwa żebra po każdej stronie
+  pasaz: 4, kil: 5, zasilanie: 6, zaklad: 7, ogrod: 8,  // 8..11 cztery odcinki promenady
+  zatoka: 12, konsola: 13, estakada: 14  // 14..15 galerie na ścianie miasta
+});
+// Rozdzielona przestrzeń identyfikatorów dla działek i przęseł. Obiekty
+// poruszające się po ulicy zachowują własne miejsce w symulacji ruchu.
+const BAZA_MIASTA=0x1000000, MIEJSCA=0x80000;
+export function montazOrbity21(orbita) {
+  const wyjete = new Set();
+  const liczba = orbita.liczba;
+  const { powtorzenia } = rozwiniecie21(orbita);
+  let dzialki=0;
+  return {
+    pola: POLA,
+    rewizja: 0,
+    adres(sektor, pole) {
+      return (sektor - liczba * Math.floor(sektor / liczba)) * 16 + pole;
+    },
+    zarejestrujDzielnice(n) {
+      if (!Number.isInteger(n) || n<=0 || n>MIEJSCA || (dzialki && dzialki!==n))
+        throw new RangeError('Rozmiar dzielnicy');
+      dzialki=n;
+    },
+    dzialka(okres, i) {
+      return BAZA_MIASTA + (okres - powtorzenia * Math.floor(okres / powtorzenia)) * MIEJSCA + i;
+    },
+    obecny(id) { return !wyjete.has(id); },
+    // Odbudowa / odłączenie z rozkazu symulacji. Stan rzadki, bez rezerwacji
+    // rekordów dla wszystkich obiektów na 38 tysiącach km pierścienia.
+    ustaw(id, obecny) {
+      const grzbiet = id < liczba*16;
+      const nr = id-BAZA_MIASTA;
+      const miasto = nr >= 0 && nr < powtorzenia*MIEJSCA && nr%MIEJSCA < dzialki;
+      if (!Number.isInteger(id) || id < 0 || !(grzbiet || miasto))
+        throw new RangeError('Nieznane miejsce na ringu');
+      if (obecny === this.obecny(id)) return;
+      if (obecny) wyjete.delete(id);
+      else wyjete.add(id);
+      this.rewizja++;
+    },
+    brakujace() { return [...wyjete].sort((a,b) => a-b); }
+  };
+}
+
+// M to te same wymiary hali co na małej Ziemi. Odwrócenie wzoru przekrojC
+// daje dokładny promień osi kanału także na obu bramach prostej hali.
+export function planOrbity21(k, slonce, M) {
+  const srodek = { x: k.x, y: -k.y };
+  const r = k.R + WYSOKOSC_C21, pol = (M.dlugosc + M.gruboscBramy) / 2;
+  const rim = Math.sqrt(r * r - pol * pol) - M.odRingu;
+  // R01 stoi po stronie dziennej. Światło pada zza lewej burty Atlasa.
+  const kat = Math.atan2(slonce.y - srodek.y, slonce.x - srodek.x) - .92;
+  const porty = [], zajete = [];
+  for (const [id, metry] of Object.entries(PORTY_C21)) {
+    const theta = kat - metry / r;
+    porty.push({ id, kurs: theta - Math.PI / 2 });
+    zajete.push({ theta, pol: (id === 'R01' ? 18100 : 9400) / r, nazwa: id });
+  }
+  const thetaStart = kat - HALA_C21 / r - Math.atan2(M.polowaObrysu, rim);
+  const obwod = TAU * r;
+  // W każdym zewnętrznym sektorze jest tyle samo przęseł. Zaokrąglenie na
+  // pełnym obwodzie zamyka podział bez krótkiego ostatniego przęsła.
+  const liczba = Math.round(obwod / 1892);
+  const orbita = { r, kat, obwod, liczba, krok: obwod / liczba, wysokosc: WYSOKOSC_C21,
+    przeladunek: PRZELADUNEK, hala: HALA_C21, porty: PORTY_C21 };
+  orbita.wloty=planBram21(orbita);
+  return { srodek, rim, slonce, promienCiala: k.R, thetaStart, kierunek: 1, wariant: 'C',
+    porty, zajete, orbita, katAurelii: kat - 19700 / r };
+}
+
+export function punktOrbity21(srodek, orbita, luk, bok = 0, z = 0) {
+  const a = orbita.kat - luk / orbita.r, r = orbita.r + bok;
+  return { x: srodek.x + r * Math.cos(a), y: srodek.y + r * Math.sin(a), z, kurs: a - Math.PI / 2 };
+}
+
+// Pełny zamknięty kadłub. Po profilu obiegamy wnętrze od strony planety,
+// wspinamy się przez tarasy miasta, schodzimy do kanału, potem przez nabrzeże
+// przemysłu wracamy kilem. Współrzędne poprzeczne są liczone od osi kanału.
+export function korpusOrbity21(P, R, orbita, kurs) {
+  const h = P.poklad, l = -P.polKanalu, d = P.dno, r = P.polKanalu;
+  const profil = [
+    [-20500, -4100, 'szynaC'], [-21690,-2900,'pancerzC'], [-22100,-2050,'ramaC'],
+    [-22100,-972,'metalC'], [-21800,-842,'metalC'],
+    [-6050,h, 'metalC'], [l - 410, h, 'ramaC'], [l - 240, h + 130, 'pancerzC'],
+    [l - 64, h + 130, 'ramaC'], [l, h + 52, 'szynaC'], [l, -1050, 'metalC'],
+    [l - 134, -1170, 'pancerzC'], [l - 134, -1490, 'szynaC'], [l, -1620, 'metalC'],
+    [l, -2110, 'pancerzC'], [l + 360, d, 'glebiaC'], [r - 360, d, 'pancerzC'],
+    [r, -2110, 'metalC'], [r, -1620, 'szynaC'], [r + 134, -1490, 'pancerzC'],
+    [r + 134, -1170, 'metalC'], [r, -1050, 'szynaC'], [r, h + 52, 'ramaC'],
+    [r + 64, h + 130, 'pancerzC'], [r + 240, h + 130, 'ramaC'], [r + 410, h, 'metalC'],
+    [10600, h, 'pancerzC'], [11200, -1090, 'ramaC'], [11480, -1090, 'pancerzC'],
+    [11800, -1360, 'szynaC'], [11800, -1740, 'bursztynC'], [11800, -1760, 'pancerzC'],
+    [11800, -2540, 'szynaC'], [10400, -3900, 'metalC'], [8230, -3900, 'pancerzC'],
+    [7020, P.spod, 'szynaC'], [-3100, P.spod, 'pancerzC'], [-5000, -5540, 'ramaC'],
+    [-12920, -5540, 'pancerzC'], [-18200, -4610, 'szynaC']
+  ];
+  // W promieniu 100 km od portów podział co 946 m, poza nim błąd cięciwy < 3,2 m.
+  const dziel = 3072, luk = [], krok = orbita.obwod / dziel;
+  for (let i = 0; i < dziel; i++) {
+    const n = Math.min(i, dziel - i - 1) * krok < 110000 ? 14 : 1;
+    for (let j = 0; j < n; j++) luk.push((i + j / n) * krok);
+  }
+  const n = luk.length, punkty = new Float32Array(3 * profil.length * n);
+  const cx = R * Math.sin(kurs), cy = -R * Math.cos(kurs);
+  let o = 0;
+  for (const s of luk) {
+    const a = orbita.kat - s / orbita.r;
+    const c = Math.cos(a), t = Math.sin(a);
+    const podHala = Math.abs(s - orbita.hala) <= 8450;
+    for (const [bok, z] of profil) {
+      punkty[o++] = cx + (orbita.r + bok) * c;
+      punkty[o++] = cy + (orbita.r + bok) * t;
+      punkty[o++] = podHala && bok > -6000 && z >= -1080 ? z - (z === -1050 ? 60 : 180) : z;
+    }
+  }
+  return { profil, punkty, n, liczbaLamp: 2 * orbita.liczba, katLamp: orbita.kat };
+}
+// 0 elektrownia ORC, 1 wolna pochylnia, 2 pochylnia z jednostką TN-L.
+// Identycznie przy podejściu, zbliżeniu kamery i przejściu przez szew.
+export function zakladOrbity21(o,k) {
+  const i=k-o.liczba*Math.floor(k/o.liczba+.5);
+  // Para zajętych stanowisk zamyka nabrzeże tuż przed śluzą.
+  if(poleBramy21(o,i+2)>0 || poleBramy21(o,i+3)>0) return 2;
+  const a=Math.imul(i^(i>>>13),0x7feb352d)>>>0;
+  return a%5>=3 ? 0 : (a>>>15)%5===0 ? 1:2;
+}
+
+export function nocneDoki21(o,s) {
+  return lukBramy21(o,najblizszaBrama21(o,s))-3*o.krok;
+}

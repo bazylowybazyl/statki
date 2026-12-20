@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 
 // Rzut bazowy wzdłuż Z. W grze płaszczyznę rzutu obracamy prostopadle do
 // kierunku Słońca, także przy elewacji 0° (bez dzielenia przez składową Z).
-export const RZUT = Object.freeze({ dx: 0, dy: 0, bok: 26624, y: 1200, n: 2048 });
+export const RZUT = Object.freeze({ dx: 0, dy: 0, bok: 41984, y: 1200, n: 2048 });
 
 function mapa(data, n, format, name) {
   const tex = new THREE.DataTexture(data, n, n, format);

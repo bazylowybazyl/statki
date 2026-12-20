@@ -37,6 +37,7 @@ import { HALO_INSTANCE_STRIDE, HALO_LIGHT_STRIDE, HALO_PRIM_NAMES, HALO_TRAIN_ST
 import { HALO_PI, haloFma, haloFmaV2, haloHash12, haloPureFn, haloRingTSL, haloSmooth, haloSquareWave } from './haloRingTSL.js';
 import { nodeOf } from './haloUniformsAdapter.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
+import skalaTN from '../ringStocznia/skalaTN.json' with { type: 'json' };
 
 // Kroki powietrza brył, szkła i drzew (dawne AIR_STEPS 4 materiałów megastruktury i miasta).
 export const HALO_MEGA_AIR_STEPS = 4;
@@ -219,8 +220,12 @@ export function makeHaloPrimFragment({ u, v, fg = false, faceFromLocal = false, 
     const bevel = float(1.0).sub(smoothstep(0.0, float(1.8).add(fw), edgeD)).toVar();
     const fuv = top.select(vLocal.xy, vec2(abs(lN.x).greaterThan(0.5).select(vLocal.y, vLocal.x), vLocal.z)).toVar();
     // pochodne fasady megabudowli (gałąź emisji 7) poza gałęziami — patrz nagłówek
-    const fcFw = max(vec2(fwidth(fuv.x.div(5.0)), fwidth(vLocal.z.div(4.5))), vec2(1e-4)).toVar();
-    const bzFw = max(fwidth(vLocal.z.div(54.0)), 1e-4).toVar();
+    // Emisja 7 w blokach Ziemi używa tego samego modułu co nabrzeże R01.
+    // Pozostałe klasy materiałów zachowują własne okresy i skalę pochodnych.
+    const przeslo = faceFromLocal ? skalaTN.przeslo : 5;
+    const pietro = faceFromLocal ? skalaTN.pietro : 4.5;
+    const fcFw = max(vec2(fwidth(fuv.x.div(przeslo)), fwidth(vLocal.z.div(pietro))), vec2(1e-4)).toVar();
+    const bzFw = max(fwidth(vLocal.z.div(12 * pietro)), 1e-4).toVar();
     // płyty rosną z bryłą: kontener ma drobne panele, ściana doku — wielkie
     const panelS = vec2(9.0, 7.0).mul(clamp(min(vSize.x, min(vSize.y, vSize.z)).div(40.0), 1.0, 8.0)).toVar();
     const pg = abs(fract(fuv.div(panelS)).sub(0.5)).toVar();
@@ -321,7 +326,7 @@ export function makeHaloPrimFragment({ u, v, fg = false, faceFromLocal = false, 
       // okno mniejsze niż ~piksel (ślad piksela w oknach z pochodnych fasady fcFw — poza gałęziami): ramka i zapalenie
       // przechodzą w średnią (ramka 0,6 × 0,5 = 0,3, zapalone 45%) jak okna fasad megabudowli (farA) — bez tego z daleka
       // każdy piksel trafiał przy ruchu kamery w inne okno, zapalone albo nie (miasto nocą migotało)
-      const fpW = vec2(fcFw.x.mul(5.0).div(wgS.x), fcFw.y.mul(4.5).div(wgS.y));
+      const fpW = vec2(fcFw.x.mul(przeslo).div(wgS.x), fcFw.y.mul(pietro).div(wgS.y));
       const farW = smoothstep(0.35, 0.85, max(fpW.x, fpW.y).div(U.uDetailScale)).toVar();
       const frame = mix(frameC, 0.3, farW).mul(zIn).toVar();
       const litW = mix(frameC.mul(lit), 0.135, farW).mul(zIn);
@@ -365,14 +370,14 @@ export function makeHaloPrimFragment({ u, v, fg = false, faceFromLocal = false, 
       const wallWash = exp(hb.x.sub(abs(q.x)).negate().div(220.0)).mul(0.55).add(exp(q.y.add(hb.y).negate().div(260.0)).mul(0.6));
       emit.addAssign(vec3(0.9, 0.62, 0.34).mul(wallWash).mul(0.24).mul(night));
     }).ElseIf(emitType.greaterThan(6.5).and(emitType.lessThan(7.5)).and(side), () => {
-      // fasada megabudowli (ECUMENE): kondygnacje 4,5 j., przęsła 5 j., szkło w ramach (cieplej:
-      // brąz, chłodnej: stal), pas stropu co 12 kondygnacji. Światła nocne w trzech skalach:
+      // Fasada wieży lub bloku, szkło w ramach (cieplej: brąz, chłodniej: stal),
+      // pas stropu co 12 kondygnacji. Światła nocne w trzech skalach:
       // okno → grupa 3 × 3 okien (zapalona lub nie) → pas 12 kondygnacji; każda skala to średnia
       // poprzedniej, więc z daleka wieża nie zlewa się w jednolitą taflę ani nie migocze
       const faceId = abs(lN.x).greaterThan(0.5).select(lN.x.greaterThan(0.0).select(float(1.0), float(2.0)),
         lN.y.greaterThan(0.0).select(float(3.0), float(4.0))).toVar();
-      const coolF = inRange(pal, 27.5, 28.5).toVar();
-      const fc = vec2(fuv.x.div(5.0), vLocal.z.div(4.5)).toVar();
+      const coolF = (faceFromLocal ? inRange(pal, 6.5, 7.5) : inRange(pal, 27.5, 28.5)).toVar();
+      const fc = vec2(fuv.x.div(przeslo), vLocal.z.div(pietro)).toVar();
       const cid = floor(fc).toVar();
       const cf = fract(fc).toVar();
       const fwc = fcFw;
@@ -383,7 +388,7 @@ export function makeHaloPrimFragment({ u, v, fg = false, faceFromLocal = false, 
         .mul(float(1.0).sub(smoothstep(float(0.84).sub(fwc.x), float(0.84).add(fwc.x), cf.x))).toVar();
       const gy = smoothstep(float(0.24).sub(fwc.y), float(0.24).add(fwc.y), cf.y)
         .mul(float(1.0).sub(smoothstep(float(0.86).sub(fwc.y), float(0.86).add(fwc.y), cf.y))).toVar();
-      const bz = vLocal.z.div(54.0);
+      const bz = vLocal.z.div(12 * pietro);
       const fwb = bzFw;
       const slab = float(1.0).sub(smoothstep(float(0.03).sub(fwb), float(0.03).add(fwb), abs(fract(bz.add(0.5)).sub(0.5))))
         .mul(float(1.0).sub(smoothstep(0.2, 0.6, fwb))).toVar();
@@ -410,16 +415,35 @@ export function makeHaloPrimFragment({ u, v, fg = false, faceFromLocal = false, 
         .mul(float(1.0).sub(smoothstep(float(0.9).sub(fwg.y), float(0.9).add(fwg.y), gf.y)));
       const litA = on.mul(lum).mul(gx).mul(gy);
       const litB = pOn.mul(0.302).div(0.67).mul(ggx).mul(ggy);
-      const litC = bAct.mul(0.8).add(float(1.0).sub(bAct).mul(0.06)).mul(0.302);
+      // Ostatni krok w panoramie. Gdy nawet 12 pięter zajmuje piksel,
+      // zmienność pasów przechodzi w stałą, nieco przygaszoną barwę działki.
+      const aktywnosc = faceFromLocal
+        ? mix(bAct, mix(0.12, 0.30, vSeed), smoothstep(0.32, 0.95, fwb)).toVar()
+        : bAct;
+      const litC = aktywnosc.mul(0.8).add(float(1.0).sub(aktywnosc).mul(0.06)).mul(0.302);
       const lit = mix(mix(litA, litB, farA), litC, farB).mul(float(1.0).sub(slab));
       const wcol = coolF.select(U.uHdrCool, U.uHdrWarm);
       emit.addAssign(wcol.mul(lit).mul(night).mul(0.95).mul(U.uLayers.y).mul(U.uNightLights));
     });
+    if (faceFromLocal) {
+      // Patrząc z kanału na wprost habitatu widzimy dachy, nie pionowe okna.
+      // Punkt nad klatką i światło z tarasu zlewają się w blask działki.
+      If(emitType.greaterThan(6.5).and(top), () => {
+        const q = vLocal.xy.div(vSize.xy).sub(vec2(vSeed.sub(0.5).mul(0.48), 0.19));
+        const detal = float(1).sub(smoothstep(0.035, 0.19, length(q)));
+        const daleko = smoothstep(0.09, 0.52, fw.div(min(vSize.x, vSize.y)));
+        const lampy = mix(detal, 0.044, daleko).mul(step(0.45, fract(vSeed.mul(18.9))));
+        const dach = mix(U.uHdrWarm, U.uHdrCool, fract(vSeed.mul(3.13)));
+        const tlo = fract(vSeed.mul(5.41)).mul(0.016).add(0.003);
+        emit.addAssign(dach.mul(tlo.add(lampy.mul(0.24))).mul(night).mul(U.uLayers.y).mul(U.uNightLights));
+      });
+    }
     If(inRange(pal, 25.5, 26.5), () => {
       // pas świetlny megabudowli (korona, wejście): ciepły, nocą pełny
       emit.addAssign(vec3(1.25, 0.98, 0.58).mul(mix(0.35, 1.0, night)).mul(U.uLayers.y).mul(U.uNightLights));
     });
-    If(vSize.z.greaterThan(150.0).and(side).and(pal.lessThan(23.5)), () => {
+    const dok = vSize.z.greaterThan(150.0).and(side).and(pal.lessThan(23.5));
+    If(faceFromLocal ? dok.and(emitType.lessThan(6.5)) : dok, () => {
       // wielkie bryły (doki): żebra poziome co 60 j. i pilastry co 120 j.
       const ribZ = float(1.0).sub(smoothstep(1.5, float(1.5).add(fw), abs(fract(vLocal.z.div(60.0)).sub(0.5)).mul(60.0).sub(27.0)));
       const pil = float(1.0).sub(smoothstep(3.0, float(3.0).add(fw), abs(fract(fuv.x.div(120.0)).sub(0.5)).mul(120.0).sub(54.0)));

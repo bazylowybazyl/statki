@@ -9,6 +9,7 @@
 //   przeladuj — wartość czyta start gry (przebudowa świata): `ustaw` tylko ZAPISUJE wybór (`wybor`), gra działa dalej
 //               z wartością startu (`wartosc`), panel przeładowuje stronę.
 //   zAdresu(tekst) → wartość | null — opcjonalnie: odczyt parametru adresu spoza opcji (narzędzia, np. `?orbity=3`).
+//   poleZapisu — opcjonalna nazwa pola w magazynie, niezależna od id panelu i parametru adresu.
 // WARTOŚĆ: nadpisanie z adresu (`?<id>=<wartość>` — TYLKO narzędzia i testy; wygrywa z zapisem, sam się nie zapisuje)
 //   → zapis (jeden klucz magazynu, JSON { id: wartość }) → domyślna. Wartość spoza opcji (zapis, adres) — pomijana.
 // Opcje porównuje się po tekście (`String(wartosc)`), wynik ma typ z opcji (adres '5' → liczba 5).
@@ -73,7 +74,7 @@ export function utworzRejestr({ magazyn = null, adres = '', klucz = KLUCZ_ZAPISU
   const zapiszWszystko = () => mag.set(klucz, JSON.stringify(zapis));
   const pobierz = (id) => { const r = wpisy.get(id); if (!r) throw new Error(`przełącznik ${id}: nie ma takiego`); return r; };
   /** Wybór z zapisu (wartość opcji) albo domyślna. */
-  const zZapisu = (w) => { const o = opcjaWpisu(w, zapis[w.id]); return o ? o.wartosc : w.domyslna; };
+  const zZapisu = (w) => { const o = opcjaWpisu(w, zapis[w.poleZapisu ?? w.id]); return o ? o.wartosc : w.domyslna; };
   const zAdresu = (w) => {
     if (!parametry.has(w.id)) return null;
     const t = parametry.get(w.id);
@@ -111,7 +112,7 @@ export function utworzRejestr({ magazyn = null, adres = '', klucz = KLUCZ_ZAPISU
     ustaw(id, v) {
       const r = pobierz(id), w = r.wpis, o = opcjaWpisu(w, v);
       if (!o) return false;
-      zapis[id] = o.wartosc;
+      zapis[w.poleZapisu ?? id] = o.wartosc;
       zapiszWszystko();
       const poprzednia = r.aktywna;
       if (w.tryb === 'naZywo') {

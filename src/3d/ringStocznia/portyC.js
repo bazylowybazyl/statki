@@ -4,6 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Fn, If, abs, attribute, cos, dot, float, mix, normalGeometry, positionLocal, vec3, vec4, uniform } from 'three/tsl';
 import { swiatloPortu } from '../swiatloKanalu.js';
 import { materialStoczniTN } from './materialStoczniTN.js';
+import { dopasujLukTN } from './lukTN.js';
+import { przypiszMontaz } from './montazTN.js';
 
 export async function wczytajPortyC(porty, bufor = null) {
   if (!bufor) {
@@ -19,11 +21,13 @@ export async function wczytajPortyC(porty, bufor = null) {
       const geo = m.geometry;
       m.material.dispose();
       geo.scale(1000, 1000, 1000);
+      if (p.promienKanalu && id !== p.id) dopasujLukTN(geo, p.promienKanalu);
       geo.rotateZ(p.kurs);
       geo.computeBoundingSphere();
-      return geo;
+      return przypiszMontaz(geo, id);
     };
-    return { p, geo: pobierz(p.id), kanal: p.id === 'R01' ? pobierz('R01-Arc') : null };
+    return { p, geo: pobierz(p.id), kanal: p.id === 'R01' ? pobierz('R01-Arc') : null,
+      tunel: p.id === 'R01' ? pobierz('R01-Tunel') : null };
   });
 }
 
@@ -31,14 +35,16 @@ export async function wczytajPortyC(porty, bufor = null) {
 // zachowują ostre krawędzie. Taki sam układ koloru i emisji jak w modelach z Blendera.
 function geometriaKorpusu({ profil, punkty, n }, barwy) {
   const k = profil.length, poz = new Float32Array(n * k * 12), kolor = new Float32Array(n * k * 16);
-  const ind = [];
+  const ind = new (n * k * 4 > 65535 ? Uint32Array : Uint16Array)(n * k * 6);
+  let o = 0;
   let v = 0;
   for (let i = 0; i < n; i++) {
     const a = i * k, b = (i + 1) % n * k;
     for (let j = 0; j < k; j++) {
       const q = (j + 1) % k;
       const [rgb, emisja] = barwy[profil[j][2]];
-      ind.push(v, v + 1, v + 2, v, v + 2, v + 3);
+      ind[o++] = v; ind[o++] = v + 1; ind[o++] = v + 2;
+      ind[o++] = v; ind[o++] = v + 2; ind[o++] = v + 3;
       for (const p of [a + j, b + j, b + q, a + q]) {
         poz.set(punkty.subarray(3 * p, 3 * p + 3), 3 * v);
         kolor.set(rgb, 4 * v);
@@ -50,7 +56,7 @@ function geometriaKorpusu({ profil, punkty, n }, barwy) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(poz, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(kolor, 4));
-  geo.setIndex(ind);
+  geo.setIndex(new THREE.BufferAttribute(ind, 1));
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   return geo;
@@ -91,16 +97,18 @@ export function siatkiPortowC(modele, poczatek, slonce, korpus, barwy, czas = un
     return vec4(kolor.rgb.mul(mix(swiatlo, vec3(1.22), kolor.a)), 1.0);
   })();
   const siatki = [];
-  for (const { p, geo, kanal } of modele) {
-    const material = kanal ? materialStoczniTN(slonce, czas, {p,geo,kanal}, statek, kurs) : mat;
-    for (const g of kanal ? [geo, kanal] : [geo]) {
+  for (const model of modele) {
+    const { p, geo, kanal, tunel } = model;
+    const material = kanal ? materialStoczniTN(slonce, czas, model, statek, kurs) : mat;
+    for (const g of [geo, kanal, tunel]) {
+      if (!g) continue;
       const m = new THREE.Mesh(g, material);
       if (!kanal) {
         const pas = { H02: 1870, M03: 1775, P04: 2060 }[p.id] ?? 0;
         m.userData.osiePortu = new THREE.Vector4(Math.cos(p.kurs), Math.sin(p.kurs), pas,
           p.id === 'H02' ? -1 : p.id === 'P04' ? 1 : 0);
       }
-      m.name = 'RingStocznia:' + p.id + (g === kanal ? ':kanal' : '');
+      m.name = 'RingStocznia:' + p.id + (g === kanal ? ':kanal' : g === tunel ? ':tunel' : '');
       m.position.set(p.x - poczatek.x, p.y - poczatek.y, 0);
       m.visible = false;
       siatki.push(m);

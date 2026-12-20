@@ -9,13 +9,14 @@ export function wymiaryMegastacji(A) {
     wlotS: 4200, wlotH: 2800, podejscie: 4200, gruboscBramy: 620, dokL: 3300, dokS: 2300, dno: -2700 };
 }
 
-export function zbudujMegastacje(M, srodekRingu, rim, luk, okno, osie = [], tranzyty = []) {
+export function zbudujMegastacje(M, srodekRingu, rim, luk, okno, osie = [], tranzyty = [], orbita = null) {
   const { A, dlugosc, szerokosc, gruboscBramy, wlotS, wlotH, dokL, dokS } = M;
   const L = dlugosc / 2, Y = M.doBramy, W = wlotS / 2, H = wlotH / 2;
   const th = luk.srodek, kurs = th - Math.PI / 2, c = Math.cos(kurs), s = Math.sin(kurs);
   const R = rim + M.odRingu, P = przekrojC(M, rim);
   const porty = osie.map(({ id, kurs }) => ({ id, kurs,
     x: srodekRingu.x - (rim + P.port) * Math.sin(kurs), y: srodekRingu.y + (rim + P.port) * Math.cos(kurs) }));
+  if (orbita) for (const p of porty) if (p.id === 'R01') p.promienKanalu = orbita.r;
   const poczatek = { x: srodekRingu.x - R * s, y: srodekRingu.y + R * c };
   const pkt = (x, y, z = 0) => ({ x: poczatek.x + x * c - y * s, y: poczatek.y + x * s + y * c, z });
   const bryly = [], ruchome = [], komorki = [];
@@ -302,12 +303,12 @@ export function zbudujMegastacje(M, srodekRingu, rim, luk, okno, osie = [], tran
   }
   // Przyczółki dochodzą od ściany habitatu do tylnej ściany hali, także na końcach prostej.
   for (let i = -4; i <= 4; i++) {
-    const a = i * 0.033, h = (R - 4840) / Math.cos(a) - rim;
+    const a = i * (orbita ? 1620 / R : .033), h = (R - 4840) / Math.cos(a) - rim;
     const d = rim + h / 2;
     bryla('most', -d * Math.sin(a), d * Math.cos(a) - R, 1400, h, -2130, 1120, a);
     bryla('pancerzC', -d * Math.sin(a), d * Math.cos(a) - R, 1160, h, 1120, 1610, a);
   }
-  const droga = drogaMegastacji(P, rim, R, kurs, ksztaltBryly, ruchome, porty, tranzyty);
+  const droga = drogaMegastacji(P, rim, R, kurs, ksztaltBryly, ruchome, porty, tranzyty, orbita);
   return { wariant: 'C', wymiary: M, bryly, droga, ruchome, komorki, punkty, n: komorki.length, luk, okno, poczatek,
     srodekRingu, rim, przekroj: { vHal: M.odRingu, vKreg: P.os, vZew: szerokosc, dno: M.dno, dach: 2160 } };
 }

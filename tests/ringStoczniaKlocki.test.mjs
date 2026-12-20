@@ -418,6 +418,10 @@ test('C: Ziemia bez K-7, zatok, ich ścian i stanowisk. Tranzyty i inne ringi be
   assert.equal(plan.transits.length, 4);
   assert.ok(we.zajete.every(z => !/^(k7|dock)/.test(z.nazwa)));
   const stare = new HaloRingWorld({ planets: mapa.planets }).entry('earth');
+  assert.equal(l.width, 3500);
+  assert.equal(stare.collider.layout.width, 9000);
+  assert.equal(l.radii.rim, stare.collider.layout.radii.rim);
+  assert.equal(l.radii.rim, we.rim);
   for (const w of [stare, sw.entry('mars'), sw.entry('jupiter')]) {
     assert.equal(w.collider.registry.halls.length, 4);
     assert.equal(w.collider.registry.bays.length, 8);
@@ -428,12 +432,14 @@ test('C: siatki z Blendera mają wolne podejścia z F2, obie pochylnie R01 i po�
   const { wczytajPortyC } = await import('../src/3d/ringStocznia/portyC.js');
   const u = ukladStoczni(wejscieTestowe('C').we);
   const { porty, podejscia, start } = u.punkty;
-  assert.deepEqual(podejscia[PODEJSCIE_C.domyslna], start);
+  assert.deepEqual(podejscia.C03, start);
+  assert.deepEqual(podejscia[PODEJSCIE_C.domyslna], podejscia.TUNEL);
   assert.deepEqual(PODEJSCIE_C.opcje.map(o => o.wartosc).sort(), Object.keys(podejscia).sort());
   const glb = readFileSync(new URL('../assets/porty-c.glb', import.meta.url));
   const modele = await wczytajPortyC(porty, glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length));
   assert.deepEqual(modele.map(m => m.p.id).sort(), ['H02', 'M03', 'P04', 'R01']);
-  for (const { p, geo, kanal } of modele) {
+  for (const { p, geo, kanal, tunel } of modele) {
+    tunel?.dispose();
     const c = Math.cos(p.kurs), s = Math.sin(p.kurs), a = podejscia[p.id];
     const x = (a.x - p.x) * c + (a.y - p.y) * s, y = (a.y - p.y) * c - (a.x - p.x) * s;
     assert.ok(y > 10500 + 2 * ATLAS.L && Math.abs(a.kurs - p.kurs + Math.PI / 2) < 1e-8);
@@ -513,15 +519,41 @@ test('skala układu ×10: ten sam układ względem ringu (bryły przesunięte ja
   }
 });
 
-test('przełącznik w grze: domyślnie wyłączony, przeładowanie; moduł obrazu tylko z importu dynamicznego', () => {
+test('F2: nowy start R01 zachowuje stare pola, późniejsze wybory i nadpisania testowe', () => {
+  let dane = { stoczniaKlocki: 'wylaczona', podejscieC: 'C03', orbity: 10 };
+  const magazyn = { getItem: () => JSON.stringify(dane), setItem: (_, t) => { dane = JSON.parse(t); } };
+  const start = (adres = '') => {
+    const r = utworzRejestr({ magazyn, adres });
+    r.dodaj(PRZELACZNIK_STOCZNI);
+    r.dodaj(PODEJSCIE_C);
+    return r;
+  };
+  const r = start();
+  assert.equal(r.wartosc('stoczniaKlocki'), 'C');
+  assert.equal(r.wartosc('podejscieC'), 'TUNEL');
+  r.ustaw('podejscieC', 'R01');
+  r.ustaw('stoczniaKlocki', 'wlaczona');
+  assert.equal(r.wartosc('podejscieC'), 'R01');
+  assert.equal(r.wartosc('stoczniaKlocki'), 'C');
+  const ponownie = start();
+  assert.equal(wariantStoczni(ponownie.wartosc('stoczniaKlocki')), 'A');
+  assert.equal(ponownie.wartosc('podejscieC'), 'R01');
+  const testowy = start('?stoczniaKlocki=C&podejscieC=C03');
+  assert.equal(testowy.wartosc('stoczniaKlocki'), 'C');
+  assert.equal(testowy.wartosc('podejscieC'), 'C03');
+  assert.equal(dane.orbity, 10);
+  assert.equal(dane.stoczniaKlocki, 'wylaczona');
+  assert.equal(dane.podejscieC, 'C03');
+});
+
+test('przełącznik w grze: domyślnie C i TUNEL, przeładowanie; moduł obrazu tylko z importu dynamicznego', () => {
   const R = utworzRejestr({ magazyn: null, adres: '' });
-  assert.equal(R.dodaj(PRZELACZNIK_STOCZNI), 'wylaczona');
+  assert.equal(R.dodaj(PRZELACZNIK_STOCZNI), 'C');
+  assert.equal(R.dodaj(PODEJSCIE_C), 'TUNEL');
   assert.equal(PRZELACZNIK_STOCZNI.tryb, 'przeladuj');
-  // pięć opcji; zapamiętana dotąd „włączona” = układ A
+  // Pięć opcji, „włączona” = układ A.
   assert.deepEqual(PRZELACZNIK_STOCZNI.opcje.map((o) => o.wartosc), ['wylaczona', 'wlaczona', 'A2', 'B', 'C']);
   assert.deepEqual(PRZELACZNIK_STOCZNI.opcje.map((o) => wariantStoczni(o.wartosc)), [null, 'A', 'A2', 'B', 'C']);
-  const zapis = { getItem: () => JSON.stringify({ stoczniaKlocki: 'wlaczona' }), setItem() {} };
-  assert.equal(wariantStoczni(utworzRejestr({ magazyn: zapis }).dodaj(PRZELACZNIK_STOCZNI)), 'A');
   const src = readFileSync(new URL('../src/gra/stocznia/modul.js', import.meta.url), 'utf8');
   assert.ok(!/^import .*3d\/ringStocznia/m.test(src), 'obraz nie jest importowany statycznie');
   assert.match(src, /await import\('\.\.\/\.\.\/3d\/ringStocznia\/klockiStoczni3D\.js'\)/);

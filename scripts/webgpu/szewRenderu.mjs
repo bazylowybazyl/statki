@@ -88,6 +88,8 @@ export const KLASY_IMPORTOW = Object.freeze({
   'src/game/asteroidStorms.js': 'A',
   'src/game/beamBand3D.js': 'A',
   'src/game/cargoPortOps.js': 'A',
+  'src/game/cityPlan/geometria.js': 'A',
+  'src/game/cityPlan/grunt/przekroje.js': 'A',
   // 2026-12-13 krok 0 nowej gry: kreator kadłubów (src/3d/hullDesign/ — dotąd tylko dema, teraz w zakresie strażnika):
   // schemat, ładunek, barwy, systemy, płytka i emblematy projektu kadłuba — czyste dane i matematyka projektu
   'src/game/hullDesign/hullDesignSchema.js': 'A',
@@ -104,6 +106,13 @@ export const KLASY_IMPORTOW = Object.freeze({
   'src/game/engineIgnition.js': 'A',
   'src/game/friendlyFire.js': 'A',
   'src/game/haloRingPlanets.js': 'A',
+  // Terra Nova / P21. Bez odczytów świata, zegara ani krokowania gry.
+  // Plan przęseł, przekroje i pozycje na trasach są funkcjami danych wejściowych.
+  'src/game/ringStocznia/orbita21.js': 'A',
+  'src/game/ringStocznia/bramy21.js': 'A',
+  'src/game/ringStocznia/dzielnice21.js': 'A',
+  'src/game/ringStocznia/ruchPromow21.js': 'A',
+  'src/game/ringStocznia/ruchUlic21.js': 'A',
   'src/game/hullCraters.js': 'A',
   'src/game/hullMounts.js': 'A',
   'src/game/reactorCore.js': 'A',

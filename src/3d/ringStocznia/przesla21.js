@@ -1,0 +1,322 @@
+// Stała pula przęseł orbitalnych. Po przekroczeniu granicy komórki zmieniają
+// się wyłącznie liczby i położenia instancji, bez kopiowania siatek z Blendera.
+import * as THREE from 'three/webgpu';
+import { Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, fract, max, mix, normalGeometry, normalize,
+  positionGeometry, pow, sin, smoothstep, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { pozycjaWzglOka } from '../slonce/cienCial.js';
+import { swiatloPortu } from '../swiatloKanalu.js';
+import { mapaBiurTN, biuraTN } from './biuraTN.js';
+import { blachaTN } from './mapyStoczni.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { wczytajPrzeladunek } from './przeladunekM03.js';
+import { przypiszMontaz } from './montazTN.js';
+import { wczytajMiasto21 } from './metropolia21.js';
+import { poleBramy21 } from '../../game/ringStocznia/bramy21.js';
+import { numeryBram21 } from './tabliceBram21.js';
+import { zakladOrbity21 } from '../../game/ringStocznia/orbita21.js';
+import { wPorcie21 } from '../../game/ringStocznia/dzielnice21.js';
+import { wczytajTabor21 } from './tabor21.js';
+
+const PI = Math.PI;
+const TYPY = Object.freeze({
+  Brama: 2, 'Brama-LOD': 2, PasDna: 64, Pylon: 16, 'Pylon-M': 40, 'Pylon-LOD': 260, Pasaz: 24, 'Pasaz-LOD': 72, Pochylnia: 8, Chlodnia: 8,
+  'Pochylnia-LOD': 36, 'Chlodnia-LOD': 36,
+  Portal: 2, 'Portal-LOD': 10, Odprawa: 2, 'Odprawa-LOD': 10, Przelot: 2, 'Przelot-LOD': 10,
+  'Hala-LOD': 128, Zatoka: 2, Kil: 36, 'Kil-LOD': 96, Warsztat: 8, Zasilanie: 46
+});
+
+function materialTarasow(slonce,arkusz,biura,zegar=null,prog=null) {
+  const mat = new THREE.MeshBasicNodeMaterial();
+  mat.name=zegar?'Terra Nova / brama tranzytowa':'Terra Nova / przęsła orbitalne';
+  const os = varyingProperty('vec2', 'vPrzesloOs');
+  if(!zegar) mat.addEventListener('dispose', () => { arkusz.dispose(); biura.dispose(); });
+  mat.positionNode = Fn(() => {
+    const t = attribute('osadzenie', 'vec4'), p = positionGeometry;
+    const c = cos(t.w).toVar(), s = sin(t.w).toVar();
+    os.assign(vec2(c, s));
+    return vec3(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c)),p.z).add(t.xyz);
+  })();
+  mat.colorNode = Fn(() => {
+    const k = attribute('color', 'vec4');
+    const p = positionGeometry, n = normalize(normalGeometry).toVar();
+    const N = vec3(n.x.mul(os.x).sub(n.y.mul(os.y)), n.x.mul(os.y).add(n.y.mul(os.x)), n.z).toVar();
+    const V = normalize(pozycjaWzglOka().negate()).toVar();
+    const v = vec3(dot(V.xy, os), V.y.mul(os.x).sub(V.x.mul(os.y)), V.z);
+    const F = pow(float(1).sub(clamp(dot(N,V),0,1)),4).toVar();
+    // Metry pojedynczego modułu, niezależne od pozycji kamery i rozmiaru globu.
+    const dx = vec3(0).toVar(), dy = vec3(0).toVar();
+    dx.assign(dFdx(p)); dy.assign(dFdy(p));
+    const a = abs(n), gora = step(max(a.x,a.y),a.z);
+    const uv = mix(mix(p.xz, p.yz, step(a.y,a.x)), p.xy, gora);
+    const blacha = texture(arkusz, uv.mul(1/412)).toVar();
+    const wypelnienie = float(.48).add(n.z.mul(.37));
+    const energia = swiatloPortu(N, slonce, .86, wypelnienie, true).toVar();
+    if(zegar) {
+      // W śluzie dwie przykryte galerie i otwarte patio między nimi.
+      // Zasięg opraw w metrach, impuls podróżuje zgodnie z ruchem.
+      const pas=smoothstep(740,955,abs(p.x)).mul(smoothstep(1810,1930,abs(p.x)).oneMinus());
+      const dol=smoothstep(-625,-610,p.z).mul(smoothstep(-577,99,p.z).oneMinus());
+      const burta=smoothstep(1750,2130,abs(p.x));
+      const wrota=max(smoothstep(1440,2210,p.y).mul(smoothstep(5360,5730,p.y).oneMinus()),
+        smoothstep(7810,8130,p.y).mul(smoothstep(12200,13100,p.y).oneMinus()));
+      const cien=smoothstep(1730,2350,p.z).oneMinus().mul(wrota).mul(smoothstep(1920,2360,abs(p.x)).oneMinus());
+      const ryflowanie=fract(p.y.div(775).add(.5)).sub(.5);
+      const lewo=step(p.x,0);
+      const impuls=fract(p.y.div(3880).add(zegar.mul(.142).mul(lewo.mul(2).sub(1))));
+      const fala=float(1).sub(smoothstep(.03,.34,abs(impuls.sub(.5))));
+      const lampa=vec2(abs(p.x).sub(1550).mul(.00241),ryflowanie.mul(4.66));
+      const oswietlenie=float(1).div(dot(lampa,lampa).add(1));
+      const kolor=mix(vec3(1,.373,.087),vec3(.058,.593,.84),lewo);
+      const nawigacja=kolor.mul(oswietlenie).mul(fala.mul(1.33).add(.53)).mul(dol).mul(pas);
+      const lampyPodLukiem=vec3(1,.573,.242).mul(burta.mul(.52).add(.14)).mul(wrota).mul(oswietlenie.add(.28));
+      energia.mulAssign(cien.mul(-.87).add(1));
+      energia.addAssign(nawigacja.add(lampyPodLukiem));
+    }
+    const cieple = float(1).sub(smoothstep(0, 360, abs(p.z.add(768))));
+    const wneka = float(1).sub(smoothstep(0, 202, abs(p.z.add(1410))));
+    const posadzka=step(p.y,-1660).mul(smoothstep(-464,-418,p.z));
+    const metry=p.x.add(920);
+    const ly=float(-1754).add(cos(p.x.mul(Math.PI/236.5)).mul(18)).add(sin(p.x.mul(3*Math.PI/473)).mul(6));
+    const oprawa=vec2(fract(metry.div(59.125).add(.5)).sub(.5).mul(59.125),p.y.sub(ly).add(8.5));
+    const klosz=float(1).div(dot(oprawa,oprawa).mul(.016).add(1));
+    const park=posadzka.mul(klosz.mul(1.33).add(.059));
+    // Cień w niszach za ramieniem Y i miękkie plamy pod dwiema
+    // klamrami podejścia. Rytm pochodzi z lokalnego początku przęsła.
+    const podpory=step(-1683,p.y).mul(step(p.y,-1090)).mul(step(p.z,-508));
+    const koryto=step(p.z,-2530).mul(smoothstep(-2740,-2690,p.z));
+    const nisza=smoothstep(-1516,-1218,p.y).mul(.78).add(.208);
+    const skraj=mix(float(1),nisza,podpory);
+    const rzut=p.z.add(1360);
+    const blask=podpory.div(float(1).add(p.x.mul(p.x).mul(.000033)).add(rzut.mul(rzut).mul(.000017)));
+    const rozstaw=vec2(p.x.mul(.011),p.z.add(775).mul(.008));
+    const zrodlo=podpory.div(dot(rozstaw,rozstaw).add(1));
+    const nadDoki=step(1850,p.y).mul(step(p.y,7820)).mul(step(-867,p.z));
+    const pasy=abs(abs(p.x).sub(505)).mul(.0057);
+    const luk=fract(p.y.div(836)).sub(.5).mul(2.4);
+    const reflektor=nadDoki.div(pasy.mul(pasy).add(luk.mul(luk)).add(1));
+    const dzienne = mix(float(1),float(.61).add(skraj.mul(.32)),podpory);
+    const lampy=vec3(1,.474,.183).mul(cieple.mul(.117).add(wneka.mul(.109)).mul(skraj).add(park))
+      .add(vec3(1,.438,.119).mul(blask).mul(1.63))
+      .add(vec3(.047,.479,.72).mul(zrodlo).mul(.64))
+      .add(vec3(1,.641,.312).mul(reflektor).mul(.69));
+    const korekcja=dzienne.mul(float(1).sub(posadzka.mul(.67))).mul(koryto.mul(-.61).add(1));
+    const odbicie = pow(max(0,dot(N,normalize(V.add(slonce)))),29).mul(.21);
+    const kolor = k.rgb.mul(energia.mul(korekcja).mul(skraj).add(lampy).add(.021)).mul(blacha.r.mul(.83).add(.52))
+      .add(energia.mul(odbicie.mul(skraj))).add(vec3(.048,.061,.084).mul(F)).toVar();
+    If(abs(k.a.sub(.35)).lessThan(.03), () => {
+      kolor.assign(biuraTN(p,n,v,F,energia.add(.087),biura,dx,dy));
+    });
+    If(abs(k.a.sub(.47)).lessThan(.026), () => {
+      kolor.assign(vec3(.157,.088,.035).add(vec3(.27,.44,.49).mul(F)).add(energia.mul(.17)));
+    });
+    If(abs(k.a.sub(.28)).lessThan(.01), () => {
+      // Burty mijanych promów łapią światło opraw znad linii ruchu.
+      kolor.addAssign(k.rgb.mul(vec3(.135,.105,.083)).mul(max(0,n.z).add(.39)));
+    });
+    If(k.a.greaterThan(.55), () => {
+      const emisja = mix(float(.64),1.89,step(.77,k.a));
+      kolor.assign(k.rgb.mul(emisja.add(step(.98,k.a).mul(1.05))));
+    });
+    if(prog) {
+      // Ten sam materiał dla wszystkich portali. Para (cos,sin) wybiera
+      // tylko najbliższy próg, nawet na szwie skrętu o 2π. Inne światła
+      // ostrzegawcze o tym samym kolorze są na szczycie wież kontrolnych.
+      const przyProgu=abs(k.a.sub(.70)).lessThan(.02).and(p.z.lessThan(-296));
+      If(przyProgu,()=>{
+        const roznica=os.sub(prog.xy);
+        const stan=prog.z.mul(step(dot(roznica,roznica),.00000032));
+        const fala=sin(zegar.mul(5)).mul(.23).add(1);
+        const ostrzezenie=mix(vec3(1.48,.61,.038),vec3(3.43,.067,.022),step(1.5,stan));
+        const barwa=mix(ostrzezenie.mul(fala),vec3(.041,2.01,2.16),step(2.5,stan));
+        kolor.assign(mix(vec3(.39,.313,.194),barwa,step(.5,stan)));
+      });
+    }
+    return vec4(kolor, 1);
+  })();
+  return mat;
+}
+
+export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null, czytajStatek) {
+  async function kit() {
+    if (!bufor) {
+      const res = await fetch(new URL('../../../assets/terra-nova/orbita-21.glb', import.meta.url));
+      if (!res.ok) throw new Error('orbita-21.glb ' + res.status);
+      bufor = await res.arrayBuffer();
+    }
+    const { scene } = await new GLTFLoader().parseAsync(bufor, '');
+    return scene;
+  }
+  const arkusz=blachaTN(), biura=mapaBiurTN(), zegar=uniform(0);
+  const material=materialTarasow(slonce,arkusz,biura), partie={}, siatki=[];
+  const sygnalProgu=uniform(new THREE.Vector3());
+  const sygnalizacja=materialTarasow(slonce,arkusz,biura,zegar,sygnalProgu);
+  const [modele, fracht, tabor] = await Promise.all([kit(),
+    wczytajPrzeladunek(uklad.punkty.zatoka, uklad.poczatek, slonce, pokaz),
+    wczytajTabor21(uklad, material, czytajStatek)]);
+  const miasto = await wczytajMiasto21(uklad,modele,slonce);
+  for (const [nazwa, ile] of Object.entries(TYPY)) {
+    const model = modele.getObjectByName(nazwa);
+    if (!model?.isMesh || model.geometry.attributes.color?.itemSize !== 4) throw new Error('Brak przęsła ' + nazwa);
+    const g = new THREE.InstancedBufferGeometry();
+    g.setIndex(model.geometry.index);
+    for (const k of ['position','normal','color']) g.setAttribute(k, model.geometry.attributes[k]);
+    g.scale(1000, 1000, 1000);
+    przypiszMontaz(g, nazwa);
+    const bufor = new THREE.InstancedBufferAttribute(new Float32Array(ile * 4),4);
+    bufor.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('osadzenie', bufor);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 175000);
+    g.instanceCount = 0;
+    const brama=/^(Portal|Odprawa|Przelot)/.test(nazwa);
+    const mesh = new THREE.Mesh(g,brama?sygnalizacja:material);
+    mesh.name = 'RingStocznia:21:' + nazwa;
+    mesh.frustumCulled = false;
+    const adresy = new Uint32Array(ile);
+    mesh.userData.adresyTN = adresy;
+    partie[nazwa] = { mesh, bufor, adresy, ile: 0 };
+    siatki.push(mesh);
+    model.material.dispose();
+  }
+  const ekrany=numeryBram21(material,uklad.droga.orbita);
+  siatki.push(fracht.mesh, ...tabor.siatki, ...ekrany.siatki, ...miasto.siatki);
+  const { orbita: o, pula, montaz } = uklad.droga;
+  const pola = montaz.pola, nrZatoki = montaz.adres(Math.floor(o.przeladunek/o.krok), pola.zatoka);
+  const lista = Object.values(partie);
+  const stan = { miasto: miasto.stan, sektor: NaN, przeladunek: false, instancje: 0, trojkaty: 0 };
+  const Z = uklad.punkty.zatoka;
+  // C01 i C02 są po dwóch stronach prostej hali nad cięciwą.
+  // Oba portale używają lica fizycznej bramy i zostawiają jej światło.
+  const bramy = uklad.punkty.bramy.filter(b=>b.id==='C01' || b.id==='C02').map(b=>{
+    const d=uklad.wymiary.gruboscBramy*.5;
+    const x=b.x-uklad.srodekRingu.x-d*Math.cos(b.kurs);
+    const y=b.y-uklad.srodekRingu.y-d*Math.sin(b.kurs);
+    const kat=Math.atan2(y,x);
+    const s=(o.kat-kat)*o.r;
+    const luk=s-o.obwod*Math.round(s/o.obwod);
+    const id=montaz.adres(Math.floor(luk/o.krok),pola.zaklad);
+    return { id,luk,bok:Math.hypot(x,y)-o.r,obrot:b.kurs-kat+PI/2 };
+  });
+  let x0 = 0, y0 = 0, aktywacja = -1;
+  function dodaj(adres, typ, luk, bok = 0, z = 0, obrot = 0) {
+    if (!montaz.obecny(adres)) return;
+    const p = partie[typ], a = o.kat - luk / o.r;
+    if (p.ile >= p.bufor.count) throw new Error('Za mała pula ' + typ);
+    p.adresy[p.ile] = adres;
+    p.bufor.setXYZW(p.ile++, (o.r + bok) * Math.cos(a) - x0, (o.r + bok) * Math.sin(a) - y0, z, a - PI/2 + obrot);
+  }
+  function wypelnij(sektor) {
+    // Pozycja grupy w double, reszta w metrach blisko oka, nawet po drugiej
+    // stronie planety. Na szwie powracają te same typy dzielnic i ten sam rytm.
+    const a = o.kat - sektor * o.krok / o.r;
+    x0 = o.r * Math.cos(a); y0 = o.r * Math.sin(a);
+    for (const p of lista) p.ile = 0;
+    tabor.wyzerujDoki();
+    ekrany.odnow();
+    stan.bramy=0;
+    for (let j = -57; j <= 57; j++) {
+      const k = sektor + j;
+      const i = k - o.liczba * Math.floor(k / o.liczba + .5);
+      const podstawa = montaz.adres(i, 0);
+      const s = (i + .5) * o.krok, od = Math.abs(j);
+      const wlot=poleBramy21(o,i);
+      const hala = Math.abs(s - o.hala) < 9100;
+      const r01 = s > -9460 && s < 17974;
+      // Własne okładziny portów zastępują powtarzalny detal, ciągłość
+      // ściany i podbudowy daje wspólny zamknięty profil.
+      if (od <= 24) {
+        for (let b = -1; b <= 1; b += 2) {
+          const t = s + b * .25 * o.krok;
+          if (t > -9460 && t < 17974) continue;
+          // Pod wlotem zachowujemy żebro i jego numer, ale bez
+          // nadbudówki głowicy. Pylon-M kończy się 60 m pod jezdnią.
+          const prog = hala || Math.abs(t-o.hala)<8500;
+          const model = prog ? 'PasDna' : od <= 1 ? 'Pylon' : od <= 3 ? 'Pylon-M' : 'Pylon-LOD';
+          const nr = podstawa + pola.zebra + b + 1;
+          dodaj(nr, wlot && od<=3 ? 'Pylon-M' : model, t, 0, 0, PI);
+          dodaj(nr+1, Math.abs(t-o.przeladunek) > 946 ? model : 'PasDna', t);
+        }
+        if (!wPorcie21(o,s,0)) dodaj(podstawa + pola.pasaz, od <= 1 ? 'Pasaz' : 'Pasaz-LOD', s);
+      }
+      const dok = Math.abs(s) < 9460 || Math.abs(s - o.porty.H02) < 8300 ||
+        Math.abs(s - o.porty.M03) < 8300 || Math.abs(s - o.porty.P04) < 8300;
+      if(wlot>0 && od<=46) {
+        // Trzy miejsca przejmują inne funkcje. Każda część zachowuje
+        // swój numer nawet po rozdzieleniu terminala i elewacji.
+        const fasada=podstawa+pola.zaklad;
+        dodaj(fasada,od<=5?'Portal':'Portal-LOD',s);
+        dodaj(montaz.adres(i-1,pola.zaklad),od<=2?'Odprawa':'Odprawa-LOD',s);
+        dodaj(montaz.adres(i+1,pola.zaklad),od<=2?'Przelot':'Przelot-LOD',s);
+        if(montaz.obecny(fasada)) {
+          stan.bramy++;
+          if(od<=24) {
+            const kat=o.kat-s/o.r;
+            const drogowskaz=montaz.obecny(montaz.adres(i+1,pola.zaklad));
+            ekrany.wpisz(wlot,o.r*Math.cos(kat)-x0,o.r*Math.sin(kat)-y0,kat-PI/2,drogowskaz);
+          }
+        }
+      }
+      // Kil przechodzi też pod wysuniętym molem wszystkich trzech
+      // przęseł bramy. Wolna skrajnia zaczyna się ponad jego żebrami.
+      if (od <= 46 && (wlot || (!dok && !hala))) {
+        dodaj(podstawa + pola.kil, od <= 4 ? 'Kil' : 'Kil-LOD', s);
+        if (wlot) continue;
+        if (od <= 4) dodaj(podstawa + pola.zasilanie, 'Zasilanie', s);
+        const pole=podstawa+pola.zaklad;
+        if(r01 || od>12) {
+          dodaj(pole,r01?'Warsztat':'Hala-LOD',s);
+        } else {
+          const zaklad=zakladOrbity21(o,i);
+          const typ=zaklad?'Pochylnia':'Chlodnia';
+          dodaj(pole,od<=2?typ:typ+'-LOD',s);
+          if(zaklad===2 && od<=8 && montaz.obecny(pole))
+            tabor.zajmijDok(o.kat-s/o.r,o.r,x0,y0,od>2);
+        }
+      }
+    }
+    if (Math.abs(sektor * o.krok - o.przeladunek) < 23900) dodaj(nrZatoki, 'Zatoka', o.przeladunek, -1360, Z.z);
+    for(const b of bramy) {
+      const od=Math.abs(sektor*o.krok-b.luk);
+      if(od<66500) dodaj(b.id,od<12400?'Brama':'Brama-LOD',b.luk,b.bok,0,b.obrot);
+    }
+    stan.sektor = sektor;
+    stan.rewizja = montaz.rewizja;
+    stan.instancje=0;
+    stan.trojkaty=ekrany.wyslij(x0+pula.cx,y0+pula.cy);
+    for (const p of lista) {
+      const m = p.mesh;
+      m.position.set(x0 + pula.cx, y0 + pula.cy, 0);
+      m.updateMatrix();
+      m.geometry.instanceCount = p.ile;
+      if (p.ile) p.bufor.needsUpdate = true;
+      stan.instancje += p.ile;
+      stan.trojkaty += m.geometry.index.count / 3 * p.ile;
+    }
+  }
+  function pozycja(x,y,z,czas,gotowe,cam = null) {
+    zegar.value=czas;
+    const oko=cam?.position;
+    miasto.pozycja(oko?.x ?? x, oko?.y ?? y, oko?.z ?? z, czas, gotowe,cam);
+    const dal = Math.abs(Math.hypot(x - uklad.srodekRingu.x, y - uklad.srodekRingu.y) - o.r);
+    const blisko = dal < 180000 && Math.abs(z) < 160000;
+    const k = Math.round(pula.luk / o.krok);
+    const sektor = k - o.liczba * Math.floor(k / o.liczba + .5);
+    if (blisko && (stan.sektor !== sektor || stan.rewizja !== montaz.rewizja)) wypelnij(sektor);
+    for (const p of lista) p.mesh.visible = gotowe && blisko && p.ile > 0;
+    for(const m of ekrany.siatki) m.visible=gotowe && blisko && m.geometry.instanceCount>0;
+    tabor.ustaw(x0, y0, czas, gotowe && blisko && dal < 50000 && Math.abs(z) < 28000, stan, oko);
+    const d2 = (x-Z.x)**2 + (y-Z.y)**2 + (z-Z.z)**2;
+    stan.przeladunek = gotowe && d2 < 12500**2 && montaz.obecny(nrZatoki);
+    fracht.mesh.visible = stan.przeladunek;
+    if (stan.przeladunek) {
+      if (aktywacja < 0) aktywacja = czas;
+      fracht.ustaw(czas - aktywacja);
+    } else aktywacja = -1;
+  }
+  wypelnij(0);
+  function prog(c,s,kolor) {
+    sygnalProgu.value.set(c,s,kolor);
+    stan.prog=kolor;
+  }
+  return { siatki, pozycja, stan, fracht, tabor, miasto, prog,
+    restart() { aktywacja = -1; prog(0,0,0); miasto.restart(); } };
+}

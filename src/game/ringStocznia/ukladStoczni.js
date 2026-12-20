@@ -55,6 +55,9 @@
 // ============================================================
 
 import { zbudujMegastacje, wymiaryMegastacji } from './megastacja.js';
+import { rozwiniecie21 } from './dzielnice21.js';
+import { lukBramy21, WLOT_21 } from './bramy21.js';
+import { punktOrbity21, nocneDoki21 } from './orbita21.js';
 
 /** Atlas (okręt gracza) — wymiary płyt z GLB [j.]: długość (oś dziobu), szerokość, wysokość. */
 export const ATLAS = Object.freeze({ L: 1698, W: 594, H: 376 });
@@ -127,17 +130,21 @@ const TAU = Math.PI * 2;
 const zawin = (a) => ((a % TAU) + TAU) % TAU;
 // Lot wzdłuż kanału bez skręcania. Odległość prostej od środka dobieramy tak,
 // by maksymalny błąd promienia na końcach i w środku był jednakowy.
-export function przelotWCien(srodek, slonce, promienCiala, rKanalu) {
+export function przelotWCien(srodek, slonce, promienCiala, rKanalu, zwrot = 1) {
   const dx = srodek.x - slonce.x, dy = srodek.y - slonce.y;
-  const pol = Math.min(10500, rKanalu * .22);
+  const d = Math.hypot(dx, dy);
+  // Szerokość półcienia zależy od średnicy Słońca i odległości do
+  // punktu styczności. Przy małej skali układu potrzeba dłuższego najazdu.
+  const polcien = (slonce.R || 0) * rKanalu / Math.sqrt(d * d - promienCiala ** 2);
+  const pol = Math.min(Math.max(10500, 1.16 * polcien), rKanalu * .22, Math.sqrt(3200 * rKanalu));
   const r = rKanalu - pol * pol / (4 * rKanalu);
-  // Styczna od środka tarczy Słońca do kuli Ziemi. Uwzględniamy także
-  // odległość źródła, bo skala orbit jest przełączana niezależnie od promieni.
-  const alfa = Math.atan2(dy, dx) - Math.asin(promienCiala / r)
-    + Math.asin(promienCiala / Math.sqrt(dx * dx + dy * dy));
+  // W trójkącie Słońce–środek globu–Atlas oba kąty przy końcach
+  // wspólnej stycznej sumują się do odchylenia od osi cienia.
+  const alfa = Math.atan2(dy, dx) - zwrot * (Math.asin(promienCiala / r)
+    + Math.asin(promienCiala / d));
   const c = Math.cos(alfa), s = Math.sin(alfa);
-  return { x: srodek.x + r * c + pol * s, y: srodek.y + r * s - pol * c,
-    z: 0, kurs: alfa + Math.PI / 2, dlugosc: 2 * pol };
+  return { x: srodek.x + r * c + zwrot * pol * s, y: srodek.y + r * s - zwrot * pol * c,
+    z: 0, kurs: alfa + zwrot * Math.PI / 2, dlugosc: 2 * pol };
 }
 
 /** Różnica kątów b − a w (−π, π]. */
@@ -188,7 +195,7 @@ export function wolneOkno(thetaStart, kierunek, zajete, margines) {
  *   nabrzeża, bastiony), okno (wolne okno, kąty lokalne), przekroj (promieniowe granice warstw) }.
  */
 export function ukladStoczni({ srodek, obrot = 0, rim, zajete = [], porty = [], tranzyty = [], katAurelii, omin = [], thetaStart = Math.PI, kierunek = 1,
-  margines = 600, maxKomorek = 12, A = ATLAS, wariant = 'A', slonce, promienCiala } = {}) {
+  margines = 600, maxKomorek = 12, A = ATLAS, wariant = 'A', slonce, promienCiala, orbita } = {}) {
   if (!srodek || !Number.isFinite(rim)) throw new Error('ukladStoczni: brak środka ringu albo promienia');
   if (!WARIANTY_STOCZNI.includes(wariant)) throw new Error(`ukladStoczni: nieznany wariant ${wariant}`);
   const M = wymiaryStoczni(A, wariant);
@@ -217,13 +224,14 @@ export function ukladStoczni({ srodek, obrot = 0, rim, zajete = [], porty = [], 
     const th = obrot + od + k * span / 2;
     const luk = { od: od + obrot, do: od + obrot + k * span, dTheta: span / 6, srodek: th,
       dlugosc: span * rim, kierunek: k, Rczolo: rim, Rzew };
-    const u = zbudujMegastacje(M, srodek, rim, luk, { od, do: okno0.do, odOkna: od }, porty, tranzyty);
+    const u = zbudujMegastacje(M, srodek, rim, luk, { od, do: okno0.do, odOkna: od }, porty, tranzyty, orbita);
     const { start, startWzdluz, srodek: centrum } = u.punkty;
     const podejscia = { C03: start, C01: startWzdluz,
       C02: { x: 2 * centrum.x - startWzdluz.x, y: 2 * centrum.y - startWzdluz.y, z: 0, kurs: startWzdluz.kurs + Math.PI } };
     // Widok na miasto od strony R01. Atlas nad osią kanału, kurs po cięciwie na środek C01.
-    const katMiasta = startWzdluz.kurs + 0.296, rKanalu = rim + u.droga.przekroj.os;
-    if (slonce && promienCiala > 0) podejscia.CIEN = przelotWCien(srodek, slonce, promienCiala, rKanalu);
+    const rKanalu = rim + u.droga.przekroj.os;
+    const katMiasta = startWzdluz.kurs + (orbita ? 14900 / rKanalu : .296);
+    if (slonce && promienCiala > 0) podejscia.CIEN = przelotWCien(srodek, slonce, promienCiala, rKanalu, orbita ? -1 : 1);
     const x = srodek.x - rKanalu * Math.sin(katMiasta), y = srodek.y + rKanalu * Math.cos(katMiasta);
     const cel = u.punkty.bramy[0];
     podejscia.MIASTO = { x, y, z: 0, kurs: Math.atan2(cel.y - y, cel.x - x) };
@@ -246,7 +254,63 @@ export function ukladStoczni({ srodek, obrot = 0, rim, zajete = [], porty = [], 
         const pol = Math.min(8500, .28 * rKanalu);
         const b = (Math.sqrt(rKanalu * rKanalu - pol * pol) - rKanalu) / 2 - 2060;
         podejscia.KANAL = lokalnie(-pol, b, p.kurs);
+        // Widok z burty, bliżej miasta niż środkowy pas. Na stałym kursie
+        // po 14 km jesteśmy znowu w tej samej odległości od nabrzeża.
+        const bok = Math.min(7070, pol);
+        const promien = rKanalu - 760;
+        podejscia.NABRZEZE = lokalnie(-bok, Math.sqrt(promien * promien - bok * bok) - rKanalu - 2060, p.kurs);
+        // Prosty lot nad łukiem od pochylni D01 do otwartego nabrzeża za tunelem.
+        // Połowa strzałki do wewnątrz daje taki sam zapas przy krańcach i w środku.
+        const kat = 9850 / rKanalu, odcinek = 7400;
+        const tor = (rKanalu + Math.sqrt(rKanalu ** 2 - odcinek ** 2)) / 2;
+        podejscia.TUNEL = lokalnie(tor * Math.sin(kat) - odcinek * Math.cos(kat),
+          tor * Math.cos(kat) + odcinek * Math.sin(kat) - rKanalu - 2060, p.kurs - kat);
       }
+    }
+    if (orbita) {
+      // Na kursie po cięciwie błąd poprzeczny maleje z ok. 250 m do 2 m na 10 km.
+      const pkt = (s, bok, z) => punktOrbity21(srodek, orbita, s, bok, z);
+      // Lokalne +Y prowadzi w kosmos. Środek przejścia pozostaje wolny.
+      const promieniowo=(s,bok)=>{
+        const p=pkt(s,bok,WLOT_21.osAtlasa);
+        p.kurs-=Math.PI/2;
+        return p;
+      };
+      const g1=lukBramy21(orbita,0);
+      podejscia.BRAMA=promieniowo(g1,17820);
+      podejscia.SLUZA=promieniowo(g1,8950);
+      podejscia.TRANSFER=pkt(g1-4290,-61,-108);
+      podejscia.DZIELNICA = pkt(-6100,-6630,1290);
+      podejscia.OGRODY = pkt(24600,-510,18);
+      podejscia.PANORAMA = pkt(23160,-1150,2040);
+      podejscia.AUTOSTRADA = pkt(31830,-15307,678);
+      podejscia.ULICE = pkt(32350,-7120,680);
+      podejscia.KORONA = pkt(-2360,-14440,9230);
+      podejscia.BULWAR = pkt(-3140,-10927,9410);
+      podejscia.LOGGIA = pkt(-3100,-10823,9340);
+      podejscia.DWORZEC = pkt(32610,-17403,678);
+      podejscia.ALEJA = podejscia.DWORZEC;
+      if (slonce && promienCiala>0) {
+        const noc = Math.atan2(slonce.y-srodek.y,slonce.x-srodek.x)+Math.PI;
+        const s = (orbita.kat-noc)*orbita.r;
+        const pochylnia = nocneDoki21(orbita,s);
+        podejscia.WLOTNOC=promieniowo(pochylnia+3*orbita.krok,16270);
+        podejscia.REDA=promieniowo(pochylnia+3*orbita.krok,17140);
+        podejscia.NOC = pkt(pochylnia-850,0,-410);
+        podejscia.STANOWISKO = pkt(pochylnia,-824,-236);
+        // Ten sam plan nabrzeża co w Ogrodach, w rzeczywistym cieniu planety.
+        const { okres } = rozwiniecie21(orbita);
+        const ogrodNoca = Math.round((s-24600)/okres)*okres+24600;
+        podejscia.WIECZOR = pkt(ogrodNoca,-510,18);
+        podejscia.DEPTAK = pkt(ogrodNoca+38,-510,18);
+        podejscia.CENTRUM = pkt(ogrodNoca+7310,-15480,724);
+      }
+      podejscia.ORBITA = pkt(-14600, 21700, 15300);
+      podejscia.AURELIA = pkt(-7400, -4250, 830);
+      podejscia.PRZELADUNEK = pkt(orbita.przeladunek, 0, -1140);
+      podejscia.MAGISTRALA = pkt(-8200, 0, -350);
+      podejscia.MAGISTRALA.kurs -= 32000 / orbita.r;
+      u.punkty.zatoka = pkt(orbita.przeladunek, -1360, -1190);
     }
     u.punkty.podejscia = podejscia;
     return u;

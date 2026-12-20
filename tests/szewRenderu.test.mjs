@@ -35,6 +35,8 @@ const SUFITY = {
   'import:src/game/beltVolume.js': 2, // 2026-12-14 +1 rockLayers.js (setOrigin: dawna droga w dywanie, skrót x / y w polu 3D); pas jako pole 3D nowej gry: wysokość skały pola (beltPlayZ / −z w dywanie, rozkład w objętości w trybie pola) — jedna dana dla gry (beltWorld.playZ) i warstw skał (asteroidBelt.js), klasa A
   'import:src/game/cargoPortOps.js': 2, // 2026-12-13 krok 0 nowej gry: korzenie strażnika = gra.html + strony dem + cały kod obrazu (dawniej index.html starej gry) — +1 src/3d/cargoDrones3D.js (demo przeładunku); liczby ze starego zakresu bez zmian
   'import:src/game/carrierVelocity.js': 17, // 2026-12-13 krok 0 nowej gry: korzenie strażnika = gra.html + strony dem + cały kod obrazu (dawniej index.html starej gry) — +1 src/3d/damageFx/damageFx.js (demo zniszczeń kadłuba); liczby ze starego zakresu bez zmian; 2026-12-03 −1 — src/vfx/canvasParticleSystem.js usunięty (kanwa 2D → 3D); 2026-11-11 łuki przy ranach zasilanych okrętów (src/3d/powerArcsFx3D.js): nośnik łuku, iskier i błysku = kadłub w pozie renderu (ActiveCarrier / writeCarrier jak łuki agonii mostka), klasa B
+  'import:src/game/cityPlan/geometria.js': 1, // 2026-12-20 Terra Nova na ringu: przecięcie odcinków i długość ulic w rozwinięciu walca, klasa A
+  'import:src/game/cityPlan/grunt/przekroje.js': 1, // 2026-12-20 Terra Nova na ringu: wspólne wymiary dróg, estakad i kolei z planu miasta, klasa A
   'import:src/game/cloakLook.js': 8,
   'import:src/game/coldWrecks.js': 1,
   'import:src/game/cometNucleus.js': 1,
@@ -43,6 +45,11 @@ const SUFITY = {
   'import:src/game/engineIgnition.js': 5, // 2026-12-13 krok 0 nowej gry: korzenie strażnika = gra.html + strony dem + cały kod obrazu (dawniej index.html starej gry) — +1 src/3d/hallGas3d/hallGas3d.js (demo gazu hali); liczby ze starego zakresu bez zmian; 2026-12-04 żar dysz modelu: +1 — shipModels3DGame.js gasi wnętrza dysz (E_ENGINE, materiał `zar` modeli z Blendera) za mocą strugi z automatu zapłonu (enginePlumeScale na lustrze `engineIgn`, ta sama czysta funkcja co struga MAIN), klasa A
   'import:src/game/fxRandomGame.js': 1, // 2026-10-15 RW-20 (rw-bronie): strumień losowy gry dla modułów kanwy wątku głównego (collisionSparks; canvasParticleSystem usunięty 2026-12-03)
   'import:src/game/haloRingPlanets.js': 2,
+  'import:src/game/ringStocznia/orbita21.js': 1, // P21, typ węzła przemysłowego z numeru przęsła, ten sam co przy starcie
+  'import:src/game/ringStocznia/bramy21.js': 3, // P21, wspólne osie bram, kierunki na tablicach i łuki przelotów
+  'import:src/game/ringStocznia/dzielnice21.js': 8, // P21, jeden profil w metrach dla gruntu, budynków, ruchu i cieni
+  'import:src/game/ringStocznia/ruchPromow21.js': 1, // P21, kilometraż promów na zamkniętych liniach
+  'import:src/game/ringStocznia/ruchUlic21.js': 3, // P21, wczytanie dróg, ruch aut i przejścia dla pieszych ze światłami
   'import:src/game/hullBodies.js': 8,
   'import:src/game/hullCraters.js': 1,
   'import:src/game/hullMounts.js': 3, // 2026-11-11 zasilanie z siatki belek: src/vfx/turret2D.js — lampka gotowości wieży w części kadłuba odciętej od komory reaktora gaśnie (hullPointPowered, ta sama funkcja co bramka strzału), klasa A

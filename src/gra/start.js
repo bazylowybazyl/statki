@@ -21,7 +21,7 @@ import { DT, prng } from '../okrety-szkielet/stale.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
 import { zbudujUklad, ziarnoZAdresu, miejsceStartu, PRZELACZNIK_SKALI_UKLADU } from './mapaUkladu.js';
 import { utworzRejestr } from './przelaczniki.js';
-import { PRZELACZNIK_STOCZNI, wariantStoczni } from './stocznia/stanStoczni.js';
+import { wyborStoczni } from './stocznia/stanStoczni.js';
 import { PRZELACZNIK_GRUBOSCI_PASA } from '../game/beltVolume.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
 import { utworzKamere, KAMERA_GRY, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
@@ -149,7 +149,7 @@ async function main() {
   Core3D.renderer.backend.device?.addEventListener?.('uncapturederror', (e) => zglos(`WebGPU: ${e.error?.message || e.error}`));
   S.czasy.urzadzenieMs = Math.round(performance.now() - t0);
   // Zabudowa ringu i jej ściany powstają przed startem modułów.
-  const portK7Ziemi = wariantStoczni(przelaczniki.dodaj(PRZELACZNIK_STOCZNI)) !== 'C';
+  const portK7Ziemi = wyborStoczni(przelaczniki, uklad) !== 'C';
   const sw = await startSwiata(uklad, stan, { postep: kurtyna, trybPasa, portK7Ziemi });
   S.czasy.swiatMs = Math.round(performance.now() - t0);
   S.czasy.swiat = sw.czasy;   // części startu świata (planety, ring, pas: szczyty, obraz, cień, GPU) — liczby ładowania
@@ -335,7 +335,7 @@ async function main() {
   // ---------------------------------------------------------------------------------------------- hak narzędzi
   Object.assign(hak, {
     stats() {
-      const st = fiz.stat;
+      const st = fiz.stat, rozgrzewka = Core3D.warmup?.stats;
       return {
         bledy: S.bledy.slice(), uwagi: S.uwagi.slice(), pipelineSync: S.pipelineSync, pipelineSyncNazwy: S.pipelineSyncNazwy.slice(), czasy: { ...S.czasy },
         klatka: { fps: Math.round(S.fps), cpuMs: +S.msCpuSr.toFixed(3), numer: S.klatki, gpuMs: +(Number(Core3D.gpuFrameMs) || 0).toFixed(3),
@@ -349,7 +349,7 @@ async function main() {
         kamera: { tryb: kam.tryb, stan: kam.cam.stan, zoom: +kam.zoom.toFixed(4), az: +kam.az.toFixed(4), kat: +kam.kat.toFixed(4), ofs: kam.ofs.map((v) => +v.toFixed(3)),
           odleglosc: +kam.cam.odleglosc.toFixed(1), near: +kam.cam.near.toFixed(2), far: Math.round(kam.cam.far),
           pozycja: [kam.cam.position.x, kam.cam.position.y, kam.cam.position.z], cel: kam.cam.cel.slice(), cam: { x: kam.cam.x, y: kam.cam.y } },
-        poczatek: { X: u.X, Y: u.Y }, warmup: Core3D.warmup?.stats ? { flush: Core3D.warmup.stats.flush } : null,
+        poczatek: { X: u.X, Y: u.Y }, warmup: rozgrzewka ? { flush: rozgrzewka.flush } : null,
         okretyObraz: okr3d.obrazy.map((ob) => ({ nazwa: ob.nazwa, naprawa: ob.partie.naprawa, belki: ob.okret ? ob.brylyDla(ob.okret).geo.instanceCount : 0 }))
       };
     },

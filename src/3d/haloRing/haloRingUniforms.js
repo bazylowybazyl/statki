@@ -53,8 +53,9 @@ export function haloPortTileUniforms(layout, out = null) {
   o.tile.set(tpl.theta0 * fm, tpl.period, tpl.count, 0);
   tpl.rects.slice(0, HALO_PORT_RECTS).forEach((r, i) => {
     o.rects[i].set(r.ds, r.halfS, tAt(r.zMin) - 150, tAt(r.zMax) + 250);
-    // w = 1: osłona nad płytą (teren niski od płyty do górnej ściany)
-    o.zones[i].set(r.zoneInd || 0, r.zoneRes || 0, 0, 1);
+    // z = 1: osiedle na dawnej płycie. Tranzyty i osłona niskiego terenu (w) zostają.
+    const osiedle = layout.profileKey === 'earth' && layout.k7 === false && (r.kind === 'k7' || r.kind === 'dock');
+    o.zones[i].set(r.zoneInd || 0, r.zoneRes || 0, osiedle ? 1 : 0, 1);
   });
   return o;
 }

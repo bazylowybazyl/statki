@@ -7,8 +7,8 @@
 // kawałek (4 kwartały ogrodu / 1 kwartał przemysłu) na całą szerokość
 // habitatu; CPU wybiera kawałki w kadrze (frustum + odległość, na której
 // budynek ma jeszcze ≥ ~1 px) i przepisuje bufor tylko przy zmianie wyboru.
-// Budynek ginie PŁYNNIE: wysokość maleje z rozmiarem w pikselach, a przy
-// dalekiej kamerze całe miasto opada wspólnie (bez granicy w kadrze).
+// Na Ziemi bryły mieszkalne zachowują wysokość. Dopiero poniżej piksela
+// poszczególne działki przechodzą w mapę, ze stałym progiem na cały budynek.
 //
 // Przemysł: zestaw brył działki z haloRingIndustryKit.js (hala szedowa,
 // zbiorniki, silosy, kotłownia z kominem, chłodnia, rafineria, kontenery).
@@ -27,7 +27,7 @@ import {
   Fn, If, Loop,
   float, int, vec2, vec3, vec4,
   attribute, varyingProperty, uniform, instanceIndex, positionGeometry, normalGeometry,
-  abs, clamp, cos, dot, floor, fract, length, max, mix, mod, normalize, sin, smoothstep, step
+  abs, clamp, cos, dot, floor, fract, length, max, min, mix, mod, normalize, sin, smoothstep, step
 } from 'three/tsl';
 import { HALO_TAU, haloFloorSites, haloPortSites, haloQualityLod } from './haloRingConfig.js';
 import { HALO_MEGA_AIR_STEPS, haloNodeMaterial, haloPrimVaryings, makeHaloPrimFragment } from './haloRingMegastructure.js';
@@ -44,10 +44,9 @@ export const HALO_CITY = Object.freeze({
   maxIndustryChunks: 128,
   // najwyższa bryła klasy sektora [j.] → zasięg rysowania z rozmiaru piksela
   maxHeight: Object.freeze({ garden: 125, glass: 480, industrial: 125 }),
-  // kawałek wchodzi do rysowania, gdy jego najwyższa bryła ma ≥ 1 px (niżej
-  // budynki i tak już opadły: płynne znikanie w shaderze między 0,6 a 1,6 px)
+  // kawałek wchodzi do rysowania, gdy jego najwyższa bryła ma ≥ 1 px
   minPixels: 1.0,
-  // wspólne opadanie miasta przy dalekiej kamerze (odległość od podłogi) [j.]
+  // zanik przemysłu i zabudowy poza Ziemią (odległość od podłogi) [j.]
   fadeNear: 17000,
   fadeFar: 30000
 });
@@ -104,8 +103,12 @@ function cityFloorTSL(u, su) {
 const COLLAPSED = [2.0, 2.0, 2.0, 1.0];
 
 // ---- ogrody i szkło: prostopadłościan 8-wierzchołkowy × (bryła + uskok) — dawny GARDEN_VERTEX.
-// cityGrid = (kwartały na kawałek, rzędy kwartałów, —, zanik miasta), bldPx = budynek opada między
-// N a M px (LOD jakości). Varyingi z haloPrimVaryings({ faceFromLocal: true }).
+// cityGrid = (kwartały na kawałek, rzędy kwartałów, Terra Nova, widoczność).
+// Progi Terra Novy są o połowę mniejsze niż dla wysokości części przemysłowych.
+// Przy jakości high rysujemy pełną sylwetkę od 0,8 px, poniżej 0,3 px samą mapę.
+const PODSTAWA_BLOKU = 0.72;
+const PROG_BLOKU = 0.5;
+
 export function makeHaloGardenVertex({ u, su, cityGrid, pixelAngle, bldPx, v }) {
   const F = cityFloorTSL(u, su);
   const { H, U, S } = F;
@@ -156,27 +159,36 @@ export function makeHaloGardenVertex({ u, su, cityGrid, pixelAngle, bldPx, v }) 
         If(park.lessThanEqual(0.5).and(cityMask.greaterThanEqual(0.5)), () => {
           const lotHt = float(0.35).add(float(0.65).mul(fract(lotH.mul(13.7)))).toVar();
           const height = mix(float(10.0).add(float(60.0).mul(lotHt).mul(lotHt)), float(40.0).add(float(250.0).mul(lotHt).mul(lotHt)), typeGlass).toVar();
-          const foot = vec2(T.div(3.0), blockT / 2.0).mul(0.72).toVar();
+          const foot = vec2(T.div(3.0), blockT / 2.0).mul(PODSTAWA_BLOKU).toVar();
           const size = vec3(foot, height.add(8.0)).toVar();
           const base = max(A.x, 0.0).sub(8.0).toVar();
           const offT = vec2(0.0).toVar();
           // uskok (piętro 1): tylko na wyższych działkach
           const tall = step(0.55, lotHt).mul(step(fract(lotH.mul(5.3)), mix(0.6, 0.95, typeGlass)));
           If(tier.lessThanEqual(0.5).or(tall.greaterThanEqual(0.5)), () => {
+            const nadbudowa = height.mul(mix(0.35, 0.7, fract(lotH.mul(9.1)))).toVar();
             If(tier.greaterThan(0.5), () => {
-              base.addAssign(height.add(8.0));
-              size.assign(vec3(foot.mul(mix(0.55, 0.62, fract(lotH.mul(3.7)))), height.mul(mix(0.35, 0.7, fract(lotH.mul(9.1))))));
+              size.assign(vec3(foot.mul(mix(0.55, 0.62, fract(lotH.mul(3.7)))), nadbudowa));
               offT.assign(vec2(fract(lotH.mul(2.3)), fract(lotH.mul(4.9))).sub(0.5).mul(foot.sub(size.xy)).mul(0.8));
             });
-            const anchor = F.floorRel(sRel.add(offT.x), t.add(offT.y), base).toVar();
-            // płynne znikanie: wysokość maleje, gdy budynek ma < ~1,5 px (dach z mapy zostaje)
-            const px = height.add(8.0).div(max(length(anchor), 1.0)).div(pixelAngle);
-            const k = smoothstep(bldPx.x, bldPx.y, px).mul(cityGrid.w).toVar();
-            If(k.greaterThanEqual(0.02), () => {
-              size.assign(vec3(size.xy, size.z.mul(k)));
+            // Obie części wieży TN korzystają z odległości od tej samej podstawy
+            // i jednego układu osi. Nadbudowa zaczyna się dokładnie na dachu.
+            const tn = cityGrid.z;
+            const offset = vec3(offT, height.add(8.0).mul(tier)).toVar();
+            const polar = offset.mul(float(1).sub(tn)).toVar();
+            const anchor = F.floorRel(sRel.add(polar.x), t.add(polar.y), base.add(polar.z)).toVar();
+            const mpp = max(length(anchor), 1.0).mul(pixelAngle).toVar();
+            const px = min(foot.x, height.add(nadbudowa.mul(tall))).div(mpp);
+            const coverage = smoothstep(bldPx.x.mul(PROG_BLOKU), bldPx.y.mul(PROG_BLOKU), px).toVar();
+            // Próg związany z działką, niezależny od czasu i piksela kamery.
+            const widoczny = step(float(1).sub(coverage), fract(lotH.mul(41.37)));
+            const zanik = smoothstep(bldPx.x, bldPx.y, height.add(8.0).div(mpp)).mul(cityGrid.w).toVar();
+            If(mix(zanik, widoczny, tn).greaterThanEqual(0.02), () => {
+              size.assign(vec3(size.xy, size.z.mul(mix(zanik, 1, tn))));
               const { ex, ey, ez } = F.frame(sRel);
               const lp = positionGeometry.mul(size).toVar();
-              const relP = anchor.add(ex.mul(lp.x)).add(ey.mul(lp.y)).add(ez.mul(lp.z)).toVar();
+              const local = lp.add(offset.mul(tn)).toVar();
+              const relP = anchor.add(ex.mul(local.x)).add(ey.mul(local.y)).add(ez.mul(local.z)).toVar();
               v.rel.assign(relP);
               v.local.assign(lp);
               v.size.assign(size);
@@ -187,7 +199,8 @@ export function makeHaloGardenVertex({ u, su, cityGrid, pixelAngle, bldPx, v }) 
               const pal = typeGlass.greaterThan(0.5).select(float(7.0), lotH.greaterThan(0.86).select(float(15.0),
                 greenRoof.greaterThan(0.5).select(float(14.0), lotH.greaterThan(0.5).select(float(3.0), float(0.0))))).toVar();
               If(tier.greaterThan(0.5).and(typeGlass.greaterThan(0.5)), () => { pal.assign(7.0); });
-              const emit = typeGlass.greaterThan(0.5).select(float(2.0), float(1.0));
+              // Emisja 7 = fasada z filtrowaniem pięter (na Ziemi także dla niskich domów).
+              const emit = mix(typeGlass.greaterThan(0.5).select(float(2.0), float(1.0)), 7.0, tn);
               v.mat.assign(pal.add(float(32.0).mul(emit)));
               v.seed.assign(lotH);
               out.assign(H.haloProjectRel(relP));
@@ -841,7 +854,7 @@ export class HaloCityChunkSet {
   }
 
   // Od kawałka kamery na zewnątrz w obie strony — najbliższe pierwsze.
-  select(frustum, camLocal, pixelAngle, fade) {
+  select(frustum, camLocal, pixelAngle, fade, maxDistance = Infinity) {
     const L = this.layout;
     let n = 0;
     if (fade > 0.01) {
@@ -877,7 +890,7 @@ export class HaloCityChunkSet {
           this._c.set(Math.cos(cth) * rMid, Math.sin(cth) * rMid, zMid);
           const d = Math.max(0, this._c.distanceTo(camLocal) - half);
           // dalej niż zasięg najwyższej bryły w ogóle — koniec w tę stronę
-          if (d * minPx > HALO_CITY.maxHeight.glass) {
+          if (d > maxDistance || d * minPx > HALO_CITY.maxHeight.glass) {
             if (side === 0) stopA = true; else stopB = true;
             continue;
           }
@@ -930,7 +943,8 @@ export class HaloCity {
     const gRows = Math.ceil(Wf / C.gardenBlockT);
     const iRows = Math.ceil(Wf / C.industryBlockT);
     // wektory siatek zmieniane w miejscu (zanik miasta, t środka siatki drzew) — węzły je czytają
-    this.gardenGrid = new THREE.Vector4(C.gardenChunkBlocks, gRows, 0, 1);
+    this.gardenGrid = new THREE.Vector4(C.gardenChunkBlocks, gRows, layout.profileKey === 'earth' ? 1 : 0, 1);
+    this.szerokoscBloku = surfaceUniforms.uPatT.value[0] / 3 * PODSTAWA_BLOKU;
     this.industryGrid = new THREE.Vector4(C.industryChunkBlocks, iRows, 1, 1);
     const gardenGridU = uniform(this.gardenGrid);
     const industryGridU = uniform(this.industryGrid);
@@ -1000,10 +1014,20 @@ export class HaloCity {
     const fadeFar = this.lod.cityFade[1];
     const t = Math.min(1, Math.max(0, (camFloor - fadeNear) / (fadeFar - fadeNear)));
     const fade = 1 - t * t * (3 - 2 * t);
-    this.gardenGrid.w = fade;
+    // Największa podstawa widziana z oka. Kąt piksela uwzględnia FOV i rozdzielczość.
+    // Daleką panoramę można odrzucić przed wysłaniem instancji, gdy zostaje tylko mapa.
+    let gardenFade = fade;
+    let gardenRange = Infinity;
+    if (this.gardenGrid.z) {
+      const skala = this.szerokoscBloku / this.pixelAngle.value;
+      const dolnyProg = this.bldPx.value.x * PROG_BLOKU;
+      gardenFade = THREE.MathUtils.smoothstep(skala / Math.max(1, camFloor), dolnyProg, this.bldPx.value.y * PROG_BLOKU);
+      gardenRange = skala / dolnyProg;
+    }
+    this.gardenGrid.w = gardenFade;
     this.industryGrid.w = fade;
-    this.stats.fade = fade;
-    this.stats.gardenChunks = this.garden.select(frustum, camLocal, this.pixelAngle.value, fade);
+    this.stats.fade = gardenFade;
+    this.stats.gardenChunks = this.garden.select(frustum, camLocal, this.pixelAngle.value, gardenFade, gardenRange);
     this.stats.industryChunks = this.industry.select(frustum, camLocal, this.pixelAngle.value, fade);
     const near = L.isInsideAir(camLocal.x, camLocal.y, camLocal.z) || Math.abs(f.alt) < this.lod.treeAltitude;
     this.trees.geometry.instanceCount = near ? this.treeCount : 0;

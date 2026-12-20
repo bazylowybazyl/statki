@@ -447,6 +447,7 @@ export function createHaloRingLayout(options = {}) {
     // profil planety (haloRingProfiles.js) — nie mylić z polem profile = przekrój (r, z)
     planetProfile: profile,
     profileKey: profile.key,
+    k7: options.k7 !== false,
     // silnik ringu z profilu: 'halo' | 'ecumene' | 'fable'
     archetype: profile.archetype || 'halo',
     planetRadius,

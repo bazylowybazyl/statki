@@ -22,10 +22,11 @@ export function ustawSwiatloKanalu(kamera, uklad) {
     return;
   }
   const { przekroj, korpus } = uklad.droga;
-  const oko = kamera.matrixWorld.elements, a = uklad.luk.srodek;
+  const oko = kamera.matrixWorld.elements, a = korpus.katLamp ?? uklad.luk.srodek;
   const r = uklad.rim + przekroj.os;
   o.set(uklad.srodekRingu.x - oko[12], uklad.srodekRingu.y - oko[13], -oko[14], r);
-  k.set(a, korpus.n, 2 * Math.PI * r / korpus.n, przekroj.polKanalu);
+  const n = korpus.liczbaLamp ?? korpus.n;
+  k.set(a, n, 2 * Math.PI * r / n, przekroj.polKanalu);
 }
 
 // Szeroka oprawa w połowie każdego przęsła. Sinus zaokrągla zmianę kierunku

@@ -1,7 +1,7 @@
 // ============================================================
 // NOWA GRA — STOCZNIA RINGU Z KLOCKÓW: przełącznik w grze i wejście układu (moduł czysty: bez three, DOM i okna).
 //
-// Przełącznik „Stocznia ringu — klocki (próba układu)” (panel F2, rejestr `src/gra/przelaczniki.js`): domyślnie WYŁĄCZONY,
+// Przełącznik „Stocznia ringu — klocki (próba układu)” (panel F2, rejestr `src/gra/przelaczniki.js`): domyślnie C przy R01,
 // tryb `przeladuj` — makieta dokłada materiały, więc włączenie w biegu kompilowałoby pipeline'y w klatce (zasada żelazna 5);
 // przy wyłączonym obraz i GPU są takie jak bez modułu (moduł obrazu nawet się nie wczytuje).
 // `wejscieStoczni` — liczby ringu Ziemi dla czystego układu `src/game/ringStocznia/ukladStoczni.js`: środek ringu w scenie,
@@ -11,21 +11,25 @@
 import { haloRingLayoutFor, createHaloRingPlacement } from '../../game/haloRingPlanets.js';
 import { haloPortSites } from '../../3d/haloRing/haloRingConfig.js';
 import { promienPlanety } from '../cialaNiebieskie.js';
+import { planOrbity21 } from '../../game/ringStocznia/orbita21.js';
+import { wymiaryStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 
 export const PRZELACZNIK_STOCZNI = Object.freeze({
   id: 'stoczniaKlocki',
+  // Nowy start testowy ma własne pola. Zachowujemy stare ustawienia makiet w magazynie.
+  poleZapisu: 'stoczniaKlocki.R01',
   nazwa: 'Stocznia ringu — klocki (próba układu)',
   krotko: 'stocznia z klocków',
-  opis: 'A i A2 mają hale przy ringu Ziemi, B ma bastiony na zewnątrz. C — leć przez C03 od strony kosmosu. W środku jest 6 doków. Kanał w pokładzie ringu prowadzi obok stoczni R01, huty H02, magazynu M03 i terminalu P04. Alt zmienia kamerę, F9 przywraca okręty i wybrane podejście. Makiety bez kolizji.',
+  opis: 'Domyślnie C. Atlas zaczyna przy R01 przed tunelem. Przytrzymaj W, żeby przelecieć pod dworcem. A i A2 mają hale przy ringu Ziemi, B ma bastiony na zewnątrz. Alt zmienia kamerę, F9 przywraca okręty i wybrane podejście. Makiety bez kolizji.',
   // 'wlaczona' = układ A (wartość z pierwszej wersji przełącznika — zapamiętany wybór dalej działa)
   opcje: [
     { wartosc: 'wylaczona', etykieta: 'wyłączona' },
     { wartosc: 'wlaczona', etykieta: 'A — hale przy ringu (pierwsza wersja)', krotko: 'A' },
     { wartosc: 'A2', etykieta: 'A2 — hale przy ringu, przemysł obniżony', krotko: 'A2' },
     { wartosc: 'B', etykieta: 'B — bastiony z polami na zewnątrz', krotko: 'B' },
-    { wartosc: 'C', etykieta: 'C — megastacja (wlot z kosmosu)', krotko: 'C' }
+    { wartosc: 'C', etykieta: 'C — Terra Nova i megastacja', krotko: 'C' }
   ],
-  domyslna: 'wylaczona',
+  domyslna: 'C',
   tryb: 'przeladuj'
 });
 
@@ -36,20 +40,69 @@ export function wariantStoczni(wartosc) {
   return null;
 }
 
+// Jedno miejsce wyboru przed budową świata i przy starcie modułu. Osobny lot
+// planetarny zachowuje swój start nad doliną, nawet po zapisaniu podejścia R01.
+export function wyborStoczni(R, mapa) {
+  const tryb = mapa.planeta21?.tryb;
+  if (tryb === 'ring') return 'C';
+  if (tryb === 'orbita') return null;
+  const id = PRZELACZNIK_STOCZNI.id;
+  return wariantStoczni(R.ma?.(id) ? R.wartosc(id) : R.dodaj(PRZELACZNIK_STOCZNI));
+}
+
 export const PODEJSCIE_C = Object.freeze({
   id: 'podejscieC',
+  poleZapisu: 'podejscieC.R01',
   nazwa: 'Wariant C — podejście Atlasa',
   krotko: 'podejście',
-  opis: 'Dzień → cień Ziemi · przytrzymaj W, żeby przelecieć nad kanałem. Włącz cień planet. F9 powtarza wybrany start. Za C03 w lewo jest C02, w prawo C01.',
+  opis: 'Domyślny lot prowadzi przez tunel R01. Przytrzymaj W. F9 powtarza wybrany start. Wybierz C03, żeby nadlecieć z kosmosu.',
   tryb: 'naZywo',
-  domyslna: 'C03',
+  domyslna: 'TUNEL',
   opcje: [
     ['CIEN', 'Dzień → cień Ziemi · W'],
     ['C03', 'C03 · z kosmosu'], ['C01', 'C01 · od stoczni'], ['C02', 'C02 · od tunelu'],
     ['AURELIA', 'Aurelia · przy blokach'], ['MIASTO', 'Miasto · nad kanałem przy C01'],
     ['R01', 'R01 · stocznia Terra Nova'], ['D01', 'R01 · pod suwnicą'], ['KANAL', 'R01 · kanał cywilny'],
+    ['NABRZEZE', 'R01 · nabrzeże z burty Atlasa · W'],
+    ['TUNEL', 'R01 · pod dzielnicą mieszkalną · W'],
     ['H02', 'H02 · huta'], ['M03', 'M03 · magazyn'], ['P04', 'P04 · pasażerowie']
   ].map(([wartosc, etykieta]) => ({ wartosc, etykieta, krotko: wartosc }))
+});
+
+export const PODEJSCIE_21 = Object.freeze({
+  ...PODEJSCIE_C,
+  poleZapisu: 'podejscieC.planeta21',
+  nazwa: 'Planeta 21 — lot wzdłuż ringu',
+  opis: 'W prowadzi środkiem bramy. Gdy poprzeczne lampy zmienią kolor z żółtego na czerwony, trzymaj W i S do zatrzymania. Na turkusowym skręć klawiszem A lub D. Alt zmienia kamerę. F9 powtarza start.',
+  opcje: [
+    { wartosc: 'TUNEL', etykieta: 'R01 · pod dworcem · W' },
+    { wartosc: 'BRAMA', etykieta: 'G0001 · z kosmosu do kanału · W' },
+    { wartosc: 'WLOTNOC', etykieta: 'Brama w cieniu · wlot · W' },
+    { wartosc: 'REDA', etykieta: 'Zewnętrzne nabrzeże · widok na bramę' },
+    { wartosc: 'SLUZA', etykieta: 'G0001 · między terminalami · W' },
+    { wartosc: 'TRANSFER', etykieta: 'G0001 · połączenie z kanałem' },
+    { wartosc: 'MAGISTRALA', etykieta: 'R01 → M03 → hala C · W' },
+    { wartosc: 'DZIELNICA', etykieta: 'R01 · miasto pod tarasem' },
+    { wartosc: 'OGRODY', etykieta: 'Oranżerie i ekspres nad kanałem' },
+    { wartosc: 'WIECZOR', etykieta: 'Oranżerie w cieniu planety' },
+    { wartosc: 'DEPTAK', etykieta: 'Promenada · pod szkłem' },
+    { wartosc: 'ULICE', etykieta: 'Miasto z bliska · ruch uliczny' },
+    { wartosc: 'KORONA', etykieta: 'Korona · tarasy nad miastem' },
+    { wartosc: 'BULWAR', etykieta: 'Bulwar na krawędzi Korony' },
+    { wartosc: 'LOGGIA', etykieta: 'Ogrody na skraju dachu' },
+    { wartosc: 'CENTRUM', etykieta: 'Centrum · noc nad magistralą' },
+    { wartosc: 'DWORZEC', etykieta: 'Dworzec · wewnętrzna linia kolejowa' },
+    { wartosc: 'ALEJA', etykieta: 'Aleja pod dworcem · przy przejściu' },
+    { wartosc: 'AUTOSTRADA', etykieta: 'Estakada · z poziomu ulicy' },
+    { wartosc: 'PANORAMA', etykieta: 'Otwarta dzielnica nad planetą' },
+    { wartosc: 'PRZELADUNEK', etykieta: 'M03 · przeładunek z bliska' },
+    { wartosc: 'ORBITA', etykieta: 'Tarasy i planeta z kosmosu' },
+    { wartosc: 'AURELIA', etykieta: 'Nadbrzeże · nad tarasami' },
+    { wartosc: 'CIEN', etykieta: 'Wlot w cień Planety 21 · W' },
+    { wartosc: 'STANOWISKO', etykieta: 'Pochylnia · frachtowiec TN-L' },
+    { wartosc: 'NOC', etykieta: 'Noc · zmiana wachty · W' },
+    ...PODEJSCIE_C.opcje.filter(o => !['TUNEL', 'CIEN', 'AURELIA'].includes(o.wartosc))
+  ]
 });
 
 /** Margines od portów, tranzytów i okrętów na starcie [j.]. */
@@ -61,9 +114,12 @@ export const MARGINES_STOCZNI = 400;
  * wariant — 'A' | 'A2' | 'B' | 'C' (`wariantStoczni`). Zwraca argument `ukladStoczni` albo null (brak Ziemi / ringu).
  */
 export function wejscieStoczni(mapa, omin = [], wariant = 'A') {
+  if (mapa?.planeta21?.tryb === 'ring' && wariant === 'C') {
+    return planOrbity21(mapa.planeta21, { x: mapa.SUN.x, y: -mapa.SUN.y, R: mapa.SUN.r }, wymiaryStoczni(undefined, 'C'));
+  }
   const e = mapa?.planets?.find((p) => p.id === 'earth');
   if (!e) return null;
-  const L = haloRingLayoutFor(e), pl = createHaloRingPlacement(e);
+  const L = haloRingLayoutFor(e, wariant !== 'C'), pl = createHaloRingPlacement(e);
   if (!L || !pl) return null;
   const srodek = { x: e.x, y: -e.y };                          // scena: Y = −y gry
   const fm = L.radii.floorMid;
@@ -87,7 +143,7 @@ export function wejscieStoczni(mapa, omin = [], wariant = 'A') {
   const katAurelii = dzielnica && pl.rot + dzielnica.centerAngle + dzielnica.span / 6;
   const g = omin[0];
   const thetaStart = g ? Math.atan2(g.y - srodek.y, g.x - srodek.x) - pl.rot : Math.PI;
-  const slonce = mapa.SUN && { x: mapa.SUN.x, y: -mapa.SUN.y };
+  const slonce = mapa.SUN && { x: mapa.SUN.x, y: -mapa.SUN.y, R: mapa.SUN.r };
   return { srodek, obrot: pl.rot, rim: L.radii.rim, zajete, porty, tranzyty, katAurelii, omin, thetaStart, kierunek: 1, margines: MARGINES_STOCZNI, wariant,
     slonce, promienCiala: promienPlanety(e) };
 }

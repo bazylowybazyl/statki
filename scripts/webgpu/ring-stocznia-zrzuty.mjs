@@ -63,7 +63,9 @@ async function gotowosc(limit = 180000) {
 }
 async function wczytaj(wartosc) {
   L.clear();
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?stoczniaKlocki=${wartosc}` });
+  // Test megastacji zaczyna przelot od C03 niezależnie od domyślnego startu gry.
+  const brama = wartosc === 'C' && !args.r01 ? '&podejscieC=C03' : '';
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?stoczniaKlocki=${wartosc}${brama}` });
   const ms = await gotowosc();
   await czekaj(800);
   return ms;
@@ -221,7 +223,13 @@ async function przelotC(S, r01 = null) {
     await klatki(8);
     await zrzut('C-R01-17-cien-Ziemi');
     await json(`${HAK}.ustaw({ pauza: false, klawisze: [] })`);
-    return { zF2, drugaPochylnia, wzdluzKanalu, zacmienie };
+    await wybierzPodejscie('NABRZEZE');
+    const nabrzeze = await lec(S.punkty.podejscia.NABRZEZE, 14140);
+    await json(`${HAK}.ustaw({ pauza: false, klawisze: [] })`);
+    await wybierzPodejscie('TUNEL');
+    const tunel = await lec(S.punkty.podejscia.TUNEL, 14800);
+    await json(`${HAK}.ustaw({ pauza: false, klawisze: [] })`);
+    return { zF2, drugaPochylnia, wzdluzKanalu, zacmienie, nabrzeze, tunel };
   }
   const kosmos = await lec(start, Math.hypot(srodek.x - start.x, srodek.y - start.y));
   await klatki(4);
@@ -293,7 +301,15 @@ function oblotR01(S) {
     wzdluz('10-w-kanale', -8000, 1, 5510, 73, 103, 460),
     wzdluz('11-nabrzeze', 2700, -1, 4950, 70, 193, 530),
     wzdluz('12-od-ringu', 3750, -1, 12800, 47, -140, 320),
-    wzdluz('13-ruch', 4200, -1, 3690, 80, -102, 240)
+    wzdluz('13-ruch', 4200, -1, 3690, 80, -102, 240),
+    kadr('19-burta', -7400, yKanalu(-7400) - 1205, 1020, 73, 23, -10, p.kurs),
+    kadr('20-wzdluz', -7720, yKanalu(-7720), 2690, 77, 65, 80, p.kurs),
+    wzdluz('22-portal', 7860, 1, 2680, 81, 80, 212),
+    wzdluz('23-wewnatrz', 12450, 1, 2290, 84, 76, 80),
+    kadr('24-dworzec', 6860, yKanalu(6860), 11600, 54, -36, 220, p.kurs-.14, 4010, -1170),
+    wzdluz('25-ogrod', 5560, 1, 2970, 71, 37, 338),
+    wzdluz('26-wylot', 16920, -1, 3070, 79, -108, 351),
+    wzdluz('27-miasto', -1220, 1, 2300, 81, 91, 332)
   ];
   return { lista, druga, kanal, dlugoscKanalu: 2 * pol, dolot: y0 + 300 };
 }
@@ -424,6 +440,10 @@ try {
         await zrzut('C-R01-14-dok-F2');
         await wybierzPodejscie('KANAL');
         await zrzut('C-R01-15-kanal-F2');
+        await wybierzPodejscie('NABRZEZE');
+        await zrzut('C-R01-18-nabrzeze-F2');
+        await wybierzPodejscie('TUNEL');
+        await zrzut('C-R01-21-tunel-F2');
         await wybierzPodejscie('R01');
       }
       else if (args.habitat) {

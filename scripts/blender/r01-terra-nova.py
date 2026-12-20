@@ -1,10 +1,17 @@
 # Terra Nova / Orbitalne Zakłady Remontowe. Jednostki wejściowe w skali świata gry.
+import json
+skala_tn = json.loads((Path(__file__).resolve().parents[2] / 'src/3d/ringStocznia/skalaTN.json').read_text(encoding='utf-8'))
+PIETRO_TN = skala_tn['pietro']
+PRZESLO_TN = skala_tn['przeslo']
+TARAS_TN = skala_tn['zero'] - 49 * PIETRO_TN
+
 porcelain = mat('TN • porcelana', (.699,.625,.505),.24,.32)
 champagne = mat('TN • szampańska satyna', (.64,.535,.384),.52,.34)
 brass = mat('TN • tytan anodowany', (.82,.456,.114),.73,.27)
 steel = mat('TN • stal szczotkowana', (.321,.373,.414),.67,.42)
 graphite = mat('TN • grafit', (.072,.095,.114),.56,.37)
 glazing = mat('TN • szkło morskie', (.019,.14,.164),.64,.15)
+szklo_ogrodu = mat('TN • szkło oranżerii', (.037,.174,.189),.41,.17)
 void = mat('TN • guma', (.012,.019,.027),.06,.54)
 signal = mat('TN • żółć przemysłowa', (.982,.467,.026),.37,.35)
 strip = mat('TN • ciepła biel', (1,.52,.163),.06,.3,3.8)

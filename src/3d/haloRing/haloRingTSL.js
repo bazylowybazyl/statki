@@ -625,8 +625,9 @@ export function haloPortSitesTSL(u) {
     const d = sA.sub(P.x).toVar();
     return d.sub(L.mul(floor(d.div(L).add(0.5))));
   };
-  // płyta bez zabudowy: 1 na płycie doku / portalu, miękka krawędź
-  const haloPortPad = (sAbs, t, L, grow, soft) => {
+  // Wszystkie płyty kształtują grunt. Podczas wypieku oddzielnie zbieramy
+  // zajęte, by w razie nakładania się miejsc zawsze zostawić dojazd do portalu.
+  const haloPortPad = (sAbs, t, L, grow, soft, zajete = null) => {
     void L;
     const m = float(0.0).toVar();
     const tt = float(t).toVar();
@@ -639,7 +640,9 @@ export function haloPortSitesTSL(u) {
           const a = float(1.0).sub(smoothstep(P.y.add(grow), P.y.add(grow).add(soft), abs(ds)));
           const b = float(1.0).sub(smoothstep(0.0, soft, P.z.sub(grow).sub(tt)))
             .mul(float(1.0).sub(smoothstep(0.0, soft, tt.sub(P.w).sub(grow))));
-          m.assign(max(m, a.mul(b)));
+          const pad = a.mul(b);
+          m.assign(max(m, pad));
+          if (zajete) zajete.assign(max(zajete, pad.mul(float(1).sub(zones.element(i).z))));
         });
       });
     });
@@ -650,7 +653,9 @@ export function haloPortSitesTSL(u) {
       const a = float(1.0).sub(smoothstep(P.y.add(grow), P.y.add(grow).add(soft), abs(ds)));
       const b = float(1.0).sub(smoothstep(0.0, soft, P.z.sub(grow).sub(tt)))
         .mul(float(1.0).sub(smoothstep(0.0, soft, tt.sub(P.w).sub(grow))));
-      m.assign(max(m, a.mul(b).mul(Z.z)));
+      const pad = a.mul(b).mul(Z.z);
+      m.assign(max(m, pad));
+      if (zajete) zajete.assign(max(zajete, pad));
     }
     return m;
   };

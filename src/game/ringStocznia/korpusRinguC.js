@@ -89,7 +89,12 @@ export function korpusRinguC(P, rim, R, kurs, porty, tranzyty, bryla, bryly) {
     }
     // W R01 istniejące dno i półki podpierają dopasowany odcinek z Blendera.
     // Pomijamy wyłącznie powtarzalne wyposażenie przęseł pod nową galerią.
-    if (remont && dystans(a, kurs - remont.kurs) < 9460 / (rim + P.os)) continue;
+    if (remont) {
+      const kat = a - (kurs - remont.kurs);
+      const luk = Math.atan2(Math.sin(kat), Math.cos(kat)) * (rim + P.os);
+      // Dalszy koniec galerii przechodzi w zadaszoną dzielnicę i przyczółek C01.
+      if (luk > -9460 && luk < 19 * 946 + (rim + P.os) * PODZIAL / 2) continue;
+    }
     // Rozpory schodzą z obu ścian do wiązki przewodów, głęboko pod cywilami.
     luk('szynaC', P.os - 367, P.os + 260, d - 13, 135, 14);
     for (const j of [-1, 0, 1]) {

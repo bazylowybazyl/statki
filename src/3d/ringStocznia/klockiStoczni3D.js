@@ -27,9 +27,11 @@ import {
   positionGeometry, varyingProperty, step, mix, fract, fwidth, clamp, smoothstep
 } from 'three/tsl';
 import { Core3D } from '../core3d.js';
+import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { siatkiPortowC } from './portyC.js';
 import { swiatloPortu, ustawSwiatloKanalu } from '../swiatloKanalu.js';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
+import { lukRuchu21 } from './lukTN.js';
 
 export const STRIDE_STOCZNI = 16;
 
@@ -133,6 +135,7 @@ export function daneInstancji(bryly, ruchome, poczatek, filtr = () => true) {
 // Próbki są względem początku stacji. Dystans po torze zamiast kąta daje równy ruch na łukach i prostej.
 // Kadłub, nadbudówka i dysza lecą razem, więc wystarcza jedno wyszukanie na pojazd.
 export function ustawRuchDrogi(dane, ruchome, droga, czas) {
+  if (droga.pula) return ustawRuchOrbity(dane, ruchome, droga, czas);
   const { tor, dlugosc } = droga;
   let x, y, z, ux, uy, yaw;
   for (let i = 0, o = 0; i < ruchome.length; i++, o += STRIDE_STOCZNI) {
@@ -158,6 +161,28 @@ export function ustawRuchDrogi(dane, ruchome, droga, czas) {
     dane[o] = x + r.a * ux - bok * uy;
     dane[o + 1] = y + r.a * uy + bok * ux;
     dane[o + 2] = z + r.z;
+    dane[o + 3] = yaw;
+  }
+}
+
+function ustawRuchOrbity(dane, ruchome, { orbita, pula }, czas) {
+  let x, y, ux, uy, yaw;
+  for (let i = 0, o = 0; i < ruchome.length; i++, o += STRIDE_STOCZNI) {
+    const r = ruchome[i];
+    if (!i || r.faza !== ruchome[i - 1].faza || r.omega !== ruchome[i - 1].omega) {
+      // Przenosimy tylko pojazdy za horyzontem puli. Zmiana sektora, kierunku
+      // albo przejście przez zero koła nie zmienia fazy widocznych statków.
+      const luk = lukRuchu21(r, czas, pula);
+      const a = orbita.kat - luk / orbita.r;
+      ux = Math.sin(a); uy = -Math.cos(a);
+      x = pula.cx - (orbita.r + r.pas) * uy;
+      y = pula.cy + (orbita.r + r.pas) * ux;
+      yaw = a - Math.PI / 2;
+    }
+    const bok = r.b ?? 0;
+    dane[o] = x + r.a * ux - bok * uy;
+    dane[o + 1] = y + r.a * uy + bok * ux;
+    dane[o + 2] = r.z;
     dane[o + 3] = yaw;
   }
 }
@@ -347,7 +372,7 @@ export class KlockiStoczni3D {
     zrob(A, pancerz, 'RingStocznia:bryly', 0);
     zrob(B, materialPola(U), 'RingStocznia:pola', 5);
     let ruch = null;
-    if (u.droga) {
+    if (u.droga && !this.przesla?.tabor) {
       const pojazdy = daneInstancji([], u.ruchome, u.poczatek);
       const siatka = zrob(pojazdy, pancerz, 'RingStocznia:ruch', 0);
       ruch = siatka.geometry.getAttribute('iA').data;
@@ -364,11 +389,20 @@ export class KlockiStoczni3D {
       for (const m of modele) { grupa.add(m); this.siatki.push(m); }
       this.stats.porty = this.porty.map(({ p }) => 'RingStocznia:' + p.id);
     }
+    if (this.przesla) {
+      for (const m of this.przesla.siatki) {
+        m.visible = false;
+        grupa.add(m);
+        this.siatki.push(m);
+      }
+      this.stats.przesla = this.przesla.stan;
+    }
     grupa.updateMatrixWorld(true);
     grupa.matrixAutoUpdate = false;
     for (const m of this.siatki) m.matrixAutoUpdate = false;
     Core3D.scene.add(grupa);
     this.grupa = grupa;
+    this.tunel = grupa.getObjectByName('RingStocznia:R01:tunel');
     this.stats.bryly = stale.length; this.stats.ruchome = u.ruchome.length;
     this.stats.instancjeBryl = A.count + (ruch ? u.ruchome.length : 0); this.stats.instancjePol = B.count; this.stats.rysunki = this.siatki.length;
     // czas obrazu (zastępniki ruchu, falowanie pola) — raz na klatkę, przed passami; zawinięty, żeby float32 nie gubił kroku
@@ -382,18 +416,33 @@ export class KlockiStoczni3D {
     } };
     Core3D.addFxStep(this._krok);
     const gotowe = () => { this.rozgrzany = true; this.stats.rozgrzany = true; for (const m of this.siatki) m.visible = true; };
-    const wpis = Core3D.warmup?.add?.({ name: 'stocznia ringu (klocki)', objects: () => this.siatki, ortho: false });
+    const wpis = Core3D.warmup?.add?.({ name: 'stocznia ringu (klocki)', objects: () => this.siatki, ortho: false,
+      variant: this.przesla ? WARIANT_INSTANCJI : undefined });
     if (wpis && wpis.promise && typeof wpis.promise.then === 'function') wpis.promise.then(gotowe, gotowe);
     else gotowe();
     return true;
   }
 
   // Przekrój przy dolocie i w hali. Z niskiej kamery pozostają widoczne strop i wręgi.
-  przekroj(x, y, z, okoZ, rama) {
+  przekroj(x, y, z, okoZ, rama, oko = null) {
+    const droga = this.uklad.droga;
+    if (droga?.pula) {
+      const s = this.uklad.srodekRingu;
+      droga.pula.luk = (droga.orbita.kat - Math.atan2(y - s.y, x - s.x)) * droga.orbita.r;
+      this.przesla?.pozycja(x, y, z, Core3D.frameNowMs() / 1000, this.rozgrzany, oko);
+    }
     if (this.dok) {
       const d = this.dok, c = Math.cos(d.kurs), s = Math.sin(d.kurs);
       const dx = x - d.x, dy = y - d.y;
       this.U.atlas.value.set(c * dx + s * dy, c * dy - s * dx, z);
+      if (this.tunel && this.rozgrzany) {
+        // Niezależny przekrój dworca. Kamera zza rufy zachowuje pełne sklepienie.
+        const r = this.uklad.rim + this.uklad.droga.przekroj.os;
+        const a = this.U.atlas.value.x, b = this.U.atlas.value.y + r + 2060;
+        const h = Math.atan2(a, b) * r;
+        this.tunel.visible = !(okoZ > 1480 && z < 2240 && h > 8620 && h < 15300
+          && Math.abs(Math.sqrt(a * a + b * b) - r) < 3560);
+      }
       if (rama) this.U.kurs.value.set(rama[0] * c + rama[3] * s, rama[3] * c - rama[0] * s).normalize();
     }
     if (!this.dach || !this.rozgrzany) return;
@@ -429,6 +478,8 @@ export class KlockiStoczni3D {
     }
     this.grupa = null;
     this.dach = null;
+    this.tunel = null;
+    this.przesla = null;
     this.siatki = [];
   }
 }

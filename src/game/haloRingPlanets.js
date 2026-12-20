@@ -50,15 +50,18 @@ export function haloRingRotation(key) {
 
 const _layouts = new Map();
 // Układ ringu planety (ten sam, który buduje render: promień planety + ziarno).
-export function haloRingLayoutFor(planet) {
+export function haloRingLayoutFor(planet, portK7 = true) {
   const key = haloRingKey(planet);
   if (!key) return null;
   const planetRadius = resolveRingPlanetWorldRadius(planet);
-  const id = `${key}:${planetRadius}`;
+  // Wariant C. Miejski cokół i stocznia wyrastają z jednego pokładu.
+  // Zmienia się wysokość ściany, promienie i rozstaw działek pozostają te same.
+  const wspolny = key === 'earth' && !portK7;
+  const id = `${key}:${planetRadius}:${wspolny}`;
   let layout = _layouts.get(id);
   if (!layout) {
     const spec = HALO_RING_PLANETS[key];
-    layout = createHaloRingLayout({ ...spec.geometry, planetRadius, seed: spec.seed, profile: spec.profile });
+    layout = createHaloRingLayout({ ...spec.geometry, ...(wspolny && { width: 3500 }), planetRadius, seed: spec.seed, profile: spec.profile });
     _layouts.set(id, layout);
   }
   return layout;

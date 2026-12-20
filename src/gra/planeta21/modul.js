@@ -8,7 +8,8 @@ export const PRZELACZNIK_PLANETY = {
   id: 'planeta21', nazwa: 'Planeta 21', krotko: 'planeta 21', tryb: 'przeladuj', domyslna: 'wyl',
   opis: 'Dodatkowa planeta na liście celów podróży. Na orbicie Shift + F obniża lot, Shift + R wznosi. Puść, by zawisnąć.',
   opcje: [{ wartosc: 'wyl', etykieta: 'Wyłączona' }, { wartosc: 'sol', etykieta: 'Start przy Ziemi' },
-    { wartosc: 'orbita', etykieta: 'Start nad Planetą 21' }]
+    { wartosc: 'orbita', etykieta: 'Start nad Planetą 21' },
+    { wartosc: 'ring', etykieta: 'Terra Nova · ring 350 km nad Planetą 21' }]
 };
 
 // Oddzielnie od uklad.planets, żeby initPlanets3D nie utworzył drugiej kuli.
@@ -74,6 +75,9 @@ export const modulPlanety = {
   przedRenderem(ctx, t) {
     const a = ctx.lot21;
     if (!a) return;
+    // Osobny obraz globu nie przechodzi przez planet3d.assets. Do cienia
+    // na orbicie potrzebujemy jego tarczy również wtedy, gdy jest za kamerą.
+    if (a.k.tryb === 'ring') ctx.Core3D.pushShaftDiscWorld(a.k.x, a.k.y, a.k.R);
     a.obraz.ustaw(ctx.okr3d.kierunekSlonca, a.pomiar?.czas ?? SimClock.render, a.pomiar?.chmury ?? 1);
     if (t.teraz - a.ostatnio < 100) return;
     a.ostatnio = t.teraz;

@@ -1,10 +1,12 @@
 // R01 · oświetlenie w układzie pochylni. COLOR_0.rgb zawiera AO z Blendera,
 // alfa rozróżnia stopy, szkło, farbę i oprawy. Wspólny materiał doku oraz kanału.
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, dot, float, max, mix, normalGeometry, vec4, vec3, vec2, abs, fract, pow, fwidth,
-  step, smoothstep, sin, normalize, positionLocal, clamp, texture, floor, length, uniform } from 'three/tsl';
+import { Fn, If, attribute, dot, float, max, mix, normalGeometry, vec4, vec3, vec2, abs, fract, pow, dFdx, dFdy,
+  step, smoothstep, sin, normalize, positionLocal, clamp, texture, atan, length, uniform } from 'three/tsl';
 import { widocznoscSlonca3D, pozycjaWzglOka } from '../slonce/cienCial.js';
 import { RZUT, blachaTN, cienSlonecznyTN } from './mapyStoczni.js';
+import { biuraTN, mapaBiurTN } from './biuraTN.js';
+import { PROMIEN_WYPIEKU } from './lukTN.js';
 
 // Zasilanie reflektorów i opraw jest niezależne od zaćmienia.
 const SKUPIONE=.84, REFLEKTORY=.13, OPRAWY=.9;
@@ -13,7 +15,6 @@ const odw = x => float(1).sub(x);
 const pasmo = (a,b,x) => step(a,x).mul(odw(step(b,x)));
 const gasnie = (a,b,x) => odw(smoothstep(a,b,x));
 const kroki = (x,k) => abs(fract(x.div(k).add(.5)).sub(.5)).mul(k);
-const szum = t => fract(sin(t).mul(3157.355));
 const profil = (x,y,w,h) => {
   const d=vec2(x.div(w),y.div(h)).toVar();
   return float(1).div(dot(d,d).add(1));
@@ -45,48 +46,41 @@ function cienOkretu(p,statek,kurs,kierunek) {
   return gasnie(polcien.negate(),polcien,granica).mul(smoothstep(32,153,dz)).mul(gasnie(690,2850,h)).toVar();
 }
 
-// Przeszklenia z podziałami wnętrz i nierówną temperaturą światła na piętrach.
-function biura(p,n,v,F,detal,wypelnienie) {
-  // Paralaksa między słupkami osłony i tylną ścianą biura.
-  const u=p.x.add(p.y.mul(.962)), oko=v.x.add(v.y.mul(.92));
-  const okno=vec2(u,p.z).div(vec2(64,68)).toVar();
-  const glebia=okno.add(vec2(oko,v.z).mul(.42)).toVar();
-  const pole=fract(okno), id=floor(glebia);
-  const jasnosc=szum(dot(id,vec2(5.347,13.245))).toVar();
-  const slup=smoothstep(.02,.068,pole.x).mul(gasnie(.941,.996,pole.x));
-  const pietro=smoothstep(.01,.105,pole.y).mul(gasnie(.895,.991,pole.y));
-  const szyba=slup.mul(pietro);
-  const forma=szum(dot(floor(glebia.mul(vec2(7,1))),vec2(12.567,83.5)));
-  const cieple=smoothstep(.39,.82,jasnosc).mul(mix(.014,.56,jasnosc));
-  const zasieg=gasnie(.35,.76,abs(n.z));
-  const zaslona=mix(.059,1,smoothstep(forma.mul(.58),forma.mul(.58).add(.097),pole.y));
-  const sufit=smoothstep(.635,.685,pole.y).mul(gasnie(.746,.8,pole.y)).mul(1.81);
-  const sala=szyba.mul(cieple).mul(zaslona.add(sufit)).mul(detal).mul(zasieg);
-  const rz=v.z.negate().add(n.z.mul(dot(v,n)).mul(2));
-  const horyzont=smoothstep(-.24,.12,rz);
-  const pas=gasnie(.03,.17,abs(rz.sub(.073))).mul(smoothstep(.4,.75,F.add(.39)));
-  const przeswit=vec3(.004,.012,.014).add(vec3(.006,.026,.032).mul(horyzont));
-  return przeswit.add(vec3(.078,.158,.176).mul(F)).add(vec3(.057,.092,.127).mul(pas)).mul(wypelnienie)
-    .add(vec3(1,.423,.127).mul(sala.add(odw(detal).mul(.053))));
+// Źródła w osiach rozwiniętego nabrzeża (r01-galeria.py, r01-kanal.py).
+function swiatlaTarasow(p, R, promien) {
+  const x = atan(p.x,p.y.add(R+2060)).mul(R).toVar();
+  const y = promien.sub(R).toVar(), z = p.z.add(171.5).toVar();
+  const srodek = gasnie(1260,1410,abs(x));
+  const boki = gasnie(2030,2190,abs(abs(x).sub(7020)));
+  const tarasy = srodek.add(boki).mul(smoothstep(-5130,-4840,y)).mul(gasnie(-2140,-1910,y));
+  const latarnie = gasnie(0,142,kroki(x,280)).mul(.72).add(.28);
+  const promenada = profil(y.add(3020),z.sub(21),240,76).mul(latarnie);
+  const nabrzeze = profil(y.add(2140),z.add(46),147,85);
+  const szklarnie = profil(y.add(3350),z.sub(31),166,81);
+  const wieze = profil(y.add(3950),z.sub(18),750,130).mul(gasnie(0,285,kroki(x,560)));
+  const perony = profil(y.add(5300),p.z.add(30),240,164).mul(gasnie(0,478,kroki(x.add(473),946)));
+  const zlote = promenada.mul(1.1).add(nabrzeze.mul(.44)).add(wieze.mul(.65)).mul(tarasy);
+  return vec3(1,.56,.236).mul(zlote).add(vec3(.25,.68,.86).mul(szklarnie.mul(tarasy).mul(.56).add(perony.mul(.57))));
 }
 
-export function materialStoczniTN(slonce, czas, {p:port,geo,kanal}, statek, kurs) {
+export function materialStoczniTN(slonce, czas, {p:port,geo,kanal,tunel}, statek, kurs) {
   const mat = new THREE.MeshBasicNodeMaterial();
   mat.name = 'ringStocznia/Terra Nova';
   const c=Math.cos(port.kurs),s=Math.sin(port.kurs);
-  const cien=cienSlonecznyTN([geo,kanal],port.kurs), rzut=uniform(cien.rzut), arkusz=blachaTN();
+  const cien=cienSlonecznyTN([geo,kanal,tunel].filter(Boolean),port.kurs), rzut=uniform(cien.rzut), arkusz=blachaTN(), biura=mapaBiurTN();
   // Pierwszy rzeczywisty kierunek gry pojawia się po ustawieniu kamery,
   // w przedRenderem. W trakcie ładowania kierunek okrętu jest zastępczy.
   mat.aktualizujCienTN=(kierunek=slonce.value)=>cien.aktualizuj(kierunek);
-  mat.addEventListener('dispose',()=>{cien.tekstura.dispose();arkusz.dispose();});
+  mat.addEventListener('dispose',()=>{cien.tekstura.dispose();arkusz.dispose();biura.dispose();});
   const lokalnie=a=>vec3(a.x.mul(c).add(a.y.mul(s)),a.y.mul(c).sub(a.x.mul(s)),a.z).toVar();
   mat.colorNode = Fn(() => {
     const k=attribute('color','vec4'),p=lokalnie(positionLocal), n=lokalnie(normalGeometry);
     const v=lokalnie(normalize(pozycjaWzglOka().negate()));
     const loze=abs(abs(p.x).sub(3110)).toVar();
     const strefa=smoothstep(-490,180,p.y).mul(gasnie(10400,11000,p.y)).toVar();
-    const rozmiar=length(fwidth(p)).toVar();
-    const detal=gasnie(26,81,rozmiar);
+    // Pochodne przed rozgałęzieniem, odczyt mipmap tylko na szkle.
+    const dx=vec3(0).toVar(), dy=vec3(0).toVar();
+    dx.assign(dFdx(p)); dy.assign(dFdy(p));
     const podloga=pasmo(.03,.085,k.a);
     const zolty=pasmo(.085,.14,k.a);
     const zloto=pasmo(.14,.20,k.a);
@@ -128,14 +122,14 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal}, statek, kurs
       .add(vec3(.041,.61,.92).mul(lod)).add(vec3(.67,1.68,3.8).mul(spaw)).mul(strefa);
 
     // Łuk nabrzeża i gazoszczelne galerie. Odsunięcie v względem osi drogi.
-    const R=Math.hypot(43752+5300,(8*1698+620)/2);
+    const R=port.promienKanalu ?? PROMIEN_WYPIEKU;
     const promien=length(vec2(p.x,p.y.add(R+2060))).toVar();
-    const luk=p.x.mul(R).div(max(promien,1)).toVar();
+    const luk=atan(p.x,p.y.add(R+2060)).mul(R).toVar();
     const kanal=abs(promien.sub(R));
     const sygnal=profil(kanal.sub(1233),p.z.add(902),128,215).mul(gasnie(0,177,kroki(luk,946)));
-    const nabrzeze=profil(kanal.sub(1320),p.z.add(1310),235,278).mul(gasnie(0,497,kroki(luk.add(473),946)));
+    const nabrzeze=profil(kanal.sub(1230),p.z.add(1140),183,144).mul(gasnie(0,279,kroki(luk.add(473),946)));
     const chodnik=profil(kanal.sub(1720),p.z.add(523),296,178);
-    const pas=vec3(1,.423,.127).mul(nabrzeze.mul(1.6).add(chodnik.mul(.73)))
+    const pas=vec3(1,.435,.169).mul(nabrzeze.mul(1.17).add(chodnik.mul(.43)))
       .add(vec3(.051,1,1.52).mul(sygnal)).mul(gasnie(-300,0,p.y));
     // Poświata na obudowach, podświetlenie obrzeża doków.
     const lico=smoothstep(9850,10740,p.y);
@@ -145,7 +139,23 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal}, statek, kurs
     const linia=profil(kroki(p.x,640),p.z.add(924),117,226);
     const obwod=profil(abs(p.x).sub(808),p.z.sub(1111),127,1280);
     const front=vec3(1,.398,.129).mul(lico.mul(spod.mul(.49).add(linia.mul(1.43)).add(obwod.mul(1.07))).add(wpust.mul(.59)));
-    const magazyn=zrodla.add(pas).add(front).mul(OPRAWY).toVar();
+    const tarasy=vec3(0).toVar();
+    If(p.y.lessThan(-3900), () => {
+      tarasy.assign(swiatlaTarasow(p,R,promien).mul(gasnie(-2360,-1900,promien.sub(R))));
+    });
+    const magazyn=zrodla.add(pas).add(front).add(tarasy).mul(OPRAWY).toVar();
+    // Poziome pasma witryn ogrodów, oprawy w rozwidleniach i sufity nad torami.
+    If(p.y.lessThan(-1500), () => {
+      const dzielnica=profil(promien.sub(R-1630),p.z.add(244),180,228)
+        .mul(gasnie(9010,9500,abs(luk))).mul(gasnie(0,172,kroki(luk,280)).mul(.46).add(.54));
+      const nad=gasnie(2250,2560,abs(luk.sub(11950)));
+      const lampa=profil(kanal.sub(510),p.z.sub(1495),245,244)
+        .mul(gasnie(0,210,kroki(luk.sub(10190),440)).mul(.74).add(.26));
+      const rama=length(vec2(max(kanal.sub(752),0),max(p.z.sub(738),0)));
+      const portal=profil(rama.sub(930),abs(luk.sub(11950)).sub(2240),198,212);
+      const plama=lampa.add(portal.mul(1.47)).add(profil(kanal.sub(1520),p.z.sub(104),240,552).mul(.7));
+      magazyn.addAssign(vec3(1,.51,.21).mul(dzielnica.mul(.56).add(plama.mul(nad).mul(.52))));
+    });
 
     // Reflektory na żebrach i bramach, po obu stronach łuku oraz pod suwnicami.
     const osiowo=gasnie(1270,1600,loze);
@@ -202,8 +212,18 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal}, statek, kurs
     // Miejscowa okluzja pod kadłubem zostaje również w cieniu planety.
     const kontakt=cienOkretu(p,statek,kurs,vec2(0));
     const barwa=matowy.add(smugi.mul(OPRAWY)).add(swietliki.mul(widocznosc)).mul(odw(kontakt.mul(.65)));
-    const szyba=biura(p,n,v,F,detal,wypelnienie).add(odbite.mul(1.4));
-    const powloka=mix(barwa,szyba,szyby);
+    const powloka=vec3(0).toVar();
+    powloka.assign(barwa);
+    If(szyby.greaterThan(.5), () => {
+      powloka.assign(biuraTN(p,n,v,F,wypelnienie,biura,dx,dy).add(odbite.mul(1.4)));
+    });
+    // Kolebki ogrodów mają wspólne tafle bez powtarzanego wzoru biur.
+    If(pasmo(.43,.51,k.a).greaterThan(.5), () => {
+      const linia=gasnie(.012,.148,abs(zw.z.sub(.17))).mul(.42);
+      const szklo=vec3(.025,.081,.099).add(vec3(.44,.67,.72).mul(F.mul(.54).add(linia)));
+      const ogrod=vec3(.32,.167,.041).mul(gasnie(-294,-251,p.z));
+      powloka.assign(szklo.add(ogrod).add(odbite));
+    });
     // Lampy nawigacji, ostrzegawcze i rozbłyski łuku spawalniczego.
     const mig=pow(max(0,sin(czas.mul(4))),8).mul(2.4).add(.3);
     const ruch=smoothstep(.87,.998,fract(p.y.mul(1/3350).add(czas.mul(.32))));

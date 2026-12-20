@@ -3,24 +3,52 @@
 // `src/gra/moduly.js`.
 //
 // KLEJ STRONY: przełącznik w grze „Stocznia ringu — klocki (próba układu)” (`stanStoczni.js`, `przeladuj`, domyślnie
-// wyłączony; opcje A / A2 / B / C — warianty układu, `wariantStoczni`). Wyłączony — moduł nic nie buduje i nie wczytuje obrazu (gra jak bez niego). Włączony — przy starcie:
+// C, tunel R01; opcje A / A2 / B / C — warianty układu, `wariantStoczni`). Wyłączony — moduł nic nie buduje i nie wczytuje obrazu (gra jak bez niego). Włączony — przy starcie:
 // okręty na starcie z lustra fizyki (gracz i kukły — łuk zaczyna się za nimi) → czysty układ
 // `src/game/ringStocznia/ukladStoczni.js` → obraz `src/3d/ringStocznia/klockiStoczni3D.js` (import dynamiczny; wpis
 // rozgrzewki przed `Core3D.warmup.flush`). Bez kolizji (świadoma decyzja na etap makiety).
 // Hak narzędzi `window.__gra.stocznia`: stan() — łuk, wymiary, punkty (wloty, doki, wąwóz), liczby obrazu; pokaz(wl).
 // ============================================================
-import { PODEJSCIE_C, PRZELACZNIK_STOCZNI, wejscieStoczni, wariantStoczni } from './stanStoczni.js';
+import { lukBramy21, najblizszaBrama21, sektorBramy21, sygnalWlotu21 } from '../../game/ringStocznia/bramy21.js';
+import { PODEJSCIE_C, PODEJSCIE_21, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
 import { przelaczTryb } from '../kamera.js';
 import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
 
 // Zakres widoku w jednostkach świata, niezależny od rozdzielczości ekranu.
 const KADR_BRAMY = { obrot: 0, kat: 81, wysokosc: 5250, nad: 0 };
+const KADR_PORTU = { obrot: 0, kat: 82, wysokosc: 6150, nad: 315 };
 const KADRY_STOCZNI = {
+  C01: KADR_PORTU, C02: KADR_PORTU,
   CIEN: { obrot: -4, kat: 78, wysokosc: 3250, nad: 310 },
   R01: { obrot: 0, kat: 81, wysokosc: 4580, nad: 310 },
   D01: { obrot: 13, kat: 81, wysokosc: 1960, nad: 135 },
   KANAL: { obrot: 6, kat: 79, wysokosc: 4130, nad: 264 },
+  NABRZEZE: { obrot: -65, kat: 69, wysokosc: 1880, nad: -10 },
+  TUNEL: { obrot: 0, kat: 81, wysokosc: 2800, nad: 186 },
+  BRAMA: { obrot: 0, kat: 83, wysokosc: 3910, nad: 358 },
+  SLUZA: { obrot: 0, kat: 84, wysokosc: 2600, nad: 258 },
+  WLOTNOC: { obrot: 0, kat: 84, wysokosc: 3120, nad: 235 },
+  REDA: { obrot: 36, kat: 75, wysokosc: 8670, nad: 273, wzdluz: 3490 },
+  TRANSFER: { obrot: 43, kat: 84, wysokosc: 4630, nad: 410, bok: 450, wzdluz: 1770 },
+  ORBITA: { obrot: -57, kat: 64, wysokosc: 37400, nad: -12500, bok: -15300, wzdluz: 12700 },
+  MAGISTRALA: { obrot: 0, kat: 83, wysokosc: 2630, nad: 208 },
+  DZIELNICA: { obrot: -40, kat: 88, wysokosc: 10200, nad: 2040, bok: -1000, wzdluz: 920 },
+  OGRODY: { obrot: -41, kat: 88, wysokosc: 452, nad: -371, bok: -1492, wzdluz: 372, naStanowisko: true },
+  PANORAMA: { obrot: -32, kat: 74, wysokosc: 7670, nad: 215, bok: -1420, wzdluz: 1240 },
+  KORONA: { obrot: 30, kat: 78, wysokosc: 4900, nad: 150, bok: 380, wzdluz: 390, naStanowisko: true },
+  BULWAR: { obrot: -30, kat: 77, wysokosc: 814, nad: -612, bok: -218, wzdluz: 674, naStanowisko: true },
+  DWORZEC: { obrot: -24, kat: 81, wysokosc: 204, nad: -1057, bok: -62, wzdluz: 142, naStanowisko: true },
+  ALEJA: { obrot: -34, kat: 86, wysokosc: 54, nad: -1094, bok: 11, wzdluz: 65, naStanowisko: true },
+  WIECZOR: { obrot: -49, kat: 87, wysokosc: 338, nad: -375, bok: -1380, wzdluz: 326, naStanowisko: true },
+  DEPTAK: { obrot: -54, kat: 88, wysokosc: 126, nad: -415, bok: -1321, wzdluz: 176, naStanowisko: true },
+  CENTRUM: { obrot: -24, kat: 75, wysokosc: 1280, nad: -899, bok: -110, wzdluz: 690, naStanowisko: true },
+  AUTOSTRADA: { obrot: -15, kat: 76, wysokosc: 278, nad: -1068, bok: 0, wzdluz: 11, naStanowisko: true },
+  ULICE: { obrot: -38, kat: 62, wysokosc: 1710, nad: -870, bok: -1650, wzdluz: 1260, naStanowisko: true },
+  NOC: { obrot: -1, kat: 82, wysokosc: 2570, nad: 147 },
+  STANOWISKO: { obrot: 73, kat: 84, wysokosc: 2130, nad: 150, bok: 3184, wzdluz: 0, naStanowisko: true },
+  LOGGIA: { obrot: -21, kat: 81, wysokosc: 206, nad: -612, bok: 264, wzdluz: 163, naStanowisko: true },
+  PRZELADUNEK: { obrot: -59, kat: 87, wysokosc: 515, nad: -2, bok: -1360, wzdluz: -33, naStanowisko: true },
   MIASTO: { obrot: -18, kat: 67, wysokosc: 10200, nad: 0 },
   AURELIA: { obrot: -56, kat: 78, wysokosc: 4750, nad: 920 }
 };
@@ -29,12 +57,95 @@ function gladko(t) {
   return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 }
 
+// Wlot od kosmosu kończy się zakrętem pod kątem prostym. Przy zwykłej
+// kamerze wolnej pilot traci wtedy widok kanału, a długa orbita oka
+// wchodzi w sąsiedni dok. Zmieniamy wyłącznie parametry tej samej kamery.
+// Po pierwszym ruchu myszą, kółkiem lub Alt oddajemy ją aż do F9.
+function kadrujWlot(w,k,r,u) {
+  if(k.tryb!=='wolna' || k.azCel!==w.az || k.katCel!==w.kat ||
+    k.zoomCel!==w.zoom || k.przesCel[0]!==0 || k.przesCel[1]!==0 || k.przesCel[2]!==w.nad) return false;
+  if(!r) return true;
+  const R=r.R;
+  // F9 i przełączenie bramy idą przez kolejkę workera. Pomijamy
+  // klatki z poprzednią pozą, aż Atlas trafi na wybrane podejście.
+  if(!w.gotowe) {
+    if(Math.abs(u.X+r.pos[0]-w.p.x)>600 || Math.abs(u.Y+r.pos[1]-w.p.y)>600) return true;
+    w.gotowe=true;
+  }
+  const kurs=Math.atan2(R[3],R[0]);
+  const da=kurs-w.kurs;
+  w.kurs=kurs;
+  // Zachowanie ciągłości przy -π / +π. Obrót w obie strony ma tę samą
+  // obwiednię. Po minięciu portalu zostaje szeroki widok wzdłuż kanału.
+  w.az+=Math.atan2(Math.sin(da),Math.cos(da))*180/Math.PI;
+  const kat=Math.abs(w.az-w.start);
+  const a=gladko(kat/34), b=gladko((kat-55)/32);
+  const wys=w.widok.wysokosc*(1-a)+1660*a+574*b;
+  w.nad=w.widok.nad*(1-a)+138*a+13*b;
+  w.kat=w.widok.kat*(1-a)+86.6*a+.75*b;
+  w.zoom=k.viewH/wys;
+  k.az=k.azCel=w.az;
+  k.kat=k.katCel=w.kat;
+  k.przes[2]=k.przesCel[2]=w.nad;
+  k.zoom=k.zoomCel=w.zoom;
+  return true;
+}
+
+// Ta sama para reflektorów pokładowych co w stoczni. We wnętrzu
+// przejście światła między łukami odpowiada ich rozstawowi z Blendera.
+const OPRAWY_G=[1830,3400,5620,7900,10120,12200,14300];
+function oswietlWlot(u,d,kamera,x,y,z,przesla,predkosc) {
+  const sygnal=przesla?.prog, stan=przesla?.stan.prog;
+  sygnal?.(0,0,0);
+  const orb=u?.droga?.orbita;
+  if(!orb || Math.abs(z)>2030) return false;
+  const dx=x-u.srodekRingu.x,dy=y-u.srodekRingu.y;
+  const s=(orb.kat-Math.atan2(dy,dx))*orb.r;
+  const i=najblizszaBrama21(orb,s), luk=lukBramy21(orb,i);
+  if(Math.abs(s-luk)>2640) return false;
+  const m=u.droga.montaz, k=sektorBramy21(orb,i);
+  if(!m.obecny(m.adres(k+1,m.pola.zaklad))) return false;
+  const a=orb.kat-luk/orb.r, c=Math.cos(a), b=Math.sin(a);
+  const od=dx*c+dy*b-orb.r;
+  if(sygnal && predkosc) {
+    const v=-predkosc.x*c-predkosc.y*b;
+    sygnal(b,-c,sygnalWlotu21(od,dx*b-dy*c,z,v,stan));
+  }
+  if(od<390 || od>16800) return false;
+  let j=0;
+  while(j<OPRAWY_G.length-2 && od>OPRAWY_G[j+1]) j++;
+  const delta=OPRAWY_G[j+1]-OPRAWY_G[j];
+  const f=gladko((od-OPRAWY_G[j])/delta);
+  const h=orb.r+OPRAWY_G[j]+delta*f;
+  const moc=gladko((2640-Math.abs(s-luk))/820)*gladko((2030-Math.abs(z))/1230)*
+    gladko((od-390)/1400)*gladko((16800-od)/2000)*(2.37-3.68*f*(1-f));
+  d.ustaw(kamera,u.srodekRingu.x+h*c,u.srodekRingu.y+h*b,1510,b*892,-c*892,moc);
+  return true;
+}
+
 // R01, wymiary z r01-suwnice.py. Dziewięć par żeber zastępujemy dwiema
 // lampami. Środek światła przechodzi płynnie między sąsiednimi żebrami,
 // pod suwnicą przesuwa się ku reflektorom na spodzie belki poprzecznej.
 function oswietlPochylnie(dok, kamera, x, y, z) {
   const { p, c, s, ustaw } = dok;
   const dx = x - p.x, dy = y - p.y, u = dx * c + dy * s, v = dy * c - dx * s;
+  // Pod dzielnicą światła na obu burtach Atlasa podążają za rytmem
+  // dziewięciu kasetonów sklepienia. Korzystają z tej samej pary źródeł co dok.
+  if (u > 7300 && u < 15800 && v < -850 && Math.abs(z) < 1980) {
+    const r = dok.r, b = v + 2060 + r;
+    const luk = Math.atan2(u, b) * r;
+    const odl = Math.abs(Math.sqrt(u * u + b * b) - r);
+    if (odl < 1730 && luk > 8950 && luk < 14950) {
+      const krok = Math.max(0, Math.min(8, (luk - 10190) / 440));
+      const i = Math.floor(krok), t = krok - i;
+      const a = (10190 + (i + gladko(t)) * 440) / r;
+      const vx = -Math.sin(p.kurs - a), vy = Math.cos(p.kurs - a);
+      const moc = gladko((1730 - odl) / 530) * gladko((3000 - Math.abs(luk - 11950)) / 930)
+        * gladko((1980 - Math.abs(z)) / 700) * (2.1 - .58 * Math.sin(t * Math.PI) ** 2);
+      return ustaw(kamera, p.x + (r + 2060) * s + r * vx, p.y - (r + 2060) * c + r * vy,
+        1506, vx * 510, vy * 510, moc);
+    }
+  }
   const os = u > 0 ? 3110 : -3110, bok = Math.abs(u - os);
   if (bok >= 1450 || v <= -1100 || v >= 11700 || Math.abs(z) >= 1280) return ustaw();
   const oko = kamera.matrixWorld.elements;
@@ -61,13 +172,15 @@ export const modulStoczni = {
   uklad: null,
   obraz: null,
   dok: null,
+  lotBrama: null,
 
   async start(ctx) {
     this.dok?.ustaw();
     this.dok = null;
+    this.lotBrama = null;
     const R = ctx.przelaczniki;
     if (!R || typeof R.dodaj !== 'function') return;
-    this.wariant = wariantStoczni(R.ma?.(PRZELACZNIK_STOCZNI.id) ? R.wartosc(PRZELACZNIK_STOCZNI.id) : R.dodaj(PRZELACZNIK_STOCZNI));
+    this.wariant = wyborStoczni(R, ctx.uklad);
     this.wlaczona = !!this.wariant;
     if (!this.wlaczona) return;
     // okręty na starcie (scena = początek fizyki + fizyka); gracz pierwszy
@@ -90,6 +203,11 @@ export const modulStoczni = {
       catch (e) { ctx.zglos?.('stocznia: ' + e.message); }
     }
     this.obraz = new KlockiStoczni3D(this.uklad, { kierunekSlonca: ctx.okr3d?.kierunekSlonca || null, porty });
+    if (this.uklad.droga?.orbita) {
+      const { wczytajPrzesla21 } = await import('../../3d/ringStocznia/przesla21.js');
+      try { this.obraz.przesla = await wczytajPrzesla21(this.uklad, this.obraz.U.slonce); }
+      catch (e) { ctx.zglos?.('przęsła Planety 21: ' + e.message); }
+    }
     if (!this.obraz.dodaj()) { ctx.zglos?.('stocznia: obraz nie wstał (Core3D bez sceny)'); return; }
     if (this.wariant === 'C') {
       const { ustawSwiatloKanalu } = await import('../../3d/swiatloKanalu.js');
@@ -99,16 +217,19 @@ export const modulStoczni = {
         const { ustawSwiatloDoku } = await import('../../3d/okretySzkielet/swiatloKadluba.js');
         this.dok = { p, c: Math.cos(p.kurs), s: Math.sin(p.kurs), ustaw: ustawSwiatloDoku,
           kierunek: this.obraz.U.slonce.value.clone(), przesuniecie: [0, 0, 0],
+          r: this.uklad.rim + this.uklad.droga.przekroj.os,
           model: this.obraz.grupa.getObjectByName('RingStocznia:R01') };
         this.cienPortu(ctx);
       }
-      R.dodaj({ ...PODEJSCIE_C, przyZmianie: () => this.podejscie(ctx) });
+      const lista = this.uklad.droga.orbita ? PODEJSCIE_21 : PODEJSCIE_C;
+      R.dodaj({ ...lista, przyZmianie: () => this.podejscie(ctx) });
       await this.podejscie(ctx);
     }
   },
 
   podejscie(ctx) {
     this.dok?.ustaw();
+    this.obraz?.przesla?.restart();
     const wybrane = ctx.przelaczniki.wartosc(PODEJSCIE_C.id);
     const p = this.uklad.punkty.podejscia[wybrane];
     // Zablokowana kamera widzi promieniową bramę C03 prawie z boku. Zaczynamy nisko za rufą.
@@ -119,9 +240,15 @@ export const modulStoczni = {
     k.kat = k.katCel = widok.kat;
     k.zoom = k.zoomCel = k.viewH / widok.wysokosc;
     for (const przes of [k.przes, k.przesCel, k.ofs]) {
-      przes.fill(0);
-      przes[2] = widok.nad;
+      const com = widok.naStanowisko ? ctx.fiz?.gracz?.d?.com : null;
+      const a = (widok.wzdluz ?? 0) - (com?.[0] ?? 0), b = (widok.bok ?? 0) - (com?.[1] ?? 0);
+      przes[0] = a * Math.cos(p.kurs) - b * Math.sin(p.kurs);
+      przes[1] = a * Math.sin(p.kurs) + b * Math.cos(p.kurs);
+      przes[2] = widok.nad - (com?.[2] ?? 0);
     }
+    this.lotBrama = wybrane==='BRAMA' || wybrane==='SLUZA' || wybrane==='WLOTNOC'
+      ? { p, widok, gotowe:false, kurs:p.kurs, start:k.az, az:k.az, kat:k.kat, nad:widok.nad, zoom:k.zoom }
+      : null;
     return ctx.F.ustawGracza(p.x - ctx.u.X, p.y - ctx.u.Y, p.z, p.kurs);
   },
 
@@ -133,10 +260,15 @@ export const modulStoczni = {
     return true;
   },
 
+  przedKrokiem(ctx) {
+    if(this.lotBrama && !kadrujWlot(this.lotBrama,ctx.kam,ctx.okr3d.obrazGracza()?.rama,ctx.u))
+      this.lotBrama=null;
+  },
+
   poKamerze(ctx, t) {
     if (this.wariant !== 'C' || !this.obraz) return;
     const r = ctx.okr3d.obrazGracza()?.rama, p = r?.pos;
-    if (p) this.obraz.przekroj(ctx.u.X + p[0], ctx.u.Y + p[1], p[2], t.cam.position.z, r.R);
+    if (p) this.obraz.przekroj(ctx.u.X + p[0], ctx.u.Y + p[1], p[2], t.cam.position.z, r.R, t.cam);
     else this.obraz.U.atlas.value.z = 1e6;
   },
 
@@ -155,10 +287,13 @@ export const modulStoczni = {
     this.kanal?.(widok ? ctx.Core3D.cameraPersp : null, this.uklad);
     const d = this.dok;
     if (!d) return;
-    if (!widok || !d.model?.visible) return d.ustaw();
-    this.cienPortu(ctx);
+    if (!widok) return d.ustaw();
+    if(d.model?.visible) this.cienPortu(ctx);
     const p = ctx.okr3d.obrazGracza()?.rama.pos;
     if (!p) return d.ustaw();
+    if(oswietlWlot(this.uklad,d,ctx.Core3D.cameraPersp,ctx.u.X+p[0],ctx.u.Y+p[1],p[2],
+      this.obraz.przesla,ctx.fiz?.gracz?.model?.bodies?.[0]?.vel)) return;
+    if(!d.model?.visible) return d.ustaw();
     oswietlPochylnie(d, ctx.Core3D.cameraPersp, ctx.u.X + p[0], ctx.u.Y + p[1], p[2]);
   },
 
@@ -171,6 +306,7 @@ export const modulStoczni = {
           wlaczona: m.wlaczona, wariant: m.wariant, n: u ? u.n : 0, luk: u ? u.luk : null, okno: u ? u.okno : null, wymiary: u ? u.wymiary : null,
           przekroj: u ? u.przekroj : null, punkty: u ? u.punkty : null, komorki: u ? u.komorki : null,
           poczatek: u ? u.poczatek : null, srodekRingu: u ? u.srodekRingu : null, rim: u ? u.rim : null,
+          orbita: u?.droga?.orbita ?? null,
           obraz: m.obraz ? { ...m.obraz.stats } : null
         };
       },

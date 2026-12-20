@@ -35,6 +35,9 @@ paths:
 - F2 → Planeta 21 → Zastosuj. Przełącznik tymczasowy czeka na wybór domyślnego startu i włączenia planety w układzie.
   Wyłączona (domyślnie) pomija wypiek i obraz. Start przy Ziemi dodaje cel podróży za zewnętrznym pasem.
   Start nad Planetą 21 ustawia gracza 141 km nad Doliną Nery. Ten sam Atlas może wrócić przez TRAVEL TO.
+  Opcja Terra Nova (`ring`) wybiera podejścia stoczniowe na wysokości 350 km i zapisuje je w osobnym polu.
+  Dla startu nad doliną (`orbita`) stocznia pomija własne ustawianie gracza.
+  Przekrój, orientację i próbę wlotu w cień opisuje reguła `stocznia-ringu`.
 - `src/gra/planeta21/modul.js` dopisuje kulę do `kuleSwiata` przez `uklad.planeta21`. Standardowy automat omija
   atmosferę (135 km) z zapasem 2 km. Do końca podróży steruje automat. Napęd podróżny wymaga wysokości 137 km.
   `src/game/planeta21/uklad.js` trzyma wspólne osie. Do 160 km pion jest radialny, do 310 km wraca płynnie do Z.

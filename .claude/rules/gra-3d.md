@@ -17,7 +17,7 @@ paths:
 
 ## Co jest (krok 1 planu, 2026-12-13)
 
-- `/gra.html` — kurtyna, potem od razu gra (bez menu): Atlas na szkielecie z płytami przy Ziemi z ringiem „Halo”
+- `/gra.html` — kurtyna, potem od razu gra (bez menu): Atlas na szkielecie z płytami domyślnie przed tunelem R01 na ringu Ziemi (wariant C, podejście TUNEL). Po wyłączeniu stoczni w F2 wraca start przy ringu „Halo”
   (na zachód od Ziemi, `ODSTEP_OD_RINGU` j. za zewnętrzną krawędzią ringu — poza zablokowana widzi start, nie za kulą), trzy
   kukły w rzędzie (Bellator, frachtowiec TN,
   Iron Skull), Słońce, planety, pas asteroid, niebo. Lot jak demo szkieletu (W / S ciąg, A / D obrót, Q / E boki, Shift
@@ -107,6 +107,10 @@ paths:
 - Nowy obszar gry = nowy katalog z `modul.js` + `akcje.js`, wpis na liście `MODULY_GRY` i w `AKCJE_GRY` (`akcje.js`).
 
 ## Przełączniki w grze (decyzja użytkownika 2026-12-14)
+
+Opcjonalne `poleZapisu` w definicji przełącznika rozdziela zapamiętane ustawienia dwóch scen
+przy tym samym identyfikatorze w panelu i adresie gry. Przykładem są podejścia do stoczni
+przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator przełącznika.
 
 - Słowa użytkownika: „żeby nie dawać flag /? bo to niewygodne, jak już coś dopracowujemy, to przełącznik w grze”. Wariant,
   A/B albo strojenie do oceny użytkownika = wpis w REJESTRZE `src/gra/przelaczniki.js` (czysty; magazyn i adres wstrzykuje

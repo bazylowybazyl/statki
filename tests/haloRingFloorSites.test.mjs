@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { Fn, uv, vec3, vec4 } from 'three/tsl';
 import { createHaloRingLayout } from '../src/3d/haloRing/haloRingLayout.js';
-import { createHaloUniforms } from '../src/3d/haloRing/haloRingUniforms.js';
+import { createHaloUniforms, haloPortTileUniforms } from '../src/3d/haloRing/haloRingUniforms.js';
 import { haloRingTSL } from '../src/3d/haloRing/haloRingTSL.js';
 import { HaloWorldMaps } from '../src/3d/haloRing/haloRingWorldGen.js';
 import { HALO_FLOOR_SITES_MAX, HALO_QUALITY, haloFloorSites, haloNormalizeFloorSites } from '../src/3d/haloRing/haloRingConfig.js';
@@ -36,6 +36,41 @@ const bakeWGSL = (layout) => {
   maps.dispose();
   return w;
 };
+
+test('wariant C oddaje osiedlom tylko płyty K-7 i obu doków Ziemi, z zachowaniem tranzytu i wysokości', () => {
+  const ring = (key, k7) => createHaloRingLayout({
+    ...HALO_RING_PLANETS[key].geometry, planetRadius: RING_PLANET_WORLD_RADII[key],
+    seed: HALO_RING_PLANETS[key].seed, profile: key, k7
+  });
+  const zwykly = ring('earth');
+  const wariantC = ring('earth', false);
+  const port = haloPortTileUniforms(zwykly);
+  const osiedla = haloPortTileUniforms(wariantC);
+  assert.deepEqual(osiedla.tile, port.tile);
+  assert.deepEqual(osiedla.rects, port.rects);
+  assert.deepEqual(wariantC.floor, zwykly.floor);
+  assert.deepEqual(wariantC.radii, zwykly.radii);
+  assert.deepEqual(port.zones.map(z => z.z), [0, 0, 0, 0, 0]);
+  assert.deepEqual(osiedla.zones.map(z => z.z), [1, 1, 1, 0, 0], 'K-7, dwa doki, tranzyt, wolne');
+  assert.deepEqual(osiedla.zones.map(z => [z.x, z.y, z.w]), port.zones.map(z => [z.x, z.y, z.w]));
+  for (const key of ['mars', 'jupiter']) {
+    assert.deepEqual(haloPortTileUniforms(ring(key, false)), haloPortTileUniforms(ring(key)), key);
+  }
+  const maps = new HaloWorldMaps(renderer, wariantC, HALO_QUALITY.low);
+  try {
+    assert.deepEqual(maps.uniforms.uPortZones.value, osiedla.zones, 'maska trafia do wypieku');
+    const wgsl = buildWGSL(maps.materials.C, maps.quad.geometry);
+    const zajete = /(nodeVar\d+) = max\( \1, \( nodeVar\d+ \* \( 1\.0 - haloBakeU\.value\[ \( i \+ \d+ \) \]\.z \)/.exec(wgsl)?.[1];
+    assert.ok(zajete, 'maska rezerwacji z uwzględnieniem wyłączenia portu');
+    const grunt = /mix\( nodeVar\d+, 7\.0, (nodeVar\d+) \)/.exec(wgsl)?.[1];
+    assert.ok(grunt && grunt !== zajete, 'wysokość kształtuje cała płyta');
+    assert.ok(wgsl.includes('vec4<f32>( 0.0, 1.0, 0.0, 0.0 ), ( ' + grunt + ' - ' + zajete + ' )'), 'osiedla tylko na wolnym terenie');
+    assert.ok(wgsl.includes('* ( 1.0 - ' + zajete + ' ) ) * ( 1.0 - max('), 'zabudowa omija zajęte miejsca');
+    assert.ok(wgsl.includes('* ( 1.0 - ' + grunt + ' ) ), ' + zajete + ' );'), 'metalowa siatka wyłącznie na czynnej płycie');
+  } finally {
+    maps.dispose();
+  }
+});
 
 test('floorSites: normalizacja (łuk przez 0, limit, odrzucone wpisy) i brak opcji = pusta lista', () => {
   assert.deepEqual(haloFloorSites(layoutOf(undefined)), []);

@@ -132,7 +132,7 @@ export class HaloRingCollider {
     this.place = createHaloRingPlacement(planet);
     if (!this.place) throw new Error('HaloRingCollider: planeta bez ringu');
     this.key = this.place.key;
-    this.layout = haloRingLayoutFor(planet);
+    this.layout = haloRingLayoutFor(planet, portK7);
     this.terrainHeightAt = typeof terrainHeightAt === 'function' ? terrainHeightAt : null;
     const L = this.layout;
     this.back = L.radii.back;

@@ -334,8 +334,9 @@ export function haloWorldAt(U, s, t) {
   const hGlass = mix(seaH.mul(0.4), float(5.0).add(hills.mul(0.25)), coast).toVar();
 
   const h = typeW.x.mul(hLand).add(typeW.y.mul(hGarden)).add(typeW.z.mul(hInd)).add(typeW.w.mul(hGlass)).toVar();
-  // doki wpięte w podłogę (K-7 + zatoki) i portale tranzytów: płaska płyta bez zabudowy
-  const dockPad = P.haloPortPad(s, t, L, 0.0, 300.0).toVar();
+  // Zachowaj wysokość gruntu i przebieg rzek nawet po wyłączeniu K-7.
+  const zajete = float(0).toVar();
+  const dockPad = P.haloPortPad(s, t, L, 0.0, 300.0, zajete).toVar();
   h.assign(mix(h, 7.0, dockPad));
   // wnętrze kopuły wg typu: woda, las, park, wzgórza i klimat
   const dWater = float(0.0).toVar();
@@ -418,6 +419,9 @@ export function haloWorldAt(U, s, t) {
   h.assign(mix(h, min(h, riverH), riverW.mul(fadeHigh)));
   rd.assign(mix(600.0, rd, riverW.mul(fadeHigh)));
 
+  // Dopiero po ustaleniu wysokości wypełniamy zwolnione płyty kwartałami
+  // miasta-ogrodu. Tranzyty i dodatkowe miejsca podłogi nadal rezerwują teren.
+  typeW.assign(mix(typeW, vec4(0.0, 1.0, 0.0, 0.0), dockPad.sub(zajete)));
   // --- klimat lokalny, las, zabudowa
   const nearWater = float(1.0).sub(smoothstep(0.0, 420.0, rd)).mul(0.22).add(float(1.0).sub(coast).mul(0.12));
   const moist = clamp(cl.w.add(nearWater), 0.0, 1.0).toVar();
@@ -435,7 +439,7 @@ export function haloWorldAt(U, s, t) {
     .add(typeW.w.mul(smoothstep(0.38, 0.55, cityN)).mul(0.75)).mul(dry).mul(float(1.0).sub(smoothstep(110.0, 260.0, h))).toVar();
   // pas fabryczny gęsty, osady w dolinach gęstsze niż zwykłe miasto-ogród
   urban.assign(max(urban, zInd.mul(0.95).add(zRes.mul(smoothstep(0.16, 0.3, cityN))).mul(dry).mul(float(1.0).sub(smoothstep(110.0, 260.0, h)))));
-  urban.assign(clamp(urban, 0.0, 1.0).mul(float(1.0).sub(dockPad)).mul(float(1.0).sub(max(civFlat, cv.park))));
+  urban.assign(clamp(urban, 0.0, 1.0).mul(float(1.0).sub(zajete)).mul(float(1.0).sub(max(civFlat, cv.park))));
   urban.assign(max(urban, dUrban.mul(cv.dome)));
   forest.mulAssign(float(1.0).sub(urban.mul(0.9)).mul(float(1.0).sub(dockPad)).mul(float(1.0).sub(zInd)));
   // park: kępy drzew z szumu i pojedyncze drzewa na trawnikach; kopuła: las wg typu
@@ -446,7 +450,7 @@ export function haloWorldAt(U, s, t) {
   const exN = fbm3(cylP(s, t, 4800.0).add(91.0), 3);
   // płyta doku: goły metal z liniami (fartuch portu), bez zabudowy i lasu;
   // pod płytą placu megabudowli rdzeń (bez drzew i detalu), obrzeże spłaszczone
-  const exposed = max(typeW.z.mul(smoothstep(0.22, 0.36, exN)).mul(dry).mul(float(1.0).sub(dockPad)), dockPad).toVar();
+  const exposed = max(typeW.z.mul(smoothstep(0.22, 0.36, exN)).mul(dry).mul(float(1.0).sub(dockPad)), zajete).toVar();
   exposed.assign(max(exposed, max(cv.core, cv.rim.mul(0.3))));
   exposed.assign(max(exposed, cv.apron));
   forest.mulAssign(float(1.0).sub(cv.apron));
