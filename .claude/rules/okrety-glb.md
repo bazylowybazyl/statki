@@ -14,6 +14,11 @@ paths:
 
 > Reguła obszaru wydzielona z `modele-3d` (2026-12-07, limit rozmiaru reguły). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Modele 3D ze sprite'ów, bronie i kamery 3D — reguła `modele-3d`; zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`).
 
+## Pancernik Marsa — model koncepcyjny
+
+- Samodzielna scena Blendera 5.2 w `assets/mars/pancernik/pancernik-mars.blend` pozostaje poza grą. Dziób wskazuje +X, grzbiet +Z. Od dysz do końca obu ramion dziobu jest 700 j. (supercapital ma 1550 j.), z sondami 736,46 j. Dwie wieże osiowe i sześć burtowych obracają się wokół własnych osi Z, na skosach prostopadle do płyt. Plik `oddalenie.py` odtwarza te mocowania i lufy w obu uproszczeniach.
+- `blender --background --factory-startup --python-exit-code 1 -P scripts/blender/mars/pancernik/scena.py` buduje scenę, 12 ujęć Cycles i trzy GLB w `.tmp/blender/pancernik-mars/`. Dopisek `-- zapis glb` pomija rendery. Generator pobiera materiały i światła z `assets/mars/supercapital/supercapital-mars.blend`. Porównanie w jednej skali (`out/skala.png`) powstaje po zapisie sceny. Kamerą 05 sprawdzaj nachylenie burt, 07 stępkę, 09 rów artyleryjski, 11 dysze.
+
 ## Supercapital Marsa — model koncepcyjny
 
 - Scena Blendera 5.2 w `assets/mars/supercapital/supercapital-mars.blend` jest samodzielna i pozostaje poza rejestrem gry. `blender --background --factory-startup --python-exit-code 1 -P scripts/blender/mars/scena.py` odtwarza model w `.tmp/blender/supercapital-mars-v4/` z ujęciami Cycles w `out/` i trzema GLB w `eksport/`. Dopisek `-- zapis glb` pomija rendery. Po sprawdzeniu zmian skopiuj gotową scenę do `assets/mars/supercapital/`.
