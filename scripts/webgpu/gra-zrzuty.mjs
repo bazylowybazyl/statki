@@ -2223,6 +2223,8 @@ async function scenaMysliwcePomiar() {
       await json(`${M}.wrogaEskadra({ x: ${x0 + bok}, y: ${y0 + 2500 + (k % 2 ? 1250 : -1250)}, z: ${z0 + 300}, rola: '${args.rola || 'multirole'}', ile: 9, strona: '${strona}', mars: ${args.marka === 'mars'} })`);
     }
     // `--zoomPomiar` — kadr bliżej (maszyny na wyższych poziomach LOD), domyślnie 0,12
+    // `--lodPomiar 0|1|2` — wymuszony poziom maszyn (F2 `lodFloty`; najgorszy przypadek kosztu: wszystkie na pełnym modelu)
+    await json(`${HAK}.przelaczniki.ustaw('lodFloty', ${args.lodPomiar != null ? Number(args.lodPomiar) : -1})`);
     await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 2500, 0], zoom: ${Number(args.zoomPomiar) || 0.12} })`);
     await czekaj(3000);
     const P = [], t0 = Date.now();
