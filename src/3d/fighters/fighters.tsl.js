@@ -37,16 +37,21 @@ export const FIGHTER_RENDER_ORDER = 12.4;
 
 /** Części bryły (atrybut `aPart`) → barwa w palecie. */
 export const FIGHTER_PART = Object.freeze({
-  HULL: 0, DARK: 1, ACCENT: 2, GLASS: 3, NOZZLE: 4, TURRET: 5, ORDNANCE: 6, LAMP: 7, PANEL: 8, STEEL: 9, COPPER: 10
+  HULL: 0, DARK: 1, ACCENT: 2, GLASS: 3, NOZZLE: 4, TURRET: 5, ORDNANCE: 6, LAMP: 7, PANEL: 8, STEEL: 9, COPPER: 10,
+  // malowanie Marsa (maszyny okrętów Marsa — materiały `Mars • *` scen Blendera; barwy stałe, bez malowania piratów)
+  MARS_JASNY: 11, MARS_SZARY: 12, MARS_PANCERZ: 13, MARS_TYTAN: 14, MARS_CIEMNY: 15, MARS_GRAFIT: 16, MARS_STAL: 17,
+  MARS_WNETRZE: 18, MARS_CZERWIEN: 19
 });
 
 // Paleta (sRGB → liniowe): lakier, grafit, akcent (barwa z instancji), szkło, dysza (podstawa), wieżyczka, uzbrojenie, lampa, panel,
 // stal i miedź (modele z Blendera: materiały `stal`, `miedz` — rury w rowach kadłuba).
-export const FIGHTER_PAINT = Object.freeze(['#d3d8de', '#2e333a', '#ffffff', '#174656', '#3b3d40', '#59626c', '#d9d6cc', '#1d2024', '#a4adb6', '#a09c95', '#9a6444']);
+export const FIGHTER_PAINT = Object.freeze(['#d3d8de', '#2e333a', '#ffffff', '#174656', '#3b3d40', '#59626c', '#d9d6cc', '#1d2024', '#a4adb6', '#a09c95', '#9a6444',
+  // Mars (baseColorFactor materiałów `Mars • *` → sRGB): jasny, szary, pancerz, tytan, ciemny, grafit, stal, wnętrze, czerwień
+  '#949596', '#888a8b', '#7e7f80', '#727373', '#616263', '#444445', '#4a4f55', '#272d36', '#853932']);
 /** Siła tonu płyt (`aPart.y`): jasność × (1 + (ton − 0,5) · gain) w lakierze, panelach, grafitu, stali i miedzi. */
 export const FIGHTER_TONE_GAIN = 0.3;
 /** Lampy nawigacyjne modeli (liniowe, HDR — punkt nad progiem bloomu): czerwona, zielona, biała. */
-const NAV_RGB = [[2.6, 0.2, 0.1], [0.25, 2.6, 0.55], [2.3, 2.2, 2.0]];
+const NAV_RGB = [[2.6, 0.2, 0.1], [0.25, 2.6, 0.55], [2.3, 2.2, 2.0], [0.94, 1.69, 2.6]];
 /** Akcent strony: [wróg, swój] (barwy dawnych sprite'ów: #ff5555 / #55ccff). */
 export const FIGHTER_ACCENT = Object.freeze(['#ff4a40', '#3cc0ff']);
 /**
@@ -412,24 +417,34 @@ function buildMissile() {
 }
 
 /** Rejestr brył: rodzaje maszyn (kolejność = FIGHTER_KINDS bloku `fighters`), bomba i rakieta maszyny (ostatnie wpisy). */
-const GEOMETRY_BUILDERS = [buildFighter, buildInterceptor, buildStrike, buildBomber, buildTorpedo, buildGunship, buildBomb, buildMissile];
+const GEOMETRY_BUILDERS = [buildFighter, buildInterceptor, buildStrike, buildBomber, buildTorpedo, buildGunship, buildBomb, buildMissile,
+  buildFighter, buildBomber];
 /** Numer partii bomb w rejestrze brył. */
 export const BOMB_GEOMETRY_INDEX = 6;
 /** Numer partii rakiet maszyn w rejestrze brył. */
 export const MISSILE_GEOMETRY_INDEX = 7;
-/** Rodzaje rejestru (nazwy jak doktryny; `bomb` — bomba lotnicza, `missile` — rakieta maszyny). */
-export const FIGHTER_GEOMETRY_KINDS = Object.freeze(['fighter', 'interceptor', 'strike', 'bomber', 'torpedo', 'gunship', 'bomb', 'missile']);
+/**
+ * Rodzaje rejestru (nazwy jak doktryny; `bomb` — bomba lotnicza, `missile` — rakieta maszyny; `fighter-mars` i
+ * `bomber-mars` — maszyny okrętów Marsa, bez modelu z pliku — bryły zastępcze myśliwca i bombowca).
+ */
+export const FIGHTER_GEOMETRY_KINDS = Object.freeze(['fighter', 'interceptor', 'strike', 'bomber', 'torpedo', 'gunship', 'bomb', 'missile',
+  'fighter-mars', 'bomber-mars']);
 
 /**
  * Podmiana bryły rodzaju (np. model z Blendera) — przed utworzeniem modułu obrazu. `build()` → { position, normal,
  * part, radius } wg kontraktu z nagłówka pliku.
  */
+const _registered = new Set();
 export function registerFighterGeometry(kind, build) {
   const i = FIGHTER_GEOMETRY_KINDS.indexOf(kind);
   if (i < 0 || typeof build !== 'function') return false;
   GEOMETRY_BUILDERS[i] = build;
+  _registered.add(kind);
   return true;
 }
+
+/** Rodzaj ma bryłę zarejestrowaną z zewnątrz (model z pliku), nie zastępczą. */
+export function fighterGeometryRegistered(kind) { return _registered.has(kind); }
 
 /** Bryła rodzaju `i` (dane wg kontraktu). */
 export function buildFighterGeometryData(i) {
@@ -521,14 +536,15 @@ export function buildFighterMaterial() {
       albedo.assign(mix(albedo, palette.element(ACC + 3).rgb, vPaint));
     });
     // ton płyt (modele z Blendera; bryły zastępcze mają 0,5 — × 1)
-    If(mi.equal(P.HULL).or(mi.equal(P.PANEL)).or(mi.equal(P.DARK)).or(mi.equal(P.STEEL)).or(mi.equal(P.COPPER)), () => {
+    If(mi.equal(P.HULL).or(mi.equal(P.PANEL)).or(mi.equal(P.DARK)).or(mi.equal(P.STEEL)).or(mi.equal(P.COPPER)).or(mi.greaterThanEqual(P.MARS_JASNY)), () => {
       albedo.mulAssign(vTone.sub(0.5).mul(FIGHTER_TONE_GAIN).add(1.0));
     });
     const specK = float(0.35).toVar();
     const specPow = float(20.0).toVar();
     If(mi.equal(P.GLASS), () => {
       specK.assign(2.0); specPow.assign(60.0);
-    }).ElseIf(mi.equal(P.DARK).or(mi.equal(P.TURRET)).or(mi.equal(P.STEEL)).or(mi.equal(P.COPPER)), () => {
+    }).ElseIf(mi.equal(P.DARK).or(mi.equal(P.TURRET)).or(mi.equal(P.STEEL)).or(mi.equal(P.COPPER))
+      .or(mi.equal(P.MARS_TYTAN)).or(mi.equal(P.MARS_GRAFIT)).or(mi.equal(P.MARS_STAL)), () => {
       specK.assign(0.7); specPow.assign(32.0);
     });
     const N = normalize(vN).toVar();
@@ -546,13 +562,15 @@ export function buildFighterMaterial() {
     If(mi.equal(P.NOZZLE), () => {
       outCol.assign(outCol.mul(0.35).add(eng.mul(emit.mul(4.0).add(0.3))));
     }).ElseIf(mi.equal(P.LAMP), () => {
-      // ton lampy: 0 — czerwona, 1 — zielona, ~0,75 — biała (lampy nawigacyjne modeli, świecą stale); 0,5 — dawna lampa
+      // ton lampy: 0 — czerwona, 1 — zielona, ~0,75 — biała, ~0,31 — błękitna (lampy modeli, świecą stale); 0,5 — dawna lampa
       If(vTone.lessThan(0.25), () => {
         outCol.assign(vec3(...NAV_RGB[0]));
       }).ElseIf(vTone.greaterThan(0.875), () => {
         outCol.assign(vec3(...NAV_RGB[1]));
       }).ElseIf(vTone.greaterThan(0.625), () => {
         outCol.assign(vec3(...NAV_RGB[2]));
+      }).ElseIf(vTone.lessThan(0.4), () => {
+        outCol.assign(vec3(...NAV_RGB[3]));            // błękitna lampa Marsa (`Mars • lod`)
       }).Else(() => {
         outCol.addAssign(eng.mul(emit.mul(4.0)));
       });

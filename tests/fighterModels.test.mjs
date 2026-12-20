@@ -23,6 +23,8 @@ const DANE = path.join(KORZEN, 'assets', 'fighters3d');
 const OPIS = JSON.parse(fs.readFileSync(path.join(DANE, 'modele.json'), 'utf8'));
 const P = FIGHTER_PART;
 const czytaj = (kind) => parseFighterModel(fs.readFileSync(path.join(DANE, `${kind}.bin`)));
+/** Maszyny TN (modele z sesji Blendera TN); maszyny Marsa (FIGHTER_MODEL_KINDS_MARS) — tests/lodMaszynMarsa.test.mjs. */
+const TN = FIGHTER_MODEL_KINDS;
 
 function pudlo(g) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -36,7 +38,7 @@ function pudlo(g) {
 
 test('dane w repo: cztery rodzaje z modelem, kontrakt (bez indeksu, części, ton, bez NaN), opis zgodny', () => {
   assert.deepEqual([...FIGHTER_MODEL_KINDS].sort(), ['bomber', 'fighter', 'interceptor', 'torpedo']);
-  for (const kind of FIGHTER_MODEL_KINDS) {
+  for (const kind of TN) {
     assert.ok(FIGHTER_GEOMETRY_KINDS.includes(kind), `${kind}: rodzaj rejestru brył`);
     const g = czytaj(kind);
     const o = OPIS[kind];
@@ -60,7 +62,7 @@ test('dane w repo: cztery rodzaje z modelem, kontrakt (bez indeksu, części, to
 });
 
 test('dane w repo: osie (+X nos, dysze z tyłu), środek obrysu z góry w (0, 0), rozmiar na ekranie jak dawny sprite roli', () => {
-  for (const kind of FIGHTER_MODEL_KINDS) {
+  for (const kind of TN) {
     const g = czytaj(kind);
     const o = OPIS[kind];
     const b = pudlo(g);
@@ -134,10 +136,11 @@ test('wczytanie: błąd pliku = bryła zastępcza i ostrzeżenie; wyłączone �
       fetchFn: async (url) => { if (/bomber\.bin/.test(url)) throw new Error('brak'); return fs.readFileSync(fileURLToPath(url)); },
       register: (kind, build) => { got.push([kind, build().triangles]); return true; }
     });
-    assert.equal(r.files.filter((f) => f.ok).length, 3);
+    assert.equal(r.files.filter((f) => f.ok).length, 5);
     assert.equal(fighterModelState('bomber'), 'failed');
     assert.equal(fighterModelState('fighter'), 'ready');
-    assert.deepEqual(got.map((g) => g[0]).sort(), ['fighter', 'interceptor', 'torpedo']);
+    assert.equal(fighterModelState('bomber-mars'), 'ready');
+    assert.deepEqual(got.map((g) => g[0]).sort(), ['bomber-mars', 'fighter', 'fighter-mars', 'interceptor', 'torpedo']);
     assert.ok(warns.some((w) => /bomber/.test(w) && /zastępcza/.test(w)));
   } finally { console.warn = warn; }
   resetFighterModels();
@@ -189,23 +192,26 @@ test('partie z modelem na atrapie Core3D: modele zarejestrowane, ten sam materia
   }
   const mod = createFighters3D(fakeCore());
   const meshes = mod.meshes();
-  assert.equal(meshes.length, 8);
+  // rodzaje ramki 0…7 (6, 7 — myśliwiec i bombowiec Marsa: z modelem mają własne partie), bomby, rakiety maszyn
+  assert.equal(before.length, 8, 'bez modeli Marsa — bez ich partii');
+  assert.equal(meshes.length, 10);
+  const RODZAJ_PARTII = [0, 1, 2, 3, 4, 5, 8, 9, 6, 7].map((i) => FIGHTER_GEOMETRY_KINDS[i]);
   const mat = meshes[0].material;
   for (let k = 0; k < meshes.length; k++) {
     const m = meshes[k];
     assert.equal(m.material, mat, 'wspólny materiał');
     assert.equal(m.geometry.index, null, 'bez indeksu');
-    assert.equal(layout(m), layout(before[k]), `${m.name}: ten sam układ atrybutów co bryła zastępcza`);
+    assert.equal(layout(m), layout(before[0]), `${m.name}: ten sam układ atrybutów co bryła zastępcza`);
     const set = new Set();
     for (const a of Object.values(m.geometry.attributes)) set.add(a.isInterleavedBufferAttribute ? a.data : a);
     assert.ok(set.size <= 8, `${m.name}: ${set.size} buforów wierzchołków`);
   }
   // rodzaje z modelem mają trójkąty modelu, reszta (szturmowy, kanonierka, bomba) — bryły zastępcze bez zmian
   for (let k = 0; k < meshes.length; k++) {
-    const kind = FIGHTER_GEOMETRY_KINDS[k];
+    const kind = RODZAJ_PARTII[k];
     const tri = meshes[k].geometry.attributes.position.count / 3;
-    if (FIGHTER_MODEL_KINDS.includes(kind)) assert.equal(tri, OPIS[kind].trojkaty, kind);
-    else assert.equal(tri, triBefore[k], `${kind}: bryła zastępcza`);
+    if (FIGHTER_MODEL_KINDS.includes(kind) || kind.endsWith('-mars')) assert.equal(tri, OPIS[kind].trojkaty, kind);
+    else assert.equal(tri, triBefore[k < 6 ? k : k - 2], `${kind}: bryła zastępcza`);
   }
   // ton z modelu dochodzi do atrybutu (nie same 0,5)
   const tones = new Set();

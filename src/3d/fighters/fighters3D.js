@@ -15,7 +15,7 @@ import { Core3D as CoreRef } from '../core3d.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { sceneOriginNearCamera } from '../sceneOrigin.js';
 import { setCargoSun } from '../cargo/cargoLight.tsl.js';
-import { BOMB_GEOMETRY_INDEX, MISSILE_GEOMETRY_INDEX, FIGHTER_GEOMETRY_KINDS, FighterBatch, buildFighterGeometryData, buildFighterMaterial } from './fighters.tsl.js';
+import { BOMB_GEOMETRY_INDEX, MISSILE_GEOMETRY_INDEX, FIGHTER_GEOMETRY_KINDS, FighterBatch, buildFighterGeometryData, buildFighterMaterial, fighterGeometryRegistered } from './fighters.tsl.js';
 
 export const FIGHTER_3D_TUNE = {
   /** Instancje partii rodzaju (= FIGHTER_BLOCK.CAP — wszystkie maszyny bloku jednego rodzaju) i partii bomb. */
@@ -40,7 +40,15 @@ export const FIGHTER_3D_TUNE = {
   bombPitch1: 0.75
 };
 
-const KINDS = 6;
+/**
+ * Rodzaje ramki (`frame.kind`): 0…5 — FIGHTER_KINDS bloku `fighters`, 6 — myśliwiec Marsa, 7 — bombowiec Marsa (nowa
+ * gra: maszyny okrętów Marsa). Numer bryły w rejestrze (`FIGHTER_GEOMETRY_KINDS`) — `KIND_GEOMETRY`. Rodzaj Marsa bez
+ * modelu (plik nie doszedł, `?mysliwceGlb=0`) nie ma własnych partii — rysują go partie maszyny TN tej roli (`KIND_FALLBACK`).
+ */
+export const FIGHTER_FRAME_KIND_MARS = Object.freeze({ fighter: 6, bomber: 7 });
+const KIND_GEOMETRY = Object.freeze([0, 1, 2, 3, 4, 5, FIGHTER_GEOMETRY_KINDS.indexOf('fighter-mars'), FIGHTER_GEOMETRY_KINDS.indexOf('bomber-mars')]);
+const KIND_FALLBACK = Object.freeze([-1, -1, -1, -1, -1, -1, 0, 3]);
+const KINDS = KIND_GEOMETRY.length;
 
 export function createFighters3D(Core3D) {
   const T = FIGHTER_3D_TUNE;
@@ -58,12 +66,17 @@ export function createFighters3D(Core3D) {
     if (ready || !Core3D.scene) return ready;
     material = buildFighterMaterial();
     for (let k = 0; k < KINDS; k++) {
-      levels[k][0] = new FighterBatch(Core3D.scene, buildFighterGeometryData(k), T.capacity, material, `Mysliwce:rodzaj${k}`);
+      const kind = FIGHTER_GEOMETRY_KINDS[KIND_GEOMETRY[k]];
+      if (KIND_FALLBACK[k] >= 0 && !fighterGeometryRegistered(kind) && !models.has(kind)) continue;
+      levels[k][0] = new FighterBatch(Core3D.scene, buildFighterGeometryData(KIND_GEOMETRY[k]), T.capacity, material, `Mysliwce:rodzaj${k}`);
       batches.push(levels[k][0]);
     }
-    // Pierwsze sześć partii zachowuje numery rodzajów. Kolejne mają wspólny materiał i osobny licznik instancji.
+    // rodzaj Marsa bez modelu: te same partie co maszyna TN tej roli
+    for (let k = 0; k < KINDS; k++) if (!levels[k][0]) levels[k] = levels[KIND_FALLBACK[k]];
+    // Pierwsze partie (KINDS) zachowują numery rodzajów. Kolejne mają wspólny materiał i osobny licznik instancji.
     for (let k = 0; k < KINDS; k++) {
-      const variants = models.get(FIGHTER_GEOMETRY_KINDS[k]);
+      if (KIND_FALLBACK[k] >= 0 && levels[k] === levels[KIND_FALLBACK[k]]) continue;
+      const variants = models.get(FIGHTER_GEOMETRY_KINDS[KIND_GEOMETRY[k]]);
       for (let l = 1; l <= 2; l++) {
         if (!variants?.[l]) continue;
         const batch = new FighterBatch(Core3D.scene, variants[l], T.capacity, material, `Mysliwce:rodzaj${k}:lod${l}`);
@@ -95,7 +108,7 @@ export function createFighters3D(Core3D) {
     },
     /** Rozgrzane (wpis rejestru gotowy) — wolno rysować. Bez rejestru (testy) — od razu. */
     warm: !CoreRef.warmup,
-    /** Partie (rozgrzewka, testy): rodzaje 0…5, opcjonalne LOD, bomby, rakiety maszyn na końcu. */
+    /** Partie (rozgrzewka, testy): rodzaje 0…7, opcjonalne LOD, bomby, rakiety maszyn na końcu. */
     meshes() {
       if (!ensure()) return [];
       const out = [];

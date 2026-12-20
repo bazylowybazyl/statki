@@ -109,7 +109,7 @@ function tonTrojkata(material, r) {
  * Trójkąty sceny w układzie KONTRAKTU (+X nos, +Y lewe skrzydło, +Z góra), po obiektach `warstwa__nazwa`; klasa
  * trójkąta = część · TONY + poziom tonu.
  */
-export function trojkatyMaszyny(glb) {
+export function trojkatyMaszyny(glb, { czesc: czescM = czescMaterialu, ton: tonM = tonTrojkata } = {}) {
   const { json } = glb;
   const materialy = (json.materials || []).map((m) => String(m.name || '').replace(/\.\d+$/, ''));
   const obiekty = new Map();
@@ -134,7 +134,7 @@ export function trojkatyMaszyny(glb) {
         const pos = akcesor(glb, p.attributes.POSITION);
         const idx = p.indices !== undefined ? akcesor(glb, p.indices, true) : Uint32Array.from({ length: pos.length / 3 }, (_, i) => i);
         if (POMIN_MATERIAL(mat)) { pominiete.trojkaty += idx.length / 3; continue; }
-        const czesc = czescMaterialu(mat, nazwa);
+        const czesc = czescM(mat, nazwa);
         if (czesc === null) { nieznane.add(mat || '(bez nazwy)'); pominiete.trojkaty += idx.length / 3; continue; }
         const col = p.attributes.COLOR_0 !== undefined ? akcesor(glb, p.attributes.COLOR_0) : null;
         const kc = col ? json.accessors[p.attributes.COLOR_0].type === 'VEC3' ? 3 : 4 : 0;
@@ -152,7 +152,7 @@ export function trojkatyMaszyny(glb) {
           const a = idx[t], b = det < 0 ? idx[t + 2] : idx[t + 1], c = det < 0 ? idx[t + 1] : idx[t + 2];
           o.tri.push(W[a * 3], W[a * 3 + 1], W[a * 3 + 2], W[b * 3], W[b * 3 + 1], W[b * 3 + 2], W[c * 3], W[c * 3 + 1], W[c * 3 + 2]);
           const r = col ? (col[a * kc] + col[b * kc] + col[c * kc]) / 3 : 0.5;
-          const ton = Math.max(0, Math.min(TONY - 1, Math.round(tonTrojkata(mat, r) * (TONY - 1))));
+          const ton = Math.max(0, Math.min(TONY - 1, Math.round(tonM(mat, r) * (TONY - 1))));
           o.mat.push(czesc * TONY + ton);
         }
       }
@@ -166,11 +166,15 @@ export function trojkatyMaszyny(glb) {
 
 // ------------------------------------------------------------------------------------------------ konwersja
 
-/** GLB maszyny (Buffer) → { dane: { pos, nor, idx, part, tone }, raport }. */
-export async function konwertujMaszyne(buf, { budzet, promienRoli, sprite, dysze = [], kierunki = 96 } = {}) {
+/**
+ * GLB maszyny (Buffer) → { dane: { pos, nor, idx, part, tone }, raport }. Opcje: `mapa` — { czesc(materiał, obiekt),
+ * ton(materiał, COLOR_0.r) } (domyślnie maszyny TN), `rama` — { cx, cy, radius } wspólne dla poziomów LOD (środek obrysu
+ * z góry i promień z modelu głównego — poziomy bez przeskoku położenia i wielkości).
+ */
+export async function konwertujMaszyne(buf, { budzet, promienRoli, sprite, dysze = [], kierunki = 96, mapa, rama } = {}) {
   await MeshoptSimplifier.ready;
   const glb = czytajGlb(buf);
-  const { obiekty, nieznane, pominiete, klapy } = trojkatyMaszyny(glb);
+  const { obiekty, nieznane, pominiete, klapy } = trojkatyMaszyny(glb, mapa);
   let wejscie = 0;
   const T = [], M = [];
   for (const o of obiekty.values()) {
@@ -237,10 +241,10 @@ export async function konwertujMaszyne(buf, { budzet, promienRoli, sprite, dysze
     y0 = Math.min(y0, P3[i + 1]); y1 = Math.max(y1, P3[i + 1]);
     z0 = Math.min(z0, P3[i + 2]); z1 = Math.max(z1, P3[i + 2]);
   }
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const cx = rama ? rama.cx : (x0 + x1) / 2, cy = rama ? rama.cy : (y0 + y1) / 2;
   for (let i = 0; i < P3.length; i += 3) { P3[i] -= cx; P3[i + 1] -= cy; }
   const dl = x1 - x0, sz = y1 - y0;
-  const radius = promienRoli * Math.max(dl, sz) / Math.max(sprite[0], sprite[1]);
+  const radius = rama ? rama.radius : promienRoli * Math.max(dl, sz) / Math.max(sprite[0], sprite[1]);
   // dysze MAIN z raportu eksportu: żar w gardzieli (`zar`) patrzy w tył i z góry go nie widać — za wylotem krótki
   // stożek części DYSZA (jak wylot brył zastępczych), świeci z ciągiem także przy kamerze z góry
   for (const d of dysze) {
@@ -276,6 +280,7 @@ export async function konwertujMaszyne(buf, { budzet, promienRoli, sprite, dysze
     wymiary: { dlugosc: +dl.toFixed(3), rozpietosc: +sz.toFixed(3), wysokosc: +(z1 - z0).toFixed(3), zMin: +z0.toFixed(3), zMax: +z1.toFixed(3) },
     promien: +radius.toFixed(4), promienRoli, spriteRoli: sprite.map((v) => +v.toFixed(3)),
     naEkranie: { dlugosc: +(dl * promienRoli / radius).toFixed(2), rozpietosc: +(sz * promienRoli / radius).toFixed(2) },
+    rama: { cx, cy, radius },
     czesci
   };
   return { dane, raport };
@@ -311,7 +316,8 @@ export function zapiszBin(d) {
 
 // ------------------------------------------------------------------------------------------------ podgląd (PNG)
 
-const PODGLAD_BARWY = ['#d3d8de', '#2e333a', '#3cc0ff', '#174656', '#ffb060', '#59626c', '#d9d6cc', '#ffffff', '#a4adb6', '#a09c95', '#9a6444'];
+const PODGLAD_BARWY = ['#d3d8de', '#2e333a', '#3cc0ff', '#174656', '#ffb060', '#59626c', '#d9d6cc', '#ffffff', '#a4adb6', '#a09c95', '#9a6444',
+  '#949596', '#888a8b', '#7e7f80', '#727373', '#616263', '#444445', '#4a4f55', '#272d36', '#853932'];
 const hexRgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 
 /** Podgląd do oceny odchudzenia: rzut z kamery pochylonej o `tilt` (0 — z góry), części w barwach palety, światło z góry-lewej. */
@@ -342,8 +348,8 @@ export function podglad(d, { px = 640, tilt = 0, obrot = 0 } = {}) {
     const nx = d.nor[ia * 3] + d.nor[ib * 3] + d.nor[ic * 3], ny = d.nor[ia * 3 + 1] + d.nor[ib * 3 + 1] + d.nor[ic * 3 + 1], nz = d.nor[ia * 3 + 2] + d.nor[ib * 3 + 2] + d.nor[ic * 3 + 2];
     const nl = Math.hypot(nx, ny, nz) || 1;
     const sw = part === P.NOZZLE || part === P.LAMP ? 1 : 0.35 + 0.65 * Math.max(0, (nx * L[0] + ny * L[1] + nz * L[2]) / nl);
-    const ton = part === P.HULL || part === P.PANEL || part === P.DARK || part === P.STEEL || part === P.COPPER ? 1 + (d.tone[ia] - 0.5) * 0.3 : 1;
-    const base = part === P.LAMP ? (d.tone[ia] < 0.25 ? [255, 40, 30] : d.tone[ia] > 0.9 ? [40, 255, 80] : [255, 245, 220]) : hexRgb(PODGLAD_BARWY[part] || '#ff00ff');
+    const ton = part === P.HULL || part === P.PANEL || part === P.DARK || part === P.STEEL || part === P.COPPER || part >= P.MARS_JASNY ? 1 + (d.tone[ia] - 0.5) * 0.3 : 1;
+    const base = part === P.LAMP ? (d.tone[ia] < 0.25 ? [255, 40, 30] : d.tone[ia] > 0.9 ? [40, 255, 80] : d.tone[ia] < 0.4 ? [120, 190, 255] : [255, 245, 220]) : hexRgb(PODGLAD_BARWY[part] || '#ff00ff');
     const col = base.map((c) => Math.min(255, Math.round(c * sw * ton)));
     const inv = 1 / area;
     const ix0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), ix1 = Math.min(px - 1, Math.ceil(Math.max(ax, bx, cx)));
