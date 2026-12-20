@@ -4,6 +4,9 @@ paths:
   - "src/gra/mysliwce/**"
   - "src/ai/fighterBrain.js"
   - "tests/mysliwce*.test.mjs"
+  - "tests/lodMaszynMarsa.test.mjs"
+  - "scripts/mysliwce-mars-gry.mjs"
+  - "scripts/blender/mars/eskadra/**"
 ---
 
 # Nowa gra: myśliwce i bombowce — eskadry pod Z, wrogie maszyny, walka w 3D
@@ -20,6 +23,32 @@ paths:
   poziomów służy ocenie progów. Przy wymuszeniu LOD 0,5 kadłubów maszyny używają LOD 0.
   Wypiek i zasady przełącznika w regule `gra-3d`.
 
+- MASZYNY MARSA: okręt zbudowany przez Marsa (klucz modelu kończy się na `-mars` — `okretMarsa` w `mysliwce.js`; dziś
+  `supercapital-mars`, po wpięciu też pancernik, niszczyciel, fregata) wypuszcza myśliwiec F-21 i bombowiec B-06 Marsa — jako
+  gracz (F2 „Okręt gracza” = Mars, Z) i jako okręt z AI po stronie piratów (F2 „Wróg wypuszcza myśliwce”; okręt z AI innej
+  strony maszyn nie wypuszcza — jak każdy nosiciel). Rdzeń daje rekordowi flagę MARS (`FLAGI_MASZYNY.MARS`, z nosiciela przy
+  starcie z wyrzutni; narzędzia — `wrogaEskadra({ mars: true })`); logika, broń i promień trafień maszyny bez zmian. Obraz
+  (`MASZYNY_MARSA` w `obraz.js`): myśliwiec, przechwytujący i szturmowy → myśliwiec Marsa (rodzaj ramki 6, promień 12),
+  bombowiec, torpedowiec i kanonierka → bombowiec Marsa (rodzaj 7, promień 16). Malowanie Marsa to części palety z barw
+  materiałów `Mars • *` (`FIGHTER_PART.MARS_*`, czerwone pasy stałe — bez akcentu strony i bez czerwieni piratów; strona
+  widać w barwie dysz i kresek), lampy `led` / `lod` / `bialy` → lampa czerwona / błękitna / biała. Ten sam materiał i
+  układ atrybutów (jeden pipeline); partie Marsa powstają tylko z modelem (`fighterGeometryRegistered`), bez pliku rodzaj
+  Marsa rysują partie maszyny TN tej roli. Poziomy (trójkąty po teście widoczności; TN dla porównania — myśliwiec /
+  przechwytujący / bombowiec / torpedowiec): myśliwiec Marsa 4452 / 1664 / 646 (TN 2660–3101 / 1560–1788 / 368–458),
+  bombowiec Marsa 6581 / 1929 / 1051 (TN 4161–4688 / 1930–2078 / 478–572) — ≤ 2× najcięższej maszyny TN roli na każdym
+  poziomie, strażnik `tests/lodMaszynMarsa.test.mjs`. Progi jak u maszyn TN (`LOD_MASZYN`: średnica 54 i 20 px CSS,
+  histereza ±12%), wymuszenie F2 `lodFloty`. Pełny model sceny Blendera (90 / 260 tys. trójkątów) gra nie używa.
+  ODTWORZENIE PLIKÓW: `node scripts/mysliwce-mars-gry.mjs --blender [--podglad=<katalog PNG>]` — Blender w tle
+  (`scripts/blender/mars/eskadra/scena.py -- mysliwiec|bombowiec lod`, ~3 s) składa z BRYŁ generatora trzy poziomy gry
+  (`oddalenie.py`, `LIMITY`: styl 1 — bryły z detalami, 2 — sylwetka z detalami, 3 — sama sylwetka: mniej wręg kadłuba
+  i owiewki, bez pylonów, ramek i wnętrza zamkniętej komory) do `.tmp/blender/eskadra-mars/eksport/<maszyna>-mars-lod{0,1,2}.glb`
+  katalogu roboczego, potem konwersja drogą maszyn TN (`konwertujMaszyne`, bez odchudzania, dysze z obiektów `Dysza •`,
+  środek i promień z LOD 0 wspólne dla poziomów) → `assets/fighters3d/{fighter,bomber}-mars.bin` (+ `modele.json`) i
+  `assets/lod3d/{fighter,bomber}-mars-lod{1,2}.bin`. Klapy komory bombowca zamknięte, wieża grzbietowa stała (jak TN).
+  W przeglądarce: `node scripts/webgpu/gra-zrzuty.mjs --sceny mysliwceMars [--query okretGracza=supercapital-mars]`
+  (okręt Marsa z AI, Z gracza, eskadra bombowców Marsa; zbliżenia auto i LOD 0 / 1 / 2, liczby `f3d.lod`; kod 1 — brak
+  maszyn Marsa, auto bez zmiany poziomu, pipeline w klatce); koszt wobec TN — `--sceny mysliwcePomiar --marka mars`
+  (te same eskadry z `wrogaEskadra({ mars })`, przebiegi po kolei z i bez `--marka`).
 - CO GRACZ MA (`/gra.html`): Z — START z hangarów Atlasa (sześć wyrzutni, kolejka co 0,26 s na wyrzutnię, katapulta burtą,
   klin przy burcie) → ESKORTA (cele do 6 km, nie dalej niż 8 km od Atlasa) → Z: ATAK (cel z namiaru T / celów wskazanych
   pierwszy — `ctx.celeWalki`, 16 km) → Z: POWRÓT (lądowanie w wyrzutniach startu) → Z: ESKORTA…; po wylądowaniu wszystkich

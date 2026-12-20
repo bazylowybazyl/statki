@@ -2057,6 +2057,85 @@ async function scenaMysliwcow() {
 }
 
 /**
+ * MASZYNY MARSA (reguła `mysliwce-gra`, „Maszyny Marsa”): okręt Marsa z AI (piraci) 9 km przed dziobem wypuszcza maszyny
+ * (F2 „Wróg wypuszcza myśliwce”), gracz Z (z `--query okretGracza=supercapital-mars` — maszyny Marsa gracza), eskadra
+ * bombowców Marsa obok (narzędzie `wrogaEskadra({ mars })`). Zbliżenia w pauzie: myśliwiec i bombowiec Marsa przy trzech
+ * zbliżeniach (auto) i przy wymuszonym LOD 0 / 1 / 2 (F2 `lodFloty`), kadr ogólny; liczby: maszyny z flagą MARS, partie
+ * (`f3d.byKind`, `f3d.lod`). Kod 1: brak maszyn Marsa, auto nie zmienia poziomu, pipeline w klatce.
+ */
+async function scenaMysliwcowMarsa() {
+  const M = `${HAK}.mysliwce`, P = `${HAK}.przelaczniki`, wynik = {};
+  const kl = async (code, kc) => {
+    await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: code.slice(-1).toLowerCase(), code, windowsVirtualKeyCode: kc });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: code.slice(-1).toLowerCase(), code, windowsVirtualKeyCode: kc });
+  };
+  await json(`${HAK}.reset()`); await czekaj(800);
+  await json(`${HAK}.walka.ustawAuto?.(1, false) ?? null`); await json(`${HAK}.walka.ustawAuto?.(2, false) ?? null`);
+  await json(`${M}.ustaw({ wrog: true })`);
+  const a0 = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz);
+  wynik.gracz = a0?.model ?? null;
+  wynik.idMars = await json(`${HAK}.ai.dodaj('supercapital-mars', { odl: 9000, bok: 0, ai: true })`);
+  await czekaj(600);
+  const [x0, y0, z0] = a0.pozycja;
+  await json(`${M}.wrogaEskadra({ x: ${x0 + 1500}, y: ${y0 + 1500}, z: ${z0 + 400}, rola: 'bomber', ile: 6, strona: 'tn', mars: true })`);
+  await kl('KeyZ', 90);
+  const t0 = Date.now();
+  let L = [];
+  while (Date.now() - t0 < 15000) {
+    L = await json(`${M}.lista()`);
+    if (L.some((f) => (f.flagi & 16) && !(f.flagi & 1) && f.strona === 3) && L.filter((f) => f.flagi & 1).length > 20) break;
+    await czekaj(500);
+  }
+  await czekaj(2500);
+  L = await json(`${M}.lista()`);
+  const ile = (w) => L.filter(w).length;
+  wynik.maszyny = { wszystkie: L.length, mars: ile((f) => f.flagi & 16), marsGracza: ile((f) => (f.flagi & 16) && (f.flagi & 1)),
+    marsWroga: ile((f) => (f.flagi & 16) && f.strona === 3), graczaBezMars: ile((f) => (f.flagi & 1) && !(f.flagi & 16)) };
+  console.log(`maszyny Marsa: ${JSON.stringify(wynik.maszyny)} (gracz: ${wynik.gracz})`);
+  if (!wynik.maszyny.marsWroga) { console.log('maszyny Marsa: okręt Marsa z AI nie wypuścił maszyn'); kod = 1; }
+  if (wynik.gracz === 'supercapital-mars' && wynik.maszyny.graczaBezMars) { console.log('maszyny Marsa: gracz na Marsie wypuścił maszyny TN'); kod = 1; }
+  await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 4000, 0], zoom: 0.08 })`); await klatki(6); await czekaj(300);
+  await zrzut('76-mars-kadr-zablokowana');
+  await json(`${HAK}.ustaw({ pauza: true })`); await klatki(3);
+  L = await json(`${M}.lista()`);
+  const a = (await json(`${HAK}.walka.okrety()`)).find((o) => o.gracz);
+  const stanObrazu = async () => (await json(`${M}.stan()`))?.obraz?.f3d ?? null;
+  wynik.lod = {};
+  for (const [nazwa, rodzaje] of [['mysliwiec', [0, 1, 2]], ['bombowiec', [3, 4, 5]]]) {
+    const f = L.find((q) => (q.flagi & 16) && rodzaje.includes(q.rodzaj));
+    if (!f) { console.log(`maszyny Marsa: brak ${nazwa} do zbliżenia`); continue; }
+    const przes = [f.x - a.pozycja[0], f.y - a.pozycja[1], f.z - a.pozycja[2]].map((v) => +v.toFixed(1));
+    const auto = [];
+    for (const zoom of [8, 1.6, 0.35, 0.12]) {
+      await json(`${HAK}.kamera({ tryb: 'wolna', az: 140, kat: 62, przes: [${przes}], zoom: ${zoom} })`); await klatki(8); await czekaj(300);
+      await zrzut(`77-mars-${nazwa}-auto-z${zoom}`);
+      const o = await stanObrazu();
+      auto.push({ zoom, lod: o?.lod, byKind: o?.byKind });
+    }
+    const wym = [];
+    for (const l of [0, 1, 2]) {
+      await json(`${P}.ustaw('lodFloty', ${l})`);
+      for (const zoom of [8, 1.6]) {
+        await json(`${HAK}.kamera({ tryb: 'wolna', az: 140, kat: 62, przes: [${przes}], zoom: ${zoom} })`); await klatki(8); await czekaj(300);
+        await zrzut(`78-mars-${nazwa}-lod${l}-z${zoom}`);
+      }
+      wym.push({ lod: l, f3d: (await stanObrazu())?.lod });
+    }
+    await json(`${P}.ustaw('lodFloty', -1)`); await klatki(4);
+    wynik.lod[nazwa] = { auto, wymuszone: wym };
+    console.log(`maszyny Marsa: ${nazwa} — auto ${JSON.stringify(auto.map((q) => [q.zoom, q.lod]))}, wymuszone ${JSON.stringify(wym.map((q) => q.f3d))}`);
+    // auto: z bliska LOD 0 przeważa, z daleka LOD 2 — inaczej przełączanie nie działa
+    const p0 = auto[0].lod, p3 = auto[auto.length - 1].lod;
+    if (!(p0 && p3 && p0[0] > 0 && p3[2] > p3[0])) { console.log(`maszyny Marsa: auto LOD bez zmiany poziomu (${JSON.stringify([p0, p3])})`); kod = 1; }
+  }
+  await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await klatki(2);
+  const s = await json(`${HAK}.stats()`);
+  wynik.pipelineSync = s.pipelineSync; wynik.bledy = s.bledy.length;
+  if (s.pipelineSync > 0) { console.log(`maszyny Marsa: pipeline'y w klatce ${s.pipelineSync}`); kod = 1; }
+  return wynik;
+}
+
+/**
  * POMIAR ROZDZIELAJĄCY (myśliwce, runda 4 przeglądu): skąd płaskie +1,56 ms GPU kotła w 5120 × 1440 — obraz maszyn czy CIWS
  * Atlasa (kocioł 2,5 km od Atlasa jest w zasięgu jego obrony punktowej). Ta sama bitwa (`--eskadry`, domyślnie 12) w wariantach,
  * każdy od resetu i po kolei: odniesienie, PD wyłączona, wygląd CIWS „białe iskry” / „strumień”, tarcze wyłączone, partie maszyn
@@ -2140,22 +2219,26 @@ async function scenaMysliwcePomiar() {
     const [x0, y0, z0] = a.pozycja;
     for (let k = 0; k < N; k++) {
       const strona = k % 2 ? 'piraci' : 'tn', bok = (Math.floor(k / 2) - (N / 4 - 0.5)) * 600;
-      await json(`${M}.wrogaEskadra({ x: ${x0 + bok}, y: ${y0 + 2500 + (k % 2 ? 1250 : -1250)}, z: ${z0 + 300}, rola: 'multirole', ile: 9, strona: '${strona}' })`);
+      // `--marka mars` — te same eskadry jako maszyny Marsa (porównanie kosztu obrazu z maszynami TN, przebiegi po kolei)
+      await json(`${M}.wrogaEskadra({ x: ${x0 + bok}, y: ${y0 + 2500 + (k % 2 ? 1250 : -1250)}, z: ${z0 + 300}, rola: '${args.rola || 'multirole'}', ile: 9, strona: '${strona}', mars: ${args.marka === 'mars'} })`);
     }
-    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 2500, 0], zoom: 0.12 })`);
+    // `--zoomPomiar` — kadr bliżej (maszyny na wyższych poziomach LOD), domyślnie 0,12
+    await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 2500, 0], zoom: ${Number(args.zoomPomiar) || 0.12} })`);
     await czekaj(3000);
     const P = [], t0 = Date.now();
     const fx0 = (await json(`${HAK}.walka.stats()`))?.fx || {};
     while (Date.now() - t0 < czasS * 1000) {
       await czekaj(250);
       const s = await json(`${HAK}.stats()`), m = await json(`${M}.stan()`), it = await json(`${HAK}.interfejs?.stan?.()?.pomiar ?? null`);
+      const lod = m?.obraz?.f3d?.lod || [0, 0, 0];
       P.push({ krok: s.fizyka.krokMs, mys: m?.krok?.mysliwceMs ?? 0, walka: m?.krok?.walkaMs ?? 0, gpu: s.klatka.gpuMs, cpu: s.klatka.cpuMs, fps: s.klatka.fps, n: m?.n ?? 0,
+        rys: s.klatka.rysunki ?? 0, l0: lod[0], l1: lod[1], l2: lod[2],
         radar: it?.radarMs ?? 0, nakl: it?.nakladkaMs ?? 0, encje: it?.encjeMs ?? 0, obrazMys: m?.obraz?.ms ?? 0 });
     }
     const fx1 = (await json(`${HAK}.walka.stats()`))?.fx || {}, sek = (Date.now() - t0) / 1000;
     const naS = (k) => +(((fx1[k] || 0) - (fx0[k] || 0)) / sek).toFixed(1);
     wynik[klucz] = { efekty: war, maszyn: sr(P, 'n'), krokMs: sr(P, 'krok'), krokMaxMs: mx(P, 'krok'), mysliwceMs: sr(P, 'mys'), mysliwceMaxMs: mx(P, 'mys'), walkaMs: sr(P, 'walka'),
-      gpuMs: sr(P, 'gpu'), cpuMs: sr(P, 'cpu'), fps: sr(P, 'fps'), probek: P.length,
+      gpuMs: sr(P, 'gpu'), cpuMs: sr(P, 'cpu'), fps: sr(P, 'fps'), probek: P.length, rysunki: sr(P, 'rys'), lod: [sr(P, 'l0'), sr(P, 'l1'), sr(P, 'l2')], marka: args.marka || 'tn',
       // WeaponFx na sekundę (liczniki fasady) i części CPU strony: interfejs (radar ~10 Hz, nakładka, encje), obraz maszyn
       fxNaS: { strzaly: naS('shots'), wyloty: naS('muzzles'), tanieWyloty: naS('cheapMuzzles'), trafienia: naS('impacts'), tanieTrafienia: naS('cheapImpacts') }, pociskiFx: fx1.bullets ?? null,
       cpuCzesci: { radarMs: sr(P, 'radar'), nakladkaMs: sr(P, 'nakl'), encjeMs: sr(P, 'encje'), obrazMaszynMs: sr(P, 'obrazMys') } };
@@ -6277,6 +6360,8 @@ try {
         raport.sceny.mysliwce = await scenaMysliwcow();
       } else if (sc === 'kreski') {
         raport.sceny.kreski = await scenaKresek();
+      } else if (sc === 'mysliwceMars') {
+        raport.sceny.mysliwceMars = await scenaMysliwcowMarsa();
       } else if (sc === 'mysliwcePomiar') {
         raport.sceny.mysliwcePomiar = await scenaMysliwcePomiar();
       } else if (sc === 'mysliwceRozdziel') {
