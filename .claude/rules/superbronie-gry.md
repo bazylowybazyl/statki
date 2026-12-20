@@ -50,8 +50,10 @@ paths:
   twardość 0,7 / 0,55 / 0,45, napęd pancernika / niszczyciela / fregaty. Dysze MAIN w barwie ARES z części silników
   (pancernik 6 z bocznymi w gondolach, M-07 3 z osiowym, M-14 2; promień 0,8 × pół przekroju pudła dyszy).
 - WIEŻA NA PODSTAWIE: wieniec rodziny Marsa (`WIENIEC_MARSA`, jednostki generatora) = 0,95 × promień podstawy (pół mniejszego
-  boku pudła części) — skala wieży per gniazdo (`gniazda.js`), podstawa zostaje w obrazie. Uzbrojenie (stanowiska modelu,
-  dolne baterie to kopie podstaw z kołnierzem):
+  boku pudła części albo `wieniec` z eksportu) — skala wieży per gniazdo (`gniazda.js`), podstawa zostaje w obrazie. Wieże
+  na skosach burt pancernika (22,5°) i „Obrona P / L” M-07 (29°) stoją prostopadle do płyty jak w modelu (`w.osie`, reguła
+  `walka-3d`, „ORIENTACJA MOCOWANIA”) i sięgają też w dół za burtę. Uzbrojenie (stanowiska modelu; dolne baterie pancernika
+  i M-07 to toczone kołnierze, M-14 — kopia gniazda „Obrony dolnej”):
   - pancernik: Valkyrie × 2 (bateria główna i dziobowa w osi), na skosach burt Flak (P1 / L1), Phobos (P2 / L2), Hydra
     (P3 / L3); pod dnem Phobos × 2, Flak × 2, laser PD × 2;
   - M-07: Valkyrie (bateria główna), laser PD na skosach („Obrona P / L”), Hydra z wyrzutni pionowej („Dwa bloki
@@ -67,7 +69,8 @@ paths:
   supercapitalem); stan `ok.deimos` jak Deimos, obraz `profilDziala('mars_grot')`, dźwięk Deimosa.
 - Testy: `tests/marsOkrety.test.mjs`, `tests/dolneBaterie.test.mjs`, `tests/lodFloty.test.mjs`. Strona:
   `node scripts/webgpu/gra-zrzuty.mjs --sceny flotaMarsa --out .tmp/mars-okrety` (panel G → „Flota Marsa” po stronie wroga,
-  każdy okręt z bliska w LOD 0 z góry i od spodu, z daleka w LOD 1 / 2, potem 14 s walki — kod 1, gdy któryś nie strzela).
+  każdy okręt z bliska w LOD 0 z góry i od spodu, z daleka w LOD 1 / 2, potem 14 s walki — kod 1, gdy któryś nie strzela);
+  `--sceny wiezeMarsa` — pochylone wieże obu burt w spoczynku, z celem z boku i z góry, Bellator dla porównania.
 
 ## Hexlance (4) i Gungnir (8)
 

@@ -6540,6 +6540,58 @@ try {
           await json("document.body.classList.remove('bez-hud')");
         }
         await json(`${HAK}.ustaw({pauza:false})`);
+      } else if (sc === 'wiezeMarsa') {
+        // Wieże na skosach burt (pancernik, M-07) pochylone jak w modelu: zbliżenia obu burt w spoczynku, potem z celem
+        // z boku i z góry (AI celuje swoimi wieżami w Bellatora TN), plus okręt TN dla porównania.
+        const czasFiz = () => json(`${HAK}.stats().fizyka.czas`);
+        const biegnij = async (s) => {
+          const t0 = await czasFiz(), w0 = Date.now();
+          await json(`${HAK}.ustaw({pauza:false})`);
+          while ((await czasFiz()) < t0 + s) { if (Date.now() - w0 > 60000) throw new Error('wiezeMarsa: fizyka stoi'); await klatki(4); }
+          await json(`${HAK}.ustaw({pauza:true})`); await klatki(4);
+        };
+        const kadr = async (nazwa, cel, gracz, zoom, az, kat) => {
+          await json(`${HAK}.kamera({ tryb:'wolna', az:${az}, kat:${kat}, zoom:${zoom}, przes:[${cel.map((x, i) => x - gracz[i])}] })`);
+          await klatki(8);
+          await zrzut(nazwa);
+        };
+        const wynik = {};
+        for (const [model, zoom] of [['pancernik-mars', 2.2], ['niszczyciel-mars', 4.5], ['bellator', 2]]) {
+          await json(`${HAK}.reset()`); await klatki(4);
+          await json(`${HAK}.ustaw({pauza:true})`);
+          let st = await json(`${HAK}.ai.stan()`);
+          const g = st.find((o) => o.gracz).pozycja, p0 = [g[0] + 7000, g[1], g[2]];
+          await json(`${HAK}.ai.dodajW(${JSON.stringify(model)}, { x:${p0[0]}, y:${p0[1]}, z:${p0[2]}, kurs:0, strona:'piraci', ai:false })`);
+          await klatki(4);
+          st = await json(`${HAK}.ai.stan()`);
+          const ja = st.find((o) => o.model === model && !o.gracz);
+          await json("document.body.classList.add('bez-hud')");
+          const krotko = model.split('-')[0];
+          // przód okrętu +X: kamera z południa widzi prawą burtę (P), z północy — lewą (L)
+          await kadr(`wieze-${krotko}-P`, ja.pozycja, g, zoom, 0, 62);
+          if (model === 'bellator') { await json("document.body.classList.remove('bez-hud')"); continue; }
+          await kadr(`wieze-${krotko}-L`, ja.pozycja, g, zoom, 180, 62);
+          // cel z boku: Bellator TN 2600 j. za lewą burtą, na tej samej wysokości
+          await json(`${HAK}.ai.dodajW('bellator', { x:${ja.pozycja[0]}, y:${ja.pozycja[1] + 2600}, z:${ja.pozycja[2]}, kurs:0, strona:'tn', ai:false })`);
+          await json(`${HAK}.ai.wlacz(${ja.id}, true)`);
+          await biegnij(3);
+          st = await json(`${HAK}.ai.stan()`);
+          let jaT = st.find((o) => o.id === ja.id);
+          await kadr(`wieze-${krotko}-cel-bok`, jaT.pozycja, g, zoom, 180, 70);
+          // cel z góry: ten sam Bellator nad lewą burtą, 2400 j. wyżej
+          const cel = st.find((o) => o.model === 'bellator' && o.strona === 'tn');
+          await json(`${HAK}.walka.usunOkret(${cel.id})`); await klatki(2);
+          await json(`${HAK}.ai.dodajW('bellator', { x:${jaT.pozycja[0]}, y:${jaT.pozycja[1] + 900}, z:${jaT.pozycja[2] + 2400}, kurs:0, strona:'tn', ai:false })`);
+          await biegnij(3);
+          st = await json(`${HAK}.ai.stan()`);
+          jaT = st.find((o) => o.id === ja.id);
+          await kadr(`wieze-${krotko}-cel-gora`, jaT.pozycja, g, zoom, 180, 78);
+          wynik[model] = { strzaly: (await json(`${HAK}.ai.strzaly()`))[ja.id] || 0 };
+          await json("document.body.classList.remove('bez-hud')");
+        }
+        await json(`${HAK}.reset()`); await json(`${HAK}.ustaw({pauza:false})`);
+        raport.sceny.wiezeMarsa = wynik;
+        console.log(`wiezeMarsa: ${JSON.stringify(wynik)}`);
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'wybuchReaktora') {

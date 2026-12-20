@@ -77,10 +77,13 @@ paths:
 - `walka/gniazda.js` — wieże z danych szkieletu (`plyty.json`): `czesc__bron-<rodzaj>-NNN` (wieża jest częścią modelu:
   czop w `transformacja.poczatek`, obraz chowa część i rysuje model broni) i `czesc__gniazdo-NNN` Atlasa (rodzaj z rozmiaru pudła — `ATLAS_GNIAZDA`, Yamato na `YAMATO_ATLASA`;
   małe gniazda z `pd: true` — CIWS, pokrywy komór — bez broni).
-- DOLNE BATERIE są standardem okrętów bojowych. Eksport ustawia `gora: -1` na części broni albo gnieździe
-  Atlasa i obraca model wokół osi X. Bez pola działa znak lokalnej osi Z z macierzy, a dla starych danych bez obu
-  zostaje wysokość względem przekroju. Lokalna rama wieży odwraca Y i Z razem. Ograniczniki pochylenia są lokalne,
-  grupa broni wspólna dla obu pokładów. AUTO wybiera cel osobno dla każdej wieży.
+- ORIENTACJA MOCOWANIA. Dolne baterie (standard okrętów bojowych): eksport ustawia `gora: -1` na części broni albo
+  gnieździe Atlasa i obraca model wokół osi X; bez pola — znak osi Z z macierzy, w starych danych bez obu — wysokość
+  względem przekroju; rama wieży odwraca Y i Z razem. Mocowanie POCHYLONE (okręty Marsa: skosy burt, decyzja użytkownika
+  2026-12-20 „Pochyl jak w modelu”): `w.osie` (`osieMocowania`, obrót z macierzy węzła GLB, oś obrotu = normalna płyty)
+  zamiast znaku — `ramaWiezy`, obraz `wieze3D.js`, kurs bojowy AI (`burtyModelu`) i zdarzenie urwanego stanowiska
+  liczą osie mocowania × pozę płyty; oś w pionie zostaje na dawnej ścieżce bit w bit (`tests/wiezePochylone.test.mjs`).
+  Ograniczniki pochylenia lokalne, grupa broni wspólna dla pokładów, AUTO wybiera cel osobno dla każdej wieży.
 - Płyta nośna → barbeta → broń. Każda część wskazuje nazwę podpory w `podpora`, ma własne mocowania do szkieletu
   w obu profilach. `mocowaniaZJson` buduje odwrotną listę `osprzet`. Zerwanie lub ukrycie podpory zabiera osprzęt.
   Stała mapa wysokości dla celowania i styku pomija części z `ruchomaWieza` zastępowane w grze (lufy w pozie
@@ -113,13 +116,10 @@ paths:
     `_torWlasny` puszcza promień w ramie M po SIATCE TRAFIEŃ własnego okrętu (płyty, belki, inne wieże — ta sama geometria
     co trafienie; bez obiektu mocowania tej wieży, długość 2 × promień + 100 j.); tor przecina okręt → ten pocisk nie wychodzi
     (`licz.wlasnyTor`). Mapa wysokości przed spustem zostaje (tania, nie obraca wieży w kadłub), ale nie widzi belek, wież
-    obok ani rozrzutu luf — z niej szły trafienia własne w ruchu i zwrocie (~0,25 / s). Pomiar: 0 trafień własnych, ubytek
-    strzałów 1–3,5% (tylko te, które trafiały siebie; bez ruchu 0), krok walki bez zmian (~0,18 ms) — test `walkaAutomat`,
-    scena `kierowanie` (`fx.trafieniaWlasne` = 0). Koszt: jedno zapytanie siatki na pocisk przy wyjściu (jak krok lecącego
-    pocisku przy okręcie); zapytanie alokuje ~2–3,5 KB (promień w płyty `promienWObiekty` — DŁUG tej ścieżki, płaci go też
-    każdy lecący pocisk; DDA siatki po zamianie literału `Infinity` na 1e300 już nie: 1123 → 35 B — PUŁAPKA V8: zmienna
-    pętli z `Infinity` w kodzie zoptymalizowanym trzyma liczbę w pudełku; zamiana nie zmienia wyniku — 16 000 promieni
-    w czterech modelach, 0 rozbieżności).
+    obok ani rozrzutu luf — z niej szły trafienia własne w ruchu i zwrocie. Test `walkaAutomat`, scena `kierowanie`
+    (`fx.trafieniaWlasne` = 0). Koszt: jedno zapytanie siatki na pocisk przy wyjściu; zapytanie alokuje ~2–3,5 KB
+    (`promienWObiekty` — DŁUG tej ścieżki). PUŁAPKA V8: zmienna pętli z literałem `Infinity` w kodzie zoptymalizowanym
+    trzyma liczbę w pudełku — w DDA siatki stoi 1e300. Pomiary: `docs/nowa-gra/KROK3-walka-2026-12-13.md`.
   - WŁASNY OKRĘT W TRAFIENIU: pocisk i wiązka przez `WALKA.wykluczS` od wyjścia nie trafiają strzelca wcale (tor już
     sprawdzony; w kroku po wyjściu zwrot i drgania płyt przesuwały kadłub o ułamek jednostki wobec toru). RAKIETA startuje
     z komory i skręca do celu nad własnym kadłubem (tor przy wyjściu nic o tym nie mówi) — nie trafia strzelca, dopóki nie
@@ -135,10 +135,8 @@ paths:
     WYBUCH OBOK KADŁUBA (`_wybuchObok`): rakieta, która odpaliła bez trafienia (wnęka, przerwa między modułami frachtowca,
     dziura po wcześniejszych trafieniach), sprawdza odcinek dalej po torze na promień wybuchu karty (`explosionRadius`,
     `WYBUCH_BRONI`) — kadłub albo pole tam = trafienie (`licz.rakObok`). To odpowiednik obrażeń obszarowych STAREJ gry
-    (`rocketSim._applyBlastDamage`: promień wybuchu, 30–100% obrażeń) — jeden punkt, bez kuli. Liczby (Node, `scripts/
-    obrona-punktowa.mjs --scen A`, 72 rakiety): bez tarcz 45 kadłub / 27 próżnia → 72 / 0; z tarczami 37 / 18 tarcza / 17 →
-    54 / 18 / 0; salwa Atlasa w frachtowca 38 / 19 → 52 / 5 (resztę zostawia rozbity mały okręt) — test `walkaAutomat`
-    („rakiety: …”).
+    (`rocketSim._applyBlastDamage`: promień wybuchu, 30–100% obrażeń) — jeden punkt, bez kuli. Test `walkaAutomat`
+    („rakiety: …”), liczby: `docs/nowa-gra/KROK3-walka-2026-12-13.md`.
   - trafienie: odcinek kroku w RUCHU WZGLĘDNYM każdego okrętu (początek w ramie z początku kroku, koniec — z końca) →
     pudło okrętu → siatka trafień → promień o długości odcinka; najbliższe wśród WSZYSTKICH okrętów, także własnego
     (własny okręt: wyżej, „WŁASNY OKRĘT W TRAFIENIU”); prawo trafienia jak strzał dema (`ScenaSzkieletu._trafienie`).
