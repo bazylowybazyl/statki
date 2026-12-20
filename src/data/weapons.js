@@ -796,6 +796,14 @@ export const MASTER_WEAPONS = {
     chargeTime: 3, structuralPenetration: { depth: 620, radius: 7 }, barrels: 8, barrelsPerShot: 2, burstCount: 4, burstDelay: 0.30,
     energyCost: 200, recoil: 100, shake: 45, vfxColor: '#ff6030',
     description: 'Osiowa bateria ośmiu dział szynowych. Po ładowaniu oddaje cztery salwy parami.'
+  },
+  // Niszczyciel M-07: stałe szyny w korycie dziobu (jak Deimos — strzał tylko w stożku od osi dziobu), jedna lufa.
+  mars_grot: {
+    id: 'mars_grot', name: 'Grot', mountType: 'builtin', category: 'rail', size: 'Capital',
+    baseDamage: 900, baseRange: 6000, baseSpeed: 16000, cooldown: 14, spread: 0,
+    chargeTime: 1.6, structuralPenetration: { depth: 320, radius: 5 }, barrels: 1, barrelsPerShot: 1, burstCount: 1, burstDelay: 0.3,
+    energyCost: 90, recoil: 60, shake: 22, vfxColor: '#ff6030',
+    description: 'Osiowe działo szynowe niszczyciela M-07. Po ładowaniu wystrzeliwuje jeden ciężki pocisk wzdłuż osi dziobu.'
   }
 };
 

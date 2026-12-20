@@ -19,6 +19,7 @@ import { fxNoise } from '../fx/noise.js';
 import { fxRandom } from '../fx/fxRandom.js';
 import { STRUGA_LOTU } from '../../okrety-szkielet/lot.js';
 import { POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
+import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 
 const { makeJetMaterial, STRIDE, ATTRS } = SideJetInternals;
 /** Paleta strug Atlasa (MAIN_EXHAUST_PALETTES: 1 — plazma). */
@@ -79,14 +80,16 @@ export const ZAWOR_AUTOMATU = Object.freeze({ wl: 0.12, wyl: 0.06 });
 const _p = [0, 0, 0], _d = [0, 0, 0], _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 
 // Mars ma otwarte dysze bez płytki żaru. Eksporter osadza początek części
-// na osi wylotu, na tylnej krawędzi listków (r = 39 w jednostkach generatora).
+// na osi wylotu, na tylnej krawędzi listków (supercapital: r = 39 w jednostkach generatora;
+// pancernik, M-07, M-14: 0,8 × pół mniejszego przekroju pudła dyszy — obrys listków).
 function wylotyMarsa(d) {
   const wynik = [], ob = d.pj.obiekty;
   for (let plyta = 0; plyta < ob.length; plyta++) {
     if (!ob[plyta].nazwa.startsWith('czesc__silnik-')) continue;
-    const [x, y, z] = ob[plyta].transformacja.poczatek;
-    wynik.push({ plyta, r: 39 * 1550 / 2449.6,
-      p: [x - d.com[0], y - d.com[1], z - d.com[2]], d: [-1, 0, 0] });
+    const e = ob[plyta], [x, y, z] = e.transformacja.poczatek;
+    const r = d.klucz === 'supercapital-mars' ? 39 * 1550 / 2449.6
+      : 0.4 * Math.min(e.pudlo.max[1] - e.pudlo.min[1], e.pudlo.max[2] - e.pudlo.min[2]);
+    wynik.push({ plyta, r, p: [x - d.com[0], y - d.com[1], z - d.com[2]], d: [-1, 0, 0] });
   }
   return wynik;
 }
@@ -96,7 +99,7 @@ function wylotyMarsa(d) {
 const _wyloty = new WeakMap();
 function wylotyModelu(d) {
   if (_wyloty.has(d.glb)) return _wyloty.get(d.glb);
-  if (d.klucz === 'supercapital-mars') {
+  if (MODELE_SZKIELETU[d.klucz]?.mars) {
     const wynik = wylotyMarsa(d);
     _wyloty.set(d.glb, wynik);
     return wynik;
@@ -133,7 +136,7 @@ export class DyszeOkretu {
     this.okret = okret;
     this.zasilanie = zasilanie;
     const k = okret.d.klucz;
-    this.paletaMain = k === 'supercapital-mars' ? ARES : SIDE_JET_PALETTES[k === 'atlas' ? PALETA_DYSZ : 0];
+    this.paletaMain = MODELE_SZKIELETU[k]?.mars ? ARES : SIDE_JET_PALETTES[k === 'atlas' ? PALETA_DYSZ : 0];
     this.glowne = zasilanie ? wylotyModelu(okret.d).map(n => ({
       ...n, stan: createSideJetState(), wylot: [0, 0, 0], os: [0, 0, 0], dym: false
     })) : [];

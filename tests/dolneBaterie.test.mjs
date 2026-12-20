@@ -16,6 +16,9 @@ const dane = { skip: !saDaneOkretow };
 // [razem, pod kadłubem]. Każda komora lub wieża liczy się raz, bez względu na liczbę luf.
 const uzbrojenie = {
   'supercapital-mars': { mars_phobos: [5, 2], mars_valkyrie: [3, 1], mars_pd: [4, 2], mars_flak: [3, 1], mars_hydra: [4, 0] },
+  'pancernik-mars': { mars_valkyrie: [2, 0], mars_phobos: [4, 2], mars_hydra: [2, 0], mars_flak: [4, 2], mars_pd: [2, 2] },
+  'niszczyciel-mars': { mars_valkyrie: [1, 0], mars_pd: [2, 0], mars_hydra: [1, 0], mars_phobos: [2, 2], mars_flak: [2, 2] },
+  'fregata-mars': { mars_phobos: [2, 1], mars_hydra: [2, 0], torpedo_salvo: [2, 0], mars_flak: [1, 1], mars_pd: [1, 0] },
   atlas: { special_yamato_cannon: [8, 4], railgun_mk2: [12, 4], ciws_mk1: [19, 6], missile_rack: [19, 0] },
   bellator: { railgun_mk2: [10, 4], ciws_mk1: [6, 2], missile_rack: [4, 0] },
   'iron-skull': { pirate_ripper: [4, 2], pirate_fang: [8, 2] },

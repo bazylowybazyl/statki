@@ -47,6 +47,12 @@ export const RODZINY_WIEZ = Object.freeze({
   cruise: Object.freeze({ t: [0.5, 8.2], lufy: [[-5, 0], [0, 0], [5, 0]], przes: null, wylot: 15.5, pion: [0, 60], wyrzutnia: true })
 });
 
+/**
+ * Promień wieńca obrotnicy wież Marsa w jednostkach generatora (`wiezeMarsa.js`: `wieniec(R, r, …)`). Okręty Marsa
+ * z `wiezeZPodstawy` (pancernik, M-07, M-14) dobierają skalę wieży tak, żeby wieniec wypełnił podstawę z Blendera.
+ */
+export const WIENIEC_MARSA = Object.freeze({ marsValkyrie: 39, marsPhobos: 32, marsHydra: 19, marsFlak: 15, marsPd: 13 });
+
 /** Broń → rodzina modelu 3D (podzbiór `WEAPON3D_FAMILY` obrazu — te bronie, które stoją na gniazdach okrętów). */
 export const RODZINA_BRONI = Object.freeze({
   mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_hydra: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd',

@@ -19,6 +19,11 @@ export function gotowaFlota(modele, n) {
   return lista;
 }
 
+/** Skład floty Marsa (przycisk „Flota Marsa” — strona wybrana jawnie, Mars nie ma strony domyślnej). */
+export const SKLAD_MARSA = Object.freeze(['supercapital-mars', 'pancernik-mars', 'niszczyciel-mars', 'niszczyciel-mars',
+  'fregata-mars', 'fregata-mars', 'fregata-mars']);
+export function flotaMarsa(modele) { return SKLAD_MARSA.filter((k) => modele[k]); }
+
 // Rzut z góry z mapy wysokości kadłuba. Jeden odcinek na ciąg pełnych komórek w wierszu, raz na model.
 function sylwetka({ W, H, top }) {
   let d = '';
@@ -78,6 +83,7 @@ export function panelFlot(ctx) {
     <div class="rzad nazwy"><span>Model</span><span class="tn">Moja flota</span><span class="piraci">Wróg</span></div>
     ${klucze.map((k) => wiersz(k, fiz.modele[k])).join('')}
     <div class="rozmiary"><span>Na stronę</span>${ROZMIARY.map((n) => `<button data-ile="${n}">${n}</button>`).join('')}</div>
+    <div class="rozmiary mars"><span>Flota Marsa</span><button data-mars="tn">${NAZWY.tn}</button><button data-mars="piraci">${NAZWY.piraci}</button></div>
     <div class="posilki">
       <button class="tn" data-flota="tn"></button>
       <button class="piraci" data-flota="piraci"></button>
@@ -172,6 +178,11 @@ export function panelFlot(ctx) {
     if (d.ile) {
       rozmiar = +d.ile;
       for (const strona of STRONY) floty[strona] = gotowaFlota(fiz.modele, rozmiar);
+      tryb = 'sklad';
+    }
+    if (d.mars) {
+      floty[d.mars] = flotaMarsa(fiz.modele);
+      rozmiar = null;
       tryb = 'sklad';
     }
     if (d.zmien) {

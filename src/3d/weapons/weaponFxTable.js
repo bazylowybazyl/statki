@@ -39,6 +39,7 @@ export const WEAPON_FX = Object.freeze({
   mars_pd: W('laserPD', 'pdbeam', { pd: true, short: 'Laser PD · Mars' }),
   mars_flak: W('flak', 'salvo', { pd: true, short: 'Flak · Mars' }),
   mars_deimos: W('valkyrie', 'charge', { charge: 3, short: 'Deimos' }),
+  mars_grot: W('valkyrie', 'charge', { charge: 1.6, short: 'Grot' }),
   hexlance_siege: W('hexlance', 'charge', { charge: 1.2, short: 'Hexlance' }),
   siege_railgun: W('mjolnir', 'charge', { charge: 3.0, short: 'Mjolnir' }),
   special_valkyrie_railgun: W('valkyrie', 'charge', { charge: 0.28, short: 'Valkyrie' }),

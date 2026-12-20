@@ -96,6 +96,8 @@ body:has(#perf-gry:not([hidden])) #floty-panel [data-perf] { color: var(--tn); }
 #floty-panel .rozmiary span { color: var(--dim); margin-right: 6px; }
 #floty-panel .rozmiary button { flex: 1; padding: 0; }
 #floty-panel .rozmiary [aria-pressed=true] { border-color: var(--accent); background: #ffb07020; color: var(--accent); }
+#floty-panel .rozmiary.mars { margin-top: 0; }
+#floty-panel .rozmiary.mars button { min-height: 26px; }
 #floty-panel .posilki button { min-height: 36px; }
 #floty-panel .bitwa { width: 100%; margin-top: 9px; color: #201206; background: var(--accent); border: none; min-height: 40px; font: bold 15px "Segoe UI", system-ui, sans-serif; }
 #floty-panel .info, #floty-panel footer { font: 12px/1.45 "Segoe UI", system-ui, sans-serif; color: var(--dim); }

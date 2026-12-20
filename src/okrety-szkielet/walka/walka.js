@@ -198,8 +198,10 @@ export function wylotLufyT(w, YP, k, P, M, outP, outD) {
   const R = w.rodzina ? RODZINY_WIEZ[w.rodzina] : null, s = w.skala;
   let lx, ly, lz, dx, dy, dz;
   if (!R) {
-    // komora pionowa: porty wzdłuż osi przód (−5, 0, 5 j. × skala), 2 j. nad czopem
-    lx = ((k % 3) - 1) * 5 * s; ly = 0; lz = 2; dx = 0; dy = 0; dz = 1;
+    // komora pionowa: porty wzdłuż osi przód (−5, 0, 5 j. × skala), 2 j. nad czopem; tuba (wyloty torped M-14): dwa porty
+    // w poprzek, 1 j. przed czołem, wylot w osi przód mocowania
+    if (w.tuba) { lx = 1; ly = (k & 1 ? 1.5 : -1.5) * s; lz = 0; dx = 1; dy = 0; dz = 0; }
+    else { lx = ((k % 3) - 1) * 5 * s; ly = 0; lz = 2; dx = 0; dy = 0; dz = 1; }
   } else {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const fx = cp * cy, fy = cp * sy, fz = sp;            // lufa
@@ -797,9 +799,9 @@ export class Walka {
     return j;
   }
 
-  /** Osiowa lufa Deimosa. Kierunek jednostkowy w świecie, zasięg superbroni niezależny od nastaw dział. */
+  /** Osiowa lufa Deimosa / Grota. Kierunek jednostkowy w świecie, zasięg superbroni niezależny od nastaw dział. */
   strzalDeimosa(ok, numerLufy, x, y, z, dx, dy, dz) {
-    const b = ok.model.bodies[0], d = MASTER_WEAPONS.mars_deimos, v = d.baseSpeed;
+    const b = ok.model.bodies[0], d = ok.deimos?.cfg.karta || MASTER_WEAPONS.mars_deimos, v = d.baseSpeed;
     this._vPunktu(b.vel, b.angVel, b.pos, x, y, z, _v);
     const j = this.pociskZewnetrzny(d.id, x, y, z, dx * v + _v[0], dy * v + _v[1], dz * v + _v[2],
       _v[0], _v[1], _v[2], 2 * d.baseRange / v, indeksStrony(ok.strona || 'neutralny'), ok.id, numerLufy);

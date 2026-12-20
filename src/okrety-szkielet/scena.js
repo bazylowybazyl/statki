@@ -46,7 +46,7 @@ import { Wnetrznosci } from './wnetrznosci/wnetrznosci.js';
 // AGENT (bomby, 2026-12-15): bomba atomowa i plazmowa z dema miasta (klawisze 5 / 6 gry) — `walka/bomby.js`
 import { Bomby } from './walka/bomby.js';
 import { Superbronie } from './walka/superbronie.js';
-import { BateriaDeimosa } from './walka/deimos.js';
+import { bateriaOsiowa } from './walka/deimos.js';
 // AGENT (myśliwce, 2026-12-15): eskadry maszyn (mózg i pilot ze starej gry, start z wyrzutni, broń przez pulę walki) — `mysliwce/`
 import { Mysliwce } from './mysliwce/mysliwce.js';
 import { PowrotyFal } from './plyty/powrotFali.js';
@@ -209,7 +209,7 @@ export class OkretSzkieletu {
     this.stan = new StanPlyt(d.M, { P0: this.model.P0, stopnie: stopnieWezlow(sz), mapa: d.mapa, com: [0, 0, 0],
       klasy: d.pj, los: this.los, twardosc: d.twardosc || 1, lustro, trafienia: d.glb.trafienia });
     if (!lustro) this.styk.plyty = this.stan;
-    this.deimos = d.klucz === 'supercapital-mars' ? new BateriaDeimosa(this) : null;
+    this.deimos = bateriaOsiowa(this);   // działo osiowe Marsa (Deimos supercapitalu, Grot M-07) albo null
     // części udające konstrukcję (kratownica pocięta w komórki) — ukryte: konstrukcję rysują bryły belek fizyki
     for (let o = 0; o < d.M.n; o++) if (/^czesc__kratownica/.test(d.M.nazwa[o])) this.stan.ukryj(o);
     this.X = new Float64Array(sz.n * 3);

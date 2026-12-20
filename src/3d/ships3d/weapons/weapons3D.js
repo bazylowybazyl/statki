@@ -42,7 +42,7 @@ export function weapon3DScale(def, hullTier = 'Capital') {
 /** Broń → rodzina modelu 3D (null — bez wieży: hangar, Hexlance wbudowany w kadłub). */
 export const WEAPON3D_FAMILY = Object.freeze({
   mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_hydra: 'marsHydra',
-  mars_hydra_sub: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd', mars_deimos: null,
+  mars_hydra_sub: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd', mars_deimos: null, mars_grot: null,
   pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper',
   railgun_mk1: 'tempest1', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1', tempest_ion_mk1: 'tempest1',
   railgun_mk2: 'tempest2', tempest_ion_mk2: 'tempest2',

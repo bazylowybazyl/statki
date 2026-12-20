@@ -90,7 +90,7 @@ export function utworzDzwiekDzial(ctx, okno) {
       const ok = okrety[j], d = ok.deimos?.stan;
       if (!d) continue;
       if (d.faza === 'ladowanie') {
-        miks.laduj(DZIALA.mars_deimos.laduj, cam, d.ax + u.X, d.ay + u.Y, d.az, d.u, ok.id, -1, .84);
+        miks.laduj((DZIALA[ok.deimos.cfg?.karta.id] || DZIALA.mars_deimos).laduj, cam, d.ax + u.X, d.ay + u.Y, d.az, d.u, ok.id, -1, .84);
       }
       const w = ok.walka;
       if (!w) continue;

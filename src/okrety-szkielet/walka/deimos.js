@@ -1,4 +1,6 @@
-// Osiowa bateria Marsa. Wyloty w modelu przed odjęciem środka masy, parami od burt ku osi.
+// Osiowe działa szynowe Marsa w stałych szynach dziobu: bateria Deimos supercapitalu (8 luf, 4 pary) i działo Grot
+// niszczyciela M-07 (jedna lufa w korycie akceleratora). Strzał tylko w stożku od osi dziobu (`kat`), wspólny stan
+// i rozkazy (`BateriaDeimosa`, `ok.deimos`). Wyloty w układzie modelu przed odjęciem środka masy.
 import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { shipPowerOn } from '../../game/shipPower.js';
 import { wrogie } from '../ai/strony.js';
@@ -7,30 +9,52 @@ import { blokadaNapedu, WALKA } from './walka.js';
 
 const K = MASTER_WEAPONS.mars_deimos;
 export const DEIMOS = Object.freeze({ nazwa: 'DEIMOS', karta: K, zasieg: K.baseRange * 2, kat: 8 * Math.PI / 180 });
-const COS = Math.cos(DEIMOS.kat);
+// Pary od burt ku osi; lufa nieparzysta — lustro w osi Y.
 const PARY = [
   [754.1191, 36.0671, -13.9206], [754.1191, 36.0671, -27.2085],
   [759.1811, 25.3103, -20.2482], [765.5087, 13.2879, -20.2482]
 ];
+const G = MASTER_WEAPONS.mars_grot;
+
+/**
+ * Działa osiowe na model: część GLB (mocowanie), karta, zasięg, połowa kąta stożka, lufy (x, y, z modelu), środek osi,
+ * odrzut [j./s na lufę wzdłuż osi dziobu].
+ */
+export const DZIALA_OSIOWE = Object.freeze({
+  'supercapital-mars': Object.freeze({ ...DEIMOS, cos: Math.cos(DEIMOS.kat), czesc: 'czesc__bron-deimos-001', odrzut: 2.25, os: Object.freeze([758.23, 0, -20.41]),
+    lufy: Object.freeze(Array.from({ length: K.barrels }, (_, i) => { const l = PARY[i >> 1]; return Object.freeze([l[0], i & 1 ? -l[1] : l[1], l[2]]); })) }),
+  // M-07: wylot akceleratora w przesłonie dziobu (x 160, oś koryta z 6,6).
+  'niszczyciel-mars': Object.freeze({ nazwa: 'GROT', karta: G, zasieg: G.baseRange * 2, kat: 6 * Math.PI / 180, cos: Math.cos(6 * Math.PI / 180),
+    czesc: 'czesc__bron-grot-001', odrzut: 4, os: Object.freeze([150, 0, 6.6]), lufy: Object.freeze([Object.freeze([161, 0, 6.6])]) })
+});
+
+const cfgOkretu = (ok) => ok.deimos?.cfg || DZIALA_OSIOWE['supercapital-mars'];
 
 export function wylotDeimosa(ok, i, p) {
-  const c = ok.d.com, l = PARY[i >> 1];
-  return ok.model.zRamy(l[0] - c[0], (i & 1 ? -l[1] : l[1]) - c[1], l[2] - c[2], p);
+  const c = ok.d.com, l = cfgOkretu(ok).lufy[i];
+  return ok.model.zRamy(l[0] - c[0], l[1] - c[1], l[2] - c[2], p);
 }
 
 export function osDeimosa(ok, p) {
-  const c = ok.d.com;
-  return ok.model.zRamy(758.23 - c[0], -c[1], -20.41 - c[2], p);
+  const c = ok.d.com, o = cfgOkretu(ok).os;
+  return ok.model.zRamy(o[0] - c[0], o[1] - c[1], o[2] - c[2], p);
 }
 
 export function wSektorzeDeimosa(ok, p, c, d) {
-  const R = ok.model.ramaM.R;
-  return d > 1 && (c[0]-p[0])*R[0] + (c[1]-p[1])*R[3] + (c[2]-p[2])*R[6] >= d * COS;
+  const R = ok.model.ramaM.R, cfg = cfgOkretu(ok);
+  return d > 1 && (c[0]-p[0])*R[0] + (c[1]-p[1])*R[3] + (c[2]-p[2])*R[6] >= d * cfg.cos;
+}
+
+/** Bateria osiowa okrętu albo null (model bez działa osiowego). */
+export function bateriaOsiowa(ok) {
+  const cfg = DZIALA_OSIOWE[ok.d.klucz];
+  return cfg ? new BateriaDeimosa(ok, cfg) : null;
 }
 
 export class BateriaDeimosa {
-  constructor(ok) {
-    this.o = ok.d.M.nazwa.indexOf('czesc__bron-deimos-001');
+  constructor(ok, cfg = DZIALA_OSIOWE['supercapital-mars']) {
+    this.cfg = cfg;
+    this.o = ok.d.M.nazwa.indexOf(cfg.czesc);
     this.stan = { rodzaj: 'deimos', faza: '', wynik: '', nr: 0, u: 0, deimos: 0, strzal: 0, pary: 0,
       celId: -1, ax: 0, ay: 0, az: 0, cx: 0, cy: 0, cz: 0 };
     this.c = new Float64Array(3);
@@ -62,7 +86,7 @@ export class BateriaDeimosa {
     }
     osDeimosa(ok, p);
     const x = c[0]-p[0], y = c[1]-p[1], z = c[2]-p[2], d = Math.sqrt(x*x+y*y+z*z);
-    if (d > DEIMOS.zasieg) return 'zasieg';
+    if (d > this.cfg.zasieg) return 'zasieg';
     if (!wSektorzeDeimosa(ok, p, c, d)) return 'os';
     s.ax = p[0]; s.ay = p[1]; s.az = p[2];
     s.cx = c[0]; s.cy = c[1]; s.cz = c[2];
@@ -113,6 +137,7 @@ export class BateriaDeimosa {
     const blad = this._sprawdz(sc, ok);
     if (blad) { this._wynik(blad); return; }
     this.czas += DT;
+    const K = this.cfg.karta;
     s.u = Math.min(1, this.czas / K.chargeTime);
     if (this.czas + 1e-8 < K.chargeTime + s.pary * K.burstDelay) return;
     // Obie lufy potrzebują własnego miejsca w puli. Nie wypuszczamy połowy pary.
@@ -129,7 +154,7 @@ export class BateriaDeimosa {
     if (!s.pary) s.deimos = K.cooldown;
     s.strzal++; s.pary++;
     // Symetryczna para działa w osi wzdłużnej, bez momentu skręcającego.
-    const v = ok.model.bodies[0].vel, R = ok.model.ramaM.R, dv = n * 2.25;
+    const v = ok.model.bodies[0].vel, R = ok.model.ramaM.R, dv = n * this.cfg.odrzut;
     v.x -= R[0]*dv; v.y -= R[3]*dv; v.z -= R[6]*dv;
     s.faza = s.pary === K.burstCount ? '' : 'strzal';
     if (!s.faza) { this.cel = null; s.u = 0; }

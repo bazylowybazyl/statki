@@ -22,6 +22,8 @@ const KIEL = { r: 3.2, g: 1.04, b: 0.12, promien: 3.8, dlugosc: 19, ogon: 68, pi
 const ROZPRUWACZ = { r: 3.8, g: 0.36, b: 0.043, promien: 8, dlugosc: 38, ogon: 128, piksele: 3.5, ciezki: true };
 const VALKYRIE = { r: 2.85, g: 0.12, b: 2.9, promien: 4.8, dlugosc: 98, ogon: 480, piksele: 2.8, ciezki: true, szyna: true };
 const DEIMOS = { r: 4.7, g: 0.46, b: 0.055, promien: 8.6, dlugosc: 170, ogon: 820, piksele: 4.3, ciezki: true, szyna: true };
+// Grot M-07: ten sam pocisk szynowy co Deimos, w skali niszczyciela.
+const GROT = { ...DEIMOS };
 const LADUNEK_DEIMOSA = { r: 3.8, g: 0.035, b: 0.04 };
 const FLAK = { r: 3.8, g: 1.65, b: 0.25, promien: 4.2, dlugosc: 32, ogon: 107, piksele: 2.5 };
 const PHOBOS = { r: 4.6, g: 0.018, b: 0.19, wiazka: 5.2 };
@@ -31,6 +33,7 @@ const HYDRA = { r: 3.1, g: 0.58, b: 0.15 };
 export function profilDziala(rodzina, id) {
   if (id === 'mars_valkyrie') return VALKYRIE;
   if (id === 'mars_deimos') return DEIMOS;
+  if (id === 'mars_grot') return GROT;
   if (id === 'mars_flak') return FLAK;
   if (id === 'mars_phobos') return PHOBOS;
   if (id === 'mars_pd') return PD;
@@ -41,6 +44,7 @@ export function profilDziala(rodzina, id) {
 
 function skala(profil, rozmiar) {
   if (profil === DEIMOS) return 1.72;
+  if (profil === GROT) return 1.15;
   if (profil === VALKYRIE) return 0.94;
   if (profil === PLASMA && rozmiar === 'Capital') return 1.65;
   if (profil.ciezki) return rozmiar === 'Capital' ? 1.32 : 1;

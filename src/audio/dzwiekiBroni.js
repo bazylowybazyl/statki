@@ -94,6 +94,7 @@ export const WYSTRZAL_BRONI = Object.freeze({
   mars_hydra: 'rakieta',
   mars_hydra_sub: 'rakietaS',
   mars_deimos: 'mjolnirStrzal',
+  mars_grot: 'mjolnirStrzal',
   // Bez dźwięku wystrzału (powód w BEZ_DZWIEKU)
   fighter_bay: null,
   fighter_squad_interceptor: null,
@@ -120,6 +121,7 @@ export const BEZ_DZWIEKU = Object.freeze({
 /** Ładowanie broni (narastanie od pierwszej próbki, gaśnie przy przerwaniu): broń → id. */
 export const LADOWANIE_BRONI = Object.freeze({
   mars_deimos: 'mjolnirLadowanie',
+  mars_grot: 'mjolnirLadowanie',
   mars_valkyrie: 'hexlanceLadowanie',
   siege_railgun: 'mjolnirLadowanie',
   hexlance_siege: 'hexlanceLadowanie',

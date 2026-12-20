@@ -337,7 +337,8 @@ export class ObrazWalki {
       if (s.faza) {
         const R = ok.model.ramaM.R;
         this._kier[0] = R[0]; this._kier[1] = R[3]; this._kier[2] = R[6];
-        for (let l = s.pary * DEIMOS.karta.barrelsPerShot; l < DEIMOS.karta.barrels; l++) {
+        const K = ok.deimos.cfg?.karta || DEIMOS.karta;   // Deimos supercapitalu albo Grot M-07
+        for (let l = s.pary * K.barrelsPerShot; l < K.barrels; l++) {
           wylotDeimosa(ok, l, this._wylot);
           this._dodajLadowanie(v, dt, s.u, l);
         }

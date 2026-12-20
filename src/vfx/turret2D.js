@@ -427,7 +427,7 @@ function resolveSpec(weaponId, category) {
 const FX_PROFILE = {
   mars_phobos: { key: 'beam' }, mars_valkyrie: { key: 'tempest' }, mars_flak: { key: 'flak' },
   mars_pd: { key: 'laserPD' }, mars_hydra: { key: 'rocket' }, mars_hydra_sub: { key: 'rocket' },
-  mars_deimos: { key: 'siegeRail' },
+  mars_deimos: { key: 'siegeRail' }, mars_grot: { key: 'siegeRail' },
   pirate_fang: { key: 'autocannon' },
   pirate_ripper: { key: 'armata' },
   vulcan_minigun: { key: 'vulcan' },

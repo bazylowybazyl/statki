@@ -62,12 +62,16 @@ export const TARCZE = Object.freeze({
  * Atlas — encja gracza starej gry (`src/game/shipEntity.js`: 18 000 HP, 150 HP/s po 2,5 s) i twardość z katalogu
  * kadłubów (`src/data/playerHullCatalog.js`: 2,5); Bellator i Iron Skull — pancernik TN / piracki
  * (`SUPPORT_SHIP_TEMPLATES.battleship` / `.pirate_battleship` w `src/data/ships.js`: 7 200 HP, 320 HP/s po 5,2 s).
- * Custos i Hasta biorą parametry z `.frigate_pd` i `.destroyer`. Frachtowiec — statki ruchu v2 tarcz nie
+ * Custos i Hasta biorą parametry z `.frigate_pd` i `.destroyer`. Pancernik, niszczyciel M-07 i fregata M-14 Marsa —
+ * odpowiednik TN tej klasy × ~1,2 (odbudowa i opóźnienie bez zmian). Frachtowiec — statki ruchu v2 tarcz nie
  * miały (null — bez tarczy).
  */
 export const TARCZE_MODELI = Object.freeze({
   atlas: Object.freeze({ max: 18000, odbudowa: 150, opoznienie: 2.5, twardosc: 2.5 }),
   'supercapital-mars': Object.freeze({ max: 16000, odbudowa: 150, opoznienie: 2.5, twardosc: 2.5 }),
+  'pancernik-mars': Object.freeze({ max: 8600, odbudowa: 320, opoznienie: 5.2, twardosc: 1 }),
+  'niszczyciel-mars': Object.freeze({ max: 2600, odbudowa: 200, opoznienie: 4.5, twardosc: 1 }),
+  'fregata-mars': Object.freeze({ max: 800, odbudowa: 130, opoznienie: 3.6, twardosc: 1 }),
   bellator: Object.freeze({ max: 7200, odbudowa: 320, opoznienie: 5.2, twardosc: 1 }),
   hasta: Object.freeze({ max: 2200, odbudowa: 200, opoznienie: 4.5, twardosc: 1 }),
   custos: Object.freeze({ max: 650, odbudowa: 130, opoznienie: 3.6, twardosc: 1 }),

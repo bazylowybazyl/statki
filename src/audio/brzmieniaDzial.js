@@ -31,12 +31,15 @@ const profil = (strzal, traf, ton, sila, laduj = null) => ({ strzal, traf, ton, 
 const stopienie = fx('stopienie', .064, 2);
 // Słabszy kaliber podnosimy, trafienie jest krótsze i cichsze. Identyfikatory
 // odpowiadają kartom MASTER_WEAPONS, także dla niewyposażonych wariantów.
+let deimosP;
 export const DZIALA = Object.freeze({
   mars_phobos:   profil(fx('phobos', .074, 3, true), stopienie, 1, .77),
   mars_valkyrie: profil(fx('valkyrie', .095, 4), fx('przebicieValkyrie', .082, 4), 1, .88, fx('valkyrieLadowanie', 0, 4)),
   mars_flak:     profil(fx('flakMarsa', .063, 2, true), fx('odlamkiFlaku', .062, 2, true), 1, .7),
   mars_pd:       profil(fx('laserMarsa', .052, 1), stopienie, 1.12, .59),
-  mars_deimos:   profil(fx('deimos', .105, 6, true), fx('przebicieDeimosa', .091, 5), 1, .99, fx('deimosLadowanie', 0, 6)),
+  mars_deimos:   (deimosP = profil(fx('deimos', .105, 6, true), fx('przebicieDeimosa', .091, 5), 1, .99, fx('deimosLadowanie', 0, 6))),
+  // Grot M-07 (działo osiowe niszczyciela): te same nagrania co Deimos, wyżej i ciszej.
+  mars_grot:     profil(deimosP.strzal, deimosP.traf, 1.12, .9, deimosP.laduj),
 
   railgun_mk2:             profil(tempest, pancerz, 1, .77),
   special_yamato_cannon:   profil(yamato, detonacja, 1, .92),
