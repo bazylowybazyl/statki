@@ -156,6 +156,15 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   - „wybuch powinien oswietlac tak jak slonce - robic raysy.”
 - 2026-12-17, AI BEZ TARCZY (zmienia decyzję z 12-14 „tak ma sie wycofywac na odbudowe tarczy”): „uciekanie statkow jak nie maja
   tarczy jest nużące ai jest do poprawy. Zespawnowalem duza bitwe i wszyscy tylko uciekaja jak im tarcza padnie.”
+- 2026-12-20, PO PRACY Z ASTRĄ (12-17 … 12-20, gdy Claude miał limit; przegląd sesji prowadzącej i odpowiedzi użytkownika):
+  - cała praca z folderu roboczego do gita: „merguj wszystko na main”;
+  - superbronie nie kosztują energii (`energyCost` w karcie, nikt go nie czyta), Hexlance tnie też sojuszników: „tak trzeba
+    bedzie zrobic system energii z reaktora”;
+  - fala wybuchu reaktora BEZ obrotu w locie (zmienia prośbę z 12-16 „niech obraca sie”): „tak to celowe, zle to wygladalo
+    wybuch rozchodzi sie raz a nie podczas wybuchu ibraca w rozne strony” — płaszczyzna losowa, stała od detonacji;
+  - rozgrzewka gry ponad limit i koszt zabudowy Terra Nova: „tak optymalizacja nie byla robiona”;
+  - AI nie omija megastacji (omija tylko okrąg płyty ringu): „ai nie bylo ruszane”;
+  - nieaktualne zdania w regułach (flak, supercapital poza rejestrem): „to popraw” — poprawione.
 
 ## 2. Stan (2026-12-13)
 
@@ -487,6 +496,21 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
   Wcześniej tego dnia weszły przełączniki namierzania planet (`980b8822`: czas ładowania, etykiety, groty; ładowanie stoi
   przy LPM i przeciąganiu kamery). W TOKU: pas asteroid 3D (poprawki po przeglądzie), czytelność napisów interfejsu na
   jasnym tle (sesja kroku 4), krok 5 — przeciwnik lata i strzela (karta uruchomiona przez użytkownika).
+- 2026-12-20: PRACA Z ASTRĄ 12-17 … 12-20 W `main` (`b22c1ce8` — 602 pliki z folderu roboczego jednym commitem, na słowo
+  użytkownika; wcześniej tego dnia sesje Astry same zapisały m.in. `53dd670e`, `f4fc895c`, `53684d16`, `d64b37ce`, `23d97bdc`,
+  `7b9c52d7`, `80895d5d`). Sesja prowadząca tylko PRZECZYTAŁA ten stan (trzech agentów + wyrywkowo kod), gry w ruchu nie
+  oglądała. CO JEST W GRZE: start w stoczni Terra Nova (wariant C, Atlas przed tunelem R01), megastacja i porty C z Blendera,
+  zabudowa Terra Nova i Planeta 21 z ringiem domyślnie wyłączone (reguły `ring-halo`, `stocznia-ringu`,
+  `docs/nowa-gra/terra-nova.md`); okręty Hasta (niszczyciel TN), Custos (fregata TN) i supercapital Marsa (gracz przez F2
+  „Okręt gracza”, NPC z panelu G), dolne baterie czterech starych okrętów, LOD floty (`lodFloty`); Hexlance (4) i Gungnir (8)
+  na Atlasie, Yamato Capital, uzbrojenie Marsa z baterią Deimos, Hydrą i flakiem (reguła `superbronie-gry`); nośność kadłuba
+  w % (`docs/nowa-gra/KADLUB-2026-12-18.md`), dźwięk dział, rakiet, bomb i silników. POZA GRĄ: pancernik, niszczyciel M-07,
+  fregata i eskadra Marsa (tylko modele Blendera; `eksport_gry.py` ma na sztywno supercapital), frachtowiec M03 (sceneria
+  stoczni), wybuch reaktora Astry (moduł i demo, nie opcja w `AUTORZY`). ZOSTAJE: ring, stocznia i megastacja bez kolizji
+  („etap makiety”), AI omija tylko okrąg ringu; energia z reaktora dla superbroni; rozgrzewka 35–37 s przy limicie 30 s
+  i 3 kompilacje synchroniczne `tarczeDawne/*`, zabudowa Terra Nova do 10,1 ms GPU w najgorszym kadrze (liczby z dokumentu
+  Astry, niemierzone ponownie); Mars bez strony w `ai/strony.js` (panel G wybiera ją jawnie); poza repo `HULLFALL_LOD.blend`
+  i warsztat `.tmp/blender/fizyka-wspolne`. Fizyka dużej bitwy: po „luzie płyt” (`f1be3e40`, 12-17) krok 18,7 ms. Sprawdzenie po commicie: pełny zestaw 6466 zielonych, 6 czerwonych (5 znanych + nowy: reguła `stocznia-ringu` ma 50 398 znaków przy limicie 50 000 — do podziału przez sesję ringu), 118 pominiętych, 1 TODO.
 - 2026-12-17: DUŻA BITWA — SIATKA PŁYT W LOCIE, ODGINANIE PŁYT I PANEL BITEW W `main` (`08564359`). Licznik P użytkownika
   (41 okrętów): fizyka 45 ms na krok przy budżecie 16,7, karta 12–13 ms, procesor strony ~9 ms. Przyczyna: każdy pocisk testował
   wszystkie oderwane płyty (po 90 s ~23 tys. w locie); `walka/siatkaWolnych.js` daje kandydatów z siatki, przebieg bitwy

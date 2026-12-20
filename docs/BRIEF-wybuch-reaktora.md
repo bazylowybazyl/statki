@@ -25,7 +25,8 @@ tam rozpada, a potem flash i mocne światło. Jak światło opada, kula jest naw
 
 1. 0–0,1 s: zapaść do ostrego punktu w komorze, bez łuny.
 2. 0,1–1,2 s: FALA — cienka, ostra jak brzytwa świetlista tarcza (z boku cienka linia), do ~3,7 L. Każdy wybuch ma inną,
-   losową płaszczyznę i tarcza obraca się w locie (użytkownik: „niech leci w różnych kierunkach (niech obraca się)”); kadr
+   losową płaszczyznę, stałą przez cały lot fali (użytkownik 12-16: „niech leci w różnych kierunkach”; obrót w locie zdjęty,
+   użytkownik 12-20: „zle to wygladalo wybuch rozchodzi sie raz a nie podczas wybuchu ibraca w rozne strony”); kadr
    zostaje ciemny, gwiazdy widać.
 3. 0,3–1,3 s: KULA w środku, 0,12 → 0,4 L, jasność umiarkowana — widać, jak okręt się w niej rozpada (sylwetki kawałków).
 4. ~1,3 s: błysk i mocne światło; dalej jak we wzorze (plateau ~3 s, chmura, stygnięcie), tylko przesunięte o te 1,3 s.
