@@ -34,7 +34,8 @@ NARZEDZIA = ROBOCZY / 'fizyka-wspolne'
 # Wieże z Blendera: nazwa obiektu wieży → (rodzaj broni, podstawa). Podstawa: nazwa barbety albo
 # dict(r, dol) — stopa na skosie (kołnierz o promieniu r na wysokości czopu, trzon do z = dol).
 # Stałe stanowiska: obiekt → rodzaj; rodzaj „marsvls” to wyrzutnia pionowa, „marstorpedy” wyloty w osi dziobu.
-# Dolne baterie: (rodzaj, numer, x, y, z, promień kołnierza, wzór geometrii) w jednostkach gry.
+# Dolne baterie: (rodzaj, numer, x, y, z, promień kołnierza, wzór geometrii albo 'kolnierz' — sam toczony kołnierz) w j. gry.
+# Wieże na skosach burt (podstawa dict) — pochylone jak w modelu: kaseta pod wieżą jest podstawą w orientacji wieży.
 MODELE = {
     'supercapital-mars': dict(
         scena='supercapital', skala=1550 / 2449.6, cel=65., plyta=(90., 64., 8.), oczko=None,
@@ -64,12 +65,12 @@ MODELE = {
         system=(),
         nadbudowka=('Cokół', 'Sterówka', 'Pochylnia', 'Bastion'),
         dolne=[
-            ('marsphobos', 3, 180, 62, -38, 7.5, ('marsphobos', 1)),
-            ('marsphobos', 4, 180, -62, -38, 7.5, ('marsphobos', 1)),
-            ('marsflak', 3, -20, 88, -36, 7.5, ('marsphobos', 1)),
-            ('marsflak', 4, -20, -88, -36, 7.5, ('marsphobos', 1)),
-            ('marspd', 1, 80, 100, -34, 6, ('marsphobos', 1)),
-            ('marspd', 2, 80, -100, -34, 6, ('marsphobos', 1)),
+            ('marsphobos', 3, 180, 62, -38, 7.5, 'kolnierz'),
+            ('marsphobos', 4, 180, -62, -38, 7.5, 'kolnierz'),
+            ('marsflak', 3, -20, 88, -36, 7.5, 'kolnierz'),
+            ('marsflak', 4, -20, -88, -36, 7.5, 'kolnierz'),
+            ('marspd', 1, 80, 100, -34, 7.5, 'kolnierz'),
+            ('marspd', 2, 80, -100, -34, 7.5, 'kolnierz'),
         ]),
     'niszczyciel-mars': dict(
         scena='niszczyciel', dlugosc=320, cel=22., plyta=(36., 28., 5.), oczko=16., krok=8, kratka_zapas=2., przekroje=(2.38, 1.54, 0.98),
@@ -84,10 +85,10 @@ MODELE = {
         system=('Wręga',),
         nadbudowka=('Cytadela', 'Sterówka'),
         dolne=[
-            ('marsphobos', 1, 20, 18, -18, 7, ('marspd', 1)),
-            ('marsphobos', 2, 20, -18, -18, 7, ('marspd', 1)),
-            ('marsflak', 1, -60, 36, -16, 7, ('marspd', 1)),
-            ('marsflak', 2, -60, -36, -16, 7, ('marspd', 1)),
+            ('marsphobos', 1, 20, 18, -18, 7, 'kolnierz'),
+            ('marsphobos', 2, 20, -18, -18, 7, 'kolnierz'),
+            ('marsflak', 1, -60, 36, -16, 7, 'kolnierz'),
+            ('marsflak', 2, -60, -36, -16, 7, 'kolnierz'),
         ]),
     'fregata-mars': dict(
         scena='fregata', dlugosc=160, cel=14., plyta=(24., 18., 4.), oczko=14., krok=6, kratka_zapas=1.5, przekroje=(1.7, 1.1, 0.7),
@@ -295,22 +296,9 @@ def _pudlo(ob):
 
 
 def _stopy(bpy, cfg, wieze_sceny):
-    """Stopy wież na skosie: poziomy kołnierz na wysokości czopu i trzon w kasetę. → [(nazwa, kołnierz, trzon)]."""
+    """Stanowiska poza wieżami modelu (`dodatkowe`): kołnierz na wierzchu podstawy, trzon w nią. → [(nazwa, typ, kołnierz, trzon)].
+    Wieże na skosach burt nie mają kołnierzy: ich podstawą jest kaseta z modelu w orientacji wieży (`scena_okretu`)."""
     stopy = []
-    for nazwa, (typ, podstawa) in cfg['wieze'].items():
-        if not isinstance(podstawa, dict):
-            continue
-        p = wieze_sceny[nazwa]
-        lo, hi = _pudlo(bpy.data.objects[podstawa['kaseta']])
-        r, dol = podstawa['r'], float(lo[2]) + 1   # trzon do dna kasety: kołnierz poziomy, kaseta na skosie
-        bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=r, depth=1.6, location=(p[0], p[1], p[2] - 0.8))
-        kolnierz = bpy.context.object
-        kolnierz.data.materials.append(bpy.data.materials['Mars • tytan'])
-        bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=r * 0.82, radius2=r * 0.7,
-                                        depth=p[2] - 1.6 - dol, location=(p[0], p[1], (p[2] - 1.6 + dol) / 2))
-        trzon = bpy.context.object
-        trzon.data.materials.append(bpy.data.materials['Mars • grafit'])
-        stopy.append((nazwa, typ, kolnierz, trzon))
     for typ, p, r, pod in cfg.get('dodatkowe', ()):
         # Stanowisko poza wieżami modelu: kołnierz na wierzchu podstawy, trzon w nią.
         bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=r, depth=1.2, location=(p[0], p[1], p[2] - 0.6))
@@ -343,10 +331,26 @@ def scena_okretu():
 
     dodatkowe = {f'{typ} {pod}': p for typ, p, _, pod in cfg.get('dodatkowe', ())}
     for nazwa, typ, kolnierz, trzon in stopy:
-        p = wieze_sceny.get(nazwa) or dodatkowe[nazwa]
-        osadz(kolnierz, 'detal__bron-' + numer(typ), p)
+        osadz(kolnierz, 'detal__bron-' + numer(typ), dodatkowe[nazwa])
         trzon.name = 'systemy__stopa-' + nazwa
     podstawy = {podstawa: (nazwa, typ) for nazwa, (typ, podstawa) in cfg['wieze'].items() if isinstance(podstawa, str)}
+    # Wieże na skosach (decyzja użytkownika 2026-12-20: „Pochyl jak w modelu”): kaseta pod wieżą staje się podstawą broni
+    # z początkiem w czopie i orientacją wieży z Blendera (oś Z prostopadła do płyty). Raport niesie promień wieńca
+    # i kurs spoczynkowy (lufy za burtę) — dopisuje je do plyty.json `uzupelnij_mocowania`.
+    mocowania = {}
+    for nazwa, (typ, podstawa) in cfg['wieze'].items():
+        if not isinstance(podstawa, dict):
+            continue
+        wieza = bpy.data.objects[nazwa]
+        R = wieza.matrix_world.to_3x3().normalized()
+        kaseta = bpy.data.objects[podstawa['kaseta']]
+        kaseta.modifiers.clear()
+        n = 'detal__bron-' + numer(typ)
+        osadz(kaseta, n, wieze_sceny[nazwa], R)
+        burta = 1.0 if wieze_sceny[nazwa][1] > 0 else -1.0
+        kurs = math.atan2(burta * R[1][1], burta * R[1][0])      # lufy w spoczynku za burtę, w płaszczyźnie mocowania
+        mocowania[n] = dict(wieniec=round(0.95 * podstawa['r'], 4), kurs=round(kurs, 6), wieza=nazwa,
+                            os=[round(R[i][2], 6) for i in range(3)])
     for ob in list(bpy.context.scene.objects):
         nazwa = ob.name
         if ob.type != 'MESH' or nazwa in cfg['wieze']:
@@ -391,7 +395,7 @@ def scena_okretu():
                               export_apply=True, export_animations=False, export_lights=False, export_cameras=False)
     zapisz(EKS / 'raport.json', dict(trojkatyRazem=trojkaty, warstwy=dict(pancerz=dict(trojkaty=pancerz)),
                                      materialy=[m.name for m in bpy.data.materials], silnikiMain=silniki,
-                                     wieze={n: list(p) for n, p in wieze_sceny.items()}))
+                                     wieze={n: list(p) for n, p in wieze_sceny.items()}, mocowania=mocowania))
     print(f'{MODEL}: {trojkaty} trójkątów, silniki {len(silniki)}, broń {licz}')
 
 
@@ -574,6 +578,8 @@ def dolne_baterie():
     pj0 = json.loads((baza / 'plyty.json').read_bytes())
     natywne = [(e['nazwa'], e['transformacja']['poczatek']) for e in pj0['obiekty'] if e['nazwa'].startswith('czesc__bron-')
                and 'podpora' not in e and e.get('transformacja', {}).get('macierz', [[0], [0], [0, 0, 1]])[2][2] < 0]
+    raport = EKS / 'raport.json'
+    mocowania = json.loads(raport.read_text(encoding='utf8')).get('mocowania', {}) if raport.is_file() else {}
     pomiar = Path(__file__).with_name('podparcie.mjs')
     zapytania = [list(p[2:5]) for p in plan] + [p for _, p in natywne]
     dane = json.loads(subprocess.check_output(['node', pomiar, baza, json.dumps(zapytania), MODEL]))
@@ -590,6 +596,11 @@ def dolne_baterie():
         obiekty = {e['nazwa']: e for e in pj['obiekty']}
         for nazwa, plyta in podpory_natywne.items():
             obiekty[nazwa]['podpora'] = plyta
+        # Mocowania pochylone (wieże na skosach burt): promień wieńca i kurs spoczynkowy z raportu eksportu sceny.
+        for e in obiekty.values():
+            m = mocowania.get(e.get('obiektSceny'))
+            if m:
+                e['wieniec'], e['kursSpoczynkowy'] = m['wieniec'], m['kurs']
         wezly = np.array(json.loads((baza / sz).read_bytes())['wezly'])
         profile.append((folder, pj, obiekty, wezly))
     _, bazowy, czesci, _ = profile[0]
@@ -600,10 +611,18 @@ def dolne_baterie():
     materialy['Mars • grafit']['name'] = 'stalCiemna'
     for (typ, nr, x, y, z, r, wzor), plyta in zip(plan, dane['podpory'], strict=True):
         nazwa = bron(typ, nr)
-        wzor = bron(*wzor) if wzor else bron(typ, 1)
+        sam_kolnierz = wzor == 'kolnierz'
+        if sam_kolnierz:
+            # Sam toczony kołnierz; zapis części ze wzoru — pierwsza podstawa z osią w pionie (pochylone kasety burt
+            # nie nadają się na geometrię dolnej barbety).
+            wzor = next(n for n, e in czesci.items() if n.startswith('czesc__bron-')
+                        and abs(e.get('transformacja', {}).get('macierz', [[0], [0], [0, 0, 0]])[2][2]) > 0.999)
+        else:
+            wzor = bron(*wzor) if wzor else bron(typ, 1)
         os_ = np.array([x, y, z], dtype=float)
         model.dodaj(nazwa)
-        model.prymitywy(nazwa).extend(deepcopy(model.prymitywy(wzor)))
+        if not sam_kolnierz:
+            model.prymitywy(nazwa).extend(deepcopy(model.prymitywy(wzor)))
         model.odwroc(nazwa, np.zeros(3), os_)   # nowy węzeł bez przesunięcia: geometria wzoru w układzie czopu
         gora = czesci[plyta]['pudlo']['max'][2]
         dol = os_ + [0, 0, 3 if r < 15 else 6]
@@ -614,6 +633,7 @@ def dolne_baterie():
             if 'stezenia' in e:
                 e['stezenia'] = []
             e.update(nazwa=nazwa, gora=-1, podpora=plyta, obiektSceny='detal__'+nazwa.split('__')[1])
+            e.pop('wieniec', None); e.pop('kursSpoczynkowy', None)
             e['transformacja'].update(poczatek=os_.tolist(), obrotZ=0,
                                       macierz=[[1,0,0,x], [0,-1,0,y], [0,0,-1,z], [0,0,0,1]])
             e['trojkaty'] = sum(model.j['accessors'][t['indices']]['count']//3 for t in model.prymitywy(nazwa))
