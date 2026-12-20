@@ -33,7 +33,7 @@ const layoutOf = (key) => createHaloRingLayout({ planetRadius: RING_PLANET_WORLD
 const TAU = Math.PI * 2;
 const wrap = (a) => ((a % TAU) + TAU) % TAU;
 
-test('Ziemia = liczby sprzed profili (ring Ziemi i tło menu bez zmian)', () => {
+test('Ziemia w bazowym układzie Halo = liczby sprzed profili', () => {
   const e = HALO_RING_PROFILES.earth;
   assert.equal(e.archetype, 'halo');
   assert.equal(e.geometry, null);
@@ -53,12 +53,26 @@ test('Ziemia = liczby sprzed profili (ring Ziemi i tło menu bez zmian)', () => 
   assert.deepEqual(e.industryKit.cdf, [...IND_KIT_CDF_DEFAULT]);
   assert.equal(e.port.name, 'PORT KEPLER');
   assert.deepEqual([e.port.roof, e.port.walls, e.port.bays], ['k7', 'k7', 'k7']);
-  // układ Ziemi = wartości domyślne geometrii (obwiednia, kolizje, ruch v2 bez zmian)
+  // Bazowy przekrój dema. Gra przekazuje własne wymiary z HALO_RING_PLANETS.
   const L = layoutOf('earth');
   assert.equal(L.archetype, 'halo');
   assert.deepEqual([L.width, L.wallHeight, L.hullThickness, L.wallThickness, L.sectors.length],
     [HALO_GEOMETRY_DEFAULTS.width, HALO_GEOMETRY_DEFAULTS.wallHeight, HALO_GEOMETRY_DEFAULTS.hullThickness, HALO_GEOMETRY_DEFAULTS.wallThickness, 16]);
   assert.deepEqual([L.radii.rim, L.radii.floorMid, L.radii.back], [43752, 42252, 41800]);
+});
+
+test('Ziemia w grze: 9000 × 3500, stałe promienie podłogi i portów, kolizje do nowej krawędzi', () => {
+  const earth = { id: 'earth', x: 0, y: 0 };
+  const L = haloRingLayoutFor(earth);
+  assert.equal(L.z.top - L.z.bottom, 9000);
+  assert.equal(L.z.floorMid, 0);
+  assert.equal(L.radii.rim - L.radii.back, 3500);
+  assert.deepEqual([L.radii.rim, L.radii.floorMid, L.radii.back], [43752, 42252, 40252]);
+  assert.ok(L.radii.back > L.planetRadius);
+  const c = new HaloRingCollider(earth);
+  assert.equal(c.back, L.radii.back);
+  assert.equal(c.floorMid, L.radii.floorMid);
+  assert.equal(c.layout.z.top, 4550);
 });
 
 test('Mars = ECUMENE, Jowisz = BUDOWA: archetyp, geometria (mniejsze niż ring Ziemi), plan dzielnic', () => {

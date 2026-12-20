@@ -237,8 +237,8 @@ export function createHaloRingLayout(options = {}) {
   // Promienie. Do planety: kadłub na zewnętrznej granicy obwiedni, podłoga
   // pod nim, krawędź ścian ku osi. Na zewnątrz: krawędź ścian na zewnętrznej
   // granicy obwiedni (habitat możliwie daleko od planety), podłoga niżej,
-  // kadłub-megastruktura od strony planety. Obie wersje mieszczą się w tej
-  // samej obwiedni 41 202–43 752, więc strefy orbit i spawn się nie zmieniają.
+  // kadłub-megastruktura od strony planety. W grze grubszy kadłub Ziemi sięga
+  // do 40 252. Obwiednia referencyjna ustala krawędź zewnętrzną i położenie portów.
   const envelope = computeHaloEnvelope(planetRadius);
   let rim;
   let floorBase;
@@ -471,6 +471,7 @@ export function createHaloRingLayout(options = {}) {
     circumference,
     floor: Object.freeze({
       length: floorLength,
+      rootSpanS: options.rootSpanS > 0 ? options.rootSpanS : floorLength,
       spanZ: floorSpanZ,
       tangent: Object.freeze(floorTangent),
       normal: Object.freeze(floorNormal),

@@ -332,7 +332,8 @@ export function buildHaloRoofPlan(layout, domain, options = {}) {
   // (światła), arms — pylony w układzie zatoki.
   const docks = [];
   const portOn = sigma > 0 && layout.flightLevel !== 'roof';
-  if (portOn) {
+  // Wariant C zastępuje kompleksy portowe. Tunele tranzytowe poniżej pozostają czynne.
+  if (portOn && options.zatoki !== false) {
     const P = HALO_PORT;
     for (const bay of haloBayLayouts(layout)) {
       const mega = bay.berths[0];

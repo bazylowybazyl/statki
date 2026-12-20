@@ -268,7 +268,7 @@ export const SkySphere = {
       generateMipmaps: false, depthBuffer: false, stencilBuffer: false, samples: 0
     });
     this.cacheTarget.texture.name = 'SkySphere:pamiecNieba';
-    const U = this.U = createSkySphereUniforms(tex, this.cacheTarget.texture);
+    const U = this.U = createSkySphereUniforms(tex, this.cacheTarget.texture, core.nowaGra3D);
     const flat = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), createSkySphereFlatMaterial(U));
     flat.name = 'SkySphere';
     flat.frustumCulled = false;

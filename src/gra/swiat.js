@@ -44,7 +44,7 @@ export function utworzStanRenderu(uklad) {
  * Start świata. Zwraca { haloWorld, haloRings, beltWorld, belt } — kolejność i opcje jak w demie warp-ped.
  * postep(tekst) — kurtyna ładowania.
  */
-export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = GRUBOSC_PASA_GRY } = {}) {
+export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = GRUBOSC_PASA_GRY, portK7Ziemi = true } = {}) {
   // czasy części startu (ms) — `stats().czasy` (`start.js`), liczby ładowania przy skali układu ×N
   const czasy = {};
   let tc = performance.now();
@@ -55,8 +55,8 @@ export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = G
   window.initPlanets3D(uklad.planets, uklad.SUN);
   odcinek('planetyMs');
   postep('ring „Halo” Ziemi…');
-  const haloWorld = new HaloRingWorld({ planets: uklad.planets });
-  const haloRings = new HaloRingGame({ world: haloWorld, quality: 'high' });
+  const haloWorld = new HaloRingWorld({ planets: uklad.planets, portK7Ziemi });
+  const haloRings = new HaloRingGame({ world: haloWorld, quality: 'high', ringOptions: { earth: { k7: portK7Ziemi } } });
   odcinek('ringSwiatMs');
   postep('pas asteroid (pole, cień pól, bank skał)…');
   // Pas jako POLE 3D (reguła `pas-asteroid`, „Nowa gra: pole 3D”): wysokość skał z src/game/beltVolume.js; tryb do oceny

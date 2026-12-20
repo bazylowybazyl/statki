@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { createCanvas2D, loadTexture } from './canvas2d.js';
 import { RenderWorld } from '../render/renderWorld.js';
-import { texture, uniform, uniformArray, uv, vec2 } from 'three/tsl';
+import { Fn, renderGroup, texture, uniform, uniformArray, uv, vec2 } from 'three/tsl';
 import { Core3D } from './core3d.js';
 import {
     STAR_PARALLAX_LAYERS,
@@ -17,6 +17,7 @@ import {
 import { resolveRingPlanetWorldRadius } from './ringScale.js';
 import { computeHaloRingLayout } from './haloRing/haloRingLayout.js';
 import { applySunShadowToBuiltinMaterial } from './sunShadowMask.js';
+import { pozycjaWzglOka, widocznoscSlonca3D } from './slonce/cienCial.js';
 import { uniformsAdapter } from './tsl/uniformy.js';
 import { WARP_STAR_CAMERA } from './warp/stars.js';
 import { createSky3D, getSky3D, SKY3D_TUNE, SkySphere } from './sky3D.js';
@@ -1904,6 +1905,19 @@ function sunDiscRadius(data) {
     return Math.max(1000, Number(data?.r) || 0);
 }
 
+// Three dodaje do colorNode lokalną mapę cienia tylko u jej odbiorców.
+// Zaćmienie liczymy również na zwykłych materiałach bez receiveShadow.
+// Własne haki setupLightingModel (kadłub i maska Słońca) już je uwzględniają.
+function barwaSloncaGry(light) {
+    const rgb = uniform(new THREE.Color()).setGroup(renderGroup).onRenderUpdate(() => {
+        rgb.value.copy(light.color).multiplyScalar(light.intensity);
+    });
+    return Fn(({ material }) => {
+        if (Object.hasOwn(material, 'setupLightingModel')) return rgb;
+        return rgb.mul(widocznoscSlonca3D(pozycjaWzglOka()));
+    })();
+}
+
 class DirectSun {
     constructor(data) {
         this.data = data; this.group = new THREE.Group();
@@ -1944,6 +1958,7 @@ class DirectSun {
         if (jedenSwiatOn()) this.nowe = new SlonceNowe(enableRingPlanetLayer, [this.mesh, this.corona]);
 
         this.sunLight = new THREE.DirectionalLight(SUN_SHADOW_TUNE.color, SUN_SHADOW_TUNE.intensity);
+        if (Core3D.nowaGra3D) this.sunLight.colorNode = barwaSloncaGry(this.sunLight);
         this.sunLight.castShadow = true; this.sunLight.shadow.camera.layers.enableAll(); this.sunLight.layers.enableAll();
         this.sunLight.shadow.mapSize.width = SUN_SHADOW_TUNE.mapSize; this.sunLight.shadow.mapSize.height = SUN_SHADOW_TUNE.mapSize;
         this.sunLight.shadow.bias = SUN_SHADOW_TUNE.bias; this.sunLight.shadow.normalBias = SUN_SHADOW_TUNE.normalBias;
@@ -1952,7 +1967,7 @@ class DirectSun {
         Core3D.scene.add(this.sunLight);
         // Mapa cienia per światło (WebGPU): Core3D odświeża ją raz na klatkę.
         Core3D.setSunShadowLight?.(this.sunLight);
-        this.ambientLight = new THREE.AmbientLight(0xffffff, 0.02); this.ambientLight.layers.enableAll(); Core3D.scene.add(this.ambientLight);
+        this.ambientLight = new THREE.AmbientLight(0xffffff, Core3D.nowaGra3D ? 0 : 0.02); this.ambientLight.layers.enableAll(); Core3D.scene.add(this.ambientLight);
     }
     update(dt, cam, lensOn = false) {
         if (!cam || !this.mesh) return;

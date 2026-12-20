@@ -155,13 +155,19 @@ export function ringSlabSolids({ fit = ringTransitFit(), transits = [], sMin = -
 /**
  * Otwór w dachu ringu (górna ściana nad płaszczyzną gry) nad tunelem tranzytu — wycięcie `setCuts` (układ dema):
  * od portalu po stronie Ziemi do portalu po stronie habitatu, w poprzek do krawędzi przelotu z zapasem. Kształt
- * wycięcia gry to prostokąt zaokrąglony promieniem mniejszej pół-osi (przy licach płyty otwór ma ±615 j. — Atlas
- * ±403); miękki brzeg (HALO_FG.cutSoft) leży na zewnątrz.
+ * wycięcia gry to prostokąt zaokrąglony promieniem mniejszej półosi. Przy obu licach płyty ma odsłonić całe
+ * światło tunelu. Miękki brzeg (HALO_FG.cutSoft) leży na zewnątrz.
  */
 export function transitOpening(s, fit = ringTransitFit()) {
   const v0 = fit.portalEarth[0];
   const v1 = fit.portalHab[1];
-  return { s, v: (v0 + v1) / 2, a: fit.gap + 60, b: (v1 - v0) / 2 };
+  const v = (v0 + v1) / 2, b = (v1 - v0) / 2;
+  // Maksymalny ubytek szerokości przy licach płyty liczymy po łuku narożnika o promieniu b.
+  // Przy krótszej półosi a promień jest mniejszy, więc ubytek też jest mniejszy.
+  const dv = Math.max(v - fit.vBack, fit.vFloor - v);
+  const ubytek = b - Math.sqrt(b * b - dv * dv);
+  const a = Math.max(fit.gap + 60, Math.ceil(fit.clear + ubytek));
+  return { s, v, a, b };
 }
 
 /** Kompleksy portu ringu (hala + jej zatoki), których którykolwiek element zachodzi na łuk [a, b] dema. */

@@ -569,21 +569,23 @@ export function makeHaloStructureNodes({ u, su, segCells, fg = false, rimH = 250
 
   // Otoczenie odbijane przez metal: planeta (sfera), niebo habitatu albo kosmos.
   const structEnv = (R3, p, inner) => {
-    const res = vec3(0.0012, 0.0016, 0.0024).toVar();
+    const gra = U.uSunDisc.z.greaterThan(0.0);
+    const res = gra.select(vec3(0.0), vec3(0.0012, 0.0016, 0.0024)).toVar();
     const oc = U.uPlanet.xyz.sub(p).toVar();
     const tb = dot(oc, R3).toVar();
     const d2 = dot(oc, oc).sub(tb.mul(tb)).toVar();
     If(tb.greaterThan(0.0).and(d2.lessThan(U.uPlanet.w.mul(U.uPlanet.w))), () => {
       const hitN = normalize(p.add(R3.mul(tb.sub(sqrt(U.uPlanet.w.mul(U.uPlanet.w).sub(d2))))).sub(U.uPlanet.xyz));
-      const pl = dot(hitN, U.uSunDir);
-      res.assign(mix(vec3(0.003, 0.005, 0.009), SP.planetLit.mul(U.uSunColor), smoothstep(-0.05, 0.3, pl)));
+      const pl = dot(hitN, H.haloSunRay(U.uPlanet.xyz, U.uSunDir));
+      res.assign(mix(gra.select(vec3(0.0), vec3(0.003, 0.005, 0.009)), SP.planetLit.mul(U.uSunColor), smoothstep(-0.05, 0.3, pl)));
     }).ElseIf(inner, () => {
       const up = H.haloUp(p).toVar();
       const h = dot(R3, up).toVar();
       const sky = mix(SP.envSkyHorizon, SP.envSkyZenith, clamp(h, 0.0, 1.0));
       const ground = SP.envGround;
       const lit = H.haloLuma(H.haloSunVisibility(p.add(up.mul(600.0)), U.uSunDir));
-      res.assign(mix(ground, sky, smoothstep(-0.12, 0.06, h)).mul(float(0.15).add(float(0.85).mul(lit))).add(vec3(0.002)));
+      const env = mix(ground, sky, smoothstep(-0.12, 0.06, h));
+      res.assign(gra.select(env.mul(lit), env.mul(float(0.15).add(float(0.85).mul(lit))).add(vec3(0.002))));
     });
     return res;
   };
@@ -692,7 +694,7 @@ export function makeHaloStructureNodes({ u, su, segCells, fg = false, rimH = 250
       wallGlass.assign(mix(winAvg, win, winAA).mul(0.8));
       // nocą okna: część świeci (losowo per okno), ciepłe / chłodne według budynku
       const up = H.haloUp(p).toVar();
-      const dayW = H.haloLuma(H.haloPlanetTransmit(p, U.uSunDir)).mul(smoothstep(-0.02, 0.12, dot(up, U.uSunDir))).toVar();
+      const dayW = H.haloLuma(H.haloPlanetTransmit(p, U.uSunDir)).mul(smoothstep(-0.02, 0.12, dot(up, H.haloSunRay(p, U.uSunDir)))).toVar();
       // każdy budynek ma własny odsetek zapalonych okien (część zupełnie ciemna)
       const litFrac = step(0.2, fract(bRand.mul(5.7))).mul(float(0.08).add(float(0.5).mul(fract(bRand.mul(11.3))))).toVar();
       // pośrednia skala: pasmo pięter × grupa kolumn (część pasm zupełnie ciemna)

@@ -296,7 +296,7 @@ if (PASSAGES.length) {
   }
 }
 // KOLIZJE: bryły złożenia; zastępczy pas ściany ringu (zone 'RING', v −1 500…0 — wąwóz habitatu ringu z gry) działa
-// tylko bez ringu z gry. Z ringiem z gry przeszkodą jest jak w grze PŁYTA ringu (kadłub i podłoga z terenem, v ≈ −1 966
+// tylko bez ringu z gry. Z ringiem z gry przeszkodą jest jak w grze PŁYTA ringu (kadłub i podłoga z terenem, v ≈ −3 514
 // … −1 467) z przelotami tranzytów, słupy portali tranzytów i pylony rzędu, a habitat nad podłogą jest wolny
 // (2026-11-22, zgłoszenie użytkownika: „statek wlatuje w podłogę ringu, a nie w dziurę — dziury mają złą lokalizację”).
 const collision = new K7CollisionWorld();

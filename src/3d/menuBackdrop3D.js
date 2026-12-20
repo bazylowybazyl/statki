@@ -28,18 +28,16 @@ import { createMenuAtmosphereMaterial, createMenuEarthMaterial, createMenuSkyMat
 import { PLANET_MAPS } from './planetMaps.js';
 import { earthBiteGeometry } from './earthBite3D.js';
 import { earthBiteFrame } from './earthBiteShape.js';
-import { EarthBitePlant, createPlantLook } from './earthBitePlant.js';
-import { PLANT_LAYOUT } from './earthBitePlantFrame.js';
+import { EarthBitePlant, createPlantLook, PLANT_DEFAULTS } from './earthBitePlant.js';
 import { earthSpinQuaternion } from './earthSpin.js';
 import { EARTH_BITE } from '../data/earthBite.js';
 
 const DEG = Math.PI / 180;
 // Odległość punktu słońca elektrowni od środka Ziemi [j.] — elektrownia liczy kierunek do słońca z sunPosition − świat.
 const PLANT_SUN_DIST = 1e8;
-// Odbiornik elektrowni w tle [R od środka Ziemi]: gryz leży w płaszczyźnie ringu, więc odbiornik stoi na wprost wewnętrznej
-// ściany ringu (1,106 R) — iglice nadajnika (+0,031 R) z zapasem przed czaszą terminala przekaźnika na szynie (−0,019 R);
-// w grze 1,075 R (gryz 10° nad ringiem, odbiornik nad wstęgą).
-const MENU_PLANT_HUB_R = 1.04;
+// Tylko w tle menu odbiornik leży na wprost terminala. Zostaw 0,010 R od czubka iglic do czaszy.
+export const MENU_PLANT_HUB_R = Math.min(PLANT_DEFAULTS.hubRadius, PLANT_DEFAULTS.ringInnerR
+  - PLANT_DEFAULTS.elevTermDish - PLANT_DEFAULTS.elevTermDishR - PLANT_DEFAULTS.hubSpireH - 0.010);
 const _X = new THREE.Vector3(1, 0, 0);
 const _Z = new THREE.Vector3(0, 0, 1);
 const _qa = new THREE.Quaternion();
@@ -377,7 +375,7 @@ export class MenuBackdrop3D {
       const t0 = performance.now();
       // liny wind, szyna i przekaźnik z osi ringu tła (ringAxis); odbiornik niżej — stoi na wprost ściany ringu
       const look = createPlantLook({
-        ringAxis: axis.toArray(), hubRadius: Math.min(PLANT_LAYOUT.hubRadius, MENU_PLANT_HUB_R)
+        ringAxis: axis.toArray(), hubRadius: MENU_PLANT_HUB_R
       });
       plant = new EarthBitePlant({
         sunPosition: { value: new THREE.Vector3() },

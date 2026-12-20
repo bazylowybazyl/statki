@@ -326,7 +326,7 @@ test('Ziemia tła 2026-10-31: gryz z elektrownią KOREK w kadrze na starcie, sł
   const { earthBiteFrame } = await import('../src/3d/earthBiteShape.js');
   const { EARTH_BITE } = await import('../src/data/earthBite.js');
   const { HALO_STATION_ANGLE } = await import('../src/3d/haloRing/haloRingConfig.js');
-  const { menuBiteSpin, menuEarthAxis, menuEarthBase } = await import('../src/3d/menuBackdrop3D.js');
+  const { menuBiteSpin, menuEarthAxis, menuEarthBase, MENU_PLANT_HUB_R } = await import('../src/3d/menuBackdrop3D.js');
   const { earthSpinQuaternion } = await import('../src/3d/earthSpin.js');
   const { C } = earthBiteFrame(EARTH_BITE);
   const axis = menuEarthAxis();
@@ -359,7 +359,8 @@ test('Ziemia tła 2026-10-31: gryz z elektrownią KOREK w kadrze na starcie, sł
   const { hubRelayDir } = await import('../src/3d/earthBitePlantOrbital.js');
   const { elevatorLayout } = await import('../src/3d/earthBitePlantElevators.js');
   const { PLANT_LAYOUT, plantRingAxis } = await import('../src/3d/earthBitePlantFrame.js');
-  const look = createPlantLook({ ringAxis: axis.toArray(), hubRadius: 1.04 });
+  const look = createPlantLook({ ringAxis: axis.toArray(), hubRadius: MENU_PLANT_HUB_R });
+  assert.ok(look.hubRadius > 1, 'odbiornik nad planetą');
   assert.ok(plantRingAxis(look).distanceTo(axis) < 1e-12 && plantRingAxis(createPlantLook()).y > 0.999999, 'gra: oś bieguna');
   const relay = hubRelayDir(look, EARTH_BITE.radiusR);
   assert.ok(relay.y > 0.999999, `przekaźnik wzdłuż osi gryzu: ${relay.toArray()}`);

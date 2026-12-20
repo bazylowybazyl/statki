@@ -18,9 +18,8 @@ import { earthBiteVector } from '../src/3d/earthBite3D.js';
 import { EARTH_BITE } from '../src/data/earthBite.js';
 import { EARTH_SPIN, earthSpinAxis, earthSpinBase, earthSpinQuaternion } from '../src/3d/earthSpin.js';
 import { ringPointObject, segmentClearsSphere } from '../src/3d/earthBitePlantFrame.js';
-import { createHaloRingLayout } from '../src/3d/haloRing/haloRingLayout.js';
 import { RING_PLANET_WORLD_RADII } from '../src/3d/ringScale.js';
-import { HALO_RING_PLANETS } from '../src/game/haloRingPlanets.js';
+import { haloRingLayoutFor } from '../src/game/haloRingPlanets.js';
 
 /** Budżet wierzchołków (cała elektrownia jest w kadrze, gdy gryz jest na tarczy — docs/BRIEF-korek.md § Budżet). */
 const BUDGET = { metal: 600_000, flow: 150_000, total: 900_000 };
@@ -199,7 +198,7 @@ test('doba wokół osi ringu: oś → +Z sceny (ku kamerze gry), obrót przeciwn
 
 test('ring gry: wewnętrzna krawędź = layout ringu Ziemi; przekaźnik i liny do ringu omijają planetę', () => {
   const R = RING_PLANET_WORLD_RADII.earth;
-  const layout = createHaloRingLayout({ planetRadius: R, profile: HALO_RING_PLANETS.earth.profile });
+  const layout = haloRingLayoutFor({ id: 'earth', ringWorldRadius: R });
   assert.ok(Math.abs(PLANT_DEFAULTS.ringInnerR - layout.radii.min / R) < 1e-9, 'ringInnerR = radii.min / R');
   assert.equal(layout.planetCenterZ, 0, 'ring przez środek Ziemi');
   const plant = new EarthBitePlant(sphereUniforms());

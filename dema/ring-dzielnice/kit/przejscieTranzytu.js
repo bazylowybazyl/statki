@@ -24,7 +24,7 @@ export const PASSAGE = Object.freeze({
   hc: FIT.frame,   // korytarz przez habitat i rząd (słupy portalu do halfWidth + wall + frame = 910)
   hj: 2400,        // wylot skrętu przy licu drogi
   wall: 120,
-  vBack: Math.round(FIT.portalEarth[0]),   // lico portalu od strony Ziemi (tył kadłuba v −1 952 − 150)
+  vBack: Math.round(FIT.portalEarth[0]),   // lico portalu od strony Ziemi (150 j. za tyłem kadłuba)
   vFloor: FIT.vFloor,   // podłoga habitatu (−1 500)
   vTurn: 380,      // od tu skosy skrętu
   vFace: 1000,     // lico drogi (koniec rzędu przy ringu)

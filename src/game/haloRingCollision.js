@@ -128,7 +128,7 @@ export function haloSatPenetration(a, b, out) {
 export class HaloRingCollider {
   // planet: obiekt planety gry (x, y, id); terrainHeightAt(lx, ly) — wysokość
   // terenu nad podłogą na z = 0 (układ lokalny ringu), null = płasko.
-  constructor(planet, { terrainHeightAt = null } = {}) {
+  constructor(planet, { terrainHeightAt = null, portK7 = true } = {}) {
     this.place = createHaloRingPlacement(planet);
     if (!this.place) throw new Error('HaloRingCollider: planeta bez ringu');
     this.key = this.place.key;
@@ -144,8 +144,8 @@ export class HaloRingCollider {
     this.construction = L.construction;
     // świat ścian portu w układzie huba hali gracza (kompleks 0)
     this.frame = k7Frame(L);
-    const halls = haloPortComplexAngles().map((angle, index) => ({ index, frame: k7Frame(L, angle), layout: createK7Layout() }));
-    const registry = createPortRegistry({ halls, bays: haloBayLayouts(L), frame: this.frame });
+    const halls = !portK7 ? [] : haloPortComplexAngles().map((angle, index) => ({ index, frame: k7Frame(L, angle), layout: createK7Layout() }));
+    const registry = createPortRegistry({ halls, bays: portK7 ? haloBayLayouts(L) : [], frame: this.frame });
     // rejestr hal i zatok (obrysy w układzie huba) — też dla zaniku dachów w renderze
     this.registry = registry;
     this.walls = buildPortCollision({ registry, frame: this.frame, ringLayout: L });

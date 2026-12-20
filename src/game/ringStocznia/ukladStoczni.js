@@ -3,7 +3,7 @@
 // DOM i okna — ta sama lista brył ma później posłużyć kolizjom 3D w rdzeniu (`src/okrety-szkielet/`), więc wejście to
 // same liczby (środek ringu, promień krawędzi ścian, zajęte łuki, punkty do ominięcia), a wyjście — lista brył.
 //
-// TRZY UKŁADY (przełącznik w grze F2, `src/gra/stocznia/stanStoczni.js`):
+// CZTERY UKŁADY (przełącznik w grze F2, `src/gra/stocznia/stanStoczni.js`):
 // A — „hale przy ringu” (pierwsza wersja). Wzór: koncept „trójwarstwowy” wybrany przez użytkownika
 //   (`.tmp/ring-koncepty/out/01-nastroj-luk.png`; jego słowa: „ruch puszczony na dole, wyżej przemysł, od razu z przemysłem
 //   hale/hangary za polem siłowym”). Przekrój od ringu na zewnątrz (v — oś promieniowa, v = 0 na krawędzi ścian ringu;
@@ -38,6 +38,8 @@
 //      z = 0, światła na krawędziach; z kosmosu do wnętrza nad wąwozem i przemysłem.
 // Wszystko to zamknięte bryły wyrastające z pokładów i ścian — bez nóg i kratownic (uwaga użytkownika).
 //
+// C — jedna megastacja z trzema bramami i sześcioma dokami. Własny układ w megastacja.js.
+//
 // SKALA z okrętu gracza (Atlas — `ATLAS`, zmierzony z `assets/statki-szkielet/atlas/atlas-plyty.glb`). Łuk = N komórek
 // (prostych, obróconych po łuku); komórka ma kąt Δθ = szerokość / promień czoła hal, bryły dalej od ringu są szersze (ten
 // sam kąt), więc rzędy nie mają szpar. Bastiony B stoją wzdłuż łuku na promieniu wąwozu, każdy prosty.
@@ -52,11 +54,13 @@
 // wzdłuż toru), sx, sy, sz, rola, komorka: -1 }; położenie: θ(t) = theta0 + mod(faza + omega·t, span).
 // ============================================================
 
+import { zbudujMegastacje, wymiaryMegastacji } from './megastacja.js';
+
 /** Atlas (okręt gracza) — wymiary płyt z GLB [j.]: długość (oś dziobu), szerokość, wysokość. */
 export const ATLAS = Object.freeze({ L: 1698, W: 594, H: 376 });
 
 /** Układy stoczni (wartości przełącznika w grze → wariant układu). */
-export const WARIANTY_STOCZNI = Object.freeze(['A', 'A2', 'B']);
+export const WARIANTY_STOCZNI = Object.freeze(['A', 'A2', 'B', 'C']);
 
 /**
  * Wymiary stoczni wyprowadzone z Atlasa (wartości końcowe — raporty sesji 2026-12-14). Wszystko w j. świata.
@@ -64,6 +68,7 @@ export const WARIANTY_STOCZNI = Object.freeze(['A', 'A2', 'B']);
  * `wariant` 'A2' / 'B' — przemysł obniżony (wierzchy na tarasie ≤ `limitPrzemyslu`), dno wąwozu niżej.
  */
 export function wymiaryStoczni(A = ATLAS, wariant = 'A') {
+  if (wariant === 'C') return wymiaryMegastacji(A);
   const r = (v, q = 50) => Math.ceil(v / q) * q;
   const niski = wariant === 'A2' || wariant === 'B';
   const wlotS = r(3.4 * A.W, 100);                     // 2 100 — szerokość wlotu hali
@@ -120,6 +125,21 @@ function mulberry32(a) {
 
 const TAU = Math.PI * 2;
 const zawin = (a) => ((a % TAU) + TAU) % TAU;
+// Lot wzdłuż kanału bez skręcania. Odległość prostej od środka dobieramy tak,
+// by maksymalny błąd promienia na końcach i w środku był jednakowy.
+export function przelotWCien(srodek, slonce, promienCiala, rKanalu) {
+  const dx = srodek.x - slonce.x, dy = srodek.y - slonce.y;
+  const pol = Math.min(10500, rKanalu * .22);
+  const r = rKanalu - pol * pol / (4 * rKanalu);
+  // Styczna od środka tarczy Słońca do kuli Ziemi. Uwzględniamy także
+  // odległość źródła, bo skala orbit jest przełączana niezależnie od promieni.
+  const alfa = Math.atan2(dy, dx) - Math.asin(promienCiala / r)
+    + Math.asin(promienCiala / Math.sqrt(dx * dx + dy * dy));
+  const c = Math.cos(alfa), s = Math.sin(alfa);
+  return { x: srodek.x + r * c + pol * s, y: srodek.y + r * s - pol * c,
+    z: 0, kurs: alfa + Math.PI / 2, dlugosc: 2 * pol };
+}
+
 /** Różnica kątów b − a w (−π, π]. */
 const roznica = (a, b) => { let d = zawin(b - a); if (d > Math.PI) d -= TAU; return d; };
 
@@ -161,23 +181,21 @@ export function wolneOkno(thetaStart, kierunek, zajete, margines) {
  *   łuku w rad); omin [{ x, y, r }] — punkty sceny z promieniem (okręty na starcie), których żadna bryła nie może objąć;
  *   thetaStart — kąt lokalny, od którego szukamy okna (start gracza); kierunek — +1 / −1 (w stronę rosnącego / malejącego
  *   kąta); margines [j.] — odstęp od zajętych łuków i omijanych punktów; maxKomorek; A — wymiary okrętu gracza;
- *   wariant — 'A' | 'A2' | 'B' (`WARIANTY_STOCZNI`).
+ *   wariant — 'A' | 'A2' | 'B' | 'C' (`WARIANTY_STOCZNI`).
  * Wyjście: { wariant, wymiary, komorki [{ i, theta (scena), typDoku 'pochylnia' | 'wzdluz' | 'huta' | 'magazyn', okret,
  *   wieza }], bryly [], ruchome [], luk { od, do, dTheta, srodek (kąty sceny), dlugosc [j. na czole hal] }, poczatek { x, y }
  *   (początek danych obrazu), punkty (miejsca dla narzędzi i testów: wloty z korytarzem dolotu, doki, wąwóz, B — bramy,
  *   nabrzeża, bastiony), okno (wolne okno, kąty lokalne), przekroj (promieniowe granice warstw) }.
  */
-export function ukladStoczni({ srodek, obrot = 0, rim, zajete = [], omin = [], thetaStart = Math.PI, kierunek = 1,
-  margines = 600, maxKomorek = 12, A = ATLAS, wariant = 'A' } = {}) {
+export function ukladStoczni({ srodek, obrot = 0, rim, zajete = [], porty = [], tranzyty = [], katAurelii, omin = [], thetaStart = Math.PI, kierunek = 1,
+  margines = 600, maxKomorek = 12, A = ATLAS, wariant = 'A', slonce, promienCiala } = {}) {
   if (!srodek || !Number.isFinite(rim)) throw new Error('ukladStoczni: brak środka ringu albo promienia');
   if (!WARIANTY_STOCZNI.includes(wariant)) throw new Error(`ukladStoczni: nieznany wariant ${wariant}`);
   const M = wymiaryStoczni(A, wariant);
   const k = kierunek < 0 ? -1 : 1;
-  const Rczolo = rim + M.hala.glebokosc;              // promień czoła hal — tu komórka ma szerokość `komorka`
-  const Rzew = wariant === 'B'
+  const Rzew = wariant === 'C' ? rim + M.szerokosc + 1000 : wariant === 'B'
     ? rim + M.zaklady.glebokosc + M.przedpole + M.strefaDoku + M.droga + M.wawozS + M.bastion.glebokosc + M.plyta
     : rim + M.hala.glebokosc + M.taras + M.wawozS + M.sciana;
-  const dTheta = M.komorka / Rczolo;
   const marg = margines / rim;
   // punkty do ominięcia (okręty na starcie) w pasie stoczni = dodatkowe zajęte łuki (okno zaczyna się za graczem,
   // kończy przed kolejnym okrętem albo zajętym łukiem ringu)
@@ -192,6 +210,49 @@ export function ukladStoczni({ srodek, obrot = 0, rim, zajete = [], omin = [], t
   if (!okno0) return pusty(M);
   const od = okno0.od;
   const dl = (okno0.do - od) * k;
+  if (wariant === 'C') {
+    // Budynek jest prosty. Rezerwujemy łuk na całą bryłę, nie przycinamy hali do wolnego miejsca.
+    const span = 2 * Math.atan2(M.polowaObrysu, rim);
+    if (dl < span || maxKomorek < 6) return pusty(M);
+    const th = obrot + od + k * span / 2;
+    const luk = { od: od + obrot, do: od + obrot + k * span, dTheta: span / 6, srodek: th,
+      dlugosc: span * rim, kierunek: k, Rczolo: rim, Rzew };
+    const u = zbudujMegastacje(M, srodek, rim, luk, { od, do: okno0.do, odOkna: od }, porty, tranzyty);
+    const { start, startWzdluz, srodek: centrum } = u.punkty;
+    const podejscia = { C03: start, C01: startWzdluz,
+      C02: { x: 2 * centrum.x - startWzdluz.x, y: 2 * centrum.y - startWzdluz.y, z: 0, kurs: startWzdluz.kurs + Math.PI } };
+    // Widok na miasto od strony R01. Atlas nad osią kanału, kurs po cięciwie na środek C01.
+    const katMiasta = startWzdluz.kurs + 0.296, rKanalu = rim + u.droga.przekroj.os;
+    if (slonce && promienCiala > 0) podejscia.CIEN = przelotWCien(srodek, slonce, promienCiala, rKanalu);
+    const x = srodek.x - rKanalu * Math.sin(katMiasta), y = srodek.y + rKanalu * Math.cos(katMiasta);
+    const cel = u.punkty.bramy[0];
+    podejscia.MIASTO = { x, y, z: 0, kurs: Math.atan2(cel.y - y, cel.x - x) };
+    // Przy dzielnicy dziennej lecimy stycznie, między galeriami a brzegiem kanału.
+    if (Number.isFinite(katAurelii)) {
+      const r = rim + 2900;
+      podejscia.AURELIA = { x: srodek.x + r * Math.cos(katAurelii), y: srodek.y + r * Math.sin(katAurelii),
+        z: 920, kurs: katAurelii - Math.PI / 2 };
+    }
+    for (const p of u.punkty.porty) {
+      // Po prawej stronie kadłuba R01 jest druga pochylnia. W pozostałych portach tor jest centralny.
+      const x = p.id === 'R01' ? 3110 : 0, y = 14300, c = Math.cos(p.kurs), s = Math.sin(p.kurs);
+      function lokalnie(a, b, kurs) {
+        return { x: p.x + a * c - b * s, y: p.y + a * s + b * c, z: 0, kurs };
+      }
+      podejscia[p.id] = lokalnie(x, y, p.kurs - Math.PI / 2);
+      if (p.id === 'R01') {
+        podejscia.D01 = lokalnie(x, 8250, p.kurs - Math.PI / 2);
+        // Cięciwa dobierana tak, by odchylenie w środku i na obu końcach było równe.
+        const pol = Math.min(8500, .28 * rKanalu);
+        const b = (Math.sqrt(rKanalu * rKanalu - pol * pol) - rKanalu) / 2 - 2060;
+        podejscia.KANAL = lokalnie(-pol, b, p.kurs);
+      }
+    }
+    u.punkty.podejscia = podejscia;
+    return u;
+  }
+  const Rczolo = rim + M.hala.glebokosc;
+  const dTheta = M.komorka / Rczolo;
   const n = Math.max(0, Math.min(maxKomorek, Math.floor(dl / dTheta + 1e-9)));
   if (n === 0) return pusty(M);
   const los = mulberry32(ZIARNO);

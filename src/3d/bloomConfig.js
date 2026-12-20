@@ -18,3 +18,6 @@ export const BLOOM_DEFAULTS = Object.freeze({
   // Mnożnik HDR planet (uPlanetBloom w shaderach planet).
   planetBloomMultiplier: 1.0
 });
+
+// Gra 3D: słabsza poświata wokół punktowych źródeł. Próg i promień jak w demach.
+export const BLOOM_SILA_GRY = 0.38;

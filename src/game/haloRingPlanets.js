@@ -12,7 +12,7 @@
 // ruch frachtowców), ale jej punkt to środek hali K-7 gracza — bez bryły 3D
 // stacji i bez trafień pociskami. Brama warp i porty frachtowców leżą na płycie
 // przed bramą główną G-01 (poza halą — frachtowce nie przelatują przez ściany).
-import { HALO_STATION_ANGLE } from '../3d/haloRing/haloRingConfig.js';
+import { HALO_EARTH_GAME_GEOMETRY, HALO_STATION_ANGLE } from '../3d/haloRing/haloRingConfig.js';
 import { createHaloRingLayout } from '../3d/haloRing/haloRingLayout.js';
 import { createK7Layout, k7Frame } from '../3d/haloRing/haloPortK7Layout.js';
 import { normalizeRingPlanetKey, resolveRingPlanetWorldRadius } from '../3d/ringScale.js';
@@ -23,7 +23,7 @@ import { normalizeRingPlanetKey, resolveRingPlanetWorldRadius } from '../3d/ring
 // (src/3d/haloRing/haloRingProfiles.js; decyzja użytkownika 2026-09-26: ringi
 // Marsa i Jowisza oraz ich doki wyglądają inaczej niż Ziemi).
 export const HALO_RING_PLANETS = Object.freeze({
-  earth: Object.freeze({ key: 'earth', seed: 1337, stationAngle: Math.PI * 0.25, profile: 'earth' }),
+  earth: Object.freeze({ key: 'earth', seed: 1337, stationAngle: Math.PI * 0.25, profile: 'earth', geometry: HALO_EARTH_GAME_GEOMETRY }),
   mars: Object.freeze({ key: 'mars', seed: 4099, stationAngle: Math.PI * 1.25, profile: 'mars' }),
   jupiter: Object.freeze({ key: 'jupiter', seed: 6151, stationAngle: Math.PI * 0.75, profile: 'jupiter' })
 });
@@ -58,7 +58,7 @@ export function haloRingLayoutFor(planet) {
   let layout = _layouts.get(id);
   if (!layout) {
     const spec = HALO_RING_PLANETS[key];
-    layout = createHaloRingLayout({ planetRadius, seed: spec.seed, profile: spec.profile });
+    layout = createHaloRingLayout({ ...spec.geometry, planetRadius, seed: spec.seed, profile: spec.profile });
     _layouts.set(id, layout);
   }
   return layout;

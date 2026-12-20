@@ -2,9 +2,8 @@
 // Moduł bez Three.js i bez DOM: importują go i shadery, i testy node.
 //
 // Układ gry: płaszczyzna XY, +Z ku kamerze, oś ringu = Z. Jednostki gry
-// (Atlas = 1800 × 806 j.). Wstęga leży od z = −W do z = 0, żeby nic z ringu
-// nie wystawało nad płaszczyznę rozgrywki (kamera persp gry przy zoomie 3,2
-// wisi tylko ≈535 j. nad z = 0). Szczegóły: docs/BRIEF-ring-halo.md §4–§5.
+// W grze płaszczyzna lotu przechodzi przez środek podłogi (flightLevel = 0,5).
+// Wariant z całym ringiem pod statkami pozostaje dostępny w demie.
 import {
   RING_PLANET_WORLD_RADII,
   RING_INFRASTRUCTURE_SIZE,
@@ -36,6 +35,14 @@ export const HALO_GEOMETRY_DEFAULTS = Object.freeze({
   // doki wpięte w podłogę NA ŚRODKU, rozgrywka „na środku ringu”), 'roof' =
   // cała wstęga pod płaszczyzną (M1–M5; domyślnie dla wariantu Halo).
   flightLevel: 0.5
+});
+
+// Ziemia w grze: 9000 wzdłuż Z, 3500 promieniowo. Przy stałych promieniach krawędzi
+// i podłogi rośnie kadłub po stronie planety. Dzielnice dostają więcej rzędów działek.
+// Geometria warsztatu Halo oraz profile pozostałych planet są niezależne.
+export const HALO_EARTH_GAME_GEOMETRY = Object.freeze({
+  width: 9000, wallHeight: 1500, hullThickness: 2000,
+  rootSpanS: 5400  // podział wzdłuż obwodu jak przed poszerzeniem, stała długość działek na dachu
 });
 
 export const HALO_LIMITS = Object.freeze({

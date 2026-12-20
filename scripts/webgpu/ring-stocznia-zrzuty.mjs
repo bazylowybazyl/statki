@@ -1,11 +1,13 @@
 // Zrzuty i pomiar STOCZNI RINGU Z KLOCKÓW w nowej grze (`gra.html`, moduł `src/gra/stocznia/`, próba układu 2026-12-14).
 // Własny serwer Vite (wolny port, NIGDY 5173), Chrome headless z WebGPU i bez dźwięku (wspólny rdzeń CDP `wspolne.mjs`).
 //
-//   node scripts/webgpu/ring-stocznia-zrzuty.mjs [--warianty A,A2,B] [--out .tmp/ring-stocznia-klocki] [--rozm 1600x900] [--bezPomiaru 1]
+//   node scripts/webgpu/ring-stocznia-zrzuty.mjs [--warianty A,A2,B,C] [--out .tmp/ring-stocznia-klocki] [--rozm 1600x900] [--bezPomiaru 1] [--przelot 1] [--bezHud 1] [--habitat 1]
+//   node scripts/webgpu/ring-stocznia-zrzuty.mjs --r01 1 --bezHud 1 --przelot 1 --bezPomiaru 1
+// --r01 1 wybiera C i samą stocznię Terra Novy. Pierwsze ujęcie pochodzi prosto z F2, przed uruchomieniem silników.
 //
-// Warianty układu (przełącznik w grze F2, opcje A / A2 / B; domyślnie przebieg A2,B): każdy wczytuje grę z parametrem
+// Warianty układu (przełącznik w grze F2, opcje A / A2 / B / C; domyślnie przebieg A2,B): każdy wczytuje grę z parametrem
 // adresu `?stoczniaKlocki=<wartość>` (nadpisanie tylko dla narzędzia, nie zapisuje się) i robi swoje zrzuty — A bez
-// przedrostka (jak pierwsza wersja), A2 z `A2-`, B z `B-` (katalog czyszczony tylko z plików wariantów tego przebiegu);
+// przedrostka (jak pierwsza wersja), A2 z `A2-`, B z `B-`, C z `C-` (katalog czyszczony tylko z plików wariantów tego przebiegu);
 // raport `raport.json` (A) albo `raport-<warianty>.json`. A2: cały łuk, Atlas z kosmosu przed wlotem hali i w drodze nad
 // wąwozem, nad pochylnią, kamera wolna z ukosa. B: cały łuk, Atlas przed wlotem na ścianie zewnętrznej bastionu i przed
 // oboma wlotami bocznymi, cały bastion w jednym kadrze, w bramie, nad przemysłem, przy obu nabrzeżach dostaw, kamera wolna
@@ -22,17 +24,17 @@ import { join, relative } from 'node:path';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 
 const args = parseArgs();
-const out = join(repo, args.out || '.tmp/ring-stocznia-klocki');
+const out = join(repo, args.out || (args.r01 ? '.tmp/ring-stocznia-r01' : '.tmp/ring-stocznia-klocki'));
 const [W, H] = String(args.rozm || '1600x900').split('x').map(Number);
 mkdirSync(out, { recursive: true });
-const WARIANTY = String(args.warianty || 'A2,B').split(',').filter(Boolean);
-const WARTOSC = { A: 'wlaczona', A2: 'A2', B: 'B' };
-const PREFIKS = { A: '', A2: 'A2-', B: 'B-' };
+const WARIANTY = args.r01 ? ['C'] : String(args.warianty || 'A2,B').split(',').filter(Boolean);
+const WARTOSC = { A: 'wlaczona', A2: 'A2', B: 'B', C: 'C' };
+const PREFIKS = { A: '', A2: 'A2-', B: 'B-', C: 'C-' };
 const plikRaportu = WARIANTY.length === 1 && WARIANTY[0] === 'A' ? 'raport.json' : `raport-${WARIANTY.join('-')}.json`;
 for (const n of readdirSync(out)) {
   if (!/\.png$/.test(n) && n !== plikRaportu) continue;
-  const wariant = n.startsWith('A2-') ? 'A2' : n.startsWith('B-') ? 'B' : 'A';
-  if (n === plikRaportu || WARIANTY.includes(wariant)) rmSync(join(out, n), { force: true });
+  const wariant = n.startsWith('A2-') ? 'A2' : n.startsWith('B-') ? 'B' : n.startsWith('C-') ? 'C' : 'A';
+  if (n === plikRaportu || (args.r01 ? n.startsWith('C-R01-') : WARIANTY.includes(wariant))) rmSync(join(out, n), { force: true });
 }
 
 const HAK = 'window.__gra';
@@ -168,6 +170,198 @@ function pozyB(S) {
   return L;
 }
 
+// --przelot 1: na ciągu przez C03, wzdłuż ringu C01 → C02, do czterech portów i z obu ujęć miasta.
+// Z --r01 1 obie pochylnie, kanał i wlot w cień Ziemi.
+async function przelotC(S, r01 = null) {
+  const { start, startWzdluz, srodek } = S.punkty;
+  // HUD śledzi środek masy, a ustawGracza przyjmuje początek modelu. Po F9 porównujemy tę samą ramę.
+  const przed = await json(`${HAK}.stats().gracz`);
+  const lec = async (p, dystans) => {
+    const c = Math.cos(p.kurs), s = Math.sin(p.kurs);
+    const wynik = await json(`(async () => {
+      const g = ${HAK}, { F, u } = g.wnetrze;
+      g.ustaw({ pauza: true });
+      const stery = { ...F.stery, naprzod: true };
+      const t = [];
+      for (let i = 0; i < 180; i++) {
+        await F.zdalna.krokiTeraz(20, stery);
+        const q = F.fiz.gracz.model.ramaM.o;
+        const x = u.X + q[0] - ${p.x}, y = u.Y + q[1] - ${p.y};
+        const droga = x * ${c} + y * ${s}, bok = y * ${c} - x * ${s};
+        const lum = ${p === S.punkty.podejscia.CIEN} ? g.swiatlo.widocznosc(u.X + q[0], u.Y + q[1], q[2]).lum : undefined;
+        t.push({ droga, bok, z: q[2], lum });
+        if (droga > ${dystans}) break;
+      }
+      return t;
+    })()`, 150000);
+    const ostatni = wynik.at(-1), bok = Math.max(...wynik.map(r => Math.abs(r.bok)));
+    console.log('Przelot C', ostatni, 'maks. odchylenie w bok', bok);
+    if (!(ostatni.droga >= dystans && bok < 400 && wynik.every(q => Math.abs(q.z - p.z) < 80))) throw new Error('Atlas zszedł z osi korytarza C');
+    if (p === S.punkty.podejscia.CIEN) {
+      const polcien = wynik.find(q => q.lum > .15 && q.lum < .85);
+      if (!(wynik[0].lum > .99 && polcien && ostatni.lum < .01)) throw new Error('Atlas nie przeciął półcienia Ziemi');
+      return { start: wynik[0], polcien, ostatni, bok };
+    }
+    return { ostatni, bok };
+  };
+  if (r01) {
+    // Pierwszy lot rusza z prawdziwego startu w F2. Pozostałe wymagają ustawienia Atlasa na innej osi.
+    const { druga, kanal, dlugoscKanalu, dolot } = r01;
+    const zF2 = await lec(S.punkty.podejscia.R01, dolot);
+    await gracz(druga, druga.z, druga.kurs, S);
+    const drugaPochylnia = await lec(druga, dolot);
+    await gracz(kanal, kanal.z, kanal.kurs, S);
+    const wzdluzKanalu = await lec(kanal, dlugoscKanalu);
+    const p = S.punkty.podejscia.CIEN;
+    await json(`${HAK}.ustaw({ pauza: false, klawisze: [] })`);
+    await wybierzPodejscie('CIEN');
+    await klatki(8);
+    await zrzut('C-R01-16-dzien');
+    const zacmienie = await lec(p, p.dlugosc * .91);
+    await klatki(8);
+    await zrzut('C-R01-17-cien-Ziemi');
+    await json(`${HAK}.ustaw({ pauza: false, klawisze: [] })`);
+    return { zF2, drugaPochylnia, wzdluzKanalu, zacmienie };
+  }
+  const kosmos = await lec(start, Math.hypot(srodek.x - start.x, srodek.y - start.y));
+  await klatki(4);
+  await gracz(startWzdluz, 0, startWzdluz.kurs, S);
+  const wzdluz = await lec(startWzdluz, 21200);
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'F9', code: 'F9', windowsVirtualKeyCode: 120 });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F9', code: 'F9', windowsVirtualKeyCode: 120 });
+  await klatki(6);
+  const stan = await json(`${HAK}.stats()`);
+  const po = stan.gracz;
+  const powrot = Math.hypot(...po.pozycja.map((v, i) => v - przed.pozycja[i]));
+  if (!(powrot < 1 && po.kurs === przed.kurs && po.v < 1)) throw new Error('F9: odległość od startu ' + powrot);
+  const porty = {};
+  for (const p of S.punkty.porty) {
+    const startPortu = S.punkty.podejscia[p.id];
+    const ok = await json(`${HAK}.przelaczniki.ustaw('podejscieC', '${p.id}')`);
+    if (!ok) throw new Error('Podejście ' + p.id);
+    await klatki(5);
+    porty[p.id] = await lec(startPortu, 14600);
+  }
+  const a = S.punkty.podejscia.MIASTO, b = S.punkty.bramy[0];
+  await wybierzPodejscie('AURELIA');
+  const aurelia = await lec(S.punkty.podejscia.AURELIA, 10000);
+  await wybierzPodejscie('MIASTO');
+  const miasto = await lec(a, Math.hypot(b.x - a.x, b.y - a.y) + 1800);
+  await json(`${HAK}.przelaczniki.ustaw('podejscieC', 'C03')`);
+  await klatki(5);
+  return { kosmos, wzdluz, powrot, porty, miasto, aurelia };
+}
+
+async function wybierzPodejscie(id) {
+  const ok = await json(`${HAK}.przelaczniki.ustaw('podejscieC', '${id}')`);
+  if (!ok) throw new Error('Podejście ' + id);
+  await klatki(8);
+}
+
+/** R01. Oś X biegnie wzdłuż kanału, Y w kosmos. Kadr podajemy w j. świata na wysokość okna. */
+function oblotR01(S) {
+  const p = S.punkty.porty.find(q => q.id === 'R01'), start = S.punkty.podejscia.R01;
+  const c = Math.cos(p.kurs), s = Math.sin(p.kurs), lot = p.kurs - Math.PI / 2;
+  const punkt = (x, y) => ({ x: p.x + c * x - s * y, y: p.y + s * x + c * y });
+  const os = (start.x - p.x) * c + (start.y - p.y) * s;
+  const y0 = (start.y - p.y) * c - (start.x - p.x) * s;
+  const druga = { ...punkt(-os, y0), kurs: lot, z: start.z };
+  const R = S.rim + S.przekroj.vKreg, baza = Math.hypot(p.x - S.srodekRingu.x, p.y - S.srodekRingu.y);
+  const yKanalu = x => Math.sqrt(R * R - x * x) - baza;
+  // Prosta symetrycznie względem osi łuku (odchylenie do 370 j. przy 1540 j. od osi do ściany).
+  const pol = 8500;
+  const kanal = { ...punkt(-pol, (yKanalu(0) + yKanalu(pol)) / 2), kurs: p.kurs, z: 0 };
+  const kadr = (nazwa, x, y, wysokosc, kat, obrot, nad, kurs = lot, dx = 0, dy = 0) => ({
+    nazwa: 'C-R01-' + nazwa, gracz: [punkt(x, y), 0, kurs],
+    kam: { tryb: 'wolna', az: azNa(Math.cos(lot), Math.sin(lot)) + obrot, kat, zoom: H / wysokosc,
+      przes: [c * dx - s * dy, s * dx + c * dy, nad] }
+  });
+  // Przy kanale obracamy także statek po stycznej, niezależnie od kierunku patrzenia kamery.
+  const wzdluz = (nazwa, x, kier, wysokosc, kat, obrot, nad) => {
+    const kurs = p.kurs - Math.asin(x / R) + (kier < 0 ? Math.PI : 0);
+    return kadr(nazwa, x, yKanalu(x), wysokosc, kat, obrot, nad, kurs);
+  };
+  const lista = [
+    kadr('02-panorama', os, 11200, 16200, 53, 32, 320, lot, -os, -7000),
+    kadr('03-wlot', os, 10900, 3230, 81, -8, 320),
+    kadr('04-pomosty', os, 8250, 1960, 81, 13, 135),
+    kadr('05-suwnica', os, 3400, 1900, 86, 9, 235),
+    kadr('06-ramiona', os, 2020, 1390, 80, 23, 80),
+    kadr('07-wylot', -os, 6200, 2010, 85, 177, 175, lot + Math.PI),
+    kadr('08-druga-pochylnia', -os, 8150, 5120, 58, -13, 290),
+    kadr('09-uklad', -os, 6200, 15700, 24, -7, 250, lot, os, -3850),
+    wzdluz('10-w-kanale', -8000, 1, 5510, 73, 103, 460),
+    wzdluz('11-nabrzeze', 2700, -1, 4950, 70, 193, 530),
+    wzdluz('12-od-ringu', 3750, -1, 12800, 47, -140, 320),
+    wzdluz('13-ruch', 4200, -1, 3690, 80, -102, 240)
+  ];
+  return { lista, druga, kanal, dlugoscKanalu: 2 * pol, dolot: y0 + 300 };
+}
+
+/** Wariant C — pozycja startowa jest w samej grze, kolejne punkty leżą w osi przelotu. */
+function pozyC(S) {
+  const { start, startWzdluz, srodek, bramy, doki } = S.punkty, yaw = startWzdluz.kurs;
+  const az = azNa(Math.cos(yaw), Math.sin(yaw));
+  const porty = S.punkty.porty.flatMap(p => {
+    const ax = Math.cos(p.kurs), ay = Math.sin(p.kurs);
+    const x = p.id === 'R01' ? 3110 : 0;
+    const lot = p.kurs - Math.PI / 2;
+    const w = (u, v) => ({ x: p.x + ax * u - ay * v, y: p.y + ay * u + ax * v });
+    const azPortu = azNa(Math.cos(lot), Math.sin(lot));
+    return [
+      { nazwa: 'C-' + p.id, gracz: [w(x, 6150), 0, lot],
+        kam: { tryb: 'wolna', az: azPortu - 26, kat: 46, zoom: 0.052, przes: [-x * ax, -x * ay, 350] } },
+      { nazwa: 'C-' + p.id + '-wlot', gracz: [w(x, 11700), 0, lot],
+        kam: { tryb: 'wolna', az: azPortu, kat: 72, zoom: 0.126, przes: [0, 0, 0] } }
+    ];
+  });
+  const kadr = (nazwa, p, zoom, kat, obrot = 0, lot = yaw, z = 0) => ({ nazwa: 'C-' + nazwa, gracz: [p, z, lot],
+    kam: kat ? { tryb: 'wolna', az: az + obrot, kat, zoom, przes: [0, 0, 0] } : { tryb: 'zablokowana', zoom } });
+  const obwod = (nazwa, a, v, zoom, kat, obrot = 0, z = 0) => {
+    const k = yaw - a, r = S.rim + v;
+    const p = { x: S.srodekRingu.x - r * Math.sin(k), y: S.srodekRingu.y + r * Math.cos(k) };
+    return kadr(nazwa, p, zoom, kat, obrot - a * 180 / Math.PI, k + (obrot < -90 ? Math.PI : 0), z);
+  };
+  const os = S.przekroj.vKreg;
+  return [
+    kadr('01-z-kosmosu', start, 0.033, 57, -61, start.kurs),
+    kadr('02-podejscie', start, 0.17, 81, -90, start.kurs),
+    kadr('02b-C03', bramy[2], 0.17, 81, -90, start.kurs),
+    kadr('02c-C03-z-gory', bramy[2], 0.096, 0, 0, start.kurs),
+    kadr('02d-rozjazd', { x: (srodek.x + bramy[2].x) / 2, y: (srodek.y + bramy[2].y) / 2 }, 0.17, 81, -90, start.kurs),
+    kadr('02e-C01', startWzdluz, 0.17, 81),
+    kadr('03-prog', bramy[0], 0.13),
+    kadr('04-hala', srodek, 0.077),
+    kadr('05-wnetrze', srodek, 0.22, 79, -8),
+    kadr('06-dok', doki[1], 0.18),
+    kadr('07-wylot', bramy[1], 0.14),
+    kadr('08-przekroj', srodek, 0.046, 22, -90, start.kurs),
+    kadr('09-droga', srodek, 0.024, 18, -90, start.kurs),
+    kadr('10-droga-ukos', startWzdluz, 0.031, 51, -50),
+    kadr('11-kanal', startWzdluz, 0.065, 47, 145),
+    kadr('12-caly-ring', srodek, 0.02, 39, -90, start.kurs),
+    kadr('13-dolot', start, 0.044, 46, -106, start.kurs),
+    kadr('14-trasa', bramy[1], 0.052, 48, -136, yaw + Math.PI),
+    obwod('15-korpus', -0.345, os, 0.041, 57, -32),
+    obwod('16-strefy', 0.67, os + 1240, 0.044, 48, -125),
+    obwod('17-kanal', -0.296, os, 0.094, 67, -9),
+    obwod('18-pancerz', 0.865, os + 5900, 0.049, 71, -134),
+    obwod('19-tarasy', -0.77, os, 0.039, 20, -81),
+    obwod('20-os', 0.35, os, 0.068, 64, -152),
+    obwod('21-habitat', -0.37, os, 0.058, 68, -26),
+    obwod('22-miasto', -0.415, os - 500, 0.121, 78, -55),
+    obwod('23-z-rufy', -0.325, os, 0.121, 78, -8),
+    obwod('24-wstega', 0.46, os, 0.053, 61, -138),
+    obwod('25-nad-pokladem', -0.66, os, 0.054, 32, -98),
+    obwod('26-osiedla', -0.27, os, 0.098, 72, -79),
+    // Zdjęcia porównawcze spoza normalnego pułapu gracza. Ujęcia startowe F2 sprawdzamy osobno.
+    obwod('28-bloki', 1.06, 760, 0.305, 72, -54, 3210),
+    obwod('29-panorama', 1.095, 1650, 0.165, 74, -133, 3230),
+    obwod('30-zblizenie', 1.036, 420, 0.40, 72, -102, 3140),
+    ...porty
+  ];
+}
+
 async function przejdz(lista, S) {
   for (const p of lista) {
     const [pt, z, yaw] = p.gracz;
@@ -209,6 +403,41 @@ try {
     console.log(`stocznia ${Wn}: ${S.n} komórek, łuk ${S.luk.dlugosc.toFixed(0)} j.; obraz ${JSON.stringify(S.obraz)}`);
     let lista;
     if (Wn === 'A') { await zrzut('00-start-z-przelacznikiem'); lista = await pozy(S, true); }
+    else if (Wn === 'C') {
+      if (S.obraz.porty?.length !== 4) throw new Error('Brak portów z Blendera');
+      if (!args.r01) {
+        await zrzut('C-00-start');
+        if (args.przelot) R.lot = await przelotC(S);
+      }
+      if (args.bezHud) {
+        for (const type of ['keyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'h', code: 'KeyH', windowsVirtualKeyCode: 72 });
+      }
+      const r01 = args.r01 ? oblotR01(S) : null;
+      lista = r01 ? r01.lista : pozyC(S);
+      if (r01) {
+        await wybierzPodejscie('R01');
+        const stan = await json(`${HAK}.stats()`);
+        R.startR01 = { gracz: stan.gracz, kamera: stan.kamera };
+        await zrzut('C-R01-01-start-F2');
+        if (args.przelot) R.lot = await przelotC(S, r01);
+        await wybierzPodejscie('D01');
+        await zrzut('C-R01-14-dok-F2');
+        await wybierzPodejscie('KANAL');
+        await zrzut('C-R01-15-kanal-F2');
+        await wybierzPodejscie('R01');
+      }
+      else if (args.habitat) {
+        await wybierzPodejscie('AURELIA');
+        await zrzut('C-33-start-aurelia');
+        await wybierzPodejscie('MIASTO');
+        await zrzut('C-27-start-miasto');
+        await json(`${HAK}.przelaczniki.ustaw('podejscieC', 'C03')`);
+        await klatki(5);
+        lista = lista.filter(p => /^C-(02e-|09-|15-|16-|17-|20-|2[1-9]-|30-)/.test(p.nazwa));
+      }
+      else if (args.korpus) lista = lista.filter(p => /^C-(09-|14-|1[5-9]-|20-|R01$)/.test(p.nazwa));
+      await przejdz(lista, S);
+    }
     else { lista = Wn === 'A2' ? pozyA2(S) : pozyB(S); await przejdz(lista, S); }
     const doPomiaru = [lista[0].nazwa, lista[2].nazwa];
     if (!listaPomiaru) listaPomiaru = { lista, doPomiaru };

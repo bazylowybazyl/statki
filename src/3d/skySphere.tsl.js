@@ -63,7 +63,7 @@ function starDensity(smooth, tune = SKY_STARS_TUNE) {
  * Uniformy wspólne (jeden zestaw na niebo): equirect (TextureNode), viewMat (widok → niebo), skyToView (niebo → widok),
  * worldMat (scena → niebo), focal [px bufora / rad], fineGain, brightness, cacheMode + cache (pamięć nieba).
  */
-export function createSkySphereUniforms(equirectTexture, cacheTexture) {
+export function createSkySphereUniforms(equirectTexture, cacheTexture, czarneNiebo = false) {
   return {
     equirect: texture(equirectTexture, vec2(0.5)),
     cache: texture(cacheTexture, vec2(0.5)),
@@ -74,11 +74,24 @@ export function createSkySphereUniforms(equirectTexture, cacheTexture) {
     fineGain: uniform(1.0),
     brightness: uniform(1.0),
     cacheMode: uniform(0.0),
-    starGain: uniform(1.0),
+    czarneNiebo,
+    starGain: uniform(czarneNiebo ? 0.105 : 1.0),
     // smuga jasnych gwiazd przy WARP_STARS.stretch = 1 [px bufora] — ruch obrazu nieba w czasie ekspozycji
     // (skyScroll.js: skyStarStreakPx; dawne prawo — 0,22 · stretchPx), pisze sky3D.js co klatkę
     streakLen: uniform(74 * SKY_STAR_STREAK_MUL)
   };
+}
+
+// Pełna mapa nadal wyznacza zagęszczenie i odcień gwiazd. Na czarnym tle
+// zostają najjaśniejsze punkty, również w zapisie do pamięci.
+function tloNieba(U, smooth) {
+  return U.czarneNiebo ? vec3(0) : smooth;
+}
+
+function swiatloGwiazd(U, gwiazdy) {
+  if (!U.czarneNiebo) return gwiazdy;
+  const c = vec3(gwiazdy).toVar();
+  return c.mul(smoothstep(.002, .025, dot(c, vec3(...LUMA))));
 }
 
 function baseMaterial(name) {
@@ -121,7 +134,7 @@ export function createSkySphereFlatMaterial(U, { cacheWrite = false } = {}) {
       const d = normalize(U.viewMat.mul(equidistantViewDir(p, U.focal))).toVar();
       const smooth = skySmooth(U, d).toVar();
       const stars = skyStarFieldDir(d, float(1.0).div(U.focal), smooth, uint(1));
-      return smooth.add(stars.mul(U.fineGain).mul(U.starGain));
+      return tloNieba(U, smooth).add(swiatloGwiazd(U, stars.mul(U.fineGain).mul(U.starGain)));
     };
     if (cacheWrite) return vec4(skyNode(), 1.0);
     const sum = vec3(0.0).toVar();
@@ -157,7 +170,7 @@ export function createSkySphereMeshMaterial(U, { alfa = 1 } = {}) {
     const smooth = skySmooth(U, d).toVar();
     const grids = SKY_SPHERE_STARS.grids.map((_, i) => ({ i, near: i < SKY_SPHERE_STARS.fine ? 2 : 3 }));
     const stars = skyStarFieldDir(d, radPx, smooth, uint(1), { grids });
-    const color = acesGryInv(smooth.add(stars.mul(U.starGain)).mul(U.brightness));
+    const color = acesGryInv(tloNieba(U, smooth).add(swiatloGwiazd(U, stars.mul(U.starGain))).mul(U.brightness));
     return vec4(color, alfa === 1 ? 1.0 : float(alfa));
   })();
   return m;
@@ -293,7 +306,7 @@ export function createSkyStarQuadsMaterial(U, tune = SKY_STARS_TUNE, sph = SKY_S
     vAlong.assign(alongPx);
     vSide.assign(side);
     vLen.assign(L);
-    vSmooth.assign(smooth);
+    vSmooth.assign(tloNieba(U, smooth));
     // barwa: temperatura z odcieniem miejsca (jak płaszczyzna)
     const lum = max(dot(smooth, vec3(...LUMA)), 1e-5);
     const tint = mix(vec3(1.0), clamp(smooth.div(lum), vec3(0.4), vec3(1.8)), tune.tintMix);
@@ -320,7 +333,7 @@ export function createSkyStarQuadsMaterial(U, tune = SKY_STARS_TUNE, sph = SKY_S
     const spread = float(1.0).add(vLen.div(sh.x.mul(2.5066)));
     const core = exp(r2.div(sh.x.mul(sh.x)).mul(-0.5)).mul(sh.w).div(spread);
     const haloV = pow(r2.div(sh.z.mul(sh.z)).add(1.0), float(-2.0)).mul(sh.y).div(float(1.0).add(vLen.div(sh.z.mul(2.0))));
-    const star = vColor.mul(core.add(haloV));
+    const star = swiatloGwiazd(U, vColor.mul(core.add(haloV)));
     const k = U.brightness;
     const add = acesGryInv(vSmooth.add(star).mul(k)).sub(acesGryInv(vSmooth.mul(k)));
     return vec4(sunShaftBackdrop(max(add, vec3(0.0))), 1.0);

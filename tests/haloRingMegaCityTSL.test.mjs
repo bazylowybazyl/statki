@@ -103,6 +103,21 @@ function allWGSL() {
 
 // ---------------------------------------------------------------------------
 
+test('Ziemia w grze: wstęga 9000 dodaje rzędy bloków przy tym samym rozstawie i rozmiarze działek', () => {
+  const poprzedni = makeParts('earth', 'high', { width: 6000, wallHeight: 1500, hullThickness: 452 });
+  const obecny = makeParts('earth', 'high', HALO_RING_PLANETS.earth.geometry);
+  assert.deepEqual([poprzedni.layout.floor.length, obecny.layout.floor.length], [5400, 8400]);
+  assert.equal(HALO_CITY.gardenBlockT, 118);
+  assert.equal(HALO_CITY.industryBlockT, 252);
+  assert.deepEqual([poprzedni.city.gardenGrid.y, obecny.city.gardenGrid.y], [46, 72]);
+  assert.deepEqual([poprzedni.city.industryGrid.y, obecny.city.industryGrid.y], [22, 34]);
+  assert.deepEqual(obecny.terrain.surfaceUniforms.uPatT.value, poprzedni.terrain.surfaceUniforms.uPatT.value);
+  const old = byName(poprzedni).garden.geometry;
+  const now = byName(obecny).garden.geometry;
+  assert.equal(now.getAttribute('aLot').count, HALO_CITY.gardenChunkBlocks * 72 * 6 * 2 * 8);
+  assert.equal(now.getAttribute('position').count * 46, old.getAttribute('position').count * 72);
+});
+
 test('megastruktura, miasto i zestaw przemysłowy: bez GLSL', () => {
   for (const f of ['haloRingMegastructure.js', 'haloRingCity.js']) {
     const src = read(`src/3d/haloRing/${f}`);

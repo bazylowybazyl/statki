@@ -22,7 +22,7 @@ export const OTOCZENIE_OKRETOW = Object.freeze({
  * (GGX) — płat w mapie jest słabszy i szerszy (blask, nie druga tarcza). Obrót za Słońcem jak dawna — `envMapRotation`.
  */
 export const OTOCZENIE_KOSMOS = Object.freeze({
-  tlo: [0.0035, 0.0042, 0.0062], spod: [0.0022, 0.0024, 0.0032], smuga: [0.010, 0.009, 0.0085], smugaOs: [0.35, 0.82, 0.45],
+  tlo: [0.00007, 0.000084, 0.000124], spod: [0.000044, 0.000048, 0.000064], smuga: [0.0002, 0.00018, 0.00017], smugaOs: [0.35, 0.82, 0.45],
   lunaBarwa: [1.0, 0.9, 0.76], luna: [0.03, 0.22, 1.6], elOtoczenia: Math.atan2(3000, 2600) * 180 / Math.PI
 });
 

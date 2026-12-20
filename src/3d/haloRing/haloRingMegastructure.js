@@ -293,7 +293,7 @@ export function makeHaloPrimFragment({ u, v, fg = false, faceFromLocal = false, 
     const alt = H.haloAltitude(p).toVar();
     const inAir = alt.greaterThan(-60.0).and(alt.lessThan(U.uFloorDims.w)).and(p.z.lessThan(U.uRingZ.y)).and(p.z.greaterThan(U.uRingZ.z)).toVar();
     const upW = inAir.select(H.haloUp(p), vec3(0.0, 0.0, 1.0)).toVar();
-    const dayG = H.haloLuma(H.haloPlanetTransmit(p, L)).mul(smoothstep(-0.02, 0.12, dot(upW, L))).toVar();
+    const dayG = H.haloLuma(H.haloPlanetTransmit(p, L)).mul(smoothstep(-0.02, 0.12, dot(upW, H.haloSunRay(p, L)))).toVar();
     const night = float(1.0).sub(smoothstep(0.02, 0.25, H.haloLuma(sunVis).mul(max(dot(upW, L).add(0.2), 0.0))))
       .mul(float(1.0).sub(float(0.9).mul(dayG).mul(inAir.select(float(1.0), float(0.0))))).toVar();
     const emitType = emitK;
@@ -467,12 +467,14 @@ export function makeHaloPrimFragment({ u, v, fg = false, faceFromLocal = false, 
     // odbicie nieba: szkło (mocno) i metal (słabo); w habitacie niebo, w kosmosie czerń
     const R = reflect(V.negate(), N).toVar();
     const up = clamp(dot(R, upW), -1.0, 1.0).toVar();
-    const skyR = vec3(0.004, 0.005, 0.008).toVar();
+    const gra = U.uSunDisc.z.greaterThan(0.0);
+    const skyR = gra.select(vec3(0.0), vec3(0.004, 0.005, 0.008)).toVar();
     If(inAir, () => {
       skyR.assign(mix(megaSky.element(0), megaSky.element(1), clamp(up, 0.0, 1.0))
         .mul(H.haloLuma(H.haloSunVisibility(p.add(upW.mul(600.0)), L))).mul(max(dot(upW, L).add(0.3), 0.0)));
     });
-    skyR.assign(mix(skyR, vec3(0.03, 0.035, 0.03), haloSmooth(0.05, -0.2, up)));
+    const ground = vec3(0.03, 0.035, 0.03).mul(gra.select(H.haloLuma(sunVis), 1.0));
+    skyR.assign(mix(skyR, ground, haloSmooth(0.05, -0.2, up)));
     const glassK = max(inRange(pal, 6.5, 7.5).select(float(1.0), float(0.25)), facadeGlass);
     const Fr = float(0.04).add(float(0.96).mul(pow5(float(1.0).sub(NdV))));
     color.addAssign(skyR.mul(mix(0.08, 1.0, Fr)).mul(glassK).mul(side.select(float(1.0), float(0.6))));
@@ -540,7 +542,7 @@ export function makeHaloGlassFragment({ u, v, airSteps = HALO_MEGA_AIR_STEPS }) 
     const L = U.uSunDir;
     const sunVis = H.haloSunVisibility(p.add(N.mul(2.0)), L).toVar();
     const upW = H.haloUp(p).toVar();
-    const dayG = H.haloLuma(H.haloPlanetTransmit(p, L)).mul(smoothstep(-0.02, 0.12, dot(upW, L))).toVar();
+    const dayG = H.haloLuma(H.haloPlanetTransmit(p, L)).mul(smoothstep(-0.02, 0.12, dot(upW, H.haloSunRay(p, L)))).toVar();
     const night = float(1.0).sub(smoothstep(0.02, 0.25, H.haloLuma(sunVis).mul(max(dot(upW, L).add(0.2), 0.0))))
       .mul(float(1.0).sub(float(0.9).mul(dayG))).toVar();
     const fres = float(0.04).add(float(0.96).mul(pow5(float(1.0).sub(NdV)))).toVar();
@@ -549,7 +551,8 @@ export function makeHaloGlassFragment({ u, v, airSteps = HALO_MEGA_AIR_STEPS }) 
     const up = clamp(dot(R, upW), -1.0, 1.0).toVar();
     const skyR = mix(megaSky.element(0), megaSky.element(1), clamp(up, 0.0, 1.0))
       .mul(H.haloLuma(H.haloSunVisibility(p.add(upW.mul(600.0)), L))).mul(max(dot(upW, L).add(0.3), 0.0)).toVar();
-    skyR.assign(mix(skyR, vec3(0.03, 0.035, 0.03), haloSmooth(0.05, -0.2, up)));
+    const ground = vec3(0.03, 0.035, 0.03).mul(U.uSunDisc.z.greaterThan(0.0).select(H.haloLuma(sunVis), 1.0));
+    skyR.assign(mix(skyR, ground, haloSmooth(0.05, -0.2, up)));
     const Hv = normalize(L.add(V)).toVar();
     const NdL = max(dot(N, L), 0.0).toVar();
     const NdH = max(dot(N, Hv), 0.0).toVar();

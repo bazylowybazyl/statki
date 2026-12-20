@@ -4,7 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { ukladStoczni, wymiaryStoczni, lukBryly, planBryly, ATLAS, WARIANTY_STOCZNI } from '../src/game/ringStocznia/ukladStoczni.js';
-import { wejscieStoczni, PRZELACZNIK_STOCZNI, MARGINES_STOCZNI, wariantStoczni } from '../src/gra/stocznia/stanStoczni.js';
+import { wejscieStoczni, PRZELACZNIK_STOCZNI, PODEJSCIE_C, MARGINES_STOCZNI, wariantStoczni } from '../src/gra/stocznia/stanStoczni.js';
+import { HaloRingWorld } from '../src/game/haloRingWorld.js';
+import { buildHaloRoofPlan } from '../src/3d/haloRing/haloRingRoofPlan.js';
 import { zbudujUklad, miejsceStartu } from '../src/gra/mapaUkladu.js';
 import { haloTransitAngles, haloPortSites, HALO_TRANSIT } from '../src/3d/haloRing/haloRingConfig.js';
 import { haloRingLayoutFor } from '../src/game/haloRingPlanets.js';
@@ -238,6 +240,268 @@ test('B: bastiony — rzut trapezu szerszy niż głęboki, wloty na ścianie zew
   for (const b of u.bryly.filter((q) => ['fabryka', 'huta', 'magazyn'].includes(q.rola))) assert.ok(b.z + b.sz <= M.zaklady.maxGora);
 });
 
+test('C: przelot przez trzy bramy i wejścia do czterech wolnych doków są drożne dla Atlasa', () => {
+  const u = ukladStoczni(wejscieTestowe('C').we);
+  const { start: kosmos, startWzdluz: start, bramy, doki, srodek } = u.punkty;
+  assert.deepEqual(bramy.map(p => p.id), ['C01', 'C02', 'C03']);
+  assert.equal(u.bryly.filter(b => b.rola === 'pole').length, 3);
+  assert.equal(doki.length, 6);
+  assert.equal(doki.filter(d => !d.okret).length, 4);
+  const c = Math.cos(start.kurs), s = Math.sin(start.kurs);
+  const lokalnie = p => ({ x: (p.x - srodek.x) * c + (p.y - srodek.y) * s, y: (p.y - srodek.y) * c - (p.x - srodek.x) * s });
+  const a = lokalnie(start), b = lokalnie(bramy[0]), d = lokalnie(bramy[1]);
+  for (const p of [a, b, d]) assert.ok(Math.abs(p.y) < 1e-6);
+  assert.ok(a.x < b.x - 2 * ATLAS.L);
+  assert.ok(Math.abs(d.x - b.x - u.wymiary.gruboscBramy - 8 * ATLAS.L) < 1e-6);
+  const tor = [{ x: a.x - ATLAS.L, y: 0 }, { x: -a.x + ATLAS.L, y: 0 }];
+  const radialny = lokalnie(kosmos), prog = lokalnie(bramy[2]);
+  assert.ok(Math.abs(radialny.x) < 1e-6 && Math.abs(prog.x) < 1e-6);
+  assert.ok(radialny.y > prog.y + 2 * ATLAS.L && prog.y > 0);
+  assert.ok(Math.abs(kosmos.kurs - start.kurs + Math.PI / 2) < 1e-9);
+  const korytarze = [prostokat({ od: tor[0], do: tor[1], szer: 4000 }),
+    prostokat({ od: radialny, do: { x: 0, y: -1020 }, szer: 4000 })];
+  for (const dok of doki.filter(p => !p.okret)) {
+    const p = lokalnie(dok);
+    // Miejsce na obrót wokół środka masy (promień obrysu Atlasa ~999 j.) i podejście bokiem.
+    korytarze.push(prostokat({ od: { x: p.x, y: 0 }, do: { x: p.x, y: p.y + Math.sign(p.y) * 1020 }, szer: 2040 }));
+  }
+  for (const q of u.bryly) {
+    if (!q.kolizja || q.z - q.sz > PAS_LOTU[1] || q.z + q.sz < PAS_LOTU[0]) continue;
+    for (const k of korytarze) assert.ok(!przecinaja(k, planBryly(q).map(lokalnie)), q.rola + ' blokuje przelot');
+  }
+  assert.ok(u.ruchome.every(q => q.z + q.sz < PAS_LOTU[0]));
+  assert.deepEqual([...new Set(u.ruchome.map(q => Math.sign(q.omega)))].sort(), [-1, 1]);
+  assert.equal(ukladStoczni({ ...wejscieTestowe('C').we, maxKomorek: 5 }).n, 0);
+});
+
+test('C: oś kanału jest jednym okręgiem przez środki C01 i C02. Oba pasy pozostają w prześwicie', () => {
+  const { we } = wejscieTestowe('C');
+  const u = ukladStoczni(we), { tor, dlugosc, przekroj: P } = u.droga;
+  const { srodek, bramy } = u.punkty, c = Math.cos(srodek.kurs), s = Math.sin(srodek.kurs);
+  const r = we.rim + P.os;
+  assert.ok(Math.abs(dlugosc - TAU * r) < 1e-6);
+  for (const k of ['x', 'y', 'z', 'ux', 'uy']) assert.ok(Math.abs(tor[0][k] - tor.at(-1)[k]) < 1e-6);
+  for (const p of tor) {
+    const x = p.x * c + p.y * s, y = p.y * c - p.x * s;
+    const dx = u.poczatek.x + p.x - we.srodek.x, dy = u.poczatek.y + p.y - we.srodek.y;
+    assert.ok(Math.abs(Math.hypot(dx, dy) - r) < 1e-6);
+    assert.ok(Math.abs(dy * p.ux - dx * p.uy - r) < 1e-6);
+    assert.equal(p.z, P.ruch);
+    if (Math.abs(x) < 7450 && Math.abs(y) < 10000) {
+      assert.ok(Math.abs(y) + P.polKanalu < u.wymiary.wlotS / 2);
+    }
+  }
+  for (const b of bramy.slice(0, 2)) {
+    assert.ok(Math.abs(Math.hypot(b.x - we.srodek.x, b.y - we.srodek.y) - r) < 1e-6);
+    assert.ok(tor.some(p => Math.hypot(p.x + u.poczatek.x - b.x, p.y + u.poczatek.y - b.y) < 106));
+  }
+  assert.ok(u.ruchome.every(p => Math.abs(p.pas) + p.sy < P.polKanalu - 380 && p.z - p.sz > P.dno + 400));
+});
+
+test('C: widok miasta z Atlasa zaczyna nad kanałem i prowadzi przez C01', () => {
+  const { we } = wejscieTestowe('C');
+  const u = ukladStoczni(we), { podejscia: { MIASTO: a }, bramy: [b] } = u.punkty;
+  const P = u.droga.przekroj, r = we.rim + P.os;
+  const d = Math.hypot(b.x - a.x, b.y - a.y);
+  assert.equal(b.id, 'C01');
+  assert.ok(d > 3 * ATLAS.L && a.z - P.ruch > ATLAS.H);
+  for (let i = 0; i <= 20; ++i) {
+    const x = a.x + d * i / 20 * Math.cos(a.kurs), y = a.y + d * i / 20 * Math.sin(a.kurs);
+    const odOsi = Math.abs(Math.hypot(x - we.srodek.x, y - we.srodek.y) - r);
+    assert.ok(odOsi + ATLAS.W / 2 < P.polKanalu);
+    if (!i) assert.ok(odOsi < 1e-6);
+    if (i === 20) assert.ok(Math.hypot(x - b.x, y - b.y) < 1e-6);
+  }
+});
+
+test('C: Aurelia w normalnym zakresie lotu, przelot wzdłuż bloków wolny od galerii i wież', () => {
+  const { mapa, we } = wejscieTestowe('C');
+  const u = ukladStoczni(we), p = u.punkty.podejscia.AURELIA;
+  const L = haloRingLayoutFor(mapa.planets.find(q => q.id === 'earth'));
+  const kat = Math.atan2(p.y - we.srodek.y, p.x - we.srodek.x);
+  assert.equal(L.sectors[L.sectorIndexAt(kat - we.obrot)].name, 'AURELIA');
+  assert.ok(p.z > 0 && p.z < 1000);
+  const punkt = d => ({ x: p.x + d * Math.cos(p.kurs), y: p.y + d * Math.sin(p.kurs) });
+  const pas = prostokat({ od: punkt(-1000), do: punkt(11000), szer: ATLAS.W + 200 });
+  for (const b of u.droga.bryly) {
+    if (b.z + b.sz < p.z + PAS_LOTU[0] || b.z - b.sz > p.z + PAS_LOTU[1]) continue;
+    assert.ok(!przecinaja(pas, planBryly(b)), b.rola);
+  }
+});
+
+test('C: korpus od ściany habitatu do pancerza, wklęsły kanał, tarasy zabudowy i otwarte tranzyty', () => {
+  const { we } = wejscieTestowe('C');
+  const u = ukladStoczni(we), { przekroj: P, korpus, bryly } = u.droga;
+  const { n, profil, punkty, krawedz, strefy } = korpus;
+  assert.equal(punkty.length, 3 * n * profil.length);
+  assert.ok(P.wew > 4000 && P.zew - P.wew === 3080 && P.poklad - P.dno > ATLAS.L);
+  assert.ok(P.ruch < P.poklad && P.spod < P.dno);
+  assert.deepEqual([...new Set(strefy.map(p => p.strefa))].sort(),
+    ['montaz', 'port', 'przeladunek', 'rezerwa', 'techniczna', 'tranzyt']);
+  assert.ok(strefy.every(p => p.do - p.od > 4000 && p.od > P.zew));
+  for (let i = 0; i < n; i++) {
+    assert.ok(krawedz[i] >= P.brzeg);
+    for (let j = 0; j < profil.length; j++) {
+      const o = 3 * (i * profil.length + j);
+      const r = Math.hypot(punkty[o] + u.poczatek.x - we.srodek.x, punkty[o + 1] + u.poczatek.y - we.srodek.y);
+      const [v] = profil[j], z = punkty[o + 2];
+      assert.ok(Math.abs(r - we.rim - (v < 0 ? krawedz[i] + v : v)) < 0.02);
+      assert.ok(z < PAS_LOTU[0]);
+      if (j === 0) assert.ok(Math.abs(r - we.rim) < 0.02);
+      if (Math.abs(v - P.os) < P.polKanalu) assert.ok(z <= P.dno);
+    }
+  }
+  for (const p of u.punkty.porty) {
+    assert.ok(Math.abs(Math.hypot(p.x - we.srodek.x, p.y - we.srodek.y) - we.rim - P.port) < 1e-5);
+    assert.ok(P.port > P.zew && P.port < P.brzeg);
+  }
+  const mosty = u.bryly.filter(b => b.rola === 'most');
+  assert.ok(mosty.length >= 3 && mosty.every(b => lukBryly(b, we.srodek, we.obrot).rMin - we.rim < 8));
+  assert.equal(we.tranzyty.length, 4);
+  for (const b of bryly) {
+    const l = lukBryly(b, we.srodek);
+    assert.ok(b.sx > 0 && b.sy > 0 && b.sz > 0);
+    assert.ok(l.rMin >= we.rim - 1, b.rola + ' wchodzi w habitat');
+    const dz = b.sz + Math.abs(b.spadek || 0) * b.sx;
+    if (b.z + dz >= P.ruch - 120 && b.z - dz <= P.ruch + 120) {
+      assert.ok(l.rMax < we.rim + P.os - 990 || l.rMin > we.rim + P.os + 990, b.rola + ' w pasie ruchu');
+    }
+    if (b.z + dz < PAS_LOTU[0]) continue;
+    if (b.z - dz > PAS_LOTU[1]) {
+      assert.ok(l.rMax < we.rim + 2500, b.rola + ' nad kanałem');
+      continue;
+    }
+    const plan = planBryly(b);
+    for (const q of plan) {
+      const od = (q.x - b.x) * Math.cos(b.yaw) + (q.y - b.y) * Math.sin(b.yaw);
+      if (b.z - b.sz + od * (b.spadek || 0) <= PAS_LOTU[1]) {
+        assert.ok(Math.hypot(q.x - we.srodek.x, q.y - we.srodek.y) < we.rim + 1550, b.rola + ' na podejściu do portu');
+      }
+    }
+    for (const t of we.tranzyty) {
+      const a = roznica(t, l.od);
+      assert.ok(a > 0.032 || a + roznica(l.od, l.do) < -0.032, b.rola + ' w osi tranzytu');
+    }
+    for (const w of u.punkty.wloty) {
+      assert.ok(!przecinaja(prostokat(w.korytarz), planBryly(b)), b.rola + ' zasłania bramę');
+    }
+  }
+});
+
+test('C: ruch w obu kierunkach przechodzi przez pola, skręca z torem i wraca bez skoku po pełnym obiegu', async () => {
+  const { ustawRuchDrogi, daneInstancji } = await import('../src/3d/ringStocznia/klockiStoczni3D.js');
+  const u = ukladStoczni(wejscieTestowe('C').we), { tor, dlugosc } = u.droga;
+  for (const kierunek of [-1, 1]) {
+    const pojazd = u.ruchome.find(p => p.rola === 'ruch' && Math.sign(p.omega) === kierunek);
+    const lista = u.ruchome.filter(p => p.omega === pojazd.omega && p.faza === pojazd.faza);
+    const { data } = daneInstancji([], lista, u.poczatek);
+    for (const p of tor) {
+      const czas = (p.d - pojazd.faza) / pojazd.omega + 2 * dlugosc / Math.abs(pojazd.omega);
+      ustawRuchDrogi(data, lista, u.droga, czas);
+      assert.ok(Math.hypot(data[0] - p.x + p.uy * pojazd.pas, data[1] - p.y - p.ux * pojazd.pas, data[2] - p.z) < 0.01);
+      assert.ok(Math.cos(data[3]) * p.ux + Math.sin(data[3]) * p.uy > 0.99999);
+      assert.ok(data.every(Number.isFinite));
+    }
+  }
+});
+
+test('C: Ziemia bez K-7, zatok, ich ścian i stanowisk. Tranzyty i inne ringi bez zmian', () => {
+  const { mapa, we } = wejscieTestowe('C');
+  const sw = new HaloRingWorld({ planets: mapa.planets, portK7Ziemi: false });
+  const e = sw.entry('earth').collider;
+  assert.equal(e.registry.owners.length, 0);
+  assert.equal(e.registry.entries.length, 0);
+  assert.ok(e.walls.items.length && e.walls.items.every(w => w.id.startsWith('T-')));
+  const l = e.layout;
+  const plan = buildHaloRoofPlan(l, { segCount: Math.round(l.circumference / l.floor.length) * 8 }, { zatoki: false });
+  assert.equal(plan.docks.length, 0);
+  assert.equal(plan.transits.length, 4);
+  assert.ok(we.zajete.every(z => !/^(k7|dock)/.test(z.nazwa)));
+  const stare = new HaloRingWorld({ planets: mapa.planets }).entry('earth');
+  for (const w of [stare, sw.entry('mars'), sw.entry('jupiter')]) {
+    assert.equal(w.collider.registry.halls.length, 4);
+    assert.equal(w.collider.registry.bays.length, 8);
+  }
+});
+
+test('C: siatki z Blendera mają wolne podejścia z F2, obie pochylnie R01 i połączenia pod trasą', async () => {
+  const { wczytajPortyC } = await import('../src/3d/ringStocznia/portyC.js');
+  const u = ukladStoczni(wejscieTestowe('C').we);
+  const { porty, podejscia, start } = u.punkty;
+  assert.deepEqual(podejscia[PODEJSCIE_C.domyslna], start);
+  assert.deepEqual(PODEJSCIE_C.opcje.map(o => o.wartosc).sort(), Object.keys(podejscia).sort());
+  const glb = readFileSync(new URL('../assets/porty-c.glb', import.meta.url));
+  const modele = await wczytajPortyC(porty, glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length));
+  assert.deepEqual(modele.map(m => m.p.id).sort(), ['H02', 'M03', 'P04', 'R01']);
+  for (const { p, geo, kanal } of modele) {
+    const c = Math.cos(p.kurs), s = Math.sin(p.kurs), a = podejscia[p.id];
+    const x = (a.x - p.x) * c + (a.y - p.y) * s, y = (a.y - p.y) * c - (a.x - p.x) * s;
+    assert.ok(y > 10500 + 2 * ATLAS.L && Math.abs(a.kurs - p.kurs + Math.PI / 2) < 1e-8);
+    geo.rotateZ(-p.kurs);
+    const v = geo.getAttribute('position'), ind = geo.index;
+    assert.ok(v.count > 5000 && geo.getAttribute('color').count === v.count);
+    let doRingu = 0;
+    for (let i = 0; i < ind.count; i += 3) {
+      const a = ind.getX(i), b = ind.getX(i + 1), d = ind.getX(i + 2);
+      const dol = Math.min(v.getZ(a), v.getZ(b), v.getZ(d)), gora = Math.max(v.getZ(a), v.getZ(b), v.getZ(d));
+      if (v.getY(a) < -5000) { assert.ok(gora < -2850); doRingu++; }
+      if (gora < PAS_LOTU[0] || dol > PAS_LOTU[1]) continue;
+      const lewo = Math.min(v.getX(a), v.getX(b), v.getX(d)), prawo = Math.max(v.getX(a), v.getX(b), v.getX(d));
+      const wolny = os => prawo < os - 1050 || lewo > os + 1050;
+      assert.ok(wolny(x) && (p.id !== 'R01' || wolny(-x)), p.id + ' przeszkoda na torze');
+    }
+    assert.ok(doRingu > 0);
+    assert.equal(Boolean(kanal), p.id === 'R01');
+    if (kanal) {
+      kanal.rotateZ(-p.kurs);
+      const rc = u.rim + u.droga.przekroj.os, pos = kanal.getAttribute('position');
+      const doX = a => (a.x-p.x)*c+(a.y-p.y)*s;
+      const doY = a => (a.y-p.y)*c-(a.x-p.x)*s;
+      const K = podejscia.KANAL;
+      assert.equal(K.kurs,p.kurs);
+      assert.ok(Math.abs(doX(podejscia.D01)-3110)<.01 && Math.abs(doY(podejscia.D01)-8250)<.01);
+      for (let x=doX(K);x<=-doX(K);x+=40) {
+        const d=Math.hypot(x,rc+2060+doY(K))-rc;
+        assert.ok(Math.abs(d)+310<870, 'Atlas nie mieści się na cięciwie');
+      }
+      let wneki=0;
+      const zt = [0,0,0], vt = [0,0,0];
+      for (let j=0; j<kanal.index.count; j+=3) {
+        let lewo=Infinity, prawo=-Infinity;
+        for (let l=0; l<3; l++) {
+          const idx=kanal.index.getX(j+l), x=pos.getX(idx), y=pos.getY(idx);
+          zt[l]=pos.getZ(idx);
+          vt[l]=Math.hypot(x,y+2060+rc)-rc;
+          lewo=Math.min(lewo,x); prawo=Math.max(prawo,x);
+        }
+        const dol=Math.min(...zt), gora=Math.max(...zt);
+        if (gora>=-1440 && dol<=-810) {
+          wneki++;
+          // Ukośne podpory u podstawy schodzą pod tor. Przycinamy krawędzie na obu
+          // wysokościach toru przed pomiarem, z zapasem na cięciwę łuku przęsła.
+          let lo=Infinity, hi=-Infinity;
+          for (let l=0; l<3; l++) {
+            const q=(l+1)%3, z=zt[l], v=vt[l];
+            if (z>=-1440 && z<=-810) { lo=Math.min(lo,v); hi=Math.max(hi,v); }
+            for (const h of [-1440,-810]) if ((h-z)*(h-zt[q])<0) {
+              const w = v+(vt[q]-v)*(h-z)/(zt[q]-z);
+              lo=Math.min(lo,w); hi=Math.max(hi,w);
+            }
+          }
+          assert.ok(hi < -1190 || lo > 1190,'Zajęty tor promów');
+        }
+        // Lot prosty aż za drugi brzeg. Głębiej kończy się tor i zaczyna zabudowa.
+        if (gora>=-175 && dol<=322 && Math.max(...vt)>-3280) {
+          for (const os of [-3110,3110]) assert.ok(prawo<os-705 || lewo>os+705,'Zamknięte wyjście na kanał');
+        }
+      }
+      assert.ok(wneki>500);
+      kanal.dispose();
+    }
+    geo.dispose();
+  }
+});
+
 test('skala układu ×10: ten sam układ względem ringu (bryły przesunięte jak Ziemia)', () => {
   for (const W of WARIANTY_STOCZNI) {
     const a = ukladStoczni(wejscieTestowe(W, 1).we), b = ukladStoczni(wejscieTestowe(W, 10).we);
@@ -253,9 +517,9 @@ test('przełącznik w grze: domyślnie wyłączony, przeładowanie; moduł obraz
   const R = utworzRejestr({ magazyn: null, adres: '' });
   assert.equal(R.dodaj(PRZELACZNIK_STOCZNI), 'wylaczona');
   assert.equal(PRZELACZNIK_STOCZNI.tryb, 'przeladuj');
-  // cztery opcje; zapamiętana dotąd „włączona” = układ A
-  assert.deepEqual(PRZELACZNIK_STOCZNI.opcje.map((o) => o.wartosc), ['wylaczona', 'wlaczona', 'A2', 'B']);
-  assert.deepEqual(PRZELACZNIK_STOCZNI.opcje.map((o) => wariantStoczni(o.wartosc)), [null, 'A', 'A2', 'B']);
+  // pięć opcji; zapamiętana dotąd „włączona” = układ A
+  assert.deepEqual(PRZELACZNIK_STOCZNI.opcje.map((o) => o.wartosc), ['wylaczona', 'wlaczona', 'A2', 'B', 'C']);
+  assert.deepEqual(PRZELACZNIK_STOCZNI.opcje.map((o) => wariantStoczni(o.wartosc)), [null, 'A', 'A2', 'B', 'C']);
   const zapis = { getItem: () => JSON.stringify({ stoczniaKlocki: 'wlaczona' }), setItem() {} };
   assert.equal(wariantStoczni(utworzRejestr({ magazyn: zapis }).dodaj(PRZELACZNIK_STOCZNI)), 'A');
   const src = readFileSync(new URL('../src/gra/stocznia/modul.js', import.meta.url), 'utf8');
@@ -318,4 +582,31 @@ test('obraz: dwie partie (bryły, pola), dane instancji ze środka łuku, rozgrz
   assert.equal(obraz.siatki[1].material.depthWrite, false);
   assert.equal(obraz.siatki[1].material.blendSrc, THREE.OneFactor);
   obraz.dispose();
+  const C = ukladStoczni(wejscieTestowe('C').we);
+  const hala = new KlockiStoczni3D(C);
+  hala.dodaj();
+  assert.equal(hala.siatki.length, 5);
+  const K = C.droga.korpus, kadlub = hala.siatki.find(m => m.name === 'RingStocznia:korpus');
+  assert.equal(kadlub.geometry.index.count, K.n * K.profil.length * 6);
+  assert.equal(kadlub.geometry.getAttribute('color').itemSize, 4);
+  const norm = kadlub.geometry.getAttribute('normal');
+  for (let i = 0; i < norm.count; i++) {
+    assert.ok(Math.abs(Math.hypot(norm.getX(i), norm.getY(i), norm.getZ(i)) - 1) < 1e-5);
+  }
+  assert.ok(norm.getZ(4) > 0.99 && norm.getZ(K.profil.findIndex(p => p[1] === C.droga.przekroj.spod) * 4) < -0.99);
+  assert.equal(hala.siatki[0].material, hala.dach.material);
+  assert.equal(hala.stats.instancjeBryl + hala.stats.instancjePol + hala.stats.instancjeDachu, C.bryly.length + C.droga.bryly.length + C.ruchome.length);
+  const { start, srodek, bramy } = C.punkty;
+  hala.przekroj(start.x, start.y, 0, 6000);
+  assert.ok(!hala.dach.visible, 'rozgrzewka');
+  rozgrzane(); await Promise.resolve();
+  hala.przekroj(start.x, start.y, 0, 6000);
+  assert.ok(hala.dach.visible);
+  hala.przekroj(bramy[2].x, bramy[2].y, 0, 6000);
+  assert.ok(!hala.dach.visible, 'odsłonięty korytarz C03');
+  hala.przekroj(srodek.x, srodek.y, 0, 6000);
+  assert.ok(!hala.dach.visible, 'widok z góry');
+  hala.przekroj(srodek.x, srodek.y, 0, 890);
+  assert.ok(hala.dach.visible, 'widok zza rufy');
+  hala.dispose();
 });

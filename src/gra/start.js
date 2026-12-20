@@ -21,6 +21,7 @@ import { DT, prng } from '../okrety-szkielet/stale.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
 import { zbudujUklad, ziarnoZAdresu, miejsceStartu, PRZELACZNIK_SKALI_UKLADU } from './mapaUkladu.js';
 import { utworzRejestr } from './przelaczniki.js';
+import { PRZELACZNIK_STOCZNI, wariantStoczni } from './stocznia/stanStoczni.js';
 import { PRZELACZNIK_GRUBOSCI_PASA } from '../game/beltVolume.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
 import { utworzKamere, KAMERA_GRY, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
@@ -147,7 +148,9 @@ async function main() {
   licznikPipelineow(Core3D.renderer);
   Core3D.renderer.backend.device?.addEventListener?.('uncapturederror', (e) => zglos(`WebGPU: ${e.error?.message || e.error}`));
   S.czasy.urzadzenieMs = Math.round(performance.now() - t0);
-  const sw = await startSwiata(uklad, stan, { postep: kurtyna, trybPasa });
+  // Zabudowa ringu i jej ściany powstają przed startem modułów.
+  const portK7Ziemi = wariantStoczni(przelaczniki.dodaj(PRZELACZNIK_STOCZNI)) !== 'C';
+  const sw = await startSwiata(uklad, stan, { postep: kurtyna, trybPasa, portK7Ziemi });
   S.czasy.swiatMs = Math.round(performance.now() - t0);
   S.czasy.swiat = sw.czasy;   // części startu świata (planety, ring, pas: szczyty, obraz, cień, GPU) — liczby ładowania
   const dane = await daneP;

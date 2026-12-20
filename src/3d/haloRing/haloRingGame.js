@@ -11,7 +11,7 @@
 //  - kamera: replika kamery perspektywicznej passów Core3D (syncCamera) na TĘ
 //    klatkę i z tym samym rozmiarem bufora — ring liczy pozycje względem kamery
 //    (RTE), więc kamera z poprzedniej klatki przesuwałaby go względem sceny;
-//  - słońce: azymut do Słońca gry + wysokość 49° (jak DirectionalLight gry);
+//  - słońce: elewacja jak na okrętach, zaćmienie w prawdziwym kierunku tarczy;
 //  - wycięcie górnej ściany nad graczem i zanik dachów hal K-7 (jak w demie
 //    lotu, dema/halo_ring_k7_flight.js);
 //  - okluder smug cieni (Core3D.setShaftRingOccluder) i jakość z ustawień gry
@@ -24,6 +24,9 @@
 // Zero alokacji na klatkę (bufory i obiekty wycięć wielokrotnego użytku).
 import * as THREE from 'three';
 import { Core3D, RING_TILT_RENDER_LAYER, tiltProjection } from '../core3d.js';
+import { SWIATLO_SLONCA } from '../../data/kierunekSwiatlaSlonca.js';
+import { cienCial3DWlaczony } from '../sunShadowMask.js';
+import { STAN_CIENIA } from '../slonce/cienCial.js';
 import { createHaloRing } from './index.js';
 import { createArchRing } from './arch/archRing.js';
 import { resolveHaloProfile } from './haloRingProfiles.js';
@@ -40,6 +43,9 @@ import { K7HallSunField } from './k7HallSunField.js';
 
 const _zAxis = new THREE.Vector3(0, 0, 1);
 const _qRot = new THREE.Quaternion();
+
+// Sam jedenSwiat jest też w demie ring-miasto. Tylko gra uruchamia cień ciał 3D.
+const elewacjaSlonca = () => (cienCial3DWlaczony() ? SWIATLO_SLONCA.elewacja : HALO_GAME.sunElevationDeg) * Math.PI / 180;
 
 export const HALO_GAME = Object.freeze({
   layers: Object.freeze({ default: 1, fg: 2 }),
@@ -172,6 +178,7 @@ export class HaloRingGame {
         ring: null,
         visible: false,
         sunAz: NaN,
+        sunEl: NaN,
         // wersja zajętości stanowisk z rejestru świata, przeniesiona na lampki hal (na halę)
         berthVersions: reg.halls.map(() => -1),
         hallFades: reg.halls.map((o) => new K7RoofFade(footprintHub(o))),
@@ -209,6 +216,7 @@ export class HaloRingGame {
     // to samo API, geometria przekroju z profilu (jak kolizje i ruch v2)
     const archetype = resolveHaloProfile(spec.profile).archetype || 'halo';
     const ring = (archetype === 'halo' ? createHaloRing : createArchRing)({
+      ...spec.geometry,
       ...(this.ringOptions?.[e.key] || {}),
       planetRadius: resolveRingPlanetWorldRadius(e.planet),
       seed: spec.seed,
@@ -282,7 +290,7 @@ export class HaloRingGame {
     const sy = Number(sun?.y);
     const world = Number.isFinite(sx) && Number.isFinite(sy) ? Math.atan2(-(sy - e.place.y), sx - e.place.x) : 0;
     out.az = world - e.place.rot;
-    out.el = HALO_GAME.sunElevationDeg * Math.PI / 180;
+    out.el = elewacjaSlonca();
     return out;
   }
 
@@ -529,18 +537,38 @@ export class HaloRingGame {
     const sy = Number(sun?.y);
     const world = Number.isFinite(sx) && Number.isFinite(sy) ? Math.atan2(-(sy - e.place.y), sx - e.place.x) : 0;
     const local = world - e.place.rot;
-    if (Math.abs(local - e.sunAz) < 1e-6) return;
-    e.ring.setSun(local, HALO_GAME.sunElevationDeg * Math.PI / 180);
-    e.sunAz = local;
+    const el = elewacjaSlonca();
+    if (!(Math.abs(local - e.sunAz) < 1e-6 && el === e.sunEl)) {
+      e.ring.setSun(local, el);
+      e.sunAz = local;
+      e.sunEl = el;
+    }
+    if (!cienCial3DWlaczony()) return;
+    // Odległość i stan cienia mogą się zmienić przy tym samym azymucie.
+    // Pozycja lokalna względem środka planety, również w soczewce skoku.
+    const u = e.ring.uniforms;
+    const dx = sx - e.place.x, dy = sy - e.place.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (!u || !(d > 0)) return;
+    u.uSunDisc.value.set(Math.cos(local), Math.sin(local), 1 / d, STAN_CIENIA.wlaczony ? 1 : 0);
+    if (sun.r > 0) u.uSunAngular.value = Math.asin(Math.min(1, sun.r / d));
+    u.uNightAmbient.value = 0;
+    u.uPlanetNight.value.set(0, 0, 0);
   }
 
   // Światło dnia w punkcie ringu (cień planety) — lampy hal K-7 nocą.
   _daylight(e, x, y) {
     const ring = e.ring;
     const L = ring.layout;
+    const disc = ring.uniforms.uSunDisc.value;
     const s = ring.uniforms.uSunDir.value;
     const oz = -L.planetCenterZ;
-    const t = -(x * s.x + y * s.y + oz * s.z);
+    let t = -(x * s.x + y * s.y + oz * s.z);
+    if (disc.z > 0) {
+      if (!disc.w) return 1;
+      const vx = disc.x - x * disc.z, vy = disc.y - y * disc.z, vz = -oz * disc.z;
+      t = -(x * vx + y * vy + oz * vz) / (Math.sqrt(vx * vx + vy * vy + vz * vz) || 1);
+    }
     if (t <= 0) return 1;
     const d = Math.sqrt(Math.max(0, x * x + y * y + oz * oz - t * t));
     const R = L.planetRadius;

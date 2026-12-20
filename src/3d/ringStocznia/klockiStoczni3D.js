@@ -5,7 +5,7 @@
 // `src/game/ringStocznia/ukladStoczni.js`; tutaj tylko obraz z gotowej listy podanej jako dane (moduł nie czyta stanu gry,
 // okna ani DOM — klejem jest `src/gra/stocznia/modul.js`).
 //
-// DWIE PARTIE (Mesh z InstancedBufferGeometry — nie InstancedMesh, pułapka 24 reguły `webgpu-tsl`; jeden przepleciony bufor
+// DWIE PARTIE + odpinany dach i ruch po zakrętach w C (Mesh z InstancedBufferGeometry — nie InstancedMesh, pułapka 24 reguły `webgpu-tsl`; jeden przepleciony bufor
 // instancji, 16 floatów):
 //   - BRYŁY (warstwa 0, pass gry, nieprzezroczyste, zapis głębi — okręty zasłaniają się z nimi prawdziwą głębią): barwa wg
 //     roli (5 odcieni szarości + kilka akcentów), proste cieniowanie od Słońca jak bryły belek okrętów (Lambert z kierunku
@@ -15,7 +15,7 @@
 //     hali i okręt w środku.
 // Bryła o rzucie TRAPEZU (bastiony układu B — `ksztalt: 'trapez'`, zwężenie i przesunięcie krawędzi w atrybucie instancji)
 // to ten sam sześcian ścieśniony w wierzchołkach (prawdziwy skos, normalne boków z kształtu), nie schodki z pudełek.
-// Ruch zastępników statków w wąwozie liczy shader (tor po łuku z uniformu czasu — zero pracy CPU na klatkę poza jednym
+// W C pojazdy po zamkniętym torze mają własny mały bufor dynamiczny. W A/A2/B ruch liczy shader (tor po łuku z uniformu czasu — zero pracy CPU na klatkę poza jednym
 // uniformem); czas obrazu z `Core3D.frameNowMs()` (zasada przekrojowa: animacja renderu — czas klatki).
 // DUŻE LICZBY: `mesh.position` = początek łuku w scenie (miliony j., three składa modelViewMatrix w double), instancje —
 // względem niego (float32, kilkanaście tys. j.).
@@ -27,6 +27,8 @@ import {
   positionGeometry, varyingProperty, step, mix, fract, fwidth, clamp, smoothstep
 } from 'three/tsl';
 import { Core3D } from '../core3d.js';
+import { siatkiPortowC } from './portyC.js';
+import { swiatloPortu, ustawSwiatloKanalu } from '../swiatloKanalu.js';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 
 export const STRIDE_STOCZNI = 16;
@@ -65,6 +67,24 @@ export const BARWY_STOCZNI = Object.freeze({
   dzialo: [[0.13, 0.135, 0.14], 0],
   lufa: [[0.08, 0.08, 0.085], 0],
   radar: [[0.28, 0.28, 0.29], 0],
+  pancerzC: [[0.105, 0.133, 0.176], 0],
+  metalC: [[0.25, 0.285, 0.32], 0],
+  pomostC: [[0.23, 0.245, 0.26], 0],
+  plytaC: [[0.16, 0.19, 0.22], 0],
+  glebiaC: [[0.018, 0.024, 0.036], 0],
+  miedzC: [[0.93, 0.31, 0.043], 0.51],
+  lampkaC: [[1.0, 0.59, 0.19], 0.74],
+  nawigacjaC: [[0.17, 0.54, 1.0], 0.72],
+  ramaC: [[0.36, 0.39, 0.42], 0],
+  szynaC: [[0.046, 0.061, 0.082], 0],
+  dzwigC: [[0.67, 0.31, 0.055], 0],
+  ladunekC: [[0.44, 0.13, 0.06], 0],
+  turkusC: [[0.05, 0.66, 1.0], 1.15],
+  bursztynC: [[1.0, 0.4, 0.04], 1.15],
+  bielC: [[0.78, 0.9, 1.0], 0.92],
+  oknoC: [[1.0, 0.72, 0.32], 0.55],
+  piecC: [[1.0, 0.19, 0.01], 0.85],
+  czerwienC: [[1.0, 0.04, 0.01], 2.2],
   // emitery (HDR)
   ramka: [[1.0, 0.1, 0.06], 3.0],
   emiter: [[0.3, 0.7, 1.0], 2.6],
@@ -86,7 +106,7 @@ const SZARY = [[0.2, 0.2, 0.2], 0];
  * a0 (x, y, z, yaw) — środek względem `poczatek` i obrót; dla ruchomych: (a wzdłuż toru, 0, z, 0)
  * a1 (sx, sy, sz, emisja) — połowy wymiarów
  * a2 (r, g, b, faza)
- * a3 (R toru, theta0, omega, span) — ruchome; bryły stojące (span 0): (zwężenie k, przesunięcie p, 0, 0) rzutu trapezu
+ * a3 (R toru, theta0, omega, span) — ruchome; bryły stojące (span 0): (zwężenie k, przesunięcie p, spadek, 0) rzutu trapezu
  *    (`ksztalt: 'trapez'` układu — krawędź lokalnego −y: pół szerokości sx, środek −p/2; krawędź +y: k·sx, +p/2; prostopadłościan k = 1, p = 0)
  */
 export function daneInstancji(bryly, ruchome, poczatek, filtr = () => true) {
@@ -97,15 +117,49 @@ export function daneInstancji(bryly, ruchome, poczatek, filtr = () => true) {
   for (const b of lista) {
     const [c, e] = kolor(b.rola);
     const tr = b.ksztalt === 'trapez';
-    d.set([b.x - poczatek.x, b.y - poczatek.y, b.z, b.yaw, b.sx, b.sy, b.sz, e, c[0], c[1], c[2], 0, tr ? b.zwezenie : 1, tr ? b.przesuniecie : 0, 0, 0], o);
+    d.set([b.x - poczatek.x, b.y - poczatek.y, b.z, b.yaw, b.sx, b.sy, b.sz, e, c[0], c[1], c[2], 0, tr ? b.zwezenie : 1, tr ? b.przesuniecie : 0, b.spadek || 0, 0], o);
     o += STRIDE_STOCZNI;
   }
   for (const r of lr) {
     const [c, e] = kolor(r.rola);
-    d.set([r.a || 0, 0, r.z, 0, r.sx, r.sy, r.sz, e, c[0], c[1], c[2], r.faza, r.R, r.theta0, r.omega, r.span], o);
+    // Pas C korzysta z pozy aktualizowanej w buforze. Dla shadera jest zwykłą bryłą.
+    if (r.pas != null) d.set([0, 0, r.z, 0, r.sx, r.sy, r.sz, e, c[0], c[1], c[2], 0, 1, 0, 0, 0], o);
+    else d.set([r.a || 0, 0, r.z, 0, r.sx, r.sy, r.sz, e, c[0], c[1], c[2], r.faza, r.R, r.theta0, r.omega, r.span], o);
     o += STRIDE_STOCZNI;
   }
   return { data: d, count: lista.length + lr.length };
+}
+
+// Próbki są względem początku stacji. Dystans po torze zamiast kąta daje równy ruch na łukach i prostej.
+// Kadłub, nadbudówka i dysza lecą razem, więc wystarcza jedno wyszukanie na pojazd.
+export function ustawRuchDrogi(dane, ruchome, droga, czas) {
+  const { tor, dlugosc } = droga;
+  let x, y, z, ux, uy, yaw;
+  for (let i = 0, o = 0; i < ruchome.length; i++, o += STRIDE_STOCZNI) {
+    const r = ruchome[i];
+    if (i === 0 || r.faza !== ruchome[i - 1].faza || r.omega !== ruchome[i - 1].omega) {
+      const dt = r.faza + czas * r.omega, d = dt - Math.floor(dt / dlugosc) * dlugosc;
+      let a = 0, b = tor.length - 1;
+      while (b - a > 1) {
+        const j = (a + b) >> 1;
+        if (tor[j].d <= d) a = j; else b = j;
+      }
+      const p = tor[a], q = tor[b], t = (d - p.d) / (q.d - p.d);
+      ux = p.ux + t * (q.ux - p.ux);
+      uy = p.uy + t * (q.uy - p.uy);
+      const k = 1 / Math.sqrt(ux * ux + uy * uy);
+      ux *= k; uy *= k;
+      yaw = Math.atan2(uy, ux);
+      x = p.x + t * (q.x - p.x) - r.pas * uy;
+      y = p.y + t * (q.y - p.y) + r.pas * ux;
+      z = p.z + t * (q.z - p.z) + 1110;
+    }
+    const bok = r.b ?? 0;
+    dane[o] = x + r.a * ux - bok * uy;
+    dane[o + 1] = y + r.a * uy + bok * ux;
+    dane[o + 2] = z + r.z;
+    dane[o + 3] = yaw;
+  }
 }
 
 function geometria(data, count) {
@@ -159,12 +213,16 @@ function wezlyPolozenia(U, pref) {
     const kz = mix(iD.x, float(1.0), m).toVar(), pz = mix(iD.y, float(0.0), m).toVar();
     const f = positionGeometry.y.add(0.5).toVar();
     const xl = lok.x.mul(mix(float(1.0), kz, f)).add(pz.mul(f.sub(0.5))).toVar();
-    const p = vec3(xl.mul(cy).sub(lok.y.mul(sy)), xl.mul(sy).add(lok.y.mul(cy)), lok.z).add(srodek);
+    // Wariant C używa wolnej składowej iD.z dla pochylenia ramp. W A i B mieści się tam prędkość kątowa.
+    const z = U.droga ? lok.z.add(xl.mul(iD.z)) : lok.z;
+    const p = vec3(xl.mul(cy).sub(lok.y.mul(sy)), xl.mul(sy).add(lok.y.mul(cy)), z).add(srodek);
     const ng = normalGeometry;
     const bok = step(0.5, abs(ng.x)).toVar(), sg = sign(ng.x).toVar();
     const nb = normalize(vec2(sg.mul(iB.y).mul(2.0), iB.x.mul(float(1.0).sub(kz)).sub(sg.mul(pz))).add(vec2(1e-6, 0.0))).toVar();
     const nx = mix(ng.x, nb.x, bok), ny = mix(ng.y, nb.y, bok);
-    v.n.assign(vec3(nx.mul(cy).sub(ny.mul(sy)), nx.mul(sy).add(ny.mul(cy)), ng.z));
+    const xN = U.droga ? nx.sub(ng.z.mul(iD.z)) : nx;
+    const n = vec3(xN.mul(cy).sub(ny.mul(sy)), xN.mul(sy).add(ny.mul(cy)), ng.z);
+    v.n.assign(U.droga ? normalize(n) : n);
     v.lok.assign(lok);
     v.pol.assign(iB.xyz);
     v.col.assign(iC.xyz);
@@ -194,10 +252,9 @@ function materialBryl(U) {
     const g = abs(fract(lok.div(250.0).add(0.5)).sub(0.5)).mul(250.0).add(an.mul(1e6)).toVar();
     const dG = min(g.x, min(g.y, g.z)).toVar();
     const siatka = float(1.0).sub(smoothstep(3.0, fK.add(6.0), dG)).mul(clamp(float(1.0).sub(fK.div(22.0)), 0.0, 1.0)).mul(0.12).toVar();
-    const lam = max(dot(n, U.slonce), 0.0).toVar();
     // poziom dobrany do zrzutów w grze (post gry: ACES z ekspozycją — szarości 0,2 przy pełnym Lambercie wychodziły białe)
     const otoczenie = float(0.07).add(n.z.mul(0.5).add(0.5).mul(0.045));
-    const cien = otoczenie.add(lam.mul(0.36)).mul(float(1.0).sub(kraw)).mul(float(1.0).sub(siatka));
+    const cien = swiatloPortu(n, U.slonce, .36, otoczenie, U.droga).mul(float(1.0).sub(kraw)).mul(float(1.0).sub(siatka));
     const col = vec3(v.col).toVar();
     const em = float(v.emis).toVar();
     const jestEm = step(0.001, em);
@@ -240,16 +297,22 @@ function materialPola(U) {
  * aktualizowany co klatkę przez stronę — wspólny obiekt, bez przebudowy).
  */
 export class KlockiStoczni3D {
-  constructor(uklad, { kierunekSlonca = null } = {}) {
+  constructor(uklad, { kierunekSlonca = null, porty = [] } = {}) {
+    this.porty = porty;
+    this.dok = porty.find(m => m.kanal)?.p;
     this.uklad = uklad;
     this.grupa = null;
+    this.dach = null;
     this.siatki = [];
     this.rozgrzany = false;
     this._krok = null;
     const p = uklad.poczatek;
     const s = uklad.srodekRingu;
     this.U = {
+      atlas: uniform(new THREE.Vector3(0,0,1e6)),
+      kurs: uniform(new THREE.Vector2(0,-1)),
       czas: uniform(0),
+      droga: !!uklad.droga,
       srodek: uniform(new THREE.Vector2(s.x - p.x, s.y - p.y)),
       slonce: uniform(kierunekSlonca && kierunekSlonca.isVector3 ? kierunekSlonca : new THREE.Vector3(0.4, -0.3, 0.86).normalize())
     };
@@ -261,8 +324,9 @@ export class KlockiStoczni3D {
     if (this.grupa) return true;
     if (!Core3D.isInitialized || !Core3D.scene) return false;
     const U = this.U, u = this.uklad;
-    const bezPol = (b) => b.rola !== 'pole', pola = (b) => b.rola === 'pole';
-    const A = daneInstancji(u.bryly, u.ruchome, u.poczatek, bezPol);
+    const bezPol = (b) => b.rola !== 'pole' && !b.dach, pola = (b) => b.rola === 'pole';
+    const stale = u.droga ? u.bryly.concat(u.droga.bryly) : u.bryly;
+    const A = daneInstancji(stale, u.droga ? [] : u.ruchome, u.poczatek, bezPol);
     const B = daneInstancji(u.bryly, [], u.poczatek, pola);
     const grupa = new THREE.Group();
     grupa.name = 'RingStocznia';
@@ -279,17 +343,43 @@ export class KlockiStoczni3D {
       this.siatki.push(mesh);
       return mesh;
     };
-    zrob(A, materialBryl(U), 'RingStocznia:bryly', 0);
+    const pancerz = materialBryl(U);
+    zrob(A, pancerz, 'RingStocznia:bryly', 0);
     zrob(B, materialPola(U), 'RingStocznia:pola', 5);
+    let ruch = null;
+    if (u.droga) {
+      const pojazdy = daneInstancji([], u.ruchome, u.poczatek);
+      const siatka = zrob(pojazdy, pancerz, 'RingStocznia:ruch', 0);
+      ruch = siatka.geometry.getAttribute('iA').data;
+      ruch.setUsage(THREE.DynamicDrawUsage);
+      ustawRuchDrogi(ruch.array, u.ruchome, u.droga, 0);
+    }
+    if (u.wariant === 'C') {
+      const D = daneInstancji(u.bryly, [], u.poczatek, b => b.dach);
+      this.dach = zrob(D, pancerz, 'RingStocznia:dach', 0);
+      this.stats.instancjeDachu = D.count;
+    }
+    if (this.porty.length || u.droga?.korpus) {
+      const modele = siatkiPortowC(this.porty, u.poczatek, U.slonce, u.droga?.korpus, BARWY_STOCZNI, U.czas, U.atlas, U.kurs);
+      for (const m of modele) { grupa.add(m); this.siatki.push(m); }
+      this.stats.porty = this.porty.map(({ p }) => 'RingStocznia:' + p.id);
+    }
     grupa.updateMatrixWorld(true);
     grupa.matrixAutoUpdate = false;
     for (const m of this.siatki) m.matrixAutoUpdate = false;
     Core3D.scene.add(grupa);
     this.grupa = grupa;
-    this.stats.bryly = u.bryly.length; this.stats.ruchome = u.ruchome.length;
-    this.stats.instancjeBryl = A.count; this.stats.instancjePol = B.count; this.stats.rysunki = this.siatki.length;
+    this.stats.bryly = stale.length; this.stats.ruchome = u.ruchome.length;
+    this.stats.instancjeBryl = A.count + (ruch ? u.ruchome.length : 0); this.stats.instancjePol = B.count; this.stats.rysunki = this.siatki.length;
     // czas obrazu (zastępniki ruchu, falowanie pola) — raz na klatkę, przed passami; zawinięty, żeby float32 nie gubił kroku
-    this._krok = { name: 'ringStocznia', update: () => { U.czas.value = (Core3D.frameNowMs() / 1000) % 3600; } };
+    this._krok = { name: 'ringStocznia', update: () => {
+      const czas = Core3D.frameNowMs() / 1000;
+      U.czas.value = czas % 3600;
+      if (ruch && grupa.visible) {
+        ustawRuchDrogi(ruch.array, u.ruchome, u.droga, czas);
+        ruch.needsUpdate = true;
+      }
+    } };
     Core3D.addFxStep(this._krok);
     const gotowe = () => { this.rozgrzany = true; this.stats.rozgrzany = true; for (const m of this.siatki) m.visible = true; };
     const wpis = Core3D.warmup?.add?.({ name: 'stocznia ringu (klocki)', objects: () => this.siatki, ortho: false });
@@ -298,9 +388,27 @@ export class KlockiStoczni3D {
     return true;
   }
 
+  // Przekrój przy dolocie i w hali. Z niskiej kamery pozostają widoczne strop i wręgi.
+  przekroj(x, y, z, okoZ, rama) {
+    if (this.dok) {
+      const d = this.dok, c = Math.cos(d.kurs), s = Math.sin(d.kurs);
+      const dx = x - d.x, dy = y - d.y;
+      this.U.atlas.value.set(c * dx + s * dy, c * dy - s * dx, z);
+      if (rama) this.U.kurs.value.set(rama[0] * c + rama[3] * s, rama[3] * c - rama[0] * s).normalize();
+    }
+    if (!this.dach || !this.rozgrzany) return;
+    const p = this.uklad.punkty.srodek;
+    const c = Math.cos(p.kurs), s = Math.sin(p.kurs), dx = x - p.x, dy = y - p.y;
+    const a = Math.abs(dx * c + dy * s), v = dy * c - dx * s;
+    const hala = a < this.uklad.wymiary.dlugosc / 2 + 2200 && Math.abs(v) < 5100;
+    const wlot = a < 6200 && v >= 5000 && v < this.uklad.wymiary.doBramy + 2200;
+    this.dach.visible = !((hala || wlot) && z < 1840 && okoZ > 1210);
+  }
+
   /** Widoczność makiety (narzędzia: zrzut i pomiar z i bez); `ktora` — 'bryly' | 'pola' (jedna partia) albo cała grupa. */
   pokaz(wl = true, ktora = null) {
     if (!this.grupa) return false;
+    if (!ktora && !wl && this.uklad.droga) ustawSwiatloKanalu();
     if (ktora === 'bryly' || ktora === 'pola') {
       const m = this.siatki.find((q) => q.name === (ktora === 'bryly' ? 'RingStocznia:bryly' : 'RingStocznia:pola'));
       if (m) m.visible = !!wl && this.rozgrzany;
@@ -311,13 +419,16 @@ export class KlockiStoczni3D {
   }
 
   dispose() {
+    if (this.uklad.droga) ustawSwiatloKanalu();
     if (this._krok) Core3D.fx?.removeStep?.(this._krok);
     this._krok = null;
     if (this.grupa) {
       this.grupa.parent?.remove(this.grupa);
-      for (const m of this.siatki) { m.geometry.dispose(); m.material.dispose(); }
+      for (const m of this.siatki) m.geometry.dispose();
+      for (const mat of new Set(this.siatki.map(m => m.material))) mat.dispose();
     }
     this.grupa = null;
+    this.dach = null;
     this.siatki = [];
   }
 }

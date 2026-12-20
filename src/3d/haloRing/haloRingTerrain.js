@@ -524,12 +524,13 @@ export function makeHaloTerrainNodes({ u, su, airSteps = 8 }) {
       const tbp = dot(oc, R).toVar();
       const dperp2 = dot(oc, oc).sub(tbp.mul(tbp)).toVar();
       const skyUp = clamp(dot(R, up), 0.0, 1.0);
-      const skyCol = mix(P.skyHorizon, P.skyZenith, skyUp).mul(H.haloLuma(sunVis)).mul(0.9).add(vec3(0.004, 0.006, 0.01));
+      const gra = U.uSunDisc.z.greaterThan(0.0);
+      const skyCol = mix(P.skyHorizon, P.skyZenith, skyUp).mul(H.haloLuma(sunVis)).mul(0.9).add(gra.select(vec3(0.0), vec3(0.004, 0.006, 0.01)));
       const refl = vec3(skyCol).toVar();
       If(tbp.greaterThan(0.0).and(dperp2.lessThan(U.uPlanet.w.mul(U.uPlanet.w))), () => {
         const hitN = normalize(p.add(R.mul(tbp.sub(sqrt(U.uPlanet.w.mul(U.uPlanet.w).sub(dperp2))))).sub(U.uPlanet.xyz));
-        const pl = dot(hitN, L);
-        refl.assign(mix(vec3(0.004, 0.006, 0.012), P.planetLit.mul(U.uSunColor), smoothstep(-0.05, 0.3, pl)));
+        const pl = dot(hitN, H.haloSunRay(U.uPlanet.xyz, L));
+        refl.assign(mix(gra.select(vec3(0.0), vec3(0.004, 0.006, 0.012)), P.planetLit.mul(U.uSunColor), smoothstep(-0.05, 0.3, pl)));
       });
       const Hs = normalize(L.add(V));
       const rough = mix(0.035, 0.16, float(1.0).sub(waveFade));
@@ -559,7 +560,7 @@ export function makeHaloTerrainNodes({ u, su, airSteps = 8 }) {
     const on = smoothstep(thr.sub(0.12), thr.add(0.12), dark).toVar();
     // dzień (słońce nad horyzontem i poza cieniem planety): cień ściany czy góry
     // to tylko cień pod jasnym niebem, miasto nie przechodzi w tryb nocny
-    const dayG = H.haloLuma(H.haloPlanetTransmit(p, L)).mul(smoothstep(-0.02, 0.12, dot(up, L))).toVar();
+    const dayG = H.haloLuma(H.haloPlanetTransmit(p, L)).mul(smoothstep(-0.02, 0.12, dot(up, H.haloSunRay(p, L)))).toVar();
     on.mulAssign(float(1.0).sub(dayG.mul(0.9)));
     const lampCol = mix(mix(U.uHdrWarm, U.uHdrSodium, typeInd), U.uHdrCool, typeGlass);
     const wpat = S.haloPat(2, sRel).toVar();
@@ -617,7 +618,9 @@ export class HaloTerrain {
     const Wf = this.layout.floor.length;
     this.maxLod = HALO_TERRAIN.maxLod;
     const rootCells = this.gridDiv << this.maxLod;           // najdrobniejsze komórki na bok korzenia
-    this.rootCount = Math.max(8, Math.round(L / Wf));
+    // Każdy korzeń wyznacza osiem segmentów konstrukcji. Długość segmentu wzdłuż
+    // obwodu może być niezależna od wysokości wstęgi, żeby nie rozciągać działek.
+    this.rootCount = Math.max(8, Math.round(L / this.layout.floor.rootSpanS));
     this.Ns = this.rootCount * rootCells;
     this.Nt = rootCells;
     this.ds = L / this.Ns;

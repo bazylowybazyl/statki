@@ -117,7 +117,7 @@ export function createHaloRing(options = {}) {
         await detail.init();
         if (gen !== buildGen) return false;
         // hala K-7 z Blendera (domyślna; ?k7=stara — stara): plik GLB przed budową hal (stara — od razu)
-        await k7GlbWhenReady();
+        if (state.options.k7 !== false) await k7GlbWhenReady();
         if (gen !== buildGen) return false;
         const next = assemble(buildLayout, quality, maps, landmarks, domes);
         // Pipeline'y brył w tle przed podpięciem (stare bryły przy setQuality rysują się dalej).
@@ -165,7 +165,7 @@ export function createHaloRing(options = {}) {
     const clouds = new HaloClouds({ layout, uniforms, surfaceUniforms: terrain.surfaceUniforms, domain, quality });
     const shell = new HaloAirShell({ layout, uniforms, surfaceUniforms: terrain.surfaceUniforms, domain, quality });
     // M3: dach, kratownice, kolej, port — plan w czystym JS, render instancjami
-    const plan = buildHaloRoofPlan(layout, domain, { landmarks, domes });
+    const plan = buildHaloRoofPlan(layout, domain, { landmarks, domes, zatoki: state.options.k7 !== false });
     applyRoofPlanUniforms(uniforms, plan);
     const mega = new HaloMegastructure({ layout, uniforms, surfaceUniforms: terrain.surfaceUniforms, domain, plan, quality });
     // M4: budynki i drzewa na podłodze — z tych samych reguł co mapa miasta w terenie

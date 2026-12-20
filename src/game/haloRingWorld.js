@@ -54,8 +54,9 @@ function archTerrainFor(key, layout) {
 }
 
 export class HaloRingWorld {
-  /** @param {{ planets?: Array }} o planety gry (ring mają Ziemia, Mars, Jowisz) */
-  constructor({ planets = [] } = {}) {
+  /** @param {{ planets?: Array, portK7Ziemi?: boolean }} o planety gry (ring mają Ziemia, Mars, Jowisz) */
+  constructor({ planets = [], portK7Ziemi = true } = {}) {
+    this.portK7Ziemi = portK7Ziemi;
     this.entries = [];
     this.clock = 0;
     this._ships = [null];
@@ -67,7 +68,7 @@ export class HaloRingWorld {
     for (const planet of planets || []) {
       const key = haloRingKey(planet);
       if (!key || this.entries.some((e) => e.key === key)) continue;
-      const collider = new HaloRingCollider(planet);
+      const collider = new HaloRingCollider(planet, { portK7: key !== 'earth' || this.portK7Ziemi });
       const reg = collider.registry;
       // Stanowiska wolne: statków ruchu jeszcze nie ma (ring nie udaje życia) — dawniej zerował je obraz po
       // zbudowaniu ringu (domyślny układ K-7 ma gracza na pierwszym stanowisku).

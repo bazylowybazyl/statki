@@ -109,6 +109,7 @@ test('tranzyt: liczby z ringu gry — przelot jak kolider gry, światło tunelu,
     const dv = Math.abs(v - op.v);
     assert.ok(dv < op.b);
     const along = op.a - rc + Math.sqrt(rc * rc - Math.max(0, dv - (op.b - rc)) ** 2);
+    assert.ok(along >= fit.clear, `wycięcie zasłania wyściółkę przy v ${v}`);
     assert.ok(along > 403 + 100, `otwór przy v ${v}: ±${along.toFixed(0)}`);
   }
 });
@@ -146,13 +147,13 @@ test('płyta ringu z gry w kolizjach: przeszkoda poza tranzytem, przelot w osi t
   const inside = (list, s, v) => { const p = yardPoint(s, v); return list.some((q) => pointInConvex(q.points, p[0], p[1])); };
   // płyta (kadłub … podłoga) daleko od tranzytów — przeszkoda; habitat nad podłogą i strona Ziemi — wolne
   for (const s of [-60000, -30000, 0, 12000, 70000]) {
-    for (const v of [fit.vBack - 10, -1800, -1600, fit.vFloor + 10]) assert.ok(inside(slab, s, v), `płyta wolna w s ${s}, v ${v}`);
-    for (const v of [-1400, -700, -100, fit.vBack - 60, -3000]) assert.ok(!inside(solids, s, v), `bryła w s ${s}, v ${v}`);
+    for (const v of [fit.vBack - 10, -3000, (fit.vBack + fit.vFloor) / 2, -1800, -1600, fit.vFloor + 10]) assert.ok(inside(slab, s, v), `płyta wolna w s ${s}, v ${v}`);
+    for (const v of [-1400, -700, -100, fit.vBack - 60, fit.vBack - 1000]) assert.ok(!inside(solids, s, v), `bryła w s ${s}, v ${v}`);
   }
   // przelot w osi każdego tranzytu: oś i burty Atlasa (±403 → ±420) wolne od kadłuba po stronę Ziemi
   for (const sT of transits) {
     const pt = (x, v) => yardPoint(sT + (x * YARD_R0) / (YARD_R0 + v), v);
-    for (let v = 300; v > -2600; v -= 50) {
+    for (let v = 300; v > fit.portalEarth[0] - 500; v -= 50) {
       for (const x of [-420, 0, 420]) {
         const p = pt(x, v);
         assert.ok(!solids.some((q) => pointInConvex(q.points, p[0], p[1])), `tranzyt s ${Math.round(sT)}: bryła w v ${v}, x ${x}`);
@@ -199,7 +200,7 @@ test('Atlas w kolizjach z płytą: przez przejście i tunel na stronę Ziemi prz
   // obok tranzytu (3 tys. j. dalej po łuku) dziób od strony Ziemi trafia w płytę, zanim dojdzie do podłogi
   const s1 = sT + 3000;
   let hit = null;
-  for (let v = -4000; v < -1000 && !hit; v += 25) {
+  for (let v = fit.vBack - K7_ATLAS.w / 2 - 300; v < fit.vFloor && !hit; v += 25) {
     const p = yardPoint(s1, v);
     hit = world.test(atlas.polygon(p[0], p[1], yardRadial(s1)));
     if (hit) assert.ok(v + K7_ATLAS.w / 2 > fit.vBack - 60 && v + K7_ATLAS.w / 2 < fit.vBack + 60, `płyta zatrzymała dziób w v ${v + K7_ATLAS.w / 2}`);

@@ -1,0 +1,83 @@
+// Dwa szeregi opraw na krawędziach toru. Liczymy światło w osiach sceny
+// względem oka. Wspólny układ dla statków, ruchu cywilnego i płyt kanału.
+import { Vector4 } from 'three/webgpu';
+import { abs, atan, cos, dot, float, length, max, mix, renderGroup, sin, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { pozycjaWzglOka, widocznoscSlonca3D } from './slonce/cienCial.js';
+
+const srodek = uniform(new Vector4(0, 0, 0, 0)).setGroup(renderGroup);
+const przesla = uniform(new Vector4(0, 0, 0, 0)).setGroup(renderGroup);
+export const kanalAktywny = () => srodek.w.greaterThan(0);
+
+// Odrzuć odległe kadłuby przed wyliczeniem fazy opraw i dwóch odbić.
+export function wZasieguKanalu(P) {
+  const d = P.sub(srodek.xyz), r = srodek.w, pas = przesla.w.add(215);
+  return kanalAktywny().and(abs(d.z).lessThan(1620))
+    .and(abs(dot(d.xy, d.xy).sub(r.mul(r))).lessThan(pas.mul(r.mul(2).add(pas))));
+}
+
+export function ustawSwiatloKanalu(kamera, uklad) {
+  const o = srodek.value, k = przesla.value;
+  if (!kamera || !uklad?.droga) {
+    if (o.w) o.set(0, 0, 0, 0);
+    return;
+  }
+  const { przekroj, korpus } = uklad.droga;
+  const oko = kamera.matrixWorld.elements, a = uklad.luk.srodek;
+  const r = uklad.rim + przekroj.os;
+  o.set(uklad.srodekRingu.x - oko[12], uklad.srodekRingu.y - oko[13], -oko[14], r);
+  k.set(a, korpus.n, 2 * Math.PI * r / korpus.n, przekroj.polKanalu);
+}
+
+// Szeroka oprawa w połowie każdego przęsła. Sinus zaokrągla zmianę kierunku
+// na styku sąsiednich pól. Na zamknięciu pierścienia faza ma całkowity okres.
+export function poleKanalu(P) {
+  const d = P.sub(srodek.xyz).toVar(), r = max(1, length(d.xy)).toVar();
+  const promien = d.xy.div(r).toVar(), bok = r.sub(srodek.w).toVar();
+  const faza = atan(d.y, d.x).sub(przesla.x).mul(przesla.y).toVar();
+  const t = float(.5).sub(cos(faza).mul(.5)).toVar();
+  const szer = przesla.w;
+  const brzeg = abs(bok).sub(szer).toVar();
+  const pas = float(1).sub(smoothstep(-90, 215, brzeg));
+  const zasieg = pas.mul(float(1).sub(smoothstep(720, 1620, abs(d.z)))).toVar();
+  const moc = zasieg.mul(mix(2.5, 5.3, t)).toVar();
+  const os = vec2(promien.y.negate(), promien.x).mul(sin(faza).mul(przesla.z).mul(.19));
+  const doOprawy = (bokLampy) => vec3(os.add(promien.mul(szer.mul(.83 * bokLampy).sub(bok))), float(655).sub(d.z));
+  return { doOprawy, moc, t, brzeg, z: d.z, pas, bok };
+}
+
+export const barwaOprawy = i => i === 0 ? vec3(1, .606, .292) : vec3(.42, .59, .87);
+
+// Światło na obu półkach i dnie. Niska emisja kierunkowa zostawia
+// ciemne odcinki między kolejnymi plamami na blachach i ciężarówkach.
+function oswietlenieTrasy(P, n) {
+  const { t, brzeg, z, pas, bok } = poleKanalu(P);
+  const krawedz = float(1).sub(smoothstep(50, 885, abs(brzeg)));
+  const oprawa = t.mul(t).toVar();
+  const spadek = (x, y) => float(1).div(x.mul(x).add(y.mul(y)).add(1));
+  const chlodne = spadek(brzeg.div(259), z.add(630).div(387)).mul(oprawa);
+  const cieple = spadek(brzeg.div(420), z.add(1720).div(405)).mul(t);
+  const pasma = vec3(.117, .58, 1).mul(chlodne.mul(1.34).add(.034))
+    .add(vec3(1, .474, .154).mul(cieple.mul(1.68).add(.037)));
+  const pod = float(1).sub(smoothstep(-2020, -1170, z));
+  const wierzch = max(0, n.z);
+  const wiazka = krawedz.mul(.89).mul(float(1).sub(smoothstep(580, 1360, z)));
+  const dno = vec3(.43, .67, 1).mul(oprawa.mul(.45).add(.052))
+    .mul(pas).mul(mix(.67, .31, pod)).mul(wierzch);
+  // Galerie pod blokami, warsztaty i lampy wpuszczone w zewnętrzny taras.
+  const okna = spadek(bok.add(4660).div(540), z.sub(95).div(490));
+  const mostki = spadek(bok.add(3700).div(480), z.sub(1690).div(340));
+  const taras = spadek(bok.sub(3850).div(1230), z.add(540).div(370));
+  const zlote = vec3(1, .494, .17).mul(okna.add(mostki).mul(.53).add(taras.mul(.227)))
+    .mul(oprawa.mul(.85).add(.15));
+  return pasma.mul(wiazka).add(dno).add(zlote)
+    .mul(float(1).sub(smoothstep(2550, 4100, abs(z))))
+    .mul(float(1).sub(smoothstep(4900, 6150, abs(bok))));
+}
+
+// Oprawy i szyldy dodaje materiał po obliczeniu nasłonecznienia.
+export function swiatloPortu(n, L, moc, otoczenie, kanal) {
+  const P = pozycjaWzglOka().toVar();
+  const V = vec3(widocznoscSlonca3D(P)).toVar();
+  const slonce = V.mul(max(0, dot(n, L)).mul(moc).add(otoczenie.mul(.105)));
+  return kanal ? slonce.add(oswietlenieTrasy(P, n).mul(kanalAktywny().select(1, 0))) : slonce;
+}

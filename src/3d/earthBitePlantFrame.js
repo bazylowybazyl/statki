@@ -11,6 +11,7 @@
 // Losowość geometrii: generatory z ziarnem (`plantRng`), nigdy Math.random (zasada żelazna 9).
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { computeHaloEnvelope, HALO_EARTH_GAME_GEOMETRY } from './haloRing/haloRingConfig.js';
 import { EARTH_BITE } from '../data/earthBite.js';
 import { earthBiteFrame, earthBiteRadius, earthBiteRimAngle, earthBiteRimPsi } from './earthBiteShape.js';
 import { earthSpinAxis } from './earthSpin.js';
@@ -42,6 +43,9 @@ export const PART = Object.freeze({
  * Układ wspólny komponentów (R Ziemi; h — wysokość nad dnem gryzu). Klucze komponentów mają przedrostki
  * (cork*, lining*, elev*, hub*, beam*, mat*) i leżą w ich modułach; orkiestrator scala je w PLANT_DEFAULTS.
  */
+const earthRing = computeHaloEnvelope();
+const ringBack = earthRing.outerRadius - HALO_EARTH_GAME_GEOMETRY.wallHeight - HALO_EARTH_GAME_GEOMETRY.hullThickness;
+
 export const PLANT_LAYOUT = Object.freeze({
   corkR: 0.13,        // promień wierzchu korka (krawędź z kołnierzem)
   corkTopH: 0.053,    // wysokość wierzchu korka nad dnem
@@ -52,7 +56,7 @@ export const PLANT_LAYOUT = Object.freeze({
   elevators: [0, 60, 120, 180, 240, 300],   // azymuty wind w ramie gryzu (0 — wschód, 90 — północ); bez 90° i 270° — południk
                                             // gryzu zawiera kierunek kamery gry, więc to, co w nim stoi, rzutuje się na promień
   anchorPad: 0.015,   // odsunięcie kotwic wind za krawędź gryzu [rad]
-  ringInnerR: 41800 / 37800,   // wewnętrzna krawędź ringu „Halo” Ziemi (layout.radii.min / promień Ziemi gry) [R]
+  ringInnerR: ringBack / earthRing.planetR,   // wewnętrzna krawędź ringu „Halo” Ziemi (layout.radii.min / promień Ziemi gry) [R]
   footH: 0.045,       // STOPA ŚCIANY: wysokość, na której mosty korka (nad lawą, w azymutach wind) dochodzą do ściany gryzu,
                       // a zaczynają się przewody obudowy (pierścień przy stopie i przewody w górę ścian)
   timeScale: 1

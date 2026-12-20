@@ -22,7 +22,7 @@ import {
   normalWorld, positionView, property, reference, renderGroup, screenCoordinate, screenSize, select, smoothstep, sqrt, texture, uniform,
   uniformArray, uv, vec2, vec4
 } from 'three/tsl';
-import { BLOOM_DEFAULTS } from './bloomConfig.js';
+import { BLOOM_DEFAULTS, BLOOM_SILA_GRY } from './bloomConfig.js';
 import {
   HULL_SDF_MAX_STEPS, HULL_SDF_OCCLUDER_FLOATS, HULL_SDF_SHAFT_CAP, HullShadowSdf, createHullSdfPlaceholderTexture, hullSdfShadow,
   hullShadowAabb
@@ -751,6 +751,9 @@ export const Core3D = {
   // true — JEDEN ŚWIAT 3D (nowa gra, `gra.html`): ciała w prawdziwym miejscu w obu kamerach, wspólna głębia passów świata
   // w kamerze pochylonej, zakres głębi z `zMin` / `zMax` kamery gry (JEDEN_SWIAT_GLEBIA). Inne strony — false (bez zmian).
   jedenSwiat: false,
+  // Część dem korzysta ze wspólnej głębi. Tylko gra ustala też tryb 3D grafów
+  // cienia ciał. F2 zmienia uniform cienia, pozostawiając ten tryb bez zmian.
+  get nowaGra3D() { return this.jedenSwiat === true && cienCial3DWlaczony(); },
   _orthoCamZ: ORTHO_CAM_Z,
   composerTarget: null, _scenePasses: null, _post: null,
   planetHaloTarget: null, haloDepthMaskMaterial: null,
@@ -1098,6 +1101,7 @@ export const Core3D = {
     coreLight.position.set(0, 0, -2000);
     coreLight.layers.enableAll();
     this.scene.add(coreLight);
+    this._swiatlaPomocnicze = [sun, ambient, coreLight];
 
     this.cameraOrtho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, ORTHO_FAR);
     this.cameraPersp = new THREE.PerspectiveCamera(FLAT_PERSP_FOV, RenderWorld.viewWidth / RenderWorld.viewHeight, FLAT_PERSP_NEAR, FLAT_PERSP_FAR);
@@ -1644,6 +1648,12 @@ export const Core3D = {
   // bloomu, gdy wyłączony. outputColorTransform = false: renderer ma NoToneMapping
   // i wyjście liniowe, transformacji three nie dokładamy (byłaby podwójna).
   _createPost(renderer) {
+    // start.js ustawia tryb tuż po init(), przed ukończeniem init urządzenia.
+    // Zerujemy wypełnienie przed rozgrzewką, zachowując stały zestaw świateł Three.
+    if (this.nowaGra3D) {
+      for (const lampa of this._swiatlaPomocnicze) lampa.intensity = 0;
+      this.bloomBaseStrength = BLOOM_SILA_GRY;
+    }
     const cfg = this._getBloomConfig();
     const sceneTexture = this.composerTarget.texture;
     // Siatka bezpieczeństwa (12-B): NaN / ±Inf bufora sceny → 0 przed bloomem (hdrBezpieczny w kernelu progu

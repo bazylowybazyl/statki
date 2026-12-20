@@ -26,6 +26,7 @@ import {
 } from 'three/tsl';
 import { Vector4 } from 'three/webgpu';
 import { enableGridLights } from '../fx/lightGrid.js';
+import { barwaOprawy, kanalAktywny, poleKanalu, wZasieguKanalu } from '../swiatloKanalu.js';
 import { cienCialUniforms, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 
 const shared = (value, type) => uniform(value, type).setGroup(renderGroup);
@@ -95,6 +96,22 @@ function zWybuchu(Z, P) {
   const q = dl.div(Z.barwa.w), x = dl.div(Z.poz.w), x2 = x.mul(x), w = max(float(1.0).sub(x2.mul(x2)), 0.0);
   // kula wybuchu jest duża: z bliska świeci też zza krawędzi pokładu (zawinięcie = jej rozmiar kątowy)
   return { L: d.div(dl), barwa: Z.barwa.xyz.mul(w.mul(w)).div(q.mul(q).add(1.0)), wrap: clamp(float(0.7).div(q), 0.0, 0.6) };
+}
+
+// Dwa pasma lamp roboczych: po jednym źródle zastępczym na każdą burtę.
+// xyz względem oka (osie sceny), w = natężenie. Nie zajmują slotów wybuchów.
+export const SWIATLO_DOKU = Object.freeze([shared(new Vector4(0, 0, 0, 0)), shared(new Vector4(0, 0, 0, 0))]);
+/** Środek pary w scenie i wektor do prawego pasma. Wywołanie bez argumentów gasi obie lampy. */
+export function ustawSwiatloDoku(kamera, x, y, z, dx, dy, moc) {
+  const a = SWIATLO_DOKU[0].value, b = SWIATLO_DOKU[1].value;
+  if (!kamera || !(moc > 0)) {
+    if (a.w) { a.set(0, 0, 0, 0); b.set(0, 0, 0, 0); }
+    return;
+  }
+  const oko = kamera.matrixWorld.elements;
+  x -= oko[12]; y -= oko[13]; z -= oko[14];
+  a.set(x - dx, y - dy, z, moc);
+  b.set(x + dx, y + dy, z, moc);
 }
 
 const U = SWIATLO_KADLUBA;
@@ -186,6 +203,29 @@ function owin(model, V, fill, P, gasnie, sufit) {
         const barwa = vec3(z.barwa).toVar(), nl = dot(normalView, Lw).toVar(), zw = z.wrap;
         direct.call(this, { lightDirection: Lw, lightColor: barwa, reflectedLight: rl, lightNode: null }, builder);
         rl.directDiffuse.addAssign(barwa.mul(max(max(nl.add(zw).div(zw.add(1.0)), 0.0).sub(max(nl, 0.0)), 0.0)).mul(diffuseColor.rgb.mul(float(1.0).sub(metalness))).mul(1 / Math.PI));
+      });
+      // Jedna para źródeł na fragment. Każdy okręt korzysta z przęsła, pod którym leci.
+      // W samym doku przejście na oprawy żeber i suwnicy, niezależnie od pory dnia.
+      if (rl && rl.directDiffuse) If(wZasieguKanalu(P).or(SWIATLO_DOKU[0].w.greaterThan(0.0)), () => {
+        const pole = poleKanalu(P);
+        const udzial = smoothstep(0, .35, pole.moc).mul(kanalAktywny().select(1, 0)).toVar();
+        for (let i = 0; i < SWIATLO_DOKU.length; i++) {
+          const lampa = SWIATLO_DOKU[i];
+          const d = mix(lampa.xyz.sub(P), pole.doOprawy(i ? 1 : -1), udzial).toVar();
+          const r = float(max(length(d), 1.0)).toVar();
+          const L = vec3(cameraViewMatrix.mul(vec4(d.div(r), 0.0)).xyz).toVar();
+          const spadek = float(1.0).sub(smoothstep(650, 2320, r));
+          const moc = mix(lampa.w.mul(1.22), pole.moc, udzial);
+          const barwa = barwaOprawy(i).mul(moc).mul(spadek).toVar();
+          // Szerokie źródło: miękkie przejście na pokład i ograniczony błysk na płaskiej stali.
+          const przed = vec3(0.0).toVar();
+          if (rl.directSpecular) przed.assign(rl.directSpecular);
+          direct.call(this, { lightDirection: L, lightColor: barwa, reflectedLight: rl, lightNode: null }, builder);
+          if (rl.directSpecular) rl.directSpecular.assign(przed.add(min(rl.directSpecular.sub(przed), barwa.mul(0.22))));
+          const nl = dot(normalView, L).toVar();
+          const dod = max(nl.add(0.38).div(1.38), 0.0).sub(max(nl, 0.0));
+          rl.directDiffuse.addAssign(barwa.mul(max(dod, 0.0)).mul(diffuseColor.rgb.mul(float(1.0).sub(metalness))).mul(1 / Math.PI));
+        }
       });
       return wynik;
     };

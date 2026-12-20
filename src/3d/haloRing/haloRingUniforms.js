@@ -107,6 +107,9 @@ export function createHaloUniforms(layout) {
     uPlanetAtmoH: num(HALO_LIGHT.planetAtmosphereHeight),
     // słońce ringu (kierunek w układzie lokalnym ringu)
     uSunDir: new THREE.Vector3(0.6, 0, 0.75).normalize(),
+    // Gra 3D: xy = kierunek ku tarczy w płaszczyźnie, z = 1 / odległość,
+    // w = przełącznik cienia planet. Przy z = 0 demo steruje samym uSunDir.
+    uSunDisc: v4(),
     uSunColor: new THREE.Vector3(...HALO_LIGHT.sunColor).multiplyScalar(HALO_LIGHT.sunIntensity),
     uSunAngular: num(HALO_LIGHT.sunAngularRadius),
     uPlanetshine: v4(...HALO_LIGHT.planetshineColor, HALO_LIGHT.planetshineGain),

@@ -51,6 +51,7 @@ export const HALO_UNIFORM_TYPES = Object.freeze({
   uHabitat: 'vec4',
   uPlanetAtmoH: 'float',
   uSunDir: 'vec3',
+  uSunDisc: 'vec4',
   uSunColor: 'vec3',
   uSunAngular: 'float',
   uPlanetshine: 'vec4',
@@ -347,13 +348,25 @@ const fStormFlash = hf('haloStormFlash', 'float', [['sAbs', 'float'], ['t', 'flo
 
 // ===========================================================================
 // LIGHT
-// Transmisja promienia p + t·L przez okolice planety: półcień tarczy słońca,
-// zaczerwienienie w atmosferze przy krawędzi, słaba czerwień w cieniu właściwym.
-const fPlanetTransmit = hf('haloPlanetTransmit', 'vec3', [['p', 'vec3'], ['L', 'vec3']], ['uPlanet', 'uSunAngular', 'uPlanetAtmoH'], [], (a, U) => {
+// Kierunek na tarczę widzianą z p. Lokalną różnicę położeń dzielimy przez
+// odległość do Słońca, więc do materiału nie wchodzą wielkie współrzędne świata.
+// Podniesiony kierunek L pozostaje dla cienia samej konstrukcji i normalnych.
+const fSunRay = hf('haloSunRay', 'vec3', [['p', 'vec3'], ['L', 'vec3']], ['uSunDisc', 'uPlanet'], [], (a, U) => {
+  const ray = vec3(a.L).toVar();
+  If(U.uSunDisc.z.greaterThan(0.0), () => {
+    ray.assign(normalize(vec3(U.uSunDisc.xy, 0.0).add(U.uPlanet.xyz.sub(a.p).mul(U.uSunDisc.z))));
+  });
+  return ray;
+});
+
+// Transmisja przez atmosferę i półcień. W grze poniżej krawędzi półcienia
+// światło bezpośrednie gaśnie do zera. W demie zostaje czerwona poświata.
+const fPlanetTransmit = hf('haloPlanetTransmit', 'vec3', [['p', 'vec3'], ['L', 'vec3']], ['uPlanet', 'uSunAngular', 'uPlanetAtmoH'], [fSunRay], (a, U) => {
   const res = vec3(1.0).toVar();
   const oc = U.uPlanet.xyz.sub(a.p).toVar();
-  const tc = dot(oc, a.L).toVar();
-  If(tc.greaterThan(0.0), () => {
+  const tc = dot(oc, fSunRay.call([a.p, a.L], U)).toVar();
+  const demo = U.uSunDisc.z.equal(0.0);
+  If(tc.greaterThan(0.0).and(demo.or(U.uSunDisc.w.greaterThan(0.0))), () => {
     const R = U.uPlanet.w;
     const d = sqrt(max(dot(oc, oc).sub(tc.mul(tc)), 0.0)).toVar();
     const w = max(tc.mul(U.uSunAngular), 2.0).toVar();
@@ -362,7 +375,7 @@ const fPlanetTransmit = hf('haloPlanetTransmit', 'vec3', [['p', 'vec3'], ['L', '
     const tau = float(2.6).mul(exp(hA.negate().div(max(U.uPlanetAtmoH.mul(0.32), 1.0))));
     const trans = exp(tau.negate().mul(vec3(0.16, 0.52, 1.3)));
     const umbra = vec3(0.05, 0.013, 0.004).mul(smoothstep(R.mul(0.6), R, d));
-    res.assign(max(trans.mul(geo), umbra));
+    res.assign(max(trans.mul(geo), demo.select(umbra, vec3(0.0))));
   });
   return res;
 });
@@ -433,7 +446,7 @@ const fSunVisibility = hf('haloSunVisibility', 'vec3', [['p', 'vec3'], ['L', 've
 // nocna strona dokłada barwę nocy. Habitat w stronę kosmosu ma planetę pod
 // podłogą — dla punktów nad podłogą zero.
 const fPlanetshine = hf('haloPlanetshine', 'vec3', [['p', 'vec3'], ['n', 'vec3']],
-  ['uHabitat', 'uRingZ', 'uPlanet', 'uSunDir', 'uPlanetshine', 'uPlanetAlbedo', 'uSunColor', 'uPlanetNight'], [fAltitude], (a, U) => {
+  ['uHabitat', 'uRingZ', 'uPlanet', 'uSunDir', 'uSunDisc', 'uPlanetshine', 'uPlanetAlbedo', 'uSunColor', 'uPlanetNight'], [fAltitude], (a, U) => {
     const res = vec3(0.0).toVar();
     const above = U.uHabitat.x.greaterThan(0.0)
       .and(fAltitude.call([a.p], U).greaterThan(-5.0))
@@ -444,7 +457,8 @@ const fPlanetshine = hf('haloPlanetshine', 'vec3', [['p', 'vec3'], ['n', 'vec3']
       const dist = max(length(toP), U.uPlanet.w.add(1.0)).toVar();
       const dirP = toP.div(dist).toVar();
       const sinA = clamp(U.uPlanet.w.div(dist), 0.0, 0.9999).toVar();
-      const g = acos(clamp(dot(dirP.negate(), U.uSunDir), -1.0, 1.0)).toVar();
+      const toSun = U.uSunDisc.z.greaterThan(0.0).select(vec3(U.uSunDisc.xy, 0.0), U.uSunDir);
+      const g = acos(clamp(dot(dirP.negate(), toSun), -1.0, 1.0)).toVar();
       const phase = sin(g).add(float(HALO_PI).sub(g).mul(cos(g))).div(HALO_PI).toVar();
       const cb = dot(a.n, dirP);
       const view = pow(clamp(cb.add(sinA).div(float(1.0).add(sinA)), 0.0, 1.0), 1.4);
@@ -800,6 +814,7 @@ export function haloRingTSL(u) {
     haloLuma,
     haloSrgbToLinear,
     haloStormFlash: bind(fStormFlash),
+    haloSunRay: bind(fSunRay),
     haloPlanetTransmit: bind(fPlanetTransmit),
     haloWallPlane: bind(fWallPlane),
     haloConeHit: bind(fConeHit),
