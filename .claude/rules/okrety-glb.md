@@ -14,6 +14,11 @@ paths:
 
 > Reguła obszaru wydzielona z `modele-3d` (2026-12-07, limit rozmiaru reguły). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Modele 3D ze sprite'ów, bronie i kamery 3D — reguła `modele-3d`; zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`).
 
+## Niszczyciel Marsa — model koncepcyjny
+
+- Samodzielna scena Blendera 5.2 w `assets/mars/niszczyciel/niszczyciel-mars.blend` pozostaje poza grą. Długość projektowa to 320 j. od dysz do dziobu (+X). Skośne burty, spód i podwójny pas wyznaczają wręgi w `kadlub_dd.py`. Wieże „Obrona P” i „Obrona L” obracają się wokół lokalnej osi Z prostopadłej do skosu. „Bateria główna” obraca się w poziomie. Szyny w korycie dziobu są stałe.
+- `blender --background --factory-startup --python-exit-code 1 -P scripts/blender/mars/niszczyciel/scena.py` odtwarza model, ujęcia i trzy GLB w `.tmp/blender/niszczyciel-mars/`. Dopisek `-- zapis glb` pomija rendery. Generator używa materiałów i świateł supercapitalu, geometrii dysz pancernika oraz obu starszych scen do porównania w jednej skali (`out/skala.png`). Kamera 05 pokazuje profil poprzeczny, 07 stępkę, 10 działo osiowe, 11 dysze. Uproszczenia GLB tworzy `odleglosc.py`.
+
 ## Pancernik Marsa — model koncepcyjny
 
 - Samodzielna scena Blendera 5.2 w `assets/mars/pancernik/pancernik-mars.blend` pozostaje poza grą. Dziób wskazuje +X, grzbiet +Z. Od dysz do końca obu ramion dziobu jest 700 j. (supercapital ma 1550 j.), z sondami 736,46 j. Dwie wieże osiowe i sześć burtowych obracają się wokół własnych osi Z, na skosach prostopadle do płyt. Plik `oddalenie.py` odtwarza te mocowania i lufy w obu uproszczeniach.
