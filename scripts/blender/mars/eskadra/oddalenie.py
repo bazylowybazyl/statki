@@ -1,4 +1,9 @@
-"""Mars. Poziomy szczegółowości eskadry z zachowaniem ruchomych części."""
+"""Mars. Poziomy szczegółowości eskadry z zachowaniem ruchomych części.
+
+Trzy poziomy gry (reguła `mysliwce-gra`, „Maszyny Marsa”): plik `<nazwa>-lod<n>.glb`, n = poziom LOD w grze.
+Styl 1 — bryły z detalami (pełny model gry), 2 — sylwetka z detalami w budżecie, 3 — sama sylwetka
+(daleko: mniej wręg, bez pylonów, ramek i wnętrza zamkniętej komory). Limit = trójkąty przed testem widoczności.
+"""
 
 import bpy
 from mathutils import Vector
@@ -7,7 +12,12 @@ import stocznia
 from lod import _graniastoslup, _kolo, _ocena, _uprosc
 
 
-LIMITY = {'mysliwiec-mars': (5000,1400), 'bombowiec-mars': (7600,1900)}
+# (styl, limit trójkątów) dla LOD 0, 1, 2 gry. Budżet: najwyżej ~2× maszyny TN tej roli.
+LIMITY = {'mysliwiec-mars': ((1,6000),(2,2000),(3,700)),
+          'bombowiec-mars': ((1,9000),(2,2600),(3,1150))}
+# Styl 3 pomija części niewidoczne z daleka albo schowane w zamkniętej komorze.
+POMIN_DALEKO = ('Pylon ','Rama •','Most dopalaczy','Kabina • kil','Obejma dopalacza',
+                'Ładunek ','Komora •','Jarzmo')
 
 
 def _bryla(x, y, z0, z1, dx, dy, mat, skos=0, przesun=0):
@@ -34,7 +44,7 @@ def _profil(pivot, profil, n, mat, pierscien=False):
 
 def _dysza(pivot, ciezki, poziom):
     r = 48 if ciezki else 33
-    n = 10 if poziom==1 else 6
+    n = 10 if poziom==1 else 6 if poziom==2 else 4
     if poziom==1:
         yield _profil(pivot,[(0,.98*r),(.73*r,.95*r),(.73*r,.61*r),(0,.79*r)],
                       n,'stal',True)
@@ -46,7 +56,7 @@ def _dysza(pivot, ciezki, poziom):
     else:
         yield _profil(pivot,[(.5,r),(1.85*r,r)],n,'grafit')
         yield _profil(pivot,[(0,.71*r),(2,.71*r)],n,'dysza')
-    if ciezki:
+    if ciezki and poziom<3:
         # Osłona sześciokątna jak w silniki._szesciokat.
         yield _profil(pivot,[(26,52),(76,56)],6,'pancerz')
 
@@ -194,8 +204,55 @@ def _mysliwiec(nazwa, pivot, czesci, poziom):
     return [], czesci
 
 
+def _loft(czesc, ile):
+    """Bryła z wręg (n punktów na wręgę, dwa denka): zostaw `ile` wręg, usuwając po kolei
+    tę, którą najlepiej zastępuje odcinek między sąsiadkami (kształt nosa i rufy zostaje)."""
+    vs, fs, mat, b = czesc
+    n = len(fs[0])
+    k = len(vs)//n
+    if n < 3 or len(vs) != k*n or len(fs) != 2+n*(k-1) or k <= ile:
+        return czesc
+    wregi = [[Vector(v) for v in vs[i*n:(i+1)*n]] for i in range(k)]
+    while len(wregi) > max(2, ile):
+        def blad(i):
+            a, w, c = wregi[i-1], wregi[i], wregi[i+1]
+            xa, xw, xc = (sum(p.x for p in r)/n for r in (a, w, c))
+            t = (xw-xa)/(xc-xa) if abs(xc-xa) > 1e-6 else .5
+            return max((a[j].lerp(c[j], t)-w[j]).length for j in range(n))
+        del wregi[min(range(1, len(wregi)-1), key=blad)]
+    k = len(wregi)
+    punkty = [tuple(p) for r in wregi for p in r]
+    sciany = [tuple(fs[0]), tuple(range((k-1)*n, k*n))]
+    for i in range(k-1):
+        for j in range(n):
+            a, c = i*n+j, i*n+(j+1) % n
+            sciany.append((a, c, c+n, a+n))
+    return punkty, sciany, mat, b
+
+
+def _daleko(sekcja, ciezki, skrzydla):
+    """Styl 3: sylwetka z najmniejszą liczbą ścian — bez części, których z daleka nie widać."""
+    dzial, nazwa, pivot, czesci = sekcja
+    if nazwa.startswith(POMIN_DALEKO):
+        return []
+    if nazwa.startswith('Rakieta '):
+        return [_profil(pivot,[(-56,6.6),(60,1.3)],4,'jasny')]
+    if nazwa.startswith('Dysza •'):
+        return list(_dysza(pivot, ciezki, 3))
+    baza, _ = _baza(sekcja, ciezki, 2, skrzydla)
+    if nazwa.startswith('Statecznik ') and not ciezki:
+        baza = baza[:1]
+    if nazwa.startswith('Rdzeń kadłuba'):
+        baza = [_loft(c, 6) for c in baza]
+    elif nazwa.startswith('Kabina • owiewka'):
+        baza = [_loft(c, 3) for c in baza]
+    return baza
+
+
 def _baza(sekcja, ciezki, poziom, skrzydla):
     dzial, nazwa, pivot, czesci = sekcja
+    if poziom==3:
+        return _daleko(sekcja, ciezki, skrzydla), ()
     if nazwa.startswith('Rdzeń nosa • B-06') and poziom==2:
         return [_bryla(1033,0,-54,-34,34,112,'pancerz'),
                 _bryla(1033,0,-37,11,30,112,'wnetrze'),
@@ -285,8 +342,8 @@ def _wybierz(nazwa, poziom, limit):
     return wybrane
 
 
-def _zapisz(folder, nazwa, poziom, limit):
-    plik = folder/f'{nazwa}-lod{poziom}.glb'
+def _zapisz(folder, nazwa, lod, poziom, limit):
+    plik = folder/f'{nazwa}-lod{lod}.glb'
     wybrane = _wybierz(nazwa,poziom,limit)
     okno = bpy.context.window
     poprzednia = okno.scene
@@ -312,7 +369,7 @@ def _zapisz(folder, nazwa, poziom, limit):
         if liczba>limit:
             raise ValueError(f'Przekroczony budżet {plik.name} o {liczba-limit} trójkątów')
         bpy.context.view_layer.update()
-        print(f'{plik.name}: {liczba} trójkątów, {len(utworzone)} obiektów')
+        print(f'{plik.name}: {liczba} trójkątów (styl {poziom}, limit {limit}), {len(utworzone)} obiektów')
         wynik = bpy.ops.export_scene.gltf(
             filepath=str(plik),export_format='GLB',use_active_scene=True,
             export_cameras=False,export_lights=False,export_animations=False)
@@ -327,15 +384,15 @@ def _zapisz(folder, nazwa, poziom, limit):
 
 
 def eksport(folder, nazwa):
-    """Wywołaj po zbudowaniu sekcji i ustawieniu palety w scenie głównej."""
+    """Wywołaj po zbudowaniu sekcji i ustawieniu palety w scenie głównej. Pliki <nazwa>-lod{0,1,2}.glb."""
     limity = LIMITY[nazwa]
     folder.mkdir(exist_ok=True,parents=True)
     oryginaly = [(ob,ob.name) for ob in bpy.context.scene.objects if ob.type=='MESH']
     try:
         for ob,n in oryginaly:
             ob.name = 'Źródło • '+n
-        for poziom,limit in enumerate(limity,1):
-            _zapisz(folder,nazwa,poziom,limit)
+        for lod,(poziom,limit) in enumerate(limity):
+            _zapisz(folder,nazwa,lod,poziom,limit)
     finally:
         for ob,n in oryginaly:
             ob.name = n

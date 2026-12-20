@@ -136,7 +136,8 @@ def rysuj(nazwa, szer, wys, n):
     bpy.ops.render.render(write_still=True)
 
 
-def eksport():
+def eksport(pelny=True):
+    """GLB pełnego modelu (pelny) i trzy poziomy gry z brył (oddalenie.py)."""
     for m in paleta.values():
         nt = m.node_tree
         bs = nt.nodes.get('Principled BSDF')
@@ -144,6 +145,10 @@ def eksport():
             for link in list(bs.inputs[pole].links):
                 nt.links.remove(link)
     folder = OUT / 'eksport'
+    if not pelny:
+        import oddalenie
+        oddalenie.eksport(folder,NAZWA)
+        return
     wynik = bpy.ops.export_scene.gltf(
         filepath=str(folder/(NAZWA+'.glb')), export_format='GLB', use_active_scene=True,
         export_apply=True, export_animations=False, export_lights=False, export_cameras=False)
@@ -172,6 +177,10 @@ def przeguby():
 def main():
     barwy()
     budowa()
+    if opcje == ['lod']:
+        # Same poziomy gry (scripts/mysliwce-mars-gry.mjs): bez scen, ujęć i pełnego GLB.
+        eksport(pelny=False)
+        return
     model()
     przeguby()
     x = SRODEK.x
