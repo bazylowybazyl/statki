@@ -3,31 +3,29 @@
 // Wieże stoją na OBIEKTACH płyt okrętu (`plyty.json` z Blendera; ta sama lista co `d.M`): wieża żyje, dopóki jej obiekt
 // siedzi na kadłubie (stan 0) i jego węzły należą do ciała głównego — obiekt oderwany, rozbity albo na odciętej części
 // (wrak) zabiera wieżę (przestaje strzelać, obraz leci z obiektem). Miejsce i rodzaj:
-//  - `czesc__bron-<rodzaj>-NNN` (Bellator, frachtowiec, Iron Skull): wieża JEST częścią modelu — czop w początku węzła GLB
+//  - `czesc__bron-<rodzaj>-NNN`: wieża JEST częścią modelu — czop w początku węzła GLB
 //    (`transformacja.poczatek`), kurs spoczynkowy `transformacja.obrotZ`, rodzaj z nazwy (`RODZAJ_Z_NAZWY`). Skala modelu
-//    jak w eksporcie (klasa kadłuba 'L' — barbety Bellatora są pod nią). Obraz chowa trójkąty części (rysuje model wieży
-//    z `weapons3D.js`, który się obraca); bez rodziny modelu (wieże pirackie Iron Skulla) część zostaje, wieża bez modelu.
+//    jak w eksporcie (klasa wież z rejestru modelu). Obraz chowa trójkąty części (rysuje model wieży
+//    z `weapons3D.js`, który się obraca). Iron Skull ma własne modele z tych samych części GLB.
 //  - `czesc__gniazdo-NNN` (Atlas — w danych są same gniazda, bez rodzaju broni): rodzaj z rozmiaru pudła
 //    (`ATLAS_GNIAZDA`, decyzja kroku 3 — do zmiany, gdy Blender dostanie rodzaje): duże 18 × 18 j. → Tempest Mk II albo
-//    Yamato L (`YAMATO_ATLASA`), komory 34 × 14 j. → wyrzutnie rakiet (pionowe, bez modelu — rakieta wychodzi z komory),
-//    pokrywy komór — bez broni. Małe gniazda 5,2 j. (obrona punktowa, 76 = 19 zestawów po 4 w kratce 25 j.): JEDNA lufa CIWS
-//    na zestaw (`ATLAS_GNIAZDA.pd`) — gniazdo zestawu najdalej od osi okrętu (burta), przy równych — najdalej od środka
-//    długości; 19 luf: 7 na lewej burcie, 7 na prawej, 5 na osi (dziób, śródokręcie, rufa) — obrona dookólna od dziobu po
-//    rufę, a cztery lufy na zestaw byłyby ~76 wież w każdym kroku i ~4× więcej pocisków przy tym samym pokryciu kątów.
-//    Czop na wierzchu gniazda.
+//    Yamato Capital (`YAMATO_ATLASA`), komory 34 × 14 j. → wyrzutnie rakiet (pionowe, bez modelu — rakieta wychodzi z komory),
+//    pokrywy komór — bez broni. Spośród 76 małych gniazd tylko 19 ma `pd: true`, w tym sześć na dnie.
+//    W eksporcie bez oznaczeń wybieramy po jednym z czwórki. Czop leży na zewnętrznej powierzchni gniazda.
 //  - BRON_MODELU: rodzaj z nazwy części podmieniony dla modelu (Bellator — piracki: Helios PD → CIWS Mk I, jak dawne
 //    wyposażenie pirackich okrętów gry 2D; frachtowiec TN zostaje z laserem Helios PD).
-// GÓRA / DÓŁ: gniazdo poniżej środka wysokości kadłuba w swoim miejscu (mapa wysokości) → wieża do góry nogami (`gora`
-// −1). Dane szkieletu (12-13) mają wszystkie wieże na pokładzie — także Tempest 07–10 i Helios 15–16 Bellatora, które
-// decyzja użytkownika D3 (2026-12-06) przeniosła pod kadłub: poprawka w eksporcie z Blendera, nie tutaj.
+// GÓRA / DÓŁ: strona z eksportu płyt (gora = −1 obraca lokalne Y i Z). Bez oznaczenia
+// rozstrzyga oś Z węzła, a w starszych eksportach bez macierzy — wysokość nad dnem.
 import { bronOkretu, grupaBroni, skalaWiezy, RODZINY_WIEZ, GRUPY } from './bronie.js';
+import { MODELE_SZKIELETU } from '../modele.js';
 
-/** Rodzaj z nazwy części `czesc__bron-<rodzaj>-NNN` → broń gry. */
 /** Podmiana broni z nazwy części dla modelu (klucz modelu → rodzaj z nazwy → broń). */
 export const BRON_MODELU = Object.freeze({ bellator: Object.freeze({ heliospd: 'ciws_mk1' }) });
+/** Rodzaj z nazwy części `czesc__bron-<rodzaj>-NNN` → broń gry. */
 export const RODZAJ_Z_NAZWY = Object.freeze({
+  marsphobos: 'mars_phobos', marsvalkyrie: 'mars_valkyrie', marshydra: 'mars_hydra', marsflak: 'mars_flak', marspd: 'mars_pd',
   tempest2: 'railgun_mk2', tempest1: 'railgun_mk1', heliospd: 'laser_pd_mk1', cruise: 'missile_rack',
-  wiezaciezka: 'special_yamato_cannon', wiezapiracka: 'railgun_mk1'
+  wiezaciezka: 'pirate_ripper', wiezapiracka: 'pirate_fang'
 });
 
 /** Atlas: progi rozmiaru gniazd [j.] i bronie (decyzja kroku 3). */
@@ -35,9 +33,10 @@ export const ATLAS_GNIAZDA = Object.freeze({
   duze: Object.freeze({ min: 14, max: 22, minZ: 8, bron: 'railgun_mk2' }),
   komora: Object.freeze({ min: 30, bron: 'missile_rack' }),
   pd: Object.freeze({ max: 6, zestaw: 30, bron: 'ciws_mk1' }),
-  skalaYamato: 0.62
+  // Skala pod pokład Atlasa. Środkowa lufa ma 58 j., najbliższy CIWS na dziobie jest 52,5 j. od osi wieży.
+  bateria: Object.freeze({ bron: 'special_yamato_cannon', skala: 0.72 })
 });
-/** Gniazda Atlasa z baterią główną (Yamato L): dziób, śródokręcie i rufa — po parze z obu burt. */
+/** Gniazda Atlasa z baterią główną (Yamato Capital): dziób, śródokręcie i rufa. */
 export const YAMATO_ATLASA = Object.freeze(['czesc__gniazdo-001', 'czesc__gniazdo-002', 'czesc__gniazdo-053', 'czesc__gniazdo-054',
   'czesc__gniazdo-087', 'czesc__gniazdo-088', 'czesc__gniazdo-113', 'czesc__gniazdo-114']);
 
@@ -50,7 +49,7 @@ export const YAMATO_ATLASA = Object.freeze(['czesc__gniazdo-001', 'czesc__gniazd
 export function wiezeModelu(d) {
   if (d._wieze) return d._wieze;
   const pj = d.pj, ob = pj?.obiekty || [], us = d.uklad?.s || 1, ud = [d.uklad?.dx || 0, d.uklad?.dy || 0, 0], com = d.com;
-  const klasaKadluba = d.klucz === 'atlas' ? 'Capital' : 'L';
+  const klasaKadluba = MODELE_SZKIELETU[d.klucz]?.klasaWiez || 'L';
   const out = [];
   const naP0 = (x, y, z) => [us * x + ud[0] - com[0], us * y + ud[1] - com[1], us * z - com[2]];
   const pdAtlasa = d.klucz === 'atlas' ? gniazdaPdAtlasa(ob) : null;
@@ -64,27 +63,31 @@ export function wiezeModelu(d) {
       if (!bron) continue;
       const t = e.transformacja;
       p = t?.poczatek ? naP0(t.poczatek[0], t.poczatek[1], t.poczatek[2]) : naP0((e.pudlo.min[0] + e.pudlo.max[0]) / 2, (e.pudlo.min[1] + e.pudlo.max[1]) / 2, e.pudlo.min[2]);
-      yaw0 = Number(t?.obrotZ) || 0;
+      yaw0 = Number(e.kursSpoczynkowy ?? t?.obrotZ) || 0;
       const fam = bronOkretu(bron)?.rodzina;
-      ukryj = !!fam && d.klucz !== 'iron-skull';       // wieże pirackie Iron Skulla nie mają modelu 3D — zostaje część GLB
-      skala = skalaWiezy(bron, klasaKadluba) * us;
+      ukryj = !!fam && d.klucz !== 'supercapital-mars'; // Mars eksportuje samą podstawę pod wieżę.
+      // Te wieże są w jednostkach kadłuba. Dotyczy też dwóch niższych barbet na burtach,
+      // które mają lokalne +Z do góry mimo położenia pod środkiem obrysu.
+      skala = d.klucz === 'iron-skull' ? us : skalaWiezy(bron, klasaKadluba) * us;
     } else if (/^czesc__gniazdo-\d+/.test(n) && d.klucz === 'atlas') {
       const sx = e.pudlo.max[0] - e.pudlo.min[0], sz = e.pudlo.max[2] - e.pudlo.min[2];
       const A = ATLAS_GNIAZDA;
-      if (sx >= A.komora.min) { bron = A.komora.bron; }
-      else if (sx >= A.duze.min && sx <= A.duze.max && sz >= A.duze.minZ) bron = YAMATO_ATLASA.includes(n) ? 'special_yamato_l' : A.duze.bron;
-      else if (pdAtlasa.has(o)) bron = A.pd.bron;
+      if (pdAtlasa.has(o)) bron = A.pd.bron;
+      else if (YAMATO_ATLASA.includes(n)) bron = A.bateria.bron;
+      else if (sx >= A.komora.min) { bron = A.komora.bron; }
+      else if (sx >= A.duze.min && sx <= A.duze.max && sz >= A.duze.minZ) bron = A.duze.bron;
       else continue;
       // komora: wylot nad pokrywą (osobny obiekt 3,6 j. nad komorą — rakieta nie startuje w niej)
-      p = naP0((e.pudlo.min[0] + e.pudlo.max[0]) / 2, (e.pudlo.min[1] + e.pudlo.max[1]) / 2, e.pudlo.max[2] + (bron === A.komora.bron ? 4 : 0));
-      skala = bron === 'special_yamato_l' ? A.skalaYamato : skalaWiezy(bron, klasaKadluba);
+      const z = e.gora === -1 ? e.pudlo.min[2] : e.pudlo.max[2];
+      p = naP0((e.pudlo.min[0] + e.pudlo.max[0]) / 2, (e.pudlo.min[1] + e.pudlo.max[1]) / 2, z + (bron === A.komora.bron ? 4 : 0));
+      skala = bron === A.bateria.bron ? A.bateria.skala : skalaWiezy(bron, klasaKadluba);
     } else continue;
     const B = bronOkretu(bron);
     if (!B) continue;
-    // góra / dół: czop poniżej połowy wysokości kadłuba w tym miejscu → wieża pod kadłubem
-    let gora = 1;
+    const osZ = e.gora ?? e.transformacja?.macierz?.[2]?.[2];
+    let gora = osZ < 0 ? -1 : 1;
     const m = d.mapa;
-    if (m) {
+    if (m && osZ == null) {
       const ix = Math.round((p[0] - m.x0) / m.cell), iy = Math.round((p[1] - m.y0) / m.cell);
       if (ix >= 0 && iy >= 0 && ix < m.W && iy < m.H) { const c = iy * m.W + ix; if (Number.isFinite(m.top[c]) && p[2] < (m.top[c] + m.bot[c]) / 2) gora = -1; }
     }
@@ -93,10 +96,7 @@ export function wiezeModelu(d) {
     const komora = d.klucz === 'atlas' && B.rodzaj === 1;
     out.push(Object.freeze({
       o, nazwa: n, bron, grupa: grupaBroni(bron), rodzina: komora ? null : (R ? B.rodzina : null),
-      // model wieży w obrazie: tylko tam, gdzie część GLB znika (`ukryjCzesc`) albo jej nie ma (gniazdo Atlasa); wieże
-      // pirackie Iron Skulla rysuje SAMO GLB (decyzja sesji prowadzącej 12-14 — bez zastępczego modelu, bez dwóch wież
-      // w jednym miejscu); `rodzina` zostaje dla geometrii wylotu w rdzeniu
-      rodzinaObrazu: komora || !R ? null : (mb && !ukryj ? null : B.rodzina),
+      rodzinaObrazu: komora || !R ? null : B.rodzina,
       skala: skala || 1, p: Object.freeze(p), gora, yaw0, wyrzutnia: !!(R?.wyrzutnia) || komora, ukryjCzesc: ukryj
     }));
   }
@@ -109,6 +109,10 @@ export function wiezeModelu(d) {
  * najdalej od osi okrętu (|y|), przy równych najdalej od środka długości (|x|). → Set indeksów obiektów.
  */
 function gniazdaPdAtlasa(ob) {
+  // Po rozdzieleniu zestawów między pokłady nie da się już odtworzyć ich z sąsiedztwa XY.
+  const czynne = new Set();
+  for (let o = 0; o < ob.length; o++) if (ob[o].pd) czynne.add(o);
+  if (czynne.size) return czynne;
   const A = ATLAS_GNIAZDA.pd, male = [];
   for (let o = 0; o < ob.length; o++) {
     const e = ob[o];

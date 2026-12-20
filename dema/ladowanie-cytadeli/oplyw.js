@@ -3,10 +3,10 @@
 // rysunek, stała geometria w metrach, ruch i rozszerzanie śladu w wierzchołku.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, uniform, uniformArray, varyingProperty, attribute, float, int, vec3, vec4,
-  positionGeometry, modelViewMatrix, cameraProjectionMatrix, texture3D,
-  abs, cross, dot, fract, length, normalize, sqrt, inverseSqrt, exp, log, mix, step, smoothstep, max, min
+  Fn, uniform, uniformArray, attribute, float, int, vec3, vec4,
+  modelViewMatrix, texture3D, fract, normalize, mix, step, smoothstep, max
 } from 'three/tsl';
+import { geometriaObloczkow, obloczki } from '../../src/3d/tsl/obloczki.js';
 import { wagaTunelu } from './tunel.js';
 import { cloudNoiseTexture } from '../../src/3d/planetGen/planetGenNoise3D.js';
 import { acesGry, linearDoSrgb } from '../../src/3d/tsl/kolorGry.js';
@@ -147,22 +147,14 @@ function poleGazu(model, liczbaKlap) {
       }
     }
   }
-  const g = new THREE.InstancedBufferGeometry();
-  g.setIndex([0, 1, 2, 0, 2, 3]);
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-  for (const [nazwa, dane, ile] of [
+  return geometriaObloczkow([
     ['gPunkt', miejsca, 4], ['gOs', osie, 4], ['gGaz', gaz, 4], ['gBarwa', barwy, 3]
-  ]) g.setAttribute(nazwa, new THREE.InstancedBufferAttribute(new Float32Array(dane), ile));
-  g.instanceCount = miejsca.length / 4;
-  return g;
+  ]);
 }
 
 function materialGazu(przeplyw, moce, konce, tunel, jony) {
   const szum = cloudNoiseTexture();
-  const vPromien = varyingProperty('vec3', 'vGazPromien');
-  const vSrodek = varyingProperty('vec3', 'vGazSrodek');
-  const vOs = varyingProperty('vec4', 'vGazOs');
-  const vGaz = varyingProperty('vec4', 'vGazBarwa');
+  const gaz3d = obloczki();
   const m = new THREE.MeshBasicNodeMaterial({
     transparent: true, depthWrite: false, toneMapped: false,
     side: THREE.DoubleSide, forceSinglePass: true
@@ -207,33 +199,14 @@ function materialGazu(przeplyw, moce, konce, tunel, jony) {
     // Węzeł modelu może też zamieniać metry w jednostki sceny planety.
     const c = modelViewMatrix.mul(vec4(pos, 1)).xyz.toVar();
     const a = modelViewMatrix.mul(vec4(styczna, 0)).xyz.toVar();
-    const skala = max(length(a), 1e-8).toVar();
-    const kier = a.div(skala).toVar();
-    const oko = c.div(max(length(c), 1e-7)).toVar();
-    const pop = cross(oko, kier).toVar();
-    const zapas = mix(vec3(1, 0, 0), vec3(0, 1, 0), step(0.8, abs(oko.x)));
-    const bok = normalize(mix(cross(oko, zapas), pop, step(1e-7, dot(pop, pop)))).toVar();
-    const szer = os.w.mul(skala).toVar();
     const rozciagniecie = mix(1, smoothstep(0, 0.16, wiek).mul(0.80).add(0.20), wlokno);
-    const dlugosc = gaz.x.mul(rozciagniecie).toVar(), dl = dlugosc.mul(skala).toVar();
-    const podluzny = sqrt(mix(szer.mul(szer), dl.mul(dl), dot(pop, pop).saturate())).toVar();
+    const dlugosc = gaz.x.mul(rozciagniecie).toVar();
     const nacisk = float(1).sub(xz.mul(p.x).mul(0.013)).clamp(0.5, 1.5);
     const goracy = gaz.y.mul(moce.x).mul(nacisk)
       .mul(float(1).sub(waga.mul(0.26)).add(pole.w.mul(0.69))).toVar();
     const para = gaz.z.mul(mix(moce.y, moce.z, klapa)).toVar();
     const suma = goracy.add(para).toVar();
     const tau = suma.mul(gestosc).toVar();
-    // Ogranicz prostokąt do miejsca, gdzie całka przekracza 1/512. Przy
-    // pustym strumieniu wszystkie wierzchołki trafiają w jeden punkt.
-    const szczyt = tau.mul(dl).div(podluzny);
-    const zasieg = sqrt(log(max(1, szczyt.mul(512))).mul(2).min(9));
-    const pad = zasieg.mul(min(1.5, dl.mul(2).div(max(length(c), 1e-6)).add(1)));
-    const promien = c.add(bok.mul(szer.mul(positionGeometry.x)).add(
-      cross(bok, oko).mul(podluzny.mul(positionGeometry.y))).mul(pad)).toVar();
-    const splaszczenie = os.w.div(dlugosc).sub(1).toVar();
-    vOs.assign(vec4(kier, splaszczenie));
-    vSrodek.assign(c.add(kier.mul(dot(c, kier).mul(splaszczenie))).div(szer));
-    vPromien.assign(promien);
 
     const cieplo = barwa.x.add(n.g.sub(0.5).mul(0.35)).add(v.r.sub(0.5).mul(0.37))
       .add(moce.w).add(pole.w.mul(0.14)).add(sklad.x.mul(0.000035))
@@ -252,21 +225,9 @@ function materialGazu(przeplyw, moce, konce, tunel, jony) {
     const plazma = mix(bialy, mix(jon, vec3(2.5, 3.9, 6), smoothstep(0.79, 1, cieplo)),
       smoothstep(0.42, 0.96, emisja));
     const rgb = mix(vec3(0.76, 1.03, 1.36), plazma, goracy.div(max(suma, 0.00001)));
-    vGaz.assign(vec4(linearDoSrgb(acesGry(rgb)).mul(1.16), tau));
-    return cameraProjectionMatrix.mul(vec4(promien, 1));
+    return gaz3d.rzut(c, a, os.w, dlugosc, linearDoSrgb(acesGry(rgb)).mul(1.16), tau);
   })();
-  m.fragmentNode = Fn(() => {
-    // Po ściśnięciu osi długiej elipsoida staje się kulą. Iloczyn wektorowy
-    // daje odległość środka od promienia w jednostkach odchylenia. Odwrotność
-    // długości ściśniętego kierunku koryguje drogę przez gaz przy widoku z góry.
-    const d = normalize(vPromien).toVar();
-    const r = d.add(vOs.xyz.mul(dot(vOs.xyz, d).mul(vOs.w))).toVar();
-    const droga = inverseSqrt(max(1e-6, dot(r, r))).toVar();
-    const odstep = cross(r, vSrodek).mul(droga).toVar();
-    const d2 = dot(odstep, odstep).toVar();
-    const tau = vGaz.w.mul(droga).mul(exp(d2.mul(-0.5))).mul(smoothstep(6, 9, d2).oneMinus());
-    return vec4(vGaz.xyz, exp(tau.negate()).oneMinus());
-  })();
+  m.fragmentNode = Fn(gaz3d.calka)();
   return m;
 }
 

@@ -7,6 +7,8 @@
 // F2: fala kulista i wspólny dla bomb i rdzenia wariant rozbłysku, oba na żywo.
 // ============================================================
 import { ObrazBomb } from './obraz.js';
+import { utworzDzwiekBomb } from './dzwiekBomb.js';
+import { shipPowerOn } from '../../game/shipPower.js';
 import { promienEkranu, rzutNaEkran } from '../kamera.js';
 import { scenaNaFizyke } from '../uklad.js';
 import { celKursora } from '../../okrety-szkielet/walka/celowanie.js';
@@ -58,7 +60,7 @@ const PRZELACZNIK_KAMERY = Object.freeze({
 const KOMUNIKAT_MS = 2200;
 
 const S = {
-  obraz: null, gotowy: false,
+  obraz: null, dzwiek: null, gotowy: false,
   mysz: { x: 0, y: 0, jest: false },
   wynikNr: 0,
   zrzuty: 0, ostatniCel: null,
@@ -117,6 +119,7 @@ export const modulBomb = {
   nazwa: 'bomby',
 
   async start(ctx) {
+    S.dzwiek = utworzDzwiekBomb(ctx, globalThis);
     S.obraz = new ObrazBomb(ctx);
     S.obraz.start();
     const fala = (v) => { if (S.obraz) S.obraz.trybFali = v; };
@@ -126,7 +129,7 @@ export const modulBomb = {
     const kamera = (v) => { S.obraz.mocKamery = v === 'brak' ? 0 : v === 'slabe' ? 0.35 : 1; };
     kamera(ctx.przelaczniki?.dodaj ? ctx.przelaczniki.dodaj({ ...PRZELACZNIK_KAMERY, przyZmianie: kamera }) : PRZELACZNIK_KAMERY.domyslna);
     ctx.impulsReaktora = (p, t, rozmiar, id, nowy) => S.obraz.impulsReaktora(p, t, rozmiar, id, nowy);
-    ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { S.obraz?.poResecie(); S.wynikNr = 0; } });
+    ctx.F.naZmianeOkretow.push((co) => { if (co === 'reset') { S.obraz?.poResecie(); S.dzwiek?.reset(); S.wynikNr = 0; } });
     S.gotowy = true;
   },
 
@@ -135,6 +138,7 @@ export const modulBomb = {
     if (!rodzaj) return false;
     // w pauzie odrzucona (rozkaz czekałby w kolejce i bomba poszłaby po pauzie w cel sprzed niej) — jak salwa rakiet
     if (ctx.S.pauza) { komunikat(ctx, 'PAUZA — BOMBA NIE POSZŁA', 'poza'); return true; }
+    if (!shipPowerOn(ctx.fiz.gracz)) { komunikat(ctx, 'WYRZUTNIE BEZ ZASILANIA', 'poza'); return true; }
     zrzuc(ctx, rodzaj);
     return true;
   },
@@ -145,6 +149,7 @@ export const modulBomb = {
   },
 
   poKrokuFizyki(ctx) {
+    S.dzwiek?.poKroku();
     if (!S.obraz) return;
     S.obraz.poKroku();
     // wynik zrzutu (migawka: numer, kod, rodzaj) → komunikat przy celowniku
@@ -159,6 +164,7 @@ export const modulBomb = {
     if (!S.obraz) return;
     const fiz = ctx.fiz;
     const czasObrazu = fiz.czas - (t.dtGry > 0 ? (1 - t.alpha) * DT : 0);
+    S.dzwiek?.klatka(t.cam, czasObrazu);
     S.obraz.przedRenderem(czasObrazu, t.dtGry > 0 ? t.alpha : 1, t.cam);
   },
 
@@ -180,7 +186,7 @@ export const modulBomb = {
       /** Lustro: bomby w locie, przeładowanie, wynik ostatniego zrzutu. */
       stan: () => { const L = ctx.fiz.bomby?.lustro; return L ? { wLocie: L.n, aktywne: L.aktywne, gotowe: [...L.gotowe], wynik: [...L.wynik] } : null; },
       komunikat: () => (performance.now() < S.komunikat.do ? S.komunikat.txt : ''),
-      stats: () => ({ zrzuty: S.zrzuty, ostatniCel: S.ostatniCel, obraz: S.obraz ? { ...S.obraz.stat, wybuchyWToku: S.obraz.wybuchy.length, trybFali: S.obraz.trybFali, trybDetonacji: S.obraz.trybDetonacji } : null })
+      stats: () => ({ zrzuty: S.zrzuty, ostatniCel: S.ostatniCel, audio: S.dzwiek?.stat ?? null, obraz: S.obraz ? { ...S.obraz.stat, wybuchyWToku: S.obraz.wybuchy.length, trybFali: S.obraz.trybFali, trybDetonacji: S.obraz.trybDetonacji } : null })
     };
   }
 };

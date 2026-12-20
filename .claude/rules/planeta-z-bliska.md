@@ -33,10 +33,8 @@ paths:
 
 # Planeta generatora z bliska (okna mapy pod kamerą, widok orbitalny, pogoda, miasta, mapa terenu)
 
-> Reguła obszaru. Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe
-> i indeks reguł: `AGENTS.md`. Generator, przepisy rodzajów (pole, barwy, rzeki, prowincje roślinności, dno morza)
-> oraz wspólne zasady i pułapki wypieku — reguła `generator-planet` (wczytuje się przy każdym pliku
-> `src/3d/planetGen/`). Opis, decyzje użytkownika, pomiary i błędy po drodze: `docs/OPIS-generator-planet.md` § 10.
+> Indeks i zasady wspólne w `AGENTS.md`. Zasady generatora, wypieku i przepisy rodzajów opisuje
+> `generator-planet` (`src/3d/planetGen/`). Opis, pomiary i decyzje w `docs/OPIS-generator-planet.md` § 10.
 > Cel użytkownika: statki na orbicie ostrzeliwują miasto na planecie, potem desant i mini-RTS — na SAMEJ planecie,
 > ostrej w obu widokach („PLANETA, nie dwuklik na planetę”); osobny panel mapy terenu jest podglądem.
 
@@ -51,6 +49,7 @@ paths:
   4 bity skrętu równe 15 oznaczają źródło. `vNurt` niesie styczną EN, spadek i półszerokość.
   `woda.js` przesuwa siatkę i liczy odbicia z tych samych faz. Kamera i korzenie korzystają
   ze średniego lustra. Widmo drobnych fal jest wspólne z demem budowy.
+  Prądy odchylają siatkę i normalne w stałych osiach planety. Szczyt fal z drugą harmoniczną < 2 m.
 - Nadwyżka ponad 1250 m rośnie o 35%. Wszystkie 15 oktaw korzysta z szumu gradientowego 3D na
   czworościanach (`stok` na CPU, `rzezbaStoku` z pochodną w TSL). `OSIE` odbijają punkt i pochodną.
   `GRANIE` zawija dwie największe skale wokół `SZCZYT`, cień lokalny bierze cztery (`PASMO`). Całkowity

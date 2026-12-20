@@ -22,8 +22,12 @@ const _c = { top: 0, bot: 0 }, _a = [0, 0, 0], _b = [0, 0, 0], _p = [0, 0, 0];
 const _traf = { o: 0, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
 
 let WERSJA = 0;
+// Pojedynczy odcinek zwykle mieści się w kilku jednostkach. Wpisujemy pudła z marginesem,
+// więc wystarcza kubełek początku odcinka. Kolizja skrótów dodaje tylko nadmiarowe testy.
+const KOMORKA = 512, MARGINES = 256, KUBELKI = 1024, LIMIT = 64;
+const kubel = (x, y) => (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) & (KUBELKI - 1);
 export class BrylyOkretow {
-  // LUZ PŁYT (bez zmiany wyniku): `ruch` — suma największych przesunięć pudeł okrętów (na oś), `luz` — odstęp odcinka od
+  // LUZ PŁYT (bez zmiany wyniku): `ruch` — suma największych przesunięć pudeł okrętów (na oś), `luz` — dolna granica odstępu odcinka od
   // najbliższego pudła z ostatniego `zderzenie`. Płyta nie może dojść do okrętu, póki jej droga + przyrost `ruch` < luz
   // (`StanPlyt._lot`). `wersja` — nowy zestaw okrętów unieważnia zapamiętane odstępy.
   /** @param okrety [{ model (ModelSilnik), mapa (mapa wysokości, rama M), V (objetoscZMapy), obrys }] */
@@ -31,6 +35,9 @@ export class BrylyOkretow {
     this.o = okrety.map((k) => ({ ...k, poprz: { pos: [0, 0, 0], R: new Float64Array(9), sh: [0, 0, 0] }, pudlo: new Float64Array(6) }));
     this.licz = { testyPudel: 0, odcinki: 0, probki: 0, zderzenia: 0 };
     this.ruch = 0; this.luz = 0; this.wersja = ++WERSJA; this._stare = new Float64Array(6);
+    this._siatka = false;
+    this._ile = new Uint8Array(KUBELKI);
+    this._wpisy = new Uint8Array(KUBELKI * LIMIT);
     this.poczatekKroku();
   }
   /** Okręt dodany w biegu (nowa gra, `swiat/swiatOkretow.js`): { model, mapa, V, obrys }. */
@@ -39,10 +46,13 @@ export class BrylyOkretow {
     const r = s.model.ramaM, p = s.poprz;
     for (let q = 0; q < 3; q++) { p.pos[q] = r.pos[q]; p.sh[q] = r.sh[q]; }
     for (let q = 0; q < 9; q++) p.R[q] = r.R[q];
-    this.o.push(s); this.wersja = ++WERSJA;
+    this.o.push(s); this.wersja = ++WERSJA; this._siatka = false;
   }
   /** Okręt usunięty w biegu (po modelu silnika). */
-  usun(model) { const i = this.o.findIndex((s) => s.model === model); if (i >= 0) this.o.splice(i, 1); }
+  usun(model) {
+    const i = this.o.findIndex((s) => s.model === model);
+    if (i >= 0) { this.o.splice(i, 1); this._siatka = false; this.wersja = ++WERSJA; }
+  }
   /** Rama każdego okrętu z końca poprzedniego kroku (początek odcinka ruchu względnego). */
   poczatekKroku() {
     for (const s of this.o) {
@@ -73,6 +83,28 @@ export class BrylyOkretow {
       for (let q = 0; q < 6; q++) { const d = Math.abs(B[q] - S[q]); if (!(d <= maks)) maks = d; }
     }
     this.ruch += maks;
+    this._siatka = this._zbudujSiatke();
+  }
+
+  _zbudujSiatke() {
+    const n = this.o.length, ile = this._ile, wpisy = this._wpisy;
+    if (n < 8 || n > LIMIT) return false;
+    ile.fill(0);
+    for (let i = 0; i < n; i++) {
+      const B = this.o[i].pudlo;
+      const x0 = Math.floor((B[0] - MARGINES) / KOMORKA), x1 = Math.floor((B[3] + MARGINES) / KOMORKA);
+      const y0 = Math.floor((B[1] - MARGINES) / KOMORKA), y1 = Math.floor((B[4] + MARGINES) / KOMORKA);
+      // Teleport albo bardzo rozległa bryła: w tym kroku bez indeksu.
+      if (!((x1 - x0 + 1) * (y1 - y0 + 1) <= 128)) return false;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const h = kubel(x, y), k = h * LIMIT + ile[h];
+        // Zachowaj kolejność okrętów i rozstrzyganie remisów przy tym samym czasie zderzenia.
+        if (ile[h] && wpisy[k - 1] === i) continue;
+        wpisy[k] = i;
+        ile[h]++;
+      }
+    }
+    return true;
   }
 
   /**
@@ -82,8 +114,14 @@ export class BrylyOkretow {
    */
   zderzenie(ax, ay, az, bx, by, bz, out) {
     const lx0 = Math.min(ax, bx), ly0 = Math.min(ay, by), lz0 = Math.min(az, bz), lx1 = Math.max(ax, bx), ly1 = Math.max(ay, by), lz1 = Math.max(az, bz);
-    let best = Infinity, luz = 1e30;
-    for (let i = 0; i < this.o.length; i++) {
+    const droga = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+    const h = this._siatka && droga < MARGINES ? kubel(Math.floor(ax / KOMORKA), Math.floor(ay / KOMORKA)) : -1;
+    const n = h < 0 ? this.o.length : this._ile[h];
+    // Ominięte pudła są co najmniej o MARGINES od początku. Zaniżony luz najwyżej
+    // przyspieszy następny test, zawyżony mógłby go pominąć.
+    let best = Infinity, luz = h < 0 ? 1e30 : MARGINES - droga;
+    for (let k = 0; k < n; k++) {
+      const i = h < 0 ? k : this._wpisy[h * LIMIT + k];
       const s = this.o[i], B = s.pudlo;
       this.licz.testyPudel++;
       if (lx1 < B[0] || lx0 > B[3] || ly1 < B[1] || ly0 > B[4] || lz1 < B[2] || lz0 > B[5]) {

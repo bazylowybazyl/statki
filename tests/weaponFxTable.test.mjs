@@ -16,8 +16,8 @@ const FAMILIES = new Set(['tempest', 'vulcan', 'autocannon', 'helios', 'armata',
   // broń maszyn eskadr (2026-12-03)
   'fighterGun', 'fighterGunHeavy', 'fighterLaser', 'fighterMissile']);
 
-test('27 broni z dema + 3 warianty rozmiarowe broni specjalnej + Lanca M / L + działko kanonierki + promień śmierci mają wpis w tabeli efektów, rodziny z listy receptur', () => {
-  assert.equal(WEAPON_FX_IDS.length, 40);
+test('wszystkie wpisy tabeli efektów mają broń i rodzinę z listy receptur, w tym działa Iron Skulla', () => {
+  assert.equal(WEAPON_FX_IDS.length, 47);
   for (const id of WEAPON_FX_IDS) {
     assert.ok(MASTER_WEAPONS[id], `${id}: brak w MASTER_WEAPONS`);
     assert.ok(FAMILIES.has(WEAPON_FX[id].fx), `${id}: nieznana rodzina ${WEAPON_FX[id].fx}`);

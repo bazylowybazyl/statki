@@ -38,7 +38,9 @@ export function wyprzedzenieT(E, out, maxT) {
     }
   }
   if (!(t > 0)) t = s > 0 ? Math.sqrt(c) / s : 0;
-  if (t > maxT) t = maxT;
+  // AGENT: Math.min trzyma czas jako double. Przy warunkowym przypisaniu całkowitego
+  // maxT V8 pakował ułamkowy czas lotu na stercie w każdej celującej wieży.
+  t = Math.min(t, maxT);
   out[0] = px + vx * t; out[1] = py + vy * t; out[2] = pz + vz * t; out[3] = t;
   return out;
 }

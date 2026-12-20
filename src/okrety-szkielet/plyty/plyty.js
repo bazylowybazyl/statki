@@ -67,6 +67,8 @@ export class StanPlyt {
     this._qOst = new Float64Array(n * MAX_MOC * 3).fill(NaN);
     for (let i = 0; i < n; i++) this._zapiszPoze(i, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], null);
     this.brudLo = 0; this.brudHi = n;               // zakres obiektów do wysłania [lo, hi)
+    this.brudne = new Uint8Array(n).fill(1);
+    this.brudN = n;
     // HP i pochłanianie z klasy (broń)
     this.hp = new Float64Array(n); this.hpMax = new Float64Array(n); this.pochlanianie = new Float64Array(n);
     const kp = o.klasy?.klasyPancerza || {}, rc = o.klasy?.rodzajeCzesci || {};
@@ -108,11 +110,23 @@ export class StanPlyt {
     // tylko w obrazie (rekord analityczny), rdzeń jej nie liczy. Infinity — zawsze (demo, testy); nowa gra z wnętrznościami
     // ustawia skończony (`wnetrznosci.js` — każda śmierć okrętu dokłada setki płyt, ~10 µs na płytę na krok)
     this.zderzeniaDoS = Infinity;
+    this._czasLotu = 0;
+    this.doTrafien = new Int32Array(n);    // aktywne płyty w kolejności oderwania
   }
 
-  _brud(o) { if (o < this.brudLo) this.brudLo = o; if (o + 1 > this.brudHi) this.brudHi = o + 1; }
+  _brud(o) {
+    if (this.brudne[o]) return;
+    this.brudne[o] = 1; this.brudN++;
+    if (o < this.brudLo) this.brudLo = o;
+    if (o + 1 > this.brudHi) this.brudHi = o + 1;
+  }
   /** Zakres do wysłania [lo, hi) i wyzerowanie (lo ≥ hi — nic). */
-  wezBrud(out) { out[0] = this.brudLo; out[1] = this.brudHi; this.brudLo = this.n; this.brudHi = 0; return out; }
+  wezBrud(out = null) {
+    if (out) { out[0] = this.brudLo; out[1] = this.brudHi; }
+    if (this.brudN) this.brudne.fill(0, this.brudLo, this.brudHi);
+    this.brudN = 0; this.brudLo = this.n; this.brudHi = 0;
+    return out;
+  }
 
   _zapiszPoze(o, p12, reszty18) {
     const b = o * POZA_FLOAT, P = this.poza;
@@ -272,6 +286,10 @@ export class StanPlyt {
     const b = o * POZA_FLOAT, P = this.poza;
     for (let i = 0; i < POZA_FLOAT; i++) P[b + i] = 0;
     this._brud(o);
+    const osprzet = this.M.osprzet?.[o];
+    if (osprzet) for (let j = 0; j < osprzet.length; j++) {
+      if (this.stan[osprzet[j]] === 0) this.ukryj(osprzet[j]);
+    }
   }
 
   oderwij(model, o, przyczyna, kx, ky, kz, czas) {
@@ -339,6 +357,10 @@ export class StanPlyt {
     this.wolne.push(o);
     this.licz.oderwane++;
     this.zdarzenia.push({ o, przyczyna, x: this.wp[o * 3], y: this.wp[o * 3 + 1], z: this.wp[o * 3 + 2], vx: this.wv[o * 3], vy: this.wv[o * 3 + 1], vz: this.wv[o * 3 + 2] });
+    const osprzet = M.osprzet?.[o];
+    if (osprzet) for (let j = 0; j < osprzet.length; j++) {
+      this.oderwij(model, osprzet[j], przyczyna, kx, ky, kz, czas);
+    }
     return true;
   }
 
@@ -409,6 +431,7 @@ export class StanPlyt {
   // lot wolnych do końca kroku (czas + dt) i zderzenia: bryły okrętów (`bryly`, odcinek ruchu względnego), taran
   _lot(model, taran, dt, czas, bryly) {
     const L = this.wolne, n = L.length, t1 = czas + dt, H = this._hit;
+    this._czasLotu = t1;
     if (this.kotwicaUst && t1 - this.tBazy > BAZA_CZASU_S) {
       // nowa baza czasu rekordów karty (dokładność float32): wszystkie rekordy od nowa
       this.tBazy += BAZA_CZASU_S;
@@ -427,7 +450,6 @@ export class StanPlyt {
         for (let i = 0; i < n; i++) if (this.stan[L[i]] === 1) this._zapiszLot(L[i]);
       }
     }
-    const zdo = this.zderzeniaDoS;
     // próg luzu płyty (`BrylyOkretow.ruch` / `luz`): póki ruch okrętów + droga płyty < próg, zderzenie jest niemożliwe
     if (!this.prog || this.prog.length < this.stan.length) this.prog = new Float64Array(this.stan.length);
     const prog = this.prog, ruch = bryly ? bryly.ruch : 0;
@@ -435,7 +457,7 @@ export class StanPlyt {
     for (let i = 0; i < n; i++) {
       const o = L[i];
       if (this.stan[o] !== 1) continue;
-      if (t1 - this.lotT0[o] > zdo) continue;      // stara płyta w locie: tylko obraz (bez zderzeń i bez kroku)
+      if (!this.lotAktywny(o)) continue;
       const b3 = o * 3, b4 = o * 4;
       this.wpPrev[b3] = this.wp[b3]; this.wpPrev[b3 + 1] = this.wp[b3 + 1]; this.wpPrev[b3 + 2] = this.wp[b3 + 2];
       for (let q = 0; q < 4; q++) this.wqPrev[b4 + q] = this.wq[b4 + q];
@@ -511,15 +533,18 @@ export class StanPlyt {
     this._kotwicz(o, czas !== null ? czas : this.lotT0[o]);
   }
 
-  /**
-   * Pozy obiektów w locie w RAMIE M okrętu (wiersze R | t bufora `poza`, bez wysyłki — karta liczy lot z rekordu)
-   * z bieżącego środka i obrotu: dla trafień bronią (`promienWObiekty` czyta wiersze wszystkich obiektów).
-   */
+  // Po upływie limitu wp i wq są zamrożone. Ponowne zakotwiczenie (np. fala) odnawia lotT0.
+  lotAktywny(o) { return this._czasLotu - this.lotT0[o] <= this.zderzeniaDoS; }
+
+  /** Pozy dla trafień bronią w ramie M. Zwraca długość listy doTrafien. */
   pozyWolnychDoPromienia(model) {
     const L = this.wolne, P = this.poza, M = this.M, rm = model.ramaM, Rm = rm.R, pm = rm.pos, sh = rm.sh;
+    const aktywne = this.doTrafien;
+    let n = 0;
     for (let i = 0; i < L.length; i++) {
       const o = L[i];
-      if (this.stan[o] !== 1) continue;
+      if (this.stan[o] !== 1 || !this.lotAktywny(o)) continue;
+      aktywne[n++] = o;
       const b3 = o * 3, b4 = o * 4;
       kwatNaMacierz(this.wq, b4, _Rw);
       for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) _R[r * 3 + q] = Rm[r] * _Rw[q] + Rm[3 + r] * _Rw[3 + q] + Rm[6 + r] * _Rw[6 + q];
@@ -530,6 +555,7 @@ export class StanPlyt {
         P[b + r * 4] = _R[r * 3]; P[b + r * 4 + 1] = _R[r * 3 + 1]; P[b + r * 4 + 2] = _R[r * 3 + 2]; P[b + r * 4 + 3] = t;
       }
     }
+    return n;
   }
 
   /** Pęd obiektów w locie (masy względne z plyty.json — tylko do opisu). */

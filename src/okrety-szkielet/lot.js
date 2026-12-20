@@ -105,24 +105,24 @@ export function postawaLotu(s, wl) {
 }
 
 /** Jeden krok fizyki lotu (dt — krok stały). */
-export function krokLotu(s, w, dt = KROK_LOTU) {
+export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null) {
   const p = s.p;
   p.x = s.x; p.y = s.y; p.z = s.z; p.kurs = s.kurs; p.przechyl = s.przechyl; p.pochyl = s.pochyl; p.struga = s.struga;
   const sp = s.spec;
   const cos = Math.cos(s.kurs), sin = Math.sin(s.kurs);
 
   // — oś ciągu jak flightControl gry: W − S; S trzymane = hamulec (także z W)
-  const os = (w.naprzod ? 1 : 0) - (w.wstecz ? 1 : 0);
+  const os = s.ciag > 0 ? (w.naprzod ? 1 : 0) - (w.wstecz ? 1 : 0) : 0;
   const glowny = os > 0 ? os : 0;
   const retro = os < 0 ? -os : 0;
-  s.hamulec = !!w.wstecz;
-  s.dopalacz = !!w.dopalacz;
+  s.hamulec = s.ciag > 0 && !!w.wstecz;
+  s.dopalacz = s.ciag > 0 && !!w.dopalacz;
   s.naped.boostLimit = s.dopalacz ? driveBoostSpeed(s.naped) : 0;
 
   // — automat retro (thrusterModel.resolveRetroThrusterState)
   const vFwd = s.vx * cos + s.vy * sin;
-  const v0 = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
-  if (retro <= 1e-3) s.wsteczny = false;
+  const v0 = Math.sqrt(s.vx * s.vx + s.vy * s.vy + (szybowanie ? s.vz * s.vz : 0));
+  if (szybowanie || retro <= 1e-3) s.wsteczny = false;
   else if (s.wsteczny) { if (vFwd > RETRO.zwolnij) s.wsteczny = false; }
   else if (v0 <= RETRO.wlacz) s.wsteczny = true;
 
@@ -132,7 +132,12 @@ export function krokLotu(s, w, dt = KROK_LOTU) {
   if (glowny > 0) {
     const kontra = 1 + KONTRA.maks * clamp(-vFwd / KONTRA.skala, 0, 1);
     const a = SHIP_PHYSICS.SPEED * s.naped.mainForceScale * (s.dopalacz ? SHIP_PHYSICS.BOOST_MULT : 1) * kontra * glowny * s.ciag;
-    ax += cos * a; ay += sin * a;
+    // W locie szybowym główny ciąg jest skierowany wzdłuż rzeczywistej osi
+    // kadłuba. Regulator ogranicza gaz, zachowując pęd po puszczeniu W.
+    if (szybowanie) {
+      const t = a * clamp(((s.dopalacz ? 5100 : 1550) - v0) / 140, 0, 1);
+      ax += t * szybowanie.dx; ay += t * szybowanie.dy; s.vz += t * szybowanie.dz * dt;
+    } else { ax += cos * a; ay += sin * a; }
     // ciąg niesymetryczny (zniszczone silniki po jednej burcie): linia ciągu poza środkiem masy — ZNOS w bok (składowa
     // ciągu w stronę martwych dysz) i moment (niżej, po sterach: skręt w stronę martwych łatwiejszy, w stronę żywych trudniejszy)
     if (s.znosCiagu !== 0) { const l = -a * s.znosCiagu; ax += -sin * l; ay += cos * l; }
@@ -152,23 +157,31 @@ export function krokLotu(s, w, dt = KROK_LOTU) {
   s.vx += ax * dt; s.vy += ay * dt;
   s.ciagGlowny = glowny;
 
-  // — opór trybu bojowego (gra: pow(linearFriction, dt · 60))
-  const opor = Math.pow(s.naped.linearFriction, dt * 60);
-  s.vx *= opor; s.vy *= opor;
-
-  // — hamulec S przed wstecznym (gra: tłumik z tabelowym `decel` przeciw całej prędkości)
-  if (s.hamulec && !s.wsteczny) {
-    const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
-    if (v > 1e-4) {
-      const d = Math.min(v, s.naped.brakeAccel * s.ciag * dt);   // hamulec × udział silników (wnętrzności)
-      s.vx -= (s.vx / v) * d; s.vy -= (s.vy / v) * d;
+  if (szybowanie) {
+    // Hamowanie manewrowe wzdłuż całego wektora lotu, także w nurkowaniu.
+    if (s.hamulec && v0 > 0) {
+      const k = Math.max(0, 1 - s.naped.brakeAccel * s.ciag * dt / v0);
+      s.vx *= k; s.vy *= k; s.vz *= k;
     }
-  }
+  } else {
+    // — opór trybu bojowego (gra: pow(linearFriction, dt · 60))
+    const opor = Math.pow(s.naped.linearFriction, dt * 60);
+    s.vx *= opor; s.vy *= opor;
 
-  // — regulator prędkości gry (limit bojowy albo dopalacza)
-  _v.x = s.vx; _v.y = s.vy;
-  applyDriveSpeedGovernor(s.naped, _v, dt);
-  s.vx = _v.x; s.vy = _v.y;
+    // — hamulec S przed wstecznym (gra: tłumik z tabelowym `decel` przeciw całej prędkości)
+    if (s.hamulec && !s.wsteczny) {
+      const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
+      if (v > 1e-4) {
+        const d = Math.min(v, s.naped.brakeAccel * s.ciag * dt);   // hamulec × udział silników (wnętrzności)
+        s.vx -= (s.vx / v) * d; s.vy -= (s.vy / v) * d;
+      }
+    }
+
+    // — regulator prędkości gry (limit bojowy albo dopalacza)
+    _v.x = s.vx; _v.y = s.vy;
+    applyDriveSpeedGovernor(s.naped, _v, dt);
+    s.vx = _v.x; s.vy = _v.y;
+  }
 
   // — obrót: tabelowe przyspieszenie i limit; puszczony ster — hamowanie (gra: brakeTurnAccel / 1,5 = turnAccel)
   const ster = (w.lewo ? 1 : 0) - (w.prawo ? 1 : 0);
@@ -178,10 +191,12 @@ export function krokLotu(s, w, dt = KROK_LOTU) {
   if (s._alfaCiagu !== 0) { s.omega = clamp(s.omega + s._alfaCiagu * dt, -wmax, wmax); s._alfaCiagu = 0; }
   s.kurs = zawin(s.kurs + s.omega * dt);
 
-  // — pion (demo): dysze pionowe, utrzymanie wysokości, granice
-  const pion = (w.gora ? 1 : 0) - (w.dol ? 1 : 0);
-  if (pion !== 0) s.vz = clamp(s.vz + pion * PION.przysp * dt, -PION.maks, PION.maks);
-  else s.vz = zbliz(s.vz, 0, PION.trzymaj * dt);
+  if (!szybowanie) {
+    // — pion (demo): dysze pionowe, utrzymanie wysokości, granice
+    const pion = (w.gora ? 1 : 0) - (w.dol ? 1 : 0);
+    if (pion !== 0) s.vz = clamp(s.vz + pion * PION.przysp * dt, -PION.maks, PION.maks);
+    else s.vz = zbliz(s.vz, 0, PION.trzymaj * dt);
+  }
 
   s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
   if (s.z < PION.minZ) { s.z = PION.minZ; if (s.vz < 0) s.vz = 0; }

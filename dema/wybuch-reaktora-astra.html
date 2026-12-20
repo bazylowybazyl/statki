@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astra · Wybuch reaktora — HULLFALL</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme:dark; --akcent:#ffb663; --krawedz:#b0d1ee30; --panel:rgba(7,14,24,.93) }
+  * { box-sizing:border-box }
+  body { margin:0; overflow:hidden; background:#030810; color:#f1f6fc; font:14px/1.35 "Segoe UI",sans-serif }
+  #gl { position:fixed; inset:0; width:100%; height:100%; cursor:grab; touch-action:none }
+  #gl:active { cursor:grabbing }
+  #kurtyna { z-index:3; position:fixed; inset:0; display:grid; place-content:center; background:#06101a; color:#cfdfec; padding:24px; text-align:center }
+  #kurtyna[hidden],.ukryte #pulpit { display:none }
+  #pulpit { position:fixed; inset:0; pointer-events:none; display:flex; flex-direction:column; justify-content:space-between; padding:clamp(12px,2.4vw,36px) }
+  header,.rzad,.sekcja,.marka,.czas,.narzedzia,button { display:flex; align-items:center }
+  header,.rzad { justify-content:space-between; gap:12px; flex-wrap:wrap }
+  .marka,.narzedzia,footer { background:var(--panel); border:1px solid var(--krawedz); border-radius:12px; box-shadow:0 6px 24px #0003; pointer-events:auto }
+  .marka { gap:13px; padding:11px 18px 12px 14px }
+  .marka svg { width:35px; color:var(--akcent) }
+  .marka strong { display:block; font-size:17px; font-weight:600; letter-spacing:.02em }
+  .marka small { color:#b6cadd; font:11px Consolas,monospace; letter-spacing:.14em }
+  .narzedzia,.sekcja { gap:5px }
+  .narzedzia { padding:6px }
+  button { color:#cad7e4; background:transparent; font:inherit; font-weight:500; cursor:pointer; padding:0 12px; height:36px; border:1px solid transparent; border-radius:7px; justify-content:center; gap:8px; white-space:nowrap }
+  button:hover { color:white; background:#263749 }
+  button:focus-visible,input:focus-visible { outline:2px solid white; outline-offset:2px }
+  button[aria-pressed=true] { border-color:#90b3d647; color:white; background:#223144 }
+  button[data-w][aria-pressed=true],button[data-p][aria-pressed=true] { border-color:var(--akcent) }
+  button[data-p]::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--c); box-shadow:0 0 9px color-mix(in srgb,var(--c) 55%,transparent) }
+  button svg { width:16px; height:16px; fill:currentColor }
+  .divider { height:20px; width:1px; background:var(--krawedz); margin:0 3px }
+  footer { margin:0 auto; width:min(940px,100%); padding:15px 18px 12px }
+  #start { background:var(--akcent); font-weight:700; color:#111820; padding:0 19px }
+  #start:hover { filter:brightness(1.11) }
+  #pauza { min-width:90px; background:#203042 }
+  .ramka { font-size:20px; width:32px; padding:0; border-color:var(--krawedz) }
+  .czas { gap:14px; margin:9px 0 }
+  output { color:var(--akcent); font:600 16px Consolas,monospace; white-space:nowrap; min-width:68px; text-align:center }
+  #czas { appearance:none; width:100%; background:transparent; cursor:pointer; margin:0; height:22px; accent-color:var(--akcent) }
+  #czas::-webkit-slider-runnable-track { height:5px; background:linear-gradient(to right,var(--akcent) var(--pct,0%),#3a485a var(--pct,0%)); border-radius:8px }
+  #czas::-webkit-slider-thumb { appearance:none; width:14px; height:14px; margin-top:-4.5px; border-radius:50%; background:var(--akcent); box-shadow:0 0 0 4px #0e1625aa }
+  #punkty { display:flex; flex-wrap:wrap; gap:5px; align-items:center }
+  #punkty button { border-color:#b0d1ee24; height:25px; padding:0 9px; font:12px Consolas,monospace }
+  #punkty button[aria-pressed=true] { color:var(--akcent); border-color:var(--akcent) }
+  .podpis { color:#a5b8c9; font-size:12px }
+  #faza { min-width:110px; color:#b7c8db }
+  @media(max-width:1110px) {
+    .marka { display:none }
+    header { gap:6px }
+  }
+  @media(max-width:880px) {
+    footer { padding:10px }
+    button { font-size:13px; padding:0 7px; height:32px }
+    .rzad { gap:6px }
+    .podpis { display:none }
+    #punkty button { padding:0 6px }
+    .marka { padding:7px 10px }
+    .marka strong { font-size:14px }
+  }
+  @media(max-width:560px),(max-height:520px) {
+    #pulpit { padding:7px }
+    .marka,#faza,.divider { display:none }
+    .sekcja,.narzedzia { gap:2px; flex-wrap:wrap }
+    .czas { margin:2px 0 }
+    .ramka { width:25px }
+    #start,#pauza { padding:0 9px; min-width:0 }
+    #punkty button { padding:0 4px }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="Bellator w przestrzeni kosmicznej"></canvas>
+<div id="kurtyna" role="status">Uruchamianie WebGPU…</div>
+<main id="pulpit">
+  <header>
+    <div class="marka">
+      <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <circle cx="20" cy="20" r="13"/><path d="M20 0l2.5 17.5L40 20l-17.5 2.5L20 40l-2.5-17.5L0 20l17.5-2.5Z" fill="currentColor" stroke="none"/>
+      </svg>
+      <div><small>ASTRA · BELLATOR</small><strong>Wybuch reaktora</strong></div>
+    </div>
+    <div class="narzedzia" role="group" aria-label="Wariant wybuchu">
+      <button data-w="fala" aria-pressed="true" title="Błysk po 1,3 sekundy">Fala → błysk</button>
+      <button data-w="pierwotny" aria-pressed="false" title="Błysk od razu">Pierwotny</button>
+    </div>
+    <div class="narzedzia">
+      <button id="gra" aria-pressed="true" title="Kamera gry i początkowe zbliżenie">Kamera gry</button>
+      <button id="burta" aria-pressed="false" title="Spójrz wzdłuż płaszczyzny fali">Z burty</button>
+      <button id="wolna" aria-pressed="false" title="Obrót myszą, przesuw z Shift, kółko przybliża">Swobodna</button>
+      <span class="divider"></span>
+      <button id="eskorta" aria-pressed="true" title="Pokaż drugi okręt dla porównania skali">Eskorta</button>
+      <button id="ukryj" title="Ukryj panel (H). Naciśnij H lub kliknij dwukrotnie, aby przywrócić." aria-label="Ukryj panel">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path fill="none" d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg>
+      </button>
+    </div>
+  </header>
+  <footer>
+    <div class="rzad">
+      <div class="sekcja">
+        <button id="start"><svg viewBox="0 0 20 20"><path d="m10 0 1.7 6.1 5.4-3.2-3.2 5.4L20 10l-6.1 1.7 3.2 5.4-5.4-3.2L10 20l-1.7-6.1-5.4 3.2 3.2-5.4L0 10l6.1-1.7-3.2-5.4 5.4 3.2Z"/></svg>Wybuch</button>
+        <button id="pauza" title="Spacja">Odtwórz</button>
+        <button id="wstecz" class="ramka" title="Klatka wstecz (←)" aria-label="Klatka wstecz">‹</button>
+        <button id="dalej" class="ramka" title="Klatka dalej (→)" aria-label="Klatka dalej">›</button>
+        <button id="tempo" title="Zmień tempo odtwarzania">1×</button>
+        <button id="reset" title="Przywróć okręt (F9)">Reset</button>
+      </div>
+      <div class="sekcja" role="group" aria-label="Barwa wybuchu">
+        <button data-p="pomaranczowy" style="--c:#ffb663" aria-pressed="true">Pomarańczowy</button>
+        <button data-p="zielony" style="--c:#a6f394" aria-pressed="false">Zielony</button>
+        <button data-p="blekitny" style="--c:#79d3ff" aria-pressed="false">Błękitny</button>
+      </div>
+    </div>
+    <div class="czas">
+      <output for="czas" id="zegar">0,000 s</output>
+      <input id="czas" aria-label="Czas od wybuchu w sekundach" type="range" min="0" max="13.3" value="0" step="0.001">
+      <span id="faza">Gotowość</span>
+    </div>
+    <div class="rzad">
+      <div id="punkty" aria-label="Chwile do porównania"></div>
+      <span class="podpis">Przeciągnij, by obrócić · Kółko przybliża · H ukrywa panel</span>
+    </div>
+  </footer>
+</main>
+<script type="module">
+import * as THREE from 'three/webgpu';
+import { Core3D } from '/src/3d/core3d.js';
+import { rozpadBellatora } from '/src/3d/wybuchReaktora/astra/rozpad.js';
+import { BLYSK, WybuchReaktora } from '/src/3d/wybuchReaktora/astra/index.js';
+import { SwiatOkretow3D } from '/src/3d/okretySzkielet/obrazOkretow.js';
+import { daneModelu, ScenaSzkieletu } from '/src/okrety-szkielet/scena.js';
+import { plikiModelu } from '/src/okrety-szkielet/modele.js';
+import { parsujGlb } from '/src/okrety-szkielet/obraz/glb.js';
+import { widocznoscBelek } from '/src/okrety-szkielet/obraz/widocznoscBelek.js';
+import { utworzKamere, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun } from '/src/gra/kamera.js';
+import { yawZMacierzy } from '/src/gra/uklad.js';
+import { FrameLimiter } from '/src/render/frameLimiter.js';
+import { createSkySphereUniforms, createSkySphereMeshMaterial } from '/src/3d/skySphere.tsl.js';
+import { ZNACZNIK_PUSTKI } from '/src/3d/slonce/slonceWybory.js';
+import { loadTexture } from '/src/3d/canvas2d.js';
+
+const $ = id => document.getElementById(id);
+const demo = window.__demo = { ready: false, error: null };
+const gl = $('gl'), kam = utworzKamere(innerWidth, innerHeight);
+const we = { dt: 0, u: { X: 0, Y: 0 }, poza: [0,0,0] };
+const ramka = { t: 0, kamera: null, poczatek: [0,0,0] };
+const zdarzenie = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t0: 0, L: 600, ziarno: .376, paleta: 'pomaranczowy', wariant: 'fala' };
+const pierwotne = [.11,.18,.36,1,3.7,5.7,7.7,9.7];
+const zFala = [.1,.36,.78,1.22,BLYSK,2.3,5,7,9,11];
+let kroki, koniec;
+const limiter = new FrameLimiter({ fps: 240 });
+const czasy = [1,.5,.25,.1];
+let czas = 0, odtwarzaj = false, detonacja = false, tempo = 0, eskorta = true;
+let wybuch, okret, niebo, ostatnia = 0, klatki = 0, pipelineSync = 0;
+const nazwy = [];
+let ostatniPunkt = -1, ostatniaFaza = '', ostatniTryb = null;
+function blad(e) {
+  demo.error = String(e?.message || e);
+  $('kurtyna').hidden = false;
+  $('kurtyna').textContent = 'Nie udało się uruchomić dema. ' + demo.error;
+  console.error(e);
+}
+
+async function gwiazdy() {
+  const tex = await new Promise((ok, nie) => loadTexture('/assets/sky-equirect.webp', ok, nie));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.flipY = tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  const u = createSkySphereUniforms(tex, tex);
+  u.starGain.value = .31;
+  u.brightness.value = .46;
+  u.worldMat.value.setFromMatrix4(new THREE.Matrix4().makeRotationX(.83));
+  const m = createSkySphereMeshMaterial(u, { alfa: ZNACZNIK_PUSTKI });
+  const s = new THREE.Mesh(new THREE.SphereGeometry(1,64,32),m);
+  s.layers.set(1);
+  s.name = 'Astra / gwiazdy';
+  s.scale.setScalar(90000);
+  s.frustumCulled = false;
+  Core3D.scene.add(s);
+  Core3D.warmup.add({ name: s.name, objects: [s], layer: 1, phase: 'loading' });
+  return s;
+}
+
+async function pobierz(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(url + ' (' + r.status + ')');
+  return url.endsWith('.glb') ? r.arrayBuffer() : r.json();
+}
+
+async function bellator() {
+  const p = plikiModelu('bellator');
+  const [sj,pj,ab,sr,pr] = await Promise.all([p.szkielet,p.plyty,p.glb,p.rzadki.szkielet,p.rzadki.plyty].map(pobierz));
+  const d = daneModelu(sj,pj,parsujGlb(ab),{ klucz:'bellator', nazwa:'Bellator', rzadki:{ sj:sr,pj:pr } });
+  // Nieruchome lustro szkieletu i płyt. Oba kadłuby dzielą dane, bez kroków symulacji.
+  const fiz = new ScenaSzkieletu({ bellator:d }, { gracz:'bellator', kukly:['bellator'], szkielet:'rzadki', masy:'gra' });
+  const sz = fiz.gracz.sz;
+  const wid = widocznoscBelek(sz,d.com,d.glb.trafienia,{
+    ukryty: i => /^czesc__kratownica/.test(d.M.nazwa[i]), mapa:d.mapa, objetosc:d.objetosc
+  });
+  const sw = new SwiatOkretow3D({ liczWidocznosc: async () => wid });
+  sw.podepnijScene(fiz);
+  await Promise.resolve();
+  sw.klatka(1,0);
+  const ob = d.obrys, L = zdarzenie.L = ob.x1-ob.x0;
+  // Obrót i przesunięcie całego obrazu wokół środka obrysu.
+  function ustaw(o, x, y, z, kurs) {
+    const { R, pos } = o.rama;
+    // Macierz grupy płyt jest zarządzana przez szkielet. Poza dema należy do jej rodzica.
+    const g = new THREE.Group();
+    sw.grupa.add(g);
+    g.add(o.partie.grupa);
+    const a = (ob.x1+ob.x0)*.5, b = (ob.y1+ob.y0)*.5;
+    const s = new THREE.Vector3(pos[0]+R[0]*a+R[1]*b, pos[1]+R[3]*a+R[4]*b, pos[2]+R[6]*a+R[7]*b);
+    g.rotation.z = kurs - yawZMacierzy(R);
+    g.position.set(x*L,y*L,z*L).sub(s.applyQuaternion(g.quaternion));
+    g.updateMatrixWorld(true);
+    return g;
+  }
+  const glowny = ustaw(sw.obrazy[0],0,0,0,.42);
+  const drugi = ustaw(sw.obrazy[1],2.08,1.31,-.42,1.08);
+  sw.dysze.siatka.visible = sw.dysze.tuleje.visible = false;
+  const rozpad = rozpadBellatora(sw.obrazy[0],d,L);
+  sw.zglosRozgrzewke();
+  return { glowny, drugi, rozpad };
+}
+
+function kadr() {
+  kam.zoom = kam.zoomCel = Math.min(innerHeight / 4.65, innerWidth / 6.8) / zdarzenie.L;
+}
+
+function utworzZdarzenie() {
+  wybuch.wyczysc();
+  const k = okret.rozpad.komora;
+  const fala = zdarzenie.wariant === 'fala';
+  zdarzenie.x = fala ? k.x : 0;
+  zdarzenie.y = fala ? k.y : 0;
+  zdarzenie.z = fala ? k.z : 0;
+  wybuch.start(zdarzenie);
+  detonacja = true;
+}
+function ustawCzas(t, gra = false) {
+  if (!detonacja) utworzZdarzenie();
+  czas = Math.max(0, Math.min(koniec,t));
+  odtwarzaj = gra && czas < koniec;
+  panel();
+}
+function reset() {
+  czas = 0;
+  detonacja = odtwarzaj = false;
+  wybuch.wyczysc();
+  panel();
+}
+function start() { utworzZdarzenie(); ustawCzas(0,true); ostatnia = 0; }
+function pauza() {
+  if (!detonacja || czas >= koniec) start();
+  else { ostatnia = 0; ustawCzas(czas,!odtwarzaj); }
+}
+function kamera(tryb, przywroc = false) {
+  const burta = tryb === 'burta';
+  przelaczTryb(kam,burta ? 'wolna' : tryb);
+  if (burta) {
+    kam.az = kam.azCel = 0;
+    kam.kat = kam.katCel = 89.995;
+    kam.przes.fill(0);
+    kam.przesCel.fill(0);
+    kam.przes[2] = kam.przesCel[2] = okret.rozpad.komora.z;
+    kadr();
+  }
+  $('burta').setAttribute('aria-pressed',burta);
+  if (przywroc) kadr();
+  $('gra').setAttribute('aria-pressed',kam.tryb !== 'wolna');
+  $('wolna').setAttribute('aria-pressed',!burta && kam.tryb === 'wolna');
+}
+function paleta(p) {
+  zdarzenie.paleta = p;
+  for (const b of document.querySelectorAll('[data-p]')) {
+    b.setAttribute('aria-pressed',b.dataset.p === p);
+    if (b.dataset.p === p) document.body.style.setProperty('--akcent', b.style.getPropertyValue('--c'));
+  }
+  if (detonacja) utworzZdarzenie();
+}
+function panel() {
+  $('czas').value = czas;
+  $('czas').style.setProperty('--pct', (czas * 100 / koniec) + '%');
+  $('zegar').textContent = czas.toFixed(3).replace('.',',') + ' s';
+  if (ostatniTryb !== odtwarzaj) {
+    $('pauza').textContent = odtwarzaj ? 'Pauza' : 'Odtwórz';
+    ostatniTryb = odtwarzaj;
+  }
+  const fala = zdarzenie.wariant === 'fala';
+  const t = czas - (fala ? BLYSK : 0);
+  const faza = !detonacja ? 'Gotowość'
+    : t < 0 ? (czas < .1 ? 'Zapaść' : czas < .3 ? 'Fala' : 'Rozpad kadłuba')
+    : t < .4 ? (fala ? 'Błysk' : t < .05 ? 'Zapłon' : 'Pierścień')
+    : t < 3.5 ? 'Pełny blask' : t < 6 ? 'Chmura plazmy' : t < 10 ? 'Stygnięcie' : t < 12 ? 'Wygasanie' : 'Koniec';
+  if (faza !== ostatniaFaza) $('faza').textContent = ostatniaFaza = faza;
+  let punkt = -1;
+  for (let i = 0; i < kroki.length; i++) if (Math.abs(czas-kroki[i]) < .0005) punkt = i;
+  if (punkt !== ostatniPunkt) {
+    if (ostatniPunkt >= 0) $('punkty').children[ostatniPunkt].setAttribute('aria-pressed',false);
+    if (punkt >= 0) $('punkty').children[punkt].setAttribute('aria-pressed',true);
+    ostatniPunkt = punkt;
+  }
+}
+function ukryj() { document.body.classList.toggle('ukryte'); }
+function wariant(w) {
+  zdarzenie.wariant = w;
+  for (const b of document.querySelectorAll('[data-w]')) b.setAttribute('aria-pressed',b.dataset.w === w);
+  kroki = w === 'fala' ? zFala : pierwotne;
+  $('czas').max = koniec = 12 + (w === 'fala' ? BLYSK : 0);
+  $('punkty').replaceChildren();
+  ostatniPunkt = -1;
+  for (const t of kroki) {
+    const b = document.createElement('button');
+    b.textContent = String(t).replace('.',',') + ' s';
+    b.setAttribute('aria-pressed',false);
+    b.onclick = () => ustawCzas(t);
+    $('punkty').append(b);
+  }
+  if (detonacja) {
+    utworzZdarzenie();
+    ustawCzas(czas,odtwarzaj);
+  } else panel();
+}
+function sterowanie() {
+  wariant(zdarzenie.wariant);
+  for (const b of document.querySelectorAll('[data-w]')) b.onclick = () => wariant(b.dataset.w);
+  $('burta').onclick = () => kamera('burta');
+  for (const b of document.querySelectorAll('[data-p]')) b.onclick = () => paleta(b.dataset.p);
+  $('gra').onclick = () => kamera('zablokowana',true);
+  $('wolna').onclick = () => kamera('wolna');
+  $('eskorta').onclick = () => $('eskorta').setAttribute('aria-pressed', eskorta = !eskorta);
+  $('ukryj').onclick = gl.ondblclick = ukryj;
+  $('czas').oninput = e => ustawCzas(e.target.valueAsNumber);
+  $('start').onclick = start;
+  $('reset').onclick = reset;
+  $('pauza').onclick = pauza;
+  $('wstecz').onclick = () => ustawCzas(czas - 1/60);
+  $('dalej').onclick = () => ustawCzas(czas + 1/60);
+  $('tempo').onclick = () => {
+    tempo = (tempo + 1) % czasy.length;
+    $('tempo').textContent = String(czasy[tempo]).replace('.',',') + '×';
+  };
+  window.addEventListener('keydown',e => {
+    if (e.ctrlKey || e.metaKey) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') ustawCzas(czas + (e.key === 'ArrowLeft' ? -1 : 1)/60);
+    else if (e.repeat) return;
+    else if (e.code === 'Space') pauza();
+    else if (e.key === 'F9') reset();
+    else if (e.code === 'KeyH') ukryj();
+    else if (e.key === 'Alt') kamera(kam.tryb === 'wolna' ? 'zablokowana' : 'wolna');
+    else return;
+    e.preventDefault();
+  });
+  gl.oncontextmenu = e => e.preventDefault();
+  gl.onwheel = e => { e.preventDefault(); kolko(kam,e.deltaY); };
+  gl.onpointerdown = e => { gl.setPointerCapture(e.pointerId); };
+  gl.onpointermove = e => {
+    if (!e.buttons || !gl.hasPointerCapture(e.pointerId)) return;
+    if (kam.tryb !== 'wolna' || $('burta').getAttribute('aria-pressed') === 'true') kamera('wolna');
+    if ((e.buttons & 4) || e.shiftKey) przesun(kam,e.movementX,e.movementY);
+    else obroc(kam,e.movementX,e.movementY);
+  };
+  window.addEventListener('resize', () => {
+    const skala = innerHeight / kam.viewH;
+    kam.zoomCel *= skala; kam.zoom *= skala;
+    Core3D.resize(innerWidth,innerHeight);
+    ustawOkno(kam,innerWidth,innerHeight);
+  });
+  panel();
+}
+
+function rysuj(dt) {
+  we.dt = dt;
+  const c = krokKamery(kam,we);
+  Core3D.syncCamera(c);
+  niebo.position.copy(c.position);
+  const fala = zdarzenie.wariant === 'fala';
+  okret.glowny.visible = !detonacja || czas < (fala ? BLYSK + .65 : .48);
+  okret.rozpad.klatka(detonacja && fala ? czas : 0);
+  okret.drugi.visible = eskorta;
+  ramka.t = czas;
+  ramka.kamera = Core3D.cameraPersp;
+  wybuch.klatka(ramka);
+  Core3D.render();
+  klatki++;
+}
+function petla(ms) {
+  requestAnimationFrame(petla);
+  if (!limiter.tick(ms)) return;
+  const dt = ostatnia ? Math.min((ms-ostatnia)/1000,.1) : 0;
+  ostatnia = ms;
+  if (odtwarzaj) ustawCzas(czas + dt*czasy[tempo],true);
+  rysuj(dt);
+}
+
+async function init() {
+  Core3D.init(gl);
+  Core3D.jedenSwiat = true;
+  Core3D.resize(innerWidth,innerHeight);
+  if (!(await Core3D.ready)) throw new Error(Core3D.gpuError || 'Ta przeglądarka wymaga obsługi WebGPU.');
+  Core3D.planeShadowCatcher = false;
+  Core3D.renderer.backend.device.addEventListener('uncapturederror', e => blad(e.error));
+  const slonce = new THREE.DirectionalLight(0xfff0de, 1.65);
+  slonce.position.set(.4,-.3,.86);
+  slonce.layers.enableAll();
+  Core3D.scene.add(slonce);
+  Core3D.syncCamera(krokKamery(kam,we));
+  $('kurtyna').textContent = 'Wczytywanie Bellatora i nieba…';
+  [niebo,okret] = await Promise.all([gwiazdy(),bellator()]);
+  kadr();
+  wybuch = new WybuchReaktora({ Core3D, rodzic: Core3D.scene });
+  await wybuch.przygotuj();
+  $('kurtyna').textContent = 'Przygotowywanie efektów…';
+  await Core3D.warmup.flush({ timeoutMs: 20000 });
+  rysuj(0);
+  const pu = Core3D.renderer.backend.pipelineUtils, zbuduj = pu.createRenderPipeline;
+  pu.createRenderPipeline = function(ro,promises) {
+    if (!promises) {
+      pipelineSync++;
+      if (nazwy.length < 20) nazwy.push(ro.material?.name || ro.object?.name);
+    }
+    return zbuduj.call(this,ro,promises);
+  };
+  sterowanie();
+  Object.assign(demo,{
+    ready: true, ustawCzas, paleta, reset, kamera, wariant,
+    stats: () => ({ klatki, pipelineSync, nazwy, czas, wariant:zdarzenie.wariant, L:zdarzenie.L, aktywne:wybuch.stats().aktywne,
+      gpu:Core3D.gpuFrameMs, zoom:kam.zoom, tryb:kam.tryb, rozmiar:[gl.width,gl.height] })
+  });
+  $('kurtyna').hidden = true;
+  requestAnimationFrame(petla);
+}
+init().catch(blad);
+</script>
+</body>
+</html>

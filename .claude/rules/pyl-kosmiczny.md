@@ -46,6 +46,8 @@ paths:
   od celu) i prędkość okrętu z lustra fizyki (osie fizyki = osie sceny) → `klatka`; `stanPylu.js` (czysty) — widoczność:
   zwykły lot, dopalacz, hipercruise — 1; ładowanie skoku gasi z postępem ładowania, skok — 0, rampa wyjścia oddaje pył
   z prędkości (`warpFade` × skala układu), wygładzenie `visTau`. Wygląd skoku należy do modułu napędu.
+  Kamera obserwatora na gruncie Planety 21 (Y) ukrywa pył od razu. Powrót do okrętu przywraca
+  widoczność z napędu bez zmiany ustawienia gracza.
 - PRZEŁĄCZNIKI W GRZE (zasada z `AGENTS.md`: wariant do oceny = przełącznik w grze): „Pył kosmiczny” (`pyl`: włączony /
   wyłączony, domyślnie włączony) i „Pył kosmiczny: gęstość” (`pylGestosc`: rzadki / średni / gęsty), tryb na żywo —
   moduł rejestruje je w `ctx.przelaczniki`, gdy powłoka podaje rejestr; bez rejestru działają `PYL_DOMYSLNIE`

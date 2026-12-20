@@ -6,6 +6,7 @@
 // ginie RAZ (wrak po rozpadzie nie wybucha już reaktorem — rozstrzygnięcie sesji prowadzącej 12-14), wrak z trybu „wraki”
 // albo rozbity przed włączeniem przełącznika też nie.
 //
+// KADŁUB: utrata wytrzymałości belek i płyt może wyłączyć okręt z walki także z całym reaktorem (`ocenKadlub`).
 // RDZEŃ REAKTORA: komora w środku kadłuba (`dane.js`: miejsce, promień, wytrzymałość na model). Środek komory to środek
 // BIEŻĄCYCH belek komory (rama M); komora, której belki w większości nie należą do ciała głównego (kadłub pękł, reaktor
 // w odpływającej części), jest nietrafialna — okręt i tak ginie przez rozpad. Niszczy ją to, co naprawdę do niej dochodzi:
@@ -13,7 +14,7 @@
 //    (`belkiStrzalu` z `tRdzen` — ta sama pamięć HP belek), gdy tor przecina kulę komory;
 //  - wybuch (rakieta): obrażenia wybuchu × `wybuchUdzial` z zanikiem odległości punkt trafienia → brzeg komory, MINUS HP
 //    belek szkieletu na odcinku punkt trafienia → środek komory (`_przezSzkielet` — bez cięcia, tylko droga); liczone
-//    RAZ: większe z energii toru i energii wybuchu (nie suma);
+//    RAZ: większe z energii toru i energii wybuchu. Cruise ma tylko falę osłabioną przez `falaWewnatrz`.
 //  - taran i cięcie szkieletu: zerwane ≥ `komoraZerwane` belek komory.
 // Zniszczony rdzeń = okręt ginie OD RAZU (wrak, powód „rdzeń reaktora”) + WYBUCH REAKTORA: FALA w `falaKroki` krokach od
 // środka (belki w promieniu max(3,2 r, pół szerokości) pękają z zanikiem, płyty i części w × `plytyPromien` odlatują od
@@ -39,6 +40,9 @@ import { POZA_FLOAT } from '../plyty/plyty.js';
 export { wnetrznosciModelu, RDZENIE_MODELI } from './dane.js';
 
 export const WNETRZNOSCI = Object.freeze({
+  // Granice samodzielne. Uszkodzenia obu warstw zużywają ten sam zapas nośności.
+  utrataSzkieletu: 0.20,     // ubytek wytrzymałości widocznych belek przy całym poszyciu
+  utrataPoszycia: 2 / 3,    // ubytek wytrzymałości płyt przy całym szkielecie
   komoraZerwane: 0.5,       // udział zerwanych belek komory → rdzeń zniszczony (taran, cięcie szkieletu)
   wybuchUdzial: 0.6,        // część obrażeń wybuchu rakiety, która dochodzi do komory (z zanikiem, minus szkielet)
   // wybuch reaktora (symulacja)
@@ -80,8 +84,8 @@ export const WNETRZNOSCI = Object.freeze({
 export const TYP_WN = Object.freeze({ RDZEN: 1, SMIERC: 2, SILNIK: 3, WYRWA: 4, STANOWISKO: 5 });
 /** Rekord zdarzenia: typ, okręt, punkt (3), prędkość okrętu (3), rozmiar, kierunek (3) — świat fizyki. */
 export const ZD_WN = 12;
-/** Stan okrętu w migawce: hp rdzenia (ułamek), rdzeń zniszczony, udział ciągu, żywe silniki, wszystkie, powietrze, zniszczony. */
-export const STAN_WN = 7;
+/** Stan okrętu w migawce: hp rdzenia (ułamek), rdzeń zniszczony, udział ciągu, żywe silniki, wszystkie, powietrze, zniszczony, kadłub. */
+export const STAN_WN = 8;
 
 const _p = [0, 0, 0], _c = [0, 0, 0];
 const _wynik = { belki: 0, plyty: 0 };
@@ -107,6 +111,7 @@ function stanOkretu(ok) {
   const n = W.silniki.n, m = ok.sz.a.length;
   return {
     W, hp: W.rdzen.hp * 1, hpMax: W.rdzen.hp * 1, rdzenZniszczony: false,
+    kadlub: 1, kadlubBrudny: true, zerwane: 0, oderwane: 0, wersjaCial: -1,
     silZyje: new Uint8Array(n).fill(1), silZywe: n, udzial: 1, ramie: 0, znos: 0, silnikT: -1e9,
     powietrze: 1,
     // wyrwy: chwile końca czynnych upustów (najwięcej `wyrwyNaraz`), ostatnia wyrwa; ostatnie stanowisko
@@ -127,8 +132,40 @@ function obiektWKadlubie(ok, o) {
   return wsz > 0 && gl * 2 >= wsz;
 }
 
+// AGENT: Zapas nośności kadłuba wynika z fizycznych uszkodzeń. Gruba wręga waży więcej niż
+// cienki łącznik. Odcięty fragment nie podtrzymuje okrętu, a dalszy ostrzał tego fragmentu
+// nie odbiera mu wytrzymałości drugi raz. Pomijamy osprzęt i niewidoczne stężenia płyt.
+function ocenKadlub(ok, s) {
+  const { model, sz, stan: st, hpBelek, zerw } = ok;
+  if (!s.kadlubBrudny && !ok.wymusBelki && s.zerwane === ok.zerwLicz &&
+      s.oderwane === st.licz.oderwane && s.wersjaCial === model.wersjaCial) return;
+  s.kadlubBrudny = false;
+  s.zerwane = ok.zerwLicz;
+  s.oderwane = st.licz.oderwane;
+  s.wersjaCial = model.wersjaCial;
+  const podzielony = model.bodies.length > 1, tw = ok.d.twardosc || 1;
+  let belki = 0, ubytekBelek = 0, plyty = 0, ubytekPlyt = 0;
+  for (let e = 0; e < sz.a.length; e++) {
+    if (sz.niewid && sz.niewid[e]) continue;
+    const hp = hpBelki(sz, e, tw);
+    belki += hp;
+    if (zerw[e] || (podzielony && model.indeksCiala(sz.a[e]) !== 0)) ubytekBelek += hp;
+    else if (hpBelek && Number.isFinite(hpBelek[e])) ubytekBelek += Math.max(0, hp - hpBelek[e]);
+  }
+  for (let o = 0; o < st.n; o++) {
+    if (st.M.typ[o] !== 0) continue;
+    const hp = st.hpMax[o];
+    plyty += hp;
+    if (st.stan[o] !== 0 || (podzielony && !obiektWKadlubie(ok, o))) ubytekPlyt += hp;
+    else ubytekPlyt += hp - st.hp[o];
+  }
+  const uszkodzenia = (belki ? ubytekBelek / belki / WNETRZNOSCI.utrataSzkieletu : 0)
+    + (plyty ? ubytekPlyt / plyty / WNETRZNOSCI.utrataPoszycia : 0);
+  s.kadlub = Math.max(0, 1 - uszkodzenia);
+}
+
 /** Najmniejsza odległość² odcinka a–b od odcinka p–q (parametr na p–q do out[1]). */
-function odcinekOdcinek(ax, ay, az, bx, by, bz, px, py, pz, qx, qy, qz, out) {
+export function odcinekOdcinek(ax, ay, az, bx, by, bz, px, py, pz, qx, qy, qz, out) {
   const ux = bx - ax, uy = by - ay, uz = bz - az, vx = qx - px, vy = qy - py, vz = qz - pz, wx = ax - px, wy = ay - py, wz = az - pz;
   const a = ux * ux + uy * uy + uz * uz, b = ux * vx + uy * vy + uz * vz, c = vx * vx + vy * vy + vz * vz;
   const d = ux * wx + uy * wy + uz * wz, e = vx * wx + vy * wy + vz * wz, den = a * c - b * b;
@@ -156,7 +193,10 @@ export class Wnetrznosci {
   /** Wnętrzności wł. / wył. (rozkaz `wnetrznosci`; przeżywa reset). */
   ustaw(wl) {
     this.wl = !!wl;
-    if (!this.wl) for (const ok of this.sc.okrety) ok.stan.zderzeniaDoS = Infinity;   // jak przed wnętrznościami
+    for (const ok of this.sc.okrety) {
+      if (!this.wl) ok.stan.zderzeniaDoS = Infinity;
+      if (ok.wn) ok.wn.kadlubBrudny = true;
+    }
     return this.wl;
   }
 
@@ -241,6 +281,7 @@ export class Wnetrznosci {
   poTrafieniu(ok, bron, przyRdzeniu, px, py, pz) {
     if (!this.wl || !zywy(this.sc, ok)) return 0;
     const s = this.stan(ok);
+    s.kadlubBrudny = true;   // także nadcięcie bez zerwania i strzał między krokami
     if (s.rdzenZniszczony || !this._srodekKomory(ok, s, _c)) return 0;
     let dmg = przyRdzeniu > 0 ? przyRdzeniu : 0;
     if (bron.wybuch > 0) {
@@ -248,7 +289,7 @@ export class Wnetrznosci {
       const d = Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - s.W.rdzen.r);
       if (d < bron.wybuch) {
         const f = 1 - d / bron.wybuch;
-        const w = this._przezSzkielet(ok, bron.obrazenia * WNETRZNOSCI.wybuchUdzial * f * f, px, py, pz, _c[0], _c[1], _c[2]);
+        const w = this._przezSzkielet(ok, bron.obrazenia * WNETRZNOSCI.wybuchUdzial * (bron.falaWewnatrz ?? 1) * f * f, px, py, pz, _c[0], _c[1], _c[2]);
         if (w > dmg) dmg = w;
       }
     }
@@ -262,7 +303,7 @@ export class Wnetrznosci {
 
   /**
    * Po kroku walki: fale wybuchów reaktora w toku, rdzenie żywych okrętów (trafienia tego kroku i taran), silniki, śmierć
-   * od rdzenia, wyrwy. Śmierć przez rozpad zgłasza scena (`smierc`).
+   * od rdzenia, utrata nośności, wyrwy. Przełamanie kadłuba zgłasza też scena (`smierc`).
    */
   krok() {
     if (!this.wl) return;
@@ -281,15 +322,44 @@ export class Wnetrznosci {
         if (K.length && z >= WNETRZNOSCI.komoraZerwane * K.length) s.hp = Math.min(s.hp, 0);
         if (s.hp <= 0) { this._zniszczRdzen(ok, s); continue; }
       }
+      ocenKadlub(ok, s);
+      if (s.kadlub <= 0) { this.smierc(ok, 'utrata nośności kadłuba'); continue; }
       this._silniki(ok, s);
       if (ok.stan.zdarzenia.length) this._wyrwy(ok, s);
     }
   }
 
-  /** Okręt zginął przez rozpad konstrukcji (scena: `ocenRozbicie`) — zdarzenie śmierci dla obrazu. */
+  /** Udar w miejscu styku z planetą, w ramie kadłuba. Ta sama pamięć
+   * belek i płyt co przy ostrzale. Katastrofa gasi sterowanie także
+   * przy wyłączonej symulacji wnętrzności. */
+  uderzenieWGrunt(ok, a, styk) {
+    if (ok.zniszczony || (!a.rozbity && !a.twardo)) return;
+    if (!this.wl) {
+      if (a.rozbity) {
+        ok.zniszczony = true; ok.dzialajacy = false; ok.wrakPowod = 'uderzenie w powierzchnię';
+      }
+      return;
+    }
+    const s = this.stan(ok);
+    const v = Math.sqrt(a.uderzenie**2 + 0.18*a.poslizg**2);
+    const r = Math.min(490, (a.rozbity ? 170 : 72) + 1.65*v);
+    // Ugięte golenie przenoszą siłę na mocowanie w poszyciu.
+    const z = styk.noga >= 0 ? ok.d.obrys.z0 + 26 : styk.z;
+    // Uderzenie końcówką przenosi moment na gniazdo w burcie.
+    const y = styk.noga === -3 ? Math.max(ok.d.obrys.y0+72,Math.min(ok.d.obrys.y1-72,styk.y)) : styk.y;
+    this._impuls(ok, s, styk.x, y, z, r, Math.min(32000, 540 + 4*v*v),
+      r * 0.68, 4, Math.min(145, 12 + v), Math.min(95, 0.45*v));
+    if (a.rozbity) {
+      if (v > 110) this._zniszczRdzen(ok, s);
+      else this.smierc(ok, 'uderzenie w powierzchnię');
+    }
+  }
+
+  /** Rozpad konstrukcji (`ocenRozbicie` lub `ocenKadlub`) — jedno zdarzenie śmierci dla obrazu. */
   smierc(ok, powod) {
     if (!this.wl || ok.zniszczony) return;
     ok.zniszczony = true;
+    if (ok.wn) ok.wn.kadlub = 0;
     ok.dzialajacy = false; ok.wrakPowod = powod;
     const b = ok.model.bodies[0];
     this.licz.smierci++;
@@ -297,7 +367,7 @@ export class Wnetrznosci {
   }
 
   _zniszczRdzen(ok, s) {
-    s.rdzenZniszczony = true; s.hp = 0;
+    s.rdzenZniszczony = true; s.hp = 0; s.kadlub = 0;
     ok.zniszczony = true; ok.dzialajacy = false; ok.wrakPowod = 'rdzeń reaktora';
     this.licz.rdzenZniszczone++;
     const R = s.W.rdzen;
@@ -524,7 +594,7 @@ export function zbierzWnetrznosci(sc) {
   let pod = L.length * 7919;
   for (let i = 0; i < L.length; i++) {
     const ok = L[i], s = ok.wn;
-    pod += (i + 1) * ((s ? s.hp * 0.001 + s.udzial * 3 + s.silZywe * 7 + s.powietrze * 11 + (s.rdzenZniszczony ? 13 : 0) : 0) + (ok.zniszczony ? 17 : 0) + ok.id * 19);
+    pod += (i + 1) * ((s ? s.hp * 0.001 + s.udzial * 3 + s.silZywe * 7 + s.powietrze * 11 + (s.rdzenZniszczony ? 13 : 0) + s.kadlub * 23 : 0) + (ok.zniszczony ? 17 : 0) + ok.id * 19);
   }
   if (W._wyslaneWl === W.wl && W._podpis === pod && !W.nZd && W._liczWyslane === W.licz.wyrwy + W.licz.stanowiska) return null;
   W._wyslaneWl = W.wl; W._podpis = pod; W._liczWyslane = W.licz.wyrwy + W.licz.stanowiska;
@@ -533,6 +603,7 @@ export function zbierzWnetrznosci(sc) {
     const ok = L[i], s = ok.wn, o = i * STAN_WN;
     st[o] = s ? Math.max(0, s.hp / s.hpMax) : 1; st[o + 1] = s && s.rdzenZniszczony ? 1 : 0; st[o + 2] = s ? s.udzial : 1;
     st[o + 3] = s ? s.silZywe : -1; st[o + 4] = s ? s.W.silniki.n : -1; st[o + 5] = s ? s.powietrze : 1; st[o + 6] = ok.zniszczony ? 1 : 0;
+    st[o + 7] = ok.zniszczony ? 0 : (s ? s.kadlub : 1);
   }
   return { wl: W.wl, stan: st, zd: W.zd.slice(0, W.nZd * ZD_WN), licz: { ...W.licz } };
 }
@@ -548,9 +619,10 @@ export function zastosujWnetrznosci(sc, k) {
   for (let i = 0; i < L.length; i++) {
     const ok = L[i], o = i * STAN_WN;
     if (o + STAN_WN > k.stan.length) break;
-    const s = ok.wnStan || (ok.wnStan = { rdzen: 1, rdzenZniszczony: false, ciag: 1, silnikiZywe: -1, silniki: -1, powietrze: 1 });
+    const s = ok.wnStan || (ok.wnStan = { rdzen: 1, rdzenZniszczony: false, ciag: 1, silnikiZywe: -1, silniki: -1, powietrze: 1, kadlub: null });
     s.rdzen = k.stan[o]; s.rdzenZniszczony = k.stan[o + 1] > 0; s.ciag = k.stan[o + 2]; s.silnikiZywe = k.stan[o + 3]; s.silniki = k.stan[o + 4];
     s.powietrze = k.stan[o + 5];
     ok.zniszczony = k.stan[o + 6] > 0;
+    s.kadlub = k.wl ? k.stan[o + 7] : null;
   }
 }

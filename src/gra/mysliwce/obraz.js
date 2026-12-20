@@ -15,7 +15,9 @@
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../../3d/core3d.js';
 import { sharedFighters3D } from '../../3d/fighters/fighters3D.js';
-import { loadFighterModels, fighterModelsEnabled } from '../../3d/fighters/fighterModels.js';
+import { loadFighterModels, fighterModelsEnabled, parseFighterModel } from '../../3d/fighters/fighterModels.js';
+import { poziomDetalu, LOD_MASZYN } from '../../3d/okretySzkielet/lod.js';
+import { wczytajLod } from '../lod.js';
 import { createFighterFrame } from '../../render/blocks/fighterBlock.js';
 import { WeaponFx } from '../../3d/weapons/weaponFx.js';
 import { FX_LAYER_Z } from '../../3d/weapons/gpuFx.js';
@@ -30,6 +32,7 @@ import { zbierzZakres } from '../../3d/zakresyWysylki.js';
 import { yawZMacierzy } from '../uklad.js';
 import { stronaInterfejsu } from '../interfejs/encje.js';
 import { kreskaOkretu, napedBlokujeKreski, krokMnoznika, ODCINKI_OKRETU } from './kreski.js';
+import { KRES, LOT_LOKALNY } from '../../game/planeta21/uklad.js';
 
 const BI_BOMBY = ID_BRONI.indexOf('fighter_bomb');
 /** Rakiety MASZYN (karta `mountType: 'fighter'`, rakieta / torpeda) — korpus w partii rakiet dawnego obrazu (indeks broni → promień). */
@@ -56,6 +59,8 @@ export class ObrazMysliwcow {
     this.ctx = ctx;
     this.f3d = sharedFighters3D();
     this.ramka = createFighterFrame();
+    this.lod = new Int8Array(this.ramka.cap);
+    this.autoLod = new Int8Array(this.ramka.cap).fill(-1);
     this.kam = { x: 0, y: 0, zoom: 1 };
     this.stat = { maszyny: 0, odcinki: 0, odcinkiOkretow: 0, okretyZKreska: 0, wybuchy: 0, znikniecia: 0, ms: 0 };
     // kreski okrętów: płaszczyzna startu bez lustra maszyn (gracz przy starcie — jak interfejs), mnożnik skoku gracza
@@ -85,7 +90,11 @@ export class ObrazMysliwcow {
 
   async start() {
     // modele z Blendera (myśliwiec, przechwytujący, bombowiec, torpedowiec) przed rozgrzewką partii (wpis 'after' modułu obrazu)
-    try { await loadFighterModels({ enabled: fighterModelsEnabled(location.search) }); } catch (e) { this.ctx.zglos?.(`modele myśliwców: ${e?.message || e}`); }
+    try {
+      const { files } = await loadFighterModels({ enabled: fighterModelsEnabled(location.search) });
+      await wczytajLod(files.filter(f => f.ok).map(f => f.kind),
+        (k, l, ab) => this.f3d.addLod(k, l, parseFighterModel(ab)), this.ctx.S.uwagi);
+    } catch (e) { this.ctx.zglos?.(`modele myśliwców: ${e?.message || e}`); }
     Core3D.warmup.add({ name: 'myśliwce: kreski wysokości i ślady', objects: () => [this.kreski], phase: 'loading', ortho: false });
   }
 
@@ -130,6 +139,8 @@ export class ObrazMysliwcow {
     this.kreski.position.set(gx, gy, gz);
     const zPl = L && L.zRef != null ? L.zRef : this.zStartu;
     const P = this.poz, C = this.kol, D = L ? L.dane : null;
+    // Poziom pośredni dotyczy kadłubów okrętów. Małe maszyny zachowują wtedy pełny model.
+    const trybLod = ctx.okr3d?.trybLod === 0.5 ? 0 : (ctx.okr3d?.trybLod ?? -1);
     const kAlfa = n > T.wysokosc.tlum ? Math.max(T.wysokosc.minAlfa, Math.sqrt(T.wysokosc.tlum / n)) : 1;
     let m = 0, odc = this._kreskiOkretow(czasObrazu, gx, gy, gz, zPl);
     const odcOkr = odc;
@@ -145,7 +156,12 @@ export class ObrazMysliwcow {
       R.x[m] = X; R.y[m] = -Y; R.z[m] = z;
       R.yaw[m] = -D[o + 7]; R.roll[m] = -D[o + 8]; R.pitch[m] = D[o + 15]; R.thrust[m] = D[o + 16];
       R.kind[m] = D[o + 9]; R.side[m] = swoj ? 1 : 0; R.paint[m] = (D[o + 13] & FLAGI_MASZYNY.PIRAT) ? 1 : 0;
-      R.turret[m] = 0; R.cloak[m] = 1; R.seed[m] = (D[o] | 0) * 2654435761 >>> 0; R.radius[m] = r > rMin ? r : rMin;
+      const seed = Math.imul(D[o] | 0, 2654435761);
+      R.turret[m] = 0; R.cloak[m] = 1; R.radius[m] = r > rMin ? r : rMin;
+      this.autoLod[m] = poziomDetalu(2 * R.radius[m] * H / Math.max(0.001, d * tg2),
+        R.seed[m] === seed ? this.autoLod[m] : -1, LOD_MASZYN);
+      this.lod[m] = trybLod >= 0 ? trybLod : this.autoLod[m];
+      R.seed[m] = seed;
       m++;
       // kreski względem punktu gracza (fizyka)
       if (odc + 4 > MAKS_ODC) continue;
@@ -194,7 +210,7 @@ export class ObrazMysliwcow {
     if (this.ukryj.kreski) odc = 0;
     const kam = this.kam;
     kam.x = cam.x; kam.y = cam.y; kam.zoom = cam.zoom;
-    this.f3d.update(R, kam, ctx.uklad?.SUN || null);
+    this.f3d.update(R, kam, ctx.uklad?.SUN || null, this.lod);
     const geo = this.kreski.geometry;
     geo.setDrawRange(0, odc * 2);
     if (odc) {
@@ -223,13 +239,21 @@ export class ObrazMysliwcow {
       if (!ob || ob.okret !== ok || !ob.rama) continue;          // okręt bez obrazu tej klatki (dodany przed synchronizacją)
       const gracz = ok === fiz.gracz;
       if (gracz && okr.pokazGracza === false) continue;
+      // Gracz przechodzi na lokalny pion. Odcinek do ekliptyki miałby
+      // nawet tysiące km i przecinał powierzchnię oraz chmury.
+      let mnoznik = this.mSkok;
+      if (gracz && fiz.atmosfera) {
+        const t = Math.min(1,(fiz.atmosfera.h-LOT_LOKALNY)/(KRES-LOT_LOKALNY));
+        if (t <= 0) continue;
+        mnoznik *= t*t*(3-2*t);
+      }
       const R = ob.rama, ob2 = ok.d.obrys;
       d.x = R.pos[0]; d.y = R.pos[1]; d.z = R.pos[2]; d.yaw = yawZMacierzy(R.R);
       d.dlugosc = ob2 ? ob2.x1 - ob2.x0 : 2 * (ok.d.promien || 100);
       d.wys = ob2 && Number.isFinite(ob2.z1 - ob2.z0) ? ob2.z1 - ob2.z0 : (ok.d.promien || 100) * 0.5;
       d.strona = gracz ? 'gracz' : stronaInterfejsu(ok.strona, ok.d.klucz);
       d.zniszczony = !!ok.zniszczony;
-      const k1 = kreskaOkretu(this.poz, this.kol, k, MAKS_OKRETOW * ODCINKI_OKRETU, d, o, zPl, this.mSkok);
+      const k1 = kreskaOkretu(this.poz, this.kol, k, MAKS_OKRETOW * ODCINKI_OKRETU, d, o, zPl, mnoznik);
       if (k1 > k) ile++;
       k = k1;
     }
@@ -244,5 +268,5 @@ export class ObrazMysliwcow {
     return k + 1;
   }
 
-  poResecie() { this._ostZd = null; this.ramka.count = 0; }
+  poResecie() { this._ostZd = null; this.ramka.count = 0; this.autoLod.fill(-1); }
 }

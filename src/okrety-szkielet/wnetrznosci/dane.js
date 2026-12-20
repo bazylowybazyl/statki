@@ -15,12 +15,16 @@
  * doszła po przejściu przez poszycie i szkielet; strojenie: `docs/nowa-gra/WNETRZNOSCI-2026-12-14.md`).
  *  - Atlas: pod tylnym mostkiem (decyzja użytkownika 2026-10-26 ze starej gry — wieża rufowa x ≈ −700…−730), w osi;
  *  - Bellator: części `czesc__rdzen-001/002` modelu (x −2…31, z 6…44);
+ *  - Custos i Hasta: środek między kołami bębna z raportu Blendera, promień koła;
  *  - Iron Skull: za strefą mostka w osi pokładu (dawny marker gry: x −70 j.);
  *  - frachtowiec TN: maszynownia (`systemy__naped` modelu, x ≈ −330).
  */
 export const RDZENIE_MODELI = Object.freeze({
   atlas: Object.freeze({ x: -690, y: 0, z: null, r: 56, hp: 6000 }),
+  'supercapital-mars': Object.freeze({ x: -245, y: 0, z: null, r: 44, hp: 5400 }),
   bellator: Object.freeze({ x: 14, y: 0, z: 25, r: 26, hp: 900 }),
+  hasta: Object.freeze({ x: -31.5, y: 0, z: 9.7, r: 7.4, hp: 450 }),
+  custos: Object.freeze({ x: -19, y: 0, z: 6.4, r: 4.7, hp: 200 }),
   'iron-skull': Object.freeze({ x: -70, y: 0, z: null, r: 28, hp: 1000 }),
   frachtowiec: Object.freeze({ x: -180, y: 0, z: null, r: 20, hp: 450 })
 });

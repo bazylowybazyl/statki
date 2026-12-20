@@ -53,12 +53,40 @@ test('pilot: stery z zamiaru (czyste) — cel przed dziobem W, za rufą obrót, 
   assert.ok(w.lewo, 'kurs bojowy na lewo od dziobu: obrót w lewo');
 });
 
-test('kurs bojowy z wież (raz na model): Bellator dziobem, Iron Skull burtą — działa z czystą linią ognia', BEZ, async () => {
+test('kurs bojowy z obu pokładów: Bellator dziobem, Iron Skull pod kątem z większą liczbą dział', BEZ, async () => {
   const { burtyModelu } = await import('../src/okrety-szkielet/ai/mozg.js');
   const bel = burtyModelu(await daneModelu('bellator')), irs = burtyModelu(await daneModelu('iron-skull'));
   assert.equal(bel.bias, 0); assert.ok(bel.dzialWBurcie > 0);
-  assert.ok(Math.abs(irs.bias) > 0.2 && irs.sym && irs.dzialWBurcie > 0, 'Iron Skull burtą, układ symetryczny');
+  assert.ok(Math.abs(irs.bias) > 0.2);
+  assert.equal(irs.dzialGlownych, 12);
+  assert.equal(irs.dzialNaDziobie, 7);
+  assert.equal(irs.dzialWBurcie, 10);
   assert.equal(burtyModelu(await daneModelu('bellator')), bel, 'pamięć na modelu');
+});
+
+test('Iron Skull na kursie wybranym przez AI faktycznie strzela z większej liczby wież niż na wprost', BEZ, async () => {
+  const { burtyModelu } = await import('../src/okrety-szkielet/ai/mozg.js');
+  const { AI_OKRETOW } = await import('../src/data/aiOkretow.js');
+  const { ZD_STRZAL } = await import('../src/okrety-szkielet/walka/walka.js');
+  const { GRUPY, NASTAWY_GRY } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const sc = await scenaAi('iron-skull'), kurs = burtyModelu(sc.gracz.d);
+  const ostrzal = (kat) => {
+    sc.reset();
+    const g = sc.gracz, W = sc.walka, p = g.model.bodies[0].pos, R = g.model.ramaM.R;
+    W.ustawNastawy(NASTAWY_GRY);
+    const x = 4500 * Math.cos(kat), y = 4500 * Math.sin(kat);
+    const punkt = [p.x + R[0] * x + R[1] * y, p.y + R[3] * x + R[4] * y, p.z - AI_OKRETOW.nadCelem];
+    W.ogien(g.id, GRUPY.DZIALA, true, { punkt });
+    W.ogien(g.id, GRUPY.BATERIA, true);
+    const wieze = new Set();
+    kroki(sc, 6, () => {
+      for (let j = 0; j < W.nStrzalow; j++) wieze.add(W.strzaly[j * ZD_STRZAL + 11]);
+    });
+    return [...wieze].map(i => g.walka.def[i]);
+  };
+  const dziob = ostrzal(0), burta = ostrzal(kurs.bias);
+  assert.ok(burta.length > dziob.length, `na kursie AI ${burta.length}, na wprost ${dziob.length}`);
+  assert.equal(burta.filter(w => w.grupa === GRUPY.BATERIA).length, 4, 'strzelają wszystkie Rozpruwacze');
 });
 
 test('zasięg broni AI z jednego miejsca rdzenia (`walka.lot(B)` po nastawach): grupy, spust i dystans bojowy idą za mnożnikiem', BEZ, async () => {
@@ -124,8 +152,9 @@ test('walka przy nastawach gry (działa ×4, rakiety ×3): wróg trzyma dalszy d
   assert.equal(strzaly, 0, 'bez strzałów spoza zasięgu po mnożniku');
 });
 
-test('NPC dolatuje i trzyma dystans bojowy, wisi nad celem, trafia biernego gracza (płyty i belki gracza odpadają)', BEZ, async () => {
+test('NPC dolatuje i trzyma dystans bojowy, wisi nad celem, zrywa płyty i uszkadza belki biernego gracza', BEZ, async () => {
   const { TRYB_AI } = await import('../src/okrety-szkielet/ai/mozg.js');
+  const { hpBelki } = await import('../src/okrety-szkielet/plyty/bronBelki.js');
   const sc = await scenaAi('atlas', []);
   const L = await licznikOgnia();
   const b = wrog(sc, 6000), g = sc.gracz;
@@ -139,10 +168,22 @@ test('NPC dolatuje i trzyma dystans bojowy, wisi nad celem, trafia biernego grac
   assert.ok(Math.hypot(v.x, v.y) < 200, 'nie przelatuje obok — trzyma się punktu');
   assert.ok((L.traf.get(`${b.id}>${g.id}`) || 0) > 5, `trafienia w gracza: ${L.traf.get(`${b.id}>${g.id}`)}`);
   assert.ok(g.stan.licz.oderwane > 0, 'gracz traci płyty');
-  // Przy zawiniętej płycie drugi pocisk tej samej salwy może trafić w inną
-  // warstwę. Na przerwanie belki uwzględniamy też następną salwę NPC.
+  // Bellator ma Cruise i lekkie Tempesty. Po otwarciu poszycia liczą się
+  // też kolejne nadcięcia grubych belek Atlasa, jeszcze przed ich zerwaniem.
+  function ubytekBelek() {
+    let suma = 0;
+    for (let e = 0; e < g.sz.a.length; e++) {
+      if (g.sz.niewid?.[e]) continue;
+      const hp = hpBelki(g.sz, e, g.d.twardosc);
+      if (g.zerw[e]) suma += hp;
+      else if (Number.isFinite(g.hpBelek?.[e])) suma += hp - g.hpBelek[e];
+    }
+    return suma;
+  }
+  const poPodejsciu = ubytekBelek();
+  assert.ok(poPodejsciu > 0, 'gracz traci wytrzymałość belek');
   kroki(sc, 5, L.zbierz);
-  assert.ok(g.zerwLicz > 0, 'gracz traci belki');
+  assert.ok(ubytekBelek() > poPodejsciu, 'dalszy ostrzał pogłębia uszkodzenia szkieletu');
 });
 
 test('wróg z F3 (5 km przed dziobem) obchodzi rząd kukieł między sobą a graczem i dochodzi do walki', BEZ, async () => {

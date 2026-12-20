@@ -46,6 +46,16 @@ export const RAKIETY = Object.freeze({
     plomien: Object.freeze({ dl: 30, szer: 6, jasn: 16 }),
     dym: Object.freeze({ w0: 2.6, w1: 14, zycie: 5.0, gestosc: 0.5 }),
   }),
+  mars_hydra: Object.freeze({
+    rodzaj: 'hydra', dlugosc: 14, promien: 0.9,
+    plomien: Object.freeze({ dl: 33, szer: 7, jasn: 16 }),
+    dym: Object.freeze({ w0: 2.6, w1: 14, zycie: 4, gestosc: 0.5 })
+  }),
+  mars_hydra_sub: Object.freeze({
+    rodzaj: 'micro', dlugosc: 6, promien: 0.36,
+    plomien: Object.freeze({ dl: 16, szer: 3.2, jasn: 14 }),
+    dym: Object.freeze({ w0: 1.4, w1: 6, zycie: 1.6, gestosc: 0.25 })
+  })
 });
 
 /**
@@ -123,6 +133,21 @@ export function wystrzel(r, par, x, y, z, dx, dy, dz, ovx, ovy, ovz, cx, cy, cz,
   return r;
 }
 
+/** Mikrorakiety wychodzą po obwodzie stożka skierowanego na cel. Z bliska zwężają rozstaw. */
+export function wypuscMikrorakiete(r, par, nosiciel, k, n, losuj) {
+  const p = nosiciel, dx = p.cx - p.x, dy = p.cy - p.y, dz = p.cz - p.z;
+  const poziom = Math.sqrt(dx * dx + dy * dy), d = Math.sqrt(poziom * poziom + dz * dz);
+  const a = Math.atan2(dy, dx), b = Math.atan2(dz, poziom);
+  const faza = p.faza0 + 2 * Math.PI * k / n, kat = 0.5 * par.wachlarz * Math.min(1, d / 1200);
+  const cy = Math.cos(a), sy = Math.sin(a), cp = Math.cos(b), sp = Math.sin(b);
+  const f = Math.cos(kat), bok = Math.sin(kat) * Math.cos(faza), gora = Math.sin(kat) * Math.sin(faza);
+  const x = (f * cp - gora * sp) * cy - bok * sy, y = (f * cp - gora * sp) * sy + bok * cy, z = f * sp + gora * cp;
+  wystrzel(r, par, p.x, p.y, p.z, x, y, z, 0, 0, 0, p.cx, p.cy, p.cz, k, n, losuj);
+  r.v = p.v;
+  r.vx = x * p.v; r.vy = y * p.v; r.vz = z * p.v;
+  r.t = par.zaplon; r.faza = 1;
+}
+
 const _d = [0, 0, 0];
 /** Obrót wektora prędkości (vx, vy, vz) ku kierunkowi (ax, ay, az — jednostkowy) najwyżej o kąt `maks` [rad]. */
 function obroc(r, ax, ay, az, maks) {
@@ -177,8 +202,10 @@ export function krokRakiety(r, dt, g = G_RAKIET, zGruntu = 0.5) {
     const kursCelu = Math.atan2(ey, ex);
     if (tz < P.czasWachlarza) {
       // WACHLARZ: kurs rozłożony po salwie, wznoszenie
-      const a = kierunek(kursCelu + r.wachlarz, 22 * DEG);
-      obroc(r, a[0], a[1], a[2], P.skretStart * dt);
+      if (P.rodzaj !== 'micro') {
+        const a = kierunek(kursCelu + r.wachlarz, 22 * DEG);
+        obroc(r, a[0], a[1], a[2], P.skretStart * dt);
+      } // Mikrorakieta zachowuje kierunek z chwili rozdziału.
     } else {
       // NAPROWADZANIE: punkt celowania podniesiony o łuk daleko od celu, kluczenie gaśnie w strefie końcowej
       if (r.faza === 1) r.faza = 2;

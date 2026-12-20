@@ -48,11 +48,11 @@ export function opcjeSceny(graczKlucz, kukly, pudlaT, trybKukiel = 'dzialajace')
     stabilizatory: 'mocne', zgniot: 'wgryzanie', masy: 'gra', szkielet: 'rzadki' };
 }
 
-/** Pliki modeli (gracz + kukły) i taranu-bryły → { surowe, modele, glbT, uwagi, ms }. */
+/** Pliki wszystkich modeli, także okrętów dodawanych z panelu flot dopiero w biegu, i taranu-bryły. */
 export async function wczytajModele(postep = () => {}) {
   const t0 = performance.now(), uwagi = [];
   postep('okręty: szkielety, płyty, modele…');
-  const klucze = [...new Set([GRACZ, GRACZ_ZAPASOWY, ...KUKLY])].filter((k) => MODELE_SZKIELETU[k]);
+  const klucze = Object.keys(MODELE_SZKIELETU);
   const surowe = {};
   await Promise.all(klucze.map(async (k) => {
     const p = plikiModelu(k);
@@ -73,12 +73,13 @@ export async function wczytajModele(postep = () => {}) {
 }
 
 /**
- * Fizyka okrętów: lustro + worker. haki: { poKroku(), poResecie(), poStrzale(wynik, bron), blad(t), swiatStoi() }.
+ * Fizyka okrętów: lustro + worker. haki: { poKroku(), poResecie(), poStrzale(wynik, bronId, bron, o), blad(t), swiatStoi() }.
  * Zwraca obiekt sterujący (krok klatki, rozkazy).
  */
 export function utworzFizyke(dane, haki) {
   const { surowe, modele, glbT } = dane;
-  const graczKlucz = modele[GRACZ] ? GRACZ : (modele[GRACZ_ZAPASOWY] ? GRACZ_ZAPASOWY : null);
+  const graczKlucz = modele[haki.okretGracza] ? haki.okretGracza
+    : modele[GRACZ] ? GRACZ : (modele[GRACZ_ZAPASOWY] ? GRACZ_ZAPASOWY : null);
   const kukly = KUKLY.filter((k) => modele[k]);
   if (!kukly.length) throw new Error('brak danych żadnej kukły (Bellator)');
   const opcje = opcjeSceny(graczKlucz, kukly, pudlaTaranu(glbT));
@@ -171,6 +172,7 @@ export function utworzFizyke(dane, haki) {
   F.salwaRakiet = (id) => F.zdalna.wKrokach('salwaRakiet', id);
   /** Zrzut bomby ('atom' | 'plazma') w cel `{ punkt }` / `{ okret, lokalny }` (`walka/bomby.js`) — wynik migawką. */
   F.bomba = (id, rodzaj, cel) => F.zdalna.wKrokach('bomba', id, rodzaj, cel);
+  F.superbron = (rodzaj, cel, poziom) => F.zdalna.wKrokach('superbron', rodzaj, cel, poziom);
   /** Tarcze okrętów wł. / wył. (`tarcze/`, przełącznik „Tarcze”): worker z najbliższym krokiem; lustro bierze flagę z migawki. */
   F.tarcze = (wl) => { F.zdalna.wKrokach('tarcze', !!wl); return !!wl; };
   /** Tryb TARCZE gracza wł. / wył. (`POSTAWA_TARCZ`): worker z najbliższym krokiem; lustro bierze flagę z migawki. */
@@ -181,7 +183,7 @@ export function utworzFizyke(dane, haki) {
     return F.zdalna.rozkaz('strzelSwiat', bronId, o[0], o[1], o[2], d[0], d[1], d[2]).then((wynik) => {
       F.ostatniStrzal = wynik ? { bron: bronId, trafienie: !!wynik.traf, okret: wynik.traf ? fiz.okrety[wynik.okret]?.d.klucz : null,
         oderwane: wynik.oderwaneN ?? 0, belkiZerwane: wynik.belkiZerwane || 0, ms: wynik.ms } : null;
-      haki.poStrzale?.(wynik, bronId, b);
+      haki.poStrzale?.(wynik, bronId, b, o);
       return F.ostatniStrzal;
     });
   };

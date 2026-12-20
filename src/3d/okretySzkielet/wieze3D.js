@@ -17,12 +17,14 @@
 // Bez `window`, DOM i stanu gry.
 // ============================================================
 import * as THREE from 'three/webgpu';
+import { widokWAtmosferze } from './atmosfera.js';
 import { Core3D } from '../core3d.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { buildWeapon3D } from '../ships3d/weapons/weapons3D.js';
 import { loadWeaponGlbs, weaponGlbAutoLod } from '../ships3d/weapons/weaponGlb.js';
 import { MeshBuilder3D, SHIP3D_MAT, octPoly } from '../ships3d/meshBuilder3D.js';
 import { KadrWiez, lodWiezy } from './lodWiez.js';
+import { paletaPiracka, wiezaPiracka, dalekaPiracka, odrzutLufy } from './wiezePirackie.js';
 import { createShipMaterial } from '../ships3d/shipMaterials3D.tsl.js';
 import { klonZHakami, zastosujSwiatloKadluba } from './swiatloKadluba.js';
 import { RODZINY_WIEZ } from '../../okrety-szkielet/walka/bronie.js';
@@ -64,7 +66,8 @@ function uproszczonaWieza(R) {
 class RodzinaWiez {
   constructor(m, material, rodzic) {
     this.rodzina = m.family;
-    this.model = m;
+    // Odrzut w jednostkach lufy. Oba poziomy szczegółów korzystają z tego samego zegara strzału.
+    this.model = m.family === 'yamato' ? { ...m, odrzut: 8, powrot: 0.62 } : m;
     this.lufy = m.barrels.length;
     this.czesci = [];
     this.promien = 0;
@@ -73,7 +76,8 @@ class RodzinaWiez {
     const czop = new THREE.Vector2(...m.trunnion).length();
     let przes = 0;
     for (let i = 0; i < this.lufy; i++) przes = Math.max(przes, new THREE.Vector3(m.barrelShift?.[i] || 0, ...m.barrels[i]).length());
-    for (const [nazwa, part] of [['ring', m.parts.ring], ['housing', m.parts.housing], ['barrel', m.parts.barrel], ['spin', m.parts.spin]]) {
+    const obudowy = m.parts.obudowy || [m.parts.housing];
+    for (const [nazwa, part, wariant] of [['ring', m.parts.ring], ...obudowy.map((g, i) => ['housing', g, i]), ['barrel', m.parts.barrel], ['spin', m.parts.spin]]) {
       if (!part || (part.vcount && part.vcount() === 0)) continue;
       const geo = part.toGeometry(THREE, 1);
       geo.computeBoundingBox();
@@ -84,7 +88,7 @@ class RodzinaWiez {
       const r = Math.sqrt(Math.max(min.x ** 2, max.x ** 2) + Math.max(min.y ** 2, max.y ** 2) + Math.max(min.z ** 2, max.z ** 2));
       this.promien = Math.max(this.promien, r + (lufa ? czop + przes : 0));
       const na = lufa ? this.lufy : 1;
-      this.czesci.push({ nazwa, geo, na, mesh: null, n: 0 });
+      this.czesci.push({ nazwa, geo, na, wariant, mesh: null, n: 0 });
     }
     this.dlugosc = przod - tyl;
     this.material = material; this.rodzic = rodzic;
@@ -115,16 +119,18 @@ class RodzinaWiez {
 
 export class WiezeObraz {
   /** rodzic — grupa okrętów (układ fizyki); envMap — mapa otoczenia płyt (metal bez niej wychodzi czarny). */
-  constructor(rodzic, envMap = null, envMapIntensity = 1, envMapNowy = null) {
+  constructor(rodzic, envMap = null, envMapIntensity = 1, envMapNowy = null, pirat = null) {
+    this.pirat = pirat;
     this.grupa = new THREE.Group();
     this._pocz = [0, 0, 0];            // początek macierzy instancji (układ fizyki) — przy graczu
     this.grupa.name = 'wieże okrętów';
     rodzic.add(this.grupa);
     // hak światła kadłuba (cień ciał 3D, nowy / dawny wygląd — `swiatloKadluba.js`); dwa materiały na jednym grafie:
     // dawny z mapą otoczenia dema, nowy z mapą „kosmos” (przełącznik „Kadłub” podmienia materiał części — `ustawWyglad`)
-    const mat = zastosujSwiatloKadluba(createShipMaterial({ panelW: 7, panelH: 3.5, name: 'wieże okrętów (gra)' }), { tag: 'wieze' });
+    const mat = zastosujSwiatloKadluba(createShipMaterial({ panelW: 7, panelH: 3.5, name: 'wieże okrętów (gra)',
+      extraPalette: paletaPiracka(pirat) }), { tag: 'wieze' });
     if (envMap) { mat.envMap = envMap; mat.envMapIntensity = envMapIntensity; }
-    this.materialDawny = mat;
+    this.materialDawny = widokWAtmosferze(mat);
     const matN = klonZHakami(mat);
     matN.name = 'wieże okrętów (gra, nowy)';
     if (envMapNowy) { matN.envMap = envMapNowy; matN.envMapIntensity = envMapIntensity; }
@@ -145,10 +151,12 @@ export class WiezeObraz {
   async przygotuj() {
     try { await loadWeaponGlbs(); } catch { /* budowniczy */ }
     for (const r of Object.keys(RODZINY_WIEZ)) {
-      const R = new RodzinaWiez(buildWeapon3D(r), this.material, this.grupa);
-      const glb = weaponGlbAutoLod(r);
-      R.daleka = new RodzinaWiez(glb ? buildWeapon3D(r, { lod: 1 }) : uproszczonaWieza(R), this.material, this.grupa);
-      R.prog = glb ? 40 : 18;
+      const model = buildWeapon3D(r), piracka = wiezaPiracka(this.pirat, model);
+      const R = new RodzinaWiez(piracka || model, this.material, this.grupa);
+      const maLod = model.wlasnyLod || weaponGlbAutoLod(r);
+      const daleka = piracka ? dalekaPiracka(this.pirat, model, piracka) : maLod ? buildWeapon3D(r, { lod: 1 }) : uproszczonaWieza(R);
+      R.daleka = new RodzinaWiez(daleka, this.material, this.grupa);
+      R.prog = piracka || maLod ? 40 : 18;
       R.promien = Math.max(R.promien, R.daleka.promien);
       this.rodziny.set(r, R);
       this.partie.push(R, R.daleka);
@@ -201,8 +209,9 @@ export class WiezeObraz {
     let nW = 0, nL = 0, male = 0, poza = 0, lod0 = 0, lod1 = 0, pominiete = 0;
     for (const ok of fiz.okrety) {
       const W = ok.walka, ob = obrazOkretu(ok);
-      if (!W || !ob || !ob.okret || !ob.partie.grupa.visible) continue;
-      const def = W.def || wiezeModelu(ok.d);
+      if (!ob || !ob.okret || !ob.partie.grupa.visible) continue;
+      // Przywołanie w pauzie. Do pierwszej migawki walki gniazda mają kąty spoczynkowe z modelu.
+      const def = W?.def || wiezeModelu(ok.d);
       // miara precyzji: tylko okręty blisko gracza (daleki okręt ma duże współrzędne, ale na ekranie jest mały)
       { const rp = ob.rama.pos, dx = rp[0] - pc[0], dy = rp[1] - pc[1], dz = rp[2] - pc[2]; this._liczWsp = dx * dx + dy * dy + dz * dz < 2e4 * 2e4; }
       const st = ok.stan.stan, wir = this.wirniki.get(ok.id) || null;
@@ -228,14 +237,14 @@ export class WiezeObraz {
         if (R.n >= POJEMNOSC) { pominiete++; continue; }
         R.n++;
         if (R.model.lod === 1) lod1++; else lod0++;
-        let yaw = W.yaw[i], pitch = W.pitch[i];
-        if (W.yawPoprz) {
+        let yaw = W ? W.yaw[i] : w.yaw0, pitch = W ? W.pitch[i] : 0;
+        if (W?.yawPoprz) {
           let dy = yaw - W.yawPoprz[i];
           if (dy > Math.PI) dy -= 2 * Math.PI; else if (dy < -Math.PI) dy += 2 * Math.PI;
           yaw = W.yawPoprz[i] + dy * alpha; pitch = W.pitchPoprz[i] + (pitch - W.pitchPoprz[i]) * alpha;
         }
         _P[0] -= pc[0]; _P[1] -= pc[1]; _P[2] -= pc[2];
-        this._instancje(R, w, yaw, pitch, wir && i < wir.kat.length ? wir.kat[i] : 0);
+        this._instancje(R, w, yaw, pitch, wir && i < wir.kat.length ? wir.kat[i] : 0, ob.ostatniStrzal, i, czasObrazu);
       }
     }
     for (const R of this.partie) R.koniec();
@@ -291,7 +300,7 @@ export class WiezeObraz {
   }
 
   // instancje części: pierścień (mocowanie), obudowa (kurs), lufy (kurs + pochylenie wokół czopu, przesunięcie lufy)
-  _instancje(R, w, yaw, pitch, kat) {
+  _instancje(R, w, yaw, pitch, kat, ostatniStrzal, i, czas) {
     const s = w.skala, m = R.model;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const cr = Math.cos(kat), sr = Math.sin(kat);
@@ -299,11 +308,16 @@ export class WiezeObraz {
     for (let ci = 0; ci < C.length; ci++) {
       const c = C[ci];
       if (c.nazwa === 'ring') { R.dodaj(c, this._baza(s, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)); continue; }
-      if (c.nazwa === 'housing') { R.dodaj(c, this._baza(s, cy, -sy, 0, sy, cy, 0, 0, 0, 1, 0, 0, 0)); continue; }
+      if (c.nazwa === 'housing') {
+        if (!m.wariant || m.wariant[w.o] === c.wariant) R.dodaj(c, this._baza(s, cy, -sy, 0, sy, cy, 0, 0, 0, 1, 0, 0, 0));
+        continue;
+      }
       // lufa / wirnik: Rz(yaw) · (czop + Ry(pitch) · (v + przesunięcie)); Ry podnosi +X ku +Z: [cp 0 −sp; 0 1 0; sp 0 cp]
       const tx = m.trunnion[0], tz = m.trunnion[1];
       for (let k = 0; k < c.na; k++) {
-        const L = m.barrels[k], ox = m.barrelShift ? m.barrelShift[k] : 0, oy = L[0], oz = L[1];
+        const L = m.barrels[k], oy = L[0], oz = L[1];
+        let ox = m.barrelShift ? m.barrelShift[k] : 0;
+        if (ostatniStrzal && m.odrzut) ox -= odrzutLufy(m, czas - ostatniStrzal[3 * i + k]);
         const rx = cp * ox - sp * oz + tx, ry = oy, rz = sp * ox + cp * oz + tz;
         const tx2 = cy * rx - sy * ry, ty2 = sy * rx + cy * ry;
         if (c.nazwa === 'spin' && kat !== 0) {

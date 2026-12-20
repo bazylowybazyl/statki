@@ -1,8 +1,8 @@
 // src/3d/fighters/fighters3D.js
 //
-// MYŚLIWCE 3D, etap E2 — obraz maszyn i bomb lotniczych w Core3D (reguła `mysliwce`, „OBRAZ 3D”). Partia na rodzaj
+// MYŚLIWCE 3D, etap E2 — obraz maszyn i bomb lotniczych w Core3D (reguła `mysliwce`, „OBRAZ 3D”). Partia na rodzaj i LOD
 // maszyny (myśliwiec, przechwytujący, szturmowy, bombowiec, torpedowiec, kanonierka), partia bomb i partia rakiet maszyn
-// (korpusy Żądła i Gromu; płomień i smuga — WeaponFx) — osiem rysunków najwyżej, rodzaj bez maszyn nie rysuje nic. Bryły i materiał: fighters.tsl.js (kontrakt geometrii rodzaju pod
+// (korpusy Żądła i Gromu; płomień i smuga — WeaponFx). Pusta partia nie rysuje nic. Bryły i materiał: fighters.tsl.js (kontrakt geometrii rodzaju pod
 // modele z Blendera).
 //
 // Wejście: ramka bloku `fighters` (src/render/blocks/fighterBlock.js — w workerze `applyFighterBlock`, w trybie off ta
@@ -15,7 +15,7 @@ import { Core3D as CoreRef } from '../core3d.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { sceneOriginNearCamera } from '../sceneOrigin.js';
 import { setCargoSun } from '../cargo/cargoLight.tsl.js';
-import { BOMB_GEOMETRY_INDEX, MISSILE_GEOMETRY_INDEX, FighterBatch, buildFighterGeometryData, buildFighterMaterial } from './fighters.tsl.js';
+import { BOMB_GEOMETRY_INDEX, MISSILE_GEOMETRY_INDEX, FIGHTER_GEOMETRY_KINDS, FighterBatch, buildFighterGeometryData, buildFighterMaterial } from './fighters.tsl.js';
 
 export const FIGHTER_3D_TUNE = {
   /** Instancje partii rodzaju (= FIGHTER_BLOCK.CAP — wszystkie maszyny bloku jednego rodzaju) i partii bomb. */
@@ -47,17 +47,31 @@ export function createFighters3D(Core3D) {
   let ready = false;
   let material = null;
   const batches = [];
+  const levels = Array.from({ length: KINDS }, () => [null, null, null]);
+  const models = new Map();
   let bombs = null;
   let missiles = null;
   const origin = { x: 0, y: 0 };
-  const stats = { fighters: 0, bombs: 0, missiles: 0, byKind: new Int32Array(KINDS), ms: 0 };
+  const stats = { fighters: 0, bombs: 0, missiles: 0, byKind: new Int32Array(KINDS), lod: new Int32Array(3), ms: 0 };
 
   function ensure() {
     if (ready || !Core3D.scene) return ready;
     material = buildFighterMaterial();
     for (let k = 0; k < KINDS; k++) {
-      batches.push(new FighterBatch(Core3D.scene, buildFighterGeometryData(k), T.capacity, material, `Mysliwce:rodzaj${k}`));
+      levels[k][0] = new FighterBatch(Core3D.scene, buildFighterGeometryData(k), T.capacity, material, `Mysliwce:rodzaj${k}`);
+      batches.push(levels[k][0]);
     }
+    // Pierwsze sześć partii zachowuje numery rodzajów. Kolejne mają wspólny materiał i osobny licznik instancji.
+    for (let k = 0; k < KINDS; k++) {
+      const variants = models.get(FIGHTER_GEOMETRY_KINDS[k]);
+      for (let l = 1; l <= 2; l++) {
+        if (!variants?.[l]) continue;
+        const batch = new FighterBatch(Core3D.scene, variants[l], T.capacity, material, `Mysliwce:rodzaj${k}:lod${l}`);
+        levels[k][l] = batch;
+        batches.push(batch);
+      }
+    }
+    models.clear();
     bombs = new FighterBatch(Core3D.scene, buildFighterGeometryData(BOMB_GEOMETRY_INDEX), T.bombCapacity, material, 'Mysliwce:bomby');
     missiles = new FighterBatch(Core3D.scene, buildFighterGeometryData(MISSILE_GEOMETRY_INDEX), T.missileCapacity, material, 'Mysliwce:rakiety');
     ready = true;
@@ -65,22 +79,27 @@ export function createFighters3D(Core3D) {
   }
 
   function idle() {
-    stats.fighters = 0; stats.bombs = 0; stats.missiles = 0; stats.byKind.fill(0);
+    stats.fighters = 0; stats.bombs = 0; stats.missiles = 0; stats.byKind.fill(0); stats.lod.fill(0);
     if (!ready) return;
-    for (let k = 0; k < KINDS; k++) { batches[k].begin(); batches[k].commit(); }
+    for (let k = 0; k < batches.length; k++) { batches[k].begin(); batches[k].commit(); }
     bombs.begin(); bombs.commit();
     missiles.begin(); missiles.commit();
   }
 
   const api = {
     stats,
+    addLod(kind, level, data) {
+      if (ready) throw new Error('Partie myśliwców są już rozgrzane');
+      if (!models.has(kind)) models.set(kind, []);
+      models.get(kind)[level] = data;
+    },
     /** Rozgrzane (wpis rejestru gotowy) — wolno rysować. Bez rejestru (testy) — od razu. */
     warm: !CoreRef.warmup,
-    /** Partie (rozgrzewka, testy): rodzaje 0…5, bomby, rakiety maszyn na końcu. */
+    /** Partie (rozgrzewka, testy): rodzaje 0…5, opcjonalne LOD, bomby, rakiety maszyn na końcu. */
     meshes() {
       if (!ensure()) return [];
       const out = [];
-      for (let k = 0; k < KINDS; k++) out.push(batches[k].mesh);
+      for (let k = 0; k < batches.length; k++) out.push(batches[k].mesh);
       out.push(bombs.mesh);
       out.push(missiles.mesh);
       return out;
@@ -90,9 +109,9 @@ export function createFighters3D(Core3D) {
     missileBatch() { ensure(); return missiles; },
     /**
      * Klatka: `frame` — ramka bloku `fighters` (createFighterFrame), `cam` — kamera gry ({ x, y }), `sun` — Słońce
-     * w układzie gry (azymut światła) albo null.
+     * w układzie gry (azymut światła) albo null. Opcjonalny `lod` — poziom 0/1/2 dla każdej maszyny.
      */
-    update(frame, cam, sun) {
+    update(frame, cam, sun, lod = null) {
       const t0 = performance.now();
       const n = frame ? frame.count | 0 : 0;
       const m = frame ? frame.bombCount | 0 : 0;
@@ -102,10 +121,11 @@ export function createFighters3D(Core3D) {
       sceneOriginNearCamera(origin, Core3D.activeCam1);
       // Słońce maszyn: azymut Słońca od kamery, wysokość 30° (wspólne z kontenerami i kapsułami — te same wartości tej klatki).
       if (sun) setCargoSun(Math.atan2(-(sun.y - (Number(cam?.y) || 0)), sun.x - (Number(cam?.x) || 0)));
-      for (let k = 0; k < KINDS; k++) batches[k].begin();
+      for (let k = 0; k < batches.length; k++) batches[k].begin();
       bombs.begin();
       missiles.begin();
       stats.byKind.fill(0);
+      stats.lod.fill(0);
       const ox = origin.x;
       const oy = origin.y;
       // próg rozmiaru w jednostkach świata (px CSS / zoom gry); wolna kamera 3D — bez progu
@@ -118,7 +138,9 @@ export function createFighters3D(Core3D) {
       for (let i = 0; i < n; i++) {
         let k = frame.kind[i];
         if (!(k < KINDS)) k = 0;
-        const b = batches[k];
+        let l = lod && lod[i] > 0 ? lod[i] : 0;
+        while (l > 0 && !levels[k][l]) l--;
+        const b = levels[k][l];
         // baza: nos f (kurs sceny = −kurs gry, pochylenie), lewe skrzydło l (przechył > 0 — lewe w górę)
         const yaw = -frame.yaw[i];
         const cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -135,6 +157,7 @@ export function createFighters3D(Core3D) {
         if (b.push(frame.x[i] - ox, -frame.y[i] - oy, frame.z[i], scale, fx, fy, fz, lx, ly, lz,
           frame.thrust[i], frame.side[i], frame.cloak[i], -frame.turret[i], frame.seed[i] & 1023, frame.paint ? frame.paint[i] : 0)) {
           stats.byKind[k]++;
+          stats.lod[l]++;
           drawn++;
         }
       }
@@ -165,7 +188,7 @@ export function createFighters3D(Core3D) {
           cy * cp, sy * cp, sp, -sy, cy, 0, 1, frame.mSide[i], 1, 0, 0)) mn++;
       }
       stats.missiles = mn;
-      for (let k = 0; k < KINDS; k++) {
+      for (let k = 0; k < batches.length; k++) {
         const b = batches[k];
         b.commit();
         b.mesh.position.set(ox, oy, 0);

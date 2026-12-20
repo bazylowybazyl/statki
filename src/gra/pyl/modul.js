@@ -57,7 +57,9 @@ export const modulPylu = {
     s.odleglosc = cam.odleglosc;
     // prędkość okrętu: układ fizyki = osie sceny (scena = początek + fizyka)
     s.velX = b ? b.vel.x : 0; s.velY = b ? b.vel.y : 0; s.velZ = b ? b.vel.z : 0;
-    s.widocznosc = this.vis;
+    // Oko na gruncie jest nieruchome. Smugi z prędkości okrętu
+    // przejeżdżały przez ślad w chmurach mimo postoju kamery.
+    s.widocznosc = ctx.lot21?.obserwator?.aktywny ? 0 : this.vis;
     s.gestosc = ulamekGestosci(PYL_SWIATA_TUNE, this.gestosc);
     s.dt = t.dtGry;
     PylSwiata3D.klatka(s);

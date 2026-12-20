@@ -13,6 +13,13 @@ paths:
 
 ## Stan (2026-12-15; słowa użytkownika: „myśliwce i bombowce klawisz Z”)
 
+- F2 → „Modele floty (LOD)” obejmuje także myśliwiec, przechwytujący, bombowiec i torpedowiec.
+  Auto wybiera szczegółowość każdej maszyny z jej średnicy w pikselach CSS (54 i 20 px, histereza ±12%).
+  Osobna partia na rodzaj i używany poziom, materiał wspólny. Szturmowy i kanonierka zachowują bryły
+  proceduralne. Liczniki `__gra.mysliwce.stan().obraz.f3d.lod` w kolejności 0/1/2. Tymczasowe wymuszanie
+  poziomów służy ocenie progów. Przy wymuszeniu LOD 0,5 kadłubów maszyny używają LOD 0.
+  Wypiek i zasady przełącznika w regule `gra-3d`.
+
 - CO GRACZ MA (`/gra.html`): Z — START z hangarów Atlasa (sześć wyrzutni, kolejka co 0,26 s na wyrzutnię, katapulta burtą,
   klin przy burcie) → ESKORTA (cele do 6 km, nie dalej niż 8 km od Atlasa) → Z: ATAK (cel z namiaru T / celów wskazanych
   pierwszy — `ctx.celeWalki`, 16 km) → Z: POWRÓT (lądowanie w wyrzutniach startu) → Z: ESKORTA…; po wylądowaniu wszystkich
@@ -134,6 +141,8 @@ paths:
   (`ok.zniszczony`) i gracz ukryty (`pokazGracza`) — bez kreski; w skoku i hipercruisie gracza (ładowanie, lot, rampa,
   rozruch — jak blokada kadru bitwy) kreski okrętów gasną wykładniczo (τ 0,25 s), kreski maszyn bez zmian. Bez
   przełącznika F2. Hak `ukryj({ kreski })` chowa wszystkie kreski; `stan().obraz`: `odcinkiOkretow`, `okretyZKreska`.
+  Nad Planetą 21 kreska gracza gaśnie razem z przejściem na lokalny pion (310–160 km).
+  Wysokość i prześwit podaje panel lotu. Płaszczyzna startowa w kosmosie jest tu poza kadrem.
   Koszt (scena `kreski` narzędzia — pomiar na zamrożonym obrazie): `docs/nowa-gra/MYSLIWCE-2026-12-15.md`, „Kreski okrętów”.
 - KOSZT (Node, 54 maszyny w eskorcie / kotle): część maszyn kroku ~0,15–0,45 ms (mózg ~0,1–0,3 ms, pilot ~0,05–0,13 ms);
   ostrzał 54 maszyn w kadłub: walka do ~2–3,5 ms w krokach z wieloma trafieniami w płyty (prawo trafienia `strzal` +

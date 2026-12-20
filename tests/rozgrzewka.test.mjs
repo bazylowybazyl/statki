@@ -193,6 +193,18 @@ test('cały obiekt jednym wywołaniem: materiał zastępczy sceny i culling podd
   assert.equal(w2.busy, true, 'kompilacja dalej w tle');
 });
 
+test('start gry wysyła ostatni materiał przed odsłonięciem nawet przy zerowym limicie czekania na GPU', async () => {
+  const {core,calls}=fakeCore({hang:true});
+  const w=new Rozgrzewka(core);
+  w.start();
+  w.add({name:'planeta',objects:[mesh('ląd'),mesh('chmury')],phase:'loading'});
+  w.add({name:'tarcze',objects:[mesh('pole'),mesh('DIST',10)],phase:'loading'});
+  const stat=await w.flush({timeoutMs:0,pelnaKolejka:true});
+  assert.deepEqual(calls.map(c=>c.obj.name),['ląd','chmury','pole','DIST']);
+  assert.equal(stat.flush.siatki,4);
+  assert.equal(stat.flush.wLocie,4);
+});
+
 test('bez WebGPU: now() od razu false', async () => {
   const { core } = fakeCore();
   core.gpuUnsupported = true;

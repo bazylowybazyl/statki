@@ -102,6 +102,11 @@ body:has(#perf-gry:not([hidden])) #floty-panel [data-perf] { color: var(--tn); }
 #floty-panel .info { margin-top: 10px; color: var(--ink); }
 #floty-panel footer button { color: var(--ink); background: transparent; padding: 0 4px; border: 0; min-height: 20px; }
 #floty-panel footer kbd { font-size: 10px; }
+@media (max-height: 780px) {
+  #floty-panel .rzad[data-model] { min-height: 42px; }
+  #floty-panel .nazwy { min-height: 30px; }
+  #floty-panel .stan, #floty-panel .rozmiary { margin: 7px 0; }
+}
 @media (max-width: 450px) {
   #floty-panel { padding: 10px; }
   #floty-panel .model svg { display: none; }

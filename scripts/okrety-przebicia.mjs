@@ -136,10 +136,10 @@ function odlWn(W, x, y, z) {
 }
 
 const wynik = {};
-for (const k of ['atlas', 'bellator', 'frachtowiec', 'iron-skull']) {
-  const p = plikiModelu(k), m = MODELE_SZKIELETU[k];
+for (const [k, m] of Object.entries(MODELE_SZKIELETU)) {
+  const p = plikiModelu(k), glb = rd(p.glb);
   const rz = existsSync('.' + p.rzadki.szkielet) ? { sj: JSON.parse(rd(p.rzadki.szkielet)), pj: JSON.parse(rd(p.rzadki.plyty)) } : null;
-  const d0 = daneModelu(JSON.parse(rd(p.szkielet)), JSON.parse(rd(p.plyty)), parsujGlb(rd(p.glb).buffer.slice(rd(p.glb).byteOffset)), { uklad: m.uklad, klucz: k, nazwa: m.nazwa, rzadki: rz });
+  const d0 = daneModelu(JSON.parse(rd(p.szkielet)), JSON.parse(rd(p.plyty)), parsujGlb(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length)), { uklad: m.uklad, klucz: k, nazwa: m.nazwa, rzadki: rz });
   const tr = d0.glb.trafienia, us = m.uklad?.s || 1, ud = [m.uklad?.dx || 0, m.uklad?.dy || 0, 0], com = d0.com;
   const mpPole = mapaPole(tr.pos, tr.tri), mpStara = STARA ? Object.assign(mapaWysokosci(tr.pos, tr.tri, 4), { odczyt: 0 }) : null;
   let Wx = null;

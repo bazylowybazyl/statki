@@ -11,7 +11,8 @@
 // ============================================================
 import { lukBramy21, najblizszaBrama21, sektorBramy21, sygnalWlotu21 } from '../../game/ringStocznia/bramy21.js';
 import { PODEJSCIE_C, PODEJSCIE_21, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
-import { przelaczTryb } from '../kamera.js';
+import { KAMERA_GRY, przelaczTryb } from '../kamera.js';
+import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js';
 import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
 
@@ -223,6 +224,13 @@ export const modulStoczni = {
       }
       const lista = this.uklad.droga.orbita ? PODEJSCIE_21 : PODEJSCIE_C;
       R.dodaj({ ...lista, przyZmianie: () => this.podejscie(ctx) });
+      const tryb = R.dodaj({ ...KADR_RINGU, przyZmianie: v => {
+        this.lotBrama = null;
+        ctx.kam.ring.tryb = v;
+        ctx.kam.ring.podglad = false;
+        przelaczTryb(ctx.kam, v === 'ujecia' ? 'wolna' : 'zablokowana');
+      } });
+      ctx.kam.ring = utworzKadrRingu(this.uklad, tryb);
       await this.podejscie(ctx);
     }
   },
@@ -232,8 +240,17 @@ export const modulStoczni = {
     this.obraz?.przesla?.restart();
     const wybrane = ctx.przelaczniki.wartosc(PODEJSCIE_C.id);
     const p = this.uklad.punkty.podejscia[wybrane];
-    // Zablokowana kamera widzi promieniową bramę C03 prawie z boku. Zaczynamy nisko za rufą.
     const k = ctx.kam;
+    this.lotBrama = null;
+    if (k.ring) k.ring = utworzKadrRingu(this.uklad, k.ring.tryb);
+    if (prowadzonePodejscie(k.ring, wybrane)) {
+      przelaczTryb(k, 'zablokowana');
+      k.powrotT = -1;
+      k.zoom = k.zoomCel = k.viewH / KAMERA_GRY.kadrStartu;
+      k.ring.start = p;
+      return ctx.F.ustawGracza(p.x - ctx.u.X, p.y - ctx.u.Y, p.z, p.kurs);
+    }
+    // Swobodne ujęcia pokazowe zachowują własne kadry i prowadzenie wlotu G.
     przelaczTryb(k, 'wolna');
     const widok = KADRY_STOCZNI[wybrane] || KADR_BRAMY;
     k.az = k.azCel = Math.atan2(-Math.cos(p.kurs), Math.sin(p.kurs)) * 180 / Math.PI + widok.obrot;
@@ -249,6 +266,7 @@ export const modulStoczni = {
     this.lotBrama = wybrane==='BRAMA' || wybrane==='SLUZA' || wybrane==='WLOTNOC'
       ? { p, widok, gotowe:false, kurs:p.kurs, start:k.az, az:k.az, kat:k.kat, nad:widok.nad, zoom:k.zoom }
       : null;
+    if (k.ring) k.ring.podglad = k.ring.tryb === 'auto' && Math.abs(p.z) < 2250;
     return ctx.F.ustawGracza(p.x - ctx.u.X, p.y - ctx.u.Y, p.z, p.kurs);
   },
 
@@ -260,7 +278,14 @@ export const modulStoczni = {
     return true;
   },
 
-  przedKrokiem(ctx) {
+  przedKrokiem(ctx, t) {
+    // Po starcie np. na poziomie ulicy najpierw oglądamy detal. Pilot, który już
+    // ruszył kamerą, zachowuje własne ujęcie również po włączeniu ciągu.
+    const k = ctx.kam;
+    if (k?.ring?.podglad && t?.dtGry && (t.wej?.naprzod || t.wej?.wstecz)) {
+      przelaczTryb(k, 'zablokowana');
+      k.zoomCel = k.viewH / KAMERA_GRY.kadrStartu;
+    }
     if(this.lotBrama && !kadrujWlot(this.lotBrama,ctx.kam,ctx.okr3d.obrazGracza()?.rama,ctx.u))
       this.lotBrama=null;
   },

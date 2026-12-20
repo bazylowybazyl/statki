@@ -2,9 +2,11 @@ import test from 'node:test';
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { Core3D } from '../src/3d/core3d.js';
+import { ustawAtmosfereOkretow, widokWAtmosferze } from '../src/3d/okretySzkielet/atmosfera.js';
 import { DLUGI } from './helpers/dlugie.mjs';
 import { scenaPlanety } from '../dema/planeta-seamless/planeta.js';
 import { przeplywChmur } from '../dema/ladowanie-cytadeli/przeplywChmur.js';
+import { wirChmur } from '../src/gra/planeta21/wirChmur.js';
 import { PELNY_PRZELOT, START_PRZELOTU } from '../dema/planeta-seamless/przelot.js';
 import { gestoscChmur, zajetyOdcinek } from '../dema/planeta-seamless/poleChmur.js';
 import { polePrzeplywu, usrednijSzum } from '../dema/planeta-seamless/filtrKlebow.js';
@@ -247,11 +249,11 @@ test('Atlas filtruje niebo i grunt we wspólnym przekroju i liczy krawędzie na 
   const cel = new THREE.RenderTarget(1, 1, { type: THREE.FloatType });
   let model;
   const glebia = { tekstura: cel.texture, warm(o) { model = o; } };
-  const { scena, chmuryLotu } = scenaPlanety(p, null, false, null, null, kamera, null, true, true, glebia);
+  const slad = wirChmur({ R }, new THREE.Matrix4(), {W:0,H:0});
+  const { scena, chmuryLotu, promienie, przelot } = scenaPlanety(p, null, false, slad, null, kamera, null, true, true, glebia);
   const jadra = [];
   chmuryLotu.krok.warm({ renderer: { compute: n => jadra.push(n) } });
   assert.equal(model.geometry, scena.children[0].geometry);
-  assert.equal(model.material.positionNode, scena.children[0].material.positionNode);
   assert.equal(model.matrixAutoUpdate, false);
   function zbuduj(o) {
     const b = renderer.backend.createNodeBuilder(o, renderer);
@@ -267,10 +269,25 @@ test('Atlas filtruje niebo i grunt we wspólnym przekroju i liczy krawędzie na 
     assert.ok((kod.match(/texture_storage_[23]d</g)?.length || 0) <= 4, 'limit tekstur storage ' + o.name);
     if (!o.material) sprawdzProbki(kod);
     const tekstury = b.getBindings().flatMap(g => g.bindings).filter(t => t.isSampledTexture);
-    return { kod, tekstury, ma: t => tekstury.some(b => b.texture === t) };
+    return { wierzcholki: b.vertexShader, kod, tekstury, ma: t => tekstury.some(b => b.texture === t) };
   }
-  const [lokalny, blask, wysokie, zeruj, gladkie, krawedzie] = jadra.map(zbuduj);
+  const [lokalny, blask, wysokie, pary, zeruj, gladkie, krawedzie, nadStatkiem] = jadra.map(zbuduj);
+  const powietrze = new Set();
+  slad.krok.warm({ renderer: { compute: ns => {
+    for (const n of Array.isArray(ns) ? ns : [ns]) powietrze.add(n);
+  } } });
+  const strugi = new Map(Array.from(powietrze,n=>[n.name,zbuduj(n)]));
+  const transport = ['atlasAdresySladu','atlasTransportChmur'].map(n=>strugi.get(n));
+  const gaz = strugi.get('atlasGazProjekcja').tekstury.find(t=>t.store && t.texture.name.includes('transport przy poszyciu')).texture;
+  assert.ok(strugi.get('atlasGazAdwekcja').ma(gaz));
+  assert.ok(strugi.get('atlasGazAdwekcja').tekstury.some(t=>t.texture.name === 'Atlas — objętość kadłuba'));
+  const przesuniecie = transport[1].tekstury.find(t => t.store).texture;
+  assert.ok(transport[0].ma(przesuniecie) && przesuniecie instanceof THREE.Storage3DTexture);
+  for (const graf of [lokalny, blask, wysokie, gladkie, krawedzie, nadStatkiem, zbuduj(przelot.mesh), zbuduj(promienie.wypiek)]) {
+    assert.ok(graf.ma(przesuniecie) && graf.ma(gaz), 'marsz, obie drogi światła i cień czytają to samo pole kropel');
+  }
   assert.match(blask.kod, /texture_storage_3d<rgba16float, write>/);
+  assert.ok(nadStatkiem.ma(przelot.mapa), 'wspólny obraz chmur z orbity dla planety i okrętu');
   const siatka = blask.tekstury.find(t => t.store).texture;
   assert.equal(siatka.image.width, 80);
   assert.equal(siatka.image.depth, 80);
@@ -278,28 +295,73 @@ test('Atlas filtruje niebo i grunt we wspólnym przekroju i liczy krawędzie na 
   assert.ok(!krawedzie.ma(siatka), 'ostre krawędzie zawsze z pełnym promieniem do Słońca');
   assert.equal(lokalny.kod.match(/texture_storage_2d<rgba32float, write>/g)?.length, 2);
   assert.match(wysokie.kod, /texture_storage_2d<rgba16float, write>/);
+  assert.ok(lokalny.ma(cel.texture), 'dolne kłęby kończą się na pierwszej widocznej powierzchni');
   assert.ok(wysokie.ma(cel.texture), 'górne piętro kończy marsz na gruncie');
+  for (const graf of [lokalny, wysokie]) {
+    const nazwa = graf.tekstury.find(t => t.texture === cel.texture).name;
+    const odczyty = graf.kod.split('textureLoad( ' + nazwa + ',').slice(1);
+    assert.equal(odczyty.length, 4);
+    for (const odczyt of odczyty) assert.match(odczyt, /^[^\n]+\n\s+\w+ = abs\( \w+\.x \)/,
+      'znak matowej powierzchni nie odwraca kierunku marszu');
+  }
   assert.match(gladkie.kod, /texture_storage_2d<rgba8unorm, write>/);
   assert.match(zeruj.kod, /atomicStore/);
   assert.match(gladkie.kod, /atomicAdd/);
   assert.match(krawedzie.kod, /atomicLoad/);
   assert.doesNotMatch(krawedzie.kod, /atomicAdd/);
-  const lokalne = lokalny.tekstury.filter(t => t.store).map(t => t.texture);
+  const zapis = lokalny.tekstury.filter(t => t.store).map(t => t.texture);
+  const lokalne = zapis.filter(t => t.type === THREE.FloatType);
+  const { przed, za } = chmuryLotu.obiekty;
+  assert.equal(zapis.length, 4);
+  assert.ok(zapis.includes(przed) && zapis.includes(za), 'profil krycia powstaje w tym samym marszu co widok');
   const gora = wysokie.tekstury.find(t => t.store).texture;
+  assert.equal(pary.tekstury.find(t => t.store).texture, gora, 'pary i orbita współdzielą bufor');
+  const zrodloPar = pary.tekstury.find(t => !t.store && lokalne.includes(t.texture));
+  assert.equal(zrodloPar.texture.name, 'Planeta 21 — chmury');
+  assert.equal(pary.kod.split('textureLoad( ' + zrodloPar.name + ',').length - 1, 9,
+    'dwie fazy w jednym kadrze z sąsiadami po obu osiach i przekątnych');
+  assert.match(lokalny.kod, /% 2u/);
+  assert.match(pary.kod, /0\.0625/);
   const wynik = gladkie.tekstury.filter(t => t.store && t.texture.type === THREE.HalfFloatType).map(t => t.texture);
   assert.equal(wynik.length, 2);
   assert.equal(lokalne.length, 2);
   for (const graf of [gladkie, krawedzie]) {
     assert.ok(graf.ma(cel.texture), 'odcinek kończy się na pierwszej widocznej powierzchni');
+    assert.match(graf.kod, /(\w+)\.x != 0\.0 [^\n]*\n\s*\w+ = abs\( \1\.x \)/);
+    assert.match(graf.kod, /\.x < 0\.0 .*\.w < 0\.0019 .* > 0\.41/,
+      'pominięcie cienia tylko pod jasną, nieprzejrzystą chmurą na matowym podłożu');
+    const mapa = graf.tekstury.find(t => t.texture === promienie.mapa);
+    // Za pętlą smug ta sama mapa daje jeszcze pojedynczy cień gruntu.
+    const smugi = graf.kod.match(/^([ \t]*)for \( var i .*i \+= 4 \) \{([\s\S]*?)^\1\}/m)?.[2];
+    assert.ok(smugi && mapa, 'promień światła w grupach po cztery próbki');
+    assert.equal(smugi.split('textureSampleLevel( ' + mapa.name + ',').length - 1, 4,
+      'każdy odcinek grupy ma własną próbkę także przy grani');
     for (const pole of [...wynik, ...lokalne]) assert.ok(graf.ma(pole));
+    const momenty = graf.tekstury.find(t => t.texture.name === 'Planeta 21 — droga światła');
+    assert.equal(graf.kod.split('textureLoad( ' + momenty.name + ',').length - 1, 8,
+      'cztery próbki światła lokalnego i cztery dolnego piętra z tego samego bufora');
     const b = graf.tekstury.find(t => t.texture === gora);
-    assert.equal(graf.kod.split('textureLoad( ' + b.name + ',').length - 1, 4,
-      'po obu stronach grani sprawdzamy wszystkich czterech sąsiadów');
+    assert.equal(graf.kod.split('textureLoad( ' + b.name + ',').length - 1, 8,
+      'czterej sąsiedzi dla górnego piętra i czterej przy horyzoncie');
   }
   const fronty = lokalny.tekstury.find(t => t.texture.name === 'Planeta 21 — fronty')?.texture;
   assert.ok(fronty, 'lokalny marsz czyta mapę frontów');
+  const kleby = lokalny.kod.match(/^([ \t]*)for \( var i .*i32\( ceil\( .*\) \{([\s\S]*?)^\1\}/m)?.[2];
+  assert.ok(kleby, 'niepełny ostatni odcinek przy powierzchni');
+  assert.match(lokalny.kod, /max\( 0\.68, .*\/ 40\.0/);
+  assert.match(kleby, /< 0\.0007 /);
+  const front = lokalny.tekstury.find(t => t.texture === fronty);
+  assert.equal(kleby.split('textureSampleLevel( ' + front.name + ',').length - 1, 1,
+    'pogoda w miejscu każdej próbki dolnych kłębów');
   const [glebiaGruntu, grunt, niebo, kepy] = [model, ...scena.children.slice(0, 3)].map(zbuduj);
+  for (const graf of [glebiaGruntu, grunt]) {
+    for (const pole of ['vLok', 'vWarunki', 'vDelta', 'vPustynia']) assert.ok(graf.wierzcholki.includes(pole), pole);
+    assert.ok(graf.tekstury.some(t => t.texture.name === 'Planeta 21 — drobne fale'), 'wspólne fale na wodzie');
+  }
+  assert.doesNotMatch(glebiaGruntu.wierzcholki, /vCienGor|vStoliwo|vNorm/);
+  assert.match(grunt.wierzcholki, /vCienGor/);
   assert.ok(!glebiaGruntu.ma(cel.texture), 'bez próbkowania celu podczas zapisu');
+  assert.match(glebiaGruntu.kod, /-0\.001\b/, 'matowe podłoże ma ujemny znak głębi');
   assert.ok(!glebiaGruntu.ma(wynik[0]));
   for (const graf of [grunt, niebo]) {
     assert.ok(wynik.every(graf.ma));
@@ -309,6 +371,19 @@ test('Atlas filtruje niebo i grunt we wspólnym przekroju i liczy krawędzie na 
   }
   assert.ok(!wynik.some(kepy.ma), 'liść kończy swój promień wcześniej niż grunt');
   assert.ok(lokalne.every(kepy.ma));
+  const kadlub = new THREE.Mesh(new THREE.BoxGeometry(), widokWAtmosferze(new THREE.MeshBasicNodeMaterial()));
+  assert.ok(!zbuduj(kadlub).ma(przed), 'bez planety nie ma kosztu chmur na okręcie');
+  ustawAtmosfereOkretow(renderer, chmuryLotu.obiekty.widok);
+  const poszycie = kadlub.material.clone();
+  for (const m of [poszycie, widokWAtmosferze(new THREE.MeshBasicNodeMaterial(), true)]) {
+    kadlub.material = m;
+    const graf = zbuduj(kadlub);
+    assert.ok(graf.ma(przed) && graf.ma(za) && wynik.some(graf.ma));
+    if (m === poszycie) assert.ok(wynik.every(graf.ma), 'poszycie widzi to samo rozproszone światło co spód chmury');
+    assert.ok(graf.ma(cel.texture), 'ten sam grunt zasłania kadłub i kończy marsz chmur');
+    assert.match(graf.kod, /discard/);
+    assert.ok(!graf.ma(fronty) && !lokalne.some(graf.ma), 'bez powtórnego marszu na kadłubie');
+  }
 });
 
 test('Atlas pomija marsz poza atmosferą i pod chmurami oraz obsługuje nieparzyste rozmiary bufora', () => {
@@ -330,8 +405,10 @@ test('Atlas pomija marsz poza atmosferą i pod chmurami oraz obsługuje nieparzy
   const { scena, ustaw, chmuryLotu } = scenaPlanety(p, null, false, null, null, kamera, null, true, true, glebia);
   const { krok, aktywne } = chmuryLotu;
   krok.warm({ renderer: { compute: n => rozgrzane.add(n) } });
-  const [marsz, blask, orbitalny, zeruj, gladkie, krawedzie] = rozgrzane;
-  const atmosfera = ['grunt', zeruj, gladkie, krawedzie];
+  const [marsz, blask, orbitalny, pary, zeruj, gladkie, krawedzie, nadStatkiem] = rozgrzane;
+  const zlozenie = [zeruj, gladkie, krawedzie];
+  const atmosfera = ['grunt', ...zlozenie];
+  const zChmurami = ['grunt', marsz, ...zlozenie];
   const ctx = { renderer: {
     compute(n) {
       for (const j of Array.isArray(n) ? n : [n]) {
@@ -353,20 +430,40 @@ test('Atlas pomija marsz poza atmosferą i pod chmurami oraz obsługuje nieparzy
     if (aktywne.value) {
       assert.equal(marsz.count, Math.ceil(szer / 16) * Math.ceil(wys / 16) * 64);
       assert.equal(orbitalny.count, marsz.count);
+      assert.equal(pary.count, marsz.count);
+      assert.ok(!prace.includes(orbitalny) || !prace.includes(pary), 'jeden zapis do wspólnego bufora');
       assert.equal(gladkie.count, Math.ceil(szer / 8) * Math.ceil(wys / 8) * 64);
       assert.equal(krawedzie.count, szer * wys);
     }
   }
-  const oba = [marsz, 'grunt', orbitalny, zeruj, gladkie, krawedzie];
+  const oba = ['grunt', marsz, orbitalny, ...zlozenie];
   kadr(PELNY_PRZELOT, 0, []);
+  const o = chmuryLotu.obiekty;
+  o.ustaw(255, 139000, {x: 0.1, y: -0.5});
+  kadr(139000, 0, [nadStatkiem]);
+  const okno = o.okno.value;
+  assert.ok(nadStatkiem.count === okno.w ** 2 && okno.w >= 16 && okno.w <= 64);
+  assert.equal(okno.x + okno.w / 2, Math.floor(0.55 * szer));
+  assert.equal(okno.y + okno.w / 2, Math.floor(0.75 * wys));
+  o.ustaw(255, 139000, {x: 1.5, y: 0});
+  kadr(139000, 0, []);
+  o.ustaw(24000, 127000, {x: 0, y: 0});
+  kadr(151000, 0, []);
+  assert.equal(okno.w, 0);
   kadr(PELNY_PRZELOT - 1, 0, oba);
   szer = 2609; wys = 1281;
   kadr(82600, 4100, oba);
   kadr(82600, 4100, [], 0);
   kadr(START_PRZELOTU + 500, 1400, ['grunt'], 0);
-  kadr(40000, 4100, [marsz, ...atmosfera]);
-  const blisko = [blask, marsz, ...atmosfera];
-  kadr(12000, 0, [marsz, ...atmosfera]);
+  kadr(40001, 4100, oba);
+  kadr(40000, 4100, zChmurami);
+  const horyzont = ['grunt', marsz, pary, ...zlozenie];
+  const blisko = ['grunt', blask, marsz, pary, ...zlozenie];
+  kadr(15001, 0, zChmurami);
+  kadr(15000, 0, zChmurami);
+  kadr(14000, 3200, zChmurami);
+  kadr(13999, 3200, horyzont);
+  kadr(12000, 0, horyzont);
   kadr(11999, 0, blisko);
   kadr(6800, 4100, blisko);
   kadr(4200, 0, blisko);
@@ -375,8 +472,8 @@ test('Atlas pomija marsz poza atmosferą i pod chmurami oraz obsługuje nieparzy
   kadr(410, 0, atmosfera);
   kamera.rotation.x = Math.PI / 2;
   kadr(501, 0, blisko);
-  kadr(500, 0, [marsz, ...atmosfera]);
-  kadr(410, 0, [marsz, ...atmosfera]);
+  kadr(500, 0, horyzont);
+  kadr(410, 0, horyzont);
   szer = 5120; wys = 1440;
   kadr(95000, 0, oba);
   kadr(PELNY_PRZELOT, 0, []);

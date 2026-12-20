@@ -281,6 +281,34 @@ test('teren: uniformy powierzchni w jednym bloku — klucze i .value jak dawniej
   assert.equal(terrain.material.uniforms.uSunDir, terrain.uniforms.uSunDir);
 });
 
+test('teren CDLOD zachowuje kulę węzła między klatkami i ponownie odczytuje wysokości po zmianie mapy', () => {
+  const { terrain, maps } = makeTerrain();
+  let ile = 0, wysokosc = 20;
+  maps.heightAtUV = () => { ile++; return wysokosc; };
+  const g = terrain.gridDiv, kula = new THREE.Sphere();
+  const pomiar = (s, t, k) => terrain._nodeSphere(s * g, t * g, k, kula);
+  const pierwszy = pomiar(0, 0, 0).clone();
+  assert.equal(ile, 49);
+  pomiar(0, 0, 1);
+  assert.equal(ile, 98);
+  assert.deepEqual(pomiar(0, 0, 0), pierwszy);
+  assert.equal(ile, 98);
+  // Przelot dłuższy od 20 tys. różnych węzłów nie opróżnia pamięci
+  // całej podłogi. Na koniec wciąż dostępne są ostatnie odwiedzone węzły.
+  for (let i = 0; i < 20100; i++) pomiar(i >> 7, i & 127, 0);
+  const poLocie = ile;
+  for (let i = 19990; i < 20100; i++) pomiar(i >> 7, i & 127, 0);
+  assert.equal(ile, poLocie);
+  wysokosc = 42;
+  maps.version++;
+  terrain.syncMaps();
+  const drugi = pomiar(0, 0, 0);
+  assert.equal(ile, poLocie + 49);
+  assert.ok(Math.abs(drugi.center.distanceTo(pierwszy.center) - 22) < 1e-6);
+  assert.equal(drugi.radius, pierwszy.radius);
+  terrain.dispose();
+});
+
 test('teren: wybór węzłów CDLOD bez zmian — węzły w kadrze, liczba instancji, zakres aktualizacji', () => {
   const { terrain, layout } = makeTerrain();
   const cam = new THREE.PerspectiveCamera(50, 16 / 9, 10, 400000);

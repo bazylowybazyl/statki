@@ -5,28 +5,49 @@ paths:
   - "dema/dzwieki/**"
   - "dema/dzwieki.html"
   - "dema/dzwieki-ai.html"
-  - "public/sounds/ai/**"
+  - "public/sounds/**"
   - "scripts/dzwieki-elevenlabs*.mjs"
-  - "tests/dzwiekiLogika.test.mjs"
-  - "tests/dzwiekiBroni.test.mjs"
+  - "tests/dzwiek*.test.mjs"
   - "scripts/dzwieki-pomiar.mjs"
   - "src/game/k7HallSound.js"
   - "tests/k7HallSound.test.mjs"
   - "src/game/dzwiekiObszarow.js"
-  - "tests/dzwiekiObszarow.test.mjs"
   - "scripts/dzwieki-pomiar-bronie.mjs"
 ---
 
 # Dźwięk: scena dźwięków, warstwa dźwięku gry, synteza, dźwięki robocze z generatora
 
-> STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
+> Wpięcia w starą grę są historyczne (tag `checkpoint-stara-gra-2026-12-13`).
 
-> Reguła obszaru (2026-11-11). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i pomiary — do `docs/`.
+## Uzbrojenie w grze 3D
+
+F2 → „Głośność dział” czeka na wybór poziomu (100%, 55%, cisza). Wyloty i trafienia czyta `src/gra/walka/dzwiekDzial.js`. Na Marsie ładowanie Deimosa i Valkyrie ma osobny głos na okręt i wieżę. Pary grają z `ZD_STRZAL`. Karty w `src/audio/brzmieniaDzial.js`, opis w `docs/nowa-gra/DZWIEK-dziala-3d.md`.
+
+F2 → „Głośność rakiet” czeka na wybór poziomu (100%, 55%, cisza). Rakiety i torpedy obsługuje `src/gra/walka/dzwiekRakiet.js`. W Hydrze Marsa `ZD_ROZDZIAL` otwiera kasetę i zapala rój bez detonacji. Karty w `src/audio/brzmieniaRakiet.js`, grupowanie w `src/audio/rakiety3d.js`, opis w `docs/nowa-gra/DZWIEK-rakiety-3d.md`. Wspólne dekodowanie w `torWalki.js` i mikser salw w `dziala3d.js`.
+
+F2 → „Głośność bomb” czeka na wybór poziomu (100%, 55%, cisza). `src/gra/bomby/dzwiekBomb.js` czyta z lustra fizyki zrzut, lot i trafienie bomb 5–7. W `src/audio/bomby3d.js` po zapadaniu Supernovy huk czeka na błysk według zegara obrazu. Fala uderza raz przy kamerze. Czasy i odsłuch w `docs/nowa-gra/DZWIEK-bomby-3d.md`.
+
+## Silniki Atlasa w grze 3D
+
+- `src/gra/naped/dzwiekNapedu.js` uruchamia jeden kontekst Web Audio. Gdy przeglądarka blokuje autoodtwarzanie, pierwszy klawisz lub kliknięcie wznawia kontekst. Osobno wczytuje zestawy silników i skoku. Pauza i ukrycie karty wygaszają oba. F2 → „Głośność silników” (`glosnoscSilnikow`) działa na żywo, niezależnie od wyboru warpa. Domyślna jest pełna głośność przy wspólnym poziomie głównym 70%. Przełącznik czeka na wybór poziomu docelowego (pełny lub 55%), pozwala też wyciszyć silniki, reaktor i rozruch.
+- `src/audio/silnikiAtlasa.js` czyta z migawki `sterDysz` moc sprawnych silników, obroty, dopalacz i hamowanie. Przy skoku, zniszczeniu okrętu i braku gracza zwykły napęd milknie. Dysze manewrowe korzystają z tych samych zaworów co obraz (`okr3d.dyszeGracza`). Jedna pętla na burtę i kierunek pionu śledzi wygładzony ster, pomija oderwane płyty i nie ponawia zapłonu przy każdym impulsie strugi. Góra i dół w nazwach plików oznaczają kierunek przyspieszenia. Automatyczne hamowanie pionowe włącza przeciwną grupę.
+- `src/audio/przestrzenSilnikow.js` liczy odległość 3D i panoramę stereo względem oka i prawej osi kamery tej klatki (`poKamerze`, `t.cam`). Oko i oś przechodzą do interpolowanej ramy gracza, a punkty dysz przez pozy płyt. MAIN, bieg jałowy, zapłon i dopalacz dzielą wyjście ważone ciągiem części z `wnetrznosciModelu`. Burty i pion ważą pozycje mocą otwartych zaworów. Hamulec wsteczny ma umowne źródło przy dziobie. Reaktor i elektryka grają z położenia komory rdzenia w ramie kadłuba. Siedem stałych par StereoPannerNode i GainNode obejmuje też impulsy. Zmiana odległości nie restartuje pętli.
+- Poziom z F2 jest maksimum przy silnikach (do 600 j.). Dalej mnożnik wynosi 600 / odległość, a od 8000 do 16000 j. dodatkowo opada płynnie do zera. Wagę kierunku wyznacza energia dochodząca do kamery. Przy obrocie kamery pod Altem burty mogą zamienić strony w słuchawkach. Testy — `tests/dzwiekSilnikow.test.mjs`. Pomiar kosztu wątku gry i miksera — `docs/nowa-gra/DZWIEK-silniki-3d-2026-12-18.md`.
+- Grupa „Silniki Atlasa” w `public/sounds/ai/manifest.json` zawiera źródła z `scripts/dzwieki-elevenlabs.lista-silniki.mjs`. Montaż z syntezą i filtracją w `public/sounds/silniki/` dla tej grupy to pięć pętli FLAC stereo 44,1 kHz (main, dopalacz, bok, gora, dol) i cztery osobne ataki (zaplon, zawor, wznos, zejscie). Proporcje głośności i przenikanie końców są zapisane w plikach. Nagranie z gry do odsłuchu jest w `dema/dzwieki-ai.html`.
+- Po wejściu do gry w stanie PRACA od razu słychać cichy reaktor i MAIN na biegu jałowym. Dźwięki idą za migawką gracza. Minus i przycisk zasilania w kokpicie przełączają cały okręt. Klawisz 0 gasi i zapala sam MAIN. Przy ciągu pomruk jałowy cichnie, przy uszkodzeniach jego poziom skaluje udział sprawnych silników. Wyłączenie oraz zniszczenie wygaszają pętle.
+- Grupa „Zasilanie Atlasa” w manifeście daje po montażu dwie pętle stereo FLAC (reaktor, jalowy) i cztery sekwencje. `shipPower` steruje plikami wlaczenie i wylaczenie (stycznik, cewki i startery lamp), `engineIgn` plikami zaplonMain i gaszenieMain (przedmuch, zapłon i upust). Zmiana fazy lub numeru `serial` przerywa poprzednie nagranie. Po pauzie odtwarzanie rusza od czasu fazy `t`. Gorący zapłon pomija `smokeTime`. Zmianę czasów w `SHIP_POWER_TUNE` i `ENGINE_IGNITION_TUNE` trzeba też uwzględnić w montażu nagrań. Test porównuje ich długości z zegarem fizyki.
+
+## Warp Atlasa w grze 3D
+
+- `src/gra/naped/dzwiekSkoku.js` odtwarza z migawki `napedStan.warp` cztery pliki stereo z `public/sounds/warp/`. `charging` uruchamia ładowanie (0,8 s), `active` daje strzał i płynnie dołącza pętlę (10 s), `idle` z rampą po locie uruchamia wyjście z uderzeniem po 0,7 s. Przerwanie ładowania jest bez strzału. Pauza i ukrycie karty wygaszają dźwięk. Po wznowieniu w locie gra tylko pętla. Skok i silniki korzystają ze wspólnego kontekstu.
+- F2 → „Dźwięk skoku” (`dzwiekSkoku`, na żywo) — domyślnie Echo (decyzja użytkownika). Ręcznie zapisana Stal lub wyciszenie mają pierwszeństwo. Przełącznik pozostaje do rozstrzygnięcia, czy zachować alternatywne brzmienie w grze. W `dema/dzwieki-ai.html` nad listą próbek są dwa pełne skoki z lotem 6,5 s.
+- Źródła ElevenLabs — grupa „Warp Atlasa” w `public/sounds/ai/manifest.json`, opisy w `scripts/dzwieki-elevenlabs.lista-warp.mjs`. Montaże łączą warstwy z tych nagrań (cewki i rygle, przełamanie, kilwater, smuga i powrót) z syntezą, filtracją i pogłosem stereo. FLAC 44,1 kHz ma już ustalone proporcje głośności i przenikanie boków pętli. Nie wyrównuj faz osobno ani nie przycinaj pętli jak w MP3. Ponowne wywołanie generatora daje materiał źródłowy, nie gotowy montaż.
+- Weryfikacja — `node --test tests/dzwiekSkoku.test.mjs`, odsłuch całości, pętli na granicy i wyjścia przy krótkim skoku.
 
 ## Decyzje użytkownika
 
 - 2026-11-11: z dem syntezy (`dema/dzwieki.html`) dobre są tylko silnik MAIN i seria Vulcan / CIWS; resztę odrzucił („brzmią starodawno”). Pozostałe dźwięki są ROBOCZE z generatora ElevenLabs (`public/sounds/ai/`, `manifest.json` — oznaczenie pochodzenia; lista z opisami `scripts/dzwieki-elevenlabs.lista.mjs`, odsłuch `dema/dzwieki-ai.html`). Plików nie przenosimy i nie generujemy nowych bez zlecenia (skrypt z `--generuj` kosztuje kredyty) — brak dźwięku zgłasza się orkiestratorowi / użytkownikowi.
-- Brzmienie ocenia użytkownik W GRZE, nie pojedynczo (suma kilku wież, taran, ocieranie) — scena `?scena=dzwieki`. Agenci nie słyszą dźwięku: sprawdzamy licznikami i pomiarem szczytu.
+- Brzmienie ocenia użytkownik W GRZE (suma kilku wież, taran, ocieranie) — w starej grze scena `?scena=dzwieki`. Przy dostępie do odsłuchu sprawdź też nagranie całej sekwencji. Technicznie sprawdzamy liczniki i poziom szczytowy.
 - 2026-11-11 (pytanie orkiestratora „Włączyć nowe dźwięki w zwykłej grze, poza sceną testową?” — „Tak, włącz w grze”): warstwa `src/audio/` gra w ZWYKŁEJ grze (kampania i swobodna), § „Warstwa w zwykłej grze”; dawnego dźwięku z plików WAV nie ma — użytkownik 2026-11-11: „upewnij się, że stare dźwięki (shieldhit, silnik) są posprzątane i odpięte od gry”. Hala K-7 (2026-11-11, zlecenie użytkownika „dorobisz dźwięki do hali K7 (misja pierwsza): syk, maszyny, ambient, zwolnienie zacisków z maszyny, głos speakera gadający różne statusy o ringu”) — własna warstwa w zwykłej grze, § „Hala K-7”.
 - 2026-11-11 (odpowiedzi użytkownika przekazane przez orkiestratora): domyślna głośność główna „70%”; warianty „tak, losowo” — losowy wariant jest docelowym zachowaniem, zapis wyboru z panelu zostaje jako możliwość; poziomy po cofnięciu ściszeń „już jest ok” — tabeli poziomów nie zmieniamy bez prośby; dźwięki z generatora AI — „robocze”. Podział pracy: Hexlance, Mjolnir, wystrzały reszty broni, wiązki gracza, trafienie wiązką i odmowa namiaru — sesja „Dźwięki broni: reszta uzbrojenia i wiązki”; warp, maskowanie, wybuch reaktora, tło mostka, klik i pozostałe obszary — sesja „Dźwięki pozostałych obszarów gry”.
 - 2026-11-11, hala K-7 po odsłuchu w grze: „słyszę jakieś dźwięki wody — słabe są na ambient” — tło, maszyny i przepływ paliwa są SUCHE (buczenie, pompy, rury; w opisach generatora „no water, no liquid, no gurgling”); „głos męski, nie damski”, „niech gada po angielsku” — spiker to męski głos, kwestie po angielsku.
@@ -124,6 +145,7 @@ paths:
 ## Jak sprawdzić
 
 - Testy: `node --test tests/dzwiekiLogika.test.mjs tests/dzwiekiBroni.test.mjs` (mapa uzbrojenia pełna, rodziny × wielkość, ładowanie; tabela zgodna z manifestem, mapa zdarzeń, kategorie broni z `MASTER_WEAPONS`, limit głosów i salwa, wyrównanie, pętla bez szwu, wariant, położenie, linia wyboru); strażnik szwu `tests/szewRenderu.test.mjs` (warstwa nie dotyka `src/3d` / `src/vfx`).
-- W grze: `node scripts/webgpu/dzwieki-gra.mjs [--baza http://localhost:5199] [--query renderWorker=1] [--tryb scena|zwykla]` — scena, etapy (tarcza, grupy 1–5, silnik i dysze, ogień, piraci strzelają, alarm, taran, malowanie, śmierć celów, odnowienie), na etap: które dźwięki zagrały i jakie zdarzenia przyszły, szczyt po limiterze; na końcu dźwięki bez odtworzenia, odrzucone przez limit, wzmocnienia plików, stan piratów po ogniu, śmierci piratów ze stosem wywołań (pułapka na `dead`), błędy konsoli; `--tryb zwykla` — gra bez sceny: warstwa powstaje, liczniki rosną przy locie, strzale i trafieniu (pancernik bez mózgu przed Atlasem), dawnego dźwięku z WAV nie ma, zapis otwarty, znacznik migracji głośności; `--tryb wojna [--czas 50]` — `?wojna`, kontrola dużej bitwy (błędy, szczyt, głosy, odrzucenia); `--tryb bronie [--zestawy id,id]` — scena z kolejnymi zestawami broni Atlasa (etap na zestaw, na końcu dźwięki uzbrojenia bez odtworzenia, liczba odmów). Serwer z `.claude/launch.json` (`--baza vite` — własny Vite). Wynik ostatnich przebiegów i decyzje: `docs/DZWIEKI-scena-2026-11-11.md`. Przebieg nie jest bit w bit powtarzalny (limit głosów liczy czas `AudioContext`, nie kroków gry) — pojedynczy dźwięk z ognia piratów potrafi wypaść z przebiegu.
+- Nowa gra 3D — `node --test tests/dzwiekDzial.test.mjs tests/dzwiekRakiet.test.mjs`, odsłuch w `dema/dzwieki-ai.html`, liczniki `__gra.walka.stats().audio` i `.audioRakiet`.
+- Stara gra — `node scripts/webgpu/dzwieki-gra.mjs --baza vite` w tagu starej gry. Tryby `--tryb scena|zwykla|wojna|bronie` sprawdzają zdarzenia i poziomy, migrację głośności, obciążenie i zestawy broni. Liczba głosów zależy od czasu `AudioContext`. Opis i pomiary w `docs/DZWIEKI-scena-2026-11-11.md`.
 - Dźwięki obszarów w grze: `node scripts/webgpu/dzwieki-obszary-gra.mjs [--baza vite] [--query renderWorker=1]` — zwykła gra (tło mostka, klik, maskowanie z zerwaniem, hipercruise O, warp 9, alarmy `ShipAlarmDev`, myśliwce Z — start i powrót, skan X i mapa CIC M, menu pauzy Esc + strzałki, panel stacji, wezwanie holownika), potem scena (przyciski panelu: przylot, stopienie rdzenia, drony R po ostrzale bez tarczy, kapsuły, skan; piraci strzelają — silniki obcych; ▶ wszystkich dźwięków obszarów); na etap — co zagrało i liczniki reżysera, na końcu dźwięki obszarów bez odtworzenia w grze i błędy konsoli. Pętla grająca od startu (tło mostka) liczy się w etapie stanem bezwzględnym (`zagral` po zerowaniu ≥ 1). Testy: `node --test tests/dzwiekiObszarow.test.mjs`.
 - Hala K-7 w grze: `node scripts/webgpu/hala-dzwieki-gra.mjs [--query renderWorker=1] [--postoj 14]` — kampania (intro i odprawa przewinięte), postój na C-01, ODDOKOWANIE (F), wylot W, pauza; na etap: co zagrało w warstwie hali i zdarzenia reżysera (obecność, pętle, szczyt szyny), na końcu dźwięki hali bez odtworzenia (dokowanie — `zlaczeZapiecie`, `zaciskiZalaczenie`, `spikerDokowanie` — przebieg kampanii ich nie daje; sprawdza je test), wzmocnienia plików, błędy konsoli. Testy: `node --test tests/k7HallSound.test.mjs`.

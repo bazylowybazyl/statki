@@ -1,0 +1,95 @@
+// Kanały światła i wydechu okrętu z lustra fizyki. Ten sam zegar rozruchu zasila materiał płyt,
+// światła rzucane na kadłub, strugi i dym. Stan bez automatu (np. w demie) oznacza pracę.
+import { Vector4 } from 'three/webgpu';
+import { Fn, If, float, int, positionGeometry, select, smoothstep, vec3, vec4 } from 'three/tsl';
+import { shipPowerLook, powerAllowsEngines, powerWaveAt, floodFlicker, SHIP_POWER_TUNE as T, POWER_SHUTDOWN } from '../../game/shipPower.js';
+import { enginePlumeScale, engineIgnitionKick, engineSmokeFlow, ENGINE_SHUTDOWN } from '../../game/engineIgnition.js';
+import { RDZENIE_MODELI } from '../../okrety-szkielet/wnetrznosci/dane.js';
+import { STRUGA_LOTU } from '../../okrety-szkielet/lot.js';
+
+const LAMPA = 1, OKNO = 2, NAV = 3, ZAR = 4;
+export function kanalSwiatla(nazwa) {
+  switch (nazwa) {
+    case 'lampaBiala': return LAMPA;
+    case 'okno': case 'oknoPirat': return OKNO;
+    case 'lampaCzerwona': case 'lampaZielona': return NAV;
+    case 'atlasZar': case 'zar': return ZAR;
+    default: return 0;
+  }
+}
+
+export class ZasilanieObrazu {
+  constructor(d) {
+    const b = d.obrys, rdzen = RDZENIE_MODELI[d.klucz];
+    const x = rdzen && d.com ? rdzen.x - d.com[0] : b ? -0.15 * (b.x1 - b.x0) : 0;
+    const dl = b ? Math.max(x - b.x0, b.x1 - x, 1) : 1;
+    this.faza = new Vector4(2, 1, 1, 1);   // czoło fali, mostek, nawigacja, żar dysz
+    this.kadlub = new Vector4(x, 1 / dl, 0, 1);  // x rdzenia w P0, skala, czerwone lampki awaryjne, pozostałe
+    this.lampy = new Vector4(1, 1, 1, 1);  // cztery niezależne obwody świetlówek
+    this.kanaly = shipPowerLook();
+    this.struga = 1; this.blysk = 0; this.dym = 0; this.gaszenie = false; this.sterowanie = true;
+  }
+
+  ustaw(ok, ciag = STRUGA_LOTU.jalowy) {
+    const s = ok.shipPower, t = s?.t || 0;
+    const L = shipPowerLook(s?.state, t, this.kanaly);
+    this.sterowanie = !ok.zniszczony && powerAllowsEngines(ok);
+    // Po odcięciu zasilania dopalamy resztę paliwa zgodnie z automatem gaszenia MAIN.
+    this.gaszenie = ok.engineIgn?.state === ENGINE_SHUTDOWN;
+    const gasnie = !ok.zniszczony && s?.state === POWER_SHUTDOWN && this.gaszenie;
+    this.struga = this.sterowanie || gasnie ? enginePlumeScale(ok) : 0;
+    this.blysk = this.sterowanie ? engineIgnitionKick(ok) * Math.min(1, 2 * (1 - this.struga)) : 0;
+    this.dym = this.sterowanie || gasnie ? engineSmokeFlow(ok) : 0;
+    this.kadlub.z = ok.zniszczony ? 0 : L.emergency;
+    this.kadlub.w = ok.zniszczony ? 0 : L.level;
+    if (ok.zniszczony) {
+      this.faza.set(-1, 0, 0, 0);
+      this.lampy.setScalar(0);
+      return;
+    }
+    // atlasZar ma w GLB 40 HDR. Na jałowym zostaje ok. 6,5 HDR, przy pełnym ciągu 22,
+    // dopiero zapłon zbliża się do pełnej emisji. Wygaszenie błysku przed końcem zapłonu usuwa skok do jałowego.
+    const zar = this.struga * (0.11 + 0.45 * ciag) + 1.65 * this.blysk;
+    this.faza.set(L.front, L.bridge, L.nav, zar);
+    // Po przejściu fali pali się światło pokładowe. Reflektory zapalają się dopiero po nim.
+    const moc = 0.34 + 0.66 * L.flood;
+    if (!L.flicker) this.lampy.setScalar(moc);
+    else {
+      const u = (t / T.startupTime - T.floodAt[0]) / (T.floodAt[1] - T.floodAt[0]);
+      for (let i = 0; i < 4; i++) this.lampy.setComponent(i, moc * floodFlicker(t, i, u));
+    }
+  }
+
+  // Światła w siatce Core3D. Awaryjne diody w oknach nie oświetlają sąsiednich płyt.
+  mocLampy(l) {
+    const A = this.faza, B = this.kadlub;
+    switch (kanalSwiatla(l.nazwa)) {
+      case OKNO: return Math.min(1, Math.max(0, A.y * 8 - (l.obj & 7)));
+      case NAV: return A.z;
+      default: return this.lampy.getComponent(l.obj & 3) * powerWaveAt(A.x, Math.abs(l.x - B.x) * B.y);
+    }
+  }
+}
+
+// Obliczenie w wierzchołku, przed interpolacją flat PBR. Ziarno obwodu z numeru części modelu
+// (nie z pozycji w świecie ani przydziału w puli). Tak samo liczy mocLampy powyżej.
+export function emisjaZasilana(pbr, kanal, czesc, A, B, lampy) {
+  return Fn(() => {
+    const em = pbr.xyz.mul(B.w).toVar();
+    If(kanal.equal(LAMPA), () => {
+      const d = positionGeometry.x.sub(B.x).abs().mul(B.y);
+      const fala = smoothstep(-T.waveEdge / 2, T.waveEdge / 2, A.x.sub(d));
+      em.assign(pbr.xyz.mul(fala).mul(lampy.element(czesc.mod(int(4)))));
+    }).ElseIf(kanal.equal(OKNO), () => {
+      const grupa = float(czesc.mod(int(8)));
+      const okno = A.y.mul(8).sub(grupa).clamp(0, 1);
+      const awaryjne = select(grupa.equal(0), B.z.mul(1.6).mul(okno.oneMinus()), 0);
+      em.assign(pbr.xyz.mul(okno).add(vec3(1, 0.025, 0.005).mul(pbr.z).mul(awaryjne)));
+    }).ElseIf(kanal.equal(NAV), () => {
+      em.assign(pbr.xyz.mul(A.z));
+    }).ElseIf(kanal.equal(ZAR), () => {
+      em.assign(pbr.xyz.mul(A.w));
+    });
+    return vec4(em, pbr.w);
+  })();
+}

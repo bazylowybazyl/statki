@@ -5,6 +5,7 @@
 // wysyła rozkaz `nastawyWalki` (worker z najbliższym krokiem, lustro od razu). Tryb na żywo: zmiana nie kompiluje nic,
 // pociski w locie lecą dalej z parametrami ze strzału. Domyślne przełączników = `NASTAWY_GRY` (rdzeń bez rozkazu — ×1).
 import { NASTAWY_GRY, OPCJE_ZASIEGU, PREDKOSC_POCISKOW, bronOkretu, nastawyWalki } from '../../okrety-szkielet/walka/bronie.js';
+import { ATLAS_GNIAZDA } from '../../okrety-szkielet/walka/gniazda.js';
 
 const etykietaMnoznika = (k) => `×${String(k).replace('.', ',')}`;
 /** Zasięg broni po mnożniku, zaokrąglony (do opisu opcji). */
@@ -14,7 +15,7 @@ export const PRZELACZNIK_ZASIEGU_DZIAL = Object.freeze({
   id: 'zasiegDzial',
   nazwa: 'Zasięg dział',
   krotko: 'zasięg dział',
-  opis: `Mnożnik zasięgu dział, baterii głównej i wiązek (liczby karty z gry 2D × k). ×1 — dawny (Tempest ${zasiegPo('railgun_mk2', 1)} j., Yamato ${zasiegPo('special_yamato_l', 1)} j.); ×4 (domyślny) — Tempest ${zasiegPo('railgun_mk2', 4)} j., Yamato ${zasiegPo('special_yamato_l', 4)} j.`,
+  opis: `Mnożnik zasięgu dział, baterii głównej i wiązek. Przy ×1 Tempest ma ${zasiegPo(ATLAS_GNIAZDA.duze.bron, 1)} j., a Yamato Capital ${zasiegPo(ATLAS_GNIAZDA.bateria.bron, 1)} j. Przy domyślnym ×4 mają odpowiednio ${zasiegPo(ATLAS_GNIAZDA.duze.bron, 4)} i ${zasiegPo(ATLAS_GNIAZDA.bateria.bron, 4)} j.`,
   opcje: Object.freeze(OPCJE_ZASIEGU.dziala.map((k) => Object.freeze({ wartosc: k, etykieta: k === 1 ? '×1 dawny' : etykietaMnoznika(k) }))),
   domyslna: NASTAWY_GRY.zasiegDzial,
   tryb: 'naZywo'

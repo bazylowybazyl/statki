@@ -25,8 +25,7 @@ import { RODZINY_WIEZ } from './bronie.js';
 
 export const AUTOMAT = Object.freeze({
   maksWskazanych: 8,
-  odswiezS: 0.5,           // [s] wieża automatu wybiera cel od nowa (kolejność listy, bliższy wróg)
-  zapasPochylenia: 0.05    // [rad] cel tuż poza zakresem pochylenia modelu wieży — jeszcze w polu ostrzału
+  odswiezS: 0.5            // [s] wieża automatu wybiera cel od nowa (kolejność listy, bliższy wróg)
 });
 
 /** Wróg dla automatu i salwy bez wskazanych: wroga strona, okręt działa, AI włączone (bierne kukły — tylko wskazane). */
@@ -95,7 +94,7 @@ export function wiezaSiega(ok, w, B, zasieg, P, M, T) {
     const lx = M[0] * ex + M[3] * ey + M[6] * ez, ly = M[1] * ex + M[4] * ey + M[7] * ez, lz = M[2] * ex + M[5] * ey + M[8] * ez;
     const h = Math.max(1, Math.sqrt(lx * lx + ly * ly) - R.t[0] * w.skala);
     const p = Math.atan2(lz - R.t[1] * w.skala, h);
-    if (p < B.katMin - AUTOMAT.zapasPochylenia || p > B.katMax + AUTOMAT.zapasPochylenia) return false;
+    if (p < B.katMin || p > B.katMax) return false;
     hz = R.t[1] * w.skala + 4;
   }
   // wylot: czop + hz w osi „góra” wieży (kolumna 2 M)

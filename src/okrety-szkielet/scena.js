@@ -15,7 +15,7 @@ import { mapaWysokosci, polePowierzchni, probkiPowierzchni, punktyStyku } from '
 import { StykSzkieletu, PRAWO_BELLATORA } from './fizyka/styk.js';
 import { objetoscZMapy } from './fizyka/stykOkretow.js';
 import { Taran, pudlaZModelu } from './fizyka/taran.js';
-import { mocowaniaZJson } from './plyty/mocowania.js';
+import { mocowaniaZJson, macierzNaKwat } from './plyty/mocowania.js';
 import { StanPlyt } from './plyty/plyty.js';
 import { BRONIE, promienWObiekty, pudlaObiektow, strzal } from './plyty/bron.js';
 import { BrylyOkretow } from './plyty/lotOdlamkow.js';
@@ -33,13 +33,20 @@ import { resetSwiata, aktualizujPary, dodajOkret, usunOkret } from './swiat/swia
 import { Walka, KLASA_BRONI_TESTOWEJ } from './walka/walka.js';
 // AGENT (krok 2 — napęd, 2026-12-13): automat napędu gracza (warp, hipercruise, TRAVEL TO) — `naped/`; tworzy go worker
 import { krokNapedu, zastosujKinematyke } from './naped/wpiecie.js';
-import { przygotujLot, sterPionowy, zastosujLot } from './lotPlanetarny.js';
+import { przygotujLot, sterPionowy, zastosujLot, resetLotu } from './lotPlanetarny.js';
+import { oddajStery } from './aerodynamika.js';
+import { krokWraku, krokPlytWraku } from './wrakPlanety.js';
+import { createShipPower, powerAllowsEngines, shipPowerOn } from '../game/shipPower.js';
+import { createEngineIgnition, engineRunning } from '../game/engineIgnition.js';
+import { krokZasilania, ciagSilnika } from './naped/zasilanie.js';
 // AGENT (krok 5 — AI): pilot i mózg NPC (`ai/`) — strony okrętów, decyzje 10 Hz, stery modelu lotu; lustro trzyma stan z migawki
 import { AiSceny } from './ai/ai.js';
 // AGENT (wnętrzności, 2026-12-14): rdzeń reaktora, ciąg z żywych silników, śmierć okrętu (zdarzenia dla obrazu) — `wnetrznosci/`
 import { Wnetrznosci } from './wnetrznosci/wnetrznosci.js';
 // AGENT (bomby, 2026-12-15): bomba atomowa i plazmowa z dema miasta (klawisze 5 / 6 gry) — `walka/bomby.js`
 import { Bomby } from './walka/bomby.js';
+import { Superbronie } from './walka/superbronie.js';
+import { BateriaDeimosa } from './walka/deimos.js';
 // AGENT (myśliwce, 2026-12-15): eskadry maszyn (mózg i pilot ze starej gry, start z wyrzutni, broń przez pulę walki) — `mysliwce/`
 import { Mysliwce } from './mysliwce/mysliwce.js';
 import { PowrotyFal } from './plyty/powrotFali.js';
@@ -94,14 +101,16 @@ export function daneModelu(sj, pj, glbPlyt, { uklad = null, klucz = '', nazwa = 
   const M = mocowaniaZJson(pj, com, uklad);
   const glb = partieZGlb(glbPlyt, new Map(pj.obiekty.map((o, i) => [o.nazwa, i])), M, com, uklad);
   glb.trafienia.aabb = pudlaObiektow(glb.trafienia, M.n);
-  const mapa = mapaWysokosci(glb.trafienia.pos, glb.trafienia.tri, 4);
+  const mapa = mapaWysokosci(glb.trafienia.pos, glb.trafienia.tri, 4, { czesc: pj.obiekty, triStart: glb.trafienia.triStart });
   const pole = polePowierzchni(mapa);
   let objetosc = 0, zLo = Infinity, zHi = -Infinity;
   for (let c = 0; c < mapa.W * mapa.H; c++) if (Number.isFinite(mapa.top[c])) {
     objetosc += (mapa.top[c] - mapa.bot[c]) * mapa.cell * mapa.cell;
     if (mapa.bot[c] < zLo) zLo = mapa.bot[c]; if (mapa.top[c] > zHi) zHi = mapa.top[c];
   }
-  const masa = GESTOSC * objetosc;
+  // Przeniesienie tych samych dział między pokładami nie zmienia masy okrętu.
+  // Eksport zachowuje objętość uzbrojonego modelu sprzed przestawienia wież.
+  const masa = GESTOSC * (pj.objetoscDoMasy ?? objetosc);
   const twardosc = twardoscModelu(klucz);
   // promień (rama P0) i obrys mapy — kadr, cień, układ sceny
   let R = 0;
@@ -178,6 +187,8 @@ export class OkretSzkieletu {
     this.d = d;
     this.id = 0;                  // tożsamość w świecie (`swiat/swiatOkretow.js`)
     this.walka = null;            // wieże (`walka/walka.js`, leniwie)
+    this.shipPower = createShipPower();
+    this.engineIgn = createEngineIgnition();
     this.tarcza = undefined;      // tarcza (`tarcze/tarcza.js`, leniwie — `Walka.tarczaOkretu`; null — model bez tarczy)
     // krok 5 (AI): strona, rekord AI (worker) / stan AI z migawki (lustro), ostatni styk okręt ↔ okręt — pola od początku
     // (jeden kształt obiektu: mózg czyta je w takcie bez dostępu polimorficznego)
@@ -198,6 +209,7 @@ export class OkretSzkieletu {
     this.stan = new StanPlyt(d.M, { P0: this.model.P0, stopnie: stopnieWezlow(sz), mapa: d.mapa, com: [0, 0, 0],
       klasy: d.pj, los: this.los, twardosc: d.twardosc || 1, lustro, trafienia: d.glb.trafienia });
     if (!lustro) this.styk.plyty = this.stan;
+    this.deimos = d.klucz === 'supercapital-mars' ? new BateriaDeimosa(this) : null;
     // części udające konstrukcję (kratownica pocięta w komórki) — ukryte: konstrukcję rysują bryły belek fizyki
     for (let o = 0; o < d.M.n; o++) if (/^czesc__kratownica/.test(d.M.nazwa[o])) this.stan.ukryj(o);
     this.X = new Float64Array(sz.n * 3);
@@ -205,6 +217,7 @@ export class OkretSzkieletu {
     this._Xobraz = Float64Array.from(this.X);
     this.czescWezla = new Uint8Array(sz.n);       // 1 — węzeł odciętej części (ciało ≠ główne): obraz bez ugięcia sprężystości      // X z chwili ostatniego znakowania obrazu (`poKroku`, „OBRAZ ZA CZĘŚCIAMI”)
     this.zerw = new Uint8Array(sz.a.length); this.plast = new Float32Array(sz.a.length); this.zerwLicz = 0;
+    this.maskaCiecia = new Uint8Array(sz.a.length);
     // stan okrętu: działający (stabilizatory) albo wrak; belki główne do progu rozbicia
     this.dzialajacy = false; this.wrakPowod = null; this.spec = null; this.mnoznikStab = 1; this.wezly0 = this.model.bodies[0].activeNodes;
     let ng = 0; for (let e = 0; e < sz.a.length; e++) if (sz.klasa[e] === K.glowna) ng++;
@@ -247,11 +260,18 @@ export class OkretSzkieletu {
   }
 
   /** Poza ciała głównego w świecie: początek modelu (x, y, z — oś MAIN modelu) i kurs; prędkość (vx, vy). */
-  ustawPoze(x, y, z, yaw, vx = 0, vy = 0, vz = 0) {
+  ustawPoze(x, y, z, yaw, vx = 0, vy = 0, vz = 0, R = null) {
     const b = this.model.bodies[0], com = this.d.com, c = Math.cos(yaw), s = Math.sin(yaw);
     // ciało = rama P0 (model − com): położenie ciała = początek modelu + Rz · com
     b.pos.x = x + c * com[0] - s * com[1]; b.pos.y = y + s * com[0] + c * com[1]; b.pos.z = z + com[2];
     b.quat.x = 0; b.quat.y = 0; b.quat.z = Math.sin(yaw / 2); b.quat.w = Math.cos(yaw / 2);
+    if (R) {
+      const q = macierzNaKwat(R, new Float64Array(4), 0);
+      b.quat.w = q[0]; b.quat.x = q[1]; b.quat.y = q[2]; b.quat.z = q[3];
+      b.pos.x = x + R[0]*com[0] + R[1]*com[1] + R[2]*com[2];
+      b.pos.y = y + R[3]*com[0] + R[4]*com[1] + R[5]*com[2];
+      b.pos.z = z + R[6]*com[0] + R[7]*com[1] + R[8]*com[2];
+    }
     b._rotTick = -1;
     b.vel.x = vx; b.vel.y = vy; b.vel.z = vz;
     b.angVel.x = 0; b.angVel.y = 0; b.angVel.z = 0;
@@ -409,6 +429,7 @@ export class ScenaSzkieletu {
     this.wnetrznosci = new Wnetrznosci(this);
     // bomby (`walka/bomby.js`): zrzut rozkazem `bomba`, lot i fala wybuchu w kroku po walce; reset czyści
     this.bomby = new Bomby(this);
+    this.superbronie = new Superbronie(this);
     // myśliwce (`mysliwce/`): rozkazy `mysliwce`, krok po walce; przełączniki przeżywają reset, maszyny — nie
     this.mysliwce = new Mysliwce(this, { granicaZ: LOT_3D.granicaZ });
     this.powrotyFal = new PowrotyFal();
@@ -479,7 +500,9 @@ export class ScenaSzkieletu {
     // wnętrzności: zdarzenia sprzed resetu nie idą w wyniku rozkazu (lustro ma nowe okręty), wrak gracza od nowa
     this.wnetrznosci.poczatekKroku();
     this._graczWrak = false;
+    resetLotu(this.planeta21);
     this.bomby.wyczysc();
+    this.superbronie.reset();
     this.mysliwce?.wyczysc();
     this.powrotyFal.n = 0;
   }
@@ -577,6 +600,7 @@ export class ScenaSzkieletu {
     const t0 = performance.now();
     const T = this.taran, st = this.stat, cel = this.cel;
     this.wnetrznosci.poczatekKroku();
+    krokZasilania(this, DT);
     this.walka.male.nowyKrok();      // małe cele (`walka/maleCele.js`): licznik kroku przed ruchem rakiet, myśliwców, bomb
     aktualizujPary(this);           // pary styku z siatki (okręty dodane / rozjechane)
     this.bryly.poczatekKroku();     // ramy okrętów przed krokiem (także po teleporcie) — początek odcinków ruchu odłamków
@@ -597,17 +621,20 @@ export class ScenaSzkieletu {
       // w skoku i hipercruise'ie (prowadzenie kinematyczne) — nieaktywny, wraca po wyjściu (rozstrzygnięcie 2026-12-15)
       const Tg = this.gracz.tarcza;
       const poleJest = !!(this.tarczeWl && Tg && Tg.wl && (Tg.stan === STAN_TARCZY.AKTYWNA || Tg.stan === STAN_TARCZY.ROZRUCH));
-      const postawaChce = this.postawaTarcz && poleJest;
+      const postawaChce = this.postawaTarcz && poleJest && shipPowerOn(this.gracz);
       if (this.naped) this.naped.postawa = postawaChce ? POSTAWA_TARCZ : null;   // autopilot zna mniejsze przyspieszenia
       const nap = this.naped ? krokNapedu(this, DT) : null;
-      const strefa = this.planeta21 && przygotujLot(this.planeta21, this.gracz, s, nap);
+      const strefa = this.planeta21 && przygotujLot(this.planeta21, this.gracz, s, nap, this.naped?.ostatniaPodroz);
       const vz0 = s.vz, om0 = s.omega;
       this._postawaEfekt = postawaChce && !(nap && nap.kinematyka);
       const wejL = nap && nap.stery ? nap.stery : this.wejscie;
-      if (nap && nap.kinematyka) zastosujKinematyke(this, nap); else {
+      const sterowanie = powerAllowsEngines(this.gracz);
+      if (nap && nap.kinematyka) zastosujKinematyke(this, nap); else if (sterowanie) {
       this.wnetrznosci.ciagLotu(this.gracz, s);     // ciąg z żywych silników (wnętrzności; wył. — pełny)
+      s.ciag *= ciagSilnika(this.gracz, wejL);
       postawaLotu(s, this._postawaEfekt);           // tryb TARCZE: limit lotu, ciąg i obrót (dawna postawa)
-      krokLotu(s, wejL, DT);
+      if (strefa) oddajStery(strefa,wejL);
+      krokLotu(s, wejL, DT, strefa && (strefa.stan.reczny || strefa.hamowanie) ? strefa : null);
       if (strefa) sterPionowy(strefa, s, wejL, DT);
       // ster dysz (obraz): przyspieszenia z modelu lotu w udziałach tabeli — pion (+ w górę; utrzymanie wysokości
       // też pracuje dyszami), bok (Q / E), obrót (A / D i hamowanie obrotu)
@@ -617,24 +644,36 @@ export class ScenaSzkieletu {
         sd.obrot = cl((s.omega - om0) / DT / Math.max(1e-6, s.spec.turnAccel * Math.PI / 180)); }
       if (!strefa) { b.vel.x = s.vx; b.vel.y = s.vy; b.vel.z = s.vz; b.angVel.z = s.omega; }
       }
-      if (strefa) zastosujLot(strefa, this.gracz, s, true, DT, LOT_3D.poziomuj);
+      if (strefa) {
+        zastosujLot(strefa, this.gracz, s, sterowanie, DT, LOT_3D.poziomuj);
+        if (strefa.stan.naGruncie || strefa.stan.rozbity) {
+          this.sterDysz.pion = this.sterDysz.bok = this.sterDysz.obrot = 0;
+        }
+        if (strefa.nowaKolizja) {
+          strefa.nowaKolizja = false;
+          this.wnetrznosci.uderzenieWGrunt(this.gracz, strefa.stan, strefa.podwozie);
+        }
+      }
       else {
       const dz = b.pos.z - (this.zStartu ?? b.pos.z), G = LOT_3D.granicaZ;
       if ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0)) { b.vel.z = 0; s.vz = 0; }
       // model lotu poziomuje kadłub gracza: ω w osiach x / y obraca „górę” kadłuba ku +Z (kurs zostaje sterem)
-      { const R = this.gracz.model.D._refreshRot(b), k = LOT_3D.poziomuj; b.angVel.x = k * R[5]; b.angVel.y = -k * R[2]; }
+      if (sterowanie) { const R = this.gracz.model.D._refreshRot(b), k = LOT_3D.poziomuj; b.angVel.x = k * R[5]; b.angVel.y = -k * R[2]; }
       }
       const w = wejL;
-      if (s.ciagGlowny || w.lewo || w.prawo || w.bokL || w.bokP || w.wstecz || w.gora || w.dol) this.gracz.model.D.wake(b, this.gracz.model.D.config.wakeHoldFrames);
+      if (sterowanie && (s.ciagGlowny || w.lewo || w.prawo || w.bokL || w.bokP || w.wstecz || w.gora || w.dol)) this.gracz.model.D.wake(b, this.gracz.model.D.config.wakeHoldFrames);
       tLot = performance.now() - a;
     }
+    // Po utracie sterowności ciała wraku uderzają w teren niezależnie.
+    if (this.gracz?.zniszczony && this.planeta21?.stan.rozbity)
+      krokWraku(this.planeta21, this.gracz, DT);
     if (T.aktywny) T.przewiduj(DT);
     // AI okrętów (krok 5): decyzje w takcie i pilot (stery modelu lotu) — przed krokiem silnika, w miejscu stabilizatorów
     { const a = performance.now(); this.ai.krok(this._krokSwiata); st.aiMs = performance.now() - a; }
     // stabilizatory działających kukieł (przed krokiem silnika: hamują ruch, zanim styk go przeliczy)
     for (const ok of this.kukly) {
       if (ok.ai && ok.ai.steruje) continue;          // pilot AI steruje (ster dysz z pilota)
-      if (ok.dzialajacy) ok.stabilizuj(DT, this.trybStabilizatorow === 'mocne' && this.czas - (ok.ostatniStyk ?? -1e9) < STABILIZATOR.oknoMocnych);
+      if (ok.dzialajacy && shipPowerOn(ok) && engineRunning(ok)) ok.stabilizuj(DT, this.trybStabilizatorow === 'mocne' && this.czas - (ok.ostatniStyk ?? -1e9) < STABILIZATOR.oknoMocnych);
       else { const s2 = ok.ster; s2.x = s2.y = s2.z = s2.obrot = 0; }
     }
     let tS = 0, tSil = 0;
@@ -694,7 +733,7 @@ export class ScenaSzkieletu {
     // i POKAZANIE pola (`pokaz`) — tylko przy żywym polu, poza skokiem i hipercruise'em (`_postawaEfekt`)
     if (this.gracz && this.gracz.tarcza) {
       const Tg = this.gracz.tarcza;
-      Tg.postawa = !!(this.postawaTarcz && this.tarczeWl && !this.gracz.zniszczony);
+      Tg.postawa = !!(this.postawaTarcz && this.tarczeWl && !this.gracz.zniszczony && shipPowerOn(this.gracz));
       Tg.pokaz = !!this._postawaEfekt && !this.gracz.zniszczony;
     }
     { const a = performance.now(); this.walka.krok(); st.walkaMs = performance.now() - a; }
@@ -705,6 +744,8 @@ export class ScenaSzkieletu {
     // wnętrzności: rdzenie (trafienia walki tego kroku, taran), silniki, śmierć od rdzenia
     this.wnetrznosci.krok();
     if (this.powrotyFal.n) this.powrotyFal.krok(this.okrety, this.czas);
+    if (this.gracz?.zniszczony && this.planeta21?.stan.rozbity)
+      krokPlytWraku(this.planeta21, this.gracz.stan, this.czas, DT, st.kroki);
     const dt = performance.now() - t0;
     st.kroki++; st.fizMs = dt; if (dt > st.fizMax) st.fizMax = dt;
     st.stykMs = tS; st.silnikMs = tSil; st.lotMs = tLot;
@@ -808,7 +849,8 @@ export class ScenaSzkieletu {
    */
   _promien(ok, ox, oy, oz, dx, dy, dz) {
     ok.stan.pozyWolnychDoPromienia(ok.model);       // płyty w locie: pozy z lotu analitycznego (obraz liczy je na karcie)
-    const tp = promienWObiekty(ok.stan, ok.d.glb.trafienia, ox, oy, oz, dx, dy, dz, (o) => ok.stan.stan[o] >= 2);
+    const tp = promienWObiekty(ok.stan, ok.d.glb.trafienia, ox, oy, oz, dx, dy, dz,
+      (o) => ok.stan.stan[o] >= 2 || (ok.stan.stan[o] === 1 && !ok.stan.lotAktywny(o)));
     const tb = promienWBelki(ok.sz, ok.X, ok.zerw, ox, oy, oz, dx, dy, dz);
     let traf = tp;
     if (tb && (!tp || tb.t < tp.t)) traf = { o: -1, belka: tb.e, t: tb.t, x: tb.x, y: tb.y, z: tb.z, nx: -dx, ny: -dy, nz: -dz };
@@ -821,10 +863,10 @@ export class ScenaSzkieletu {
     ok.ostatniStyk = this.czas;
     // belki szkieletu na torze pocisku (energia, która przeszła przez płyty) i w promieniu wybuchu
     if (traf.ro) {
-      const E = traf.o >= 0 ? w.reszta : bron.obrazenia;
+      const E = w.reszta;
       const hpTab = ok.hpBelek || (ok.hpBelek = new Float32Array(ok.sz.a.length).fill(NaN));
       // wnętrzności: wejście toru w komorę reaktora → energia, która do niej doszła (po płycie i belkach przed nią)
-      const tR = this.wnetrznosci.tRdzenia(ok, traf.ro, traf.rd);
+      const tR = E > 0 ? this.wnetrznosci.tRdzenia(ok, traf.ro, traf.rd) : NaN;
       const r = belkiStrzalu(ok.sz, ok.X, ok.zerw, ok.d.twardosc || 1, bron, E, traf.ro[0], traf.ro[1], traf.ro[2], traf.rd[0], traf.rd[1], traf.rd[2], 0, traf.x, traf.y, traf.z, hpTab, tR);   // tor od początku: trafiony bywa odłam w środku kadłuba
       w.rdzen = this.wnetrznosci.poTrafieniu(ok, bron, r.przyRdzeniu, traf.x, traf.y, traf.z);
       w.belkiZerwane = ok.model.zerwijBelki(r.belki);

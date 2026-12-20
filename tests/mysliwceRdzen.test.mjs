@@ -146,11 +146,18 @@ test('wrogi nosiciel (przełącznik): Bellator z AI wypuszcza maszyny piratów p
   wrog(sc, 7000, { ai: true });
   kroki(sc, 6);
   assert.equal(M.n, 0, 'rdzeń domyślnie bez wrogich nosicieli');
+  assert.equal(M.licz.starty, 0);
   M.rozkaz('wrogNosiciele', true);
-  kroki(sc, 6);
-  const piraci = M.lista.filter((f) => f.isPirate);
-  assert.ok(piraci.length >= 4, `maszyny piratów: ${piraci.length}`);
-  assert.ok(piraci.every((f) => f.squad.leader && f.squad.leader.__widok), 'nosiciel jako lider');
+  // Sprawdzamy start całej partii. CIWS Atlasa może ją zestrzelić przed końcem próby.
+  const piraci = new Set();
+  kroki(sc, 6, () => {
+    for (const f of M.lista) if (f.isPirate) {
+      piraci.add(f.id);
+      assert.ok(f.squad.leader?.__widok, 'nosiciel jako lider');
+    }
+  });
+  assert.ok(piraci.size >= 4, `maszyny piratów: ${piraci.size}`);
+  assert.equal(piraci.size, M.licz.starty);
 });
 
 test('reset (F9) czyści maszyny, kolejkę i rozkaz', BEZ, async () => {

@@ -190,7 +190,7 @@ export function materialCienia(Z) {
 }
 
 // ── DYSK FALI ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-/** Oś u i v płaszczyzny dysku o normalnej N: baza ciągła dla N.z > −1 (dysk obraca się w locie — włókna nie przeskakują). */
+/** Osie u i v stałej płaszczyzny dysku o normalnej N. Baza jest ciągła dla N.z > −1. */
 const bazaDysku = (N) => {
   const a = zm('float', float(1).div(max(N.z.add(1), 0.02))), b = zm('float', N.x.mul(N.y).mul(a).negate());
   return [zm('vec3', vec3(float(1).sub(N.x.mul(N.x).mul(a)), b, N.x.negate())), zm('vec3', vec3(b, float(1).sub(N.y.mul(N.y).mul(a)), N.y.negate()))];

@@ -36,8 +36,11 @@ const count = (s, re) => (s.match(re) || []).length;
 test('płytki: na powierzchni pola, w pojemności slotu, heksy o bokach ~odstęp / √3, deterministyczne', BEZ, async () => {
   const { ksztaltTarczy, polePunktu, binPunktu } = await import('../src/okrety-szkielet/tarcze/ksztalt.js');
   const { plytkiTarczy, PLYTKA_FLOAT } = await import('../src/3d/shield/plytkiTarczy3D.js');
-  const { POJEMNOSC_3D } = await import('../src/3d/shield/shieldPool3D.js');
-  for (const k of ['atlas', 'bellator', 'iron-skull']) {
+  const { POJEMNOSC_3D, MODELE_3D } = await import('../src/3d/shield/shieldPool3D.js');
+  const { TARCZE_MODELI } = await import('../src/okrety-szkielet/tarcze/tarcza.js');
+  const modele = Object.keys(TARCZE_MODELI).filter((k) => TARCZE_MODELI[k]);
+  assert.ok(modele.length <= MODELE_3D, 'wszystkie modele z tarczą mieszczą się w puli');
+  for (const k of modele) {
     const K = ksztaltTarczy(await daneModelu(k));
     const P = plytkiTarczy(K, POJEMNOSC_3D);
     assert.ok(P.n > POJEMNOSC_3D * 0.6 && P.n <= POJEMNOSC_3D, `${k}: płytek ${P.n}`);

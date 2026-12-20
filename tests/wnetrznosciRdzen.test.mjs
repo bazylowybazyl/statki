@@ -162,9 +162,97 @@ test('migawka: stan wnętrzności i zdarzenia kroku trafiają do lustra', BEZ, a
   const oL = lustro.kukly[0];
   assert.equal(oL.zniszczony, true);
   assert.equal(oL.wnStan.rdzenZniszczony, true);
+  assert.equal(oL.wnStan.kadlub, 0);
   assert.equal(lustro.wnetrznosci.wl, true);
   assert.equal(lustro.wnetrznosci.zdKroku[0], TYP_WN.RDZEN);
   assert.equal(lustro.gracz.wnStan.ciag, 1);
+});
+
+test('kadłub: nadcięcie zmienia migawkę bez oderwania płyty, przełącznik i reset nie zostawiają starego odczytu', BEZ, async () => {
+  const { zbierzKrok, zastosujKrok } = await zModulow();
+  const sc = await scena(), lustro = await scenaAi('atlas', ['bellator'], { lustro: true });
+  const krok = () => { sc.krok(); zastosujKrok(lustro, zbierzKrok(sc, 0)); };
+  krok();
+  const c = sc.kukly[0], l = lustro.kukly[0];
+  assert.equal(l.wnStan.kadlub, 1);
+  const w = sc.strzelM('lekka', -150, 0, 400, 0, 0, -1, c);
+  assert.ok(w.traf && !w.oderwane.length && !w.belkiZerwane);
+  krok();
+  assert.ok(c.wn.kadlub > 0.99 && c.wn.kadlub < 1);
+  assert.equal(l.wnStan.kadlub, c.wn.kadlub);
+  const po = c.wn.kadlub;
+  krok();
+  assert.equal(c.wn.kadlub, po, 'bez kolejnego trafienia ubytek nie nalicza się ponownie');
+  sc.wnetrznosci.ustaw(false); krok();
+  assert.equal(l.wnStan.kadlub, null);
+  sc.wnetrznosci.ustaw(true); krok();
+  assert.equal(l.wnStan.kadlub, po);
+  sc.reset(); sc.krok();
+  assert.equal(sc.kukly[0].wn.kadlub, 1);
+});
+
+test('wybuch na kilku płytach nie dodaje ich energii do przebicia po torze', BEZ, async () => {
+  const { bronOkretu } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const rakieta = bronOkretu('missile_rack');
+  for (const bron of [rakieta, { ...rakieta, falaWewnatrz: null }]) {
+    const sc = await scena(), c = sc.kukly[0];
+    const traf = sc._promien(c, -150, 0, 400, 0, 0, -1);
+    const hp = c.stan.hp[traf.o], poch = Math.min(hp, bron.obrazenia * c.stan.pochlanianie[traf.o]);
+    const w = sc._trafienie(c, traf, bron, traf.rd, 0, 0);
+    assert.ok(w.pochloniete > poch, 'fala objęła również sąsiednie płyty');
+    assert.equal(w.reszta, bron === rakieta ? 0 : bron.obrazenia - poch);
+  }
+});
+
+test('Bellator dziobem z 5 km: pełna salwa rakiet Atlasa otwiera pancerz i nie przebija się wprost do reaktora', BEZ, async () => {
+  const { NASTAWY_GRY } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const { DT } = await import('../src/okrety-szkielet/stale.js');
+  const sc = await scena(), c = sc.kukly[0], g = sc.gracz, p = g.model.bodies[0].pos, W = sc.walka;
+  c.ustawPoze(p.x + 5000, p.y, p.z, Math.PI);
+  sc.tarczeWl = true;
+  W.ustawNastawy(NASTAWY_GRY);
+  W.ustawObrone('wszyscy'); W.obronaOkretu(c.id, true);
+  for (let i = 0; i < 1.5 / DT; i++) sc.krok();
+  W.celeWskazane(g.id, [c.id]); W.salwaRakiet(g.id);
+  for (let i = 0; i < 9 / DT; i++) sc.krok();
+  assert.equal(W.licz.rakWystrzelone, 57);
+  assert.ok(W.licz.rakTarcza > 0 && W.licz.rakKadlub > 0);
+  assert.ok(c.stan.licz.oderwane > 100 && c.wn.kadlub < 0.9, 'rakiety muszą wyrwać poszycie');
+  assert.ok(c.wn.kadlub > 0 && c.wn.hp > 0 && c.dzialajacy, c.wrakPowod);
+});
+
+test('Bellator burtą: kilka salw samego Yamato w jeden punkt rozbija kadłub mimo sprawnego reaktora', BEZ, async () => {
+  const { GRUPY, NASTAWY_GRY, bronOkretu } = await import('../src/okrety-szkielet/walka/bronie.js');
+  const { ZD_STRZAL, indeksBroni } = await import('../src/okrety-szkielet/walka/walka.js');
+  const { DT } = await import('../src/okrety-szkielet/stale.js');
+  const { TYP_WN, ZD_WN } = await zModulow();
+  const sc = await scena(), c = sc.kukly[0], g = sc.gracz, p = g.model.bodies[0].pos, W = sc.walka;
+  c.ustawPoze(p.x + 3000, p.y, p.z, Math.PI / 2);
+  W.ustawNastawy(NASTAWY_GRY);
+  const yamato = bronOkretu('special_yamato_cannon'), bi = indeksBroni(yamato.id);
+  const okres = yamato.przeladowanie / DT;
+  for (let i = 0; i < 1.5 / DT; i++) sc.krok();
+  W.ogien(g.id, GRUPY.BATERIA, true, { okret: c.id, lokalny: [180, 0, 0] });
+  // Wieże przeładowują się z rozrzutem. Grupujemy strzały rozdzielone krótkimi odstępami.
+  let ostatni = -Infinity, salwy = 0;
+  for (let k = 0; k < 6 * okres && c.dzialajacy; k++) {
+    sc.krok();
+    for (let i = 0; i < W.nStrzalow; i++) {
+      const o = i * ZD_STRZAL;
+      if (W.strzaly[o + 9] !== bi || W.strzaly[o + 10] !== g.id) continue;
+      if (k - ostatni > okres / 2) salwy++;
+      ostatni = k;
+    }
+  }
+  assert.ok(salwy >= 3 && salwy <= 5, `salwy do wraku: ${salwy}`);
+  assert.equal(c.wrakPowod, 'utrata nośności kadłuba');
+  assert.ok(c.zerwLicz > 0, 'ciężkie działa zrywają belki');
+  assert.equal(c.wn.hp, c.wn.hpMax); assert.equal(c.wn.kadlub, 0);
+  assert.equal(c.zniszczony, true); assert.equal(c.dzialajacy, false);
+  const wn = sc.wnetrznosci;
+  assert.ok(wn.zd.subarray(0, wn.nZd * ZD_WN).some((v, i) => i % ZD_WN === 0 && v === TYP_WN.SMIERC));
+  for (let i = 0; i < 10; i++) sc.krok();
+  assert.equal(wn.licz.smierci, 1); assert.equal(wn.licz.rdzenZniszczone, 0);
 });
 
 test('krok wnętrzności bez alokacji w stanie ustalonym', BEZ, async () => {

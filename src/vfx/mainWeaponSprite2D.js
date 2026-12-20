@@ -40,6 +40,9 @@ const VARIANTS = Object.freeze({
   vulcan_minigun: VULCAN, gatling_s: VULCAN,
   helios_laser: HELIOS, helios_laser_s: HELIOS, helios_lance_l: HELIOS,
   heavy_autocannon: HEAVY, heavy_autocannon_l: HEAVY,
+  // Podgląd 2D Kła — wyloty jak w modelu Iron Skulla.
+  pirate_fang: { ...HEAVY, base: [-14, -15, 32, 30], barrels: [[10, -5.28, 41.68, 7], [10, 5.28, 41.68, 7]] },
+  mars_phobos: { ...PULSE, base: [-30, -30, 55, 60], barrels: [[20, -11, 46, 9], [20, 11, 46, 9]], recoil: 0 },
   armata_mk1: ARMATA, beam_continuous: CONTINUOUS, beam_pulse: PULSE
 });
 

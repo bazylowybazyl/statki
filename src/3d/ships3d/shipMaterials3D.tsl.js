@@ -185,7 +185,12 @@ export function createShipMaterial(o = {}) {
   // paleta k pod indeksami k · SHIP3D_MAT_COUNT + materiał, wybór węzłem o.paletteIndex.
   const palSets = o.palettes && o.paletteIndex ? o.palettes : [o.palette || null];
   const pal = [];
-  for (const ov of palSets) for (let i = 0; i < PAL.length; i++) pal.push({ ...PAL[i], ...(ov?.[i] || {}) });
+  // Wieże wyjęte z kadłuba GLB zachowują jego farby w dalszych slotach wspólnego materiału.
+  const slots = SHIP3D_MAT_COUNT + (o.extraPalette?.length || 0);
+  for (const ov of palSets) {
+    for (let i = 0; i < PAL.length; i++) pal.push({ ...PAL[i], ...(ov?.[i] || {}) });
+    if (o.extraPalette) pal.push(...o.extraPalette);
+  }
   // Stałe nazwy buforów (pułapka 25): bez nich nazwa bufora to id węzła — każdy model miał inny WGSL i własny
   // pipeline, więc model, którego nie było na ekranie ładowania (piraci bazy, wezwania), kompilował się w klatce.
   const colors = uniformArray(pal.map((p) => new THREE.Color(p.color)), 'color').setName('ship3dPalColor');
@@ -193,9 +198,9 @@ export function createShipMaterial(o = {}) {
   const emis = uniformArray(pal.map((p) => new THREE.Color(p.emissive)), 'color').setName('ship3dPalEmis');
 
   const aMat = attribute('aMat', 'float');
-  const id = clamp(aMat.add(0.5), 0, SHIP3D_MAT_COUNT - 1).toInt();
+  const id = clamp(aMat.add(0.5), 0, slots - 1).toInt();
   const palBase = palSets.length > 1
-    ? clamp(o.paletteIndex.add(0.5), 0, palSets.length - 1).toInt().mul(int(SHIP3D_MAT_COUNT))
+    ? clamp(o.paletteIndex.add(0.5), 0, palSets.length - 1).toInt().mul(int(slots))
     : null;
   const pid = palBase ? id.add(palBase) : id; // wpis palety: materiał w palecie instancji
   const P = pbr.element(pid);

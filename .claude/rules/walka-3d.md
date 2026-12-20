@@ -7,11 +7,11 @@ paths:
   - "src/3d/okretySzkielet/lukPlytyTSL.js"
   - "src/3d/okretySzkielet/indeksPlyt.js"
   - "src/okrety-szkielet/fizyka/stykOkretow.js"
-  - "scripts/walka-odgiecia.mjs"
+  - "scripts/walka-*.mjs"
   - "tests/odgieciaPlyt.test.mjs"
   - "src/okrety-szkielet/swiat/**"
   - "src/gra/walka/**"
-  - "src/3d/okretySzkielet/wieze3D.js"
+  - "src/3d/okretySzkielet/wieze*.js"
   - "src/3d/okretySzkielet/lodWiez.js"
   - "tests/lodWiez.test.mjs"
   - "src/3d/okretySzkielet/partia.js"
@@ -33,7 +33,7 @@ paths:
 
 ## Co gracz ma
 
-- Atlas strzela z wież na swoich gniazdach: działa (12 × Tempest Ion Mk II), bateria główna (8 × Yamato L), rakiety (19 komór
+- Atlas strzela z wież na swoich gniazdach: działa (12 × Tempest Ion Mk II), bateria główna (8 × Yamato Capital), rakiety (19 komór
   pionowych, Cruise Missile Rack). KIEROWANIE OGNIEM (§ niżej): 1 / 2 — działa / bateria AUTO ↔ RĘKA (domyślnie działa
   AUTO, bateria RĘKA), LPM — spust grup w RĘCE (trzymany = seria według kadencji wież), 3 — salwa rakiet w cele, lewy Ctrl
   albo C trzymany — tryb namierzania (LPM wskazuje / zdejmuje cel). Kursor = punkt celowania grup w RĘCE: okręt pod kursorem
@@ -44,7 +44,9 @@ paths:
 - Obrona punktowa: 19 × CIWS na małych gniazdach Atlasa sama zestrzeliwuje rakiety (i myśliwce — przez kontrakt małych celów)
   wroga (§ „Obrona punktowa”); przełącznik F2 „Obrona punktowa”, „Wygląd CIWS”; w kokpicie „PD 19/19”.
 - Wieże są cechą KAŻDEGO okrętu (Bellator 20, w tym 6 × CIWS, frachtowiec 3 × laser PD, Iron Skull 12), a rozkaz ognia
-  przyjmuje okręt i cel.
+  przyjmuje okręt i cel. Custos ma po 2 wieże Tempest Mk II i Helios PD, Hasta po 4. Rozmiar z `klasaWiez`
+  w rejestrze (Custos S, Hasta M, Atlas Capital, domyślnie L). W pauzie do pierwszej migawki walki obraz
+  pokazuje wieże w położeniu spoczynkowym z gniazd.
   NPC strzelają z AI (krok 5, reguła `ai-gry`): mózg pisze cel i spust wież okrętu; wieża NPC z `W.tylkoWZasiegu` strzela
   tylko na cel w swoim zasięgu, okręt, który przestał działać, nie strzela, a gracz-duch (skok, hipercruise) nie dostaje
   trafień.
@@ -66,12 +68,37 @@ paths:
   pchnięcia węzłów, wybuch rakiet, prędkość, zasięg, kadencja, rozrzut, lufy, salwa, obrót wieży, zakres pochylenia);
   `RODZINY_WIEZ` — czop, lufy, wylot, pochylenie modeli broni 3D (liczby z `weapons3D.js` — zgodność pilnuje test);
   `skalaWiezy` = `weapon3DScale`.
+- Obrażenia w kadłub (`plyty/bron.js`, `bronBelki.js`): `strzal().reszta` to energia na torze po bezpośrednio
+  trafionej płycie. Fala uszkadza sąsiednie płyty osobno. Cruise (`missile_rack` i testowa rakieta F7) wybucha
+  na powierzchni. Pełne obrażenia na tarczę i poszycie, bez cięcia po torze, wewnętrzna fala × `FALA_WEWNATRZ`
+  (0,05) na wgniecenie, belki i komorę. Wybuch na lecącym odłamku razi w promieniu, bez wgniecenia kadłuba.
+  Yamato przecina szkielet. Wytrzymałość i przyczyny wraku opisuje reguła `zniszczenia-kadluba`.
+  Pojedynki z AI sprawdza `node scripts/walka-kadlub.mjs`.
 - `walka/gniazda.js` — wieże z danych szkieletu (`plyty.json`): `czesc__bron-<rodzaj>-NNN` (wieża jest częścią modelu:
-  czop w `transformacja.poczatek`, obraz chowa część i rysuje model broni — poza Iron Skullem, którego wieże pirackie nie
-  mają modelu 3D — `rodzinaObrazu` null, rysuje je samo GLB; `rodzina` zostaje dla geometrii wylotu) i `czesc__gniazdo-NNN` Atlasa (rodzaj z rozmiaru pudła — `ATLAS_GNIAZDA`, Yamato na `YAMATO_ATLASA`;
-  małe gniazda obrony punktowej — CIWS, jeden na zestaw 4 gniazd, § „Obrona punktowa”; pokrywy komór — bez broni). Dolna wieża (czop poniżej połowy wysokości kadłuba) — do góry
-  nogami. DANE: Tempest 07–10 i Helios 15–16 Bellatora stoją na pokładzie, choć decyzja użytkownika D3 (2026-12-06) każe
-  pod kadłub — poprawka w eksporcie z Blendera, nie w kodzie.
+  czop w `transformacja.poczatek`, obraz chowa część i rysuje model broni) i `czesc__gniazdo-NNN` Atlasa (rodzaj z rozmiaru pudła — `ATLAS_GNIAZDA`, Yamato na `YAMATO_ATLASA`;
+  małe gniazda z `pd: true` — CIWS, pokrywy komór — bez broni).
+- DOLNE BATERIE są standardem okrętów bojowych. Eksport ustawia `gora: -1` na części broni albo gnieździe
+  Atlasa i obraca model wokół osi X. Bez pola działa znak lokalnej osi Z z macierzy, a dla starych danych bez obu
+  zostaje wysokość względem przekroju. Lokalna rama wieży odwraca Y i Z razem. Ograniczniki pochylenia są lokalne,
+  grupa broni wspólna dla obu pokładów. AUTO wybiera cel osobno dla każdej wieży.
+- Płyta nośna → barbeta → broń. Każda część wskazuje nazwę podpory w `podpora`, ma własne mocowania do szkieletu
+  w obu profilach. `mocowaniaZJson` buduje odwrotną listę `osprzet`. Zerwanie lub ukrycie podpory zabiera osprzęt.
+  Stała mapa wysokości dla celowania i styku pomija części z `ruchomaWieza` zastępowane w grze (lufy w pozie
+  eksportu), zachowuje barbety. O każdym torze po rozrzucie decyduje pełna siatka trafień. Objętość do obliczania
+  masy na poligonie (`objetoscDoMasy`) pochodzi z uzbrojonego eksportu przed przeniesieniem dział. Masy gry z tabeli.
+- Po eksporcie studyjnym uruchom `python scripts/blender/dolne_baterie.py` z nazwą katalogu okrętu, odtwórz LOD
+  i sprawdź `tests/dolneBaterie.test.mjs` oraz scenę `dolneBaterie` w `gra-zrzuty.mjs`. Rozkład i procedura
+  w `docs/nowa-gra/dolne-baterie.md`. Bellator ma pod spodem Tempesty 07–10 i dwie sztuki CIWS
+  (części heliospd 005–006, odpowiedniki 15–16 w demie miasta).
+- Bateria Atlasa (`ATLAS_GNIAZDA.bateria`) używa `special_yamato_cannon` ze skalą mocowania 0,72 i rodziną `yamato`
+  w obu LOD. Trzy lufy strzelają razem, każda ma kontrolę własnego toru i odrzut z numeru lufy w polu 14
+  `ZD_STRZAL`. Parametry karty to 850 obrażeń na pocisk i 5 s nominalnego przeładowania. Testowy strzał F7
+  pozostaje oddzielnym narzędziem o parametrach Yamato L.
+- Iron Skull ma 8 dwulufowych działek Kieł (`pirate_fang`, para razem) i 4 trzylufowe baterie Rozpruwacz
+  (`pirate_ripper`, kolejno co 0,12 s, z dokładnością kroku). Obie bronie są balistyczne. `barrelDelay` na karcie
+  rozkłada salwę luf w czasie (`W.salwa`, `W.salwaT`). Nastawa zostaje do ostatniego strzału. Każda lufa sprawdza
+  własny tor z bieżącej pozy okrętu. Blokada okrętu lub utrata wieży przerywa salwę. W `ZD_STRZAL` dla pocisku
+  działa pole 12 jest NaN, 14 niesie indeks lufy do odrzutu. Wiązka zachowuje XYZ końca w 12–14.
 - `walka/walka.js` — `Walka` (na scenie): wieże okrętu (`WiezeOkretu`, leniwie), pula pocisków (tablice typowane,
   `WALKA.maksPociskow`), rakiety (`rakietyLot.js` bez grawitacji i gruntu; cel na okręcie — punkt w jego ramie M, zapalnik
   wyłączony: wybuch z trafienia odcinkiem), wiązki (promień do zasięgu). Krok po kroku okrętów: lot i trafienia, potem
@@ -118,6 +145,13 @@ paths:
 - `walka/trafienia.js` — `SiatkaTrafien` okrętu: siatka w rzucie XY ramy M z pudłami obiektów i belek (zapas 6 j.),
   przebudowa przy dryfie (> 3 j.), zmianie stanu obiektu albo zerwaniu belki; zapytanie — DDA po komórkach odcinka, płyty
   w locie i odgięte osobno. `promienWObiekty` / `promienWBelki` (`plyty/`) mają długość i listę kandydatów (bez nich — jak w demie).
+- `StanPlyt.lotAktywny` obejmuje zderzenia odłamka z kadłubami i trafienia pociskiem. Przy włączonych wnętrznościach
+  limit wynosi 6 s od początku ostatniego odcinka lotu (`lotT0`). Po tym czasie współrzędne w fizyce stoją,
+  więc `SiatkaWolnych` dostaje tylko aktywne wpisy `doTrafien`. Pełna lista `wolne` służy do obrazu i powrotu fali,
+  która może odnowić lot. Oderwania w tym samym kroku odczytujemy od zapamiętanej długości pełnej listy.
+- `BrylyOkretow` dla 8–64 okrętów indeksuje pudła ruchu w siatce XY (komórka 512 j., margines 256 j.).
+  Krótkie odcinki sprawdzają kubełek początku w kolejności okrętów. `luz` ogranicza też margines pomniejszony
+  o drogę na osi. Długie odcinki i zbyt rozległe pudła uruchamiają pełny przegląd. Testy `siatkaWolnych` i `odgieciaPlyt`.
 - **Odgięcie poszycia** na istniejących płytach (`M.typ === 0`). Każda ma jeden fałd. Pierwsze trafienie wybiera
   kierunek w płaszczyźnie największego trójkąta GLB. Kolejne pogłębiają i przesuwają fałd w stronę trafienia
   (współrzędne barycentryczne na zagiętym trójkącie dają punkt w P0). Ubytek HP daje wgniot, powyżej 15% również
@@ -161,7 +195,7 @@ paths:
   (prędkość × k, czas lotu do końca zasięgu jak w karcie, ~0,3 s) albo `stala` (prędkość z karty, czas lotu × k).
   RDZEŃ domyślnie ×1 / ×1 (`NASTAWY_WALKI` — liczby karty: testy, narzędzia, AI, dema bez rozkazu); nowa gra — ×4 / ×3 /
   `zZasiegiem` (`NASTAWY_GRY`, domyślne PRZEŁĄCZNIKÓW — decyzja użytkownika 2026-12-14 po locie: „X4 rakiety x3”: Tempest
-  9000 j., Yamato 12 000 j., rakiety 18 000 j.; kart `MASTER_WEAPONS` nie ruszamy — balans broni osobno), wysyłane rozkazem
+  9000 j., Yamato Capital 14 000 j., rakiety 18 000 j., balans kart `MASTER_WEAPONS` osobno), wysyłane rozkazem
   przy starcie modułu walki i po każdym resecie. Wróg z AI trzyma przy ×4 ~6,3 tys. j. (Node, Bellator; ×2 — ~3,2 tys. j.). Reset sceny przenosi nastawy; migawka walki niesie je po każdej zmianie (`nastawy` pakietu —
   lustro ma nastawy workera).
 - JEDNO ŹRÓDŁO zasięgu po mnożniku: `lotBroni(B, nastawy)` → `{ zasieg, predkosc, zycie, czasLotu, k }` (pamięć obiektów po
@@ -265,6 +299,8 @@ paths:
   WKLEJA funkcji z parametrem domyślnym (`f(a, b = 3)`), a wywołanie niewklejone pakuje każdy argument-liczbę na stercie
   (16 B) — w pętli wież dawało 0,3–2 KB na krok. W gorącej pętli: punkty w tablicach (`zRamyT` / `doRamyT` silnika,
   `wylotLufyT`, `wyprzedzenieT`, `liniaOgniaZajeta`), bez parametrów domyślnych.
+  Czas lotu w `wyprzedzenieT` ogranicza `Math.min`, a zawijanie kąta w `_wieze` zostaje w pętli jak w obronie
+  punktowej. Przypisanie warunkowe czasu lub osobne wywołanie dla kąta może przywrócić alokacje w V8.
 - Pomiary (Node, nastawy gry ×4 / ×3): celność automatu dział — ~100% na 50% zasięgu, 91% na 90% (cel stoi), 82% na 90%
   przy 150 j/s w poprzek; czasy rozbicia Bellatora z automatem i bez — `docs/nowa-gra/ZASIEGI-broni-2026-12-14.md`.
 
@@ -375,6 +411,13 @@ paths:
   pochylenie wokół czopu); obiekt w locie — poza z rekordu lotu (wieża leci z płytą). Pojemność stała (`POJEMNOSC` na
   część) — nowy `InstancedMesh` w biegu to nowy NodeBuilder (pułapka 24 `webgpu-tsl`). Partia gry `turretBatch3D.js` obraca
   tylko kursem — tu nieużywana.
+- `wiezePirackie.js` wydziela przy starcie z GLB Iron Skulla trzy malowania obudowy i jedną powielaną lufę
+  na rodzinę. Pozycje i osie w jednostkach węzła, skala z `uklad.s`. Przy wydzielaniu geometrii trzeba
+  zdjąć obrót dolnej barbety z pozycji i normalnych przed zdjęciem kursu wieży.
+  Ciemna stal i wnętrza hamulców w obrysie tulei należą do luf. Jasne nity zostają na masce. Jeśli zmienia się
+  eksport, sprawdź numery malowań i podział siatek w `walkaStrona`. Od 40 px pełny model, dalej bryły z
+  `weapons3D.js` w barwach oryginału. Odrzut w osi każdej lufy według czasu obrazu. Próba w grze przez
+  `node scripts/webgpu/gra-zrzuty.mjs --sceny pirackieDziala --out .tmp/pirackie-dziala`.
 - Widoczność wież (`lodWiez.js`) liczymy z kamery bieżącej klatki w układzie fizyki. Każde mocowanie ma
   własną kulę z zapasem na obrót lufy. Po oderwaniu decyduje miejsce płyty w locie. Kula kadłuba z odłamkami
   nie wpływa na ten test. Odrzucenie dotyczy tylko obrazu, także przy powrocie kamery wirnik ma bieżący kąt.
@@ -391,8 +434,7 @@ paths:
   wysokości. Rakiety rysuje `ObrazRakiet` (niżej), nie `WeaponFx` (narzędzia: `__gra.walka.rakietyStare(true)` — dawna smuga pocisku do A/B).
   Tempest i Yamato dostają pełny kierunek lufy, normalną trafienia i prędkości XYZ z `ZD_STRZAL` i `ZD_TRAF`.
   Partia `Dziala3D` (reguła `efekty-broni`) używa czasu obrazu `SimClock.sim + dtO`. Tarcze mają osobne trafienia
-  `ZD_TARCZA`. Tymczasowy przełącznik F2 „Efekty dział” (`efektyDzial`, na żywo, domyślnie 3D) czeka na ocenę
-  rozmiaru i czytelności salw. Wybór „dawne” przywraca receptury 2D.
+  `ZD_TARCZA`. W grze działa zawsze korzystają z partii 3D. Wybór dawnych receptur pozostaje w demie broni.
   Zegar `SimClock.sim` przesuwa powłoka (`start.js`, raz na krok) — moduł nie woła `advance`. Przeliczenia fizyka → gra —
   `uklad.js`.
 - OBRAZ RAKIET (`src/gra/walka/smugiRakiet.js`, prośba użytkownika 2026-12-15: „Rakietom (klawisz 3) brakuje smug — w demie
@@ -427,8 +469,9 @@ paths:
 
 ## Jak sprawdzić
 
-- `node scripts/webgpu/gra-zrzuty.mjs --sceny dziala3D --out .tmp/dziala3D` — salwy obu grup w Bellatora powyżej
-  gracza, porównanie pocisków na tej samej klatce w pauzie, widok wzdłuż toru i uderzenie z dwóch kierunków.
+- `node scripts/webgpu/gra-zrzuty.mjs --sceny dziala3D,yamatoCapital --out .tmp/dziala3D` — salwy w Bellatora,
+  porównanie w pauzie, widok wzdłuż toru, cele nad i pod Atlasem, zbliżenie na trzy lufy.
+- Hexlance (4) i Gungnir (8) opisuje reguła `superbronie-gry`.
 - `node --test tests/walkaRdzen.test.mjs` (geometria wież, gniazda, pocisk w ruchu względnym, dziedziczenie, cel wyżej /
   niżej, linia przez kadłub, wieża ginie z płytą, świat w biegu bit w bit, migawka do lustra, koszt kroku — próg z
   `HULLFALL_TESTY_WYDAJNOSC=1`); `tests/statkiSzkielet.test.mjs` (demo i worker), `tests/rdzenCzysty.test.mjs`.
@@ -455,6 +498,5 @@ paths:
 - `D._tick` przed krokiem modelu (`scena.js`) zakłada brak `D.pairFilter` (komentarz `AGENT:`).
 - Alokacje na trafienie (rzadkie): obiekt wyniku promienia i tablice `ro` / `rd` (`trafienia.js`), wynik `strzal`.
 
-- Obrona punktowa: bomb nie zestrzeliwuje (rozstrzygnięcie sesji prowadzącej); myśliwce wpięte (reguła `mysliwce-gra`); flak nie ma pęknięcia w kuli (karta flak strzelałaby jak CIWS z mnożnikiem 0,025 — żaden okręt go dziś nie nosi).
+- Obrona punktowa: bomb nie zestrzeliwuje (rozstrzygnięcie sesji prowadzącej); myśliwce wpięte (reguła `mysliwce-gra`); flak Marsa (`mars_flak`, wieże supercapitalu) wybucha zapalnikiem i razi małe cele w kuli (reguła `obrona-punktowa-gra`, „Mars — flak, laser PD i przechwytywanie Hydry”); pozostałe karty flak nie mają pęknięcia w kuli (strzelałyby jak CIWS z mnożnikiem 0,025) i nie nosi ich żaden okręt.
 - Pierścień wież przy celowniku — krok 4 (hak `__gra.walka`); znaczniki celów wskazanych — nakładka interfejsu (reguła `interfejs-gry`).
-- Iron Skull: wieże bez modelu 3D (część GLB stoi, nie obraca się).

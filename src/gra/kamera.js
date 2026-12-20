@@ -22,7 +22,9 @@
 // końca walki, potem powrót do zoomu gracza sprzed walki), poza walką — zoom gracza (`kolko`); w blokadzie napędu człon jest
 // złożony w zoom gracza (`skladanieWBlokadzie`).
 // Wejście kadru liczy klej `src/gra/kadr/modul.js` (hak `przedKrokiem` — przed tą funkcją w tej samej klatce).
-import { createCameraRig, stepCameraRig, CAMERA_RIG_DEFAULTS } from '../game/cameraRig.js';
+import { createCameraRig, stepCameraRig, stepCameraRigRing, applyCameraRigRing, CAMERA_RIG_DEFAULTS } from '../game/cameraRig.js';
+import { rozpoznajRing } from './stocznia/kadrRingu.js';
+import { yawZMacierzy } from './uklad.js';
 import { utworzKadrBitwy, kolkoKadru, skladanieWBlokadzie } from './kadrBitwy.js';
 
 const DEG = Math.PI / 180;
@@ -48,6 +50,7 @@ export function utworzKamere(viewW = 1600, viewH = 900, opcje = {}) {
     zoom, zoomCel: zoom,
     rig: createCameraRig(),
     bitwa: utworzKadrBitwy(),
+    ring: null,             // tylko Terra Nova (wariant C)
     // wejście riga (obiekt trwały — bez alokacji w klatce)
     _rigIn: { dt: 0, viewW, viewH, mouseX: 0, mouseY: 0, lookEnabled: false, velX: 0, velY: 0, maxSpeed: KAMERA_GRY.maxSpeed,
       mode: 'never', holdDt: 0, leadGain: CAMERA_RIG_DEFAULTS.navLead, biasX: 0, biasY: 0 },
@@ -56,7 +59,7 @@ export function utworzKamere(viewW = 1600, viewH = 900, opcje = {}) {
     // cele trybu wolnego
     azCel: 0, katCel: KAMERA_GRY.tiltDeg, przes: [0, 0, 0], przesCel: [0, 0, 0],
     // powrót do pozy zablokowanej: wiek [s] (< 0 — brak) i poza w chwili Alt
-    powrotT: -1, powrotZ: { az: 0, kat: 0, ofs: [0, 0, 0] },
+    powrotT: -1, powrotZ: { az: 0, celAz: 0, kat: 0, ofs: [0, 0, 0] },
     viewW, viewH,
     // wynik dla Core3D i modułów (obiekt trwały — KONTRAKT `t.cam`, opis w `src/gra/moduly.js`)
     cam: {
@@ -78,6 +81,7 @@ export function ustawOkno(k, w, h) { k.viewW = Math.max(1, w); k.viewH = Math.ma
 export function przelaczTryb(k, tryb = k.tryb === 'wolna' ? 'zablokowana' : 'wolna') {
   if (tryb === 'gra') tryb = 'zablokowana';   // dawna nazwa (narzędzia)
   if (tryb === k.tryb) return k.tryb;
+  if (k.ring) { k.ring.podglad = false; k.ring.start = null; }
   if (tryb === 'wolna') {
     // zero skoku: wolna startuje z pozy tej klatki (także w połowie powrotu)
     k.azCel = k.az; k.katCel = k.kat;
@@ -85,7 +89,7 @@ export function przelaczTryb(k, tryb = k.tryb === 'wolna' ? 'zablokowana' : 'wol
     k.powrotT = -1;
   } else {
     k.powrotT = 0;
-    k.powrotZ.az = k.az; k.powrotZ.kat = k.kat;
+    k.powrotZ.az = k.powrotZ.celAz = k.az; k.powrotZ.kat = k.kat;
     for (let q = 0; q < 3; q++) k.powrotZ.ofs[q] = k.ofs[q];
   }
   k.tryb = tryb;
@@ -94,6 +98,7 @@ export function przelaczTryb(k, tryb = k.tryb === 'wolna' ? 'zablokowana' : 'wol
 
 /** Kółko myszy: Δ w px (deltaY). */
 export function kolko(k, deltaY) {
+  if (k.ring) k.ring.podglad = false;
   // kadr bitwy: w walce kółko zmienia od razu zoom na ekranie (człon kadru) i trzyma wybór do końca walki — zoom gracza
   // zostaje (po walce powrót do niego); poza walką — zoom gracza jak zawsze (`kolkoKadru`)
   if (kolkoKadru(k.bitwa, -deltaY * KAMERA_GRY.kolko, k.zoom, KAMERA_GRY.zoomMin, KAMERA_GRY.zoomMax)) return;
@@ -103,12 +108,14 @@ export function kolko(k, deltaY) {
 /** Tryb wolny: obrót przeciągnięciem (px). */
 export function obroc(k, dx, dy) {
   if (k.tryb !== 'wolna') return;
+  if (k.ring) k.ring.podglad = false;
   k.azCel -= dx * 0.25;
   k.katCel = Math.min(88, Math.max(0, k.katCel - dy * 0.25));
 }
 /** Tryb wolny: przesuw celu przeciągnięciem (px) w płaszczyźnie kadru. */
 export function przesun(k, dx, dy) {
   if (k.tryb !== 'wolna') return;
+  if (k.ring) k.ring.podglad = false;
   bazaWolnej(k.az, k.kat, k.baza);
   const s = 1 / Math.max(1e-6, zoomNaEkranie(k)), a = -dx * s, c = dy * s, b = k.baza;
   for (let q = 0; q < 3; q++) k.przesCel[q] += b.prawo[q] * a + b.gora[q] * c;
@@ -172,7 +179,7 @@ const katNaj = (a) => { a = ((a + 180) % 360 + 360) % 360 - 180; return a; };
 
 /**
  * Krok kamery raz na klatkę obrazu. we = { dt, u (układ), poza: [x, y, z] fizyki (poza renderu gracza),
- * v: [vx, vy] fizyki (prędkość gracza), kule (ciała — far) }. Zwraca `k.cam` (obiekt `free3d` dla `Core3D.syncCamera`).
+ * R: macierz ramy gracza, v: [vx, vy] fizyki (prędkość gracza), kule (ciała — far) }. Zwraca `k.cam` dla `Core3D.syncCamera`.
  */
 export function krokKamery(k, we) {
   const dt = Math.max(0, we.dt || 0), T = KAMERA_GRY;
@@ -181,6 +188,16 @@ export function krokKamery(k, we) {
   const kz = 1 - Math.exp(-dt * T.zoomOmega);
   k.zoom = Math.exp(Math.log(k.zoom) + (Math.log(k.zoomCel) - Math.log(k.zoom)) * (dt > 0 ? kz : 1));
   if (Math.abs(k.zoom / k.zoomCel - 1) < 1e-4) k.zoom = k.zoomCel;
+  // Ta sama poza co kadłub tej klatki. Alt zamraża także korektę zoomu ringu.
+  const r = k.ring;
+  if (r && k.tryb !== 'wolna') {
+    const x = we.u.X + we.poza[0], y = we.u.Y + we.poza[1];
+    const start = r.start;
+    if (start && Math.abs(x - start.x) < 600 && Math.abs(y - start.y) < 600) r.start = null;
+    if (!r.start && !k.bitwa.blokada && we.R) rozpoznajRing(r, x, y, we.poza[2], yawZMacierzy(we.R));
+    else r.sila = 0;
+    if (r.sila || r.w || r.az) stepCameraRigRing(r, dt, k.zoom, k.viewH, T.fov, T.tiltDeg, k.bitwa, !!start && !r.start);
+  }
   // wyprzedzenie lotu z rigu gry: prędkość w osiach ekranu pozy zablokowanej (północ w górę: y gry w dół = −vy fizyki);
   // kadr bitwy: przesunięcie środka kadru (`biasX / Y` px — po sprężynie riga, rig pilnuje kadru okrętu), wyprzedzenie
   // gaśnie z obecnością walki
@@ -193,6 +210,8 @@ export function krokKamery(k, we) {
   // wyprzedzenie [px ekranu] → przesunięcie celu w bazie pozy zablokowanej (prawo, −góra)
   const bz = bazaWolnej(0, T.tiltDeg, k.baza), s = 1 / zE, L = k._lead;
   for (let q = 0; q < 3; q++) L[q] = bz.prawo[q] * k.rig.offsetX * s - bz.gora[q] * k.rig.offsetY * s;
+  if (r && r.w) applyCameraRigRing(r, L);
+  const az = r ? r.az : 0, kat = r ? r.kat : T.tiltDeg;
   if (k.tryb === 'wolna') {
     const kw = dt > 0 ? 1 - Math.exp(-dt / T.wolnaTau) : 1;
     k.az += (k.azCel - k.az) * kw; k.kat += (k.katCel - k.kat) * kw;
@@ -200,20 +219,23 @@ export function krokKamery(k, we) {
   } else if (k.powrotT >= 0) {
     k.powrotT += dt;
     const g = gladko(k.powrotT / T.powrotS), Z = k.powrotZ;
-    k.az = Z.az + katNaj(0 - Z.az) * g;
-    k.kat = Z.kat + (T.tiltDeg - Z.kat) * g;
+    // Cel też może skręcać. Po minięciu przeciwnego kursu zachowaj wybraną stronę powrotu.
+    Z.celAz += katNaj(az - Z.celAz);
+    k.az = Z.az + (Z.celAz - Z.az) * g;
+    k.kat = Z.kat + (kat - Z.kat) * g;
     for (let q = 0; q < 3; q++) k.ofs[q] = Z.ofs[q] + (L[q] - Z.ofs[q]) * g;
-    if (g >= 1) { k.powrotT = -1; k.az = 0; k.kat = T.tiltDeg; }
+    if (g >= 1) { k.powrotT = -1; k.az = az; k.kat = kat; }
   } else {
-    k.az = 0; k.kat = T.tiltDeg;
+    k.az = az; k.kat = kat;
     for (let q = 0; q < 3; q++) k.ofs[q] = L[q];
   }
   return ustawPoze(k, we.u, we.poza, we.kule);
 }
 
-/** Zoom na ekranie [px / j. przy celu]: zoom gracza × człon kadru bitwy. */
+/** Zoom na ekranie [px / j. przy celu] z przejściowymi członami bitwy i ringu. */
 export function zoomNaEkranie(k) {
-  return k.zoom * (k.bitwa && k.bitwa.log !== 0 ? Math.exp(k.bitwa.log) : 1);
+  const log = (k.bitwa?.log || 0) + (k.ring?.log || 0);
+  return log ? k.zoom * Math.exp(log) : k.zoom;
 }
 
 /** Wynik kamery z bieżącej pozy (az, kat, ofs, zoom) nad okrętem w punkcie `poza` (fizyka). */

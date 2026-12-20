@@ -9,6 +9,7 @@
 // i pas asteroid (punkt w środku pasa najbliżej okrętu). Księżyce (ruchome — orbity 220–1016 s) trasa dziś pomija.
 // ============================================================
 import { kuleSwiata } from '../cialaNiebieskie.js';
+import { KRES } from '../../game/planeta21/uklad.js';
 import { computeHaloRingLayout } from '../../3d/haloRing/haloRingLayout.js';
 import { RING_PLANET_WORLD_RADII, normalizeRingPlanetKey } from '../../3d/ringScale.js';
 import { BELT_DEFINITIONS } from '../../data/asteroidTypes.js';
@@ -93,21 +94,25 @@ export function celePodrozy(uklad) {
   return out;
 }
 
-/** Odległość okrętu (fizyka x, y) od celu [j.]: planeta — od brzegu strefy omijania, pas — od środka szerokości. */
-export function odlegloscCelu(c, kule, pas, x, y) {
+/** Dystans w HUD. Na Planecie 21 liczymy do poziomu morza, tak jak wysokościomierz.
+ * Strefa omijania to granica trasy warpa. Dla ciał bez lądowania pozostaje celem. */
+export function odlegloscCelu(c, kule, pas, x, y, z = 0) {
   if (c.id === 'start') return Math.hypot(x, y + 6000);
   if (c.id === 'pas') {
     const d = Math.hypot(x - pas.x, y - pas.y);
     return Math.max(0, Math.abs(d - pas.rSr) - (pas.r1 - pas.r0) / 2);
   }
   const k = kule.find((q) => q.id === c.id);
-  return k ? Math.max(0, Math.hypot(x - k.x, y - k.y) - k.rOmin) : NaN;
+  if (!k) return NaN;
+  const dx=x-k.x, dy=y-k.y, dz=z-(k.z||0);
+  return Math.max(0, Math.sqrt(dx*dx+dy*dy+dz*dz) - (k.id==='planeta21' ? k.R : k.rOmin));
 }
 
 /** Odległość [j.] → tekst HUD (km / tys. km / mln km; 1 j. = 1 m). */
-export function tekstOdleglosci(d) {
+export function tekstOdleglosci(d, id) {
   if (!Number.isFinite(d)) return '—';
   if (d < 1000) return `${Math.round(d)} m`;
+  if (id === 'planeta21' && d < KRES) return (d / 1000).toFixed(1).replace('.', ',') + ' km';
   if (d < 1e6) return `${(d / 1000).toFixed(d < 1e4 ? 1 : 0)} km`;
   return `${(d / 1e6).toFixed(2)} tys. km`;
 }

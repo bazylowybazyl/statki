@@ -67,6 +67,7 @@ export class MaleCele {
     this.x = new Float64Array(N); this.y = new Float64Array(N); this.z = new Float64Array(N);
     this.px = new Float64Array(N); this.py = new Float64Array(N); this.pz = new Float64Array(N);   // początek ruchu kroku
     this.vx = new Float64Array(N); this.vy = new Float64Array(N); this.vz = new Float64Array(N);
+    this.ax = new Float64Array(N); this.ay = new Float64Array(N); this.az = new Float64Array(N);
     this.krokRuchu = new Int32Array(N).fill(-1);
     this.promien = new Float32Array(N); this.hp = new Float32Array(N); this.hpMax = new Float32Array(N);
     this.zyje = new Uint8Array(N); this.rodzaj = new Uint8Array(N); this.strona = new Uint8Array(N);
@@ -105,6 +106,7 @@ export class MaleCele {
     this.promien[s] = promien; this.hp[s] = hp; this.hpMax[s] = hp;
     this.x[s] = this.px[s] = x; this.y[s] = this.py[s] = y; this.z[s] = this.pz[s] = z;
     this.vx[s] = vx; this.vy[s] = vy; this.vz[s] = vz;
+    this.ax[s] = this.ay[s] = this.az[s] = 0;
     this.krokRuchu[s] = -1;
     this.okret[s] = okret ?? -1; this.cel[s] = cel ?? -1;
     this.gen[s]++;
@@ -115,7 +117,15 @@ export class MaleCele {
   /** Pozycja z końca ruchu tego kroku i prędkość [j./s] (raz na krok, po ruchu); `gen` — wcielenie slotu właściciela. */
   przesun(s, gen, x, y, z, vx, vy, vz) {
     if (s < 0 || !this.zyje[s] || this.gen[s] !== gen) return;
-    if (this.krokRuchu[s] !== this.krokNr) { this.px[s] = this.x[s]; this.py[s] = this.y[s]; this.pz[s] = this.z[s]; this.krokRuchu[s] = this.krokNr; }
+    if (this.krokRuchu[s] !== this.krokNr) {
+      // Jedna obserwacja na rakietę dla wszystkich luf. Po przerwie potrzebujemy dwóch nowych próbek.
+      if (this.rodzaj[s] === RODZAJ_MALEGO.RAKIETA) {
+        if (this.krokRuchu[s] >= 0 && this.krokRuchu[s] === this.krokNr - 1) {
+          this.ax[s] = (vx - this.vx[s]) / DT; this.ay[s] = (vy - this.vy[s]) / DT; this.az[s] = (vz - this.vz[s]) / DT;
+        } else this.ax[s] = this.ay[s] = this.az[s] = 0;
+      }
+      this.px[s] = this.x[s]; this.py[s] = this.y[s]; this.pz[s] = this.z[s]; this.krokRuchu[s] = this.krokNr;
+    }
     this.x[s] = x; this.y[s] = y; this.z[s] = z;
     this.vx[s] = vx; this.vy[s] = vy; this.vz[s] = vz;
   }

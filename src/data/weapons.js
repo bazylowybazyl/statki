@@ -728,6 +728,74 @@ export const MASTER_WEAPONS = {
     recoil: 120, shake: 80, impactScale: 5.0,
     requiresStationary: true,
     description: 'Extreme range railgun. Ship must be stationary to fire. Devastating single-shot damage.'
+  },
+  // Iron Skull — obie wieże na barbetach w modelu piratów. Odstęp luf w sekundach.
+  pirate_fang: {
+    id: 'pirate_fang', name: 'Kieł', mountType: 'main', category: 'autocannon', size: 'M',
+    npcOnly: true, npcFaction: 'pirate', model3D: 'pirateFang', render3dOnly: true,
+    baseDamage: 9, baseRange: 1750, baseSpeed: 4400, cooldown: 0.42, spread: 0.031,
+    barrelsPerShot: 2, recoil: 5, shake: 2, vfxColor: '#ffac44',
+    description: 'Pirackie działko burtowe. Dwie lufy biją razem z bliska.'
+  },
+  pirate_ripper: {
+    id: 'pirate_ripper', name: 'Rozpruwacz', mountType: 'special', category: 'armata', size: 'Capital',
+    npcOnly: true, npcFaction: 'pirate', model3D: 'pirateRipper', render3dOnly: true,
+    baseDamage: 570, baseRange: 2700, baseSpeed: 5350, cooldown: 3.6, spread: 0.012,
+    barrelsPerShot: 3, barrelDelay: 0.12, recoil: 46, shake: 16, vfxColor: '#ff521a',
+    description: 'Ciężka bateria Iron Skulla. Trzy lufy kolejno wystrzeliwują pociski kinetyczne.'
+  },
+
+  // Mars. Każdy stopień Hydry ma osobny indeks w puli pocisków i własne HP dla obrony punktowej.
+  // structuralPenetration opisuje kanał w szkielecie jednego okrętu. penDepth z gry 2D oznacza lot przez wiele okrętów.
+  mars_phobos: {
+    id: 'mars_phobos', name: 'Phobos', mountType: 'main', category: 'beam', size: 'M',
+    baseDamage: 38, baseRange: 1750, baseSpeed: Infinity, cooldown: 0.3, duration: 0.09, spread: 0,
+    barrelsPerShot: 1, alternateBarrels: true, shieldDamageMul: 2,
+    energyCost: 7.5, recoil: 1, shake: 0.6, vfxColor: '#ff003c', model3D: 'marsPhobos', render3dOnly: true,
+    description: 'Dwa emitery wysyłają na przemian krótkie impulsy. Przeciw tarczom zadają podwójne obrażenia.'
+  },
+  mars_valkyrie: {
+    id: 'mars_valkyrie', name: 'Valkyrie', mountType: 'special', category: 'rail', size: 'Capital', weaponClass: 'sniper',
+    baseDamage: 500, baseRange: 4500, baseSpeed: 15000, cooldown: 3, spread: 0.001,
+    chargeTime: 0.28, structuralPenetration: { depth: 260, radius: 4 }, barrelsPerShot: 2,
+    energyCost: 40, recoil: 20, shake: 12, vfxColor: '#ff00ff', model3D: 'marsValkyrie', render3dOnly: true,
+    description: 'Para dział szynowych po krótkim ładowaniu przebija poszycie i razi wnętrze okrętu.'
+  },
+  mars_hydra: {
+    id: 'mars_hydra', name: 'Hydra', mountType: 'missile', category: 'rocket', size: 'M',
+    baseDamage: 240, baseRange: 4500, baseSpeed: 2000, cooldown: 7, ammo: 10,
+    burstCount: 2, burstDelay: 0.24, turnRate: 700, homingDelay: 0, explosionRadius: 60,
+    launchElevation: 78, ejectSpeed: 480, ignitionDelay: 0.26, boostAccel: 1900, launchTurnRate: 290,
+    dispersal: 18, dispersalTime: 0.3, weave: 2, weaveHz: 1.2, cruiseAltitude: 110,
+    splitRange: 1700, splitCount: 6, launchPorts: 2, pdHp: 120,
+    bodyScale: 0.95, rocketVfx: 'hydra', recoil: 4, shake: 2, vfxColor: '#ffb070', model3D: 'marsHydra', render3dOnly: true,
+    description: 'Salwa dwóch nosicieli. Każdy wypuszcza sześć naprowadzanych mikrorakiet przed celem.'
+  },
+  mars_hydra_sub: {
+    id: 'mars_hydra_sub', name: 'Hydra — mikrorakieta', mountType: 'missile', category: 'rocket', size: 'S',
+    baseDamage: 150, baseRange: 1700, baseSpeed: 2600, cooldown: 7, turnRate: 640, explosionRadius: 36,
+    ignitionDelay: 0.005, boostAccel: 5200, launchTurnRate: 760, dispersal: 58, dispersalTime: 0.16, weave: 12, weaveHz: 2.2,
+    cruiseAltitude: 40, pdHp: 20, bodyScale: 0.36, rocketVfx: 'micro', recoil: 1, shake: 0.5, vfxColor: '#ff7040'
+  },
+  mars_flak: {
+    id: 'mars_flak', name: 'Flak', mountType: 'aux', category: 'flak', size: 'M',
+    baseDamage: 90, baseRange: 1900, baseSpeed: 2400, cooldown: 0.65, spread: 0.04,
+    flakBurstRadius: 170, flakFuseRadius: 46, flakFalloff: 0.35, flakHullFactor: 0.12,
+    barrelsPerShot: 1, alternateBarrels: true, pdDamageMul: 0.8,
+    energyCost: 4, recoil: 5, shake: 2.6, vfxColor: '#ffc258', model3D: 'marsFlak', render3dOnly: true,
+    description: 'Pociski z zapalnikiem zbliżeniowym rażą odłamkami grupy rakiet i myśliwców.'
+  },
+  mars_pd: {
+    id: 'mars_pd', name: 'Laser PD', mountType: 'aux', category: 'beam', size: 'S',
+    baseDamage: 16, baseRange: 1000, baseSpeed: Infinity, cooldown: 0.18, duration: 0.09, spread: 0,
+    energyCost: 3, recoil: 0.5, shake: 0.3, vfxColor: '#ff3040', model3D: 'marsPd', render3dOnly: true
+  },
+  mars_deimos: {
+    id: 'mars_deimos', name: 'Deimos', mountType: 'builtin', category: 'rail', size: 'Capital',
+    baseDamage: 1600, baseRange: 9000, baseSpeed: 20000, cooldown: 30, spread: 0,
+    chargeTime: 3, structuralPenetration: { depth: 620, radius: 7 }, barrels: 8, barrelsPerShot: 2, burstCount: 4, burstDelay: 0.30,
+    energyCost: 200, recoil: 100, shake: 45, vfxColor: '#ff6030',
+    description: 'Osiowa bateria ośmiu dział szynowych. Po ładowaniu oddaje cztery salwy parami.'
   }
 };
 

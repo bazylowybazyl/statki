@@ -4,6 +4,7 @@ paths:
   - "src/okrety-szkielet/walka/maleCele.js"
   - "tests/maleCele.test.mjs"
   - "tests/obronaPunktowa*.test.mjs"
+  - "tests/marsBronie.test.mjs"
   - "scripts/obrona-punktowa.mjs"
 ---
 
@@ -25,6 +26,8 @@ paths:
   ruchu kroku; rejestr pamięta początek), przy zniknięciu z innej przyczyny `M.usun(slot, gen)`; `usun` / `przesun` /
   `ustawHp` ze STARYM `gen` nic nie robią (slot zwolniony śmiercią w `zadaj` może w tym samym kroku dostać rakietę — test). Licznik kroku `M.nowyKrok()` woła scena na początku `krok()` — kolejność
   modułów w kroku nie zmienia prawa trafienia (cel jeszcze nieprzesunięty w tym kroku — tor z prędkości).
+- Dla rakiety `przesun` liczy `ax/ay/az` z różnicy prędkości w dwóch kolejnych krokach tego samego
+  wcielenia. Pierwszy pomiar, ponowne użycie slotu i przerwa w śledzeniu zerują przyspieszenie.
 - STRZELAJĄCY: przegląd `for (s < M.hi) if (M.zyje[s])`, wróg `M.wrogi(s, stronaI)`, trafienie odcinkiem pocisku w RUCHU
   WZGLĘDNYM `M.trafienieOdcinka(s, a…, b…, zapas)` (u ∈ [0, 1] albo −1), obrażenia `M.zadaj(s, obr, sprawca)` (true —
   zginął); każde trafienie (także śmiertelne, przed śmiercią) — `M.obslugaTrafienia(rodzaj, fn)` → fn(slot, wlasciciel,
@@ -41,22 +44,38 @@ paths:
   `trafienieMalych(M, stronaI, bi, SEG, wynik, strzelec)` (SEG — Float64Array(6) odcinka kroku, `strzelec` — id albo −1);
   pociski myśliwców niosą stronę w `Walka.stronaP` (broń maszyn — `BRON_MASZYN`).
 - RAKIETY (wpięte, `walka.js`): każda wystrzelona dostaje slot (punkty życia PD `hpRakiety` — manewrująca 60, szybka 40,
-  Supernowa 80, Hydra 60, pole karty `pdHp`, inne 20; kula `promienRakiety` — 6 / 5 / 10 / 3,5 j.; strona strzelca, cel —
+  Supernowa 80, `hydra_mirv` 60, pole karty `pdHp`, inne 20; kula `promienRakiety` — 6 / 5 / 10 / 3,5 j.; strona strzelca, cel —
   okręt salwy); zestrzelona (`rakietaZestrzelona`) gaśnie w locie bez obrażeń dla celu: zdarzenie `ZD_TRAF` z polem
   rodzaju `ZD_ZESTRZELENIE` (3; punkt i prędkość rakiety, okręt −1, strzelec = okręt obrony), `licz.zestrzelone`; pocisk
   puli zdejmuje się w swoim przebiegu (`rakZestrzel`). MYŚLIWCE i ich rakiety: wpięte (reguła `mysliwce-gra`,
   „MAŁE CELE”; test na atrapie — `tests/maleCele.test.mjs`, na maszynach — `tests/mysliwceRdzen.test.mjs`).
 
+## Mars — flak, laser PD i przechwytywanie Hydry
+
+- Dwie wieże `mars_pd` korzystają z promienia PD. Dwie wieże `mars_flak` strzelają naprzemiennie z obu
+  luf. Numer aktywnej lufy `W.lufa[i]` wyznacza wylot, tor i pole 14 zdarzenia `ZD_STRZAL` flaku.
+- Flak detonuje po wejściu w promień celu powiększony o 46 j. lub po upływie obliczonego czasu lotu
+  do punktu wyprzedzenia. Wybieramy wcześniejszą chwilę `u` w obrębie kroku. `odlamkiFlaku` liczy
+  położenie każdego małego celu w tej chwili tak samo jak `trafienieOdcinkaT`, z tym samym filtrem wrogości.
+  Obrażenia w kuli o promieniu 170 j. maleją liniowo od 72 w środku do 35% tej wartości na brzegu.
+  Jedno zdarzenie wybuchu może zwiększyć `licz.pdTrafienia` o kilka trafień.
+- Nosiciel `mars_hydra` ma 120 HP i promień 6 j. Zestrzelenie przed rozdziałem kończy lot całego ładunku.
+  Po uzbrojeniu i zakończeniu fazy startowej w odległości do 1700 j. od celu `_rozdzielHydre` zastępuje
+  nosiciela sześcioma osobno przechwytywanymi `mars_hydra_sub` (20 HP, 3,5 j.). Każda zachowuje
+  stronę, strzelca i punkt w ramie celu. Brak miejsca w którejkolwiek puli wstrzymuje rozdział.
+  W `ZD_TRAF` rozdział ma rodzaj `ZD_ROZDZIAL` (4) i nie zadaje obrażeń. Licznik `rakWystrzelone`
+  obejmuje oba stopnie. W bilansie końców lotu uwzględniamy także `rakRozdzielone`.
+- Sprawdzenie na obu rodzajach PD, wrogiej grupie i przechwyceniu obu stopni Hydry w `tests/marsBronie.test.mjs`.
+
 ## Obrona punktowa (CIWS, 2026-12-15)
 
 - Słowa użytkownika: „bronie pd = ciws strzelające do myśliwców i rakiet”; „stare ciws było zielone, bardziej jak szybki
   laser powtarzalny — ciws to taki minigun, trzeba to dopieścić”. Zadanie sesji prowadzącej 2026-12-15 (pkt 1–7).
-- WYPOSAŻENIE (`walka/gniazda.js`): Atlas — 19 × CIWS Mk I (`ATLAS_GNIAZDA.pd`): 76 małych gniazd to 19 zestawów po 4 w kratce
-  25 j.; jedna lufa na zestaw (gniazdo najdalej od osi okrętu, przy równych — od środka długości): 7 na lewej burcie, 7 na
-  prawej, 5 na osi, od dziobu po rufę — dookólnie, a 4 lufy na zestaw to ~4× więcej wież i pocisków przy tym samym pokryciu
-  kątów. Wszystkie gniazda są na pokładzie (pochylenie CIWS −10° … 85°) — cel głęboko pod kadłubem jest poza polem ostrzału.
-  Bellator (piracki) — Helios PD z nazwy części → CIWS Mk I (`BRON_MODELU`, jak dawne wyposażenie pirackich okrętów gry 2D):
-  6 wież; frachtowiec TN — 3 × laser Helios PD (bez zmian); Iron Skull — bez obrony punktowej. Modele: rodziny `ciws1` /
+- WYPOSAŻENIE (`walka/gniazda.js`). Atlas ma 19 czynnych CIWS Mk I oznaczonych `pd: true` w obu profilach
+  płyt, w tym 6 pod spodem. W starszym eksporcie bez oznaczeń wybieramy po jednym z czwórki.
+  Bellator ma 4 górne i 2 dolne CIWS Mk I (nazwa części Helios PD, podmiana `BRON_MODELU`).
+  Hasta, Custos i frachtowiec mają odpowiednio 4, 2 i 3 lasery Helios PD, po jednym pod kadłubem.
+  Iron Skull nie ma PD. Obie strony używają lokalnego pochylenia −10° … 85°. Modele: rodziny `ciws1` /
   `ciws2` (`RODZINY_WIEZ` = układ `weapons3D.js`, test zgodności), blok luf obrotowych (`spin`).
 - RDZEŃ (`walka/obronaPunktowa.js`, `wiezaPd` — jedno wywołanie z pętli `Walka._wieze`, DUŻA funkcja: mała przejściówka zjadała
   budżet wklejania V8 i pętla wież zaczynała pakować liczby — test `walkaAutomatAlokacje`): wieże grupy OBRONA (karta
@@ -72,10 +91,12 @@ paths:
   rakietach, seria kończy cel; zasięg z wylotu, flak — rakiety do 0,6 zasięgu, pochylenie w zakresie modelu, linia ognia
   przez własny kadłub (najwyżej `probyLinii` 4 kandydatów); przed strzałem także tor po rozrzucie przez siatkę trafień własnego
   okrętu (`torPrzezWlasnyOkret` = `_torWlasny` dział — płyty, belki, inne wieże; zajęty — bez strzału, z przeładowaniem,
-  licznik `licz.pdWlasnyTor`; linia przez mapę wysokości zajęta — `licz.pdLinia`). Skutek geometrii: okręt ustawiony dziobem albo rufą
-  do salwy, z rakietami na wysokości kadłuba wzdłuż osi, może nie oddać strzału (frachtowiec dziobem do Atlasa, salwa Bellatora
-  zza rufy: 0 strzałów laserów PD, burtą — strzela; sonda 2026-12-15). Celowanie z wyprzedzeniem z prędkości WZGLĘDNEJ, obrót wieży jak
-  każda; strzał przy błędzie lufy < `progCelowania` 0,06 rad w kierunku punktu wyprzedzenia (komputer ognia) + rozrzut
+  licznik `licz.pdWlasnyTor`). Gdy stanowisko odpada po zebraniu zagrożeń, `wiezaPdBezCelu` od razu
+  zdejmuje lufę z licznika `zP` przy jej celu. Celowanie uwzględnia prędkość względną i długość lufy.
+  Dla rakiet przy bieżącym pomiarze dochodzi poprawka ½at² na skręt i rozpędzanie. Czas poprawki to
+  mniejsza z dwóch wartości, czas do przechwycenia i odstęp wyboru celu `PD.odswiezS` (0,15 s).
+  Próbę krótkiej salwy (2500 j.) chroni test zestrzelenia przy zerowych trafieniach we własną flotę.
+  Laser biegnie wzdłuż osi lufy. CIWS strzela w osi przy błędzie ≤ `progCelowania` 0,01 rad z rozrzutem
   `PD.rozrzut` (0,008 rad pełny kąt — snop; karta 2D 0,10 rozsiewała serię na ±50 j. przy 1 km i w 3D trafiała 1–2%).
   Bez celu wieża milczy (bez strzelania w próżnię); limit pocisków PD naraz `maksPociskow` 1600 (`Walka.nPd`, licznik
   `licz.pdLimit`). ZASIĘG PD — własny STAŁY mnożnik `MNOZNIK_PD` ×2 (`bronie.js`, flaga `pd` broni; CIWS Mk I 1500 → 3000 j.,
@@ -88,8 +109,8 @@ paths:
   `trafienieOdcinkaT`, zapalnik CIWS 20 j. w myśliwce), okręty — tylko do miejsca trafienia i TYLKO WROGIE stronie pocisku
   (tarcza i kadłub wroga zatrzymują pocisk PD jak każdy — test); własny okręt, sojusznicy i neutralni — pomijani (pudło CIWS
   w rakietę lecącą w sojusznika trafiało jego kadłub: 15–19 trafień na salwę, sonda przeglądu 2026-12-15 → 0). Pocisk żyje do
-  punktu wyprzedzenia celu + `zapasLotu` 300 j. (`Walka._pdZycie`), nie przez cały zasięg. Laser PD — te same zasady. Obrażenia małego celu: `PD_OBRAZENIA` = karta × mnożnik
-  (CIWS 1, laser 0,5, flak 0,025). Trafienie — zdarzenie `ZD_TRAF` (okręt −1; obraz: iskry), śmierć rakiety —
+  punktu wyprzedzenia celu + `zapasLotu` 300 j. (`Walka._pdZycie`), flak do samego punktu. Obrażenia małego celu zależą od mnożnika
+  `pdDamageMul` na karcie (flak Marsa 0,8) lub `PD.mnoznik` (CIWS 1, laser 0,5, pozostały flak 0,025). Trafienie — zdarzenie `ZD_TRAF` (okręt −1), śmierć rakiety —
   `ZD_ZESTRZELENIE`. Laser PD (`_wiazka`): promień w małe cele w ich miejscu teraz (`promienWMale`), koniec wiązki na celu;
   pudło świeci do celu + `zapasLotu` (`Walka._pdDlugosc`), nie do pełnego zasięgu (test). Pocisk i wiązka neutralnego
   trafiają tylko rakietę lecącą w strzelca (`strzelec` w `trafienieMalych` / `promienWMale`); laser PD bije rakiety × 0,5 —
@@ -118,11 +139,11 @@ paths:
   w puli (rakieta pierwsza — trafia; pocisk pierwszy — zestrzelona), różnica jednego kroku, zostaje. Rakieta zestrzelona laserem
   PD (krok wież) znika z puli od razu (`_wLocie`), zestrzelona pociskiem w pętli pocisków — na jej końcu (`_zestrzWLocie`):
   migawka kroku zestrzelenia jej nie niesie, więc smuga `ObrazRakiet` kończy się w miejscu zestrzelenia (test).
-- PAMIĘĆ (Node, stan ustalony JIT, trzy Bellatory, 36 rakiet — `tests/obronaPunktowaKrokAlokacje.test.mjs`): krok walki bez
-  PD ~4,7 KB (lot rakiet), z PD ~8,6 KB. DŁUG: zapytanie toru przez własny okręt (`_torWlasny` → `promienOdcinka` →
-  `promienWObiekty` / `promienWBelki`, kod promienia sesji broni: liczby argumentami, obiekty wyników) kosztuje ~4–5 KB, przy
-  salwie ~0,45 zapytania na krok (pamięć toru na wieżę: nowy promień po zmianie kierunku > `torKat` albo co `torS`) → ~2 KB
-  na krok; do zdjęcia przy przeróbce promienia na tablice. `licz.pdStrzaly` liczy strzały, które wyszły (pula pełna — nie).
+- PAMIĘĆ (`tests/obronaPunktowaKrokAlokacje.test.mjs`). Każdy strzał ma własny promień z bieżącej pozy po rozrzucie
+  (`_torWlasny` → `promienOdcinkaT`, wejście w tablicach). Wyniku nie przenosimy na następny pocisk serii.
+  W pomiarze samej walki przed każdym `W.krok()` wołamy `W.male.nowyKrok()` jak w scenie.
+  Podczas rozgrzewki JIT test odtwarza okręty po sześciu salwach pomiarowych lub utracie Atlasa,
+  poza pomiarem. Budżet to 12 KiB na krok z aktywnym ostrzałem.
   Obraz: zdarzenia strzału bez alokacji (mapa id → okręt `ObrazWalki.okretPoId`, stałe obiekty dla `WeaponFx._onShot`).
 - WIĄZKI W OBRAZIE (laser PD, impuls `beam_pulse`, laser maszyn `fighter_laser` — receptury z polem `beam`, `rodzinaWiazki(id)`
   w `src/gra/walka/efekty.js`; JEDNA ścieżka dla okrętów i myśliwców): strzał z końcem wiązki (`ZD_STRZAL` pola 12–14) →

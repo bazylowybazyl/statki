@@ -70,7 +70,7 @@ test('liczby tarcz z dawnych tabel (Atlas — encja gracza i katalog, pancerniki
   const atlasKat = kat.slice(kat.indexOf("atlas: {"), kat.indexOf("atlas: {") + 1200);
   assert.ok(/hardness:\s*2\.5/.test(atlasKat), 'twardość Atlasa 2,5 w katalogu');
   assert.equal(TARCZE_MODELI.atlas.twardosc, 2.5);
-  for (const [k, t] of [['bellator', 'battleship'], ['iron-skull', 'pirate_battleship']]) {
+  for (const [k, t] of [['bellator', 'battleship'], ['iron-skull', 'pirate_battleship'], ['custos', 'frigate_pd'], ['hasta', 'destroyer']]) {
     const s = SUPPORT_SHIP_TEMPLATES[t].shield;
     assert.deepEqual([TARCZE_MODELI[k].max, TARCZE_MODELI[k].odbudowa, TARCZE_MODELI[k].opoznienie], [s.max, s.regenRate, s.regenDelay], k);
   }
@@ -79,7 +79,7 @@ test('liczby tarcz z dawnych tabel (Atlas — encja gracza i katalog, pancerniki
 
 test('kształt: każdy punkt kadłuba z mapy wysokości wewnątrz pola z zapasem, budowa deterministyczna', BEZ, async () => {
   const { ksztaltTarczy, wewnatrz, polePunktu } = await import('../src/okrety-szkielet/tarcze/ksztalt.js');
-  for (const k of ['atlas', 'bellator', 'iron-skull']) {
+  for (const k of ['atlas', 'bellator', 'iron-skull', 'custos', 'hasta']) {
     const d = await daneModelu(k), K = ksztaltTarczy(d), m = d.mapa;
     let poza = 0, n = 0;
     for (let y = 0; y < m.H; y += 2) for (let x = 0; x < m.W; x += 2) {

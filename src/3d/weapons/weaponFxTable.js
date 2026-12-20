@@ -27,11 +27,18 @@ const W = (fx, pattern, extra = null) => Object.freeze({ fx, pattern, charge: 0,
  * broni specjalnej (Kolec S, Oszczep M, Yamato L — rodziny rodziców) + 2 działa main klasy
  * snajperskiej (Lanca M / L, 2026-10-08 — receptura Valkyrie, bez ładowania) + działko kanonierki
  * (broń maszyn eskadr, 2026-10-14 — receptura autokanonu) + promień śmierci (2026-10-19 — własna
- * receptura `deathRay`).
+ * receptura `deathRay`), broń maszyn eskadr i działa Iron Skulla.
  */
 export const WEAPON_FX = Object.freeze({
+  pirate_fang: W('autocannon', 'twin', { short: 'Kieł' }),
+  pirate_ripper: W('armata', 'salvo', { short: 'Rozpruwacz' }),
   // Capital / specjalne
   special_yamato_cannon: W('yamato', 'yamato', { short: 'Yamato' }),
+  mars_phobos: W('beamP', 'alt', { short: 'Phobos' }),
+  mars_valkyrie: W('valkyrie', 'charge', { charge: 0.28, short: 'Valkyrie · Mars' }),
+  mars_pd: W('laserPD', 'pdbeam', { pd: true, short: 'Laser PD · Mars' }),
+  mars_flak: W('flak', 'salvo', { pd: true, short: 'Flak · Mars' }),
+  mars_deimos: W('valkyrie', 'charge', { charge: 3, short: 'Deimos' }),
   hexlance_siege: W('hexlance', 'charge', { charge: 1.2, short: 'Hexlance' }),
   siege_railgun: W('mjolnir', 'charge', { charge: 3.0, short: 'Mjolnir' }),
   special_valkyrie_railgun: W('valkyrie', 'charge', { charge: 0.28, short: 'Valkyrie' }),

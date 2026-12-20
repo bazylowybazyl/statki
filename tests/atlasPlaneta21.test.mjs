@@ -7,7 +7,7 @@ import { utworzLot, krokLotu, wejscieLotu } from '../src/okrety-szkielet/lot.js'
 import { dodajPlanete, modulPlanety, ustawKamerePlanety } from '../src/gra/planeta21/modul.js';
 import { utworzKamere, krokKamery, rzutNaEkran } from '../src/gra/kamera.js';
 import { zbudujUklad } from '../src/gra/mapaUkladu.js';
-import { celePodrozy, kuleFizyki } from '../src/gra/naped/kule.js';
+import { celePodrozy, kuleFizyki, odlegloscCelu, tekstOdleglosci } from '../src/gra/naped/kule.js';
 import { punktPrzyCiele, planujTrase, trasaWolna } from '../src/okrety-szkielet/naped/trasa.js';
 import { getOutermostBeltEdgeAu } from '../src/data/asteroidTypes.js';
 
@@ -21,6 +21,13 @@ test('Planeta 21 jest opcjonalnym celem poza orbitami i zachowuje skalę', () =>
     const kule = kuleFizyki(u,{X:0,Y:0}), p = kule.pop();
     assert.equal(p.R,R);
     assert.ok(p.rOmin > R + ORBITA);
+    assert.equal(tekstOdleglosci(143473,p.id),'143,5 km');
+    // Na biegunie i na równiku cel i wysokościomierz wskazują tę samą
+    // wysokość n.p.m. Przy skoku rOmin wciąż chroni atmosferę.
+    for (const z of [-1,0,1]) {
+      const h=143500, x=p.x+(1-z*z)*(R+h);
+      blisko(odlegloscCelu(p,[p],null,x,p.y,z*(R+h)),h);
+    }
     const sun = kule.find(k => k.id === 'sun');
     assert.ok(Math.hypot(sun.x-p.x,sun.y-p.y)-p.rOmin > getOutermostBeltEdgeAu()*u.auInWorldUnits);
     assert.ok(celePodrozy(u).some(k=>k.id===p.id));
@@ -56,6 +63,14 @@ test('Pion sterowania, promień terenu i oś kamery są zgodne również na drug
     blisko(px.x,800); blisko(px.y,450);
     blisko(cam.przod.reduce((s,n,i)=>s+n*m[i+6],0),-Math.cos(40*Math.PI/180));
   }
+});
+test('kamera podąża za tonącym Atlasem tylko do powierzchni oceanu', () => {
+  const u = { X:256,Y:0 }, k = { x:8300000,y:4200000,R };
+  const pos = [k.x-u.X,-k.y,R-1500];
+  const cam = krokKamery(utworzKamere(),{dt:0,u,poza:pos,v:[0,0]});
+  ustawKamerePlanety(cam,k,[],m,[0,0,0],pos,u);
+  blisko(cam.cel[2],R);
+  assert.ok(cam.position.z>R);
 });
 test('Przejęcie sterów po TRAVEL TO zachowuje pion i pozycję oka', () => {
   const pos = [0,-R-143000,0], k = { x:0, y:0, R };

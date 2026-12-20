@@ -14,6 +14,8 @@
 // DETERMINIZM: losowość mózgu z `prng` okrętu (ziarno z id), kolejność okrętów = kolejność id; ten sam przebieg dla tego
 // samego ziarna (test `aiGry`).
 import { DT, prng } from '../stale.js';
+import { shipPowerOn } from '../../game/shipPower.js';
+import { engineRunning } from '../../game/engineIgnition.js';
 import { ticksAt120 } from '../../game/stepDecay.js';
 import { AI_OKRETOW, AI_CELNOSC, AI_AGRESJA, AI_DOMYSLNE } from '../../data/aiOkretow.js';
 import { nowyZamiar, krokPilota, wejscieLotu } from './pilot.js';
@@ -99,7 +101,7 @@ export class AiSceny {
       const ok = L[i], A = ok.ai;
       if (!A) continue;
       A.steruje = false;
-      if (!A.wl) continue;
+      if (!A.wl || !shipPowerOn(ok) || !engineRunning(ok)) continue;
       n++;
       if ((krokSwiata + ok.id) % T === 0) {
         const a = performance.now();

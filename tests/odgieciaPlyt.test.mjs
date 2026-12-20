@@ -112,6 +112,34 @@ test('salwa w jednym kroku trafia w odsłoniętą warstwę i w brzeg poza siatk�
   assert.ok(Math.abs(zboku(4).t - brzeg.t) < 1e-4);
 });
 
+test('pocisk mija wygasłą płytę, po powrocie fali znów może ją trafić', () => {
+  const { st, wglab } = stanowisko();
+  st.zderzeniaDoS = 6;
+  assert.ok(st.oderwij(model, 0, PRZYCZYNA.BRON, 0, 0, 0, 0));
+  st.wv.fill(0); st.ww.fill(0);
+  st._lot(model, null, 6, 0, null);
+  assert.equal(wglab(1).o, 0, 'ostatnia aktywna pozycja');
+  st._lot(model, null, 1 / 60, 6, null);
+  assert.equal(wglab(2).o, 1, 'stara pozycja nie zasłania drugiej warstwy');
+  assert.equal(st.wLocie(), 1);
+  assert.deepEqual(st.wolne, [0], 'lista dla obrazu zachowuje kolejność');
+  st.powrotFali({ x: -20, y: 40, z: 20, R: 100, bit: 1, u: 0 }, 6 + 1 / 60, 1 / 60, 21, 19);
+  assert.equal(wglab(3).o, 0, 'nowe zakotwiczenie wznawia zderzenia');
+});
+
+test('oderwanie w tym samym kroku po zbudowaniu pustej siatki aktywnych odłamków', () => {
+  const { st, wglab } = stanowisko();
+  st.zderzeniaDoS = 6;
+  st.oderwij(model, 0, PRZYCZYNA.BRON, 0, 0, 0, 0);
+  st.wv.fill(0); st.ww.fill(0);
+  st._lot(model, null, 7, 0, null);
+  assert.equal(wglab(1).o, 1);
+  st.oderwij(model, 1, PRZYCZYNA.BRON, 0, 0, 0, 7);
+  assert.equal(wglab(1).o, 1);
+  st.zderzeniaDoS = Infinity;
+  assert.equal(wglab(2).o, 0, 'bez limitu działają wszystkie wolne płyty');
+});
+
 test('natychmiastowe zerwanie wgniata blachę, a środek odłamka nie przeskakuje po łuku', () => {
   const { st, wglab, uderz } = stanowisko();
   uderz(wglab(), 2);

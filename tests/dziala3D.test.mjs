@@ -16,9 +16,57 @@ const nowaPartia = () => new Dziala3D(new THREE.Scene(), new THREE.Texture(), { 
 const yamato = profilDziala('yamato'), tempest = profilDziala('tempest');
 const X = 63123456, Y = -69912345;
 
+test('Obie superbronie w partii dział w każdej fazie, także przy pionowym strzale daleko od początku', () => {
+  const d = nowaPartia();
+  for (const rodzaj of ['hexlance','gungnir']) for (const faza of ['ladowanie','strzal','zanik']) {
+    d.poczatek(X,Y);
+    d.superbron({ rodzaj, faza, u:0.6, ax:0.25,ay:-0.125,az:100,bx:0.25,by:-0.125,bz:12100,
+      kontakt:0.1,ix:0.25,iy:-0.125,iz:3300 },X,Y);
+    d.koniec(1);
+    assert.ok(d.ile > 1 && d.dane.subarray(0,d.ile*16).every(Number.isFinite));
+    assert.equal(d.dane[0], 0.25);
+    assert.equal(d.dane[1], -0.125);
+    assert.equal(d.dane[6], 1);
+  }
+});
+
 test('Tempest i Yamato we wszystkich rozmiarach, bez zmiany CIWS i broni maszyn', () => {
   const ids = Object.keys(WEAPON_FX).filter(id => profilDziala(WEAPON_FX[id].fx));
   assert.deepEqual(ids.sort(), ['railgun_mk1', 'railgun_mk2', 'special_yamato_cannon', 'special_yamato_l', 'tempest_ion_l', 'tempest_ion_s']);
+});
+
+test('Yamato Capital — trzy strugi, wspólna fala i światło, większy pocisk oraz mocniejsze trafienie niż L', () => {
+  const d = nowaPartia(), swiatla = [];
+  d.swiatla.point = (...args) => swiatla.push(args);
+  const strzal = (size, traf, lufa) => d.zdarzenie(yamato, size, traf, 1, X, Y, 20, 1, 0, 0, 0, 0, 0, true, lufa);
+  d.poczatek(X, Y);
+  for (let k = 0; k < 3; k++) strzal('Capital', false, k);
+  d.koniec(1.055);
+  const typy = Array.from({ length: d.ile }, (_, i) => d.dane[i * 16 + 11]);
+  assert.deepEqual(typy.sort(), [1, 1, 1, 2, 3]);
+  assert.equal(swiatla.length, 1);
+  const wymiary = size => {
+    d.reset(); d.poczatek(X, Y);
+    d.pocisk(yamato, size, X, Y, 20, 9000, 0, 0, 0.15, 1);
+    const r = d.dane[7], ogon = d.dane[19], biel = d.dane[15];
+    d.poczatek(X, Y); strzal(size, true, -1); d.koniec(1.15);
+    return [r, ogon, biel, d.dane[23], d.zdarzenia[0].zycie, swiatla.at(-1)[5]];
+  };
+  const l = wymiary('L'), cap = wymiary('Capital');
+  assert.ok(cap.every((v, i) => v > l[i]), `${cap} vs ${l}`);
+});
+
+test('Kieł i Rozpruwacz — złote i czerwone pociski kinetyczne, bez niebieskiej otoczki Yamato', () => {
+  const d = nowaPartia();
+  for (const id of ['pirate_fang', 'pirate_ripper']) {
+    const p = profilDziala(WEAPON_FX[id].fx, id);
+    assert.equal(p.ciezki, id === 'pirate_ripper');
+    d.poczatek(X, Y);
+    d.pocisk(p, p.ciezki ? 'Capital' : 'M', X, Y, 20, 6000, 0, 0, 0.1, 1);
+    assert.equal(d.ile, 2);
+    assert.ok(d.dane[8] > d.dane[9] && d.dane[9] > d.dane[10]);
+  }
+  assert.equal(profilDziala('autocannon', 'heavy_autocannon'), null);
 });
 
 test('gra zawsze rysuje Tempest i Yamato partią 3D — bez przełącznika F2 „Efekty dział”', () => {

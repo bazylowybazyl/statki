@@ -1,10 +1,12 @@
 ---
 paths:
   - "src/okrety-szkielet/ai/**"
+  - "src/okrety-szkielet/swiat/floty.js"
   - "src/gra/ai/**"
   - "src/data/aiOkretow.js"
   - "src/ai/capitalAiTuning.js"
   - "tests/aiGry.test.mjs"
+  - "tests/flotyGry.test.mjs"
   - "tests/aiGryAlokacje.test.mjs"
   - "tests/helpers/aiScena.mjs"
   - "tests/aiOdwrot.test.mjs"
@@ -24,7 +26,7 @@ paths:
   się wrakiem), strzela seriami
   z przerwami (Tempesty, baterie, rakiety od 1,2 km; obrona punktowa NIE jest bronią AI — bije sama małe cele, reguła
   `walka-3d`, § „Obrona punktowa”), traci wieże z płytami. Rozbity (próg wraku
-  `ocenRozbicie`) milknie i DRYFUJE z pędem. Gracz w skoku / hipercruise'ie jest dla AI niewidoczny i nietrafialny; po 3 s
+  `ocenRozbicie`, brak nośności kadłuba lub zniszczenie reaktora) milknie i DRYFUJE z pędem. Gracz w skoku / hipercruise'ie jest dla AI niewidoczny i nietrafialny; po 3 s
   pamięci okręt odpuszcza i staje.
 - Klawisze deweloperskie: F3 — wrogi Bellator z AI 5 km przed dziobem (kolejne na zmianę w lewo i w prawo, co 900 j.),
   F1 — AI okrętów BOJOWYCH strony wroga wł. / wył. (`bojowyWrog`: piraci z działami / baterią; frachtowiec i TN zostają
@@ -35,10 +37,26 @@ paths:
   (niska / średnia / wysoka), „Przeciwnik: agresja” (ostrożny / zwykły / agresywny).
 - STRONY (`src/okrety-szkielet/ai/strony.js`): gracz i TN kontra piraci, neutralny nikogo nie bije i nie jest celem AI.
   Kukły i okręty bez jawnej strony — strona modelu: Bellator i Iron Skull — piraci (cele ćwiczebne), frachtowiec —
-  neutralny. Wrogi Bellator ma w interfejsie stronę WRÓG (`e.wrogi`), ale nie flagę pirata (`isPirate` — tylko okręty
-  pirackie z modelu: Iron Skull). TN dodaje się jawnie (`dodajOkret(…, { strona: 'tn' })`, hak `ai.dodaj(model, { strona: 'tn' })`). Ogień
+  neutralny, Atlas, Custos i Hasta — TN. Wrogi Bellator ma w interfejsie stronę WRÓG (`e.wrogi`), ale nie flagę pirata (`isPirate` — tylko okręty
+  pirackie z modelu: Iron Skull). Panel flot przekazuje stronę jawnie (`dodajOkret(…, { strona: 'tn' })`, hak `ai.dodaj(model, { strona: 'tn' })`). Ogień
   gracza nie pyta o stronę. Interfejs (IFF, karta celu, radar, skan) bierze stronę z rdzenia (`stronaInterfejsu`
   w `src/gra/interfejs/encje.js`: piraci → wróg, TN → sojusznik).
+
+## Bitwy testowe i posiłki (G)
+
+- „Floty G” obok F2 otwiera panel `src/gra/ai/panelFlot.js`. „Dodaj okręt” przywołuje jedną jednostkę po wybranej
+  stronie, „Skład flot” zmienia liczby niezależnie. Presety 1, 3, 5, 10, 15, 20 na stronę powtarzają kolejno Bellatora,
+  Hastę, Custosa i Iron Skulla. Od pięciu pierwsze miejsce zajmuje Atlas. 0 zeruje oba składy. Frachtowiec TN M ma tylko obronę punktową i jest do wyboru
+  ręcznie. Lista i sylwetki korzystają z wczytanych danych modeli. Gracz nie wchodzi w liczby flot.
+- „Dodaj swoich” / „Dodaj wrogów” wzmacnia jedną stronę w biegu. Dodanie z panelu usuwa kukły startowe (ściągałyby
+  ogień TN), zachowuje okręty dodane w biegu i gracza. „Nowa bitwa” stawia obie strony równocześnie na czystej
+  scenie z graczem przy Ziemi, zamyka panel i zeruje okno pomiaru P. Pauza zostaje. F9 odtwarza zwykłą scenę z kukłami.
+- Jeden rozkaz `F.floty({ tn, piraci, odNowa })` z listami kluczy. Worker wybiera miejsca na podstawie pozy gracza,
+  promieni kadłubów i kul napędu (`swiat/floty.js`). Cały plan albo odmowa bez zmian. Limit panelu to 40 NPC i 120 000
+  obiektów płyt łącznie z graczem, z zapasem na skróty. Lustro stosuje ten sam plan przed jedną migawką. Przy nowej
+  bitwie obowiązują haki resetu i pełna paczka. Obraz zwalnia zakresy płyt z poprzedniej bitwy przed przydziałem nowych.
+- `node --test tests/flotyGry.test.mjs` i `node scripts/webgpu/gra-zrzuty.mjs --sceny floty --naStrone 20 --tarcze wl
+  --out .tmp/gra-floty` sprawdzają ustawienie, posiłki w pauzie, ogień obu stron i reset.
 
 ## Rdzeń (czyste moduły, worker fizyki — granica: reguła `gra-3d`)
 
@@ -60,10 +78,13 @@ paths:
   namiarze (kotwica 6 s, zygzak `AI_OKRETOW.zygzak`), prędkość punktu = prędkość celu poza pasmem trzymania. Samego
   `capitalAI.js` rdzeń nie importuje (69 × `window`, klej starej gry) — algorytm `engageTarget` jest przepisany na „świat AI”
   (adapter `npc` z okrętu sceny); nowe zachowanie mózgu = najpierw `capitalAiTuning.js` (czysty), potem `mozg.js`.
-  - KURS BOJOWY Z WIEŻ (`burtyModelu`, raz na model, `d._aiBurty`): kąt celu od dziobu (krok 5°) z największą liczbą dział
-    głównych (grupy 1 i 2) z czystą linią ognia na mapie wysokości (wylot na wysokości czopu modelu + 4 j.), dziób wygrywa
-    przy ≥ 75% najlepszego (`FACING_BOW_PREFERENCE` capitalAI), układ symetryczny — burta bliższa obecnemu kursowi.
-    Dziś: Bellator dziobem (9 z 10 dział), Iron Skull burtą 120° (7 dział), frachtowiec bez dział głównych.
+  - KURS BOJOWY Z WIEŻ (`burtyModelu`, raz na model, `d._aiBurty`). Co 5° liczymy działa grup 1 i 2,
+    które sięgają wspólnego punktu 2500 j. od osi okrętu i `AI_OKRETOW.nadCelem` poniżej niej.
+    Dla obu pokładów obowiązuje lokalny zakres pochylenia i linia od wylotu lufy 0 (`wylotLufy`)
+    na mapie ognia, tak jak przed spustem w `Walka._wieze`. Przy remisie wygrywa większa liczba
+    ciężkich baterii. Dziób ma pierwszeństwo przy ≥ 75% najlepszej liczby dział, a przy symetrii
+    wygrywa bliższa burta. Bellator walczy dziobem, Iron Skull pod kątem. Test w `aiGry` porównuje
+    rzeczywiste salwy Iron Skulla na wprost i na kursie AI. Frachtowiec nie ma dział głównych.
   - WYBÓR CELU (dawne `aiPickTarget` z `index.html`): najbliższy działający okręt wrogiej strony w wykryciu, co 1,5–2 s.
   - ZASIĘG BRONI — JEDNO MIEJSCE (`zasiegBroni` / `zasiegSkuteczny` w `mozg.js`): LOT broni ŻYWYCH wież okrętu po
     nastawach walki — `sc.walka.lot(W.bron[i])` (mnożnik zasięgu pod 3D: reguła `walka-3d`, § „Zasięgi pod 3D”; pola `zasieg`,
@@ -79,6 +100,7 @@ paths:
     serię — cała seria z tą samą poprawką); wyprzedzenie liczy wieża (`walka.js`). Spust grupy, gdy cel w zasięgu grupy;
     seria / przerwa z agresji; rakiety od `rakietyOd` (1,2 km) i nie przy ostrożnym. Wieża NPC strzela tylko na cel w swoim
     zasięgu (`W.tylkoWZasiegu`, `walka.js`).
+- Zasilanie (reguła `zasilanie-okretu`) zatrzymuje pilota i decyzje przy zgaszonych silnikach. Zasięg zarówno wyszukania, jak i utrzymania kontaktu uwzględnia mnożnik sygnatury celu `powerSignatureMul`.
 - WYKRYWANIE W RDZENIU (warunek reguły `interfejs-gry`: AI nie czyta skanu ani namiaru strony): okręt widzi okręt wrogiej
   strony bliżej niż jego WZROK (3D, pozy kroku fizyki): większe z (`AI_OKRETOW.wykrycie` 12 tys. j., 1,3 × największy
   zasięg jego żywej broni — wzrok dalej niż broń także przy mnożnikach zasięgu); gracz-duch (napęd: skok, rampa, hipercruise —
@@ -126,8 +148,8 @@ paths:
   odbudowuje, odwrót z kadłuba nie miałby warunku powrotu (dawny powód wyłączenia odwrotu).
 - DYSTANS ODWROTU: większe z (dystans bojowy × `backoffRangeMul`, (zasięg dział i baterii CELU po nastawach —
   `zasiegDzialCelu`, rakiety pominięte — + promienie) × `odwrotZapas` 1,15) — okręt wychodzi poza zasięg ognia celu.
-  W odwrocie WIDZI cel do dystansu ÷ `odwrotWzrok` (0,85) — przy ×4 zasięg dział Atlasa (12 tys. j.) przekracza zwykły
-  wzrok; bez tego zgubiłby cel i nie wrócił. Dalej niż dystans odwrotu nie leci (najdalej ~1,0 × dystans).
+  W odwrocie widzi cel do dystansu ÷ `odwrotWzrok` (0,85). Po odbudowie tarczy utrzymuje ten zasięg śledzenia
+  wyłącznie dla dotychczasowego kontaktu, do powrotu w zwykły zasięg, zmiany albo utraty celu (`powrotWzrok`).
 - LOT W ODWROCIE: póki okręt jest bliżej niż 0,9 × dystans odwrotu — dziób w kierunku lotu (`Z.face = NaN`) i dopalacz;
   na dystansie — kurs bojowy (strzela, jeśli cel w zasięgu jego broni). Cofanie dziobem do wroga (dawne `backFace`)
   szło ~250 j./s i przy ×4 nie wychodziło z zasięgu ognia przed odbudową. Strefy kul planet i separacja działają jak
@@ -177,7 +199,5 @@ paths:
 - Pole `ai` migawki to nowy `Float64Array` co krok (kopiowany do lustra) — jak reszta pakietu kroku.
 - Gracz-duch (skok, rampa, hipercruise) nie dostaje trafień także od pocisków i rakiet już lecących (przyjęte przez sesję
   prowadzącą — spójne z krokiem 2).
-- Pojedynek z Bellatorem trwa 1–2,5 min ognia trzech grup Atlasa z celowaniem przesuwanym po kadłubie (strona: 70 s, Node:
-  141 s; ogień w jeden punkt wybija dziurę i wraku nie daje) — to wytrzymałość kadłuba i próg wraku z kroku 3, nie AI
-  (pomiary: `docs/nowa-gra/KROK5-ai-2026-12-14.md`).
+- Pojedynki z Bellatorem i przyczyny utraty okrętu mierzy `node scripts/walka-kadlub.mjs` (reguła `zniszczenia-kadluba`).
 - Brak dźwięku i komunikatów kokpitu o ataku (np. „wróg namierza”).

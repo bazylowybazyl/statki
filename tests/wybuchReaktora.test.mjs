@@ -193,30 +193,45 @@ test('początek: najpierw dysk fali i kula w ciemności, światło dopiero od b�
   assert.ok(W[20] > 15 && W[8] > 0.3, 'błysk uderza od razu'); assert.equal(wierszeOd0(BL + 0.1)[57], 0, 'kula znika w błysku');
 });
 
-test('dysk fali: każdy wybuch w inną stronę, obraca się w locie, nigdy kantem do kamery gry', () => {
+test('dysk fali: stała płaszczyzna podczas lotu, różne nachylenia między wybuchami', () => {
   const D = STROJENIE.dysk, kam = [0, -Math.sin(40 * Math.PI / 180), Math.cos(40 * Math.PI / 180)], il = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   let pion = 0, plasko = 0; const kierunki = [];
   for (let i = 0; i < 400; i++) {
     const z = (i * 0.618034 + 0.013) % 1, N0 = normalnaDysku(z, 0.1, [0, 0, 0]);
-    let pop = N0;
-    for (let t = 0.1; t <= 1.3; t += 0.04) {
-      const N = normalnaDysku(z, t, [0, 0, 0]);
-      assert.ok(Math.abs(il(N, N) - 1) < 1e-9, 'jednostkowa'); assert.ok(N[2] > -0.9, 'baza w shaderze ciągła');
-      assert.ok(Math.abs(il(N, kam)) >= D.doKamery[0] - 1e-6, `kant: ziarno ${z}, t ${t}`);
-      assert.ok(il(N, pop) > Math.cos(9 * Math.PI / 180), 'obrót płynny'); pop = N;
+    assert.ok(Math.abs(il(N0, N0) - 1) < 1e-9, 'jednostkowa');
+    assert.ok(N0[2] > -0.9, 'baza w shaderze ciągła');
+    const nachylenie = Math.abs(il(N0, kam));
+    assert.ok(nachylenie >= D.doKamery[0] - 1e-6 && nachylenie <= D.doKamery[1] + 1e-6, 'dysk widoczny pod kątem');
+    for (const t of [0.12, 0.5, 1.29]) {
+      const Q = wierszeOd0(t, { ziarno: z });
+      assert.deepEqual([Q[60], Q[61], Q[62]], N0, 'stała płaszczyzna od początku do zaniku');
     }
-    const kat = Math.acos(il(N0, pop)) * 180 / Math.PI;
-    assert.ok(kat > D.obrot[0] - 2 && kat < D.obrot[1] + 1, `obrót ${kat}°`);
-    assert.ok(Math.abs(il(pop, kam)) <= D.doKamery[1] + 0.02, `koło: ziarno ${z}`);
     if (Math.abs(N0[2]) < 0.5) pion++; if (Math.abs(N0[2]) > 0.85) plasko++;
     kierunki.push(N0);
   }
   assert.ok(pion > 100 && plasko > 20, `różne kierunki: stojące ${pion}, leżące ${plasko} z 400`);
-  // wiersz bufora niesie tę samą normalną, a kolejne wybuchy wyraźnie różne płaszczyzny
-  const Q = wierszeOd0(0.3, { ziarno: 0.4 }), N = normalnaDysku(0.4, 0.3, [0, 0, 0]);
-  assert.ok(Math.abs(Q[60] - N[0]) + Math.abs(Q[61] - N[1]) + Math.abs(Q[62] - N[2]) < 1e-5);
   let rozne = 0; for (let i = 1; i < kierunki.length; i++) if (Math.abs(il(kierunki[i], kierunki[i - 1])) < Math.cos(20 * Math.PI / 180)) rozne++;
   assert.ok(rozne > 320, `sąsiednie ziarna ${rozne}`);
+});
+
+test('dysk fali: dwie fale rosną w swoich płaszczyznach przez cały lot', () => {
+  const { w, kamera: k, poczatek } = scena();
+  start(w, { ziarno: 0.4 });
+  start(w, { ziarno: 0.8, L: 1700 });
+  const druga = 4 * WIERSZY;
+  const kierunek = (o) => w.dane.slice(o + 60, o + 63);
+  w.klatka({ t: 10.16, kamera: k, poczatek });
+  const a = kierunek(0), b = kierunek(druga);
+  assert.notDeepEqual(a, b);
+  for (const t of [0.25, 0.5, 0.8, 1, 1.29]) {
+    const r1 = w.dane[53], r2 = w.dane[druga + 53];
+    w.klatka({ t: 10 + t, kamera: k, poczatek });
+    assert.ok(w.dane[53] > r1 && w.dane[druga + 53] > r2, 'obie fale się rozszerzają');
+    assert.deepEqual(kierunek(0), a);
+    assert.deepEqual(kierunek(druga), b);
+  }
+  w.klatka({ t: 10 + 1.29 * skalaCzasu(1700), kamera: k, poczatek });
+  assert.deepEqual(kierunek(druga), b, 'większa fala zachowuje kierunek, gdy pierwsza już zgasła');
 });
 
 // ── KLEJ STRONY: przełącznik autorów, dryf, reset (autor-atrapa z kontraktu `docs/BRIEF-wybuch-reaktora.md`)
@@ -249,6 +264,13 @@ test('klej: zdarzenie idzie do wybranego autora, zmiana autora i barwy przejmuje
   o.ustawBarwe('zielony'); assert.equal(A.L.length, 1); assert.equal(A.L[0].paleta, 'zielony');
   o.ustawWariant('b'); assert.equal(A.L.length, 0); assert.equal(B.L[0].t0, 50); assert.equal(B.L[0].ziarno, w.ziarno); assert.equal(B.L[0].paleta, 'zielony');
   o.poResecie(); assert.equal(o.stan().length + B.L.length, 0);
+  ctx.fiz={gracz:ok,atmosfera:{rozbity:true}};
+  o.detonacja(ok,1,2,3,1704,60,240);
+  assert.ok(B.L[0].L<400 && B.L[0].vx<30);
+  assert.equal(fale.at(-1)[2],240,'zasięg fali odłamków pozostaje bez zmian');
+  o.detonacja({...ok,id:8},1,2,3,1704,60,240);
+  assert.equal(B.L[1].L,1704,'bez skalowania innych okrętów');
+  o.poResecie();
   const R = utworzRejestr();
   assert.equal(R.dodaj({ ...PRZELACZNIK_WYBUCHU_REAKTORA }), 'fable'); assert.equal(R.dodaj({ ...PRZELACZNIK_BARWY_REAKTORA }), 'pomaranczowy');
   assert.ok([PRZELACZNIK_WYBUCHU_REAKTORA, PRZELACZNIK_BARWY_REAKTORA].every((p) => p.tryb === 'naZywo'));

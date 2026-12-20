@@ -1,6 +1,6 @@
 import { Vector3, Vector4, DataTexture, RGBAFormat, HalfFloatType, LinearFilter, DataUtils } from 'three/webgpu';
 import { uniform, float, vec2, vec3, vec4, If, clamp, dot, max, mix, sqrt, smoothstep, texture, texture3D } from 'three/tsl';
-import { WIATR_MS } from '../planeta-seamless/poleChmur.js';
+import { WIATR_MS, transportKropel } from '../planeta-seamless/poleChmur.js';
 import { DZ, POZIOMY, utworzSladChmur } from './sladChmur.js';
 import { wagaTunelu } from './tunel.js';
 import { DX } from './brylaGazu.js';
@@ -101,13 +101,9 @@ export function przeplywChmur(dysze, R, tunel) {
         const fala = klapy.mul(0.12).add(wir.x.mul(0.94)).add(wir.y.mul(0.46)).add(drobny.mul(0.74));
         const r = warstwa.z.mul(clamp(fala.add(1), 0.72, 1.36));
         const s = r2.div(r.pow2()).toVar();
-        const u = clamp(s.sub(1).div(2.2), 0, 1).toVar();
-        const brzeg = clamp(s.sub(0.78).div(0.44), 0, 1).toVar();
-        const pole = max(0, s.sub(1.22)).add(brzeg.pow2().mul(0.22)).add(smoothstep(1, 3.2, s));
-        const skala = sqrt(pole.div(max(1e-8, s))).sub(1).toVar();
-        const zrodlo = wynik.xyz.add(wschod.mul(xy.x.mul(skala))).add(polnoc.mul(xy.y.mul(skala)));
-        const zageszczenie = brzeg.add(u.mul(u.oneMinus()).mul(6 / 2.2));
-        wynik.assign(vec4(zrodlo, zageszczenie));
+        const ruch = transportKropel(s);
+        const zrodlo = wynik.xyz.add(wschod.mul(xy.x.mul(ruch.x))).add(polnoc.mul(xy.y.mul(ruch.x)));
+        wynik.assign(vec4(zrodlo, ruch.y));
       });
     });
     return wynik;

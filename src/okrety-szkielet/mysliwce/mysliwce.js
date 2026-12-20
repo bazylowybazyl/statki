@@ -31,6 +31,7 @@
 // maszyny walczą dalej bez nosiciela; reset sceny (F9) czyści wszystko.
 // BEZ ALOKACJI w kroku (pula obiektów maszyn, tablice typowane siatki i zdarzeń); alokuje start eskadry (kolejka).
 import { DT, prng } from '../stale.js';
+import { shipPowerOn } from '../../game/shipPower.js';
 import { ticksAt120 } from '../../game/stepDecay.js';
 import { runAdvancedFighterAI, ustawSwiatMozgu } from '../../ai/fighterBrain.js';
 import { stepFighterFlight, fighterFlightSpec, FIGHTER_FLIGHT_TUNE } from '../../game/flight/fighterFlight.js';
@@ -75,7 +76,7 @@ export const STAN_MASZYNY = Object.freeze({ guard: 0, engage_formation: 1, dogfi
 /** Rozkaz eskadr gracza → kod. */
 export const ROZKAZ = Object.freeze({ idle: 0, escort: 1, attack: 2, return: 3 });
 /** Wynik rozkazu Z (migawka `wynik`). */
-export const WYNIK_Z = Object.freeze({ START: 1, ESKORTA: 2, ATAK: 3, POWROT: 4, START_TRWA: 0, BRAK_HANGAROW: -1, WYLACZONE: -2, ZNISZCZONY: -3, SKOK: -4, PUSTE_HANGARY: -5 });
+export const WYNIK_Z = Object.freeze({ START: 1, ESKORTA: 2, ATAK: 3, POWROT: 4, START_TRWA: 0, BRAK_HANGAROW: -1, WYLACZONE: -2, ZNISZCZONY: -3, SKOK: -4, PUSTE_HANGARY: -5, ZASILANIE: -6 });
 
 /**
  * Rekord maszyny w migawce (Float64): id, x, y, z (świat), vx, vy, vz, kurs, PRZECHYŁ [rad] (ω · v / przeciążenie karty ×
@@ -198,6 +199,7 @@ export class Mysliwce {
     const g = this.sc.gracz;
     if (!this.wl) return this._wynik(WYNIK_Z.WYLACZONE);
     if (!g) return this._wynik(WYNIK_Z.BRAK_HANGAROW);
+    if (!shipPowerOn(g)) return this._wynik(WYNIK_Z.ZASILANIE);
     if (this._stanSkoku()) return this._wynik(WYNIK_Z.SKOK);
     const R = this.rozkazGracza;
     if (this.kolejka.some((q) => q.gracz)) return this._wynik(WYNIK_Z.START_TRWA);
@@ -719,7 +721,7 @@ export class Mysliwce {
     const t0 = performance.now(), sc = this.sc;
     this.nZd = 0;
     if (!this.wl) { if (this.lista.length) this.wyczysc(); return; }
-    if (this.sc.gracz && !this.sc.gracz.zniszczony) this._odbudujHangary();
+    if (sc.gracz && !sc.gracz.zniszczony && shipPowerOn(sc.gracz)) this._odbudujHangary();
     if (!this.lista.length && !this.kolejka.length && !this.wrogNosiciele) return;
     // sufit pilota: granica wysokości okrętów + 600 (AGENT: wspólne strojenie modułu pilota — rdzeń nowej gry podnosi je
     // raz; stara gra i jej testy liczą w osobnym wątku / procesie z dawnymi 600 j.)
@@ -736,13 +738,15 @@ export class Mysliwce {
     // wyrzutni, napęd nie czeka); skok (duch) — maszyny, które nie zdążyły, ZNIKAJĄ (zdarzenie — obraz: krótki błysk)
     // i wracają do hangaru BEZ straty; kolejka startów gracza przepada (maszyny wracają do zapasu)
     if (skok === 1 && this._skok === 0 && this.rozkazGracza.order !== 'idle') this.rozkazGracza.order = 'return';
-    if (skok === 2) {
+    if (skok === 2 || !shipPowerOn(g)) {
       for (let i = this.kolejka.length - 1; i >= 0; i--) {
         const q = this.kolejka[i];
         if (!q.gracz) continue;
         if (q.eskadra >= 0 && q.eskadra < this.zapas.length) this.zapas[q.eskadra]++;
         this.kolejka.splice(i, 1);
       }
+    }
+    if (skok === 2) {
       for (let k = this.lista.length - 1; k >= 0; k--) {
         const f = this.lista[k];
         if (!f.playerOwned) continue;
@@ -818,6 +822,10 @@ export class Mysliwce {
     const ok = this.sc.okrety.find((o) => o.id === q.nosiciel);
     const w = ok ? this.widoki.get(ok.id) : null;
     if (!ok || !w || w.wrak) return null;
+    if (!shipPowerOn(ok)) {
+      if (ok.__hangar) ok.__hangar.zapas++;
+      return null;
+    }
     const f = this._nowa(q.def, q.strona);
     if (!f) return null;
     const ob = ok.d.obrys, tube = q.tube;
@@ -847,7 +855,7 @@ export class Mysliwce {
     const K = MYSLIWCE.wrog, L = this.sc.okrety;
     for (let i = 0; i < L.length; i++) {
       const ok = L[i];
-      if (ok.strona !== 'piraci' || !ok.dzialajacy || !ok.ai || !ok.ai.wl) continue;
+      if (ok.strona !== 'piraci' || !ok.dzialajacy || !ok.ai || !ok.ai.wl || !shipPowerOn(ok)) continue;
       const maks = K.zatoki * K.naZatoke;
       // HANGAR WROGA jak u gracza (decyzja prowadzącej 2026-12-15): `zapas` w hangarze, straty odbudowane po jednej maszynie
       // na zatokę co `odbudowaS`, wylądowana wraca do zapasu (`laduj`); start bierze z zapasu

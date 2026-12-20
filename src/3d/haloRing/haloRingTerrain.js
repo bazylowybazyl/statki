@@ -37,8 +37,12 @@ import { haloIndKitTSL } from './haloRingIndustryKit.js';
 import { HALO_TERRAIN_PALETTE_KEYS } from './haloRingProfiles.js';
 import { HALO_PI, haloFusedMulAddInt, haloHash12, haloRingSurfaceTSL, haloRingTSL, haloSmooth, haloWrapI } from './haloRingTSL.js';
 import { createUniformBlock, nodeOf } from './haloUniformsAdapter.js';
+import { zbierzZakres } from '../zakresyWysylki.js';
 
 const MAX_LOD_UNIFORM = 12;
+// Pamięć kul CDLOD. Cztery wpisy na koszyk, pierwszy klucz równy 0
+// oznacza wolne miejsce. Pełny koszyk wymienia tylko najstarszy wpis.
+const KOSZYKI = 8191, KULE = 4, KROK_KULI = 5;
 // Nazwa bufora bloku w WGSL (stała — ten sam kod dla każdego egzemplarza terenu).
 export const HALO_SURFACE_BLOCK_NAME = 'haloSurfU';
 // Blok uniformów powierzchni (węzeł uniformArray) — poza kluczami, dla testów.
@@ -74,7 +78,7 @@ function surfaceTextureNode(tex) {
 // ---------------------------------------------------------------------------
 // Węzły materiału terenu: wierzchołki CDLOD + fragment (materiały, woda, miasto,
 // światło, powietrze). u = uniformy ringu, su = uniformy powierzchni tego terenu.
-export function makeHaloTerrainNodes({ u, su, airSteps = 8 }) {
+export function makeHaloTerrainNodes({ u, su, airSteps = 8, terraNova = false, dzielnice = null, cienNa = null, podszycie = null }) {
   const H = haloRingTSL(u);
   const S = haloRingSurfaceTSL(u, su);
   const K = haloIndKitTSL(u);
@@ -108,7 +112,7 @@ export function makeHaloTerrainNodes({ u, su, airSteps = 8 }) {
     const uvMap = H.haloMapUV(sAbs, t).toVar();
     const texel = U.uFloorDims.x.mul(mapSize.z);
     const lod = max(0.0, log2(max(spacingWorld.div(texel), 1.0)));
-    return { h: mapA.sample(uvMap).level(lod).x, uvMap };
+    return { h: mapA.sample(uvMap).level(dzielnice ? 0 : lod).x, uvMap };
   };
   const relAt = (gp, h) => {
     const sRel = gp.x.mul(gridInfo.x);
@@ -156,7 +160,12 @@ export function makeHaloTerrainNodes({ u, su, airSteps = 8 }) {
     const sRel = gp.x.mul(gridInfo.x).toVar();
     const t = gp.y.mul(gridInfo.y).toVar();
     const det = S.haloDetailHeight(sRel, t, mountain, flatten, effSpacing.mul(2.0)).toVar();
-    const h = hm.add(det.x.mul(smoothstep(-2.0, 3.0, hm)));
+    const mikro = det.x.mul(smoothstep(-2.0, 3.0, hm)).toVar();
+    if (dzielnice) {
+      const podloze = dzielnice.sample(macro.uvMap).level(0).toVar();
+      mikro.mulAssign(smoothstep(0.01, 0.24, max(podloze.g, podloze.a)).oneMinus());
+    }
+    const h = hm.add(mikro);
     const rel = relAt(gp, max(h, 0.0)).toVar();
     vRel.assign(rel);
     vST.assign(vec2(sRel, t));
@@ -459,7 +468,41 @@ export function makeHaloTerrainNodes({ u, su, airSteps = 8 }) {
     cityAvg.assign(mix(cityAvg, grass, float(0.25).mul(float(1.0).sub(typeInd))));
     cityCol.assign(mix(cityCol, cityAvg, farCity));
     const cityMask = smoothstep(0.25, 0.5, urban.add(var1.z.mul(0.15))).mul(float(1.0).sub(water)).toVar();
-    ground.assign(mix(ground, cityCol, cityMask));
+    // HLOD z tych samych rzutów budynków i dróg co instancje. Nie nakładamy
+    // na nie drugiej, niezależnej kraty ulic i świateł dawnej zabudowy.
+    const cyfrowaMapa = dzielnice ? dzielnice.sample(uv).toVar() : null;
+    if (dzielnice) {
+      const m = cyfrowaMapa;
+      const zabudowa = max(m.a, m.r).mul(water.oneMinus());
+      const daleko = smoothstep(9800, 23000, dist);
+      // W bliskim kadrze widzimy korony, darń i pojedyncze płyty chodników.
+      // Na dalszym planie ich rolę przejmują uśrednione rzuty kwartałów.
+      // Na terenach urządzonych rysunek trawy jest drobniejszy niż w lesie.
+      // Ziarno i pasy koszenia zawijają się po pełnym obwodzie wstęgi.
+      const st = vec2(sRel.add(U.uRefBasis.w), t).toVar();
+      const drobny = smoothstep(0.09, 0.42, pix).oneMinus().toVar();
+      const sredni = smoothstep(0.35, 1.75, pix).oneMinus().toVar();
+      const ziarno = haloHash12(floor(st.mul(6))).sub(0.5).mul(drobny);
+      const kepy = haloHash12(floor(st.mul(1.7))).sub(0.5).mul(sredni);
+      const pas = S.haloPat(2, sRel).y.add(t.div(21)).toVar();
+      const slady = sin(pas.mul(6.2831853)).mul(sredni).mul(0.068);
+      const rozrzut = slady.add(kepy.mul(0.17)).add(ziarno.mul(0.42)).add(clamp(d1c.w, -1, 1).mul(0.068)).add(1);
+      const ogrod = mix(vec3(0.054, 0.107, 0.052), vec3(0.099, 0.179, 0.064), smoothstep(-1.6, 1.6, var2.z)).mul(rozrzut);
+      const q = vec2(st.x.div(1.8), t.div(1.2)).toVar();
+      const brzeg = abs(fract(q).sub(0.5));
+      const fuga = smoothstep(0.45, 0.5, max(brzeg.x, brzeg.y)).mul(sredni);
+      const plyta = haloHash12(floor(q)).sub(0.5).mul(sredni);
+      const kamien = vec3(0.255, 0.244, 0.211).mul(plyta.mul(0.17).add(ziarno.mul(0.23)).sub(fuga.mul(0.33)).add(1));
+      const chodnik = smoothstep(0.64, 0.76, zabudowa.add(var2.z.mul(0.026)));
+      const zielen = mix(ogrod, kamien, chodnik);
+      const okolica = max(smoothstep(0.0, 0.25, zabudowa.add(m.g)), urban);
+      ground.assign(mix(ground, zielen, okolica.mul(water.oneMinus())));
+      if (podszycie) ground.mulAssign(podszycie.styk(uv, hMap, U.uFloorDims.xy, dist).oneMinus());
+      const droga = smoothstep(1150, 4900, dist).mul(m.g.mul(1.35).min(1)).mul(water.oneMinus());
+      ground.assign(mix(ground, vec3(0.064, 0.073, 0.082), droga));
+      ground.assign(mix(ground, vec3(0.39, 0.41, 0.4), daleko.mul(m.r).mul(water.oneMinus())));
+      ground.mulAssign(m.r.mul(daleko.oneMinus()).mul(-0.49).add(1));
+    } else ground.assign(mix(ground, cityCol, cityMask));
 
     // odsłonięta konstrukcja: goły metal z niebieskimi liniami (ref. 2)
     const L = U.uSunDir;
@@ -506,6 +549,11 @@ export function makeHaloTerrainNodes({ u, su, airSteps = 8 }) {
       amb.addAssign(vec3(0.55, 0.62, 0.9).mul(flash).mul(U.uStorm.w).mul(0.15));
     });
 
+    if (cienNa) {
+      const cien = cienNa(uv, vec2(dot(eTh, L), L.z), cz, float(0), U.uFloorDims.xy);
+      sunLight.mulAssign(cien.mul(-0.87).add(1));
+      amb.mulAssign(cien.mul(-0.24).add(1));
+    }
     const color = ground.mul(sunLight.mul(NdL).add(amb)).toVar();
     If(water.greaterThan(0.001), () => {
       // ---- woda: Fresnel, odbicie nieba/planety, odblask słońca, głębia, piana
@@ -548,7 +596,23 @@ export function makeHaloTerrainNodes({ u, su, airSteps = 8 }) {
       const foamN = detail2.sample(wuv1.mul(2.0)).x;
       const foam = haloSmooth(2.4, 0.2, depth).mul(haloSmooth(0.55, 0.2, foamN)).mul(0.6).mul(waveFade);
       lit.assign(mix(lit, vec3(0.6).mul(sunLight.mul(0.7).add(amb)), foam));
-      const wcol = mix(lit, refl, fres.mul(float(1.0).sub(frozen))).add(sunLight.mul(spec).mul(float(1.0).sub(frozen)));
+      const wcol = mix(lit, refl, fres.mul(float(1.0).sub(frozen))).add(sunLight.mul(spec).mul(float(1.0).sub(frozen))).toVar();
+      if (dzielnice) {
+        // Odbicie światła nabrzeży. Rzut odbitego promienia na plan miasta
+        // na trzech wysokościach. Zafalowanie rozbija ciągłe linie latarń.
+        const niebo = H.haloLuma(H.haloPlanetTransmit(p, L)).mul(smoothstep(-0.02, 0.12, dot(up, H.haloSunRay(p, L))));
+        const noc = niebo.oneMinus().mul(U.uLayers.y).mul(U.uNightLights).mul(frozen.oneMinus()).toVar();
+        const krok = vec2(dot(R, eTh), R.z).div(max(0.23, dot(R, up))).div(U.uFloorDims.xy).toVar();
+        const odblask = vec3(0).toVar();
+        for (const z of [16, 43, 82]) {
+          const m = dzielnice.sample(uv.add(krok.mul(z))).level(0).toVar();
+          const fasada = m.r.mul(smoothstep(z * 0.0016, z * 0.0031, m.b));
+          odblask.addAssign(vec3(0.15, 0.28, 0.38).mul(fasada).add(vec3(0.34, 0.18, 0.068).mul(m.g).mul(16 / z)));
+        }
+        const fala = clamp(w1.x.add(w2.x).mul(0.92).add(0.46), 0.04, 1.4);
+        const blask = odblask.mul(mix(0.5, fala, waveFade)).mul(fres.mul(0.84).add(0.37));
+        wcol.addAssign(blask.add(vec3(0.006, 0.021, 0.042).mul(fala.mul(0.16).add(0.8))).mul(noc));
+      }
       color.assign(mix(color, wcol, water));
     });
 
@@ -575,8 +639,26 @@ export function makeHaloTerrainNodes({ u, su, airSteps = 8 }) {
     // główne ulice jaśniejsze od bocznych (latarnie, bez ruchu — światła aut
     // usunięte 2026-09-24: ruch wdrażany osobno)
     const artery = float(1.0).sub(aaStep(0.018, abs(fract(bid.y.mul(0.3334).add(bf.y.mul(0.3334)).add(0.02)).sub(0.5)), fw.y.mul(0.34)));
-    const cityLight = lampCol.mul(lotDensity.mul(float(1.0).sub(street)).mul(0.32).add(street.mul(0.2)).add(artery.mul(0.12)));
-    emit.addAssign(cityLight.mul(cityMask).mul(on).mul(U.uLayers.y).mul(U.uNightLights));
+    let cityLight = lampCol.mul(lotDensity.mul(float(1.0).sub(street)).mul(0.32).add(street.mul(0.2)).add(artery.mul(0.12)));
+    if (terraNova) {
+      // Na Ziemi widać z góry głównie dachy. Wygaszaj drobne latarnie
+      // do średniej z kwartału zamiast rysować jasny kontur każdej ulicy.
+      const daleko = smoothstep(0.1, 0.52, fwLot.div(U.uDetailScale));
+      const latarnie = mix(win, 0.38, max(winAA, daleko));
+      const moc = mix(blockB, 0.47, farCity);
+      const boczne = street.mul(latarnie.mul(0.078).add(0.019)).mul(moc.mul(0.9).add(0.4));
+      const glowne = artery.mul(moc.mul(0.07).add(0.038));
+      const osiedla = mix(lampCol, U.uHdrCool, mix(bh.mul(bh), 0.33, farCity).mul(0.72));
+      const swiatla = osiedla.mul(lotDensity.mul(float(1).sub(street)).mul(0.23).add(boczne)).add(U.uHdrWarm.mul(glowne));
+      cityLight = indBlocks.select(cityLight, swiatla);
+    }
+    if (dzielnice) {
+      const m = cyfrowaMapa;
+      const osiedla = mix(vec3(0.98, 0.52, 0.24), vec3(0.36, 0.73, 1), m.b.mul(2).min(1));
+      const lampy = vec3(1, 0.59, 0.27).mul(m.g.mul(m.g.add(0.25))).mul(smoothstep(650, 4000, dist).mul(0.18).add(0.042));
+      const brzeg = vec3(0.002, 0.011, 0.023).mul(water).mul(m.g.mul(3).add(0.42));
+      emit.addAssign(osiedla.mul(m.r.mul(0.064)).add(lampy).add(brzeg).mul(on).mul(U.uLayers.y).mul(U.uNightLights));
+    } else emit.addAssign(cityLight.mul(cityMask).mul(on).mul(U.uLayers.y).mul(U.uNightLights));
     // latarnie parku (stałe, nie ruch): ciepłe punkty na skrzyżowaniach ścieżek
     emit.addAssign(U.uHdrWarm.mul(parkLamp).mul(0.9).mul(smoothstep(0.35, 0.7, dark)).mul(float(1.0).sub(dayG.mul(0.9))).mul(U.uLayers.y).mul(U.uNightLights));
     color.addAssign(emit);
@@ -589,7 +671,10 @@ export function makeHaloTerrainNodes({ u, su, airSteps = 8 }) {
 }
 
 export class HaloTerrain {
-  constructor({ layout, uniforms, maps, detail, quality }) {
+  constructor({ layout, uniforms, maps, detail, quality, dzielnice = null, cienNa = null, podszycie = null }) {
+    this.podszycie = podszycie;
+    this.cienNa = cienNa;
+    this.dzielnice = dzielnice;
     this.layout = layout;
     this.uniforms = uniforms;
     this.maps = maps;
@@ -609,7 +694,9 @@ export class HaloTerrain {
     this._projScreen = new THREE.Matrix4();
     this._sphere = new THREE.Sphere();
     this._tmp = new THREE.Vector3();
-    this._rangeCache = new Map();
+    this._kule = new Float64Array(KOSZYKI * KULE * KROK_KULI);
+    this._wyparcie = new Uint8Array(KOSZYKI);
+    this._pt = {};
     this.syncMaps();
   }
 
@@ -695,7 +782,11 @@ export class HaloTerrain {
     const { vertexNode, fragmentNode } = makeHaloTerrainNodes({
       u: this.uniforms,
       su: this.surfaceUniforms,
-      airSteps: this.quality.airSteps
+      airSteps: this.quality.airSteps,
+      dzielnice: this.dzielnice,
+      cienNa: this.cienNa,
+      podszycie: this.podszycie,
+      terraNova: this.layout.profileKey === 'earth'
     });
     const m = new NodeMaterial();
     m.name = 'HaloTerrain';
@@ -738,7 +829,6 @@ export class HaloTerrain {
     g.setIndex(idx);
     this.nodeData = new Float32Array(capacity * 4);
     this.nodeAttr = new THREE.InstancedBufferAttribute(this.nodeData, 4);
-    this.nodeAttr.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('iNode', this.nodeAttr);
     g.instanceCount = 0;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
@@ -755,14 +845,29 @@ export class HaloTerrain {
     su.uMapC.value = set.C.texture;
     su.uMapSize.value.set(set.size.w, set.size.h, 1 / set.size.w, 1 / set.size.h);
     this._mapVersion = this.maps.version;
-    this._rangeCache.clear();
+    this._kule.fill(0);
+    this._wyparcie.fill(0);
   }
 
-  // min/max wysokości węzła z mapy CPU (cache po id węzła)
-  _heightRange(s0, t0, cells) {
-    const key = `${s0}|${t0}|${cells}`;
-    let r = this._rangeCache.get(key);
-    if (r) return r;
+  // Pozycja i promień są niezmienne między aktualizacjami mapy.
+  // Klucz to numer lewego dolnego rogu na najdrobniejszym poziomie
+  // i poziom w drzewie. Kolizja w koszyku nie zmienia wyniku selekcji.
+  _nodeSphere(s0, t0, k, out) {
+    const key = ((t0 / this.gridDiv) * (this.Ns / this.gridDiv) + s0 / this.gridDiv) * (this.maxLod + 1) + k + 1;
+    const koszyk = key % KOSZYKI, dane = this._kule;
+    const start = koszyk * KULE * KROK_KULI, koniec = start + KULE * KROK_KULI;
+    let slot = start;
+    for (; slot < koniec && dane[slot]; slot += KROK_KULI) {
+      if (dane[slot] !== key) continue;
+      out.center.set(dane[slot + 1], dane[slot + 2], dane[slot + 3]);
+      out.radius = dane[slot + 4];
+      return out;
+    }
+    if (slot === koniec) {
+      slot = start + this._wyparcie[koszyk] * KROK_KULI;
+      this._wyparcie[koszyk] = (this._wyparcie[koszyk] + 1) % KULE;
+    }
+    const cells = this.gridDiv << k;
     let lo = 1e9;
     let hi = -1e9;
     const steps = 6;
@@ -775,23 +880,21 @@ export class HaloTerrain {
         hi = Math.max(hi, h);
       }
     }
-    r = [Math.max(0, lo) - 60, Math.max(0, hi) + 70];
-    if (this._rangeCache.size > 20000) this._rangeCache.clear();
-    this._rangeCache.set(key, r);
-    return r;
-  }
-
-  _nodeSphere(sAbs0, t0, cells, out) {
+    lo = Math.max(0, lo) - 60;
+    hi = Math.max(0, hi) + 70;
     const layout = this.layout;
-    const sMid = (sAbs0 + cells * 0.5) * this.ds;
+    const sMid = (s0 + cells * 0.5) * this.ds;
     const tMid = (t0 + cells * 0.5) * this.dt;
-    const range = this._heightRange(sAbs0, t0, cells);
-    const hMid = (range[0] + range[1]) * 0.5;
-    layout.floorPoint(sMid, tMid, hMid, this._pt || (this._pt = {}));
+    layout.floorPoint(sMid, tMid, (lo + hi) * 0.5, this._pt);
     const sLen = cells * this.ds;
     const tLen = cells * this.dt;
     const sag = sLen * sLen / (8 * layout.radii.floorMid);
-    const radius = 0.5 * Math.hypot(sLen, tLen) + (range[1] - range[0]) * 0.5 + sag;
+    const radius = 0.5 * Math.sqrt(sLen * sLen + tLen * tLen) + (hi - lo) * 0.5 + sag;
+    dane[slot] = key;
+    dane[slot + 1] = this._pt.x;
+    dane[slot + 2] = this._pt.y;
+    dane[slot + 3] = this._pt.z;
+    dane[slot + 4] = radius;
     out.center.set(this._pt.x, this._pt.y, this._pt.z);
     out.radius = radius;
     return out;
@@ -815,15 +918,13 @@ export class HaloTerrain {
       if (!this._select(s0, 0, this.maxLod)) this._emit(s0, 0, this.maxLod);
     }
     this.geometry.instanceCount = this._count;
-    this.nodeAttr.needsUpdate = true;
-    this.nodeAttr.clearUpdateRanges();
-    this.nodeAttr.addUpdateRange(0, this._count * 4);
+    zbierzZakres(this.nodeAttr, 0, this._count * 4);
     this.activeNodes = this._count;
   }
 
   _select(sAbs0, t0, k) {
     const cells = this.gridDiv << k;
-    const sphere = this._nodeSphere(sAbs0, t0, cells, this._sphere);
+    const sphere = this._nodeSphere(sAbs0, t0, k, this._sphere);
     if (!this._frustum.intersectsSphere(sphere)) return true; // poza kadrem: nic nie kosztuje
     const dist = Math.max(0, sphere.center.distanceTo(this._cam) - sphere.radius);
     if (k < this.maxLod && dist > this.ranges[k]) return false;

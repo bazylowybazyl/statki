@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SiatkaWolnych } from '../src/okrety-szkielet/walka/siatkaWolnych.js';
+import { BrylyOkretow } from '../src/okrety-szkielet/plyty/lotOdlamkow.js';
 import { POZA_FLOAT } from '../src/okrety-szkielet/plyty/plyty.js';
 import { prng } from '../src/okrety-szkielet/stale.js';
 
@@ -30,6 +31,40 @@ function trafia(st, A, o, p, d, L) {
   }
   return true;
 }
+
+test('odłamek i 41 brył: te same pudła i kolejność co przy pełnym przeglądzie, bez zawyżania luzu', () => {
+  const los = prng(1217);
+  const okrety = Array.from({ length: 41 }, (_, id) => ({
+    id, model: { ramaM: { R: [1,0,0,0,1,0,0,0,1], sh: [0,0,0],
+      pos: [(id % 7 - 3) * 780, (Math.floor(id / 7) - 3) * 512, los() * 60] } },
+    obrys: { x0: -270, x1: 270, y0: -140, y1: 140, z0: -55, z1: 55 }, mapa: { cell: 4 }
+  }));
+  const szybkie = new BrylyOkretow(okrety), pelne = new BrylyOkretow(okrety);
+  szybkie.poKrokuSilnika(); pelne.poKrokuSilnika();
+  pelne._siatka = false;
+  const a = [], b = [];
+  szybkie._odcinek = (s) => { a.push(s.id); return Infinity; };
+  pelne._odcinek = (s) => { b.push(s.id); return Infinity; };
+  let ile = 0;
+  for (let k = 0; k < 1500; k++) {
+    const x = (los() - 0.5) * 5500, y = (los() - 0.5) * 4000, z = (los() - 0.5) * 250;
+    const skok = k % 10 ? 500 : 8000;
+    const odcinek = [x, y, z, x + (los() - 0.5) * skok, y + (los() - 0.5) * skok, z + 15];
+    a.length = b.length = 0;
+    szybkie.zderzenie(...odcinek, {}); pelne.zderzenie(...odcinek, {});
+    assert.deepEqual(a, b);
+    assert.ok(szybkie.luz <= pelne.luz + 1e-8);
+    ile += b.length;
+  }
+  assert.ok(ile > 100);
+  assert.ok(szybkie.licz.testyPudel < pelne.licz.testyPudel / 3);
+  szybkie.usun(okrety[0].model);
+  assert.equal(szybkie._siatka, false);
+  szybkie.poczatekKroku();
+  okrety[1].model.ramaM.pos[0] += 1e6;
+  szybkie.poKrokuSilnika();
+  assert.equal(szybkie._siatka, false, 'przeskok na drugi koniec świata');
+});
 
 test('siatka płyt w locie: żadna trafiona płyta nie ginie, kandydatów jest wielokrotnie mniej niż płyt', () => {
   const los = prng(20261217), n = 1200, { st, aabb } = chmura(n, los, 6000), S = new SiatkaWolnych(n);

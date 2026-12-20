@@ -4,8 +4,13 @@ import {
   instanceIndex, max, min, mix, normalize, screenCoordinate, smoothstep, storageTexture, textureLoad,
   textureStore, uint, uniform, uvec2, vec2, vec3, vec4
 } from 'three/tsl';
-import { calaOrbita, calaPowloka, cienChmur, przekrojLotu, siatkaSwiatla, PODSTAWA } from './chmury.js';
-import { PELNY_PRZELOT, START_PRZELOTU } from './przelot.js';
+import { blaskSladu, calaOrbita, calaPowloka, cienChmur, przekrojLotu, siatkaSwiatla, PODSTAWA } from './chmury.js';
+import { PELNY_PRZELOT, START_PRZELOTU, zaslonaPrzelotu } from './przelot.js';
+import { obiektyWChmurach } from './obiektyWChmurach.js';
+
+// Progi widoczności materiału terenu za jasną chmurą w HDR.
+export const PROG_KRYCIA = 0.002, JASNY_OBLOK = 0.4;
+const KONIEC_PAR = 14000;
 
 function pole(nazwa, typ = FloatType) {
   const t = new StorageTexture(1, 1);
@@ -43,22 +48,46 @@ export function chmuryLotu(tex, u, R, kamera) {
   const aktywne = uniform(0), rzut = uniform(new Matrix4()), widok = uniform(new Matrix4());
   const rog = new Vector3();
   const dane = tex.powierzchnia;
-  const swiatlo = dane && !tex.zmianaChmur ? siatkaSwiatla(tex, u, R) : null;
+  const swiatlo = dane && (!tex.zmianaChmur || tex.zmianaChmur.siatkaSwiatla) ? siatkaSwiatla(tex, u, R) : null;
   if (!dane) smuga.format = RGFormat;
 
-  const jadro = (nazwa, wymiar, oblicz, adres = blok8) => Fn(() => {
+  const jadro = (nazwa, wymiar, oblicz, adres = blok8, okno = null) => Fn(() => {
     const id = adres(wymiar);
-    const ekran = vec2(id).add(0.5).div(wymiar).mul(vec2(2, -2)).add(vec2(-1, 1));
+    const piksel = vec2(id).add(0.5);
+    const ekran = (okno ? piksel.add(okno.xy) : piksel).div(wymiar).mul(vec2(2, -2)).add(vec2(-1, 1));
     const lok = rzut.mul(vec4(ekran, 1, 1)).xyz;
     const kier = normalize(widok.mul(vec4(lok, 0)).xyz).toVar();
     oblicz(id, kier);
   })().compute(1, [64]).setName(nazwa);
 
+  // Na podświetlonej ścianie prześwitu głębokość światła zmienia
+  // się szybciej od gęstości. Sąsiednie pary dostają dwie dalsze
+  // fazy. Filtr 1:2:1 pomiędzy nimi waży każdą ćwiartkę po równo.
+  function podSlonce(kier) {
+    const k = tex.zmianaChmur?.kadlub;
+    if (!k) return float(0);
+    const d = k.xyz.sub(u.Z.mul(u.wys.add(u.baza).mul(0.001).add(R))).toVar();
+    const lokalnie = vec3(dot(d,u.E), dot(d,u.N), dot(d,u.Z));
+    return blaskSladu(k, lokalnie, kier, dot(kier,u.sun), kier.z);
+  }
+
+  // Długie, niemal poziome promienie zdradzają odstęp próbek. Każda
+  // faza jest obecna już w bieżącej klatce, także przy szybkich obrotach.
+  function wagaPary(kier, blask = podSlonce(kier)) {
+    const skos = float(1).sub(smoothstep(0.35, 0.67, kier.z.abs()));
+    return max(skos, blask).mul(float(1).sub(smoothstep(9800, KONIEC_PAR, u.wys.add(u.baza)))).toVar();
+  }
+
   const lokalne = (nazwa, tylkoLawica) => jadro(nazwa, rozmiar, (id, kier) => {
+    const blask = dane ? podSlonce(kier) : null;
+    const faza = dane ? float(id.x.add(id.y).mod(2)).mul(0.5).sub(0.25)
+      .add(float(id.x.mod(2)).mul(0.25).sub(0.125).mul(blask)).mul(wagaPary(kier,blask)).toVar() : null;
+    const profil = dane ? obiekty.kolumna(id) : null;
     calaPowloka(tex, u, R, kier, buforPx.y, tylkoLawica, (kolor, droga) => {
       textureStore(barwa, id, kolor);
       textureStore(smuga, id, droga);
-    }, !!dane, swiatlo);
+    }, !!dane, swiatlo, dane ? () => glebia(id) : null, faza, profil);
+    profil?.zapisz();
   });
   const marsz = lokalne(dane ? 'atlasChmuryLotu' : 'cytadelaChmuryLotu', false);
   const lawica = tex.zmianaChmur?.lawica ? lokalne('cytadelaLawica', true) : null;
@@ -115,7 +144,9 @@ export function chmuryLotu(tex, u, R, kamera) {
     wynik.assign(c.rgb.add(wynik.mul(c.a)));
     // Dla pełnego odcinka suma wag próbek wynosi 1 − przepuszczalność.
     // Do momentu odległości dodajemy światło, które dotarło do gruntu.
-    powietrzeDo.assign(m.x.add(m.y.mul(powietrzeDo)));
+    const droga = () => { powietrzeDo.assign(m.x.add(m.y.mul(powietrzeDo))); };
+    if (dane) If(tex.swiatlo.waga.greaterThan(0), droga);
+    else droga();
   }
 
   if (!dane) {
@@ -138,9 +169,14 @@ export function chmuryLotu(tex, u, R, kamera) {
     return { krok, naloz, aktywne };
   }
 
-  const gora = pole('górne piętro', HalfFloatType);
+  const gora = pole('górne piętro lub pary przy horyzoncie', HalfFloatType);
   const przekroj = pole('światło i przepuszczalność', HalfFloatType);
   const oswietlenie = pole('droga, cień i smugi', HalfFloatType);
+  const obiekty = obiektyWChmurach(pole, u, R, aktywne, przekroj, czytaj, dane.glebia.tekstura,
+    oswietlenie, tex.swiatlo.waga);
+  const nadStatkiem = jadro('atlasZaslonaPrzelotu', buforPx, (id, kier) => {
+    textureStore(przekroj, id, zaslonaPrzelotu(tex, u, R, kier, buforPx.y, obiekty.okno.z));
+  }, () => blok8(obiekty.okno.ww), obiekty.okno);
 
   // Trudne promienie zbieramy na GPU. Odczyt licznika przez CPU
   // zatrzymałby klatkę. Jeden piksel może trafić na listę najwyżej raz.
@@ -158,20 +194,44 @@ export function chmuryLotu(tex, u, R, kamera) {
     return uvec2(q.xy.add(q.zw.mul(256))).toVar();
   }
 
-  const kosmos = jadro('atlasChmuryOrbity', rozmiar, (id, kier) => {
+  function glebia(id) {
     // Środek promienia leży między pikselami głębi. Uśrednienie
     // czterech trafień usuwa pół piksela przesunięcia na pochyłym stoku.
     const { a, b, c, d, biliniowo } = sasiedzi(vec2(id).add(0.5), buforPx, rozmiar);
-    const od = i => textureLoad(dane.glebia.tekstura, i).x.toVar();
+    const od = i => textureLoad(dane.glebia.tekstura, i).x.abs().toVar();
     const A = od(a), B = od(b), C = od(c), D = od(d);
     const ziemia = min(min(A, B), min(C, D)).greaterThan(0);
-    const dystans = ziemia.select(biliniowo(A, B, C, D), R * 10).toVar();
-    textureStore(gora, id, calaOrbita(tex, u, R, kier, buforPx.y, dystans));
+    return ziemia.select(biliniowo(A, B, C, D), R * 10).toVar();
+  }
+  const kosmos = jadro('atlasChmuryOrbity', rozmiar, (id, kier) => {
+    textureStore(gora, id, calaOrbita(tex, u, R, kier, buforPx.y, glebia(id)));
   });
+
+  // Górne piętro pracuje dopiero od 40 km. Poniżej 14 km ten sam
+  // bufor pomieści uśrednione pary. Filtr 1:2:1 w obu osiach daje
+  // każdej fazie połowę wagi. Odbicie na brzegu zachowuje parzystość.
+  const polaczPary = jadro('atlasPolaczPary', rozmiar, (id, kier) => {
+    const waga = wagaPary(kier);
+    const kolor = textureLoad(barwa, id).toVar();
+    If(waga.greaterThan(0), () => {
+      const kres = rozmiar.sub(1).toVar();
+      const p = (i, j) => {
+        const q = vec2(id).add(vec2(i, j)).abs();
+        const odbicie = max(vec2(0), kres.sub(kres.sub(q).abs()));
+        return textureLoad(barwa, uvec2(odbicie)).toVar();
+      };
+      const osie = p(-1, 0).add(p(1, 0)).add(p(0, -1)).add(p(0, 1));
+      const skosy = p(-1, -1).add(p(1, 1)).add(p(-1, 1)).add(p(1, -1));
+      const srednia = kolor.mul(0.25).add(osie.mul(0.125)).add(skosy.mul(0.0625));
+      kolor.assign(mix(kolor, srednia, smoothstep(0, 0.13, waga)));
+    });
+    textureStore(gora, id, kolor);
+  });
+
   function skladaj(krawedz) {
     return (id, kier) => {
       const od = textureLoad(dane.glebia.tekstura, id).xy.toVar();
-      const dystans = od.x.greaterThan(0).select(od.x, R * 10).toVar();
+      const dystans = od.x.notEqual(0).select(od.x.abs(), R * 10).toVar();
       const piksel = vec2(id).add(0.5).toVar();
       const zlec = () => {
         const indeks = atomicAdd(rozmiarListy.element(0), uint(1)).toVar();
@@ -180,12 +240,22 @@ export function chmuryLotu(tex, u, R, kamera) {
         Return();
       };
       const lokalnie = (kolor, moment, d, koniec, f, dokladnie, grunt) =>
-        odtworz(kolor, moment, d, koniec, f, krawedz ? dokladnie : zlec, grunt, piksel);
+        odtworz(kolor, moment, d, koniec, f, krawedz ? dokladnie : zlec, grunt, kier, piksel);
       const wysoko = (wynik, d, koniec, dal, dokladnie) =>
         orbita(wynik, d, koniec, dal, krawedz ? dokladnie : zlec, piksel);
-      const probka = przekrojLotu(tex, u, R, kier, buforPx.y, dystans, lokalnie, wysoko);
+      const kolumna = () => {
+        const { a, b, c, d, biliniowo } = sasiedzi(piksel);
+        const para = i => textureLoad(smuga, i).xy;
+        return biliniowo(para(a), para(b), para(c), para(d));
+      };
+      const probka = przekrojLotu(tex, u, R, kier, buforPx.y, dystans, lokalnie, wysoko, kolumna);
       const cien = float(1).toVar();
-      If(od.x.greaterThan(0).and(probka.barwa.a.greaterThan(0)), () => {
+      // Jeżeli materiał nie wniesie światła, nie liczymy też jego
+      // cienia. Zapas uwzględnia zapis koloru i transmisji w FP16.
+      const k = probka.barwa;
+      const zakryty = od.x.lessThan(0).and(k.a.lessThan(PROG_KRYCIA * 0.95))
+        .and(min(min(k.r, k.g), k.b).greaterThan(JASNY_OBLOK + 0.01));
+      If(od.x.notEqual(0).and(k.a.greaterThan(0)).and(zakryty.not()), () => {
         const lokalny = normalize(kier.mul(dystans).add(vec3(0, 0, u.wys.add(u.baza).mul(0.001).add(R)))).toVar();
         const dir = u.E.mul(lokalny.x).add(u.N.mul(lokalny.y)).add(u.Z.mul(lokalny.z)).toVar();
         cien.assign(cienChmur(tex, u, R, dir, od.y, dot(lokalny, u.sun), buforPx.y));
@@ -204,7 +274,7 @@ export function chmuryLotu(tex, u, R, kamera) {
     const id = (x, y) => uvec2(clamp(baza.add(vec2(x, y)), vec2(0), cel.sub(1))).toVar();
     const a = id(0, 0), b = id(1, 0), c = id(0, 1), d = id(1, 1);
     const biliniowo = (x, y, z, w) => mix(mix(x, y, f.x), mix(z, w, f.x), f.y).toVar();
-    return { a, b, c, d, biliniowo };
+    return { a, b, c, d, biliniowo, f };
   }
 
   function kontrast(A, B, C, D) {
@@ -225,13 +295,16 @@ export function chmuryLotu(tex, u, R, kamera) {
   // Tylko gładkie światło rozproszone interpolujemy na siatce co dwa
   // piksele. Próg na czterech sąsiadach chroni ostre krawędzie i prześwity
   // pod Słońce. Tło i smugi używają rzeczywistej głębi każdego fragmentu.
-  function odtworz(wynik, powietrzeDo, dystans, koniec, filtr, dokladnie, grunt, piksel) {
-    const { a, b, c, d, biliniowo } = sasiedzi(piksel);
-    const A = czytaj(barwa, a), B = czytaj(barwa, b), C = czytaj(barwa, c), D = czytaj(barwa, d);
+  function odtworz(wynik, powietrzeDo, dystans, koniec, filtr, dokladnie, grunt, kier, piksel) {
+    const { a, b, c, d, biliniowo, f } = sasiedzi(piksel);
+    const para = wagaPary(kier);
+    const wez = id => para.greaterThan(0).select(textureLoad(gora, id), czytaj(barwa, id)).toVar();
+    const A = wez(a), B = wez(b), C = wez(c), D = wez(d);
     const M = textureLoad(smuga, a).toVar(), N = textureLoad(smuga, b).toVar(), O = textureLoad(smuga, c).toVar(), P = textureLoad(smuga, d).toVar();
     // Wygaszamy poprawkę płynnie, proporcjonalnie do widocznego
     // kontrastu po zmieszaniu pięter. Nie ma historii ani losowania.
-    const brzeg = smoothstep(0.14, 0.21, kontrast(A, B, C, D).mul(float(1).sub(filtr))).toVar();
+    const widoczne = float(1).sub(filtr).mul(float(1).sub(para.mul(0.25)));
+    const brzeg = smoothstep(0.14, 0.21, kontrast(A, B, C, D).mul(widoczne)).toVar();
     // M.zw obejmuje pierwszą i ostatnią niepustą komórkę. Gdy góra
     // przecina powłokę, może wciąż leżeć za całą widoczną chmurą.
     const za = max(max(M.w, N.w), max(O.w, P.w));
@@ -240,10 +313,19 @@ export function chmuryLotu(tex, u, R, kamera) {
     const tlo = vec3(0).toVar(), droga = float(0).toVar();
     tlo.assign(wynik);
     droga.assign(powietrzeDo);
-    If(aktywne.lessThan(1).or(brzeg.greaterThan(0)).or(calosc.not().and(dystans.greaterThan(przed))), dokladnie);
+    If(aktywne.lessThan(1).or(brzeg.greaterThan(0)).or(calosc.not().and(dystans.greaterThan(przed))), () => {
+      dokladnie(calosc.select(para, 0));
+    });
     If(aktywne.greaterThan(0).and(calosc).and(brzeg.lessThan(1)), () => {
       const kolor = biliniowo(A, B, C, D);
-      polacz(tlo, droga, kolor, biliniowo(M, N, O, P));
+      const moment = biliniowo(M, N, O, P);
+      // Zmiana wagi wzdłuż obu przekątnych wyrównuje wkład faz
+      // w smugach, zachowując położenie piksela i nieujemne wagi.
+      const suma = f.x.add(f.y).toVar();
+      const udzialD = clamp(suma.sub(0.5).mul(0.5), max(0, suma.sub(1)), min(f.x, f.y));
+      const poprawka = udzialD.sub(f.x.mul(f.y)).mul(para);
+      moment.addAssign(M.add(P).sub(N.add(O)).mul(poprawka));
+      polacz(tlo, droga, kolor, moment);
       if (grunt) grunt.assign(mix(kolor.a, grunt, brzeg));
       wynik.assign(mix(tlo, wynik, brzeg));
       powietrzeDo.assign(mix(droga, powietrzeDo, brzeg));
@@ -257,9 +339,10 @@ export function chmuryLotu(tex, u, R, kamera) {
   function zgodnyPiksel(dystans) {
     const srodek = floor(screenCoordinate.xy).toVar();
     const id = uvec2(srodek).toVar();
-    const roznica = i => textureLoad(dane.glebia.tekstura, i).x.sub(dystans).abs().toVar();
+    const roznica = i => textureLoad(dane.glebia.tekstura, i).x.abs().sub(dystans).abs().toVar();
     const blad = roznica(id);
-    If(blad.greaterThan(max(0.060, dystans.mul(0.001))), () => {
+    const tolerancja = max(0.060, dystans.mul(0.001)).toVar();
+    If(blad.greaterThan(tolerancja), () => {
       const wez = (x, y) => {
         const q = uvec2(clamp(srodek.add(vec2(x, y)), vec2(0), buforPx.sub(1))).toVar();
         const d = roznica(q);
@@ -268,21 +351,29 @@ export function chmuryLotu(tex, u, R, kamera) {
         blad.assign(min(blad, d));
       };
       wez(-1, 0); wez(1, 0); wez(0, -1); wez(0, 1);
+      // Wąski grzbiet może przechodzić między środkami wszystkich
+      // czterech sąsiadów. Dopiero wtedy zajrzyj po przekątnych.
+      If(blad.greaterThan(tolerancja), () => {
+        wez(-1, -1); wez(1, -1); wez(-1, 1); wez(1, 1);
+      });
     });
     return id;
   }
 
-  function nalozPrzekroj(wynik, powietrzeDo, grunt, dystans) {
+  function nalozPrzekroj(wynik, powietrzeDo, grunt, dystans, cien, przezNiebo) {
     const id = grunt ? zgodnyPiksel(dystans) : uvec2(screenCoordinate.xy);
     const c = czytaj(przekroj, id);
+    if (przezNiebo) przezNiebo.assign(c.a);
     wynik.assign(c.rgb.add(wynik.mul(c.a)));
-    if (grunt) grunt.assign(c.a);
-    powietrzeDo.assign(czytaj(oswietlenie, id).x);
+    const m = czytaj(oswietlenie, id);
+    powietrzeDo.assign(m.x);
+    if (grunt) {
+      // Cień i transmisja po tej samej stronie krawędzi MSAA.
+      grunt.assign(c.a);
+      cien.assign(m.y);
+    }
   }
 
-  function cien() {
-    return aktywne.greaterThan(0).select(czytaj(oswietlenie, uvec2(screenCoordinate.xy)).y, 1);
-  }
   function smugi() {
     return czytaj(oswietlenie, uvec2(screenCoordinate.xy)).zw;
   }
@@ -294,15 +385,32 @@ export function chmuryLotu(tex, u, R, kamera) {
       renderer.compute(marsz);
       if (swiatlo) renderer.compute(swiatlo.jadro);
       renderer.compute(kosmos);
+      renderer.compute(polaczPary);
       for (const n of atmosfera) renderer.compute(n);
+      renderer.compute(nadStatkiem);
     },
     update({ renderer }) {
       const h = u.wys.value + u.baza.value;
       aktywne.value = 0;
-      if (h >= PELNY_PRZELOT) return;
+      if (h >= PELNY_PRZELOT) {
+        obiekty.glebia.value = 0;
+        if (u.obloki.value && obiekty.profil.value) {
+          renderer.getDrawingBufferSize(buforPx.value);
+          const bok = obiekty.oknoOrbity(buforPx.value, kamera.projectionMatrix.elements[5]);
+          if (bok) {
+            if (przekroj.image.width < bok || przekroj.image.height < bok) dopasuj(przekroj, bok, bok);
+            rzut.value.copy(kamera.projectionMatrixInverse);
+            widok.value.copy(kamera.matrixWorld);
+            nadStatkiem.count = bok * bok;
+            renderer.compute(nadStatkiem);
+            return true;
+          }
+        }
+        return;
+      }
       if (!u.obloki.value) {
         // W przejściu cel zawiera też barwę globu z przelotu.
-        if (h <= START_PRZELOTU) return;
+        if (h <= START_PRZELOTU && !obiekty.glebia.value) return;
         renderer.getDrawingBufferSize(buforPx.value);
         dane.glebia.rysuj(dane.model, dane.kula, buforPx.value.x, buforPx.value.y);
         return true;
@@ -312,26 +420,30 @@ export function chmuryLotu(tex, u, R, kamera) {
       const { x: szer, y: wys } = buforPx.value;
       if (x !== gora.image.width || y !== gora.image.height) {
         dopasuj(gora, x, y);
-        kosmos.count = marsz.count;
+        dopasuj(obiekty.przed, x, y);
+        dopasuj(obiekty.za, x, y);
+        kosmos.count = polaczPary.count = marsz.count;
       }
-      if (szer !== przekroj.image.width || wys !== przekroj.image.height) {
+      if (szer !== przekroj.image.width || wys !== przekroj.image.height || oswietlenie.image.width !== szer || oswietlenie.image.height !== wys) {
         dopasuj(przekroj, szer, wys);
         dopasuj(oswietlenie, szer, wys);
         dopasuj(kolejka, szer, wys);
         gladkie.count = watki(szer, wys);
         krawedzie.count = szer * wys;
       }
+      dane.glebia.rysuj(dane.model, dane.kula, szer, wys);
       // Poniżej podstawy przy widoku w dół wystarczy cień i światło.
       // Zapas obejmuje krzywiznę planety do 58 km.
       if (h > PODSTAWA * 1000 || skrajnyKierunek() < 58 / R) {
         if (swiatlo?.ustaw(h)) renderer.compute(swiatlo.jadro);
         renderer.compute(marsz);
+        if (h < KONIEC_PAR) renderer.compute(polaczPary);
       }
-      dane.glebia.rysuj(dane.model, dane.kula, szer, wys);
+      else obiekty.profil.value = 0;
       if (u.powloka.value.z > 0) renderer.compute(kosmos);
       renderer.compute(atmosfera);
       return true;
     }
   };
-  return { krok, aktywne, odtworz, przekroj: nalozPrzekroj, cien, smugi };
+  return { krok, aktywne, odtworz, przekroj: nalozPrzekroj, smugi, obiekty };
 }

@@ -99,10 +99,16 @@ export class ObrazWybuchuReaktora {
   /** Detonacja rdzenia okrętu lustra `ok` w punkcie jego ramy M, w chwili fizyki t; `rozmiar` — miara fali powrotnej (rdzeń). */
   detonacja(ok, lx, ly, lz, L, t, rozmiar) {
     const p = ok.model.zRamy(lx, ly, lz, this._p), v = ok.model.bodies[0].vel;
+    // W razie rozbicia gracz jest tuż nad wrakiem. Gaz zatrzymuje
+    // atmosfera, a rozmiar świetlnej kuli określa komora, nie cały Atlas.
+    // Zasięg fizycznej fali powrotnej (rozmiar) pozostaje wspólny z rdzeniem.
+    const zderzenie = ok === this.ctx.fiz?.gracz && this.ctx.fiz.atmosfera?.rozbity;
+    if (zderzenie) L = Math.min(L, Math.max(130, rozmiar * 1.06));
     let w = this.trwa[0];
     for (const q of this.trwa) { if (!q.zyje) { w = q; break; } if (q.t0 < w.t0) w = q; }
     const a = this.autorzy.find((q) => q.wartosc === this.wariant);
     w.zyje = true; w.x = p[0]; w.y = p[1]; w.z = p[2]; w.vx = v.x; w.vy = v.y; w.vz = v.z; w.L = L; w.t0 = t;
+    if (zderzenie) { w.vx *= 0.38; w.vy *= 0.38; w.vz *= 0.38; }
     w.ziarno = (ok.id * 0.618034 + t * 0.37) % 1; w.paleta = this.barwa; w.pierscien = a.pierscien; w.zycie = a.zycie(L); w.zapasc = a.zapasc ? a.zapasc(L) : 0; w.blysk = a.blysk ? a.blysk(L) : 0;
     this.obraz.start(w);
     this.ctx.impulsReaktora?.(p, t, rozmiar, ok.id, w);

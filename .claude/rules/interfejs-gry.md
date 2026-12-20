@@ -15,17 +15,22 @@ paths:
 ## Co gracz ma (stan 2026-12-14)
 
 - Decyzja użytkownika 2026-12-13 (kokpit na start: „dzisiejszy, kopuła z radarem, podpięty do nowej gry”): „ok”.
+- W lokalnym locie nad Planetą 21 `driveSpeed3D` w kokpicie oraz HUD biorą pełną prędkość z migawki
+  `atmosfera`. Radar otrzymuje składowe styczne. Wysokość w kokpicie jest odległością od gruntu
+  do środka kadłuba, a prześwit na panelu lądowania dotyczy najniższego punktu lub podpory.
 - KOKPIT (dzisiejszy, `src/ui/cockpitUI.js` w shadow root `#cockpit-ui-host`) z danymi okrętu z fizyki szkieletu:
-  lewy bark SZKIELET (belki całe / wszystkie — łuk czerwony) i PRĘDKOŚĆ (łuk = v / v_max trybu napędu: 700 j/s w locie
-  bojowym, `hiper.vmax` w hipercruise'ie, prędkość przelotowa skoku w warpie), prawy PŁYTY (przypięte /
-  wszystkie — łuk niebieski, miejsce tarczy starej gry) i WYSOKOŚĆ nad płaszczyzną startu (miejsce obrotów; łuk =
+  lewy bark KADŁUB (procent nośności z `ok.wnStan.kadlub`, bez wnętrzności procent płyt) i PRĘDKOŚĆ (łuk = v / v_max trybu napędu: 700 j/s w locie
+  bojowym, `hiper.vmax` w hipercruise'ie, prędkość przelotowa skoku w warpie), prawy TARCZA
+  (HP pola — łuk niebieski) i WYSOKOŚĆ nad płaszczyzną startu (miejsce obrotów; łuk =
   |v pion| / `PION.maks`), pod nią PION ±j/s; nad kopułą linia KURS ··· · KAMERA ZABLOKOWANA / WOLNA · CZĘŚCI n (gdy okręt jest
   w kawałkach) · HIPERCRUISE / WARP (tryb napędu kroku 2). Sloty: 1 / 2 / 3 — grupy wież kroku 3 (działa, bateria główna,
   rakiety: łuk gotowości = gotowe / żywe, grupy w RĘCE świecą; znaczek nad slotem — AUTO / RĘKA dla dział i baterii, SALWA dla
   rakiet — kierowanie ogniem, reguła `walka-3d`; bez modułu walki — broń testowa kroku 1) i X SKAN; w linii nad kopułą
   CELE n (cele wskazane, w trybie namierzania „NAMIERZANIE · CELE n”). Podpowiedzi obejmują 1 / 2 auto / ręka,
-  3 salwa, 5 / 6 bomby, 7 Supernova (odliczanie z migawki `bomby.gotowe` w pełnych sekundach) i C + LPM cele. Reszta
-  slotów starej gry ukryta. Kontrolka WARP miga w ładowaniu skoku, świeci w skoku. Karta celu (SZKIELET / PŁYTY, odległość
+  3 salwa, 4 Hexlance, 5 / 6 bomby, 7 Supernova, 8 Gungnir i C + LPM cele. Przy Supernovie i superbroniach Atlasa
+  widnieje czas przeładowania w pełnych sekundach. `CelownikSuperbroni` rysuje w nakładce tor przebicia albo odcinek
+  ze strzałką kierunku cięcia i odliczanie ładowania (gesty i osie w regule `superbronie-gry`). Reszta
+  slotów starej gry ukryta. Kontrolka WARP miga w ładowaniu skoku, świeci w skoku. Karta celu (KADŁUB / TARCZA, odległość
   3D, Δz) i wyniki skanu (10 s) w prawej kolumnie POD panelem CELÓW PODRÓŻY kroku 2 (prawy górny róg — wysokość panelu
   przez `ResizeObserver` do zmiennej `--pod-napedem` hosta kokpitu). Przyciski kokpitu bez akcji w nowej grze (CIC, Stab,
   Auto, Statek, łączność, misje, pokrętło trybu) — wyszarzone; kokpit wysyła tylko X i 1 / 2 / 3 (`dispatchGameKey`).
@@ -72,17 +77,22 @@ paths:
     poleci TRAVEL TO). Trafienie: promień kamery (`promienEkranu`) w kulę ciała ALBO kursor w promieniu ekranowym wokół rzutu
     środka (min. 28 px CSS — kropki); kilka — najbliższy kursorowi; OKRĘT POD KURSOREM MA PIERWSZEŃSTWO (namiar T bez zmian);
     kursor poza kanwą (nad kokpitem / kartą celu — DOM nad kanwą), w strefie kopuły i w prostokątach paneli (napęd, karta
-    celu, wyniki skanu, przycisk i otwarty panel przełączników F2 — `ResizeObserver`, nie co klatkę; panel przełączników
+    celu, wyniki skanu, przyciski i otwarte panele przełączników F2 i flot G — `ResizeObserver`, nie co klatkę; panel przełączników
     startuje po interfejsie, więc jego elementy moduł znajduje w klatce ~10 Hz) niczego nie ładuje. ŁADOWANIE STOI przy
     wciśniętym LPM (ogień), ŚPM i PPM z przeciągnięciem > 6 px (obrót / przesuw kamery) — `ladowanieWstrzymane`:
     strzelanie obok planety nie zmienia celu podróży (prośba prowadzącego 2026-12-14).
-  - ŁADOWANIE: kursor trzymany ~0,7 s (`NAMIAR_CIAL.czasLadowania`) — pierścień wokół ciała się wypełnia; zejście — ładunek
-    gaśnie w 0,3 s (powrót przed zgaśnięciem wznawia od tego miejsca), ciało trzymane ma szerszy chwyt (× 1,25 + 10 px —
+  - Przytrzymanie kursora przez ~0,7 s (`NAMIAR_CIAL.czasLadowania`) wypełnia pasek pod nazwą dużej planety albo pierścień
+    przy małym celu lub grocie. Po zejściu kursora ładunek gaśnie w 0,3 s (powrót przed zgaśnięciem wznawia od tego miejsca).
+    Ciało trzymane ma szerszy chwyt (× 1,25 + 10 px —
     drganie ręki). Naładowane → WYBRANY CEL PODRÓŻY kroku 2 (`naped.wybierz` — ten sam wybór co N / B: panel podświetla
     wiersz; N / B przenoszą oznaczenie). OZNACZENIE = wybrany cel napędu (jedno źródło prawdy) — także Mars wybrany na starcie.
-  - OZNACZENIE: pierścień z narożnikami, „NAZWA · odległość” (odległość z panelu napędu; „· LOT” w podróży do niego), pod
-    kursorem „PPM — LEĆ”; poza kadrem / za kamerą — grot przy krawędzi (jak cel poza kadrem). Czasu podróży NIE pokazuje —
-    napęd go nie wystawia (szacunek tylko w rdzeniu).
+  - `rzutujCiala` wyznacza elipsę z promieni stycznych do kuli. `x, y` to środek tarczy na ekranie, przesunięty
+    względem rzutu środka kuli poza osią kamery. `rp` i `rpDluga` to półosie, `kat` to kierunek dłuższej. Od 32 px dłuższej
+    półosi cztery krótkie łuki leżą na zewnątrz tarczy. Gdy kula przecina płaszczyznę oka, zostaje sam podpis.
+    Mały cel ma pierścień z narożnikami. Podpis „NAZWA · odległość” bierze dystans z panelu napędu, „· LOT” oznacza podróż.
+    Pod kursorem dochodzi „PPM — LEĆ”, przy dużej tarczy w wierszu nazwy. Gdy panel zajmuje miejsce nad tarczą, podpis
+    może trafić pod nią. Przy widocznym wycinku z boku podpis trzyma się wysokości celu. Poza kadrem lub za kamerą
+    cel ma grot przy krawędzi. Tylko rdzeń zna szacowany czas podróży, więc HUD go nie pokazuje.
   - CIAŁA POZA KADREM (kamera zablokowana patrzy 40° w dół — dalekich planet w kadrze nie ma, tylko Ziemia przy starcie):
     mały grot z nazwą przy krawędzi w stronę ciała (`punktKrawedzi`, `NAMIAR_CIAL.krawedz`); GROT TEŻ SIĘ ŁADUJE I KLIKA —
     tak namierza się planety w stanie zablokowanym. Ciała małe w kadrze (promień < 10 px) — kropka + mała nazwa
@@ -142,7 +152,8 @@ paths:
   docelowo część do rdzenia / workera):
   - `encje.js` — lustro fizyki → ENCJE INTERFEJSU w kształcie starej gry (kontrakt audytu § 2.1 + `z`): układ GRY (y w dół),
     wysokość z (scena), `wys` (nad płaszczyzną startu), prędkość, kąt, długość / szerokość z obrysu, strona z
-    `STRONA_MODELU` (cele ćwiczebne — frakcje przyjdą z AI w kroku 5), kadłub = belki, płyty, części, profil czujników
+    `STRONA_MODELU` przy braku strony z rdzenia, kadłub (`hp` / `maxHp` = `hull.val` / `hull.max`, minimum 1% do śmierci),
+    osobne liczniki belek i płyt, części, profil czujników
     z `SHIP_SENSOR_PROFILES` wg klasy rejestru. Obiekty TRWAŁE (radar, skan i namiar trzymają referencje). Czyta tylko pola
     niesione migawką (`daneOkretu`). TOŻSAMOŚĆ: encja należy do OKRĘTU LUSTRA (obiekt `fiz.okrety[i]`, id `okret-<ok.id>`),
     nie do miejsca na liście — okręt dodany w biegu (F6) dostaje nową encję, usunięty (F10) i stare obiekty po resecie (F9)
@@ -170,6 +181,7 @@ paths:
     napędu `naped.stan()` — `tryb`, `warp.state`, `hiper.vmax`, `podroz.cel` w układzie fizyki → v_max łuku, kontrolka
     WARP, celownik zimny, punkt celu podróży na radarze) i `stanWalki` (`walka.grupy()` — grupa 1 / 2 / 3 → slot, gotowe /
     żywe, w ręku). Obiekty trwałe, napisy budowane tylko przy zmianie (rytm 30 Hz bez alokacji).
+- Encja okrętu wskazuje na `shipPower` i `engineIgn` z lustra. Przycisk pod prędkością wysyła Minus, pole napędu pokazuje fazę zasilania lub zapłonu. Skan X wymaga okrętu w PRACY. Czujniki bierne i sygnatura reagują na zasilanie (reguła `zasilanie-okretu`).
 - Strona (DOM / kanwa): `kokpit.js` (`KokpitGry` — podklasa `CockpitUI`: bez słuchacza Alt, wybór / namiar / opis celu
   przez haki zamiast `window.CockpitBridge`, odczyty i sloty nowej gry), `nakladka.js` (kanwa `#interfejs-nakladka`:
   skan X, IFF, cel, znaczniki krawędzi, celownik), `modul.js` (klej, haki `src/gra/moduly.js`), `akcje.js`.
@@ -250,13 +262,17 @@ paths:
 
 ## Nakładka wydajności (P)
 
+- Panel „Floty” (G, reguła `ai-gry`) pozwala przełączyć nakładkę. „Nowa bitwa” zeruje okno pomiaru.
+  Do oceny ustalonej walki poczekaj na pełne 5 s po rozstawieniu, żeby koszt pierwszych klatek wypadł z okna.
+
 - PROŚBA UŻYTKOWNIKA 2026-12-15: „perf (klawisz p) pokazujacy fps i spike'i” — gra w 5120 × 1440 przy 240 Hz bez narzędzi.
   P (akcja `perf.nakladka`, `src/gra/perf/akcje.js`) pokazuje / chowa nakładkę; stan w `localStorage` (`hullfall.gra.perf`).
   PAUZA przeszła z P na `Pause` i `` ` `` / `~` (`gra.pauza` w `src/gra/akcje.js`; F10 zajęty przez „usuń dodany”); legenda
   klawiszy kokpitu i ściąga HUD — `P Wydajność`, `Pause Pauza`. H chowa też nakładkę (`body.bez-hud`).
 - MIEJSCE: lewy bok ekranu od 18% wysokości (lewy górny róg — dziennik, prawy górny — cele podróży, dół — kokpit i F2),
   skala `--pf` = wysokość okna / 1000 (1–1,4; 5120 × 1440 → 532 × ~630 px), bez myszy, z-index 45 (nad kokpitem i F2,
-  pod kurtyną i błędami), wysokość przycięta nad dolnymi panelami.
+  pod kurtyną i błędami), wysokość przycięta nad dolnymi panelami. Po otwarciu F2 nakładka przesuwa się obok
+  panelu przełączników, żeby można było porównać koszt LOD. Przy szerokości poniżej 928 px wraca po zamknięciu F2.
 - POKAZUJE: kl/s z pętli (`S.fps`) i medianę odstępu; okno 5 s — średnie kl/s, 1% low (1000 / p99 odstępu), najgorszą
   klatkę; ekran wykryty z rAF (5. procentyl odstępu przyciągnięty do znanej częstotliwości ±6%, pamięć najkrótszego) i
   budżet klatki, zgubione klatki ekranu (Σ round(odstęp / okres) − 1); WYKRES 5 s (kanwa 2D, kolumna = maksimum, skoki

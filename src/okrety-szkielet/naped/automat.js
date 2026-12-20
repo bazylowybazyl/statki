@@ -32,6 +32,8 @@ import {
 } from '../../game/warpDrive.js';
 import { warpChargeTurn, WARP_COURSE_TUNE } from '../../game/warpCourse.js';
 import { TRAVEL_TUNE } from '../../game/travelNav.js';
+import { engineBlocksDrive, igniteEngine } from '../../game/engineIgnition.js';
+import { shipPowerOn } from '../../game/shipPower.js';
 import {
   createHypercruise, configureHypercruise, engageHypercruise, dropHypercruise, stepHypercruise, resetHypercruise,
   hypercruiseStopDistance, HC_SPOOL, HC_ACTIVE, HC_DROP, HC_IDLE
@@ -199,7 +201,7 @@ export class NapedGracza {
    */
   ustawBlokadeSilnikow(wl) {
     wl = !!wl;
-    if (wl && !this.blokadaSilnikow && (this.zajety() || this.podroz)) this.przerwij(BLOKADA_SILNIKOW);
+    if (wl && !this.blokadaSilnikow && (this.zajety() || this.podroz || this._zadanie || this._startPodrozy)) this.przerwij(BLOKADA_SILNIKOW);
     if (wl && !this.blokadaSilnikow) this._zglos(BLOKADA_SILNIKOW);
     this.blokadaSilnikow = wl;
   }
@@ -234,14 +236,29 @@ export class NapedGracza {
     return { nazwa: this.cel.nazwa };
   }
 
+  /** Podczas zapłonu zachowaj tylko ostatni rozkaz, powtórzenie przełącznika go odwołuje. */
+  _przygotujStart(zadanie) {
+    if (!shipPowerOn(this._gracz) || this._gracz?.zniszczony) return this._zglos('Napęd bez zasilania');
+    if (engineBlocksDrive(this._gracz)) {
+      if (zadanie ? this._zadanie === zadanie : this._startPodrozy) return this.przerwij();
+      igniteEngine(this._gracz);
+    }
+    this._zadanie = zadanie;
+    this._startPodrozy = !zadanie;
+    return null;
+  }
+
+  anulujPodrozPrzyGaszeniu() {
+    if (this.podroz || this._zadanie || this._startPodrozy) this.przerwij('wyłączenie napędu');
+  }
+
   /** TRAVEL TO do wybranego celu (albo podanego). Zwraca komunikat. */
   lec(c = null, stan = this._stan) {
     if (c) this.ustawCel(c);
     if (!this.cel) return this._zglos('TRAVEL TO: brak celu');
     if (this.blokadaSilnikow) return this._zglos(BLOKADA_SILNIKOW);
     if (this.zajety()) return this._zglos('TRAVEL TO: napęd zajęty (skok / hipercruise)');
-    this._startPodrozy = true;     // trasa liczy się w kroku (pozycja okrętu z fizyki)
-    return this._zglos(`TRAVEL TO: ${this.cel.nazwa}`);
+    return this._przygotujStart(null) || this._zglos(`TRAVEL TO: ${this.cel.nazwa}`);
   }
 
   /** CapsLock / 9: w skoku — wyjście teraz; w ładowaniu — przerwanie; bez skoku — skok kursem w dziób. */
@@ -252,8 +269,7 @@ export class NapedGracza {
     if (w.state === 'charging') { this._zadanie = 'anulujLadowanie'; return this._zglos('WARP: ładowanie przerwane'); }
     if (this.zajety()) return this._zglos('WARP: napęd zajęty');
     if (this.blokadaSilnikow) return this._zglos(BLOKADA_SILNIKOW);
-    this._zadanie = 'skokKursem';
-    return 'WARP: skok kursem';
+    return this._przygotujStart('skokKursem') || 'WARP: skok kursem';
   }
 
   /** O: hipercruise kursem (bez celu) albo wyjście z niego. */
@@ -262,12 +278,12 @@ export class NapedGracza {
     if (this.zajety()) return this._zglos('HIPERCRUISE: napęd zajęty');
     if (this.blokadaSilnikow) return this._zglos(BLOKADA_SILNIKOW);
     if (!(this.hc.vmax > 0)) return this._zglos('HIPERCRUISE: brak silnika');
-    this._zadanie = 'hiperKursem';
-    return 'HIPERCRUISE: rozruch';
+    return this._przygotujStart('hiperKursem') || 'HIPERCRUISE: rozruch';
   }
 
   /** Koniec podróży (cel zostaje wybrany); trwający skok wychodzi rampą, hipercruise — wyjściem. */
   przerwij(powod = 'przerwane') {
+    this._startPodrozy = false; this._zadanie = null;
     if (this.podroz) this._koniecPodrozy(false, powod);
     if (this.warp.state === 'active') this._zadanie = 'wyjdzWarp';
     else if (this.warp.state === 'charging') this._zadanie = 'anulujLadowanie';
@@ -288,6 +304,7 @@ export class NapedGracza {
     o.kinematyka = false; o.duch = false; o.stery = null; o.omega = stan.omega;
     o.vx = stan.vx; o.vy = stan.vy; o.vz = stan.vz;
     if (this.komunikat && this.czas - this.komunikat.t > NAPED.komunikatS) this.komunikat = null;
+    if (!shipPowerOn(this._gracz) || engineBlocksDrive(this._gracz)) return o;
     // zadania strony (rozkazy między krokami)
     const z = this._zadanie; this._zadanie = null;
     if (z === 'wyjdzWarp' && this.warp.state === 'active') this._wyjscieWarp(stan);

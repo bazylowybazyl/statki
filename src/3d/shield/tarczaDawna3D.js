@@ -30,6 +30,7 @@
 // `renderer.compute` na klatkę (klej). Rysunki = instancje aktywnych slotów. Duże liczby: siatki w grupie okrętów, poza
 // slotu względem początku siatek (klej `src/gra/tarcze/obraz.js`).
 import * as THREE from 'three/webgpu';
+import { widokWAtmosferze } from '../okretySzkielet/atmosfera.js';
 import {
   Fn, If, Loop, abs, atan, cameraProjectionMatrix, clamp, cos, cross, dFdx, dFdy, dot, exp, float, floor, fract, fwidth, instancedArray,
   instanceIndex, int, length, max, min, mix, modelViewMatrix, normalize, positionGeometry, screenSize, select, sin, smoothstep,
@@ -768,6 +769,7 @@ export class PulaTarczDawnych3D {
       return vec4(clamp(mix(attE, debrisE, fly), vec3(0.0), vec3(40.0)), 0.0);
     })();
     const geoP = geometriaPlytki();
+    widokWAtmosferze(mat, true, vP);
     const mesh = this.mesh = new THREE.Mesh(geoP, mat);
     mesh.name = 'tarcze dawne: płytki';
     mesh.frustumCulled = false; mesh.renderOrder = 12; mesh.visible = false;
@@ -792,6 +794,7 @@ export class PulaTarczDawnych3D {
       const o = dN.xy.mul(pxj.mul(U.refr).mul(-225.0)).mul(mask);
       return vec4(o, 0.0, 0.0);
     })();
+    widokWAtmosferze(dmat, true, vP);
     const dmesh = this.distMesh = new THREE.Mesh(geoP, dmat);
     dmesh.name = 'tarcze dawne: płytki (DIST)';
     dmesh.frustumCulled = false; dmesh.visible = false;
@@ -866,6 +869,7 @@ export class PulaTarczDawnych3D {
       const S = col.mul(gl.x).mul(3.2);
       return vec4(exp(log(vec3(1.0).add(S)).mul(g.div(2.6))).sub(1.0), 0.0);
     })();
+    widokWAtmosferze(gmat, true);
     const gmesh = this.glowMesh = new THREE.Mesh(geometriaKwadratu(), gmat);
     gmesh.name = 'tarcze dawne: poświata na pancerzu';
     gmesh.frustumCulled = false; gmesh.renderOrder = 9; gmesh.visible = false;
@@ -961,6 +965,7 @@ export class PulaTarczDawnych3D {
       return vec4(clamp(E.mul(on.add(pop.mul(0.4))).mul(flick), vec3(0.0), vec3(40.0)), 0.0);
     })();
     const fieldGeo = geometriaCzaszy();
+    widokWAtmosferze(fmat, true, vFp);
     const fmesh = this.fieldMesh = new THREE.Mesh(fieldGeo, fmat);
     fmesh.name = 'tarcze dawne: czasza pokazanej tarczy';
     fmesh.frustumCulled = false; fmesh.renderOrder = 9.5; fmesh.visible = false;
@@ -985,6 +990,7 @@ export class PulaTarczDawnych3D {
       const amp = min(R.mul(0.011).mul(pxj), 14.0).mul(U.fieldC.x).mul(U.refr);
       return vec4(dirS.mul(amp.mul(lensP).mul(smoothstep(0.0, 0.6, show)).mul(float(0.8).add(flow.mul(0.4)))), 0.0, 0.0);
     })();
+    widokWAtmosferze(fdmat, true, vFp);
     const fdmesh = this.fieldDistMesh = new THREE.Mesh(fieldGeo, fdmat);
     fdmesh.name = 'tarcze dawne: czasza (DIST)';
     fdmesh.frustumCulled = false; fdmesh.visible = false;
@@ -1130,6 +1136,7 @@ export class PulaTarczDawnych3D {
     gi.setIndex([0, 1, 2, 0, 2, 3]);
     gi.instanceCount = 0;       // długość łuku żywych iskier (`zakresIskier`)
     gi.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+    widokWAtmosferze(ms, true);
     const smesh = this.sparkMesh = new THREE.Mesh(gi, ms);
     smesh.name = 'tarcze dawne: iskry';
     smesh.frustumCulled = false; smesh.renderOrder = 13; smesh.visible = false;

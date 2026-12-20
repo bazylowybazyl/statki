@@ -277,8 +277,11 @@ export class Rozgrzewka {
    * Ekran ładowania: kolejka bez czekania na bezczynność (co ~8 ms oddaje wątek — tło menu rysuje dalej), także
    * wpisy, które wcześniej nie miały obiektów, potem pipeline'y w locie. Limit czasu — gra rusza i tak (obiekt
    * z niegotowym pipeline'em pominie Core3D kilka klatek, bez przestoju).
+   * Gra używa pelnaKolejka. Przed odsłonięciem wysyła wszystkie zadania
+   * fazy loading. Limit dotyczy wtedy wyłącznie oczekiwania na GPU.
+   * Wpisy fazy after w obu trybach trafiają do kolejki dopiero w finally.
    */
-  async flush({ timeoutMs = 8000 } = {}) {
+  async flush({ timeoutMs = 8000, pelnaKolejka = false } = {}) {
     const core = this.core;
     if (!this.ready) {
       if (core?.gpuUnsupported) return this.stats;
@@ -300,14 +303,14 @@ export class Rozgrzewka {
       let slice = nowMs();
       while (this._urgent.length || this._normal.length) {
         if (!this._step()) break;
-        if (nowMs() - t0 > timeoutMs) break;
+        if (!pelnaKolejka && nowMs() - t0 > timeoutMs) break;
         if (nowMs() - slice > 8) {
           await new Promise((r) => setTimeout(r, 0));
           slice = nowMs();
         }
       }
       const tQueue = nowMs();
-      const left = Math.max(0, timeoutMs - (tQueue - t0));
+      const left = pelnaKolejka ? timeoutMs : Math.max(0, timeoutMs - (tQueue - t0));
       if (this._pending.size) {
         let timer = 0;
         await Promise.race([

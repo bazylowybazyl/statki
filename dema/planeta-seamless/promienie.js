@@ -134,7 +134,7 @@ export function cienPrzeswitow(m, u, R, dir, h, zaslona) {
 
 // Całka rozpraszania w powietrzu od oka do powierzchni albo widocznej
 // ściany chmury. Te same współrzędne na niebie, ziemi, wodzie i liściach.
-function rozproszenie(m, u, ray, kier, oko, koniec) {
+function rozproszenie(m, u, ray, kier, oko, koniec, grupa = 1) {
   const suma = vec2(0).toVar();
   // Stały krok, jedynie ostatni przedział skracamy przy przeszkodzie.
   // Tuż przed okiem (kamień lub liść) wystarcza jedna próbka.
@@ -147,14 +147,21 @@ function rozproszenie(m, u, ray, kier, oko, koniec) {
   const doKm = max(0, zasieg).div(max(0.00001, kier.z));
   const poczatek = kier.z.lessThan(-0.00001).select(min(koniec, odKm), 0);
   const koniecKm = kier.z.greaterThan(0.00001).select(min(koniec, doKm), koniec);
-  Loop({ start: int(poczatek.div(krok)), end: int(ceil(koniecKm.div(krok))) }, ({ i }) => {
-    const od = float(i).mul(krok);
-    const dt = min(krok, koniec.sub(od)).toVar();
-    const d = od.add(dt.mul(0.5)).toVar();
-    const h = max(0, oko.add(kier.z.mul(d))).toVar();
-    const swiatlo = przeswit(m, uv.add(duv.mul(d)), h).toVar();
-    const pyl = exp(d.mul(-0.078).add(h.mul(-0.31))).mul(odw(smoothstep(3.8, 5.6, h)));
-    suma.addAssign(vec2(swiatlo.mul(swiatlo), odw(swiatlo)).mul(pyl.mul(dt)));
+  // W przekroju Atlasa udostępniamy karcie cztery niezależne odczyty
+  // światła w jednym obiegu. Kolejność sumowania pozostaje bez zmian.
+  const koniecPetli = int(ceil(koniecKm.div(krok))).toVar();
+  Loop({ start: int(poczatek.div(krok)), end: koniecPetli, update: grupa }, ({ i }) => {
+    for (let j = 0; j < grupa; j++) {
+      const indeks = j ? i.add(j) : i;
+      const od = float(indeks).mul(krok);
+      const dlugosc = min(krok, koniec.sub(od));
+      const dt = (j ? indeks.lessThan(koniecPetli).select(dlugosc, 0) : dlugosc).toVar();
+      const d = od.add(dt.mul(0.5)).toVar();
+      const h = max(0, oko.add(kier.z.mul(d))).toVar();
+      const swiatlo = przeswit(m, uv.add(duv.mul(d)), h).toVar();
+      const pyl = exp(d.mul(-0.078).add(h.mul(-0.31))).mul(odw(smoothstep(3.8, 5.6, h)));
+      suma.addAssign(vec2(swiatlo.mul(swiatlo), odw(swiatlo)).mul(pyl.mul(dt)));
+    }
   });
   suma.mulAssign(m.waga.mul(smoothstep(0.025, 0.13, koniec)));
   return suma;
@@ -163,29 +170,34 @@ function rozproszenie(m, u, ray, kier, oko, koniec) {
 export function rozproszenieLotu(m, u, ray, kier, oko, koniec) {
   const suma = vec2(0).toVar();
   If(m.waga.greaterThan(0).and(koniec.greaterThan(0.025)), () => {
-    suma.assign(rozproszenie(m, u, ray, kier, oko, koniec));
+    suma.assign(rozproszenie(m, u, ray, kier, oko, koniec, 4));
   });
   return suma;
 }
 
 export function smugi(m, u, ray, kier, oko, koniec, wynik, ekran = null) {
   If(m.waga.greaterThan(0).and(koniec.greaterThan(0.025)), () => {
-    const cos = clamp(dot(kier, u.sun), 0, 1).toVar();
     const suma = ekran?.smugi ? ekran.smugi() : rozproszenie(m, u, ray, kier, oko, koniec);
-    const barwa = mix(vec3(1, 0.47, 0.23), vec3(1, 0.83, 0.59), smoothstep(0.06, 0.46, u.sun.z));
-    const faza = float(0.004).add(pow(cos, 5).mul(0.117)).add(pow(cos, 26).mul(0.31))
-      .add(pow(cos, 128).mul(0.81));
-    const cien = exp(suma.y.mul(-0.239));
-    const ton = dot(wynik, vec3(0.24, 0.63, 0.13));
-    // Pod niską pokrywą daleki grunt i niebo zbiegają się do barwy
-    // rozproszonego światła. Prześwity nadal świecą na tym tle.
-    const dal = smoothstep(13, ZASIEG_SMUG, koniec).mul(odw(smoothstep(0.02, 0.13, kier.z.abs())));
-    const mgliste = vec3(0.036, 0.043, 0.061).add(barwa.mul(pow(cos, 7).mul(0.014)));
-    const przygaszone = mix(wynik, ton.mul(vec3(0.95, 0.99, 1.18)), odw(cien).mul(0.62)).mul(cien);
-    const tlo = mix(przygaszone, mgliste, dal.mul(odw(cien)).mul(0.86));
-    // Jasność popołudniowego nieba zawiera już rozpraszanie przy
-    // bezchmurnym Słońcu. Wydobywamy kontrast światła wśród cieni.
-    const kontrast = mix(0.095, 1.72, smoothstep(0, 2.6, suma.y));
-    wynik.assign(tlo.add(barwa.mul(faza).mul(suma.x).mul(kontrast)));
+    nalozSmugi(u, kier, koniec, suma, wynik);
   });
+}
+
+// Na sylwetce okrętu używamy rozproszenia zapisanego dla tego samego piksela.
+export function nalozSmugi(u, kier, koniec, suma, wynik) {
+  const cos = clamp(dot(kier, u.sun), 0, 1).toVar();
+  const barwa = mix(vec3(1, 0.47, 0.23), vec3(1, 0.83, 0.59), smoothstep(0.06, 0.46, u.sun.z));
+  const faza = float(0.004).add(pow(cos, 5).mul(0.117)).add(pow(cos, 26).mul(0.31))
+    .add(pow(cos, 128).mul(0.81));
+  const cien = exp(suma.y.mul(-0.239));
+  const ton = dot(wynik, vec3(0.24, 0.63, 0.13));
+  // Pod niską pokrywą daleki grunt i niebo zbiegają się do barwy
+  // rozproszonego światła. Prześwity nadal świecą na tym tle.
+  const dal = smoothstep(13, ZASIEG_SMUG, koniec).mul(odw(smoothstep(0.02, 0.13, kier.z.abs())));
+  const mgliste = vec3(0.036, 0.043, 0.061).add(barwa.mul(pow(cos, 7).mul(0.014)));
+  const przygaszone = mix(wynik, ton.mul(vec3(0.95, 0.99, 1.18)), odw(cien).mul(0.62)).mul(cien);
+  const tlo = mix(przygaszone, mgliste, dal.mul(odw(cien)).mul(0.86));
+  // Jasność popołudniowego nieba zawiera już rozpraszanie przy
+  // bezchmurnym Słońcu. Wydobywamy kontrast światła wśród cieni.
+  const kontrast = mix(0.095, 1.72, smoothstep(0, 2.6, suma.y));
+  wynik.assign(tlo.add(barwa.mul(faza).mul(suma.x).mul(kontrast)));
 }

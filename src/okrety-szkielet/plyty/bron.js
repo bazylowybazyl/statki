@@ -17,11 +17,14 @@ import { BLOK, przygotujLuk, wygnij } from './geometriaTrafien.js';
 export { pudlaObiektow } from './geometriaTrafien.js';
 import { LUK, POZA_FLOAT, PRZYCZYNA } from './mocowania.js';
 
+/** Rakieta manewrująca detonuje na poszyciu. Do wnętrza dociera tylko część fali, bez przebicia po torze. */
+export const FALA_WEWNATRZ = 0.05;
+
 /** Bronie dema (obrażenia jak w tabeli gry: Tempest Mk I 12, Yamato L 450, rakieta 1000). */
 export const BRONIE = Object.freeze({
   lekka: Object.freeze({ nazwa: 'lekka (Tempest)', obrazenia: 12, promien: 9, kadencja: 12, rozrzut: 6, wybuch: 0 }),
   ciezka: Object.freeze({ nazwa: 'ciężka (Yamato L)', obrazenia: 450, promien: 26, kadencja: 1.2, rozrzut: 0, wybuch: 0 }),
-  rakieta: Object.freeze({ nazwa: 'rakieta', obrazenia: 1000, promien: 40, kadencja: 1, rozrzut: 0, wybuch: 55 })
+  rakieta: Object.freeze({ nazwa: 'rakieta', obrazenia: 1000, promien: 40, kadencja: 1, rozrzut: 0, wybuch: 55, falaWewnatrz: FALA_WEWNATRZ })
 });
 /**
  * Pęd pocisku na jednostkę obrażeń. AGENT: 12-09 użytkownik: „statki lubią wylecieć poza kadr… klikam Yamato we
@@ -190,14 +193,18 @@ export function strzal(model, stan, X, traf, bron, dx, dy, dz, czas) {
       trafione.push([o, 0.55 * f * f]);
     }
   }
-  let reszta = 0;
+  // AGENT: Na torze pocisku zostaje tylko energia po trafieniu bezpośrednim.
+  // Fala działa osobno na każdą płytę. Sumowanie jej resztek dawało tym większe
+  // przebicie, im więcej drobnych płyt leżało OBOK miejsca uderzenia.
+  const odlam = traf.o >= 0 && stan.stan[traf.o] !== 0;
+  let reszta = E;
   for (const [o, udzial] of trafione) {
     const e = E * udzial;
     if (stan.stan[o] !== 0) {
       // obiekt w locie: kopnięcie pędem pocisku
       const j = e * PED_NA_OBRAZENIA * 0.05;
       stan.kopnijWolny(o, kier[0] * j, kier[1] * j, kier[2] * j, czas);
-      reszta += e;   // odłam w locie nie zatrzymuje pocisku (wisiał w dziurze i zabierał całą energię — 12-09)
+      // Odłam w locie nie zatrzymuje pocisku.
       continue;
     }
     const poch = Math.min(stan.hp[o], e * stan.pochlanianie[o]);
@@ -205,7 +212,7 @@ export function strzal(model, stan, X, traf, bron, dx, dy, dz, czas) {
     if (poch > 0) stan.odgnij(o, traf.x, traf.y, traf.z, traf.nx, traf.ny, traf.nz,
       e * stan.pochlanianie[o] / stan.hpMax[o], o === traf.o ? traf : null);
     wynik.pochloniete += poch;
-    reszta += e - poch;
+    if (o === traf.o) reszta = e - poch;
     if (stan.hp[o] <= 1e-6) {
       // płyta zerwana bronią: leci wzdłuż pocisku (rakieta — od środka wybuchu), szybciej przy dużym nadmiarze
       const nadmiar = e - poch;
@@ -229,10 +236,14 @@ export function strzal(model, stan, X, traf, bron, dx, dy, dz, czas) {
       if (stan.oderwij(model, o, PRZYCZYNA.BRON, kx * v, ky * v, kz * v, czas)) wynik.oderwane.push(o);
     }
   }
-  wynik.reszta = reszta;
+  const burzaca = bron.falaWewnatrz != null;
+  wynik.reszta = burzaca ? 0 : reszta;
   // pchnięcie węzłów w promieniu broni (rama M) — prędkość względna, wgniecenie niesie solver belek
   const Rb = Math.max(bron.promien, bron.wybuch * 0.7);
-  const J = reszta * STROJ_BRONI.pchniecie;
+  // Detonacja na lecącym odłamku nadal razi pobliskie płyty i belki falą.
+  // Bez styku z kadłubem nie przekazuje mu dodatkowego wgniecenia.
+  const wgniecenie = burzaca ? (odlam ? 0 : reszta * bron.falaWewnatrz) : (traf.o >= 0 ? reszta : 0);
+  const J = wgniecenie * STROJ_BRONI.pchniecie;
   if (J > 0) {
     const n = model.n, r2 = Rb * Rb;
     let sw = 0;

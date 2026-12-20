@@ -19,6 +19,8 @@ const HEAVY_FLAK = {
   image: null, ready: false
 };
 const VARIANTS = Object.freeze({
+  mars_pd: { ...LASER, base: [-13, -13, 24, 26], barrels: [[5, 0, 20, 10]], recoil: 0 },
+  mars_flak: { ...LIGHT_FLAK, base: [-17, -14, 29, 28], barrels: [[3, -5, 47, 4], [3, 5, 47, 4]] },
   laser_pd_mk1: LASER,
   flak_s: LIGHT_FLAK, flak_m: LIGHT_FLAK,
   flak_l: HEAVY_FLAK, flak_capital: HEAVY_FLAK

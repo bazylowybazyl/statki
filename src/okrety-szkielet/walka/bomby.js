@@ -26,6 +26,7 @@
 // (`src/gra/bomby/`) liczy z nich kule ognia, kłęby i łuki — nie zmienia wyniku gry. Bez losowości (przebieg
 // deterministyczny), bez alokacji w kroku poza zrzutem i pierwszym stykiem frontu z okrętem (rzadkie).
 import { DT } from '../stale.js';
+import { shipPowerOn } from '../../game/shipPower.js';
 import { KLASA_TARCZY } from '../tarcze/tarcza.js';
 import { RODZAJ } from './bronie.js';
 import { hpBelki } from '../plyty/bronBelki.js';
@@ -206,7 +207,7 @@ export class Bomby {
     const blokada = ok === sc.gracz
       ? (ok.zniszczony || !!(nap && nap.wyj && nap.wyj.duch) || !!(nap && nap.warp && nap.warp.state && nap.warp.state !== 'idle'))
       : !ok.dzialajacy;
-    if (blokada) return this._wynik(WYNIK_BOMBY.BLOKADA, nr);
+    if (blokada || !shipPowerOn(ok)) return this._wynik(WYNIK_BOMBY.BLOKADA, nr);
     const g = ok.bombyGotowe || (ok.bombyGotowe = new Float64Array(RODZAJE_BOMB.length));
     if (g[nr] > sc.czas + 1e-9) return this._wynik(WYNIK_BOMBY.PRZELADOWANIE, nr);
     if (this.lista.length >= BOMBY_LIMIT.maks) return this._wynik(WYNIK_BOMBY.PRZELADOWANIE, nr);
@@ -364,6 +365,7 @@ export class Bomby {
     const hpTab = ok.hpBelek || (ok.hpBelek = new Float32Array(sz.a.length).fill(NaN));
     const maska = ok.maskaBomb || (ok.maskaBomb = new Uint8Array(sz.a.length));
     const cx = _c[0], cy = _c[1], cz = _c[2], Z = B.zasieg, E = B.energia * s.przejscie, prz = Math.sqrt(s.przejscie);
+    if (ok.wn) ok.wn.kadlubBrudny = true;   // fala może tylko nadciąć belki, bez zerwania
     this.licz.pasma++;
     let nb = 0;
     for (let e = 0; e < sz.a.length; e++) {

@@ -17,7 +17,7 @@ export const PRZELACZNIK_WNETRZNOSCI = Object.freeze({
   id: 'wnetrznosci',
   nazwa: 'Wnętrzności okrętu',
   krotko: 'wnętrzności',
-  opis: 'Rdzeń reaktora (przebicie do komory albo zerwany szkielet wokół niej — okręt ginie z wybuchem reaktora), silniki (odstrzelony silnik nie daje ciągu: okręt znosi i gorzej skręca), wybuchy i dym przy śmierci okrętu. Wyłączone — walka jak przed wnętrznościami.',
+  opis: 'Uszkodzenia płyt i belek obniżają wytrzymałość kadłuba. Przy 0% okręt staje się wrakiem. Trafienie reaktora może zniszczyć go wcześniej. Utrata silników osłabia ciąg i skręt. Po wyłączeniu pasek pokazuje udział pozostałych płyt.',
   opcje: Object.freeze([Object.freeze({ wartosc: 'wl', etykieta: 'włączone' }), Object.freeze({ wartosc: 'wyl', etykieta: 'wyłączone' })]),
   domyslna: 'wl',
   tryb: 'naZywo'
@@ -27,7 +27,7 @@ const S = { wl: true, obraz: null, ctx: null };
 
 function opisStanu(ok) {
   const s = ok.wnStan;
-  return { id: ok.id, model: ok.d.klucz, rdzen: s ? +s.rdzen.toFixed(3) : 1, rdzenZniszczony: !!s?.rdzenZniszczony, ciag: s ? +s.ciag.toFixed(3) : 1,
+  return { id: ok.id, model: ok.d.klucz, kadlub: s?.kadlub ?? null, rdzen: s ? +s.rdzen.toFixed(3) : 1, rdzenZniszczony: !!s?.rdzenZniszczony, ciag: s ? +s.ciag.toFixed(3) : 1,
     silnikiZywe: s ? s.silnikiZywe : -1, silniki: s ? s.silniki : -1, powietrze: s ? +s.powietrze.toFixed(3) : 1, zniszczony: !!ok.zniszczony,
     dzialajacy: ok.dzialajacy, wrakPowod: ok.wrakPowod || null };
 }

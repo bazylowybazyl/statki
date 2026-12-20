@@ -24,17 +24,32 @@ paths:
 - RDZEŃ (czysty, worker; `src/okrety-szkielet/wnetrznosci/`, na scenie `sc.wnetrznosci`, stan okrętu `ok.wn`): `dane.js` —
   komora reaktora na model (`RDZENIE_MODELI`, jednostki gry w układzie modelu → rama P0; z bez wpisu — środek kadłuba z mapy
   wysokości; Atlas pod wieżą rufową, Bellator — jego części `czesc__rdzen`, Iron Skull x −70, frachtowiec w maszynowni
-  x −180; model bez wpisu — automat), szkielet komory (`KOMORA`: belki w kuli 1,6 r, najmniej 16 najbliższych), silniki
-  (`czesc__silnik-*`: waga = masa części, ramię Y). `wnetrznosci.js`:
+  x −180, Custos i Hasta między kołami bębna z raportu Blendera, model bez wpisu — automat), szkielet komory
+  (`KOMORA`: belki w kuli 1,6 r, najmniej 16 najbliższych), silniki
+  (`czesc__silnik-*`: waga = masa części, ramię Y). U eskorty TN siatka silników obejmuje też bęben i kopuły,
+  więc eksport wyróżnia tylko bloki zawierające wyloty MAIN (Custos 2, Hasta 4). `wnetrznosci.js`:
   - OKRĘT ŻYWY (`zywy`): gracz niezniszczony albo NPC działający. Rdzeń, wyrwy i stanowiska — tylko żywe: okręt ginie RAZ
     (wrak po rozpadzie nie wybucha reaktorem — rozstrzygnięcie prowadzącej 12-14; wrak z trybu „wraki” też milczy).
+  - Przy rozbiciu o Planetę 21 `uderzenieWGrunt` stosuje impuls lokalny w punkcie kontaktu
+    lub mocowaniu podpory albo klapy. Silne uderzenie wyzwala raz ścieżkę rdzenia, słabsza
+    katastrofa jedno zdarzenie śmierci. W obrazie detonacji gracza przy powierzchni rozmiar
+    świetlnej kuli zależy od rozmiaru wybuchu w komorze, a gaz wytraca pęd. Zasięg fizycznej
+    fali, zwykła walka i wybuchy innych okrętów pozostają wspólne. Szczegóły w regule `naped-gry`.
   - KOMORA W BIEGU: środek z BIEŻĄCYCH belek komory (przesunięcie środka belek od spoczynku, `srodekBelek`); komora, której
     belki w większości nie są w ciele głównym (kadłub pękł) — nietrafialna.
+  - KADŁUB (`ocenKadlub`, decyzja użytkownika 2026-12-18): kilka celnych salw Yamato po zdjęciu tarczy wystarcza do
+    wyłączenia okrętu z walki. Rakiety otwierają pancerz. Trafienie reaktora może skrócić walkę.
+    `ok.wn.kadlub` to pozostały zapas nośności od 1 do 0. Ubytek = utracony udział HP widocznych belek / 0,20
+    + utracony udział HP płyt / (2/3). Liczy się uszkodzenie częściowe. Zerwane, odparowane i odcięte elementy
+    tracą całą wartość raz. Osprzęt i ukryte stężenia nie zwiększają puli. Przeliczenie po trafieniu, oderwaniu,
+    zerwaniu lub zmianie ciał. Przy zapisie częściowych obrażeń poza trafieniem ustaw `ok.wn.kadlubBrudny`, jeżeli
+    istnieje stan wnętrzności. Przy zerze okręt staje się wrakiem z powodu utraty nośności, ze zdarzeniem `SMIERC`.
+    W kroku wnętrzności zniszczenie rdzenia ma pierwszeństwo przed oceną nośności. Pomiar w `docs/nowa-gra/KADLUB-2026-12-18.md`.
   - CO NISZCZY RDZEŃ: energia pocisku po trafionej płycie I po belkach na torze PRZED komorą (`belkiStrzalu(…, tRdzen)` →
     `przyRdzeniu`; ten sam tor i ta sama pamięć HP belek co cięcie szkieletu); wybuch rakiety — obrażenia z zanikiem MINUS
     HP belek na odcinku punkt trafienia → środek komory (`_przezSzkielet`, bez cięcia), liczony RAZ (większe z toru
-    i wybuchu); zerwane ≥ 50% belek komory (taran, cięcie). Lekka broń przez całe poszycie nie dochodzi (test). Hak
-    w `ScenaSzkieletu._trafienie`. Balans „ile rakiet na frachtowiec” — runda balansu.
+    i wybuchu). Rakieta Cruise nie przebija po torze, a wewnętrzna fala jest osłabiona (`falaWewnatrz`).
+    Zerwanie ≥ 50% belek komory także niszczy reaktor. Hak w `ScenaSzkieletu._trafienie`.
   - ŚMIERĆ OD RDZENIA: od razu (`ok.zniszczony`, `dzialajacy = false`, powód „rdzeń reaktora”) + WYBUCH REAKTORA w symulacji
     jako FALA w 3 krokach od środka (`_fala` → `_impuls` w pasmach promienia: belki w promieniu max(3,2 r, pół szerokości
     kadłuba) pękają z zanikiem — kadłub pęka w poprzek; płyty i części w 0,65 tego promienia odlatują od komory JAKO PŁYTY
@@ -49,7 +64,7 @@ paths:
   - ŻAR PANCERZA (`partia.js`) na twardych krawędziach fazy. Kanał 15 rekordu lotu to czas oderwania względem
     `tBazy` (dla części −1e6). Chłodzenie biel → pomarańcz → ciemna czerwień trwa 3,2–4,7 s od oderwania,
     odbicia i powroty nie zerują wieku. Sprawdzenie w `tests/powrotFali.test.mjs`.
-  - ŚMIERĆ PRZEZ ROZPAD (`ocenRozbicie`, także GRACZ — tylko z wnętrznościami): `smierc` → zdarzenie. Gracz zniszczony
+  - ŚMIERĆ PRZEZ ROZPAD (`ocenRozbicie` lub `ocenKadlub`, także GRACZ — tylko z wnętrznościami): `smierc` → zdarzenie. Gracz zniszczony
     (`ScenaSzkieletu._wrakGracza`, raz): dysze i stery gasną, automat napędu staje (`resetuj` — skok, ładowanie,
     hipercruise, TRAVEL TO; gracz przestaje być duchem), prędkość przycięta do limitu bojowego; potem bez lotu (wrak
     dryfuje), broń zablokowana (`walka.js`: spust, automat wież, salwa rakiet — `salwaRakiet` odmawia, salwa w toku urwana),
@@ -70,7 +85,7 @@ paths:
     szyny / działka / reszta → naboje — Tempest strzela pociskami z magazynu; decyzja sesji 12-14), odstęp 0,4 s; okręt
     zniszczony — bez (setki wież giną w wybuchu reaktora). Zerwane rakiety — sam obraz, bez obrażeń.
   - ZDARZENIA kroku `TYP_WN` (RDZEN, SMIERC, SILNIK, WYRWA, STANOWISKO) — rekord `ZD_WN` (12 liczb, świat fizyki), stan
-    okrętu `STAN_WN` (rdzeń, ciąg, silniki, powietrze, zniszczony) — migawka `wn` (`zbierzWnetrznosci` / `zastosujWnetrznosci`
+    okrętu `STAN_WN` (rdzeń, ciąg, silniki, powietrze, zniszczony, kadłub) — migawka `wn` (`zbierzWnetrznosci` / `zastosujWnetrznosci`
     → lustro `ok.wnStan`, `ok.zniszczony`, `sc.wnetrznosci.zdKroku`; pakiet tylko przy zmianie stanu, przełącznika albo
     przy zdarzeniach — lustro trzyma ostatni). Reset sceny czyści zdarzenia (`poczatekKroku`). Rozkazy `wnetrznosci(wl)`
     (przeżywa reset) i narzędziowy `zniszczRdzen(id)`; rdzeń domyślnie WYŁ. (testy, dema), gra wysyła stan przełącznika
@@ -88,9 +103,9 @@ paths:
   KOLEJNOŚĆ (decyzja użytkownika 2026-12-16 po obejrzeniu: „najpierw powinniśmy zobaczyć falę uderzeniową / okrąg / coś
   w stylu bomby Boba Fetta […] i chwilę po fali najpierw »kulę« środkową i to, jak statek się tam rozpada, a potem flash
   i mocne światło”; plateau, chmurę i stygnięcie chwali — nie ruszać): 0–0,1 s zapaść do punktu (soczewka do środka z puli fal
-  bomb), 0,1–1,3 s cienki DYSK fali w losowej płaszczyźnie, która obraca się w locie o 45–75° (`normalnaDysku`; użytkownik 2026-12-16: „niech
-  leci w różnych kierunkach”; do kamery zablokowanej ani kantem, ani wprost, z boku linia, refrakcja na krawędzi
-  z własnej siatki DIST), 0,3–1,3 s KULA plazmy z prawdziwymi płytami jako sylwetkami (tył kuli rysowany za okrętem), kadr
+  bomb), 0,1–1,3 s cienki DYSK fali. Każdy wybuch losuje przy detonacji własną płaszczyznę
+  (`normalnaDysku` w `start`). Dysk rozszerza się w niej bez kołysania i obrotu. Kamera zablokowana widzi go pod kątem,
+  z boku widać linię. Refrakcja na krawędzi korzysta z własnej siatki DIST. 0,3–1,3 s KULA plazmy z prawdziwymi płytami jako sylwetkami (tył kuli rysowany za okrętem), kadr
   ciemny; błysk po `STROJENIE.blyskPo` 1,3 s i dalej przebieg wzoru. Krzywe od detonacji — lista `OD_DETONACJI`, reszta od błysku;
   tabela barw wzoru liczy się od błysku. Przy błysku pierścień twarzą do kamery to ledwie ślad (jedyną wielką falą jest dysk).
   AGENT: numer wybuchu we fragmencie tylko przez `numerWybuchu` (varying całkowity, płaski), indeks bufora zaokrąglany —

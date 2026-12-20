@@ -22,6 +22,7 @@
 // Barwy i progi z dawnej puli (`#5992f7`, rampa żaru, biel błysku, barwa pęknięcia 1 / 0,35 / 0,22). Czysty od Core3D —
 // klej gry w `src/gra/tarcze/obraz.js`; WGSL budowany w Node (`tests/tarczeObraz.test.mjs`).
 import * as THREE from 'three/webgpu';
+import { widokWAtmosferze } from '../okretySzkielet/atmosfera.js';
 import {
   Fn, If, Loop, abs, cameraProjectionMatrix, clamp, cos, dot, exp, float, floor, fract, instancedArray, instancedBufferAttribute,
   instanceIndex, int, length, max, min, mix, modelViewMatrix, normalize, positionGeometry, screenSize, sin, smoothstep, sqrt, step,
@@ -32,7 +33,8 @@ import { PLYTKA_VEC4, PLYTKA_FLOAT, plytkiTarczy } from './plytkiTarczy3D.js';
 
 export const SLOTY_3D = 12;
 export const POJEMNOSC_3D = 6144;
-export const MODELE_3D = 4;
+/** Różne kształty pól ładowane na starcie (także okręty z panelu flot bez kukły). */
+export const MODELE_3D = 6;
 export const TRAFIEN_SLOTU = 16;
 export const ISKRY_3D = 8192;
 export const ISKRA_3D_FLOAT = 12;
@@ -271,6 +273,7 @@ export class ShieldPool3D {
       const E = vec3(mix(attE, debrisE, step(0.5, b.x))).toVar();
       return vec4(clamp(E, vec3(0.0), vec3(40.0)), 1.0);
     })();
+    widokWAtmosferze(m, true);
     const mesh = this.mesh = new THREE.Mesh(geometriaPlytki(), m);
     mesh.name = 'tarcze 3D: płytki';
     mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
@@ -351,6 +354,7 @@ export class ShieldPool3D {
     gi.setIndex([0, 1, 2, 0, 2, 3]);
     gi.instanceCount = 0;
     gi.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+    widokWAtmosferze(ms, true);
     const smesh = this.iskryMesh = new THREE.Mesh(gi, ms);
     smesh.name = 'tarcze 3D: iskry';
     smesh.frustumCulled = false; smesh.castShadow = false; smesh.receiveShadow = false;

@@ -14,7 +14,9 @@ import { buforyWalki } from './walka/migawkaWalki.js';
 import { buforyMysliwcow } from './mysliwce/mysliwce.js';
 // AGENT (krok 2 — napęd): automat napędu gracza żyje tylko w workerze (stan na stronę — pole `naped` pakietu kroku)
 import { utworzNapedSceny } from './naped/wpiecie.js';
-import { strefaPlanety } from './lotPlanetarny.js';
+import { strefaPlanety, resetLotu, orientacjaStartu } from './lotPlanetarny.js';
+import { rozkazLotu } from './aerodynamika.js';
+import { rozkazZasilania } from './naped/zasilanie.js';
 
 let sc = null;
 const znane = { wolne: new Map(), stan: new Map() };
@@ -31,6 +33,7 @@ function wynikStrzalu(w) {
 
 const ROZKAZY = {
   planeta21: (k, pole) => { sc.planeta21 = strefaPlanety(k, pole); return true; },
+  steryPlanety: co => !sc.gracz?.zniszczony && rozkazLotu(sc.planeta21, co),
   reset: (o) => { sc.reset(o || {}); return true; },
   // świat okrętów w biegu (`swiat/swiatOkretow.js`) — lustro strony wykonuje to samo z tymi samymi argumentami
   dodajOkret: (klucz, miejsce) => sc.dodajOkret(klucz, miejsce),
@@ -55,6 +58,7 @@ const ROZKAZY = {
   salwaRakiet: (id) => sc.walka.salwaRakiet(id),
   // bomby (`walka/bomby.js`): zrzut bomby 'atom' | 'plazma' w cel — wynik migawką (`bomby.wynik`)
   bomba: (id, rodzaj, cel) => sc.bomby.zrzuc(id, rodzaj, cel),
+  superbron: (rodzaj, cel, poziom) => sc.superbronie.uruchom(rodzaj, cel, poziom),
   // myśliwce (`mysliwce/`): z (klawisz Z), rozkaz, cele, wl, sklad, wrogNosiciele, wrogaEskadra — wynik migawką
   mysliwce: (nazwa, ...a) => sc.mysliwce.rozkaz(nazwa, ...a),
   // tarcze okrętów (`tarcze/`) — przełącznik „Tarcze” w grze; przeżywa reset sceny
@@ -63,7 +67,12 @@ const ROZKAZY = {
   postawaTarcz: (wl) => sc.ustawPostaweTarcz(wl),
   taranuj: (v, strona) => sc.taranuj(v, strona),
   // gracz w miejscu (x, y, z — początek modelu, układ fizyki; kurs yaw), bez prędkości — narzędzia nowej gry (`__gra.ustawGracza`)
-  ustawGracza: (x, y, z, yaw = Math.PI / 2) => { if (!sc.gracz) return false; sc.gracz.ustawPoze(x, y, z, yaw); return true; },
+  ustawGracza: (x, y, z, yaw = Math.PI / 2) => {
+    if (!sc.gracz) return false;
+    resetLotu(sc.planeta21);
+    sc.gracz.ustawPoze(x, y, z, yaw, 0, 0, 0, orientacjaStartu(sc.planeta21, x, y, z, yaw));
+    return true;
+  },
   tryb: (t) => { sc.trybTaranu = t === 'bryla' ? 'bryla' : 'okret'; return sc.trybTaranu; },
   ustawKukly: (t) => sc.ustawKukly(t),
   ustawSprezystosc: (wl) => sc.ustawSprezystosc(wl),
@@ -78,6 +87,7 @@ const ROZKAZY = {
       return sc.naped?._zglos('Wznieś się na ' + p.k.minSkok / 1000 + ' km, aby użyć napędu podróżnego');
     return sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null;
   },
+  zasilanie: (co, wl, id) => rozkazZasilania(sc, co, wl, id),
   // AGENT (krok 5 — AI): rozkazy AI okrętów (`ai/ai.js`: wlacz, wszystkie, kukly, ustawienia, strona)
   ai: (nazwa, ...a) => sc.ai.rozkaz(nazwa, ...a),
   // wnętrzności okrętów wł. / wył. (`wnetrznosci/`: rdzeń, silniki, śmierć) — przełącznik w grze; przeżywa reset

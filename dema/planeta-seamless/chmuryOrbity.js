@@ -205,7 +205,7 @@ export function brylaOrbity(p, oKm, ray, bKm, dystans, pogoda) {
         });
       };
       // Zmiana może dodać masę również w luce na mapie pokrycia.
-      if (p.zmiana) probka();
+      if (p.zmiana && !p.zmiana.obejmuje) probka();
       else If(cov.greaterThan(0.02), probka);
       If(przez.lessThan(0.01), () => { Break(); });
     });

@@ -1,9 +1,10 @@
 // Przekroje kilwateru na stałych wysokościach n.p.m. Jednostki SI.
 // Każdy przekrój dostaje impuls przy przejściu osłony. To uproszczony
 // model pędu rozpychanego gazu, z domieszaniem otaczającego powietrza.
+import { ZANIK, calkaImpulsu, rozmycieSladu } from '../planeta-seamless/pedChmur.js';
+
+export { ZANIK };
 export const DZ = 50, POZIOMY = 257;
-export const ZANIK = 180;
-const TLUMIENIE = 14, PORWANIE = 3.5;
 const gladko = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
 
 export function utworzSladChmur(dysze) {
@@ -47,11 +48,8 @@ export function utworzSladChmur(dysze) {
     koniec = lot.przyziemienie + ZANIK;
   }
 
-  // dR/dt = J exp(-t/τ)/(π ρ R² f). Początkowo impuls niesie cienka
-  // powłoka (1/4 masy kolumny), potem miesza się z resztą powietrza.
-  // 1/f = 1 + 3 exp(-t/T). Całkujemy oba wykładniki wprost, także
-  // przy pominięciu wielu kroków. Opór działa w czasie fizyki, dryf
-  // i zarastanie w czasie pogody. Pauza i przewinięcie są odwracalne.
+  // Opór działa w czasie fizyki, dryf i zarastanie w czasie pogody.
+  // Pauza i przewinięcie są odwracalne.
   function aktualizuj(t, czasFizyki, wiatrX, wiatrY) {
     if (!(t >= poczatek && t < koniec)) { pole.fill(0); return false; }
     let aktywny = false;
@@ -59,10 +57,8 @@ export function utworzSladChmur(dysze) {
       const j = i * 4, wiek = czasFizyki - czas[i], dt = Math.max(0, t - pokaz[i]);
       const r = oslona[i];
       const front = gladko(1 + wiek * predkosc[i] / r);
-      const rozmycie = 1 - gladko((dt - 35) / (ZANIK - 35));
-      const tau = TLUMIENIE * PORWANIE / (TLUMIENIE + PORWANIE);
-      const impuls = -TLUMIENIE * Math.expm1(-Math.max(0, wiek) / TLUMIENIE)
-        - 3 * tau * Math.expm1(-Math.max(0, wiek) / tau);
+      const rozmycie = rozmycieSladu(dt);
+      const impuls = calkaImpulsu(wiek);
       const promien = Math.min(900, Math.cbrt(r ** 3 + 3 * ped[i] * impuls)) * front * rozmycie;
       pole[j] = tor[i] + wiatrX * dt;
       pole[j + 1] = wiatrY * dt;

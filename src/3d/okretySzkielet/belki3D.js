@@ -14,6 +14,7 @@
 // nietkniętym, odsłonięte, zerwane, z odjechanym węzłem); lista zwarta, dopisywana na końcu (wysyłka tylko dopisanego
 // zakresu), `instanceCount` = liczba widocznych. Do czasu wyniku liczenia (worker) — wszystkie połówki, jak dawniej.
 import * as THREE from 'three/webgpu';
+import { widokWAtmosferze } from './atmosfera.js';
 import { Fn, abs, attribute, cross, dot, float, int, ivec2, length, max, min, modelWorldMatrix, normalGeometry, normalize, positionGeometry, select, textureLoad, uniform, varyingProperty, vec3, vec4 } from 'three/tsl';
 import { K } from '../../okrety-szkielet/fizyka/szkielet.js';
 import { WidocznoscBelek } from '../../okrety-szkielet/obraz/widocznoscBelek.js';
@@ -88,7 +89,7 @@ export function materialBelek(tex, kierunekSlonca = null, drg = null, { nowyWygl
   })();
   m.side = THREE.FrontSide;
   if (tex) m._wezly = [la, lb];   // węzły tekstury (dawny materiał na okręt: podmiana wartości — ten sam graf)
-  return m;
+  return widokWAtmosferze(m);
 }
 
 /** Partia belek jednego okrętu (dla jednego szkieletu `sz`). drg — wartości drgań okrętu (graf wspólny: kopia materiału). */
@@ -110,11 +111,13 @@ export class BelkiBryly {
     g.setAttribute('normal', box.getAttribute('normal'));
     // pełne dane połówek (indeks połówki p = 2e + koniec) i lista zwarta do rysunku
     const B = this._B = new Float32Array(2 * m * 4), St = this._St = new Float32Array(2 * m * 2);
+    this.zapasPrzekroju = 0;
     for (let e = 0; e < m; e++) {
       const a = sz.a[e], b = sz.b[e];
       const L = Math.hypot(sz.pos[b * 3] - sz.pos[a * 3], sz.pos[b * 3 + 1] - sz.pos[a * 3 + 1], sz.pos[b * 3 + 2] - sz.pos[a * 3 + 2]);
       const st = sz.klasa[e] === K.stezenie;
       const pol = 0.5 * Math.sqrt(sz.przekroj[e]) * (st ? STROJ_BELEK_3D.gruboscStezen : STROJ_BELEK_3D.grubosc);
+      this.zapasPrzekroju = Math.max(this.zapasPrzekroju, pol * Math.SQRT2);
       B.set([a, b, L, pol], e * 8); B.set([b, a, L, pol], e * 8 + 4);
       St[e * 4 + 1] = sz.klasa[e]; St[e * 4 + 3] = sz.klasa[e];
     }
@@ -140,7 +143,6 @@ export class BelkiBryly {
     this.geo = g;
     this.siatka = new THREE.Mesh(g, material);
     this.siatka.name = 'belki (bryły)';
-    this.siatka.frustumCulled = false;
     this.siatka.matrixAutoUpdate = false;
     this.material = material;
     this._zerw = new Uint8Array(m);
@@ -149,11 +151,18 @@ export class BelkiBryly {
   /** Pozycje węzłów (rama M, NaN — zniszczony) → tekstura; czesc[k] = 1 — węzeł odciętej części (w = 2). */
   ustawWezly(X, czesc = null) {
     const d = this.tex.image.data, n = this.sz.n;
+    let r2 = 0;
     for (let k = 0; k < n; k++) {
       const x = X[k * 3];
-      if (x === x) { d[k * 4] = x; d[k * 4 + 1] = X[k * 3 + 1]; d[k * 4 + 2] = X[k * 3 + 2]; d[k * 4 + 3] = czesc && czesc[k] ? 2 : 1; }
+      if (x === x) {
+        const y = X[k * 3 + 1], z = X[k * 3 + 2];
+        r2 = Math.max(r2, x * x + y * y + z * z);
+        d[k * 4] = x; d[k * 4 + 1] = y; d[k * 4 + 2] = z; d[k * 4 + 3] = czesc && czesc[k] ? 2 : 1;
+      }
       else d[k * 4 + 3] = 0;
     }
+    this.promien = Math.sqrt(r2) + this.zapasPrzekroju;
+    this.geo.boundingSphere.radius = this.promien;
     this.tex.needsUpdate = true;
   }
   /**

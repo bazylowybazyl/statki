@@ -44,7 +44,7 @@ export function utworzStanRenderu(uklad) {
  * Start świata. Zwraca { haloWorld, haloRings, beltWorld, belt } — kolejność i opcje jak w demie warp-ped.
  * postep(tekst) — kurtyna ładowania.
  */
-export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = GRUBOSC_PASA_GRY, portK7Ziemi = true } = {}) {
+export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = GRUBOSC_PASA_GRY, portK7Ziemi = true, miastoTN = false } = {}) {
   // czasy części startu (ms) — `stats().czasy` (`start.js`), liczby ładowania przy skali układu ×N
   const czasy = {};
   let tc = performance.now();
@@ -56,7 +56,7 @@ export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = G
   odcinek('planetyMs');
   postep('ring „Halo” Ziemi…');
   const haloWorld = new HaloRingWorld({ planets: uklad.planets, portK7Ziemi });
-  const haloRings = new HaloRingGame({ world: haloWorld, quality: 'high', ringOptions: { earth: { k7: portK7Ziemi } } });
+  const haloRings = new HaloRingGame({ world: haloWorld, quality: 'high', ringOptions: { earth: { k7: portK7Ziemi, miastoTN } } });
   odcinek('ringSwiatMs');
   postep('pas asteroid (pole, cień pól, bank skał)…');
   // Pas jako POLE 3D (reguła `pas-asteroid`, „Nowa gra: pole 3D”): wysokość skał z src/game/beltVolume.js; tryb do oceny
@@ -72,8 +72,9 @@ export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = G
   odcinek('pasCienMs');
   await Core3D.warmup.run('pas asteroid: start GPU (asteroidBelt)', () => belt.initGpu());
   odcinek('pasGpuMs');
-  postep('ring „Halo” Ziemi: budowa brył…');
+  postep(miastoTN ? 'Terra Nova · plan dzielnic i zabudowa ringu Ziemi…' : 'ring „Halo” Ziemi: budowa brył…');
   const ring = haloRings.showcaseRing('earth');
+  if (miastoTN && ring && !await ring.ready) throw ring.error || new Error('Błąd budowy Terra Novy');
   let gotowy = !ring;
   if (ring) Promise.resolve(ring.ready).then(() => { gotowy = true; }, () => { gotowy = true; });
   for (let i = 0; i < 900 && !gotowy; i++) {

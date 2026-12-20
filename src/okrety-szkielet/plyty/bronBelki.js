@@ -83,16 +83,19 @@ export function belkiStrzalu(sz, X, zerw, twardosc, bron, energia, ox, oy, oz, d
   // ale traci HP — kolejne strzały w to samo miejsce ją przetną
   const hp = (e) => { if (!hpTab) return hpBelki(sz, e, twardosc); if (!(hpTab[e] === hpTab[e])) hpTab[e] = hpBelki(sz, e, twardosc); return hpTab[e]; };
   const S = STROJ_BELEK_BRONI;
-  const pas = bron.promien * S.pasToru;
+  const pas = bron.promienPrzebicia ?? bron.promien * S.pasToru;
+  // Mars: głębokość kanału liczona od trafionej powierzchni. Początek kroku pocisku może być daleko przed nią.
+  const koniec = bron.glebokoscPrzebicia ? (px - ox) * dx + (py - oy) * dy + (pz - oz) * dz + bron.glebokoscPrzebicia : Infinity;
   const kand = [], nw = sz.niewid;     // niewidoczne stężenia obiektów — poza zasięgiem broni (rwą się z płytą)
-  for (let e = 0; e < sz.a.length; e++) {
+  const nToru = energia > 0 ? sz.a.length : 0;
+  for (let e = 0; e < nToru; e++) {
     if (zerw[e] || (nw && nw[e])) continue;
     const ia = sz.a[e] * 3, ib = sz.b[e] * 3;
     const ax = X[ia]; if (!(ax === ax)) continue;
     const bx = X[ib]; if (!(bx === bx)) continue;
     const r = 0.5 * Math.sqrt(sz.przekroj[e]) + pas;
     odcinekPromien(ax, X[ia + 1], X[ia + 2], bx, X[ib + 1], X[ib + 2], ox, oy, oz, dx, dy, dz, _w);
-    if (_w[0] > r * r || _w[1] < t0 - r) continue;
+    if (_w[0] > r * r || _w[1] < t0 - r || _w[1] > koniec) continue;
     kand.push([_w[1], e]);
   }
   kand.sort((u, v) => u[0] - v[0]);
@@ -106,10 +109,10 @@ export function belkiStrzalu(sz, X, zerw, twardosc, bron, energia, ox, oy, oz, d
     E -= h;
     zerwij.add(e);
   }
-  if (maRdzen && przyRdzeniu !== przyRdzeniu) przyRdzeniu = E;
+  if (maRdzen && przyRdzeniu !== przyRdzeniu) przyRdzeniu = tRdzen > koniec ? 0 : E;
   // wybuch: belki w promieniu z zanikiem (najbliższy punkt belki)
   if (bron.wybuch > 0) {
-    const R = bron.wybuch, Ew = bron.obrazenia * S.wybuchUdzial;
+    const R = bron.wybuch, Ew = bron.obrazenia * S.wybuchUdzial * (bron.falaWewnatrz ?? 1);
     for (let e = 0; e < sz.a.length; e++) {
       if (zerw[e] || zerwij.has(e) || (nw && nw[e])) continue;
       const ia = sz.a[e] * 3, ib = sz.b[e] * 3;

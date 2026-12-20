@@ -223,6 +223,8 @@ test('przełączniki w grze walki: trzy wpisy rejestru na żywo, domyślne ×2 /
   assert.deepEqual({ ...zarejestrujPrzelacznikiWalki(R2, () => {}) }, { zasiegDzial: 1, zasiegRakiet: 2, predkosc: 'zZasiegiem' });
   // nastawy startowe gry → zasięg PO mnożniku
   assert.equal(lotBroni(bronOkretu('railgun_mk2'), n0).zasieg, 9000); assert.equal(lotBroni(bronOkretu('special_yamato_l'), n0).zasieg, 12000);
+  assert.equal(lotBroni(bronOkretu('special_yamato_cannon'), n0).zasieg, 14000);
+  assert.match(R.wpis('zasiegDzial').opis, /Yamato Capital .*14000/);
   assert.equal(lotBroni(bronOkretu('missile_rack'), n0).zasieg, 18000);
   assert.deepEqual(R.wpis('zasiegRakiet').opcje.map((o) => o.wartosc), [1, 1.5, 2, 3]);
   // rakiety ×1 bez słowa „dawny” (lot z zasięgu karty, nie dawne 9 s); działa ×1 — dawny

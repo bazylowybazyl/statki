@@ -8,7 +8,7 @@
 // też są punktami styku (taran, który przebił burtę, trafia w kręgosłup i ramy).
 
 /** Mapa wysokości z trójkątów (pozycje x, y, z). Zwraca { x0, y0, cell, W, H, top, bot } (−∞ / +∞ — pusto). */
-export function mapaWysokosci(position, index, cell = 4) {
+export function mapaWysokosci(position, index, cell = 4, obiekty = null) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < position.length; i += 3) {
     const x = position[i], y = position[i + 1];
@@ -16,13 +16,28 @@ export function mapaWysokosci(position, index, cell = 4) {
   }
   const W = Math.max(1, Math.ceil((x1 - x0) / cell) + 1), H = Math.max(1, Math.ceil((y1 - y0) / cell) + 1);
   const top = new Float32Array(W * H).fill(-Infinity), bot = new Float32Array(W * H).fill(Infinity);
+  const mapa = { x0, y0, cell, W, H, top, bot };
+  // Do stałej bryły należą płyty i barbety. Lufy zastępowane ruchomą wieżą
+  // nie wystają na stałe w kierunku z eksportu. Pełna siatka trafień zostaje.
+  let od = 0;
+  if (obiekty) for (let o = 0; o < obiekty.czesc.length; o++) {
+    if (!obiekty.czesc[o].ruchomaWieza) continue;
+    rasteryzuj(mapa, position, index, od, obiekty.triStart[o]);
+    od = obiekty.triStart[o + 1];
+  }
+  rasteryzuj(mapa, position, index, od, index.length);
+  return mapa;
+}
+
+function rasteryzuj(mapa, position, index, od, doKonca) {
+  const { x0, y0, cell, W, H, top, bot } = mapa;
   const put = (ix, iy, z) => {
     if (ix < 0 || iy < 0 || ix >= W || iy >= H) return;
     const p = iy * W + ix;
     if (z > top[p]) top[p] = z;
     if (z < bot[p]) bot[p] = z;
   };
-  for (let t = 0; t < index.length; t += 3) {
+  for (let t = od; t < doKonca; t += 3) {
     const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
     const ax = (position[a] - x0) / cell, ay = (position[a + 1] - y0) / cell, az = position[a + 2];
     const bx = (position[b] - x0) / cell, by = (position[b + 1] - y0) / cell, bz = position[b + 2];
@@ -41,7 +56,6 @@ export function mapaWysokosci(position, index, cell = 4) {
       put(ix, iy, l0 * az + l1 * bz + l2 * cz);
     }
   }
-  return { x0, y0, cell, W, H, top, bot };
 }
 
 export function polePowierzchni(mapa) {

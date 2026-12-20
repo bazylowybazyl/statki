@@ -3,12 +3,13 @@
 // Ciśnienie koryguje strumienie przez ściany. Nie modyfikujemy toru lotu.
 import { Storage3DTexture, HalfFloatType, LinearFilter, Vector3, Vector4 } from 'three/webgpu';
 import {
-  Fn, abs, clamp, cross, dot, exp, float, instanceIndex, instancedArray, ivec3, length,
+  Fn, abs, clamp, dot, exp, float, instanceIndex, instancedArray, ivec3, length,
   max, min, mix, sin, smoothstep, sqrt, step, texture3D, textureStore, uniform, vec3, vec4
 } from 'three/tsl';
 import { AKTYWACJA, BETA, KN } from './hipersonika.js';
 import { ensureHalfRoundingProbe, rndF16, sroundF16 } from '../../src/3d/tsl/zapisF16.js';
 import { N, NZ, KOMORKI, DX, POD, brylaGazu } from './brylaGazu.js';
+import { przecieki, rzutCisnienia, wirowosc } from '../planeta-seamless/rzutCisnienia.js';
 
 const HZ = 60, ITERACJE = 11;
 // Skale liczebności w 1/m³ na jednostkę zapisu f16.
@@ -23,7 +24,6 @@ const pobierz = (tex, i) => texture3D(tex, clamp(i, ivec3(0), ivec3(N - 1, N - 1
 const adres = pos => pos.div(DX).add(vec3(N / 2, N / 2, POD));
 const osie = [[1,0,0], [0,1,0], [0,0,1]];
 const sasiedzi = (tex, id, znak) => osie.map(os => pobierz(tex, id.add(ivec3(...os).mul(znak))));
-const przecieki = (v, minus) => v.x.sub(minus[0].x).add(v.y.sub(minus[1].y)).add(v.z.sub(minus[2].z));
 
 function pole(nazwa) {
   const tex = new Storage3DTexture(N, N, NZ);
@@ -65,13 +65,7 @@ export function utworzTunel(model) {
 
   // Rotacja pola prędkości. Składowe brzegowe służą też do uwalniania
   // wirów w warstwie ścinania na krawędziach kadłuba i ruchomych klap.
-  const rotacja = kernel('Rotacja', () => {
-    const id = indeks();
-    const plus = sasiedzi(predkosc, id, 1), minus = sasiedzi(predkosc, id, -1);
-    const [x,y,z] = plus.map((v, i) => v.xyz.sub(minus[i].xyz));
-    const w = vec3(y.z.sub(z.y), z.x.sub(x.z), x.y.sub(y.x)).mul(0.5).toVar();
-    textureStore(wir, id, vec4(w, length(w)));
-  });
+  const { rotacja, utrzymaj } = wirowosc({kernel,indeks,pobierz,sasiedzi,predkosc,wir});
 
   const polePredkosci = p => vec3(
     probka(predkosc, p.sub(vec3(0.5, 0, 0))).x,
@@ -98,10 +92,7 @@ export function utworzTunel(model) {
     // Przy dużym napływie stopa charakterystyki może wypaść po drugiej
     // stronie cienkiej klapy. Odcinamy też transport przez jej środek.
     const drozne = smoothstep(0.35, 0.74, max(probka(predkosc, polowa).w, adv.w)).oneMinus().toVar();
-    const omega = pobierz(wir, id);
-    const plus = sasiedzi(wir, id, 1), minus = sasiedzi(wir, id, -1);
-    const grad = vec3(...plus.map((u, j) => u.w.sub(minus[j].w))).toVar();
-    const utrzymanie = cross(grad.div(max(length(grad), 0.0001)), omega.xyz);
+    const utrzymanie = utrzymaj(id);
     // Wymiana pędu z gazami wylotowymi. W domenie +Z jest od podstawy do korony.
     const ham = kadlub.y.mul(naped.x), ciag = kadlub.z.mul(naped.y);
     const dysza = ciag.sub(ham).toVar();
@@ -151,47 +142,15 @@ export function utworzTunel(model) {
     textureStore(reakcje, id, zaokraglij(vec4(cieplo, ne, atomy, blask).mul(otwarte), 3));
   });
 
-  // Ściana ma zerową przepuszczalność, gdy styka się z bryłą z którejkolwiek strony.
-  const przepuszczalnosc = (s, sasiednie, kanal) =>
-    vec3(...sasiednie.map(q => max(s, q[kanal]).oneMinus())).toVar();
-  const rozbieznosc = kernel('Dywergencja', () => {
-    const id = indeks(), v = pobierz(robocza, id);
-    const plus = sasiedzi(robocza, id, 1), minus = sasiedzi(robocza, id, -1);
-    const otwarte = przepuszczalnosc(v.w, plus, 'w');
-    const div = przecieki(v.xyz.mul(otwarte), minus);
-    const q = pobierz(b, id).x.mul(0.82);
-    textureStore(a, id, vec4(q.mul(v.w.oneMinus()), div.mul(v.w.oneMinus()), v.w, 0));
-  });
-  const jacobi = (src, dst, nazwa) => kernel(nazwa, () => {
-    const id = indeks(), q = pobierz(src, id);
-    const suma = float(0).toVar();
-    for (const znak of [1, -1]) {
-      const s = sasiedzi(src, id, znak);
-      for (let i = 0; i < 3; i++) {
-        const poza = znak > 0 ? id[i].equal((i === 2 ? NZ : N) - 1) : id[i].equal(0);
-        // Neumann na kadłubie, ciśnienie otoczenia na otwartych końcach.
-        suma.addAssign(poza.select(0, mix(s[i].x, q.x, s[i].z)));
-      }
+  const rzut = rzutCisnienia({
+    rozmiar:[N,N,NZ], iteracje:ITERACJE, kernel, indeks, pobierz, sasiedzi, robocza, a, b,
+    zapisz(id, po, stala) {
+      textureStore(predkosc, id, vec4(zaokraglij(po, 2), stala));
+      textureStore(transport, id, pobierz(cofniecie, id));
+      textureStore(chemia, id, pobierz(reakcje, id));
     }
-    // Ważony Jacobi tłumi naprzemienną składową między sąsiadami.
-    // Bez tłumienia wracała w następnym kroku z pamięcią ciśnienia.
-    const wynik = mix(q.x, suma.sub(q.y).mul(1 / 6), 0.8).mul(q.z.oneMinus());
-    textureStore(dst, id, vec4(wynik, q.yzw));
   });
-  const ab = jacobi(a, b, 'CisnienieAB'), ba = jacobi(b, a, 'CisnienieBA');
-  const projekcja = kernel('Projekcja', () => {
-    const id = indeks(), v = pobierz(robocza, id), q = pobierz(b, id);
-    const plus = sasiedzi(b, id, 1);
-    const otwarte = przepuszczalnosc(v.w, plus, 'z');
-    const dp = vec3(...plus.map((u, j) => id[j].equal((j === 2 ? NZ : N) - 1).select(0, u.x))).sub(q.x);
-    const po = clamp(v.xyz.sub(dp), -3, 3).mul(otwarte).toVar();
-    textureStore(predkosc, id, vec4(zaokraglij(po, 2), v.w));
-    textureStore(transport, id, pobierz(cofniecie, id));
-    textureStore(chemia, id, pobierz(reakcje, id));
-  });
-  const przebieg = [rotacja, unoszenie, rozbieznosc];
-  for (let i = 0; i < ITERACJE; i++) przebieg.push(i % 2 ? ba : ab);
-  przebieg.push(projekcja);
+  const przebieg = [rotacja, unoszenie, ...rzut];
 
   // Diagnostyka na żądanie. Próbki co cztery komórki, bez odczytów GPU w normalnym locie.
   const liczba = KOMORKI / 64;
@@ -269,5 +228,5 @@ export function utworzTunel(model) {
     gaz: pos => probka(transport, adres(pos)),
     sklad: pos => probka(chemia, adres(pos)),
     ruch: pos => probka(predkosc, adres(pos)),
-    jadra: [start, rotacja, unoszenie, rozbieznosc, ab, ba, projekcja, pomiar] };
+    jadra: [start, rotacja, unoszenie, ...new Set(rzut), pomiar] };
 }

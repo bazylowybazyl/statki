@@ -136,8 +136,8 @@ function weaponCtx(id) {
 }
 
 // Demo broni używa profilDziala bez CIWS. W grze wszystkie trzy fazy czytają tę samą odmianę F2.
-function profilGry(rodzina) {
-  return rodzina === 'ciws' ? profilCiwsGry() : profilDziala(rodzina);
+function profilGry(rodzina, id) {
+  return rodzina === 'ciws' ? profilCiwsGry() : profilDziala(rodzina, id);
 }
 
 // Konfiguracja pocisku (styl, barwa, smuga, światło) — raz na rodzinę i rozmiar.
@@ -583,14 +583,16 @@ export const WeaponFx = {
     const x = Number(detail.x); const y = Number(detail.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     const w = weaponCtx(id);
-    const profil = this.dziala3D?.wlaczone && pre?.entity && profilGry(w.fx);
+    const profil = this.dziala3D?.wlaczone && pre?.entity && profilGry(w.fx, w.id);
     if (profil) {
-      if (!this._inView(x, y, 200)) return;
+      if (!profil.wiazka && !this._inView(x, y, 200)) return;
       const e = pre.entity, pelne = this._muzzleBudget > 0;
       if (pelne) { this._muzzleBudget--; this.stats.muzzles++; }
       else this.stats.cheapMuzzles++;
+      const B = profil.wiazka && detail.isBeam && detail.beam;
       this.dziala3D.zdarzenie(profil, w.size, false, SimClock.sim, x, -y, e.z + FX_LAYER_Z,
-        detail.dirX, -detail.dirY, detail.dirZ ?? 0, e.vx, -e.vy, e.vz ?? 0, pelne);
+        B ? B.endX-B.startX : detail.dirX, B ? B.startY-B.endY : -detail.dirY, B ? B.endZ-B.startZ : (detail.dirZ ?? 0),
+        e.vx, -e.vy, e.vz ?? 0, pelne, detail.barrelIndex);
       if (profil.ciws && pelne && 45 * pre.scale * this._pxAt(x, y, e.z) >= MUZZLE_RICH_PX) {
         ActiveCarrier.set(writeCarrier(e, x, y, true, _carrier));
         try { dodatkiCiws(this.ctx.fx, pre, pre.scale * profil.s); } finally { ActiveCarrier.clear(); }
@@ -1026,7 +1028,7 @@ export const WeaponFx = {
     const st = ref.__fx;
     if (st && st.bullet === ref && !hit?.through) { st.endX = x; st.endY = y; st.endZ = (Number(b.z) || 0) + this._shotLift(st, st.bullet); st.endSet = true; }
     let family = projectileFamilyFor(b);
-    const profil = this.dziala3D?.wlaczone && hit && profilGry(family);
+    const profil = this.dziala3D?.wlaczone && hit && profilGry(family, b.vfxKey);
     if (profil) {
       if (!this._inView(x, y, 400)) return false;
       const pelne = this._impactBudget > 0;
@@ -1799,7 +1801,7 @@ export const WeaponFx = {
    * Co klatkę renderu (updateHexShips3D, po Turret2D.sync): stan pocisków (styl, smuga,
    * lot, światło), bufor rysunku pocisków, wstrząs strzałów, bank Fx3D.
    */
-  sync(bullets, czasObrazu = SimClock.sim) {
+  sync(bullets, czasObrazu = SimClock.sim, superbron = null, poczatekGry = null, ladowanie = null) {
     // zegar klatki efektów (znacznik rAF strony — Core3D.frameNowMs), nie chwila rysowania: krok banku Fx3D i migawka
     // pocisków równe co vsync
     const nowMs = Core3D.frameNowMs();
@@ -1826,6 +1828,8 @@ export const WeaponFx = {
     this._prjOriginX = ox; this._prjOriginY = oy;
     const dziala = this.dziala3D?.wlaczone ? this.dziala3D : null;
     if (dziala) dziala.poczatek(ox, oy);
+    if (dziala && ladowanie?.n) dziala.ladowanieMarsa(ladowanie);
+    if (dziala && superbron?.faza) dziala.superbron(superbron, poczatekGry.X, poczatekGry.Y);
     const lights = Core3D.fx.lights;
     let live = 0, drawn = 0;
     for (let i = 0; i < list.length; i++) {
@@ -1874,13 +1878,14 @@ export const WeaponFx = {
       if (st.trail) trails.advance(st.trail, x, y, ct, TRAIL_LAYER_Z + z);
       if (inView) {
         drawn++;
-        if (st.recipe?.fly) {
+        const profil = dziala && profilGry(st.family, b.vfxKey);
+        // Szyny Marsa mają własny ślad w partii 3D. Receptura Valkyrie dodawałaby też fioletowe iskry do Deimosa.
+        if (st.recipe?.fly && !profil?.szyna) {
           writeCarrierVelocity(ivx, ivy, st.clock, ct, _carrier);
           _carrier.z = z; // gra 3D: efekty lotu na wysokości pocisku
           ActiveCarrier.set(_carrier);
           try { st.recipe.fly(this.ctx, st, st.lastX, st.lastY, x, y); } finally { ActiveCarrier.clear(); }
         }
-        const profil = dziala && profilGry(st.family);
         if (profil) {
           dziala.pocisk(profil, b.weaponSize, x, -y, z + PROJECTILE_LAYER_Z, st.rvx, -st.rvy, st.rvz,
             b.age + Math.min(0, czasObrazu - SimClock.sim), st.seed);

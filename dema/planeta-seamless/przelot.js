@@ -2,16 +2,18 @@
 // kamery. Tylko zawartość kolumn powietrza nie zależy od kierunku patrzenia.
 import { LinearMipmapLinearFilter, Mesh, MeshBasicNodeMaterial, RepeatWrapping, SphereGeometry, StorageTexture } from 'three/webgpu';
 import {
-  Fn, If, atan, clamp, cos, dot, exp, float, floor, fract, instanceIndex, ivec2, length, log2,
+  Fn, If, Loop, atan, clamp, cos, dot, exp, float, floor, fract, instanceIndex, ivec2, length, log2,
   max, mix, normalize, positionGeometry, pow, reflect, screenCoordinate, screenSize, sin, smoothstep, sqrt,
   texture, texture3D, textureLoad, textureStore, uvec2, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { klebyPrzelotu, kolumnaPrzelotu, parametryChmur, pierzaste } from './chmury.js';
+import { gestoscChmur, PIETRO_WYSOKIE, PODSTAWA } from './poleChmur.js';
 import { swiatloPasm } from './pasma.js';
 import { pokryciePustyni } from './pustyniaTSL.js';
 import { TAU } from './pole.js';
 
 const W = 5120, H = W / 2;
+export const PIKSEL_SLADU = 3200;
 const sat = x => clamp(x, 0, 1);
 const odw = x => float(1).sub(x);
 const glob = (u, n) => u.E.mul(n.x).add(u.N.mul(n.y)).add(u.Z.mul(n.z));
@@ -33,9 +35,35 @@ function atlasChmur(tex, R) {
 }
 
 // Przecięcie promienia z kolejnymi sferami, mierzone od powierzchni.
+// Sześć próbek przy małym prześwicie (widok i rzut cienia), poza nim
+// zostają odczyty gotowej tekstury globu. W grze poziomy mają te same
+// fizyczne wysokości co przy przelocie przez warstwę.
+function sladNaGlobie(p, dir, ray, doOka, doSlonca, piksel, chmura, cien) {
+  If(p.zmiana.aktywny().and(piksel.lessThan(PIKSEL_SLADU)), () => {
+    const oko = ray.negate().mul(p.R).toVar();
+    const kuSloncu = p.slonce.mul(p.R).toVar();
+    const start = dir.mul(p.R).toVar();
+    const wZasiegu = (v, t) => p.zmiana.przecina(start.add(v.mul(t.x)),start.add(v.mul(t.z)));
+    If(wZasiegu(oko,doOka).or(wZasiegu(kuSloncu,doSlonca)), () => {
+      // Piksel obejmujący całą średnicę uśrednia pusty rdzeń i wał.
+      const w = odw(smoothstep(960,PIKSEL_SLADU,piksel)).toVar();
+      Loop(6, ({i}) => {
+        const j = i.mod(3).toVar();
+        const widok = i.lessThan(3);
+        const d = widok.select(oko.mul(doOka.element(j)),kuSloncu.mul(doSlonca.element(j)));
+        const gestosc = gestoscChmur(p, start.add(d).toVar(), float(1), 'orbita-przelot').toVar();
+        const masa = mix(1,gestosc,w);
+        If(widok, () => { chmura.element(j).assign(sat(chmura.element(j).mul(masa))); })
+          .Else(() => { cien.element(j).assign(sat(cien.element(j).mul(masa))); });
+      });
+    });
+  });
+}
+
 // Postać z ilorazem zachowuje precyzję również w pobliżu horyzontu.
-function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce) {
+function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce, doStatku = null, wysokoscPx = screenSize.y) {
   const p = parametryChmur(tex, u, R);
+  p.wysokoscPx = wysokoscPx;
   const poziomy = vec3(1 / 6, 0.5, 5 / 6).mul(p.grubosc).add(p.r0.sub(1)).toVar();
   const droga = (h, cosinus) => {
     const c = h.mul(h.add(2)).toVar();
@@ -49,8 +77,8 @@ function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce) {
   const srodek = czytaj(dir.sub(ray.mul(doOka.y)));
   const gora = czytaj(dir.sub(ray.mul(doOka.z)));
   const obok = czytaj(dir.add(p.slonce.mul(doSlonca.y)));
-  const zaslona = odw(odw(czytaj(dir.add(p.slonce.mul(doSlonca.x))).r).mul(odw(obok.g))
-    .mul(odw(czytaj(dir.add(p.slonce.mul(doSlonca.z))).b))).toVar();
+  const cienPieter = vec3(czytaj(dir.add(p.slonce.mul(doSlonca.x))).r, obok.g,
+    czytaj(dir.add(p.slonce.mul(doSlonca.z))).b).toVar();
   const chmura = vec3(dol.r, srodek.g, gora.b).toVar();
   const detal = odw(smoothstep(800, 6200, piksel)).toVar();
   const srodekWarstwy = dir.sub(ray.mul(doOka.y)).toVar();
@@ -61,11 +89,20 @@ function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce) {
   const erozja = szum.r.mul(1.09).add(szum.g.mul(0.53)).mul(detal).add(laczenie.r.mul(drobne).mul(0.82));
   const nierownosci = erozja.mul(3.5).add(chmura.sub(0.5).mul(0.64));
   chmura.assign(sat(chmura.add(chmura.mul(odw(chmura)).mul(nierownosci))));
+  if (p.zmiana?.aktywny) sladNaGlobie(p, dir, ray, doOka, doSlonca, piksel, chmura, cienPieter);
+  if (doStatku) {
+    // Okręt w środku warstwy widzi tylko tę część kolumny, która
+    // leży po stronie oka. Przekroje kończą się na granicach pięter.
+    const polowa = p.grubosc.mul(R / 6);
+    chmura.mulAssign(smoothstep(polowa.negate(), polowa, poziomy.mul(R).sub(doStatku)));
+  }
+  const zaslona = odw(odw(cienPieter.x).mul(odw(cienPieter.y)).mul(odw(cienPieter.z))).toVar();
   const promien = sat(odw(odw(chmura.x).mul(odw(chmura.y)).mul(odw(chmura.z)))).toVar();
   const kier = mu.mul(0.8).add(0.2);
   const pokrycie = odw(pow(odw(promien), float(1).div(kier))).toVar();
   const lawica = p.zmiana?.pokrycie ? p.zmiana.pokrycie(dir) : float(0);
-  const niskie = klebyPrzelotu(p, dir, ray, mu, piksel.mul(0.001), max(dol.a, lawica.mul(0.87)));
+  let niskie = klebyPrzelotu(p, dir, ray, mu, piksel.mul(0.001), max(dol.a, lawica.mul(0.87)));
+  if (doStatku) niskie = niskie.mul(odw(smoothstep(PODSTAWA, 4.86, doStatku)));
   const cien = odw(odw(odw(zaslona).mul(odw(niskie))).mul(0.74).mul(smoothstep(0.015, 0.18, slonce))).toVar();
   // Cień na wierzchu pada od wyżej położonej części tej samej formacji.
   const stok = czytaj(srodekWarstwy.add(p.slonce.mul(p.grubosc.mul(0.16))));
@@ -76,10 +113,26 @@ function pogodaPrzelotu(tex, u, R, dir, ray, mu, piksel, slonce) {
   const barwa = mix(vec3(1.09, 0.39, 0.13), vec3(0.96, 0.94, 0.93), smoothstep(-0.03, 0.33, slonce));
   const blask = mix(vec3(0.07, 0.105, 0.17).add(barwa.mul(dostep)), vec3(0.22, 0.50, 0.96),
     odw(smoothstep(0, 0.33, mu)).mul(0.63)).mul(dzien);
-  const strzepy = pierzaste(p, dir.sub(ray.mul(doOka.z)), ray, piksel.mul(screenSize.y).mul(0.001));
+  const strzepy = pierzaste(p, dir.sub(ray.mul(doOka.z)), ray, piksel.mul(wysokoscPx).mul(0.001));
+  if (doStatku) strzepy.a.mulAssign(odw(smoothstep(PIETRO_WYSOKIE - 0.3, PIETRO_WYSOKIE + 0.3, doStatku)));
   const masa = niskie.mul(odw(pokrycie)).toVar();
   const rgb = blask.mul(pokrycie).add(barwa.mul(masa.mul(dzien).mul(0.57)));
   return { cien, kolor: mix(rgb, strzepy.rgb, strzepy.a), przez: odw(pokrycie.add(masa)).mul(odw(strzepy.a)) };
+}
+
+// Ten sam promień i mapa co w barwaGlobu. Okręt jest w innym passie
+// głębi, więc krycie liczymy tylko w małym prostokącie wokół sylwetki.
+export function zaslonaPrzelotu(tex, u, R, ray, wysokoscPx, doStatku) {
+  const h = u.wys.add(u.baza).mul(0.001).toVar();
+  const r = h.add(R).toVar(), b = ray.z.negate().mul(r).toVar();
+  const c = h.mul(h.add(2 * R)).toVar();
+  const d = c.div(max(0.001, b.add(sqrt(max(0, b.pow2().sub(c))))));
+  const pion = normalize(ray.mul(d).add(vec3(0, 0, r))).toVar();
+  const mu = sat(dot(pion, ray).negate()).toVar();
+  const piksel = u.wys.div(wysokoscPx.mul(max(0.19, mu))).toVar();
+  const pogoda = pogodaPrzelotu(tex, u, R, glob(u, pion).toVar(), glob(u, ray), mu, piksel,
+    dot(pion, u.sun), doStatku, wysokoscPx);
+  return vec4(pogoda.kolor, pogoda.przez);
 }
 
 // Te same próbki co w pierścieniach lądowania. RGBA32F nie wszędzie

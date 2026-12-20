@@ -8,6 +8,7 @@ paths:
   - "tests/graNowa.test.mjs"
   - "tests/rdzenCzysty.test.mjs"
   - "tests/jedenSwiat.test.mjs"
+  - "tests/zasilanie*.test.mjs"
 ---
 
 # Nowa gra 3D: strona `gra.html`, okręty na szkielecie, kamera z prawdziwą wysokością
@@ -60,6 +61,13 @@ paths:
   SZKIELETEM: RZADKI z Blendera (`<model>/rzadki/`, decyzja użytkownika 2026-12-13 — „rzadki z Blendera wyszedł OK”; demo
   ma przełącznik). Obraz = fizyka: bryły belek to te same belki, które liczy fizyka — niczego nie chowamy sztuczką;
   belka wystająca z poszycia to sprawa danych z Blendera.
+- Gra wczytuje cały rejestr `MODELE_SZKIELETU`. `KUKLY` określa tylko rząd startowy i reset. Custos (fregata TN,
+  154 j.) i Hasta (niszczyciel TN, 249 j.) są dostępne przez Floty G. `SwiatOkretow3D.zglosRozgrzewke` przygotowuje
+  też geometrie modeli bez kukły przed pierwszym przywołaniem. Wszystkie korzystają ze wspólnych materiałów.
+  Eksport eskorty w `.tmp/blender/fizyka-wspolne/` używa skali 1 i oczka 14 / 16 j. dla profilu rzadkiego.
+  Przed podziałem płyt `node fizyka-wspolne/napisy.mjs fregata-tn niszczyciel-tn` (z `.tmp/blender/`) czyta
+  geometrię oznaczeń z `assets/ships3d/`. Płyty mają kolor wierzchołków, płaszczyzny z alfą dają pełne prostokąty.
+  Oba profile przechodzą przez `sprawdz.py` przed publikacją.
 - `src/gra/kamera.js` (czysty) — JEDNA kamera gry, zawsze perspektywa Core3D `free3d` (sekcja „Kamera” niżej);
   `rzutNaEkran` (punkt sceny → piksel) i `promienEkranu` (piksel → promień strzału) — te same macierze co Core3D (test).
 - `src/gra/akcje.js` (czysty) — rejestr akcji nowej gry na warstwie `src/input/` (`createInput` z własnym układem
@@ -71,7 +79,7 @@ paths:
   rozstaw dysz). Demo `dema/statki-szkielet.html` czyta je stąd i działa jak przed przeniesieniem (użytkownik w nim ocenia);
   jego obraz (`dema/statki-szkielet/obraz/*`, własny renderer) zostaje w demie.
 - `src/3d/okretySzkielet/` — obraz okrętów w Core3D: kopie obrazu dema (`partia.js` — płyty i części w jednej siatce na
-  okręt, `belki3D.js` — bryły belek, `dysze3D.js` — dysze pionowe i boczne z efektem SIDE gry, `drganiaTSL.js`), `iskry.js`
+  okręt, `belki3D.js` — bryły belek, `dysze3D.js` — dysze MAIN, pionowe i boczne ze wspólnym efektem SIDE gry, `drganiaTSL.js`), `iskry.js`
   (pula i materiał z `dema/statki-3d/obraz/iskry.js`), `otoczenie.js` (mapa otoczenia płyt), `obrazOkretow.js`
   (`SwiatOkretow3D`: grupa, obraz każdego okrętu, iskry ze zdarzeń kroku, wpisy rozgrzewki). Kopie są świadome — demo ma
   zostać bez zmian; zmiana wyglądu okrętów w grze idzie tutaj (i ewentualnie świadomie w demie).
@@ -183,17 +191,20 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
 - ROZKAZY (strona → rdzeń, kanał `FizykaZdalna`, `src/gra/okrety.js`):
   `kroki { n, wejscie }` — stery gracza co klatkę (`naprzod`, `wstecz`, `lewo`, `prawo`, `bokL`, `bokP`, `gora`, `dol`,
   `dopalacz`; obiekt `F.stery` strony, nigdy `fiz.wejscie` lustra), `rozkaz`: `reset(opcje)`, `taranuj(v, strona)`,
+  `zasilanie('okret' | 'silniki', wl?, id?)` (reguła `zasilanie-okretu`),
   `ustawKukly('dzialajace' | 'wraki')`, `strzelSwiat(bron, ox, oy, oz, dx, dy, dz)` (układ fizyki), `dodajOkret`,
   `usunOkret` (miejsce z polami `strona`, `ai` — krok 5); bez wyniku, z prośbą o kroki (`FizykaZdalna.wKrokach`): `celuj`,
   `ogien` — walka i świat w biegu: reguła `walka-3d`; `ai(nazwa, …)` — AI okrętów (`wlacz`, `wszystkie`, `kukly`,
   `ustawienia`, `strona`; strona: `F.ai`): reguła `ai-gry`; protokół workera
   zna też `tryb`, `ustawSprezystosc`, `zgniot`, `stabilizatory`, `odlamki`, `strzelM` (gra ich dziś nie wysyła).
 - MIGAWKA (rdzeń → strona, `src/okrety-szkielet/migawka.js`): pakiet KROKU — `czas`, `dt`, `stat`, na okręt `ramy`
-  (rama M: pos 3, R 9, sh 3, o 3 — f64), `ciala` (ciało główne: pos 3, vel 3, angVel 3, quat 4 — f64), `drg` (postacie
+  (rama M, pos 3, R 9, sh 3, o 3, potem `shipPower` 3 i `engineIgn` 4, razem 25 f64), `ciala` (ciało główne: pos 3, vel 3, angVel 3, quat 4 — f64), `drg` (postacie
   drgań q i qPoprz), zdarzenia iskier (`zerwane` belki, `zdarzenia` oderwań płyt, `rozbicia`), `ster` okrętów, `slady`
   styku par, `sladyTaranu`, `taran`, `sterDysz`, `ai` (krok 5: strona, AI wł., tryb, cel, odległość na okręt → lustro
   `ok.strona`, `ok.aiStan` — reguła `ai-gry`); PACZKA (po krokach) — na okręt: węzły `X` (f64) + `zerw`, `plast`,
-  `czesc` (gdy się ruszyły), zakres póz płyt `poza` (f32, 9 × vec4 na obiekt, od `pozaLo`), rekordy lotu `lotO` / `lot`
+  `czesc` (gdy się ruszyły), pozy płyt `poza` (f32, 12 × vec4 na obiekt). Pełny lub gęsty zakres zaczyna się od `pozaLo`.
+  Przy rozproszonych zmianach `pozaO` (u32 we wspólnym buforze z `poza`) wskazuje numery płyt. Maska `brudne` lustra
+  zbiera zmiany z kolejnych paczek do czasu wysyłki do GPU (test `flotyGry`). Dalej rekordy lotu `lotO` / `lot`
   albo `lotWszystko` (f32, 5 × vec4), nowe płyty w locie `wolne`, `stanPlyt`, liczniki, `tBazy`, `kotwica`, stan kukły
   (`dzialajacy`, `wrakPowod`), części ciała; całość: `ped`, `bryly`. Strona wkłada ją w LUSTRO (`ScenaSzkieletu` z tymi
   samymi danymi i opcjami — nigdy nie liczy kroku); obraz, HUD i hak `__gra` tylko je czytają.
@@ -219,6 +230,7 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   PPM obrót (az, kąt 0–88° od pionu), ŚPM / Shift + PPM przesuw celu, kółko — zoom. Alt: zablokowana → wolna startuje
   z bieżących az / kąt / przesunięcia (zero skoku — test i scena `kamera`); wolna → zablokowana: stan `powrot`, smoothstep
   `powrotS` = 0,5 s (az najkrótszą drogą do 0, kąt do 40°, przesunięcie do wyprzedzenia riga), zoom zostaje.
+- Prowadzenie za rufą w ringu C opisuje reguła `kamera`.
 - KADR BITWY (decyzja użytkownika 2026-12-14: „tak kamera sama sie oddala.”): w stanie zablokowanym, w walce (cel na
   namiarze T albo wróg z włączonym AI w zasięgu broni) kamera sama oddala się i przesuwa środek kadru tak, żeby gracz
   i przeciwnik mieścili się w kadrze poza kokpitem i panelami; po walce wraca. Zoom na ekranie = zoom gracza (`k.zoom`,
@@ -263,7 +275,9 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   - wrażenie prędkości przy nieruchomym niebie daje PYŁ KOSMICZNY: drobiny stojące w świecie wokół okrętu, smugi
     z prędkości okrętu, w skoku gasną (moduł `src/gra/pyl/`, przełączniki w grze „Pył kosmiczny” i jego gęstość) —
     reguła `pyl-kosmiczny`, § „Nowa gra: pył 3D” (scena `pyl` narzędzia zrzutów).
-- WLOT W PLANETĘ (bez blokady i mechaniki): `wlotWCialo` (`cialaNiebieskie.js`, z mapy układu i pozy gracza) — okręt
+- PLANETA 21 (F2, reguła `naped-gry`, § „Lot planetarny Atlasa”). Przy swobodnym locie `lotPlanetarny.js` w workerze
+  stosuje lokalny pion. Kamera gry i wolna obracają się w tej samej bazie przed obrazem skoku i interfejsem.
+- POZOSTAŁE PLANETY. `wlotWCialo` (`cialaNiebieskie.js`, z mapy układu i pozy gracza) — okręt
   wewnątrz kuli ciała z atmosferą (`atmosferaPlanety` = powłoka atmosfery obrazu, `src/data/atmosferyPlanet.js`: Ziemia 2646 j., Mars 1800,
   Jowisz 3360, Merkury 0) → linia HUD
   „<ciało>: wejście w atmosferę — lądowanie w budowie” (`tekstWlotu`), `stats().wlot`. Nad planetą się nie przelatuje.
@@ -337,11 +351,22 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   ≤ `sufitPolysku` 0,55 na płycie, ≤ `sufitKrawedzi` 1,5 na pasie fazy — duża płaska płyta nie robi białej połaci.
   EMISJA DNIA: lampy i okna (flaga materiału w trzecim wektorze puli PBR, `WEKTORY_NA_MATERIAL` 3) × mix(1, `emisjaDzien`
   0,4, luminancja widoczności) — w umbrze bez zmian; żar silników bez zmian.
-  ŚWIATŁA WŁASNE (`swiatlaWlasne.js`): lampy z obiektów emisyjnych modelu (`lampyModelu`: `lampaBiala`, `okno`,
+  ZASILANIE I DYSZE. W `src/3d/okretySzkielet/zasilanie.js` każda partia płyt czyta `shipPower` i `engineIgn` z lustra
+  okrętu. `shipPowerLook` steruje falą światła od rdzenia w P0, ośmioma grupami okien, czterema obwodami świetlówek
+  i lampami nawigacyjnymi. Trzy wektory w `material.uniforms` zmieniają emisję w wierzchołku obu wyglądów płyt.
+  `mocLampy` steruje również światłem rzucanym na kadłub. Po wyłączeniu co ósma grupa okien ma czerwoną diodę
+  awaryjną. Wrak i oderwane płyty tracą wszystkie światła. Gaszenie MAIN osobno gasi żar i strugę, boczne i pion działają.
+  Wyloty MAIN w `dysze3D.js` wynikają z obrysu materiału `atlasZar` lub `zar` w części `czesc__silnik` GLB. Na Atlasie
+  to pięć dzwonów. Strugi gracza reagują na `sterDysz.glowny` i dopalacz, NPC poza zapłonem i gaszeniem mają żar
+  w modelu. Poza każdej strugi i źródła dymu pochodzi z bieżącej płyty i interpolowanej ramy obrazu. Kłęby z zimnego
+  zapłonu i gaszenia zachowują prędkość okrętu i korzystają ze wspólnej puli `ObrazRakiet` w `src/gra/walka/smugiRakiet.js`
+  (do ośmiu okrętów naraz, gracz pierwszy). Przy braku rakiet `nDym` nadal budzi pulę. Test `tests/zasilanieObraz.test.mjs`.
+  ŚWIATŁA WŁASNE (`swiatlaWlasne.js`): lampy z obiektów emisyjnych modelu (`lampyModelu`: `lampaBiala`, `okno`, `oknoPirat`,
   `lampaCzerwona`, `lampaZielona` — środek, normalna, rozmiar w pozycji spoczynkowej, raz na model, 48 najmocniejszych),
   krok `Core3D.fx` „światła własne okrętów” dokłada do siatki świateł lampy okrętów w cieniu (lustro CPU widoczności
-  < `prog` 0,5; gracz pierwszy, potem najbliżsi celu kamery, `okretow` 8 × `lampNaOkret` 24) z pozą płyty tej klatki;
-  lampa na płycie w locie / rozbitej gaśnie; zasięg = 5,2 × rozmiar lampy, ≥ 23 j., ≤ 0,08 długości kadłuba; moc 6. Płyty i wieże
+  < `prog` 0,5, gracz pierwszy, potem najbliżsi celu kamery, `okretow` 8 × `lampNaOkret` 32) z pozą płyty tej klatki.
+  Lampa na płycie w locie lub rozbitej gaśnie. Zasięg wynosi 6,5 × rozmiar lampy, ≥ 23 j., ≤ 0,08 długości kadłuba.
+  Moc 14 jest skalowana przez `mocLampy`. Płyty i wieże
   mają `gridLights` z bramką `gridLightsGate` = zmienna przypisana w modelu światła (luminancja widoczności < `swiatlaProg`
   0,45) — w słońcu pętla nie biegnie, obraz bez zmian; jasność × (1 − smoothstep(0,2; 0,45; luminancja)) — bez skoku na
   progu. Bryły belek (MeshBasic) świateł siatki nie czytają.
@@ -380,10 +405,37 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   Od 16 px płyta dostaje pełny detal w granicach bufora. Po jego zapełnieniu kolejne płyty zachowują uproszczony
   obrys. Wiek i odległość od okrętu nie usuwają złomu. Obraz tylko czyta listę `wolne` i dane lotu.
   W demach bez osobnej siatki złomu kula nadal obejmuje lot. Testy `zlomOkretow`.
-- Rozgrzewka: `SwiatOkretow3D.zglosRozgrzewke()` (płyty i bryły belek, pass cienia płyt, dysze i iskry z
-  `WARIANT_INSTANCJI`) przed `Core3D.warmup.flush`; mapa otoczenia przed materiałami (tekstura w kluczu). Licznik
-  pipeline'ów synchronicznych po odsłonięciu w `start.js` (`stats().pipelineSync`) — ma być 0.
-- Losowość obrazu: `prng` (mulberry32, `src/okrety-szkielet/stale.js` — razem z `DT`; obraz bierze je stąd, nie ze `scena.js`, żeby nie wciągać silnika belek), nie `Math.random`; rozrzut strzału — `prng` strony.
+  Uproszczony trójkąt może łączyć narożniki różnych materiałów. W `partia.js` dane PBR są stałe na trójkąt
+  (`flat`), a kolor próbkowany w pokrytej części piksela (`centroid`). Przy MSAA środek piksela bywa daleko
+  poza cienkim trójkątem i ekstrapolacja emisji lamp daje kolorowe błyski. W locie znika emisja z modelu.
+  Żar pęknięcia i ostry połysk wracają płynnie między 6 a 20 px rzutu przekątnej płyty. Test `cienCial`.
+  Belki mają własną kulę na geometrii okrętu z pozycji węzłów i zapasu na drgania. Test `okretyKadr`.
+- LOD floty (`src/gra/lod.js`, `src/3d/okretySzkielet/lod.js`) dotyczy obrazu kadłubów i maszyn.
+  `SwiatOkretow3D.ustawLod` po ostatnim przesunięciu kamery dobiera siatkę każdego kadłuba z długości
+  w pikselach CSS w głębi jego ramy. Progi 300, 115 i 58 px, histereza ±12%. Ta sama siatka rzuca cień.
+  `PartiePlyt` zachowuje materiał, zakres puli i pozy płyt. LOD 0,5 używa atrybutów LOD 0 z osobnym
+  indeksem, bez zagęszczania uszkodzonych płyt. Maska wybiera trójkąty z kolejności po naprawie,
+  przed podziałem. Worker fazy zachowuje tę kolejność, po jego odpowiedzi trzeba przepisać indeks
+  z nowych numerów wierzchołków. LOD 1 i 2 mają własne wierzchołki i po jednej płycie na trójkąt.
+  Na wraku odwzorowanie jest przybliżone. Zmiana LOD nie dotyka danych trafień. Ruchome wieże i belki są osobne.
+  F2 → „Modele floty (LOD)” (`lodFloty`) jest tymczasowe do oceny progów i jakości. Auto (−1) lub
+  wymuszenie 0 / 0,5 / 1 / 2 na żywo, również w pauzie. Stan w `__gra.stats().okretyObraz[].lod`.
+- LOD 0,5 z pełnych okrętów gry powstaje przez `node scripts/hullfall-lod-posredni.mjs [klucz…]`.
+  Wypiek z 42 kierunków, z ochroną dział, gniazd, emisji i dużych powierzchni. Plik
+  `assets/lod3d/<klucz>-lod0.5.bin` zawiera maskę i podpis indeksu. Po zmianie geometrii, reguł chowania
+  broni lub naprawy trójkątów trzeba ponowić wypiek.
+- Wypiek z `HULLFALL_LOD.blend` w Blenderze w tle według nagłówka `scripts/blender/hullfall_lod.py`,
+  potem `node scripts/hullfall-lod.mjs [klucz…]` z katalogu gry. Pliki `assets/lod3d/<klucz>-lod{1,2}.bin`
+  zawierają też główną wieżę Bellatora z pełnego modelu. Wszystkie wieże Iron Skulla mają osobne
+  instancje na każdym poziomie szczegółów kadłuba (reguła `walka-3d`).
+  Po zmianie geometrii pełnego modelu trzeba ponowić przypisanie trójkątów do płyt. Niezgodny podpis
+  (klucz, środek masy, kolejność obiektów i materiałów) lub brak pliku daje ostrzeżenie w `stats().uwagi`
+  i powrót do dokładniejszego wariantu. Testy `lodFloty` oraz `gra-zrzuty.mjs --sceny floty`.
+- Mapa otoczenia przed materiałami (klucz). `SwiatOkretow3D.zglosRozgrzewke()` zgłasza płyty z cieniem,
+  belki, dysze i iskry (`WARIANT_INSTANCJI`). `Core3D.warmup.flush` z `pelnaKolejka` wysyła całą fazę
+  loading, czeka na GPU do 30 s i zwalnia after. Po odsłonięciu `stats().pipelineSync` = 0.
+- Obraz korzysta z `DT` i `prng` (mulberry32) z `src/okrety-szkielet/stale.js`, omijając silnik belek
+  w `scena.js`. Rozrzut strzału korzysta z `prng` strony.
 
 ## Znane braki (do decyzji / następnych kroków)
 
@@ -411,7 +463,7 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   — zasada żelazna 7.
 - (Zdjęty w kroku 3: `SimClock` NIE ROŚNIE — powłoka przesuwa `SimClock.sim` o DT raz na krok fizyki, `start.js` w `poKroku`;
   moduły tego nie robią. `beginRender` dalej z alpha = 1.)
-- PRZEBICIA SZKIELETU RZADKIEGO — ZAMKNIĘTE (2026-12-13b): `node scripts/okrety-przebicia.mjs` daje dla czterech okrętów
+- PRZEBICIA SZKIELETU RZADKIEGO — `node scripts/okrety-przebicia.mjs` sprawdza wszystkie modele z rejestru. W grze ma być
   0 belek nad poszyciem, 0 pod dnem i 0 wystających z wnętrza (dwie miary, te same co `sprawdz.py` przy eksporcie: mapa wysokości
   z rastrem całych komórek i odczytem round oraz wnętrze z wokseli płyt i części — łapie też belki w powietrzu pod nawisem i bokiem
   przez burtę; `--stara` — dawna miara punktowa, która wpadała w szczeliny między płytami i nie widziała pionowych burt: to z niej
@@ -431,7 +483,7 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   poza zablokowana, Alt tam i z powrotem, near / far, promień strzału, akcje i stuknięcie Alt, mapa układu, HUD),
   `tests/rdzenCzysty.test.mjs` (czysty rdzeń), `tests/napedGry.test.mjs` (napęd — reguła `naped-gry`), `tests/statkiSzkielet.test.mjs` (fizyka, lustro, worker — moduły w
   `src/okrety-szkielet`).
-- Przebicia szkieletu przez poszycie: `node scripts/okrety-przebicia.mjs` (dane, bez przeglądarki; kilka minut — woksele czterech
+- Przebicia szkieletu przez poszycie: `node scripts/okrety-przebicia.mjs` (dane, bez przeglądarki, kilka minut na woksele wszystkich
   okrętów, `--bez-wokseli` bez miary wnętrza, `--stara` z dawną miarą punktową). Ta sama miara pilnuje eksportu (`sprawdz.py <model> rzadki`).
 - Prawdziwa strona: `node scripts/webgpu/gra-zrzuty.mjs [--out .tmp/gra] [--rozm 1600x900] [--sceny start,wolna,taran,
   ostrzal,wysokosc,zoom,jedenSwiat,szkielet,pomiar,demo]` (scena `kamera`: Alt prawdziwym klawiszem, zrzuty

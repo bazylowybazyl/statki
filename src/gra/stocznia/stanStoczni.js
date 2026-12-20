@@ -45,7 +45,7 @@ export function wariantStoczni(wartosc) {
 export function wyborStoczni(R, mapa) {
   const tryb = mapa.planeta21?.tryb;
   if (tryb === 'ring') return 'C';
-  if (tryb === 'orbita') return null;
+  if (tryb === 'orbita' || tryb === 'lawica') return null;
   const id = PRZELACZNIK_STOCZNI.id;
   return wariantStoczni(R.ma?.(id) ? R.wartosc(id) : R.dodaj(PRZELACZNIK_STOCZNI));
 }

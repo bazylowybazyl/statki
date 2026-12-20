@@ -25,7 +25,7 @@ export const ENGINE_IGNITION = 1;
 export const ENGINE_RUNNING = 2;
 export const ENGINE_SHUTDOWN = 3;
 
-/** Strojenie (konsola: window.EngineIgnitionTune). Czasy [s] czasu gry. */
+/** Strojenie. Czasy [s] czasu gry. */
 export const ENGINE_IGNITION_TUNE = {
   smokeTime: 1.4,      // ZAPŁON: zimny dym z dysz przed błyskiem (1,1 → 1,4 — 2026-10-14: więcej dymu przy odpalaniu)
   flameTime: 0.7,      // ZAPŁON: od błysku do pełnej pracy (struga MAIN narasta)
@@ -192,10 +192,10 @@ export function stepEngineIgnition(entity, dt, T = ENGINE_IGNITION_TUNE) {
   if (!s || !(dt > 0)) return;
   if (s.state === ENGINE_IGNITION) {
     s.t += dt;
-    if (s.t >= flashAt(s, T) + T.flameTime) { s.state = ENGINE_RUNNING; s.t = 0; s.hot = false; }
+    if (s.t + 1e-9 >= flashAt(s, T) + T.flameTime) { s.state = ENGINE_RUNNING; s.t = 0; s.hot = false; }
   } else if (s.state === ENGINE_SHUTDOWN) {
     s.t += dt;
-    if (s.t >= T.shutdownTime) { s.state = ENGINE_OFF; s.t = 0; }
+    if (s.t + 1e-9 >= T.shutdownTime) { s.state = ENGINE_OFF; s.t = 0; }
   } else {
     s.t += dt;
   }
@@ -246,5 +246,3 @@ function inverseSmooth(p) {
   // smoothstep(u) = 3u² − 2u³ — rozwiązanie na [0, 1]: u = ½ − sin(asin(1 − 2p) / 3)
   return 0.5 - Math.sin(Math.asin(1 - 2 * p) / 3);
 }
-
-if (typeof window !== 'undefined') window.EngineIgnitionTune = ENGINE_IGNITION_TUNE;

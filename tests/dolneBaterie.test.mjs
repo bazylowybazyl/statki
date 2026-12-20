@@ -1,0 +1,195 @@
+// Próby na rzeczywistych płytach, szkieletach i GLB. Stanowisko nieruchome,
+// więc kąty mierzymy w osiach kadłuba. Ruch i rozkazy NPC w ostatniej próbie.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { daneModelu, saDaneOkretow, scenaAi } from './helpers/aiScena.mjs';
+import { GESTOSC, ScenaSzkieletu } from '../src/okrety-szkielet/scena.js';
+import { DYSZE_MODELI, MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
+import { rozstawDysz } from '../src/okrety-szkielet/obraz/rozstawDysz.js';
+import { promienWObiekty, strzal } from '../src/okrety-szkielet/plyty/bron.js';
+import { NASTAWY_GRY, RODZINY_WIEZ } from '../src/okrety-szkielet/walka/bronie.js';
+import { ZD_STRZAL, ramaWiezy, wylotLufy, torPrzezWlasnyOkret } from '../src/okrety-szkielet/walka/walka.js';
+import { RODZAJ_MALEGO } from '../src/okrety-szkielet/walka/maleCele.js';
+import { DT } from '../src/okrety-szkielet/stale.js';
+
+const dane = { skip: !saDaneOkretow };
+// [razem, pod kadłubem]. Każda komora lub wieża liczy się raz, bez względu na liczbę luf.
+const uzbrojenie = {
+  'supercapital-mars': { mars_phobos: [5, 2], mars_valkyrie: [3, 1], mars_pd: [4, 2], mars_flak: [3, 1], mars_hydra: [4, 0] },
+  atlas: { special_yamato_cannon: [8, 4], railgun_mk2: [12, 4], ciws_mk1: [19, 6], missile_rack: [19, 0] },
+  bellator: { railgun_mk2: [10, 4], ciws_mk1: [6, 2], missile_rack: [4, 0] },
+  'iron-skull': { pirate_ripper: [4, 2], pirate_fang: [8, 2] },
+  hasta: { railgun_mk2: [4, 2], laser_pd_mk1: [4, 1] },
+  custos: { railgun_mk2: [2, 1], laser_pd_mk1: [2, 1] },
+  frachtowiec: { laser_pd_mk1: [3, 1] }
+};
+
+async function strzelnica(k, szkielet = 'rzadki') {
+  const sc = new ScenaSzkieletu({ [k]: await daneModelu(k) },
+    { gracz: k, kukly: [], szkielet, masy: 'gra', trybKukiel: 'dzialajace' });
+  sc.gracz.ustawPoze(0, 0, 0, 0);
+  sc.walka.ustawNastawy(NASTAWY_GRY);
+  sc.walka.wiezeOkretu(sc.gracz);
+  return sc;
+}
+
+function promien(w) {
+  const r = RODZINY_WIEZ[w.rodzina];
+  return Math.max(...r.lufy.map(([y, z], i) =>
+    Math.hypot(r.t[0] + r.wylot + (r.przes?.[i] || 0), y, z))) * w.skala;
+}
+
+// Sprawdzamy rekord czytany przez obraz, łącznie z numerem lufy salwy.
+function sprawdzStrzaly(sc, salwa) {
+  const W = sc.walka, g = sc.gracz, T = g.walka, S = W.strzaly;
+  for (let j = 0; j < W.nStrzalow; j++) {
+    const o = j * ZD_STRZAL, i = S[o + 11], w = T.def[i], b = T.bron[i];
+    const p = S.slice(o, o + 3), d = S.slice(o + 3, o + 6), laser = Number.isFinite(S[o + 12]);
+    const P = [], M = [], L = [], D = [];
+    ramaWiezy(g, w, P, M);
+    // Impuls zapisuje koniec wiązki w polu 14, a automat wskazuje już kolejny emiter.
+    const n = RODZINY_WIEZ[w.rodzina].lufy.length;
+    const lufa = laser ? (b.naprzemienne ? (T.lufa[i] + n - 1) % n : 0) : S[o + 14];
+    wylotLufy(w, T.yaw[i], T.pitch[i], lufa, P, M, L, D);
+    assert.ok(T.pitch[i] >= b.katMin - 1e-6 && T.pitch[i] <= b.katMax + 1e-6, w.nazwa);
+    assert.ok(p.every((v, a) => Math.abs(v - L[a]) < 1e-5), w.nazwa + ' wylot');
+    assert.ok(Math.hypot(...D.map((v, a) => v - d[a])) <= (laser ? 0 : b.rozrzut) + 1e-6, w.nazwa + ' oś');
+    assert.equal(torPrzezWlasnyOkret(W, g, w, p, d), false, w.nazwa + ' własny kadłub');
+    if (laser) {
+      const odc = p.map((v, a) => S[o + 12 + a] - v), dl = Math.hypot(...odc);
+      assert.ok(dl > 0 && odc.every((v, a) => Math.abs(v / dl - D[a]) < 1e-6), 'koniec wiązki');
+    }
+    salwa.add(w);
+  }
+}
+
+const sektory = {
+  nad: [0, 3000, 1700], pod: [0, 3000, -1700], lewa: [0, 4000, 0], prawa: [0, -4000, 0],
+  dziob: [3500, 0, -1700], rufa: [-3500, 0, -1700], pion: [30, 0, -3800], zasloniety: [0, 0, 0]
+};
+const male = {
+  nad: [600, 500, 1000], pod: [600, 500, -1000], lewa: [0, 1400, 0], prawa: [0, -1400, 0],
+  dziob: [1000, 0, -600], rufa: [-1000, 0, -600], pion: [135, 0, -1000], zasloniety: [0, 0, 0]
+};
+function sprawdzSektor(salwa, nazwa, pd) {
+  const obie = nazwa === 'lewa' || nazwa === 'prawa';
+  const cisza = nazwa === 'zasloniety' || (nazwa === 'pion' && !pd);
+  const strony = new Set([...salwa].map(w => w.gora));
+  assert.deepEqual(strony, new Set(cisza ? [] : obie ? [-1, 1] : [nazwa === 'nad' ? 1 : -1]), nazwa);
+}
+
+for (const k of Object.keys(MODELE_SZKIELETU)) {
+  test(k + ' — wyposażenie, obrót luf, dysze i zerwanie każdej płyty nośnej', dane, async () => {
+    for (const profil of ['rzadki', 'pelny']) {
+      const sc = await strzelnica(k, profil), g = sc.gracz, T = g.walka, d = g.d, M = d.M;
+      const stan = {}, dol = T.def.filter(w => w.gora < 0);
+      const pj = d.pjWariantu || d.pj, ob = pj.obiekty;
+      assert.ok(pj.objetoscDoMasy > 0);
+      assert.equal(d.masaObjetosci, GESTOSC * pj.objetoscDoMasy);
+      assert.deepEqual(ob.filter(o => o.ruchomaWieza).map(o => o.nazwa).sort(),
+        T.def.filter(w => w.ukryjCzesc).map(w => w.nazwa).sort(), 'tylko części zastępowane ruchomą wieżą');
+      for (const w of T.def) {
+        const n = stan[w.bron] ??= [0, 0];
+        n[0]++; if (w.gora < 0) n[1]++;
+      }
+      assert.deepEqual(stan, uzbrojenie[k]);
+      const dysze = (DYSZE_MODELI[k] || rozstawDysz(d)).pion.filter(n => n.nz < 0);
+      for (const w of dol) {
+        assert.equal(T.zyje[T.def.indexOf(w)], 1, w.nazwa + ' działa po utracie sąsiednich płyt');
+        const [x, y, z] = w.p.map((q, i) => q + d.com[i]);
+        assert.ok(z < 0 && !w.wyrzutnia);
+        for (const n of dysze) assert.ok(Math.hypot(n.x - x, n.y - y) > n.r + promien(w), w.nazwa + ' dysza');
+        for (const v of dol) if (v !== w) {
+          assert.ok(Math.hypot(v.p[0] - w.p[0], v.p[1] - w.p[1]) > promien(w) + promien(v), w.nazwa + ' i ' + v.nazwa);
+        }
+        let o = w.o;
+        const stopa = w.ukryjCzesc ? M.nazwa.indexOf(ob[w.o].podpora) : w.o;
+        for (let j = 0; j < 2 && ob[o].podpora; j++) o = M.nazwa.indexOf(ob[o].podpora);
+        assert.equal(ob[o].typ, 'plyta', w.nazwa);
+        // W osi czopa musi leżeć trójkąt wskazanej płyty, dosięgany przez barbetę.
+        const [cx, cy, cz] = w.p, pudla = d.glb.trafienia.aabb;
+        const traf = promienWObiekty(g.stan, d.glb.trafienia, cx, cy, cz, 0, 0, 1, i => i !== o);
+        assert.ok(traf && traf.z <= pudla[6 * stopa + 5] + 0.01, w.nazwa + ' styk z pancerzem');
+        const [px, py, pz] = M.srodek.slice(3 * o, 3 * o + 3);
+        strzal(g.model, g.stan, g.X, { o, x: px, y: py, z: pz, nx: 0, ny: 0, nz: -1 },
+          { obrazenia: 2 * g.stan.hp[o] / g.stan.pochlanianie[o], promien: 1, wybuch: 0 }, 0, 0, 1, sc.czas);
+        assert.equal(g.stan.stan[o], 1);
+        assert.equal(g.stan.stan[w.o], 1);
+        sc.walka.krok();
+        assert.equal(T.zyje[T.def.indexOf(w)], 0, w.nazwa);
+      }
+      assert.ok(T.def.every((w, i) => !!T.zyje[i] === (w.gora > 0)));
+    }
+  });
+
+  if (k !== 'frachtowiec') test(k + ' — artyleria w ośmiu sektorach', dane, async () => {
+    const sc = await strzelnica(k), W = sc.walka, g = sc.gracz, T = g.walka, strzelaly = new Set();
+    for (const [nazwa, punkt] of Object.entries(sektory)) {
+      for (const a of [T.yaw, T.pitch, T.przel, T.salwa]) a.fill(0);
+      W.ogien(g.id, 1, true, { punkt }); W.ogien(g.id, 2, true);
+      const salwa = new Set();
+      for (let j = 0; j < 380; j++) { W.krok(); sprawdzStrzaly(sc, salwa); }
+      sprawdzSektor(salwa, nazwa, false);
+      for (const w of salwa) strzelaly.add(w);
+    }
+    assert.deepEqual([...T.def.filter(w => w.grupa <= 2 && !strzelaly.has(w))], []);
+  });
+
+  test(k + ' — PD w ośmiu sektorach, nalot rakiety i myśliwca od dołu', dane, async () => {
+    const sc = await strzelnica(k), W = sc.walka, g = sc.gracz, m = W.male;
+    // Cele kontrolne mają własnego właściciela slotów. Nie zajmują puli rakiet okrętu.
+    for (const rodzaj of [RODZAJ_MALEGO.RAKIETA, RODZAJ_MALEGO.MYSLIWIEC]) {
+      const rak = rodzaj === RODZAJ_MALEGO.RAKIETA;
+      for (const [nazwa, p] of Object.entries(male)) {
+        const nalot = nazwa === 'pod';
+        if (!nalot && (rak || k === 'iron-skull')) continue;
+        const v = p.map(x => nalot ? -x / 5 : 0), salwa = new Set();
+        let zestrzelony = false;
+        m.obsluga(rodzaj, () => { zestrzelony = true; });
+        const s = m.dodaj(rodzaj, 99, 'piraci', rak ? 6 : 12, rak ? 60 : 100, ...p, ...v, -1, g.id), gen = m.gen[s];
+        for (let j = 1; j <= 270 && !zestrzelony; j++) {
+          m.nowyKrok(); m.przesun(s, gen, ...p.map((x, a) => x + v[a] * j * DT), ...v);
+          W.krok(); sprawdzStrzaly(sc, salwa);
+        }
+        m.usun(s, gen);
+        if (k !== 'iron-skull') sprawdzSektor(salwa, nazwa, true);
+        else assert.equal(salwa.size, 0, 'Iron Skull nie ma PD');
+        if (nalot) assert.equal(zestrzelony, k !== 'iron-skull', rak ? 'rakieta' : 'myśliwiec');
+      }
+    }
+  });
+}
+
+test('AUTO — dwie baterie tej samej grupy strzelają jednocześnie do różnych okrętów', dane, async () => {
+  const sc = await scenaAi(), g = sc.gracz, W = sc.walka, T = W.wiezeOkretu(g);
+  g.ustawPoze(0, 0, 0, 0);
+  const cele = [1800, -1800].map(z => sc.dodajOkret('bellator', { x: 3500, y: 0, z, kurs: 0, ai: false }));
+  W.ustawNastawy(NASTAWY_GRY); W.celeWskazane(g.id, cele); W.autoGrup(g.id, 1 << 1);
+  for (let j = 0; j < 180; j++) {
+    W.krok();
+    const salwa = new Set();
+    sprawdzStrzaly(sc, salwa);
+    for (const w of salwa) assert.equal(T.celA[T.def.indexOf(w)], cele[w.gora > 0 ? 0 : 1]);
+    if (new Set([...salwa].map(w => w.gora)).size === 2) return;
+  }
+  assert.fail('brak równoczesnej salwy');
+});
+
+test('NPC z włączonym AI otwiera ogień dolną baterią do Atlasa poniżej', dane, async () => {
+  const sc = await scenaAi(), W = sc.walka, [x, y, z] = sc.gracz.model.ramaM.o;
+  const id = sc.dodajOkret('bellator', { x, y: y + 3500, z: z + 1800, kurs: -Math.PI / 2, strona: 'piraci', ai: true });
+  sc.ai.rozkaz('wlacz', id, true); W.ustawNastawy(NASTAWY_GRY);
+  const T = W.wiezeOkretu(sc.okrety.find(o => o.id === id));
+  for (let j = 0; j < 240; j++) {
+    sc.krok();
+    for (let i = 0; i < W.nStrzalow; i++) {
+      const o = i * ZD_STRZAL;
+      if (W.strzaly[o + 10] !== id) continue;
+      const w = T.def[W.strzaly[o + 11]];
+      if (w.grupa !== 1) continue;
+      assert.equal(w.gora, -1); assert.ok(W.strzaly[o + 5] < 0);
+      return;
+    }
+  }
+  assert.fail('AI nie otworzyło ognia');
+});

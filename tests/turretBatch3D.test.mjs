@@ -78,9 +78,8 @@ test('rodziny: scalone części (pierścień, obudowa, n luf, n wirników), prze
     assert.ok(Math.abs(fa.height - height) < 1e-9, `${fam}: wysokość ${fa.height} ≠ ${height}`);
     assert.ok(fa.index.every((i) => i < fa.vertexCount));
   }
-  // 24 rodziny z dawnego drzewa wież + Lanca (2026-10-08: pierścień, obudowa, lufa) + promień śmierci (2026-10-19: też 3).
-  assert.equal(WEAPON3D_FAMILIES.length, 26);
-  assert.equal(parts, 82, 'dawniej 76 osobnych części (rysunków na wieżę) + 3 Lancy + 3 promienia śmierci — teraz 1 na rodzinę');
+  assert.equal(WEAPON3D_FAMILIES.length, 33);
+  assert.equal(parts, 103, '82 części + po 3 dla Kła, Rozpruwacza i pięciu wież Marsa');
   for (const fam of new Set(Object.values(WEAPON3D_FAMILY).filter(Boolean))) assert.ok(WEAPON3D_FAMILIES.includes(fam), fam);
 });
 

@@ -3,7 +3,7 @@
 // w stronę celu po lokalnej stycznej, vh prędkość radialna (w górę). Jednostki SI.
 // Masę, powierzchnię czynną, charakterystyki opływu i osłony przyjęto dla Iglicy B.
 // Średnica osłony i wymiary czterech klap pochodzą z manifestu modelu.
-import { fala, GAZ, PROMIEN_OSLONY } from './hipersonika.js';
+import { fala, powietrze, GAZ, PROMIEN_OSLONY } from '../../src/game/planeta21/atmosfera.js';
 
 const G = 9.80665, DT = 1 / 60;
 const ORBITA = 320000, MASA = 1.25e8, POLE = 69000;
@@ -15,28 +15,6 @@ function gladko(a, b, x) {
   return u * u * (3 - 2 * u);
 }
 
-// Warstwy o liniowym przebiegu temperatury. Ciśnienie na granicy jest warunkiem
-// początkowym następnej warstwy. Nad mezopauzą przybliżenie izotermiczne.
-const H = [0, 11000, 20000, 32000, 47000, 51000, 71000, 85000];
-const A = [-0.0065, 0, 0.001, 0.0028, 0, -0.0028, -0.002, 0];
-const T = [288.15], P = [101325];
-function cisnienie(i, dh, temp) {
-  return P[i] * (A[i] === 0
-    ? Math.exp(-G * dh / (GAZ * T[i]))
-    : Math.pow(temp / T[i], -G / (GAZ * A[i])));
-}
-for (let i = 0; i + 1 < H.length; i++) {
-  const dh = H[i + 1] - H[i];
-  T.push(T[i] + A[i] * dh);
-  P.push(cisnienie(i, dh, T[i + 1]));
-}
-
-function warstwa(z) {
-  let i = H.length - 1;
-  while (i > 0 && z < H[i]) --i;
-  return i;
-}
-
 // Dla pionowego zejścia przewidujemy, ile energii odbierze powietrze
 // przed dotarciem do lądowiska. Od gruntu ku górze całkujemy wkład oporu
 // do d(v²)/dh = ρ Cd A v² / m. W ostatnich 1450 m zostawiamy zapas na silniki.
@@ -44,11 +22,10 @@ function warstwa(z) {
 // włącza więc hamowanie wcześniej. W locie siłę nadal wyznacza bieżący Mach.
 const KROK = 20;
 function zapasOporu(grunt) {
-  const zapas = new Float64Array(40000 / KROK + 1);
+  const zapas = new Float64Array(40000 / KROK + 1), probka = {};
   for (let j = 1; j < zapas.length; j++) {
-    const h = (j - 0.5) * KROK, z = grunt + h, i = warstwa(z);
-    const dh = z - H[i], temp = T[i] + dh * A[i];
-    const rho = cisnienie(i, dh, temp) / (GAZ * temp);
+    const h = (j - 0.5) * KROK;
+    const { rho } = powietrze(grunt + h, probka);
     const v2 = 20 * h * h / (h + 45) + zapas[j - 1];
     zapas[j] = zapas[j - 1] + KROK * rho * 1.3 * POLE / MASA * v2 * gladko(1450, 2250, h);
   }
@@ -56,9 +33,7 @@ function zapasOporu(grunt) {
 }
 
 function sily(s, z, g, r, zapas) {
-  const i = warstwa(z);
-  const dh = z - H[i], temp = T[i] + dh * A[i];
-  const rho = cisnienie(i, dh, temp) / (GAZ * temp) * (1 - gladko(115000, 135000, z));
+  const { rho, temp } = powietrze(z, s);
   const { h, vh, vd, czasFizyki } = s;
   const v2 = vd * vd + vh * vh, v = Math.sqrt(v2);
   const ux = v > 0 ? vd / v : 0, uz = v > 0 ? vh / v : 0;

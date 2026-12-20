@@ -61,7 +61,8 @@ export function krokSwiatel(swiat, ctx) {
   _kol.length = 0;
   for (let i = 0; i < swiat.obrazy.length; i++) {
     const ob = swiat.obrazy[i];
-    if (!ob || !ob.okret || !ob.partie.lampy || !ob.partie.lampy.length || ob.partie.grupa.visible === false) continue;
+    if (!ob || !ob.okret || ob.okret.zniszczony || !ob.partie.lampy || !ob.partie.lampy.length || ob.partie.grupa.visible === false) continue;
+    if (ob.partie.zasilanie?.faza.x === -1) continue;
     srodekSceny(ob, _s);
     const vis = luminancjaCpu(widocznoscSloncaCpu(_s[0], _s[1], _s[2], STAN_CIENIA, _v));
     if (vis >= T.prog) continue;
@@ -90,6 +91,8 @@ function dodajOkret(ob, grid, T, st) {
     const l = L[i], o = l.obj;
     // płyta w locie (1) albo rozbita (2) — lampa gaśnie
     if (lot && lot[o * LOT_FLOAT + 7] > 0.5) { st.pominiete++; continue; }
+    const moc = P.zasilanie ? P.zasilanie.mocLampy(l) : 1;
+    if (moc <= 0) continue;
     const b = o * POZA_FLOAT;
     if (b + 11 >= poza.length) continue;
     // poza płyty (wiersze R | t) → rama M, potem macierz świata grupy (scena, double)
@@ -108,7 +111,7 @@ function dodajOkret(ob, grid, T, st) {
     const od = T.odsuniecie * zas;
     const pk = Math.max(l.kol[0], l.kol[1], l.kol[2], 1e-6), t = T.odcien[l.rodzaj] || T.odcien.lampa;
     const r = l.kol[0] / pk * t[0] * T.moc, g = l.kol[1] / pk * t[1] * T.moc, bl = l.kol[2] / pk * t[2] * T.moc;
-    const idx = grid.add(wx + nx * od - grid.originX, wy + ny * od - grid.originY, wz + nz * od, zas, r, g, bl, T.scatter);
+    const idx = grid.add(wx + nx * od - grid.originX, wy + ny * od - grid.originY, wz + nz * od, zas, r * moc, g * moc, bl * moc, T.scatter);
     if (idx >= 0) { dodane++; st.lampy++; }
   }
 }

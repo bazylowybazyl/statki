@@ -193,7 +193,9 @@ export function promienOdcinkaT(ok, siatka, krokId, O, D, L, pominObiekt) {
 export function promienOdcinka(ok, siatka, krokId, ox, oy, oz, dx, dy, dz, L, pominObiekt = -1) {
   siatka.odswiez(krokId);
   if (ok.stan.wolne.length && (ok._wolneKrok !== krokId || siatka.wolne.nBud < 0 || siatka.wolne.nBud > ok.stan.wolne.length)) {
-    ok.stan.pozyWolnychDoPromienia(ok.model); siatka.wolne.buduj(ok.stan, ok.d.glb.trafienia.aabb); ok._wolneKrok = krokId;
+    const aktywne = ok.stan.pozyWolnychDoPromienia(ok.model);
+    siatka.wolne.buduj(ok.stan, ok.d.glb.trafienia.aabb, ok.stan.doTrafien, aktywne);
+    ok._wolneKrok = krokId;
   }
   siatka.kandydaci(ox, oy, oz, dx, dy, dz, L, _n);
   const nO = _n[0], nB = _n[1];

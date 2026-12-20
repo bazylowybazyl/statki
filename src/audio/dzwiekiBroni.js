@@ -37,6 +37,9 @@ export const WYSTRZAL_BRONI = Object.freeze({
   heavy_autocannon: 'dzialkoM',
   heavy_autocannon_l: 'dzialkoL',
   special_goliath_autocannon: 'dzialkoC',
+  // Iron Skull — Kieł i kolejne lufy Rozpruwacza.
+  pirate_fang: 'dzialkoM',
+  pirate_ripper: 'dzialkoC',
   // Obrona punktowa
   ciws_mk1: SERIA,
   ciws_mk2: SERIA,
@@ -83,6 +86,14 @@ export const WYSTRZAL_BRONI = Object.freeze({
   siege_torpedo: 'torpeda',
   torpedo_salvo: 'torpeda',
   siege_torpedo_mk2: 'torpedaC',
+  // Mars w katalogu. Gra 3D ma własne montaże w brzmieniaDzial i brzmieniaRakiet.
+  mars_phobos: 'wiazkaPuls',
+  mars_valkyrie: 'snajperC',
+  mars_flak: 'flakM',
+  mars_pd: 'laserPD',
+  mars_hydra: 'rakieta',
+  mars_hydra_sub: 'rakietaS',
+  mars_deimos: 'mjolnirStrzal',
   // Bez dźwięku wystrzału (powód w BEZ_DZWIEKU)
   fighter_bay: null,
   fighter_squad_interceptor: null,
@@ -108,6 +119,8 @@ export const BEZ_DZWIEKU = Object.freeze({
 
 /** Ładowanie broni (narastanie od pierwszej próbki, gaśnie przy przerwaniu): broń → id. */
 export const LADOWANIE_BRONI = Object.freeze({
+  mars_deimos: 'mjolnirLadowanie',
+  mars_valkyrie: 'hexlanceLadowanie',
   siege_railgun: 'mjolnirLadowanie',
   hexlance_siege: 'hexlanceLadowanie',
   death_ray: 'promienLadowanie'

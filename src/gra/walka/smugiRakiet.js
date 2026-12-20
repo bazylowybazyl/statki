@@ -110,7 +110,9 @@ export class ObrazRakiet {
   przedRenderem(czasObrazu, dtO, cam) {
     const ctx = this.ctx, e = this.efekty, W = ctx.fiz.walka;
     if (!W) return;
-    let jest = false;
+    // Kłęby z dysz MAIN przy zapłonie i gaszeniu korzystają z tej samej rozgrzanej puli w przestrzeni 3D.
+    const dysze = ctx.okr3d.dysze;
+    let jest = dysze?.nDym > 0;
     for (let i = 0; i < W.n; i++) if (W.rodzaj[i] === RODZAJ.RAKIETA && !BRON_MASZYN[W.bron[i]]) { jest = true; break; }
     if (!jest && !this.rak.size && !this.trafienia.n && !e.aktywne) { this.czas = czasObrazu; return; }
     const dt = Number.isFinite(this.czas) ? Math.max(0, Math.min(0.1, czasObrazu - this.czas)) : 0;
@@ -120,6 +122,7 @@ export class ObrazRakiet {
     this.grupa.updateMatrixWorld(true);
     const nowe = this.nowe;
     e.poczatekKlatki(this.pocz[0], this.pocz[1], this.pocz[2], nowe);
+    if (dysze?.nDym > 0 && dt > 0) dysze.emitujDym(e, dt);
     scenaNaFizyke(ctx.u, cam.position.x, cam.position.y, cam.position.z, this._oko);
     const K = this._kam; K.przod = cam.przod; K.prawo = cam.prawo; K.gora = cam.gora;
     const s = this.skala, B = OBRAZ_RAKIET.barwaDymu;
@@ -151,6 +154,12 @@ export class ObrazRakiet {
       e.punktSladu(r.slad, nx, ny, nz, false, Math.min(60 * s, Math.max(odst, v * 0.022 * s)));
       e.glowaSladu(r.slad, nx, ny, nz);
       const L = P.plomien.dl * s * narast * mig;
+      if (P.rodzaj === 'hydra' || P.rodzaj === 'micro') {
+        const szer = P.plomien.szer * s, mikro = P.rodzaj === 'micro';
+        e.swiatlo(nx, ny, nz, nx-ex*L, ny-ey*L, nz-ez*L, szer*0.56, 1, mikro ? 0.1 : 0.39, 0.04, P.plomien.jasn*narast, nowe ? 4 : 0);
+        e.swiatlo(nx, ny, nz, nx, ny, nz, szer*1.35, 1, 0.07, 0.015, 2.1*narast*mig, nowe ? 3 : 2);
+        continue;
+      }
       if (nowe) {
         const szer = P.plomien.szer * s;
         e.swiatlo(nx, ny, nz, nx - ex * L, ny - ey * L, nz - ez * L, szer * 0.52, 1, 0.23, 0.024, P.plomien.jasn * narast * 0.57, 4);

@@ -163,6 +163,10 @@ paths:
   narzędzi „nowe bez blasku” wyłącza cały post Słońca, także barwę po krzywej — tarcza jest w nim biała (tylko pomiar kosztu).
   Liczby barw w zrzutach: `docs/nowa-gra/SLONCE-2026-12-14.md`, „Runda 3: barwa”. Narzędzia przełączają przez hak `window.__gra.slonce.ustaw`
   (rejestr, jak panel), bez parametru adresu.
+- Planeta 21 z atmosferą i chmurami Atlasa trafia na warstwę 6. Niebo z chmurami (kolejność 10)
+  zapisuje alfę po `SlonceNoweTloZa`. Jego głębia leży za horyzontem terenu i przed tarczą,
+  żeby zasłona dotyczyła jednocześnie koloru, sondy i smug. Nie ustawiaj Z = 1 dla tej płaszczyzny.
+  Sprawdzenie z perspektywy gruntu w `atlas-planeta21.mjs --ladowanie --lawica`.
 - Światło sceny bez zmian: kierunek i barwa światła słońca, cienie, strona dzienna planet i atmosfera liczą się z tego
   samego środka co tarcza; przełącznik „Barwa Słońca” zmienia tylko obraz Słońca (tarcza, korona, blask), nie światło
   na okrętach i planetach. Kokpit i znaczniki (DOM) leżą nad blaskiem.

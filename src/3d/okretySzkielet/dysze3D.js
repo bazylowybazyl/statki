@@ -12,15 +12,19 @@
 // Tuleja: mała ciemna obudowa z geometrii dema (walec), dopóki obudów nie ma w modelu (praca w Blenderze).
 // Dysza jedzie z PŁYTĄ, na której stoi (poza płyty z `StanPlyt`), i gaśnie, gdy płyta odpadnie.
 import * as THREE from 'three/webgpu';
+import { widokWAtmosferze } from './atmosfera.js';
 import { Fn, attribute, cross, length, max, normalize, positionGeometry, select, uniform, varyingProperty, vec3, vec4 } from 'three/tsl';
 import { SideJetInternals, SIDE_JET_TUNE as T, SIDE_JET_PALETTES, createSideJetState, stepSideJet } from '../sideJets3D.js';
 import { fxNoise } from '../fx/noise.js';
+import { fxRandom } from '../fx/fxRandom.js';
 import { STRUGA_LOTU } from '../../okrety-szkielet/lot.js';
 import { POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
 
 const { makeJetMaterial, STRIDE, ATTRS } = SideJetInternals;
 /** Paleta strug Atlasa (MAIN_EXHAUST_PALETTES: 1 — plazma). */
 export const PALETA_DYSZ = 1;
+// ARES: fiolet w gęstej części strugi, pomarańcz na rozrzedzonym końcu.
+const ARES = Object.freeze({ core: [2.4, 1.5, 5.1], body: [0.83, 0.34, 1.86], edge: [1.65, 0.43, 0.045] });
 
 /** Materiał strugi gry z wierzchołkiem 3D (kierunek z pionem, kwad do kamery). uKamera — kierunek patrzenia (świat). */
 export function materialStrugi3D(uKamera) {
@@ -47,7 +51,7 @@ export function materialStrugi3D(uKamera) {
     vEdge.assign(F.xyz);
     return p;
   })();
-  return m;
+  return widokWAtmosferze(m, true);
 }
 
 function geometriaStrug(n) {
@@ -74,13 +78,67 @@ const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const ZAWOR_AUTOMATU = Object.freeze({ wl: 0.12, wyl: 0.06 });
 const _p = [0, 0, 0], _d = [0, 0, 0], _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 
+// Mars ma otwarte dysze bez płytki żaru. Eksporter osadza początek części
+// na osi wylotu, na tylnej krawędzi listków (r = 39 w jednostkach generatora).
+function wylotyMarsa(d) {
+  const wynik = [], ob = d.pj.obiekty;
+  for (let plyta = 0; plyta < ob.length; plyta++) {
+    if (!ob[plyta].nazwa.startsWith('czesc__silnik-')) continue;
+    const [x, y, z] = ob[plyta].transformacja.poczatek;
+    wynik.push({ plyta, r: 39 * 1550 / 2449.6,
+      p: [x - d.com[0], y - d.com[1], z - d.com[2]], d: [-1, 0, 0] });
+  }
+  return wynik;
+}
+
+// Pozostałe wyloty MAIN to żarzące wnętrza dzwonów w GLB. Na Atlasie jest ich pięć, pozostałe
+// części „silnik” są osłonami. Pozycja na tylnej krawędzi żaru w P0, kierunek ku rufie.
+const _wyloty = new WeakMap();
+function wylotyModelu(d) {
+  if (_wyloty.has(d.glb)) return _wyloty.get(d.glb);
+  if (d.klucz === 'supercapital-mars') {
+    const wynik = wylotyMarsa(d);
+    _wyloty.set(d.glb, wynik);
+    return wynik;
+  }
+  const wyloty = new Map(), wynik = [];
+  for (const P of d.glb.partie) {
+    if (P.material?.name !== 'atlasZar' && P.material?.name !== 'zar') continue;
+    for (let k = 0; k < P.obj.length; k++) {
+      const o = P.obj[k];
+      if (!d.M.nazwa[o].startsWith('czesc__silnik')) continue;  // materiał zar mają też wyrzutnie
+      let a = wyloty.get(o);
+      if (!a) { a = [Infinity, Infinity, Infinity, -Infinity, -Infinity]; wyloty.set(o, a); }
+      const x = P.pos[k * 3], y = P.pos[k * 3 + 1], z = P.pos[k * 3 + 2];
+      a[0] = Math.min(a[0], x);
+      a[1] = Math.min(a[1], y); a[2] = Math.min(a[2], z);
+      a[3] = Math.max(a[3], y); a[4] = Math.max(a[4], z);
+    }
+  }
+  for (const [plyta, a] of wyloty) {
+    const r = (a[3] - a[1] + a[4] - a[2]) * 0.25;
+    if (!(r > 0)) continue;
+    wynik.push({ plyta, r, p: [a[0], (a[1] + a[3]) / 2, (a[2] + a[4]) / 2], d: [-1, 0, 0] });
+  }
+  _wyloty.set(d.glb, wynik);
+  return wynik;
+}
+
 /**
  * Dysze jednego okrętu: rozstaw (układ modelu, `rozstawDysz` / rejestr), przypięcie do najbliższej płyty, stany zaworów.
  * okret — OkretSzkieletu (d.com, stan.M — środki płyt w ramie P0).
  */
 export class DyszeOkretu {
-  constructor(okret, rozstaw) {
+  constructor(okret, rozstaw, zasilanie = null) {
     this.okret = okret;
+    this.zasilanie = zasilanie;
+    const k = okret.d.klucz;
+    this.paletaMain = k === 'supercapital-mars' ? ARES : SIDE_JET_PALETTES[k === 'atlas' ? PALETA_DYSZ : 0];
+    this.glowne = zasilanie ? wylotyModelu(okret.d).map(n => ({
+      ...n, stan: createSideJetState(), wylot: [0, 0, 0], os: [0, 0, 0], dym: false
+    })) : [];
+    this.ciag = STRUGA_LOTU.jalowy;
+    this.dym = 0;
     const com = okret.d.com, M = okret.stan.M;
     this.lista = [];
     const dodaj = (w, dx, dy, dz, grupa) => {
@@ -92,7 +150,8 @@ export class DyszeOkretu {
         const q = ex * ex + ey * ey + ez * ez;
         if (q < bd) { bd = q; o = i; }
       }
-      this.lista.push({ p, d: [dx, dy, dz], r: w.r || 12, grupa, plyta: o, stan: createSideJetState(), ster: 0, wl: false });
+      this.lista.push({ p, d: [dx, dy, dz], r: w.r || 12, grupa, plyta: o, stan: createSideJetState(), ster: 0, wl: false,
+        wylot: [0,0,0], os: [0,0,0] });
     };
     for (const w of rozstaw.pion || []) dodaj(w, 0, 0, w.nz, w.nz > 0 ? 'gora' : 'dol');
     for (const w of rozstaw.bok || []) dodaj(w, 0, w.ny, 0, w.x >= 0 ? (w.ny > 0 ? 'dziobL' : 'dziobP') : (w.ny > 0 ? 'rufaL' : 'rufaP'));
@@ -102,8 +161,10 @@ export class DyszeOkretu {
    * zegara) } — przyspieszenia z modelu lotu w udziałach tabeli. Wygładzanie jak struga MAIN (`STRUGA_LOTU`).
    * wejscie — klawisze pilota (`ScenaSzkieletu.wejscie`): dysza grupy, którą pilot steruje wprost, pomija histerezę automatu.
    */
-  steruj(ster, dt, wejscie = null) {
+  steruj(ster, dt, wejscie = null, postoj = false) {
     const S = STRUGA_LOTU, Z = ZAWOR_AUTOMATU;
+    const moc = postoj ? 0 : S.jalowy + clamp01(ster.glowny || 0) * ((ster.dopalacz ? S.dopalacz : S.pelny) - S.jalowy);
+    this.ciag += (moc - this.ciag) * (1 - Math.exp(-dt / (moc > this.ciag ? S.narasta : S.opada)));
     for (const n of this.lista) {
       let cel = 0, pilot = false;
       // pion: w górę pchają dysze DOLNE (wydech w dół), w dół — GÓRNE
@@ -128,6 +189,30 @@ export class DyszeOkretu {
       stepSideJet(n.stan, martwa || !(n.wl || pilot) ? 0 : n.ster, dt);
     }
   }
+  /** Opary rozprężają się w próżni, zachowując prędkość okrętu. Wspólna pula kłębów 3D z rakietami. */
+  emitujDym(e, dt) {
+    const v = this.okret.model.bodies[0].vel;
+    // Przy gaszeniu z przewodów uchodzi już tylko resztka gazu.
+    const gestosc = this.zasilanie.gaszenie ? 0.07 + 0.1 * this.dym : 0.13 + 0.19 * this.dym;
+    for (let i = 0; i < this.glowne.length; i++) {
+      const n = this.glowne[i];
+      if (!n.dym) continue;
+      const a = n.stan, p = n.wylot, d = n.os, r = n.r;
+      a.accVapor += dt * this.dym * 32;
+      while (a.accVapor >= 1) {
+        a.accVapor--;
+        const pred = r * (3.4 + this.dym * 5 + fxRandom.next() * 4);
+        const rozrzut = r * 2.8;
+        const vx = v.x + d[0] * pred + (fxRandom.next() - 0.5) * rozrzut;
+        const vy = v.y + d[1] * pred + (fxRandom.next() - 0.5) * rozrzut;
+        const vz = v.z + d[2] * pred + (fxRandom.next() - 0.5) * rozrzut;
+        // Pula przesuwa cząstki jeszcze w tej klatce. Cofamy początek o ruch nośnika.
+        e.kleb(p[0] - v.x * dt, p[1] - v.y * dt, p[2] - v.z * dt, vx, vy, vz,
+          r * 0.6, r * (2.4 + fxRandom.next() * 1.7), 1.1 + fxRandom.next() * 0.8,
+          gestosc, 0.58, 0.66, 0.76, 0.16, 0.24, 0.52, 1, 0);
+      }
+    }
+  }
 }
 
 /** Partia strug wszystkich dysz (jeden rysunek) i tuleje (jeden rysunek). */
@@ -144,12 +229,15 @@ export class DyszeObraz {
     this.siatka.renderOrder = 6;
     const mt = new THREE.MeshStandardNodeMaterial({ color: 0x23272d, metalness: 0.55, roughness: 0.55 });
     mt.name = 'statkiSzkielet/dysze (tuleja)';
+    widokWAtmosferze(mt);
     this.tuleje = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1.15, 1, 14, 1, true), mt, maks);
     this.tuleje.name = 'dysze: tuleje';
     this.tuleje.frustumCulled = false;
     this.tuleje.count = 0;
     mt.side = THREE.DoubleSide;
     this.n = 0; this.nT = 0;
+    this.zrodlaDymu = new Array(8).fill(null);  // gracz pierwszy, zapas puli kłębów na trafienia rakiet
+    this.nDym = 0;
     this.stat = { dysze: 0, strugi: 0, zgaszone: 0, maxWsp: 0 };
     // AGENT (krok 2 — dług FLOAT32, 2026-12-13): POCZĄTEK PUL ZA GRACZEM — strugi i tuleje piszą do buforów float32
     // współrzędne względem `pocz` (układ fizyki, co klatkę rama gracza), siatki stoją w `pocz` (macierz w double na CPU).
@@ -166,6 +254,8 @@ export class DyszeObraz {
       this.siatka.updateMatrixWorld(); this.tuleje.updateMatrixWorld();
     }
     this.stat.maxWsp = 0;
+    for (let i = 0; i < this.nDym; i++) this.zrodlaDymu[i] = null;
+    this.nDym = 0;
     this.n = 0; this.nT = 0;
     this.stat.dysze = 0; this.stat.strugi = 0; this.stat.zgaszone = 0;
   }
@@ -173,9 +263,15 @@ export class DyszeObraz {
    * Dysze okrętu w tej klatce: rama — rama obrazu (pos, R: rama M → świat, interpolowana).
    * Pozycja dyszy = poza płyty pod nią (rama M) → rama obrazu. Płyta oderwana — dysza gaśnie (bez strugi i tulei).
    */
-  dodaj(dysze, rama) {
-    const ok = dysze.okret, stan = ok.stan, P = stan.poza, R = rama.R, pal = SIDE_JET_PALETTES[PALETA_DYSZ];
-    for (const n of dysze.lista) {
+  dodaj(dysze, rama, czas = 0) {
+    const ok = dysze.okret, stan = ok.stan, P = stan.poza, R = rama.R;
+    const Z = dysze.zasilanie, boczne = dysze.lista.length;
+    dysze.dym = Z?.dym || 0;
+    if (dysze.dym > 0 && this.nDym < this.zrodlaDymu.length) this.zrodlaDymu[this.nDym++] = dysze;
+    for (let i = 0; i < boczne + dysze.glowne.length; i++) {
+      const main = i >= boczne;
+      const n = main ? dysze.glowne[i - boczne] : dysze.lista[i];
+      if (main) n.dym = false;
       this.stat.dysze++;
       if (n.plyta >= 0 && stan.stan[n.plyta] !== 0) { this.stat.zgaszone++; continue; }
       const b = n.plyta * POZA_FLOAT;
@@ -195,17 +291,33 @@ export class DyszeObraz {
       const dl = Math.sqrt(_d[0] * _d[0] + _d[1] * _d[1] + _d[2] * _d[2]) || 1; _d[0] /= dl; _d[1] /= dl; _d[2] /= dl;
       const r = n.r;
       // tuleja: walec wzdłuż osi dyszy, wylot w punkcie dyszy
-      if (this.nT < this.maks) {
+      if (!main && this.nT < this.maks) {
         _q.setFromUnitVectors(_y, _v.set(_d[0], _d[1], _d[2]));
         _s.set(r * 1.25, r * 0.9, r * 1.25);
         _m4.compose(_v.set(_p[0] - _d[0] * r * 0.4, _p[1] - _d[1] * r * 0.4, _p[2] - _d[2] * r * 0.4), _q, _s);
         this.tuleje.setMatrixAt(this.nT++, _m4);
       }
       // rekord strugi jak `SideJets3D.push` (stan zaworu z kroku fizyki — `DyszeOkretu.steruj`)
-      const st = n.stan, pilot = T.pilotBase;
+      const st = n.stan;
+      // Dane w ramie fizyki z tej samej interpolowanej pozy co struga.
+      // Przy gruncie ciśnienie pochodzi z obu list, również z dysz bocznych.
+      if (dysze.przyGruncie || (main && dysze.dym > 0)) {
+        for (let a = 0; a < 3; a++) { n.wylot[a] = _p[a] + pz0[a]; n.os[a] = _d[a]; }
+      }
+      if (main) {
+        if (dysze.dym > 0) {
+          n.dym = true;
+        }
+        st.ignite = Z.blysk;
+        st.power = Math.max(st.ignite, dysze.ciag * Z.struga);
+        st.time = czas + st.seed * 100;
+      } else if (Z && !Z.sterowanie) continue;
+      const pilot = main ? T.pilotBase * Z.struga : T.pilotBase;
       if (!(st.power > 0.003 || st.ignite > 0.01) || this.n >= this.maks) continue;
+      const pal = main ? dysze.paletaMain : SIDE_JET_PALETTES[PALETA_DYSZ];
       const o = (this.n++) * STRIDE, d = this.dane;
-      d[o] = _p[0]; d[o + 1] = _p[1]; d[o + 2] = _p[2]; d[o + 3] = r * (T.len0 + T.len1 * st.power + T.lenIgn * st.ignite);
+      const dlugosc = main ? 1 + 13 * st.power : T.len0 + T.len1 * st.power;
+      d[o] = _p[0]; d[o + 1] = _p[1]; d[o + 2] = _p[2]; d[o + 3] = r * (dlugosc + T.lenIgn * st.ignite);
       d[o + 4] = _d[0]; d[o + 5] = _d[1]; d[o + 6] = r * (T.w0 + T.w1 * st.power + T.wIgn * st.ignite); d[o + 7] = r;
       d[o + 8] = st.power; d[o + 9] = st.ignite; d[o + 10] = st.seed; d[o + 11] = st.time;
       d[o + 12] = pal.core[0]; d[o + 13] = pal.core[1]; d[o + 14] = pal.core[2]; d[o + 15] = T.gain;
@@ -213,6 +325,9 @@ export class DyszeObraz {
       d[o + 20] = pal.edge[0]; d[o + 21] = pal.edge[1]; d[o + 22] = pal.edge[2]; d[o + 23] = _d[2];
       this.stat.strugi++;
     }
+  }
+  emitujDym(e, dt) {
+    for (let i = 0; i < this.nDym; i++) this.zrodlaDymu[i].emitujDym(e, dt);
   }
   /** Koniec klatki: liczby instancji i wysyłka zapisanego zakresu. */
   koniec() {

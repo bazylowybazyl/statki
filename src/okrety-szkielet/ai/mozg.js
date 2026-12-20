@@ -19,8 +19,10 @@
 // z agresji, rakiety od `rakietyOd` j.
 import { AI_PERSONALITIES, AI_EFFECTIVE_TIME_OF_FLIGHT, resolveCapitalIdealRange, resolveHoldRange, updateCombatPressure } from '../../ai/capitalAiTuning.js';
 import { AI_OKRETOW, AI_CELNOSC, AI_AGRESJA } from '../../data/aiOkretow.js';
+import { powerSignatureMul } from '../../game/shipPower.js';
 import { wiezeModelu } from '../walka/gniazda.js';
-import { GRUPY, RODZAJ, RODZINY_WIEZ } from '../walka/bronie.js';
+import { bronOkretu, GRUPY, RODZAJ, RODZINY_WIEZ } from '../walka/bronie.js';
+import { wylotLufy } from '../walka/walka.js';
 import { liniaPrzezKadlub } from '../walka/celowanie.js';
 import { wrogie } from './strony.js';
 import { punktSrodkaKadluba } from '../walka/automat.js';
@@ -35,32 +37,45 @@ export const NAZWY_TRYBOW = Object.freeze(['wył.', 'czuwa', 'podejście', 'trzy
 // ------------------------------------------------------------------------------------------------- dane modelu (raz)
 
 /** Kurs bojowy z wież (raz na model): kąt celu od dziobu z największą liczbą dział głównych z czystą linią ognia. */
-const KROK_BURTY = 5 * Math.PI / 180, BOW_PREF = 0.75;
+const KROK_BURTY = 5 * Math.PI / 180, BOW_PREF = 0.75, DYSTANS_PROBY = 2500;
 export function burtyModelu(d) {
   if (d._aiBurty) return d._aiBurty;
   const wieze = wiezeModelu(d), m = d.mapa;
-  const liczba = (beta) => {
-    const c = Math.cos(beta), s = Math.sin(beta);
-    let n = 0;
+  const osie = [1, 0, 0, 0, 1, 0, 0, 0, 1], wylot = [0, 0, 0], kierunek = [0, 0, 0];
+  // Przy tej samej liczbie wież wybieramy burtę z większą liczbą ciężkich baterii.
+  const pole = (beta) => {
+    // Wszystkie wieże zbiegają się na jednym celu. Pilot trzyma okręt nad nim.
+    const x = Math.cos(beta) * DYSTANS_PROBY, y = Math.sin(beta) * DYSTANS_PROBY, z = -AI_OKRETOW.nadCelem;
+    let n = 0, baterie = 0;
     for (const w of wieze) {
       if (w.grupa !== GRUPY.DZIALA && w.grupa !== GRUPY.BATERIA) continue;
-      // wylot lufy w poziomie (czop + wysokość czopu modelu + 4 j., od osi o długość lufy) — jak linia ognia w `walka.js`
-      const R = w.rodzina ? RODZINY_WIEZ[w.rodzina] : null;
-      const z = w.p[2] + w.gora * ((R ? R.t[1] : 4) * w.skala + 4), wy = (R ? R.t[0] + R.wylot : 0) * w.skala;
-      const x0 = w.p[0] + c * wy, y0 = w.p[1] + s * wy;
-      if (!m || !liniaPrzezKadlub(m, x0, y0, z, x0 + c * 2500, y0 + s * 2500, z)) n++;
+      const R = RODZINY_WIEZ[w.rodzina];
+      if (R) {
+        const B = bronOkretu(w.bron), g = w.gora;
+        const dx = x - w.p[0], dy = (y - w.p[1]) * g, dz = (z - w.p[2]) * g;
+        const h = Math.max(1, Math.sqrt(dx * dx + dy * dy) - R.t[0] * w.skala);
+        const pitch = Math.atan2(dz - R.t[1] * w.skala, h);
+        if (pitch < B.katMin || pitch > B.katMax) continue;
+        // Ta sama lufa co w kontroli przed spustem w Walka._wieze, w ramie nieuszkodzonego modelu.
+        osie[4] = osie[8] = g;
+        wylotLufy(w, Math.atan2(dy, dx), pitch, 0, w.p, osie, wylot, kierunek);
+        if (m && liniaPrzezKadlub(m, wylot[0], wylot[1], wylot[2], x, y, z)) continue;
+      }
+      n++;
+      if (w.grupa === GRUPY.BATERIA) baterie++;
     }
-    return n;
+    return { n, baterie };
   };
-  let best = 0, bestN = -1, bow = 0;
+  let best = 0, bestN = -1, bestB = 0, bow = 0;
   for (let k = 0; k <= 72; k++) {
     const beta = k === 0 ? 0 : ((k & 1) ? 1 : -1) * Math.ceil(k / 2) * KROK_BURTY;
-    const n = liczba(beta);
+    const { n, baterie } = pole(beta);
     if (k === 0) bow = n;
-    if (n > bestN) { bestN = n; best = beta; }
+    if (n > bestN || (n === bestN && baterie > bestB)) { bestN = n; bestB = baterie; best = beta; }
   }
   if (bow >= bestN * BOW_PREF) best = 0;
-  const sym = Math.abs(best) > 0.2 && liczba(-best) === bestN;
+  const druga = pole(-best);
+  const sym = Math.abs(best) > 0.2 && druga.n === bestN && druga.baterie === bestB;
   // zasięgi NIE są tu zapamiętane: liczy je każda decyzja z wież okrętu (`zasiegiWiez`) — zasięg może się zmienić w biegu
   let dzialGlownych = 0; for (const w of wieze) if (w.grupa === GRUPY.DZIALA || w.grupa === GRUPY.BATERIA) dzialGlownych++;
   return (d._aiBurty = Object.freeze({ bias: best, sym, dzialWBurcie: bestN, dzialNaDziobie: bow, dzialGlownych }));
@@ -147,7 +162,7 @@ export function nowyMozg(los) {
     celId: -1, pamiec: 0, ostX: 0, ostY: 0, ostZ: 0, zmiana: 0,
     kotwica: NaN, kotwicaCel: -1, zFaza: 0, zOkres: 10, zT: 0,
     seria: true, seriaT: 0, lok: new Float64Array(3), lokNowy: true,
-    tryb: TRYB_AI.CZUWA, odl: 0, idealny: 0, stoiX: NaN, stoiY: NaN, odwrotDystans: 0,
+    tryb: TRYB_AI.CZUWA, odl: 0, idealny: 0, stoiX: NaN, stoiY: NaN, odwrotDystans: 0, powrotWzrok: 0,
     // wynik pasma trzymania, zasięgi żywych wież (grupy 0–7) i bufor mediany baterii — bez alokacji w takcie
     band: { range: 0, holding: false }, zaslLinia: false, idealE: -1, idealR: -1, kulaObj: null, kulaZnak: 1, wzrok: 0,
     zasieg: new Float64Array(8), _zas: new Float64Array(64), maksZasieg: 0, zasiegBaterii: 0
@@ -179,7 +194,8 @@ export function wybierzCel(sc, ok, duch, wzrok = AI_OKRETOW.wykrycie) {
     const q = o.model.bodies[0];
     if (q.dead) continue;
     const dx = q.pos.x - p.x, dy = q.pos.y - p.y, dz = q.pos.z - p.z, d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 < R2 && d2 < bestD) { bestD = d2; best = o; }
+    const sygnatura = powerSignatureMul(o);
+    if (d2 < R2 * sygnatura * sygnatura && d2 < bestD) { bestD = d2; best = o; }
   }
   return best;
 }
@@ -204,8 +220,8 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // zasięg własnej broni) — przy mnożnikach zasięgu broń nie sięga dalej, niż okręt widzi
   zasiegiWiez(sc.walka, W, M);
   M.wzrok = Math.max(AO.wykrycie, AO.wzrokNadBronia * M.maksZasieg);
-  // w odwrocie okręt śledzi cel do dystansu odwrotu ÷ `odwrotWzrok` (zasięg dział gracza przy ×4 — 12 tys. j. — bywa dalej
-  // niż zwykły wzrok: bez tego zgubiłby cel i nie wrócił po odbudowie)
+  // Zasięg baterii celu z zapasem na odwrót może przekraczać zwykły wzrok.
+  const zwyklyWzrok = M.wzrok;
   if (M.npc.__aiBackingOff && M.odwrotDystans > 0) M.wzrok = Math.max(M.wzrok, M.odwrotDystans / AO.odwrotWzrok);
   // — wybór celu (najbliższy wykryty wróg; ponownie co `zmianaCelu`)
   let cel = M.celId >= 0 ? okretId(sc, M.celId) : null;
@@ -220,8 +236,12 @@ export function decyzja(sc, ok, A, dt, U, K) {
   let widoczny = false;
   if (cel && cel !== duch) {
     const q = cel.model.bodies[0].pos, dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z;
-    widoczny = dx * dx + dy * dy + dz * dz < M.wzrok * M.wzrok;
+    // Po odbudowie tarczy podtrzymujemy tylko ten kontakt, aż ponownie
+    // znajdzie się w zwykłym zasięgu. Nowe cele wyszukujemy jak wcześniej.
+    const wzrok = (M.kotwicaCel === cel.id ? Math.max(M.wzrok, M.powrotWzrok) : M.wzrok) * powerSignatureMul(cel);
+    widoczny = dx * dx + dy * dy + dz * dz < wzrok * wzrok;
   }
+  if (!widoczny || M.kotwicaCel !== M.celId) M.powrotWzrok = 0;
   if (widoczny) { const q = cel.model.bodies[0].pos; M.pamiec = AO.pamiec; M.ostX = q.x; M.ostY = q.y; M.ostZ = q.z; }
   else if (M.celId >= 0) { M.pamiec -= dt; if (M.pamiec <= 0 || !cel) { M.celId = -1; cel = null; } }
   // — bez celu: stój (punkt, w którym okręt zaczął czuwać), ogień wstrzymany
@@ -270,6 +290,8 @@ export function decyzja(sc, ok, A, dt, U, K) {
     band.range = r; band.holding = false;
   }
   M.odwrotDystans = presja > 1 ? band.range : 0;
+  if (presja > 1 && widoczny) M.powrotWzrok = M.odwrotDystans / AO.odwrotWzrok;
+  else if (dist3 < zwyklyWzrok) M.powrotWzrok = 0;
   // — punkt trzymania na kotwiczonym namiarze (capitalAI `computeHoldPoint`) z zygzakiem
   const teraz = Math.atan2(p.y - ty, p.x - tx);
   if (!Number.isFinite(M.kotwica) || M.kotwicaCel !== M.celId) {

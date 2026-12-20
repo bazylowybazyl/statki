@@ -10,6 +10,7 @@
 // jednostkach LOKALNYCH wieży (× `skala` gniazda). Rdzeń nie importuje modułów obrazu — zgodność liczb pilnuje test
 // `tests/walkaRdzen.test.mjs`.
 import { MASTER_WEAPONS } from '../../data/weapons.js';
+import { FALA_WEWNATRZ } from '../plyty/bron.js';
 
 const DEG = Math.PI / 180;
 
@@ -27,6 +28,14 @@ const PCHNIECIE_ROZMIARU = Object.freeze({ S: 7, M: 9, L: 14, Capital: 26 });
  * rakiet w górę (komora pionowa).
  */
 export const RODZINY_WIEZ = Object.freeze({
+  marsPhobos: Object.freeze({ t: [20, 28], lufy: [[-11, 0], [11, 0]], przes: null, wylot: 46, pion: [-9, 70] }),
+  marsValkyrie: Object.freeze({ t: [27, 23], lufy: [[-20, 0], [20, 0]], przes: null, wylot: 71, pion: [-5, 50] }),
+  marsHydra: Object.freeze({ t: [2, 19], lufy: [[-9, 0], [9, 0]], przes: null, wylot: 24, pion: [0, 80], wyrzutnia: true }),
+  marsFlak: Object.freeze({ t: [3, 14], lufy: [[-5, 0], [5, 0]], przes: null, wylot: 47, pion: [-10, 85] }),
+  marsPd: Object.freeze({ t: [5, 13], lufy: [[0, 0]], przes: null, wylot: 20, pion: [-10, 85] }),
+  // W jednostkach węzła GLB Iron Skulla. Skala 0,8 Kła jest już w wierzchołkach.
+  pirateFang: Object.freeze({ t: [19.2, 8.4], lufy: [[-5.28, 0], [5.28, 0]], przes: null, wylot: 32.48, pion: [-8, 65] }),
+  pirateRipper: Object.freeze({ t: [72, 24], lufy: [[-25, 0], [0, 0], [25, 0]], przes: null, wylot: 90.2, pion: [-5, 46] }),
   tempest1: Object.freeze({ t: [9, 5], lufy: [[0, 0]], przes: null, wylot: 25, pion: [-8, 70] }),
   tempest2: Object.freeze({ t: [9, 5], lufy: [[-5, 0], [5, 0]], przes: null, wylot: 25, pion: [-8, 70] }),
   yamato2: Object.freeze({ t: [16, 10.2], lufy: [[-6.75, -0.8], [6.75, -0.8]], przes: [-2, -2], wylot: 42, pion: [-5, 50] }),
@@ -40,6 +49,8 @@ export const RODZINY_WIEZ = Object.freeze({
 
 /** Broń → rodzina modelu 3D (podzbiór `WEAPON3D_FAMILY` obrazu — te bronie, które stoją na gniazdach okrętów). */
 export const RODZINA_BRONI = Object.freeze({
+  mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_hydra: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd',
+  pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper',
   railgun_mk1: 'tempest1', railgun_mk2: 'tempest2', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1',
   special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', missile_rack: 'cruise'
 });
@@ -49,6 +60,7 @@ const SKALA_ROZMIARU = Object.freeze({ Capital: 1.75, L: 1.02, M: 0.76, S: 0.52 
 const SKALA_KATEGORII = Object.freeze({ beam: 0.94, ciws: 0.88, flak: 0.92, rocket: 0.82, torpedo: 0.9 });
 const SKALA_KLASY = Object.freeze({ S: 0.5, M: 0.7, L: 0.88, Capital: 1 });
 export function skalaWiezy(id, klasaKadluba = 'Capital') {
+  if (id?.startsWith('mars_')) return 1550 / 2449.6;
   const w = MASTER_WEAPONS[id] || {};
   return (SKALA_ROZMIARU[w.size] || SKALA_ROZMIARU.M) * (SKALA_KATEGORII[String(w.category || '').toLowerCase()] || 1) * (SKALA_KLASY[klasaKadluba] ?? 1);
 }
@@ -75,15 +87,20 @@ export function bronOkretu(id) {
     rodzaj: rakieta ? RODZAJ.RAKIETA : wiazka ? RODZAJ.WIAZKA : RODZAJ.POCISK,
     rodzina,
     // prawo trafienia (`strzal`, `belkiStrzalu`)
-    obrazenia: obr,
+    obrazenia: obr * (w.flakHullFactor ?? 1), obrazeniaTarczy: obr * (w.flakHullFactor ?? 1) * (w.shieldDamageMul ?? 1),
     promien: rakieta ? 40 : obr >= 150 ? 26 : (PCHNIECIE_ROZMIARU[w.size] || 9),
+    promienPrzebicia: w.structuralPenetration?.radius, glebokoscPrzebicia: w.structuralPenetration?.depth,
     wybuch: rakieta ? (Number(w.explosionRadius) || 72) * 0.76 : bomba ? 34 : 0,
+    falaWewnatrz: id === 'missile_rack' || id === 'mars_hydra' || id === 'mars_hydra_sub' ? FALA_WEWNATRZ : null,
     // lot
     predkosc: wiazka ? 0 : (Number(w.baseSpeed) || 3000),
     zasieg: Number(w.baseRange) || 2000,
     przeladowanie: Math.max(0.05, Number(w.cooldown) || 1),
     rozrzut: Number(w.spread) || 0,
     lufy: Math.max(1, Math.min(R ? R.lufy.length : 1, (w.barrelsPerShot | 0) || (R ? R.lufy.length : 1))),
+    odstepLuf: Number(w.barrelDelay) || 0,
+    naprzemienne: !!w.alternateBarrels, ladowanie: w.chargeTime || 0,
+    katWyrzutu: id === 'mars_hydra' ? w.launchElevation * DEG : 0,
     salwa: Math.max(1, (w.burstCount | 0) || 1), odstepSalwy: Number(w.burstDelay) || 0.1,
     // wieża
     obrot, obrotPion: obrot * 0.8,

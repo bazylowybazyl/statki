@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, atan, cameraProjectionMatrixInverse, cameraWorldMatrix, clamp, cos, cross, dot, exp, float,
+  Fn, abs, atan, cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraWorldMatrix, clamp, cos, cross, dot, exp, float,
   floor, fract, ivec2, ivec3, length, max, min, mix, normalize, positionGeometry, pow,
   sin, smoothstep, sqrt, step, texture3D, textureLoad, uniform, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
@@ -15,8 +15,9 @@ import { dalej, STREFA, ZAKOLA } from './dorzecza.js';
 import { KRES_REFLEKSU, teksturaWody, parametryFal, ustawFale, wysokoscFali, swiatloWody } from './woda.js';
 import { mapaPasm, swiatloPasm } from './pasma.js';
 import { przelot, PELNY_PRZELOT } from './przelot.js';
+import { kadrNieba, nieboGry } from './nieboGry.js';
 import { wycinkiGruntu, wycinkiLotu } from './wycinek.js';
-import { chmuryLotu } from './chmuryLotu.js';
+import { chmuryLotu, JASNY_OBLOK, PROG_KRYCIA } from './chmuryLotu.js';
 import { chmury3D, cienChmur, lokalneChmury, mapaPogody, POGODA, przeswity, ustawFazeChmur, ustawPowloke } from './chmury.js';
 import { AMPLITUDY, BRZEG, DOLINA, N, OSIE, SKALE, TAU, UDZIAL_DETALU, fract as ulamek, pierscienie, zasieg } from './pole.js';
 
@@ -213,7 +214,7 @@ function cienStoliwa(u, tex, dir, przes, sila, wysokosc) {
   return cien;
 }
 
-function grunt(p, tex, u, v) {
+function grunt(p, tex, u, v, samaGlebia = false) {
   const R = p.R;
   return Fn(() => {
     const geo = u.wycinki?.pozycja ?? positionGeometry;
@@ -288,7 +289,7 @@ function grunt(p, tex, u, v) {
       prog.assign(progKanionu(pustynia, rzeka, gradNurtu, erozja));
     });
     const poza = smoothstep(0.002, 0.107, jezioro).toVar();
-    v.prog.assign(prog.mul(poza));
+    if (!samaGlebia) v.prog.assign(prog.mul(poza));
     const gladkie = jedenMinus(pustynia.y.mul(0.92).add(pustynia.z.mul(0.99))).toVar();
     const kopula = smoothstep(0.91, 0.961, dir.y.negate()).mul(jedenMinus(smoothstep(0.06, 0.78, pole.w)));
     const pasmo = pole.w.mul(0.22).add(0.036).add(skalisty.mul(0.82)).mul(smoothstep(-60, 780, pole.x))
@@ -352,7 +353,7 @@ function grunt(p, tex, u, v) {
       stoliwo.assign(profilStoliwa(zebra, szczeliny, odstep).mul(silaStolu));
       formy.addAssign(stoliwo);
     });
-    v.stoliwo.assign(stoliwo.w);
+    if (!samaGlebia) v.stoliwo.assign(stoliwo.w);
     const wciecie = jedenMinus(dolina).mul(min(max(0, pole.x).mul(0.22), skalisty.mul(275).add(38)))
       .add(jedenMinus(brzeg).mul(12));
     const poziom = najblizszy(a.x, b.x, c.x, d.x).sub(12);
@@ -363,27 +364,30 @@ function grunt(p, tex, u, v) {
     const h = mix(poziom, dno.add(relief).add(formy.w), poza).toVar();
     const powierzchnia = profilPolarny(v, dir, pole, rzeka, h, lod, odstep,
       { stokLodu, stokZaspy, stokDoliny, gradNurtu, nachylenie });
-    nachylenie.addAssign(formy.xyz);
-    const t = sat(rzeka.div(STREFA));
-    const zbocze = t.mul(jedenMinus(t)).mul(6 / STREFA).mul(pole.x.sub(wciecie).sub(lustro).sub(skarpa));
-    const fSkarpy = sat(rzeka.div(bokSkarpy));
-    const stokSkarpy = fSkarpy.mul(jedenMinus(fSkarpy)).mul(6).mul(skok).div(bokSkarpy).mul(jedenMinus(odRzeki));
-    nachylenie.addAssign(gradNurtu.mul(zbocze.add(stokSkarpy)));
-    const dx = mix(b.x.sub(a.x), d.x.sub(c.x), f.y).div(krok).div(max(0.06, length(dir.xz)));
-    const dy = mix(c.x.sub(a.x), d.x.sub(b.x), f.x).div(krok);
     const n0 = lokalne.div(R).add(vec3(0, 0, 1));
-    const grad = mix(nachylenie, stokLodu, smoothstep(0, 0.1, powierzchnia.sub(max(0, h))));
-    const spadek = vec3(dot(grad, u.E), dot(grad, u.N), dot(grad, u.Z)).add(vec3(dx, dy, 0).mul(smoothstep(-10, 0, h)));
     v.warunki.assign(vec4(h, pole.yz, min(jezioro, rzeka)));
-    v.norm.assign(normalize(n0.sub(spadek.sub(n0.mul(dot(n0, spadek))).mul(poza))));
     v.delta.assign(przes);
-    v.siatka.assign(vec3(odleglosc, pasmo.mul(poza), drobne.mul(poza)));
-    v.pasmo.assign(vec4(stokPasma, pole.x));
-    const cien = cienGor(u, tex, dir, przes, odstep, pasmo, drobne, profilTu, dx, dy);
-    v.cien.assign(max(cien, cienStoliwa(u, tex, dir, przes, silaStolu, stoliwo.w)));
+    // Normalne i cień gór służą wyłącznie do oświetlenia. Fala przesuwa też geometrię głębi.
+    if (!samaGlebia) {
+      nachylenie.addAssign(formy.xyz);
+      const t = sat(rzeka.div(STREFA));
+      const zbocze = t.mul(jedenMinus(t)).mul(6 / STREFA).mul(pole.x.sub(wciecie).sub(lustro).sub(skarpa));
+      const fSkarpy = sat(rzeka.div(bokSkarpy));
+      const stokSkarpy = fSkarpy.mul(jedenMinus(fSkarpy)).mul(6).mul(skok).div(bokSkarpy).mul(jedenMinus(odRzeki));
+      nachylenie.addAssign(gradNurtu.mul(zbocze.add(stokSkarpy)));
+      const dx = mix(b.x.sub(a.x), d.x.sub(c.x), f.y).div(krok).div(max(0.06, length(dir.xz)));
+      const dy = mix(c.x.sub(a.x), d.x.sub(b.x), f.x).div(krok);
+      const grad = mix(nachylenie, stokLodu, smoothstep(0, 0.1, powierzchnia.sub(max(0, h))));
+      const spadek = vec3(dot(grad, u.E), dot(grad, u.N), dot(grad, u.Z)).add(vec3(dx, dy, 0).mul(smoothstep(-10, 0, h)));
+      v.norm.assign(normalize(n0.sub(spadek.sub(n0.mul(dot(n0, spadek))).mul(poza))));
+      v.siatka.assign(vec3(odleglosc, pasmo.mul(poza), drobne.mul(poza)));
+      v.pasmo.assign(vec4(stokPasma, pole.x));
+      const cien = cienGor(u, tex, dir, przes, odstep, pasmo, drobne, profilTu, dx, dy);
+      v.cien.assign(max(cien, cienStoliwa(u, tex, dir, przes, silaStolu, stoliwo.w)));
+    }
     const fala = wysokoscFali(u, v, tex.widmo, przes, dir, h, min(jezioro, rzeka), odstep, krok);
     const pos = lokalne.add(n0.mul(powierzchnia.add(fala))).sub(vec3(0, 0, u.baza));
-    const powierzchniaKoncowa = u.ladowisko ? u.ladowisko.grunt(pos) : pos;
+    const powierzchniaKoncowa = u.ladowisko ? u.ladowisko.grunt(pos, v) : pos;
     v.pos.assign(powierzchniaKoncowa);
     return powierzchniaKoncowa;
   })();
@@ -399,14 +403,27 @@ function kolorSceny(u, kolor) {
 
 function atmosfera(ray, u) {
   const s = dot(ray, u.sun);
-  const blask = moc(s, 7).mul(0.55).add(moc(s, 90).mul(0.4));
+  // Na powierzchni planety jasna aureola nad chmurą zwęża się ku
+  // tarczy. Ciepła, rozległa poświata zostaje przy niskim Słońcu.
+  const rumieniec = moc(s, 7).mul(0.55).add(moc(s, 90).mul(0.4));
+  let blask = vec3(1.3, 0.71, 0.31).mul(rumieniec);
+  if (u.widokLokalny) {
+    const dzien = smoothstep(0.04, 0.4, u.sun.z);
+    // Mie — wąski płat do przodu. Kosztowna potęga o wykładniku
+    // 3/2 sprowadza się do iloczynu i pierwiastka.
+    const kat = max(0, jedenMinus(s)).toVar();
+    const mian = kat.mul(132).add(1).toVar();
+    const aureola = float(1.15).div(mian.mul(sqrt(mian))).add(float(1.9).div(kat.mul(2900).add(1)));
+    const rozproszone = vec3(0.035, 0.081, 0.16).mul(moc(s, 5));
+    blask = mix(blask, rozproszone.add(vec3(1, 0.94, 0.83).mul(aureola)), dzien);
+  }
   // Skończone nachylenie przy zerze, także w mgle za smugami światła.
   const pion = ray.z.add(sqrt(ray.z.pow2().add(0.0009))).mul(0.5);
   const zenit = mix(vec3(0.38, 0.60, 0.89), vec3(0.012, 0.083, 0.29), pow(sat(pion), 0.31));
   const zachod = jedenMinus(smoothstep(-0.035, 0.31, u.sun.z)).mul(jedenMinus(smoothstep(0, 0.63, ray.z)));
   const niebo = mix(zenit, vec3(0.94, 0.34, 0.13), zachod);
   const noc = mix(vec3(0.011, 0.023, 0.055), vec3(0.001, 0.003, 0.009), sat(ray.z));
-  return mix(noc, niebo.add(vec3(1.3, 0.71, 0.31).mul(blask)), smoothstep(-0.25, 0.24, u.sun.z));
+  return mix(noc, niebo.add(blask), smoothstep(-0.25, 0.24, u.sun.z));
 }
 
 function plamyLasu(tex, u, delta, wilg, piksel) {
@@ -425,6 +442,12 @@ function plamyLasu(tex, u, delta, wilg, piksel) {
   const filtr = smoothstep(19, 245, piksel).mul(0.125);
   const maska = smoothstep(float(0.45).sub(filtr), filtr.add(0.64), grupa.add(rejon).add(wilg.sub(0.5).mul(0.47)));
   return { maska, kepa, plama };
+}
+
+// Światło odbite od bliskiej wody może przekroczyć biel. Ten sam
+// warunek chroni je w przebiegu głębi i przy nakładaniu materiału.
+function matowyGrunt(v, piksel) {
+  return piksel.greaterThanEqual(KRES_REFLEKSU).or(v.warunki.x.greaterThan(120).and(v.warunki.w.greaterThan(0.01)));
 }
 
 function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
@@ -449,7 +472,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
     gx.assign(dFdx(skalaStolu));
     gy.assign(dFdy(skalaStolu));
     const bokSkaly = max(length(gx), length(gy)).toVar();
-    const podloze = () => {
+    const podloze = cienZPrzekroju => {
       const atlas = (i, skala, ruch = 0, wysokosc = null) => {
         const punkt = wysokosc ? v.delta.add(dir.mul(wysokosc)) : v.delta;
         const q = adresOktawy(u, punkt, i + 1).div(N).mul(skala);
@@ -617,8 +640,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
       const albedo = mix(brzeg, skaly, piasek)
         .mul(clamp(ton.mul(twardosc).mul(1.36).add(szorstkosc.mul(0.7)).add(mikro.mul(0.22)).add(1), 0.19, 1.94)).toVar();
       normalna.assign(normalize(normalna.sub(nachylenie.sub(pion.mul(dot(nachylenie, pion))).mul(twardosc))));
-      const pelnyCien = () => cienChmur(tex, u, p.R * 0.001, dir, max(0, h).mul(0.001), slonce);
-      const cien = tex.chmuryLotu?.cien ? tex.chmuryLotu.cien() : pelnyCien();
+      const cien = cienZPrzekroju ?? cienChmur(tex, u, p.R * 0.001, dir, max(0, h).mul(0.001), slonce);
       const dal = smoothstep(30000, 180000, dystans).mul(0.53)
         .add(smoothstep(110000, 1200000, dystans).mul(0.47)).mul(smoothstep(22000, 55000, u.wys)).mul(u.relief).toVar();
       const pasma = swiatloPasm(p, tex, u, dir, piksel, slonce, dal, normalna, h);
@@ -673,19 +695,19 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
       const mgla = mix(atmosfera(ray, u).mul(vec3(0.62, 0.76, 0.96)), vec3(0.68, 0.414, 0.236), kurzNisko);
       const dol = mix(warstwa.mul(mix(vec3(0.034, 0.067, 0.129), vec3(1), dzien)), mgla, mglawica.mul(0.86));
       const ziemia = mix(dol, orbita, smoothstep(2500, 85000, u.wys));
-      return u.ladowisko ? u.ladowisko.barwa(v.pos, ziemia, u.sun) : ziemia;
+      return u.ladowisko ? u.ladowisko.barwa(v.pos, ziemia, u.sun, woda, mikro, cien) : ziemia;
     };
     // Kolor trafia do wspólnego postu w HDR. Pod jasną ławicą pomijamy
     // matowy grunt przy transmisji do 0,2%, z płynnym powrotem do 0,4%.
     // Bliski refleks wody może wielokrotnie przekroczyć biel. Do jego
     // wygaszenia chronimy każdy wkład, z zapasem na filtr brzegu i zakola.
-    const nalozGrunt = (wynik, przez) => {
-      const matowy = piksel.greaterThanEqual(KRES_REFLEKSU).or(h.greaterThan(120).and(rzeka.greaterThan(0.01)));
+    const nalozGrunt = (wynik, przez, cien) => {
+      const matowy = matowyGrunt(v, piksel);
       const jasnosc = min(wynik.r, min(wynik.g, wynik.b));
-      const prog = matowy.select(smoothstep(0.32, 0.4, jasnosc).mul(0.002), 0).toVar();
+      const prog = matowy.select(smoothstep(0.32, JASNY_OBLOK, jasnosc).mul(PROG_KRYCIA), 0).toVar();
       If(przez.greaterThan(prog), () => {
         const waga = smoothstep(prog, max(1e-8, prog.mul(2)), przez);
-        wynik.addAssign(podloze().mul(przez.mul(waga)));
+        wynik.addAssign(podloze(cien).mul(przez.mul(waga)));
       });
     };
     const tlo = tex.chmuryLotu?.odtworz ? nalozGrunt : podloze();
@@ -697,13 +719,40 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia) {
 function tlo(p, tex, u, kosmiczne = false) {
   const mat = new THREE.MeshBasicNodeMaterial({ depthWrite: false, depthTest: true, toneMapped: false });
   const ekran = varyingProperty('vec2', 'vEkran');
+  if (u.widokLokalny) {
+    // Poświata w tym samym passie i na tej samej siatce co niebo pod
+    // chmurami. W tle pozostaje sfera gwiazd gry także na niskiej orbicie.
+    const kadr = u.kadrNieba = uniform(new THREE.Vector4(1,1,0,0));
+    mat.transparent = true;
+    mat.blending = THREE.CustomBlending;
+    mat.blendSrc = THREE.OneFactor;
+    mat.blendDst = THREE.OneMinusSrcAlphaFactor;
+    mat.vertexNode = Fn(() => {
+      ekran.assign(positionGeometry.xy.mul(kadr.xy).add(kadr.zw));
+      // Test głębi za horyzontem terenu i przed odległą tarczą Słońca.
+      // Z = 1 umieszczało chmury za gwiazdą nawet z poziomu gruntu.
+      const h = max(0,u.wys.add(u.baza));
+      const horyzont = sqrt(h.mul(h.add(2*p.R)));
+      const zaMgla = cameraProjectionMatrix.mul(vec4(0,0,horyzont.add(p.R*0.25).negate(),1));
+      return vec4(ekran,min(1,zaMgla.z.div(zaMgla.w)),1);
+    })();
+    mat.fragmentNode = Fn(() => {
+      const lokalny = cameraProjectionMatrixInverse.mul(vec4(ekran, 1, 1)).xyz;
+      const ray = normalize(u.widokLokalny.mul(vec4(lokalny,0)).xyz).toVar();
+      return nieboGry(p,tex,u,ray,atmosfera);
+    })();
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2,2),mat);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 10;
+    return mesh;
+  }
   mat.vertexNode = Fn(() => {
     ekran.assign(positionGeometry.xy);
     return vec4(positionGeometry.xy, 1, 1);
   })();
   mat.colorNode = Fn(() => {
     const lokalny = cameraProjectionMatrixInverse.mul(vec4(ekran, 1, 1)).xyz;
-    const ray = normalize((u.widokLokalny ?? cameraWorldMatrix).mul(vec4(lokalny, 0)).xyz).toVar();
+    const ray = normalize(cameraWorldMatrix.mul(vec4(lokalny, 0)).xyz).toVar();
     const kosmos = smoothstep(4000, 95000, u.wys);
     const r = u.wys.add(u.baza).add(p.R);
     const minR = length(ray.xy).mul(r);
@@ -767,10 +816,13 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   if (zPrzelotem && kamera?.isPerspectiveCamera && !zeSdf && (glebia || zmianaChmur?.osLadowiska)) {
     if (glebia) {
       const odleglosc = new THREE.MeshBasicNodeMaterial({ toneMapped: false });
-      odleglosc.positionNode = mat.positionNode;
+      odleglosc.positionNode = grunt(p, tex, u, v, true);
       odleglosc.fragmentNode = Fn(() => {
         const droga = v.pos.sub(vec3(0, 0, u.wys)).toVar();
-        return vec4(length(droga).mul(0.001), max(0, v.warunki.x).mul(0.001),
+        const piksel = max(length(dFdx(v.delta)), length(dFdy(v.delta)));
+        // Znak ujemny oznacza matowe podłoże. Zero zostaje dla nieba.
+        const km = matowyGrunt(v, piksel).select(-0.001, 0.001);
+        return vec4(length(droga).mul(km), max(0, v.warunki.x).mul(0.001),
           tex.przelot.zapisz(v.delta, droga, v.suche));
       })();
       const model = new THREE.Mesh(geo, odleglosc);
@@ -842,7 +894,8 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
       const daleko = wys + baza >= PELNY_PRZELOT;
       tex.przelot.mesh.visible = daleko;
       if (kosmos) kosmos.visible = daleko;
-      kula.visible = niebo.visible = !daleko;
+      kula.visible = !daleko;
+      niebo.visible = gra ? kadrNieba(u.kadrNieba.value,kamera,p.R,wys+baza) : !daleko;
       if (!daleko && wycinek) wycinek(kamera, wys, baza);
     }
     u.baza.value = baza;
@@ -853,7 +906,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     ustawFale(u.fale, s, u.czas.value);
     u.obloki.value = chmury;
     u.pogoda.value.fromArray(POGODA[typ].wagi);
-    ustawPowloke(u.powloka.value, p.R, wys + baza);
+    ustawPowloke(u.powloka.value, p.R, wys + baza, gra);
     ustawFazeChmur(u.fazaChmur.value, u.Z.value, p.R, wys + baza, typ === 0, zmianaChmur?.osLadowiska);
     const las = drzewa?.ustaw(lon, lat, wys, s) ?? true;
     const dal = zagajniki?.ustaw(lon, lat, wys, s) ?? true;

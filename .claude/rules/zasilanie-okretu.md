@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/game/shipPower.js"
+  - "src/okrety-szkielet/naped/*.js"
   - "src/game/hullPower.js"
   - "src/game/gasCover.js"
   - "src/game/shipAlarms.js"
@@ -9,7 +10,7 @@ paths:
   - "tests/shipPower.test.mjs"
   - "tests/powerSignature.test.mjs"
   - "tests/shipDeckLights.test.mjs"
-  - "tests/zasilanieModelu.test.mjs"
+  - "tests/zasilanie*.test.mjs"
 ---
 
 # Zasilanie okrętu: włącz / wyłącz, sygnatura i gaz, lampy pokładowe, alarmy, prąd z siatki belek, reflektor dziobowy
@@ -17,6 +18,15 @@ paths:
 > STAN 2026-12-13: opis wpięcia w starą grę jest historyczny (tag `checkpoint-stara-gra-2026-12-13`); nowa gra — `docs/PLAN-nowa-gra-3d.md`.
 
 > Reguła obszaru. Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i pomiary — do `docs/`.
+
+## Nowa gra 3D
+
+- Gracz zaczyna z działającym reaktorem i silnikami. Minus (także numeryczny) albo przycisk pod licznikiem przełącza zasilanie. Klawisz 0 (także numeryczny) przełącza same silniki główne. Stan w kokpicie pochodzi z lustra fizyki.
+- W workerze rozkaz `zasilanie('okret' | 'silniki', wl?, id?)` zwraca, czy zmienił stan. Brak `wl` przełącza, brak `id` wybiera gracza. Narzędzia strony mają `__gra.naped.zasilanie(wl?, id?)` i `__gra.naped.silniki(wl?, id?)`. Ten sam cykl ma NPC, mózg nie przełącza go sam.
+- `krokZasilania` w `src/okrety-szkielet/naped/zasilanie.js` wywołuje oba automaty raz na krok fizyki przed lotem. Pauza zatrzymuje zegary. Migawka przenosi w `ramy` pola `shipPower { state, t, serial }` i `engineIgn { state, t, serial, hot }` na każdy okręt. Lustro zachowuje tożsamość obu obiektów. Obraz opisuje reguła `gra-3d` w części „ZASILANIE I DYSZE”.
+- Zimny start uruchamia silniki automatycznie przy pierwszym przekroczeniu `powerAllowsEngines` (3,5 s). Od tego kroku działa też sterowanie boczne, obrotem i pionem. Po 1,4 s dymu następuje 0,7 s narastania strugi. Systemy ruszają po 5 s od włączenia, główny ciąg po 5,6 s. Ponowne włączenie w gaszeniu zaczyna rozruch od końca rozjarzania reaktora. Osobny gorący zapłon silników omija dym.
+- Odcięcie zasilania od razu blokuje stery, stabilizację, AI, wieże, salwy, PD, bomby, skan X, tarczę i jej odbudowę oraz starty i odbudowę myśliwców. Pociski i maszyny już w locie zostają. Kadłub dryfuje. Gaszenie silników trwa 1 s, okrętu 2 s. Zasięg wykrycia przez AI i pasywne czujniki zależy od sygnatury celu (`powerSignatureMul`), czujniki gracza w gaszeniu i po wyłączeniu działają z mocą `powerSensorMul`.
+- Sprawdzenie cyklu, blokad, komend napędu, zmian sygnatury i odczytu w kokpicie obejmuje `node --test tests/zasilanieGry.test.mjs tests/shipPower.test.mjs tests/engineIgnition.test.mjs`.
 
 ## Decyzje użytkownika (2026-11-11)
 
@@ -30,7 +40,7 @@ paths:
 
 ## Stan zasilania (`src/game/shipPower.js`, czysty)
 
-- Automat na encji `shipPower { state, t, serial }`: PRACA → GASZENIE (`shutdownTime` 2 s) → WYŁ. → ROZRUCH (`startupTime` 5 s) → PRACA. Encja bez stanu = PRACA. Strojenie `SHIP_POWER_TUNE` (konsola `ShipPowerTune`).
+- Automat na encji `shipPower { state, t, serial }`: PRACA → GASZENIE (`shutdownTime` 2 s) → WYŁ. → ROZRUCH (`startupTime` 5 s) → PRACA. Encja bez stanu = PRACA. Strojenie `SHIP_POWER_TUNE`.
 - Bramki rozgrywki: `shipPowerOn` — systemy (broń, PD, tarcza, F, skan, hangary, drony) tylko w PRACY; `powerAllowsEngines` — silniki od `enginesAt` (70%) rozruchu; `powerSignatureMul` — 1 w pracy i rozruchu, w gaszeniu gładko do `offSignature` 0,3; `powerSensorMul` — wyłączony ma tylko czujniki bierne (× 0,6).
 - KANAŁY ŚWIATEŁ z samego stanu i czasu fazy: `shipPowerLook(state, t, out)` — `front` (czoło fali od reaktora: lampa w odległości d świeci przy d ≤ front, `powerWaveAt`), `reactor`, `bridge`, `flood`, `flicker`, `nav`, `emergency`, `level`. Ta sama funkcja liczy po stronie gry i renderu — do workera idą dwie liczby (ENT `PWR_STATE`, `PWR_T`).
 - WYŁĄCZNIK W KOKPICIE (prośba użytkownika 2026-11-11: „dodaj do UI pod licznik wyłącznik”): przycisk `#pwrSwitch` pod odczytem prędkości w kopule licznika (`src/ui/cockpitUI.js`, styl `.power-switch` w `assets/css/cockpit-ui.css`) — klik = klawisz − (`dispatchGameKey('Minus')`, te same bramki), stan z `sysData` (`power`, `powerLeft`): PRACA zielona, ROZRUCH z odliczaniem i GASZENIE bursztynowe (miga), WYŁ. czerwona. Kokpit żyje w shadow DOM — narzędzia sięgają po przycisk przez `cockpitUI.els.pwrSwitch`.

@@ -4,6 +4,8 @@
 // przełącznik, Shift = zawsze dopalacz; hipercruise na O). Wybór celu podróży (nowe, minimalne do kroku 4 — kokpit i mapa):
 // N / B — następny / poprzedni cel z listy ciał, Enter — TRAVEL TO do wybranego celu (w podróży: przerwij).
 export const AKCJE_NAPEDU = Object.freeze([
+  { id: 'naped.zasilanie', nazwa: 'Zasilanie okrętu wł. / wył.', rodzaj: 'edge', klawisze: ['Minus', 'NumpadSubtract'] },
+  { id: 'naped.silniki', nazwa: 'Silniki główne wł. / wył.', rodzaj: 'edge', klawisze: ['Digit0', 'Numpad0'] },
   { id: 'naped.warp', nazwa: 'Warp: skok kursem / wyjście', rodzaj: 'edge', klawisze: ['CapsLock', 'Digit9', 'Numpad9'] },
   { id: 'naped.hiper', nazwa: 'Hipercruise wł. / wył.', rodzaj: 'edge', klawisze: ['KeyO'] },
   { id: 'naped.celNastepny', nazwa: 'Cel podróży: następny', rodzaj: 'edge', klawisze: ['KeyN'] },
@@ -12,4 +14,4 @@ export const AKCJE_NAPEDU = Object.freeze([
 ]);
 
 /** Ściąga klawiszy napędu (HUD modułu). */
-export const SCIAGA_NAPEDU = 'N/B cel · Enter TRAVEL TO · O hipercruise · CapsLock/9 warp';
+export const SCIAGA_NAPEDU = 'N/B cel · Enter TRAVEL TO · O hipercruise · CapsLock/9 warp · − zasilanie · 0 silniki';

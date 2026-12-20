@@ -13,6 +13,8 @@
 // Oba adaptery piszą do obiektów trwałych (bez alokacji w rytmie kokpitu; napisy budowane tylko przy zmianie).
 // ============================================================
 import { PION } from '../../okrety-szkielet/lot.js';
+import { powerHudLabel, powerStartupLeft, powerStateOf } from '../../game/shipPower.js';
+import { engineHudLabel, engineRunning } from '../../game/engineIgnition.js';
 import { kursNawigacyjny, fizykaNaGre } from '../uklad.js';
 import { opisEncji, afiliacja, odleglosc3D } from './encje.js';
 
@@ -126,14 +128,17 @@ export function daneKokpitu(we, d = utworzDaneKokpitu()) {
   const s = d.ship, sys = d.sys, env = d.env;
   if (g) {
     s.vel.x = we.atmosfera?.vx ?? g.vx; s.vel.y = we.atmosfera?.vy ?? g.vy;
-    // pasek KADŁUBA = płyty (przypięte / wszystkie — to niszczy ostrzał), pasek TARCZY = tarcza z rdzenia (HP / max;
-    // okręt bez tarczy — pusty); szkielet (belki) zostaje w podpisie celu („SZKIELET %”)
-    s.hull.val = g.plyty; s.hull.max = Math.max(1, g.plytyMax);
+    s.hull.val = g.hp; s.hull.max = g.maxHp;
     s.shield.val = g.tarcza || 0; s.shield.max = Math.max(1, g.tarczaMax || 0);
   }
   const N = we.naped, W = we.walka;
+  sys.power = powerStateOf(g);
+  sys.powerLeft = powerStartupLeft(g);
   sys.driveModeMaxSpeed = N ? N.vMax : V_MAX_LOTU;
   sys.driveSpeedLimit = 0;
+  // Prędkościomierz w atmosferze obejmuje także pion. Radar nadal
+  // dostaje składowe styczne w s.vel, we własnym układzie lotu.
+  sys.driveSpeed3D = we.atmosfera?.predkosc ?? null;
   sys.driveRpm = g ? Math.min(1, Math.abs(we.atmosfera?.vz ?? g.vz) / PION.maks) : 0;
   sys.warpState = N ? N.warpState : 'idle';
   env.locationName = we.lokacja || 'Przestrzeń międzyplanetarna';
@@ -141,7 +146,7 @@ export function daneKokpitu(we, d = utworzDaneKokpitu()) {
   env.target = we.namiar ? we.namiar.cel : null;
   env.lockedTargets = we.namiar ? we.namiar.zablokowane : [];
   env.scanSerial = we.skaner ? we.skaner.numer : 0;
-  env.boostActive = !!we.dopalacz;
+  env.boostActive = !!we.dopalacz && engineRunning(g);
   // broń: grupy modułu walki (gdy są) albo broń w ręku kroku 1
   const wh = env.weaponHud;
   d.walkaJest = !!(W && W.jest);
@@ -163,7 +168,7 @@ export function utworzDaneKokpitu() {
   return {
     ship: { vel: { x: 0, y: 0 }, hull: { val: 1, max: 1 }, shield: { val: 1, max: 1 } },
     sys: { warpState: 'idle', driveMode: 'combat', driveGear: 1, driveGearCount: 1, driveRpm: 0, driveShiftCueIntensity: 0, driveShiftCueDanger: 0,
-      driveAuto: false, roadLights: false, power: 2, powerLeft: 0, driveShiftBoost: false, driveSpeedLimit: 0, driveModeMaxSpeed: V_MAX_LOTU },
+      driveAuto: false, roadLights: false, power: 2, powerLeft: 0, driveShiftBoost: false, driveSpeed3D: null, driveSpeedLimit: 0, driveModeMaxSpeed: V_MAX_LOTU },
     env: { locationName: '', weaponHud: { main: {}, special: {}, missile: {}, builtin: null, special_missile: null }, radar: null, target: null,
       lockedTargets: [], scanSerial: 0, repairActive: false, repair: null, boostActive: false, hangar: null, shipSystem: null },
     linia: { kurs: '', wys: '', pion: '', kamera: '', czesci: '', naped: '', pd: '', pdWyl: false }
@@ -197,7 +202,12 @@ export function linieKokpitu(we, o) {
     o.kurs = 'KURS ---'; o.wys = '0'; o.pion = ''; o.czesci = '';
   }
   o.kamera = we.kamera === 'wolna' ? 'KAMERA WOLNA' : 'KAMERA ZABLOKOWANA';
-  o.naped = we.naped ? we.naped.napis : '';
+  const zasilanie = powerHudLabel(g), silniki = engineHudLabel(g);
+  if (!zasilanie && !silniki) o.naped = we.naped ? we.naped.napis : '';
+  else if (zasilanie !== c.zasilanie || silniki !== c.silniki) {
+    o.naped = zasilanie ? `ZASILANIE ${zasilanie} [−]` : `SILNIKI ${silniki} [0]`;
+  }
+  c.zasilanie = zasilanie; c.silniki = silniki;
   // kierowanie ogniem: liczba celów wskazanych, tryb namierzania
   const W = we.walka, n = W && W.jest ? W.cele : 0, nam = !!(W && W.namierzanie);
   if (n !== c.cele || nam !== c.nam) { c.cele = n; c.nam = nam; o.cele = nam ? `NAMIERZANIE · CELE ${n}` : n ? `CELE ${n}` : ''; }
@@ -218,14 +228,16 @@ export function opisCelu(cel, gracz, namiar, out = {}) {
   const aff = afiliacja(cel);
   out.name = op.title;
   // wnętrzności: rdzeń uszkodzony i silniki (karta celu — krótko)
-  const rd = cel.zniszczony ? 0 : Math.round((cel.rdzen ?? 1) * 100);
+  const rd = Math.max(1, Math.round((cel.rdzen ?? 1) * 100));
   const wn = cel.czesc ? '' : `${rd < 100 ? ` · RDZEŃ ${rd}%` : ''}${cel.silniki > 0 && cel.silnikiZywe < cel.silniki ? ` · SILNIKI ${cel.silnikiZywe}/${cel.silniki}` : ''}`;
-  const kl = cel.czesc ? 'CZĘŚĆ' : `${cel.klasa || 'okręt'}${cel.isWreck ? ' · WRAK' : ''}${wn}`;
+  const przyczyna = cel.rdzenZniszczony ? 'WYBUCH REAKTORA' : 'ROZPAD KADŁUBA';
+  const kl = cel.czesc ? 'CZĘŚĆ' : cel.zniszczony ? `WRAK · ${przyczyna}`
+    : `${cel.klasa || 'okręt'}${cel.isWreck ? ' · WRAK' : ''}${wn}`;
   if (kl !== out._kl) { out._kl = kl; out.unitClass = kl.toUpperCase(); }
   out.kind = aff === 'hostile' ? 'hostile' : aff === 'friendly' ? 'friendly' : 'neutral';
   out.distance = gracz ? odleglosc3D(gracz, cel) : 0;
   out.dz = gracz ? Math.round((cel.z || 0) - (gracz.z || 0)) : 0;
-  out.hp = cel.plyty; out.hpMax = Math.max(1, cel.plytyMax);
+  out.hp = cel.czesc ? 0 : cel.hp; out.hpMax = cel.maxHp;
   out.shield = cel.tarcza || 0; out.shieldMax = Math.max(1, cel.tarczaMax || 0);
   out.locked = !!namiar && namiar.cel === cel;
   return out;

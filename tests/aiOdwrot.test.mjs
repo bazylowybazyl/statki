@@ -58,6 +58,7 @@ test('odwrót i powrót przy zasięgach ×4: tarcza 10% → odchodzi poza zasię
   assert.ok(tPowrot !== null, 'wraca po odbudowie tarczy');
   assert.ok(T.val / T.max >= 0.84, 'wraca od progu powrotu (85% — ostrożny)');
   assert.ok(tWalka !== null, 'znów w walce');
+  assert.equal(M.powrotWzrok, 0, 'po powrocie w zasięg wzroku kończy się podtrzymanie kontaktu');
   assert.ok(zmian <= 4, `bez pętli na progu: zmian trybu ${zmian}`);
 });
 

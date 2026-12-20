@@ -66,7 +66,16 @@ export function mocowaniaZJson(json, com = [0, 0, 0], uklad = null) {
     masa[o] = Math.max(1, (e.masa || 1) * us * us * us);
     wytrz[o] = e.wytrzymaloscMocowania || 1;
   }
-  return { n, nMoc, punkt, wezel, rozne, nRozne, srodek, rozmiar, masa, wytrz, typ, klasa, nazwa, bezMocowania: bez };
+  // Zależności montażu raz na model. Część może odpaść sama, ale nie zostaje
+  // w powietrzu po utracie płyty nośnej albo całej barbety.
+  const osprzet = new Array(n);
+  for (let o = 0; o < n; o++) {
+    if (!ob[o].podpora) continue;
+    const p = nazwa.indexOf(ob[o].podpora);
+    if (p < 0 || p === o) throw new Error(`Nieprawidłowa podpora ${nazwa[o]}: ${ob[o].podpora}`);
+    (osprzet[p] ||= []).push(o);
+  }
+  return { n, nMoc, punkt, wezel, rozne, nRozne, srodek, rozmiar, masa, wytrz, typ, klasa, nazwa, osprzet, bezMocowania: bez };
 }
 
 // ------------------------------------------------------------------------------------------------- obrót (Müller)

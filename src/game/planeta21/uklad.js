@@ -4,6 +4,7 @@
 const L = 28.518 * Math.PI / 180, B = 20.4415 * Math.PI / 180;
 const cb = Math.cos(B), sb = Math.sin(B);
 export const ORBITA = 135000;
+export const LOT_LOKALNY = ORBITA + 25000;
 export const KRES = 310000;
 
 export function geografia(x, y, z, out) {
@@ -26,7 +27,7 @@ export function osieGlobu(lon, lat, m) {
 export function bazaLotu(x, y, z, R, m) {
   const r = Math.sqrt(x*x + y*y + z*z), h = r - R;
   const poziom = Math.sqrt(x*x + y*y), a = poziom ? x/poziom : 1, b = poziom ? y/poziom : 0;
-  const t = Math.max(0, Math.min(1, (KRES - h) / (KRES - ORBITA - 25000)));
+  const t = Math.max(0, Math.min(1, (KRES - h) / (KRES - LOT_LOKALNY)));
   const kat = Math.atan2(poziom, z) * (t*t*(3 - 2*t)), s = Math.sin(kat), c = Math.cos(kat);
   m[0] = 1 - a*a*(1-c); m[1] = -a*b*(1-c); m[2] = -a*s;
   m[3] = m[1]; m[4] = 1 - b*b*(1-c); m[5] = -b*s;

@@ -9,13 +9,13 @@ const NAZWY = { tn: 'Moja flota', piraci: 'Wróg' };
 const ROZMIARY = [0, 1, 3, 5, 10, 15, 20];
 const IKONA = '<svg aria-hidden="true" viewBox="0 0 24 20" fill="currentColor"><path d="M12 0l5 13-5-3-5 3zM5 8l4 12-4-3-5 3zm14 0 5 12-5-3-4 3z"/></svg>';
 
-/** Po jednym Atlasie od piątki. Pozostałe miejsca zajmują na zmianę oba pancerniki. */
+/** Od piątki jeden Atlas i eskorta. W każdym pełnym cyklu po jednym okręcie bojowym pozostałych modeli. */
 export function gotowaFlota(modele, n) {
   const lista = [];
   if (n >= 5 && modele.atlas) lista.push('atlas');
-  const pancerniki = ['bellator', 'iron-skull'].filter((k) => modele[k]);
-  if (!pancerniki.length && modele.atlas) pancerniki.push('atlas');
-  for (let i = 0; pancerniki.length && lista.length < n; i++) lista.push(pancerniki[i % pancerniki.length]);
+  const eskorta = ['bellator', 'hasta', 'custos', 'iron-skull'].filter((k) => modele[k]);
+  if (!eskorta.length && modele.atlas) eskorta.push('atlas');
+  for (let i = 0; eskorta.length && lista.length < n; i++) lista.push(eskorta[i % eskorta.length]);
   return lista;
 }
 

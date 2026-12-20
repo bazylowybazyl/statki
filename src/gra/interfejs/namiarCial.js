@@ -6,7 +6,7 @@
 //
 // Cele = lista celów podróży kroku 2 (`naped.celeSwiata()`: planety, „Start (kukły)”, „Pas asteroid” — układ FIZYKI,
 // promień kuli R, 0 dla punktów). Ten moduł:
-//  - RZUT ciał kamerą gry (`rzutNaEkran`, `t.cam`): środek, promień kuli na ekranie (`rp`), czy w kadrze;
+//  - RZUT ciał kamerą gry (`rzutNaEkran`, `t.cam`): środek i półosie widocznej tarczy, czy w kadrze;
 //  - KANDYDAT pod kursorem: promień kamery przez piksel (`promienEkranu`) trafia kulę ALBO kursor w promieniu ekranowym
 //    wokół rzutu środka (min. `NAMIAR_CIAL.minPx` — planety-kropki przy rozsuniętych orbitach też łapią); kilka —
 //    najbliższy kursorowi na ekranie (odległość od brzegu tarczy, potem od środka); ciało TRZYMANE ma tolerancję wyjścia
@@ -99,17 +99,23 @@ export function punktKrawedzi(px, py, depth, W, H, mk, kp, out = { x: 0, y: 0, a
 }
 
 /** Rzut jednego ciała: obiekt trwały na ciało. */
-function nowyRzut() { return { id: '', nazwa: '', x: 0, y: 0, depth: 0, rp: 0, wKadrze: false, przed: false, cel: null, kraw: { x: 0, y: 0, a: 0 }, naKrawedzi: false }; }
+function nowyRzut() {
+  return { id: '', nazwa: '', x: 0, y: 0, depth: 0, rp: 0, rpDluga: 0, kat: 0, polWys: 0, bezObrysu: false,
+    wKadrze: false, przed: false, cel: null, kraw: { x: 0, y: 0, a: 0 }, naKrawedzi: false };
+}
 
-const _e = { x: 0, y: 0, glebia: 0, przed: false }, _e2 = { x: 0, y: 0, glebia: 0, przed: false };
+const _e = { x: 0, y: 0, glebia: 0, przed: false };
 
 /**
  * Rzut celów (`cele` — lista `naped.celeSwiata()`, układ fizyki) kamerą `cam` (`t.cam`) → `out` (tablica trwała, jeden
- * rzut na cel). `u` — początek fizyki w scenie (`ctx.u`). Promień na ekranie: odcinek R wzdłuż osi `prawo` kamery.
+ * rzut na cel). `u` — początek fizyki w scenie (`ctx.u`). Brzeg tarczy to promienie styczne do kuli. W perspektywie
+ * tworzą elipsę o krótszej półosi rp = fR/√(g²−R²). Poza osią widoku jej środek leży dalej od środka kadru niż
+ * rzut środka kuli, a dłuższa półoś biegnie wzdłuż tego przesunięcia.
  * Ciało poza kadrem (i nie punkt startu przy okręcie) — `naKrawedzi` i punkt grota `kraw` (`kp` — dolny margines kokpitu).
  */
 export function rzutujCiala(cele, u, cam, out = [], kp = 0) {
   out.length = cele.length;
+  const f = cam.pxNaJednostke * cam.odleglosc; // ogniskowa w px CSS
   for (let i = 0; i < cele.length; i++) {
     const c = cele[i], r = out[i] || (out[i] = nowyRzut());
     const X = u.X + c.x, Y = u.Y + c.y, Z = c.z || 0;
@@ -118,13 +124,29 @@ export function rzutujCiala(cele, u, cam, out = [], kp = 0) {
     r.przed = _e.przed;
     r.depth = _e.glebia;
     r.x = _e.x; r.y = _e.y;
-    r.rp = 0;
-    if (_e.przed && c.R > 0) {
-      rzutNaEkran(cam, X + cam.prawo[0] * c.R, Y + cam.prawo[1] * c.R, Z + cam.prawo[2] * c.R, _e2);
-      r.rp = Math.sqrt((_e2.x - _e.x) ** 2 + (_e2.y - _e.y) ** 2);
+    r.rp = r.rpDluga = r.kat = r.polWys = 0;
+    let polSzer = 0;
+    // Kula przecinająca płaszczyznę oka nie ma zamkniętego obrysu. Zostaje podpis i trafienie promieniem.
+    r.bezObrysu = _e.przed && c.R > 0 && r.depth <= c.R;
+    if (_e.przed && c.R > 0 && !r.bezObrysu) {
+      const dx = _e.x - cam.viewW / 2, dy = _e.y - cam.viewH / 2;
+      const g2 = r.depth * r.depth, d = g2 - c.R * c.R;
+      const k = g2 / d, sx = k * dx * dx / (f * f), sy = k * dy * dy / (f * f);
+      r.x = cam.viewW / 2 + k * dx;
+      r.y = cam.viewH / 2 + k * dy;
+      r.rp = f * c.R / Math.sqrt(d);
+      r.rpDluga = r.rp * Math.sqrt(1 + sx + sy);
+      r.kat = Math.atan2(dy, dx);
+      polSzer = r.rp * Math.sqrt(1 + sx);
+      r.polWys = r.rp * Math.sqrt(1 + sy);
     }
     r.wKadrze = _e.przed && Number.isFinite(r.x) && Number.isFinite(r.y)
-      && r.x > -r.rp && r.x < cam.viewW + r.rp && r.y > -r.rp && r.y < cam.viewH + r.rp;
+      && r.x > -polSzer && r.x < cam.viewW + polSzer && r.y > -r.polWys && r.y < cam.viewH + r.polWys;
+    // Tuż przy planecie jej środek może być daleko za krawędzią, choć powierzchnię nadal widać i można wskazać.
+    if (r.bezObrysu && !r.wKadrze) {
+      const px = Math.max(0, Math.min(cam.viewW, r.x)), py = Math.max(0, Math.min(cam.viewH, r.y));
+      r.wKadrze = promienTrafiaKule(cam, px, py, X, Y, Z, c.R);
+    }
     r.naKrawedzi = NAMIAR_CIAL.krawedz && !r.wKadrze;
     if (r.naKrawedzi) punktKrawedzi(r.x, r.y, r.depth, cam.viewW, cam.viewH, NAMIAR_CIAL.marginesKrawedzi, kp, r.kraw);
   }

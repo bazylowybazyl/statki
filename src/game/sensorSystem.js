@@ -10,6 +10,7 @@ import {
   setMassSignature, stepFogEntities, stepMassSignatures, visionRangeOf
 } from './fogOfWar.js';
 import { SENSOR_SIGNATURE_BY_UNIT, unitSignatureKey } from '../data/sensorUnits.js';
+import { powerSensorMul, powerSignatureMul } from './shipPower.js';
 
 const fogState = createFogState();
 const fogWorld = createFogWorld();
@@ -71,7 +72,7 @@ export function signatureSourceOf(entity) {
 }
 
 function computeEntityVisibility(entity) {
-  const sizeMod = getEntitySizeModifier(entity);
+  const sizeMod = getEntitySizeModifier(entity) * powerSignatureMul(entity);
   let bestAwareness = SENSOR_CONFIG.AWARENESS.HIDDEN;
   let bestDist = Infinity;
 
@@ -173,7 +174,9 @@ export const SensorSystem = {
     if (ship && !ship.dead) {
       const src = getNextSensorSource();
       // z mgłą koło statku = zasięg wzroku kadłuba (to samo, co rysuje mgła)
-      src.x = ship.pos.x; src.y = ship.pos.y; src.range = fogOn ? visionRangeOf(ship) : SENSOR_CONFIG.shipPassiveRange; src.type = 'ship';
+      src.x = ship.pos.x; src.y = ship.pos.y;
+      src.range = fogOn ? visionRangeOf(ship) : SENSOR_CONFIG.shipPassiveRange * powerSensorMul(ship);
+      src.type = 'ship';
     }
 
     for (let i=0; i<deployedProbes.length; i++) {

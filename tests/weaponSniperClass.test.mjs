@@ -23,7 +23,7 @@ const ordinaryGuns = all.filter((d) => !d.weaponClass && d.category !== 'superwe
 test('klasa: pole weaponClass tylko „sniper”, skład klasy, kategoria bez zmian (Lanca to rail)', () => {
   for (const d of all) if (d.weaponClass !== undefined) assert.equal(d.weaponClass, 'sniper', `${d.id}: nieznana klasa ${d.weaponClass}`);
   assert.deepEqual(snipers.map((d) => d.id).sort(), [
-    'lance_rail_l', 'lance_rail_m', 'siege_railgun', 'special_valkyrie_m', 'special_valkyrie_railgun', 'special_valkyrie_s'
+    'lance_rail_l', 'lance_rail_m', 'mars_valkyrie', 'siege_railgun', 'special_valkyrie_m', 'special_valkyrie_railgun', 'special_valkyrie_s'
   ]);
   for (const d of snipers) assert.equal(d.category, 'rail', `${d.id}: klasa to nie kategoria`);
   assert.equal(MASTER_WEAPONS.special_valkyrie_s.baseRange, SNIPER_RANGE_MIN, 'Kolec: krótka baza + premia kadłuba');

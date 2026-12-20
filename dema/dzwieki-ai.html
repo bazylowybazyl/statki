@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Dźwięki z generatora — odsłuch</title>
 <style>
   :root { color-scheme: dark; }
@@ -30,12 +31,182 @@
   .pasek div { max-width: 980px; margin: 0 auto; display: flex; gap: 12px; align-items: center; }
   button { background: #2a6df4; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px;
     font: inherit; cursor: pointer; }
+  .manewry { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .manewry button { background: #223247; padding: 6px 12px; }
+  .manewry button:hover, .manewry button:focus-visible { background: #325078; }
+  .manewry kbd { color: #9de8ed; margin-right: 5px; }
   #stan { color: #9aa7b8; }
 </style>
 </head>
 <body>
 <main>
   <h1>Dźwięki z generatora — odsłuch</h1>
+  <section class="dzwiek" id="mars">
+    <h3>Mars kontra Atlas · nagranie z gry 3D</h3>
+    <p class="opis">Deimos ładuje się przez trzy sekundy i strzela czterema parami. Potem słychać Phobosa, Valkyrie i rozdzielenie ośmiu nosicieli Hydry. Na końcu Mars broni się przed salwą Atlasa. W tym ujęciu rakiety grają ciszej, żeby lepiej było słychać Flak i laser PD.</p>
+    <div class="wariant"><label for="mars-3d">Walka</label><audio id="mars-3d" controls preload="none" src="./dzwieki/mars-3d.mp3"></audio></div>
+    <div class="manewry" role="group" aria-label="Wybierz moment walki Marsa z Atlasem">
+      <button data-od="0"><kbd>4</kbd> Deimos</button>
+      <button data-od="5.9"><kbd>1</kbd> Phobos</button>
+      <button data-od="8.77"><kbd>2</kbd> Valkyrie</button>
+      <button data-od="10.94"><kbd>3</kbd> Hydra</button>
+      <button data-od="12.78">Rozdzielenie Hydry</button>
+      <button data-od="15.42">Obrona punktowa</button>
+    </div>
+  </section>
+  <section class="dzwiek" id="mars-arsenal">
+    <h3>Mars · porównanie broni</h3>
+    <p class="opis">Montaż stereo z gotowych efektów. Po lewej słychać okręt, po prawej trafienia. Hydra najpierw wypuszcza rój. Osobno można posłuchać, jak brzmi trafienie całym nosicielem, gdy nie otworzy się kaseta.</p>
+    <div class="wariant"><label for="mars-bronie">Arsenał</label><audio id="mars-bronie" controls preload="none" src="./dzwieki/mars-arsenal.mp3"></audio></div>
+    <div class="manewry" role="group" aria-label="Porównaj broń Marsa">
+      <button data-od="0">Phobos</button>
+      <button data-od="2.16">Valkyrie</button>
+      <button data-od="4.42">Flak</button>
+      <button data-od="7.18">Laser PD</button>
+      <button data-od="9.19">Start Hydry</button>
+      <button data-od="11.17">Rozdział i mikrorakiety</button>
+      <button data-od="13.58">Trafienie nosicielem</button>
+      <button data-od="15.45">Deimos</button>
+    </div>
+  </section>
+  <section class="dzwiek" id="supernova">
+    <h3>Supernova · bomba pod 7</h3>
+    <p class="opis">Kamera leci za rozżarzoną gwiazdą. Podczas zapadania słychać narastający świst i krótką ciszę. Po huku i ryku dwóch strug nadchodzi drugie uderzenie, gdy fala dogania kamerę. W grze poziom ustawisz pod F2 w „Głośności bomb”.</p>
+    <div class="wariant"><label for="supernova-3d">Z gry 3D</label><audio id="supernova-3d" controls preload="none" src="./dzwieki/supernova-3d.mp3"></audio></div>
+    <div class="manewry" role="group" aria-label="Wybierz fazę Supernovy">
+      <button data-od="0"><kbd>7</kbd> Wyrzut z Atlasa</button>
+      <button data-od="1.32">Lot gwiazdy</button>
+      <button data-od="4.02">Zapadanie</button>
+      <button data-od="4.91">Wybuch</button>
+      <button data-od="6.68">Fala uderzeniowa</button>
+    </div>
+  </section>
+  <section class="dzwiek" id="supernova-porownanie">
+    <h3>Atomowa i Supernova · porównanie wybuchów</h3>
+    <p class="opis">Najpierw atomowa, od 7. sekundy Supernova. Obie bomby trafiają w ten sam punkt przy nieruchomej kamerze. W obu fragmentach słychać oryginalną różnicę głośności z gry.</p>
+    <div class="wariant"><label for="supernova-oba">Ten sam cel</label><audio id="supernova-oba" controls preload="none" src="./dzwieki/supernova-porownanie.mp3"></audio></div>
+    <div class="manewry" role="group" aria-label="Porównaj wybuchy obu bomb">
+      <button data-od="0"><kbd>5</kbd> Atomowa</button>
+      <button data-od="7"><kbd>7</kbd> Supernova</button>
+    </div>
+  </section>
+  <section class="dzwiek" id="bomby">
+    <h3>Bomby Atlasa · nagranie z gry 3D</h3>
+    <p class="opis">Kamera podąża za bombą, a potem pokazuje trafienie w Bellatora. Po huku atomowej słychać uderzenie fali i długi grzmot. Plazmowa zapada się, rozbłyska i uderza ponownie, gdy zamyka się kula. Poziom ustawisz pod F2 w „Głośności bomb”.</p>
+    <div class="wariant"><label for="bomby-3d">Z bliska</label><audio id="bomby-3d" controls preload="none" src="./dzwieki/bomby-3d.mp3"></audio></div>
+    <div class="manewry" role="group" aria-label="Wybierz bombę i moment zrzutu">
+      <button data-od="0"><kbd>5</kbd> Atomowa</button>
+      <button data-od="1.34">Lot atomowej</button>
+      <button data-od="3.85">Wybuch i fala</button>
+      <button data-od="10.25"><kbd>6</kbd> Plazmowa</button>
+      <button data-od="11.65">Lot plazmowej</button>
+      <button data-od="14.04">Implozja i wyładowania</button>
+    </div>
+  </section>
+  <section class="dzwiek" id="bomby-przelot">
+    <h3>Bomby · przelot obok kamery</h3>
+    <p class="opis">Kamera stoi przy trasie lotu, kilka kilometrów od celu. Atomowa przelatuje z prawej na lewą, plazmowa w przeciwnym kierunku. W słuchawkach słychać, jak zmienia się ton silnika i skąd dochodzi odległy wybuch.</p>
+    <div class="wariant"><label for="bomby-stereo">Z boku</label><audio id="bomby-stereo" controls preload="none" src="./dzwieki/bomby-przelot.mp3"></audio></div>
+    <div class="manewry" role="group" aria-label="Odsłuchaj przelot bomb w stereo">
+      <button data-od="0"><kbd>5</kbd> Atomowa</button>
+      <button data-od="7.69"><kbd>6</kbd> Plazmowa</button>
+    </div>
+  </section>
+  <section class="dzwiek" id="rakiety">
+    <h3>Rakiety · nagranie z gry 3D</h3>
+    <p class="opis">Atlas odpala 57 rakiet Cruise. Pierwsza salwa przełamuje tarczę, obrona punktowa przechwytuje odpowiedź Bellatora, a druga salwa trafia w kadłub. Najlepiej słychać przelot w stereo. W grze poziom ustawisz pod F2 w „Głośności rakiet”.</p>
+    <div class="wariant"><label for="rakiety-3d">Walka</label><audio id="rakiety-3d" controls preload="none" src="./dzwieki/rakiety-3d.mp3"></audio></div>
+    <div class="manewry" role="group" aria-label="Odtwórz od wybranego momentu bitwy">
+      <button data-od="0">Wyrzut i zapłon</button>
+      <button data-od="1.39">Napęd marszowy</button>
+      <button data-od="2.81">Przelot salwy</button>
+      <button data-od="4.93">Tarcza</button>
+      <button data-od="7.67">Bellator</button>
+      <button data-od="10.65">Przechwycenie przez CIWS</button>
+      <button data-od="14.77">Druga salwa</button>
+      <button data-od="16.73">Przelot obok kamery</button>
+      <button data-od="19.61">Kadłub</button>
+    </div>
+  </section>
+  <section class="dzwiek" id="typy-rakiet">
+    <h3>9 rakiet i 4 torpedy · porównanie</h3>
+    <p class="opis">Krótkie przeloty przygotowane w mikserze gry. Każdy przycisk rozpoczyna odsłuch od wybranej wyrzutni. Porównaj opóźniony zapłon Cruise z natychmiastowym startem Żądła, a potem posłuchaj, jak różnią się ich wybuchy.</p>
+    <div class="wariant"><label for="katalog-rakiet">Próbki</label><audio id="katalog-rakiet" controls preload="none" src="./dzwieki/typy-rakiet.mp3"></audio></div>
+    <div class="manewry" role="group" aria-label="Porównaj start, lot i wybuch rakiet i torped">
+      <button data-od="0">Cruise</button><button data-od="4">Fast</button>
+      <button data-od="6.55">Rój</button><button data-od="9.5">Grad</button>
+      <button data-od="12.92">Hydra</button><button data-od="17.07">Osa Mk I</button>
+      <button data-od="19.82">Żądło</button><button data-od="22.38">Grom</button>
+      <button data-od="25.4">Torpeda lotnicza</button><button data-od="29.38">Siege Mk I</button>
+      <button data-od="34.15">Siege Mk II</button><button data-od="39.53">Salwa torped</button>
+      <button data-od="44.32">Supernova</button>
+    </div>
+  </section>
+  <section class="dzwiek" id="dziala">
+    <h3>Działa · nagranie z gry 3D</h3>
+    <p class="opis">Atlas ostrzeliwuje tarczę, potem odsłonięty pancerz. Słychać też działa piratów i obronę punktową. W grze poziom ustawisz pod F2 w „Głośności dział”.</p>
+    <div class="wariant"><label for="dziala-3d">Walka</label><audio id="dziala-3d" controls preload="none" src="./dzwieki/dziala-3d.mp3"></audio></div>
+    <div class="manewry" role="group" aria-label="Odtwórz od wybranego ujęcia">
+      <button data-od="0">Tempest i tarcza</button>
+      <button data-od="4">Yamato</button>
+      <button data-od="6.95">Hexlance</button>
+      <button data-od="10.8">Gungnir</button>
+      <button data-od="18.18">Kieł</button>
+      <button data-od="20.75">Rozpruwacz</button>
+      <button data-od="23.1">CIWS</button>
+      <button data-od="26.9">Helios PD</button>
+    </div>
+  </section>
+  <section class="dzwiek" id="arsenal">
+    <h3>Arsenał · wystrzały i trafienia</h3>
+    <p class="opis">Montaż stereo z gotowych próbek. Strzał i trafienie słychać z dwóch stron. Na początku porównasz Tempesta na tarczy i na stali.</p>
+    <div class="wariant"><label for="arsenal-3d">Próbki</label><audio id="arsenal-3d" controls preload="none" src="./dzwieki/arsenal-3d.mp3"></audio></div>
+    <div class="manewry" role="group" aria-label="Porównaj rodzaje uzbrojenia i skutki trafień">
+      <button data-od="0">Tempest</button><button data-od="2.77">Yamato</button>
+      <button data-od="5.72">Kieł</button><button data-od="8.2">Rozpruwacz</button>
+      <button data-od="10.9">CIWS</button><button data-od="12.75">Helios PD</button>
+      <button data-od="14.45">Myśliwiec</button><button data-od="15.84">Iskra</button>
+      <button data-od="17.08">Kanonierka</button><button data-od="19.1">Flak</button>
+      <button data-od="21.52">Plazma</button><button data-od="22.83">Działo snajperskie</button>
+      <button data-od="24.7">Wiązka</button><button data-od="25.68">Utrata tarczy</button>
+      <button data-od="27.15">Hexlance</button><button data-od="31.12">Gungnir</button>
+      <button data-od="36.36">Wybuch okrętu</button>
+    </div>
+  </section>
+  <section class="dzwiek" id="zasilanie">
+    <h3>Atlas · zasilanie i rozruch</h3>
+    <p class="opis">Nagranie z gry. Minus przełącza zasilanie okrętu. Klawisz 0 gasi same silniki główne, więc słychać wtedy sam reaktor.</p>
+    <div class="wariant"><label for="rozruch-atlasa">Rozruch</label><audio id="rozruch-atlasa" controls preload="none" src="./dzwieki/rozruch-atlasa.mp3"></audio></div>
+    <div class="manewry" role="group" aria-label="Odtwórz od wybranej fazy pracy">
+      <button data-od="0">Bieg jałowy</button>
+      <button data-od="2.05"><kbd>−</kbd> Gaszenie</button>
+      <button data-od="5.22"><kbd>−</kbd> Rozruch</button>
+      <button data-od="7.18">Świetlówki</button>
+      <button data-od="12.76"><kbd>0</kbd> Wyłącz MAIN</button>
+      <button data-od="14.05">Sam reaktor</button>
+      <button data-od="16.42"><kbd>0</kbd> Zapłon MAIN</button>
+    </div>
+  </section>
+  <section class="dzwiek" id="silniki">
+    <h3>Atlas · silniki i dysze manewrowe</h3>
+    <p class="opis">Nagranie z gry. W stereo słychać burtę z wydechem. Po puszczeniu R lub F przeciwne dysze hamują okręt.</p>
+    <div class="wariant"><label for="silniki-atlasa">Manewry</label><audio id="silniki-atlasa" controls preload="none" src="./dzwieki/silniki-atlasa.mp3"></audio></div>
+    <div class="manewry" role="group" aria-label="Odtwórz od wybranego manewru">
+      <button data-od="0.35"><kbd>W</kbd> MAIN</button>
+      <button data-od="2.68"><kbd>Shift</kbd> Dopalacz</button>
+      <button data-od="5.68"><kbd>Q</kbd> W lewo</button>
+      <button data-od="7.75"><kbd>E</kbd> W prawo</button>
+      <button data-od="10.06"><kbd>R</kbd> W górę</button>
+      <button data-od="13.67"><kbd>F</kbd> W dół</button>
+      <button data-od="17.22"><kbd>W + Q + R</kbd> Razem</button>
+    </div>
+  </section>
+  <section class="dzwiek" id="warp">
+    <h3>Atlas · pełny skok warp</h3>
+    <p class="opis">Ładowanie 0,8 s, strzał, 6,5 s lotu i wyjście. W grze wybierz brzmienie w F2 → Dźwięk skoku.</p>
+    <div class="wariant"><label for="stal">Stal</label><audio id="stal" controls preload="none" src="./dzwieki/warp-stal.mp3"></audio></div>
+    <div class="wariant"><label for="echo">Echo</label><audio id="echo" controls preload="none" src="./dzwieki/warp-echo.mp3"></audio></div>
+  </section>
   <p class="lead">Robocze dźwięki z ElevenLabs (<code>public/sounds/ai/</code>). Zaznacz wariant, który
     bierzesz, dopisz uwagę, jeśli żaden nie pasuje, i skopiuj wybór do rozmowy.</p>
   <div id="lista"></div>
@@ -49,6 +220,19 @@ const BAZA = '/sounds/ai/';
 const KLUCZ = 'dzwiekiAiWybor';
 const lista = document.getElementById('lista');
 const stan = document.getElementById('stan');
+
+for (const przycisk of document.querySelectorAll('.manewry button')) {
+  const manewry = przycisk.closest('section').querySelector('audio');
+  przycisk.addEventListener('click', () => {
+    manewry.currentTime = Number(przycisk.dataset.od);
+    manewry.play().catch(e => { if (e.name !== 'AbortError') stan.textContent = 'Nie udało się odtworzyć nagrania z gry.'; });
+  });
+}
+
+// Zdarzenie play nie bąbelkuje. Przechwyć je również dla nagrań nad listą.
+document.addEventListener('play', (e) => {
+  for (const inny of document.querySelectorAll('audio')) if (inny !== e.target && !inny.paused) inny.pause();
+}, true);
 
 let pamiec = { wybor: {}, uwagi: {} };
 try {
@@ -121,10 +305,6 @@ function rysuj(manifest) {
         wiersz.classList.toggle('wybrany', pole.checked);
         zapisz();
         podsumowanie(dzwieki);
-      });
-      // Jeden dźwięk naraz: start odtwarzania zatrzymuje pozostałe.
-      audio.addEventListener('play', () => {
-        for (const inny of document.querySelectorAll('audio')) if (inny !== audio) inny.pause();
       });
       karta.append(wiersz);
     }

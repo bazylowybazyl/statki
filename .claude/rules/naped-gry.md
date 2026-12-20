@@ -2,6 +2,24 @@
 paths:
   - "src/okrety-szkielet/naped/**"
   - "src/gra/naped/**"
+  - "src/gra/planeta21/**"
+  - "src/game/planeta21/**"
+  - "src/okrety-szkielet/lotPlanetarny.js"
+  - "src/okrety-szkielet/aerodynamika.js"
+  - "src/okrety-szkielet/przyziemienie.js"
+  - "src/okrety-szkielet/skrzydlaAtlasa.js"
+  - "src/okrety-szkielet/wrakPlanety.js"
+  - "src/3d/okretySzkielet/atmosfera.js"
+  - "src/3d/okretySzkielet/przyGruncie.js"
+  - "src/3d/okretySzkielet/podwozie3D.js"
+  - "src/3d/okretySzkielet/podmuch3D.js"
+  - "src/3d/okretySzkielet/oplyw3D.js"
+  - "scripts/webgpu/atlas-planeta21.mjs"
+  - "scripts/webgpu/atlas-oplyw.js"
+  - "tests/atlasSladChmur.test.mjs"
+  - "tests/atlasLadowanie.test.mjs"
+  - "tests/atlasAtmosfera3D.test.mjs"
+  - "tests/atlasPlaneta21.test.mjs"
   - "tests/napedGry.test.mjs"
   - "tests/helpers/napedSym.mjs"
 ---
@@ -12,7 +30,9 @@ paths:
 > `gra-3d`; dawny warp starej gry (wzory, decyzje użytkownika o warpie) — reguły `warp`, `warp-efekty`, `hipercruise`
 > (opis wpięcia w starą grę historyczny). Stan i zasady w czasie teraźniejszym; pomiary — do `docs/`.
 
-## Co gracz robi (stan 2026-12-13)
+## Co gracz robi
+
+- Minus lub przycisk w kokpicie przełącza zasilanie, 0 same silniki główne (reguła `zasilanie-okretu`). Przy włączonym okręcie i zgaszonych silnikach W / S uruchamiają zapłon. TRAVEL TO, warp i hipercruise również uruchamiają zapłon i czekają na jego koniec. Ponowienie przełącznika w trakcie zapłonu odwołuje żądanie. Wyłączenie silników lub okrętu odwołuje podróż. Oba przełączniki są zablokowane, gdy `NapedGracza.zajety()` (także ładowanie i wyjście).
 
 - Panel CELE PODRÓŻY (prawy górny róg, DOM modułu): planety od Słońca (polskie nazwy), „Start (kukły)” przy Ziemi
   (początek fizyki — tam stoją kukły) i „Pas asteroid” (najbliższe GĘSTE pole pasa — szczyty pól `familyPeaks` modelu pasa; środek szerokości pasa
@@ -36,24 +56,97 @@ paths:
   Wyłączona (domyślnie) pomija wypiek i obraz. Start przy Ziemi dodaje cel podróży za zewnętrznym pasem.
   Start nad Planetą 21 ustawia gracza 141 km nad Doliną Nery. Ten sam Atlas może wrócić przez TRAVEL TO.
   Opcja Terra Nova (`ring`) wybiera podejścia stoczniowe na wysokości 350 km i zapisuje je w osobnym polu.
-  Dla startu nad doliną (`orbita`) stocznia pomija własne ustawianie gracza.
+  Dla startu nad doliną (`orbita`) lub ławicą (`lawica`) stocznia pomija własne ustawianie gracza.
+  Nad ławicą chmur ustawia gracza na 14,4 km nad poziomem morza w naturalnym froncie nad lasem.
+  Start i F9 ustawiają wolną kamerę 6° od pionu, Alt wraca do izometrii. Przytrzymaj F do przyziemienia.
+  Poniżej 18 km Y ustawia obserwatora 5 m nad powierzchnią obok toru okrętu. W tej kamerze PPM
+  rozgląda się, kółko zmienia pole widzenia, Y lub Alt oddaje poprzedni kadr. Lot i pogoda trwają.
   Przekrój, orientację i próbę wlotu w cień opisuje reguła `stocznia-ringu`.
 - `src/gra/planeta21/modul.js` dopisuje kulę do `kuleSwiata` przez `uklad.planeta21`. Standardowy automat omija
   atmosferę (135 km) z zapasem 2 km. Do końca podróży steruje automat. Napęd podróżny wymaga wysokości 137 km.
   `src/game/planeta21/uklad.js` trzyma wspólne osie. Do 160 km pion jest radialny, do 310 km wraca płynnie do Z.
 - `src/okrety-szkielet/lotPlanetarny.js` w workerze przelicza prędkość i kurs na płaszczyznę styczną dla
-  `krokLotu`. W/S, A/D, Q/E i Shift zachowują stery Atlasa. R/F sterują pionem z ciągiem, grawitacją i oporem.
-  Puszczenie obu hamuje pion. Zawis ma ogranicznik nad terenem pod kadłubem, bez osiadania na podwoziu.
+  `krokLotu`. W zawisie R/F sterują pionem. Przytrzymane F dobiera tempo do prześwitu, R startuje.
+  Po TRAVEL TO z dziobem w stronę planety automat zatrzymuje obrót. W podejmuje nurkowanie, Spacja
+  wyrównuje do zwykłego lotu, F wybiera podejście pionowe. Pierwsze ustawienie nad Doliną Nery jest poziome.
+  L do 160 km przełącza między lotem ręcznym a zawisem. W ręcznym R podnosi dziób, F opuszcza, W daje
+  ciąg wzdłuż kadłuba, Shift włącza dopalacz. Spacja wyprowadza z nurkowania, K steruje skrzydłami i klapami,
+  S do zatrzymania oddaje zawis. Podczas zniżania i po rozpoczęciu hamowania S działa do puszczenia klawisza.
+  Ponowne S z zawisu daje wsteczny. Hamulec i sterowanie pionowe mają ograniczony ciąg. A/D obracają, Q/E przesuwają.
+  Rozkazy zboczowe idą przez `akcje.js` do workera (`steryPlanety`). Kąt i przechył są obrotem ciała
+  szkieletu. Przy odczycie skrętu odjęta jest pionowa składowa przechyłu z chwili nadania obrotu.
   Migawka `atmosfera` niesie lokalne odczyty do kamery i kokpitu. Wysokość podawana jest w metrach.
+  Cel Planeta 21 w nawigacji pokazuje wysokość n.p.m. w 3D. Granica omijania rOmin służy wyznaczaniu trasy.
+- `aerodynamika.js` liczy nośność, opór, przeciągnięcie, napór i ochronę klap. Profil gazu i model fali
+  `src/game/planeta21/atmosfera.js` są wspólne z Cytadelą. Współczynniki kadłuba i progi szkód są parametrami gry.
+- `przyziemienie.js` mierzy prześwit pod obrysem GLB, na jego skrajach, na klapach i czterech podporach,
+  korzysta z tych samych wymiarów co obraz (`skrzydlaAtlasa.js`). Liczy stok i prędkość w punkcie
+  kontaktu z obrotem. Przy wodowaniu ogranicza zanurzenie głębokością pod stępką. Fale dotyczą obrazu.
+  Po kontakcie tłumione zawieszenie ugina się pod obciążeniem. Kadłub wyrównuje się w trakcie osiadania.
+  Pęd poziomy gaśnie w dobiegu pod wpływem
+  tarcia podpór lub oporu wody. S skraca dobieg. Strumienie pyłu i wody przechodzą z dysz do miejsc styku.
+  Poniżej 1,1 km nad terenem panel pokazuje też prędkość poziomą, przechył, stok i stan podpór albo prześwit pod stępką.
+  Twarde lądowanie przenosi impuls na szkielet przy miejscu styku. Przy katastrofie `uderzenieWGrunt`
+  rozstrzyga śmierć albo wybuch rdzenia raz, a `wrakPlanety.js` prowadzi swobodne ciała po terenie.
+  Kontakt z dnem wynika z rzędnej gruntu. Opór wody i wypór działają na poszczególne zanurzone
+  węzły szkieletu z uwzględnieniem obrotu. Zalewanie rozbitego kadłuba przez 46 s zmniejsza wypór,
+  a kamera śledzi wrak do powierzchni. Po przyziemieniu lub utracie statku strugi główne wygasają.
+  Piana po rozpadzie jest przybliżona obwiednią aktywnych węzłów stępki przeciętych lustrem wody.
+  Po zanurzeniu ostatniego węzła obwiednia znika.
+  Pole kontaktu wraku jest liczone na kuli osobno dla każdego ciała. Grawitacja i opór płyt
+  aktualizują odcinki lotu po powrocie fali w grupach po 15 Hz. Zmiana prostej zachowuje lotT0
+  i nie przedłuża okna zderzeń okrętów. Przy nowym odbiciu grunt jest sprawdzany od razu.
+  F9 po katastrofie resetuje scenę i przywraca Atlasa na orbitę. Wskaźniki są w `planeta21/wskazniki.js`.
 - `src/gra/planeta21/obraz.js` wypieka ziarno 21 raz przy starcie i przekazuje pole workerowi. Wspólny próbnik
   terenu i rzek jest w `src/game/planeta21/`, demo `planeta-seamless` eksportuje go dalej. Model terenu,
-  biomy, woda i pogoda korzystają z `scenaPlanety` (reguła `planeta-z-bliska`). Jedna kamera Core3D, warstwa 3.
-  Od 120 km nad poziomem morza działa sama kula z atlasem chmur. Poza kadrem odpada również praca obliczeniowa.
+  biomy, woda i pogoda korzystają z `scenaPlanety` (reguła `planeta-z-bliska`). Jedna kamera Core3D, warstwa 6
+  za blaskiem Słońca w kolejności rysowania. Inaczej kadłub przesłania poświatę przez pełną chmurę.
+  Światło chmur i powietrza wskazuje tarczę z pozycji oka (`uklad.SUN`), bez korekty elewacji dla modeli.
+  Przy oddalaniu paralaksa zanika płynnie do kierunku ze środka planety.
+  Od 120 km działa kula z atlasem chmur. Poza kadrem odpada również praca obliczeniowa.
+  `nieboGry.js` utrzymuje tę samą perspektywę i sferę gwiazd po obu stronach przejścia.
+  Poświata zależy od słupa powietrza wzdłuż promienia. Odległy rysunek mieści się w rzucie powłoki.
+- W `src/3d/okretySzkielet/` moduły `podwozie3D` i `oplyw3D` dziedziczą interpolowaną pozę gracza.
+  `src/gra/planeta21/strugi.js` przecina osie dolnych dysz i głównych skupisk z powierzchnią w ramie planety.
+  Te same trafienia napędzają `podmuch3D` oraz `przyGruncie` (wgłębienie wody, piana, cień i ślad burt).
+  Bufor 2,4 s przechowuje rodzaj wyrzuconego materiału dla każdej próbki. Punkt pierwszego kontaktu
+  z fizyki daje ślad na lądzie lub falę na wodzie. Źródła z ujemnym promieniem oznaczają dym i parę.
+  Wyłączone dysze, odpadające płyty i wyłączenie sterowania wygaszają wpływ. Grunt w głębi i kolorze ma
+  to samo wychylenie fal. Efekty korzystają ze wspólnej rozgrzewki Core3D.
 - W atmosferze Atlasa `dema/planeta-seamless/chmuryLotu.js` wyznacza jeden przekrój dla gruntu i nieba
   w bieżącej klatce. `Core3D.glebiaPlanety()` rysuje tę samą siatkę i pozycje wierzchołków tą samą kamerą
-  do osobnego celu bez MSAA. RG to odległość do powierzchni i jej wysokość w km, zero odległości oznacza
-  niebo. W przejściu 85–120 km ZW niosą też kolor przelotu. Dwa składniki po 12 bitów w skali pierwiastkowej
+  do osobnego celu bez MSAA. Wspólny `grunt` zachowuje wysokość fal, w wariancie głębi pomija normalne
+  oraz cienie gór i ostańców. R niesie odległość do powierzchni w km ze znakiem materiału, G jej wysokość w km.
+  Zero R to niebo, ujemne R to matowe podłoże. Przy wyznaczaniu odległości zawsze używaj wartości bezwzględnej.
+  W przejściu 85–120 km ZW niosą też kolor przelotu. Dwa składniki po 12 bitów w skali pierwiastkowej
   mieszczą się dokładnie w jednej liczbie float32. Nie włączaj filtrowania celu.
+- Ślad Atlasa jest częścią chmur Planety 21. `sladAtlasa.js` zapisuje kolejne położenia kadłuba
+  w układzie niesionym wiatrem. Impuls wynika z rzutu kadłuba i wysuniętych skrzydeł na kierunek
+  napływu, z oporu w migawce oraz z czynnych dysz głównych i bocznych. `pedChmur.js` i
+  `poleChmur.js` współdzielą z Cytadelą całkę impulsu i odwrotny transport kropel na brzeg wyrwy.
+  Po 35 s ślad zaczyna zarastać, po 180 s wygasa. F9 czyści historię. Powrót przez te same wysokości
+  i zakręty zachowują poprzedni tor. Przestawienie okrętu nie tworzy prześwitu między punktami.
+  `poleSladu.js` dzieli tor na zajęte kafle po 1600 m. W `transport3D.js` jedna tekstura zawiera
+  tablicę adresów oraz próbki wektora i odległości od osi. Kafle mają wspólną próbkę na granicy.
+  `wirChmur.js` cofa opływ i transport kropel w każdym odczycie gęstości, również w cieniu i promieniach.
+  Nie wolno wycinać gotowego obrazu, przesuwać pola z kamerą ani zmieniać pogody po lądowaniu.
+- `oplywKadluba.js` liczy lokalny przepływ na siatce MAC w P0 (64 × 40 × 36 komórek po 44 m, 60 Hz).
+  Przeszkodami są maska z mapy górnej i dolnej powierzchni Atlasa oraz ruchome skrzydła z klapami.
+  Strugi dysz i adwekcja RK2 poprzedzają 7 iteracji ważonego Jacobiego i rzut ciśnienia wspólny
+  z Cytadelą. Wynik zmienia ruch kropel. Siły aerodynamiczne na okręt liczy worker.
+  `Core3D.fx` liczy opływ i długi ślad przed światłem oraz marszem chmur. Po opuszczeniu warstwy
+  wyłącza opływ. Poza kadrem i gdy piksel obejmuje ponad 3200 m pomija też wypiek śladu. Tor nadal
+  starzeje się z czasem gry, przy powrocie kamery odtwarzamy pole nawet w pauzie.
+- Od 120 km nad powierzchnią `przelot.js` stosuje tę samą zmianę gęstości do trzech pięter wypieku
+  wzdłuż drogi do oka i do Słońca. Przy okręcie pod chmurami `atlasZaslonaPrzelotu` odtwarza tę samą
+  kolumnę do wysokości statku w oknie wokół rzutu kadłuba. Używa początku istniejącego bufora
+  przekroju, bez powtórnego marszu na ekranie. W kosmosie nad chmurami okno jest wyłączone.
+- `obiektyWChmurach.js` w marszu zapisuje krycie przed ośmioma głębokościami w pobliżu okrętu.
+  W `src/3d/okretySzkielet/atmosfera.js` funkcja `widokWAtmosferze` nakłada odpowiedni odcinek na materiały
+  kadłuba, dział, belek, dysz i tarczy. Za nieprzezroczystą chmurą zostaje piksel tła. Poszycie w półcieniu
+  korzysta z tych samych smug światła co niebo. Pod chmurami pełna warstwa zasłania okręt, nad nimi widać go
+  w całości. Głębia terenu zasłania poszycie także przy wyłączonej pogodzie. Rejestracja przed kompilacją
+  materiałów jest przypisana do renderera. Bez Planety 21 grafy nie czytają jej tekstur.
 - `wycinkiLotu` w `wycinek.js` dzieli grunt na instancje po 16 kierunków z pasem wspólnych wierzchołków.
   Liczba instancji ogranicza azymut. `drawRange` ogranicza pierścienie wspólnie dla głębi i koloru.
   Przy zmianie skali wysokości uwzględnij granice od −200 do 24 000 m przy wycinaniu.
@@ -64,37 +157,72 @@ paths:
   Przesuwamy okno o całe komórki. Węzły są związane z planetą niezależnie od obrotu. Interpolacja
   pierwszego i drugiego momentu daje średnią i wariancję. Tylko ciemne, jednolite wnętrza korzystają
   z przybliżenia. Pod Słońce, na brzegu i przy lokalnych zaburzeniach działa pełny marsz światła.
-- Dolne piętro zapisuje wynik na 2 × 2 piksele. Krok marszu i filtr gęstości odpowiadają pełnemu buforowi.
-  ZW drogi światła ograniczają niepusty odcinek. Górne piętro działa w przejściu 40–120 km i od razu
-  przycina odcinek do gruntu. `atlasAtmosfera` składa piętra na pełnej siatce, wylicza cień i całkę smug.
-  Przy dużym kontraście albo przecięciu przez teren dopisuje piksel do kolejki na GPU. `atlasKrawedzie`
+- Głębia gruntu powstaje przed każdym z pięter chmur. Dolne piętro zapisuje wynik na 2 × 2 piksele.
+  Krok bliskiego marszu i filtr gęstości odpowiadają pełnemu buforowi. ZW drogi światła ograniczają
+  niepusty odcinek lokalny. XY do 7,8 km służą smugom Słońca, a powyżej 15 km przechowują pierwszy
+  moment odległości i transmisję drobnych kłębów. Krok w km wynosi `max(0.68, min(60, długość) / 40)`.
+  Licz go z całej powłoki. Góra ucina końcówkę całki bez przesuwania próbek przed nią. Po interpolacji
+  obu wielkości liczymy światło w środku widocznej masy na promieniu każdego piksela. Górne piętro
+  działa w przejściu 40–120 km i również przycina odcinek do gruntu.
+- Przy horyzoncie na wysokościach do 14 km sąsiednie promienie próbkują przedziały w ¼ i ¾ długości.
+  Udział par maleje od 9,8 km i przy stromym patrzeniu w górę lub w dół.
+  `atlasPolaczPary` łączy obie fazy w tej samej klatce filtrem 1:2:1 w obu osiach. Zapisuje do bufora
+  górnego piętra, który jest wtedy wolny. Granice chmury i odległość do terenu pozostają niezależne.
+  Na ostrym brzegu całej chmury dokładny promień dzieli dalsze komórki. Przy przecięciu przez teren
+  zachowuje zwykły krok i zatrzymuje się na powierzchni. W demie Cytadeli nie ma tego filtra.
+- `atlasAtmosfera` składa piętra na pełnej siatce, wylicza cień i całkę smug.
+  Promienie w przekroju Atlasa czytają światło po cztery próbki, z wagą zero za końcem odcinka.
+  Na liściach i w demach całka biegnie pojedynczo w tej samej kolejności.
+  Przy dużym kontraście albo przecięciu przez teren `atlasAtmosfera` dopisuje piksel do kolejki na GPU. `atlasKrawedzie`
   rozwiązuje te promienie osobno. Kolejka przechowuje dwie 16-bitowe współrzędne w RGBA8, bez odczytu
   przez CPU i bez historii klatek. Po zmianie rozmiaru tekstur odnów wiązania również u czytelników.
-- Na grani z MSAA dobór przekroju uwzględnia głębokość fragmentu. Rośliny kończą marsz na liściu
-  i korzystają tylko z lokalnego piętra. Pochodne w materiale gruntu muszą powstać przed warunkiem
+- Na grani z MSAA dobór przekroju uwzględnia głębokość fragmentu. Po przekątnych szukamy tylko wtedy,
+  gdy środek i czterej bezpośredni sąsiedzi przekraczają tolerancję głębokości. Cień i transmisję czytamy
+  z tego samego piksela. Przy zerowym wkładzie matowego podłoża pod jasną ławicą pomijamy obliczenie cienia
+  z zapasem na zaokrąglenie koloru i transmisji przy zapisie FP16. Rośliny kończą marsz
+  na liściu i korzystają tylko z lokalnego piętra. Pochodne w materiale gruntu muszą powstać przed warunkiem
   widoczności. Pod jasną ławicą wkład podłoża narasta od 0,2 do 0,4% transmisji. Woda i pas brzegowy
   zachowują pełną transmisję w zasięgu ostrego refleksu (`KRES_REFLEKSU`). Wariant z zaburzeniem od
   kadłuba (Cytadela) zachowuje własną siatkę 1:1.
 - `node --test tests/atlasPlaneta21.test.mjs` sprawdza trasę, osie, rzut i lot przy 60 i 120 Hz.
+  `tests/atlasLadowanie.test.mjs` sprawdza manewry i kolizje w rdzeniu, `tests/atlasAtmosfera3D.test.mjs` geometrię,
+  dysze i grafy. W narzędziu poniżej `--ladowanie --podroz --kadry przylot --lot --powrot` prowadzi jeden
+  okręt z Ziemi przez nurkowanie, lądowanie i start do Ziemi. `--ladowanie --spoczynek` sprawdza też wrak,
+  wznowienie F9, podwozie i wodowanie. `--chmury --zaslona --kadry podFrontem,wLawicy,przedFrontem` porównuje
+  piksele z okrętem i bez niego. Z `--ruch --rozmiar` także po ruchu kamery i zmianie rozmiaru okna.
+  `--ladowanie --spoczynek --poPozarze --kadry rozbicie,zderzenieWoda` sprawdza skutki katastrofy
+  na lądzie i wodzie oraz stan wraku po 42 s.
+  `--ladowanie --kadry szybowanie,dobieg` sprawdza przekroczenie Ma 1, lot bez ciągu i hamowanie po kontakcie.
+  `--ladowanie --kadry przebicie --bezHud` porównuje ujęcia lotu i widok Y z tą samą chmurą bez śladu.
+  Z `--lawica` używa startu z F2 i wiatru, sprawdza widok z orbity, zasłonięcie okrętu i reset F9.
+  Bez tej opcji schodzi nad ocean w stałej fazie pogody. Dodatkowe `--gaz` mierzy na GPU przepływ
+  wokół modelu, korektę ciśnienia, wpływ klap i samych dysz oraz zanik po wyłączeniu napływu.
+  Na pięciu wysokościach w jednorodnej chmurze porównuje ubytek kropel w środku i przyrost na brzegu.
+  `tests/atlasSladChmur.test.mjs` sprawdza dysze, siatkę, ruch układu względem planety, zanik i kamerę.
+  Opcja `--oszczednie` ogranicza obraz w próbach lądowania do 25 kl./s przy współdzielonej karcie.
   `node scripts/webgpu/atlas-planeta21.mjs --width 2611 --height 1279` z opcją `--lot` leci na sterach do gruntu
   i z powrotem. `--podroz` zaczyna przy Ziemi, a `--lot --powrot` po wzniesieniu wysyła Atlasa do Ziemi.
-  `--kosmos` porównuje te same kadry z planetą i bez niej.
+  `--kosmos` porównuje te same kadry z planetą i bez niej. Każdy wariant ma osobny proces Chrome,
+  żeby zasoby pierwszej gry nie zajmowały pamięci karty podczas drugiego przebiegu.
   `--chmury --kontrola` porównuje zatrzymane kadry z chmurami i bez nich przy stałym czasie pogody
   (`--kadry dolina,stok,front,bok,nisko,wejscie,wysoko,orbita` wybiera podzbiór). Koszt GPU to suma median
-  `render` i `compute`. Narzędzie ogranicza kolejkę GPU w Chrome bez synchronizacji, więc do oceny FPS
-  w ruchu służy `--lot`. W tym przebiegu `lot-<od>-<do>` podaje środkowy i 95. percentyl czasu GPU w paśmie
+  `render` i `compute`. We wszystkich trybach narzędzie dopuszcza do ośmiu klatek gry w kolejce GPU.
+  Mierzy czas między ukończeniem pierwszej i ostatniej porcji pracy na karcie po rozgrzewce.
+  W `--lot` zapis `lot-<od>-<do>` podaje środkowy i 95. percentyl czasu GPU w paśmie
   wysokości w metrach po numerze klatki Core3D. `--chmury --lot` dodaje zejście przez ścianę niżu po pomiarach statycznych.
   `--chmury --kadry podejscie,gory60,gory100,goryBok --gory` sprawdza widoki nad zachmurzonym pasmem
-  i zejście na sterach z 112 do 35 km. `--chmury --gory --lot` przedłuża je aż nad szczyty. W tym trybie
-  limit kolejki pozostaje także w ruchu. Na początku pomiaru zejścia z `--chmury` zegar pogody startuje
+  i zejście na sterach z 112 do 35 km. `--chmury --gory --lot` przedłuża je aż nad szczyty.
+  Na początku pomiaru zejścia z `--chmury` zegar pogody startuje
   od zera i biegnie w tempie symulacji. `zejscie.json` przechowuje pary [wysokość w m, GPU w ms].
   `--ruch` porównuje okna po obu stronach kadłuba po obrocie kamery
   i powrocie do tej samej pozycji i pogody. `--rozmiar` zmienia też wymiary bufora podczas obrotu.
   Przy co najmniej 1920 × 1080 dopuszczamy 0,5% pikseli z różnicą ponad 2/255 w oknach kontrolnych.
   `gpuFrameMsOf` łączy render i compute dla tej samej klatki z pełnymi znacznikami. W zwykłym locie
   i w `--kosmos` zestawienie `gpuRazem` podaje liczbę takich klatek, medianę i 95. percentyl w ms.
+  Metoda i porównanie obrazów są w `docs/nowa-gra/CHMURY-atlasa-2026-12-20.md`.
   Brak pełnych par oznacza `null`. Odczyt samego renderu nie zawiera czasu obliczeń chmur.
-  W raporcie `seria` to średnie FPS odcinka, `fps` odczyt chwilowy gry, `sync` ma pozostać zerem.
+  W zwykłym locie i w `--kosmos` pole `seria` to średnie FPS odcinka, `fps` to odczyt chwilowy gry.
+  W zatrzymanych kadrach `--chmury` pole `fps` opisuje całą serię. `sync` ma pozostać zerem.
 
 ## Pliki
 
@@ -116,7 +244,13 @@ paths:
   (kotwica płyt w locie za okrętem — dług FLOAT32).
 - STRONA (`src/gra/naped/`, moduł przez haki `src/gra/moduly.js`): `kule.js` (czysty: kule i pas w układzie fizyki,
   cele, odległości), `akcje.js`, `modul.js` (panel, rozkazy, linia HUD, hak `__gra.naped`), `obrazSkoku.js` (kadr skoku
-  i warp „Nurt”).
+  i warp „Nurt”), `dzwiekSkoku.js` (ładowanie, strzał, pętla lotu i wyjście z tej samej migawki, reguła `dzwiek`).
+- DŹWIĘK SKOKU (F2, `dzwiekSkoku`, na żywo) — domyślnie Echo, opcjonalnie Stal lub wyciszenie.
+  Zmiana czasu `WARP_DRIVE.chargeTime` lub zwolnienia `WARP_EXIT.slow` wymaga dopasowania nagrań.
+- SILNIKI GRACZA — `dzwiekNapedu.js` łączy skok i zwykły napęd. Migawka `sterDysz` przenosi także ciąg główny,
+  obroty, dopalacz i hamowanie z modelu lotu. W kroku prowadzonym kinematycznie te pola są zerowane.
+  Boki i pion czytają zawory po kroku fizyki. Po kadrze skoku `t.cam` i rama obrazu gracza dają odległość
+  i kierunek czynnych dysz względem kamery. F2 → „Głośność silników” ustala maksimum z bliska (reguła `dzwiek`).
 - WEJŚCIA DLA INTERFEJSU (namierzanie ciał kursorem — krok 4, reguła `interfejs-gry`; te same ścieżki co klawisze, bez
   nowej logiki), w haku `__gra.naped`: `celeSwiata()` — cele podróży z pozycją (układ FIZYKI), promieniem kuli R (0 —
   punkt: start, pas) i odległością jak w panelu (lista TRWAŁA, odświeżana w miejscu; pas — punkt, do którego poleci

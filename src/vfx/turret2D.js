@@ -91,7 +91,45 @@ function buildYamatoSpec(twin = false) {
   };
 }
 
+// Rzut wież Iron Skulla do podglądu. Koniec każdej lufy jest zarazem punktem wystrzału.
+function pirackaWieza(r, czop, wylot, szer, osie) {
+  const dl = wylot - czop;
+  return {
+    r: Math.ceil(Math.sqrt(wylot * wylot + osie[0] * osie[0])),
+    g: [
+      { c: '#5e4336', b: 0, p: [['c', 0, 0, r], ['r', czop * 0.46, 0, czop * 1.2, r * 1.5, r * 0.2]] },
+      { c: '#d3bb9d', b: 0, p: [['r', -r * 0.16, 0, r, r * 1.64, r * 0.25]] },
+      { c: '#902f20', b: 0, p: [['r', -r * 0.24, 0, r * 0.28, r * 1.64, 0]] },
+      { c: C.barrel, b: 1, p: osie.map(y => ['r', czop + dl / 2, y, dl, szer, 1]) },
+      { c: '#907260', b: 1, p: osie.map(y => ['r', wylot - szer, y, szer, szer * 1.2, 1]) }
+    ],
+    m: osie.map(y => [wylot, y])
+  };
+}
+
+// Rzut uzbrojenia Marsa do podglądu 2D. Skala generatora jest niezależna od klasy okrętu.
+function marsWieza(r, czop, wylot, szer, osie) {
+  const dl = wylot - czop;
+  return {
+    fixedScale: 1550 / 2449.6,
+    r: Math.ceil(Math.sqrt(wylot * wylot + osie[0] * osie[0])),
+    g: [
+      { c: C.armor, b: 0, p: [['c', 0, 0, r], ['r', -r * 0.1, 0, r * 1.7, r * 1.8, r * 0.25]] },
+      { c: C.barrel, b: 1, p: osie.map(y => ['r', czop + dl / 2, y, dl, szer, 1]) },
+      { c: '#abadb0', b: 1, p: osie.map(y => ['r', wylot - szer / 4, y, szer / 2, szer, 1]) }
+    ],
+    m: osie.map(y => [wylot, y])
+  };
+}
+
 const SPECS = {
+  mars_phobos: marsWieza(32, 20, 66, 9, [-11, 11]),
+  mars_valkyrie: marsWieza(40, 27, 98, 8, [-20, 20]),
+  mars_hydra: marsWieza(20, 2, 26, 15, [-9, 9]),
+  mars_flak: marsWieza(15, 3, 50, 4, [-5, 5]),
+  mars_pd: marsWieza(13, 5, 25, 10, [0]),
+  pirateFang: pirackaWieza(16, 19.2, 51.68, 5, [-5.28, 5.28]),
+  pirateRipper: pirackaWieza(58, 72, 162.2, 16, [-25, 0, 25]),
   vulcan: {
     r: 45,
     g: [
@@ -335,6 +373,10 @@ SPECS.yamatoTwin = buildYamatoSpec(true);
 // zmieniła sylwetki przy przejściu na 2D.
 function resolveSpec(weaponId, category) {
   const key = String(weaponId || '').toLowerCase();
+  if (key === 'mars_hydra_sub') return SPECS.mars_hydra;
+  if (key.startsWith('mars_') && SPECS[key]) return SPECS[key];
+  if (key === 'pirate_fang') return SPECS.pirateFang;
+  if (key === 'pirate_ripper') return SPECS.pirateRipper;
 
   if (key === 'vulcan_minigun') return SPECS.vulcan;
   if (key === 'helios_laser') return SPECS.helios;
@@ -383,6 +425,11 @@ function resolveSpec(weaponId, category) {
 // src/game/weaponFeel.js — zadanie 18-D); dawne liczby tej tabeli (FX_PROFILE, jak w
 // weapon3DSystem) 18-A przepisało do danych 1:1, warianty S/L, CIWS Mk II i Hexlance — z dema.
 const FX_PROFILE = {
+  mars_phobos: { key: 'beam' }, mars_valkyrie: { key: 'tempest' }, mars_flak: { key: 'flak' },
+  mars_pd: { key: 'laserPD' }, mars_hydra: { key: 'rocket' }, mars_hydra_sub: { key: 'rocket' },
+  mars_deimos: { key: 'siegeRail' },
+  pirate_fang: { key: 'autocannon' },
+  pirate_ripper: { key: 'armata' },
   vulcan_minigun: { key: 'vulcan' },
   helios_laser: { key: 'helios' },
   railgun_mk1: { key: 'tempest' },
@@ -428,6 +475,8 @@ const MUZZLE_COLOR = {
 
 export function normalizeWeaponFxKey(weaponId) {
   const id = String(weaponId || '').toLowerCase();
+  if (id.startsWith('mars_') && FX_PROFILE[id]) return FX_PROFILE[id].key;
+  if (id === 'pirate_fang' || id === 'pirate_ripper') return FX_PROFILE[id].key;
   if (!id) return '';
   if (id.includes('vulcan')) return 'vulcan';
   if (id.includes('helios')) return 'helios';
@@ -667,7 +716,8 @@ function emitTurret(slot, prefix, index, def, info, localX, localY, angle, useHa
   const ly = (Number(localY) || 0) * psy * f.renderScale;
   const wx = f.shipEx + lx * f.cosA - ly * f.sinA;
   const wy = f.shipEy + lx * f.sinA + ly * f.cosA;
-  pushRecord(entity, getSlotKeys(slot, entity, prefix, index, def), info, wx, wy, angle, info.scale * f.tierScale * f.renderScale, ready);
+  const scale = info.spec.fixedScale ?? info.scale * f.tierScale;
+  pushRecord(entity, getSlotKeys(slot, entity, prefix, index, def), info, wx, wy, angle, scale * f.renderScale, ready);
 }
 
 // ── Lampki gotowości (src/data/turretReadyLamp.js) ───────────────────────────────────────────────────────────
@@ -733,7 +783,7 @@ export const Turret2D = {
   writeMuzzleOffset(entity, def, barrelIndex, out) {
     const spec = resolveSpec(def.id, def.category);
     const tier = getEntityWeaponTier(entity);
-    const scale = weaponScale(def.size, def.category) * (WEAPON_TIER_SCALE[tier] || WEAPON_TIER_SCALE.Capital).turret;
+    const scale = spec.fixedScale ?? weaponScale(def.size, def.category) * (WEAPON_TIER_SCALE[tier] || WEAPON_TIER_SCALE.Capital).turret;
     const muzzle = spec.m[Math.max(0, barrelIndex | 0) % spec.m.length];
     out.x = muzzle[0] * scale;
     out.y = muzzle[1] * scale;
@@ -1087,7 +1137,7 @@ export const Turret2D = {
   turretScaleFor(def, entity) {
     if (!def) return 1;
     const tier = entity ? getEntityWeaponTier(entity) : 'Capital';
-    return weaponScale(def.size, def.category) * (WEAPON_TIER_SCALE[tier] || WEAPON_TIER_SCALE.Capital).turret;
+    return getDefInfo(def).spec.fixedScale ?? weaponScale(def.size, def.category) * (WEAPON_TIER_SCALE[tier] || WEAPON_TIER_SCALE.Capital).turret;
   },
 
   /**

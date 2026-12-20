@@ -1205,7 +1205,8 @@ export class CockpitUI {
   }
 
   updateDrive(ship, systems) {
-    const speed = Math.hypot(Number(ship?.vel?.x) || 0, Number(ship?.vel?.y) || 0);
+    const x = Number(ship?.vel?.x) || 0, y = Number(ship?.vel?.y) || 0;
+    const speed = systems.driveSpeed3D ?? Math.sqrt(x*x+y*y);
     const warpActive = systems.warpState === 'active';
     const now = perfNow();
     if (now - (this.cache.speedTextAt || 0) > 90) {

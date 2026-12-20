@@ -88,7 +88,7 @@ export function utworzSiatki(Z) {
   });
 }
 
-const pusty = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, L: 600, t0: 0, ziarno: 0, paleta: 'pomaranczowy', zyje: false, k: 1, koniec: 0 });
+const pusty = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, L: 600, t0: 0, ziarno: 0, normalna: new Float32Array(3), paleta: 'pomaranczowy', zyje: false, k: 1, koniec: 0 });
 
 export class WybuchReaktora {
   constructor({ Core3D, rodzic }) {
@@ -143,6 +143,7 @@ export class WybuchReaktora {
     if (!w) { w = this.pula[0]; for (const q of this.pula) if (q.t0 < w.t0) w = q; this.stat.odrzucone++; }
     w.x = x; w.y = y; w.z = z; w.vx = vx; w.vy = vy; w.vz = vz; w.L = Math.max(1, L); w.t0 = t0; w.k = skalaCzasu(w.L); w.koniec = czasZycia(w.L);
     w.ziarno = ((ziarno % 1) + 1) % 1; w.paleta = PALETY[paleta] ? paleta : 'pomaranczowy'; w.zyje = true;
+    normalnaDysku(w.ziarno, 0, w.normalna);
     return true;
   }
 

@@ -8,6 +8,137 @@ paths:
 
 # Budowa miasta na planecie
 
+## Lądowanie Iglicy B na Planecie 21
+
+- Samodzielne demo `dema/ladowanie-cytadeli.html`, moduły w `dema/ladowanie-cytadeli/`.
+  Łączy model i dysze z budowy miasta z powierzchnią `planeta-seamless` oraz kamerą `src/gra/kamera.js`.
+  Wymaga lokalnego eksportu Iglicy B opisanego poniżej. Uruchom przez Vite z WebGPU.
+- Na mapie LPM obraca planetę, klik skanuje wybrany punkt, kółko przybliża. Alt przełącza mapę
+  i widok cytadeli przed startem, podczas lotu włącza wolną kamerę. PPM obraca, Shift + PPM przesuwa,
+  spacja zatrzymuje lot, H ukrywa panel. Powrót do mapy odtwarza stan wyboru.
+- P przełącza nakładkę wydajności na mapie, w locie i po przyziemieniu. H chowa ją razem z HUD.
+  `perf.js` mierzy odstępy po `FrameLimiter.tick` ze znaczników rAF, także na pauzie i przy
+  ukrytej nakładce. Pokazuje FPS z ostatniego pół sekundy, skoki w oknie 5 s na czerwono
+  i czas ostatniego skoku. Próg wyznacza wspólny z grą `src/gra/perf/oknoKlatek.js`.
+  Zmiana widoczności karty i przerwa ponad sekundę zerują historię.
+  Test `tests/cytadelaPerf.test.mjs` podaje sztuczny skok, a `--perf` w narzędziu dema
+  sprawdza skróty i zapisuje kadry `perf-mapa` oraz `perf-lot`.
+- `scalKadlub.js` łączy sztywne części Iglicy osobno dla każdego poziomu szczegółów
+  i każdego ruchomego węzła. Wywołaj go po odczytaniu oryginalnych siatek przez opływ
+  i tunel, przed dodaniem silników i efektów. Przy zmianie animacji sprawdź zbiór
+  ruchomych węzłów i `tests/cytadelaPoszycie.test.mjs`.
+- Demo lądowania cytadeli włącza `scenaPlanety` z opcją `zPrzelotem`. Od 120 km n.p.m.
+  `przelot.js` rysuje kulę i tło, między 85 a 120 km materiał gruntu i tło mieszają oba
+  widoki. Niżej pozostaje pełny model. Po wypieku frontów wykonaj raz `przelot.wypiek`.
+  Mapa RGBA8 5120 × 2560 z mipmapami przechowuje krycie trzech pięter chmur w RGB
+  i niskich kłębów w A. Ruch, paralaksa, światło i cień zależą od bieżącego kadru.
+  Na niskiej orbicie `klebyPrzelotu` dodaje szczegół z pola gęstości. W przejściu
+  używaj `v.suche` dla osadów, by zmieścić się w 16 samplerach fragmentu.
+- W lądowaniu `wycinek.js` grupuje oryginalne trójkąty pierścieni po azymucie.
+  Kamera jest na lokalnej osi Z. Rzuty narożników kadru na XY ograniczają zakres
+  indeksów gruntu w jednym rysunku. Dodatkowe pół koła indeksów obsługuje szew.
+  Gdy widok obejmuje pion lub przekracza półkole, rysujemy pełną siatkę.
+  Test `tests/cytadelaWycinek.test.mjs` sprawdza zmianę kierunku i nachylenia.
+- Hak pogody w `przeplywChmur.js` dostaje funkcję próbkującą front. W środku
+  wymuszonej ławicy wystarcza pogoda lokalna. Na brzegu mieszamy oba pola.
+  Przy liczeniu światła z opływem sprawdzaj profil po przesunięciu próbki przez gaz.
+- Podczas lotu `planeta-seamless/chmuryLotu.js` liczy pełny odcinek powłoki raz
+  na piksel bufora, po aktualizacji gazu i przed rysowaniem. Krok rozgrzewa oba
+  kernele. Wariant ławicy wymaga, by cały stożek widoku wraz z próbkami światła
+  mieścił się w jej wnętrzu z dala od oka niżu. Oba wykorzystują `objetosc`
+  w `chmury.js`, z tą samą fazą, erozją, oświetleniem i śladem.
+  Tekstury RGBA32F i RG32F zajmują 24 bajty na piksel. Zawierają światło,
+  przepuszczalność dla tła, moment odległości do kropel i surową przepuszczalność
+  dla smug. Odczyt `storageTexture(...).setSampler(false).toReadOnly()` wymaga
+  całkowitych współrzędnych. Bez filtrowania i bez historii poprzednich klatek.
+  Gdy promień wcześniej trafia w stok, materiał liczy krótszy odcinek. Kadłub
+  i roślinność zawsze liczą własną drogę do kamery. Poniżej podstawy chmur,
+  nad wysokim terenem i od początku przejścia orbitalnego krok jest nieaktywny.
+- `node scripts/webgpu/ladowanie-cytadeli-demo.mjs --kosztMapy --width 2611 --height 1279 --out .tmp/przelot`
+  mierzy mapę, obrót, niską orbitę i przelot z cytadelą. GPU to znaczniki renderu,
+  CPU obejmuje samo wywołanie `render`. FPS pochodzi z osobnej serii bez limitu
+  i bez odczytów GPU. Krok lotu 1/240 s ustala trasę testową. Porównanie mapy
+  z pełnym materiałem uruchom osobno z `--wzorzec` i innym katalogiem `--out`.
+- `node scripts/webgpu/ladowanie-cytadeli-demo.mjs --kosztLotu --width 2611 --height 1279 --out .tmp/atmosfera`
+  zapisuje dziesięć kadrów i `lot.json` z pionowego zejścia. Każdy etap ma stały czas pogody,
+  16 klatek rozgrzewki i serię 96 klatek z krokiem trasy 1/240 s. Wynik w ms obejmuje
+  całą klatkę i opróżnienie kolejki GPU na końcu serii. `--rozklad` dodaje osobne próby
+  w zatrzymanym kadrze bez chmur i bez rysowania opływu. Symulacja gazu pozostaje włączona.
+  Dodaj `--porownajChmury` dla pary pomiarów po 64 klatki w identycznej pozie
+  z marszem w materiale i z obliczeniami przed rysowaniem. `roznicaRGB` mierzy
+  największą różnicę kanału w każdym pikselu. `--naturalnie` wyłącza wymuszenie ławicy.
+- Domyślne „Pionowo” zaczyna się z zawisu na 320 km n.p.m. nad wybranym punktem. To warunek
+  początkowy dema. Dolot do zawisu i skasowanie prędkości orbitalnej są poza symulacją.
+  Napęd na koronie nadaje prędkość w dół. Położenie geograficzne pozostaje stałe.
+  „Z orbity” zachowuje podejście z orbity kołowej z impulsem wstecznym i łukiem na mapie.
+- `skaner.js` odrzuca m.in. wodę, lód i deniwelację ponad 16 m w próbkach pod podstawą. Drewno
+  zależy od pokrycia lasem. Ruda i węgiel korzystają z dwóch proceduralnych pól geologicznych.
+  Indeksy 0–100 dotyczą okolicy do 1,8 km. Demo nie prowadzi wydobycia ani gospodarki.
+- `lot.js` liczy tor punktowy w metrach, krokiem 1/60 s. Masa, opór i nośność
+  są założeniami demonstratora. Atmosfera ma ziemski profil. Siły, Mach i strumień ciepła sterują
+  osłoną, klapami i objętościowym gazem w `oplyw.js`. Zegar pokazu przyspiesza długie odcinki.
+  W pionie `zapasOporu` przewiduje hamowanie przez kolumnę powietrza nad lądowiskiem.
+  `hipersonika.js` bilansuje falę normalną na osi osłony z drganiami i dysocjacją N₂/O₂.
+  W zakresie Mach 3–5 opór przechodzi płynnie do nacisku wyznaczonego z fali.
+  Oba tory używają tej samej ekspozycji i bilansu ciepła. `temperatura` dotyczy osłony,
+  `tempFali` gazu, `plazma` jasności całego żaru, a `jonizacja` udziału elektronów.
+  Panel podaje ten ostatni w ppm. Przy zejściu pionowym żar jest wyraźny mimo śladowej
+  jonizacji. Najsilniejszą jonizację widać po wybraniu „Z orbity”.
+  `oddzialywanie.js` przygotowuje grunt pod podporami. Brak kolizji z przeszkodami na trasie.
+- `tunel.js` liczy lokalny, nieściśliwy przepływ za łukiem uderzeniowym w kroku efektów Core3D
+  (60 Hz czasu pokazu, 64 × 64 × 96 komórek po 9 m). Na GPU pozostają prędkość na ścianach
+  komórek, ciśnienie, wirowość, przemieszczenie gazu i żar. Adwekcja RK2, wzmocnienie wirów,
+  11 iteracji ważonego Jacobiego i rzut prędkości. Ważenie 0,8 tłumi oscylacje ciśnienia
+  między sąsiadami. Rzut ciśnienia w `planeta-seamless/rzutCisnienia.js` jest wspólny z Atlasem.
+  `brylaGazu.js` buduje maskę z trójkątów LOD1 w pozie lotu przed
+  dodaniem efektów do modelu. Pozycje dysz pochodzą z manifestu, cztery symetryczne
+  klapy z zawiasu i bieżącej krawędzi spływu. Przy podejściu grunt jest lokalnie płaski.
+  Pauza zatrzymuje pole. Przewijanie poza 8 kroków lub wstecz odtwarza napływ od nowa.
+  Ruch gazu zmienia opływ i pozycje kropel chmur. Siły toru i grzanie osłony liczy `lot.js`.
+  Wraz z gazem płyną nadwyżka temperatury, elektrony, miara koncentracji atomów N i O
+  i poświata. Stałe reakcji NO⁺ są wspólne z `hipersonika.js`. Na osi łuk może być
+  cieńszy od komórki. Odstęp od osłony i świecenie na czole bierz wtedy z bilansu fali.
+  Szczegóły modelu i ograniczenia opisuje „Gaz za falą Iglicy” w `docs/BRIEF-planeta-seamless.md`.
+  Włókna w `oplyw.js` niesie całka prędkości warstwy ścinania w czasie pokazu (`drogaGazu`).
+- `sladChmur.js` rozkłada impuls oporu osłony i strug hamujących na przekroje co 50 m n.p.m.
+  Pozycje i czas przejścia pochodzą z toru lotu. Ekspansja korzysta z czasu fizyki, dryf
+  z wiatru chmur i zegara pogody. Po 35 s prześwit zaczyna zarastać, po 180 s zanika.
+  `przeplywChmur.js` przenosi krople na obrzeże przekroju i zagęszcza je zgodnie z pochodną
+  odwzorowania pola. Widok, samoocienienie i cień na ziemi czytają to samo pole.
+  Powrót do mapy zeruje ślad. „Ławica nad celem” ułatwia obejrzenie efektu. Na mapie
+  można przełączyć na naturalną pogodę. Na czystym niebie prześwit nie powstaje.
+  `chmury.osLadowiska` niesie stały pion wybranego celu do `ustawFazeChmur`. Przy obrocie
+  pod Altem oko przesuwa się w trzech osiach. Położenie próbek uwzględnia cały ten ruch
+  względem podstawy chmur nad celem. Pion kadłuba i położenie śladu są liczone osobno.
+- Zapłon po wejściu w atmosferę wyznacza początek hamowania na torze lotu. `przyziemienie.js`
+  podaje wysokość, czas od zapłonu i czas od kontaktu do `efektyPrzyziemienia` z budowy miasta.
+  Moc optyczna 36 strug i rozlew przy gruncie są wspólne dla obu dem. Siła hamowania w symulacji
+  pozostaje niezależna. Na czas hamowania kolor liniowy trafia do celu HDR i bloomu Core3D.
+  Fala uderzeniowa przesuwa próbki obu obrazów. `sladSilnikow.js` daje osmalenie i obrzeże popiołu.
+  `pylNaStoku.js` przy starcie lotu pobiera z planety siatkę 65 × 65 wysokości dla pyłu i odblasku.
+  W budowie miasta podłoże efektów pozostaje płaskie.
+- `kadr.js` utrzymuje rzeczywistą skalę modelu. Po wyborze celu zmienia się punkt początku toru.
+  Ikona pojazdu i łuk są widoczne na mapie tylko w trybie orbitalnym. Przy przejęciu kadru
+  zmienia się odległość oka od pojazdu. Dane planety i trajektoria pozostają w double do odjęcia
+  pozycji kamery. Wszystkie próbki lądowania i znaczniki używają tej samej sfery i pola terenu.
+- „Kamera gry” od pierwszej klatki po wyborze do postoju śledzi punkt 145 m nad podstawą
+  w osi Iglicy. Na obu torach zachowuje kąt gry 40° od lokalnego pionu i zoom gracza.
+  Zapłon, prędkość, wysokość, pochylenie kadłuba i kontakt z gruntem nie sterują kamerą.
+  Alt pozwala swobodnie zmieniać kadr i wrócić do widoku z góry z zachowaniem zoomu.
+  G lub „Z ziemi” podczas lotu i po lądowaniu ustawia obserwatora obok lądowiska.
+  PPM obraca widok, kółko zmienia pole widzenia, ponowne G przywraca poprzednią kamerę.
+  Animacja przejścia między mapą a podglądem Iglicy dotyczy tylko ekranu wyboru.
+- Weryfikacja przez `node --test tests/cytadelaLot.test.mjs tests/cytadelaHipersonika.test.mjs tests/cytadelaMapa.test.mjs tests/cytadelaOplyw.test.mjs tests/cytadelaSilniki.test.mjs tests/cytadelaChmury.test.mjs tests/cytadelaTunel.test.mjs`
+  i `node scripts/webgpu/ladowanie-cytadeli-demo.mjs --cel 0` (indeksy 0–3, kadry w `.tmp/cytadela/`).
+  Kadry `niebo` i `niebo-obrot` pokazują obrót po lądowaniu z zatrzymaną pogodą.
+  `--slad` zapisuje też przebicie z obu stron i porównuje widok z ziemi z zarośniętym prześwitem.
+  `--ciagly` sprawdza także lot bez przewijania, `--orbitalny` wybiera podejście po łuku.
+  `--turbulencje` sprawdza 6144 sondy GPU przed i po projekcji, temperaturę, koncentrację
+  elektronów, poświatę i bezruch pola na pauzie. Kadr `jonizacja` pokazuje odczyty panelu.
+  `--film` zapisuje 5 s obrazu z kanwy dema w czasie rzeczywistym w `wejscie.webm`.
+
+## Budowa miasta
+
 - START Z ORBITY (domyślny). `?start=dawny` zachowuje płaski poligon, obraz i materiał gruntu bez planety.
   W `dema/budowa-miasta/` kontroler `startZOrbity.js` prowadzi od orbity przez zejście i lądowanie do budowy
   i z powrotem (DOM, „Pomiń”, `__budowa.planeta`). `planeta3D.js` ma oddzielną scenę i RenderPipeline, wspólny

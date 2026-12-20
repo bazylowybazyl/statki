@@ -22,9 +22,9 @@ async function scenaPd(o = {}) {
   if (o.tryb) sc.walka.ustawObrone(o.tryb);
   return sc;
 }
-function wrog(sc, dx, dy, model = 'bellator') {
+function wrog(sc, dx, dy, model = 'bellator', dz = 0) {
   const p = sc.gracz.model.ramaM.o;
-  const id = sc.dodajOkret(model, { x: p[0] + dx, y: p[1] + dy, z: p[2], kurs: 0, strona: 'piraci', ai: true });
+  const id = sc.dodajOkret(model, { x: p[0] + dx, y: p[1] + dy, z: p[2] + dz, kurs: 0, strona: 'piraci', ai: true });
   sc.ai.rozkaz('wlacz', id, true);
   return sc.okrety.find((q) => q.id === id);
 }
@@ -109,6 +109,7 @@ test('PD wroga: salwa gracza w Bellatora — CIWS Bellatora zestrzeliwuje częś
   assert.ok(r.pdStrzaly > 15, `Bellator strzela z CIWS: ${r.pdStrzaly}`);
   assert.ok(r.zest >= 1, `zestrzelone rakiety gracza: ${r.zest}`);
   assert.equal(r.niezywy, 0);
+  assert.equal(r.zlyLicznik, 0, 'oderwane wieże Bellatora zwalniają cel od razu');
 });
 
 test('PD: atrapa myśliwca w zasięgu — ostrzał i śmierć; poza zasięgiem — bez strzałów (bez strzelania w próżnię)', BEZ, async () => {
@@ -147,15 +148,22 @@ test('PD: zapalnik CIWS — pocisk mijający myśliwca o 25 j. rani go; ten sam 
   void rak;
 });
 
-test('PD: pole ostrzału — cel pod kadłubem (wieże na pokładzie) nie jest ostrzeliwany; blokady: skok, zniszczony, przełącznik, urwane wieże', BEZ, async () => {
+test('PD: cel pod kadłubem ostrzeliwuje tylko dolna bateria, blokady skoku, zniszczenia, przełącznika i urwania wieży', BEZ, async () => {
   const naped = (sc, duch, state) => ({ _gracz: sc.gracz, resetuj() {}, przeszkody: [], krok: () => null, wyj: { duch }, warp: { state } });
-  // pod kadłubem: 600 j. pod środkiem Atlasa (CIWS stoją na pokładzie, pochylenie −10° … 85°, linia przez kadłub)
+  // 600 j. pod środkiem Atlasa, poza kątem wszystkich górnych luf.
   {
+    const { ZD_STRZAL } = await import('../src/okrety-szkielet/walka/walka.js');
     const sc = await scenaPd();
     const p = sc.gracz.model.ramaM.o;
     atrapa(sc, p[0], p[1], p[2] - 600);
-    for (let k = 0; k < 120; k++) sc.krok();
-    assert.equal(sc.walka.licz.pdStrzaly, 0, 'cel pod kadłubem — poza polem ostrzału');
+    for (let k = 0; k < 120; k++) {
+      sc.krok();
+      for (let j = 0; j < sc.walka.nStrzalow; j++) {
+        const i = sc.walka.strzaly[j * ZD_STRZAL + 11];
+        assert.equal(sc.gracz.walka.def[i].gora, -1);
+      }
+    }
+    assert.ok(sc.walka.licz.pdTrafienia > 0);
   }
   const wPolu = async (fn) => {
     const sc = await scenaPd();
@@ -230,11 +238,17 @@ test('migawka: cel wieży PD, tryb obrony i liczniki idą do lustra', BEZ, async
 test('PD: pudła CIWS nie ranią sojuszników ani neutralnych; PD nie bije rakiet własnej strony', BEZ, async () => {
   const { ZD_TRAF, indeksBroni } = await import('../src/okrety-szkielet/walka/walka.js');
   const ciws = indeksBroni('ciws_mk1');
-  for (const odl of [4000, 2500]) {
+  for (const [odl, dz] of [[4000, 0], [2500, 0], [2500, 2500]]) {
     // trzy Bellatory jednej strony, salwa Atlasa w środkowego: CIWS skrajnych strzelają do rakiet lecących w środkowego
     const sc = await scenaPd({ tryb: 'wrogowie' });
-    const ws = [wrog(sc, -1800, odl), wrog(sc, 0, odl), wrog(sc, 1800, odl)], ids = ws.map((w) => w.id);
+    const ws = [-1800, 0, 1800].map(x => wrog(sc, x, odl, 'bellator', dz)), ids = ws.map(w => w.id);
     const W = sc.walka;
+    // Cruise może przelecieć ponad pokładem. W próbie z Atlasem poniżej
+    // odłączamy górne stanowiska, żeby przypisać przechwycenia dolnym CIWS.
+    if (dz) for (const ok of ws) {
+      const T = W.wiezeOkretu(ok);
+      for (let i = 0; i < T.n; i++) if (T.def[i].grupa === OBRONA && T.def[i].gora > 0) T.zyje[i] = 0;
+    }
     W.celeWskazane(sc.gracz.id, [ids[1]]); W.salwaRakiet(sc.gracz.id);
     let ff = 0, zest = 0;
     for (let k = 0; k < 900; k++) {
@@ -247,7 +261,8 @@ test('PD: pudła CIWS nie ranią sojuszników ani neutralnych; PD nie bije rakie
       if (k > 120 && W.male.ile === 0) break;
     }
     assert.equal(ff, 0, `${odl} j.: trafienia CIWS w okręty własnej strony`);
-    assert.ok(zest > 0, `${odl} j.: zestrzelenia ${zest}`);
+    assert.ok(W.licz.pdTrafienia > 0 && W.licz.pdStrzaly > W.licz.pdTrafienia, `${odl} j.: ostrzał rakiet`);
+    assert.ok(zest > 0, `${odl} j. / z +${dz}: zestrzelenia ${zest}`);
   }
   // neutralny frachtowiec za rakietą (na linii strzału CIWS Atlasa): 0 trafień CIWS w niego
   {

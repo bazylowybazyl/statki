@@ -217,6 +217,7 @@ export class HaloRingGame {
     const archetype = resolveHaloProfile(spec.profile).archetype || 'halo';
     const ring = (archetype === 'halo' ? createHaloRing : createArchRing)({
       ...spec.geometry,
+      ...(e.key === 'earth' && { width: e.collider.layout.width }),
       ...(this.ringOptions?.[e.key] || {}),
       planetRadius: resolveRingPlanetWorldRadius(e.planet),
       seed: spec.seed,

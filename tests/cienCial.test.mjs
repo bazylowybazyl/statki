@@ -195,6 +195,15 @@ test('płyty okrętów: dwa materiały (nowy / dawny) na jednym grafie z hakiem 
   assert.match(fs, /asin/);          // cień ciał
   assert.match(fs, /acos/);          // faza poświaty planety / nakrycie tarcz
   assert.match(fs, /vFaza/);         // faza krawędzi płyt (atrybut narożników)
+  // Wąski trójkąt uproszczonego złomu może mieć narożnik lampy i dwa narożniki
+  // pancerza. Przy MSAA środek piksela bywa daleko poza takim trójkątem.
+  for (const nazwa of ['vPbrA', 'vPbrB', 'vPbrC']) {
+    assert.match(fs, new RegExp('@interpolate\\(\\s*flat\\s*\\)\\s*' + nazwa + '\\b'), nazwa);
+  }
+  assert.match(fs, /@interpolate\(\s*perspective,\s*centroid\s*\)\s*vPlytaKolor/);
+  assert.match(fs, /EmissiveColor = .*vPbrB\.xyz.*1\.0 - vPbrC\.z.*1\.0 - drobnyZlom/,
+    'zasilanie odcięte w locie, żar krawędzi wygasa osobno z wielkością odłamka');
+  assert.match(fs, /Roughness = .*drobnyZlom/, 'odległy złom ma rozproszony połysk');
   assert.ok(SWIATLO_KADLUBA.nowy.value === 1);
   // światła własne: siatka świateł (renderer gry — GridLighting „optIn”) za bramką ze zmiennej modelu światła
   assert.equal(m.gridLights, true);

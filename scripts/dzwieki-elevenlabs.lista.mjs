@@ -11,6 +11,13 @@
 
 import { DZWIEKI_BRONI } from './dzwieki-elevenlabs.lista-bronie.mjs';
 import { DZWIEKI_SWIATA } from './dzwieki-elevenlabs.lista-swiat.mjs';
+import { WARP_ATLAS } from './dzwieki-elevenlabs.lista-warp.mjs';
+import { SILNIKI_ATLAS } from './dzwieki-elevenlabs.lista-silniki.mjs';
+import { ZASILANIE_ATLAS } from './dzwieki-elevenlabs.lista-zasilanie.mjs';
+import { DZIALA_3D } from './dzwieki-elevenlabs.lista-dziala.mjs';
+import { RAKIETY_3D } from './dzwieki-elevenlabs.lista-rakiety.mjs';
+import { BOMBY_3D } from './dzwieki-elevenlabs.lista-bomby.mjs';
+import { SUPERNOVA_3D } from './dzwieki-elevenlabs.lista-supernova.mjs';
 
 export const STYL = 'Modern cinematic game sound design, high fidelity, no music, no voices.';
 
@@ -382,4 +389,11 @@ export const DZWIEKI = [
   },
   ...DZWIEKI_BRONI, // uzbrojenie: scripts/dzwieki-elevenlabs.lista-bronie.mjs
   ...DZWIEKI_SWIATA, // obszary gry: warp, przyloty, rdzeń reaktora… (scripts/dzwieki-elevenlabs.lista-swiat.mjs)
+  ...WARP_ATLAS,
+  ...SILNIKI_ATLAS,
+  ...ZASILANIE_ATLAS,
+  ...DZIALA_3D,
+  ...RAKIETY_3D,
+  ...BOMBY_3D,
+  ...SUPERNOVA_3D,
 ];

@@ -22,6 +22,7 @@ import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
 import { zbudujUklad, ziarnoZAdresu, miejsceStartu, PRZELACZNIK_SKALI_UKLADU } from './mapaUkladu.js';
 import { utworzRejestr } from './przelaczniki.js';
 import { wyborStoczni } from './stocznia/stanStoczni.js';
+import { PRZELACZNIK_LOD, wczytajLod } from './lod.js';
 import { PRZELACZNIK_GRUBOSCI_PASA } from '../game/beltVolume.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
 import { utworzKamere, KAMERA_GRY, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
@@ -150,7 +151,13 @@ async function main() {
   S.czasy.urzadzenieMs = Math.round(performance.now() - t0);
   // Zabudowa ringu i jej ściany powstają przed startem modułów.
   const portK7Ziemi = wyborStoczni(przelaczniki, uklad) !== 'C';
-  const sw = await startSwiata(uklad, stan, { postep: kurtyna, trybPasa, portK7Ziemi });
+  const miastoTN = przelaczniki.dodaj({
+    id: 'miastoTN', nazwa: 'Ring Ziemi · zabudowa cywilna', krotko: 'miasto',
+    opis: 'Terra Nova obejmuje cały obwód Ziemi. W wariancie C wybierz podejście „Aurelia · przy blokach” i użyj F9. Alt uwalnia kamerę.',
+    opcje: [{ wartosc: 'halo', etykieta: 'Halo' }, { wartosc: 'tn', etykieta: 'Terra Nova' }],
+    domyslna: 'halo', tryb: 'przeladuj'
+  }) === 'tn';
+  const sw = await startSwiata(uklad, stan, { postep: kurtyna, trybPasa, portK7Ziemi, miastoTN });
   S.czasy.swiatMs = Math.round(performance.now() - t0);
   S.czasy.swiat = sw.czasy;   // części startu świata (planety, ring, pas: szczyty, obraz, cień, GPU) — liczby ładowania
   const dane = await daneP;
@@ -161,19 +168,32 @@ async function main() {
   kurtyna('okręty: obraz i fizyka…');
   // nowy wygląd kadłuba i cień ciał 3D tylko w grze (dema — dawny obraz)
   const okr3d = new SwiatOkretow3D({ liczWidocznosc, nowyWyglad: true });
+  okr3d.trybLod = przelaczniki.dodaj({ ...PRZELACZNIK_LOD, przyZmianie: v => { okr3d.trybLod = v; } });
   okr3d.ustawPoczatek(u.X, u.Y, 0);
+  const okretGracza = przelaczniki.dodaj({
+    id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',
+    opis: 'Wybierz superkapitał do próby uzbrojenia. Mars ma dziobową baterię Deimos pod klawiszem 4.',
+    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }],
+    domyslna: 'atlas', tryb: 'przeladuj'
+  });
   const F = utworzFizyke(dane, {
+    okretGracza,
     // zegar symulacji (`SimClock.sim` — nośniki efektów broni, moduły czytające czas gry): RAZ na krok fizyki, tylko tutaj
     poKroku: (stery) => { SimClock.advance(DT); okr3d.poKroku(stery); modulyHak('poKrokuFizyki', ctx, stery); },
     poResecie: () => { okr3d.podepnijWszystkie(); },
     poTaranie: () => { const ob = okr3d.obrazGracza(); if (ob) { ob.zapisz(); ob.zapisz(); } },
-    poStrzale: (w, bronId) => okr3d.iskryStrzalu(w, bronId),
+    poStrzale: (w, bronId, _bron, o) => {
+      okr3d.iskryStrzalu(w, bronId);
+      if (bronId === 'rakieta') ctx.dzwiekRakiet?.testowy(o, w?.swiat);
+      else ctx.dzwiekDzial?.testowy(bronId, o, w?.swiat);
+    },
     blad: zglos,
     swiatStoi: () => S.pauza
   });
   const fiz = F.fiz;
   okr3d.podepnijScene(fiz);
   okr3d.zglosRozgrzewke();
+  await wczytajLod(Object.keys(fiz.modele), (k, l, ab) => okr3d.zasoby.dodajLod(fiz.dane(k), l, ab), S.uwagi, [0.5, 1, 2]);
   const zStartu = fiz.gracz ? fiz.gracz.model.ramaM.o[2] : 0;
   const kule = kuleSwiata(uklad);
   S.wlot = null;
@@ -279,9 +299,10 @@ async function main() {
     // JEDNA kamera perspektywy (stan zablokowana / wolna — `kamera.js`); near / far z odległości do celu i kul ciał
     const vKam = ctx.lot21?.predkosc;
     if (vKam && fiz.atmosfera) { vKam[0] = fiz.atmosfera.vx; vKam[1] = fiz.atmosfera.vy; }
-    const cam = krokKamery(kam, { dt: dtK, u, poza: pos, v: vKam && fiz.atmosfera ? vKam : _f, kule });
+    const cam = krokKamery(kam, { dt: dtK, u, poza: pos, R: og?.rama.R, v: vKam && fiz.atmosfera ? vKam : _f, kule });
     T.alpha = alpha; T.cam = cam;
     modulyHak('poKamerze', ctx, T);
+    okr3d.ustawLod(cam);
     ustawKamereGlobalna(stan, cam, teraz);
     // gracz dla modułów świata (niebo, pas, ring) — układ gry
     fizykaNaGre(u, pos[0], pos[1], _g);
@@ -324,7 +345,9 @@ async function main() {
   kurtyna('kompilacja shaderów…');
   const tR = performance.now();
   klatka(performance.now());     // pierwsza klatka zgłasza to, co widać (planety, ring, pas, okręty)
-  await Core3D.warmup.flush?.({ timeoutMs: 15000 });
+  // Każdy materiał musi trafić do kompilacji przed odsłonięciem.
+  // Osłona na czas oczekiwania na GPU nie obejmuje niewysłanych zadań.
+  await Core3D.warmup.flush?.({ timeoutMs: 30000, pelnaKolejka: true });
   S.czasy.flushMs = Math.round(performance.now() - tR);
   requestAnimationFrame(petla);
   await czekajKlatek(KLATKI_POD_KURTYNA);
@@ -350,7 +373,7 @@ async function main() {
           odleglosc: +kam.cam.odleglosc.toFixed(1), near: +kam.cam.near.toFixed(2), far: Math.round(kam.cam.far),
           pozycja: [kam.cam.position.x, kam.cam.position.y, kam.cam.position.z], cel: kam.cam.cel.slice(), cam: { x: kam.cam.x, y: kam.cam.y } },
         poczatek: { X: u.X, Y: u.Y }, warmup: rozgrzewka ? { flush: rozgrzewka.flush } : null,
-        okretyObraz: okr3d.obrazy.map((ob) => ({ nazwa: ob.nazwa, naprawa: ob.partie.naprawa, belki: ob.okret ? ob.brylyDla(ob.okret).geo.instanceCount : 0 }))
+        okretyObraz: okr3d.obrazy.map((ob) => ({ nazwa: ob.nazwa, lod: ob.partie.lod, naprawa: ob.partie.naprawa, belki: ob.okret ? ob.brylyDla(ob.okret).geo.instanceCount : 0 }))
       };
     },
     runFrames: async (n = 1) => { await czekajKlatek(n); await F.zdalna.cisza(); return S.klatki; },

@@ -119,7 +119,17 @@ export function createHaloRing(options = {}) {
         // hala K-7 z Blendera (domyślna; ?k7=stara — stara): plik GLB przed budową hal (stara — od razu)
         if (state.options.k7 !== false) await k7GlbWhenReady();
         if (gen !== buildGen) return false;
-        const next = assemble(buildLayout, quality, maps, landmarks, domes);
+        // Wyłącznie podłoga cywilna Ziemi. Porty, konstrukcja i kolider dalej
+        // korzystają z kompletnego oryginalnego układu Halo.
+        let miasto = null;
+        if (state.options.miastoTN && buildLayout.profileKey === 'earth' && buildLayout.floorTilt === 0 && sigmaOut) {
+          const { budujMiasto } = await import('./terraNova/miasto.js');
+          if (gen !== buildGen) return false;
+          miasto = await budujMiasto({ layout: buildLayout, maps, landmarks, domes, k7: state.options.k7 !== false,
+            uniforms, aktywne: () => gen === buildGen });
+          if (gen !== buildGen) { miasto?.dispose(); return false; }
+        }
+        const next = assemble(buildLayout, quality, maps, landmarks, domes, miasto);
         // Pipeline'y brył w tle przed podpięciem (stare bryły przy setQuality rysują się dalej).
         if (typeof state.options.prewarm === 'function') {
           await prewarmParts(next, () => gen === buildGen);
@@ -147,8 +157,8 @@ export function createHaloRing(options = {}) {
   }
 
   // Bryły ringu z gotowych map (synchronicznie, po odczycie CPU i placach).
-  function assemble(layout, quality, maps, landmarks, domes) {
-    const terrain = new HaloTerrain({ layout, uniforms, maps, detail, quality });
+  function assemble(layout, quality, maps, landmarks, domes, miasto) {
+    const terrain = new HaloTerrain({ layout, uniforms, maps, detail, quality, dzielnice: miasto?.wezel, cienNa: miasto?.cien, podszycie: miasto?.podszycie });
     const domain = {
       Ns: terrain.Ns,
       ds: terrain.ds,
@@ -170,7 +180,7 @@ export function createHaloRing(options = {}) {
     const mega = new HaloMegastructure({ layout, uniforms, surfaceUniforms: terrain.surfaceUniforms, domain, plan, quality });
     // M4: budynki i drzewa na podłodze — z tych samych reguł co mapa miasta w terenie
     // (kopuły-miasta profilu Marsa: kawałki zabudowy także pod szkłem)
-    const city = new HaloCity({ layout, uniforms, surfaceUniforms: terrain.surfaceUniforms, quality, domes });
+    const city = miasto || new HaloCity({ layout, uniforms, surfaceUniforms: terrain.surfaceUniforms, quality, domes });
     // Ruchu statków ring nie udaje (decyzja użytkownika 2026-09-24: statki i ruch
     // wdrażane osobno) — port wystawia stanowiska (k7Halls, bays) i adapter
     // do ruchu v2 (haloPortTraffic.js), statki rysuje system ruchu.
@@ -529,6 +539,7 @@ export function createHaloRing(options = {}) {
         };
       }
       return {
+        miastoTN: p.city.wezel ? p.city.stats : null,
         activeTiles: p.terrain.activeNodes,
         segments: p.structure.segments.count + (p.structureTop?.segments.count || 0),
         mapProgress: p.maps.progress,

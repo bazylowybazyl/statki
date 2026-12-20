@@ -16,6 +16,7 @@
 // Globale okna, które zostają: `window.CockpitUI` / `window.cockpitUI` (ustawia je sam `CockpitUI.init` starej gry).
 // ============================================================
 import { SensorSystem } from '../../game/sensorSystem.js';
+import { shipPowerOn } from '../../game/shipPower.js';
 import { createRadarFeed } from '../../ui/radar/radarFeed.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
@@ -208,6 +209,7 @@ export const modulInterfejsu = {
     if (!I.gotowy) return;
     I.czas += DT;
     krokCzujnikow(SensorSystem, I.sw, DT, I.klatka);
+    if (!shipPowerOn(ctx.fiz.gracz)) I.sk.fala = null;
     krokSkanera(I.sk, I.czas, (e) => {
       I.nak.scan.reveal(e, { aff: afiliacja(e), kind: 'ship' }, I.czas);
     });
@@ -266,7 +268,8 @@ export const modulInterfejsu = {
       we.lokacja = I._lokacja;
       we.atmosfera = ctx.fiz.atmosfera;
       daneKokpitu(we, I.dane);
-      I.kokpit.aktualizujGre(I.dane, ctx.fiz.bomby?.lustro?.gotowe[BOMBY.supernova.nr]);
+      I.kokpit.aktualizujGre(I.dane, ctx.fiz.bomby?.lustro?.gotowe[BOMBY.supernova.nr],
+        ctx.fiz.gracz?.d.klucz === 'atlas' ? ctx.fiz.superbronie?.stan : ctx.fiz.gracz?.deimos?.stan);
       I.pomiar.kokpitMs = performance.now() - t2;
     }
     // nakładka co klatkę (pozy tej klatki)
@@ -275,6 +278,8 @@ export const modulInterfejsu = {
     r.mysz.x = m.x; r.mysz.y = m.y; r.mysz.nad = I.mysz === true;
     r.bron = ctx.S.bron; r.walka = walka; r.kokpit = dolKokpitu(); r.tracks = I.kokpit.radar?.tracker?.tracks || null;
     r.bronZimna = naped.zimna;
+    r.superbron = ctx.superbronie;
+    r.kameraSuperbroni = t.cam;
     r.zFali = I.zFali;
     // celownik: punkt celowania kroku 3 (punkt sceny z haka `walka.punktCelowania`); bez haka — bez celownika
     r.punkt = punktCelowaniaSceny(ctx.hak?.walka, ctx.u, I.punkt);
@@ -321,7 +326,7 @@ export const modulInterfejsu = {
         const g = I.sw?.gracz;
         return {
           gotowy: I.gotowy, czas: +I.czas.toFixed(3),
-          gracz: g ? { x: g.x, y: g.y, z: g.z, wys: g.wys, kurs: g.kurs, szkielet: [g.hull.val, g.hull.max], plyty: [g.plyty, g.plytyMax], czesci: g.czesci } : null,
+          gracz: g ? { x: g.x, y: g.y, z: g.z, wys: g.wys, kurs: g.kurs, kadlub: g.hp, szkielet: [g.belki, g.belkiMax], plyty: [g.plyty, g.plytyMax], czesci: g.czesci } : null,
           okrety: I.sw ? I.sw.npcs.map((e) => ({ klucz: e.klucz, strona: e.strona, wrak: e.isWreck, x: e.x, y: e.y, z: e.z, swiadomosc: e._sensorAwareness })) : [],
           czesci: I.sw ? I.sw.czesci.length : 0,
           radar: I.feed ? { slady: I.feed.count, kontakty: I.feed.contacts.length, wrogowie: I.feed.counts.hostile, zasieg: I.feed.range, sladyNr: I.kokpit.radar?.tracker?.tracks?.size ?? 0 } : null,
@@ -401,6 +406,13 @@ export const modulInterfejsu = {
 function krokCial(ctx, t, naped) {
   const h = ctx.hak?.naped;
   if (!h || typeof h.celeSwiata !== 'function') return null;
+  // Nad lądowiskiem znacznik odległej planety z linią do środka kadru
+  // przebijał się przez chmury nad sylwetką. Podróż jest tu niedostępna.
+  if (ctx.fiz?.atmosfera?.h < ctx.lot21?.k.atm) {
+    I.kandydat = null;
+    krokNamiaruCial(I.nc, null, null, t.dtK || 0);
+    return null;
+  }
   if (t.teraz - I.tCele >= 100 || !I.cele) { I.tCele = t.teraz; I.cele = h.celeSwiata(); if (!I.przel) I.szukajPrzel?.(); }
   const cam = ctx.kam.cam;
   // strefa kokpitu (kopuła, linia nad nią, szyna broni) — jak przycięcie nakładki

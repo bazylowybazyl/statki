@@ -4,7 +4,7 @@
 //   node scripts/webgpu/gra-zrzuty.mjs [--out .tmp/gra] [--rozm 1600x900] [--sceny start,kamera,wolna,taran,ostrzal,wysokosc,zoom,jedenSwiat,szkielet,niebo,pomiar,demo] [--query a=b&c=d]
 //
 // Sceny krok 3 (walka): salwa (wieże Atlasa w Bellatora — kamera zablokowana, wolna, wieże z bliska), wyzej (cel 400 j.
-// wyżej), dziala3D (Tempest i Yamato, pocisk w pauzie, widok wzdłuż i w poprzek lotu, trafienie w cel 440 j.
+// wyżej), yamatoCapital (bateria nad i pod kadłubem), dziala3D (Tempest i Yamato, pocisk w pauzie, widok wzdłuż i w poprzek lotu, trafienie w cel 440 j.
 // wyżej), rozpad (frachtowiec od baterii głównej i rakiet), dodanie (5 okrętów w biegu: pipeline'y i najdłuższa klatka;
 // usunięcie), testowa (broń testowa z dema pod F7), cienie (cień kukły i płyty w locie — wartości okrętu w passie cienia),
 // walkaDaleko (przy Marsie, miliony j. od początku fizyki: kukła, salwa, rakiety, rozpad, drganie wież), zasiegi (zasięgi
@@ -3083,13 +3083,159 @@ try {
         await zrzut('04b-bellator-po-ostrzale-z-bliska');
         await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`);
         raport.sceny.ostrzal = { strzaly, kukly: (await json(`${HAK}.stats()`)).fizyka.kukly };
-      } else if (sc === 'dziala3D') {
-        // Salwy w podniesiony cel. Pocisk w pauzie z poprzek i wzdłuż lotu, trafienie, wyrzut.
+      } else if (sc === 'mars') {
+        // --query okretGracza=supercapital-mars. Pierwsze strzały od rzeczywistych klawiszy i LPM.
         const W = HAK + '.walka';
-        const kadr = async (nazwa, przes, zoom, az, kat) => {
-          await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az}, kat: ${kat}, zoom: ${zoom}, przes: [${przes}] })`);
-          await klatki(4); await zrzut(nazwa);
+        const kadr = async (az, kat, y, zoom) => {
+          await json(`${HAK}.kamera({tryb:'wolna',az:${az},kat:${kat},przes:[0,${y},0],zoom:${zoom}})`);
+          await klatki(5);
         };
+        const doStanu = warunek => json(`(async () => {
+          const gra=${HAK}, start=performance.now(), t0=gra.stats().fizyka.czas;
+          gra.ustaw({pauza:false});
+          for (;;) {
+            const s=gra.walka.superbron(), f=gra.walka.stats().fx, t=gra.stats().fizyka.czas-t0;
+            if (${warunek}) break;
+            if (performance.now()-start>20000 || t>8 || (s.nr && s.wynik!=='ok')) throw Error(JSON.stringify({s,f}));
+            await new Promise(requestAnimationFrame);
+          }
+          gra.ustaw({pauza:true}); await gra.runFrames(4); return gra.walka.superbron();
+        })()`);
+        for (const o of await json(`${W}.okrety()`)) if (!o.gracz) await json(`${W}.usunOkret(${o.id})`);
+        // Poza portem i jego zabudową, z całym polem ostrzału na tle nieba.
+        await json(`${HAK}.ustawGracza('-',-210000,-60000,0,Math.PI/2)`);
+        await klatki(10);
+        const g = (await json(`${W}.okrety()`)).find(o=>o.gracz);
+        if (g.model !== 'supercapital-mars') throw Error('Wybierz Marsa przez --query okretGracza=supercapital-mars');
+        await json(`${W}.ustawAuto(1,false)`); await json(`${W}.ustawAuto(2,false)`);
+        const [x,y,z] = g.pozycja, cel = [x,y+3600,z];
+        const id = await json(`${W}.dodajOkret('atlas',{x:${x},y:${y+3600},z:${z},kurs:0,strona:'piraci',ai:false})`);
+        await json("document.body.classList.add('bez-hud')");
+        await kadr(60,40,0,0.76); await zrzut('mars-kadlub');
+        await kadr(65,132,0,0.79); await zrzut('mars-dno');
+        await json("document.body.classList.remove('bez-hud')");
+        await kadr(0,55,1760,0.21);
+        const p = await json(`${HAK}.bomby.rzut(${cel})`);
+        const mysz = (type,buttons) => cdp.send('Input.dispatchMouseEvent',{type,x:Math.round(p.x),y:Math.round(p.y),
+          button:type==='mouseMoved'?'none':'left',buttons,clickCount:type==='mouseMoved'?0:1});
+        await mysz('mouseMoved',0); await klawisz('Digit4'); await klatki(3); await zrzut('mars-celownik');
+        await mysz('mousePressed',1); await mysz('mouseReleased',0);
+        const lad = await doStanu("s.faza==='ladowanie' && s.u>=0.82");
+        if (lad.celId !== id) throw Error('Deimos nie trafił kursorem w Atlasa '+JSON.stringify(lad));
+        await json("document.body.classList.add('bez-hud')");
+        await kadr(139,84,676,2.7); await zrzut('mars-ladowanie');
+        await kadr(74,38,790,0.82);
+        await doStanu('s.pary>=1 && t>0.04'); await zrzut('mars-wylot');
+        await kadr(83,48,1670,0.30);
+        await doStanu('s.pary===2 && t>0.35'); await zrzut('mars-deimos');
+        await kadr(52,30,3600,0.9);
+        const koniec = await doStanu('s.pary===4 && t>0.78'); await zrzut('mars-trafienie');
+        await json(`${HAK}.ustaw({pauza:false})`); await json(`${W}.usunOkret(${id})`);
+        const drugi = await json(`${W}.dodajOkret('atlas',{x:${x},y:${y+3200},z:${z},kurs:0,strona:'piraci',ai:false})`);
+        await kadr(76,51,1480,0.33);
+        await json(`${W}.celuj({okret:${drugi},lokalny:[0,0,0]})`);
+        await json(`${W}.ogien(true)`);
+        await doStanu('f.strzalyBroni.mars_phobos>0'); await zrzut('mars-phobos');
+        await doStanu('f.strzalyBroni.mars_valkyrie>0 && t>0.29'); await zrzut('mars-valkyrie');
+        await json(`${W}.ogien(false)`);
+        await json(`${W}.wskaz(${drugi})`); await doStanu('t>0.15');
+        await json(`${W}.salwa()`); await doStanu('f.rozdzialy>0 && t>0.15');
+        await zrzut('mars-hydra'); await doStanu('t>0.27'); await zrzut('mars-mikrorakiety');
+        await json(`${W}.salwaOkretu(${drugi},${g.id})`); await kadr(65,49,540,0.68);
+        await doStanu('f.strzalyBroni.mars_pd>0 || t>4'); await zrzut('mars-obrona');
+        await doStanu('t>1');
+        const fx = await json(`${W}.stats().fx`);
+        const typy = ['mars_phobos','mars_valkyrie','mars_flak','mars_pd','mars_hydra'];
+        if (fx.strzalyBroni.mars_deimos !== 8 || typy.some(k=>!fx.strzalyBroni[k]) || !fx.rozdzialy || fx.bledyFx || fx.trafieniaWlasne)
+          throw Error('Uzbrojenie Marsa '+JSON.stringify(fx));
+        raport.sceny[sc] = {g, lad, koniec, fx};
+        await json("document.body.classList.remove('bez-hud')");
+        await json(`${HAK}.ustaw({pauza:false})`);
+      } else if (sc === 'superbronie') {
+        // Pełna droga od klawisza i gestu LPM przez worker do płyt i partii efektów.
+        const W = HAK + '.walka';
+        raport.sceny[sc] = {};
+        const zatrzymaj = warunek => json(`(async () => {
+          const gra = ${HAK}, start = performance.now();
+          gra.ustaw({ pauza: false });
+          for (;;) {
+            const s = gra.walka.superbron();
+            if (${warunek}) break;
+            if (performance.now()-start > 15000 || (s.nr && s.wynik !== 'ok')) throw Error('Superbroń ' + JSON.stringify(s));
+            await new Promise(requestAnimationFrame);
+          }
+          gra.ustaw({ pauza: true });
+          await gra.runFrames(4);
+          return gra.walka.superbron();
+        })()`);
+        for (const nazwa of ['poziom','pion','hexlance']) {
+          const hex = nazwa === 'hexlance', bok = nazwa === 'poziom';
+          await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.reset()`); await klatki(10);
+          await json(`${W}.ustawAuto(1,false)`);
+          for (const o of await json(`${W}.okrety()`)) if (!o.gracz) await json(`${W}.usunOkret(${o.id})`);
+          const gr = (await json(`${W}.okrety()`)).find(o => o.gracz).pozycja;
+          const cel = [gr[0]-2000,gr[1]+1850,gr[2]+100];
+          const id = await json(`${W}.dodajOkret('bellator',{x:${cel[0]},y:${cel[1]},z:${cel[2]},kurs:0.72})`);
+          await json(`${HAK}.kamera({ tryb:'wolna', az:0, kat:46, przes:[-1000,925,50], zoom:0.39 })`);
+          await klatki(8);
+          const p = await json(`(() => {
+            const b = ${HAK}.bomby, p = b.rzut(${cel});
+            for (const dy of [0,5,-5,12,-12,25,-25]) for (const dx of [0,6,-6,16,-16]) {
+              const x = Math.round(p.x + dx), y = Math.round(p.y + dy);
+              if (b.celPod(x,y)?.okret === ${id}) return {x,y};
+            }
+            throw Error('Kursor omija okręt ' + JSON.stringify(p));
+          })()`);
+          const mysz = (type, dx, buttons) => cdp.send('Input.dispatchMouseEvent', { type, x:p.x+dx, y:p.y,
+            button:type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+          await mysz('mouseMoved',0,0); await klawisz(hex ? 'Digit4' : 'Digit8'); await klatki(3);
+          if (bok) {
+            for (const type of ['mousePressed','mouseReleased']) {
+              await cdp.send('Input.dispatchMouseEvent', {type, ...p, button:'right', buttons:type === 'mousePressed' ? 2 : 0, clickCount:1});
+            }
+            await klatki(2);
+            if (await json(`${W}.superbron().wybor`)) throw Error('PPM nie anulował celowania');
+            await klawisz('Digit8'); await klatki(2);
+          }
+          await mysz('mousePressed',0,1);
+          if (bok) await mysz('mouseMoved',85,1);
+          await klatki(4); await zrzut(nazwa + '-celownik');
+          await mysz('mouseReleased',bok ? 85 : 0,0);
+          const lad = await zatrzymaj("s.faza === 'ladowanie' && s.u >= 0.6");
+          if (lad.celId !== id || !!lad.poziom !== bok) throw Error('Błędny cel lub gest ' + nazwa);
+          if (bok) await zrzut(nazwa + '-ladowanie');
+          if (hex) {
+            // Kolejny kadłub dokładnie za punktem kliknięcia, na torze przedłużonym w 3D.
+            await json(`${W}.dodajOkret('bellator',{x:${2*lad.cx-lad.ax},y:${2*lad.cy-lad.ay},z:${2*lad.cz-lad.az},kurs:0.72})`);
+            await json(`${HAK}.kamera({tryb:'wolna',az:0,kat:46,przes:[-1800,1450,125],zoom:0.31})`);
+            await klatki(5); await zrzut(nazwa + '-ladowanie');
+          }
+          await json("document.body.classList.add('bez-hud')");
+          const strzal = await zatrzymaj("s.faza === 'strzal' && s.u >= " + (hex ? '0.34' : '0.45'));
+          await zrzut(nazwa + '-strzal');
+          const ile = await json('window.WeaponFx.dziala3D.ile');
+          const koniec = await zatrzymaj("!s.faza && s.strzal === 1");
+          if (!ile || !koniec.belki || !koniec.plyty) throw Error('Brak efektu lub uszkodzeń ' + JSON.stringify(koniec));
+          if (args.tarcze === 'wl' && koniec.tarcze !== (hex ? 2 : 1)) throw Error('Ominięta tarcza ' + nazwa);
+          await json(`${HAK}.kamera({tryb:'wolna',az:-5,kat:56,przes:[-2000,1850,100],zoom:0.96})`);
+          await klatki(5); await zrzut(nazwa + '-kadlub');
+          if (nazwa === 'pion') {
+            const teraz = await json('window.SimClock.sim');
+            await zatrzymaj(`window.SimClock.sim >= ${teraz+2.5}`);
+            await zrzut('pion-po-cieciu');
+            const okret = (await json(`${W}.okrety()`)).find(o => o.id === id);
+            if (okret.czesci < 2) throw Error('Kadłub pozostał w całości ' + JSON.stringify(okret));
+            koniec.czesci = okret.czesci;
+          }
+          raport.sceny[sc][nazwa] = { strzal, ile, koniec };
+          await json("document.body.classList.remove('bez-hud')");
+        }
+        await json(`${W}.ustawAuto(1,true)`);
+        await json(`${HAK}.ustaw({pauza:false})`);
+        await json(`${HAK}.kamera({tryb:'zablokowana',przes:[0,0,0]})`);
+      } else if (sc === 'dziala3D' || sc === 'yamatoCapital') {
+        // Salwy w cel nad lub pod Atlasem. Pocisk w pauzie w poprzek i wzdłuż lotu, trafienie, wyrzut.
+        const W = HAK + '.walka';
         const zatrzymaj = async (warunek) => json(`(async () => {
           const gra = ${HAK}, fx = window.WeaponFx, start = performance.now();
           gra.ustaw({ pauza: false });
@@ -3102,18 +3248,31 @@ try {
         })()`);
         raport.sceny[sc] = {};
         await json("document.body.classList.add('bez-hud')");
-        for (const grupa of [1, 2]) {
-          const nazwa = grupa === 1 ? 'tempest' : 'yamato';
+        for (const proba of sc === 'yamatoCapital' ? [2, -2] : [1, 2]) {
+          const grupa = Math.abs(proba), dol = proba < 0, wysokosc = dol ? -1200 : 440;
+          const rodzina = grupa === 1 ? 'tempest' : 'yamato', nazwa = dol ? 'yamato-dol' : rodzina;
+          const srodek = [-3100, 475, wysokosc / 2], cel = [-6200, 950, wysokosc];
+          const ustawKamere = async (przes, zoom, az, kat) => {
+            await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az}, kat: ${dol ? 180 - kat : kat}, zoom: ${zoom}, przes: [${przes}] })`);
+            await klatki(4);
+          };
+          const kadr = async (opis, ...poza) => { await ustawKamere(...poza); await zrzut(nazwa + '-' + opis); };
           await json(`${HAK}.ustaw({ pauza: false })`); await json(`${HAK}.reset()`); await klatki(10);
-          const gr = (await json(`${W}.okrety()`)).find((o) => o.gracz).pozycja;
-          const id = await json(`${W}.dodajOkret('bellator', { x: ${gr[0] - 6200}, y: ${gr[1] + 950}, z: ${gr[2] + 440}, kurs: 1.57 })`);
-          await klatki(6);
           await json(`${W}.ustaw({ grupa: ${grupa} })`);
+          for (const o of await json(`${W}.okrety()`)) if (!o.gracz) await json(`${W}.usunOkret(${o.id})`);
+          await ustawKamere(srodek, 0.18, 0, 40);
+          const gr = (await json(`${W}.okrety()`)).find((o) => o.gracz).pozycja;
+          const id = await json(`${W}.dodajOkret('bellator', { x: ${gr[0] + cel[0]}, y: ${gr[1] + cel[1]}, z: ${gr[2] + cel[2]}, kurs: 1.57 })`);
+          await klatki(6);
           await json(`${W}.celuj({ okret: ${id}, lokalny: [0, 0, 0] })`);
-          await czekaj(2600);
+          // Capital obraca się o 32°/s. Daj także wieżom na rufie czas na złożenie się do salwy.
+          const pocz = await json('window.SimClock.sim');
+          await zatrzymaj(`window.SimClock.sim >= ${pocz + (grupa === 2 ? 3.8 : 2.6)}`);
+          const bateria = (await json(`${W}.grupy()`)).find(g => g.grupa === grupa);
+          if (grupa === 2 && (bateria.bron !== 'special_yamato_cannon' || bateria.wieze !== 8)) throw Error('Brak ośmiu Yamato Capital');
           const traf = await json('window.WeaponFx.stats.impacts');
           await json(`${W}.ogien(true)`);
-          await zatrzymaj(`fx._active.some(s => s.family === '${nazwa}' && s.bullet.age >= 0.045)`);
+          await zatrzymaj(`fx._active.some(s => s.family === '${rodzina}' && s.bullet.age >= 0.045)`);
           await json(`${W}.ogien(false)`);
           const lot = await json(`(() => {
             const d = window.WeaponFx.dziala3D;
@@ -3121,17 +3280,31 @@ try {
             return d.ile && [d.dane[0] + d.ox - o.X - ${gr[0]}, d.dane[1] + d.oy - o.Y - ${gr[1]}, d.dane[2] - ${gr[2]}];
           })()`);
           if (!lot) throw Error('Brak pocisku w pauzie: ' + nazwa);
-          await kadr(nazwa + '-salwa', [-3100, 475, 220], 0.18, 0, 40);
-          await kadr(nazwa + '-lot', lot, 1.75, 12, 66);
-          await kadr(nazwa + '-wzdluz', lot, 1.75, -92, 86);
+          if (grupa === 2) {
+            const wylot = await json(`(() => {
+              const d = window.WeaponFx.dziala3D, o = ${HAK}.stats().poczatek;
+              const e = d.zdarzenia.slice(0, d.aktywne).find(z => z.capital && z.srodek && !z.traf && z.pelne && z.czas >= ${pocz}
+                && (z.pz - ${gr[2]}) * ${dol ? -1 : 1} > 0 && z.py - o.Y - ${gr[1]} < 400);
+              return e && [e.px - o.X - ${gr[0]}, e.py - o.Y - ${gr[1]}, e.pz - ${gr[2]}];
+            })() || null`);
+            if (!wylot) throw Error('Brak błysku środkowej lufy Yamato Capital');
+            await kadr('atlas', [0, 0, 0], 0.69, -29, 47);
+            await kadr('wylot', wylot, 5, 23, 31);
+          }
+          await kadr('salwa', srodek, 0.18, 0, 40);
+          await kadr('lot', lot, 1.75, 12, 66);
+          await kadr('wzdluz', lot, 1.75, -92, 86);
+          // Efekty odległe od kadru są odrzucane przy rejestracji. Przed trafieniem pokaż cel.
+          await ustawKamere(cel, 1.35, 44, 58);
           await zatrzymaj(`fx.stats.impacts > ${traf}`);
-          await kadr(nazwa + '-trafienie', [-6200, 950, 440], 1.35, 44, 58);
+          await kadr('trafienie', cel, 1.35, 44, 58);
           const t = await json('window.SimClock.sim');
           await zatrzymaj(`window.SimClock.sim >= ${t + (grupa === 1 ? 0.075 : 0.14)}`);
-          await kadr(nazwa + '-wyrzut', [-6200, 950, 440], 1.35, 44, 58);
-          await kadr(nazwa + '-burta', [-6200, 950, 440], 1.15, 5, 76);
+          await kadr('wyrzut', cel, 1.35, 44, 58);
+          await kadr('burta', cel, 1.15, 5, 76);
           const stan = await json(`${W}.stats()`);
-          raport.sceny[sc][nazwa] = { lot, stan };
+          raport.sceny[sc][nazwa] = { lot, bateria, stan };
+          if (stan.obraz.bledyFx || stan.fx.trafieniaWlasne) throw Error('Błąd efektu lub trafienie własnego okrętu: ' + nazwa);
           if (!stan.fx.trafieniaOkretow[id]) throw Error('Brak trafienia w cel: ' + nazwa);
         }
         await json("document.body.classList.remove('bez-hud')");
@@ -3424,8 +3597,8 @@ try {
         const nastawyPrzedZasiegami = await json(`${HAK}.walka.nastawy?.() ?? null`);   // przywracane na końcu sceny
         // ZASIĘGI BRONI POD 3D (zadanie użytkownika 12-14: „strzelam do połowy odległości”): sam Atlas (kukły startowe
         // usunięte) i Bellator 5600 j. od niego (przed dziobem, lekko w prawo, 120 j. niżej — start przy ringu Ziemi jak na
-        // zrzucie użytkownika). ×1 (dawny: Tempest 2250 j., Yamato 3000 j. — pociski gasną w połowie drogi), ×2 (4500 /
-        // 6000 j.) i ×3 (6750 / 9000 j.), działa i bateria osobno, przed / po; potem ×2 z celem w ruchu (150 j/s w poprzek)
+        // zrzucie użytkownika). ×1 (Tempest 2250 j., Yamato Capital 3500 j.), ×2 (4500 / 7000 j.)
+        // i ×3 (6750 / 10500 j.), działa i bateria osobno, przed / po; potem ×2 z celem w ruchu (150 j/s w poprzek)
         // i kamera wolna oddalona — błyski, pociski i trafienia dalej w kadrze efektów.
         if (await json(`${HAK}.naped ? true : false`)) await json(`${HAK}.naped.przerwij()`);
         const wyn = { przebiegi: {} };
@@ -4582,6 +4755,113 @@ try {
         await json(`${HAK}.reset()`); await czekaj(300);
         raport.sceny.atmosfera = { R, atm, slonce: sl, nDzien, nTerm, wyniki, gpu };
         console.log(`atmosfera: GPU [ms, z powłoką / bez] ${JSON.stringify(gpu)}`);
+      } else if (sc === 'dolneBaterie') {
+        // Kamera pod kadłubem. Kukły używają zwykłych rozkazów workera i wspólnej partii wież.
+        const w = `${HAK}.walka`, auto = await json(`${w}.auto()`);
+        const wyniki = raport.sceny.dolneBaterie = {}, obrona = await json(`${w}.obrona().tryb`);
+        await json(`${HAK}.reset()`); await klatki(5);
+        for (const o of await json(`${w}.okrety()`)) if (!o.gracz) await json(`${w}.usunOkret(${o.id})`);
+        for (const gr of [1, 2]) await json(`${w}.ustawAuto(${gr}, false)`);
+        await json(`${w}.ustawObrone('wrogowie')`);
+        // Do zdjęć spodu odwracamy elewację istniejącego światła w tej scenie.
+        // Zwykła elewacja gry oświetla tylko pokład, także wysoko nad Słońcem.
+        const lampa = "(await import('/src/data/kierunekSwiatlaSlonca.js')).SWIATLO_SLONCA";
+        const elewacja = await json(`(async () => { const s = ${lampa}, e = s.elewacja; s.elewacja = -52; return e; })()`);
+        await json("document.body.classList.add('bez-hud')");
+        const gracz = (await json(`${w}.okrety()`)).find(o => o.gracz);
+        const [x, y, z] = gracz.pozycja;
+        for (const [k, szer] of Object.entries({ atlas: 2420, bellator: 960, 'iron-skull': 1010, hasta: 370, custos: 227, frachtowiec: 740 })) {
+          const pd = k === 'frachtowiec', grupa = k === 'atlas' || k === 'iron-skull' ? 2 : 1;
+          const id = await json(`${HAK}.ai.dodajW('${k}', {x:${x-3000}, y:${y+550}, z:${z}, kurs:0, strona:'neutralny', ai:false})`);
+          await klatki(4);
+          const p = (await json(`${w}.okrety()`)).find(o => o.id === id).pozycja;
+          const przes = p.map((v, i) => v - gracz.pozycja[i]);
+          const kadr = async (kat, az) => {
+            await json(`${HAK}.kamera(${JSON.stringify({tryb: 'wolna', az, kat, przes, zoom: W/szer})})`);
+            await klatki(5);
+          };
+          await kadr(169, 0); await zrzut(`${k}-dno`);
+          const napastnik = pd && await json(`${HAK}.ai.dodajW('bellator', {x:${p[0]}, y:${p[1]-4800}, z:${p[2]-3500}, kurs:0, ai:false})`);
+          // Kadr gotowy przed salwą, bo impuls Heliosa trwa tylko 90 ms.
+          await kadr(pd ? 142 : 126, pd ? 166 : -12);
+          const przed = await json(`${w}.stats().obraz`);
+          const impuls = await json(`(async () => {
+            const g = ${HAK}, w = g.walka, t = performance.now(), przed = w.stats().obraz;
+            const fx = g.wnetrze.Core3D.fx;
+            const bron = ${pd} && (await import('/src/3d/weapons/weaponFx.js')).WeaponFx;
+            const n = bron && bron.stats.pulses;
+            if (${pd}) { w.obronaOkretu(${id}, true); w.salwaOkretu(${napastnik}, ${id}); }
+            else w.ogienOkretu(${id}, ${grupa}, [${p[0]+2400}, ${p[1]+900}, ${p[2]-1400}]);
+            while (performance.now() - t < 18000) {
+              await g.runFrames(1);
+              const s = w.stats().obraz;
+              if (${pd} ? s.wiazki > przed.wiazki : s.strzaly > przed.strzaly) break;
+            }
+            g.ustaw({pauza:true});
+            // Pauza gry zatrzymuje fizykę. Efekty liczą czas klatki także w pauzie.
+            // Do odczytu PNG utrzymujemy zegar efektów na klatce impulsu.
+            if (bron) {
+              const teraz = fx._clockMs, klatka = fx.frame;
+              fx.frame = function(...args) { args[6] = teraz; return klatka.apply(this, args); };
+              return bron.stats.pulses - n;
+            }
+          })()`);
+          try { await zrzut(`${k}-ogien`); }
+          finally { if (pd) await json(`delete ${HAK}.wnetrze.Core3D.fx.frame`); }
+          const s = await json(`${w}.stats()`);
+          wyniki[k] = { strzaly: s.obraz.strzaly - przed.strzaly, wiazki: s.obraz.wiazki - przed.wiazki, wlasne: s.fx.trafieniaWlasne, bledy: s.obraz.bledyFx };
+          if (pd) wyniki[k].impulsy = impuls;
+          if (s.fx.trafieniaWlasne || s.obraz.bledyFx || s.wieze3D.pominiete || !(pd ? impuls && wyniki[k].wiazki : wyniki[k].strzaly)) kod = 1;
+          await json(`${HAK}.ustaw({pauza:false})`); await json(`${w}.usunOkret(${id})`);
+          if (pd) await json(`${w}.usunOkret(${napastnik})`);
+        }
+        await json("document.body.classList.remove('bez-hud')");
+        await json(`(async () => { ${lampa}.elewacja = ${elewacja}; })()`);
+        await json(`${HAK}.kamera({tryb:'zablokowana',przes:[0,0,0],zoom:${H/4800}})`);
+        await json(`${HAK}.reset()`);
+        await json(`${w}.ustawObrone('${obrona}')`);
+        for (const gr of [1, 2]) await json(`${w}.ustawAuto(${gr}, ${auto[gr]})`);
+      } else if (sc === 'pirackieDziala') {
+        // Salwa samego Iron Skulla na wzniesiony cel. Ten sam kadr przed obrotem i po nim.
+        const w = `${HAK}.walka`, ai = `${HAK}.ai`, auto = await json(`${w}.auto()`);
+        await json(`${HAK}.reset()`); await klatki(5);
+        for (const o of await json(`${w}.okrety()`)) if (!o.gracz) await json(`${w}.usunOkret(${o.id})`);
+        await json(`${w}.ustawAuto(1, false)`); await json(`${w}.ustawAuto(2, false)`);
+        const g = (await json(`${w}.okrety()`)).find(o => o.gracz).pozycja;
+        const id = await json(`${ai}.dodajW('iron-skull', {x:${g[0]+1900}, y:${g[1]+3300}, z:${g[2]-400}, kurs:0, ai:false})`);
+        await klatki(5);
+        const kadr = async (nazwa, az, kat, zoom) => {
+          const p = (await json(`${w}.okrety()`)).find(o => o.id === id).pozycja;
+          const przes = p.map((v, i) => v - g[i]);
+          await json(`${HAK}.kamera(${JSON.stringify({tryb: 'wolna', az, kat, zoom, przes})})`);
+          await klatki(5); await zrzut(nazwa);
+        };
+        await json("document.body.classList.add('bez-hud')");
+        await kadr('piraci-spoczynek', 22, 46, W / 1050);
+        await json(`${ai}.wlacz(${id}, true)`);
+        const czekajNaSalwe = (bron, prog) => json(`(async () => {
+          const g = ${HAK}, t = performance.now();
+          g.ustaw({pauza:false});
+          while (performance.now() - t < 18000) {
+            await g.runFrames(1);
+            const s = g.walka.stats();
+            if (s.obraz.${bron} >= ${prog} && s.pociski > 0) { g.ustaw({pauza:true}); return g.ai.strzaly()[${id}]; }
+          }
+          return 0;
+        })()`);
+        const przed = (await json(`${w}.stats()`)).obraz;
+        const lekkie = await czekajNaSalwe('kiel', przed.kiel + 6);
+        await kadr('piraci-kiel', 22, 46, W / 1050);
+        const strzaly = await czekajNaSalwe('rozpruwacz', przed.rozpruwacz + 2);
+        await kadr('piraci-salwa', 22, 46, W / 1050);
+        await kadr('piraci-gora', 0, 8, W / 1000);
+        const s = await json(`${w}.stats()`);
+        raport.sceny.pirackieDziala = { strzaly, ...s };
+        if (!lekkie || !strzaly || s.fx.trafieniaWlasne || s.obraz.bledyFx || s.wieze3D.pominiete) kod = 1;
+        await json("document.body.classList.remove('bez-hud')");
+        await json(`${HAK}.kamera({tryb:'zablokowana',przes:[0,0,0],zoom:${H/4800}})`);
+        await json(`${HAK}.ustaw({pauza:false})`); await json(`${HAK}.reset()`);
+        for (const gr of [1, 2]) await json(`${w}.ustawAuto(${gr}, ${auto[gr]})`);
       } else if (sc === 'szkielet') {
         // Atlas i każda kukła z bliska (z góry i z boku, obie kamery): czy bryły belek przebijają poszycie (obraz = fizyka)
         await json(`${HAK}.reset()`); await czekaj(400);
@@ -6032,17 +6312,60 @@ try {
         await klik('[data-model="frachtowiec"] .tn [data-jeden]');
         await klik('[data-model="iron-skull"] .piraci [data-jeden]');
         await sprawdz(1, 1);
+        const ileWiez = () => json(`${HAK}.walka.stats().wieze3D.wieze`);
+        const przedEskorta = await ileWiez();
+        await klik('[data-model="custos"] .tn [data-jeden]');
+        if (await ileWiez() !== przedEskorta + 4) throw new Error('floty: brakuje wież Custosa w pauzie');
+        await klik('[data-model="hasta"] .piraci [data-jeden]');
+        if (await ileWiez() !== przedEskorta + 12) throw new Error('floty: brakuje wież Hasty w pauzie');
+        await sprawdz(2, 2);
+        const stan = await json(`${HAK}.ai.stan()`), gracz = stan.find((o) => o.gracz);
+        const kam = await json(`${HAK}.stats().kamera`);
+        await json("document.body.classList.add('bez-hud')");
+        for (const [model, strona] of [['custos', 'tn'], ['hasta', 'piraci']]) {
+          const cel = stan.find((o) => o.model === model && o.strona === strona);
+          if (!cel) throw new Error(`floty: brak ${model} po stronie ${strona}`);
+          const przes = cel.pozycja.map((x, i) => x - gracz.pozycja[i]);
+          await json(`${HAK}.kamera({ tryb:'wolna', az:70, kat:42, zoom:3, przes:[${przes}] })`);
+          await klatki(6);
+          await zrzut(`floty-${model}`);
+        }
+        await json(`${HAK}.kamera(${JSON.stringify({ ...kam, przes: kam.ofs })})`);
+        await json("document.body.classList.remove('bez-hud')");
         await klik('[data-ile="3"]');
         await klik('[data-model="atlas"] .tn [data-zmien="1"]');
-        await klik('[data-flota="tn"]'); await sprawdz(5, 1);
-        await klik('[data-flota="piraci"]'); await sprawdz(5, 4);
+        await klik('[data-flota="tn"]'); await sprawdz(6, 2);
+        await klik('[data-flota="piraci"]'); await sprawdz(6, 5);
         await klik('[data-perf]');
         await klik(`[data-ile="${n}"]`);
         await zrzut('floty-sklad');
         await klik('[data-bitwa]'); await sprawdz(n, n);
+        // Ta sama pauza i to samo ustawienie okrętów. Każdy poziom musi działać też na posiłkach z panelu.
+        await klawisz('F2'); await klatki(4);
+        const kolizjaPaneli = await json(`(() => {
+          const a = document.getElementById('przelaczniki-panel').getBoundingClientRect();
+          const b = document.getElementById('perf-gry').getBoundingClientRect();
+          return b.width > 0 && b.left < a.right && a.left < b.right && b.top < a.bottom && a.top < b.bottom;
+        })()`);
+        if (kolizjaPaneli) throw new Error('floty: nakładka wydajności zasłania panel F2');
+        const wiezePrzedLod = await ileWiez();
+        for (const l of [2, 1, 0.5, 0, -1]) {
+          await klik(`[data-id="lodFloty"][data-wartosc="${l}"]`);
+          const s = await json(`${HAK}.stats()`);
+          const poziomy = s.okretyObraz.map(o => o.lod);
+          if (l >= 0 && !poziomy.every(p => p === l)) throw new Error(`floty: wymuszono LOD ${l}, jest ${poziomy}`);
+          if (await ileWiez() !== wiezePrzedLod) throw new Error(`floty: zmiana liczby wież przy LOD ${l}`);
+          if (l < 0 && s.uwagi.some(u => /^LOD /.test(u))) throw new Error(`floty: niepełny zestaw LOD — ${s.uwagi}`);
+        }
+        await zrzut('floty-lod');
+        await klawisz('F2'); await klatki(4);
         await json(`${HAK}.ustaw({pauza:false})`);
         const t0 = Date.now();
-        while ((await json(`${HAK}.stats().fizyka.czas`)) < 3 && Date.now() - t0 < 45000) await klatki(4);
+        // Po pierwszej sekundzie rozstawiania całe pięciosekundowe okno P ma już obejmować walkę.
+        while ((await json(`${HAK}.stats().fizyka.czas`)) < 6) {
+          if (Date.now() - t0 > 45000) throw new Error('floty: symulacja nie osiągnęła 6 sekund walki');
+          await klatki(4);
+        }
         const a = await json(`${HAK}.ai.stan()`), strzaly = await json(`${HAK}.ai.strzaly()`);
         const perf = await json(`${HAK}.perf.stan()`);
         const ogien = (s) => a.filter((o) => o.strona === s && strzaly[o.id] > 0).length;

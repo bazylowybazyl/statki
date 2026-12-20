@@ -24,7 +24,7 @@ export const POWER_STARTUP = 1;
 export const POWER_ON = 2;
 export const POWER_SHUTDOWN = 3;
 
-/** Strojenie (konsola: window.ShipPowerTune). Czasy [s] czasu gry, progi obrazu — ułamki fazy. */
+/** Strojenie. Czasy [s] czasu gry, progi obrazu — ułamki fazy. */
 export const SHIP_POWER_TUNE = {
   shutdownTime: 2.0,     // GASZENIE: systemy od razu, światła falą, sygnatura spada do offSignature
   startupTime: 5.0,      // ROZRUCH: koszt wyłączenia — broń i tarcza dopiero na końcu
@@ -86,7 +86,7 @@ export function shipPowerDown(entity) {
 export function powerAllowsEngines(entity, T = SHIP_POWER_TUNE) {
   const s = entity?.shipPower;
   if (!s || s.state === POWER_ON) return true;
-  if (s.state === POWER_STARTUP) return s.t >= T.enginesAt * T.startupTime;
+  if (s.state === POWER_STARTUP) return s.t + 1e-9 >= T.enginesAt * T.startupTime;
   return false;
 }
 
@@ -193,8 +193,8 @@ export function stepShipPower(entity, dt, T = SHIP_POWER_TUNE) {
   const s = entity?.shipPower;
   if (!s || !(dt > 0)) return -1;
   s.t += dt;
-  if (s.state === POWER_STARTUP && s.t >= T.startupTime) { s.state = POWER_ON; s.t = 0; return POWER_ON; }
-  if (s.state === POWER_SHUTDOWN && s.t >= T.shutdownTime) { s.state = POWER_OFF; s.t = 0; return POWER_OFF; }
+  if (s.state === POWER_STARTUP && s.t + 1e-9 >= T.startupTime) { s.state = POWER_ON; s.t = 0; return POWER_ON; }
+  if (s.state === POWER_SHUTDOWN && s.t + 1e-9 >= T.shutdownTime) { s.state = POWER_OFF; s.t = 0; return POWER_OFF; }
   return -1;
 }
 
@@ -265,5 +265,3 @@ export function floodFlicker(t, seed, u) {
   const r = h - Math.floor(h);
   return r < 0.55 * (1 - u) ? 0.08 : 1;
 }
-
-if (typeof window !== 'undefined') window.ShipPowerTune = SHIP_POWER_TUNE;

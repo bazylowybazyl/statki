@@ -60,6 +60,26 @@ test('małe cele: atrapa myśliwca — dodaj, ruch, trafienie odcinkiem w ruchu 
   M.usun(m2.slot, m2.gen); assert.equal(M.zyje[m2.slot], 0);
 });
 
+test('przyspieszenie rakiety wymaga kolejnych próbek w tym samym wcieleniu slotu', () => {
+  const M = new MaleCele(1);
+  const dodaj = () => M.dodaj(RODZAJ_MALEGO.RAKIETA, 0, 'piraci', 6, 60, 0, 0, 0, 0, 0, 0, -1, -1);
+  const s = dodaj(), gen = M.gen[s];
+  const odczyt = () => [M.ax[s], M.ay[s], M.az[s]];
+  const krok = (v) => { M.nowyKrok(); M.przesun(s, gen, 0, 0, 0, v, -v, 2 * v); };
+  krok(100);
+  assert.deepEqual(odczyt(), [0, 0, 0]);
+  krok(105);
+  assert.deepEqual(odczyt(), [5 / DT, -5 / DT, 10 / DT]);
+  M.nowyKrok();
+  krok(80);
+  assert.deepEqual(odczyt(), [0, 0, 0], 'przerwa w śledzeniu');
+  krok(85);
+  M.usun(s, gen);
+  assert.equal(dodaj(), s);
+  krok(100);
+  assert.deepEqual(odczyt(), [0, 0, 0], 'nowa rakieta ignoruje spóźniony pomiar poprzedniej');
+});
+
 test('małe cele: wrogość stron po indeksach, pula pełna, rakiety — punkty życia i kula z broni', () => {
   const M = new MaleCele(2);
   const a = M.dodaj(RODZAJ_MALEGO.MYSLIWIEC, 0, 'piraci', 10, 50, 0, 0, 0, 0, 0, 0, -1, -1);

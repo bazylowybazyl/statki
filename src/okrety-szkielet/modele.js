@@ -5,7 +5,8 @@
 // `szkielet-fizyka.json` (węzły, belki, stężenia), `plyty.json` (obiekty z mocowaniami), `<glb>` (płyty i części jako
 // osobne obiekty). Strona pokazuje okręt, gdy wszystkie trzy istnieją. `uklad` — skala i przesunięcie modelu do skali
 // gry (jak `uklad` w `scripts/statki-glb-gry.mjs`: x' = s·x + dx, y' = s·y + dy, z' = s·z).
-// `naped` — klasa kadłuba w tabeli lotu gry (`createDriveTransmission({ hullClass })`), tylko dla okrętu gracza.
+// `naped` — klasa kadłuba w tabeli lotu gry (`createDriveTransmission({ hullClass })`), także dla pilota AI.
+// `klasaWiez` — skala uzbrojenia na gniazdach z Blendera (domyślnie L).
 //
 // TWARDOŚĆ (12-09, użytkownik: „Atlas ma zniszczony przód, chciałbym, żeby ledwo to poczuł — był wytrzymalszy —
 // a Bellator łatwiej się poddawał niszczeniu. Coś jak twardość jest potrzebne”): JEDNA liczba na okręt, `twardosc`
@@ -16,7 +17,7 @@
 // - wytrzymałość belek na uplastycznienie i zerwanie,
 // - wytrzymałość mocowań płyt (próg rozciągnięcia i wygięcia) i HP płyt — ten sam pocisk zrywa w twardszy mniej płyt.
 // Wartości startowe (relacja jak w tabeli pancerza zderzeń gry `HULL_COLLISION_ARMOR`: Atlas 16 > pancernik 3 >
-// frachtowiec 1, ściśnięta): Atlas 4, pancerniki 0,6, frachtowiec 0,3.
+// frachtowiec 1, ściśnięta): Atlas 4, pancerniki 0,6, niszczyciel 0,5, fregata 0,4, frachtowiec 0,3.
 // MASA z OBJĘTOŚCI modelu (pole rzutu × wysokość z mapy wysokości) × gęstość dobrana tak, że Bellator ma dawną masę
 // z pola (1,19 × pole) — Atlas wychodzi ~7 × Bellatora (z samego pola: 3,6 ×).
 
@@ -25,8 +26,11 @@ export const DANE_SZKIELETU = '/assets/statki-szkielet';
 const B = DANE_SZKIELETU;
 
 export const MODELE_SZKIELETU = Object.freeze({
-  atlas: Object.freeze({ nazwa: 'Atlas', kat: `${B}/atlas`, glb: 'atlas-plyty.glb', uklad: null, naped: 'atlas', klasa: 'superkapitał', twardosc: 4 }),
+  atlas: Object.freeze({ nazwa: 'Atlas', kat: `${B}/atlas`, glb: 'atlas-plyty.glb', uklad: null, naped: 'atlas', klasa: 'superkapitał', klasaWiez: 'Capital', twardosc: 4 }),
+  'supercapital-mars': Object.freeze({ nazwa: 'Mars', kat: `${B}/supercapital-mars`, glb: 'supercapital-mars-plyty.glb', uklad: null, naped: 'atlas', klasa: 'superkapitał', klasaWiez: 'Capital', twardosc: 4 }),
   bellator: Object.freeze({ nazwa: 'Bellator', kat: `${B}/pancernik-tn`, glb: 'pancernik-tn-plyty.glb', uklad: null, naped: 'battleship', klasa: 'pancernik', twardosc: 0.6, stabilizator: 2 }),
+  hasta: Object.freeze({ nazwa: 'Hasta', kat: `${B}/niszczyciel-tn`, glb: 'niszczyciel-tn-plyty.glb', uklad: null, naped: 'destroyer', klasa: 'niszczyciel', klasaWiez: 'M', twardosc: 0.5, stabilizator: 2 }),
+  custos: Object.freeze({ nazwa: 'Custos', kat: `${B}/fregata-tn`, glb: 'fregata-tn-plyty.glb', uklad: null, naped: 'frigate', klasa: 'fregata', klasaWiez: 'S', twardosc: 0.4, stabilizator: 2 }),
   frachtowiec: Object.freeze({ nazwa: 'Frachtowiec TN M', kat: `${B}/frachtowiec-tn`, glb: 'frachtowiec-tn-plyty.glb',
     uklad: Object.freeze({ s: 0.556632, dx: 2.186, dy: 0 }), naped: 'battleship', klasa: 'frachtowiec', twardosc: 0.3, stabilizator: 2 }),
   'iron-skull': Object.freeze({ nazwa: 'Iron Skull', kat: `${B}/pancernik-piraci`, glb: 'pancernik-piraci-plyty.glb',
@@ -84,7 +88,7 @@ export function stabilizatorModelu(klucz) {
  * (`src/data/ships.js`): Atlas — `rammingMass` 800 tys. (masa taranowania), pancernik — `mass` 50 tys.; frachtowiec TN M
  * nie ma wpisu w tabeli okrętów — masa klasy pancernika (50 tys.), do zmiany, gdy dostanie swój. Bez wpisu — masa z objętości.
  */
-export const MASY_GRY = Object.freeze({ atlas: 800000, bellator: 50000, frachtowiec: 50000, 'iron-skull': 50000 });
+export const MASY_GRY = Object.freeze({ atlas: 800000, 'supercapital-mars': 650000, bellator: 50000, hasta: 25000, custos: 10000, frachtowiec: 50000, 'iron-skull': 50000 });
 export function masaGryModelu(klucz) {
   const m = MASY_GRY[klucz];
   return Number.isFinite(m) && m > 0 ? m : null;

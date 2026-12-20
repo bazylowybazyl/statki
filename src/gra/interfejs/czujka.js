@@ -14,6 +14,7 @@
 // ============================================================
 import { resolveShipSensors } from '../../game/scannerTargeting.js';
 import { getEntitySizeModifier } from '../../game/sensorSystem.js';
+import { powerSensorMul, powerSignatureMul, shipPowerOn } from '../../game/shipPower.js';
 import { visionRangeOf } from '../../game/fogOfWar.js';
 import { SENSOR_DRIVE, DETECTION_TUNE } from '../../game/sensorDetection.js';
 
@@ -25,9 +26,9 @@ export function adapteryObrazuCzujnikow(opcje = {}) {
     isStation: () => false,
     isBuilding: () => false,
     posOf(e, out) { out.x = e.x; out.y = e.y; return out; },
-    passiveOf: (e) => resolveShipSensors(e).passiveRange,
-    activeOf: (e) => resolveShipSensors(e).activeRange,
-    baseSigOf: (e) => getEntitySizeModifier(e),
+    passiveOf: (e) => resolveShipSensors(e).passiveRange * powerSensorMul(e),
+    activeOf: (e) => shipPowerOn(e) ? resolveShipSensors(e).activeRange : 0,
+    baseSigOf: (e) => getEntitySizeModifier(e) * powerSignatureMul(e),
     visionOf: (e) => visionRangeOf(e),
     coverAt: () => DETECTION_TUNE.cover.open,
     identified: () => true,

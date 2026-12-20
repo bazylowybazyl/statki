@@ -72,7 +72,7 @@ test('płyty: wartości okrętu z materiału OBIEKTU (pass cienia podmienia mate
   assert.match(src, /object\?\.material\?\.uniforms/);
 });
 
-test('gniazda: wieże pirackie Iron Skulla bez zastępczego modelu (rysuje je GLB), Bellator — model zamiast części', { skip: !existsSync('assets/statki-szkielet/pancernik-piraci/rzadki/plyty.json') && 'brak danych' }, async () => {
+test('Iron Skull — ruchome wieże z GLB, rozstaw i wyloty luf, bez statycznej kopii', { skip: !existsSync('assets/statki-szkielet/pancernik-piraci/rzadki/plyty.json') && 'brak danych' }, async () => {
   const { parsujGlb } = await import('../src/okrety-szkielet/obraz/glb.js');
   const { daneModelu } = await import('../src/okrety-szkielet/scena.js');
   const { MODELE_SZKIELETU, plikiModelu } = await import('../src/okrety-szkielet/modele.js');
@@ -81,10 +81,32 @@ test('gniazda: wieże pirackie Iron Skulla bez zastępczego modelu (rysuje je GL
     const p = plikiModelu(k), f = (u) => '.' + u, b = readFileSync(f(p.glb));
     return daneModelu(JSON.parse(readFileSync(f(p.szkielet), 'utf8')), JSON.parse(readFileSync(f(p.plyty), 'utf8')), parsujGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), { uklad: MODELE_SZKIELETU[k].uklad, klucz: k });
   };
-  const ws = wiezeModelu(dm('iron-skull'));
-  assert.ok(ws.length > 0);
-  assert.ok(ws.every((w) => w.rodzinaObrazu === null && !w.ukryjCzesc), 'Iron Skull: bez modelu wieży i bez ukrycia części');
-  assert.ok(ws.filter((w) => /tempest|yamato/.test(w.rodzina || '')).length > 0, 'geometria wylotu dalej z rodziny broni');
+  const { wiezaPiracka, dalekaPiracka, odrzutLufy } = await import('../src/3d/okretySzkielet/wiezePirackie.js');
+  const { buildWeapon3D } = await import('../src/3d/ships3d/weapons/weapons3D.js');
+  const d = dm('iron-skull'), ws = wiezeModelu(d);
+  assert.equal(ws.length, 12);
+  assert.ok(ws.every(w => w.ukryjCzesc && w.rodzinaObrazu === w.rodzina && w.skala === d.uklad.s));
+  for (const [id, rodzina, liczba, koniec] of [['pirate_ripper', 'pirateRipper', 4, 162.2], ['pirate_fang', 'pirateFang', 8, 51.68]]) {
+    const wieze = ws.filter(w => w.bron === id && w.rodzina === rodzina);
+    assert.equal(wieze.length, liczba);
+    assert.equal(wieze.filter(w => w.gora === -1).length, 2);
+    const model = wiezaPiracka(d, buildWeapon3D(rodzina));
+    const { obudowy, barrel } = model.parts;
+    assert.equal(obudowy.length, 3);
+    const lod = dalekaPiracka(d, buildWeapon3D(rodzina), model);
+    assert.equal(lod.wariant, model.wariant);
+    assert.equal(lod.parts.obudowy.length, 3);
+    assert.equal(odrzutLufy(model, 0), 0);
+    assert.ok(odrzutLufy(model, 0.05) > odrzutLufy(model, 0.18));
+    assert.equal(odrzutLufy(model, model.powrot), 0);
+    const lufa = barrel.build();
+    assert.ok(Math.abs(Math.max(...lufa.position.filter((_, i) => i % 3 === 0)) + model.trunnion[0] - koniec) < 0.001);
+    for (const w of wieze) {
+      const obudowa = obudowy[model.wariant[w.o]].build();
+      assert.equal(obudowa.triangleCount + model.barrels.length * lufa.triangleCount, d.pj.obiekty[w.o].trojkaty, w.nazwa);
+      assert.ok(Math.max(...obudowa.position.filter((_, i) => i % 3 === 0)) < koniec * 0.5, 'bez nieruchomych luf');
+    }
+  }
   const wb = wiezeModelu(dm('bellator'));
   assert.ok(wb.every((w) => w.ukryjCzesc && w.rodzinaObrazu === w.rodzina));
 });

@@ -56,16 +56,17 @@ test('geometria wież rdzenia = układ modeli broni 3D (czop, lufy, wylot, pochy
     assert.deepEqual([...m.pitch], R.pion, `${fam} pochylenie`);
     assert.deepEqual(m.barrelShift ? [...m.barrelShift] : null, R.przes, `${fam} przesunięcie luf`);
   }
-  for (const id of ['railgun_mk2', 'special_yamato_l', 'laser_pd_mk1', 'ciws_mk1', 'ciws_mk2', 'missile_rack']) {
+  for (const id of ['railgun_mk2', 'special_yamato_l', 'special_yamato_cannon', 'laser_pd_mk1', 'ciws_mk1', 'ciws_mk2', 'missile_rack']) {
     for (const t of ['L', 'Capital']) assert.ok(Math.abs(skalaWiezy(id, t) - weapon3DScale(MASTER_WEAPONS[id], t)) < 1e-12, `${id} skala ${t}`);
   }
 });
 
-test('gniazda: Atlas 12 Tempest + 8 Yamato L + 19 wyrzutni + 19 CIWS, Bellator 20 wież z części GLB (6 CIWS); czop przy obiekcie', BEZ, async () => {
+test('gniazda: Atlas 12 Tempest + 8 Yamato Capital + 19 wyrzutni + 19 CIWS, Bellator 20 wież z części GLB (6 CIWS); czop przy obiekcie', BEZ, async () => {
   const { wiezeModelu, liczbyGrup } = await import('../src/okrety-szkielet/walka/gniazda.js');
   const sc = await scena('atlas', ['bellator']);
   const wa = wiezeModelu(sc.dane('atlas')), wb = wiezeModelu(sc.dane('bellator'));
   assert.deepEqual(liczbyGrup(wa), { 1: 12, 2: 8, 3: 19, 4: 19 });
+  assert.ok(wa.filter(w => w.grupa === 2).every(w => w.bron === 'special_yamato_cannon' && w.rodzinaObrazu === 'yamato'));
   assert.ok(wa.filter((w) => w.grupa === 4).every((w) => w.bron === 'ciws_mk1' && w.rodzinaObrazu === 'ciws1'), 'Atlas: CIWS Mk I z modelem');
   // jedna lufa na zestaw 4 małych gniazd: każde dwie lufy PD dalej niż 30 j. (zestawy w kratce 25 j.)
   const pd = wa.filter((w) => w.grupa === 4);
@@ -102,6 +103,68 @@ test('pocisk trafia okręt w ruchu (odcinek w ruchu względnym) i NIE trafia okr
   assert.ok(A.stan.licz.oderwane > odl0A || A.zerwLicz > 0 || A.stan.hp.some((h, o) => h < A.stan.hpMax[o]), 'A uszkodzony');
   assert.equal(B.stan.licz.oderwane, odl0B); assert.equal(B.zerwLicz, z0B);
   assert.ok(B.stan.hp.every((h, o) => h === B.stan.hpMax[o]), 'B nietknięty');
+});
+
+for (const strona of [1, -1]) test(`Atlas — Yamato Capital strzela z trzech wylotów do celu ${strona > 0 ? 'nad' : 'pod'} kadłubem`, BEZ, async () => {
+  const { ZD_STRZAL, ID_BRONI, ramaWiezy, wylotLufy } = await import('../src/okrety-szkielet/walka/walka.js');
+  const sc = await scena('atlas', []), g = sc.gracz, W = sc.walka, p = g.model.bodies[0].pos;
+  W.ogien(g.id, 2, true, { punkt: [p.x - 2300, p.y + 250, p.z + strona * 650] });
+  const salwy = new Map(), P = [], M = [], L = [], D = [];
+  for (let krok = 0; krok < 245; krok++) {
+    sc.krok();
+    for (let j = 0; j < W.nStrzalow; j++) {
+      const s = j * ZD_STRZAL, i = W.strzaly[s + 11], lufa = W.strzaly[s + 14];
+      assert.equal(ID_BRONI[W.strzaly[s + 9]], 'special_yamato_cannon');
+      const w = g.walka.def[i];
+      assert.equal(w.gora, strona);
+      ramaWiezy(g, w, P, M);
+      wylotLufy(w, g.walka.yaw[i], g.walka.pitch[i], lufa, P, M, L, D);
+      for (let a = 0; a < 3; a++) assert.ok(Math.abs(L[a] - W.strzaly[s + a]) < 0.001);
+      if (!salwy.has(i)) salwy.set(i, []);
+      salwy.get(i).push({ lufa, krok, x: L[0], y: L[1] });
+    }
+  }
+  assert.ok(salwy.size > 0);
+  for (const [i, salwa] of salwy) {
+    assert.equal(g.walka.bron[i].obrazenia, 850);
+    assert.deepEqual(salwa.map(s => s.lufa), [0, 1, 2]);
+    assert.ok(salwa.every(s => s.krok === salwa[0].krok));
+    assert.ok(Math.hypot(salwa[0].x - salwa[2].x, salwa[0].y - salwa[2].y) > 9);
+  }
+});
+
+test('Iron Skull — para Kła razem, Rozpruwacz kolejno z trzech wylotów, także po puszczeniu spustu', BEZ, async () => {
+  const { ramaWiezy, wylotLufy, ID_BRONI, ZD_STRZAL } = await import('../src/okrety-szkielet/walka/walka.js');
+  const { DT } = await import('../src/okrety-szkielet/stale.js');
+  const sc = await scena('iron-skull', []), g = sc.gracz, W = sc.walka;
+  g.ustawPoze(0, 0, 0, 0);
+  const cel = { punkt: [-700, 1212, 180] };
+  for (const gr of [1, 2]) W.ogien(g.id, gr, true, cel);
+  const salwy = new Map(), P = [], M = [], L = [], D = [];
+  let pierwsza = -1;
+  for (let krok = 0; krok < 270; krok++) {
+    sc.krok();
+    for (let j = 0; j < W.nStrzalow; j++) {
+      const s = j * ZD_STRZAL, i = W.strzaly[s + 11], w = g.walka.def[i];
+      assert.equal(ID_BRONI[W.strzaly[s + 9]], w.bron);
+      if (!salwy.has(i)) salwy.set(i, []);
+      const strzaly = salwy.get(i);
+      if (w.bron === 'pirate_ripper' && pierwsza < 0) {
+        pierwsza = i;
+        W.ogien(g.id, 2, false, cel);
+      }
+      ramaWiezy(g, w, P, M);
+      const lufa = W.strzaly[s + 14];
+      assert.equal(lufa, strzaly.length % g.walka.bron[i].lufy);
+      wylotLufy(w, g.walka.yaw[i], g.walka.pitch[i], lufa, P, M, L, D);
+      for (let a = 0; a < 3; a++) assert.ok(Math.abs(L[a] - W.strzaly[s + a]) < 0.001, w.nazwa);
+      strzaly.push(krok);
+    }
+  }
+  assert.ok([...salwy].some(([i, s]) => g.walka.def[i].bron === 'pirate_fang' && s.length >= 2 && s[0] === s[1]));
+  const ciezka = salwy.get(pierwsza);
+  assert.equal(ciezka?.length, 3);
+  for (let i = 1; i < 3; i++) assert.ok(Math.abs((ciezka[i] - ciezka[i - 1]) * DT - 0.12) < DT);
 });
 
 test('dziedziczenie prędkości: pocisk = prędkość broni wzdłuż lufy + 100% prędkości wylotu okrętu', BEZ, async () => {
@@ -152,6 +215,7 @@ test('cel 400 j. wyżej i niżej: lufy w górę / w dół w swoim zakresie, poci
 
 test('linia ognia: wieża nie strzela przez własny kadłub; cel pod kadłubem — górne wieże milczą', BEZ, async () => {
   const { liniaPrzezKadlub } = await import('../src/okrety-szkielet/walka/celowanie.js');
+  const { ZD_STRZAL } = await import('../src/okrety-szkielet/walka/walka.js');
   const sc = await scena('atlas', ['bellator']);
   const d = sc.dane('atlas'), M = d.mapa;
   // odcinek z prawej burty na lewą na wysokości pokładu — przez kadłub; ten sam 300 j. nad pokładem — wolny
@@ -162,19 +226,32 @@ test('linia ognia: wieża nie strzela przez własny kadłub; cel pod kadłubem �
   sc.walka.ogien(g.id, 1, true, { punkt: [b.pos.x, b.pos.y, b.pos.z - 800] });
   sc.walka.ogien(g.id, 2, true);
   let n = 0;
-  for (let k = 0; k < 240; k++) { sc.krok(); n += sc.walka.nStrzalow; }
-  assert.equal(n, 0, `strzały przez kadłub: ${n}`);
-  // cel na lewo od Atlasa na wysokości pokładu: wieże prawej burty (y < 0 w ramie M) nie strzelają
+  for (let k = 0; k < 240; k++) {
+    sc.krok();
+    for (let s = 0; s < sc.walka.nStrzalow; s++) {
+      const w = g.walka.def[sc.walka.strzaly[s * ZD_STRZAL + 11]];
+      assert.equal(w.gora, -1, `strzał przez kadłub z ${w.nazwa}`);
+      n++;
+    }
+  }
+  assert.ok(n > 0, 'dolne wieże ostrzeliwują cel pod kadłubem');
+  // Cel po lewej na wysokości pokładu. Dolna wieża na dziobie może strzelić pod kadłubem.
   sc.walka.ogien(g.id, 0, false);
   const R = g.model.ramaM.R;
   const lewo = [b.pos.x + R[1] * 3000, b.pos.y + R[4] * 3000, b.pos.z + 20];
   sc.walka.ogien(g.id, 1, true, { punkt: lewo });
-  const zPrawej = new Set();
+  let naLewo = 0;
   for (let k = 0; k < 300; k++) {
     sc.krok();
-    for (let s = 0; s < sc.walka.nStrzalow; s++) { const w = g.walka.def[sc.walka.strzaly[s * 15 + 11]]; if (w.p[1] < -60) zPrawej.add(w.nazwa); }
+    for (let s = 0; s < sc.walka.nStrzalow; s++) {
+      const j = s * ZD_STRZAL, w = g.walka.def[sc.walka.strzaly[j + 11]];
+      const od = g.model.doRamyT(sc.walka.strzaly, j, []), doCelu = g.model.doRamyT(lewo, 0, []);
+      assert.equal(liniaPrzezKadlub(M, ...od, ...doCelu), false, `strzał przez kadłub z ${w.nazwa}`);
+      if (w.p[1] < -60) assert.equal(w.gora, -1, `górna wieża prawej burty strzeliła przez pokład z ${w.nazwa}`);
+      naLewo++;
+    }
   }
-  assert.equal(zPrawej.size, 0, `wieże prawej burty strzelały w lewo przez kadłub: ${[...zPrawej]}`);
+  assert.ok(naLewo > 0, 'wieże z wolną linią ognia strzelają w lewo');
 });
 
 test('wieża ginie z płytą: obiekt mocowania oderwany → wieża martwa, nie strzela; reszta dalej', BEZ, async () => {

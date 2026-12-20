@@ -82,6 +82,9 @@ test('gniazda: każdy marker edytora Atlasa ma gniazdo 3D w tym samym miejscu (�
 
 // Końce luf / pojemników ze sprite'ów gry (lokalne jednostki wieży: x wylotu, y osi luf).
 const GAME_MUZZLES = {
+  marsPhobos: [66, [-11, 11]], marsValkyrie: [98, [-20, 20]], marsHydra: [26, [-9, 9]],
+  marsFlak: [50, [-5, 5]], marsPd: [25, [0]],
+  pirateFang: [51.68, [-5.28, 5.28]], pirateRipper: [162.2, [-25, 0, 25]],
   tempest1: [34, [0]], tempest2: [34, [-5, 5]], vulcan: [45, [0]], helios: [47, [-6, 6]], heavy: [42, [0]],
   armata: [55, [0]], beamC: [48, [0]], beamP: [38, [-6, 6]], ciws1: [22, [0]], ciws2: [22, [0]], heliosPd: [18, [0]],
   flakL: [29, [-3.5, 3.5]], flakH: [29, [-3.5, 3.5]], cruise: [16, [-5, 0, 5]], fast: [16, [-5, 0, 5]], osa: [10, [0]],

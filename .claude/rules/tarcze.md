@@ -56,8 +56,10 @@ paths:
   Pole istnieje: przełącznik sceny `sc.tarczeWl` (rozkaz `tarcze(wl)`, przeżywa reset; RDZEŃ DOMYŚLNIE BEZ PÓL — testy,
   dema i narzędzia bez rozkazu liczą jak przed tarczami) i okręt działa (gracz zawsze, NPC — `ok.dzialajacy`; wrak pola
   nie ma). Liczby okrętów: `TARCZE_MODELI` (Atlas 18 000 HP, 150 HP/s po 2,5 s, twardość 2,5 — encja gracza i katalog
-  kadłubów; Bellator i Iron Skull 7 200, 320 HP/s po 5,2 s — szablon pancernika; frachtowiec — bez tarczy, statki ruchu
-  tarcz nie miały). Test pilnuje zgodności z dawnymi tabelami.
+  kadłubów, superkapitał Marsa 16 000 HP przy tej samej odbudowie i twardości co Atlas,
+  Bellator i Iron Skull 7 200, 320 HP/s po 5,2 s, Custos 650, 130 HP/s po 3,6 s, Hasta 2 200,
+  200 HP/s po 4,5 s, frachtowiec bez tarczy). `MODELE_3D` w `shieldPool3D.js` musi pomieścić wszystkie kształty
+  z rejestru, także dla okrętów dodawanych z panelu G. Testy pilnują pojemności i zgodności z tabelami NPC.
 - TRAFIENIE (`walka.js`, `_zderzenie`): odcinek kroku pocisku w RAMIE M okrętu (ten sam ruch względny co kadłub) najpierw
   w pole — `wejscieOdcinkaT` (marsz po cięciwie kuli-obwiedni w krokach ≤ 0,4 × odstęp DŁUGOŚCI ŚWIATA — krok liczony
   w przestrzeni ścieśnionej rósł wzdłuż długiej osi i odcinek po skosie przeskakiwał cienki fragment pola — i bisekcja,
@@ -148,7 +150,7 @@ paths:
   (`'dawny'` | `'uproszczony'`, jak panel), `warstwy(o)`, `dawne`, `widoczne(wl)` (obraz wł. / wył. — pomiar GPU),
   `strojenie` (`TARCZE_3D_STROJENIE`, na żywo), `stres(n)` (sztuczne trafienia TYLKO w obrazie w `n` okrętów — pomiar GPU
   przy pełnej puli).
-- KOKPIT (`kokpitDane.js`): pasek KADŁUBA = płyty (przypięte / wszystkie), pasek TARCZY = HP tarczy, gdy pole istnieje
+- KOKPIT (`kokpitDane.js`): pasek KADŁUBA = nośność z wnętrzności (bez nich procent płyt), pasek TARCZY = HP tarczy, gdy pole istnieje
   (`T.wl` z migawki — przełącznik i nie-wrak — i stan inny niż WYŁ / GASZENIE; rdzeń ładuje HP także bez pola), inaczej 0;
   karta celu tak samo; szkielet (belki) w podpisie celu „SZKIELET %”. Encja interfejsu: `tarcza`, `tarczaMax`,
   `tarczaStan`, `tarczaBlokuje`.

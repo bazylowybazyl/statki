@@ -23,6 +23,11 @@ test('stałe i wzory lustra zgadzają się z kodem ringu', () => {
   assert.equal(MIASTO.rzedy, Math.ceil(uklad.floor.length / MIASTO.blockT));
 
   const miasto = readFileSync(new URL('../src/3d/haloRing/haloRingCity.js', import.meta.url), 'utf8');
+  // Wariant Halo pozostaje punktem odniesienia do porównania z Terra Novą.
+  // Współczynnik działki dotyczy całej bryły niezależnie od progu LOD.
+  const podstawa = miasto.match(/const PODSTAWA_BLOKU\s*=\s*([\d.]+);/);
+  assert.equal(MIASTO.rzutWsp, 0.72);
+  if (podstawa) assert.equal(Number(podstawa[1]), MIASTO.rzutWsp);
   for (const wzor of [
     'gardenBlockT: 118',
     'step(bh, 0.24)',
@@ -30,7 +35,7 @@ test('stałe i wzory lustra zgadzają się z kodem ringu', () => {
     'haloHash12(bid.add(0.5))',
     'float(0.35).add(float(0.65).mul(fract(lotH.mul(13.7))))',
     'mix(float(10.0).add(float(60.0).mul(lotHt).mul(lotHt)), float(40.0).add(float(250.0).mul(lotHt).mul(lotHt)), typeGlass)',
-    'vec2(T.div(3.0), blockT / 2.0).mul(0.72)',
+    `vec2(T.div(3.0), blockT / 2.0).mul(${podstawa ? 'PODSTAWA_BLOKU' : MIASTO.rzutWsp})`,
     'step(0.55, lotHt).mul(step(fract(lotH.mul(5.3)), mix(0.6, 0.95, typeGlass)))',
     'foot.mul(mix(0.55, 0.62, fract(lotH.mul(3.7))))',
     'height.mul(mix(0.35, 0.7, fract(lotH.mul(9.1))))',

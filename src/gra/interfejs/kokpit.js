@@ -8,10 +8,10 @@
 //    `window.CockpitBridge`; opis celu — z encji interfejsu (`describeTarget`);
 //  - Alt NIE przełącza trybu interfejsu (Alt nowej gry = wolna kamera / tryb dowodzenia — plan § 4), panele „na żądanie”
 //    zostają zamknięte (kopuła — przód okrętu; pełny radar 360° — przycisk H-UP / N-UP i kółko nad tarczą działają);
-//  - odczyty: lewy bark — KADŁUB (płyty przypięte / wszystkie), PRĘDKOŚĆ; prawy — TARCZA (HP pola z rdzenia `tarcze/`),
-//    WYSOKOŚĆ nad płaszczyzną startu; karta celu — KADŁUB (płyty) / TARCZA, w podpisie „SZKIELET %” (belki)
+//  - odczyty: lewy bark — KADŁUB (zapas nośności), PRĘDKOŚĆ; prawy — TARCZA (HP pola z rdzenia `tarcze/`),
+//    WYSOKOŚĆ nad płaszczyzną startu; karta celu — KADŁUB / TARCZA, w podpisie „SZKIELET %” (belki)
 //    z prędkością pionową w miejscu biegu; łuk prędkości = v / v_max, łuk „obrotów” = |v pion| / v_max pionu;
-//    nad kopułą linia KURS · KAMERA · CZĘŚCI; sloty: broń 1 / 2 / 3 (Tempest, Yamato L, rakieta — broń w ręku świeci)
+//    nad kopułą linia KURS · KAMERA · CZĘŚCI; sloty: broń 1 / 2 / 3 (Tempest, Yamato Capital, rakieta — broń w ręku świeci)
 //    i SKAN X; reszta slotów starej gry ukryta (wróci z systemami).
 // `daneKokpitu` (czyste, `kokpitDane.js`) składa trzy obiekty wejścia `CockpitUI.update(ship, systems, environment)` z encji gracza
 // i stanu modułów (napęd `window.__gra.naped`, walka `window.__gra.walka` — opcjonalne, brak nie psuje kokpitu).
@@ -21,7 +21,7 @@ import { formatLocalDistance } from '../../config/units.js';
 import { UKRYTE_SLOTY, znak } from './kokpitDane.js';
 
 /** Klawisze, które przyciski kokpitu mogą wysłać (te same akcje co klawisz w nowej grze). */
-const KLAWISZE_PRZYCISKOW = new Set(['KeyX', 'Digit1', 'Digit2', 'Digit3']);
+const KLAWISZE_PRZYCISKOW = new Set(['KeyX', 'Digit1', 'Digit2', 'Digit3', 'Minus']);
 /** Przyciski kokpitu starej gry bez akcji w nowej grze. */
 const PRZYCISKI_BEZ_AKCJI = Object.freeze(['pbMap', 'scStab', 'scAuto', 'pbShip', 'pbComm', 'pbMissions', 'rotaryKnob', 'modeTrack']);
 
@@ -37,12 +37,15 @@ const CSS_GRY = `
   .feed-zone, .feed-line, .vital-readout, .drive-readout, .drive-value b, .drive-value b.cue, .drive-value b.danger, .gear-readout,
   .slot, .slot-key, .slot-auto, .key-hints, .radar-top, .gra-linia { text-shadow: var(--obrys); }
   .czas-supernovy { color: #e3c2ff; font-variant-numeric: tabular-nums; }
+  .czas-hexlance { color: #92deff; font-variant-numeric: tabular-nums; }
+  .czas-gungnira { color: #74ffc4; font-variant-numeric: tabular-nums; }
   .slot.on .slot-icon { text-shadow: var(--obrys), 0 0 10px rgba(34, 211, 106, .7); }
   .slot.w-reku .slot-icon, .slot.w-reku .slot-name { text-shadow: var(--obrys); }
   /* przygaszenie spokoju (broń bez wrogów, odczyty kadłuba w spoczynku) słabsze niż w starej grze: przezroczystość gasi
      też obrys, a na białej tarczy przygaszony napis znikał */
   .app.calm:not(.pointer) .slot-bar.weapons { opacity: .72; }
   .vital-readout.calm { opacity: .78; }
+  #vitalHpValue::after { content: '%'; }
   .gra-linia { position: absolute; left: 50%; bottom: calc(100% + 4px * var(--s, 1)); transform: translateX(-50%); display: flex; gap: calc(14px * var(--s, 1));
     white-space: nowrap; font: 600 calc(11px * var(--s, 1)) Consolas, "Courier New", monospace; letter-spacing: .06em; color: #cfe3f2; pointer-events: none; }
   .tone-neutral { color: #7fb4ff; }
@@ -68,8 +71,8 @@ export class KokpitGry extends CockpitUI {
   bindPointerModeKey() {}
 
   /**
-   * Przyciski kokpitu wysyłają tylko klawisze, które w nowej grze robią to samo co przycisk: X (skan) i 1 / 2 / 3 (broń).
-   * Reszta (M — CIC, B — „Stab” = w kroku 2 cel podróży, „−” — zasilanie) nie idzie dalej: cudze klawisze nie wychodzą.
+   * Klawisze przycisków muszą pokrywać się z akcjami nowej gry (− zasilanie, X skan, 1 / 2 / 3 broń).
+   * Pozostałe skróty mogłyby uruchomić inne akcje, np. B wybiera teraz cel podróży.
    */
   dispatchGameKey(code, key) {
     if (KLAWISZE_PRZYCISKOW.has(code)) super.dispatchGameKey(code, key);
@@ -81,7 +84,7 @@ export class KokpitGry extends CockpitUI {
     const st = document.createElement('style');
     st.textContent = CSS_GRY;
     sh.appendChild(st);
-    // odczyty barków: KADŁUB (płyty) / TARCZA (rdzeń `tarcze/`), WYSOKOŚĆ zamiast obrotów
+    // odczyty barków: KADŁUB / TARCZA, WYSOKOŚĆ zamiast obrotów
     const lab = (id, t) => { const el = this.els[id]?.querySelector('small'); if (el) el.textContent = t; };
     lab('roHp', 'KADŁUB');
     lab('roShield', 'TARCZA');
@@ -95,7 +98,6 @@ export class KokpitGry extends CockpitUI {
     if (this.els.spGearWrap) { this.els.spGearWrap.hidden = false; this.els.spGearWrap.textContent = ''; }
     this.cache.gearText = '';
     this.els.spMode?.remove();
-    this.els.pwrSwitch?.setAttribute('hidden', '');
     for (const t of this.telltaleEls) t.element.hidden = !['boost', 'warp'].includes(t.definition.id);
     for (const s of this.slots) if (UKRYTE_SLOTY.has(s.definition.key)) s.button.hidden = true;
     // przyciski bez akcji w nowej grze: wyszarzone i wyłączone (do trybu wskaźnika / CIC / łączności)
@@ -107,7 +109,9 @@ export class KokpitGry extends CockpitUI {
       el.title = 'Jeszcze nie w nowej grze';
     }
     const hints = sh.querySelector('.key-hints');
-    if (hints) hints.innerHTML = '<span><kbd>1</kbd><kbd>2</kbd>Auto / ręka</span><span><kbd>3</kbd>Salwa</span><span><kbd>5</kbd><kbd>6</kbd>Bomby</span><span><kbd>7</kbd>Supernova<b class="czas-supernovy"></b></span><span><kbd>C</kbd>+LPM Cele</span><span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span><span><kbd>P</kbd>Wydajność</span><span><kbd>Pause</kbd>Pauza</span>';
+    if (hints) hints.innerHTML = '<span><kbd>1</kbd><kbd>2</kbd>Auto / ręka</span><span><kbd>3</kbd>Salwa</span><span><kbd>4</kbd>Hexlance<b class="czas-hexlance"></b></span><span><kbd>5</kbd><kbd>6</kbd>Bomby</span><span><kbd>7</kbd>Supernova<b class="czas-supernovy"></b></span><span><kbd>8</kbd>Gungnir<b class="czas-gungnira"></b></span><span><kbd>C</kbd>+LPM Cele</span><span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span><span><kbd>P</kbd>Wydajność</span><span><kbd>Pause</kbd>Pauza</span>';
+    this.hexlance = hints?.querySelector('.czas-hexlance');
+    this.gungnir = hints?.querySelector('.czas-gungnira');
     this.supernova = hints?.querySelector('.czas-supernovy');
     // linia nad kopułą: kurs, kamera, części, napęd
     const linia = document.createElement('div');
@@ -124,8 +128,25 @@ export class KokpitGry extends CockpitUI {
   }
 
   /** Dane z `daneKokpitu` (wołane rzadziej niż klatka). */
-  aktualizujGre(d, czasSupernovy = 0) {
+  aktualizujGre(d, czasSupernovy = 0, superbron = null) {
     this.update(d.ship, d.sys, d.env);
+    if (this.hexlance && this.gungnir) {
+      const mars = superbron?.rodzaj === 'deimos';
+      this.hexlance.parentElement.hidden = !superbron;
+      this.gungnir.parentElement.hidden = !superbron || mars;
+      if (this._mars !== mars) {
+        this._mars = mars;
+        this.hexlance.previousSibling.nodeValue = mars ? 'Deimos' : 'Hexlance';
+        this.hexlance.style.color = mars ? '#ff8570' : '';
+      }
+      const h = Math.ceil(superbron?.deimos || superbron?.hexlance || 0), g = Math.ceil(superbron?.gungnir || 0);
+      if (this._czasHexlance !== h) {
+        this._czasHexlance = h; pisz(this.hexlance, h ? ` · ${h} s` : '');
+      }
+      if (this._czasGungnira !== g) {
+        this._czasGungnira = g; pisz(this.gungnir, g ? ` · ${g} s` : '');
+      }
+    }
     const sekundy = Math.ceil(czasSupernovy);
     if (sekundy !== this._sekundySupernovy) {
       this._sekundySupernovy = sekundy;

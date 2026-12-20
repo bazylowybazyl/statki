@@ -6,7 +6,7 @@
 // Gracz: kursor wyznacza punkt celowania — okręt pod kursorem (punkt na jego powierzchni w jego ramie M: cel jedzie
 // z okrętem; `celKursora` po mapach wysokości lustra) albo płaszczyzna na wysokości gracza; wieże grup w RĘCE celują
 // tam (rozkaz `celuj` z najbliższym krokiem). KIEROWANIE OGNIEM (decyzja użytkownika 2026-12-14): 1 — działa (Tempest)
-// AUTO ↔ RĘKA, 2 — bateria główna (Yamato L) AUTO ↔ RĘKA (domyślnie działa AUTO, bateria RĘKA); LPM trzymany — spust
+// AUTO ↔ RĘKA, 2 — bateria główna (Yamato Capital) AUTO ↔ RĘKA (domyślnie działa AUTO, bateria RĘKA); LPM trzymany — spust
 // grup w RĘCE; grupa AUTO strzela sama (rdzeń `walka/automat.js`: cele wskazane, bez nich najbliższy wróg w zasięgu);
 // 3 — salwa rakiet w cele wskazane (bez nich — we wrogów w zasięgu rakiet; bez wrogów — napis przy celowniku).
 // TRYB NAMIERZANIA: trzymany lewy Ctrl albo C — LPM na okręcie wskazuje go (koniec listy) albo zdejmuje; LPM nie strzela.
@@ -24,10 +24,14 @@
 // dodawanie i usuwanie okrętów, spust i cel ręcznie.
 // ============================================================
 import { ObrazWalki } from './efekty.js';
+import { shipPowerOn } from '../../game/shipPower.js';
 import { utworzStanWalki, wyslijOgien as ogienS, celuj as celujS, poResecie, wiezaZasieguGrupy, GRUPY_AUTO, przelaczAuto, wyslijAuto, wskazLubZdejmij,
   zlozCele, wyslijCele, komunikatSalwy, namiarJakoCel } from './stanWalki.js';
 import { promienEkranu, rzutNaEkran } from '../kamera.js';
 import { AKCJE_WALKI } from './akcje.js';
+import { CelownikSuperbroni } from './superbronie.js';
+import { utworzDzwiekDzial } from './dzwiekDzial.js';
+import { utworzDzwiekRakiet } from './dzwiekRakiet.js';
 import { scenaNaFizyke, fizykaNaScene } from '../uklad.js';
 import { celKursora } from '../../okrety-szkielet/walka/celowanie.js';
 import { GRUPY, NAZWY_GRUP, bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
@@ -51,7 +55,7 @@ const ZASIEG_NAMIARU = 10000, ZAPAS_NAMIARU = 1.15, ZAPAS_BRONI = 1.1;
  * (narzędzia) i F-klawisze nigdy nie są blokowane.
  */
 const SKROTY_TRYBU = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyP', 'KeyH', 'KeyX', 'KeyT', 'KeyN', 'KeyB', 'KeyO',
-  'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit5', 'Digit6', 'Digit7', 'Digit9', 'Space', 'Enter', 'Equal', 'Minus', 'Digit0']);
+  'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Space', 'Enter', 'Equal', 'Minus', 'Digit0']);
 const NARZEDZIA_PRZEGLADARKI = new Set(['KeyI', 'KeyJ', 'KeyC']);
 const KOMUNIKAT_MS = 1800;
 
@@ -253,11 +257,20 @@ export const modulWalki = {
     ctx.celeWalki = S.cele;
     // napis przy celowniku dla innych modułów (bomby: przeładowanie, poza zasięgiem) — ten sam, co salwy i trybu
     ctx.komunikatWalki = komunikat;
+    ctx.superbronie = new CelownikSuperbroni(ctx, celZKursora);
+    ctx.dzwiekDzial = utworzDzwiekDzial(ctx, globalThis);
+    ctx.dzwiekRakiet = utworzDzwiekRakiet(ctx, globalThis);
+    const przerwij = () => { if (ctx.superbronie.wybor) ctx.superbronie.anuluj(); };
+    ctx.kanwa?.addEventListener('pointercancel', przerwij);
+    window.addEventListener('blur', przerwij);
     S.obraz = new ObrazWalki(ctx);
     await S.obraz.start();
     // obraz okrętów za listą lustra (dodanie / usunięcie w biegu, reset)
     ctx.F.naZmianeOkretow.push((co) => {
       if (co === 'reset') {
+        ctx.superbronie.reset();
+        ctx.dzwiekDzial?.reset();
+        ctx.dzwiekRakiet?.reset();
         poResecie(S, ctx.F, gracz(ctx)?.id);
         S.obraz?.dziala?.reset();
         S.obraz?.trafWg.clear(); S.obraz?.rakietyWg.clear();   // liczniki trafień narzędzi — id okrętów liczą się od nowa
@@ -295,7 +308,14 @@ export const modulWalki = {
   },
 
   akcja(id, ctx) {
+    if (id === 'walka.hexlance' || id === 'walka.gungnir') {
+      if (S.tryb !== 'wieze') { komunikat('F7 · WRÓĆ DO WIEŻ', 'poza'); return true; }
+      if (S.spust) { S.spust = false; wyslijOgien(ctx); }
+      ctx.superbronie.wybierz(id === 'walka.hexlance' ? 'hexlance' : 'gungnir');
+      return true;
+    }
     if (id === 'walka.tryb') {
+      ctx.superbronie?.anuluj();
       S.tryb = S.tryb === 'wieze' ? 'test' : 'wieze';
       S.spust = false; wyslijOgien(ctx); wyslijAuto(S, ctx.F, gracz(ctx)?.id);   // broń testowa — automat wył.
       return true;
@@ -317,6 +337,7 @@ export const modulWalki = {
       // w pauzie odrzucona (rozkaz czekałby w kolejce i salwa wyszłaby po zdjęciu pauzy, w cele sprzed pauzy)
       if (ctx.S.pauza) { komunikat('PAUZA — SALWA NIE WYSZŁA', 'poza'); return true; }
       const g = gracz(ctx);
+      if (!shipPowerOn(g)) { komunikat('WYRZUTNIE BEZ ZASILANIA', 'poza'); return true; }
       if (g) ctx.F.salwaRakiet(g.id);
       return true;
     }
@@ -326,6 +347,7 @@ export const modulWalki = {
   wskaznik(typ, e, ctx) {
     if (e && Number.isFinite(e.clientX)) { S.mysz.x = e.clientX; S.mysz.y = e.clientY; S.mysz.jest = true; }
     if (S.tryb !== 'wieze') return false;
+    if (ctx.superbronie?.wskaznik(typ, e)) return true;
     // tryb namierzania: LPM wskazuje / zdejmuje cel, nie strzela
     if (S.namierzanie && e.button === 0 && (typ === 'down' || typ === 'up')) {
       if (typ === 'down') {
@@ -357,6 +379,9 @@ export const modulWalki = {
   },
 
   poKrokuFizyki(ctx) {
+    ctx.superbronie?.poKroku();
+    ctx.dzwiekDzial?.poKroku();
+    ctx.dzwiekRakiet?.poKroku();
     if (S.obraz) S.obraz.poKroku();
     // wynik salwy rakiet w cele (migawka: numer, cele, wyrzutnie) → napis przy celowniku
     const T = gracz(ctx)?.walka;
@@ -367,10 +392,13 @@ export const modulWalki = {
   },
 
   przedRenderem(ctx, t) {
+    ctx.dzwiekDzial?.klatka(t.cam);
+    const dtO = t.dtGry > 0 ? -(1 - t.alpha) * DT : 0;
+    ctx.dzwiekRakiet?.klatka(t.cam, dtO);
     if (!S.obraz) return;
     { const K = S.klatki, n = performance.now(); if (K.ost) { const d = n - K.ost; K.n++; K.suma += d; if (d > K.max) K.max = d; } K.ost = n; }
     const fiz = ctx.fiz;
-    const czasObrazu = fiz.czas - (t.dtGry > 0 ? (1 - t.alpha) * DT : 0);
+    const czasObrazu = fiz.czas + dtO;
     S.obraz.przedRenderem(czasObrazu, t.dtGry > 0 ? t.alpha : 1, t.cam);
     fizykaNaScene(ctx.u, S.punkt.fizyka[0], S.punkt.fizyka[1], S.punkt.fizyka[2], S.punkt.scena);
   },
@@ -380,7 +408,9 @@ export const modulWalki = {
     const a = (gr) => (S.auto[gr] ? 'AUTO' : 'RĘKA');
     const O = stanObrony(ctx);
     const pd = O.wieze ? ` · PD ${O.zywe}/${O.wieze}${O.aktywna ? '' : ' wył.'}` : '';
-    return `1 działa ${a(GRUPY.DZIALA)} · 2 bateria ${a(GRUPY.BATERIA)} · 3 salwa · cele ${S.cele.n}${S.namierzanie ? ' · NAMIERZANIE' : ''}${S.spust ? ' — ogień' : ''}${pd} · F7 broń testowa`;
+    const d = ctx.fiz?.gracz?.deimos?.stan, s = ctx.fiz?.superbronie?.stan;
+    const superbron = d ? ` · 4 Deimos${d.deimos ? ' ' + Math.ceil(d.deimos) + ' s' : ''}` : s ? ` · 4 Hexlance${s.hexlance > 0 ? ' ' + Math.ceil(s.hexlance) + ' s' : ''} · 8 Gungnir${s.gungnir > 0 ? ' ' + Math.ceil(s.gungnir) + ' s' : ''}` : '';
+    return `1 działa ${a(GRUPY.DZIALA)} · 2 bateria ${a(GRUPY.BATERIA)} · 3 salwa${superbron} · cele ${S.cele.n}${S.namierzanie ? ' · NAMIERZANIE' : ''}${S.spust ? ' — ogień' : ''}${pd} · F7 broń testowa`;
   },
 
   hak(ctx) {
@@ -388,6 +418,7 @@ export const modulWalki = {
       get tryb() { return S.tryb; },
       get grupa() { return S.grupa; },
       get spust() { return S.spust; },
+      superbron: () => ({ ...(ctx.fiz.gracz?.deimos?.stan || ctx.fiz.superbronie.stan), wybor: ctx.superbronie.wybor, bok: ctx.superbronie.bok }),
       get narzGrupa() { return S.narzGrupa; },
       get namierzanie() { return S.namierzanie; },
       /** Kierowanie ogniem: stan grup { 1: true (AUTO) | false (RĘKA), 2: … }. */
@@ -452,6 +483,12 @@ export const modulWalki = {
       /** Narzędzia: obrona punktowa okrętu `id` jawnie (bierna kukła bez AI ma ją wyłączoną — sceny pomiaru PD włączają). */
       obronaOkretu(id, wl = true) { return ctx.F.obronaOkretu(id, wl); },
       salwaOkretu(id, celId) { ctx.F.celeWskazane(id, [celId]); ctx.F.salwaRakiet(id); return true; },
+      /** Narzędzia: próba baterii nieruchomej kukły, cel w układzie fizyki. */
+      ogienOkretu(id, grupa, punkt) {
+        ctx.F.celuj(id, punkt ? { punkt } : null);
+        ctx.F.ogien(id, grupa, !!punkt);
+        return true;
+      },
       /** Narzędzia: czopy wież obrony punktowej okrętu `id` (domyślnie gracza) w układzie fizyki (lustro). */
       wiezePd(id) {
         const ok = id == null ? gracz(ctx) : okretLustra(ctx, id);
@@ -513,6 +550,8 @@ export const modulWalki = {
       klatki: () => ({ n: S.klatki.n, srMs: S.klatki.n ? +(S.klatki.suma / S.klatki.n).toFixed(2) : 0, maxMs: +S.klatki.max.toFixed(2) }),
       zerujKlatki() { S.klatki.n = 0; S.klatki.suma = 0; S.klatki.max = 0; S.klatki.ost = 0; return true; },
       stats: () => ({ obraz: { ...S.obraz?.stat }, wieze3D: { ...S.obraz?.wieze.stat }, rdzen: { ...ctx.fiz.walka?.licz }, pociski: ctx.fiz.walka?.n ?? 0,
+        audio: ctx.dzwiekDzial?.stat ?? null,
+        audioRakiet: ctx.dzwiekRakiet?.stat ?? null,
         fx: S.obraz?.fxStats() ?? null, rakiety: S.obraz ? { ...S.obraz.rakiety.stat } : null, nastawy: { ...S.nastawy },
         pulaPlyt: { ...ctx.okr3d.zasoby.licz } })
     };

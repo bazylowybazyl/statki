@@ -18,11 +18,14 @@ export function teksturaWody() {
   return t;
 }
 
-// Długość, amplituda, kierunek. Dwa układy martwej fali, krótsze
-// grzbiety od wiatru. Dyspersja wody głębokiej omega² = g k.
+// Długość, amplituda, kierunek. Grzbiety rozproszone w kierunku
+// i długości utrudniają nakładanie się białych grzyw w regularną siatkę.
+// Dyspersja wody głębokiej omega² = g k.
 export const FALE = [
-  [74, 0.53, 0.81, 0.31, 0.49], [47, 0.32, 0.54, -0.37, 0.76],
-  [28, 0.21, 0.69, 0.64, 0.34], [17, 0.124, -0.11, 0.58, 0.81],
+  [93.7, 0.306, 0.91, -0.33, 0.25], [74, 0.374, 0.81, 0.31, 0.49],
+  [60.3, 0.229, 0.13, 0.48, 0.87], [47, 0.202, 0.54, -0.37, 0.76],
+  [39.1, 0.161, 0.73, -0.51, -0.45], [28, 0.145, 0.69, 0.64, 0.34],
+  [17, 0.106, -0.11, 0.58, 0.81],
   [10.7, 0.081, 0.55, -0.68, 0.48], [6.8, 0.052, 0.69, 0.11, 0.71],
   [4.1, 0.034, 0.31, 0.88, 0.36], [2.4, 0.016, 0.8, -0.58, 0.15]
 ];
@@ -49,10 +52,18 @@ const plynna = (v, h) => odw(max(smoothstep(0.026, 0.057, v.lod.z), max(smoothst
 // Profil Stokesa do drugiej harmonicznej. Ta sama funkcja daje
 // przemieszczenie w wierzchołku i pochodną w pikselu.
 function falowanie(u, delta, krok, morze, gradient) {
+  // Dwa szerokie prądy odchylają grzbiety. Całkowite składowe osi
+  // zawijają się razem z punktem bazowym. Pochodna tego przesunięcia
+  // musi zmienić normalną w pikselu razem z geometrią w wierzchołku.
+  const p = u.fale.punkt.add(delta).toVar();
+  const a1 = vec3(3,-5,2).mul(TAU/2048), a2 = vec3(7,4,-3).mul(TAU/2048);
+  const t1 = dot(p,a1).toVar(), t2 = dot(p,a2).toVar();
+  const d1 = vec3(14,11,7), d2 = vec3(-0.48,4.2,4.48);
+  const pozycja = delta.add(d1.mul(sin(t1))).add(d2.mul(sin(t2))).toVar();
   const wynik = vec4(0).toVar();
   for (let i = 0; i < FALE.length; i++) {
     const [l, a, x, y, z] = FALE[i], os = vec3(x, y, z);
-    const faza = dot(delta, os).mul(TAU / l).add(u.fale.fazy[i]);
+    const faza = dot(pozycja, os).mul(TAU / l).add(u.fale.fazy[i]);
     const c = cos(faza).toVar();
     const filtr = odw(smoothstep(l / 6, l / 2.8, krok));
     const amp = filtr.mul(a).mul(morze);
@@ -61,6 +72,11 @@ function falowanie(u, delta, krok, morze, gradient) {
       const dh = sin(faza).mul(-TAU / l).mul(amp).mul(c.mul(0.62).add(1));
       wynik.addAssign(vec4(os.mul(dh), h));
     } else wynik.w.addAssign(h);
+  }
+  if (gradient) {
+    const g = wynik.xyz;
+    const zmiana = a1.mul(cos(t1).mul(dot(g,d1))).add(a2.mul(cos(t2).mul(dot(g,d2))));
+    return vec4(g.add(zmiana),wynik.w);
   }
   return wynik;
 }

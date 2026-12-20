@@ -47,6 +47,11 @@ const CSS = `
   background: rgba(5, 10, 20, .86); border: 1px solid #33405a; border-radius: 6px;
   font: calc(11px * var(--pf, 1))/1.3 ui-monospace, Consolas, monospace; color: #aab4c4; }
 #perf-gry[hidden] { display: none; }
+/* Przy porównywaniu LOD panel F2 zajmuje 360 px z lewej. Oba panele zostawiają 12 px odstępu. */
+body:has(> #przelaczniki-panel:not([hidden])) > #perf-gry { left: 384px; }
+@media (width < 928px) {
+  body:has(> #przelaczniki-panel:not([hidden])) > #perf-gry { display: none; }
+}
 #perf-gry .tyt { display: flex; justify-content: space-between; color: #6c7890; font-size: .85em; letter-spacing: 1.2px; text-transform: uppercase; }
 #perf-gry .fps { font-size: 1.9em; font-weight: 700; line-height: 1.1; }
 #perf-gry .fps small { font-size: .45em; font-weight: 400; color: #8b97aa; margin-left: .6em; }

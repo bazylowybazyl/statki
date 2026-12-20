@@ -6,7 +6,7 @@ import { utworzWidok, punktCelowaniaSceny } from '../src/gra/interfejs/widok.js'
 import { utworzEnvRadaru, odswiezEnv, cechyTerenu, krokCzujnikow } from '../src/gra/interfejs/radar.js';
 import { utworzSkaner, impuls, krokSkanera, kandydaciSkanu, czasOdkrycia } from '../src/gra/interfejs/skaner.js';
 import { utworzNamiar, namierzT, namierzNastepny, pilnujCelu, zasiegNamiaru, encjaPodKursorem } from '../src/gra/interfejs/namierzanie.js';
-import { daneKokpitu, linieKokpitu, stanNapedu, stanWalki } from '../src/gra/interfejs/kokpitDane.js';
+import { daneKokpitu, linieKokpitu, opisCelu, stanNapedu, stanWalki } from '../src/gra/interfejs/kokpitDane.js';
 import { AKCJE_INTERFEJSU } from '../src/gra/interfejs/akcje.js';
 import { utworzUklad, fizykaNaScene } from '../src/gra/uklad.js';
 import { utworzKamere, krokKamery, przelaczTryb, promienEkranu, rzutNaEkran, obroc } from '../src/gra/kamera.js';
@@ -44,7 +44,8 @@ test('encje: lustro → układ gry z wysokością, strony, kadłub i płyty', ()
   assert.equal(g.z, 120); assert.equal(g.vy, -20, 'prędkość gry y w dół'); assert.equal(g.vz, 5);
   assert.equal(b.x, 1e6 + 1000); assert.equal(b.y, 2e6 - 2000); assert.equal(b.z, 400);
   assert.equal(b.strona, STRONA_MODELU.bellator); assert.equal(afiliacja(b), 'hostile');
-  assert.equal(b.hull.val, 75); assert.equal(b.hull.max, 100); assert.equal(b.plyty, 40); assert.equal(b.plytyMax, 50);
+  assert.equal(b.belki, 75); assert.equal(b.belkiMax, 100); assert.equal(b.plyty, 40); assert.equal(b.plytyMax, 50);
+  assert.equal(b.hull.val, 80); assert.equal(b.hull.max, 100);
   assert.equal(b.dlugosc, 800);
   assert.equal(f.isWreck, true); assert.equal(afiliacja(f), 'derelict');
   assert.equal(sw.npcs.length, 2);
@@ -298,13 +299,33 @@ test('namierzanie: encja pod kursorem z rzutu z wysokością', () => {
   assert.equal(encjaPodKursorem(v, sw.npcs, p0.x, p0.y + 60), null, 'pod punktem płaszczyzny (poza obrysem kadłuba w kadrze) — nic');
 });
 
-test('kokpit (dane): prędkość, kadłub = płyty, tarcza z rdzenia, wysokość i pion, broń w ręku; bez modułów napędu i walki', () => {
+test('kadłub z symulacji na obu paskach, rozpad bez fałszywej informacji o zniszczeniu reaktora', () => {
+  const atlas = okret('atlas', 0, 0, 0, { gracz: true });
+  const cel = okret('bellator', 1000, 0, 0, { zerw: 10, oderwane: 20 });
+  atlas.wnStan = { kadlub: 0.57, rdzen: 1 };
+  cel.wnStan = { kadlub: 0.3, rdzen: 0.8 };
+  const sw = swiatZ([atlas, cel]);
+  const d = daneKokpitu(sw);
+  assert.equal(Math.round(d.ship.hull.val), 57); assert.equal(d.ship.hull.max, 100);
+  const karta = opisCelu(sw.npcs[0], sw.gracz, null);
+  assert.equal(karta.hp, 30); assert.equal(karta.hpMax, 100);
+  assert.match(karta.unitClass, /RDZEŃ 80%/);
+  cel.wnStan.kadlub = 0.002;
+  assert.equal(opisCelu(swiatZ([atlas, cel]).npcs[0]).hp, 1, 'żywy okręt nie pokazuje 0%');
+  cel.zniszczony = true; cel.dzialajacy = false;
+  const wrak = opisCelu(swiatZ([atlas, cel]).npcs[0]);
+  assert.equal(wrak.hp, 0); assert.equal(wrak.unitClass, 'WRAK · ROZPAD KADŁUBA');
+  cel.wnStan.rdzenZniszczony = true;
+  assert.equal(opisCelu(swiatZ([atlas, cel]).npcs[0]).unitClass, 'WRAK · WYBUCH REAKTORA');
+});
+
+test('kokpit (dane): bez wnętrzności kadłub z płyt, tarcza z rdzenia, wysokość i pion, broń w ręku', () => {
   const tarcza = { val: 9000, max: 18000, stan: 2, wl: true, blokuje: () => true };
   const sw = swiatZ([okret('atlas', 0, 0, 340, { gracz: true, vel: [300, 400, -50], zerw: 10, oderwane: 5, czesci: 2, tarcza })]);
   const d = daneKokpitu({ gracz: sw.gracz, bron: 'ciezka', kamera: 'wolna', skaner: { numer: 3 }, namiar: utworzNamiar(), radar: null,
     naped: stanNapedu(null, null), walka: stanWalki(null) });
   assert.equal(Math.hypot(d.ship.vel.x, d.ship.vel.y), 500);
-  assert.deepEqual([d.ship.hull.val, d.ship.hull.max, d.ship.shield.val, d.ship.shield.max], [45, 50, 9000, 18000], 'kadłub = płyty, tarcza = HP pola');
+  assert.deepEqual([d.ship.hull.val, d.ship.hull.max, d.ship.shield.val, d.ship.shield.max], [90, 100, 9000, 18000], 'kadłub = procent płyt, tarcza = HP pola');
   assert.equal(sw.gracz.tarczaBlokuje, true);
   // okręt bez tarczy (frachtowiec, wrak): pasek tarczy pusty
   const sw2 = swiatZ([okret('frachtowiec', 0, 0, 0, { gracz: true })]);
@@ -540,6 +561,75 @@ test('strażnik: czyste moduły interfejsu (cały graf importów) bez three, obr
 
 
 // NAMIERZANIE CIAŁ KURSOREM (prośba użytkownika 2026-12-14: przytrzymać celownik na planecie → oznaczenie → PPM — lot)
+test('obrys planety w perspektywie: promienie tuż po obu stronach łuku rozdziela brzeg kuli', async () => {
+  const { rzutujCiala, promienTrafiaKule, kandydatCiala } = await import('../src/gra/interfejs/namiarCial.js');
+  const u = utworzUklad(1e6, -2e6);
+  const kam = utworzKamere(2560, 900);
+  przelaczTryb(kam, 'wolna');
+  kam.az = kam.azCel = -90;
+  kam.kat = kam.katCel = 88;
+  const cam = krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
+  const R = 37800, rzuty = [];
+  for (const [x, y, z] of [[85000, 0, 0], [85000, -61000, -18000], [190000, 135000, 22000]]) {
+    const [r] = rzutujCiala([{ id: 'earth', x, y, z, R }], u, cam, rzuty);
+    assert.ok(r.wKadrze);
+    const c = Math.cos(r.kat), s = Math.sin(r.kat);
+    for (let i = 0; i < 32; i++) {
+      const a = i * Math.PI / 16;
+      const dx = r.rpDluga * Math.cos(a), dy = r.rp * Math.sin(a);
+      for (const k of [0.9999, 1.0001]) {
+        const px = r.x + k * (c * dx - s * dy), py = r.y + k * (s * dx + c * dy);
+        assert.equal(promienTrafiaKule(cam, px, py, u.X + x, u.Y + y, z, R), k < 1, `brzeg ${x},${y} kąt ${a}`);
+        assert.equal(kandydatCiala(rzuty, u, cam, px, py), k < 1 ? 'earth' : null);
+      }
+    }
+  }
+});
+
+test('nakładka planety: cztery zewnętrzne łuki, postęp i PPM poza panelem, bez obręczy przy powierzchni', async () => {
+  const { utworzNakladke } = await import('../src/gra/interfejs/nakladka.js');
+  const { rzutujCiala, utworzNamiarCial } = await import('../src/gra/interfejs/namiarCial.js');
+  const u = utworzUklad(0, 0), kam = utworzKamere(1600, 900);
+  const cam = krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
+  const luki = [], kola = [];
+  const ctx = new Proxy({ ellipse: (...args) => luki.push(args), arc: (...args) => kola.push(args) },
+    { get: (o, k) => o[k] ?? (() => {}) });
+  const hud = utworzNakladke({ getContext: () => ctx });
+  hud.rozmiar(1600, 900);
+  const cel = { id: 'earth', nazwa: 'Ziemia', x: 1200, y: 0, z: 0, R: 1400, odleglosc: 21000 };
+  const rzuty = rzutujCiala([cel], u, cam);
+  const r = rzuty[0], nc = utworzNamiarCial();
+  const ciala = { rzuty, nc, wybrany: null, kandydat: cel.id };
+  const s = { widok: utworzWidok(kam), swiat: { gracz: { x: 0, y: 0, z: 0 }, npcs: [] }, namiar: {}, czas: 1,
+    ciala, strefy: [{ x0: 900, y0: 0, x1: 1600, y1: 250 }] };
+  nc.ladunek = 0.5;
+  hud.rysuj(s);
+  assert.ok(hud.napisy().some(n => n.txt === '▭ ładowanie' && n.y0 > r.y + r.polWys));
+  ciala.wybrany = cel.id;
+  luki.length = 0;
+  hud.rysuj(s);
+  assert.ok(hud.napisy().some(n => n.txt.includes('PPM — LEĆ') && n.y0 > r.y + r.polWys));
+  assert.equal(luki.length, 4);
+  for (const [, , a, b, , start, koniec] of luki) {
+    assert.ok(a > r.rpDluga && b > r.rp && koniec > start && koniec - start < Math.PI / 4);
+  }
+  // Ten sam bufor rzutu po wlocie oka w kulę nie zachowuje elipsy sprzed zbliżenia.
+  cel.R = cam.odleglosc * 2;
+  rzutujCiala([cel], u, cam, rzuty);
+  luki.length = 0;
+  hud.rysuj(s);
+  assert.equal(luki.length, 0);
+  assert.equal(kola.length, 0);
+  assert.ok(hud.napisy().some(n => n.txt.includes('ZIEMIA')));
+  // Środek poza kadrem, widoczny brzeg planety nadal przyjmuje namiar.
+  cel.x = 1.5 * cam.odleglosc;
+  cel.R = 1.1 * cam.odleglosc;
+  rzutujCiala([cel], u, cam, rzuty);
+  assert.ok(r.x > cam.viewW && r.wKadrze && !r.naKrawedzi);
+  hud.rysuj(s);
+  assert.ok(hud.napisy().some(n => n.txt.includes('ZIEMIA') && n.y0 < r.y && n.y1 > r.y));
+});
+
 test('namierzanie ciał: rzut, kandydat (kula, kropka w promieniu ekranowym, najbliższy, tolerancja), wykluczenia i okręt', async () => {
   const N = await import('../src/gra/interfejs/namiarCial.js');
   const u = utworzUklad(1e6, -2e6);

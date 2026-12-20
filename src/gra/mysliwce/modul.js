@@ -54,6 +54,7 @@ export function tekstWynikuZ(kod) {
     case WYNIK_Z.ESKORTA: return 'MYŚLIWCE: ESKORTA';
     case WYNIK_Z.START_TRWA: return 'MYŚLIWCE: START TRWA';
     case WYNIK_Z.WYLACZONE: return 'MYŚLIWCE WYŁĄCZONE (F2)';
+    case WYNIK_Z.ZASILANIE: return 'HANGARY BEZ ZASILANIA';
     case WYNIK_Z.ZNISZCZONY: return 'MYŚLIWCE: NOSICIEL ZNISZCZONY — BEZ LĄDOWANIA';
     case WYNIK_Z.SKOK: return 'MYŚLIWCE: W SKOKU NIE STARTUJĄ';
     case WYNIK_Z.PUSTE_HANGARY: return 'MYŚLIWCE: HANGARY PUSTE — ODBUDOWA TRWA';
@@ -207,7 +208,8 @@ export const modulMysliwcow = {
         if (!L) return null;
         const [wLocie, wKolejce, pelny, roz, wrogie, wHangarze, wynikNr, wynikKod] = L.gracz;
         return { n: L.n, wLocie, wKolejce, pelny, wHangarze, rozkaz: NAZWA_ROZKAZU[roz], wrogie, wynik: [wynikNr, wynikKod], wl: L.wl, sklad: L.sklad, wrogNosiciele: L.wrogNosiciele,
-          krok: { fizMs: ctx.fiz.stat.fizMs, mysliwceMs: ctx.fiz.stat.mysliwceMs, walkaMs: ctx.fiz.stat.walkaMs }, licz: { ...L.licz }, trafieniaTarcz: ctx.fiz.walka?.licz?.trafieniaTarcz ?? null, obraz: S.obraz ? { ...S.obraz.stat, f3d: { ...S.obraz.f3d.stats, byKind: Array.from(S.obraz.f3d.stats.byKind) } } : null, tekst: S.txt };
+          krok: { fizMs: ctx.fiz.stat.fizMs, mysliwceMs: ctx.fiz.stat.mysliwceMs, walkaMs: ctx.fiz.stat.walkaMs }, licz: { ...L.licz }, trafieniaTarcz: ctx.fiz.walka?.licz?.trafieniaTarcz ?? null,
+          obraz: S.obraz ? { ...S.obraz.stat, f3d: { ...S.obraz.f3d.stats, byKind: Array.from(S.obraz.f3d.stats.byKind), lod: Array.from(S.obraz.f3d.stats.lod) } } : null, tekst: S.txt };
       },
       /** Maszyny (fizyka): [{ id, x, y, z, vx, vy, vz, kurs, rodzaj, strona, hp, stan, flagi, nosiciel }]. */
       lista: () => {

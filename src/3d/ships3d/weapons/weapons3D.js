@@ -22,6 +22,7 @@
 
 import { MeshBuilder3D, SHIP3D_MAT as M, octPoly, rectPoly, ngonPoly } from '../meshBuilder3D.js';
 import { weaponGlbParts, WeaponGlbPart } from './weaponGlb.js';
+import { WIEZE_MARSA } from './wiezeMarsa.js';
 
 // Skale z turret2D.js (SCALE_BY_SIZE, CATEGORY_TRIM) i ships.js (WEAPON_TIER_SCALE) —
 // te same liczby, żeby wieże 3D miały rozmiar wież gry.
@@ -31,6 +32,8 @@ const TIER_TURRET = Object.freeze({ S: 0.5, M: 0.7, L: 0.88, Capital: 1.0 });
 
 /** Jednostki świata na jednostkę lokalną wieży (jak weaponScale × klasa kadłuba w turret2D.js). */
 export function weapon3DScale(def, hullTier = 'Capital') {
+  // Mars: te same jednostki co generator kadłuba. Łączna długość po eksporcie to 1550 j.
+  if (def?.id?.startsWith('mars_')) return 1550 / 2449.6;
   const base = SCALE_BY_SIZE[String(def?.size || '').trim()] || SCALE_BY_SIZE.M;
   const trim = CATEGORY_TRIM[String(def?.category || '').toLowerCase()] || CATEGORY_TRIM.default;
   return base * trim * (TIER_TURRET[hullTier] ?? 1);
@@ -38,6 +41,9 @@ export function weapon3DScale(def, hullTier = 'Capital') {
 
 /** Broń → rodzina modelu 3D (null — bez wieży: hangar, Hexlance wbudowany w kadłub). */
 export const WEAPON3D_FAMILY = Object.freeze({
+  mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_hydra: 'marsHydra',
+  mars_hydra_sub: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd', mars_deimos: null,
+  pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper',
   railgun_mk1: 'tempest1', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1', tempest_ion_mk1: 'tempest1',
   railgun_mk2: 'tempest2', tempest_ion_mk2: 'tempest2',
   vulcan_minigun: 'vulcan', gatling_s: 'vulcan',
@@ -66,6 +72,9 @@ export const WEAPON3D_FAMILY = Object.freeze({
 
 /** Etykiety rodzin (galeria dema). */
 export const WEAPON3D_FAMILY_LABEL = Object.freeze({
+  marsPhobos: 'Mars · Phobos', marsValkyrie: 'Mars · Valkyrie', marsHydra: 'Mars · Hydra MIRV',
+  marsFlak: 'Mars · Flak', marsPd: 'Mars · Laser PD',
+  pirateFang: 'Kieł', pirateRipper: 'Rozpruwacz',
   tempest1: 'Tempest Ion (1 lufa)', tempest2: 'Tempest Ion Mk II (2 lufy)', vulcan: 'Vulcan / Gatling',
   helios: 'Helios Laser', heavy: 'Heavy Autocannon', armata: 'Armata Oblężnicza', beamC: 'Laser wiązkowy (ciągły)',
   beamP: 'Laser wiązkowy (puls)', ciws1: 'CIWS Mk I', ciws2: 'CIWS Mk II', heliosPd: 'Helios PD',
@@ -194,7 +203,26 @@ function ring(B, r, h = 1.2) {
 // R — ring, H — housing, L — barrel, S — spin (opcjonalny).
 // ---------------------------------------------------------------------------
 
+// Daleka sylwetka w skali węzła GLB. Z bliska gra bierze blachy i lufy wprost z Iron Skulla.
+function pirateTurret({ R, H, L }, heavy) {
+  const tx = heavy ? 72 : 19.2, tz = heavy ? 24 : 8.4;
+  const end = heavy ? 90.2 : 32.48, r = heavy ? 6 : 1.84;
+  const w = heavy ? 55 : 16, h = heavy ? 55 : 18, base = heavy ? 4 : 1.6;
+  ring(R, heavy ? 62 : 15.6, base);
+  shell(H, octPoly(heavy ? -94 : -22, -w, tx, w, w * 0.4), base, h - base,
+    { bevel: [w * 0.19, h * 0.34], capMat: M.BRIGHT, wallMat: M.PANEL });
+  H.box(-w * 0.72, 0, h, w * 0.66, w * 0.62, h * 0.35, { mat: M.PAINT });
+  L.cylinder([-r, 0, 0], [end, 0, 0], r, r, { seg: 8, mat: M.METAL });
+  L.cylinder([0, 0, 0], [end * 0.32, 0, 0], 1.6 * r, 1.6 * r, { seg: 8, mat: M.DARK });
+  L.cylinder([end - 2.4 * r, 0, 0], [end, 0, 0], 1.3 * r, 1.3 * r, { seg: 8, mat: M.PANEL, capMat: M.DARK });
+  return { trunnion: [tx, tz], barrels: heavy ? [[-25, 0], [0, 0], [25, 0]] : [[-5.28, 0], [5.28, 0]],
+    muzzleX: end, pitch: heavy ? [-5, 46] : [-8, 65], light: 'amber' };
+}
+
 const FAMILIES = {
+  ...WIEZE_MARSA,
+  pirateFang: P => pirateTurret(P, false),
+  pirateRipper: P => pirateTurret(P, true),
   // TEMPEST ION — niska sześcioboczna obudowa, akcelerator z cewkami, cyjan.
   tempest1: (P) => tempest(P, { hy: 8, barrels: [0] }),
   tempest2: (P) => tempest(P, { hy: 11.6, barrels: [-5, 5] }),
@@ -604,8 +632,7 @@ const CACHE = new Map();
  *   pitch: [min, max] (°), launcher, kind, light }.
  * Części z GLB (weaponGlb.js — model z Blendera, gdy rodzina jest aktywna (WEAPON_GLB_GAME / ?bronieGlb=) i plik doszedł przed
  * pierwszym użyciem rodziny), UKŁAD zawsze z FAMILIES niżej. o.builder = true — zawsze budowniczy (A/B, testy).
- * o.lod — poziom szczegółów części z GLB (0 / 1; rodzina w trybie AUTO — partia LOD0 i LOD1 wg rozmiaru wieży na
- * ekranie, shipModels3DGame.syncTurrets); budowniczy ma jeden poziom.
+ * o.lod — poziom szczegółów części z GLB oraz wież Marsa (0 / 1). Pozostali budowniczowie mają jeden poziom.
  * Jednostki LOKALNE wieży — mnożyć przez weapon3DScale(def).
  */
 export function buildWeapon3D(family, o = {}) {
@@ -614,13 +641,15 @@ export function buildWeapon3D(family, o = {}) {
   const uvScale = o.uvScale ?? 1;
   const lod = o.lod > 0 ? 1 : 0;
   const glb = o.builder ? null : weaponGlbParts(family, lod);
-  const key = `${family}|${uvScale}|${glb ? `glb@${lod}` : 'b'}`;
+  const wlasnyLod = !!WIEZE_MARSA[family];
+  const poziom = glb || wlasnyLod ? lod : 0;
+  const key = `${family}|${uvScale}|${glb ? 'glb' : 'b'}@${poziom}`;
   // trafienie tylko dla tych samych części GLB (rejestr może dostać inny plik / LOD — testy, A/B w jednej stronie)
   const hit = CACHE.get(key);
   if (hit && hit.glb === glb) return hit.model;
   const mk = () => new MeshBuilder3D({ uvScale });
   const P = { R: mk(), H: mk(), L: mk(), S: mk() };
-  const lay = fn(P); // układ (i części budowniczego — przy GLB tylko układ)
+  const lay = fn(P, poziom); // układ (i części budowniczego — przy GLB tylko układ)
   const gp = (d) => (d ? new WeaponGlbPart(d, uvScale) : null);
   const parts = glb
     ? { ring: gp(glb.ring), housing: gp(glb.housing), barrel: gp(glb.barrel), spin: gp(glb.spin) }
@@ -630,12 +659,15 @@ export function buildWeapon3D(family, o = {}) {
     label: WEAPON3D_FAMILY_LABEL[family] || family,
     parts,
     source: glb ? 'glb' : 'builder',
-    lod: glb ? lod : 0,
+    lod: poziom,
+    wlasnyLod,
     trunnion: lay.trunnion,
     barrels: lay.barrels,
     barrelShift: lay.barrelShift || null,
     muzzleX: lay.muzzleX,
     recoil: lay.recoil ?? 1,
+    odrzut: lay.powrot ? lay.recoil : 0,
+    powrot: lay.powrot ?? 0,
     spin: !!lay.spin,
     pitch: lay.pitch || [-8, 70],
     rest: lay.rest ?? 0,

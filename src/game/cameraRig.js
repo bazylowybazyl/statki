@@ -813,6 +813,56 @@ export function stepCameraRigRoll(rig, input, tune = CAMERA_RIG_DEFAULTS) {
   return rig;
 }
 
+// Prowadzenie w ringu. Cel przesuwamy w górę świata zamiast wyprzedzać
+// prędkością wzdłuż ekranu (przy niskim oku takie wyprzedzenie przebija strop).
+// r.kierunek w radianach sceny, az / kat w stopniach kamery perspektywy.
+export function stepCameraRigRing(r, dt, zoom, viewH, fov, tilt, battle, snap) {
+  const w = r.sila, low = r.ciasno, turn = r.skret;
+  const k = snap ? 1 : 1 - Math.exp(-dt * 7);
+  const deg = 180 / Math.PI;
+  if (w === 1 || !r.w) r.axis = wrapPi(r.kierunek);
+  else if (w > 0) r.axis += wrapPi(r.kierunek - r.axis);
+  const delta = wrapPi(r.axis * w - r.az / deg) * deg;
+  r.az += snap ? delta : clamp(delta * (1 - Math.exp(-dt * 10)), -160 * dt, 160 * dt);
+  // Kółko zmienia wielkość kadru w granicach prześwitu. Zachowujemy zoom
+  // gracza pod spodem, tak jak przy automatycznym oddaleniu w walce.
+  const base = viewH / zoom;
+  const manual = battle.reka ? base * Math.exp(-battle.log) : base;
+  const height = clamp(manual * (.71 - .16 * low), 1950, 4200 - 1170 * low);
+  const logH = Math.log(height + (1670 - height) * turn);
+  // Wygładzamy odległość oka, a nie poprawkę względem zoomu. Dzięki temu
+  // szybkie oddalenie kółkiem nie przebija na chwilę sufitu.
+  r.logH += (logH - r.logH) * (r.w ? k : 1);
+  r.w += (w - r.w) * k;
+  const scale = 2 * Math.tan(fov / (2 * deg));
+  if (r.sciana > 0) {
+    // Rzut ramienia na normalną ściany. Przy obrocie w poprzek tunelu
+    // ograniczenie dotyczy bieżącego kierunku oka, nawet gdy dziób już skręcił.
+    const side = Math.sin(r.normalna - r.az / deg);
+    const room = r.polowa - 180 + Math.sign(side) * r.bok;
+    const limit = Math.max(1100, scale * room / Math.max(.001, Math.abs(side)));
+    r.logH = Math.min(r.logH, Math.log(limit + (1 - r.sciana) * 4200));
+  }
+  r.log = (Math.log(base) - r.logH - battle.log) * r.w;
+  const h = Math.exp(r.logH);
+  const d = h / scale;
+  const lift = Math.min(h * .078, Math.max(0, r.strop - d * Math.cos(88 / deg)));
+  const angle = Math.max(81 + 5 * turn, Math.acos(clamp((r.strop - lift) / d, 0, 1)) * deg);
+  const pitch = 68 + (Math.min(88, angle) - 68) * low;
+  r.kat += (tilt + (pitch - tilt) * w - r.kat) * k;
+  r.nad += ((h * .078 + (lift - h * .078) * low) * w - r.nad) * k;
+  if (!w && r.w < .00001 && Math.abs(wrapPi(r.az / deg)) < .00001) {
+    r.w = r.az = r.nad = r.log = 0;
+    r.kat = tilt;
+  }
+}
+
+export function applyCameraRigRing(r, offset) {
+  offset[0] *= 1 - r.w;
+  offset[1] *= 1 - r.w;
+  offset[2] = offset[2] * (1 - r.w) + r.nad;
+}
+
 // Zoom, przy którym kadłub o długości `hullLength` zajmuje `hullScreenFraction` szerokości.
 export function defaultShipZoom(viewW, hullLength, tune = CAMERA_RIG_DEFAULTS, minZoom = 0.035, maxZoom = 3.2) {
   const len = Math.max(1, finite(hullLength, 1));

@@ -13,6 +13,7 @@
 import { kuleFizyki, pasFizyki, polePasa, celePodrozy, odlegloscCelu, tekstOdleglosci } from './kule.js';
 import { SCIAGA_NAPEDU } from './akcje.js';
 import { ObrazSkoku, KADR_SKOKU } from './obrazSkoku.js';
+import { utworzDzwiekNapedu } from './dzwiekNapedu.js';
 
 const ETAPY = {
   obrot: 'obrót na kurs', ladowanie: 'ładowanie skoku', skok: 'SKOK', rampa: 'wyjście ze skoku', slizg: 'ślizg z pędem',
@@ -51,6 +52,7 @@ export const modulNapedu = {
     this._panelT = -1e9;
     this.obraz = new ObrazSkoku(ctx);
     await this.obraz.start();
+    this.dzwiek = utworzDzwiekNapedu(ctx, globalThis);
   },
 
   /** Stan automatu z migawki ostatniego kroku (lustro) albo null. */
@@ -78,6 +80,7 @@ export const modulNapedu = {
   },
 
   rozkaz(...a) { return this.ctx.F.zdalna.rozkaz('naped', ...a); },
+  zasilanie(co, wl, id) { return this.ctx.F.zdalna.rozkaz('zasilanie', co, wl, id); },
 
   /** Wybór celu po id (jak N / B — panel podświetla wiersz od następnego odświeżenia). → indeks albo −1. */
   wybierzCel(id) {
@@ -99,7 +102,7 @@ export const modulNapedu = {
       const k = c.rodzaj === 'planeta' ? this.kule.find((q) => q.id === c.id) : null;
       if (k) { o.x = k.x; o.y = k.y; o.z = 0; o.R = k.R; }
       else { const r = this._celRdzenia(c); o.x = r.x; o.y = r.y; o.z = r.z || 0; o.R = 0; }
-      o.odleglosc = odlegloscCelu(c, this.kule, this.pas, p.x, p.y);
+      o.odleglosc = odlegloscCelu(c, this.kule, this.pas, p.x, p.y, p.z);
     }
     return this._celeSw;
   },
@@ -123,10 +126,16 @@ export const modulNapedu = {
       else this.rozkaz('lec', this._celRdzenia(this.cele[this.wybor]));
     } else if (id === 'naped.warp') this.rozkaz('warp');
     else if (id === 'naped.hiper') this.rozkaz('hiper');
+    else if (id === 'naped.zasilanie') this.zasilanie('okret');
+    else if (id === 'naped.silniki') this.zasilanie('silniki');
     return true;
   },
 
-  poKamerze(ctx, t) { this.obraz?.poKamerze(this.stan(), t); },
+  poKamerze(ctx, t) {
+    const st = this.stan();
+    this.obraz?.poKamerze(st, t);
+    this.dzwiek?.(st, t.cam);
+  },
 
   poRenderze(ctx, t) {
     if (!this.panel || t.teraz - this._panelT < 200) return;
@@ -139,8 +148,8 @@ export const modulNapedu = {
     }
     const celPodrozy = st?.podroz?.cel?.id;
     this.cele.forEach((c, i) => {
-      const d = odlegloscCelu(c, this.kule, this.pas, p.x, p.y);
-      const t2 = `${i === this.wybor ? '▸' : ' '} ${c.nazwa.padEnd(14)} ${tekstOdleglosci(d).padStart(12)}${celPodrozy === c.id ? ' ◂ lot' : ''}`;
+      const d = odlegloscCelu(c, this.kule, this.pas, p.x, p.y, p.z);
+      const t2 = `${i === this.wybor ? '▸' : ' '} ${c.nazwa.padEnd(14)} ${tekstOdleglosci(d,c.id).padStart(12)}${celPodrozy === c.id ? ' ◂ lot' : ''}`;
       if (P.wiersze[i].textContent !== t2) P.wiersze[i].textContent = t2;
       P.wiersze[i].style.color = i === this.wybor ? '#fff' : '#9fb0bc';
     });
@@ -152,7 +161,7 @@ export const modulNapedu = {
   tekstStanu(st) {
     if (!st) return '';
     const b = this.ctx.fiz?.gracz?.model.bodies[0];
-    const v = this.ctx.fiz?.atmosfera?.v ?? (b ? Math.hypot(b.vel.x, b.vel.y) : 0);
+    const v = this.ctx.fiz?.atmosfera?.predkosc ?? (b ? Math.hypot(b.vel.x, b.vel.y) : 0);
     const linie = [];
     const tryb = st.tryb === 'warp' ? 'WARP' : st.tryb === 'hiper' ? 'HIPERCRUISE' : 'BOJOWY';
     linie.push(`napęd: ${tryb} · ${tekstV(v)}`);
@@ -180,7 +189,10 @@ export const modulNapedu = {
     const m = this;
     return {
       stan: () => m.stan(),
-      cele: () => m.cele.map((c) => ({ ...c, odleglosc: odlegloscCelu(c, m.kule, m.pas, m._poz().x, m._poz().y) })),
+      cele: () => {
+        const p = m._poz();
+        return m.cele.map((c) => ({ ...c, odleglosc: odlegloscCelu(c, m.kule, m.pas, p.x, p.y, p.z) }));
+      },
       kule: () => m.kule.map((k) => ({ ...k })),
       pas: () => ({ ...m.pas }),
       wybierz: (id) => m.wybierzCel(id),
@@ -191,6 +203,8 @@ export const modulNapedu = {
       lec: (id) => { if (id) m.wybierzCel(id); const c = m.cele.find((q) => q.id === id) || m.cele[m.wybor]; return m.rozkaz('lec', m._celRdzenia(c)); },
       warp: () => m.rozkaz('warp'),
       hiper: () => m.rozkaz('hiper'),
+      zasilanie: (wl, id) => m.zasilanie('okret', wl, id),
+      silniki: (wl, id) => m.zasilanie('silniki', wl, id),
       przerwij: () => m.rozkaz('przerwij', 'narzędzia'),
       obraz: () => m.obraz?.stats() || null,
       /** Nastawy kadru skoku (A/B narzędzi): { kop: 0 | 1, oddalenie: 0 | 1 }. */

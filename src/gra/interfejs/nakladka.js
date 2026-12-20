@@ -186,7 +186,9 @@ export function utworzNakladke(kanwa) {
       if (s.cele && s.cele.n) rysujWskazane(s, sw, v, cel);
       // 5. celownik przy kursorze
       N.stat.celownik = false;
-      if (_cw.jest) N.stat.celownik = rysujCelownik(s, g);
+      if (s.superbron?.wybor) N.stat.celownik = !!s.mysz?.nad;
+      else if (_cw.jest) N.stat.celownik = rysujCelownik(s, g);
+      if (s.superbron) s.superbron.rysuj(ctx, s.kameraSuperbroni, s.mysz);
       // 5b. tryb namierzania (klamry wokół kursora i podpis) i napis po salwie rakiet / przełączeniu grupy
       N.stat.namierzanie = false;
       if (s.cele && s.mysz && s.mysz.nad) rysujTrybCelow(s);
@@ -469,8 +471,10 @@ export function utworzNakladke(kanwa) {
     const d = r.cel ? r.cel.odleglosc : NaN;
     if (!Object.is(r._d, d) || r._lot !== lot) {
       // odległość odświeża napęd ~10 Hz — napis tylko wtedy (bez łańcuchów co klatkę)
-      const ds = tekstOdleglosci(d);
-      r._d = d; r._lot = lot; r._txt = `${String(r.nazwa).toUpperCase()} · ${ds}${lot ? ' · LOT' : ''}`; r._krotki = `${r.nazwa} ${ds}`; }
+      const ds = tekstOdleglosci(d,r.id);
+      r._d = d; r._lot = lot; r._txt = `${String(r.nazwa).toUpperCase()} · ${ds}${lot ? ' · LOT' : ''}`; r._krotki = `${r.nazwa} ${ds}`;
+      r._zPpm = `${r._txt} · PPM — LEĆ`;
+    }
     return r._txt;
   }
 
@@ -491,7 +495,7 @@ export function utworzNakladke(kanwa) {
     ctx.lineWidth = px; ctx.strokeStyle = kolor; ctx.stroke();
   }
 
-  /** Pierścień wokół ciała: tło (pełne koło, słabe) i łuk `ladunek` (0…1) od góry zgodnie z zegarem. */
+  /** Pierścień małego celu lub grota: tło i łuk `ladunek` (0…1) od góry zgodnie z zegarem. */
   function pierscien(x, y, r, ladunek, alfa, pelny) {
     ctx.save();
     ctx.globalAlpha = alfa;
@@ -514,6 +518,53 @@ export function utworzNakladke(kanwa) {
     ctx.restore();
   }
 
+  /** Cztery krótkie łuki na skosach tarczy. Po wybraniu celu dochodzą kreski jak przy małym pierścieniu. */
+  function lukiTarczy(r, odstep, wybrany, ladunek, alfa) {
+    const a = r.rpDluga + odstep, b = r.rp + odstep;
+    ctx.save();
+    ctx.translate(r.x, r.y); ctx.rotate(r.kat);
+    ctx.globalAlpha = alfa;
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      // Parametr elipsy dla kierunku na ekranie. Długość łuku do 64 px także przy zbliżeniu.
+      const kier = Math.PI / 4 + i * Math.PI / 2 - r.kat;
+      const kat = Math.atan2(a * Math.sin(kier), b * Math.cos(kier));
+      const c = Math.cos(kat), s = Math.sin(kat);
+      const polLuku = Math.min(0.32, 32 / Math.sqrt(a * a * s * s + b * b * c * c));
+      ctx.moveTo(a * Math.cos(kat - polLuku), b * Math.sin(kat - polLuku));
+      ctx.ellipse(0, 0, a, b, 0, kat - polLuku, kat + polLuku);
+      if (wybrany) {
+        ctx.moveTo((a + 3) * c, (b + 3) * s);
+        ctx.lineTo((a + 9) * c, (b + 9) * s);
+      }
+    }
+    kreskaZObwodka(wybrany ? KOLOR_PODROZY : 'rgba(127,227,255,0.55)', 1.5 + 0.5 * ladunek);
+    ctx.restore();
+  }
+
+  /** Przy zbliżeniu brzeg może wypaść poza ekran. Postęp i PPM trzymamy przy nazwie w widocznej części kadru. */
+  function podpisTarczy(r, lot, wybrany, ppm, ladunek) {
+    const nazwa = napisCiala(r, lot);
+    const txt = ppm ? r._zPpm : nazwa;
+    const w = txt.length * 12 * ZNAK_EM, pol = (w + NAPIS_ZAPAS) / 2;
+    const cx = Math.max(pol + 16, Math.min(W - pol - 16, r.x));
+    // Przy bocznym widoku wycinka planety trzymaj podpis na wysokości celu, poza narożnikami HUD-u.
+    const bok = r.x < 0 || r.x > W;
+    const gora = bok ? Math.max(28, Math.min(H - 28, r.y)) : r.bezObrysu ? 28 : Math.max(28, r.y - r.polWys - 26);
+    const dol = r.bezObrysu ? H - 28 : Math.min(H - 28, r.y + r.polWys + 26);
+    const pod = !wolne(cx - pol, gora - 8, cx + pol, gora + 14) && wolne(cx - pol, dol - 8, cx + pol, dol + 14);
+    const q = umiesc(txt, cx, pod ? dol : gora, 'center', 12, pod ? 1 : -1, 3, r._pam || (r._pam = { k: 0 }));
+    if (!q) return;
+    napis(txt, q.x, q.y, wybrany ? KOLOR_PODROZY : '#cfefff', 1, 'left', 12);
+    if (wybrany) return;
+    const x = q.x, py = q.y + 11;
+    if (!wolne(x - 2, py - 3, x + w + 2, py + 3)) return;
+    zajmij(x - 2, py - 3, x + w + 2, py + 3, '▭ ładowanie');
+    ctx.beginPath(); ctx.moveTo(x, py); ctx.lineTo(x + w, py);
+    kreskaZObwodka('rgba(127,227,255,0.35)', 2);
+    ctx.beginPath(); ctx.moveTo(x, py); ctx.lineTo(x + w * ladunek, py);
+    ctx.strokeStyle = KOLOR_PODROZY; ctx.stroke();
+  }
 
   /** Mały grot ciała poza kadrem (przy krawędzi): kierunek, nazwa; pod kursorem — pierścień ładowania. */
   function grotMaly(r, alfa, ladunek, pod) {
@@ -549,9 +600,9 @@ export function utworzNakladke(kanwa) {
       }
       const wybrany = r.id === C.wybrany, lot = r.id === C.lot;
       const pod = r.id === C.kandydat;
-      const pr = Math.max(r.rp + 8, 18);
+      const tarcza = r.rpDluga >= 32 || r.bezObrysu;
       // małe ciało: kropka + nazwa (stała mała etykieta albo tylko przy kursorze — `NAMIAR_CIAL.etykiety`)
-      if (r.rp < T.malePx && !wybrany && !pod) {
+      if (!tarcza && r.rp < T.malePx && !wybrany && !pod) {
         N.stat.malych++;
         const blisko = Math.sqrt((mx - r.x) ** 2 + (my - r.y) ** 2) < T.blizejPx;
         ctx.save();
@@ -563,17 +614,27 @@ export function utworzNakladke(kanwa) {
         ctx.restore();
         if (T.etykiety === 'stale' || blisko) napisW(r.nazwa, r.x + 7, r.y, '#cfefff', blisko ? 0.95 : 0.6, 'left', 10, 1, 0);
       }
+      const gas = r.id === nc.zanik && nc.zanikLadunek > 0;
+      if (!wybrany && !pod && !gas) continue;
+      const ladunek = wybrany ? 1 : pod ? nc.ladunek : nc.zanikLadunek;
+      const alfa = wybrany || pod ? 1 : Math.min(1, ladunek * 1.5);
+      const odstep = Math.max(8, Math.min(20, r.rp * 0.04));
+      const pr = r.bezObrysu ? 0 : Math.max(r.rpDluga + odstep, 18);
       if (wybrany) {
-        pierscien(r.x, r.y, pr, 1, 1, true);
+        _cialoPx.id = r.id; _cialoPx.x = r.x; _cialoPx.y = r.y; _cialoPx.r = pr; _cialoPx.krawedz = false; N.stat.cialo = _cialoPx;
+      }
+      if (tarcza) {
+        if (!r.bezObrysu) lukiTarczy(r, odstep, wybrany, ladunek, alfa);
+        if (wybrany || pod) podpisTarczy(r, lot, wybrany, wybrany && pod && !C.podroz, ladunek);
+        continue;
+      }
+      pierscien(r.x, r.y, pr, ladunek, alfa, wybrany);
+      if (wybrany) {
         const txt = napisCiala(r, lot);
         napisW(txt, r.x, r.y - pr - 16, KOLOR_PODROZY, 1, 'center', 11, -1, 3, r._pam || (r._pam = { k: 0 }));
         if (pod && !C.podroz) napisW('PPM — LEĆ', r.x, r.y + pr + 16, KOLOR_PODROZY, 0.9, 'center', 10, 1, 3);
-        _cialoPx.id = r.id; _cialoPx.x = r.x; _cialoPx.y = r.y; _cialoPx.r = pr; _cialoPx.krawedz = false; N.stat.cialo = _cialoPx;
       } else if (pod) {
-        pierscien(r.x, r.y, pr, nc.ladunek, 1, false);
         napisW(r.nazwa, r.x, r.y - pr - 14, '#cfefff', 0.95, 'center', 11, -1, 3);
-      } else if (r.id === nc.zanik && nc.zanikLadunek > 0) {
-        pierscien(r.x, r.y, pr, nc.zanikLadunek, Math.min(1, nc.zanikLadunek * 1.5), false);
       }
     }
   }

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <base href="/">
+  <title>HULLFALL · Terra Nova — Aurelia</title>
+  <link rel="icon" href="data:,">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#05090e;color:#eef6fa;font:14px/1.45 system-ui,sans-serif}
+    canvas{display:block;width:100vw;height:100vh;cursor:grab;touch-action:none}
+    canvas:active{cursor:grabbing}
+    aside{position:fixed;left:20px;top:20px;padding:17px 19px 16px;background:#07141fec;border:1px solid #88b1c035;border-radius:6px;max-width:calc(100vw - 40px);width:388px}
+    small{color:#86d3da;font:600 10px/1.5 monospace;letter-spacing:2px}
+    h1{font-size:23px;margin:2px 0 15px;letter-spacing:-.5px;font-weight:550}
+    nav{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px}
+    button{font:500 13px/1.25 system-ui;background:#1a2b38;color:#d4e4ee;cursor:pointer;border:1px solid transparent;border-radius:3px;padding:7px 10px}
+    button:hover{border-color:#9bd7d8}
+    button[aria-pressed=true]{color:#091d26;background:#87dad8}
+    output{color:#cadbe7;font:12px/1.8 monospace;display:block;padding:10px 0 3px;border-top:1px solid #88b1c03a}
+    footer{font-size:11px;color:#99b2bf}
+    #start{position:fixed;inset:0;display:grid;place-content:center;background:#050a12;font:14px monospace;white-space:pre-wrap;padding:10%}
+    [hidden],#start[hidden]{display:none}
+  </style>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <aside hidden>
+    <small>HULLFALL　 /　 ZIEMIA　 /　 SEKTOR 09</small>
+    <h1>Terra Nova　·　Aurelia</h1>
+    <nav id="kadry"></nav>
+    <nav id="pory"></nav>
+    <output></output>
+    <footer>Przeciągnij, aby przesunąć widok · PPM obraca<br>Kółko zmienia odległość · H chowa panel</footer>
+  </aside>
+  <div id="start">Terra Nova　 /　 ładowanie…</div>
+  <script type="module" src="/dema/terra-nova.js"></script>
+</body>
+</html>

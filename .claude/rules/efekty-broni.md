@@ -12,6 +12,14 @@ paths:
 
 ## Efekty broni (WeaponFx, `src/3d/weapons/` — port WebGPU, zadanie 17)
 
+- **Superbronie Atlasa w grze 3D** korzystają ze wspólnej partii `Dziala3D`. `WeaponFx.sync` przyjmuje dodatkowo
+  stan superbroni z migawki i początek fizyki w scenie. `Dziala3D.superbron` składa strugi ładowania, błękitne
+  czoło Hexlance, zieloną wiązkę Gungnira i rozbłysk trafienia z istniejących profili. Fazy, kierunki i miejsce
+  trafienia pochodzą z symulacji. W pauzie wiązka stoi. Scena zrzutów `superbronie` obejmuje obie osie cięcia.
+
+- **Piracka artyleria** używa `Dziala3D` w grze. `profilDziala(rodzina, id)` rozpoznaje Kieł i Rozpruwacz
+  po id karty przy wylocie, w locie i przy trafieniu. Pociski mają złote i czerwone smugi. Otoczka plazmy
+  i fala przy uderzeniu należą do Yamato. Wspólne receptury `autocannon` i `armata` zostają dla dem.
 - **Tempest i Yamato w nowej grze oraz w demie** — `dziala3D.js` (`Dziala3D`). Jedna partia obejmuje oba rodzaje
   pocisków, błyski luf i trafienia. Pudełko ogranicza rasteryzację elipsoidy emisji. Materiał TSL wyznacza najbliższy
   środkowi punkt promienia widoku w układzie elipsoidy, także przy patrzeniu wzdłuż osi lotu. Test głębi włączony.
@@ -26,6 +34,11 @@ paths:
   zawsze tą partią (decyzja użytkownika 2026-12-16 — wybór „nowe”, bez przełącznika F2). Dawne receptury (helisa, kula)
   zostają tylko dla dema: checkbox „efekty dział 3D” (`Dziala3D.wlaczone`). Odginanie płyt działa przy obu ustawieniach
   dema. Testy `tests/dziala3D.test.mjs`.
+
+- **Yamato Capital na Atlasie** ma trzy turkusowe strugi. Numer lufy z `ZD_STRZAL[14]` trafia do
+  `WeaponFx._onShot` jako `barrelIndex`. Tylko środkowa lufa (1) tworzy falę wylotową, chmurę i światło.
+  Skala plazmy Capital wynosi 1,65 względem L, błysk trwa 0,24 s, a wyrzut z płyty 0,79 s.
+  Osobny profil kinetyczny Rozpruwacza zachowuje skalę 1,32. Ten sam bufor i materiał obsługują wszystkie fazy.
 
 - **CIWS w nowej grze** — `WeaponFx` czyta `profilCiwsGry()` z `recipes.js` po `ustawWygladCiws`. Wylot, lot
   i trafienie idą do tej samej partii `Dziala3D` co Tempest i Yamato. W locie dwie elipsoidy bez światła punktowego.

@@ -15,12 +15,12 @@
 // rakiety tylko do `zasiegFlakRakiety` × zasięgu, pochylenie w zakresie modelu), z wolną linią ognia (mapa wysokości modelu
 // — najwyżej `probyLinii` kandydatów; bieżący cel z oceną × `trzymaj` — seria kończy rakietę, zamiast skakać). Celowanie z wyprzedzeniem z prędkości WZGLĘDNEJ (pocisk dziedziczy prędkość
 // okrętu), obrót wieży jak każda inna (szybkość z rozmiaru, pochylenie w zakresie modelu). Strzał, gdy błąd lufy
-// < `progCelowania`: kierunek z wylotu w punkt wyprzedzenia (komputer ognia dociąga ostatnie ułamki stopnia) + rozrzut
+// < `progCelowania`: kierunek lufy + rozrzut
 // `rozrzut[id]` (snop, nie karta 2D — 0,10 rad rozsiewał serię CIWS na ±50 j. przy 1 km), cel żyje jeszcze raz przed
 // strzałem, linia ognia przez własny kadłub — nie, limit pocisków PD naraz `maksPociskow` (bez strzelania w próżnię: bez
 // celu wieża milczy). Linia ognia: mapa wysokości (tani odrzut), potem tor po rozrzucie przez siatkę trafień własnego okrętu
-// (`torPrzezWlasnyOkret`, jak działa — pocisk CIWS nie przelatuje przez własne płyty, belki ani wieże; wynik pamiętany na wieżę,
-// nowy test po zmianie kierunku o `torKat` albo co `torS` — seria w jeden cel to jeden promień). Wiązka (laser PD) — promień w małe cele (`Walka._wiazka`). Blokada: gracz w skoku / ładowaniu skoku /
+// (`torPrzezWlasnyOkret`, jak działa — każdy pocisk CIWS omija własne płyty, belki i wieże).
+// Wiązka (laser PD) — promień w małe cele (`Walka._wiazka`). Blokada: gracz w skoku / ładowaniu skoku /
 // hipercruise'ie i zniszczony, NPC, który nie działa (wrak), przełącznik obrony punktowej (`Walka.pdTryb`) — wieża celuje
 // dalej za celem, nie strzela.
 // POCISK PD (`Walka._lotPociskow`): odcinek kroku w małe cele wrogiej strony strzelca (ruch względny, zapalnik CIWS przeciw
@@ -48,7 +48,7 @@ export const PD = Object.freeze({
   hpRakiet: Object.freeze({ fast_missile_rack: 40, missile_rack: 60, hydra_mirv: 60, supernova_missile: 80 }),
   hpDomyslne: 20,
   // kula trafienia rakiety [j.] (gra 2D: `pdRadius` = 2 + 4 × skala korpusu — mikro ~3,5, manewrująca 6, Supernowa ~10)
-  promienRakiet: Object.freeze({ fast_missile_rack: 5, missile_rack: 6, hydra_mirv: 6, supernova_missile: 10 }),
+  promienRakiet: Object.freeze({ fast_missile_rack: 5, missile_rack: 6, hydra_mirv: 6, mars_hydra: 6, supernova_missile: 10 }),
   promienDomyslny: 3.5,
   // obrażenia broni PD w małe cele × mnożnik kategorii (gra 2D: `dmgMul`)
   mnoznik: Object.freeze({ ciws: 1, beam: 0.5, flak: 0.025 }),
@@ -56,7 +56,7 @@ export const PD = Object.freeze({
   // rozrzut pocisku PD [rad] (pełny kąt jak `rozrzut` karty) — snop serii; karta 2D (0,10) w 3D trafiała 1–2% w rakietę
   rozrzut: Object.freeze({ ciws_mk1: 0.008, ciws_mk2: 0.007 }),
   rozrzutDomyslny: 0.01,
-  progCelowania: 0.06,          // [rad] błąd lufy, przy którym wieża PD strzela (komputer ognia dociąga resztę)
+  progCelowania: 0.01,          // [rad] pocisk w osi lufy, tolerancja rzędu rozrzutu CIWS
   odswiezS: 0.15,               // [s] wybór celu od nowa (rozłożony między wieże)
   karaLufy: 0.6,                // ocena × (1 + kara × lufy już na celu) — lufy rozkładają się po celach
   karaObcy: 3,                  // [s] do oceny celu, który nie leci w ten okręt
@@ -64,8 +64,6 @@ export const PD = Object.freeze({
   maksZagrozen: 48,
   probyLinii: 4,                // kandydaci sprawdzani linią ognia przy jednym wyborze
   maksPociskow: 1600,           // pociski PD w locie naraz (wszystkie okręty)
-  torKat: 0.02,                 // [rad] tor przez własny okręt sprawdzany od nowa po zmianie kierunku o tyle (rozrzut 0,008 — w środku)
-  torS: 0.25,                   // [s] … i nie rzadziej niż co tyle (kadłub drga, płyty odpadają)
   zapasLotu: 300                // [j.] pocisk PD żyje do punktu wyprzedzenia celu + tyle (pudło nie leci przez cały zasięg)
 });
 
@@ -94,8 +92,9 @@ const ID = Object.keys(MASTER_WEAPONS);
 export const PD_BRONI = new Uint8Array(ID.length);
 /** Obrażenia broni PD w mały cel (obrażenia karty × mnożnik kategorii). */
 export const PD_OBRAZENIA = new Float32Array(ID.length);
-/** Zapas kuli trafienia pocisku broni w MYŚLIWCA (zapalnik CIWS). */
+/** Zapas kuli trafienia, CIWS w myśliwca i flak we wszystkie małe cele. */
 export const PD_ZAPALNIK = new Float32Array(ID.length);
+export const PD_FLAK = new Uint8Array(ID.length);
 /** Rozrzut pocisku PD broni [rad]. */
 export const PD_ROZRZUT = new Float32Array(ID.length);
 for (let i = 0; i < ID.length; i++) {
@@ -103,12 +102,11 @@ for (let i = 0; i < ID.length; i++) {
   if (w.mountType !== 'aux') continue;
   PD_BRONI[i] = 1;
   const kat = String(w.category || '');
-  PD_OBRAZENIA[i] = (Number(w.baseDamage) || 10) * (PD.mnoznik[kat] ?? 1);
-  PD_ZAPALNIK[i] = zapalnikDla(RODZAJ_MALEGO.MYSLIWIEC, kat);
-  PD_ROZRZUT[i] = PD.rozrzut[ID[i]] ?? (kat === 'flak' ? Number(w.spread) || PD.rozrzutDomyslny : PD.rozrzutDomyslny);
+  if (kat === 'flak') PD_FLAK[i] = 1;
+  PD_OBRAZENIA[i] = (Number(w.baseDamage) || 10) * (w.pdDamageMul ?? PD.mnoznik[kat] ?? 1);
+  PD_ZAPALNIK[i] = w.flakFuseRadius ?? zapalnikDla(RODZAJ_MALEGO.MYSLIWIEC, kat);
+  PD_ROZRZUT[i] = kat === 'beam' ? 0 : (PD.rozrzut[ID[i]] ?? (kat === 'flak' ? Number(w.spread) || PD.rozrzutDomyslny : PD.rozrzutDomyslny));
 }
-const PD_FLAK = new Uint8Array(ID.length);
-for (let i = 0; i < ID.length; i++) if (PD_BRONI[i] && MASTER_WEAPONS[ID[i]].category === 'flak') PD_FLAK[i] = 1;
 
 /** Stan PD okrętu (w `WiezeOkretu`, gdy model ma wieże grupy OBRONA): cel wieży (slot, wcielenie), zegar, zagrożenia. */
 export function stanObrony(n) {
@@ -117,9 +115,7 @@ export function stanObrony(n) {
   return {
     cel: new Int32Array(n).fill(-1), gen: new Uint32Array(n), t,
     zK: new Int32Array(PD.maksZagrozen), zS: new Float32Array(PD.maksZagrozen), zP: new Int16Array(PD.maksZagrozen), nZ: 0,
-    aktywna: false, strzaly: 0,
-    // pamięć toru przez własny okręt (siatka trafień — promień kosztuje ~0,4 KB i kilka µs): kierunek, wynik, czas sceny
-    torD: new Float32Array(n * 3), torWynik: new Int8Array(n).fill(-1), torT: new Float64Array(n)
+    aktywna: false, strzaly: 0
   };
 }
 
@@ -183,7 +179,6 @@ const _l = new Float64Array(3), _o = new Float64Array(3), _t = new Float64Array(
 const _E = new Float64Array(7), _a = new Float64Array(4), _yp = new Float64Array(2), _wy = new Float64Array(3), _kd = new Float64Array(3), _v = new Float64Array(3);
 const _best = new Int32Array(8), _bestS = new Float64Array(8);
 const TWO_PI = Math.PI * 2;
-const TOR_COS = Math.cos(PD.torKat);
 /**
  * Losowość PD (rozrzut, przeładowanie): własny strumień xorshift32 na `Uint32Array` sceny (`walka._pdLos`, ziarno stałe —
  * deterministyczny w workerze), mała funkcja wklejana przez kompilator — `walka.los()` (domknięcie `prng` przez pole) w pętli
@@ -196,7 +191,7 @@ export function losPd(st) {
   return (x >>> 0) / 4294967296;
 }
 
-/** Kąt pochylenia celu (świat T) w układzie wieży (czop P, osie M) mieści się w zakresie modelu (+ zapas). */
+/** Kąt pochylenia celu w układzie wieży (czop P, osie M) mieści się w zakresie modelu. */
 function pochylenieWZakresie(w, B, P, M, tx, ty, tz) {
   const R = w.rodzina ? RODZINY_WIEZ[w.rodzina] : null;
   if (!R) return true;
@@ -204,7 +199,7 @@ function pochylenieWZakresie(w, B, P, M, tx, ty, tz) {
   const lx = M[0] * ex + M[3] * ey + M[6] * ez, ly = M[1] * ex + M[4] * ey + M[7] * ez, lz = M[2] * ex + M[5] * ey + M[8] * ez;
   const h = Math.max(1, Math.sqrt(lx * lx + ly * ly) - R.t[0] * w.skala);
   const p = Math.atan2(lz - R.t[1] * w.skala, h);
-  return p >= B.katMin - 0.05 && p <= B.katMax + 0.05;
+  return p >= B.katMin && p <= B.katMax;
 }
 
 /** Linia ognia z wylotu (czop + wysokość lufy w osi „góra” wieży) do punktu świata T przez własny kadłub — zajęta? */
@@ -243,7 +238,7 @@ function wybierzCelPd(walka, ok, W, i, w, B, bi, P, M) {
   for (let j = 0; j < n; j++) {
     const k = _best[j], s = S.zK[k];
     _t[0] = Mc.x[s]; _t[1] = Mc.y[s]; _t[2] = Mc.z[s];
-    if (liniaZajeta(ok, w, P, M, _t)) continue;
+    if (liniaZajeta(ok, w, P, M, _t)) { walka.licz.pdLinia++; continue; }
     // przenosiny lufy: zwolnij poprzedni cel na liście, dolicz nowy (ten sam cel — bez zmian w licznikach)
     if (zmienCel(S, i, s, Mc)) S.zP[k]++;
     return s;
@@ -268,7 +263,7 @@ function zmienCel(S, i, s, Mc) {
  * Wieża PD bez pracy w tym kroku (obrona wyłączona albo nic w zasięgu okrętu): cel zwolniony, zegar wyboru biegnie,
  * bez ramy wieży i obrotu — koszt kroku bez zagrożeń jak przed obroną punktową.
  */
-function wiezaPdBezCelu(walka, W, i) {
+export function wiezaPdBezCelu(walka, W, i) {
   const S = W.pd;
   if (S.cel[i] >= 0) zmienCel(S, i, -1, walka.male);
   if (S.t[i] > -1) S.t[i] -= DT;
@@ -303,17 +298,32 @@ export function wiezaPd(walka, ok, W, i, w, B, vb, wb, aktywna) {
   W.celA[i] = -1;
   // punkt z wyprzedzeniem (prędkość względna — pocisk dziedziczy prędkość okrętu); wiązka — bez wyprzedzenia
   const lot = walka.lot(B);
+  const R = w.rodzina ? RODZINY_WIEZ[w.rodzina] : null;
   let tx = Mc.x[s], ty = Mc.y[s], tz = Mc.z[s];
   if (B.rodzaj === RODZAJ.POCISK && lot.predkosc > 0) {
     _E[0] = tx - P[0]; _E[1] = ty - P[1]; _E[2] = tz - P[2];
     _E[3] = Mc.vx[s] - vb.x; _E[4] = Mc.vy[s] - vb.y; _E[5] = Mc.vz[s] - vb.z; _E[6] = lot.predkosc;
     wyprzedzenieT(_E, _a, 3);
-    tx = P[0] + _a[0]; ty = P[1] + _a[1]; tz = P[2] + _a[2];
+    // Przy bliskiej salwie Cruise wciąż przyspiesza i skręca po wyrzucie. Szacujemy
+    // odchylenie od prostej najwyżej do kolejnego odświeżenia celu.
+    if (Mc.rodzaj[s] === RODZAJ_MALEGO.RAKIETA && Mc.krokRuchu[s] === Mc.krokNr) {
+      const t = Math.min(_a[3], PD.odswiezS), k = 0.5 * t * t;
+      const dx = Mc.ax[s] * k, dy = Mc.ay[s] * k, dz = Mc.az[s] * k;
+      tx += dx; ty += dy; tz += dz;
+      _E[0] += dx; _E[1] += dy; _E[2] += dz;
+    }
+    // Radar liczy od czopa. Dla bliskiej rakiety lecącej w poprzek kilka metrów
+    // lufy zmienia wyprzedzenie o promień celu. Drugi krok od przewidywanego wylotu.
+    if (R) {
+      const u = (R.t[0] + R.wylot) * w.skala / (Math.sqrt(_a[0] ** 2 + _a[1] ** 2 + _a[2] ** 2) || 1);
+      _E[0] -= u * _a[0]; _E[1] -= u * _a[1]; _E[2] -= u * _a[2];
+      wyprzedzenieT(_E, _a, 3);
+    }
+    tx += _E[3] * _a[3]; ty += _E[4] * _a[3]; tz += _E[5] * _a[3];
   }
   // obrót wieży (jak `Walka._wieze`): kurs i pochylenie w układzie wieży, szybkość z karty
   const ex = tx - P[0], ey = ty - P[1], ez = tz - P[2];
   const lx = M[0] * ex + M[3] * ey + M[6] * ez, ly = M[1] * ex + M[4] * ey + M[7] * ez, lz = M[2] * ex + M[5] * ey + M[8] * ez;
-  const R = w.rodzina ? RODZINY_WIEZ[w.rodzina] : null;
   let bl = 0;
   if (R) {
     const yawD = Math.atan2(ly, lx);
@@ -323,34 +333,33 @@ export function wiezaPd(walka, ok, W, i, w, B, vb, wb, aktywna) {
     // kąty zawinięte w [−π, π] w miejscu (funkcja `zawin` nie wkleja się w tej dużej funkcji — liczby szły w pudełka)
     let dy = (yawD - W.yaw[i]) % TWO_PI; if (dy > Math.PI) dy -= TWO_PI; else if (dy < -Math.PI) dy += TWO_PI;
     const my = B.obrot * DT;
-    let ny = (W.yaw[i] + (dy > my ? my : dy < -my ? -my : dy)) % TWO_PI; if (ny > Math.PI) ny -= TWO_PI; else if (ny < -Math.PI) ny += TWO_PI;
-    W.yaw[i] = ny;
+    // AGENT: bez rzadkiej gałęzi na szwie ±π. Pierwsze przekroczenie w długiej
+    // salwie wyrzucało całą funkcję z kodu zoptymalizowanego V8.
+    const ny = (W.yaw[i] + (dy > my ? my : dy < -my ? -my : dy)) % TWO_PI;
+    W.yaw[i] = ny - TWO_PI * (Number(ny > Math.PI) - Number(ny < -Math.PI));
     const dp = pc - W.pitch[i], mp = B.obrotPion * DT;
     W.pitch[i] += dp > mp ? mp : dp < -mp ? -mp : dp;
     let ry = (yawD - W.yaw[i]) % TWO_PI; if (ry > Math.PI) ry -= TWO_PI; else if (ry < -Math.PI) ry += TWO_PI;
-    bl = (ry < 0 ? -ry : ry) + Math.abs(pitchD - W.pitch[i]);
+    bl = pc === pitchD ? (ry < 0 ? -ry : ry) + Math.abs(pitchD - W.pitch[i]) : 9;
   }
   W.blad[i] = bl;
   if (W.przel[i] > 0 || bl > PD.progCelowania) return;
   if (walka.nPd >= PD.maksPociskow) { walka.licz.pdLimit++; return; }
-  // wylot lufy 0 (obrót lufy po tym kroku) — `wylotLufyT` w miejscu: wołana z PD ~raz na krok nie wchodziła w kod
+  // wylot czynnej lufy (obrót lufy po tym kroku) — `wylotLufyT` w miejscu: wołana z PD ~raz na krok nie wchodziła w kod
   // optymalizowany i pakowała liczby (~2 KB na wywołanie); linia ognia z wylotu w punkt wyprzedzenia
   if (R) {
     const yw = W.yaw[i], pt = W.pitch[i], cy = Math.cos(yw), sy = Math.sin(yw), cp = Math.cos(pt), sp = Math.sin(pt), s = w.skala;
     const fx = cp * cy, fy = cp * sy, fz = sp, ux = -sp * cy, uy = -sp * sy, uz = cp;
-    const L0 = R.lufy[0], dl = R.wylot + (R.przes ? R.przes[0] : 0);
+    _kd[0] = M[0] * fx + M[1] * fy + M[2] * fz;
+    _kd[1] = M[3] * fx + M[4] * fy + M[5] * fz;
+    _kd[2] = M[6] * fx + M[7] * fy + M[8] * fz;
+    const k = W.lufa[i], L0 = R.lufy[k], dl = R.wylot + (R.przes ? R.przes[k] : 0);
     const lx = (R.t[0] * cy + fx * dl - sy * L0[0] + ux * L0[1]) * s, ly = (R.t[0] * sy + fy * dl + cy * L0[0] + uy * L0[1]) * s, lz = (R.t[1] + fz * dl + uz * L0[1]) * s;
     _wy[0] = P[0] + M[0] * lx + M[1] * ly + M[2] * lz; _wy[1] = P[1] + M[3] * lx + M[4] * ly + M[5] * lz; _wy[2] = P[2] + M[6] * lx + M[7] * ly + M[8] * lz;
   } else { _yp[0] = W.yaw[i]; _yp[1] = W.pitch[i]; wylotLufyT(w, _yp, 0, P, M, _wy, _kd); }
-  _t[0] = tx; _t[1] = ty; _t[2] = tz;
-  if (ok.d.mapa) {
-    ok.model.doRamyT(_wy, 0, _q0); ok.model.doRamyT(_t, 0, _q1);
-    // linia zajęta: bez strzału, ale z przeładowaniem — bez wylotu lufy i testu linii w każdym kroku; rychły wybór celu
-    if (liniaOgniaZajeta(ok.d.mapa, _q0, _q1, LINIA_OGNIA.krok, LINIA_OGNIA.zapas, LINIA_OGNIA.odLufy)) { walka.licz.pdLinia++; W.blad[i] = Math.max(bl, PD.progCelowania * 1.01); W.przel[i] = B.przeladowanie; if (S.t[i] > PD.odswiezS / 3) S.t[i] = PD.odswiezS / 3; return; }
-  }
-  // kierunek: wylot → punkt wyprzedzenia (komputer ognia), rozrzut — snop
-  let dx = tx - _wy[0], dy = ty - _wy[1], dz = tz - _wy[2];
-  const l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1; dx /= l; dy /= l; dz /= l;
+  // Wiązka i pocisk podążają za lufą także w czasie obrotu i na ograniczniku.
+  const l = Math.sqrt((tx - _wy[0]) ** 2 + (ty - _wy[1]) ** 2 + (tz - _wy[2]) ** 2);
+  let dx = _kd[0], dy = _kd[1], dz = _kd[2];
   const rz = PD_ROZRZUT[bi];
   if (rz > 0) {
     const ux = Math.abs(dz) < 0.9 ? 0 : 1, uz = Math.abs(dz) < 0.9 ? 1 : 0;
@@ -361,29 +370,36 @@ export function wiezaPd(walka, ok, W, i, w, B, vb, wb, aktywna) {
     dx += ax * r1 + bx * r2; dy += ay * r1 + by * r2; dz += az * r1 + bz * r2;
     const q = Math.sqrt(dx * dx + dy * dy + dz * dz); dx /= q; dy /= q; dz /= q;
   }
+  // Sprawdzamy kierunek po rozrzucie, nie odcinek do środka celu.
+  // Przy samym wylocie wystarczy zarys pancerza bez zapasu większego od prześwitu CIWS.
+  if (ok.d.mapa) {
+    _t[0] = _wy[0] + dx * l; _t[1] = _wy[1] + dy * l; _t[2] = _wy[2] + dz * l;
+    ok.model.doRamyT(_wy, 0, _q0); ok.model.doRamyT(_t, 0, _q1);
+    if (liniaOgniaZajeta(ok.d.mapa, _q0, _q1, LINIA_OGNIA.krok, 0, LINIA_OGNIA.odLufy)) {
+      walka.licz.pdLinia++; W.przel[i] = B.przeladowanie;
+      if (S.t[i] > PD.odswiezS / 3) S.t[i] = PD.odswiezS / 3;
+      return;
+    }
+  }
   const pos = ok.model.bodies[0].pos;
   const rx = _wy[0] - pos.x, ry = _wy[1] - pos.y, rzz = _wy[2] - pos.z;
   _v[0] = vb.x + wb.y * rzz - wb.z * ry; _v[1] = vb.y + wb.z * rx - wb.x * rzz; _v[2] = vb.z + wb.x * ry - wb.y * rx;
   _kd[0] = dx; _kd[1] = dy; _kd[2] = dz;      // kierunek w tablicy — liczby w argumentach wywołania niewklejonego idą w pudełka
   // TOR PRZEZ WŁASNY OKRĘT po rozrzucie (siatka trafień — płyty, belki, inne wieże; ta sama droga co działa, `_torWlasny`):
   // mapa wysokości wyżej nie widzi belek ani wież obok. Zajęty — bez strzału, ale z przeładowaniem (bez promienia w każdym
-  // kroku) i z rychłym wyborem celu
-  let zajety = S.torWynik[i];
-  const o3 = i * 3, cz = walka.sc.czas;
-  if (zajety < 0 || cz - S.torT[i] > PD.torS || S.torD[o3] * dx + S.torD[o3 + 1] * dy + S.torD[o3 + 2] * dz < TOR_COS) {
-    zajety = torPrzezWlasnyOkret(walka, ok, w, _wy, _kd) ? 1 : 0;
-    S.torWynik[i] = zajety; S.torT[i] = cz; S.torD[o3] = dx; S.torD[o3 + 1] = dy; S.torD[o3 + 2] = dz;
-  }
-  if (zajety) {
+  // kroku) i z rychłym wyborem celu. Pełna pula blokuje też tymczasowy slot wiązki.
+  if (walka.n < walka.px.length && torPrzezWlasnyOkret(walka, ok, w, _wy, _kd)) {
     walka.licz.pdWlasnyTor++;
     W.przel[i] = B.przeladowanie;
     if (S.t[i] > PD.odswiezS / 3) S.t[i] = PD.odswiezS / 3;
     return;
   }
   // życie pocisku: do punktu wyprzedzenia + zapas, przy prędkości względnej pocisku (broń × k; prędkość okrętu bez znaczenia)
-  walka._pdZycie[0] = lot.predkosc > 0 ? (l + PD.zapasLotu) / lot.predkosc : 0;
+  // Flak ma też zapalnik czasowy ustawiony na punkt wyprzedzenia.
+  walka._pdZycie[0] = lot.predkosc > 0 ? (l + (PD_FLAK[bi] ? 0 : PD.zapasLotu)) / lot.predkosc : 0;
   walka._pdDlugosc[0] = l + PD.zapasLotu;      // wiązka (laser PD): do celu z zapasem
   walka.strzalPd(ok, w, i, B, bi, _wy, _kd, _v);
+  if (B.naprzemienne) W.lufa[i] = (W.lufa[i] + 1) % R.lufy.length;
   W.przel[i] = B.przeladowanie * (1 + (losPd(walka._pdLos) * 2 - 1) * 0.06);
   S.strzaly++;
 }
@@ -402,7 +418,7 @@ export function trafienieMalych(M, stronaI, bi, SEG, wynik, strzelec) {
   for (let s = 0; s < M.hi; s++) {
     if (!M.zyje[s] || !(M.wrogi(s, stronaI) || (M.cel[s] === strzelec && strzelec >= 0 && M.strona[s] !== stronaI))) continue;
     // szybkie odrzucenie: pudło odcinka ± (ruch celu + kula + zapas)
-    const z = M.rodzaj[s] === RODZAJ_MALEGO.MYSLIWIEC ? zap : 0;
+    const z = PD_FLAK[bi] || M.rodzaj[s] === RODZAJ_MALEGO.MYSLIWIEC ? zap : 0;
     const R = L + (Math.abs(M.vx[s]) + Math.abs(M.vy[s]) + Math.abs(M.vz[s])) * DT * 2 + M.promien[s] + z + 1;
     if (Math.abs(M.x[s] - ax) > R || Math.abs(M.y[s] - ay) > R || Math.abs(M.z[s] - az) > R) continue;
     const u = M.trafienieOdcinkaT(s, SEG, z);
@@ -411,6 +427,24 @@ export function trafienieMalych(M, stronaI, bi, SEG, wynik, strzelec) {
   if (best < 0) return false;
   wynik[0] = best; wynik[1] = bestU;
   return true;
+}
+
+/** Odłamki flaku w chwili u kroku. Pozycja każdej rakiety i maszyny jak w MaleCele.trafienieOdcinkaT. */
+export function odlamkiFlaku(M, strona, bi, strzelec, x, y, z, u) {
+  const d = MASTER_WEAPONS[ID[bi]], R = d.flakBurstRadius;
+  let ile = 0;
+  for (let s = 0; s < M.hi; s++) {
+    if (!M.zyje[s] || !(M.wrogi(s, strona) || (M.cel[s] === strzelec && strzelec >= 0 && M.strona[s] !== strona))) continue;
+    const ruszyl = M.krokRuchu[s] === M.krokNr;
+    const dx = M.x[s] - x + (ruszyl ? (M.px[s] - M.x[s]) * (1 - u) : M.vx[s] * DT * u);
+    const dy = M.y[s] - y + (ruszyl ? (M.py[s] - M.y[s]) * (1 - u) : M.vy[s] * DT * u);
+    const dz = M.z[s] - z + (ruszyl ? (M.pz[s] - M.z[s]) * (1 - u) : M.vz[s] * DT * u);
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 > R * R) continue;
+    M.zadaj(s, PD_OBRAZENIA[bi] * (1 - (1 - d.flakFalloff) * Math.sqrt(d2) / R), strzelec);
+    ile++;
+  }
+  return ile;
 }
 
 /** Promień wiązki PD (SEG jak wyżej; natychmiast: cele w swoim miejscu teraz) w małe cele wrogie → slot i u w `wynik`. */

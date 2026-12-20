@@ -1,4 +1,4 @@
-// Tempest i Yamato oraz CIWS (tylko gra). Układ SCENY (x, −y gry, z), czas obrazu w sekundach.
+// Tempest, Yamato, działa pirackie i CIWS. Układ SCENY (x, −y gry, z), czas obrazu w sekundach.
 // Bryła emisji = elipsoida obrotowa. Pudełko ogranicza rasteryzację, profil światła liczymy z promienia
 // widoku w układzie elipsoidy. Wzdłuż osi lotu widać okrągłe jądro, także na skraju kadru perspektywy.
 import * as THREE from 'three/webgpu';
@@ -18,11 +18,31 @@ const RDZEN = 0, STRUGA = 1, FALA = 2, PLAZMA = 3;
 const ION = { r: 0.09, g: 0.53, b: 2.8, promien: 5, dlugosc: 32, ogon: 85, piksele: 2.5, ciezki: false };
 const PLASMA = { r: 0.04, g: 2.25, b: 2.1, promien: 10, dlugosc: 29, ogon: 154, piksele: 3.8, ciezki: true };
 
-export function profilDziala(rodzina) {
+const KIEL = { r: 3.2, g: 1.04, b: 0.12, promien: 3.8, dlugosc: 19, ogon: 68, piksele: 2.2, ciezki: false };
+const ROZPRUWACZ = { r: 3.8, g: 0.36, b: 0.043, promien: 8, dlugosc: 38, ogon: 128, piksele: 3.5, ciezki: true };
+const VALKYRIE = { r: 2.85, g: 0.12, b: 2.9, promien: 4.8, dlugosc: 98, ogon: 480, piksele: 2.8, ciezki: true, szyna: true };
+const DEIMOS = { r: 4.7, g: 0.46, b: 0.055, promien: 8.6, dlugosc: 170, ogon: 820, piksele: 4.3, ciezki: true, szyna: true };
+const LADUNEK_DEIMOSA = { r: 3.8, g: 0.035, b: 0.04 };
+const FLAK = { r: 3.8, g: 1.65, b: 0.25, promien: 4.2, dlugosc: 32, ogon: 107, piksele: 2.5 };
+const PHOBOS = { r: 4.6, g: 0.018, b: 0.19, wiazka: 5.2 };
+const PD = { r: 3.25, g: 0.085, b: 0.16, wiazka: 2.35 };
+const HYDRA = { r: 3.1, g: 0.58, b: 0.15 };
+
+export function profilDziala(rodzina, id) {
+  if (id === 'mars_valkyrie') return VALKYRIE;
+  if (id === 'mars_deimos') return DEIMOS;
+  if (id === 'mars_flak') return FLAK;
+  if (id === 'mars_phobos') return PHOBOS;
+  if (id === 'mars_pd') return PD;
+  if (id === 'pirate_fang') return KIEL;
+  if (id === 'pirate_ripper') return ROZPRUWACZ;
   return rodzina === 'tempest' ? ION : rodzina === 'yamato' ? PLASMA : null;
 }
 
 function skala(profil, rozmiar) {
+  if (profil === DEIMOS) return 1.72;
+  if (profil === VALKYRIE) return 0.94;
+  if (profil === PLASMA && rozmiar === 'Capital') return 1.65;
   if (profil.ciezki) return rozmiar === 'Capital' ? 1.32 : 1;
   return rozmiar === 'L' ? 1.22 : rozmiar === 'S' ? 0.76 : 1;
 }
@@ -125,9 +145,9 @@ export class Dziala3D {
     this.mesh.count = 2;
     scena.add(this.mesh);
     this.zdarzenia = Array.from({ length: ZDARZENIA }, () => ({
-      profil: null, traf: false, pelne: false, czas: 0, zycie: 0, skala: 1, ziarno: 0,
+      profil: null, traf: false, pelne: false, capital: false, srodek: false, czas: 0, zycie: 0, skala: 1, ziarno: 0,
       x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, vx: 0, vy: 0, vz: 0,
-      px: 0, py: 0, pz: 0, u: 0,
+      px: 0, py: 0, pz: 0, u: 0, dl: 0,
       n: 0, strugi: new Float32Array(SNOP * 4)
     }));
     this.wlaczone = true;
@@ -154,7 +174,7 @@ export class Dziala3D {
     return false;
   }
 
-  zdarzenie(profil, rozmiar, traf, czas, x, y, z, dx, dy, dz, vx, vy, vz, pelne) {
+  zdarzenie(profil, rozmiar, traf, czas, x, y, z, dx, dy, dz, vx, vy, vz, pelne, lufa = -1) {
     if (traf && pelne && this._bliskiWyrzut(profil, czas, x, y, z, dx, dy, dz)) pelne = false;
     const e = this.zdarzenia[this.glowa];
     this.glowa = (this.glowa + 1) % ZDARZENIA;
@@ -163,6 +183,9 @@ export class Dziala3D {
     e.dx = l > 1e-6 ? dx / l : 0; e.dy = l > 1e-6 ? dy / l : 0; e.dz = l > 1e-6 ? dz / l : 1;
     e.x = x; e.y = y; e.z = z; e.vx = vx; e.vy = vy; e.vz = vz;
     e.profil = profil; e.traf = traf; e.pelne = pelne; e.czas = czas;
+    e.dl = l;
+    e.capital = profil === PLASMA && rozmiar === 'Capital';
+    e.srodek = lufa === 1 || lufa < 0; // demo przesyła błysk bez numeru lufy
     e.ziarno = fxRandom.next();
     if (profil.ciws) {
       e.skala = (rozmiar === 'S' ? 1 : 1.2) * profil.s;
@@ -174,8 +197,19 @@ export class Dziala3D {
     }
     e.skala = skala(profil, rozmiar) * (profil.ciezki ? 1 : 0.48);
     e.zycie = traf ? (profil.ciezki ? 0.62 : 0.31) : (profil.ciezki ? 0.16 : 0.085);
+    if (e.capital) e.zycie = traf ? 0.79 : 0.24;
     e.n = pelne && traf ? (profil.ciezki ? SNOP : 10) : 0;
-    if (e.n) snop(e);
+    if (profil.wiazka) {
+      e.zycie = traf ? 0.21 : 0.09;
+      e.n = Math.min(e.n, profil === PD ? 3 : 7);
+    }
+    if (profil === FLAK && traf) { e.skala = 0.87; e.zycie = 0.43; e.n = pelne ? SNOP : 0; }
+    if (profil === HYDRA && traf) { e.skala = 0.54; e.zycie = 0.26; e.n = pelne ? 12 : 0; }
+    if (e.n) snop(e, profil === FLAK || profil === HYDRA);
+  }
+
+  hydra(rozdzial, czas, x, y, z, dx, dy, dz, vx, vy, vz) {
+    this.zdarzenie(HYDRA, 'M', rozdzial, czas, x,y,z, dx,dy,dz, vx,vy,vz, true);
   }
 
   poczatek(ox, oy) {
@@ -209,14 +243,19 @@ export class Dziala3D {
         c[0] * moc, c[1] * moc * 0.73, c[2] * moc * 0.51, p.minPx * 0.75, wiek, seed, 0);
       return;
     }
-    const k = skala(p, rozmiar);
+    const k = skala(p, rozmiar), capital = p === PLASMA && rozmiar === 'Capital';
     const droga = v * wiek, r = p.promien * k, a = Math.min(droga, p.dlugosc * k) * 0.5;
     const h = Math.min(droga, p.ogon * k) * 0.5;
-    this._bryla(x - dx * a, y - dy * a, z - dz * a, dx, dy, dz, a, r, RDZEN, p.r, p.g, p.b, p.piksele, wiek, seed, 3.6);
-    this._bryla(x - dx * h, y - dy * h, z - dz * h, dx, dy, dz, h, r * 0.58, STRUGA, p.r * 0.46, p.g * 0.46, p.b * 0.46, 1.65, wiek, seed, 0);
-    if (p.ciezki) {
+    this._bryla(x - dx * a, y - dy * a, z - dz * a, dx, dy, dz, a, r, RDZEN, p.r, p.g, p.b, capital ? 5 : p.piksele, wiek, seed, capital ? 5 : 3.6);
+    this._bryla(x - dx * h, y - dy * h, z - dz * h, dx, dy, dz, h, r * 0.58, STRUGA, p.r * 0.46, p.g * 0.46, p.b * 0.46, capital ? 2.4 : 1.65, wiek, seed, 0);
+    if (p.szyna) {
+      // Rozgrzany sabot z rozszerzającym się pierścieniem tuż za grotem.
+      this._bryla(x-dx*a,y-dy*a,z-dz*a, dx,dy,dz, a*0.85,r*0.48, RDZEN, 4,3.8,3.6, 1.4,wiek,seed,4);
+      this._bryla(x-dx*a,y-dy*a,z-dz*a, dx,dy,dz, r*0.7,r*2.7, FALA, p.r,p.g,p.b, 0,wiek,seed,0);
+    }
+    if (p === PLASMA) {
       const q = h * 0.54;
-      this._bryla(x - dx * q, y - dy * q, z - dz * q, dx, dy, dz, q, r * 1.3, PLAZMA, 0.03, 0.74, 0.92, 0, wiek * 5, seed, 0);
+      this._bryla(x - dx * q, y - dy * q, z - dz * q, dx, dy, dz, q, r * (capital ? 1.65 : 1.3), PLAZMA, 0.03, 0.74, capital ? 1.6 : 0.92, 0, wiek * 5, seed, 0);
     }
     this.swiatla.point(x, -y, p.r, p.g, p.b, p.ciezki ? 1.4 : 0.48, (p.ciezki ? 210 : 95) * k, z);
   }
@@ -256,6 +295,58 @@ export class Dziala3D {
     }
   }
 
+  // Trzy wąskie strugi w osiach luf. Tylko środkowa daje wspólną falę i oświetla pokład,
+  // żeby trzy nakładające się błyski nie zasłaniały całej wieży.
+  _wylotCapital(e) {
+    const u = e.u, f = 1 - u, k = e.skala, moc = f * f;
+    const x = e.px, y = e.py, z = e.pz, dx = e.dx, dy = e.dy, dz = e.dz;
+    if (!e.pelne) {
+      this._bryla(x, y, z, dx, dy, dz, 12 * k, 6 * k, RDZEN, 0.08 * moc, 1.8 * moc, 2.4 * moc, 3, u, e.ziarno, moc);
+      return;
+    }
+    const a = k * (e.srodek ? 34 : 24) * (0.7 + 0.6 * Math.sqrt(u));
+    this._bryla(x + dx * a, y + dy * a, z + dz * a, -dx, -dy, -dz, a, k * (2.35 + 2.4 * u), STRUGA,
+      0.045 * moc, 2.1 * moc, 3.6 * moc, 2.3, u, e.ziarno, 0.8 * moc);
+    if (!e.srodek) return;
+    const h = k * (5 + 21 * u), r = k * (7 + 33 * (1 - moc));
+    this._bryla(x + dx * h, y + dy * h, z + dz * h, dx, dy, dz, r * 0.28, r, FALA,
+      0.08 * moc, 1.18 * moc, 1.65 * moc, 0, u, e.ziarno, 0);
+    this._bryla(x, y, z, dx, dy, dz, r, r, PLAZMA, 0.06 * moc, 2.25 * moc, 3.1 * moc, 5, u, e.ziarno, 0);
+    this.swiatla.point(x, -y, 0.06, 2.25, 2.4, 7 * moc, 172 * k, z);
+  }
+
+  // Krótki impuls wzdłuż rzeczywistego odcinka z rdzenia, także gdy wylot jest poza ekranem.
+  _impuls(e) {
+    const p = e.profil, x = e.px, y = e.py, z = e.pz, u = e.u;
+    const dx = e.dx, dy = e.dy, dz = e.dz, l = e.dl;
+    if (!(l > 0)) return;
+    const n = Math.ceil(l / 510) + 1, a = l / (n+0.8), f = (1-u*u), r = p.wiazka*(1-0.44*u);
+    for (let i = 0; i < n; i++) {
+      const t = (i+0.9)*a, px = x+dx*t, py = y+dy*t, pz = z+dz*t;
+      this._bryla(px,py,pz, dx,dy,dz, a*1.1,r, RDZEN, p.r*f,p.g*f,p.b*f, p === PD ? 1.4 : 2.25,u,0,0.43*f);
+      if (p === PHOBOS && e.pelne)
+        this._bryla(px,py,pz, dx,dy,dz, a*1.12,r*3.4, RDZEN, 0.41*f,0.003*f,0.012*f, 0,u,0,0);
+    }
+    if (!e.pelne) return;
+    this._bryla(x,y,z, dx,dy,dz, 5*r,3*r, RDZEN, p.r*f,p.g*f,p.b*f, 3.2,u,0,2*f);
+    this.swiatla.point(x,-y,p.r,p.g,p.b,f*1.2,22*r,z);
+  }
+
+  // Bufor ładowania współdzieli układ współrzędnych sceny z pociskami.
+  ladowanieMarsa(L) {
+    const d = L.dane;
+    for (let i = 0; i < L.n; i += 8) {
+      const x = d[i], y = d[i+1], z = d[i+2], dx = d[i+3], dy = d[i+4], dz = d[i+5];
+      const u = d[i+6], l = d[i+7], p = l < 0 ? VALKYRIE : LADUNEK_DEIMOSA;
+      const moc = (0.16 + 0.84*u*u)*(1 + 0.08*Math.sin(u*71+l)), r = 4 + 9*u;
+      this._bryla(x,y,z, dx,dy,dz, 1.25*r,r, RDZEN, p.r*moc,p.g*moc,p.b*moc, 3,u,l,0.2*moc);
+      const a = 1 - ((u*(l < 0 ? 1 : 4) + (l>>1)*0.18) % 1);
+      const h = a*55, k = moc*(1-a);
+      this._bryla(x+dx*h,y+dy*h,z+dz*h, dx,dy,dz, 3,9+10*a, FALA, p.r*k,p.g*k,p.b*k, 0,u,l,0);
+      if (l < 0 || !(l & 1)) this.swiatla.point(x,-y,p.r,p.g,p.b,1.3*moc,94,z);
+    }
+  }
+
   _wylot(e) {
     // Błysk przy wylocie, struga w osi lufy. Podstawa jedzie z wieżą.
     const p = e.profil, u = e.u, k = e.skala, x = e.px, y = e.py, z = e.pz;
@@ -263,6 +354,11 @@ export class Dziala3D {
     const a = (12 + 19 * u) * k, b = 18 * k * (1 + u), moc = (1 - u) * (1 - u);
     this._bryla(x, y, z, dx, dy, dz, b, b, RDZEN, p.r * moc, p.g * moc, p.b * moc, 3, u, e.ziarno, 3 * moc);
     if (!e.pelne) return;
+    if (p.szyna) {
+      const h = (36 + 65*u)*k, r = k*(7 + 34*Math.sqrt(u));
+      this._bryla(x+dx*h,y+dy*h,z+dz*h, -dx,-dy,-dz, h,7*k, STRUGA, p.r*moc,p.g*moc,p.b*moc, 2,u,e.ziarno,3*moc);
+      this._bryla(x+dx*h,y+dy*h,z+dz*h, dx,dy,dz, r*0.16,r, FALA, p.r*moc,p.g*moc,p.b*moc, 0,u,e.ziarno,0);
+    }
     this._bryla(x + dx * a, y + dy * a, z + dz * a, dx, dy, dz, a, b * 0.64, STRUGA, p.r * moc, p.g * moc, p.b * moc, 1.8, u, e.ziarno, 2 * moc);
     this.swiatla.point(x, -y, p.r, p.g, p.b, 3 * moc, 140 * k, z);
   }
@@ -274,11 +370,17 @@ export class Dziala3D {
     const moc = f * f * f * (e.pelne ? 1 : 0.45), a = k * (19 + 64 * Math.sqrt(u)) * (e.pelne ? 1 : 0.6);
     this._bryla(x, y, z, dx, dy, dz, a, a, RDZEN, p.r * moc, p.g * moc, p.b * moc, 4, u, e.ziarno, 4 * moc * moc);
     if (!e.n) return;
-    this.swiatla.point(x, -y, p.r + 0.28, p.g, p.b, 4 * moc, 285 * k, z);
+    this.swiatla.point(x, -y, p.r + 0.28, p.g, p.b, (e.capital ? 6 : 4) * moc, 285 * k, z);
     // Szybki front rozchodzi się po stycznej, potem w górze zostaje wyrzut plazmy i rozżarzonego metalu.
-    if (p.ciezki && u < 0.46) {
-      const q = 1 - u / 0.46, r = k * (10 + 140 * (1 - q * q));
-      this._bryla(x, y, z, dx, dy, dz, r * 0.24, r, FALA, 0.06 * q, 0.86 * q, 0.95 * q, 0, u, e.ziarno, 0);
+    if ((p.szyna || p === FLAK || p === HYDRA) && u < 0.64) {
+      const q = 1-u/0.64, r = k * (12 + (p === FLAK ? 180 : 123)*(1-q*q));
+      this._bryla(x,y,z, dx,dy,dz, r*0.2,r, FALA, p.r*q,p.g*q,p.b*q, 0,u,e.ziarno,0);
+      this._bryla(x,y,z, dx,dy,dz, r*0.9,r*0.8, PLAZMA, p.r*moc,p.g*moc,p.b*moc, 1,u,e.ziarno,0);
+    }
+    if (p === PLASMA && u < 0.46) {
+      const q = 1 - u / 0.46, r = k * (10 + (e.capital ? 180 : 140) * (1 - q * q));
+      const blask = e.capital ? 1.6 * q : q;
+      this._bryla(x, y, z, dx, dy, dz, r * 0.24, r, FALA, 0.06 * blask, 0.86 * blask, 0.95 * blask, 0, u, e.ziarno, 0);
     }
     if (u > 0) this._wyrzut(e);
   }
@@ -302,6 +404,62 @@ export class Dziala3D {
     }
   }
 
+  // Poza z migawki. Czas fazy steruje też rozbłyskiem, więc pauza zamraża całą wiązkę.
+  superbron(s, X, Y) {
+    const x = X + s.ax, y = Y + s.ay, z = s.az;
+    const vx = s.bx - s.ax, vy = s.by - s.ay, vz = s.bz - s.az;
+    const l = Math.sqrt(vx*vx + vy*vy + vz*vz);
+    if (!(l > 0)) return;
+    const dx = vx/l, dy = vy/l, dz = vz/l;
+    const laser = s.rodzaj === 'gungnir', lad = s.faza === 'ladowanie', u = s.u;
+    const f = s.faza === 'zanik' ? (1-u)**2 : 1;
+    const r = laser ? 0.06 : 0.16, g = laser ? 1.8 : 0.84, b = laser ? 0.84 : 2.8;
+    const moc = lad ? 0.14 + u*u : laser ? f : f * Math.max(0, 1-u*5);
+    if (moc > 0 && (laser || s.faza !== 'zanik')) {
+      const a = 125 * Math.sqrt(moc);
+      this._bryla(x,y,z, dx,dy,dz, a*1.35,a, RDZEN, r*moc,g*moc,b*moc, 5,u,0,6*moc);
+      this.swiatla.point(x,-y,r,g,b,5*moc,540,z);
+      this._bryla(x,y,z, dx,dy,dz, a*0.18,a*(lad ? 2.1-u : 1.42), FALA, r*moc,g*moc,b*moc, 0,u,0.3,0);
+    }
+    if (lad) {
+      // Strugi zbiegające do emitera. Dwie osie prostopadłe do kierunku strzału.
+      const h = Math.sqrt(dx*dx + dy*dy), nx = h ? -dy/h : 1, ny = h ? dx/h : 0;
+      for (let i = 0; i < 18; i++) {
+        const t = (u*4 + i*0.618) % 1, kat = i*2.4 + u*5, c = Math.cos(kat), a = Math.sin(kat);
+        const sx = nx*c - dz*ny*a, sy = ny*c + dz*nx*a, sz = h*a;
+        const d = 48 + 210*(1-t), k = moc * t;
+        this._bryla(x+sx*d,y+sy*d,z+sz*d, -sx,-sy,-sz, 40,5, STRUGA, r*k,g*k,b*k, 1.1,t,i,0);
+      }
+      return;
+    }
+    // Segmenty na zakładkę zachowują jasność przy obu końcach długiego promienia.
+    const n = Math.ceil(l / 580) + 1, a = l / (n+0.8);
+    const k = (laser ? 1 : 0.26) * f;
+    for (let i = 0; i < n; i++) {
+      const t = (i+0.9)*a, px = x+dx*t, py = y+dy*t, pz = z+dz*t;
+      this._bryla(px,py,pz, dx,dy,dz, a*1.08,laser ? 34 : 12, RDZEN, r*k,g*k,b*k, 2,u,0,laser ? 2*k : 0);
+      if (laser) this._bryla(px,py,pz, dx,dy,dz, a*1.1,116, RDZEN, r*k*0.18,g*k*0.18,b*k*0.18, 0,u,0,0);
+    }
+    if (!laser) {
+      const px = X+s.bx, py = Y+s.by, pz = s.bz, t = Math.min(1150, l*0.5);
+      this._bryla(px-dx*t,py-dy*t,pz-dz*t, dx,dy,dz, t,64, STRUGA, r*f,g*f,b*f, 4,u,0,0);
+      this._bryla(px,py,pz, dx,dy,dz, 230,92, RDZEN, r*f,g*f,b*f, 6,u,0,7*f);
+      this._bryla(px,py,pz, dx,dy,dz, 42,165, FALA, r*f,g*f,b*f, 0,u,0,0);
+      this.swiatla.point(px,-py,r,g,b,5*f,520,pz);
+    }
+    if (s.kontakt < 0 || s.kontakt >= 0.28) return;
+    const px = X+s.ix, py = Y+s.iy, pz = s.iz, t = s.kontakt/0.28, q = (1-t)**2;
+    this._bryla(px,py,pz, dx,dy,dz, 88,123, RDZEN, 2*q,1.1*q,0.5*q, 5,t,0,6*q);
+    this._bryla(px,py,pz, dx,dy,dz, 115,190+t*100, PLAZMA, q,0.43*q,0.07*q, 0,t+u,0,0);
+    this.swiatla.point(px,-py,1,0.5,0.16,9*q,520,pz);
+    for (let i = 0; i < 20; i++) {
+      const sz = (i-9.5)*0.1, h = Math.sqrt(1-sz*sz);
+      const sx = Math.cos(i*2.4)*h, sy = Math.sin(i*2.4)*h;
+      const d = (110 + (i*37 % 150)) * (0.7+t) + (laser ? 100*((u*6 + i*0.31)%1) : 0);
+      this._bryla(px+sx*d,py+sy*d,pz+sz*d, sx,sy,sz, 46,4, STRUGA, 3*q,0.85*q,0.15*q, 1.6,t,i,q);
+    }
+  }
+
   koniec(czas) {
     // Pierścień od najnowszego. Liczba zdarzeń spada dopiero za ostatnim żywym (różny czas życia).
     let zywe = 0;
@@ -315,6 +473,8 @@ export class Dziala3D {
       e.px = e.x + e.vx * t; e.py = e.y + e.vy * t; e.pz = e.z + e.vz * t;
       if (e.profil.ciws) this._ciws(e);
       else if (e.traf) this._trafienie(e);
+      else if (e.profil.wiazka) this._impuls(e);
+      else if (e.capital) this._wylotCapital(e);
       else this._wylot(e);
     }
     this.aktywne = zywe;

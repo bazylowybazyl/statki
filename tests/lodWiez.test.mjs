@@ -81,6 +81,45 @@ function okret(id, x, z) {
   return ok;
 }
 
+test('Yamato Capital — trzy lufy cofają się i wracają w obu poziomach detalu', () => {
+  const gracz = okret(0, 0, 0), fiz = { gracz, okrety: [gracz] };
+  gracz.walka.def[0].rodzinaObrazu = 'yamato';
+  gracz.ob.ostatniStrzal = new Float64Array([1, 1, 1]);
+  const R = W.rodziny.get('yamato');
+  function lufy(t, daleko) {
+    W.klatka(fiz, ok => ok.ob, t, 1, { ...cam, pxNaJednostke: daleko ? 0.3 : 1 });
+    const r = daleko ? R.daleka : R;
+    const { mesh } = r.czesci.find(c => c.nazwa === 'barrel');
+    assert.equal(mesh.count, 3);
+    return [0, 1, 2].map(i => mesh.instanceMatrix.array[16 * i + 12]);
+  }
+  const spoczynek = lufy(1, false), cofniete = lufy(1.08, false);
+  assert.ok(cofniete.every((x, i) => x < spoczynek[i] - 7));
+  assert.deepEqual(lufy(1.08, true), cofniete);
+  assert.deepEqual(lufy(1.7, true), spoczynek);
+});
+
+test('Mars — odrzut Valkyrie i Flaka tylko w strzelającej lufie, z płynnym przejściem między LOD', () => {
+  for (const rodzina of ['marsValkyrie', 'marsFlak']) {
+    const gracz = okret(0, 0, 0), fiz = { gracz, okrety: [gracz] };
+    gracz.walka.def[0].rodzinaObrazu = rodzina;
+    gracz.ob.ostatniStrzal = new Float64Array([-1, 1, -1]);
+    const R = W.rodziny.get(rodzina);
+    function lufy(t, daleko) {
+      W.klatka(fiz, ok => ok.ob, t, 1, { ...cam, pxNaJednostke: daleko ? 0.15 : 1 });
+      const { mesh } = (daleko ? R.daleka : R).czesci.find(c => c.nazwa === 'barrel');
+      assert.equal(mesh.count, 2);
+      return [mesh.instanceMatrix.array[12], mesh.instanceMatrix.array[28]];
+    }
+    const t = 1 + 0.13 * R.model.powrot;
+    const spoczynek = lufy(1, false), cofniete = lufy(t, false);
+    assert.equal(cofniete[0], spoczynek[0]);
+    assert.ok(cofniete[1] < spoczynek[1] - 2);
+    assert.deepEqual(lufy(t, true), cofniete);
+    assert.deepEqual(lufy(2, true), spoczynek);
+  }
+});
+
 test('osobne partie na jednej klatce, ruch kamery zeruje stare instancje, wieża leci z płytą poza okrętem', () => {
   const gracz = okret(0, 0, 0), daleki = okret(1, 0, -1000), maly = okret(2, 0, -1000), poza = okret(3, 5000, 0);
   maly.walka.def[0].skala = 0.1;

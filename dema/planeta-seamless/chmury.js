@@ -2,7 +2,7 @@
 // współrzędne próbek w nieruchomym układzie planety (bez szwu na południku).
 import { HalfFloatType, LinearFilter, Storage3DTexture, StorageTexture, Vector3 } from 'three/webgpu';
 import {
-  Break, Fn, If, Loop, atan, clamp, cos, cross, dot, exp, float, floor, fract, instanceIndex, int, ivec3, length, max, min, mix, normalize, pow,
+  Break, Fn, If, Loop, atan, ceil, clamp, cos, cross, dot, exp, float, floor, fract, instanceIndex, int, ivec3, length, max, min, mix, normalize, pow,
   screenSize, sin, smoothstep, sqrt, step, texture, texture3D, textureStore, uniform, uvec2, vec2, vec3, vec4
 } from 'three/tsl';
 import { cloudRegime } from '../../src/3d/planetGen/planetGenCloudVolume.tsl.js';
@@ -31,8 +31,9 @@ const wiatr = u => vec3(...WIATR_MS).mul(0.001).mul(u.czasChmur);
 // Wzmocnienie pionu w oddaleniu jak w widoku orbitalnym „Planety z bliska”.
 // Raz na klatkę dla obu materiałów. x i y w promieniach planety, z to waga
 // modelu orbity, w to wysokość pierzastych w km nad poziomem morza.
-export function ustawPowloke(out, R, wysokosc) {
-  const skala = smooth(40000, 540000, wysokosc);
+export function ustawPowloke(out, R, wysokosc, gra = false) {
+  // W grze zachowujemy metry aż do przejęcia obrazu przez glob z wypieku.
+  const skala = gra ? 0 : smooth(40000, 540000, wysokosc);
   const dol = zmieszaj(PODSTAWA * 1000 / R, DOL_ORBITY, skala);
   const grubosc = zmieszaj((STROP - PODSTAWA) * 1000 / R, GRUBOSC_ORBITY, skala);
   // Więcej miejsca na wygaszenie detalu drobnych kłębów przy zoomie ×2.
@@ -334,7 +335,7 @@ function gestoscBazowa(p, pog, x, h, gora, krok = null, piksel = null, swiatlo =
   };
   // W locie przez ślad zakres jest powiększony o pionowy transport
   // gazu. Po przesunięciu pomijamy odczyty również w promieniu światła.
-  if (swiatlo && !p.zmiana && !krok) wypelnij();
+  if (swiatlo && (!p.zmiana || p.zmiana.siatkaSwiatla) && !krok) wypelnij();
   else If(profil.greaterThan(0), wypelnij);
   return wynik;
 }
@@ -353,16 +354,23 @@ function wZasiegu(pog, h, piksel = null, zapas = 0) {
   return wys.greaterThan(dol.sub(grubosc.mul(0.02))).and(nis.lessThan(goraBazy.add(grubosc))).and(nis.lessThan(STROP));
 }
 
+// Poszerzamy profil wyłącznie w pobliżu zaburzenia. Pozostałe kilometry
+// marszu zachowują zwykłe odrzucanie pustej przestrzeni.
+function zapasPola(zmiana, x) {
+  const z = zmiana?.pionowyZasieg || 0;
+  return z && zmiana.obejmuje ? zmiana.obejmuje(x).select(z, 0) : z;
+}
+
 function gestosc(p, odczyt, pog, x, h, gora, krok = null, piksel = null) {
   if (p.zmiana?.przeplyw) {
-    const zapas = p.zmiana.pionowyZasieg;
+    const zapas = zapasPola(p.zmiana, x);
     const probka = () => gestoscChmur(p, x, (zrodlo, krople) => {
       const odczytaj = () => {
         const wysokosc = zapas ? h.add(dot(zrodlo.sub(x), gora)).toVar() : h;
         return gestoscBazowa(p, pog, zrodlo, wysokosc, normalize(zrodlo).toVar(), krok, piksel, odczyt === 'slonce');
       };
       // W rdzeniu wyrwy transport daje dokładnie zerowy mnożnik gęstości.
-      if (!p.zmiana.osLadowiska) return odczytaj();
+      if (!p.zmiana.osLadowiska && !p.zmiana.obejmuje) return odczytaj();
       const baza = float(0).toVar();
       If(krople.greaterThan(0), () => { baza.assign(odczytaj()); });
       return baza;
@@ -421,7 +429,7 @@ export function cienChmur(tex, u, R, dir, h, slonce, wysokoscPx) {
         const x = start.add(p.slonce.mul(od.sub(h).add(dh).div(pion))).toVar();
         const gora = normalize(x).toVar();
         tau.addAssign(gestosc(p, 'grunt', pogoda(p, gora), x, length(x).sub(R), gora, null, piksel));
-        if (!p.zmiana) If(tau.mul(krok).greaterThan(3.6), () => { Break(); });
+        if (!p.zmiana || p.zmiana.siatkaSwiatla) If(tau.mul(krok).greaterThan(3.6), () => { Break(); });
       });
       zaslona.assign(mix(odw(exp(tau.mul(krok).mul(-2.3))), zaslona, w));
     });
@@ -536,7 +544,7 @@ export function siatkaSwiatla(tex, u, R) {
 function przepuszczalnosc(p, x, mu, faza, pole) {
   const a = p.siatkaSwiatla;
   const pelna = () => transmisjaSlonca(gruboscOptyczna(p, x, mu, pole)).toVar();
-  if (!a || pole || p.zmiana) return pelna();
+  if (!a || pole || (p.zmiana && !p.zmiana.siatkaSwiatla)) return pelna();
   // Z interpolacji T i T² dostajemy wariancję ośmiu sąsiadów. W prześwitach,
   // na obwódce pod Słońce i przy dużych różnicach liczymy pełny promień.
   const waga = float(0).toVar(), wynik = float(0).toVar();
@@ -569,6 +577,14 @@ function swiatlo(p, pog, x, h, mu, faza, zenit, pole) {
   const ksiezyc = vec3(0.03, 0.052, 0.105).mul(przelot).mul(noc);
   return ambient.mul(niebo.mul(0.48).add(0.52)).mul(dzien.mul(0.94).add(0.075)).add(ksiezyc)
     .add(cieplo.mul(przelot).mul(faza).mul(smoothstep(-0.072, 0.09, mu)).mul(odw(p.w.z.mul(0.27))));
+}
+
+// Waga wspólna dla kroku marszu i filtra sąsiadów. Współrzędne
+// względne w km, d prowadzi od oka do środka Atlasa.
+export function blaskSladu(kadlub, d, ray, cosS, pion) {
+  const doOsi = d.sub(ray.mul(max(0,dot(ray,d)))).toVar();
+  const blisko = odw(smoothstep(3.24, 6.25, dot(doOsi,doOsi)));
+  return kadlub.w.mul(blisko).mul(smoothstep(0.2,0.54,cosS)).mul(smoothstep(-0.15,0.2,pion)).toVar();
 }
 
 function objetosc(p, ray, o, start, koniec, dystans, R, wynik, oko, sdf, powietrzeDo, zapis = false, granice = null) {
@@ -624,16 +640,43 @@ function objetosc(p, ray, o, start, koniec, dystans, R, wynik, oko, sdf, powietr
   const blisko = mix(7, 29, sciana).toVar();
   const gesty = max(0, blisko.add(6).sub(start));
   const liczba = min(odcinek, 44).add(min(odcinek, gesty)).add(max(0, odcinek.sub(44)).mul(0.125)).div(krok).add(5).toVar();
-  Loop(int(liczba), () => {
-    const podzial = odw(smoothstep(blisko, blisko.add(6), start.add(granica))).mul(0.5).toVar();
-    const filtr = max(krok.mul(odw(podzial)), piksel).toVar();
+  // Na ostrym brzegu nie ma sąsiedniej próbki do pary. Dzielimy dalsze
+  // komórki na tym samym promieniu. Zachowujemy granice i skalę filtra.
+  const para = p.dokladnaPara;
+  const kadlub = p.zmiana?.kadlub;
+  const blask = kadlub ? blaskSladu(kadlub, kadlub.xyz.sub(o), ray, cosS, dot(ray,gora)) : null;
+  let limit = para ? liczba.mul(2) : liczba;
+  if (kadlub) limit = limit.mul(blask.greaterThan(0).select(2,1));
+  Loop(int(limit), () => {
+    const bliskie = odw(smoothstep(blisko, blisko.add(6), start.add(granica))).mul(0.5).toVar();
+    const filtr = max(krok.mul(odw(bliskie)), piksel).toVar();
+    const podzial = para ? mix(bliskie, 0.5, para).toVar() : bliskie;
     const polowa = granica.sub(krok.mul(podzial)).toVar();
     // AGENT: Nie wyznaczaj końca komórki porównaniem wyniku mix
     // z granicą. Zaokrąglenie o jeden ulp zatrzymywało marsz na tej samej ścianie.
     const caly = max(step(polowa, ostatni.add(0.0001)), step(podzial, 0.0001)).toVar();
     const nominalny = min(odcinek, caly.greaterThan(0).select(granica, polowa)).toVar();
-    const t = start.add(ostatni.add(nominalny).mul(0.5)).toVar();
+    // Krótkie kroki tylko przy kadłubie pod światło. Każdy podział
+    // zachowuje obie granice, więc w locie nie rusza dalszych próbek.
+    if (kadlub) {
+      If(blask.greaterThan(0), () => {
+        const d = o.add(ray.mul(start.add(nominalny))).sub(kadlub.xyz).toVar();
+        const silny = odw(smoothstep(2.56,6.25,dot(d,d))).mul(blask).toVar();
+        const druga = caly.greaterThan(0).and(podzial.greaterThan(0.0001));
+        const od = max(pomin, druga.select(polowa,granica.sub(krok))).toVar();
+        const pol = mix(nominalny,od,silny.mul(0.5)).toVar();
+        If(ostatni.add(0.0001).lessThan(pol).and(pol.add(0.0001).lessThan(nominalny)), () => {
+          nominalny.assign(pol);
+          caly.assign(0);
+        });
+        filtr.assign(max(filtr.mul(odw(silny.mul(0.5))),piksel));
+      });
+    }
     const dt = nominalny.sub(ostatni).toVar();
+    const srodek = start.add(ostatni.add(nominalny).mul(0.5));
+    // Dwa sąsiednie promienie próbkują ćwiartki tego samego przedziału.
+    // Przesunięcie nie wpływa na długość ani położenie dalszych kroków.
+    const t = (p.fazaPary ? srodek.add(p.fazaPary.mul(dt)) : srodek).toVar();
     ostatni.assign(nominalny);
     granica.addAssign(krok.mul(mix(1, 8, step(44, nominalny))).mul(caly));
     const punkt = o.add(ray.mul(t)).toVar();
@@ -642,8 +685,8 @@ function objetosc(p, ray, o, start, koniec, dystans, R, wynik, oko, sdf, powietr
     const pion = normalize(punkt).toVar();
     const lokalna = pogoda(p, pion);
     // Zapas obejmuje pionowy transport kropel w pobliżu kadłuba.
-    const zapas = p.zmiana?.pionowyZasieg || 0;
-    const wProfilu = h.greaterThan(PODSTAWA - zapas).and(wZasiegu(lokalna, h, null, zapas));
+    const zapas = zapasPola(p.zmiana, punkt);
+    const wProfilu = (zapas ? h.add(zapas) : h).greaterThan(PODSTAWA).and(wZasiegu(lokalna, h, null, zapas));
     const wWarstwie = zajety && !zapas && !p.zmiana.poziomy ? wProfilu.or(zajety) : wProfilu;
     If(pole ? wWarstwie.and(pole.maska.greaterThan(0)) : wWarstwie, () => {
       const d = gestosc(p, 'widok', lokalna, punkt, h, pion, filtr).mul(pole ? pole.maska : 1);
@@ -656,6 +699,7 @@ function objetosc(p, ray, o, start, koniec, dystans, R, wynik, oko, sdf, powietr
         const rozproszone = swiatlo(p, lokalna, punkt, h, dot(pion, p.slonce), faza, zenit, p.zmiana ? null : pole);
         const barwa = mix(powietrze, rozproszone.mul(przez.mul(tr.add(1)).mul(0.295).add(0.41)), exp(t.mul(mgla)));
         const udzial = przez.mul(odw(tr)).toVar();
+        if (p.profilOka) p.profilOka.dodaj(start.add(nominalny).sub(dt), dt, udzial);
         kolor.addAssign(barwa.mul(udzial));
         // Średnia droga w czystym powietrzu ważona tym, ile światła
         // zatrzymała dana próbka. Cienki strzęp nie ucina całej smugi.
@@ -694,28 +738,40 @@ function objetosc(p, ray, o, start, koniec, dystans, R, wynik, oko, sdf, powietr
   return vec2(mix(1, transmisja, w), przez);
 }
 
-// Z niskiej orbity pomiędzy dużymi masami nadal widać piętro drobnych kłębów.
-// Próbkujemy tę samą bryłę co w locie, bez mikroerozji, z jednym odczytem
-// oświetlenia w środku widocznej masy. Droga przez warstwę jest w km.
-function niskieZOrbity(p, o, ray, poczatek, koniec, tlo, przepuszcza, grunt) {
+// Wspólna całka dla dolnego piętra z niskiej orbity. Zamiast koloru
+// przechowujemy pierwszy moment odległości od wejścia i transmisję.
+// Dzięki temu po interpolacji próbka do Słońca leży na promieniu piksela.
+function kolumnaKlebow(p, o, ray, poczatek, dl, piksel, pelna = null) {
+  // W locie Atlasa nie rozciągaj ośmiu próbek na kilkadziesiąt km.
+  // Krok zależy od przecięcia z powłoką. Góra ucina tylko ostatnią
+  // komórkę, więc stok nie przesuwa wcześniejszych próbek chmury.
+  const dt = pelna ? max(0.68, min(60, pelna).div(40)).toVar() : dl.div(mix(8, 6, p.lekko)).toVar();
+  const liczba = pelna ? dl.div(dt).toVar() : mix(8, 6, p.lekko).toVar();
+  const przez = float(1).toVar(), moment = float(0).toVar();
+  Loop(int(pelna ? ceil(liczba) : liczba), ({ i }) => {
+    const czesc = pelna ? min(1, liczba.sub(float(i))).toVar() : float(1);
+    const od = dt.mul(float(i).add(czesc.mul(0.5))).toVar();
+    const punkt = o.add(ray.mul(poczatek.add(od))).toVar();
+    const pion = normalize(punkt).toVar(), h = length(punkt).sub(p.R).toVar();
+    const lok = pogoda(p, pion);
+    const d = gestosc(p, 'niskie-widok', lok, punkt, h, pion, null, piksel);
+    const tr = exp(d.mul(dt.mul(czesc)).mul(-EKSTYNKCJA)).toVar();
+    moment.addAssign(od.mul(przez).mul(odw(tr)));
+    przez.mulAssign(tr);
+    // Dopiero poniżej progu matowego gruntu można zakończyć całkę.
+    If(przez.lessThan(pelna ? 0.0007 : 0.005), () => { Break(); });
+  });
+  return vec2(moment, przez).toVar();
+}
+
+function niskieZOrbity(p, o, ray, poczatek, koniec, tlo, przepuszcza, grunt, kolumna = null) {
   const wynik = vec3(0).toVar();
   wynik.assign(tlo);
   const piksel = stopaPiksela(poczatek.add(7), p.wysokoscPx).toVar();
   const dl = koniec.sub(poczatek).toVar();
   If(przepuszcza.greaterThan(0.01).and(dl.greaterThan(0)).and(dl.lessThan(60)), () => {
-    const liczba = mix(8, 6, p.lekko).toVar();
-    const dt = dl.div(liczba).toVar();
-    const przez = float(1).toVar(), moment = float(0).toVar();
-    Loop(int(liczba), ({ i }) => {
-      const od = dt.mul(float(i).add(0.5)).toVar();
-      const punkt = o.add(ray.mul(poczatek.add(od))).toVar();
-      const pion = normalize(punkt).toVar(), h = length(punkt).sub(p.R).toVar();
-      const lok = pogoda(p, pion);
-      const tr = exp(gestosc(p, 'niskie-widok', lok, punkt, h, pion, null, piksel).mul(dt).mul(-EKSTYNKCJA)).toVar();
-      moment.addAssign(od.mul(przez).mul(odw(tr)));
-      przez.mulAssign(tr);
-      If(przez.lessThan(0.005), () => { Break(); });
-    });
+    const probka = kolumna ? kolumna() : kolumnaKlebow(p, o, ray, poczatek, dl, piksel);
+    const moment = probka.x, przez = probka.y;
     const masa = odw(przez).toVar();
     If(masa.greaterThan(0.001), () => {
       // Rozrzedzenie pierwszej próbki przesuwa cień płynnie do następnej.
@@ -786,7 +842,7 @@ function warstwaPierzasta(p, u, R, o, oko, ray, b, dystans) {
 
 // Oba pasma w jednym promieniu do bieżącej powierzchni. Zachowujemy
 // drogę światła osobno, bo korzystają z niej jeszcze smugi Słońca.
-export function przekrojLotu(tex, u, R, kier, wysokoscPx, dystans, lokalnie, wysoko) {
+export function przekrojLotu(tex, u, R, kier, wysokoscPx, dystans, lokalnie, wysoko, kolumna) {
   const p = parametry(tex, u, R);
   p.wysokoscPx = wysokoscPx;
   const { ray, o, oko, b, d, start, koniec } = powloka(u, R, kier);
@@ -795,7 +851,8 @@ export function przekrojLotu(tex, u, R, kier, wysokoscPx, dystans, lokalnie, wys
   const powietrzeDo = min(ZASIEG_SMUG, dystans).toVar();
   const widoczne = start.lessThan(58).or(oko.greaterThan(8)).and(p.w.w.lessThan(1));
   If(widoczne.and(filtr.lessThan(1)).and(d.greaterThan(0)).and(min(koniec, dystans).greaterThan(start)), () => {
-    lokalnie(wynik, powietrzeDo, dystans, koniec, filtr, () => {
+    lokalnie(wynik, powietrzeDo, dystans, koniec, filtr, para => {
+      p.dokladnaPara = para;
       const w = objetosc(p, ray, o, start, koniec, dystans, R, wynik, oko, null, powietrzeDo);
       grunt.assign(w.x);
     }, grunt);
@@ -808,7 +865,7 @@ export function przekrojLotu(tex, u, R, kier, wysokoscPx, dystans, lokalnie, wys
   const przez = mix(1, duze.a, dal).toVar();
   If(filtr.greaterThan(0).and(p.w.w.lessThan(1)), () => {
     const dolna = float(1).toVar();
-    const dol = niskieZOrbity(p, o, ray, start, min(koniec, dystans), vec3(0), przez, dolna);
+    const dol = niskieZOrbity(p, o, ray, start, min(koniec, dystans), vec3(0), przez, dolna, kolumna);
     wynik.assign(mix(wynik, dol, filtr));
     grunt.assign(mix(grunt, dolna, filtr));
   });
@@ -823,27 +880,45 @@ export function przekrojLotu(tex, u, R, kier, wysokoscPx, dystans, lokalnie, wys
 
 // Ta sama całka co na gruncie, rozdzielona na światło i przepuszczalność.
 // Barwę powierzchni i długość smugi znamy dopiero podczas rysowania.
-export function calaPowloka(tex, u, R, kier, wysokoscPx, tylkoLawica, zapisz, zGranicami = false, siatka = null) {
+export function calaPowloka(tex, u, R, kier, wysokoscPx, tylkoLawica, zapisz, zGranicami = false, siatka = null, glebia = null, fazaPary = null, profilOka = null) {
   const p = parametry(tex, u, R);
   p.wysokoscPx = wysokoscPx;
   p.tylkoLawica = tylkoLawica;
   p.siatkaSwiatla = siatka;
+  p.fazaPary = fazaPary;
+  p.profilOka = profilOka;
   const { ray, oko, o, d, start, koniec } = powloka(u, R, kier);
   const kolor = vec3(0).toVar(), moment = float(0).toVar(), przez = vec2(1).toVar();
-  const filtr = start.add(7).mul(2 * Math.tan(51 * Math.PI / 360)).div(wysokoscPx);
+  const filtr = stopaPiksela(start.add(7), wysokoscPx).toVar();
   const granice = zGranicami ? vec2(65000, 0).toVar() : null;
   If(d.greaterThan(0).and(koniec.greaterThan(start)).and(start.lessThan(58).or(oko.greaterThan(8)))
     .and(oko.lessThan(30).or(filtr.lessThan(0.088))), () => {
     przez.assign(objetosc(p, ray, o, start, koniec, koniec, R, kolor, oko, null, moment, true, granice));
   });
-  zapisz(vec4(kolor, przez.x), vec4(moment, przez.y, granice ?? vec2(0)));
+  const droga = vec4(moment, przez.y, granice ?? vec2(0)).toVar();
+  if (glebia) {
+    // Smugi Słońca kończą się na 7,8 km. Od 15 km te same dwa
+    // kanały mieszczą całkę drobnych kłębów. ZW nadal opisuje
+    // granice lokalnego piętra. Zapasu 2 m używamy na brzegu filtra.
+    If(oko.greaterThan(15), () => {
+      droga.xy.assign(vec2(0, 1));
+      If(p.w.w.lessThan(1).and(d.greaterThan(0)).and(koniec.greaterThan(start)).and(filtr.greaterThan(0.020)), () => {
+        const dl = min(koniec, glebia()).sub(start).toVar();
+        If(dl.greaterThan(0).and(dl.lessThan(60)), () => {
+          droga.xy.assign(kolumnaKlebow(p, o, ray, start, dl, filtr, koniec.sub(start)));
+        });
+      });
+    });
+  }
+  zapisz(vec4(kolor, przez.x), droga);
 }
 
-export function chmury3D(tex, u, R, kier, dystans, tlo, lokalnie = false) {
+export function chmury3D(tex, u, R, kier, dystans, tlo, lokalnie = false, przezNiebo = null) {
   // Dla terenu w grze rozdzielamy światło chmur i współczynnik tła.
   // Dopiero gdy coś widać przez wszystkie piętra, liczymy materiał gruntu.
   const odrocz = typeof tlo === 'function';
   const grunt = odrocz ? float(1).toVar() : null;
+  const cien = odrocz && tex.chmuryLotu?.przekroj ? float(1).toVar() : null;
   const podloze = odrocz ? vec3(0) : tlo;
   const wynik = vec3(0).toVar();
   wynik.assign(podloze);
@@ -852,7 +927,7 @@ export function chmury3D(tex, u, R, kier, dystans, tlo, lokalnie = false) {
   If(widoczneChmury, () => {
     const ekran = tex.chmuryLotu;
     if (!lokalnie && ekran?.przekroj) {
-      ekran.przekroj(wynik, powietrzeDo, grunt, dystans);
+      ekran.przekroj(wynik, powietrzeDo, grunt, dystans, cien, przezNiebo);
       if (!grunt) smugi(tex.swiatlo, u, doGlobu(u, kier), kier, u.wys.add(u.baza).mul(0.001), powietrzeDo, wynik, ekran);
       return;
     }
@@ -863,7 +938,7 @@ export function chmury3D(tex, u, R, kier, dystans, tlo, lokalnie = false) {
       if (grunt) grunt.assign(w.x);
     };
     const marsz = filtr => {
-      if (ekran?.odtworz) ekran.odtworz(wynik, powietrzeDo, dystans, koniec, filtr, bezposrednio, grunt);
+      if (ekran?.odtworz) ekran.odtworz(wynik, powietrzeDo, dystans, koniec, filtr, bezposrednio, grunt, kier);
       else if (ekran && !lokalnie) {
         If(ekran.aktywne.greaterThan(0).and(dystans.greaterThanEqual(koniec)), () => {
           ekran.naloz(wynik, powietrzeDo);
@@ -912,7 +987,7 @@ export function chmury3D(tex, u, R, kier, dystans, tlo, lokalnie = false) {
     else smugi(tex.swiatlo, u, ray, kier, oko, powietrzeDo, wynik);
   });
   if (grunt) {
-    tlo(wynik, grunt);
+    tlo(wynik, grunt, cien);
     If(widoczneChmury, () => {
       smugi(tex.swiatlo, u, doGlobu(u, kier), kier, u.wys.add(u.baza).mul(0.001), powietrzeDo, wynik, tex.chmuryLotu);
     });

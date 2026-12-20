@@ -12,6 +12,7 @@
 // ============================================================
 import { scanPulseRadius, scanPulseTime } from '../../ui/radar/radarConfig.js';
 import { resolveShipSensors } from '../../game/scannerTargeting.js';
+import { shipPowerOn } from '../../game/shipPower.js';
 
 /** Najkrótszy czas od impulsu do odkrycia kontaktu [s] (stara gra: SCANNER_CONTACT_REVEAL_DELAY). */
 export const OPOZNIENIE_ODKRYCIA = 0.22;
@@ -68,7 +69,7 @@ export function kandydaciSkanu(gracz, encje, zasieg, predkosc, ukryty = null, ou
  * opcje: { ukryty(e) — mgła wojny, zasieg, predkosc — nadpisanie czujników (testy) }.
  */
 export function impuls(sk, gracz, encje, czas, opcje = {}) {
-  if (!gracz) return null;
+  if (!gracz || !shipPowerOn(gracz)) return null;
   const cz = czujnikiOkretu(gracz);
   const zasieg = opcje.zasieg ?? cz.activeRange;
   const predkosc = opcje.predkosc ?? cz.scanWaveSpeed;

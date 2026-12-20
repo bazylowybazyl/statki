@@ -21,16 +21,16 @@ import { fizykaNaGre, yawZMacierzy } from '../uklad.js';
 import { SHIP_SENSOR_PROFILES } from '../../data/ships.js';
 
 /** Strona modelu — gdy lustro nie niesie strony z rdzenia. 'gracz' | 'wrog' | 'neutralny' | 'sojusznik'. */
-export const STRONA_MODELU = Object.freeze({ bellator: 'wrog', 'iron-skull': 'wrog', frachtowiec: 'neutralny' });
+export const STRONA_MODELU = Object.freeze({ bellator: 'wrog', 'iron-skull': 'wrog', frachtowiec: 'neutralny', hasta: 'sojusznik', custos: 'sojusznik' });
 /** Strona rdzenia (krok 5: 'gracz' | 'tn' | 'piraci' | 'neutralny') → strona interfejsu; bez — strona modelu. */
 const STRONA_Z_RDZENIA = Object.freeze({ gracz: 'gracz', tn: 'sojusznik', piraci: 'wrog', neutralny: 'neutralny' });
 export function stronaInterfejsu(stronaRdzenia, klucz) {
   return STRONA_Z_RDZENIA[stronaRdzenia] || STRONA_MODELU[klucz] || 'neutralny';
 }
 /** Typ starej gry (klasa radaru, wzrok, sygnatura) z klasy rejestru modeli. */
-const TYP_KLASY = Object.freeze({ 'superkapitał': 'supercapital', pancernik: 'battleship', frachtowiec: 'freighter-large' });
+const TYP_KLASY = Object.freeze({ 'superkapitał': 'supercapital', pancernik: 'battleship', niszczyciel: 'destroyer', fregata: 'frigate', frachtowiec: 'freighter-large' });
 /** Profil czujników z tabeli gry (`SHIP_SENSOR_PROFILES`) — gracz (Atlas) i klasy kukieł. */
-const CZUJNIKI_KLASY = Object.freeze({ 'superkapitał': 'atlas_combat', pancernik: 'battleship_combat', frachtowiec: 'frigate_combat' });
+const CZUJNIKI_KLASY = Object.freeze({ 'superkapitał': 'atlas_combat', pancernik: 'battleship_combat', niszczyciel: 'destroyer_combat', fregata: 'frigate_combat', frachtowiec: 'frigate_combat' });
 /** Skupiska części okrętów: komórka siatki [j.], najwięcej skupisk na okręt, najmniej węzłów skupiska, zasięg dopasowania
  * skupiska do wpisu z poprzedniego przeliczenia [j.]. */
 export const CZESCI = Object.freeze({ komorka: 220, maksNaOkret: 8, minWezlow: 3, dopasuj: 1500 });
@@ -42,10 +42,10 @@ function nowaEncja(id) {
     x: 0, y: 0, z: 0, wys: 0, pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 }, vx: 0, vy: 0, vz: 0, angle: 0, kurs: 0,
     radius: 100, dlugosc: 200, szerokosc: 100,
     friendly: false, isPirate: false, wrogi: false, playerOwned: false, isCapitalShip: true, isWreck: false, dead: false,
-    // kadłub: belki szkieletu (całe / wszystkie), płyty (przypięte / wszystkie), części ciała
-    hp: 1, maxHp: 1, hull: { val: 1, max: 1 }, plyty: 0, plytyMax: 0, czesci: 1, dzialajacy: true, wrakPowod: null,
+    // Kadłub w procentach. Liczniki części i niezerwanych belek zostają osobno dla skanu i narzędzi.
+    hp: 100, maxHp: 100, hull: { val: 100, max: 100 }, belki: 0, belkiMax: 0, plyty: 0, plytyMax: 0, czesci: 1, dzialajacy: true, wrakPowod: null,
     // wnętrzności (rdzeń `wnetrznosci/`, migawka `ok.wnStan`): rdzeń (ułamek), silniki żywe / wszystkie (−1 — brak danych)
-    rdzen: 1, silnikiZywe: -1, silniki: -1, zniszczony: false,
+    rdzen: 1, rdzenZniszczony: false, silnikiZywe: -1, silniki: -1, zniszczony: false,
     // tarcza (rdzeń `tarcze/`, lustro `ok.tarcza`): HP / max (max 0 — okręt bez tarczy), stan pola, pole blokuje
     tarcza: 0, tarczaMax: 0, tarczaStan: 0, tarczaBlokuje: false,
     sensors: null, czesc: false, okret: null, wysokosc3D: true,
@@ -88,6 +88,8 @@ export function daneOkretu(ok, ob, gracz, out = {}) {
   out.dzialajacy = gracz ? true : ok.dzialajacy !== false;
   out.wrakPowod = ok.wrakPowod || null;
   const wn = ok.wnStan;
+  out.kadlub = wn?.kadlub ?? null;
+  out.rdzenZniszczony = !!wn?.rdzenZniszczony;
   out.rdzen = wn ? wn.rdzen : 1; out.silnikiZywe = wn ? wn.silnikiZywe : -1; out.silniki = wn ? wn.silniki : -1; out.zniszczony = !!ok.zniszczony;
   out.strona = ok.strona || null;       // strona z rdzenia (krok 5 — `src/okrety-szkielet/ai/strony.js`, migawka)
   out.X = ok.X || null; out.czescWezla = ok.czescWezla || null; out.n = ok.sz ? ok.sz.n : 0;
@@ -104,13 +106,17 @@ const _g = [0, 0];
 function zapiszEncje(e, d, u, zPl, strona) {
   fizykaNaGre(u, d.px, d.py, _g);
   e.klucz = d.klucz; e.nazwa = e.name = d.nazwa; e.okret = d.klucz;
+  e.shipPower = d.ok?.shipPower; e.engineIgn = d.ok?.engineIgn;
   e.x = e.pos.x = _g[0]; e.y = e.pos.y = _g[1]; e.z = d.pz; e.wys = d.pz - zPl;
   e.vx = e.vel.x = d.vx; e.vy = e.vel.y = -d.vy; e.vz = d.vz;
   e.angle = -d.yaw; e.kurs = d.yaw;
   e.dlugosc = d.dlugosc; e.szerokosc = d.szerokosc; e.radius = d.promien;
-  const calych = Math.max(0, d.belki - d.belkiZerwane);
-  e.hp = calych; e.maxHp = Math.max(1, d.belki); e.hull.val = calych; e.hull.max = e.maxHp;
+  e.belkiMax = d.belki; e.belki = Math.max(0, d.belki - d.belkiZerwane);
   e.plytyMax = d.plyty; e.plyty = Math.max(0, d.plyty - d.plytyOderwane);
+  // Bez modułu wnętrzności zostaje odczyt płyt. Zero na pasku jest zarezerwowane dla wraku.
+  const kadlub = d.kadlub ?? (e.plyty / Math.max(1, e.plytyMax));
+  e.hp = e.hull.val = d.zniszczony || !d.dzialajacy ? 0 : Math.max(1, 100 * kadlub);
+  e.rdzenZniszczony = d.rdzenZniszczony;
   e.tarcza = d.tarcza || 0; e.tarczaMax = d.tarczaMax || 0; e.tarczaStan = d.tarczaStan || 0; e.tarczaBlokuje = !!d.tarczaBlokuje;
   e.czesci = d.czesci; e.dzialajacy = d.dzialajacy; e.wrakPowod = d.wrakPowod;
   e.isWreck = !d.dzialajacy; e.dead = false;
@@ -301,7 +307,7 @@ export function afiliacja(e) {
 export function opisEncji(e, out = { title: '', sub: '' }) {
   out.title = e.nazwa || 'KONTAKT';
   if (e.czesc) { out.sub = 'CZĘŚĆ OKRĘTU'; return out; }
-  const pk = e.maxHp > 0 ? Math.max(0, Math.round(100 * e.hp / e.maxHp)) : 0;
+  const pk = e.belkiMax > 0 ? Math.round(100 * e.belki / e.belkiMax) : 0;
   out.sub = `${e.isWreck ? 'WRAK · ' : ''}SZKIELET ${pk}%`;
   return out;
 }

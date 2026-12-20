@@ -16,14 +16,21 @@ export class SiatkaWolnych {
     this.wp = new Int32Array(1024);
     this.duze = new Int32Array(64); this.nDuze = 0;      // płyty większe niż kilka komórek — zawsze kandydatki
     this.nBud = -1;                           // długość listy `wolne` przy budowie
+    this.pusta = true;
   }
 
   /** Kubełki z bieżących póz (`pozyWolnychDoPromienia` tego kroku). `A` — pudła lokalne obiektów (6 na obiekt). */
-  buduj(st, A) {
-    const L = st.wolne, P = st.poza, K = this.kula, off = this.off, zp = st.zapasPozy;
-    off.fill(0); this.nDuze = 0; this.nBud = L.length;
+  buduj(st, A, L = st.wolne, n = L.length) {
+    const P = st.poza, K = this.kula, off = this.off, zp = st.zapasPozy;
+    // Nowe oderwania po budowie są dopisywane do pełnej listy, także po wygaśnięciu starszych.
+    this.nBud = st.wolne.length;
+    this.nDuze = 0;
+    this.pusta = n === 0;
+    if (this.pusta) return;
+    off.fill(0);
+    let suma = 0;
     for (let przejscie = 0; przejscie < 2; przejscie++) {
-      for (let q = 0; q < L.length; q++) {
+      for (let q = 0; q < n; q++) {
         const o = L[q];
         if (st.stan[o] !== 1) continue;
         const k = o * 4;
@@ -49,30 +56,21 @@ export class SiatkaWolnych {
       }
       if (przejscie === 0) {
         for (let h = 0; h < KUBELKI; h++) off[h + 1] += off[h];
-        if (this.wp.length < off[KUBELKI]) this.wp = new Int32Array(Math.max(1024, off[KUBELKI] * 1.5 | 0));
+        suma = off[KUBELKI];
+        if (this.wp.length < suma) this.wp = new Int32Array(Math.max(1024, suma * 1.5 | 0));
         // drugie przejście wypełnia kubełek h od końca: off[h + 1] schodzi do początku kubełka h
       }
     }
     // off[h + 1] = początek kubełka h → przesunięcie do zwykłej postaci: kubełek h = [off[h], off[h + 1])
-    const suma = this._suma(L, st);
-    for (let h = 0; h < KUBELKI; h++) off[h] = off[h + 1];
+    off.copyWithin(0, 1);
     off[KUBELKI] = suma;
-  }
-
-  _suma(L, st) {
-    let s = 0; const K = this.kula;
-    for (let q = 0; q < L.length; q++) {
-      const o = L[q]; if (st.stan[o] !== 1) continue;
-      const k = o * 4, r = K[k + 3]; if (!(r < KOMORKA * 2)) continue;
-      s += (Math.floor((K[k] + r) / KOMORKA) - Math.floor((K[k] - r) / KOMORKA) + 1) * (Math.floor((K[k + 1] + r) / KOMORKA) - Math.floor((K[k + 1] - r) / KOMORKA) + 1);
-    }
-    return s;
   }
 
   /** Dopisuje kandydatów odcinka o → o + d·L do `KO` od `nO` (znaczniki `ZO` — bez powtórzeń). Zwraca nową liczbę. */
   kandydaci(st, ox, oy, oz, dx, dy, dz, L, ZO, zn, KO, nO) {
     const W = st.wolne, S = st.stan, K = this.kula, off = this.off, wp = this.wp;
     for (let q = this.nBud; q < W.length; q++) { const o = W[q]; if (S[o] === 1 && ZO[o] !== zn) { ZO[o] = zn; KO[nO++] = o; } }
+    if (this.pusta) return nO;
     for (let q = 0; q < this.nDuze; q++) { const o = this.duze[q]; if (S[o] === 1 && ZO[o] !== zn) { ZO[o] = zn; KO[nO++] = o; } }
     let ci = Math.floor(ox / KOMORKA), cj = Math.floor(oy / KOMORKA);
     const ci1 = Math.floor((ox + dx * L) / KOMORKA), cj1 = Math.floor((oy + dy * L) / KOMORKA);

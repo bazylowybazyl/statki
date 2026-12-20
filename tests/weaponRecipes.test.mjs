@@ -1,5 +1,5 @@
 // Zadanie 17-C: receptury efektów broni z dema bronie-webgpu (src/3d/weapons/recipes.js) —
-// każda z 27 broni ma recepturę, receptury idą bez Math.random gry (fxRandom) i bez alokacji na
+// każda broń z tabeli ma recepturę, receptury idą bez Math.random gry (fxRandom) i bez alokacji na
 // strzał / trafienie (paczki przez budowniczego puli), zdarzenia opóźnione bez domknięć.
 // node --test tests/weaponRecipes.test.mjs
 import test from 'node:test';
@@ -71,9 +71,9 @@ function runAll() {
   cheapImpact(ctx, hit.x, hit.y, 2, 1, 0.5, 24);
 }
 
-test('27 broni + 3 warianty specjalne + Lanca M / L + działko kanonierki + promień śmierci: rodzina ma recepturę — wylot albo wiązka, pocisk (poza wiązkami), trafienie', () => {
+test('każda rodzina broni ma recepturę — wylot albo wiązka, pocisk (poza wiązkami), trafienie', () => {
   // + broń maszyn eskadr (2026-12-03): działka, laser, rakiety — rodziny fighterGun / fighterGunHeavy / fighterLaser / fighterMissile
-  assert.equal(WEAPON_FX_IDS.length, 40);
+  assert.equal(WEAPON_FX_IDS.length, 47);
   for (const id of WEAPON_FX_IDS) {
     const R = RECIPES[WEAPON_FX[id].fx];
     assert.ok(R, `${id}: brak receptury ${WEAPON_FX[id].fx}`);

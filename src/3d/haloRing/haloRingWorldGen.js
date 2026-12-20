@@ -847,6 +847,18 @@ export class HaloWorldMaps {
     return this.full || this.low;
   }
 
+  // Pełna rozdzielczość dla osadzenia zabudowy, raz na gotową mapę.
+  // WebGPU zwraca widok mapowanego GPUBuffer — nie można przekazać go
+  // workerowi przez transfer. Kopiujemy wyłącznie kanał wysokości (F16).
+  async wysokosciPodlogi() {
+    const { w, h } = this.full.size;
+    const raw = await this.renderer.readRenderTargetPixelsAsync(this.full.A, 0, 0, w, h);
+    const dane = new Uint16Array(w * h);
+    const krok = Math.ceil(w / 32) * 128;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dane[y * w + x] = raw[y * krok + x * 4];
+    return dane;
+  }
+
   _updateBytes() {
     const bytes = (set, bpp) => (set ? set.size.w * set.size.h * bpp * 4 / 3 : 0);
     let total = 0;
