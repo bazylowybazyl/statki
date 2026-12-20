@@ -93,12 +93,14 @@ function dopiszDziala(d, poziom, V, I) {
       const t = 6 * ob, aabb = d.glb.trafienia.aabb;
       const dl = aabb[t + 3] - aabb[t];
       const prog = poziom === 1 ? Math.max(dl * 0.12, 9) : Math.max(dl * 0.19, 11);
+      // Stanowisko krótsze niż próg (wyloty torped, mała podstawa PD na fregacie Marsa) zostaje w całości.
+      const cale = dl < prog;
       const wynik = [];
       for (const { idx, pudlo } of wyspy.values()) {
         const r = pudlo.getSize(new Vector3());
         // Zachowaj też kontrastowe płyty dachu dużych wież.
         const dach = dl > 100 && pudlo.max.z > aabb[t + 2] + 0.57 * (aabb[t + 5] - aabb[t + 2]) && Math.min(r.x, r.y) > 0.08 * dl;
-        if (Math.max(r.x, r.y, r.z) < prog && !dach) continue;
+        if (Math.max(r.x, r.y, r.z) < prog && !dach && !cale) continue;
         // Tylko obłe elementy z wieloma segmentami (pierścienie i lufy).
         if (idx.length > 3 * 150) {
           const [krocej] = MeshoptSimplifier.simplify(Uint32Array.from(idx), pos, 3,
