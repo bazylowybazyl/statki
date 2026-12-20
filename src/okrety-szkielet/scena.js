@@ -33,6 +33,7 @@ import { resetSwiata, aktualizujPary, dodajOkret, usunOkret } from './swiat/swia
 import { Walka, KLASA_BRONI_TESTOWEJ } from './walka/walka.js';
 // AGENT (krok 2 — napęd, 2026-12-13): automat napędu gracza (warp, hipercruise, TRAVEL TO) — `naped/`; tworzy go worker
 import { krokNapedu, zastosujKinematyke } from './naped/wpiecie.js';
+import { przygotujLot, sterPionowy, zastosujLot } from './lotPlanetarny.js';
 // AGENT (krok 5 — AI): pilot i mózg NPC (`ai/`) — strony okrętów, decyzje 10 Hz, stery modelu lotu; lustro trzyma stan z migawki
 import { AiSceny } from './ai/ai.js';
 // AGENT (wnętrzności, 2026-12-14): rdzeń reaktora, ciąg z żywych silników, śmierć okrętu (zdarzenia dla obrazu) — `wnetrznosci/`
@@ -591,7 +592,6 @@ export class ScenaSzkieletu {
       // oś pionowa z modelu lotu (`PION`: R / F na stronie dema, puszczone — pion gaśnie); wysokość w lot.js liczy się w mieście
       // (granice nad gruntem) — tu stan lotu trzyma środek przedziału, granica ± LOT_3D.granicaZ od płaszczyzny startu
       s.vx = b.vel.x; s.vy = b.vel.y; s.vz = b.vel.z; s.z = (PION.minZ + PION.maxZ) / 2; s.kurs = this.gracz.kurs(); s.omega = b.angVel.z;
-      const vz0 = s.vz, om0 = s.omega;
       // AGENT (krok 2 — napęd): automat napędu (worker; lustro go nie ma) — stery autopilota albo prowadzenie kinematyczne
       // tryb TARCZE działa tylko z polem: tarcze sceny wł., gracz żywy, pole nie pęknięte / nie zgaszone (rozruch i aktywne);
       // w skoku i hipercruise'ie (prowadzenie kinematyczne) — nieaktywny, wraca po wyjściu (rozstrzygnięcie 2026-12-15)
@@ -600,24 +600,30 @@ export class ScenaSzkieletu {
       const postawaChce = this.postawaTarcz && poleJest;
       if (this.naped) this.naped.postawa = postawaChce ? POSTAWA_TARCZ : null;   // autopilot zna mniejsze przyspieszenia
       const nap = this.naped ? krokNapedu(this, DT) : null;
+      const strefa = this.planeta21 && przygotujLot(this.planeta21, this.gracz, s, nap);
+      const vz0 = s.vz, om0 = s.omega;
       this._postawaEfekt = postawaChce && !(nap && nap.kinematyka);
       const wejL = nap && nap.stery ? nap.stery : this.wejscie;
       if (nap && nap.kinematyka) zastosujKinematyke(this, nap); else {
       this.wnetrznosci.ciagLotu(this.gracz, s);     // ciąg z żywych silników (wnętrzności; wył. — pełny)
       postawaLotu(s, this._postawaEfekt);           // tryb TARCZE: limit lotu, ciąg i obrót (dawna postawa)
       krokLotu(s, wejL, DT);
+      if (strefa) sterPionowy(strefa, s, wejL, DT);
       // ster dysz (obraz): przyspieszenia z modelu lotu w udziałach tabeli — pion (+ w górę; utrzymanie wysokości
       // też pracuje dyszami), bok (Q / E), obrót (A / D i hamowanie obrotu)
       { const sd = this.sterDysz, cl = (v) => (v < -1 ? -1 : v > 1 ? 1 : v);
-        sd.pion = cl((s.vz - vz0) / DT / PION.przysp);
+        sd.pion = cl(strefa ? strefa.pion : (s.vz - vz0) / DT / PION.przysp);
         sd.bok = (wejL.bokL ? 1 : 0) - (wejL.bokP ? 1 : 0);
         sd.obrot = cl((s.omega - om0) / DT / Math.max(1e-6, s.spec.turnAccel * Math.PI / 180)); }
-      b.vel.x = s.vx; b.vel.y = s.vy; b.vel.z = s.vz; b.angVel.z = s.omega;
+      if (!strefa) { b.vel.x = s.vx; b.vel.y = s.vy; b.vel.z = s.vz; b.angVel.z = s.omega; }
       }
+      if (strefa) zastosujLot(strefa, this.gracz, s, true, DT, LOT_3D.poziomuj);
+      else {
       const dz = b.pos.z - (this.zStartu ?? b.pos.z), G = LOT_3D.granicaZ;
       if ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0)) { b.vel.z = 0; s.vz = 0; }
       // model lotu poziomuje kadłub gracza: ω w osiach x / y obraca „górę” kadłuba ku +Z (kurs zostaje sterem)
       { const R = this.gracz.model.D._refreshRot(b), k = LOT_3D.poziomuj; b.angVel.x = k * R[5]; b.angVel.y = -k * R[2]; }
+      }
       const w = wejL;
       if (s.ciagGlowny || w.lewo || w.prawo || w.bokL || w.bokP || w.wstecz || w.gora || w.dol) this.gracz.model.D.wake(b, this.gracz.model.D.config.wakeHoldFrames);
       tLot = performance.now() - a;

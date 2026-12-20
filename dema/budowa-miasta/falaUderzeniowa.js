@@ -30,20 +30,20 @@ export function utworzFale() {
      * Fala w świecie: środek (cx, cy) na gruncie, promień R [m], szerokość frontu [m], siła [px przy szerokości 2560];
      * `kam` — kamera kadru, `renderer` — rozmiar bufora. Bez fali (siła 0) — `wylacz()`.
      */
-    ustaw(renderer, kam, cx, cy, R, szer, sila) {
+    ustaw(renderer, kam, cx, cy, R, szer, sila, cz = 0) {
       renderer.getDrawingBufferSize(_s);
       const W = _s.x, H = _s.y;
       uRes.value.set(W, H);
       if (!(sila > 0) || !(R > 1)) { this.wylacz(); return; }
       kam.updateMatrixWorld();
-      _c.set(cx, cy, 0);
+      _c.set(cx, cy, cz);
       if (!rzut(_c, kam, W, H, a)) { this.wylacz(); return; }
       // osie elipsy: prawo kamery i jej kierunek patrzenia rzutowane na grunt
       _d.setFromMatrixColumn(kam.matrixWorld, 0).setZ(0).normalize();
-      rzut(_c.clone().addScaledVector(_d, R), kam, W, H, b);
+      rzut(_p.copy(_c).addScaledVector(_d, R), kam, W, H, b);
       kam.getWorldDirection(_d); _d.setZ(0);
       if (_d.lengthSq() < 1e-6) _d.set(0, 1, 0); else _d.normalize();
-      rzut(_c.clone().addScaledVector(_d, R), kam, W, H, e);
+      rzut(_p.copy(_c).addScaledVector(_d, R), kam, W, H, e);
       const rx = Math.max(1, a.distanceTo(b)), ry = Math.max(1, a.distanceTo(e));
       uA.value.set(a.x, a.y, rx, Math.max(2, szer * rx / R));
       uB.value.set(sila * (W / 2560), Math.min(1, ry / rx), 0, 0);

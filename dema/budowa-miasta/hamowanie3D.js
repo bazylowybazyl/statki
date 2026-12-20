@@ -35,7 +35,7 @@ const szum = (p) => {
  * gruntu). Zwraca { statek (grupa — dziecko grupy statku), ziemia (grupa w świecie), U, klatka({ ham, nap, pyl, pylR,
  * ziemia, czas }), rozgrzewka(), ustawJasnosc(v), ustawBarwePylu([r, g, b]) }.
  */
-export function utworzHamowanie({ dysze, c = { x: 0, y: 0 } }) {
+export function utworzHamowanie({ dysze, c = { x: 0, y: 0 }, dopasujDoStoku = null }) {
   const H = HAMOWANIE;
   const U = {
     uHam: uniform(0), uNap: uniform(0), uCzas: uniform(0), uPyl: uniform(0), uPylR: uniform(0.2), uZiemia: uniform(0), uWys: uniform(5000),
@@ -123,7 +123,7 @@ export function utworzHamowanie({ dysze, c = { x: 0, y: 0 } }) {
     mZ.colorNode = vec3(...H.plomien).mul(U.uZiemia).mul(0.6);
     mZ.opacityNode = exp(r.mul(r).mul(-5.0)).mul(U.uZiemia.min(1.0));
   }
-  const blask = new THREE.Mesh(new THREE.CircleGeometry(1, 64), mZ);
+  const blask = new THREE.Mesh(dopasujDoStoku ? new THREE.RingGeometry(0, 1, 80, 24) : new THREE.CircleGeometry(1, 64), mZ);
   blask.name = 'budowa: blask gruntu';
   blask.frustumCulled = false;
   blask.position.set(c.x, c.y, 0.8);
@@ -147,7 +147,7 @@ export function utworzHamowanie({ dysze, c = { x: 0, y: 0 } }) {
     mD.colorNode = U.uBarwaPylu.mul(n.mul(0.35).add(0.8)).mul(U.uJasnosc).mul(1.5);
     mD.opacityNode = fala.mul(1.6).add(srodek.mul(1.2)).mul(n.mul(0.7).add(0.5)).mul(U.uPyl).clamp(0.0, 0.97);
   }
-  const pyl = new THREE.Mesh(new THREE.CircleGeometry(1, 128), mD);
+  const pyl = new THREE.Mesh(dopasujDoStoku ? new THREE.RingGeometry(0, 1, 128, 48) : new THREE.CircleGeometry(1, 128), mD);
   pyl.name = 'budowa: pył hamowania';
   pyl.frustumCulled = false;
   pyl.position.set(c.x, c.y, 0.7);
@@ -174,6 +174,8 @@ export function utworzHamowanie({ dysze, c = { x: 0, y: 0 } }) {
   sciana.frustumCulled = false;
   sciana.position.set(c.x, c.y, 0);
   sciana.renderOrder = 5;
+  // Opcjonalny profil terenu strony planety. Miasto ma płaską scenę przy lądowisku.
+  dopasujDoStoku?.({ pyl: mD, sciana: mW, blask: mZ, U, H });
 
   const ziemia = new THREE.Group();
   ziemia.name = 'budowa: pył lądowania cytadeli';
@@ -194,7 +196,9 @@ export function utworzHamowanie({ dysze, c = { x: 0, y: 0 } }) {
       const rw = H.pylR * Math.max(0.05, pylR);
       sciana.scale.set(rw, rw, H.scianaH * (0.4 + 0.6 * Math.min(1, p)));
       blask.scale.set(260 + 300 * Math.min(1.5, zi), 260 + 300 * Math.min(1.5, zi), 1);
-      for (const m of [poswiata, sciana, blask]) m.updateMatrixWorld();
+      poswiata.updateMatrixWorld();
+      sciana.updateMatrixWorld();
+      blask.updateMatrixWorld();
     },
     /** Rozgrzewka: wszystko widoczne z mocą (kompilacja w scenie); zwraca przywrócenie. */
     rozgrzewka() {

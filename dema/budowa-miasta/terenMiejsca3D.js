@@ -17,6 +17,7 @@ import {
   cameraViewMatrix, normalViewGeometry, normalize, texture, uniform, vec2, vec3, vec4
 } from 'three/tsl';
 import { utworzWode } from './woda3D.js';
+import { szum, promienSladu, wypalenieSladu, kolorSladu } from './sladSilnikow.js';
 import { utworzTrawe } from './trawa3D.js';
 
 /** Nastawy obrazu terenu. */
@@ -27,19 +28,6 @@ export const TEREN_MIEJSCA = Object.freeze({
   pasCytadeli: 240,
   szorstkoscWody: 0.155
 });
-
-// (bez `toVar` / `assign` — używane też poza `Fn`, w węzłach współrzędnych mapy)
-const hasz21 = (p) => {
-  const q0 = fract(vec3(p.x, p.y, p.x).mul(0.1031));
-  const q = q0.add(dot(q0, q0.yzx.add(33.33)));
-  return fract(q.x.add(q.y).mul(q.z));
-};
-const szum = (p) => {
-  const i = floor(p), f = fract(p);
-  const u = f.mul(f).mul(f.mul(-2.0).add(3.0));
-  const h = (x, y) => hasz21(i.add(vec2(x, y)));
-  return mix(mix(h(0, 0), h(1, 0), u.x), mix(h(0, 1), h(1, 1), u.x), u.y);
-};
 
 /** Tekstura zastępcza (osobny obiekt na każde wiązanie, filtr liniowy z mipmapami — jak prawdziwe). */
 function zastepcza(rgba, srgb) {
@@ -92,12 +80,8 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
     const pw = xy.add(zab);
     return vec2(pw.x.sub(U.uRama.x), U.uRama.y.sub(pw.y)).mul(U.uRama.z);
   };
-  const promien = xy => {
-    const d = length(xy.sub(U.uSpal.xy)).div(U.uSpal.z.max(1.0));
-    const n = szum(xy.mul(0.018)).mul(0.6).add(szum(xy.mul(0.11)).mul(0.4)).sub(0.5);
-    return d.add(n.mul(0.22));
-  };
-  const wypalenie = r => smoothstep(0.98, 1.16, r).oneMinus().mul(U.uSpalenie);
+  const promien = xy => promienSladu(xy, U.uSpal.xy, U.uSpal.z);
+  const wypalenie = r => wypalenieSladu(r, U.uSpalenie);
   const uvM = uvMapy(positionWorld.xy);
   const nA = texture(texA, uvM), nP = texture(texP, uvM);
   const woda = utworzWode({ niebo, albedo: nA, teksel: U.uRama.w, szum });
@@ -150,16 +134,14 @@ export function utworzTerenMiejsca({ material, UG, rodzaje, niebo }) {
   // spalony krąg: zwęglony środek, osmalony pas, jaśniejszy brzeg popiołu (poszarpany szumem); tylko rodzaj `teren`
   const xyS = positionWorld.xy;
   const dSn = promien(xyS);
-  const zweglony = float(1).sub(smoothstep(0.45, 0.8, dSn));
-  const brzegS = smoothstep(0.72, 0.92, dSn).mul(float(1).sub(smoothstep(0.95, 1.12, dSn)));
-  const barwaSpal = mix(mix(vec3(0.055, 0.042, 0.03), vec3(0.018, 0.016, 0.015), zweglony), vec3(0.15, 0.135, 0.11), brzegS.mul(0.75));
+  const barwaSpal = kolorSladu(xyS, dSn);
   const maskaSpal = wypalenie(dSn).mul(jestTeren).mul(U.uTeren);
   material.colorNode = Fn(() => {
     const podszyt = mix(float(1), darn.podszyt, lasStrony.mul(jestTeren).mul(U.uTeren));
     const s = vec3(0).toVar(); s.assign(stary.mul(darn.trawnik).mul(podszyt));
     const t = vec3(0).toVar(); t.assign(teren);
     const k = vec3(0).toVar(); k.assign(mix(s, t, maska.mul(U.uTeren)));
-    return mix(k, barwaSpal.mul(szum(xyS.mul(0.6)).mul(0.3).add(0.85)), maskaSpal);
+    return mix(k, barwaSpal, maskaSpal);
   })();
   const nadMapa = smoothstep(0, 0.03, float(0.5).sub(max(abs(uvM.x.sub(0.5)), abs(uvM.y.sub(0.5)))));
   const udzial = jestTeren.mul(U.uTeren).mul(nadMapa).mul(maskaSpal.oneMinus());

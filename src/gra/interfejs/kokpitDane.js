@@ -125,7 +125,7 @@ export function daneKokpitu(we, d = utworzDaneKokpitu()) {
   const g = we.gracz;
   const s = d.ship, sys = d.sys, env = d.env;
   if (g) {
-    s.vel.x = g.vx; s.vel.y = g.vy;
+    s.vel.x = we.atmosfera?.vx ?? g.vx; s.vel.y = we.atmosfera?.vy ?? g.vy;
     // pasek KADŁUBA = płyty (przypięte / wszystkie — to niszczy ostrzał), pasek TARCZY = tarcza z rdzenia (HP / max;
     // okręt bez tarczy — pusty); szkielet (belki) zostaje w podpisie celu („SZKIELET %”)
     s.hull.val = g.plyty; s.hull.max = Math.max(1, g.plytyMax);
@@ -134,7 +134,7 @@ export function daneKokpitu(we, d = utworzDaneKokpitu()) {
   const N = we.naped, W = we.walka;
   sys.driveModeMaxSpeed = N ? N.vMax : V_MAX_LOTU;
   sys.driveSpeedLimit = 0;
-  sys.driveRpm = g ? Math.min(1, Math.abs(g.vz) / PION.maks) : 0;
+  sys.driveRpm = g ? Math.min(1, Math.abs(we.atmosfera?.vz ?? g.vz) / PION.maks) : 0;
   sys.warpState = N ? N.warpState : 'idle';
   env.locationName = we.lokacja || 'Przestrzeń międzyplanetarna';
   env.radar = we.radar || null;
@@ -174,7 +174,8 @@ export function utworzDaneKokpitu() {
 export function linieKokpitu(we, o) {
   const g = we.gracz, c = o._c || (o._c = { kurs: NaN, wys: NaN, pion: NaN, czesci: -1, cele: -1, nam: false, pd: -2 });
   if (g) {
-    const k = Math.round(kursNawigacyjny(g.kurs)) % 360, w = Math.round(g.wys), p = Math.round(g.vz);
+    const a = we.atmosfera;
+    const k = Math.round(kursNawigacyjny(a?.kurs ?? g.kurs)) % 360, w = Math.round(a?.nad ?? g.wys), p = Math.round(a?.vz ?? g.vz);
     if (k !== c.kurs) { c.kurs = k; o.kurs = `KURS ${String(k).padStart(3, '0')}°`; }
     if (w !== c.wys) { c.wys = w; o.wys = znak(w); }
     if (p !== c.pion) { c.pion = p; o.pion = `PION ${znak(p)} J/S`; }

@@ -30,6 +30,69 @@ paths:
   ~6,5 s), Ziemia → pas 39 s, pas → Jowisz 45 s (skok 3,8 mln j.), Jowisz → Ziemia 39 s; błąd dolotu 0,5–0,8 tys. j. (×1). Skala gry ×10: Ziemia → Mars 57 s (błąd 228 j.),
   Mars → pas 48 s — § „Skala układu ×10”.
 
+## Lot planetarny Atlasa
+
+- F2 → Planeta 21 → Zastosuj. Przełącznik tymczasowy czeka na wybór domyślnego startu i włączenia planety w układzie.
+  Wyłączona (domyślnie) pomija wypiek i obraz. Start przy Ziemi dodaje cel podróży za zewnętrznym pasem.
+  Start nad Planetą 21 ustawia gracza 141 km nad Doliną Nery. Ten sam Atlas może wrócić przez TRAVEL TO.
+- `src/gra/planeta21/modul.js` dopisuje kulę do `kuleSwiata` przez `uklad.planeta21`. Standardowy automat omija
+  atmosferę (135 km) z zapasem 2 km. Do końca podróży steruje automat. Napęd podróżny wymaga wysokości 137 km.
+  `src/game/planeta21/uklad.js` trzyma wspólne osie. Do 160 km pion jest radialny, do 310 km wraca płynnie do Z.
+- `src/okrety-szkielet/lotPlanetarny.js` w workerze przelicza prędkość i kurs na płaszczyznę styczną dla
+  `krokLotu`. W/S, A/D, Q/E i Shift zachowują stery Atlasa. R/F sterują pionem z ciągiem, grawitacją i oporem.
+  Puszczenie obu hamuje pion. Zawis ma ogranicznik nad terenem pod kadłubem, bez osiadania na podwoziu.
+  Migawka `atmosfera` niesie lokalne odczyty do kamery i kokpitu. Wysokość podawana jest w metrach.
+- `src/gra/planeta21/obraz.js` wypieka ziarno 21 raz przy starcie i przekazuje pole workerowi. Wspólny próbnik
+  terenu i rzek jest w `src/game/planeta21/`, demo `planeta-seamless` eksportuje go dalej. Model terenu,
+  biomy, woda i pogoda korzystają z `scenaPlanety` (reguła `planeta-z-bliska`). Jedna kamera Core3D, warstwa 3.
+  Od 120 km nad poziomem morza działa sama kula z atlasem chmur. Poza kadrem odpada również praca obliczeniowa.
+- W atmosferze Atlasa `dema/planeta-seamless/chmuryLotu.js` wyznacza jeden przekrój dla gruntu i nieba
+  w bieżącej klatce. `Core3D.glebiaPlanety()` rysuje tę samą siatkę i pozycje wierzchołków tą samą kamerą
+  do osobnego celu bez MSAA. RG to odległość do powierzchni i jej wysokość w km, zero odległości oznacza
+  niebo. W przejściu 85–120 km ZW niosą też kolor przelotu. Dwa składniki po 12 bitów w skali pierwiastkowej
+  mieszczą się dokładnie w jednej liczbie float32. Nie włączaj filtrowania celu.
+- `wycinkiLotu` w `wycinek.js` dzieli grunt na instancje po 16 kierunków z pasem wspólnych wierzchołków.
+  Liczba instancji ogranicza azymut. `drawRange` ogranicza pierścienie wspólnie dla głębi i koloru.
+  Przy zmianie skali wysokości uwzględnij granice od −200 do 24 000 m przy wycinaniu.
+  Te same cztery rogi kamery ograniczają obszar wypieku światła w prześwitach. Przy skrajnym promieniu
+  skierowanym mniej niż 0,15 w dół działa pełna mapa. Testy są w `tests/atlasWycinki.test.mjs`.
+- Przy bliskim przelocie (0,5–12 km) `atlasBliskieSwiatlo` liczy przepuszczalność ku Słońcu w oknie
+  6,25 km o kroku 78,125 m. Środek wyprzedza oko o 0,45–2,95 km wzdłuż osi widoku.
+  Przesuwamy okno o całe komórki. Węzły są związane z planetą niezależnie od obrotu. Interpolacja
+  pierwszego i drugiego momentu daje średnią i wariancję. Tylko ciemne, jednolite wnętrza korzystają
+  z przybliżenia. Pod Słońce, na brzegu i przy lokalnych zaburzeniach działa pełny marsz światła.
+- Dolne piętro zapisuje wynik na 2 × 2 piksele. Krok marszu i filtr gęstości odpowiadają pełnemu buforowi.
+  ZW drogi światła ograniczają niepusty odcinek. Górne piętro działa w przejściu 40–120 km i od razu
+  przycina odcinek do gruntu. `atlasAtmosfera` składa piętra na pełnej siatce, wylicza cień i całkę smug.
+  Przy dużym kontraście albo przecięciu przez teren dopisuje piksel do kolejki na GPU. `atlasKrawedzie`
+  rozwiązuje te promienie osobno. Kolejka przechowuje dwie 16-bitowe współrzędne w RGBA8, bez odczytu
+  przez CPU i bez historii klatek. Po zmianie rozmiaru tekstur odnów wiązania również u czytelników.
+- Na grani z MSAA dobór przekroju uwzględnia głębokość fragmentu. Rośliny kończą marsz na liściu
+  i korzystają tylko z lokalnego piętra. Pochodne w materiale gruntu muszą powstać przed warunkiem
+  widoczności. Pod jasną ławicą wkład podłoża narasta od 0,2 do 0,4% transmisji. Woda i pas brzegowy
+  zachowują pełną transmisję w zasięgu ostrego refleksu (`KRES_REFLEKSU`). Wariant z zaburzeniem od
+  kadłuba (Cytadela) zachowuje własną siatkę 1:1.
+- `node --test tests/atlasPlaneta21.test.mjs` sprawdza trasę, osie, rzut i lot przy 60 i 120 Hz.
+  `node scripts/webgpu/atlas-planeta21.mjs --width 2611 --height 1279` z opcją `--lot` leci na sterach do gruntu
+  i z powrotem. `--podroz` zaczyna przy Ziemi, a `--lot --powrot` po wzniesieniu wysyła Atlasa do Ziemi.
+  `--kosmos` porównuje te same kadry z planetą i bez niej.
+  `--chmury --kontrola` porównuje zatrzymane kadry z chmurami i bez nich przy stałym czasie pogody
+  (`--kadry dolina,stok,front,bok,nisko,wejscie,wysoko,orbita` wybiera podzbiór). Koszt GPU to suma median
+  `render` i `compute`. Narzędzie ogranicza kolejkę GPU w Chrome bez synchronizacji, więc do oceny FPS
+  w ruchu służy `--lot`. W tym przebiegu `lot-<od>-<do>` podaje środkowy i 95. percentyl czasu GPU w paśmie
+  wysokości w metrach po numerze klatki Core3D. `--chmury --lot` dodaje zejście przez ścianę niżu po pomiarach statycznych.
+  `--chmury --kadry podejscie,gory60,gory100,goryBok --gory` sprawdza widoki nad zachmurzonym pasmem
+  i zejście na sterach z 112 do 35 km. `--chmury --gory --lot` przedłuża je aż nad szczyty. W tym trybie
+  limit kolejki pozostaje także w ruchu. Na początku pomiaru zejścia z `--chmury` zegar pogody startuje
+  od zera i biegnie w tempie symulacji. `zejscie.json` przechowuje pary [wysokość w m, GPU w ms].
+  `--ruch` porównuje okna po obu stronach kadłuba po obrocie kamery
+  i powrocie do tej samej pozycji i pogody. `--rozmiar` zmienia też wymiary bufora podczas obrotu.
+  Przy co najmniej 1920 × 1080 dopuszczamy 0,5% pikseli z różnicą ponad 2/255 w oknach kontrolnych.
+  `gpuFrameMsOf` łączy render i compute dla tej samej klatki z pełnymi znacznikami. W zwykłym locie
+  i w `--kosmos` zestawienie `gpuRazem` podaje liczbę takich klatek, medianę i 95. percentyl w ms.
+  Brak pełnych par oznacza `null`. Odczyt samego renderu nie zawiera czasu obliczeń chmur.
+  W raporcie `seria` to średnie FPS odcinka, `fps` odczyt chwilowy gry, `sync` ma pozostać zerem.
+
 ## Pliki
 
 - RDZEŃ (czysty — strażnik `rdzenCzysty`; liczony w WORKERZE fizyki):

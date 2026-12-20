@@ -264,6 +264,7 @@ export const modulInterfejsu = {
       const wlot = ctx.S.wlot ? ctx.S.wlot.nazwa : '';
       if (wlot !== I._wlot) { I._wlot = wlot; I._lokacja = wlot ? `${wlot} — atmosfera` : ''; }
       we.lokacja = I._lokacja;
+      we.atmosfera = ctx.fiz.atmosfera;
       daneKokpitu(we, I.dane);
       I.kokpit.aktualizujGre(I.dane, ctx.fiz.bomby?.lustro?.gotowe[BOMBY.supernova.nr]);
       I.pomiar.kokpitMs = performance.now() - t2;

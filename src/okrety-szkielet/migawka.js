@@ -57,7 +57,8 @@ export function zbierzKrok(sc, dt) {
     // AGENT (myśliwce): maszyny w locie, zdarzenia (start, lądowanie, śmierć), stan eskadr gracza — lustro: `sc.mysliwce.lustro`
     mysliwce: sc.mysliwce ? zbierzMysliwce(sc) : null,
     // AGENT (krok 2 — napęd): stan automatu napędu gracza (worker) — lustro strony trzyma go w `napedStan`
-    naped: sc.naped ? sc.naped.migawka() : null
+    naped: sc.naped ? sc.naped.migawka() : null,
+    atmosfera: sc.planeta21?.aktywna && !sc.gracz?.zniszczony ? { ...sc.planeta21.stan } : null
   };
 }
 
@@ -109,6 +110,7 @@ export function zbierzPaczke(sc, znane, pelna = false) {
 export function zastosujKrok(sc, k) {
   sc.czas = k.czas;
   if (k.naped !== undefined) sc.napedStan = k.naped;     // AGENT (krok 2 — napęd): stan automatu napędu (tylko odczyt)
+  sc.atmosfera = k.atmosfera;
   Object.assign(sc.stat, k.stat);
   sc.okrety.forEach((ok, i) => {
     const r = ok.model.ramaM, o = i * (RAMA + 6);

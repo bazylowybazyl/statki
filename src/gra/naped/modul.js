@@ -152,7 +152,7 @@ export const modulNapedu = {
   tekstStanu(st) {
     if (!st) return '';
     const b = this.ctx.fiz?.gracz?.model.bodies[0];
-    const v = b ? Math.hypot(b.vel.x, b.vel.y) : 0;
+    const v = this.ctx.fiz?.atmosfera?.v ?? (b ? Math.hypot(b.vel.x, b.vel.y) : 0);
     const linie = [];
     const tryb = st.tryb === 'warp' ? 'WARP' : st.tryb === 'hiper' ? 'HIPERCRUISE' : 'BOJOWY';
     linie.push(`napęd: ${tryb} · ${tekstV(v)}`);

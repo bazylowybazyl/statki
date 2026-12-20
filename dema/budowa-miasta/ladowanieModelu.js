@@ -57,6 +57,51 @@ export function wysokoscCala(t, atmosfera, L = LADOWANIE_MODELU) {
   return { h: H6 + drogaK + drogaE - (E.v0 * t - a * t * t / 2), v: -(E.v0 - a * t) };
 }
 
+// Wspólna reżyseria silników na ostatnim odcinku. z i tp to sekundy
+// względem zapłonu i przyziemienia. h pochodzi z toru danego dema.
+// Jasność dysz jest niezależna od jednostek siły w symulacji.
+export function efektyPrzyziemienia(h, z, tp, L = LADOWANIE_MODELU, wynik = {}, front = {}) {
+  // — silniki hamujące: błysk zapłonu, praca, dopalenie przy gruncie, wygaszenie po przyziemieniu
+  let ham = 0;
+  if (z >= 0 && tp < 0) {
+    ham = 1.1 * gladko(z / 0.3) + 0.55 * Math.exp(-((z - 0.15) ** 2) / 0.012) + 0.3 * gladko((260 - h) / 220);
+  } else if (tp >= 0) ham = 1.4 * Math.max(0, 1 - tp / L.gasniecie);
+  // — pył: rośnie, gdy strugi sięgają gruntu; po przyziemieniu fala rozchodzi się i opada
+  let pyl = 0, pylR = 0.12;
+  if (tp < 0) { pyl = 0.9 * gladko((L.pylOd - h) / (L.pylOd - 60)); pylR = 0.1 + 0.28 * pyl; } else {
+    const f = klamra(tp / L.pylFala);
+    pylR = 0.34 + 0.21 * (1 - (1 - f) * (1 - f));
+    pyl = 0.9 * (1 - f * f) + 0.35 * Math.max(0, 1 - tp * 2.5);
+  }
+  const ziemia = ham * gladko((520 - h) / 460);
+  // — spalony krąg (trwały): osmalenie przy gruncie, pełny po przyziemieniu; fala uderzeniowa przy przyziemieniu
+  const spalenie = tp < 0 ? 0.35 * gladko((300 - h) / 280) : 0.35 + 0.65 * gladko(tp / 1.5);
+  let fala = null;
+  if (tp >= 0 && tp < L.fala.T) {
+    const u = tp / L.fala.T;
+    front.r = L.fala.R * Math.pow(Math.max(u, 0.01), 0.6);
+    front.szer = L.fala.szer * (1 + u);
+    front.sila = L.fala.sila * Math.pow(1 - u, 1.5);
+    fala = front;
+  }
+  wynik.ham = ham;
+  wynik.pyl = pyl;
+  wynik.pylR = pylR;
+  wynik.ziemia = ziemia;
+  wynik.spalenie = spalenie;
+  wynik.fala = fala;
+  return wynik;
+}
+
+// Obie kamery próbkują drgania według zegara pokazu. Pauza zatrzymuje
+// również ruch oka, a przewinięcie odtwarza tę samą fazę impulsu.
+export function drganiaSilnikow(t, h, z, tp, wynik, amp = 0) {
+  if (z > 0 && tp < 0) amp = 2.2 + 7 * Math.exp(-z * 2.2) + 3.5 * gladko((300 - h) / 280);
+  if (tp >= 0) amp = 14 * Math.exp(-tp * 3.0) + 1.2 * Math.max(0, 1 - tp / 1.5);
+  for (let k = 0; k < 3; k++) wynik[k] = amp * (Math.sin(t * (37 + 11 * k) + k * 1.3) * 0.6 + Math.sin(t * (71 + 17 * k) + k * 2.1) * 0.4);
+  return wynik;
+}
+
 /**
  * Reżyseria. `c` — środek cytadeli { x, y }, `atmosfera` — z fazami 4–5 (wejście z wysoka). Zwraca { L, klatka(t),
  * czas (całość [s]), tHamowania }. Stan klatki: { faza ('wejscie' | 'klapy' | 'spadek' | 'hamowanie' | 'przyziemienie' |
@@ -77,27 +122,7 @@ export function utworzLadowanieModelu({ c = { x: 0, y: 0 }, atmosfera = true, L 
     const plazma = atmosfera ? 1.3 * gladko(t / 2.5) * (1 - gladko((t - 6.5) / 3.0)) : 0;
     const iskry = atmosfera ? 1.2 * gladko((t - 1.0) / 2.0) * (1 - gladko((t - 7.0) / 2.5)) : 0;
     const oslona = atmosfera ? 1.25 * gladko(t / 2.0) * (1 - gladko((t - 8.0) / 5.0)) : 0;
-    // — silniki hamujące: błysk zapłonu, praca, dopalenie przy gruncie, wygaszenie po przyziemieniu
-    let ham = 0;
-    if (t6 >= L.tHam && tp < 0) {
-      const z = t6 - L.tHam;
-      ham = 1.1 * gladko(z / 0.3) + 0.55 * Math.exp(-((z - 0.15) ** 2) / 0.012) + 0.3 * gladko((260 - h) / 220);
-    } else if (tp >= 0) ham = 1.4 * Math.max(0, 1 - tp / L.gasniecie);
-    // — pył: rośnie, gdy strugi sięgają gruntu; po przyziemieniu fala rozchodzi się i opada
-    let pyl = 0, pylR = 0.12;
-    if (tp < 0) { pyl = 0.9 * gladko((L.pylOd - h) / (L.pylOd - 60)); pylR = 0.1 + 0.28 * pyl; } else {
-      const f = klamra(tp / L.pylFala);
-      pylR = 0.34 + 0.21 * (1 - (1 - f) * (1 - f));
-      pyl = 0.9 * (1 - f * f) + 0.35 * Math.max(0, 1 - tp * 2.5);
-    }
-    const ziemia = ham * gladko((520 - h) / 460);
-    // — spalony krąg (trwały): osmalenie przy gruncie, pełny po przyziemieniu; fala uderzeniowa przy przyziemieniu
-    const spalenie = tp < 0 ? 0.35 * gladko((300 - h) / 280) : 0.35 + 0.65 * gladko(tp / 1.5);
-    let fala = null;
-    if (tp >= 0 && tp < L.fala.T) {
-      const u = tp / L.fala.T;
-      fala = { r: L.fala.R * Math.pow(Math.max(u, 0.01), 0.6), szer: L.fala.szer * (1 + u), sila: L.fala.sila * Math.pow(1 - u, 1.5) };
-    }
+    const { ham, pyl, pylR, ziemia, spalenie, fala } = efektyPrzyziemienia(h, t6 - L.tHam, tp, L);
     // — klapy: złożone w wejściu, otwierane po kolei (faza 5), otwarte do przyziemienia, składane po kolei
     const klapy = [0, 1, 2, 3].map((i) => {
       if (tp >= 0) return 1 - gladko((tp - L.klapy[0] - i * L.klapy[2]) / L.klapy[1]);
@@ -121,12 +146,8 @@ export function utworzLadowanieModelu({ c = { x: 0, y: 0 }, atmosfera = true, L 
     const ampP = tp >= 0 ? 0 : faza === 'wejscie' ? 0.015 : faza === 'klapy' ? 0.06 : 0.035 * (1 - gladko((t6 - L.tHam) / (L.tDol - L.tHam - 1.5)) * 0.85);
     const przechyl = [(Math.sin(t * 0.9) * 0.7 + Math.sin(t * 1.7 + 1) * 0.3) * ampP, (Math.sin(t * 0.7 + 2) * 0.7 + Math.sin(t * 2.1) * 0.3) * ampP];
     // — drgania kamery: plazma, zapłon, grunt, uderzenie
-    let amp = 0;
-    if (faza === 'wejscie' || faza === 'klapy') amp = 1.5 + 6 * plazma + 1.5 * smugi;
-    const zt = t6 - L.tHam;
-    if (zt > 0 && tp < 0) amp = 2.2 + 7 * Math.exp(-zt * 2.2) + 3.5 * gladko((300 - h) / 280);
-    if (tp >= 0) amp = 14 * Math.exp(-tp * 3.0) + 1.2 * Math.max(0, 1 - tp / 1.5);
-    const dr = [0, 1, 2].map((k) => amp * (Math.sin(t * (37 + 11 * k) + k * 1.3) * 0.6 + Math.sin(t * (71 + 17 * k) + k * 2.1) * 0.4));
+    const amp = faza === 'wejscie' || faza === 'klapy' ? 1.5 + 6 * plazma + 1.5 * smugi : 0;
+    const dr = drganiaSilnikow(t, h, t6 - L.tHam, tp, [], amp);
     // — ujęcia (statek: podstawa na wysokości h nad środkiem cytadeli)
     const S = [c.x, c.y, h];
     let ujecie, pos, cel, fov, mgla = null;

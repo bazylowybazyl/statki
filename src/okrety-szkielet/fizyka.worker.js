@@ -14,6 +14,7 @@ import { buforyWalki } from './walka/migawkaWalki.js';
 import { buforyMysliwcow } from './mysliwce/mysliwce.js';
 // AGENT (krok 2 — napęd): automat napędu gracza żyje tylko w workerze (stan na stronę — pole `naped` pakietu kroku)
 import { utworzNapedSceny } from './naped/wpiecie.js';
+import { strefaPlanety } from './lotPlanetarny.js';
 
 let sc = null;
 const znane = { wolne: new Map(), stan: new Map() };
@@ -29,6 +30,7 @@ function wynikStrzalu(w) {
 }
 
 const ROZKAZY = {
+  planeta21: (k, pole) => { sc.planeta21 = strefaPlanety(k, pole); return true; },
   reset: (o) => { sc.reset(o || {}); return true; },
   // świat okrętów w biegu (`swiat/swiatOkretow.js`) — lustro strony wykonuje to samo z tymi samymi argumentami
   dodajOkret: (klucz, miejsce) => sc.dodajOkret(klucz, miejsce),
@@ -70,7 +72,12 @@ const ROZKAZY = {
   odlamki: (wl) => { sc.zderzeniaOdlamkow = !!wl; return sc.zderzeniaOdlamkow; },
   strzelSwiat: (...a) => wynikStrzalu(sc.strzelSwiat(...a)),
   // AGENT (krok 2 — napęd): rozkazy automatu napędu (`naped/automat.js`: kule, cel, lec, warp, hiper, przerwij, stan)
-  naped: (nazwa, ...a) => (sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null),
+  naped: (nazwa, ...a) => {
+    const p = sc.planeta21;
+    if (p?.aktywna && p.stan.h < p.k.minSkok && (nazwa === 'lec' || nazwa === 'warp' || nazwa === 'hiper'))
+      return sc.naped?._zglos('Wznieś się na ' + p.k.minSkok / 1000 + ' km, aby użyć napędu podróżnego');
+    return sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null;
+  },
   // AGENT (krok 5 — AI): rozkazy AI okrętów (`ai/ai.js`: wlacz, wszystkie, kukly, ustawienia, strona)
   ai: (nazwa, ...a) => sc.ai.rozkaz(nazwa, ...a),
   // wnętrzności okrętów wł. / wył. (`wnetrznosci/`: rdzeń, silniki, śmierć) — przełącznik w grze; przeżywa reset

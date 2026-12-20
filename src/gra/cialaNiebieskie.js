@@ -34,6 +34,7 @@ export function atmosferaPlanety(p) {
 export function kuleSwiata(uklad) {
   const out = [{ id: 'sun', nazwa: 'Słońce', x: uklad.SUN.x, y: uklad.SUN.y, R: uklad.SUN.r, atm: 0 }];
   for (const p of uklad.planets) out.push({ id: p.id, nazwa: p.label || p.name || p.id, x: p.x, y: p.y, R: promienPlanety(p), atm: atmosferaPlanety(p) });
+  if (uklad.planeta21) out.push(uklad.planeta21);
   return out;
 }
 

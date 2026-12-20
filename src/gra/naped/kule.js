@@ -88,6 +88,7 @@ export function celePodrozy(uklad) {
     if (p.id === 'earth') out.push({ id: 'start', nazwa: 'Start (kukły)', rodzaj: 'punkt' });
     if (p.id === 'mars') out.push({ id: 'pas', nazwa: 'Pas asteroid', rodzaj: 'pas' });
   }
+  if (uklad.planeta21) out.push({ id: uklad.planeta21.id, nazwa: uklad.planeta21.nazwa, rodzaj: 'planeta' });
   if (!out.some((c) => c.id === 'pas')) out.push({ id: 'pas', nazwa: 'Pas asteroid', rodzaj: 'pas' });
   return out;
 }

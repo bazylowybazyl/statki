@@ -31,6 +31,7 @@ import { utworzHud, odczytHud } from './hud.js';
 import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
 import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
 import { SimClock } from '../game/simClock.js';
+import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
 const ODSTEP_OD_RINGU = 2400;
@@ -106,6 +107,11 @@ async function main() {
   try { magazyn = window.localStorage; } catch { magazyn = null; }
   const przelaczniki = utworzRejestr({ magazyn, adres: location.search });
   const uklad = zbudujUklad(ziarnoZAdresu(location.search), { orbity: przelaczniki.dodaj(PRZELACZNIK_SKALI_UKLADU) });
+  const tryb21 = przelaczniki.dodaj(PRZELACZNIK_PLANETY);
+  if (tryb21 !== 'wyl') {
+    const { describePlanet } = await import('../3d/planetGen/planetGenSpec.js');
+    dodajPlanete(uklad, describePlanet({ type: 'terran', seed: 21 }).rKm * 1000, tryb21);
+  }
   // „Pas asteroid” (grubość pola 3D — `src/game/beltVolume.js`, `naZywo`): wartość startu do budowy świata
   const trybPasa = przelaczniki.dodaj(PRZELACZNIK_GRUBOSCI_PASA);
   const start = miejsceStartu(uklad, ODSTEP_OD_RINGU);
@@ -113,6 +119,7 @@ async function main() {
   const u = utworzUklad(start.x, -start.y);
   const stan = utworzStanRenderu(uklad);
   const kam = utworzKamere(W, H, { farMax: KAMERA_GRY.farMax * uklad.skalaOrbit });
+  if (uklad.planeta21) kam.cam.farMax = Math.max(kam.cam.farMax, uklad.worldSize + 2 * uklad.planeta21.R);
   stan.camera = krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
   podepnijGlobale(stan);
   // kontekst modułów gry (`moduly.js`) — pola dochodzą w trakcie startu
@@ -267,7 +274,9 @@ async function main() {
     const pos = og ? og.rama.pos : _f;
     _f[0] = b0 ? b0.vel.x : 0; _f[1] = b0 ? b0.vel.y : 0;
     // JEDNA kamera perspektywy (stan zablokowana / wolna — `kamera.js`); near / far z odległości do celu i kul ciał
-    const cam = krokKamery(kam, { dt: dtK, u, poza: pos, v: _f, kule });
+    const vKam = ctx.lot21?.predkosc;
+    if (vKam && fiz.atmosfera) { vKam[0] = fiz.atmosfera.vx; vKam[1] = fiz.atmosfera.vy; }
+    const cam = krokKamery(kam, { dt: dtK, u, poza: pos, v: vKam && fiz.atmosfera ? vKam : _f, kule });
     T.alpha = alpha; T.cam = cam;
     modulyHak('poKamerze', ctx, T);
     ustawKamereGlobalna(stan, cam, teraz);
@@ -293,7 +302,7 @@ async function main() {
     if (S.mysz.lewy && S.bron === 'lekka' && !S.pauza && teraz - S.mysz.ost >= 1000 / BRONIE.lekka.kadencja) { S.mysz.ost = teraz; strzelEkran('lekka', S.mysz.x, S.mysz.y); }
     S.klatki++; S.fpsK++;
     if (teraz - S.fpsT >= 500) { S.fps = S.fpsK * 1000 / Math.max(1, teraz - S.fpsT); S.fpsK = 0; S.fpsT = teraz; }
-    if (og && b0) hud.aktualizuj(teraz, odczytHud(og.rama, b0.vel, zStartu), S.fps, { bron: S.bron, kamera: kam.cam.stan, kukly: S.trybKukiel, pauza: S.pauza, wlot: S.wlot, dodatki: dodatkiHud });
+    if (og && b0) hud.aktualizuj(teraz, odczytHud(og.rama, b0.vel, zStartu, fiz.atmosfera), S.fps, { bron: S.bron, kamera: kam.cam.stan, kukly: S.trybKukiel, pauza: S.pauza, wlot: S.wlot, dodatki: dodatkiHud });
     // CPU klatki z HUD-em (części dla nakładki wydajności — P)
     S.msCpu = performance.now() - tK; S.msCpuSr = S.msCpuSr * 0.95 + S.msCpu * 0.05;
     { const c = S.czesci; c[0] = tF - tK; c[1] = tO - tF; c[2] = tS - tO; c[3] = tR - tS; c[4] = tP - tR; c[5] = tK + S.msCpu - tP; }
