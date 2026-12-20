@@ -16,12 +16,19 @@ export const FIGHTER_MODEL_VERSION = 1;
 
 /**
  * Ton części LAMPA = barwa lampy (atrybut `aPart.y`): 0 — czerwona (lewa burta), 1 — zielona (prawa), 0,75 — biała
- * (dziób, rufa); 0,5 (bryły zastępcze, bomba) — dawna lampa w barwie dysz z emisją instancji.
+ * (dziób, rufa), 80/255 — błękitna (lampy `Mars • lod` maszyn Marsa); 0,5 (bryły zastępcze, bomba) — dawna lampa w
+ * barwie dysz z emisją instancji.
  */
-export const FIGHTER_LAMP_TONE = Object.freeze({ red: 0, white: 0.75, green: 1 });
+export const FIGHTER_LAMP_TONE = Object.freeze({ red: 0, blue: 80 / 255, white: 0.75, green: 1 });
 
-/** Rodzaje z modelem (nazwy jak FIGHTER_GEOMETRY_KINDS) → plik w assets/fighters3d. */
+/** Rodzaje z modelem (nazwy jak FIGHTER_GEOMETRY_KINDS) → plik w assets/fighters3d: maszyny TN (i piratów). */
 export const FIGHTER_MODEL_KINDS = Object.freeze(['fighter', 'interceptor', 'bomber', 'torpedo']);
+/**
+ * Maszyny Marsa (wypuszcza je okręt Marsa): `node scripts/mysliwce-mars-gry.mjs` (reguła `mysliwce-gra`, „Maszyny Marsa”).
+ * Wczytywane razem z FIGHTER_MODEL_KINDS; bez pliku rodzaj Marsa rysuje partia maszyny TN tej roli (bez osobnej partii).
+ */
+export const FIGHTER_MODEL_KINDS_MARS = Object.freeze(['fighter-mars', 'bomber-mars']);
+const WSZYSTKIE = Object.freeze([...FIGHTER_MODEL_KINDS, ...FIGHTER_MODEL_KINDS_MARS]);
 
 export function fighterModelUrl(kind) {
   return new URL(`../../../assets/fighters3d/${kind}.bin`, import.meta.url).href;
@@ -83,14 +90,14 @@ let _loading = null;
 export function fighterModelState(kind) { return _state.get(kind); }
 
 /**
- * Wczytuje modele wszystkich rodzajów z FIGHTER_MODEL_KINDS i rejestruje je jako bryły rodzajów (raz — kolejne
+ * Wczytuje modele wszystkich rodzajów z FIGHTER_MODEL_KINDS i FIGHTER_MODEL_KINDS_MARS i rejestruje je jako bryły rodzajów (raz — kolejne
  * wywołania: ta sama obietnica). Nie odrzuca: błąd pliku = ostrzeżenie, rodzaj zostaje na bryle zastępczej.
  */
 export function loadFighterModels({ fetchFn = fetchArrayBuffer, enabled = true, register = registerFighterGeometry } = {}) {
   if (_loading) return _loading;
   if (!enabled) { _loading = Promise.resolve({ files: [], disabled: true }); return _loading; }
-  for (const k of FIGHTER_MODEL_KINDS) _state.set(k, 'loading');
-  _loading = Promise.all(FIGHTER_MODEL_KINDS.map(async (kind) => {
+  for (const k of WSZYSTKIE) _state.set(k, 'loading');
+  _loading = Promise.all(WSZYSTKIE.map(async (kind) => {
     try {
       const data = parseFighterModel(await fetchFn(fighterModelUrl(kind)));
       register(kind, () => data);

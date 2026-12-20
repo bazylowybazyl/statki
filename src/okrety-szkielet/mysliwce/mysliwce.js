@@ -87,7 +87,10 @@ const PRZECHYL_MAKS = 65 * Math.PI / 180;
 /** Zdarzenie (Float64): typ (`ZD_TYP`), x, y, z (świat), vx, vy, vz, rodzaj, strona. */
 export const ZD_MYS = 9;
 export const ZD_TYP = Object.freeze({ START: 1, LADOWANIE: 2, SMIERC: 3, ZNIKNIECIE: 4 });
-const FLAGA = Object.freeze({ GRACZ: 1, START: 2, POWROT: 4, PIRAT: 8 });
+/** Flagi rekordu; MARS — maszyna z hangaru okrętu Marsa (obraz: modele Marsa zamiast maszyn TN / piratów). */
+const FLAGA = Object.freeze({ GRACZ: 1, START: 2, POWROT: 4, PIRAT: 8, MARS: 16 });
+/** Okręt zbudowany przez Marsa — klucz modelu kończy się na `-mars` (`supercapital-mars`, `pancernik-mars`…). */
+export const okretMarsa = (klucz) => typeof klucz === 'string' && klucz.endsWith('-mars');
 
 const HASH = 4096;
 
@@ -115,7 +118,7 @@ function nowaMaszyna(slot) {
     slot, id: 0, gen: 0, dead: true, landed: false, destroyed: false,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, angle: 0,
     fighter: true, type: 'fighter', squadronId: 'multirole', squadronName: '', fighterDoctrine: 'fighter', __docSq: null,
-    strona: 'gracz', friendly: true, isPirate: false, playerOwned: false,
+    strona: 'gracz', friendly: true, isPirate: false, playerOwned: false, mars: false,
     hp: 1, maxHp: 1, accel: 0, maxSpeed: 0, turn: 0, turnAccel: 0, radius: 12, mass: 1, separationRange: 30,
     gun: '', msl: '', mslAmmo: 0, gunCD: 0, mslCD: 0,
     squad: { leader: null, type: 'fighter', squadronId: '' }, squadronIndex: 0, formIndex: 0,
@@ -282,7 +285,10 @@ export class Mysliwce {
     return n;
   }
 
-  /** Wroga eskadra (narzędzia / klawisz deweloperski): { x, y, z (fizyka; domyślnie 6 km przed dziobem gracza), rola, ile }. → liczba. */
+  /**
+   * Wroga eskadra (narzędzia / klawisz deweloperski): { x, y, z (fizyka; domyślnie 6 km przed dziobem gracza), rola, ile,
+   * strona, mars (maszyny Marsa — narzędzia: porównanie obrazu z maszynami TN w tej samej bitwie) }. → liczba.
+   */
   wrogaEskadra(o) {
     const g = this.sc.gracz;
     const def = getFighterSquadronDef(o.rola || 'multirole');
@@ -303,6 +309,7 @@ export class Mysliwce {
       const lx = -row * 140, ly = wing * row * 110, c = Math.cos(ang), s = Math.sin(ang);
       f.x = x + lx * c - ly * s; f.y = y + lx * s + ly * c; f.z = z - this.zRef;
       f.vx = c * def.maxSpeed * 0.6; f.vy = s * def.maxSpeed * 0.6; f.vz = 0; f.angle = ang;
+      f.mars = !!o.mars;
       if (!lider) lider = f;
       f.squad.leader = lider; f.formationOffset.x = lx; f.formationOffset.y = ly; f.formationOffset.z = -wing * row * 18;
       this._zdarzenie(ZD_TYP.START, f);
@@ -328,6 +335,7 @@ export class Mysliwce {
     f.type = def.id === 'interceptor' ? 'interceptor' : 'fighter';
     f.squadronId = def.id; f.squadronName = def.name; f.fighterDoctrine = def.doctrine || 'fighter'; f.__docSq = def.id;
     f.strona = strona; f.friendly = strona === 'gracz' || strona === 'tn'; f.isPirate = strona === 'piraci'; f.playerOwned = strona === 'gracz';
+    f.mars = false;
     f.hp = def.hp; f.maxHp = def.hp; f.accel = def.accel; f.maxSpeed = def.maxSpeed; f.turn = def.turn; f.turnAccel = def.turn * 4;
     f.radius = def.radius; f.mass = def.mass; f.separationRange = def.separationRange;
     f.gun = def.weaponId; f.msl = def.missileId; f.mslAmmo = def.missileAmmo; f.gunCD = 0.5; f.mslCD = 0;
@@ -837,7 +845,7 @@ export class Mysliwce {
     const lv = computeLaunchVector(nosiciel, tube, halfBeam);
     f.x = lv.x; f.y = lv.y; f.z = P[2] - this.zRef; f.vx = lv.vx; f.vy = lv.vy; f.vz = b.vel.z; f.angle = lv.angle;
     f.__launchFrom = w; f.__launchT = 0;
-    f.__carrierParent = w; f.nosicielId = ok.id;
+    f.__carrierParent = w; f.nosicielId = ok.id; f.mars = okretMarsa(ok.d.klucz);
     f.squad.leader = w; f.squadronIndex = q.eskadra; f.eskadra = q.eskadra; f.formIndex = q.slot;
     const fo = chevronFormationOffset(tube.sideRank || 0, tube.side, q.slot, q.ile, halfBeam);
     // klin liczony względem środka obrysu (punkt odniesienia widoku), nie początku ramy
@@ -1007,7 +1015,7 @@ export function zbierzMysliwce(sc) {
     let bank = (Number(f.__flOmega) || 0) * vh / Math.max(1, spec.latAccel); bank = bank > 1 ? 1 : bank < -1 ? -1 : bank;
     dane[o + 7] = f.angle; dane[o + 8] = bank * PRZECHYL_MAKS; dane[o + 9] = RODZAJ_MASZYNY[f.fighterDoctrine] ?? 0;
     dane[o + 10] = indeksStrony(f.strona); dane[o + 11] = f.maxHp > 0 ? Math.max(0, f.hp / f.maxHp) : 0; dane[o + 12] = STAN_MASZYNY[f.state] ?? 0;
-    dane[o + 13] = (f.playerOwned ? FLAGA.GRACZ : 0) | (f.__launchFrom ? FLAGA.START : 0) | (f.state === 'rtb' ? FLAGA.POWROT : 0) | (f.isPirate ? FLAGA.PIRAT : 0);
+    dane[o + 13] = (f.playerOwned ? FLAGA.GRACZ : 0) | (f.__launchFrom ? FLAGA.START : 0) | (f.state === 'rtb' ? FLAGA.POWROT : 0) | (f.isPirate ? FLAGA.PIRAT : 0) | (f.mars ? FLAGA.MARS : 0);
     dane[o + 14] = f.nosicielId; dane[o + 15] = Math.atan2(f.vz, Math.max(vh, 1));
     dane[o + 16] = Math.min(1, 0.25 + 0.75 * sp / Math.max(1, spec.maxSpeed));
   }

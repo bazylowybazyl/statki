@@ -250,7 +250,9 @@ test('bomby: poza celu w renderze, wysokość z₀ bombowca (0 → 60 j.) maleje
 
 test('bryły rodzajów: trójkąty w widełkach, nos +X, obrys z góry jak dawny sprite, normalne na zewnątrz, bez NaN', () => {
   // [długość, rozpiętość] z dawnych sprite'ów (szerokość 2,4 · r · sx, rysunek ~0,88 × ~0,79 kwadratu)
-  const SPRITE = { fighter: [12, 1, 1], interceptor: [12, 1.1, 0.78], strike: [13, 1, 1.1], bomber: [16, 0.95, 1.45], torpedo: [15, 1.32, 0.95], gunship: [20, 1.18, 1.32] };
+  const SPRITE = { fighter: [12, 1, 1], interceptor: [12, 1.1, 0.78], strike: [13, 1, 1.1], bomber: [16, 0.95, 1.45], torpedo: [15, 1.32, 0.95], gunship: [20, 1.18, 1.32],
+    // maszyny Marsa bez pliku modelu — bryły zastępcze myśliwca i bombowca (rejestr; obraz rysuje je partiami TN)
+    'fighter-mars': [12, 1, 1], 'bomber-mars': [16, 0.95, 1.45] };
   for (let i = 0; i < FIGHTER_GEOMETRY_KINDS.length; i++) {
     const name = FIGHTER_GEOMETRY_KINDS[i];
     const g = buildFighterGeometryData(i);

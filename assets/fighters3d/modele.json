@@ -238,5 +238,121 @@
    "STEEL": 109,
    "COPPER": 6
   }
+ },
+ "fighter-mars": {
+  "plik": "fighter-mars.bin",
+  "bajty": 112852,
+  "zrodlo": "eskadra-mars/mysliwiec-mars-lod0.glb",
+  "maszyna": "mysliwiec-mars (generator scripts/blender/mars/eskadra, oddalenie.py — styl 1)",
+  "dyszeEksportu": 2,
+  "poziomy": [
+   4452,
+   1664,
+   646
+  ],
+  "zrodloTrojkaty": 6000,
+  "pominieteObiekty": [],
+  "pominieteTrojkaty": 0,
+  "nieznaneMaterialy": [],
+  "klapyZamkniete": [],
+  "poOrientacji": 6160,
+  "widoczne": 4412,
+  "budzet": null,
+  "trojkaty": 4452,
+  "wierzcholki": 7828,
+  "bladOdchudzania": 0.036,
+  "przesuniecieSrodka": [
+   -0.0015,
+   0
+  ],
+  "wymiary": {
+   "dlugosc": 24.003,
+   "rozpietosc": 18.408,
+   "wysokosc": 6.52,
+   "zMin": -2,
+   "zMax": 4.52
+  },
+  "promien": 11.3651,
+  "promienRoli": 12,
+  "spriteRoli": [
+   25.344,
+   22.752
+  ],
+  "naEkranie": {
+   "dlugosc": 25.34,
+   "rozpietosc": 19.44
+  },
+  "czesci": {
+   "GLASS": 53,
+   "NOZZLE": 96,
+   "LAMP": 25,
+   "MARS_JASNY": 483,
+   "MARS_SZARY": 540,
+   "MARS_PANCERZ": 749,
+   "MARS_TYTAN": 432,
+   "MARS_CIEMNY": 183,
+   "MARS_GRAFIT": 628,
+   "MARS_STAL": 316,
+   "MARS_WNETRZE": 229,
+   "MARS_CZERWIEN": 718
+  }
+ },
+ "bomber-mars": {
+  "plik": "bomber-mars.bin",
+  "bajty": 158932,
+  "zrodlo": "eskadra-mars/bombowiec-mars-lod0.glb",
+  "maszyna": "bombowiec-mars (generator scripts/blender/mars/eskadra, oddalenie.py — styl 1)",
+  "dyszeEksportu": 4,
+  "poziomy": [
+   6581,
+   1929,
+   1051
+  ],
+  "zrodloTrojkaty": 8992,
+  "pominieteObiekty": [],
+  "pominieteTrojkaty": 0,
+  "nieznaneMaterialy": [],
+  "klapyZamkniete": [],
+  "poOrientacji": 9528,
+  "widoczne": 6501,
+  "budzet": null,
+  "trojkaty": 6581,
+  "wierzcholki": 10855,
+  "bladOdchudzania": 0.063,
+  "przesuniecieSrodka": [
+   0,
+   0
+  ],
+  "wymiary": {
+   "dlugosc": 42,
+   "rozpietosc": 34,
+   "wysokosc": 11.716,
+   "zMin": -5.24,
+   "zMax": 6.476
+  },
+  "promien": 15.2772,
+  "promienRoli": 16,
+  "spriteRoli": [
+   32.102,
+   43.987
+  ],
+  "naEkranie": {
+   "dlugosc": 43.99,
+   "rozpietosc": 35.61
+  },
+  "czesci": {
+   "GLASS": 76,
+   "NOZZLE": 188,
+   "LAMP": 93,
+   "MARS_JASNY": 658,
+   "MARS_SZARY": 803,
+   "MARS_PANCERZ": 1377,
+   "MARS_TYTAN": 650,
+   "MARS_CIEMNY": 114,
+   "MARS_GRAFIT": 970,
+   "MARS_STAL": 700,
+   "MARS_WNETRZE": 436,
+   "MARS_CZERWIEN": 516
+  }
  }
 }
