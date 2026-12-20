@@ -39,6 +39,36 @@ paths:
 - Testy w `tests/mars*.test.mjs`, `tests/lodFloty.test.mjs`. Scena narzędziowa
   `node scripts/webgpu/gra-zrzuty.mjs --sceny mars --query okretGracza=supercapital-mars --out .tmp/mars`.
 
+## Pancernik, niszczyciel M-07 i fregata M-14 Marsa
+
+- Wpisy `pancernik-mars`, `niszczyciel-mars`, `fregata-mars` w rejestrze (`mars: true`, `wiezeZPodstawy: true`), eksport
+  `eksport_gry.py <model>` (reguła `okrety-glb`, § „Eksport okrętów Marsa do gry”). Strona domyślna — brak (neutralni jak
+  supercapital); panel G wystawia je po wybranej stronie, przycisk „Flota Marsa” wpisuje skład `SKLAD_MARSA` (supercapital,
+  pancernik, 2 × M-07, 3 × M-14) do kolumny „Moja flota” albo „Wróg”.
+- Liczby: odpowiednik TN tej klasy × ~1,2 — tarcza 8 600 / 2 600 / 800 (`TARCZE_MODELI`), reaktor 1 100 / 540 / 240 HP
+  (`RDZENIE_MODELI`: rdzeń rufy pancernika, przed osłoną reaktora M-07, komora paliwowa M-14), masa 60 / 30 / 12 tys.,
+  twardość 0,7 / 0,55 / 0,45, napęd pancernika / niszczyciela / fregaty. Dysze MAIN w barwie ARES z części silników
+  (pancernik 6 z bocznymi w gondolach, M-07 3 z osiowym, M-14 2; promień 0,8 × pół przekroju pudła dyszy).
+- WIEŻA NA PODSTAWIE: wieniec rodziny Marsa (`WIENIEC_MARSA`, jednostki generatora) = 0,95 × promień podstawy (pół mniejszego
+  boku pudła części) — skala wieży per gniazdo (`gniazda.js`), podstawa zostaje w obrazie. Uzbrojenie (stanowiska modelu,
+  dolne baterie to kopie podstaw z kołnierzem):
+  - pancernik: Valkyrie × 2 (bateria główna i dziobowa w osi), na skosach burt Flak (P1 / L1), Phobos (P2 / L2), Hydra
+    (P3 / L3); pod dnem Phobos × 2, Flak × 2, laser PD × 2;
+  - M-07: Valkyrie (bateria główna), laser PD na skosach („Obrona P / L”), Hydra z wyrzutni pionowej („Dwa bloki
+    startowe”), Grot (działo osiowe); pod dnem Phobos × 2 i Flak × 2;
+  - M-14: Phobos (bateria główna) i laser PD na dachu strzałowym mostka; Hydra z dwóch kaset pionowych, Torpedo Salvo
+    Launcher (`torpedo_salvo`) z dwóch wylotów torped w osi dziobu; pod dnem Flak („Obrona dolna”) i Phobos.
+- WYRZUTNIE BEZ WIEŻY (`WYRZUTNIE_Z_NAZWY`): część `czesc__bron-marsvls-*` — Hydra, porty wzdłuż osi przód, wylot w górę
+  mocowania jak komory Atlasa; `czesc__bron-marstorpedy-*` — torpedy z dwóch portów w poprzek przed czołem tuby, wylot w osi
+  dziobu (`tuba`, `wylotLufyT`).
+- GROT (M-07, karta `mars_grot`): mechanizm Deimosa (`walka/deimos.js`, `DZIALA_OSIOWE` na model: część, karta, zasięg,
+  stożek, lufy, oś, odrzut) — jedna lufa w korycie akceleratora (x 161), stożek ±6°, zasięg 12 tys. j. (2 × karta), ładowanie
+  1,6 s, 900 obrażeń, przebicie 320 / 5 j., przeładowanie 14 s, odrzut 4 j./s. Strzela tylko AI (gracz lata Atlasem albo
+  supercapitalem); stan `ok.deimos` jak Deimos, obraz `profilDziala('mars_grot')`, dźwięk Deimosa.
+- Testy: `tests/marsOkrety.test.mjs`, `tests/dolneBaterie.test.mjs`, `tests/lodFloty.test.mjs`. Strona:
+  `node scripts/webgpu/gra-zrzuty.mjs --sceny flotaMarsa --out .tmp/mars-okrety` (panel G → „Flota Marsa” po stronie wroga,
+  każdy okręt z bliska w LOD 0 z góry i od spodu, z daleka w LOD 1 / 2, potem 14 s walki — kod 1, gdy któryś nie strzela).
+
 ## Hexlance (4) i Gungnir (8)
 
 - Ładowanie i wystrzał odtwarza wspólny mikser dział w `src/gra/walka/dzwiekDzial.js`. Korzysta z fazy, jej postępu i numeru strzału z fizyki. Celownik nie uruchamia dźwięku. Uderzenie w tarczę ma osobne zdarzenie, a przyrost liczby uszkodzonych belek i płyt uruchamia dźwięk przebicia lub cięcia.

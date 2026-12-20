@@ -6376,6 +6376,83 @@ try {
         await klawisz('F9'); await klatki(4);
         if ((await json(`${HAK}.ai.stan()`)).length !== 4) throw new Error('floty: F9 nie odtworzył kukieł');
         await klawisz('KeyP');
+      } else if (sc === 'flotaMarsa') {
+        // Panel G → „Flota Marsa” po stronie wroga, nowa bitwa 3 na 7. Każdy z trzech okrętów Marsa (pancernik, M-07,
+        // M-14) z bliska w LOD 0 i z daleka w LOD 1 / 2 (wymuszenie przełącznikiem lodFloty), potem walka pod AI.
+        const klik = async (sel) => {
+          const p = await json(`(() => {
+            const b = document.querySelector(${JSON.stringify(sel)});
+            if (!b || b.disabled) return null;
+            b.scrollIntoView({block:'nearest'});
+            const r = b.getBoundingClientRect();
+            return r.width ? { x:r.left+r.width/2, y:r.top+r.height/2 } : null;
+          })()`);
+          if (!p) throw new Error(`flotaMarsa: brak przycisku ${sel}`);
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...p });
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...p, button: 'left', buttons: 1, clickCount: 1 });
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...p, button: 'left', buttons: 0, clickCount: 1 });
+          await klatki(3);
+        };
+        await json(`${HAK}.reset()`);
+        await json(`${HAK}.ustaw({pauza:true})`);
+        await klawisz('KeyG'); await klatki(4);
+        await klik('[data-ile="3"]');
+        await klik('[data-mars="piraci"]');
+        await zrzut('mars-floty-panel');
+        await klik('[data-bitwa]');
+        const stan = await json(`${HAK}.ai.stan()`), gracz = stan.find((o) => o.gracz);
+        const marsa = stan.filter((o) => o.strona === 'piraci').map((o) => o.model);
+        if (marsa.length !== 7 || !['pancernik-mars', 'niszczyciel-mars', 'fregata-mars', 'supercapital-mars'].every((m) => marsa.includes(m))) {
+          throw new Error(`flotaMarsa: skład wroga ${marsa}`);
+        }
+        const kam = await json(`${HAK}.stats().kamera`);
+        const ustawLod = async (l) => { await json(`${HAK}.przelaczniki.ustaw('lodFloty', ${l})`); await klatki(4); };
+        await json("document.body.classList.add('bez-hud')");
+        const lodRaport = {};
+        for (const [model, zoom] of [['pancernik-mars', 1.1], ['niszczyciel-mars', 2.2], ['fregata-mars', 3.2]]) {
+          const cel = stan.find((o) => o.model === model && o.strona === 'piraci');
+          const przes = cel.pozycja.map((x, i) => x - gracz.pozycja[i]);
+          lodRaport[model] = {};
+          for (const [l, z, az, kat] of [[0, zoom, 60, 48], [0, zoom * 1.4, 160, 100], [1, zoom / 6, 60, 48], [2, zoom / 14, 60, 48]]) {
+            await ustawLod(l);
+            await json(`${HAK}.kamera({ tryb:'wolna', az:${az}, kat:${kat}, zoom:${z}, przes:[${przes}] })`);
+            await klatki(8);
+            const s = await json(`${HAK}.stats()`), poziomy = s.okretyObraz.map((q) => q.lod);
+            lodRaport[model][`lod${l}${kat > 90 ? 'spod' : ''}`] = poziomy;
+            if (!poziomy.every((p) => p === l)) throw new Error(`flotaMarsa: ${model} wymuszony LOD ${l}, jest ${poziomy}`);
+            await zrzut(`mars-${model.split('-')[0]}-lod${l}${kat > 90 ? '-spod' : ''}`);
+          }
+        }
+        await ustawLod(-1);
+        await json(`${HAK}.kamera(${JSON.stringify({ ...kam, przes: kam.ofs })})`);
+        await json("document.body.classList.remove('bez-hud')");
+        const uwagi = (await json(`${HAK}.stats()`)).uwagi.filter((u) => /LOD|podpis/i.test(u));
+        if (uwagi.length) throw new Error(`flotaMarsa: uwagi LOD — ${uwagi}`);
+        await klawisz('KeyG'); await klatki(4);
+        await json(`${HAK}.ustaw({pauza:false})`);
+        const t0 = Date.now();
+        while ((await json(`${HAK}.stats().fizyka.czas`)) < 14) {
+          if (Date.now() - t0 > 90000) throw new Error('flotaMarsa: symulacja nie osiągnęła 14 s walki');
+          await klatki(4);
+        }
+        const a = await json(`${HAK}.ai.stan()`), strzaly = await json(`${HAK}.ai.strzaly()`);
+        const wynik = {};
+        for (const o of a.filter((q) => q.strona === 'piraci')) (wynik[o.model] ??= []).push(strzaly[o.id] || 0);
+        raport.sceny.flotaMarsa = { lod: lodRaport, strzaly: wynik, wieze3D: await json(`${HAK}.walka.stats().wieze3D`) };
+        console.log(`flotaMarsa: strzały ${JSON.stringify(wynik)}`);
+        for (const m of ['pancernik-mars', 'niszczyciel-mars', 'fregata-mars']) if (!wynik[m]?.some((n) => n > 0)) { console.log(`flotaMarsa: ${m} nie strzela`); kod = 1; }
+        await zrzut('mars-walka');
+        await json(`${HAK}.ustaw({pauza:true})`);
+        const st2 = await json(`${HAK}.ai.stan()`), g2 = st2.find((o) => o.gracz);
+        const p2 = st2.find((o) => o.model === 'pancernik-mars');
+        if (p2) {
+          await json("document.body.classList.add('bez-hud')");
+          await json(`${HAK}.kamera({ tryb:'wolna', az:40, kat:55, zoom:0.5, przes:[${p2.pozycja.map((x, i) => x - g2.pozycja[i])}] })`);
+          await klatki(8);
+          await zrzut('mars-walka-pancernik');
+          await json("document.body.classList.remove('bez-hud')");
+        }
+        await json(`${HAK}.ustaw({pauza:false})`);
       } else if (sc === 'aiPojedynek' || sc === 'aiOgien' || sc === 'aiTrzech' || sc === 'aiWysokosc') {
         raport.sceny[sc] = await scenaAi(sc);
       } else if (sc === 'wybuchReaktora') {

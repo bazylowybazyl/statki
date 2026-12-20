@@ -62,7 +62,8 @@ paths:
   ma przełącznik). Obraz = fizyka: bryły belek to te same belki, które liczy fizyka — niczego nie chowamy sztuczką;
   belka wystająca z poszycia to sprawa danych z Blendera.
 - Gra wczytuje cały rejestr `MODELE_SZKIELETU`. `KUKLY` określa tylko rząd startowy i reset. Custos (fregata TN,
-  154 j.) i Hasta (niszczyciel TN, 249 j.) są dostępne przez Floty G. `SwiatOkretow3D.zglosRozgrzewke` przygotowuje
+  154 j.), Hasta (niszczyciel TN, 249 j.) oraz pancernik, niszczyciel M-07 i fregata M-14 Marsa (reguła `superbronie-gry`)
+  są dostępne przez Floty G. `SwiatOkretow3D.zglosRozgrzewke` przygotowuje
   też geometrie modeli bez kukły przed pierwszym przywołaniem. Wszystkie korzystają ze wspólnych materiałów.
   Eksport eskorty w `.tmp/blender/fizyka-wspolne/` używa skali 1 i oczka 14 / 16 j. dla profilu rzadkiego.
   Przed podziałem płyt `node fizyka-wspolne/napisy.mjs fregata-tn niszczyciel-tn` (z `.tmp/blender/`) czyta

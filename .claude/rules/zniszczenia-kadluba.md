@@ -23,7 +23,7 @@ paths:
   że trzeba dodać rozszczelnienie”; skład: „tak z urwanym stanowiskiem broni, ale bez prądu z rdzenia”; styl: „gaz nie impuls”.
 - RDZEŃ (czysty, worker; `src/okrety-szkielet/wnetrznosci/`, na scenie `sc.wnetrznosci`, stan okrętu `ok.wn`): `dane.js` —
   komora reaktora na model (`RDZENIE_MODELI`, jednostki gry w układzie modelu → rama P0; z bez wpisu — środek kadłuba z mapy
-  wysokości; Atlas pod wieżą rufową, Bellator — jego części `czesc__rdzen`, Iron Skull x −70, frachtowiec w maszynowni
+  wysokości; Atlas pod wieżą rufową, Bellator — jego części `czesc__rdzen`, Iron Skull x −70, okręty Marsa — tabela (reguła `superbronie-gry`), frachtowiec w maszynowni
   x −180, Custos i Hasta między kołami bębna z raportu Blendera, model bez wpisu — automat), szkielet komory
   (`KOMORA`: belki w kuli 1,6 r, najmniej 16 najbliższych), silniki
   (`czesc__silnik-*`: waga = masa części, ramię Y). U eskorty TN siatka silników obejmuje też bęben i kopuły,
