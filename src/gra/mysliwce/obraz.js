@@ -14,7 +14,7 @@
 // ============================================================
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../../3d/core3d.js';
-import { sharedFighters3D } from '../../3d/fighters/fighters3D.js';
+import { sharedFighters3D, FIGHTER_FRAME_KIND_MARS } from '../../3d/fighters/fighters3D.js';
 import { loadFighterModels, fighterModelsEnabled, parseFighterModel } from '../../3d/fighters/fighterModels.js';
 import { poziomDetalu, LOD_MASZYN } from '../../3d/okretySzkielet/lod.js';
 import { wczytajLod } from '../lod.js';
@@ -50,6 +50,16 @@ export const OBRAZ_MYSLIWCOW = {
   // maszyna zostawiona w skoku gracza (`ZD_TYP.ZNIKNIECIE`): błysk (rekord GLINT) i mała fala refrakcji — kilka klatek, nie jedna
   znikniecie: { size: 70, life: 0.45, barwa: [1.6, 2.4, 4.0], fala: 140, falaLife: 0.4 }
 };
+/**
+ * Maszyny z hangaru okrętu Marsa (flaga MARS rdzenia): rodzaj rdzenia (doktryna) → model Marsa i promień na ekranie.
+ * Myśliwiec, przechwytujący i szturmowy — myśliwiec Marsa (promień myśliwca 12); bombowiec, torpedowiec i kanonierka —
+ * bombowiec Marsa (promień bombowca 16). Promień maszyny w rdzeniu (trafienia) bez zmian.
+ */
+export const MASZYNY_MARSA = Object.freeze({
+  rodzaj: Object.freeze([FIGHTER_FRAME_KIND_MARS.fighter, FIGHTER_FRAME_KIND_MARS.fighter, FIGHTER_FRAME_KIND_MARS.fighter,
+    FIGHTER_FRAME_KIND_MARS.bomber, FIGHTER_FRAME_KIND_MARS.bomber, FIGHTER_FRAME_KIND_MARS.bomber]),
+  promien: Object.freeze({ [FIGHTER_FRAME_KIND_MARS.fighter]: 12, [FIGHTER_FRAME_KIND_MARS.bomber]: 16 })
+});
 /** Okręty z kreską (gracz i pozostałe) — miejsce w buforze przed odcinkami maszyn. */
 const MAKS_OKRETOW = 64;
 const MAKS_ODC = 512 * 5 + MAKS_OKRETOW * ODCINKI_OKRETU;
@@ -152,10 +162,12 @@ export class ObrazMysliwcow {
       const swoj = (D[o + 13] & FLAGI_MASZYNY.GRACZ) !== 0 || D[o + 10] === 1 || D[o + 10] === 2;
       const dx = X - ex, dy = Y - ey, dz = z - ez, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const rMin = T.minPx * d * tg2 / H;
-      const r = D[o + 9] === 3 ? 16 : D[o + 9] === 5 ? 20 : D[o + 9] === 4 ? 15 : 12;
+      const mars = (D[o + 13] & FLAGI_MASZYNY.MARS) !== 0;
+      const rodzaj = mars ? MASZYNY_MARSA.rodzaj[D[o + 9]] ?? FIGHTER_FRAME_KIND_MARS.fighter : D[o + 9];
+      const r = mars ? MASZYNY_MARSA.promien[rodzaj] : rodzaj === 3 ? 16 : rodzaj === 5 ? 20 : rodzaj === 4 ? 15 : 12;
       R.x[m] = X; R.y[m] = -Y; R.z[m] = z;
       R.yaw[m] = -D[o + 7]; R.roll[m] = -D[o + 8]; R.pitch[m] = D[o + 15]; R.thrust[m] = D[o + 16];
-      R.kind[m] = D[o + 9]; R.side[m] = swoj ? 1 : 0; R.paint[m] = (D[o + 13] & FLAGI_MASZYNY.PIRAT) ? 1 : 0;
+      R.kind[m] = rodzaj; R.side[m] = swoj ? 1 : 0; R.paint[m] = (D[o + 13] & FLAGI_MASZYNY.PIRAT) ? 1 : 0;
       const seed = Math.imul(D[o] | 0, 2654435761);
       R.turret[m] = 0; R.cloak[m] = 1; R.radius[m] = r > rMin ? r : rMin;
       this.autoLod[m] = poziomDetalu(2 * R.radius[m] * H / Math.max(0.001, d * tg2),
