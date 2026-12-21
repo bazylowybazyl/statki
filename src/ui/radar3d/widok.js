@@ -5,8 +5,9 @@
 // `RadarKokpitu` zastępuje `CockpitRadar` w `cockpitUI.radar`. W wariancie `2d` zachowuje się dokładnie jak klasa bazowa.
 // W wariancie 3D kokpit dalej woła `render()` ~30 Hz, ale to tylko KROK ŚLEDZENIA (ten sam tracker, zasięg i obrót wiązki
 // co w 2D — `CockpitRadar.step`) i zebranie wejścia wariantu; sam rysunek robi `klatka()` wołana w każdej klatce gry:
-//  - rysuje po kroku śledzenia (~30 Hz) oraz wtedy, gdy obrócił się widok (kamera, kurs przy H-UP) albo ruszył kursor
-//    nad radarem — obrót jest płynny przy każdym FPS, a stojący radar nie kosztuje nic;
+//  - rysuje po kroku śledzenia (~30 Hz) oraz wtedy, gdy obrócił się widok (kamera, kurs przy H-UP; pochylenie kamery —
+//    tylko w wariancie, który z niego korzysta: `zPochyleniem`) albo ruszył kursor nad radarem — obrót jest płynny przy
+//    każdym FPS, a między krokami stojący widok nie kosztuje nic;
 //  - obrót mniejszy niż ~1/4 px na obwodzie nie przerysowuje.
 // Pozycja własnego okrętu jest z chwili KROKU śledzenia, jak pozycje śladów (kontakt lecący obok nie drga), kurs — z tej
 // klatki. Warianty i ich wejście — `kontrakt.js`.
@@ -58,6 +59,7 @@ export class RadarKokpitu extends CockpitRadar {
     this._brudny = false;
     this._odchylka = 0;      // kąt pokazany − kąt docelowy (gaśnie po zmianie orientacji)
     this._thetaRys = NaN;
+    this._pochylRys = NaN;
     this._teraz = 0;
     this._serialFali = null;
     this.stats.rysunki = 0;  // liczba rysunków 3D (narzędzia: ile klatek rysowało)
@@ -199,15 +201,16 @@ export class RadarKokpitu extends CockpitRadar {
 
   // ---- rysunek (co klatkę gry) ----
   /**
-   * Rysuje wariant 3D na `ctx`, gdy jest co zmienić. teraz — ms zegara strony, `kamera` — `thetaKamery(t.cam.prawo)`.
-   * Zwraca true, gdy klatka rysowała.
+   * Rysuje wariant 3D na `ctx`, gdy jest co zmienić. teraz — ms zegara strony, kamera — `thetaKamery(t.cam.prawo)`,
+   * pochylenie — `pochylenieKamery(t.cam.przod)`. Zwraca true, gdy klatka rysowała.
    */
-  klatka(ctx, teraz, kamera) {
+  klatka(ctx, teraz, kamera, pochylenie) {
     if (!this.obraz || !this._feed || !ctx || !(this.we.kadr.W > 0)) return false;
     const we = this.we;
     const dt = this._teraz > 0 ? Math.min(0.1, Math.max(0, (teraz - this._teraz) / 1000)) : 0;
     this._teraz = teraz;
     if (Number.isFinite(kamera)) we.thetaKamery = kamera;
+    if (Number.isFinite(pochylenie)) we.pochylenieKamery = pochylenie;
     const e = this.encja;
     if (e && Number.isFinite(e.angle)) we.okret.kurs = e.angle;
     if (this._odchylka !== 0) {
@@ -215,7 +218,8 @@ export class RadarKokpitu extends CockpitRadar {
       if (Math.abs(this._odchylka) < 0.002) this._odchylka = 0;
     }
     const theta = this._cel() + this._odchylka;
-    if (!this._brudny && Math.abs(angleDelta(this._thetaRys, theta)) * we.kadr.kolo.r < PROG_OBROTU_PX) return false;
+    if (!this._brudny && Math.abs(angleDelta(this._thetaRys, theta)) * we.kadr.kolo.r < PROG_OBROTU_PX
+      && !(this.obraz.zPochyleniem && Math.abs(this._pochylRys - we.pochylenieKamery) * we.kadr.kolo.r >= PROG_OBROTU_PX)) return false;
     const t0 = zegar();
     we.theta = theta;
     we.teraz = teraz;
@@ -223,6 +227,7 @@ export class RadarKokpitu extends CockpitRadar {
     we.orientacja = this.orientacja;
     this._terazRys = teraz;
     this._thetaRys = theta;
+    this._pochylRys = we.pochylenieKamery;
     this._brudny = false;
     this.obraz.rysuj(ctx, we);
     this.stats.drawMs = zegar() - t0;

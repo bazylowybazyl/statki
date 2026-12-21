@@ -1,7 +1,7 @@
 // Podgląd wariantów radaru 3D bez gry (kilka sekund): te same sztuczne sceny co w testach, prawdziwa droga danych
 // (feed → tracker → `RadarKokpitu`), kopuła w rozmiarze gry powiększona bez wygładzania.
 //   node scripts/webgpu/radar3d-podglad.mjs [--warianty a,b] [--sceny bitwa,tlok] [--skala 1.333] [--lupa 2] [--kolumn 2]
-//     [--mysz BELLATOR] [--kamera 0.7] [--zasieg 60000] [--orientacja head] [--out .tmp/radar-3d/podglad.png] [--koszt 1]
+//     [--mysz BELLATOR] [--kamera 0.7] [--pochylenie 40,70] [--zasieg 60000] [--orientacja head] [--out .tmp/radar-3d/podglad.png] [--koszt 1]
 // `--koszt 1` — czas rysunku A / B / 2D na tych samych scenach (CPU strony i z rastrem) → konsola i <out>.json.
 // Błąd strony albo konsoli → kod wyjścia 1.
 import { mkdirSync } from 'node:fs';
@@ -39,10 +39,12 @@ try {
     }
     writeJson(out.replace(/\.png$/, '-koszt.json'), wynik);
   } else {
-    const lista = [];
+    const lista = [], pochylenia = args.pochylenie !== undefined ? String(args.pochylenie).split(',').map(Number) : [undefined];
     for (const scena of sceny) {
       for (const wariant of warianty) {
-        lista.push({ wariant, scena, mysz: args.mysz, kamera: args.kamera !== undefined ? Number(args.kamera) : undefined, zasieg: Number(args.zasieg) || undefined, orientacja: args.orientacja });
+        for (const pochylenie of pochylenia) {
+          lista.push({ wariant, scena, mysz: args.mysz, kamera: args.kamera !== undefined ? Number(args.kamera) : undefined, pochylenie, zasieg: Number(args.zasieg) || undefined, orientacja: args.orientacja });
+        }
       }
     }
     const opcje = { skala: Number(args.skala) || 4 / 3, lupa: Number(args.lupa) || 2, kolumn: Number(args.kolumn) || 2 };

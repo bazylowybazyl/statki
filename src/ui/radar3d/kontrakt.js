@@ -14,6 +14,7 @@
 //   wskazania()              → tablica { slad, x, y, r } symboli ostatniego rysunku (px płótna; x, y — środek SYMBOLU,
 //                              w który celuje mysz). Tablica i rekordy są trwałe — tylko odczyt (narzędzia, testy)
 //   zmianaKadru?.()          — nowy rozmiar płótna (pamięć podręczna obrazów do wyrzucenia); opcjonalne
+//   zPochyleniem?: true      — obraz zależy od `we.pochylenieKamery`: samo pochylenie kamery też przerysowuje radar
 //
 // ZASADY WARIANTU:
 //  - tylko Canvas 2D (`ctx`), bez WebGL / WebGPU, bez three; obrazy pomocnicze przez `nowePlotno` (w Node daje null —
@@ -57,6 +58,7 @@ export function utworzWejscie() {
     // --- orientacja ---
     theta: 0,             // rad — obrót świat → radar (`zRadaru`); kurs własny na radarze = okret.kurs + theta
     thetaKamery: 0,       // rad — obrót, przy którym prawo ekranu gry = prawo radaru
+    pochylenieKamery: 0.698,   // rad od pionu — 0: kamera gry patrzy prosto w dół, 40°: poza zablokowana, π/2: poziomo
     orientacja: 'kamera', // 'kamera' (domyślnie) | 'head' (dziób w górę) | 'north' (północ w górę)
     // --- zasięg ---
     zasieg: 20000,        // j. — rysowany teraz (płynnie między ustawieniami)
@@ -125,6 +127,12 @@ export function thetaKamery(prawo) {
   return x * x + y * y > 1e-9 ? Math.atan2(y, x) : 0;
 }
 
+/** Pochylenie kamery gry [rad od pionu] z kierunku patrzenia w scenie (`t.cam.przod`, Z w górę). */
+export function pochylenieKamery(przod) {
+  const c = -przod[2];
+  return Math.acos(c > 1 ? 1 : c < -1 ? -1 : c);
+}
+
 /** Fala skanu X w tej chwili: out.r [j.] i out.alfa (0 — nie ma czego rysować). */
 export function czoloFali(fala, out) {
   if (!fala || !fala.active) { out.r = 0; out.alfa = 0; return out; }
@@ -158,5 +166,6 @@ export function brakiWariantu(obraz) {
   if (typeof obraz.nazwa !== 'string' || !obraz.nazwa) b.push('nazwa');
   for (const m of ['rysuj', 'wskaz', 'wskazania']) if (typeof obraz[m] !== 'function') b.push(`${m}()`);
   if (obraz.zmianaKadru !== undefined && typeof obraz.zmianaKadru !== 'function') b.push('zmianaKadru');
+  if (obraz.zPochyleniem !== undefined && typeof obraz.zPochyleniem !== 'boolean') b.push('zPochyleniem');
   return b;
 }

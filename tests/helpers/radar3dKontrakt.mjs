@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RadarKokpitu } from '../../src/ui/radar3d/widok.js';
-import { brakiWariantu, thetaKamery } from '../../src/ui/radar3d/kontrakt.js';
+import { brakiWariantu, pochylenieKamery, thetaKamery } from '../../src/ui/radar3d/kontrakt.js';
 import { angleDelta } from '../../src/ui/radar/radarTracker.js';
 import { SCENY, rozbieg, zbudujScene } from '../../scripts/webgpu/radar3d-sceny.mjs';
 import { allocatedBytes, untilSteady } from './alokacje.mjs';
@@ -97,7 +97,7 @@ export function widokSceny(fabryka, nazwa, skala = 4 / 3) {
   return { s, widok, zegar, feed, we: widok.we, obraz: widok.obraz };
 }
 
-const migawka = (we) => JSON.stringify([we.okret, we.theta, we.zasieg, we.czas, we.kadr, we.teren.kule, we.teren.pierscienie, we.teren.pasy, we.celeFabuly.map((m) => [m.etykieta, m.x, m.y]),
+const migawka = (we) => JSON.stringify([we.okret, we.theta, we.pochylenieKamery, we.zasieg, we.czas, we.kadr, we.teren.kule, we.teren.pierscienie, we.teren.pasy, we.celeFabuly.map((m) => [m.etykieta, m.x, m.y]),
   we.slady.map((t) => [t.sx, t.sy, t.sz, t.no, t.classified, t.locked, t.selected, t.objective, t.dist, t.pingT, Object.keys(t).length])]);
 
 /** Wspólne testy kontraktu dla wariantu `nazwa`. naKontakt — dozwolona alokacja na kontakt i klatkę [B]. */
@@ -107,7 +107,7 @@ export function sprawdzKontrakt(nazwa, fabryka, { naKontakt = 80 } = {}) {
     const { widok, zegar, we } = widokSceny(fabryka, 'tlok');
     const ctx = new PlotnoCiche();
     let kat = 0;
-    const klatka = () => { kat += 0.004; zegar.t += 4; widok.odswiez(); widok.klatka(ctx, zegar.t, kat); };
+    const klatka = () => { kat += 0.004; zegar.t += 4; widok.odswiez(); widok.klatka(ctx, zegar.t, kat, 0.7 + 0.5 * Math.sin(kat * 3)); };
     for (let i = 0; i < 400; i++) klatka();
     // próg: liczby zmiennoprzecinkowe stempli (~16 B na symbol) i rzutu; obiekt albo napis na kontakt go przekracza
     const n = 60, prog = 1500 + naKontakt * we.slady.length;
@@ -128,7 +128,8 @@ export function sprawdzKontrakt(nazwa, fabryka, { naKontakt = 80 } = {}) {
           zegar.t += 1000 / 60;
           const kat = angleDelta(0, i * 0.27);
           widok.odswiez();
-          assert.equal(widok.klatka(ctx, zegar.t, thetaKamery([Math.cos(kat), Math.sin(kat), 0])), true);
+          const pion = i * 0.066;   // kamera od pionu (z góry) do poziomu
+          assert.equal(widok.klatka(ctx, zegar.t, thetaKamery([Math.cos(kat), Math.sin(kat), 0]), pochylenieKamery([0, Math.sin(pion), -Math.cos(pion)])), true);
           assert.ok(Math.abs(angleDelta(we.theta, kat)) < 1e-9, 'orientacja kamery');
           const przed = migawka(we);
           obraz.rysuj(ctx, we);

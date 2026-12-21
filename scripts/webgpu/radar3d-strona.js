@@ -27,28 +27,28 @@ function przygotuj(wariant, nazwa, skala, o = {}) {
 /** Jeden kafel. mysz — nazwa kontaktu, nad którym stoi kursor. */
 function kafel(wariant, nazwa, skala, lupa, o = {}) {
   const p = przygotuj(wariant, nazwa, skala, o);
-  const kamera = o.kamera ?? p.s.kamera;
+  const kamera = o.kamera ?? p.s.kamera, pochyl = (o.pochylenie ?? 40) * Math.PI / 180;
   p.zegar.t += 16;
-  p.widok.klatka(p.ctx, p.zegar.t, kamera);
+  p.widok.klatka(p.ctx, p.zegar.t, kamera, pochyl);
   if (o.mysz) {
     const w = p.widok.obraz.wskazania().find((x) => x.slad.name === o.mysz);
     if (w) { p.widok.setHover(w.x, w.y); }
   }
-  for (let i = 0; i < 40; i++) { p.zegar.t += 8; p.widok.odswiez(); p.widok.klatka(p.ctx, p.zegar.t, kamera); }
+  for (let i = 0; i < 40; i++) { p.zegar.t += 8; p.widok.odswiez(); p.widok.klatka(p.ctx, p.zegar.t, kamera, pochyl); }
   const d = document.createElement('div');
   d.className = 'kafel';
   d.style.setProperty('--u', `${skala * lupa}px`);
   p.c.style.width = `${p.c.width * lupa}px`;
   p.c.style.height = `${p.c.height * lupa}px`;
   const wrog = p.widok.counts.hostile;
-  d.innerHTML = `<p>${wariant.toUpperCase()} · ${nazwa}${o.mysz ? ` · kursor: ${o.mysz}` : ''} — ${p.s.opis}</p><div class="kopula"><div class="gora">${wrog ? `<b>WRÓG ${wrog}</b>` : ''}<i>${p.widok.range / 1000}K</i><span>${NAPIS_ORIENTACJI[o.orientacja || 'kamera']}</span></div></div>`;
+  d.innerHTML = `<p>${wariant.toUpperCase()} · ${nazwa}${o.mysz ? ` · kursor: ${o.mysz}` : ''}${o.pochylenie !== undefined ? ` · kamera ${o.pochylenie}° od pionu` : ''} — ${p.s.opis}</p><div class="kopula"><div class="gora">${wrog ? `<b>WRÓG ${wrog}</b>` : ''}<i>${p.widok.range / 1000}K</i><span>${NAPIS_ORIENTACJI[o.orientacja || 'kamera']}</span></div></div>`;
   d.querySelector('.kopula').prepend(p.c);
   d.querySelector('.kopula').style.width = `${p.c.width * lupa}px`;
   siatka.appendChild(d);
 }
 
 window.__podglad = {
-  /** Siatka kafli: lista { wariant, scena, mysz?, kamera?, zasieg?, orientacja? }. */
+  /** Siatka kafli: lista { wariant, scena, mysz?, kamera? [rad], pochylenie? [° od pionu], zasieg?, orientacja? }. */
   pokaz(lista, { skala = 4 / 3, lupa = 2, kolumn = 2 } = {}) {
     siatka.textContent = '';
     siatka.style.gridTemplateColumns = `repeat(${kolumn}, max-content)`;
@@ -75,7 +75,7 @@ window.__podglad = {
         p.widok.render(g2, c2.width, c2.height, p.feed, { mode: 'dome', dpr: 1, shrink: 0.842857, now: p.zegar.t });
         if (raster) g2.getImageData(0, 0, 1, 1);
       } else {
-        p.widok.klatka(p.ctx, p.zegar.t, i * 0.01);
+        p.widok.klatka(p.ctx, p.zegar.t, i * 0.01, 0.7);
         if (raster) p.ctx.getImageData(0, 0, 1, 1);
       }
       if (i >= 60) t.push(wariant === '2d' && !raster ? p.widok.stats.drawMs : performance.now() - t0);

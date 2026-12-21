@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { RadarKokpitu } from '../src/ui/radar3d/widok.js';
 import { CockpitRadar } from '../src/ui/radar/cockpitRadar.js';
-import { KADR_KOPULY, blyskSkanu, brakiWariantu, czoloFali, doSwiata, thetaKamery, ustawKadr, utworzWejscie, zRadaru } from '../src/ui/radar3d/kontrakt.js';
+import { KADR_KOPULY, blyskSkanu, brakiWariantu, czoloFali, doSwiata, pochylenieKamery, thetaKamery, ustawKadr, utworzWejscie, zRadaru } from '../src/ui/radar3d/kontrakt.js';
 import { napisDz, nazwaSladu, opisSladu, utworzOpis } from '../src/ui/radar3d/napisy.js';
 import { odswiezTeren, utworzTeren } from '../src/gra/interfejs/terenRadaru.js';
 import { zbudujUklad } from '../src/gra/mapaUkladu.js';
+import { bazaWolnej } from '../src/gra/kamera.js';
 import { kuleSwiata } from '../src/gra/cialaNiebieskie.js';
 import { wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
 import { PlotnoTestowe, widokSceny } from './helpers/radar3dKontrakt.mjs';
@@ -45,6 +46,14 @@ test('orientacja kamery: prawo ekranu gry = prawo radaru', () => {
     assert.ok(Math.abs(p.Y - 500) < 1e-6 && Math.abs(p.X) < 1e-6, `przód, az ${az}`);
   }
   assert.equal(thetaKamery([0, 0, 1]), 0);
+});
+
+test('pochylenie kamery: od pionu do poziomu, z bazy kamery gry', () => {
+  for (const kat of [0, 40, 75, 88]) {
+    const b = bazaWolnej(33, kat, { prawo: [0, 0, 0], gora: [0, 0, 0], przod: [0, 0, 0] });
+    assert.ok(Math.abs(pochylenieKamery(b.przod) - kat * Math.PI / 180) < 1e-9);
+    assert.ok(Math.abs(thetaKamery(b.prawo) - 33 * Math.PI / 180) < 1e-9);
+  }
 });
 
 test('kadr kopuły: koło, cięciwa, pas napisów, czcionka ≥ 10 px CSS', () => {
@@ -159,6 +168,11 @@ test('widok: rysuje po kroku śledzenia, przy obrocie kamery i ruchu kursora; st
   assert.equal(kl(0.02), false);
   w.render(null, 0, 0, feed, { now: zegar.t });
   assert.equal(kl(0.02), true);
+  // samo pochylenie kamery rusza tylko wariant, który z niego korzysta
+  assert.equal(w.klatka({}, zegar.t += 4, 0.02, 1.1), false);
+  w.obraz.zPochyleniem = true;
+  assert.equal(w.klatka({}, zegar.t += 4, 0.02, 1.2), true);
+  assert.equal(w.klatka({}, zegar.t += 4, 0.02, 1.2), false);
   // wejście wariantu
   const we = w.we;
   assert.equal(we.slady, w.tracker.list);

@@ -15,7 +15,7 @@
 // ============================================================
 import { RadarKokpitu } from '../../ui/radar3d/widok.js';
 import { utworzPlotnoRadaru } from '../../ui/radar3d/plotno.js';
-import { thetaKamery } from '../../ui/radar3d/kontrakt.js';
+import { pochylenieKamery, thetaKamery } from '../../ui/radar3d/kontrakt.js';
 import { utworzRadarA } from '../../ui/radar3d/a/radarA.js';
 import { utworzRadarB } from '../../ui/radar3d/b/radarB.js';
 import { odswiezTeren, utworzTeren } from './terenRadaru.js';
@@ -84,12 +84,12 @@ export function podlaczRadar3D(ctx, kp, sw, env) {
       }
       plotno.rozmiar();
       widok.encja = sw.gracz;
-      widok.klatka(plotno.ctx, t.teraz, thetaKamery(t.cam.prawo));
+      widok.klatka(plotno.ctx, t.teraz, thetaKamery(t.cam.prawo), pochylenieKamery(t.cam.przod));
     },
     /** Hak narzędzi (`window.__gra.interfejs.radar3d`). */
     hak: {
       stan: () => ({
-        wariant: widok.wariant, orientacja: widok.obraz ? widok.orientacja : widok.orient, theta: widok.we.theta, thetaKamery: widok.we.thetaKamery,
+        wariant: widok.wariant, orientacja: widok.obraz ? widok.orientacja : widok.orient, theta: widok.we.theta, thetaKamery: widok.we.thetaKamery, pochylenieKamery: widok.we.pochylenieKamery,
         zasieg: widok.range, rysunki: widok.stats.rysunki, rysMs: widok.stats.drawMs, krokMs: widok.stats.stepMs, slady: widok.tracker.list.length,
         kadr: { W: widok.we.kadr.W, H: widok.we.kadr.H, czcionka: widok.we.kadr.czcionka }, cel: widok.we.cel ? widok.we.cel.name : null,
         teren: { kule: teren.kule.length, pierscienie: teren.pierscienie.map((r) => r.id), pasy: teren.pasy.map((r) => r.id) }
