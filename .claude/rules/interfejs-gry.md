@@ -212,6 +212,8 @@ paths:
 - `contactMarkers.js`: `layout.project` (rzut z wysokością, za kamerą — kierunek odwrócony), `layout.npcs`,
   `layout.tracks` zamiast `window.worldToScreen*`, `window.npcs`, `window.cockpitUI` (bez nich — jak dawniej).
 - `sensorSystem.js`: `window.SpotterDroneSystem` za `typeof window` (krok czujników w Node).
+- `cockpitRadar.js`: krok śledzenia bez rysunku — `step(feed, now)` (z `render`), napis przycisku orientacji — `orientLabel`;
+  `cockpitUI.js`: klik w ślad — `selectRadarTrack(track)` (wspólny dla tarczy 2D i radaru 3D).
 
 ## Globale okna
 
@@ -284,9 +286,20 @@ paths:
 - CELE FABUŁY: `ctx.celeFabuly` — Map klucz → `{ okret: id okrętu świata | entity: encja albo punkt { x, y, z } w układzie
   gry, label }`. Radar pokazuje je własnym znakiem (także poza zasięgiem), a okręt z listy śledzi stale. Misja tylko
   dopisuje i usuwa wpisy.
+- WARIANT A „dysk z nóżkami” (`a/`): pochylony dysk na wysokości własnego okrętu, nachylenie stałe (`DYSK` w `a/rzut.js`).
+  Kontakt = symbol strony, pionowa nóżka i stopa na dysku; nad płaszczyzną nóżka pełna, pod nią przerywana i ciemniejsza.
+  Skala wysokości logarytmiczna (`scisnijWysokosc`: ±60 j. = 0,22 najdłuższej nóżki, ±1000 j. = 0,72, od ±4000 j. pełna).
+  - TŁUM: od 24 neutralnych w zasięgu ich symbole maleją, od ~42 są kropkami bez nóżek (`TLUM` w `a/radarA.js`); wróg,
+    swój, namierzony i cel misji mają pełny rysunek. Nóżek nie mają myśliwce, rakiety i drony, a śladów i wektorów
+    prędkości nie ma nikt (użytkownik: „przy dużych walkach robi się za dużo kresek”).
+  - NAPISY (kursor, cel misji, grot na skraju) szukają wśród ośmiu miejsc wokół symbolu tego, które najmniej zasłania
+    (`a/uklad.js`, wagi — `zaslania` w `a/radarA.js`); nowy napis — tą samą drogą, nie w stałym miejscu.
+  - Podkład i fala skanu są przycinane do dysku rachunkiem (`koloWDysku`), nie `clip`: planeta bywa 12 razy większa od zasięgu.
 - SPRAWDZANIE: `node --test tests/radar3d.test.mjs tests/radar3dA.test.mjs tests/radar3dB.test.mjs`; podgląd bez gry (kilka
-  sekund, te same sceny co testy) `node scripts/webgpu/radar3d-podglad.mjs --warianty a,b [--sceny …] [--koszt 1]`; hak
-  `__gra.interfejs.radar3d` (`stan()`, `wskazania()`, `orientacja(o)`).
+  sekund, te same sceny co testy) `node scripts/webgpu/radar3d-podglad.mjs --warianty a,b [--sceny …] [--koszt 1]`; w grze
+  `node scripts/webgpu/radar3d-gra.mjs [--rozm 5120x1440] [--start terra-nova]` (F2, klik = namiar, skan X, kółko,
+  orientacja, strony radaru = strony ekranu, tłum 140 kontaktów, koszt A / B / 2D); hak `__gra.interfejs.radar3d`
+  (`stan()`, `wskazania()`, `orientacja(o)`).
 
 ## Nakładka wydajności (P)
 

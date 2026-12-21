@@ -64,7 +64,7 @@ export function utworzRadarA(geometria = DYSK) {
   const symbol = { kind: 'ship', aff: 'unknown', rgb: null, cls: '', capital: false, s: 4, alpha: 1, rotation: 0, lw: 1.2, fill: null, dashed: false, halo: 0, shape: null };
   const dysk = utworzDysk(), uklad = utworzUklad(), opisKursora = utworzOpis();
   const stemple = { nazwa: null, liczby: null, misja: [], skrajOpis: [], skrajKm: [], cel: null };
-  let tlum = 0, font = '', u = 1, linia = 1, W = 0, H = 0, kadr = null;
+  let tlum = 0, font = '', u = 1, linia = 1, W = 0, H = 0, kadr = null, podpisany = null;   // podpisany — cel misji z podpisem kursora
 
   /** Ile zasłoniłby napis w prostokącie [px]: ważny kontakt 4, wróg i swój 1,5, tłum 0,15, własny okręt 3, opis okręgu 0,6. */
   function zaslania(x0, y0, x1, y1) {
@@ -410,9 +410,10 @@ export function utworzRadarA(geometria = DYSK) {
     strokeRadarBrackets(ctx, x, y, b, ramie, 0);
   }
 
-  /** Kontakt pod kursorem: jasny pierścień, pełna nóżka i podpis — nazwa, pod nią odległość i Δz. */
+  /** Kontakt pod kursorem: jasny pierścień, pełna nóżka i podpis — nazwa (celu misji: jego etykieta), pod nią odległość i Δz. */
   function podKursorem(ctx, we) {
     const K = we.kadr;
+    podpisany = null;
     if (!we.kursor) return;
     const slad = wskaz(we.kursor.x, we.kursor.y, 6.5 * u);
     let P = null;
@@ -433,10 +434,12 @@ export function utworzRadarA(geometria = DYSK) {
     ctx.lineWidth = lw;
     ctx.strokeStyle = radarColor(RADAR_RGB.label, 1);
     ctx.stroke();
-    const o = opisSladu(opisKursora, slad, we.okret), wys = K.czcionka * 2.15, szer = Math.max(szerNapisu(K, o.nazwa), szerNapisu(K, o.liczby));
+    const o = opisSladu(opisKursora, slad, we.okret), nazwa = P.misja ? P.misja.etykieta : o.nazwa;
+    const wys = K.czcionka * 2.15, szer = Math.max(szerNapisu(K, nazwa), szerNapisu(K, o.liczby));
     if (!uklad.znajdz(P.x, P.y, P.r + 3 * u, szer, wys, zaslania)) return;
+    podpisany = P.misja;
     const st = uklad.strona, x = uklad.x + (st < 0 ? szer : st > 0 ? 0 : szer / 2), al = st < 0 ? 'right' : st > 0 ? 'left' : 'center';
-    stemple.nazwa = stampRadarText(ctx, stemple.nazwa, o.nazwa, font, x, uklad.y + wys * 0.27, rgb, 1, al, 'middle', 2.6 * u);
+    stemple.nazwa = stampRadarText(ctx, stemple.nazwa, nazwa, font, x, uklad.y + wys * 0.27, rgb, 1, al, 'middle', 2.6 * u);
     stemple.liczby = stampRadarText(ctx, stemple.liczby, o.liczby, font, x, uklad.y + wys * 0.77, RADAR_RGB.label, 1, al, 'middle', 2.6 * u);
   }
 
@@ -466,7 +469,7 @@ export function utworzRadarA(geometria = DYSK) {
     let j = 0;
     for (let i = 0; i < n && j < 4; i++) {
       const P = pula[i];
-      if (!P.misja) continue;
+      if (!P.misja || P.misja === podpisany) continue;
       if (uklad.znajdz(P.x, P.y, P.r + 2.5 * u, szerNapisu(K, P.misja.etykieta), wys, zaslania, P.y <= P.ys ? -1 : 1)) {
         stemple.misja[j] = stampRadarText(ctx, stemple.misja[j] || null, P.misja.etykieta, font, uklad.x + 1, uklad.y + wys / 2, RADAR_RGB.objective, 1, 'left', 'middle', 2.6 * u);
       }

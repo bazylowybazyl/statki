@@ -57,31 +57,34 @@ window.__podglad = {
   },
   sceny: Object.keys(SCENY),
   /**
-   * Koszt rysunku na tej samej scenie [ms, mediana i 95. percentyl]: `n` klatek z obracającą się kamerą (3D) albo rysunek
-   * tarczy po kroku śledzenia (2D — tak rysuje kokpit). `raster` — z odczytem piksela po każdej klatce (raster w koszcie).
+   * Koszt samego rysunku na tej samej scenie [ms]: warianty NA PRZEMIAN w każdej klatce, więc obciążenie komputera przez inne
+   * programy trafia w każdy tak samo. 3D rysuje przy obracającej się kamerze (najgorszy przypadek), 2D — krok kokpitu bez śledzenia.
+   * `raster` — z wymuszonym rastrem płótna (odczyt piksela), bez niego sama praca strony.
    */
-  koszt(wariant, nazwa, { skala = 4 / 3, n = 400, raster = false } = {}) {
-    const p = przygotuj(wariant, nazwa, skala), t = [];
+  koszt(warianty, nazwa, { skala = 4 / 3, n = 300, raster = false } = {}) {
+    const lista = warianty.map((wariant) => ({ wariant, p: przygotuj(wariant, nazwa, skala), t: [] }));
     const c2 = document.createElement('canvas');
     c2.width = c2.height = Math.round(280 * skala);
-    const g2 = c2.getContext('2d');
+    const g2 = c2.getContext('2d', { willReadFrequently: raster });
+    for (const q of lista) if (q.wariant !== '2d') q.g = Object.assign(document.createElement('canvas'), { width: q.p.c.width, height: q.p.c.height }).getContext('2d', { willReadFrequently: raster });
     for (let i = 0; i < n + 60; i++) {
-      p.zegar.t += 1000 / 60;
-      p.s.krok(1 / 60);
-      if (i % 6 === 0) p.feed = p.s.feed();
-      if (wariant !== '2d') p.widok.render(null, 0, 0, p.feed, { now: p.zegar.t });
-      const t0 = performance.now();
-      if (wariant === '2d') {
-        p.widok.render(g2, c2.width, c2.height, p.feed, { mode: 'dome', dpr: 1, shrink: 0.842857, now: p.zegar.t });
-        if (raster) g2.getImageData(0, 0, 1, 1);
-      } else {
-        p.widok.klatka(p.ctx, p.zegar.t, i * 0.01, 0.7);
-        if (raster) p.ctx.getImageData(0, 0, 1, 1);
+      for (let k = 0; k < lista.length; k++) {
+        const { wariant, p, g, t } = lista[(i + k) % lista.length];
+        p.zegar.t += 1000 / 60;
+        p.s.krok(1 / 60);
+        if (i % 6 === 0) p.feed = p.s.feed();
+        if (wariant !== '2d') p.widok.render(null, 0, 0, p.feed, { now: p.zegar.t });
+        const t0 = performance.now();
+        if (wariant === '2d') p.widok.render(g2, c2.width, c2.height, p.feed, { mode: 'dome', dpr: 1, shrink: 0.842857, now: p.zegar.t });
+        else p.widok.klatka(g, p.zegar.t, i * 0.01, 0.7);
+        if (raster) (g || g2).getImageData(0, 0, 1, 1);
+        if (i >= 60) t.push(performance.now() - t0 - (wariant === '2d' ? p.widok.stats.stepMs : 0));
       }
-      if (i >= 60) t.push(wariant === '2d' && !raster ? p.widok.stats.drawMs : performance.now() - t0);
     }
-    t.sort((a, b) => a - b);
-    return { mediana: t[t.length >> 1], p95: t[Math.floor(t.length * 0.95)], slady: p.widok.tracker.list.length };
+    return lista.map(({ wariant, p, t }) => {
+      t.sort((a, b) => a - b);
+      return { wariant, srednia: t.reduce((a, b) => a + b, 0) / t.length, mediana: t[t.length >> 1], p95: t[Math.floor(t.length * 0.95)], slady: p.widok.tracker.list.length };
+    });
   }
 };
 if (q.has('pokaz')) window.__podglad.pokaz(Object.keys(SCENY).map((scena) => ({ wariant: q.get('pokaz') || 'a', scena })));

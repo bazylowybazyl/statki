@@ -163,6 +163,16 @@ test('A: tłum neutralnych to kropki bez nóżek, przemytnik (cel misji) ma nó�
   assert.ok(napisy.includes('PRZEMYTNIK'));
   // najbliższa kropka obok przemytnika nie zabiera kliknięcia w jego symbol
   assert.equal(widok.pick(w.x + 1.5, w.y - 1.5, 8)?.key, zly);
+  // kursor na celu misji: jeden podpis (etykieta misji + liczby), bez drugiego napisu obok
+  const podKursorem = [];
+  PlotnoCiche.prototype.fillText = function (t) { podKursorem.push(t); };
+  try {
+    widok.ustawKadr(k.we.kadr.W, k.we.kadr.H, 1);   // świeże stemple napisów
+    widok.setHover(w.x, w.y);
+    widok.klatka(new Spis(), k.zegar.t + 48, 0);
+  } finally { PlotnoCiche.prototype.fillText = stary; }
+  assert.ok(podKursorem.some((t) => /km · Δz/.test(t)));
+  assert.ok(!podKursorem.includes(zly.nazwa));
 });
 
 test('A: namierzony i cel misji poza zasięgiem mają grot na skraju dysku i są klikalne', () => {

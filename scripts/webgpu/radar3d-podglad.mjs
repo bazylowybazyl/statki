@@ -29,11 +29,11 @@ try {
   if (args.koszt) {
     const wynik = {};
     for (const scena of sceny) {
-      for (const w of [...warianty, '2d']) {
-        for (const raster of [false, true]) {
-          const r = await evaluate(chrome.cdp, `window.__podglad.koszt(${JSON.stringify(w)}, ${JSON.stringify(scena)}, { skala: ${Number(args.skala) || 4 / 3}, raster: ${raster} })`);
-          (wynik[scena] ||= {})[`${w}${raster ? ' z rastrem' : ''}`] = r;
-          console.log(`${scena.padEnd(10)} ${w.padEnd(3)} ${raster ? 'z rastrem ' : 'CPU strony'} mediana ${r.mediana.toFixed(3)} ms, p95 ${r.p95.toFixed(3)} ms (${r.slady} śladów)`);
+      for (const raster of [false, true]) {
+        const lista = await evaluate(chrome.cdp, `window.__podglad.koszt(${JSON.stringify([...warianty, '2d'])}, ${JSON.stringify(scena)}, { skala: ${Number(args.skala) || 4 / 3}, raster: ${raster} })`);
+        for (const r of lista) {
+          (wynik[scena] ||= {})[`${r.wariant}${raster ? ' z rastrem' : ''}`] = r;
+          console.log(`${scena.padEnd(10)} ${r.wariant.padEnd(3)} ${raster ? 'z rastrem ' : 'CPU strony'} średnia ${r.srednia.toFixed(3)} ms, mediana ${r.mediana.toFixed(3)} ms, p95 ${r.p95.toFixed(3)} ms (${r.slady} śladów)`);
         }
       }
     }
