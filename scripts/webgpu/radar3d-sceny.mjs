@@ -8,6 +8,7 @@
 import { createRadarFeed } from '../../src/ui/radar/radarFeed.js';
 import { utworzEnvRadaru, odswiezEnv } from '../../src/gra/interfejs/radar.js';
 import { utworzTeren } from '../../src/gra/interfejs/terenRadaru.js';
+import { SHIP_SENSOR_PROFILES } from '../../src/data/ships.js';
 
 /** Losowanie powtarzalne (mulberry32). */
 export function losowanie(ziarno) {
@@ -34,7 +35,7 @@ export function encja(o) {
   };
 }
 const biegun = (r, deg) => ({ x: Math.cos(deg * Math.PI / 180) * r, y: -Math.sin(deg * Math.PI / 180) * r });   // deg: 0 = wschód, 90 = północ
-const gracz = (o = {}) => encja({ strona: 'gracz', typ: 'supercapital', nazwa: 'ATLAS', dl: 1100, sz: 420, kat: -0.6, ...o });
+const gracz = (o = {}) => encja({ strona: 'gracz', typ: 'supercapital', nazwa: 'ATLAS', dl: 1100, sz: 420, kat: -0.6, sensors: { ...SHIP_SENSOR_PROFILES.atlas_combat }, ...o });
 
 /** Opisy scen: buduja świat; `kamera` — obrót świat → radar kamery gry [rad]. */
 export const SCENY = {
