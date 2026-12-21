@@ -5,6 +5,7 @@ import katalog from '../haloRing/terraNova/katalog.json' with { type: 'json' };
 import { maybeGunzip } from '../planetGen/planetGenFiles.js';
 import { PLAN_TN, zgiecie21, przekrojMiasta21 } from '../../game/ringStocznia/dzielnice21.js';
 import { planUlic21, rozkladKolei21, planSwiatel21 } from '../../game/ringStocznia/ruchUlic21.js';
+import { zbierzZakres } from '../zakresyWysylki.js';
 
 export async function wczytajDzielnice21(plik) {
   if (!plik) {
@@ -55,7 +56,12 @@ const { cos,sin } = Math;
 export function ramaMiasta21(o,u) {
   const p={}, a={}, b={};
   let x0=0, y0=0;
-  function poczatek(x,y) { x0=x; y0=y; }
+  // `wersja` rośnie tylko przy zmianie początku: po niej poznają się pamięci pozycji liczonych względem (x0, y0).
+  const rama={poczatek,punkt,wersja:0};
+  function poczatek(x,y) {
+    if (x!==x0 || y!==y0) rama.wersja++;
+    x0=x; y0=y;
+  }
   function punkt(s,t,h,cel,kat=0) {
     const th = o.kat-s/o.r, cy=cos(th), sy=sin(th);
     const f = t<=PLAN_TN.zalom ? 0 : zgiecie21(u,s);
@@ -85,7 +91,7 @@ export function ramaMiasta21(o,u) {
     cel.nx=nx; cel.ny=ny; cel.nz=nz;
     return cel;
   }
-  return {poczatek,punkt};
+  return rama;
 }
 
 // Stała liczba buforów. Każdy budynek ma jeden numer montażowy dla
@@ -95,8 +101,9 @@ export function partia21(nazwa, wzor, mat, ile, pola, dynamiczna = false) {
   if (wzor.index) g.setIndex(wzor.index);
   for (const [k,v] of Object.entries(wzor.attributes)) g.setAttribute(k,v);
   g.userData = { ...wzor.userData };
+  // AGENT: bez DynamicDrawUsage — three r183 wysyła taki bufor W CAŁOŚCI przy każdym rysunku (partia dalekiej
+  // zabudowy: 6,8 MB na klatkę). Na kartę idzie tylko zapisany początek bufora, przez `zbierzZakres`.
   const tab = new T.InstancedInterleavedBuffer(new Float32Array(ile*pola.length*4),pola.length*4);
-  tab.setUsage(T.DynamicDrawUsage);
   for (let i=0;i<pola.length;++i) g.setAttribute(pola[i],new T.InterleavedBufferAttribute(tab,4,4*i));
   g.boundingSphere = new T.Sphere(new T.Vector3(),110000);
   g.instanceCount = 0;
@@ -111,11 +118,7 @@ export function partia21(nazwa, wzor, mat, ile, pola, dynamiczna = false) {
     mesh.position.set(x,y,0);
     mesh.updateMatrix();
     g.instanceCount=p.n;
-    if (p.n) {
-      tab.clearUpdateRanges();
-      tab.addUpdateRange(0,tab.stride*p.n);
-      tab.needsUpdate=true;
-    }
+    zbierzZakres(tab,0,tab.stride*p.n);
   };
   return p;
 }

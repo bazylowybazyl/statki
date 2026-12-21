@@ -285,6 +285,13 @@ function dachTorow() {
   return new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3)).setIndex(indeks);
 }
 
+// Największa odległość środka komórki od oka, przy której odcinek drogi wchodzi do przebudowy. Listy dróg komórek
+// są posortowane malejąco po tej wartości (`metropolia21.js: dzialki`) — `drogi` kończy pętlę na pierwszym za daleko.
+export function zasiegDrogi21(r,j) {
+  const pas=r[j+9];
+  return (r[j+10]&1)?19100:pas===11?3410:pas>=10?5290:7720;
+}
+
 export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
   const { drogi:r,ciagi,ulice,kolej,swiatla }=dane;
   const kolebka=partia21('Świetliki',dachTorow(),materialJezdni(L,true),784,['drogaA','drogaB','lewaA','lewaB']);
@@ -332,24 +339,31 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
     pas(9,-16,-6.52,0,aleja);
   }
   let poczatekSwiatel=0;
-  const boczne=new Int32Array(2*12500);
-  let uzyte=0;
-  function odnow() { uzyte=0; chodniki.odnow(); }
+  // Lista bocznych ulic przy oku w dwóch kompletach jak chodniki (`piesi21.js`): przebudowa w porcjach pisze do
+  // `boczneB`, `dojazdy` co klatkę czytają `boczne`; `zatwierdz` na końcu przebudowy zamienia komplety.
+  let boczne=new Int32Array(2*12500), boczneB=new Int32Array(2*12500);
+  let uzyte=0, uzyteB=0;
+  function odnow() { uzyteB=0; chodniki.odnow(); }
+  function zatwierdz() {
+    const t=boczne; boczne=boczneB; boczneB=t; uzyte=uzyteB;
+    chodniki.zatwierdz();
+  }
   function drogi(k,fragment,od,pozycja,adres,montaz) {
     for (let z=0;z<fragment.length;++z) {
       const j=fragment[z];
+      if (od > zasiegDrogi21(r,j)**2) break;
       const s=k*u.okres+r[j+11]*u.skala;
       const pas=r[j+9], most=r[j+10]&1, leg=(r[j+10]&2) && !kolej.podstawa[j/12];
       const t=(r[j+1]+r[j+4])/2;
       const mala=pas>=10;
-      if (od > (most?19100:pas===11?3410:mala?5290:7720)**2 || wPorcie21(o,s,t,52)) continue;
+      if (wPorcie21(o,s,t,52)) continue;
       const id=adres(k,dane.n+j/12);
       if (!montaz.obecny(id)) continue;
       rama.punkt(s,t,5,p);
       const dl2=(p.x-pozycja.x)**2+(p.y-pozycja.y)**2+(p.z-pozycja.z)**2;
       if (dl2>(most?18300:pas===11?2610:mala?4480:6970)**2) continue;
       if (pas>=8 && !swiatla.wybrane[j/12] && dl2<(pas===11?1120:pas===10?1590:2350)**2) {
-        boczne[uzyte++]=k; boczne[uzyte++]=j;
+        boczneB[uzyteB++]=k; boczneB[uzyteB++]=j;
       }
       const kat=Math.atan2(r[j+4]-r[j+1],r[j+3]-r[j]);
       const s1=s+(r[j]-r[j+11])*u.skala, s2=s+(r[j+3]-r[j+11])*u.skala;
@@ -443,7 +457,35 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
   // kilometrażu, sektora, LOD ani cofnięcie kamery nie zatrzymuje ruchu.
   let poczatek=null, odStacji=0;
   const kursy=Math.round(o.obwod/78.4), dystans=o.obwod/kursy;
-  function ruch(sOka,oko,czas,x0,y0,stan,adres,montaz) {
+  // KULA ODCINKA DROGI (środek i promień względem początku ramy): pojazd na odcinku, którego kula leży poza
+  // zasięgiem albo poza stożkiem widoku, i tak odpadłby po `rama.punkt` — pomijamy go przed tym rachunkiem.
+  // Trzy okresy planu wokół oka (miejsce z k mod 3), ważność po `rama.wersja` (zmiana początku ramy).
+  const nOdc=r.length/12, kulaK=new Int32Array(3*nOdc).fill(0x7fffffff), kulaW=new Int32Array(3*nOdc);
+  const kula=new Float32Array(12*nOdc), srodek={x:0,y:0,z:0};
+  function kulaOdcinka(k,g,u0) {
+    const i=(((k%3)+3)%3)*nOdc+g/12;
+    if (kulaK[i]!==k || kulaW[i]!==rama.wersja) {
+      const ds=r[g+3]-r[g], dt=r[g+4]-r[g+1];
+      rama.punkt(u0+u.skala*r[g],r[g+1],r[g+2],a);
+      rama.punkt(u0+u.skala*r[g+3],r[g+4],r[g+5],b);
+      rama.punkt(u0+u.skala*(r[g]+ds*.5),r[g+1]+dt*.5,(r[g+2]+r[g+5])*.5,p);
+      const da=Math.sqrt((a.x-p.x)**2+(a.y-p.y)**2+(a.z-p.z)**2), db=Math.sqrt((b.x-p.x)**2+(b.y-p.y)**2+(b.z-p.z)**2);
+      // zapas: przesunięcie pasa w bok (do ~15 m), wysokość pojazdu, strzałka łuku tarasu między końcami
+      kula[4*i]=p.x; kula[4*i+1]=p.y; kula[4*i+2]=p.z; kula[4*i+3]=wieksza(da,db)*1.08+32;
+      kulaK[i]=k; kulaW[i]=rama.wersja;
+    }
+    return 4*i;
+  }
+  // true — żaden pojazd odcinka nie przejdzie testu odległości `zasieg` ani stożka `poza(q, pr)`.
+  function odcinekPoza(k,g,u0,oko,zasieg,pr) {
+    const i=kulaOdcinka(k,g,u0), R=kula[i+3];
+    srodek.x=kula[i]; srodek.y=kula[i+1]; srodek.z=kula[i+2];
+    const dx=srodek.x-oko.x, dy=srodek.y-oko.y, dz=srodek.z-oko.z, d=zasieg+R;
+    return dx*dx+dy*dy+dz*dz>d*d || poza(srodek,pr+2*R);
+  }
+  // `odMiasta` — odległość oka od bryły miasta w przekroju ringu (dolne ograniczenie odległości do każdego pojazdu):
+  // pas, którego zasięg jest mniejszy, nie ma czego pokazać i jego pętla się nie liczy (oko wysoko nad ringiem).
+  function ruch(sOka,oko,czas,x0,y0,stan,adres,montaz,odMiasta=0) {
     for (const p of flota) p.n=0;
     const rep=floor(sOka/u.okres);
     const urwane=montaz.rewizja!==0;
@@ -465,7 +507,7 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
     // prowadzą pod powierzchnią. Osobny tor biegnie wewnątrz miasta.
     const dyst=o.obwod / Math.round(o.obwod/(o.krok*2));
     const r0=Math.round((sOka-start)/dyst);
-    for (let i=r0-6;i<=r0+6;++i) {
+    for (let i=r0-6;i<=r0+6 && odMiasta<20300;++i) {
       const s=start+i*dyst;
       if (wPorcie21(o,s,0,74)) continue;
       rama.punkt(s,-153,49,q);
@@ -474,7 +516,7 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
     }
     // Dojazd do dworców między torowiskiem i ogrodami tylnymi.
     // Nierówny rytm, identyczny na styku sąsiednich przęseł. Dwa pasy.
-    for(let kierunek=-1;kierunek<=1;kierunek+=2) {
+    for(let kierunek=-1;kierunek<=1 && odMiasta<4030;kierunek+=2) {
       const odjazd=czas*14.1*kierunek+25*kierunek;
       const srodek=Math.round((sOka-odjazd)/dystans);
       for(let j=srodek-53;j<=srodek+53;++j) {
@@ -490,13 +532,14 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
     }
     const takt=czas-poczatekSwiatel;
     fazy.value.set(stanSwiatel21(takt),stanSwiatel21(takt,true));
-    stan.sygnalizatory=semafory.n;
+    stan.sygnalizatory=semafory.mesh.geometry.instanceCount;   // stan zatwierdzony (przebudowa bywa w toku)
     stan.zielone=fazy.value.x===2?1:fazy.value.y===2?2:0;
     for (let k=rep-1;k<=rep+1;++k) {
       const u0=k*u.okres;
       for (let i=0;i<pasy.length;++i) {
         const {nr,v,y,n,odstep,trasa,fala}=pasy[i];
         const zasieg=nr===1?23700:nr===9?2350:8750;
+        if (odMiasta>zasieg) continue;
         if(nr===9 && (u0+trasa.smin*u.skala>sOka+zasieg || u0+trasa.smax*u.skala<sOka-zasieg)) continue;
         const pocz=r[trasa.odcinki[0]];
         const faza=czas*v+(nr===1?odStacji:i*179);
@@ -518,6 +561,7 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
           const ds=r[g+3]-r[g], dt=r[g+4]-r[g+1];
           const s=u0+u.skala*(r[g]+ds*f-dt*y/dl), t=r[g+1]+dt*f+ds*y/dl;
           if (modul(s-sOka)>zasieg || wPorcie21(o,s,t,51)) continue;
+          if (odcinekPoza(k,g,u0,oko,zasieg,360)) continue;
           const h=r[g+2]+f*(r[g+5]-r[g+2])+(nr<=1?.16:nr===9?(r[g+10]&1)?.19:.49:.47);
           rama.punkt(s,t,h,q,Math.atan2(dt,ds)+(v<0?PI:0));
           const d=(q.x-oko.x)**2+(q.y-oko.y)**2+(q.z-oko.z)**2;
@@ -539,9 +583,9 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
     stan.dojazdy=auta.n-naTrasie;
     stan.zBliska=rozdzielAuta(auta,detale,oko);
     for (const p of flota) p.wyslij(x0,y0);
-    stan.latarnie=latarnie.n;
+    stan.latarnie=latarnie.mesh.geometry.instanceCount;
     stan.aut=auta.n;
     stan.pociagow=blisko.n+daleko.n;
   }
-  return {drogi,ruch,jezdnia,odnoga,kolebka,latarnie,semafory,odnow,flota,restart(){poczatek=null;}};
+  return {drogi,ruch,jezdnia,odnoga,kolebka,latarnie,semafory,odnow,zatwierdz,przesun:chodniki.przesun,flota,restart(){poczatek=null;}};
 }

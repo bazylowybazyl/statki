@@ -11,7 +11,7 @@ import { nawierzchnia21 } from './nawierzchnia21.js';
 import { geometriaTN2, materialMetropolii, cienRoslin21, szkloGalerii21, OSIE_MIASTA, OSIE_PARCELI } from './materialMetropolii.js';
 import { materialSylwet21, geometriaSylwety21 } from './sylwety21.js';
 import { zielence21 } from './parki21.js';
-import { transport21 } from './transport21.js';
+import { transport21, zasiegDrogi21 } from './transport21.js';
 
 const { floor,ceil,round,abs,hypot,sin,cos } = Math;
 
@@ -32,8 +32,26 @@ function dzialki(dane,drogi) {
     const s=drogi[j+11],t=(drogi[j+1]+drogi[j+4])/2;
     tab[floor(s/gestosc)%m+m*floor(t/gestosc)].drogi.push(j);
   }
+  // AGENT: działki i drogi komórki stoją w kolejności OD NAJDALEJ WIDOCZNYCH (sortowanie stabilne, raz przy wczytaniu),
+  // a `zasieg` trzyma kwadrat ich zasięgu — pętle przebudowy (`miasto`, `transport21.drogi`) kończą komórkę na pierwszej
+  // pozycji spoza zasięgu zamiast przeglądać wszystkie (~100 działek i ~50 dróg na komórkę przy każdej przebudowie).
+  for (const b of tab) {
+    b.id.sort((x,y)=>zasiegDzialki(dane,y)-zasiegDzialki(dane,x));
+    b.zasieg=Float64Array.from(b.id,j=>{ const z=zasiegDzialki(dane,j); return z<0?-1:z**2; });
+    b.drogi.sort((x,y)=>zasiegDrogi21(drogi,y)-zasiegDrogi21(drogi,x));
+  }
   return { tab,duze,dominanty };
 }
+// Największa odległość środka komórki od oka, przy której działka wchodzi do przebudowy (−1: nigdy). Wzór jest jeden
+// z progiem w pętli `miasto` — zmiana progów idzie tutaj.
+function zasiegDzialki(d,j) {
+  const typ=d[j+3];
+  if (typ===-2) return -1;
+  if (typ===-1) return 3490;
+  if (typ>=300) return 6950;
+  return progDzialki(typ,d[j+6])+500;
+}
+const progDzialki=(typ,wys)=>typ>=280?Math.min(21800,8700+wys*68):Math.min(18300,4230+wys*213);
 // Orientacja pod budynkiem jest stała dla danego numeru dzielnicy.
 // Bufor ma rozmiar jednego planu. Przy przekraczaniu granicy komórki
 // starsze wpisy podmieniają się pojedynczo, bez budowania listy świata.
@@ -482,11 +500,12 @@ export async function wczytajMiasto21(uklad,modele,L) {
     stan.pierzeje++;
   }
 
-  function artykulacja(k,s0,sOka) {
+  // `czesc`: 0 — pierzeje-dominanty, 1 — przystanki i wieże (dwa kroki przebudowy w porcjach).
+  function artykulacja(k,s0,sOka,czesc) {
     // Z bramy i z orbity wciąż widać miejskie pierzeje o wysokości
     // 169 i 203 m. Daleko wystarczają dwie ściany i dach. Nie włączamy
     // przy tym pozostałych domów, drzew ani ruchu w oddalonych dzielnicach.
-    for(const j of dominanty) {
+    if(czesc===0) for(const j of dominanty) {
       const s=s0+d[j]*u.skala, t=d[j+1], wys=d[j+6];
       const zasieg=wys*303;
       if(abs(sOka-s)>zasieg || wPorcie21(o,s,t,d[j+4]*.55) || przejscie(s,t,d[j+4]*.56)) continue;
@@ -501,6 +520,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
         stan.dominanty++;
       } else pierzeja(j,t,id,dl);
     }
+    if(czesc===0) return;
     for (const przystanek of dane.kolej.perony) {
       const j=przystanek.i, s=s0+d[j]*u.skala, t=d[j+1];
       if (abs(s-sOka)>18300) continue;
@@ -532,9 +552,11 @@ export async function wczytajMiasto21(uklad,modele,L) {
     ustawOsie21(part,poz,id,0,1,1,d[j],d[j+1],d[j+2]);
     stan.pawilony++;
   }
-  function miasto(k,s0,sOka) {
+  // Komórki planu [od, doKomorki) okresu k — przebudowa woła je porcjami (`przebudowa`).
+  function miasto(k,s0,sOka,od0,doKomorki) {
     miejsce.poczatek(k,x0,y0);
-    for (const b of tab) {
+    for (let nrKomorki=od0;nrKomorki<doKomorki;++nrKomorki) {
+      const b=tab[nrKomorki];
       const ulica=s0+b.s*u.skala;
       if (abs(ulica-sOka)>22750 || wPorcie21(o,ulica,b.t,-416)) continue;
       rama.punkt(ulica,b.t,35,kafel);
@@ -542,9 +564,9 @@ export async function wczytajMiasto21(uklad,modele,L) {
       if (od>22600**2 || poza(kafel,1320)) continue;
       if (od<19100**2) ruch.drogi(k,b.drogi,od,oko,adres,montaz);
       for (let h=0;h<b.id.length;++h) {
+        if (od>b.zasieg[h]) break;   // kolejność od najdalej widocznych (`dzialki`)
         const j=b.id[h], typ=d[j+3], wys=d[j+6];
-        const duzy=typ>=280, prog=duzy?Math.min(21800,8700+wys*68):Math.min(18300,4230+wys*213);
-        if (typ===-2 || od>(typ===-1?3490:typ>=300?6950:prog+500)**2) continue;
+        const duzy=typ>=280, prog=progDzialki(typ,wys);
         const s=s0+d[j]*u.skala,t=d[j+1];
         if (wPorcie21(o,s,t,d[j+4]*.55) || przejscie(s,t,d[j+4]*.56)) continue;
         const id=adres(k,j/8);
@@ -567,7 +589,95 @@ export async function wczytajMiasto21(uklad,modele,L) {
   }
 
   let poprzedniKoszt=0;
-  function pozycja(x,y,z,czas,widoczne,cam) {
+  // PRZEBUDOWA LIST W PORCJACH (decyzja użytkownika 2026-12-21: „Rozłóż przebudowę”). Wypisanie instancji miasta
+  // to 4–6 ms naraz, co 183 m lotu i przy obrocie kamery — przy 240 Hz zgubiona klatka. Generator oddaje sterowanie
+  // między porcjami (`yield`), a `pozycja` ciągnie go co klatkę w budżecie czasu. W trakcie:
+  //   - siatki stałe rysują POPRZEDNI stan: liczby idą do tablic CPU, a licznik instancji, położenie siatki i wysyłka
+  //     na kartę zmieniają się dopiero w zatwierdzeniu (`wyslij`), w osobnej klatce;
+  //   - ruch co klatkę czyta zatwierdzone komplety list (`ruch.zatwierdz`, `piesi21.js`), przy zmianie początku ramy
+  //     przesunięte o różnicę (`ruch.przesun`);
+  //   - `yield` stoi tylko tam, gdzie żadna zmienna robocza (`poz`, `kafel`, `a` / `b` / `p` transportu) nie jest w użyciu:
+  //     między komórkami planu, okresami i etapami. Nowy etap z własnym stanem roboczym — w jednym kroku.
+  // Wartość `true` z `yield` kończy pracę w tej klatce: klatka z wysyłką buforów na kartę (nawierzchnia po zmianie
+  // sektora ok. 5 MB, zatwierdzenie list ok. 2 MB) nie dostaje już innych porcji. `etap` nazywa ostatni krok (narzędzia).
+  const PORCJA_KOMOREK=16, PORCJA_WIERSZY=96;
+  let etap='';
+  function* przebudowa(i,sOka,wZasiegu,x,y,z,dx,dy,cam) {
+    const fi=cam?.przod;
+    sektor=i;
+    if (fi) {
+      fx=fi[0]; fy=fi[1]; fz=fi[2];
+      const pol=Math.atan(Math.tan(cam.fov*Math.PI/360)*Math.hypot(1,cam.aspect));
+      katWidoku=Math.cos(pol+.24);
+    } else katWidoku=-1;
+    rewizja=montaz.rewizja;
+    const kat=o.kat-i*o.krok/o.r;
+    const nx=o.r*cos(kat), ny=o.r*sin(kat);
+    if (nx!==x0 || ny!==y0) ruch.przesun(x0-nx,y0-ny);
+    x0=nx; y0=ny;
+    rama.poczatek(x0,y0);
+    oko.x=dx-x0; oko.y=dy-y0; oko.z=z;
+    widok.x=x; widok.y=y; widok.z=z;
+    for (const p of statyczne) p.n=0;
+    ruch.odnow();
+    stan.tarasy=stan.przystanki=stan.pawilony=stan.pierzeje=stan.dominanty=stan.domy=stan.wieze=stan.ogrody=stan.gaje=0;
+    etap='start'; yield;
+    if (grunt.zacznij(i,x0,y0,pula)) {
+      etap='nawierzchnia';
+      while (!grunt.krok(PORCJA_WIERSZY)) yield;
+      yield true;
+    }
+    if (wZasiegu) {
+      ogrody();
+      gornyTaras(sOka);
+      etap='ogrody i taras'; yield;
+      const k0=floor((sOka-69900)/u.okres), k1=floor((sOka+69900)/u.okres);
+      for (let k=k0;k<=k1;++k) {
+        etap='artykulacja';
+        artykulacja(k,k*u.okres,sOka,0);
+        yield;
+        artykulacja(k,k*u.okres,sOka,1);
+        yield;
+        if(abs((k+.5)*u.okres-sOka)<u.okres*.5+23000) {
+          etap='miasto';
+          for (let c=0;c<tab.length;c+=PORCJA_KOMOREK) {
+            miasto(k,k*u.okres,sOka,c,Math.min(tab.length,c+PORCJA_KOMOREK));
+            yield;
+          }
+        }
+      }
+      sad();
+      etap='sad';
+    }
+    yield true;
+    etap='zatwierdzenie';
+    poprzedniKoszt=grunt.mesh.geometry.drawRange.count/3;
+    for (const p of statyczne) {
+      p.wyslij(x0+pula.cx,y0+pula.cy);
+      poprzedniKoszt+=p.n*p.koszt;
+    }
+    for(let j=0;j<cienie.length;j++) {
+      const c=cienie[j],z=zagajniki[j];
+      c.mesh.position.copy(z.mesh.position);
+      c.mesh.updateMatrix();
+      c.mesh.geometry.instanceCount=c.n=z.n;
+      poprzedniKoszt+=c.n*c.koszt;
+    }
+    ruch.zatwierdz();
+    stan.jezdnie=ruch.jezdnia.n+ruch.odnoga.n;
+    stan.sylwety=sylwety.n;
+  }
+
+  // `budzet` — { ms, teraz() }: czas na porcje przebudowy w tej klatce (zegar wstrzykiwany — testy liczą kroki).
+  // Bez budżetu (testy, narzędzia) przebudowa kończy się w tym samym wywołaniu. Naraz idzie też pierwsza budowa
+  // i skok oka (teleport, F9): stary stan stoi wtedy gdzie indziej i przez kilka klatek miasta by nie było.
+  // Przebudowa w toku kończy się od razu, gdy stan na karcie przestaje wystarczać. Stożek odsiewu ma 0,24 rad zapasu,
+  // a przebudowa rusza po obrocie o 0,148 cięciwy (8,5°) — stary stan pokrywa kadr jeszcze przez ok. 5° obrotu od jej
+  // startu (próg 0,09 cięciwy; szybki obrót kamery kończy więc przebudowę naraz, jak dawniej). Drugi próg: oko
+  // odjechało od startu przebudowy o ponad 300 m.
+  const SKOK_OKA=2000, POSPIECH_OBROT=.09**2, POSPIECH_RUCH=300**2;
+  let praca=null, pracaNaraz=false;
+  function pozycja(x,y,z,czas,widoczne,cam,budzet=null) {
     const dx=x-uklad.srodekRingu.x,dy=y-uklad.srodekRingu.y;
     const od=hypot(hypot(dx,dy)-o.r,z);
     const blisko=widoczne && od<293000;
@@ -575,54 +685,31 @@ export async function wczytajMiasto21(uklad,modele,L) {
     const sOka=(o.kat-Math.atan2(dy,dx))*o.r;
     const i=round(sOka/o.krok);
     const fi=cam?.przod;
-    const obrot=fi ? (fx-fi[0])**2+(fy-fi[1])**2+(fz-fi[2])**2>.022 : katWidoku>=0;
-    if (blisko && (obrot || sektor!==i || rewizja!==montaz.rewizja ||
-        (x-widok.x)**2+(y-widok.y)**2+(z-widok.z)**2>183**2)) {
-      sektor=i;
-      if (fi) {
-        fx=fi[0]; fy=fi[1]; fz=fi[2];
-        const pol=Math.atan(Math.tan(cam.fov*Math.PI/360)*Math.hypot(1,cam.aspect));
-        katWidoku=Math.cos(pol+.24);
-      } else katWidoku=-1;
-      rewizja=montaz.rewizja;
-      const kat=o.kat-i*o.krok/o.r;
-      x0=o.r*cos(kat); y0=o.r*sin(kat);
-      rama.poczatek(x0,y0);
-      grunt.ustaw(i,x0,y0,pula);
-      oko.x=dx-x0; oko.y=dy-y0; oko.z=z;
-      widok.x=x; widok.y=y; widok.z=z;
-      for (const p of statyczne) p.n=0;
-      ruch.odnow();
-      stan.tarasy=stan.przystanki=stan.pawilony=stan.pierzeje=stan.dominanty=stan.domy=stan.wieze=stan.ogrody=stan.gaje=0;
-      if (wZasiegu) {
-        ogrody();
-        gornyTaras(sOka);
-        const k0=floor((sOka-69900)/u.okres), k1=floor((sOka+69900)/u.okres);
-        for (let k=k0;k<=k1;++k) {
-          artykulacja(k,k*u.okres,sOka);
-          if(abs((k+.5)*u.okres-sOka)<u.okres*.5+23000) miasto(k,k*u.okres,sOka);
-        }
-        sad();
+    const ruchOka=(x-widok.x)**2+(y-widok.y)**2+(z-widok.z)**2;
+    const obrotOka=fi ? (fx-fi[0])**2+(fy-fi[1])**2+(fz-fi[2])**2 : 0;
+    const obrot=fi ? obrotOka>.022 : katWidoku>=0;
+    const skok=!budzet || !(ruchOka<=SKOK_OKA**2);
+    if (praca===null && blisko && (obrot || sektor!==i || rewizja!==montaz.rewizja || ruchOka>183**2)) {
+      praca=przebudowa(i,sOka,wZasiegu,x,y,z,dx,dy,cam);
+      pracaNaraz=false;
+    }
+    if (praca!==null) {
+      if (skok || obrotOka>POSPIECH_OBROT || ruchOka>POSPIECH_RUCH) pracaNaraz=true;
+      // Co najmniej jeden krok na klatkę, zegar sprawdzany PO kroku — zagłodzony wątek też kończy przebudowę.
+      const t0=pracaNaraz?0:budzet.teraz();
+      for (;;) {
+        const krok=praca.next();
+        if (krok.done) { praca=null; break; }
+        if (!pracaNaraz && (krok.value===true || budzet.teraz()-t0>=budzet.ms)) break;
       }
-      poprzedniKoszt=grunt.mesh.geometry.drawRange.count/3;
-      for (const p of statyczne) {
-        p.wyslij(x0+pula.cx,y0+pula.cy);
-        poprzedniKoszt+=p.n*p.koszt;
-      }
-      for(let j=0;j<cienie.length;j++) {
-        const c=cienie[j],z=zagajniki[j];
-        c.mesh.position.copy(z.mesh.position);
-        c.mesh.updateMatrix();
-        c.mesh.geometry.instanceCount=c.n=z.n;
-        poprzedniKoszt+=c.n*c.koszt;
-      }
-      stan.jezdnie=ruch.jezdnia.n+ruch.odnoga.n;
-      stan.sylwety=sylwety.n;
     }
     const jedzie=wZasiegu && od<50400;
     if (jedzie) {
       oko.x=dx-x0; oko.y=dy-y0; oko.z=z;
-      ruch.ruch(sOka,oko,czas,x0+pula.cx,y0+pula.cy,stan,adres,montaz);
+      // Bryła miasta w przekroju ringu: od promenady przy kanale po pancerz, od fundamentów po dach Korony.
+      const bokOka=hypot(dx,dy)-o.r;
+      const odMiasta=hypot(Math.max(0,-22300-bokOka,bokOka+1900),Math.max(0,-1200-z,z-8900));
+      ruch.ruch(sOka,oko,czas,x0+pula.cx,y0+pula.cy,stan,adres,montaz,odMiasta);
     } else {
       for (const p of ruch.flota) p.mesh.geometry.instanceCount=p.n=0;
       stan.naPrzejsciach=stan.sygnalizatory=stan.zielone=stan.naUlicach=stan.zBliska=stan.latarnie=stan.piesi=stan.aut=stan.dojazdy=stan.pociagow=0;
@@ -630,7 +717,8 @@ export async function wczytajMiasto21(uklad,modele,L) {
     stan.trojkaty=blisko?poprzedniKoszt:0;
     for (const p of ruch.flota) stan.trojkaty+=p.n*p.koszt;
     grunt.mesh.visible=blisko;
-    for (const p of partie) p.mesh.visible=wZasiegu && p.n>0;
+    // Licznik zatwierdzony, nie `p.n`: w trakcie przebudowy w porcjach `p.n` siatek stałych dopiero rośnie.
+    for (const p of partie) p.mesh.visible=wZasiegu && p.mesh.geometry.instanceCount>0;
   }
-  return {siatki,stan,pozycja,restart:ruch.restart};
+  return {siatki,stan,pozycja,restart:ruch.restart,wToku:()=>praca!==null,etap:()=>etap};
 }

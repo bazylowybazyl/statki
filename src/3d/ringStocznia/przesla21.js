@@ -18,11 +18,16 @@ import { wPorcie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { wczytajTabor21 } from './tabor21.js';
 
 const PI = Math.PI;
+// ZASIĘG PRZĘSEŁ [sektory po każdej stronie oka]: żebra z dnem kanału, pasaż, kil, magistrala, hale i bramy G rysują
+// się w uproszczonych modelach (118–200 trójkątów na przęsło, bramy 1,8–3 tys.) do 335 km — tyle co gęsta część
+// nawierzchni miasta. Przy 24–46 sektorach kanał kończył się ostrą granicą ~45 km przed dziobem, a dalej zostawał
+// goły, prawie czarny profil kadłuba (zgłoszenie użytkownika 2026-12-20: „droga (ta wklęsła) jest czarna”).
+export const ZASIEG_PRZESEL = 177;
 const TYPY = Object.freeze({
-  Brama: 2, 'Brama-LOD': 2, PasDna: 64, Pylon: 16, 'Pylon-M': 40, 'Pylon-LOD': 260, Pasaz: 24, 'Pasaz-LOD': 72, Pochylnia: 8, Chlodnia: 8,
+  Brama: 2, 'Brama-LOD': 2, PasDna: 64, Pylon: 16, 'Pylon-M': 40, 'Pylon-LOD': 1440, Pasaz: 24, 'Pasaz-LOD': 360, Pochylnia: 8, Chlodnia: 8,
   'Pochylnia-LOD': 36, 'Chlodnia-LOD': 36,
-  Portal: 2, 'Portal-LOD': 10, Odprawa: 2, 'Odprawa-LOD': 10, Przelot: 2, 'Przelot-LOD': 10,
-  'Hala-LOD': 128, Zatoka: 2, Kil: 36, 'Kil-LOD': 96, Warsztat: 8, Zasilanie: 12, 'Zasilanie-LOD': 56
+  Portal: 2, 'Portal-LOD': 24, Odprawa: 2, 'Odprawa-LOD': 24, Przelot: 2, 'Przelot-LOD': 24,
+  'Hala-LOD': 360, Zatoka: 2, Kil: 36, 'Kil-LOD': 360, Warsztat: 8, Zasilanie: 12, 'Zasilanie-LOD': 360
 });
 
 function materialTarasow(slonce,arkusz,biura,zegar=null,prog=null) {
@@ -162,8 +167,8 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     for (const k of ['position','normal','color']) g.setAttribute(k, model.geometry.attributes[k]);
     g.scale(1000, 1000, 1000);
     przypiszMontaz(g, nazwa);
+    // AGENT: bez DynamicDrawUsage — wysyłka tylko po `needsUpdate` (zmiana sektora), nie przy każdym rysunku.
     const bufor = new THREE.InstancedBufferAttribute(new Float32Array(ile * 4),4);
-    bufor.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('osadzenie', bufor);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 175000);
     g.instanceCount = 0;
@@ -213,7 +218,10 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     tabor.wyzerujDoki();
     ekrany.odnow();
     stan.bramy=0;
-    for (let j = -57; j <= 57; j++) {
+    // Kolejność OD NAJBLIŻSZYCH (0, −1, +1, −2, …): instancje rysują się w kolejności bufora, a setki żeber widzianych
+    // wzdłuż kanału zasłaniają się nawzajem — bliższe pierwsze zapisują głębię i karta odrzuca zasłonięte piksele dalszych.
+    for (let q = 0; q <= 2 * ZASIEG_PRZESEL; q++) {
+      const j = q & 1 ? -((q + 1) >> 1) : q >> 1;
       const k = sektor + j;
       const i = k - o.liczba * Math.floor(k / o.liczba + .5);
       const podstawa = montaz.adres(i, 0);
@@ -223,7 +231,7 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
       const r01 = s > -9460 && s < 17974;
       // Własne okładziny portów zastępują powtarzalny detal, ciągłość
       // ściany i podbudowy daje wspólny zamknięty profil.
-      if (od <= 24) {
+      {
         for (let b = -1; b <= 1; b += 2) {
           const t = s + b * .25 * o.krok;
           if (t > -9460 && t < 17974) continue;
@@ -239,7 +247,7 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
       }
       const dok = Math.abs(s) < 9460 || Math.abs(s - o.porty.H02) < 8300 ||
         Math.abs(s - o.porty.M03) < 8300 || Math.abs(s - o.porty.P04) < 8300;
-      if(wlot>0 && od<=46) {
+      if(wlot>0) {
         // Trzy miejsca przejmują inne funkcje. Każda część zachowuje
         // swój numer nawet po rozdzieleniu terminala i elewacji.
         const fasada=podstawa+pola.zaklad;
@@ -257,12 +265,12 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
       }
       // Kil przechodzi też pod wysuniętym molem wszystkich trzech
       // przęseł bramy. Wolna skrajnia zaczyna się ponad jego żebrami.
-      if (od <= 46 && (wlot || (!dok && !hala))) {
+      if (wlot || (!dok && !hala)) {
         dodaj(podstawa + pola.kil, od <= 4 ? 'Kil' : 'Kil-LOD', s);
         if (wlot) continue;
         // Nad wręgami ciągnie się magistrala. To samo mocowanie i ten
         // sam obrys chłodnic po zmianie modelu na uproszczony z orbity.
-        if (od <= 30) dodaj(podstawa + pola.zasilanie, od <= 4 ? 'Zasilanie' : 'Zasilanie-LOD', s);
+        dodaj(podstawa + pola.zasilanie, od <= 4 ? 'Zasilanie' : 'Zasilanie-LOD', s);
         const pole=podstawa+pola.zaklad;
         if(r01 || od>12) {
           dodaj(pole,r01?'Warsztat':'Hala-LOD',s);
@@ -294,10 +302,11 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
       stan.trojkaty += m.geometry.index.count / 3 * p.ile;
     }
   }
-  function pozycja(x,y,z,czas,gotowe,cam = null) {
+  // `budzet` — { ms, teraz() } na porcje przebudowy list miasta w tej klatce (`metropolia21.js`); bez niego naraz.
+  function pozycja(x,y,z,czas,gotowe,cam = null,budzet = null) {
     zegar.value=czas;
     const oko=cam?.position;
-    miasto.pozycja(oko?.x ?? x, oko?.y ?? y, oko?.z ?? z, czas, gotowe,cam);
+    miasto.pozycja(oko?.x ?? x, oko?.y ?? y, oko?.z ?? z, czas, gotowe,cam,budzet);
     const dal = Math.abs(Math.hypot(x - uklad.srodekRingu.x, y - uklad.srodekRingu.y) - o.r);
     const blisko = dal < 180000 && Math.abs(z) < 160000;
     const k = Math.round(pula.luk / o.krok);

@@ -23,7 +23,6 @@ function lampka(id,material,ind,pos,nor,rgb,ile) {
   g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,4));
   const osie=new T.InstancedBufferAttribute(new Float32Array(ile*4),4);
-  osie.setUsage(T.DynamicDrawUsage);
   g.setAttribute('osadzenie',osie);
   g.instanceCount=0;
   const mesh=new T.Mesh(g,material);

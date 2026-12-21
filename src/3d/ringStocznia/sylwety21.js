@@ -4,7 +4,7 @@
 import * as T from 'three/webgpu';
 import { Fn, abs, attribute, cameraWorldMatrix, cross, dot, float, fract, max, mix, modelViewMatrix,
   normalGeometry, normalize, positionGeometry, smoothstep, step, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
-import { swiatloPortu } from '../swiatloKanalu.js';
+import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { pasekTN } from './cienDzielnicy.js';
 
 export function geometriaSylwety21() {
@@ -42,7 +42,10 @@ export function materialSylwet21(L) {
   mat.colorNode=Fn(()=>{
     const n=normalize(N), dach=step(.7,dot(n,Z));
     const s=fract(dom.w.mul(.371).add(c.w.mul(.196))).toVar();
-    const E=swiatloPortu(n,L,.68,float(.42),false).add(.064);
+    // Rachunek `swiatloPortu(n, L, .68, .42, false)` z widocznością Słońca pod ręką (dzień ↔ noc).
+    const widocznosc=vec3(widocznoscSlonca3D(pozycjaWzglOka())).toVar();
+    const E=widocznosc.mul(max(0,dot(n,L)).mul(.68).add(.42*.105)).add(.064);
+    const dzien=luminancjaWidocznosci(widocznosc);
     const witryna=smoothstep(-1,8,P.z).mul(float(1).sub(smoothstep(8,19,P.z)));
     const kondygnacje=pasekTN(P.z,14,2.1);
     const rog=max(abs(P.x).div(dom.w),abs(P.y).div(b.w));
@@ -52,7 +55,12 @@ export function materialSylwet21(L) {
     const korona=panel.mul(mix(float(.49),1.18,step(.32,rog)));
     const led=vec3(1,.465,.143).mul(s.mul(.104).add(.032))
       .mul(kondygnacje.add(.43).add(witryna.mul(.58)));
-    const kolor=mix(szklo.mul(E).mul(wysokosc.mul(.72).add(.28)).add(led),korona.mul(E),dach);
+    // Za dnia bryła ma barwy bliskiej zabudowy (ochrowa pierzeja z rzędami okien, piaskowy dach — te same co
+    // w dalekiej panoramie `nawierzchnia21.js`); w cieniu planety zostaje ciemne szkło z ciepłymi piętrami.
+    const scianaDnia=vec3(.42,.27,.12).mul(s.mul(.5).add(.75)).mul(kondygnacje.mul(-.35).add(1)).mul(wysokosc.mul(.3).add(.7));
+    const dachDnia=vec3(.52,.42,.29).mul(s.mul(.4).add(.8)).mul(mix(float(.8),1.1,step(.32,rog)));
+    const sciana=mix(szklo.mul(wysokosc.mul(.72).add(.28)),scianaDnia,dzien);
+    const kolor=mix(sciana.mul(E).add(led),mix(korona,dachDnia,dzien).mul(E),dach);
     return vec4(kolor,1);
   })();
   return mat;

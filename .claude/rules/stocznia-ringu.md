@@ -97,29 +97,7 @@ W Blenderze `r01-kanal.py` i `r01-promenada.py` budują żebra Y, ogrody, tarasy
 
 ### Terra Nova na dużej planecie
 
-F2 → Planeta 21 → Terra Nova · ring 350 km nad Planetą 21 → Zastosuj. Po starcie F2 pozwala zmieniać podejście, a F9 je powtarza. `podejscieC.planeta21` trzyma ten wybór osobno od ziemskiego. Bezpośrednie podejście z kosmosu otwiera `/gra.html?planeta21=ring&podejscieC=BRAMA`. Niezależny start `orbita` zachowuje lot planetarny.
-
-- `BRAMA` i `WLOTNOC` ustawiają Atlasa na osi bramy G po dziennej i nocnej stronie. W przyspiesza. Na podwójnym czerwonym pasie dołożyć S, po zatrzymaniu puścić oba klawisze. Na turkusowym obrócić statek w kanale. Nad G0001 tablice wskazują w lewo R01 (A), w prawo H02 (D). Puścić obrót kilkanaście stopni przed wyrównaniem z kanałem. `REDA` pokazuje molo z boku, `SLUZA` startuje między terminalami, a `TRANSFER` patrzy od strony kanału.
-- Znaki hamowania zależą od prędkości zbliżania i położenia wobec osi wlotu. `BRAMA`, `SLUZA` i `WLOTNOC` prowadzą kamerę za rufą aż do ręcznej zmiany kadru. Obrót i hamowanie statku pozostają po stronie gracza.
-- `bramy21.js` wyznacza 952 węzły G na całym obwodzie. Każdy zajmuje trzy sąsiednie przęsła. Wymiary wolnego przejścia to 3840 × 1705 m. Środek przeznaczony jest dla gracza. Fracht i promy wchodzą po prawej przy cyjanowych światłach i skręcają ku malejącemu kilometrażowi. Bursztyn wskazuje wylot. Cztery boczne kursy obsługują osiem wnęk poniżej osi Atlasa. `tabliceBram21.js` nadaje numery w obu kierunkach. `Portal`, `Przelot` i `Odprawa` mają własne adresy montażowe. `Pylon-M` pod pomostem zastępuje wysoką głowicę. Bramy C01–C03 zachowują własne położenia.
-- `MAGISTRALA` prowadzi od R01 pod dworcem do M03 i C01. `CIEN` wyprowadza z dnia w cień planety. `NOC` wybiera czynne doki blisko środka zaćmienia. `STANOWISKO` pokazuje duży frachtowiec na pochylni. `PRZELADUNEK` ma oddzielną jednostkę M03 ze sprzęgiem i ruchomą suwnicą.
-- `DZIELNICA` pokazuje zawinięte miasto, `PANORAMA` otwarty brzeg, `KORONA`, `BULWAR` i `LOGGIA` kolejne poziomy nadwieszonego dachu. Detal kanału oglądamy w `OGRODY`, `WIECZOR` i `DEPTAK`. Wewnątrz są jeszcze `DWORZEC`, `ALEJA`, `AUTOSTRADA`, `ULICE` i `CENTRUM`.
-- Jednostka to metr. Na planecie z ziarnem 21 promień wynosi 5675 km, promień osi 6025 km, szerokość kanału 3080 m, długość Atlasa 1698 m. Kąt w `orbita21.js` maleje w kierunku lotu. Rozmieszczenie portów, nawierzchnia, pojazdy i gracz wymagają tego samego znaku. `lukTN.js` zmienia krzywiznę R01 z rzeczywistych metrów starego łuku. Nie skalować doku razem z planetą.
-- `dzielnice21.js` definiuje przekrój rozwinięty do 18 432 m, łuk 90°, ścianę i dach. Zmienna krzywizna zespołów daje miasta otwarte, tarasowe i pełne. Plan ulic długości 36 864 m powstaje w `scripts/terra-nova-orbita.mjs` z istniejącego planera Terra Novy. Jest powtarzany po całkowitej liczbie okresów. Każda kopia ma własne adresy. `metropolia21.js` obsługuje LOD przy kamerze, a `nawierzchnia21.js` dalszą panoramę. Geometrię obiektów dostarczają modele TN2 i moduły z Blendera. Dwanaście wież ma sześć obrysów wysokości i cztery strefy występowania.
-- `r01-burta.py` buduje kil i magistralę nad nim. W zasięgu 30 przęseł bateria radiatorów ma wspólne mocowanie `zasilanie` w obu poziomach szczegółowości. Trzy przęsła wlotu i bryły portów zachowują własne pokrycie. Pod bramą G zostaje kil. Test `r01Montaz` sprawdza widoczność obu wieńców i przekrój ściany promieniami.
-- Z lotu orbitalnego widać dwie najwyższe pierzeje (169 i 203,5 m). Poza zasięgiem modeli pośrednich `metropolia21.js` przekazuje ich obrysy z Blendera do wspólnej partii dalekich fasad. `nawierzchnia21.js` odtwarza ciągi świateł arterii z kanału B planu. Obraz korzysta z istniejącej mapy i istniejącego bufora instancji.
-- `ruchUlic21.js` i `transport21.js` korzystają z punktów i wysokości tych samych ulic. Na jeden okres przypadają 22 postoje ekspresu. Druga linia biegnie nad oranżeriami. Przy kamerze pojazdy zmieniają sylwetki na modele taksówki, autobusu i furgonu. `piesi21.js` obsługuje chodniki i promenady. `ruchPromow21.js` i `tabor21.js` dodają promy oraz frachtowce w metrach ich modeli GLB. Ruch odtwarza widok miasta. Brak rezerwacji NPC, ekonomii i obsługi kolizji z zabudową.
-- Podejście `ALEJA` pokazuje światła przy dworcu. W planie miasta 27 skrzyżowań ma po cztery sygnalizatory. Okres trwa 32 s. Auta zatrzymują się przed przejściem, a piesi na szerokich arteriach pokonują dwie jezdnie z postojem na wysepce. Ruch jest liczony z czasu i geometrii trasy. Nie wymaga osobnego ciała fizycznego dla każdego przechodnia.
-- `montazOrbity21` wiąże sektor i miejsce lub numer powtórzenia i parcelę. W LOD zmienia się siatka, adres pozostaje. `montazTN.js` wydziela jedną część ze wspólnej geometrii przez indeksy, `szablonyTN.js` buduje na żądanie próbny graf fizyki na CPU. Kody i położenia sadzonek są w manifestach. To przygotowanie do destrukcji. Ostrzał nie uruchamia jeszcze symulacji ringu.
-
-Po zmianach modeli generować razem GLB i manifest. Dla samych zmian układu ulic wystarczy polecenie Node. Nazwy części i zakresy indeksów weryfikują testy.
-
-```text
-blender -b --factory-startup --threads 1 --python-exit-code 1 --python scripts/blender/r01-orbita.py -- assets/terra-nova/orbita-21.glb --montaz assets/terra-nova/orbita-21.montaz.json
-blender -b --factory-startup --threads 1 --python-exit-code 1 --python scripts/blender/porty-ringu-c.py -- assets/porty-c.glb --montaz assets/terra-nova/porty-c.montaz.json
-node scripts/terra-nova-orbita.mjs
-node --test --test-concurrency=1 tests/orbita21.test.mjs tests/r01Dzielnice.test.mjs tests/r01Montaz.test.mjs tests/r01Bramy.test.mjs
-```
+Ring 350 km nad Planetą 21 (F2 → Planeta 21 → Terra Nova): podejścia, bramy G, miasto na zawiniętym tarasie, ruch, montaż części oraz wydajność i zasięg rysowania opisuje reguła `ring-terra-nova-21`.
 
 ### Demo
 

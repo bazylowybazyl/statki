@@ -166,8 +166,24 @@ function oswietlPochylnie(dok, kamera, x, y, z) {
   ustaw(kamera, p.x + os * c - a * s, p.y + os * s + a * c, h, rozstaw * c, rozstaw * s, moc);
 }
 
+// BUDŻET PORCJI PRZEBUDOWY MIASTA (ring Planety 21, `metropolia21.js: przebudowa`). Przebudowa list rusza na początku
+// klatki (`poKamerze`), a po niej klatka ma jeszcze resztę gry i rysunek — porcje dostają tylko to, co zostaje do
+// taktu: takt − czas od znacznika rAF − ruch uliczny tej klatki − reszta klatki (średnia + 1,5 odchylenia) − zapas.
+// Granice: nie mniej niż 5% taktu (spóźniona klatka też posuwa przebudowę — 0,2 ms przy 240 Hz kończy ją w ~25
+// klatkach), nie więcej niż ćwierć taktu i 3 ms. Sztywny budżet 0,6 ms przepychał za takt 240 Hz co trzecią klatkę
+// z porcją (pomiar 2026-12-21: zwykła klatka to 2–4 ms z 4,17 ms).
+const BUDZET_MIASTA = { ms: 0, teraz: () => performance.now() };
+const ZAPAS_KLATKI = 0.5, BUDZET_MAX = 3;
+export function budzetPorcji(K, odRaf) {
+  const zapas = K.takt - odRaf - K.ruch - (K.reszta + 1.5 * K.odchylenie) - ZAPAS_KLATKI;
+  return Math.max(.05 * K.takt, Math.min(BUDZET_MAX, .25 * K.takt, zapas));
+}
+
 export const modulStoczni = {
   nazwa: 'stocznia',
+  // Pomiary klatki do budżetu porcji [ms]: takt (najkrótszy odstęp klatek, wolno rośnie), ruch (wywołanie pozycji
+  // ringu bez przebudowy w toku), reszta klatki po nim do końca rysunku i jej odchylenie.
+  klatka: { takt: 16.7, ruch: 1, reszta: 2, odchylenie: .5, koniec: 0, wToku: false },
   wlaczona: false,
   wariant: null,
   uklad: null,
@@ -293,8 +309,24 @@ export const modulStoczni = {
   poKamerze(ctx, t) {
     if (this.wariant !== 'C' || !this.obraz) return;
     const r = ctx.okr3d.obrazGracza()?.rama, p = r?.pos;
-    if (p) this.obraz.przekroj(ctx.u.X + p[0], ctx.u.Y + p[1], p[2], t.cam.position.z, r.R, t.cam);
-    else this.obraz.U.atlas.value.z = 1e6;
+    if (!p) { this.obraz.U.atlas.value.z = 1e6; return; }
+    const K = this.klatka, a = performance.now();
+    if (t.dtK > 0) K.takt = Math.min(t.dtK * 1000, K.takt + .02);
+    BUDZET_MIASTA.ms = budzetPorcji(K, a - t.teraz);
+    this.obraz.przekroj(ctx.u.X + p[0], ctx.u.Y + p[1], p[2], t.cam.position.z, r.R, t.cam, BUDZET_MIASTA);
+    const b = performance.now(), tok = !!this.obraz.przesla?.miasto.wToku();
+    if (!tok && !K.wToku) K.ruch += (b - a - K.ruch) * .1;
+    K.wToku = tok;
+    K.koniec = b;
+  },
+
+  poRenderze() {
+    const K = this.klatka;
+    if (!K.koniec) return;
+    const reszta = performance.now() - K.koniec;
+    K.koniec = 0;
+    K.odchylenie += (Math.abs(reszta - K.reszta) - K.odchylenie) * .1;
+    K.reszta += (reszta - K.reszta) * .1;
   },
 
   // Słońce widziane z nieruchomego portu. Ruch kamery nie zmienia rzutu
@@ -338,6 +370,11 @@ export const modulStoczni = {
       pokaz(wl = true, ktora = null) {
         if (!wl && !ktora) m.dok?.ustaw();
         return m.obraz ? m.obraz.pokaz(wl, ktora) : false;
+      },
+      /** Narzędzia pomiaru: przebudowa list miasta ringu 21 w porcjach (domyślnie) albo naraz. */
+      porcje(wl = true) {
+        if (m.obraz) m.obraz.porcjeMiasta = !!wl;
+        return !!m.obraz?.porcjeMiasta;
       }
     };
   }

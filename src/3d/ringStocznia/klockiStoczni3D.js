@@ -331,6 +331,8 @@ export class KlockiStoczni3D {
     this.siatki = [];
     this.rozgrzany = false;
     this._krok = null;
+    /** Przebudowa list miasta ringu 21 w porcjach (false — naraz; tylko narzędzia pomiaru: `__gra.stocznia.porcje`). */
+    this.porcjeMiasta = true;
     const p = uklad.poczatek;
     const s = uklad.srodekRingu;
     this.U = {
@@ -376,7 +378,6 @@ export class KlockiStoczni3D {
       const pojazdy = daneInstancji([], u.ruchome, u.poczatek);
       const siatka = zrob(pojazdy, pancerz, 'RingStocznia:ruch', 0);
       ruch = siatka.geometry.getAttribute('iA').data;
-      ruch.setUsage(THREE.DynamicDrawUsage);
       ustawRuchDrogi(ruch.array, u.ruchome, u.droga, 0);
     }
     if (u.wariant === 'C') {
@@ -424,12 +425,14 @@ export class KlockiStoczni3D {
   }
 
   // Przekrój przy dolocie i w hali. Z niskiej kamery pozostają widoczne strop i wręgi.
-  przekroj(x, y, z, okoZ, rama, oko = null) {
+  // `budzet` — { ms, teraz() } na porcje przebudowy list miasta ringu 21 w tej klatce (liczy go klej strony z zapasu
+  // czasu klatki — `src/gra/stocznia/modul.js`); null — przebudowa naraz.
+  przekroj(x, y, z, okoZ, rama, oko = null, budzet = null) {
     const droga = this.uklad.droga;
     if (droga?.pula) {
       const s = this.uklad.srodekRingu;
       droga.pula.luk = (droga.orbita.kat - Math.atan2(y - s.y, x - s.x)) * droga.orbita.r;
-      this.przesla?.pozycja(x, y, z, Core3D.frameNowMs() / 1000, this.rozgrzany, oko);
+      this.przesla?.pozycja(x, y, z, Core3D.frameNowMs() / 1000, this.rozgrzany, oko, this.porcjeMiasta ? budzet : null);
     }
     if (this.dok) {
       const d = this.dok, c = Math.cos(d.kurs), s = Math.sin(d.kurs);

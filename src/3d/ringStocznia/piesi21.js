@@ -130,18 +130,38 @@ export function piesiNaUlicach21(dane,ulice,piesi) {
     for(let i=0;i<trasa.odcinki.length;i++) km.set(trasa.odcinki[i],trasa.km[i]);
   }
   // Zapamiętujemy tylko odcinki przecinające najbliższe otoczenie kamery.
-  const brzegi=new Float32Array(2*2048*16);
-  let uzyte=0;
+  // DWA KOMPLETY list: przebudowa miasta idzie porcjami przez kilka klatek i pisze do kompletu BUDOWY, a ruch
+  // co klatkę czyta komplet CZYNNY (stan ostatniej zatwierdzonej przebudowy) — `zatwierdz` zamienia je miejscami.
+  // Przejścia trzymają własną kopię wiersza drogi: bufor ulic (`ulice.d`) jest w tym czasie zapisywany od nowa.
+  const PRZEJSC=44;
+  let brzegi=new Float32Array(2*2048*16), brzegiB=new Float32Array(2*2048*16);
+  let uzyte=0, uzyteB=0;
   const cel={};
-  const zebry=new Int32Array(3*44);
-  let ilePrzejsc=0;
-  function odnow() { uzyte=ilePrzejsc=0; }
+  let zebry=new Int32Array(3*PRZEJSC), zebryB=new Int32Array(3*PRZEJSC);
+  let pasy=new Float32Array(16*PRZEJSC), pasyB=new Float32Array(16*PRZEJSC);
+  let ilePrzejsc=0, ilePrzejscB=0;
+  function odnow() { uzyteB=ilePrzejscB=0; }
+  function zatwierdz() {
+    let t=brzegi; brzegi=brzegiB; brzegiB=t; uzyte=uzyteB;
+    t=zebry; zebry=zebryB; zebryB=t;
+    t=pasy; pasy=pasyB; pasyB=t; ilePrzejsc=ilePrzejscB;
+  }
+  // Początek ramy przeszedł o (dx, dy) w trakcie przebudowy: komplet czynny jedzie razem z nim.
+  function przesun(dx,dy) {
+    for(let i=0;i<uzyte;i+=16) { brzegi[i]+=dx; brzegi[i+1]+=dy; }
+    for(let k=0;k<ilePrzejsc;k+=3) {
+      const i=16*(k/3);
+      pasy[i]+=dx; pasy[i+1]+=dy; pasy[i+4]+=dx; pasy[i+5]+=dy;
+    }
+  }
   function dopisz(i,j) {
     const d=ulice.d, pas=r[j+9], znaki=r[j+10], w=r[j+8]/2;
     const maska=dane.swiatla.zebry[j/12];
-    if(maska) {
-      zebry[ilePrzejsc++]=i; zebry[ilePrzejsc++]=maska;
-      zebry[ilePrzejsc++]=pas===9 ? 1:0;
+    if(maska && ilePrzejscB<3*PRZEJSC) {
+      const kopia=16*(ilePrzejscB/3);
+      for(let l=0;l<16;l++) pasyB[kopia+l]=d[i+l];
+      zebryB[ilePrzejscB++]=i; zebryB[ilePrzejscB++]=maska;
+      zebryB[ilePrzejscB++]=pas===9 ? 1:0;
     }
     const dl=Math.hypot(r[j+3]-r[j],r[j+4]-r[j+1]);
     const a=znaki&8?w+1.5:0, b=znaki&16?w+1.5:0;
@@ -158,16 +178,16 @@ export function piesiNaUlicach21(dane,ulice,piesi) {
       const x=d[i+0]+d[i+8]*bok,y=d[i+1]+d[i+9]*bok,z=d[i+2]+d[i+10]*bok;
       const ax=d[i+4]+d[i+12]*bok-x,ay=d[i+5]+d[i+13]*bok-y,az=d[i+6]+d[i+14]*bok-z;
       const h=znak/Math.hypot(ax,ay,az);
-      const n=uzyte;
-      if(n+16>brzegi.length) throw new RangeError('Chodniki przy kamerze');
-      brzegi[n]=x; brzegi[n+1]=y; brzegi[n+2]=z;
-      brzegi[n+3]=ax/dl; brzegi[n+4]=ay/dl; brzegi[n+5]=az/dl;
-      brzegi[n+6]=h*dl; brzegi[n+7]=krok;
-      brzegi[n+8]=nx*l; brzegi[n+9]=ny*l; brzegi[n+10]=nz*l;
-      brzegi[n+11]=pocz;
-      brzegi[n+12]=a; brzegi[n+13]=dl-b; brzegi[n+14]=znak*(1.17+.034*pas);
-      brzegi[n+15]=pas;
-      uzyte+=16;
+      const n=uzyteB, B=brzegiB;
+      if(n+16>B.length) throw new RangeError('Chodniki przy kamerze');
+      B[n]=x; B[n+1]=y; B[n+2]=z;
+      B[n+3]=ax/dl; B[n+4]=ay/dl; B[n+5]=az/dl;
+      B[n+6]=h*dl; B[n+7]=krok;
+      B[n+8]=nx*l; B[n+9]=ny*l; B[n+10]=nz*l;
+      B[n+11]=pocz;
+      B[n+12]=a; B[n+13]=dl-b; B[n+14]=znak*(1.17+.034*pas);
+      B[n+15]=pas;
+      uzyteB+=16;
     }
   }
   function ruch(oko,czas,poza) {
@@ -197,10 +217,11 @@ export function piesiNaUlicach21(dane,ulice,piesi) {
   // Dzięki temu także na zagięciu miasta stopy pozostają na zebrze.
   const przechodzien={};
   function przejscia(oko,takt,poza) {
-    const d=ulice.d;
+    const d=pasy;
     let n=0;
     for(let k=0;k<ilePrzejsc;k+=3) {
-      const i=zebry[k], maska=zebry[k+1], bok=zebry[k+2]===1;
+      // `i` — kopia wiersza drogi w `pasy`; `nrUlicy` — jego miejsce w buforze ulic (ziarno wyglądu przechodnia).
+      const i=16*(k/3), nrUlicy=zebry[k], maska=zebry[k+1], bok=zebry[k+2]===1;
       const dx=d[i+4]-d[i],dy=d[i+5]-d[i+1],dz=d[i+6]-d[i+2];
       const dl=Math.hypot(dx,dy,dz);
       for(let str=0;str<=1;str++) {
@@ -218,12 +239,12 @@ export function piesiNaUlicach21(dane,ulice,piesi) {
           cel.nx=nx*l;cel.ny=ny*l;cel.nz=nz*l;
           const b=Math.cos(g.kat)/Math.hypot(bx,by,bz), a=Math.sin(g.kat)/dl;
           cel.ax=bx*b-dx*a;cel.ay=by*b-dy*a;cel.az=bz*b-dz*a;
-          ustawOsie21(piesi,cel,0,(.37+i*.017+nr*.613+str*.408)%1,Math.sin(g.faza)*g.krok,Math.cos(g.faza)*g.krok);
+          ustawOsie21(piesi,cel,0,(.37+nrUlicy*.017+nr*.613+str*.408)%1,Math.sin(g.faza)*g.krok,Math.cos(g.faza)*g.krok);
           n++;
         }
       }
     }
     return n;
   }
-  return {odnow,dopisz,ruch,przejscia};
+  return {odnow,dopisz,ruch,przejscia,zatwierdz,przesun};
 }

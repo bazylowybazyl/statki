@@ -6,18 +6,20 @@ import { Fn, If, abs, attribute, clamp, cross, dFdx, dFdy, dot, float, floor, fr
   length, max, min, mix, normalize, positionGeometry, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl';
 import { PLAN_TN as P, przekrojMiasta21, wPorcie21, pasmo21, krawedzTarasu21 } from '../../game/ringStocznia/dzielnice21.js';
 import { cienDzielnicy, pasekTN, wysokoscDachu } from './cienDzielnicy.js';
-import { swiatloPortu } from '../swiatloKanalu.js';
-import { pozycjaWzglOka } from '../slonce/cienCial.js';
+import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
+import { zbierzZakres } from '../zakresyWysylki.js';
 
 // Odległy stok zajmuje od kilku do kilkudziesięciu pikseli na kwartał.
 // Standardowa pochodna UV przy obserwacji wzdłuż drogi scalała całe
 // kwartały. Ograniczony poziom mipmap i kilka próbek w stronę oka
 // zachowują krawędzie dachów oraz osłonięte przez nie okna.
-function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,kolor) {
+function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,cien,kolor) {
   const dal=smoothstep(7100,18600,odl);
   If(odl.greaterThan(7100),()=>{
     const pole=texture(mapa,vec2(0));
-    const lod=clamp(log2(odl.mul(1/9340)),.33,2.95).toVar();
+    // Do ~300 km poziom mipmap jest ograniczony (ostre krawędzie dachów); dalej rośnie z odległością, bo piksel
+    // obejmuje już kilka tekseli tego poziomu i obraz iskrzyłby w ruchu (siatka sięga 4 tys. km).
+    const lod=max(clamp(log2(odl.mul(1/9340)),.33,2.95),log2(odl.mul(1/40000))).toVar();
     const tex=pole.sample(uv).level(lod).toVar();
     // Niebieski kanał jest nocnym rzutem ulic oraz elewacji. Główne
     // jezdnie mają pas 55–62, dachy nie przekraczają 43 (skala 0–255).
@@ -62,8 +64,20 @@ function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,kolor) {
       .mul(gestosc.mul(.74).add(.56)).add(arteria);
     const miasto=mix(mix(grunt,drzewo,tex.g),szyby,brzeg)
       .mul(gestosc.mul(.53).add(.87));
-    const mgla=smoothstep(16000,125000,odl).mul(.36);
-    const horyzont=mix(miasto.add(cieple.mul(lampy)),vec3(.026,.041,.067),mgla);
+    // DZIEŃ (zgłoszenie użytkownika 2026-12-20: daleka zabudowa wychodziła czarna). W słońcu daleka panorama ma
+    // barwy bliskiej nawierzchni i zabudowy: jasne płyty placów, piaskowe dachy, ochrowe pierzeje, zieleń;
+    // światło jak dla bliskiego gruntu (cień z pola wysokości, to samo otoczenie). Barwy dobrane na zrzutach tak,
+    // żeby średnia dalekiej strefy równała się średniej bliskiej zabudowy w tym samym kadrze (jasność i odcień).
+    // W cieniu planety (`dzien` → 0) zostaje obraz nocny: ciemne dachy i lampy.
+    const sw=E.mul(cien.mul(-.816).add(1)).add(vec3(.092,.123,.155));
+    const place=vec3(.817,.794,.742).mul(tex.r.add(.16));
+    const dachy=vec3(.52,.42,.29).mul(tex.r.mul(.9).add(.55));
+    const teren=mix(mix(place,dachy,smoothstep(4,24,budynek)),vec3(.03,.086,.04),smoothstep(.15,.83,tex.g));
+    const pierzeje=vec3(.4,.25,.11).mul(okna.mul(.5).add(.75));
+    const zaDnia=mix(teren,pierzeje,brzeg).mul(sw);
+    const obraz=mix(miasto,zaDnia,dzien);
+    const mgla=smoothstep(16000,125000,odl).mul(mix(float(.36),.2,dzien));
+    const horyzont=mix(obraz.add(cieple.mul(lampy)),vec3(.026,.041,.067),mgla);
     kolor.assign(mix(kolor,horyzont,dal));
   });
 }
@@ -74,10 +88,15 @@ function materialDzielnicy(slonce,mapa) {
   mat.addEventListener('dispose',()=>mapa.dispose());
   mat.colorNode=Fn(()=>{
     const a=attribute('ulice','vec4'), p=positionGeometry;
-    const V=pozycjaWzglOka().negate().toVar(), odl=length(V).toVar();
+    const wzglOka=pozycjaWzglOka().toVar();
+    const V=wzglOka.negate().toVar(), odl=length(V).toVar();
     const N=normalize(cross(dFdx(p),dFdy(p))).toVar();
     N.mulAssign(mix(float(-1),1,step(0,dot(N,V))));
-    const E=swiatloPortu(N,slonce,.72,float(.47),false).toVar();
+    // Ten sam rachunek co `swiatloPortu(N, slonce, .72, .47, false)`, z widocznością Słońca pod ręką:
+    // daleka panorama przechodzi po niej między obrazem dnia i nocy.
+    const widocznosc=vec3(widocznoscSlonca3D(wzglOka)).toVar();
+    const E=widocznosc.mul(max(0,dot(N,slonce)).mul(.72).add(.47*.105)).toVar();
+    const dzien=luminancjaWidocznosci(widocznosc).toVar();
     // Wysoka półka ma przesunięty plan. Ten sam wybór XY obowiązuje
     // wypiek ulic, rzucanie cienia i dalekie sylwety.
     const goraDachu=step(6.5,a.z).mul(step(a.z,7.5));
@@ -117,7 +136,7 @@ function materialDzielnicy(slonce,mapa) {
       .mul(pokrycie.mul(-.69).add(1))
       .add(cieply.mul(swieci.mul(.79))).toVar();
     If(a.z.lessThan(.5).or(goraDachu.greaterThan(.5)),()=>{
-      dalszeUlice(mapa,uv,odl,V,N,X,Y,E,kolor);
+      dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,cien,kolor);
     });
     // Szerokie kasetony, pasy fasad i oświetlenie skierowane w dół.
     // Szerokość szczelin maleje razem ze śladem piksela.
@@ -202,17 +221,6 @@ function materialDzielnicy(slonce,mapa) {
 }
 
 export function nawierzchnia21(o,u,slonce,mapa,montaz) {
-  // Wysoka gęstość tylko w pobliżu oka. Wspólne krawędzie na wszystkich
-  // zmianach podziału, również przy innej wysokości tarasu w kolejnym sektorze.
-  const probki = [];
-  for (let i=-177; i<177; ++i) {
-    const d=Math.abs(i+.5);
-    const n=d<6?16:d<12?6:d<21?2:1;
-    if (d>=57 && (i+177)%3) continue;
-    for (let j=0;j<n;++j) probki.push(i+j/n);
-  }
-  probki.push(177);
-
   const etapy=[], profil=[];
   function pasek(k,wiersze,front=false) {
     const i=profil.length;
@@ -266,73 +274,160 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
     g(8,p(167,.235),p(239,0,-12));
   }
 
-  const g=new T.BufferGeometry(), kolumn=profil.length, n=probki.length*kolumn;
-  const poz=new T.BufferAttribute(new Float32Array(3*n),3).setUsage(T.DynamicDrawUsage);
-  const atrybut=new T.BufferAttribute(new Float32Array(4*n),4).setUsage(T.DynamicDrawUsage);
-  const styczna=new T.BufferAttribute(new Float32Array(2*n),2).setUsage(T.DynamicDrawUsage);
-  const indeks=new T.BufferAttribute(new Uint32Array(6*n),1).setUsage(T.DynamicDrawUsage);
+  // WIERSZE SIATKI — położenia wzdłuż orbity w sektorach, rosnąco. Przy oku gęsto i względem sektora oka (do 16 na
+  // sektor); dalej na SIATCE BEZWZGLĘDNEJ numerów sektorów: co 3 do 177 sektorów od oka, co 6 do 357, co 12 do 717,
+  // co 24 do ZASIEG (4170 km — ring znika za tarczą planety ok. 4100 km dalej po łuku). Wiersz dalekiej strefy nie
+  // przesuwa się więc z okiem (kształt stoi w miejscu), a jego przekrój czeka w pamięci. Granice portów mają własne
+  // wiersze: front miasta kończy się na nich dokładnie także przy rzadkim podziale.
+  const BLISKO=57, ZASIEG=2205;
+  const bliskie=[];
+  for (let i=-BLISKO; i<BLISKO; ++i) {
+    const d=Math.abs(i+.5);
+    const ile=d<6?16:d<12?6:d<21?2:1;
+    for (let j=0;j<ile;++j) bliskie.push(i+j/ile, i*48+j*48/ile);
+  }
+  const PORTY=[-5,10,21,31];   // granice `wPorcie21` (t = 0) w sektorach
+  const MAXW=bliskie.length/2+2*(40+30+30+62+PORTY.length+4)+2;
+  const wRel=new Float64Array(MAXW), wKlucz=new Float64Array(MAXW), wMiejsce=new Int32Array(MAXW);
+  function wiersze(sektor) {
+    let w=0;
+    const daleki=a=>{
+      const od=Math.abs(a-sektor), krok=od<177?3:od<357?6:od<717?12:24;
+      if (a-krok*Math.floor(a/krok)!==0) {
+        const i=a-o.liczba*Math.floor(a/o.liczba+.5);
+        if (!PORTY.includes(i)) return;
+      }
+      wRel[w]=a-sektor; wKlucz[w++]=a*48;
+    };
+    for (let a=sektor-ZASIEG;a<sektor-BLISKO;++a) daleki(a);
+    for (let j=0;j<bliskie.length;j+=2) { wRel[w]=bliskie[j]; wKlucz[w++]=sektor*48+bliskie[j+1]; }
+    for (let a=sektor+BLISKO;a<=sektor+ZASIEG;++a) daleki(a);
+    if (w>MAXW) throw new RangeError('Wiersze nawierzchni '+w);
+    return w;
+  }
+
+  const g=new T.BufferGeometry(), kolumn=profil.length, n=MAXW*kolumn;
+  let naWiersz=0;
+  for (const e of etapy) naWiersz+=6*e.n;
+  // AGENT: bez DynamicDrawUsage (three r183 wysyła taki atrybut w całości przy każdym rysunku) — wysyłka po `needsUpdate`.
+  const poz=new T.BufferAttribute(new Float32Array(3*n),3);
+  const atrybut=new T.BufferAttribute(new Float32Array(4*n),4);
+  const styczna=new T.BufferAttribute(new Float32Array(2*n),2);
+  const indeks=new T.BufferAttribute(new Uint32Array(naWiersz*MAXW),1);
   g.setAttribute('position',poz);
   g.setAttribute('ulice',atrybut);
   g.setAttribute('styczna',styczna);
   g.setIndex(indeks);
-  g.boundingSphere=new T.Sphere(new T.Vector3(),360000);
+  g.boundingSphere=new T.Sphere(new T.Vector3(),ZASIEG*o.krok*1.1);
   const mesh=new T.Mesh(g,materialDzielnicy(slonce,mapa));
   mesh.name='RingStocznia:21:Skorupa miasta';
   mesh.frustumCulled=false;
+
+  // PAMIĘĆ PRZEKROJÓW: wiersz zależy tylko od położenia na orbicie (kąt, zgięcie tarasu, pasaże), nie od oka ani
+  // początku siatki — przy zmianie sektora niemal wszystkie wiersze już w niej są (liczone są tylko nowe sektory),
+  // a przebudowa to przepisanie liczb z nowym początkiem. Klucz = położenie × 48 (całkowite dla każdego podziału).
+  // Miejsce wiersza użytego w bieżącej przebudowie nie jest oddawane (zegar po `pamUzyty`).
+  const PAMIEC=1024;
+  const pamYZ=new Float64Array(PAMIEC*kolumn*2), pamCDF=new Float64Array(PAMIEC*3);
+  const pamKlucz=new Float64Array(PAMIEC).fill(NaN), pamUzyty=new Int32Array(PAMIEC), miejsca=new Map();
   const q={}, koniec={}, tory=[{},{}];
+  let wolne=0, epoka=0;
+  function przekroj(klucz,s) {
+    while (pamUzyty[wolne]===epoka) wolne=(wolne+1)%PAMIEC;
+    const m=wolne;
+    wolne=(wolne+1)%PAMIEC;
+    if (pamKlucz[m]===pamKlucz[m]) miejsca.delete(pamKlucz[m]);
+    pamKlucz[m]=klucz; pamUzyty[m]=epoka;
+    miejsca.set(klucz,m);
+    const th=o.kat-s/o.r;
+    const {f,h,okap}=krawedzTarasu21(u,s,koniec);
+    pasmo21(u,s,0,tory[0]); pasmo21(u,s,1,tory[1]);
+    pamCDF[3*m]=Math.cos(th); pamCDF[3*m+1]=Math.sin(th); pamCDF[3*m+2]=f;
+    for (let k=0,i=m*kolumn*2;k<kolumn;++k,i+=2) {
+      const a=profil[k];
+      let y=a.y, z=a.z;
+      if (a.nr!==undefined) {
+        const b=tory[a.nr];
+        const skala=Math.max(0,Math.min(1,(f-.095)*3.2));
+        const t=b.t+a.dt*b.w;
+        const nad=(a.q*b.h+a.dz+11)*skala-11;
+        przekrojMiasta21(q,f,t,nad);
+        y=q.y; z=q.z;
+      } else if (a.t!==undefined) {
+        przekrojMiasta21(q,f,a.t);
+        y=q.y; z=q.z;
+      } else if (a.pion!==undefined) {
+        if (y===undefined) y=koniec.y+a.od+a.kraw*okap;
+        z=koniec.z+a.pion*h;
+      }
+      pamYZ[i]=y; pamYZ[i+1]=z;
+    }
+    return m;
+  }
+  const stalaT=Float32Array.from(profil,a=>a.t ?? 0), stalaK=Float32Array.from(profil,a=>a.k), stalaW=Float32Array.from(profil,a=>a.w);
+  // PRZEPISANIE W PORCJACH: `zacznij` ustala wiersze, `krok(n)` przepisuje kolejnych n i zwraca true po ostatnim
+  // (wtedy dopiero zmienia się zakres rysowania, położenie siatki i idzie wysyłka na kartę — w trakcie karta rysuje
+  // poprzedni stan). `ustaw` robi to samo naraz. Porcje woła przebudowa miasta (`metropolia21.js: przebudowa`).
   let poprzedni=NaN, wersja=-1;
-  function ustaw(sektor,x0,y0,pula) {
-    if (poprzedni===sektor && wersja===montaz.rewizja) return;
+  const tok={sektor:0,x0:0,y0:0,pula:null,s0:0,ile:0,j:0,v:0,ix:0};
+  function zacznij(sektor,x0,y0,pula) {
+    if (poprzedni===sektor && wersja===montaz.rewizja) return false;
     wersja=montaz.rewizja;
     poprzedni=sektor;
-    const s0 = Math.round(sektor*o.krok/u.okres)*u.okres;
-    let v=0,ix=0;
-    for (let j=0;j<probki.length;++j) {
-      const s=(sektor+probki[j])*o.krok, th=o.kat-s/o.r;
-      const c=Math.cos(th), d=Math.sin(th);
-      const {f,h,okap}=krawedzTarasu21(u,s,koniec);
-      pasmo21(u,s,0,tory[0]); pasmo21(u,s,1,tory[1]);
-      const m=(s-s0)/u.skala;
-      for (let k=0;k<kolumn;++k) {
-        const a=profil[k];
-        let y=a.y, z=a.z;
-        if (a.nr!==undefined) {
-          const b=tory[a.nr];
-          const skala=Math.max(0,Math.min(1,(f-.095)*3.2));
-          const t=b.t+a.dt*b.w;
-          const nad=(a.q*b.h+a.dz+11)*skala-11;
-          przekrojMiasta21(q,f,t,nad);
-          y=q.y; z=q.z;
-        } else if (a.t!==undefined) {
-          przekrojMiasta21(q,f,a.t);
-          y=q.y; z=q.z;
-        } else if (a.pion!==undefined) {
-          if (y===undefined) y=koniec.y+a.od+a.kraw*okap;
-          z=koniec.z+a.pion*h;
-        }
-        poz.setXYZ(v,(o.r+y)*c-x0,(o.r+y)*d-y0,z);
-        styczna.setXY(v,d,-c);
-        atrybut.setXYZW(v++,m,a.t ?? 0,a.k,a.w);
+    tok.sektor=sektor; tok.x0=x0; tok.y0=y0; tok.pula=pula;
+    tok.s0=Math.round(sektor*o.krok/u.okres)*u.okres;
+    const ile=tok.ile=wiersze(sektor);
+    tok.j=tok.v=tok.ix=0;
+    epoka++;
+    for (let j=0;j<ile;++j) {
+      const m=miejsca.get(wKlucz[j]);
+      wMiejsce[j]=m===undefined?-1:m;
+      if (m!==undefined) pamUzyty[m]=epoka;
+    }
+    return true;
+  }
+  function ustaw(sektor,x0,y0,pula) {
+    if (zacznij(sektor,x0,y0,pula)) krok(Infinity);
+  }
+  function krok(ileWierszy) {
+    const {sektor,x0,y0,pula,s0,ile}=tok, P3=poz.array, A4=atrybut.array, S2=styczna.array, IX=indeks.array;
+    const doWiersza=Math.min(ile,tok.j+ileWierszy);
+    let v=tok.v,ix=tok.ix,j=tok.j;
+    for (;j<doWiersza;++j) {
+      const s=(sektor+wRel[j])*o.krok;
+      const m=wMiejsce[j]<0?przekroj(wKlucz[j],s):wMiejsce[j];
+      const c=pamCDF[3*m], d=pamCDF[3*m+1], f=pamCDF[3*m+2];
+      const metry=(s-s0)/u.skala;
+      for (let k=0,i=m*kolumn*2;k<kolumn;++k,i+=2,++v) {
+        const r=o.r+pamYZ[i];
+        P3[3*v]=r*c-x0; P3[3*v+1]=r*d-y0; P3[3*v+2]=pamYZ[i+1];
+        S2[2*v]=d; S2[2*v+1]=-c;
+        A4[4*v]=metry; A4[4*v+1]=stalaT[k]; A4[4*v+2]=stalaK[k]; A4[4*v+3]=stalaW[k];
       }
       if (!j) continue;
-      const port=wPorcie21(o,(sektor+(probki[j-1]+probki[j])*.5)*o.krok,0);
+      const port=wPorcie21(o,(sektor+(wRel[j-1]+wRel[j])*.5)*o.krok,0);
       for (const e of etapy) {
         if (port && e.front) continue;
         if (e.nr!==undefined) {
-          const nr=sektor+Math.floor(probki[j-1]);
+          // Rzadki wiersz dalekiej strefy obejmuje wiele sektorów: obecność galerii czytamy z pierwszego.
+          const nr=sektor+Math.floor(wRel[j-1]);
           if (f===0 || !montaz.obecny(montaz.adres(nr,montaz.pola.estakada+e.nr))) continue;
         }
         for (let k=0;k<e.n;++k) {
           const l=(j-1)*kolumn+e.i+k, r=l+kolumn;
-          indeks.setX(ix++,l); indeks.setX(ix++,l+1); indeks.setX(ix++,r);
-          indeks.setX(ix++,r); indeks.setX(ix++,l+1); indeks.setX(ix++,r+1);
+          IX[ix++]=l; IX[ix++]=l+1; IX[ix++]=r;
+          IX[ix++]=r; IX[ix++]=l+1; IX[ix++]=r+1;
         }
       }
     }
+    tok.j=j; tok.v=v; tok.ix=ix;
+    if (j<ile) return false;
     g.setDrawRange(0,ix);
-    styczna.needsUpdate=indeks.needsUpdate=poz.needsUpdate=atrybut.needsUpdate=true;
+    // Na kartę idzie tylko zapisana część (wierszy bywa mniej niż miejsc).
+    zbierzZakres(poz,0,3*v); zbierzZakres(atrybut,0,4*v); zbierzZakres(styczna,0,2*v); zbierzZakres(indeks,0,ix);
     mesh.position.set(x0+pula.cx,y0+pula.cy,0);
     mesh.updateMatrix();
+    return true;
   }
-  return {mesh,ustaw};
+  return {mesh,ustaw,zacznij,krok};
 }

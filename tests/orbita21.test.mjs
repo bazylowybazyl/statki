@@ -278,7 +278,8 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
     const luk=sektor*o.krok, p=punktOrbity21(a.srodekRingu,o,luk);
     a.droga.pula.luk=luk;
     P.pozycja(p.x,p.y,0,0,false);
-    assert.ok(stan.trojkaty < 365000 && stan.instancje < 530, 'Sektor '+sektor+' kosztuje '+stan.trojkaty);
+    // Budżet z zasięgiem 177 sektorów (ZASIEG_PRZESEL): do ~410 tys. trójkątów to uproszczone przęsła dalekie.
+    assert.ok(stan.trojkaty < 790000 && stan.instancje < 2850, 'Sektor '+sektor+' kosztuje '+stan.trojkaty);
     assert.ok(stan.bramy>=2);
     assert.equal(ile(wrota),stan.bramy);
     assert.equal(ile(wnetrze),stan.bramy);
@@ -288,9 +289,9 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
   for (const sektor of [-10004,-44,-1,0,3,14,26,38,8001,10004,20009]) {
     ustaw(sektor*o.krok,1);
     // Budynki i ruch przy ulicach mają osobne bufory i budżet.
-    assert.ok(stan.trojkaty < 365000 && stan.bramy===ile(wrota));
+    assert.ok(stan.trojkaty < 790000 && stan.bramy===ile(wrota));
     assert.ok(stan.miasto.trojkaty > 190000 && stan.miasto.trojkaty < 610000);
-    assert.ok(stan.instancje < 530);
+    assert.ok(stan.instancje < 2850);
     assert.equal(new Set(adresy()).size,stan.instancje);
     const glowne=stan.trojkatyRuchu-stan.trojkatyPromow-stan.trojkatyLadowni-stan.trojkatyBram;
     assert.ok(stan.cywile > 20 && stan.cywile < 60 && glowne>15000 && glowne<85000);
@@ -349,7 +350,8 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
       assert.equal(atrybuty[j],buf.array);
       assert.ok(m.geometry.instanceCount <= buf.count);
       for (let i=0;i<m.geometry.instanceCount;i++) {
-        assert.ok(Math.hypot(buf.getX(i),buf.getY(i)) < 160000);
+        // Zasięg 177 sektorów od początku siatki: float32 trzyma tam 3 cm, a tak daleko stoją tylko modele uproszczone.
+        assert.ok(Math.hypot(buf.getX(i),buf.getY(i)) < 340000);
       }
     }
   }

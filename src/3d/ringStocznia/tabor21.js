@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { TRAFFIC_HULL_LAYOUTS } from '../../data/trafficHullLayouts.js';
 import { parseShipGlb, placeShipGlbData, shipGlbUrl, SHIP_GLB_PALETTES } from '../ships3d/ships/shipGlb.js';
 import { lukRuchu21 } from './lukTN.js';
+import { zbierzZakres } from '../zakresyWysylki.js';
 
 import { odbiorBramy21, STANOWISKA_G, SZLAKI_BRAM_21, odcinekBram21, najblizszaBrama21, pozycjaKursu21, pozycjaNaWlocie21 } from '../../game/ringStocznia/bramy21.js';
 import { planPromow21, kilometrPromu21 } from '../../game/ringStocznia/ruchPromow21.js';
@@ -60,8 +61,8 @@ function geometria(d, osie, liczba, barwy) {
   g.setAttribute('position',new THREE.BufferAttribute(xyz,3));
   g.setAttribute('normal',new THREE.BufferAttribute(nor,3));
   g.setAttribute('color',new THREE.BufferAttribute(rgba,4));
+  // AGENT: bez DynamicDrawUsage — na kartę idą tylko zajęte miejsca (`zbierzZakres` w `ustaw`), nie cały bufor co rysunek.
   const pozycje = new THREE.InstancedBufferAttribute(new Float32Array(4*liczba),4);
-  pozycje.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('osadzenie',pozycje);
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(),80000);
   g.instanceCount = 0;
@@ -246,7 +247,7 @@ export async function wczytajTabor21(uklad, material, czytaj = pobierz) {
       if(n) {
         m.position.set(x0+pula.cx,y0+pula.cy,0);
         m.updateMatrix();
-        if(p!==doki[0] && p!==doki[1]) p.a.needsUpdate=true;
+        if(p!==doki[0] && p!==doki[1]) zbierzZakres(p.a,0,4*n);
         stan.trojkatyRuchu+=n*p.koszt;
       }
     }
