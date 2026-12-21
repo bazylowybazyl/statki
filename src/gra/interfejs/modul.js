@@ -30,6 +30,7 @@ import { daneKokpitu, utworzDaneKokpitu, opisCelu, stanNapedu, utworzStanNapedu,
 import { utworzNakladke, rzutEncji } from './nakladka.js';
 import { utworzWidok, punktCelowaniaSceny } from './widok.js';
 import { NAMIAR_CIAL, PRZELACZNIKI_NAMIARU, ustawNastaweNamiaru, ladowanieWstrzymane, utworzNamiarCial, rzutujCiala, kandydatPodKursorem, krokNamiaruCial, ppmWcisniety, ppmRuch, ppmPuszczony } from './namiarCial.js';
+import { podlaczRadar3D } from './radar3d.js';
 
 const RADAR_MS = 100;
 const KOKPIT_MS = 33;
@@ -143,6 +144,7 @@ export const modulInterfejsu = {
         } catch (e) { ctx.zglos?.(`interfejs: przełącznik ${p.id} — ${e?.stack || e}`); }
       }
     }
+    I.radar3d = podlaczRadar3D(ctx, kp, I.sw, I.env);     // radar w kopule: 3D (dwa warianty) albo dawna tarcza 2D
     if (panelNapedu && kp.host && typeof ResizeObserver === 'function') {
       const ustawPod = () => {
         const r = panelNapedu.getBoundingClientRect();
@@ -272,6 +274,7 @@ export const modulInterfejsu = {
         ctx.fiz.gracz?.d.klucz === 'atlas' ? ctx.fiz.superbronie?.stan : ctx.fiz.gracz?.deimos?.stan);
       I.pomiar.kokpitMs = performance.now() - t2;
     }
+    I.radar3d.klatka(t);
     // nakładka co klatkę (pozy tej klatki)
     const m = ctx.S.mysz, r = I.weRys;
     r.widok = I.widok; r.swiat = I.sw; r.namiar = I.namiar; r.skaner = I.sk; r.czas = I.czas;
@@ -391,6 +394,7 @@ export const modulInterfejsu = {
         if (!wl) ctx.kanwa.style.cursor = 'crosshair';
         return wl;
       },
+      radar3d: I.radar3d?.hak || null,
       zasiegRadaru: (r) => { I.kokpit.setRadarRange(r); return I.kokpit.getRadarRange(); },
       /** PPM trzymany / puszczony (narzędzia: w stanie zablokowanym PPM nic nie robi — czujka niewpięta). */
       ppm(wl = true) { ctx.S.mysz.prawy = !!wl; return wl; }

@@ -31,7 +31,9 @@
 // celów automatu { ids, n, namiar } — namiar T / Tab wrogi pierwszy, potem wskazane; obiekt trwały, tylko odczyt),
 // komunikatWalki(txt, kolor) (moduł walki: napis przy celowniku na ~2 s — kolor '' albo 'poza'; bomby piszą tędy),
 // encjeDodatkowe (moduł myśliwców: encje interfejsu maszyn — tablica trwała, odświeżana w `poKamerze` przed interfejsem;
-// interfejs trzyma je OSOBNO — `sw.maszyny`: radar i kwadraty IFF; namiar T / Tab, skan X i czujniki — tylko okręty).
+// interfejs trzyma je OSOBNO — `sw.maszyny`: radar i kwadraty IFF; namiar T / Tab, skan X i czujniki — tylko okręty),
+// celeFabuly (moduł interfejsu: Map klucz → { okret: id okrętu świata | entity: { x, y, z } w układzie gry, label } — cele
+// misji na radarze 3D kokpitu własnym znakiem, także poza zasięgiem; misja tylko dopisuje i usuwa wpisy).
 //
 // PRZEŁĄCZNIKI W GRZE (decyzja użytkownika 2026-12-14 — wariant do oceny = przełącznik w grze, nie `?x=`): moduł rejestruje
 // swój w `start(ctx)` JEDNĄ instrukcją, np.

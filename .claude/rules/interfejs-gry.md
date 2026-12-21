@@ -4,6 +4,9 @@ paths:
   - "tests/graInterfejs.test.mjs"
   - "src/gra/perf/**"
   - "tests/perfGry.test.mjs"
+  - "src/ui/radar3d/**"
+  - "tests/radar3d*.test.mjs"
+  - "scripts/webgpu/radar3d-*"
 ---
 
 # Interfejs nowej gry: kokpit, radar, skan X, namiar, znaczniki, celownik (krok 4 planu)
@@ -259,6 +262,31 @@ paths:
      ich środek z rzutu 3D albo z punktu płaszczyzny pod nimi (do decyzji przy obrazie: koło granicy leży na płaszczyźnie).
   6. Sprawdzanie: WGSL w Node (`tests/kontaktyCzujnikow.test.mjs` — bez `pow`, stałe nazwy bloków, czas budowy), scena
      `czujka` w `gra-zrzuty.mjs` w stanie zablokowanym i wolnym, 0 pipeline'ów synchronicznych, koszt GPU przy 5120 × 1440.
+
+## Radar 3D w kopule (2026-12-21, dwa warianty do wyboru użytkownika)
+
+- Słowa użytkownika: „radar 3d na srodku zamiast tego starego 2d - proste a sktuteczne. […] bedzie mozna na nim wykryc
+  smugglera i go namierzyc.”; „wybierzemy lepszy radar”.
+- PRZEŁĄCZNIK W GRZE „Radar kokpitu” (F2, `radarKokpitu`, `naZywo`): 3D · A (domyślny), 3D · B, 2D dawny. TYMCZASOWY —
+  czeka na wybór użytkownika; potem zostaje jeden obraz, a wpis i przegrane warianty znikają z gry.
+- WSPÓLNE DLA WARIANTÓW: zbieranie (`radarFeed`), śledzenie (`radarTracker`), zasięg, klik = namiar (ta sama droga co ślad
+  tarczy 2D: `cockpitUI.selectRadarTrack`), kółko = zasięg. Wariant wymienia TYLKO obraz i wskazywanie kontaktu: fabryka
+  → `{ nazwa, rysuj(ctx, we), wskaz(x, y, promień), wskazania(), zmianaKadru?() }`; wejście `we`, układy i zasady —
+  nagłówek `src/ui/radar3d/kontrakt.js`. Canvas 2D (bez drugiej kanwy WebGL / WebGPU i bez pipeline'ów).
+- PLIKI: `src/ui/radar3d/` — `kontrakt.js` (czysty), `widok.js` (`RadarKokpitu`, podklasa `CockpitRadar`: krok śledzenia
+  z kokpitu ~30 Hz, `klatka()` co klatkę gry), `plotno.js` (DOM: płótno 236 × 130 u na widocznej części kopuły, mysz),
+  `napisy.js` (nazwa · km · Δz), `a/`, `b/` — warianty; klej gry `src/gra/interfejs/radar3d.js`, podkład
+  `terenRadaru.js` (Słońce, planety, Planeta 21, ringi „Halo”, ring Terra Novy z kanałem, pasy).
+- RYTM: rysunek tylko po kroku śledzenia, przy obrocie widoku > 1/4 px na obwodzie i ruchu kursora — obrót kamery płynny
+  przy każdym FPS, dane dalej ~10 Hz. H (`bez-hud`) wstrzymuje rysunek.
+- ORIENTACJA 3D: KAMERA (domyślna — prawo ekranu gry = prawo radaru, z `t.cam.prawo`, więc także przy kamerze za rufą w
+  ringu i w wolnej) → H-UP → N-UP; własny zapis (`hullfall.radar3d.orientacja`), 2D ma swoje H-UP / N-UP.
+- CELE FABUŁY: `ctx.celeFabuly` — Map klucz → `{ okret: id okrętu świata | entity: encja albo punkt { x, y, z } w układzie
+  gry, label }`. Radar pokazuje je własnym znakiem (także poza zasięgiem), a okręt z listy śledzi stale. Misja tylko
+  dopisuje i usuwa wpisy.
+- SPRAWDZANIE: `node --test tests/radar3d.test.mjs tests/radar3dA.test.mjs tests/radar3dB.test.mjs`; podgląd bez gry (kilka
+  sekund, te same sceny co testy) `node scripts/webgpu/radar3d-podglad.mjs --warianty a,b [--sceny …] [--koszt 1]`; hak
+  `__gra.interfejs.radar3d` (`stan()`, `wskazania()`, `orientacja(o)`).
 
 ## Nakładka wydajności (P)
 

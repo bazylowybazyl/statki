@@ -78,12 +78,16 @@ export class CockpitRadar {
     this.hover.y = y;
   }
 
+  /** Napis przycisku orientacji w kokpicie. */
+  get orientLabel() {
+    return this.orient === 'north' ? 'N-UP' : 'H-UP';
+  }
+
   /**
-   * Krok i rysunek. feed — radarFeed.feed (gra), opts: { mode: 'dome'|'full', dpr, shrink, now (ms) }.
+   * Krok bez rysunku: orientacja, płynny zasięg i śledzenie. Zwraca klatkę widoku (`this.frame`). Wspólny dla tarczy 2D
+   * (`render`) i radaru 3D kokpitu (src/ui/radar3d/) — obraz się zmienia, śledzenie i zasięg nie.
    */
-  render(ctx, W, H, feed, opts = {}) {
-    if (!ctx || !feed) return null;
-    const now = Number(opts.now) || (typeof performance !== 'undefined' ? performance.now() : 0);
+  step(feed, now) {
     const dtReal = this.lastNow > 0 ? Math.min(0.25, Math.max(0, (now - this.lastNow) / 1000)) : 0;
     this.lastNow = now;
     const dt = feed.paused ? 0 : dtReal;
@@ -113,6 +117,21 @@ export class CockpitRadar {
     f.orient = this.orientBlend > 0.5 ? 'head' : 'north';
     f.range = this.rangeShown;
     f.settled = settled;
+    f.time = this.tracker.time;
+    f.world = feed.world;
+    f.overlay = feed.overlay;
+    this.stats.stepMs = t1 - t0;
+    return f;
+  }
+
+  /**
+   * Krok i rysunek. feed — radarFeed.feed (gra), opts: { mode: 'dome'|'full', dpr, shrink, now (ms) }.
+   */
+  render(ctx, W, H, feed, opts = {}) {
+    if (!ctx || !feed) return null;
+    const now = Number(opts.now) || (typeof performance !== 'undefined' ? performance.now() : 0);
+    const f = this.step(feed, now);
+    const t1 = typeof performance !== 'undefined' ? performance.now() : 0;
     f.mode = opts.mode === 'full' ? 'full' : 'dome';
     if (f.mode === 'full') this.fullAt = now;
     f.domeCut = f.mode === 'dome' && opts.domeCut !== false && now - this.fullAt > DOME_SETTLE_MS;
@@ -122,13 +141,9 @@ export class CockpitRadar {
     const u = Math.min(W, H) / 280;
     f.fontPx = Math.max(10 * dpr / shrink, 8.6 * u / Math.sqrt(shrink));
     f.symbolScale = 1 / Math.sqrt(shrink);
-    f.time = this.tracker.time;
     f.hover = f.mode === 'full' ? this.hover : null;
-    f.world = feed.world;
-    f.overlay = feed.overlay;
     this.display.draw(ctx, W, H, f);
     const t2 = typeof performance !== 'undefined' ? performance.now() : 0;
-    this.stats.stepMs = t1 - t0;
     this.stats.drawMs = t2 - t1;
     return f;
   }

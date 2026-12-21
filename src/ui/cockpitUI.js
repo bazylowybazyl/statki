@@ -1024,7 +1024,7 @@ export class CockpitUI {
   // H-UP (dziób do góry — kopuła pokazuje to, co przed okrętem) ↔ N-UP (jak ekran gry).
   toggleRadarOrient() {
     const orient = this.radar.toggleOrient();
-    if (this.els.rdOrient) this.els.rdOrient.textContent = orient === 'north' ? 'N-UP' : 'H-UP';
+    if (this.els.rdOrient) this.els.rdOrient.textContent = this.radar.orientLabel;
     this.lastRadarDraw = 0;
     return orient;
   }
@@ -1472,7 +1472,7 @@ export class CockpitUI {
       this.cache.rdRange = rangeText;
       this.els.rdRange.textContent = rangeText;
     }
-    const orientText = this.radar.orient === 'north' ? 'N-UP' : 'H-UP';
+    const orientText = this.radar.orientLabel;
     if (this.cache.rdOrient !== orientText && this.els.rdOrient) {
       this.cache.rdOrient = orientText;
       this.els.rdOrient.textContent = orientText;
@@ -1602,7 +1602,11 @@ export class CockpitUI {
   selectRadarContact(event) {
     const p = this.radarCanvasPoint(event);
     const scale = this.els.radarCanvas.width / 280;
-    const track = this.radar.pick(p.x, p.y, 7 * scale);
+    this.selectRadarTrack(this.radar.pick(p.x, p.y, 7 * scale));
+  }
+
+  // Ślad radaru → wybrany kontakt (klik w tarczę 2D i w radar 3D kokpitu — src/ui/radar3d/plotno.js).
+  selectRadarTrack(track) {
     const entity = track?.key || null;
     if (!entity || track.kind === 'missile') return;
     const type = track.kind === 'station' ? 'station' : track.aff === 'friendly' ? 'friendly' : 'hostile';
