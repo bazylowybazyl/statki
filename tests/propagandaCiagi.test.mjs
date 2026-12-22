@@ -9,6 +9,10 @@ import { montazOrbity21, planOrbity21 } from '../src/game/ringStocznia/orbita21.
 import { PLAN_TN, rozwiniecie21, zgiecie21 } from '../src/game/ringStocznia/dzielnice21.js';
 import { lukBramy21, najblizszaBrama21 } from '../src/game/ringStocznia/bramy21.js';
 import { TASMA, zlozTasmy } from '../src/3d/propaganda/tasma.js';
+import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
+import { lunaCiagu, materialCiagu, uniformyCiagow } from '../src/3d/propaganda/materialyCiagow.js';
+import { materialNosnika } from '../src/3d/propaganda/materialy.js';
 
 const plik = (p) => readFileSync(new URL('../' + p, import.meta.url));
 const { orbita: o } = planOrbity21({ x: 0, y: 0, R: 5675000 }, { x: 1e9, y: 0 }, { dlugosc: 13584, gruboscBramy: 600, odRingu: 0, polowaObrysu: 9000 });
@@ -33,7 +37,7 @@ test('Ciągi omijają okładziny portów, halę i przemysł przy bramach; naprze
   const U = nowy(); U.ustaw(4000); assert.equal(wszystkie(U.listy.Gzyms).filter((q) => q.od <= 2).length, 0, 'R01');
   U.ustaw(o.hala); assert.equal(wszystkie(U.listy.Gzyms).filter((q) => q.od <= 3).length, 0, 'hala C');
   const s = lukBramy21(o, 6); U.ustaw(s); const g = wszystkie(U.listy.Gzyms).filter((q) => Math.abs(Math.abs(q.r) - Math.abs(s - U.s0)) < 1200 && q.od <= 1);
-  assert.equal(g.filter((q) => q.znak === 1).length, 0); const m = g.filter((q) => q.znak === -1); assert.ok(m.length > 0 && m.every((q) => q.tresc === NUMERY_TRESCI.powitanie));
+  assert.equal(g.filter((q) => q.znak === 1).length, 0); const m = g.filter((q) => q.znak === -1); assert.ok(m.length > 0 && m.every((q) => q.tresc === NUMERY_TRESCI.powitanie)); assert.equal(wszystkie(U.listy.Gzyms).filter((q) => q.tresc === NUMERY_TRESCI.cisza && q.od <= 4).length, 2);
 });
 
 test('Korona nawisu stoi tylko nad zawiniętym miastem, pałace i chorągwie mają swoje działki', () => {
@@ -49,7 +53,7 @@ test('Zniszczone żebro i pałac tracą ekran, a sąsiedni sektor nie przebudowu
 
 test('Każda frakcja ma hasła we wszystkich rzędach, a taśma zawija się bez szwu', () => {
   for (const f of Object.keys(TASMY_FRAKCJI)) for (const r of RZEDY_TASMY) assert.ok(TASMY_FRAKCJI[f][r]?.length, `${f}/${r}`);
-  for (const c of CIAGI) assert.ok(TRESCI_CIAGOW[c.tresc] && (!c.przyBramie || TRESCI_CIAGOW[c.przyBramie]), c.id);
+  for (const c of CIAGI) assert.ok([c.tresc, c.przyBramie, c.przerwa].flat().filter(Boolean).every((t) => TRESCI_CIAGOW[t]), c.id);
   const t = zlozTasmy('terra_nova', { okret: 'ŻÓŁW' }); assert.equal(t.dane.length, TASMA.W * TASMA.rzad * TASMA.rzedow * 4);
   for (const r of RZEDY_TASMY) for (const h of t.hasla[r]) assert.ok(h.pol > .02 && h.pol < .5 && h.x > 0 && h.x < 1);
   // barwa planszy po obu stronach zawinięcia różni się najwyżej o jeden piksel krawędzi
@@ -60,4 +64,17 @@ test('Plik modeli ma szkło i ramę każdego rodzaju w każdym poziomie szczegó
   const b = plik('assets/propaganda/ciagi.glb'), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()), n = new Set(j.nodes.map((q) => q.name));
   for (const [r, d] of Object.entries(RODZAJE_CIAGU)) { assert.ok(n.has('Lico-' + r), r); for (let l = 0; l <= d.lod.length; l++) assert.ok(n.has(`Rama-${r}-${l}`), `${r} ${l}`); }
   for (const nd of j.nodes.filter((q) => q.name.startsWith('Lico-Gzyms'))) { const a = j.accessors[j.meshes[nd.mesh].primitives[0].attributes.POSITION]; assert.ok(a.max[1] <= -1150, 'gzyms zostawia wolną skrajnię toru'); }
+});
+
+test('WGSL: ekran ciągu, elewacja i rama budują się i mieszczą się w limitach karty', () => {
+  const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } }, r = new THREE.WebGPURenderer({ canvas }); r.hasFeature = () => false;
+  const zw = (k) => new THREE.BufferAttribute(new Float32Array(3 * k), k), b = new THREE.InstancedInterleavedBuffer(new Float32Array(16), 8, 1), g = new THREE.InstancedBufferGeometry();
+  for (const [n, a] of Object.entries({ position: zw(3), normal: zw(3), color: zw(4), lico: zw(3), osadzenie: new THREE.InterleavedBufferAttribute(b, 4, 0), tresc: new THREE.InterleavedBufferAttribute(b, 4, 4) })) g.setAttribute(n, a);
+  const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1), v = (...x) => uniform(new THREE.Vector3(...x)), U = { slonce: v(0, 0, 1), zegar: uniform(0), noc: uniform(1), dzien: uniform(1), holo: v(0, 1, 1) }, C = uniformyCiagow(), t = { tasma: tex(), pano: tex(), flota: tex() };
+  const lista = { ciag: materialCiagu({ ...t, C, U }), elewacja: materialCiagu({ ...t, C, U, elewacja: true }), rama: materialNosnika({ blacha: tex(), biura: tex(), U, obrazCiagu: lunaCiagu({ tasma: t.tasma, pano: t.pano, C }) }) };
+  for (const [n, m] of Object.entries(lista)) {
+    const s = new THREE.Mesh(g, m), q = r.backend.createNodeBuilder(s, r); q.material = m; q.scene = new THREE.Scene(); q.camera = new THREE.PerspectiveCamera(); q.context.material = m; q.build();
+    assert.match(q.fragmentShader, /fn main/, n); assert.doesNotMatch(q.fragmentShader + q.vertexShader, /undefined|NaN/, n); if (process.env.WGSL) console.log(n, q.vertexShader.slice(-2600), '\n----\n', q.fragmentShader.slice(0, 1500));
+    const buf = new Set([...q.fragmentShader.matchAll(/var<uniform>/g)].map((x) => x.index)).size; assert.ok(buf <= 12, `${n}: ${buf} buforów uniformów`);
+  }
 });

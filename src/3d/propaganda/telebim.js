@@ -26,7 +26,7 @@ export class Telebim {
     // komórki w 0…1 atlasu: róg lewy dolny (y w górę) i rozmiar; `okna` — to samo dla materiału ekranu (v w dół)
     this.komorki = Array.from({ length: 4 }, (_, i) => { const x = i % kol, y = (i / kol) | 0, w = W / kol, h = H / wier; return new THREE.Vector4((x * w + odstep) / W, 1 - ((y + 1) * h - odstep) / H, (w - 2 * odstep) / W, (h - 2 * odstep) / H); });
     this.czasy = Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0));
-    this.wezly = { film: texture(film || pusty, vec2(0)), sdf: texture(sdf, vec2(0)), czasy: uniformArray(this.czasy, 'vec4').setName('prCzasy'), komorki: uniformArray(this.komorki, 'vec4').setName('prKomorki') };
+    this.wezly = { film: texture(film || pusty, vec2(0)), pano: texture(pusty, vec2(0)), sdf: texture(sdf, vec2(0)), czasy: uniformArray(this.czasy, 'vec4').setName('prCzasy'), komorki: uniformArray(this.komorki, 'vec4').setName('prKomorki') };
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.bufor = new THREE.InstancedInterleavedBuffer(new Float32Array(LICZB * MAX_WARSTW * 4), LICZB, 1);
     for (const [nazwa, od] of POLA) g.setAttribute(nazwa, new THREE.InterleavedBufferAttribute(this.bufor, 4, od));
@@ -38,6 +38,8 @@ export class Telebim {
   }
   /** Tekstura filmu od strony (VideoTexture) albo `null`. */
   ustawFilm(t) { this.wezly.film.value = t || this.pusty; }
+  /** Panorama do układu „widok” (ta sama tekstura co w ciągach). */
+  ustawPanorame(t) { this.wezly.pano.value = t || this.pusty; }
   async rozgrzej(renderer) {
     const poprz = renderer.getRenderTarget(), n = this.g.instanceCount; this.g.instanceCount = 2; let p;
     renderer.setRenderTarget(this.cel);

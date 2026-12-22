@@ -281,15 +281,75 @@ def proporzec(w, h):
     return zrob, lambda: szyba([(w / 2, 1.9, 0), (-w / 2, 1.9, 0), (-w / 2, 1.9, h), (w / 2, 1.9, h)], [(0, 1), (0, 0), (h, 0), (h, 1)])
 
 
+# ---------------------------------------------------------------- BRAMA: wstęga na łuku portalu G, od stopy filara do godła i z powrotem
+# Łuk z r01-portal.py: środki naroży (±1180, 770), kliny ceramiczne r 1063…1498 z licem 2492 m przed progiem. Ekran zajmuje środek klinów.
+BR0, BR1, BR_WYS = 1172, 1392, 220
+BR_DL = 1180 + pi / 2 * (BR0 + BR1) / 2 + 1290
+
+
+def luk_bramy(q, r):
+    """Punkt łuku: q — metry od zwornika po osi wstęgi (minus = lewa strona patrzącego z przodu, czyli +X), r — promień; (x, z, u, t) jak w ptl21_tor."""
+    zn, a = (1 if q < 0 else -1), abs(q); rm = (BR0 + BR1) / 2
+    if a <= 1180: return zn * a, 770 + r, 0
+    k = (a - 1180) / rm
+    if k <= pi / 2: return zn * (1180 + r * sin(k)), 770 + r * cos(k), sin(k)
+    return zn * (1180 + r), 770 - (a - 1180 - rm * pi / 2), 1
+
+
+def brama_lico():
+    """Dwa łuki: od strony kosmosu (czoło portalu) i od strony kanału (to samo czoło odwrócone i spłaszczone jak w ptl21_sekcja)."""
+    ods = [1330 + (BR_DL - 1330) * i / 34 for i in range(35)]
+    for kanal in (0, 1):
+        def p(q, r):
+            x, z, u = luk_bramy(q, r); y = 2499 * (1 - .093 * u ** 4); return (-x, 3020 - y * (1360 / 2440), z) if kanal else (x, 10500 + y, z)
+        for znak_ in (-1, 1):
+            for a, b in zip(ods, ods[1:]):
+                q0, q1 = (-b, -a) if znak_ < 0 else (a, b); szyba([p(q1, BR0), p(q0, BR0), p(q0, BR1), p(q1, BR1)][::1], [(q1, 0), (q0, 0), (q0, 1), (q1, 1)])
+
+
+def brama(L):
+    n = 34 if L == 0 else 12; ods = [1322 + (BR_DL + 8 - 1322) * i / n for i in range(n + 1)]
+    for kanal in (0, 1):
+        def p(q, r, w):
+            x, z, u = luk_bramy(q, r); y = (2490 + w) * (1 - .093 * u ** 4); return (-x, 3020 - y * (1360 / 2440), z) if kanal else (x, 10500 + y, z)
+        for zn in (-1, 1):
+            for r0, r1, w0, w1, m in ((BR0 - 17, BR0 - 2, -6, 20, porcelain), (BR1 + 2, BR1 + 17, -6, 20, porcelain), (BR0 - 11, BR0 - 7, 19, 23, brass), (BR1 + 7, BR1 + 11, 19, 23, brass), (BR0 - 2, BR1 + 2, -8, 4, graphite)):
+                if L and m is brass: continue
+                pr = [(r0, w0), (r1, w0), (r1, w1), (r0, w1)]; v = [p(zn * q, r, w) for q in ods for r, w in pr]; f = [(0, 1, 2, 3), tuple(len(v) - 4 + i for i in (3, 2, 1, 0))]
+                for j in range(0, len(v) - 4, 4):
+                    for i in range(4): f.append((j + i, j + 4 + i, j + 4 + (i + 1) % 4, j + (i + 1) % 4))
+                emit(v, f if (zn > 0) != bool(kanal) else [tuple(reversed(q)) for q in f], m)
+            if L == 0:
+                for i, q in enumerate(ods[::2]):
+                    for r, m, w in ((BR0 - 9, strip, 24), (BR1 + 9, soft, 24)): a, b = p(zn * (q - 14), r, w), p(zn * (q + 14), r, w); beam(a, b, 5, m, 3)
+
+
+# ---------------------------------------------------------------- NIEBO: sztuczne niebo na podsufitce nawisu, dla mieszkańców pod nim
+# Podsufitka leży 472 m pod krawędzią dachu, od −2233 do +130 m od niej (nawierzchnia21.js); początek modułu jak w koronie.
+NB_Y0, NB_Y1, NB_Z = -2060, 40, -481
+
+
+def niebo_lico(): szyba([(POL, NB_Y0, NB_Z), (-POL, NB_Y0, NB_Z), (-POL, NB_Y1, NB_Z), (POL, NB_Y1, NB_Z)], [(-POL, 0), (POL, 0), (POL, 1), (-POL, 1)])
+
+
+def niebo(L):
+    for i in range(4): block(-POL + 946 * (i + .5) / 4, (NB_Y0 + NB_Y1) / 2, NB_Z - 9, 11 if L == 0 else 16, NB_Y1 - NB_Y0, 17, porcelain)
+    for i in range(6 if L == 0 else 3):
+        y = NB_Y0 + (NB_Y1 - NB_Y0) * i / (5 if L == 0 else 2); block(0, y, NB_Z - 14, 946, 16, 22, champagne)
+        if L == 0:
+            for j in range(4): block(-POL + 946 * j / 4 + 118, y, NB_Z - 16, 120, 5, 2.4, strip)
+            for j in range(4): drum(-POL + 946 * (j + .5) / 4, y, NB_Z - 22, 15, 9, brass, 16); drum(-POL + 946 * (j + .5) / 4, y, NB_Z - 24, 10, 2.2, polar, 16)
+
+
 MODULY = {'Gzyms': (gzyms, lambda: skos_szyba(GZ, GZ_ODC, GZ.wys), 3), 'Okno': (okno, okno_szyba, 3), 'Korona': (korona, lambda: skos_szyba(KO, ((-POL, POL),), KO.wys), 3),
-          'Helios': (helios, None, 1), 'Forum': (forum, None, 1), 'Selene': (selene, None, 1), 'Proporzec': (*proporzec(24, 150), 1), 'ProporzecD': (*proporzec(38, 236), 1)}
+          'Helios': (helios, None, 1), 'Forum': (forum, None, 1), 'Selene': (selene, None, 1), 'Proporzec': (*proporzec(24, 150), 1), 'ProporzecD': (*proporzec(38, 236), 1), 'Brama': (brama, brama_lico, 2), 'Niebo': (niebo, niebo_lico, 2)}
 
 if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]; bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(); ob = []
     for n in (arg[1].split(',') if len(arg) > 1 else MODULY):
         rama, szkla, poz = MODULY[n]
         if szkla:
-            szkla(); o, pr = zloz_lico('Lico-' + n); ob.append(o)
+            szkla(); o, pr = zloz_lico('Lico-' + n, {'Brama': 110, 'Niebo': 160, 'Korona': 40, 'Okno': 36}.get(n, 24)); ob.append(o)
             for L in range(poz): rama(L); ob.append(zloz(f'Rama-{n}-{L}', pr))
         else:                                                                     # pałac: listwy i szkło powstają razem
             rama(); bufor = [list(t) for t in (V, F, M)]; V.clear(); F.clear(); M.clear(); o, pr = zloz_lico('Lico-' + n); ob.append(o)

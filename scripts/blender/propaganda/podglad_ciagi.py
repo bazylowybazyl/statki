@@ -49,12 +49,18 @@ def kanal(okna):
 
 
 def nawis():
-    for i in range(-5, 8): daj(moje, 'Rama-Korona-0', i * 946); daj(moje, 'Lico-Korona', i * 946); daj(ring, f'Bulwar-{i % 3}', i * 946); daj(ring, f'Loggia-{i % 3}', i * 946)
+    for i in range(-5, 8):
+        daj(moje, 'Rama-Korona-0', i * 946); daj(moje, 'Lico-Korona', i * 946); daj(ring, f'Bulwar-{i % 3}', i * 946); daj(ring, f'Loggia-{i % 3}', i * 946); daj(moje, 'Rama-Niebo-0', i * 946); daj(moje, 'Lico-Niebo', i * 946)
+        if i % 2 == 0: daj(ring, 'Konsola', i * 946 + 473, 190 - 2878, -844)
     p = [(190 - 2878, -844), (190 - 2878, -656), (190 - 2424, -472), (130, -472), (145, -454), (346, -404), (346, -41), (290, -3), (0, 0), (-900, 0)]; w = bpy.data.meshes.new('okap'); v = [(x * K, y * K, z * K) for x in (-6000, 9000) for y, z in p]
     w.from_pydata(v, [], [(i, i + 1, len(p) + i + 1, len(p) + i) for i in range(len(p) - 1)]); sc.collection.objects.link(bpy.data.objects.new('okap', w))
 
 
-UJ = {'kanal': (lambda: kanal(False), [((-900, 500, 700), (1800, -1300, -900)), ((250, -500, -500), (900, -1250, -800))]),
+def brama(): daj(ring, 'Portal'); daj(ring, 'Przelot', 1892); daj(ring, 'Odprawa', -1892); daj(moje, 'Rama-Brama-0'); daj(moje, 'Lico-Brama')
+
+
+UJ = {'brama': (brama, [((-1500, 21000, 1500), (0, 12900, 700)), ((1900, 15200, 900), (1500, 12900, 1500)), ((700, -1500, 900), (0, 2000, 1100))]), 'niebo': (nawis, [((-2600, 2600, -3000), (900, -900, -500)), ((-500, 200, -900), (700, -900, -480))]),
+      'kanal': (lambda: kanal(False), [((-900, 500, 700), (1800, -1300, -900)), ((250, -500, -500), (900, -1250, -800))]),
       'okno': (lambda: kanal(True), [((-900, 700, 700), (2300, -1300, -1400)), ((1500, 300, -1100), (2400, -1260, -1450))]),
       'korona': (nawis, [((-2500, 5200, -4200), (900, 380, -240)), ((-900, 1300, -900), (300, 400, -230)), ((-700, 900, 300), (400, 330, -100))]),
       **{nz: ((lambda i, nz: lambda: (daj(ring, f'Arkadia-{i}'), daj(moje, f'Rama-{nz}-0'), daj(moje, f'Lico-{nz}')))(i, nz), [((-900, 1900, 900), (0, 0, 150)), ((250, 620, 260), (-60, 100, 190))]) for i, nz in enumerate(('Helios', 'Forum', 'Selene'))}}

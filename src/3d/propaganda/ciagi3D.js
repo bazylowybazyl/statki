@@ -7,28 +7,33 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { loadTexture } from '../canvas2d.js';
 import { FRAKCJE_PROPAGANDY } from '../../data/propaganda.js';
-import { RODZAJE_CIAGU, RZEDY_TASMY, TRESCI_CIAGOW } from '../../data/propagandaCiagi.js';
+import { CIAGI, RODZAJE_CIAGU, RZEDY_TASMY, TRESCI_CIAGOW } from '../../data/propagandaCiagi.js';
 import { barwa } from './uklady.js';
 import { materialNosnika } from './materialy.js';
-import { FLOTA, HASEL_MAX, TRESCI_MAX, lunaCiagu, materialCiagu, uniformyCiagow } from './materialyCiagow.js';
+import { FLOTA, TRESCI_MAX, lunaCiagu, materialCiagu, uniformyCiagow } from './materialyCiagow.js';
 import { TASMA, zlozTasmy } from './tasma.js';
 
-const REKORD = 8, mod1 = (x) => x - Math.floor(x), TRESCI = Object.entries(TRESCI_CIAGOW);
-/** Hasła elewacji: rzędy, z których pałace biorą hasło na zmianę. */
-const RZEDY_HASEL = ['niebo', 'dom', 'flota', 'podroz'], PALACE = new Set(['Helios', 'Forum', 'Selene']);
+const REKORD = 8, mod1 = (x) => x - Math.floor(x), TRESCI = Object.entries(TRESCI_CIAGOW), RZAD_TRESCI = TRESCI.map(([, c]) => RZEDY_TASMY.indexOf(c.tasma)), RZAD_ALARMU = RZEDY_TASMY.indexOf('alarm'), TRYBY = Object.freeze({ bieg: 0, cisza: 1, widok: 2 });
+/** Nośniki, których szkło kładzie się na okna budynku. */
+const RODZAJ_PALACU = ['Helios', 'Forum', 'Selene'], PALACE = new Set(RODZAJ_PALACU);
 const PREDKOSC_ALARMU = 5200;
 
 /** Geometria z pliku: UV (glTF, v w dół) → atrybut `lico` (metry, 0…1, wysokość) dla szkła albo (łuna, metry, 0) dla ramy. */
 function zLicem(g, wys) { const uv = g.attributes.uv, n = uv.count, d = new Float32Array(n * 3); for (let i = 0; i < n; i++) { d[i * 3] = uv.getX(i); d[i * 3 + 1] = uv.getY(i); d[i * 3 + 2] = wys; } g.setAttribute('lico', new THREE.BufferAttribute(d, 3)); g.deleteAttribute('uv'); return g; }
 
+/** Obraz ciągu: sRGB, zawijany w poziomie, z mipmapami. */
+export const wczytajObraz = (core, baza, n) => new Promise((ok, zle) => { const t = loadTexture(baza + n, () => { Object.assign(t, { name: `propaganda ${n}`, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: Math.min(8, core.getMaxAnisotropy?.() || 8) }); t.needsUpdate = true; ok(t); }, zle); });
+
 export class Ciagi3D {
   constructor({ core, U, blacha, biura, frakcja = 'terra_nova', srodek, orbita, uklad }) {
     Object.assign(this, { core, U, blacha, biura, frakcja, srodek, orbita: orbita, uklad }); this.C = uniformyCiagow(); this.partie = {}; this.siatki = []; this.sOka = null; this.okret = '';
     this.reakcjaStan = null; this.przejscie = null; this.stan = { moduly: 0, trojkaty: 0, przebudowy: 0, sektor: NaN };
-    TRESCI.forEach(([, t], i) => { if (i >= TRESCI_MAX) throw new Error('propaganda: za dużo treści ciągów'); });
+    if (TRESCI.length > TRESCI_MAX) throw new Error('propaganda: za dużo treści ciągów');
+    // wysokość ekranu dla każdej treści: z pierwszego ciągu, który ją pokazuje (taśma skaluje się do wysokości)
+    this.wysTresci = TRESCI.map(([id]) => { const c = CIAGI.find((q) => q.tresc === id || q.przyBramie === id || q.przerwa === id || q.tresc.includes?.(id)); return RODZAJE_CIAGU[c?.rodzaj === 'Palac' ? RODZAJ_PALACU[c.tresc.indexOf(id)] : c?.rodzaj]?.wys || 148; });
   }
   async wczytaj(baza) {
-    const obraz = (n, srgb = true) => new Promise((ok, zle) => { const t = loadTexture(baza + n, () => { Object.assign(t, { name: `propaganda ${n}`, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: Math.min(8, this.core.getMaxAnisotropy?.() || 8) }); t.needsUpdate = true; ok(t); }, zle); });
+    const obraz = (n) => wczytajObraz(this.core, baza, n);
     const [glb, pano, flota] = await Promise.all([new GLTFLoader().loadAsync(`${baza}ciagi.glb`), obraz('panorama-chmury.webp'), obraz('flota-szyk.webp')]); this.pano = pano; this.flota = flota;
     const q = this.zlozone = zlozTasmy(this.frakcja), t = this.tasma = new THREE.DataTexture(q.dane, q.W, q.H, THREE.RGBAFormat);
     Object.assign(t, { name: 'propaganda taśmy haseł', wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: Math.min(8, this.core.getMaxAnisotropy?.() || 8), needsUpdate: true });
@@ -44,16 +49,18 @@ export class Ciagi3D {
     const g = new THREE.InstancedBufferGeometry(); g.setIndex(zrodlo.index); for (const [k, a] of Object.entries(zrodlo.attributes)) g.setAttribute(k, a); g.instanceCount = 0;
     const s = new THREE.Mesh(g, mat); s.name = `Propaganda:Ciąg:${nazwa}`; s.frustumCulled = false; s.renderOrder = kolejnosc; s.visible = false; this.siatki.push(s); const p = this.partie[nazwa] = { siatka: s, n: 0, ile: 0, dane: null }; this._miejsce(p, 16); return p;
   }
-  _miejsce(p, ile) { if (ile <= p.ile) return; const g = p.siatka.geometry, n = Math.max(ile, p.ile * 2); p.dane = new Float32Array(n * REKORD); const b = p.bufor = new THREE.InstancedInterleavedBuffer(p.dane, REKORD, 1); g.setAttribute('osadzenie', new THREE.InterleavedBufferAttribute(b, 4, 0)); g.setAttribute('tresc', new THREE.InterleavedBufferAttribute(b, 4, 4)); p.ile = n; }
+  /** Miejsce na `ile` instancji. Listy sąsiednich sektorów różnią się o kilka sztuk, stąd zapas; wymiana bufora po pierwszym rysunku
+   *  idzie przez zwolnienie geometrii, bo karta trzyma jeszcze wiązania starego. */
+  _miejsce(p, ile) {
+    if (ile <= p.ile) return; const g = p.siatka.geometry, n = Math.ceil(ile * 1.35) + 24; if (p.bufor) g.dispose();
+    p.dane = new Float32Array(n * REKORD); const b = p.bufor = new THREE.InstancedInterleavedBuffer(p.dane, REKORD, 1); g.setAttribute('osadzenie', new THREE.InterleavedBufferAttribute(b, 4, 0)); g.setAttribute('tresc', new THREE.InterleavedBufferAttribute(b, 4, 4)); p.ile = n;
+  }
   dodajDo(rodzic) { const g = this.grupa = new THREE.Group(); g.name = 'Propaganda:Ciągi'; g.add(...this.siatki); rodzic.add(g); return g; }
 
   /** Barwy i hasła frakcji; `okret` — nazwa do powitania. */
   ustawFrakcje(id, zloz = true) {
     this.frakcja = id; const b = FRAKCJE_PROPAGANDY[id].barwy, C = this.C; for (const [u, k] of [['noc', 'noc'], ['glebia', 'glebia'], ['papier', 'papier'], ['papierCien', 'papierCien'], ['tusz', 'tusz'], ['kosc', 'kosc'], ['akcent', 'akcent'], ['czerwien', 'alarm']]) C[u].value.set(...barwa(b[k]));
     if (zloz) { zlozTasmy(id, { okret: this.okret, na: this.zlozone }); this.tasma.needsUpdate = true; }
-    const h = C.w.hasla; let n = 0; const wys = 336 * .43 * TASMA.wersalik / TASMA.rzad;                       // najwyższy wersalik na elewacji [m]
-    for (let k = 0; k < 4; k++) for (const r of RZEDY_HASEL) { const q = this.zlozone.hasla[r][k]; if (!q || n >= HASEL_MAX) continue; const dl = q.pol * 2 * TASMA.W, uM = Math.max(1 / (wys * TASMA.W / TASMA.wersalik), dl / TASMA.W / 1220); h[n++].set(q.x, q.pol, uM, RZEDY_TASMY.indexOf(r)); }
-    this.hasel = n;
   }
   ustawOkret(nazwa) { if (nazwa === this.okret) return; this.okret = nazwa; zlozTasmy(this.frakcja, { okret: nazwa, tylko: ['powitanie'], na: this.zlozone }); this.tasma.needsUpdate = true; }
   /** { typ: 'alarm', s? — miejsce na ringu [m], domyślnie oko } | { typ: 'zwyciestwo' | 'powitanie', okret? } | null */
@@ -67,14 +74,16 @@ export class Ciagi3D {
     const G = this.grupa.position; C.oko.value.set(e[12] - G.x, e[13] - G.y, e[14] - G.z);
     const s0 = u.s0, R = this.reakcjaStan, zw = R && R.typ !== 'alarm' ? R.typ : null, wyg = this.przejscie === null || this.przejscie === undefined ? 1 : Math.min(1, Math.abs(t - this.przejscie - .45) / .45);
     if (this.przejscie === null || this.przejscie === undefined || t - this.przejscie >= .45) this.rzadReakcji = zw;
-    TRESCI.forEach(([, c], i) => {
-      const H = c === TRESCI_CIAGOW.niebo ? 330 : 148, T = H * (c.pas[1] - c.pas[0]) || 148, uM = TASMA.rzad / TASMA.W / T, rzad = RZEDY_TASMY.indexOf(this.rzadReakcji && c.tryb === 'bieg' ? this.rzadReakcji : c.tasma);
-      w.bieg[i].set(mod1(-s0 * uM + t * c.tempo * uM), mod1(s0 * uM + t * c.tempo * uM), uM, 0); w.pas[i].set(rzad, c.pas[0], c.pas[1], c.tryb === 'bieg' ? 0 : c.tryb === 'haslo' ? 1 : 2);
-      const Lp = 587 * 8.6; w.tlo[i].set(c.tlo === 'panorama' ? 1 : 0, c.glebia, mod1((c.tryb === 'haslo' ? 0 : -s0) / Lp + t * .00045), mod1(s0 / Lp + t * .00045));
-      const sk = c.tryb === 'haslo' ? .62 : c.tryb === 'bieg' ? .52 : .8, L = FLOTA.dl * sk; w.ruch[i].set(mod1((s0 - t * c.flota) / L), c.flota ? 1 : 0, sk, c.tryb === 'widok' ? .56 : c.tryb === 'haslo' ? .72 : .5);
-    });
-    const co = 14, k = Math.floor(t / co), f = t - k * co; C.zmianaHasla.value.set(k % this.hasel, this.hasel, Math.min(1, f / .9, (co - f) / .9), wyg);
-    if (R?.typ === 'alarm') { const L = 148 / .62, uM = TASMA.rzad / TASMA.W / (148 * .62), g = R.koniec === undefined ? 1 : Math.max(0, 1 - (t - R.koniec) / 1.6); C.alarm.value.set(R.s - s0, (t - R.t0) * PREDKOSC_ALARMU, RZEDY_TASMY.indexOf('alarm'), g); C.biegAlarmu.value.set(uM, mod1(-s0 * uM + t * 90 * uM), mod1(s0 * uM + t * 90 * uM), L); if (!g) this.reakcjaStan = null; } else C.alarm.value.set(0, -1, 0, 0);
+    const R3 = this.rzadReakcji ? RZEDY_TASMY.indexOf(this.rzadReakcji) : -1;
+    for (let i = 0; i < TRESCI.length; i++) {
+      const c = TRESCI[i][1];
+      const H = this.wysTresci[i], T = H * (c.pas[1] - c.pas[0]) || 148, uM = TASMA.rzad / TASMA.W / T, rzad = R3 >= 0 && c.tryb === 'bieg' ? R3 : RZAD_TRESCI[i];
+      w.bieg[i].set(mod1(-s0 * uM + t * c.tempo * uM), mod1(s0 * uM + t * c.tempo * uM), uM, c.moc ?? 1); w.pas[i].set(rzad, c.pas[0], c.pas[1], TRYBY[c.tryb]);
+      const Lp = H * 8.6; w.tlo[i].set(c.tlo === 'panorama' ? 1 : 0, c.glebia, mod1(-s0 / Lp + t * .00045), mod1(s0 / Lp + t * .00045));
+      const sk = c.tryb === 'widok' ? .8 : .58, L = FLOTA.dl * sk; w.ruch[i].set(mod1((s0 - t * c.flota) / L), c.flota ? 1 : 0, sk, c.tryb === 'widok' ? .56 : .74);
+    }
+    C.krycie.value = wyg;
+    if (R?.typ === 'alarm') { const L = 148 / .62, uM = TASMA.rzad / TASMA.W / (148 * .62), g = R.koniec === undefined ? 1 : Math.max(0, 1 - (t - R.koniec) / 1.6); C.alarm.value.set(R.s - s0, (t - R.t0) * PREDKOSC_ALARMU, RZAD_ALARMU, g); C.biegAlarmu.value.set(uM, mod1(-s0 * uM + t * 90 * uM), mod1(s0 * uM + t * 90 * uM), L); if (!g) this.reakcjaStan = null; } else C.alarm.value.set(0, -1, 0, 0);
   }
   _listy() {
     const u = this.uklad, g = this.grupa; g.position.set(this.srodek.x + u.x0, this.srodek.y + u.y0, 0); g.updateMatrixWorld(true); for (const k in this.partie) this.partie[k].n = 0; this.stan.moduly = this.stan.trojkaty = 0;

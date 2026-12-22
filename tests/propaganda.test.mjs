@@ -47,7 +47,7 @@ test('układy: każdy spot mieści się w planszy i w buforze', () => {
 });
 
 test('nadawca: ramówka z zegara, reakcja wygrywa i wraca, długa przerwa nie goni', () => {
-  const n = new Nadawca([{ frakcja: 'terra_nova' }, { frakcja: 'mars_yards' }]), s = () => n.kanaly.map((k) => k.spot);
+  const n = new Nadawca([{ frakcja: 'terra_nova', ramowka: ['straz', 'flota', 'dom'] }, { frakcja: 'mars_yards', ramowka: ['mars-kleka'] }]), s = () => n.kanaly.map((k) => k.spot);
   n.krok(1); assert.deepEqual(s(), ['straz', 'mars-kleka']); n.krok(10.5); assert.equal(n.kanaly[0].spot, 'flota'); assert.ok(Math.abs(n.kanaly[0].czas - .5) < 1e-9);
   n.reakcja({ typ: 'alarm', czas: 0 }, 11); n.krok(300); assert.deepEqual(s(), ['alarm', 'mars-alarm']); n.reakcja(null, 300); n.krok(300.1); assert.deepEqual(s(), ['flota', 'mars-kleka']);
   n.reakcja({ typ: 'powitanie', okret: 'ATLAS', kanaly: [0] }, 301); n.krok(302); assert.deepEqual(s(), ['powitanie', 'mars-kleka']); assert.equal(n.kanaly[0].okret, 'ATLAS'); n.krok(309.5); assert.equal(n.kanaly[0].spot, 'flota');

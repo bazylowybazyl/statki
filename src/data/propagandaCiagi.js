@@ -9,7 +9,8 @@ export const RODZAJE_CIAGU = Object.freeze({
   Korona: Object.freeze({ wys: 330, lod: Object.freeze([3, 9]) }),
   Helios: Object.freeze({ wys: 336, lod: Object.freeze([]) }), Forum: Object.freeze({ wys: 311.5, lod: Object.freeze([]) }), Selene: Object.freeze({ wys: 388.5, lod: Object.freeze([]) }),
   // chorągwie na wieżowcach: taśma idzie w górę, więc „wysokość” obrazu to szerokość pasa
-  Proporzec: Object.freeze({ wys: 24, lod: Object.freeze([]) }), ProporzecD: Object.freeze({ wys: 38, lod: Object.freeze([]) })
+  Proporzec: Object.freeze({ wys: 24, lod: Object.freeze([]) }), ProporzecD: Object.freeze({ wys: 38, lod: Object.freeze([]) }),
+  Brama: Object.freeze({ wys: 220, lod: Object.freeze([6]) }), Niebo: Object.freeze({ wys: 2100, lod: Object.freeze([4]) })
 });
 
 /** PROPORCE: płaskie pasy elewacji na typach wież `Wieza-0…11` — [strona elewacji °: 0 = +Y, 180 = −Y, −90 = +X, 90 = −X; przesunięcie w bok; dół; lico], D — duży. */
@@ -22,32 +23,41 @@ export const PROPORCE_WIEZ = Object.freeze([
 /**
  * CIĄGI: { rodzaj, strona — 1 kosmos i przemysł, −1 miasto; miejsce — 'pylon' (co pół przęsła), 'styk' (między pylonami), 'nawis', 'palac';
  *   od, do [m wzdłuż ringu] — odcinek (null = cały obwód); grupa — [co ile sektorów, ile z nich] dla ciągów przerywanych;
- *   pomin — 'porty' | 'bramy' | 'przeladunek'; zasieg [sektory]; tresc — numer opisu w TRESCI_CIAGOW, `przyBramie` — treść naprzeciw bramy G }.
+ *   pomin — 'porty' | 'bramy' | 'przeladunek'; zasieg [sektory]; tresc — opis z TRESCI_CIAGOW (pałace: po jednym na typ), `przyBramie` — treść naprzeciw bramy G, `przerwa` — moduł na granicy obu }.
  */
 export const CIAGI = Object.freeze([
-  Object.freeze({ id: 'gzyms-miasto', rodzaj: 'Gzyms', strona: -1, miejsce: 'pylon', od: null, do: null, pomin: Object.freeze(['porty', 'przeladunek']), zasieg: 120, tresc: 'dom', przyBramie: 'powitanie' }),
+  Object.freeze({ id: 'gzyms-miasto', rodzaj: 'Gzyms', strona: -1, miejsce: 'pylon', od: null, do: null, pomin: Object.freeze(['porty', 'przeladunek']), zasieg: 120, tresc: 'dom', przyBramie: 'powitanie', przerwa: 'cisza' }),
   Object.freeze({ id: 'gzyms-przemysl', rodzaj: 'Gzyms', strona: 1, miejsce: 'pylon', od: null, do: null, pomin: Object.freeze(['porty', 'bramy']), zasieg: 120, tresc: 'praca' }),
   Object.freeze({ id: 'okna-miasto', rodzaj: 'Okno', strona: -1, miejsce: 'styk', od: null, do: null, grupa: Object.freeze([20, 6]), pomin: Object.freeze(['porty', 'bramy', 'przeladunek']), zasieg: 40, tresc: 'widok-miasto' }),
   Object.freeze({ id: 'okna-przemysl', rodzaj: 'Okno', strona: 1, miejsce: 'styk', od: null, do: null, grupa: Object.freeze([20, 6]), pomin: Object.freeze(['porty', 'bramy']), zasieg: 40, tresc: 'widok-przemysl' }),
   Object.freeze({ id: 'korona', rodzaj: 'Korona', strona: -1, miejsce: 'nawis', od: null, do: null, pomin: Object.freeze([]), zasieg: 120, tresc: 'niebo' }),
-  Object.freeze({ id: 'palace', rodzaj: 'Palac', strona: -1, miejsce: 'palac', od: null, do: null, pomin: Object.freeze(['porty']), zasieg: 32, tresc: 'palac' }),
-  Object.freeze({ id: 'proporce', rodzaj: 'Proporzec', strona: -1, miejsce: 'wieza', od: null, do: null, pomin: Object.freeze(['porty']), zasieg: 9, udzial: .4, tresc: 'choragiew' })
+  Object.freeze({ id: 'palace', rodzaj: 'Palac', strona: -1, miejsce: 'palac', od: null, do: null, pomin: Object.freeze(['porty']), zasieg: 32, tresc: Object.freeze(['palac-helios', 'palac-forum', 'palac-selene']) }),
+  Object.freeze({ id: 'proporce', rodzaj: 'Proporzec', strona: -1, miejsce: 'wieza', od: null, do: null, pomin: Object.freeze(['porty']), zasieg: 9, udzial: .4, tresc: 'choragiew' }),
+  Object.freeze({ id: 'bramy', rodzaj: 'Brama', strona: 1, miejsce: 'brama', od: null, do: null, pomin: Object.freeze([]), zasieg: 90, tresc: 'luk-bramy' }),
+  Object.freeze({ id: 'niebo', rodzaj: 'Niebo', strona: -1, miejsce: 'nawis', od: null, do: null, pomin: Object.freeze([]), zasieg: 60, tresc: 'sztuczne-niebo' })
 ]);
 
 /**
- * TREŚĆ ciągu: tasma — rząd z TASMY_FRAKCJI, tempo [m/s] w stronę czytania, tryb — 'bieg' (taśma jedzie), 'haslo' (hasło na środku
- * modułu, zmienia się co `co` s), 'widok' (sama panorama); tlo — 'plansza' (granat i porcelana z taśmy) albo 'panorama'; pas — [dół, góra]
- * napisu w wysokości ekranu; flota — tempo szyku [m/s] w kierunku lotu, 0 = bez floty; glebia [m] — jak daleko za szybą leży panorama.
+ * TREŚĆ ciągu: tasma — rząd z TASMY_FRAKCJI, tempo [m/s] w stronę czytania, tryb — 'bieg' (taśma jedzie), 'cisza' (sama
+ * plansza bez liter), 'widok' (sama panorama); tlo — 'plansza' (granat i porcelana z taśmy) albo 'panorama'; pas — [dół, góra]
+ * napisu w wysokości ekranu, a w trybie 'widok' — jaka część wysokości panoramy mieści się na ekranie; moc — jasność (domyślnie 1); flota — tempo szyku [m/s] w kierunku lotu, 0 = bez floty; glebia [m] — jak daleko za szybą leży panorama.
  */
 export const TRESCI_CIAGOW = Object.freeze({
   dom: Object.freeze({ tasma: 'dom', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
   praca: Object.freeze({ tasma: 'praca', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
   powitanie: Object.freeze({ tasma: 'powitanie', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
-  niebo: Object.freeze({ tasma: 'niebo', tempo: 60, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 260, glebia: 0 }),
-  'widok-miasto': Object.freeze({ tasma: 'dom', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([0, 0]), flota: 420, glebia: 900 }),
-  'widok-przemysl': Object.freeze({ tasma: 'praca', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([0, 0]), flota: 420, glebia: 900 }),
-  palac: Object.freeze({ tasma: 'dom', tempo: 0, tryb: 'haslo', co: 14, tlo: 'panorama', pas: Object.freeze([.05, .48]), flota: 190, glebia: 0 }),
-  choragiew: Object.freeze({ tasma: 'podroz', tempo: 7, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 })
+  niebo: Object.freeze({ tasma: 'niebo', tempo: 60, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
+  'widok-miasto': Object.freeze({ tasma: 'dom', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([.07, .93]), flota: 420, glebia: 900 }),
+  'widok-przemysl': Object.freeze({ tasma: 'praca', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([.07, .93]), flota: 420, glebia: 900 }),
+  // pałace: hasło jedzie za szybami wind i gzymsami balkonów, nad nim krajobraz i flota
+  'palac-helios': Object.freeze({ tasma: 'flota', tempo: 52, tryb: 'bieg', tlo: 'panorama', pas: Object.freeze([.04, .50]), flota: 190, glebia: 0 }),
+  'palac-forum': Object.freeze({ tasma: 'niebo', tempo: 52, tryb: 'bieg', tlo: 'panorama', pas: Object.freeze([.30, .62]), flota: 190, glebia: 0 }),
+  'palac-selene': Object.freeze({ tasma: 'podroz', tempo: 52, tryb: 'bieg', tlo: 'panorama', pas: Object.freeze([.28, .56]), flota: 190, glebia: 0 }),
+  // sama plansza między dwiema taśmami, żeby hasło nie urywało się w pół słowa
+  cisza: Object.freeze({ tasma: 'dom', tempo: 0, tryb: 'cisza', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
+  choragiew: Object.freeze({ tasma: 'podroz', tempo: 7, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
+  'luk-bramy': Object.freeze({ tasma: 'powitanie', tempo: 46, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
+  'sztuczne-niebo': Object.freeze({ tasma: 'niebo', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([.30, .98]), flota: 0, glebia: 0, moc: .62 })
 });
 
 /**

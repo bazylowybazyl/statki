@@ -127,7 +127,7 @@ async function start() {
     #prop-panel button{flex:1 1 auto;padding:5px 9px;background:#ffffff0a;border:1px solid #b0c8d826;border-radius:5px;color:#c7d2db;font:inherit;font-size:12px;cursor:pointer}#prop-panel button:hover{border-color:#b0c8d870}#prop-panel button.w{border-color:#ffb070;color:#fff}
     #prop-panel p{margin:10px 0 0;color:#8b9aa5;font-size:12px}`; document.head.append(styl);
   const panel = document.createElement('section'); panel.id = 'prop-panel'; document.body.append(panel);
-  const NAZWY = { ramowka: 'Ramówka', straz: 'Strzeże', dom: 'Dom nad planetą', flota: 'Film: flota', alarm: 'Alarm', zwyciestwo: 'Zwycięstwo', powitanie: 'Powitanie Atlasa', 'mars-kleka': 'Nie klęka' };
+  const NAZWY = { ramowka: 'Ramówka', straz: 'Strzeże', razem: 'Ponad chmurami', pamiec: 'Pamiętamy Ziemię', praca: 'Twoja praca', stella: 'Stella Nova', 'mars-stal': 'Stal nie czeka', dom: 'Dom nad planetą', flota: 'Film: flota', alarm: 'Alarm', zwyciestwo: 'Zwycięstwo', powitanie: 'Powitanie Atlasa', 'mars-kleka': 'Nie klęka' };
   function rysujPanel() {
     panel.innerHTML = '<h1>Propaganda na ringu</h1>'; const grupa = (tytul, opcje, stan, klik) => {
       const l = document.createElement('label'), d = document.createElement('div'); l.textContent = tytul;

@@ -38,12 +38,12 @@ export class UkladCiagow {
     const o = this.o, sektor = Math.round(sOka / o.krok), rew = this.montaz?.rewizja ?? 0; if (sektor === this.sektor && rew === this.rewizja) return false;
     this.sektor = sektor; this.rewizja = rew; this.s0 = sektor * o.krok; const a0 = o.kat - this.s0 / o.r; this.x0 = o.r * Math.cos(a0); this.y0 = o.r * Math.sin(a0);
     for (const k in this.listy) this.listy[k].n = 0;
-    for (const c of this.ciagi) if (c.miejsce === 'nawis') this._nawis(c); else if (c.miejsce === 'palac') this._palace(c); else if (c.miejsce === 'wieza') this._wieze(c); else this._kanal(c);
+    for (const c of this.ciagi) if (c.miejsce === 'nawis') this._nawis(c); else if (c.miejsce === 'palac') this._palace(c); else if (c.miejsce === 'wieza') this._wieze(c); else if (c.miejsce === 'brama') this._bramy(c); else this._kanal(c);
     return true;
   }
   _kanal(c) {
     // od najbliższych oka: bliższe pierwsze zapisują głębię
-    const { o, montaz } = this, znak = c.strona, obrot = znak > 0 ? PI : 0, pol = c.miejsce === 'pylon', nr = NUMERY_TRESCI[c.tresc], nrB = c.przyBramie ? NUMERY_TRESCI[c.przyBramie] : -1;
+    const { o, montaz } = this, znak = c.strona, obrot = znak > 0 ? PI : 0, pol = c.miejsce === 'pylon', nr = NUMERY_TRESCI[c.tresc], nrB = c.przyBramie ? NUMERY_TRESCI[c.przyBramie] : -1, nrP = c.przerwa ? NUMERY_TRESCI[c.przerwa] : nr;
     for (let q = 0; q <= 2 * c.zasieg; q++) {
       const j = q & 1 ? -((q + 1) >> 1) : q >> 1, i = this.sektor + j, ii = i - o.liczba * Math.floor(i / o.liczba);
       if (c.grupa && ii % c.grupa[0] >= c.grupa[1]) continue;
@@ -51,12 +51,13 @@ export class UkladCiagow {
         const s = (i + (pol ? .25 + .5 * b : .5 * b)) * o.krok; if (c.od !== null && (s < c.od || s > c.do)) continue; if (!this.wolne(s, c.pomin)) continue;
         // pylon trzyma ekran: numer żebra z montażu przęseł (przesla21.js: podstawa + zebra + strona)
         if (montaz && !this._zebro(s, znak)) continue;
-        this._dodaj(c.rodzaj, s, 0, 0, obrot, Math.abs(j), znak, nrB >= 0 && this._przyBramie(s) ? nrB : nr);
+        this._dodaj(c.rodzaj, s, 0, 0, obrot, Math.abs(j), znak, nrB < 0 ? nr : this._tresc(s, nr, nrB, nrP));
       }
     }
   }
   _zebro(s, znak) { const { o, montaz } = this, i = Math.floor(s / o.krok), b = s / o.krok - i < .5 ? -1 : 1; return montaz.obecny(montaz.adres(i, 0) + (montaz.pola.zebra ?? 0) + b + 1 + (znak < 0 ? 1 : 0)); }
-  _przyBramie(s) { const { o } = this; return Math.abs(lukBramy21(o, najblizszaBrama21(o, s)) - s) < 2.6 * o.krok; }
+  /** Naprzeciw bramy (±2,5 przęsła) własna treść, a moduł na granicy zostaje bez liter — hasło nie urywa się w pół słowa. */
+  _tresc(s, nr, nrB, nrP) { const { o } = this, od = Math.abs(lukBramy21(o, najblizszaBrama21(o, s)) - s) / o.krok; return od < 2.5 ? nrB : od < 3 ? nrP : nr; }
   _nawis(c) {
     // moduły korony stoją tam, gdzie elementy bulwaru na dachu (alejaKorony21): środek w osi wysokiej dzielnicy, krok 945,54 m na krawędzi
     const { o, u } = this, nr = NUMERY_TRESCI[c.tresc], z0 = Math.round(this.s0 / u.zespol);
@@ -71,11 +72,15 @@ export class UkladCiagow {
   /** Miejsca elementów bulwaru na krawędzi nawisu blisko `s0` (podgląd i testy): { i, s, przod, dach }. */
   _nawisy(s0) { const { o, u } = this, sc = Math.round(s0 / u.zespol) * u.zespol, al = alejaKorony21(u, o, sc, { dach: {}, n: 0 }), w = []; for (let i = -al.n; i < al.n; i++) { const s = sc + (i + .5) * al.krok, d = krawedzTarasu21(u, s, {}); w.push({ i, s, przod: d.przod, dach: d.dach }); } return w; }
   _palace(c) {
-    const { o, u, montaz } = this, nr = NUMERY_TRESCI[c.tresc], k0 = Math.round(this.s0 / u.okres), zas = c.zasieg * o.krok;
+    const { o, u, montaz } = this, k0 = Math.round(this.s0 / u.okres), zas = c.zasieg * o.krok;
     for (let k = k0 - 2; k <= k0 + 2; k++) for (const p of this.palace) {
       const s = k * u.okres + p.s * u.skala; if (Math.abs(s - this.s0) > zas || wPorcie21(o, s, p.t, 905) || (montaz && !montaz.obecny(montaz.dzialka(k, p.j)))) continue;
-      this._dodaj(PALACE[p.typ], s, PLAN_TN.brzeg - p.t, PLAN_TN.poziom - 1, 0, Math.abs(s - this.s0) / o.krok, -1, nr);
+      this._dodaj(PALACE[p.typ], s, PLAN_TN.brzeg - p.t, PLAN_TN.poziom - 1, 0, Math.abs(s - this.s0) / o.krok, -1, NUMERY_TRESCI[c.tresc[p.typ]]);
     }
+  }
+  _bramy(c) {
+    const { o, montaz } = this, nr = NUMERY_TRESCI[c.tresc], n0 = najblizszaBrama21(o, this.s0);
+    for (let n = n0 - 5; n <= n0 + 5; n++) { const s = lukBramy21(o, n), odl = Math.abs(s - this.s0) / o.krok; if (odl > c.zasieg || (montaz && !montaz.obecny(montaz.adres(Math.floor(s / o.krok), montaz.pola.zaklad)))) continue; this._dodaj(c.rodzaj, s, 0, 0, 0, odl, 1, nr); }
   }
   _wieze(c) {
     // chorągiew na elewacji najbardziej zwróconej ku kanałowi; które wieże ją mają, wynika z numeru działki

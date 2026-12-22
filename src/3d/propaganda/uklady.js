@@ -7,7 +7,7 @@ import { STYLE_KROJU, ulozNapis } from './kroj.js';
 import { FRAKCJE_PROPAGANDY, SPOTY, FILMY } from '../../data/propaganda.js';
 
 export const PROPORCJA = 16 / 9, LICZB = 20, MAX_WARSTW = 128;
-export const RODZAJ = Object.freeze({ tlo: 0, litera: 1, godlo: 2, kreska: 3, planeta: 4, film: 5, zaslona: 6, pasy: 7, ramka: 8 });
+export const RODZAJ = Object.freeze({ tlo: 0, litera: 1, godlo: 2, kreska: 3, planeta: 4, film: 5, zaslona: 6, pasy: 7, ramka: 8, obraz: 9 });
 const A = PROPORCJA, S = A / 2;
 
 const lin = (v) => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
@@ -61,6 +61,14 @@ const UKLADY = {
     P.napis(s.podpis, f.podpis, .108, .205, .036, .72, -1, [2.1, T, .5, .015, .012], b.tusz, .92, .06);
     P.dodaj('godlo', [.232, .845, .17, .17], [...b.akcent, 0], [.3, T, .9, 0], b.tusz);
     stopka(P, f, b, T, b.tusz);
+  },
+  /** Krajobraz z panoramy ciągów, hasło w dolnej ćwiartce. `s.wycinek` — [początek, szerokość] panoramy. */
+  widok(P, s, f, b, T) {
+    const [x0, w] = s.wycinek; P.dodaj('tlo', [S, .5, A, 1], [...b.noc, 0], [-9, T + 9, .1, 0], b.glebia, 1, S, .6);
+    P.dodaj('obraz', [S, .5, A, 1], [0, 0, 0, 0], [0, T, 1.1, 0], b.kosc, 1, x0, w); P.dodaj('zaslona', [S, .27, A, .54], [0, 0, 0, 0], [.2, T, .8, 0], b.glebia, .80);
+    P.dodaj('godlo', [.232, .860, .17, .17], [...b.akcent, 0], [.4, T, .9, 0], b.kosc);
+    P.napis(s.haslo[0], f.haslo, .105, .275, .110, 1.5, -1, [.9, T, .5, .05, .035], b.kosc); P.napis(s.haslo[1], f.haslo, .105, .125, .110, 1.5, -1, [1.3, T, .5, .05, .035], b.kosc);
+    P.napis(s.podpis, f.podpis, .108, .062, .032, 1.4, -1, [2.0, T, .5, .015, .012], b.akcent, 1, .1); P.dodaj('ramka', [S, .5, A - .07, .93], [.05, .0024, 0, 0], [0, T, .8, 0], b.swiatlo, .5);
   },
   /** Film z hasłem na żywo, na końcu karta z godłem. */
   film(P, s, f, b, T) {

@@ -78,10 +78,10 @@ const planeta = Fn(([q, zegar, px, akc]) => {
 });
 
 /**
- * Graf telebimu. `film` i `sdf` — węzły tekstur bazowych (wartość podmienia właściciel), `czasy` — uniformArray vec4 na kanał:
+ * Graf telebimu. `film`, `pano` (panorama do układu „widok”) i `sdf` — węzły tekstur bazowych (wartość podmienia właściciel), `czasy` — uniformArray vec4 na kanał:
  * (czas spotu, długość, zegar ogólny, jasność). `komorki` — uniformArray vec4: lewy dolny róg i rozmiar kanału w atlasie (0…1).
  */
-export function materialTelebimu({ sdf, film, czasy, komorki, pikselY }) {
+export function materialTelebimu({ sdf, film, pano, czasy, komorki, pikselY }) {
   const m = new THREE.NodeMaterial(); m.name = 'propagandaTelebim';
   const vQ = varyingProperty('vec2', 'vPrQ'), vP = varyingProperty('vec2', 'vPrP'), vUV = varyingProperty('vec2', 'vPrUV'), vB = varyingProperty('vec4', 'vPrB'), vW = varyingProperty('vec4', 'vPrW'), vR = varyingProperty('vec4', 'vPrR'), vC = varyingProperty('vec4', 'vPrC');
   m.vertexNode = Fn(() => {
@@ -123,6 +123,8 @@ export function materialTelebimu({ sdf, film, czasy, komorki, pikselY }) {
     }).ElseIf(R.lessThan(5.5), () => {                                      // FILM: kadr z łagodnym ściemnieniem brzegów
       const uv = P.div(vec2(A, 1)), f = film.sample(uv).level(0).rgb, v = uv.sub(.5);
       k.assign(vec4(f.mul(float(1).sub(dot(v, v).mul(.55))).mul(1.08), 1).mul(wyj));
+    }).ElseIf(R.greaterThan(8.5), () => {                                   // OBRAZ: wycinek panoramy, powoli przesuwany; p1 — początek, p2 — szerokość wycinka
+      const uv = P.div(vec2(A, 1)), f = pano.sample(vec2(vR.z.add(uv.x.mul(vR.w)).add(t.mul(.0011)), uv.y.mul(.86).add(.07))).level(0).rgb; k.assign(vec4(f, 1).mul(e.mul(wyj)));
     }).ElseIf(R.lessThan(6.5), () => {                                      // ZASŁONA: ciemnienie ku dołowi pod napisem
       const h = float(.5).sub(q.y.div(vR.w)); k.assign(vec4(vB.rgb, 1).mul(smoothstep(0, .75, h).mul(vB.a).mul(wyj)));
     }).ElseIf(R.lessThan(7.5), () => {                                      // PASY OSTRZEGAWCZE w ruchu

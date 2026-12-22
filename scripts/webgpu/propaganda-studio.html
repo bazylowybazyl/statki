@@ -13,9 +13,9 @@ try {
   const scena = new THREE.Scene(), kam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 5, 60000), kroki = []; kam.up.set(0, 0, 1); let ms = 1000;
   const core = { renderer: r, scene: scena, cameraPersp: kam, addFxStep: (k) => kroki.push(k), frameNowMs: () => ms, getMaxAnisotropy: () => 8 };
   const slonce = uniform(new THREE.Vector3(.35, .55, .76).normalize()), filmy = utworzFilmy('/');
-  const kanaly = [{ frakcja: 'terra_nova', ramowka: ['straz'] }, { frakcja: 'terra_nova', ramowka: ['dom'] }, { frakcja: 'terra_nova', ramowka: ['flota'] }, { frakcja: 'mars_yards' }];
+  const kanaly = [{ frakcja: 'terra_nova', ramowka: ['razem'] }, { frakcja: 'terra_nova', ramowka: ['pamiec'] }, { frakcja: 'terra_nova', ramowka: ['flota'] }, { frakcja: 'mars_yards' }];
   const p = await new Propaganda3D({ core, slonce, filmy, kanaly }).wczytaj('/assets/propaganda/'); p.wysokoscOkna = innerHeight;
-  const w = p.dodajNosnik({ rodzaj: 'wieza', x: 0, y: 0, z: 0, kurs: 0, kanal: 0 }); p.dodajNosnik({ rodzaj: 'projektor', x: 2600, y: 0, z: 0, kurs: 0, hologram: 'flagowiec' }); await p.start(); await filmy.gotowe('flota-tn');
+  const w = p.dodajNosnik({ rodzaj: 'wieza', x: 0, y: 0, z: 0, kurs: 0, kanal: 0 }); p.dodajNosnik({ rodzaj: 'projektor', x: 2600, y: 0, z: 0, kurs: 0, hologram: 'strazniczka' }); await p.start(); await filmy.gotowe('flota-tn');
   r.render(scena, kam);                                 // pierwszy rysunek renderera (pułapka 45)
   const klatkaFilmu = async (t) => { const v = filmy.tekstura('flota-tn').image; v.pause(); v.currentTime = Math.min(t, 8.9); await new Promise((ok) => v.requestVideoFrameCallback(ok)); filmy.graj = () => {}; };
   // plansza na cały ekran: podgląd kanału atlasu

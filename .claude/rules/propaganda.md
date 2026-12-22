@@ -1,0 +1,60 @@
+---
+paths:
+  - "src/data/propaganda*.js"
+  - "src/3d/propaganda/**"
+  - "src/game/propaganda/**"
+  - "src/gra/propaganda/**"
+  - "scripts/blender/propaganda/**"
+  - "scripts/webgpu/propaganda-*"
+  - "dema/propaganda.*"
+  - "tests/propaganda*.test.mjs"
+---
+
+# Propaganda: ekrany i hologramy w mieście na ringu
+
+> Reguła obszaru. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Ring, bramy G, pałace i montaż: `ring-terra-nova-21`. Porównanie sposobów odtwarzania z liczbami: `docs/nowa-gra/PROPAGANDA-odtwarzanie-2026-12-22.md`.
+
+## Stan
+
+- Moduł i dane są gotowe, żyją w demie `dema/propaganda.html` (prawdziwa gra na ringu Planety 21 z panelem). Do zwykłej gry nic nie jest wpięte.
+- DECYZJE UŻYTKOWNIKA (2026-12-22): o próbie stylu „sam styl tak moze byc”; o wieżach z telebimem „jako pojedyncz eteleibmy spoko - jednak powinienes wykorzostac sama infrastrukture i wbudowac w nia ekran - przez cala szerokosc hotelu, czy na boku wyrwy transportowej”; o reszcie „przemyslk tez sam gdzie takie miasto by mialo ekrany jako ozdoby”. Nowe ekrany wbudowujemy w bryły ringu, wolno stojących wież nie dokładamy. Ton spokojny i dumny, wojskowy tylko przy alarmie.
+
+## Ciągi ekranów
+
+- CIĄG = jeden obraz idący przez wiele modułów budowli. Dane: `src/data/propagandaCiagi.js` (`CIAGI` — gdzie, `TRESCI_CIAGOW` — co i jak się rusza, `TASMY_FRAKCJI` — hasła). Rozstawienie: `src/game/propaganda/ukladCiagow.js` (czysty, z tych samych wzorów co `przesla21.js` i `metropolia21.js`). Obraz: `src/3d/propaganda/ciagi3D.js`, materiał `materialyCiagow.js`.
+- MIEJSCA: gzyms na głowicach pylonów po obu stronach kanału (bez przerw przez cały ring), okna między ramionami pylonów (6 przęseł co 20), korona na czole nawisu, elewacje trzech pałaców Arkadii między gzymsami balkonów, sztuczne niebo na podsufitce nawisu, łuki portali G z obu stron, chorągwie na wieżowcach.
+- Powierzchnie i ramy powstają w `scripts/blender/propaganda/ciagi.py` z wymiarów źródeł ringu (`r01-orbita.py`, `r01-arkadia.py`, `r01-portal.py`, `nawierzchnia21.js`). Po zmianie tych brył sprawdź dopasowanie: `podglad_ciagi.py` składa moduły ringu i ekrany, trwa kilkanaście sekund. Nic nie wychodzi do toru lotu (|Y| ≤ 1000).
+- WSPÓŁRZĘDNA CZYTANIA. Ekran nie ma własnej planszy, tylko metry `r` rosnące w stronę czytania: od strony kosmosu r = s, od strony miasta r = −s. Instancja niesie `r` względem początku sektora oka, resztę (modulo długość taśmy) liczy procesor w double i podaje w uniformach. Nowy ruchomy obraz liczy fazę tak samo, inaczej przeskoczy przy zmianie sektora.
+- TAŚMA (`tasma.js`): osiem rzędów haseł w jednej teksturze 4096 × 1024 — pola odległości liter i godła, wybór planszy (granat albo porcelana) i promienie. Zawija się w poziomie, dzięki mipmapom daleki ciąg jest spokojną linią w średniej barwie. Nowe hasło = wpis w danych. `{okret}` przelicza tylko rząd powitania.
+- PANORAMA i FLOTA to obrazy z Blendera (`obrazy_ciagow.py`, potem `koduj_obrazy.py`). Panorama leży `glebia` metrów za szybą i przesuwa się z kątem patrzenia jak krajobraz za oknem.
+- ALARM idzie falą od podanego miejsca (`reakcja({ typ: 'alarm', s })`) przez wszystkie ciągi.
+- Moduł bez żebra, pałacu albo bramy w montażu ringu znika razem z nimi.
+
+## Telebim, wieże i hologramy
+
+- Wieże i spoty czytają kanał wspólnego telebimu (`telebim.js`, `nadawca.js`, `uklady.js`): jeden rysunek do atlasu najwyżej 31 razy na sekundę i tylko wtedy, gdy jakaś wieża jest w kadrze. Ciągi telebimu nie używają.
+- Godło nad ekranem wieży to osobny model na frakcję (`Godlo-<frakcja>` w `nosniki.glb`), wybiera je frakcja kanału.
+- Hologramy: `HOLOGRAMY` w danych, modele `hologramy.glb`. Flagowiec powstaje z `hologram.py`, strażniczka, planeta z ringiem i godło z `hologramy_tn.py` (postać z Microsoft Rocketbox, licencja MIT, plik źródłowy poza repozytorium). Wysokość bryły idzie w atrybucie instancji `okno`, więc wszystkie rodzaje dzielą jeden materiał.
+
+## Nowa frakcja albo inne miasto
+
+- Frakcja: wpis w `FRAKCJE_PROPAGANDY` (barwy, krój, godło), spoty, rzędy w `TASMY_FRAKCJI`, godło w `tasma.js`, `telebimTSL.js` i `nosniki.py`. Wzór: `mars_yards`.
+- Inny ring: własna lista ciągów i własny układ z metodami `ustaw(sOka)` i `listy`. Obraz nie wie, skąd się wzięły miejsca.
+
+## Pułapki
+
+- Numer treści jedzie do fragmentu jako liczba zmiennoprzecinkowa: `T.z.add(.5).toInt()`. Samo `toInt()` obcina 0,9999 do zera i ekran szumi.
+- W `positionNode` nie wolno użyć `pozycjaWzglOka()` (zależy od pozycji). Odległość od oka bierz z położenia instancji i uniformu `oko`.
+- Elewacje pałaców mieszają się z oknami pod spodem i nie ruszają alfy celu (znacznik Słońca). Dalekie modele pałaców mają rzadszy łuk, dlatego szkło z daleka odsuwa się o 11 m.
+- Rury instalacji w ścianie kanału wychodzą przed pylony od z = −1590 w dół. Ekran między pylonami kończy się wyżej.
+
+## Jak sprawdzić
+
+```text
+node --test tests/propaganda.test.mjs tests/propagandaCiagi.test.mjs
+node scripts/webgpu/propaganda-ciagi.mjs --tylko kanal,okna,korona,palace,bramy,alarm,koszt
+node scripts/webgpu/propaganda-zrzuty.mjs --ujecia dzien,noc,noc-okna,noc-palac,noc-korona
+blender -b --factory-startup --python scripts/blender/propaganda/podglad_ciagi.py -- .tmp/propaganda/ciagi
+```
+
+`propaganda-ciagi` rysuje prawdziwy moduł na bryłach ringu bez miasta (start kilka sekund). `propaganda-zrzuty` uruchamia całą grę (start 2–3 minuty). Rendery Blendera biorą kartę przez wspólną blokadę `gpu.lock`.
