@@ -52,6 +52,7 @@ import { createZegarGpuKlatki } from './zegarGpuKlatki.js';
 import { packFogView } from './fog/fogOfWarView.js';
 import { FOG_CACHE_MIN_ZOOM, FogNoiseCache } from './fog/fogOfWarPost.js';
 import { ZBIERACZ, ZGLOSZENIE_POWOD, wyslijZgloszenia, zainstalujZbieranieZgloszen } from './zbieraczZgloszen.js';
+import { RozmycieRuchu } from './rozmycie/rozmycieRuchu.js';
 
 // Rulon warpa zgina CAŁĄ grę (src/3d/warp/rulon.js): hak w każdym materiale węzłowym — zainstalowany
 // przed budową pierwszego materiału. Passy świata włączają go uniformem RULON.pass (_runScenePass).
@@ -865,6 +866,9 @@ export const Core3D = {
   promienieWybuchu: null, _promienieDue: false, promieniePodglad: 0, promienieStats: { klatki: 0, kernele: 0, jasne: 0, kraw: 0 }, _rzutPromieni: { x: 0, y: 0, l: 0, R: 0, kraw: 0 },
   _smugiDue: false, _smugiPoprz: false, smugiPodglad: false, _smugiOut: { jasne: 0, ciemne: 0 }, _smugiKsztalt: { kliny: 0 }, smugiStats: { klatki: 0, jasne: 0, ciemne: 0, kliny: 0 },
   slonceStats: { klatki: 0, sonda: 0, sila: 0, welon: 0, x: 0, y: 0, R: 0 },
+  // ROZMYCIE RUCHU przy ogromnych prędkościach (nowa gra, `jedenSwiat`; src/3d/rozmycie/rozmycieRuchu.js — z postem):
+  // zgłoszenie klatki pisze gra (src/gra/rozmycie/); bez ruchu ponad próg passy sceny idą jak bez niego.
+  rozmycie: null, _pamiecZeSwiata: new WeakMap(),
   // Pomiar bloomu: haki wokół passu compute (kubełek 'bloom', przed renderem postu).
   _onBloomRenderBegin: null, _onBloomRenderEnd: null, _bloomT0: 0,
   _bloomInfoBefore: { calls: 0, triangles: 0, points: 0, lines: 0 },
@@ -1146,6 +1150,10 @@ export const Core3D = {
       format: THREE.RGBAFormat, type: THREE.HalfFloatType,
       depthBuffer: true, stencilBuffer: false, samples: this.msaaBoot > 0 ? 4 : 0
     });
+    // Głębia celu sceny jako jawna tekstura (ten sam format co automat three — klucze pipeline'ów bez zmian): czyta ją
+    // rozmycie ruchu (src/3d/rozmycie/) między passami. Rozmiar i próbki prowadzi three razem z celem.
+    rt.depthTexture = new THREE.DepthTexture(w0, h0);
+    rt.depthTexture.name = 'Core3D.composerTarget.glebia';
     this.composerTarget = rt;
     this.msaaSamples = Number(rt.samples) || 0;
     // Te same próbki co scena: przy samples=0 krawędź maski halo ząbkowała
@@ -1441,6 +1449,12 @@ export const Core3D = {
     // Promienie wybuchu reaktora (2 kernele, maska stałego rozmiaru): pusty przebieg — „uber” czyta je tylko w trakcie wybuchu.
     const promienie = this._blask?.promienie;
     if (promienie && this.renderer) w.run('Core3D: promienie wybuchu (compute)', () => this.renderer.compute(promienie.kernele));
+    // Rozmycie ruchu: sześć kerneli (przebieg 1 × 1 px na prawdziwym celu sceny) i nakładka w celu sceny (MSAA, głębia).
+    const rozmycie = this.rozmycie;
+    if (rozmycie && this.renderer) {
+      w.run('Core3D: rozmycie ruchu (compute)', () => { this.renderer.initRenderTarget(this.composerTarget); rozmycie.rozgrzej(this.renderer, this.cameraPersp); });
+      w.add({ name: 'Core3D: rozmycie ruchu (nakładka)', objects: () => rozmycie.k.quad });
+    }
   },
 
   _failGpu(reason) {
@@ -1708,6 +1722,7 @@ export const Core3D = {
     if (blask) { zbudujSondeSlonca(blask, sceneTexture, hdrBezpieczny); zbudujSmugiSlonca(blask, sceneTexture, hdrBezpieczny); }
     if (blask) zbudujPromienieWybuchu(blask, sceneTexture, hdrBezpieczny);
     this._blask = blask;
+    this.rozmycie = this.jedenSwiat === true ? new RozmycieRuchu({ scena: sceneTexture, glebia: this.composerTarget.depthTexture }) : null;
     const post = new THREE.RenderPipeline(renderer, createUberPost({ sceneTexture, bloomTexture: bloom.getTextureNode(), uniforms, distortion, distortionLayer, overlayLayer, blask }));
     post.outputColorTransform = false;
     const postBezBloomu = new THREE.RenderPipeline(renderer, createUberPost({ sceneTexture, bloomTexture: null, uniforms, distortion, distortionLayer, overlayLayer, blask }));
@@ -1732,6 +1747,7 @@ export const Core3D = {
       try { this.bloomPass?.dispose?.(); } catch { }
       try { this._fogCache?.dispose?.(); } catch { }
       try { this._blask?.smugi?.dispose?.(); } catch { }
+      try { this.rozmycie?.dispose?.(); } catch { }
       try { this._blask?.promienie?.dispose?.(); } catch { }
       try { this.sunShadowTarget?.dispose?.(); } catch { }
       try { this.distortionTarget?.dispose?.(); } catch { }
@@ -2574,6 +2590,9 @@ export const Core3D = {
     // jeden świat w kamerze pochylonej: tło (perspektywa) czyści kolor i głębię, PIERWSZY pass świata po nim czyści głębię
     // (głębia tła jest z innej kamery), dalej wspólna głębia — kula planety zasłania okręt za nią, ring przed nią itd.
     const jedenSwiatOrtho = this.jedenSwiat === true && !freePerspective;
+    // ROZMYCIE RUCHU: klatka z ruchem ponad próg rozdziela pass gry (i FG) na świat i to, co zostaje ostre
+    const smugaRuchu = freePerspective && this.rozmycie !== null && this.renderPassOrtho.enabled !== false && RenderWorld.splitScreenMode !== true
+      && this.rozmycie.czynne();
     let jsGlebiaCzysta = false;
     for (const pass of this._scenePasses) {
       if (!pass || pass.enabled === false) continue;
@@ -2591,7 +2610,10 @@ export const Core3D = {
       else if (pass === this.renderPassFg) this._passSunShadow(t, (1 << pass.layer) | (1 << SHADOW_WARM_LAYER), this.shadowCatcherFg, true);
       this._resolveSkipTarget = resolvePass !== null && pass !== resolvePass ? this.composerTarget : null;
       if (pass === this.renderPassKilwater) this._runKilwaterPass(pass);
-      else if (jedenSwiatOrtho) {
+      else if (smugaRuchu && (pass === this.renderPassOrtho || pass === this.renderPassFg)) {
+        if (pass === this.renderPassOrtho) this._runSwiatZRozmyciem(pass);
+        else this._runOstre(pass);
+      } else if (jedenSwiatOrtho) {
         const czysc = !jsGlebiaCzysta && !pass.quad && pass !== this.renderPassBg;
         if (czysc) jsGlebiaCzysta = true;
         this._runScenePass(pass, true, czysc);
@@ -2679,6 +2701,83 @@ export const Core3D = {
       this._passDepthRestore(camera, tightDepth);
     }
     this._addRenderInfoDelta(pass.bucket, performance.now() - t0, before);
+  },
+
+  // PASS GRY Z ROZMYCIEM RUCHU (src/3d/rozmycie/, reguła `rozmycie-ruchu`; tylko klatka z ruchem ponad próg):
+  //  (1) wszystko nieprzezroczyste warstw 0 i 2 oraz przezroczyste oznaczone jako świat (`userData.rozmycieZeSwiatem` na
+  //      obiekcie albo grupie), z ROZWIĄZANIEM MSAA,
+  //  (2) kernele rozmycia (obraz i głębia świata) i nakładka do celu sceny — alfa bez zmian (znaczniki Słońca),
+  //  (3) reszta przezroczystych: strugi, broń, iskry, pył, powłoki atmosfer — ostre, z testem tej samej głębi.
+  // Kolejność w obrębie list three bez zmian; tarcze (własny pass) i przezroczyste FG idą po nakładce jak zawsze.
+  _runSwiatZRozmyciem(pass) {
+    const renderer = this.renderer, before = this._renderInfoBefore;
+    this._readRenderInfoInto(before);
+    const t0 = performance.now();
+    const camera = this.getPassCamera(pass.ortho), maska = camera.layers.mask, skip = this._resolveSkipTarget;
+    const fg = this.renderPassFg.enabled !== false;
+    this._passDepthRange(pass, camera);
+    this._hakiPassa(pass, camera);
+    if (fg) this._hakiPassa(this.renderPassFg, camera);
+    const swiat = this._rysujSwiat || (this._rysujSwiat = (o, s, c, g, m, gr, l, cl, id) => {
+      if (m.transparent !== true || this._zeSwiata(o)) renderer.renderObject(o, s, c, g, m, gr, l, cl, id);
+    });
+    camera.layers.set(pass.layer);
+    if (fg) camera.layers.enable(this.renderPassFg.layer);
+    RULON.pass.value = 1;
+    renderer.setRenderObjectFunction(swiat);
+    try {
+      this._resolveSkipTarget = null;
+      renderer.render(this.scene, camera);
+    } finally {
+      renderer.setRenderObjectFunction(null);
+      RULON.pass.value = 0;
+      camera.layers.mask = maska;
+      this._resolveSkipTarget = skip;
+    }
+    this._addRenderInfoDelta(pass.bucket, performance.now() - t0, before);
+    this._readRenderInfoInto(before);
+    const t1 = performance.now();
+    this.rozmycie.policz(renderer, camera, this.composerTarget.width, this.composerTarget.height);
+    this._resolveSkipTarget = this.composerTarget;
+    this.rozmycie.naloz(renderer);
+    this._resolveSkipTarget = skip;
+    this._addRenderInfoDelta('post', performance.now() - t1, before);
+    this._runOstre(pass);
+  },
+  // Przezroczyste passa poza tymi ze świata (te są już pod rozmyciem).
+  _runOstre(pass) {
+    const renderer = this.renderer, before = this._renderInfoBefore;
+    this._readRenderInfoInto(before);
+    const t0 = performance.now();
+    const camera = this.getPassCamera(pass.ortho), maska = camera.layers.mask;
+    const ostre = this._rysujOstre || (this._rysujOstre = (o, s, c, g, m, gr, l, cl, id) => {
+      if (!this._zeSwiata(o)) renderer.renderObject(o, s, c, g, m, gr, l, cl, id);
+    });
+    camera.layers.set(pass.layer);
+    RULON.pass.value = 1;
+    renderer.opaque = false;
+    renderer.setRenderObjectFunction(ostre);
+    try { renderer.render(this.scene, camera); } finally {
+      renderer.setRenderObjectFunction(null);
+      renderer.opaque = true;
+      RULON.pass.value = 0;
+      camera.layers.mask = maska;
+    }
+    this._addRenderInfoDelta(pass.bucket, performance.now() - t0, before);
+  },
+  _hakiPassa(pass, camera) {
+    const hooks = this._passHooks ? this._passHooks[pass.name] : null;
+    if (hooks) for (let i = 0; i < hooks.length; i++) hooks[i](camera, pass);
+  },
+  // Przezroczysta rzecz ze świata (smuży się z nim): znacznik na obiekcie albo przodku; pamięć na obiekt.
+  _zeSwiata(o) {
+    let v = this._pamiecZeSwiata.get(o);
+    if (v === undefined) {
+      v = false;
+      for (let p = o; p; p = p.parent) if (p.userData?.rozmycieZeSwiatem === true) { v = true; break; }
+      this._pamiecZeSwiata.set(o, v);
+    }
+    return v;
   },
 
   // PASS KILWATERA (src/3d/warp/kilwater/, 2026-12-08 — wdrożenie dema `dema/warp-kilwater-gemini`): tafla przestrzeni łamie
