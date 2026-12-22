@@ -8,8 +8,9 @@ import { POCHYLENIE, WYKLADNIK, kierunekNaTarczy, okragTarczy, pochylenieHologra
 import { V_RUCHU, utworzStrumien } from '../src/ui/radar3d/b/strumien.js';
 import { CALE_KOLO, LUK, POZA, WSZYSTKO, lukKola, utworzLuk } from '../src/ui/radar3d/b/podklad.js';
 import { utworzPodpis, utworzUkladPodpisow } from '../src/ui/radar3d/b/podpisy.js';
+import { ODSTEP, OPIS_KM, POL_ZNAKU, miejscaOpisow, utworzMiejscaOpisow } from '../src/ui/radar3d/b/tarcza.js';
 import { ustawKadr, utworzWejscie, zRadaru } from '../src/ui/radar3d/kontrakt.js';
-import { RADAR_TUNE } from '../src/ui/radar/radarConfig.js';
+import { RADAR_RANGES, RADAR_TUNE } from '../src/ui/radar/radarConfig.js';
 import { PlotnoTestowe, sprawdzKontrakt, widokSceny } from './helpers/radar3dKontrakt.mjs';
 
 // pierwszy — w nim test alokacji, który chce widzieć jedno płótno
@@ -78,6 +79,17 @@ test('B: skala odległości — bliskie kilometry dostają więcej miejsca, porz
     przed = r;
   }
   assert.ok(ulamekOdleglosci(1000, 20000) > 0.12, 'pierwszy kilometr z dwudziestu ma ponad 12% promienia, nie 5%');
+});
+
+test('B: opisy okręgów się nie stykają, a każdy zasięg ma co najmniej dwa', () => {
+  const rz = utworzRzut(), M = utworzMiejscaOpisow();
+  for (const skala of SKALE) for (const kamera of [0, 40, 84]) for (const zasieg of RADAR_RANGES) {
+    const K = kadrKopuly(skala), opis = `skala ${skala}, kamera ${kamera}°, zasięg ${zasieg / 1000} km`;
+    miejscaOpisow(ustawRzut(rz, K, pochylenieHologramu(kamera * DEG)), zasieg, K.czcionka, M);
+    const L = OPIS_KM.map((o, i) => ({ o, x: M.x[i], pol: POL_ZNAKU * K.czcionka * o.length, a: M.alfa[i] })).filter((w) => w.a > 0);
+    assert.ok(L.filter((w) => w.a > 0.6).length >= 2, `${opis}: ${L.map((w) => `${w.o} ${w.a.toFixed(2)}`).join(', ')}`);
+    for (let i = 1; i < L.length; i++) assert.ok(L[i].x - L[i].pol - L[i - 1].x - L[i - 1].pol >= ODSTEP * K.czcionka, `${opis}: „${L[i - 1].o}” i „${L[i].o}”`);
+  }
 });
 
 test('B: skala wysokości — ±60 m widać, ±1000 m czytelne, ±10 km się mieści', () => {

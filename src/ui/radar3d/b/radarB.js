@@ -357,7 +357,7 @@ export function utworzRadarB() {
   }
 
   /** Namiar i cele misji: znaki nad całą resztą. */
-  function wyroznione(ctx, we) {
+  function wyroznione(ctx, we, kursor) {
     for (let j = nWyr - 1; j >= 0; j--) {
       const w = wyr[j], i = w.i, rgb = w.fabula ? RADAR_RGB.objective : RADAR_RGB.locked;
       if (w.namiar) {
@@ -377,7 +377,8 @@ export function utworzRadarB() {
       if (w.fabula) grot(ctx, S, i, RAMPY.objective, false, OBWODKA_CELU);
       else if (w.poza) grot(ctx, S, i, rampaSladu(w.slad), false);
       else kontakt(ctx, we, i);
-      if (w.namiar) pierscien(ctx, i, 3.4 * u, RADAR_RGB.locked, 1, 1.1);
+      // pod kursorem okrąg namiaru grubieje (biały zakryłby, że cel jest namierzony)
+      if (w.namiar) pierscien(ctx, i, 3.4 * u, RADAR_RGB.locked, 1, w.slad === kursor ? 2.2 : 1.1);
       if (w.fabula) daszek(ctx, x[i], yDaszka(w), rgb);
     }
   }
@@ -467,8 +468,8 @@ export function utworzRadarB() {
         kontakt(ctx, we, i);
       }
       if (!wlasny) grot(ctx, S, WLASNY, RAMPY.own, false);
-      wyroznione(ctx, we);
-      if (kursor) for (let i = 0; i < n; i++) if (slad[i] === kursor) {
+      wyroznione(ctx, we, kursor);
+      if (kursor && kursor !== we.cel) for (let i = 0; i < n; i++) if (slad[i] === kursor) {
         if (!wazny[i] && warstwa[i] !== WYROZNIONY) lacznik(ctx, i, radarAffRgb(kursor.aff, kursor.kind), 0.95);
         pierscien(ctx, i, 2.6 * u, RADAR_RGB.label, 1, 1);
         break;
