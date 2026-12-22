@@ -55,6 +55,8 @@ import {
 } from './planet3d.assets.tsl.js';
 import { JupiterAtmosphere } from './jupiterAtmosphere.js';
 import { SaturnAtmosphere } from './saturnAtmosphere.js';
+import { AtmosferaNeptuna } from './neptunAtmosfera.js';
+import { createLodowyMaterial } from './lodowyOlbrzym.tsl.js';
 import { starSunColors } from './starLook.js';
 import { requestGenPlanet } from './planetGenGame.js';
 import { AtmosferaPlanety } from './atmosferaPlanet.js';
@@ -881,7 +883,9 @@ class DirectPlanet {
         // Saturn: żywa atmosfera (saturnAtmosphere.js — pasy, wiry, sześciokąt i wiry polarne) tylko na mapie z generatora
         // (scripts/planety/saturn.py: obiekty w położeniach z src/data/saturnAtmosphere.js); `?planety=stare` — sama mapa.
         if (name === 'saturn' && maps?.atmosphere) this.saturnAtm = new SaturnAtmosphere(this, dayTex);
-        const material = this.jupiterAtm ? createJupiterSurfaceMaterial(this.uniforms)
+        // Neptun: żywa atmosfera z osobną warstwą wysokich chmur (lodowyOlbrzym.js), tylko na mapach z generatora.
+        if (name === 'neptune' && maps?.wysokieChmury) this.lodowaAtm = new AtmosferaNeptuna(this, dayTex, loadTex(maps.wysokieChmury));
+        const material = this.lodowaAtm ? createLodowyMaterial(this.uniforms) : this.jupiterAtm ? createJupiterSurfaceMaterial(this.uniforms)
             : (this.saturnAtm ? createSaturnSurfaceMaterial(this.uniforms) : createPlanetSurfaceMaterial(this.uniforms));
         this.mesh = new THREE.Mesh(geometry, material); this.group.add(this.mesh);
         // Glob o średnim promieniu gruntu sięga ponad doliny terenu, w który przechodzi (`globusLadowania`).
@@ -1227,7 +1231,8 @@ class DirectPlanet {
         }
     }
     _spin(dt) {
-        const d = Math.max(0, Number(dt) || 0);
+        // Lodowy olbrzym z bliska zwalnia razem ze swoją atmosferą (`tempoZOdleglosci`), inaczej chmury uciekałyby spod okrętu.
+        const d = Math.max(0, Number(dt) || 0) * (this.lodowaAtm?.pace ?? 1);
         this._spinY = (this._spinY + (this._spinAxis ? EARTH_SPIN.rate : 0.02) * d) % TAU;
         this._cloudSpinY = (this._cloudSpinY + (this._spinAxis ? EARTH_SPIN.cloudRate : 0.027) * d) % TAU;
         this._ringSpinZ = (this._ringSpinZ + 0.00035 * d) % TAU;
@@ -1236,6 +1241,7 @@ class DirectPlanet {
         // Atmosfera Jowisza w czasie GRY (SimClock — w pauzie stoi; dt tu to czas klatki).
         if (this.jupiterAtm) this.jupiterAtm.step();
         if (this.saturnAtm) this.saturnAtm.step();
+        if (this.lodowaAtm) this.lodowaAtm.step();
         // Planeta z generatora: atmosfera olbrzyma (ten sam silnik, czas gry), pulsowanie ruin — czas klatki obrazu.
         if (this.genGas) this.genGas.step();
         if (this._gen) this.uniforms.uGsMisc.value.x = (Core3D.frameNowMs() * 0.001) % 4096;

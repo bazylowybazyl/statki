@@ -2,7 +2,7 @@
 // a obraz, trasy, radar i pas czytają te same promienie.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CIALA_DUZE, PRZELACZNIK_UKLADU, PRZERWA, SKALA_DUZEGO_UKLADU, najmniejszaSkala, zasiegCiala, zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
+import { CIALA_DUZE, PRZELACZNIK_UKLADU, PRZERWA, SKALA_DUZEGO_UKLADU, ksiezyceDuze, najmniejszaSkala, zasiegCiala, zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { ustawGruboscPasa } from '../src/game/beltVolume.js';
 import { zbudujUklad, miejsceStartu, ZIARNO_STARTU } from '../src/gra/mapaUkladu.js';
 import { kuleSwiata, wlotWCialo } from '../src/gra/cialaNiebieskie.js';
@@ -45,6 +45,12 @@ test('duży układ: skala to najmniejszy mnożnik, przy którym pierścienie zaj
   }
   // o jeden mniejszy mnożnik już by nie wystarczył
   assert.ok(najciasniej - PRZERWA < 10 * u.auInWorldUnits / SKALA_DUZEGO_UKLADU);
+});
+
+test('duży układ: księżyce Neptuna krążą za jego pierścieniami, a skala orbit zostaje ×60', () => {
+  assert.equal(SKALA_DUZEGO_UKLADU, 60);
+  const N = CIALA_DUZE.neptune, adams = 62932 / 24764;
+  for (const k of ksiezyceDuze('neptune')) assert.ok(k.orbita - k.strefa > adams * N.R, `${k.id}: ${(k.orbita / N.R).toFixed(2)} R`);
 });
 
 test('duży układ: prawdziwe promienie ciał skalistych, olbrzymy większe od Ziemi, lądowanie na każdym ciele z terenem', () => {

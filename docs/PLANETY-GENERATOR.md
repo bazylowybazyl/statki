@@ -259,6 +259,31 @@ też Jowisza — jego API i WGSL bez zmian), model Saturna `src/3d/saturnAtmosph
 - Demo: `dema/planety-webgpu.html?cialo=saturn` (miejsca: sześciokąt, wir polarny, głowa burzy, anticyklon, owal,
   fala wstęgowa, dżet równikowy, wir płd.; suwak „Tempo atmosfery”; NOWE / STARE).
 
+## Neptun: mapa, wysokie chmury i ruch (2026-12-23)
+
+Globalnej mapy Neptuna w dobrej jakości nikt nie wydał: Voyager 2 sfotografował planetę w 1989 z przelotu, Hubble widzi pół stopnia na
+piksel. `scripts/planety/neptun.py` SKŁADA więc dwie mapy 8192 × 4096 (`public/assets/planety/solar/neptune/`): główne piętro
+(`neptune_hf_color.jpg`) i krycie wysokich chmur metanu (`neptune_hf_chmury.jpg`, szary, liniowo).
+
+**Dane** (`.tmp/neptun-dane/`, poza repo):
+
+| Plik | Źródło | Licencja |
+|---|---|---|
+| `opal_2015a.tif`, `opal_2018a.tif` | Hubble OPAL (A. Simon, NASA GSFC), `archive.stsci.edu/hlsps/opal/cycle22/neptune/` i `cycle25/neptune/`, `hlsp_opal_hst_wfc3-uvis_neptune-<rok>_f467m-f547m-f657n_v1_globalmap.tif`, doi:10.17909/T9G593 | dane publiczne (NASA/ESA HST) |
+| `opal_2015a_845.tif`, `opal_2018a_845.tif` | jw., `…_f845m_v1_globalmap.tif` (w tym filtrze widać tylko wysokie chmury) | jw. |
+| `PIA01492.jpg`, `PIA00046`, `PIA00052`, `PIA00058`, `PIA01142` | Voyager 2, NASA/JPL, `images-assets.nasa.gov/image/<numer>/<numer>~orig.jpg`: wzór barwy i układu chmur, nie wchodzą do mapy | domena publiczna (NASA/JPL) |
+
+- PASY: jasność z mediany wierszy OPAL, barwa z palety. Głęboki błękit jest z obrobionych zdjęć Voyagera. Prawdziwa planeta jest
+  bledsza, zbliżona do Urana (Irwin i in. 2024). Wybór czeka na słowo użytkownika.
+- OBIEKTY z `src/data/neptunAtmosfera.js` (jedno źródło z grą): Wielka Ciemna Plama 22° S z chmurami na południowym brzegu, hakiem
+  i bladą wstęgą na wschodzie, Mała Ciemna Plama 54° S z jasnym środkiem, Skuter 42° S, 42 długie smugi. Każda smuga to
+  wiązka czterech pasm z włókien o trzech skalach. Drobne włókna mają gęstość z OPAL F845M.
+- WIATR: Sromovsky i in. 1993 (Icarus 105, 110), dopasowanie do chmur Voyagera, −398 m/s na równiku.
+- RUCH I OBRAZ: graf 'lodowy' (`src/3d/lodowyOlbrzym*.js`), reguła `planety`, „LODOWE OLBRZYMY”.
+- Wypiek: `--szer 8192 --do-gry` (ok. 3 min na 10 procesach), podgląd 4096 ok. 40 s. Przepływ zapamiętuje
+  `.tmp/planety/neptun/przeplyw-11.npz`: po zmianie `adwekcja` albo wiatru skasuj ten plik.
+- Zrzuty: `node scripts/webgpu/lodowe-demo.mjs [--tylko tarcza,wcp,…]`.
+
 ## Księżyce: rola w ekonomii na mapie (2026-10-08)
 
 Prośba użytkownika: ciała mają pokazywać, czym się zajmują w ekonomii (src/data/systemMap.js, resources.js,

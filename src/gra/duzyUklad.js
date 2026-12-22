@@ -46,6 +46,7 @@ const gazowa = (id, prawdziwy, ksiezyce) => {
  * (strefa lotu albo powłoka gazu; Ziemia — miejsce na ring 350 km nad gruntem), prawdziwy — promień olbrzyma przed
  * pomniejszeniem. `ksiezyce` — [najbliższa, najdalsza] orbita w promieniach planety; kolejność i kąty z `SYSTEM_MAP_MOONS`.
  * Saturn: księżyce za pierścieniami (2,27 R).
+ * Neptun: księżyce za pierścieniem Adamsa (2,54 R).
  */
 export const CIALA_DUZE = Object.freeze({
   sun: { R: 7000000, atm: 0, strefa: 7700000 },
@@ -56,7 +57,7 @@ export const CIALA_DUZE = Object.freeze({
   jupiter: gazowa('jupiter', 69911000, [1.25, 1.45]),
   saturn: gazowa('saturn', 58232000, [2.35, 2.5]),
   uranus: gazowa('uranus', 25362000, [1.25, 1.4]),
-  neptune: gazowa('neptune', 24622000, [1.25, 1.4])
+  neptune: gazowa('neptune', 24622000, [2.65, 2.85])
 });
 
 /** Prawdziwe promienie księżyców [m]. Księżyce olbrzymów maleją tyle razy, co ich planeta; Luna ma swój wiersz lotu. */
