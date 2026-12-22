@@ -59,7 +59,8 @@ export class Ciagi3D {
     p.dane = new Float32Array(n * REKORD); const b = p.bufor = new THREE.InstancedInterleavedBuffer(p.dane, REKORD, 1); for (const [k, od] of [['osadzenie', 0], ['tresc', 4]]) { const a = new THREE.InterleavedBufferAttribute(b, 4, od); a.id = `propaganda-${++nrBufora}`; g.setAttribute(k, a); } p.ile = n;
   }
   _widac(p) { p.siatka.visible = p.n > 0 && (this.jestDach || !p.dach); }
-  dodajDo(rodzic) { const g = this.grupa = new THREE.Group(); g.name = 'Propaganda:Ciągi'; g.add(...this.siatki); rodzic.add(g); return g; }
+  dodajDo(rodzic) { const g = this.grupa = new THREE.Group(); g.name = 'Propaganda:Ciągi'; g.userData.rozmycieZeSwiatem = true;   // ekrany na pałacach są przezroczyste, a smużą się z ringiem (reguła rozmycie-ruchu)
+    g.add(...this.siatki); rodzic.add(g); return g; }
 
   /** Barwy i hasła frakcji; `okret` — nazwa do powitania. */
   ustawFrakcje(id, zloz = true) {
