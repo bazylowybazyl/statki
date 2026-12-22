@@ -270,6 +270,9 @@ test('B: po zwrocie kontakt dojeżdża na nowe miejsce zamiast przeskoczyć, a w
   for (let i = 0; i < 150; i++) { const n = lec(); naj = Math.max(naj, Math.sqrt((n[0] - p[0]) ** 2 + (n[1] - p[1]) ** 2) / u); p = n; }
   assert.ok(naj < 0.6, `największy ruch w klatce: ${naj.toFixed(2)} u`);
   assert.ok(odchylka(p) < 0.1, `po 0,6 s: ${odchylka(p).toFixed(3)} u od nowego miejsca`);
+  // ten sam ślad dla nowego bytu (pula rakiet) — od razu na swoim miejscu
+  Object.assign(t, { sx: -7000, sy: 5000, bornT: 13 });
+  assert.ok(odchylka(lec()) < 0.05);
 });
 
 test('B: świeże echo rośnie do mniejszego grotu, po drugim obejściu wiązki do pełnego', () => {
