@@ -377,14 +377,14 @@ paths:
   Przelot sięga ~400 tys. j/s (Mk II, skok 10 mln j.; Mk III ~580 tys.) — krok fizyki to ~7–10 tys. j.; sprawdzenie po
   ruchu przestrzeliwało punkt o krok (test z Mk III).
 - WYSOKOŚĆ W PODRÓŻY (2026-12-22): skok, hipercruise z celem, plan i zwolnienie przy ciałach liczą się w 3D (`warp.dir` ma `z`).
-  Punkt dolotu leży w płaszczyźnie gry (z = 0), także znad bieguna planety.
-  `warp.cel` to koniec rampy: cel skoku minus ślizg i hamowanie, osobno w poziomie i w pionie (`slizgPoWyjsciu`, tabela co 5°
-  pochylenia — pion hamują dysze, `NAPED.pionHamuj` = `PION.trzymaj`). Automat zadaje pochylenie dzioba `wyj.kat` (do 82°),
+  Punkt dolotu leży w płaszczyźnie gry (z = 0), pod ringiem Terra Novy nad nią (`duzy-uklad`). Hamuje S, W albo Q / E, zależnie od
+  kierunku prędkości. `warp.cel` to cel skoku minus ślizg i hamowanie, osobno w poziomie i w pionie (`slizgPoWyjsciu`, co 5°
+  pochylenia, pion hamują dysze). Automat zadaje pochylenie dzioba `wyj.kat` (do 82°),
   prowadzi do niego scena tym samym regulatorem co strzałki (`s.zadanyKat`); skok rusza przy odchyłce pochylenia < 6°.
   Szybszego pionu po skoku sterami nie ruszać: model lotu ścina go do 280 j/s w jednym kroku (`_pionStery`). Granica ±1000 j.
   od płaszczyzny (`LOT_3D.granicaZ`) nie działa pod automatem. Skok kursem (CapsLock) i ręczny hipercruise idą za
-  pochylonym dziobem tylko poza płaszczyzną gry (|z| > 1000 j.), w niej lecą poziomo jak dotąd.
-- PO ZATRZYMANIU trasa liczy się od nowa z BIEŻĄCEGO miejsca do celu (`_przeplanuj`: ślizg i hamulec zostawiają okręt
+  pochylonym dziobem tylko poza płaszczyzną gry (|z| > 1000 j.), w niej lecą poziomo.
+- PO ZATRZYMANIU trasa liczy się od nowa z BIEŻĄCEGO miejsca do celu (`_przeplanuj`: ślizg zostawia okręt
   obok punktu trasy, a prosta stamtąd do następnego punktu mogła przeciąć kulę).
 - JEDNA KAMERA 3D (decyzja użytkownika 2026-12-13, plan § 4; kamera w `main` od 12-14 — `t.cam`, nagłówek
   `src/gra/moduly.js`): obraz skoku i hipercruise'u działa w kamerze PERSPEKTYWY. Za flagą `Core3D.jedenSwiat` (dema bez

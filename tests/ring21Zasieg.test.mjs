@@ -9,6 +9,7 @@ import { wczytajPrzesla21, ZASIEG_PRZESEL } from '../src/3d/ringStocznia/przesla
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { punktOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 import { zbudujUklad } from '../src/gra/mapaUkladu.js';
+import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { dodajPlanete } from '../src/gra/planeta21/modul.js';
 import { wejscieStoczni } from '../src/gra/stocznia/stanStoczni.js';
 import { budzetPorcji } from '../src/gra/stocznia/modul.js';
@@ -111,6 +112,30 @@ test('Ring 21: bufory bez pełnej wysyłki co rysunek, miasto i kanał do zasię
   assert.equal(powrot.n, pierwsza.n);
   assert.deepEqual(powrot.i, pierwsza.i);
   rowne(powrot.p, pierwsza.p, 'położenia 40');
+});
+
+test('Ring przy dużej Ziemi: nawierzchnia sięga za tarczę planety, a wiersze mieszczą się przy każdym położeniu oka', async t => {
+  t.mock.method(globalThis, 'fetch', async url => new Response(readFileSync(url)));
+  const a = ukladStoczni(wejscieStoczni(zbudujDuzyUklad(), [], 'C')), o = a.droga.orbita;
+  const P = await wczytajPrzesla21(a, uniform(new T.Vector3(0, 0, 1)), glb('terra-nova/orbita-21'),
+    glb('terra-nova/frachtowiec-m03/M03-pokaz'), (plik, lod) => glb('ships3d/' + plik + '_lod' + lod));
+  t.after(() => {
+    for (const m of P.siatki) m.geometry.dispose();
+    for (const m of new Set(P.siatki.map(m => m.material))) m.dispose();
+  });
+  const g = P.siatki.find(m => m.name === 'RingStocznia:21:Skorupa miasta').geometry, p = g.attributes.position.array, ix = g.index.array;
+  // cięciwa do miejsca, w którym ring chowa się za Ziemią
+  const horyzont = 2 * o.r * Math.sin(Math.acos((o.r - o.wysokosc) / o.r));
+  // cała siatka wierszy powtarza się co 24 sektory, porty mają własne wiersze, a za połową obwodu numer sektora przeskakuje
+  for (const start of [0, -2310, Math.round(o.liczba / 2) - 12]) for (let i = 0; i < 24; i++) {
+    const luk = (start + i) * o.krok + 300, q = punktOrbity21(a.srodekRingu, o, luk, 0, -350), c = Math.cos(q.kurs), s = Math.sin(q.kurs);
+    a.droga.pula.luk = luk;
+    P.pozycja(q.x, q.y, -350, 1, true, { position: { x: q.x - c * 1800, y: q.y - s * 1800, z: 350 }, fov: 50, aspect: 16 / 9, przod: [c * .93, s * .93, -.36] });
+    if (i % 8) continue;
+    let max = 0;
+    for (let j = 0; j < g.drawRange.count; j++) max = Math.max(max, Math.hypot(p[ix[j] * 3], p[ix[j] * 3 + 1]));
+    assert.ok(max > horyzont && max < horyzont * 1.03, `sektor ${start + i}: ${max.toFixed(0)} wobec ${horyzont.toFixed(0)}`);
+  }
 });
 
 test('Ring 21: przebudowa miasta w porcjach równa przebudowie naraz; w trakcie obraz stoi na poprzednim stanie, a ruch i piesi jadą dalej', async t => {

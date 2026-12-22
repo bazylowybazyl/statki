@@ -3,7 +3,10 @@
 //     [--cele mars,mercury,luna] [--lot ziemiaSol] [--f2 id=wartosc,…] [--width 1600 --height 900]
 // start   — kadr gry, cała kula ciała startu, widok ku Słońcu; czas klatki i karty (mediana 90 klatek)
 // ciala   — każde ciało z odległości 3 promieni od strony Słońca (okręt przestawiony, bez podróży)
-// podroze — po kolei TRAVEL TO do `--cele` ze startu: czas, błąd dolotu, wysokość nad płaszczyzną, kadr przylotu
+// podroze — po kolei TRAVEL TO do `--cele` ze startu: czas, błąd dolotu, wysokość nad płaszczyzną, kadr przylotu; `start` to
+//           miejsce przed bramą ringu Terra Novy
+// ring    — ring Terra Novy przy Ziemi (z `--uklad dzisiejszy --lot ring` nad Planetą 21): miejsce startu, lot na W, powrót przez F9
+//           i podejścia z F2 (`--podejscia`)
 // ladowania — po kolei do `--cele` (domyślnie venus,mars,mercury,luna,earth) bez przeładowania: TRAVEL TO, dane terenu w locie,
 //           Spacja, F do przyziemienia, zrzuty nad gruntem i na gruncie; najdłuższe klatki podróży i zejścia. Ciało bez terenu
 //           (Wenus) to sam lot, do porównania klatek. Z `--uklad dzisiejszy --lot mars --cele mars` samo zejście
@@ -94,6 +97,28 @@ try {
       console.log(id, JSON.stringify(w[id]));
     }
   }
+  if (wyb.includes('ring')) {
+    const w = raport.sceny.ring = {};
+    // miejsce okrętu względem ringu: od osi kanału i nad płaszczyzną [m]
+    const miejsce = () => js(`const s=h.stocznia.stan(), p=h.wnetrze.fiz.gracz.model.bodies[0].pos, u=h.wnetrze.u, x=u.X+p.x-s.srodekRingu.x, y=u.Y+p.y-s.srodekRingu.y;
+      return {bok:Math.round(Math.hypot(x,y)-s.orbita.r), z:Math.round(p.z), x:Math.round(p.x), y:Math.round(p.y)}`);
+    w.promien = await js('return h.stocznia.stan().orbita.r');
+    w.start = await miejsce(); await zrzut('50-ring-start'); w.klatkaStartu = await klatka();
+    await js("h.ustaw({klawisze:['KeyW']}); const t=performance.now(); while(performance.now()-t<14000) await h.runFrames(3)");
+    w.wlot = await miejsce(); await zrzut('51-ring-wlot');
+    await js("h.ustaw({klawisze:[]}); await h.runFrames(4)");
+    for (const type of ['rawKeyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'F9', code: 'F9', windowsVirtualKeyCode: 120 });
+    await js('const t=performance.now(); while(performance.now()-t<4000) await h.runFrames(3)');
+    w.poF9 = await miejsce(); await zrzut('52-ring-f9');
+    const odStartu = (p) => Math.hypot(p.x - w.start.x, p.y - w.start.y);
+    if (odStartu(w.poF9) > 60 || odStartu(w.wlot) < 1000) { zle++; console.error('ring: wlot albo F9', JSON.stringify(w)); }
+    for (const id of String(args.podejscia || 'TUNEL,DZIELNICA,PANORAMA,ORBITA,NOC').split(',').filter(Boolean)) {
+      await js(`h.przelaczniki.ustaw('podejscieC','${id}'); const t=performance.now(); while(performance.now()-t<5000) await h.runFrames(3)`);
+      w[id] = { ...await miejsce(), ...await klatka() }; await zrzut('53-ring-' + id);
+    }
+    await js("h.przelaczniki.ustaw('podejscieC','BRAMA'); await h.runFrames(60)");
+    console.log('ring', JSON.stringify(w));
+  }
   if (wyb.includes('podroze')) {
     const w = raport.sceny.podroze = [];
     if (wyb.includes('ciala')) { await js('await h.reset(); await h.runFrames(20)'); }
@@ -109,11 +134,11 @@ try {
         if (e === 'rampa' && !zrobione.has('rampa' + st.podroz.i)) { zrobione.add('rampa' + st.podroz.i); await zrzut(`20-${id}-2-wyjscie${st.podroz.i}`); }
         if (!st?.podroz && Date.now() - t > 1500) break;
       }
-      const poz = await js(`const p=h.wnetrze.fiz.gracz.model.bodies[0].pos, k=h.naped.kule().find(c=>c.id==='${id}');
+      const poz = await js(`const p=h.wnetrze.fiz.gracz.model.bodies[0].pos, k=h.naped.celeSwiata().find(c=>c.id==='${id}');
         return {z:p.z, nad:Math.sqrt((p.x-k.x)**2+(p.y-k.y)**2+(p.z-(k.z||0))**2)-k.R}`);
       const o = st?.ostatniaPodroz, r = { id, czas: o?.czas, blad: o?.blad, skoki: o?.skoki, ...poz, sync: (await js('return h.stats().pipelineSync')) - przed, dolot: o?.id === id };
       await zrzut(`20-${id}-3-przylot`);
-      await kuCialu(id, 9000, 78); await zrzut(`20-${id}-4-widok`);
+      await kuCialu(id === 'start' ? 'earth' : id, 9000, 78); await zrzut(`20-${id}-4-widok`);
       w.push(r); console.log('podróż', JSON.stringify(r));
       if (!r.dolot) zle++;
     }

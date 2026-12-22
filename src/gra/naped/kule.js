@@ -40,6 +40,7 @@ export function kuleFizyki(uklad, u) {
     graNaFizyke(u, k.x, k.y, g);
     out.push({ id: k.id, nazwa: nazwaCiala(k.id, k.nazwa), x: g[0], y: g[1], z: 0, R: k.R, atm: k.atm, ring, rOmin: Math.max(k.R + k.atm, ring) + zapas });
     if (p?.ladowanie) out[out.length-1].ladowanie = true;
+    if (p && p.ringTN) Object.assign(out[out.length-1], { ringZew: p.ringTN.zew, nadRingiem: p.ringTN.nad });
   }
   return out;
 }
@@ -78,16 +79,23 @@ export function polePasa(pas, szczyty, u, x, y) {
   return best;
 }
 
+/** [j.] punkt celu „Start (kukły)” na południe od pierwszej kukły (początku fizyki). */
+export const ODSTEP_STARTU = 6000;
+
 /**
  * Lista celów podróży (kolejność listy w HUD): planety od Słońca, pas asteroid między Marsem a Jowiszem i START przy
- * Ziemi (początek fizyki — tam stoją kukły; powrót z dalekiej podróży do miejsca walki).
+ * Ziemi: początek fizyki, tam stoją kukły (powrót z dalekiej podróży do miejsca walki), a w układzie dużych planet miejsce
+ * przed bramą ringu Terra Novy, po przylocie dziobem do niej (`kurs`). `u` — układ współrzędnych fizyki; bez niego ring nie dostaje `punkt`.
  */
-export function celePodrozy(uklad) {
+export function celePodrozy(uklad, u = null) {
   const pl = uklad.planets.slice().sort((a, b) => (a.orbitRadius || 0) - (b.orbitRadius || 0));
   const out = [];
   for (const p of pl) {
     out.push({ id: p.id, nazwa: nazwaCiala(p.id, p.label || p.name), rodzaj: 'planeta' });
-    if (p.id === 'earth') out.push({ id: 'start', nazwa: 'Start (kukły)', rodzaj: 'punkt' });
+    if (p.id === 'earth') {
+      const port = p.ringTN?.port, g = port && u ? graNaFizyke(u, port.x, port.y, [0, 0]) : [0, -ODSTEP_STARTU];
+      out.push({ id: 'start', nazwa: port ? 'Ring Terra Novy' : 'Start (kukły)', rodzaj: 'punkt', punkt: { x: g[0], y: g[1], z: 0, kurs: port?.kurs } });
+    }
     if (p.id === 'mars') out.push({ id: 'pas', nazwa: 'Pas asteroid', rodzaj: 'pas' });
   }
   if (uklad.planeta21) out.push({ id: uklad.planeta21.id, nazwa: uklad.planeta21.nazwa, rodzaj: 'planeta' });
@@ -98,7 +106,7 @@ export function celePodrozy(uklad) {
 /** Dystans w HUD. Na Planecie 21 liczymy do poziomu morza, tak jak wysokościomierz.
  * Strefa omijania to granica trasy warpa. Dla ciał bez lądowania pozostaje celem. */
 export function odlegloscCelu(c, kule, pas, x, y, z = 0) {
-  if (c.id === 'start') return Math.hypot(x, y + 6000);
+  if (c.punkt) return Math.hypot(x - c.punkt.x, y - c.punkt.y, z);
   if (c.id === 'pas') {
     const d = Math.hypot(x - pas.x, y - pas.y);
     return Math.max(0, Math.abs(d - pas.rSr) - (pas.r1 - pas.r0) / 2);

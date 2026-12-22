@@ -101,7 +101,9 @@ export function zbudujUklad(seed = ZIARNO_STARTU, { orbity = 1, srodek = null } 
 export function miejsceStartu(uklad, odstep = 2600, kierunek = [-1, 0]) {
   const e = uklad.planets.find((p) => p.id === 'earth');
   const L = computeHaloRingLayout(e);
-  let dx = kierunek[0], dy = kierunek[1];
+  // Duża Ziemia ma ring Terra Novy: kukły stoją 50 km za jego bramą, gracza ustawia przy ringu moduł stoczni.
+  const port = e.ringTN?.port;
+  let dx = port ? port.x - e.x : kierunek[0], dy = port ? port.y - e.y : kierunek[1];
   const l = Math.sqrt(dx * dx + dy * dy) || 1; dx /= l; dy /= l;
   // Ziemia w skali lotu nie ma ringu, a dawny promień startu leży w środku kuli: start 400 km nad gruntem.
   const r = e.ladowanie ? e.ladowanie.R + 400000 : L.outerRadius + odstep;

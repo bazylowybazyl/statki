@@ -29,8 +29,15 @@ paths:
   rozłączne, więc nic na siebie nie nachodzi dla żadnego ziarna. Nie wpisuj jej ręcznie.
 - TEREN mają wszystkie ciała z `PLANETY_LOTU` (Mars, Ziemia, Merkury, Luna) w jednej grze, bez przeładowania. Pozostałe rysują
   się jako kule w prawdziwej wielkości, bez gruntu i zderzeń. „Lot planetarny” wybiera tu tylko ciało i miejsce startu, bez
-  wyboru Ziemia. Planety 21 i ringów „Halo” w tym układzie nie ma. Start gry: 400 km nad Ziemią (`miejsceStartu`), miejsce
-  startu i ring przy dużej Ziemi czekają na decyzję użytkownika.
+  wyboru Ziemia. Planety 21 i ringów „Halo” w tym układzie nie ma.
+- RING TERRA NOVY I START GRY (decyzja użytkownika 2026-12-22: „start przy ringu terra novy”). Ring stoi 350 km nad Ziemią zawsze,
+  także przy starcie nad inną planetą: `p.ringTN` Ziemi (`ringZiemi` w `duzyUklad.js`) to plan `planOrbity21` z promieniem Ziemi, resztę
+  robi moduł stoczni jak nad Planetą 21 (reguła `ring-terra-nova-21`). Gra zaczyna się przed bramą G0001, dziobem do wlotu. Miejsce
+  startu zmienia F2 „Ring Ziemi — miejsce startu” (`PODEJSCIE_ZIEMI`, zapis `podejscieC.duzaZiemia`), F9 je powtarza. Start nad gruntem
+  z „Lot planetarny” zostaje nad planetą (`startPrzyRingu`). Kukły i początek fizyki są 50 km za bramą (`miejsceStartu`). Ring nie ma kolizji.
+- TRASY I RING: cel „Ring Terra Novy” to punkt 18 km od osi kanału przed bramą G0001, po przylocie automat ustawia dziób do bramy (`kurs` celu). Trasa, która zaczyna się i kończy poza ringiem, omija
+  go w całości (`ringZew`, `kuleTrasy`). Dolot na Ziemię kończy się 350 km nad płaszczyzną ringu (`nadRingiem`, `punktPrzyCiele`), więc mija
+  ring górą i zostawia go w kadrze. Z wnętrza ringu skok wychodzi wprost przez zabudowę, jak nad Planetą 21.
 - WYMIANA (`src/gra/planeta21/wymiana.js`, czysta, i `modul.js`): dane terenu (karta i RAM) ma najwyżej jedna planeta, cel podróży
   albo najbliższa. Pole liczy `pole.worker.js` od TRAVEL TO, stara planeta oddaje pamięć, gdy okręt i kamera są nad jej strefą
   lotu, nowa wchodzi po jednej teksturze na klatkę, na końcu do fizyki (rozkaz `planeta21`; `null` zdejmuje strefę). Bez danych
@@ -50,5 +57,5 @@ paths:
   pasa (`fieldArgs`, `world.lightConfig`).
 - SKAŁY PASA omijają każde ciało w skali lotu, także w dzisiejszym układzie (`strefaBezSkal`, promień z atmosferą).
 - `SWIATLO_SLONCA.przyCiele` jest jedno na grę: w tym układzie pisze je tylko planeta, która ma dane.
-- Sprawdzenie: `node --test tests/duzyUklad.test.mjs tests/podroz3D.test.mjs tests/wymianaPlanety.test.mjs` (400 ziaren bez nachodzenia; z `HULLFALL_TESTY_DLUGIE=1`
-  400 miejsc nad Marsem i wszystkie pary ciał), gra: `node scripts/webgpu/uklad-gra.mjs [--sceny start,ciala,podroze,ladowania,namiar] [--cele mars,luna]`.
+- Sprawdzenie: `node --test tests/duzyUklad.test.mjs tests/podroz3D.test.mjs tests/wymianaPlanety.test.mjs` (400 ziaren bez nachodzenia, ring i podróże poza nim; z `HULLFALL_TESTY_DLUGIE=1`
+  400 miejsc nad Marsem i wszystkie pary ciał), gra: `node scripts/webgpu/uklad-gra.mjs [--sceny start,ring,ciala,podroze,ladowania,namiar] [--cele mars,luna,start]`.

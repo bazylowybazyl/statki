@@ -3,8 +3,9 @@
 Zlecenie użytkownika z 22.12: „zespawnuj sesje do powiekszenia i dopasowania ukladu slonczenego z planetami 21 - skoro sa duze rtzeba przebudowac uklad”.
 Punkt wyjścia: audyt `AUDYT-planety-silnik21-2026-12-22.md`, ustalenia `swiat-1` … `swiat-14`, `m1`.
 
-Stan: etapy 1 (układ), 2 (podróż w 3D) i 3 (lądowania na czterech ciałach w jednej grze) zrobione, za przełącznikiem F2
-„Układ Słoneczny”. Dzisiejszy układ zostaje domyślny. Etap 4 (miejsce startu i ring przy dużej Ziemi) czeka na użytkownika.
+Stan: etapy 1 (układ), 2 (podróż w 3D), 3 (lądowania na czterech ciałach w jednej grze) i 4 (ring Terra Novy przy dużej Ziemi
+i start gry przy nim) zrobione, za przełącznikiem F2 „Układ Słoneczny”. Dzisiejszy układ zostaje domyślny. Decyzja użytkownika
+z 22.12 o miejscu startu: „start przy ringu terra novy”.
 Opis stanu i zasad: reguły `duzy-uklad` i `naped-gry` (wysokość w podróży).
 
 Skala orbit, pomniejszone olbrzymy, wielkość Słońca, Mars bez ringu i Planeta 21 poza tym układem to propozycje sesji. Użytkownik
@@ -142,3 +143,26 @@ w drogę. Radar dostaje wszystkie 10 ciał.
 Ładowanie mieści cztery planety, bo typy węzłów w fazie `generate` są pamiętane (`src/3d/tsl/pamiecTypow.js`). Budowa shaderów
 jednej planety z powietrzem w Node trwała 18–20 s procesora, z czego ponad połowę zajmowało pytanie o typy. Po zmianie jest o ok.
 40% krótsza, a WGSL jest identyczny.
+
+## Ring Terra Novy przy Ziemi i start gry
+
+Ten sam ring co nad Planetą 21, 350 km nad gruntem. Zmienia się tylko promień: oś kanału 6721 km od środka Ziemi (nad Planetą 21
+6025 km), 22 320 przęseł, 1062 bramy, 1146 powtórzeń planu miasta. Wymiary w metrach zostają. Kadłub ringu zaczyna się 328 km nad
+gruntem, czyli nad strefą lotu (310 km). Za tarczą Ziemi ring znika 4360 km dalej (nad Planetą 21 4130 km), więc nawierzchnia
+sięga o 120 sektorów dalej.
+
+Start: przed bramą G0001, 17,8 km od osi kanału, dziobem do wlotu. W prowadzi prosto do miasta. Kukły stoją 50 km od osi.
+
+Trasy (mini-symulacja na modelu lotu gry, dwa ziarna, test `podroz3D`): żadna podróż do ringu, na Ziemię ani obok niej nie wchodzi
+w zabudowę. Dolot na Ziemię leży 350 km nad płaszczyzną ringu. Przy z = 0 skok na Ziemię szedłby przez miasto.
+
+| Podróż | czas |
+|---|---|
+| ring → Ziemia / Luna / Mars / Merkury | 11 / 33 / 37 / 31 s |
+| Ziemia / Luna / Mars / Merkury → ring, z ustawieniem dzioba do bramy | 32 / 43 / 44 / 42 s |
+
+Przy okazji poprawione w automacie podróży:
+- Po skoku prawie w pion (poniżej 1,2° od pionu) kurs zostaje dawny, a S rozpędzał okręt do tyłu. Podróż się nie kończyła
+  (1 z 400 miejsc nad Marsem).
+- Gdy przelot rósł tuż przed wyjściem ze skoku, rampa była za długa i okręt lądował 9 km za punktem, 1,5 km w atmosferze Wenus
+  (Luna → Wenus, ziarno 424242).

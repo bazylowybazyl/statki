@@ -20,10 +20,13 @@ import { ATMOSFERY_PLANET } from '../data/atmosferyPlanet.js';
 import { BELT_FIELD_CONFIG } from '../game/asteroidBeltField.js';
 import { FIELD_LIGHT_CONFIG } from '../game/asteroidFieldLight.js';
 import { BELT_FAMILY_CONFIG } from '../data/asteroidFamilies.js';
+import { planOrbity21, punktOrbity21, WYSOKOSC_C21 } from '../game/ringStocznia/orbita21.js';
+import { lukBramy21, WLOT_21 } from '../game/ringStocznia/bramy21.js';
+import { wymiaryStoczni } from '../game/ringStocznia/ukladStoczni.js';
 
 export const PRZELACZNIK_UKLADU = Object.freeze({
   id: 'ukladPlanet', nazwa: 'Układ Słoneczny', krotko: 'układ', tryb: 'przeladuj', domyslna: 'dzisiejszy',
-  opis: 'W dużym układzie Merkury, Wenus, Ziemia, Luna i Mars stoją razem w prawdziwej wielkości. Olbrzymy są mniejsze niż naprawdę, ale większe od Ziemi. Na Marsie, Ziemi, Merkurym i Lunie można lądować w jednej grze. Podróże trwają tyle co dotąd. Skala układu i Planeta 21 tu nie działają.',
+  opis: 'W dużym układzie Merkury, Wenus, Ziemia, Luna i Mars stoją razem w prawdziwej wielkości. Olbrzymy są mniejsze niż naprawdę, ale większe od Ziemi. Gra zaczyna się przy ringu Terra Novy nad Ziemią. Na Marsie, Ziemi, Merkurym i Lunie można lądować w jednej grze. Podróże trwają tyle co dotąd. Skala układu i Planeta 21 tu nie działają.',
   opcje: [{ wartosc: 'dzisiejszy', etykieta: 'Dzisiejszy · małe planety' }, { wartosc: 'duzy', etykieta: 'Duże planety' }]
 });
 
@@ -90,10 +93,23 @@ export function najmniejszaSkala() {
 }
 export const SKALA_DUZEGO_UKLADU = Math.ceil(najmniejszaSkala());
 
+/** Miejsce dolotu przed bramą G0001 [m od osi kanału] i zapas tras za końcem nabrzeży ringu [m]. */
+const PRZED_BRAMA = 18000, ZAPAS_RINGU = 2000;
+
+/**
+ * Ring Terra Novy nad Ziemią: ten sam plan co nad Planetą 21, tylko w promieniu Ziemi. `plan` czyta moduł stoczni, `zew`
+ * i `nad` trasy podróży (`kuleTrasy`, `punktPrzyCiele` w `naped/trasa.js`), `port` (układ gry, `kurs` fizyki ku bramie) to cel podróży.
+ */
+function ringZiemi(k, SUN) {
+  const plan = planOrbity21(k, { x: SUN.x, y: -SUN.y, R: SUN.r }, wymiaryStoczni(undefined, 'C')), o = plan.orbita;
+  const p = punktOrbity21(plan.srodek, o, lukBramy21(o, 0), PRZED_BRAMA);
+  return { plan, zew: o.r + WLOT_21.koniec + ZAPAS_RINGU, nad: WYSOKOSC_C21, port: { x: p.x, y: -p.y, kurs: p.kurs - Math.PI / 2 } };
+}
+
 /**
  * Układ Sol z dużymi planetami. Lądować można na każdym ciele z `PLANETY_LOTU` (`p.ladowanie.tryb`), dane terenu wymienia
  * w locie `wymiana.js`. `tryb` — wartość przełącznika „Lot planetarny”: wybiera ciało i miejsce startu
- * (`uklad.ladowanie`), bez wyboru gra zaczyna się przy Ziemi. Każde ciało dostaje `p.ladowanie`
+ * (`uklad.ladowanie`), bez wyboru gra zaczyna się przy ringu Ziemi. Każde ciało dostaje `p.ladowanie`
  * (nazwa pola z jednej planety w skali lotu: promień i strefa ciała, którego nie rysuje się w skali mapy).
  */
 export function zbudujDuzyUklad(seed, tryb = 'wyl') {
@@ -109,6 +125,7 @@ export function zbudujDuzyUklad(seed, tryb = 'wyl') {
   };
   for (const p of uklad.planets.slice()) {
     osadz(p, CIALA_DUZE[p.id]);
+    if (p.id === 'earth') p.ringTN = ringZiemi(p.ladowanie, uklad.SUN);
     p.ksiezyce = ksiezyceDuze(p.id);
     for (const k of p.ksiezyce) { k.x = p.x + Math.cos(k.kat) * k.orbita; k.y = p.y + Math.sin(k.kat) * k.orbita; }
     const luna = p.ksiezyce.find((k) => PLANETY_LOTU[k.id]);

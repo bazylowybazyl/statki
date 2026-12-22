@@ -41,7 +41,7 @@ import {
   hypercruiseStopDistance, HC_SPOOL, HC_ACTIVE, HC_DROP, HC_IDLE
 } from '../../game/flight/hypercruise.js';
 import { hypercruiseLegSpool } from '../../data/driveModes.js';
-import { planujTrase, punktPrzyCiele, promienDoKuli, TRASA } from './trasa.js';
+import { kuleTrasy, planujTrase, punktPrzyCiele, promienDoKuli, TRASA } from './trasa.js';
 
 const DEG = Math.PI / 180;
 const zawin = (a) => { a %= 2 * Math.PI; if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -254,12 +254,13 @@ export class NapedGracza {
     }
   }
 
-  /** Cel podróży: { id } (kula — punkt dolotu przy ciele) albo { x, y, z, nazwa } (punkt). null — bez celu. */
+  /** Cel podróży: { id } (kula — punkt dolotu przy ciele) albo { x, y, z, nazwa, kurs? } (punkt; `kurs` — dokąd ustawić dziób po
+   *  przylocie). null — bez celu. */
   ustawCel(c) {
     if (!c) { this.cel = null; return null; }
     const k = c.id ? this.kule.find((q) => q.id === c.id) : null;
     this.cel = k ? { id: k.id, nazwa: k.nazwa || k.id, kula: k, x: NaN, y: NaN, z: 0 }
-      : { id: c.id || null, nazwa: c.nazwa || 'punkt', kula: null, x: Number(c.x) || 0, y: Number(c.y) || 0, z: Number(c.z) || 0 };
+      : { id: c.id || null, nazwa: c.nazwa || 'punkt', kula: null, x: Number(c.x) || 0, y: Number(c.y) || 0, z: Number(c.z) || 0, kurs: c.kurs };
     return { nazwa: this.cel.nazwa };
   }
 
@@ -430,8 +431,10 @@ export class NapedGracza {
       // WYJŚCIE Z WYPRZEDZENIEM KROKU (przegląd 12-14): przy 400 tys. j/s krok to ~6,7 tys. j. — sprawdzenie przed ruchem
       // przestrzeliwało punkt wyjścia. Gdy po tym kroku zostałoby mniej niż droga rampy + ślizgu, wyjście TERAZ z prędkością
       // początku rampy dobraną tak, żeby rampa + ślizg skończyły się dokładnie w punkcie (najwyżej ~5% ponad bieżącą).
+      // Przy szybkim wzroście przelotu (wylot ze strefy zwolnienia przed samym celem) rampa z `vNext` bywa już za długa,
+      // a z prędkości poprzedniego kroku mieści się zawsze, bo to on ją sprawdził.
       if (reszta - vNext * dt <= this._drogaRampy(vNext, dt)) {
-        w.v = this._v0Rampy(reszta, vNext, dt);
+        w.v = this._v0Rampy(reszta, Math.min(w.v, vNext), dt);
         this._wyjscieWarp(s);
       } else {
         w.prog = prog; w.zone = zone; w.flybyFactor = fb;
@@ -625,15 +628,14 @@ export class NapedGracza {
   _zacznijPodroz(s) {
     const c = this.cel;
     if (!c) return;
-    const strefy = this.przeszkody.length ? this.kule.concat(this.przeszkody) : this.kule;
     const cel = c.kula ? punktPrzyCiele(c.kula, s) : { x: c.x, y: c.y, z: c.z };
     // punkt celu w strefie okrętu (kukły) — wypchnięty na jej brzeg × 1,2 od strony celu (dolot nie w kadłub)
     for (const o of this.przeszkody) {
       const dx = cel.x - o.x, dy = cel.y - o.y, d = Math.sqrt(dx * dx + dy * dy);
       if (d < o.rOmin) { const k = (o.rOmin * 1.2) / (d > 1e-6 ? d : 1); cel.x = o.x + (d > 1e-6 ? dx : 0) * k; cel.y = o.y + (d > 1e-6 ? dy : -o.rOmin * 1.2) * (d > 1e-6 ? k : 1); }
     }
-    const trasa = planujTrase({ x: s.x, y: s.y, z: s.z }, cel, strefy);
-    this.podroz = { cel: { ...cel, nazwa: c.nazwa, id: c.id }, kula: c.kula || null, trasa, i: 0, etap: 'obrot', rodzaj: '', t0: this.czas,
+    const trasa = this._trasaDo(s, cel);
+    this.podroz = { cel: { ...cel, nazwa: c.nazwa, id: c.id, kurs: c.kurs }, kula: c.kula || null, trasa, i: 0, etap: 'obrot', rodzaj: '', t0: this.czas,
       start: { x: s.x, y: s.y, z: s.z }, dystans: 0, skoki: 0 };
     let p = s, d = 0; for (const q of trasa) { d += Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z); p = q; }
     this.podroz.dystans = d;
@@ -641,19 +643,23 @@ export class NapedGracza {
     this._wybierzOdcinek(s);
   }
 
+  /** Trasa z miejsca okrętu do `cel` omijająca ciała i okręty sceny. */
+  _trasaDo(s, cel) {
+    return planujTrase({ x: s.x, y: s.y, z: s.z }, cel, kuleTrasy(this.kule, s, cel).concat(this.przeszkody));
+  }
+
   /** Trasa od nowa z BIEŻĄCEGO miejsca do celu podróży (po zatrzymaniu: ślizg i hamulec zostawiają okręt obok punktu
    *  trasy, a prosta stamtąd do następnego punktu mogłaby przeciąć kulę). */
   _przeplanuj(s) {
     const p = this.podroz;
     if (!p) return;
-    const strefy = this.przeszkody.length ? this.kule.concat(this.przeszkody) : this.kule;
-    p.trasa = planujTrase({ x: s.x, y: s.y, z: s.z }, p.cel, strefy);
+    p.trasa = this._trasaDo(s, p.cel);
     p.i = 0; p.trasaMig = null; p.przeplanowania = (p.przeplanowania || 0) + 1;
   }
 
   _wybierzOdcinek(s) {
     const p = this.podroz;
-    if (p.i >= p.trasa.length) { this._koniecPodrozy(true); return; }
+    if (p.i >= p.trasa.length) { if (Number.isFinite(p.cel.kurs)) p.etap = 'ustaw'; else this._koniecPodrozy(true); return; }
     const q = p.trasa[p.i], { d, dz } = this._ku(s, q);
     const ostatni = p.i === p.trasa.length - 1;
     if (d < NAPED.przylot && (!ostatni || Math.abs(dz) < NAPED.przylotZ)) { p.i++; this._wybierzOdcinek(s); return; }
@@ -666,6 +672,12 @@ export class NapedGracza {
   _krokPodrozy(s, dt) {
     const p = this.podroz;
     if (!p) return;
+    if (p.etap === 'ustaw') {
+      // na miejscu: dziób ku bramie, potem okręt wraca do gracza
+      if (Math.abs(zawin(p.cel.kurs - s.yaw)) < NAPED.stozekLotu && Math.abs(s.omega) < 0.03) { this._koniecPodrozy(true); return; }
+      this._pionStery(this._autopilotObrot(s, p.cel.kurs, dt), p.cel.z, s);
+      return;
+    }
     const q = p.trasa[p.i];
     if (!q) { this._koniecPodrozy(true); return; }
     const K = this._ku(s, q), d = K.d, kat = K.kurs, pochyl = K.kat;
@@ -701,7 +713,10 @@ export class NapedGracza {
     if (p.etap === 'hamuj') {
       // zatrzymany: odcinek od nowa z bieżącego miejsca (blisko punktu — następny; daleko, np. hipercruise przerwany — dolot / skok)
       if (v <= NAPED.stoj && Math.abs(s.vz) <= NAPED.pionLot) { this._przeplanuj(s); this._wybierzOdcinek(s); return; }
-      const st = this._steruj(); st.wstecz = v > NAPED.stoj;
+      // Po skoku prawie w pion kurs zostaje dawny, więc resztka prędkości bywa skierowana do tyłu albo w bok. Do tyłu S
+      // rozpędza, a hamuje W, w bok hamują Q i E.
+      const st = this._steruj(), c = Math.cos(s.yaw), n = Math.sin(s.yaw), wzdluz = s.vx * c + s.vy * n, wLewo = s.vy * c - s.vx * n;
+      if (v > NAPED.stoj) st[Math.abs(wLewo) > Math.abs(wzdluz) ? (wLewo > 0 ? 'bokP' : 'bokL') : wzdluz < 0 ? 'naprzod' : 'wstecz'] = true;
       this._pionStery(st, q.z, s);
       return;
     }

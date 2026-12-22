@@ -95,7 +95,7 @@ export const modulInterfejsu = {
     SensorSystem.setFogEnabled(false);
     SensorSystem.init();
     for (const [k, m] of Object.entries(MODELE_SZKIELETU)) I.klasy[k] = m.klasa;
-    I.zPl = ctx.fiz.gracz ? ctx.fiz.gracz.model.ramaM.o[2] : 0;
+    I.zPl = ctx.fiz.zStartu ?? 0;     // nie z pozy gracza: start nad planetą ustawia go setki km od płaszczyzny gry
     I.sw = utworzSwiatInterfejsu();
     I.widok = utworzWidok(ctx.kam);
     I.sk = utworzSkaner();

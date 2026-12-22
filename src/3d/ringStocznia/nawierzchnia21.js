@@ -304,10 +304,11 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
 
   // WIERSZE SIATKI — położenia wzdłuż orbity w sektorach, rosnąco. Przy oku gęsto i względem sektora oka (do 16 na
   // sektor); dalej na SIATCE BEZWZGLĘDNEJ numerów sektorów: co 3 do 177 sektorów od oka, co 6 do 357, co 12 do 717,
-  // co 24 do ZASIEG (4170 km — ring znika za tarczą planety ok. 4100 km dalej po łuku). Wiersz dalekiej strefy nie
+  // co 24 do ZASIEG (ring znika za tarczą planety: 4130 km dalej po łuku nad Planetą 21, 4360 km nad Ziemią). Wiersz dalekiej strefy nie
   // przesuwa się więc z okiem (kształt stoi w miejscu), a jego przekrój czeka w pamięci. Granice portów mają własne
   // wiersze: front miasta kończy się na nich dokładnie także przy rzadkim podziale.
-  const BLISKO=57, ZASIEG=2205;
+  const ZA_TARCZE=2*Math.acos(1-o.wysokosc/o.r)*o.r/o.krok;
+  const BLISKO=57, DALEKIE=Math.ceil((ZA_TARCZE-717)/24), ZASIEG=717+24*DALEKIE;
   const bliskie=[];
   for (let i=-BLISKO; i<BLISKO; ++i) {
     const d=Math.abs(i+.5);
@@ -315,7 +316,7 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
     for (let j=0;j<ile;++j) bliskie.push(i+j/ile, i*48+j*48/ile);
   }
   const PORTY=[-5,10,21,31];   // granice `wPorcie21` (t = 0) w sektorach
-  const MAXW=bliskie.length/2+2*(40+30+30+62+PORTY.length+4)+2;
+  const MAXW=bliskie.length/2+2*(40+30+30+DALEKIE+PORTY.length+4)+2;
   const wRel=new Float64Array(MAXW), wKlucz=new Float64Array(MAXW), wMiejsce=new Int32Array(MAXW);
   function wiersze(sektor) {
     let w=0;

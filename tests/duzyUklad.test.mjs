@@ -11,6 +11,9 @@ import { PLANETY_LOTU, strefaBezSkal, ukladZLotem } from '../src/gra/planeta21/p
 import { CIALA_LOTU, KRES } from '../src/game/planeta21/uklad.js';
 import { createBeltWorld } from '../src/game/beltWorld.js';
 import { utworzUklad } from '../src/gra/uklad.js';
+import { podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni, PODEJSCIE_ZIEMI } from '../src/gra/stocznia/stanStoczni.js';
+import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
+import { punktOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 
 /** Wszystkie bryły układu ze strefami: Słońce, planety, Luna i pozostałe księżyce. */
 const bryly = (u) => [{ id: 'sun', x: u.SUN.x, y: u.SUN.y, r: CIALA_DUZE.sun.strefa },
@@ -83,6 +86,45 @@ test('duży układ: obraz, trasy i cele czytają te same ciała, start leży 400
     for (const b of bryly(u)) if (b.id !== 'earth') assert.ok(Math.hypot(s.x - b.x, s.y - b.y) > b.r, b.id);
     assert.ok(400000 > KRES);
   }
+});
+
+test('duży układ: ring Terra Novy stoi 350 km nad Ziemią, gra zaczyna się przed jego bramą, a kukły stoją dalej', () => {
+  for (const seed of [0, 7, 424242, ZIARNO_STARTU]) {
+    const u = zbudujDuzyUklad(seed), z = u.planets.find((p) => p.id === 'earth'), o = z.ringTN.plan.orbita, R = z.ladowanie.R;
+    assert.equal(o.r, R + 350000);
+    // kadłub ringu (od -22,1 do +15,1 km od osi) leży nad strefą lotu Ziemi, a jego miejsce jest zarezerwowane w strefie ciała
+    assert.ok(o.r - 22100 > R + KRES && z.ringTN.zew < R + z.ladowanie.strefa);
+    assert.equal(wyborStoczni({ dodaj: () => assert.fail('bez przełącznika') }, u), 'C');
+    const plan = ukladStoczni(wejscieStoczni(u, [], 'C')), srodek = { x: z.x, y: -z.y };
+    assert.deepEqual(plan.srodekRingu, srodek);
+    const odOsi = (p) => Math.hypot(p.x - srodek.x, p.y - srodek.y) - o.r;
+    assert.equal(podejsciaOrbity(u), PODEJSCIE_ZIEMI);
+    for (const { wartosc: id } of PODEJSCIE_ZIEMI.opcje) {
+      const p = plan.punkty.podejscia[id];
+      assert.ok(Number.isFinite(p.x + p.y + p.z + p.kurs) && Math.abs(odOsi(p)) < 22000, id);
+    }
+    const start = plan.punkty.podejscia[PODEJSCIE_ZIEMI.domyslna], s = miejsceStartu(u), port = z.ringTN.port;
+    // Atlas stoi za nabrzeżami, dziobem do bramy, a miejsce dolotu i kukły leżą na tej samej osi za nim
+    assert.ok(odOsi(start) > 15100 && odOsi(start) < 20000);
+    assert.ok(Math.abs(odOsi({ x: port.x, y: -port.y }) - 18000) < 1);
+    assert.ok(Math.abs(Math.cos(port.kurs - start.kurs) - 1) < 1e-9);
+    assert.ok(Math.abs(odOsi({ x: s.x, y: -s.y }) - 50000) < 1);
+    const kat = Math.atan2(start.y - srodek.y, start.x - srodek.x);
+    assert.ok(Math.abs(Math.cos(start.kurs - kat) + 1) < 1e-9);
+    assert.ok(Math.hypot(start.x - s.x, start.y + s.y) < 33000);
+    // R01 na dziennej stronie: punkt osi kanału widzi Słońce
+    const r01 = punktOrbity21(srodek, o, 0), dx = u.SUN.x - z.x, dy = -(u.SUN.y - z.y);
+    assert.ok((r01.x - srodek.x) * dx + (r01.y - srodek.y) * dy > 0);
+  }
+});
+
+test('duży układ: wybór startu nad gruntem zostawia gracza nad planetą, ring stoi zawsze', () => {
+  for (const [tryb, przyRingu] of [['wyl', true], ['ziemia', false], ['mars', false], ['marsSol', true], ['luna', false], ['ring', true]]) {
+    const u = zbudujDuzyUklad(ZIARNO_STARTU, tryb);
+    assert.equal(startPrzyRingu(u), przyRingu, tryb);
+    assert.ok(u.planets.find((p) => p.id === 'earth').ringTN);
+  }
+  assert.equal(startPrzyRingu(zbudujUklad(ZIARNO_STARTU, { orbity: 10 })), true);
 });
 
 test('dzisiejszy układ: skały pasa nie wiszą nad gruntem Marsa i Ziemi w skali lotu ani w nim nie tkwią (audyt m1)', () => {
