@@ -1,9 +1,10 @@
 // Radar 3D, wariant B (`src/ui/radar3d/b/`): kontrakt wspólny z wariantem A, potem czyste części — miejsce tarczy w kopule,
-// skale odległości i wysokości, rzut całego zestawu, odstający od strumienia, podkład, wskazywanie, znaki na skraju, podpisy.
+// skale odległości i wysokości, rzut całego zestawu, odstający od strumienia, podkład, wskazywanie, znaki na skraju, płynny
+// ruch kontaktów, podpisy.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utworzRadarB } from '../src/ui/radar3d/b/radarB.js';
-import { POCHYLENIE, kierunekNaTarczy, okragTarczy, pochylenieHologramu, rzutuj, rzutujSymbole, ulamekOdleglosci, ustawRzut, utworzRzut, utworzSymbole, wysokoscU } from '../src/ui/radar3d/b/rzut.js';
+import { POCHYLENIE, WYKLADNIK, kierunekNaTarczy, okragTarczy, pochylenieHologramu, rzutuj, rzutujSymbole, ulamekOdleglosci, ustawRzut, utworzRzut, utworzSymbole, wysokoscU } from '../src/ui/radar3d/b/rzut.js';
 import { V_RUCHU, utworzStrumien } from '../src/ui/radar3d/b/strumien.js';
 import { CALE_KOLO, LUK, POZA, WSZYSTKO, lukKola, utworzLuk } from '../src/ui/radar3d/b/podklad.js';
 import { utworzPodpis, utworzUkladPodpisow } from '../src/ui/radar3d/b/podpisy.js';
@@ -183,7 +184,7 @@ test('B: brzeg koła podkładu — rodzaj, punkty w zasięgu, końce łuku na sk
   for (let i = 0; i < l.n; i++) {
     assert.ok(r(i) <= 1 + 1e-9);
     // punkt z powrotem w świecie leży na brzegu koła
-    const d = Z * Math.pow(r(i), 1 / Math.log(ulamekOdleglosci(1, Math.E)) * -1), k = d / r(i);
+    const d = Z * Math.pow(r(i), 1 / WYKLADNIK), k = d / r(i);
     assert.ok(Math.abs(Math.sqrt((l.p[2 * i] * k - 90000) ** 2 + (l.p[2 * i + 1] * k + 30000) ** 2) - 70000) < 1, `punkt ${i} na brzegu`);
   }
 });
@@ -231,6 +232,41 @@ test('B: kontakt przy skraju zasięgu rośnie od zera, a w środku ma pełną wi
   const r = (d) => { const t = slad({ sx: d }); return rysunek([t]).miejsce(t).r; };
   assert.ok(r(19990) < 0.4 * r(18000) && r(19990) > 0);
   assert.ok(r(19700) < r(18000));
+});
+
+// ---------------------------------------------------------------- płynny ruch kontaktów
+
+/** Kolejne klatki jednego obrazu B na tych samych śladach: `rysuj(dt)` przesuwa czas i oddaje wskazania. */
+function klatki(slady) {
+  const we = utworzWejscie(), obraz = utworzRadarB(), ctx = new PlotnoTestowe();
+  Object.assign(we, { czas: 10, tune: RADAR_TUNE, fala: { active: false }, slady });
+  ustawKadr(we.kadr, 315, 173, 1);
+  return { u: we.kadr.u, rysuj(dt) { we.czas += dt; we.dt = dt; obraz.rysuj(ctx, we); assert.deepEqual(ctx.zle, []); return obraz.wskazania(); } };
+}
+
+test('B: po zwrocie kontakt dojeżdża na nowe miejsce zamiast przeskoczyć, a w stałym locie nie zostaje w tyle', () => {
+  const t = slad({ sx: 4000, sy: -3000, svx: 250 }), { u, rysuj } = klatki([t]), dt = 1 / 240;
+  const lec = () => { t.sx += t.svx * dt; t.sy += t.svy * dt; const w = rysuj(dt)[0]; return [w.x, w.y]; };
+  const odchylka = (p) => { const w = rysunek([{ ...t }]).obraz.wskazania()[0]; return Math.sqrt((w.x - p[0]) ** 2 + (w.y - p[1]) ** 2) / u; };
+  let p = null;
+  for (let i = 0; i < 240; i++) p = lec();
+  assert.ok(odchylka(p) < 0.05, `stały lot: ${odchylka(p).toFixed(3)} u od prawdziwego miejsca`);
+  // wiązka zastaje go po zwrocie: 780 m dalej i z innym kursem
+  Object.assign(t, { sx: t.sx + 600, sy: t.sy + 500, svx: 0, svy: 250 });
+  assert.ok(odchylka(p) > 3, 'różnica, którą widać na tarczy');
+  let naj = 0;
+  for (let i = 0; i < 150; i++) { const n = lec(); naj = Math.max(naj, Math.sqrt((n[0] - p[0]) ** 2 + (n[1] - p[1]) ** 2) / u); p = n; }
+  assert.ok(naj < 0.6, `największy ruch w klatce: ${naj.toFixed(2)} u`);
+  assert.ok(odchylka(p) < 0.1, `po 0,6 s: ${odchylka(p).toFixed(3)} u od nowego miejsca`);
+});
+
+test('B: świeże echo rośnie do mniejszego grotu, po drugim obejściu wiązki do pełnego', () => {
+  const t = slad({ sx: 6000, no: 0, continuous: false, bornT: 10 }), { rysuj } = klatki([t]), r = (n) => { let w = null; for (let i = 0; i < n; i++) w = rysuj(1 / 240)[0]; return w.r; };
+  const pelny = rysunek([slad({ sx: 6000 })]).obraz.wskazania()[0].r, start = r(1), swieze = r(240);
+  t.no = 7;
+  const ustalone = r(240);
+  assert.ok(start < 0.4 * pelny, `pierwsza klatka: ${(start / pelny).toFixed(2)} pełnego`);
+  assert.ok(Math.abs(swieze / pelny - 0.75) < 0.03 && Math.abs(ustalone / pelny - 1) < 0.02, `${(swieze / pelny).toFixed(2)}, potem ${(ustalone / pelny).toFixed(2)}`);
 });
 
 // ---------------------------------------------------------------- podpisy
