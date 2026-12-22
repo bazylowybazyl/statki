@@ -48,7 +48,7 @@ paths:
   powtarzalny); `miejsceStartu` — punkt przy ringu Ziemi.
 - `src/gra/swiat.js` — start świata na Core3D w kolejności audytu (`docs/nowa-gra/AUDYT-swiat-obraz-2026-12-13.md` § 2.2):
   `Core3D.init` → `ready` → `initPlanets3D` (STAŁE ŚWIATŁA SCENY przed jakąkolwiek rozgrzewką) → ring (`HaloRingWorld` +
-  `HaloRingGame`, `showcaseRing('earth')` do `ready`) → pas (`precompute`, `initGpu`); klatka świata: planety → ring
+  `HaloRingGame`, `showcaseRing('earth')` do `ready`) → pas (`cienWTle`, `initGpu`); klatka świata: planety → ring
   (kamera TEJ klatki) → pas. Stan dla modułów obrazu: fasada `RenderWorld` w trybie `off` (globale okna `SUN`, `planets`,
   `camera`, `ship`, `__interpShipPose`, `OPTIONS`, `__frameNowMs`) — wszystkie z jednego obiektu `utworzStanRenderu`.
   Źródło `RenderWorld.setSource` wymaga pól strony (okno, DPR, adres, kanwa, magazyn) — do zrobienia z workerem renderu.

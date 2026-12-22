@@ -30,6 +30,7 @@ import { AsteroidMining } from './asteroidMining.js';
 import { MiningRig } from './asteroidMiningRig.js';
 import { ShapeRadius } from './asteroidShapeRadius.js';
 import { beltPlayZOrVolume, wysokoscPola, stanPasa } from './beltVolume.js';
+import { sharedMemoryAvailable } from './sharedTyped.js';
 
 export const BELT_WORLD_CONFIG = Object.freeze({
   // Przycięcie cache komórek pola gry na klatkę (platforma wydobywcza, radar, zapytania gry).
@@ -50,6 +51,12 @@ function snapshotPlanets(planets) {
   return out;
 }
 
+/** Osobny wątek cienia pól albo null (Node) — wtedy liczy klatka (`dokonczCien`). */
+function nowyWatekCienia() {
+  if (typeof Worker === 'undefined') return null;
+  return new Worker(new URL('./asteroidFieldLightWorker.js', import.meta.url), { type: 'module', name: 'cien-pasa' });
+}
+
 export class BeltWorld {
   /**
    * @param {object} o
@@ -57,6 +64,7 @@ export class BeltWorld {
    * @param {{x:number,y:number}} o.sun
    * @param {number} o.auToWorld
    * @param {() => object} [o.createBuilder] fabryka budowy SDF olbrzymów (domyślnie GiantBuilder — workery)
+   * @param {() => object|null} [o.createShadowWorker] fabryka wątku cienia pól (domyślnie asteroidFieldLightWorker.js)
    * @param {object} [o.config] nadpisania BELT_WORLD_CONFIG
    * @param {Array} [o.beltDefs] definicje pasów układu (format BELT_DEFINITIONS; układ proceduralny — src/data/systemBelts.js);
    *   brak — pasy Układu Słonecznego
@@ -67,7 +75,7 @@ export class BeltWorld {
    * @param {object} [o.giants] olbrzymy pasa: `config` (nadpisania BELT_GIANTS_CONFIG — np. pas skanu `scanRAu`),
    *   `sites` (gotowe miejsca; [] — bez olbrzymów)
    */
-  constructor({ planets = [], sun, auToWorld, createBuilder = null, config = null, beltDefs = null, fieldConfig = null, familyConfig = null, lightConfig = null, giants = null } = {}) {
+  constructor({ planets = [], sun, auToWorld, createBuilder = null, createShadowWorker = nowyWatekCienia, config = null, beltDefs = null, fieldConfig = null, familyConfig = null, lightConfig = null, giants = null } = {}) {
     this.cfg = { ...BELT_WORLD_CONFIG, ...(config || {}) };
     this.sun = { x: Number(sun?.x) || 0, y: Number(sun?.y) || 0 };
     this.au = auToWorld;
@@ -81,6 +89,9 @@ export class BeltWorld {
     this.field.zObjetosci = wysokoscPola;
     this._pasWersja = stanPasa.wersja;
     this.occlusion = new FieldSunOcclusion(this.field, lightConfig || {});
+    this._nowyWatekCienia = createShadowWorker;
+    this._watekCienia = null;
+    this._kolumnaGracza = -1;
     this.giants = new BeltGiants({
       field: this.field, sunX: this.sun.x, sunY: this.sun.y, au: auToWorld,
       createBuilder: createBuilder || (() => new GiantBuilder()),
@@ -202,6 +213,7 @@ export class BeltWorld {
     if (!copy.length) return;
     const version = this.field.holeVersion;
     this._applyFieldOp(this.field, 'holes', copy);
+    this._watekCienia?.postMessage({ wyrwy: copy, wersja: this.field.holeVersion });
     // Cień pól w wyrwie (mniej pyłu = więcej słońca w wyrwie i za nią): kolumny siatki przez prostokąt zmian,
     // W MIEJSCU — sektory dzieli obraz (SharedArrayBuffer w workerze, te same tablice w trybie off), więc
     // przeliczenie idzie PRZED operacją dla repliki obrazu: render przeładowuje mgłę i mapę już z nowym cieniem.
@@ -225,29 +237,67 @@ export class BeltWorld {
 
   // ── Cień pól ────────────────────────────────────────────────────────────────
 
-  /** Cień pól całego układu (ekran ładowania, ~1 s, oddaje wątek); potem zdarzenie 'occlusion'. */
-  async precompute(onProgress = null, { odlozOknaOd = 0 } = {}) {
+  /** Cień pól całego układu naraz (dema, testy; ×10 — ~11 s, oddaje wątek); potem zdarzenie 'occlusion'. */
+  async precompute(onProgress = null) {
     if (!this.precomputed) {
-      // `odlozOknaOd` (nowa gra): okna cienia od tego dalej liczą się w tle — `dokonczCien` z klatki (sektory w miejscu)
-      await this.occlusion.precomputeAll({ onProgress, odlozOknaOd });
-      this.precomputed = true;
-      const sectors = this.occlusion.exportSectors();
-      for (let i = 0; i < this._occSubs.length; i++) this._occSubs[i](sectors);
+      await this.occlusion.precomputeAll({ onProgress });
+      this._oddajSektory();
     }
     return this;
   }
 
+  _oddajSektory() {
+    this.precomputed = true;
+    const sectors = this.occlusion.exportSectors();
+    for (let i = 0; i < this._occSubs.length; i++) this._occSubs[i](sectors);
+    return sectors;
+  }
+
   /**
-   * Okna cienia odłożone przez `precompute(…, { odlozOknaOd })` — porcja w budżecie klatki (≥ 1 kawałek, zegar po
-   * kawałku; `zegar` — wstrzykiwany w testach). Kolumny od kąta gracza (gx, gy — świat gry). Dane piszą się w miejscu
-   * w sektorach dzielonych z obrazem; gotowe kolumny podnoszą `occlusion.wersjaSwiatla` — obraz pasa odświeża słońce
-   * wczytanych skał i mapę pola (`AsteroidBelt._odswiezSwiatlo`). true — gotowe.
+   * Cień pól W TLE (start nowej gry): sektory od razu, pełne słońca, a kolumny liczy osobny wątek prosto w ich pamięci
+   * dzielonej. Strona przyjmuje kolumnę, gdy policzył ją z tymi samymi wyrwami, które sama ma; inaczej prosi o nią jeszcze
+   * raz. Do przyjęcia kolumnę pisze wątek, potem strona (`setHoles` → `recomputeRect`) — nigdy oboje. Bez pamięci dzielonej,
+   * bez wątku albo po jego błędzie resztę liczy klatka.
+   */
+  cienWTle() {
+    if (this.precomputed) return;
+    const occ = this.occlusion;
+    occ.odloz();
+    const sektory = this._oddajSektory();
+    if (!occ.deferredPending || !sharedMemoryAvailable() || !sektory.every((s) => s.data.buffer instanceof SharedArrayBuffer)) return;
+    const watek = this._nowyWatekCienia();
+    if (!watek) return;
+    this._watekCienia = watek;
+    const koniec = () => { watek.terminate(); this._watekCienia = null; };
+    watek.onmessage = ({ data: { wersja, kolumny } }) => {
+      if (wersja !== this.field.holeVersion) watek.postMessage({ kolumny });
+      else { occ.kolumnyGotowe(kolumny); if (!occ.deferredPending) koniec(); }
+    };
+    watek.onerror = (e) => { console.error('asteroidFieldLightWorker', e?.message || e); koniec(); };
+    watek.postMessage({
+      start: { fieldArgs: this.fieldArgs, lightConfig: this.lightConfig, sektory },
+      wyrwy: [...this._holes.values()], wersja: this.field.holeVersion
+    });
+  }
+
+  /**
+   * Klatka cienia liczonego w tle (`cienWTle`): wątek dostaje miejsce gracza (gx, gy — świat gry; kolumny pod nim liczą się
+   * pierwsze), a gdy wątku nie ma, porcję w budżecie klatki liczy strona (≥ 1 kawałek, zegar po kawałku; `zegar` —
+   * wstrzykiwany w testach). Dane piszą się w miejscu w sektorach dzielonych z obrazem; gotowe kolumny podnoszą
+   * `occlusion.wersjaSwiatla` — obraz pasa odświeża słońce wczytanych skał i mapę pola (`AsteroidBelt._odswiezSwiatlo`).
+   * true — gotowe.
    * AGENT: worker renderu BEZ SharedArrayBuffer dostaje sektory kopią (`renderWorkerHost.js`, wiadomość `beltOcc`) —
-   * odłożone okna zostałyby tam jasne na zawsze; z workerem: po `dokonczCien` → true wysłać `beltOcc` jeszcze raz
+   * kolumny z tła zostałyby tam jasne na zawsze; z workerem: po `dokonczCien` → true wysłać `beltOcc` jeszcze raz
    * (i wersję światła — obraz workera nie widzi `occlusion` świata gry).
    */
   dokonczCien(budzetMs = 1, gx = NaN, gy = NaN, zegar = undefined) {
-    return this.occlusion.krokOdlozonych(budzetMs, zegar, gx, gy);
+    if (!this._watekCienia) return this.occlusion.krokOdlozonych(budzetMs, zegar, gx, gy);
+    const k = this.occlusion._kolumnaPunktu(gx, gy);
+    if (k >= 0 && k !== this._kolumnaGracza) {
+      this._kolumnaGracza = k;
+      this._watekCienia.postMessage({ gracz: [gx, gy] });
+    }
+    return false;
   }
 
   /** Słuchacz gotowej siatki cienia pól: (sektory) — od razu, gdy już policzona. */

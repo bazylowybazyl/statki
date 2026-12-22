@@ -61,6 +61,8 @@ Te same dziewięć ładowań, etapy z `__gra.stats().czasy`:
 | kompilacja shaderów po tej zmianie | 5,4–7,3 s |
 | ring Ziemi | 3,9–4,9 s |
 
+Cień pasa zszedł z ekranu ładowania tego samego dnia: `LADOWANIE-cien-pasa-2026-12-22.md`.
+
 ## Obraz
 
 Dawny i nowy moduł rysowały te same wieże w tej samej otwartej grze, na tej samej klatce z zatrzymanym zegarem. **0 pikseli różnicy we

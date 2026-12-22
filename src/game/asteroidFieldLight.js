@@ -20,8 +20,11 @@
 //
 // Moduł bez three i DOM-u (testy: tests/asteroidFieldLight.test.mjs).
 //
-// Szew gra ↔ render (RW-25): siatkę liczy strona gry (src/game/beltWorld.js, ekran ładowania),
-// render dostaje gotowe sektory (`exportSectors` → `adoptSectors` — dane w SharedArrayBuffer, gdy
+// Siatkę liczy strona gry (src/game/beltWorld.js): naraz (`precomputeAll` — dema, testy) albo W TLE (`odloz` — nowa
+// gra: osobny wątek asteroidFieldLightWorker.js, bez niego `krokOdlozonych` z klatki). Każda droga liczy kolumnę tymi
+// samymi wzorami (`_liczWiersze`), więc daje te same bity.
+//
+// Szew gra ↔ render (RW-25): render dostaje sektory (`exportSectors` → `adoptSectors` — dane w SharedArrayBuffer, gdy
 // strona ma izolację COOP / COEP; w trybie `inline` te same tablice, w workerze bez kopii).
 
 import { sharedTypedArray } from './sharedTyped.js';
@@ -81,10 +84,8 @@ export class FieldSunOcclusion {
     }
     this._sectors = new Map();
     this._tick = 0;
-    // Okna liczone przy budowie sektora (`precomputeAll` z `odlozOknaOd` — dalsze okna dochodzą w tle, `krokOdlozonych`)
-    this._oknaDo = Infinity;
+    // Liczenie w tle (`odloz`): stan kolumn, numery gotowych po kolei i ich liczba (po niej obraz odświeża słońce skał).
     this._odl = null;
-    this._odlW0 = 0;
     this._kolejnosc = null;
     this.wersjaSwiatla = 0;
     this.stats = { sectorsBuilt: 0, samples: 0, buildMs: 0, deferredSamples: 0, deferredMs: 0 };
@@ -125,48 +126,75 @@ export class FieldSunOcclusion {
     return (dust + m.gas * c.sigmaField) * (this.field.densityScale ?? 1);
   }
 
+  /** Dane pustego sektora: pełne słońce (T = 1). */
+  _nowySektor() {
+    return sharedTypedArray(Float32Array, this.config.sectorColumns * this.rows).fill(1);
+  }
+
+  /** Stan liczenia `st` na początku kolumny `col`: kierunek promienia, pierwsze okno, τ = 0. */
+  _zacznijKolumne(st, col) {
+    const theta = col * this.dTheta - Math.PI;
+    st.col = col;
+    st.w = 0;
+    st.i = 0;
+    st.tau = 0;
+    st.cx = Math.cos(theta);
+    st.cy = Math.sin(theta);
+  }
+
+  /**
+   * Najwyżej `n` kolejnych wierszy kolumny `st` (w obrębie jednego okna) do `data` od `base`: całka τ z nagłówka pliku.
+   * Kolumna jest gotowa, gdy `st.w` minie ostatnie okno. Zwraca liczbę policzonych próbek.
+   */
+  _liczWiersze(st, data, base, n) {
+    const c = this.config;
+    const w = this.windows[st.w];
+    const decayPerStep = Math.exp(-c.dr / c.recovery);
+    let tau = st.tau;
+    // Między oknami σ = 0: tylko odbudowa światła.
+    if (st.i === 0 && st.w > 0) {
+      const p = this.windows[st.w - 1];
+      tau *= Math.exp(-(w.r0 - (p.r0 + (p.rows - 1) * c.dr)) / c.recovery);
+    }
+    const i0 = st.i;
+    const i1 = Math.min(w.rows, i0 + n);
+    for (let i = i0; i < i1; i++) {
+      const r = w.r0 + i * c.dr;
+      const sigma = this.extinctionAt(this.sunX + st.cx * r, this.sunY + st.cy * r);
+      tau = tau * decayPerStep + sigma * c.dr;
+      data[base + w.row0 + i] = Math.exp(-tau);
+    }
+    st.tau = tau;
+    st.i = i1;
+    if (i1 >= w.rows) { st.w++; st.i = 0; }
+    return i1 - i0;
+  }
+
   _sector(index) {
     let s = this._sectors.get(index);
     if (s) {
       s.tick = ++this._tick;
       return s;
     }
-    const t0 = (typeof performance !== 'undefined') ? performance.now() : 0;
+    const t0 = teraz();
     const cols = this.config.sectorColumns;
-    const data = sharedTypedArray(Float32Array, cols * this.rows).fill(1);
-    const c = this.config;
-    const decayPerStep = Math.exp(-c.dr / c.recovery);
+    const data = this._nowySektor();
+    const st = { col: 0, w: 0, i: 0, tau: 0, cx: 0, cy: 0 };
     for (let k = 0; k < cols; k++) {
       const col = index * cols + k;
       if (col >= this.columns) break;
-      const theta = col * this.dTheta - Math.PI;
-      const cx = Math.cos(theta);
-      const cy = Math.sin(theta);
-      let tau = 0;
-      let prevR = null;
-      for (let wi = 0; wi < this.windows.length && wi < this._oknaDo; wi++) {
-        const w = this.windows[wi];
-        // Między oknami σ = 0: tylko odbudowa światła.
-        if (prevR !== null) tau *= Math.exp(-(w.r0 - prevR) / c.recovery);
-        for (let i = 0; i < w.rows; i++) {
-          const r = w.r0 + i * c.dr;
-          const sigma = this.extinctionAt(this.sunX + cx * r, this.sunY + cy * r);
-          this.stats.samples++;
-          tau = tau * decayPerStep + sigma * c.dr;
-          data[k * this.rows + w.row0 + i] = Math.exp(-tau);
-        }
-        prevR = w.r0 + (w.rows - 1) * c.dr;
-      }
+      this._zacznijKolumne(st, col);
+      while (st.w < this.windows.length) this.stats.samples += this._liczWiersze(st, data, k * this.rows, Infinity);
     }
     s = { data, tick: ++this._tick };
     this._sectors.set(index, s);
     this.stats.sectorsBuilt++;
-    if (this._sectors.size > c.maxSectors) {
+    if (this._sectors.size > this.config.maxSectors) {
       let oldest = null;
       for (const [key, v] of this._sectors) if (!oldest || v.tick < oldest[1]) oldest = [key, v.tick];
       if (oldest && oldest[0] !== index) this._sectors.delete(oldest[0]);
     }
-    if (typeof performance !== 'undefined') this.stats.buildMs += performance.now() - t0;
+    this.stats.buildMs += teraz() - t0;
     return s;
   }
 
@@ -208,44 +236,72 @@ export class FieldSunOcclusion {
   }
 
   /**
-   * Cały układ naraz (ekran ładowania gry): wszystkie sektory, bez limitu
-   * cache — potem żadnego liczenia w trakcie lotu. Oddaje wątek co ~sliceMs,
-   * żeby strona żyła i pokazywała postęp.
+   * Cały układ naraz (dema, testy): wszystkie sektory, bez limitu cache — potem żadnego liczenia w trakcie lotu.
+   * Oddaje wątek co ~sliceMs, żeby strona żyła i pokazywała postęp. Nowa gra liczy w tle (`odloz`).
    */
-  async precomputeAll({ onProgress = null, sliceMs = 40, odlozOknaOd = 0 } = {}) {
-    const t0 = (typeof performance !== 'undefined') ? performance.now() : 0;
+  async precomputeAll({ onProgress = null, sliceMs = 40 } = {}) {
+    const t0 = teraz();
     this.config.maxSectors = Infinity;
-    // ODŁOŻONE OKNA (nowa gra, skala układu ×10 — Kuiper to ~46% próbek ekranu ładowania): okna od `odlozOknaOd` dalej
-    // zostają T = 1 i liczą się w tle (`krokOdlozonych`, w miejscu — sektory dzieli obraz). 0 — wszystko teraz (jak dotąd).
-    const odloz = odlozOknaOd >= 1 && odlozOknaOd < this.windows.length;
-    if (odloz) this._oknaDo = odlozOknaOd;
     let sliceStart = t0;
     for (let s = 0; s < this.sectorCount; s++) {
       this._sector(s);
-      const now = (typeof performance !== 'undefined') ? performance.now() : 0;
-      if (now - sliceStart > sliceMs) {
+      if (teraz() - sliceStart > sliceMs) {
         if (onProgress) onProgress((s + 1) / this.sectorCount);
         await new Promise((r) => setTimeout(r, 0));
-        sliceStart = (typeof performance !== 'undefined') ? performance.now() : 0;
+        sliceStart = teraz();
       }
-    }
-    this._oknaDo = Infinity;
-    if (odloz) {
-      // kolumny w kolejności od kąta gracza (`krokOdlozonych(…, gx, gy)`); `wersjaSwiatla` = liczba gotowych kolumn,
-      // `_kolejnosc[k]` — k-ta gotowa kolumna (obraz pyta `zmianySwiatla`, czy dotyczą jego kadru)
-      this._odl = { w0: odlozOknaOd, w: odlozOknaOd, col: -1, i: 0, tau: 0, cx: 0, cy: 0, nast: 0, zrobione: new Uint8Array(this.columns) };
-      this._odlW0 = odlozOknaOd;
-      this._kolejnosc = new Int32Array(this.columns);
-      this.wersjaSwiatla = 0;
     }
     if (onProgress) onProgress(1);
     this.precomputed = true;
-    this.stats.precomputeMs = ((typeof performance !== 'undefined') ? performance.now() : 0) - t0;
+    this.stats.precomputeMs = teraz() - t0;
     return this;
   }
 
-  /** Czy zostały okna odłożone przez `precomputeAll({ odlozOknaOd })`. */
-  get deferredPending() { return this._odl !== null; }
+  /**
+   * Cały układ W TLE: siatka powstaje od razu, pełna słońca (T = 1), a kolumny dochodzą później w tych samych tablicach
+   * (sektory dzieli obraz) — z osobnego wątku (`kolumnyGotowe`) albo z `krokOdlozonych`. Po `adoptSectors` liczy w cudzych
+   * tablicach (wątek). Z listą: te kolumny jeszcze raz, a kolumna w trakcie od początku — zmieniła się gęstość pola.
+   */
+  odloz(kolumny = null) {
+    if (!kolumny) {
+      this.config.maxSectors = Infinity;
+      const ile = this.rows > 0 ? this.columns : 0;     // układ bez pól: nie ma czego liczyć
+      for (let i = 0; ile > 0 && i < this.sectorCount; i++) {
+        if (!this._sectors.has(i)) this._sectors.set(i, { data: this._nowySektor(), tick: ++this._tick });
+      }
+      this._odl = { col: -1, w: 0, i: 0, tau: 0, cx: 0, cy: 0, nast: 0, zrobione: new Uint8Array(this.columns), zostalo: ile };
+      this._kolejnosc = new Int32Array(this.columns);
+      this.wersjaSwiatla = 0;
+      this.precomputed = true;
+      return this;
+    }
+    const st = this._odl;
+    st.col = -1;
+    st.nast = 0;
+    for (const c of kolumny) if (st.zrobione[c]) { st.zrobione[c] = 0; st.zostalo++; }
+    return this;
+  }
+
+  /** Czy zostały kolumny do policzenia w tle (`odloz`). */
+  get deferredPending() { return this._odl !== null && this._odl.zostalo > 0; }
+
+  _gotowa(col) {
+    this._odl.zrobione[col] = 1;
+    this._odl.zostalo--;
+    this._kolejnosc[this.wersjaSwiatla++] = col;
+  }
+
+  /** Kolumny policzone w tych tablicach przez osobny wątek. */
+  kolumnyGotowe(kolumny) {
+    for (const c of kolumny) this._gotowa(c);
+  }
+
+  /** Wątek cienia: kolumny gotowe od ostatniego pytania — idą do strony, tu licznik wraca do zera. */
+  odbierzGotowe() {
+    const out = this._kolejnosc.slice(0, this.wersjaSwiatla);
+    this.wersjaSwiatla = 0;
+    return out;
+  }
 
   /** Kolumna kąta punktu świata (x, y) wokół słońca. */
   _kolumnaPunktu(x, y) {
@@ -269,68 +325,35 @@ export class FieldSunOcclusion {
   }
 
   /**
-   * Odłożone okna w tle (klatka gry): kawałki po 128 wierszy jednej kolumny, co najmniej jeden na wywołanie, zegar
-   * sprawdzany PO kawałku (zasada pętli w budżecie — AGENTS.md). Kolumny od KĄTA GRACZA (gx, gy — świat gry; bez
-   * punktu po kolei): następna kolumna = najbliższa niegotowa kątem bieżącego miejsca gracza, więc kolumny pod graczem
-   * są gotowe w kilka klatek także po skoku. τ na początku okna z zapisanej transmitancji poprzedniego okna ×
-   * odbudowa przez przerwę (jak `recomputeRect`; między pasem a Kuiperem exp(−38) przy ×1 — wynik jak liczony od razu).
-   * Gotowa kolumna podnosi `wersjaSwiatla` — obraz odświeża słońce wczytanych skał i mapę pola (`zmianySwiatla`).
-   * Zwraca true, gdy nic nie zostało.
+   * Porcja liczenia w tle: kawałki po 128 wierszy jednej kolumny, co najmniej jeden na wywołanie, zegar sprawdzany PO
+   * kawałku (zasada pętli w budżecie — AGENTS.md). Kolumny od KĄTA GRACZA (gx, gy — świat gry; bez punktu po kolei):
+   * następna = najbliższa niegotowa kątem bieżącego miejsca gracza, więc kolumny pod graczem są gotowe najpierw, także
+   * po skoku. Gotowa kolumna podnosi `wersjaSwiatla` — obraz odświeża słońce wczytanych skał i mapę pola
+   * (`zmianySwiatla`). Zwraca true, gdy nic nie zostało.
    */
   krokOdlozonych(budzetMs = 1, zegar = teraz, gx = NaN, gy = NaN) {
+    if (!this.deferredPending) return true;
     const st = this._odl;
-    if (!st) return true;
-    const c = this.config;
-    const cols = c.sectorColumns;
-    const rows = this.rows;
-    const decayPerStep = Math.exp(-c.dr / c.recovery);
+    const cols = this.config.sectorColumns;
     const t0 = zegar();
     let n = 0;
     while (n === 0 || zegar() - t0 < budzetMs) {
-      if (st.col < 0) {
-        st.col = this._nastepnaKolumna(st, gx, gy);
-        st.w = st.w0; st.i = 0;
-        if (st.col < 0) { this._odl = null; break; }
-      }
-      const w = this.windows[st.w];
-      const data = this._sector(Math.floor(st.col / cols)).data;
-      const base = (st.col % cols) * rows;
-      if (st.i === 0) {
-        const pw = this.windows[st.w - 1];
-        const prevR = pw.r0 + (pw.rows - 1) * c.dr;
-        st.tau = -Math.log(Math.max(1e-30, data[base + pw.row0 + pw.rows - 1])) * Math.exp(-(w.r0 - prevR) / c.recovery);
-        const theta = st.col * this.dTheta - Math.PI;
-        st.cx = Math.cos(theta);
-        st.cy = Math.sin(theta);
-      }
-      const koniec = Math.min(w.rows, st.i + 128);
-      let tau = st.tau;
-      for (let i = st.i; i < koniec; i++) {
-        const r = w.r0 + i * c.dr;
-        tau = tau * decayPerStep + this.extinctionAt(this.sunX + st.cx * r, this.sunY + st.cy * r) * c.dr;
-        data[base + w.row0 + i] = Math.exp(-tau);
-      }
-      this.stats.deferredSamples += koniec - st.i;
-      st.tau = tau;
-      st.i = koniec;
+      if (st.col < 0) this._zacznijKolumne(st, this._nastepnaKolumna(st, gx, gy));
+      const data = this._sectors.get(Math.floor(st.col / cols)).data;
+      this.stats.deferredSamples += this._liczWiersze(st, data, (st.col % cols) * this.rows, 128);
       n++;
-      if (st.i >= w.rows) {
-        st.i = 0;
-        if (++st.w >= this.windows.length) {
-          st.zrobione[st.col] = 1;
-          this._kolejnosc[this.wersjaSwiatla++] = st.col;
-          st.col = -1;
-          if (this.wersjaSwiatla >= this.columns) { this._odl = null; break; }
-        }
-      }
+      if (st.w < this.windows.length) continue;
+      this._gotowa(st.col);
+      st.col = -1;
+      if (!this.deferredPending) break;
     }
     this.stats.deferredMs += zegar() - t0;
-    return this._odl === null;
+    return !this.deferredPending;
   }
 
   /**
    * Czy kolumny dokończone w tle od wersji `seen` (`wersjaSwiatla`) dotykają prostokąta świata [x0, x1] × [y0, y1]
-   * — pas promieni okien odłożonych i kąt prostokąta (± kolumna). Obraz: słońce wczytanych skał i mapa pola od nowa.
+   * — pas promieni okien cienia i kąt prostokąta (± kolumna). Obraz: słońce wczytanych skał i mapa pola od nowa.
    */
   zmianySwiatla(seen, x0, y0, x1, y1) {
     const v = this.wersjaSwiatla || 0;
@@ -341,7 +364,7 @@ export class FieldSunOcclusion {
     const cx0 = this.sunX < x0 ? x0 - this.sunX : this.sunX > x1 ? this.sunX - x1 : 0;
     const cy0 = this.sunY < y0 ? y0 - this.sunY : this.sunY > y1 ? this.sunY - y1 : 0;
     const rMin = Math.sqrt(cx0 * cx0 + cy0 * cy0);
-    const wA = this.windows[this._odlW0], wB = this.windows[this.windows.length - 1];
+    const wA = this.windows[0], wB = this.windows[this.windows.length - 1];
     if (rMax < wA.r0 || rMin > wB.r0 + (wB.rows - 1) * this.config.dr) return false;
     if (rMin === 0) return true;
     const aRef = Math.atan2((y0 + y1) * 0.5 - this.sunY, (x0 + x1) * 0.5 - this.sunX);
@@ -366,7 +389,8 @@ export class FieldSunOcclusion {
    * prostokąt, od jego pierwszego wiersza w dół promienia, aż wartości za prostokątem zbiegną się z dawnymi
    * (|ΔT| < tol przez 3 wiersze — dalej odbudowa światła i tak je wyrównuje). Dane sektorów W MIEJSCU: tablice są
    * w SharedArrayBuffer (worker renderu) albo wspólne z obrazem (`adoptSectors`), więc render widzi nowy cień bez
-   * kopii. Liczy tylko policzone sektory (reszta policzy się sama z nową gęstością).
+   * kopii. Liczy tylko policzone sektory i kolumny (reszta policzy się sama z nową gęstością; kolumna w trakcie liczenia
+   * w tle zaczyna od nowa).
    * Zwraca { columns, samples, ms, x0, y0, x1, y1 } — prostokąt świata, w którym T zmieniła się o ≥ 0,002 (albo null).
    */
   recomputeRect(x0, y0, x1, y1, tol = 1e-4) {
@@ -398,10 +422,12 @@ export class FieldSunOcclusion {
     const cols = c.sectorColumns;
     const decayPerStep = Math.exp(-c.dr / c.recovery);
     const rows = this.rows;
+    const tlo = this._odl;
+    if (tlo) tlo.col = -1;
     for (let cc = colA; cc <= colB; cc++) {
       const col = ((cc % this.columns) + this.columns) % this.columns;
       const sector = this._sectors.get(Math.floor(col / cols));
-      if (!sector) continue;
+      if (!sector || (tlo && !tlo.zrobione[col])) continue;
       const data = sector.data;
       const base = (col % cols) * rows;
       const theta = col * this.dTheta - Math.PI;

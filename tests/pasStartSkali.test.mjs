@@ -1,6 +1,6 @@
 // Start pasa przy skali układu ×10 (decyzja użytkownika 2026-12-14): kopia pola przejmuje szczyty pól z pola gry
-// (bez drugiego wspinania po szumie) bit w bit; okna cienia pól odłożone do tła dają te same liczby co liczone od razu
-// (×1 i ×10), kolumny idą od kąta gracza, gotowe kolumny zgłaszają się obrazowi (`zmianySwiatla`) — warstwy skał
+// (bez drugiego wspinania po szumie) bit w bit; cień pól liczony w tle porcjami klatki daje te same liczby co liczony
+// naraz (×1 i ×10; osobny wątek — pasCienWatek.test.mjs), kolumny idą od kąta gracza, gotowe kolumny zgłaszają się obrazowi (`zmianySwiatla`) — warstwy skał
 // odświeżają słońce wczytanych skał, a obraz pasa mapę pola; singleton świata pasa trzyma skalę.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,49 +29,38 @@ test('szczyty pól: kopia pola przejmuje położenia z pola gry — ten sam wyni
   assert.ok(op[1] instanceof Float64Array && op[1].length === wlasne.length * 2);
 });
 
-async function wTleRownaOdRazu(N, sektory = null) {
+async function wTleRownaOdRazu(N) {
   const { bw } = swiat(N);
   const od = new FieldSunOcclusion(bw.field, RZADKA);
   const odl = new FieldSunOcclusion(bw.field, RZADKA);
   assert.ok(od.windows.length >= 2, 'pas główny i Kuiper w osobnych oknach');
   await od.precomputeAll();
-  await odl.precomputeAll({ odlozOknaOd: 1 });
+  const kuiper = od.windows[1].row0;
+  for (const { data } of od._sectors.values()) for (let c = kuiper; c < data.length; c += od.rows) assert.equal(data[c], 1, 'w przerwie między pasami światło wraca');
+  odl.odloz();
   assert.equal(odl.deferredPending, true);
-  const w1 = odl.windows[1];
-  // przed dokończeniem: okno Kuipera jasne (T = 1), pas główny już jak w pełnym
-  const s0 = odl._sectors.get(0).data, p0 = od._sectors.get(0).data;
-  assert.equal(s0[w1.row0 + 3], 1);
-  assert.equal(s0[5], p0[5]);
+  assert.equal(odl._sectors.size, odl.sectorCount, 'cała siatka od razu — żaden odczyt nie policzy sektora w klatce');
+  for (const { data } of odl._sectors.values()) assert.ok(data.every((v) => v === 1), 'przed policzeniem pełne słońce');
   // zegar, który już minął budżet: każde wywołanie i tak robi jeden kawałek (128 wierszy)
   const zegar = zegarKawalkow();
   const n0 = odl.stats.deferredSamples;
   assert.equal(odl.krokOdlozonych(1, zegar), false);
-  assert.equal(odl.stats.deferredSamples - n0, Math.min(128, w1.rows));
+  assert.equal(odl.stats.deferredSamples - n0, Math.min(128, odl.windows[0].rows));
   let k = 0;
   while (!odl.krokOdlozonych(1, zegar)) if (++k > 1e7) throw new Error('nie kończy');
   assert.equal(odl.deferredPending, false);
   assert.equal(odl.wersjaSwiatla, odl.columns, 'każda kolumna zgłoszona raz');
-  let maxRoz = 0;
-  for (const i of sektory || od._sectors.keys()) {
-    const a = od._sectors.get(i).data, b = odl._sectors.get(i).data;
-    for (let j = 0; j < a.length; j++) maxRoz = Math.max(maxRoz, Math.abs(a[j] - b[j]));
-  }
-  assert.ok(maxRoz < 1e-6, `×${N}: różnica ${maxRoz}`);
+  for (const i of od._sectors.keys()) assert.deepEqual(odl._sectors.get(i).data, od._sectors.get(i).data, `×${N}, sektor ${i}`);
   assert.equal(odl.krokOdlozonych(1, zegar), true, 'po końcu — nic nie robi');
 }
 
-test('cień pól ×1: okna odłożone do tła = liczone od razu; budżet — co najmniej kawałek na wywołanie', () => wTleRownaOdRazu(1));
+test('cień pól ×1: liczony w tle = liczony naraz, bit w bit; budżet — co najmniej kawałek na wywołanie', () => wTleRownaOdRazu(1));
+test('cień pól ×10: liczony w tle = liczony naraz, bit w bit', () => wTleRownaOdRazu(10));
 
-test('cień pól ×10: okna odłożone do tła = liczone od razu (sektor 0 i ostatni)', async () => {
-  const { bw } = swiat(10);
-  const n = new FieldSunOcclusion(bw.field, RZADKA).sectorCount;
-  await wTleRownaOdRazu(10, [0, n - 1]);
-});
-
-test('cień pól w tle: kolumny od kąta gracza; zmianySwiatla — kadr przy graczu tak, po drugiej stronie Słońca nie', async () => {
+test('cień pól w tle: kolumny od kąta gracza; zmianySwiatla — kadr przy graczu tak, po drugiej stronie Słońca nie', () => {
   const { bw, uklad } = swiat(10);
   const occ = new FieldSunOcclusion(bw.field, RZADKA);
-  await occ.precomputeAll({ odlozOknaOd: 1 });
+  occ.odloz();
   const S = uklad.SUN, w1 = occ.windows[1];
   const rK = w1.r0 + (w1.rows >> 1) * occ.config.dr;           // środek okna Kuipera
   const kat = 2.1;
@@ -82,7 +71,7 @@ test('cień pól w tle: kolumny od kąta gracza; zmianySwiatla — kadr przy gra
   while (occ.wersjaSwiatla < 1) { occ.krokOdlozonych(1, zegar, gx, gy); wywolan++; }
   assert.equal(occ._kolejnosc[0], occ._kolumnaPunktu(gx, gy), 'pierwsza gotowa kolumna — pod graczem');
   let kawalkow = 0;
-  for (let wi = 1; wi < occ.windows.length; wi++) kawalkow += Math.ceil(occ.windows[wi].rows / 128);
+  for (let wi = 0; wi < occ.windows.length; wi++) kawalkow += Math.ceil(occ.windows[wi].rows / 128);
   assert.equal(wywolan, kawalkow, 'kolumna = jej kawałki, bez innej pracy');
   assert.equal(occ.zmianySwiatla(0, gx - kadr, gy - kadr, gx + kadr, gy + kadr), true, 'kadr przy graczu');
   const ox = S.x - Math.cos(kat) * rK, oy = S.y - Math.sin(kat) * rK;
