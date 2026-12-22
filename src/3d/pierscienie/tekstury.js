@@ -24,10 +24,10 @@ export function teksturyProfilu(id) {
 }
 
 let SZUM = null;
-/** Szum 512² bez szwu: R — kłęby (6 oktaw), G — grudki (od 32 komórek). Średnia 0,5, więc z daleka mipmapa niczego nie rozjaśnia. */
+/** Szum 512² bez szwu: R — kłęby (6 oktaw, średnia 0,5), G — grudki: losowo rozrzucone krople różnej wielkości (bez siatki komórek). */
 export function szumZiarna() {
   if (SZUM) return SZUM;
-  const N = 512, kan = [[4, 6, 11], [32, 4, 77]].map(([kom, okt, z]) => {
+  const N = 512, kan = [[4, 6, 11]].map(([kom, okt, z]) => {
     const s = new Float32Array(N * N);
     let amp = 1;
     for (let o = 0, K = kom; o < okt; o++, K *= 2, amp *= 0.62) {
@@ -49,6 +49,16 @@ export function szumZiarna() {
     const k = 0.19 / Math.sqrt(kw / s.length);
     return s.map((v) => 0.5 + (v - sr) * k);
   });
+  const g = new Float32Array(N * N);
+  for (let q = 0; q < 5200; q++) {
+    const x0 = hasz(501, q) * N, y0 = hasz(502, q) * N, r = 1.6 / Math.sqrt(0.012 + 0.988 * hasz(503, q)), w = 0.35 + 0.65 * hasz(504, q), R = Math.ceil(r * 2.2);
+    for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+      const X = Math.floor(x0) + x, Y = Math.floor(y0) + y, dx = X + 0.5 - x0, dy = Y + 0.5 - y0, e = w * Math.exp(-(dx * dx + dy * dy) / (r * r));
+      const i = ((Y % N) + N) % N * N + ((X % N) + N) % N;
+      if (e > g[i]) g[i] = e;
+    }
+  }
+  kan.push(g);
   const d = new Uint8Array(N * N * 4);
   for (let i = 0; i < N * N; i++) { for (let k = 0; k < 2; k++) d[i * 4 + k] = Math.max(0, Math.min(255, Math.round(kan[k][i] * 255))); d[i * 4 + 3] = 255; }
   SZUM = new THREE.DataTexture(d, N, N, THREE.RGBAFormat);

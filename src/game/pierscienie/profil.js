@@ -73,7 +73,7 @@ export function zbudujProfil(w, n = PROBKI) {
     krycie[i] = Math.min(KRYCIE_MAX, 1 - Math.exp(-Math.max(0, tau)));
     bryly[i] = br;
     // jaśniejsze pasma są gęstsze i trochę chłodniejsze, rzadkie cieplejsze i ciemniejsze
-    const j = 1 + 0.16 * drobno * zm + 0.1 * szeroko * zm, c = 0.05 * szeroko;
+    const j = Math.max(0.35, 1 + 0.46 * drobno * zm + 0.3 * szeroko * zm), c = 0.07 * szeroko;
     barwa[i * 3] = Math.max(0, r * j * (1 - c * 0.4)); barwa[i * 3 + 1] = Math.max(0, g * j); barwa[i * 3 + 2] = Math.max(0, b * j * (1 + c));
   }
   return { n, od: w.od / w.promienKm, dokad: w.dokad / w.promienKm, krycie, bryly, barwa };

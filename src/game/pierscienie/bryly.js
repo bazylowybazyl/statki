@@ -13,7 +13,7 @@
 import { tauBryl } from './profil.js';
 
 /** Część nieba zakryta przez bryły na jednostkę ln(promień) przy tau = 1. */
-export const UDZIAL = 0.05;
+export const UDZIAL = 0.065;
 /** Powyżej tego tau dokładanie brył niczego nie zmienia w obrazie, a mnoży ich liczbę. */
 export const TAU_MAX = 2.6;
 

@@ -8,7 +8,7 @@
 // samej odległości oddaje jej miejsce. Nic nie wyskakuje i nic nie zależy od tego, kiedy koszyk się przebudował.
 // ============================================================
 import * as THREE from 'three/webgpu';
-import { attribute, float, length, smoothstep, uniform } from 'three/tsl';
+import { abs, attribute, clamp, dot, exp, float, length, max, min, mix, select, smoothstep, uniform, vec3, vec4 } from 'three/tsl';
 import { RockNodeMaterial, createRockShared, TYPE_ROW } from '../asteroids/rockMaterial.js';
 import { LodBuckets, ROCK_INSTANCE_FLOATS, V3_CULL_MARGIN } from '../asteroids/rockLayers.js';
 import { pickRockLod } from '../asteroids/rockBank.js';
@@ -20,6 +20,8 @@ import { pickShape } from '../../game/asteroidRockKinds.js';
 const F = ROCK_INSTANCE_FLOATS;
 /** Od tej części zasięgu bryła maleje, na końcu znika. */
 export const ROSNIE = 0.62;
+/** Mgła lodowa w warstwie: jasność i odległość [m], przy której przy tau = 1 zostaje 37% obrazu. */
+export const MGLA = { jasnosc: 0.5, zasieg: 60000 };
 /** Przebudowa koszyków: ruch oka w ułamku zasięgu klasy i obrót osi widoku. Zapas bryły widoku jest od nich większy. */
 const RUCH = 0.02, OBROT = Math.cos(2.2 * Math.PI / 180);
 const POJEMNOSC = [[4096, 3072, 1024, 512, 192, 64], [9216, 4096, 1024, 384, 128, 48], [9216, 4096, 1024, 384, 96, 32], [9216, 4096, 1024, 256, 64, 24], [9216, 3072, 512, 128, 32, 16]];
@@ -35,6 +37,18 @@ class MaterialLodu extends RockNodeMaterial {
     const zasieg = uniform(1).onObjectUpdate(({ object }) => object.userData.zasieg);
     const odl = length(attribute('iPos', 'vec4').xyz.sub(this.L.eye3D)).div(zasieg);
     this.positionNode = this._buildVertex(true, null, float(1.0).sub(smoothstep(ROSNIE, 1.0, odl)));
+    // MGŁA LODOWA: drobiny i dalekie bryły, których nie rysujemy. Liczy się tylko odcinek promienia wewnątrz warstwy.
+    this.mgla = { barwa: uniform(new THREE.Vector3()), dysk: uniform(new THREE.Vector4(0, 0, 0, 0)), warstwa: uniform(new THREE.Vector4(0, 0, 0, 0)) };
+  }
+  setupOutput(builder, wynik) {
+    const o = super.setupOutput(builder, wynik), M = this.mgla;
+    const v = vec3(this.V.localP).sub(this.L.eye3D).toVar(), l = max(length(v), 1.0).toVar(), dir = v.div(l).toVar();
+    const vn0 = dot(dir, M.dysk.xyz), vn = select(abs(vn0).lessThan(1e-4), float(1e-4), vn0).toVar(), h = M.dysk.w, pol = M.warstwa.x;
+    const ta = pol.sub(h).div(vn), tb = pol.negate().sub(h).div(vn);
+    const wWarstwie = max(min(max(ta, tb), l).sub(max(min(ta, tb), 0.0)), 0.0);
+    const ile = float(1.0).sub(exp(wWarstwie.mul(M.warstwa.y).negate()));
+    const c = clamp(dot(dir, this.S.sunDir), -1.0, 1.0), ku = c.mul(0.5).add(0.5);
+    return vec4(mix(o.rgb, M.barwa.mul(ku.mul(ku).mul(ku).mul(0.8).add(0.75)), ile), 1.0);
   }
 }
 
@@ -44,12 +58,13 @@ export class BrylyPierscieni {
     const S = this.S = createRockShared(belt.bank, belt.shared.noise);
     S.opposition.value = 1;
     S.sunOcc.value = 1;
+    S.sunColor.value.set(2.35, 2.24, 2.08);
     // Lód pierścieni nie jest niebieski: domieszka związków organicznych daje kremową biel (barwa jak pas B na dysku).
     const T = S.typeData.array, ust = (typ, k, r, g, b) => { const v = T[typ * 8 + TYPE_ROW[k]]; v.x = r; v.y = g; v.z = b; };
-    ust(LOD_ICE, 'base', 0.60, 0.52, 0.42); ust(LOD_ICE, 'base2', 0.40, 0.325, 0.245); ust(LOD_ICE, 'a', 0.30, 0.33, 0.36);
-    ust(LOD_ICE, 'b', 0.20, 0.15, 0.105); ust(LOD_ICE, 'c', 0.55, 0.62, 0.70); ust(LOD_ICE, 'd', 0.72, 0.66, 0.57);
-    ust(LOD_CIEMNY, 'base', 0.20, 0.17, 0.14); ust(LOD_CIEMNY, 'base2', 0.115, 0.095, 0.078); ust(LOD_CIEMNY, 'a', 0.24, 0.21, 0.18);
-    S.ambientTop.value.set(0.16, 0.145, 0.12); S.ambientBounce.value.set(0.12, 0.105, 0.085);
+    ust(LOD_ICE, 'base', 0.74, 0.67, 0.58); ust(LOD_ICE, 'base2', 0.52, 0.45, 0.37); ust(LOD_ICE, 'a', 0.58, 0.60, 0.61);
+    ust(LOD_ICE, 'b', 0.34, 0.27, 0.20); ust(LOD_ICE, 'c', 0.66, 0.70, 0.74); ust(LOD_ICE, 'd', 0.82, 0.78, 0.71);
+    ust(LOD_CIEMNY, 'base', 0.36, 0.31, 0.26); ust(LOD_CIEMNY, 'base2', 0.22, 0.185, 0.15); ust(LOD_CIEMNY, 'a', 0.40, 0.36, 0.32);
+    S.ambientTop.value.set(0.20, 0.185, 0.16); S.ambientBounce.value.set(0.20, 0.18, 0.15);
     this.mat = new MaterialLodu(S);
     this.mat.L.view3D.value = 1; this.mat.L.camZ.value = 0; this.mat.L.minPx.value = 0.35;
     this.grupa = new THREE.Group(); this.grupa.name = 'PierscienieBryly';
@@ -93,7 +108,7 @@ export class BrylyPierscieni {
       D[x + 8] = or * Math.cos(ok); D[x + 9] = or * Math.sin(ok); D[x + 10] = os;
       D[x + 11] = (0.02 + 0.10 * g3) * Math.min(1, 14 / a) * (g4 < 0.5 ? -1 : 1);
       // promień bryły w profilu: ciemne pasma (C, przerwa Cassiniego) mają więcej brudnego lodu
-      const uu = u + du, vv = v + dv, r = Math.sqrt(uu * uu + vv * vv) / P.R, jasn = zTablicy(prof, this._jasnosc(prof), r);
+      const uu = u + du, vv = v + dv, r = Math.sqrt(uu * uu + vv * vv) / P.R, jasn = zTablicy(prof, this._kanal(prof, 1), r);
       const typ = g3 * 0.62 + 0.38 * l1 > jasn * 1.75 ? LOD_CIEMNY : LOD_ICE;
       D[x + 12] = pickShape(LOD_ICE, a * 2, l2, l3); D[x + 13] = typ; D[x + 14] = g4; D[x + 15] = g1 * 6.28;
       D[x + 16] = 0.84 + 0.3 * g2; D[x + 17] = 0.84 + 0.3 * g4; D[x + 18] = 0.84 + 0.3 * l1;
@@ -104,9 +119,10 @@ export class BrylyPierscieni {
     c.n = m;
     return c;
   }
-  _jasnosc(prof) {
-    if (!prof.jasnosc) { prof.jasnosc = new Float32Array(prof.n); for (let i = 0; i < prof.n; i++) prof.jasnosc[i] = prof.barwa[i * 3 + 1]; }
-    return prof.jasnosc;
+  _kanal(prof, k) {
+    const K = prof.kanaly ??= [null, null, null];
+    if (!K[k]) { K[k] = new Float32Array(prof.n); for (let i = 0; i < prof.n; i++) K[k][i] = prof.barwa[i * 3 + k]; }
+    return K[k];
   }
   /** Ile Słońca zostawia planeta w punkcie dysku (ten sam półcień co w shaderze dysku). */
   _slonce(u, v) {
@@ -129,6 +145,7 @@ export class BrylyPierscieni {
     const tV = Math.tan(cam.fov * Math.PI / 360), tH = tV * szer / wys, ogn = wys / 2 / tV;
     const L = this.mat.L; L.pxScale.value = ogn; L.fwd3D.value.set(f[0], f[1], f[2]);
     this.S.sunDir.value.set(P.L[0], P.L[1], P.L[2]);
+    this._mgla(P, d);
     this._w = { ex: e.x, ey: e.y, ez: e.z, f, r: cam.prawo, g: cam.gora, tH: tH * V3_CULL_MARGIN, tV: tV * V3_CULL_MARGIN, ogn };
     const st = this.stan; st.narysowane = st.trojkaty = st.komorki = st.zgubione = 0;
     let widac = false, budzet = BrylyPierscieni.KOMOREK_NA_KLATKE;
@@ -145,6 +162,16 @@ export class BrylyPierscieni {
     }
     this.grupa.visible = widac;
     this.grupa.updateMatrixWorld();
+  }
+
+  /** Barwa i gęstość mgły w promieniu oka: te same dane co dysk, więc dalekie bryły rozpływają się w jego kolorze. */
+  _mgla(P, d) {
+    const prof = profilPlanety(P.id), r = Math.sqrt(d[0] * d[0] + d[1] * d[1]) / P.R, tau = tauW(prof, r), m = this.mat.mgla;
+    const nad = Math.min(1, Math.max(0, 0.5 - 0.5 * Math.sign(P.mu0) * d[2] / P.pol)), mu0 = Math.max(0.05, Math.abs(P.mu0));
+    const j = MGLA.jasnosc * (0.3 + 0.7 * Math.exp(-tau * nad / mu0)) * tau / (tau + 0.6) * this._slonce(d[0], d[1]);
+    m.barwa.value.set(zTablicy(prof, this._kanal(prof, 0), r) * j, zTablicy(prof, this._kanal(prof, 1), r) * j, zTablicy(prof, this._kanal(prof, 2), r) * j);
+    m.dysk.value.set(P.n[0], P.n[1], P.n[2], d[2]);
+    m.warstwa.value.set(P.pol, Math.min(3, tau) / MGLA.zasieg, 0, 0);
   }
 
   _komorkiWokol(w, d, budzet) {

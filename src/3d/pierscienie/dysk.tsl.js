@@ -13,12 +13,16 @@
 // oku profil i ziarno mają dokładność lepszą od metra, choć środek planety jest o 25 tys. km dalej.
 // ============================================================
 import * as THREE from 'three/webgpu';
-import { Discard, Fn, If, abs, attribute, clamp, cross, dot, exp, float, fract, length, log, max, min, mix, positionGeometry, pow, select, smoothstep, sqrt, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { Discard, Fn, If, abs, attribute, clamp, cross, dot, exp, float, fract, length, log, max, min, mix, positionGeometry, pow, select, sign, smoothstep, sqrt, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { teksturaObiektu, teksturaZastepcza } from '../tsl/teksturaObiektu.js';
 
-/** Boki kafli szumu [m]: od smug widocznych z orbity do grudek przy samej warstwie. Dzielą `OKRES_SZUMU`. */
-export const KAFLE = Object.freeze([196608, 24576, 3072]);
+/**
+ * Trzy skale szumu: smugi widoczne z orbity, skupiska, grudki przy samej warstwie. Kafel to `OKRES_SZUMU` obrócony i pomniejszony
+ * macierzą całkowitą [a, b; −b, a], więc każda skala jest skręcona inaczej (powtórzenia nie układają się w kratkę),
+ * a rzut oka modulo `OKRES_SZUMU` dalej trafia w to samo miejsce szumu.
+ */
 export const OKRES_SZUMU = 196608;
+export const KAFLE = Object.freeze([[1, 0], [6, 3], [47, 31]]);
 
 const per = (key, init, type) => uniform(init, type).onObjectUpdate(({ material }) => material.uniforms[key].value);
 const v4 = () => new THREE.Vector4(0, 0, 0, 0);
@@ -32,7 +36,7 @@ export function uniformyDysku() {
     uDySiatka: { value: v4() },     // skala siatki, przesunięcie xy (d = siatka · skala + przesunięcie), strona (−1 za planetą, 1 przed)
     uDyWarstwa: { value: v4() },    // pół grubości [m], liczba plastrów, początek i koniec narastania dysku od oka [m]
     uDyWyglad: { value: v4() },     // jasność, udział światła do przodu, siła ziarna, światło odbite od planety
-    uDySzum: { value: v4() },       // rzut oka modulo OKRES_SZUMU [m] (xy)
+    uDySzum: { value: v4() },       // rzut oka modulo OKRES_SZUMU [m] (xy), część dysku zostająca przy oku jako mgła
     dyProfil: { value: null }, dyPyl: { value: null }
   };
 }
@@ -74,14 +78,21 @@ export function grafDysku(szum) {
     // ZIARNO: nieruchomy szum rozciągnięty wzdłuż toru (próbki przesunięte po stycznej), jak smugi skupisk lodu
     const T = vec2(P.y.negate(), P.x).div(max(r, 1.0)).toVar();
     const T2 = T.mul(0.94).add(P.div(max(r, 1.0)).mul(0.34)).toVar();   // skupiska w pierścieniu A skręcone ~20° od toru
-    const smuga = (kafel, krok, kier, kanal) => {
-      const q = U.szum.xy.add(d).div(kafel);
+    const m0 = U.szum.xy.add(d).toVar();
+    const kafel = (v, [a, b]) => vec2(v.x.mul(a).add(v.y.mul(b)), v.y.mul(a).sub(v.x.mul(b))).div(OKRES_SZUMU);
+    // próbki rozsunięte po stycznej [m] robią smugę
+    const smuga = (K, krok, kier) => {
       let s = float(0.0);
-      for (const k of [-1.5, -0.5, 0.5, 1.5]) s = s.add(szumT.sample(q.add(kier.mul(k * krok)))[kanal]);
+      for (const k of [-1.5, -0.5, 0.5, 1.5]) s = s.add(szumT.sample(kafel(m0.add(kier.mul(k * krok)), K)).x);
       return s.mul(0.25);
     };
     const z0 = float(0).toVar(), z1 = float(0).toVar(), z2 = float(0).toVar();
-    z0.assign(smuga(KAFLE[0], 0.028, T, 'x')); z1.assign(smuga(KAFLE[1], 0.03, T2, 'x')); z2.assign(smuga(KAFLE[2], 0.012, T2, 'y'));
+    z0.assign(smuga(KAFLE[0], 5500, T)); z1.assign(smuga(KAFLE[1], 700, T2)); z2.assign(szumT.sample(kafel(m0, KAFLE[2])).y);
+    // RZEŹBA: skupiska wystają z warstwy, więc od strony Słońca są jaśniejsze, a za sobą rzucają cień
+    const ku = U.slonce.xy.div(max(length(U.slonce.xy), 1e-3)).toVar();
+    const r1 = float(0).toVar(), r2 = float(0).toVar();
+    r1.assign(szumT.sample(kafel(m0.sub(ku.mul(260.0)), KAFLE[1])).x.sub(szumT.sample(kafel(m0.add(ku.mul(260.0)), KAFLE[1])).x));
+    r2.assign(z2.sub(szumT.sample(kafel(m0.add(ku.mul(24.0)), KAFLE[2])).y));
 
     Discard(u.lessThan(0.0).or(u.greaterThan(1.0)));
 
@@ -92,14 +103,15 @@ export function grafDysku(szum) {
     Discard(przed.not().and(b2.lessThan(1.0)).and(ta.greaterThan(0.0)));
 
     const krycie = clamp(p.w, 0.0, 0.996).toVar();
-    const ziarno = z0.sub(0.5).mul(0.9).add(z1.sub(0.5).mul(1.5)).add(z2.sub(0.5).mul(1.9));
+    const ziarno = z0.sub(0.5).mul(0.9).add(z1.sub(0.5).mul(1.5)).add(z2.sub(0.42).mul(1.5));
     // rzadkie i gęste pasma mają mniej grudek niż średnie (tam, gdzie τ ≈ 1, skupiska widać najmocniej)
     const grud = U.wyglad.z.mul(float(1.0).sub(brud));
     const tau = log(float(1.0).sub(krycie)).negate().mul(exp(ziarno.mul(grud))).toVar();
     Discard(tau.lessThan(1e-5));
 
     // przy oku dysk oddaje miejsce bryłom; narasta z odległością, więc nic nie wyskakuje
-    const blisko = smoothstep(U.warstwa.z, U.warstwa.w, odl).toVar();
+    // (zostaje rzadka mgła lodowa); plaster mijający oko gaśnie, żeby nie przeciąć kadru
+    const blisko = mix(U.szum.z, 1.0, smoothstep(U.warstwa.z, U.warstwa.w, odl)).mul(smoothstep(60.0, 1600.0, odl)).toVar();
     const N = max(U.warstwa.y, 1.0), tk = tau.div(N).mul(blisko).toVar();
     const mu0 = clamp(abs(U.slonce.z), 0.012, 1.0).toVar();
     const alfa = float(1.0).sub(exp(tk.div(mu).negate())).toVar();
@@ -109,7 +121,8 @@ export function grafDysku(szum) {
     // oko po tej samej stronie plastra co Słońce? (plaster widziany z góry: promień idzie w dół)
     const swiatlo = step(0.0, dir.z.mul(U.slonce.z).negate());
     const a = tk.div(mu0).toVar(), b = tk.div(mu).toVar();
-    const odbite = mu0.div(mu.add(mu0)).mul(float(1.0).sub(exp(a.add(b).negate())));
+    // pod bardzo ostrym kątem widać tylko oświetlone czubki brył, nie białą taflę
+    const odbite = mu0.div(max(mu, 0.24).add(mu0)).mul(float(1.0).sub(exp(a.add(b).negate())));
     const roz = abs(a.sub(b)).toVar();
     const przeszle = b.mul(exp(min(a, b).negate())).mul(select(roz.lessThan(1e-3), float(1.0), float(1.0).sub(exp(roz.negate())).div(max(roz, 1e-3))));
     // lód: najjaśniej ze Słońcem za plecami; pył: najjaśniej pod Słońce
@@ -121,7 +134,8 @@ export function grafDysku(szum) {
     // światło rozproszone wiele razy: nie zależy od głębokości plastra, więc suma plastrów zostaje zgodna z jednym dyskiem
     const gest = tau.div(tau.add(1.0));
     const wielo = mix(mu0.mul(gest).mul(0.62).div(tau.mul(0.9).add(1.0)), mu0.mul(gest).mul(0.5), swiatlo).mul(alfa);
-    const slon = mix(przeszle, odbite, swiatlo).mul(E).mul(faza).add(wielo).toVar();
+    const rzezba = clamp(r1.mul(1.9).add(r2.mul(1.25)).add(z1.sub(0.5).mul(0.9)).add(z0.sub(0.5).mul(0.55)).mul(gest).mul(U.wyglad.z).add(1.0), 0.25, 1.9);
+    const slon = mix(przeszle, odbite, swiatlo).mul(E).mul(faza).add(wielo).mul(mix(1.0, rzezba, swiatlo.mul(0.75).add(0.25))).toVar();
 
     // CIEŃ PLANETY: walec z półcieniem od wielkości tarczy Słońca i powietrza przy brzegu
     const Pr = vec3(P, 0.0).div(R).toVar(), s = dot(Pr, U.slonce.xyz).toVar();
@@ -159,7 +173,7 @@ export const KLUCZE_CIENIA = Object.freeze({ uPierscien: 'vec4' });      // od, 
 export function uniformyCienia() { return { uPierscien: { value: v4() }, pierscienTexture: { value: null } }; }
 export function hakCieniaPierscieni() {
   const tex = teksturaObiektu('pierscienTexture', teksturaZastepcza(0, 0, 0, 0), vec2(0.5));
-  return ({ U, local, sunLocal }) => {
+  return ({ U, local, sunLocal, dayTex }) => {
     const p = vec3(local), s = vec3(0).toVar(); s.assign(sunLocal);
     const wid = float(1.0).toVar(), t = p.y.negate().div(select(abs(s.y).lessThan(1e-4), float(1e-4), s.y)).toVar();
     If(t.greaterThan(0.0), () => {
@@ -172,6 +186,11 @@ export function hakCieniaPierscieni() {
       const w = exp(tau.div(max(abs(s.y), 0.05)).negate());
       wid.assign(mix(1.0, w, step(0.0, q).mul(step(q, 1.0)).mul(U.uPierscien.w)));
     });
-    return { sunVis: wid };
+    // BLASK PIERŚCIENI: oświetlona strona dysku świeci na półkulę nad sobą, także w nocy. Przy północy dysk nad głową stoi
+    // w cieniu planety, więc tam blask słabnie; na równiku dysk jest widziany z boku i nie świeci wcale.
+    const nad = clamp(p.y.mul(sign(s.y)), 0.0, 1.0).toVar(), poziom = max(length(s.xz).mul(length(p.xz)), 1e-3);
+    const doNocy = clamp(dot(p.xz, s.xz).div(poziom).mul(0.5).add(0.5), 0.0, 1.0);
+    const blask = nad.mul(float(1.0).sub(nad.mul(nad).mul(0.55))).mul(doNocy.mul(0.8).add(0.2)).mul(U.uPierscien.w).mul(0.075);
+    return { sunVis: wid, emit: vec4(dayTex).rgb.mul(vec3(1.0, 0.9, 0.74)).mul(blask) };
   };
 }
