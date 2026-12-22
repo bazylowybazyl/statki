@@ -54,7 +54,11 @@ export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
     // w położeniach z src/data/saturnAtmosphere.js — animuje je shader (saturnAtmosphere*.js, `atmosphere`); mgiełka
     // ciepła i słaba (gruba warstwa mgły nad chmurami Saturna gasi kontrast ku brzegowi tarczy)
     saturn: { day: 'assets/planety/solar/saturn/saturn_hf_color.jpg', atmosphere: true,
-        haze: { strength: 0.3, color: [0.93, 0.83, 0.64], beta: [0.06, 0.08, 0.12] } }
+        haze: { strength: 0.3, color: [0.93, 0.83, 0.64], beta: [0.06, 0.08, 0.12] } },
+    // Uran (scripts/planety/uran.py): jasność pasów i czapy z map Hubble OPAL 2021–2024, chmury i wiry w położeniach z
+    // src/data/uranAtmosfera.js — animuje je shader (uranAtmosfera*.js); mgiełka jasna, turkusowa
+    uranus: { day: 'assets/planety/solar/uranus/uranus_hf_color.jpg', atmosphere: true,
+        haze: { strength: 0.3, color: [0.62, 0.86, 0.90], beta: [0.13, 0.08, 0.06] } }
 });
 
 // Mapy księżyców (DirectMoon w planet3d.assets.js; klucz = id strojenia księżyca, Luna = 'moon'). Z generatora

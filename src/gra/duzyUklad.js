@@ -17,6 +17,7 @@ import { PLANETY_LOTU, KAT_LUNY } from './planeta21/planetyLotu.js';
 import { NAZWY_CIAL } from './naped/kule.js';
 import { SYSTEM_MAP_MOONS } from '../data/systemMap.js';
 import { ATMOSFERY_PLANET } from '../data/atmosferyPlanet.js';
+import { osPlanety } from '../data/osiePlanet.js';
 import { BELT_FIELD_CONFIG } from '../game/asteroidBeltField.js';
 import { FIELD_LIGHT_CONFIG } from '../game/asteroidFieldLight.js';
 import { BELT_FAMILY_CONFIG } from '../data/asteroidFamilies.js';
@@ -46,6 +47,8 @@ const gazowa = (id, prawdziwy, ksiezyce) => {
  * (strefa lotu albo powłoka gazu; Ziemia — miejsce na ring 350 km nad gruntem), prawdziwy — promień olbrzyma przed
  * pomniejszeniem. `ksiezyce` — [najbliższa, najdalsza] orbita w promieniach planety; kolejność i kąty z `SYSTEM_MAP_MOONS`.
  * Saturn: księżyce za pierścieniami (2,27 R).
+ * Uran leży na boku, więc jego księżyce, tak jak pierścienie (do 2,01 R), krążą prawie pionowo. `rownik` to [od, do] ich odległości
+ * od środka mierzonej W PŁASZCZYŹNIE GRY, resztę daje wysokość. Orbity 2,15 R w płaszczyźnie gry podniosłyby skalę układu do ×70.
  */
 export const CIALA_DUZE = Object.freeze({
   sun: { R: 7000000, atm: 0, strefa: 7700000 },
@@ -55,7 +58,7 @@ export const CIALA_DUZE = Object.freeze({
   mars: { ...skalista(CIALA_LOTU.mars.R), ksiezyce: [1.25, 1.5] },
   jupiter: gazowa('jupiter', 69911000, [1.25, 1.45]),
   saturn: gazowa('saturn', 58232000, [2.35, 2.5]),
-  uranus: gazowa('uranus', 25362000, [1.25, 1.4]),
+  uranus: { ...gazowa('uranus', 25362000, [2.15, 2.35]), rownik: [1.2, 1.5] },
   neptune: gazowa('neptune', 24622000, [1.25, 1.4])
 });
 
@@ -64,20 +67,38 @@ const R_KSIEZYCOW = { luna: CIALA_LOTU.luna.R, fobos: 11100, dejmos: 6200, io: 1
   kallisto: 2410300, tytan: 2574700, enceladus: 252100, rhea: 763800, tethys: 531100, dione: 561400, japet: 734500, mimas: 198200,
   titania: 788400, oberon: 761400, ariel: 578900, umbriel: 584700, miranda: 235800, tryton: 1353400, proteus: 210000, nereida: 170000 };
 
-/** Księżyce planety: [{ id, label, R, strefa, orbita, kat }] — orbita od środka planety [m], kąt w układzie gry. */
+/**
+ * Księżyce planety: [{ id, label, R, strefa, orbita, rzut, kat }] — orbita od środka planety [m], rzut — jej odległość w płaszczyźnie
+ * gry (mniejsza tylko przy `rownik`), kąt w układzie gry.
+ */
 export function ksiezyceDuze(planeta) {
   const c = CIALA_DUZE[planeta];
   if (!c?.ksiezyce) return [];
   const [od, dokad] = c.ksiezyce, lista = SYSTEM_MAP_MOONS.filter((m) => m.parentId === planeta).sort((a, b) => a.orbitRadius - b.orbitRadius);
   return lista.map((m, i) => {
+    const naOrbicie = ([a, b]) => Math.round(c.R * (lista.length > 1 ? a + (b - a) * i / (lista.length - 1) : a)), orbita = naOrbicie([od, dokad]);
     const R = Math.round(R_KSIEZYCOW[m.id] * (c.prawdziwy ? c.R / c.prawdziwy : 1));
     return { id: m.id, label: m.label, R, strefa: R + (CIALA_LOTU[m.id] ? KRES : 0),
-      orbita: Math.round(c.R * (lista.length > 1 ? od + (dokad - od) * i / (lista.length - 1) : od)), kat: m.id === 'luna' ? KAT_LUNY : m.angle };
+      orbita, rzut: c.rownik ? naOrbicie(c.rownik) : orbita, kat: m.id === 'luna' ? KAT_LUNY : m.angle };
   });
 }
 
-/** Promień całego układu ciała: jego strefa albo najdalszy księżyc ze swoją strefą. */
-export const zasiegCiala = (id) => ksiezyceDuze(id).reduce((m, k) => Math.max(m, k.orbita + k.strefa), CIALA_DUZE[id].strefa);
+/** Promień całego układu ciała w płaszczyźnie gry: jego strefa albo najdalszy księżyc ze swoją strefą. */
+export const zasiegCiala = (id) => ksiezyceDuze(id).reduce((m, k) => Math.max(m, k.rzut + k.strefa), CIALA_DUZE[id].strefa);
+
+/**
+ * Miejsce księżyca [układ gry, z w górę]. Przy `rownik` punkt orbity w płaszczyźnie równika planety (oś z `osiePlanet.js`):
+ * kolejne księżyce na przemian po obu stronach i nad / pod płaszczyzną gry.
+ */
+function postawKsiezyc(k, i, p, SUN) {
+  if (k.rzut === k.orbita) { k.x = p.x + Math.cos(k.kat) * k.orbita; k.y = p.y + Math.sin(k.kat) * k.orbita; return; }
+  const [ax, ay, az] = osPlanety(p.id, SUN.x - p.x, p.y - SUN.y), h = Math.sqrt(ax * ax + ay * ay), ex = -ay / h, ey = ax / h;
+  // e1 = (ex, ey, 0) leży w obu płaszczyznach, e2 = oś × e1 prawie pionowo; rzut² = orbita² · (cos² + az² · sin²)
+  const q = k.rzut / k.orbita, c = Math.sqrt((q * q - az * az) / (1 - az * az)) * (i % 2 ? -1 : 1), s = Math.sqrt(1 - c * c) * (i & 2 ? -1 : 1);
+  k.x = p.x + (c * ex - s * az * ey) * k.orbita;
+  k.y = p.y - (c * ey + s * az * ex) * k.orbita;
+  k.z = s * h * k.orbita;
+}
 
 /** Przerwa między układami sąsiednich ciał [m]. */
 export const PRZERWA = 300000;
@@ -129,7 +150,7 @@ export function zbudujDuzyUklad(seed, tryb = 'wyl') {
     osadz(p, CIALA_DUZE[p.id]);
     if (p.id === 'earth') p.ringTN = ringZiemi(p.ladowanie, uklad.SUN);
     p.ksiezyce = ksiezyceDuze(p.id);
-    for (const k of p.ksiezyce) { k.x = p.x + Math.cos(k.kat) * k.orbita; k.y = p.y + Math.sin(k.kat) * k.orbita; }
+    p.ksiezyce.forEach((k, i) => postawKsiezyc(k, i, p, uklad.SUN));
     const luna = p.ksiezyce.find((k) => PLANETY_LOTU[k.id]);
     if (!luna) continue;
     // Luna jest ciałem układu, nie ozdobą planety: ma cel podróży, kulę trasy i teren.
