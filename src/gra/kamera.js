@@ -32,6 +32,7 @@ const DEG = Math.PI / 180;
 export const KAMERA_GRY = Object.freeze({
   tiltDeg: 40,             // pochylenie pozy zablokowanej od pionu (dawna kamera 40°)
   zoomMin: 0.02, zoomMax: 3, // px CSS na j. świata przy celu kamery
+  malyOkret: 900,          // j. — krótszy okręt gracza ma własne, bliższe zbliżenie (`ustawZblizenie`)
   kadrStartu: 4800,        // j. świata na wysokość kadru przy celu na starcie (zoom = wysokość okna / kadr)
   zoomOmega: 10,           // 1/s — sprężyna log(zoom)
   kolko: 0.0012,           // mnożnik zoomu na px kółka: zoom · e^(−Δ · kolko)
@@ -47,7 +48,7 @@ export function utworzKamere(viewW = 1600, viewH = 900, opcje = {}) {
   const zoom = viewH / KAMERA_GRY.kadrStartu;
   return {
     tryb: 'zablokowana',
-    zoom, zoomCel: zoom,
+    zoom, zoomCel: zoom, zoomMin: opcje.zoomMin ?? KAMERA_GRY.zoomMin, zoomMax: KAMERA_GRY.zoomMax, zoomMaxWolna: KAMERA_GRY.zoomMax,
     rig: createCameraRig(),
     bitwa: utworzKadrBitwy(),
     ring: null,             // tylko Terra Nova (wariant C)
@@ -75,7 +76,25 @@ export function utworzKamere(viewW = 1600, viewH = 900, opcje = {}) {
   };
 }
 
-export function ustawOkno(k, w, h) { k.viewW = Math.max(1, w); k.viewH = Math.max(1, h); }
+export function ustawOkno(k, w, h) {
+  k.viewW = Math.max(1, w); k.viewH = Math.max(1, h);
+  if (k.okret) ustawZblizenie(k, k.okret[0], k.okret[1]);
+}
+
+/**
+ * Najbliższe zbliżenie dla okrętu gracza. Mały (jacht, fregata) podchodzi tak blisko, że widać ludzi na pokładzie, ale oko
+ * zablokowanej kamery zostaje nad najwyższym punktem kadłuba (`wierzch` — nad środkiem masy). Duże okręty jak dotąd.
+ */
+export function ustawZblizenie(k, dlugosc, wierzch) {
+  const T = KAMERA_GRY;
+  k.okret = [dlugosc, wierzch];
+  k.zoomMax = k.zoomMaxWolna = T.zoomMax;
+  if (!(dlugosc > 0) || dlugosc > T.malyOkret) return k.zoomMax;
+  const d = (Math.max(0, wierzch) + 0.03 * dlugosc + 4) / Math.cos(T.tiltDeg * DEG);
+  k.zoomMax = Math.max(T.zoomMax, Math.min(12, k.viewW / (0.36 * dlugosc), k.viewH / (2 * d * Math.tan(T.fov * DEG / 2))));
+  k.zoomMaxWolna = Math.max(k.zoomMax, 24);
+  return k.zoomMax;
+}
 
 /** Stan kamery: 'zablokowana' (także w trakcie powrotu) albo 'wolna'. Alt przełącza (bez argumentu). */
 export function przelaczTryb(k, tryb = k.tryb === 'wolna' ? 'zablokowana' : 'wolna') {
@@ -89,6 +108,7 @@ export function przelaczTryb(k, tryb = k.tryb === 'wolna' ? 'zablokowana' : 'wol
     k.powrotT = -1;
   } else {
     k.powrotT = 0;
+    k.zoomCel = Math.min(k.zoomCel, k.zoomMax);
     k.powrotZ.az = k.powrotZ.celAz = k.az; k.powrotZ.kat = k.kat;
     for (let q = 0; q < 3; q++) k.powrotZ.ofs[q] = k.ofs[q];
   }
@@ -101,9 +121,9 @@ export function kolko(k, deltaY) {
   if (k.ring) k.ring.podglad = false;
   // kadr bitwy: w walce kółko zmienia od razu zoom na ekranie (człon kadru) i trzyma wybór do końca walki — zoom gracza
   // zostaje (po walce powrót do niego); poza walką — zoom gracza jak zawsze (`kolkoKadru`)
-  if (kolkoKadru(k.bitwa, -deltaY * KAMERA_GRY.kolko, k.zoom, KAMERA_GRY.zoomMin, KAMERA_GRY.zoomMax)) return;
+  if (kolkoKadru(k.bitwa, -deltaY * KAMERA_GRY.kolko, k.zoom, KAMERA_GRY.zoomMin, k.zoomMax)) return;
   const z = k.zoomCel * Math.exp(-deltaY * KAMERA_GRY.kolko);
-  k.zoomCel = Math.min(KAMERA_GRY.zoomMax, Math.max(KAMERA_GRY.zoomMin, z));
+  k.zoomCel = Math.min(k.tryb === 'wolna' ? k.zoomMaxWolna : k.zoomMax, Math.max(k.zoomMin, z));
 }
 /** Tryb wolny: obrót przeciągnięciem (px). */
 export function obroc(k, dx, dy) {

@@ -28,9 +28,9 @@ export function stronaInterfejsu(stronaRdzenia, klucz) {
   return STRONA_Z_RDZENIA[stronaRdzenia] || STRONA_MODELU[klucz] || 'neutralny';
 }
 /** Typ starej gry (klasa radaru, wzrok, sygnatura) z klasy rejestru modeli. */
-const TYP_KLASY = Object.freeze({ 'superkapitał': 'supercapital', pancernik: 'battleship', niszczyciel: 'destroyer', fregata: 'frigate', frachtowiec: 'freighter-large' });
+const TYP_KLASY = Object.freeze({ 'superkapitał': 'supercapital', pancernik: 'battleship', niszczyciel: 'destroyer', fregata: 'frigate', frachtowiec: 'freighter-large', jacht: 'freighter-large' });
 /** Profil czujników z tabeli gry (`SHIP_SENSOR_PROFILES`) — gracz (Atlas) i klasy kukieł. */
-const CZUJNIKI_KLASY = Object.freeze({ 'superkapitał': 'atlas_combat', pancernik: 'battleship_combat', niszczyciel: 'destroyer_combat', fregata: 'frigate_combat', frachtowiec: 'frigate_combat' });
+const CZUJNIKI_KLASY = Object.freeze({ 'superkapitał': 'atlas_combat', pancernik: 'battleship_combat', niszczyciel: 'destroyer_combat', fregata: 'frigate_combat', frachtowiec: 'frigate_combat', jacht: 'frigate_combat' });
 /** Skupiska części okrętów: komórka siatki [j.], najwięcej skupisk na okręt, najmniej węzłów skupiska, zasięg dopasowania
  * skupiska do wpisu z poprzedniego przeliczenia [j.]. */
 export const CZESCI = Object.freeze({ komorka: 220, maksNaOkret: 8, minWezlow: 3, dopasuj: 1500 });

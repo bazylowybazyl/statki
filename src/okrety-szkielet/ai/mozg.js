@@ -21,7 +21,7 @@ import { AI_PERSONALITIES, AI_EFFECTIVE_TIME_OF_FLIGHT, resolveCapitalIdealRange
 import { AI_OKRETOW, AI_CELNOSC, AI_AGRESJA } from '../../data/aiOkretow.js';
 import { powerSignatureMul } from '../../game/shipPower.js';
 import { wiezeModelu } from '../walka/gniazda.js';
-import { bronOkretu, GRUPY, RODZAJ, RODZINY_WIEZ } from '../walka/bronie.js';
+import { GRUPY, RODZAJ, RODZINY_WIEZ } from '../walka/bronie.js';
 import { wylotLufy } from '../walka/walka.js';
 import { liniaPrzezKadlub } from '../walka/celowanie.js';
 import { wrogie } from './strony.js';
@@ -51,7 +51,7 @@ export function burtyModelu(d) {
       if (w.grupa !== GRUPY.DZIALA && w.grupa !== GRUPY.BATERIA) continue;
       const R = RODZINY_WIEZ[w.rodzina];
       if (R) {
-        const B = bronOkretu(w.bron), g = w.gora, O = w.osie;
+        const g = w.gora, O = w.osie;
         let dx = x - w.p[0], dy = (y - w.p[1]) * g, dz = (z - w.p[2]) * g;
         if (O) {
           // mocowanie pochylone: punkt w układzie mocowania (Oᵀ · d)
@@ -60,7 +60,7 @@ export function burtyModelu(d) {
         }
         const h = Math.max(1, Math.sqrt(dx * dx + dy * dy) - R.t[0] * w.skala);
         const pitch = Math.atan2(dz - R.t[1] * w.skala, h);
-        if (pitch < B.katMin || pitch > B.katMax) continue;
+        if (pitch < R.katMin || pitch > R.katMax) continue;
         // Ta sama lufa co w kontroli przed spustem w Walka._wieze, w ramie nieuszkodzonego modelu.
         osie[4] = osie[8] = g;
         wylotLufy(w, Math.atan2(dy, dx), pitch, 0, w.p, O || osie, wylot, kierunek);

@@ -32,6 +32,7 @@
 // komunikatWalki(txt, kolor) (moduł walki: napis przy celowniku na ~2 s — kolor '' albo 'poza'; bomby piszą tędy),
 // encjeDodatkowe (moduł myśliwców: encje interfejsu maszyn — tablica trwała, odświeżana w `poKamerze` przed interfejsem;
 // interfejs trzyma je OSOBNO — `sw.maszyny`: radar i kwadraty IFF; namiar T / Tab, skan X i czujniki — tylko okręty),
+// dekompresja (moduł wnętrzności: otwory w pomieszczeniach okrętu, `naOtwor` — słuchacze; ludzie na pokładach stoją tuż za nim),
 // celeFabuly (moduł interfejsu: Map klucz → { okret: id okrętu świata | entity: { x, y, z } w układzie gry, label } — cele
 // misji na radarze 3D kokpitu własnym znakiem, także poza zasięgiem; misja tylko dopisuje i usuwa wpisy).
 //
@@ -81,6 +82,7 @@ import { modulPrzelacznikow } from './przelaczniki/modul.js';
 import { modulAi } from './ai/modul.js';
 import { modulKadru } from './kadr/modul.js';
 import { modulWnetrznosci } from './wnetrznosci/modul.js';
+import { modulLudzi } from './ludzie/modul.js';
 import { modulTarcz } from './tarcze/modul.js';
 import { modulStoczni } from './stocznia/modul.js';
 import { modulBomb } from './bomby/modul.js';
@@ -98,7 +100,7 @@ import { modulPlanety } from './planeta21/modul.js';
 // tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
 // Nakładka wydajności (P) — PIERWSZA: jej `przedKrokiem` otwiera klatkę (próbka poprzedniej, zanim inne moduły coś zrobią);
 // tylko czyta, kolejności innych nie zmienia.
-export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSzkla, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
+export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulLudzi, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSzkla, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
 
 /** Czas modułów w hakach (ms, dokładany; zeruje nakładka wydajności) — liczony tylko przy `POMIAR_MODULOW.wl`. */
 export const CZASY_MODULOW = new Float64Array(MODULY_GRY.length);

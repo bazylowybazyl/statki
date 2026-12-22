@@ -35,7 +35,8 @@ test('ring planets render through their own orthographic pass before world and f
 test('Earth, Mars and Jupiter (ring „Halo”) use physical radius and keep atmosphere in the anchored pass', () => {
   assert.match(planetSource, /RING_PLANET_NAMES\s*=\s*new\s+Set\(\['earth',\s*'mars',\s*'jupiter'\]\)/);
   assert.match(planetSource, /this\.isRingAnchored\s*=\s*RING_PLANET_NAMES\.has\(this\.name\)/);
-  assert.match(planetSource, /const\s+scale\s*=\s*anchoredToRing[\s\S]*?resolveRingPlanetWorldRadius\(this\.data\)/);
+  // Planeta z lądowaniem bierze promień z tabeli lotu, reszta planet z ringiem dalej promień fizyczny.
+  assert.match(planetSource, /const\s+scale\s*=\s*this\.data\.ladowanie\?\.R\s*\?\?\s*\(anchoredToRing[\s\S]*?resolveRingPlanetWorldRadius\(this\.data\)/);
   // pochylona kamera (`?izo=`) — planety tła też w płaszczyźnie gry (tiltBodies)
   // `jedenSwiatOn()` — nowa gra: każde ciało w płaszczyźnie gry; bez flagi planety tła zostają na z = −50 000
   assert.match(planetSource, /anchoredToRing \|\| tiltBodies \|\| jedenSwiatOn\(\)\s*\?\s*RING_PLANET_VISUAL_Z\s*:\s*-50000/);

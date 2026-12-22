@@ -19,6 +19,7 @@ import { createBeltWorld } from '../game/beltWorld.js';
 import { ustawGruboscPasa, GRUBOSC_PASA_GRY } from '../game/beltVolume.js';
 import { createAsteroidBelt } from '../3d/asteroids/asteroidBelt.js';
 import { SimClock } from '../game/simClock.js';
+import { strefaBezSkal } from './planeta21/planetyLotu.js';
 
 /** Budżet klatki na odłożone okna cienia pól pasa (ms; `klatkaSwiata`). */
 export const BUDZET_CIENIA_MS = 1;
@@ -55,14 +56,17 @@ export async function startSwiata(uklad, stan, { postep = () => {}, trybPasa = G
   window.initPlanets3D(uklad.planets, uklad.SUN);
   odcinek('planetyMs');
   postep('ring „Halo” Ziemi…');
-  const haloWorld = new HaloRingWorld({ planets: uklad.planets, portK7Ziemi });
+  // Ring w skali mapy byłby głęboko pod gruntem Marsa w skali lotu.
+  const haloWorld = new HaloRingWorld({ planets: uklad.planets.filter(p => !p.ladowanie), portK7Ziemi });
   const haloRings = new HaloRingGame({ world: haloWorld, quality: 'high', ringOptions: { earth: { k7: portK7Ziemi, miastoTN } } });
   odcinek('ringSwiatMs');
   postep('pas asteroid (pole, cień pól, bank skał)…');
   // Pas jako POLE 3D (reguła `pas-asteroid`, „Nowa gra: pole 3D”): wysokość skał z src/game/beltVolume.js; tryb do oceny
   // użytkownika — przełącznik w grze „Pas asteroid” (`start.js` → `trybPasa`; zmiana w biegu — `ustawGruboscPasa`).
   if (Core3D.jedenSwiat === true) ustawGruboscPasa(trybPasa);
-  const beltWorld = createBeltWorld({ planets: uklad.planets, sun: uklad.SUN, auToWorld: uklad.auInWorldUnits });
+  const beltWorld = createBeltWorld({ planets: uklad.planets, sun: uklad.SUN, auToWorld: uklad.auInWorldUnits, ...uklad.pas });
+  const bezSkal = strefaBezSkal(uklad);
+  if (bezSkal.length) beltWorld.setExtraExclusions('ladowanie', bezSkal);
   beltWorld.familyPeaks();
   odcinek('pasSzczytyMs');
   const belt = createAsteroidBelt({ world: beltWorld });

@@ -16,6 +16,7 @@ const dane = { skip: !saDaneOkretow };
 // [razem, pod kadłubem]. Każda komora lub wieża liczy się raz, bez względu na liczbę luf.
 const uzbrojenie = {
   'supercapital-mars': { mars_phobos: [5, 2], mars_valkyrie: [3, 1], mars_pd: [4, 2], mars_flak: [3, 1], mars_hydra: [4, 0] },
+  'supercapital-tn': { special_yamato_cannon: [2, 0], railgun_mk2: [10, 2], ciws_mk1: [10, 4], missile_rack: [8, 0] },
   'pancernik-mars': { mars_valkyrie: [2, 0], mars_phobos: [4, 2], mars_hydra: [2, 0], mars_flak: [4, 2], mars_pd: [2, 2] },
   'niszczyciel-mars': { mars_valkyrie: [1, 0], mars_pd: [2, 0], mars_hydra: [1, 0], mars_phobos: [2, 2], mars_flak: [2, 2] },
   'fregata-mars': { mars_phobos: [2, 1], mars_hydra: [2, 0], torpedo_salvo: [2, 0], mars_flak: [1, 1], mars_pd: [1, 0] },
@@ -24,7 +25,8 @@ const uzbrojenie = {
   'iron-skull': { pirate_ripper: [4, 2], pirate_fang: [8, 2] },
   hasta: { railgun_mk2: [4, 2], laser_pd_mk1: [4, 1] },
   custos: { railgun_mk2: [2, 1], laser_pd_mk1: [2, 1] },
-  frachtowiec: { laser_pd_mk1: [3, 1] }
+  frachtowiec: { laser_pd_mk1: [3, 1] },
+  'jacht-tn': { ciws_mk1: [6, 4] }
 };
 
 async function strzelnica(k, szkielet = 'rzadki') {
@@ -51,10 +53,10 @@ function sprawdzStrzaly(sc, salwa) {
     const P = [], M = [], L = [], D = [];
     ramaWiezy(g, w, P, M);
     // Impuls zapisuje koniec wiązki w polu 14, a automat wskazuje już kolejny emiter.
-    const n = RODZINY_WIEZ[w.rodzina].lufy.length;
+    const R = RODZINY_WIEZ[w.rodzina], n = R.lufy.length;
     const lufa = laser ? (b.naprzemienne ? (T.lufa[i] + n - 1) % n : 0) : S[o + 14];
     wylotLufy(w, T.yaw[i], T.pitch[i], lufa, P, M, L, D);
-    assert.ok(T.pitch[i] >= b.katMin - 1e-6 && T.pitch[i] <= b.katMax + 1e-6, w.nazwa);
+    assert.ok(T.pitch[i] >= R.katMin - 1e-6 && T.pitch[i] <= R.katMax + 1e-6, w.nazwa);
     assert.ok(p.every((v, a) => Math.abs(v - L[a]) < 1e-5), w.nazwa + ' wylot');
     assert.ok(Math.hypot(...D.map((v, a) => v - d[a])) <= (laser ? 0 : b.rozrzut) + 1e-6, w.nazwa + ' oś');
     assert.equal(torPrzezWlasnyOkret(W, g, w, p, d), false, w.nazwa + ' własny kadłub');
@@ -79,7 +81,8 @@ function sprawdzSektor(salwa, nazwa, pd) {
   const cisza = nazwa === 'zasloniety' || (nazwa === 'pion' && !pd);
   // Wieże na skosach burt (okręty Marsa, `w.osie`) liczą się do pokładu (gora 1), ale sięgają też w dół za burtę —
   // w sektorze „pod” ich nie liczymy; w sektorach ciszy (zasłonięty cel, pion bez PD) nie strzela żadna.
-  const strony = new Set([...salwa].filter(w => !w.osie || nazwa !== 'pod').map(w => w.gora));
+  // (dolne działka jachtu też stoją na skosach, ale są dolne: gora −1).
+  const strony = new Set([...salwa].filter(w => !w.osie || w.gora < 0 || nazwa !== 'pod').map(w => w.gora));
   assert.deepEqual(strony, new Set(cisza ? [] : obie ? [-1, 1] : [nazwa === 'nad' ? 1 : -1]), nazwa);
 }
 
@@ -128,7 +131,7 @@ for (const k of Object.keys(MODELE_SZKIELETU)) {
     }
   });
 
-  if (k !== 'frachtowiec') test(k + ' — artyleria w ośmiu sektorach', dane, async () => {
+  if (k !== 'frachtowiec' && k !== 'jacht-tn') test(k + ' — artyleria w ośmiu sektorach', dane, async () => {
     const sc = await strzelnica(k), W = sc.walka, g = sc.gracz, T = g.walka, strzelaly = new Set();
     for (const [nazwa, punkt] of Object.entries(sektory)) {
       for (const a of [T.yaw, T.pitch, T.przel, T.salwa]) a.fill(0);
@@ -158,7 +161,9 @@ for (const k of Object.keys(MODELE_SZKIELETU)) {
           W.krok(); sprawdzStrzaly(sc, salwa);
         }
         m.usun(s, gen);
-        if (k !== 'iron-skull') sprawdzSektor(salwa, nazwa, true);
+        // górne działka jachtu stoją za garbem biodra: cel na wysokości okrętu biorą same dolne
+        if (k === 'jacht-tn' && (nazwa === 'lewa' || nazwa === 'prawa')) assert.deepEqual(new Set([...salwa].map(w => w.gora)), new Set([-1]), nazwa);
+        else if (k !== 'iron-skull') sprawdzSektor(salwa, nazwa, true);
         else assert.equal(salwa.size, 0, 'Iron Skull nie ma PD');
         if (nalot) assert.equal(zestrzelony, k !== 'iron-skull', rak ? 'rakieta' : 'myśliwiec');
       }

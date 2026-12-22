@@ -17,6 +17,7 @@ import { setModelSlabDepthPlane, orthoDepthPlane } from './ships3d/modelSlabDept
 // Niepowtarzalne uuid węzłów TSL + strażnik kolizji (pułapka 38) — PRZED resztą zależności: węzły tworzone
 // w modułach Core3D dostają już uuid z licznikiem (src/3d/tsl/uuidWezlow.js).
 import { tslUuidStan } from './tsl/uuidWezlow.js';
+import './tsl/pamiecTypow.js';
 import {
   Continue, Fn, If, Loop, abs, cameraPosition, cameraWorldMatrix, clamp, dot, float, fract, getShadowMaterial, int, length, max,
   normalWorld, positionView, property, reference, renderGroup, screenCoordinate, screenSize, select, smoothstep, sqrt, texture, uniform,
@@ -711,6 +712,21 @@ export function gameDepthFromSearch(search) {
   return { near: !(v === '0' || v === 'wzor'), exact: v !== '0' };
 }
 const _slabPlane = { d0: 0, dz: 0 };
+
+// Core3D._fixVector4Uniforms. Dawna funkcja zostaje; różnica w samym `w` unieważnia pierwszą składową i wymusza zapis.
+function fixUpdateVector4(group) {
+  let proto = group;
+  while (!Object.hasOwn(proto, 'updateVector4')) proto = Object.getPrototypeOf(proto);
+  const update = proto.updateVector4;
+  if (update.fixedW) return;
+  proto.updateVector4 = function (uniform) {
+    const a = this.values, i = uniform.offset, w = uniform.getValue().w;
+    // Kopia w JS i bufor rozjeżdżają się w klonie wiązania po `compileAsync` (pułapka 46), stąd oba porównania.
+    if (a[i + 3] !== w || this._getBufferForType(uniform.getType())[i + 3] !== Math.fround(w)) a[i] = NaN;
+    return update.call(this, uniform);
+  };
+  proto.updateVector4.fixedW = true;
+}
 // POCHYLENIE KAMERY (cam.tilt, prototyp `?izo=` — src/render/viewRoll.js): ścięcie w przestrzeni widoku kamery z góry
 //   y' = y·cos(tilt) + (z świata)·sin(tilt),   z świata = z widoku + wysokość kamery
 // dołożone do macierzy rzutu (P' = P·S). W kamerze ortho daje dokładnie obraz kamery pochylonej o `tilt` (dema/
@@ -1452,6 +1468,7 @@ export const Core3D = {
     this._gpuTimestampFeature = renderer.backend?.trackTimestamp === true;
     installPlaceholders(renderer);
     this._guardPendingPipelines(renderer);
+    this._fixVector4Uniforms(renderer);
     // Klucz węzła świateł pamiętany z podpisem świateł (zadanie 23): three liczył go od nowa przy każdym
     // render() (~10–15 µs; 12 passów bloomu, post, maska, passy sceny) — ten sam klucz, bez przeliczania.
     zainstalujKluczSwiatel();
@@ -1586,6 +1603,23 @@ export const Core3D = {
   // Zegar GPU na klatkę Core3D (src/3d/zegarGpuKlatki.js): każdy przydział pary zapytań czasu (pass renderu,
   // wywołanie compute) dostaje numer bieżącej klatki Core3D — three r183 wiąże znaczniki z renderer.info.frame
   // (takt rAF pętli three), który w workerze renderu nie ma związku z renderami.
+  // three r183: `UniformsGroup.updateVector4` porównuje czwartą składową z sąsiednim polem bufora (`offset + 4` zamiast `+ 3`),
+  // więc zmiana samego `w` bywa pomijana i shader czyta starą wartość. To, czy się trafi, zależy od układu bufora materiału.
+  // Klasa nie jest eksportowana: prototyp poprawia pierwsza grupa uniformów, którą zobaczą wiązania renderera.
+  _fixVector4Uniforms(renderer) {
+    const bindings = renderer?._bindings;
+    if (!bindings || typeof bindings._update !== 'function') return;
+    bindings._update = function (group, all) {
+      for (const b of group.bindings) {
+        if (typeof b.updateVector4 !== 'function') continue;
+        delete this._update;
+        fixUpdateVector4(b);
+        break;
+      }
+      return Object.getPrototypeOf(this)._update.call(this, group, all);
+    };
+  },
+
   _installGpuFrameClock(renderer) {
     const backend = renderer?.backend;
     if (!this._gpuClock) this._gpuClock = createZegarGpuKlatki();
@@ -1964,7 +1998,7 @@ export const Core3D = {
       if (viewOffsetX === 0) {
         if (this.shadowCatcher && this.shadowCatcher.visible) this.shadowCatcher.visible = false;
         if (this.shadowCatcherFg && this.shadowCatcherFg.visible) this.shadowCatcherFg.visible = false;
-        syncSky3D(true, this.cameraPersp.position, this.cameraPersp.far);
+        syncSky3D(!this._skyCovered, this.cameraPersp.position, this.cameraPersp.far);
         // Kwady efektów (tsl/billboard3D.js) w płaszczyźnie kadru — osie kamery.
         const e = this.cameraPersp.matrixWorld.elements;
         _bbRight.set(e[0], e[1], e[2]);
@@ -2564,6 +2598,7 @@ export const Core3D = {
       } else this._runScenePass(pass, freePerspective);
     }
     this._resolveSkipTarget = null;
+    this._skyCovered = false;
     // Zniekształcenia efektów do „uber”: źródła rzutowane na kamerę tego renderu, warstwa DIST.
     // Kamera 3D: źródła analityczne zniekształceń (fale, gorące powietrze — rzut z góry) wyłączone; warstwa DIST siatek
     // (kierunki z modelViewMatrix — np. opływ hipercruise'u) w jednym świecie nowej gry działa i w perspektywie.
@@ -3548,6 +3583,10 @@ export const Core3D = {
 
   setShieldLayerActive(active) { this.layerActivity.shields = !!active; },
 
+  /** Sfera nieba jest w tej klatce w całości za czymś nieprzezroczystym (dzienna atmosfera planety): nie rysujemy jej. */
+  markSkyCovered() { this._skyCovered = true; },
+  _skyCovered: false,
+
   // Ośrodek warpa „Nurt” (warstwa 8, src/3d/warp/warpNurt.js): właściciel zgłasza co klatkę, czy
   // ośrodek jest widoczny — bez zgłoszenia pass warpa nic nie kosztuje (zero draw calli).
   setWarpLayerActive(active) { this.layerActivity.warp = !!active; },
@@ -3559,13 +3598,14 @@ export const Core3D = {
 
   // Głębia liniowa do całkowania chmur. Ten sam rzut i siatka co w passie
   // planety. Oddzielny cel bez MSAA, zanim zacznie się rysowanie świata.
-  glebiaPlanety() {
+  // Z innym typem i nazwą to samo służy za cel barwy gruntu w mniejszej rozdzielczości (`gruntWSkali.js`).
+  glebiaPlanety({ typ = THREE.FloatType, nazwa = 'Planeta — droga do powierzchni i wysokość' } = {}) {
     const renderer = this.renderer, kamera = this.cameraPersp;
     const cel = new THREE.RenderTarget(1, 1, {
-      type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter,
+      type: typ, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter, generateMipmaps: false
     });
-    cel.texture.name = 'Planeta — droga do powierzchni i wysokość';
+    cel.texture.name = nazwa;
     const scena = new THREE.Scene(), kolor = new THREE.Color();
     const wykonaj = kompilacja => {
       const poprzedni = renderer.getRenderTarget(), maska = kamera.layers.mask;
@@ -3590,12 +3630,18 @@ export const Core3D = {
         renderer.initRenderTarget(cel);
         return this.warmup.track(wykonaj(true));
       },
-      rysuj(obiekt, oryginal, x, y) {
+      // `szer` × `wys`: rysowany prostokąt od rogu celu `x` × `y` (mniejsza rozdzielczość chmur bez nowych tekstur).
+      rysuj(obiekt, oryginal, x, y, szer = x, wys = y) {
         resizeRenderTarget(cel, x, y, renderer);
+        cel.viewport.set(0, 0, szer, wys);
+        // Cel bywa wspólny dla kilku planet gry, a rysuje się tylko ta, przy której jest gracz.
+        for (const o of scena.children) o.visible = o === obiekt;
         obiekt.matrix.copy(oryginal.matrixWorld);
         obiekt.matrixWorld.copy(oryginal.matrixWorld);
         wykonaj(false);
-      }
+      },
+      /** Oddaje pamięć karty. Następne `rysuj` przywraca rozmiar. */
+      zwolnij: () => resizeRenderTarget(cel, 1, 1, renderer)
     };
   },
 

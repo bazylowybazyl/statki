@@ -78,6 +78,14 @@
   #przelaczniki-panel .opcja.wybrana { border: 1px dashed #fff; color: #fff; }
   #przelaczniki-panel .zastosuj { display: flex; gap: 6px; margin-top: 8px; }
   #przelaczniki-panel .zastosuj .glowny { border-color: var(--accent); color: #1a0f05; background: var(--accent); font-weight: 600; }
+  #przelaczniki-panel .czeka { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: var(--accent); font-size: 11px; }
+  #przelaczniki-panel .czeka button { padding: 1px 8px; font-size: 11px; }
+  /* wspólny „Zastosuj wszystkie” — przyklejony do dołu przewijanego panelu (bottom −8 px = dolny odstęp panelu) */
+  #przelaczniki-panel .do-przeladowania { position: sticky; bottom: -8px; margin: 6px -10px 0; padding: 7px 10px 8px; background: #0b1118; border-top: 1px solid var(--accent); }
+  #przelaczniki-panel .do-przeladowania[hidden] { display: none; }
+  #przelaczniki-panel .do-przeladowania .ile { color: var(--ink); font: 12px/1.35 "Segoe UI", system-ui, sans-serif; }
+  #przelaczniki-panel .do-przeladowania .zastosuj { margin-top: 6px; }
+  #przelaczniki-panel .do-przeladowania button { white-space: nowrap; }
   #przelaczniki-panel .uwaga { margin-top: 6px; color: #ffd27a; font-size: 11px; }
   #przelaczniki-panel .zamknij { padding: 0 6px; border: none; background: none; color: var(--muted); }
   #przelaczniki-panel .stopka { margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }

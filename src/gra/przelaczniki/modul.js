@@ -5,23 +5,29 @@
 //
 // Panel w DOM w LEWYM DOLNYM rogu, otwierany w górę (lewy górny róg — dziennik kokpitu, prawy górny — cele podróży i karta
 // celu, środek dołu — kokpit): przycisk „Przełączniki · F2” (z krótkim opisem wartości innych niż domyślne) i lista: nazwa, opis, przyciski opcji z zaznaczoną bieżącą.
-// `naZywo` — klik działa od razu; `przeladuj` — klik zaznacza wybór, przycisk „Zastosuj (gra się przeładuje)” zapisuje go
-// i przeładowuje stronę (bez parametru adresu tego przełącznika — wybór użytkownika ma wygrać z nadpisaniem narzędzi).
+// `naZywo` — klik działa od razu; `przeladuj` — klik zaznacza wybór (można zaznaczyć kilka przełączników), JEDEN pasek
+// u dołu panelu „Zastosuj wszystkie (gra się przeładuje)” zapisuje wszystkie zaznaczone i przeładowuje stronę RAZ (bez
+// parametrów adresu tych przełączników — wybór użytkownika ma wygrać z nadpisaniem narzędzi; prośba użytkownika
+// 2026-12-21: „żebym mógł wybrać kilka rzeczy naraz i przeładować”). Zaznaczenia czekają też przy zamkniętym panelu.
 // Panel nie pauzuje gry; mysz nad nim nie trafia do kanwy (strzał, namiar, obrót kamery), przyciski nie biorą fokusu
 // (Enter i Spacja zostają grze). Chowa się z `body.bez-hud` (H). Style: blok „PRZEŁĄCZNIKI” w `gra.html`.
 // Hak narzędzi `window.__gra.przelaczniki`: lista(), wartosc(id), wybor(id), ustaw(id, v), dodaj(wpis), panel(otworz?),
-// stan(), wybierz(id, v) (jak klik opcji w panelu), zastosuj(id) (jak przycisk — przeładowuje).
+// stan(), wybierz(id, v) (jak klik opcji w panelu), zastosuj(id?) (jak przycisk — wszystkie zaznaczone, przeładowuje;
+// z `id`, którego nie ma wśród zaznaczonych — false), anuluj(id?) (bez `id` — wszystkie).
 // ============================================================
 import { opisOdchylen, opcjaWpisu } from '../przelaczniki.js';
 
 const TRYB_OPIS = { naZywo: 'od razu', przeladuj: 'po przeładowaniu' };
 
-/** Adres strony bez parametru `id` (nadpisanie narzędzi) — po „Zastosuj” wybór z panelu ma działać. */
+/**
+ * Adres strony bez parametrów `id` (jeden id albo lista — nadpisania narzędzi) — po „Zastosuj” wybór z panelu ma działać.
+ * Żadnego z nich nie ma w adresie → null.
+ */
 export function adresBezParametru(href, id) {
   const u = new URL(href);
-  if (!u.searchParams.has(id)) return null;
-  u.searchParams.delete(id);
-  return u.toString();
+  let zmiana = false;
+  for (const k of Array.isArray(id) ? id : [id]) if (u.searchParams.has(k)) { u.searchParams.delete(k); zmiana = true; }
+  return zmiana ? u.toString() : null;
 }
 
 export const modulPrzelacznikow = {
@@ -48,7 +54,11 @@ export const modulPrzelacznikow = {
     panel.id = 'przelaczniki-panel';
     panel.hidden = true;
     panel.innerHTML = '<div class="naglowek"><span>PRZEŁĄCZNIKI — warianty do oceny</span><button type="button" class="zamknij" tabindex="-1" title="Zamknij (F2)">✕</button></div>'
-      + '<div class="lista"></div><div class="stopka">Gra nie stoi, gdy panel jest otwarty. F2 — zamknij.</div>';
+      + '<div class="lista"></div>'
+      + '<div class="do-przeladowania" hidden><div class="ile"></div><div class="zastosuj">'
+      + '<button type="button" tabindex="-1" class="glowny" data-akcja="zastosuj"></button>'
+      + '<button type="button" tabindex="-1" data-akcja="anulujWszystkie" title="Zdejmij wszystkie zaznaczenia">Anuluj</button></div></div>'
+      + '<div class="stopka">Gra nie stoi, gdy panel jest otwarty. Zaznacz kilka wyborów „po przeładowaniu” — przeładowanie jedno. F2 — zamknij.</div>';
     doc.body.append(przycisk, panel);
     // przyciski nie biorą fokusu (Enter / Spacja zostają grze), mysz nie przechodzi do kanwy (zdarzenia są na panelu)
     const bezFokusu = (e) => e.preventDefault();
@@ -61,10 +71,13 @@ export const modulPrzelacznikow = {
       if (!b) return;
       const id = b.dataset.id, ak = b.dataset.akcja;
       if (ak === 'opcja') this.wybierz(id, b.dataset.wartosc);
-      else if (ak === 'zastosuj') this.zastosuj(id);
-      else if (ak === 'anuluj') { this.oczekujace.delete(id); this._odswiez(); }
+      else if (ak === 'zastosuj') this.zastosuj();
+      else if (ak === 'anuluj') this.anuluj(id);
+      else if (ak === 'anulujWszystkie') this.anuluj();
     });
-    this.dom = { przycisk, panel, lista: panel.querySelector('.lista'), odch: przycisk.querySelector('.odchylenia') };
+    const pasek = panel.querySelector('.do-przeladowania');
+    this.dom = { przycisk, panel, lista: panel.querySelector('.lista'), odch: przycisk.querySelector('.odchylenia'),
+      pasek, pasekIle: pasek.querySelector('.ile'), pasekZastosuj: pasek.querySelector('[data-akcja="zastosuj"]') };
   },
 
   /** Otwórz / zamknij (bez argumentu — przełącz). */
@@ -84,30 +97,68 @@ export const modulPrzelacznikow = {
       if (String(o.wartosc) === String(this.R.wartosc(id)) && !this.R.nadpisana(id)) this.oczekujace.delete(id);
       else this.oczekujace.set(id, o.wartosc);
       this._odswiez();
+      // pasek „Zastosuj” rośnie, wpis dostaje wiersz „czeka” — kliknięty wpis zostaje cały nad paskiem
+      this.dom?.lista.querySelector(`.wpis[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
     }
     return true;
   },
 
-  /** „Zastosuj (gra się przeładuje)”: zapis wyboru i przeładowanie (bez parametru adresu tego przełącznika). */
+  /**
+   * „Zastosuj wszystkie (gra się przeładuje)”: zapis WSZYSTKICH zaznaczonych wyborów i JEDNO przeładowanie (bez parametrów
+   * adresu tych przełączników). `id` spoza zaznaczonych (hak narzędzi) albo brak zaznaczeń → false, bez przeładowania.
+   */
   zastosuj(id) {
-    if (!this.oczekujace.has(id)) return false;
-    this.R.ustaw(id, this.oczekujace.get(id));
-    const bez = adresBezParametru(location.href, id);
-    if (bez) location.replace(bez); else location.reload();
+    if (!this.oczekujace.size || (id !== undefined && id !== null && !this.oczekujace.has(id))) return false;
+    const wybory = [...this.oczekujace];
+    this.oczekujace.clear();
+    for (const [i, v] of wybory) this.R.ustaw(i, v);
+    this._przeladuj(wybory.map(([i]) => i));
     return true;
+  },
+
+  /** Zdjęcie zaznaczenia jednego przełącznika (bez `id` — wszystkich). */
+  anuluj(id) {
+    if (id === undefined || id === null) this.oczekujace.clear(); else this.oczekujace.delete(id);
+    this._odswiez();
+  },
+
+  /** Przeładowanie strony bez parametrów adresu `ids` (testy podmieniają tę metodę). */
+  _przeladuj(ids) {
+    const bez = adresBezParametru(location.href, ids);
+    if (bez) location.replace(bez); else location.reload();
   },
 
   _odswiez(caly = false) {
     if (!this.dom) return;
     const lista = this.R.lista();
+    const n = this.oczekujace.size;
     const odch = opisOdchylen(lista);
-    if (this.dom.odch.textContent !== (odch ? ` · ${odch}` : '')) this.dom.odch.textContent = odch ? ` · ${odch}` : '';
+    // licznik zaznaczeń przed odchyleniami — przycisk ucina koniec tekstu
+    const tekst = (n ? ` · do przeładowania: ${n}` : '') + (odch ? ` · ${odch}` : '');
+    if (this.dom.odch.textContent !== tekst) this.dom.odch.textContent = tekst;
+    // wspólny pasek „Zastosuj wszystkie” (u dołu panelu, przyklejony przy przewijaniu listy)
+    this.dom.pasek.hidden = n === 0;
+    if (n) {
+      const co = [];
+      for (const p of lista) {
+        if (!this.oczekujace.has(p.id)) continue;
+        const o = opcjaWpisu(p, this.oczekujace.get(p.id));
+        co.push(`${p.nazwa} → ${o ? o.etykieta : this.oczekujace.get(p.id)}`);
+      }
+      this.dom.pasekIle.textContent = `Do przeładowania (${n}): ${co.join(' · ')}`;
+      this.dom.pasekZastosuj.textContent = n === 1 ? 'Zastosuj i przeładuj grę' : `Zastosuj ${n} i przeładuj grę`;
+    }
+    // przewinięcie do wpisu (scrollIntoView, fokus) nie chowa go pod przyklejonym paskiem — inaczej klik w opcję ostatniego
+    // wpisu trafia w „Zastosuj” (złapane w scenie `przelaczniki` narzędzia zrzutów)
+    const odstep = n && this.otwarty ? `${this.dom.pasek.offsetHeight + 8}px` : '';
+    if (this.dom.panel.style.scrollPaddingBottom !== odstep) this.dom.panel.style.scrollPaddingBottom = odstep;
     if (!this.otwarty && !caly) return;
     const L = this.dom.lista;
     L.textContent = '';
     for (const p of lista) {
       const w = document.createElement('div');
       w.className = 'wpis';
+      w.dataset.id = p.id;
       const czeka = this.oczekujace.has(p.id) ? this.oczekujace.get(p.id) : null;
       const opcje = p.opcje.map((o) => {
         const kl = ['opcja'];
@@ -117,7 +168,7 @@ export const modulPrzelacznikow = {
       }).join('');
       let dol = '';
       if (czeka !== null) {
-        dol = `<div class="zastosuj"><button type="button" tabindex="-1" class="glowny" data-akcja="zastosuj" data-id="${p.id}">Zastosuj (gra się przeładuje)</button>`
+        dol = `<div class="czeka">czeka na „Zastosuj” u dołu panelu`
           + `<button type="button" tabindex="-1" data-akcja="anuluj" data-id="${p.id}">Anuluj</button></div>`;
       }
       const uwaga = p.nadpisana ? '<div class="uwaga">Wartość z adresu strony (narzędzia) — „Zastosuj” ją zastąpi.</div>' : '';
@@ -147,6 +198,7 @@ export const modulPrzelacznikow = {
       panel: (otworz) => m.przelacz(otworz),
       wybierz: (id, v) => m.wybierz(id, v),
       zastosuj: (id) => m.zastosuj(id),
+      anuluj: (id) => m.anuluj(id),
       stan: () => {
         const el = m.dom?.panel, r = el && !el.hidden ? el.getBoundingClientRect() : null;
         const b = m.dom?.przycisk?.getBoundingClientRect();

@@ -170,7 +170,7 @@ export function promienWObiekty(stan, dane, ox, oy, oz, dx, dy, dz, wyklucz = nu
  * (jednostkowy). X — pozycje węzłów w ramie M. Zwraca opis (pochłonięte, reszta, oderwane, węzły pchnięte).
  */
 export function strzal(model, stan, X, traf, bron, dx, dy, dz, czas) {
-  const wynik = { o: traf.o, pochloniete: 0, reszta: 0, oderwane: [], wezly: 0, ped: 0 };
+  const wynik = { o: traf.o, pochloniete: 0, reszta: 0, oderwane: [], wezly: 0, ped: 0, szyby: 0 };
   const rm = model.ramaM, R = rm.R;
   const doSw = (x, y, z, out) => { out[0] = R[0] * x + R[1] * y + R[2] * z; out[1] = R[3] * x + R[4] * y + R[5] * z; out[2] = R[6] * x + R[7] * y + R[8] * z; return out; };
   const kier = doSw(dx, dy, dz, [0, 0, 0]);
@@ -236,6 +236,8 @@ export function strzal(model, stan, X, traf, bron, dx, dy, dz, czas) {
       if (stan.oderwij(model, o, PRZYCZYNA.BRON, kx * v, ky * v, kz * v, czas)) wynik.oderwane.push(o);
     }
   }
+  // szkło pęka też od trafienia obok (wstrząs), nie tylko w samą taflę
+  if (stan.szklo !== null) wynik.szyby = stan.szklo.wstrzas(stan, model, traf, bron, kier[0], kier[1], kier[2], czas);
   const burzaca = bron.falaWewnatrz != null;
   wynik.reszta = burzaca ? 0 : reszta;
   // pchnięcie węzłów w promieniu broni (rama M) — prędkość względna, wgniecenie niesie solver belek

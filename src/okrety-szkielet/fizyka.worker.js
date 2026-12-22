@@ -6,6 +6,7 @@
 //   { typ: 'kroki', id, n, wejscie, rozkazy? }                                    → { typ: 'stan', id, kroki: [pakiet kroku], paczka }
 //     (rozkazy — [[nazwa, ...args]] wykonane przed krokami, bez wyniku: celowanie i spust broni — `walka/walka.js`)
 //   { typ: 'rozkaz', id, nazwa, args }                                            → { typ: 'wynik', id, wynik, krok, paczka }
+import { buforyOsrodka } from './osrodek/osrodek.js';
 import { ScenaSzkieletu, daneModelu } from './scena.js';
 import { planFlot, zastosujFloty } from './swiat/floty.js';
 import { parsujGlb } from './obraz/glb.js';
@@ -16,6 +17,7 @@ import { buforyMysliwcow } from './mysliwce/mysliwce.js';
 import { utworzNapedSceny } from './naped/wpiecie.js';
 import { strefaPlanety, resetLotu, orientacjaStartu } from './lotPlanetarny.js';
 import { rozkazLotu } from './aerodynamika.js';
+import { wyrownajKadlub } from './obrotKadluba.js';
 import { rozkazZasilania } from './naped/zasilanie.js';
 
 let sc = null;
@@ -32,8 +34,9 @@ function wynikStrzalu(w) {
 }
 
 const ROZKAZY = {
-  planeta21: (k, pole) => { sc.planeta21 = strefaPlanety(k, pole); return true; },
-  steryPlanety: co => !sc.gracz?.zniszczony && rozkazLotu(sc.planeta21, co),
+  // null — żadna planeta nie ma teraz danych terenu (wymiana w locie, `src/gra/planeta21/wymiana.js`)
+  planeta21: (k, pole) => { sc.planeta21 = k ? strefaPlanety(k, pole) : null; return true; },
+  steryPlanety: co => !sc.gracz?.zniszczony && rozkazLotu(sc.planeta21, co, sc.lot),
   reset: (o) => { sc.reset(o || {}); return true; },
   // świat okrętów w biegu (`swiat/swiatOkretow.js`) — lustro strony wykonuje to samo z tymi samymi argumentami
   dodajOkret: (klucz, miejsce) => sc.dodajOkret(klucz, miejsce),
@@ -65,11 +68,20 @@ const ROZKAZY = {
   tarcze: (wl) => sc.ustawTarcze(wl),
   // tryb TARCZE gracza (dawna postawa: pole twardsze i widoczne, okręt wolniejszy) — przeżywa reset sceny
   postawaTarcz: (wl) => sc.ustawPostaweTarcz(wl),
+  // obrót kadłuba gracza strzałkami (`obrotKadluba.js`): { tryb: 'dysze' | 'dawny', stabilizacja } — przełączniki w grze;
+  // przeżywa reset
+  obrotKadluba: (o) => sc.ustawObrot(o),
+  // klawisz L — stabilizacja obrotu wł. / wył. (bez argumentu — przełącz) → stan; Home — powrót do płaszczyzny gry
+  // (drugi raz — przerywa) → { wl, powod }
+  stabilizacja: (wl) => sc.przelaczStabilizacje(wl),
+  powrotPlaszczyzny: () => sc.powrotDoPlaszczyzny(),
   taranuj: (v, strona) => sc.taranuj(v, strona),
   // gracz w miejscu (x, y, z — początek modelu, układ fizyki; kurs yaw), bez prędkości — narzędzia nowej gry (`__gra.ustawGracza`)
   ustawGracza: (x, y, z, yaw = Math.PI / 2) => {
     if (!sc.gracz) return false;
     resetLotu(sc.planeta21);
+    wyrownajKadlub(sc.lot);
+    sc.lot.obrotZ = 0;
     sc.gracz.ustawPoze(x, y, z, yaw, 0, 0, 0, orientacjaStartu(sc.planeta21, x, y, z, yaw));
     return true;
   },
@@ -77,6 +89,10 @@ const ROZKAZY = {
   ustawKukly: (t) => sc.ustawKukly(t),
   ustawSprezystosc: (wl) => sc.ustawSprezystosc(wl),
   zgniot: (t) => sc.ustawZgniot(t),
+  // zderzenia dużych okrętów i rozbicie o grunt: 'kruche' | 'sztywne' (`ZDERZENIA_KRUCHE`) — przełącznik w grze; przeżywa reset
+  zderzenia: (t) => sc.ustawZderzenia(t),
+  // grunt i woda planety: 'ustepuje' | 'sztywny' (`osrodek/`) — przełącznik w grze; przeżywa reset
+  grunt: (t) => sc.ustawGrunt(t),
   stabilizatory: (t) => { sc.trybStabilizatorow = t === 'tabela' ? 'tabela' : 'mocne'; return sc.trybStabilizatorow; },
   odlamki: (wl) => { sc.zderzeniaOdlamkow = !!wl; return sc.zderzeniaOdlamkow; },
   strzelSwiat: (...a) => wynikStrzalu(sc.strzelSwiat(...a)),
@@ -117,7 +133,7 @@ self.onmessage = (ev) => {
       const kroki = [];
       for (let i = 0; i < m.n; i++) { const dt = sc.krok(); kroki.push(zbierzKrok(sc, dt)); }
       const { paczka, transfer } = zbierzPaczke(sc, znane, false);
-      for (const k of kroki) { buforyWalki(k.walka, transfer); buforyMysliwcow(k.mysliwce, transfer); }     // tablice walki i maszyn bez kopii
+      for (const k of kroki) { buforyOsrodka(k.osrodek, transfer); buforyWalki(k.walka, transfer); buforyMysliwcow(k.mysliwce, transfer); }     // tablice walki i maszyn bez kopii
       self.postMessage({ typ: 'stan', id: m.id, wymus: !!m.wymus, kroki, paczka }, transfer);
     } else if (m.typ === 'rozkaz') {
       const f = ROZKAZY[m.nazwa];
@@ -126,7 +142,7 @@ self.onmessage = (ev) => {
       if (sc.walka) sc.walka.zerujZdarzenia();
       const wynik = f ? f(...(m.args || [])) : null;
       // stan po rozkazie (ramy i ciała — taran przestawia okręt; reszta zbiorczo, po resecie w całości)
-      const krok = zbierzKrok(sc, 0);
+      const krok = zbierzKrok(sc, 0, false);
       const reset = m.nazwa === 'reset' || (m.nazwa === 'floty' && wynik.odNowa);
       if (reset) { znane.wolne.clear(); znane.stan.clear(); }
       const { paczka, transfer } = zbierzPaczke(sc, znane, reset);

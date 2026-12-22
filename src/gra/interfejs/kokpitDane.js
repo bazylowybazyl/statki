@@ -171,13 +171,13 @@ export function utworzDaneKokpitu() {
       driveAuto: false, roadLights: false, power: 2, powerLeft: 0, driveShiftBoost: false, driveSpeed3D: null, driveSpeedLimit: 0, driveModeMaxSpeed: V_MAX_LOTU },
     env: { locationName: '', weaponHud: { main: {}, special: {}, missile: {}, builtin: null, special_missile: null }, radar: null, target: null,
       lockedTargets: [], scanSerial: 0, repairActive: false, repair: null, boostActive: false, hangar: null, shipSystem: null },
-    linia: { kurs: '', wys: '', pion: '', kamera: '', czesci: '', naped: '', pd: '', pdWyl: false }
+    linia: { kurs: '', wys: '', pion: '', kamera: '', czesci: '', naped: '', pd: '', pdWyl: false, stab: '', stabWyl: false }
   };
 }
 
 /** Teksty odczytów spoza klastra starej gry (kurs, wysokość, pion, kamera, części, napęd). */
 export function linieKokpitu(we, o) {
-  const g = we.gracz, c = o._c || (o._c = { kurs: NaN, wys: NaN, pion: NaN, czesci: -1, cele: -1, nam: false, pd: -2 });
+  const g = we.gracz, c = o._c || (o._c = { kurs: NaN, wys: NaN, pion: NaN, czesci: -1, cele: -1, nam: false, pd: -2, stab: -1 });
   if (g) {
     const a = we.atmosfera;
     const k = Math.round(kursNawigacyjny(a?.kurs ?? g.kurs)) % 360, w = Math.round(a?.nad ?? g.wys), p = Math.round(a?.vz ?? g.vz);
@@ -202,6 +202,13 @@ export function linieKokpitu(we, o) {
     o.kurs = 'KURS ---'; o.wys = '0'; o.pion = ''; o.czesci = '';
   }
   o.kamera = we.kamera === 'wolna' ? 'KAMERA WOLNA' : 'KAMERA ZABLOKOWANA';
+  // obrót kadłuba (decyzja użytkownika 2026-12-21: „klawisz l + kokpit”): stabilizacja i powrót do płaszczyzny gry
+  const stab = we.stabilizacja !== false, pw = !!we.powrot, ks = !g || g.zniszczony ? 0 : 1 + (stab ? 2 : 0) + (pw ? 4 : 0);
+  if (ks !== c.stab) {
+    c.stab = ks;
+    o.stab = !ks ? '' : `${stab ? 'STABILIZACJA' : 'STABILIZACJA WYŁ.'} [L]${pw ? ' · DO PŁASZCZYZNY [Home]' : ''}`;
+    o.stabWyl = !!ks && !stab;
+  }
   const zasilanie = powerHudLabel(g), silniki = engineHudLabel(g);
   if (!zasilanie && !silniki) o.naped = we.naped ? we.naped.napis : '';
   else if (zasilanie !== c.zasilanie || silniki !== c.silniki) {

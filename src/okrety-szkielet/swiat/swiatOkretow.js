@@ -111,7 +111,7 @@ export function dodajOkret(sc, klucz, m = {}) {
   if (!sc.modele[klucz]) return null;
   const d = sc.dane(klucz);
   const id = sc._nastId++;
-  const ok = new OkretSzkieletu(d, sc.stezenia, sc.cfg, 0x5eed + id * 7919, { lustro: !!sc.lustro });
+  const ok = new OkretSzkieletu(d, sc.stezenia, sc.cfg, 0x5eed + id * 7919, { lustro: !!sc.lustro, sufitBelek: sc.sufitBelek ? sc.sufitBelek() : 0 });
   ok.id = id;
   ok.ustawPoze(+m.x || 0, +m.y || 0, +m.z || 0, +m.kurs || 0, +m.vx || 0, +m.vy || 0, +m.vz || 0);
   ok.spec = createDriveTransmission({ hullClass: MODELE_SZKIELETU[klucz]?.naped || 'battleship' }).flightSpec;

@@ -169,6 +169,12 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   i bombowcow,maja fizyczne wnetrze wszystkie statki?”; modele gotowe: „astra skonczyla prace nad fregata i destroyerem.”
 - 2026-12-20, WIEŻE NA SKOSACH BURT: na pytanie „Pochylić wieże na skosach burt tak jak w modelach Astry, czy zostawić pionowe?”
   — „Pochyl jak w modelu”.
+- 2026-12-21, FABUŁA — MISJA 1 (pomysł, bez kodu): „bardzo chce zacząc prowadzic fabule - miesja 1 - oblot ringu i
+  poszukiwaniu smugglerow. Gracz znajdzie smugglera z dosc duzym ladunkiem - mysle ze smuggler zacznie uciekac gracz go
+  zatrtzyma i dowie sie o bazie piratow. poleci na baze i ja zniszczy (podobna do starejh misji 1 baza piratow) naucze
+  gracza kotnroli statkow.”; statek: „dac mu mozliwosc wyboru statku? chyba nie, jakim statkiem zaczac? mysle ze mniejszy
+  - potem go wrzucic w wiekszeog jak poleci vs baza”. Na pytanie, na którym ringu dzieje się misja (Terra Novy nad
+  Planetą 21 czy Ziemi): „Terra Nova”.
 
 ## 2. Stan (2026-12-13)
 
@@ -960,4 +966,6 @@ pokładzie, a decyzja użytkownika D3 z 12-06 mówi „pod kadłubem” — do p
 - `docs/nowa-gra/AUDYT-swiat-obraz-2026-12-13.md` — skąd obraz świata bierze stan, minimum dla nowej strony, założenia 2D w obrazie.
 - `docs/nowa-gra/AUDYT-rdzen-walki-2026-12-13.md` — demo szkieletu i strzelanie 3D: architektura, pomiary, braki wspólnego rdzenia.
 - `docs/nowa-gra/AUDYT-ai-2026-12-13.md` — co z AI zostaje, adapter lotu, wieże NPC, klej w starym `index.html`.
+- `docs/nowa-gra/AUDYT-planety-silnik21-2026-12-22.md` — planety z lądowaniem na silniku Planety 21: czego brakuje, dane ciał,
+  kolejność prac (zlecenie z 2026-12-21; Mars i zdewastowana Ziemia działają w F2, wybór wariantów czeka na użytkownika).
 - `docs/nowa-gra/AUDYT-interfejs-skaner-2026-12-13.md` — interfejs, skaner, wejście, menu, dźwięk, ruch v2: kontrakt danych.

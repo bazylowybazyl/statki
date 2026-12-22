@@ -8,7 +8,7 @@ HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa), budowana od 2
 
 - Opis obszaru (jak działa, decyzje użytkownika, pułapki, jak sprawdzić) → jego reguła w `.claude/rules/`. Nowy obszar = nowa reguła z `paths:` (każdy glob w cudzysłowie — zepsuty YAML ładuje regułę ZAWSZE) + wiersz w indeksie niżej. Do tego pliku dopisuj tylko zasadę przekrojową (dotyczy kodu poza obszarem: „nowa ścieżka X musi wołać Y”) albo zmianę indeksu.
 - Reguła opisuje STAN i ZASADY w czasie teraźniejszym. Historia („dawniej…”), wyniki pomiarów i A/B → `docs/` (audyty, plany); w regule zostaje wniosek i odnośnik.
-- Odnośnik „§ X” — także „AGENTS.md § X” / „agents.md, pułapka N” w kodzie i w `docs/` sprzed podziału (2026-10-19) — to nagłówek sekcji w jednej z reguł: `grep -rn "## X" .claude/rules`. Pułapki three r183 (1–46) są w regule `webgpu-tsl`, nośnik prędkości — w `pociski`.
+- Odnośnik „§ X” — także „AGENTS.md § X” / „agents.md, pułapka N” w kodzie i w `docs/` sprzed podziału (2026-10-19) — to nagłówek sekcji w jednej z reguł: `grep -rn "## X" .claude/rules`. Pułapki three r183 (1–48) są w regule `webgpu-tsl`, nośnik prędkości — w `pociski`.
 - Notatka dla kolejnych agentów w kodzie: komentarz z prefiksem `AGENT:`.
 
 ## Pytania do użytkownika — w rozmowie, nie w plikach
@@ -125,32 +125,41 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | Reguła | Obszar |
 |---|---|
 | `gra-3d` | Nowa gra 3D: strona `gra.html` i powłoka `src/gra/`, okręty na szkielecie z płytami (`src/okrety-szkielet/` — czysty rdzeń: rozkazy na wejściu, migawka na wyjściu; obraz `src/3d/okretySzkielet/`), jedna kamera perspektywy (zablokowana 40° / wolna pod Altem), jeden świat 3D, moduły gry, narzędzie zrzutów, znane długi |
-| `naped-gry` | Nowa gra 3D — napęd i lot od planety do planety (krok 2): panel celów podróży, TRAVEL TO, hipercruise i warp w rdzeniu (`src/okrety-szkielet/naped/`), trasy omijające kule ciał, obraz skoku „kilwater” w perspektywie, początki buforów float32 za graczem |
-| `walka-3d` | Nowa gra 3D — walka (krok 3): wieże na gniazdach (pełna poza mocowania, linia przez własny kadłub), pociski i rakiety w ruchu względnym, świat okrętów w biegu (dodaj / usuń, pary styku z siatki), graf płyt i belek raz na rodzaj (pule GPU), WeaponFx w nowej grze, blokada broni w skoku, hak `__gra.walka`; bomby atomowa / plazmowa (5 / 6: rdzeń `walka/bomby.js`, obraz `src/3d/bomby/`) |
+| `naped-gry` | Nowa gra 3D — napęd i lot między planetami (krok 2): TRAVEL TO, hipercruise i warp w rdzeniu, trasy omijające kule ciał, obraz skoku „kilwater” |
+| `duzy-uklad` | Nowa gra: układ dużych planet (F2), tabela ciał |
+| `plusk-wody` | Nowa gra: strzały w wodę, okręt w wodzie |
+| `grunt-i-woda` | Nowa gra: okręt wbija się w ziemię i wodę |
+| `walka-3d` | Nowa gra 3D — walka (krok 3): wieże na gniazdach (pełna poza mocowania, linia przez własny kadłub), pociski i rakiety w ruchu względnym, świat okrętów w biegu (dodaj / usuń, pary styku z siatki), graf płyt i belek raz na rodzaj (pule GPU), WeaponFx, blokada broni w skoku, hak `__gra.walka`; bomby atomowa / plazmowa (5 / 6: `walka/bomby.js`, `src/3d/bomby/`) |
 | `superbronie-gry` | Nowa gra 3D — Hexlance i Gungnir na Atlasie, uzbrojenie Marsa i bateria Deimos, gesty celownika, przebicie tarcz i cięcie kadłubów |
+| `supercapital-tn` | Nowa gra 3D — superkapitał Terra Novy („Aquila”): generator w Blenderze, eksport, wieże, widoczne belki |
 | `obrona-punktowa-gra` | Nowa gra 3D — obrona punktowa: CIWS na gniazdach bije rakiety i myśliwce, kontrakt małych celów (`walka/maleCele.js`) |
-| `interfejs-gry` | Nowa gra 3D — interfejs (krok 4): kokpit z danymi okrętu, napędu i grup broni, radar w kopule, skan X, namiar celu (encje po okręcie), znaczniki w świecie i celownik w rzucie kamery perspektywy, układ deweloperski klawiszy F4–F10; czujka w perspektywie — plan na osobną rundę |
+| `interfejs-gry` | Nowa gra 3D — interfejs (krok 4): kokpit (hologram okrętu, napęd, grupy broni), radar w kopule, skan X, namiar celu (encje po okręcie), znaczniki w świecie i celownik w rzucie kamery perspektywy, układ deweloperski klawiszy F4–F10; czujka w perspektywie — plan na osobną rundę |
 | `ai-gry` | Nowa gra 3D — AI okrętów (krok 5): pilot i mózg NPC w rdzeniu (`src/okrety-szkielet/ai/`), strony konfliktu i wykrywanie, dystans bojowy i spust z zasięgu po mnożniku (`walka.lot`), omijanie kul i płyty ringu, wrak milknie i dryfuje, moduł strony `src/gra/ai/` (F1 / F3, przełącznik kukieł) |
-| `webgpu-tsl` | Render WebGPU + TSL: zasady, pułapki three r183 / TSL / WGSL (1–46), rozgrzewka pipeline'ów, pisanie modułów 3D (ładuje się przy całym `src/3d/`, `src/vfx/`, `dema/`) |
+| `webgpu-tsl` | Render WebGPU + TSL: zasady, pułapki three r183 / TSL / WGSL (1–48), rozgrzewka pipeline'ów, pisanie modułów 3D (ładuje się przy całym `src/3d/`, `src/vfx/`, `dema/`) |
 | `core3d` | Core3D: klatka i passy, post i bloom, efekty GPU (`Core3D.fx`), maska słońca i cień kadłubów, wydajność renderu |
 | `render-worker` | Render w workerze: szew gra ↔ render, migawka, strumień rozkazów, sloty, rytm obrazu |
 | `uklady-gwiezdne` | Układy gwiezdne: rejestr `starSystems.js`, jeden układ na stronę (inny = przeładowanie), dom gracza, treść ręczna tylko w Sol, założenia Sol do zdjęcia |
 | `planety` | Planety, słońce, księżyce, małe ciała, atmosfery Jowisza i Saturna, generator map |
 | `slonce-gry` | Nowa gra 3D — Słońce: tarcza z granulacją i korona, blask w poście, sonda zasłonięcia, znacznik tarczy w alfie, smugi („god rays”), przełączniki (wariant, blask, barwa, smugi) |
 | `szklo` | Szkło: szyby okrętów i budynków |
-| `generator-planet` | Generator planet z ziarna (inne układy gwiezdne): rodzaje, wypiek map na GPU, materiały z hakami grafów gry, ruiny, olbrzymy na wspólnym silniku atmosfery, rzeki ze spływu wody i mozaika biomów (terran / ocean), prowincje roślinności, dno płytkiej wody, spójność między poziomami zbliżenia, pasma gór ze śniegiem, pustynie, planety z plików map, dema (niewpięty) |
-| `planeta-z-bliska` | Planeta generatora z bliska (demo, niewpięte): okna mapy pod kamerą (stos okien, lawa, erupcja, chmury z cieniem), widok orbitalny (chmury, burze, atmosfera, zorza), pogoda (wiatr, cyklony), głębokie poziomy okna, mapa terenu pod ostrzał z orbity i desant (prototyp) |
+| `jacht-tn` | Jacht „Stella Nova” (nowa gra): tłukące się szyby, pomieszczenia i dekompresja, ludzie na pokładach |
+| `generator-planet` | Generator planet z ziarna (inne układy gwiezdne): rodzaje, wypiek map na GPU, materiały z hakami grafów gry, ruiny, olbrzymy na wspólnym silniku atmosfery, rzeki ze spływu wody i mozaika biomów (terran / ocean), prowincje roślinności, pasma gór ze śniegiem, pustynie, planety z plików map, dema (niewpięty) |
+| `planeta-seamless` | Scena planety z lotem z orbity na grunt: teren, woda, rośliny, chmury, profil |
+| `planeta-z-bliska` | Planeta generatora z bliska (demo, niewpięte): okna mapy pod kamerą, widok orbitalny, pogoda, miasta i oblężenie, mapa terenu |
+| `mars-proba` | Mars w grze i demie: rzeźba z pomiaru, jeziora, kratery, barwy i niebo (F2) |
+| `regolit` | Merkury i Luna w skali lotu: bez powietrza i wody, kratery, cienie, próżnia |
+| `ziemia-proba` | Ziemia w prawdziwej skali, gryz z lotem do środka |
 | `plan-miasta` | Plan miasta (`src/game/cityPlan/`, niewpięty): strefy, drogi, kolej, korytarze powietrzne, działki |
 | `grunt-miasta` | Grunt, drogi, osiedla 3D i gęstość |
 | `budowa-planeta` | Start z orbity, teren, światło i woda |
 | `niebo` | Wypiekacz nieba, tło kosmosu |
 | `ring-halo` | Ring „Halo” (Ziemia, Mars, Jowisz w budowie — archetyp BUDOWA): świat ringów, kolizje, render |
 | `doki-portow` | Doki portów bez ringu (krzyż, okrąg, koło z wlotem): geometria, ścieżki bańki, kolizje, model |
-| `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków dociśnięte do ringu, droga nad kręgosłupem z rurami, hala K-7 jako wjazd, suchy dok floty, stocznia z dokami refitu — Ziemia: zamknięta, ulica z kratownicą wokół trójkątnego suchego doku (żurawie, drony, kadłuby na kratownicy, bez taśm), Jowisz: fabryka taśmowa (linie taktowe z drukarką); decyzje użytkownika i otwarte pytania |
-| `ring-terra-nova-21` | Ring Terra Novy nad Planetą 21 (nowa gra): podejścia F2, bramy G, miasto na zawiniętym tarasie, ruch uliczny, montaż części, wydajność i zasięg rysowania |
-| `dzielnice-ringu` | Dzielnice ringu Ziemi (prototypy, demo, niewpięte): wspólny zestaw i strona dema z wtyczkami, huta ze składami rudy, kontrakt wtyczki (układ, bryły, ruch), zatoki ciężarówek, przystanki kolei i połączenie z zewnątrz; decyzje użytkownika |
-| `huta` | Huta na ringu Ziemi (demo, niewpięta): fizyczna ruda, wytop, formowanie i walcowanie, czysta stal, dzielenie (arkusze, chwytaki, kasety), zwijanie (kręgi), kompleks z jednym kotłem (`dema/huta.html?bateria=0`: poziom gameplayu, estakada rudy, komin z separatorem gazu, magazyn wyrobów); decyzje użytkownika |
-| `huta-bateria` | Bateria trzech pieców huty (demo, niewpięta; stan domyślny `dema/huta.html` i `?d=huta`): układ, trzy kotły na jedną walcownię (glin, stal, miedź), egzemplarze wnętrza komory i gazu, rury gałęzi z kolektorem, sterownik i księga baterii, stanowiska rudy z pasem dokowym, magazyn trzech metali z koszem złomu, wariant dzielnicy, wydajność przy 240 Hz |
+| `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków dociśnięte do ringu, droga nad kręgosłupem z rurami, hala K-7 jako wjazd, suchy dok floty, stocznia z dokami refitu (Ziemia: zamknięta, Jowisz: fabryka taśmowa) |
+| `ring-terra-nova-21` | Ring Terra Novy nad Planetą 21 (nowa gra): podejścia F2, bramy G, miasto na zawiniętym tarasie, ruch uliczny, montaż części |
+| `dzielnice-ringu` | Dzielnice ringu Ziemi (prototypy, demo, niewpięte): wspólny zestaw i strona dema z wtyczkami, huta ze składami rudy, kontrakt wtyczki (układ, bryły, ruch), zatoki ciężarówek, przystanki kolei i połączenie z zewnątrz |
+| `huta` | Huta na ringu Ziemi (demo, niewpięta): fizyczna ruda, wytop, formowanie i walcowanie, czysta stal, dzielenie (arkusze, chwytaki, kasety), zwijanie (kręgi), kompleks z jednym kotłem (`dema/huta.html?bateria=0`: poziom gameplayu, estakada rudy, komin z separatorem gazu, magazyn wyrobów) |
+| `huta-bateria` | Bateria trzech pieców huty (demo, niewpięta; stan domyślny `dema/huta.html` i `?d=huta`): układ, trzy kotły na jedną walcownię (glin, stal, miedź), egzemplarze wnętrza komory i gazu, rury gałęzi z kolektorem, sterownik i księga baterii, stanowiska rudy z pasem dokowym, magazyn trzech metali z koszem złomu, wariant dzielnicy |
 | `k7-obsluga` | Hala K-7: obsługa paliwowa stanowisk, ramiona SCARA, przewody, hala z Blendera |
 | `pyl-hal-k7` | Pył i para w halach K-7, źródła gazu, światła i pola siłowe hali |
 | `gaz-przestrzeni` | Gaz w otwartej przestrzeni (port dema gazy-transport): pole z transportem gęstości, sceny pasa i ringu Jowisza w budowie, mapy i warstwa |
@@ -195,10 +204,10 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `przeladunek-portow` | Przeładunek w portach (E12): ładownie floty, rój przy stanowiskach, stoły i taśmociągi, luk Atlasa z ładunkiem |
 | `ciagniki` | Ciągniki kosmiczne (demo, niewpięte): małe ciężarówki z 1–5 naczepami, kinematyka przegubów, malarz sprite'ów |
 | `kolej-ringu` | Kolej ringu Ziemi w demie dzielnic (niewpięta): magistrala towarowa na kratownicy z bocznicami, pętlami i halami zdawczymi, obejście wózków stoczni, kolej habitatu przez pylony (obrót składu, wyjazd bokiem stopy, estakada), ludzie habitat ↔ dworzec, bilans |
-| `transport-ladunku` | Standard ładunku (materiał wstępny, niewpięty; standaryzacja odłożona — liczby robocze do przeliczenia po wyrobach zakładów): kontener → moduł → sekcja, odmiany nośnika, sprzęg i gniazdo sekcji w kadłubie, kruszarka, plansza wymiarów, poprzeczka jakości transportu |
+| `transport-ladunku` | Standard ładunku (materiał wstępny, niewpięty; robocze): kontener → moduł → sekcja, odmiany nośnika, sprzęg i gniazdo sekcji w kadłubie, kruszarka, plansza wymiarów, poprzeczka jakości transportu |
 | `mostki-reaktor` | Mostki i rdzeń reaktora |
 | `wraki` | Wraki: gorące, śpiące, zimne |
-| `zlomowanie` | Złomowanie jako proces: komputer złomiarski (plan cięć z komórek kadłuba), podawanie wraku do dziobu, wysięgniki z laserami tnącymi, sekcje jako ciała belek, paszcza; decyzje użytkownika i etapy do zrobienia |
+| `zlomowanie` | Złomowanie jako proces: komputer złomiarski (plan cięć z komórek kadłuba), podawanie wraku do dziobu, wysięgniki z laserami tnącymi, sekcje jako ciała belek, paszcza |
 | `kontenery-lup` | Kontenery-łup: ładunek zniszczonych statków ruchu w przestrzeni, manifest encji, gniazdo ZBIÓRKA (wiązka, drony) |
 | `kapsuly-ratunkowe` | Kapsuły ratunkowe: wyrzut po śmierci statku (bez pirackich), lot do stacji (objazd ringu i doków), obraz, radar, rozliczenie bez obrazu w workerze ruchu |
 | `mgla-wojny` | Mgła wojny |

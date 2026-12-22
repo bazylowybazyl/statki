@@ -14,7 +14,8 @@
 // CZYSTY RDZEŃ (decyzja użytkownika 2026-12-13, plan § 4): rdzeń symulacji (`src/okrety-szkielet/**`) bez three, DOM
 // i okna; strona rozmawia z nim WYŁĄCZNIE przez kanał workera (`FizykaZdalna`):
 //   ROZKAZY (strona → rdzeń): `kroki` z wejściem lotu (stery gracza: naprzod, wstecz, lewo, prawo, bokL, bokP, gora,
-//   dol, dopalacz — kopia `F.stery`, nigdy zapis do lustra), `rozkaz`: reset, taranuj(v, strona), ustawKukly(tryb),
+//   dol, dziobGora, dziobDol, beczkaL, beczkaP, dopalacz — kopia `F.stery`, nigdy zapis do lustra),
+//   `rozkaz`: reset, taranuj(v, strona), ustawKukly(tryb),
 //   ustawGracza(x, y, z, yaw) (narzędzia),
 //   strzelSwiat(bron, ox, oy, oz, dx, dy, dz) — początek i kierunek w układzie fizyki.
 //   MIGAWKA (rdzeń → strona): pakiet kroku i paczka (`src/okrety-szkielet/migawka.js`) wkładane w LUSTRO — obraz, HUD
@@ -45,7 +46,7 @@ async function jest(url) {
 /** Opcje sceny fizyki nowej gry (domyślne dema — `dema/statki-szkielet.js` — poza szkieletem: rzadki). */
 export function opcjeSceny(graczKlucz, kukly, pudlaT, trybKukiel = 'dzialajace') {
   return { gracz: graczKlucz, kukly, pudlaT, stezenia: true, siatka: 'pelna', tryb: 'okret', trybKukiel,
-    stabilizatory: 'mocne', zgniot: 'wgryzanie', masy: 'gra', szkielet: 'rzadki' };
+    stabilizatory: 'mocne', zgniot: 'wgryzanie', masy: 'gra', szkielet: 'rzadki', grunt: 'ustepuje' };
 }
 
 /** Pliki wszystkich modeli, także okrętów dodawanych z panelu flot dopiero w biegu, i taranu-bryły. */
@@ -157,6 +158,10 @@ export function utworzFizyke(dane, haki) {
   F.ai = (nazwa, ...a) => F.zdalna.wKrokach('ai', nazwa, ...a);
   /** Wnętrzności okrętów wł. / wył. (rdzeń reaktora, silniki, śmierć — `wnetrznosci/`; rozkaz bez wyniku, przeżywa reset). */
   F.wnetrznosci = (wl) => F.zdalna.wKrokach('wnetrznosci', !!wl);
+  /** Zderzenia dużych okrętów i rozbicie o grunt: 'kruche' | 'sztywne' (`ZDERZENIA_KRUCHE`; rozkaz bez wyniku, przeżywa reset). */
+  F.zderzenia = (t) => F.zdalna.wKrokach('zderzenia', t === 'sztywne' ? 'sztywne' : 'kruche');
+  /** Grunt i woda planety: 'ustepuje' (kadłub się w nie wbija) | 'sztywny' (dawne; rozkaz bez wyniku, przeżywa reset). */
+  F.grunt = (t) => F.zdalna.wKrokach('grunt', t === 'sztywny' ? 'sztywny' : 'ustepuje');
   /**
    * Nastawy zasięgu broni (`{ zasiegDzial, zasiegRakiet, predkosc }`, `walka/bronie.js`): worker z najbliższym krokiem,
    * lustro od razu (odczyt strony — grupy broni, kokpit; lustro nie liczy kroku). → nastawy lustra.

@@ -30,10 +30,13 @@ export function szkieletZJson(json, { stezenia = true, uklad = null } = {}) {
   // RZADKI SZKIELET Z BLENDERA (12-10): stężenie niesione przez obiekt (płyta / część) ma pole `obiekt` — liczy się
   // w fizyce, nie jest rysowane (`niewid`) i zrywa się, gdy obiekt odpada (`OkretSzkieletu`, „STĘŻENIA OBIEKTÓW”).
   // Pełny szkielet nie ma takich belek: `niewid` = null, `obiektNazwa` = null.
+  // Belka z polem `ukryta` (jacht) przechodzi przez wnętrze widoczne z zewnątrz przez szyby. Liczy się jak każda, bo stoi za
+  // sztywność żeber, podłóg i ścian tego wnętrza, ale nikt jej tam nie zbudował, więc nie ma obrazu ani iskier.
   let obiektNazwa = null, niewid = null;
   for (let e = 0; e < m; e++) {
     const bl = belki[e];
-    if (bl.obiekt != null) { if (!obiektNazwa) { obiektNazwa = new Array(m).fill(null); niewid = new Uint8Array(m); } obiektNazwa[e] = bl.obiekt; niewid[e] = 1; }
+    if (bl.obiekt != null) { if (!obiektNazwa) obiektNazwa = new Array(m).fill(null); obiektNazwa[e] = bl.obiekt; }
+    if (bl.obiekt != null || bl.ukryta) { if (!niewid) niewid = new Uint8Array(m); niewid[e] = 1; }
     a[e] = bl.a; b[e] = bl.b;
     const k = K[bl.klasa];
     klasa[e] = k === undefined ? K.trzeciorzedna : k;

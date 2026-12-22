@@ -25,7 +25,7 @@ import { wyborStoczni } from './stocznia/stanStoczni.js';
 import { PRZELACZNIK_LOD, wczytajLod } from './lod.js';
 import { PRZELACZNIK_GRUBOSCI_PASA } from '../game/beltVolume.js';
 import { utworzUklad, fizykaNaGre, yawZMacierzy, scenaNaFizyke } from './uklad.js';
-import { utworzKamere, KAMERA_GRY, ustawOkno, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
+import { utworzKamere, KAMERA_GRY, ustawOkno, ustawZblizenie, krokKamery, przelaczTryb, kolko, obroc, przesun, promienEkranu, rzutNaEkran } from './kamera.js';
 import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from './swiat.js';
 import { wczytajModele, utworzFizyke, opisOkretu } from './okrety.js';
@@ -35,6 +35,8 @@ import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
 import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
 import { SimClock } from '../game/simClock.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
+import { PLANETY_LOTU, ukladZLotem } from './planeta21/planetyLotu.js';
+import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
 const ODSTEP_OD_RINGU = 2400;
@@ -109,9 +111,16 @@ async function main() {
   let magazyn = null;
   try { magazyn = window.localStorage; } catch { magazyn = null; }
   const przelaczniki = utworzRejestr({ magazyn, adres: location.search });
-  const uklad = zbudujUklad(ziarnoZAdresu(location.search), { orbity: przelaczniki.dodaj(PRZELACZNIK_SKALI_UKLADU) });
+  const duzyUklad = przelaczniki.dodaj(PRZELACZNIK_UKLADU) === 'duzy';
+  const orbity = przelaczniki.dodaj(PRZELACZNIK_SKALI_UKLADU);
   const tryb21 = przelaczniki.dodaj(PRZELACZNIK_PLANETY);
-  if (tryb21 !== 'wyl') {
+  const seed = ziarnoZAdresu(location.search);
+  const uklad = duzyUklad ? zbudujDuzyUklad(seed, tryb21) : ukladZLotem(seed, orbity, tryb21) ?? zbudujUklad(seed, { orbity });
+  for (const c of uklad.duzy ? uklad.planets.map(p => p.ladowanie) : [uklad.ladowanie]) {
+    const wyglad = PLANETY_LOTU[c?.id]?.wyglad;
+    if (wyglad) c.wyglad = przelaczniki.dodaj(wyglad);
+  }
+  if (!uklad.ladowanie && tryb21 !== 'wyl') {
     const { describePlanet } = await import('../3d/planetGen/planetGenSpec.js');
     dodajPlanete(uklad, describePlanet({ type: 'terran', seed: 21 }).rKm * 1000, tryb21);
   }
@@ -121,7 +130,8 @@ async function main() {
   // rząd kukieł (+Y fizyki) ma stać dalej od Ziemi: początek fizyki w punkcie startu, oś Y = północ sceny
   const u = utworzUklad(start.x, -start.y);
   const stan = utworzStanRenderu(uklad);
-  const kam = utworzKamere(W, H, { farMax: KAMERA_GRY.farMax * uklad.skalaOrbit });
+  const kam = utworzKamere(W, H, { farMax: KAMERA_GRY.farMax * uklad.skalaOrbit,
+    zoomMin: uklad.ladowanie ? H / (3.4 * uklad.ladowanie.R) : KAMERA_GRY.zoomMin });
   if (uklad.planeta21) kam.cam.farMax = Math.max(kam.cam.farMax, uklad.worldSize + 2 * uklad.planeta21.R);
   stan.camera = krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
   podepnijGlobale(stan);
@@ -174,8 +184,8 @@ async function main() {
   okr3d.ustawPoczatek(u.X, u.Y, 0);
   const okretGracza = przelaczniki.dodaj({
     id: 'okretGracza', nazwa: 'Okręt gracza', krotko: 'okręt',
-    opis: 'Wybierz superkapitał do próby uzbrojenia. Mars ma dziobową baterię Deimos pod klawiszem 4.',
-    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }],
+    opis: 'Wybierz superkapitał do próby uzbrojenia. Aquila to nowy okręt Terra Novy. Mars ma dziobową baterię Deimos pod klawiszem 4. Stella Nova to jacht turystyczny z pasażerami: szklane dachy, sześć działek obrony i lekkie pole.',
+    opcje: [{ wartosc: 'atlas', etykieta: 'Atlas' }, { wartosc: 'supercapital-tn', etykieta: 'Aquila' }, { wartosc: 'supercapital-mars', etykieta: 'Mars' }, { wartosc: 'jacht-tn', etykieta: 'Stella Nova' }],
     domyslna: 'atlas', tryb: 'przeladuj'
   });
   const F = utworzFizyke(dane, {
@@ -201,7 +211,13 @@ async function main() {
   S.wlot = null;
   Object.assign(ctx, { F, fiz, okr3d, sw, kule });
   // gracz: wymiary dla nieba, pasa i ringu (stan renderu — układ gry)
-  if (fiz.gracz) { const ob = fiz.gracz.d.obrys; stan.ship.h = ob.x1 - ob.x0; stan.ship.w = ob.y1 - ob.y0; }
+  if (fiz.gracz) {
+    const ob = fiz.gracz.d.obrys, A = fiz.gracz.d.glb.trafienia.aabb;
+    stan.ship.h = ob.x1 - ob.x0; stan.ship.w = ob.y1 - ob.y0;
+    let wierzch = 0;
+    for (let i = 5; i < A.length; i += 6) if (A[i] > wierzch) wierzch = A[i];
+    ustawZblizenie(kam, stan.ship.h, wierzch);
+  }
   for (let i = 0; i < 2000 && !F.zdalna.gotowy; i++) await new Promise((ok) => setTimeout(ok, 10));
   if (!F.zdalna.gotowy) zglos('worker fizyki nie zgłosił gotowości w 20 s');
   S.czasy.fizykaMs = Math.round(performance.now() - t0);
@@ -210,7 +226,7 @@ async function main() {
   const input = utworzWejscieGry();
   const wej = {};
   const losRozrzutu = prng(0x2b7e15);
-  const _g = [0, 0], _f = [0, 0, 0], _o = [0, 0, 0], _kamFwd = [0, 0, 0], _swiatlo = [0, 0, 0];
+  const _g = [0, 0], _f = [0, 0, 0], _o = [0, 0, 0], _swiatlo = [0, 0, 0];
   const strzelEkran = (bronId, px, py) => {
     const r = promienEkranu(kam, px, py);
     scenaNaFizyke(u, r.o[0], r.o[1], r.o[2], _o);
@@ -291,9 +307,8 @@ async function main() {
     const alpha = F.klatka(dtGry, wej);
     const tO = performance.now();
     const czasObrazu = fiz.czas - (dtGry > 0 ? (1 - alpha) * DT : 0);
-    // obraz okrętów (rama gracza w chwili obrazu — z niej kamera; kierunek kamery z poprzedniej klatki dla strug dysz)
-    { const p = kam.cam.przod; _kamFwd[0] = p[0]; _kamFwd[1] = p[1]; _kamFwd[2] = p[2]; }
-    okr3d.klatka(alpha, czasObrazu, _kamFwd);
+    // Rama gracza w chwili obrazu wyznacza pozycję kamery.
+    okr3d.klatka(alpha, czasObrazu);
     const tS = performance.now();
     const og = okr3d.obrazGracza(), b0 = fiz.gracz ? fiz.gracz.model.bodies[0] : null;
     const pos = og ? og.rama.pos : _f;

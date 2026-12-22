@@ -39,6 +39,12 @@ const AKCJE_BAZOWE = [
   { id: 'lot.bokP', nazwa: 'W bok w prawo', rodzaj: 'hold', klawisze: ['KeyE'] },
   { id: 'lot.gora', nazwa: 'W górę', rodzaj: 'hold', klawisze: ['KeyR'] },
   { id: 'lot.dol', nazwa: 'W dół', rodzaj: 'hold', klawisze: ['KeyF'] },
+  // dziób odwrócony jak drążek (decyzja użytkownika 2026-12-21): ↓ podnosi, ↑ opuszcza
+  { id: 'lot.dziobGora', nazwa: 'Podnieś dziób', rodzaj: 'hold', klawisze: ['ArrowDown'] },
+  { id: 'lot.dziobDol', nazwa: 'Opuść dziób', rodzaj: 'hold', klawisze: ['ArrowUp'] },
+  { id: 'lot.beczkaL', nazwa: 'Beczka w lewo', rodzaj: 'hold', klawisze: ['ArrowLeft'] },
+  { id: 'lot.beczkaP', nazwa: 'Beczka w prawo', rodzaj: 'hold', klawisze: ['ArrowRight'] },
+  { id: 'lot.wyrownaj', nazwa: 'Wyrównaj dziób i przechył', rodzaj: 'edge', klawisze: ['Space'] },
   { id: 'lot.dopalacz', nazwa: 'Dopalacz', rodzaj: 'hold', klawisze: ['ShiftLeft', 'ShiftRight'] },
   { id: 'kamera.wolna', nazwa: 'Kamera wolna ↔ zablokowana (stuknięcie)', rodzaj: 'tap', klawisze: ['AltLeft', 'AltRight'] },
   // wieże (moduł walki): 1 / 2 — działa / bateria AUTO ↔ RĘKA, 3 — salwa rakiet w cele; broń testowa (F7) — jak demo
@@ -63,9 +69,11 @@ export const UKLAD_KLAWISZY_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map
 const ZBOCZE_Z_KODU = new Map();
 for (const a of AKCJE_GRY) if (a.rodzaj === 'edge') for (const k of a.klawisze) ZBOCZE_Z_KODU.set(k, a.id);
 /** Kody, którym powłoka zabiera domyślną akcję przeglądarki (Alt — menu okna, Backspace — wstecz, F2 — panel przełączników,
- * F1 / F3 / F4 / F6 / F7 / F8 / F9 / F10 — klawisze deweloperskie (F1 pomoc, F3 szukaj — AI kroku 5), Tab — fokus).
+ * F1 / F3 / F4 / F6 / F7 / F8 / F9 / F10 — klawisze deweloperskie (F1 pomoc, F3 szukaj — AI kroku 5), Tab — fokus,
+ * Home — przewijanie; w grze powrót do płaszczyzny).
  * F5 (przeładowanie), F11 (pełny ekran) i F12 (narzędzia) zostają przeglądarce. */
-export const KODY_BEZ_DOMYSLNEJ = Object.freeze(new Set(['AltLeft', 'AltRight', 'Backspace', 'Space', 'Tab', 'F1', 'F2', 'F3', 'F4', 'F6', 'F7', 'F8', 'F9', 'F10']));
+export const KODY_BEZ_DOMYSLNEJ = Object.freeze(new Set(['AltLeft', 'AltRight', 'Backspace', 'Space', 'Tab', 'Home',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F1', 'F2', 'F3', 'F4', 'F6', 'F7', 'F8', 'F9', 'F10']));
 
 /** Warstwa wejścia gry: `createInput` z układem nowej gry (pady — bez odczytu w kroku 1). */
 export function utworzWejscieGry(opcje = {}) {
@@ -105,6 +113,8 @@ export function wejscieLotuZAkcji(input, w) {
   w.naprzod = input.keyHeld('lot.naprzod'); w.wstecz = input.keyHeld('lot.wstecz');
   w.lewo = input.keyHeld('lot.lewo'); w.prawo = input.keyHeld('lot.prawo');
   w.gora = input.keyHeld('lot.gora'); w.dol = input.keyHeld('lot.dol');
+  w.dziobGora = input.keyHeld('lot.dziobGora'); w.dziobDol = input.keyHeld('lot.dziobDol');
+  w.beczkaL = input.keyHeld('lot.beczkaL'); w.beczkaP = input.keyHeld('lot.beczkaP');
   w.bokL = input.keyHeld('lot.bokL'); w.bokP = input.keyHeld('lot.bokP');
   w.dopalacz = input.keyHeld('lot.dopalacz');
   return w;
@@ -112,5 +122,5 @@ export function wejscieLotuZAkcji(input, w) {
 
 /** Jedna linia ściągi klawiszy do HUD. */
 export function sciagaKlawiszy() {
-  return 'W/S ciąg · A/D obrót · Q/E bok · R/F góra/dół · Shift dopalacz · LPM strzał (grupy w RĘCE) · 1/2 działa/bateria AUTO↔RĘKA · 3 salwa rakiet · 4 Hexlance / Deimos · 5 atom · 6 plazma · 7 Supernova · 8 Gungnir · Ctrl lub C + LPM wskaż / zdejmij cel · Z myśliwce (start / eskorta / atak / powrót) · X skan · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · F2 przełączniki · F3 wróg z AI · F1 AI wł./wył. · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · Pause lub ` pauza · P wydajność · H HUD';
+  return 'W/S ciąg · A/D kurs · Q/E bok · R/F pion · ↓↑ dziób (jak drążek) · ←→ beczka · Spacja wyrównaj · L stabilizacja · Home do płaszczyzny · Shift dopalacz · LPM strzał (grupy w RĘCE) · 1/2 działa/bateria AUTO↔RĘKA · 3 salwa rakiet · 4 Hexlance / Deimos · 5 atom · 6 plazma · 7 Supernova · 8 Gungnir · Ctrl lub C + LPM wskaż / zdejmij cel · Z myśliwce (start / eskorta / atak / powrót) · X skan · T cel · Tab następny cel · Alt kamera wolna ↔ zablokowana (PPM obrót w wolnej) · kółko zoom · F2 przełączniki · F3 wróg z AI · F1 AI wł./wył. · F4 taran · F6 dodaj kukłę · F7 broń testowa · F8 kukły · F9 od nowa · F10 usuń dodaną · Pause lub ` pauza · P wydajność · H HUD';
 }

@@ -16,13 +16,14 @@ import { SLAD } from './obraz/iskryFizyka.js';
 import { zbierzWalke, zastosujWalke } from './walka/migawkaWalki.js';
 import { zbierzAi, zastosujAi } from './ai/ai.js';
 import { zbierzWnetrznosci, zastosujWnetrznosci } from './wnetrznosci/wnetrznosci.js';
+import { zbierzUszkodzenia } from './wnetrznosci/strefy.js';
 import { zbierzBomby, zastosujBomby } from './walka/bomby.js';
 import { zbierzMysliwce, zastosujMysliwce } from './mysliwce/mysliwce.js';
 
 const RAMA = 18 + 7, CIALO = 13;    // rama M: pos 3, R 9, sh 3, o 3, zasilanie 3 i silniki 4; ciało: pos 3, vel 3, angVel 3, quat 4
 
 /** Krok w workerze → pakiet kroku (po `sc.krok()`). */
-export function zbierzKrok(sc, dt) {
+export function zbierzKrok(sc, dt, zOsrodkiem = true) {
   const n = sc.okrety.length, ramy = new Float64Array(n * RAMA), ciala = new Float64Array(n * CIALO), drg = new Float64Array(n * 6);
   const zerwane = [], zdarzenia = [], rozbicia = [], ster = [];
   let deimos = null;
@@ -59,6 +60,9 @@ export function zbierzKrok(sc, dt) {
     czas: sc.czas, dt, stat: { ...sc.stat }, ramy, ciala, drg, zerwane, zdarzenia, rozbicia, ster, slady,
     sladyTaranu: T.aktywny && cel.styk.nSladow ? { n: cel.styk.nSladow, d: cel.styk.slady.slice(0, cel.styk.nSladow * SLAD) } : null,
     taran: { aktywny: T.aktywny, pos: [T.pos[0], T.pos[1], T.pos[2]], yaw: T.yaw, v: [T.v[0], T.v[1]] },
+    // obrót kadłuba gracza: stabilizacja (L), powrót do płaszczyzny (Home), tryb A/B — lustro: `sc.stabilizacja`,
+    // `sc.powrotPlaszczyzny`, `sc.trybObrotu` (kokpit)
+    stab: sc.stabilizacja !== false, powrot: !!sc.powrotPlaszczyzny, trybObrotu: sc.trybObrotu || 'dysze',
     sterDysz: sc.sterDysz ? { ...sc.sterDysz,
       glowny: lot ? lot.ciagGlowny * lot.ciag : 0, obroty: lot?.naped?.rpm ?? 0,
       dopalacz: !!lot?.dopalacz, hamowanie: lot?.hamulec ? lot.ciag : 0
@@ -72,6 +76,9 @@ export function zbierzKrok(sc, dt) {
     // AGENT (bomby): bomby w locie, wybuchy kroku, przeładowanie gracza, wynik zrzutu — lustro: `sc.bomby.lustro`
     bomby: sc.bomby ? zbierzBomby(sc) : null,
     superbron: sc.superbronie?.migawka() ?? null, deimos,
+    // grunt i woda, które ustąpiły pod kadłubem (`osrodek/`): zmienione prostokąty pola i wyrzut; lustro: `sc.osrodek`. Wynik rozkazu
+    // go nie zabiera (`zOsrodkiem`), bo strona czyta pole tylko w haku kroku: po F9 zostawałby krater-widmo
+    osrodek: zOsrodkiem ? sc.planeta21?.osrodek?.pakuj() ?? null : null,
     // AGENT (myśliwce): maszyny w locie, zdarzenia (start, lądowanie, śmierć), stan eskadr gracza — lustro: `sc.mysliwce.lustro`
     mysliwce: sc.mysliwce ? zbierzMysliwce(sc) : null,
     // AGENT (krok 2 — napęd): stan automatu napędu gracza (worker) — lustro strony trzyma go w `napedStan`
@@ -131,6 +138,8 @@ export function zbierzPaczke(sc, znane, pelna = false) {
     if (pelna || znane.stan.get(ok.id) !== zs) { w.stanPlyt = Uint8Array.from(st.stan); transfer.push(w.stanPlyt.buffer); znane.stan.set(ok.id, zs); }
     w.licz = { ...st.licz }; w.tBazy = st.tBazy; w.kotwica = [st.kotwica[0], st.kotwica[1], st.kotwica[2]]; w.kotwicaUst = st.kotwicaUst;
     w.zerwLicz = ok.zerwLicz; w.dzialajacy = ok.dzialajacy; w.wrakPowod = ok.wrakPowod; w.mnoznikStab = ok.mnoznikStab;
+    // uszkodzenia okrętu gracza (strefy nośności, HP płyt) — hologram kokpitu; rzadko i tylko po zmianie (`wnetrznosci/strefy.js`)
+    if (ok === sc.gracz) { const u = zbierzUszkodzenia(sc, pelna); if (u) { w.uszkodzenia = u; transfer.push(u.buffer); } }
     w.ciala = ok.model.bodies.length; w.czesci = ok.model.czesci().length; w.aktywne = ok.model.aktywne(); w.ostatniStyk = ok.ostatniStyk ?? null;
     okrety.push(w);
   });
@@ -146,6 +155,7 @@ export function zastosujKrok(sc, k) {
   sc.czas = k.czas;
   if (k.naped !== undefined) sc.napedStan = k.naped;     // AGENT (krok 2 — napęd): stan automatu napędu (tylko odczyt)
   sc.atmosfera = k.atmosfera;
+  sc.osrodek = k.osrodek ?? null;
   Object.assign(sc.stat, k.stat);
   sc.okrety.forEach((ok, i) => {
     const r = ok.model.ramaM, o = i * RAMA;
@@ -170,6 +180,7 @@ export function zastosujKrok(sc, k) {
   const T = sc.taran;
   T.aktywny = k.taran.aktywny; T.pos[0] = k.taran.pos[0]; T.pos[1] = k.taran.pos[1]; T.pos[2] = k.taran.pos[2]; T.yaw = k.taran.yaw; T.v[0] = k.taran.v[0]; T.v[1] = k.taran.v[1];
   if (k.sterDysz && sc.sterDysz) Object.assign(sc.sterDysz, k.sterDysz);
+  if (k.stab !== undefined) { sc.stabilizacja = k.stab; sc.powrotPlaszczyzny = k.powrot; sc.trybObrotu = k.trybObrotu; }
   if (k.walka) zastosujWalke(sc, k.walka);
   if (k.ai) zastosujAi(sc, k.ai);
   if (k.wn) zastosujWnetrznosci(sc, k.wn);
@@ -231,6 +242,7 @@ export function zastosujPaczke(sc, P) {
     if (w.wolneOd === 0) st.wolne.length = 0;
     if (w.wolne) for (const o of w.wolne) st.wolne.push(o);
     if (w.stanPlyt) st.stan.set(w.stanPlyt);
+    if (w.uszkodzenia) ok.uszkodzenia = w.uszkodzenia;
     Object.assign(st.licz, w.licz); st.tBazy = w.tBazy; st.kotwica[0] = w.kotwica[0]; st.kotwica[1] = w.kotwica[1]; st.kotwica[2] = w.kotwica[2]; st.kotwicaUst = w.kotwicaUst;
     ok.zerwLicz = w.zerwLicz; ok.dzialajacy = w.dzialajacy; ok.wrakPowod = w.wrakPowod; ok.mnoznikStab = w.mnoznikStab; ok.ostatniStyk = w.ostatniStyk ?? undefined;
     ok.zdalne = { ciala: w.ciala, czesci: w.czesci, aktywne: w.aktywne };

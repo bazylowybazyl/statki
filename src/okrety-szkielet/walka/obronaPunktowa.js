@@ -192,14 +192,14 @@ export function losPd(st) {
 }
 
 /** Kąt pochylenia celu w układzie wieży (czop P, osie M) mieści się w zakresie modelu. */
-function pochylenieWZakresie(w, B, P, M, tx, ty, tz) {
+function pochylenieWZakresie(w, P, M, tx, ty, tz) {
   const R = w.rodzina ? RODZINY_WIEZ[w.rodzina] : null;
   if (!R) return true;
   const ex = tx - P[0], ey = ty - P[1], ez = tz - P[2];
   const lx = M[0] * ex + M[3] * ey + M[6] * ez, ly = M[1] * ex + M[4] * ey + M[7] * ez, lz = M[2] * ex + M[5] * ey + M[8] * ez;
   const h = Math.max(1, Math.sqrt(lx * lx + ly * ly) - R.t[0] * w.skala);
   const p = Math.atan2(lz - R.t[1] * w.skala, h);
-  return p >= B.katMin && p <= B.katMax;
+  return p >= R.katMin && p <= R.katMax;
 }
 
 /** Linia ognia z wylotu (czop + wysokość lufy w osi „góra” wieży) do punktu świata T przez własny kadłub — zajęta? */
@@ -225,7 +225,7 @@ function wybierzCelPd(walka, ok, W, i, w, B, bi, P, M) {
     if (!Mc.zyje[s]) continue;
     const dx = Mc.x[s] - P[0], dy = Mc.y[s] - P[1], dz = Mc.z[s] - P[2], d2 = dx * dx + dy * dy + dz * dz;
     if (d2 > (flak && Mc.rodzaj[s] === RODZAJ_MALEGO.RAKIETA ? zf2 : zas2)) continue;
-    if (!pochylenieWZakresie(w, B, P, M, Mc.x[s], Mc.y[s], Mc.z[s])) continue;
+    if (!pochylenieWZakresie(w, P, M, Mc.x[s], Mc.y[s], Mc.z[s])) continue;
     // lufy już na celu (ta wieża się nie liczy)
     const naNim = S.zP[k] - (S.cel[i] === s ? 1 : 0);
     const ocena = S.zS[k] * (1 + PD.karaLufy * (naNim > 0 ? naNim : 0)) * (S.cel[i] === s ? PD.trzymaj : 1);
@@ -329,7 +329,7 @@ export function wiezaPd(walka, ok, W, i, w, B, vb, wb, aktywna) {
     const yawD = Math.atan2(ly, lx);
     const hz = Math.max(1, Math.sqrt(lx * lx + ly * ly) - R.t[0] * w.skala);
     const pitchD = Math.atan2(lz - R.t[1] * w.skala, hz);
-    const pc = Math.min(B.katMax, Math.max(B.katMin, pitchD));
+    const pc = Math.min(R.katMax, Math.max(R.katMin, pitchD));
     // kąty zawinięte w [−π, π] w miejscu (funkcja `zawin` nie wkleja się w tej dużej funkcji — liczby szły w pudełka)
     let dy = (yawD - W.yaw[i]) % TWO_PI; if (dy > Math.PI) dy -= TWO_PI; else if (dy < -Math.PI) dy += TWO_PI;
     const my = B.obrot * DT;

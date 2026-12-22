@@ -16,7 +16,7 @@
 //    wyposażenie pirackich okrętów gry 2D; frachtowiec TN zostaje z laserem Helios PD).
 // GÓRA / DÓŁ: strona z eksportu płyt (gora = −1 obraca lokalne Y i Z). Bez oznaczenia
 // rozstrzyga oś Z węzła, a w starszych eksportach bez macierzy — wysokość nad dnem.
-import { bronOkretu, grupaBroni, skalaWiezy, RODZINY_WIEZ, GRUPY, WIENIEC_MARSA } from './bronie.js';
+import { bronOkretu, grupaBroni, skalaWiezy, RODZINY_WIEZ, GRUPY, WIENIEC_MARSA, WIENIEC_TN } from './bronie.js';
 import { MODELE_SZKIELETU } from '../modele.js';
 
 /** Podmiana broni z nazwy części dla modelu (klucz modelu → rodzaj z nazwy → broń). */
@@ -26,14 +26,20 @@ export const RODZAJ_Z_NAZWY = Object.freeze({
   marsphobos: 'mars_phobos', marsvalkyrie: 'mars_valkyrie', marshydra: 'mars_hydra', marsflak: 'mars_flak', marspd: 'mars_pd',
   tempest2: 'railgun_mk2', tempest1: 'railgun_mk1', heliospd: 'laser_pd_mk1', cruise: 'missile_rack',
   wiezaciezka: 'pirate_ripper', wiezapiracka: 'pirate_fang',
-  marsvls: 'mars_hydra', marstorpedy: 'torpedo_salvo'
+  marsvls: 'mars_hydra', marstorpedy: 'torpedo_salvo',
+  tnglowna: 'special_yamato_cannon', tnbateria: 'railgun_mk2', tndzialko: 'ciws_mk1', tnvls: 'missile_rack'
 });
+/**
+ * Supercapital Terra Novy strzela bronią z listy wyżej, ale ma własne modele wież w jednostkach okrętu (kościany lakier,
+ * dłuższe lufy). Eksport zostawia tylko podstawę wieży, mocowania na skosach są pochylone jak u Marsa.
+ */
+export const RODZINA_Z_NAZWY = Object.freeze({ tnglowna: 'tnGlowna', tnbateria: 'tnBateria', tndzialko: 'tnDzialko' });
 
 /**
  * Wyrzutnie bez wieży (rodzaj z nazwy części → kierunek wylotu). `pion` — wyrzutnia pionowa (Hydra z kaset M-07 i M-14,
  * porty wzdłuż osi przód, wylot w „górę” mocowania jak komory Atlasa), `przod` — wyloty torped M-14 w osi dziobu (`tuba`).
  */
-export const WYRZUTNIE_Z_NAZWY = Object.freeze({ marsvls: 'pion', marstorpedy: 'przod' });
+export const WYRZUTNIE_Z_NAZWY = Object.freeze({ marsvls: 'pion', marstorpedy: 'przod', tnvls: 'pion' });
 /** Wieża Marsa na podstawie: wieniec = `WIENIEC_PODSTAWY` × promień podstawy (pół mniejszego boku pudła części). */
 export const WIENIEC_PODSTAWY = 0.95;
 
@@ -65,7 +71,7 @@ export function wiezeModelu(d) {
   const pdAtlasa = d.klucz === 'atlas' ? gniazdaPdAtlasa(ob) : null;
   for (let o = 0; o < ob.length; o++) {
     const e = ob[o], n = e.nazwa || '';
-    let bron = null, p = null, yaw0 = 0, ukryj = false, skala = 0, wyrz = null, osie = null;
+    let bron = null, p = null, yaw0 = 0, ukryj = false, skala = 0, wyrz = null, osie = null, wlasna = null;
     const mb = /^czesc__bron-([a-z0-9]+)-\d+/i.exec(n);
     if (mb) {
       const rn = mb[1].toLowerCase();
@@ -74,15 +80,16 @@ export function wiezeModelu(d) {
       const t = e.transformacja;
       p = t?.poczatek ? naP0(t.poczatek[0], t.poczatek[1], t.poczatek[2]) : naP0((e.pudlo.min[0] + e.pudlo.max[0]) / 2, (e.pudlo.min[1] + e.pudlo.max[1]) / 2, e.pudlo.min[2]);
       yaw0 = Number(e.kursSpoczynkowy ?? t?.obrotZ) || 0;
-      osie = rej?.mars ? osieMocowania(t?.macierz) : null;
+      wlasna = RODZINA_Z_NAZWY[rn] || null;
+      osie = rej?.mars || wlasna ? osieMocowania(t?.macierz) : null;
       if (osie) yaw0 = Number(e.kursSpoczynkowy) || 0;    // kurs spoczynkowy w płaszczyźnie mocowania
       const fam = bronOkretu(bron)?.rodzina;
       wyrz = WYRZUTNIE_Z_NAZWY[rn] || null;
-      ukryj = !!fam && !rej?.mars; // Mars eksportuje samą podstawę pod wieżę.
+      ukryj = !!fam && !rej?.mars && !wlasna && !wyrz; // Mars i supercapital TN eksportują samą podstawę pod wieżę.
       // Te wieże są w jednostkach kadłuba. Dotyczy też dwóch niższych barbet na burtach,
       // które mają lokalne +Z do góry mimo położenia pod środkiem obrysu.
       skala = d.klucz === 'iron-skull' ? us : skalaWiezy(bron, klasaKadluba) * us;
-      if (wyrz) skala = us;
+      if (wyrz || wlasna) skala = us * (wlasna && rej?.wiezeZPodstawy && e.wieniec > 0 ? e.wieniec / WIENIEC_TN[wlasna] : 1);
       else if (rej?.wiezeZPodstawy && WIENIEC_MARSA[fam]) {
         // `wieniec` z eksportu (promień obrotnicy, mocowania pochylone) albo z pudła podstawy
         const r = e.wieniec > 0 ? e.wieniec / WIENIEC_PODSTAWY : 0.5 * Math.min(e.pudlo.max[0] - e.pudlo.min[0], e.pudlo.max[1] - e.pudlo.min[1]);
@@ -110,13 +117,13 @@ export function wiezeModelu(d) {
       const ix = Math.round((p[0] - m.x0) / m.cell), iy = Math.round((p[1] - m.y0) / m.cell);
       if (ix >= 0 && iy >= 0 && ix < m.W && iy < m.H) { const c = iy * m.W + ix; if (Number.isFinite(m.top[c]) && p[2] < (m.top[c] + m.bot[c]) / 2) gora = -1; }
     }
-    const R = B.rodzina ? RODZINY_WIEZ[B.rodzina] : null;
+    const rodzina = wlasna || B.rodzina, R = rodzina ? RODZINY_WIEZ[rodzina] : null;
     // komora pionowa Atlasa (gniazdo-komora) i wyrzutnie Marsa bez wieży — bez modelu; wyrzutnia z modelem (Bellator cruise)
     // — z rodziną
     const komora = (d.klucz === 'atlas' && B.rodzaj === 1) || !!wyrz;
     out.push(Object.freeze({
-      o, nazwa: n, bron, grupa: grupaBroni(bron), rodzina: komora ? null : (R ? B.rodzina : null),
-      rodzinaObrazu: komora || !R ? null : B.rodzina,
+      o, nazwa: n, bron, grupa: grupaBroni(bron), rodzina: komora || !R ? null : rodzina,
+      rodzinaObrazu: komora || !R ? null : rodzina,
       skala: skala || 1, p: Object.freeze(p), gora, osie, yaw0, wyrzutnia: !!(R?.wyrzutnia) || komora, tuba: wyrz === 'przod', ukryjCzesc: ukryj
     }));
   }

@@ -59,7 +59,8 @@ const zawin = (a) => { a %= 2 * Math.PI; if (a > Math.PI) a -= 2 * Math.PI; else
 
 /** Wejście lotu (klawisze trzymane) — obiekt wielokrotnego użytku. */
 export function wejscieLotu() {
-  return { naprzod: false, wstecz: false, lewo: false, prawo: false, bokL: false, bokP: false, gora: false, dol: false, dopalacz: false };
+  return { naprzod: false, wstecz: false, lewo: false, prawo: false, bokL: false, bokP: false, gora: false, dol: false,
+    dziobGora: false, dziobDol: false, beczkaL: false, beczkaP: false, dopalacz: false };
 }
 
 /**
@@ -70,6 +71,16 @@ export function utworzLot({ x = 0, y = 0, z = PION.startZ, kurs = Math.PI / 2 } 
   const z0 = clamp(z, PION.minZ, PION.maxZ);
   return {
     x, y, z: z0, vx: 0, vy: 0, vz: 0, kurs, omega: 0,
+    zadanyKat: 0, zadanyPrzechyl: 0, tempoBeczki: 0, obrotZ: 0, skretDziobu: 0,
+    // obrót ustawienia kadłuba (`obrotKadluba.js`): tryb 'dysze' | 'dawny', stabilizacja (wył. — A/D też nie hamuje
+    // sam), poziomowanie Spacją / automatem, polecenia drążka, pionowa składowa ustawienia z poprzedniego kroku,
+    // budżet dysz osi kadłuba [rad/s², `momentDysz.js`] i udziały momentu osi dla obrazu dysz
+    trybObrotu: 'dysze', stabilizacja: true, poziomowanie: false, cmdDziob: 0, cmdBeczka: 0, obrotZ0: 0, zadanyKurs: NaN,
+    alfaDysz: null, uDysz: new Float64Array(3),
+    // kurs A / D z momentu dysz (gracz, tryb 'dysze'): przyspieszenie wokół pionu [w lewo, w prawo] z żywych dysz albo
+    // null (tabela: AI, dema, tryb dawny, kinematyka automatu), pełne (dysze całe — sufit momentu z niesymetrii ciągu),
+    // zmiana tempa, którą dały dysze w tym kroku [rad/s], surowe stery (bez stabilizacji — A / D w osi kadłuba)
+    alfaKursu: null, alfaKursuPelna: 0, dKurs: 0, surowyObrot: false, cmdKurs: 0,
     naped,
     spec: naped.flightSpec,
     wsteczny: false,        // automat retro: S daje ciąg wsteczny (po zatrzymaniu)
@@ -104,8 +115,24 @@ export function postawaLotu(s, wl) {
   s.obrotMaksPostawa = wl ? P.turnRate : 1;
 }
 
+/**
+ * Kurs A / D z MOMENTU DYSZ (gracz, prośba użytkownika 2026-12-21: „przenieś też A/D na moment z dysz”): komputer lotu
+ * zadaje tempo (ster × limit obrotu tabeli, puszczony — 0), dysze rozpędzają i hamują najwyżej o przyspieszenie z żywych
+ * dysz i bezwładności (`s.alfaKursu`), a moment z niesymetrii ciągu równoważą z tego samego budżetu. Surowe stery (bez
+ * stabilizacji): tu działa tylko niesymetria ciągu, A / D daje moment w osi kadłuba w `obrotKadluba.js`.
+ */
+function krokKursuDysz(s, ster, wmax, dt) {
+  const zab = s._alfaCiagu * dt;
+  s._alfaCiagu = 0; s.dKurs = 0;
+  if (!s.surowyObrot) {
+    const d = ster * wmax - s.omega - zab;
+    s.dKurs = clamp(d, -s.alfaKursu[1] * dt, s.alfaKursu[0] * dt);
+  }
+  s.omega += zab + s.dKurs;
+}
+
 /** Jeden krok fizyki lotu (dt — krok stały). */
-export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null) {
+export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null, pionDziobu = 0) {
   const p = s.p;
   p.x = s.x; p.y = s.y; p.z = s.z; p.kurs = s.kurs; p.przechyl = s.przechyl; p.pochyl = s.pochyl; p.struga = s.struga;
   const sp = s.spec;
@@ -137,12 +164,17 @@ export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null) {
     if (szybowanie) {
       const t = a * clamp(((s.dopalacz ? 5100 : 1550) - v0) / 140, 0, 1);
       ax += t * szybowanie.dx; ay += t * szybowanie.dy; s.vz += t * szybowanie.dz * dt;
+    } else if (pionDziobu) {
+      const poziom = a * Math.sqrt(Math.max(0, 1 - pionDziobu*pionDziobu));
+      ax += cos * poziom; ay += sin * poziom;
+      if (!w.gora && !w.dol) s.vz = clamp(s.vz + a * pionDziobu * dt, -PION.maks, PION.maks);
     } else { ax += cos * a; ay += sin * a; }
     // ciąg niesymetryczny (zniszczone silniki po jednej burcie): linia ciągu poza środkiem masy — ZNOS w bok (składowa
     // ciągu w stronę martwych dysz) i moment (niżej, po sterach: skręt w stronę martwych łatwiejszy, w stronę żywych trudniejszy)
     if (s.znosCiagu !== 0) { const l = -a * s.znosCiagu; ax += -sin * l; ay += cos * l; }
     if (s.momentCiagu !== 0) {
-      const amax = s.momentMaks * sp.turnAccel * DEG;   // momentMaks ≤ 0,9 · obrotK — stery (obrotK) zawsze przeważają
+      // momentMaks ≤ 0,9 · obrotK — stery (obrotK) zawsze przeważają; z dysz: całe dysze zwrotu przeważają, rozbite nie
+      const amax = s.momentMaks * (s.alfaKursu ? s.alfaKursuPelna : sp.turnAccel * DEG);
       const al = -a * s.momentCiagu;     // żywe po lewej (+Y) burcie, ciąg +X → moment w prawo (−Z)
       s._alfaCiagu = al > amax ? amax : al < -amax ? -amax : al;
     }
@@ -183,11 +215,13 @@ export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null) {
     s.vx = _v.x; s.vy = _v.y;
   }
 
-  // — obrót: tabelowe przyspieszenie i limit; puszczony ster — hamowanie (gra: brakeTurnAccel / 1,5 = turnAccel)
+  // — obrót: tabelowe przyspieszenie i limit; puszczony ster — hamowanie (gra: brakeTurnAccel / 1,5 = turnAccel);
+  //   gracz z wyłączoną stabilizacją (`obrotKadluba.js`) — bez hamowania: kurs obraca się dalej, aż go wyhamuje
   const ster = (w.lewo ? 1 : 0) - (w.prawo ? 1 : 0);
   const wmax = sp.turnRate * DEG * s.obrotMaksPostawa, ok = s.obrotK * s.obrotPostawa;
-  if (ster !== 0) s.omega = clamp(s.omega + ster * sp.turnAccel * ok * DEG * dt, -wmax, wmax);
-  else s.omega = zbliz(s.omega, 0, (s.naped.brakeTurnAccel / 1.5) * ok * dt);
+  if (s.alfaKursu) krokKursuDysz(s, ster, wmax, dt);
+  else if (ster !== 0) s.omega = clamp(s.omega + ster * sp.turnAccel * ok * DEG * dt, -wmax, wmax);
+  else if (s.stabilizacja !== false || s.poziomowanie) s.omega = zbliz(s.omega, 0, (s.naped.brakeTurnAccel / 1.5) * ok * dt);
   if (s._alfaCiagu !== 0) { s.omega = clamp(s.omega + s._alfaCiagu * dt, -wmax, wmax); s._alfaCiagu = 0; }
   s.kurs = zawin(s.kurs + s.omega * dt);
 
@@ -195,7 +229,7 @@ export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null) {
     // — pion (demo): dysze pionowe, utrzymanie wysokości, granice
     const pion = (w.gora ? 1 : 0) - (w.dol ? 1 : 0);
     if (pion !== 0) s.vz = clamp(s.vz + pion * PION.przysp * dt, -PION.maks, PION.maks);
-    else s.vz = zbliz(s.vz, 0, PION.trzymaj * dt);
+    else if (!glowny || !pionDziobu) s.vz = zbliz(s.vz, 0, PION.trzymaj * dt);
   }
 
   s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;

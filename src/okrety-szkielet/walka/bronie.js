@@ -2,7 +2,7 @@
 //
 // Karta broni gry (`MASTER_WEAPONS`, `src/data/weapons.js`) → parametry rdzenia: lot pocisku (prędkość, zasięg, rozrzut,
 // kadencja, lufy, salwa), prawo trafienia `strzal` (`plyty/bron.js`: obrazenia, promień pchnięcia węzłów, wybuch) i ruch
-// wieży (szybkość obrotu, zakres pochylenia lufy). Liczby obrażeń = `baseDamage` karty (demo szkieletu stroiło płyty
+// wieży (szybkość obrotu; zakres pochylenia lufy daje model wieży). Liczby obrażeń = `baseDamage` karty (demo szkieletu stroiło płyty
 // i belki pod te same liczby: Tempest 12, Yamato L 450, rakieta 1000).
 //
 // GEOMETRIA WIEŻ (`RODZINY_WIEZ`): czop (tx, tz), lufy (y, z), przesunięcie luf, wylot `muzzleX`, zakres pochylenia —
@@ -25,14 +25,19 @@ const PCHNIECIE_ROZMIARU = Object.freeze({ S: 7, M: 9, L: 14, Capital: 26 });
 /**
  * Układ modeli wież (jednostki lokalne; +X przód, +Z w górę, czop w (tx, 0, tz)). `pion` [°] — zakres pochylenia lufy
  * (decyzja użytkownika D2 2026-12-06: górne wieże nie głębiej niż ~8° pod poziom, Yamato −5°). `wyrzutnia` — wylot
- * rakiet w górę (komora pionowa).
+ * rakiet w górę (komora pionowa). `katMin` / `katMax` — ten sam zakres w radianach.
  */
-export const RODZINY_WIEZ = Object.freeze({
+const RODZINY = {
   marsPhobos: Object.freeze({ t: [20, 28], lufy: [[-11, 0], [11, 0]], przes: null, wylot: 46, pion: [-9, 70] }),
   marsValkyrie: Object.freeze({ t: [27, 23], lufy: [[-20, 0], [20, 0]], przes: null, wylot: 71, pion: [-5, 50] }),
   marsHydra: Object.freeze({ t: [2, 19], lufy: [[-9, 0], [9, 0]], przes: null, wylot: 24, pion: [0, 80], wyrzutnia: true }),
   marsFlak: Object.freeze({ t: [3, 14], lufy: [[-5, 0], [5, 0]], przes: null, wylot: 47, pion: [-10, 85] }),
   marsPd: Object.freeze({ t: [5, 13], lufy: [[0, 0]], przes: null, wylot: 20, pion: [-10, 85] }),
+  // Supercapital Terra Novy: w jednostkach okrętu (scripts/blender/supercapital_tn/wieze_gry.py). Wieża główna stoi
+  // odchylona o 5° do tyłu — jej −9° to na wprost 4° pod poziom (z −5° nie sięgała celu przed dziobem).
+  tnGlowna: Object.freeze({ t: [27.72, 13.356], lufy: [[-12.096, 0], [0, 0], [12.096, 0]], przes: null, wylot: 108.36, pion: [-9, 50] }),
+  tnBateria: Object.freeze({ t: [12, 6], lufy: [[-3.9, 0], [3.9, 0]], przes: null, wylot: 45.5, pion: [-8, 70] }),
+  tnDzialko: Object.freeze({ t: [-0.6, 7], lufy: [[0, 0]], przes: null, wylot: 14.1, pion: [-10, 85] }),
   // W jednostkach węzła GLB Iron Skulla. Skala 0,8 Kła jest już w wierzchołkach.
   pirateFang: Object.freeze({ t: [19.2, 8.4], lufy: [[-5.28, 0], [5.28, 0]], przes: null, wylot: 32.48, pion: [-8, 65] }),
   pirateRipper: Object.freeze({ t: [72, 24], lufy: [[-25, 0], [0, 0], [25, 0]], przes: null, wylot: 90.2, pion: [-5, 46] }),
@@ -45,13 +50,17 @@ export const RODZINY_WIEZ = Object.freeze({
   ciws1: Object.freeze({ t: [4.5, 4], lufy: [[0, 0]], przes: null, wylot: 17.5, pion: [-10, 85] }),
   ciws2: Object.freeze({ t: [4.5, 4], lufy: [[0, 0]], przes: null, wylot: 17.5, pion: [-10, 85] }),
   cruise: Object.freeze({ t: [0.5, 8.2], lufy: [[-5, 0], [0, 0], [5, 0]], przes: null, wylot: 15.5, pion: [0, 60], wyrzutnia: true })
-});
+};
+export const RODZINY_WIEZ = Object.freeze(Object.fromEntries(Object.entries(RODZINY).map(([k, r]) =>
+  [k, Object.freeze({ ...r, katMin: r.pion[0] * DEG, katMax: r.pion[1] * DEG })])));
 
 /**
  * Promień wieńca obrotnicy wież Marsa w jednostkach generatora (`wiezeMarsa.js`: `wieniec(R, r, …)`). Okręty Marsa
  * z `wiezeZPodstawy` (pancernik, M-07, M-14) dobierają skalę wieży tak, żeby wieniec wypełnił podstawę z Blendera.
  */
 export const WIENIEC_MARSA = Object.freeze({ marsValkyrie: 39, marsPhobos: 32, marsHydra: 19, marsFlak: 15, marsPd: 13 });
+/** To samo dla wież Terra Novy: na „Aquili” stoją w swoim rozmiarze, na mniejszym okręcie z `wiezeZPodstawy` (jacht) maleją do podstawy. */
+export const WIENIEC_TN = Object.freeze({ tnGlowna: 28, tnBateria: 12.6, tnDzialko: 6.4 });
 
 /** Broń → rodzina modelu 3D (podzbiór `WEAPON3D_FAMILY` obrazu — te bronie, które stoją na gniazdach okrętów). */
 export const RODZINA_BRONI = Object.freeze({
@@ -109,8 +118,7 @@ export function bronOkretu(id) {
     katWyrzutu: id === 'mars_hydra' ? w.launchElevation * DEG : 0,
     salwa: Math.max(1, (w.burstCount | 0) || 1), odstepSalwy: Number(w.burstDelay) || 0.1,
     // wieża
-    obrot, obrotPion: obrot * 0.8,
-    katMin: (R ? R.pion[0] : -8) * DEG, katMax: (R ? R.pion[1] : 70) * DEG
+    obrot, obrotPion: obrot * 0.8
   });
   _cache.set(id, b);
   return b;

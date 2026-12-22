@@ -7,6 +7,12 @@ paths:
   - "scripts/webgpu/radar3d-*"
   - "src/gra/perf/**"
   - "tests/perfGry.test.mjs"
+  - "src/3d/hologram/**"
+  - "src/okrety-szkielet/wnetrznosci/strefy.js"
+  - "tests/hologramOkretu.test.mjs"
+  - "dema/hologram-okretu*"
+  - "dema/hologram-okretu/**"
+  - "scripts/webgpu/hologram-*"
 ---
 
 # Interfejs nowej gry: kokpit, radar, skan X, namiar, znaczniki, celownik (krok 4 planu)
@@ -22,15 +28,17 @@ paths:
   `atmosfera`. Radar otrzymuje składowe styczne. Wysokość w kokpicie jest odległością od gruntu
   do środka kadłuba, a prześwit na panelu lądowania dotyczy najniższego punktu lub podpory.
 - KOKPIT (dzisiejszy, `src/ui/cockpitUI.js` w shadow root `#cockpit-ui-host`) z danymi okrętu z fizyki szkieletu:
-  lewy bark KADŁUB (procent nośności z `ok.wnStan.kadlub`, bez wnętrzności procent płyt) i PRĘDKOŚĆ (łuk = v / v_max trybu napędu: 700 j/s w locie
-  bojowym, `hiper.vmax` w hipercruise'ie, prędkość przelotowa skoku w warpie), prawy TARCZA
-  (HP pola — łuk niebieski) i WYSOKOŚĆ nad płaszczyzną startu (miejsce obrotów; łuk =
+  KADŁUB (procent nośności z `ok.wnStan.kadlub`, bez wnętrzności procent płyt) i TARCZA (HP pola) na hologramie po lewej
+  stronie kopuły (§ „Hologram okrętu i tarczy”) albo, z przełącznikiem „dwa łuki”, na barkach kopuły; na lewym barku
+  PRĘDKOŚĆ (łuk = v / v_max trybu napędu: 700 j/s w locie
+  bojowym, `hiper.vmax` w hipercruise'ie, prędkość przelotowa skoku w warpie), na prawym WYSOKOŚĆ nad płaszczyzną startu (miejsce obrotów; łuk =
   |v pion| / `PION.maks`), pod nią PION ±j/s; nad kopułą linia KURS ··· · KAMERA ZABLOKOWANA / WOLNA · CZĘŚCI n (gdy okręt jest
   w kawałkach) · HIPERCRUISE / WARP (tryb napędu kroku 2). Sloty: 1 / 2 / 3 — grupy wież kroku 3 (działa, bateria główna,
   rakiety: łuk gotowości = gotowe / żywe, grupy w RĘCE świecą; znaczek nad slotem — AUTO / RĘKA dla dział i baterii, SALWA dla
   rakiet — kierowanie ogniem, reguła `walka-3d`; bez modułu walki — broń testowa kroku 1) i X SKAN; w linii nad kopułą
-  CELE n (cele wskazane, w trybie namierzania „NAMIERZANIE · CELE n”). Podpowiedzi obejmują 1 / 2 auto / ręka,
-  3 salwa, 4 Hexlance, 5 / 6 bomby, 7 Supernova, 8 Gungnir i C + LPM cele. Przy Supernovie i superbroniach Atlasa
+  CELE n (cele wskazane, w trybie namierzania „NAMIERZANIE · CELE n”) i STABILIZACJA [L] / STABILIZACJA WYŁ. [L] (żółto)
+  z „· DO PŁASZCZYZNY [Home]” w czasie powrotu (reguła `naped-gry`, „Obrót kadłuba z dysz”). Podpowiedzi obejmują 1 / 2 auto / ręka,
+  3 salwa, 4 Hexlance, 5 / 6 bomby, 7 Supernova, 8 Gungnir, C + LPM cele, L stabilizacja i Home do płaszczyzny. Przy Supernovie i superbroniach Atlasa
   widnieje czas przeładowania w pełnych sekundach. `CelownikSuperbroni` rysuje w nakładce tor przebicia albo odcinek
   ze strzałką kierunku cięcia i odliczanie ładowania (gesty i osie w regule `superbronie-gry`). Reszta
   slotów starej gry ukryta. Kontrolka WARP miga w ładowaniu skoku, świeci w skoku. Karta celu (KADŁUB / TARCZA, odległość
@@ -186,7 +194,8 @@ paths:
 - Encja okrętu wskazuje na `shipPower` i `engineIgn` z lustra. Przycisk pod prędkością wysyła Minus, pole napędu pokazuje fazę zasilania lub zapłonu. Skan X wymaga okrętu w PRACY. Czujniki bierne i sygnatura reagują na zasilanie (reguła `zasilanie-okretu`).
 - Strona (DOM / kanwa): `kokpit.js` (`KokpitGry` — podklasa `CockpitUI`: bez słuchacza Alt, wybór / namiar / opis celu
   przez haki zamiast `window.CockpitBridge`, odczyty i sloty nowej gry), `nakladka.js` (kanwa `#interfejs-nakladka`:
-  skan X, IFF, cel, znaczniki krawędzi, celownik), `modul.js` (klej, haki `src/gra/moduly.js`), `akcje.js`.
+  skan X, IFF, cel, znaczniki krawędzi, celownik), `hologram.js` i `kokpitHologram.js` (hologram okrętu), `modul.js` (klej,
+  haki `src/gra/moduly.js`), `akcje.js`.
 - Rytm: skan, namiar i czujniki — `poKrokuFizyki` (czas fizyki 60 Hz, stoi w pauzie — zegar nakładki skanu też);
   ENCJE (pozy) — `poKamerze` co klatkę obrazu (poza obrazu tej klatki: `okr3d.obrazy[i].rama`, części ~10 Hz), nakładka —
   `poRenderze` co klatkę; radar 10 Hz (od razu po impulsie i zmianie zasięgu), kokpit 30 Hz (z nim `walka.grupy()`),
@@ -302,6 +311,52 @@ paths:
      ich środek z rzutu 3D albo z punktu płaszczyzny pod nimi (do decyzji przy obrazie: koło granicy leży na płaszczyźnie).
   6. Sprawdzanie: WGSL w Node (`tests/kontaktyCzujnikow.test.mjs` — bez `pow`, stałe nazwy bloków, czas budowy), scena
      `czujka` w `gra-zrzuty.mjs` w stanie zablokowanym i wolnym, 0 pipeline'ów synchronicznych, koszt GPU przy 5120 × 1440.
+
+## Hologram okrętu i tarczy (przełącznik F2, wybór użytkownika 2026-12-22)
+
+- Słowa użytkownika: „mysle zeby pasek HP oraz SHIELD zastąpic wizualizacja - model 3d statku pokazujacy uszkodzenia oraz
+  model 3d tarczy”; z czterech propozycji dema wybrał „Jeden hologram”: okręt gracza w powłoce tarczy po lewej stronie
+  kopuły, łuki KADŁUB / TARCZA leżą pod nim jako podstawa, obie liczby stoją pod spodem, a kopuła jest bez tych dwóch łuków.
+- PRZEŁĄCZNIK „Kadłub i tarcza w kokpicie” (`hologramOkretu`, `naZywo`): hologram okrętu (domyślnie) / dwa łuki. TYMCZASOWY:
+  czeka na ocenę użytkownika, czy hologram zostaje — wtedy łuki KADŁUB / TARCZA i ich odczyty na barkach znikają z kodu gry.
+- CO ZNACZY OBRAZ
+  - KADŁUB: barwa płyty (stal → bursztyn → czerwień) = zużycie nośności w jej miejscu, czyli wzór liczby KADŁUB policzony
+    osobno w 9 × 3 strefach, albo ubytek HP samej płyty, gdy większy. Oderwana płyta odlatuje i zostawia dziurę w tym samym
+    miejscu co na okręcie; w dziurze widać szkielet bez zerwanych belek. Odcięta część znika. Rdzeń reaktora widać dopiero,
+    gdy coś mu grozi, stracony silnik albo rdzeń to czerwony pierścień. Pulsuje tylko to, co da się jeszcze uratować: wrak
+    nie pulsuje, a jego ocalałe silniki gasną.
+  - TARCZA ma JEDNĄ pulę HP, więc cała powłoka słabnie naraz (płytki maleją) i nie udaje słabszej burty. Miejsce pokazują
+    błyski trafień i dziury przebicia; rozruch, gaszenie i pęknięcie idą za stanem pola.
+  - POWŁOKA WYGLĄDA JAK POLE W GRZE — dziś te same płytki-heksy (`plytkiTarczy`). Użytkownik odchodzi od heksów (decyzja
+    2026-12-22, reguła `tarcze`, „Demo «Tarcza bez heksów»”): przy porcie wybranego wyglądu pola hologram dostaje ten sam.
+  - Model stoi zawsze tak samo: dziób w prawo, widok z prawej burty, od rufy i z góry. Lewą burtę widać słabiej.
+- DANE: HP płyt i belek żyje tylko w workerze, więc strefy liczy rdzeń (`src/okrety-szkielet/wnetrznosci/strefy.js`) i dosyła
+  w paczce migawki bajty okrętu gracza (`uszkodzenia`: 27 stref, potem ubytek HP każdego obiektu) — tylko po zmianie, nie
+  częściej niż co 0,08 s czasu fizyki, po resecie od nowa. Reszta z lustra: oderwane płyty, belki, części, `wnStan`, `tarcza`;
+  trafienia z `fiz.walka.zd` (pakiet raz). Hologram niczego w lustrze nie zmienia.
+- OBRAZ (`src/3d/hologram/`; `poszycie.js` tnie LOD 1 okrętu i przypisuje trójkąty prawdziwym płytom): własna mała scena →
+  własny cel (HalfFloat, MSAA 4, mipmapy) → kwad na kanwie PO poście `Core3D.render()`, pod DOM-em kokpitu, barwy od razu
+  w wartościach ekranu. KRYCIE NIE ZALEŻY OD JASNOŚCI: przygaszenie ściemnia barwy, ale kadłub, powłoka i podstawa mają stały
+  ciemny podkład w swoim kształcie — gra zaczyna się nad jasną drogą stoczni i tam hologram też ma być czytelny (zasada
+  „CZYTELNOŚĆ NA JASNYM TLE”). Mały widok (poniżej ~720 px celu) przygasza szkielet i linie, żeby dziura była ciemna.
+- KLEJ: `src/gra/interfejs/hologram.js` (`HologramKokpitu`: bryła, miejsce `UKLAD_HOLOGRAMU` w jednostkach kokpitu, zdarzenia,
+  rytm) i `kokpitHologram.js` (`KokpitHologramu` nad `KokpitGry`: kopuła bez dwóch łuków, miejsce liczb). Prostokąt hologramu
+  jest strefą interfejsu nr 8 — omijają go napisy nakładki, namierzanie ciał i kadr bitwy. RADAR 3D w kopule nie zależy od
+  przełącznika: zmienia się tylko pierścień wokół tarczy i miejsce liczb, płótno `#radar3d` stoi tak samo (tryb `radar` narzędzia).
+- RYTM: okręt rysuje się ~60 razy na sekundę, kwad z ostatnim obrazem w każdej klatce (kanwa jest malowana od nowa). Czas gry
+  strony — w pauzie hologram stoi. W spokoju świeci na 70%, trafienie zapala go na 4 s. Rozgrzewka po pierwszym renderze
+  strony, pod kurtyną (`Core3D.warmup.run`); do jej końca hologram nic nie rysuje. Koszt przy 5120 × 1440 (tryb `koszt`
+  narzędzia): karta do 0,05 ms, CPU ~0,2 ms na klatkę; na wolnym taktowaniu karty do ~0,25 ms.
+- PO PRZERWIE (łuki, H, reset) `przywiaz` bierze stan okrętu od nowa: co już zniszczone, znika bez odlotów.
+- BRAK BRYŁY ALBO BŁĄD (nie ma `assets/lod3d/<klucz>-lod1.bin` / `-lod2.bin` albo tarczy modelu, wyjątek w klatce, nieudana
+  rozgrzewka) → na kopułę wracają łuki, powód w `stats().uwagi` albo `bledy`. Nowy okręt gracza potrzebuje obu plików LOD.
+- DEMO wariantów `dema/hologram-okretu.html` na tym samym kodzie z `src/` (klawisze 0–4: łuki, dwa modele, jeden hologram, rzut
+  z góry, mały przy kursorze); obrażenia kadłuba są w nim × 7 (`MNOZNIK_DEMA`).
+- SPRAWDZANIE: `node --test tests/hologramOkretu.test.mjs` (strefy = liczba KADŁUB, migawka, poszycie, WGSL w Node, klej, zmiana
+  okna na atrapie karty `tests/helpers/atrapaGpu.mjs`);
+  gra — `node scripts/webgpu/hologram-gra.mjs [--start stocznia|kosmos] [--tryby start,przelacznik,radar,tla,walka,uszkodzenia,smierc,okno,oknoSeria,koszt]
+  [--okret supercapital-tn] [--rozm 5120x1440]`; demo — `node scripts/webgpu/hologram-okretu-demo.mjs [--tryby …]`; hak
+  `__gra.interfejs.hologram()`.
 
 ## Nakładka wydajności (P)
 

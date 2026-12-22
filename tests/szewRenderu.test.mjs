@@ -45,10 +45,16 @@ const SUFITY = {
   'import:src/game/engineIgnition.js': 6, // 2026-12-18 okręty szkieletu: +1 — okretySzkielet/zasilanie.js, żar dysz, strugi i dym z engineIgn lustra (czyste funkcje klasy A); 2026-12-13 krok 0 nowej gry: korzenie strażnika = gra.html + strony dem + cały kod obrazu (dawniej index.html starej gry) — +1 src/3d/hallGas3d/hallGas3d.js (demo gazu hali); liczby ze starego zakresu bez zmian; 2026-12-04 żar dysz modelu: +1 — shipModels3DGame.js gasi wnętrza dysz (E_ENGINE, materiał `zar` modeli z Blendera) za mocą strugi z automatu zapłonu (enginePlumeScale na lustrze `engineIgn`, ta sama czysta funkcja co struga MAIN), klasa A
   'import:src/game/fxRandomGame.js': 1, // 2026-10-15 RW-20 (rw-bronie): strumień losowy gry dla modułów kanwy wątku głównego (collisionSparks; canvasParticleSystem usunięty 2026-12-03)
   'import:src/game/haloRingPlanets.js': 2,
+  'import:src/game/earthBiteShape.js': 1, // 2026-12-22 wzór gryzu przeniesiony z src/3d (czysty rdzeń: liczy z niego fizyka lotu), obraz bierze go przez src/3d/earthBiteShape.js, klasa A
+  'import:src/game/planeta21/pole.js': 3, // 2026-12-22 Ziemia w skali lotu (src/3d/ziemiaLot): te same osie szumu, skale i próbka gruntu co fizyka, klasa A
+  'import:src/game/planeta21/ziemiaGryz.js': 3, // 2026-12-22 Ziemia w skali lotu: rama i rzeźba gryzu z jednego źródła dla fizyki i obrazu, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, typ węzła przemysłowego z numeru przęsła, ten sam co przy starcie
   'import:src/game/ringStocznia/bramy21.js': 3, // P21, wspólne osie bram, kierunki na tablicach i łuki przelotów
-  'import:src/game/ringStocznia/dzielnice21.js': 8, // P21, jeden profil w metrach dla gruntu, budynków, ruchu i cieni
+  'import:src/game/ringStocznia/dzielnice21.js': 9, // P21, jeden profil w metrach dla gruntu, budynków, ruchu i cieni; 2026-12-22 +1 miejscePlanu.js — wymiary planu do odwrotności ramy miasta na karcie, klasa A
   'import:src/game/ringStocznia/ruchPromow21.js': 1, // P21, kilometraż promów na zamkniętych liniach
+  'import:src/game/ringStocznia/lampyUlic21.js': 1, // P21, latarnie planu: jedna lista dla karty i testów, stałe wzoru światła
+  'import:src/game/ringStocznia/odbiciaPlanu21.js': 1, // P21, światło odbite miasta: stałe kerneli, piramida wysokości, tabela tarasu i harmonogram okna — czyste funkcje planu i miejsca oka, klasa A
+  'import:src/game/ringStocznia/miejscePlanu21.js': 1, // P21, oko kamery nad planem miasta (double, raz na klatkę) dla uniformów miejscePlanu.js — czysta funkcja, klasa A
   'import:src/game/ringStocznia/ruchUlic21.js': 3, // P21, wczytanie dróg, ruch aut i przejścia dla pieszych ze światłami
   'import:src/game/hullBodies.js': 8,
   'import:src/game/hullCraters.js': 1,

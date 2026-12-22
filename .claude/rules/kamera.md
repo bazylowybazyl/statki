@@ -60,6 +60,12 @@ paths:
   W grze wybierz w F2 podejście „R01 · pod dworcem” albo „G0001 · między terminalami” i przytrzymaj W.
   Zmiana trybu kamery w F2 działa bez przenoszenia okrętu.
 
+## Nowa gra: najbliższe zbliżenie
+
+- Okręt gracza od 900 j. wzwyż: 3 px/j. (`KAMERA_GRY.zoomMax`). Krótszy (jacht, fregata, niszczyciel): `ustawZblizenie` liczy je
+  z długości i wysokości kadłuba, tak żeby oko zablokowanej kamery zostało nad najwyższym punktem, a wolna dochodzi do 24 px/j.
+  Powrót z wolnej ścina zoom do granicy zablokowanej. Wartości: `k.zoomMax`, `k.zoomMaxWolna`; nie czytać stałej wprost.
+
 ## Nowa gra: kadr bitwy (2026-12-14)
 
 - Zgłoszenie: po zasięgach broni ×4 (Tempest 9000 j., Yamato 12 000 j.) wróg z AI trzymał ~6,3 tys. j., a kadr zablokowanej

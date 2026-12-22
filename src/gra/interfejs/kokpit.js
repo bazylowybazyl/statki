@@ -54,7 +54,7 @@ const CSS_GRY = `
   /* prawa kolumna (karta celu, wyniki skanu) pod panelem celów podróży kroku 2 (prawy górny róg; wysokość panelu
      w zmiennej --pod-napedem hosta — ResizeObserver w modul.js) */
   .hud-col.right { top: max(calc(16 * var(--u)), var(--pod-napedem, 0px)); max-height: calc(100% - max(calc(16 * var(--u)), var(--pod-napedem, 0px)) - 110 * var(--u)); }
-  .gra-linia .wolna { color: #ffd27a; } .gra-linia .czesci { color: #ff8a6a; } .gra-linia .pd-wyl { color: #ff8a6a; } .gra-linia:empty { display: none; }
+  .gra-linia .wolna { color: #ffd27a; } .gra-linia .czesci { color: #ff8a6a; } .gra-linia .pd-wyl { color: #ff8a6a; } .gra-linia .stab-wyl { color: #ffd27a; } .gra-linia:empty { display: none; }
   .slot.w-reku .slot-icon, .slot.w-reku .slot-name { color: #ffb070; filter: drop-shadow(0 0 5px rgba(255, 140, 60, .9)); }
 `;
 
@@ -109,7 +109,7 @@ export class KokpitGry extends CockpitUI {
       el.title = 'Jeszcze nie w nowej grze';
     }
     const hints = sh.querySelector('.key-hints');
-    if (hints) hints.innerHTML = '<span><kbd>1</kbd><kbd>2</kbd>Auto / ręka</span><span><kbd>3</kbd>Salwa</span><span><kbd>4</kbd>Hexlance<b class="czas-hexlance"></b></span><span><kbd>5</kbd><kbd>6</kbd>Bomby</span><span><kbd>7</kbd>Supernova<b class="czas-supernovy"></b></span><span><kbd>8</kbd>Gungnir<b class="czas-gungnira"></b></span><span><kbd>C</kbd>+LPM Cele</span><span><kbd>X</kbd>Skan</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span><span><kbd>P</kbd>Wydajność</span><span><kbd>Pause</kbd>Pauza</span>';
+    if (hints) hints.innerHTML = '<span><kbd>1</kbd><kbd>2</kbd>Auto / ręka</span><span><kbd>3</kbd>Salwa</span><span><kbd>4</kbd>Hexlance<b class="czas-hexlance"></b></span><span><kbd>5</kbd><kbd>6</kbd>Bomby</span><span><kbd>7</kbd>Supernova<b class="czas-supernovy"></b></span><span><kbd>8</kbd>Gungnir<b class="czas-gungnira"></b></span><span><kbd>C</kbd>+LPM Cele</span><span><kbd>X</kbd>Skan</span><span><kbd>L</kbd>Stabilizacja</span><span><kbd>Home</kbd>Do płaszczyzny</span><span><kbd>T</kbd>Namierz / zwolnij</span><span><kbd>Tab</kbd>Następny cel</span><span><kbd>H</kbd>Ukryj interfejs</span><span><kbd>P</kbd>Wydajność</span><span><kbd>Pause</kbd>Pauza</span>';
     this.hexlance = hints?.querySelector('.czas-hexlance');
     this.gungnir = hints?.querySelector('.czas-gungnira');
     this.supernova = hints?.querySelector('.czas-supernovy');
@@ -117,7 +117,7 @@ export class KokpitGry extends CockpitUI {
     const linia = document.createElement('div');
     linia.className = 'gra-linia';
     this.els.cluster?.appendChild(linia);
-    this.liniaGry = { el: linia, kurs: span(linia), kamera: span(linia), czesci: span(linia, 'czesci'), naped: span(linia), cele: span(linia, 'cele'), pd: span(linia, 'pd') };
+    this.liniaGry = { el: linia, kurs: span(linia), kamera: span(linia), czesci: span(linia, 'czesci'), naped: span(linia), cele: span(linia, 'cele'), pd: span(linia, 'pd'), stab: span(linia, 'stab') };
     // wpisy startowe starej gry (Alt, łączność, CapsLock) nie dotyczą nowej gry
     this.logs.length = 0;
     this.renderFeed();
@@ -161,6 +161,8 @@ export class KokpitGry extends CockpitUI {
     pisz(l.cele, o.cele || ''); l.cele.hidden = !o.cele;
     // obrona punktowa: „PD 19/19” (żywe / wszystkie lufy CIWS), wyłączona albo w skoku — na czerwono
     pisz(l.pd, o.pd || ''); l.pd.hidden = !o.pd; l.pd.classList.toggle('pd-wyl', !!o.pdWyl);
+    // stabilizacja obrotu (L) i powrót do płaszczyzny gry (Home); wyłączona — na żółto
+    pisz(l.stab, o.stab || ''); l.stab.hidden = !o.stab; l.stab.classList.toggle('stab-wyl', !!o.stabWyl);
     if (this.els.spRpm && this.els.spRpm.textContent !== o.wys) this.els.spRpm.textContent = o.wys;
     if (this.els.spGearWrap && this.els.spGearWrap.textContent !== o.pion) this.els.spGearWrap.textContent = o.pion;
     // broń w ręku świeci; znaczek slotu: AUTO / RĘKA (działa i bateria), SALWA (rakiety — klawisz 3)

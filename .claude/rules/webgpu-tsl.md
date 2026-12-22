@@ -69,6 +69,8 @@ Port renderu z WebGL na WebGPU jest zakończony (zadania 01–24, 2026-09-28). H
   Dawny harness scen starej gry (`zrzuty.mjs`: sceny deterministyczne, bazy z tagu `webgl-baseline`, `--uuid osobne`, haki
   `window.DevScene`) poszedł z nią do tagu `checkpoint-stara-gra-2026-12-13` (krok 0 nowej gry, 2026-12-13); opis baz:
   `docs/webgpu/README.md`. Testy: `node scripts/pelne-testy.mjs` (cały zestaw), pojedynczo `node --test tests/x.test.mjs`, i `npm test`.
+  Rysunek bez karty: `tests/helpers/atrapaGpu.mjs` — prawdziwy `WebGPURenderer` w Node na atrapie urządzenia, wyłapuje wyjątki JS
+  i użycie zniszczonej tekstury (np. po zmianie wielkości celu); wzór w `tests/hologramOkretu.test.mjs`.
 
 - **Resize celów:** `src/3d/renderTargetResize.js` (`resizeRenderTarget`) — `RenderTarget.setSize` r183 zwalnia GPUTexture przez `dispose` celu, bez zmiany `texture.version`; stare wiązania próbkowania nie widzą utraty zasobu. Zmieniony rozmiar → `needsUpdate` wszystkich tekstur celu + `renderer.initRenderTarget` przy gotowym GPU. To obowiązuje także nieaktywne cele (DIST w menu, halo poza kadrem): uniform wyłączający odczyt nie usuwa wiązania shadera. Bez tego przebudowa grupy wiązań po resize może rzucić `Cannot read properties of undefined (reading 'mipLevelCount')`. Test: `tests/renderTargetResize.test.mjs`; stres w grze: `node scripts/webgpu/resize-gra.mjs` (menu / gra / wyłączone efekty, rozmiar i DPR, oba pipeline'y postu).
 
@@ -137,7 +139,7 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   `undefined` daje `texture(undefined)` i błąd budowy cienia (tak padał zamiennik `ShaderMaterial` rzucający cień);
   (18) `material.clippingPlanes` WebGPURenderer ignoruje, a `ClippingGroup` wkłada płaszczyzny do `uniformArray` grupy
   „render” z kontekstu obiektu, który ZBUDOWAŁ program — grupy o tym samym kluczu materiału i liczbie płaszczyzn tną się
-  płaszczyznami pierwszej; cięcie per obiekt = maska TSL (`maskNode`, płaszczyzny per obiekt w `onObjectUpdate`, wzór
+  płaszczyznami pierwszej; cięcie per obiekt = maska TSL (`maskNode` — działa tylko bez własnego `fragmentNode`, przy nim `Discard` w środku; płaszczyzny per obiekt w `onObjectUpdate`, wzór
   `_getShellClipNodes` w `destruction3D.js`); (19) węzły passa cienia powstają PER OBIEKT materiału z `map`
   (`reference('map', …, material)`), więc każdy świeży klon = budowa NodeBuildera cienia w klatce użycia — klon z tą samą
   mapą może dostać wpis oryginału (`_shareShadowNodes`, pola prywatne three, z osłoną); (20) zwykłe `compileAsync` nie
@@ -155,7 +157,8 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
 
 - **Pułapki TSL z zadania 10 (hala K-7, ringi-archetypy):** (24) wiele siatek jednego materiału (partie, dzielnice) —
   `Mesh` z `InstancedBufferGeometry`, nie `InstancedMesh` (jego uuid wchodzi do klucza programu: osobny NodeBuilder na
-  siatkę; ~100 partii ringu Fable); (25) `uniformArray` dostaje nazwę bufora z id węzła (`NodeBuffer_<id>`) — różne
+  siatkę; ~100 partii ringu Fable, 106 części wież nowej gry); wszystkie siatki z TYM SAMYM zestawem atrybutów, bo w kluczu są
+  nazwy wszystkich, także tych, których materiał nie czyta (wzór: `src/3d/okretySzkielet/wieze3D.js`); (25) `uniformArray` dostaje nazwę bufora z id węzła (`NodeBuffer_<id>`) — różne
   egzemplarze grafu (trzy ringi, przebudowa jakości) dają różny WGSL i osobne moduły; `.setName('stała')` = wspólny kod;
   (26) `dFdy` TSL generuje `-dpdy` (oś y jak w GL) — dla `textureGrad` bez znaczenia, w formułach ze znakiem pamiętaj;
   (27) wiersz parzystości GLSL ↔ TSL buduj na wejściach jak w materiale: FXC zwija stałe (`(x − 200) + 3,7` → `x − 196,3`),
@@ -233,6 +236,8 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   w pętli marszu: 8,6 mln wywołań `getNodeType`, ~0,9 s na bryłę, ~11 s CPU workera na ekranie ładowania; po `gasVar(typ,
   wyrażenie)` (`src/3d/gas/gasVolume.js`) — 62 tys., ~0,03 s. `.toVar()` WYRAŻENIA w pętli albo w funkcji wołanej wiele razy
   = ta pułapka; strażnik liczy wywołania `getNodeType` (deterministyczne, nie czas ściany — `tests/gasVolumeBuild.test.mjs`).
+  Od 2026-12-22 `src/3d/tsl/pamiecTypow.js` (import w `core3d.js`) pamięta typ węzła w fazie `generate`: planeta buduje się
+  o 40% krócej, a WGSL jest identyczny. Fazy wcześniejszych nie obejmuje (typ może się w nich zmienić), więc zmienne ze stałą zostają.
 
 - **Pułapka r183 z gwiazd tła (2026-11-03):** (41) `material.transparent = true` przenosi siatkę do listy przezroczystych,
   którą three rysuje PO WSZYSTKICH nieprzezroczystych tego `render()` — `renderOrder` sortuje tylko w obrębie listy.
@@ -283,6 +288,20 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   od zer (`new THREE.Vector4(0, 0, 0, 0)` — wzór `bakeUniforms`, `planetGenBake.tsl.js`), flagi włączające gałąź nie
   w składowej, która domyślnie jest 1. Sprawdzanie: ten sam rysunek dwa razy po kompilacji, odczyt celu
   (`readRenderTargetPixelsAsync`) — pierwszy ma być równy drugiemu.
+
+- **Pułapka r183 z gruntu w mniejszej rozdzielczości (2026-12-22):** (47) zmiana samej czwartej składowej uniformu `Vector4`
+  nie trafiała na kartę: `UniformsGroup.updateVector4` porównuje `w` z `offset + 4` zamiast `+ 3`. Zależnie od układu
+  bufora jeden materiał dostawał nową wartość, a drugi z tym samym uniformem trzymał starą (cień okrętu nad pustym gruntem).
+  Naprawia to raz `Core3D._fixVector4Uniforms` (test `tests/uniformyVector4.test.mjs`). Dema z własnym rendererem poprawki nie mają.
+
+- **Pułapka r183 z odbić na kadłubach (2026-12-22):** (48) `clone()` materiału węzłowego (`NodeMaterial.copy`) przenosi węzły
+  i stan rysowania, a ZWYKŁE pola zostawia domyślne, bez błędu: `envMap`, `envMapIntensity`, `envMapRotation`, `roughness`,
+  `metalness`, `color`… Płyty okrętów przez to niczego nie odbijały. Kopia przez `klonZHakami` (`swiatloKadluba.js`) albo pola
+  ustawione po `clone()`. Druga połowa: klucz programu zawiera z tekstury tylko rodzaj i filtry, a `EnvironmentNode` wiąże na stałe
+  mapę materiału, który zbudował program pierwszy — dwa materiały na tych samych węzłach z różnymi `envMap` rysują tę samą mapę.
+  Numer tekstury do `customProgramCacheKey` (wzór `osobneMapy`) = osobna budowa na mapę: tanie przy jednym grafie, drogie przy
+  `InstancedMesh` (uuid w kluczu, budowa na siatkę). Sprawdzanie: wiązania obiektu renderu (`getBindings()`) na atrapie karty, wzór
+  w `tests/cienCial.test.mjs`.
 
 ## Rozgrzewka pipeline'ów (`Core3D.warmup`)
 

@@ -131,6 +131,29 @@ test('panel: F2 bez kolizji i bez domyślnej przeglądarki, moduł na liście, �
   assert.equal(R.wybor('orbity'), 5, 'klik opcji przeladuj nic nie zapisuje');
   m.wybierz('orbity', 5);
   assert.equal(m.oczekujace.has('orbity'), false);
+  // kilka przełączników „przeladuj” naraz (prośba użytkownika 2026-12-21): jedno „Zastosuj” zapisuje wszystkie, przeładowanie RAZ
+  assert.equal(adresBezParametru('http://x/gra.html?orbity=5&ziarno=3&proba=b', ['orbity', 'proba']), 'http://x/gra.html?ziarno=3');
+  assert.equal(adresBezParametru('http://x/gra.html?ziarno=3', ['orbity', 'proba']), null);
+  R.dodaj({ id: 'proba', nazwa: 'Próba', opis: '', opcje: [{ wartosc: 'a', etykieta: 'A' }, { wartosc: 'b', etykieta: 'B' }], domyslna: 'a', tryb: 'przeladuj' });
+  const przeladowania = [];
+  m._przeladuj = (ids) => przeladowania.push(ids);
+  assert.equal(m.zastosuj(), false, 'bez zaznaczeń — bez przeładowania');
+  m.wybierz('orbity', 1); m.wybierz('proba', 'b');
+  assert.equal(m.oczekujace.size, 2);
+  assert.equal(R.wybor('orbity'), 5); assert.equal(R.wybor('proba'), 'a');
+  assert.equal(m.zastosuj('inny'), false, 'id spoza zaznaczonych — nic');
+  assert.equal(m.zastosuj(), true);
+  assert.deepEqual(przeladowania, [['orbity', 'proba']], 'jedno przeładowanie dla obu');
+  assert.equal(R.wybor('orbity'), 1); assert.equal(R.wybor('proba'), 'b');
+  assert.equal(R.wartosc('orbity'), 5, 'gra działa z wartością startu do przeładowania');
+  assert.equal(m.oczekujace.size, 0);
+  // anuluj jeden / wszystkie
+  m.wybierz('orbity', 10); m.wybierz('proba', 'b');
+  assert.equal(m.oczekujace.size, 2);
+  m.anuluj('orbity');
+  assert.deepEqual([...m.oczekujace.keys()], ['proba']);
+  m.anuluj();
+  assert.equal(m.oczekujace.size, 0);
   // start.js bierze skalę z rejestru, nie wprost z adresu
   const start = readFileSync(new URL('../src/gra/start.js', import.meta.url), 'utf8');
   assert.match(start, /przelaczniki\.dodaj\(PRZELACZNIK_SKALI_UKLADU\)/);

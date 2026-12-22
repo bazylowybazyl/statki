@@ -29,6 +29,9 @@
 // względny co kadłub) najpierw w POLE (`wejscieOdcinka` — początek odcinka wewnątrz pola nie wchodzi: pocisk z własnego
 // pola, po przelocie przez dziurę); wejście poza dziurą zatrzymuje pocisk, rakietę albo wiązkę na polu (zdarzenie
 // `ZD_TARCZA`, obrażenia do HP tarczy, energia do przebicia), kadłub tego okrętu się nie liczy.
+//
+// WODA PLANETY (`wodaPlanety.js`, tylko z `sc.planeta21`): lustro przecięte przez odcinek kroku albo wiązkę skraca go — okręt
+// i maszyna przed wodą dalej obrywają, za nią nie; pocisk ginie ze zdarzeniem `ZD_WODA`.
 import { MASTER_WEAPONS, shieldImpactClass } from '../../data/weapons.js';
 import { shipPowerOn } from '../../game/shipPower.js';
 import { TarczaOkretu, tarczaModelu, KLASA_TARCZY } from '../tarcze/tarcza.js';
@@ -43,6 +46,7 @@ import { MaleCele, RODZAJ_MALEGO, MALE_CELE, wrogieI } from './maleCele.js';
 import { hpRakiety, promienRakiety, wiezaPd, wiezaPdBezCelu, krokObronyOkretu, stanObrony, PD_BRONI, PD_OBRAZENIA, trafienieMalych,
   promienWMale, TRYB_PD, PD_FLAK, odlamkiFlaku } from './obronaPunktowa.js';
 import { indeksStrony } from '../ai/strony.js';
+import { WodaPlanety, ZD_WODA } from './wodaPlanety.js';
 const STRONA_GRACZA = indeksStrony('gracz');
 import { POZA_FLOAT } from '../plyty/plyty.js';
 import { MAX_MOC } from '../plyty/mocowania.js';
@@ -283,7 +287,7 @@ export class Walka {
     // strony pocisku dla wszystkich filtrów (PD: małe cele i okręty tylko wrogie; przy myśliwcach — ich IFF bez drugiej tablicy)
     this.stronaP = new Uint8Array(N);
     this._pdIdx = new Int32Array(MALE_CELE.maks).fill(-1);
-    this._mw = new Float64Array(2); this._segPd = new Float64Array(6);
+    this._mw = new Float64Array(2); this._segPd = new Float64Array(6); this._segWody = new Float64Array(6);
     this._pdZycie = new Float64Array(1);
     this._pdDlugosc = new Float64Array(1);              // długość następnej wiązki PD [j.] (do celu z zapasem; 0 — zasięg broni)                // życie następnego pocisku PD [s] (do celu z zapasem; 0 — lot broni)
     this._zestrzWLocie = 0;                             // rakiety zestrzelone w pętli pocisków (zdjęcie na jej końcu)
@@ -294,6 +298,8 @@ export class Walka {
     this.strzaly = new Float64Array(WALKA.maksZdarzen * ZD_STRZAL); this.nStrzalow = 0;
     this.trafienia = new Float64Array(WALKA.maksZdarzen * ZD_TRAF); this.nTrafien = 0;
     this.tarczeZd = new Float64Array(WALKA.maksZdarzen * ZD_TARCZA); this.nTarcz = 0;
+    this.woda = new WodaPlanety(N);
+    this.wodaZd = new Float64Array(WALKA.maksZdarzen * ZD_WODA); this.nWody = 0;
     this._pkt = new Float64Array(3);           // punkt ostatniego trafienia `_zderzenie` (kadłub albo pole) — koniec wiązki
     this.los = prng(0x3c0a7);
     this._bezRuchu = false;
@@ -301,7 +307,7 @@ export class Walka {
     this.licz = { strzaly: 0, trafienia: 0, pudla: 0, msKrok: 0, msMax: 0, testyOkretow: 0, promienie: 0, msPromienie: 0, wlasnyTor: 0, torTesty: 0,
       trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0, zestrzelone: 0, pdStrzaly: 0, pdTrafienia: 0, pdLimit: 0, pdWlasnyTor: 0, pdLinia: 0,
       // los rakiet (narzędzia: salwa policzona do końca — wystrzelone = zestrzelone + kadłub + tarcza + próżnia + koniec życia)
-      rakWystrzelone: 0, rakKadlub: 0, rakTarcza: 0, rakProznia: 0, rakKoniec: 0, rakObok: 0, rakRozdzielone: 0,
+      rakWystrzelone: 0, rakKadlub: 0, rakTarcza: 0, rakProznia: 0, rakKoniec: 0, rakObok: 0, rakRozdzielone: 0, rakWoda: 0, woda: 0,
       maszynySpodPola: 0, maszynyPrzezDziure: 0, maszynyBezPola: 0 };
   }
 
@@ -328,7 +334,7 @@ export class Walka {
   }
   /** Zdarzenia kroku od nowa: na początku kroku i w workerze PRZED rozkazem z wynikiem (wynik niesie tylko zdarzenia
    *  rozkazu — inaczej zdarzenia ostatniego kroku szły do strony drugi raz). */
-  zerujZdarzenia() { this.nStrzalow = 0; this.nTrafien = 0; this.nTarcz = 0; }
+  zerujZdarzenia() { this.nStrzalow = 0; this.nTrafien = 0; this.nTarcz = 0; this.nWody = 0; }
   /** Pole okrętu istnieje: przełącznik sceny i okręt działa (wrak — bez tarczy; gracz zawsze). */
   _poleIstnieje(ok) { return !!this.sc.tarczeWl && shipPowerOn(ok) && (ok === this.sc.gracz ? !ok.zniszczony : ok.dzialajacy); }
   /** Lot broni po nastawach (pamięć id → lot; bez alokacji w kroku). */
@@ -543,9 +549,11 @@ export class Walka {
   _lotPociskow() {
     const L = this.sc.okrety, R = this.rakiety;
     this._wLocie = true;
+    const wp = this.sc.planeta21?.pole ? this.sc.planeta21 : null, wk = this.woda.kiedy, SG = this._segPd;
     let i = 0;
     while (i < this.n) {
       const ri = this.rak[i];
+      let mokro = false;
       let x0 = this.px[i], y0 = this.py[i], z0 = this.pz[i], x1, y1, z1;
       if (ri >= 0) {
         // zestrzelona przez obronę punktową (zdarzenie już poszło w `rakietaZestrzelona`) — bez wybuchu na celu
@@ -567,15 +575,21 @@ export class Walka {
         if (!this.uzbr[i]) this._uzbroj(i, x1, y1, z1);
         this.vx[i] = r.vx; this.vy[i] = r.vy; this.vz[i] = r.vz;
         if (this.rakSlot[ri] >= 0) this.male.przesun(this.rakSlot[ri], this.rakGen[ri], x1, y1, z1, r.vx, r.vy, r.vz);
-        if (wyb && !this._zderzenie(i, x0, y0, z0, x1, y1, z1) && !this._wybuchObok(i, x1, y1, z1)) {
+        if (wp && (wyb || this.wiek[i] >= Math.abs(wk[i]))) {
+          SG[0] = x0; SG[1] = y0; SG[2] = z0; SG[3] = x1; SG[4] = y1; SG[5] = z1;
+          mokro = this.woda.odcinek(wp, i, this.wiek[i], SG, 1200);
+          if (mokro) { x1 = SG[3]; y1 = SG[4]; z1 = SG[5]; }
+        }
+        if (wyb && !mokro && !this._zderzenie(i, x0, y0, z0, x1, y1, z1) && !this._wybuchObok(i, x1, y1, z1)) {
           // zapalnik zbliżeniowy w próżni — wybuch bez celu (obraz: trafienie w przestrzeń); rakieta maszyny
           // rani maszyny wroga w promieniu
           if (BRON_MASZYN[this.bron[i]] && this.sc.mysliwce) { const d = MASTER_WEAPONS[ID_BRONI[this.bron[i]]]; if (d) this.sc.mysliwce.wybuch(x1, y1, z1, Number(d.explosionRadius) || 40, Number(d.baseDamage) || 100, this.stronaP[i]); }
           this._zdTraf(x1, y1, z1, 0, 0, 0, 0, 0, 0, this.bron[i], -1, 0, RODZAJ.RAKIETA, this.strzelec[i]);
           this.licz.rakProznia++;
+          if (wp) this._wybuchNadWoda(wp, i, x1, y1, z1);
           this._usun(i); continue;
         }
-        if (wyb) { this._usun(i); continue; }
+        if (wyb && !mokro) { this._usun(i); continue; }
       } else {
         x1 = x0 + this.vx[i] * DT; y1 = y0 + this.vy[i] * DT; z1 = z0 + this.vz[i] * DT;
         const az = this.az[i];
@@ -583,8 +597,11 @@ export class Walka {
         // pocisk obrony punktowej: najpierw małe cele wrogie strzelcowi (ruch względny, zapalnik CIWS w myśliwce), okręty —
         // tylko do miejsca trafienia (tarcza / kadłub obcego okrętu przed celem zatrzymuje pocisk jak każdy inny)
         const bi = this.bron[i];
-        const SG = this._segPd;
         SG[0] = x0; SG[1] = y0; SG[2] = z0; SG[3] = x1; SG[4] = y1; SG[5] = z1;
+        if (wp && this.wiek[i] >= Math.abs(wk[i])) {
+          mokro = this.woda.odcinek(wp, i, this.wiek[i], SG, 0);
+          if (mokro) { x1 = SG[3]; y1 = SG[4]; z1 = SG[5]; }
+        }
         const maly = PD_BRONI[bi] && this.male.ile > 0 && trafienieMalych(this.male, this.stronaP[i], bi, SG, this._mw, this.strzelec[i]);
         const zegar = PD_FLAK[bi] && this.wiek[i] + DT >= this.zycie[i];
         if (maly || zegar) {
@@ -616,6 +633,7 @@ export class Walka {
         }
       }
       if (this._zderzenie(i, x0, y0, z0, x1, y1, z1)) { this._usun(i); continue; }
+      if (mokro) { if (ri >= 0) this.licz.rakWoda++; this._zdWoda(i, x1, y1, z1, 1); this._usun(i); continue; }
       this.px[i] = x1; this.py[i] = y1; this.pz[i] = z1;
       this.wiek[i] += DT;
       if (this.wiek[i] > this.zycie[i]) { this.licz.pudla++; if (ri >= 0) this.licz.rakKoniec++; this._usun(i); continue; }
@@ -654,7 +672,7 @@ export class Walka {
       this.strzelec[i] = this.strzelec[j]; this.mocObj[i] = this.mocObj[j]; this.serial[i] = this.serial[j]; this.rak[i] = this.rak[j]; this.uzbr[i] = this.uzbr[j];
       this.stronaP[i] = this.stronaP[j]; this.az[i] = this.az[j];
     }
-    this.rak[j] = -1; this.az[j] = 0;
+    this.rak[j] = -1; this.az[j] = 0; this.woda.przenies(i, j);
   }
 
   /**
@@ -844,8 +862,12 @@ export class Walka {
   wiazkaZewnetrzna(id, px, py, pz, dx, dy, dz, zasieg, strona, vx, vy, vz) {
     const bi = indeksBroni(id);
     if (bi < 0 || this.n >= WALKA.maksPociskow) return;
-    const x1 = px + dx * zasieg, y1 = py + dy * zasieg, z1 = pz + dz * zasieg;
+    let x1 = px + dx * zasieg, y1 = py + dy * zasieg, z1 = pz + dz * zasieg;
     const j = this.n;     // tymczasowy pocisk na końcu puli (bez zwiększania n)
+    const SW = this._segPd;
+    SW[0] = px; SW[1] = py; SW[2] = pz; SW[3] = x1; SW[4] = y1; SW[5] = z1;
+    const mokro = this._wiazkaWWode(j, SW);
+    if (mokro) { x1 = SW[3]; y1 = SW[4]; z1 = SW[5]; }
     this.bron[j] = bi; this.rodzaj[j] = RODZAJ.WIAZKA; this.strzelec[j] = -1; this.mocObj[j] = -1; this.wiek[j] = 0;
     this.stronaP[j] = strona; this.rak[j] = -1; this.uzbr[j] = 1;
     this.vx[j] = dx; this.vy[j] = dy; this.vz[j] = dz;
@@ -860,6 +882,7 @@ export class Walka {
     let ex = kx, ey = ky, ez = kz;
     if (traf) { ex = this._pkt[0]; ey = this._pkt[1]; ez = this._pkt[2]; }
     else if (slot >= 0) this._trafMaszyne(j, slot, kx, ky, kz);
+    else if (mokro) this._zdWoda(j, x1, y1, z1, 1);
     this._zdStrzal(px, py, pz, dx, dy, dz, vx, vy, vz, bi, -1, -1, ex, ey, ez);
     this.licz.strzaly++;
   }
@@ -891,6 +914,33 @@ export class Walka {
     this._zdStrzal(px, py, pz, dx, dy, dz, V[0], V[1], V[2], bi, -1, -1);
     this.licz.strzaly++;
     return j;
+  }
+
+  /** Pocisk (albo wiązka) i wpada w wodę w punkcie świata: zdarzenie `ZD_WODA`; siła < 1 — wybuch nad lustrem. */
+  _zdWoda(i, x, y, z, sila) {
+    this.licz.woda++;
+    if (this.nWody >= WALKA.maksZdarzen) return;
+    const Z = this.wodaZd, o = this.nWody++ * ZD_WODA, vx = this.vx[i], vy = this.vy[i], vz = this.vz[i];
+    const v = Math.sqrt(vx * vx + vy * vy + vz * vz), k = v > 1e-6 ? 1 / v : 0;
+    Z[o] = x; Z[o + 1] = y; Z[o + 2] = z; Z[o + 3] = vx * k; Z[o + 4] = vy * k; Z[o + 5] = vz * k; Z[o + 6] = v;
+    Z[o + 7] = this.bron[i]; Z[o + 8] = this.rodzaj[i]; Z[o + 9] = this.strzelec[i]; Z[o + 10] = sila; Z[o + 11] = this.woda.poziom;
+  }
+  /** Zapalnik rakiety odpalił nad wodą: podmuch wzbija ją, gdy lustro jest w promieniu wybuchu (słabiej z wysokością). */
+  _wybuchNadWoda(wp, i, x, y, z) {
+    const S = this._segPd, zas = 1.5 * WYBUCH_BRONI[this.bron[i]];
+    S[3] = x; S[4] = y; S[5] = z;
+    const d = this.woda.podPunktem(wp, S, zas);
+    if (d >= 0) this._zdWoda(i, S[3], S[4], S[5], 1 - 0.8 * d / zas);
+  }
+  /** Wiązka pocisku tymczasowego j do lustra wody: skraca koniec w `S` (6), true — kończy się na wodzie. */
+  _wiazkaWWode(j, S) {
+    const wp = this.sc.planeta21;
+    if (!wp?.pole) return false;
+    const P = this._segWody;
+    for (let q = 0; q < 6; q++) P[q] = S[q];
+    if (!this.woda.promien(wp, P)) return false;
+    S[3] = P[3]; S[4] = P[4]; S[5] = P[5];
+    return true;
   }
 
   _zdTraf(x, y, z, nx, ny, nz, vx, vy, vz, b, okId, oderwane, rodzaj, strzelec) {
@@ -999,7 +1049,7 @@ export class Walka {
         const yawD = Math.atan2(ly, lx);
         const hz = Math.max(1, Math.sqrt(lx * lx + ly * ly) - R.t[0] * w.skala);
         const pitchD = B.katWyrzutu || Math.atan2(lz - R.t[1] * w.skala, hz);
-        const pc = Math.min(B.katMax, Math.max(B.katMin, pitchD));
+        const pc = Math.min(R.katMax, Math.max(R.katMin, pitchD));
         // Jak w wiezaPd: V8 w dużej pętli nie zawsze wkleja zawin i alokuje po dwie liczby na wieżę.
         let dy = (yawD - W.yaw[i]) % TWO_PI;
         if (dy > Math.PI) dy -= TWO_PI; else if (dy < -Math.PI) dy += TWO_PI;
@@ -1171,6 +1221,8 @@ export class Walka {
     let maly = -1;
     const SG = this._segPd;
     SG[0] = P[0]; SG[1] = P[1]; SG[2] = P[2]; SG[3] = x1; SG[4] = y1; SG[5] = z1;
+    const mokro = this._wiazkaWWode(this.n, SG);
+    if (mokro) { x1 = SG[3]; y1 = SG[4]; z1 = SG[5]; }
     if (PD_BRONI[bi] && this.male.ile > 0 && promienWMale(this.male, indeksStrony(ok.strona || 'neutralny'), SG, this._mw, ok.id)) {
       maly = this._mw[0]; const u = this._mw[1];
       x1 = P[0] + (x1 - P[0]) * u; y1 = P[1] + (y1 - P[1]) * u; z1 = P[2] + (z1 - P[2]) * u;
@@ -1187,7 +1239,7 @@ export class Walka {
       this._zdTraf(x1, y1, z1, 0, 0, 0, M.vx[maly], M.vy[maly], M.vz[maly], bi, -1, 0, RODZAJ.WIAZKA, ok.id);
       this.licz.pdTrafienia++;
       M.zadaj(maly, PD_OBRAZENIA[bi], ok.id);
-    }
+    } else if (mokro && !traf) { this.vx[j] = dx; this.vy[j] = dy; this.vz[j] = dz; this._zdWoda(j, x1, y1, z1, 1); }
     const ex = traf ? this._pkt[0] : x1, ey = traf ? this._pkt[1] : y1, ez = traf ? this._pkt[2] : z1;
     this._zdStrzal(P[0], P[1], P[2], dx, dy, dz, v[0], v[1], v[2], bi, ok.id, i, ex, ey, ez);
     this.licz.strzaly++; ok.strzalyLicz++;

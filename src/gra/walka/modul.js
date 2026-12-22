@@ -39,7 +39,7 @@ import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 import { ramaWiezy } from '../../okrety-szkielet/walka/walka.js';
 import { NASTAWY_GRY } from '../../okrety-szkielet/walka/bronie.js';
-import { PRZELACZNIKI_WALKI, zarejestrujPrzelacznikiWalki, PRZELACZNIK_OBRONY_PUNKTOWEJ, PRZELACZNIK_WYGLADU_CIWS } from './przelaczniki.js';
+import { PRZELACZNIKI_WALKI, zarejestrujPrzelacznikiWalki, PRZELACZNIK_OBRONY_PUNKTOWEJ, PRZELACZNIK_WYGLADU_CIWS, PRZELACZNIK_DZIAL_CIEZKICH } from './przelaczniki.js';
 import { ustawWygladCiws } from '../../3d/weapons/recipes.js';
 
 /** Kukły F6 po kolei (modele, które są w danych). */
@@ -149,6 +149,12 @@ function celZKursora(ctx) {
     const c = S.celO; c.okret = traf.id; c.lokalny[0] = traf.lokalny[0]; c.lokalny[1] = traf.lokalny[1]; c.lokalny[2] = traf.lokalny[2];
     return c;
   }
+  // Nad planetą z lotem do gruntu kursor pokazuje ląd albo wodę (`planeta21/modul.js`), nie płaszczyznę gry.
+  if (fiz.atmosfera && ctx.lot21?.celNaGruncie(_o, d, P.fizyka)) {
+    P.okret = null;
+    const c = S.celP; c.punkt[0] = P.fizyka[0]; c.punkt[1] = P.fizyka[1]; c.punkt[2] = P.fizyka[2];
+    return c;
+  }
   const zg = g.model.ramaM.o[2];
   let t = Math.abs(d[2]) > 1e-4 ? (zg - _o[2]) / d[2] : -1;
   if (!(t > 0)) t = 3000;
@@ -234,6 +240,9 @@ function stanGrup(ctx) {
   return _grupy;
 }
 
+/** Wariant efektów dział ciężkich (F2 „Działa ciężkie”, hak narzędzi `efektyDzial`). */
+const efektyDzial = (v) => { S.obraz?.dziala?.ciezkie?.ustaw(v); };
+
 export const modulWalki = {
   nazwa: 'walka',
 
@@ -265,6 +274,11 @@ export const modulWalki = {
     window.addEventListener('blur', przerwij);
     S.obraz = new ObrazWalki(ctx);
     await S.obraz.start();
+    // wygląd dział ciężkich — przełącznik w grze, na żywo (partia powstaje w `start`)
+    try {
+      const R = ctx.przelaczniki || null;
+      efektyDzial(R ? R.dodaj({ ...PRZELACZNIK_DZIAL_CIEZKICH, przyZmianie: efektyDzial }) : PRZELACZNIK_DZIAL_CIEZKICH.domyslna);
+    } catch (e) { ctx.zglos?.(`walka: przełącznik dział ciężkich — ${e?.stack || e}`); }
     // obraz okrętów za listą lustra (dodanie / usunięcie w biegu, reset)
     ctx.F.naZmianeOkretow.push((co) => {
       if (co === 'reset') {
@@ -417,6 +431,8 @@ export const modulWalki = {
     return {
       get tryb() { return S.tryb; },
       get grupa() { return S.grupa; },
+      /** Wariant efektów dział ciężkich bez panelu F2 (zrzuty porównawcze). */
+      efektyDzial(v) { efektyDzial(v); return v; },
       get spust() { return S.spust; },
       superbron: () => ({ ...(ctx.fiz.gracz?.deimos?.stan || ctx.fiz.superbronie.stan), wybor: ctx.superbronie.wybor, bok: ctx.superbronie.bok }),
       get narzGrupa() { return S.narzGrupa; },

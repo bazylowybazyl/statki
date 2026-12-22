@@ -29,6 +29,8 @@ const B = DANE_SZKIELETU;
 export const MODELE_SZKIELETU = Object.freeze({
   atlas: Object.freeze({ nazwa: 'Atlas', kat: `${B}/atlas`, glb: 'atlas-plyty.glb', uklad: null, naped: 'atlas', klasa: 'superkapitał', klasaWiez: 'Capital', twardosc: 4 }),
   'supercapital-mars': Object.freeze({ nazwa: 'Mars', kat: `${B}/supercapital-mars`, glb: 'supercapital-mars-plyty.glb', uklad: null, naped: 'atlas', klasa: 'superkapitał', klasaWiez: 'Capital', twardosc: 4, mars: true }),
+  // Supercapital Terra Novy z `scripts/blender/supercapital_tn/eksport_gry.py`: własne wieże w jednostkach okrętu (`RODZINA_Z_NAZWY`, gniazda.js).
+  'supercapital-tn': Object.freeze({ nazwa: 'Aquila', kat: `${B}/supercapital-tn`, glb: 'supercapital-tn-plyty.glb', uklad: null, naped: 'atlas', klasa: 'superkapitał', klasaWiez: 'Capital', twardosc: 4 }),
   // Okręty Marsa z `scripts/blender/mars/eksport_gry.py <model>`: wieże Marsa w skali z promienia podstawy (`wiezeZPodstawy`).
   'pancernik-mars': Object.freeze({ nazwa: 'Pancernik Marsa', kat: `${B}/pancernik-mars`, glb: 'pancernik-mars-plyty.glb', uklad: null, naped: 'battleship', klasa: 'pancernik', twardosc: 0.7, stabilizator: 2, mars: true, wiezeZPodstawy: true }),
   'niszczyciel-mars': Object.freeze({ nazwa: 'Niszczyciel M-07', kat: `${B}/niszczyciel-mars`, glb: 'niszczyciel-mars-plyty.glb', uklad: null, naped: 'destroyer', klasa: 'niszczyciel', twardosc: 0.55, stabilizator: 2, mars: true, wiezeZPodstawy: true }),
@@ -38,6 +40,9 @@ export const MODELE_SZKIELETU = Object.freeze({
   custos: Object.freeze({ nazwa: 'Custos', kat: `${B}/fregata-tn`, glb: 'fregata-tn-plyty.glb', uklad: null, naped: 'frigate', klasa: 'fregata', klasaWiez: 'S', twardosc: 0.4, stabilizator: 2 }),
   frachtowiec: Object.freeze({ nazwa: 'Frachtowiec TN M', kat: `${B}/frachtowiec-tn`, glb: 'frachtowiec-tn-plyty.glb',
     uklad: Object.freeze({ s: 0.556632, dx: 2.186, dy: 0 }), naped: 'battleship', klasa: 'frachtowiec', twardosc: 0.3, stabilizator: 2 }),
+  // Jacht turystyczny Terra Novy z `scripts/blender/supercapital_tn_sport/jacht/eksport_j.py`: szklane dachy i galerie, przedziały
+  // z powietrzem w `plyty.json`, sześć działek obrony punktowej w skali podstawy (`wiezeZPodstawy`), pasażerowie (`ludzie`).
+  'jacht-tn': Object.freeze({ nazwa: 'Stella Nova', kat: `${B}/jacht-tn`, glb: 'jacht-tn-plyty.glb', uklad: null, naped: 'destroyer', klasa: 'jacht', klasaWiez: 'S', twardosc: 0.35, stabilizator: 2, wiezeZPodstawy: true, ludzie: true }),
   // OBIEKT PRÓBNY SZKŁA (reguła `szklo`): wycinek promenady jachtu, ×4. `probny` — gra go wczytuje tylko z przełącznikiem F2.
   'proba-szkla': Object.freeze({ nazwa: 'Próba szkła', kat: `${B}/proba-szkla`, glb: 'proba-szkla-plyty.glb', probny: true, masaGry: 30000,
     uklad: Object.freeze({ s: 4, dx: 0, dy: 0 }), naped: 'frigate', klasa: 'próba', klasaWiez: 'S', twardosc: 0.35, stabilizator: 2 }),
@@ -97,8 +102,8 @@ export function stabilizatorModelu(klucz) {
  * nie ma wpisu w tabeli okrętów — masa klasy pancernika (50 tys.), do zmiany, gdy dostanie swój. Bez wpisu — masa z objętości.
  */
 // Okręty Marsa: klasa TN × ~1,2 (dłuższe kadłuby: pancernik 700 j., M-07 320 j., M-14 160 j.).
-export const MASY_GRY = Object.freeze({ atlas: 800000, 'supercapital-mars': 650000, 'pancernik-mars': 60000, 'niszczyciel-mars': 30000,
-  'fregata-mars': 12000, bellator: 50000, hasta: 25000, custos: 10000, frachtowiec: 50000, 'iron-skull': 50000 });
+export const MASY_GRY = Object.freeze({ atlas: 800000, 'supercapital-mars': 650000, 'supercapital-tn': 700000, 'pancernik-mars': 60000, 'niszczyciel-mars': 30000,
+  'fregata-mars': 12000, bellator: 50000, hasta: 25000, custos: 10000, frachtowiec: 50000, 'iron-skull': 50000, 'jacht-tn': 36000 });
 export function masaGryModelu(klucz) {
   const m = MASY_GRY[klucz] ?? MODELE_SZKIELETU[klucz]?.masaGry;   // obiekt próbny niesie masę we własnym wpisie
   return Number.isFinite(m) && m > 0 ? m : null;
@@ -114,9 +119,32 @@ export function twardoscModelu(klucz) {
  * DYSZE PIONOWE I BOCZNE (lot 3D, 12-09) — miejsca w układzie MODELU, wynik `rozstawDysz` (obraz/rozstawDysz.js:
  * płaskie miejsca pokładu i dna, pary symetryczne na dziobie, śródokręciu i rufie; boczne na burtach dziobu i rufy).
  * nz / ny — kierunek WYDECHU (+1 / −1): górne (nz +1) pchają w dół, dolne (nz −1) w górę. r — promień wylotu [j.].
+ * DYSZA SKOŚNA (prośba użytkownika 2026-12-22): pełny kierunek `nx`, `ny`, `nz` (normalna poszycia; długość dowolna) —
+ * struga, obudowa i siła w fizyce obrotu idą wzdłuż niego (`kierunekDyszy`, `momentDysz.js`). Grupa zostaje ze znaku głównej
+ * składowej: `pion` — `nz`, `bok` — `ny`. Miejsca i osie podaje `scripts/blender/miejsca_dysz.py <model> …`.
  * Okręt bez wpisu dostaje rozstaw z automatu w chwili wczytania. Obudowy dysz w modelu — późniejsza praca w Blenderze.
  */
 export const DYSZE_MODELI = Object.freeze({
+  // jacht: rozstaw z automatu stawiałby dysze na szklanym dachu, więc miejsca na blachach są wpisane
+  'jacht-tn': Object.freeze({ pion: Object.freeze([
+    { x: 174.4, y: 12, z: 1.4, nx: 0.109, ny: -0.089, nz: 0.99, r: 2.6 },
+    { x: 174.4, y: -12, z: 1.4, nx: 0.109, ny: 0.089, nz: 0.99, r: 2.6 },
+    { x: 168.2, y: 9.2, z: -15.1, nx: 0.152, ny: 0.109, nz: -0.982, r: 3.4 },
+    { x: 168.2, y: -9.2, z: -15.1, nx: 0.152, ny: -0.109, nz: -0.982, r: 3.4 },
+    { x: -22.8, y: 46, z: 16.1, nx: 0.287, ny: -0.154, nz: 0.945, r: 2.6 },
+    { x: -22.8, y: -46, z: 16.1, nx: 0.287, ny: 0.154, nz: 0.945, r: 2.6 },
+    { x: 9.6, y: 30.4, z: -26.9, nx: 0.024, ny: 0.333, nz: -0.942, r: 3.4 },
+    { x: 9.6, y: -30.4, z: -26.9, nx: 0.024, ny: -0.333, nz: -0.942, r: 3.4 },
+    { x: -142.2, y: 66.6, z: 23.6, nx: -0.093, ny: 0.462, nz: 0.882, r: 3.4 },
+    { x: -142.2, y: -66.6, z: 23.6, nx: -0.093, ny: -0.462, nz: 0.882, r: 3.4 },
+    { x: -155.8, y: 44, z: -24.2, nx: -0.105, ny: 0.093, nz: -0.99, r: 3.4 },
+    { x: -155.8, y: -44, z: -24.2, nx: -0.105, ny: -0.093, nz: -0.99, r: 3.4 }
+  ]), bok: Object.freeze([
+    { x: 118.4, y: 35.2, z: 5.6, nx: 0.272, ny: 0.841, nz: 0.467, r: 2.6 },
+    { x: 118.4, y: -35.2, z: 5.6, nx: 0.272, ny: -0.841, nz: 0.467, r: 2.6 },
+    { x: -158.8, y: 80.6, z: -12.8, nx: -0.183, ny: 0.772, nz: -0.609, r: 2.6 },
+    { x: -158.8, y: -80.6, z: -12.8, nx: -0.183, ny: -0.772, nz: -0.609, r: 2.6 }
+  ]) }),
   'proba-szkla': Object.freeze({ pion: Object.freeze([]), bok: Object.freeze([]) }),   // obiekt próbny lata bez dysz w obrazie
   atlas: Object.freeze({ pion: Object.freeze([
     { x: 629, y: 89, z: 49.4, nz: 1, r: 12 },
@@ -136,6 +164,27 @@ export const DYSZE_MODELI = Object.freeze({
     { x: 481, y: -149, z: 0, ny: -1, r: 12 },
     { x: -459, y: 299, z: 0, ny: 1, r: 12 },
     { x: -459, y: -297, z: 0, ny: -1, r: 12 }
+  ]) }),
+  // Supercapital TN: dysze SKOŚNE, prostopadłe do opływowego poszycia (miejsca i osie: `scripts/blender/miejsca_dysz.py`).
+  // Boczna dziobowa stoi na tylnej ściance nasady skrzydła — pcha niemal prostopadle do ramienia, więc mocniej skręca okręt.
+  'supercapital-tn': Object.freeze({ pion: Object.freeze([
+    { x: 445, y: 187.9, z: 41.2, nx: -0.029, ny: 0.303, nz: 0.953, r: 12 },
+    { x: 445, y: -187.9, z: 41.2, nx: -0.029, ny: -0.303, nz: 0.953, r: 12 },
+    { x: 349, y: 206, z: -59.8, nx: 0.079, ny: 0.2, nz: -0.977, r: 12 },
+    { x: 349, y: -206, z: -59.8, nx: 0.079, ny: -0.2, nz: -0.977, r: 12 },
+    { x: 30, y: 221.9, z: 35, nx: 0.113, ny: 0.654, nz: 0.748, r: 12 },
+    { x: 30, y: -221.9, z: 35, nx: 0.113, ny: -0.654, nz: 0.748, r: 12 },
+    { x: 30, y: 202, z: -77, nx: 0.01, ny: 0.158, nz: -0.987, r: 12 },
+    { x: 30, y: -202, z: -77, nx: 0.01, ny: -0.158, nz: -0.987, r: 12 },
+    { x: -734, y: 141.1, z: 71.1, nx: -0.087, ny: 0.249, nz: 0.965, r: 12 },
+    { x: -734, y: -141.1, z: 71.1, nx: -0.087, ny: -0.249, nz: 0.965, r: 12 },
+    { x: -706, y: 144, z: -72.3, nx: -0.136, ny: 0.041, nz: -0.99, r: 12 },
+    { x: -706, y: -144, z: -72.3, nx: -0.136, ny: -0.041, nz: -0.99, r: 12 }
+  ]), bok: Object.freeze([
+    { x: 9, y: 302.6, z: -48, nx: -0.552, ny: 0.834, r: 11 },
+    { x: 9, y: -302.6, z: -48, nx: -0.552, ny: -0.834, r: 11 },
+    { x: -702, y: 231.7, z: 5, nx: -0.099, ny: 0.88, nz: 0.465, r: 12 },
+    { x: -702, y: -231.7, z: 5, nx: -0.099, ny: -0.88, nz: 0.465, r: 12 }
   ]) }),
   // M-14: rozstaw z automatu, środkowa dolna para przesunięta z x 2 na x −26 — pod dnem w x 2,9 stoi Flak („Obrona dolna”).
   'fregata-mars': Object.freeze({ pion: Object.freeze([

@@ -65,8 +65,8 @@ paths:
   okrętu (`ustawPoze`: teleport narzędzi, taran pokazowy) zapisuje ramę walki — odcinki pocisków w ruchu względnym nie
   przechodzą przez całą drogę teleportu.
 - `walka/bronie.js` — karta gry (`MASTER_WEAPONS`) → broń rdzenia (`bronOkretu`: obrażenia = `baseDamage`, promień
-  pchnięcia węzłów, wybuch rakiet, prędkość, zasięg, kadencja, rozrzut, lufy, salwa, obrót wieży, zakres pochylenia);
-  `RODZINY_WIEZ` — czop, lufy, wylot, pochylenie modeli broni 3D (liczby z `weapons3D.js` — zgodność pilnuje test);
+  pchnięcia węzłów, wybuch rakiet, prędkość, zasięg, kadencja, rozrzut, lufy, salwa, obrót wieży);
+  `RODZINY_WIEZ` — czop, lufy, wylot, zakres pochylenia (`katMin` / `katMax`) modeli broni 3D (liczby z `weapons3D.js`, pilnuje test);
   `skalaWiezy` = `weapon3DScale`.
 - Obrażenia w kadłub (`plyty/bron.js`, `bronBelki.js`): `strzal().reszta` to energia na torze po bezpośrednio
   trafionej płycie. Fala uszkadza sąsiednie płyty osobno. Cruise (`missile_rack` i testowa rakieta F7) wybucha
@@ -172,7 +172,7 @@ paths:
 - `walka/celowanie.js` — `wyprzedzenie`, `liniaPrzezKadlub`, `celKursora` (strona: promień kursora po mapach wysokości
   okrętów LUSTRA — tylko odczyt).
 - `walka/migawkaWalki.js` — pakiet kroku: pociski (tablice), wieże okrętów (kurs, pochylenie, żywa, przeładowanie, błąd,
-  salwa), zdarzenia kroku (`ZD_STRZAL`, `ZD_TRAF`); lustro: `fiz.walka` i `ok.walka` (+ poprzedni kurs do interpolacji).
+  salwa), zdarzenia kroku (`ZD_STRZAL`, `ZD_TRAF`, `ZD_WODA`); lustro: `fiz.walka` i `ok.walka` (+ poprzedni kurs do interpolacji).
 - ROZKAZY: `dodajOkret`, `usunOkret` (z wynikiem — lustro wykonuje to samo z tymi samymi argumentami w `przedWynikiem`,
   `src/gra/okrety.js`), `celuj(id, cel)`, `ogien(id, grupa, trzymaj, cel?)` — BEZ wyniku, z najbliższą prośbą o kroki
   (`FizykaZdalna.wKrokach`; cel: `{ punkt: [x, y, z] }` fizyki albo `{ okret: id, lokalny: [x, y, z] }` ramy M celu).
@@ -213,8 +213,7 @@ paths:
 - AI (krok 5: dystans ognia NPC, wybór celu w zasięgu, wyprzedzenie) bierze `sc.walka.lot(bronOkretu(id))` — `.zasieg`
   i `.predkosc` po mnożniku: NPC strzelają z tego samego zasięgu co gracz; nie `lotBroni(…)` wprost i nie `B.zasieg` /
   `baseRange` karty.
-- RAKIETY ×1 to NIE dawny lot: czas lotu liczy się z zasięgu karty (6,6 s, w puli 7,1 s), dawny lot ucinał się po stałych
-  9 s (pula 12 s) — etykieta przełącznika rakiet nie ma słowa „dawny” (działa i bateria ×1 — liczby karty bit w bit).
+- ×1 to liczby karty: działa i bateria bit w bit, rakiety z czasem lotu z zasięgu karty (6,6 s, w puli 7,1 s).
 - Pociski i rakiety w locie zostają z prędkością, życiem i parametrami lotu ze strzału (przełączenie w biegu nic nie gubi).
   Wieże gracza strzelają też do celu poza zasięgiem (spust ręczny) — pocisk gaśnie po `zycie`.
 - Tunelowania nie ma przy żadnym stopniu: trafienie to odcinek kroku w ruchu względnym (krok do ~600 j. przy ×4 Yamato) —
@@ -225,8 +224,8 @@ paths:
 - EFEKTY: kamera gry ma kadr RYSOWANIA efektów (`Core3D.fx.view`, odrzucanie `_inView` w `WeaponFx`) i początek pul wokół
   CELU kamery (okręt gracza), pół boku max(16 tys., 4 × odległość oka / max(0,25, |przód_z|)) — kamera prawie pozioma widzi
   dalej; SIATKA ŚWIATEŁ i odrzucanie świateł efektów osobno, ciasno: ±16 tys. j. wokół celu (`Core3D.fx.lightView`) — przy
-  oku 40 tys. j. komórki 500 × 800 j. zamiast 5000 × 8000 (`fxFrame.js`: `FX_GRA_VIEW_*`, `FX_GRA_SWIATLA_HALF`). Dawny
-  kadr 12 tys. j. wokół OKA gubił pociski przy oddalonej kamerze (scena `zasiegi`: 0 / 10 pocisków w kadrze → 10 / 10).
+  oku 40 tys. j. komórki 500 × 800 j. zamiast 5000 × 8000 (`fxFrame.js`: `FX_GRA_VIEW_*`, `FX_GRA_SWIATLA_HALF`). Kadr
+  liczony wokół OKA gubi pociski przy oddalonej kamerze (scena `zasiegi`).
 - Pomiary (zasięg / prędkość / czas lotu / trafienia na stopień, celność 50% i 90% zasięgu, cel stojący i w ruchu):
   `docs/nowa-gra/ZASIEGI-broni-2026-12-14.md`; narzędzie `node scripts/walka-celnosc.mjs [--cel bellator | frachtowiec]`.
 
@@ -404,11 +403,12 @@ paths:
   obiektów; pełna — okręt bez obrazu, błąd w konsoli).
 - `SwiatOkretow3D` — obraz po `id` (`synchronizuj()` po rozkazie dodania / usunięcia i po resecie — słuchacz
   `F.naZmianeOkretow`).
-- `wieze3D.js` — modele broni gry (`buildWeapon3D`, GLB po `loadWeaponGlbs`) jako `InstancedMesh` na część rodziny
-  (pierścień, obudowa, lufy, wirnik) z PEŁNĄ macierzą na instancję (rama obrazu × poza płyty × wieża dolna × kurs ×
-  pochylenie wokół czopu); obiekt w locie — poza z rekordu lotu (wieża leci z płytą). Pojemność stała (`POJEMNOSC` na
-  część) — nowy `InstancedMesh` w biegu to nowy NodeBuilder (pułapka 24 `webgpu-tsl`). Partia gry `turretBatch3D.js` obraca
-  tylko kursem — tu nieużywana.
+- `wieze3D.js` — modele broni gry (`buildWeapon3D`, GLB po `loadWeaponGlbs`), siatka na część rodziny (pierścień, obudowa,
+  lufy, wirnik) z PEŁNĄ macierzą na instancję (rama obrazu × poza płyty × wieża dolna × kurs × pochylenie wokół czopu);
+  w locie — poza z rekordu lotu płyty. Pojemność stała (`POJEMNOSC`). JEDNA BUDOWA SHADERA na wygląd kadłuba: macierz
+  w atrybutach (`MaterialWiez`), ten sam ich zestaw w każdej części; `InstancedMesh` to budowa na siatkę (`webgpu-tsl`, pułapka 24).
+  Ostatnia liczba macierzy to jasność świecących akcentów wieży (1 praca, 0 bez prądu), z obwodów lamp okrętu (reguła
+  `zasilanie-okretu`, AKCENTY WIEŻ).
 - `wiezePirackie.js` wydziela przy starcie z GLB Iron Skulla trzy malowania obudowy i jedną powielaną lufę
   na rodzinę. Pozycje i osie w jednostkach węzła, skala z `uklad.s`. Przy wydzielaniu geometrii trzeba
   zdjąć obrót dolnej barbety z pozycji i normalnych przed zdjęciem kursu wieży.
@@ -432,7 +432,8 @@ paths:
   wysokości. Rakiety rysuje `ObrazRakiet` (niżej), nie `WeaponFx` (narzędzia: `__gra.walka.rakietyStare(true)` — dawna smuga pocisku do A/B).
   Tempest i Yamato dostają pełny kierunek lufy, normalną trafienia i prędkości XYZ z `ZD_STRZAL` i `ZD_TRAF`.
   Partia `Dziala3D` (reguła `efekty-broni`) używa czasu obrazu `SimClock.sim + dtO`. Tarcze mają osobne trafienia
-  `ZD_TARCZA`. W grze działa zawsze korzystają z partii 3D. Wybór dawnych receptur pozostaje w demie broni.
+  `ZD_TARCZA`.
+  W grze działa zawsze korzystają z partii 3D. Wybór dawnych receptur pozostaje w demie broni.
   Zegar `SimClock.sim` przesuwa powłoka (`start.js`, raz na krok) — moduł nie woła `advance`. Przeliczenia fizyka → gra —
   `uklad.js`.
 - OBRAZ RAKIET (`src/gra/walka/smugiRakiet.js`, prośba użytkownika 2026-12-15: „Rakietom (klawisz 3) brakuje smug — w demie

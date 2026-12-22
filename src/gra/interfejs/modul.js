@@ -13,8 +13,10 @@
 // pierścień (`namiarCial.js`), po naładowaniu ciało = wybrany cel podróży (to samo co N / B — `naped.wybierz`), PPM klik na
 // nim = TRAVEL TO (`naped.lecDoWybranego` — jak Enter, bez przerywania trwającej podróży). Okręty mają pierwszeństwo;
 // kursor nad kokpitem, panelem napędu i kartą celu niczego nie ładuje.
+// HOLOGRAM okrętu i tarczy zamiast łuków KADŁUB / TARCZA (`hologram.js`, przełącznik „Kadłub i tarcza w kokpicie”).
 // Globale okna, które zostają: `window.CockpitUI` / `window.cockpitUI` (ustawia je sam `CockpitUI.init` starej gry).
 // ============================================================
+import { gestoscPowietrza } from '../../game/planeta21/uklad.js';
 import { SensorSystem } from '../../game/sensorSystem.js';
 import { shipPowerOn } from '../../game/shipPower.js';
 import { createRadarFeed } from '../../ui/radar/radarFeed.js';
@@ -24,7 +26,8 @@ import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja, ustawMaszyn
 import { utworzEnvRadaru, odswiezEnv, krokCzujnikow } from './radar.js';
 import { utworzSkaner, impuls, krokSkanera } from './skaner.js';
 import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, encjaPodKursorem, zasiegNamiaru, ustawZasiegBroniNamiaru } from './namierzanie.js';
-import { KokpitGry } from './kokpit.js';
+import { KokpitHologramu } from './kokpitHologram.js';
+import { HologramKokpitu, PRZELACZNIK_HOLOGRAMU } from './hologram.js';
 import { BOMBY } from '../../okrety-szkielet/walka/bomby.js';
 import { daneKokpitu, utworzDaneKokpitu, opisCelu, stanNapedu, utworzStanNapedu, stanWalki, utworzStanWalki } from './kokpitDane.js';
 import { utworzNakladke, rzutEncji } from './nakladka.js';
@@ -41,20 +44,24 @@ const I = {
   sw: null, widok: null, env: null, feed: null, radar: null, sk: null, namiar: null, kokpit: null, dane: null, nak: null,
   czas: 0, klatka: 0, zPl: 0, odczyty: [], klasy: {}, tRadar: -1e9, tKokpit: -1e9, tCzesci: -1e9, zasieg: 0,
   ostatniPing: -1, ostatniZasieg: 0, pomiar: { kokpitMs: 0, radarMs: 0, nakladkaMs: 0, encjeMs: 0 }, gotowy: false, wylaczony: false,
+  // hologram okrętu (null — brak bryły okrętu, na kopule zostają łuki) i jego wejście klatki (obiekt trwały)
+  holo: null, weHolo: { fiz: null, dt: 0, dtK: 0, W: 0, H: 0, widac: true, strefa: null },
   kursor: '', punkt: [0, 0, 0], dpr: 1, zFali: 0,
   // stan modułów kroków 2 i 3 po adapterach (`kokpitDane.js`, obiekty trwałe)
   naped: utworzStanNapedu(), walka: utworzStanWalki(),
   // namierzanie ciał kursorem: stan ładowania, cele napędu (~10 Hz), ich rzuty (co klatkę), strefy paneli (px CSS)
   nc: utworzNamiarCial(), cele: null, rzutyCial: [], tCele: -1e9, kandydat: null, nadKanwa: false,
-  // [0] panel napędu, [1] karta celu, [2] wyniki skanu, [3] kokpit, [4–5] przycisk i panel F2, [6–7] przycisk i panel G
-  strefy: Array.from({ length: 8 }, () => ({ x0: 0, y0: 0, x1: 0, y1: 0 })),
+  // [0] panel napędu, [1] karta celu, [2] wyniki skanu, [3] kokpit, [4–5] przycisk i panel F2, [6–7] przycisk i panel G,
+  // [8] hologram okrętu
+  strefy: Array.from({ length: 9 }, () => ({ x0: 0, y0: 0, x1: 0, y1: 0 })),
   przyciski: 0,  // `e.buttons` ostatniego zdarzenia wskaźnika na kanwie (1 LPM, 2 PPM, 4 ŚPM)
   wejMysz: { lewy: false, prawy: false, srodek: false },   // wejście `ladowanieWstrzymane` (obiekt trwały)
   przel: null,   // { przycisk, panel } panelu przełączników (moduł panelu startuje po interfejsie — szukane ~10 Hz)
   ciala: { rzuty: null, nc: null, wybrany: null, kandydat: null, lot: null, podroz: false },
   // wejścia co klatkę (obiekty trwałe — bez alokacji w klatce)
   weEnv: { swiat: null, skaner: null, namiar: null, zasieg: 0, pauza: false, napedCel: null, zasiegiBroni: null },
-  weKokpit: { gracz: null, bron: '', kamera: 'zablokowana', skaner: null, namiar: null, radar: null, naped: null, walka: null, dopalacz: false, lokacja: '' },
+  weKokpit: { gracz: null, bron: '', kamera: 'zablokowana', skaner: null, namiar: null, radar: null, naped: null, walka: null, dopalacz: false, lokacja: '',
+    stabilizacja: true, powrot: false },
   weRys: { widok: null, swiat: null, namiar: null, skaner: null, czas: 0, mysz: { x: 0, y: 0, nad: true }, bron: '', walka: null, kokpit: 0,
     tracks: null, SensorSystem, pokazCelownik: true, bronZimna: false, punkt: null, zFali: 0 }
 };
@@ -98,7 +105,7 @@ export const modulInterfejsu = {
     I.dane = utworzDaneKokpitu();
     odswiezEncje(ctx, true);
     // kokpit (DOM w shadow root `#cockpit-ui-host` — blok „KOKPIT” w `gra.html`)
-    const kp = I.kokpit = new KokpitGry({
+    const kp = I.kokpit = new KokpitHologramu({
       wybierz: (e) => { if (e && !namierz(I.namiar, I.sw.gracz, e)) kp.pushAlert('Cel poza zasięgiem namiaru', { tone: 'warn', duration: 1.4 }); },
       przelaczNamiar: (e) => {
         if (!e) return false;
@@ -179,6 +186,19 @@ export const modulInterfejsu = {
     ctx.kanwa.addEventListener('pointercancel', () => { I.przyciski = 0; });
     window.addEventListener('blur', () => { I.przyciski = 0; });
     document.documentElement.addEventListener('pointerleave', () => { I.mysz = false; I.nadKanwa = false; });
+    // hologram okrętu i tarczy: bryła z LOD okrętu gracza, przełącznik w grze (F2); bez bryły zostają łuki na kopule
+    try {
+      const holo = new HologramKokpitu(kp);
+      if (await holo.zbuduj(ctx.fiz, ctx.S.uwagi)) {
+        const P = PRZELACZNIK_HOLOGRAMU, zastosuj = (v) => holo.ustaw(v !== 'luki');   // po błędzie (`zgas`) zostają łuki
+        I.holo = holo; I.weHolo.strefa = I.strefy[8];
+        holo.naBlad = (powod) => {
+          const s = I.strefy[8]; s.x0 = s.y0 = s.x1 = s.y1 = 0;
+          I.holo = null; ctx.zglos?.(`interfejs: hologram okrętu — ${powod}`);
+        };
+        zastosuj(R && typeof R.dodaj === 'function' ? (R.ma?.(P.id) ? R.wartosc(P.id) : R.dodaj({ ...P, przyZmianie: zastosuj })) : P.domyslna);
+      } else ctx.S.uwagi.push(`hologram okrętu pominięty — ${holo.stat.blad}`);
+    } catch (e) { I.holo = null; ctx.zglos?.(`interfejs: hologram okrętu — ${e?.stack || e}`); }
     I.kursor = ctx.kanwa.style.cursor || '';
     I.gotowy = true;
   },
@@ -211,6 +231,7 @@ export const modulInterfejsu = {
     if (!I.gotowy) return;
     I.czas += DT;
     krokCzujnikow(SensorSystem, I.sw, DT, I.klatka);
+    if (I.holo) I.holo.zdarzenia(ctx.fiz);
     if (!shipPowerOn(ctx.fiz.gracz)) I.sk.fala = null;
     krokSkanera(I.sk, I.czas, (e) => {
       I.nak.scan.reveal(e, { aff: afiliacja(e), kind: 'ship' }, I.czas);
@@ -265,8 +286,10 @@ export const modulInterfejsu = {
       we.gracz = g; we.bron = ctx.S.bron; we.kamera = ctx.kam.tryb; we.skaner = I.sk; we.namiar = I.namiar; we.radar = I.feed;
       stanWalki(ctx.hak?.walka, walka);
       we.naped = naped; we.walka = walka; we.dopalacz = !!t.wej?.dopalacz;
+      // obrót kadłuba (lustro z migawki): stabilizacja (L), powrót do płaszczyzny gry (Home)
+      we.stabilizacja = ctx.fiz?.stabilizacja !== false; we.powrot = !!ctx.fiz?.powrotPlaszczyzny;
       const wlot = ctx.S.wlot ? ctx.S.wlot.nazwa : '';
-      if (wlot !== I._wlot) { I._wlot = wlot; I._lokacja = wlot ? `${wlot} — atmosfera` : ''; }
+      if (wlot !== I._wlot) { I._wlot = wlot; I._lokacja = wlot ? `${wlot} — ${gestoscPowietrza(ctx.S.wlot) > 0 ? 'atmosfera' : 'strefa lądowania'}` : ''; }
       we.lokacja = I._lokacja;
       we.atmosfera = ctx.fiz.atmosfera;
       daneKokpitu(we, I.dane);
@@ -275,6 +298,8 @@ export const modulInterfejsu = {
       I.pomiar.kokpitMs = performance.now() - t2;
     }
     I.radar3d.klatka(t);
+    // hologram po odczytach kokpitu (te same wygładzone liczby), przed nakładką (jego prostokąt jest strefą napisów)
+    if (I.holo) klatkaHologramu(ctx, t);
     // nakładka co klatkę (pozy tej klatki)
     const m = ctx.S.mysz, r = I.weRys;
     r.widok = I.widok; r.swiat = I.sw; r.namiar = I.namiar; r.skaner = I.sk; r.czas = I.czas;
@@ -347,13 +372,17 @@ export const modulInterfejsu = {
             rzuty: I.rzutyCial.map((q) => ({ id: q.id, x: +q.x.toFixed(1), y: +q.y.toFixed(1), rp: +q.rp.toFixed(1), wKadrze: q.wKadrze, przed: q.przed,
               kraw: q.naKrawedzi ? { x: +q.kraw.x.toFixed(1), y: +q.kraw.y.toFixed(1) } : null })),
             nastawy: { ...NAMIAR_CIAL }, strefy: I.strefy.map((r) => ({ ...r })) },
-          kokpit: { widoczny: !!I.kokpit?.host && !I.kokpit.host.hidden, skala: I.kokpit?.scale }
+          kokpit: { widoczny: !!I.kokpit?.host && !I.kokpit.host.hidden, skala: I.kokpit?.scale },
+          hologram: I.holo ? I.holo.stan() : null
         };
       },
       skan: () => modulInterfejsu.akcja('interfejs.skan', ctx),
+      /** Hologram okrętu (`HologramKokpitu`) albo null — narzędzie `scripts/webgpu/hologram-gra.mjs`. */
+      hologram: () => I.holo,
       /** Encja na namiarze (obiekt trwały) albo null — kadr bitwy (`src/gra/kadr/modul.js`), co klatkę, bez alokacji. */
       celNamiaru: () => I.namiar?.cel || null,
-      /** Strefy UI (px CSS, obiekty trwałe: [0] panel napędu, [1] karta celu, [2] skan, [3] kokpit, [4]/[5] przełączniki)
+      /** Strefy UI (px CSS, obiekty trwałe: [0] panel napędu, [1] karta celu, [2] skan, [3] kokpit, [4]/[5] przełączniki,
+       * [6]/[7] floty, [8] hologram okrętu)
        * albo null bez widocznego kokpitu — kadr bitwy nie kładzie w nie celów. */
       strefyUi: () => (I.gotowy && !I.wylaczony && I.kokpit?.host && !I.kokpit.host.hidden ? I.strefy : null),
       /** Id okrętu świata pod namiarem T / Tab (−1 — brak): moduł walki stawia go pierwszym na liście celów automatu. */
@@ -442,6 +471,14 @@ function krokCial(ctx, t, naped) {
   C.rzuty = I.rzutyCial; C.nc = I.nc; C.wybrany = nal || wybrany; C.kandydat = kand;
   C.lot = naped.cel ? (ctx.fiz?.napedStan?.podroz?.cel?.id || null) : null; C.podroz = !!ctx.fiz?.napedStan?.podroz;
   return C;
+}
+
+/** Hologram okrętu w klatce; błąd gasi go na stałe i oddaje łuki (reszta interfejsu działa dalej). */
+function klatkaHologramu(ctx, t) {
+  const we = I.weHolo;
+  we.fiz = ctx.fiz; we.dt = t.dtGry || 0; we.dtK = t.dtK || 0; we.W = ctx.okno.W; we.H = ctx.okno.H;
+  we.widac = !document.body.classList.contains('bez-hud');
+  try { I.holo.klatka(we); } catch (e) { I.holo.zgas(e?.stack || String(e)); }
 }
 
 /** Dolny margines znaczników krawędzi [px CSS]: kopuła kokpitu i szyny (skala kokpitu). */

@@ -5,6 +5,7 @@
 // ============================================================
 import { kursNawigacyjny, yawZMacierzy } from './uklad.js';
 import { sciagaKlawiszy } from './akcje.js';
+import { gestoscPowietrza } from '../game/planeta21/uklad.js';
 
 const NAZWY_BRONI = { lekka: 'Tempest (lekka)', ciezka: 'Yamato L (ciężka)', rakieta: 'rakieta' };
 
@@ -26,6 +27,7 @@ export function odczytHud(rama, vel, zPlaszczyzny = 0, lot = null) {
 /** Linia HUD wlotu w atmosferę ciała (`wlotWCialo`) albo '' (lądowanie — w budowie). */
 export function tekstWlotu(wlot) {
   if (wlot?.id === 'planeta21') return 'Planeta 21 — atmosfera';
+  if (wlot?.ladowanie) return wlot.nazwa + (gestoscPowietrza(wlot) > 0 ? ' — atmosfera' : ' — strefa lądowania');
   return wlot ? `${wlot.nazwa}: wejście w atmosferę — lądowanie w budowie` : '';
 }
 

@@ -85,7 +85,7 @@ const _c = new Float64Array(3), _q = new Float64Array(3), _s = new Float64Array(
  * w zakresie modelu, linia od wylotu (czop + wysokość lufy w osi „góra” wieży) do punktu nie idzie przez własny kadłub.
  * Punkty w tablicach (bez liczb w argumentach — gorąca pętla).
  */
-export function wiezaSiega(ok, w, B, zasieg, P, M, T) {
+export function wiezaSiega(ok, w, zasieg, P, M, T) {
   const ex = T[0] - P[0], ey = T[1] - P[1], ez = T[2] - P[2];
   if (ex * ex + ey * ey + ez * ez > zasieg * zasieg) return false;
   const R = w.rodzina ? RODZINY_WIEZ[w.rodzina] : null;
@@ -94,7 +94,7 @@ export function wiezaSiega(ok, w, B, zasieg, P, M, T) {
     const lx = M[0] * ex + M[3] * ey + M[6] * ez, ly = M[1] * ex + M[4] * ey + M[7] * ez, lz = M[2] * ex + M[5] * ey + M[8] * ez;
     const h = Math.max(1, Math.sqrt(lx * lx + ly * ly) - R.t[0] * w.skala);
     const p = Math.atan2(lz - R.t[1] * w.skala, h);
-    if (p < B.katMin || p > B.katMax) return false;
+    if (p < R.katMin || p > R.katMax) return false;
     hz = R.t[1] * w.skala + 4;
   }
   // wylot: czop + hz w osi „góra” wieży (kolumna 2 M)
@@ -114,7 +114,7 @@ export function wybierzCelWiezy(walka, ok, W, i, B, P, M, duch) {
   for (let k = 0; k < W.nWsk; k++) {
     const t = walka.okretId(W.wsk[k]);
     if (!t || t === ok || !wskazanyWazny(sc, t, duch)) continue;
-    if (!siegaKadluba(ok, w, B, zas, P, M, t)) continue;
+    if (!siegaKadluba(ok, w, zas, P, M, t)) continue;
     return ustawCel(walka, W, i, t, lok, o3);
   }
   // 2. najbliższy wróg w zasięgu wieży
@@ -125,7 +125,7 @@ export function wybierzCelWiezy(walka, ok, W, i, B, P, M, duch) {
     if (!wrogAutomatu(sc, ok, t, duch)) continue;
     const q = t.model.bodies[0].pos, dx = q.x - P[0], dy = q.y - P[1], dz = q.z - P[2], d2 = dx * dx + dy * dy + dz * dz;
     if (d2 >= bestD) continue;
-    if (!siegaKadluba(ok, w, B, zas, P, M, t)) continue;
+    if (!siegaKadluba(ok, w, zas, P, M, t)) continue;
     best = t; bestD = d2;
   }
   if (best) return ustawCel(walka, W, i, best, lok, o3);
@@ -134,11 +134,11 @@ export function wybierzCelWiezy(walka, ok, W, i, B, P, M, duch) {
 }
 
 // środek kadłuba celu (rama M) w świecie — sprawdzenie zasięgu, pochylenia i linii ognia
-function siegaKadluba(ok, w, B, zas, P, M, t) {
+function siegaKadluba(ok, w, zas, P, M, t) {
   const ob = t.d.obrys;
   _c[0] = (ob.x0 + ob.x1) / 2; _c[1] = (ob.y0 + ob.y1) / 2; _c[2] = (ob.z0 + ob.z1) / 2;
   t.model.zRamyT(_c, 0, _s);
-  return wiezaSiega(ok, w, B, zas, P, M, _s);
+  return wiezaSiega(ok, w, zas, P, M, _s);
 }
 
 function ustawCel(walka, W, i, t, lok, o3) {

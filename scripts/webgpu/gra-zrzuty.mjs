@@ -48,7 +48,8 @@
 // F10 usuwa inny — namiar zostaje, F9 — namiar spada), cialaNamiar (namierzanie ciał kursorem: ładowanie w połowie, tarcza
 // i kropka oznaczone jako cel podróży, kursor nad kopułą nic nie ładuje, cel podróży poza kadrem — grot, PPM
 // z przeciągnięciem bez lotu, PPM klik — TRAVEL TO, drugi PPM w podróży jej nie przerywa; skala orbit `--query orbity=10`).
-// przelaczniki (panel F2 prawdziwym klawiszem, „Skala układu” ×5 kliknięciem myszy → „Zastosuj” → przeładowanie, wybór po
+// przelaczniki (panel F2 prawdziwym klawiszem, „Skala układu” ×5 i drugi, próbny przełącznik `przeladuj` kliknięciem myszy
+// → jedno wspólne „Zastosuj” → jedno przeładowanie zapisuje oba, wybór po
 // kolejnym przeładowaniu, przełącznik próbny `naZywo`, powrót do domyślnej ×10; klik w panel nie dochodzi do kanwy — `--sceny przelaczniki`),
 // pyl (PYŁ KOSMICZNY nowej gry — reguła `pyl-kosmiczny`, „Nowa gra: pył 3D”; tylko na życzenie: --sceny pyl [--out .tmp/pyl-3d]):
 // okręt z dala od ciał; pary zrzutów Z PYŁEM i BEZ w pauzie (ta sama klatka: wybór hakiem `__gra.pyl.ustaw` — jak
@@ -1170,6 +1171,11 @@ async function scenaOdwrotProby() {
 //   powolnym obrocie kamery (wędrówka odblasku); koszt GPU (`--swKoszt 1`: mediana `gpuFrameMs` przeplatanych wariantów
 //   dawny / nowy / nowy bez cienia ciał / nowy bez poświaty — liczby orientacyjne, inne przebiegi mogą mierzyć naraz).
 //   `--swPary 0` — bez plików `*-para.png`.
+// odbicia: mapa otoczenia na płytach i wieżach — Atlas, Bellator, pancernik Marsa i jacht w słońcu i w cieniu Ziemi, zrzuty
+//   z siłą mapy 0 i z siłą z gry na zatrzymanej klatce (para: bez | z); kod 1, gdy program któregoś wyglądu wiąże inną mapę niż
+//   jego materiał, w słońcu odbić nie widać, w pełnym cieniu zmieniają okręt albo okręt dodany w biegu kompiluje coś w klatce.
+//   `--swKoszt 1` — czas karty na jednej klatce na zmianę: z mapą i z programem płyt bez mapy.
+//   `--odOkrety a,b`, `--odMiejsca slonce,cien` — wycinek.
 const para = (a, b, nazwa) => {
   const A = readPng(join(out, `${a}.png`)), B = readPng(join(out, `${b}.png`));
   const w = A.width + B.width, h = Math.max(A.height, B.height), d = new Uint8Array(w * h * 4);
@@ -1196,7 +1202,82 @@ async function scenaSwiatla(sc) {
   const cien = async (c) => { await json(`${SW}.ustaw({ cien: '${c}' })`); await klatki(6); };
   const pary = args.swPary !== '0';
 
-  if (sc === 'swiatlaWlasne') {
+  if (sc === 'odbicia') {
+    const P = '39-odbicia', F = `${HAK}.wnetrze.F`, FIZ = `${HAK}.wnetrze.fiz`;
+    const okrety = String(args.odOkrety || 'atlas,bellator,pancernik-mars,jacht-tn').split(','), miejsca = String(args.odMiejsca || 'slonce,cien').split(',');
+    // siła mapy z gry albo 0 — zero daje ten sam obraz co program bez mapy
+    const { envOdb, envRozpr } = (await json(`${SW}.ustaw({})`)).nastawy; wyn.sila = { envOdb, envRozpr };
+    const odbicia = async (wl) => { await json(`${SW}.ustaw({ nastawy: ${JSON.stringify(wl ? wyn.sila : { envOdb: 0, envRozpr: 0 })} })`); await klatki(6); };
+    const sync = async () => (await json(`${HAK}.stats()`)).pipelineSync, sync0 = await sync();
+    // bez interfejsu: hologram okrętu w kokpicie żyje także w pauzie i wchodziłby do różnicy pikseli
+    const hud = (wl) => json(`(document.body.classList.toggle('bez-hud', ${!wl}), 1)`);
+    await hud(false);
+    // środek okrętu względem gracza [j.] i jego długość
+    const ob = (k) => json(`(() => { const F = ${FIZ}, o = F.okrety.find((q) => q.d.klucz === '${k}'), a = o.model.ramaM.pos, b = F.gracz.model.ramaM.pos, p = o.d.obrys; return { p: [a[0] - b[0], a[1] - b[1], a[2] - b[2]], l: p.x1 - p.x0 }; })()`);
+    const kamera = async (k, az, kat, udzial = 0.62) => { const o = await ob(k); await json(`${HAK}.kamera({ tryb: 'wolna', az: ${az.toFixed(2)}, kat: ${kat}, zoom: ${(udzial * W / o.l).toFixed(4)}, przes: ${JSON.stringify(o.p)} })`); await klatki(14); };
+    const flota = async (dx, dy, kurs) => {
+      await json(`${HAK}.ustaw({ pauza: false })`);
+      await json(`(async () => { for (const o of ${FIZ}.okrety.slice()) if (o !== ${FIZ}.gracz) await ${F}.usunOkret(o.id); return 1; })()`);
+      await ustawWzgl('earth', dx, dy, 0, kurs);
+      for (const [i, k] of okrety.filter((q) => q !== 'atlas').entries()) {
+        const bok = (i % 2 ? -1 : 1) * 1500 * (1 + (i >> 1));
+        await json(`(async () => { const g = ${FIZ}.gracz.model.ramaM.pos; await ${F}.dodajOkret('${k}', { x: g[0] - ${bok * Math.sin(kurs)}, y: g[1] + ${bok * Math.cos(kurs)}, z: g[2], kurs: ${kurs}, strona: 'tn', ai: false }); return 1; })()`);
+      }
+      await czekaj(900); await json(`${HAK}.ustaw({ pauza: true })`); await klatki(8);
+    };
+    // mapa związana w programie każdej siatki płyt wobec mapy jej materiału (three nie rozróżnia map w kluczu programu)
+    const mapy = () => json(`(async () => { const O = ${HAK}.wnetrze.okr3d, B = ${HAK}.wnetrze.Core3D.renderer.backend, rysuj = B.draw, ro = new Set();
+      B.draw = function (r, i) { ro.add(r); return rysuj.call(this, r, i); }; try { await ${HAK}.runFrames(3); } finally { B.draw = rysuj; }
+      const nazwa = (t) => (t === O.envMap ? 'studio' : t === O.envMapNowy ? 'kosmos' : 'brak'), w = {};
+      for (const r of ro) { if (!r.material.name.startsWith('statkiSzkielet/plyty')) continue; const t = r.getBindings().flatMap((g) => g.bindings).find((q) => q.texture === O.envMap || q.texture === O.envMapNowy);
+        const k = nazwa(r.material.envMap) + ' → ' + nazwa(t?.texture); w[k] = (w[k] || 0) + 1; } return w; })()`);
+    wyn.miejsca = {};
+    for (const m of miejsca) {
+      const [dx, dy] = m === 'cien' ? [u[0] * 2.2 * E.R, u[1] * 2.2 * E.R] : [-u[0] * dl * 0.35 + v[0] * dl * 0.25, -u[1] * dl * 0.35 + v[1] * dl * 0.25];
+      const doS = [Ss[0] - Es[0] - dx, Ss[1] - Es[1] - dy], azS = azNa(doS[0], doS[1]);
+      await flota(dx, dy, Math.atan2(doS[1], doS[0]) - Math.PI / 2);
+      wyn.miejsca[m] = { widocznosc: (await visGracza()).lum, roznice: {} };
+      for (const k of okrety) {
+        await kamera(k, azS + (m === 'cien' ? 205 : 18), m === 'cien' ? 60 : 52);
+        for (const [n, wl] of [['bez', false], ['z', true]]) { await odbicia(wl); await zrzut(`${P}-${m}-${k}-${n}`); }
+        if (pary) para(`${P}-${m}-${k}-bez`, `${P}-${m}-${k}-z`, `${P}-${m}-${k}-para`);
+        wyn.miejsca[m].roznice[k] = roznicaPikseli(readPng(join(out, `${P}-${m}-${k}-bez.png`)), readPng(join(out, `${P}-${m}-${k}-z.png`)), null, 4);
+      }
+      console.log(`odbicia ${m}: ${JSON.stringify(wyn.miejsca[m])}`);
+      const zle = Object.entries(wyn.miejsca[m].roznice).filter(([, r]) => (r.pikseleRoznicy > 0) === (m === 'cien'));
+      if (zle.length) { console.log(`ODBICIA: ${m === 'cien' ? 'w pełnym cieniu planety kadłub się zmienia' : 'w słońcu nic nie zmieniają'} ${JSON.stringify(zle)}`); kod = 1; }
+    }
+    if (args.swKoszt) {
+      await kamera(okrety[0], azNa(u[0], u[1]) + 198, 52, 0.5);
+      await json(`(() => { window.__mapaPlyt = (wl) => { for (const o of ${HAK}.wnetrze.okr3d.obrazy) for (const q of o.partie.materialy) { q.__mapa ??= q.envMap; const t = wl ? q.__mapa : null; if (q.envMap !== t) { q.envMap = t; q.needsUpdate = true; } } return 1; }; return 1; })()`);
+      const kol = ['zOdbiciami', 'bezMapy'], pr = Object.fromEntries(kol.map((k) => [k, []]));
+      const ustawW = async (k, n) => { await json(`window.__mapaPlyt(${k === 'zOdbiciami'})`); await klatki(n); };
+      for (const k of kol) await ustawW(k, 60);
+      for (let r = 0; r < (Number(args.swRundy) || 6); r++) for (const k of r % 2 ? kol.slice().reverse() : kol) {
+        await ustawW(k, 20);
+        pr[k].push(...await json(`(async () => { const C = ${HAK}.wnetrze.Core3D, w = []; let n0 = C.gpuFrameSamples | 0; const t0 = performance.now();
+          while (w.length < 5 && performance.now() - t0 < 8000) { await ${HAK}.runFrames(2); const n = C.gpuFrameSamples | 0; if (n !== n0) { n0 = n; w.push(Number(C.gpuFrameMs)); } } return w.slice(1); })()`, 20000));
+      }
+      await ustawW('zOdbiciami', 20);
+      const kw = (a, f) => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? +b[Math.min(b.length - 1, Math.floor(b.length * f))].toFixed(3) : null; };
+      wyn.kosztGpu = Object.fromEntries(kol.map((k) => [k, { q1: kw(pr[k], 0.25), mediana: kw(pr[k], 0.5), q3: kw(pr[k], 0.75), probki: pr[k].length }]));
+      console.log(`koszt GPU (mediana ms): ${JSON.stringify(wyn.kosztGpu)}`);
+    }
+    await json(`${HAK}.ustaw({ pauza: false })`);
+    // oba wyglądy: właściwa mapa w programie i okręt innego modelu dodany w biegu bez kompilacji w klatce
+    wyn.mapy = {}; const syncPrzed = await sync();
+    for (const [w, model] of [['dawny', 'hasta'], ['nowy', 'custos']]) {
+      await wyglad(w);
+      await json(`(async () => { const g = ${FIZ}.gracz.model.ramaM.pos; await ${F}.dodajOkret('${model}', { x: g[0] + 700, y: g[1] + 700, z: g[2] + 200, kurs: 1, strona: 'tn', ai: false }); return 1; })()`);
+      await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(W / 6000).toFixed(4)}, przes: [0, 0, 0] })`); await klatki(20);
+      wyn.mapy[w] = await mapy();
+      if (Object.keys(wyn.mapy[w]).join() !== (w === 'nowy' ? 'kosmos → kosmos' : 'studio → studio')) { console.log(`ODBICIA: ${w} wygląd wiąże złą mapę ${JSON.stringify(wyn.mapy[w])}`); kod = 1; }
+    }
+    wyn.syncOkretyWBiegu = (await sync()) - syncPrzed; wyn.syncScena = (await sync()) - sync0;
+    if (wyn.syncOkretyWBiegu > 0) { console.log(`ODBICIA: okręt dodany w biegu skompilował ${wyn.syncOkretyWBiegu} pipeline'ów w klatce`); kod = 1; }
+    await hud(true);
+    console.log(`odbicia: mapy ${JSON.stringify(wyn.mapy)}, pipeline'y w biegu ${wyn.syncOkretyWBiegu}`);
+  } else if (sc === 'swiatlaWlasne') {
     // ŚWIATŁA WŁASNE W CIENIU (runda 2): Atlas w umbrze za Ziemią — z bliska i ze średniej, A/B bez świateł / ze światłami
     // (nastawa `swiatla` 0 / 1 — bramka i mnożnik); półcień: 3 położenia wokół progu bramki (luminancja 0,55 / 0,45 / 0,35)
     const P = '32-swiatla';
@@ -3236,6 +3317,93 @@ try {
         raport.sceny[sc] = {g, lad, koniec, fx};
         await json("document.body.classList.remove('bez-hud')");
         await json(`${HAK}.ustaw({pauza:false})`);
+      } else if (sc === 'aquila') {
+        // Supercapital Terra Novy jako okręt gracza (`--query okretGracza=supercapital-tn`): kadłub z kilku stron, silniki
+        // pod ciągiem, wieże z bliska, ogień wszystkich grup, poziomy detalu i obok niego Atlas z Marsem w jednej skali.
+        const W = HAK + '.walka';
+        const kadr = async (nazwa, az, kat, przes, zoom) => {
+          await json(`${HAK}.kamera({tryb:'wolna',az:${az},kat:${kat},przes:[${przes}],zoom:${zoom}})`);
+          await klatki(6); await zrzut(nazwa);
+        };
+        const biegnij = async (s) => {
+          const t0 = await json(`${HAK}.stats().fizyka.czas`), w0 = Date.now();
+          await json(`${HAK}.ustaw({pauza:false})`);
+          while (await json(`${HAK}.stats().fizyka.czas`) < t0 + s) { if (Date.now() - w0 > 60000) throw Error('aquila: fizyka stoi'); await klatki(3); }
+          await json(`${HAK}.ustaw({pauza:true})`); await klatki(4);
+        };
+        const gracz = async () => (await json(`${W}.okrety()`)).find((o) => o.gracz);
+        for (const o of await json(`${W}.okrety()`)) if (!o.gracz) await json(`${W}.usunOkret(${o.id})`);
+        await json(`${HAK}.ustawGracza('-',-210000,-60000,0,Math.PI/2)`);
+        await klatki(10);
+        let g = await gracz();
+        if (g.model !== 'supercapital-tn') throw Error('Wybierz okręt przez --query okretGracza=supercapital-tn');
+        const wynik = raport.sceny[sc] = { model: g.model };
+        await biegnij(0.5);
+        await zrzut('aquila-01-gra');
+        await json("document.body.classList.add('bez-hud')");
+        // dziób na północ (+Y), lewa burta na zachód: az 0 — od rufy, 180 — od dziobu
+        await kadr('aquila-02-dziob', 212, 62, [0, 60, 0], 0.72);
+        await kadr('aquila-03-przod', 176, 78, [0, 120, 0], 0.9);
+        await kadr('aquila-04-burta', 90, 82, [0, 60, 0], 0.72);
+        await kadr('aquila-05-gora', 0, 2, [0, 90, 0], 0.62);
+        await kadr('aquila-06-spod', 215, 128, [0, 60, 0], 0.72);
+        await kadr('aquila-07-reaktor', 205, 48, [0, 210, 20], 2.1);
+        await kadr('aquila-08-wieze', 200, 60, [-165, 130, 85], 3.2);
+        await kadr('aquila-09-biodro', 330, 55, [-170, -330, 70], 2.6);
+        await json(`${HAK}.ustaw({ klawisze: ['KeyW'] })`);
+        await biegnij(2.2);
+        await kadr('aquila-10-rufa-ciag', 28, 66, [0, -180, 0], 0.72);
+        await kadr('aquila-11-dysze', 12, 74, [0, -620, 0], 1.9);
+        // dysze manewrowe (skośne, prostopadłe do poszycia): F — górne, R — dolne, A — boczne na skos; potem z bliska bez ciągu
+        for (const [nazwa, klawisz, az, kat, przes, zoom] of [['18-dysze-gorne', 'KeyF', 200, 62, [0, 60, 60], 0.85],
+          ['19-dysze-dolne', 'KeyR', 215, 118, [0, 60, -60], 0.85], ['20-dysze-boczne', 'KeyA', 0, 24, [0, 60, 0], 0.72], ['21-dysza-barku', 'KeyF', 235, 48, [-225, 231, 45], 5]]) {
+          await json(`${HAK}.ustaw({ klawisze: ['${klawisz}'] })`);
+          await biegnij(0.8);
+          await kadr(`aquila-${nazwa}`, az, kat, przes, zoom);
+        }
+        await json(`${HAK}.ustaw({ klawisze: [] })`);
+        await json(`${HAK}.ustawGracza('-',-210000,-60000,0,Math.PI/2)`); await biegnij(1);
+        g = await gracz();
+        for (const [nazwa, az, kat, przes, zoom] of [['22-bark', 215, 42, [-232, 216, 30], 4.6], ['23-nasada-skrzydla', 303, 84, [-305, 210, -44], 5], ['24-burta-rufy', 276, 62, [-234, -501, 9], 5]]) await kadr(`aquila-${nazwa}`, az, kat, przes, zoom);
+        for (const [nazwa, zoom] of [['pol', 0.16], ['lod1', 0.06], ['lod2', 0.03]]) await kadr(`aquila-12-${nazwa}`, 212, 55, [0, 0, 0], zoom);
+        // ogień: Bellator prosto przed dziobem (obie wieże główne muszą go sięgać), zrzut tuż po strzale, potem salwa rakiet
+        const [x, y, z] = g.pozycja;
+        const id = await json(`${W}.dodajOkret('bellator',{x:${x},y:${y + 2900},z:${z + 60},kurs:0,strona:'piraci',ai:false})`);
+        await json(`${W}.ustawAuto(1,false)`); await json(`${W}.ustawAuto(2,false)`);
+        await json(`${W}.celuj({okret:${id},lokalny:[0,0,0]})`);
+        const strzaly = async (b) => ((await json(`${W}.stats().fx`))?.strzalyBroni || {})[b] || 0;
+        const poStrzale = async (grupa, b, ile) => {
+          await json(`${W}.ustaw({grupa:${grupa}})`);
+          const n0 = await strzaly(b), w0 = Date.now();
+          await json(`${W}.ogien(true)`); await json(`${HAK}.ustaw({pauza:false})`);
+          while (await strzaly(b) < n0 + ile) { if (Date.now() - w0 > 20000) throw Error(`aquila: ${b} nie strzela`); await klatki(1); }
+          await json(`${HAK}.ustaw({pauza:true})`); await json(`${W}.ogien(false)`);
+        };
+        await poStrzale(2, 'special_yamato_cannon', 6);
+        await kadr('aquila-13-ogien-glowny', 205, 58, [-60, 60, 40], 1.05);
+        await biegnij(1.5);
+        await poStrzale(1, 'railgun_mk2', 8);
+        await kadr('aquila-14-ogien-baterii', 30, 58, [-120, 300, 40], 0.8);
+        await json(`${W}.ogien(false)`);
+        await json(`${W}.wskaz(${id})`); await biegnij(0.15);
+        await json(`${W}.salwa()`); await biegnij(0.7);
+        await kadr('aquila-15-rakiety', 330, 60, [0, -100, 60], 0.95);
+        wynik.fx = await json(`${W}.stats().fx`);
+        await json(`${W}.usunOkret(${id})`);
+        // skala i jasność obok starszych okrętów
+        await json(`${W}.dodajOkret('atlas',{x:${x + 900},y:${y},z:${z},kurs:${Math.PI / 2},strona:'tn',ai:false})`);
+        await json(`${W}.dodajOkret('supercapital-mars',{x:${x - 900},y:${y},z:${z},kurs:${Math.PI / 2},strona:'tn',ai:false})`);
+        await klatki(20);
+        await kadr('aquila-16-obok', 200, 52, [0, 60, 0], 0.4);
+        await json("document.body.classList.remove('bez-hud')");
+        await json(`${HAK}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0], zoom: 0.42 })`);
+        await json(`${HAK}.ustaw({pauza:false})`); await czekaj(1500);
+        const s = await json(`${HAK}.stats()`);
+        wynik.klatka = s.klatka; wynik.krokMs = s.fizyka.krokMs; wynik.pipelineSync = s.pipelineSync;
+        await zrzut('aquila-17-gra-razem');
+        const bron = wynik.fx?.strzalyBroni || {};
+        if (['special_yamato_cannon', 'railgun_mk2'].some((k) => !bron[k])) { console.log(`aquila: brak strzałów ${JSON.stringify(bron)}`); kod = 1; }
+        console.log(`aquila: strzały ${JSON.stringify(bron)}; klatka ${JSON.stringify(s.klatka)}; krok ${s.fizyka.krokMs} ms`);
       } else if (sc === 'superbronie') {
         // Pełna droga od klawisza i gestu LPM przez worker do płyt i partii efektów.
         const W = HAK + '.walka';
@@ -3368,9 +3536,11 @@ try {
           if (grupa === 2) {
             const wylot = await json(`(() => {
               const d = window.WeaponFx.dziala3D, o = ${HAK}.stats().poczatek;
-              const e = d.zdarzenia.slice(0, d.aktywne).find(z => z.capital && z.srodek && !z.traf && z.pelne && z.czas >= ${pocz}
-                && (z.pz - ${gr[2]}) * ${dol ? -1 : 1} > 0 && z.py - o.Y - ${gr[1]} < 400);
-              return e && [e.px - o.X - ${gr[0]}, e.py - o.Y - ${gr[1]}, e.pz - ${gr[2]}];
+              // nowe działa ciężkie (F2) mają własny pierścień zdarzeń z punktem w x / y / z
+              const lista = d.ciezkie?.wlaczone ? d.ciezkie.zdarzenia.filter(z => z.W) : d.zdarzenia.slice(0, d.aktywne).filter(z => z.capital);
+              const e = lista.find(z => z.srodek && !z.traf && z.pelne && z.czas >= ${pocz}
+                && (z.z - ${gr[2]}) * ${dol ? -1 : 1} > 0 && z.y - o.Y - ${gr[1]} < 400);
+              return e && [e.x - o.X - ${gr[0]}, e.y - o.Y - ${gr[1]}, e.z - ${gr[2]}];
             })() || null`);
             if (!wylot) throw Error('Brak błysku środkowej lufy Yamato Capital');
             await kadr('atlas', [0, 0, 0], 0.69, -29, 47);
@@ -5750,14 +5920,28 @@ try {
         if (wyn.klikKanwy !== 0 || wyn.strzalPoKliku) { console.log(`PRZEŁĄCZNIKI: klik w panel doszedł do gry (kanwa ${wyn.klikKanwy}, strzał ${wyn.strzalPoKliku})`); kod = 1; }
         if (st2.oczekujace.orbity !== 5) { console.log(`PRZEŁĄCZNIKI: wybór ×5 nie czeka na „Zastosuj” ${JSON.stringify(st2.oczekujace)}`); kod = 1; }
         if (await json(`${PZ}.wybor('orbity')`) !== DOM) { console.log('PRZEŁĄCZNIKI: klik opcji zapisał wybór przed „Zastosuj”'); kod = 1; }
+        // drugi zaznaczony przełącznik `przeladuj` (próbny, narzędzie) — jedno „Zastosuj” zapisuje oba (prośba 2026-12-21)
+        await json(`${PZ}.dodaj({ id: 'probaPrzeladuj', nazwa: 'Próba przeładowania (narzędzie)', opis: 'Przełącznik próbny sceny zrzutów — czeka na wspólne „Zastosuj”.', opcje: [{ wartosc: 'a', etykieta: 'A' }, { wartosc: 'b', etykieta: 'B' }], domyslna: 'a', tryb: 'przeladuj' })`);
+        await klik('#przelaczniki-panel button[data-akcja="opcja"][data-id="probaPrzeladuj"][data-wartosc="b"]');
+        await klatki(4);
+        const st2b = await json(`${PZ}.stan()`);
+        wyn.oczekujaceRazem = st2b.oczekujace;
+        if (st2b.oczekujace.orbity !== 5 || st2b.oczekujace.probaPrzeladuj !== 'b') { console.log(`PRZEŁĄCZNIKI: dwa wybory nie czekają razem ${JSON.stringify(st2b.oczekujace)}`); kod = 1; }
+        const przyciskiZastosuj = await json(`document.querySelectorAll('#przelaczniki-panel button[data-akcja="zastosuj"]').length`);
+        if (przyciskiZastosuj !== 1) { console.log(`PRZEŁĄCZNIKI: przycisków „Zastosuj” ${przyciskiZastosuj}, ma być jeden wspólny`); kod = 1; }
         await zrzut('17-przelaczniki-wybor-x5');
-        if (st2.prostokat) {
-          const a = st2.prostokat, b = st2.przycisk, x0 = Math.min(a.x0, b.x0), y0 = Math.min(a.y0, b.y0);
+        if (st2b.prostokat) {
+          const a = st2b.prostokat, b = st2b.przycisk, x0 = Math.min(a.x0, b.x0), y0 = Math.min(a.y0, b.y0);
           wycinek('17-przelaczniki-wybor-x5', '17b-panel-wycinek', x0 - 6, y0 - 6, Math.max(a.x1, b.x1) - x0 + 12, Math.max(a.y1, b.y1) - y0 + 12);
         }
         await zastosujIPrzeladuj();
         const e5 = await etap('po ×5');
         if (e5.orbity !== 5) { console.log('PRZEŁĄCZNIKI: po „Zastosuj” skala nie ×5'); kod = 1; }
+        // próbny przełącznik zapisany tym samym „Zastosuj” (po przeładowaniu go nie ma w rejestrze — czytamy zapis), potem sprzątamy
+        const zapisPrzel = await json(`JSON.parse(localStorage.getItem('hullfall.gra.przelaczniki') || '{}')`);
+        wyn.probaPoZastosuj = zapisPrzel.probaPrzeladuj ?? null;
+        if (zapisPrzel.probaPrzeladuj !== 'b') { console.log(`PRZEŁĄCZNIKI: drugi wybór nie zapisany wspólnym „Zastosuj” ${JSON.stringify(zapisPrzel)}`); kod = 1; }
+        await ev(`(() => { const k = 'hullfall.gra.przelaczniki', o = JSON.parse(localStorage.getItem(k) || '{}'); delete o.probaPrzeladuj; localStorage.setItem(k, JSON.stringify(o)); return 1; })()`);
         wyn.stosunekMarsa5 = +(e5.mars / e0.mars).toFixed(3);
         await zrzut('18-po-przeladowaniu-x5');
         // wybór przeżywa kolejne przeładowanie (F5 użytkownika)
@@ -6683,7 +6867,7 @@ try {
         await ustawPas(trybPoczatkowy);
         await json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${(H / 4800).toFixed(4)} })`);
         wynik.pipelineSync = (await json(`${HAK}.stats()`)).pipelineSync;
-      } else if (sc === 'cienPlanety' || sc === 'kadlub' || sc === 'swiatlaWlasne' || sc === 'faza' || sc === 'kierunekSlonca' || sc === 'poswiata' || sc === 'fazaPx' || sc === 'cienPlanetWyglad') {
+      } else if (sc === 'cienPlanety' || sc === 'kadlub' || sc === 'odbicia' || sc === 'swiatlaWlasne' || sc === 'faza' || sc === 'kierunekSlonca' || sc === 'poswiata' || sc === 'fazaPx' || sc === 'cienPlanetWyglad') {
         raport.sceny[sc] = await scenaSwiatla(sc);
       } else if (sc === 'pomiar') {
         // lot z ciągiem i w górę, potem ostrzał serią — średnie klatki strony i krok workera; TARCZE WŁĄCZONE (ustawienie

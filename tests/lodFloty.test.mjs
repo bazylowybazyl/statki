@@ -31,11 +31,11 @@ test('LOD floty zależy od rzutu w perspektywie, uwzględnia początek świata i
   assert.deepEqual([60, 33, 10].map(x => poziomDetalu(x, -1, LOD_MASZYN)), [0, 1, 2]);
 });
 
-for (const k of ['atlas', 'supercapital-mars', 'pancernik-mars', 'niszczyciel-mars', 'fregata-mars', 'bellator', 'hasta', 'custos', 'iron-skull', 'frachtowiec']) {
+for (const k of ['atlas', 'supercapital-tn', 'supercapital-mars', 'pancernik-mars', 'niszczyciel-mars', 'fregata-mars', 'bellator', 'hasta', 'custos', 'iron-skull', 'frachtowiec', 'jacht-tn']) {
   test(`LOD ${k} ma właściwy układ, materiały i mocowania rzadkiego szkieletu`, async () => {
     const d = wariantRzadki(await daneModelu(k));
     const ukryte = new Set(wiezeModelu(d).filter(w => w.ukryjCzesc).map(w => w.o));
-    const z = new ZasobyPlyt({ obiekty: 1, wektoryPbr: 256 });
+    const z = new ZasobyPlyt({ obiekty: 1, wektoryPbr: 256, nowyWyglad: true });     // jak w grze: szyby mają własny rysunek
     const pelny = z.geometria(d, ukryte, { lod: true, faza: false });
     const idx = pelny.indeksLod;
     const maska = plik(k, 0.5);

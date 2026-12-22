@@ -156,6 +156,23 @@ test('akcje: unikalne id, bez kolizji klawiszy, R góra / F dół, Alt — wolna
   assert.match(sciagaKlawiszy(), /R\/F/);
 });
 
+test('strzałki są niezależne od R/F i A/D, zwolnienie oraz utrata fokusu zerują stery', () => {
+  const inp = utworzWejscieGry(), w = {};
+  for (const [kod, pole] of [['ArrowDown','dziobGora'],['ArrowUp','dziobDol'],['ArrowLeft','beczkaL'],['ArrowRight','beczkaP']]) {
+    assert.ok(KODY_BEZ_DOMYSLNEJ.has(kod));
+    inp.keyDown(kod);
+    wejscieLotuZAkcji(inp,w);
+    assert.deepEqual(Object.keys(w).filter(k=>w[k]),[pole]);
+    inp.keyUp(kod);
+  }
+  for (const k of ['ArrowLeft','KeyD','ArrowDown','KeyF']) inp.keyDown(k);
+  wejscieLotuZAkcji(inp,w);
+  assert.ok(w.beczkaL && w.prawo && w.dziobGora && w.dol);
+  inp.clear();
+  wejscieLotuZAkcji(inp,w);
+  assert.ok(Object.values(w).every(v=>v===false));
+});
+
 test('Alt: wolna kamera przy PUSZCZENIU, tylko bez innego klawisza i utraty fokusu w trakcie', () => {
   const t = utworzStukniecia();
   // samo stuknięcie (z powtórzeniami przytrzymanego Alt)
