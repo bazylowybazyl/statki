@@ -11,6 +11,8 @@ import { nawierzchnia21 } from './nawierzchnia21.js';
 import { szkloOranzerii } from './szkloOranzerii.js';
 import { geometriaTN2, materialMetropolii, cienRoslin21, szkloGalerii21, OSIE_MIASTA, OSIE_PARCELI } from './materialMetropolii.js';
 import { materialSylwet21, geometriaSylwety21 } from './sylwety21.js';
+import { ustawLatarnieRingu, ustawOdbiciaRingu } from './swiatloRingu.js';
+import { odbiciaRingu } from './odbiciaRingu.js';
 import { BEZ_PRZENIKANIA, KLASA_DRZEWA, LOD_DOMOW, PROGI_LOD_DOMOW, ZIELEN_21, koniecDomu, pasListy, poczatekKonca, polPasa, progPary, progiLod,
   zasiegListyZieleni } from './lodDomow21.js';
 import { zielence21 } from './parki21.js';
@@ -90,6 +92,9 @@ export async function wczytajMiasto21(uklad,modele,L) {
   const u=rozwiniecie21(o);
   const [dane,tn2]=await Promise.all([wczytajDzielnice21(),wczytajModele()]);
   const {domy:d}=dane;
+  ustawLatarnieRingu(dane.drogi,dane.swiatla.wygas);   // przed materiałami miasta
+  const odbicia=odbiciaRingu({mapa:dane.mapa,orbita:o,u});   // po latarniach (biorą je kernele), przed materiałami
+  ustawOdbiciaRingu(odbicia);
   // Obrót działki w planie: cosinus i sinus raz na dom (rekordy list biorą je gotowe — `ustawOsie21cs`).
   const kosKata=new Float32Array(dane.n), sinKata=new Float32Array(dane.n);
   for (let i=0;i<dane.n;++i) { kosKata[i]=cos(d[i*8+2]); sinKata[i]=sin(d[i*8+2]); }
@@ -115,7 +120,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
   const wzoryTN2=[0,1,2].map(geometriaTN2), wzorSylwety=geometriaSylwety21();
   const kamienice=[24000,4000,128].map((liczba,i)=>partia21('TN2-'+i,wzoryTN2[i],budynki,liczba,OSIE_PARCELI));
   const kamieniceP=[12000,2000,640].map((liczba,i)=>partia21('TN2-'+i+'-P',wzoryTN2[i],budynkiP,liczba,OSIE_PARCELI));
-  const trawniki=zielence21(L);
+  const trawniki=zielence21(L,dane.mapa);
   const ZASIEG_SADU=zasiegListyZieleni(ZIELEN_21.sad), ZASIEG_TRAWNIKA=zasiegListyZieleni(ZIELEN_21.trawnik);
   const zagajniki=[11300,990].map((liczba,i)=>partia21('Gaj-'+i,geometriaDrzewa(i===1),drzewa,liczba,OSIE_PARCELI));
 
@@ -128,8 +133,8 @@ export async function wczytajMiasto21(uklad,modele,L) {
     model.material.dispose();
     return partia21(typ,g,mat,n,OSIE_PARCELI,ruch);
   }
-  const sylwety=partia21('Daleka zabudowa',wzorSylwety,materialSylwet21(L),142000,OSIE_MIASTA);
-  const sylwetyP=partia21('Daleka zabudowa-P',wzorSylwety,materialSylwet21(L,true),40000,OSIE_MIASTA);
+  const sylwety=partia21('Daleka zabudowa',wzorSylwety,materialSylwet21(L,dane.mapa),142000,OSIE_MIASTA);
+  const sylwetyP=partia21('Daleka zabudowa-P',wzorSylwety,materialSylwet21(L,dane.mapa,true),40000,OSIE_MIASTA);
   // KOLEJNOŚĆ RYSOWANIA OD PRZODU. Domy rysują się od najbliższych: siatki w kolejności pełny → średni → daleki
   // model → bryły, a egzemplarze w każdej liście od najbliższych komórek planu (`kolejnoscKomorek`). Karta odrzuca
   // wtedy zasłonięte piksele testem głębi, zanim policzy im shader elewacji. Listy przenikania idą PO reszcie
@@ -202,12 +207,17 @@ export async function wczytajMiasto21(uklad,modele,L) {
   const drogaGora=para('Bulwar-Jezdnia',34,16);
   const ruch=transport21(o,u,dane,rama,L,zestaw,przejazd,poza);
   statyczne.push(ruch.jezdnia,ruch.odnoga,ruch.kolebka,ruch.latarnie,ruch.semafory);
+  // Jezdnie i grunt po domach: ich shader liczy cień i światło odbite, a większość gruntu w kadrze zasłaniają domy i ulice.
+  // Grunt rysowany pierwszy kosztował do .35 ms karty więcej (pomiar 2026-12-22, sześć ujęć).
+  ruch.jezdnia.mesh.renderOrder=.9; ruch.odnoga.mesh.renderOrder=1; grunt.mesh.renderOrder=1.5;
   const partie=[...statyczne,...cienie,...ruch.flota];
   const siatki=[grunt.mesh,...partie.map(p=>p.mesh)];
   const stan={dominanty:0,pawilony:0,domy:0,wieze:0,ogrody:0,gaje:0,trojkaty:0,aut:0,piesi:0,pociagow:0,przystanki:0,tarasy:0,jezdnie:0,lodBrak:0,przebudow:0};
   const oko={x:0,y:0,z:0}, widok={x:Infinity,y:0,z:0};
   const poz={},kafel={};
   let x0=0,y0=0,sektor=NaN,rewizja=-1;
+  // Miejsce na obwodzie → s planu (0…L). Dach tarasu czyta plan przesunięty o .29 okresu.
+  const sPlanu=s=>{ const n=s/u.okres; return (n-floor(n))*P.L; }, sDachu=s=>sPlanu(s+.29*u.okres);
   const odl2=a=>(a.x-oko.x)**2+(a.y-oko.y)**2+(a.z-oko.z)**2;
 
   // Stożek z zapasem na obrót między kolejnymi aktualizacjami. Rysowanie
@@ -234,8 +244,8 @@ export async function wczytajMiasto21(uklad,modele,L) {
         const dl=odl2(poz);
         if (dl>59500**2 || poza(poz,820)) continue;
         const peron=((id>>2)%3===0 && k===1) || ((id>>2)%5===0 && k===3);
-        ustawOsie21(pasaz[+peron][+(dl<2070**2)],poz,id,-1,1,1,s/u.skala,0);
-        if(dl<2070**2) ustawOsie21(tafle[+peron],poz,id,-1,1,1,s/u.skala,0);
+        ustawOsie21(pasaz[+peron][+(dl<2070**2)],poz,id,-1,1,1,sPlanu(s),-235);
+        if(dl<2070**2) ustawOsie21(tafle[+peron],poz,id,-1,1,1,sPlanu(s),-235);
         stan.ogrody++;
       }
     }
@@ -250,7 +260,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
     const kat=o.kat-s/o.r;
     poz.ax=sin(kat); poz.ay=-cos(kat); poz.az=0;
     poz.nx=poz.ny=0; poz.nz=1;
-    ustawOsie21(podpory[+(odl2(poz)<11600**2)],poz,id,.14+.86*f,1,((f-.43)/.57)**2,s/u.skala,P.W);
+    ustawOsie21(podpory[+(odl2(poz)<11600**2)],poz,id,.14+.86*f,1,((f-.43)/.57)**2,sPlanu(s),P.W);
   }
   // Zabudowa na górnym tarasie. Rzut ma ten sam obrót i przesunięcie
   // co mapa w nawierzchni. Adres górnej parceli jest niezależny od tego,
@@ -447,9 +457,9 @@ export async function wczytajMiasto21(uklad,modele,L) {
       const dl=odl2(poz);
       if(dl>39500**2) continue;
       const typ=(i+39+(i%5===0?1:0))%3;
-      ustawOsie21(oprawa[typ][+(dl<3710**2)],poz,id,0,1,1,s/u.skala,0);
-      ustawOsie21(balkony[typ][+(dl<2300**2)],poz,id,0,1,1,s/u.skala,0);
-      ustawOsie21(drogaGora[+(dl<2160**2)],poz,id,0,1,1,s/u.skala,0);
+      ustawOsie21(oprawa[typ][+(dl<3710**2)],poz,id,0,1,1,sDachu(s),.044*P.W);
+      ustawOsie21(balkony[typ][+(dl<2300**2)],poz,id,0,1,1,sDachu(s),.044*P.W);
+      ustawOsie21(drogaGora[+(dl<2160**2)],poz,id,0,1,1,sDachu(s),.044*P.W);
       stan.tarasy++;
     }
   }
@@ -567,8 +577,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
       const q=.126;
       naDachu(sc,q,0,28);
       if(montaz.obecny(id) && !poza(poz,2020)) {
-        const s=(sc/u.okres+.29)*P.L;
-        ustawOsie21(szczyt[+(odl2(poz)<8710**2)],poz,id,0,1,1,s,(.044+q*.47)*P.W);
+        ustawOsie21(szczyt[+(odl2(poz)<8710**2)],poz,id,0,1,1,sDachu(sc),(.044+q*.47)*P.W);
         stan.tarasy++;
       }
     }
@@ -880,7 +889,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
     // Licznik zatwierdzony, nie `p.n`: w trakcie przebudowy w porcjach `p.n` siatek stałych dopiero rośnie.
     for (const p of partie) p.mesh.visible=wZasiegu && p.mesh.geometry.instanceCount>0;
   }
-  return {siatki,stan,pozycja,restart:ruch.restart,wToku:()=>praca!==null,etap:()=>etap,lod,
+  return {siatki,stan,pozycja,restart:ruch.restart,wToku:()=>praca!==null,etap:()=>etap,lod,odbicia,
     // szyby oranżerii: siatki i oba materiały (przełącznik F2 „Szkło oranżerii” — `src/gra/szklo/modul.js`)
     szklo:{ siatki:tafle.map(p=>p.mesh), materialy:szkla }};
 }

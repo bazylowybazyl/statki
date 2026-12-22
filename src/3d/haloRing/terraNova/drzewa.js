@@ -120,7 +120,8 @@ export function wierzcholekDrzewa(g, normalna, a, b) {
   return { p, n: normalna, dane };
 }
 
-export function powierzchniaDrzewa(p, normalna, rozmiar, dane, k, N, oko, L, dzien, noc = dzien.oneMinus()) {
+// `odChodnika` — siła udawanego odblasku od chodnika; miasto, które liczy światło odbite, gasi go do zera.
+export function powierzchniaDrzewa(p, normalna, rozmiar, dane, k, N, oko, L, dzien, noc = dzien.oneMinus(), odChodnika = null) {
   const c = dane.yzw.div(255).toVar();
   // Najjaśniejsze żółcienie i limonki z palety w słońcu mają zostać
   // oliwkowe. Ciemna zieleń zachowuje większą część pierwotnego odbicia.
@@ -157,5 +158,5 @@ export function powierzchniaDrzewa(p, normalna, rozmiar, dane, k, N, oko, L, dzi
   // ciepły odblask, korona od strony nieba nadal pozostaje ciemna.
   const dol = smoothstep(-0.41, 0.66, normalna.z).oneMinus().mul(smoothstep(0.5, 14, p.z).oneMinus());
   const odbicie = vec3(0.018, 0.012, 0.0076).mul(dol).mul(noc).mul(mix(1, 0.54, k.x));
-  return { albedo, emisja: przejscie.add(odbicie) };
+  return { albedo, emisja: przejscie.add(odChodnika ? odbicie.mul(odChodnika) : odbicie) };
 }

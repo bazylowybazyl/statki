@@ -215,7 +215,7 @@ test('Ring 21 LOD: listy domów — para przenikania ma bliźniaka w sąsiedniej
   assert.ok(wParach > 5 && pelnych > 20, `duże budynki: pary ${wParach}, pełne ${pelnych}`);
 
   // KOLEJNOŚĆ OD PRZODU: siatki od pełnego modelu do brył, listy przenikania po nich; egzemplarze od najbliższych komórek
-  const porzadek = ['TN2-2', 'TN2-1', 'TN2-0', 'Daleka zabudowa', 'TN2-2-P', 'TN2-1-P', 'TN2-0-P', 'Daleka zabudowa-P'].map(n => siatka(n).renderOrder);
+  const porzadek = ['TN2-2', 'TN2-1', 'TN2-0', 'Daleka zabudowa', 'Estakady', 'Ulice', 'Skorupa miasta', 'TN2-2-P', 'TN2-1-P', 'TN2-0-P', 'Daleka zabudowa-P'].map(n => siatka(n).renderOrder);
   assert.ok(porzadek[0] > 0, 'okno (−0,5; 0) kolejki rysowania należy do pasa asteroid');
   for (let i = 1; i < porzadek.length; i++) assert.ok(porzadek[i] > porzadek[i - 1], 'kolejność rysowania: ' + porzadek);
   ustaw(S0, { bok: -6000, z: 1500, okoZ: 1200 });

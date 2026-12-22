@@ -2,11 +2,15 @@
 // Wierzchołki wybierają dwie ściany zwrócone ku kamerze i dach. Obrys,
 // środek, wysokość i adres pozostają te same przy podmianie z TN2.
 import * as T from 'three/webgpu';
-import { Fn, abs, attribute, cameraWorldMatrix, cross, dot, float, fract, length, max, mix, modelViewMatrix,
+import { Fn, If, abs, attribute, cameraWorldMatrix, cross, dot, float, fract, length, max, mix, modelViewMatrix,
   normalGeometry, normalize, positionGeometry, smoothstep, step, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { luminancjaWidocznosci, widocznoscSlonca3D } from '../slonce/cienCial.js';
-import { pasekTN } from './cienDzielnicy.js';
+import { cienDzielnicyPoziom, pasekTN } from './cienDzielnicy.js';
 import { maskaLod, progBrylyTSL, przenikanie, ujemne, widocznoscLod, zanikKonca } from './lodDomow21.js';
+import { swiatloOtoczenia, zmienna } from './materialMetropolii.js';
+import { miejscePlanu, osiePlanu } from './miejscePlanu.js';
+import { GI } from './odbiciaRingu.js';
+import { swiatloRingu } from './swiatloRingu.js';
 
 export function geometriaSylwety21() {
   const pos=[],n=[],ix=[];
@@ -24,8 +28,9 @@ export function geometriaSylwety21() {
   return new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3))
     .setAttribute('normal',new T.Float32BufferAttribute(n,3)).setIndex(ix);
 }
-// `przenika` — wariant dla brył w pasie progu szczegółowości i przy końcu zasięgu (odrzucanie pikseli; `lodDomow21.js`).
-export function materialSylwet21(L, przenika = false) {
+// `mapa` — plan miasta (cień zabudowy). `przenika` — wariant dla brył w pasie progu szczegółowości i przy końcu zasięgu
+// (odrzucanie pikseli; `lodDomow21.js`).
+export function materialSylwet21(L, mapa, przenika = false) {
   const mat=new T.MeshBasicNodeMaterial();
   mat.side=T.DoubleSide;
   mat.name='Terra Nova / odległe ulice'+(przenika?' · przenikanie':'');
@@ -37,6 +42,9 @@ export function materialSylwet21(L, przenika = false) {
   // ujemna wysokość — dom na dachu tarasu (krótszy zasięg).
   const szer=abs(dom.w), gleb=abs(b.w), wys=abs(c.w);
   const zanik=przenika ? varyingProperty('vec2','vSylwetaZanik') : null, cienPlanety=varyingProperty('vec3','vSylwetaSlonce');
+  // Światło nieba i zabudowy oraz (w) cień domów: liczone w czterech rogach ściany tymi samymi wzorami co na elewacji TN2.
+  // Ściana ma na ekranie kilka pikseli, a jasność zmienia się na niej prawie liniowo.
+  const otoczenie=varyingProperty('vec4','vSylwetaOtoczenie'), wspolne=swiatloRingu(), gi=wspolne.gi;
   mat.positionNode=Fn(()=>{
     const wOku=modelViewMatrix.mul(vec4(dom.xyz,1)).xyz.toVar();
     const oko=cameraWorldMatrix.mul(vec4(wOku,0)).xyz.negate().toVar();
@@ -46,12 +54,21 @@ export function materialSylwet21(L, przenika = false) {
     // Widoczność Słońca raz na bryłę (środek podstawy względem oka), nie na piksel.
     cienPlanety.assign(widocznoscSlonca3D(oko.negate()));
     const p=vec3(g.xy.mul(vec2(szer,gleb)).mul(.484),g.z.add(1).mul(.5).mul(wys)).toVar();
+    const nS=zmienna(X.mul(n.x).add(Y.mul(n.y)).add(Z.mul(n.z)));
+    const dzien=zmienna(luminancjaWidocznosci(cienPlanety).mul(smoothstep(-.13,.19,dot(Z,L))),float(0)), gora=dot(nS,Z).mul(.5).add(.5);
+    const rel=zmienna(oko.negate()), {es,et}=osiePlanu(Z,rel), srodek=zmienna(miejscePlanu(rel),vec4(0));
+    const wPlanie=v=>vec3(dot(v,es),dot(v,et),dot(v,Z)), rog=X.mul(p.x).add(Y.mul(p.y));
+    const punkt=zmienna(vec3(srodek.xy.add(vec2(dot(rog,es),dot(rog,et))),mix(mix(float(1),wys.mul(.97),step(.5,g.z)),wys,step(.7,n.z))));
+    const o=wspolne.posrednie({ s:punkt.x, t:punkt.y, h:punkt.z, n:zmienna(wPlanie(nS)), L:zmienna(wPlanie(L)), vis:cienPlanety, dzien, f:srodek.w, odl });
+    const cien=float(0).toVar();
+    If(gi.greaterThan(.001).and(dot(nS,L).greaterThan(0)),()=>{ cien.assign(cienDzielnicyPoziom(mapa,punkt,L,es,et.negate(),Z)); });
+    otoczenie.assign(vec4(swiatloOtoczenia({ gora, dzien, noc:float(1).sub(dzien.mul(.57)), widokNieba:float(.95), o, gi }),cien));
     if (przenika) {
       zanik.assign(vec2(mix(float(1),przenikanie(odl,progBrylyTSL(wys)),ujemne(dom.w)),
         zanikKonca(odl,wys,ujemne(c.w),ujemne(b.w))));
       p.mulAssign(widocznoscLod(zanik));
     }
-    N.assign(X.mul(n.x).add(Y.mul(n.y)).add(Z.mul(n.z)));
+    N.assign(nS);
     P.assign(p);
     return dom.xyz.add(X.mul(p.x)).add(Y.mul(p.y)).add(Z.mul(p.z));
   })();
@@ -60,10 +77,12 @@ export function materialSylwet21(L, przenika = false) {
     const n=normalize(N).toVar(), dach=step(.7,dot(n,Z));
     const s=fract(szer.mul(.371).add(wys.mul(.196))).toVar();
     // Rachunek `swiatloPortu(n, L, .68, .42, false)` z widocznością Słońca pod ręką (dzień ↔ noc).
-    const widocznosc=vec3(cienPlanety).toVar();
-    const E=widocznosc.mul(max(0,dot(n,L)).mul(.68).add(.42*.105)).add(.064);
+    const widocznosc=vec3(cienPlanety).toVar(), padanie=max(0,dot(n,L)).toVar(), slonce=otoczenie.w.mul(GI.reszta.oneMinus()).oneMinus();
     // Dzień jak w materiale domów TN2: Słońce widoczne i nad lokalnym horyzontem parceli.
     const dzien=luminancjaWidocznosci(widocznosc).mul(smoothstep(-.13,.19,dot(Z,L))).toVar();
+    // Barwy nocne dobrano pod stałe otoczenie dwa razy jaśniejsze niż światło domów TN2 w cieniu planety, dzienne o jedną piątą.
+    const E=mix(widocznosc.mul(padanie.mul(.68).add(.42*.105)).add(.064),
+      widocznosc.mul(padanie).mul(.68).mul(slonce).add(otoczenie.xyz.mul(dzien.mul(-.9).add(2.1))),gi);
     const witryna=smoothstep(-1,8,P.z).mul(float(1).sub(smoothstep(8,19,P.z)));
     const kondygnacje=pasekTN(P.z,14,2.1);
     const rog=max(abs(P.x).div(szer),abs(P.y).div(gleb));
@@ -77,13 +96,10 @@ export function materialSylwet21(L, przenika = false) {
     // i dachów atlasu modeli (liniowo: ściana .425 .393 .362, dach .434 .422 .379) × ton egzemplarza × to samo światło
     // nieba, Słońca i poświaty × przyciemnienie przy gruncie. Dom przenika wtedy w bryłę bez zmiany barwy okolicy
     // (`lodDomow21.js`). W cieniu planety zostaje ciemne szkło z ciepłymi piętrami.
-    const gora=dot(n,Z).mul(.5).add(.5);
     const noc=float(1).sub(dzien.mul(.57));
-    const swiatlo=vec3(.056,.083,.123).mul(gora.mul(.61).add(.39)).mul(dzien).mul(.95)
-      .add(widocznosc.mul(max(0,dot(n,L))).mul(.66*.9))
-      .add(vec3(.014,.019,.027)).add(vec3(.039,.017,.007).mul(noc));
+    const swiatlo=otoczenie.xyz.add(widocznosc.mul(padanie).mul(.66).mul(mix(float(.9),slonce,gi)));
     const ton=mix(vec3(.34,.36,.38),vec3(.69,.634,.56),s);
-    const styk=smoothstep(0,28,P.z).mul(.66).add(.34);
+    const styk=mix(smoothstep(0,28,P.z).mul(.66).add(.34),1,gi);
     const okna=vec3(.044,.018,.006).mul(noc.add(.26)).mul(.9).add(vec3(.1,.15,.2).mul(dzien).mul(.045));
     const scianaDnia=vec3(.425,.393,.362).mul(.85).mul(kondygnacje.mul(-.12).add(1)).mul(ton).mul(swiatlo).mul(styk).add(okna);
     const dachDnia=vec3(.434,.422,.379).mul(.97).mul(mix(float(.94),1.04,step(.32,rog))).mul(ton).mul(swiatlo).mul(styk);

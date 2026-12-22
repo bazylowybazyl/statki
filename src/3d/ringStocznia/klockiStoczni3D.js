@@ -32,6 +32,7 @@ import { siatkiPortowC } from './portyC.js';
 import { swiatloPortu, ustawSwiatloKanalu } from '../swiatloKanalu.js';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { lukRuchu21 } from './lukTN.js';
+import { ustawOdbiciaRingu } from './swiatloRingu.js';
 
 export const STRIDE_STOCZNI = 16;
 
@@ -416,6 +417,9 @@ export class KlockiStoczni3D {
       }
     } };
     Core3D.addFxStep(this._krok);
+    // Światło odbite miasta ringu 21: `warm` kroku tworzy kernele synchronicznie, więc musi iść tutaj, pod kurtyną.
+    this._odbicia = this.przesla?.miasto?.odbicia ?? null;
+    if (this._odbicia) Core3D.addFxStep(this._odbicia.krok);
     const gotowe = () => { this.rozgrzany = true; this.stats.rozgrzany = true; for (const m of this.siatki) m.visible = true; };
     const wpis = Core3D.warmup?.add?.({ name: 'stocznia ringu (klocki)', objects: () => this.siatki, ortho: false,
       variant: this.przesla ? WARIANT_INSTANCJI : undefined });
@@ -478,6 +482,12 @@ export class KlockiStoczni3D {
       this.grupa.parent?.remove(this.grupa);
       for (const m of this.siatki) m.geometry.dispose();
       for (const mat of new Set(this.siatki.map(m => m.material))) mat.dispose();
+    }
+    if (this._odbicia) {
+      Core3D.fx?.removeStep?.(this._odbicia.krok);
+      this._odbicia.dispose();
+      ustawOdbiciaRingu(null);
+      this._odbicia = null;
     }
     this.grupa = null;
     this.dach = null;

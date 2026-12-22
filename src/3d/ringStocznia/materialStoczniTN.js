@@ -6,6 +6,7 @@ import { Fn, If, attribute, dot, float, max, mix, normalGeometry, vec4, vec3, ve
 import { widocznoscSlonca3D, pozycjaWzglOka } from '../slonce/cienCial.js';
 import { RZUT, blachaTN, cienSlonecznyTN } from './mapyStoczni.js';
 import { biuraTN, mapaBiurTN } from './biuraTN.js';
+import { swiatloRingu } from './swiatloRingu.js';
 import { PROMIEN_WYPIEKU } from './lukTN.js';
 
 // Zasilanie reflektorów i opraw jest niezależne od zaćmienia.
@@ -66,6 +67,7 @@ function swiatlaTarasow(p, R, promien) {
 export function materialStoczniTN(slonce, czas, {p:port,geo,kanal,tunel}, statek, kurs) {
   const mat = new THREE.MeshBasicNodeMaterial();
   mat.name = 'ringStocznia/Terra Nova';
+  const wspolne=swiatloRingu();
   const c=Math.cos(port.kurs),s=Math.sin(port.kurs);
   const cien=cienSlonecznyTN([geo,kanal,tunel].filter(Boolean),port.kurs), rzut=uniform(cien.rzut), arkusz=blachaTN(), biura=mapaBiurTN();
   // Pierwszy rzeczywisty kierunek gry pojawia się po ustawieniu kamery,
@@ -186,7 +188,9 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal,tunel}, statek
     const otoczenie=mix(vec3(.041,.032,.029),vec3(.146,.166,.201),polkula).mul(wypelnienie);
     const dzienne=vec3(.895,.858,.794).mul(swiatlo).mul(lam);
     const otoczenieBiura=vec3(.029,.013,.004).mul(smoothstep(-180,900,p.z));
-    const dyfuzja=odbij.add(otoczenie).add(dzienne).add(magazyn).add(otoczenieBiura).add(reflektory);
+    // N jest w osiach doku, siatka świateł gry — w osiach sceny.
+    const walka=wspolne.walka(vec3(N.x.mul(c).sub(N.y.mul(s)),N.x.mul(s).add(N.y.mul(c)),N.z).toVar(),pozycjaWzglOka());
+    const dyfuzja=odbij.add(walka).add(otoczenie).add(dzienne).add(magazyn).add(otoczenieBiura).add(reflektory);
     const poler=mix(vec3(.94,.797,.61),vec3(1,.53,.161),zloto);
     const odbite=poler.mul(polysk.mul(.51))
       .add(vec3(.085,.124,.159).mul(F).mul(.52).mul(wypelnienie))

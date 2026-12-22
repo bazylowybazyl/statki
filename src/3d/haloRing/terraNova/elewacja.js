@@ -16,12 +16,14 @@ function siatka(p, szer, px) {
   return max(pas(d.x, szer, px.x), pas(d.y, szer, px.y));
 }
 
-export function fasada(p, n, texel, dane, noc, oko, N, up, dzien, L, vis) {
+// Miasto z policzonym światłem odbitym podaje trzy ostatnie: `przyziemie` — jasność muru przy samym gruncie (bez niego udaje
+// też zasłonięcie nieba), `odsloniecie` — ile nieba widać w szybach, `slonce` — widoczność Słońca w ich błysku, z cieniem domów.
+export function fasada(p, n, texel, dane, noc, oko, N, up, dzien, L, vis, przyziemie = null, odsloniecie = null, slonce = vis) {
   const ziarno = floor(dane.w.add(0.5)).div(1024).toVar(), blask = vec3(0).toVar();
   const albedo = texel.rgb.mul(ziarno.mul(0.22).add(0.86)).toVar();
   const lod = max(fwidth(p), vec3(0.012)).toVar();
   const skraj = pow(clamp(dot(N, oko), 0, 1).oneMinus(), 4).toVar();
-  const odblask = pow(clamp(dot(N, L.add(oko).div(max(length(L.add(oko)), 0.001))), 0, 1), 56).mul(vis).toVar();
+  const odblask = pow(clamp(dot(N, L.add(oko).div(max(length(L.add(oko)), 0.001))), 0, 1), 56).mul(slonce).toVar();
   const ton = fract(ziarno.mul(5.83)).toVar();
   const obrobka = mix(vec3(0.38, 0.44, 0.5), vec3(0.64, 0.47, 0.28), smoothstep(0.64, 0.97, ton)).toVar();
   const akcent = mix(vec3(0.25, 0.78, 1), vec3(1, 0.49, 0.19), step(0.68, ton)).toVar();
@@ -111,7 +113,8 @@ export function fasada(p, n, texel, dane, noc, oko, N, up, dzien, L, vis) {
     const front = mix(rama, mix(wn.mul(wneka.oneMinus()), obrobka.mul(0.65), szpros), okno);
     const spoina = siatka(uv.mul(2), 0.017, fw.mul(2));
     albedo.assign(mix(albedo, mix(plyty.mul(float(1).sub(spoina.mul(0.48))), front, ciag), blisko));
-    albedo.mulAssign(smoothstep(0.05, 9.5, p.z).mul(0.43).add(0.57));
+    const odGruntu = smoothstep(0.05, 9.5, p.z);
+    albedo.mulAssign(przyziemie ? mix(przyziemie, 1, odGruntu) : odGruntu.mul(0.43).add(0.57));
 
     // Chłodne odbicie nieba i cieplejsze wnętrza. Krawędź odbicia przesuwa
     // się ciągle za całą ścianą, z delikatną zmianą kąta pomiędzy taflami.
@@ -122,7 +125,7 @@ export function fasada(p, n, texel, dane, noc, oko, N, up, dzien, L, vis) {
     const barwa = mix(vec3(0.081, 0.151, 0.228), vec3(0.139, 0.168, 0.16), smoothstep(0.42, 0.74, ziarno));
     const niebo = barwa.mul(odbicie.mul(0.37).add(skraj.mul(0.89)).add(0.047))
       .mul(mix(szyba.mul(0.42).add(0.7), 0.91, aa)).mul(haloHash12(vec2(ziarno, 17)).mul(0.91).add(0.45));
-    const refleks = niebo.mul(dzien).add(vec3(1, 0.91, 0.73).mul(odblask).mul(1.44));
+    const refleks = niebo.mul(odsloniecie ? dzien.mul(odsloniecie) : dzien).add(vec3(1, 0.91, 0.73).mul(odblask).mul(1.44));
     const zar = mix(vec3(1, 0.459, 0.154), vec3(0.45, 0.79, 1),
       smoothstep(0.49, 0.94, mix(haloHash12(pokoj.add(72)), 0.5, aa).mul(0.74).add(ziarno.mul(0.48))));
     const prog = ziarno.mul(0.29).add(0.071).add(handel.mul(0.45)).add(wejscie.mul(0.12));

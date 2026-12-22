@@ -40,9 +40,17 @@ export function wariantStoczni(wartosc) {
   return null;
 }
 
+/** Ring Terra Novy przy Ziemi w układzie dużych planet (`duzyUklad.js`) albo undefined. */
+const ringDuzejZiemi = (mapa) => mapa?.planets?.find((p) => p.ringTN)?.ringTN;
+
+/** Czy gra zaczyna się przy ringu. W dużym układzie start nad gruntem wybrany w „Lot planetarny” zostaje tam, gdzie był. */
+export const startPrzyRingu = (mapa) => !ringDuzejZiemi(mapa) || mapa.ladowanie.tryb === 'sol';
+
 // Jedno miejsce wyboru przed budową świata i przy starcie modułu. Osobny lot
 // planetarny zachowuje swój start nad doliną, nawet po zapisaniu podejścia R01.
 export function wyborStoczni(R, mapa) {
+  if (ringDuzejZiemi(mapa)) return 'C';
+  if (mapa.ladowanie) return null;
   const tryb = mapa.planeta21?.tryb;
   if (tryb === 'ring') return 'C';
   if (tryb === 'orbita' || tryb === 'lawica') return null;
@@ -105,6 +113,17 @@ export const PODEJSCIE_21 = Object.freeze({
   ]
 });
 
+export const PODEJSCIE_ZIEMI = Object.freeze({
+  ...PODEJSCIE_21,
+  poleZapisu: 'podejscieC.duzaZiemia',
+  nazwa: 'Ring Ziemi — miejsce startu',
+  domyslna: 'BRAMA',
+  opcje: PODEJSCIE_21.opcje.map(o => o.wartosc === 'CIEN' ? { ...o, etykieta: 'Wlot w cień Ziemi · W' } : o)
+});
+
+/** Podejścia do ringu z planu `planOrbity21`: przy dużej Ziemi albo nad Planetą 21. */
+export const podejsciaOrbity = (mapa) => ringDuzejZiemi(mapa) ? PODEJSCIE_ZIEMI : PODEJSCIE_21;
+
 /** Margines od portów, tranzytów i okrętów na starcie [j.]. */
 export const MARGINES_STOCZNI = 400;
 
@@ -114,6 +133,8 @@ export const MARGINES_STOCZNI = 400;
  * wariant — 'A' | 'A2' | 'B' | 'C' (`wariantStoczni`). Zwraca argument `ukladStoczni` albo null (brak Ziemi / ringu).
  */
 export function wejscieStoczni(mapa, omin = [], wariant = 'A') {
+  const ring = ringDuzejZiemi(mapa);
+  if (ring) return ring.plan;
   if (mapa?.planeta21?.tryb === 'ring' && wariant === 'C') {
     return planOrbity21(mapa.planeta21, { x: mapa.SUN.x, y: -mapa.SUN.y, R: mapa.SUN.r }, wymiaryStoczni(undefined, 'C'));
   }

@@ -11,6 +11,8 @@ paths:
   - "scripts/terra-nova-orbita.mjs"
   - "tests/ring21Zasieg.test.mjs"
   - "tests/ring21Lod.test.mjs"
+  - "tests/ring21Swiatlo.test.mjs"
+  - "src/gra/stocznia/swiatloRingu.js"
   - "scripts/ring21-*.mjs"
   - "scripts/webgpu/ring21-profil.mjs"
   - "scripts/webgpu/ring21-lod.mjs"
@@ -45,6 +47,18 @@ blender -b --factory-startup --threads 1 --python-exit-code 1 --python scripts/b
 node scripts/terra-nova-orbita.mjs
 node --test --test-concurrency=1 tests/orbita21.test.mjs tests/r01Dzielnice.test.mjs tests/r01Montaz.test.mjs tests/r01Bramy.test.mjs
 ```
+
+## Światło ringu
+
+Plan etapów (odbicia, cienie z kaskadami, łączenie klatek, odsiew na karcie, grupy trójkątów): `docs/nowa-gra/PLAN-swiatlo-ringu-2026-12-22.md`. Etap 1 jest w grze pod F2 → „Światło ringu” (nowe / dawne). Przełącznik czeka na ocenę użytkownika, potem wpis i bramki znikają.
+
+- WSPÓLNY MODUŁ `src/3d/ringStocznia/swiatloRingu.js`. Materiał podaje normalną i miejsce, a natężenie liczą `walka(N, rel)` (wybuchy, strzały, reflektory okrętów z `Core3D.fx.grid`) i `latarnie(…)`. Nowe źródło światła dopisuj tam, nie w materiałach. Nowy materiał ringu woła `swiatloRingu()` przy tworzeniu i dodaje `walka` do natężenia. `ustawSiatkeRingu` idzie przed budową materiałów, `ustawLatarnieRingu` zaraz po wczytaniu planu.
+- LATARNIE (`src/game/ringStocznia/lampyUlic21.js`): ok. 65 tys. na okres planu, listy na komórkę 64 m, budowane raz przy wczytaniu. Rozstaw powtarza warunki partii „Latarnie” z `transport21.js`, więc zmieniaj oba miejsca razem. Od 1–1,5 km od oka listę zastępuje średnia kanału B planu. `POSWIATA_ULICY` podaje `node scripts/ring21-latarnie.mjs` po każdej zmianie wzoru `LATARNIA`. Nawierzchnia i jezdnie mają plamy latarni wypieczone i listy nie czytają.
+- RAMKA ŚWIATEŁ (`obejmijSwiatla`). Komórka siatki gry to słup w pionie, więc bez ramki miasto pod okrętem przegląda wszystkie jego lampy.
+- OSIE DZIAŁKI. W planie oś X to (cos, sin), a oś Y (sin, −cos). Odwrotny znak przy Y czyta mapę wysokości z lustrzanego odbicia domu.
+- PUNKT POD GRUNTEM. Podpory tarasu schodzą setki metrów poniżej zera, więc wzór z `exp(−h)` bierze `max(0, h)`. Bez tego wychodzi nieskończoność i bloom zalewa kadr bielą.
+- Sprawdzenie: `node scripts/webgpu/ring21-swiatlo.mjs [--podejscia CENTRUM,ALEJA]` (zrzuty dawne / nowe / z błyskami, czas karty członów na zmianę, wykrywanie bieli) i `tests/ring21Swiatlo.test.mjs`.
+- BRAKI: dalekie bryły domów (`sylwety21.js`) nie reagują na wybuchy, światło walki przechodzi przez budynki (cienie to etap 3).
 
 ## Wydajność i zasięg rysowania
 

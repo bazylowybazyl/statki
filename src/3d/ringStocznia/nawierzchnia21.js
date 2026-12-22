@@ -3,17 +3,29 @@
 // W kierunku t docieramy od kanału aż do podsufitki, okapu, dachu i pancerza.
 import * as T from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, log2,
-  length, max, min, mix, normalize, positionGeometry, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl';
+  length, max, min, mix, normalize, positionGeometry, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { PLAN_TN as P, przekrojMiasta21, wPorcie21, pasmo21, krawedzTarasu21 } from '../../game/ringStocznia/dzielnice21.js';
 import { cienDzielnicy, pasekTN, wysokoscDachu } from './cienDzielnicy.js';
 import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
+import { zmienna } from './materialMetropolii.js';
+import { wzgledemOka, zgieciePrzyOku } from './miejscePlanu.js';
+import { swiatloRingu } from './swiatloRingu.js';
+import { brzegDachu, natezenieUlicy } from './swiatloUlicy.js';
+
+const NIEBO_ODBITE=.47*.105;   // stała część `E`: odbicie nieba, gaśnie razem ze Słońcem
+// Natężenie na gruncie, wspólne dla bliskiej nawierzchni i dalekiej panoramy (inaczej spotykałyby się skokiem). `o` — odczyt
+// `posrednieGruntu`.
+function swiatloGruntu({ E, vis, cien, dzien, o, gi }) {
+  const stala=vec3(.092,.123,.155), dawne=E.mul(cien.mul(-.816).add(1)).add(stala);
+  return mix(dawne,natezenieUlicy({ slonce:E.sub(vis.mul(NIEBO_ODBITE)), odblask:vis.mul(NIEBO_ODBITE), stala, cien, dzien, o }),gi);
+}
 
 // Odległy stok zajmuje od kilku do kilkudziesięciu pikseli na kwartał.
 // Standardowa pochodna UV przy obserwacji wzdłuż drogi scalała całe
 // kwartały. Ograniczony poziom mipmap i kilka próbek w stronę oka
 // zachowują krawędzie dachów oraz osłonięte przez nie okna.
-function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,cien,kolor) {
+function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,swiatlo,kolor) {
   const dal=smoothstep(7100,18600,odl);
   If(odl.greaterThan(7100),()=>{
     const pole=texture(mapa,vec2(0));
@@ -34,6 +46,7 @@ function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,cien,kolor) {
     const kat=max(.115,dot(kuOku,N)).toVar();
     const krok=poziom.div(vec2(P.L,P.W)).toVar();
     const budynek=wysokoscDachu(tex.a).toVar();
+    const {gi,o}=swiatlo, niebo=mix(float(1),o.niebo,gi).toVar();
     const sciana=float(0).toVar(), okna=float(0).toVar();
     const rzut=max(0,dot(poziom,poziom));
     const swieci=tex.b.toVar();
@@ -49,10 +62,11 @@ function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,cien,kolor) {
       swieci.assign(max(swieci,t.b.mul(widac).mul(.81)));
     }
     const brzeg=sciana.mul(smoothstep(.03,.61,rzut)).toVar();
-    const ulica=vec3(.104,.129,.15).mul(E.mul(.27).add(.11));
-    const dach=vec3(.214,.245,.27).mul(E.mul(.42).add(.16));
+    const luna=o.odbite.mul(gi);
+    const ulica=vec3(.104,.129,.15).mul(E.mul(.27).add(.11).mul(niebo).add(luna));
+    const dach=vec3(.214,.245,.27).mul(E.mul(.42).add(.16).mul(niebo).add(luna));
     const grunt=mix(ulica,dach,smoothstep(7,67,budynek)).mul(tex.r.mul(2.03).add(.47));
-    const drzewo=vec3(.026,.073,.035).mul(E.add(.18));
+    const drzewo=vec3(.026,.073,.035).mul(E.add(.18).mul(niebo).add(luna));
     const szyby=vec3(.013,.026,.043).mul(E.mul(.24).add(.29));
     const cieple=vec3(1,.486,.193);
     // Na ukośnym stoku jasne piętra tworzą ciągi wzdłuż zabudowy.
@@ -70,11 +84,11 @@ function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,cien,kolor) {
     // modeli × ton egzemplarza, jak dalekie bryły w `sylwety21.js`), przeliczony na światło tej nawierzchni —
     // strefa domów z modeli (do ~10 km), strefa brył i ta panorama mają wtedy jedną barwę.
     // W cieniu planety (`dzien` → 0) zostaje obraz nocny: ciemne dachy i lampy.
-    const sw=E.mul(cien.mul(-.816).add(1)).add(vec3(.092,.123,.155));
+    const sw=swiatloGruntu(swiatlo);
     const place=vec3(.817,.794,.742).mul(tex.r.add(.16));
     const dachy=vec3(.2,.182,.152).mul(tex.r.mul(.9).add(.55));
     const teren=mix(mix(place,dachy,smoothstep(4,24,budynek)),vec3(.03,.086,.04),smoothstep(.15,.83,tex.g));
-    const pierzeje=vec3(.15,.13,.11).mul(okna.mul(.5).add(.75));
+    const pierzeje=mix(vec3(.15,.13,.11),vec3(.18,.156,.132),gi).mul(okna.mul(.5).add(.75));
     const zaDnia=mix(teren,pierzeje,brzeg).mul(sw);
     const obraz=mix(miasto,zaDnia,dzien);
     const mgla=smoothstep(16000,125000,odl).mul(mix(float(.36),.2,dzien));
@@ -86,7 +100,13 @@ function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,cien,kolor) {
 function materialDzielnicy(slonce,mapa) {
   const mat = new T.MeshBasicNodeMaterial();
   mat.name='Terra Nova / zabudowa odległa i zagięty taras';
+  const wspolne=swiatloRingu();
   mat.addEventListener('dispose',()=>mapa.dispose());
+  const zgiecie=varyingProperty('float','vUliceZgiecie');
+  mat.positionNode=Fn(()=>{
+    zgiecie.assign(zgieciePrzyOku(wzgledemOka(positionGeometry)));
+    return positionGeometry;
+  })();
   mat.colorNode=Fn(()=>{
     const a=attribute('ulice','vec4'), p=positionGeometry;
     const wzglOka=pozycjaWzglOka().toVar();
@@ -103,15 +123,19 @@ function materialDzielnicy(slonce,mapa) {
     const goraDachu=step(6.5,a.z).mul(step(a.z,7.5));
     const ulica=a.xy.div(vec2(P.L,P.W));
     const balkon=vec2(ulica.x.add(.29),a.w.mul(.47).add(.044));
-    const uv=mix(ulica,balkon,goraDachu).toVar();
+    const uv=zmienna(mix(ulica,balkon,goraDachu),vec2(0));
     const rzut=texture(mapa,uv).toVar();
     const miara=mix(a.xy,vec2(a.x,a.w.mul(11236)),goraDachu).toVar();
     const wektor=attribute('styczna','vec2');
-    const Y=normalize(cross(N,vec3(wektor,0))).toVar();
-    const X=cross(Y,N).toVar();
+    const Y=zmienna(normalize(cross(N,vec3(wektor,0))));
+    const X=zmienna(cross(Y,N));
     const panorama=smoothstep(10300,25500,odl).toVar();
     const dach=step(.02,rzut.a).mul(panorama);
-    const cien=cienDzielnicy(mapa,uv,slonce,X,Y,N,panorama.mul(wysokoscDachu(rzut.a))).toVar();
+    const cien=cienDzielnicy(mapa,uv,slonce,X,Y,N,panorama.mul(wysokoscDachu(rzut.a)),true,dzien.greaterThan(.001).and(dot(N,slonce).greaterThan(-.03)));
+    // Dach tarasu ma plan przesunięty względem ulicy, dla której liczy się okno odbicia Słońca: bierze wzór z dali.
+    const gi=wspolne.gi, o=wspolne.posrednieGruntu({ s:zmienna(uv.x.mul(P.L),float(0)), t:zmienna(uv.y.mul(P.W),float(0)), vis:widocznosc, dzien, f:zgiecie,
+      L:zmienna(vec3(dot(slonce,X),dot(slonce,Y).negate(),dot(slonce,N))), odl:zmienna(mix(odl,1e5,goraDachu),float(0)) });
+    const swiatlo={ E, vis:widocznosc, cien, dzien, o, gi };
     const pokrycie=smoothstep(.015,.23,rzut.a).mul(panorama.oneMinus());
     // Krawędzie płyt i terasy, przy drogach wąski pas kostki. Strefa
     // zieleni przechodzi w obszary niskiego parku i ogrody kieszonkowe.
@@ -124,7 +148,9 @@ function materialDzielnicy(slonce,mapa) {
     const haldy=mix(gora,float(.5),smoothstep(310,1310,odl));
     const rozeta=haldy.sub(.5).mul(.24);
     const luz=step(.02,rzut.a).mul(panorama.oneMinus());
-    const plyty=rzut.r.mul(float(1).sub(luz.mul(.46))).add(luz.mul(.056));
+    const plyty=rzut.r.mul(float(1).sub(luz.mul(mix(float(.46),.3,gi)))).add(luz.mul(.056))
+      // Dziedzińce leżą w planie wewnątrz obrysu domu i nie mają swojej barwy: bez tego zostawały czarne.
+      .add(smoothstep(.05,.14,rzut.a).mul(panorama.oneMinus()).mul(gi).mul(.13));
     const fuga=spoinaPlyt.mul(.44).add(dylatacje.mul(.22));
     const zielen=smoothstep(.15,.83,rzut.g);
     const siec=vec3(.817,.794,.742).mul(plyty).mul(float(1).add(dach.mul(.23)))
@@ -133,11 +159,11 @@ function materialDzielnicy(slonce,mapa) {
     const podloze=mix(siec,rosliny,zielen);
     const swieci=rzut.b.mul(mix(float(.72),float(.119).add(panorama.mul(1.02)),step(.058,rzut.a)));
     const cieply=vec3(1,.476,.152);
-    const kolor=podloze.mul(E.mul(cien.mul(-.816).add(1)).add(vec3(.092,.123,.155)))
-      .mul(pokrycie.mul(-.69).add(1))
+    const kolor=podloze.mul(swiatloGruntu(swiatlo))
+      .mul(pokrycie.mul(mix(float(.69),.6,gi)).oneMinus())
       .add(cieply.mul(swieci.mul(.79))).toVar();
     If(a.z.lessThan(.5).or(goraDachu.greaterThan(.5)),()=>{
-      dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,cien,kolor);
+      dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,swiatlo,kolor);
     });
     // Szerokie kasetony, pasy fasad i oświetlenie skierowane w dół.
     // Szerokość szczelin maleje razem ze śladem piksela.
@@ -152,10 +178,10 @@ function materialDzielnicy(slonce,mapa) {
     const pasy=pasekTN(a.w,1/6,.021);
     // W pobliżu attyki zostaje plac wejściowy Korony. Pokrycie
     // dolnych pięter nie może przyciemniać otwartych promenad na dachu.
-    const tyl=smoothstep(.81,.928,a.w);
-    const plaza=smoothstep(.053,.151,a.w).oneMinus().max(tyl);
+    const plaza=brzegDachu(a.w);
     const ogrod=mix(vec3(.142,.144,.139),vec3(.043,.106,.056),smoothstep(.19,.89,rzut.g));
     const faktura=ogrod.mul(float(1).sub(fuga).add(rozeta));
+    // Plac i promenada nie biorą światła odbitego: plan ma tu domy, których na dachu nie ma, i rzucałyby widmowe cienie.
     const plac=faktura.mul(E.mul(cien.mul(-.29).add(1)).add(.18)).add(cieply.mul(rzut.b).mul(.28));
     const gornyTaras=mix(kolor,plac,plaza.mul(.997)).toVar();
     If(a.z.greaterThan(.5),()=>{
@@ -216,6 +242,7 @@ function materialDzielnicy(slonce,mapa) {
       const lokator=cieply.mul(obwod.mul(oprawa.mul(1.17).add(.27)));
       kolor.assign(poszycie.add(lokator).add(szklo.mul(spoina.mul(.36))));
     });
+    kolor.addAssign(mix(podloze,vec3(.33,.31,.26),step(.5,a.z).mul(goraDachu.oneMinus())).mul(wspolne.walka(N,wzglOka)));
     return vec4(kolor,1);
   })();
   return mat;
@@ -277,10 +304,11 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
 
   // WIERSZE SIATKI — położenia wzdłuż orbity w sektorach, rosnąco. Przy oku gęsto i względem sektora oka (do 16 na
   // sektor); dalej na SIATCE BEZWZGLĘDNEJ numerów sektorów: co 3 do 177 sektorów od oka, co 6 do 357, co 12 do 717,
-  // co 24 do ZASIEG (4170 km — ring znika za tarczą planety ok. 4100 km dalej po łuku). Wiersz dalekiej strefy nie
+  // co 24 do ZASIEG (ring znika za tarczą planety: 4130 km dalej po łuku nad Planetą 21, 4360 km nad Ziemią). Wiersz dalekiej strefy nie
   // przesuwa się więc z okiem (kształt stoi w miejscu), a jego przekrój czeka w pamięci. Granice portów mają własne
   // wiersze: front miasta kończy się na nich dokładnie także przy rzadkim podziale.
-  const BLISKO=57, ZASIEG=2205;
+  const ZA_TARCZE=2*Math.acos(1-o.wysokosc/o.r)*o.r/o.krok;
+  const BLISKO=57, DALEKIE=Math.ceil((ZA_TARCZE-717)/24), ZASIEG=717+24*DALEKIE;
   const bliskie=[];
   for (let i=-BLISKO; i<BLISKO; ++i) {
     const d=Math.abs(i+.5);
@@ -288,7 +316,7 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
     for (let j=0;j<ile;++j) bliskie.push(i+j/ile, i*48+j*48/ile);
   }
   const PORTY=[-5,10,21,31];   // granice `wPorcie21` (t = 0) w sektorach
-  const MAXW=bliskie.length/2+2*(40+30+30+62+PORTY.length+4)+2;
+  const MAXW=bliskie.length/2+2*(40+30+30+DALEKIE+PORTY.length+4)+2;
   const wRel=new Float64Array(MAXW), wKlucz=new Float64Array(MAXW), wMiejsce=new Int32Array(MAXW);
   function wiersze(sektor) {
     let w=0;

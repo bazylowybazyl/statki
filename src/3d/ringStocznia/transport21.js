@@ -12,8 +12,8 @@ import { swiatlaAut21, ustawOprawy21 } from './oprawy21.js';
 import { piesi21, piesiNaUlicach21 } from './piesi21.js';
 import { pasekTN } from './cienDzielnicy.js';
 import { OSIE_MIASTA } from './materialMetropolii.js';
-import { swiatloPortu } from '../swiatloKanalu.js';
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
+import { normalnaSciany, swiatloUlicy } from './swiatloUlicy.js';
 const { PI,sin,abs:modul,floor,max:wieksza }=Math;
 
 function torGeometry() {
@@ -42,9 +42,10 @@ function torGeometry() {
   return new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3)).setIndex(indeks);
 }
 
-function materialJezdni(L,szklo=false) {
+function materialJezdni(L,mapa,szklo=false) {
   const m=new T.MeshBasicNodeMaterial();
   m.name='Terra Nova / węzły i estakady';
+  const ulica=swiatloUlicy(L,mapa);
   const norma=varyingProperty('vec3','vEstakadaN');
   const metry=varyingProperty('float','vEstakadaM');
   const przejscie=varyingProperty('vec2','vZebra');
@@ -58,6 +59,7 @@ function materialJezdni(L,szklo=false) {
     if (szklo) norma.assign(normalize(N.mul(g.z.sub(11.1).max(0).mul(.17)).add(normalize(c.xyz).mul(g.y))));
     else norma.assign(N);
     const p=mix(a.xyz,b.xyz,g.x).add(mix(c.xyz,d.xyz,g.x).mul(g.y)).toVar();
+    ulica.ustaw(p,N);
     const h=g.z.toVar();
     const typ=b.w.mod(16);
     If(g.z.lessThan(-3),()=>{
@@ -77,8 +79,11 @@ function materialJezdni(L,szklo=false) {
   })();
   m.colorNode=Fn(()=>{
     const g=wymiar, v=abs(g.x), r=v.mul(g.y);
-    const N=normalize(norma);
-    const E=swiatloPortu(N,L,.89,float(.53),false);
+    const N=normalize(norma).toVar();
+    // Belki, bariery i słupy mają własne ściany, a dawny wzór świecił na nie jak na jezdnię.
+    const sciana=szklo ? N : mix(N,normalnaSciany(pozycjaWzglOka()),step(.02,abs(g.w)));
+    const swiatlo=ulica.swiatlo({ Z:N, n:sciana, K:.89, odblask:.53*.105, h:g.w, blisko:!szklo, dawne:{ n:N } });
+    const E=stala=>swiatlo.natezenie(stala).add(swiatlo.walka);
     // Środek drogi jest rozdzielony pasem lub podwójną linią.
     // Przerywane oznakowanie znika łagodnie poniżej jednego piksela.
     const piksel=max(.1,fwidth(r));
@@ -111,22 +116,22 @@ function materialJezdni(L,szklo=false) {
     const kostka=vec3(.23,.216,.188).mul(fugowanie.mul(-.43).add(1)).add(vec3(.199,.127,.056).mul(mosiadz));
     const farba=mix(pas.add(vec3(.46,.45,.408).mul(znak)),kostka,kraweznik.mul(przejazd));
     const zrodla=latarnie.mul(przejazd).mul(obwod.add(separator.mul(os).mul(.46))).mul(float(1).sub(lokalna.mul(.63)));
-    const kolor=farba.mul(E.add(.13)).add(vec3(1,.54,.205).mul(zrodla.mul(1.25).add(obwod.mul(przejazd).mul(.1)))).toVar();
+    const kolor=farba.mul(E(.13)).add(vec3(1,.54,.205).mul(zrodla.mul(1.25).add(obwod.mul(przejazd).mul(.1)))).toVar();
     // Jasny azyl pomiędzy dwiema liniami i dwie listwy odblaskowe.
     const ds=abs(doSrodka.sub(25.44));
     const azyl=step(ds,3.54).mul(step(r,.84)).mul(zeSwiatlami);
     const skraj=step(3,ds);
-    kolor.assign(mix(kolor,vec3(.39,.324,.236).mul(E.add(.17)).add(vec3(1,.514,.089).mul(skraj)),azyl));
+    kolor.assign(mix(kolor,vec3(.39,.324,.236).mul(E(.17)).add(vec3(1,.514,.089).mul(skraj)),azyl));
     const poszycie=mix(vec3(.067,.093,.132),vec3(.417,.392,.337),step(-5.84,g.w));
-    If(g.w.lessThan(-.25),()=>{ kolor.assign(poszycie.mul(E.add(.123))); });
+    If(g.w.lessThan(-.25),()=>{ kolor.assign(poszycie.mul(E(.123))); });
     if(szklo) {
       const zebraDachu=pasekTN(metr,10,.63), zebraPodpor=pasekTN(metr,33,.98);
       // Miedziane żebra, podświetlony gzyms i morska tafla szkła.
       const dach=step(10.98,g.w);
       const belka=zebraPodpor;
-      const zloty=vec3(.69,.46,.223).mul(E.add(.49));
+      const zloty=vec3(.69,.46,.223).mul(E(.49));
       const listwa=step(10.67,g.w).mul(step(g.w,11.62)).add(step(g.w,1.21));
-      const szklo=vec3(.031,.094,.113).mul(E.add(.32)).add(vec3(.061,.083,.086));
+      const szklo=vec3(.031,.094,.113).mul(E(.32)).add(vec3(.061,.083,.086));
       const mosiadz=mix(szklo,zloty,zebraDachu);
       const pas=mix(vec3(.008,.015,.022),mosiadz,dach);
       If(g.w.greaterThan(1.21).and(g.w.lessThan(10.67)).and(belka.lessThan(.32)),()=>{ Discard(); });
@@ -170,18 +175,23 @@ function lakierTN(los) {
   return mix(chlodny,jasny,smoothstep(.57,.59,los));
 }
 
-function pojazdTN(L,sygnaly) {
+function pojazdTN(L,mapa,sygnaly) {
   const m=new T.MeshBasicNodeMaterial();
   m.name='Terra Nova / komunikacja miejska z bliska';
+  const ulica=swiatloUlicy(L,mapa);
   const a=attribute('miejsceTN','vec4'), b=attribute('osTN','vec4'), c=attribute('pionTN','vec4');
   const g=positionGeometry, n=normalGeometry, X=b.xyz, Z=c.xyz, Y=cross(Z,X);
-  m.positionNode=Fn(()=>a.xyz.add(X.mul(g.x)).add(Y.mul(g.y)).add(Z.mul(g.z)))();
+  m.positionNode=Fn(()=>{
+    ulica.ustaw(a.xyz,Z);
+    return a.xyz.add(X.mul(g.x)).add(Y.mul(g.y)).add(Z.mul(g.z));
+  })();
   m.colorNode=Fn(()=>{
     const N=normalize(X.mul(n.x).add(Y.mul(n.y)).add(Z.mul(n.z))).toVar();
     const V=normalize(pozycjaWzglOka().negate()).toVar();
     const k=attribute('color','vec4');
     const F=pow(clamp(dot(N,V),0,1).oneMinus(),4);
-    const energia=swiatloPortu(N,L,.83,float(.36),false).add(.13).toVar();
+    const swiatlo=ulica.swiatlo({ Z, n:N, K:.83, odblask:.36*.105, h:g.z });
+    const energia=swiatlo.natezenie(.13).add(swiatlo.walka).toVar();
     const metal=mix(k.rgb,lakierTN(b.w),step(abs(k.a.sub(.11)),.015));
     const blik=pow(max(0,dot(N,normalize(V.add(L)))),43);
     const jasnosc=energia.mul(metal.add(blik.mul(.26))).mul(smoothstep(-.2,.86,g.z).mul(.81).add(.19));
@@ -230,13 +240,14 @@ function rozdzielAuta(auta,modele,oko) {
   return blisko;
 }
 
-function materialAut() {
+function materialAut(L,mapa) {
   const m=new T.MeshBasicNodeMaterial();
   m.name='Terra Nova / ruch na ulicach';
   m.side=T.DoubleSide;
   const a=attribute('miejsceTN','vec4'), b=attribute('osTN','vec4'), c=attribute('pionTN','vec4');
-  const rodzaj=attribute('latarnia','float');
+  const rodzaj=attribute('latarnia','float'), ulica=swiatloUlicy(L,mapa);
   m.positionNode=Fn(()=>{
+    ulica.ustaw(a.xyz,c.xyz);
     const g=positionGeometry, x=b.xyz, n=c.xyz;
     // Zderzak wyprzedza o kilka cm przekrój kabiny.
     const p=mix(float(1),float(1.11),step(1.5,rodzaj));
@@ -253,6 +264,9 @@ function materialAut() {
     const kolo=length(vec3(abs(g.x).sub(1.94),g.z.sub(.47),0));
     kolor.assign(mix(vec3(.015,.021,.031),kolor,smoothstep(.35,.52,kolo)));
     kolor.mulAssign(smoothstep(.21,.79,g.z));
+    // Dawniej auto z dali nie znało światła i świeciło samym lakierem. Teraz ma ten sam wzór co model z bliska.
+    const swiatlo=ulica.swiatlo({ Z:c.xyz, n:normalnaSciany(pozycjaWzglOka()), K:.83, odblask:.36*.105, h:g.z });
+    kolor.mulAssign(mix(vec3(1),swiatlo.natezenie(.13).add(swiatlo.walka),swiatlo.gi));
     If(z.greaterThan(1.5),()=>{
       const v=normalize(pozycjaWzglOka().negate());
       const znak=mix(float(1),-1,step(2.5,z));
@@ -294,21 +308,21 @@ export function zasiegDrogi21(r,j) {
 
 export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
   const { drogi:r,ciagi,ulice,kolej,swiatla }=dane;
-  const kolebka=partia21('Świetliki',dachTorow(),materialJezdni(L,true),784,['drogaA','drogaB','lewaA','lewaB']);
+  const kolebka=partia21('Świetliki',dachTorow(),materialJezdni(L,dane.mapa,true),784,['drogaA','drogaB','lewaA','lewaB']);
   kolebka.mesh.material.name='Terra Nova / szlak pod szkłem';
   kolebka.mesh.material.side=T.DoubleSide;
-  const jezdnia=partia21('Estakady',torGeometry(),materialJezdni(L),10800,['drogaA','drogaB','lewaA','lewaB']);
+  const jezdnia=partia21('Estakady',torGeometry(),materialJezdni(L,dane.mapa),10800,['drogaA','drogaB','lewaA','lewaB']);
   const odnoga=partia21('Ulice',torGeometry(),jezdnia.mesh.material,18100,['drogaA','drogaB','lewaA','lewaB']);
   odnoga.mesh.geometry.setDrawRange(0,6);
   odnoga.koszt=2;
   const latarnie=ustawOprawy21();
-  const auta=partia21('Auta',geometriaAut(),materialAut(),8240,OSIE_MIASTA,true);
+  const auta=partia21('Auta',geometriaAut(),materialAut(L,dane.mapa),8240,OSIE_MIASTA,true);
   const reflektory=swiatlaAut21(auta,L);
   const blisko=zestaw('Kolej',10,true), daleko=zestaw('Kolej-LOD',84,true);
-  const ludzie=piesi21(o,rama);
+  const ludzie=piesi21(o,rama,L,dane.mapa);
   const chodniki=piesiNaUlicach21(dane,odnoga,ludzie.piesi);
   const fazy=uniform(new T.Vector2());
-  const lakier=pojazdTN(L,fazy);
+  const lakier=pojazdTN(L,dane.mapa,fazy);
   const semafory=zestaw('Sygnal',64,false,lakier);
   const sygnalNaOdcinku=new Map();
   for(const slup of swiatla.slupy) {

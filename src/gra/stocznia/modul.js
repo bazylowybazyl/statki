@@ -10,10 +10,12 @@
 // Hak narzędzi `window.__gra.stocznia`: stan() — łuk, wymiary, punkty (wloty, doki, wąwóz), liczby obrazu; pokaz(wl).
 // ============================================================
 import { lukBramy21, najblizszaBrama21, sektorBramy21, sygnalWlotu21 } from '../../game/ringStocznia/bramy21.js';
-import { PODEJSCIE_C, PODEJSCIE_21, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
+import { PODEJSCIE_C, podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
 import { KAMERA_GRY, przelaczTryb } from '../kamera.js';
 import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js';
+import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
 import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
+import { rozwiniecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
 
 // Zakres widoku w jednostkach świata, niezależny od rozdzielczości ekranu.
@@ -188,12 +190,13 @@ export const modulStoczni = {
   wariant: null,
   uklad: null,
   obraz: null,
+  odbicia: null,
   dok: null,
   lotBrama: null,
 
   async start(ctx) {
     this.dok?.ustaw();
-    this.dok = null;
+    this.dok = this.odbicia = null;
     this.lotBrama = null;
     const R = ctx.przelaczniki;
     if (!R || typeof R.dodaj !== 'function') return;
@@ -213,6 +216,13 @@ export const modulStoczni = {
     this.uklad = ukladStoczni(we);
     if (!this.uklad.n) { ctx.zglos?.('stocznia: brak wolnego łuku przy starcie'); return; }
     const { KlockiStoczni3D } = await import('../../3d/ringStocznia/klockiStoczni3D.js');
+    if (this.wariant === 'C') {
+      // Siatka świateł gry PRZED materiałami ringu (biorą ją przy tworzeniu).
+      const { ustawSiatkeRingu, SWIATLO_RINGU } = await import('../../3d/ringStocznia/swiatloRingu.js');
+      ustawSiatkeRingu(ctx.Core3D.fx?.grid);
+      const ustaw = (v) => { SWIATLO_RINGU.moc.value = SWIATLO_RINGU.lampy.value = v === 'nowe' ? 1 : 0; };
+      ustaw(R.dodaj({ ...PRZELACZNIK_SWIATLA_RINGU, przyZmianie: ustaw }));
+    }
     let porty = [];
     if (this.wariant === 'C') {
       const { wczytajPortyC } = await import('../../3d/ringStocznia/portyC.js');
@@ -224,6 +234,7 @@ export const modulStoczni = {
       const { wczytajPrzesla21 } = await import('../../3d/ringStocznia/przesla21.js');
       try { this.obraz.przesla = await wczytajPrzesla21(this.uklad, this.obraz.U.slonce); }
       catch (e) { ctx.zglos?.('przęsła Planety 21: ' + e.message); }
+      await this.dodajOdbicia(R);
     }
     if (!this.obraz.dodaj()) { ctx.zglos?.('stocznia: obraz nie wstał (Core3D bez sceny)'); return; }
     if (this.wariant === 'C') {
@@ -238,7 +249,7 @@ export const modulStoczni = {
           model: this.obraz.grupa.getObjectByName('RingStocznia:R01') };
         this.cienPortu(ctx);
       }
-      const lista = this.uklad.droga.orbita ? PODEJSCIE_21 : PODEJSCIE_C;
+      const lista = this.uklad.droga.orbita ? podejsciaOrbity(ctx.uklad) : PODEJSCIE_C;
       R.dodaj({ ...lista, przyZmianie: () => this.podejscie(ctx) });
       const tryb = R.dodaj({ ...KADR_RINGU, przyZmianie: v => {
         this.lotBrama = null;
@@ -247,8 +258,41 @@ export const modulStoczni = {
         przelaczTryb(ctx.kam, v === 'ujecia' ? 'wolna' : 'zablokowana');
       } });
       ctx.kam.ring = utworzKadrRingu(this.uklad, tryb);
-      await this.podejscie(ctx);
+      if (startPrzyRingu(ctx.uklad)) await this.podejscie(ctx);
     }
+    // W tle reszty ładowania: karta liczy, gdy strona buduje materiały. Kurtyna czeka na koniec (`warmup.flush`).
+    ctx.Core3D.warmup?.track(this.wypieczOdbicia(ctx));
+  },
+
+  // Światło odbite miasta (`odbiciaRingu.js`): odbicia powstają razem z miastem, tu tylko przełącznik i miejsce oka.
+  async dodajOdbicia(R) {
+    const odbicia = this.obraz.przesla?.miasto.odbicia;
+    if (!odbicia) return;
+    const [{ GI }, { ustawPlanOka }] = await Promise.all([import('../../3d/ringStocznia/odbiciaRingu.js'), import('../../3d/ringStocznia/miejscePlanu.js')]);
+    const ustaw = (v) => { GI.gi.value = v === 'nowe' ? 1 : 0; };
+    ustaw(R.dodaj({ ...PRZELACZNIK_ODBIC_RINGU, przyZmianie: ustaw }));
+    this.odbicia = { swiatlo: odbicia, ustawPlanOka, u: rozwiniecie21(this.uklad.droga.orbita) };
+  },
+
+  // Pod kurtyną, po wyborze podejścia: kamera nie ma jeszcze pozy, a okno odbicia Słońca sięga 9 km w obie strony, więc
+  // wystarczy miejsce okrętu na starcie.
+  async wypieczOdbicia(ctx) {
+    if (!this.odbicia) return;
+    const p = this.uklad.punkty.podejscia?.[ctx.przelaczniki.wartosc(PODEJSCIE_C.id)];
+    if (p) {
+      const c = this.uklad.srodekRingu, sun = ctx.uklad.SUN, [x, y, z] = przesuniecieSwiatla(sun.x - p.x, -sun.y - p.y);
+      this.odbicia.swiatlo.ustawOko(p.x - c.x, p.y - c.y, p.z, { x, y, z });
+    }
+    await this.odbicia.swiatlo.wypiecz(ctx.Core3D.renderer);
+  },
+
+  // Oko względem środka ringu w double, z kamery i ze Słońca tej klatki.
+  okoOdbic(ctx, widok) {
+    const { swiatlo, ustawPlanOka, u } = this.odbicia;
+    if (!widok) return swiatlo.ustawOko();
+    const e = ctx.Core3D.cameraPersp.matrixWorld.elements, c = this.uklad.srodekRingu, x = e[12] - c.x, y = e[13] - c.y;
+    swiatlo.ustawOko(x, y, e[14], ctx.okr3d.kierunekSlonca);
+    ustawPlanOka(x, y, e[14], this.uklad.droga.orbita, u);
   },
 
   podejscie(ctx) {
@@ -287,7 +331,7 @@ export const modulStoczni = {
   },
 
   akcja(id, ctx) {
-    if (id !== 'scena.reset' || !this.uklad?.punkty.start) return false;
+    if (id !== 'scena.reset' || !this.uklad?.punkty.start || !startPrzyRingu(ctx.uklad)) return false;
     // Oba rozkazy w jednej kolejce workera. Nie zmieniamy pozy w lustrze fizyki.
     ctx.F.reset();
     this.podejscie(ctx);
@@ -342,6 +386,7 @@ export const modulStoczni = {
   przedRenderem(ctx) {
     const widok = this.wlaczona && this.wariant === 'C' && this.obraz?.grupa?.visible;
     this.kanal?.(widok ? ctx.Core3D.cameraPersp : null, this.uklad);
+    if (this.odbicia) this.okoOdbic(ctx, widok);
     const d = this.dok;
     if (!d) return;
     if (!widok) return d.ustaw();

@@ -6,6 +6,7 @@ import { Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, fract, max,
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
 import { swiatloPortu } from '../swiatloKanalu.js';
 import { mapaBiurTN, biuraTN } from './biuraTN.js';
+import { swiatloRingu } from './swiatloRingu.js';
 import { blachaTN } from './mapyStoczni.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { wczytajPrzeladunek } from './przeladunekM03.js';
@@ -33,7 +34,7 @@ const TYPY = Object.freeze({
 function materialTarasow(slonce,arkusz,biura,zegar=null,prog=null) {
   const mat = new THREE.MeshBasicNodeMaterial();
   mat.name=zegar?'Terra Nova / brama tranzytowa':'Terra Nova / przęsła orbitalne';
-  const os = varyingProperty('vec2', 'vPrzesloOs');
+  const os = varyingProperty('vec2', 'vPrzesloOs'), wspolne = swiatloRingu();
   if(!zegar) mat.addEventListener('dispose', () => { arkusz.dispose(); biura.dispose(); });
   mat.positionNode = Fn(() => {
     const t = attribute('osadzenie', 'vec4'), p = positionGeometry;
@@ -77,6 +78,7 @@ function materialTarasow(slonce,arkusz,biura,zegar=null,prog=null) {
       energia.mulAssign(cien.mul(-.87).add(1));
       energia.addAssign(nawigacja.add(lampyPodLukiem));
     }
+    energia.addAssign(wspolne.walka(N, pozycjaWzglOka()));
     const cieple = float(1).sub(smoothstep(0, 360, abs(p.z.add(768))));
     const wneka = float(1).sub(smoothstep(0, 202, abs(p.z.add(1410))));
     const posadzka=step(p.y,-1660).mul(smoothstep(-464,-418,p.z));

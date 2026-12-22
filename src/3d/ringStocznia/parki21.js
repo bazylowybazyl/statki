@@ -2,13 +2,13 @@
 // za ulicą, Z jest normalną chodnika. Podłużny profil przy węźle
 // obraca się razem z ulicą również na przewinięciu dzielnicy.
 import { BufferGeometry, Float32BufferAttribute, MeshBasicNodeMaterial } from 'three/webgpu';
-import { Fn, abs, attribute, clamp, cross, dot, float, length, max,
+import { Fn, abs, attribute, clamp, cross, float, length, max,
   min, mix, positionGeometry, sin, smoothstep, step, vec3, vec4 } from 'three/tsl';
-import { pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { pasekTN } from './cienDzielnicy.js';
 import { OSIE_MIASTA } from './materialMetropolii.js';
 import { partia21 } from './daneDzielnic21.js';
 import { zanikTrawnika } from './lodDomow21.js';
+import { swiatloUlicy } from './swiatloUlicy.js';
 
 function klomb() {
   const pos=[], indeks=[];
@@ -23,12 +23,13 @@ function klomb() {
   return new BufferGeometry().setAttribute('position',new Float32BufferAttribute(pos,3)).setIndex(indeks);
 }
 
-export function zielence21(L) {
-  const mat=new MeshBasicNodeMaterial();
+export function zielence21(L,mapa) {
+  const mat=new MeshBasicNodeMaterial(), ulica=swiatloUlicy(L,mapa);
   mat.name='Terra Nova / rabaty i kamienne obrzeża parków';
   const a=attribute('miejsceTN','vec4'), b=attribute('osTN','vec4'), c=attribute('pionTN','vec4');
   const p=positionGeometry;
   mat.positionNode=Fn(()=>{
+    ulica.ustaw(a.xyz,c.xyz);
     const x=p.x.mul(.66).add(step(0,p.x).sub(.5).mul(.68));
     const y=p.y.mul(.92).add(sin(x.mul(3.14)).mul(a.w.sub(.5)).mul(.153));
     const h=p.z.add(1.09);
@@ -37,9 +38,8 @@ export function zielence21(L) {
     return a.xyz.add(b.xyz.mul(x.mul(b.w).mul(k))).add(cross(c.xyz,b.xyz).mul(y.mul(c.w).mul(k))).add(c.xyz.mul(h));
   })();
   mat.colorNode=Fn(()=>{
-    const v=pozycjaWzglOka().toVar();
-    const d=length(v);
-    const jasnosc=widocznoscSlonca3D(v).mul(max(0,dot(L,c.xyz))).add(.19);
+    const swiatlo=ulica.swiatlo({ Z:c.xyz, n:c.xyz, K:.72, odblask:.36*.105, dawne:{ K:1, odblask:0 } });
+    const jasnosc=swiatlo.natezenie(.19).add(swiatlo.walka), d=length(swiatlo.rel);
     const w=min(c.w,b.w.mul(.61));
     const dist=float(1).sub(length(p.xy)).mul(w);
     const brzeg=smoothstep(.35,1.04,dist).mul(smoothstep(-.04,0,p.z));

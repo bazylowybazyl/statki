@@ -5,6 +5,8 @@ import { Fn, abs, attribute, clamp, cross, float, mix, positionGeometry,
   smoothstep, step, vec3, vec4 } from 'three/tsl';
 import { partia21, ustawOsie21 } from './daneDzielnic21.js';
 import { OSIE_MIASTA } from './materialMetropolii.js';
+import { normalnaSciany, swiatloUlicy } from './swiatloUlicy.js';
+import { pozycjaWzglOka } from '../slonce/cienCial.js';
 import { pieszyNaPrzejsciu21 } from '../../game/ringStocznia/ruchUlic21.js';
 import { wPorcie21 } from '../../game/ringStocznia/dzielnice21.js';
 
@@ -42,12 +44,14 @@ function sylwetka() {
   return new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3))
     .setAttribute('krokTN',new T.Float32BufferAttribute(dane,4)).setIndex(idx);
 }
-function tkanina() {
+function tkanina(L,mapa) {
   const mat=new T.MeshBasicNodeMaterial();
   mat.name='Terra Nova / piesi w pasażu';
+  const ulica=swiatloUlicy(L,mapa);
   const a=attribute('miejsceTN','vec4'), b=attribute('osTN','vec4'), c=attribute('pionTN','vec4');
   const k=attribute('krokTN','vec4');
   mat.positionNode=Fn(()=>{
+    ulica.ustaw(a.xyz,c.xyz);
     const p=positionGeometry;
     const stopa=clamp(k.z.mul(c.w).mul(8),0,1).mul(abs(k.z)).mul(float(1).sub(abs(b.w)));
     const biodra=b.w.mul(b.w).oneMinus().mul(.035).mul(smoothstep(.15,.83,p.z));
@@ -64,13 +68,15 @@ function tkanina() {
     const glowa=mix(skora,vec3(.055,.029,.017),step(3.5,k.x));
     const albedo=mix(mix(nogi,plaszcz,step(1.5,k.x)),glowa,step(2.5,k.x));
     const obrys=k.w.add(.39).add(z.mul(.21));
-    return vec4(albedo.mul(obrys),1);
+    // `obrys` przyciemnia nogi i pachy, a dawniej był też całym światłem przechodnia, w dzień i w nocy.
+    const swiatlo=ulica.swiatlo({ Z:c.xyz, n:normalnaSciany(pozycjaWzglOka()), K:.72, odblask:.36*.105, h:z });
+    return vec4(albedo.mul(mix(obrys,swiatlo.natezenie(.13).mul(obrys.div(.6)),swiatlo.gi).add(swiatlo.walka)),1);
   })();
   return mat;
 }
 
-export function piesi21(o,rama) {
-  const piesi=partia21('Piesi',sylwetka(),tkanina(),1250,OSIE_MIASTA,true);
+export function piesi21(o,rama,L,mapa) {
+  const piesi=partia21('Piesi',sylwetka(),tkanina(L,mapa),1250,OSIE_MIASTA,true);
   const cel={};
   // Osie chodników z r01-palmiarnia.py i r01-orbita.py.
   const ciagi=[
