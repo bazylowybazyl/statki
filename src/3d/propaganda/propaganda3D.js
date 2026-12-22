@@ -92,7 +92,7 @@ export class Propaganda3D {
       const g = geo(holo, h.model); g.computeBoundingBox(); this.zakresy[id] = [g.boundingBox.min.z, g.boundingBox.max.z]; partia(`Glebia-${id}`, g, mG, true, 7); partia(`Hologram-${id}`, g, mH, true, 8);
       partia(`Obrecz-${id}`, geometriaObreczy(h.napis, FRAKCJE_PROPAGANDY[h.frakcja].podpis, this.telebim.kroj.miejsca), mO, false, 6);
     }
-    await this._wczytajCiagi(baza); this.telebim.ustawPanorame(this.ciagi?.pano ?? await wczytajObraz(this.core, baza, 'panorama-chmury.webp')); return this;
+    await this._wczytajCiagi(baza); this.telebim.ustawPanorame(this.ciagi?.pano ?? await wczytajObraz(this.core, baza, FRAKCJE_PROPAGANDY[this.nadawca.kanaly[0].frakcja].panorama)); return this;
   }
   async _wczytajCiagi(baza) {
     if (this._ciagi) this.ciagi = await new Ciagi3D({ core: this.core, U: this.U, blacha: this.blacha, biura: this.biura, frakcja: this.nadawca.kanaly[0].frakcja, ...this._ciagi }).wczytaj(baza);

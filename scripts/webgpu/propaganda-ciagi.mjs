@@ -1,4 +1,4 @@
-// Szybkie zrzuty ciągów ekranów na bryłach ringu: node scripts/webgpu/propaganda-ciagi.mjs [--tylko kanal,okna,korona,palace,bramy,alarm,koszt,studio] [--out .tmp/propaganda/ciagi-gra]
+// Szybkie zrzuty ciągów ekranów na bryłach ringu: node scripts/webgpu/propaganda-ciagi.mjs [--tylko kanal,okna,korona,palace,bramy,alarm,koszt,mars,studio] [--out .tmp/propaganda/ciagi-gra]
 import { mkdirSync } from 'node:fs'; import { join } from 'node:path';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 const args = parseArgs(), out = join(repo, args.out || '.tmp/propaganda/ciagi-gra'), co = String(args.tylko || 'kanal,okna,korona,palace,bramy,alarm').split(','), [W, H] = String(args.rozm || '1600x900').split('x').map(Number); mkdirSync(out, { recursive: true });
@@ -12,6 +12,7 @@ d('okna', 'okna-przemysl', { gdzie: 'kanal', oko: [-300, -650, -700], cel: [1900
 d('korona', 'niebo', { gdzie: 'wysoki', oko: [-2600, -8200, 5700], cel: [700, -11600, 8200], noc: true });
 for (const noc of [false, true]) { d('bramy', `brama-kosmos-${noc ? 'noc' : 'dzien'}`, { gdzie: 'brama', oko: [-1700, 21500, 1500], cel: [0, 12900, 700], noc, t: 42 }); d('bramy', `brama-kanal-${noc ? 'noc' : 'dzien'}`, { gdzie: 'brama', oko: [900, -1500, 700], cel: [0, 2000, 900], noc, t: 42 }); }
 d('alarm', 'alarm-kanal', { gdzie: 'kanal', oko: [-2600, 0, 1150], cel: [1700, 0, -350], noc: true, alarm: 1.1 }); d('alarm', 'alarm-okna', { gdzie: 'kanal', oko: [-300, 650, -700], cel: [1900, -1260, -1250], noc: true, alarm: 9 });
+if (co.includes('mars')) for (const [n, o] of [['mars-kanal', { gdzie: 'kanal', oko: [-2600, 0, 1150], cel: [1700, 0, -350] }], ['mars-okna', { gdzie: 'kanal', oko: [-300, 650, -700], cel: [1900, -1260, -1250] }], ['mars-palac', { gdzie: 'forum', oko: [-1200, -1000, 520], cel: [150, -2750, -260] }]]) U.push([n, { ...o, noc: true, frakcja: 'mars_yards' }]);
 const { server, base } = await startVite(5890 + Math.floor(Math.random() * 60)), chrome = await startChrome({ width: W, height: H }), L = await attachLogs(chrome); let kod = 0;
 const straznik = setTimeout(async () => { console.log('LIMIT'); try { await chrome.close(); } finally { process.exit(1); } }, 120000); straznik.unref();
 try {

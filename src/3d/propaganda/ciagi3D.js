@@ -10,7 +10,7 @@ import { FRAKCJE_PROPAGANDY } from '../../data/propaganda.js';
 import { CIAGI, RODZAJE_CIAGU, RZEDY_TASMY, TRESCI_CIAGOW } from '../../data/propagandaCiagi.js';
 import { barwa } from './uklady.js';
 import { materialNosnika } from './materialy.js';
-import { FLOTA, TRESCI_MAX, lunaCiagu, materialCiagu, uniformyCiagow } from './materialyCiagow.js';
+import { FLOTA, TRESCI_MAX, lunaCiagu, materialCiagu, obrazyCiagow, uniformyCiagow } from './materialyCiagow.js';
 import { TASMA, zlozTasmy } from './tasma.js';
 
 const REKORD = 8, mod1 = (x) => x - Math.floor(x), TRESCI = Object.entries(TRESCI_CIAGOW), RZAD_TRESCI = TRESCI.map(([, c]) => RZEDY_TASMY.indexOf(c.tasma)), RZAD_ALARMU = RZEDY_TASMY.indexOf('alarm'), TRYBY = Object.freeze({ bieg: 0, cisza: 1, widok: 2 });
@@ -34,10 +34,10 @@ export class Ciagi3D {
   }
   async wczytaj(baza) {
     const obraz = (n) => wczytajObraz(this.core, baza, n);
-    const [glb, pano, flota] = await Promise.all([new GLTFLoader().loadAsync(`${baza}ciagi.glb`), obraz('panorama-chmury.webp'), obraz('flota-szyk.webp')]); this.pano = pano; this.flota = flota;
+    const f0 = FRAKCJE_PROPAGANDY[this.frakcja], [glb, pano, flota] = await Promise.all([new GLTFLoader().loadAsync(`${baza}ciagi.glb`), obraz(f0.panorama), obraz(f0.szyk)]); this.pliki = new Map([[f0.panorama, pano], [f0.szyk, flota]]); this.baza = baza;
     const q = this.zlozone = zlozTasmy(this.frakcja), t = this.tasma = new THREE.DataTexture(q.dane, q.W, q.H, THREE.RGBAFormat);
     Object.assign(t, { name: 'propaganda taśmy haseł', wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: Math.min(8, this.core.getMaxAnisotropy?.() || 8), needsUpdate: true });
-    const { U, C } = this, p = { tasma: t, pano, flota, C, U }, mL = this.mL = materialCiagu(p), mE = this.mE = materialCiagu({ ...p, elewacja: true }), mR = this.mR = materialNosnika({ blacha: this.blacha, biura: this.biura, U, obrazCiagu: lunaCiagu({ tasma: t, pano, C }) });
+    const { U, C } = this, ob = this.obrazy = obrazyCiagow({ tasma: t, pano, flota }), p = { obrazy: ob, C, U }, mL = this.mL = materialCiagu(p), mE = this.mE = materialCiagu({ ...p, elewacja: true }), mR = this.mR = materialNosnika({ blacha: this.blacha, biura: this.biura, U, obrazCiagu: lunaCiagu({ obrazy: ob, C }) });
     const geo = (n) => { const o = glb.scene.getObjectByName(n); if (!o?.geometry) throw new Error(`propaganda: brak modelu ${n}`); o.material?.dispose?.(); return o.geometry; };
     for (const [rodzaj, d] of Object.entries(RODZAJE_CIAGU)) {
       const el = PALACE.has(rodzaj); this._partia(`Lico-${rodzaj}`, zLicem(geo(`Lico-${rodzaj}`), d.wys), el ? mE : mL, el ? 2 : 0);
@@ -61,7 +61,11 @@ export class Ciagi3D {
   ustawFrakcje(id, zloz = true) {
     this.frakcja = id; const b = FRAKCJE_PROPAGANDY[id].barwy, C = this.C; for (const [u, k] of [['noc', 'noc'], ['glebia', 'glebia'], ['papier', 'papier'], ['papierCien', 'papierCien'], ['tusz', 'tusz'], ['kosc', 'kosc'], ['akcent', 'akcent'], ['czerwien', 'alarm']]) C[u].value.set(...barwa(b[k]));
     if (zloz) { zlozTasmy(id, { okret: this.okret, na: this.zlozone }); this.tasma.needsUpdate = true; }
+    if (this.pliki) for (const [w, k] of [['pano', 'panorama'], ['flota', 'szyk']]) this._obraz(FRAKCJE_PROPAGANDY[id][k]).then((t) => { if (this.frakcja === id && this.obrazy) this.obrazy[w].value = t; });
   }
+  /** Krajobraz albo szyk frakcji; wczytany raz, zostaje do końca. */
+  async _obraz(n) { let t = this.pliki.get(n); if (!t) { t = await wczytajObraz(this.core, this.baza, n); this.pliki.set(n, t); } return t; }
+  get pano() { return this.obrazy.pano.value; }
   ustawOkret(nazwa) { if (nazwa === this.okret) return; this.okret = nazwa; zlozTasmy(this.frakcja, { okret: nazwa, tylko: ['powitanie'], na: this.zlozone }); this.tasma.needsUpdate = true; }
   /** { typ: 'alarm', s? — miejsce na ringu [m], domyślnie oko } | { typ: 'zwyciestwo' | 'powitanie', okret? } | null */
   reakcja(r, t) { if (r?.okret) this.ustawOkret(r.okret); const alarm = this.reakcjaStan?.typ === 'alarm'; if (alarm && r?.typ !== 'alarm') this.gasniecie = t; this.reakcjaStan = r ? { ...r, t0: t, s: r.s ?? this.sOka ?? 0 } : alarm ? { ...this.reakcjaStan, koniec: t } : null; if (!alarm && r?.typ !== 'alarm') this.przejscie = t; }
@@ -94,5 +98,5 @@ export class Ciagi3D {
     for (const k in this.partie) { const p = this.partie[k], s = p.siatka; s.geometry.instanceCount = p.n; s.visible = p.n > 0; p.bufor.needsUpdate = true; this.stan.trojkaty += s.geometry.index.count / 3 * p.n; }
     this.stan.przebudowy++; this.stan.sektor = u.sektor;
   }
-  dispose() { this.grupa?.removeFromParent(); for (const s of this.siatki) s.geometry.dispose(); for (const m of [this.mL, this.mE, this.mR, this.tasma, this.pano, this.flota]) m?.dispose(); }
+  dispose() { this.grupa?.removeFromParent(); for (const s of this.siatki) s.geometry.dispose(); for (const m of [this.mL, this.mE, this.mR, this.tasma, ...(this.pliki?.values() || [])]) m?.dispose(); }
 }

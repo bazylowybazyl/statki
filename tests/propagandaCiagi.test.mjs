@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { CIAGI, RODZAJE_CIAGU, RZEDY_TASMY, TASMY_FRAKCJI, TRESCI_CIAGOW } from '../src/data/propagandaCiagi.js';
+import { FRAKCJE_PROPAGANDY } from '../src/data/propaganda.js';
 import { NUMERY_TRESCI, REKORD, UkladCiagow } from '../src/game/propaganda/ukladCiagow.js';
 import { montazOrbity21, planOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 import { PLAN_TN, rozwiniecie21, zgiecie21 } from '../src/game/ringStocznia/dzielnice21.js';
@@ -11,7 +12,7 @@ import { lukBramy21, najblizszaBrama21 } from '../src/game/ringStocznia/bramy21.
 import { TASMA, zlozTasmy } from '../src/3d/propaganda/tasma.js';
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
-import { lunaCiagu, materialCiagu, uniformyCiagow } from '../src/3d/propaganda/materialyCiagow.js';
+import { lunaCiagu, materialCiagu, obrazyCiagow, uniformyCiagow } from '../src/3d/propaganda/materialyCiagow.js';
 import { materialNosnika } from '../src/3d/propaganda/materialy.js';
 
 const plik = (p) => readFileSync(new URL('../' + p, import.meta.url));
@@ -53,6 +54,7 @@ test('Zniszczone żebro i pałac tracą ekran, a sąsiedni sektor nie przebudowu
 
 test('Każda frakcja ma hasła we wszystkich rzędach, a taśma zawija się bez szwu', () => {
   for (const f of Object.keys(TASMY_FRAKCJI)) for (const r of RZEDY_TASMY) assert.ok(TASMY_FRAKCJI[f][r]?.length, `${f}/${r}`);
+  for (const f of Object.values(FRAKCJE_PROPAGANDY)) for (const k of ['panorama', 'szyk']) assert.ok(plik(`assets/propaganda/${f[k]}`).length > 1e4, f[k]);
   for (const c of CIAGI) assert.ok([c.tresc, c.przyBramie, c.przerwa].flat().filter(Boolean).every((t) => TRESCI_CIAGOW[t]), c.id);
   const t = zlozTasmy('terra_nova', { okret: 'ŻÓŁW' }); assert.equal(t.dane.length, TASMA.W * TASMA.rzad * TASMA.rzedow * 4);
   for (const r of RZEDY_TASMY) for (const h of t.hasla[r]) assert.ok(h.pol > .02 && h.pol < .5 && h.x > 0 && h.x < 1);
@@ -70,8 +72,8 @@ test('WGSL: ekran ciągu, elewacja i rama budują się i mieszczą się w limita
   const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } }, r = new THREE.WebGPURenderer({ canvas }); r.hasFeature = () => false;
   const zw = (k) => new THREE.BufferAttribute(new Float32Array(3 * k), k), b = new THREE.InstancedInterleavedBuffer(new Float32Array(16), 8, 1), g = new THREE.InstancedBufferGeometry();
   for (const [n, a] of Object.entries({ position: zw(3), normal: zw(3), color: zw(4), lico: zw(3), osadzenie: new THREE.InterleavedBufferAttribute(b, 4, 0), tresc: new THREE.InterleavedBufferAttribute(b, 4, 4) })) g.setAttribute(n, a);
-  const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1), v = (...x) => uniform(new THREE.Vector3(...x)), U = { slonce: v(0, 0, 1), zegar: uniform(0), noc: uniform(1), dzien: uniform(1), holo: v(0, 1, 1) }, C = uniformyCiagow(), t = { tasma: tex(), pano: tex(), flota: tex() };
-  const lista = { ciag: materialCiagu({ ...t, C, U }), elewacja: materialCiagu({ ...t, C, U, elewacja: true }), rama: materialNosnika({ blacha: tex(), biura: tex(), U, obrazCiagu: lunaCiagu({ tasma: t.tasma, pano: t.pano, C }) }) };
+  const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1), v = (...x) => uniform(new THREE.Vector3(...x)), U = { slonce: v(0, 0, 1), zegar: uniform(0), noc: uniform(1), dzien: uniform(1), holo: v(0, 1, 1) }, C = uniformyCiagow(), obrazy = obrazyCiagow({ tasma: tex(), pano: tex(), flota: tex() });
+  const lista = { ciag: materialCiagu({ obrazy, C, U }), elewacja: materialCiagu({ obrazy, C, U, elewacja: true }), rama: materialNosnika({ blacha: tex(), biura: tex(), U, obrazCiagu: lunaCiagu({ obrazy, C }) }) };
   for (const [n, m] of Object.entries(lista)) {
     const s = new THREE.Mesh(g, m), q = r.backend.createNodeBuilder(s, r); q.material = m; q.scene = new THREE.Scene(); q.camera = new THREE.PerspectiveCamera(); q.context.material = m; q.build();
     assert.match(q.fragmentShader, /fn main/, n); assert.doesNotMatch(q.fragmentShader + q.vertexShader, /undefined|NaN/, n); if (process.env.WGSL) console.log(n, q.vertexShader.slice(-2600), '\n----\n', q.fragmentShader.slice(0, 1500));

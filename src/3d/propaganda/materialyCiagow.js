@@ -25,6 +25,9 @@ export function uniformyCiagow() {
   };
 }
 
+/** Węzły obrazów wspólne dla wszystkich materiałów ciągów; zmiana frakcji podmienia ich `value`. */
+export const obrazyCiagow = ({ tasma, pano, flota }) => ({ tasma: texture(tasma, vec2(0)), pano: texture(pano, vec2(0)), flota: texture(flota, vec2(0)) });
+
 const RZAD = 1 / TASMA.rzedow, PX = TASMA.rzad;
 
 /**
@@ -64,8 +67,8 @@ function obrazCiagu({ tasma, pano, flota, C, zegar }, { r, v, H, T, skos, mpp })
   return c;
 }
 
-/** EKRAN CIĄGU. `elewacja` — szkło budynku: obraz kładzie się na okna i trochę je przepuszcza (mieszanie, alfa celu bez zmian). */
-export function materialCiagu({ tasma, pano, flota, C, U, elewacja = false }) {
+/** EKRAN CIĄGU. `obrazy` — z `obrazyCiagow`; `elewacja` — szkło budynku: obraz kładzie się na okna i trochę je przepuszcza (mieszanie, alfa celu bez zmian). */
+export function materialCiagu({ obrazy: ob, C, U, elewacja = false }) {
   const m = new THREE.MeshBasicNodeMaterial(); m.name = elewacja ? 'Propaganda / elewacja' : 'Propaganda / ciąg'; m.side = THREE.FrontSide;
   const vOs = varyingProperty('vec2', 'vCiOs'), vL = varyingProperty('vec3', 'vCiL'), vT = varyingProperty('vec4', 'vCiT'), vN = varyingProperty('vec3', 'vCiN');
   m.positionNode = Fn(() => {
@@ -74,7 +77,7 @@ export function materialCiagu({ tasma, pano, flota, C, U, elewacja = false }) {
     if (elewacja) p.addAssign(vec3(n.xy, 0).mul(smoothstep(3500, 9000, t.xyz.sub(C.oko).length()).mul(11)));
     return obroc(p, vOs).add(t.xyz);
   })();
-  const obrazy = { tasma: texture(tasma, vec2(0)), pano: texture(pano, vec2(0)), flota: texture(flota, vec2(0)), C, zegar: U.zegar };
+  const obrazy = { ...ob, C, zegar: U.zegar };
   m.colorNode = Fn(() => {
     const N = normalize(vN).toVar(), V = normalize(pozycjaWzglOka().negate()).toVar(), H = vL.z, r = vL.x.add(vT.x).toVar(), v = vL.y.toVar(), mpp = float(0).toVar(); mpp.assign(max(max(fwidth(vL.x), fwidth(v).mul(H)), .001));
     // promień patrzenia w układzie szyby: oś czytania = −X modułu, wgłąb = −normalna
@@ -93,8 +96,7 @@ export function materialCiagu({ tasma, pano, flota, C, U, elewacja = false }) {
 }
 
 /** Średnia barwa obrazu obok punktu ramy — razy łuna z wypieku (`lico.x`), do `materialNosnika({ obrazCiagu })`. */
-export function lunaCiagu({ tasma, pano, C }) {
-  const T1 = texture(tasma, vec2(0)), P1 = texture(pano, vec2(0));
+export function lunaCiagu({ obrazy: { tasma: T1, pano: P1 }, C }) {
   return (T) => {
     const l = attribute('lico', 'vec3'), nr = T.z.add(.5).toInt(), B = C.bieg.element(nr), P = C.pas.element(nr), G = C.tlo.element(nr), r = l.y.add(T.x), kosmos = step(0, T.y);
     const t = T1.sample(vec2(r.mul(B.z).add(mix(B.x, B.y, kosmos)), P.x.add(.5).mul(RZAD))).level(4.5), k = mix(mix(C.noc, C.papier, t.b), mix(C.kosc, C.tusz, t.b), t.r.mul(.5)), p = P1.sample(vec2(r.div(5000).add(G.z), .6)).level(7).rgb;

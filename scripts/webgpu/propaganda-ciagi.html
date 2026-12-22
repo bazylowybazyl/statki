@@ -12,6 +12,7 @@ import { planOrbity21, punktOrbity21 } from '/src/game/ringStocznia/orbita21.js'
 import { rozwiniecie21, zgiecie21, krawedzTarasu21, wPorcie21 } from '/src/game/ringStocznia/dzielnice21.js';
 import { najblizszaBrama21, lukBramy21 } from '/src/game/ringStocznia/bramy21.js';
 import { wczytajDzielnice21 } from '/src/3d/ringStocznia/daneDzielnic21.js';
+import { FRAKCJE_PROPAGANDY } from '/src/data/propaganda.js';
 import { cienCialUniforms } from '/src/3d/slonce/cienCial.js';
 const S = window.__studio = { gotowe: false, blad: null };
 try {
@@ -47,7 +48,8 @@ try {
   let gdzie = null; const kon = () => r.backend.device.queue.onSubmittedWorkDone(), pkt = (s, bok, z) => { const q = punktOrbity21({ x: 0, y: 0 }, o, s, bok, z); return new THREE.Vector3(q.x, q.y, q.z); };
   Object.assign(S, { p, odc, uklad, o, u, cien: cienCialUniforms,
     /** oko i cel: [metry od początku odcinka, w bok, wysokość]; t — chwila [s]; alarm — ile sekund temu ogłoszony przy oku. */
-    async widok({ gdzie: g, oko, cel, t = 20, noc = false, fov = 50, alarm = null, hdr = 0 }) {
+    async widok({ gdzie: g, oko, cel, t = 20, noc = false, fov = 50, alarm = null, frakcja = 'terra_nova' }) {
+      if (p.ciagi.frakcja !== frakcja) { p.ciagi.ustawFrakcje(frakcja); const f = FRAKCJE_PROPAGANDY[frakcja]; await p.ciagi._obraz(f.panorama); await p.ciagi._obraz(f.szyk); await new Promise((ok) => setTimeout(ok, 60)); }
       const s0 = odc[g]; if (gdzie !== g) { gdzie = g; zbudujRing(s0); } const a = pkt(s0 + oko[0], oko[1], oko[2]), b = pkt(s0 + cel[0], cel[1], cel[2]); scena.background = new THREE.Color(noc ? 0x04070c : 0x24384f); cienStan(noc); kam.fov = fov; kam.position.copy(a); kam.lookAt(b); kam.updateProjectionMatrix(); kam.updateMatrixWorld(true); ms = 1000 + t * 1000;
       const c = p.ciagi; c.reakcjaStan = alarm === null ? null : { typ: 'alarm', s: s0 + oko[0] + 2500, t0: t - alarm }; c.sOka = c._miejsceOka(kam.matrixWorld.elements); sciana.color.set(noc ? 0x14161a : 0x3a3f47);
       for (let i = 0; i < 2; i++) { for (const k of kroki) k.update(); r.render(scena, kam); await new Promise(requestAnimationFrame); } await kon(); await new Promise(requestAnimationFrame); return c.stan; } });

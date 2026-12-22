@@ -8,14 +8,14 @@ export const FRAKCJE_PROPAGANDY = Object.freeze({
   terra_nova: Object.freeze({
     nazwa: 'Terra Nova', godlo: 'skrzydla', haslo: 'dumny', podpis: 'lekki',
     barwy: Object.freeze({ glebia: '#06101d', noc: '#12304c', papier: '#e9dfcb', papierCien: '#c9b896', tusz: '#0d2236', kosc: '#fff4e0', akcent: '#ffad3d', swiatlo: '#57d8f2', alarm: '#ff5a2b' }),
-    hologram: '#4fcdf0', hologramAkcent: '#ffbe62',
+    hologram: '#4fcdf0', hologramAkcent: '#ffbe62', panorama: 'panorama-chmury.webp', szyk: 'flota-szyk.webp',
     ramowka: Object.freeze(['straz', 'razem', 'flota', 'pamiec', 'praca', 'stella', 'dom']),
     reakcje: Object.freeze({ alarm: 'alarm', zwyciestwo: 'zwyciestwo', powitanie: 'powitanie' })
   }),
   mars_yards: Object.freeze({
     nazwa: 'Mars', godlo: 'kuznia', haslo: 'ostry', podpis: 'ostry',
     barwy: Object.freeze({ glebia: '#0c0206', noc: '#4a0714', papier: '#e3122f', papierCien: '#7d0a1c', tusz: '#100306', kosc: '#ffe9e2', akcent: '#ff2440', swiatlo: '#ff8a1f', alarm: '#ffd000' }),
-    hologram: '#ff3148', hologramAkcent: '#ffb02a',
+    hologram: '#ff3148', hologramAkcent: '#ffb02a', panorama: 'panorama-kuznie.webp', szyk: 'flota-mars.webp',
     ramowka: Object.freeze(['mars-kleka', 'mars-stal']),
     reakcje: Object.freeze({ alarm: 'mars-alarm', zwyciestwo: 'mars-kleka', powitanie: 'mars-kleka' })
   })
