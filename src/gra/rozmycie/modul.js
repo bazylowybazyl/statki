@@ -31,8 +31,14 @@ export function domyslneRozmycie(adres, magazyn) {
   return g.motionBlur === 'off' ? 'wylaczone' : PRZELACZNIK_ROZMYCIA.domyslna;
 }
 
+/** Wysokość oka nad powierzchnią ciała [j.], poniżej której jego grunt smuży się jak reszta świata. */
+const NISKO = 30000;
+/** Wysokość okrętu nad terenem [m], poniżej której obowiązują progi lotu nad gruntem. */
+const NISKO_LOT = 12000;
+
 export const modulRozmycia = {
   nazwa: 'rozmycie',
+  _naj: new Int32Array(4), _kat: new Float64Array(32),
   R: null,
 
   start(ctx) {
@@ -54,16 +60,35 @@ export const modulRozmycia = {
     R.sila = this.sila;
     // skok warpa ma własny obraz pędu (kilwater, boki kadru): świat w nim tylko miga
     R.zgaszone = ctx.fiz.napedStan?.tryb === 'warp';
+    // nisko nad planetą (lot w jej powietrzu): grunt jest tuż pod kadłubem, więc smuży się już przy prędkości dopalacza
+    const a = ctx.fiz.atmosfera;
+    R.nisko = !!a && a.nad < NISKO_LOT;
     const g = ctx.fiz.gracz, b = g?.model.bodies[0];
     if (!b || !(R.sila > 0) || R.zgaszone) return;
     const p = this.podglad;
     if (p) R.gracz(p[0], p[1], p[2]); else R.gracz(b.vel.x, b.vel.y, b.vel.z);
     const u = ctx.u, L = ctx.okr3d.obrazy;
+    this._ciala(R, ctx);
     // gracz pierwszy: lista ma stałą pojemność
     const og = ctx.okr3d.obrazGracza();
     if (og?.okret) this._okret(R, u, og, true);
     for (let i = 0; i < L.length; i++) if (L[i] !== og && L[i].okret) this._okret(R, u, L[i], false);
     for (const f of ctx.rozmycieRuchu.bryly) f(R, ctx, t);
+  },
+
+  /** Tarcze ciał niebieskich zostają ostre; grunt pod niskim lotem — nie. Cztery największe na niebie. */
+  _ciala(R, ctx) {
+    const kule = ctx.kule, c = ctx.kam.cam.position, naj = this._naj, kat = this._kat;
+    naj.fill(-1);
+    for (let i = 0; i < kule.length && i < kat.length; i++) {
+      const k = kule[i], dx = k.x - c.x, dy = -k.y - c.y, d = Math.sqrt(dx * dx + dy * dy + c.z * c.z);
+      if (d - k.R < NISKO) continue;
+      kat[i] = k.R / d;
+      // wstawienie do listy malejącej
+      let m = i;
+      for (let j = 0; j < naj.length; j++) if (naj[j] < 0 || kat[naj[j]] < kat[m]) { const s = naj[j]; naj[j] = m; m = s; if (m < 0) break; }
+    }
+    for (let j = 0; j < naj.length && naj[j] >= 0; j++) { const k = kule[naj[j]]; R.cialo(k.x, -k.y, 0, k.R * 1.004 + 100); }
   },
 
   _okret(R, u, ob, gracz) {

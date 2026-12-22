@@ -21,21 +21,25 @@
 //   gracz(vx, vy, vz)                     — prędkość układu odniesienia (okręt gracza) [j./s]
 //   bryla(x, y, z, R, hx, hy, hz, vx, vy, vz, ostra) — ruchome pudło: środek, macierz obrotu 3 × 3 (wierszami, lokalny →
 //     scena), półosie, prędkość [j./s]; `ostra` — należy do gracza (okręt, jego platforma): nigdy się nie smuży
+//   cialo(x, y, z, R)                     — ciało niebieskie, którego tarcza zostaje ostra (nie: grunt pod niskim lotem)
 import { Vector4 } from 'three/webgpu';
-import { BRYLA_VEC4, BRYL_MAX, KAFEL, KAFLI_MAX, zbudujRozmycie } from './rozmycieRuchuTSL.js';
+import { BRYLA_VEC4, BRYL_MAX, CIAL_MAX, KAFEL, KAFLI_MAX, zbudujRozmycie } from './rozmycieRuchuTSL.js';
 
 export const ROZMYCIE = {
   /** Migawka przy sile 1 [s] — wzór z Blendera: 1/120 s, 250 m drogi przy 30 km/s. */
   migawka: 1 / 120,
-  /** Prędkość, od której efekt zaczyna narastać, i od której działa cały [j./s]. Poniżej — obraz bez zmian i bez kosztu. */
-  od: 1500, pelne: 9000,
+  /** Prędkość WZGLĘDEM GRACZA, od której efekt zaczyna narastać, i od której działa cały [j./s]; poniżej — obraz bez zmian
+   *  i bez kosztu. Dopalacz to 1440 j./s, dwa okręty lecące na siebie na dopalaczu — 2880: zwykła walka jest cała pod progiem. */
+  od: 3000, pelne: 12000,
+  /** Lot nisko nad gruntem planety: ten sam dopalacz przy samej ziemi to już pęd. */
+  gruntOd: 800, gruntPelne: 2500,
   /** Najdłuższa smuga: ułamek wysokości kadru (miękki sufit). */
   sufit: 0.3
 };
 
 /** Ułamek migawki dla prędkości względnej v [j./s]: 0 poniżej `od`, płynnie do 1 przy `pelne`. */
-export function udzialPredkosci(v, T = ROZMYCIE) {
-  const x = (v - T.od) / (T.pelne - T.od);
+export function udzialPredkosci(v, od = ROZMYCIE.od, pelne = ROZMYCIE.pelne) {
+  const x = (v - od) / (pelne - od);
   return x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 }
 
@@ -54,16 +58,20 @@ export class RozmycieRuchu {
     this.k = zbudujRozmycie({ scena, glebia });
     /** Siła z przełącznika i presetu grafiki: 0 — wyłączone, 1 — migawka wzoru, 2 — dwa razy dłuższa. */
     this.sila = 0;
+    /** Lot nisko nad gruntem: progi `gruntOd` / `gruntPelne` dla świata (bryły zostają przy zwykłych). */
+    this.nisko = false;
     /** Zgaszone przez grę w tej klatce (skok warpa ma własne efekty prędkości). */
     this.zgaszone = false;
     this.v = new Float64Array(3);
     this.dane = new Float64Array(BRYL_MAX * F);
     this.n = 0;
+    this.daneCial = new Float64Array(CIAL_MAX * 4);
+    this.nCial = 0;
     this.W = this.H = 0;
     this.stat = { klatki: 0, aktywne: false, udzial: 0, sufitPx: 0, bryly: 0, pominiete: 0 };
   }
 
-  zacznij() { this.n = 0; this.stat.pominiete = 0; this.v[0] = this.v[1] = this.v[2] = 0; }
+  zacznij() { this.n = this.nCial = 0; this.stat.pominiete = 0; this.v[0] = this.v[1] = this.v[2] = 0; }
   gracz(vx, vy, vz) { this.v[0] = vx; this.v[1] = vy; this.v[2] = vz; }
   bryla(x, y, z, R, hx, hy, hz, vx, vy, vz, ostra = false) {
     if (this.n >= BRYL_MAX) { this.stat.pominiete++; return false; }
@@ -75,13 +83,21 @@ export class RozmycieRuchu {
     return true;
   }
 
+  /** Ciała od największego na niebie: nadmiarowe odpadają (daleka tarcza i tak przesuwa się o ułamek piksela). */
+  cialo(x, y, z, R) {
+    if (this.nCial >= CIAL_MAX) return false;
+    const d = this.daneCial, o = this.nCial++ * 4;
+    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = R;
+    return true;
+  }
+
   /** Czy w tej klatce coś się smuży (świat albo któraś bryła szybsza od progu względem gracza). */
   czynne() {
     const st = this.stat;
     st.aktywne = false;
     if (!(this.sila > 0) || this.zgaszone) return false;
     const v = this.v, d = this.dane;
-    let naj = udzialPredkosci(Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]));
+    let naj = this._udzialSwiata(Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]));
     for (let i = 0; i < this.n; i++) {
       const o = i * F;
       if (d[o + 18] > 0.5) continue;
@@ -109,9 +125,11 @@ export class RozmycieRuchu {
     wektory.setCount(piksele); smuga.setCount(piksele);
   }
 
-  /** Droga w migawce [j., osie widoku] dla prędkości względnej (scena) — z udziałem prędkości. */
-  _droga(e, x, y, z, out) {
-    const t = ROZMYCIE.migawka * this.sila * udzialPredkosci(Math.sqrt(x * x + y * y + z * z));
+  _udzialSwiata(v) { return this.nisko ? udzialPredkosci(v, ROZMYCIE.gruntOd, ROZMYCIE.gruntPelne) : udzialPredkosci(v); }
+
+  /** Droga w migawce [j., osie widoku] dla prędkości względnej (scena) i jej udziału. */
+  _droga(e, x, y, z, udzial, out) {
+    const t = ROZMYCIE.migawka * this.sila * udzial;
     out.x = (x * e[0] + y * e[1] + z * e[2]) * t;
     out.y = (x * e[4] + y * e[5] + z * e[6]) * t;
     out.z = (x * e[8] + y * e[9] + z * e[10]) * t;
@@ -125,7 +143,7 @@ export class RozmycieRuchu {
     const sufit = ROZMYCIE.sufit * H * Math.min(1.5, Math.max(1, this.sila));
     this.stat.sufitPx = sufit;
     U.rzut.value.set(tx, ty, 1 / kamera.near, 1 / kamera.far);
-    this._droga(e, -v[0], -v[1], -v[2], U.droga.value);
+    this._droga(e, -v[0], -v[1], -v[2], this._udzialSwiata(Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])), U.droga.value);
     U.droga.value.w = kamera.near;
     U.par.value.set(px, sufit, 0, Math.ceil((sufit * 0.5 + KAFEL * 1.42) / KAFEL));
     const B = this.k.bryly.array, P = this.k.prost.array, c = _c, D = _d;
@@ -141,13 +159,19 @@ export class RozmycieRuchu {
         B[n * BRYLA_VEC4 + 1 + k].set(c[k * 3] / h, c[k * 3 + 1] / h, c[k * 3 + 2] / h, 0);
         c[k * 3] *= h; c[k * 3 + 1] *= h; c[k * 3 + 2] *= h;
       }
-      if (d[o + 18] > 0.5) D.set(0, 0, 0, 0); else this._droga(e, d[o + 15] - v[0], d[o + 16] - v[1], d[o + 17] - v[2], D);
+      const vx = d[o + 15] - v[0], vy = d[o + 16] - v[1], vz = d[o + 17] - v[2];
+      if (d[o + 18] > 0.5) D.set(0, 0, 0, 0); else this._droga(e, vx, vy, vz, udzialPredkosci(Math.sqrt(vx * vx + vy * vy + vz * vz)), D);
       B[n * BRYLA_VEC4 + 4].set(D.x, D.y, D.z, 0);
       if (prostokat(s, c, tx, ty, kamera.near, W, H, P[n])) n++;
     }
     U.liczba.value = n;
+    U.cial.value = this.nCial;
+    for (let i = 0; i < this.nCial; i++) {
+      const o = i * 4, q = this.daneCial, x = q[o] - e[12], y = q[o + 1] - e[13], z = q[o + 2] - e[14];
+      this.k.ciala.array[i].set(x * e[0] + y * e[1] + z * e[2], x * e[4] + y * e[5] + z * e[6], x * e[8] + y * e[9] + z * e[10], q[o + 3] * q[o + 3]);
+    }
     // three odświeża uniformArray raz na numer renderu, a kernele idą między renderami — przepisanie jawnie
-    if (this.k.bryly.value?.length) { this.k.bryly.update(); this.k.prost.update(); }
+    if (this.k.bryly.value?.length) { this.k.bryly.update(); this.k.prost.update(); this.k.ciala.update(); }
     this.stat.bryly = n;
     this.stat.klatki++;
   }

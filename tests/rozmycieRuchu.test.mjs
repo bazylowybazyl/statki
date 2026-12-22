@@ -30,12 +30,17 @@ const kamera = (x = 0, y = 0, z = 0) => {
 
 test('próg: zwykła walka i dopalacz bez rozmycia, dalej narasta płynnie i nigdy nie spada', () => {
   assert.equal(udzialPredkosci(0), 0);
-  assert.equal(udzialPredkosci(1137), 0, 'dopalacz Atlasa');
+  assert.equal(udzialPredkosci(1440), 0, 'dopalacz Atlasa');
+  assert.equal(udzialPredkosci(2 * 1440), 0, 'dwa okręty na dopalaczu lecące na siebie');
   assert.equal(udzialPredkosci(ROZMYCIE.od), 0);
   assert.equal(udzialPredkosci(30000), 1);
   let p = 0, skok = 0;
   for (let v = 0; v <= 40000; v += 10) { const u = udzialPredkosci(v); assert.ok(u >= p); skok = Math.max(skok, u - p); p = u; }
   assert.ok(skok < 0.003, 'bez skoku');
+  // nisko nad gruntem: zwykły lot (643) bez rozmycia, dopalacz już z nim
+  const R = nowe(); R.sila = 1; R.nisko = true;
+  R.zacznij(); R.gracz(643, 0, 0); assert.equal(R.czynne(), false);
+  R.zacznij(); R.gracz(1440, 0, 0); assert.equal(R.czynne(), true);
 });
 
 test('bez ruchu ponad próg klatka jest nieczynna; sama szybka bryła przy stojącym graczu ją budzi, bryła gracza — nie', () => {
@@ -50,6 +55,7 @@ test('bez ruchu ponad próg klatka jest nieczynna; sama szybka bryła przy stoj�
   assert.equal(R.czynne(), false);
   R.zacznij(); R.gracz(30000, 0, 0);
   assert.equal(R.czynne(), true);
+  R.zacznij(); R.gracz(30000, 0, 0);
   R.zgaszone = true; assert.equal(R.czynne(), false, 'skok warpa');
   R.zgaszone = false; R.sila = 0; assert.equal(R.czynne(), false, 'wyłączone w F2');
 });

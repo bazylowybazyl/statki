@@ -32,6 +32,8 @@ export const KAFEL = 32;
 export const BRYL_MAX = 32;
 /** Wektorów vec4 na bryłę w tablicy uniformów: środek, trzy półosie odwrotne, droga w migawce. */
 export const BRYLA_VEC4 = 5;
+/** Najwięcej ciał niebieskich, których tarcza zostaje ostra. */
+export const CIAL_MAX = 4;
 /** Pojemność buforów kafli: do 8192 × 8192 px. */
 export const KAFLI_MAX = 256 * 256;
 /** Najszerszy odstęp grzebienia [px, parzysty]; nakładka robi połowę tylu odczytów. */
@@ -73,10 +75,13 @@ export function zbudujRozmycie({ scena, glebia }) {
     rzut: uniform(new Vector4(1, 1, 1, 0)),        // tg pół kadru x / y, 1 / near, 1 / far
     droga: uniform(new Vector4(0, 0, 0, 0)),       // świat względem gracza w czasie migawki [j., osie widoku]; w — near
     par: uniform(new Vector4(1, 100, 0, 0)),       // px na jednostkę tangensa, najdłuższa smuga [px], —, zasięg kafli
-    liczba: uniform(0, 'int')
+    liczba: uniform(0, 'int'),
+    cial: uniform(0, 'int')
   };
   const bryly = uniformArray(Array.from({ length: BRYL_MAX * BRYLA_VEC4 }, () => new Vector4(0, 0, 0, 0)), 'vec4');
   const prost = uniformArray(Array.from({ length: BRYL_MAX }, () => new Vector4(0, 0, 0, 0)), 'vec4');
+  // ciała niebieskie: środek w widoku, promień² (powierzchnia z zapasem na góry)
+  const ciala = uniformArray(Array.from({ length: CIAL_MAX }, () => new Vector4(0, 0, 0, 0)), 'vec4');
   const wektory = cel('rozmycie.wektory', NearestFilter);
   const smuga = cel('rozmycie.smuga', LinearFilter);
   const bufMaski = storage(new StorageBufferAttribute(new Uint32Array(KAFLI_MAX), 1), 'uint', KAFLI_MAX).setName('rozmycieMaska');
@@ -130,6 +135,15 @@ export function zbudujRozmycie({ scena, glebia }) {
           klasa.assign(max(s.w, KLASA_BRYLY));
           Break();
         });
+      });
+    });
+    // powierzchnia ciała niebieskiego w tle stoi — także w hipercruisie; grunt, nad którym
+    // okręt leci nisko, nie jest na liście i smuży się jak reszta świata
+    If(U.cial.greaterThan(0).and(klasa.lessThan(KLASA_BRYLY)).and(d.lessThan(1)), () => {
+      const p = vec3(t.x, t.y, -1).div(w).toVar();
+      Loop({ start: int(0), end: U.cial, type: 'int', condition: '<' }, ({ i }) => {
+        const c = ciala.element(i), q = p.sub(c.xyz).toVar();
+        If(dot(q, q).lessThan(c.w), () => { D.assign(vec3(0)); Break(); });
       });
     });
     // pochodna rzutu po czasie × migawka [px]; oś y ekranu w dół; tło (głębia 1) stoi
@@ -323,5 +337,5 @@ export function zbudujRozmycie({ scena, glebia }) {
   const quad = new QuadMesh(mat);
   quad.name = 'Core3D.rozmycieRuchu';
 
-  return { U, bryly, prost, wektory, smuga, kernele: [kMaska, kWektory, kKafle, kZasieg, kSmuga], quad, mat };
+  return { U, bryly, prost, ciala, wektory, smuga, kernele: [kMaska, kWektory, kKafle, kZasieg, kSmuga], quad, mat };
 }
