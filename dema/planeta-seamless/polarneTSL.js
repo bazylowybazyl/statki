@@ -4,6 +4,7 @@ import {
   If, abs, clamp, dot, float, floor, fract, ivec3, max, min, mix,
   normalize, sin, smoothstep, sqrt, texture3D, vec2, vec3, vec4
 } from 'three/tsl';
+import { barwaProfilu } from './profil.js';
 
 const odw = x => float(1).sub(x);
 const pasPolarny = dir => smoothstep(0.67, 0.836, abs(dir.y));
@@ -14,7 +15,7 @@ function pochodna(x, lo, hi) {
 }
 
 export function profilPolarny(v, dir, pole, rzeka, h, lod, odstep,
-  { stokLodu, stokZaspy, stokDoliny, gradNurtu, nachylenie }) {
+  { stokLodu, stokZaspy, stokDoliny, gradNurtu, nachylenie, zGraniami = true }) {
   const z = pole.x, t = pole.y, pas = pasPolarny(dir).toVar();
   const tafla = float(0).toVar();
   v.lod.assign(vec4(0));
@@ -31,7 +32,8 @@ export function profilPolarny(v, dir, pole, rzeka, h, lod, odstep,
     const klin = lod.w.mul(24).add(lod.z.mul(4)).add(126).toVar();
     const dno = max(0, z).add(115);
     h.addAssign(prog.mul(masyw).sub(dno.mul(fiord)).add(lodowiec.mul(klin)));
-    const wysokie = smoothstep(460, 1810, z).mul(smoothstep(0.16, 0.75, pole.w)).mul(smoothstep(0.08, 0.19, rzeka));
+    const wysokie = zGraniami
+      ? smoothstep(460, 1810, z).mul(smoothstep(0.16, 0.75, pole.w)).mul(smoothstep(0.08, 0.19, rzeka)) : float(0);
     const sila = pas.mul(max(prog.mul(0.48), wysokie)).mul(417).mul(odw(smoothstep(102, 295, odstep))).toVar();
     const krawedz = float(0.085).sub(lod.w.mul(0.61)).sub(lod.y.mul(0.102)).toVar();
     const garb = sqrt(krawedz.pow2().add(odstep.mul(0.0014).pow2()).add(0.0004)).toVar();
@@ -101,7 +103,7 @@ export function swiatloPolarne(u, v, tex, warstwa, { woda, piksel, dir, normalna
   const swiatlo = mix(max(0, dot(normalna, u.sun)), mix(pasma.swiatlo, max(0, dot(pion, u.sun)),
     kopula.mul(0.64)), dal).mul(cien).mul(1.34)
     .mul(odw(v.cien.mul(0.91))).toVar();
-  const wypelnienie = vec3(0.119, 0.174, 0.265).mul(mix(1, pasma.otoczenie, dal));
+  const wypelnienie = barwaProfilu(u.profil?.wypelnienieLodu, [0.119, 0.174, 0.265]).mul(mix(1, pasma.otoczenie, dal));
   const osw = wypelnienie.add(promien.mul(swiatlo)).mul(odw(pokrycie.mul(0.86))).toVar();
   const wzor = szorstkosc.mul(0.85).add(ton.mul(0.39)).add(mikro.mul(0.27)).toVar();
   const snieg = odw(smoothstep(-0.061, 0.061, cieplo.sub(wilg.sub(0.58).mul(0.086)).add(ton.mul(0.038)))).toVar();

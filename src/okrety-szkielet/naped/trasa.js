@@ -68,19 +68,22 @@ export function odcinekWolny(a, b, kule) {
   return pierwszaKolizja(a, b, kule) === null;
 }
 
-/** Punkt objazdu kuli k dla odcinka a → b: po stronie najbliższego punktu odcinka, `objazd` × promień omijania. */
+/**
+ * Punkt objazdu kuli k dla odcinka a → b: `objazd` × promień omijania w stronę najbliższego punktu odcinka, w pełnym 3D.
+ * To najkrótsza strona kuli: trasa w płaszczyźnie gry zostaje w niej, a znad bieguna albo wysoka idzie górą (dołem).
+ */
 function punktObjazdu(a, b, k, mnoznik) {
-  const t = tNajblizszy(a.x, a.y, a.z || 0, b.x, b.y, b.z || 0, k.x, k.y, k.z || 0);
-  let ux = a.x + (b.x - a.x) * t - k.x, uy = a.y + (b.y - a.y) * t - k.y;
-  let l = Math.sqrt(ux * ux + uy * uy);
-  if (!(l > 1e-6)) {
-    // odcinek przez sam środek kuli: objazd w lewo od kierunku lotu (w płaszczyźnie gry)
-    const dx = b.x - a.x, dy = b.y - a.y, dl = Math.sqrt(dx * dx + dy * dy) || 1;
-    ux = -dy / dl; uy = dx / dl; l = 1;
-  } else { ux /= l; uy /= l; }
-  const r = k.rOmin * mnoznik;
-  // wysokość trasy: liniowo jak odcinek (kula ma środek w płaszczyźnie — objazd w poziomie)
-  return { x: k.x + ux * r, y: k.y + uy * r, z: (a.z || 0) + ((b.z || 0) - (a.z || 0)) * t };
+  const az = a.z || 0, dx = b.x - a.x, dy = b.y - a.y, dz = (b.z || 0) - az, kz = k.z || 0;
+  const t = tNajblizszy(a.x, a.y, az, b.x, b.y, b.z || 0, k.x, k.y, kz);
+  let ux = a.x + dx * t - k.x, uy = a.y + dy * t - k.y, uz = az + dz * t - kz;
+  let l = Math.sqrt(ux * ux + uy * uy + uz * uz);
+  if (!(l > 1e-6 * k.rOmin)) {
+    // odcinek przez sam środek kuli: objazd w lewo od kierunku lotu (w płaszczyźnie gry); lot prosto w pion — na wschód
+    l = Math.sqrt(dx * dx + dy * dy); ux = -dy; uy = dx; uz = 0;
+    if (!(l > 0)) { ux = l = 1; uy = 0; }
+  }
+  const r = k.rOmin * mnoznik / l;
+  return { x: k.x + ux * r, y: k.y + uy * r, z: kz + uz * r };
 }
 
 /** Punkt wewnątrz którejś kuli (promień omijania) → wypchnięty na jej brzeg × mnożnik (punkty objazdu dwóch bliskich kul). */
@@ -88,11 +91,10 @@ function wypchnij(p, kule, mnoznik) {
   for (let n = 0; n < 4; n++) {
     let ruch = false;
     for (const k of kule) {
-      const dx = p.x - k.x, dy = p.y - k.y, d = Math.sqrt(dx * dx + dy * dy);
-      const r = k.rOmin * mnoznik;
+      const kz = k.z || 0, dx = p.x - k.x, dy = p.y - k.y, dz = p.z - kz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (d >= k.rOmin) continue;
-      const l = d > 1e-6 ? d : 1;
-      p.x = k.x + (d > 1e-6 ? dx / l : 1) * r; p.y = k.y + (d > 1e-6 ? dy / l : 0) * r;
+      const r = k.rOmin * mnoznik, l = d > 1e-6 ? d : 1;
+      p.x = k.x + (d > 1e-6 ? dx / l : 1) * r; p.y = k.y + dy / l * r; p.z = kz + dz / l * r;
       ruch = true;
     }
     if (!ruch) break;
@@ -110,7 +112,7 @@ function _odcinek(a, b, kule, glebokosc, out, opcje) {
 
 /**
  * Trasa z `a` do `b` omijająca kule: lista punktów (bez `a`, ostatni = `b`). Odcinek przecinający strefę omijania
- * kuli dostaje punkt objazdu z boku kuli (strona najbliższego punktu odcinka), podział powtarza się do skutku
+ * kuli dostaje punkt objazdu (najbliższa strona kuli, także górą), podział powtarza się do skutku
  * (`TRASA.glebokosc`), punkty po drodze, które nic nie omijają, wypadają (`uprosc`).
  */
 export function planujTrase(a, b, kule, opcje = TRASA) {
@@ -144,16 +146,26 @@ export function trasaWolna(a, punkty, kule) {
 }
 
 /**
+ * Kule dla trasy a → b. Planeta z ringiem w płaszczyźnie gry (`ringZew` — promień za jego brzegiem) rośnie do tego
+ * brzegu, gdy trasa zaczyna się i kończy poza ringiem, więc skok nie idzie przez miasto. Trasa z ringu albo spod niego
+ * omija samą planetę.
+ */
+export function kuleTrasy(kule, a, b) {
+  const poza = (p, k) => (p.x - k.x) ** 2 + (p.y - k.y) ** 2 + ((p.z || 0) - (k.z || 0)) ** 2 > k.ringZew ** 2;
+  return kule.map((k) => (k.ringZew > 0 && poza(a, k) && poza(b, k) ? { ...k, rOmin: k.ringZew } : k));
+}
+
+/**
  * Punkt dolotu do ciała `k` od strony punktu `skad` (fizyka): na prostej środek → skad, `odstep` za promieniem
- * omijania (poza kulą, atmosferą i płytą ringu), na wysokości z = 0 (płaszczyzna gry — środek ciała). Wynik
- * { x, y, z }.
+ * omijania (poza kulą, atmosferą i płytą ringu), na wysokości z = 0 (płaszczyzna gry — środek ciała). Pod ringiem
+ * w płaszczyźnie gry punkt leży `nadRingiem` metrów nad nią: dolot mija ring górą. Wynik { x, y, z }.
  */
 export function punktPrzyCiele(k, skad, odstep = TRASA.odstepDolotu) {
   let ux = skad.x - k.x, uy = skad.y - k.y;
   const l = Math.sqrt(ux * ux + uy * uy);
   if (l > 1e-6) { ux /= l; uy /= l; } else { ux = -1; uy = 0; }
-  const r = k.rOmin + odstep;
-  return { x: k.x + ux * r, y: k.y + uy * r, z: 0 };
+  const r = k.rOmin + odstep, z = k.nadRingiem || 0, p = Math.sqrt(r * r - z * z);
+  return { x: k.x + ux * p, y: k.y + uy * p, z };
 }
 
 /** Promień bryły ciała bez zapasu (kula z atmosferą albo płyta ringu; bez tych pól — 0,95 promienia omijania). */

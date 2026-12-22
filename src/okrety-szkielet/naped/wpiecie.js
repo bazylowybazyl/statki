@@ -28,7 +28,7 @@ export function utworzNapedSceny(sc) {
   return n;
 }
 
-const _stan = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, omega: 0 };
+const _stan = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, omega: 0, kat: 0 };
 /** [j.] zapas strefy omijania okrętu sceny (kukły) ponad promień jego obrysu. */
 export const ZAPAS_OKRETU = 1500;
 /** Promień okrętu w płaszczyźnie (pół przekątnej obrysu modelu). */
@@ -59,15 +59,16 @@ export function krokNapedu(sc, dt) {
   _stan.x = b.pos.x; _stan.y = b.pos.y; _stan.z = b.pos.z - (sc.zStartu ?? 0);
   _stan.vx = b.vel.x; _stan.vy = b.vel.y; _stan.vz = b.vel.z;
   _stan.yaw = g.kurs(); _stan.omega = b.angVel.z;
+  _stan.kat = Math.asin(Math.max(-1, Math.min(1, g.model.D._refreshRot(b)[6])));
   return n.krok(_stan, sc.wejscie, dt);
 }
 
-/** Prowadzenie kinematyczne: prędkość i obrót ciała gracza z automatu (zamiast modelu lotu), poziomowanie zostaje. */
+/** Prowadzenie kinematyczne: prędkość i obrót ciała gracza z automatu (zamiast modelu lotu); pochylenie prowadzi scena (`wyj.kat`). */
 export function zastosujKinematyke(sc, wyj) {
   const g = sc.gracz, b = g.model.bodies[0];
   b.vel.x = wyj.vx; b.vel.y = wyj.vy; b.vel.z = wyj.vz; b.angVel.z = wyj.omega;
   const s = sc.lot;
   if (s) { s.vx = wyj.vx; s.vy = wyj.vy; s.vz = wyj.vz; s.omega = wyj.omega; s.ciagGlowny = 0; }
-  if (sc.sterDysz) { sc.sterDysz.pion = 0; sc.sterDysz.bok = 0; sc.sterDysz.obrot = 0; }
+  if (sc.sterDysz) { sc.sterDysz.pion = 0; sc.sterDysz.bok = 0; sc.sterDysz.obrot = 0; sc.sterDysz.pochyl = 0; sc.sterDysz.beczka = 0; }
   g.model.D.wake(b, g.model.D.config.wakeHoldFrames);
 }

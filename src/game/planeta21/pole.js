@@ -3,6 +3,9 @@
 import { dalej, dorzecza, fazaZakola, zakole, skret, STREFA } from './dorzecza.js';
 export { PROG } from './dorzecza.js';
 import { decodeClimate, PLACE_M, PLACE_T } from '../../data/formatTerenu.js';
+import { BRZEG_JEZIOR, DNO_POMIARU, SPADEK_JEZIOR, wysokoscRzezby } from './rzezbaPomiaru.js';
+import { kratery, silaKraterow } from './kratery.js';
+import { probkaRegolitu } from './regolit.js';
 
 export const TAU = Math.PI * 2;
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -249,11 +252,31 @@ function komorka(p, x, y) {
 // Górne ograniczenie suszy przed pełnym próbkowaniem dla dwóch
 // pustynnych partii. Interpolacja nie przekroczy maksimum narożników.
 export function mozeBycSucho(p, lon, lat) {
+  if (p.profil?.regolit) return true;
   const i = Math.floor(fract(lon / TAU) * p.w - 0.5);
   const j = Math.floor((lat / Math.PI + 0.5) * p.h - 0.5);
   const q = p.suche;
   return Math.max(q[komorka(p, i, j)], q[komorka(p, i + 1, j)],
     q[komorka(p, i, j + 1)], q[komorka(p, i + 1, j + 1)]) > 0.25 * 255;
+}
+
+// Czy przy tym miejscu może rosnąć trawa, las albo krzewinka. Fałsz tylko tam, gdzie okoliczne komórki nie mają
+// wilgoci, wody, stromych ścian ani chłodu, więc `zasiej` i tak odrzuciłby każdą roślinę. Bez progów kanionu
+// w profilu (Planeta 21) kępy trawy mogą stać na każdej pustyni i odpowiedź brzmi zawsze tak.
+export function mozeBycZielono(p, lon, lat) {
+  if (p.profil?.regolit) return false;
+  const progi = p.profil?.kaniony;
+  if (!progi || Math.abs(Math.sin(lat)) > 0.65) return true;
+  // Największy płat ma mniej niż 0,06 komórki od środka do brzegu. Rzekę szuka się o komórkę dalej, jak w `doRzeki`.
+  const X = fract(lon / TAU) * p.w - 0.5, Y = (lat / Math.PI + 0.5) * p.h - 0.5, z = 0.1;
+  for (let y = Math.floor(Y - z); y <= Math.floor(Y + z) + 1; y++) for (let x = Math.floor(X - z); x <= Math.floor(X + z) + 1; x++) {
+    const k = komorka(p, x, y);
+    if (p.mapa[k + 2] > 0.17 || p.mapa[k + 3] > progi[0] || p.jeziora?.[k / 4] || p.suche[k + 3] === 255) return true;
+  }
+  for (let y = Math.round(Y - z) - 1; y <= Math.round(Y + z) + 1; y++) for (let x = Math.round(X - z) - 1; x <= Math.round(X + z) + 1; x++) {
+    if (p.rzeki[komorka(p, x, y) + 2]) return true;
+  }
+  return false;
 }
 
 // Odległość do brzegu w komórkach, ujemna w nurcie. Sieć wektorowa wychodzi z grafu
@@ -358,7 +381,7 @@ export const ZBOCZE = [0.45, 0.71, 0.82, 0.43, 0.26, 0.139, 0.069, 0.027, 0.011]
 
 // Lustro polarneTSL.js. Wysokość skały pod morzem, wierzch paku
 // i poziom wody są rozłączne. Do lądowania służy najwyższy z trzech.
-function terenPolarny(s, pas, sinLat, pak, bryla, zaspa, zbocze, skala, drobne) {
+function terenPolarny(s, pas, sinLat, pak, bryla, zaspa, zbocze, skala, drobne, zGraniami = true) {
   const t = s[1], z = s[0], koryto = s.rzeka;
   const wybrzeze = pas * (1 - smooth(230, 630, z)) * smooth(-140, 50, z) * (1 - smooth(0.18, 0.31, t));
   const bok = koryto * (1 + 0.52 * clamp(zbocze, -0.91, 1.28));
@@ -369,7 +392,7 @@ function terenPolarny(s, pas, sinLat, pak, bryla, zaspa, zbocze, skala, drobne) 
   const prog = (wybrzeze + niecka) * (1 - wnetrze) * (1 - smooth(0.141, 0.44, koryto));
   const sciana = prog * (265 + smooth(-0.51, 0.71, zbocze) * 655 + zbocze * 157);
   s.teren += sciana - (Math.max(0, z) + 115) * s.fiord + s.lodowiec * (126 + 24 * zbocze + 4 * zaspa);
-  const wysokie = smooth(460, 1810, z) * smooth(0.16, 0.75, s[3]) * smooth(0.08, 0.19, koryto);
+  const wysokie = zGraniami ? smooth(460, 1810, z) * smooth(0.16, 0.75, s[3]) * smooth(0.08, 0.19, koryto) : 0;
   const krawedz = 0.085 - 0.61 * zbocze - 0.102 * bryla;
   const gran = pas * Math.max(prog * 0.48, wysokie) * 417
     * (0.32 - Math.sqrt(krawedz * krawedz + 0.0004) + 0.174 * bryla);
@@ -405,7 +428,11 @@ export function krajobrazPolarny(s) {
 
 // `skala` > 0 (wysokość kamery nad gruntem): dodatkowo `out.gladka`, czyli grunt bez nierówności
 // mniejszych niż ta wysokość. Kamera trzyma się jej, żeby nie jechać po każdym garbie.
+// Oktawy 2–8 [m] przy poziomie morza. Na płaskim szelfie Marsa same warstwice pomiaru dają gładkie „bąble”.
+export const LINIA_BRZEGU = [8, 6, 4.2, 2.9, 1.9, 1.2, 0.7];
+
 export function probka(p, lon, lat, out = {}, skala = 0) {
+  if (p.profil?.regolit) return probkaRegolitu(p, lon, lat, out, skala);
   const x = fract(lon / TAU) * p.w - 0.5, y = (lat / Math.PI + 0.5) * p.h - 0.5;
   const ix = Math.floor(x), iy = Math.floor(y);
   const a = komorka(p, ix, iy), b = komorka(p, ix + 1, iy);
@@ -419,6 +446,13 @@ export function probka(p, lon, lat, out = {}, skala = 0) {
   out.y = Math.sin(lat) * p.R;
   out.z = Math.sin(lon) * r;
   out.rzeka = out.brt = doRzeki(p, x, y, out);
+  const pomiar = p.rzezba, amplitudy = p.amplitudy ?? AMPLITUDY;
+  if (pomiar) {
+    // Pomiar gęstszy niż pole. Przy rzece zostaje pole, bo z niego pochodzą poziomy koryt.
+    const z = wysokoscRzezby(pomiar, x, y);
+    out[0] = mix(out[0], z + Math.min(0, out[0] + DNO_POMIARU) * smooth(-DNO_POMIARU / 2, -DNO_POMIARU, z),
+      smooth(STREFA, 0.75, out.rzeka));
+  }
   const bank = smooth(0, BRZEG, out.brt), dolina = smooth(0, DOLINA, out.brt);
   const skalisty = smooth(400, 2900, out[0]);
   const q = p.suche;
@@ -439,6 +473,8 @@ export function probka(p, lon, lat, out = {}, skala = 0) {
     out.piasek = smooth(0.13, 0.90, out.piasek) * suchy * dolina * (1 - out.sol);
     out.skalna = suchy * (1 - out.sol) - out.piasek;
     out.kanion = out.skalna * smooth(0.018, 0.058, out.brt + e * smooth(0.009, 0.035, out.brt));
+    const progi = p.profil?.kaniony;
+    if (progi) out.kanion *= progi[2] * smooth(progi[0], progi[1], out[3]);
     if (zrodlo) {
       const dx = (fx - Math.round(fx)) * 1.32, dy = (fy - Math.round(fy)) * 0.77;
       out.jezioro = Math.min(1, Math.sqrt(dx * dx + dy * dy) - 0.037 - e * 0.87);
@@ -446,16 +482,35 @@ export function probka(p, lon, lat, out = {}, skala = 0) {
     }
     out.oaza = out.susza * (1 - smooth(0.006, 0.038, out.brt));
   }
-  const gladkie = 1 - 0.92 * out.piasek - 0.99 * out.sol;
+  // Lustro przecina zmierzoną nieckę, więc brzeg jeziora idzie po jej warstwicy.
+  let jez = 0;
+  if (pomiar) {
+    const j = p.jeziora, A = j[a / 4], B = j[b / 4], C = j[c / 4], D = j[d / 4], L = Math.max(A, B, C, D);
+    if (L) {
+      const pokrycie = mix(mix(Math.min(A, 1), Math.min(B, 1), fx), mix(Math.min(C, 1), Math.min(D, 1), fx), fy);
+      jez = L - SPADEK_JEZIOR * (1 - smooth(0, 0.25, pokrycie));
+      out.jezioro = clamp((out[0] - jez) / BRZEG_JEZIOR, -1, 1);
+      out.brt = Math.min(out.rzeka, out.jezioro);
+      out.oaza = out.susza * (1 - smooth(0.006, 0.038, out.brt));
+    }
+  }
+  let gladkie = 1 - 0.92 * out.piasek - 0.99 * out.sol;
+  const sucheRowniny = p.profil?.rowniny;
+  if (sucheRowniny) gladkie *= 1 - sucheRowniny * smooth(0.34, 0.91, out.susza) * (1 - smooth(0.06, 0.42, out[3]));
   const kopula = smooth(0.91, 0.961, -out.y / p.R) * (1 - smooth(0.06, 0.78, out[3]));
-  const pasmo = (0.036 + 0.22 * out[3] + 0.82 * skalisty) * smooth(-60, 780, out[0])
+  // Pomiar zawiera już całe masywy. Dodatkowe granie zależą od
+  // jego lokalnej zmienności, także na wysokich płaskowyżach.
+  const granie = p.graniePomiaru ? skalisty * (0.16 + 0.44 * out[3]) : skalisty;
+  const pasmo = (0.036 + 0.22 * out[3] + 0.82 * granie) * smooth(-60, 780, out[0])
     * dolina * gladkie * (1 - kopula * 0.96);
   const piarg = mix(bank, smooth(0, 0.006, out.rzeka), skalisty);
   const grunt = (0.27 + 0.66 * out[3]) * smooth(-12, 72, out[0]) * piarg * gladkie;
-  const skalaStolu = smooth(0.26, 0.90, out.kanion) * smooth(0.05, 0.21, out.brt);
+  // Mnożnik z profilu planety jak przy `silaStolu` w planeta.js.
+  const skalaStolu = smooth(0.26, 0.90, out.kanion) * smooth(0.05, 0.21, out.brt) * (p.profil?.stoliwa ?? 1);
   const pas = smooth(0.67, 0.836, Math.abs(out.y / p.R));
   let pak = 0, bryla = 0, zaspa = 0, zbocze = 0;
   let falowanie = 0, drobne = 0, duze = 0, masyw = 0, zebra = 0, szczeliny = 0;
+  const linia = p.profil?.brzegi ? p.profil.brzegi * smooth(-70, -12, out[0]) * (1 - smooth(30, 120, out[0])) * bank : 0;
   for (let i = 0; i < SKALE.length; i++) {
     const l = SKALE[i], os = OSIE[i];
     const t = 2 * (out.x * os[0] + out.y * os[1] + out.z * os[2]);
@@ -468,9 +523,14 @@ export function probka(p, lon, lat, out = {}, skala = 0) {
       if (i >= 4 && i <= 10) zaspa += ZASPA[i - 4] * rzezba;
     }
     const n = i < GRANIE ? grzbiet(rzezba) : rzezba;
-    const f = n * AMPLITUDY[i] * mix(pasmo, grunt, UDZIAL_DETALU[i]);
+    const f = n * amplitudy[i] * mix(pasmo, grunt, UDZIAL_DETALU[i]);
     falowanie += f;
     if (skala > 0) drobne += f * (1 - smooth(skala, 4 * skala, l));
+    if (linia && i >= 2 && i <= 8) {
+      const s = n * LINIA_BRZEGU[i - 2] * linia;
+      falowanie += s;
+      if (skala > 0) drobne += s * (1 - smooth(skala, 4 * skala, l));
+    }
     if (i === 0) masyw = rzezba;
     if (i >= 3 && i <= 8 && skalaStolu) {
       if (i <= 5) zebra += n * ZEBRA[i - 3];
@@ -496,15 +556,49 @@ export function probka(p, lon, lat, out = {}, skala = 0) {
   out.stoliwo = skalaStolu ? skalaStolu * wysokoscStoliwa(zebra + szczeliny * smooth(0.31, 0.46, zebra)) : 0;
   falowanie += out.stoliwo;
   if (skala > 0) drobne += out.stoliwo * (1 - smooth(skala, 4 * skala, SKALE[4]));
-  const poza = smooth(0.002, 0.107, out.jezioro);
+  if (p.profil?.kratery) {
+    const sila = silaKraterow(p.profil.kratery, out.susza, out.piasek, out[3], out.brt);
+    out.kratery = 0;
+    if (sila > 0) {
+      drobne += kratery(p.noise, p.R, sila, skala, out);
+      falowanie += out.kratery;
+    }
+  }
+  let poziom = m[punkt] - 12, glebokosc = 0;
+  if (p.jeziora && !pomiar) {
+    // Jak w grunt() wierzchołków. Poziom dotyczy całego akwenu, tylko
+    // pokrycie jest interpolowane. Na brzegu gładko wraca rzeźba lądu.
+    const j = p.jeziora, A = j[a/4], B = j[b/4], C = j[c/4], D = j[d/4];
+    if (A || B || C || D) {
+      const brzeg = 0.5 - mix(mix(Math.min(A,1), Math.min(B,1), fx), mix(Math.min(C,1), Math.min(D,1), fx), fy);
+      if (brzeg < out.jezioro) {
+        poziom = Math.max(A, B, C, D);
+        glebokosc = smooth(0, 0.25, -brzeg) * clamp(poziom - out[0] + 60, 60, 650);
+        out.jezioro = brzeg;
+        out.brt = Math.min(out.brt, brzeg);
+      }
+    }
+  }
+  // Pod lustrem i przy brzegu zostaje ułamek drobnej rzeźby, żeby linia wody nie była gładka.
+  const poza = jez ? mix(0.15, 1, smooth(0.002, 0.107, out.jezioro)) : smooth(0.002, 0.107, out.jezioro);
   const odRzeki = smooth(0, STREFA, out.rzeka);
   const skarpa = (3.2 + 55 * skalisty) * smooth(0, 0.0034 + 0.009 * skalisty, out.rzeka);
   const dno = mix(out.lustro + skarpa, out[0] - wciecie, odRzeki);
-  out.teren = mix(m[punkt] - 12, dno + falowanie, poza);
+  out.teren = pomiar ? dno + falowanie * poza : mix(poziom, dno + falowanie, poza);
   out.h = Math.max(0, out.teren);
   out.gladka = Math.max(0, out.teren - drobne * poza);
+  // Obraz i podwozie czytają h (lustro), wypór i wrak potrzebują dna.
+  out.teren -= glebokosc;
+  if (jez) {
+    out.jezioro = clamp((out.teren - jez) / BRZEG_JEZIOR, -1, 1);
+    out.brt = Math.min(out.rzeka, out.jezioro);
+  }
   out.snieg = out.tundra = out.fiord = out.lodowiec = out.kra = out.goraLodowa = 0;
-  if (pas) terenPolarny(out, pas, out.y / p.R, pak, bryla, zaspa, zbocze, skala, drobne * poza);
+  if (pas) terenPolarny(out, pas, out.y / p.R, pak, bryla, zaspa, zbocze, skala, drobne * poza, !pomiar);
+  if (jez) {
+    out.h = Math.max(out.h, jez);
+    out.gladka = Math.max(out.gladka, jez);
+  }
   return out;
 }
 

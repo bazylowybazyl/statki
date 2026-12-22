@@ -62,22 +62,25 @@ export class BeltWorld {
    *   brak — pasy Układu Słonecznego
    * @param {object} [o.fieldConfig] nadpisania BELT_FIELD_CONFIG pola (układ proceduralny: bez luk Kirkwooda i krawędzi
    *   pasa głównego Słońca) — idą w `fieldArgs`, więc pole renderu i CIC dostają te same
+   * @param {object} [o.familyConfig] nadpisania BELT_FAMILY_CONFIG (rodziny pól) — też w `fieldArgs`
+   * @param {object} [o.lightConfig] nadpisania FIELD_LIGHT_CONFIG (cień pól) — te same bierze obraz (`world.lightConfig`)
    * @param {object} [o.giants] olbrzymy pasa: `config` (nadpisania BELT_GIANTS_CONFIG — np. pas skanu `scanRAu`),
    *   `sites` (gotowe miejsca; [] — bez olbrzymów)
    */
-  constructor({ planets = [], sun, auToWorld, createBuilder = null, config = null, beltDefs = null, fieldConfig = null, giants = null } = {}) {
+  constructor({ planets = [], sun, auToWorld, createBuilder = null, config = null, beltDefs = null, fieldConfig = null, familyConfig = null, lightConfig = null, giants = null } = {}) {
     this.cfg = { ...BELT_WORLD_CONFIG, ...(config || {}) };
     this.sun = { x: Number(sun?.x) || 0, y: Number(sun?.y) || 0 };
     this.au = auToWorld;
     // Argumenty pola (dane, bez referencji do obiektów gry) — render buduje z nich własną instancję.
     this.fieldArgs = Object.freeze({
       planets: snapshotPlanets(planets), sunX: this.sun.x, sunY: this.sun.y, auToWorld,
-      ...(beltDefs ? { beltDefs } : {}), ...(fieldConfig ? { config: fieldConfig } : {})
+      ...(beltDefs ? { beltDefs } : {}), ...(fieldConfig ? { config: fieldConfig } : {}), ...(familyConfig ? { familyConfig } : {})
     });
+    this.lightConfig = lightConfig;
     this.field = new AsteroidBeltField(this.fieldArgs);
     this.field.zObjetosci = wysokoscPola;
     this._pasWersja = stanPasa.wersja;
-    this.occlusion = new FieldSunOcclusion(this.field);
+    this.occlusion = new FieldSunOcclusion(this.field, lightConfig || {});
     this.giants = new BeltGiants({
       field: this.field, sunX: this.sun.x, sunY: this.sun.y, au: auToWorld,
       createBuilder: createBuilder || (() => new GiantBuilder()),

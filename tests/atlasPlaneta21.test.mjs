@@ -74,7 +74,7 @@ test('kamera podąża za tonącym Atlasem tylko do powierzchni oceanu', () => {
 });
 test('Przejęcie sterów po TRAVEL TO zachowuje pion i pozycję oka', () => {
   const pos = [0,-R-143000,0], k = { x:0, y:0, R };
-  const ctx = { fiz:{}, u:{X:0,Y:0}, kule:[], lot21:{k,m,o:[0,0,0]},
+  const ctx = { fiz:{}, u:{X:0,Y:0}, kule:[], lot21:{k,m,o:[0,0,0],obrazy:[{k}]},
     okr3d:{obrazGracza:()=>({rama:{pos}})} };
   function kadr() {
     const cam = krokKamery(utworzKamere(),{dt:0,u:ctx.u,poza:pos,v:[0,0]});

@@ -52,8 +52,17 @@ export function moonGameNode(tune) {
 
 /** Kąt startowy orbity: kąt węzła gry; bez węzła — faza strojenia albo 0 (deterministycznie, bez Math.random). */
 export function moonStartAngle(tune, node = moonGameNode(tune)) {
-    const a = node ? Number(node.angle) : Number(tune?.phase);
+    const a = tune?.miejsce ? tune.miejsce.kat : node ? Number(node.angle) : Number(tune?.phase);
     return Number.isFinite(a) ? a : 0;
+}
+
+/**
+ * Strojenie księżyca z miejscem podanym przez planetę: `miejsce` { R, orbita, kat } z układu dużych planet
+ * (`src/gra/duzyUklad.js`), w którym węzły mapy leżałyby w środku planety. Bez takiego wpisu — to samo strojenie.
+ */
+export function moonTuneFor(parent, tune) {
+    const miejsce = parent?.ksiezyce?.find((k) => k.id === tune?.mapId);
+    return miejsce ? { ...tune, miejsce } : tune;
 }
 
 /**
@@ -61,6 +70,7 @@ export function moonStartAngle(tune, node = moonGameNode(tune)) {
  * odsuwa — Io spod ringu Jowisza); bez węzła — max(`orbitRadius`, `orbitRadiusMin`, promień planety × `orbitRadiusMul`).
  */
 export function moonOrbitRadius(tune, node, parentR) {
+    if (tune?.miejsce) return tune.miejsce.orbita;
     const abs = Math.max(0, Number(tune?.orbitRadius) || 0);
     if (node) return Math.max(Number(node.orbitRadius) || 0, abs);
     const min = Math.max(0, Number(tune?.orbitRadiusMin) || 0);
@@ -73,6 +83,7 @@ export function moonOrbitRadius(tune, node, parentR) {
  * świata planety, planeta tła × MOON_BACKDROP_MUL), nie mniej niż MOON_BODY_MIN_R.
  */
 export function moonBodyRadius(tune, parentR, ringAnchored) {
+    if (tune?.miejsce) return tune.miejsce.R;
     const ratio = Math.max(0.01, Number(tune?.sizeRatioToParent) || MOON_TUNE.sizeRatioToParent);
     return Math.max(MOON_BODY_MIN_R, (Number(parentR) || 0) * ratio * (ringAnchored ? 1 : MOON_BACKDROP_MUL));
 }

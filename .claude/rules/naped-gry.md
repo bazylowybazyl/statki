@@ -5,6 +5,7 @@ paths:
   - "src/gra/planeta21/**"
   - "src/game/planeta21/**"
   - "src/okrety-szkielet/lotPlanetarny.js"
+  - "src/okrety-szkielet/obrotKadluba.js"
   - "src/okrety-szkielet/aerodynamika.js"
   - "src/okrety-szkielet/przyziemienie.js"
   - "src/okrety-szkielet/skrzydlaAtlasa.js"
@@ -20,6 +21,8 @@ paths:
   - "tests/atlasLadowanie.test.mjs"
   - "tests/atlasAtmosfera3D.test.mjs"
   - "tests/atlasPlaneta21.test.mjs"
+  - "tests/marsLot.test.mjs"
+  - "tests/podroz3D.test.mjs"
   - "tests/napedGry.test.mjs"
   - "tests/helpers/napedSym.mjs"
 ---
@@ -46,17 +49,26 @@ paths:
   ≥ próg hipercruise'u (6 km + droga zatrzymania z 1000 j/s) — hipercruise z celem (rozruch ze skróconym czasem,
   wyjście przed punktem, ślizg, hamulec), krótszy — dolot autopilotem bojowym. Stery ręczne (W S A D Q E) w locie
   zwykłym przerywają podróż (cel zostaje), w skoku i hipercruise'ie nie (warp nietykalny).
-- Czasy (gra headless 1600×900, ziarno 20261213): Ziemia → Mars 60 s (dwa odcinki hipercruise'u objazdu Ziemi + skok
-  ~6,5 s), Ziemia → pas 39 s, pas → Jowisz 45 s (skok 3,8 mln j.), Jowisz → Ziemia 39 s; błąd dolotu 0,5–0,8 tys. j. (×1). Skala gry ×10: Ziemia → Mars 57 s (błąd 228 j.),
-  Mars → pas 48 s — § „Skala układu ×10”.
+- Podróż trwa zwykle 40–60 s, niezależnie od skali układu (liczby: `docs/nowa-gra/SKALA-x10-2026-12-14.md`,
+  `UKLAD-duzych-planet-2026-12-22.md`).
 
 ## Lot planetarny Atlasa
 
-- F2 → Planeta 21 → Zastosuj. Przełącznik tymczasowy czeka na wybór domyślnego startu i włączenia planety w układzie.
-  Wyłączona (domyślnie) pomija wypiek i obraz. Start przy Ziemi dodaje cel podróży za zewnętrznym pasem.
+- F2 → Lot planetarny → Zastosuj. Przełącznik tymczasowy czeka na wybór domyślnego startu i włączenia planet w układzie.
+  Wyłączony (domyślnie) pomija wypiek i obraz. Planeta 21 ze startem przy Ziemi dodaje cel podróży za zewnętrznym pasem.
   Start nad Planetą 21 ustawia gracza 141 km nad Doliną Nery. Ten sam Atlas może wrócić przez TRAVEL TO.
   Opcja Terra Nova (`ring`) wybiera podejścia stoczniowe na wysokości 350 km i zapisuje je w osobnym polu.
   Dla startu nad doliną (`orbita`) lub ławicą (`lawica`) stocznia pomija własne ustawianie gracza.
+- Planety Sol z lotem do gruntu to wiersze tabeli `PLANETY_LOTU` (`src/gra/planeta21/planetyLotu.js`): tryby i wpisy F2,
+  miejsce startu, wysokości przejścia w glob, dane terenu, własny przełącznik wyglądu (`wyglad`). Promień, ciążenie
+  i najwyższy szczyt są w `CIALA_LOTU` (`src/game/planeta21/uklad.js`), bo czyta je też worker. Moduły lotu i obrazu
+  pytają o pola wiersza, nie o nazwę planety. W danej grze działa jedna strefa, `uklad.ladowanie` (planeta Sol) albo
+  `uklad.planeta21`. Mars jest ciałem Sol o id `mars`, Ziemię opisuje reguła `ziemia-proba`. Start nad Valles Marineris (`mars`, także F9) daje 141 km
+  nad płaskowyżem 60°W, 7°S. Start przy Ziemi (`marsSol`) zostawia dolot graczowi przez TRAVEL TO.
+  Promień 3 389 500 m, przyspieszenie 3,71 m/s², powietrze jak na terraformowanej Planecie 21. Przełącznik wyłącza
+  mały ring Marsa, który znalazłby się w ziemi. Skala orbit co najmniej ×10, przy bliskiej koniunkcji z Ziemią ×12.
+  Merkury i Luna są ciałami bez powietrza i cieczy: brak nośności, klap i chmur, własna scena gruntu (reguła `regolit`).
+  Zwykły Mars i jego ring zostają w pozostałych trybach. Kolor, MOLA i próby lotu opisuje reguła `mars-proba`.
   Nad ławicą chmur ustawia gracza na 14,4 km nad poziomem morza w naturalnym froncie nad lasem.
   Start i F9 ustawiają wolną kamerę 6° od pionu, Alt wraca do izometrii. Przytrzymaj F do przyziemienia.
   Poniżej 18 km Y ustawia obserwatora 5 m nad powierzchnią obok toru okrętu. W tej kamerze PPM
@@ -66,15 +78,21 @@ paths:
   atmosferę (135 km) z zapasem 2 km. Do końca podróży steruje automat. Napęd podróżny wymaga wysokości 137 km.
   `src/game/planeta21/uklad.js` trzyma wspólne osie. Do 160 km pion jest radialny, do 310 km wraca płynnie do Z.
 - `src/okrety-szkielet/lotPlanetarny.js` w workerze przelicza prędkość i kurs na płaszczyznę styczną dla
-  `krokLotu`. W zawisie R/F sterują pionem. Przytrzymane F dobiera tempo do prześwitu, R startuje.
+  `krokLotu`. R/F zawsze sterują pionem, również na plecach. F dobiera tempo do prześwitu, R startuje.
   Po TRAVEL TO z dziobem w stronę planety automat zatrzymuje obrót. W podejmuje nurkowanie, Spacja
   wyrównuje do zwykłego lotu, F wybiera podejście pionowe. Pierwsze ustawienie nad Doliną Nery jest poziome.
-  L do 160 km przełącza między lotem ręcznym a zawisem. W ręcznym R podnosi dziób, F opuszcza, W daje
-  ciąg wzdłuż kadłuba, Shift włącza dopalacz. Spacja wyprowadza z nurkowania, K steruje skrzydłami i klapami,
+  Strzałki działają bez zmiany trybu w kosmosie i nad planetą. ↓ / ↑ (jak drążek, decyzja użytkownika 2026-12-21) obracają dziób ku dachowi /
+  spodowi KADŁUBA: pochylenie od horyzontu × cos przechyłu do ±76°, resztę niesie skręt kursu (przechył w lewo + ↓ =
+  skręt w lewo, na plecach ↓ opuszcza dziób; przez `obrotZ` — poza kursem modelu lotu), ←/→ obracają wokół osi dziobu
+  do 90°/s. Obrót bierze się z momentu dysz manewrowych i bezwładności kadłuba; po puszczeniu dysze hamują i trzymają
+  ustawienie (stabilizacja) — § „Obrót kadłuba z dysz”. Spacja wyrównuje obie osie.
+  W daje ciąg wzdłuż kadłuba, Shift włącza dopalacz, K steruje skrzydłami i klapami do 160 km.
+  Pole `reczny` w migawce oznacza swobodny lot aerodynamiczny po manewrze lub W z klapami.
   S do zatrzymania oddaje zawis. Podczas zniżania i po rozpoczęciu hamowania S działa do puszczenia klawisza.
   Ponowne S z zawisu daje wsteczny. Hamulec i sterowanie pionowe mają ograniczony ciąg. A/D obracają, Q/E przesuwają.
   Rozkazy zboczowe idą przez `akcje.js` do workera (`steryPlanety`). Kąt i przechył są obrotem ciała
-  szkieletu. Przy odczycie skrętu odjęta jest pionowa składowa przechyłu z chwili nadania obrotu.
+  szkieletu. `obrotKadluba.js` prowadzi obrót ustawienia w osiach kadłuba (§ „Obrót kadłuba z dysz”). Odczyt skrętu
+  odejmuje pionową składową obrotu ustawienia (`obrotZ`) po tłumieniu silnika belek. Ster dysz uwzględnia przechył kadłuba.
   Migawka `atmosfera` niesie lokalne odczyty do kamery i kokpitu. Wysokość podawana jest w metrach.
   Cel Planeta 21 w nawigacji pokazuje wysokość n.p.m. w 3D. Granica omijania rOmin służy wyznaczaniu trasy.
 - `aerodynamika.js` liczy nośność, opór, przeciągnięcie, napór i ochronę klap. Profil gazu i model fali
@@ -88,6 +106,8 @@ paths:
   Poniżej 1,1 km nad terenem panel pokazuje też prędkość poziomą, przechył, stok i stan podpór albo prześwit pod stępką.
   Twarde lądowanie przenosi impuls na szkielet przy miejscu styku. Przy katastrofie `uderzenieWGrunt`
   rozstrzyga śmierć albo wybuch rdzenia raz, a `wrakPlanety.js` prowadzi swobodne ciała po terenie.
+  W zderzeniach „kruchych” (gra; przełącznik F2 „Zderzenia dużych okrętów”) wrak wchodzi w grunt z prędkością lotu,
+  a reaktor wybucha, gdy komora dojdzie do gruntu — reguła `zniszczenia-kadluba`, „ZDERZENIA KRUCHE”.
   Kontakt z dnem wynika z rzędnej gruntu. Opór wody i wypór działają na poszczególne zanurzone
   węzły szkieletu z uwzględnieniem obrotu. Zalewanie rozbitego kadłuba przez 46 s zmniejsza wypór,
   a kamera śledzi wrak do powierzchni. Po przyziemieniu lub utracie statku strugi główne wygasają.
@@ -99,7 +119,7 @@ paths:
   F9 po katastrofie resetuje scenę i przywraca Atlasa na orbitę. Wskaźniki są w `planeta21/wskazniki.js`.
 - `src/gra/planeta21/obraz.js` wypieka ziarno 21 raz przy starcie i przekazuje pole workerowi. Wspólny próbnik
   terenu i rzek jest w `src/game/planeta21/`, demo `planeta-seamless` eksportuje go dalej. Model terenu,
-  biomy, woda i pogoda korzystają z `scenaPlanety` (reguła `planeta-z-bliska`). Jedna kamera Core3D, warstwa 6
+  biomy, woda i pogoda korzystają z `scenaPlanety` (reguła `planeta-seamless`). Jedna kamera Core3D, warstwa 6
   za blaskiem Słońca w kolejności rysowania. Inaczej kadłub przesłania poświatę przez pełną chmurę.
   Światło chmur i powietrza wskazuje tarczę z pozycji oka (`uklad.SUN`), bez korekty elewacji dla modeli.
   Przy oddalaniu paralaksa zanika płynnie do kierunku ze środka planety.
@@ -109,6 +129,7 @@ paths:
 - W `src/3d/okretySzkielet/` moduły `podwozie3D` i `oplyw3D` dziedziczą interpolowaną pozę gracza.
   `src/gra/planeta21/strugi.js` przecina osie dolnych dysz i głównych skupisk z powierzchnią w ramie planety.
   Te same trafienia napędzają `podmuch3D` oraz `przyGruncie` (wgłębienie wody, piana, cień i ślad burt).
+  Uderzenie kadłuba w wodę rysuje plusk (reguła `plusk-wody`), dawny rozbryzg wraca przełącznikiem F2 „Okręt wpada do wody”.
   Bufor 2,4 s przechowuje rodzaj wyrzuconego materiału dla każdej próbki. Punkt pierwszego kontaktu
   z fizyki daje ślad na lądzie lub falę na wodzie. Źródła z ujemnym promieniem oznaczają dym i parę.
   Wyłączone dysze, odpadające płyty i wyłączenie sterowania wygaszają wpływ. Grunt w głębi i kolorze ma
@@ -149,7 +170,8 @@ paths:
   materiałów jest przypisana do renderera. Bez Planety 21 grafy nie czytają jej tekstur.
 - `wycinkiLotu` w `wycinek.js` dzieli grunt na instancje po 16 kierunków z pasem wspólnych wierzchołków.
   Liczba instancji ogranicza azymut. `drawRange` ogranicza pierścienie wspólnie dla głębi i koloru.
-  Przy zmianie skali wysokości uwzględnij granice od −200 do 24 000 m przy wycinaniu.
+  Przy zmianie skali wysokości uwzględnij granice przy wycinaniu: dolną −200 m i górną z `p.szczyt` (Mars 26 km,
+  bez pola 24 km).
   Te same cztery rogi kamery ograniczają obszar wypieku światła w prześwitach. Przy skrajnym promieniu
   skierowanym mniej niż 0,15 w dół działa pełna mapa. Testy są w `tests/atlasWycinki.test.mjs`.
 - Przy bliskim przelocie (0,5–12 km) `atlasBliskieSwiatlo` liczy przepuszczalność ku Słońcu w oknie
@@ -165,8 +187,10 @@ paths:
   obu wielkości liczymy światło w środku widocznej masy na promieniu każdego piksela. Górne piętro
   działa w przejściu 40–120 km i również przycina odcinek do gruntu.
 - Przy horyzoncie na wysokościach do 14 km sąsiednie promienie próbkują przedziały w ¼ i ¾ długości.
-  Udział par maleje od 9,8 km i przy stromym patrzeniu w górę lub w dół.
-  `atlasPolaczPary` łączy obie fazy w tej samej klatce filtrem 1:2:1 w obu osiach. Zapisuje do bufora
+  Udział par maleje od 9,8 km. Pod światło w oknie opływu Atlasa (`wirChmur.oknoOplywu` w km)
+  stosujemy cztery fazy również patrząc w górę. Dodatkowy podział w promieniu do 2,5 km
+  od kadłuba zachowuje końce przedziałów. Podświetlony wał nie rozpada się na jasne łuki.
+  `atlasPolaczPary` łączy fazy w tej samej klatce filtrem 1:2:1 w obu osiach. Zapisuje do bufora
   górnego piętra, który jest wtedy wolny. Granice chmury i odległość do terenu pozostają niezależne.
   Na ostrym brzegu całej chmury dokładny promień dzieli dalsze komórki. Przy przecięciu przez teren
   zachowuje zwykły krok i zatrzymuje się na powierzchni. W demie Cytadeli nie ma tego filtra.
@@ -193,8 +217,10 @@ paths:
   `--ladowanie --spoczynek --poPozarze --kadry rozbicie,zderzenieWoda` sprawdza skutki katastrofy
   na lądzie i wodzie oraz stan wraku po 42 s.
   `--ladowanie --kadry szybowanie,dobieg` sprawdza przekroczenie Ma 1, lot bez ciągu i hamowanie po kontakcie.
+  `--ladowanie --kadry beczka` sprawdza strzałki, pion na plecach i wyrównanie Spacją bez zmiany kursu.
   `--ladowanie --kadry przebicie --bezHud` porównuje ujęcia lotu i widok Y z tą samą chmurą bez śladu.
   Z `--lawica` używa startu z F2 i wiatru, sprawdza widok z orbity, zasłonięcie okrętu i reset F9.
+  Na wysokościach 2,56 km i 2,15 km nad lasem mierzy prążki na oświetlonym obrzeżu widzianym z gruntu.
   Bez tej opcji schodzi nad ocean w stałej fazie pogody. Dodatkowe `--gaz` mierzy na GPU przepływ
   wokół modelu, korektę ciśnienia, wpływ klap i samych dysz oraz zanik po wyłączeniu napływu.
   Na pięciu wysokościach w jednorodnej chmurze porównuje ubytek kropel w środku i przyrost na brzegu.
@@ -224,11 +250,87 @@ paths:
   W zwykłym locie i w `--kosmos` pole `seria` to średnie FPS odcinka, `fps` to odczyt chwilowy gry.
   W zatrzymanych kadrach `--chmury` pole `fps` opisuje całą serię. `sync` ma pozostać zerem.
 
+## Obrót kadłuba z dysz (2026-12-21)
+
+- Prośba użytkownika (2026-12-21): „czy to skręcanie strzałkami jest fizyczne — silnikowe? mam wrażenie, że hardcoded
+  i fake, a nie wychodzi z fizyki i silników manewrowych”. STAN: strzałki, A/D i trzymanie ustawienia obracają kadłub gracza
+  PRZYSPIESZENIEM KĄTOWYM z momentu dysz manewrowych, nie wpisaną prędkością (tryb `'dysze'`, domyślny).
+- MOMENT (`src/okrety-szkielet/momentDysz.js`, czysty): dysze pionowe i boczne z rozstawu okrętu (`DYSZE_MODELI` albo
+  `rozstawDysz` — ten sam rozstaw co obraz dysz). Siła dyszy z modelu lotu: dysze jednego kierunku razem dają masa
+  × przyspieszenie (pion `PION.przysp` 140 j/s² — 6 dolnych / 6 górnych dysz Atlasa, bok `strafeAccel` — po 2 na burtę),
+  czyli te same dysze, które przesuwają okręt (R / F, Q / E), go obracają. Moment τ = r × F (r względem środka masy,
+  rama P0). Budżet osi kadłuba w każdą stronę = suma momentów dysz, które w tę stronę POMAGAJĄ (składowa ≥ `PROG_POMOCY`
+  0,15 najlepszej dyszy osi). Przyspieszenie = budżet × (I⁻¹)ₖₖ z tensora ciała silnika belek (`invInertiaLocal` — masy
+  węzłów szkieletu, po rozpadzie przeliczany; masa w sile — ciało przy pierwszym liczeniu, więc kadłub lżejszy po
+  stracie części obraca się szybciej). Atlas (rzadki, masy z gry): beczka 62,5°/s², pochylenie 20,3 (dziób w dół) /
+  18,9°/s² (w górę), zwrot 10,4°/s².
+- DYSZA SKOŚNA (prośba użytkownika 2026-12-22: „dorób opcję skośnych dysz”): wpis `DYSZE_MODELI` może mieć pełny kierunek
+  wydechu `nx, ny, nz`. Struga, obudowa i siła idą wzdłuż niego (`kierunekDyszy`). Ciąg ruchu R / F / Q / E zostaje ten sam
+  (siła dzielona przez sumę składowych wzdłuż osi grupy), a moment skośnej liczy się tylko w osiach jej grupy: pion — beczka
+  i pochylenie, bok — zwrot. Wpis bez skosu daje te same liczby co do bitu. Dziś ma je Aquila (61,8 / 23,3–22,6 / 10,2°/s²).
+- USZKODZENIA I PRĄD: dysza żyje, gdy płyta pod nią (najbliższy środek płyty — reguła obrazu) jest przypięta i leży w ciele
+  głównym (część odcięta od kadłuba nie ma prądu z rdzenia — jak wieże i silniki wnętrzności). Martwa dysza odejmuje swój
+  moment od osi i strony, którym pomagała (pytanie: „Uszkodzone albo bez prądu dysze mają osłabiać obrót?” — odpowiedź
+  użytkownika 2026-12-21: „tak”). Okręt wyłączony (`powerAllowsEngines` = false) — strzałki i A/D nic nie robią. Tryb TARCZE —
+  budżet × `obrotPostawa`, sufity temp × `obrotMaksPostawa` (moc do pola, jak A/D).
+- KURS A/D TEŻ Z DYSZ (prośba użytkownika 2026-12-21: „przenieś też A/D na moment z dysz”): tempo kursu `s.omega` (wokół
+  pionu) prowadzi model lotu (`lot.js`, `krokKursuDysz`), ale rozpędza je i hamuje najwyżej `s.alfaKursu` [w lewo, w prawo]
+  — budżet żywych dysz wzdłuż pionu w bieżącym ustawieniu kadłuba (scena `_kursZDysz`, `alfaWzdluz`). Z tabeli zostaje
+  sufit tempa (`turnRate` 18°/s); `turnAccel`, `obrotK` silników i tłumienie silnika belek gracza nie dotyczą. Moment
+  z niesymetrii ciągu dysze równoważą z tego samego budżetu (sufit `momentMaks` × CAŁE dysze: całe przeważają, rozbite
+  nie). Reszta budżetu osi po A/D (`s.dKurs`) idzie na ustawienie (`reszta`) — razem nie przekraczają momentu osi.
+  AUTOPILOT hamuje obrót z tych samych liczb (`naped.alfaKursu`); bez dysz zwrotu w którąś stronę TRAVEL TO się przerywa.
+  AI, dema, tryb dawny i kinematyka automatu: `alfaKursu` = null — tabela.
+- REGULATOR (`obrotKadluba.js`, `obrocKadlubDysze`): obrót ciała = kurs A/D + obrót USTAWIENIA. Ustawienie czyta z ciała
+  (poziome składowe + pionowa `obrotZ0` z poprzedniego kroku — przechył od zderzenia też tu wchodzi i dysze go wyhamowują),
+  w osiach kadłuba zmienia najwyżej o budżet × dt i pisze z kompensatą tłumienia silnika belek (`angularDamping`) —
+  w próżni obrót sam nie gaśnie.
+  - STABILIZACJA (słowa użytkownika 2026-12-21 o tym, co po puszczeniu strzałki: „to zależy czy będzie włączona
+    stabilizacja. dzisiaj jej w grze nie ma, więc załóżmy, że JEST domyślnie”) — komputer lotu: strzałka zadaje tempo
+    (dziób 23°/s, beczka 90°/s — `STER_OBROTU`), kąt zadany idzie za kadłubem do miejsca, w którym okręt stanie, hamując
+    pełnym budżetem krokami dt (w · dt / 2 + w² / 2α); po puszczeniu prawo trzymania ku niemu (P `poziomuj` 2,5/s,
+    ≤ √(2 · 0,75 · α · |e|)). Granica ±76° — dysze hamują przed nią. Trzyma też KURS (`zadanyKurs`, obrót wokół pionu),
+    gdy nie zmieniają go A/D ani drążek w przechyle; Spacja, automat i przestawienie okrętu biorą go od nowa
+    (`wyrownajKadlub` → NaN). Osie przycinane osobno, nie całość do najciaśniejszej.
+  - BEZ STABILIZACJI (`s.surowyObrot`) klawisz to pełny moment dysz wokół osi KADŁUBA: strzałki wokół −Y i X, A/D wokół Z
+    (na plecach skręca odwrotnie), bez sufitu tempa; puszczony — okręt obraca się dalej. Włączenie stabilizacji hamuje
+    płynnie. Spacja, Home i automat napędu wyrównują także wtedy (`poziomowanie`): koniec gasi obrót DO ZERA, strzałka
+    przerywa. `przylot` po TRAVEL TO — dysze hamują i trzymają ustawienie.
+  - Oś z udziałem < 0,1 nie ogranicza (`alfaWzdluz`) — oś z wybitymi dyszami blokowałaby wyrównanie przy ułamku stopnia.
+- OBRAZ DYSZ: udziały budżetu osi (−1…1) → `s.uDysz` → `sterDysz.beczka` (X), `sterDysz.pochyl` (Y), zwrot (Z) dokłada się
+  do `sterDysz.obrot` (scena `_dyszeObrotu`); obraz zapala dysze tą samą regułą (`udzialDyszy`) — reguła `silniki`,
+  „Dysze okrętów na szkielecie”.
+- STABILIZACJA W GRZE: klawisz L + stan w kokpicie (decyzja użytkownika 2026-12-21: „klawisz l + kokpit”; akcja
+  `naped.stabilizacja`, rozkaz workera `stabilizacja(wl?)` — bez argumentu przełącza, przeżywa reset, domyślnie włączona).
+  Linia nad kopułą: „STABILIZACJA [L]”, wyłączona — „STABILIZACJA WYŁ. [L]” na żółto; napis przy celowniku przy zmianie.
+- POWRÓT DO PŁASZCZYZNY GRY — klawisz Home (prośba użytkownika 2026-12-21: „potrzebny jeszcze jeden przycisk — powrót do
+  płaszczyzny gameplayowej”; nad strzałkami — prawa ręka zostaje przy dziobie i beczce): `ScenaSzkieletu.powrotDoPlaszczyzny`
+  (rozkaz `powrotPlaszczyzny` → `{ wl, powod }`, akcja `naped.plaszczyzna`). Dysze pionowe prowadzą okręt do wysokości
+  płaszczyzny startu (`zStartu`): tempo ku niej ≤ `PION.maks`, ≤ √(2 · 165 · d) (hamowanie z zapasem, pełne —
+  `PION.trzymaj`), ≤ 1,2 · d przy samej płaszczyźnie (`POWROT_PLASZCZYZNY`); kadłub się wyrównuje (`wyrownajKadlub` —
+  kąt i przechył 0, kurs zostaje), koniec przy |dz| i |pion| < 0,5 i kadłubie w poziomie (potem zwykłe trzymanie
+  wysokości). W / A / D / Q / E działają dalej; R / F i strzałki przejmują stery (przerywa), drugi Home przerywa, automat
+  napędu i utrata zasilania też. Odmowa w locie planetarnym (płaszczyzny gry tam nie ma), w skoku / hipercruise'ie, bez
+  zasilania — napis przy celowniku. Kokpit: „· DO PŁASZCZYZNY [Home]” w linii stabilizacji. Migawka: `stab`, `powrot`,
+  `trybObrotu` → lustro `sc.stabilizacja`, `sc.powrotPlaszczyzny`, `sc.trybObrotu`.
+- PRZEŁĄCZNIK W GRZE (F2, na żywo, moduł napędu `src/gra/naped/modul.js`, rozkaz workera `obrotKadluba({ tryb })`,
+  przeżywa reset): „Obrót okrętu (strzałki i A/D)” dysze / dawny (`obrotStrzalek`). TYMCZASOWY — czeka na ocenę użytkownika (wyczucie:
+  jak ciężko / szybko), potem dawny tryb znika z gry.
+- LICZBY (budżety, czasy, uszkodzenia, co nie działało): `docs/nowa-gra/OBROT-z-dysz-2026-12-21.md`. Beczka 90° — 2,4 s,
+  dziób 45° — 3,1 s, A/D 90° — 6,75 s.
+- Sprawdzenie: `node --test tests/obrotDysz.test.mjs` (budżet z rozstawu i tensora, 2 × bezwładność → √2 × czas,
+  stabilizacja trzyma / bez niej obrót trwa — także A/D, uszkodzone i odcięte dysze, bez zasilania, ster dysz i reguła
+  obrazu, 60 i 120 Hz, L — przełączanie i migawka do lustra, Home — powrót, przerwania, odmowy), `tests/atlasLadowanie.test.mjs`
+  (manewry strzałkami w czasach dysz), `tests/kursDysz.test.mjs` (A/D: moment i bezwładność, rozbite dysze, wspólny
+  budżet, ciąg niesymetryczny, autopilot bez przestrzału, 60 i 120 Hz); gra:
+  `node scripts/webgpu/atlas-planeta21.mjs --ladowanie --kadry beczka` (najpierw dziób ↑, potem beczka — strzałka dziobu
+  przy przechyle skręca kurs).
+
 ## Pliki
 
 - RDZEŃ (czysty — strażnik `rdzenCzysty`; liczony w WORKERZE fizyki):
-  - `src/okrety-szkielet/naped/trasa.js` — omijanie kul: `planujTrase` (punkt objazdu z boku kuli × 1,18, podział
-    rekurencyjny, uproszczenie), `punktPrzyCiele` (cel przy ciele = `rOmin` + 6000 j. od strony okrętu, z = 0),
+  - `src/okrety-szkielet/naped/trasa.js` — omijanie kul w 3D: `planujTrase` (punkt objazdu × 1,18 promienia omijania w stronę
+    najbliższego punktu odcinka, także górą; podział rekurencyjny, uproszczenie), `punktPrzyCiele` (cel przy ciele = `rOmin` + 6000 j. od strony okrętu, z = 0),
     `promienDoKuli` (skok kursem, bezpiecznik hipercruise'u). Wylot ze strefy startu na zewnątrz jest wolny.
   - `src/okrety-szkielet/naped/automat.js` — `NapedGracza`: tryby z JEDNEJ tabeli `src/data/driveModes.js` (Atlas —
     warp Mk II 175 tys. j/s, hipercruise Mk I 20 tys. j/s; `playerHullDrives`), wzory skoku z `src/game/warpDrive.js`
@@ -274,6 +376,14 @@ paths:
   + ślizgu, wyjście teraz z prędkością początku rampy dobraną bisekcją (`_v0Rampy`), żeby koniec ślizgu wypadł w punkcie.
   Przelot sięga ~400 tys. j/s (Mk II, skok 10 mln j.; Mk III ~580 tys.) — krok fizyki to ~7–10 tys. j.; sprawdzenie po
   ruchu przestrzeliwało punkt o krok (test z Mk III).
+- WYSOKOŚĆ W PODRÓŻY (2026-12-22): skok, hipercruise z celem, plan i zwolnienie przy ciałach liczą się w 3D (`warp.dir` ma `z`).
+  Punkt dolotu leży w płaszczyźnie gry (z = 0), także znad bieguna planety.
+  `warp.cel` to koniec rampy: cel skoku minus ślizg i hamowanie, osobno w poziomie i w pionie (`slizgPoWyjsciu`, tabela co 5°
+  pochylenia — pion hamują dysze, `NAPED.pionHamuj` = `PION.trzymaj`). Automat zadaje pochylenie dzioba `wyj.kat` (do 82°),
+  prowadzi do niego scena tym samym regulatorem co strzałki (`s.zadanyKat`); skok rusza przy odchyłce pochylenia < 6°.
+  Szybszego pionu po skoku sterami nie ruszać: model lotu ścina go do 280 j/s w jednym kroku (`_pionStery`). Granica ±1000 j.
+  od płaszczyzny (`LOT_3D.granicaZ`) nie działa pod automatem. Skok kursem (CapsLock) i ręczny hipercruise idą za
+  pochylonym dziobem tylko poza płaszczyzną gry (|z| > 1000 j.), w niej lecą poziomo jak dotąd.
 - PO ZATRZYMANIU trasa liczy się od nowa z BIEŻĄCEGO miejsca do celu (`_przeplanuj`: ślizg i hamulec zostawiają okręt
   obok punktu trasy, a prosta stamtąd do następnego punktu mogła przeciąć kulę).
 - JEDNA KAMERA 3D (decyzja użytkownika 2026-12-13, plan § 4; kamera w `main` od 12-14 — `t.cam`, nagłówek
@@ -324,21 +434,18 @@ paths:
 
 - STAN: gra buduje układ w skali ×10 (`SKALA_UKLADU_DOMYSLNA` = 10 w `src/gra/mapaUkladu.js` — domyślna przełącznika
   „Skala układu”). Przełącznik ×1 / ×5 / ×10 (panel F2, `PRZELACZNIK_SKALI_UKLADU`, tryb `przeladuj`; reguła `gra-3d`,
-  § „Przełączniki w grze”) zostaje do czasu, aż użytkownik obejrzy przeliczenie — potem do zdjęcia. Zapisany wybór
-  użytkownika (`localStorage`) wygrywa z domyślną. `?orbity=N` — NADPISANIE dla narzędzi (wygrywa z zapisem, N z [1, 20]);
+  § „Przełączniki w grze”) zostaje do czasu, aż użytkownik obejrzy przeliczenie — potem do zdjęcia. `?orbity=N` — NADPISANIE dla narzędzi (wygrywa z zapisem, N z [1, 20]);
   narzędzie zrzutów bez `--query` gra w ×10, ×1 sprawdza `--query orbity=1`.
 - JEDNO MIEJSCE SKALI: `zbudujUklad(seed, { orbity })` — jednostka AU mapy × N: odległości planet od Słońca, promienie
   i szerokości pól pasa (pas liczy się z `auInWorldUnits`) × N; rozmiary planet, ringów i Słońca, księżyce przy
   planetach, start przy ringu Ziemi i kukły — bez zmian. `zbudujUklad` bez opcji = ×1 (czysty rachunek mapy, bit w bit
-  jak przed skalą — test); wynik `uklad.skalaOrbit`. Liczby ×10: AU 422 535 j., świat 120 mln j., Słońce w (6e7, 6e7),
-  Ziemia 10,6 mln j. od Słońca, Ziemia → Mars 4,25 mln j., → Jowisz 31,4 mln j.
+  jak przed skalą — test); wynik `uklad.skalaOrbit`. Liczby ×10: `docs/nowa-gra/SKALA-x10-2026-12-14.md`.
 - NAPĘD (rdzeń): skala idzie rozkazem `kule(lista, pas, { skala })` → `NapedGracza.ustawSkale(N)`: plan skoku
   `tuneSkokuSkali` (człon drogi / N, krótki odcinek i granice prędkości × N — skok N razy dłuższy trwa tyle samo), skok
   kursem × N, hipercruise RĘCZNY (O) × N (prędkość, przyspieszenie, hamowanie). Odcinki hipercruise'u TRAVEL TO są
   < `minWarp` (objazd ciała — długość z rozmiaru ciał) i lecą prędkością z tabeli (`_hcSkala(1)`); inaczej objazd Ziemi
   skracał podróż o ~10 s. Tabela `driveModes.js` zostaje źródłem prędkości. Testy napędu (`swiat()` w
-  `tests/napedGry.test.mjs`) liczą w skali gry; mini-symulacja: Ziemia → Mars 57,7 s, → Jowisz 28,8 s, → Neptun 38,3 s
-  (×1: 60,5 / 40,3 / 38,3 s), błąd dolotu ~1 j.
+  `tests/napedGry.test.mjs`) liczą w skali gry.
 - WYJŚCIE ZE SKOKU w punkcie przy każdej prędkości: droga rampy liczona tak, jak przejdzie ją okręt krokami (`_drogaRampy` —
   rampa prowadzi prędkością z końca kroku, Euler gubi (v₀ − vWyjścia) · dt / 2: ×1 ~1 tys. j., ×10 ~10 tys. j.); prędkość
   kroku zostaje z końca — ślizg startuje dokładnie z vWyjścia. Dolot w mini-symulacji: ~1 j. od punktu w ×1, ×5, ×10.
@@ -356,9 +463,8 @@ paths:
   kolumn (`RockLayer.odswiezSlonce` — `zmianySwiatla`), i mapę pola. Worker renderu (odłożony) tego nie widzi: bez
   SharedArrayBuffer sektory idą kopią — z workerem po `dokonczCien` → true wysłać `beltOcc` jeszcze raz (notatki
   `AGENT:` w `renderWorkerHost.js` i `render.worker.js`). `createBeltWorld` — singleton z kluczem skali (inna skala =
-  nowy świat). Node ×10: 12 s → 7 s, przeglądarka: start świata 22,5 → 13,5 s (×1 — 8,6 s); części startu w
-  `stats().czasy.swiat` (planety, ring, pas: szczyty, obraz, cień, GPU, bryły ringu). Dalsza droga (worker cienia
-  pól, szczyty leniwie) — `docs/nowa-gra/SKALA-x10-2026-12-14.md`.
+  nowy świat). Części startu w `stats().czasy.swiat`,
+  liczby i dalsza droga — `docs/nowa-gra/SKALA-x10-2026-12-14.md`.
 - Sprawdzenie: `node --test tests/napedGry.test.mjs tests/pasStartSkali.test.mjs` (mapa × N, czas Ziemia → Mars ×5 / ×10
   w ±12% ×1, skok punktowy × 10 w czasie ×1, kopia szczytów, okna cienia w tle = liczone od razu); gra:
   `node scripts/webgpu/gra-zrzuty.mjs --sceny start,zoom,wenus,lot,pas,drganie --seriaSkoku 1` (scena `wenus` — kadr
@@ -372,7 +478,8 @@ paths:
   nieruchome”), więc wrażenie prędkości hipercruise'u trzeba dać efektem napędu — dziś za słabe (do decyzji).
 - Tafla kilwatera leży na płaszczyźnie z = 0 wokół statku: okręt na wysokości (do ±1000 j. w zwykłym locie) ma ją pod
   sobą; tafla przed planetą bliżej kamery niż tafla nie jest przez nią zasłaniana (pass bez testu głębi).
-- Księżyce nie są w kulach trasy (ruchome orbity): skok może przejść przez księżyc (nie ma kolizji, wlot = linia HUD).
+- Księżyce nie są w kulach trasy: skok może przejść przez księżyc (nie ma kolizji, wlot = linia HUD). W układzie dużych planet
+  jest w nich Luna, księżyców Jowisza nie ma.
 - Skały pasa: bez kolizji (pole 3D wokół z = 0 od 2026-12-14 — kolizje mają liczyć z `wysokoscSkalyPasa`); grubość pola
   — decyzja użytkownika (przełącznik).
 - Studni grawitacji (blokady startu skoku przy planecie, strefy × 0,3 przy planetach) nie ma — warp startuje

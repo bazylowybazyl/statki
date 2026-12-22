@@ -1,21 +1,24 @@
 // Światło dużych form na planecie 21. Siatka i próbnik lądowania zachowują
 // wysokości w metrach. Wzmocnienie dotyczy tylko wyglądu powierzchni.
-import { DataTexture, DataUtils, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping } from 'three/webgpu';
-import { If, atan, clamp, cross, dot, float, length, log2, max, mix, smoothstep, sqrt, texture, vec2, vec3 } from 'three/tsl';
+import { DataTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, RedFormat, RepeatWrapping } from 'three/webgpu';
+import { If, atan, clamp, cross, dot, float, length, log2, max, min, mix, smoothstep, sqrt, texture, vec2, vec3 } from 'three/tsl';
 import { TAU } from './pole.js';
+import { BIAS, RAZY } from '../../src/game/planeta21/rzezbaPomiaru.js';
+
+// Wysokość lądu [m] z tekstury pasm. Poziom liczony w komórkach pola także wtedy, gdy tekstura jest gęstsza.
+export const wysokoscPasm = (p, tex, uv, poziom) => p.rzezba
+  ? max(0, texture(tex.pasma, uv, poziom.add(Math.log2(RAZY))).r.add(BIAS)) : texture(tex.pasma, uv, poziom).r;
 
 // Mipy wysokości nad lustrem wody. Głębia oceanu nie może ściągać
 // średniej w dół ani zamieniać każdego wybrzeża w nasłoneczniony klif.
-export function mapaPasm({ w, h, mapa }) {
-  const dane = new Uint16Array(w * h);
-  for (let i = 0; i < dane.length; i++) dane[i] = DataUtils.toHalfFloat(Math.max(0, mapa[4 * i]));
+export function mapaPasm({ w, h }, dane) {
   const t = new DataTexture(dane, w, h, RedFormat, HalfFloatType);
   t.name = 'Planeta 21 — wysokość pasm';
   t.wrapS = RepeatWrapping;
   t.generateMipmaps = true;
   t.minFilter = LinearMipmapLinearFilter;
   t.magFilter = LinearFilter;
-  t.needsUpdate = true;
+  if (dane) t.needsUpdate = true;
   return t;
 }
 
@@ -34,19 +37,24 @@ export function swiatloPasm(p, tex, u, dir, piksel, slonce, waga, normalna, h) {
     const uv = vec2(atan(dir.z, dir.x.negate().add(1e-12)).div(TAU), atan(dir.y, r).div(Math.PI).add(0.5)).toVar();
     const krok = Math.PI * p.R / p.h;
     const komorka = vec2(float(1 / p.w).div(cosLat), 1 / p.h).toVar();
-    const lod = clamp(log2(max(1, piksel.div(krok))), 0, 3).toVar();
-    const czytaj = (q, l) => texture(tex.pasma, q, l).r.toVar();
+    // Gęstszy pomiar ma dwa poziomy więcej. Prawdziwy stok jest na nich stromszy, więc wzmocnienie maleje.
+    const lod = (p.rzezba ? clamp(log2(max(0.25, piksel.div(krok))), -2, 3)
+      : clamp(log2(max(1, piksel.div(krok))), 0, 3)).toVar();
+    const czytaj = (q, l) => wysokoscPasm(p, tex, q, l).toVar();
     const tu = czytaj(uv, lod);
     const srednia = czytaj(uv, max(lod, 3.2));
     const stok = (d, l) => {
       const x = vec2(komorka.x.mul(d), 0), y = vec2(0, komorka.y.mul(d));
-      return vec2(czytaj(uv.add(x), l).sub(czytaj(uv.sub(x), l)),
-        czytaj(uv.add(y), l).sub(czytaj(uv.sub(y), l))).div(2 * d * krok);
+      const przyrost = vec2(czytaj(uv.add(x), l).sub(czytaj(uv.sub(x), l)),
+        czytaj(uv.add(y), l).sub(czytaj(uv.sub(y), l)));
+      return typeof d === 'number' ? przyrost.div(2 * d * krok) : przyrost.div(d.mul(2 * krok));
     };
     // Największy zysk na łagodnych zboczach. Nasycenie na ścianach
     // ogranicza skręcenie normalnej także przy wysokim słońcu.
     const szeroki = stok(3.4, max(lod, 1.5));
-    const spadek = stok(0.86, lod).mul(14).add(szeroki.mul(18)).toVar();
+    const oczko = p.rzezba && min(lod, 0).exp2().toVar();
+    const spadek = (oczko ? stok(oczko.mul(0.86), lod).mul(oczko).mul(14) : stok(0.86, lod).mul(14))
+      .add(szeroki.mul(18)).toVar();
     const sila = length(spadek).toVar();
     const grad = spadek.div(sila.mul(0.91).add(0.58)).toVar();
     const duze = slonce.sub(dot(grad, xy)).div(sqrt(dot(grad, grad).add(1)));

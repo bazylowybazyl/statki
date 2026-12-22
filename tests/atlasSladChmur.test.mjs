@@ -192,13 +192,17 @@ test('Poza warstwą i podczas pauzy nie ma obliczeń kilwateru, kamera i począt
     w.krok.update(ctx);
   }
   klatka(1,6200);
+  assert.deepEqual(w.oknoOplywu.value.toArray(),[0,0,(R+6200)*0.001,1]);
   const x = w.tor.odKonca(0).x;
   klatka(1,6200,false);
+  assert.equal(w.oknoOplywu.value.w,0);
   klatka(1,6200);
+  assert.equal(w.oknoOplywu.value.w,1);
   assert.equal(n,2);
   u.X += 9800000;
   u.Y -= 1230000;
   klatka(1.5,5900);
+  assert.deepEqual(w.oknoOplywu.value.toArray(),[0,0,(R+5900)*0.001,1]);
   assert.equal(n,3);
   assert.ok(w.tor.odKonca(0).laczy);
   assert.ok(Math.abs(w.tor.odKonca(0).x-x)<14);
@@ -208,6 +212,7 @@ test('Poza warstwą i podczas pauzy nie ma obliczeń kilwateru, kamera i począt
   assert.equal(n,3, 'poza kadrem i poniżej rozdzielczości piksela bez pracy karty');
   assert.ok(w.tor.liczba);
   klatka(12,4200000);
+  assert.equal(w.oknoOplywu.value.w,0,'stary ślad nie wymaga dodatkowego kroku przy kadłubie');
   assert.equal(n,4, 'powrót w pauzie przywraca poprzednie wyrwy');
   klatka(2+ZANIK,300);
   assert.equal(n,4);

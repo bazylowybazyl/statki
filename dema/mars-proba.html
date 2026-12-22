@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mars na silniku Planety 21 — próba · HULLFALL</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: dark; --szklo: rgba(8, 14, 22, .72); --rama: rgba(150, 190, 220, .22); --tekst: #dfe9f2; --akcent: #ffb072; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #03070d; color: var(--tekst);
+      font: 14px/1.35 system-ui, "Segoe UI", sans-serif; }
+    canvas, #start { position: fixed; inset: 0; width: 100%; height: 100%; }
+    canvas { display: block; touch-action: none; cursor: grab; }
+    #start { display: grid; place-content: center; text-align: center; background: radial-gradient(circle at center, #2a140c, #03070d 60%); }
+    #start p { font-size: 17px; margin: 0; max-width: 46ch; }
+    main { position: fixed; inset: 0; pointer-events: none; }
+    main > * { pointer-events: auto; }
+    .szklo { background: var(--szklo); border: 1px solid var(--rama); border-radius: 10px; backdrop-filter: blur(8px); }
+    header { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+    #tytul { padding: 8px 14px; }
+    #tytul small { display: block; letter-spacing: .14em; opacity: .65; font-size: 11px; }
+    #tytul strong { font-size: 16px; }
+    nav, .narzedzia, #skala { display: flex; gap: 4px; padding: 5px; flex-wrap: wrap; }
+    button, select { font: inherit; color: var(--tekst); background: rgba(255, 255, 255, .05); border: 1px solid transparent;
+      border-radius: 7px; padding: 6px 11px; cursor: pointer; }
+    button:hover, select:hover { background: rgba(255, 255, 255, .12); }
+    button[aria-pressed="true"] { border-color: var(--akcent); color: var(--akcent); }
+    select option { background: #0b131c; }
+    #tryb { font-weight: 600; min-width: 21ch; }
+    aside { position: absolute; left: 12px; bottom: 64px; padding: 10px 14px; min-width: 25ch; }
+    aside small { display: block; opacity: .65; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+    #wys { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    #teren, #geo { font-variant-numeric: tabular-nums; opacity: .9; }
+    #uwaga { margin-top: 6px; max-width: 34ch; color: var(--akcent); font-size: 12.5px; }
+    footer { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    #pomoc { opacity: .7; font-size: 12.5px; }
+    #pomoc b { color: var(--tekst); font-weight: 600; }
+    body.bez-panelu main { display: none; }
+  </style>
+</head>
+<body>
+  <canvas aria-label="Mars. Przeciągaj, żeby zmienić miejsce. Kółko zmienia wysokość."></canvas>
+  <main hidden>
+    <header>
+      <div id="tytul" class="szklo"><small>HULLFALL · PRÓBA</small><strong>Mars na silniku Planety 21</strong></div>
+      <nav class="szklo" aria-label="Miejsca"></nav>
+      <div class="narzedzia szklo">
+        <button id="tryb" title="Przełącz obraz: silnik Planety 21 ↔ dzisiejsza mapa Marsa z gry (M)" aria-pressed="false">Obraz: silnik 21</button>
+        <select id="wariant" title="Jak dane Marsa wchodzą do silnika (zmiana przeładowuje stronę)" aria-label="Wariant danych">
+          <option value="dopasowane">Dane dopasowane</option>
+          <option value="surowe">Dane bez dopasowań</option>
+        </select>
+        <button id="chmury" title="Chmury (C)" aria-pressed="true">Chmury</button>
+        <button id="pora" title="Pora dnia (L)">Rano</button>
+      </div>
+    </header>
+    <aside class="szklo">
+      <small>Wysokość nad terenem</small>
+      <div id="wys"></div>
+      <div id="teren"></div>
+      <div id="geo"></div>
+      <div id="uwaga" hidden></div>
+    </aside>
+    <footer>
+      <div id="skala" class="szklo">
+        <button data-wys="0">Orbita</button><button data-wys="300000">300 km</button><button data-wys="40000">40 km</button>
+        <button data-wys="4000">4 km</button><button data-wys="250">250 m</button><button data-wys="3">Grunt</button>
+      </div>
+      <div id="pomoc"><b>Kółko</b> wysokość · <b>LPM / WASD</b> ruch · <b>PPM</b> obrót i pochylenie · <b>M</b> dzisiejsza mapa · <b>H</b> panel</div>
+    </footer>
+  </main>
+  <div id="start"><p>Uruchamianie…</p></div>
+  <script type="module" src="./mars-proba/mars.js"></script>
+</body>
+</html>

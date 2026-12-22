@@ -232,16 +232,20 @@ test('automat: stery ręczne przerywają podróż w locie zwykłym, nie w skoku 
   let t = 0;
   while (t < 30 && S.n.warp.state !== 'active') { S.krok(); t += DT; }
   assert.equal(S.n.warp.state, 'active');
-  S.reka.lewo = true; for (let i = 0; i < 10; i++) S.krok(); S.reka.lewo = false;
+  S.reka.lewo = S.reka.beczkaP = true;
+  for (let i = 0; i < 10; i++) S.krok();
+  S.reka.lewo = S.reka.beczkaP = false;
   assert.ok(S.n.podroz, 'w skoku klawisze nie przerywają');
   // po zakończeniu: nowa podróż i ster ręczny w obrocie — przerwanie z komunikatem, cel zostaje
-  const S2 = utworzSym([], { x: 0, y: 0, yaw: 0 });
-  S2.n.ustawCel({ x: 0, y: 300000, z: 0, nazwa: 'punkt' }); S2.n.lec();
-  S2.krok(); S2.krok();
-  assert.equal(S2.n.podroz.etap, 'obrot');
-  S2.reka.naprzod = true; S2.krok(); S2.reka.naprzod = false;
-  assert.equal(S2.n.podroz, null);
-  assert.ok(S2.n.cel, 'cel zostaje');
+  for (const ster of ['naprzod', 'dziobGora', 'dziobDol', 'beczkaL', 'beczkaP']) {
+    const S2 = utworzSym([], { x: 0, y: 0, yaw: 0 });
+    S2.n.ustawCel({ x: 0, y: 300000, z: 0, nazwa: 'punkt' }); S2.n.lec();
+    S2.krok(); S2.krok();
+    assert.equal(S2.n.podroz.etap, 'obrot');
+    S2.reka[ster] = true; S2.krok(); S2.reka[ster] = false;
+    assert.equal(S2.n.podroz, null);
+    assert.ok(S2.n.cel, 'cel zostaje');
+  }
 });
 
 test('automat: podróż z wysokości sprowadza okręt do płaszczyzny ciał (z celu = 0) — w skoku i w locie zwykłym', () => {

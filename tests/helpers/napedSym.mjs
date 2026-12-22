@@ -19,7 +19,7 @@ export function utworzSym(kule, start = { x: 0, y: 0, yaw: Math.PI / 2 }, pas = 
   const lot = model.utworzLotSym();
   const n = new NapedGracza({ spec: lot.spec, dlugosc: 1980, kadlub: 'atlas', model, ...opcje });
   n.ustawKule(kule, pas);
-  const st = { x: start.x, y: start.y, z: start.z || 0, vx: 0, vy: 0, vz: 0, yaw: start.yaw ?? Math.PI / 2, omega: 0 };
+  const st = { x: start.x, y: start.y, z: start.z || 0, vx: 0, vy: 0, vz: 0, yaw: start.yaw ?? Math.PI / 2, omega: 0, kat: start.kat || 0 };
   const reka = wejscieLotu();
   // minOdKul — od powierzchni kuli (R); minOdBryly — od bryły z atmosferą i płytą ringu (max(R + atm, ring))
   const log = { minOdKul: Infinity, kulaMin: null, minOdBryly: Infinity, brylaMin: null, maxV: 0, kroki: 0 };
@@ -35,13 +35,16 @@ export function utworzSym(kule, start = { x: 0, y: 0, yaw: Math.PI / 2 }, pas = 
     st.x += st.vx * DT; st.y += st.vy * DT; st.z += st.vz * DT;
     st.yaw += st.omega * DT;
     st.yaw = Math.atan2(Math.sin(st.yaw), Math.cos(st.yaw));
+    // pochylenie dzioba jak scena: regulator ku kątowi z automatu, najwyżej 28°/s (`obrotKadluba.js`)
+    const tempo = 28 * Math.PI / 180;
+    st.kat += Math.max(-tempo, Math.min(tempo, (o.kat - st.kat) * 2.5)) * DT;
     for (const k of kule) {
-      const d = Math.hypot(st.x - k.x, st.y - k.y) - k.R;
+      const d = Math.hypot(st.x - k.x, st.y - k.y, st.z - (k.z || 0)) - k.R;
       if (d < log.minOdKul) { log.minOdKul = d; log.kulaMin = k.id; }
       const db = d + k.R - Math.max(k.R + (k.atm || 0), k.ring || 0);
       if (db < log.minOdBryly) { log.minOdBryly = db; log.brylaMin = k.id; }
     }
-    const v = Math.hypot(st.vx, st.vy);
+    const v = Math.hypot(st.vx, st.vy, st.vz);
     if (v > log.maxV) log.maxV = v;
     log.kroki++;
     return o;

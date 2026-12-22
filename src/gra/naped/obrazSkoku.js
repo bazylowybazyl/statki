@@ -145,7 +145,7 @@ export class ObrazSkoku {
     const w = this.warp, s = st ? st.warp : null;
     if (!s) { w.state = 'idle'; w.exitRamp = null; return; }
     w.state = s.state; w.charge = s.charge; w.chargeTime = s.chargeTime;
-    predkoscNaGre(s.dir.x, s.dir.y, this._v2); w.dir.x = this._v2[0]; w.dir.y = this._v2[1];
+    predkoscNaGre(s.dir.x, s.dir.y, this._v2); w.dir.x = this._v2[0]; w.dir.y = this._v2[1]; w.dir.z = s.dir.z || 0;
     w.speed = s.speed; w.cruise = s.cruise; w.zone = s.zone; w.flybyFactor = s.flybyFactor;
     w.exitSlide = !!s.slide;
     const r = s.exitRamp;
@@ -223,8 +223,9 @@ export class ObrazSkoku {
       // kurs w scenie: warp — kierunek skoku (układ gry → scena przez `uklad.js`), hipercruise — dziób (fizyka = scena)
       const hip = hiperZajety && !warpZajety;
       const k2 = this._v2;
-      if (hip) { k2[0] = Math.cos(yaw); k2[1] = Math.sin(yaw); } else wektorGryNaFizyke(w.dir.x, w.dir.y, k2);
-      kd._p[0] = -k2[0] * lag; kd._p[1] = -k2[1] * lag; kd._p[2] = 0; kd.przesuniecie = kd._p;
+      const M = og.rama.R;
+      if (hip) { k2[0] = M[0]; k2[1] = M[3]; } else wektorGryNaFizyke(w.dir.x, w.dir.y, k2);
+      kd._p[0] = -k2[0] * lag; kd._p[1] = -k2[1] * lag; kd._p[2] = -(hip ? M[6] : w.dir.z) * lag; kd.przesuniecie = kd._p;
     }
     if (kd.oddalenie !== 1 || kd.przesuniecie) zastosujKadr(cam, kd, ctx.kule);
     this._widok3D(cam);
@@ -243,7 +244,7 @@ export class ObrazSkoku {
       if (warpZajety && stan !== 'charging') {
         wektorGryNaFizyke(w.dir.x, w.dir.y, k2);
         const a = 1 - Math.exp(-dt / 0.04);
-        bk.x += (k2[0] - bk.x) * a; bk.y += (k2[1] - bk.y) * a; bk.z -= bk.z * a;
+        bk.x += (k2[0] - bk.x) * a; bk.y += (k2[1] - bk.y) * a; bk.z += ((w.dir.z || 0) - bk.z) * a;
       } else { bk.x = M[0]; bk.y = M[3]; bk.z = M[6]; }
       const go = this.bryla.gora;
       go.x = M[2]; go.y = M[5]; go.z = M[8];

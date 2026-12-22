@@ -38,7 +38,7 @@ import {
   Fn, If, Loop, Discard,
   float, int, vec2, vec3, vec4, ivec3, uvec3, uniform, attribute, varying,
   positionLocal, positionGeometry, normalLocal, uv,
-  modelWorldMatrix, modelWorldMatrixInverse, modelViewMatrix, cameraProjectionMatrix, cameraViewMatrix, cameraPosition, cameraWorldMatrix,
+  modelWorldMatrix, modelWorldMatrixInverse, modelViewMatrix, modelViewProjection, cameraProjectionMatrix, cameraViewMatrix, cameraPosition, cameraWorldMatrix,
   transformNormalToView, screenCoordinate, screenSize, viewportSize,
   abs, atan, clamp, cos, sin, dot, exp, exp2, floor, fract, length, log2, max, min, mix, mod, normalize, pow,
   select, smoothstep, sqrt, step, distance, dFdx, dFdy, fwidth, texture, varyingProperty, uint, screenUV
@@ -964,6 +964,20 @@ export class PlanetBodyNodeMaterial extends THREE.NodeMaterial {
 }
 
 export const createPlanetSurfaceMaterial = (uniforms) => new PlanetBodyNodeMaterial('surface', uniforms);
+/**
+ * Głębia ciała odsunięta od oka, obraz bez zmian. Glob o średnim promieniu gruntu nie zasłania wtedy dolin, które leżą pod jego
+ * powierzchnią. Zwraca uniform: 0 — prawdziwa głębia, 1 — jak dwa razy dalej.
+ */
+export function odsunGlebie(material) {
+  const ile = uniform(0);
+  material.vertexNode = Fn(() => {
+    const p = modelViewProjection.toVar();
+    // Punkt przesunięty po promieniu widzenia różni się w rzucie tylko wyrazem stałym głębi.
+    p.z.subAssign(cameraProjectionMatrix.element(3).z.mul(ile.mul(0.5)));
+    return p;
+  })();
+  return ile;
+}
 /** Powierzchnia Jowisza z żywą atmosferą (uniformy planety + JUPITER_UNIFORM_KEYS — JupiterAtmosphere). */
 export const createJupiterSurfaceMaterial = (uniforms) => new PlanetBodyNodeMaterial('jupiter', uniforms);
 /** Powierzchnia Saturna z żywą atmosferą (uniformy planety + SATURN_UNIFORM_KEYS — SaturnAtmosphere). */

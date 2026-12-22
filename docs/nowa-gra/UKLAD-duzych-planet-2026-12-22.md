@@ -1,0 +1,144 @@
+# Układ dużych planet (2026-12-22)
+
+Zlecenie użytkownika z 22.12: „zespawnuj sesje do powiekszenia i dopasowania ukladu slonczenego z planetami 21 - skoro sa duze rtzeba przebudowac uklad”.
+Punkt wyjścia: audyt `AUDYT-planety-silnik21-2026-12-22.md`, ustalenia `swiat-1` … `swiat-14`, `m1`.
+
+Stan: etapy 1 (układ), 2 (podróż w 3D) i 3 (lądowania na czterech ciałach w jednej grze) zrobione, za przełącznikiem F2
+„Układ Słoneczny”. Dzisiejszy układ zostaje domyślny. Etap 4 (miejsce startu i ring przy dużej Ziemi) czeka na użytkownika.
+Opis stanu i zasad: reguły `duzy-uklad` i `naped-gry` (wysokość w podróży).
+
+Skala orbit, pomniejszone olbrzymy, wielkość Słońca, Mars bez ringu i Planeta 21 poza tym układem to propozycje sesji. Użytkownik
+jeszcze ich nie zatwierdził i może je zmienić.
+
+## Skala: ×60 zamiast ×31
+
+×31 z audytu liczyło tylko cztery planety skaliste. Z resztą układu wychodzi więcej:
+
+| Co musi się zmieścić | najmniejsza skala |
+|---|---|
+| cztery planety skaliste ze strefami lotu (310 km) | ×31 |
+| Mars z księżycami przed wewnętrzną krawędzią pasa asteroid (35,5 AU mapy) | ×48 |
+| Luna na orbicie 2 promieni Ziemi, w dowolną stronę, z miejscem na ring 350 km nad Ziemią | ×60 |
+| olbrzymy w prawdziwej wielkości | ×102 |
+
+Wybrane ×60. Liczbę podaje `najmniejszaSkala()` z tabeli ciał, więc zmiana promienia albo orbity księżyca przelicza ją sama.
+Pierścienie zajęte przez sąsiednie ciała są rozłączne, czyli nic nie nachodzi przy żadnym ustawieniu kątów
+(test: 400 ziaren, 31 brył, wszystkie pary).
+
+## Ciała
+
+| Ciało | promień [tys. km] | orbita [mln m] | cały układ ciała [mln m] | Słońce z tego miejsca |
+|---|---|---|---|---|
+| Merkury | 2,43 | 20,3 | 2,74 | 40° |
+| Wenus | 6,05 | 38,0 | 6,36 | 21° |
+| Ziemia | 6,37 | 63,4 | 14,8 (z Luną) | 13° |
+| Luna | 1,73 | 12,7 od Ziemi | 2,04 | 11° |
+| Mars | 3,39 | 83,7 | 5,1 (z Dejmosem) | 9,6° |
+| Jowisz | 14,2 (naprawdę 69,9) | 127 | 21,0 | 6,3° |
+| Saturn | 13,3 (58,2) | 204 | 33,4 | 3,9° |
+| Uran | 10,1 (25,4) | 254 | 14,2 | 3,2° |
+| Neptun | 10,0 (24,6) | 304 | 14,1 | 2,6° |
+
+- Olbrzymy: promień = Ziemia × (prawdziwy stosunek do Ziemi)^(1/3). Ich księżyce maleją tyle samo razy co planeta.
+- Słońce: 7 tys. km, trochę więcej niż Ziemia. Tak samo szerokie na niebie jak w układzie ×1 byłoby przy 12 tys. km, a jak
+  dziś (2,2° z Ziemi) przy 1,2 tys. km.
+- Słońce stoi w zerze świata, nie w środku kwadratu: krok float32 przy Ziemi 4 m, przy Neptunie 32 m (przy ×10 z dawnym
+  środkiem 8 m przy Ziemi).
+
+## Pas asteroid
+
+Pola pasa mają stały rozmiar w świecie, więc ich liczba rośnie z kwadratem skali: ×1 — 51 szczytów, ×10 — 5379 (3,5 s),
+×20 — 21 972 (25,6 s). Przy ×60 ładowanie trwałoby minuty. W dużym układzie pola i siatka cienia rosną razem ze skalą
+(× 6 względem ×10): 5040 szczytów, 2,8 s, tyle samo wierszy cienia (5542). Gęstość i rozmiar skał bez zmian.
+Ciała ze strefami i księżyce są wycięte z pola skał (`strefaBezSkal`), więc nic nie wisi nad gruntem.
+
+## Podróż (mini-symulacja na modelu lotu gry)
+
+| | przed | po |
+|---|---|---|
+| z 400 miejsc nad Marsem do Ziemi: kończy ponad 1 km od płaszczyzny gry | 370 | 0 |
+| największa odległość od płaszczyzny po przylocie | 3346 km | 11 m (dzisiejszy układ 145 m) |
+
+Czasy między wszystkimi parami planet, 4 miejsca startu na planetę [s]:
+
+| | mediana | 95% podróży poniżej | najdłuższa |
+|---|---|---|---|
+| dzisiejszy układ ×10, ziarno gry | 38,7 | 67,2 | 75,9 |
+| duży układ, ziarno gry | 41,7 | 67,7 | 84,7 |
+| duży układ, ziarno 7 | 41,8 | 69,3 | 92,2 |
+| duży układ, ziarno 0 | 46,2 | 83,2 | 116,8 (Uran → Saturn) |
+
+Dłuższe są podróże z drugiej strony olbrzyma: objazd to trzy albo cztery skoki, a każdy ma swój najkrótszy czas.
+Skok zaczęty przy dużej planecie nie zwalnia przy niej samej. Bez tego 95% podróży kończyło się poniżej 71,5 s zamiast 67,7 s,
+a najdłuższa trwała 93,9 s zamiast 84,7 s.
+
+W prawdziwej grze (`uklad-gra.mjs --sceny podroze`, Chrome headless, jedna gra bez przeładowania, 0 błędów, 0 pipeline'ów w klatce):
+
+| podróż | czas | skoki | błąd dolotu | wysokość nad płaszczyzną po przylocie |
+|---|---|---|---|---|
+| start → Mars | 53,8 s | 3 | 671 m | 7 m |
+| Mars → Merkury | 40,5 s | 1 | 573 m | 7 m |
+| Merkury → Luna | 48,9 s | 2 | 356 m | 7 m |
+| Luna → Ziemia | 20,0 s | 1 | 280 m | 7 m |
+
+Przed zmianą start → Mars trwał 57 s (`SKALA-x10-2026-12-14.md`).
+
+## Klatka i ładowanie
+
+2560 × 1440, Chrome headless, RTX 5080, mediana 90 klatek, dwa przebiegi po kolei (`uklad-gra.mjs --sceny start --lot ziemiaSol`).
+Oba układy mają Ziemię w skali lotu i start 400 km nad nią. Karta i procesor były w tym czasie używane też przez inne sesje,
+więc różnice poniżej ok. 0,5 ms GPU i kilku ms CPU nic nie znaczą.
+
+| kadr | dzisiejszy: GPU / CPU [ms] | duży: GPU / CPU [ms] |
+|---|---|---|
+| start gry | 2,15 / 11,4 | 1,74 / 9,3 |
+| cała kula Ziemi | 1,83 / 8,0 | 1,54 / 5,5 |
+| ku Słońcu | 1,55 / 12,0 | 1,74 / 9,7 |
+
+Ładowanie: 135 s i 119 s, 0 pipeline'ów w klatce, 0 błędów. Przy 1600 × 900 w dużym układzie karta liczy 0,5–2,1 ms w każdym
+z 13 kadrów (start i dziesięć ciał z trzech promieni).
+
+## Lądowanie na kilku ciałach w jednej grze
+
+Shadery Marsa, Ziemi, Merkurego i Luny powstają na ekranie ładowania. Dane terenu ma najwyżej jedna planeta, a zmieniają się
+podczas podróży. Zasady: reguła `duzy-uklad`.
+
+Jedna gra bez przeładowania (`uklad-gra.mjs --sceny ladowania`, 1600 × 900): 0 błędów, 0 pipeline'ów w klatce, na każdym ciele
+Atlas stanął na podporach.
+
+| ciało | dane gotowe po TRAVEL TO [s] | podróż [s] | zejście z orbity na grunt [s] | karta na gruncie [ms] |
+|---|---|---|---|---|
+| Mars | 3,8 | 41 | 55 | 4,0 |
+| Merkury | 1,1 | 41 | 60 | 3,1 |
+| Luna | 1,6 | 58 | 55 | 2,3 |
+| Ziemia (powrót, strona nocna) | 4,6 | 22 | 57 | 4,4 |
+
+Ładowanie gry i klatka, 2560 × 1440, dwa przebiegi po kolei (`--sceny start --lot ziemiaSol`):
+
+| | dzisiejszy układ z samą Ziemią | duży układ, cztery ciała |
+|---|---|---|
+| ładowanie | 82 s | 86 s |
+| start gry, karta / procesor | 1,6 / 7,0 ms | 1,4 / 9,2 ms |
+| cała kula Ziemi | 1,8 / 4,6 ms | 1,5 / 7,0 ms |
+| ku Słońcu | 1,9 / 7,5 ms | 1,7 / 7,7 ms |
+| tekstury na karcie | 4443 MiB | 4647 MiB |
+
+Czas procesora zmienia się między przebiegami o kilka ms, bo obok pracowały inne sesje (we wcześniejszej parze przebiegów duży
+układ był szybszy: 9,3 wobec 11,4 ms).
+
+Pamięć: przy lotach między ciałami tekstury zajmują 4,26 GiB (Merkury, Luna), 4,41 (Ziemia) i 4,51 (Mars), po każdej wymianie
+tyle samo, więc nic nie zostaje. W dzisiejszym układzie z samym Marsem 4,63, z samym Merkurym 4,32.
+
+Przestoje klatek ponad 40 ms. Najdłuższa klatka z wymianą w toku: Mars 43 ms, Ziemia 145–183 ms, Merkury i Luna poniżej 40 ms.
+W osobnym profilu samej wymiany najdłuższe zadanie strony: Mars 100 ms, Merkury 54 ms, Ziemia poniżej 50 ms.
+Pojedyncze przestoje 100–600 ms w skoku i w zejściu (raz 1,1 s) zdarzają się też bez wymiany: lot na Wenus do 531 ms, zejście na
+Merkurego w dzisiejszym układzie 277, 249 i 239 ms. Profil całego lotu na Marsa pokazał, że strona stoi wtedy w wywołaniach
+WebGPU (`setPipeline`, `writeBuffer`, `createView`), czyli czeka na proces karty. Karty używały w tym czasie inne sesje. Na
+spokojnym komputerze nie mierzone.
+
+Namiar myszą (`--sceny namiar`): przytrzymanie kursora na Marsie, Merkurym, Jowiszu, Lunie i Ziemi wybiera cel, prawy klik rusza
+w drogę. Radar dostaje wszystkie 10 ciał.
+
+Ładowanie mieści cztery planety, bo typy węzłów w fazie `generate` są pamiętane (`src/3d/tsl/pamiecTypow.js`). Budowa shaderów
+jednej planety z powietrzem w Node trwała 18–20 s procesora, z czego ponad połowę zajmowało pytanie o typy. Po zmianie jest o ok.
+40% krótsza, a WGSL jest identyczny.

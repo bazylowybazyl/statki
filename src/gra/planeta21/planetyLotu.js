@@ -1,0 +1,141 @@
+// Planety Sol z lotem do gruntu. Nowa planeta to wiersz tutaj i liczby fizyki w `CIALA_LOTU` (`uklad.js`), bo te
+// czyta też worker. Moduły lotu i obrazu nie pytają o nazwę planety, tylko o pola wiersza.
+//
+// tryby   — wartość przełącznika `planeta21` → miejsce startu: 'orbita' (nad `start`) albo 'sol' (przy Ziemi)
+// opcje   — wpisy tego przełącznika w F2
+// start   — [długość wschodnia, szerokość] w stopniach
+// zGory   — opcjonalnie, gdy ciekawe jest to, co leży pod okrętem: wolna kamera na starcie, `kat` od pionu [°] i `pole`,
+//           ile metrów mieści się w pionie kadru przy okręcie
+// globus  — [m], między tymi wysokościami teren przechodzi w model orbitalny Sol
+// cialo   — dodatkowe pola ciała (`uklad.ladowanie`) dla planet3d.assets.js: `mapy` (zestaw map), `glob` (promień modelu
+//           orbitalnego, gdy R to najniższy punkt, a nie poziom morza), `jasnosc` (mnożnik jasności tego modelu)
+// skala   — opcjonalnie: najmniejszy mnożnik orbit (domyślnie 10)
+// dodaj   — opcjonalnie: (uklad) => dopisuje ciało do `uklad.planets`, gdy nie jest planetą z mapy układu
+// pole    — (ladowanie) => Promise<pole do lotu, obrazu i fizyki>; woła je też `pole.worker.js`, więc bez strony i karty
+// opis    — (ladowanie) => Promise<pole bez danych: wymiary, cechy, profil>; z niego powstają shadery, zanim dane się wczytają
+// wyglad  — opcjonalnie: osobny przełącznik F2 planety, wartość trafia do `ladowanie.wyglad`
+// dodatek — opcjonalnie: async (core, k, pole, globus, orientacja, transformacja) => { glebia, wepnij(obraz),
+//           klatka(oko, x, y, z, doSlonca, waga, dt) → waga globu, grunt(lon, lat, wys, s, sun, czas), wczytaj(nastepna)
+//           po wejściu danych do `pole` (`await nastepna()` = następna klatka), zwolnij() }
+//           Rzeczy, których nie ma zwykła planeta. `obraz.js` woła je w tej kolejności.
+import { CIALA_LOTU, KRES, ORBITA } from '../../game/planeta21/uklad.js';
+import { zbudujUklad } from '../mapaUkladu.js';
+import { ZIEMIA_LOTU } from './ziemiaLotu.js';
+import { rozpakuj } from './plikPlanety.js';
+
+export const PLANETY_LOTU = {
+  mars: {
+    nazwa: 'Mars',
+    tryby: { mars: 'orbita', marsSol: 'sol' },
+    opcje: [{ wartosc: 'mars', etykieta: 'Mars · start nad Valles Marineris' },
+      { wartosc: 'marsSol', etykieta: 'Mars · start przy Ziemi' }],
+    // Płaskowyż nad północną krawędzią kanionu.
+    start: [-60, -7],
+    // Przy bliskim przelocie pojedynczy piksel mapy 8K pokrywa 2,6 km
+    // terenu. W kadrze podejścia widać już rzeźbę i chmury 3D.
+    globus: [145000, 245000],
+    // Tymczasowy: czeka na wybór nieba przez użytkownika.
+    wyglad: { id: 'nieboMarsa', nazwa: 'Niebo Marsa', krotko: 'niebo Marsa', tryb: 'przeladuj', domyslna: 'pylowe',
+      opis: 'Kolor nieba i powietrza przy gruncie. Widok z orbity i grunt są te same.',
+      opcje: [{ wartosc: 'pylowe', etykieta: 'Pyłowe · piaskowy horyzont' },
+        { wartosc: 'blekitne', etykieta: 'Błękitne · gęstsze powietrze po terraformacji' }] },
+    async pole(ladowanie) {
+      const [{ poleMarsa }, dane, rzezba] = await Promise.all([import('../../game/planeta21/mars.js'),
+        rozpakuj('assets/planety/solar/mars/mars_lot.bin', 'Dane wysokości Marsa'),
+        rozpakuj('assets/planety/solar/mars/mars_rzezba.bin', 'Drobna rzeźba Marsa')]);
+      return poleMarsa(dane, rzezba, ladowanie?.wyglad);
+    },
+    async opis(ladowanie) {
+      const [{ opisMarsa }, { RAZY }] = await Promise.all([import('../../game/planeta21/mars.js'), import('../../game/planeta21/rzezbaPomiaru.js')]);
+      const p = opisMarsa(ladowanie?.wyglad);
+      return { ...p, jeziora: new Uint16Array(0), rzezba: { w: RAZY * p.w, h: RAZY * p.h, wys: null } };
+    }
+  },
+  earth: ZIEMIA_LOTU,
+  mercury: {
+    nazwa: 'Merkury',
+    tryby: { merkury: 'orbita', merkurySol: 'sol' },
+    opcje: [{ wartosc: 'merkury', etykieta: 'Merkury · start nad kraterem Strawiński' },
+      { wartosc: 'merkurySol', etykieta: 'Merkury · start przy Ziemi' }],
+    // Dno krateru (125 km) 20 km od jego zachodniej ściany. Słońce 12° nad horyzontem, tuż nad ścianą, a jej cień ma 9 km.
+    // Trzymane F ma skończyć się lądowaniem, więc pod startem nie może być zbocza (test `regolit`).
+    start: [-80.5, 51.87],
+    zGory: { kat: 8, pole: 7000 },
+    globus: [145000, 245000],
+    // Przy orbitach ×10 Słońce stoi 3,4 mln m od środka planety, ledwie półtora jej promienia.
+    skala: 20,
+    cialo: { glob: 2439400, jasnosc: 1.45 },
+    pole: () => regolit('mercury', 'mercury/mercury_lot.bin', 'PROFIL_MERKUREGO'),
+    opis: () => regolit('mercury', null, 'PROFIL_MERKUREGO')
+  },
+  luna: {
+    nazwa: 'Luna',
+    tryby: { luna: 'orbita', lunaSol: 'sol' },
+    opcje: [{ wartosc: 'luna', etykieta: 'Luna · start nad kraterem Theophilus' },
+      { wartosc: 'lunaSol', etykieta: 'Luna · start przy Ziemi' }],
+    // Płaskie dno krateru 16 km na północ od jego środkowych gór. Słońce 22° nad horyzontem.
+    start: [26.64, -10.86],
+    zGory: { kat: 8, pole: 7000 },
+    globus: [145000, 245000],
+    cialo: { mapy: 'lunaLot', glob: 1737400 },
+    dodaj: dodajLune,
+    pole: () => regolit('luna', 'moons/luna_lot.bin', 'PROFIL_LUNY'),
+    opis: () => regolit('luna', null, 'PROFIL_LUNY')
+  }
+};
+
+// Ciała bez powietrza i cieczy: rzeźba z pomiaru, bez wody, roślin i chmur (`regolit.js`, `scenaRegolitu.js`).
+async function regolit(id, plik, profil) {
+  const [{ opisRegolitu, poleRegolitu }, profile, { RAZY }, dane] = await Promise.all([import('../../game/planeta21/regolit.js'),
+    import('../../game/planeta21/profileRegolitu.js'), import('../../game/planeta21/rzezbaPomiaru.js'),
+    plik && rozpakuj('assets/planety/solar/' + plik, 'Dane wysokości · ' + PLANETY_LOTU[id].nazwa)]);
+  if (dane) return poleRegolitu(dane, CIALA_LOTU[id], profile[profil]);
+  const p = opisRegolitu(CIALA_LOTU[id], profile[profil]);
+  return { ...p, rzezba: { w: RAZY * p.w, h: RAZY * p.h, wys: null } };
+}
+
+// Luna w prawdziwej skali nie mieści się na orbicie z mapy gry (96 tys. m). Stoi 3000 km od środka małej Ziemi: Ziemia
+// ma stamtąd ok. 2,5° średnicy, niewiele więcej niż prawdziwa (1,9°). Kąt jest dobrany do osi Luny, żeby ku Ziemi
+// patrzyła strona, którą naprawdę widać z Ziemi.
+const ODLEGLOSC_LUNY = 3000000;
+/** Kierunek Ziemia → Luna w układzie gry [rad]. Ten sam w dużym układzie (`duzyUklad.js`). */
+export const KAT_LUNY = Math.PI - 153 * Math.PI / 180;
+function dodajLune(uklad) {
+  const e = uklad.planets.find(c => c.id === 'earth');
+  const x = e.x + ODLEGLOSC_LUNY * Math.cos(KAT_LUNY), y = e.y + ODLEGLOSC_LUNY * Math.sin(KAT_LUNY);
+  const dx = x - uklad.SUN.x, dy = y - uklad.SUN.y, orbitRadius = Math.sqrt(dx * dx + dy * dy);
+  uklad.planets.push({ id: 'luna', name: 'luna', label: 'Luna', type: 'moon', r: 9072, baseR: 9072, x, y, speed: 0,
+    angle: Math.atan2(dy, dx), orbitRadius, orbitAU: orbitRadius / uklad.auInWorldUnits });
+}
+
+// Planeta zachowuje tożsamość w Sol. Podróż, model orbitalny i lot przy
+// ziemi dostają ten sam środek i promień w metrach, bez drugiego celu na mapie.
+// Zwraca null, gdy tryb nie dotyczy planety z tabeli.
+export function ukladZLotem(seed, orbity, tryb) {
+  const id = Object.keys(PLANETY_LOTU).find(k => tryb in PLANETY_LOTU[k].tryby);
+  if (!id) return null;
+  const w = PLANETY_LOTU[id], R = CIALA_LOTU[id].R;
+  // Małe skale i niektóre ziarna ustawiają inną planetę wewnątrz strefy
+  // lotu. Zachowaj kąty i proporcje orbit, daj też miejsce na ringi.
+  let uklad, p;
+  for (let skala = Math.max(w.skala ?? 10, orbity); ; skala += 2) {
+    uklad = zbudujUklad(seed, { orbity: skala });
+    w.dodaj?.(uklad);
+    p = uklad.planets.find(c => c.id === id);
+    const zajete = [uklad.SUN, ...uklad.planets].some(c => c !== p &&
+      Math.hypot(c.x-p.x, c.y-p.y) < R + KRES + 100000);
+    if (!zajete || skala >= 60) break;
+  }
+  p.ladowanie = uklad.ladowanie = { id, nazwa: w.nazwa, x: p.x, y: p.y, R, atm: ORBITA, tryb: w.tryby[tryb], ...w.cialo };
+  return uklad;
+}
+
+/**
+ * Obszar bez skał pasa wokół ciała (`BeltWorld.setExtraExclusions`): pole skał sięga orbit Ziemi, Luny i Marsa,
+ * a skały wisiałyby nad gruntem i tkwiły w nim. W układzie dużych planet: wszystkie ciała ze strefami i ich księżyce.
+ */
+export function strefaBezSkal({ ladowanie: k, planets, duzy }) {
+  const bryla = (c, r) => ({ x: c.x, y: c.y, rx: r, ry: r, rz: r });
+  if (duzy) return planets.flatMap(p => [bryla(p, p.ladowanie.strefa), ...(p.ksiezyce ?? []).map(q => bryla(q, q.strefa))]);
+  return k ? [bryla(k, k.R + k.atm)] : [];
+}

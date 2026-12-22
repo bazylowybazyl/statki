@@ -9,8 +9,9 @@ import {
   atan, exp, uniformArray, int
 } from 'three/tsl';
 import { zbierzZakres } from '../../src/3d/zakresyWysylki.js';
-import { mozeBycSucho, probka, smooth, TAU, SKALE, OSIE, szum } from './pole.js';
+import { mozeBycSucho, mozeBycZielono, probka, smooth, TAU, SKALE, OSIE, szum } from './pole.js';
 import { mapaPodloza } from './podloze.js';
+import { barwaProfilu, doswietl, zabarw, zakurz } from './profil.js';
 
 function los(i) {
   i = Math.imul(i ^ (i >>> 16), 0x7feb352d);
@@ -27,7 +28,8 @@ function pole(p, s, i) {
 export function zwarcie(p, s) {
   const plama = pole(p, s, 5) * 0.55 + pole(p, s, 6) * 0.30 + pole(p, s, 7) * 0.15;
   const rejon = (pole(p, s, 2) - 0.5) * 0.54 + (pole(p, s, 3) - 0.5) * 0.33 - (pole(p, s, 4) - 0.5) * 0.26;
-  return smooth(0.45, 0.64, plama + rejon + (s[2] - 0.5) * 0.47);
+  const rzadko = p.profil?.rosliny?.rzadko ?? 0;
+  return smooth(0.45 + rzadko, 0.64 + rzadko, plama + rejon + (s[2] - 0.5) * 0.47);
 }
 
 const BOK = 13;
@@ -71,7 +73,10 @@ function zasiej(p, plat, i, j, kolumny, pasy, rodzaj, s, podzial) {
   const ix = Math.floor(i / podzial), iy = Math.floor(j / podzial);
   const runo = rodzaj === 'runo', trawa = rodzaj === 'trawa' || runo, kamienie = rodzaj === 'rumosz';
   const glazy = rodzaj === 'glazy', suszki = rodzaj === 'suszki';
-  const krzew = rodzaj === 'krzewinki';
+  const krzew = rodzaj === 'krzewinki', rownina = p.profil?.kamienie?.rownina;
+  plat.i = i; plat.j = j; plat.n = 0;
+  if (!kamienie && !glazy && !suszki &&
+    !mozeBycZielono(p, TAU * (i + 0.5) / kolumny, Math.PI * ((j + 0.5) / pasy - 0.5))) return false;
   const sol = krzew ? 451727 : runo ? 71391 : trawa ? 84275 : kamienie ? 321133 : glazy ? 528913 : suszki ? 713029 : 0;
   const pocz = Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ sol;
   const rozrzut = trawa && !runo ? 0.29 : 0.8;
@@ -81,7 +86,7 @@ function zasiej(p, plat, i, j, kolumny, pasy, rodzaj, s, podzial) {
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     const k = x + y * BOK;
     const id = pocz + 11 * k;
-    if ((glazy || suszki) && los(id + 2) >= (glazy ? 0.42 : 0.036)) continue;
+    if ((glazy || suszki) && los(id + 2) >= (glazy ? rownina?.glazy ?? 0.42 : 0.036)) continue;
     const lon = TAU * (ix + (x + 0.5 + rozrzut * (los(id) - 0.5)) / BOK) * podzial / kolumny;
     const lat = Math.PI * ((iy + (y + 0.5 + rozrzut * (los(id + 1) - 0.5)) / BOK) * podzial / pasy - 0.5);
     if ((glazy || suszki) && !mozeBycSucho(p, lon, lat)) continue;
@@ -112,8 +117,11 @@ function zasiej(p, plat, i, j, kolumny, pasy, rodzaj, s, podzial) {
       if (!suchy || s.stoliwo > 61) continue;
       const skupisko = smooth(0.31, 0.77, pole(p, s, 6) * 0.55 + pole(p, s, 8) * 0.45);
       const piarg = smooth(1, 43, s.stoliwo);
-      const szansa = glazy ? (0.017 + s.kanion * 0.102 + 0.30 * piarg) * skupisko :
-        (0.036 - 0.023 * s.susza) * (1 - piarg) * (0.42 + 0.58 * skupisko);
+      // Kamienista równina: głazy wszędzie, najgęściej na wałach kraterów. Martwe drzewa tylko tam, gdzie bywa wilgoć.
+      const szansa = glazy ? rownina
+        ? rownina.glazy * Math.max(0.05 + 0.6 * skupisko * skupisko, smooth(0.4, 5, s.kratery), s.kanion)
+        : (0.017 + s.kanion * 0.102 + 0.30 * piarg) * skupisko :
+        (0.036 - 0.023 * s.susza) * (1 - piarg) * (0.42 + 0.58 * skupisko) * (rownina ? smooth(0.14, 0.26, s[2]) : 1);
       if (los(id + 2) < suchy * szansa) n = korzen(plat.dane, n, s, p.R, los(id + 3));
       continue;
     }
@@ -124,7 +132,7 @@ function zasiej(p, plat, i, j, kolumny, pasy, rodzaj, s, podzial) {
       const pustynia = smooth(0.26, 0.75, s.susza) * (1 - s.oaza);
       const piarg = smooth(2, 72, s.stoliwo);
       const udzial = smooth(0.28, 0.72, plamy) * (0.055 + skaly * 0.86) * (1 - s.piasek) * (1 - s.sol)
-        * (1 - pustynia * 0.72 * (1 - piarg)) * (1 - s.tundra * 0.54);
+        * (1 - pustynia * (rownina?.pustka ?? 0.72) * (1 - piarg)) * (1 - s.tundra * 0.54);
       if (los(id + 2) < udzial) {
         const rozmiar = los(id + 3) * (0.62 + 0.38 * skaly - 0.13 * pustynia * (1 - piarg));
         n = korzen(plat.dane, n, s, p.R, los(id + 4) < pustynia ? -rozmiar : rozmiar);
@@ -164,7 +172,8 @@ function zasiej(p, plat, i, j, kolumny, pasy, rodzaj, s, podzial) {
       n = korzen(plat.dane, n, s, p.R, ((ziarno + b.z) % 1) * (polarne ? -1 : 1));
     }
   }
-  plat.i = i; plat.j = j; plat.n = n;
+  plat.n = n;
+  return true;
 }
 
 // Trawa nie rzuca cienia poza własnym płatem. Wysyłamy tylko kępy w polu
@@ -195,57 +204,105 @@ function kadrTrawy(u, promien) {
   return { aktualny, ustaw, przecina };
 }
 
-export function okno(p, mesh, offset, rodzaj, promien, cien, kadr = null) {
+// Wszystkie okna roślin dzielą czas jednej klatki. Rząd płatów, który wchodzi w okno podczas szybkiego lotu, to nawet
+// 10 ms próbkowania gruntu, a klatka przy 240 Hz ma 4 ms. Sianie dostaje ćwierć tego, co zajmuje reszta klatki,
+// i zawsze co najmniej jeden płat.
+export function zegarSiania(teraz = () => performance.now()) {
+  let start = 0, koniec = -Infinity, limit = 0, platy = 0, zapisy = 0;
+  return {
+    nowaKlatka() {
+      start = teraz();
+      limit = Math.min(5, Math.max(1, (start - koniec) / 4));
+      platy = zapisy = 0;
+    },
+    koniecKlatki() { koniec = teraz(); },
+    // Puste okno, które już widać (start, skok), może wziąć więcej, inaczej łąka rosłaby kilka sekund.
+    wolno: puste => platy === 0 || teraz() - start < limit * (puste ? 3 : 1),
+    plat() { platy++; },
+    // Przepisanie okna i jego cienia też kosztuje, więc bez pośpiechu najwyżej jedno na klatkę.
+    zapis: () => zapisy++ === 0
+  };
+}
+
+export function okno(p, mesh, offset, rodzaj, promien, cien, zegar, kadr = null) {
   const g = mesh.geometry, a = g.attributes.korzen;
   const daleko = promien === DALEKI_LAS;
   const podzial = promien === LAS ? PODZIAL_LASU : promien === TRAWA ? 5 : 1;
   const porzadek = daleko ? DALEKO : BLISKO, szerokosc = daleko ? 19 : 11;
-  const porcja = daleko ? 15 : 6;
+  // Rośliny kończą się na stałej wysokości, kamienie leżą tam, gdzie pozwala profil planety.
+  const pulap = (rodzaj === 'rumosz' || rodzaj === 'glazy') && p.profil?.kamienie?.pulap || 5300;
   const plat = Array.from({ length: porzadek.length }, () => ({
     dane: new Float64Array((Math.ceil(BOK / podzial) * podzial) ** 2 * 4), i: -1, j: -1, n: 0
   }));
   const bok = (daleko ? LAS * PODZIAL_LASU : promien) / 4.48;
   const pasy = Math.round(p.R * Math.PI / (bok * podzial)) * podzial;
-  const s = {};
-  let x = 0, y = 0, z = 0, pelne = false, wyslane = false;
+  const s = {}, bok2 = bok * bok;
+  // Płaty zasiane z zapasem poza zasięgiem zapisu do bufora, żeby rząd na brzegu był gotowy, zanim będzie potrzebny.
+  const zasiegSiania = (promien / bok + 0.7) ** 2;
+  let x = 0, y = 0, z = 0, sx = 0, sy = 0, sz = 0, brak = porzadek.length, nowe = false, pelne = false, wyslane = false;
+  // Najpierw środek okna. `brak` to liczba płatów wokół kamery, które czekają na swoją kolej.
+  function siej(lon, lat, rysuj) {
+    const puste = rysuj && brak > porzadek.length / 4, py = (lat / Math.PI + 0.5) * pasy;
+    brak = 0;
+    for (let nr = 0; nr < porzadek.length; nr++) {
+      const j = Math.floor(py) + porzadek[nr].y;
+      if (j < 0 || j >= pasy) continue;
+      const kolumny = kolumnyPasa(j), di = porzadek[nr].x;
+      if (di < -Math.floor(kolumny / 2) || di >= Math.ceil(kolumny / 2)) continue;
+      const px = lon / TAU * kolumny, indeks = Math.floor(px) + di;
+      const dx = Math.max(0, indeks - px, px - indeks - 1), dy = Math.max(0, j - py, py - j - 1);
+      if (dx * dx + dy * dy > zasiegSiania) continue;
+      const i = ((indeks % kolumny) + kolumny) % kolumny, q = platOkna(indeks, j);
+      if (q.i === i && q.j === j) continue;
+      if (!zegar.wolno(puste)) { brak++; continue; }
+      if (zasiej(p, q, i, j, kolumny, pasy, rodzaj, s, podzial)) zegar.plat();
+      nowe = true;
+    }
+  }
+  const kolumnyPasa = j => {
+    const pas = (Math.floor(j / podzial) + 0.5) * podzial;
+    return Math.max(1, Math.round(2 * pasy / podzial * Math.sin(Math.PI * pas / pasy))) * podzial;
+  };
+  const platOkna = (indeks, j) => plat[(j % szerokosc) * szerokosc + ((indeks % szerokosc) + szerokosc) % szerokosc];
   return (lon, lat, h, tu) => {
-    // Podczas zejścia wypełniaj okno z wyprzedzeniem. Po skoku na drugą
-    // półkulę najpierw powstaje środek, z ograniczoną liczbą próbek na krok.
+    // Podczas zejścia wypełniaj okno z wyprzedzeniem.
     const rysuj = h < promien;
-    if (h >= promien * 2.4 || tu.h > 5300 || tu[0] < -950 ||
+    if (h >= promien * 2.4 || tu.h > pulap || tu[0] < -950 ||
         (rodzaj === 'krzewinki' && Math.abs(tu.y) < p.R * 0.66)) {
       mesh.visible = false;
       return true;
     }
-    offset.set(x - tu.x, y - tu.y, z - tu.z);
-    if (pelne && (!rysuj || (wyslane && (!kadr || kadr.aktualny()))) && offset.lengthSq() < bok * bok * 0.11) {
-      mesh.visible = rysuj && g.instanceCount > 0;
-      return true;
+    if (brak || (tu.x - sx) ** 2 + (tu.y - sy) ** 2 + (tu.z - sz) ** 2 > bok2 * 0.01) {
+      siej(lon, lat, rysuj);
+      sx = tu.x; sy = tu.y; sz = tu.z;
     }
+    if (!rysuj) { mesh.visible = wyslane = false; return !brak; }
+    offset.set(x - tu.x, y - tu.y, z - tu.z);
+    // Zapisany zestaw starcza na lot o 0,33 boku płatu, a gdy nowe płaty jeszcze się liczą, o 0,55 boku.
+    // Niepełny po skoku uzupełnia się z każdym nowym płatem.
+    const odsuniecie = offset.lengthSq(), stary = pelne ? !brak && odsuniecie > bok2 * 0.11 : nowe || !brak;
+    const teraz = !wyslane || odsuniecie > bok2 * 0.3 || (kadr && !kadr.aktualny());
+    if (!teraz && !stary) {
+      mesh.visible = g.instanceCount > 0;
+      return !brak;
+    }
+    if (!zegar.zapis() && !teraz) return false;
     x = tu.x; y = tu.y; z = tu.z; offset.set(0, 0, 0);
-    if (kadr && rysuj) kadr.ustaw();
+    if (kadr) kadr.ustaw();
     const rzad = Math.floor((lat / Math.PI + 0.5) * pasy);
-    let n = 0, nowe = 0;
-    pelne = true;
+    let n = 0;
     const radialna = 1 + tu.h / p.R;
     const ox = x * radialna, oy = y * radialna, oz = z * radialna;
     for (let nr = 0; nr < porzadek.length; nr++) {
       const { x: di, y: dj } = porzadek[nr];
       const j = rzad + dj;
       if (j < 0 || j >= pasy) continue;
-      const pas = (Math.floor(j / podzial) + 0.5) * podzial;
-      const kolumny = Math.max(1, Math.round(2 * pasy / podzial * Math.sin(Math.PI * pas / pasy))) * podzial;
+      const kolumny = kolumnyPasa(j);
       if (di < -Math.floor(kolumny / 2) || di >= Math.ceil(kolumny / 2)) continue;
       const indeks = Math.floor(lon / TAU * kolumny) + di;
       const i = ((indeks % kolumny) + kolumny) % kolumny;
-      const q = plat[(j % szerokosc) * szerokosc + ((indeks % szerokosc) + szerokosc) % szerokosc];
-      if (q.i !== i || q.j !== j) {
-        if (nowe >= porcja) { pelne = false; continue; }
-        zasiej(p, q, i, j, kolumny, pasy, rodzaj, s, podzial);
-        nowe++;
-      }
-      if (!rysuj) continue;
-      const d = q.dane;
+      const q = platOkna(indeks, j), d = q.dane;
+      if (q.i !== i || q.j !== j) continue;
       for (let t = 0; t < q.n; t += 4) {
         // Odległość od gruntu pod kamerą, również na wyżynach.
         const dx = d[t] - ox, dy = d[t + 1] - oy, dz = d[t + 2] - oz;
@@ -254,9 +311,9 @@ export function okno(p, mesh, offset, rodzaj, promien, cien, kadr = null) {
         a.setXYZW(n++, d[t] - x, d[t + 1] - y, d[t + 2] - z, d[t + 3]);
       }
     }
-    wyslane = rysuj;
+    wyslane = true; nowe = false;
+    pelne = !brak;
     mesh.visible = n > 0;
-    if (!rysuj) return pelne;
     g.instanceCount = n;
     if (cien) cien.zapisz(a.array, n);
     if (n) zbierzZakres(a, 0, n * 4);
@@ -268,9 +325,9 @@ const N_CIEN = 768;
 
 // Rzut koron i kamieni na płaszczyznę styczną w środku okna. Przesunięcie
 // cienia zależy od słońca, sama mapa zmienia się tylko przy zmianie okna.
-export function cienPokrycia(u, promien) {
-  const daleko = promien === DALEKI_LAS, rumosz = promien === RUMOSZ;
-  const bokCienia = 2 * promien + (daleko ? 148 : rumosz ? 4 : 36);
+export function cienPokrycia(u, promien, kamienie = null) {
+  const daleko = promien === DALEKI_LAS;
+  const bokCienia = 2 * promien + (daleko ? 148 : kamienie ? 4 : 36);
   const dane = new Uint8Array(N_CIEN * N_CIEN);
   const t = new THREE.DataTexture(dane, N_CIEN, N_CIEN, THREE.RedFormat);
   t.magFilter = t.minFilter = THREE.LinearFilter;
@@ -284,7 +341,7 @@ export function cienPokrycia(u, promien) {
       const x = (a[i] * e.x + a[i + 1] * e.y + a[i + 2] * e.z) * sk + N_CIEN / 2 - 0.5;
       const y = (a[i] * b.x + a[i + 1] * b.y + a[i + 2] * b.z) * sk + N_CIEN / 2 - 0.5;
       const z = a[i + 3];
-      const r = (rumosz ? (MIN_SKALA + ZMIANA_SKALI * z ** 4) * 1.65 :
+      const r = (kamienie ? (kamienie[0] + kamienie[1] * z ** 4) * 1.65 :
         daleko ? (0.76 + 0.69 * z) * 42 : (0.73 * z + 0.64) * 7.7) * sk;
       for (let v = Math.max(0, Math.ceil(y - r)); v <= Math.min(y + r, N_CIEN - 1); v++) {
         for (let w = Math.max(0, Math.ceil(x - r)); w <= Math.min(x + r, N_CIEN - 1); w++) {
@@ -299,11 +356,11 @@ export function cienPokrycia(u, promien) {
   function probkuj(lok) {
     const swiat = u.E.mul(lok.x).add(u.N.mul(lok.y)).sub(offset);
     const q = vec2(dot(swiat, E), dot(swiat, N)).div(bokCienia).add(0.5);
-    const slonce = u.sun.xy.mul((rumosz ? 0.29 : 9) / bokCienia).div(max(0.25, u.sun.z));
+    const slonce = u.sun.xy.mul((kamienie ? 0.29 : 9) / bokCienia).div(max(0.25, u.sun.z));
     const a = texture(t, q, 0).r, b = texture(t, q.add(slonce), 0).r;
     const d = length(lok.sub(vec3(0, 0, u.wys)));
     const sila = daleko ? smoothstep(410, 840, d).mul(0.72) : 1;
-    return a.mul(rumosz ? 0.5 : 0.31).add(b.mul(rumosz ? 0.43 : 0.63))
+    return a.mul(kamienie ? 0.5 : 0.31).add(b.mul(kamienie ? 0.43 : 0.63))
       .mul(smoothstep(promien * 0.55, promien, d).oneMinus()).mul(aktywne).mul(sila);
   }
   return { offset, aktywne, zapisz, probkuj };
@@ -603,13 +660,13 @@ export function poszycie(p, u, buk, pogoda, korony, poziom = 'blisko') {
       albedo.assign(kolor.mul(korony.probkuj(gdzie).mul(0.77).oneMinus()));
     }
     const sw = pogoda.cien(gdzie);
-    const osw = vec3(1.17, 0.99, 0.77).mul(sw).mul(strona).mul(smoothstep(-0.08, 0.35, u.sun.z)).mul(1.28)
-      .add(vec3(0.191, 0.242, 0.319)).mul(dzien.mul(0.95).add(0.05));
+    const osw = barwaProfilu(p.profil?.promien?.[0], [1.17, 0.99, 0.77]).mul(sw).mul(strona).mul(smoothstep(-0.08, 0.35, u.sun.z)).mul(1.28)
+      .add(barwaProfilu(p.profil?.rosliny?.otoczenie, [0.191, 0.242, 0.319])).mul(dzien.mul(0.95).add(0.05));
     const ukos = length(gdzie.xy).div(max(1, dystans));
-    const gestosc = mix(1 / 20500, 1 / 155000, smoothstep(0, 9300, u.wys))
+    const gestosc = mix(1 / (20500 * (p.profil?.przejrzystosc ?? 1)), 1 / 155000, smoothstep(0, 9300, u.wys))
       .mul(mix(0.24, 1, smoothstep(0.31, 0.99, ukos)));
     const dal = exp(dystans.negate().mul(gestosc)).oneMinus().mul(0.86);
-    return pogoda.widok(gdzie, mix(albedo.mul(osw), vec3(0.35, 0.54, 0.79).mul(dzien), dal));
+    return pogoda.widok(gdzie, mix(zabarw(albedo, p.profil?.rosliny?.barwa).mul(osw), barwaProfilu(p.profil?.rosliny?.mgla, [0.35, 0.54, 0.79]).mul(dzien), dal));
   })();
   const mesh = new THREE.Mesh(roslina(buk, daleka, runo, krzew), mat);
   mesh.name = mat.name;
@@ -617,7 +674,7 @@ export function poszycie(p, u, buk, pogoda, korony, poziom = 'blisko') {
   mesh.matrixAutoUpdate = false;
   const kadr = trawa && u.kamera ? kadrTrawy(u, promien) : null;
   const aktualizuj = okno(p, mesh, offset.value, krzew ? 'krzewinki' : runo ? 'runo' : trawa ? 'trawa' : 'las',
-    promien, trawa ? null : korony, kadr);
+    promien, trawa ? null : korony, u.sianie, kadr);
   const detal = buk && !daleka && najblizszeBuki(buk, mat, mesh.geometry, u);
   function ustaw(lon, lat, wys, s) {
     const gotowe = aktualizuj(lon, lat, wys, s);
@@ -647,7 +704,11 @@ function odlam() {
   return g;
 }
 
+export const zasiegRumoszu = p => p.profil?.kamienie?.zasieg ?? RUMOSZ;
+export const skalaRumoszu = p => p.profil?.kamienie?.skala ?? [MIN_SKALA, ZMIANA_SKALI];
+
 export function rumosz(p, u, pogoda, podstawa, korony) {
+  const zasieg = zasiegRumoszu(p), barwy = p.profil?.kamienie, [skalaMin, skalaDuza] = skalaRumoszu(p);
   const mat = new THREE.MeshBasicNodeMaterial({ toneMapped: false });
   mat.name = 'Planeta 21 — rumosz';
   const gdzie = varyingProperty('vec3', 'vKamien'), normalna = varyingProperty('vec3', 'vSciana');
@@ -656,9 +717,10 @@ export function rumosz(p, u, pogoda, podstawa, korony) {
     const a = attribute('korzen', 'vec4'), z = a.w.abs();
     const swiat = a.xyz.add(podstawa.offset).toVar();
     const baza = vec3(dot(swiat, u.E), dot(swiat, u.N), dot(swiat, u.Z).sub(u.baza)).toVar();
+    u.ladowisko?.kamienie?.(baza);
     const d = length(baza.sub(vec3(0, 0, u.wys)));
-    const r = z.pow2().pow2().mul(ZMIANA_SKALI).add(MIN_SKALA)
-      .mul(smoothstep(RUMOSZ * 0.56, RUMOSZ, d).oneMinus()).toVar();
+    const r = z.pow2().pow2().mul(skalaDuza).add(skalaMin)
+      .mul(smoothstep(zasieg * 0.56, zasieg, d).oneMinus()).toVar();
     const os = sin(vec2(1.57079633, 0).add(z.mul(491))).toVar();
     const proporcje = vec3(1.07, fract(z.mul(31)).mul(0.53).add(0.63), fract(z.mul(83)).mul(0.84).add(0.41));
     const skos = sin(vec2(1.57079633, 0).add(sin(z.mul(137)).mul(0.73))).toVar();
@@ -678,13 +740,15 @@ export function rumosz(p, u, pogoda, podstawa, korony) {
   })();
   mat.colorNode = Fn(() => {
     const odlam = texture(mapaPodloza(), powierzchnia.xy.mul(0.83)).toVar();
-    const kamien = mix(vec3(0.083, 0.085, 0.082), vec3(0.247, 0.201, 0.145), fract(powierzchnia.w));
-    const piaskowiec = mix(vec3(0.107, 0.049, 0.026), vec3(0.38, 0.167, 0.077), fract(powierzchnia.w));
-    const albedo = mix(kamien, piaskowiec, step(1, powierzchnia.w))
-      .mul(odlam.b.mul(1.55).add(0.225)).mul(powierzchnia.z.mul(0.55).add(0.45));
+    const kamien = mix(barwaProfilu(barwy?.bazalt?.[0], [0.083, 0.085, 0.082]), barwaProfilu(barwy?.bazalt?.[1], [0.247, 0.201, 0.145]),
+      fract(powierzchnia.w));
+    const piaskowiec = mix(barwaProfilu(barwy?.piaskowiec?.[0], [0.107, 0.049, 0.026]),
+      barwaProfilu(barwy?.piaskowiec?.[1], [0.38, 0.167, 0.077]), fract(powierzchnia.w));
     const n = normalize(normalna.add(vec3(odlam.rg.sub(0.5).mul(0.74), 0)));
+    const albedo = zakurz(mix(kamien, piaskowiec, step(1, powierzchnia.w)), n, barwy)
+      .mul(odlam.b.mul(1.55).add(0.225)).mul(powierzchnia.z.mul(0.55).add(0.45));
     const sw = max(0, dot(n, u.sun)).mul(pogoda.cien(gdzie)).mul(1.38);
-    const osw = vec3(0.168, 0.188, 0.239).add(vec3(1.17, 0.99, 0.77).mul(sw));
+    const osw = doswietl(barwaProfilu(p.profil?.kamienie?.otoczenie, [0.168, 0.188, 0.239]), n, u.sun.z, barwy).add(barwaProfilu(p.profil?.promien?.[0], [1.17, 0.99, 0.77]).mul(sw));
     const dzien = smoothstep(-0.14, 0.18, u.sun.z).mul(0.95).add(0.05);
     return pogoda.widok(gdzie, albedo.mul(osw).mul(dzien).mul(korony.probkuj(gdzie).mul(0.82).oneMinus()));
   })();
@@ -692,5 +756,5 @@ export function rumosz(p, u, pogoda, podstawa, korony) {
   mesh.name = mat.name;
   mesh.frustumCulled = false;
   mesh.matrixAutoUpdate = false;
-  return { mesh, ustaw: okno(p, mesh, podstawa.offset.value, 'rumosz', RUMOSZ, podstawa) };
+  return { mesh, ustaw: okno(p, mesh, podstawa.offset.value, 'rumosz', zasieg, podstawa, u.sianie) };
 }

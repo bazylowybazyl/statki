@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
-import { LIMIT, okno } from '../dema/planeta-seamless/roslinnosc.js';
+import { LIMIT, okno, zegarSiania } from '../dema/planeta-seamless/roslinnosc.js';
 import { ZASIEG } from '../dema/planeta-seamless/ostance.js';
 import { TAU, WYDMY, fazaWiatru, przygotujPole, probka, wydma } from '../dema/planeta-seamless/pole.js';
 import { encodeClimate, PLACE_M, PLACE_T } from '../src/3d/planetGen/planetGenPlace.js';
@@ -108,7 +108,9 @@ test('rzadkie pnie i głazy wracają w te same miejsca, również po przelocie p
   for (const rodzaj of ['glazy', 'suszki']) {
     const korzen = new THREE.InstancedBufferAttribute(new Float32Array(LIMIT * 4), 4);
     const mesh = { geometry: { attributes: { korzen } } };
-    const rozloz = pole => okno(pole, mesh, new THREE.Vector3(), rodzaj, ZASIEG);
+    const zegar = zegarSiania(() => 0);
+    zegar.nowaKlatka();
+    const rozloz = pole => okno(pole, mesh, new THREE.Vector3(), rodzaj, ZASIEG, null, zegar);
     const ustaw = rozloz(skala);
     function widok(lon, h, aktualizuj = ustaw) {
       const tu = probka(skala, lon, 0.3);

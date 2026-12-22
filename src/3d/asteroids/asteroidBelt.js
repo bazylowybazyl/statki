@@ -227,7 +227,7 @@ export class AsteroidBelt {
     // Własne pole (cache komórek, przycięcie co klatkę) — konfiguracja z gry, skały te same co w polu gry.
     this.field = world.createFieldReplica();
     // Cień pól: sektory policzone po stronie gry (ekran ładowania) — bez drugiego liczenia.
-    this.occlusion = new FieldSunOcclusion(this.field);
+    this.occlusion = new FieldSunOcclusion(this.field, world.lightConfig || {});
     world.onOcclusion((sectors) => this.occlusion.adoptSectors(sectors));
     // Widoki olbrzymów (GiantView) po id wpisu świata — stan obrazu poza obiektami gry.
     this._giantViews = new Map();

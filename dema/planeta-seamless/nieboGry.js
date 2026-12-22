@@ -3,6 +3,7 @@
 // nad głową kolumna powietrza szybko maleje ze wzrostem wysokości.
 import { If, dot, exp, float, length, max, min, mix, normalize, smoothstep, sqrt, vec3, vec4 } from 'three/tsl';
 import { chmury3D } from './chmury.js';
+import { barwaProfilu } from './profil.js';
 import { PELNY_PRZELOT } from './przelot.js';
 
 const odw = t => float(1).sub(t);
@@ -23,11 +24,12 @@ export function nieboGry(p, tex, u, ray, atmosfera) {
   const slonce = dot(nad,u.sun).toVar();
   const dzien = smoothstep(-0.2,0.2,slonce);
   const alfa = odw(exp(kolumna.mul(mix(-0.39,-3.3,dzien)))).toVar();
-  const blekit = mix(vec3(0.035,0.17,0.66),vec3(0.39,0.66,1.05),smoothstep(0.14,9,kolumna));
-  const brzeg = mix(vec3(0.003,0.009,0.017),mix(vec3(0.91,0.31,0.12),blekit,smoothstep(-0.05,0.24,slonce)),dzien);
+  const limb = p.profil?.limb;
+  const blekit = mix(barwaProfilu(limb?.cienki,[0.035,0.17,0.66]),barwaProfilu(limb?.gesty,[0.39,0.66,1.05]),smoothstep(0.14,9,kolumna));
+  const brzeg = mix(vec3(0.003,0.009,0.017),mix(barwaProfilu(limb?.zachod,[0.91,0.31,0.12]),blekit,smoothstep(-0.05,0.24,slonce)),dzien);
   const tlo = mix(atmosfera(ray,u),brzeg,smoothstep(2500,32000,wys));
   const kolor = tlo.mul(alfa).toVar(), przez = float(1).toVar();
-  If(wys.lessThan(PELNY_PRZELOT), () => {
+  If(wys.lessThan(tex.globus?.koniec ?? PELNY_PRZELOT), () => {
     const chmury = chmury3D(tex, u, p.R*0.001, ray, float(p.R*0.01), kolor, false, przez);
     const dal = tex.przelot?.waga ?? float(0);
     kolor.assign(mix(chmury,kolor,dal));

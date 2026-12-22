@@ -44,7 +44,7 @@ export function rozkazZasilania(sc, co, wl, id) {
     s.x = s.y = s.z = s.obrot = 0;
     if (ok === sc.gracz) {
       const sd = sc.sterDysz, lot = sc.lot;
-      sd.pion = sd.bok = sd.obrot = 0;
+      sd.pion = sd.bok = sd.obrot = sd.pochyl = sd.beczka = 0;
       lot.ciagGlowny = 0;
       lot.hamulec = lot.dopalacz = false;
     }

@@ -5,6 +5,7 @@ import { If, abs, clamp, cos, cross, dot, exp, float, fract, max, min, mix, norm
   reflect, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { widmoWody } from '../widmoWody.js';
 import { TAU, fract as ulamek } from './pole.js';
+import { barwaProfilu, zabarw } from './profil.js';
 
 export function teksturaWody() {
   const t = new THREE.DataTexture(widmoWody(), 256, 256);
@@ -66,7 +67,7 @@ function falowanie(u, delta, krok, morze, gradient) {
     const faza = dot(pozycja, os).mul(TAU / l).add(u.fale.fazy[i]);
     const c = cos(faza).toVar();
     const filtr = odw(smoothstep(l / 6, l / 2.8, krok));
-    const amp = filtr.mul(a).mul(morze);
+    const amp = filtr.mul(a * (u.profil?.woda?.fala ?? 1)).mul(morze);
     const h = c.add(c.pow2().sub(0.5).mul(0.31)).mul(amp);
     if (gradient) {
       const dh = sin(faza).mul(-TAU / l).mul(amp).mul(c.mul(0.62).add(1));
@@ -171,13 +172,14 @@ function zmarszczki(u, v, mapa, dx, dy, predkosc, rzeka, poryw) {
 export const KRES_REFLEKSU = 34;
 
 export function swiatloWody(u, v, mapa, { h, nurt, pion, dir, ray, promien, cien, slonce, dal,
-  plamy, dx, dy, piksel, atmosfera, pokrycie, stokFali, krok }) {
+  plamy, dx, dy, piksel, atmosfera, pokrycie, stokFali, glebiaJeziora, krok }) {
   const blisko = odw(smoothstep(4, KRES_REFLEKSU, piksel)).toVar();
   const ocean = smoothstep(0, 8, h.negate()).toVar();
   const rzeka = odw(ocean).mul(smoothstep(0, 0.0008, v.nurt.w)).toVar();
   const prog = bystrze(v).mul(rzeka).toVar();
   const brzeg = max(0, nurt.negate().mul(krok)).toVar();
   const glebokosc = max(v.przyboj.sub(h), min(brzeg.mul(0.124), v.nurt.w.mul(500).add(1.3))).toVar();
+  if (glebiaJeziora) glebokosc.assign(max(glebokosc, glebiaJeziora));
   const lokalnie = x => vec3(dot(x, u.E), dot(x, u.N), dot(x, u.Z));
   const { os, predkosc } = przeplyw(v, dir, brzeg, rzeka);
   const nurt3D = lokalnie(os).toVar();
@@ -197,10 +199,27 @@ export function swiatloWody(u, v, mapa, { h, nurt, pion, dir, ray, promien, cien
   const odbity = reflect(ray, normalna).toVar();
   const mu = sat(dot(ray.negate(), normalna)).toVar();
   const optyczna = glebokosc.div(mu.pow2().mul(0.56).add(0.44).sqrt());
-  const srodek = smoothstep(1, 115, glebokosc.add(plamy.mul(glebokosc).mul(0.84)));
-  const morska = mix(vec3(0.006, 0.193, 0.185), vec3(0.002, 0.018, 0.057), srodek);
-  const rzeczna = mix(vec3(0.014, 0.152, 0.137), vec3(0.012, 0.056, 0.067), smoothstep(1, 7, glebokosc));
-  const ton = mix(morska, rzeczna, smoothstep(-1.5, 0, h)).toVar();
+  const zasieg = glebiaJeziora ? mix(115, 43, smoothstep(0, 30, glebiaJeziora)) : 115;
+  const srodek = smoothstep(1, zasieg, glebokosc.add(plamy.mul(glebokosc).mul(0.84)));
+  const barwy = u.profil?.woda;
+  const morska = mix(barwaProfilu(barwy?.plytka, [0.006, 0.193, 0.185]), barwaProfilu(barwy?.glebia, [0.002, 0.018, 0.057]), srodek);
+  const rzeczna = mix(barwaProfilu(barwy?.rzeka?.[0], [0.014, 0.152, 0.137]), barwaProfilu(barwy?.rzeka?.[1], [0.012, 0.056, 0.067]),
+    smoothstep(1, 7, glebokosc));
+  const udzialRzeki = smoothstep(-1.5, 0, h);
+  const ton = mix(morska, rzeczna, glebiaJeziora
+    ? udzialRzeki.mul(odw(smoothstep(1, 23, glebiaJeziora))) : udzialRzeki).toVar();
+  if (barwy?.glob) {
+    // Z wysoka ta sama skala głębokości, którą ma mapa globu. Plamy jezior z mapy nie pokrywają się z lustrami.
+    const [mielizna, szelf, glebia] = barwy.glob;
+    const zGory = mix(mix(vec3(...mielizna), vec3(...szelf), smoothstep(10, 250, glebokosc)), vec3(...glebia),
+      smoothstep(400, 2200, glebokosc));
+    ton.assign(mix(ton, zGory, smoothstep(6, 65, piksel).mul(odw(rzeka)).mul(0.93)));
+  } else if (v.mapa) {
+    // Z góry ta sama barwa zatok i ławic co na globie. Mapa Sol
+    // rozróżnia cztery razy drobniejsze szczegóły brzegu niż siatka MOLA.
+    const udzialMapy = smoothstep(6, 65, piksel).mul(odw(rzeka)).mul(0.93);
+    ton.assign(mix(ton, v.mapa.rgb, udzialMapy));
+  }
   const piana = float(0).toVar();
   If(piksel.lessThan(4), () => {
     const p = u.fale.punkt.add(v.delta);
@@ -213,7 +232,7 @@ export function swiatloWody(u, v, mapa, { h, nurt, pion, dir, ray, promien, cien
       const kamienie = zwir(grunt);
       const kaustyka = odw(smoothstep(0.01, 0.15, abs(wir.add(fale.w.mul(0.37)))))
         .mul(odw(smoothstep(0.07, 0.6, piksel)));
-      const dno = mix(vec3(0.049, 0.034, 0.016), vec3(0.52, 0.40, 0.25), kamienie)
+      const dno = zabarw(mix(vec3(0.049, 0.034, 0.016), vec3(0.52, 0.40, 0.25), kamienie), barwy?.dno)
         .mul(kaustyka.mul(0.78).add(0.7));
       ton.assign(mix(ton, dno, exp(vec3(-1.5, -0.59, -0.84).mul(optyczna))));
     });
@@ -235,7 +254,7 @@ export function swiatloWody(u, v, mapa, { h, nurt, pion, dir, ray, promien, cien
   const stok = bok.mul(prog.mul(0.27).add(0.115)).add(plamy.mul(0.19));
   const zaslona = odw(smoothstep(stok.sub(0.075), stok.add(0.102), dot(odbity, pion))).mul(rzeka).mul(0.91);
   const drzewa = mix(vec3(0.037, 0.065, 0.047), vec3(0.126, 0.14, 0.165), smoothstep(1800, 3600, h));
-  const odbicie = mix(atmosfera(odbity, u).mul(cien.mul(0.34).add(0.66)), drzewa, zaslona);
+  const odbicie = mix(zabarw(atmosfera(odbity, u), barwy?.odbicie).mul(cien.mul(0.34).add(0.66)), drzewa, zaslona);
   const niebo = odbicie.mul(mix(0.81, 0.24, dal));
   const fresnel = pow(odw(mu), 5).mul(0.87).add(0.022);
   const blask = sat(dot(odbity, u.sun));

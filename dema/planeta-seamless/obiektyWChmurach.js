@@ -1,22 +1,24 @@
 import { LinearFilter, UnsignedByteType, Vector2, Vector4 } from 'three/webgpu';
 import {
   Discard, If, clamp, dot, exp, float, fract, int, length, max, min, mix, screenCoordinate, screenUV,
-  smoothstep, texture, textureLoad, textureStore, uniform, uvec2, vec3, vec4
+  smoothstep, texture, textureStore, uniform, vec3, vec4
 } from 'three/tsl';
 import { PODSTAWA, PIETRO_WYSOKIE } from './poleChmur.js';
 import { nalozSmugi } from './promienie.js';
+import { BARWY_OKRETOW, barwaProfilu } from './profil.js';
 
 // Przekrój nieba kończy się dopiero na gruncie. W pobliżu okrętu
 // zapamiętujemy krycie od oka do ośmiu głębokości, w tym samym marszu
 // i z tych samych próbek. Kadłub odczytuje własny odcinek promienia.
-export function obiektyWChmurach(pole, u, R, aktywne, przekroj, czytaj, grunt, oswietlenie, wagaSmug) {
+export function obiektyWChmurach(pole, u, R, aktywne, { przekroj, oswietlenie, zEkranu, zaGruntem, profilUV }, wagaSmug) {
   const przed = pole('krycie do okrętu', UnsignedByteType);
   const za = pole('krycie za okrętem', UnsignedByteType);
   for (const t of [przed, za]) t.minFilter = t.magFilter = LinearFilter;
-  const zakres = uniform(new Vector2(0, 1));
-  const profil = uniform(0), atmosfera = uniform(0);
-  const glebia = uniform(0);
-  const okno = uniform(new Vector4(0, 0, 0, 0));
+  const liczba = (nazwa, v) => u.wspolne ? u.wspolne.wez('okręt: ' + nazwa, () => uniform(v)) : uniform(v);
+  const zakres = liczba('zakres', new Vector2(0, 1));
+  const profil = liczba('profil', 0), atmosfera = liczba('atmosfera', 0);
+  const glebia = liczba('głębia', 0);
+  const okno = liczba('okno', new Vector4(0, 0, 0, 0));
   let x, y, rozmiar;
   const jedenMinus = t => float(1).sub(t);
 
@@ -68,8 +70,9 @@ export function obiektyWChmurach(pole, u, R, aktywne, przekroj, czytaj, grunt, o
 
   function doPunktu(d) {
     const x = clamp(d.sub(zakres.x).div(zakres.y), 0, 7).toVar();
-    const a = texture(przed, screenUV).level(0).toVar();
-    const b = texture(za, screenUV).level(0).toVar();
+    const uv = min(screenUV.mul(profilUV.xy), profilUV.zw).toVar();
+    const a = texture(przed, uv).level(0).toVar();
+    const b = texture(za, uv).level(0).toVar();
     const probka = i => i.lessThan(4).select(a.element(min(i, int(3))), b.element(max(int(0), i.sub(4))));
     const i = int(x).toVar();
     const k = mix(probka(i), probka(min(i.add(1), int(7))), fract(x)).toVar();
@@ -77,6 +80,9 @@ export function obiektyWChmurach(pole, u, R, aktywne, przekroj, czytaj, grunt, o
     return jedenMinus(jedenMinus(k).mul(smoothstep(0.017, 0.078, jedenMinus(k))));
   }
 
+  // Materiały okrętów powstają raz, więc promień i barwy powietrza czytają ze wspólnych uniformów.
+  const krzywizna = u.wspolne ? float(0.5).div(u.wspolne.promien) : 0.5 / R;
+  const uOkretu = u.wspolne ? { ...u, profil: u.wspolne.profil } : u;
   function widok(baza, pozycja, addytywny, normalna = null, farba = null) {
     const kolor = vec4(baza).toVar();
     If(atmosfera.greaterThan(0), () => {
@@ -85,11 +91,10 @@ export function obiektyWChmurach(pole, u, R, aktywne, przekroj, czytaj, grunt, o
       // Planeta i okręty mają oddzielne passy głębi. Ta sama droga,
       // która kończy marsz chmur, zasłania okręt za wydmą i pod wodą.
       If(glebia.greaterThan(0), () => {
-        const r = textureLoad(grunt, uvec2(screenCoordinate.xy)).x.abs().toVar();
-        If(r.greaterThan(0).and(d.greaterThan(r.add(0.0015))), () => { Discard(); });
+        If(zaGruntem(screenCoordinate.xy, d), () => { Discard(); });
       });
       const oko = u.wys.add(u.baza).mul(0.001).toVar();
-      const h = oko.add(od.z).add(dot(od.xy, od.xy).mul(0.5 / R)).toVar();
+      const h = oko.add(od.z).add(dot(od.xy, od.xy).mul(krzywizna)).toVar();
       // Widoczność w czystym powietrzu. Skala pionowa 8 km, jak przy
       // obliczaniu oporu, dłuższa droga optyczna przy patrzeniu wzdłuż ziemi.
       const gestosc = exp(max(0, oko.add(h)).mul(-1 / 16)).mul(jedenMinus(smoothstep(25, 50, h)));
@@ -98,15 +103,16 @@ export function obiektyWChmurach(pole, u, R, aktywne, przekroj, czytaj, grunt, o
       if (addytywny) kolor.mulAssign(mgla);
       else {
         const dzien = smoothstep(-0.15, 0.38, u.sun.z).toVar();
-        const powietrze = mix(vec3(0.004, 0.009, 0.023), vec3(0.31, 0.49, 0.76), dzien);
+        const barwy = uOkretu.profil?.okrety;
+        const powietrze = mix(vec3(0.004, 0.009, 0.023), barwaProfilu(barwy?.powietrze, BARWY_OKRETOW.powietrze), dzien);
         if (normalna) {
           // Światło rozproszone nieba i odbite od podłoża, na pokładzie
           // i na spodzie metalu. Kosmiczne oświetlenie zostaje w próżni.
           const pion = u.widokLokalny.mul(vec4(normalna,0)).z;
-          const niebo = mix(vec3(0.44,0.36,0.31),vec3(0.77,0.89,1.05),pion.mul(0.5).add(0.5));
+          const niebo = mix(barwaProfilu(barwy?.zDolu, BARWY_OKRETOW.zDolu),barwaProfilu(barwy?.zGory, BARWY_OKRETOW.zGory),pion.mul(0.5).add(0.5));
           // Nawet nad atmosferą oświetlona tarcza zajmuje dużą część
           // nieba. Rozproszenie błękitu ustępuje odbiciu od powierzchni.
-          const albedo = mix(vec3(0.25,0.34,0.48),vec3(0.13,0.17,0.23),pion.mul(0.5).add(0.5));
+          const albedo = mix(barwaProfilu(barwy?.odPlanetyZDolu, BARWY_OKRETOW.odPlanetyZDolu),barwaProfilu(barwy?.odPlanetyZGory, BARWY_OKRETOW.odPlanetyZGory),pion.mul(0.5).add(0.5));
           const swiatlo = mix(albedo.mul(atmosfera),niebo,gestosc);
           kolor.rgb.addAssign(farba.mul(1.42).add(0.022).mul(swiatlo).mul(dzien));
         }
@@ -116,7 +122,7 @@ export function obiektyWChmurach(pole, u, R, aktywne, przekroj, czytaj, grunt, o
       const piksel = screenCoordinate.xy.sub(okno.xy);
       const orbita = okno.w.greaterThan(0).and(piksel.greaterThanEqual(0).all()).and(piksel.lessThan(okno.w).all());
       If(aktywne.greaterThan(0).or(orbita).and(przeciecie), () => {
-        const c = czytaj(przekroj, uvec2(piksel));
+        const c = zEkranu(przekroj, piksel);
         const krycie = jedenMinus(c.a).toVar();
         const doObiektu = float(0).toVar();
         doObiektu.assign(krycie);
@@ -133,9 +139,9 @@ export function obiektyWChmurach(pole, u, R, aktywne, przekroj, czytaj, grunt, o
         else {
           kolor.rgb.assign(kolor.rgb.mul(jedenMinus(doObiektu)).add(c.rgb.mul(doObiektu.div(max(krycie, 0.00001)))));
           If(wagaSmug.greaterThan(0).and(aktywne.greaterThan(0)).and(d.greaterThan(0.025)), () => {
-            const m = czytaj(oswietlenie, uvec2(piksel));
+            const m = zEkranu(oswietlenie, piksel);
             const przed = min(1, d.div(max(0.001, m.x))).toVar();
-            nalozSmugi(u, od.div(d), min(d, m.x), m.zw.mul(przed).toVar(), kolor.rgb);
+            nalozSmugi(uOkretu, od.div(d), min(d, m.x), m.zw.mul(przed).toVar(), kolor.rgb);
           });
         }
       });

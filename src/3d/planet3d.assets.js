@@ -34,7 +34,7 @@ import { createEarthBiteMesh, earthBiteUniforms, earthBiteVector, earthBiteCente
 import { EARTH_SPIN, earthSpinAxis, earthSpinBase, earthSpinQuaternion } from './earthSpin.js';
 import { EarthBitePlant, createPlantLook, PLANT_DEFAULTS } from './earthBitePlant.js';
 import { PLANET_MAPS, MOON_MAPS, SMALL_BODY_MAPS } from './planetMaps.js';
-import { MOON_TUNE, JUPITER_MOONS_TUNE, moonGameNode, moonStartAngle, moonOrbitRadius, moonBodyRadius, moonOrbits, moonOrbitSpeed, moonPlaceInto } from './moonOrbit.js';
+import { MOON_TUNE, JUPITER_MOONS_TUNE, moonGameNode, moonStartAngle, moonOrbitRadius, moonBodyRadius, moonTuneFor, moonOrbits, moonOrbitSpeed, moonPlaceInto } from './moonOrbit.js';
 import { createMoonSurfaceMaterial, setMoonSunDirection, setMoonSunLight } from './moonSurface.tsl.js';
 import { SMALL_BODY_SEGMENTS, displaceSmallBodyGeometry, loadSmallBodyShape } from './smallBodyShape.js';
 import {
@@ -50,7 +50,8 @@ import {
     createSunCoronaMaterial,
     SUN_CORONA,
     createJupiterSurfaceMaterial,
-    createSaturnSurfaceMaterial
+    createSaturnSurfaceMaterial,
+    odsunGlebie
 } from './planet3d.assets.tsl.js';
 import { JupiterAtmosphere } from './jupiterAtmosphere.js';
 import { SaturnAtmosphere } from './saturnAtmosphere.js';
@@ -836,6 +837,7 @@ class DirectPlanet {
     // cień (haloRingGame.js zgłasza okrąg od podpięcia brył) — przed zbudowaniem ringu tarcza nie ma
     // pasa od ringu, którego nie widać.
     _ringCastsShadow() {
+        if (this.data.ladowanie) return false;
         if (!(Core3D?.perfToggles && Core3D.perfToggles.shadowShafts !== false)) return false;
         if (typeof Core3D.hasShaftRingOccluder !== 'function') return true;
         if (!this._ringOccluderKey) this._ringOccluderKey = `halo:${this.name}`;
@@ -856,14 +858,16 @@ class DirectPlanet {
         else if (name === 'mercury') { this.uniforms.uSunIntensity.value = 1.04; this.uniforms.uBrightness.value = 0.95; }
         else if (name === 'venus') { this.uniforms.uSunIntensity.value = 0.98; this.uniforms.uBrightness.value = 0.93; }
         if (PLANET_MAPS[name]?.specular !== undefined) this.uniforms.uSpecular.value = PLANET_MAPS[name].specular;
+        if (this.data.ladowanie?.jasnosc) this.uniforms.uBrightness.value *= this.data.ladowanie.jasnosc;
 
         if (name === 'earth') this.basePlanetBloom = 0.78; else if (name === 'mars') this.basePlanetBloom = 0.4; else if (name === 'jupiter') this.basePlanetBloom = 0.05; else this.basePlanetBloom = 0.2;
 
-        const maps = PLANET_MAPS[name] || null;
+        // Ziemia w prawdziwej skali ma własny zestaw map, bez wypalonego gryzu (src/3d/ziemiaLot/).
+        const maps = PLANET_MAPS[this.data.ladowanie?.mapy] || PLANET_MAPS[name] || null;
         const dayTex = loadTex(maps?.day || `assets/planety/solar/${name}/${name}_color.jpg`); dayTex.colorSpace = THREE.SRGBColorSpace; this.uniforms.dayTexture.value = dayTex;
         if (maps?.night) {
             const nightTex = loadTex(maps.night); nightTex.colorSpace = THREE.SRGBColorSpace; this.uniforms.nightTexture.value = nightTex;
-            this.uniforms.specularTexture.value = loadTex(maps.spec);
+            this.uniforms.specularTexture.value = maps.spec ? loadTex(maps.spec) : new THREE.Texture();
             this.uniforms.normalTexture.value = loadTex(maps.normal);
             this.uniforms.hasNightTexture.value = 1.0;
         } else {
@@ -880,6 +884,8 @@ class DirectPlanet {
         const material = this.jupiterAtm ? createJupiterSurfaceMaterial(this.uniforms)
             : (this.saturnAtm ? createSaturnSurfaceMaterial(this.uniforms) : createPlanetSurfaceMaterial(this.uniforms));
         this.mesh = new THREE.Mesh(geometry, material); this.group.add(this.mesh);
+        // Glob o średnim promieniu gruntu sięga ponad doliny terenu, w który przechodzi (`globusLadowania`).
+        if (this.data.ladowanie?.glob) this.zaTerenem = odsunGlebie(material);
         if (maps?.pit) {
             // Wielki gryz: kula bez obszaru gryzu, w nim łata (ściany, dno, kołnierz) — ten sam graf i mapy.
             this.uniforms.uPitMode.value = 1.0;
@@ -1057,9 +1063,9 @@ class DirectPlanet {
         const tiltBodies = tiltBodiesOn(cam);
         const visualZ = anchoredToRing || tiltBodies || jedenSwiatOn() ? RING_PLANET_VISUAL_Z : -50000;
         this.group.position.set(this.data.x, -this.data.y, visualZ);
-        const scale = anchoredToRing
+        const scale = this.data.ladowanie?.R ?? (anchoredToRing
             ? resolveRingPlanetWorldRadius(this.data)
-            : (this.data.r || 100) * PLANET_SIZE_MULTIPLIER;
+            : (this.data.r || 100) * PLANET_SIZE_MULTIPLIER);
         // planeta z ringiem przy pochyleniu: tarcza w elipsie ringu (ringPlanetTiltFit); elektrownia KOREK — liny do ringu
         const tiltFit = anchoredToRing ? ringPlanetTiltFit(cam) : 1;
         // Hak obrazu ciała (BODY_IMAGE — dema warpa; promień rysowanej kuli): położenie i wielkość z obrazu (wiersze
@@ -1075,6 +1081,8 @@ class DirectPlanet {
         const visScale = scale * tiltFit;
         this.group.scale.set(visScale, visScale, visScale);
         if (img) this.group.scale.multiplyScalar(imgK);
+        // Glob o średnim promieniu gruntu sięga ponad doliny. Cień (niżej) rzuca tylko kula R, inaczej okręt w dolinie stałby w nocy.
+        if (this.data.ladowanie?.glob) this.group.scale.multiplyScalar(this.data.ladowanie.glob / this.data.ladowanie.R);
         // Zgłoszenie tarczy PRZED cullingiem — analityczny cień w shaderze
         // shaftów musi działać także, gdy planeta jest poza kadrem. Z głębokością:
         // tarcza planety tła (perspektywa) idzie w masce tam, gdzie planetę widać.
@@ -2018,7 +2026,9 @@ class DirectSun {
         if (this.sunLight && this.sunLight.castShadow) {
             const zoom = Math.max(0.0001, Number(cam.zoom) || 1);
             let halfSpan = Math.max((RenderWorld.viewWidth * 0.5) / zoom, (RenderWorld.viewHeight * 0.5) / zoom) * SUN_SHADOW_TUNE.frustumMul + SUN_SHADOW_TUNE.frustumPad;
-            halfSpan = Math.round(Math.max(SUN_SHADOW_TUNE.frustumMin, Math.min(SUN_SHADOW_TUNE.frustumMax, halfSpan)) / 8) * 8;
+            // zbliżenie ponad 3 px/j. ma tylko mały okręt gracza (`ustawZblizenie`): tam mapa zagęszcza się do ludzi na pokładzie
+            const najmniej = SUN_SHADOW_TUNE.frustumMin * Math.min(1, (3 / zoom) ** 1.5);
+            halfSpan = Math.round(Math.max(najmniej, Math.min(SUN_SHADOW_TUNE.frustumMax, halfSpan)) / 8) * 8;
             const texelSize = (halfSpan * 2) / this.sunLight.shadow.mapSize.width;
             if (texelSize > 0) {
                 const snappedTargetX = Math.round(this.sunTarget.position.x / texelSize) * texelSize;
@@ -2120,6 +2130,26 @@ class DirectSun {
 
 const _entities = [];
 
+// Model orbitalny zachowuje materiały Sol. Po aktualizacji ciał, przed
+// obliczeniem macierzy, osadzamy mapy na tych samych osiach co fizyka.
+export function globusLadowania(k, orientacja) {
+    const e = _entities.find(c => c.data?.ladowanie === k);
+    if (!e?.mesh) throw new Error('Brak modelu orbitalnego ' + k.nazwa);
+    return {
+        cialo: e, dzien: e.uniforms.dayTexture.value, noc: e.uniforms.nightTexture.value,
+        ustaw(waga) {
+            if (!e.group.visible) return;
+            if (waga <= 0) { e.group.visible = false; return; }
+            if (e.zaTerenem) e.zaTerenem.value = Number(waga < 1);
+            e.mesh.quaternion.copy(orientacja);
+            e.clouds?.quaternion.copy(orientacja);
+            // Powłoka jest addytywna w późniejszym passie gry. Jej światło
+            // ustawSlonce odnawia co klatkę przed tym wywołaniem.
+            if (e._atmGry) e._atmGry.uniforms.uShSun.value.w *= waga;
+        }
+    };
+}
+
 window.initPlanets3D = function (planetList, sunData, options = null) {
     if (!Core3D.isInitialized) Core3D.init();
     for (const ent of _entities) if (ent && typeof ent.dispose === 'function') ent.dispose();
@@ -2145,14 +2175,15 @@ window.initPlanets3D = function (planetList, sunData, options = null) {
         });
     }
     // Księżyce celu skoku krążą w soczewce wokół jego obrazu (worldLens.js: rekord rodzica).
-    if (earthData) {
+    // Ziemia w skali lotu: dzisiejsza orbita Księżyca leży w środku kuli. Luna w skali lotu jest osobnym ciałem układu.
+    if (earthData && !earthData.ladowanie && !planetList.some(p => p.id === 'luna')) {
         const moon = new DirectMoon(earthData);
         moon.lensBody.parent = earthEnt?.lensBody || null;
         _entities.push(moon);
     }
     if (jupiterData) {
         for (let i = 0; i < JUPITER_MOONS_TUNE.length; i++) {
-            const moon = new DirectMoon(jupiterData, JUPITER_MOONS_TUNE[i]);
+            const moon = new DirectMoon(jupiterData, moonTuneFor(jupiterData, JUPITER_MOONS_TUNE[i]));
             moon.lensBody.parent = jupiterEnt?.lensBody || null;
             _entities.push(moon);
         }

@@ -2,8 +2,8 @@
 // współrzędne próbek w nieruchomym układzie planety (bez szwu na południku).
 import { HalfFloatType, LinearFilter, Storage3DTexture, StorageTexture, Vector3 } from 'three/webgpu';
 import {
-  Break, Fn, If, Loop, atan, ceil, clamp, cos, cross, dot, exp, float, floor, fract, instanceIndex, int, ivec3, length, max, min, mix, normalize, pow,
-  screenSize, sin, smoothstep, sqrt, step, texture, texture3D, textureStore, uniform, uvec2, vec2, vec3, vec4
+  Break, Fn, If, Loop, atan, ceil, clamp, cos, cross, dot, exp, float, floor, fract, instanceIndex, int, ivec2, ivec3, length, max, min, mix, normalize, pow,
+  screenSize, sin, smoothstep, sqrt, step, texture, texture3D, textureLoad, textureStore, uniform, uvec2, vec2, vec3, vec4
 } from 'three/tsl';
 import { cloudRegime } from '../../src/3d/planetGen/planetGenCloudVolume.tsl.js';
 import { DOL_ORBITY, GRUBOSC_ORBITY, brylaOrbity, cienOrbity, skupiskaOrbity, pietraOrbity } from './chmuryOrbity.js';
@@ -12,6 +12,7 @@ import { gestoscChmur, zajetyOdcinek, PODSTAWA, STROP, PIETRO_WYSOKIE, WIATR_MS 
 import { mix as zmieszaj, smooth } from './pole.js';
 import { polePrzeplywu, skaleKlebow, srednia } from './filtrKlebow.js';
 import { cienPrzeswitow, mapaSwiatla, rozproszenieLotu, smugi, ZASIEG_SMUG } from './promienie.js';
+import { barwaProfilu } from './profil.js';
 
 export { PODSTAWA, STROP, PIETRO_WYSOKIE };
 // Wagi wymuszeń w jednym grafie. Przy zerowych wagach o rodzaju decyduje pogoda regionu.
@@ -45,10 +46,10 @@ export function ustawPowloke(out, R, wysokosc, gra = false) {
 export { parametry as parametryChmur };
 function parametry(tex, u, R) {
   const dryf = sin(u.czasChmur.mul(0.0004)).mul(vec3(0.009, 0.0013, 0.006)).toVar();
-  return { n: tex.chmury, mapa: tex.fronty.mapa, skale: tex.fronty.skale, przeplyw: tex.fronty.przeplyw, rzadkie: u.rzadkie,
+  return { n: tex.chmury, mapa: tex.fronty.mapa, skale: tex.fronty.skale, przeplyw: tex.fronty.przeplyw, czyste: tex.fronty.czyste, rzadkie: u.rzadkie,
     zmiana: tex.zmianaChmur, dryf, wiatr: wiatr(u).toVar(), w: u.pogoda, R,
     r0: u.powloka.x, grubosc: u.powloka.y, dal: u.powloka.z, lekko: u.oszczedne,
-    slonce: doGlobu(u, u.sun).toVar(), czas: u.czasChmur, fazaChmur: u.fazaChmur };
+    slonce: doGlobu(u, u.sun).toVar(), czas: u.czasChmur, fazaChmur: u.fazaChmur, barwy: u.profil?.chmury };
 }
 
 // Osie niżów na planecie 21. Obrót domeny wokół lokalnego pionu nie wprowadza
@@ -121,7 +122,15 @@ function fronty(p, dir) {
 const BOK = 3072;
 const znak = xy => step(vec2(0), xy).mul(2).sub(1);
 
-export function mapaPogody(szum, suche) {
+// Mapa wysokości jest we float32, więc sąsiednie komórki mieszamy sami.
+function wysokoscGruntu(mapa, uv) {
+  const { width: w, height: h } = mapa.image;
+  const xy = uv.mul(vec2(w, h)).sub(0.5).toVar(), ij = ivec2(floor(xy)).toVar(), t = fract(xy).toVar();
+  const c = (x, y) => textureLoad(mapa, ivec2(ij.x.add(x + w).mod(w), clamp(ij.y.add(y), 0, h - 1))).r;
+  return mix(mix(c(0, 0), c(1, 0), t.x), mix(c(0, 1), c(1, 1), t.x), t.y);
+}
+
+export function mapaPogody(szum, suche, wyzyny = null) {
   const mapa = new StorageTexture(BOK, BOK);
   mapa.name = 'Planeta 21 — fronty';
   mapa.minFilter = mapa.magFilter = LinearFilter;
@@ -150,13 +159,19 @@ export function mapaPogody(szum, suche) {
     const polarne = smoothstep(0.89, 0.984, dir.y.abs().add(wir.x.mul(0.087)))
       .mul(mix(0.94, 0.61, step(0, dir.y)));
     const susza = max(texture(suche, uv, float(0)).r, polarne).toVar();
-    const masa = max(niz.w.mul(1.09), smoothstep(0.414, 0.74, front.add(niz.w.mul(0.245)).sub(susza.mul(0.158))));
-    const reg = mix(cloudRegime(dir, szum, float(0), float(0)).x, 0.52, susza.mul(0.82));
+    // Grunt wyższy niż podstawa chmur stałby w ławicy (wyżyny Marsa leżą 3–7 km nad morzem).
+    const czysto = wyzyny ? smoothstep(...wyzyny.zakres, wysokoscGruntu(wyzyny.mapa, uv)).toVar() : null;
+    if (czysto) niz.w.mulAssign(odw(czysto));
+    let masa = max(niz.w.mul(1.09), smoothstep(0.414, 0.74, front.add(niz.w.mul(0.245)).sub(susza.mul(0.158))));
+    if (czysto) masa = masa.mul(odw(czysto));
+    const bezLawicy = susza.mul(0.82);
+    const reg = mix(cloudRegime(dir, szum, float(0), float(0)).x, 0.52, czysto ? max(bezLawicy, czysto) : bezLawicy);
     const pole = vec4(masa, reg, niz.w, 0).toVar();
-    const skupiska = skupiskaOrbity(szum, dir, rodzaj(pole, vec4(0), masa, niz.w)).sub(susza.mul(0.21));
+    let skupiska = skupiskaOrbity(szum, dir, rodzaj(pole, vec4(0), masa, niz.w)).sub(susza.mul(0.21));
+    if (czysto) skupiska = skupiska.sub(czysto.mul(0.4));
     textureStore(mapa, id, vec4(pole.rgb, skupiska));
   })().compute(BOK * BOK, [256]).setName('planeta21Fronty');
-  return { mapa, wypiek, skale: skaleKlebow(szum), przeplyw: polePrzeplywu() };
+  return { mapa, wypiek, skale: skaleKlebow(szum), przeplyw: polePrzeplywu(), czyste: !!wyzyny };
 }
 
 function rodzaj(pole, w, ilosc, dodatkowy) {
@@ -182,7 +197,9 @@ function pogodaFrontu(p, dir, orbita) {
   const auto = odw(dot(p.w, vec4(1)));
   const ilosc = orbita ? pole.r.mul(smoothstep(13, 30, odOsiNizu(dir).mul(p.R).add(pole.a.sub(0.5).mul(8))))
     : mix(pole.r.mul(0.26).add(0.41), pole.r.mul(0.60).add(pole.a.mul(0.65)).sub(0.14), max(pole.b, auto));
-  return rodzaj(pole, p.w, ilosc, orbita ? pole.b.mul(auto) : pole.a);
+  // Zero w obu kanałach to wyżyna bez chmur. Samo małe krycie zostawia resztki kłębów.
+  const czyste = p.czyste && odw(smoothstep(0, 0.04, pole.r.add(pole.a))).mul(auto).mul(0.6);
+  return rodzaj(pole, p.w, czyste ? ilosc.sub(czyste) : ilosc, orbita ? pole.b.mul(auto) : pole.a);
 }
 
 function odOsiNizu(dir) {
@@ -202,7 +219,7 @@ const EKSTYNKCJA = 4.3;
 // Mapa globu przy zerowej fazie wiatru. Ruch pogody i ławica nad wybranym
 // miejscem są nakładane dopiero w widoku, bez ponownego wypieku po kliknięciu.
 export function kolumnaPrzelotu(tex, R, dir) {
-  const p = { n: tex.chmury, mapa: tex.fronty.mapa, przeplyw: tex.fronty.przeplyw,
+  const p = { n: tex.chmury, mapa: tex.fronty.mapa, przeplyw: tex.fronty.przeplyw, czyste: tex.fronty.czyste,
     skale: tex.fronty.skale, wiatr: vec3(0), dryf: vec3(0), w: vec4(0), rzadkie: float(1),
     R, r0: float(1 + DOL_ORBITY), grubosc: float(GRUBOSC_ORBITY) };
   const duze = pietraOrbity(p, dir, pogoda(p, dir, true)).toVar();
@@ -473,7 +490,7 @@ export function pierzaste(p, punkt, ray, odleglosc) {
   const aC = odw(exp(cienka.mul(float(-0.105).sub(p.w.w.mul(0.62))).div(cos)))
     .mul(smoothstep(0.05, 0.26, dot(dir, ray).abs()));
   const sun = dot(dir, p.slonce);
-  const barwa = mix(vec3(1.4, 0.56, 0.26), vec3(1.24, 1.32, 1.5), smoothstep(-0.04, 0.32, sun));
+  const barwa = mix(vec3(1.4, 0.56, 0.26), barwaProfilu(p.barwy?.pierzaste, [1.24, 1.32, 1.5]), smoothstep(-0.04, 0.32, sun));
   return vec4(mix(vec3(0.029, 0.047, 0.094), barwa, smoothstep(-0.105, 0.13, sun)), aC).toVar();
 }
 
@@ -570,7 +587,7 @@ function swiatlo(p, pog, x, h, mu, faza, zenit, pole) {
   const niebo = pole ? mix(1, pole.niebo, pole.w) : float(1);
   const noc = odw(smoothstep(-0.21, -0.07, mu));
   const wysokosc = sat(h.sub(PODSTAWA).div(float(4.2).add(pog.z.mul(5)).sub(pog.y.mul(2))));
-  const ambient = mix(vec3(0.035, 0.059, 0.124), vec3(0.163, 0.243, 0.406), wysokosc)
+  const ambient = mix(barwaProfilu(p.barwy?.spod, [0.035, 0.059, 0.124]), barwaProfilu(p.barwy?.wierzch, [0.163, 0.243, 0.406]), wysokosc)
     .mul(float(0.82).add(zenit.mul(0.16))).mul(odw(pog.z.mul(0.43))).mul(odw(p.w.z.mul(0.29)));
   const cieplo = mix(vec3(1.48, 0.34, 0.13), vec3(1.12, 0.951, 0.79), smoothstep(-0.022, 0.42, mu));
   const dzien = smoothstep(-0.105, 0.19, mu);
@@ -600,7 +617,8 @@ function objetosc(p, ray, o, start, koniec, dystans, R, wynik, oko, sdf, powietr
   const kolor = vec3(0).toVar(), przez = float(1).toVar(), odlegle = float(0).toVar();
   const zmierzch = odw(smoothstep(0.015, 0.3, mu));
   const powietrze = mix(vec3(0.009, 0.018, 0.043),
-    mix(vec3(0.215, 0.396, 0.694), vec3(0.61, 0.24, 0.17), zmierzch), smoothstep(-0.22, 0.19, mu)).toVar();
+    mix(barwaProfilu(p.barwy?.powietrze, [0.215, 0.396, 0.694]), barwaProfilu(p.barwy?.zmierzch, [0.61, 0.24, 0.17]), zmierzch),
+    smoothstep(-0.22, 0.19, mu)).toVar();
   const mgla = odw(smoothstep(9, 29, oko)).mul(-0.016);
   const odOsi = p.fazaChmur.w;
   const wOku = odw(smoothstep(1, 16, odOsi)).mul(odw(dot(p.w, vec4(1)))).toVar();
@@ -643,7 +661,7 @@ function objetosc(p, ray, o, start, koniec, dystans, R, wynik, oko, sdf, powietr
   // Na ostrym brzegu nie ma sąsiedniej próbki do pary. Dzielimy dalsze
   // komórki na tym samym promieniu. Zachowujemy granice i skalę filtra.
   const para = p.dokladnaPara;
-  const kadlub = p.zmiana?.kadlub;
+  const kadlub = p.zmiana?.oknoOplywu;
   const blask = kadlub ? blaskSladu(kadlub, kadlub.xyz.sub(o), ray, cosS, dot(ray,gora)) : null;
   let limit = para ? liczba.mul(2) : liczba;
   if (kadlub) limit = limit.mul(blask.greaterThan(0).select(2,1));
@@ -782,7 +800,7 @@ function niskieZOrbity(p, o, ray, poczatek, koniec, tlo, przepuszcza, grunt, kol
       const mu = dot(pion, p.slonce).toVar();
       const cieplo = mix(vec3(1.12, 0.39, 0.18), vec3(0.92, 0.90, 0.89), smoothstep(-0.02, 0.38, mu));
       const pog = pogoda(p, pion);
-      const niebo = vec3(0.10, 0.17, 0.30).mul(odw(pog.z.mul(0.42)));
+      const niebo = barwaProfilu(p.barwy?.zOrbity, [0.10, 0.17, 0.30]).mul(odw(pog.z.mul(0.42)));
       // Jedna próbka cienia zbyt mocno podkreślała pojedyncze drobne
       // kłęby. W zwartej kolumnie doświetlenie zależy też od pułapu.
       const rdzen = zwartosc(p, pog.w);
@@ -919,6 +937,7 @@ export function chmury3D(tex, u, R, kier, dystans, tlo, lokalnie = false, przezN
   const odrocz = typeof tlo === 'function';
   const grunt = odrocz ? float(1).toVar() : null;
   const cien = odrocz && tex.chmuryLotu?.przekroj ? float(1).toVar() : null;
+  const promienie = !lokalnie && tex.chmuryLotu?.przekroj ? vec2(0).toVar() : null;
   const podloze = odrocz ? vec3(0) : tlo;
   const wynik = vec3(0).toVar();
   wynik.assign(podloze);
@@ -927,8 +946,8 @@ export function chmury3D(tex, u, R, kier, dystans, tlo, lokalnie = false, przezN
   If(widoczneChmury, () => {
     const ekran = tex.chmuryLotu;
     if (!lokalnie && ekran?.przekroj) {
-      ekran.przekroj(wynik, powietrzeDo, grunt, dystans, cien, przezNiebo);
-      if (!grunt) smugi(tex.swiatlo, u, doGlobu(u, kier), kier, u.wys.add(u.baza).mul(0.001), powietrzeDo, wynik, ekran);
+      ekran.przekroj(wynik, powietrzeDo, grunt, dystans, cien, przezNiebo, promienie);
+      if (!grunt) smugi(tex.swiatlo, u, doGlobu(u, kier), kier, u.wys.add(u.baza).mul(0.001), powietrzeDo, wynik, ekran, promienie);
       return;
     }
     const p = parametry(tex, u, R);
@@ -989,7 +1008,7 @@ export function chmury3D(tex, u, R, kier, dystans, tlo, lokalnie = false, przezN
   if (grunt) {
     tlo(wynik, grunt, cien);
     If(widoczneChmury, () => {
-      smugi(tex.swiatlo, u, doGlobu(u, kier), kier, u.wys.add(u.baza).mul(0.001), powietrzeDo, wynik, tex.chmuryLotu);
+      smugi(tex.swiatlo, u, doGlobu(u, kier), kier, u.wys.add(u.baza).mul(0.001), powietrzeDo, wynik, tex.chmuryLotu, promienie);
     });
   }
   return wynik;

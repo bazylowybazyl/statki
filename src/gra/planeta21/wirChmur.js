@@ -153,7 +153,7 @@ export function wirChmur(k, transformacja, mapa) {
     return obejmuje(a.add(d.mul(t)));
   }
 
-  return { ustaw, wyczysc, krok, tor, pole, przeplyw, przecina, obejmuje, kadlub,
+  return { ustaw, wyczysc, krok, tor, pole, przeplyw, przecina, obejmuje, oknoOplywu: kadlub,
     aktywny: () => r2.greaterThan(0), pionowyZasieg: 1.65, siatkaSwiatla: true,
     gestosc: (km, baza, odczyt, ruch) => baza.mul(ruch.w) };
 }

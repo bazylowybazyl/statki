@@ -7,6 +7,7 @@ import {
 } from 'three/tsl';
 import { smooth } from './pole.js';
 import { PODSTAWA, STROP } from './poleChmur.js';
+import { BARWY_SMUG, barwaProfilu } from './profil.js';
 
 const BOK = 384, KROK = 0.125, ROZMIAR = BOK * KROK;
 export const ZASIEG_SMUG = 21;
@@ -19,7 +20,7 @@ export function mapaSwiatla(u, R, parametry, gestosc) {
   mapa.minFilter = mapa.magFilter = LinearFilter;
   mapa.generateMipmaps = false;
   const X = os(), Y = os(), S = os(), srodek = uniform(new Vector2()), uv = uniform(new Vector2());
-  const waga = uniform(0);
+  const waga = u.wspolne ? u.wspolne.wez('waga smug', () => uniform(0)) : uniform(0);
   const granice = u.wycinki ? uniform(new Vector4(-1, -1, 2, 2)) : null;
   const wypiek = Fn(() => {
     const id = uvec2(instanceIndex.mod(BOK), instanceIndex.div(BOK));
@@ -175,9 +176,9 @@ export function rozproszenieLotu(m, u, ray, kier, oko, koniec) {
   return suma;
 }
 
-export function smugi(m, u, ray, kier, oko, koniec, wynik, ekran = null) {
+export function smugi(m, u, ray, kier, oko, koniec, wynik, ekran = null, gotowe = null) {
   If(m.waga.greaterThan(0).and(koniec.greaterThan(0.025)), () => {
-    const suma = ekran?.smugi ? ekran.smugi() : rozproszenie(m, u, ray, kier, oko, koniec);
+    const suma = ekran?.smugi ? ekran.smugi(gotowe) : rozproszenie(m, u, ray, kier, oko, koniec);
     nalozSmugi(u, kier, koniec, suma, wynik);
   });
 }
@@ -193,8 +194,8 @@ export function nalozSmugi(u, kier, koniec, suma, wynik) {
   // Pod niską pokrywą daleki grunt i niebo zbiegają się do barwy
   // rozproszonego światła. Prześwity nadal świecą na tym tle.
   const dal = smoothstep(13, ZASIEG_SMUG, koniec).mul(odw(smoothstep(0.02, 0.13, kier.z.abs())));
-  const mgliste = vec3(0.036, 0.043, 0.061).add(barwa.mul(pow(cos, 7).mul(0.014)));
-  const przygaszone = mix(wynik, ton.mul(vec3(0.95, 0.99, 1.18)), odw(cien).mul(0.62)).mul(cien);
+  const mgliste = barwaProfilu(u.profil?.chmury?.smugi, BARWY_SMUG.smugi).add(barwa.mul(pow(cos, 7).mul(0.014)));
+  const przygaszone = mix(wynik, ton.mul(barwaProfilu(u.profil?.chmury?.podSmugami, BARWY_SMUG.podSmugami)), odw(cien).mul(0.62)).mul(cien);
   const tlo = mix(przygaszone, mgliste, dal.mul(odw(cien)).mul(0.86));
   // Jasność popołudniowego nieba zawiera już rozpraszanie przy
   // bezchmurnym Słońcu. Wydobywamy kontrast światła wśród cieni.

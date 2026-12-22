@@ -1,7 +1,7 @@
 # Zlecenie: planeta „seamless” po przeglądzie etapu 1 (2026-12-13)
 
 Dla: Astra, która prowadzi prototyp `dema/planeta-seamless.html`. Autor: Fable, przegląd na prośbę użytkownika.
-Zasady repo: `AGENTS.md`; reguły obszaru: `planeta-z-bliska`, `generator-planet`, `webgpu-tsl`.
+Zasady repo: `AGENTS.md`; reguły obszaru: `planeta-seamless`, `generator-planet`, `webgpu-tsl`.
 
 ## Po co to jest
 

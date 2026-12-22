@@ -21,6 +21,15 @@ export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
         // zapylona atmosfera wysuszonej Ziemi: mgiełka płowa (pył), słabiej gasi błękit niż czyste powietrze
         haze: { strength: 0.8, color: [0.80, 0.72, 0.60], beta: [0.06, 0.085, 0.12] },
         menuAir: { ext: [0.028, 0.040, 0.064], day: [0.66, 0.62, 0.62] } },
+    // Ta sama Ziemia bez wypalonego gryzu, dla lotu w prawdziwej skali (scripts/planety/ziemia-lot.py). Gryz wycina
+    // i cieniuje src/3d/ziemiaLot/, więc jego wielkość nie wymaga nowego wypieku.
+    earthLot: { day: 'assets/planety/solar/earth/earth_lot_color.jpg', night: 'assets/planety/solar/earth/earth_lot_night.jpg',
+        spec: 'assets/planety/solar/earth/earth_lot_water.jpg', normal: 'assets/planety/solar/earth/earth_lot_normal.jpg',
+        clouds: 'assets/planety/solar/earth/earth_lot_clouds.jpg', pit: false,
+        haze: { strength: 0.8, color: [0.80, 0.72, 0.60], beta: [0.06, 0.085, 0.12] } },
+    // Luna w skali lotu (`src/gra/planeta21/planetyLotu.js`) ma materiał planety, te same mapy co księżyc przy Ziemi.
+    lunaLot: { day: 'assets/planety/solar/moons/luna_hf_color.jpg', night: 'assets/planety/solar/moons/luna_hf_night.jpg',
+        normal: 'assets/planety/solar/moons/luna_hf_normal.jpg' },
     // Mars w trakcie terraformacji: ocean północny, morza Hellas i Argyre, zieleń; gęstsze powietrze (mgiełka
     // mocniej niż dziś, nadal błękitne zachody — beta z większym R)
     mars: { day: 'assets/planety/solar/mars/mars_hf_color.jpg', night: 'assets/planety/solar/mars/mars_hf_night.jpg',

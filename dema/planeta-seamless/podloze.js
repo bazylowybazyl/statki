@@ -97,9 +97,12 @@ export function mapaPodloza(zbocze = false) {
   return kafel;
 }
 
+// [oktawa, okres, siła]. Całkowite dzielniki OKRES gwarantują tę samą fazę po zawinięciu.
+const WARSTWY = [[4, 6, 0.72], [7, 8, 0.73], [9, 4, 0.62], [11, 3, 0.71], [14, 4, 0.92]];
+
 // Rzuty ważone kierunkiem na kuli. Zmiana osi dominującej i przejście
 // przez biegun są ciągłe. Używamy pochodnych pozycji sprzed rozgałęzień.
-export function faktura(u, delta, dir, dx, dy, piksel, adresOktawy, odbij) {
+export function faktura(u, delta, dir, dx, dy, piksel, adresOktawy, odbij, warstwy = WARSTWY) {
   const spadek = vec3(0).toVar(), ton = float(0).toVar(), plyty = float(0).toVar();
   function warstwa(i, okres, sila) {
     const bok = SKALE[i] * okres;
@@ -118,12 +121,7 @@ export function faktura(u, delta, dir, dx, dy, piksel, adresOktawy, odbij) {
       plyty.addAssign(a.w.add(b.w).add(c.w).mul(k));
     });
   }
-  // Całkowite dzielniki OKRES gwarantują tę samą fazę po zawinięciu.
-  warstwa(4, 6, 0.72);
-  warstwa(7, 8, 0.73);
-  warstwa(9, 4, 0.62);
-  warstwa(11, 3, 0.71);
-  warstwa(14, 4, 0.92);
+  for (const w of warstwy) warstwa(...w);
   const nachylenie = vec3(dot(spadek, u.E), dot(spadek, u.N), dot(spadek, u.Z));
   return { nachylenie, ton, plyty };
 }

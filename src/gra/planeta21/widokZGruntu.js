@@ -1,6 +1,6 @@
 // Obserwator stoi na powierzchni. Alt lub Y oddaje sterowanie poprzedniej
 // kamerze. Zmieniamy wyłącznie kadr, bez przestawiania okrętu czy pogody.
-import { geografia, osieGlobu } from '../../game/planeta21/uklad.js';
+import { geografia, gestoscPowietrza, osieGlobu } from '../../game/planeta21/uklad.js';
 import { bazaWolnej, kwaternionBazy, przelaczTryb, zastosujKadr } from '../kamera.js';
 
 const DEG = 180/Math.PI;
@@ -29,11 +29,12 @@ export function widokZGruntu(planeta, grunt) {
   }
 
   function wlacz(k, s, rama, u) {
-    if (!rama || !s || s.h > WYSOKOSC_OBSERWACJI || aktywny) return false;
+    if (!rama || !s || (s.nad ?? s.h) > WYSOKOSC_OBSERWACJI || aktywny) return false;
     const { x, y, R } = planeta;
     const a = rama.pos[0]+u.X-x, b = rama.pos[1]+u.Y+y, c = rama.pos[2];
     const d = Math.sqrt(a*a+b*b+c*c);
-    if (d < R-3000 || d > R+WYSOKOSC_OBSERWACJI+500) return false;
+    const gruntPodOkretem = s.h - (s.nad ?? s.h);
+    if (d < R-3000 || d > R+gruntPodOkretem+WYSOKOSC_OBSERWACJI+500) return false;
     const nx = a/d, ny = b/d, nz = c/d;
     // Kilkaset metrów za końcem skrzydła, żeby nie patrzeć w spód kadłuba.
     const bx = rama.R[1], by = rama.R[4], bz = rama.R[7];
@@ -52,7 +53,9 @@ export function widokZGruntu(planeta, grunt) {
     zapamietaj(k,poprzedni);
     przelaczTryb(k,'wolna');
     k.az = k.azCel = Math.atan2(-e,n)*DEG;
-    k.kat = k.katCel = Math.atan2(Math.max(1650,4300-h),845)*DEG;
+    // Pod niebem z chmurami patrzymy w ich pułap nad okrętem, w próżni na sam okręt.
+    const pulap = gestoscPowietrza(planeta) > 0 ? Math.max(1650,4300-h) : Math.max(130,s.nad ?? s.h);
+    k.kat = k.katCel = Math.atan2(pulap,845)*DEG;
     k.zoom = k.zoomCel = 1;
     aktywny = true;
     return true;
@@ -63,7 +66,7 @@ export function widokZGruntu(planeta, grunt) {
   }
   function ustaw(k, s, kule) {
     if (!aktywny) return false;
-    if (!s || s.h > WYSOKOSC_OBSERWACJI+2000) { wylacz(k); return false; }
+    if (!s || (s.nad ?? s.h) > WYSOKOSC_OBSERWACJI+2000) { wylacz(k); return false; }
     const c = k.cam;
     bazaWolnej(k.az,90+k.kat,c);
     obroc(osie,c.prawo); obroc(osie,c.gora); obroc(osie,c.przod);

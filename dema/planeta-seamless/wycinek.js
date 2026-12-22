@@ -66,7 +66,7 @@ const doPasa = i => i ? (2 * i - 1) * BOK * 3 : 0;
 // Atlas liczy grunt i jego głębię. Jedna instancja to 16 kierunków
 // z dodatkowym skrajnym wierzchołkiem. Zakres instancji przycina azymut,
 // zakres indeksów przycina promień w obu rysunkach bez zmiany siatki.
-export function wycinkiLotu(R) {
+export function wycinkiLotu(R, szczyt = 24000) {
   const geo = new InstancedBufferGeometry();
   const { pozycje, indeks } = pierscienie(BOK + 1, PASY);
   const kroki = new Uint16Array(doPasa(PASY));
@@ -91,6 +91,8 @@ export function wycinkiLotu(R) {
   const kat = instanceIndex.mul(BOK).add(baza).add(uint(positionGeometry.x)).mod(KATY);
   const pozycja = vec3(kierunki.element(kat), positionGeometry.z);
   const kadr = stozek();
+  // Jak głęboko pod poziom morza schodzi rysowany grunt [m]. Wykop po wraku sięga niżej niż najniższa tafla.
+  const zakres = { dol: 200 };
   function ustaw(kamera, wys, pod) {
     kadr.ustaw(kamera);
     baza.value = kadr.od * BOK;
@@ -98,20 +100,20 @@ export function wycinkiLotu(R) {
     const dal = zasieg(R, wys), h = wys + pod, start = 0.12 * wys;
     const log = Math.log1p(dal / start);
     // Dolna granica z rzutu na poziomy kierunek patrzenia. Nawet przy
-    // szczycie na 24 km rzut jest co najmniej (h − 24000) * minTan.
-    const blisko = (h - 24000) * kadr.minTan / (1 + 24000 / R);
+    // najwyższym szczycie rzut jest co najmniej (h − szczyt) * minTan.
+    const blisko = (h - szczyt) * kadr.minTan / (1 + szczyt / R);
     const od = blisko > 0 ? Math.max(0, Math.floor(Math.log1p(blisko / start) * PASY / log) - 2) : 0;
     // Do 0,35 rad rzut poziomy łuku s przekracza 0,96s, także wewnątrz
-    // trójkąta. Spadek do najniższej tafli to najwyżej h + 200 + s²/2R.
+    // trójkąta. Spadek do najniższej tafli to najwyżej h + dol + s²/2R.
     // Zostawiamy dodatkowo dwa pierścienie z każdej strony.
     const spadek = 0.96 * kadr.mu - dal / (2 * R);
     let doIdx = PASY;
-    if (spadek > 0 && dal <= R * 0.35 && h > -200) {
-      const kres = (h + 200) / spadek;
+    if (spadek > 0 && dal <= R * 0.35 && h > -zakres.dol) {
+      const kres = (h + zakres.dol) / spadek;
       doIdx = Math.min(PASY, Math.ceil(Math.log1p(kres / start) * PASY / log) + 2);
     }
     const i = doPasa(Math.min(od, PASY));
     geo.setDrawRange(i, Math.max(0, doPasa(doIdx) - i));
   }
-  return { geo, kadr, pozycja, ustaw };
+  return { geo, kadr, pozycja, zakres, ustaw };
 }

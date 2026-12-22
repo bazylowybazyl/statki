@@ -23,7 +23,9 @@
 // hipercruise'u — hipercruise z celem (wyjście przed punktem, ślizg, hamulec), krótszy — dolot autopilotem bojowym.
 // W skoku i w hipercruise'ie okręt jest PROWADZONY KINEMATYCZNIE (prędkość i obrót ciała z automatu, bez modelu lotu)
 // i jest „duchem” — bez zderzeń (decyzja 2026-10-11: „warp ma być niewrażliwy”).
-// Układ: FIZYKA (X wschód, Y północ, Z w górę; kurs yaw od +X przeciwnie do zegara).
+// Skok liczy WYSOKOŚĆ (2026-12-22): kierunek, plan, wyjście i ślizg są w 3D, dziób pochyla się ku celowi (`wyj.kat`), więc
+// podróż znad bieguna planety też kończy się w punkcie dolotu, a trasa może iść górą.
+// Układ: FIZYKA (X wschód, Y północ, Z w górę; kurs yaw od +X przeciwnie do zegara, kat — dziób nad poziomem).
 // ============================================================
 import { WARP_DRIVE, warpDriveSpeed, hypercruiseSpec, playerHullDrives, HYPERCRUISE_TUNE } from '../../data/driveModes.js';
 import {
@@ -39,7 +41,7 @@ import {
   hypercruiseStopDistance, HC_SPOOL, HC_ACTIVE, HC_DROP, HC_IDLE
 } from '../../game/flight/hypercruise.js';
 import { hypercruiseLegSpool } from '../../data/driveModes.js';
-import { planujTrase, punktPrzyCiele, promienDoKuli, TRASA } from './trasa.js';
+import { kuleTrasy, planujTrase, punktPrzyCiele, promienDoKuli, TRASA } from './trasa.js';
 
 const DEG = Math.PI / 180;
 const zawin = (a) => { a %= 2 * Math.PI; if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -67,9 +69,17 @@ export const NAPED = Object.freeze({
   rampaPoZatrzymaniu: WARP_EXIT.settle + 0.3,
   /** [s] komunikat w HUD */
   komunikatS: 5,
-  /** wysokość w podróży: prowadzenie kinematyczne ku z celu [1/s] i sufit prędkości pionowej [j/s]; lot zwykły — R / F
-   *  autopilota poza pasem ± `pionTol` [j.] */
-  pionK: 1.5, pionMaks: 20000, pionTol: 60
+  /** wysokość w locie zwykłym: R / F autopilota poza pasem ± `pionTol` [j.]; tempo i hamowanie pionu jak `PION` w `lot.js` */
+  pionTol: 60, pionLot: 280, pionHamuj: 240,
+  /** [j.] najwyższy błąd wysokości przy końcu odcinka (resztę zdejmuje dolot) */
+  przylotZ: 150,
+  /** [rad] największe pochylenie dzioba w podróży (dalej kurs jest nieokreślony), odchyłka pochylenia przed skokiem i kąt,
+   *  poniżej którego dziób zostaje w poziomie */
+  maksKat: 82 * DEG, stozekKata: 6 * DEG, minKat: 0.2 * DEG,
+  /** skok kursem idzie za pochylonym dziobem tylko poza płaszczyzną gry (|z| powyżej tylu j.) i od tego pochylenia */
+  plaszczyzna: 1000, katSkoku: 2 * DEG,
+  /** skok zaczęty bliżej niż tyle promieni omijania od dużej planety nie zwalnia przy niej */
+  znadCiala: 1.5
 });
 
 /**
@@ -91,11 +101,25 @@ export function drogaPoWyjsciu(v0, model, dt = 1 / 60) {
   return { droga: s.x, slizg, czas: t, czasSlizgu: tSlizg };
 }
 
+/** Kroki tabeli ślizgu po wyjściu ze skoku: pochylenie 0…90° co 5°. */
+const KROKI_SLIZGU = 18;
+
+/** Droga ślizgu i hamowania po wyjściu z pędem `v0` pod kątem do poziomu: tabela [w poziomie, w pionie] co 5° [j.]. */
+export function slizgPoWyjsciu(v0, model) {
+  const t = new Float64Array(2 * (KROKI_SLIZGU + 1));
+  for (let i = 0; i <= KROKI_SLIZGU; i++) {
+    const kat = i / KROKI_SLIZGU * Math.PI / 2, vz = v0 * Math.sin(kat);
+    t[2 * i] = model ? drogaPoWyjsciu(v0 * Math.cos(kat), model).droga : 0;
+    t[2 * i + 1] = model ? vz * vz / (2 * NAPED.pionHamuj) : 0;
+  }
+  return t;
+}
+
 /** Nowy stan wyjścia z warpa / hipercruise'u dla migawki (pola jak `warp` gry — czyta je obraz skoku strony). */
 function nowyWarp(chargeTime) {
   return {
-    state: 'idle', charge: 0, chargeTime, chargeAngle: NaN, dir: { x: 1, y: 0 }, speed: 0, cruise: 0, zone: 1, flybyFactor: 1,
-    v: 0, prog: 0, vStart: 0, koniec: null, cialoCelu: null, kickT: -1, planCzas: 0, rodzaj: '', exitRamp: null, slide: false,
+    state: 'idle', charge: 0, chargeTime, chargeAngle: NaN, kat: 0, dir: { x: 1, y: 0, z: 0 }, speed: 0, cruise: 0, zone: 1, flybyFactor: 1,
+    v: 0, prog: 0, vStart: 0, koniec: null, cel: { x: 0, y: 0, z: 0 }, cialoCelu: null, cialoStartu: null, kickT: -1, planCzas: 0, rodzaj: '', exitRamp: null, slide: false,
     vExit: 0
   };
 }
@@ -129,6 +153,7 @@ export class NapedGracza {
     this.vWyjscia = WARP_EXIT_MOMENTUM.k * (this.spec?.maxSpeed || 500);
     this.model = o.model || null;
     this.poWarpie = this.model ? drogaPoWyjsciu(this.vWyjscia, this.model) : { droga: 0, slizg: 0, czas: 0, czasSlizgu: 0 };
+    this.slizg = slizgPoWyjsciu(this.vWyjscia, this.model);
     this.poHiperze = this.model ? drogaPoWyjsciu(HYPERCRUISE_TUNE.exitSpeed, this.model) : { droga: 0, slizg: 0, czas: 0 };
     this.kule = [];
     this.pas = null;              // { x, y, r0, r1 } — pierścień pasa asteroid (strefa warpa × 0,8)
@@ -143,7 +168,9 @@ export class NapedGracza {
     this.blokadaSilnikow = false;
     this.czas = 0;
     // wyjście kroku (czyta wpięcie w scenę)
-    this.wyj = { kinematyka: false, vx: 0, vy: 0, vz: 0, omega: 0, duch: false, stery: null };
+    this.wyj = { kinematyka: false, vx: 0, vy: 0, vz: 0, omega: 0, kat: 0, duch: false, stery: null };
+    this._hiperCel = null; this._hiperKat = 0;     // odcinek hipercruise'u: punkt (3D) i pochylenie dzioba
+    this._kier = { d: 0, poziom: 0, dz: 0, kurs: 0, kat: 0 };
     this._stery = { naprzod: false, wstecz: false, lewo: false, prawo: false, bokL: false, bokP: false, gora: false, dol: false, dopalacz: false };
     this._ray = { t: Infinity, kula: null };
     this.licz = { skoki: 0, hiper: 0, podroze: 0 };
@@ -293,15 +320,16 @@ export class NapedGracza {
 
   // ------------------------------------------------------------------------------------------ krok
   /**
-   * Krok 60 Hz. stan = { x, y, z, vx, vy, vz, yaw, omega } okrętu gracza (fizyka, ciało główne); reka — stery gracza
-   * z rozkazu strony (`naprzod`, …). Wynik w `this.wyj`: kinematyka (prędkość i obrót z automatu, bez modelu lotu),
-   * duch (bez zderzeń), stery (autopilot — zastępują stery gracza w modelu lotu tego kroku) albo nic.
+   * Krok 60 Hz. stan = { x, y, z, vx, vy, vz, yaw, omega, kat } okrętu gracza (fizyka, ciało główne; kat — dziób nad
+   * poziomem [rad]); reka — stery gracza z rozkazu strony (`naprzod`, …). Wynik w `this.wyj`: kinematyka (prędkość i obrót
+   * z automatu, bez modelu lotu), kat (pochylenie dzioba, do którego prowadzi scena), duch (bez zderzeń), stery (autopilot —
+   * zastępują stery gracza w modelu lotu tego kroku) albo nic.
    */
   krok(stan, reka, dt) {
     this.czas += dt;
     this._stan = stan;
     const o = this.wyj;
-    o.kinematyka = false; o.duch = false; o.stery = null; o.omega = stan.omega;
+    o.kinematyka = false; o.duch = false; o.stery = null; o.omega = stan.omega; o.kat = 0;
     o.vx = stan.vx; o.vy = stan.vy; o.vz = stan.vz;
     if (this.komunikat && this.czas - this.komunikat.t > NAPED.komunikatS) this.komunikat = null;
     if (!shipPowerOn(this._gracz) || engineBlocksDrive(this._gracz)) return o;
@@ -311,12 +339,16 @@ export class NapedGracza {
     else if (z === 'anulujLadowanie' && this.warp.state === 'charging') { this.warp.state = 'idle'; this.warp.charge = 0; if (this.podroz) this._koniecPodrozy(false, 'przerwane'); }
     else if (z === 'wyjdzHiper') dropHypercruise(this.hc, 'manual', false);
     else if (z === 'skokKursem') this._skokKursem(stan);
-    else if (z === 'hiperKursem') { if (this.podroz) this._koniecPodrozy(false, 'hipercruise ręczny'); this._hcSkala(this.skala); engageHypercruise(this.hc, {}); this.licz.hiper++; this._hiperRecznie = true; }
+    else if (z === 'hiperKursem') { if (this.podroz) this._koniecPodrozy(false, 'hipercruise ręczny'); this._hcSkala(this.skala); this._hiperKat = this._katDziobu(stan); engageHypercruise(this.hc, {}); this.licz.hiper++; this._hiperRecznie = true; }
     if (this._startPodrozy) { this._startPodrozy = false; this._zacznijPodroz(stan); }
     // stery ręczne przejmują lot zwykły podróży (cel zostaje); skok i hipercruise — nietykalne (S w hipercruise'ie = wyjście)
-    const rece = reka && (reka.naprzod || reka.wstecz || reka.lewo || reka.prawo || reka.bokL || reka.bokP);
+    const rece = reka && (reka.naprzod || reka.wstecz || reka.lewo || reka.prawo || reka.bokL || reka.bokP ||
+      reka.dziobGora || reka.dziobDol || reka.beczkaL || reka.beczkaP);
     const nietykalny = this.warp.state !== 'idle' || this._prowadzi() || this.hc.state === HC_SPOOL;
     if (rece && this.podroz && !nietykalny) this._koniecPodrozy(false, 'stery ręczne');
+    // kurs z momentu dysz (gracz): bez dysz zwrotu w którąś stronę autopilot nie obróci albo nie zatrzyma okrętu
+    const aK = this.alfaKursu;
+    if (aK && this.podroz && !nietykalny && !(aK[0] > 0 && aK[1] > 0)) { this._koniecPodrozy(false, 'dysze zwrotu rozbite'); this._zglos('TRAVEL TO: dysze zwrotu rozbite'); }
     if (reka && reka.wstecz && this.hc.state === HC_ACTIVE && !this.podroz) dropHypercruise(this.hc, 'brake', false);
 
     this._krokWarpa(stan, dt);
@@ -332,6 +364,16 @@ export class NapedGracza {
     return o;
   }
 
+  /** Kierunek ku punktowi `q`: odległość 3D i pozioma, kurs i pochylenie. Prawie w pion kurs zostaje (kąt z resztek skacze). */
+  _ku(s, q) {
+    const k = this._kier, dx = q.x - s.x, dy = q.y - s.y, dz = (q.z || 0) - s.z;
+    k.dz = dz; k.poziom = Math.sqrt(dx * dx + dy * dy); k.d = Math.sqrt(k.poziom * k.poziom + dz * dz);
+    k.kurs = k.poziom > 0.02 * k.d ? Math.atan2(dy, dx) : s.yaw;
+    const kat = Math.atan2(dz, k.poziom);
+    k.kat = Math.abs(kat) < NAPED.minKat ? 0 : Math.max(-NAPED.maksKat, Math.min(NAPED.maksKat, kat));
+    return k;
+  }
+
   /** Automat prowadzi okręt kinematycznie (skok, rampa, hipercruise w locie / wyjściu). */
   _prowadzi() {
     const w = this.warp;
@@ -339,11 +381,30 @@ export class NapedGracza {
   }
 
   // --- warp ---
-  /** Start ładowania skoku do punktu `koniec` (fizyka) z kursem `kat`; cialo — kula celu (zwolnienie bez niej). */
-  _zacznijLadowanie(koniec, kat, rodzaj, cialo = null) {
+  /** Start ładowania skoku do punktu `koniec` (fizyka, 3D); cialo — kula celu (zwolnienie bez niej). */
+  _zacznijLadowanie(s, koniec, rodzaj, cialo = null) {
     const w = this.warp;
-    w.state = 'charging'; w.charge = 0; w.chargeAngle = kat; w.koniec = { x: koniec.x, y: koniec.y, z: koniec.z || 0 };
+    w.state = 'charging'; w.charge = 0; w.koniec = { x: koniec.x, y: koniec.y, z: koniec.z || 0 };
     w.cialoCelu = cialo; w.rodzaj = rodzaj; w.exitRamp = null; w.slide = false;
+    this._celujSkok(s);
+    const k = this._ku(s, w.cel);
+    w.chargeAngle = k.kurs; w.kat = k.kat;
+  }
+
+  /**
+   * Punkt, w którym kończy się rampa wyjścia (`warp.cel`): od celu skoku odejmujemy ślizg i hamowanie modelu lotu, osobno
+   * w poziomie i w pionie, bo pion hamują dysze pionowe. Zależy od pochylenia lotu, więc liczy się go kolejnymi przybliżeniami.
+   */
+  _celujSkok(s) {
+    const w = this.warp, q = w.koniec, c = w.cel, T = this.slizg;
+    c.x = q.x; c.y = q.y; c.z = q.z;
+    for (let i = 0; i < 3; i++) {
+      const dx = c.x - s.x, dy = c.y - s.y, dz = c.z - s.z, h = Math.sqrt(dx * dx + dy * dy);
+      const f = Math.atan2(Math.abs(dz), h) / (Math.PI / 2) * KROKI_SLIZGU, j = Math.min(KROKI_SLIZGU - 1, Math.floor(f)), u = f - j;
+      const poziom = T[2 * j] + (T[2 * j + 2] - T[2 * j]) * u, pion = T[2 * j + 1] + (T[2 * j + 3] - T[2 * j + 1]) * u;
+      if (h > 1e-6) { c.x = q.x - dx / h * poziom; c.y = q.y - dy / h * poziom; }
+      c.z = q.z - Math.sign(dz) * pion;
+    }
   }
 
   _krokWarpa(s, dt) {
@@ -351,35 +412,33 @@ export class NapedGracza {
     if (w.state === 'charging') {
       w.charge += dt;
       // dziób dociąga się do kursu skoku; ruch postępowy trwa (kinematycznie — model lotu nie walczy z obrotem)
-      o.kinematyka = true;
+      o.kinematyka = true; o.kat = w.kat;
       o.omega = warpChargeTurn(s.yaw, s.omega, w.chargeAngle, NAPED.obrotLadowania, dt);
       if (w.charge >= w.chargeTime) this._kop(s);
       return;
     }
     if (w.state === 'active') {
-      const dx = w.koniec.x - s.x, dy = w.koniec.y - s.y;
-      const reszta = dx * w.dir.x + dy * w.dir.y;
+      const reszta = (w.cel.x - s.x) * w.dir.x + (w.cel.y - s.y) * w.dir.y + (w.cel.z - s.z) * w.dir.z;
       // wejście (smoothstep) i gonienie prędkości przelotowej × strefa × przelot przy ciałach (jak simulateWarpLeg)
       const prog = Math.min(1, w.prog + dt / 0.9);
       const ease = prog * prog * (3 - 2 * prog);
       const zone = this._strefa(s.x, s.y);
-      const fb = this._przelot(s.x, s.y, w.dir.x, w.dir.y, w.cialoCelu);
+      const fb = this._przelot(s, w.dir, w.cialoCelu, w.cialoStartu);
       const vmax = w.cruise * warpSpeedFactor(zone, fb);
       const vs = Math.min(w.vStart, vmax);
       const vNext = w.v + (vs + (vmax - vs) * ease - w.v) * Math.min(1, 6 * dt);
       // WYJŚCIE Z WYPRZEDZENIEM KROKU (przegląd 12-14): przy 400 tys. j/s krok to ~6,7 tys. j. — sprawdzenie przed ruchem
       // przestrzeliwało punkt wyjścia. Gdy po tym kroku zostałoby mniej niż droga rampy + ślizgu, wyjście TERAZ z prędkością
       // początku rampy dobraną tak, żeby rampa + ślizg skończyły się dokładnie w punkcie (najwyżej ~5% ponad bieżącą).
-      const zapas = this.poWarpie.droga;
-      if (reszta - vNext * dt <= this._drogaRampy(vNext, dt) + zapas) {
-        w.v = this._v0Rampy(reszta - zapas, vNext, dt);
+      if (reszta - vNext * dt <= this._drogaRampy(vNext, dt)) {
+        w.v = this._v0Rampy(reszta, vNext, dt);
         this._wyjscieWarp(s);
       } else {
         w.prog = prog; w.zone = zone; w.flybyFactor = fb;
         w.v = vNext;
         w.speed = w.v;
-        o.kinematyka = true; o.duch = true;
-        o.vx = w.dir.x * w.v; o.vy = w.dir.y * w.v; o.vz = this._pionKu(w.koniec.z, s.z); o.omega = 0;
+        o.kinematyka = true; o.duch = true; o.kat = w.kat;
+        o.vx = w.dir.x * w.v; o.vy = w.dir.y * w.v; o.vz = w.dir.z * w.v; o.omega = 0;
         return;
       }
     }
@@ -388,8 +447,8 @@ export class NapedGracza {
       r.age += dt;
       const p = sampleWarpExitRamp(r, r.age, this._probka || (this._probka = {}));
       w.v = p.speed; w.speed = p.speed;
-      o.kinematyka = true; o.duch = true;
-      o.vx = r.dirX * p.speed; o.vy = r.dirY * p.speed; o.vz = w.koniec ? this._pionKu(w.koniec.z, s.z) : 0; o.omega = 0;
+      o.kinematyka = true; o.duch = true; o.kat = w.kat;
+      o.vx = r.dirX * p.speed; o.vy = r.dirY * p.speed; o.vz = r.dirZ * p.speed; o.omega = 0;
       if (r.age >= r.tHalt) {
         r.active = false; r.age = r.tHalt;
         w.slide = r.vEnd > (this.spec?.maxSpeed || 500) + 1;
@@ -420,19 +479,24 @@ export class NapedGracza {
   _kop(s) {
     const w = this.warp;
     w.state = 'active';
-    w.dir.x = Math.cos(w.chargeAngle); w.dir.y = Math.sin(w.chargeAngle);
+    // kurs z miejsca kopu (w ładowaniu okręt jeszcze płynie), więc skok trafia w punkt także po starcie w ruchu
+    this._celujSkok(s);
+    const dx = w.cel.x - s.x, dy = w.cel.y - s.y, dz = w.cel.z - s.z, dist = Math.sqrt(dx * dx + dy * dy + dz * dz), D = w.dir;
+    if (dist > 1e-6) { D.x = dx / dist; D.y = dy / dist; D.z = dz / dist; }
+    else { D.x = Math.cos(w.chargeAngle); D.y = Math.sin(w.chargeAngle); D.z = 0; }
     w.vStart = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
     w.v = w.vStart; w.prog = 0; w.kickT = this.czas;
-    const dx = w.koniec.x - s.x, dy = w.koniec.y - s.y;
-    const dist = Math.max(0, dx * w.dir.x + dy * w.dir.y - this.poWarpie.droga);
     // ciała po drodze (bez celu) względem punktu skoku: zwolnienie przy mijanych; strefa pasa wzdłuż kursu
+    // Bez planety, znad której okręt rusza: przy dużej kuli cały objazd leży w jej strefie zwolnienia i trwałby kilka razy dłużej.
     const bodies = [];
+    w.cialoStartu = null;
     for (const k of this.kule) {
       if (k === w.cialoCelu) continue;
-      const ox = k.x - s.x, oy = k.y - s.y;
-      bodies.push({ along: ox * w.dir.x + oy * w.dir.y, lateral: oy * w.dir.x - ox * w.dir.y, r: k.R, reach: 0 });
+      const ox = k.x - s.x, oy = k.y - s.y, oz = k.z - s.z, along = ox * D.x + oy * D.y + oz * D.z;
+      if (k.ladowanie && ox * ox + oy * oy + oz * oz < (k.rOmin * NAPED.znadCiala) ** 2) { w.cialoStartu = k; continue; }
+      bodies.push({ along, lateral: Math.sqrt(Math.max(0, ox * ox + oy * oy + oz * oz - along * along)), r: k.R, reach: 0 });
     }
-    const zone = (d) => this._strefa(s.x + w.dir.x * d, s.y + w.dir.y * d);
+    const zone = (d) => this._strefa(s.x + D.x * d, s.y + D.y * d);
     const plan = planWarpCruise({ dist, v0: w.vStart, hullLength: this.dlugosc, bodies, zone }, this.tuneSkoku);
     w.cruise = plan.speed; w.planCzas = plan.target;
     w.speed = w.v;
@@ -444,15 +508,19 @@ export class NapedGracza {
   _wyjscieWarp(s) {
     const w = this.warp;
     w.state = 'idle';
-    w.exitRamp = createWarpExitRamp({ v0: w.v, hullLength: this.dlugosc, dirX: w.dir.x, dirY: w.dir.y, startTime: this.czas, vEnd: this.vWyjscia });
+    w.exitRamp = createWarpExitRamp({ v0: w.v, hullLength: this.dlugosc, startTime: this.czas, vEnd: this.vWyjscia });
+    w.exitRamp.dirX = w.dir.x; w.exitRamp.dirY = w.dir.y; w.exitRamp.dirZ = w.dir.z;
     w.vExit = this.vWyjscia;
     if (this.podroz) this.podroz.etap = 'rampa';
   }
 
-  /** Skok kursem (bez celu): w dziób, do 400 tys. j., koniec przed pierwszą kulą na kursie. */
+  /**
+   * Skok kursem (bez celu): w dziób, do 400 tys. j., koniec przed pierwszą kulą na kursie. W płaszczyźnie gry zostaje na
+   * swojej wysokości, przy planecie (poza płaszczyzną) idzie za pochylonym dziobem.
+   */
   _skokKursem(s) {
-    const dx = Math.cos(s.yaw), dy = Math.sin(s.yaw);
-    const r = promienDoKuli(s.x, s.y, 0, dx, dy, 0, this.kule, this._ray);
+    const kat = this._katDziobu(s), c = Math.cos(kat), dx = Math.cos(s.yaw) * c, dy = Math.sin(s.yaw) * c, dz = Math.sin(kat);
+    const r = promienDoKuli(s.x, s.y, s.z, dx, dy, dz, this.kule, this._ray);
     let d = this.skokKursem;
     if (r.kula && r.t < Infinity) d = Math.min(d, r.t - NAPED.zapasKuli);
     if (d < NAPED.minWarp) {
@@ -460,19 +528,23 @@ export class NapedGracza {
       return;
     }
     if (this.podroz) this._koniecPodrozy(false, 'skok ręczny');
-    this._zacznijLadowanie({ x: s.x + dx * d, y: s.y + dy * d, z: s.z }, s.yaw, 'kurs', null);
+    this._zacznijLadowanie(s, { x: s.x + dx * d, y: s.y + dy * d, z: s.z + dz * d }, 'kurs', null);
     this._zglos(`WARP: skok kursem ${(d / 1000).toFixed(0)} tys. j.${r.kula && d < this.skokKursem ? ` (przed: ${r.kula.nazwa || r.kula.id})` : ''}`);
   }
 
-  /** Prędkość pionowa prowadzenia ku wysokości `zc` (podróż: płaszczyzna ciał). */
-  _pionKu(zc, z) {
-    const v = ((Number(zc) || 0) - z) * NAPED.pionK;
-    return v > NAPED.pionMaks ? NAPED.pionMaks : v < -NAPED.pionMaks ? -NAPED.pionMaks : v;
+  /** Pochylenie dzioba, za którym idzie napęd bez celu: tylko poza płaszczyzną gry i powyżej drobnego przechyłu. */
+  _katDziobu(s) {
+    const kat = s.kat || 0;
+    return Math.abs(s.z) > NAPED.plaszczyzna && Math.abs(kat) > NAPED.katSkoku ? Math.max(-NAPED.maksKat, Math.min(NAPED.maksKat, kat)) : 0;
   }
 
-  /** Lot zwykły w podróży: R / F autopilota ku wysokości `zc`. */
-  _pionStery(st, zc, z) {
-    const d = (Number(zc) || 0) - z;
+  /**
+   * Lot zwykły w podróży: R / F autopilota ku wysokości `zc`, liczone od miejsca, w którym pion stanie sam. Szybszego pionu
+   * po skoku nie ruszamy: model lotu przyciąłby go do tempa dysz w jednym kroku.
+   */
+  _pionStery(st, zc, s) {
+    if (Math.abs(s.vz) > NAPED.pionLot + 1) return;
+    const d = (Number(zc) || 0) - s.z - s.vz * Math.abs(s.vz) / (2 * NAPED.pionHamuj);
     if (d > NAPED.pionTol) st.gora = true; else if (d < -NAPED.pionTol) st.dol = true;
   }
 
@@ -483,12 +555,12 @@ export class NapedGracza {
     return d >= p.r0 && d <= p.r1 ? WARP_DRIVE.zones.belt : 1;
   }
 
-  _przelot(x, y, dirX, dirY, pomin) {
+  _przelot(s, D, pomin, startu) {
     let f = 1;
     for (const k of this.kule) {
-      if (k === pomin) continue;
-      const ox = k.x - x, oy = k.y - y;
-      f *= warpFlybySlowdown(ox * dirX + oy * dirY, oy * dirX - ox * dirY, k.R, undefined, 0);
+      if (k === pomin || k === startu) continue;
+      const ox = k.x - s.x, oy = k.y - s.y, oz = k.z - s.z, along = ox * D.x + oy * D.y + oz * D.z;
+      f *= warpFlybySlowdown(along, Math.sqrt(Math.max(0, ox * ox + oy * oy + oz * oz - along * along)), k.R, undefined, 0);
     }
     return f;
   }
@@ -500,17 +572,21 @@ export class NapedGracza {
     const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
     const p = this.podroz;
     let reszta = Infinity, align = 1;
-    let kat = s.yaw;
+    // oś lotu = dziób w 3D; bez celu pochylenie tylko poza płaszczyzną gry (`_katDziobu`, brane przy starcie)
+    const pochyl = hc.target ? (s.kat || 0) : this._hiperKat, cp = Math.cos(pochyl);
+    const ox = Math.cos(s.yaw) * cp, oy = Math.sin(s.yaw) * cp, oz = Math.sin(pochyl);
+    let kat = s.yaw, katCel = this._hiperKat;
     if (hc.target) {
-      const dx = hc.target.x - s.x, dy = hc.target.y - s.y;
-      kat = Math.atan2(dy, dx);
-      const c = Math.cos(zawin(kat - s.yaw));
+      const q = this._hiperCel, k = this._ku(s, q);
+      kat = k.kurs; katCel = k.kat;
+      reszta = (q.x - s.x) * ox + (q.y - s.y) * oy + (q.z - s.z) * oz;
+      const c = k.d > 1e-6 ? reszta / k.d : 1;
       align = c > 0 ? c * c : 0;
-      reszta = (dx * Math.cos(s.yaw) + dy * Math.sin(s.yaw));
     }
+    o.kat = katCel;
     // bezpiecznik kul: kula na kursie bliżej niż droga hamowania przechwytu → wyjście (hipercruise kursem)
     if (hc.state === HC_ACTIVE) {
-      const r = promienDoKuli(s.x, s.y, 0, Math.cos(s.yaw), Math.sin(s.yaw), 0, this.kule, this._ray);
+      const r = promienDoKuli(s.x, s.y, s.z, ox, oy, oz, this.kule, this._ray);
       if (r.kula && r.t < hypercruiseStopDistance(hc, true) + NAPED.zapasKuli + hc.speed * dt * 2) {
         dropHypercruise(hc, 'kula', true);
         this._zglos(`HIPERCRUISE: ${r.kula.nazwa || r.kula.id} na kursie — wyjście`);
@@ -530,13 +606,12 @@ export class NapedGracza {
         om = ster * lim;
       }
       o.kinematyka = true; o.duch = true;
-      const c = Math.cos(s.yaw), sn = Math.sin(s.yaw);
-      o.vx = c * hc.speed; o.vy = sn * hc.speed; o.vz = hc.target ? this._pionKu(this._hiperZ || 0, s.z) : 0; o.omega = om;
+      o.vx = ox * hc.speed; o.vy = oy * hc.speed; o.vz = oz * hc.speed; o.omega = om;
     } else if (zdarzenie === 'arrive' || zdarzenie === 'exit') {
       // koniec prowadzenia: okręt wraca do modelu lotu z prędkością wyjścia wzdłuż dzioba
       o.kinematyka = true;
-      const c = Math.cos(s.yaw), sn = Math.sin(s.yaw), vv = Math.min(hc.speed, HYPERCRUISE_TUNE.exitSpeed);
-      o.vx = c * vv; o.vy = sn * vv; o.vz = 0; o.omega = 0;
+      const vv = Math.min(hc.speed, HYPERCRUISE_TUNE.exitSpeed);
+      o.vx = ox * vv; o.vy = oy * vv; o.vz = oz * vv; o.omega = 0;
       resetHypercruise(hc);
       this._hiperRecznie = false;
       if (p) p.etap = 'slizg';
@@ -550,20 +625,24 @@ export class NapedGracza {
   _zacznijPodroz(s) {
     const c = this.cel;
     if (!c) return;
-    const strefy = this.przeszkody.length ? this.kule.concat(this.przeszkody) : this.kule;
     const cel = c.kula ? punktPrzyCiele(c.kula, s) : { x: c.x, y: c.y, z: c.z };
     // punkt celu w strefie okrętu (kukły) — wypchnięty na jej brzeg × 1,2 od strony celu (dolot nie w kadłub)
     for (const o of this.przeszkody) {
       const dx = cel.x - o.x, dy = cel.y - o.y, d = Math.sqrt(dx * dx + dy * dy);
       if (d < o.rOmin) { const k = (o.rOmin * 1.2) / (d > 1e-6 ? d : 1); cel.x = o.x + (d > 1e-6 ? dx : 0) * k; cel.y = o.y + (d > 1e-6 ? dy : -o.rOmin * 1.2) * (d > 1e-6 ? k : 1); }
     }
-    const trasa = planujTrase({ x: s.x, y: s.y, z: s.z }, cel, strefy);
+    const trasa = this._trasaDo(s, cel);
     this.podroz = { cel: { ...cel, nazwa: c.nazwa, id: c.id }, kula: c.kula || null, trasa, i: 0, etap: 'obrot', rodzaj: '', t0: this.czas,
       start: { x: s.x, y: s.y, z: s.z }, dystans: 0, skoki: 0 };
-    let p = { x: s.x, y: s.y }, d = 0; for (const q of trasa) { d += Math.hypot(q.x - p.x, q.y - p.y); p = q; }
+    let p = s, d = 0; for (const q of trasa) { d += Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z); p = q; }
     this.podroz.dystans = d;
     this.licz.podroze++;
     this._wybierzOdcinek(s);
+  }
+
+  /** Trasa z miejsca okrętu do `cel` omijająca ciała i okręty sceny. */
+  _trasaDo(s, cel) {
+    return planujTrase({ x: s.x, y: s.y, z: s.z }, cel, kuleTrasy(this.kule, s, cel).concat(this.przeszkody));
   }
 
   /** Trasa od nowa z BIEŻĄCEGO miejsca do celu podróży (po zatrzymaniu: ślizg i hamulec zostawiają okręt obok punktu
@@ -571,17 +650,16 @@ export class NapedGracza {
   _przeplanuj(s) {
     const p = this.podroz;
     if (!p) return;
-    const strefy = this.przeszkody.length ? this.kule.concat(this.przeszkody) : this.kule;
-    p.trasa = planujTrase({ x: s.x, y: s.y, z: s.z }, p.cel, strefy);
+    p.trasa = this._trasaDo(s, p.cel);
     p.i = 0; p.trasaMig = null; p.przeplanowania = (p.przeplanowania || 0) + 1;
   }
 
   _wybierzOdcinek(s) {
     const p = this.podroz;
     if (p.i >= p.trasa.length) { this._koniecPodrozy(true); return; }
-    const q = p.trasa[p.i], dx = q.x - s.x, dy = q.y - s.y, d = Math.sqrt(dx * dx + dy * dy);
+    const q = p.trasa[p.i], { d, dz } = this._ku(s, q);
     const ostatni = p.i === p.trasa.length - 1;
-    if (d < NAPED.przylot) { p.i++; this._wybierzOdcinek(s); return; }
+    if (d < NAPED.przylot && (!ostatni || Math.abs(dz) < NAPED.przylotZ)) { p.i++; this._wybierzOdcinek(s); return; }
     const progHiper = HYPERCRUISE_TUNE.minLeg + this.poHiperze.droga;
     p.rodzaj = d >= NAPED.minWarp ? 'warp' : (d >= progHiper && this.hc.vmax > 0 ? 'hiper' : 'dolot');
     p.etap = p.rodzaj === 'dolot' ? 'dolot' : 'obrot';
@@ -593,43 +671,44 @@ export class NapedGracza {
     if (!p) return;
     const q = p.trasa[p.i];
     if (!q) { this._koniecPodrozy(true); return; }
-    const dx = q.x - s.x, dy = q.y - s.y, d = Math.sqrt(dx * dx + dy * dy);
-    const kat = Math.atan2(dy, dx);
+    const K = this._ku(s, q), d = K.d, kat = K.kurs, pochyl = K.kat;
     const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy);
     if (p.etap === 'obrot') {
-      const blad = Math.abs(zawin(kat - s.yaw));
+      const blad = Math.abs(zawin(kat - s.yaw)), bladKata = Math.abs(pochyl - (s.kat || 0));
+      this.wyj.kat = pochyl;
       if (p.rodzaj === 'warp') {
-        if (blad < NAPED.stozekSkoku && Math.abs(s.omega) < 0.1) {
-          this._zacznijLadowanie(q, kat, 'travel', p.ostatni ? p.kula : null);
+        if (blad < NAPED.stozekSkoku && bladKata < NAPED.stozekKata && Math.abs(s.omega) < 0.1) {
+          this._zacznijLadowanie(s, q, 'travel', p.ostatni ? p.kula : null);
           p.etap = 'ladowanie'; p.skoki++;
           return;
         }
       } else if (p.rodzaj === 'hiper') {
-        if (blad < NAPED.stozekLotu && Math.abs(s.omega) < 0.03) {
+        if (blad < NAPED.stozekLotu && bladKata < NAPED.stozekLotu && Math.abs(s.omega) < 0.03) {
           this._hcSkala(1);   // odcinek TRAVEL TO (< minWarp — objazd ciała, rozmiar bez skali orbit): prędkość z tabeli
           engageHypercruise(this.hc, { target: { x: q.x, y: q.y }, spool: hypercruiseLegSpool(this.hc.spool, d) });
-          this._hiperZ = q.z || 0;
+          this._hiperCel = q; this._hiperKat = pochyl;
           this.licz.hiper++;
           p.etap = 'rozruch';
           return;
         }
       }
-      this._pionStery(this._autopilotObrot(s, kat, dt), q.z, s.z);
+      // pion w obrocie tylko się zatrzymuje: wysokość niesie skok albo hipercruise
+      this._autopilotObrot(s, kat, dt);
       return;
     }
     if (p.etap === 'slizg') {
       // ślizg z pędem: bez sterów, aż regulator zetnie nadmiar; potem hamulec
       if (!this.warp.slide && v <= (this.spec?.maxSpeed || 500) + 1) p.etap = 'hamuj';
-      else { this._pionStery(this._steruj(), q.z, s.z); return; }
+      else { this._pionStery(this._steruj(), q.z, s); return; }
     }
     if (p.etap === 'hamuj') {
       // zatrzymany: odcinek od nowa z bieżącego miejsca (blisko punktu — następny; daleko, np. hipercruise przerwany — dolot / skok)
-      if (v <= NAPED.stoj) { this._przeplanuj(s); this._wybierzOdcinek(s); return; }
-      const st = this._steruj(); st.wstecz = true;
-      this._pionStery(st, q.z, s.z);
+      if (v <= NAPED.stoj && Math.abs(s.vz) <= NAPED.pionLot) { this._przeplanuj(s); this._wybierzOdcinek(s); return; }
+      const st = this._steruj(); st.wstecz = v > NAPED.stoj;
+      this._pionStery(st, q.z, s);
       return;
     }
-    if (p.etap === 'dolot') this._autopilotDolot(s, q, d, kat, v, dt);
+    if (p.etap === 'dolot') this._autopilotDolot(s, q, K.poziom, kat, v, dt);
   }
 
   _steruj() {
@@ -643,8 +722,10 @@ export class NapedGracza {
   _autopilotObrot(s, kat, dt, st = this._steruj()) {
     const blad = zawin(kat - s.yaw);
     // tryb TARCZE gracza (scena podaje `this.postawa` = `POSTAWA_TARCZ` albo null): przyspieszenie obrotu × 0,45
-    const acc = (this.spec?.turnAccel || 12) * DEG * (this.postawa ? this.postawa.obrot : 1);
-    const w = s.omega;
+    // gracz na momencie dysz: scena podaje `this.alfaKursu` [w lewo, w prawo] (żywe dysze, tryb TARCZE już wliczony) —
+    // obrót w lewo hamują dysze skręcające w prawo i odwrotnie
+    const w = s.omega, dysze = this.alfaKursu;
+    const acc = dysze ? Math.max(1e-6, dysze[w > 0 ? 1 : 0]) : (this.spec?.turnAccel || 12) * DEG * (this.postawa ? this.postawa.obrot : 1);
     const stopKat = (w * w) / (2 * acc) + Math.abs(w) * dt * 2;
     // w stronę błędu, dopóki droga hamowania obrotu mniejsza niż błąd; potem puszczony ster gasi obrót
     if (Math.abs(blad) > 0.2 * DEG && (Math.sign(w) !== Math.sign(blad) || stopKat < Math.abs(blad))) {
@@ -653,17 +734,17 @@ export class NapedGracza {
     return st;
   }
 
-  /** Autopilot bojowy: dolot do punktu q i zatrzymanie (profil prędkości z hamulca, dziób do celu). */
+  /** Autopilot bojowy: dolot do punktu q i zatrzymanie (profil prędkości z hamulca, dziób do celu); d — odległość w poziomie. */
   _autopilotDolot(s, q, d, kat, v, dt) {
     const st = this._autopilotObrot(s, kat, dt);
-    this._pionStery(st, q.z, s.z);
+    this._pionStery(st, q.z, s);
     const blad = Math.abs(zawin(kat - s.yaw));
     const hamulec = Math.max(60, (this.spec?.decel || 200));
     const vMaks = (this.spec?.maxSpeed || 500) * (this.postawa ? this.postawa.lot : 1);   // tryb TARCZE: limit lotu × 0,4
     const vCel = Math.min(vMaks, Math.sqrt(2 * hamulec * 0.7 * Math.max(0, d - NAPED.przylot * 0.3)));
     // prędkość w kierunku celu
     const vk = d > 1e-6 ? (s.vx * (q.x - s.x) + s.vy * (q.y - s.y)) / d : 0;
-    if (d < NAPED.przylot && v < 30) { st.wstecz = true; if (v <= NAPED.stoj) { this.podroz.i++; this._wybierzOdcinek(s); } return; }
+    if (d < NAPED.przylot && v < 30) { st.wstecz = v > NAPED.stoj; if (v <= NAPED.stoj && Math.abs(q.z - s.z) < NAPED.przylotZ) { this.podroz.i++; this._wybierzOdcinek(s); } return; }
     if (v > vCel + 25 || (blad > 60 * DEG && v > 40)) st.wstecz = true;
     else if (blad < 15 * DEG && vk < vCel) st.naprzod = true;
   }
@@ -674,7 +755,7 @@ export class NapedGracza {
     const s = this._stan;
     if (ok) {
       this.ostatniaPodroz = { cel: p.cel.nazwa, id: p.cel.id, czas: this.czas - p.t0, dystans: p.dystans, skoki: p.skoki,
-        blad: s ? Math.hypot(s.x - p.cel.x, s.y - p.cel.y) : null };
+        blad: s ? Math.hypot(s.x - p.cel.x, s.y - p.cel.y, s.z - p.cel.z) : null };
       this._zglos(`Przylot: ${p.cel.nazwa} (${(this.czas - p.t0).toFixed(1)} s)`);
     } else this._zglos(`TRAVEL TO: ${powod}`);
     this.podroz = null;
@@ -695,7 +776,7 @@ export class NapedGracza {
     m.czas = this.czas;
     const mw = m.warp;
     mw.state = w.state; mw.charge = w.charge; mw.chargeTime = w.chargeTime; mw.chargeAngle = w.chargeAngle;
-    mw.dir.x = w.dir.x; mw.dir.y = w.dir.y;
+    mw.dir.x = w.dir.x; mw.dir.y = w.dir.y; mw.dir.z = w.dir.z;
     mw.speed = w.speed; mw.cruise = w.cruise; mw.zone = w.zone; mw.flybyFactor = w.flybyFactor; mw.kickT = w.kickT; mw.planCzas = w.planCzas;
     if (w.koniec) { const k = m._koniec; k.x = w.koniec.x; k.y = w.koniec.y; k.z = w.koniec.z || 0; mw.koniec = k; } else mw.koniec = null;
     mw.cialoCelu = w.cialoCelu ? w.cialoCelu.id : null; mw.rodzaj = w.rodzaj; mw.slide = w.slide; mw.vExit = w.vExit;
@@ -723,14 +804,14 @@ export class NapedGracza {
 }
 
 /** Pola rampy wyjścia w migawce (obraz skoku strony czyta je jak `warp.exitRamp` gry). */
-const POLA_RAMPY = ['active', 'age', 't0', 'v0', 'vArr', 'vEnd', 'hullLength', 'dirX', 'dirY', 'slow', 'coast', 'brake', 'tSlowEnd', 'tBrake', 'tHalt', 'dist'];
+const POLA_RAMPY = ['active', 'age', 't0', 'v0', 'vArr', 'vEnd', 'hullLength', 'dirX', 'dirY', 'dirZ', 'slow', 'coast', 'brake', 'tSlowEnd', 'tBrake', 'tHalt', 'dist'];
 
 /** Trwały obiekt migawki napędu (kształt czytany przez stronę; podobiekty `_*` — miejsca pól opcjonalnych). */
 function nowaMigawka() {
   const rampa = {}; for (const k of POLA_RAMPY) rampa[k] = 0;
   const m = {
     tryb: 'bojowy', czas: 0,
-    warp: { state: 'idle', charge: 0, chargeTime: 0, chargeAngle: NaN, dir: { x: 1, y: 0 }, speed: 0, cruise: 0, zone: 1, flybyFactor: 1,
+    warp: { state: 'idle', charge: 0, chargeTime: 0, chargeAngle: NaN, dir: { x: 1, y: 0, z: 0 }, speed: 0, cruise: 0, zone: 1, flybyFactor: 1,
       kickT: -1, planCzas: 0, koniec: null, cialoCelu: null, rodzaj: '', slide: false, vExit: 0, exitRamp: null },
     hiper: { state: HC_IDLE, t: 0, spool: 0, speed: 0, vmax: 0, vcap: 0, cel: false },
     cel: null, podroz: null, ostatniaPodroz: null, komunikat: '', duch: false,

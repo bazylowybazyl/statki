@@ -63,12 +63,13 @@ export const PRZELACZNIK_SKALI_UKLADU = Object.freeze({
 
 /**
  * Układ Sol: { SUN, planets, auInWorldUnits, worldSize, seed, skalaOrbit }. Planety z x, y (układ gry, y w dół).
- * `orbity` — mnożnik jednostki AU mapy (podgląd skali układu, nagłówek); 1 — dzisiejszy układ.
+ * `orbity` — mnożnik jednostki AU mapy (podgląd skali układu, nagłówek); 1 — dzisiejszy układ. `srodek` — współrzędna
+ * Słońca (domyślnie środek świata; układ dużych planet ma je w zerze, `duzyUklad.js`).
  */
-export function zbudujUklad(seed = ZIARNO_STARTU, { orbity = 1 } = {}) {
+export function zbudujUklad(seed = ZIARNO_STARTU, { orbity = 1, srodek = null } = {}) {
   const beltEdge = getOutermostBeltEdgeAu(BELT_DEFINITIONS);
   const sunR = SOL_SYSTEM.star.r;
-  const skalaOrbit = Number(orbity) > 1 ? Math.min(20, Number(orbity)) : 1;
+  const skalaOrbit = Number(orbity) > 1 ? Number(orbity) : 1;
   const opcje = { planets: SOL_SYSTEM.planets, planetScale: DEFAULT_PLANET_SCALE, sunRadius: sunR, angleFor: systemMapAngleForSeed(seed) };
   // jednostka AU tej samej mapy × N (rachunek `computeWorldUnitsPerAu` bez zmian — z mapy bez mnożnika)
   if (skalaOrbit !== 1) opcje.auInWorldUnits = buildSystemMap(beltEdge, opcje).auInWorldUnits * skalaOrbit;
@@ -76,7 +77,7 @@ export function zbudujUklad(seed = ZIARNO_STARTU, { orbity = 1 } = {}) {
   const maxAu = planets.map((p) => p.orbitAU).filter(Number.isFinite).reduce((m, v) => Math.max(m, v), 0);
   const worldSize = Math.max(SYSTEM_MAP_CONSTANTS.worldTargetDiameter, (Math.max(maxAu, beltEdge) + SYSTEM_MAP_CONSTANTS.safetyMarginAu) * auInWorldUnits * 2);
   const SUN = {
-    x: worldSize / 2, y: worldSize / 2, r: sunR, label: SOL_SYSTEM.label,
+    x: srodek ?? worldSize / 2, y: srodek ?? worldSize / 2, r: sunR, label: SOL_SYSTEM.label,
     color: { ...SOL_SYSTEM.star.color },
     corona: { rays: 72, jitter: 0.35, length: 0.85, pulse: 0.22, haze: 2.8 },
     seed: 93731
@@ -100,8 +101,11 @@ export function zbudujUklad(seed = ZIARNO_STARTU, { orbity = 1 } = {}) {
 export function miejsceStartu(uklad, odstep = 2600, kierunek = [-1, 0]) {
   const e = uklad.planets.find((p) => p.id === 'earth');
   const L = computeHaloRingLayout(e);
-  let dx = kierunek[0], dy = kierunek[1];
+  // Duża Ziemia ma ring Terra Novy: kukły stoją 50 km za jego bramą, gracza ustawia przy ringu moduł stoczni.
+  const port = e.ringTN?.port;
+  let dx = port ? port.x - e.x : kierunek[0], dy = port ? port.y - e.y : kierunek[1];
   const l = Math.sqrt(dx * dx + dy * dy) || 1; dx /= l; dy /= l;
-  const r = L.outerRadius + odstep;
+  // Ziemia w skali lotu nie ma ringu, a dawny promień startu leży w środku kuli: start 400 km nad gruntem.
+  const r = e.ladowanie ? e.ladowanie.R + 400000 : L.outerRadius + odstep;
   return { x: e.x + dx * r, y: e.y + dy * r, kierunekX: dx, kierunekY: dy, ringR: L.outerRadius, ziemia: e };
 }

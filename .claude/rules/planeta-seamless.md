@@ -1,0 +1,186 @@
+---
+paths:
+  - "dema/planeta-seamless.html"
+  - "dema/planeta-seamless/**"
+  - "src/game/planeta21/**"
+  - "scripts/webgpu/planeta-seamless-demo.mjs"
+  - "tests/plynnoscPlanety.test.mjs"
+  - "tests/planetaSeamless*.test.mjs"
+---
+
+# Scena planety z lotem od orbity do gruntu (Planeta 21, Mars, Ziemia, Cytadela)
+
+> Reguła obszaru. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Lot Atlasa i wpięcie w grę: `naped-gry`, Mars:
+> `mars-proba`, Ziemia: `ziemia-proba`, Cytadela: `budowa-planeta`. Okna mapy generatora, widok orbitalny, pogoda i miasta
+> to osobne demo: `planeta-z-bliska`. Pomiary i historia: `docs/BRIEF-planeta-seamless.md`.
+
+## Ciągły lot z orbity do gruntu (`dema/planeta-seamless.html`, osobny prototyp)
+
+- `lot.js` wypieka planetę 21 raz. Wysokość, klimat i spływ z `baked.drainage` (2048 × 1024).
+  Wybór miejsca zmienia współrzędne na tej samej sferze. Core3D i `compileAsyncNaCelu`.
+- `pole.js` (kamera, CPU) i `planeta.js` (dysk pierścieni logarytmicznych, TSL) muszą zachować
+  zgodność grzbietów, brzegów i rzek do odbiorcy spływu. Fazy z pozycji w double, na GPU przesunięcia
+  w metrach względem bazy stycznej pod kamerą.
+- „Wody” (`--wody`). `dorzecza.js` śledzi D8 od gór do ujścia. Poziomy węzłów maleją, dolne
+  4 bity skrętu równe 15 oznaczają źródło. `vNurt` niesie styczną EN, spadek i półszerokość.
+  `woda.js` przesuwa siatkę i liczy odbicia z tych samych faz. Kamera i korzenie korzystają
+  ze średniego lustra. Widmo drobnych fal jest wspólne z demem budowy.
+  Prądy odchylają siatkę i normalne w stałych osiach planety. Szczyt fal z drugą harmoniczną < 2 m.
+- Nadwyżka ponad 1250 m rośnie o 35%. Wszystkie 15 oktaw korzysta z szumu gradientowego 3D na
+  czworościanach (`stok` na CPU, `rzezbaStoku` z pochodną w TSL). `OSIE` odbijają punkt i pochodną.
+  `GRANIE` zawija dwie największe skale wokół `SZCZYT`, cień lokalny bierze cztery (`PASMO`). Całkowity
+  adres dodawaj po `floor` fazy lokalnej dla precyzji f32. `wezel` to wielokrotność 6, okres `6 * N`.
+  Kadry testowe `?widok=` to `granie`, `laka`, `zbocze` (900 m), `stok` (2 m). `&chmury=0` odsłania grunt.
+  „Łąka” przenosi na wyżynę (100 m), „Korony” i „Grunt” ustawiają 25 i 2 m nad bieżącym miejscem.
+  Bez `dema/budynki-miasta/drzewa-liscie/` zostają trawy i kolor lasów (`stats().buki` wyłączone).
+- R przełącza światło pasm (`pasma.js`). Stoki i horyzont w pikselu z mipów wysokości lądu
+  (`p.mapa`, R16F). Bez zmian siatki, chmur i próbnika. Test `--pasma` porównuje oba warianty.
+- Menu „Pustynie” i test `--pustynie` mają 8 miejsc. `p.suche` (RGBA8) niesie suszę
+  z cieniem opadowym, osad, solniska i odcień (255 = źródło). Susza steruje też frontami.
+  `pole.js`, `pustyniaTSL.js` i `planeta.js` dzielą fazy wydm, erozję kanionu, poziom jeziora
+  i profil stoliw (`ZEBRA`, `LAWICE`). `brt` obejmuje brzeg oazy. `ostance.js` sieje głazy
+  i martwe drzewa do 1280 m w dwóch zsynchronizowanych oknach ze wspólnym atlasem cienia.
+  Tylko w pomiarze chmur `--zoom --miejsce 5` zastępuje wydmy oceanem.
+- „Bieguny” i `--bieguny` obejmują 9 miejsc. Przycisk „Lato” zmienia tylko oświetlenie.
+  `chlodneKrainy` dodaje południowy ląd, temperaturę i jeziora (255 bez suszy w `p.suche`).
+  Północ jest morska. `terenPolarny` i `polarneTSL.js` dzielą doliny spływu, wagi grani i lodu.
+  `teren` to skała lub dno, `h` uwzględnia wodę i lód. Szczeliny w XZ korzystają z bazy co 8192 m.
+  Tundra ma krzewinki do 294 m i ujemne ziarno trawy. Mróz wygasza rośliny, czapy przerzedzają fronty.
+- `podloze.js` tworzy dwa kafle z mipmapami (RG spadek, B jasność, A skały). Okresy pięciu skal
+  projekcji trójpłaszczyznowej na sferze muszą dzielić `OKRES`. Pochodne pozycji licz przed gałęziami
+  i podaj do `.grad`. Klimat, spadek i faktura rozdzielają śnieg, skałę, ziemię i darń. `rumosz`
+  do 112 m ma własne płaty i cień kontaktowy. Próbnik kamery pomija kamienie.
+- `roslinnosc.js` sieje płaty na równoleżnikach. Korzenie z `probka` w double trafiają na GPU względem
+  środka okna. Zasięg od gruntu pod kamerą wynosi 54 m dla runa, 172 m dla źdźbeł, 860 m dla kęp.
+  Dwie skale trawy dzielą `TRAWNIK`. `kadrTrawy` ogranicza wysyłkę do pola widzenia z zapasem na ruch.
+  Drzewa poza kadrem zasilają dwie mapy cienia. Trzy odmiany buków przechodzą osobno w uproszczony
+  model (97–174 m), potem w atlas (532–837 m, zasięg 6,9 km). Rozkład `UKLAD` wspólny, wysokość
+  pni w atlasie ze środka grupy. Materiał gruntu powtarza `zwarcie` (skale 2–7) i odcień łąk (7–8).
+  `pogoda.widok` kończy marsz chmur na liściu lub kamieniu. Sam cień pozostawia korony przed chmurą.
+  `mozeBycZielono` (`pole.js`) pomija płaty trawy, lasu i krzewinek tam, gdzie wokół nie ma wilgoci, wody, stromizn
+  ani chłodu. Zmieniasz warunki wzrostu w `zasiej`, zmień i tę funkcję (test: `marsRzezba`).
+  Okna sieją płaty od środka i dzielą jeden `zegarSiania`: ćwierć tego, co zajmuje reszta klatki, i co najmniej jeden
+  płat. Zestaw w buforze zostaje, dopóki nowe płaty się liczą, a płaty na brzegu powstają przed lotem w ich stronę.
+  Po skoku komplet zajmuje 100–150 klatek: czekaj na `__seamless.stats().roslinnoscGotowa`, w grze na
+  `__gra.planeta21.rosliny()`.
+  `node scripts/webgpu/planeta-seamless-demo.mjs --teren` zbiera 11 kadrów. Osobno `--roslinnosc`
+  daje 29 ujęć od 2 m do 190 km bez chmur. Obie serie sprawdzają buki, przyciski i kompilacje po starcie.
+- `dalekiLas.js` rysuje buki za zasięgiem obrazków w pikselu gruntu, po horyzont. Czas rośnie z obrotami
+  pętli, nie z warunkami w środku. Zasady i pomiary: `docs/nowa-gra/LAS-po-horyzont-2026-12-21.md`.
+- PROFIL PLANETY: `scenaPlanety` rysuje Planetę 21, Marsa, Ziemię, demo i Cytadelę. Różnice między nimi to liczby
+  w `p.profil` (opis pól na początku `profil.js`), nie warunki na nazwę. Brak pola zostawia kod shadera Planety 21
+  bez zmian. Przed zmianą wspólnych plików `node scripts/webgpu/wgsl-planety.mjs --zapisz <katalog>`, po zmianie
+  `--wzor <katalog>` (ok. 20 s, bez karty): porównuje cały kod WGSL i wysokości z CPU, pilnuje limitów na etap.
+- Merkury i Luna mają osobną scenę bez nieba, chmur, wody i roślin (`scenaRegolitu`, reguła `regolit`). Dzieli ona z `planeta.js`
+  siatkę i osie: `wierzcholekNaKuli`, `komorkiPola`, `oczkaPomiaru`, `ustawPolozenie`. Zmieniasz je, sprawdź też tryb `regolit`.
+- DANE PLANETY A SHADER: tablice tekstur z pola liczy `daneKarty.js` (bez three i strony, działa w workerze). `scenaPlanety`
+  i `scenaRegolitu` budują materiał także z pola bez danych (tekstury z `data: null`), a `wczytaj(karta)` i `zwolnij()` wymieniają same dane.
+  Tak działa kilka planet w jednej grze (reguła `duzy-uklad`: opis pola, rzeczy wspólne `wspolneDlaPlanet`).
+- Kształt gruntu liczą dwa miejsca, `probka` (kamera, fizyka, korzenie) i `grunt` w wierzchołku. Muszą się zgadzać
+  `kratery.js` z `krateryTSL.js`, `rzezbaPomiaru.js` z `rzezbaTSL.js` i linia brzegu (`LINIA_BRZEGU`, `profil.brzegi`).
+  Czego siatka z danej odległości nie niesie, dokłada `krajobraz` w pikselu: do światła i do linii brzegu.
+- `p.mapa` trafia na kartę jako float32 bez filtrowania (`tex.pola`). Czytaj przez `textureLoad` i mieszaj samemu.
+- Rozgrzewaj też ukryte siatki. Wyjście liniowe, materiały wywołują `linearDoSrgb(acesGry(...))`.
+  Konwersja sRGB w rendererze dodaje cel pośredni i unieważnia rozgrzewkę dla ekranu.
+- Dysk `KATY` × `PASY` ślizga się pod kamerą. Aby góry nie falowały, stosuj `wagaOktawy(l, odstepSiatki(…))`
+  od `PROBEK_MIN` do `PROBEK_PELNA` wierzchołków na komórkę. Zaokrąglenie grani obejmuje `GRAN` odstępów.
+  Pozostałą wagę tych samych oktaw i faz dodaje `krajobraz` w pikselu z filtrem pochodnych `vDelta`
+  sprzed gałęzi. Progi barwy licz w pikselu lub rozmyj na odstęp siatki. Test `planetaSeamlessSiatka`,
+  pomiary w `docs/BRIEF-planeta-seamless.md` F.
+- Kamera stoi `wys` nad `gladka` z `probka` (oktawy od `wys`…4 · `wys`, filtr 0,22 s) i co najmniej
+  0,35 `wys` nad pełną rzeźbą. Materiały i chmury dostają `s.baza` jako `u.baza`.
+- Przy zoomie kółkiem `zakotwicz` i `trzymajPunkt` korygują przesunięcie gruntu pod kursorem
+  przez `ustawKamere(true)` bez drugiego kroku filtra. Niebo, lot, obrót i ruch zwalniają kotwicę.
+- `chmury.js` maszeruje w sferycznej warstwie (km) do pierwszej powierzchni. Odległości próbek
+  są niezależne od końca promienia, żeby na grani nie skakało pole gęstości. Pierzaste mają osobną powłokę.
+- PŁYNNOŚĆ: w grze chmury i grunt mają osobne skale (udział boku ekranu), okręt, rośliny i krawędzie gór zawsze pełną.
+  Stopień wybiera `src/gra/planeta21/plynnosc.js` z czasu karty i częstotliwości ekranu (`STOPNIE`, regulator `dynamicResolution.js`).
+  F2 „Płynność nad planetą” (`plynnoscPlanet`: auto / pełna ostrość / najlżejsza) jest TYMCZASOWY, czeka na ocenę, czy różnicę widać.
+  - Chmury (`chmuryLotu.ustawSkale`): głębia, marsz i składanie zajmują prostokąt od rogu tekstur w rozmiarze ekranu, więc zmiana
+    skali nie tworzy tekstur. Nowy odczyt tych tekstur w pikselu ekranu idzie przez `zEkranu`, `zaGruntem` albo `zSasiadow`
+    (czterej sąsiedzi po tej samej stronie krawędzi terenu), nie przez `uvec2(screenCoordinate.xy)`. Dokładność marszu bierz
+    z `ekranPx`, inaczej kształt chmur zależy od skali. W przejściu Planety 21 w glob skala wraca do 1, bo głębia niesie barwę.
+  - Grunt (`gruntWSkali.js`): cały materiał rysuje się do mniejszego celu, a siatka w kadrze czyta barwę z niego. Materiał gruntu
+    czyta położenie na ekranie przez `naEkran`, a wielkość piksela przez `u.miaraPiksela`, bez tego gubi ziarno dalekich lasów.
+    Dodatki planety (dziura gryzu, barwy) muszą być w materiale przed `gruntWSkali`.
+  - Kosmos (`kosmosZasloniety` w `obraz.js` → `Core3D.markSkyCovered`) nie rysuje się, gdy w dzień każdy promień kadru ma dość
+    powietrza, by gwiazdy zgasły (progi z `nieboGry`). Nigdy przy Słońcu w kadrze ani na planecie z dodatkiem.
+  - Wyniki i porównania: `docs/nowa-gra/PLYNNOSC-planet-2026-12-22.md`. Próby obrazu: `scripts/webgpu/planeta-lotu/pulpit.mjs`,
+    pomiar: `mars-gra.mjs --warianty --pomiar`, czas każdego etapu: `--etapy`.
+- „Promienie” (`--promienie`) ustawia chmury warstwowe, porę dnia i fazę wiatru na dolot. `promienie.js`
+  liczy z tej samej gęstości cztery piętra przepuszczalności na płaszczyźnie prostopadłej do Słońca.
+  Smugi i cienie dzielą mapę. Okno przesuwaj o całe teksele. Powyżej 5,6 km pomiń indeksy smug,
+  zachowując położenie próbek. Noc i orbita pomijają wypiek.
+- `chmuryOrbity.js` korzysta z `cloudShape` tak jak `planeta-zblizenie`. Pokrycie i osie cyklonów pochodzą
+  ze wspólnego pola pogody. Oba modele są objętościowe. `ustawPowloke` miesza je między 40 a 360 km n.p.m.
+  i stopniowo wzmacnia pion w oddaleniu. `kolumna` przelicza wysokość na stałą skalę szumu, żeby przy zoomie
+  układ skupisk nie zmieniał się razem z grubością powłoki. Grunt i niebo mają wspólne parametry w `u.powloka`.
+  Wybór „Cyklon” włącza tryb zmienny i prowadzi nad oko niżu. F pozwala zejść do jego środka.
+  `?widok=nad-chmurami` otwiera widok z niskiej orbity nad rzeką w bocznym świetle.
+- `zPrzelotem` włącza widok orbitalny i wycinek gruntu. Zobacz `budowa-planeta` § Lądowanie Iglicy B.
+- `brylaOrbity` zwraca barwę i przepuszczalność. W lukach `niskieZOrbity` całkuje gęstość z lotu
+  rzadziej i bez mikroerozji. Środek światła waż kryciem, w dużych masach też przepuszczalnością
+  przed próbką. Waga orbity steruje tylko przesłonięciem przez wysokie masy.
+- `filtrKlebow.js` tworzy dwie tekstury 3D. W pierwszej rozmiar piksela dobiera skalę średniej szumu
+  i szerokość progu krycia. Druga (`polePrzeplywu`) przesuwa skupiska, kopuły i kłęby na stałym promieniu
+  sfery, razem z wiatrem. Bez niej widać powtórki co 58,8 km. Wspólna `gestoscBazowa` obejmuje widok,
+  cień i masę SDF. `--zoom --miejsce 5` mierzy powtórki nad oceanem. W pierzastych detal moduluje wzór
+  pasm na sferze. Silne rozciąganie drobnego szumu daje prążki.
+- K lub przycisk „Kłęby” zmienia liczbę małych kłębów przy dobrej pogodzie na wszystkich wysokościach.
+  Domyślny wariant B ma rzadsze kłęby. `?kleby=liczne` wybiera A. Zmiana odświeża też aktywny wypiek SDF.
+  `?widok=zakole&czas=0` otwiera punkt kontrolny nad lądem na wysokości 400 km.
+- `mapaPogody` wypieka raz mapę ośmiościenną 3072² RGBA8 (36 MiB, margines 1 px). RGB niesie front,
+  rodzaj pogody i siłę niżu. A zawiera grubość optyczną z pięciu przedziałów `cloudShape`, także z kowadła.
+  W locie wyznacza rdzeń, w którym drobny szum rzeźbi głównie wierzch. `--zoom --miejsce 6` sprawdza jego
+  ciągłość nad lasem. Bryła i mapa dzielą dryf (`wxv: null`). Widok, światło i cień czytają pogodę w kierunku
+  każdej próbki od środka planety. Interpolacja z końców promienia zmienia chmury przy ruchu kamery.
+- Wierzchołek w `gestosc` wyznacza szum na stałym promieniu sfery, a kształt zwęża się i wygasa pod lokalnym
+  pułapem. `wZasiegu` ogranicza spód i wierzch kolumny w widoku i cieniu. Pomijaj tylko zerowe wagi.
+  `--wzorzec <katalog>` w narzędziu dema sprawdza zgodność pikseli przy zatrzymanym wietrze.
+  `kolumna` ma wspólny profil wierzchu dla widoku i światła. Faza próbek jest niezależna od piksela.
+  Wybór osi zostawia szwy Y. `ustawFazeChmur` liczy przesunięcie od środka warstwy, w oku także
+  od osi niżu, w demie Cytadeli od podstawy nad celem. Pod chmurami uwzględnij drogę do powłoki
+  w fazie, inaczej obraz faluje przy horyzoncie. W dół próbkuj stałe wysokości, po skosie ogranicz
+  krok wzdłuż promienia. Próbka w środku przedziału, filtr erozji zależny od kroku. Bliskie przedziały
+  dzielą się na dwa, krótsza część zanika z odległością. Na orbicie faza od wejścia w powłokę,
+  ostatni przedział z wagą ułamkową.
+- `?widok=przelot&sdf=1` otwiera lot nad wybrzeżem z eksperymentalnym polem odległości. W tym wariancie
+  B zmienia model bliskich chmur w obu materiałach. Bez `sdf=1` graf i tekstury SDF nie powstają.
+  `chmurySdf.js` wypieka w kroku Core3D dwa atlasy RGBA16F 224 × 224 × 32 (łącznie 24,5 MiB). Wycinek
+  ma 107,52 km szerokości w rzucie na płaszczyznę styczną, oś Z mierzy wysokość nad poziomem morza.
+  Trzy przebiegi minimum po osiach dają obcięte odległości do węzłów pustych i zajętych. Ostatni przebieg
+  zapisuje odległość ze znakiem, gęstość, cień i dostęp światła nieba. Tylko ten przebieg zależy od słońca.
+  Marsz odejmuje zapas na interpolację i skacze do całego przedziału. Poza chronionymi promieniami
+  przy pełnej wadze SDF odtwarza detal wyłącznie w obszarze podpartym gęstością z atlasu.
+- Wywołanie kroku SDF w demie następuje po `trzymajPunkt`. Zmiana pogody, przesunięcie o 6 km lub upływ
+  85 sekund czasu materiałów odświeża pole. Lokalne przesunięcie zachowuje fazę siatki względem wiatru.
+  Między 23 a 40 km n.p.m. oraz dla próbek 44–45 km od kamery wpływ pola stopniowo maleje. Przejście
+  miesza gęstość i oświetlenie w jednej pętli, bez ponownego marszu przez tę samą warstwę. Skok może
+  pominąć tylko całe przedziały przy pełnej wadze SDF i po sprawdzeniu końca ostatniego przedziału.
+  Chmury pierzaste i orbita nie korzystają z lokalnego pola.
+- Wspólnym wejściem dla widoku, cieni, orbity i wypieków SDF jest `gestoscChmur` w `poleChmur.js`.
+  Czwarty argument `scenaPlanety` podaje TSL `gestosc(km, baza, odczyt, ruch)` i `przecina(odKm, doKm)`.
+  Bez niego graf zachowuje węzeł bazowy. Punkty liczymy od środka planety przed odjęciem wiatru,
+  na orbicie po cofnięciu rozciągnięcia powłoki. Opcjonalny `przeplyw(km, szum)` daje pozycję źródła
+  i mnożnik gęstości do widoku, światła i cienia (Cytadela, reguła `budowa-planeta`). Przy `poziomy`
+  zostaje profil kolumny. `pionowyZasieg` w km dodaje zapas na unoszenie kropel przez wiry.
+  Trafienie `zajetyOdcinek` przed marszem wyłącza skoki, odrzucanie pustki
+  z atlasu i omijanie oka cyklonu na całym odcinku. Przy składaniu klatek taka maska wymaga pełnej
+  rozdzielczości bez historii. Demo planety nie składa klatek.
+- Rodzaj pogody w trybie zmiennym pochodzi z `cloudRegime`. Wybór ręczny przełącza uniformy `POGODA`
+  i zachowuje materiał. F prowadzi kamerę na pułap chmur, V zmienia rodzaj, C włącza lub wyłącza warstwy
+  wraz z ich cieniem. Weryfikacja przez `node --test tests/planetaSeamless.test.mjs` i w przeglądarce przez
+  `window.__seamless` (`ready`, `view(wysokośćM, indeksMiejsca)`, `frames(n)`, `stats()`). Kółko lub suwak
+  zmienia wysokość, spacja włącza lub zatrzymuje lot, H ukrywa panel, L zmienia światło.
+- Q przełącza jakość chmur (`?jakosc=lekka`, liczba kroków widoku, światła i cienia przez uniform).
+  `?gpu=1` włącza pomiar w panelu i pola `gpuMs`, `gpuProbki` w `stats()` na sprzęcie ze znacznikami czasu.
+  `?czas=0` zatrzymuje czas materiałów, kamera i jej filtr działają.
+  `node scripts/webgpu/planeta-seamless-demo.mjs --out .tmp/planeta-ciagla/pomiar` zapisuje 16 ujęć odniesienia
+  i czasy obu jakości oraz wersji bez chmur. Osobne przebiegi `--ruch` i `--zoom` porównują przesunięcie o 3 px
+  i kolejne podwojenia wysokości. `--zoom` mierzy także stosunek średniego wkładu chmur nad wspólnym obszarem
+  i liczy izolowane białe punkty. Opcja `--miejsce 4` wybiera zakole, `--liczne` wybiera A.
+  `--stabilnosc --sdf` sprawdza obrót i lot w cyklonie oraz ruch o 2 m w poprzek szwu w obu jakościach.
+  `przelot` mierzy też zmianę RGB nad Nerą i przy horyzoncie (opis w F.5).
+  `--sdf` mierzy SDF poniżej 40 km,
+  `--lot` porównuje modele w czterech kadrach 79°. Czas wypieku w `stats().czasSdf`. Porównania rób w odrębnych
+  katalogach `--out`. Wyniki w `docs/BRIEF-planeta-seamless.md`, sekcja „Odpowiedź Astry”.

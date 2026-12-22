@@ -4,7 +4,7 @@
 // --chmury --gory --lot przedłuża pomiar do dolnego pułapu nad górami.
 // --chmury --ruch [--rozmiar] obraca kamerę i wraca do tej samej pozycji i fazy pogody.
 // --chmury --zaslona --kadry podFrontem,wLawicy,przedFrontem porównuje ujęcia z okrętem i bez niego.
-// --ladowanie [--kadry klapy,piasek,woda,laka,nurkowanie,szybowanie,dobieg,rozbicie,zderzenieWoda,skala] [--bezHud]
+// --ladowanie [--kadry klapy,piasek,woda,laka,beczka,nurkowanie,szybowanie,dobieg,rozbicie,zderzenieWoda,skala] [--bezHud]
 // --ladowanie --kadry przebicie porównuje lot i widok Y z ziemi z nienaruszoną chmurą.
 // --ladowanie --lawica startuje jak z F2 nad lasem. --gaz mierzy też opływ, klapy i dysze.
 // --oszczednie przy --ladowanie przepuszcza do 25 klatek/s przy testach obrazu podczas gry na tej samej karcie.
@@ -250,12 +250,12 @@ async function ladowanie() {
       await h.ustawGracza('planeta21',${xyz.join(',')}); await h.runFrames(14);`);
     await warunek('a && Math.abs(a.h-'+(grunt.h+wys)+')<50');
   }
-  async function warunek(war) {
+  async function warunek(war, klatki = args.oszczednie ? 1 : 3) {
     await js(`for (let i=0;i<22000;i++) {
       const a=h.planeta21.stan();
       if(${war}) return;
       if(a?.rozbity && !('${war}').includes('rozbity')) throw Error('Niespodziewana katastrofa '+JSON.stringify(a));
-      await h.runFrames(${args.oszczednie ? 1 : 3});
+      await h.runFrames(${klatki});
     } throw Error('Brak stanu '+JSON.stringify(h.planeta21.stan()))`,130000);
   }
   const trzymaj = (...k) => js('h.ustaw({pauza:false,klawisze:'+JSON.stringify(k)+'})');
@@ -385,6 +385,19 @@ async function ladowanie() {
       await klik('KeyY');
       await zdjecie('spod-lawicy');
       await zaslona('spod-lawicy',4400);
+      // Tuż przed ukazaniem się dziobu jasne pierścienie najlepiej
+      // widać z lewej strony. Ujęcie niżej zawiera też poszycie.
+      for (const wys of [2560,2150]) {
+        await trzymaj('KeyF','ShiftLeft');
+        await warunek('a.zapas<'+wys,1);
+        const nazwa = 'wyjscie-'+wys;
+        await zdjecie(nazwa);
+        const a = readPng(join(out,nazwa+'.png'));
+        const pasy = prazkiPodSlonce(a);
+        raport.push({nazwa:nazwa+'-prazki',...pasy});
+        console.log(nazwa, 'prążki', pasy);
+        assert.ok(pasy.ostre < (wys===2560 ? 0.075 : 0.23), 'Prążki na spodzie chmury');
+      }
       await klik('KeyY');
     }
     await trzymaj('KeyF','ShiftLeft');
@@ -474,9 +487,40 @@ async function ladowanie() {
     const r=await zdjecie(n+'-start');
     assert.ok(r.lot.vz>0 && r.lot.ciagDol>0.8);
   }
+  if (wybrane('beczka')) {
+    await start(dolina,14000,55,43,2350);
+    const kurs = await js('return h.planeta21.stan().kurs');
+    // Prawdziwe zdarzenia okna. Sprawdzamy też blokadę przewijania.
+    const ster = (code, typ) => js(`const e = new KeyboardEvent('${typ}', {code:'${code}',cancelable:true});
+      window.dispatchEvent(e); if(!e.defaultPrevented) throw Error(e.code);`);
+    // ↑ = opuść dziób (klawisze odwrócone 2026-12-21: ↓ = dziób ku dachowi). Najpierw dziób, potem beczka — strzałka
+    // dziobu przy przechyle skręca kurs (drążek), a kurs ma zostać. Obrót z momentu dysz (2026-12-21): po puszczeniu
+    // dysze hamują beczkę ~1,1 rad, więc ← puszczamy przy 1,9 rad (staje ~3 rad — na plecach).
+    await ster('ArrowUp','keydown');
+    await warunek('a.kat < -0.16');
+    await ster('ArrowUp','keyup');
+    await ster('ArrowLeft','keydown');
+    await warunek('a.przechyl < -1.05');
+    const bok = await zdjecie('beczka-lewa');
+    assert.ok(Math.cos(bok.lot.kurs-kurs)>0.9999 && !bok.lot.reczny);
+    await trzymaj('ArrowLeft');
+    await warunek('Math.abs(a.przechyl)>1.9');
+    await trzymaj();
+    await warunek('Math.cos(a.przechyl) < -0.99');
+    await trzymaj('KeyR');
+    await warunek('a.vz > 80');
+    const plecy = await zdjecie('beczka-plecy');
+    assert.ok(Math.cos(plecy.lot.przechyl)<-0.9 && plecy.lot.kat < -0.2);
+    await trzymaj('KeyF');
+    await warunek('a.vz < -60');
+    await trzymaj();
+    await klik('Space');
+    await warunek('Math.abs(a.kat)<0.01 && Math.abs(a.przechyl)<0.015 && Math.abs(a.vz)<1');
+    const poziom = await zdjecie('beczka-poziom');
+    assert.ok(Math.cos(poziom.lot.kurs-kurs)>0.9999);
+  }
   if (wybrane('szybowanie')) {
     await start(dolina,1900,62,54,2320,0);
-    await klik('KeyL');
     await klik('KeyK');
     await trzymaj('KeyW');
     await warunek('a.reczny && a.mach >= 1.07');
@@ -509,8 +553,7 @@ async function ladowanie() {
   }
   if (wybrane('nurkowanie')) {
     await start(dolina,74000,56,63,2300);
-    await klik('KeyL');
-    await trzymaj('KeyW','KeyF','ShiftLeft');
+    await trzymaj('KeyW','ArrowDown','ShiftLeft');
     await warunek('a.reczny && a.kat < -0.84');
     await trzymaj('KeyW','ShiftLeft');
     await warunek('a.zar>0.64');
@@ -531,11 +574,10 @@ async function ladowanie() {
     if (!wybrane(mokro?'zderzenieWoda':'rozbicie')) continue;
     const kadr = n => zdjecie((mokro?'ocean-':'')+n);
     await start(mokro?ocean:dolina,1850,68,64,2050,0);
-    await klik('KeyL');
-    await trzymaj('KeyW','KeyF','ShiftLeft');
+    await trzymaj('KeyW','ArrowDown','ShiftLeft');
     await warunek('a.reczny && a.zapas<340');
     await kadr('przed-zderzeniem');
-    await trzymaj('KeyW','KeyF','ShiftLeft');
+    await trzymaj('KeyW','ArrowDown','ShiftLeft');
     await warunek('a.rozbity');
     await trzymaj();
     await js('await h.runFrames(30)');
@@ -600,6 +642,25 @@ async function zaslona(nazwa, poleWidzenia) {
   console.log(w);
   if(nazwa==='przedFrontem') assert(zmiany>w.piksele*0.02,'Brak Atlasa przed frontem');
   else assert(zmiany<=w.piksele*0.0005,'Prześwit Atlasa przez chmurę w ujęciu '+nazwa);
+}
+
+// Druga różnica jasności w pionie. Odstęp i obszar w jednostkach
+// wysokości ekranu przy stałym polu widzenia obserwatora. Liczymy
+// udział bardzo ostrych pasów, żeby pominąć łagodną zmianę światła.
+function prazkiPodSlonce(a) {
+  const x = a.width>>1, y = a.height>>1, h = a.height;
+  const r = Math.round(h*0.023)*4*a.width;
+  const y0=y+Math.round(h*0.036), y1=y+Math.round(h*0.221);
+  const x0=Math.max(0,x-Math.round(h*0.39)), x1=x-Math.round(h*0.019);
+  let suma=0, n=0, ostre=0;
+  for(let j=y0;j<y1;j++) for(let k=x0;k<x1;k++) {
+    const i=4*(j*a.width+k)+1;
+    const d=Math.abs(2*a.data[i]-a.data[i-r]-a.data[i+r]);
+    suma+=d;
+    n++;
+    if(d>=38) ostre++;
+  }
+  return {srednia:suma/n, ostre:ostre/n};
 }
 
 async function chmury() {

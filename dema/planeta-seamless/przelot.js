@@ -8,7 +8,7 @@ import {
 } from 'three/tsl';
 import { klebyPrzelotu, kolumnaPrzelotu, parametryChmur, pierzaste } from './chmury.js';
 import { gestoscChmur, PIETRO_WYSOKIE, PODSTAWA } from './poleChmur.js';
-import { swiatloPasm } from './pasma.js';
+import { swiatloPasm, wysokoscPasm } from './pasma.js';
 import { pokryciePustyni } from './pustyniaTSL.js';
 import { TAU } from './pole.js';
 
@@ -210,11 +210,14 @@ export const START_PRZELOTU = 85000, PELNY_PRZELOT = 120000;
 
 export function przelot(p, tex, u, kolorSceny, rosliny) {
   const { mapa, wypiek } = atlasChmur(tex, p.R * 0.001);
+  // Sol ma własną kulę z mapami gry. Atlas chmur nadal jest potrzebny
+  // do zasłaniania okrętu przy oddaleniu kamery nad powierzchnią.
+  if (tex.globus) return { mapa, wypiek, waga: smoothstep(tex.globus.poczatek, tex.globus.koniec, u.wys.add(u.baza)) };
   const mat = new MeshBasicNodeMaterial({ toneMapped: false });
   const n = varyingProperty('vec3', 'vGlob');
   mat.positionNode = Fn(() => {
     n.assign(positionGeometry);
-    const h = texture(tex.pasma, uv(glob(u, n)), float(0)).r;
+    const h = wysokoscPasm(p, tex, uv(glob(u, n)), float(0));
     return n.mul(h.add(p.R)).sub(vec3(0, 0, u.baza.add(p.R)));
   })();
   mat.colorNode = Fn(() => {

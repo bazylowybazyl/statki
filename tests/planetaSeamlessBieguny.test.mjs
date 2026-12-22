@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three/webgpu';
 import { TAU, krajobrazPolarny, przygotujPole, probka } from '../dema/planeta-seamless/pole.js';
-import { LIMIT, okno } from '../dema/planeta-seamless/roslinnosc.js';
+import { LIMIT, okno, zegarSiania } from '../dema/planeta-seamless/roslinnosc.js';
 import { DRAIN_CODE_STEP, drainFlowEncode } from '../src/3d/planetGen/planetGenDrainage.js';
 import { encodeClimate, PLACE_M, PLACE_T } from '../src/3d/planetGen/planetGenPlace.js';
 
@@ -95,7 +95,9 @@ test('krzewinki wracają w to samo miejsce po oddaleniu oraz nie rosną na śnie
   const p = pole(180, 0.15);
   const korzen = new THREE.InstancedBufferAttribute(new Float32Array(LIMIT * 4), 4);
   const mesh = { geometry: { attributes: { korzen } } };
-  const ustaw = okno(p, mesh, new THREE.Vector3(), 'krzewinki', 294);
+  const zegar = zegarSiania(() => 0);
+  zegar.nowaKlatka();
+  const ustaw = okno(p, mesh, new THREE.Vector3(), 'krzewinki', 294, null, zegar);
   function widok(l, wys) {
     const b = lat(107), tu = probka(p, l, b);
     for (let i = 0; i < 32; i++) if (ustaw(l, b, wys, tu)) return;
@@ -115,4 +117,59 @@ test('krzewinki wracają w to samo miejsce po oddaleniu oraz nie rosną na śnie
   for (let i = 1; i < p.mapa.length; i += 4) p.mapa[i] = -0.35;
   widok(0.04, 2);
   assert.ok(!mesh.visible);
+});
+
+test('sianie roślin dzieli się na klatki, a po zatrzymaniu zestaw jest taki sam', () => {
+  const p = pole(180, 0.15), b = lat(107);
+  function zestaw(teraz) {
+    const korzen = new THREE.InstancedBufferAttribute(new Float32Array(LIMIT * 4), 4), zegar = zegarSiania(teraz);
+    const mesh = { geometry: { attributes: { korzen } } }, plat = zegar.plat, w = { platy: 0 }, srodek = new THREE.Vector3();
+    zegar.plat = () => { w.platy++; plat(); };
+    const ustaw = okno(p, mesh, srodek, 'krzewinki', 294, null, zegar);
+    w.klatka = l => {
+      w.platy = 0;
+      zegar.nowaKlatka();
+      const gotowe = ustaw(l, b, 2, probka(p, l, b));
+      zegar.koniecKlatki();
+      return gotowe;
+    };
+    // Krzewinki do 290 m od kamery. Środek zapisanego zestawu może być kilka metrów za nią.
+    w.krzewinki = () => {
+      const k = [], a = korzen.array;
+      for (let i = 0; i < 4 * mesh.geometry.instanceCount; i += 4) {
+        const v = new THREE.Vector3(a[i], a[i + 1], a[i + 2]).add(srodek);
+        if (v.length() < 290) k.push([a[i + 3], v]);
+      }
+      return k.sort((x, y) => x[0] - y[0] || x[1].x - y[1].x);
+    };
+    return w;
+  }
+  // Zegar próby: reszta klatki trwa 4 ms, więc limit to 1 ms, a każdy zasiany płat kosztuje 0,5 ms.
+  let czas = 0;
+  const wolny = zestaw(() => (czas += 0.5)), wzor = zestaw(() => 0);
+  let klatek = 0;
+  const postoj = l => {
+    for (let gotowe = false; !gotowe; klatek++) {
+      assert.ok(klatek < 2000, 'okno nigdy nie jest gotowe');
+      czas += 4;
+      gotowe = wolny.klatka(l);
+      assert.ok(gotowe || wolny.platy > 0, 'choć jeden płat w każdej klatce');
+      // Puste okno ma trzykrotny limit. Pierwsza klatka nie zna jeszcze swojej długości i bierze 5 ms.
+      assert.ok(wolny.platy <= (klatek ? 8 : 31), `${wolny.platy} płatów w klatce ${klatek}`);
+    }
+    while (!wzor.klatka(l));
+    const a = wolny.krzewinki(), c = wzor.krzewinki();
+    assert.equal(a.length, c.length);
+    a.forEach(([ziarno, v], i) => assert.ok(ziarno === c[i][0] && v.distanceTo(c[i][1]) < 0.001, 'ta sama krzewinka'));
+    return a.length;
+  };
+  assert.ok(postoj(0) > 100 && klatek > 10);
+  // Lot o dwa płaty dalej, po 1,2 m na klatkę.
+  const krok = 1.2 / p.R / Math.cos(b);
+  for (let i = 1; i <= 110; i++) {
+    czas += 4;
+    wolny.klatka(i * krok);
+    assert.ok(wolny.platy <= 3, `${wolny.platy} płatów w locie`);
+  }
+  assert.ok(postoj(110 * krok) > 100);
 });

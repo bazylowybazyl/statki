@@ -20,8 +20,19 @@ const ETAPY = {
   hamuj: 'hamowanie', rozruch: 'rozruch hipercruise', dolot: 'dolot'
 };
 
-/** [j.] punkt celu „Start (kukły)” na południe od pierwszej kukły (początku fizyki). */
-const ODSTEP_STARTU = 6000;
+/**
+ * OBRÓT OKRĘTU STRZAŁKAMI I A/D (rdzeń `src/okrety-szkielet/obrotKadluba.js` + `momentDysz.js`, rozkaz `obrotKadluba`).
+ * Przełącznik TYMCZASOWY — czeka na ocenę użytkownika (wyczucie: jak ciężko / szybko; potem wybrana wartość zostaje
+ * stałą, dawny tryb znika z gry). Stabilizacja — domyślnie włączona, klawisz L + stan w kokpicie (decyzja użytkownika
+ * 2026-12-21: „klawisz l + kokpit”) — rozkaz `stabilizacja`; powrót do płaszczyzny gry — Home, rozkaz `powrotPlaszczyzny`.
+ */
+export const PRZELACZNIK_OBROTU = Object.freeze({
+  id: 'obrotStrzalek', nazwa: 'Obrót okrętu (strzałki i A/D)', krotko: 'obrót okrętu',
+  opis: 'Dysze — obrót z momentu dysz manewrowych i bezwładności okrętu: rozpędza się i hamuje, uszkodzone dysze osłabiają obrót. Dawny — strzałki obracają od razu, A/D z tabeli.',
+  opcje: Object.freeze([Object.freeze({ wartosc: 'dysze', etykieta: 'dysze' }), Object.freeze({ wartosc: 'dawny', etykieta: 'dawny' })]),
+  domyslna: 'dysze', tryb: 'naZywo'
+});
+
 
 const tekstV = (v) => (v >= 10000 ? `${(v / 1000).toFixed(v >= 1e5 ? 0 : 1)} tys. j/s` : `${Math.round(v)} j/s`);
 
@@ -44,10 +55,16 @@ export const modulNapedu = {
     this.ctx = ctx;
     this.kule = kuleFizyki(uklad, u);
     this.pas = pasFizyki(uklad, u);
-    this.cele = celePodrozy(uklad);
+    this.cele = celePodrozy(uklad, u);
     this.wybor = Math.max(0, this.cele.findIndex((c) => c.id === 'mars'));
     // skala orbit (podgląd `?orbity=N`): prędkości warpa i hipercruise'u × N w rdzeniu — czas podróży jak w N = 1
     await F.zdalna.rozkaz('naped', 'kule', this.kule, { x: this.pas.x, y: this.pas.y, r0: this.pas.r0, r1: this.pas.r1 }, { skala: uklad.skalaOrbit || 1 });
+    // obrót kadłuba strzałkami: tryb (przełącznik w grze F2, na żywo — rozkaz przed najbliższym krokiem)
+    {
+      const P = ctx.przelaczniki;
+      const tryb = (v) => F.zdalna.wKrokach('obrotKadluba', { tryb: v });
+      tryb(P?.dodaj ? P.dodaj({ ...PRZELACZNIK_OBROTU, przyZmianie: tryb }) : PRZELACZNIK_OBROTU.domyslna);
+    }
     if (typeof document !== 'undefined') this.panel = stworzPanel(document);
     this._panelT = -1e9;
     this.obraz = new ObrazSkoku(ctx);
@@ -74,12 +91,15 @@ export const modulNapedu = {
       return { id: 'pas', nazwa: c.nazwa, x: q.x, y: q.y, z: 0 };
     }
     // start: początek fizyki = pierwsza kukła (rząd kukieł na północ, gracz startuje 1,7 tys. j. na południe) — punkt
-    // postoju `ODSTEP_STARTU` j. na południe od rzędu (dolot z pędem nie w kukły; trasa i tak omija ich strefy)
-    if (c.id === 'start') return { id: 'start', nazwa: c.nazwa, x: 0, y: -ODSTEP_STARTU, z: 0 };
+    // postoju `ODSTEP_STARTU` j. na południe od rzędu (dolot z pędem nie w kukły; trasa i tak omija ich strefy). Przy
+    // dużej Ziemi: przed bramą ringu Terra Novy.
+    if (c.punkt) return { id: c.id, nazwa: c.nazwa, ...c.punkt };
     return { id: c.id };
   },
 
   rozkaz(...a) { return this.ctx.F.zdalna.rozkaz('naped', ...a); },
+  /** Napis przy celowniku na ~2 s (moduł walki: `ctx.komunikatWalki`; kolor '' albo 'poza'). */
+  _komunikat(txt, kolor = '') { this.ctx.komunikatWalki?.(txt, kolor); },
   zasilanie(co, wl, id) { return this.ctx.F.zdalna.rozkaz('zasilanie', co, wl, id); },
 
   /** Wybór celu po id (jak N / B — panel podświetla wiersz od następnego odświeżenia). → indeks albo −1. */
@@ -128,6 +148,14 @@ export const modulNapedu = {
     else if (id === 'naped.hiper') this.rozkaz('hiper');
     else if (id === 'naped.zasilanie') this.zasilanie('okret');
     else if (id === 'naped.silniki') this.zasilanie('silniki');
+    else if (id === 'naped.stabilizacja') {
+      this.ctx.F.zdalna.rozkaz('stabilizacja').then((wl) => this._komunikat(wl ? 'STABILIZACJA WŁ.' : 'STABILIZACJA WYŁ. — obrót trwa, aż go wyhamujesz', wl ? '' : 'poza'));
+    } else if (id === 'naped.plaszczyzna') {
+      this.ctx.F.zdalna.rozkaz('powrotPlaszczyzny').then((r) => {
+        if (r?.wl) this._komunikat('POWRÓT DO PŁASZCZYZNY GRY');
+        else if (r?.powod) this._komunikat(r.powod === 'przerwany' ? 'POWRÓT DO PŁASZCZYZNY PRZERWANY' : `DO PŁASZCZYZNY: ${r.powod.toUpperCase()}`, 'poza');
+      });
+    }
     return true;
   },
 

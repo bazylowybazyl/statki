@@ -28,28 +28,32 @@ function start(h, pole = lad) {
     masy:'gra', zgniot:'wgryzanie', trybKukiel:'dzialajace'});
   sc.wnetrznosci.ustaw(true);
   const g = sc.gracz, b = g.model.bodies[0];
-  const p = sc.planeta21 = strefaPlanety({x:0, y:0, R},pole);
+  const p = sc.planeta21 = pole && strefaPlanety({x:0, y:0, R},pole);
   const m = orientacjaStartu(p, R+h, 0, 0, Math.PI/2);
-  g.ustawPoze(R+h,0,0,Math.PI/2,0,0,0,m);
+  g.ustawPoze(p ? R+h : 0,0,0,Math.PI/2,0,0,0,m);
   sc.krok();
   function lec(sekundy, stery = '') {
-    for (const [k, akcja] of [['L','lot'],['K','klapy'],[' ','poziom']]) {
-      if (stery.includes(k)) assert.ok(rozkazLotu(p, akcja));
+    for (const [k, akcja] of [['K','klapy'],[' ','poziom']]) {
+      if (stery.includes(k)) assert.ok(rozkazLotu(p, akcja, sc.lot));
     }
     const w = sc.wejscie;
     w.naprzod = stery.includes('W'); w.wstecz = stery.includes('S'); w.dopalacz = stery.includes('+');
     w.gora = stery.includes('R'); w.dol = stery.includes('F');
+    w.dziobGora = stery.includes('↑'); w.dziobDol = stery.includes('↓');
+    w.beczkaL = stery.includes('←'); w.beczkaP = stery.includes('→');
     w.lewo = stery.includes('A'); w.prawo = stery.includes('D');
     for (let n = 0; n < Math.round(sekundy/dt); n++) sc.krok();
   }
-  return { sc, g, b, p, a:p.stan, lec };
+  return { sc, g, b, p, a:p?.stan, lec };
 }
 
 test('akcje atmosfery nie zastępują pionu bojowego, w próżni nie można wysunąć klap', () => {
-  for (const [kod, id] of [['KeyL','lot'], ['KeyK','klapy'], ['Space','poziom']]) {
-    assert.equal(akcjaZbocza(kod), 'planeta.'+id);
-    assert.equal(rozkazLotu(null,id), false);
-  }
+  // L nie jest już „lotem ręcznym / zawisem” atmosfery — od 2026-12-21 przełącza stabilizację obrotu (decyzja użytkownika:
+  // „klawisz l + kokpit”), w kosmosie i nad planetą tak samo
+  assert.equal(akcjaZbocza('KeyL'), 'naped.stabilizacja');
+  assert.equal(akcjaZbocza('KeyK'), 'planeta.klapy');
+  assert.equal(akcjaZbocza('Space'), 'lot.wyrownaj');
+  assert.equal(rozkazLotu(null,'klapy'), false);
   const p = strefaPlanety({x:0,y:0,R},lad);
   p.aktywna = true;
   p.stan.h = 280000;
@@ -89,18 +93,140 @@ test('klapy zwiększają nośność i opór, nie dodają energii i nie otwieraj�
   assert.ok(lot.a.klapy === 0 && lot.a.tempFali > 3000 && lot.a.elektrony > 0);
 });
 
-test('R i F obracają prawdziwy kadłub, Spacja wyprowadza z nurkowania, S oddaje zawis', () => {
+test('↑/↓ obracają kadłub bez przełączania trybu, Spacja wyprowadza z nurkowania, S oddaje zawis', () => {
   const { p, a, b, g, lec } = start(66000);
-  lec(2,'LFW+');
+  lec(2,'↓W+');
   assert.ok(a.reczny && a.kat < -0.5 && b.vel.x < -90);
   const r = g.model.D._refreshRot(b);
   assert.ok(r[0] < -0.5 && p.dz < -0.5);
-  lec(0.65,'R');
-  assert.ok(a.zadanyKat > -0.58);
-  lec(3,' ');
+  // Obrót z momentu dysz (2026-12-21): zawrócenie dzioba trwa dłużej niż dawne 23°/s od razu.
+  const k0 = a.kat;
+  lec(2.5,'↑');
+  assert.ok(a.zadanyKat > k0 + 0.05);
+  lec(4,' ');
   assert.ok(Math.abs(a.kat)<0.02 && a.v>100 && a.vz>-30 && a.reczny);
   lec(5,'S');
   assert.ok(!a.reczny && a.v<1 && Math.abs(a.vz)<1);
+});
+
+for (const [gdzie,pole] of [['przy planecie',lad],['w kosmosie',null]]) {
+  test('beczka obiema strzałkami bez zmiany kursu, pion na plecach i wyrównanie · '+gdzie, () => {
+    const {sc,g,a,b,lec} = start(41000,pole);
+    const rot = () => g.model.D._refreshRot(b);
+    const roll = () => a ? a.przechyl : Math.atan2(rot()[7],rot()[8]);
+    const nos = () => a ? a.kat : Math.asin(rot()[6]);
+    const kurs = () => a ? a.kurs : g.kurs();
+    const pion = () => a ? a.vz : b.vel.z;
+    const startowy = kurs();
+    // Obrót z momentu dysz (2026-12-21): beczka rozpędza się ~1,4 s do 90°/s i tyle samo hamuje — 2 s trzymania = 180°.
+    lec(1,'←');
+    assert.ok(roll() < -0.4 && Math.abs(nos()) < 0.002 && Math.abs(kurs()-startowy) < 0.001);
+    lec(1,'←');
+    lec(2);
+    assert.ok(Math.cos(roll()) < -0.999 && Math.abs(pion()) < 0.1);
+    const kat = nos();
+    lec(0.7,'R');
+    assert.ok(pion() > 80 && sc.sterDysz.pion < -0.9);
+    lec(1.6,'F');
+    assert.ok(pion() < -80 && sc.sterDysz.pion > 0.9);
+    assert.ok(Math.abs(nos()-kat)<0.002 && Math.abs(kurs()-startowy)<0.001);
+    // Dokończ lewą beczkę. Przejście przez ±π nie może zmienić jej kierunku.
+    lec(1,'←');
+    assert.ok(roll()>2.3 && roll()<2.9);
+    lec(1,'←');
+    lec(2);
+    // pełny obrót momentem dysz: krok 60 Hz daje ~0,7° ponad 2 × 180° (potem regulator dochodzi do kąta zadanego)
+    assert.ok(Math.abs(roll())<0.05 && Math.abs(kurs()-startowy)<0.001);
+    lec(1,'→');
+    assert.ok(roll() > 0.4);
+    lec(1,'→');
+    lec(2);
+    lec(5,' ');
+    assert.ok(Math.abs(nos())<0.002 && Math.abs(roll())<0.002 && Math.abs(kurs()-startowy)<0.001);
+    lec(1,'A');
+    assert.ok(kurs()>startowy+0.07);
+    lec(1.2);
+    const lewo=kurs();
+    lec(1,'D');
+    assert.ok(kurs()<lewo-0.07);
+  });
+}
+
+for (const [gdzie,pole] of [['przy planecie',lad],['w kosmosie',null]]) {
+  // Prośba użytkownika 2026-12-21: „jak obrócę statek w lewo i kliknę strzałkę w dół (drążek — dziób ku dachowi),
+  // to powinien iść w lewo, a idzie w dół”. '↑' tutaj = `dziobGora` (na klawiaturze ↓ — `src/gra/akcje.js`).
+  test('dziób względem kadłuba: bez przechyłu pochyla, po przechyle w lewo skręca w lewo, na plecach opuszcza · '+gdzie, () => {
+    const {g,a,b,lec} = start(41000,pole);
+    const rot = () => g.model.D._refreshRot(b);
+    const roll = () => a ? a.przechyl : Math.atan2(rot()[7],rot()[8]);
+    const nos = () => a ? a.kat : Math.asin(rot()[6]);
+    const kurs = () => a ? a.kurs : g.kurs();
+    const k0 = kurs();
+    // Obrót z momentu dysz (2026-12-21): Atlas pochyla ~19–20°/s², beczka 62,5°/s² — trzymanie dłuższe niż przy dawnych
+    // tempach, po puszczeniu dysze hamują (stabilizacja) w czasie trzymania.
+    lec(0.8,'↑');
+    lec(1.5);
+    assert.ok(nos() > 0.15 && Math.abs(kurs()-k0) < 0.001, 'bez przechyłu — czyste pochylenie');
+    lec(5,' ');
+    assert.ok(Math.abs(nos()) < 0.002);
+    // przechył w lewo o 90° (1,2 s wciśnięcia + wyhamowanie: α · t² = 90°), potem „dziób ku dachowi”
+    lec(1.2,'←');
+    lec(1.5);
+    assert.ok(Math.abs(roll() + Math.PI/2) < 0.05, `przechył ${roll()}`);
+    const k1 = kurs(), n1 = nos();
+    lec(1.2,'↑');
+    lec(1.5);
+    assert.ok(kurs() > k1 + 0.25, `po przechyle w lewo skręt w lewo (kurs +${(kurs()-k1).toFixed(3)})`);
+    assert.ok(Math.abs(nos() - n1) < 0.05, `dziób nie idzie w górę świata (${(nos()-n1).toFixed(3)})`);
+    // w prawo — skręt w prawo
+    const k2 = kurs();
+    lec(1.2,'↓');
+    lec(1.5);
+    assert.ok(kurs() < k2 - 0.25, 'drugi kierunek skręca w prawo');
+    // na plecach „dziób ku dachowi” opuszcza dziób względem horyzontu
+    lec(1.2,'←');
+    lec(1.5);
+    assert.ok(Math.cos(roll()) < -0.99, `na plecach ${roll()}`);
+    const k3 = kurs(), n3 = nos();
+    lec(0.8,'↑');
+    lec(1.5);
+    assert.ok(nos() < n3 - 0.15 && Math.abs(kurs()-k3) < 0.02, 'na plecach dziób w dół świata');
+    lec(8,' ');
+    assert.ok(Math.abs(nos()) < 0.002 && Math.abs(roll()) < 0.002);
+  });
+}
+
+test('sam pion i ustawienie dziobu nie włączają swobodnego opadania', () => {
+  const {a,lec}=start(7600);
+  lec(0.8,'R↓');
+  assert.ok(a.vz>80 && a.kat<0);
+  lec(1,'↓');
+  lec(1);
+  assert.ok(!a.reczny && Math.abs(a.vz)<0.1 && a.kat< -0.5);
+  lec(0.8,'W');
+  assert.ok(a.reczny && a.vz< -40);
+});
+
+test('w kosmosie W przyspiesza wzdłuż pochylonego dziobu, a R zachowuje pion', () => {
+  const {b,lec,sc}=start(0,null);
+  lec(4,'↓');
+  assert.ok(Math.abs(sc.lot.zadanyKat + 76*Math.PI/180)<1e-6);
+  lec(1);
+  lec(0.5,'W');
+  assert.ok(b.vel.z< -40 && b.vel.y>0 && -b.vel.z>3*b.vel.y);
+  lec(2,'R');
+  assert.ok(b.vel.z>20 && sc.lot.zadanyKat< -1.3);
+});
+
+test('R/F sterują pionem również w nurkowaniu z ciągiem, bez zmiany kąta', () => {
+  const {a,lec}=start(66000);
+  lec(1,'↓W');
+  const kat = a.zadanyKat;
+  assert.ok(a.reczny && kat < -0.3);
+  lec(1.5,'RW');
+  assert.ok(a.vz>80 && a.zadanyKat===kat);
+  lec(2.5,'FW');
+  assert.ok(a.vz< -100 && a.zadanyKat===kat);
 });
 
 for (const [nazwa,pole] of [['ląd',lad],['ocean',woda]]) {
@@ -154,7 +280,8 @@ test('po uderzeniu dziobem podpory i wypór wyrównują ocalały okręt bez powt
       styki++;
       return uderzenie.apply(this,argumenty);
     };
-    lec(0.33,'LF');
+    // ~0,13 rad w dół: moment dysz (α · t² przy 0,6 s trzymania; dawniej 0,33 s przy 23°/s od razu)
+    lec(0.6,'↓');
     lec(1.4);
     b.pos.x-=a.zapas+0.35;
     b.vel.x=-1;
@@ -183,7 +310,8 @@ test('dobieg zachowuje pęd i kierunek, wytraca go tarciem albo oporem wody', ()
     b.pos.x-=a.zapas-0.1;
     b.vel.x=-4; b.vel.y=pr;
     const y=b.pos.y;
-    lec(0.15,'L');
+    a.reczny=true; // Swobodny dobieg bez korekty kąta tuż przed kontaktem.
+    lec(0.15);
     assert.ok(a.naGruncie && a.twardo && !a.rozbity && a.v>pr*0.75 && a.v<pr);
     const szkoda=uszkodzenia(g), styk=a.poslizg;
     lec(1,'W');
@@ -230,7 +358,8 @@ test('po dolocie na dziób W włącza nurkowanie, Spacja wybiera poziom i zapami
       assert.ok(a.reczny && !a.przylot && a.kat < -1 && a.vz < -500 && b.vel.x < -500);
       assert.ok(Math.cos(a.kurs-kurs)>0.995,'przechył w pionowym locie nie zadaje skrętu');
     } else {
-      lec(4,' ');
+      // z pionu do poziomu momentem dysz (~4,5 s)
+      lec(7,' ');
       assert.ok(!a.reczny && !a.przylot && Math.abs(a.kat)<0.01);
       lec(1,'W');
       assert.ok(a.v>100 && Math.abs(a.vz)<1);
@@ -266,7 +395,7 @@ test('S trzymane z F do końca podejścia nie rozpędza statku z powrotem', () =
 test('przy przechyle wysunięta klapa sięga podłoża przed burtą', () => {
   const {a,p,g,lec}=start(550);
   lec(1.7,'K');
-  lec(5,'LD');
+  lec(5,'→');
   assert.ok(a.rozbity && g.zniszczony);
   assert.equal(a.powod,'skrzydlo');
   assert.ok(p.podwozie.y<g.d.obrys.y0-100);
@@ -285,7 +414,7 @@ test('symulacja wraku uwzględnia dno na płyciźnie', () => {
 
 test('wrak wchodzi dziobem w wodę, traci prędkość, wypływa i nabiera wody',DLUGI,()=>{
   const {a,p,lec} = start(1850,woda);
-  lec(4,'LFW+');
+  lec(4,'↓W+');
   assert.ok(a.rozbity && a.kontaktWoda && a.kat < -1 && a.vz < -90);
   assert.ok(p.wrak.radius(1,0,0)<R-1200,'zderzenie dopiero na dnie');
   lec(10);
@@ -305,7 +434,8 @@ test('ten sam udar może wgnieść goleń na równinie i rozbić okręt o wodę'
     const {a,b,g,sc,lec} = start(410,pole);
     b.pos.x -= a.zapas-0.18;
     b.vel.x = -13;
-    lec(0.35,'L');
+    a.reczny=true;
+    lec(0.35);
     assert.ok(a.uderzenie>12 && a.uderzenie<16);
     assert.equal(a.rozbity,pole===woda);
     assert.equal(a.naGruncie,pole===lad);
@@ -320,7 +450,8 @@ test('zbyt późne wyrównanie nie zeruje pędu, a wyłączenie wnętrzności ni
   const {a,b,g,sc,lec}=start(980);
   sc.wnetrznosci.ustaw(false);
   b.vel.x=-840;
-  lec(0.15,'L');
+  a.reczny=true;
+  lec(0.15);
   assert.ok(a.hamuj && a.vz < -600);
   lec(2,' S');
   assert.ok(g.zniszczony && a.rozbity && !a.naGruncie);
@@ -331,7 +462,8 @@ test('twardy kontakt niszczy lokalne płyty, można jeszcze wystartować', () =>
   // Ustawiamy prędkość tuż nad stopami po wyznaczeniu prześwitu.
   b.pos.x -= a.zapas - 1.5;
   b.vel.x = -11;
-  lec(0.65,'L');
+  a.reczny=true;
+  lec(0.65);
   assert.ok(a.naGruncie && a.twardo && !g.zniszczony);
   assert.ok(a.uderzenie>10 && a.uderzenie<16);
   const ugiecie=p.podwozie.ugiecie;
@@ -348,7 +480,7 @@ test('twardy kontakt niszczy lokalne płyty, można jeszcze wystartować', () =>
 
 test('nurkowanie kończy się rozbiciem dziobu, utratą napędu i jednokrotną śmiercią', () => {
   const { sc, g, a, lec, p } = start(2000);
-  lec(2.8,'LFW+');
+  lec(2.8,'↓W+');
   assert.ok(a.zapas > 0 && a.kat < -0.8);
   lec(1,'W+');
   assert.ok(a.rozbity && g.zniszczony && !a.naGruncie && a.uderzenie>110);
@@ -357,7 +489,7 @@ test('nurkowanie kończy się rozbiciem dziobu, utratą napędu i jednokrotną �
   assert.ok(uszkodzenia(g).belki>0 && uszkodzenia(g).plyty>0);
   assert.equal(zbierzKrok(sc,dt).atmosfera.rozbity,true);
   assert.equal(stanPodejscia(a),'Katastrofa');
-  assert.equal(rozkazLotu(p,'lot'),false);
+  assert.equal(rozkazLotu(p,'poziom',sc.lot),false);
   lec(0.2,'R+');
   assert.equal(sc.wnetrznosci.licz.rdzenZniszczone,1);
   assert.equal(sc.wnetrznosci.licz.smierci,0,'rdzeń ma własne zdarzenie, bez drugiego wybuchu');
@@ -378,7 +510,7 @@ test('nurkowanie kończy się rozbiciem dziobu, utratą napędu i jednokrotną �
 
 test('oderwane płyty odbijają się od planety i osiadają mimo wygaśnięcia zderzeń okrętów',DLUGI,()=>{
   const {sc,p,g,lec}=start(2000);
-  lec(2.8,'LFW+');
+  lec(2.8,'↓W+');
   lec(15,'W+');
   const s=g.stan;
   let osiadle=0, bezZderzen=0;
@@ -402,7 +534,8 @@ test('poślizg przy kontakcie może zniszczyć statek nawet bez dużego opadania
   const { a, b, g, lec } = start(470);
   b.pos.x -= a.zapas - 0.08;
   b.vel.x = -2; b.vel.y = 56;
-  lec(0.4,'L');
+  a.reczny=true;
+  lec(0.4);
   assert.ok(a.rozbity && g.zniszczony && a.poslizg>40);
   assert.equal(a.powod,'poslizg');
 });
@@ -410,7 +543,7 @@ test('poślizg przy kontakcie może zniszczyć statek nawet bez dużego opadania
 test('od 141 km przez falę uderzeniową do lądowania na sterach gracza',DLUGI,() => {
   const { a, lec } = start(141000);
   lec(2);
-  lec(3,'LFW+');
+  lec(3,'↓W+');
   lec(24,'W+');
   assert.ok(a.zar>0.6 && a.mach>10 && a.h<65000 && a.h>24000);
   lec(20,' K');

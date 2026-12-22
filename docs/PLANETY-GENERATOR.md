@@ -315,6 +315,21 @@ słońca i w cieniu planety (maska). Test `tests/moonSurface.test.mjs`. Zrzuty: 
 --tylko luna-cala,luna-noc-blisko,luna-stocznia,io-cale,io-noc-blisko,europa-ciecia,europa-noc-blisko,…` (widoki
 `moon:` — słońce w poziomie po stronie dalej od planety macierzystej, `km` — kadr wokół celu, `eclipse` — za planetą).
 
+## Siatki wysokości do lotu: Merkury i Luna (2026-12-22)
+
+Lądowanie na silniku Planety 21 (F2 → Lot planetarny, reguła `regolit`) potrzebuje wysokości, a nie tylko map. Jeden skrypt
+dla obu ciał, dane te same co mapy barwy (tabele wyżej i niżej): `.tmp/venv-planety/Scripts/python -I
+scripts/planety/siatka-lotu.py [--cialo merkury luna]`, ok. minuty. Układ bajtów jest w nagłówku skryptu.
+
+| Plik gry | Źródło | Oczko na równiku | Wysokości od zera | Błąd odczytu |
+|---|---|---|---|---|
+| `mercury/mercury_lot.bin` (15,0 MB) | MESSENGER USGS DEM 665 m | 1,87 km | 20 … 9885 m | średnio 1,0 m, najwyżej 3,9 m |
+| `moons/luna_lot.bin` (19,7 MB) | LRO LOLA 16 px/° | 1,33 km | −28 … 19 680 m | średnio 1,0 m, najwyżej 3,8 m |
+
+Zero leży 5400 m (Merkury) i 9000 m (Luna) pod powierzchnią odniesienia pomiaru. Skrypt zapisuje współczynniki krzywej
+sklejanej jak `mars-rzezba.py`, bo gra odtwarza z nich gładkie zbocza, i nachylenie terenu, od którego zależy liczba kraterów
+mniejszych od oczka.
+
 ## Małe ciała: Ceres (stolica Unii Pasa), Westa, Pallas, Hygiea, Psyche, Pluton, Charon (2026-10-12)
 
 Strumień C planu `docs/PLAN-pas-realizm.md` (decyzja użytkownika: duże ciała pasa jako ciała w grze, na Ceres

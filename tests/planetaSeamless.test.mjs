@@ -5,6 +5,7 @@ import { Core3D } from '../src/3d/core3d.js';
 import { ustawAtmosfereOkretow, widokWAtmosferze } from '../src/3d/okretySzkielet/atmosfera.js';
 import { DLUGI } from './helpers/dlugie.mjs';
 import { scenaPlanety } from '../dema/planeta-seamless/planeta.js';
+import { gruntWSkali } from '../dema/planeta-seamless/gruntWSkali.js';
 import { przeplywChmur } from '../dema/ladowanie-cytadeli/przeplywChmur.js';
 import { wirChmur } from '../src/gra/planeta21/wirChmur.js';
 import { PELNY_PRZELOT, START_PRZELOTU } from '../dema/planeta-seamless/przelot.js';
@@ -250,7 +251,7 @@ test('Atlas filtruje niebo i grunt we wspólnym przekroju i liczy krawędzie na 
   let model;
   const glebia = { tekstura: cel.texture, warm(o) { model = o; } };
   const slad = wirChmur({ R }, new THREE.Matrix4(), {W:0,H:0});
-  const { scena, chmuryLotu, promienie, przelot } = scenaPlanety(p, null, false, slad, null, kamera, null, true, true, glebia);
+  const { scena, chmuryLotu, promienie, przelot, uniformy } = scenaPlanety(p, null, false, slad, null, kamera, null, true, true, glebia);
   const jadra = [];
   chmuryLotu.krok.warm({ renderer: { compute: n => jadra.push(n) } });
   assert.equal(model.geometry, scena.children[0].geometry);
@@ -319,8 +320,8 @@ test('Atlas filtruje niebo i grunt we wspólnym przekroju i liczy krawędzie na 
   const zrodloPar = pary.tekstury.find(t => !t.store && lokalne.includes(t.texture));
   assert.equal(zrodloPar.texture.name, 'Planeta 21 — chmury');
   assert.equal(pary.kod.split('textureLoad( ' + zrodloPar.name + ',').length - 1, 9,
-    'dwie fazy w jednym kadrze z sąsiadami po obu osiach i przekątnych');
-  assert.match(lokalny.kod, /% 2u/);
+    'fazy w jednym kadrze z sąsiadami po obu osiach i przekątnych');
+  assert.ok(lokalny.kod.split('% 2u').length >= 3, 'cztery fazy pod światło przy rozgarnianiu kropel');
   assert.match(pary.kod, /0\.0625/);
   const wynik = gladkie.tekstury.filter(t => t.store && t.texture.type === THREE.HalfFloatType).map(t => t.texture);
   assert.equal(wynik.length, 2);
@@ -369,6 +370,25 @@ test('Atlas filtruje niebo i grunt we wspólnym przekroju i liczy krawędzie na 
     assert.ok(!graf.ma(gora));
     assert.ok(!graf.ma(fronty), 'bez drugiego marszu przez chmury we fragmencie');
   }
+  // Grunt w mniejszej rozdzielczości: mały cel dostaje cały materiał, a kadr czyta z niego samą barwę.
+  const barwaGruntu = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType });
+  let maly;
+  const wSkali = gruntWSkali({ glebiaPlanety: ({ typ }) => {
+    assert.equal(typ, THREE.HalfFloatType);
+    return { tekstura: barwaGruntu.texture, warm(o) { maly = o; } };
+  } }, scena.children[0], uniformy, chmuryLotu.naEkran);
+  wSkali.krok.warm();
+  assert.equal(maly.geometry, scena.children[0].geometry);
+  const [malyGrunt, odczyt] = [maly, wSkali.kadr].map(zbuduj);
+  assert.ok(wynik.every(malyGrunt.ma) && !malyGrunt.ma(barwaGruntu.texture));
+  assert.ok(odczyt.ma(barwaGruntu.texture) && !wynik.some(odczyt.ma) && !odczyt.ma(cel.texture));
+  assert.ok(odczyt.kod.length < malyGrunt.kod.length / 4, 'w kadrze zostaje sam odczyt');
+  scena.children[0].visible = true;
+  wSkali.ustaw(0.7);
+  assert.deepEqual([scena.children[0].visible, wSkali.kadr.visible], [false, true]);
+  scena.children[0].visible = true;
+  wSkali.ustaw(1);
+  assert.deepEqual([scena.children[0].visible, wSkali.kadr.visible], [true, false], 'przy pełnej skali zwykły grunt');
   assert.ok(!wynik.some(kepy.ma), 'liść kończy swój promień wcześniej niż grunt');
   assert.ok(lokalne.every(kepy.ma));
   const kadlub = new THREE.Mesh(new THREE.BoxGeometry(), widokWAtmosferze(new THREE.MeshBasicNodeMaterial()));
@@ -390,15 +410,16 @@ test('Atlas pomija marsz poza atmosferą i pod chmurami oraz obsługuje nieparzy
   const kamera = new THREE.PerspectiveCamera(51, 2386 / 1220, 1, R);
   const cel = new THREE.RenderTarget(1, 1, { type: THREE.FloatType });
   const prace = [], rozgrzane = new Set();
-  let model, szer = 2386, wys = 1220;
+  let model, szer = 2386, wys = 1220, skala = 1;
+  const bok = v => Math.ceil(v * skala);
   const glebia = {
     tekstura: cel.texture,
     warm(o) { model = o; },
-    rysuj(o, kopia, w, h) {
+    rysuj(o, kopia, w, h, rw = w, rh = h) {
       assert.equal(o, model);
       assert.equal(kopia, scena.children[0]);
-      assert.equal(w, szer);
-      assert.equal(h, wys);
+      assert.deepEqual([w, h], [szer, wys], 'cel ma zawsze rozmiar ekranu');
+      assert.deepEqual([rw, rh], [bok(szer), bok(wys)]);
       prace.push('grunt');
     }
   };
@@ -428,12 +449,13 @@ test('Atlas pomija marsz poza atmosferą i pod chmurami oraz obsługuje nieparzy
     assert.deepEqual(nazwy(prace), nazwy(oczekiwane));
     assert.equal(aktywne.value, Number(prace.includes(gladkie)));
     if (aktywne.value) {
-      assert.equal(marsz.count, Math.ceil(szer / 16) * Math.ceil(wys / 16) * 64);
+      const x = bok(szer), y = bok(wys);
+      assert.equal(marsz.count, Math.ceil(Math.ceil(x / 2) / 8) * Math.ceil(Math.ceil(y / 2) / 8) * 64);
       assert.equal(orbitalny.count, marsz.count);
       assert.equal(pary.count, marsz.count);
       assert.ok(!prace.includes(orbitalny) || !prace.includes(pary), 'jeden zapis do wspólnego bufora');
-      assert.equal(gladkie.count, Math.ceil(szer / 8) * Math.ceil(wys / 8) * 64);
-      assert.equal(krawedzie.count, szer * wys);
+      assert.equal(gladkie.count, Math.ceil(x / 8) * Math.ceil(y / 8) * 64);
+      assert.equal(krawedzie.count, x * y);
     }
   }
   const oba = ['grunt', marsz, orbitalny, ...zlozenie];
@@ -456,6 +478,19 @@ test('Atlas pomija marsz poza atmosferą i pod chmurami oraz obsługuje nieparzy
   kadr(82600, 4100, [], 0);
   kadr(START_PRZELOTU + 500, 1400, ['grunt'], 0);
   kadr(40001, 4100, oba);
+  kadr(40000, 4100, zChmurami);
+  // Mniejsza skala: mniej pracy w tych samych teksturach, bez tworzenia ich od nowa. Nad progiem przelotu głębia niesie
+  // też barwę planety, więc skala wraca do pełnej.
+  const wersje = [o.przed.version, o.za.version];
+  for (const s of [0.55, 0.8, 0.5]) {
+    skala = s;
+    chmuryLotu.ustawSkale(s);
+    kadr(40001, 4100, oba);
+    assert.deepEqual([o.przed.version, o.za.version], wersje, 'bez nowych tekstur');
+  }
+  skala = 1;
+  kadr(START_PRZELOTU + 1500, 1400, oba);
+  chmuryLotu.ustawSkale(1);
   kadr(40000, 4100, zChmurami);
   const horyzont = ['grunt', marsz, pary, ...zlozenie];
   const blisko = ['grunt', blask, marsz, pary, ...zlozenie];
@@ -548,7 +583,8 @@ test('rośliny na wyżynie liczą zasięg od gruntu i zachowują korzenie po pow
     kamera.lookAt(0, 100 * kierunek, 0);
     kamera.updateMatrixWorld();
     const s = probka(wyzyna, lon, lat);
-    for (let i = 0; i < 32; i++) {
+    // Liczba klatek zależy od szybkości komputera, bo sianie ma limit czasu. Tu jest tylko granica awaryjna.
+    for (let i = 0; i < 20000; i++) {
       ustaw(lon, lat, h, s, slonce, 0, 0);
       if (s.roslinnoscGotowa) return i + 1;
     }

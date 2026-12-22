@@ -12,7 +12,7 @@
 // Strojenie, miejsce i promień bryły — dane w src/data/moonBodies.js (jedno źródło obrazu i gry: zwolnienie skoku gracza
 // przy mijanym księżycu, index.html), tu re-eksport dla planet3d.assets.js.
 import { MOON_TUNE } from '../data/moonBodies.js';
-export { MOON_TUNE, JUPITER_MOONS_TUNE, MOON_BODY_TUNES, moonGameNode, moonStartAngle, moonOrbitRadius, moonBodyRadius } from '../data/moonBodies.js';
+export { MOON_TUNE, JUPITER_MOONS_TUNE, MOON_BODY_TUNES, moonGameNode, moonStartAngle, moonOrbitRadius, moonBodyRadius, moonTuneFor } from '../data/moonBodies.js';
 
 /** Czy księżyc obiega planetę (kąt całkowany z dt): tylko bez węzła gry albo w A/B `?ksiezyce=orbita`. */
 export function moonOrbits(node, search) {

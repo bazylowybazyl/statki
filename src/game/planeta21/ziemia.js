@@ -1,0 +1,24 @@
+// Pole Ziemi do lotu, obrazu i fizyki.
+import { przygotujPole } from './pole.js';
+import { dopasujZiemie, R_ZIEMI, siatkaZiemi } from './ziemiaDane.js';
+
+/** Wszystko, od czego zależą shadery Ziemi: wymiary, cechy i profil, bez danych. */
+export const opisZiemi = (gryz = 0) => ({ w: 2048, h: 1024, R: R_ZIEMI, gryz,
+  // Granie z odchylenia pomiaru zamiast z samej wysokości (dawne lądy leżą teraz na 5 km).
+  graniePomiaru: true,
+  // Barwy „zajechanej” Ziemi: szary pył zamiast rdzy, przybrudzone niebo, stoliwa niższe niż w pustyni Planety 21.
+  profil: { grunt: [1.02, 0.8, 0.68], kurz: [0.55, 0.49, 0.42], zamglenie: [0.04, 0.036, 0.031], stoliwa: 0.62,
+    niebo: { zenit: [0.026, 0.092, 0.25], horyzont: [0.47, 0.6, 0.76], zachod: [0.93, 0.42, 0.2] } } });
+
+export function poleZiemi(bufor, { gryz = 0 } = {}) {
+  const d = siatkaZiemi(bufor);
+  const p = przygotujPole(d, R_ZIEMI, 21);
+  p.zliczenia = dopasujZiemie(p, d.extra);
+  // Wody nie ma, więc rzek też nie. Silnik robi wzdłuż każdej rzeki na suchym lądzie zieloną oazę z lasem.
+  for (let j = 2; j < p.rzeki.length; j += 4) p.rzeki[j] = 0;
+  const { graniePomiaru, profil } = opisZiemi(gryz);
+  Object.assign(p, { graniePomiaru, profil, gryz });
+  p.zabudowa = d.extra.zabudowa.slice();
+  p.dawne = d.extra.dawne.slice();
+  return p;
+}

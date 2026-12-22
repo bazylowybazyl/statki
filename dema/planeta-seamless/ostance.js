@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, attribute, dot, exp, float, fract, length, max, mix, normalize, positionGeometry,
   sin, smoothstep, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { mapaPodloza } from './podloze.js';
+import { barwaProfilu, doswietl, zakurz } from './profil.js';
 import { TAU, fract as ulamek } from './pole.js';
 import { LIMIT, okno } from './roslinnosc.js';
 
@@ -128,6 +129,7 @@ function material(u, pogoda, offset) {
     const a = attribute('korzen', 'vec4'), z = a.w;
     const swiat = a.xyz.add(offset).toVar();
     const baza = vec3(dot(swiat, u.E), dot(swiat, u.N), dot(swiat, u.Z).sub(u.baza)).toVar();
+    u.ladowisko?.kamienie?.(baza);
     const d = length(baza.sub(vec3(0, 0, u.wys)));
     const cechy = attribute('cechy', 'vec4'), drzewo = cechy.z;
     const r = mix(z.pow3().mul(3.9).add(0.88), z.mul(0.83).add(0.53), drzewo).toVar();
@@ -147,15 +149,16 @@ function material(u, pogoda, offset) {
   mat.colorNode = Fn(() => {
     const m = texture(mapaPodloza(), dane.xy).toVar(), drobne = texture(mapaPodloza(), dane.xy.mul(4.7));
     const rysy = m.b.sub(0.5).mul(1.47).add(drobne.b.sub(0.5).mul(0.76)).toVar();
-    const glaz = mix(vec3(0.103, 0.045, 0.028), vec3(0.386, 0.171, 0.077), ton);
+    const barwy = u.profil?.kamienie;
+    const n = normalize(norm.add(vec3(m.rg.sub(0.5).mul(0.93), 0)));
+    const glaz = zakurz(mix(barwaProfilu(barwy?.glaz?.[0], [0.103, 0.045, 0.028]), barwaProfilu(barwy?.glaz?.[1], [0.386, 0.171, 0.077]), ton), n, barwy);
     const kora = mix(vec3(0.045, 0.025, 0.017), vec3(0.18, 0.122, 0.079), ton);
     const odcien = mix(glaz, kora, dane.z).mul(dane.w).mul(rysy.add(1).max(0.26));
-    const n = normalize(norm.add(vec3(m.rg.sub(0.5).mul(0.93), 0)));
     const sw = max(0, dot(n, u.sun)).mul(pogoda.cien(gdzie)).mul(1.38);
-    const osw = vec3(0.164, 0.183, 0.227).add(vec3(1.17, 0.99, 0.77).mul(sw));
+    const osw = doswietl(barwaProfilu(barwy?.otoczenie, [0.164, 0.183, 0.227]), n, u.sun.z, barwy).add(barwaProfilu(u.profil?.promien?.[0], [1.17, 0.99, 0.77]).mul(sw));
     const dzien = smoothstep(-0.14, 0.18, u.sun.z).mul(0.95).add(0.05);
-    const mgla = exp(length(gdzie.sub(vec3(0, 0, u.wys))).mul(-1 / 18500)).oneMinus();
-    return pogoda.widok(gdzie, mix(odcien.mul(osw), vec3(0.53, 0.46, 0.43), mgla).mul(dzien));
+    const mgla = exp(length(gdzie.sub(vec3(0, 0, u.wys))).mul(-1 / (18500 * (u.profil?.przejrzystosc ?? 1)))).oneMinus();
+    return pogoda.widok(gdzie, mix(odcien.mul(osw), barwaProfilu(u.profil?.kamienie?.mgla, [0.53, 0.46, 0.43]), mgla).mul(dzien));
   })();
   return mat;
 }
@@ -170,7 +173,7 @@ function cieniePustyni(u, offset, glazy, drzewa, galezie) {
   mapa.needsUpdate = true;
   const srodek = uniform(new THREE.Vector3()), aktywne = uniform(0);
   const poprzednie = new THREE.Vector3(), wektor = new THREE.Vector3();
-  const a = glazy.geometry.attributes.korzen, b = drzewa.geometry.attributes.korzen;
+  const a = glazy.geometry.attributes.korzen, b = drzewa?.geometry.attributes.korzen;
   let va = -1, vb = -1;
   function kolo(x, y, r, moc, detal) {
     const sk = N / (detal ? blisko : daleko);
@@ -187,18 +190,19 @@ function cieniePustyni(u, offset, glazy, drzewa, galezie) {
   }
   function aktualizuj() {
     const sun = u.sun.value;
-    if (!glazy.visible && !drzewa.visible) { aktywne.value = 0; return; }
-    if (aktywne.value && va === a.version && vb === b.version &&
+    if (!glazy.visible && !drzewa?.visible) { aktywne.value = 0; return; }
+    if (aktywne.value && va === a.version && vb === b?.version &&
         srodek.value.distanceToSquared(offset.value) < 121 && poprzednie.distanceToSquared(sun) < 0.0001) return;
     aktywne.value = 1;
-    va = a.version; vb = b.version;
+    va = a.version; vb = b?.version;
     srodek.value.copy(offset.value);
     poprzednie.copy(sun);
     dane.fill(0);
     const sx = sun.x / Math.max(0.27, sun.z), sy = sun.y / Math.max(0.27, sun.z);
     for (let typ = 0; typ < 2; typ++) {
-      const m = typ ? drzewa : glazy, d = (typ ? b : a).array;
-      if (!m.visible) continue;
+      const m = typ ? drzewa : glazy;
+      if (!m?.visible) continue;
+      const d = (typ ? b : a).array;
       for (let j = 0; j < m.geometry.instanceCount * 4; j += 4) {
         wektor.fromArray(d, j).add(offset.value);
         const x = wektor.dot(u.E.value), y = wektor.dot(u.N.value), z = d[j + 3];
@@ -252,22 +256,23 @@ function cieniePustyni(u, offset, glazy, drzewa, galezie) {
 
 // Obie partie mają identyczne okna. Przesunięcie bazy jest wspólne
 // dla pni, bloków i ich cienia także po obrocie kamery na powierzchni.
+// Na regolicie nigdy nic nie rosło, zostają same głazy.
 export function ostance(p, u, pogoda) {
   const offset = uniform(new THREE.Vector3()), mat = material(u, pogoda, offset);
-  const { g, galezie } = uschleDrzewo();
+  const { g, galezie } = p.profil?.regolit ? {} : uschleDrzewo();
   function partia(geo, nazwa, rodzaj) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = 'Planeta 21 — ' + nazwa;
     mesh.frustumCulled = mesh.matrixAutoUpdate = false;
-    return { mesh, ustaw: okno(p, mesh, offset.value, rodzaj, ZASIEG) };
+    return { mesh, ustaw: okno(p, mesh, offset.value, rodzaj, ZASIEG, null, u.sianie) };
   }
-  const glazy = partia(rumowisko(), 'głazy', 'glazy'), drzewa = partia(g, 'martwe drzewa', 'suszki');
-  const cienie = cieniePustyni(u, offset, glazy.mesh, drzewa.mesh, galezie);
+  const glazy = partia(rumowisko(), 'głazy', 'glazy'), drzewa = g && partia(g, 'martwe drzewa', 'suszki');
+  const cienie = cieniePustyni(u, offset, glazy.mesh, drzewa?.mesh, galezie);
   function ustaw(lon, lat, wys, s) {
     const a = glazy.ustaw(lon, lat, wys, s);
-    const b = drzewa.ustaw(lon, lat, wys, s);
+    const b = !drzewa || drzewa.ustaw(lon, lat, wys, s);
     cienie.aktualizuj();
     return a && b;
   }
-  return { obiekty: [glazy.mesh, drzewa.mesh], ustaw, cien: cienie.probkuj };
+  return { obiekty: drzewa ? [glazy.mesh, drzewa.mesh] : [glazy.mesh], ustaw, cien: cienie.probkuj };
 }

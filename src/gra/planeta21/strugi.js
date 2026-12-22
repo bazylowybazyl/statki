@@ -13,6 +13,9 @@ export function naciskDysz(k, pole, rozstaw=null) {
   const miejsca=poleStrug(), rodzaj=poleStrug(), cele=poleStrug(), trafienia=poleStrug();
   const geo={}, gr={}, p=new Vector3(), v=new Vector3(), os=new Vector3(), poczatek=new Vector3();
   let t=0, zespol=null;
+  // `bezWody`: rozbryzg kadłuba na wodzie rysuje plusk (`pluski.js`). Dysze, dym i ląd zostają tutaj.
+  // `pole`: wykop i wyrzut ziemi liczy rdzeń (`src/3d/osrodek/`), obłok pierwszego uderzenia byłby drugi raz.
+  const ustawienia={bezWody:false, pole:false};
 
   function wysokosc(p) {
     const r=geografia(p.x,p.y,p.z,geo);
@@ -50,7 +53,7 @@ export function naciskDysz(k, pole, rozstaw=null) {
     const naWodzie=Number(s.woda);
     const v=sat((s.v-0.8)/(naWodzie?41:26));
     const sila=Math.max(v, s.udar);
-    if (!(sila>0.02) || (!naWodzie && !rozstaw)) return;
+    if (!(sila>0.02) || (!naWodzie && !rozstaw) || naWodzie && ustawienia.bezWody) return;
     for(let i=0;i<4;i++) {
       if (naWodzie) {
         p.set(i<2 ? -382 : 320, i%2 ? 152 : -152, -72);
@@ -113,7 +116,8 @@ export function naciskDysz(k, pole, rozstaw=null) {
     }
     // Udar pochodzi z pierwszego punktu styku szkieletu, a nie środka
     // okrętu. Krótki impuls w osiach planety, również po utracie napędu.
-    if (s?.rozbity && s.czasWraku<1.6) {
+    const wodaPluska=ustawienia.bezWody && !!s?.kontaktWoda;
+    if (s?.rozbity && s.czasWraku<1.6 && !wodaPluska && !ustawienia.pole) {
       const energia=sat(Math.sqrt(s.uderzenie*s.uderzenie+0.27*s.poslizg*s.poslizg)/178);
       const impuls=Math.sqrt(energia)*(1-s.czasWraku/1.6);
       cele[7].set(s.kontaktX,s.kontaktY,s.kontaktZ,impuls);
@@ -130,7 +134,7 @@ export function naciskDysz(k, pole, rozstaw=null) {
         os.set(s.kontaktX,s.kontaktY,s.kontaktZ).normalize();
         // Po pierwszym rozprysku na dziobie także śródokręcie i rufa
         // kolejno przecinają powierzchnię wody. Używają wolnych stref dysz.
-        if (para && t<24 && s.vz<-1) {
+        if (para && t<24 && s.vz<-1 && !wodaPluska) {
           for(let i=4; i<=6; i++) {
             p.set(350-(i-4)*434,i===5?125:-95,-68).applyMatrix4(rama).add(poczatek);
             const h=wysokosc(p);
@@ -170,5 +174,5 @@ export function naciskDysz(k, pole, rozstaw=null) {
     }
     return moc;
   }
-  return { miejsca, rodzaj, trafienia, ustaw };
+  return { miejsca, rodzaj, trafienia, ustaw, ustawienia };
 }

@@ -22,10 +22,12 @@ export const MNOZNIK_PROMIENIA_PLANETY = 4.5;
 
 /** Promień rysowanej kuli planety [j.]. */
 export function promienPlanety(p) {
+  if (p.ladowanie) return p.ladowanie.R;
   return RING_PLANET_WORLD_RADII[normalizeRingPlanetKey(p)] ? resolveRingPlanetWorldRadius(p) : (Number(p.r) || 100) * MNOZNIK_PROMIENIA_PLANETY;
 }
 /** Grubość atmosfery planety [j.]. */
 export function atmosferaPlanety(p) {
+  if (p.ladowanie) return p.ladowanie.atm;
   const d = atmosferaPlanetyDane(p);
   return d ? promienPlanety(p) * d.grubosc : 0;
 }
@@ -33,7 +35,7 @@ export function atmosferaPlanety(p) {
 /** Lista kul świata: { id, nazwa, x, y (gra), R, atm } — Słońce i planety układu. */
 export function kuleSwiata(uklad) {
   const out = [{ id: 'sun', nazwa: 'Słońce', x: uklad.SUN.x, y: uklad.SUN.y, R: uklad.SUN.r, atm: 0 }];
-  for (const p of uklad.planets) out.push({ id: p.id, nazwa: p.label || p.name || p.id, x: p.x, y: p.y, R: promienPlanety(p), atm: atmosferaPlanety(p) });
+  for (const p of uklad.planets) out.push(p.ladowanie ?? { id: p.id, nazwa: p.label || p.name || p.id, x: p.x, y: p.y, R: promienPlanety(p), atm: atmosferaPlanety(p) });
   if (uklad.planeta21) out.push(uklad.planeta21);
   return out;
 }
@@ -49,7 +51,10 @@ export function wlotWCialo(kule, x, y, z) {
     const zew = k.R + k.atm;
     if (d >= zew) continue;
     const g = zew - d;
-    if (!best || g > best.glebokosc) best = { id: k.id, nazwa: k.nazwa, glebokosc: g, wysokosc: d - k.R };
+    if (!best || g > best.glebokosc) {
+      best = { id: k.id, nazwa: k.nazwa, glebokosc: g, wysokosc: d - k.R };
+      if (k.tryb) best.ladowanie = true;
+    }
   }
   return best;
 }
