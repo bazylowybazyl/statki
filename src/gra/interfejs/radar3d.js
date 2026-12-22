@@ -16,6 +16,7 @@ import { utworzObraz } from '../../ui/radar3d/obraz.js';
 import { utworzPlotnoRadaru } from '../../ui/radar3d/plotno.js';
 import { thetaKamery } from '../../ui/radar3d/wejscie.js';
 import { RadarKokpitu } from '../../ui/radar3d/widok.js';
+import { moznaNamierzyc, zasiegNamiaru } from './namierzanie.js';
 import { odswiezTeren, utworzTeren } from './terenRadaru.js';
 
 const TEREN_MS = 1000;
@@ -31,12 +32,15 @@ export function podlaczRadar3D(ctx, kp, sw, env) {
   const cele = ctx.celeFabuly || (ctx.celeFabuly = new Map());
   env.storyTargets = cele;
   widok.znakiFabuly = cele;
-  let tTeren = -1e9, ukryty = false;
+  let tTeren = -1e9, zasiegCelu = 0, ukryty = false;
+  // klik w radar przyjmuje to samo co T i Tab: okręty (także wraki), nie maszyny i nie części. Zasięg namiaru odświeża się razem
+  // z podkładem, bo `zasiegNamiaru` tworzy obiekt, a kontakt pod kursorem szuka się w każdym rysunku
+  widok.we.doNamierzenia = (slad) => moznaNamierzyc(sw.gracz, slad.key, null, zasiegCelu);
 
-  /** Encje celów fabuły podanych numerem okrętu świata (okręt doszedł, reset okrętów). */
+  /** Encje celów fabuły podanych numerem okrętu świata (okręt doszedł, reset okrętów, misja podmieniła numer we wpisie). */
   function encjeCelow() {
     for (const m of cele.values()) {
-      if (m.okret == null || (m.entity && !m.entity.dead)) continue;
+      if (m.okret == null || (m.entity && !m.entity.dead && m.entity._ok?.id === m.okret)) continue;
       m.entity = null;
       for (let i = 0; i < sw.npcs.length; i++) if (sw.npcs[i]._ok?.id === m.okret) { m.entity = sw.npcs[i]; break; }
     }
@@ -60,6 +64,7 @@ export function podlaczRadar3D(ctx, kp, sw, env) {
         weTeren.kule = ctx.kule; weTeren.halo = ctx.sw?.haloWorld?.entries || null; weTeren.pas = ctx.sw?.beltWorld || null;
         weTeren.ring = ctx.kam?.ring?.u || null;
         odswiezTeren(teren, weTeren);
+        zasiegCelu = zasiegNamiaru(sw.gracz);
       }
       plotno.rozmiar();
       widok.encja = sw.gracz;

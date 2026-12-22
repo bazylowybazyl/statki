@@ -1,5 +1,5 @@
-// Radar 3D kokpitu — wejście obrazu, widok (rytm rysowania, orientacje, cele fabuły), napisy, podkład (`src/ui/radar3d/`,
-// `src/gra/interfejs/terenRadaru.js`). Obraz: `radar3dObraz.test.mjs`.
+// Radar 3D kokpitu — wejście obrazu, widok (rytm rysowania, orientacje, cele fabuły), napisy, podkład, klej gry
+// (`src/ui/radar3d/`, `src/gra/interfejs/radar3d.js`, `terenRadaru.js`). Obraz: `radar3dObraz.test.mjs`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +11,9 @@ import { odswiezTeren, utworzTeren } from '../src/gra/interfejs/terenRadaru.js';
 import { zbudujUklad } from '../src/gra/mapaUkladu.js';
 import { bazaWolnej } from '../src/gra/kamera.js';
 import { kuleSwiata } from '../src/gra/cialaNiebieskie.js';
-import { rozbieg, zbudujScene } from '../scripts/webgpu/radar3d-sceny.mjs';
+import { RADAR_RGB } from '../src/ui/radar/radarConfig.js';
+import { encja, rozbieg, zbudujScene } from '../scripts/webgpu/radar3d-sceny.mjs';
+import { PlotnoCiche, PlotnoTestowe, radarGry } from './helpers/radar3dScena.mjs';
 
 /** Obraz zapisujący, ile razy go wołano. */
 const atrapa = () => ({ n: 0, kadry: 0, rysuj() { this.n++; }, wskaz: () => null, wskazania: () => [], zmianaKadru() { this.kadry++; } });
@@ -200,6 +202,74 @@ test('widok: cele fabuły także poza zasięgiem i bez okrętu, fala skanu, wyso
   assert.equal(w.we.celeFabuly.length, 1);
   assert.equal(w.we.celeFabuly[0].slad, null);
   assert.deepEqual([w.we.celeFabuly[0].x, w.we.celeFabuly[0].z], [1000, 0]);
+});
+
+const BARWA_MISJI = `rgba(${RADAR_RGB.objective}`;
+/** Liczy znaki misji: romb na dysku (pulsujący pierścień) i grot na skraju, oba w barwie celu misji. */
+class ZnakiMisji extends PlotnoTestowe {
+  constructor() { super(); this.romby = this.groty = this.luki = this.linie = 0; }
+  beginPath() { this.luki = this.linie = 0; }
+  arc(...a) { super.arc(...a); this.luki++; }
+  lineTo(x, y) { super.lineTo(x, y); this.linie++; }
+  stroke() { super.stroke(); if (this.luki > 0 && this.strokeStyle.startsWith(BARWA_MISJI)) this.romby++; }
+  fill() { super.fill(); if (this.linie >= 3 && this.fillStyle.startsWith(BARWA_MISJI)) this.groty++; }
+}
+/** Znaki misji jednego rysunku. */
+const znaki = (R) => { R.ctx.romby = R.ctx.groty = 0; R.rysuj(); return { romby: R.ctx.romby, groty: R.ctx.groty }; };
+
+test('cel misji ma swój znak z podpisem dla każdej encji i z każdej odległości', () => {
+  const RODZAJE = {
+    'okręt': (m) => { const e = encja(m); return [e, { npcs: [e] }]; },
+    'okręt zamieniony we wrak': (m) => { const e = encja({ ...m, isWreck: true, dzialajacy: false }); return [e, { npcs: [e] }]; },
+    'część okrętu': (m) => { const e = encja({ ...m, typ: 'wreck', czesc: true, isWreck: true }); return [e, { czesci: [e] }]; },
+    'maszyna': (m) => { const e = encja({ ...m, typ: 'fighter', fighter: true }); return [e, { maszyny: [e] }]; },
+    'ciało niebieskie': (m) => { const e = { ...m, vx: 0, vy: 0, radius: 300 }; return [e, {}, { bodies: [e] }]; },
+    'łup': (m) => [{ uid: 7, ...m }, {}, { loot: { count: 1, uid: [7], x: [m.x], y: [m.y], ang: [0] } }],
+    'punkt': (m) => [m, {}]
+  };
+  const zle = [], napisy = [], stary = PlotnoCiche.prototype.fillText;
+  PlotnoCiche.prototype.fillText = function (t) { napisy.push(t); };
+  try {
+    // zasięg radaru 20 km, zbieracz bierze wejście do 1,25 × zasięgu
+    for (const [rodzaj, buduj] of Object.entries(RODZAJE)) for (const km of [40, 22, 12, 3]) {
+      const [entity, swiat, env] = buduj({ x: km * 800, y: -km * 600, z: 250 });
+      napisy.length = 0;
+      const R = radarGry(swiat, { env, cele: new Map([['cel', { entity, label: 'CEL MISJI' }]]), ctx: new ZnakiMisji() });
+      R.graj(3);
+      const { romby, groty } = znaki(R), poza = km > 20;
+      if (romby !== (poza ? 0 : 1) || groty !== (poza ? 1 : 0) || !napisy.includes('CEL MISJI')) zle.push(`${rodzaj}, ${km} km: romby ${romby}, groty ${groty}`);
+    }
+  } finally { PlotnoCiche.prototype.fillText = stary; }
+  assert.deepEqual(zle, []);
+});
+
+test('okręt-cel zamieniony we wrak zachowuje znak, dopóki misja nie usunie wpisu', () => {
+  const e = encja({ x: 6000, y: -3000, z: 200, nazwa: 'KOBOLD' }), cele = new Map([['przemytnik', { okret: e._ok.id, label: 'PRZEMYTNIK' }]]);
+  const R = radarGry({ npcs: [e] }, { cele, ctx: new ZnakiMisji() });
+  R.graj(2);
+  assert.deepEqual(znaki(R), { romby: 1, groty: 0 });
+  e.isWreck = true; e.dzialajacy = false; e.hp = 0;
+  R.graj(2);
+  assert.equal(R.symbol(e).slad.kind, 'wreck');
+  assert.deepEqual(znaki(R), { romby: 1, groty: 0 }, 'wrak dalej ze znakiem misji');
+  cele.delete('przemytnik');
+  R.graj(0.5);
+  assert.deepEqual(znaki(R), { romby: 0, groty: 0 }, 'misja zdjęła cel');
+});
+
+test('misja podmienia numer okrętu w istniejącym wpisie — znak przechodzi na nowy okręt', () => {
+  const a = encja({ x: 6000, y: -3000 }), b = encja({ x: -5000, y: -7000 }), wpis = { okret: a._ok.id, label: 'PRZEMYTNIK' };
+  const R = radarGry({ npcs: [a, b] }, { cele: new Map([['przemytnik', wpis]]), ctx: new ZnakiMisji() });
+  R.graj(2);
+  assert.ok(R.we.celeFabuly[0].slad.key === a);
+  wpis.okret = b._ok.id;
+  R.graj(0.5);
+  assert.ok(wpis.entity === b && R.we.celeFabuly[0].slad.key === b, 'wpis i ślad nowego okrętu');
+  assert.deepEqual([R.symbol(a).slad.objective, R.symbol(b).slad.objective], [false, true]);
+  assert.deepEqual(znaki(R), { romby: 1, groty: 0 });
+  wpis.okret = 9999;   // okrętu jeszcze nie ma na liście — bez znaku na starym
+  R.graj(0.5);
+  assert.deepEqual(znaki(R), { romby: 0, groty: 0 });
 });
 
 test('czyste moduły radaru 3D: bez three, okna gry i losowości rozgrywki', () => {

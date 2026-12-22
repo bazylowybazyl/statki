@@ -73,6 +73,7 @@ export function utworzObraz() {
   const dysk = utworzDysk(), uklad = utworzUklad(), opisKursora = utworzOpis();
   const stemple = { nazwa: null, liczby: null, misja: [], skrajOpis: [], skrajKm: [], cel: null };
   let tlum = 0, font = '', u = 1, linia = 1, W = 0, H = 0, kadr = null, podpisany = null;   // podpisany — cel misji z podpisem kursora
+  let doNamierzenia = null;   // `we.doNamierzenia` ostatniego rysunku
 
   /** Ile zasłoniłby napis w prostokącie [px]: ważny kontakt 4, wróg i swój 1,5, tłum 0,15, własny okręt 3, opis okręgu 0,6. */
   function zaslania(x0, y0, x1, y1) {
@@ -201,14 +202,23 @@ export function utworzObraz() {
     }
   }
 
+  /**
+   * Kontakt pod punktem. Klik to namiar, więc okręt w promieniu wskazania wygrywa z maszyną, częścią okrętu i rakietą, choćby
+   * leżały bliżej (myśliwce krążą przy okręcie); bez niego — najbliższy z reszty: ma podpis pod kursorem, bez rączki.
+   */
   function wskaz(x, y, promien) {
+    return najblizszy(x, y, promien, doNamierzenia) || najblizszy(x, y, promien, null);
+  }
+
+  /** Najbliższy kontakt spełniający `warunek` (null — dowolny). Warunek na końcu: liczy się tylko dla tych, które by wygrały. */
+  function najblizszy(x, y, promien, warunek) {
     let naj = null, d0 = Infinity;
     // symbol: najbliższy, z lekką przewagą ważnych (w tłoku klik obok wroga albo celu misji trafia w niego)
     for (let i = 0; i < nWsk; i++) {
       const w = wsk[i], dx = w.x - x, dy = w.y - y, d = Math.sqrt(dx * dx + dy * dy);
       if (d > Math.max(promien, w.r)) continue;
       const v = d - w.waga * 0.12 * promien;
-      if (v < d0) { d0 = v; naj = w.slad; }
+      if (v < d0 && (!warunek || warunek(w.slad))) { d0 = v; naj = w.slad; }
     }
     if (naj) return naj;
     // stopa na dysku (nie w tłumie)
@@ -216,7 +226,7 @@ export function utworzObraz() {
       const w = wsk[i];
       if (!w.waga) continue;
       const dx = w.xs - x, dy = w.ys - y, d = Math.sqrt(dx * dx + dy * dy);
-      if (d <= promien * 0.75 && d < d0) { d0 = d; naj = w.slad; }
+      if (d <= promien * 0.75 && d < d0 && (!warunek || warunek(w.slad))) { d0 = d; naj = w.slad; }
     }
     return naj;
   }
@@ -574,6 +584,7 @@ export function utworzObraz() {
         font = `600 ${K.czcionka}px Consolas, "Courier New", monospace`;
         ustawRzut(K, r);
       }
+      doNamierzenia = we.doNamierzenia;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
       dysk.przygotuj(r, we, linia);

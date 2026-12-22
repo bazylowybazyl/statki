@@ -7,7 +7,8 @@
 // OSTROŚĆ: płótno ma tyle pikseli, ile zajmuje na ekranie, i stoi na całym pikselu (`wyrownaj` — przesunięcie ułamkowe
 // z układu kokpitu rozmywałoby cienkie linie przy skalowaniu warstwy). Wyrównanie tylko po zmianie rozmiaru / skali /
 // szyn obok kopuły, nie w klatce.
-// MYSZ: klik = wybór kontaktu tą samą drogą co klik w tarczę 2D (`kp.selectRadarTrack` → namiar), kółko = zasięg.
+// MYSZ: klik = wybór kontaktu tą samą drogą co klik w tarczę 2D (`kp.selectRadarTrack` → namiar), kółko = zasięg. Rączka
+// znaczy „klik namierzy” (`we.doNamierzenia`), więc nad samą maszyną albo częścią okrętu zostaje krzyżyk.
 // ============================================================
 import { KADR_KOPULY } from './wejscie.js';
 
@@ -67,7 +68,7 @@ export function utworzPlotnoRadaru(kp, widok) {
   }
   const promien = () => PROMIEN_WSKAZANIA * widok.we.kadr.u;
   function kursor(slad) {
-    const v = !!slad && slad.kind !== 'missile';
+    const v = !!slad && widok.we.doNamierzenia(slad);
     if (v !== nad) { nad = v; el.classList.toggle('nad-kontaktem', v); }
   }
 

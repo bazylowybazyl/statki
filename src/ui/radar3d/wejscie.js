@@ -5,7 +5,8 @@
 // wspólnych z tarczą 2D (`radarFeed.js`, `radarTracker.js`). Obraz to:
 //   rysuj(ctx, we)           — cała klatka na płótnie Canvas 2D `we.kadr.W × we.kadr.H`. Płótna nikt wcześniej nie czyści:
 //                              obraz kładzie też tło (całe płótno, przezroczyste rogi przycina CSS kopuły)
-//   wskaz(x, y, promien)     → ślad pod punktem płótna (px płótna) z OSTATNIEGO rysunku albo null
+//   wskaz(x, y, promien)     → ślad pod punktem płótna (px płótna) z OSTATNIEGO rysunku albo null; kontakt, który przyjmie
+//                              namiar (`we.doNamierzenia`), wygrywa z tym, którego namierzyć się nie da
 //   wskazania()              → tablica { slad, x, y, r } symboli ostatniego rysunku (px płótna; x, y — środek SYMBOLU,
 //                              w który celuje mysz). Tablica i rekordy są trwałe — tylko odczyt (narzędzia, testy)
 //   zmianaKadru()            — nowy rozmiar płótna (pamięć podręczna obrazów do wyrzucenia)
@@ -68,6 +69,7 @@ export function utworzWejscie() {
     //   pasy        { id, nazwa, x, y, rWew, rZew } — pas asteroid wokół Słońca
     // --- mysz i kadr ---
     kursor: null,         // { x, y } px płótna albo null (kursor poza radarem)
+    doNamierzenia: (slad) => slad.kind !== 'missile',   // czy klik w ten kontakt da namiar; gra podstawia zasadę klawisza T
     kadr: { W: 0, H: 0, u: 1, dpr: 1, czcionka: 10, kolo: { x: 0, y: 0, r: 0 }, dol: 0, gora: 0 }
   };
 }

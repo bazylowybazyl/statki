@@ -1,5 +1,8 @@
 // Radar 3D kokpitu w testach: płótna zastępcze i widok na scenie — sceny z `scripts/webgpu/radar3d-sceny.mjs` idą prawdziwą
 // drogą gry (feed → tracker → `RadarKokpitu`).
+import { odswiezEnv, utworzEnvRadaru } from '../../src/gra/interfejs/radar.js';
+import { podlaczRadar3D } from '../../src/gra/interfejs/radar3d.js';
+import { createRadarFeed } from '../../src/ui/radar/radarFeed.js';
 import { utworzObraz } from '../../src/ui/radar3d/obraz.js';
 import { RadarKokpitu } from '../../src/ui/radar3d/widok.js';
 import { rozbieg, zbudujScene } from '../../scripts/webgpu/radar3d-sceny.mjs';
@@ -74,11 +77,20 @@ for (const m of ['save', 'restore', 'beginPath', 'closePath', 'moveTo', 'lineTo'
   'fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'setTransform', 'transform', 'resetTransform', 'translate', 'rotate', 'scale', 'setLineDash', 'drawImage', 'fillText',
   'strokeText']) PlotnoCiche.prototype[m] = function () {};
 
+/** Element strony zastępczy: płótno, klasy CSS i słuchacze myszy — tyle, ile bierze `plotno.js`. */
+function element() {
+  const p = new PlotnoCiche(), klasy = new Set(), sluchacze = {};
+  return {
+    width: 0, height: 0, style: {}, klasy, sluchacze, getContext: () => p, setAttribute() {}, appendChild() {},
+    addEventListener(n, f) { sluchacze[n] = f; },
+    classList: { toggle(k, v) { if (v) klasy.add(k); else klasy.delete(k); }, contains: (k) => klasy.has(k) },
+    getBoundingClientRect() { return { left: 0, top: 0, width: this.width, height: this.height }; }
+  };
+}
+
 // Płótna pomocnicze (stemple symboli i napisów, warstwy dysku) jak w przeglądarce — bez nich moduły radaru rysują ścieżkami
 // (dziesiątki tablic kresek na klatkę) i pomiar alokacji mierzyłby drogę, której w grze nie ma.
-if (typeof globalThis.document === 'undefined') {
-  globalThis.document = { createElement: () => { const p = new PlotnoCiche(); return { width: 0, height: 0, getContext: () => p }; } };
-}
+if (typeof globalThis.document === 'undefined') globalThis.document = { body: element(), createElement: element };
 
 /** Radar na scenie w stanie ustalonym. skala — `--s` kokpitu (1,333 przy 5120 × 1440, 0,833 przy 1600 × 900). */
 export function widokSceny(nazwa, skala = 4 / 3) {
@@ -90,4 +102,45 @@ export function widokSceny(nazwa, skala = 4 / 3) {
   const zegar = { t: 1000 };
   const feed = rozbieg(s, widok, zegar);
   return { s, widok, zegar, feed, we: widok.we, obraz: widok.obraz };
+}
+
+/**
+ * Radar postawiony tak jak w grze — klejem `podlaczRadar3D`: encje → `odswiezEnv` → zbieracz → śledzenie → obraz → płótno
+ * z myszą. swiat — listy świata interfejsu (`npcs`, `maszyny`, `czesci`); env — pola wejścia, których gra jeszcze nie
+ * wypełnia (`loot`, `bodies`); cele — `ctx.celeFabuly`; ctx — płótno rysunku.
+ */
+export function radarGry(swiat, { cele = new Map(), env = {}, zasieg = 20000, skala = 4 / 3, ctx = new PlotnoTestowe() } = {}) {
+  // `plotno.js` czyta rozmiar okna i gęstość ekranu w każdej klatce
+  if (typeof globalThis.window === 'undefined') Object.assign(globalThis, { window: { devicePixelRatio: 1 }, innerWidth: 5120, innerHeight: 1440 });
+  const s = zbudujScene('pusto'), wejscie = Object.assign(utworzEnvRadaru(), env), zbieracz = createRadarFeed(), wybrane = [];
+  Object.assign(s.sw, swiat);
+  s.we.zasieg = zasieg;
+  const kp = { scale: skala, radar: null, shadow: element(), els: { radarCanvas: { after() {} } }, selectRadarTrack: (t) => wybrane.push(t), cycleRadarRange() {} };
+  const radar = podlaczRadar3D({ celeFabuly: cele, kule: [] }, kp, s.sw, wejscie), { widok, plotno } = radar;
+  widok.orientacja = 'kamera';
+  widok.setRange(zasieg);
+  widok.rangeShown = zasieg;
+  plotno.ctx = ctx;
+  let teraz = 1000, feed = null;
+  const klatka = () => radar.klatka({ teraz, cam: { prawo: [1, 0, 0] } });
+  return {
+    widok, wybrane, ctx, we: widok.we,
+    /** Kroki śledzenia 30 Hz z rysunkiem, zbieranie wejścia co trzeci. */
+    graj(sekundy) {
+      for (let i = 0, n = Math.round(sekundy * 30); i < n; i++) {
+        s.krok(1 / 30);
+        if (i % 3 === 0) feed = zbieracz.collect(odswiezEnv(wejscie, s.we));
+        teraz += 1000 / 30;
+        widok.render(null, 0, 0, feed, { now: teraz });
+        klatka();
+      }
+    },
+    /** Jeszcze jeden rysunek bez kroku śledzenia. */
+    rysuj() { widok.odswiez(); teraz += 4; klatka(); },
+    /** Zdarzenie myszy w punkcie płótna: 'pointermove' | 'click'. */
+    mysz(rodzaj, x, y) { plotno.el.sluchacze[rodzaj]({ clientX: x, clientY: y }); },
+    raczka: () => plotno.el.klasy.has('nad-kontaktem'),
+    /** Symbol encji z ostatniego rysunku. */
+    symbol: (e) => widok.obraz.wskazania().find((w) => w.slad.key === e) || null
+  };
 }

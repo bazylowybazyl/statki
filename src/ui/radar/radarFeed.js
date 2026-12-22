@@ -223,7 +223,6 @@ export function createRadarFeed(tune = RADAR_TUNE) {
           r.continuous = friendly;
           r.locked = isLocked;
           r.selected = isSel;
-          r.objective = isObj;
           r.length = meta.length;
           r.width = meta.width;
           r.sprite = meta.sprite;
@@ -290,7 +289,7 @@ export function createRadarFeed(tune = RADAR_TUNE) {
           r.name = String(env.stationName ? env.stationName(st) : (st.name || 'Stacja')).toUpperCase();
           r.idKnown = true;
           r.capital = true;
-          r.locked = isLocked; r.selected = isSel; r.objective = isObj;
+          r.locked = isLocked; r.selected = isSel;
           r.length = r.width = Math.max(80, finite(st.radius) * 2 || finite(st.r) * 2 || 240);
           if (d2 <= rangeSq) contact(st, 'station', !hostile, hostile, dx, dy, Math.sqrt(d2), isLocked, true);
         }
@@ -314,7 +313,7 @@ export function createRadarFeed(tune = RADAR_TUNE) {
           r.name = String(jp.name || 'PUNKT SKOKU');
           r.idKnown = true;
           r.capital = false;
-          r.locked = false; r.selected = false; r.objective = false;
+          r.locked = false; r.selected = false;
           r.length = r.width = 240;
         }
       }
@@ -429,6 +428,9 @@ export function createRadarFeed(tune = RADAR_TUNE) {
           r.length = r.width = Math.max(40, finite(b.radius, 200) * 2);
         }
       }
+      // ---- cel misji: jedno miejsce dla KAŻDEGO rodzaju rekordu (okręt, wrak, część okrętu, stacja, ciało…) — pętla,
+      // ---- która by o nim zapomniała, zabrałaby celowi znak: ślad jest, więc obraz nie rysuje już celu „bez śladu” ----
+      if (storySet.size) for (let i = 0; i < n; i++) if (storySet.has(pool[i].key)) pool[i].objective = true;
       feed.count = n;
       // nadmiar starych rekordów: bez kluczy (tracker czyta tylko [0, count))
       for (let i = n; i < pool.length; i++) { if (pool[i]) pool[i].key = null; }

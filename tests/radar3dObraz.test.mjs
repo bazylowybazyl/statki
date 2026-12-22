@@ -9,9 +9,9 @@ import { thetaKamery, ustawKadr, utworzWejscie, zRadaru } from '../src/ui/radar3
 import { RADAR_RGB } from '../src/ui/radar/radarConfig.js';
 import { radarAffRgb } from '../src/ui/radar/radarSymbols.js';
 import { angleDelta } from '../src/ui/radar/radarTracker.js';
-import { SCENY } from '../scripts/webgpu/radar3d-sceny.mjs';
+import { SCENY, encja } from '../scripts/webgpu/radar3d-sceny.mjs';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
-import { PlotnoCiche, PlotnoTestowe, widokSceny } from './helpers/radar3dScena.mjs';
+import { PlotnoCiche, PlotnoTestowe, radarGry, widokSceny } from './helpers/radar3dScena.mjs';
 
 const kadr = (W = 315, H = 173) => ustawKadr(utworzWejscie().kadr, W, H, 1);
 const rzut = (W, H) => ustawRzut(kadr(W, H));
@@ -324,4 +324,37 @@ test('namierzony i cel misji poza zasięgiem mają grot na skraju dysku i są kl
     assert.ok(d.X * (w.slad.sx - we.okret.x) - d.Y * (w.slad.sy - we.okret.y) > 0, 'w stronę celu');
     assert.equal(widok.pick(w.x, w.y, 6), w.slad);
   }
+});
+
+test('klik i rączka biorą kontakt do namierzenia przed maszyną i częścią, które leżą bliżej kursora', () => {
+  const okret = encja({ x: 7000, y: -6000, z: 300, typ: 'battleship', strona: 'wrog', nazwa: 'BELLATOR', dl: 620 });
+  const wysoki = encja({ x: -6000, y: -8000, z: 3000, typ: 'destroyer', strona: 'wrog', nazwa: 'SCYTHE', dl: 260 });
+  const wrak = encja({ x: -9000, y: 3000, z: -200, typ: 'battleship', strona: 'wrog', nazwa: 'IRON SKULL', isWreck: true, dzialajacy: false });
+  const daleki = encja({ x: 120000, y: 4000, nazwa: 'KOBOLD' });
+  const maszyna = (x, y, z) => encja({ x, y, z, typ: 'fighter', strona: 'wrog', nazwa: 'MYŚLIWIEC', dl: 24, fighter: true });
+  const obok = [maszyna(7350, -6000, 300), maszyna(7000, -6500, 420), maszyna(6600, -5800, 250)];
+  const przyStopie = maszyna(-6000, -8000, 0), sama = maszyna(9000, 6000, 100);
+  const czesc = encja({ x: -9400, y: 3000, z: -200, typ: 'wreck', nazwa: 'IRON SKULL — część', czesc: true, isWreck: true });
+  const R = radarGry({ npcs: [okret, wysoki, wrak, daleki], maszyny: [...obok, przyStopie, sama], czesci: [czesc] },
+    { cele: new Map([['przemytnik', { okret: daleki._ok.id, label: 'PRZEMYTNIK' }]]) });
+  R.graj(4);
+  const promien = 6.5 * R.we.kadr.u;
+  // punkt = środek symbolu, którego namierzyć się nie da; obok, w promieniu wskazania, okręt (albo jego stopa na dysku)
+  for (const [m, cel] of [...obok.map((q) => [q, okret]), [przyStopie, wysoki], [czesc, wrak]]) {
+    const w = R.symbol(m), c = R.symbol(cel), d = m === przyStopie ? Math.hypot(w.x - c.xs, w.y - c.ys) : Math.hypot(w.x - c.x, w.y - c.y);
+    assert.ok(d < promien * 0.75, `${m.nazwa}: ${cel.nazwa} w promieniu wskazania (${d.toFixed(1)} px)`);
+    R.mysz('pointermove', w.x, w.y);
+    assert.equal(R.raczka(), true, `${cel.nazwa}: rączka`);
+    R.mysz('click', w.x, w.y);
+    assert.equal(R.wybrane.at(-1)?.key.nazwa, cel.nazwa, `klik w ${m.nazwa}`);
+  }
+  // sama maszyna i cel misji za zasięgiem namiaru: kontakt jest wskazany (podpis pod kursorem), ale bez rączki
+  for (const m of [sama, daleki]) {
+    const w = R.symbol(m);
+    R.mysz('pointermove', w.x, w.y);
+    assert.ok(R.widok.pick(w.x, w.y, promien)?.key === m, m.nazwa);
+    assert.equal(R.raczka(), false, `${m.nazwa}: bez rączki`);
+  }
+  R.mysz('pointermove', 2, 2);
+  assert.equal(R.raczka(), false);
 });
