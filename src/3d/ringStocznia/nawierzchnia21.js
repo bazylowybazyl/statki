@@ -65,15 +65,16 @@ function dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,cien,kolor) {
     const miasto=mix(mix(grunt,drzewo,tex.g),szyby,brzeg)
       .mul(gestosc.mul(.53).add(.87));
     // DZIEŃ (zgłoszenie użytkownika 2026-12-20: daleka zabudowa wychodziła czarna). W słońcu daleka panorama ma
-    // barwy bliskiej nawierzchni i zabudowy: jasne płyty placów, piaskowe dachy, ochrowe pierzeje, zieleń;
-    // światło jak dla bliskiego gruntu (cień z pola wysokości, to samo otoczenie). Barwy dobrane na zrzutach tak,
-    // żeby średnia dalekiej strefy równała się średniej bliskiej zabudowy w tym samym kadrze (jasność i odcień).
+    // barwy bliskiej nawierzchni i zabudowy: jasne płyty placów, dachy i ściany domów, zieleń; światło jak dla
+    // bliskiego gruntu (cień z pola wysokości, to samo otoczenie). Dachy i pierzeje to ŚREDNI DOM TN2 (barwy atlasu
+    // modeli × ton egzemplarza, jak dalekie bryły w `sylwety21.js`), przeliczony na światło tej nawierzchni —
+    // strefa domów z modeli (do ~10 km), strefa brył i ta panorama mają wtedy jedną barwę.
     // W cieniu planety (`dzien` → 0) zostaje obraz nocny: ciemne dachy i lampy.
     const sw=E.mul(cien.mul(-.816).add(1)).add(vec3(.092,.123,.155));
     const place=vec3(.817,.794,.742).mul(tex.r.add(.16));
-    const dachy=vec3(.52,.42,.29).mul(tex.r.mul(.9).add(.55));
+    const dachy=vec3(.2,.182,.152).mul(tex.r.mul(.9).add(.55));
     const teren=mix(mix(place,dachy,smoothstep(4,24,budynek)),vec3(.03,.086,.04),smoothstep(.15,.83,tex.g));
-    const pierzeje=vec3(.4,.25,.11).mul(okna.mul(.5).add(.75));
+    const pierzeje=vec3(.15,.13,.11).mul(okna.mul(.5).add(.75));
     const zaDnia=mix(teren,pierzeje,brzeg).mul(sw);
     const obraz=mix(miasto,zaDnia,dzien);
     const mgla=smoothstep(16000,125000,odl).mul(mix(float(.36),.2,dzien));

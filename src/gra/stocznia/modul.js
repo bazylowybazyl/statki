@@ -375,7 +375,9 @@ export const modulStoczni = {
       porcje(wl = true) {
         if (m.obraz) m.obraz.porcjeMiasta = !!wl;
         return !!m.obraz?.porcjeMiasta;
-      }
+      },
+      /** Narzędzia: miasto ringu 21 (`metropolia21.js` — `stan`, `lod.wymus`, `lod.oko`, `lod.progi`). */
+      miasto: () => m.obraz?.przesla?.miasto ?? null
     };
   }
 };
