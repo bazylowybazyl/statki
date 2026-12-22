@@ -33,9 +33,9 @@ export function domyslneRozmycie(adres, magazyn) {
 
 export const modulRozmycia = {
   nazwa: 'rozmycie',
+  R: null,
 
   start(ctx) {
-    this.R = ctx.Core3D.rozmycie || null;
     this.podglad = null;     // narzędzia: prędkość odniesienia zamiast prędkości gracza [vx, vy, vz]
     ctx.rozmycieRuchu = { bryly: new Set() };
     const ustaw = (v) => { this.sila = SILA_ROZMYCIA[v] ?? 1; };
@@ -48,7 +48,7 @@ export const modulRozmycia = {
   },
 
   przedRenderem(ctx, t) {
-    const R = this.R;
+    const R = this.R = ctx.Core3D.rozmycie;
     if (!R) return;
     R.zacznij();
     R.sila = this.sila;

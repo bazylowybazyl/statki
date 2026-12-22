@@ -22,7 +22,7 @@
 //   bryla(x, y, z, R, hx, hy, hz, vx, vy, vz, ostra) — ruchome pudło: środek, macierz obrotu 3 × 3 (wierszami, lokalny →
 //     scena), półosie, prędkość [j./s]; `ostra` — należy do gracza (okręt, jego platforma): nigdy się nie smuży
 import { Vector4 } from 'three/webgpu';
-import { BRYLA_VEC4, BRYL_MAX, KAFEL, KAFLI_MAX, PROBEK_MAX, PROG_PX, probekDlaDrogi, zbudujRozmycie } from './rozmycieRuchuTSL.js';
+import { BRYLA_VEC4, BRYL_MAX, KAFEL, KAFLI_MAX, zbudujRozmycie } from './rozmycieRuchuTSL.js';
 
 export const ROZMYCIE = {
   /** Migawka przy sile 1 [s] — wzór z Blendera: 1/120 s, 250 m drogi przy 30 km/s. */
@@ -30,9 +30,7 @@ export const ROZMYCIE = {
   /** Prędkość, od której efekt zaczyna narastać, i od której działa cały [j./s]. Poniżej — obraz bez zmian i bez kosztu. */
   od: 1500, pelne: 9000,
   /** Najdłuższa smuga: ułamek wysokości kadru (miękki sufit). */
-  sufit: 0.3,
-  /** Odstęp próbek po złożeniu grzebienia z nakładką [px]. */
-  krok: 1.5
+  sufit: 0.3
 };
 
 /** Ułamek migawki dla prędkości względnej v [j./s]: 0 poniżej `od`, płynnie do 1 przy `pelne`. */
@@ -101,8 +99,9 @@ export class RozmycieRuchu {
     this.W = W; this.H = H;
     const k = this.k, tx = Math.ceil(W / KAFEL), ty = Math.ceil(H / KAFEL);
     if (tx * ty > KAFLI_MAX) throw new Error(`rozmycie ruchu: ${tx} × ${ty} kafli ponad ${KAFLI_MAX}`);
-    k.wektory.setSize(W, H);
-    k.smuga.setSize(W, H);
+    // `StorageTexture.setSize` three r183 zwalnia GPUTexture bez zmiany `version` (tu 0) — wiązanie z rozgrzewki 1 × 1
+    // zostałoby przy zniszczonej teksturze („Destroyed texture used in a submit”), więc wersja idzie w górę jawnie
+    for (const t of [k.wektory, k.smuga]) { t.setSize(W, H); t.needsUpdate = true; }
     k.U.rozm.value.set(W, H, tx, ty);
     const kafle = [Math.ceil(tx / 8), Math.ceil(ty / 8), 1], piksele = [Math.ceil(W / 8), Math.ceil(H / 8), 1];
     const [maska, wektory, kaf, zasieg, smuga] = k.kernele;
@@ -128,7 +127,7 @@ export class RozmycieRuchu {
     U.rzut.value.set(tx, ty, 1 / kamera.near, 1 / kamera.far);
     this._droga(e, -v[0], -v[1], -v[2], U.droga.value);
     U.droga.value.w = kamera.near;
-    U.par.value.set(px, sufit, ROZMYCIE.krok, Math.ceil((sufit * 0.5 + KAFEL * 1.42) / KAFEL));
+    U.par.value.set(px, sufit, 0, Math.ceil((sufit * 0.5 + KAFEL * 1.42) / KAFEL));
     const B = this.k.bryly.array, P = this.k.prost.array, c = _c, D = _d;
     let n = 0;
     for (let i = 0; i < this.n; i++) {
@@ -192,5 +191,3 @@ export function prostokat(s, c, tx, ty, near, W, H, out) {
   out.set(x0 - 2, y0 - 2, x1 + 2, y1 + 2);
   return true;
 }
-
-export { PROBEK_MAX, PROG_PX, probekDlaDrogi };
