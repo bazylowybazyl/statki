@@ -47,6 +47,12 @@ export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
     venus: { day: 'assets/planety/solar/venus/venus_hf_color.jpg', night: 'assets/planety/solar/venus/venus_hf_night.jpg',
         spec: 'assets/planety/solar/venus/venus_hf_spec.jpg', normal: 'assets/planety/solar/venus/venus_hf_normal.jpg',
         clouds: 'assets/planety/solar/venus/venus_hf_clouds.jpg', cloudOpacity: 0.4, specular: 0.5 },
+    // Wenus w skali lotu (`src/gra/planeta21/planetyLotu.js`), dwa warianty z F2. Pełna: glob to wierzch pokrywy chmur, więc nie
+    // ma mapy gruntu ani świateł. Z przerwami: dawny glob, a pasma chmur kryją prawie całkiem, żeby zgadzały się z tymi z bliska.
+    venusPelna: { day: 'assets/planety/solar/venus/venus_atmosphere.jpg' },
+    venusPrzerwy: { day: 'assets/planety/solar/venus/venus_hf_color.jpg', night: 'assets/planety/solar/venus/venus_hf_night.jpg',
+        spec: 'assets/planety/solar/venus/venus_hf_spec.jpg', normal: 'assets/planety/solar/venus/venus_hf_normal.jpg',
+        clouds: 'assets/planety/solar/venus/venus_hf_clouds.jpg', cloudOpacity: 1.15, specular: 0.5 },
     // Jowisz: ostra mozaika Cassini (PIA07782, scripts/planety/jowisz.py) w barwach dawnej mapy; pasy i wiry
     // animuje shader (jupiterAtmosphere*.js — położenia wirów zmierzone na tej mapie)
     jupiter: { day: 'assets/planety/solar/jupiter/jupiter_cassini_color.jpg' },

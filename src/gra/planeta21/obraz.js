@@ -15,10 +15,11 @@ import { wirChmur } from './wirChmur.js';
 import { describePlanet } from '../../3d/planetGen/planetGenSpec.js';
 import { PlanetGenBaker } from '../../3d/planetGen/planetGenBaker.js';
 import { probka, przygotujPole, smooth, szum3D } from '../../game/planeta21/pole.js';
-import { KRES, ORBITA, geografia, gestoscPowietrza, grawitacja, osieGlobu } from '../../game/planeta21/uklad.js';
+import { CIALA_LOTU, KRES, ORBITA, geografia, gestoscPowietrza, grawitacja, osieGlobu } from '../../game/planeta21/uklad.js';
 import { SWIATLO_SLONCA } from '../../data/kierunekSwiatlaSlonca.js';
 import { scenaPlanety } from '../../../dema/planeta-seamless/planeta.js';
 import { scenaRegolitu } from '../../../dema/planeta-seamless/scenaRegolitu.js';
+import { okretWOslonie, ustawOslone, uniformyOslony } from '../../../dema/planeta-seamless/oslonaTSL.js';
 import { PELNY_PRZELOT, PIKSEL_SLADU, START_PRZELOTU } from '../../../dema/planeta-seamless/przelot.js';
 import { celGruntu, gruntWSkali } from '../../../dema/planeta-seamless/gruntWSkali.js';
 import { KRES_POSWIATY } from '../../../dema/planeta-seamless/nieboGry.js';
@@ -36,8 +37,10 @@ async function powierzchnia(renderer, k) {
   return pole;
 }
 
-// Chmury, ślad w nich i woda ciała, które nie ma powietrza ani cieczy.
+// Chmury, ślad w nich i woda ciała bez pogody Planety 21 i bez cieczy.
 const NIC = { ustaw() {}, wyczysc() {}, zgas() {}, klatka() {}, okret() {}, zKroku() {}, ustawWariant() {}, reset() {}, tor: { liczba: 0 } };
+
+const OS_PLANETY = new Vector3(0, 1, 0);
 
 // Tylko przeliczenie kamerowe do wycinania pierścieni, traw i marszu chmur.
 // Cały obraz, włącznie z Atlasem, rysuje jedna kamera perspektywy Core3D.
@@ -49,11 +52,13 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const [buki, pole] = await Promise.all([powietrze ? wczytajDrzewaLiscie() : null, wspolne ? PLANETY_LOTU[k.id].opis(k) : powierzchnia(renderer, k)]);
   if (wspolne) pole.noise = wspolne.wez('szum', () => szum3D(21));
   const puste = { ...pole };
+  // Pogoda, woda i rośliny Planety 21. Suchy grunt z pomiaru ma własną scenę, a powietrze najwyżej jako `profil.oslona`.
+  const pogoda = powietrze && !pole.profil?.regolit, oslonaProfilu = pole.profil?.oslona, poziom = CIALA_LOTU[k.id]?.poziom ?? 0;
   let gotowy = !wspolne;
 
   const efekty = efektyLadowania(core, okrety, k, pole, wspolne);
-  const plusk = powietrze ? new Plusk(core, { x: k.x, y: k.y, R: k.R, g: grawitacja(k) }, pole.profil?.woda) : NIC;
-  const woda = powietrze ? pluski(plusk, k, pole) : NIC, kadlub = new Matrix4();
+  const plusk = pogoda ? new Plusk(core, { x: k.x, y: k.y, R: k.R, g: grawitacja(k) }, pole.profil?.woda) : NIC;
+  const woda = pogoda ? pluski(plusk, k, pole) : NIC, kadlub = new Matrix4();
   // Grunt i woda, które ustąpiły przed kadłubem (`paczka.osrodek` rdzenia). Tekstura pola jest jedna na grę: gracz rozbija się
   // na jednej planecie naraz.
   const miejsce = { x: k.x, y: k.y, R: k.R, g: grawitacja(k) }, danePola = () => new DanePola(renderer);
@@ -69,12 +74,12 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const geo = {}, s = {}, m = new Float64Array(9);
   const obrot = new Matrix4(), skala = new Vector3(1,1,1), poz = new Vector3(), sun = new Vector3();
   const doSrodka = new Vector3(), przod = new Vector3(), doSlonca = new Vector3();
-  const bufor = new Vector2();
+  const bufor = new Vector2(), obieg = new Quaternion();
   const a = new Vector3(), b = new Vector3(), c = new Vector3();
   // Z osi sceny do stałych osi generatora terenu.
   osieGlobu(0, 0, m);
   const transformacja = new Matrix4().makeBasis(a.fromArray(m,6).negate(), b.fromArray(m,3), c.fromArray(m,0)).transpose();
-  const slad = powietrze ? wirChmur(k, transformacja, okrety.fiz.modele.atlas?.mapa) : NIC;
+  const slad = pogoda ? wirChmur(k, transformacja, okrety.fiz.modele.atlas?.mapa) : NIC;
   const sol = PLANETY_LOTU[k.id];
   const orientacja = new Quaternion().setFromRotationMatrix(transformacja).invert();
   const globus = sol ? globusLadowania(k, orientacja) : null;
@@ -82,8 +87,9 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const przelot = globus?.koniec ?? PELNY_PRZELOT;
   const cel = wspolne ? wspolne.wez('głębia', () => core.glebiaPlanety()) : undefined;
   const dodatek = await sol?.dodatek?.(core, k, pole, globus, orientacja, transformacja, { cel });
-  const obraz = powietrze ? scenaPlanety(pole, null, false, slad, buki, lokalna, zPluskiem(haki, plusk.tafla.kod), true, true,
-    dodatek?.glebia ?? cel ?? core.glebiaPlanety(), globus, wspolne) : scenaRegolitu(pole, lokalna, haki, globus);
+  const obraz = pogoda ? scenaPlanety(pole, null, false, slad, buki, lokalna, zPluskiem(haki, plusk.tafla.kod), true, true,
+    dodatek?.glebia ?? cel ?? core.glebiaPlanety(), globus, wspolne) : scenaRegolitu(pole, lokalna, haki, globus, { wspolne, mapyGruntu: k.mapyGruntu, poziom });
+  const { oslona } = obraz;
   dodatek?.wepnij(obraz, slad);
   const obiekty = obraz.chmuryLotu?.obiekty ?? NIC;
   // Pierwsza siatka sceny to grunt, u każdej planety. Materiał ma już dodatki planety.
@@ -91,14 +97,20 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const siatka = obraz.scena.children[0], wSkali = gruntWSkali(core, siatka, obraz.uniformy, obraz.chmuryLotu?.naEkran, barwaGruntu);
   obraz.scena.add(wSkali.kadr);
   let skalaGruntu = 1;
-  if (powietrze) {
+  if (pogoda) {
     // Materiały okrętów powstają raz i czytają wspólne tekstury ekranu, więc wystarczy im pierwsza planeta z powietrzem.
-    if (wspolne) wspolne.wez('widok okrętów', () => { ustawAtmosfereOkretow(renderer, obiekty.widok); return true; });
+    // Mgła planety z osłoną leży w nich zawsze, bo gracz może polecieć do niej później.
+    if (wspolne) wspolne.wez('widok okrętów', () => {
+      const o = wspolne.wez('osłona', uniformyOslony);
+      ustawAtmosfereOkretow(renderer, (baza, ...a) => okretWOslonie(o, obiekty.widok(baza, ...a), ...a));
+      return true;
+    });
     else ustawAtmosfereOkretow(renderer, obiekty.widok);
     obraz.iloscKlebow(true);
     await renderer.computeAsync(obraz.wypiekFrontow);
     await renderer.computeAsync(obraz.przelot.wypiek);
   } else {
+    if (oslona && !wspolne) { ustawAtmosfereOkretow(renderer, oslona.widok); await obraz.wczytajMapy(); }
     // Przy starcie pod 145 km glob jest schowany, więc klatki ładowania go nie kompilują.
     core.warmup.add({ name: k.nazwa + ' — glob', objects: () => [globus.cialo.mesh], ortho: false, phase: 'loading' });
   }
@@ -115,6 +127,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   // promień kadru ma większą (poziomo do ok. 25 km). Przy tarczy Słońca niebo zostaje, bo świeci przez powietrze i niesie znacznik blasku.
   // Planeta z dodatkiem może mieć dziurę, przez którą widać gwiazdy.
   function kosmosZasloniety(h) {
+    if (oslona) return !oslonaProfilu.luki && h - poziom < (oslonaProfilu.gora - 4) * 1000;
     if (!powietrze || dodatek || sunZ < 0.3) return false;
     const y = Math.tan(oko.fov * Math.PI / 360), x = y * oko.aspect, e = lokalna.matrixWorld.elements, o = oko.matrixWorld.elements;
     const przod = -(doSlonca.x * o[8] + doSlonca.y * o[9] + doSlonca.z * o[10]);
@@ -133,6 +146,12 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   let poprzednio = null;
   function ustaw(slonce, czas, chmury, lot, gracz, u, czasLotu, sladWidoczny = true) {
     if (gotowy && (wspolne || !powietrze)) SWIATLO_SLONCA.przyCiele = lot && !powietrze ? 1 - smooth(ORBITA, KRES, lot.h) : 0;
+    if (gotowy) {
+      // Pod zwartą pokrywą nie ma tarczy Słońca: kadłub oświetla niebo, a światło z cieniem gaśnie razem z wejściem w chmury.
+      const z = lot ? (lot.h - poziom) * 0.001 : Infinity;
+      SWIATLO_SLONCA.przezPowietrze = oslona ? 0.03 + 0.97 * smooth(oslonaProfilu.dol + 7, oslonaProfilu.gora + 1.5, z) : 1;
+      if (oslona) oslona.o.aktywna.value = lot ? 1 - smooth(oslonaProfilu.gora + 4, oslonaProfilu.gora + 45, z) : 0;
+    }
     if (!gotowy) lot = null;
     else if (lot && gracz) {
       const p = gracz.rama.pos;
@@ -155,6 +174,11 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
       globus.ustaw(dodatek ? dodatek.klatka(oko, x, y, z, doSlonca, waga,
         Math.max(0, czasLotu - (poprzednio ?? czasLotu))) : waga);
       poprzednio = czasLotu;
+      if (oslona) {
+        // Chmury okrążają planetę szybciej niż grunt: pełna pokrywa to sam glob, z przerwami osobna powłoka.
+        obieg.setFromAxisAngle(OS_PLANETY, -czas / oslonaProfilu.obieg * 2 * Math.PI).premultiply(orientacja);
+        (oslonaProfilu.luki ? globus.cialo.clouds : globus.cialo.mesh)?.quaternion.copy(obieg);
+      }
     }
     if (!gotowy) { grupa.visible = false; return; }
     // Cała kula poza stożkiem kadru. Wygaszenie obejmuje też obliczenia chmur.
@@ -224,7 +248,8 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     if (obraz.uniformy.wycinki) obraz.uniformy.wycinki.zakres.dol = osrodek.czynne ? 560 : 200;
   }
   // Najpierw transport, potem to samo pole kropel dla promieni i widoku.
-  if (powietrze) {
+  if (oslona) core.addFxStep({ name: oslona.pokrywa.krok.name, warm: oslona.pokrywa.krok.warm, update: ctx => grupa.visible && oslona.pokrywa.krok.update(ctx) });
+  if (pogoda) {
     core.addFxStep(slad.krok);
     for (const { krok } of [obraz.promienie, obraz.chmuryLotu]) {
       core.addFxStep({ name: krok.name, warm: krok.warm, update: ctx => grupa.visible && krok.update(ctx) });
@@ -239,17 +264,19 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   async function wczytaj({ pole: dane, karta }, nastepna) {
     Object.assign(pole, dane);
     obraz.wczytaj(karta);
+    await obraz.wczytajMapy?.();
     for (const t of obraz.tekstury) { await nastepna(); renderer.initTexture(t); }
-    for (const wypiek of powietrze ? [obraz.wypiekFrontow, obraz.przelot.wypiek] : []) { await nastepna(); renderer.compute(wypiek); }
+    for (const wypiek of pogoda ? [obraz.wypiekFrontow, obraz.przelot.wypiek] : []) { await nastepna(); renderer.compute(wypiek); }
     await dodatek?.wczytaj(nastepna);
     await nastepna();
-    if (powietrze) wspolne.ustaw(pole.profil, k.R * 0.001);
+    if (pogoda) wspolne.ustaw(pole.profil, k.R * 0.001);
+    if (oslona) ustawOslone(oslona.o, oslonaProfilu, (k.R + poziom) * 0.001);
     gotowy = true;
   }
   /** Oddaje pamięć planety: tekstury na karcie i tablice. Shadery zostają. */
   function zwolnij() {
     gotowy = grupa.visible = false;
-    SWIATLO_SLONCA.przyCiele = 0;             // pisała je ta planeta, następna ustawi swoje
+    SWIATLO_SLONCA.przyCiele = 0; SWIATLO_SLONCA.przezPowietrze = 1;             // pisała je ta planeta, następna ustawi swoje
     slad.wyczysc(); woda.reset(); plusk.zgas(); efekty.wylacz(); bezOsrodka();
     obraz.zwolnij();
     dodatek?.zwolnij();
@@ -258,8 +285,8 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     for (const n in pole) if (!(n in puste)) delete pole[n];
     Object.assign(pole, puste);
   }
-  return { k, pole, ustaw, wczytaj, zwolnij, gotowy: () => gotowy, slad: powietrze ? slad : null, plusk: powietrze ? plusk : null, woda, osrodek, wyrzut, zOsrodka, bezOsrodka, obloczki: wl => efekty.bezWody?.(!wl), grunt: (lon, lat) => probka(pole, lon, lat, {}), roslinyGotowe: () => s.roslinnoscGotowa !== false,
-    jakoscChmur: obraz.jakoscChmur, skalaChmur: s => obraz.chmuryLotu?.ustawSkale(s), skalaGruntu: s => { skalaGruntu = s; },
+  return { k, pole, ustaw, wczytaj, zwolnij, gotowy: () => gotowy, slad: pogoda ? slad : null, plusk: pogoda ? plusk : null, woda, osrodek, wyrzut, zOsrodka, bezOsrodka, obloczki: wl => efekty.bezWody?.(!wl), grunt: (lon, lat) => probka(pole, lon, lat, {}), roslinyGotowe: () => s.roslinnoscGotowa !== false,
+    jakoscChmur: obraz.jakoscChmur, skalaChmur: s => { obraz.chmuryLotu?.ustawSkale(s); oslona?.pokrywa.ustawSkale(s); }, skalaGruntu: s => { skalaGruntu = s; },
     // Czy w tej klatce rysuje się teren albo jego chmury, a nie sam glob z daleka.
     widac: () => grupa.visible && (siatka.visible || wSkali.kadr.visible) };
 }

@@ -6,6 +6,7 @@
 import { sharedTypedArray } from '../sharedTyped.js';
 import { AMPLITUDY, OSIE, SKALE, TAU, fract, kierunek, mix, smooth, stok, szum3D } from './pole.js';
 import { SZCZEGOL_KRATERU, oktawaKraterow } from './kratery.js';
+import { faldaLawy, jezoryLawy, profilKopuly } from './lawa.js';
 import { RAZY, odkodujRzezbe, wysokoscRzezby } from './rzezbaPomiaru.js';
 
 // Bajt nachylenia v: tangens = NACHYLENIE · (v / 255)². Gęsto przy równinach, gdzie zmiana najbardziej się liczy.
@@ -69,7 +70,7 @@ function nachylenie({ stoki, w, h }, x, y, ktore) {
 
 /** Odpowiednik `probka` z `pole.js`. Pola wody, lodu i roślin mają wartości „nie ma tego tutaj”. */
 export function probkaRegolitu(p, lon, lat, out = {}, skala = 0) {
-  const { prog, fale, kratery } = p.profil.regolit;
+  const { prog, fale, kratery, lawa } = p.profil.regolit;
   const x = fract(lon / TAU) * p.w - 0.5, y = (lat / Math.PI + 0.5) * p.h - 0.5, r = Math.cos(lat) * p.R;
   out.x = -Math.cos(lon) * r;
   out.y = Math.sin(lat) * p.R;
@@ -78,11 +79,15 @@ export function probkaRegolitu(p, lon, lat, out = {}, skala = 0) {
   out[1] = out[2] = 0;
   out[3] = nachylenie(p, x, y, 0);
   const wyzyna = smooth(prog[0], prog[1], out[3]), stara = smooth(prog[0], prog[1], Math.min(out[3], nachylenie(p, x, y, 1)));
-  let suma = 0, drobne = 0;
+  let suma = 0, drobne = 0, pole = 0;
   for (let i = fale.od; i <= fale.do; i++) {
     const l = SKALE[i], os = OSIE[i], t = 2 * (out.x * os[0] + out.y * os[1] + out.z * os[2]);
-    const [naRowninie, naWyzynie] = p.fale[i], f = mix(naRowninie, naWyzynie, wyzyna) * AMPLITUDY[i] * kierunek(i)
-      * stok(p.noise, (out.x - t * os[0]) / l, (out.y - t * os[1]) / l, (out.z - t * os[2]) / l);
+    let n = stok(p.noise, (out.x - t * os[0]) / l, (out.y - t * os[1]) / l, (out.z - t * os[2]) / l);
+    if (lawa) {
+      for (const [k, waga] of lawa.wagi) if (k === i) pole += waga * n;
+      for (const [k, udzial] of lawa.faldy) if (k === i) n = faldaLawy(n, udzial * wyzyna);
+    }
+    const [naRowninie, naWyzynie] = p.fale[i], f = mix(naRowninie, naWyzynie, wyzyna) * AMPLITUDY[i] * kierunek(i) * n;
     suma += f;
     if (skala > 0) drobne += f * (1 - smooth(skala, 4 * skala, l));
   }
@@ -93,6 +98,19 @@ export function probkaRegolitu(p, lon, lat, out = {}, skala = 0) {
     const l = SKALE[i], z = l * oktawaKraterow(p.noise, p.R, i, K, out, kratery[k][3], kratery[k][4]);
     out.kratery += z;
     if (skala > 0) drobne += z * (1 - smooth(skala, 4 * skala, l * SZCZEGOL_KRATERU));
+  }
+  if (lawa) {
+    out.lawa = pole;
+    const jezory = jezoryLawy(lawa, pole) * (1 - wyzyna);
+    suma += jezory;
+    if (skala > 0) drobne += jezory * smooth(120, 900, skala);
+    for (const [i, naRowninie, naWyzynie, odmiana] of lawa.kopuly) {
+      const K = mix(naRowninie, naWyzynie, wyzyna);
+      if (K <= 0) continue;
+      const l = SKALE[i], z = l * oktawaKraterow(p.noise, p.R, i, K, out, 1, odmiana, profilKopuly);
+      suma += z;
+      if (skala > 0) drobne += z * (1 - smooth(skala, 4 * skala, l * SZCZEGOL_KRATERU));
+    }
   }
   out.teren = out.h = out[0] + suma + out.kratery;
   out.gladka = out.h - drobne;

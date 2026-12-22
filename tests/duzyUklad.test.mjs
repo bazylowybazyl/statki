@@ -49,8 +49,8 @@ test('duży układ: skala to najmniejszy mnożnik, przy którym pierścienie zaj
 
 test('duży układ: prawdziwe promienie ciał skalistych, olbrzymy większe od Ziemi, lądowanie na każdym ciele z terenem', () => {
   const u = zbudujDuzyUklad(ZIARNO_STARTU), c = Object.fromEntries(u.planets.map((p) => [p.id, p.ladowanie]));
-  for (const id of ['mercury', 'earth', 'mars', 'luna']) assert.equal(c[id].R, CIALA_LOTU[id].R);
-  assert.equal(c.venus.R, 6051800);
+  for (const id of ['mercury', 'venus', 'earth', 'mars', 'luna']) assert.equal(c[id].R, CIALA_LOTU[id].R);
+  assert.equal(c.venus.R + CIALA_LOTU.venus.poziom, 6051800);   // R sięga najniższego punktu
   for (const id of ['jupiter', 'saturn', 'uranus', 'neptune']) assert.ok(c[id].R > 1.5 * c.earth.R, id);
   assert.ok(u.SUN.r > c.earth.R);
   // bez wyboru w „Lot planetarny” gra zaczyna się przy Ziemi, wybór przenosi start na inne ciało

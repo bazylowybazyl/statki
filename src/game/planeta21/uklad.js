@@ -16,6 +16,8 @@ export const CIALA_LOTU = {
   mars: { R: 3389500, g: 3.71, szczyt: 26000 },
   earth: { R: 6371000, g: 9.80665, szczyt: 15000 },
   mercury: { R: 2434000, g: 3.70, szczyt: 10500, powietrze: 0, tarcie: 0.38, poziom: 5400 },
+  // Bez morza, ale z powietrzem (`powietrzeCial.js`): R najniższego punktu jak na Lunie, powierzchnia odniesienia 6051,8 km.
+  venus: { R: 6048000, g: 8.87, szczyt: 15600, poziom: 3800 },
   luna: { R: 1728400, g: 1.62, szczyt: 20500, powietrze: 0, tarcie: 0.165, poziom: 9000 }
 };
 export const R_MARSA = CIALA_LOTU.mars.R;

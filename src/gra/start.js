@@ -35,7 +35,7 @@ import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
 import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
 import { SimClock } from '../game/simClock.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
-import { PLANETY_LOTU, ukladZLotem } from './planeta21/planetyLotu.js';
+import { PLANETY_LOTU, ukladZLotem, ustawWyglad } from './planeta21/planetyLotu.js';
 import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
@@ -118,7 +118,7 @@ async function main() {
   const uklad = duzyUklad ? zbudujDuzyUklad(seed, tryb21) : ukladZLotem(seed, orbity, tryb21) ?? zbudujUklad(seed, { orbity });
   for (const c of uklad.duzy ? uklad.planets.map(p => p.ladowanie) : [uklad.ladowanie]) {
     const wyglad = PLANETY_LOTU[c?.id]?.wyglad;
-    if (wyglad) c.wyglad = przelaczniki.dodaj(wyglad);
+    if (wyglad) ustawWyglad(c, przelaczniki.dodaj(wyglad));
   }
   if (!uklad.ladowanie && tryb21 !== 'wyl') {
     const { describePlanet } = await import('../3d/planetGen/planetGenSpec.js');

@@ -60,7 +60,7 @@ import { requestGenPlanet } from './planetGenGame.js';
 import { AtmosferaPlanety } from './atmosferaPlanet.js';
 import { atmosferaPlanetyDane } from '../data/atmosferyPlanet.js';
 import { SlonceNowe } from './slonce/slonceNowe.js';
-import { przesuniecieSwiatla } from '../data/kierunekSwiatlaSlonca.js';
+import { przesuniecieSwiatla, SWIATLO_SLONCA } from '../data/kierunekSwiatlaSlonca.js';
 const _przesSwiatla = [0, 0, 0];
 
 if (!RenderWorld.dev) window.Dev = {};
@@ -1990,6 +1990,10 @@ class DirectSun {
             const o = przesuniecieSwiatla(dirX, dirY, _przesSwiatla);
             this.sunLight.position.set(targetX + o[0], targetY + o[1], o[2]);
             if (this.sunTarget) { this.sunTarget.position.set(targetX, targetY, 0); this.sunTarget.updateMatrixWorld(); }
+            if (SWIATLO_SLONCA.przezPowietrze !== this._przezPowietrze) {
+                this._przezPowietrze = SWIATLO_SLONCA.przezPowietrze;
+                this.sunLight.intensity = SUN_SHADOW_TUNE.intensity * this._przezPowietrze;
+            }
         }
         const R = sunDiscRadius(this.data);
         this.mesh.rotation.z -= SUN_SPIN * dt;

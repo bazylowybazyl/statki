@@ -41,8 +41,9 @@ export function profilKrateru(t, wiek) {
  * `zatarcie` > 0 to grunt bez wiatru i wody, bity od miliardów lat: kratery nie są zupełnie okrągłe, a im większa
  * liczba, tym mniej świeżych misek i więcej płytkich zagłębień (wiek = los do potęgi 2 · `zatarcie`).
  * `odmiana` przesuwa adres losów: drugi, niezależny zestaw kraterów tej samej wielkości.
+ * `ksztalt` — inny profil tej samej bryły obrotowej (kopuły lawy, `lawa.js`).
  */
-export function oktawaKraterow(data, R, i, K, q, zatarcie = 0, odmiana = 0) {
+export function oktawaKraterow(data, R, i, K, q, zatarcie = 0, odmiana = 0, ksztalt = profilKrateru) {
   const l = SKALE[i], os = OSIE[i], t = 2 * (q.x * os[0] + q.y * os[1] + q.z * os[2]);
   const a = (q.x - t * os[0]) / l, b = (q.y - t * os[1]) / l, c = (q.z - t * os[2]) / l;
   // Pion w odbitym układzie to kierunek samego punktu.
@@ -68,7 +69,7 @@ export function oktawaKraterow(data, R, i, K, q, zatarcie = 0, odmiana = 0) {
     if (w >= ZASIEG_KRATERU) continue;
     const los = (r0 * 7 + r1 * 13 + r2 * 3 + r3 * 19 & 255) / 255, wiek = los * los;
     z += smooth(prog, prog + 0.1, K) * (1 - smooth(0.2, 0.35, Math.abs(pion))) * r
-      * profilKrateru(w, zatarcie > 1 ? wiek ** zatarcie : wiek);
+      * ksztalt(w, zatarcie > 1 ? wiek ** zatarcie : wiek);
   }
   return z;
 }
