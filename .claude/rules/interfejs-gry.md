@@ -2,11 +2,11 @@
 paths:
   - "src/gra/interfejs/**"
   - "tests/graInterfejs.test.mjs"
-  - "src/gra/perf/**"
-  - "tests/perfGry.test.mjs"
   - "src/ui/radar3d/**"
   - "tests/radar3d*.test.mjs"
   - "scripts/webgpu/radar3d-*"
+  - "src/gra/perf/**"
+  - "tests/perfGry.test.mjs"
 ---
 
 # Interfejs nowej gry: kokpit, radar, skan X, namiar, znaczniki, celownik (krok 4 planu)
@@ -222,6 +222,45 @@ paths:
   świata; `stan()` niesie stan adapterów napędu i walki, linię kokpitu, namiar z id i `ciala` — kandydat, ładunek, wybrany,
   rzuty z grotami, liczba PPM → lot).
 
+## Radar 3D w kopule (prośba 2026-12-21, wybór użytkownika 2026-12-22)
+
+- Słowa użytkownika: „radar 3d na srodku zamiast tego starego 2d - proste a sktuteczne. […] bedzie mozna na nim wykryc
+  smugglera i go namierzyc.”; z dwóch wariantów — „Zostaje A” (porównanie, liczby i drugi wariant:
+  `docs/nowa-gra/RADAR-3D-2026-12-22.md`). Tarczy 2D w kopule nowej gry nie ma, ale jej moduły `src/ui/radar/` zostają:
+  zbieranie (`radarFeed`), śledzenie (`radarTracker`), zasięg i symbole są wspólne, a samą tarczę rysuje `dema/radar-taktyczny.html`.
+- OBRAZ „dysk z nóżkami”: pochylony dysk na wysokości własnego okrętu, nachylenie stałe (`DYSK` w `rzut.js`). Kontakt =
+  symbol strony, pionowa nóżka i stopa na dysku; nad płaszczyzną nóżka pełna, pod nią przerywana i ciemniejsza. Skala
+  wysokości logarytmiczna (`scisnijWysokosc`: ±60 j. = 0,22 najdłuższej nóżki, ±1000 j. = 0,72, od ±4000 j. pełna).
+  - TŁUM: od 24 neutralnych w zasięgu ich symbole maleją, od ~42 są kropkami bez nóżek (`TLUM` w `obraz.js`); wróg,
+    swój, namierzony i cel misji mają pełny rysunek. Nóżek nie mają myśliwce, rakiety i drony, a śladów i wektorów
+    prędkości nie ma nikt (użytkownik: „przy dużych walkach robi się za dużo kresek”). Neutralni rysują się POD własnym
+    okrętem — strumień statków w kanale ringu nie zasłania środka.
+  - Odświeżony ślad (wiązka co 2,4 s, skan) dojeżdża na nowe miejsce w 0,12 s, zamiast przeskakiwać; lot po prostej bez opóźnienia.
+  - NAPISY (kursor, cel misji, grot na skraju) szukają wśród ośmiu miejsc wokół symbolu tego, które najmniej zasłania
+    (`uklad.js`, wagi — `zaslania` w `obraz.js`); nowy napis — tą samą drogą, nie w stałym miejscu. Opisy okręgów
+    przechodzą na lewą stronę dysku, gdy z prawej stoi litera N (kurs 270° — start w kanale ringu Terra Novy).
+  - Podkład i fala skanu są przycinane do dysku rachunkiem (`koloWDysku`), nie `clip`: planeta bywa 12 razy większa od zasięgu.
+- PLIKI: `src/ui/radar3d/` — `wejscie.js` (czysty: wejście `we`, kadr, układy i ZASADY OBRAZU — nagłówek), `widok.js`
+  (`RadarKokpitu`, podklasa `CockpitRadar`: krok śledzenia z kokpitu ~30 Hz, `klatka()` co klatkę gry), `obraz.js` z `rzut.js`,
+  `dysk.js`, `podklad.js`, `uklad.js`, `napisy.js` (nazwa · km · Δz), `plotno.js` (DOM: płótno 236 × 130 u na widocznej części
+  kopuły, mysz); klej gry `src/gra/interfejs/radar3d.js`, podkład `terenRadaru.js` (Słońce, planety, Planeta 21, ringi „Halo”,
+  ring Terra Novy z kanałem, pasy). Canvas 2D: bez drugiej kanwy WebGL / WebGPU i bez pipeline'ów. Obraz czyta tylko `we`;
+  nowe dane = pole w `utworzWejscie` i jego wypełnienie w `widok.js`.
+- MYSZ: klik = namiar (`cockpitUI.selectRadarTrack`, ta sama droga co ślad tarczy 2D), kółko = zasięg; kursor nad radarem nie strzela.
+- RYTM: rysunek tylko po kroku śledzenia, przy obrocie widoku > 1/4 px na obwodzie i ruchu kursora — obrót kamery płynny
+  przy każdym FPS, dane dalej ~10 Hz. H (`bez-hud`) wstrzymuje rysunek.
+- ORIENTACJA: KAMERA (domyślna — prawo ekranu gry = prawo radaru, z `t.cam.prawo`, więc także przy kamerze za rufą w
+  ringu i w wolnej) → H-UP → N-UP; zapis `hullfall.radar3d.orientacja`.
+- CELE FABUŁY: `ctx.celeFabuly` — Map klucz → `{ okret: id okrętu świata | entity: encja albo punkt { x, y, z } w układzie
+  gry, label }`. Radar pokazuje je własnym znakiem (także poza zasięgiem), a okręt z listy śledzi stale. Misja tylko
+  dopisuje i usuwa wpisy.
+- SPRAWDZANIE: `node --test tests/radar3d.test.mjs tests/radar3dObraz.test.mjs`; podgląd bez gry (kilka sekund, te same sceny co
+  testy) `node scripts/webgpu/radar3d-podglad.mjs [--sceny …] [--koszt 1]`; w grze `node scripts/webgpu/radar3d-gra.mjs
+  [--rozm 5120x1440] [--start terra-nova]` (klik = namiar, skan X, kółko, orientacja, strony radaru = strony ekranu, tłum
+  140 kontaktów, koszt rysunku; z `--klatka 1` — dopłata do całej klatki gry, na przemian z radarem zatrzymanym); hak
+  `__gra.interfejs.radar3d` (`stan()`, `wskazania()`, `orientacja(o)`). Start przy ringu Terra Novy wymaga modeli budynków
+  spoza gita (`dema/budynki-miasta/tn2` i sąsiednie): w osobnym drzewie roboczym KOPIA, nie dowiązanie katalogu.
+
 ## Czego nie ma / co nie działa
 
 - MGŁA WOJNY wyłączona (post mgły i wzrok liczą się z płaszczyzny; ścieżka jednego świata — reguła `gra-3d`).
@@ -263,45 +302,6 @@ paths:
      ich środek z rzutu 3D albo z punktu płaszczyzny pod nimi (do decyzji przy obrazie: koło granicy leży na płaszczyźnie).
   6. Sprawdzanie: WGSL w Node (`tests/kontaktyCzujnikow.test.mjs` — bez `pow`, stałe nazwy bloków, czas budowy), scena
      `czujka` w `gra-zrzuty.mjs` w stanie zablokowanym i wolnym, 0 pipeline'ów synchronicznych, koszt GPU przy 5120 × 1440.
-
-## Radar 3D w kopule (prośba 2026-12-21, wybór użytkownika 2026-12-22)
-
-- Słowa użytkownika: „radar 3d na srodku zamiast tego starego 2d - proste a sktuteczne. […] bedzie mozna na nim wykryc
-  smugglera i go namierzyc.”; z dwóch wariantów — „Zostaje A” (porównanie, liczby i drugi wariant:
-  `docs/nowa-gra/RADAR-3D-2026-12-22.md`). Tarczy 2D w kopule nowej gry nie ma, ale jej moduły `src/ui/radar/` zostają:
-  zbieranie (`radarFeed`), śledzenie (`radarTracker`), zasięg i symbole są wspólne, a samą tarczę rysuje `dema/radar-taktyczny.html`.
-- OBRAZ „dysk z nóżkami”: pochylony dysk na wysokości własnego okrętu, nachylenie stałe (`DYSK` w `rzut.js`). Kontakt =
-  symbol strony, pionowa nóżka i stopa na dysku; nad płaszczyzną nóżka pełna, pod nią przerywana i ciemniejsza. Skala
-  wysokości logarytmiczna (`scisnijWysokosc`: ±60 j. = 0,22 najdłuższej nóżki, ±1000 j. = 0,72, od ±4000 j. pełna).
-  - TŁUM: od 24 neutralnych w zasięgu ich symbole maleją, od ~42 są kropkami bez nóżek (`TLUM` w `obraz.js`); wróg,
-    swój, namierzony i cel misji mają pełny rysunek. Nóżek nie mają myśliwce, rakiety i drony, a śladów i wektorów
-    prędkości nie ma nikt (użytkownik: „przy dużych walkach robi się za dużo kresek”). Neutralni rysują się POD własnym
-    okrętem — strumień statków w kanale ringu nie zasłania środka.
-  - Odświeżony ślad (wiązka co 2,4 s, skan) dojeżdża na nowe miejsce w 0,12 s, zamiast przeskakiwać; lot po prostej bez opóźnienia.
-  - NAPISY (kursor, cel misji, grot na skraju) szukają wśród ośmiu miejsc wokół symbolu tego, które najmniej zasłania
-    (`uklad.js`, wagi — `zaslania` w `obraz.js`); nowy napis — tą samą drogą, nie w stałym miejscu. Opisy okręgów
-    przechodzą na lewą stronę dysku, gdy z prawej stoi litera N (kurs 270° — start w kanale ringu Terra Novy).
-  - Podkład i fala skanu są przycinane do dysku rachunkiem (`koloWDysku`), nie `clip`: planeta bywa 12 razy większa od zasięgu.
-- PLIKI: `src/ui/radar3d/` — `wejscie.js` (czysty: wejście `we`, kadr, układy i ZASADY OBRAZU — nagłówek), `widok.js`
-  (`RadarKokpitu`, podklasa `CockpitRadar`: krok śledzenia z kokpitu ~30 Hz, `klatka()` co klatkę gry), `obraz.js` z `rzut.js`,
-  `dysk.js`, `podklad.js`, `uklad.js`, `napisy.js` (nazwa · km · Δz), `plotno.js` (DOM: płótno 236 × 130 u na widocznej części
-  kopuły, mysz); klej gry `src/gra/interfejs/radar3d.js`, podkład `terenRadaru.js` (Słońce, planety, Planeta 21, ringi „Halo”,
-  ring Terra Novy z kanałem, pasy). Canvas 2D: bez drugiej kanwy WebGL / WebGPU i bez pipeline'ów. Obraz czyta tylko `we`;
-  nowe dane = pole w `utworzWejscie` i jego wypełnienie w `widok.js`.
-- MYSZ: klik = namiar (`cockpitUI.selectRadarTrack`, ta sama droga co ślad tarczy 2D), kółko = zasięg; kursor nad radarem nie strzela.
-- RYTM: rysunek tylko po kroku śledzenia, przy obrocie widoku > 1/4 px na obwodzie i ruchu kursora — obrót kamery płynny
-  przy każdym FPS, dane dalej ~10 Hz. H (`bez-hud`) wstrzymuje rysunek.
-- ORIENTACJA: KAMERA (domyślna — prawo ekranu gry = prawo radaru, z `t.cam.prawo`, więc także przy kamerze za rufą w
-  ringu i w wolnej) → H-UP → N-UP; zapis `hullfall.radar3d.orientacja`.
-- CELE FABUŁY: `ctx.celeFabuly` — Map klucz → `{ okret: id okrętu świata | entity: encja albo punkt { x, y, z } w układzie
-  gry, label }`. Radar pokazuje je własnym znakiem (także poza zasięgiem), a okręt z listy śledzi stale. Misja tylko
-  dopisuje i usuwa wpisy.
-- SPRAWDZANIE: `node --test tests/radar3d.test.mjs tests/radar3dObraz.test.mjs`; podgląd bez gry (kilka sekund, te same sceny co
-  testy) `node scripts/webgpu/radar3d-podglad.mjs [--sceny …] [--koszt 1]`; w grze `node scripts/webgpu/radar3d-gra.mjs
-  [--rozm 5120x1440] [--start terra-nova]` (klik = namiar, skan X, kółko, orientacja, strony radaru = strony ekranu, tłum
-  140 kontaktów, koszt rysunku; z `--klatka 1` — dopłata do całej klatki gry, na przemian z radarem zatrzymanym); hak
-  `__gra.interfejs.radar3d` (`stan()`, `wskazania()`, `orientacja(o)`). Start przy ringu Terra Novy wymaga modeli budynków
-  spoza gita (`dema/budynki-miasta/tn2` i sąsiednie): w osobnym drzewie roboczym KOPIA, nie dowiązanie katalogu.
 
 ## Nakładka wydajności (P)
 
