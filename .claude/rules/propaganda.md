@@ -32,6 +32,7 @@ paths:
 - PANORAMA i FLOTA to obrazy z Blendera (`obrazy_ciagow.py`, potem `koduj_obrazy.py`), osobne dla frakcji (`panorama`, `szyk` w danych). Zmiana frakcji podmienia wartość wspólnych węzłów, bez kompilacji. Panorama leży `glebia` metrów za szybą i przesuwa się z kątem patrzenia jak krajobraz za oknem.
 - ALARM idzie falą od podanego miejsca (`reakcja({ typ: 'alarm', s })`) przez wszystkie ciągi.
 - Moduł bez żebra, pałacu albo bramy w montażu ringu znika razem z nimi.
+- W PORTACH EKRANÓW NIE MA: od −9,5 do +18 km od R01, przy hali i przy przeładunku ściany kanału zajmują okładziny portu (`UkladCiagow.wolne`). Starty F2 „R01 · pod dworcem” i „R01 → M03 → hala C” stoją w tym odcinku, pierwszy ekran na ścianie jest 17–28 km dalej. Do oceny ekranów: „Noc · zmiana wachty”, „C01 · od stoczni”, „C02 · od tunelu”, „Wlot w cień Planety 21”.
 
 ## Telebim, wieże i hologramy
 
@@ -46,6 +47,7 @@ paths:
 
 ## Pułapki
 
+- `Propaganda3D.start()` nie czeka na rozgrzewkę i moduł gry też nie może: wpis fazy `loading` kończy się po `Core3D.warmup.flush`, a gra woła go po starcie wszystkich modułów. Czekanie w `start(ctx)` zawiesza ekran ładowania bez żadnego błędu. Na `p.gotowe` czekają tylko dema i narzędzia. Wpięcie sprawdzaj pełnym startem `gra.html`, nie włączaniem modułu w działającej grze.
 - Bufor instancji podmieniony po pierwszym rysunku wymaga `geometry.dispose()` (`Ciagi3D._miejsce`), inaczej klatka po zmianie sektora kończy się wyjątkiem.
 - Szkło jest jednostronne. Kolejność rogów w `ciagi.py`: od lewego dolnego przeciwnie do ruchu wskazówek zegara, patrząc z przodu. Podgląd w Blenderze pokazuje obie strony i błędu nie zdradzi.
 - `RenderTarget` ani drugi materiał nie są potrzebne dla nowego nośnika: wpis w `RODZAJE_CIAGU`, `Lico-` i `Rama-` w pliku modeli, reszta idzie z danych.

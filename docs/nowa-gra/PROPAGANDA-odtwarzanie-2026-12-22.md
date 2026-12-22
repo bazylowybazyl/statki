@@ -78,3 +78,7 @@ do końca pracy karty. Komputer był zajęty przez inne sesje i zestaw testów, 
 Krok modułu na procesorze to 0,01 ms, a przepisanie list co 1892 m lotu najwyżej 0,12 ms w grze. Różnica to w przybliżeniu 1 ms i jest niepewna.
 Po pomiarze dalekie ramy przestały się rysować (20 rysunków zamiast 24). Czystego pomiaru na wolnym komputerze i przy 240 Hz jeszcze nie ma.
 
+### Start gry z ekranami
+
+Pełny start `gra.html` na ringu Planety 21, komputer zajęty przez inne sesje: 146 s z ekranami, 142 s bez nich. Paczka Electrona: 144 s,
+bez brakujących plików i błędów konsoli. W obu przypadkach żaden pipeline nie powstał w klatce.
