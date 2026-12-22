@@ -38,3 +38,16 @@ klatki podana jest mediana i minimum. Narzędzie: `node scripts/webgpu/propagand
    raz, dla całego atlasu. Filmu nie trzeba tłumaczyć ani renderować ponownie po zmianie hasła. Pętla nie musi się domykać, bo spot kończy się planszą.
 4. **Format pliku**: VP9 WebM, 1280 × 720, 24 kl./s, bez dźwięku, 9 s to około 3 MB. Ten sam plik działa w Chrome i w Electronie.
 5. **Litery** to pole odległości liczone z kresek (`kroj.js`), więc są ostre w każdym powiększeniu i mają polskie znaki.
+
+## Koszt gotowego modułu
+
+`node scripts/webgpu/propaganda-studio.mjs --tylko koszt`: wieża i hologram z projektorem w kadrze 1600 × 900, bez reszty gry, 60 klatek
+na zmianę. Karta była w tym czasie zajęta przez inne sesje, dlatego bliżej prawdy jest minimum.
+
+| Klatka | mediana [ms] | minimum [ms] |
+|---|---|---|
+| bez propagandy | 3,36 | 0,55 |
+| z propagandą | 3,73 | 0,69 |
+| z propagandą i odświeżeniem telebimu (najwyżej 31 razy na sekundę) | 4,31 | 1,12 |
+
+Krok procesora: 0,02 ms. W grze (`propaganda-zrzuty.mjs`) po odsłonięciu nie powstaje żaden pipeline synchronicznie. Wpływu na liczbę klatek w całej grze nie mierzono.
