@@ -120,8 +120,8 @@ export class RozmycieRuchu {
     for (const t of [k.wektory, k.smuga]) { t.setSize(W, H); t.needsUpdate = true; }
     k.U.rozm.value.set(W, H, tx, ty);
     const kafle = [Math.ceil(tx / 8), Math.ceil(ty / 8), 1], piksele = [Math.ceil(W / 8), Math.ceil(H / 8), 1];
-    const [maska, wektory, kaf, zasieg, smuga] = k.kernele;
-    maska.setCount(kafle); kaf.setCount(kafle); zasieg.setCount(kafle);
+    const [maska, wektory, kaf, rozsianie, zasieg, smuga] = k.kernele;
+    maska.setCount(kafle); kaf.setCount(kafle); rozsianie.setCount(kafle); zasieg.setCount(kafle);
     wektory.setCount(piksele); smuga.setCount(piksele);
   }
 
@@ -145,7 +145,7 @@ export class RozmycieRuchu {
     U.rzut.value.set(tx, ty, 1 / kamera.near, 1 / kamera.far);
     this._droga(e, -v[0], -v[1], -v[2], this._udzialSwiata(Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])), U.droga.value);
     U.droga.value.w = kamera.near;
-    U.par.value.set(px, sufit, 0, Math.ceil((sufit * 0.5 + KAFEL * 1.42) / KAFEL));
+    U.par.value.set(px, sufit, 0, 0);
     const B = this.k.bryly.array, P = this.k.prost.array, c = _c, D = _d;
     let n = 0;
     for (let i = 0; i < this.n; i++) {

@@ -10,7 +10,7 @@ globalThis.window = globalThis.window || {};
 const THREE = await import('three/webgpu');
 const { zbudujRozmycie, ODSTEP_MAX, grzebien } = await import('../src/3d/rozmycie/rozmycieRuchuTSL.js');
 const { ROZMYCIE, RozmycieRuchu, drogaPx, prostokat, udzialPredkosci } = await import('../src/3d/rozmycie/rozmycieRuchu.js');
-const { PRZELACZNIK_ROZMYCIA, SILA_ROZMYCIA, domyslneRozmycie } = await import('../src/gra/rozmycie/modul.js');
+const { PRZELACZNIK_ROZMYCIA, SILA_ROZMYCIA, domyslneRozmycie, modulRozmycia } = await import('../src/gra/rozmycie/modul.js');
 const { GFX_PRESETS, GFX_STORAGE_KEY, loadGfxSettings } = await import('../src/game/graphicsQuality.js');
 const { utworzRejestr } = await import('../src/gra/przelaczniki.js');
 
@@ -120,14 +120,14 @@ test('prostokąt pudła: obejmuje wszystkie narożniki, pudło przy oku bierze c
   assert.equal(prostokat({ x: 9000, y: 0, z: -1000 }, osie(100), 1, 1, 10, 1000, 1000, out), false);
 });
 
-test('grzebień razy nakładka: każdy piksel drogi dokładnie raz, suma wag = długość drogi, odczytów ~√(2L)', () => {
+test('grzebień razy nakładka: każdy piksel drogi dokładnie raz, suma wag = długość drogi, odczytów ~1,6√L', () => {
   for (const Lm of [1, 3, 8, 40.5, 120, 311.2, 648]) {
     const { M, K, wagi } = grzebien(Lm), traf = new Map();
     for (let k = -K; k <= K; k++) for (let j = 0; j < M; j++) { const x = k * M + j - M / 2; traf.set(x, (traf.get(x) || 0) + 1); }
     for (const [x, n] of traf) assert.equal(n, 1, `L ${Lm}: piksel ${x} trafiony ${n} razy`);
     assert.equal(traf.size, (2 * K + 1) * M, 'bez dziur');
     assert.ok(Math.abs(wagi.reduce((a, b) => a + b, 0) * M - Lm) < 1e-9 || Lm < M, `L ${Lm}: suma wag`);
-    assert.ok(M % 2 === 0 && (wagi.length + M / 2 <= Math.sqrt(2 * Lm) + 4 || M === ODSTEP_MAX));
+    assert.ok(M % 2 === 0 && (wagi.length + M / 2 <= 1.6 * Math.sqrt(Lm) + 4 || M === ODSTEP_MAX));
   }
 });
 
@@ -135,14 +135,14 @@ test('WGSL: głębia wielopróbkowa, kernele i nakładka się budują, alfa celu
   for (const samples of [4, 0]) {
     const rt = cel(samples), k = zbudujRozmycie({ scena: rt.texture, glebia: rt.depthTexture });
     const kod = k.kernele.map((w) => { const b = renderer.backend.createNodeBuilder(w, renderer); b.build(); return b.computeShader; });
-    assert.equal(kod.length, 5);
+    assert.equal(kod.length, 6);
     assert.match(kod[1], samples ? /texture_depth_multisampled_2d/ : /texture_depth_2d/);
     for (const s of kod) { assert.match(s, /@workgroup_size\( 8, 8, 1 \)/); assert.doesNotMatch(s, /\bpow\s*\(/); }
     const m = new THREE.Mesh(new THREE.PlaneGeometry(), k.mat), b = renderer.backend.createNodeBuilder(m, renderer);
     b.material = k.mat; b.scene = new THREE.Scene(); b.camera = new THREE.PerspectiveCamera(); b.context.material = k.mat; b.build();
     assert.match(b.fragmentShader, /discard;/);
-    assert.equal(k.mat.blending, THREE.CustomBlending);
-    assert.equal(k.mat.blendSrcAlpha, THREE.ZeroFactor); assert.equal(k.mat.blendDstAlpha, THREE.OneFactor);
+    assert.equal(k.mat.blending, THREE.NoBlending);
+    assert.match(b.fragmentShader, /output\.color = vec4<f32>\([^;]*, nodeVar\d+\.w \);/, 'alfa ze sceny (znaczniki Słońca)');
     assert.equal(k.mat.depthTest, false); assert.equal(k.mat.depthWrite, false);
   }
 });
@@ -154,6 +154,32 @@ test('Core3D: rozmycie tylko w jednym świecie, kernele i nakładka w rozgrzewce
   assert.match(s, /w\.add\(\{ name: 'Core3D: rozmycie ruchu \(nakładka\)'/);
   assert.match(s, /else if \(smugaRuchu && \(pass === this\.renderPassOrtho \|\| pass === this\.renderPassFg\)\)/);
   assert.match(s, /renderer\.setRenderObjectFunction\(null\);\n\s+renderer\.opaque = true;/, 'stan renderera wraca także przy błędzie');
+});
+
+test('klej gry: tarcze czterech największych ciał ostre, grunt pod niskim lotem nie; okręty z prędkością, gracz ostry; skok gasi', () => {
+  const R = nowe(), M = modulRozmycia, I = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  const okret = (vx, x = 0) => ({ d: { obrys: { x0: -800, x1: 900, y0: -300, y1: 300, z0: -120, z1: 250 } }, rama: { pos: [x, 0, 6], R: I }, okret: { model: { bodies: [{ vel: { x: vx, y: 0, z: 0 } }] } } });
+  const gracz = okret(30000), obok = okret(-28000, 4000);
+  const ctx = { Core3D: { rozmycie: R }, u: { X: 7e6, Y: -26e6 }, rozmycieRuchu: { bryly: new Set() },
+    fiz: { napedStan: { tryb: 'bojowy' }, atmosfera: null, gracz: gracz.okret }, okr3d: { obrazy: [obok, gracz], obrazGracza: () => gracz },
+    kam: { cam: { position: { x: 7e6, y: -26e6, z: 1500 } } },
+    kule: [{ x: 7e6, y: 60e6, R: 9e5 }, { x: 7e6, y: 26e6 + 6e6, R: 5.675e6 }, { x: 7e6 + 9e6, y: 26e6, R: 7e4 }, { x: 7e6 - 5e6, y: 26e6, R: 6e4 }, { x: 0, y: 0, R: 100 }, { x: 7e6, y: 26e6 + 40e6, R: 2e6 }] };
+  M.sila = 1; M.podglad = null;
+  ctx.rozmycieRuchu.bryly.add((r) => r.bryla(7e6, -26e6, -300, I, 950, 450, 100, 30000, 0, 0, true));
+  M.przedRenderem(ctx, {});
+  const promienie = [0, 1, 2, 3].map((i) => R.daneCial[i * 4 + 3]);
+  assert.equal(R.nCial, 4);
+  assert.ok(promienie[0] > 5.67e6 && promienie[0] < 5.71e6, 'największe pierwsze');
+  assert.ok(!promienie.some((r) => r < 1000), 'najdrobniejsze odpada');
+  assert.equal(R.n, 3); assert.equal(R.dane[18], 1, 'gracz pierwszy i ostry'); assert.equal(R.dane[19 + 15], -28000); assert.equal(R.dane[2 * 19 + 18], 1, 'platforma zgłoszona z zewnątrz');
+  assert.equal(R.czynne(), true); assert.equal(R.nisko, false);
+  // 10 km nad gruntem dużej planety: jej tarcza schodzi z listy, progi lotu nad gruntem
+  ctx.kule[1].y = 26e6 + 5.675e6 + 1e4; ctx.fiz.atmosfera = { nad: 9000 };
+  M.przedRenderem(ctx, {});
+  assert.equal(R.nisko, true);
+  assert.ok(![0, 1, 2, 3].slice(0, R.nCial).some((i) => R.daneCial[i * 4 + 3] > 5e6));
+  ctx.fiz.napedStan.tryb = 'warp'; M.przedRenderem(ctx, {});
+  assert.equal(R.czynne(), false); assert.equal(R.n, 0);
 });
 
 test('F2: wyłączone / umiarkowane / mocne, domyślnie umiarkowane; najniższy preset startuje wyłączony, wybór gracza wygrywa', () => {

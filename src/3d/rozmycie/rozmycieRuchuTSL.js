@@ -3,24 +3,24 @@
 // ROZMYCIE RUCHU — kernele i nakładka (TSL). Opis metody, wybór i kontrakt: `rozmycieRuchu.js`; reguła `rozmycie-ruchu`.
 //
 // Wejście: obraz świata po rozwiązaniu MSAA (`composerTarget.texture`, bez przezroczystych rzeczy gracza) i jego głębia
-// (MSAA — próbka 0). Pięć kerneli w JEDNYM `renderer.compute(lista)` i jeden quad:
+// (MSAA — próbka 0). Sześć kerneli w JEDNYM `renderer.compute(lista)` i jeden quad:
 //  1. maska  — kafel 32 × 32 px: które bryły ruchome (prostokąty z CPU) mogą go dotykać (bit = bryła),
 //  2. wektory — piksel: droga na ekranie w czasie migawki [px] z głębi i prędkości świata albo bryły, bliskość (near / Z),
 //     klasa (1 — ostre: okręt gracza; 0,4 — wolne na tle szybkiego: statek lecący równo z graczem; 0 — reszta),
 //  3. kafle  — kafel: najdłuższa droga w kaflu,
-//  4. zasięg — kafel: najdłuższa droga, której smuga SIĘGA kafla (smuga wychodzi poza sylwetkę),
-//  5. smuga  — piksel: grzebień próbek co M px wzdłuż drogi, z rozróżnieniem, co kogo zasłania.
+//  4. rozsianie i 5. zasięg — kafel: najdłuższa droga, której smuga SIĘGA kafla (smuga wychodzi poza sylwetkę),
+//  6. smuga  — piksel: grzebień próbek co M px wzdłuż drogi, z rozróżnieniem, co kogo zasłania.
 //  Nakładka: M kolejnych pikseli wzdłuż tej samej drogi (parami — jeden odczyt dwuliniowy) — wypełnia odstępy grzebienia.
 //  Razem każdy piksel drogi trafiony dokładnie raz (uśrednienie bez szumu, pasków i kreskowania drobnych świateł) za
-//  ~√(2 L) odczytów zamiast L.
+//  ~1,6 · √L odczytów zamiast L. Grzebień jest rzadszy niż nakładka: jego próbka kosztuje dwa, trzy odczyty, tamtej jeden.
 //
 // Pozycje: wszystko w układzie WIDOKU kamery (metry od oka) — świata przy 5–60 mln j. shader nie widzi.
 import {
-  AddEquation, ClampToEdgeWrapping, CustomBlending, HalfFloatType, LinearFilter, NearestFilter, NodeMaterial, OneFactor,
-  OneMinusSrcAlphaFactor, QuadMesh, RGBAFormat, StorageBufferAttribute, StorageTexture, Vector4, ZeroFactor
+  ClampToEdgeWrapping, HalfFloatType, LinearFilter, NearestFilter, NoBlending, NodeMaterial, QuadMesh, RGBAFormat,
+  StorageBufferAttribute, StorageTexture, Vector4
 } from 'three/webgpu';
 import {
-  Break, Continue, Discard, Fn, If, Loop, Return, abs, all, bool, ceil, clamp, dot, float, floor, globalId, int, ivec2, length,
+  Break, Continue, Discard, Fn, If, Loop, Return, abs, all, atomicLoad, atomicMax, atomicStore, bool, ceil, clamp, dot, float, floor, globalId, int, ivec2, length,
   max, min, screenCoordinate, select, sqrt, storage, texture, textureLoad, textureStore, uint, uniform, uniformArray, uvec2,
   vec2, vec3, vec4
 } from 'three/tsl';
@@ -37,9 +37,11 @@ export const CIAL_MAX = 4;
 /** Pojemność buforów kafli: do 8192 × 8192 px. */
 export const KAFLI_MAX = 256 * 256;
 /** Najszerszy odstęp grzebienia [px, parzysty]; nakładka robi połowę tylu odczytów. */
-export const ODSTEP_MAX = 36;
+export const ODSTEP_MAX = 56;
 /** Klasy piksela w alfie wektorów: świat 0, bryła ruchoma, bryła wolna na tle szybkiego świata; okręt gracza 1. */
 const KLASA_BRYLY = 0.1, KLASA_WOLNE = 0.4;
+/** Kafel gładki: najkrótsza droga wobec najdłuższej w kaflu i przyrost drogi na kafel odległości. */
+const GLADKO_W_KAFLU = 0.8, GLADKO_NA_KAFEL = 0.14;
 /** Krótsza droga [px] nie zostawia śladu — piksel i kafel bez pracy. */
 export const PROG_PX = 0.75;
 
@@ -57,10 +59,10 @@ function cel(nazwa, filtr) {
 }
 
 /** Odstęp grzebienia dla drogi o dłuższej składowej Lm [px] i liczba jego próbek na stronę — lustro CPU: `grzebien`. */
-const odstep = (Lm) => clamp(ceil(sqrt(Lm.mul(0.5))).mul(2), 2, ODSTEP_MAX);
+const odstep = (Lm) => clamp(ceil(sqrt(Lm.mul(1.25))).mul(2), 2, ODSTEP_MAX);
 const naStrone = (Lm, M) => floor(Lm.div(M.mul(2)).add(0.5));
 export function grzebien(Lm) {
-  const M = Math.min(ODSTEP_MAX, Math.max(2, 2 * Math.ceil(Math.sqrt(Lm / 2)))), K = Math.floor(Lm / (2 * M) + 0.5), wagi = [];
+  const M = Math.min(ODSTEP_MAX, Math.max(2, 2 * Math.ceil(Math.sqrt(Lm * 1.25)))), K = Math.floor(Lm / (2 * M) + 0.5), wagi = [];
   for (let k = -K; k <= K; k++) wagi.push(Math.min(1, Math.max(0, (Lm / 2 - Math.abs(k) * M) / M + 0.5)));
   return { M, K, wagi };
 }
@@ -74,7 +76,7 @@ export function zbudujRozmycie({ scena, glebia }) {
     rozm: uniform(new Vector4(1, 1, 1, 1)),        // szerokość, wysokość bufora [px], kafle w poziomie / pionie
     rzut: uniform(new Vector4(1, 1, 1, 0)),        // tg pół kadru x / y, 1 / near, 1 / far
     droga: uniform(new Vector4(0, 0, 0, 0)),       // świat względem gracza w czasie migawki [j., osie widoku]; w — near
-    par: uniform(new Vector4(1, 100, 0, 0)),       // px na jednostkę tangensa, najdłuższa smuga [px], —, zasięg kafli
+    par: uniform(new Vector4(1, 100, 0, 0)),       // px na jednostkę tangensa, najdłuższa smuga [px]
     liczba: uniform(0, 'int'),
     cial: uniform(0, 'int')
   };
@@ -87,6 +89,8 @@ export function zbudujRozmycie({ scena, glebia }) {
   const bufMaski = storage(new StorageBufferAttribute(new Uint32Array(KAFLI_MAX), 1), 'uint', KAFLI_MAX).setName('rozmycieMaska');
   const bufKafli = storage(new StorageBufferAttribute(new Float32Array(KAFLI_MAX * 4), 4), 'vec4', KAFLI_MAX).setName('rozmycieKafle');
   const bufZasiegu = storage(new StorageBufferAttribute(new Float32Array(KAFLI_MAX * 4), 4), 'vec4', KAFLI_MAX).setName('rozmycieZasieg');
+  // najdłuższa smuga sięgająca kafla: długość × 8 w górnych 16 bitach, numer kafla źródłowego w dolnych (atomicMax)
+  const bufSiega = storage(new StorageBufferAttribute(new Uint32Array(KAFLI_MAX), 1), 'uint', KAFLI_MAX).toAtomic().setName('rozmycieSiega');
   const kafX = () => int(U.rozm.z), kafY = () => int(U.rozm.w);
   const nrKafla = (x, y) => uint(y.mul(kafX()).add(x));
 
@@ -103,6 +107,7 @@ export function zbudujRozmycie({ scena, glebia }) {
       });
     });
     bufMaski.element(nrKafla(kx, ky)).assign(m);
+    atomicStore(bufSiega.element(nrKafla(kx, ky)), uint(0));
   })().compute([1, 1, 1], [8, 8, 1]).setName('rozmycieMaska');
 
   // ── 2. droga piksela w czasie migawki
@@ -163,50 +168,70 @@ export function zbudujRozmycie({ scena, glebia }) {
   const kKafle = Fn(() => {
     const kx = int(globalId.x).toVar(), ky = int(globalId.y).toVar();
     If(kx.greaterThanEqual(kafX()).or(ky.greaterThanEqual(kafY())), () => { Return(); });
-    const naj = vec2(0).toVar(), naj2 = float(0).toVar(), ostre = float(0).toVar();
+    const naj = vec2(0).toVar(), naj2 = float(0).toVar(), min2 = float(1e9).toVar(), ostre = float(0).toVar();
     const gx = int(U.rozm.x).sub(1).toVar(), gy = int(U.rozm.y).sub(1).toVar();
     Loop({ start: int(0), end: int(64), type: 'int', condition: '<' }, ({ i }) => {
       const q = vec4(0).toVar();
       q.assign(textureLoad(wektory, ivec2(min(kx.mul(KAFEL).add(i.mod(8).mul(4)).add(2), gx), min(ky.mul(KAFEL).add(i.div(8).mul(4)).add(2), gy))));
       ostre.assign(max(ostre, select(q.w.greaterThan(0.2), float(1), float(0))));
-      const l2 = dot(q.xy, q.xy);
+      const l2 = dot(q.xy, q.xy).toVar();
+      min2.assign(min(min2, l2));
       If(l2.greaterThan(naj2), () => { naj2.assign(l2); naj.assign(q.xy); });
     });
-    bufKafli.element(nrKafla(kx, ky)).assign(vec4(naj, sqrt(naj2), ostre));
+    bufKafli.element(nrKafla(kx, ky)).assign(vec4(naj, sqrt(naj2),
+      // 2 — klasa chroniona w kaflu; inaczej najkrótsza droga kafla wobec najdłuższej (0–1)
+      select(ostre.greaterThan(0.5), float(2), sqrt(min2.div(max(naj2, 1e-6))))));
   })().compute([1, 1, 1], [8, 8, 1]).setName('rozmycieKafle');
+
+  // ── 4. rozsianie: kafel zgłasza swoją najdłuższą drogę wszystkim kaflom, których sięga jej smuga (trzy ścieżki)
+  const naSciezce = (kx, ky, e, a, b) => [kx.add(int(floor(e.x.mul(float(a)).sub(e.y.mul(float(b))).add(0.5)))).toVar(), ky.add(int(floor(e.y.mul(float(a)).add(e.x.mul(float(b))).add(0.5)))).toVar()];
+  const wKadrze = (x, y) => x.greaterThanEqual(0).and(y.greaterThanEqual(0)).and(x.lessThan(kafX())).and(y.lessThan(kafY()));
+  const kRozsianie = Fn(() => {
+    const kx = int(globalId.x).toVar(), ky = int(globalId.y).toVar();
+    If(kx.greaterThanEqual(kafX()).or(ky.greaterThanEqual(kafY())), () => { Return(); });
+    const k = vec4(0).toVar();
+    k.assign(bufKafli.element(nrKafla(kx, ky)));
+    If(k.z.lessThan(PROG_PX), () => { Return(); });
+    const e = k.xy.div(k.z).toVar(), n = int(ceil(k.z.mul(0.5).div(KAFEL))).add(1).toVar();
+    const wpis = uint(0).toVar();
+    wpis.assign(uint(min(k.z.mul(8), 65535)).shiftLeft(uint(16)).bitOr(nrKafla(kx, ky)));
+    Loop({ start: int(0), end: n.mul(2).add(1).mul(3), type: 'int', condition: '<' }, ({ i }) => {
+      const [x, y] = naSciezce(kx, ky, e, i.div(3).sub(n), i.mod(3).sub(1));
+      If(wKadrze(x, y), () => { atomicMax(bufSiega.element(nrKafla(x, y)), wpis); });
+    });
+  })().compute([1, 1, 1], [8, 8, 1]).setName('rozmycieRozsianie');
 
   // Klasa chroniona (okręt gracza, statek lecący równo): 0 — nie, 0,4 / 1.
   const chroniona = (k) => select(k.greaterThan(0.2), k, float(0));
 
-  // ── 4. najdłuższa droga, której smuga sięga kafla
+  // ── 5. najdłuższa droga, której smuga sięga kafla, i to, co muszą sprawdzać jego próbki
   const kZasieg = Fn(() => {
     const kx = int(globalId.x).toVar(), ky = int(globalId.y).toVar();
     If(kx.greaterThanEqual(kafX()).or(ky.greaterThanEqual(kafY())), () => { Return(); });
-    const w0 = vec4(0).toVar();
-    w0.assign(bufKafli.element(nrKafla(kx, ky)));
-    const R = int(U.par.w).toVar(), bok = R.mul(2).add(1).toVar(), ostre = float(0).toVar();
-    Loop({ start: int(0), end: bok.mul(bok), type: 'int', condition: '<' }, ({ i }) => {
-      const dx = i.mod(bok).sub(R).toVar(), dy = i.div(bok).sub(R).toVar();
-      const x = kx.add(dx).toVar(), y = ky.add(dy).toVar();
-      If(x.lessThan(0).or(y.lessThan(0)).or(x.greaterThanEqual(kafX())).or(y.greaterThanEqual(kafY())), () => { Continue(); });
-      const k = vec4(0).toVar();
-      k.assign(bufKafli.element(nrKafla(x, y)));
-      If(max(abs(dx), abs(dy)).lessThanEqual(1), () => { ostre.assign(max(ostre, k.w.mul(2))); });
-      If(k.z.lessThanEqual(w0.z), () => { Continue(); });
-      const e = k.xy.div(k.z).toVar(), o = vec2(float(dx), float(dy)).mul(KAFEL).toVar();
-      const wzdluz = abs(dot(o, e)), wPoprzek = abs(o.x.mul(e.y).sub(o.y.mul(e.x)));
-      If(wzdluz.lessThanEqual(k.z.mul(0.5).add(KAFEL * 1.42)).and(wPoprzek.lessThanEqual(KAFEL * 1.42)), () => { w0.assign(k); });
+    const w0 = vec4(0).toVar(), ostre = float(0).toVar(), siega = uint(0).toVar();
+    siega.assign(atomicLoad(bufSiega.element(nrKafla(kx, ky))));
+    If(siega.notEqual(uint(0)), () => { w0.assign(bufKafli.element(siega.bitAnd(uint(0xffff)))); });
+    If(w0.z.lessThan(PROG_PX), () => { bufZasiegu.element(nrKafla(kx, ky)).assign(vec4(0)); Return(); });
+    Loop({ start: int(0), end: int(9), type: 'int', condition: '<' }, ({ i }) => {
+      const x = kx.add(i.mod(3)).sub(1).toVar(), y = ky.add(i.div(3)).sub(1).toVar();
+      If(wKadrze(x, y), () => { If(bufKafli.element(nrKafla(x, y)).w.greaterThan(1.5), () => { ostre.assign(2); }); });
     });
-    // w: okręt gracza albo statek lecący równo — 2 w tym albo sąsiednim kaflu (klasę sprawdza też nakładka), 1 tylko na drodze smugi (sprawdza
-    // grzebień), 0 — żadna próbka kafla go nie dotknie: odczyty samego obrazu
-    If(ostre.equal(0).and(w0.z.greaterThan(PROG_PX)), () => {
+    // w — co muszą sprawdzać próbki kafla: 2 — klasa chroniona (okręt gracza, statek lecący równo) w tym albo sąsiednim
+    // kaflu, 1 — chroniona albo skok drogi (krawędź bliskie / dalekie) na drodze smugi, 0 — kafel GŁADKI: droga zmienia
+    // się wzdłuż smugi powoli, liczy się każda próbka i każdy piksel idzie własną drogą (sam odczyt obrazu)
+    If(ostre.equal(0), () => {
+      const wl = vec4(0).toVar();
+      wl.assign(bufKafli.element(nrKafla(kx, ky)));
       const e = w0.xy.div(w0.z).toVar(), n = int(ceil(w0.z.mul(0.5).div(KAFEL))).add(1).toVar();
-      Loop({ start: n.mul(-3), end: n.mul(3).add(2), type: 'int', condition: '<=' }, ({ i }) => {
+      If(wl.w.lessThan(GLADKO_W_KAFLU), () => { ostre.assign(1); });
+      Loop({ start: int(0), end: n.mul(2).add(1).mul(3), type: 'int', condition: '<' }, ({ i }) => {
+        If(ostre.greaterThan(0.5), () => { Break(); });
         // trzy ścieżki kafli obok siebie: środek drogi i po jednym kaflu z każdej strony
-        const j = i.add(n.mul(3)).toVar(), a = j.div(3).sub(n).toVar(), b = j.mod(3).sub(1).toVar();
-        const x = kx.add(int(floor(e.x.mul(float(a)).sub(e.y.mul(float(b))).add(0.5)))).toVar(), y = ky.add(int(floor(e.y.mul(float(a)).add(e.x.mul(float(b))).add(0.5)))).toVar();
-        If(x.greaterThanEqual(0).and(y.greaterThanEqual(0)).and(x.lessThan(kafX())).and(y.lessThan(kafY())), () => {
-          ostre.assign(max(ostre, bufKafli.element(nrKafla(x, y)).w));
+        const [x, y] = naSciezce(kx, ky, e, i.div(3).sub(n), i.mod(3).sub(1));
+        If(wKadrze(x, y), () => {
+          const k = bufKafli.element(nrKafla(x, y)).toVar(), od = float(max(abs(x.sub(kx)), abs(y.sub(ky)))).toVar();
+          // na gładkiej powierzchni droga rośnie ku oku o kilkanaście procent na kafel
+          If(k.w.greaterThan(1.5).or(k.w.lessThan(GLADKO_W_KAFLU)).or(abs(k.z.sub(wl.z)).greaterThan(wl.z.mul(od.mul(GLADKO_NA_KAFEL).add(0.08)))), () => { ostre.assign(1); });
         });
       });
     });
@@ -221,13 +246,13 @@ export function zbudujRozmycie({ scena, glebia }) {
   const scenaLin = texture(scena, vec2(0)), smugaLin = texture(smuga, vec2(0));
   const kolor = (c) => hdrBezpieczny(texture(scenaLin, c.div(U.rozm.xy), float(0))).rgb;
 
-  /** Wspólne dla grzebienia i nakładki: rodzina próbek piksela. `rowny` — własna droga ≈ droga kafla. */
+  /** Wspólne dla grzebienia i nakładki: rodzina próbek piksela. `rowny` — piksel idzie własną drogą (≈ droga kafla). */
   const rodzina = (px) => {
     const kaf = vec4(0).toVar(), wl = vec4(0).toVar(), ostry = bool(false).toVar(), rowny = bool(false).toVar(), vt = vec2(0).toVar();
     kaf.assign(drogaKafla(px));
     wl.assign(textureLoad(wektory, px));
     ostry.assign(wl.w.greaterThan(0.5));
-    rowny.assign(ostry.not().and(length(wl.xy.sub(kaf.xy)).lessThan(kaf.z.mul(0.12).add(0.5))));
+    rowny.assign(ostry.not().and(kaf.w.lessThan(0.5).or(length(wl.xy.sub(kaf.xy)).lessThan(kaf.z.mul(0.12).add(0.5)))));
     vt.assign(select(rowny, wl.xy, kaf.xy));
     const Lm = float(0).toVar(), ds = vec2(0).toVar(), M = float(0).toVar(), c0 = vec2(0).toVar();
     Lm.assign(max(max(abs(vt.x), abs(vt.y)), 1e-3));   // droga w pikselach dłuższej osi
@@ -237,7 +262,7 @@ export function zbudujRozmycie({ scena, glebia }) {
     return { kaf, wl, ostry, rowny, vt, Lm, ds, M, c0 };
   };
 
-  // ── 5. grzebień próbek wzdłuż drogi
+  // ── 6. grzebień próbek wzdłuż drogi
   // rgb — suma rozmytych barw, alfa — jaką część migawki piksel pokazuje rozmyte (reszta: obraz pod spodem, ostry).
   const kSmuga = Fn(() => {
     const px = ivec2(int(globalId.x), int(globalId.y)).toVar();
@@ -307,13 +332,10 @@ export function zbudujRozmycie({ scena, glebia }) {
   mat.depthWrite = false;
   mat.fog = false;
   mat.lights = false;
-  mat.blending = CustomBlending;
-  mat.blendEquation = mat.blendEquationAlpha = AddEquation;
-  mat.blendSrc = OneFactor;
-  mat.blendDst = OneMinusSrcAlphaFactor;
-  // alfa celu sceny niesie znaczniki Słońca (reguła `slonce-gry`) — rozmycie jej nie rusza
-  mat.blendSrcAlpha = ZeroFactor;
-  mat.blendDstAlpha = OneFactor;
+  // Bez mieszania: w celu MSAA RGBA16F czyta ono i pisze cztery próbki na piksel (0,19 z 0,21 ms nakładki). Resztę obrazu
+  // bierze z tekstury rozwiązanej — po końcowym rozwiązaniu to ta sama średnia. Alfa ze sceny bez zmian: niesie znaczniki
+  // Słońca (reguła `slonce-gry`). Piksele bez rozmycia (okręt, planeta, niebo) zostają ze swoimi próbkami (`Discard`).
+  mat.blending = NoBlending;
   mat.fragmentNode = Fn(() => {
     const px = ivec2(0).toVar();
     px.assign(ivec2(floor(screenCoordinate.xy)));
@@ -332,10 +354,13 @@ export function zbudujRozmycie({ scena, glebia }) {
       n.addAssign(1);
     });
     w.divAssign(max(n, 1));
-    return vec4(max(w.rgb, vec3(0)), clamp(w.a, 0, 1));
+    If(w.a.lessThan(0.002), () => { Discard(); });
+    const S = vec4(0).toVar();
+    S.assign(hdrBezpieczny(textureLoad(scena, px)));
+    return vec4(max(w.rgb, vec3(0)).add(S.rgb.mul(clamp(float(1).sub(w.a), 0, 1))), S.a);
   })();
   const quad = new QuadMesh(mat);
   quad.name = 'Core3D.rozmycieRuchu';
 
-  return { U, bryly, prost, ciala, wektory, smuga, kernele: [kMaska, kWektory, kKafle, kZasieg, kSmuga], quad, mat };
+  return { U, bryly, prost, ciala, wektory, smuga, kernele: [kMaska, kWektory, kKafle, kRozsianie, kZasieg, kSmuga], quad, mat };
 }
