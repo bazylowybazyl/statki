@@ -156,7 +156,9 @@ try {
     await json(`${G}.ustaw({ pauza: false })`); await czekaj(1200);
     const wykryte = await json(`${IF}.stan().skaner.wykryte.map((q) => q.klucz)`);
     wyn.skan = { wykryte, namalowane: await json(`${R3}.widok().tracker.list.filter((t) => t.kind === 'ship' && Number.isFinite(t.pingT) && t.pingT > 0).length`) };
-    const okretow = (await json(`${G}.walka.okrety()`)).filter((o) => !o.gracz).length;   // wszystkie stoją w zasięgu skanu
+    // okręty w zasięgu skanu (90 km) — przy ringu kukły startowe stoją dalej, pod Ziemią
+    const swiat = await json(`${G}.walka.okrety()`), ja = swiat.find((o) => o.gracz).pozycja;
+    const okretow = swiat.filter((o) => !o.gracz && Math.hypot(o.pozycja[0] - ja[0], o.pozycja[1] - ja[1], o.pozycja[2] - ja[2]) < 9e4).length;
     if (wykryte.length < okretow) zle(`${v}: skan wykrył ${wykryte.length} z ${okretow} okrętów`);
 
     if (d3) {
