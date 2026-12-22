@@ -1,0 +1,102 @@
+<!doctype html><meta charset="utf-8"><title>Propaganda — pomiar sposobów odtwarzania</title>
+<style>body{margin:0;background:#111}canvas{display:block}</style>
+<script type="module">
+// Pomiar czterech dróg obrazu na wielkim ekranie (scripts/webgpu/propaganda-pomiar.mjs): film wprost (VideoTexture jak
+// z three), film z mipmapami, atlas klatek i plansza rysowana na żywo do wspólnej tekstury. Własny renderer, bo to narzędzie.
+import * as THREE from 'three/webgpu';
+import { attribute, float, fwidth, instanceIndex, length, max, mix, positionGeometry, smoothstep, texture, time, uniform, uv, vec2, vec3, vec4, sin } from 'three/tsl';
+const q = new URLSearchParams(location.search), FILM = q.get('film') || '/.tmp/propaganda/pomiar/test.webm';
+const med = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
+const r3 = (x) => Math.round(x * 1000) / 1000;
+async function film() {
+  const v = document.createElement('video');
+  Object.assign(v, { src: FILM, muted: true, loop: true, playsInline: true, preload: 'auto' });
+  await v.play();
+  if (v.requestVideoFrameCallback) await new Promise((ok) => v.requestVideoFrameCallback(ok));
+  return v;
+}
+async function start() {
+  const R = new THREE.WebGPURenderer({ antialias: false, trackTimestamp: true });
+  R.setSize(1600, 900); document.body.append(R.domElement); await R.init();
+  const dev = R.backend.device, kolejka = () => dev.queue.onSubmittedWorkDone();
+  const v = await film(), W = v.videoWidth, H = v.videoHeight;
+  const teksturaFilmu = (mip) => {
+    const t = new THREE.VideoTexture(v); t.colorSpace = THREE.SRGBColorSpace;
+    if (mip) { t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; }
+    return t;
+  };
+  const goly = teksturaFilmu(false), zMip = teksturaFilmu(true);
+  // Atlas klatek: 48 klatek 512×288 RGBA8 z mipmapami (2 s filmu) — klatki z tego samego filmu.
+  const N = 48, aw = 512, ah = 288, dane = new Uint8Array(aw * ah * 4 * N), k2 = new OffscreenCanvas(aw, ah).getContext('2d', { willReadFrequently: true });
+  for (let i = 0; i < N; i++) { k2.drawImage(v, 0, 0, aw, ah); dane.set(k2.getImageData(0, 0, aw, ah).data, i * aw * ah * 4); }
+  const atlas = new THREE.DataArrayTexture(dane, aw, ah, N);
+  Object.assign(atlas, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8, needsUpdate: true });
+  // Plansza na żywo: 160 warstw (prostokąty, koła, pierścienie z wygładzoną krawędzią) jednym rysunkiem do celu 2048×1152 z mipmapami.
+  const rt = new THREE.RenderTarget(2048, 1152, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, colorSpace: THREE.SRGBColorSpace });
+  const g = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(2, 2)); g.instanceCount = 160;
+  const m = new Float32Array(160 * 4), kol = new Float32Array(160 * 4);
+  for (let i = 0; i < 160; i++) { m.set([Math.sin(i * 1.7) * .9, Math.cos(i * 2.3) * .85, .02 + .1 * ((i * 37) % 17) / 17, .02 + .1 * ((i * 53) % 13) / 13], i * 4); kol.set([.5 + .5 * Math.sin(i), .5 + .4 * Math.sin(i * 2), .5 + .5 * Math.cos(i), i % 3], i * 4); }
+  g.setAttribute('poz', new THREE.InstancedBufferAttribute(m, 4)); g.setAttribute('kol', new THREE.InstancedBufferAttribute(kol, 4));
+  const ms = new THREE.MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false });
+  const p = attribute('poz', 'vec4'), kk = attribute('kol', 'vec4');
+  ms.positionNode = vec3(positionGeometry.xy.mul(p.zw).add(p.xy).add(vec2(sin(time.add(float(instanceIndex))).mul(.03), 0)), 0);
+  const d = length(uv().sub(.5)).mul(2);
+  ms.colorNode = kk.rgb; ms.opacityNode = float(1).sub(smoothstep(float(1).sub(fwidth(d).mul(1.5)), 1, mix(d, max(uv().x.sub(.5).abs(), uv().y.sub(.5).abs()).mul(2), kk.w.greaterThan(.5).select(1, 0))));
+  const plansza = new THREE.Scene(); { const s = new THREE.Mesh(g, ms); s.frustumCulled = false; plansza.add(s); }
+  const kam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
+  const rysujPlansze = () => { R.setRenderTarget(rt); R.render(plansza, kam); R.setRenderTarget(null); };
+  rysujPlansze();
+  const klatkaAtlasu = uniform(0);
+  const zrodla = { filmWprost: texture(goly, uv()), filmMip: texture(zMip, uv()), atlasKlatek: texture(atlas, uv()).depth(klatkaAtlasu.toInt()), plansza: texture(rt.texture, uv()) };
+  const sceny = {};
+  for (const [n, w] of Object.entries(zrodla)) {
+    const mat = new THREE.MeshBasicNodeMaterial(); mat.colorNode = vec4(w.rgb, 1);
+    const s = new THREE.Scene(), siatka = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); s.add(siatka); sceny[n] = { s, siatka };
+    await R.compileAsync(s, kam); R.render(s, kam);
+  }
+  await kolejka();
+  const wynik = { przegladarka: navigator.userAgent.match(/(Chrome|Electron)\/[\d.]+/g), film: { W, H, s: v.duration }, aktualizacja: {}, rysunek: {}, migotanie: {}, pamiecMB: {} };
+  try { const c = await navigator.mediaCapabilities.decodingInfo({ type: 'file', video: { contentType: 'video/webm; codecs="vp09.00.40.08"', width: W, height: H, bitrate: 8e6, framerate: 24 } }); wynik.dekoder = { plynnie: c.smooth, sprzetowo: c.powerEfficient }; } catch (e) { wynik.dekoder = String(e); }
+  // A. Koszt jednej nowej klatki: CPU strony i cały czas do końca pracy karty, przeplatane rundy (na komputerze pracują też inni).
+  const akt = {
+    filmWprost: () => { goly.needsUpdate = true; R.initTexture(goly); }, filmMip: () => { zMip.needsUpdate = true; R.initTexture(zMip); },
+    atlasKlatek: () => { klatkaAtlasu.value = (klatkaAtlasu.value + 1) % N; }, plansza: rysujPlansze
+  };
+  const zb = Object.fromEntries(Object.keys(akt).map((n) => [n, { cpu: [], razem: [] }]));
+  for (let runda = 0; runda < 8; runda++) for (const n in akt) {
+    await kolejka(); const t0 = performance.now(); for (let i = 0; i < 30; i++) akt[n]();
+    const t1 = performance.now(); await kolejka(); zb[n].cpu.push((t1 - t0) / 30); zb[n].razem.push((performance.now() - t0) / 30);
+  }
+  for (const n in zb) wynik.aktualizacja[n] = { cpuMs: r3(med(zb[n].cpu)), razemMs: r3(med(zb[n].razem)), razemMinMs: r3(Math.min(...zb[n].razem)) };
+  // B. Rysunek na pełnym kadrze (1600×900): czas karty ze znaczników.
+  const gpu = Object.fromEntries(Object.keys(sceny).map((n) => [n, []]));
+  await R.resolveTimestampsAsync('render');
+  for (let runda = 0; runda < 12; runda++) for (const n in sceny) { R.render(sceny[n].s, kam); await R.resolveTimestampsAsync('render'); gpu[n].push(R.info.render.timestamp); }
+  for (const n in gpu) wynik.rysunek[n] = { gpuMs: r3(med(gpu[n])), minMs: r3(Math.min(...gpu[n])) };
+  // C. Migotanie z daleka: ekran ~96 px szerokości, przesuw o 1/8 px na krok; średnia zmiana piksela (0–255) między krokami.
+  v.pause(); await new Promise((ok) => setTimeout(ok, 150));
+  const maly = new THREE.RenderTarget(128, 80, { depthBuffer: false });
+  for (const n in sceny) {
+    const { s, siatka } = sceny[n]; siatka.scale.set(.75, .675, 1); let pop = null, suma = 0, ile = 0;
+    for (let i = 0; i < 13; i++) {
+      siatka.position.set(i / 8 * 2 / 128, i / 8 * 2 / 80 * .37, 0); R.setRenderTarget(maly); R.render(s, kam); R.setRenderTarget(null);
+      const b = new Uint8Array((await R.readRenderTargetPixelsAsync(maly, 20, 16, 88, 48)).buffer);
+      const c = Array.from({ length: 48 }, (_, y) => b.slice(y * 512, y * 512 + 352)).flatMap((x) => [...x]);
+      if (pop) for (let j = 0; j < c.length; j++) if (j % 4 < 3) { suma += Math.abs(c[j] - pop[j]); ile++; }
+      pop = c;
+    }
+    siatka.scale.set(1, 1, 1); siatka.position.set(0, 0, 0); wynik.migotanie[n] = r3(suma / ile);
+  }
+  // D. Kilka filmów naraz: ile nowych klatek oddaje dekoder i ile gubi.
+  for (const ile of [1, 4]) {
+    const f = await Promise.all(Array.from({ length: ile }, film)); let klatki = 0; const licz = (x) => x.requestVideoFrameCallback(() => { klatki++; licz(x); }); f.forEach(licz);
+    const z0 = f.map((x) => x.getVideoPlaybackQuality().droppedVideoFrames), t0 = performance.now(); await new Promise((ok) => setTimeout(ok, 3000));
+    wynik[`filmy${ile}`] = { klatekNaS: r3(klatki / ile / ((performance.now() - t0) / 1000)), zgubione: f.reduce((a, x, i) => a + x.getVideoPlaybackQuality().droppedVideoFrames - z0[i], 0) };
+    f.forEach((x) => { x.pause(); x.removeAttribute('src'); x.load(); });
+  }
+  const MB = 1 / 1048576;
+  wynik.pamiecMB = { filmWprost: r3(W * H * 4 * MB), filmMip: r3(W * H * 4 * 4 / 3 * MB), atlasKlatek_48: r3(aw * ah * 4 * N * 4 / 3 * MB), atlasKlatek_8s_720p_BC7: r3(W * H * 192 * 4 / 3 * MB), plansza2048: r3(2048 * 1152 * 4 * 4 / 3 * MB) };
+  return wynik;
+}
+start().then((w) => { window.__wynik = w; console.log('WYNIK ' + JSON.stringify(w)); }).catch((e) => { window.__wynik = { blad: String(e?.stack || e) }; console.log('WYNIK ' + JSON.stringify(window.__wynik)); });
+</script>

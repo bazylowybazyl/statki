@@ -1,0 +1,52 @@
+// Zrzuty dema propagandy (dema/propaganda.html) — prawdziwa gra na ringu Planety 21, własny Vite, Chrome z kolejki.
+//   node scripts/webgpu/propaganda-zrzuty.mjs [--ujecia dzien,noc] [--rozm 1920x1080] [--out .tmp/propaganda/zrzuty] [--query "a=1"]
+// Ujęcie = nazwa z UJECIA niżej albo wyrażenie „pora:s:bok:z” (odcinek dzienny / nocny, metry od jego początku).
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
+
+const args = parseArgs(), out = join(repo, args.out || '.tmp/propaganda/zrzuty'), [W, H] = String(args.rozm || '1920x1080').split('x').map(Number);
+const UJECIA = {
+  dzien: { pora: 'dzien', s: 0, kadr: ['straz', 6] }, 'dzien-film': { pora: 'dzien', s: 700, kadr: ['flota', 2.4] }, 'dzien-dom': { pora: 'dzien', s: 1500, kadr: ['dom', 6] },
+  'dzien-hologram': { pora: 'dzien', s: 3300, kadr: ['straz', 6] }, 'dzien-wieza': { pora: 'dzien', widok: 'wieza', kadr: ['straz', 6] }, 'dzien-holo-blisko': { pora: 'dzien', widok: 'hologram', kadr: ['straz', 6] },
+  noc: { pora: 'noc', s: 0, kadr: ['straz', 6] }, 'noc-film': { pora: 'noc', s: 700, kadr: ['flota', 2.4] }, 'noc-dom': { pora: 'noc', s: 1500, kadr: ['dom', 6] },
+  'noc-hologram': { pora: 'noc', s: 3300, kadr: ['straz', 6] }, 'noc-wieza': { pora: 'noc', widok: 'wieza', kadr: ['flota', 4] }, 'noc-holo-blisko': { pora: 'noc', widok: 'hologram', kadr: ['straz', 6] }, 'noc-plac': { pora: 'noc', widok: 'plac', kadr: ['straz', 6] },
+  'noc-tyl': { pora: 'noc', widok: 'tyl', kadr: ['straz', 6] }, alarm: { pora: 'noc', s: 900, kadr: ['alarm', 2] }, mars: { pora: 'noc', s: 900, frakcja: 'mars_yards', kadr: ['mars-kleka', 5] }
+};
+const wybor = String(args.ujecia || 'dzien,noc').split(',').map((n) => {
+  if (UJECIA[n]) return { n, ...UJECIA[n] };
+  const [pora, s, bok, z] = n.split(':'); return { n: n.replace(/[:.]/g, '_'), pora, s: +s || 0, bok: +bok || 0, z: +z || 0, kadr: ['straz', 6] };
+});
+mkdirSync(out, { recursive: true });
+const { server, base } = await startVite(5760 + Math.floor(Math.random() * 60));
+const chrome = await startChrome({ width: W, height: H }), L = await attachLogs(chrome);
+// Limit pracy liczony od chwili, gdy kolejka oddała miejsce (samo czekanie bywa długie).
+const straznik = setTimeout(async () => { console.log('LIMIT CZASU — zamykam'); try { await chrome.close(); await server.close(); } finally { process.exit(1); } }, 1000 * (+args.limit || 420));
+straznik.unref();
+const ev = async (w, t = 60000) => JSON.parse(await evaluate(chrome.cdp, `(async () => JSON.stringify((await (${w})) ?? null))()`, t));
+let kod = 0;
+try {
+  const t0 = Date.now();
+  await chrome.cdp.send('Page.navigate', { url: `${base}/dema/propaganda.html${args.query ? `?${args.query}` : ''}` });
+  for (;;) {
+    let s = null; try { s = await ev(`(() => { const p = window.__propaganda; return { ok: !!p?.gotowe, blad: p?.blad || null }; })()`, 20000); } catch { /* ładuje się */ }
+    if (s?.blad) throw new Error(s.blad); if (s?.ok) break;
+    if (Date.now() - t0 > 330000) throw new Error('demo nie wstało w 330 s'); await sleep(400);
+  }
+  console.log(`start ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  await ev('(document.getElementById("prop-panel").style.display = "none", 1)');
+  let stara = null, fr = 'terra_nova';
+  for (const w of wybor) {
+    const D = 'window.__propaganda'; if ((w.frakcja || 'terra_nova') !== fr) { fr = w.frakcja || 'terra_nova'; await ev(`${D}.frakcja('${fr}')`); }
+    if (stara !== w.pora) { await ev(`${D}.pora('${w.pora}').then(() => 1)`); stara = w.pora; }
+    await ev(w.widok ? `${D}.widok('${w.widok}').then(() => 1)` : `${D}.lec(${D}.odcinki.${w.pora} + ${w.s}, ${w.bok || 0}, ${w.z || 0}).then(() => 1)`);
+    const t1 = Date.now(); while (Date.now() - t1 < 1800) await ev('window.__gra.runFrames(4)');
+    if (w.widok) await ev(`${D}.widok('${w.widok}').then(() => 1)`);
+    await ev(`(${D}.prop.holoStart = ${D}.prop.teraz - 5, ${D}.kadr('${w.kadr[0]}', ${w.kadr[1]}), 1)`); { const t2 = Date.now(); while (Date.now() - t2 < 700) await ev('window.__gra.runFrames(4)'); }
+    await screenshotPng(chrome.cdp, join(out, `${w.n}.png`)); console.log(`zrzut ${w.n}.png`);
+  }
+  const st = await ev(`(() => { const s = window.__gra.stats(); return { pipelineSync: s.pipelineSync, nazwy: s.pipelineSyncNazwy, prop: window.__propaganda.modul?.stan ?? null }; })()`);
+  console.log(JSON.stringify(st)); const b = L.errors().filter((l) => !/favicon/.test(l)); if (b.length) { kod = 1; console.log('BŁĘDY', b.slice(0, 8).join('\n').slice(0, 4000)); }
+  writeFileSync(join(out, 'raport.json'), JSON.stringify({ st, bledy: b }, null, 1));
+} catch (e) { kod = 1; console.error(e); console.log(L.errors().slice(0, 8).join('\n').slice(0, 4000)); } finally { await chrome.close(); await server.close(); }
+process.exit(kod);
