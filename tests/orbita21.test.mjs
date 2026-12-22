@@ -290,7 +290,9 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
     ustaw(sektor*o.krok,1);
     // Budynki i ruch przy ulicach mają osobne bufory i budżet.
     assert.ok(stan.trojkaty < 790000 && stan.bramy===ile(wrota));
-    assert.ok(stan.miasto.trojkaty > 190000 && stan.miasto.trojkaty < 610000);
+    // Domy mają model z teksturą do progu z wielkości na ekranie (`lodDomow21.js`), nie do stałych 1,4–7,6 km.
+    assert.ok(stan.miasto.trojkaty > 190000 && stan.miasto.trojkaty < 640000, 'miasto '+stan.miasto.trojkaty);
+    assert.equal(stan.miasto.lodBrak,0);
     assert.ok(stan.instancje < 2850);
     assert.equal(new Set(adresy()).size,stan.instancje);
     const glowne=stan.trojkatyRuchu-stan.trojkatyPromow-stan.trojkatyLadowni-stan.trojkatyBram;
@@ -466,21 +468,24 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
   const dzialki = m => m.userData.adresyMiasta?.subarray(0,m.geometry.instanceCount);
   const gdzie = id => P.miasto.siatki.filter(m=>dzialki(m)?.includes(id));
   osiedle(31830,-15307,-330,2);
-  const bliska=grupa('TN2-2'), daleka=grupa('Daleka zabudowa');
+  // Dom tuż przy oku stoi w pasie progu pełny / średni model: obie postacie są w listach przenikania („-P”).
+  const bliska=grupa('TN2-2-P'), daleka=grupa('Daleka zabudowa'), dalekaP=grupa('Daleka zabudowa-P');
+  const bryly = () => [...dzialki(daleka),...dzialki(dalekaP)];
   assert.ok(bliska.geometry.instanceCount>0);
   assert.ok(stan.miasto.aut>400 && stan.miasto.pociagow>2);
   const domy = [...dzialki(bliska)];
-  osiedle(31830,-15307,4100,2);
-  const dom = domy.find(id=>dzialki(daleka).includes(id));
+  osiedle(31830,-15307,9000,2);
+  const dalekie = new Set(bryly());
+  const dom = domy.find(id=>dalekie.has(id));
   assert.ok(dom);
   montaz.ustaw(dom,false);
-  for (const [s,h] of [[31830,4100],[31830,-330],[-o.obwod*.29,-330],[31830+o.obwod,-330]]) {
+  for (const [s,h] of [[31830,9000],[31830,4100],[31830,-330],[-o.obwod*.29,-330],[31830+o.obwod,-330]]) {
     osiedle(s,-15307,h,2);
     assert.equal(gdzie(dom).length,0);
   }
   montaz.ustaw(dom,true);
   osiedle(31830,-15307,-330,2);
-  assert.deepEqual(gdzie(dom).map(m=>m.name),[bliska.name]);
+  assert.ok(gdzie(dom).includes(bliska) && gdzie(dom).length<=2, gdzie(dom).map(m=>m.name).join());
 
   // Najwyższe pierzeje zostają widoczne na stoku za bramą. Ulica i drzewa
   // nie muszą wchodzić do puli, gdy kamera ogląda miasto z orbity.
@@ -489,7 +494,7 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
   const wysokie=pierzeje.flatMap(m=>[...dzialki(m)]);
   assert.ok(wysokie.length>200);
   osiedle(31830,27200,7800,2);
-  const daleko=new Set(dzialki(daleka));
+  const daleko=new Set(bryly());
   const wysoki=wysokie.find(id=>daleko.has(id));
   assert.ok(wysoki);
   assert.equal(stan.miasto.dominanty,daleko.size);
@@ -497,7 +502,7 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
   assert.equal(stan.miasto.domy,0);
   assert.equal(stan.miasto.aut,0);
   assert.equal(stan.miasto.gaje,0);
-  assert.deepEqual(gdzie(wysoki).map(m=>m.name),[daleka.name]);
+  assert.ok(gdzie(wysoki).length===1 && [daleka,dalekaP].includes(gdzie(wysoki)[0]));
   montaz.ustaw(wysoki,false);
   osiedle(31830,27200,7800,2);
   assert.equal(gdzie(wysoki).length,0);

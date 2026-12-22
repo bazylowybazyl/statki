@@ -6,10 +6,12 @@ import { geometriaDrzewa } from '../haloRing/terraNova/drzewa.js';
 import { wczytajModele } from '../haloRing/terraNova/modele.js';
 import { MONTAZ_TN, przypiszMontaz } from './montazTN.js';
 import { PLAN_TN as P, typWiezy21, rozwiniecie21, wPorcie21, zgiecie21, pasmo21, krawedzTarasu21, miejsceKorony21, alejaKorony21, obiegKorony21 } from '../../game/ringStocznia/dzielnice21.js';
-import { wczytajDzielnice21, ramaMiasta21, partia21, ustawOsie21 } from './daneDzielnic21.js';
+import { wczytajDzielnice21, ramaMiasta21, partia21, ustawOsie21, ustawOsie21cs } from './daneDzielnic21.js';
 import { nawierzchnia21 } from './nawierzchnia21.js';
 import { geometriaTN2, materialMetropolii, cienRoslin21, szkloGalerii21, OSIE_MIASTA, OSIE_PARCELI } from './materialMetropolii.js';
 import { materialSylwet21, geometriaSylwety21 } from './sylwety21.js';
+import { BEZ_PRZENIKANIA, KLASA_DRZEWA, LOD_DOMOW, PROGI_LOD_DOMOW, ZIELEN_21, koniecDomu, pasListy, poczatekKonca, polPasa, progPary, progiLod,
+  zasiegListyZieleni } from './lodDomow21.js';
 import { zielence21 } from './parki21.js';
 import { transport21, zasiegDrogi21 } from './transport21.js';
 
@@ -51,7 +53,7 @@ function zasiegDzialki(d,j) {
   if (typ>=300) return 6950;
   return progDzialki(typ,d[j+6])+500;
 }
-const progDzialki=(typ,wys)=>typ>=280?Math.min(21800,8700+wys*68):Math.min(18300,4230+wys*213);
+const progDzialki=(typ,wys)=>typ>=280?Math.min(21800,8700+wys*68):koniecDomu(wys);
 // Orientacja pod budynkiem jest stała dla danego numeru dzielnicy.
 // Bufor ma rozmiar jednego planu. Przy przekraczaniu granicy komórki
 // starsze wpisy podmieniają się pojedynczo, bez budowania listy świata.
@@ -87,6 +89,9 @@ export async function wczytajMiasto21(uklad,modele,L) {
   const u=rozwiniecie21(o);
   const [dane,tn2]=await Promise.all([wczytajDzielnice21(),wczytajModele()]);
   const {domy:d}=dane;
+  // Obrót działki w planie: cosinus i sinus raz na dom (rekordy list biorą je gotowe — `ustawOsie21cs`).
+  const kosKata=new Float32Array(dane.n), sinKata=new Float32Array(dane.n);
+  for (let i=0;i<dane.n;++i) { kosKata[i]=cos(d[i*8+2]); sinKata[i]=sin(d[i*8+2]); }
   const {tab,duze,dominanty}=dzialki(d,dane.drogi);
   const numerTarasu=dane.n+dane.k;
   let numery=0;
@@ -101,9 +106,16 @@ export async function wczytajMiasto21(uklad,modele,L) {
   const miejsce=pozycjeDomow(dane.n,o,u,rama);
   const grunt=nawierzchnia21(o,u,L,dane.mapa,montaz);
   const budynki=materialMetropolii(L,'TN2',dane.mapa,tn2), drzewa=materialMetropolii(L,'drzewa',dane.mapa);
+  const budynkiP=materialMetropolii(L,'TN2',dane.mapa,tn2,true), ikonyP=materialMetropolii(L,'ogrody i wieżowce',dane.mapa,null,true);
   const ikony=materialMetropolii(L,'ogrody i wieżowce',dane.mapa);
-  const kamienice=[18800,1950,128].map((liczba,i)=>partia21('TN2-'+i,geometriaTN2(i),budynki,liczba,OSIE_PARCELI));
+  // Pojemności list domów: model daleki z teksturą sięga do progu bryły (`lodDomow21.js`), więc w gęstym kadrze jest
+  // ich kilkanaście tysięcy; lista pełna oddaje dom dalszej postaci (`domTN`), nie rzuca błędu. Listy „P” to domy
+  // w pasie progu — materiał z przenikaniem (ta sama geometria, drugi rysunek).
+  const wzoryTN2=[0,1,2].map(geometriaTN2), wzorSylwety=geometriaSylwety21();
+  const kamienice=[24000,4000,128].map((liczba,i)=>partia21('TN2-'+i,wzoryTN2[i],budynki,liczba,OSIE_PARCELI));
+  const kamieniceP=[12000,2000,640].map((liczba,i)=>partia21('TN2-'+i+'-P',wzoryTN2[i],budynkiP,liczba,OSIE_PARCELI));
   const trawniki=zielence21(L);
+  const ZASIEG_SADU=zasiegListyZieleni(ZIELEN_21.sad), ZASIEG_TRAWNIKA=zasiegListyZieleni(ZIELEN_21.trawnik);
   const zagajniki=[11300,990].map((liczba,i)=>partia21('Gaj-'+i,geometriaDrzewa(i===1),drzewa,liczba,OSIE_PARCELI));
 
   function zestaw(typ,n,ruch=false,mat=ikony) {
@@ -115,8 +127,18 @@ export async function wczytajMiasto21(uklad,modele,L) {
     model.material.dispose();
     return partia21(typ,g,mat,n,OSIE_PARCELI,ruch);
   }
-  const sylwety=partia21('Daleka zabudowa',geometriaSylwety21(),materialSylwet21(L),142000,OSIE_MIASTA);
-  const statyczne=[...kamienice,...zagajniki,trawniki,sylwety];
+  const sylwety=partia21('Daleka zabudowa',wzorSylwety,materialSylwet21(L),142000,OSIE_MIASTA);
+  const sylwetyP=partia21('Daleka zabudowa-P',wzorSylwety,materialSylwet21(L,true),40000,OSIE_MIASTA);
+  // KOLEJNOŚĆ RYSOWANIA OD PRZODU. Domy rysują się od najbliższych: siatki w kolejności pełny → średni → daleki
+  // model → bryły, a egzemplarze w każdej liście od najbliższych komórek planu (`kolejnoscKomorek`). Karta odrzuca
+  // wtedy zasłonięte piksele testem głębi, zanim policzy im shader elewacji. Listy przenikania idą PO reszcie
+  // nieprzezroczystych siatek miasta: ich shader odrzuca piksele, więc głębię zapisują dopiero po cieniowaniu
+  // i same niczego wcześnie nie zasłonią (pomiar 2026-12-22: para średni / daleki model +0,35 → +0,10 ms karty).
+  // Wartości dodatnie: okno (−0,5; 0) kolejki należy do pasa asteroid (`tests/pasZnaczekGlebi.test.mjs`).
+  [kamienice[2],kamienice[1],kamienice[0]].forEach((p,i)=>{ p.mesh.renderOrder=.1+i*.1; });
+  sylwety.mesh.renderOrder=.5;
+  [kamieniceP[2],kamieniceP[1],kamieniceP[0],sylwetyP].forEach((p,i)=>{ p.mesh.renderOrder=2+i*.1; });
+  const statyczne=[...kamienice,...kamieniceP,...zagajniki,trawniki,sylwety,sylwetyP];
   const cienParku=cienRoslin21(L);
   const cienie=zagajniki.map((z,i)=>{
     const p=partia21('Podszyt-'+i,new PlaneGeometry(2,2),cienParku,1,OSIE_PARCELI,true);
@@ -125,17 +147,39 @@ export async function wczytajMiasto21(uklad,modele,L) {
     p.mesh.renderOrder=-2;
     return p;
   });
-  function para(nazwa,n,m) {
-    const p=[zestaw(nazwa+'-LOD',n),zestaw(nazwa,m)];
+  function para(nazwa,n,m,mat=ikony) {
+    const p=[zestaw(nazwa+'-LOD',n,false,mat),zestaw(nazwa,m,false,mat)];
     statyczne.push(...p);
     return p;
   }
-  const bloki=[];
-  for (let i=0;i<12;++i) bloki[256+i]=para('Wieza-'+i,372,87);
-  for (let i=0;i<3;++i) bloki[270+i]=para('Arkadia-'+i,28,8);
-  for (let i=0;i<6;++i) bloki[280+i]=para('Pierzeja-'+i,1870,152);
-  for (let i=0;i<3;++i) bloki[290+i]=para('Skwer-'+i,98,28);
-  for (let i=0;i<3;++i) bloki[300+i]=para('Pawilon-'+i,310,47);
+  // DUŻE BUDYNKI: para [model daleki, model pełny] z przenikaniem przy progu rodziny (`lodDomow21.js: progPary`).
+  // W pasie wokół progu budynek jest w obu listach (`wPare`); próg i rolę modelu karta czyta z `userData` siatki.
+  // `p.prog` — próg tej przebudowy [m] (`progiPar`), przy zatwierdzeniu trafia do `userData` obu siatek.
+  const bloki=[], paryBlokow=[];
+  function blok(typ,nazwa,n,m) {
+    const p=bloki[typ]=para(nazwa,n,m,ikonyP);
+    p.baza=p.prog=progPary(typ);
+    p[0].mesh.userData.lodRola=0; p[1].mesh.userData.lodRola=1;
+    p[0].mesh.userData.lodProg=p[1].mesh.userData.lodProg=p.prog;
+    p[1].para=p;
+    paryBlokow.push(p);
+  }
+  for (let i=0;i<12;++i) blok(256+i,'Wieza-'+i,372,87);
+  for (let i=0;i<3;++i) blok(270+i,'Arkadia-'+i,28,8);
+  for (let i=0;i<6;++i) blok(280+i,'Pierzeja-'+i,1870,152);
+  for (let i=0;i<3;++i) blok(290+i,'Skwer-'+i,98,28);
+  for (let i=0;i<3;++i) blok(300+i,'Pawilon-'+i,310,47);
+  // Budynek w parze modeli: pełny do progu + pas, daleki od progu − pas. Gdy lista modeli pełnych jest zajęta,
+  // model daleki dostaje znacznik „bez przenikania” i rysuje się cały.
+  function wPare(p,dl2,id,a,b,s,t,kat) {
+    const dl=Math.sqrt(dl2), B=p.prog, e=pasListy(B), daleki=p[0], pelny=p[1];
+    const blisko=dl<B+e, jestPelny=blisko && pelny.n<pelny.ile;
+    if (jestPelny) ustawOsie21(pelny,poz,id,0,a,b,s,t,kat);
+    if (dl>B-e || !jestPelny) {
+      if (daleki.n<daleki.ile) ustawOsie21(daleki,poz,id,blisko && !jestPelny ? BEZ_PRZENIKANIA : 0,a,b,s,t,kat);
+      else stan.lodBrak++;
+    }
+  }
   // Uproszczony obrys bierzemy z obu modeli Blendera,
   // bez poszerzania bryły do pełnej wielkości działki.
   const obrysy=[];
@@ -159,7 +203,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
   statyczne.push(ruch.jezdnia,ruch.odnoga,ruch.kolebka,ruch.latarnie,ruch.semafory);
   const partie=[...statyczne,...cienie,...ruch.flota];
   const siatki=[grunt.mesh,...partie.map(p=>p.mesh)];
-  const stan={dominanty:0,pawilony:0,domy:0,wieze:0,ogrody:0,gaje:0,trojkaty:0,aut:0,piesi:0,pociagow:0,przystanki:0,tarasy:0,jezdnie:0};
+  const stan={dominanty:0,pawilony:0,domy:0,wieze:0,ogrody:0,gaje:0,trojkaty:0,aut:0,piesi:0,pociagow:0,przystanki:0,tarasy:0,jezdnie:0,lodBrak:0,przebudow:0};
   const oko={x:0,y:0,z:0}, widok={x:Infinity,y:0,z:0};
   const poz={},kafel={};
   let x0=0,y0=0,sektor=NaN,rewizja=-1;
@@ -243,7 +287,8 @@ export async function wczytajMiasto21(uklad,modele,L) {
   const uprawy=statyczne.map(p=>({p,sad:nasadzenia(p.mesh.geometry.userData.montazTN)})).filter(w=>w.sad.length);
   const aleje=nasadzenia('Pasaz');
   const drzewo={}, trzon={};
-  function rozstaw(tab,id,x,y,z,ax,ay,az,nx,ny,nz) {
+  // `zasieg2` — kwadrat odległości, do której sadzimy (model pełny pary: dopiero gdy jest cały, `blok`).
+  function rozstaw(tab,id,x,y,z,ax,ay,az,nx,ny,nz,zasieg2=ZASIEG_SADU**2) {
     const bx=ny*az-nz*ay, by=nz*ax-nx*az, bz=nx*ay-ny*ax;
     drzewo.ax=ax; drzewo.ay=ay; drzewo.az=az;
     drzewo.nx=nx; drzewo.ny=ny; drzewo.nz=nz;
@@ -253,18 +298,20 @@ export async function wczytajMiasto21(uklad,modele,L) {
       drzewo.y=y+ay*dx+by*dy+ny*dz;
       drzewo.z=z+az*dx+bz*dy+nz*dz;
       const dl=odl2(drzewo);
-      if(dl>2030**2 || poza(drzewo,262)) continue;
-      const w=tab[i+3], h=tab[i+4], los=-.27-Math.abs(tab[i+5])*.477;
-      ustawOsie21(zagajniki[+(dl<465**2)],drzewo,id,los,w,h,dx,0);
+      if(dl>zasieg2 || poza(drzewo,262)) continue;
+      const w=tab[i+3], h=tab[i+4], los=-.27-Math.abs(tab[i+5])*.477, part=zagajniki[+(dl<465**2)];
+      if(part.n>=part.ile) continue;
+      ustawOsie21(part,drzewo,id,los,w,h,dx,0);
       stan.gaje++;
     }
   }
   function sad() {
     for(const {p,sad} of uprawy) {
-      const d=p.d;
+      // Drzewa na modelu pełnym pary dopiero wtedy, gdy model jest już cały (za progiem stoi jeszcze model daleki).
+      const d=p.d, B=p.para ? p.para.prog : Infinity, zasieg2=Math.min(ZASIEG_SADU,B-polPasa(B))**2;
       for(let k=0;k<p.n;k++) {
         const j=k*p.tab.stride;
-        rozstaw(sad,p.adresy[k],d[j],d[j+1],d[j+2],d[j+4],d[j+5],d[j+6],d[j+8],d[j+9],d[j+10]);
+        rozstaw(sad,p.adresy[k],d[j],d[j+1],d[j+2],d[j+4],d[j+5],d[j+6],d[j+8],d[j+9],d[j+10],zasieg2);
       }
     }
     for(let k=sektor-2;k<=sektor+2;k++) {
@@ -279,12 +326,15 @@ export async function wczytajMiasto21(uklad,modele,L) {
   // rozmiar, odmianę i położenie w lokalnej płaszczyźnie, także na łuku.
   function zagajnik(j,id,dl) {
     const rodzaj=d[j+7], szpaler=rodzaj===2||rodzaj===3, chodnik=rodzaj===3, klin=rodzaj===4;
-    if(dl>(chodnik?1630:szpaler?2190:klin?3040:2590)**2) return;
+    // Klasa nasadzenia wyznacza zasięg (`ZIELEN_21.drzewa`); karta czyta ją z pola losu i pojawia drzewo płynnie.
+    const klasa=chodnik?1:szpaler?2:klin?3:0;
+    if(dl>zasiegListyZieleni(ZIELEN_21.drzewa[klasa])**2) return;
     const dlugosc=d[j+4], szerokosc=d[j+5];
-    const wyspa=!chodnik && dl<1860**2 && szerokosc>6.2;
-    if(wyspa) ustawOsie21(trawniki,poz,id,((id*71)&1023)/1024,dlugosc*.53,szerokosc*.54);
+    const wyspa=!chodnik && dl<ZASIEG_TRAWNIKA**2 && szerokosc>6.2;
+    if(wyspa && trawniki.n<trawniki.ile) ustawOsie21(trawniki,poz,id,((id*71)&1023)/1024,dlugosc*.53,szerokosc*.54);
     const ile=klin?Math.max(3,Math.min(14,Math.round(dlugosc*szerokosc/178))):szpaler?Math.max(1,round(dlugosc/(chodnik?16.5:14.5))):Math.min(7,Math.max(2,round(dlugosc*szerokosc/295)));
     const part=zagajniki[+(dl<252**2)];
+    if(part.n+ile>part.ile) return;
     const {x,y,z,ax,ay,az,nx,ny,nz}=poz;
     const bx=ny*az-nz*ay, by=nz*ax-nx*az, bz=nx*ay-ny*ax;
     const kat=d[j+2], c=cos(kat), s=sin(kat);
@@ -298,21 +348,88 @@ export async function wczytajMiasto21(uklad,modele,L) {
       const w=chodnik?4.7+a*2.7:Math.min(h*(.5+a*.38),szerokosc*.92);
       const grunt=wyspa?.952:0;
       poz.x=x+ax*X+bx*Y+nx*grunt; poz.y=y+ay*X+by*Y+ny*grunt; poz.z=z+az*X+bz*Y+nz*grunt;
-      ustawOsie21(part,poz,id,b*19,w,h,d[j]+X*c+Y*s,d[j+1]+X*s-Y*c,kat);
+      ustawOsie21cs(part,poz,id,b*19+KLASA_DRZEWA*klasa,w,h,d[j]+X*c+Y*s,d[j+1]+X*s-Y*c,c,s);
       stan.gaje++;
     }
   }
 
-  function domTN(j,id,dl,granica) {
+  // POSTAĆ DOMU z wielkości na ekranie (`lodDomow21.js`): poziom 3 pełny, 2 średni, 1 daleki (modele TN2), 0 bryła.
+  // Dom w pasie wokół progu wchodzi do list PRZENIKANIA obu sąsiednich postaci ze znacznikiem bliźniaka (ćwiartki
+  // numeru modelu: 0,25 — bliźniak w bliższej liście, 0,5 — w dalszej; bryła: ujemna szerokość) — karta dzieli wtedy
+  // jego piksele między postacie według bieżącej odległości oka. Bez miejsca w listach przenikania dom rysuje się
+  // w jednej postaci z listy stałej, a pełna lista stała oddaje go dalszej postaci. `dl2` — kwadrat odległości oka,
+  // `naDachu` — dom na dachu tarasu (bryła z krótszym zasięgiem).
+  const nastawyLod={...LOD_DOMOW};
+  const progi=progiLod({},0);
+  const listyDomow=[sylwety,...kamienice], listyPrzenikania=[sylwetyP,...kamieniceP];
+  // AGENT: `domTN` idzie po dziesiątkach tysięcy domów na przebudowę — wybór postaci jest rozpisany w miejscu na
+  // KWADRATACH odległości (bez pierwiastka i wywołań pomocniczych; z nimi przebudowa nad miastem trwała 16,6 ms
+  // zamiast 11,1). Wzorcem jest `strefaDomu` z `lodDomow21.js`: test `ring21Lod` porównuje z nią każdy dom w listach.
+  // Kwadraty granic pasów progów pełny / średni i średni / daleki — stałe przebudowy (`granicePasow`).
+  const pasy={dol2:0,gora2:0,dol1:0,gora1:0};
+  function granicePasow() {
+    const e2=pasListy(progi.b2), e1=pasListy(progi.b1);
+    pasy.dol2=Math.max(0,progi.b2-e2)**2; pasy.gora2=(progi.b2+e2)**2;
+    pasy.dol1=(progi.b1-e1)**2; pasy.gora1=(progi.b1+e1)**2;
+  }
+  granicePasow();
+  const {granica:GRANICA_MODELU,pas:PAS_PROGU,pasMin:PAS_MIN,zapas:ZAPAS_OKA,rozrzut:ROZRZUT}=LOD_DOMOW;
+  let wymusPoziom=null;   // narzędzia: 's' | 0 | 1 | 2 — każdy dom w tej jednej postaci
+  let paryDomow=LOD_DOMOW.pary;   // maska par przenikania (narzędzia: `lod.pary`)
+  // Rekord domu w liście: bryła (szerokość ze znakiem bliźniaka, głębokość, wysokość ze znakiem dachu) albo model TN2
+  // (numer modelu + znacznik bliźniaka, wysokość, wariant + ziarno, miejsce w planie).
+  const bryla=(lista,j,id,wys,blizniak,naDachu)=>ustawOsie21(lista,poz,id,blizniak?-d[j+4]:d[j+4],d[j+5],naDachu?-wys:wys);
+  const modelTN=(lista,j,id,wys,znacznik)=>ustawOsie21cs(lista,poz,id,d[j+3]+znacznik,wys,d[j+7]+(Math.imul(id,1319)&1023)/1024,d[j],d[j+1],kosKata[j>>3],sinKata[j>>3]);
+  function domTN(j,id,dl2,naDachu) {
     const wys=d[j+6];
-    if (dl>Math.min(granica,1410+62*wys)**2) {
-      ustawOsie21(sylwety,poz,id,d[j+4],d[j+5],wys);
-      return;
+    let poziom=0, dalsza=-1, prog=0;
+    if (wymusPoziom!==null) poziom=wymusPoziom==='s' ? 0 : wymusPoziom+1;
+    else {
+      // próg bryły tego domu i jego pas list (`progBryly`, `pasListy`)
+      let B0=progi.k0*wys;
+      if (B0>GRANICA_MODELU) B0=GRANICA_MODELU;
+      if (B0<progi.b0min) B0=progi.b0min;
+      let e0=B0*PAS_PROGU;
+      if (e0<PAS_MIN) e0=PAS_MIN;
+      e0+=ZAPAS_OKA;
+      if (dl2<(B0+e0)*(B0+e0)) {
+        if (dl2>(B0-e0)*(B0-e0)) { poziom=1; dalsza=0; prog=B0; }
+        else if (dl2>=pasy.gora1) poziom=1;
+        else if (dl2>pasy.dol1) { poziom=2; dalsza=1; prog=progi.b1; }
+        else if (dl2>=pasy.gora2) poziom=2;
+        else if (dl2>pasy.dol2) { poziom=3; dalsza=2; prog=progi.b2; }
+        else poziom=3;
+      }
+      if (dalsza>=0) {
+        const A=listyPrzenikania[poziom], B=listyPrzenikania[dalsza];
+        if ((paryDomow & (1<<dalsza)) && A.n<A.ile && B.n<B.ile) {
+          modelTN(A,j,id,wys,.5);
+          if (dalsza===0) bryla(B,j,id,wys,true,naDachu);
+          else modelTN(B,j,id,wys,.25);
+          stan.domy++;
+          return;
+        }
+        // Para bez przenikania (albo bez miejsca w listach): jedna postać, próg z rozrzutem na dom.
+        const zRozrzutem=prog*(1+ROZRZUT*((Math.imul(id,2654435761)>>>24)/127.5-1));
+        if (dl2>=zRozrzutem*zRozrzutem) poziom=dalsza;
+      }
+      // Bryła blisko końca zasięgu zanika — lista przenikania; reszta list stałych bez odrzucania pikseli.
+      if (poziom===0 && sylwetyP.n<sylwetyP.ile) {
+        let E=koniecDomu(wys);
+        if (naDachu && E>LOD_DOMOW.koniecDach) E=LOD_DOMOW.koniecDach;
+        const pk=poczatekKonca(E);
+        if (dl2>pk*pk) { bryla(sylwetyP,j,id,wys,false,naDachu); return; }
+      }
     }
-    const grupa=kamienice[dl<217**2?2:dl<(640+11*wys)**2?1:0];
-    const nasiono=(Math.imul(id,1319)&1023)/1024;
-    ustawOsie21(grupa,poz,id,d[j+3],wys,d[j+7]+nasiono,d[j],d[j+1],d[j+2]);
-    stan.domy++;
+    for (;poziom>=0;--poziom) {
+      const lista=listyDomow[poziom];
+      if (lista.n<lista.ile) {
+        if (poziom===0) bryla(lista,j,id,wys,false,naDachu);
+        else { modelTN(lista,j,id,wys,0); stan.domy++; }
+        return;
+      }
+    }
+    stan.lodBrak++;
   }
 
   // Na planie szczytu przęsła alej i niska zabudowa mają osobne adresy.
@@ -433,7 +550,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
         const dl=odl2(poz);
         if(dl>9650**2) continue;
         if(typ===-1) zagajnik(j,id,dl);
-        else domTN(j,id,dl,2170);
+        else domTN(j,id,dl,true);
       }
     }
   }
@@ -475,9 +592,8 @@ export async function wczytajMiasto21(uklad,modele,L) {
         if(dl>(dom?12200:39500)**2 || poza(poz,dom?490:970)) return;
         if(typ>=300) { pawilon(typ,id,dl,j); return; }
         const model=typ<262?typWiezy21(u,k,d[j],t,typ,true):typ;
-        const p=bloki[model][+(dl<(dom?1460:3640)**2)];
         const a=dom?Math.min(1.05,d[j+4]/95):1,b=dom?Math.min(1.32,d[j+5]/59):1;
-        ustawOsie21(p,poz,id,0,a,b,d[j],t,d[j+2]);
+        wPare(bloki[model],dl,id,a,b,d[j],t,d[j+2]);
         stan.tarasy++;
       }
       for(const j of duzeNaDachu) ustaw(j,false);
@@ -495,8 +611,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
     return abs(g.t-t)<247*g.w+r;
   }
   function pierzeja(j,t,id,dl) {
-    ustawOsie21(bloki[d[j+3]][+(dl<1710**2)],poz,id,0,
-      Math.min(1.05,d[j+4]/95),Math.min(1.32,d[j+5]/59),d[j],t,d[j+2]);
+    wPare(bloki[d[j+3]],dl,id,Math.min(1.05,d[j+4]/95),Math.min(1.32,d[j+5]/59),d[j],t,d[j+2]);
     stan.pierzeje++;
   }
 
@@ -507,7 +622,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
     // przy tym pozostałych domów, drzew ani ruchu w oddalonych dzielnicach.
     if(czesc===0) for(const j of dominanty) {
       const s=s0+d[j]*u.skala, t=d[j+1], wys=d[j+6];
-      const zasieg=wys*303;
+      const zasieg=wys*LOD_DOMOW.koniecDominanty;
       if(abs(sOka-s)>zasieg || wPorcie21(o,s,t,d[j+4]*.55) || przejscie(s,t,d[j+4]*.56)) continue;
       const id=adres(k,j/8);
       if(!montaz.obecny(id)) continue;
@@ -516,7 +631,9 @@ export async function wczytajMiasto21(uklad,modele,L) {
       if(dl>zasieg*zasieg || poza(poz,330)) continue;
       if(dl>Math.min(21800,8700+wys*68)**2) {
         const obrys=obrysy[d[j+3]];
-        ustawOsie21(sylwety,poz,id,obrys.x*Math.min(1.05,d[j+4]/95),obrys.y*Math.min(1.32,d[j+5]/59),wys);
+        // Dominanta jako bryła: ujemna głębokość = zasięg z wysokości; przy końcu zasięgu lista przenikania.
+        const lista=dl>poczatekKonca(zasieg)**2 && sylwetyP.n<sylwetyP.ile ? sylwetyP : sylwety;
+        if (lista.n<lista.ile) ustawOsie21(lista,poz,id,obrys.x*Math.min(1.05,d[j+4]/95),-obrys.y*Math.min(1.32,d[j+5]/59),wys);
         stan.dominanty++;
       } else pierzeja(j,t,id,dl);
     }
@@ -542,26 +659,41 @@ export async function wczytajMiasto21(uklad,modele,L) {
       const dl=odl2(poz);
       if (dl>(palac?68700:skwer?18900:55300)**2 || poza(poz,palac?2110:1260)) continue;
       const model=typ<262?typWiezy21(u,k,d[j],t,typ):typ;
-      ustawOsie21(bloki[model][+(dl<(palac?7200:skwer?3620:4530)**2)],poz,id,0,1,1,d[j],t,d[j+2]);
+      wPare(bloki[model],dl,id,1,1,d[j],t,d[j+2]);
       stan.wieze++;
     }
   }
   function pawilon(typ,id,dl,j) {
     if(dl>6410**2 || poza(poz,291)) return;
-    const part=bloki[typ][+(dl<1160**2)];
-    ustawOsie21(part,poz,id,0,1,1,d[j],d[j+1],d[j+2]);
+    wPare(bloki[typ],dl,id,1,1,d[j],d[j+1],d[j+2]);
     stan.pawilony++;
   }
-  // Komórki planu [od, doKomorki) okresu k — przebudowa woła je porcjami (`przebudowa`).
-  function miasto(k,s0,sOka,od0,doKomorki) {
-    miejsce.poczatek(k,x0,y0);
-    for (let nrKomorki=od0;nrKomorki<doKomorki;++nrKomorki) {
-      const b=tab[nrKomorki];
-      const ulica=s0+b.s*u.skala;
+  // KOLEJNOŚĆ KOMÓREK okresu: widoczne komórki planu od najbliższych oka, PASAMI odległości po `PAS_KOLEJKI` metrów.
+  // Klucz = numer pasa × 4096 + numer komórki — jedno sortowanie tablicy liczb, bez obiektów. W pasie komórki stoją
+  // w stałej kolejności planu: kolejność rysowania zmienia się tylko, gdy komórka przechodzi do sąsiedniego pasa
+  // (przy sortowaniu po samej odległości zmieniała się co przebudowę i styki nachodzących brył migotały).
+  // Komórki [od, doKomorki) dopisują klucze od miejsca `n`; wynik: liczba kluczy. Po ostatniej porcji `ulozKomorki(n)`.
+  const PAS_KOLEJKI=1500;
+  const kluczeKomorek=new Float64Array(tab.length), odKomorek=new Float64Array(tab.length);
+  function zbierzKomorki(s0,sOka,od0,doKomorki,n) {
+    for (let nr=od0;nr<doKomorki;++nr) {
+      const b=tab[nr], ulica=s0+b.s*u.skala;
       if (abs(ulica-sOka)>22750 || wPorcie21(o,ulica,b.t,-416)) continue;
       rama.punkt(ulica,b.t,35,kafel);
       const od=odl2(kafel);
       if (od>22600**2 || poza(kafel,1320)) continue;
+      odKomorek[nr]=od;
+      kluczeKomorek[n++]=floor(Math.sqrt(od)/PAS_KOLEJKI)*4096+nr;
+    }
+    return n;
+  }
+  const ulozKomorki=n=>{ kluczeKomorek.subarray(0,n).sort(); };
+  // Komórki [od, doKomorki) z kolejki okresu k (`zbierzKomorki`) — przebudowa woła je porcjami (`przebudowa`).
+  function miasto(k,s0,sOka,od0,doKomorki) {
+    miejsce.poczatek(k,x0,y0);
+    for (let i=od0;i<doKomorki;++i) {
+      const nr=kluczeKomorek[i]%4096, od=odKomorek[nr];
+      const b=tab[nr];
       if (od<19100**2) ruch.drogi(k,b.drogi,od,oko,adres,montaz);
       for (let h=0;h<b.id.length;++h) {
         if (od>b.zasieg[h]) break;   // kolejność od najdalej widocznych (`dzialki`)
@@ -582,7 +714,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
           zagajnik(j,id,dl);
         } else {
           if (dl>prog*prog) continue;
-          domTN(j,id,dl,9840);
+          domTN(j,id,dl,false);
         }
       }
     }
@@ -600,7 +732,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
   //     między komórkami planu, okresami i etapami. Nowy etap z własnym stanem roboczym — w jednym kroku.
   // Wartość `true` z `yield` kończy pracę w tej klatce: klatka z wysyłką buforów na kartę (nawierzchnia po zmianie
   // sektora ok. 5 MB, zatwierdzenie list ok. 2 MB) nie dostaje już innych porcji. `etap` nazywa ostatni krok (narzędzia).
-  const PORCJA_KOMOREK=16, PORCJA_WIERSZY=96;
+  const PORCJA_KOMOREK=16, PORCJA_WIERSZY=96, PORCJA_KOLEJKI=256;
   let etap='';
   function* przebudowa(i,sOka,wZasiegu,x,y,z,dx,dy,cam) {
     const fi=cam?.przod;
@@ -616,11 +748,14 @@ export async function wczytajMiasto21(uklad,modele,L) {
     if (nx!==x0 || ny!==y0) ruch.przesun(x0-nx,y0-ny);
     x0=nx; y0=ny;
     rama.poczatek(x0,y0);
-    oko.x=dx-x0; oko.y=dy-y0; oko.z=z;
+    oko.x=dx-x0+okoLod[0]; oko.y=dy-y0+okoLod[1]; oko.z=z+okoLod[2];
     widok.x=x; widok.y=y; widok.z=z;
     for (const p of statyczne) p.n=0;
     ruch.odnow();
-    stan.tarasy=stan.przystanki=stan.pawilony=stan.pierzeje=stan.dominanty=stan.domy=stan.wieze=stan.ogrody=stan.gaje=0;
+    stan.tarasy=stan.przystanki=stan.pawilony=stan.pierzeje=stan.dominanty=stan.domy=stan.wieze=stan.ogrody=stan.gaje=stan.lodBrak=0;
+    progiLod(progi,cam?.viewH,cam?.fov,nastawyLod);
+    for (const p of paryBlokow) p.prog=p.baza*progi.q;
+    granicePasow();
     etap='start'; yield;
     if (grunt.zacznij(i,x0,y0,pula)) {
       etap='nawierzchnia';
@@ -631,17 +766,27 @@ export async function wczytajMiasto21(uklad,modele,L) {
       ogrody();
       gornyTaras(sOka);
       etap='ogrody i taras'; yield;
-      const k0=floor((sOka-69900)/u.okres), k1=floor((sOka+69900)/u.okres);
-      for (let k=k0;k<=k1;++k) {
+      // Okresy planu od najbliższego oka (kolejność rysowania od przodu, jak komórki w okresie).
+      const k0=floor((sOka-69900)/u.okres), k1=floor((sOka+69900)/u.okres), kOka=floor(sOka/u.okres);
+      for (let krok=0;krok<=2*(k1-k0);++krok) {
+        const k=kOka+(krok&1 ? (krok+1)>>1 : -(krok>>1));
+        if (k<k0 || k>k1) continue;
         etap='artykulacja';
         artykulacja(k,k*u.okres,sOka,0);
         yield;
         artykulacja(k,k*u.okres,sOka,1);
         yield;
         if(abs((k+.5)*u.okres-sOka)<u.okres*.5+23000) {
+          etap='kolejność komórek';
+          let n=0;
+          for (let c=0;c<tab.length;c+=PORCJA_KOLEJKI) {
+            n=zbierzKomorki(k*u.okres,sOka,c,Math.min(tab.length,c+PORCJA_KOLEJKI),n);
+            yield;
+          }
+          ulozKomorki(n);
           etap='miasto';
-          for (let c=0;c<tab.length;c+=PORCJA_KOMOREK) {
-            miasto(k,k*u.okres,sOka,c,Math.min(tab.length,c+PORCJA_KOMOREK));
+          for (let c=0;c<n;c+=PORCJA_KOMOREK) {
+            miasto(k,k*u.okres,sOka,c,Math.min(n,c+PORCJA_KOMOREK));
             yield;
           }
         }
@@ -651,6 +796,10 @@ export async function wczytajMiasto21(uklad,modele,L) {
     }
     yield true;
     etap='zatwierdzenie';
+    stan.przebudow++;
+    // Progi przenikania na karcie zmieniają się razem z listami, które według nich powstały.
+    PROGI_LOD_DOMOW.value.set(progi.b2,progi.b1,progi.k0,progi.b0min);
+    for (const p of paryBlokow) p[0].mesh.userData.lodProg=p[1].mesh.userData.lodProg=p.prog;
     poprzedniKoszt=grunt.mesh.geometry.drawRange.count/3;
     for (const p of statyczne) {
       p.wyslij(x0+pula.cx,y0+pula.cy);
@@ -665,7 +814,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
     }
     ruch.zatwierdz();
     stan.jezdnie=ruch.jezdnia.n+ruch.odnoga.n;
-    stan.sylwety=sylwety.n;
+    stan.sylwety=sylwety.n+sylwetyP.n;
   }
 
   // `budzet` — { ms, teraz() }: czas na porcje przebudowy w tej klatce (zegar wstrzykiwany — testy liczą kroki).
@@ -674,9 +823,19 @@ export async function wczytajMiasto21(uklad,modele,L) {
   // Przebudowa w toku kończy się od razu, gdy stan na karcie przestaje wystarczać. Stożek odsiewu ma 0,24 rad zapasu,
   // a przebudowa rusza po obrocie o 0,148 cięciwy (8,5°) — stary stan pokrywa kadr jeszcze przez ok. 5° obrotu od jej
   // startu (próg 0,09 cięciwy; szybki obrót kamery kończy więc przebudowę naraz, jak dawniej). Drugi próg: oko
-  // odjechało od startu przebudowy o ponad 300 m.
-  const SKOK_OKA=2000, POSPIECH_OBROT=.09**2, POSPIECH_RUCH=300**2;
+  // odjechało od startu przebudowy o ponad 250 m — pasy przenikania domów liczą na ten sufit (`LOD_DOMOW.zapas`).
+  const SKOK_OKA=2000, POSPIECH_OBROT=.09**2, POSPIECH_RUCH=250**2;
   let praca=null, pracaNaraz=false;
+  // Narzędzia (zrzuty, pomiary): `wymus` — każdy dom w jednej postaci ('s' | 0 | 1 | 2, null — zwykły wybór),
+  // `oko` — przesunięcie oka list względem kamery [m] (ten sam kadr z listami sprzed i po kroku przebudowy).
+  const okoLod=[0,0,0];
+  const lod={
+    progi:()=>({...progi}),
+    px(o={}) { Object.assign(nastawyLod,o); rewizja=-1; return {...nastawyLod}; },
+    wymus(v=null) { wymusPoziom=v; rewizja=-1; return wymusPoziom; },
+    pary(maska=LOD_DOMOW.pary) { paryDomow=maska|0; rewizja=-1; return paryDomow; },
+    oko(dx=0,dy=0,dz=0) { okoLod[0]=dx; okoLod[1]=dy; okoLod[2]=dz; rewizja=-1; }
+  };
   function pozycja(x,y,z,czas,widoczne,cam,budzet=null) {
     const dx=x-uklad.srodekRingu.x,dy=y-uklad.srodekRingu.y;
     const od=hypot(hypot(dx,dy)-o.r,z);
@@ -705,7 +864,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
     }
     const jedzie=wZasiegu && od<50400;
     if (jedzie) {
-      oko.x=dx-x0; oko.y=dy-y0; oko.z=z;
+      oko.x=dx-x0+okoLod[0]; oko.y=dy-y0+okoLod[1]; oko.z=z+okoLod[2];
       // Bryła miasta w przekroju ringu: od promenady przy kanale po pancerz, od fundamentów po dach Korony.
       const bokOka=hypot(dx,dy)-o.r;
       const odMiasta=hypot(Math.max(0,-22300-bokOka,bokOka+1900),Math.max(0,-1200-z,z-8900));
@@ -720,5 +879,5 @@ export async function wczytajMiasto21(uklad,modele,L) {
     // Licznik zatwierdzony, nie `p.n`: w trakcie przebudowy w porcjach `p.n` siatek stałych dopiero rośnie.
     for (const p of partie) p.mesh.visible=wZasiegu && p.mesh.geometry.instanceCount>0;
   }
-  return {siatki,stan,pozycja,restart:ruch.restart,wToku:()=>praca!==null,etap:()=>etap};
+  return {siatki,stan,pozycja,restart:ruch.restart,wToku:()=>praca!==null,etap:()=>etap,lod};
 }

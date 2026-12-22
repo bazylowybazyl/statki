@@ -3,7 +3,7 @@
 import * as T from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, cross, dFdx, dFdy, dot, float, floor, fract, int, length, sin,
   max, mix, normalGeometry, normalize, positionGeometry, pow, smoothstep, step, storage,
-  texture, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+  texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { POCZATKI, TROJKATY, odpakujTN } from '../haloRing/terraNova/modele.js';
 import { fasada } from '../haloRing/terraNova/elewacja.js';
@@ -12,6 +12,9 @@ import { biuraTN, mapaBiurTN } from './biuraTN.js';
 import { cienDzielnicy, pasekTN } from './cienDzielnicy.js';
 import { PLAN_TN } from '../../game/ringStocznia/dzielnice21.js';
 import { blachaTN } from './mapyStoczni.js';
+import { BEZ_PRZENIKANIA, PROGI_LOD_DOMOW, losDrzewa, maskaLod, odlegloscOka, progBrylyTSL, przenikanie, widocznoscLod, zanikDrzewa } from './lodDomow21.js';
+
+const TEKSTURY_DUZYCH = new WeakMap();
 
 export const OSIE_MIASTA = ['miejsceTN','osTN','pionTN'];
 export const OSIE_PARCELI = [...OSIE_MIASTA,'adresPlanu'];
@@ -21,43 +24,85 @@ export function geometriaTN2(lod) {
   for (let i=0;i<n;++i) {
     a[3*i]=POCZATKI[lod]+i;
     a[3*i+1]=n;
+    a[3*i+2]=lod;   // poziom szczegółowości (0 daleki … 2 pełny) — progi przenikania w wierzchołku
   }
   return new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(a,3));
 }
 
-export function materialMetropolii(L, typ, mapa, tn2) {
+// `przenikanie` (tylko domy TN2): wariant dla domów stojących w pasie progu szczegółowości — karta dzieli piksele
+// między dwie postacie domu (`lodDomow21.js`). Odrzucanie pikseli wyłącza wczesny test głębi, dlatego ten wariant
+// dostają TYLKO listy przenikania; reszta domów rysuje się materiałem bez odrzucania (pomiar: bez podziału
+// przenikanie kosztowało w gęstym kadrze drugie tyle co same dodatkowe trójkąty).
+export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
   const mat = new T.MeshBasicNodeMaterial();
-  mat.name = 'Terra Nova / '+typ;
+  mat.name = 'Terra Nova / '+typ+(przenika?' · przenikanie':'');
   const dom=typ==='TN2', las=typ==='drzewa', duzy=!dom && !las;
-  const dane=dom ? new T.StorageBufferAttribute(tn2.dane,4) : null;
-  const biblioteka=dom ? storage(dane,'vec4',dane.count).toReadOnly().setName('budynki21') : null;
-  const lokale=duzy ? mapaBiurTN():null, metal=duzy ? blachaTN():null;
+  // Biblioteka modeli jest jedna dla obu wariantów materiału domów (8 MB na karcie).
+  if (dom && !tn2.biblioteka) { const dane=new T.StorageBufferAttribute(tn2.dane,4); tn2.biblioteka=storage(dane,'vec4',dane.count).toReadOnly().setName('budynki21'); }
+  const biblioteka=dom ? tn2.biblioteka : null;
+  // Tekstury dużych budynków są wspólne dla materiału zwykłego i wariantu przenikania (klucz: mapa dzielnic).
+  let zasoby=null;
+  if (duzy) {
+    zasoby=TEKSTURY_DUZYCH.get(mapa);
+    if (!zasoby) TEKSTURY_DUZYCH.set(mapa,zasoby={lokale:mapaBiurTN(),metal:blachaTN(),uzycia:0});
+    zasoby.uzycia++;
+  }
+  const lokale=zasoby?.lokale ?? null, metal=zasoby?.metal ?? null;
   mat.addEventListener('dispose',()=>{
     if (dom) tn2.atlas.dispose();
-    if (duzy) { lokale.dispose(); metal.dispose(); }
+    if (duzy && --zasoby.uzycia===0) { lokale.dispose(); metal.dispose(); TEKSTURY_DUZYCH.delete(mapa); }
   });
   const a=attribute('miejsceTN','vec4'), b=attribute('osTN','vec4'), c=attribute('pionTN','vec4');
   const P=varyingProperty('vec3','vMiastoLokalnie'), n=varyingProperty('vec3','vMiastoNormalna');
   const daneUV=varyingProperty('vec2','vMiastoProjekcja'), aux=varyingProperty('vec4','vMiastoParametry');
+  // Dom: (od bliższej postaci, od dalszej) — przenikanie poziomów szczegółowości (`lodDomow21.js`).
+  const zanik=przenika && !las ? varyingProperty('vec2','vMiastoZanik') : null;
+  // Drzewo pojawia się przed końcem zasięgu wzorem szumu (jego shader i tak odrzuca piksele listowia).
+  const zanikZieleni=las ? varyingProperty('float','vMiastoZielen') : null;
+  // Para modeli dużego budynku: próg [m] i rola modelu (0 — daleki, 1 — pełny) w `userData` siatki — jeden graf
+  // i jeden pipeline na wszystkie rodziny.
+  const progPary=duzy && przenika ? uniform(0).onObjectUpdate(({object})=>object.userData.lodProg ?? 0) : null;
+  const rolaPary=duzy && przenika ? uniform(0).onObjectUpdate(({object})=>object.userData.lodRola ?? 0) : null;
   const X=b.xyz, Z=c.xyz, Y=cross(Z,X);
   const danePlanu=attribute('adresPlanu','vec4');
   const plan=duzy ? mix(danePlanu,vec4(.5,.8,1,0),step(a.w,-1.5)) : danePlanu;
   mat.positionNode=Fn(()=>{
     const g=positionGeometry;
     if (dom) {
-      const v=biblioteka.element(int(g.x.add(a.w.mul(g.y)))).toVar();
+      // Numer modelu w części całkowitej pola, w ćwiartkach znaczniki bliźniaka w sąsiedniej liście:
+      // 0,25 — w bliższej (dokładniejszej), 0,5 — w dalszej. Bez znacznika dom rysuje się cały.
+      const model=floor(a.w).toVar();
+      const v=biblioteka.element(int(g.x.add(model.mul(g.y)))).toVar();
       const f=odpakujTN(v.w);
-      P.assign(v.xyz);
+      if (przenika) {
+        const kod=fract(a.w).mul(4).toVar();
+        const maDalszy=step(1.5,kod).toVar(), maBlizszy=step(.5,kod.sub(maDalszy.mul(2)));
+        const odl=odlegloscOka(a.xyz).toVar();
+        const sredni=step(.5,g.z), pelny=step(1.5,g.z);
+        const progBlizszy=mix(PROGI_LOD_DOMOW.y,PROGI_LOD_DOMOW.x,sredni);
+        const progDalszy=mix(mix(progBrylyTSL(b.w),PROGI_LOD_DOMOW.y,sredni),PROGI_LOD_DOMOW.x,pelny);
+        zanik.assign(vec2(mix(float(1),przenikanie(odl,progBlizszy),maBlizszy),
+          mix(float(0),przenikanie(odl,progDalszy),maDalszy)));
+        P.assign(v.xyz.mul(widocznoscLod(zanik)));
+      } else P.assign(v.xyz);
       n.assign(f.normalna);
       daneUV.assign(f.uv);
-      aux.assign(vec4(a.w,b.w,floor(c.w),fract(c.w).mul(1024)));
+      aux.assign(vec4(model,b.w,floor(c.w),fract(c.w).mul(1024)));
     } else if (las) {
-      const r=wierzcholekDrzewa(g,normalGeometry,a,vec4(b.w,b.w.mul(.92),c.w,0));
-      P.assign(r.p); n.assign(r.n);
+      const r=wierzcholekDrzewa(g,normalGeometry,vec4(a.xyz,losDrzewa(a.w)),vec4(b.w,b.w.mul(.92),c.w,0));
+      zanikZieleni.assign(zanikDrzewa(a));
+      P.assign(r.p.mul(step(zanikZieleni,.9995))); n.assign(r.n);
       daneUV.assign(vec2(b.w,c.w));
       aux.assign(r.dane);
     } else {
       P.assign(g.mul(vec3(max(.03,b.w),max(.03,c.w),mix(float(1),a.w,step(.01,a.w))))); n.assign(normalGeometry);
+      if (zanik) {
+        // Model daleki jest widoczny za progiem, pełny przed nim; znacznik w polu skali wyłącza przenikanie.
+        const t=przenikanie(odlegloscOka(a.xyz),progPary).toVar();
+        const caly=step(BEZ_PRZENIKANIA*.5,a.w).mul(step(a.w,BEZ_PRZENIKANIA*1.5));
+        zanik.assign(mix(mix(vec2(t,0),vec2(1,t),rolaPary),vec2(1,0),caly));
+        P.mulAssign(widocznoscLod(zanik));
+      }
     }
     let yz=P.yz;
     if (duzy) {
@@ -69,9 +114,14 @@ export function materialMetropolii(L, typ, mapa, tn2) {
     return a.xyz.add(X.mul(P.x)).add(Y.mul(yz.x)).add(Z.mul(yz.y));
   })();
   mat.colorNode=Fn(()=>{
+    if (zanik) maskaLod(zanik);
+    if (las) maskaLod(vec2(1,zanikZieleni));
     const N=normalize(X.mul(n.x).add(Y.mul(n.y)).add(Z.mul(n.z))).toVar();
     const rel=pozycjaWzglOka().toVar();
     const V=normalize(rel.negate()).toVar();
+    // AGENT: widoczność Słońca zostaje NA PIKSEL. Liczona w wierzchołku (raz na dom) wychodzi drożej: modele domów
+    // nie mają indeksu (96–5184 wierzchołki na egzemplarz), a miasto to ponad 2 mln wierzchołków na klatkę
+    // (pomiar 2026-12-21: +0,3 ms karty w kadrze nad ulicami).
     const vis=widocznoscSlonca3D(rel).toVar();
     const dzien=luminancjaWidocznosci(vis).mul(smoothstep(-.13,.19,dot(Z,L))).toVar();
     const noc=float(1).sub(dzien.mul(.57)).toVar();
@@ -245,7 +295,9 @@ export function cienRoslin21(L) {
   const a=attribute('miejsceTN','vec4'), b=attribute('osTN','vec4'), c=attribute('pionTN','vec4');
   const q=positionGeometry;
   const X=b.xyz, Z=c.xyz, Y=cross(Z,X);
+  const widac=varyingProperty('float','vCienKorony');   // cień pojawia się razem ze swoim drzewem
   mat.positionNode=Fn(()=>{
+    widac.assign(zanikDrzewa(a).oneMinus());
     const przesuniecie=vec2(dot(L,X),dot(L,Y)).mul(-.36).mul(smoothstep(.04,.44,dot(L,Z)));
     const rozmiar=q.xy.add(przesuniecie).mul(b.w);
     const h=mix(float(.698),.12,step(a.w,-.02));
@@ -255,7 +307,7 @@ export function cienRoslin21(L) {
     const l=length(q.xy).toVar();
     const cieply=step(a.w,-.02);
     const maska=smoothstep(.075,.81,l).oneMinus().mul(.48).add(smoothstep(.01,.29,l).oneMinus().mul(.21));
-    return vec4(vec3(.006,.009,.012),maska.mul(cieply.mul(.26).add(.72)));
+    return vec4(vec3(.006,.009,.012),maska.mul(cieply.mul(.26).add(.72)).mul(widac));
   })();
   return mat;
 }

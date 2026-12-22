@@ -8,6 +8,7 @@ import { pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { pasekTN } from './cienDzielnicy.js';
 import { OSIE_MIASTA } from './materialMetropolii.js';
 import { partia21 } from './daneDzielnic21.js';
+import { zanikTrawnika } from './lodDomow21.js';
 
 function klomb() {
   const pos=[], indeks=[];
@@ -31,7 +32,9 @@ export function zielence21(L) {
     const x=p.x.mul(.66).add(step(0,p.x).sub(.5).mul(.68));
     const y=p.y.mul(.92).add(sin(x.mul(3.14)).mul(a.w.sub(.5)).mul(.153));
     const h=p.z.add(1.09);
-    return a.xyz.add(b.xyz.mul(x.mul(b.w))).add(cross(c.xyz,b.xyz).mul(y.mul(c.w))).add(c.xyz.mul(h));
+    // Trawnik rośnie od środka na ostatnim odcinku swojego zasięgu, zamiast wyskakiwać cały (`lodDomow21.js`).
+    const k=zanikTrawnika(a.xyz).oneMinus();
+    return a.xyz.add(b.xyz.mul(x.mul(b.w).mul(k))).add(cross(c.xyz,b.xyz).mul(y.mul(c.w).mul(k))).add(c.xyz.mul(h));
   })();
   mat.colorNode=Fn(()=>{
     const v=pozycjaWzglOka().toVar();

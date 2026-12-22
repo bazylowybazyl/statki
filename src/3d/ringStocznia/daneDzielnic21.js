@@ -134,3 +134,14 @@ export function ustawOsie21(p,a,id,v=0,w=0,h=0,s=0,t=0,kat=0) {
     d[k+12]=s/PLAN_TN.L; d[k+13]=t/PLAN_TN.W; d[k+14]=cos(kat); d[k+15]=sin(kat);
   }
 }
+// Ten sam rekord z gotowym cosinusem i sinusem obrotu w planie (rekord 16 pól): listy domów i drzew wypisują przy
+// każdej przebudowie dziesiątki tysięcy rekordów, a kąt działki jest stały — liczy się go raz przy wczytaniu miasta.
+export function ustawOsie21cs(p,a,id,v,w,h,s,t,c,sn) {
+  const d=p.d, k=p.n*16;
+  if (p.adresy) p.adresy[p.n]=id;
+  p.n++;
+  d[k]=a.x; d[k+1]=a.y; d[k+2]=a.z; d[k+3]=v;
+  d[k+4]=a.ax; d[k+5]=a.ay; d[k+6]=a.az; d[k+7]=w;
+  d[k+8]=a.nx; d[k+9]=a.ny; d[k+10]=a.nz; d[k+11]=h;
+  d[k+12]=s/PLAN_TN.L; d[k+13]=t/PLAN_TN.W; d[k+14]=c; d[k+15]=sn;
+}

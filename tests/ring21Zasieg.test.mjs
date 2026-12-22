@@ -168,12 +168,13 @@ test('Ring 21: przebudowa miasta w porcjach równa przebudowie naraz; w trakcie 
   const zegar = () => { let n = 0; return { ms: 0, teraz: () => ++n }; };
 
   const N = await buduj(), S = await buduj();   // N — naraz (wzorzec), S — w porcjach
-  N.ustaw(-360); S.ustaw(-360, zegar());
+  N.ustaw(-290); S.ustaw(-290, zegar());
   assert.equal(S.P.miasto.wToku(), false, 'pierwsza budowa idzie naraz');
   rowne(obraz(S.P), obraz(N.P), 'pierwsza budowa');
   assert.ok(S.P.stan.miasto.domy > 3000 && S.P.stan.miasto.piesi > 5 && S.P.stan.miasto.dojazdy > 50, JSON.stringify(S.P.stan.miasto));
 
-  // 1) Przesunięcie oka o 300 m w tym samym sektorze: przebudowa w wielu krokach.
+  // 1) Przesunięcie oka o 230 m w tym samym sektorze: przebudowa w wielu krokach (powyżej 250 m kończy się naraz —
+  //    pasy przenikania domów liczą na ten sufit drogi oka, `LOD_DOMOW.zapas`).
   const przed = obraz(S.P), autPrzed = auta(S.P);
   N.ustaw(-60);
   let krokow = 0;
