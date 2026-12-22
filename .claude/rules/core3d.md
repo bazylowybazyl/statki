@@ -290,4 +290,5 @@ paths:
 ## Kolejność rysowania
 
 - 3D world pass -> 2D world/HUD.
-- Nie przywracaj starych, równoległych ścieżek `drawPlanets3D`/`drawStations3D`/`drawWorld3D` jako osobnych finalnych passów, jeśli render jest już zunifikowany przez `Core3D`.
+- Bez osobnych finalnych passów `drawPlanets3D` / `drawStations3D` / `drawWorld3D`.
+- Rozmycie ruchu (nowa gra) dzieli pass gry w klatce ponad progiem prędkości: reguła `rozmycie-ruchu`.

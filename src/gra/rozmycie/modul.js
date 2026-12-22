@@ -73,7 +73,7 @@ export const modulRozmycia = {
     const og = ctx.okr3d.obrazGracza();
     if (og?.okret) this._okret(R, u, og, true);
     for (let i = 0; i < L.length; i++) if (L[i] !== og && L[i].okret) this._okret(R, u, L[i], false);
-    for (const f of ctx.rozmycieRuchu.bryly) f(R, ctx, t);
+    if (ctx.rozmycieRuchu.bryly.size) for (const f of ctx.rozmycieRuchu.bryly) f(R, ctx, t);
   },
 
   /** Tarcze ciał niebieskich zostają ostre; grunt pod niskim lotem — nie. Cztery największe na niebie. */
