@@ -51,3 +51,16 @@ na zmianę. Karta była w tym czasie zajęta przez inne sesje, dlatego bliżej p
 | z propagandą i odświeżeniem telebimu (najwyżej 31 razy na sekundę) | 4,31 | 1,12 |
 
 Krok procesora: 0,02 ms. W grze (`propaganda-zrzuty.mjs`) po odsłonięciu nie powstaje żaden pipeline synchronicznie. Wpływu na liczbę klatek w całej grze nie mierzono.
+
+## Ciągi ekranów w ścianach ringu
+
+Ekran długi na sto kilometrów nie może mieć własnej planszy, więc czyta metry wzdłuż ringu i składa obraz z trzech wspólnych tekstur.
+
+| Tekstura | Rozmiar | Pamięć z mipmapami |
+|---|---|---|
+| taśmy haseł (pola odległości, osiem rzędów) | 4096 × 1024 RGBA | około 22 MB |
+| panorama frakcji | 8192 × 1024 RGBA | około 45 MB |
+| flota w szyku | 4096 × 320 RGBA | około 7 MB |
+
+Taśmy liczy procesor przy wczytaniu, około 0,6 s na frakcję (Node, zajęty komputer). Panorama i flota drugiej frakcji wczytują się dopiero przy przejęciu ringu.
+Bez wież z telebimem (`nosniki: false`) atlas 50 MB nie powstaje.

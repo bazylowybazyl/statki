@@ -16,7 +16,7 @@ paths:
 
 ## Stan
 
-- Moduł i dane są gotowe, żyją w demie `dema/propaganda.html` (prawdziwa gra na ringu Planety 21 z panelem). Do zwykłej gry nic nie jest wpięte.
+- Moduł i dane są gotowe, żyją w demie `dema/propaganda.html` (prawdziwa gra na ringu Planety 21 z panelem). Do zwykłej gry nic nie jest wpięte: `src/gra/propaganda/modul.js` (przełącznik F2 „Ekrany na ringu”) czeka na dopisanie do `MODULY_GRY` po module stoczni.
 - DECYZJE UŻYTKOWNIKA (2026-12-22): o próbie stylu „sam styl tak moze byc”; o wieżach z telebimem „jako pojedyncz eteleibmy spoko - jednak powinienes wykorzostac sama infrastrukture i wbudowac w nia ekran - przez cala szerokosc hotelu, czy na boku wyrwy transportowej”; o reszcie „przemyslk tez sam gdzie takie miasto by mialo ekrany jako ozdoby”. Nowe ekrany wbudowujemy w bryły ringu, wolno stojących wież nie dokładamy. Ton spokojny i dumny, wojskowy tylko przy alarmie.
 
 ## Ciągi ekranów
@@ -26,7 +26,7 @@ paths:
 - Powierzchnie i ramy powstają w `scripts/blender/propaganda/ciagi.py` z wymiarów źródeł ringu (`r01-orbita.py`, `r01-arkadia.py`, `r01-portal.py`, `nawierzchnia21.js`). Po zmianie tych brył sprawdź dopasowanie: `podglad_ciagi.py` składa moduły ringu i ekrany, trwa kilkanaście sekund. Nic nie wychodzi do toru lotu (|Y| ≤ 1000).
 - WSPÓŁRZĘDNA CZYTANIA. Ekran nie ma własnej planszy, tylko metry `r` rosnące w stronę czytania: od strony kosmosu r = s, od strony miasta r = −s. Instancja niesie `r` względem początku sektora oka, resztę (modulo długość taśmy) liczy procesor w double i podaje w uniformach. Nowy ruchomy obraz liczy fazę tak samo, inaczej przeskoczy przy zmianie sektora.
 - TAŚMA (`tasma.js`): osiem rzędów haseł w jednej teksturze 4096 × 1024 — pola odległości liter i godła, wybór planszy (granat albo porcelana) i promienie. Zawija się w poziomie, dzięki mipmapom daleki ciąg jest spokojną linią w średniej barwie. Nowe hasło = wpis w danych. `{okret}` przelicza tylko rząd powitania.
-- PANORAMA i FLOTA to obrazy z Blendera (`obrazy_ciagow.py`, potem `koduj_obrazy.py`). Panorama leży `glebia` metrów za szybą i przesuwa się z kątem patrzenia jak krajobraz za oknem.
+- PANORAMA i FLOTA to obrazy z Blendera (`obrazy_ciagow.py`, potem `koduj_obrazy.py`), osobne dla frakcji (`panorama`, `szyk` w danych). Zmiana frakcji podmienia wartość wspólnych węzłów, bez kompilacji. Panorama leży `glebia` metrów za szybą i przesuwa się z kątem patrzenia jak krajobraz za oknem.
 - ALARM idzie falą od podanego miejsca (`reakcja({ typ: 'alarm', s })`) przez wszystkie ciągi.
 - Moduł bez żebra, pałacu albo bramy w montażu ringu znika razem z nimi.
 
@@ -34,7 +34,7 @@ paths:
 
 - Wieże i spoty czytają kanał wspólnego telebimu (`telebim.js`, `nadawca.js`, `uklady.js`): jeden rysunek do atlasu najwyżej 31 razy na sekundę i tylko wtedy, gdy jakaś wieża jest w kadrze. Ciągi telebimu nie używają.
 - Godło nad ekranem wieży to osobny model na frakcję (`Godlo-<frakcja>` w `nosniki.glb`), wybiera je frakcja kanału.
-- Hologramy: `HOLOGRAMY` w danych, modele `hologramy.glb`. Flagowiec powstaje z `hologram.py`, strażniczka, planeta z ringiem i godło z `hologramy_tn.py` (postać z Microsoft Rocketbox, licencja MIT, plik źródłowy poza repozytorium). Wysokość bryły idzie w atrybucie instancji `okno`, więc wszystkie rodzaje dzielą jeden materiał.
+- Hologramy: `HOLOGRAMY` w danych, modele `hologramy.glb`. Flagowiec powstaje z `hologram.py`, strażniczka, planeta z ringiem i godło z `hologramy_tn.py` (postać z Microsoft Rocketbox, licencja MIT, plik źródłowy poza repozytorium). Wysokość bryły idzie w atrybucie instancji `okno`, więc wszystkie rodzaje dzielą jeden materiał. Postać z `przodem: true` nie krąży, tylko kołysze się twarzą do kanału.
 
 ## Nowa frakcja albo inne miasto
 
@@ -43,6 +43,9 @@ paths:
 
 ## Pułapki
 
+- Bufor instancji podmieniony po pierwszym rysunku wymaga `geometry.dispose()` (`Ciagi3D._miejsce`), inaczej klatka po zmianie sektora kończy się wyjątkiem.
+- Szkło jest jednostronne. Kolejność rogów w `ciagi.py`: od lewego dolnego przeciwnie do ruchu wskazówek zegara, patrząc z przodu. Podgląd w Blenderze pokazuje obie strony i błędu nie zdradzi.
+- `RenderTarget` ani drugi materiał nie są potrzebne dla nowego nośnika: wpis w `RODZAJE_CIAGU`, `Lico-` i `Rama-` w pliku modeli, reszta idzie z danych.
 - Numer treści jedzie do fragmentu jako liczba zmiennoprzecinkowa: `T.z.add(.5).toInt()`. Samo `toInt()` obcina 0,9999 do zera i ekran szumi.
 - W `positionNode` nie wolno użyć `pozycjaWzglOka()` (zależy od pozycji). Odległość od oka bierz z położenia instancji i uniformu `oko`.
 - Elewacje pałaców mieszają się z oknami pod spodem i nie ruszają alfy celu (znacznik Słońca). Dalekie modele pałaców mają rzadszy łuk, dlatego szkło z daleka odsuwa się o 11 m.

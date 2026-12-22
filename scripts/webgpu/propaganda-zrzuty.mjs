@@ -52,12 +52,12 @@ try {
     await screenshotPng(chrome.cdp, join(out, `${w.n}.png`)); console.log(`zrzut ${w.n}.png`);
   }
   if (args.koszt) {
-    // koszt ciągów w całej grze: na zmianę z ekranami i bez, czas karty z Core3D i czas kroku modułu
+    // koszt ciągów w całej grze: na zmianę z ekranami i bez, cała klatka do końca pracy karty i czas kroku modułu
     await ev(`window.__propaganda.pora('noc').then(() => 1)`); for (let i = 0; i < 8; i++) await ev('window.__gra.runFrames(8)');
-    const w = await ev(`(async () => { const g = window.__gra, C = g.wnetrze.Core3D, p = window.__propaganda.prop, c = p.ciagi, kr = c.krok.bind(c), w = { z: [], bez: [], krok: [] }; C.gpuTimerSampleEvery = 1;
+    const w = await ev(`(async () => { const g = window.__gra, C = g.wnetrze.Core3D, p = window.__propaganda.prop, c = p.ciagi, kr = c.krok.bind(c), w = { z: [], bez: [], krok: [] }, kon = () => C.renderer.backend.device.queue.onSubmittedWorkDone();
       c.krok = (t, k) => { const a = performance.now(); kr(t, k); w.krok.push(performance.now() - a); if (!c.widac) c.grupa.visible = false; };
-      for (let r = 0; r < 16; r++) for (const z of [true, false]) { c.widac = z; await g.runFrames(10); const l = z ? w.z : w.bez; for (let i = 0; i < 6; i++) { await g.runFrames(1); await new Promise(requestAnimationFrame); if (C.gpuFrameMs > 0) l.push(C.gpuFrameMs); } }
-      c.krok = kr; const q = (a) => { a.sort((x, y) => x - y); return { mediana: +(a[a.length >> 1] ?? 0).toFixed(3), dolny: +(a[a.length >> 3] ?? 0).toFixed(3), n: a.length }; }; return { gpuZ: q(w.z), gpuBez: q(w.bez), krokCpu: q(w.krok), stan: c.stan }; })()`, 120000); console.log('KOSZT', JSON.stringify(w)); writeFileSync(join(out, 'koszt.json'), JSON.stringify(w, null, 1));
+      for (let r = 0; r < 90; r++) for (const z of r & 1 ? [true, false] : [false, true]) { c.widac = z; await g.runFrames(1); await kon(); const t0 = performance.now(); await g.runFrames(1); await kon(); (z ? w.z : w.bez).push(performance.now() - t0); }
+      c.krok = kr; const q = (a) => { a.sort((x, y) => x - y); return { mediana: +(a[a.length >> 1] ?? 0).toFixed(3), dolny: +(a[a.length >> 3] ?? 0).toFixed(3), najw: +(a.at(-1) ?? 0).toFixed(3), n: a.length }; }; return { klatkaZ: q(w.z), klatkaBez: q(w.bez), krokCpu: q(w.krok), stan: c.stan }; })()`, 120000); console.log('KOSZT', JSON.stringify(w)); writeFileSync(join(out, 'koszt.json'), JSON.stringify(w, null, 1));
   }
   if (args.modul) {
     // moduł gry (src/gra/propaganda/modul.js) na tej samej scenie: startuje z kontekstem powłoki i sam stawia ciągi
