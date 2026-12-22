@@ -6,7 +6,8 @@ import { gunzipSync } from 'node:zlib';
 import { CIAGI, RODZAJE_CIAGU, RZEDY_TASMY, TASMY_FRAKCJI, TRESCI_CIAGOW } from '../src/data/propagandaCiagi.js';
 import { FRAKCJE_PROPAGANDY } from '../src/data/propaganda.js';
 import { NUMERY_TRESCI, REKORD, UkladCiagow } from '../src/game/propaganda/ukladCiagow.js';
-import { montazOrbity21, planOrbity21 } from '../src/game/ringStocznia/orbita21.js';
+import { Ciagi3D } from '../src/3d/propaganda/ciagi3D.js';
+import { montazOrbity21, planOrbity21, punktOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 import { PLAN_TN, rozwiniecie21, zgiecie21 } from '../src/game/ringStocznia/dzielnice21.js';
 import { lukBramy21, najblizszaBrama21 } from '../src/game/ringStocznia/bramy21.js';
 import { TASMA, zlozTasmy } from '../src/3d/propaganda/tasma.js';
@@ -50,6 +51,17 @@ test('Korona nawisu stoi tylko nad zawiniętym miastem, pałace i chorągwie maj
 test('Zniszczone żebro i pałac tracą ekran, a sąsiedni sektor nie przebudowuje list bez potrzeby', () => {
   const montaz = montazOrbity21(o); montaz.zarejestrujDzielnice(domy.length / 8); const U = nowy(montaz); assert.equal(U.ustaw(wolny), true); assert.equal(U.ustaw(wolny + 100), false); const n = U.listy.Gzyms.n;
   montaz.ustaw(montaz.adres(Math.floor(wolny / o.krok) + 1, 0) + 1, false); assert.equal(U.ustaw(wolny + 100), true); assert.equal(U.listy.Gzyms.n, n - 1);
+});
+
+test('Lot, skok i alarm: obraz ciągów trzyma listy, fazy taśm i barwy bez wyjątku', () => {
+  const uklad = nowy(), c = new Ciagi3D({ core: {}, U: {}, srodek: { x: 0, y: 0 }, orbita: o, uklad }), g = () => new THREE.BoxGeometry(), kam = new THREE.PerspectiveCamera(), par = (s) => { let f = 0; for (const v of c.C.w.bieg) f += s(v) ? 1 : 0; return f; };
+  for (const [r, d] of Object.entries(RODZAJE_CIAGU)) { c._partia('Lico-' + r, g(), null, 0); for (let l = 0; l <= d.lod.length; l++) c._partia(`Rama-${r}-${l}`, g(), null, 0); }
+  c.ustawFrakcje('terra_nova', false); c.dodajDo(new THREE.Group()); let t = 5;
+  for (const s of [wolny, wolny + 1900, wolny + 3800, 1.4e6, 3e6]) {
+    const q = punktOrbity21({ x: 0, y: 0 }, o, s, 0, 500); kam.position.set(q.x, q.y, 500); kam.updateMatrixWorld(true); c.krok(t += .1, kam); assert.ok(Math.abs(c.sOka - s) < 1); assert.ok(c.stan.moduly > 500);
+    assert.equal(par((v) => !(v.x >= 0 && v.x < 1 && v.y >= 0 && v.y < 1)), 0, 'faza taśmy poza 0…1'); for (const p of Object.values(c.partie)) assert.ok(p.n <= p.ile);
+  }
+  c.reakcja({ typ: 'alarm', s: 3e6 }, t); c.krok(t + 1, kam); assert.ok(c.C.alarm.value.y > 4000); c.reakcja(null, t + 1); c.krok(t + 4, kam); assert.equal(c.C.alarm.value.y > 0 && c.C.alarm.value.w > 0, false);
 });
 
 test('Każda frakcja ma hasła we wszystkich rzędach, a taśma zawija się bez szwu', () => {

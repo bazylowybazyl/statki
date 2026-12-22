@@ -41,7 +41,7 @@ try {
   await ev('(document.getElementById("prop-panel").style.display = "none", 1)');
   let stara = null, fr = 'terra_nova';
   for (const w of wybor) {
-    const D = 'window.__propaganda'; if ((w.frakcja || 'terra_nova') !== fr) { fr = w.frakcja || 'terra_nova'; await ev(`${D}.frakcja('${fr}')`); }
+    const D = 'window.__propaganda'; if ((w.frakcja || 'terra_nova') !== fr) { fr = w.frakcja || 'terra_nova'; await ev(`(${D}.prop.reakcja(null), ${D}.prop.ciagi && (${D}.prop.ciagi.reakcjaStan = null), ${D}.frakcja('${fr}'))`); }
     if (w.oko) { await ev(`${D}.oko('${w.pora}', ${JSON.stringify(w.oko[0])}, ${JSON.stringify(w.oko[1])}, ${w.oko[2]}).then(() => 1)`); const t = Date.now(); while (Date.now() - t < 2600) await ev('window.__gra.runFrames(4)'); await screenshotPng(chrome.cdp, join(out, `${w.n}.png`)); console.log(`zrzut ${w.n}.png`); continue; }
     if (stara !== w.pora) { await ev(`${D}.pora('${w.pora}').then(() => 1)`); stara = w.pora; }
     await ev(w.widok ? `${D}.widok('${w.widok}').then(() => 1)` : `${D}.lec(${D}.odcinki.${w.pora} + ${w.s}, ${w.bok || 0}, ${w.z || 0}).then(() => 1)`);

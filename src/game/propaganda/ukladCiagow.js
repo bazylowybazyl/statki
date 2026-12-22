@@ -10,6 +10,9 @@ import { najblizszaBrama21, lukBramy21, poleBramy21 } from '../ringStocznia/bram
 const PI = Math.PI, REKORD = 8, PALACE = ['Helios', 'Forum', 'Selene'];
 export const NUMERY_TRESCI = Object.freeze(Object.fromEntries(Object.keys(TRESCI_CIAGOW).map((k, i) => [k, i])));
 
+/** Czy przęsło `i` należy do ciągu przerywanego `grupa` = [co ile, ile]; numer liczony od R01 w kierunku lotu, wspólny dla całego obwodu. */
+export const wGrupie = (o, i, [co, ile]) => (i - o.liczba * Math.floor(i / o.liczba)) % co < ile;
+
 export class UkladCiagow {
   /** `domy` — działki planu miasta (daneDzielnic21), 8 liczb na działkę; bez nich pałace nie dostają ekranów. */
   constructor({ orbita, plan, montaz = null, domy = null, ciagi = CIAGI }) {
@@ -45,8 +48,8 @@ export class UkladCiagow {
     // od najbliższych oka: bliższe pierwsze zapisują głębię
     const { o, montaz } = this, znak = c.strona, obrot = znak > 0 ? PI : 0, pol = c.miejsce === 'pylon', nr = NUMERY_TRESCI[c.tresc], nrB = c.przyBramie ? NUMERY_TRESCI[c.przyBramie] : -1, nrP = c.przerwa ? NUMERY_TRESCI[c.przerwa] : nr;
     for (let q = 0; q <= 2 * c.zasieg; q++) {
-      const j = q & 1 ? -((q + 1) >> 1) : q >> 1, i = this.sektor + j, ii = i - o.liczba * Math.floor(i / o.liczba);
-      if (c.grupa && ii % c.grupa[0] >= c.grupa[1]) continue;
+      const j = q & 1 ? -((q + 1) >> 1) : q >> 1, i = this.sektor + j;
+      if (c.grupa && !wGrupie(o, i, c.grupa)) continue;
       for (let b = 0; b < 2; b++) {
         const s = (i + (pol ? .25 + .5 * b : .5 * b)) * o.krok; if (c.od !== null && (s < c.od || s > c.do)) continue; if (!this.wolne(s, c.pomin)) continue;
         // pylon trzyma ekran: numer żebra z montażu przęseł (przesla21.js: podstawa + zebra + strona)

@@ -11,7 +11,7 @@ import { POLE_ZNAKU } from './kroj.js';
 
 const obroc = (p, t) => vec3(p.x.mul(t.x).sub(p.y.mul(t.y)), p.x.mul(t.y).add(p.y.mul(t.x)), p.z);
 /** Ile treści mieszczą tablice; `FLOTA.dl` — metrów na szerokość pliku z szykiem. Panorama 360° mieści się w 8,6 wysokości ekranu. */
-export const TRESCI_MAX = 12, FLOTA = Object.freeze({ dl: 7200, proporcja: 5 / 64 });
+export const TRESCI_MAX = 16, FLOTA = Object.freeze({ dl: 7200, proporcja: 5 / 64 });
 
 /** Uniformy obrazu ciągu; wartości ustawia Ciagi3D. */
 export function uniformyCiagow() {
@@ -21,7 +21,7 @@ export function uniformyCiagow() {
     krycie: uniform(1),                                                     // krycie napisów (przygasa na zmianę haseł)
     alarm: uniform(new THREE.Vector4(0, -1, 0, 0)),                         // miejsce względem sektora oka, promień fali [m] (< 0 — brak), rząd taśmy, wygaszanie
     biegAlarmu: uniform(new THREE.Vector4(0, 0, 0, 0)),
-    noc: b([0, 0, 0]), glebia: b([0, 0, 0]), papier: b([1, 1, 1]), papierCien: b([1, 1, 1]), tusz: b([0, 0, 0]), kosc: b([1, 1, 1]), akcent: b([1, 1, 0]), czerwien: b([1, 0, 0]), oko: b([0, 0, 0])   // oko względem początku list
+    noc: b([0, 0, 0]), glebia: b([0, 0, 0]), papier: b([1, 1, 1]), papierCien: b([1, 1, 1]), tusz: b([0, 0, 0]), kosc: b([1, 1, 1]), akcent: b([1, 1, 0]), czerwien: b([1, 0, 0]), pole: b([1, 0, 0]), oko: b([0, 0, 0])   // oko względem początku list
   };
 }
 
@@ -62,8 +62,8 @@ function obrazCiagu({ tasma, pano, flota, C, zegar }, { r, v, H, T, skos, mpp })
   const od = abs(r.mul(znak).sub(C.alarm.x)), za = C.alarm.y.sub(od).toVar(), jest = step(0, za).mul(step(0, C.alarm.y)).mul(C.alarm.w).toVar();
   const uA = r.mul(C.biegAlarmu.x).add(mix(C.biegAlarmu.y, C.biegAlarmu.z, kosmos)), qa = v.mul(H).sub(H.mul(.5)).mul(C.biegAlarmu.x).mul(TASMA.W / PX).add(.5), ta = tasma.sample(vec2(uA, wiersz(C.alarm.z, qa))).r;
   const la = pokr(ta).mul(step(0, qa)).mul(step(qa, 1)), pulsA = sin(zegar.mul(5.2).sub(od.mul(.0016))).mul(.5).add(.5), brzeg = max(smoothstep(.10, .085, v), smoothstep(.90, .915, v));
-  const pasyA = smoothstep(-.06, .06, sin(r.add(v.mul(H)).mul(.055).sub(zegar.mul(1.6)))), alarmowa = mix(mix(C.glebia, C.czerwien.mul(.42), pulsA.mul(.7).add(.3)), C.kosc, la), a2 = mix(alarmowa, mix(C.glebia, C.czerwien, pasyA), brzeg);
-  c.assign(mix(c, a2, jest)); c.addAssign(C.czerwien.mul(exp(za.div(-420)).mul(jest).mul(1.4)));
+  const pasyA = smoothstep(-.06, .06, sin(r.add(v.mul(H)).mul(.055).sub(zegar.mul(1.6)))), alarmowa = mix(mix(C.glebia, C.pole.mul(.42), pulsA.mul(.7).add(.3)), C.kosc, la), a2 = mix(alarmowa, mix(C.glebia, C.czerwien, pasyA), brzeg);
+  c.assign(mix(c, a2, jest)); c.addAssign(C.pole.mul(exp(za.div(-420)).mul(jest).mul(1.4)));
   return c;
 }
 
@@ -101,6 +101,6 @@ export function lunaCiagu({ obrazy: { tasma: T1, pano: P1 }, C }) {
     const l = attribute('lico', 'vec3'), nr = T.z.add(.5).toInt(), B = C.bieg.element(nr), P = C.pas.element(nr), G = C.tlo.element(nr), r = l.y.add(T.x), kosmos = step(0, T.y);
     const t = T1.sample(vec2(r.mul(B.z).add(mix(B.x, B.y, kosmos)), P.x.add(.5).mul(RZAD))).level(4.5), k = mix(mix(C.noc, C.papier, t.b), mix(C.kosc, C.tusz, t.b), t.r.mul(.5)), p = P1.sample(vec2(r.div(5000).add(G.z), .6)).level(7).rgb;
     const za = C.alarm.y.sub(abs(r.mul(T.y).sub(C.alarm.x))), jest = step(0, za).mul(step(0, C.alarm.y)).mul(C.alarm.w);
-    return mix(mix(k, p, G.x), C.czerwien.mul(.5), jest).mul(l.x).mul(1.25);
+    return mix(mix(k, p, G.x), C.pole.mul(.5), jest).mul(l.x).mul(1.25);
   };
 }

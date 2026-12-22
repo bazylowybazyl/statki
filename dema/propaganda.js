@@ -2,7 +2,7 @@
 import { zgiecie21, rozwiniecie21, wPorcie21 } from '../src/game/ringStocznia/dzielnice21.js';
 import { najblizszaBrama21, lukBramy21 } from '../src/game/ringStocznia/bramy21.js';
 import { punktOrbity21 } from '../src/game/ringStocznia/orbita21.js';
-import { UkladCiagow } from '../src/game/propaganda/ukladCiagow.js';
+import { UkladCiagow, wGrupie } from '../src/game/propaganda/ukladCiagow.js';
 
 const q = new URLSearchParams(location.search);
 const TAU = Math.PI * 2;
@@ -29,7 +29,7 @@ export function odcinekKanalu(orbita, odSlonca) {
     const g = lukBramy21(orbita, najblizszaBrama21(orbita, s + 9000));
     const wolne = [-6000, 0, 6000, 12000, 18000, 24000].every((d) => !wPorcie21(orbita, s + d, 0) && zgiecie21(u, s + d) < .02);
     // odcinek zaczyna się tuż przed grupą okien między pylonami (co 20 przęseł, src/data/propagandaCiagi.js)
-    const nr = Math.floor(s / orbita.krok), okna = nr - 20 * Math.floor(nr / 20); if (wolne && okna >= 16 && Math.abs(g - s - 9000) > 16000) return s;
+    const nr = Math.floor(s / orbita.krok), okna = wGrupie(orbita, nr + 2, [20, 6]) && !wGrupie(orbita, nr + 1, [20, 6]); if (wolne && okna && Math.abs(g - s - 9000) > 16000) return s;
   }
   return cel;
 }
@@ -104,7 +104,7 @@ async function start() {
   async function widok(w = wybor.widok) {
     wybor.widok = w; const p = wybor.pora, s0 = odcinki[p];
     if (w === 'kanal') return lec(s0 + (+q.get('s') || 0));
-    if (w === 'sciana') return oko(p, [900, 350, -250], [3100, -1300, -800], 5200); if (w === 'okna') { const i = Math.ceil(s0 / o.krok / 20) * 20 * o.krok - s0; return oko(p, [i + 900, 700, -760], [i + 3000, -1260, -1230], i - 3500); }
+    if (w === 'sciana') return oko(p, [900, 350, -250], [3100, -1300, -800], 5200); if (w === 'okna') { let nr = Math.floor(s0 / o.krok); while (!wGrupie(o, nr, [20, 6]) || wGrupie(o, nr - 1, [20, 6])) nr++; const i = nr * o.krok - s0; return oko(p, [i + 900, 700, -760], [i + 3000, -1260, -1230], i - 3500); }
     if (w === 'palac') { const x = najblizszyPalac(s0 + 12000) - s0; return oko(p, [x - 1500, -900, 620], [x + 150, -2750, -260], x - 6500); }
     if (w === 'korona') return oko(p === 'noc' ? 'wysokieNoc' : 'wysokie', [-2500, -3800, 4600], [1300, -10300, 8450], -9000);
     await lec(s0 + (w === 'wieza' || w === 'tyl' ? 900 : 4700));

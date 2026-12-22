@@ -59,7 +59,7 @@ export class Ciagi3D {
 
   /** Barwy i hasła frakcji; `okret` — nazwa do powitania. */
   ustawFrakcje(id, zloz = true) {
-    this.frakcja = id; const b = FRAKCJE_PROPAGANDY[id].barwy, C = this.C; for (const [u, k] of [['noc', 'noc'], ['glebia', 'glebia'], ['papier', 'papier'], ['papierCien', 'papierCien'], ['tusz', 'tusz'], ['kosc', 'kosc'], ['akcent', 'akcent'], ['czerwien', 'alarm']]) C[u].value.set(...barwa(b[k]));
+    this.frakcja = id; const b = FRAKCJE_PROPAGANDY[id].barwy, C = this.C; for (const [u, k] of [['noc', 'noc'], ['glebia', 'glebia'], ['papier', 'papier'], ['papierCien', 'papierCien'], ['tusz', 'tusz'], ['kosc', 'kosc'], ['akcent', 'akcent'], ['czerwien', 'alarm'], ['pole', 'poleAlarmu']]) C[u].value.set(...barwa(b[k]));
     if (zloz) { zlozTasmy(id, { okret: this.okret, na: this.zlozone }); this.tasma.needsUpdate = true; }
     if (this.pliki) for (const [w, k] of [['pano', 'panorama'], ['flota', 'szyk']]) this._obraz(FRAKCJE_PROPAGANDY[id][k]).then((t) => { if (this.frakcja === id && this.obrazy) this.obrazy[w].value = t; });
   }
