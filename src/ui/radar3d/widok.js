@@ -60,7 +60,8 @@ export class RadarKokpitu extends CockpitRadar {
     this._odchylka = 0;      // kąt pokazany − kąt docelowy (gaśnie po zmianie orientacji)
     this._thetaRys = NaN;
     this._pochylRys = NaN;
-    this._teraz = 0;
+    this._teraz = 0;         // ms — ostatnie wywołanie `klatka` i ostatni rysunek
+    this._terazRys = 0;
     this._serialFali = null;
     this.stats.rysunki = 0;  // liczba rysunków 3D (narzędzia: ile klatek rysowało)
   }
@@ -179,19 +180,20 @@ export class RadarKokpitu extends CockpitRadar {
     for (let i = 0; i < L.length; i++) if (L[i].locked) { we.cel = L[i]; break; }
     // cele fabuły — także bez śladu (punkt w przestrzeni) i poza zasięgiem
     const Z = we.celeFabuly, znaki = this.znakiFabuly;
-    Z.length = 0;
+    let ile = 0;
     if (znaki && znaki.size) {
       for (const m of znaki.values()) {
         const q = m?.entity;
         if (!q || q.dead || q.destroyed || !Number.isFinite(q.x) || !Number.isFinite(q.y)) continue;
         const slad = tr.tracks.get(q) || null;
-        let r = this._znaki[Z.length];
-        if (!r) this._znaki[Z.length] = r = { encja: null, slad: null, etykieta: '', x: 0, y: 0, z: 0 };
+        let r = this._znaki[ile];
+        if (!r) this._znaki[ile] = r = { encja: null, slad: null, etykieta: '', x: 0, y: 0, z: 0 };
         r.encja = q; r.slad = slad; r.etykieta = m.label || 'CEL';
         r.x = slad ? slad.sx : q.x; r.y = slad ? slad.sy : q.y; r.z = slad ? slad.sz : skoncz(q.z);
-        Z.push(r);
+        Z[ile++] = r;
       }
     }
+    if (Z.length !== ile) Z.length = ile;
   }
 
   /** Podkład (Słońce, planety, ringi, pasy) — obiekt trwały z gry (`terenRadaru.js`); null — bez podkładu. */

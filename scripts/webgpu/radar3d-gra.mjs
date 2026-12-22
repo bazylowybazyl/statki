@@ -101,9 +101,10 @@ async function koszt(ms, obrot) {
   const p = await json(`(async () => { const P = window.__pomiarRadaru; P.rys.length = P.krok.length = 0; P.wl = true; const t0 = performance.now(); let a = 0, klatek = 0;
     while (performance.now() - t0 < ${ms}) { ${obrot ? `a += 0.6; ${G}.kamera({ tryb: 'wolna', az: a % 360, kat: 40 });` : ''} await new Promise(requestAnimationFrame); klatek++; }
     P.wl = false; return { rys: P.rys, krok: P.krok, klatek, s: (performance.now() - t0) / 1000 }; })()`, ms + 30000);
+  const gra = (await json(`${G}.stats()`)).klatka;   // czas całej klatki gry: ile z niego strona, ile karta
   if (obrot) { await json(`${G}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await czekaj(700); }
   const r = rozklad(p.rys);
-  return { rysunekMs: r.ms, p95Ms: r.p95, maksMs: r.maks, krokMs: rozklad(p.krok).ms, rysunkowNaS: +(p.rys.length / p.s).toFixed(1), klatekNaS: +(p.klatek / p.s).toFixed(1) };
+  return { graCpuMs: gra.cpuMs, graKartaMs: gra.gpuMs, rysunekMs: r.ms, p95Ms: r.p95, maksMs: r.maks, krokMs: rozklad(p.krok).ms, rysunkowNaS: +(p.rys.length / p.s).toFixed(1), klatekNaS: +(p.klatek / p.s).toFixed(1) };
 }
 
 try {
@@ -290,7 +291,7 @@ try {
   await server.close();
 }
 for (const [v, q] of Object.entries(raport.warianty)) {
-  const w = (k) => (k ? `stoi ${k.stoi.rysunekMs} ms × ${k.stoi.rysunkowNaS}/s, obrót kamery ${k.obrot.rysunekMs} ms (p95 ${k.obrot.p95Ms}, maks. ${k.obrot.maksMs}; gra ${k.obrot.klatekNaS} kl/s), krok śledzenia ${k.stoi.krokMs} ms` : '—');
+  const w = (k) => (k ? `stoi ${k.stoi.rysunekMs} ms × ${k.stoi.rysunkowNaS}/s, obrót kamery ${k.obrot.rysunekMs} ms (p95 ${k.obrot.p95Ms}, maks. ${k.obrot.maksMs}; gra ${k.obrot.klatekNaS} kl/s: strona ${k.obrot.graCpuMs} ms, karta ${k.obrot.graKartaMs} ms), krok śledzenia ${k.stoi.krokMs} ms` : '—');
   console.log(`${v.padEnd(5)} zwykła scena: ${w(q.koszt)}\n      tłok (${q.sladyTlok ?? 0} śladów): ${w(q.kosztTlok)}`);
 }
 console.log(raport.zle.length ? `NIE PRZESZŁO (${raport.zle.length})` : 'OK');

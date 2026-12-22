@@ -62,9 +62,11 @@ const nowyPunkt = () => ({
 export function utworzRadarA(geometria = DYSK) {
   const r = {}, p = { X: 0, Y: 0, Z: 0 }, q = { x: 0, y: 0, s: 1 }, q2 = { x: 0, y: 0, s: 1 }, lim = { gora: 0, dol: 0 };
   const punktMisji = nowyPunkt();
-  const pula = [], skraj = [], pulaSkraj = [], wsk = [], pulaWsk = [], barwy = [];
+  const pula = [], skraj = [], wsk = [], pulaWsk = [], barwy = [];
   let kolej = new Int16Array(256), n = 0, nKolej = -1;
-  const stany = new WeakMap();                 // ślad → [wysokość, x, y] narysowane (`SW`, `SX`, `SY`)
+  // długości list liczone osobno: `length = 0` oddaje V8 pamięć tablicy i każda klatka budowałaby ją od nowa
+  let nSkraj = 0, nWsk = 0, nBarw = 0;
+  const stany = new WeakMap();                 // ślad → pamięć śladu (`SW`, `SX`, `SY`, `SN`)
   let czasRysunku = -1;                        // czas radaru poprzedniego rysunku
   const wysNumeru = new Float32Array(512);     // ostatnia wysokość śladu o numerze — miejsce ✕ zniszczonego
   const symbol = { kind: 'ship', aff: 'unknown', rgb: null, cls: '', capital: false, s: 4, alpha: 1, rotation: 0, lw: 1.2, fill: null, dashed: false, halo: 0, shape: null };
@@ -96,7 +98,7 @@ export function utworzRadarA(geometria = DYSK) {
     let neutralni = 0;
     czasRysunku = we.czas;
     n = 0;
-    skraj.length = 0;
+    nSkraj = 0;
     for (let i = 0; i < L.length; i++) {
       const t = L[i], cel = scisnijWysokosc(t.sz - O.z);
       let st = stany.get(t);
@@ -147,11 +149,11 @@ export function utworzRadarA(geometria = DYSK) {
 
   /** Znak bez kontaktu na dysku: namierzony albo cel misji poza zasięgiem, punkt misji bez śladu. */
   function naSkraj(slad, misja, etykieta, x, y, z, X, Y) {
-    if (skraj.length >= 6) return;
-    const o = pulaSkraj[skraj.length] || (pulaSkraj[skraj.length] = { slad: null, etykieta: '', wx: 0, wy: 0, wz: 0, X: 0, Y: 0, rgb: '', x: 0, y: 0 });
+    if (nSkraj >= 6) return;
+    const o = skraj[nSkraj] || (skraj[nSkraj] = { slad: null, etykieta: '', wx: 0, wy: 0, wz: 0, X: 0, Y: 0, rgb: '', x: 0, y: 0 });
+    nSkraj++;
     o.slad = slad; o.etykieta = etykieta; o.wx = x; o.wy = y; o.wz = z; o.X = X; o.Y = Y;
     o.rgb = misja ? RADAR_RGB.objective : RADAR_RGB.locked;
-    skraj.push(o);
   }
 
   /** Wielkości symboli, przycięcie do kopuły i kolejność od tyłu. */
@@ -186,13 +188,13 @@ export function utworzRadarA(geometria = DYSK) {
 
   // ---------------------------------------------------------------- wskazywanie
   function wskazanie(slad, x, y, xs, ys, promien, waga) {
-    const w = pulaWsk[wsk.length] || (pulaWsk[wsk.length] = { slad: null, x: 0, y: 0, r: 0, xs: 0, ys: 0, waga: 0 });
+    const w = pulaWsk[nWsk] || (pulaWsk[nWsk] = { slad: null, x: 0, y: 0, r: 0, xs: 0, ys: 0, waga: 0 });
     w.slad = slad; w.x = x; w.y = y; w.r = promien; w.waga = waga; w.xs = xs; w.ys = ys;
-    wsk.push(w);
+    wsk[nWsk++] = w;
   }
 
   function zbierzWskazania() {
-    wsk.length = 0;
+    nWsk = 0;
     for (let i = 0; i < n; i++) {
       const P = pula[i];
       wskazanie(P.slad, P.x, P.y, P.xs, P.ys, P.r, P.misja ? 3 : P.grupa);
@@ -202,7 +204,7 @@ export function utworzRadarA(geometria = DYSK) {
   function wskaz(x, y, promien) {
     let naj = null, d0 = Infinity;
     // symbol: najbliższy, z lekką przewagą ważnych (w tłoku klik obok wroga albo celu misji trafia w niego)
-    for (let i = 0; i < wsk.length; i++) {
+    for (let i = 0; i < nWsk; i++) {
       const w = wsk[i], dx = w.x - x, dy = w.y - y, d = Math.sqrt(dx * dx + dy * dy);
       if (d > Math.max(promien, w.r)) continue;
       const v = d - w.waga * 0.12 * promien;
@@ -210,7 +212,7 @@ export function utworzRadarA(geometria = DYSK) {
     }
     if (naj) return naj;
     // stopa na dysku (nie w tłumie)
-    for (let i = 0; i < wsk.length; i++) {
+    for (let i = 0; i < nWsk; i++) {
       const w = wsk[i];
       if (!w.waga) continue;
       const dx = w.xs - x, dy = w.ys - y, d = Math.sqrt(dx * dx + dy * dy);
@@ -222,12 +224,15 @@ export function utworzRadarA(geometria = DYSK) {
   // ---------------------------------------------------------------- nóżki
   /** Nóżki i stopy kontaktów po jednej stronie płaszczyzny (bez wyróżnionych) — jedna ścieżka na barwę. */
   function nozki(ctx, pod) {
-    barwy.length = 0;
+    nBarw = 0;
     for (let i = 0; i < n; i++) {
       const P = pula[i];
-      if (P.nozka && P.pod === pod && P.grupa !== WAZNY && !barwy.includes(P.rgb)) barwy.push(P.rgb);
+      if (!P.nozka || P.pod !== pod || P.grupa === WAZNY) continue;
+      let k = 0;
+      while (k < nBarw && barwy[k] !== P.rgb) k++;
+      if (k === nBarw) barwy[nBarw++] = P.rgb;
     }
-    for (let b = 0; b < barwy.length; b++) {
+    for (let b = 0; b < nBarw; b++) {
       const rgb = barwy[b], cichy = rgb === RADAR_RGB.neutral || rgb === RADAR_RGB.derelict;
       ctx.beginPath();
       for (let i = 0; i < n; i++) {
@@ -493,7 +498,7 @@ export function utworzRadarA(geometria = DYSK) {
   /** Namierzony i cel misji poza zasięgiem — grot na skraju z odległością; punkt misji bez śladu — jego znak; cel podróży. */
   function znakiSkraju(ctx, we, c, s) {
     const K = we.kadr;
-    for (let i = 0; i < skraj.length; i++) {
+    for (let i = 0; i < nSkraj; i++) {
       const o = skraj[i], poza = o.X * o.X + o.Y * o.Y > 1;
       if (poza) grot(ctx, o);
       else {
@@ -599,6 +604,7 @@ export function utworzRadarA(geometria = DYSK) {
       podKursorem(ctx, we);
       napisyMisji(ctx, we);
       znakiSkraju(ctx, we, c, s);
+      if (wsk.length !== nWsk) wsk.length = nWsk;
     },
     wskaz,
     wskazania: () => wsk
