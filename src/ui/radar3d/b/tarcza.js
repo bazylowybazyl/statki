@@ -18,7 +18,6 @@ const KAT_OPISU = -0.36, OX = Math.cos(KAT_OPISU), OY = Math.sin(KAT_OPISU);
 
 export function utworzTarcze() {
   const e = { y: 0, a: 0, b: 0 }, q = { x: 0, y: 0, s: 1 }, F = { r: 0, alfa: 0 }, luk = utworzLuk(), stemple = new Array(KM.length).fill(null);
-  const miejsca = { n: 0, x: new Float64Array(KM.length), y: new Float64Array(KM.length), pol: new Float64Array(KM.length) };
   let pamiec = null, tlo = null, szklo = null, font = '', rozmiar = 0;
 
   function gradienty(ctx) {
@@ -90,22 +89,19 @@ export function utworzTarcze() {
       ctx.stroke();
     },
 
-    /** Opisy okręgów w km — po stronie patrzącego, przy linii okręgu. Miejsca (`miejsca`) omijają podpisy kontaktów. */
-    opisy(ctx, we, rz) {
+    /** Opisy okręgów w km — po stronie patrzącego, przy linii okręgu; pod podpisem kontaktu (`napisy`) opisu nie ma. */
+    opisy(ctx, we, rz, napisy) {
       const K = we.kadr;
-      miejsca.n = 0;
       if (rozmiar !== K.czcionka) { rozmiar = K.czcionka; font = `${rozmiar}px Consolas, "Courier New", monospace`; }
       for (let i = 0; i < KM.length; i++) {
         const ro = ulamekOdleglosci(KM[i] * 1000, we.zasieg);
         const alfa = Math.min(1, (ro - 0.212) / 0.018, (0.9 - ro) / 0.05);
         if (!(alfa > 0)) continue;
         rzutuj(rz, ro * OX, ro * OY, 0, q);
+        if (napisy.zaslania(q.x, q.y, 0.29 * rozmiar * OPIS_KM[i].length, 0.45 * rozmiar)) continue;
         stemple[i] = stampRadarText(ctx, stemple[i], OPIS_KM[i], font, q.x, q.y, RADAR_RGB.label, 0.5 * alfa, 'center', 'middle', Math.max(3, 0.3 * rozmiar));
-        const k = miejsca.n++;
-        miejsca.x[k] = q.x; miejsca.y[k] = q.y; miejsca.pol[k] = 0.29 * rozmiar * OPIS_KM[i].length;
       }
     },
-    miejsca,
 
     /** Fala skanu X: przecięcie kuli z płaszczyzną lotu (jasna linia, pas za nią) i obrys kopuły kuli nad tarczą. */
     fala(ctx, we, rz, c, s) {

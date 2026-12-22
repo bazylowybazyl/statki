@@ -59,7 +59,7 @@ export function utworzRadarB() {
 
   // --- wyróżnione: namiar i cele misji ---
   const wyr = [];
-  for (let j = 0; j < MAX_WYR; j++) wyr.push({ slad: null, i: 0, etykieta: '', namiar: false, fabula: false, poza: false, daszek: 0, opis: utworzOpis(), podpis: utworzPodpis(), punkt: { sx: 0, sy: 0, sz: 0, classified: true, name: '', cls: '', no: 0 } });
+  for (let j = 0; j < MAX_WYR; j++) wyr.push({ slad: null, i: 0, etykieta: '', namiar: false, fabula: false, poza: false, opis: utworzOpis(), podpis: utworzPodpis(), punkt: { sx: 0, sy: 0, sz: 0, classified: true, name: '', cls: '', no: 0 } });
   let nWyr = 0;
   const opisKursora = utworzOpis(), podpisKursora = utworzPodpis();
 
@@ -115,9 +115,12 @@ export function utworzRadarB() {
         q *= (1 - 0.3 * tlok * (1 - inny)) * (1 - 0.16 * tlok * (S.X[i] * S.X[i] + S.Y[i] * S.Y[i])) * (1 + 0.2 * inny);
         j = j * (1 - 0.16 * tlok * (1 - inny)) + 0.3 * inny;
       }
+      // świeże echo (przed drugim obejściem wiązki) — od razu grot z kierunkiem, tylko mniejszy i przygaszony
+      if (!ustalony(t)) { q *= 0.75; j *= 0.8; }
       m[i] = Math.max(q * u, (drobny ? 1.6 : 3.4) * K.dpr) * Math.max(0.15, Math.min(1, (1 - Math.sqrt(S.X[i] * S.X[i] + S.Y[i] * S.Y[i])) / PAS_SKRAJU));
       S.jas[i] = j;
-      S.blysk[i] = blyskSkanu(t, we.czas, BLYSK);
+      const b = S.blysk[i] = blyskSkanu(t, we.czas, BLYSK);
+      m[i] *= 1 + 0.4 * b;
       warstwa[i] = pod ? POD : NAD;
       waga[i] = t.objective ? 0.35 : drobny ? 1.7 : t.aff === 'hostile' ? 0.65 : t.aff === 'friendly' ? 0.85 : 1 - 0.2 * inny;
       zmiesc(i);
@@ -147,7 +150,7 @@ export function utworzRadarB() {
   function wyroznij(we, t, etykieta, wx, wy, wz, fabula) {
     for (let j = 0; j < nWyr; j++) {
       if (!t || wyr[j].slad !== t) continue;
-      if (fabula) { wyr[j].fabula = true; wyr[j].etykieta = etykieta; m[wyr[j].i] = Math.max(m[wyr[j].i], Q_CELU * u); } else wyr[j].namiar = true;
+      if (fabula) { wyr[j].fabula = true; wyr[j].etykieta = etykieta; powieksz(wyr[j].i); } else wyr[j].namiar = true;
       return;
     }
     if (nWyr >= MAX_WYR) return;
@@ -168,9 +171,16 @@ export function utworzRadarB() {
       w.punkt.sx = wx; w.punkt.sy = wy; w.punkt.sz = wz;
       zmiesc(i0);
     }
-    if (fabula) m[w.i] = Math.max(m[w.i], Q_CELU * u);
+    if (fabula) powieksz(w.i);
     warstwa[w.i] = WYROZNIONY;
   }
+  /** Cel misji nigdy nie jest drobny. */
+  function powieksz(i) {
+    m[i] = Math.max(m[i], Q_CELU * u);
+    zmiesc(i);
+  }
+  /** Ostrze znaku ▼ nad celem misji: nad symbolem albo — gdy cel jest pod tarczą — nad jego miejscem na niej. */
+  const yDaszka = (w) => Math.max(Math.min(y[w.i] - m[w.i], fy[w.i] - 2 * u) - (w.namiar ? 5 : 1.5) * u, 6.2 * u);
 
   // ---------------------------------------------------------------- wskazywanie
 
@@ -203,13 +213,7 @@ export function utworzRadarB() {
   /** Jeden kontakt: grot, ośmiościan stacji albo drobnica; pierścień skanu i nowego wroga. */
   function kontakt(ctx, we, i) {
     const t = slad[i], ramp = S.inny[i] > 0.4 ? RAMPY.inny : rampaSladu(t), b = S.blysk[i];
-    if (b > 0) m[i] *= 1 + 0.4 * b;
-    if (!ustalony(t) && t.kind !== 'missile') {
-      ctx.fillStyle = radarColor(ramp.rgb, 0.5 + 0.5 * b);
-      ctx.beginPath();
-      ctx.arc(x[i], y[i], Math.max(1.2 * K.dpr, 1.2 * u), 0, TAU);
-      ctx.fill();
-    } else if (t.kind === 'ship' || t.kind === 'fighter') grot(ctx, S, i, ramp, !t.classified);
+    if (t.kind === 'ship' || t.kind === 'fighter') grot(ctx, S, i, ramp, !t.classified);
     else if (t.kind === 'station') osmioscian(ctx, S, i, ramp);
     else drobnica(ctx, S, i, t.kind, ramp);
     if (b > 0) pierscien(ctx, i, (1 - b) * 7 * u, RADAR_RGB.ping, 0.85 * b, 0.9);
@@ -271,8 +275,8 @@ export function utworzRadarB() {
       ile++;
     }
     if (ile) { ctx.fillStyle = radarColor(RADAR_RGB.neutral, 0.55); ctx.fill(); }
-    // łączniki: ważne zawsze (w dużej bitwie bledną), zwykłe tylko, gdy jest ich garstka — w ruchu przy ringu byłby las kresek
-    const wa = wazne <= 16 ? 1 : 16 / wazne, zw = nZwykle <= 8 ? 1 : nZwykle >= 16 ? 0 : (16 - nZwykle) / 8;
+    // łączniki: ważne zawsze (w dużej bitwie bledną), zwykłe tylko na niezatłoczonej tarczy — w ruchu przy ringu byłby las kresek
+    const wa = wazne <= 16 ? 1 : 16 / wazne, zw = n <= 24 ? 1 : n >= 40 ? 0 : (40 - n) / 16;
     for (let i = 0; i < n; i++) {
       if (warstwa[i] === WYROZNIONY || !(wazny[i] || ruch[i])) continue;
       const a = wazny[i] ? wa : 0.6 * zw;
@@ -338,12 +342,12 @@ export function utworzRadarB() {
       else if (w.poza) grot(ctx, S, i, rampaSladu(w.slad), false);
       else kontakt(ctx, we, i);
       if (w.namiar) pierscien(ctx, i, 3.4 * u, RADAR_RGB.locked, 1, 1.1);
-      if (w.fabula) w.daszek = daszek(ctx, i, rgb, w.namiar ? 5 : 1.5);
+      if (w.fabula) daszek(ctx, x[i], yDaszka(w), rgb);
     }
   }
-  /** Znak ▼ nad celem misji (nad symbolem albo — gdy cel jest pod tarczą — nad jego miejscem na niej). Zwraca y ostrza. */
-  function daszek(ctx, i, rgb, odstep) {
-    const a = 3.8 * u, b = 4.2 * u, px = x[i], py = Math.max(Math.min(y[i] - m[i], fy[i] - 2 * u) - odstep * u, b + 2 * u);
+  /** Znak ▼ celu misji, ostrze w (px, py). */
+  function daszek(ctx, px, py, rgb) {
+    const a = 3.8 * u, b = 4.2 * u;
     ctx.beginPath();
     ctx.moveTo(px - a, py - b); ctx.lineTo(px, py - 0.62 * b); ctx.lineTo(px + a, py - b); ctx.lineTo(px, py);
     ctx.closePath();
@@ -352,33 +356,30 @@ export function utworzRadarB() {
     ctx.stroke();
     ctx.fillStyle = radarColor(rgb, 1);
     ctx.fill();
-    return py;
   }
 
-  /** Podpisy: namiar i cele misji stale (nazwa, odległość), kontakt pod kursorem z różnicą wysokości. */
-  function podpisy(ctx, we, kursor) {
+  /** Miejsca podpisów: namiar i cele misji stale (nazwa, odległość), kontakt pod kursorem także z różnicą wysokości. */
+  function ulozPodpisy(we, kursor) {
+    napisy.zacznij(K, S, we.dt);
     if (!nWyr && !kursor) return;
-    napisy.zacznij(K, S);
     napisy.zajmij(rz.cx - 7 * u, rz.cy - 6 * u, rz.cx + 7 * u, rz.cy + 6 * u, 2);
     for (let j = 0; j < nWyr; j++) {
-      const i = wyr[j].i, q = m[i] + 2 * u;
+      const w = wyr[j], i = w.i, q = m[i] + 2 * u, d = w.fabula ? yDaszka(w) : 0;
       napisy.zajmij(x[i] - q, y[i] - q, x[i] + q, y[i] + q, 2);
-      if (wyr[j].fabula) napisy.zajmij(x[i] - 5 * u, wyr[j].daszek - 5 * u, x[i] + 5 * u, wyr[j].daszek + u, 6);
+      if (w.fabula) napisy.zajmij(x[i] - 5 * u, d - 5 * u, x[i] + 5 * u, d + u, 6);
     }
-    const O = tarcza.miejsca;
-    for (let k = 0; k < O.n; k++) napisy.zajmij(O.x[k] - O.pol[k], O.y[k] - 0.4 * K.czcionka, O.x[k] + O.pol[k], O.y[k] + 0.4 * K.czcionka, 1.5);
     let podKursorem = kursor;
     for (let j = 0; j < nWyr; j++) {
-      const w = wyr[j], i = w.i, t = w.slad || w.punkt, o = opisSladu(w.opis, t, we.okret);
-      if (w.slad === kursor) podKursorem = null;
-      napisy.podpis(ctx, w.podpis, t, x[i], y[i], m[i] + (w.namiar ? 4.5 * u : 0), w.fabula ? w.etykieta : o.nazwa, o.dist, w.slad && w.slad === kursor ? o.dz : '',
+      const w = wyr[j], i = w.i, t = w.slad || w.punkt, o = opisSladu(w.opis, t, we.okret), nad = w.slad !== null && w.slad === kursor;
+      if (nad) podKursorem = null;
+      napisy.uloz(w.podpis, t, x[i], y[i], m[i] + (w.namiar ? 4.5 * u : 0), w.fabula ? w.etykieta : o.nazwa, o.dist, nad ? o.dz : '',
         w.fabula ? RADAR_RGB.objective : RADAR_RGB.locked, RADAR_RGB.label);
     }
     if (!podKursorem) return;
     for (let i = 0; i < S.n; i++) {
       if (slad[i] !== kursor) continue;
       const o = opisSladu(opisKursora, kursor, we.okret);
-      napisy.podpis(ctx, podpisKursora, kursor, x[i], y[i], m[i] + 3 * u, o.nazwa, o.dist, o.dz, radarAffRgb(kursor.aff, kursor.kind), RADAR_RGB.label);
+      napisy.uloz(podpisKursora, kursor, x[i], y[i], m[i] + 3 * u, o.nazwa, o.dist, o.dz, radarAffRgb(kursor.aff, kursor.kind), RADAR_RGB.label);
       return;
     }
   }
@@ -406,6 +407,7 @@ export function utworzRadarB() {
       uporzadkuj();
       wpiszWskazania();
       const kursor = we.kursor ? wskaz(we.kursor.x, we.kursor.y, PROMIEN_KURSORA * u) : null;
+      ulozPodpisy(we, kursor);
 
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
@@ -420,7 +422,7 @@ export function utworzRadarB() {
       wysokosci(ctx);
       podroz(ctx, we);
       zestrzelone(ctx, we);
-      tarcza.opisy(ctx, we, rz);
+      tarcza.opisy(ctx, we, rz, napisy);
       let wlasny = false;
       for (let k = 0; k < n; k++) {
         const i = kolej[k];
@@ -435,7 +437,7 @@ export function utworzRadarB() {
         pierscien(ctx, i, 2.6 * u, RADAR_RGB.label, 1, 1);
         break;
       }
-      podpisy(ctx, we, kursor);
+      napisy.rysuj(ctx);
       K = null;
     },
 

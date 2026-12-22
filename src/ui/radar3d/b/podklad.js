@@ -114,12 +114,12 @@ export function utworzPodklad() {
       const T = we.teren, O = we.okret, Z = we.zasieg, lw = Math.max(1, 0.8 * rz.u);
       for (let i = 0; i < T.pasy.length; i++) {
         const p = T.pasy[i];
-        if (pierscien(p.x - O.x, p.y - O.y, p.rWew, p.rZew, Z, BARWY.pas, 0.07)) linieBrzegow(BARWY.pas, 0.28, lw);
+        if (pierscien(p.x - O.x, p.y - O.y, p.rWew, p.rZew, Z, BARWY.pas, 0.07)) linieBrzegow(BARWY.pas, 0.24, lw);
       }
       for (let i = 0; i < T.pierscienie.length; i++) {
         const p = T.pierscienie[i], dx = p.x - O.x, dy = p.y - O.y;
-        if (pierscien(dx, dy, p.rWew, p.rZew, Z, BARWY.ring, 0.08)) linieBrzegow(BARWY.ring, 0.34, lw);
-        if (p.kanal && pierscien(dx, dy, p.kanal.r - p.kanal.pol, p.kanal.r + p.kanal.pol, Z, BARWY.kanal, 0.07)) linieBrzegow(BARWY.kanal, 0.4, lw);
+        if (pierscien(dx, dy, p.rWew, p.rZew, Z, BARWY.ring, 0.08)) linieBrzegow(BARWY.ring, 0.22, lw);
+        if (p.kanal && pierscien(dx, dy, p.kanal.r - p.kanal.pol, p.kanal.r + p.kanal.pol, Z, BARWY.kanal, 0.1)) linieBrzegow(BARWY.kanal, 0.26, lw);
       }
       for (let i = 0; i < T.kule.length; i++) {
         const k = T.kule[i], b = k.rodzaj === 'slonce' ? BARWY.slonce : BARWY.planeta;
@@ -130,7 +130,7 @@ export function utworzPodklad() {
         ctx.fillStyle = radarColor(b, 0.17);
         ctx.fill();
         B.n = 0;
-        linieBrzegow(b, 0.5, lw);
+        linieBrzegow(b, 0.4, lw);
       }
       ctx = null; r = null;
     }
