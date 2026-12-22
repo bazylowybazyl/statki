@@ -14,8 +14,7 @@
 // ============================================================
 export const OSIE_PLANET = Object.freeze({
   uranus: Object.freeze({ nachylenie: 97.8, odSlonca: 55, doba: 0.006 }),
-  // Neptun (28,3° naprawdę): biegun południowy u góry i ku Słońcu, bo Wielka Ciemna Plama i Skuter leżą na południu, a kamera patrzy z góry.
-  neptune: Object.freeze({ nachylenie: 151.7, odSlonca: 180, doba: 0.008 })
+  neptune: Object.freeze({ nachylenie: 28.3, odSlonca: 0, doba: 0.008 })
 });
 
 const D2R = Math.PI / 180;

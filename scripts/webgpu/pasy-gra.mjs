@@ -35,6 +35,7 @@ try {
   if (blad) throw new Error('Gra: ' + blad);
   raport.czasy = await js('return h.stats().czasy');
   await js("document.querySelectorAll('body > *').forEach(e=>{ if(e.id!=='gl') e.style.visibility='hidden'; }); h.ustaw({pauza:false})");
+  for (const type of ['rawKeyDown', 'keyUp']) await cdp.send('Input.dispatchKeyEvent', { type, key: 'h', code: 'KeyH', windowsVirtualKeyCode: 72 });   // ukryty interfejs
   const s = await js(`const k=h.kule(), a=k.find(c=>c.id==='${id}'), b=k.find(c=>c.id==='sun'); return [b.x-a.x, -(b.y-a.y), 0]`);
   const os = await js(`const e=window._entities.find(e=>e.name==='${id}'), q=e.mesh.quaternion, V=e.group.position.clone(); return V.set(0,1,0).applyQuaternion(q).toArray()`);
   Object.assign(raport, { slonce: s, os });
@@ -53,8 +54,10 @@ try {
   if (wyb.includes('biegun')) {
     await stan(os, 2.6); await zrzut('30-biegun');
     await stan(os, 1.25); await zrzut('31-biegun-blisko');
-    // południk zerowy mapy: kierunek -X kuli
-    const zero = await js(`const e=window._entities.find(e=>e.name==='${id}'); return e.group.position.clone().set(-1,0,0).applyQuaternion(e.mesh.quaternion).toArray()`);
+    // południk zerowy mapy (kierunek -X kuli) obrócony na stronę dnia
+    const zero = await js(`const e=window._entities.find(e=>e.name==='${id}'), P=e.group.position.clone(); let naj=-9, kat=0;
+      for(let a=0;a<6.28;a+=0.05){ e._spinY=a; e._orient(null); const w=P.set(-1,0,0).applyQuaternion(e.mesh.quaternion), d=(w.x*${s[0]}+w.y*${s[1]})/${Math.hypot(...s)}; if(d>naj){naj=d;kat=a;} }
+      e._spinY=kat; e._orient(null); return e.group.position.clone().set(-1,0,0).applyQuaternion(e.mesh.quaternion).toArray()`);
     await stan(zero, 1.5); await zrzut('32-poludnik-zerowy');
   }
   if (wyb.includes('ruch')) {

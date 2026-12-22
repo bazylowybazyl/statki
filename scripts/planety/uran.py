@@ -109,7 +109,7 @@ def barwy_pasow():
     pld = smoothstep(-34.0, -52.0, lat)
     war = war * (1 + 1.45 * pasma)[:, None]                       # tonemapping spłaszcza też kontrast
     war *= 1 + pld[:, None] * np.array([0.13, 0.03, 0.0])          # czapa płd. też jest mniej turkusowa niż równik
-    war *= 1 + smoothstep(36.0, 60.0, lat)[:, None] * np.array([0.05, -0.005, 0.055])
+    war *= 1 + smoothstep(36.0, 60.0, lat)[:, None] * np.array([0.13, 0.08, 0.12])
     return war.astype(np.float32)
 
 
@@ -220,7 +220,7 @@ def pas(zakres):
         jas += cs * 0.10 * (fbm3(*kier(latw, lonw, 4.0, 130.0), 1.0, 3, Z + 61) - 0.5)
     col = _BAZA * war * jas[..., None]
     if puch is not None:
-        col = col + (_BIEL - col) * (0.42 * puch)[..., None]
+        col = col + (_BIEL - col) * (0.55 * puch)[..., None]
 
     # wiry: ciemna plama z jasnym towarzyszem na skraju, „Berg” jasny
     for v in UA['vortices']:
@@ -258,7 +258,7 @@ def pas(zakres):
     return np.clip(col, 0, 1).astype(np.float32)
 
 
-def generuj(W, ziarno=11, procesy=8):
+def generuj(W, ziarno=11, procesy=6):
     t0, H = time.time(), W // 2
     dla, dlo = przesuniecia(min(W, 1024), ziarno + 3)
     d = dict(_W=W, _H=H, _Z=ziarno, _DLA=dla, _DLO=dlo, _PASY=barwy_pasow(), _BAZA=BAZA, _BIEL=kolor('#f4fdfd'))
