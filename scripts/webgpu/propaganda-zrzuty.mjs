@@ -11,7 +11,8 @@ const UJECIA = {
   'dzien-hologram': { pora: 'dzien', s: 3300, kadr: ['straz', 6] }, 'dzien-wieza': { pora: 'dzien', widok: 'wieza', kadr: ['straz', 6] }, 'dzien-holo-blisko': { pora: 'dzien', widok: 'hologram', kadr: ['straz', 6] },
   noc: { pora: 'noc', s: 0, kadr: ['straz', 6] }, 'noc-film': { pora: 'noc', s: 700, kadr: ['flota', 2.4] }, 'noc-dom': { pora: 'noc', s: 1500, kadr: ['dom', 6] },
   'noc-hologram': { pora: 'noc', s: 3300, kadr: ['straz', 6] }, 'noc-wieza': { pora: 'noc', widok: 'wieza', kadr: ['flota', 4] }, 'noc-holo-blisko': { pora: 'noc', widok: 'hologram', kadr: ['straz', 6] }, 'noc-plac': { pora: 'noc', widok: 'plac', kadr: ['straz', 6] },
-  'noc-tyl': { pora: 'noc', widok: 'tyl', kadr: ['straz', 6] }, alarm: { pora: 'noc', s: 900, kadr: ['alarm', 2] }, mars: { pora: 'noc', s: 900, frakcja: 'mars_yards', kadr: ['mars-kleka', 5] }
+  'noc-tyl': { pora: 'noc', widok: 'tyl', kadr: ['straz', 6] }, alarm: { pora: 'noc', s: 900, kadr: ['alarm', 2] }, 'alarm-wieza': { pora: 'noc', widok: 'wieza', kadr: ['alarm', 2] }, 'mars-wieza': { pora: 'noc', widok: 'wieza', frakcja: 'mars_yards', kadr: ['mars-kleka', 5] }, panel: { pora: 'dzien', s: 0, panel: 1, kadr: ['straz', 6] },
+  mars: { pora: 'noc', s: 900, frakcja: 'mars_yards', kadr: ['mars-kleka', 5] }
 };
 const wybor = String(args.ujecia || 'dzien,noc').split(',').map((n) => {
   if (UJECIA[n]) return { n, ...UJECIA[n] };
@@ -43,6 +44,7 @@ try {
     const t1 = Date.now(); while (Date.now() - t1 < 1800) await ev('window.__gra.runFrames(4)');
     if (w.widok) await ev(`${D}.widok('${w.widok}').then(() => 1)`);
     await ev(`(${D}.prop.holoStart = ${D}.prop.teraz - 5, ${D}.kadr('${w.kadr[0]}', ${w.kadr[1]}), 1)`); { const t2 = Date.now(); while (Date.now() - t2 < 700) await ev('window.__gra.runFrames(4)'); }
+    await ev(`(document.getElementById('prop-panel').style.display = '${w.panel ? '' : 'none'}', 1)`);
     await screenshotPng(chrome.cdp, join(out, `${w.n}.png`)); console.log(`zrzut ${w.n}.png`);
   }
   const st = await ev(`(() => { const s = window.__gra.stats(); return { pipelineSync: s.pipelineSync, nazwy: s.pipelineSyncNazwy, prop: window.__propaganda.modul?.stan ?? null }; })()`);

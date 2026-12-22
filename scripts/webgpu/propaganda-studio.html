@@ -26,6 +26,14 @@ try {
       p.telebim.ostatni = -1e9; kam.position.set(0, 1500, 500); kam.lookAt(0, 0, 500); kam.updateMatrixWorld(true); klatka(); const c = p.telebim.komorki[nr]; kk.value.set(c.x, 1 - c.y, c.z, c.w); r.toneMapping = THREE.NoToneMapping; kwad.render(r); await r.backend.device.queue.onSubmittedWorkDone(); r.toneMapping = THREE.ACESFilmicToneMapping; return 1; },
     async widok({ oko, cel, kanal = 0, t = 7, noc = false, fov = 50, holo = 1 }) { if (kanal === 2) await klatkaFilmu(t); p.przestaw(w, { kanal }); p.nadawca.krok = () => { for (const k of p.nadawca.kanaly) k.czas = t; return p.nadawca.kanaly; }; ms = 1000 + 1000 * (t + 20); p.t0 = 1; p.holoStart = 20 + t - 4.5 * holo;
       scena.background = new THREE.Color(noc ? 0x04070c : 0x24384f); cienStan(noc); kam.fov = fov; kam.position.set(...oko); kam.lookAt(...cel); kam.updateProjectionMatrix(); kam.updateMatrixWorld(true); p.telebim.ostatni = -1e9; for (let i = 0; i < 2; i++) { klatka(); r.render(scena, kam); } await r.backend.device.queue.onSubmittedWorkDone(); return p.stan; } });
+  /** Koszt [ms]: klatka z propagandą, bez niej i z odświeżeniem telebimu, na zmianę (mediana i minimum czasu do końca pracy karty). */
+  S.koszt = async (n = 60) => {
+    await S.widok({ oko: [900, 1900, 420], cel: [600, 0, 480], noc: true }); const w = { bez: [], z: [], odswiezenie: [], cpu: [] }, kon = () => r.backend.device.queue.onSubmittedWorkDone();
+    for (let i = 0; i < n; i++) for (const tryb of ['bez', 'z', 'odswiezenie']) {
+      p.grupa.visible = tryb !== 'bez'; p.telebim.ostatni = tryb === 'odswiezenie' ? -1e9 : p.teraz; await kon(); const t0 = performance.now(); if (tryb !== 'bez') klatka(); const t1 = performance.now(); r.render(scena, kam); await kon(); w[tryb].push(performance.now() - t0); if (tryb === 'z') w.cpu.push(t1 - t0);
+    }
+    p.grupa.visible = true; const q = (a) => { a.sort((x, y) => x - y); return [+a[a.length >> 1].toFixed(3), +a[0].toFixed(3)]; }; return JSON.stringify({ klatek: n, bez: q(w.bez), z: q(w.z), odswiezenie: q(w.odswiezenie), cpuKroku: q(w.cpu) });
+  };
   // noc: Słońce zasłonięte jedną wielką kulą (te same uniformy, którymi Core3D podaje cień planety)
   function cienStan(noc) { const d = new THREE.Vector3(.35, .55, .76).normalize(), U = cienCialUniforms; U.wlaczony.value = noc ? 1 : 0; U.slonce.value.set(d.x * 1e7, d.y * 1e7, d.z * 1e7, 1e5); U.cialo[0].value.set(d.x * 1e6, d.y * 1e6, d.z * 1e6, noc ? 5e5 : 0); }
   S.gotowe = true;

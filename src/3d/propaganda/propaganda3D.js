@@ -59,7 +59,7 @@ function geometriaObreczy(tekst, styl, miejsca, wys = 46) {
 }
 
 export class Propaganda3D {
-  constructor({ core, slonce = null, filmy = null, kanaly = [{ frakcja: 'terra_nova' }], jasnoscNoc = .86, jasnoscDzien = 1.06 }) {
+  constructor({ core, slonce = null, filmy = null, kanaly = [{ frakcja: 'terra_nova' }], jasnoscNoc = .8, jasnoscDzien = .94 }) {
     this.core = core; this.filmy = filmy; this.nosniki = []; this.nadawca = new Nadawca(kanaly);
     const v3 = (h) => uniform(new THREE.Vector3(...barwa(h))), f = FRAKCJE_PROPAGANDY[kanaly[0].frakcja];
     this.U = { slonce: slonce || uniform(new THREE.Vector3(0, 0, 1)), zegar: uniform(0), noc: uniform(jasnoscNoc), dzien: uniform(jasnoscDzien), holo: v3(f.hologram), barwa: v3(f.hologram), akcent: v3(f.hologramAkcent), obrot: uniform(0), wejscie: uniform(0), zakres: uniform(new THREE.Vector2(-180, 180)) };

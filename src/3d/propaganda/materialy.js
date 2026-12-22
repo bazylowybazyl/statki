@@ -118,7 +118,7 @@ export function materialHologramu({ U, glebia = false }) {
     const front = U.wejscie.mul(1.15).sub(wys).toVar(), jest = smoothstep(0, .012, front), zar = exp(max(front, 0).mul(-26)).mul(float(1).sub(smoothstep(.98, 1.0, U.wejscie)));
     const mig = float(.94).add(sin(U.zegar.mul(31)).mul(.02)).add(szumPaska(floor(U.zegar.mul(24))).mul(.05)), swiatla = step(.9, k.a);
     const slon = luminancjaWidocznosci(widocznoscSlonca3D(pozycjaWzglOka())).toVar(), moc = mix(float(1), 1.2, slon);
-    const bryla = float(.045).add(max(N.z, 0).mul(.21)).add(max(dot(N.xy, vec2(.6, .5)), 0).mul(.11)).add(brzeg.mul(.52));
+    const bryla = float(.028).add(max(N.z, 0).mul(.13)).add(max(dot(N.xy, vec2(.6, .5)), 0).mul(.17)).add(brzeg.mul(.50)).mul(mix(float(.55), 1.25, clamp(wys, 0, 1)));   // dół ciemniejszy, nadbudówka jaśniejsza — czytelna bryła z daleka
     const c = U.barwa.mul(bryla.mul(skan)).add(mix(U.barwa, vec3(1), .22).mul(ln.mul(.70))).add(U.barwa.mul(fala.mul(.5))).add(U.akcent.mul(swiatla.mul(.95).add(zar.mul(1.8)))).mul(moc).mul(mig).mul(jest);
     return vec4(c, slon.mul(.40).add(.34).mul(jest));
   })();

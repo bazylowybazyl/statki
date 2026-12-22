@@ -9,7 +9,7 @@
 export const STYLE_KROJU = Object.freeze({
   dumny: Object.freeze({ gr: .150, szer: 1, r: .26, odstep: .20 }),     // Terra Nova: szeroki, spokojny, miękkie narożniki
   lekki: Object.freeze({ gr: .092, szer: 1, r: .26, odstep: .30 }),     // Terra Nova: podpisy
-  ostry: Object.freeze({ gr: .205, szer: .80, r: .05, odstep: .13 })    // Mars: ciasny, ciężki, kanciasty
+  ostry: Object.freeze({ gr: .205, szer: .80, r: .05, odstep: .19 })    // Mars: ciasny, ciężki, kanciasty
 });
 
 const O = [[.5, 0, 1], [.06, 0, 1], [.06, 1, 1], [.94, 1, 1], [.94, 0, 1]];

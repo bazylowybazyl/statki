@@ -85,7 +85,7 @@ async function start() {
     wybor.widok = w; const s0 = odcinki[wybor.pora];
     if (w === 'kanal') return lec(s0 + (+q.get('s') || 0));
     await lec(s0 + (w === 'wieza' || w === 'tyl' ? 900 : 3900));
-    if (w === 'wieza') patrzNa(nosniki[0], 600, 1300, 16, 86); else if (w === 'tyl') patrzNa(nosniki[0], 520, 1500, 152, 78);
+    if (w === 'wieza') patrzNa(nosniki[0], 655, 1480, 16, 86); else if (w === 'tyl') patrzNa(nosniki[0], 520, 1500, 152, 78);
     else if (w === 'hologram') patrzNa(nosniki[1], 500, 1500, 58, 84); else patrzNa(nosniki[1], 90, 520, 60, 68);
   }
   function pora(p) { wybor.pora = p; nosniki.forEach((n, i) => prop.przestaw(n, miejsce(USTAWIENIE[i]))); zwolnijMiejsca(); prop.odslonHologram(); return widok(); }
@@ -97,7 +97,7 @@ async function start() {
   }
 
   // PANEL dema (na własnym elemencie, poza panelem gry F2)
-  const styl = document.createElement('style'); styl.textContent = `#prop-panel{position:fixed;right:14px;top:14px;z-index:60;width:236px;padding:12px 14px 13px;background:#0b1018e6;border:1px solid #b0c8d826;border-radius:7px;font:13px/1.35 "Segoe UI",system-ui,sans-serif;color:#dde4ea}
+  const styl = document.createElement('style'); styl.textContent = `#prop-panel{position:fixed;left:14px;top:14px;z-index:60;width:236px;padding:12px 14px 13px;background:#0b1018e6;border:1px solid #b0c8d826;border-radius:7px;font:13px/1.35 "Segoe UI",system-ui,sans-serif;color:#dde4ea}
     #prop-panel h1{margin:0 0 8px;font-size:14px;font-weight:600}#prop-panel label{display:block;margin:9px 0 4px;color:#8b9aa5;font-size:12px}#prop-panel div{display:flex;flex-wrap:wrap;gap:5px}
     #prop-panel button{flex:1 1 auto;padding:5px 9px;background:#ffffff0a;border:1px solid #b0c8d826;border-radius:5px;color:#c7d2db;font:inherit;font-size:12px;cursor:pointer}#prop-panel button:hover{border-color:#b0c8d870}#prop-panel button.w{border-color:#ffb070;color:#fff}
     #prop-panel p{margin:10px 0 0;color:#8b9aa5;font-size:12px}`; document.head.append(styl);

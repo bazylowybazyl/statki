@@ -1,4 +1,4 @@
-// Szybkie zrzuty modułu propagandy bez gry: node scripts/webgpu/propaganda-studio.mjs [--tylko plansze,wieza,holo] [--out .tmp/propaganda/studio]
+// Szybkie zrzuty modułu propagandy bez gry: node scripts/webgpu/propaganda-studio.mjs [--tylko plansze,wieza,holo,koszt] [--out .tmp/propaganda/studio]
 import { mkdirSync } from 'node:fs'; import { join } from 'node:path';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 const args = parseArgs(), out = join(repo, args.out || '.tmp/propaganda/studio'), co = String(args.tylko || 'plansze,wieza,holo').split(','); mkdirSync(out, { recursive: true });
@@ -13,6 +13,7 @@ try {
   for (;;) { let s = null; try { s = JSON.parse(await evaluate(chrome.cdp, 'JSON.stringify({ ok: !!window.__studio?.gotowe, blad: window.__studio?.blad || null })', 15000)); } catch { /* ładuje się */ } if (s?.blad) throw new Error(s.blad); if (s?.ok) break; if (Date.now() - t0 > 90000) throw new Error('studio nie wstało'); await sleep(250); }
   console.log(`start ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   for (const [n, js] of U) { await evaluate(chrome.cdp, `(async () => { await ${js}; return 1; })()`, 30000); await screenshotPng(chrome.cdp, join(out, `${n}.png`)); }
+  if (co.includes('koszt')) console.log('koszt [mediana, minimum] ms', await evaluate(chrome.cdp, 'window.__studio.koszt()', 60000));
   console.log('zrzuty', U.length, await evaluate(chrome.cdp, 'JSON.stringify(window.__studio.p.stan)'));
 } catch (e) { kod = 1; console.error(String(e?.stack || e).slice(0, 3000)); }
 const b = L.errors().filter((l) => !/favicon/.test(l)); if (b.length) { kod = 1; console.log('BŁĘDY', b.length, b.slice(0, 5).join('\n').slice(0, 5000)); }
