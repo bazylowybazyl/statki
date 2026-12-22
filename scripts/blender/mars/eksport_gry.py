@@ -162,7 +162,20 @@ def oczysc_materialy():
         bs.inputs['Roughness'].default_value = m.roughness
 
 
+def eksportuj_zrodlo():
+    """Cała scena sprzed cięcia na płyty w jednym GLB: wzór dla scripts/scianki-plyt.mjs."""
+    import bpy
+    oczysc_materialy()
+    for ob in bpy.context.scene.objects:
+        ob.select_set(ob.type == 'MESH' and not ob.hide_render and ob.visible_get())
+    KATALOG.mkdir(exist_ok=True, parents=True)
+    bpy.ops.export_scene.gltf(filepath=str(KATALOG / 'zrodlo.glb'), export_format='GLB', use_selection=True, export_apply=True,
+                              export_cameras=False, export_lights=False, export_animations=False)
+
+
 def eksportuj_scene():
+    if '--zrodlo' in sys.argv:
+        return eksportuj_zrodlo()
     if SUPER:
         return scena_supercapital()
     if '--lod' in sys.argv:
@@ -682,10 +695,19 @@ def buduj():
         subprocess.run([blender, '-b', '--python-exit-code', '1', '--python', __file__, '--', MODEL, '--lod'], check=True)
 
 
+def scianki():
+    """Ścianki cięcia i zgubione kawałki ścian według sceny sprzed cięcia (reguła `okrety-glb`, ŚCIANKI PŁYT)."""
+    blender = os.getenv('BLENDER', 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe')
+    subprocess.run([blender, '-b', SCENA, '--python-exit-code', '1', '--python', __file__, '--', MODEL, '--zrodlo'], check=True)
+    subprocess.run(['node', '--no-warnings', 'scripts/scianki-plyt.mjs', WYNIK, KATALOG / 'zrodlo.glb'], cwd=REPO, check=True)
+
+
 if __name__ == '__main__':
     if 'bpy' in sys.modules:
         eksportuj_scene()
     else:
         buduj()
+        if '--lod' not in sys.argv:
+            scianki()
         for skrypt in ['hullfall-lod', 'hullfall-lod-posredni']:
             subprocess.run(['node', f'scripts/{skrypt}.mjs', MODEL], cwd=REPO, check=True)
