@@ -98,13 +98,15 @@ const rozklad = (a) => {
 /** Koszt przez \`ms\` czasu: stojąca kamera albo obrót kamery wolnej co klatkę. */
 async function koszt(ms, obrot) {
   if (obrot) await json(`${G}.kamera({ tryb: 'wolna', az: 0, kat: 40 })`);
-  const p = await json(`(async () => { const P = window.__pomiarRadaru; P.rys.length = P.krok.length = 0; P.wl = true; const t0 = performance.now(); let a = 0, klatek = 0;
+  const p = await json(`(async () => { const P = window.__pomiarRadaru; P.rys.length = P.krok.length = 0; P.wl = true; ${G}.perf.wyczysc(); const t0 = performance.now(); let a = 0, klatek = 0;
     while (performance.now() - t0 < ${ms}) { ${obrot ? `a += 0.6; ${G}.kamera({ tryb: 'wolna', az: a % 360, kat: 40 });` : ''} await new Promise(requestAnimationFrame); klatek++; }
     P.wl = false; return { rys: P.rys, krok: P.krok, klatek, s: (performance.now() - t0) / 1000 }; })()`, ms + 30000);
-  const gra = (await json(`${G}.stats()`)).klatka;   // czas całej klatki gry: ile z niego strona, ile karta
+  // czas całej klatki gry (ile strona, ile karta) i przyczyny długich klatek według nakładki wydajności
+  const gra = await json(`(() => { const q = ${G}.perf.stan(), p = {}; for (const s of q.skoki) { const k = s.przyczyna + (s.czesc ? ' · ' + s.czesc : ''); p[k] = (p[k] || 0) + 1; }
+    return { cpuMs: q.cpuSrMs, kartaMs: q.kartaMs, obliczeniaKartyMs: q.computeMs, krokFizykiMs: q.krokSrMs, medianaMs: q.medianaMs, przyczyny: p }; })()`);
   if (obrot) { await json(`${G}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await czekaj(700); }
   const r = rozklad(p.rys);
-  return { graCpuMs: gra.cpuMs, graKartaMs: gra.gpuMs, rysunekMs: r.ms, p95Ms: r.p95, maksMs: r.maks, krokMs: rozklad(p.krok).ms, rysunkowNaS: +(p.rys.length / p.s).toFixed(1), klatekNaS: +(p.klatek / p.s).toFixed(1) };
+  return { gra, rysunekMs: r.ms, p95Ms: r.p95, maksMs: r.maks, krokMs: rozklad(p.krok).ms, rysunkowNaS: +(p.rys.length / p.s).toFixed(1), klatekNaS: +(p.klatek / p.s).toFixed(1) };
 }
 
 try {
@@ -274,6 +276,10 @@ try {
       await zrzut(`${v}-6-tlok`, { caly: true });
       wyn.kosztTlok = { stoi: await koszt(2500, false), obrot: await koszt(2500, true) };
     }
+    // KONTROLA: ten sam obrót zaraz po zdjęciu tłumu — czy klatki zabrał tłum, czy zajęty komputer (karta wspólna z inną grą)
+    await json(`(() => { window.__tlumRadaru = null; return true; })()`);
+    await czekaj(1000);
+    raport.kontrolaBezTlumu = await koszt(2500, true);
   }
 
   const s = await json(`${G}.stats()`);
@@ -291,9 +297,10 @@ try {
   await server.close();
 }
 for (const [v, q] of Object.entries(raport.warianty)) {
-  const w = (k) => (k ? `stoi ${k.stoi.rysunekMs} ms × ${k.stoi.rysunkowNaS}/s, obrót kamery ${k.obrot.rysunekMs} ms (p95 ${k.obrot.p95Ms}, maks. ${k.obrot.maksMs}; gra ${k.obrot.klatekNaS} kl/s: strona ${k.obrot.graCpuMs} ms, karta ${k.obrot.graKartaMs} ms), krok śledzenia ${k.stoi.krokMs} ms` : '—');
+  const w = (k) => (k ? `stoi ${k.stoi.rysunekMs} ms × ${k.stoi.rysunkowNaS}/s, obrót kamery ${k.obrot.rysunekMs} ms (p95 ${k.obrot.p95Ms}, maks. ${k.obrot.maksMs}; gra ${k.obrot.klatekNaS} kl/s: strona ${k.obrot.gra.cpuMs} ms, karta ${k.obrot.gra.kartaMs} ms), krok śledzenia ${k.stoi.krokMs} ms` : '—');
   console.log(`${v.padEnd(5)} zwykła scena: ${w(q.koszt)}\n      tłok (${q.sladyTlok ?? 0} śladów): ${w(q.kosztTlok)}`);
 }
+if (raport.kontrolaBezTlumu) console.log(`ten sam obrót zaraz po zdjęciu tłumu: gra ${raport.kontrolaBezTlumu.klatekNaS} kl/s, strona ${raport.kontrolaBezTlumu.gra.cpuMs} ms, karta ${raport.kontrolaBezTlumu.gra.kartaMs} ms`);
 console.log(raport.zle.length ? `NIE PRZESZŁO (${raport.zle.length})` : 'OK');
 await sleep(50);
 process.exit(raport.zle.length ? 1 : 0);
