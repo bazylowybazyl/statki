@@ -21,7 +21,7 @@ try {
   const core = { renderer: r, scene: scena, cameraPersp: kam, addFxStep: (k) => kroki.push(k), frameNowMs: () => ms, getMaxAnisotropy: () => 8 };
   const o = planOrbity21({ x: 0, y: 0, R: 5675000 }, { x: 1e9, y: 0 }, { dlugosc: 13584, gruboscBramy: 600, odRingu: 0, polowaObrysu: 9000 }).orbita, u = rozwiniecie21(o), { domy, mapa } = await wczytajDzielnice21(); mapa.dispose();
   const L = new THREE.Vector3(.35, .55, .76).normalize(), slonce = uniform(L.clone()), uklad = new UkladCiagow({ orbita: o, plan: u, domy });
-  const p = new Propaganda3D({ core, slonce, kanaly: [{ frakcja: 'terra_nova', ramowka: ['straz'] }] }); p.dodajCiagi({ srodek: { x: 0, y: 0 }, orbita: o, uklad }); await p.wczytaj('/assets/propaganda/'); p.wysokoscOkna = innerHeight; await p.start(); p.t0 = 1;
+  const p = new Propaganda3D({ core, slonce, kanaly: [{ frakcja: 'terra_nova', ramowka: ['straz'] }] }); p.dodajCiagi({ srodek: { x: 0, y: 0 }, orbita: o, uklad }); await p.wczytaj('/assets/propaganda/'); p.wysokoscOkna = innerHeight; await p.start().gotowe; p.t0 = 1;
   // bryły ringu wokół miejsca `s0`
   const { scene } = await new GLTFLoader().loadAsync('/assets/terra-nova/orbita-21.glb'), mat = materialNosnika({ blacha: p.blacha, biura: p.biura, U: p.U }), ring = new THREE.Group(); scena.add(ring);
   const sciana = new THREE.MeshBasicNodeMaterial({ color: 0x3a3f47, side: THREE.DoubleSide });

@@ -15,6 +15,9 @@ import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { lunaCiagu, materialCiagu, obrazyCiagow, uniformyCiagow } from '../src/3d/propaganda/materialyCiagow.js';
 import { materialNosnika } from '../src/3d/propaganda/materialy.js';
+import { Rozgrzewka } from '../src/3d/rozgrzewka.js';
+import { modulStoczni } from '../src/gra/stocznia/modul.js';
+import { modulPropagandy } from '../src/gra/propaganda/modul.js';
 
 const plik = (p) => readFileSync(new URL('../' + p, import.meta.url));
 const { orbita: o } = planOrbity21({ x: 0, y: 0, R: 5675000 }, { x: 1e9, y: 0 }, { dlugosc: 13584, gruboscBramy: 600, odRingu: 0, polowaObrysu: 9000 });
@@ -91,4 +94,18 @@ test('WGSL: ekran ciągu, elewacja i rama budują się i mieszczą się w limita
     assert.match(q.fragmentShader, /fn main/, n); assert.doesNotMatch(q.fragmentShader + q.vertexShader, /undefined|NaN/, n); if (process.env.WGSL) console.log(n, q.vertexShader.slice(-2600), '\n----\n', q.fragmentShader.slice(0, 1500));
     const buf = new Set([...q.fragmentShader.matchAll(/var<uniform>/g)].map((x) => x.index)).size; assert.ok(buf <= 12, `${n}: ${buf} buforów uniformów`);
   }
+});
+
+test('Moduł gry kończy start przed rozgrzewką: gra woła flush dopiero po wszystkich modułach', async (t) => {
+  // Prawdziwy rejestr rozgrzewki i kolejność ze start.js. Czekanie na wpis „loading” w starcie modułu wiesza ekran ładowania.
+  const core = { renderer: {}, ready: Promise.resolve(true), scene: new THREE.Scene(), addFxStep() {}, frameNowMs: () => 0 }, R = core.warmup = new Rozgrzewka(core), wpisy = [];
+  const add = R.add.bind(R); R.add = (w) => { const e = add(w); wpisy.push(e); return e; };
+  t.mock.method(globalThis, 'fetch', async (u2) => new Response(readFileSync(new URL(u2)))); t.mock.method(Ciagi3D.prototype, 'wczytaj', async function () { return this; });
+  const stare = [modulStoczni.uklad, modulStoczni.obraz]; modulStoczni.uklad = { srodekRingu: { x: 0, y: 0 }, droga: { orbita: o, montaz: montazOrbity21(o) } }; modulStoczni.obraz = { U: { slonce: uniform(new THREE.Vector3(0, 0, 1)) } };
+  try {
+    await modulPropagandy.start({ Core3D: core, przelaczniki: { dodaj: (w) => w.domyslna }, zglos: (x) => assert.fail(x) });
+    const p = modulPropagandy.prop; assert.ok(p?.ciagi, 'domyślnie włączone'); assert.equal(wpisy.length, 1); assert.ok(!p.rozgrzane, 'przed rozgrzewką ekrany się nie rysują');
+    R.ready = true; await R.flush({ timeoutMs: 1000, pelnaKolejka: true }); await p.gotowe; assert.equal(p.rozgrzane, true);
+    modulStoczni.uklad = { droga: {} }; await modulPropagandy.start({ Core3D: core, przelaczniki: { dodaj: (w) => w.domyslna } }); assert.equal(modulPropagandy.prop, null, 'bez ringu Planety 21 nic nie powstaje');
+  } finally { [modulStoczni.uklad, modulStoczni.obraz] = stare; modulPropagandy.prop = null; }
 });

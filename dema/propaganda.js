@@ -83,7 +83,7 @@ async function start() {
     for (const [rodzaj, s, bok] of USTAWIENIE) zajete.push(...dzialkiPodNosnikiem(domy, plan, montaz, odcinki[wybor.pora] + miejsceS(s), bok, rodzaj === 'wieza' ? 390 : 330, rodzaj === 'wieza' ? 560 : 700));
     zajete = [...new Set(zajete)]; for (const id of zajete) montaz.ustaw(id, false);
   }
-  zwolnijMiejsca(); await prop.start(); filmy.gotowe('flota-tn');
+  zwolnijMiejsca(); await prop.start().gotowe; filmy.gotowe('flota-tn');
 
   async function lec(s, bok = 0, z = 0) {
     const p = punkt(s, bok, z);

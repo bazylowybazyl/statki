@@ -24,7 +24,7 @@ export const modulPropagandy = {
     const [{ Propaganda3D }, { wczytajDzielnice21 }] = await Promise.all([import('../../3d/propaganda/propaganda3D.js'), import('../../3d/ringStocznia/daneDzielnic21.js')]);
     const { domy, mapa } = await wczytajDzielnice21(); mapa.dispose(); const montaz = modulStoczni.uklad.droga.montaz, uklad = new UkladCiagow({ orbita, plan: rozwiniecie21(orbita), montaz, domy });
     const p = new Propaganda3D({ core: ctx.Core3D, slonce: modulStoczni.obraz.U.slonce, nosniki: false }).dodajCiagi({ srodek: modulStoczni.uklad.srodekRingu, orbita, uklad });
-    await p.wczytaj('/assets/propaganda/'); await p.start(); this.prop = p;
+    await p.wczytaj('/assets/propaganda/'); p.start(); p.gotowe.catch((e) => ctx.zglos?.(`Moduł propaganda: rozgrzewka — ${e?.stack || e}`)); this.prop = p;
   },
   hak() {
     const m = this;

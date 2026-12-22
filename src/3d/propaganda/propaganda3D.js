@@ -8,7 +8,8 @@
 //   p.dodajNosnik({ rodzaj: 'projektor', x, y, z, kurs, hologram: 'flagowiec' });
 //   p.dodajCiagi({ srodek, orbita, uklad });                              // przed `wczytaj`: ekrany wbudowane w ring (ciagi3D.js)
 //   Same ciągi, bez wież i hologramów (i bez atlasu telebimu): `new Propaganda3D({ …, nosniki: false })`.
-//   await p.start();                                                       // siatki, krok efektów, rozgrzewka
+//   p.start();                                                             // siatki, krok efektów, wpis rozgrzewki
+//   await p.gotowe;                                                        // tylko w działającej grze (dema, narzędzia) — nie w starcie modułu
 //   p.reakcja({ typ: 'alarm', czas: 0 });  p.reakcja(null);  p.reakcja({ typ: 'powitanie', okret: 'ATLAS' });
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -103,12 +104,13 @@ export class Propaganda3D {
   dodajNosnik(n) { const r = { kanal: 0, hologram: null, lod: -1, d: 0, px: 0, ...n }; if (!this.nosniki.length) this.grupa.position.set(r.x, r.y, r.z); this.nosniki.push(r); this.stan.nosniki = this.nosniki.length; this._brudne = true; return r; }
   przestaw(r, zmiany) { Object.assign(r, zmiany); r.lod = -1; if (r === this.nosniki[0]) { this.grupa.position.set(r.x, r.y, r.z); this.grupa.updateMatrixWorld(true); } this._brudne = true; }
 
-  async start() {
+  // AGENT: `start()` NIE czeka na rozgrzewkę. Wpis fazy 'loading' kończy się dopiero po `Core3D.warmup.flush`, a gra woła go PO starcie
+  // wszystkich modułów — czekanie tutaj zawiesza ekran ładowania. Do końca rozgrzewki ekrany się nie rysują (`rozgrzane`).
+  start() {
     const C = this.core; C.scene.add(this.grupa); this.grupa.updateMatrixWorld(true); if (this.ciagi) this.ciagi.dodajDo(C.scene);
     this.krokFx = { name: 'propaganda', update: () => this._krok() }; C.addFxStep(this.krokFx);
     const wpis = C.warmup?.add?.({ name: 'propaganda', objects: () => [...Object.values(this.partie).map((p) => p.siatka), ...(this.ciagi?.siatki || [])], phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
-    await this.telebim?.rozgrzej(C.renderer); if (wpis?.promise) await wpis.promise;
-    this.rozgrzane = true; return this;
+    this.gotowe = Promise.all([this.telebim?.rozgrzej(C.renderer), wpis?.promise]).then(() => { this.rozgrzane = true; return this; }); return this;
   }
   get teraz() { return this.core.frameNowMs() / 1000 - this.t0; }
   /** { typ: 'alarm' | 'zwyciestwo' | 'powitanie', czas?, okret?, s? — miejsce alarmu na ringu [m] } | null */
