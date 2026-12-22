@@ -15,8 +15,14 @@ paths:
 ## Stan i zasady
 
 - Zlecenie użytkownika (2026-12-22): „zespawnuj sesje do powiekszenia i dopasowania ukladu slonczenego z planetami 21 - skoro
-  sa duze rtzeba przebudowac uklad”. TYMCZASOWY przełącznik `ukladPlanet` (`przeladuj`): `dzisiejszy` (domyślny do decyzji
-  użytkownika) / `duzy`. Liczby i pomiary: `docs/nowa-gra/UKLAD-duzych-planet-2026-12-22.md`.
+  sa duze rtzeba przebudowac uklad”. Liczby i pomiary: `docs/nowa-gra/UKLAD-duzych-planet-2026-12-22.md`.
+- DOMYŚLNY ŚWIAT GRY (decyzja użytkownika 2026-12-22: „planety 21 - nowe - musza byc jako domyslne,w raz z nowym ringiem terra
+  novy”). TYMCZASOWY przełącznik `ukladPlanet` (`przeladuj`): `duzy` (domyślny) / `dzisiejszy` (dawny układ z małymi planetami,
+  jedyny z Planetą 21 i ringami „Halo”). Wybór leży w polu `ukladPlanet.duzeDomyslne`, więc zapis sprzed tej decyzji nie cofa gry.
+  Usunięcie dawnego układu z gry czeka na słowo użytkownika.
+- NARZĘDZIA ze scenami ustawionymi pod dawny układ (`gra-zrzuty.mjs`, `mars-gra.mjs`, `ring21-*.mjs` i inne) mają w adresie
+  `ukladPlanet=dzisiejszy`. Późniejszy parametr wygrywa, więc `--query ukladPlanet=duzy` sprawdza w nich świat domyślny. Grę tak, jak
+  startuje u gracza, otwierają `uklad-gra.mjs` i `electron-gra.mjs --tryb dev` (bez parametrów adresu).
 - PROPOZYCJE SESJI, NIE DECYZJE UŻYTKOWNIKA (przyjęte jako punkt wyjścia, użytkownik się do nich nie odniósł): skala orbit,
   pomniejszone olbrzymy, wielkość Słońca, Mars bez ringu, Planeta 21 poza Układem Słonecznym, wlot w chmury olbrzymów jako
   osobny, późniejszy etap. Jego decyzje na dany temat zastępują ten wpis.

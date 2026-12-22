@@ -89,7 +89,7 @@ const stanGracza = () => json(`(() => { const ok = ${HAK}.wnetrze.fiz.gracz, h =
 
 try {
   const q = [args.query, `okretGracza=${okret}`, args.start === 'kosmos' ? 'stoczniaKlocki=wylaczona' : ''].filter(Boolean).join('&');
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?${q}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&${q}` });
   const t0 = Date.now();
   for (;;) {
     let s = null;

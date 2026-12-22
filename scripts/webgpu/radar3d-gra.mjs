@@ -221,7 +221,7 @@ async function sprawdzenia(idZly) {
 }
 
 try {
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?${[start, args.query].filter(Boolean).join('&')}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&${[start, args.query].filter(Boolean).join('&')}` });
   // start gry z etapami z kurtyny: nieudany start mówi, na czym stanął
   const t0 = Date.now(), limit = 1000 * (Number(args.limit) || 240);
   for (let etap = ''; ;) {

@@ -29,7 +29,7 @@ let zle = 0;
 const zdjecie = nazwa => screenshotPng(cdp, join(out, nazwa + '.png'));
 
 try {
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?planeta21=${tryb}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&planeta21=${tryb}` });
   if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 240000)) throw new Error('Gra nie wystartowała');
   const blad = await js('return h.error');
   if (blad) throw new Error('Gra: ' + blad);

@@ -143,7 +143,7 @@ function miary(zb, sekundy) {
 }
 
 try {
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?planeta21=ring&podejscieC=${pod}${args.query ? '&' + args.query : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&planeta21=ring&podejscieC=${pod}${args.query ? '&' + args.query : ''}` });
   raport.ladowanieMs = await gotowosc();
   console.log('gotowe po', raport.ladowanieMs, 'ms');
   if (args.ab) {

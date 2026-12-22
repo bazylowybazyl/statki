@@ -18,8 +18,9 @@ paths:
 
 ## Co jest (krok 1 planu, 2026-12-13)
 
-- `/gra.html` — kurtyna, potem od razu gra (bez menu): Atlas na szkielecie z płytami domyślnie przed tunelem R01 na ringu Ziemi (wariant C, podejście TUNEL). Po wyłączeniu stoczni w F2 wraca start przy ringu „Halo”
-  (na zachód od Ziemi, `ODSTEP_OD_RINGU` j. za zewnętrzną krawędzią ringu — poza zablokowana widzi start, nie za kulą), trzy
+- `/gra.html` — kurtyna, potem od razu gra (bez menu): Atlas przed bramą G0001 ringu Terra Novy nad dużą Ziemią (reguła
+  `duzy-uklad`). Dawny układ (F2): start przed tunelem R01, po wyłączeniu stoczni przy ringu „Halo”
+  (na zachód od Ziemi, `ODSTEP_OD_RINGU` j. za zewnętrzną krawędzią ringu), trzy
   kukły (Bellator, frachtowiec TN, Iron Skull), Słońce, planety, pas asteroid, niebo. W/S ciąg, A/D kurs, Q/E boki,
   Shift dopalacz, R/F pion, ↓↑ dziób jak drążek (reguła `naped-gry`), ←→ beczka, Spacja wyrównuje. Kółko — zoom, stuknięcie Alt — kamera
   zablokowana ↔ wolna (PPM obrót, ŚPM / Shift + PPM przesuw), LPM —
@@ -43,7 +44,7 @@ paths:
   kamery): x = X, y = −Y. Wysokość z wszędzie ta sama. Nowy kod, który przelicza między tymi układami —
   przez ten moduł, nie własnym `−y`.
 - `src/gra/mapaUkladu.js` — układ Sol jak stara gra (`buildSystemMap`, pas `BELT_DEFINITIONS`, `DEFAULT_PLANET_SCALE`,
-  skala układu ×N — gra domyślnie ×10: świat 120 mln j., Słońce w (6e7, 6e7), Ziemia 10,6 mln j. od Słońca;
+  skala układu ×N — dawny układ domyślnie ×10: świat 120 mln j., Słońce w (6e7, 6e7), Ziemia 10,6 mln j. od Słońca;
   `zbudujUklad` bez opcji — ×1, 12 mln j.; reguła `naped-gry`, § „Skala układu ×10”); kąty planet z ziarna `ZIARNO_STARTU` albo `?ziarno=` (bez zapisu — świat
   powtarzalny); `miejsceStartu` — punkt przy ringu Ziemi.
 - `src/gra/swiat.js` — start świata na Core3D w kolejności audytu (`docs/nowa-gra/AUDYT-swiat-obraz-2026-12-13.md` § 2.2):

@@ -52,7 +52,7 @@ function roznica(fa, fb) {
 const wymagaj = (ok, t) => { if (!ok) raport.bledy.push(t); console.log(`  ${ok ? 'ok  ' : 'ZLE '} ${t}`); };
 
 try {
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?planeta21=ring&podejscieC=KANAL${args.query ? `&${args.query}` : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&planeta21=ring&podejscieC=KANAL${args.query ? `&${args.query}` : ''}` });
   for (const t0 = Date.now(); ;) {
     let s = null;
     try { s = await json('(window.__gra ? { r: !!__gra.ready, e: __gra.error && String(__gra.error) } : null)', 20000); } catch { /* ładuje się */ }

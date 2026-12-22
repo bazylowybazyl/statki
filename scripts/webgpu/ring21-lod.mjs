@@ -113,7 +113,7 @@ const licznikSiatki = (nazwa, wartosc = null) => json(`(() => { const g = ${HAK}
 try {
   for (const pod of PODEJSCIA) {
     L.clear();
-    await cdp.send('Page.navigate', { url: `${base}/gra.html?planeta21=ring&podejscieC=${pod}${args.query ? '&' + args.query : ''}` });
+    await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&planeta21=ring&podejscieC=${pod}${args.query ? '&' + args.query : ''}` });
     const ms = await gotowosc();
     console.log(`\n== ${pod} (gotowe po ${ms} ms)`);
     await czekaj(3000);

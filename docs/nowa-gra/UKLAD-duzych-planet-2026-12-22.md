@@ -4,8 +4,9 @@ Zlecenie użytkownika z 22.12: „zespawnuj sesje do powiekszenia i dopasowania 
 Punkt wyjścia: audyt `AUDYT-planety-silnik21-2026-12-22.md`, ustalenia `swiat-1` … `swiat-14`, `m1`.
 
 Stan: etapy 1 (układ), 2 (podróż w 3D), 3 (lądowania na czterech ciałach w jednej grze) i 4 (ring Terra Novy przy dużej Ziemi
-i start gry przy nim) zrobione, za przełącznikiem F2 „Układ Słoneczny”. Dzisiejszy układ zostaje domyślny. Decyzja użytkownika
-z 22.12 o miejscu startu: „start przy ringu terra novy”.
+i start gry przy nim) zrobione. Decyzje użytkownika z 22.12: miejsce startu „start przy ringu terra novy”, potem „planety 21 - nowe -
+musza byc jako domyslne,w raz z nowym ringiem terra novy”. Duży układ jest domyślny, dawny („dzisiejszy” w tabelach niżej) zostaje pod F2
+„Układ Słoneczny”.
 Opis stanu i zasad: reguły `duzy-uklad` i `naped-gry` (wysokość w podróży).
 
 Skala orbit, pomniejszone olbrzymy, wielkość Słońca, Mars bez ringu i Planeta 21 poza tym układem to propozycje sesji. Użytkownik

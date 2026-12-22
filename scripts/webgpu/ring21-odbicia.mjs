@@ -55,7 +55,7 @@ async function naZmiane() {
 const zaDrogo = (gdzie, k, prog) => { if (Math.min(k.przyrost, k.dolnyPrzyrost) > prog) zle(`${gdzie}: +${k.przyrost} ms karty, w dolnym kwantylu +${k.dolnyPrzyrost} (próg ${prog}, kwartyle ${k.rozrzut})`); };
 try {
   const t0 = Date.now();
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?planeta21=ring&podejscieC=${PODEJSCIA[0]}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&planeta21=ring&podejscieC=${PODEJSCIA[0]}` });
   for (;;) {
     const s = await json(`(() => { const h = ${HAK}; return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null; })()`).catch(() => null);
     if (s?.error) throw new Error('strona: ' + s.error);

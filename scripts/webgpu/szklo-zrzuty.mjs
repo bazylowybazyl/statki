@@ -34,7 +34,7 @@ const PROBKA = `${HAK}.wnetrze.okr3d.obrazy.find((o) => o.okret.d.klucz === 'pro
 const stanSzyb = () => json(`(() => { const o = ${PROBKA}, s = o.partie.szyby; return s ? { siatka: s.siatka.visible, zlom: s.zlom ? s.zlom.siatka?.visible ?? null : null, lod: o.partie.lod } : null; })()`);
 try {
   const t0 = Date.now(), RING = SCENY.includes('ring'), OBOK = SCENY.includes('trafienia');   // strzał testowy pomija okręt gracza: próbka stoi obok
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?${RING ? 'planeta21=ring&podejscieC=OGRODY' : `probaSzkla=${args.proba || (OBOK ? 'obok' : 'gracz')}&stoczniaKlocki=wylaczona`}${args.query ? '&' + args.query : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&${RING ? 'planeta21=ring&podejscieC=OGRODY' : `probaSzkla=${args.proba || (OBOK ? 'obok' : 'gracz')}&stoczniaKlocki=wylaczona`}${args.query ? '&' + args.query : ''}` });
   for (;;) {
     let s = null; try { s = await json(`(() => { const h = ${HAK}; return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null; })()`, 20000); } catch { /* ładuje się */ }
     if (s?.error) throw new Error(`strona: ${s.error}`);

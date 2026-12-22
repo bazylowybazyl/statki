@@ -58,7 +58,7 @@ const ZOOM = H / 4800;
 
 async function start() {
   const query = [args.query || '', 'ai=0'].filter(Boolean).join('&');
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?${query}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&${query}` });
   const t0 = Date.now();
   for (;;) {
     let s = null;

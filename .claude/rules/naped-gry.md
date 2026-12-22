@@ -54,8 +54,9 @@ paths:
 
 ## Lot planetarny Atlasa
 
-- F2 → Lot planetarny → Zastosuj. Przełącznik tymczasowy czeka na wybór domyślnego startu i włączenia planet w układzie.
-  Wyłączony (domyślnie) pomija wypiek i obraz. Planeta 21 ze startem przy Ziemi dodaje cel podróży za zewnętrznym pasem.
+- F2 → Lot planetarny → Zastosuj wybiera ciało i miejsce startu. W domyślnym układzie dużych planet wyłączony zostawia start przy
+  ringu Ziemi, a teren mają wszystkie ciała z tabeli niżej (reguła `duzy-uklad`). Reszta punktu dotyczy dawnego układu (F2 „Układ
+  Słoneczny”): wyłączony (domyślnie) pomija wypiek i obraz. Planeta 21 ze startem przy Ziemi dodaje cel podróży za zewnętrznym pasem.
   Start nad Planetą 21 ustawia gracza 141 km nad Doliną Nery. Ten sam Atlas może wrócić przez TRAVEL TO.
   Opcja Terra Nova (`ring`) wybiera podejścia stoczniowe na wysokości 350 km i zapisuje je w osobnym polu.
   Dla startu nad doliną (`orbita`) lub ławicą (`lawica`) stocznia pomija własne ustawianie gracza.
@@ -432,7 +433,8 @@ paths:
 
 ## Skala układu ×10 (decyzja użytkownika 2026-12-14: „X10”)
 
-- STAN: gra buduje układ w skali ×10 (`SKALA_UKLADU_DOMYSLNA` = 10 w `src/gra/mapaUkladu.js` — domyślna przełącznika
+- STAN: sekcja dotyczy dawnego układu (F2 „Układ Słoneczny”); domyślny duży układ liczy własną skalę (reguła `duzy-uklad`). Dawny układ
+  powstaje w skali ×10 (`SKALA_UKLADU_DOMYSLNA` = 10 w `src/gra/mapaUkladu.js` — domyślna przełącznika
   „Skala układu”). Przełącznik ×1 / ×5 / ×10 (panel F2, `PRZELACZNIK_SKALI_UKLADU`, tryb `przeladuj`; reguła `gra-3d`,
   § „Przełączniki w grze”) zostaje do czasu, aż użytkownik obejrzy przeliczenie — potem do zdjęcia. `?orbity=N` — NADPISANIE dla narzędzi (wygrywa z zapisem, N z [1, 20]);
   narzędzie zrzutów bez `--query` gra w ×10, ×1 sprawdza `--query orbity=1`.

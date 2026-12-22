@@ -24,7 +24,7 @@ paths:
 
 ## Podejścia, bramy, miasto i montaż
 
-Ten sam ring stoi też nad Ziemią w układzie dużych planet, tam zaczyna się gra (reguła `duzy-uklad`). Nad Planetą 21: F2 → Planeta 21 → Terra Nova · ring 350 km nad Planetą 21 → Zastosuj. Po starcie F2 pozwala zmieniać podejście, a F9 je powtarza. `podejscieC.planeta21` trzyma ten wybór osobno od ziemskiego. Bezpośrednie podejście z kosmosu otwiera `/gra.html?planeta21=ring&podejscieC=BRAMA`. Niezależny start `orbita` zachowuje lot planetarny.
+Ten sam ring stoi też nad Ziemią w układzie dużych planet, tam zaczyna się gra (reguła `duzy-uklad`). Nad Planetą 21: F2 → Układ Słoneczny → Dawny i Lot planetarny → Terra Nova · ring 350 km nad Planetą 21 → Zastosuj. Po starcie F2 pozwala zmieniać podejście, a F9 je powtarza. `podejscieC.planeta21` trzyma ten wybór osobno od ziemskiego. Bezpośrednie podejście z kosmosu otwiera `/gra.html?ukladPlanet=dzisiejszy&planeta21=ring&podejscieC=BRAMA`. Niezależny start `orbita` zachowuje lot planetarny.
 
 - `BRAMA` i `WLOTNOC` ustawiają Atlasa na osi bramy G po dziennej i nocnej stronie. W przyspiesza. Na podwójnym czerwonym pasie dołożyć S, po zatrzymaniu puścić oba klawisze. Na turkusowym obrócić statek w kanale. Nad G0001 tablice wskazują w lewo R01 (A), w prawo H02 (D). Puścić obrót kilkanaście stopni przed wyrównaniem z kanałem. `REDA` pokazuje molo z boku, `SLUZA` startuje między terminalami, a `TRANSFER` patrzy od strony kanału.
 - Znaki hamowania zależą od prędkości zbliżania i położenia wobec osi wlotu. `BRAMA`, `SLUZA` i `WLOTNOC` prowadzą kamerę za rufą aż do ręcznej zmiany kadru. Obrót i hamowanie statku pozostają po stronie gracza.

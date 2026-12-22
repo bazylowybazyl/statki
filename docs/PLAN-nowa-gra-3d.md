@@ -175,6 +175,8 @@ Kto przejmuje prowadzenie: przeczytaj ten plik, potem pamięć `game-restart-on-
   gracza kotnroli statkow.”; statek: „dac mu mozliwosc wyboru statku? chyba nie, jakim statkiem zaczac? mysle ze mniejszy
   - potem go wrzucic w wiekszeog jak poleci vs baza”. Na pytanie, na którym ringu dzieje się misja (Terra Novy nad
   Planetą 21 czy Ziemi): „Terra Nova”.
+- 2026-12-22, DOMYŚLNY ŚWIAT: „planety 21 - nowe - musza byc jako domyslne,w raz z nowym ringiem terra novy.” Gra zaczyna się
+  w układzie dużych planet przed bramą ringu Terra Novy nad Ziemią (reguła `duzy-uklad`), dawny układ zostaje pod F2.
 
 ## 2. Stan (2026-12-13)
 

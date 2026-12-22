@@ -58,7 +58,7 @@ async function sprawdzKompilacje() {
   assert.equal(pipelineSync, 0, 'Kompilacje w grze ' + JSON.stringify(pipelineSyncNazwy));
 }
 async function uruchom(tryb) {
-  await cdp.send('Page.navigate', { url: base + '/gra.html?planeta21=' + tryb });
+  await cdp.send('Page.navigate', { url: base + '/gra.html?ukladPlanet=dzisiejszy&planeta21=' + tryb });
   assert(await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 200000), 'Start gry');
   assert.equal(await js('return h.error'),null);
   await js(`const device=window.Core3D.renderer.backend.device;

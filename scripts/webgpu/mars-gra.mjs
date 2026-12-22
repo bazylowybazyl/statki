@@ -129,7 +129,7 @@ try {
   const f2 = '&' + wybory.map(p => p.split('=').map(encodeURIComponent).join('=')).join('&');
   const strona = args.szybko ? 'scripts/webgpu/planeta-lotu/strona.html' : 'gra.html';
   const t0 = Date.now();
-  await cdp.send('Page.navigate', { url: `${base}/${strona}?planeta21=${tryb}${f2}${args.bez ? '&bez=' + encodeURIComponent(args.bez) : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/${strona}?ukladPlanet=dzisiejszy&planeta21=${tryb}${f2}${args.bez ? '&bez=' + encodeURIComponent(args.bez) : ''}` });
   if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 240000)) throw new Error('Gra nie wystartowała');
   const blad = await js('return h.error');
   if (blad) throw new Error('Gra: ' + blad);

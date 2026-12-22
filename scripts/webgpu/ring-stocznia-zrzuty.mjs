@@ -65,7 +65,7 @@ async function wczytaj(wartosc) {
   L.clear();
   // Test megastacji zaczyna przelot od C03 niezależnie od domyślnego startu gry.
   const brama = wartosc === 'C' && !args.r01 ? '&podejscieC=C03' : '';
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?stoczniaKlocki=${wartosc}${brama}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&stoczniaKlocki=${wartosc}${brama}` });
   const ms = await gotowosc();
   await czekaj(800);
   return ms;

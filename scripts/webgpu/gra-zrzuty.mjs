@@ -3166,7 +3166,7 @@ try {
     // (nadpisanie adresem tylko dla narzędzi); scena `tarcze` włącza je sama hakiem, `--tarcze wl` — wszystkie sceny z polami
     const zapytanie = [args.query, !/(^|&)tarcze=/.test(String(args.query || '')) ? `tarcze=${args.tarcze === 'wl' ? 'wl' : 'wyl'}` : ''].filter(Boolean).join('&');
     raport.zapytanie = zapytanie;
-    await cdp.send('Page.navigate', { url: `${base}/gra.html?${zapytanie}` });
+    await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&${zapytanie}` });
     raport.gotowoscMs = await gotowosc(HAK);
     const s0 = await json(`${HAK}.stats()`);
     raport.start = s0;

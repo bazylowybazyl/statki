@@ -30,7 +30,8 @@ paths:
   przemyslowe i strefa robotyczna. tak tez powinno byc” (2026-12-22). Styl Terra Novy to bryły i materiały. Bez domów,
   mieszkalnych okien, parków, ulic z autami i wież, które czytają się jak wieżowce.
   Czarny KOREK zostaje małej Ziemi i menu, w demie jest drugim stylem do porównania.
-- Dzisiejsza mała Ziemia z ringiem i start gry zostają bez zmian, dopóki użytkownik nie zdecyduje o podmianie.
+- Ta Ziemia z ringiem Terra Novy jest domyślna w grze (decyzja użytkownika 2026-12-22, reguła `duzy-uklad`). Mała Ziemia z ringiem
+  „Halo” zostaje w dawnym układzie pod F2 „Układ Słoneczny”.
 
 ## Dane
 

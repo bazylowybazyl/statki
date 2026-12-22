@@ -11,6 +11,7 @@ import { PLANETY_LOTU, strefaBezSkal, ukladZLotem } from '../src/gra/planeta21/p
 import { CIALA_LOTU, KRES } from '../src/game/planeta21/uklad.js';
 import { createBeltWorld } from '../src/game/beltWorld.js';
 import { utworzUklad } from '../src/gra/uklad.js';
+import { utworzRejestr } from '../src/gra/przelaczniki.js';
 import { podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni, PODEJSCIE_ZIEMI } from '../src/gra/stocznia/stanStoczni.js';
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { punktOrbity21 } from '../src/game/ringStocznia/orbita21.js';
@@ -63,9 +64,22 @@ test('duży układ: prawdziwe promienie ciał skalistych, olbrzymy większe od Z
   }
   // Planeta 21 nie należy do Układu Słonecznego
   assert.equal(zbudujDuzyUklad(ZIARNO_STARTU, 'ring').planeta21, undefined);
-  // przełącznik czeka na decyzję użytkownika: dzisiejszy układ zostaje domyślny i bez zmian
-  assert.equal(PRZELACZNIK_UKLADU.domyslna, 'dzisiejszy');
+  // dawny układ (F2) zostaje bez zmian
   assert.equal(zbudujUklad(ZIARNO_STARTU, { orbity: 10 }).planets.some((p) => p.ladowanie || p.ksiezyce), false);
+});
+
+test('duży układ jest domyślny, także gdy przeglądarka pamięta wybór sprzed zmiany domyślnej', () => {
+  const rejestr = (zapis, adres = '') => {
+    const m = { t: zapis && JSON.stringify(zapis), getItem: () => m.t ?? null, setItem: (_k, v) => { m.t = v; } };
+    return { m, R: utworzRejestr({ magazyn: m, adres }) };
+  };
+  assert.equal(rejestr(null).R.dodaj(PRZELACZNIK_UKLADU), 'duzy');
+  const { m, R } = rejestr({ ukladPlanet: 'dzisiejszy', orbity: 5 });
+  assert.equal(R.dodaj(PRZELACZNIK_UKLADU), 'duzy');
+  // nowy wybór dawnego układu w F2 działa po przeładowaniu, a narzędzia wybierają układ adresem
+  assert.ok(R.ustaw('ukladPlanet', 'dzisiejszy'));
+  assert.equal(utworzRejestr({ magazyn: m }).dodaj(PRZELACZNIK_UKLADU), 'dzisiejszy');
+  assert.equal(rejestr(null, '?ukladPlanet=dzisiejszy').R.dodaj(PRZELACZNIK_UKLADU), 'dzisiejszy');
 });
 
 test('duży układ: obraz, trasy i cele czytają te same ciała, start leży 400 km nad Ziemią poza wszystkimi strefami', () => {

@@ -44,7 +44,7 @@ async function seria(nazwa, chwile) {
   }
 }
 try {
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?planeta21=${tryb}${args.dawny ? '&pluskOkretu=dawny' : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&planeta21=${tryb}${args.dawny ? '&pluskOkretu=dawny' : ''}` });
   if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 240000)) throw new Error('Gra nie wystartowała');
   const blad = await js('return h.error');
   if (blad) throw new Error('Gra: ' + blad);

@@ -282,7 +282,7 @@ try {
   for (const gracz of new Set(bronie.map((b) => BRONIE[b].gracz))) {
     L.clear();
     const q = [args.query, `okretGracza=${gracz}`, `tarcze=${args.tarcze === 'wl' ? 'wl' : 'wyl'}`].filter(Boolean).join('&');
-    await cdp.send('Page.navigate', { url: `${base}/gra.html?${q}` });
+    await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&${q}` });
     if (!await waitFor(cdp, `!!(${HAK}?.ready || ${HAK}?.error)`, 180000)) throw new Error('strona nie wstała w 180 s');
     const e = await json(`${HAK}.error ? String(${HAK}.error) : null`);
     if (e) throw new Error(`strona: ${e}`);

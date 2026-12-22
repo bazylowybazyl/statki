@@ -39,7 +39,7 @@ async function zdjecie(nazwa) {
 }
 try {
   const t0 = Date.now();
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?planeta21=${tryb}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&planeta21=${tryb}` });
   if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 200000)) throw new Error('Gra nie wystartowała');
   raport.startMs = Date.now() - t0;
   const blad = await js('return h.error');

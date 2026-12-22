@@ -25,9 +25,11 @@ import { lukBramy21, WLOT_21 } from '../game/ringStocznia/bramy21.js';
 import { wymiaryStoczni } from '../game/ringStocznia/ukladStoczni.js';
 
 export const PRZELACZNIK_UKLADU = Object.freeze({
-  id: 'ukladPlanet', nazwa: 'Układ Słoneczny', krotko: 'układ', tryb: 'przeladuj', domyslna: 'dzisiejszy',
+  id: 'ukladPlanet', nazwa: 'Układ Słoneczny', krotko: 'układ', tryb: 'przeladuj', domyslna: 'duzy',
+  // Osobne pole zapisu: wybór zapamiętany przed 2026-12-22, gdy domyślne były małe planety, nie cofa gry do nich.
+  poleZapisu: 'ukladPlanet.duzeDomyslne',
   opis: 'W dużym układzie Merkury, Wenus, Ziemia, Luna i Mars stoją razem w prawdziwej wielkości. Olbrzymy są mniejsze niż naprawdę, ale większe od Ziemi. Gra zaczyna się przy ringu Terra Novy nad Ziemią. Na Marsie, Ziemi, Merkurym i Lunie można lądować w jednej grze. Podróże trwają tyle co dotąd. Skala układu i Planeta 21 tu nie działają.',
-  opcje: [{ wartosc: 'dzisiejszy', etykieta: 'Dzisiejszy · małe planety' }, { wartosc: 'duzy', etykieta: 'Duże planety' }]
+  opcje: [{ wartosc: 'duzy', etykieta: 'Duże planety · ring Terra Novy' }, { wartosc: 'dzisiejszy', etykieta: 'Dawny · małe planety', krotko: 'dawny' }]
 });
 
 const R_ZIEMI = CIALA_LOTU.earth.R;

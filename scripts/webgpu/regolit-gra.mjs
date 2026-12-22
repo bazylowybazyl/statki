@@ -55,7 +55,7 @@ async function ustawNad(wys, kamera) {
 const wolna = k => `h.kamera({tryb:'wolna',kat:${k.kat},az:${k.az},przes:[0,0,0],zoom:innerHeight/${k.pole}});`;
 try {
   const t0 = Date.now(), f2 = args.f2 ? '&' + String(args.f2).split(',').map(p => p.split('=').map(encodeURIComponent).join('=')).join('&') : '';
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?planeta21=${tryb}${f2}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&planeta21=${tryb}${f2}` });
   if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 200000)) throw new Error('Gra nie wystartowała');
   raport.startMs = Date.now() - t0;
   const blad = await js('return h.error');

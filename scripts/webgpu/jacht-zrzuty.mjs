@@ -53,7 +53,7 @@ const szyby = () => json(`(() => { const o = ${OKRET}, s = [0, 0, 0, 0]; o.d.M.k
 
 try {
   const t0 = Date.now();
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?${WROG ? '' : 'okretGracza=jacht-tn&'}stoczniaKlocki=wylaczona&tarcze=${SCENY.includes('tarcza') ? 'wl' : 'wyl'}${args.query ? `&${args.query}` : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&${WROG ? '' : 'okretGracza=jacht-tn&'}stoczniaKlocki=wylaczona&tarcze=${SCENY.includes('tarcza') ? 'wl' : 'wyl'}${args.query ? `&${args.query}` : ''}` });
   for (;;) {
     let s = null;
     try { s = await json(`(() => { const h = ${HAK}; return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null; })()`, 20000); } catch { /* ładuje się */ }
