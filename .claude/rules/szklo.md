@@ -50,7 +50,9 @@ paths:
 ## Budynki
 
 - Oranżerie ringu Terra Novy: `src/3d/ringStocznia/szkloOranzerii.js` (instancje w osiach miasta, konstrukcja rysowana na
-  płaszczyźnie tafli, ciepłe arkady w odbiciu przez `otoczenie`). Wzór dla kolejnych: kopuła, atrium, hala ze świetlikiem.
+  płaszczyźnie tafli, w odbiciu przez `otoczenie` arkady kanału i okna pierzei naprzeciwko). Wzór dla kolejnych: kopuła, atrium, hala ze świetlikiem.
+- Szkło w mieście potrzebuje CO odbijać: samo niebo w przepisie jest prawie czarne i nocą szyba znika. `otoczenie(R, P)` daje
+  proste, wygładzone światła okolicy, a pochylenie tafli o ~0,01 rad łamie odbicie na szprosach — po tym oko poznaje szkło.
 - Zamknięta bryła szkła → `mat.side = FrontSide`; pojedynczy arkusz → domyślne obie strony w jednym rysunku.
 - Zwykłych okien (malowanych w teksturze i shaderze elewacji) NIE zamieniać na przezroczyste: tysiące nakładających się
   rysunków przezroczystych i nic do oglądania za nimi.
@@ -66,4 +68,8 @@ paths:
 ## Jak sprawdzić
 
 - `node --test tests/szklo.test.mjs`; gra: `node scripts/webgpu/szklo-zrzuty.mjs --sceny slonce,tla,warianty,cien,trafienia,koszt`
-  i osobno `--sceny ring`. Kąty haka `__gra.kamera` są w STOPNIACH (`kat` od pionu).
+  (z `trafienia` próbka stoi obok: strzał testowy `__gra.strzal` pomija okręt gracza; przesunięcia w osiach kadłuba, tarcze
+  wyłączone) i osobno `--sceny ring` (`--podejscia OGRODY,WIECZOR,DEPTAK`). Kąty haka `__gra.kamera` są w STOPNIACH (`kat` od
+  pionu). Ring nad Planetą 21 w świeżym worktree potrzebuje `dema/budynki-miasta/drzewa-liscie/` (poza gitem) — bez niego
+  strona pada na „Unexpected token '<'”.
+- Koszt: szyby okrętu = jeden rysunek (drugi, gdy odpadła szyba leci); czas karty dachu próbki na pół ekranu ~0,02 ms.

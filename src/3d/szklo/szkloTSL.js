@@ -25,7 +25,7 @@ export const NASTAWY_SZKLA = Object.freeze({
   przydymienie: wspolny(0.0),   // dodatkowe przydymienie wszystkich szyb
   slonce: wspolny(1.0),         // odblask Słońca
   sufitSlonca: wspolny(7.0),    // największa jasność odblasku (HDR — bloom robi z niego iskrę)
-  niebo: wspolny(1.0),          // odbicie nieba
+  niebo: wspolny(1.5),          // odbicie nieba
   planeta: wspolny(1.0),        // odbicie tarczy planety
   umbra: wspolny(0.12)          // ile odbicia nieba zostaje w pełnym cieniu ciała
 });

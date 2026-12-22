@@ -2,8 +2,8 @@
 // Budynek dokłada do przepisu dwie rzeczy: co widać w odbiciu poza niebem (ciepłe arkady kanału) i konstrukcję
 // (krokwie, rygle, portale), którą rysuje na płaszczyźnie tafli — bez dodatkowej geometrii.
 import * as T from 'three/webgpu';
-import { Fn, attribute, cross, dot, float, floor, fract, max, mix, normalGeometry, normalize, positionGeometry, sin,
-  smoothstep, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cross, dot, clamp, float, floor, fract, fwidth, max, mix, normalGeometry, normalize, positionGeometry, sin,
+  smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
 import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { materialSzkla } from '../szklo/szkloTSL.js';
 import { RODZAJE_SZKLA } from '../szklo/rodzaje.js';
@@ -24,10 +24,19 @@ export function szkloOranzerii(L) {
   })();
   const mat=materialSzkla({ nazwa:'Terra Nova / szyby oranżerii', L, N, P:pozycjaWzglOka(), odcien:R.odcien, przydymienie:R.przydymienie,
     sila:R.sila, sufit:R.sufit, chropowatosc:R.chropowatosc,
-    otoczenie:(odb)=>{
-      const v=dot(odb,Z).toVar(), u=dot(odb,X).mul(270).add(p.x);
+    otoczenie:(odb,poz)=>{
+      const v=float(0).toVar(), u=float(0).toVar(); v.assign(dot(odb,Z)); u.assign(dot(odb,X).mul(270).add(p.x));
       const arkady=smoothstep(-.77,.04,v).mul(smoothstep(.04,.31,v).oneMinus());
-      return vec3(1,.477,.136).mul(arkady).mul(pasekTN(v.mul(125).add(p.z),38,2.1).mul(.9).add(pasekTN(u,49,9.3).mul(.5)).add(.12));
+      // pierzeje naprzeciwko: piętra i okna, część zgaszona; odbicie przeskakuje na każdej tafli (inne pochylenie w ramie)
+      const pietro=float(0).toVar(), okno=float(0).toVar(); pietro.assign(v.mul(210).add(p.z)); okno.assign(u.mul(1.6));
+      const szum=los(floor(okno.div(9)),floor(pietro.div(6.5))), drobno=clamp(max(fwidth(okno).div(9),fwidth(pietro).div(6.5)).mul(1.6),0,1);
+      const pali=mix(step(.42,szum),float(.58),drobno), chlod=mix(step(.86,szum),float(.14),drobno);
+      const szyba=pasekTN(okno.add(4.5),9,6.4).mul(pasekTN(pietro.add(3.25),6.5,3.6));
+      const sciana=smoothstep(-.02,.05,v).mul(smoothstep(.5,.78,v).oneMinus());
+      const dzien=luminancjaWidocznosci(widocznoscSlonca3D(poz));
+      const pierzeja=mix(vec3(1.5,.92,.44),vec3(.72,1.02,1.25),chlod).mul(szyba.mul(pali)).add(vec3(.055,.06,.07)).add(vec3(.30,.27,.23).mul(dzien));
+      return vec3(1,.477,.136).mul(arkady).mul(pasekTN(v.mul(125).add(p.z),38,2.1).mul(.9).add(pasekTN(u,49,9.3).mul(.5)).add(.12))
+        .add(pierzeja.mul(sciana));
     } });
   const szyba=mat.fragmentNode;
   mat.fragmentNode=Fn(()=>{

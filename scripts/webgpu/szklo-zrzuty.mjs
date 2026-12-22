@@ -25,12 +25,16 @@ const json = async (w, t = 60000) => JSON.parse(await evaluate(cdp, `(async () =
 const klatki = (n) => json(`${HAK}.runFrames(${n})`);
 const czekaj = async (ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) await klatki(3); };
 const zrzut = async (n) => { await screenshotPng(cdp, join(out, `${n}.png`)); raport.zrzuty.push(n); };
-const wolna = (az, kat, zoom, przes = [0, 0, 0]) => json(`${HAK}.kamera({ tryb: 'wolna', az: ${az}, kat: ${kat}, zoom: ${zoom}, przes: [${przes}] })`);
+const wolna = async (az, kat, zoom, przes = [0, 0, 0]) => {   // przes od środka próbki, także gdy stoi obok gracza
+  const d = await json(`(() => { const F = ${HAK}.wnetrze.okr3d.fiz, p = ${PROBKA}.okret.model.bodies[0].pos, g = F.gracz.model.bodies[0].pos; return [p.x - g.x, p.y - g.y, p.z - g.z]; })()`);
+  return json(`${HAK}.kamera({ tryb: 'wolna', az: ${az}, kat: ${kat}, zoom: ${zoom}, przes: [${przes.map((v, i) => v + d[i])}] })`);
+};
 const gra = (zoom) => json(`${HAK}.kamera({ tryb: 'zablokowana', zoom: ${zoom} })`);
-const stanSzyb = () => json(`(() => { const o = ${HAK}.wnetrze.okr3d.obrazGracza(), s = o.partie.szyby; return s ? { siatka: s.siatka.visible, zlom: s.zlom ? s.zlom.siatka?.visible ?? null : null, lod: o.partie.lod } : null; })()`);
+const PROBKA = `${HAK}.wnetrze.okr3d.obrazy.find((o) => o.okret.d.klucz === 'proba-szkla')`;
+const stanSzyb = () => json(`(() => { const o = ${PROBKA}, s = o.partie.szyby; return s ? { siatka: s.siatka.visible, zlom: s.zlom ? s.zlom.siatka?.visible ?? null : null, lod: o.partie.lod } : null; })()`);
 try {
-  const t0 = Date.now(), RING = SCENY.includes('ring');
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?${RING ? 'planeta21=ring&podejscieC=OGRODY' : `probaSzkla=${args.proba || 'gracz'}&stoczniaKlocki=wylaczona`}${args.query ? '&' + args.query : ''}` });
+  const t0 = Date.now(), RING = SCENY.includes('ring'), OBOK = SCENY.includes('trafienia');   // strzał testowy pomija okręt gracza: próbka stoi obok
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?${RING ? 'planeta21=ring&podejscieC=OGRODY' : `probaSzkla=${args.proba || (OBOK ? 'obok' : 'gracz')}&stoczniaKlocki=wylaczona`}${args.query ? '&' + args.query : ''}` });
   for (;;) {
     let s = null; try { s = await json(`(() => { const h = ${HAK}; return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null; })()`, 20000); } catch { /* ładuje się */ }
     if (s?.error) throw new Error(`strona: ${s.error}`);
@@ -46,14 +50,15 @@ try {
     const P = { 1: [], 0: [] }, R = {};
     for (let r = 0; r < Number(args.rundy || 4); r++) for (const w of r % 2 ? [0, 1] : [1, 0]) {
       await przelacz(w); await czekaj(400);
-      for (let i = 0; i < 14; i++) { await sleep(90); const k = await json(`(() => { const C = ${HAK}.wnetrze.Core3D, t = C.lastFrameRenderInfo?.total; return [C.gpuFrameMs, t?.drawCalls, t?.triangles]; })()`); P[w].push(k[0]); R[w] = k.slice(1); }
+      for (let i = 0; i < 14; i++) { await sleep(90); const k = await json(`(() => { const C = ${HAK}.wnetrze.Core3D, t = C.lastFrameRenderInfo?.total; return [C.gpuFrameMs, t?.calls, t?.triangles]; })()`); P[w].push(k[0]); R[w] = k.slice(1); }
     }
     await przelacz(1);
     return { ze: { mediana: q(P[1], .5), dolny: q(P[1], .1), rysunki: R[1] }, bez: { mediana: q(P[0], .5), dolny: q(P[0], .1), rysunki: R[0] } };
   };
+  const pokaz = (w) => json(`(() => { const s = ${PROBKA}.partie.szyby.siatka; s.layers.mask = ${w} ? 1 : 0; return 1; })()`);
   if (RING) {
     const szklo = (v) => json(`(${HAK}.przelaczniki.ustaw('szkloRingu', '${v}'), 1)`);
-    for (const pod of ['OGRODY', 'WIECZOR', 'DEPTAK']) {
+    for (const pod of (args.podejscia || 'OGRODY,WIECZOR,DEPTAK').split(',')) {
       if (pod !== 'OGRODY') { await json(`${HAK}.ustaw({ pauza: false })`); await json(`(${HAK}.przelaczniki.ustaw('podejscieC', '${pod}'), 1)`); }
       await czekaj(3500); await json(`${HAK}.ustaw({ pauza: true })`); await czekaj(300);
       for (const v of ['nowe', 'dawne']) { await szklo(v); await klatki(6); await zrzut(`6-ring-${pod}-${v}`); }
@@ -70,7 +75,9 @@ try {
   const ciemno = async () => { await json(`${HAK}.ustawGracza('earth', ${ux * E.R * 2.2}, ${uy * E.R * 2.2}, 0, 0)`); await czekaj(500); };
   const maly = async (n, p) => { await czekaj(350); await zrzut(`${p}-${n}`); };
   await jasno();
+  if (OBOK) { for (let i = 0; i < 60 && !await json(`!!${PROBKA}`); i++) await czekaj(200); await json(`(${HAK}.przelaczniki.ustaw('tarcze', 'wyl'), 1)`); await czekaj(600); }
   raport.szyby = await stanSzyb();
+  raport.siatkiOkretow = await json(`${HAK}.wnetrze.okr3d.obrazy.map((o) => [o.okret.d.klucz, !!o.partie.szyby, o.partie.grupa.children.length])`);
   if (SCENY.includes('slonce')) {
     await gra(2.6); await maly('gra40', '1-slonce');
     await wolna(28, 58, 3.2); await maly('wolna58', '1-slonce');
@@ -86,9 +93,9 @@ try {
     await json(`(${HAK}.przelaczniki.ustaw('szklo', '${v}'), 1)`); await wolna(28, 56, 4); await maly(v, '3-wariant');
   }
   await json(`(${HAK}.przelaczniki.ustaw('szklo', 'czyste'), 1)`);
+  if (SCENY.includes('warianty')) { await klatki(4); await pokaz(0); await klatki(4); await zrzut('3-wariant-bez-szkla'); await pokaz(1); }
   if (SCENY.includes('koszt')) {
     await wolna(28, 45, 4.2); await czekaj(600);
-    const pokaz = (w) => json(`(() => { const s = ${HAK}.wnetrze.okr3d.obrazGracza().partie.szyby.siatka; s.layers.mask = ${w} ? 1 : 0; return 1; })()`);
     raport.koszt = await koszt(pokaz);
     console.log('koszt', JSON.stringify(raport.koszt));
   }
@@ -98,12 +105,19 @@ try {
     await jasno();
   }
   if (SCENY.includes('trafienia')) {
-    const kadr = async (n) => { await zrzut(`5-trafienie-${n}`); };
-    await wolna(28, 56, 4); await czekaj(500); await kadr('0-przed');
-    const cel = 'proba-szkla';
-    for (const [dx, dy] of [[-40, 10], [60, -20]]) await json(`${HAK}.strzal('ciezka', { cel: '${cel}', dx: ${dx}, dy: ${dy} })`);
-    await klatki(8); await kadr('1-tuz-po'); await czekaj(500); await kadr('2-pol-sekundy');
-    await json(`${HAK}.strzal('rakieta', { cel: '${cel}', dx: 10, dy: 0 })`); await czekaj(900); await kadr('3-rakieta');
+    const kadr = (n) => zrzut(`5-trafienie-${n}`), strzaly = raport.strzaly = [];
+    // przesunięcia i kąt kamery w osiach kadłuba (próbka stoi obrócona)
+    const osie = () => json(`(() => { const R = ${PROBKA}.okret.model.ramaM.R; return [R[0], R[1], R[3], R[4]]; })()`);
+    const swiat = (R, x, y) => [R[0] * x + R[1] * y, R[2] * x + R[3] * y];
+    const strzal = async (bron, x, y) => { const [dx, dy] = swiat(await osie(), x, y); strzaly.push(await json(`${HAK}.strzal('${bron}', { cel: 'proba-szkla', dx: ${dx}, dy: ${dy} })`)); };
+    const ujecie = async () => { const R = await osie(); return wolna(Math.atan2(R[2], R[0]) * 180 / Math.PI + 24, 50, 5, [...swiat(R, 0, 5), 0]); };
+    const stan = () => json(`(() => { const o = ${PROBKA}, T = o.okret.stan; return { wolne: (T.wolne || []).length, zlom: o.partie.szyby?.zlom?.siatka?.visible ?? null }; })()`);
+    await ujecie(); await czekaj(500); await kadr('0-przed');
+    for (const [x, y] of [[-60, 25], [-20, 30], [30, 25]]) await strzal('lekka', x, y);
+    await czekaj(600); await ujecie(); await klatki(2); await kadr('1-lekka'); strzaly.push(await stan());
+    await strzal('ciezka', -40, 10); await klatki(5); await kadr('2-ciezka'); await czekaj(350); await ujecie(); await klatki(2); await kadr('3-po-chwili'); strzaly.push(await stan());
+    await strzal('rakieta', 80, 30); await czekaj(500); await ujecie(); await klatki(2); await kadr('4-rakieta'); strzaly.push(await stan());
+    await czekaj(1200); await ujecie(); await klatki(2); await kadr('5-odlot');
     raport.poTrafieniach = await stanSzyb();
   }
   }

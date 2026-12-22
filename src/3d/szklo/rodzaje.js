@@ -11,11 +11,11 @@
  */
 export const RODZAJE_SZKLA = Object.freeze({
   // jacht „Stella Nova”: szklany dach (TN • szyba), burty (szyba_b), przydymione pasy okien (szyba_c)
-  szyba: Object.freeze({ odcien: [0.90, 0.955, 0.970], przydymienie: 0.04, sila: 0.85, sufit: 0.34, chropowatosc: 0.05, tafla: 0.012 }),
+  szyba: Object.freeze({ odcien: [0.90, 0.955, 0.970], przydymienie: 0.05, sila: 1.15, sufit: 0.38, chropowatosc: 0.05, tafla: 0.012 }),
   szyba_b: Object.freeze({ odcien: [0.79, 0.82, 0.87], przydymienie: 0.10, sila: 1.0, sufit: 0.42, chropowatosc: 0.05, tafla: 0.010 }),
   szyba_c: Object.freeze({ odcien: [0.62, 0.73, 0.78], przydymienie: 0.30, sila: 1.0, sufit: 0.48, chropowatosc: 0.06, tafla: 0.008 }),
   // oranżerie i hale peronów ringu: jasne tafle w stalowych ramach
-  galeria: Object.freeze({ odcien: [0.88, 0.95, 0.94], przydymienie: 0.05, sila: 1.0, sufit: 0.46, chropowatosc: 0.045, tafla: 0.010 })
+  galeria: Object.freeze({ odcien: [0.88, 0.95, 0.94], przydymienie: 0.05, sila: 1.7, sufit: 0.46, chropowatosc: 0.045, tafla: 0.010 })
 });
 
 const liczba = (v, d, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);

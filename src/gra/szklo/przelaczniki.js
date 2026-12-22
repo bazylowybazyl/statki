@@ -17,9 +17,9 @@ export const PRZELACZNIK_SZKLA_RINGU = Object.freeze({
 
 /** Nastawy przepisu (`src/3d/szklo/szkloTSL.js`) dla opcji przełącznika. */
 export const WYGLADY_SZKLA = Object.freeze({
-  czyste: Object.freeze({ odbicie: 1, przydymienie: 0 }),
-  przydymione: Object.freeze({ odbicie: 1, przydymienie: 0.35 }),
-  lustrzane: Object.freeze({ odbicie: 2.2, przydymienie: 0.1 })
+  czyste: Object.freeze({ odbicie: 1, przydymienie: 0, niebo: 1.5 }),
+  przydymione: Object.freeze({ odbicie: 1.2, przydymienie: 0.55, niebo: 1.5 }),
+  lustrzane: Object.freeze({ odbicie: 2.8, przydymienie: 0.1, niebo: 3 })
 });
 
 export const PRZELACZNIK_PROBY_SZKLA = Object.freeze({
