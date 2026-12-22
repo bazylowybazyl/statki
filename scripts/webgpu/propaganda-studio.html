@@ -1,0 +1,41 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><base href="/"><title>Propaganda — studio (narzędzie)</title><style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style></head><body>
+<script type="module">
+// Studio narzędziowe modułu propagandy: te same siatki i materiały co w grze, bez ringu — szybkie zrzuty plansz, wieży i hologramu
+// (scripts/webgpu/propaganda-studio.mjs). Własny renderer tylko tutaj; gra rysuje przez Core3D.
+import * as THREE from 'three/webgpu';
+import { texture, uniform, uv, vec2, vec4 } from 'three/tsl';
+import { Propaganda3D } from '/src/3d/propaganda/propaganda3D.js';
+import { utworzFilmy } from '/src/gra/propaganda/filmy.js';
+import { cienCialUniforms } from '/src/3d/slonce/cienCial.js';
+const S = window.__studio = { gotowe: false, blad: null };
+try {
+  const r = new THREE.WebGPURenderer({ antialias: true }); r.highPrecision = true; await r.init(); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(r.domElement);
+  const scena = new THREE.Scene(), kam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 5, 60000), kroki = []; kam.up.set(0, 0, 1); let ms = 1000;
+  const core = { renderer: r, scene: scena, cameraPersp: kam, addFxStep: (k) => kroki.push(k), frameNowMs: () => ms, getMaxAnisotropy: () => 8 };
+  const slonce = uniform(new THREE.Vector3(.35, .55, .76).normalize()), filmy = utworzFilmy('/');
+  const kanaly = [{ frakcja: 'terra_nova', ramowka: ['razem'] }, { frakcja: 'terra_nova', ramowka: ['pamiec'] }, { frakcja: 'terra_nova', ramowka: ['flota'] }, { frakcja: 'mars_yards' }];
+  const p = await new Propaganda3D({ core, slonce, filmy, kanaly }).wczytaj('/assets/propaganda/'); p.wysokoscOkna = innerHeight;
+  const w = p.dodajNosnik({ rodzaj: 'wieza', x: 0, y: 0, z: 0, kurs: 0, kanal: 0 }); p.dodajNosnik({ rodzaj: 'projektor', x: 2600, y: 0, z: 0, kurs: 0, hologram: 'strazniczka' }); await p.start().gotowe; await filmy.gotowe('flota-tn');
+  r.render(scena, kam);                                 // pierwszy rysunek renderera (pułapka 45)
+  const klatkaFilmu = async (t) => { const v = filmy.tekstura('flota-tn').image; v.pause(); v.currentTime = Math.min(t, 8.9); await new Promise((ok) => v.requestVideoFrameCallback(ok)); filmy.graj = () => {}; };
+  // plansza na cały ekran: podgląd kanału atlasu
+  const kk = uniform(new THREE.Vector4()), qm = new THREE.MeshBasicNodeMaterial(); qm.toneMapped = false; { const t = uv(); qm.colorNode = texture(p.telebim.cel.texture, vec2(kk.x.add(t.x.mul(kk.z)), kk.y.sub(kk.w).add(t.y.mul(kk.w)))); } const kwad = new THREE.QuadMesh(qm);
+  const klatka = () => { for (const k of kroki) k.update(); };
+  Object.assign(S, { p, scena, kam, slonce, cien: cienCialUniforms,
+    async plansza(nr, t) { const k = p.nadawca.kanaly[nr]; p.nadawca.krok = () => { k.czas = t; return p.nadawca.kanaly; }; ms = 1000 + 4000 * t; p.t0 = 1; if (p.nadawca.kanaly[nr].spot === 'flota') await klatkaFilmu(t);
+      p.telebim.ostatni = -1e9; kam.position.set(0, 1500, 500); kam.lookAt(0, 0, 500); kam.updateMatrixWorld(true); klatka(); const c = p.telebim.komorki[nr]; kk.value.set(c.x, 1 - c.y, c.z, c.w); r.toneMapping = THREE.NoToneMapping; kwad.render(r); await r.backend.device.queue.onSubmittedWorkDone(); r.toneMapping = THREE.ACESFilmicToneMapping; return 1; },
+    async widok({ oko, cel, kanal = 0, t = 7, noc = false, fov = 50, holo = 1 }) { if (kanal === 2) await klatkaFilmu(t); p.przestaw(w, { kanal }); p.nadawca.krok = () => { for (const k of p.nadawca.kanaly) k.czas = t; return p.nadawca.kanaly; }; ms = 1000 + 1000 * (t + 20); p.t0 = 1; p.holoStart = 20 + t - 4.5 * holo;
+      scena.background = new THREE.Color(noc ? 0x04070c : 0x24384f); cienStan(noc); kam.fov = fov; kam.position.set(...oko); kam.lookAt(...cel); kam.updateProjectionMatrix(); kam.updateMatrixWorld(true); p.telebim.ostatni = -1e9; for (let i = 0; i < 2; i++) { klatka(); r.render(scena, kam); } await r.backend.device.queue.onSubmittedWorkDone(); return p.stan; } });
+  /** Koszt [ms]: klatka z propagandą, bez niej i z odświeżeniem telebimu, na zmianę (mediana i minimum czasu do końca pracy karty). */
+  S.koszt = async (n = 60) => {
+    await S.widok({ oko: [900, 1900, 420], cel: [600, 0, 480], noc: true }); const w = { bez: [], z: [], odswiezenie: [], cpu: [] }, kon = () => r.backend.device.queue.onSubmittedWorkDone();
+    for (let i = 0; i < n; i++) for (const tryb of ['bez', 'z', 'odswiezenie']) {
+      p.grupa.visible = tryb !== 'bez'; p.telebim.ostatni = tryb === 'odswiezenie' ? -1e9 : p.teraz; await kon(); const t0 = performance.now(); if (tryb !== 'bez') klatka(); const t1 = performance.now(); r.render(scena, kam); await kon(); w[tryb].push(performance.now() - t0); if (tryb === 'z') w.cpu.push(t1 - t0);
+    }
+    p.grupa.visible = true; const q = (a) => { a.sort((x, y) => x - y); return [+a[a.length >> 1].toFixed(3), +a[0].toFixed(3)]; }; return JSON.stringify({ klatek: n, bez: q(w.bez), z: q(w.z), odswiezenie: q(w.odswiezenie), cpuKroku: q(w.cpu) });
+  };
+  // noc: Słońce zasłonięte jedną wielką kulą (te same uniformy, którymi Core3D podaje cień planety)
+  function cienStan(noc) { const d = new THREE.Vector3(.35, .55, .76).normalize(), U = cienCialUniforms; U.wlaczony.value = noc ? 1 : 0; U.slonce.value.set(d.x * 1e7, d.y * 1e7, d.z * 1e7, 1e5); U.cialo[0].value.set(d.x * 1e6, d.y * 1e6, d.z * 1e6, noc ? 5e5 : 0); }
+  S.gotowe = true;
+} catch (e) { S.blad = String(e?.stack || e); console.error(e); }
+</script></body></html>
