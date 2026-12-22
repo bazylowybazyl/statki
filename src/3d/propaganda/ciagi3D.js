@@ -2,6 +2,7 @@
 // (src/game/propaganda/ukladCiagow.js: `ustaw(sOka)` + `listy`), treść z danych src/data/propagandaCiagi.js. Wszystkie ekrany to jeden graf
 // materiału i dwie tekstury wspólne z hasłami; w klatce zmieniają się tylko uniformy, listy instancji co sektor (1892 m).
 //   const c = new Ciagi3D({ core, U, blacha, biura, frakcja: 'terra_nova', srodek: { x, y }, orbita, uklad });
+//   `dach: () => bool` — czy strop tunelu jest w kadrze (nośniki z `dach` w danych znikają razem z nim)
 //   await c.wczytaj('/assets/propaganda/'); c.dodajDo(grupa); w kroku: c.krok(t, kamera);  c.reakcja({ typ: 'alarm', s }) | null
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -17,6 +18,7 @@ const REKORD = 8, mod1 = (x) => x - Math.floor(x), TRESCI = Object.entries(TRESC
 /** Nośniki, których szkło kładzie się na okna budynku. */
 const RODZAJ_PALACU = ['Helios', 'Forum', 'Selene'], PALACE = new Set(RODZAJ_PALACU);
 const PREDKOSC_ALARMU = 5200;
+let nrBufora = 0;
 
 /** Geometria z pliku: UV (glTF, v w dół) → atrybut `lico` (metry, 0…1, wysokość) dla szkła albo (łuna, metry, 0) dla ramy. */
 function zLicem(g, wys) { const uv = g.attributes.uv, n = uv.count, d = new Float32Array(n * 3); for (let i = 0; i < n; i++) { d[i * 3] = uv.getX(i); d[i * 3 + 1] = uv.getY(i); d[i * 3 + 2] = wys; } g.setAttribute('lico', new THREE.BufferAttribute(d, 3)); g.deleteAttribute('uv'); return g; }
@@ -25,8 +27,8 @@ function zLicem(g, wys) { const uv = g.attributes.uv, n = uv.count, d = new Floa
 export const wczytajObraz = (core, baza, n) => new Promise((ok, zle) => { const t = loadTexture(baza + n, () => { Object.assign(t, { name: `propaganda ${n}`, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: Math.min(8, core.getMaxAnisotropy?.() || 8) }); t.needsUpdate = true; ok(t); }, zle); });
 
 export class Ciagi3D {
-  constructor({ core, U, blacha, biura, frakcja = 'terra_nova', srodek, orbita, uklad }) {
-    Object.assign(this, { core, U, blacha, biura, frakcja, srodek, orbita: orbita, uklad }); this.C = uniformyCiagow(); this.partie = {}; this.siatki = []; this.sOka = null; this.okret = '';
+  constructor({ core, U, blacha, biura, frakcja = 'terra_nova', srodek, orbita, uklad, dach = null }) {
+    Object.assign(this, { core, U, blacha, biura, frakcja, srodek, orbita: orbita, uklad, dach }); this.jestDach = true; this.C = uniformyCiagow(); this.partie = {}; this.siatki = []; this.sOka = null; this.okret = '';
     this.reakcjaStan = null; this.przejscie = null; this.stan = { moduly: 0, trojkaty: 0, przebudowy: 0, sektor: NaN };
     if (TRESCI.length > TRESCI_MAX) throw new Error('propaganda: za dużo treści ciągów');
     // wysokość ekranu dla każdej treści: z pierwszego ciągu, który ją pokazuje (taśma skaluje się do wysokości)
@@ -47,14 +49,16 @@ export class Ciagi3D {
   }
   _partia(nazwa, zrodlo, mat, kolejnosc) {
     const g = new THREE.InstancedBufferGeometry(); g.setIndex(zrodlo.index); for (const [k, a] of Object.entries(zrodlo.attributes)) g.setAttribute(k, a); g.instanceCount = 0;
-    const s = new THREE.Mesh(g, mat); s.name = `Propaganda:Ciąg:${nazwa}`; s.frustumCulled = false; s.renderOrder = kolejnosc; s.visible = false; this.siatki.push(s); const p = this.partie[nazwa] = { siatka: s, n: 0, ile: 0, dane: null }; this._miejsce(p, 16); return p;
+    const s = new THREE.Mesh(g, mat); s.name = `Propaganda:Ciąg:${nazwa}`; s.frustumCulled = false; s.renderOrder = kolejnosc; s.visible = false; this.siatki.push(s); const p = this.partie[nazwa] = { siatka: s, n: 0, ile: 0, dane: null, dach: !!RODZAJE_CIAGU[nazwa.split('-')[1]].dach }; this._miejsce(p, 16); return p;
   }
-  /** Miejsce na `ile` instancji. Listy sąsiednich sektorów różnią się o kilka sztuk, stąd zapas; wymiana bufora po pierwszym rysunku
-   *  idzie przez zwolnienie geometrii, bo karta trzyma jeszcze wiązania starego. */
+  /** Miejsce na `ile` instancji, z zapasem. AGENT: three r183 poznaje podmieniony atrybut po `attribute.id` (RenderObject.needsGeometryUpdate),
+   *  a InterleavedBufferAttribute numeru nie ma — bez własnego `id` rysunek zostaje przy starym, za krótkim buforze, karta odrzuca CAŁĄ klatkę
+   *  i obraz zastyga bez błędu w konsoli. `geometry.dispose()` nie pomaga: three zapamiętuje wtedy stare atrybuty od nowa. */
   _miejsce(p, ile) {
-    if (ile <= p.ile) return; const g = p.siatka.geometry, n = Math.ceil(ile * 1.35) + 24; if (p.bufor) g.dispose();
-    p.dane = new Float32Array(n * REKORD); const b = p.bufor = new THREE.InstancedInterleavedBuffer(p.dane, REKORD, 1); g.setAttribute('osadzenie', new THREE.InterleavedBufferAttribute(b, 4, 0)); g.setAttribute('tresc', new THREE.InterleavedBufferAttribute(b, 4, 4)); p.ile = n;
+    if (ile <= p.ile) return; const g = p.siatka.geometry, n = Math.ceil(ile * 1.35) + 24;
+    p.dane = new Float32Array(n * REKORD); const b = p.bufor = new THREE.InstancedInterleavedBuffer(p.dane, REKORD, 1); for (const [k, od] of [['osadzenie', 0], ['tresc', 4]]) { const a = new THREE.InterleavedBufferAttribute(b, 4, od); a.id = `propaganda-${++nrBufora}`; g.setAttribute(k, a); } p.ile = n;
   }
+  _widac(p) { p.siatka.visible = p.n > 0 && (this.jestDach || !p.dach); }
   dodajDo(rodzic) { const g = this.grupa = new THREE.Group(); g.name = 'Propaganda:Ciągi'; g.add(...this.siatki); rodzic.add(g); return g; }
 
   /** Barwy i hasła frakcji; `okret` — nazwa do powitania. */
@@ -75,6 +79,7 @@ export class Ciagi3D {
   krok(t, cam) {
     const e = cam.matrixWorld.elements, o = this.orbita, s = this.sOka = this._miejsceOka(e), C = this.C, w = C.w, u = this.uklad; if (u.ustaw(s)) this._listy();
     const dal = Math.abs(Math.hypot(e[12] - this.srodek.x, e[13] - this.srodek.y) - o.r); this.grupa.visible = dal < 240000 && Math.abs(e[14]) < 200000; if (!this.grupa.visible) return;
+    const strop = this.dach ? !!this.dach() : true; if (strop !== this.jestDach) { this.jestDach = strop; for (const k in this.partie) this._widac(this.partie[k]); }
     const G = this.grupa.position; C.oko.value.set(e[12] - G.x, e[13] - G.y, e[14] - G.z);
     const s0 = u.s0, R = this.reakcjaStan, zw = R && R.typ !== 'alarm' ? R.typ : null, wyg = this.przejscie === null || this.przejscie === undefined ? 1 : Math.min(1, Math.abs(t - this.przejscie - .45) / .45);
     if (this.przejscie === null || this.przejscie === undefined || t - this.przejscie >= .45) this.rzadReakcji = zw;
@@ -95,7 +100,7 @@ export class Ciagi3D {
       const L = u.listy[rodzaj]; this.stan.moduly += L.n; const lico = this.partie[`Lico-${rodzaj}`]; this._miejsce(lico, L.n); lico.dane.set(L.dane.subarray(0, L.n * REKORD)); lico.n = L.n;
       for (let l = 0; l <= d.lod.length; l++) { const p = this.partie[`Rama-${rodzaj}-${l}`], od = l ? d.lod[l - 1] : -1, po = d.lod[l] ?? d.rama ?? 1e9; this._miejsce(p, L.n); for (let i = 0; i < L.n; i++) if (L.od[i] > od && L.od[i] <= po) { const a = i * REKORD, b = p.n++ * REKORD; for (let j = 0; j < REKORD; j++) p.dane[b + j] = L.dane[a + j]; } }
     }
-    for (const k in this.partie) { const p = this.partie[k], s = p.siatka; s.geometry.instanceCount = p.n; s.visible = p.n > 0; p.bufor.needsUpdate = true; this.stan.trojkaty += s.geometry.index.count / 3 * p.n; }
+    for (const k in this.partie) { const p = this.partie[k], s = p.siatka; s.geometry.instanceCount = p.n; this._widac(p); p.bufor.needsUpdate = true; this.stan.trojkaty += s.geometry.index.count / 3 * p.n; }
     this.stan.przebudowy++; this.stan.sektor = u.sektor;
   }
   dispose() { this.grupa?.removeFromParent(); for (const s of this.siatki) s.geometry.dispose(); for (const m of [this.mL, this.mE, this.mR, this.tasma, ...(this.pliki?.values() || [])]) m?.dispose(); }

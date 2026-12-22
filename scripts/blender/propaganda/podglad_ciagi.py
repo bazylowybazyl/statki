@@ -1,4 +1,4 @@
-# Podgląd ciągów na prawdziwych bryłach ringu (EEVEE, sekundy): blender -b --factory-startup --python scripts/blender/propaganda/podglad_ciagi.py -- <katalog> [kanal,okno,korona,Helios,Forum,Selene]
+# Podgląd ciągów na prawdziwych bryłach ringu (EEVEE, sekundy): blender -b --factory-startup --python scripts/blender/propaganda/podglad_ciagi.py -- <katalog> [port,kanal,okno,korona,Helios,Forum,Selene] [dodatkowy plik modułów]
 # Kratka na licu = metry (jasna kreska co 100 m) i kierunek czytania (barwa od granatu z lewej do złota z prawej), sprawdza UV z ciagi.py.
 import bpy, sys, math
 from pathlib import Path
@@ -18,6 +18,7 @@ def wczytaj(plik, skala):
 
 
 ring, moje = wczytaj('assets/terra-nova/orbita-21.glb', 1000), wczytaj('assets/propaganda/ciagi.glb', 1)
+if len(a) > 2: moje |= wczytaj(a[2], 1)                                           # moduły w pracy z osobnego pliku
 m = bpy.data.materials.new('kod'); m.use_nodes = True; n = m.node_tree; b = n.nodes['Principled BSDF']; k = n.nodes.new('ShaderNodeVertexColor'); k.layer_name = 'Color'
 n.links.new(k.outputs[0], b.inputs['Base Color']); n.links.new(k.outputs[0], b.inputs['Emission Color']); g = n.nodes.new('ShaderNodeMath'); g.operation = 'GREATER_THAN'; g.inputs[1].default_value = .55; s = n.nodes.new('ShaderNodeMath'); s.operation = 'MULTIPLY'; s.inputs[1].default_value = 2
 n.links.new(k.outputs[1], g.inputs[0]); n.links.new(g.outputs[0], s.inputs[0]); n.links.new(s.outputs[0], b.inputs['Emission Strength']); b.inputs['Metallic'].default_value = .2; b.inputs['Roughness'].default_value = .5
@@ -28,6 +29,22 @@ fr = ma('FRACT', ma('MULTIPLY', sp.outputs[0], .01).outputs[0], 0); kr = ma('LES
 b.inputs['Base Color'].default_value = (0, 0, 0, 1); n.links.new(mx.outputs[2], b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = .8
 for d in (ring, moje):
     for nz, q in d.items(): q.materials.clear(); q.materials.append(e if nz.startswith('Lico') else m); [setattr(c, 'name', 'Color') for c in q.color_attributes]
+
+
+def port_prosty(s0, s1, modele=('R01-Arc', 'R01-Tunel')):
+    """Odcinek portu R01 z assets/porty-c.glb wyprostowany do układu modułów: x — metry wzdłuż ringu, y — od osi kanału, z. Odwrotność gięcia z r01-kanal.py."""
+    import json, struct
+    import numpy as np
+    b = (R / 'assets/porty-c.glb').read_bytes(); dl = struct.unpack_from('<I', b, 12)[0]; J = json.loads(b[20:20 + dl]); bin0 = 28 + dl; pr = math.hypot(43752 + 5300, (8 * 1698 + 620) / 2)
+    TYP = {5126: np.float32, 5125: np.uint32, 5123: np.uint16, 5121: np.uint8}; IL = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
+    def czyt(i):
+        A = J['accessors'][i]; w = J['bufferViews'][A['bufferView']]; t = np.dtype(TYP[A['componentType']]); n = IL[A['type']]; od = bin0 + w.get('byteOffset', 0) + A.get('byteOffset', 0); kr = w.get('byteStride') or t.itemsize * n
+        q = np.lib.stride_tricks.as_strided(np.frombuffer(b, t, offset=od, count=(kr * (A['count'] - 1)) // t.itemsize + n), (A['count'], n), (kr, t.itemsize)); return q / (np.iinfo(t).max if A.get('normalized') else 1)
+    for w in J['nodes']:
+        if w.get('name') not in modele: continue
+        q = J['meshes'][w['mesh']]['primitives'][0]; P = czyt(q['attributes']['POSITION']).astype(np.float64) * 1000; C = czyt(q['attributes']['COLOR_0']); T = czyt(q['indices']).astype(np.int64).reshape(-1, 3)
+        y = P[:, 1] + pr + 2060; X = np.stack([np.arctan2(P[:, 0], y) * pr, np.hypot(P[:, 0], y) - pr, P[:, 2]], 1); sr = X[T].mean(1)[:, 0]; T = T[(sr > s0) & (sr < s1)]; uz, nr = np.unique(T, return_inverse=True); T = nr.reshape(-1, 3)
+        m = bpy.data.meshes.new(w['name']); m.from_pydata((X[uz] * K).tolist(), [], T.tolist()); c = m.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT'); k = np.ones((len(uz), 4), np.float32); k[:, :C.shape[1]] = C[uz]; c.data.foreach_set('color', k.ravel()); m.update(); ring[w['name']] = m; print('port', w['name'], len(T), flush=True)
 
 
 def daj(zb, nz, x=0, y=0, z=0, obrot=0): o = bpy.data.objects.new(nz, zb[nz]); o.location = (x * K, y * K, z * K); o.rotation_euler = (0, 0, obrot); sc.collection.objects.link(o); return o
@@ -59,7 +76,18 @@ def nawis():
 def brama(): daj(ring, 'Portal'); daj(ring, 'Przelot', 1892); daj(ring, 'Odprawa', -1892); daj(moje, 'Rama-Brama-0'); daj(moje, 'Lico-Brama')
 
 
-UJ = {'brama': (brama, [((-1500, 21000, 1500), (0, 12900, 700)), ((1900, 15200, 900), (1500, 12900, 1500)), ((700, -1500, 900), (0, 2000, 1100))]), 'niebo': (nawis, [((-2600, 2600, -3000), (900, -900, -500)), ((-500, 200, -900), (700, -900, -480))]),
+def port(s0=5200, s1=14700):
+    port_prosty(s0, s1); [q.materials.append(m) for n, q in ring.items() if n.startswith('R01')]; [daj(ring, n) for n in ('R01-Arc', 'R01-Tunel')]
+    for i in range(math.ceil(s0 / 946) + 1, math.floor(s1 / 946)):
+        for ob in (0, math.pi):
+            daj(moje, 'Rama-Gzyms-0', i * 946, obrot=ob); daj(moje, 'Lico-Gzyms', i * 946, obrot=ob)
+            if i < 10 and i % 5 < 4: daj(moje, 'Rama-Witraz-0', i * 946, obrot=ob); daj(moje, 'Lico-Witraz', i * 946, obrot=ob)
+    for nz, ust in (('Portal', ((9700, 0), (14200, math.pi))), ('Sklepienie', [(9970 + (i + .5) * 440, ob) for i in range(9) for ob in (0, math.pi)])):
+        if f'Lico-{nz}' in moje: [(daj(moje, f'Rama-{nz}-0', x, obrot=ob), daj(moje, f'Lico-{nz}', x, obrot=ob)) for x, ob in ust]
+
+
+UJ = {'port': (port, [((6100, 500, -250), (8000, -1300, -900)), ((6900, -300, -700), (7600, -1260, -1150)), ((6900, 500, 400), (9700, 0, 520)), ((9150, -300, 1050), (9700, -1250, 1330)), ((9000, -900, -150), (9700, -1720, -300)), ((10050, 300, -100), (12200, -900, 950)), ((10600, -300, 700), (11180, -1500, 1250))]),
+      'brama': (brama, [((-1500, 21000, 1500), (0, 12900, 700)), ((1900, 15200, 900), (1500, 12900, 1500)), ((700, -1500, 900), (0, 2000, 1100))]), 'niebo': (nawis, [((-2600, 2600, -3000), (900, -900, -500)), ((-500, 200, -900), (700, -900, -480))]),
       'kanal': (lambda: kanal(False), [((-900, 500, 700), (1800, -1300, -900)), ((250, -500, -500), (900, -1250, -800))]),
       'okno': (lambda: kanal(True), [((-900, 700, 700), (2300, -1300, -1400)), ((1500, 300, -1100), (2400, -1260, -1450))]),
       'korona': (nawis, [((-2500, 5200, -4200), (900, 380, -240)), ((-900, 1300, -900), (300, 400, -230)), ((-700, 900, 300), (400, 330, -100))]),

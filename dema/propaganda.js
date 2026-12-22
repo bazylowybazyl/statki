@@ -70,7 +70,7 @@ async function start() {
   const wybor = { frakcja: 'terra_nova', spot: q.get('spot') || 'ramowka', widok: q.get('widok') || 'kanal', pora: q.get('pora') === 'noc' ? 'noc' : 'dzien' };
   const punkt = (s, bok = 0, z = 0) => punktOrbity21(st.srodekRingu, o, s, bok, z);
   const kanaly = () => [{ frakcja: wybor.frakcja }, { frakcja: wybor.frakcja, przesuniecie: 10 }, { frakcja: wybor.frakcja, przesuniecie: 23.2 }];
-  const filmy = utworzFilmy('/'), prop = await new Propaganda3D({ core: Core3D, slonce: modulStoczni.obraz.U.slonce, filmy, kanaly: kanaly() }).dodajCiagi({ srodek: st.srodekRingu, orbita: o, uklad: new UkladCiagow({ orbita: o, plan, montaz, domy }) }).wczytaj('/assets/propaganda/');
+  const filmy = utworzFilmy('/'), prop = await new Propaganda3D({ core: Core3D, slonce: modulStoczni.obraz.U.slonce, filmy, kanaly: kanaly() }).dodajCiagi({ srodek: st.srodekRingu, orbita: o, dach: () => modulStoczni.obraz.tunel?.visible !== false, uklad: new UkladCiagow({ orbita: o, plan, montaz, domy }) }).wczytaj('/assets/propaganda/');
   const rozmiar = () => { prop.wysokoscOkna = innerHeight; }; rozmiar(); addEventListener('resize', rozmiar);
   // wieże i projektory stają między pałacami: najbliższe miejsce co najmniej 1700 m od środka każdego z nich
   const palace = []; for (let j = 0; j < domy.length; j += 8) if (domy[j + 3] >= 270 && domy[j + 3] < 273) palace.push(domy[j] * plan.skala);
