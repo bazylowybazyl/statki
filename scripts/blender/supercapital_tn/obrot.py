@@ -1,7 +1,7 @@
 """Obrót okrętu o 360 stopni: klatki w .tmp/blender/supercapital-tn/obrot/ i jedna strona obrot.html, na której obraca się go myszą.
 
 blender --background --factory-startup -P scripts/blender/supercapital_tn/obrot.py -- [klatki=96] [szer=1280] [probki=24]
-       [model=supercapital-tn-oko] (inna propozycja: katalog w .tmp/blender i plik .blend o tej nazwie)
+       [model=supercapital-tn-oko] (inna propozycja: katalog w .tmp/blender i plik .blend o tej nazwie) [kadr=2020] (szerokość kadru w j.)
 Czyta zapisaną scenę (scena.py … zapis strugi).
 """
 import base64
@@ -39,7 +39,7 @@ for f in range(n):
     az = 28 + 360 * f / n
     el = 22 + 8 * sin(radians(360 * f / n - 40))
     v = kier(az, el)
-    kam.location = Vector((-20, 0, 10)) + v * (2020 * 60 / 36)
+    kam.location = Vector((-20, 0, 10)) + v * (float(OPC.get('kadr', 2020)) * 60 / 36)
     for o, w in ((kam, v), (slo, kier(az + 44, 30))):
         o.rotation_mode = 'QUATERNION'
         o.rotation_quaternion = w.to_track_quat('Z', 'Y')

@@ -2,6 +2,9 @@
 paths:
   - "scripts/blender/supercapital_tn/**"
   - "scripts/blender/supercapital_tn_oko/**"
+  - "scripts/blender/pancernik_tn/**"
+  - "scripts/blender/niszczyciel_tn/**"
+  - "scripts/blender/fregata_tn/**"
   - "assets/statki-szkielet/supercapital-tn/**"
   - "src/3d/ships3d/weapons/wiezeTN.js"
   - "tests/okretTn.test.mjs"
@@ -22,6 +25,15 @@ paths:
   bez eksportu do gry: `scripts/blender/supercapital_tn_oko/`. Linie w `oko_linie.py` (szyny co przekrój x), części: `powieki` (pancerz,
   ściany oka, dno, zadziory), `teczowka` (reaktor, mostek), `wnetrze` (pokład startowy, przewody), `rufa`, `bron`, `detal`. Warsztat, wieże
   i silniki bierze z `supercapital_tn`, więc zmiana tam zmienia oba okręty. Podgląd: `scena.py -- widoki=dziob,gora`, plansza: `plansza.py`.
+- RODZINA AQUILI (pancernik, niszczyciel, fregata): OKRĘTY, NIE PTAKI (użytkownik 2026-12-22 o pierwszej wersji: „wzieles to zbyt
+  doslownie i zrobiles statki-ptaki (…) bardziej statek a nie ptak”). Jedyny ptasi ślad to dziób z dwóch gładkich ostrzy skierowanych do
+  przodu, jak odwrócone skrzydła; bez głów, piór i łusek. Pancernik: `scripts/blender/pancernik_tn/` (moduły `pn_*`, linie w `pn_linie.py`,
+  szerokość całości `SZER`; podgląd `scena.py -- widoki=dziob,gora`, `porownanie.py`, `plansza.py`), wyniki `.tmp/blender/pancernik-tn-nowy/`.
+  Niszczyciel: `scripts/blender/niszczyciel_tn/` (`ns_*`), fregata: `scripts/blender/fregata_tn/` (`fg_*`). Wspólny język: dwa jasne pasy
+  pancerza od silników po ostrza, stalowy pokład z wieżami między nimi, klasę poznaje się po liczbie silników (3, 2, 1). Zestawienie
+  z Aquilą: `pancernik_tn/rodzina.py`, potem `rodzina_plansza.py`.
+  Warsztat, wieże i silniki biorą z `supercapital_tn`. Same modele, ocena czeka; do gry na słowo użytkownika. Długa płyta na wklęsłej burcie
+  (talia) przebija lico własnym dnem, bo dno jest jednym wielokątem: tam płyty do ~54 j., a gładka tablica przez `podklad(…, gr=…)`.
 - W GRZE: F2 → „Okręt gracza” → Aquila → Zastosuj (przeładowanie strony) albo panel flot (G). Przełącznik jest tymczasowy: czeka na
   ocenę „ptaka” i docelowy sposób zmiany okrętu (reguła `superbronie-gry`).
 - Superlasera nie ma (superlasery tylko u Marsa). Kształty okrętu są opływowe: bez nóg i wsporników na zewnątrz.
