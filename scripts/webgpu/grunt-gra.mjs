@@ -5,7 +5,7 @@
 //     [--po 1500,5000]  odległości oka od samego krateru albo leja po serii (bez wraku i pyłu)
 // `sztuczny` lepi pole kodem rdzenia (`tests/helpers/poleSztuczne.mjs`) i podaje je hakiem `__gra.planeta21.osrodek(pakiet)`: sam obraz,
 // bez okrętu i bez zderzenia. Kadr to odległość oka od miejsca [m].
-// --koszt      czas GPU klatki z polem i bez niego, na przemian (pauza, ten sam kadr), i czas CPU wysyłki
+// --koszt      czas GPU klatki i ile z niego bierze pole, wyrzut ziemi i woda w powietrzu (na przemian, pauza, ten sam kadr)
 // --bezZdarzen  sztuczny pakiet bez wyrzutu ziemi (widać sam grunt), domyślnie zrzut robi się po jego opadnięciu
 // Jedna scena z jednym miejscem mieści się w ok. minucie. Kod wyjścia 1: błąd strony albo konsoli, pipeline kompilowany w klatce.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -95,7 +95,7 @@ try {
         for (const odl of lista(args.kadry, '700,3000,12000').map(Number)) {
           await nad(p, odl, { kat: Number(args.kat || (odl < 1500 ? 52 : 60)), az: Number(args.az || 35) });
           await zdjecie(`${m}-${mokre ? 'lej' : ksztalt}-${sl}-${odl}`);
-          if (args.koszt) { const k = await koszt(); (w.koszt ??= {})[`${m}-${sl}-${odl}`] = k; console.log('  koszt', odl, JSON.stringify(k)); }
+          if (args.koszt) { const k = await koszt(); (w.koszt ??= {})[`${m}-${sl}-${odl}`] = k; console.log('  koszt', odl, JSON.stringify(k)); await js('h.planeta21.pokazOsrodek(true,false)'); }
         }
         await js('h.planeta21.osrodek(null); h.planeta21.pokazOsrodek(true); await h.runFrames(2)');
       }
@@ -165,14 +165,16 @@ async function lot(n, w) {
   await js('h.ustaw({pauza:false}); await h.runFrames(4)'); await klik('F9'); await poczekaj('a && !a.rozbity', 60);
 }
 
-/** Klatka w pauzie: na przemian z polem i bez (wyrzut zgaszony w obu), mediany czasu GPU. */
+/** Klatka w pauzie: na przemian cały obraz i bez jednej części (pole, wyrzut ziemi, woda w powietrzu); różnice czasu GPU [ms]. Liczy się
+ * dziesiąty centyl: kartę dzielą inne programy, a one tylko dokładają (mediana potrafi wtedy pokazać 50 ms). */
 async function koszt() {
-  return js(`const C=window.Core3D, w={z:[],bez:[]}; h.ustaw({pauza:true});
-    for(let r=0;r<8;r++) for(const co of ['z','bez']) {
-      h.planeta21.pokazOsrodek(co==='z',false); await h.runFrames(4); const od=C.gpuFrameId; await h.runFrames(24);
+  return js(`const C=window.Core3D, stany={calosc:[1,1,1],pole:[0,1,1],wyrzut:[1,0,1],woda:[1,1,0]}, w={calosc:[],pole:[],wyrzut:[],woda:[]}; h.ustaw({pauza:true});
+    const ustaw=([p,z,s])=>{ h.planeta21.pokazOsrodek(!!p,!!z); h.planeta21.pokazPlusk(!!s); };
+    for(let r=0;r<7;r++) for(const co in stany) {
+      ustaw(stany[co]); await h.runFrames(4); const od=C.gpuFrameId; await h.runFrames(20);
       for(let i=od;i<C.gpuFrameId;i++){ const t=C.gpuFrameMsOf(i); if(t>=0) w[co].push(t); }
     }
-    h.planeta21.pokazOsrodek(true,false);
-    const q=(a,p)=>{a.sort((x,y)=>x-y);return +(a[Math.floor(a.length*p)]??-1).toFixed(3)};
-    return {z:[q(w.z,0.1),q(w.z,0.5)],bez:[q(w.bez,0.1),q(w.bez,0.5)],roznica:+(q(w.z,0.5)-q(w.bez,0.5)).toFixed(3),probek:[w.z.length,w.bez.length]};`, 180000);
+    ustaw([1,1,1]);
+    const m=a=>{a.sort((x,y)=>x-y);return a[Math.floor(a.length*0.1)]??-1}, c=m(w.calosc), o={klatka:+c.toFixed(2),mediana:+(w.calosc[w.calosc.length>>1]??-1).toFixed(2),probek:w.calosc.length};
+    for(const co of ['pole','wyrzut','woda']) o[co]=+(c-m(w[co])).toFixed(3); return o;`, 180000);
 }

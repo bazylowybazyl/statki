@@ -52,6 +52,8 @@ paths:
   na dziobie. Ciało, które stoi, nie liczy się wcale, dopóki coś go nie szarpnie albo nie powstanie krater (`wstrzas`).
 - NORMALNA ze stoku naturalnego, nie z wykopu: na własnej rampie wrak odbijał się i leciał dalej.
 - CIĄŻENIE wraku × 2,1 (`OSRODEK.tempo`): przy prawdziwym rufa spada z pół kilometra 10 s i wygląda jak na zwolnionym filmie.
+- RODZAJ GRUNTU bierze się z danych planety (`rodzaj` w `poleGruntu.js`). Sama wysokość znaczy „skała” tylko na Planecie 21: Luna liczy ją od
+  najniższego punktu i cała byłaby twarda.
 - Wykopana ziemia: część staje wałem poza krawędzią, część spada dalej cienkim kocem, reszta to ubicie. Luźną, już usypaną, kadłub tylko
   pcha. Zbyt strome ściany osypują się do kąta stoku (`osyp`), ale nigdy poniżej naturalnego stoku: przy gryzie Ziemi przelewało to setki
   kilometrów. Wybuch reaktora przy ziemi dokłada krater.
@@ -65,9 +67,34 @@ paths:
   nie czyta go w wyniku i po F9 zostawał krater-widmo.
 - Pętle węzłów podają liczby przez rejestry (`G.r`, `op.p`) i tablice, nie przez argumenty: inaczej 200–400 kB śmieci na krok.
 
+## Obraz (`src/3d/osrodek/`, wątek strony)
+
+- WYKOP I FALE SĄ TERENEM, nie nałożoną łatą: `poleTSL.js` wchodzi do materiału planety hakami `ladowisko` (`zOsrodkiem` nakłada się na
+  `przyGruncie`). Wierzchołek dostaje przesunięcie, piksel nachylenie wprost z pola, barwę świeżej ziemi, żar i cień wykopu. Dlatego nie ma
+  szwu, a krater ma tę samą głębię i mgłę co grunt. Bez czynnego pola wszystko omija jeden warunek na uniformie.
+- `danePola.js`: jedna tekstura 512 × 512 na grę (wykop, świeżość, lustro, piana), na kartę idzie sam zmieniony prostokąt. Druga, mała
+  trzyma stan sprzed ostatniego pakietu, a shader przechodzi między nimi: rdzeń liczy 30–60 razy na sekundę, ekran rysuje do 240.
+- Próbka co 16 m to za mało na ziemię z bliska: `kafel.js` (rozorana ziemia w czterech skalach) dokłada bryły i szczeliny, a miejsce
+  odczytu pola jest lekko powyginane, bo inaczej widać siatkę próbek.
+- `wyrzut.js`, `wyrzutSiatki.js`: ziemia w powietrzu ze zdarzeń `ZD_F`. Kurtyna NIE jest siatką z szumem (wyglądała jak podarty papier), tylko
+  wieńcem wydłużonych kłębów. Pył sortuje strona, a `POKRYCIE` ogranicza sumę ekranów kłębów: to ono trzyma koszt karty przy oku
+  w środku chmury. `wyrzut.grunt` (podpina `obraz.js`) daje pyłowi prawdziwy teren, bo płynie setki metrów od krateru. Bez powietrza pyłu nie ma.
+- Ściany wody spod kadłuba należą do `plusk-wody`, a lej i fale do tego pola (`woda.wPolu`), więc nie liczą się dwa razy.
+- WYBUCH REAKTORA PRZY ZIEMI (`fable/`, `promienie.tsl.js`): każda płaska warstwa blasku przecina grunt po linii prostej, więc światło
+  i znacznik promieni mają głębię z `gruntZa` (płaszczyzna `STROJENIE.nadGruntem` nad ziemią). Nowa warstwa wybuchu przy planecie musi zrobić to
+  samo. W dzień (`uDzien`) blask nie gasi jasnego tła, bo rysował ciemną obwódkę. Kula ognia hamuje w powietrzu (`OPOR_POWIETRZA`) i trzyma się nad
+  gruntem, zamiast lecieć z wrakiem pod ziemię. Wysokość ziemi bez wykopu niesie `stan.teren`.
+
+## Czego nie ma
+
+- Bryły ziemi leżą na terenie sprzed wykopu (w kraterze ich nie widać), wyrzut nie rzuca cienia, kamera nie zna wykopu, rzeka
+  przecięta bruzdą zostaje na dawnym poziomie.
+
 ## Jak sprawdzić
 
+- Koszt (2026-12-22): krok fizyki 1–4,5 ms, karta do 0,6 ms na całe zderzenie. Tabele: `docs/nowa-gra/GRUNT-I-WODA-2026-12-22.md`.
 - `node --test tests/osrodekPlanety.test.mjs tests/poleWody.test.mjs tests/osrodekObraz.test.mjs tests/osrodekWyrzut.test.mjs`.
 - `node scripts/okrety-rozbicie.mjs --scena nurkowanie|plasko|slizg|skos --okret supercapital-mars --rodzaj ziemia|piasek|skala|morze|plycizna --mapa` —
   sama fizyka w Node: przebieg, głębokość, objętości, rzut wykopu. `--podloze sztywny` — dawne prawo.
-- `node scripts/webgpu/grunt-gra.mjs --sceny nurkowanie|plasko|bruzda|woda|wodaPlytko|sztuczny` — prawdziwa gra, serie zrzutów, `--koszt`.
+- `node scripts/webgpu/grunt-gra.mjs --sceny nurkowanie|plasko|bruzda|woda|wodaPlytko|sztuczny` — prawdziwa gra, serie zrzutów, `--koszt`,
+  inne ciała przez `--tryb mars|ziemia|luna`. Zderzenia przy żywym sterowaniu: `atlas-planeta21.mjs --ladowanie --kadry rozbicie,zderzenieWoda --spoczynek`.

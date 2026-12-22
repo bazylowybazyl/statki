@@ -553,7 +553,7 @@ async function ladowanie() {
   }
   if (wybrane('nurkowanie')) {
     await start(dolina,74000,56,63,2300);
-    await trzymaj('KeyW','ArrowDown','ShiftLeft');
+    await trzymaj('KeyW','ArrowUp','ShiftLeft');
     await warunek('a.reczny && a.kat < -0.84');
     await trzymaj('KeyW','ShiftLeft');
     await warunek('a.zar>0.64');
@@ -574,10 +574,10 @@ async function ladowanie() {
     if (!wybrane(mokro?'zderzenieWoda':'rozbicie')) continue;
     const kadr = n => zdjecie((mokro?'ocean-':'')+n);
     await start(mokro?ocean:dolina,1850,68,64,2050,0);
-    await trzymaj('KeyW','ArrowDown','ShiftLeft');
+    await trzymaj('KeyW','ArrowUp','ShiftLeft');
     await warunek('a.reczny && a.zapas<340');
     await kadr('przed-zderzeniem');
-    await trzymaj('KeyW','ArrowDown','ShiftLeft');
+    await trzymaj('KeyW','ArrowUp','ShiftLeft');
     await warunek('a.rozbity');
     await trzymaj();
     await js('await h.runFrames(30)');

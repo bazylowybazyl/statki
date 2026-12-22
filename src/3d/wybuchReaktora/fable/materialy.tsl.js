@@ -17,7 +17,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Break, Fn, If, Loop, abs, cameraProjectionMatrix, clamp, cos, cross, depth, dot, exp, float, floor, fract, hash, instanceIndex, int,
-  inverseSqrt, length, max, min, mix, modelViewMatrix, normalize, positionGeometry, pow, screenCoordinate, sin, smoothstep, sqrt,
+  inverseSqrt, length, max, min, mix, modelViewMatrix, normalize, positionGeometry, positionView, pow, screenCoordinate, sin, smoothstep, sqrt,
   step, storage, texture, texture3D, uint, uniform, varying, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { mieszaniePremul } from '../../bomby/efektyBomb3D.js';
@@ -48,18 +48,21 @@ export function utworzZasoby(daneWierszy, szum, rampa) {
     uPrzod: uniform(new THREE.Vector3(0, 0, -1)).setName('uWrPrzod'),
     uGlebia: uniform(0.45).setName('uWrGlebia'),                   // chmura: 0 — głębia środka, 1 — trafionej powierzchni
     uFaza: uniform(0).setName('uWrFaza'),                          // przesunięcie wzoru rozsiewu (z czasu obrazu)
+    uDzien: uniform(0).setName('uWrDzien'),                        // 1 — jasny dzień przy planecie: blask dokłada się do tła, zamiast je gasić
     uRefr: uniform(0).setName('uWrRefr'),                          // refrakcja: skala px bufora (wysokość / 1440)
     uPx: uniform(0.001).setName('uWrPx')                           // rozmiar piksela na jednostkę głębi
   };
 }
 
 const bazowy = (nazwa) => { const m = new THREE.NodeMaterial(); m.name = `Wybuch reaktora — ${nazwa}`; mieszaniePremul(m); return m; };
-/** Głębia okna (0…1) punktu na głębokości widoku `zv` (< 0). */
 /**
  * Głębokość gruntu na promieniu przez punkt widoku `pv`; bez planety daleko. Warstwa światła tnie grunt po linii prostej,
  * więc przy planecie staje tuż przed nim, a wrak i płyty dalej ją zasłaniają.
  */
 const gruntZa = (Z, pv) => { const q = zm('float', dot(pv, Z.uGrunt.xyz)); return q.lessThan(-1e-3).select(Z.uGrunt.w.div(min(q, -1e-3)).mul(pv.z.negate()), 1e9); };
+/** Głębia płaszczyzny znacznika promieni: przy planecie staje przed gruntem, bo cięła go po linii prostej (dół jasny, góra w cieniu). */
+export const glebiaZnacznika = (Z) => Fn(() => { const p = zm('vec3', positionView); return clamp(glebiaOkna(min(p.z.negate(), gruntZa(Z, p)).max(1).negate()), 0, 1); })();
+/** Głębia okna (0…1) punktu na głębokości widoku `zv` (< 0). */
 const glebiaOkna = (zv) => cameraProjectionMatrix.element(2).z.mul(zv).add(cameraProjectionMatrix.element(3).z).div(zv.negate());
 /**
  * Punkt kwadu prostopadłego do promienia oko → środek `c` (widok): x, y w jednostkach świata. Tak rzutuje się brzeg kuli,
@@ -138,7 +141,9 @@ export function materialSwiatla(Z, przod) {
       kol.assign(swiatloTSL(r, W).mul(vM.x));
       if (!przod) {
         // gwiazdy i tło ZA wybuchem znikają w blasku: krycie rośnie z jasnością (samo dodawanie zostawiało szary nalot tła)
-        alfa.assign(W.moc.mul(7).div(W.moc.mul(7).add(1)).mul(0.985));
+        // w dzień tło jest jasne: gaszone pod słabym brzegiem blasku rysowało ciemną obwódkę
+        const kr = zm('float', W.moc.mul(mix(float(7), float(0.35), Z.uDzien)));
+        alfa.assign(kr.div(kr.add(1)).mul(0.985));
         const w4 = zm('vec4', Z.wiersz(slot, 4)), w5 = zm('vec4', Z.wiersz(slot, 5));
         // PIERŚCIEŃ: brzeg kuli — ostry z zewnątrz, opada do środka; drobne włókna po obwodzie
         // brzeg kuli promienia R z odległości D leży w płaszczyźnie środka na R / √(1 − (R / D)²); oko w kuli — nie widać go
@@ -183,7 +188,7 @@ export function materialCienia(Z) {
     const w0 = zm('vec4', Z.wiersz(slot, 0)), moc = zm('float', Z.wiersz(slot, 12).w), pr = zm('float', Z.wiersz(slot, 15).w);
     const c = zm('vec3', modelViewMatrix.mul(vec4(w0.xyz, 1)).xyz), zc = zm('float', c.z.negate());
     const out = vec4(POZA).toVar(), s = zm('float', float(1).sub(w0.w.mul(1.4).div(max(zc, 1))));
-    vP.assign(vec3(positionGeometry.xy, moc));
+    vP.assign(vec3(positionGeometry.xy, moc.mul(mix(float(1), float(0.15), Z.uDzien))));
     If(moc.greaterThan(0.01).and(zc.greaterThan(w0.w.mul(0.05))).and(s.greaterThan(0.03)), () => {
       vV.assign(kwadKuli(c, positionGeometry.x.mul(w0.w.mul(pr)), positionGeometry.y.mul(w0.w.mul(pr))).mul(s));
       out.assign(cameraProjectionMatrix.mul(vec4(vV, 1)));

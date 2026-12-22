@@ -13,7 +13,7 @@ import {
 } from './profil.js';
 import { liczSzum3D, szum3D } from './szum.js';
 import {
-  WARSTWA_DIST, materialBlony, materialChmury, materialCienia, materialKrawedzi, materialKuli, materialIskier, materialOdlamkow, materialSmug, materialSmugi, materialSwiatla, utworzZasoby
+  WARSTWA_DIST, materialBlony, materialChmury, materialCienia, materialKrawedzi, materialKuli, materialIskier, materialOdlamkow, materialSmug, materialSmugi, materialSwiatla, glebiaZnacznika, utworzZasoby
 } from './materialy.tsl.js';
 
 import { POZIOMY_PROMIENI, przejscieZrodla, zgloszeniePromieni } from '../promienieProfil.js';
@@ -88,7 +88,7 @@ export function utworzSiatki(Z) {
   });
 }
 
-const pusty = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, L: 600, t0: 0, ziarno: 0, normalna: new Float32Array(3), paleta: 'pomaranczowy', zyje: false, k: 1, koniec: 0 });
+const pusty = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, opor: 0, L: 600, t0: 0, ziarno: 0, normalna: new Float32Array(3), paleta: 'pomaranczowy', zyje: false, k: 1, koniec: 0 });
 
 export class WybuchReaktora {
   constructor({ Core3D, rodzic }) {
@@ -134,14 +134,15 @@ export class WybuchReaktora {
     this.siatki = utworzSiatki(this.Z);
     for (const s of this.siatki) this.grupa.add(s);
     // promienie są w poście nowej gry (Core3D.jedenSwiat) — gdzie indziej alfy sceny nikt z przesunięcia nie czyta
-    if (this.Core3D?.jedenSwiat === true) { this.kwad = utworzKwadPromieni(); this.grupa.add(this.kwad); this.Core3D.promienieWybuchu = this.promienie; }
+    if (this.Core3D?.jedenSwiat === true) { this.kwad = utworzKwadPromieni(glebiaZnacznika(this.Z)); this.grupa.add(this.kwad); this.Core3D.promienieWybuchu = this.promienie; }
   }
 
-  start({ x, y, z, vx = 0, vy = 0, vz = 0, L, t0, ziarno = 0.5, paleta = 'pomaranczowy' }) {
+  /** `opor` [1/s] — w powietrzu gaz wytraca pęd okrętu; 0 — dryf w próżni. */
+  start({ x, y, z, vx = 0, vy = 0, vz = 0, opor = 0, L, t0, ziarno = 0.5, paleta = 'pomaranczowy' }) {
     let w = null;
     for (const q of this.pula) if (!q.zyje) { w = q; break; }
     if (!w) { w = this.pula[0]; for (const q of this.pula) if (q.t0 < w.t0) w = q; this.stat.odrzucone++; }
-    w.x = x; w.y = y; w.z = z; w.vx = vx; w.vy = vy; w.vz = vz; w.L = Math.max(1, L); w.t0 = t0; w.k = skalaCzasu(w.L); w.koniec = czasZycia(w.L);
+    w.x = x; w.y = y; w.z = z; w.vx = vx; w.vy = vy; w.vz = vz; w.opor = opor; w.L = Math.max(1, L); w.t0 = t0; w.k = skalaCzasu(w.L); w.koniec = czasZycia(w.L);
     w.ziarno = ((ziarno % 1) + 1) % 1; w.paleta = PALETY[paleta] ? paleta : 'pomaranczowy'; w.zyje = true;
     normalnaDysku(w.ziarno, 0, w.normalna);
     return true;
@@ -153,7 +154,7 @@ export class WybuchReaktora {
   /** Poziom promieni („Promienie wybuchu” w F2 — na żywo): klucz `POZIOMY_PROMIENI`. */
   ustawPromienie(poziom) { if (POZIOMY_PROMIENI[poziom]) this.poziomPromieni = poziom; }
 
-  /** `grunt` — planeta pod wybuchem: pion i punkt gruntu względem początku [6 liczb] albo null. */
+  /** `grunt` — planeta pod wybuchem: pion i punkt gruntu względem początku, jasność dnia 0…1 [7 liczb] albo null. */
   klatka({ t, kamera, poczatek, grunt = null }) {
     this.nKadlubow = 0; this.promienie.on = false; this.promienie.jasne = this.promienie.ciemne = 0; if (this.kwad) this.kwad.visible = false;
     this.nSwiatel = 0; this._b[0] = 0; this.dysk = false;
@@ -169,7 +170,7 @@ export class WybuchReaktora {
       if (!w.zyje) continue;
       const dt = t - w.t0;
       if (dt > w.koniec) { w.zyje = false; continue; }
-      const x = w.x + w.vx * dt - poczatek[0], y = w.y + w.vy * dt - poczatek[1], z = w.z + w.vz * dt - poczatek[2];
+      const d = w.opor > 0 ? (1 - Math.exp(-w.opor * dt)) / w.opor : dt, x = w.x + w.vx * d - poczatek[0], y = w.y + w.vy * d - poczatek[1], z = w.z + w.vz * d - poczatek[2];
       const q = n * WIERSZY * 4;
       D[q] = x; D[q + 1] = y; D[q + 2] = z; D[q + 4] = dt;
       if (!wierszeWybuchu(D, q, w)) continue;
@@ -192,7 +193,7 @@ export class WybuchReaktora {
     if (!n) return;
     zbierzZakres(Z.atr, 0, n * WIERSZY * 4);
     this.grupa.position.set(poczatek[0], poczatek[1], poczatek[2]);
-    this._zglosPromienie(n, kamera, poczatek);
+    this._zglosPromienie(n, kamera, poczatek, grunt ? grunt[6] : 0);
     this.grupa.updateMatrixWorld(true);
     Z.uOko.value.set(ox, oy, oz);
     Z.uPrawo.value.set(e[0], e[1], e[2]); Z.uGora.value.set(e[4], e[5], e[6]); Z.uPrzod.value.set(-e[8], -e[9], -e[10]);
@@ -202,6 +203,7 @@ export class WybuchReaktora {
       // zapas na drzewa, wały i pagórki; oko tuż nad ziemią dostaje ułamek swojej wysokości
       Z.uGrunt.value.set(e[0] * nx + e[1] * ny + e[2] * nz, e[4] * nx + e[5] * ny + e[6] * nz, e[8] * nx + e[9] * ny + e[10] * nz, Math.min(g + STROJENIE.nadGruntem, g * 0.25));
     } else Z.uGrunt.value.set(0, 0, 0, 0);
+    Z.uDzien.value = grunt ? grunt[6] : 0;
     Z.uRefr.value = (this.Core3D?.distortionTarget?.height || this.Core3D?.composerTarget?.height || 1080) / 1440;
     Z.uPx.value = 2 * Math.tan(kamera.fov * Math.PI / 360) / (this.Core3D?.composerTarget?.height || 1080);
   }
@@ -227,8 +229,8 @@ export class WybuchReaktora {
     K[q + 4] = R[k] * m; K[q + 5] = R[k + 1] * m; K[q + 6] = R[k + 2] * m; K[q + 7] = C.blisko * w.L;
   }
 
-  /** Zgłoszenie promieni najmocniejszego z `n` wybuchów i kwad znacznika w płaszczyźnie jego środka. */
-  _zglosPromienie(n, kamera, poczatek) {
+  /** Zgłoszenie promieni najmocniejszego z `n` wybuchów i kwad znacznika w płaszczyźnie jego środka. W dzień cień w blasku nie schodzi do czerni. */
+  _zglosPromienie(n, kamera, poczatek, dzien) {
     const teraz = this.Core3D?.frameNowMs?.() ?? 0, dt = this._tObrazu < 0 ? 0 : Math.min(0.1, Math.max(0, (teraz - this._tObrazu) / 1000));
     this._tObrazu = teraz;
     const Q = POZIOMY_PROMIENI[this.poziomPromieni], P = this._pr, X = this._prz;
@@ -246,7 +248,7 @@ export class WybuchReaktora {
     const j = X.klucz === P[naj * N_PR] ? naj : biezacy, o = j * N_PR, q = P[o + 1], D = this.dane, r = this.promienie, w = this.pula[P[o]], rod = this.grupa.parent.matrixWorld.elements;
     const k = 4 * (NAZWY_PALET.indexOf(w.paleta) * N_RAMPA + Math.round(P[o + 6] * (N_RAMPA - 1))), R = this.rampa, m = Math.max(R[k], R[k + 1], R[k + 2], 1e-3);
     r.on = true; r.L = w.L; r.x = rod[12] + poczatek[0] + D[q]; r.y = rod[13] + poczatek[1] + D[q + 1]; r.z = rod[14] + poczatek[2] + D[q + 2];
-    r.jasne = Q.jasne * P[o + 2] * X.sila; r.ciemne = Q.ciemne * P[o + 5] * X.sila; r.R = P[o + 3]; r.zasieg = P[o + 4]; r.ref = P[o + 7];
+    r.jasne = Q.jasne * P[o + 2] * X.sila; r.ciemne = Q.ciemne * P[o + 5] * X.sila * (1 - 0.65 * dzien); r.R = P[o + 3]; r.zasieg = P[o + 4]; r.ref = P[o + 7];
     if (D[q + 4] > 0.02 && D[q + 8] > 1e-3) {
       // po błysku barwa samego zalania na 2,2 L — mgiełka jest jego częścią, nie drugim światłem
       const B = swiatloCpu(D, q, 2.2, r.barwa), s = Math.max(B[0], B[1], B[2], 1e-6);

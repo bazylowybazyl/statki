@@ -30,6 +30,8 @@ let NUMER = 0;
 export class PoleGruntu {
   constructor(k, pole) {
     this.k = k; this.pole = pole;
+    // Szczyty Planety 21 są skaliste. Inne ciała liczą wysokość od swojego poziomu (Luna od najniższego punktu) i skałę znają z danych.
+    this.skalyOd = pole?.profil ? Infinity : 3400;
     this.baza = new Float64Array(9); this.nr = 0;
     this.dz = new Float32Array(NN);         // odkształcenie [m]
     this.slad = new Float32Array(NN);       // świeżo ruszona ziemia 0…1
@@ -105,7 +107,7 @@ export class PoleGruntu {
     const woda = czyWoda(g);
     this.pytania++;
     this.lustro[c] = woda ? g.h : -1e9;
-    this.rodzaj[c] = g.gryz ? 5 : woda ? 4 : g.snieg > 0.5 || g.kra > 0.4 || g.lodowiec > 0.3 ? 2 : g.stoliwo > 40 || g.skalna > 0.62 || g.h > 3400 ? 3 : g.piasek > 0.45 || g.sol > 0.5 ? 1 : 0;
+    this.rodzaj[c] = g.gryz ? 5 : woda ? 4 : g.snieg > 0.5 || g.kra > 0.4 || g.lodowiec > 0.3 ? 2 : g.stoliwo > 40 || g.skalna > 0.62 || g.h > this.skalyOd ? 3 : g.piasek > 0.45 || g.sol > 0.5 ? 1 : 0;
     this.h0[c] = woda ? g.teren : g.h;
   }
   wys(i, j) {

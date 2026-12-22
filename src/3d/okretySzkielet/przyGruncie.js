@@ -255,7 +255,9 @@ export function przyGruncie(strugi, slady = SLADY) {
     srodek.value.set(e[12],e[13],e[14],s.rozbity ? 0 : s.podwozie);
     if (s.rozbity) for (let i=0;i<4;i++) stopy.array[i].w=0;
     doStatku.value.copy(macierz).invert();
-    const cien=s.rozbity && s.woda ? sat((s.h+155)/165) : 1;
+    // Cień jest bryłą całego kadłuba (1704 m): z odłamu, który z niego został, nie może padać pełny owal.
+    const zostalo=s.rozbity && s.wrakX1>s.wrakX0 ? sat(((s.wrakX1-s.wrakX0)/1704-0.45)/0.35) : 1;
+    const cien=(s.rozbity && s.woda ? sat((s.h+155)/165) : 1)*zostalo;
     stan.value.set(czas%(Math.PI*512),moc,s.rozbity ? 0 : s.klapy,sat((8400-s.nad)/5300)*cien);
     if (s.podwozie>0 && !s.rozbity) {
       for (let i=0;i<4;i++) {

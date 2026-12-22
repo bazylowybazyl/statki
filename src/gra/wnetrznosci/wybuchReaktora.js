@@ -5,7 +5,7 @@
 // refrakcji; opcjonalnie `blysk(L)` — ile s po detonacji jest błysk, `zapasc(L)` — ile s trwa ściąganie obrazu do środka) — przełącznik, pula,
 // reset i haki narzędzi są wspólne. Moduły wszystkich autorów wstają i rozgrzewają się przy starcie gry, więc zmiana w F2
 // działa na żywo bez nowych pipeline'ów; trwające wybuchy przechodzą do wybranego autora z tym samym czasem i ziarnem.
-// Wybuch dryfuje z prędkością okrętu z chwili detonacji. Czas — czas fizyki obrazu (pauza stoi, F9 czyści).
+// Wybuch dryfuje z prędkością okrętu z chwili detonacji, a w powietrzu planety szybko ją wytraca. Czas — czas fizyki obrazu (pauza stoi, F9 czyści).
 // FALA REFRAKCJI (kulista, pula bomb): `ctx.impulsReaktora` z danymi pierścienia — front biegnie razem z nim.
 // ============================================================
 import { Core3D } from '../../3d/core3d.js';
@@ -52,8 +52,9 @@ export const PRZELACZNIK_PROMIENI_WYBUCHU = Object.freeze({
   tryb: 'naZywo'
 });
 
-const POJEMNOSC = 8;
-const rekord = () => ({ zyje: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, L: 0, t0: 0, ziarno: 0, paleta: '', pierscien: null, zapasc: 0, blysk: 0 });
+const POJEMNOSC = 8, OPOR_POWIETRZA = 0.9;      // [1/s]
+const gladko = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+const rekord = () => ({ zyje: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, opor: 0, L: 0, t0: 0, ziarno: 0, paleta: '', pierscien: null, zapasc: 0, blysk: 0 });
 
 export class ObrazWybuchuReaktora {
   constructor(ctx, { core = Core3D, autorzy = AUTORZY } = {}) {
@@ -66,8 +67,8 @@ export class ObrazWybuchuReaktora {
     this.trwa = Array.from({ length: POJEMNOSC }, rekord);
     this.poczatek = [0, 0, 0];
     this._k = { t: 0, kamera: null, poczatek: this.poczatek, grunt: null };
-    this._grunt = new Float64Array(6);
-    this._p = [0, 0, 0];
+    this._grunt = new Float64Array(7);
+    this._p = [0, 0, 0]; this._pk = [0, 0, 0];
     this.zamrozony = null;       // narzędzia: chwila od detonacji [s] zamiast czasu gry
     this.bezKadlubow = false;    // narzędzia (A/B): bez światła wybuchu wprost na kadłubach
     this.ukryty = false;         // narzędzia (koszt A/B): wybuch trwa, ale nic nie rysuje
@@ -109,7 +110,15 @@ export class ObrazWybuchuReaktora {
     for (const q of this.trwa) { if (!q.zyje) { w = q; break; } if (q.t0 < w.t0) w = q; }
     const a = this.autorzy.find((q) => q.wartosc === this.wariant);
     w.zyje = true; w.x = p[0]; w.y = p[1]; w.z = p[2]; w.vx = v.x; w.vy = v.y; w.vz = v.z; w.L = L; w.t0 = t;
-    if (zderzenie) { w.vx *= 0.38; w.vy *= 0.38; w.vz *= 0.38; }
+    // Przy planecie kula ognia nie leci z wrakiem pod ziemię: gaz staje po ok. 2 s, a środek trzyma się nad gruntem.
+    const G = this._gruntPod(w.x, w.y, w.z);
+    w.opor = G ? OPOR_POWIETRZA : 0;
+    if (G) {
+      const vn = w.vx * G[0] + w.vy * G[1] + w.vz * G[2], dol = Math.min(0, vn), wys = -(G[0] * G[3] + G[1] * G[4] + G[2] * G[5]);
+      w.vx = 0.55 * (w.vx - dol * G[0]); w.vy = 0.55 * (w.vy - dol * G[1]); w.vz = 0.55 * (w.vz - dol * G[2]);
+      const wGore = Math.max(0, 0.3 * L - wys);
+      p[0] = w.x += wGore * G[0]; p[1] = w.y += wGore * G[1]; p[2] = w.z += wGore * G[2];      // fala refrakcji z tego samego środka
+    } else if (zderzenie) { w.vx *= 0.38; w.vy *= 0.38; w.vz *= 0.38; }
     w.ziarno = (ok.id * 0.618034 + t * 0.37) % 1; w.paleta = this.barwa; w.pierscien = a.pierscien; w.zycie = a.zycie(L); w.zapasc = a.zapasc ? a.zapasc(L) : 0; w.blysk = a.blysk ? a.blysk(L) : 0;
     this.obraz.start(w);
     this.ctx.impulsReaktora?.(p, t, rozmiar, ok.id, w);
@@ -133,26 +142,31 @@ export class ObrazWybuchuReaktora {
     scenaNaFizyke(this.ctx.u, cam.cel[0], cam.cel[1], cam.cel[2], this.poczatek);
     const K = this._k;
     K.t = t; K.kamera = this.core.cameraPersp;
-    K.grunt = this._gruntPod();
+    K.grunt = this._gruntPod(this.poczatek[0], this.poczatek[1], this.poczatek[2]);
     o.klatka(K);
     // światło wprost na kadłubach (moduł wybuchu nie zna okrętów); oko — kamera tego samego renderu
     ustawSwiatloWybuchu(o.kadluby, this.bezKadlubow ? 0 : o.nKadlubow || 0, K.kamera);
   }
 
-  /** Planeta tuż pod okrętem: pion i punkt naturalnego gruntu (bez wykopu) względem początku; bez niej null. Blask nie ucina się wtedy na ziemi równą kreską. */
-  _gruntPod() {
-    const a = this.ctx.fiz?.atmosfera, uk = this.ctx.uklad, P = this.poczatek, G = this._grunt;
+  /**
+   * Planeta pod punktem fizyki: pion, punkt naturalnego gruntu (bez wykopu) względem niego i jasność dnia 0…1; bez niej null.
+   * Blask nie ucina się wtedy na ziemi równą kreską, a w dzień nie gasi nieba wokół siebie.
+   */
+  _gruntPod(Px, Py, Pz) {
+    const a = this.ctx.fiz?.atmosfera, uk = this.ctx.uklad, G = this._grunt;
     if (!a || !uk || !(a.nad < 20000)) return null;
     let blad = 20000, byl = false;
     for (let i = uk.duzy ? uk.planets.length - 1 : 0; i >= 0; i--) {
       const k = uk.duzy ? uk.planets[i].ladowanie : uk.ladowanie ?? uk.planeta21;
       if (!k) continue;
-      scenaNaFizyke(this.ctx.u, k.x, -k.y, 0, this._p);
-      const x = P[0] - this._p[0], y = P[1] - this._p[1], z = P[2] - this._p[2], r = Math.sqrt(x * x + y * y + z * z), b = Math.abs(r - k.R - a.h);
+      scenaNaFizyke(this.ctx.u, k.x, -k.y, 0, this._pk);
+      const x = Px - this._pk[0], y = Py - this._pk[1], z = Pz - this._pk[2], r = Math.sqrt(x * x + y * y + z * z), b = Math.abs(r - k.R - a.h);
       if (!(b < blad)) continue;
       const d = (k.R + a.teren) / r - 1;
       blad = b; byl = true;
       G[0] = x / r; G[1] = y / r; G[2] = z / r; G[3] = x * d; G[4] = y * d; G[5] = z * d;
+      const sx = (uk.SUN?.x ?? k.x) - k.x, sy = k.y - (uk.SUN?.y ?? k.y), s = (G[0] * sx + G[1] * sy) / Math.max(1, Math.sqrt(sx * sx + sy * sy));
+      G[6] = gladko((s + 0.12) / 0.32) * (1 - gladko((a.nad - 8000) / 12000));
     }
     return byl ? G : null;
   }

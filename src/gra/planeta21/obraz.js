@@ -59,6 +59,9 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const miejsce = { x: k.x, y: k.y, R: k.R, g: grawitacja(k) }, danePola = () => new DanePola(renderer);
   const osrodek = new PoleOsrodka3D(core, miejsce, pole.profil, wspolne ? wspolne.wez('pole ośrodka', danePola) : danePola());
   const wyrzut = new WyrzutGruntu(core, miejsce, pole.profil), haki = zOsrodkiem(efekty.ladowisko, osrodek.kod);
+  // Pył płynie setki metrów od krateru: grunt pod nim bierze z terenu, nie z płaszczyzny miejsca uderzenia.
+  const geoPylu = {}, gruntPylu = {};
+  wyrzut.grunt = (x, y, z) => { geografia(x, y, z, geoPylu); return k.R + probka(pole, geoPylu.lon, geoPylu.lat, gruntPylu).h; };
   const oko = core.cameraPersp;
   const lokalna = { isPerspectiveCamera: true, coordinateSystem: oko.coordinateSystem, aspect: oko.aspect,
     projectionMatrix: oko.projectionMatrix, projectionMatrixInverse: oko.projectionMatrixInverse,

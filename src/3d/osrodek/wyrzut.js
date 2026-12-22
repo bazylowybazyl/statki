@@ -55,7 +55,9 @@ export function barwyGruntu(profil) {
   const kamien = lad?.kamien?.[1] ?? [0.264, 0.204, 0.154], snieg = [0.70, 0.78, 0.90];
   const ziemia = lad?.gleba ? srednia(lad.gleba[0], lad.skala ?? kamien, 0.35) : s?.ziemia ?? [0.19, 0.115, 0.056], sucha = lad ? srednia(lad.skala ?? kamien, kamien, 0.28) : [0.41, 0.235, 0.100];
   const pyl = s?.pyl ? s.pyl.map(b => razy(b, L)) : lad ? [razy(srednia(ziemia, sucha, 0.6), 0.92), sucha] : [[0.265, 0.17, 0.097], [0.52, 0.33, 0.160]];
-  return [[ziemia, pyl[0]], [sucha, pyl[1]], [snieg, razy(snieg, 0.84)], [kamien, srednia(kamien, pyl[0], 0.35)]];
+  // Tam, gdzie barwę daje mapa (Mars), pył leży też na skale: goły kamień z tabeli był przy niej szarobeżowy.
+  const skalna = lad?.skala ? [srednia(kamien, lad.skala, 0.6), srednia(kamien, pyl[0], 0.9)] : [kamien, srednia(kamien, pyl[0], 0.35)];
+  return [[ziemia, pyl[0]], [sucha, pyl[1]], [snieg, razy(snieg, 0.84)], skalna];
 }
 
 /** Siatki, bufory i uniformy: jeden komplet na Core3D. Rysuje się najwyżej jedna planeta, więc `kto` mówi, czyje są teraz dane. */

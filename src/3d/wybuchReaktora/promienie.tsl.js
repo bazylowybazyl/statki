@@ -33,8 +33,9 @@ const PIERSCIENIE = [0.35, 0.7, 1.1, 1.6, PROMIENIE_TUNE.koniec * 1.25], cofniec
 /**
  * Kwad znacznika (jednostka = L; ustawia go wybuch: środek, obrót kamery) — płytki lej cofający się od kamery: okręt stojący
  * OBOK wybuchu rzuca cień cały, a płaszczyzna przez środek przecinała jego kadłub na część zasłaniającą i „tło” (czarny dziób).
+ * `glebia` — własny węzeł głębi (przy planecie kwad staje przed gruntem).
  */
-export function utworzKwadPromieni() {
+export function utworzKwadPromieni(glebia = null) {
   const m = new THREE.NodeMaterial();
   m.name = 'Wybuch reaktora — znacznik promieni';
   m.lights = false; m.fog = false; m.transparent = true; m.depthWrite = false; m.depthTest = true; m.side = THREE.DoubleSide; m.forceSinglePass = true;
@@ -42,6 +43,7 @@ export function utworzKwadPromieni() {
   m.blendEquation = m.blendEquationAlpha = THREE.AddEquation;
   m.blendSrc = THREE.ZeroFactor; m.blendDst = THREE.OneFactor; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneFactor;
   m.fragmentNode = vec4(0, 0, 0, -PRZESUNIECIE_WYBUCHU);
+  if (glebia) m.depthNode = glebia;
   const s = new THREE.Mesh(lej(), m);
   s.name = 'Wybuch reaktora — znacznik promieni'; s.frustumCulled = false; s.castShadow = s.receiveShadow = false; s.renderOrder = 70; s.visible = false;
   return s;

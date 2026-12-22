@@ -28,11 +28,15 @@ const losuj = (a, b) => fract(sin(a.mul(12.9898).add(b.mul(78.233))).mul(43758.5
 function miejsce(bufor, i) {
   const k = i.mul(MIEJSCE_F / 4), e = n => z4(bufor.element(k.add(n)));
   const a = e(0), b = e(1), c = e(2), d = e(3), f = e(4), h = e(5), j = e(6);
-  return { P: a.xyz, t: a.w, r: b.x, Hk: max(b.y, 0.5), Hs: max(b.z, 0.5), g: b.w, k: c.xy, ziarno: c.z, krycie: c.w, palce: d.x, opoznienie: d.y, rozwarcie: d.z, slodka: d.w,
+  const burta = zf(smoothstep(1, 40, length(f.xy)).mul(select(dot(j.zw, j.zw).greaterThan(1e-6), 0, 1)));
+  // Woda wyrzucona kadłubem (nie strzałem): ściana setek metrów to już sam pył wodny, bez błony i bez połysku.
+  // Opór ponad 0,5 mają tylko pluski kadłuba (`pluski.js`), więc nawet zlana salwa strzałów wygląda po staremu.
+  const ogrom = zf(max(smoothstep(110, 200, b.x), burta.mul(smoothstep(45, 95, b.x))).mul(select(h.z.greaterThan(0.5), 1, 0)));
+  return { ogrom, P: a.xyz, t: a.w, r: b.x, Hk: max(b.y, 0.5), Hs: max(b.z, 0.5), g: b.w, k: c.xy, ziarno: c.z, krycie: c.w, palce: d.x, opoznienie: d.y, rozwarcie: d.z, slodka: d.w,
     // Wielka woda (i każda ściana odrzucona burtą) jest biała od pęcherzy i szybko rozpada się w pył; przezroczysty płat tej
     // wielkości wygląda jak lód.
     // Bruzda po strzale ze skosa też ma wydłużenie, ale to nie burta: zostaje przy wielkości z promienia.
-    wielki: zf(max(smoothstep(45, 130, b.x), smoothstep(1, 40, length(f.xy)).mul(select(dot(j.zw, j.zw).greaterThan(1e-6), 0, 0.85)))),
+    wielki: zf(max(max(smoothstep(45, 130, b.x), burta.mul(0.85)), ogrom)),
     os: f.xy, dno: f.z, para: f.w, Vk: h.x, Vs: h.y, kd: h.z, lotK: h.w, lotS: j.x, sila: j.y, przechyl: j.zw,
     // 0 — z góry albo burta okrętu, 1 — od mniej więcej 45°
     skos: zf(length(j.zw).mul(4.5).min(1)) };
@@ -109,12 +113,12 @@ export function brylyPlusku({ bufor, U, barwy, duze, drobne, maks }) {
   const morze = vec3(...barwy.plytka), gleb = vec3(...barwy.glebia), rzeka = vec3(...barwy.rzeka), mul = vec3(...barwy.dno);
 
   /** Światło wody w powietrzu: piana (biel rozproszona) i cienka błona (odbicie nieba, przebłysk Słońca, barwa wody). */
-  function woda({ n, V, piana, slodka, dno, wys }) {
+  function woda({ n, V, piana, slodka, dno, wys, pyl = float(0) }) {
     const S = U.slonce, ns = zf(dot(n, S)), nv = zf(abs(dot(n, V)));
     const pod = zf(max(dot(V.negate(), S), 0));                         // Słońce za wodą
     const niebo = z3(mix(vec3(0.20, 0.30, 0.42), vec3(0.40, 0.60, 0.88), n.z.mul(0.5).add(0.5)));
     const cieply = vec3(1.10, 1.02, 0.92);
-    const biel = z3(cieply.mul(ns.mul(0.5).add(0.5).pow2().mul(0.98).add(pod.pow(3).mul(0.5))).mul(0.92).add(niebo.mul(0.46)).mul(mix(float(0.66), float(1), wys)));
+    const biel = z3(cieply.mul(mix(ns.mul(0.5).add(0.5).pow2(), ns.mul(0.22).add(0.62), pyl).mul(0.98).add(pod.pow(3).mul(0.5))).mul(0.92).add(niebo.mul(0.46)).mul(mix(float(0.66), float(1), wys)));
     const wlasna = z3(mix(mix(gleb, morze, 0.62), rzeka, slodka).mul(1.75).add(vec3(0.030, 0.072, 0.115)));
     const fres = zf(odw(nv).pow(4).mul(0.85).add(0.05));
     const h = normalize(S.add(V)), blysk = max(dot(n, h), 0).pow(220).mul(6.5);
@@ -141,48 +145,51 @@ export function brylyPlusku({ bufor, U, barwy, duze, drobne, maks }) {
     poz.assign(S.p);
     // Słup wychodzi z dna leja, nie z poziomu lustra nad nim; wyżej tor porcji wody zostaje bez zmian.
     poz.z.subAssign(min(max(glebiaLeja(M.t.sub(S.a), M.r, M.g, M.sila), 0), M.r.mul(0.42)).mul(exp(S.a.mul(-2.6))).mul(slup));
-    info.assign(vec4(q, S.a.div(lot), S.w, S.W.pal));
+    // Wiek pyłu liczy się od własnego lotu porcji: woda, która opada, jest już mgłą i nie kończy się na lustrze równym brzegiem.
+    info.assign(vec4(q, S.a.div(lot).mul(mix(float(1), S.W.V.div(max(S.W.vz, S.W.V.mul(0.2))), M.ogrom.mul(odw(slup)))), S.w, S.W.pal));
     dP.assign(kurtyna(th.add(eT), q).p.sub(S.p)); dQ.assign(kurtyna(th, qb).p.sub(kurtyna(th, qa).p));
     u0.assign(vec2(cos(th), sin(th)));
-    const cr = z3(cross(dP, dQ)), P = z3(M.P.add(poz).add(vec3(U.wiatr.mul(info.y).mul(lot).mul(0.25), 0)));
+    const cr = z3(cross(dP, dQ)), P = z3(M.P.add(poz).add(vec3(U.wiatr.mul(S.a).mul(0.25), 0)));
     v('vec3', 'vPlN').assign(cr.div(max(length(cr), 1e-5)));
     v('vec3', 'vPlP').assign(P);
     v('vec4', 'vPlI').assign(info);
     v('vec4', 'vPlU').assign(vec4(u0, kto.y, M.ziarno));
     v('vec4', 'vPlM').assign(vec4(M.krycie.mul(zycie), M.slodka, M.dno, poz.z.div(max(mix(M.Hk, M.Hs, slup), 1))));
-    // Czwarta liczba: słup — garb wody po zapadnięciu leja (od niego liczy się podstawa), korona — jak bardzo to przód po skosie.
+    // Trzecia: 0…1 wielkość wody, 1…2 pył wodny spod kadłuba. Czwarta liczba: słup — garb wody po zapadnięciu leja (od niego liczy się podstawa), korona — jak bardzo to przód po skosie.
     // Przód korony po strzale ze skosa jest rozciągnięty: rwie się w pianę i pył jak wielka woda, inaczej gniecie się w ostre płaty.
     const przod = M.skos.mul(smoothstep(0.85, 1.35, S.W.strona)).mul(odw(slup));
-    v('vec4', 'vPlR').assign(vec4(M.r, poz.z, max(M.wielki, przod), mix(przod, max(glebiaLeja(M.t, M.r, M.g, M.sila).negate(), 0), slup)));
+    v('vec4', 'vPlR').assign(vec4(M.r, poz.z, max(M.wielki, przod).add(M.ogrom), mix(przod, max(glebiaLeja(M.t, M.r, M.g, M.sila).negate(), 0), slup)));
     return naEkran(select(zycie.greaterThan(0.001), P, vec3(0, 0, -1e6)));
   })();
   matKurtyny.fragmentNode = Fn(() => {
-    const I = z4(v('vec4', 'vPlI')), D = z4(v('vec4', 'vPlU')), M = z4(v('vec4', 'vPlM')), P = z3(v('vec3', 'vPlP')), R = z4(v('vec4', 'vPlR')), wielki = R.z;
+    const I = z4(v('vec4', 'vPlI')), D = z4(v('vec4', 'vPlU')), M = z4(v('vec4', 'vPlM')), P = z3(v('vec3', 'vPlP')), R = z4(v('vec4', 'vPlR')), wielki = zf(R.z.min(1)), pyl = zf(max(R.z.sub(1), 0));
     const V = z3(normalize(U.oko.sub(P))), n0 = z3(normalize(v('vec3', 'vPlN'))), slup = zf(select(abs(D.z.sub(1)).lessThan(0.5), 1, 0)), q = I.x, wiek = I.y, w = I.z;
     // Zewnętrzna strona: normalna od osi. Ściana dalsza pokazuje wnętrze korony, bliższa — zewnętrze.
     const nz = z3(n0.mul(select(dot(n0.xy, D.xy).lessThan(0), -1, 1))), przod = dot(nz, V);
     Discard(slup.lessThan(0.5).and(select(D.z.lessThan(0.5), przod.greaterThan(0), przod.lessThanEqual(0))));
     Discard(R.y.lessThan(mix(float(-2), R.x.mul(-0.30), slup)));
     // Szum przyczepiony do porcji wody (kąt, chwila wyrzutu), więc płynie razem z nią; rozciągnięty wzdłuż lotu w smugi.
-    const skala = clamp(R.x.div(30), 0.7, 5).mul(mix(float(1), float(0.55), slup)).toVar();
-    const q1 = vec3(D.xy.mul(0.36).mul(skala), w.mul(0.30).add(D.w)), q2 = vec3(D.xy.mul(1.25).mul(skala), w.mul(0.62).mul(wielki.mul(0.9).add(1)).add(D.w.mul(2.7))), q3 = vec3(D.xy.mul(4.3).mul(skala), w.mul(1.7).mul(wielki.mul(1.4).add(1)).sub(D.w));
-    const a = szum(q1), b = szum(q2), c = szum(q3), gr = zf(a.x.mul(0.34).add(b.x.mul(0.38)).add(c.x.mul(0.28)));
-    const n = z3(normalize(nz.add(vec3(b.y.sub(0.5), c.y.sub(0.5), c.x.sub(0.5)).mul(mix(float(1.3), float(1.9), slup)))));
+    // W pyle spod kadłuba smugi są krótkie: długie na setki metrów wyglądały jak uczesane włosy.
+    const skala = mix(clamp(R.x.div(30), 0.7, 5), clamp(R.x.div(24), 4, 9), pyl).mul(mix(float(1), float(0.55), slup)).toVar();
+    const q1 = vec3(D.xy.mul(0.36).mul(skala), w.mul(0.30).add(D.w)), q2 = vec3(D.xy.mul(1.25).mul(skala), w.mul(0.62).mul(wielki.mul(0.9).add(1)).mul(pyl.mul(6).add(1)).add(D.w.mul(2.7))), q3 = vec3(D.xy.mul(4.3).mul(skala), w.mul(1.7).mul(wielki.mul(1.4).add(1)).mul(pyl.mul(9).add(1)).sub(D.w));
+    const a = szum(q1), b = szum(q2), c = szum(q3), gr = zf(a.x.mul(mix(float(0.34), float(0.24), pyl)).add(b.x.mul(mix(float(0.38), float(0.34), pyl))).add(c.x.mul(mix(float(0.28), float(0.42), pyl))));
+    const n = z3(normalize(nz.add(vec3(b.y.sub(0.5), c.y.sub(0.5), c.x.sub(0.5)).mul(mix(mix(float(1.3), float(1.9), slup), float(0.9), pyl)))));
     // Błona rozciąga się i rwie od góry i między palcami; na końcu zostają strzępy, które opadają.
-    const prog = zf(smoothstep(0.02, 1.55, wiek).mul(0.44).add(q.mul(q).mul(mix(float(0.20), float(0.30), slup))).add(mix(float(0.24), float(0.17), slup)).sub(I.w.mul(0.20)).add(wielki.mul(smoothstep(0.20, 1.05, wiek)).mul(0.44)).add(R.w.mul(odw(slup)).mul(smoothstep(0.12, 0.65, wiek)).mul(0.80)));
-    const cale = zf(smoothstep(prog, prog.add(mix(float(0.24), float(0.36), slup)), gr));
+    const prog = zf(smoothstep(0.02, 1.55, wiek).mul(0.44).add(q.mul(q).mul(mix(float(0.20), float(0.30), slup))).add(mix(float(0.24), float(0.17), slup)).sub(I.w.mul(0.20)).add(wielki.mul(smoothstep(0.20, 1.05, wiek)).mul(0.44)).add(R.w.mul(odw(slup)).mul(smoothstep(0.12, 0.65, wiek)).mul(0.80)).add(pyl.mul(smoothstep(0.03, 0.50, wiek).mul(0.40))));
+    const cale = zf(smoothstep(prog, prog.add(mix(mix(float(0.24), float(0.36), slup), float(0.62), pyl)), gr));
     // Z boku widać rozpylony brzeg, nie krawędź rury.
-    const brzeg = zf(mix(float(1), smoothstep(0.0, 0.55, abs(przod).add(gr.sub(0.5).mul(0.9))), slup.mul(0.95).add(odw(slup).mul(0.35))));
+    const brzeg = zf(mix(float(1), smoothstep(0.0, 0.55, abs(przod).add(gr.sub(0.5).mul(0.9))), slup.mul(0.95).add(odw(slup).mul(pyl.mul(0.65).add(0.35)))));
     // Wierzch rozchodzi się w pióra, nigdy nie jest równą krawędzią.
-    const koniec = zf(odw(smoothstep(mix(float(1.70), float(0.95), wielki), mix(float(2.35), float(1.65), wielki), wiek)).mul(smoothstep(0.0, mix(float(0.20), float(0.55), wielki), odw(q).add(gr.sub(0.46).mul(0.42)))));
+    const koniec = zf(odw(smoothstep(mix(float(1.70), float(0.95), wielki), mix(float(2.35), float(1.65), wielki), wiek)).mul(smoothstep(0.0, mix(float(0.20), float(0.55), wielki).add(pyl.mul(0.35)), odw(q).add(gr.sub(0.46).mul(0.42)))));
     const piana = zf(clamp(mix(smoothstep(0.46, 0.80, gr.add(wiek.mul(0.16)).add(q.mul(q).mul(0.22)).add(wielki.mul(0.27)).sub(0.03)), smoothstep(0.10, 0.70, gr.add(wiek.mul(0.35))), slup), 0, 1));
     const gesto = mix(mix(float(0.26), float(0.80), piana), mix(float(0.40), float(0.88), piana), slup);
     // Podstawa słupa rozpływa się w pianie, zanim zasłoni ją bliższy wał leja — jego brzeg uciąłby ją równą kreską.
     const strzep = gr.sub(0.5), wLeju = smoothstep(R.x.mul(-0.06), R.x.mul(0.30), R.y.sub(R.w).add(strzep.mul(R.x).mul(0.40)));
-    const spod = mix(smoothstep(-2, 1.5, R.y), wLeju, slup);
+    // Ściana pyłu wyrasta z piany: stopa rozchodzi się w strzępy, bo równa krawędź na wodzie wygląda jak brzeg kry.
+    const spod = mix(mix(smoothstep(-2, 1.5, R.y), smoothstep(0, R.x.mul(0.34), R.y.add(strzep.mul(R.x).mul(0.5))), pyl), wLeju, slup);
     const alfa = zf(M.x.mul(cale).mul(brzeg).mul(koniec).mul(gesto).mul(spod).mul(smoothstep(0, 0.05, wiek.add(w.mul(0.2)))));
     Discard(alfa.lessThan(0.004));
-    return vec4(woda({ n, V, piana, slodka: M.y, dno: M.z.mul(odw(clamp(M.w, 0, 1).mul(0.7))), wys: clamp(M.w.mul(0.8).add(0.35), 0, 1) }), alfa);
+    return vec4(woda({ n, V, pyl, piana: max(piana, pyl.mul(0.9)), slodka: M.y, dno: M.z.mul(odw(clamp(M.w, 0, 1).mul(0.7))), wys: clamp(M.w.mul(0.8).add(0.35), 0, 1) }), alfa);
   })();
   widokWAtmosferze(matKurtyny, false, v('vec3', 'vPlWidok'));
 
@@ -261,8 +268,8 @@ export function brylyPlusku({ bufor, U, barwy, duze, drobne, maks }) {
     const P = z3(p0.add(ruch.mul(e)).add(vec3(U.wiatr.mul(a).mul(0.8), opad.negate())));
     P.z.assign(max(P.z, M.r.mul(0.05)));
     P.addAssign(M.P);
-    const R = zf(M.r.mul(mix(0.20, 0.62, sqrt(f))).mul(h3.mul(0.7).add(0.65)));
-    const tau = zf(tau0.mul(smoothstep(0, 0.22, f)).mul(odw(smoothstep(0.30, 1, f))).mul(M.krycie).mul(mix(0.8, 1.5, M.para)).mul(M.wielki.mul(0.9).add(1)).mul(select(a.greaterThan(0), 1, 0)));
+    const R = zf(M.r.mul(mix(0.20, 0.62, sqrt(f))).mul(M.ogrom.mul(0.35).add(1)).mul(h3.mul(0.7).add(0.65)));
+    const tau = zf(tau0.mul(smoothstep(0, 0.22, f)).mul(odw(smoothstep(0.30, 1, f))).mul(M.krycie).mul(mix(0.8, 1.5, M.para)).mul(M.wielki.mul(0.9).add(M.ogrom.mul(1.1)).add(1)).mul(select(a.greaterThan(0), 1, 0)));
     const oswietlenie = U.slonce.z.max(0).mul(0.55).add(0.45);
     const barwa = mix(vec3(0.80, 0.90, 1.00), vec3(...barwy.dno).mul(1.3), M.dno.mul(0.4)).mul(oswietlenie).mul(U.swiatlo);
     // Szczegół mgiełki przyczepiony do miejsca uderzenia, w skali leja — nie jeździ z kamerą.

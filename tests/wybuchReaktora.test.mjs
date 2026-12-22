@@ -235,6 +235,28 @@ test('dysk fali: dwie fale rosną w swoich płaszczyznach przez cały lot', () =
 });
 
 // ── KLEJ STRONY: przełącznik autorów, dryf, reset (autor-atrapa z kontraktu `docs/BRIEF-wybuch-reaktora.md`)
+test('klej przy planecie: kula ognia hamuje, nie schodzi pod ziemię, a fala refrakcji wychodzi z jej środka', async () => {
+  const { ObrazWybuchuReaktora } = await import('../src/gra/wnetrznosci/wybuchReaktora.js');
+  const klatki = [], fale = [], L = [];
+  class Atrapa { async przygotuj() {} start(w) { L.push({ ...w }); } klatka(k) { klatki.push(k.grunt && [...k.grunt]); } wyczysc() {} stats() { return { aktywne: 1 }; } }
+  // Kula w (8e6, −3e6) sceny, początek fizyki 40 m nad gruntem na jej wschodnim brzegu, Słońce na wschodzie.
+  const R = 1e6, teren = 200, u = { X: 8e6 + R + teren + 40, Y: -3e6 }, k = { x: 8e6, y: 3e6, R };
+  const ok = { id: 3, model: { zRamy: (x, y, z, o) => { o[0] = x; o[1] = y; o[2] = z; return o; }, bodies: [{ vel: { x: -900, y: 600, z: 0 } }] } };
+  const ctx = { u, uklad: { ladowanie: k, SUN: { x: 5e7, y: 3e6 } }, fiz: { gracz: ok, atmosfera: { rozbity: true, nad: 40, h: teren + 40, teren } }, okr3d: { grupa: new THREE.Group() }, impulsReaktora: (p) => fale.push([...p]) };
+  const o = new ObrazWybuchuReaktora(ctx, { core: { cameraPersp: 'kamera' }, autorzy: [{ wartosc: 'a', etykieta: 'a', Klasa: Atrapa, pierscien: promienPierscienia, zycie: czasZycia }] });
+  o.ustawWariant('a');
+  o.detonacja(ok, 0, 0, 0, 1704, 10, 240);
+  const w = L[0];
+  assert.ok(w.opor > 0 && Math.abs(w.vx) < 1e-6 && w.vy > 200 && w.vy < 600, 'bez ruchu w dół, w poziomie wolniej');
+  assert.ok(Math.abs(w.x + 40 - 0.3 * w.L) < 1, `środek 0,3 L nad gruntem: ${w.x + 40} / ${w.L}`);
+  assert.deepEqual(fale[0], [w.x, w.y, w.z]);
+  o.przedRenderem(10.5, { cel: [u.X, u.Y, 0] });
+  const G = klatki.at(-1);
+  assert.ok(Math.abs(G[0] - 1) < 1e-9 && Math.abs(G[3] + 40) < 1e-3 && G[6] > 0.99, 'pion, grunt 40 m niżej, pełny dzień');
+  ctx.uklad.SUN.x = -5e7; o.przedRenderem(10.6, { cel: [u.X, u.Y, 0] }); assert.equal(klatki.at(-1)[6], 0, 'noc');
+  ctx.fiz.atmosfera = null; o.przedRenderem(10.7, { cel: [u.X, u.Y, 0] }); assert.equal(klatki.at(-1), null, 'w próżni jak dawniej');
+});
+
 test('klej: zdarzenie idzie do wybranego autora, zmiana autora i barwy przejmuje trwające wybuchy, reset czyści', async () => {
   const { ObrazWybuchuReaktora, PRZELACZNIK_WYBUCHU_REAKTORA, PRZELACZNIK_BARWY_REAKTORA } = await import('../src/gra/wnetrznosci/wybuchReaktora.js');
   const { utworzRejestr } = await import('../src/gra/przelaczniki.js');

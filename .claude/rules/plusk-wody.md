@@ -63,6 +63,9 @@ paths:
 - Ciążenie planety × `TEMPO` (przy 1 słup 300 m wznosi się 8 s i salwa rozmazuje się w jedną chmurę).
 - Barwa: `profil.woda` planety albo woda Planety 21; słodka woda i płycizna (mniejszy, mętny plusk) — z próbki terenu w `pluski.js`.
 - Skala: powyżej ~100 m (`wielki`) woda jest biała i szybko rozpada się w pył — przezroczysty płat tej wielkości wygląda jak lód.
+  WODA SPOD KADŁUBA (`ogrom`: leje od ~110 m, ściany burt od ~45 m, tylko pluski z oporem > 0,5, czyli nigdy strzały) idzie dalej: krótkie smugi zamiast długich, brzeg i stopa
+  rozpływają się, a wiek liczy się od lotu własnej porcji, więc opadająca woda jest już mgłą. Bez tego płaty setek metrów
+  wyglądały jak kra, a z bliska jak uczesane włosy.
   Szum w WIERZCHOŁKU musi być rzadszy niż siatka (gęstszy dał ostre kryształy); drobny szczegół tylko w pikselu.
 - Piana w tafli: szum od MIEJSCA uderzenia (`s`), nie od odległości do odcinka burty (`q`) — inaczej wzór powtarza się wzdłuż
   śladu i z daleka robi morę; ziarno drobniejsze od piksela gaśnie (`oko`).
