@@ -8,6 +8,8 @@ paths:
   - "src/gra/tarcze/**"
   - "tests/tarczeRdzen.test.mjs"
   - "tests/tarczeObraz.test.mjs"
+  - "dema/tarcza-wyglad/**"
+  - "dema/tarcza-wyglad.html"
 ---
 
 # Tarcze: pula slotów, przebicie, twardość, wygląd pokazanej tarczy
@@ -59,7 +61,7 @@ paths:
   kadłubów, superkapitał Marsa 16 000 HP przy tej samej odbudowie i twardości co Atlas, pancernik / M-07 / M-14 Marsa
   8 600 / 2 600 / 800 HP przy odbudowie i opóźnieniu odpowiednika TN,
   Bellator i Iron Skull 7 200, 320 HP/s po 5,2 s, Custos 650, 130 HP/s po 3,6 s, Hasta 2 200,
-  200 HP/s po 4,5 s, frachtowiec bez tarczy). `MODELE_3D` w `shieldPool3D.js` (10) musi pomieścić wszystkie kształty
+  200 HP/s po 4,5 s, frachtowiec bez tarczy). `MODELE_3D` w `shieldPool3D.js` (12) musi pomieścić wszystkie kształty
   z rejestru, także dla okrętów dodawanych z panelu G. Testy pilnują pojemności i zgodności z tabelami NPC.
 - TRAFIENIE (`walka.js`, `_zderzenie`): odcinek kroku pocisku w RAMIE M okrętu (ten sam ruch względny co kadłub) najpierw
   w pole — `wejscieOdcinkaT` (marsz po cięciwie kuli-obwiedni w krokach ≤ 0,4 × odstęp DŁUGOŚCI ŚWIATA — krok liczony
@@ -196,3 +198,16 @@ paths:
   uproszczonym — prefiksy D / U; demo dawnej tarczy w tych chwilach: `node scripts/webgpu/tarcza-demo-kadry.mjs`); `--sceny tarczeKoszt [--rozm 5120x1440]` — czas GPU przy 1 i 12 obudzonych tarczach
   (dawny / uproszczony / bez obrazu) i pola pokazanego. Inne sceny narzędzia idą z `tarcze=wyl` w adresie (liczą trafienia w płyty),
   `--tarcze wl` — z polami; sceny `start` i `pomiar` włączają tarcze same (ustawienie użytkownika), a `start`, `tarcze`, `tarczeDawne`, `tarczeKoszt` i `aiOdwrot` wyłączają je na końcu dla następnych scen. Pomiary i przebieg: `docs/nowa-gra/TARCZE-3d-2026-12-14.md`.
+
+## Demo „Tarcza bez heksów” (`dema/tarcza-wyglad.html`, niewpięte)
+
+Decyzja użytkownika 2026-12-22 po obejrzeniu trzech wariantów: „z tego wszystkiego podoba mi się najbardziej tarcza, która jest w grze”. Gra ZOSTAJE na płytkach-heksach. Włókna, membrana i szkło zostają w demie, niewpięte. Płynne szkło użytkownik przeznaczył na efekt WODY (strzały w morza, jeziora i rzeki, okręt wpadający do wody).
+
+- Wspólna scena `scena.js`: prawdziwy Atlas i rdzeń tarczy gry (HP, dziury, pękanie, rozruch), warianty to tylko obraz tych samych zdarzeń. Interfejs wariantu, lista „co ma być widać” i gust użytkownika: `dema/tarcza-wyglad/KONTRAKT.md`. Klik / przytrzymanie = ostrzał, klawisze 1–4 = wygląd. Narzędzie: `node scripts/webgpu/tarcza-wyglad-demo.mjs --wariant <id> --sceny … [--kamera gra,blisko,detal] [--koszt 1]`.
+- Powłokę z tych samych płytek (`plytkiTarczy`) ma hologram okrętu w kokpicie (`src/3d/hologram/`, reguła `interfejs-gry`): wpięcie
+  wybranego wariantu do gry zmienia też jego powłokę, żeby pole i hologram wyglądały tak samo.
+- WŁÓKNA (`wlokna/`): pole = 176 strun od dziobu do rufy × 128 węzłów (`linie.js`), każda struna liczona na GPU (krok 1/480 s: napięcie wzdłuż, słabsze sprzężenie w poprzek, sprężyna do linii spoczynku). Stan węzła: przesunięcie w ramie linii, energia płynąca ku rufie i osobno ku dziobowi, żar, życie. Trafienie wgniata struny, rozpycha je na boki i wpuszcza energię; ślad jest wydłużony wzdłuż linii i nierówny między strunami (nie okrąg). Zerwanie (życie 0) — dziura z bitów rdzenia albo pęknięcie: energia nie przechodzi, zamienia się w żar na wolnym końcu.
+- Obraz włókien: sploty po 5 nitek (wstęgi do kamery), zorza między strunami, krople stopionego pocisku ślizgające się po liniach, załamanie, światła biegnące po kadłubie z energią. Z daleka mniej strun, ale mocniejszych (rangi `i mod 4` wg pikseli na jednostkę). Wierzchołka bez światła nie odcinać przez `w`/pozycję poza kadrem — trójkąt rozciąga się przez ekran; wstęga zwija się do zera szerokości.
+- Światło włókien na pancerzu: osobna siatka tuż nad płytami MNOŻY obraz (dst · (1 + S), energia rozmyta na ±15 strun) — detal kadłuba zostaje, puste niebo nie świeci; S ≤ 5, bo rozżarzone całe pole przepala kadr na biało.
+- Pęknięcie: struny czekają na falę zerwania od miejsca trafienia (2600 j./s), każda pęka w kilku miejscach, świecą TYLKO wolne końce; słabe pole i pęknięcie mają barwę żaru (`U.czerw`), nie mieszankę z błękitem (wychodził róż).
+- Dziura: brzeg żarzy się tak długo, jak jest otwarta; środek musi zostać ciemny.

@@ -299,6 +299,46 @@ export function normalnaPola(K, x, y, z, out) {
   return out;
 }
 
+/** Kierunki próbkowania płata pola i długość jego zapisu: osie styczne u, w (rama M), potem [zasięg, a, b] na kierunek. */
+export const AZYMUTY_PLATA = 8, PLAT_POLA = 6 + 3 * AZYMUTY_PLATA;
+
+/**
+ * PŁAT POLA wokół punktu powierzchni (rama M, normalna jednostkowa): jak głęboko pole opada pod płaszczyznę styczną,
+ * gdy odchodzi się o g od punktu — h(g) = a·g² + b·g⁴ w ośmiu kierunkach (dopasowane w połowie i na końcu zasięgu).
+ * Zasięg kierunku kończy się tam, gdzie pole opada (dalej jest już druga strona okrętu) albo wznosi się średnio o więcej
+ * niż 0,6 drogi.
+ * Obraz prowadzi po tym rozbryzgi: pole jest długie i płaskie, kula o promieniu „odległość od środka” wchodzi w kadłub.
+ */
+export function platPola(K, x, y, z, nx, ny, nz, zasieg, out) {
+  let ux = Math.abs(nz) < 0.9 ? ny : 0, uy = Math.abs(nz) < 0.9 ? -nx : nz, uz = Math.abs(nz) < 0.9 ? 0 : -ny;
+  const l = Math.sqrt(ux * ux + uy * uy + uz * uz); ux /= l; uy /= l; uz /= l;
+  const wx = ny * uz - nz * uy, wy = nz * ux - nx * uz, wz = nx * uy - ny * ux;
+  out[0] = ux; out[1] = uy; out[2] = uz; out[3] = wx; out[4] = wy; out[5] = wz;
+  for (let i = 0; i < AZYMUTY_PLATA; i++) {
+    const k = i * 2 * Math.PI / AZYMUTY_PLATA, c = Math.cos(k), s = Math.sin(k);
+    const tx = ux * c + wx * s, ty = uy * c + wy * s, tz = uz * c + wz * s;
+    let G = zasieg;
+    for (let n = 0; n < 8; n++) {
+      const h = 0.6 * G, px = x + tx * G, py = y + ty * G, pz = z + tz * G;
+      if (polePunktu(K, px - nx * h, py - ny * h, pz - nz * h) <= 0 && polePunktu(K, px + nx * h, py + ny * h, pz + nz * h) > 0) break;
+      G *= 0.75;
+    }
+    let h1 = 0, h2 = 0;
+    for (let p = 1; p <= 2; p++) {
+      const g = G * p / 2, px = x + tx * g, py = y + ty * g, pz = z + tz * g;
+      let a = -0.6 * g, b = 0.6 * g;             // a — nad polem, b — pod nim
+      for (let n = 0; n < 10; n++) {
+        const h = (a + b) / 2;
+        if (polePunktu(K, px - nx * h, py - ny * h, pz - nz * h) > 0) a = h; else b = h;
+      }
+      if (p === 1) h1 = (a + b) / 2; else h2 = (a + b) / 2;
+    }
+    const o = 6 + 3 * i, A = (16 * h1 - h2) / (3 * G * G);
+    out[o] = G; out[o + 1] = A; out[o + 2] = (h2 - A * G * G) / (G * G * G * G);
+  }
+  return out;
+}
+
 /**
  * Wejście odcinka a → b (rama M) w pole: ułamek u ∈ [0, 1] pierwszego punktu wewnątrz albo −1 (pudło, odcinek
  * zaczyna się wewnątrz pola). Wygodne API (testy, rzadkie wywołania); gorąca ścieżka — `wejscieOdcinkaT`.

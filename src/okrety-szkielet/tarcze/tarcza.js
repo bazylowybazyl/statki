@@ -69,6 +69,7 @@ export const TARCZE = Object.freeze({
 export const TARCZE_MODELI = Object.freeze({
   atlas: Object.freeze({ max: 18000, odbudowa: 150, opoznienie: 2.5, twardosc: 2.5 }),
   'supercapital-mars': Object.freeze({ max: 16000, odbudowa: 150, opoznienie: 2.5, twardosc: 2.5 }),
+  'supercapital-tn': Object.freeze({ max: 17000, odbudowa: 150, opoznienie: 2.5, twardosc: 2.5 }),
   'pancernik-mars': Object.freeze({ max: 8600, odbudowa: 320, opoznienie: 5.2, twardosc: 1 }),
   'niszczyciel-mars': Object.freeze({ max: 2600, odbudowa: 200, opoznienie: 4.5, twardosc: 1 }),
   'fregata-mars': Object.freeze({ max: 800, odbudowa: 130, opoznienie: 3.6, twardosc: 1 }),
@@ -76,6 +77,8 @@ export const TARCZE_MODELI = Object.freeze({
   hasta: Object.freeze({ max: 2200, odbudowa: 200, opoznienie: 4.5, twardosc: 1 }),
   custos: Object.freeze({ max: 650, odbudowa: 130, opoznienie: 3.6, twardosc: 1 }),
   'iron-skull': Object.freeze({ max: 7200, odbudowa: 320, opoznienie: 5.2, twardosc: 1 }),
+  // jacht turystyczny: lekkie pole osłonowe, żeby pierwsza seria nie szła od razu w szyby
+  'jacht-tn': Object.freeze({ max: 1200, odbudowa: 160, opoznienie: 4.5, twardosc: 1 }),
   frachtowiec: null
 });
 

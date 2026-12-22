@@ -3,8 +3,8 @@
 // widoku w układzie elipsoidy. Wzdłuż osi lotu widać okrągłe jądro, także na skraju kadru perspektywy.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, vec3, vec4, float, uint, attributeArray, instanceIndex, varyingProperty, positionGeometry,
-  cameraProjectionMatrix, modelViewMatrix, viewportSize, dot, cross, normalize, abs, step, mix,
+  Fn, vec2, vec3, vec4, float, uint, attributeArray, instanceIndex, varyingProperty, positionGeometry,
+  cameraProjectionMatrix, cameraNear, modelViewMatrix, viewportSize, dot, cross, normalize, length, abs, step, mix,
   clamp, max, min, smoothstep, exp, texture, If
 } from 'three/tsl';
 import { fxRandom } from '../fx/fxRandom.js';
@@ -12,7 +12,7 @@ import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
 
 const MAKS = 16384, ZDARZENIA = 256, SNOP = 24;
-const RDZEN = 0, STRUGA = 1, FALA = 2, PLAZMA = 3;
+export const RDZEN = 0, STRUGA = 1, FALA = 2, PLAZMA = 3, SLAD = 4, OGIEN = 5;
 // Półosie w j. świata. Szerokość świetlistego jądra to ułamek obwiedni. Długość nie rośnie
 // z mnożnikiem zasięgu ani czasem klatki. Barwa w liniowym HDR.
 const ION = { r: 0.09, g: 0.53, b: 2.8, promien: 5, dlugosc: 32, ogon: 85, piksele: 2.5, ciezki: false };
@@ -52,7 +52,10 @@ function skala(profil, rozmiar) {
 }
 
 function material(bufor, szum) {
+  // Światło pisze alfę 0, więc dodaje się jak dawniej. Dym i ślad dział ciężkich piszą krycie: same świecące efekty
+  // giną na tle jasnej planety.
   const m = blendAddytywnePremul(new THREE.NodeMaterial());
+  m.blendDst = THREE.OneMinusSrcAlphaFactor;
   m.name = 'dziala3D';
   m.transparent = true;
   m.depthTest = true;
@@ -62,6 +65,9 @@ function material(bufor, szum) {
   const promien = varyingProperty('vec3', 'vDzRay');
   const barwa = varyingProperty('vec4', 'vDzRGB');
   const param = varyingProperty('vec4', 'vDzParam');
+  const wymiar = varyingProperty('vec4', 'vDzWym');    // ślad: półoś, promień pudła, głębokość środka, jej zmiana ku czołu
+  // Rozmiar piksela w j. świata na jednostkę głębokości (w orto stały).
+  const pxNaGlebokosc = () => float(2).div(max(abs(cameraProjectionMatrix.element(1).y).mul(viewportSize.y), 1));
   m.positionNode = Fn(() => {
     const i = instanceIndex.mul(uint(4)).toVar();
     const p = bufor.element(i).toVar();                  // środek, półoś wzdłuż
@@ -72,9 +78,21 @@ function material(bufor, szum) {
     const s = modelViewMatrix.mul(vec4(p.xyz, 1)).xyz.toVar();
     const ortho = cameraProjectionMatrix.element(3).w;
     const px = mix(max(s.z.negate(), 1), float(1), ortho).mul(2).div(max(abs(cameraProjectionMatrix.element(1).y).mul(viewportSize.y), 1));
-    const r = clamp(k.x.mul(px), d.w, d.w.mul(6)).toVar();
+    const slad = step(3.5, bufor.element(i.add(uint(2))).w).mul(step(bufor.element(i.add(uint(2))).w, 4.5)).toVar();
     const a = max(p.w, 0.001).toVar();
-    const q = positionGeometry;
+    // Ślad ma tysiące jednostek. Pudło musi pomieścić najmniejszą szerokość na dalszym końcu.
+    const osZ = modelViewMatrix.mul(vec4(d.xyz, 0)).z.mul(a).toVar();
+    const pxDalej = mix(max(s.z.negate().add(abs(osZ)), 1), float(1), ortho).mul(pxNaGlebokosc());
+    const r = mix(clamp(k.x.mul(px), d.w, d.w.mul(6)), max(d.w, k.x.mul(pxDalej).mul(3)), slad).toVar();
+    wymiar.assign(vec4(a, r, s.z, osZ));
+    // Oko w pudle śladu (linia mija kamerę) widzi same tylne ściany, a materiał rysuje przednie. Odbicie jednej osi
+    // zamienia je miejscami bez drugiego pipeline'u.
+    const oko = s.xyz.negate().toVar(), zapas = cameraNear.mul(2).toVar();
+    const wPudle = slad.mul(float(1).sub(ortho))
+      .mul(step(abs(dot(oko, modelViewMatrix.mul(vec4(d.xyz, 0)).xyz)), a.add(zapas)))
+      .mul(step(abs(dot(oko, modelViewMatrix.mul(vec4(bok, 0)).xyz)), r.add(zapas)))
+      .mul(step(abs(dot(oko, modelViewMatrix.mul(vec4(gora, 0)).xyz)), r.add(zapas)));
+    const q = positionGeometry.mul(vec3(1, float(1).sub(wPudle.mul(2)), 1)).toVar();
     const offset = d.xyz.mul(q.x.mul(a)).add(bok.mul(q.y.mul(r))).add(gora.mul(q.z.mul(r))).toVar();
     // Rzut promienia na lokalne osie. Normalizacja dopiero po interpolacji w pikselu.
     const ray = mix(s.add(modelViewMatrix.mul(vec4(offset, 0)).xyz), vec3(0, 0, -1), ortho).toVar();
@@ -91,6 +109,7 @@ function material(bufor, szum) {
     const rr = clamp(dot(q, q), 0, 1).toVar();
     const profil = barwa.w;
     const c = vec3(0).toVar();
+    const krycie = float(0).toVar();
     If(profil.lessThan(1.5), () => {
       // Rozkład na składowe wzdłuż i w poprzek RZUTU osi w jednostkowej kuli.
       // Przy widoku wzdłuż lufy udział osi płynnie spada do zera, zostaje przekrój kołowy.
@@ -104,6 +123,60 @@ function material(bufor, szum) {
       const glow = exp(rr.mul(-5.4));
       c.assign(barwa.rgb.mul(peak.mul(1.6).add(glow.mul(0.42))).mul(u)
         .add(vec3(1, 0.98, 0.93).mul(peak.mul(peak)).mul(param.w)));
+    }).ElseIf(profil.greaterThan(4.5), () => {
+      // Kłąb rozżarzonego gazu. Temperatura z grubości kuli na promieniu i szumu na jej przedniej stronie,
+      // z wiekiem spada: biel cofa się do środka, brzeg rwie się na strzępy. Ułamek typu ponad 5 to dym po ogniu
+      // (5,5 = pełny): ogień gaśnie wtedy w połowie życia, resztę zajmuje stygnący dym.
+      const gruby = max(0, float(1).sub(rr)).sqrt().toVar();
+      const przod = q.sub(ray.mul(gruby)).toVar();
+      const t = param.y, z = param.z, dym = clamp(profil.sub(5).mul(2), 0, 1).toVar();
+      const to = min(1, t.mul(dym.mul(1.05).add(1))).toVar();
+      const n = texture(szum, przod.xy.mul(0.42).add(vec2(z.mul(3.7), z.mul(1.9).sub(t.mul(0.21))))).level(0).g.mul(0.5)
+        .add(texture(szum, przod.zy.mul(0.61).add(vec2(t.mul(0.17).add(z), z.mul(5.1)))).level(0).r.mul(0.3))
+        .add(texture(szum, przod.xz.mul(1.7).add(vec2(z.mul(2.3), t.mul(-0.4)))).level(0).g.mul(0.2)).toVar();
+      const cieplo = gruby.mul(1.25).add(n.sub(0.5).mul(1.75)).sub(to.mul(1.4)).toVar();
+      const cialo = smoothstep(-0.05, 0.85, cieplo).mul(float(1).sub(to)).mul(float(1).sub(to.mul(0.55)));
+      const biel = smoothstep(0.72, 1.35, cieplo).toVar();
+      c.assign(barwa.rgb.mul(cialo).mul(n.mul(0.9).add(0.35)).add(barwa.rgb.add(vec3(1, 0.96, 0.9)).mul(biel.mul(param.w))));
+      const klab = smoothstep(0.12, 0.95, gruby.mul(1.15).add(n.sub(0.5).mul(1.7)).sub(t.mul(0.42)));
+      krycie.assign(klab.mul(dym).mul(smoothstep(0.04, 0.3, t)).mul(float(1).sub(smoothstep(0.42, 1, t))).mul(0.62));
+      c.addAssign(vec3(0.05, 0.047, 0.046).mul(n.mul(1.2).add(0.4)).mul(krycie));
+    }).ElseIf(profil.greaterThan(3.5), () => {
+      // Ślad pocisku. Najbliższy punkt osi na promieniu widoku, a w nim czas od przelotu: nowszy ku czołu.
+      const V = vec3(ray.x.mul(wymiar.x), ray.yz.mul(wymiar.y)).toVar();
+      const Q = vec3(lokalny.x.mul(wymiar.x), lokalny.yz.mul(wymiar.y)).toVar();
+      const naOsi = lokalny.x.sub(ray.x.mul(dot(lokalny.yz, ray.yz)).div(max(dot(ray.yz, ray.yz), 1e-7))).clamp(-1, 1).toVar();
+      const P = vec3(naOsi.mul(wymiar.x), 0, 0).toVar();
+      const D = Q.add(V.mul(dot(P.sub(Q), V).div(max(dot(V, V), 1e-9)))).sub(P).toVar();
+      // Smuga mijająca oko o kilka jednostek zalewała cały ekran, więc jej odcinek tuż przy kamerze gaśnie.
+      const odOka = length(P.sub(Q).add(promien.mul(vec3(wymiar.x, wymiar.y, wymiar.y))));
+      const przyOku = max(smoothstep(20, 170, odOka), cameraProjectionMatrix.element(3).w).toVar();
+      const droga = naOsi.add(1).mul(wymiar.x).toVar();                 // od lufy, w j. świata
+      const wiek = param.y.add(float(1).sub(naOsi).mul(0.5).mul(param.w)).toVar();
+      const w = clamp(wiek, 0, 1).toVar();
+      const z = param.z;
+      const n = texture(szum, vec2(droga.div(560).add(z.mul(7.3)), z.mul(3.1))).level(0).g.toVar();
+      const drobny = texture(szum, vec2(droga.div(130).sub(z.mul(4.7)), z.mul(1.3).add(w.mul(0.12)))).level(0).r;
+      const bok = normalize(cross(vec3(1, 0, 0), V).add(vec3(0, 1e-6, 0))).toVar();
+      const obok = dot(D, bok).toVar();
+      const fala = n.sub(0.5).mul(w.sqrt()).mul(wymiar.y).mul(0.5);
+      const dd = max(0, dot(D, D).sub(obok.mul(obok))).add(obok.add(fala).mul(obok.add(fala))).toVar();
+      const px = mix(max(wymiar.z.add(wymiar.w.mul(naOsi)).negate(), 1), float(1), cameraProjectionMatrix.element(3).w).mul(pxNaGlebokosc()).toVar();
+      const R = max(wymiar.y.mul(w.sqrt().mul(0.26).add(0.1)), px.mul(param.x)).toVar();
+      const G = max(wymiar.y.mul(0.075), px.mul(0.62)).toVar();
+      const zanik = float(1).sub(w).toVar();
+      // Od razu za czołem grudki, potem przerwy, na końcu pojedyncze smużki gazu.
+      const strzepy = mix(float(1), smoothstep(w.sub(0.2), w.add(0.34), n.mul(0.6).add(drobny.mul(0.4))), smoothstep(0.015, 0.3, w));
+      // Za czołem linia szybko przygasa, a słaba resztka dogasa do końca życia. Kilka luf leży na jednym pikselu
+      // i równa jasność na całej długości wyglądała jak laser.
+      const cialo = exp(dd.div(R.mul(R)).negate()).mul(exp(w.mul(-8)).mul(0.78).add(zanik.mul(zanik).mul(0.22))).mul(strzepy);
+      const zar = exp(dd.div(G.mul(G)).negate()).mul(exp(w.mul(-22))).toVar();
+      c.assign(barwa.rgb.mul(cialo.add(zar.mul(1.2))).add(vec3(1, 0.97, 0.93).mul(zar.mul(1.1)))
+        .mul(smoothstep(0, 46, droga)).mul(step(wiek, 1)).mul(przyOku)
+        // Pudło kończy się na czole, więc bez tego poświata miałaby prosto ucięty koniec.
+        .mul(smoothstep(0, R.mul(1.6), float(1).sub(naOsi).mul(wymiar.x))));
+      krycie.assign(min(0.5, max(c.r, max(c.g, c.b)).mul(0.42)));
+      rr.assign(clamp(dot(D, D).div(wymiar.y.mul(wymiar.y)), 0, 1));
     }).Else(() => {
       // Front fali i stygnąca plazma. Szum przywiązany do osi bryły, z ruchem od podstawy do czoła.
       const uv = q.yz.add(q.x.mul(0.31)).mul(0.29).add(param.z).sub(param.y.mul(0.34));
@@ -113,14 +186,14 @@ function material(bufor, szum) {
       const chmura = exp(rr.mul(-3.8)).mul(smoothstep(0.2, 0.78, n));
       c.assign(barwa.rgb.mul(mix(fala, chmura, step(2.5, profil))));
     });
-    const rgb = c.mul(float(1).sub(smoothstep(0.8, 1, rr))).toVar();
-    return vec4(rgb, min(1, max(rgb.r, max(rgb.g, rgb.b))));
+    const brzeg = float(1).sub(smoothstep(0.8, 1, rr)).toVar();
+    return vec4(c.mul(brzeg), krycie.mul(brzeg));
   })();
   return m;
 }
 
 // Kierunki raz przy trafieniu. Stożek na zewnątrz płyty, również przy trafieniu pionowym.
-function snop(e, dookola = false) {
+export function snop(e, dookola = false) {
   const nx = e.dx, ny = e.dy, nz = e.dz;
   const l = Math.sqrt(nx * nx + ny * ny);
   const bx = l > 1e-6 ? -ny / l : 1, by = l > 1e-6 ? nx / l : 0;
@@ -155,10 +228,15 @@ export class Dziala3D {
       n: 0, strugi: new Float32Array(SNOP * 4)
     }));
     this.wlaczone = true;
+    this.ciezkie = null;    // nowa gra: `DzialaCiezkie` (działa klasy Capital i Yamato L), dema bez niej
     this.reset();
   }
 
+  /** Wygląd działa ciężkiego, gdy jego efekty są podpięte i włączone (F2), inaczej undefined. */
+  _ciezki(profil) { return this.ciezkie?.wlaczone ? this.ciezkie.wyglad(profil) : undefined; }
+
   reset() {
+    this.ciezkie?.reset();
     this.ile = this.aktywne = this.glowa = 0;
     this.mesh.visible = false;
   }
@@ -178,7 +256,13 @@ export class Dziala3D {
     return false;
   }
 
-  zdarzenie(profil, rozmiar, traf, czas, x, y, z, dx, dy, dz, vx, vy, vz, pelne, lufa = -1) {
+  zdarzenie(profil, rozmiar, traf, czas, x, y, z, dx, dy, dz, vx, vy, vz, pelne, lufa = -1, oderwane = 0, wieza = 0) {
+    const W = this._ciezki(profil);
+    if (W) {
+      if (traf) this.ciezkie.trafienie(W, rozmiar, czas, x, y, z, dx, dy, dz, vx, vy, vz, pelne, false, oderwane);
+      else this.ciezkie.wylot(W, rozmiar, czas, x, y, z, dx, dy, dz, vx, vy, vz, pelne, lufa, wieza);
+      return;
+    }
     if (traf && pelne && this._bliskiWyrzut(profil, czas, x, y, z, dx, dy, dz)) pelne = false;
     const e = this.zdarzenia[this.glowa];
     this.glowa = (this.glowa + 1) % ZDARZENIA;
@@ -212,6 +296,13 @@ export class Dziala3D {
     if (e.n) snop(e, profil === FLAK || profil === HYDRA);
   }
 
+  /** Rozbicie pocisku działa ciężkiego o pole tarczy. Falę na polu rysuje moduł tarcz. */
+  trafieniePola(profil, rozmiar, czas, x, y, z, nx, ny, nz, vx, vy, vz, pelne, pole = 0, plat = null) {
+    const W = this._ciezki(profil);
+    if (W) this.ciezkie.trafienie(W, rozmiar, czas, x, y, z, nx, ny, nz, vx, vy, vz, pelne, true, 0, pole, plat);
+    return !!W;
+  }
+
   hydra(rozdzial, czas, x, y, z, dx, dy, dz, vx, vy, vz) {
     this.zdarzenie(HYDRA, 'M', rozdzial, czas, x,y,z, dx,dy,dz, vx,vy,vz, true);
   }
@@ -230,7 +321,9 @@ export class Dziala3D {
     d[i + 12] = px; d[i + 13] = t; d[i + 14] = seed; d[i + 15] = biel;
   }
 
-  pocisk(p, rozmiar, x, y, z, vx, vy, vz, wiek, seed) {
+  pocisk(p, rozmiar, x, y, z, vx, vy, vz, wiek, seed, czas = 0, st = null, ix = 0, iy = 0, iz = 0) {
+    const W = st && this._ciezki(p);
+    if (W) { this.ciezkie.pocisk(W, rozmiar, czas, x, y, z, vx, vy, vz, wiek, seed, st, ix, iy, iz); return; }
     const v = Math.sqrt(vx * vx + vy * vy + vz * vz);
     if (!(v > 0) || !(wiek > 0)) return;
     const dx = vx / v, dy = vy / v, dz = vz / v;
@@ -482,6 +575,7 @@ export class Dziala3D {
       else this._wylot(e);
     }
     this.aktywne = zywe;
+    this.ciezkie?.klatka(czas);
     const m = this.mesh;
     m.visible = this.ile > 0;
     if (!m.visible) return;

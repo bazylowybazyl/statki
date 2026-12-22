@@ -13,6 +13,8 @@
 // kamerze ortho) — adapter podaje z ZDARZENIA minus warstwę, więc obraz leży na prawdziwej wysokości.
 // SimClock (zegar nośników) przesuwa powłoka raz na krok fizyki (`start.js`).
 // Tempest, Yamato, CIWS i działa Iron Skulla korzystają z partii Dziala3D, pozostałe receptury z pul WeaponFx.
+// Działa ciężkie (Yamato, Valkyrie, Deimos, Grot, Rozpruwacz) mają w tej partii własny moduł `DzialaCiezkie`: ślad po
+// pocisku, większy wylot i rozbicie, także o pole tarczy (`zd.tarcze`). Wariant wybiera przełącznik F2 (`modul.js`).
 // ODSTĘPSTWO (przyjęte przez sesję prowadzącą do czasu workera renderu): moduł strony woła `WeaponFx` wprost zamiast
 // rekordów strumienia rozkazów (SHOT / IMPACT).
 // ============================================================
@@ -29,7 +31,8 @@ import { MASTER_WEAPONS } from '../../data/weapons.js';
 import { RECIPES } from '../../3d/weapons/recipes.js';
 import { BEAM_LAYER_Z } from '../../3d/weapons/beams.js';
 import { WiezeObraz } from '../../3d/okretySzkielet/wieze3D.js';
-import { ID_BRONI, BRON_MASZYN, ZD_STRZAL, ZD_TRAF, ZD_ZESTRZELENIE, ZD_ROZDZIAL, ramaWiezy, wylotLufy } from '../../okrety-szkielet/walka/walka.js';
+import { PLAT_POLA, platPola } from '../../okrety-szkielet/tarcze/ksztalt.js';
+import { ID_BRONI, BRON_MASZYN, ZD_STRZAL, ZD_TRAF, ZD_ZESTRZELENIE, ZD_ROZDZIAL, ZD_TARCZA, ramaWiezy, wylotLufy } from '../../okrety-szkielet/walka/walka.js';
 import { wylotDeimosa, DEIMOS } from '../../okrety-szkielet/walka/deimos.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
@@ -80,7 +83,7 @@ const ZESTRZELENIE_SKALA = 0.7;
 export class ObrazWalki {
   constructor(ctx) {
     this.ctx = ctx;
-    this.wieze = new WiezeObraz(ctx.okr3d.grupa, ctx.okr3d.envMap, 1, ctx.okr3d.envMapNowy, ctx.fiz.modele['iron-skull']);
+    this.wieze = new WiezeObraz(ctx.okr3d.grupa, ctx.okr3d.envMap, 1, ctx.okr3d.envMapNowy, ctx.fiz.modele['iron-skull'], ctx.okr3d.obrotOtoczenia);
     // wygląd kadłuba (przełącznik „Kadłub” — `src/gra/swiatlo/`): wieże za płytami
     this.wieze.ustawWyglad(ctx.okr3d.zasoby.nowy);
     ctx.okr3d.naZmianeWygladu.push((nowy) => this.wieze.ustawWyglad(nowy));
@@ -101,10 +104,11 @@ export class ObrazWalki {
     this._obrazOkretu = (ok) => this.ctx.okr3d.obrazOkretu(ok);
     this._proxy = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, angVel: 0, angle: 0 };
     this._b = { vfxKey: '', weaponSize: 'M', type: 'bullet', vx: 0, vy: 0, ivx: 0, ivy: 0, ivz: 0, z: 0, owner: null };
-    this._hit = { nx: 0, ny: 0, nz: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null };
+    this._hit = { nx: 0, ny: 0, nz: 0, relVx: 0, relVy: 0, kind: 'hull', entity: null, oderwane: 0, pole: 0, plat: null };
+    this._plat = new Float32Array(PLAT_POLA);
     // bledyFx — wyjątki receptur złapane przy strzale / trafieniu (narzędzia: ma być 0; pierwszy komunikat w `bladFx`)
     this.stat = { strzaly: 0, trafienia: 0, pociski: 0, fx: false, zestrzelenia: 0, wiazki: 0, trafieniaWiazek: 0, bledyFx: 0, bladFx: '',
-      maszynyTanie: 0, kiel: 0, rozpruwacz: 0 };
+      maszynyTanie: 0, kiel: 0, rozpruwacz: 0, trafieniaPol: 0 };
     this._hitW = { x: 0, y: 0, nx: 0, ny: 0 };   // trafienie wiązki (receptura `impact(ctx, hull, hit)`)
     this._okId = new Map();         // id → okręt lustra (`okretPoId`)
     this._det = { weaponId: '', barrelIndex: 0, x: 0, y: 0, dirX: 0, dirY: 0, dirZ: 0, shooter: null,
@@ -133,6 +137,8 @@ export class ObrazWalki {
       this.dziala = WeaponFx.przygotujDziala3D();
       this.dziala.wlaczone = true;
     }
+    const fale = this.dziala?.ciezkie?.fale;
+    if (fale) Core3D.warmup.add({ name: 'działa ciężkie: fala kulista (DIST)', objects: () => [fale.siatki[0]], phase: 'loading', ortho: false });
     // pule efektów broni w kamerze gry (perspektywa — `ortho: false`; krok `weapons` rozgrzewa passem ortho)
     const siatki = () => {
       const s = [];
@@ -263,7 +269,7 @@ export class ObrazWalki {
       b.vfxKey = id; b.weaponSize = def.size || 'M'; b.type = T[o + 12] === RODZAJ.RAKIETA || zestrz ? 'rocket' : 'bullet';
       const v = predkoscNaGre(T[o + 6], T[o + 7], this._v2), nn = predkoscNaGre(T[o + 3], T[o + 4], this._n2);
       b.vx = v[0]; b.vy = v[1]; b.ivx = v[0]; b.ivy = v[1]; b.ivz = T[o + 8]; b.z = T[o + 2] - PROJECTILE_LAYER_Z;
-      h.nx = nn[0]; h.ny = nn[1]; h.nz = T[o + 5]; h.relVx = 0; h.relVy = 0; h.kind = T[o + 10] >= 0 ? 'hull' : 'space';
+      h.nx = nn[0]; h.ny = nn[1]; h.nz = T[o + 5]; h.relVx = 0; h.relVy = 0; h.kind = T[o + 10] >= 0 ? 'hull' : 'space'; h.oderwane = T[o + 11];
       const N = this._nos; N.vx = v[0]; N.vy = v[1]; N.t0 = SimClock.sim; N.z = T[o + 2] - FX_LAYER_Z;
       ActiveCarrier.set(N);
       const rm = EFEKTY_MASZYN.tanio ? this._rm[T[o + 9]] : 0;
@@ -317,6 +323,38 @@ export class ObrazWalki {
         this.trafWlasne++;
         if (this.wlasneSzcz.length < 16) this.wlasneSzcz.push({ bron: id, rodzaj: T[o + 12], okret: T[o + 10], czas: +this.ctx.fiz.czas.toFixed(2), punkt: [T[o], T[o + 1], T[o + 2]].map((v) => Math.round(v)) });
       }
+    }
+    if (zd.nTarcz && this.dziala) this._trafieniaPol(zd);
+  }
+
+  /** Pociski dział ciężkich rozbite o pole tarczy: punkt ze zdarzenia, normalna z ramy okrętu, nośnik = prędkość okrętu. */
+  _trafieniaPol(zd) {
+    const Z = zd.tarcze, g = this._g2, b = this._b, h = this._hit;
+    for (let k = 0; k < (zd.nTarcz | 0); k++) {
+      const o = k * ZD_TARCZA, id = Z[o + 10] >= 0 && Z[o + 9] === RODZAJ.POCISK ? ID_BRONI[Z[o + 10]] : null;
+      if (!id || !profilDziala(WEAPON_FX[id]?.fx, id)?.ciezki) continue;
+      const ok = this.okretPoId(Z[o]), M = ok?.model;
+      if (!M) continue;
+      const R = M.ramaM.R, v = M.bodies[0].vel, a = Z[o + 4], c = Z[o + 5], d = Z[o + 6];
+      this._gra(Z[o + 11], Z[o + 12], g);
+      const iv = predkoscNaGre(v.x, v.y, this._v2);
+      const nn = predkoscNaGre(R[0] * a + R[1] * c + R[2] * d, R[3] * a + R[4] * c + R[5] * d, this._n2);
+      b.vfxKey = id; b.weaponSize = MASTER_WEAPONS[id]?.size || 'M'; b.type = 'bullet';
+      b.ivx = iv[0]; b.ivy = iv[1]; b.ivz = v.z; b.z = Z[o + 13] - PROJECTILE_LAYER_Z;
+      h.nx = nn[0]; h.ny = nn[1]; h.nz = R[6] * a + R[7] * c + R[8] * d;
+      const s = ok.tarcza?.K?.c, px = s ? Z[o + 1] - s[0] : 0, py = s ? Z[o + 2] - s[1] : 0, pz = s ? Z[o + 3] - s[2] : 0;
+      h.pole = Math.sqrt(px * px + py * py + pz * pz);
+      // Rozbryzg ślizga się po prawdziwym kształcie pola: płat z ramy M, osie styczne obrócone do sceny.
+      h.plat = null;
+      if (s) {
+        const P = platPola(ok.tarcza.K, Z[o + 1], Z[o + 2], Z[o + 3], a, c, d, Math.max(135, Math.min(420, 1.17 * h.pole)), this._plat);
+        for (let i = 0; i < 6; i += 3) {
+          const ux = P[i], uy = P[i + 1], uz = P[i + 2];
+          P[i] = R[0] * ux + R[1] * uy + R[2] * uz; P[i + 1] = R[3] * ux + R[4] * uy + R[5] * uz; P[i + 2] = R[6] * ux + R[7] * uy + R[8] * uz;
+        }
+        h.plat = P;
+      }
+      if (WeaponFx.impactPola(b, g[0], g[1], h)) this.stat.trafieniaPol++;
     }
   }
 

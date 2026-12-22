@@ -35,7 +35,37 @@ paths:
   zostają tylko dla dema: checkbox „efekty dział 3D” (`Dziala3D.wlaczone`). Odginanie płyt działa przy obu ustawieniach
   dema. Testy `tests/dziala3D.test.mjs`.
 
-- **Yamato Capital na Atlasie** ma trzy turkusowe strugi. Numer lufy z `ZD_STRZAL[14]` trafia do
+- **Działa ciężkie w nowej grze** — `dzialaCiezkie.js` (`DzialaCiezkie`, pole `Dziala3D.ciezkie`): Yamato, Valkyrie,
+  Deimos, Grot i Rozpruwacz. Prośba użytkownika 2026-12-22: pociski były „praktycznie niewidoczne”, a efekty „zbyt
+  subtelne”, wcześniej zaś „zbyt duże i zbyt intensywne, napackane”. Moduł przejmuje wylot, lot i trafienie tych profili,
+  bryły idą do tej samej partii. Tempest, Kieł, CIWS i dema zostają na opisie wyżej i niżej.
+  - ŚLAD (typ `SLAD`): pocisk robi 350–1300 j. na klatkę, więc bryła stałej długości miga w oderwanych miejscach. Ślad to
+    jeden odcinek od wylotu do czoła, wiek w każdym punkcie liczy shader z drogi i prędkości. Wynik nie zależy od liczby
+    klatek. Szerokość ma dolną granicę w px. Znika po 0,42–0,74 s. Ślad mają tylko działa ciężkie i superbronie.
+  - KONIEC ŚLADU: pocisk, którego nie ma w klatce (numer klatki, nie czas), kończy linię w najbliższym styku tej samej
+    broni. Strzał z bliska, którego migawka nie pokazała, dostaje ślad z pary wylot – styk.
+  - ŚLAD PRZY KAMERZE: oko w pudle śladu odbija jedną oś geometrii (inaczej ślad znika w całości), a odcinek bliżej niż
+    ~170 j. od oka gaśnie, bo z kilku jednostek zalewał cały ekran.
+  - TRAFIENIE: krótki błysk, kula ognia (typ `OGIEN`), odłamki, na końcu ciemny dym i dogasająca rana. Dym i ślad piszą
+    KRYCIE w alfie (mieszanie ONE, 1 − alfa), bo samo światło ginie na jasnej planecie. Światło pisze alfę 0.
+  - POLE TARCZY: `ObrazWalki._trafieniaPol` czyta `ZD_TARCZA` i woła `WeaponFx.impactPola`. Plazma ślizga się
+    kłębami po PRAWDZIWYM kształcie pola (`hit.plat` — `platPola` z `src/okrety-szkielet/tarcze/ksztalt.js`: opad pola
+    w ośmiu kierunkach od styku, osie w scenie, ~10 µs na trafienie), bez ognia i stopionego metalu. Kula o promieniu
+    z odległości do środka (`hit.pole`) to tylko zapas bez płata: pole jest długie i płaskie, więc strugi zawijały się po
+    niej w kadłub. Jeden duży płaski krążek odpada: z boku wisi w próżni obok tarczy. Test `tests/platPola.test.mjs`.
+  - PRZECIW „NAPACKANIU”: biel tylko w małym jądrze i przez 2–3 klatki; gaz, fala i światło raz na wieżę (Rozpruwacz i Deimos: na lufę); bliskie
+    trafienia jednej salwy (0,07 s) wzmacniają jeden wybuch; kolejne w tym samym miejscu są ciemniejsze i mniejsze.
+    Fala uderzeniowa to sama refrakcja (pula fal kulistych bomb, warstwa DIST), bez świecących okręgów.
+  - PRZEŁĄCZNIK F2 „Działa ciężkie” (`dzialaCiezkie`: mocne / umiarkowane / dotychczasowe, tabela `NASTAWY_DZIAL`) jest
+    tymczasowy i czeka na wybór użytkownika. Potem wybrana wartość zostaje stałą, a stara gałąź tych profili znika
+    z `dziala3D.js`. Hak narzędzi: `__gra.walka.efektyDzial(wartość)`.
+  - SPRAWDZENIE: `node --test tests/dzialaCiezkie.test.mjs tests/dziala3D.test.mjs` oraz film klatka po klatce
+    `node scripts/webgpu/dziala-gra.mjs --bron yamato,valkyrie --efekty dotychczasowe,mocne --blisko 1 [--tarcze wl]
+    --out .tmp/dziala` (plansze przed / po, pipeline'y w klatce, błędy konsoli). `--oko 1` — kamera w śladzie,
+    `--koszt 1` — czas klatki z efektami i bez nich na tej samej zatrzymanej chwili. Narzędzie stoi na pauzie, więc
+    podaje tarczom czas samo; moduł liczący zanik z `dtGry` trzeba w nim dopisać, inaczej jego efekt nie gaśnie.
+
+- **Yamato Capital na Atlasie** (wygląd „dotychczasowe” i demo) ma trzy turkusowe strugi. Numer lufy z `ZD_STRZAL[14]` trafia do
   `WeaponFx._onShot` jako `barrelIndex`. Tylko środkowa lufa (1) tworzy falę wylotową, chmurę i światło.
   Skala plazmy Capital wynosi 1,65 względem L, błysk trwa 0,24 s, a wyrzut z płyty 0,79 s.
   Osobny profil kinetyczny Rozpruwacza zachowuje skalę 1,32. Ten sam bufor i materiał obsługują wszystkie fazy.

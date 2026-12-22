@@ -26,7 +26,10 @@
 import { Core3D } from '../core3d.js';
 import { RenderWorld } from '../../render/renderWorld.js';
 import { GpuFx, FX_LAYER_Z } from './gpuFx.js';
+import { Group } from 'three/webgpu';
 import { Dziala3D, profilDziala } from './dziala3D.js';
+import { DzialaCiezkie } from './dzialaCiezkie.js';
+import { utworzFaleKuliste } from '../bomby/falaKulista3D.js';
 import { ProjectileSystem, PSTYLE, PROJECTILE_LAYER_Z } from './projectiles.js';
 import { TrailSystem, TRAIL_LAYER_Z } from './trails.js';
 import { BeamSystem, BEAM, PULSE_SPEED } from './beams.js';
@@ -366,7 +369,17 @@ export const WeaponFx = {
 
   /** Tylko nowa gra. Adapter dodaje tę partię do rozgrzewki kamery perspektywy. */
   przygotujDziala3D() {
-    return this.dziala3D ??= new Dziala3D(Core3D.scene, fxNoise.tile2D(), Core3D.fx.lights);
+    if (this.dziala3D) return this.dziala3D;
+    const d = this.dziala3D = new Dziala3D(Core3D.scene, fxNoise.tile2D(), Core3D.fx.lights);
+    // Działa ciężkie: wylot, ślad i rozbicie w tej samej partii, refrakcja z własnej puli fal kulistych.
+    const grupa = new Group();
+    grupa.name = 'Działa ciężkie: fale (DIST)';
+    Core3D.scene.add(grupa);
+    d.ciezkie = new DzialaCiezkie(d, {
+      fale: utworzFaleKuliste(grupa, 12), grupa,
+      pxNaJ: (x, y, z) => this._pxAt(x, -y, z) * (Core3D.pxScale || 1), wysokosc: () => Core3D.composerTarget?.height || 1080
+    });
+    return d;
   },
 
   _warmSystems(c) {
@@ -592,7 +605,7 @@ export const WeaponFx = {
       const B = profil.wiazka && detail.isBeam && detail.beam;
       this.dziala3D.zdarzenie(profil, w.size, false, SimClock.sim, x, -y, e.z + FX_LAYER_Z,
         B ? B.endX-B.startX : detail.dirX, B ? B.startY-B.endY : -detail.dirY, B ? B.endZ-B.startZ : (detail.dirZ ?? 0),
-        e.vx, -e.vy, e.vz ?? 0, pelne, detail.barrelIndex);
+        e.vx, -e.vy, e.vz ?? 0, pelne, detail.barrelIndex, 0, pre.scale);
       if (profil.ciws && pelne && 45 * pre.scale * this._pxAt(x, y, e.z) >= MUZZLE_RICH_PX) {
         ActiveCarrier.set(writeCarrier(e, x, y, true, _carrier));
         try { dodatkiCiws(this.ctx.fx, pre, pre.scale * profil.s); } finally { ActiveCarrier.clear(); }
@@ -1034,7 +1047,7 @@ export const WeaponFx = {
       const pelne = this._impactBudget > 0;
       if (pelne) this._impactBudget--; else this.stats.cheapImpacts++;
       this.dziala3D.zdarzenie(profil, b.weaponSize, true, SimClock.sim, x, -y, b.z + PROJECTILE_LAYER_Z,
-        hit.nx, -hit.ny, hit.nz ?? 0, b.ivx, -b.ivy, b.ivz ?? 0, pelne);
+        hit.nx, -hit.ny, hit.nz ?? 0, b.ivx, -b.ivy, b.ivz ?? 0, pelne, -1, hit.oderwane || 0);
       return true;
     }
     const hx = hit ? hit.nx : 0; const hy = hit ? hit.ny : 0;
@@ -1888,7 +1901,7 @@ export const WeaponFx = {
         }
         if (profil) {
           dziala.pocisk(profil, b.weaponSize, x, -y, z + PROJECTILE_LAYER_Z, st.rvx, -st.rvy, st.rvz,
-            b.age + Math.min(0, czasObrazu - SimClock.sim), st.seed);
+            b.age + Math.min(0, czasObrazu - SimClock.sim), st.seed, czasObrazu, st, ivx, -ivy, st.ivz);
         } else {
           const L = st.conf.light;
           if (L) lights.point(x, y, L[0], L[1], L[2], L[3], L[4], 30);
@@ -2067,7 +2080,22 @@ export const WeaponFx = {
     this.projectiles.commit(zoom, PROJECTILE_LOOK.pixelCore);
     this.projectiles.place(this._prjOriginX, this._prjOriginY);
     this.beams.commit(zoom, this._beamOriginX, this._beamOriginY);
-    Core3D.setDistortLayerActive(this.gpu.distLive);
+    Core3D.setDistortLayerActive(this.gpu.distLive || this.dziala3D?.ciezkie?.fale.n > 0);
+  },
+
+  /**
+   * Pocisk działa ciężkiego rozbity o pole tarczy: `b` i `hit` jak w `impact`. Reakcję pola rysuje moduł tarcz.
+   * Pozostałe bronie nic tu nie dostają.
+   */
+  impactPola(b, x, y, hit) {
+    const profil = this.available && this.dziala3D?.wlaczone && profilGry(projectileFamilyFor(b), b.vfxKey);
+    if (!profil?.ciezki || !this._inView(x, y, 400)) return false;
+    const pelne = this._impactBudget > 0;
+    if (!this.dziala3D.trafieniePola(profil, b.weaponSize, SimClock.sim, x, -y, b.z + PROJECTILE_LAYER_Z,
+      hit.nx, -hit.ny, hit.nz, b.ivx, -b.ivy, b.ivz, pelne, hit.pole || 0, hit.plat || null)) return false;
+    this.stats.impacts++;
+    if (pelne) this._impactBudget--; else this.stats.cheapImpacts++;
+    return true;
   },
 
   /** Rozgrzewka (ekran ładowania): pule i krok efektów przed pierwszym strzałem. */

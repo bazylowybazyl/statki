@@ -82,6 +82,24 @@ export const PRZELACZNIK_WYGLADU_CIWS = Object.freeze({
   tryb: 'naZywo'
 });
 
+/**
+ * Efekty dział ciężkich (prośba użytkownika 2026-12-22: pociski Yamato i Valkyrie „praktycznie niewidoczne”, efekty „zbyt
+ * subtelne”, a wcześniejsze były „napackane”). Nastawy `NASTAWY_DZIAL` w `src/3d/weapons/dzialaCiezkie.js`, na żywo.
+ */
+export const PRZELACZNIK_DZIAL_CIEZKICH = Object.freeze({
+  id: 'dzialaCiezkie',
+  nazwa: 'Działa ciężkie',
+  krotko: 'działa ciężkie',
+  opis: 'Wystrzał, ślad po pocisku i rozbicie Yamato, Valkyrie, Deimosa, Grota i Rozpruwacza: „mocne” (domyślnie) — pełny rozmiar; „umiarkowane” — ta sama scena mniejsza i ciemniejsza; „dotychczasowe” — wygląd sprzed zmiany, bez śladu po pocisku.',
+  opcje: Object.freeze([
+    Object.freeze({ wartosc: 'mocne', etykieta: 'mocne' }),
+    Object.freeze({ wartosc: 'umiarkowane', etykieta: 'umiarkowane' }),
+    Object.freeze({ wartosc: 'dotychczasowe', etykieta: 'dotychczasowe' })
+  ]),
+  domyslna: 'mocne',
+  tryb: 'naZywo'
+});
+
 /** Przełączniki walki: pole nastaw rdzenia → wpis. */
 export const PRZELACZNIKI_WALKI = Object.freeze([
   Object.freeze({ pole: 'zasiegDzial', wpis: PRZELACZNIK_ZASIEGU_DZIAL }),
