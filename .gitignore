@@ -32,6 +32,9 @@ dist-electron/
 *.cpuprofile
 statki/
 
+# Pliki tymczasowe Pythona (skrypty Blendera i planet)
+__pycache__/
+
 # Kopie zapasowe assetów
 assets/_alpha_fix_backups_*/
 
