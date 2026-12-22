@@ -139,7 +139,11 @@ export function zbudujScene(nazwa) {
   const zbieracz = createRadarFeed();
   const we = { swiat: s.sw, skaner: { pingSerial: 0 }, namiar: { cel: s.cel, zablokowane: s.cel ? [s.cel] : [] }, zasieg: s.zasieg, pauza: false, napedCel: s.podroz, zasiegiBroni: null };
   s.we = we;
-  s.feed = () => zbieracz.collect(odswiezEnv(env, we));
+  s.feed = () => {
+    const g = s.sw.gracz;
+    g.pos.x = g.x; g.pos.y = g.y;   // zbieracz czyta pozycję okrętu z `pos` (w grze `encje.js` zmienia oba)
+    return zbieracz.collect(odswiezEnv(env, we));
+  };
   s.krok = (dt) => {
     for (const L of [s.sw.npcs, s.sw.maszyny]) for (const e of L) { e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt; }
     const g = s.sw.gracz;
