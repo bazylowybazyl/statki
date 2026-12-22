@@ -1,19 +1,22 @@
-// Radar 3D, wariant A „dysk z nóżkami” (`src/ui/radar3d/a/`): rzut, skala wysokości, kontrakt.
+// Radar 3D kokpitu — obraz „dysk z nóżkami” (`src/ui/radar3d/`: obraz, rzut, dysk, podklad, uklad): rzut i skala wysokości,
+// zasady obrazu na każdej scenie (`wejscie.js`), wskazywanie, tłum, napisy. Widok i wejście: `radar3d.test.mjs`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { utworzRadarA } from '../src/ui/radar3d/a/radarA.js';
-import { elipsa, katNaEkranie, koloWDysku, naDysk, rzutuj, scisnijWysokosc, ustawRzut } from '../src/ui/radar3d/a/rzut.js';
-import { POLNOC, utworzDysk } from '../src/ui/radar3d/a/dysk.js';
-import { granice, szerNapisu, utworzUklad } from '../src/ui/radar3d/a/uklad.js';
-import { ustawKadr, utworzWejscie, zRadaru } from '../src/ui/radar3d/kontrakt.js';
+import { elipsa, katNaEkranie, koloWDysku, naDysk, rzutuj, scisnijWysokosc, ustawRzut } from '../src/ui/radar3d/rzut.js';
+import { POLNOC, utworzDysk } from '../src/ui/radar3d/dysk.js';
+import { granice, szerNapisu, utworzUklad } from '../src/ui/radar3d/uklad.js';
+import { thetaKamery, ustawKadr, utworzWejscie, zRadaru } from '../src/ui/radar3d/wejscie.js';
 import { RADAR_RGB } from '../src/ui/radar/radarConfig.js';
 import { radarAffRgb } from '../src/ui/radar/radarSymbols.js';
-import { PlotnoCiche, PlotnoTestowe, sprawdzKontrakt, widokSceny } from './helpers/radar3dKontrakt.mjs';
+import { angleDelta } from '../src/ui/radar/radarTracker.js';
+import { SCENY } from '../scripts/webgpu/radar3d-sceny.mjs';
+import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
+import { PlotnoCiche, PlotnoTestowe, widokSceny } from './helpers/radar3dScena.mjs';
 
 const kadr = (W = 315, H = 173) => ustawKadr(utworzWejscie().kadr, W, H, 1);
 const rzut = (W, H) => ustawRzut(kadr(W, H));
 
-test('A: skala wysokości rośnie, jest symetryczna, czytelna przy ±60 i ±1000 j.', () => {
+test('skala wysokości rośnie, jest symetryczna, czytelna przy ±60 i ±1000 j.', () => {
   assert.equal(scisnijWysokosc(0), 0);
   let p = 0;
   for (const dz of [10, 60, 200, 600, 1000, 3000, 4000]) {
@@ -27,7 +30,7 @@ test('A: skala wysokości rośnie, jest symetryczna, czytelna przy ±60 i ±1000
   assert.equal(scisnijWysokosc(50000), 1);
 });
 
-test('A: rzut — środek, prawo, głąb mniejszy od bliży, wysokość w górę ekranu, odwrotność', () => {
+test('rzut — środek, prawo, głąb mniejszy od bliży, wysokość w górę ekranu, odwrotność', () => {
   const r = rzut(), q = {}, d = {};
   rzutuj(r, 0, 0, 0, q);
   assert.ok(Math.abs(q.x - r.cx) < 1e-9 && Math.abs(q.y - r.cy) < 1e-9 && q.s === 1);
@@ -44,7 +47,7 @@ test('A: rzut — środek, prawo, głąb mniejszy od bliży, wysokość w górę
   assert.equal(naDysk(r, 10, r.yh - 1, d), false);
 });
 
-test('A: elipsa okręgu przechodzi przez rzuty punktów okręgu', () => {
+test('elipsa okręgu przechodzi przez rzuty punktów okręgu', () => {
   const r = rzut(), e = {}, q = {};
   for (const ro of [0.25, 0.5, 1]) {
     elipsa(r, ro, e);
@@ -56,9 +59,72 @@ test('A: elipsa okręgu przechodzi przez rzuty punktów okręgu', () => {
   }
 });
 
-sprawdzKontrakt('A', utworzRadarA);
+// pierwszy z testów rysowania: kod widzi jedno płótno (puste metody się wklejają); po testach z drugim V8 pakuje liczby
+// przy każdym wywołaniu
+test('bez alokacji na klatkę w stanie ustalonym', async () => {
+  const { widok, zegar, we } = widokSceny('tlok');
+  const ctx = new PlotnoCiche();
+  let kat = 0;
+  const klatka = () => { kat += 0.004; zegar.t += 4; widok.odswiez(); widok.klatka(ctx, zegar.t, kat); };
+  for (let i = 0; i < 400; i++) klatka();
+  // próg: liczby zmiennoprzecinkowe stempli (~16 B na symbol) i rzutu; obiekt albo napis na kontakt go przekracza
+  const n = 60, prog = 1500 + 80 * we.slady.length;
+  const b = await untilSteady(() => allocatedBytes(klatka, n) / n, (v) => v < prog, { warm: () => { for (let i = 0; i < 120; i++) klatka(); }, rounds: 12 });
+  assert.ok(b < prog, `alokacja na klatkę: ${Math.round(b)} B`);
+});
 
-test('A: kąt klina na ekranie = kierunek ruchu rzutu punktu', () => {
+const migawka = (we) => JSON.stringify([we.okret, we.theta, we.zasieg, we.czas, we.kadr, we.teren.kule, we.teren.pierscienie, we.teren.pasy, we.celeFabuly.map((m) => [m.etykieta, m.x, m.y]),
+  we.slady.map((t) => [t.sx, t.sy, t.sz, t.no, t.classified, t.locked, t.selected, t.objective, t.dist, t.pingT, Object.keys(t).length])]);
+
+for (const scena of Object.keys(SCENY)) {
+  test(`scena „${scena}” — rysunek poprawny, wejście nietknięte, wskazania w płótnie`, () => {
+    for (const skala of [4 / 3, 0.833, 2.5]) {
+      const { widok, zegar, we, obraz } = widokSceny(scena, skala);
+      const ctx = new PlotnoTestowe();
+      for (let i = 0; i < 24; i++) {
+        zegar.t += 1000 / 60;
+        const kat = angleDelta(0, i * 0.27);
+        widok.odswiez();
+        assert.equal(widok.klatka(ctx, zegar.t, thetaKamery([Math.cos(kat), Math.sin(kat), 0])), true);
+        assert.ok(Math.abs(angleDelta(we.theta, kat)) < 1e-9, 'orientacja kamery');
+        const przed = migawka(we);
+        obraz.rysuj(ctx, we);
+        assert.equal(migawka(we), przed, 'wejście bez zmian');
+        assert.deepEqual(ctx.zle, [], `skala ${skala}, klatka ${i}`);
+        assert.equal(ctx.stos, 0, 'save / restore sparowane');
+        for (const w of obraz.wskazania()) {
+          assert.ok(we.slady.includes(w.slad), 'wskazanie należy do śladu z wejścia');
+          assert.ok(w.x >= 0 && w.x <= we.kadr.W && w.y >= 0 && w.y <= we.kadr.H, `symbol w płótnie: ${w.slad.name} (${w.x.toFixed(1)}, ${w.y.toFixed(1)})`);
+          assert.ok(w.r > 0);
+        }
+      }
+      assert.ok(ctx.rysunki > 0);
+    }
+  });
+}
+
+test('wskazanie myszą trafia w narysowany kontakt, pusto poza nimi', () => {
+  for (const scena of ['bitwa', 'wysokosci', 'tlok']) {
+    const { widok, zegar, we, obraz } = widokSceny(scena);
+    widok.klatka(new PlotnoTestowe(), zegar.t + 16, 0);
+    const W = obraz.wskazania();
+    assert.ok(W.length >= 8, `${scena}: narysowane kontakty (${W.length})`);
+    let samotne = 0;
+    for (const w of W) {
+      const t = widok.pick(w.x, w.y, 1);
+      assert.ok(t, `${scena}: klik w środek symbolu daje kontakt`);
+      const sasiad = W.some((q) => q !== w && Math.hypot(q.x - w.x, q.y - w.y) < 3 * (q.r + w.r));
+      if (!sasiad) { samotne++; assert.equal(t, w.slad, `${scena}: ${w.slad.name}`); }
+      const blisko = W.find((q) => q.slad === t);
+      assert.ok(blisko && Math.hypot(blisko.x - w.x, blisko.y - w.y) <= Math.max(blisko.r, 1) * 1.6 + 1, 'wskazany symbol leży pod kursorem');
+    }
+    if (scena !== 'tlok') assert.ok(samotne >= 3);
+    assert.equal(widok.pick(-50, -50, 6), null);
+    assert.equal(we.slady.length >= W.length, true);
+  }
+});
+
+test('kąt klina na ekranie = kierunek ruchu rzutu punktu', () => {
   const r = rzut(), a = {}, b = {};
   for (const [X, Y, vX, vY] of [[0, 0, 1, 0], [0.4, 0.6, 0.3, -1], [-0.7, -0.5, -1, 0.2], [0.1, 0.9, 0, 1]]) {
     rzutuj(r, X, Y, 0, a);
@@ -68,7 +134,7 @@ test('A: kąt klina na ekranie = kierunek ruchu rzutu punktu', () => {
   }
 });
 
-test('A: koło podkładu przycięte do dysku — cztery stany, łuki leżą w dysku i w kole, także dla planety większej od zasięgu', () => {
+test('koło podkładu przycięte do dysku — cztery stany, łuki leżą w dysku i w kole, także dla planety większej od zasięgu', () => {
   const k = {};
   assert.equal(koloWDysku(3, 0, 1, k).stan, 0);
   assert.equal(koloWDysku(0.2, -0.1, 0.5, k).stan, 1);
@@ -87,7 +153,7 @@ test('A: koło podkładu przycięte do dysku — cztery stany, łuki leżą w dy
   }
 });
 
-test('A: symbol zostaje w kopule i pod napisami kokpitu', () => {
+test('symbol zostaje w kopule i pod napisami kokpitu', () => {
   for (const [W, H] of [[315, 173], [197, 108]]) {
     const K = kadr(W, H), out = {}, prom = 4 * K.u;
     for (let x = K.kolo.x - 101 * K.u; x <= K.kolo.x + 101 * K.u; x += 5) {
@@ -99,7 +165,7 @@ test('A: symbol zostaje w kopule i pod napisami kokpitu', () => {
   }
 });
 
-test('A: napisy nie nachodzą na siebie, stoją w kopule, omijają to, co zasłoniłyby najdrożej, bez miejsca — brak napisu', () => {
+test('napisy nie nachodzą na siebie, stoją w kopule, omijają to, co zasłoniłyby najdrożej, bez miejsca — brak napisu', () => {
   const K = kadr(), uk = utworzUklad(), P = [];
   uk.zacznij(K);
   const szer = szerNapisu(K, 'PRZEMYTNIK'), wys = K.czcionka * 2;
@@ -121,7 +187,7 @@ test('A: napisy nie nachodzą na siebie, stoją w kopule, omijają to, co zasło
   assert.equal(uk.znajdz(157, 100, 5, K.W * 2, wys), false);
 });
 
-test('A: podpis obok symbolu przy dolnym skraju kopuły zsuwa się w górę, a nie nad symbol', () => {
+test('podpis obok symbolu przy dolnym skraju kopuły zsuwa się w górę, a nie nad symbol', () => {
   for (const [W, H] of [[315, 173], [197, 108]]) {
     const K = kadr(W, H), uk = utworzUklad(), wys = K.czcionka * 2.15, szer = szerNapisu(K, '6,96 km · Δz -640'), y = K.dol - 11 * K.u;
     uk.zacznij(K);
@@ -131,7 +197,7 @@ test('A: podpis obok symbolu przy dolnym skraju kopuły zsuwa się w górę, a n
   }
 });
 
-test('A: litera N nie styka się z opisami okręgów w żadnym obrocie (opisy przechodzą na drugą stronę dysku)', () => {
+test('litera N nie styka się z opisami okręgów w żadnym obrocie (opisy przechodzą na drugą stronę dysku)', () => {
   const q = { x: 0, y: 0, s: 1 };
   for (const [W, H] of [[315, 173], [197, 108]]) for (const zasieg of [5000, 10000, 20000, 40000, 60000]) {
     const K = kadr(W, H), r = ustawRzut(K), we = utworzWejscie(), dysk = utworzDysk(), px = K.czcionka * 0.27, py = K.czcionka * 0.4;
@@ -160,14 +226,14 @@ class Spis extends PlotnoTestowe {
     for (const p of this.prost) this.wypelnione.push({ ...p, barwa: this.fillStyle });
   }
 }
-const klatkaA = (scena) => {
-  const w = widokSceny(utworzRadarA, scena), ctx = new Spis();
+const klatkaSceny = (scena) => {
+  const w = widokSceny(scena), ctx = new Spis();
   w.widok.klatka(ctx, w.zegar.t + 16, 0);
   return { ...w, ctx, W: w.obraz.wskazania() };
 };
 
-test('A: nóżka od stopy do symbolu — nad płaszczyzną jedna pełna kreska, pod nią przerywana', () => {
-  const { ctx, W } = klatkaA('wysokosci');
+test('nóżka od stopy do symbolu — nad płaszczyzną jedna pełna kreska, pod nią przerywana', () => {
+  const { ctx, W } = klatkaSceny('wysokosci');
   for (const w of W) {
     const dz = Number(w.slad.name);
     if (!dz) continue;
@@ -184,18 +250,19 @@ test('A: nóżka od stopy do symbolu — nad płaszczyzną jedna pełna kreska, 
   }
 });
 
-test('A: tłum neutralnych to kropki bez nóżek, przemytnik (cel misji) ma nóżkę, podpis i pierwszeństwo klikania', () => {
+test('tłum neutralnych to kropki bez nóżek, przemytnik (cel misji) ma nóżkę, podpis i pierwszeństwo klikania', () => {
   const napisy = [], stary = PlotnoCiche.prototype.fillText;
   PlotnoCiche.prototype.fillText = function (t) { napisy.push(t); };
   let k;
-  try { k = klatkaA('tlok'); } finally { PlotnoCiche.prototype.fillText = stary; }
+  try { k = klatkaSceny('tlok'); } finally { PlotnoCiche.prototype.fillText = stary; }
   const { ctx, W, widok, s } = k;
   const zly = s.znaki.get('przemytnik').entity, w = W.find((q) => q.slad.key === zly);
   const kreski = ctx.wypelnione.filter((p) => p.w === 1);
   assert.ok(kreski.length > 0 && kreski.every((p) => p.x === Math.round(w.x)), 'nóżkę ma tylko cel misji');
   assert.ok(ctx.wypelnione.filter((p) => p.w >= 2 && p.w === p.h).length >= 100, 'kropki tłumu');
   assert.ok(napisy.includes('PRZEMYTNIK'));
-  // najbliższa kropka obok przemytnika nie zabiera kliknięcia w jego symbol
+  // klik w przemytnika wybiera jego, także obok środka, gdzie leżą kropki tłumu
+  assert.equal(widok.pick(w.x, w.y, 6)?.key, zly);
   assert.equal(widok.pick(w.x + 1.5, w.y - 1.5, 8)?.key, zly);
   // kursor na celu misji: jeden podpis (etykieta misji + liczby), bez drugiego napisu obok
   const podKursorem = [];
@@ -209,8 +276,8 @@ test('A: tłum neutralnych to kropki bez nóżek, przemytnik (cel misji) ma nó�
   assert.ok(!podKursorem.includes(zly.nazwa));
 });
 
-test('A: po odświeżeniu wiązką symbol dojeżdża na nowe miejsce, a w locie po prostej nie zostaje w tyle', () => {
-  const { we, obraz } = widokSceny(utworzRadarA, 'bitwa'), ctx = new PlotnoCiche();
+test('po odświeżeniu wiązką symbol dojeżdża na nowe miejsce, a w locie po prostej nie zostaje w tyle', () => {
+  const { we, obraz } = widokSceny('bitwa'), ctx = new PlotnoCiche();
   const t = we.slady.find((q) => q.kind === 'ship' && q.aff === 'hostile' && !q.locked);
   const miejsce = () => { const w = obraz.wskazania().find((q) => q.slad === t); return [w.xs, w.ys]; };
   const wzor = ustawRzut(we.kadr), p = { X: 0, Y: 0, Z: 0 }, q = { x: 0, y: 0, s: 1 };
@@ -237,8 +304,8 @@ test('A: po odświeżeniu wiązką symbol dojeżdża na nowe miejsce, a w locie 
   assert.ok(rozjazd() < 1e-6, `nowy byt: ${rozjazd()}`);
 });
 
-test('A: strumień neutralnych przechodzi POD własnym okrętem — środek radaru zostaje widoczny', () => {
-  const { ctx, we } = klatkaA('tlok');
+test('strumień neutralnych przechodzi POD własnym okrętem — środek radaru zostaje widoczny', () => {
+  const { ctx, we } = klatkaSceny('tlok');
   const okret = ctx.wypelnienia.findIndex((q) => q.barwa.startsWith('rgba(206, 238, 255'));
   const kropki = ctx.wypelnienia.map((q, i) => (q.prostokatow > 20 && q.barwa.startsWith(`rgba(${RADAR_RGB.neutral}`) ? i : -1)).filter((i) => i >= 0);
   assert.ok(okret > 0 && kropki.length > 0, `okręt ${okret}, partie kropek ${kropki.length}`);
@@ -246,8 +313,8 @@ test('A: strumień neutralnych przechodzi POD własnym okrętem — środek rada
   assert.ok(we.slady.length > 100);
 });
 
-test('A: namierzony i cel misji poza zasięgiem mają grot na skraju dysku i są klikalne', () => {
-  const { W, widok, we } = klatkaA('poza');
+test('namierzony i cel misji poza zasięgiem mają grot na skraju dysku i są klikalne', () => {
+  const { W, widok, we } = klatkaSceny('poza');
   const daleko = W.filter((w) => w.slad.dist > we.zasieg);
   assert.equal(daleko.length, 2);
   const r = rzut(we.kadr.W, we.kadr.H), d = {};

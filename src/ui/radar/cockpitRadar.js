@@ -85,7 +85,7 @@ export class CockpitRadar {
 
   /**
    * Krok bez rysunku: orientacja, płynny zasięg i śledzenie. Zwraca klatkę widoku (`this.frame`). Wspólny dla tarczy 2D
-   * (`render`) i radaru 3D kokpitu (src/ui/radar3d/) — obraz się zmienia, śledzenie i zasięg nie.
+   * (`render`) i radaru 3D nowej gry (src/ui/radar3d/): inny obraz, to samo śledzenie i zasięg.
    */
   step(feed, now) {
     const dtReal = this.lastNow > 0 ? Math.min(0.25, Math.max(0, (now - this.lastNow) / 1000)) : 0;

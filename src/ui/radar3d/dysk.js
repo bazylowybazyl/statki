@@ -1,11 +1,10 @@
 // ============================================================
-// RADAR 3D · WARIANT A — DYSK: tło kopuły i szkło dysku, okręgi zasięgu z opisem w km (warstwy w pamięci podręcznej płócien),
+// RADAR 3D KOKPITU — DYSK: tło kopuły i szkło dysku, okręgi zasięgu z opisem w km (warstwy w pamięci podręcznej płócien),
 // podziałka co 30° z północą, kreska kursu i własny okręt.
 // ============================================================
-import { RADAR_RGB } from '../../radar/radarConfig.js';
-import { radarRingStep } from '../../radar/radarDisplay.js';
-import { drawRadarText, radarColor, stampRadarText } from '../../radar/radarSymbols.js';
-import { nowePlotno } from '../kontrakt.js';
+import { RADAR_RGB } from '../radar/radarConfig.js';
+import { radarRingStep } from '../radar/radarDisplay.js';
+import { drawRadarText, radarColor, stampRadarText } from '../radar/radarSymbols.js';
 import { elipsa, rzutuj } from './rzut.js';
 import { szerNapisu } from './uklad.js';
 
@@ -18,6 +17,15 @@ const rogi = [{ x: 0, y: 0, s: 1 }, { x: 0, y: 0, s: 1 }, { x: 0, y: 0, s: 1 }, 
 
 /** Promień litery N na dysku. */
 export const POLNOC = 0.82;
+
+/** Płótno warstwy w pamięci podręcznej; w Node null — warstwa rysuje się wtedy wprost na `ctx`. */
+function nowePlotno(w, h) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
 
 export function utworzDysk() {
   const w = { tlo: null, siatka: null, opisy: [null, null], zasieg: -1, W: 0, H: 0, u: 0 };

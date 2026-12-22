@@ -2,7 +2,7 @@
 // SCENY RADARU 3D (czyste — strona podglądu `radar3d-podglad.mjs` i testy `tests/radar3d*.test.mjs`).
 //
 // Sztuczny świat interfejsu idzie PRAWDZIWĄ drogą gry: encje (kształt `src/gra/interfejs/encje.js`) → `odswiezEnv` →
-// `radarFeed.collect` → `RadarKokpitu` (śledzenie, zasięg, wejście wariantu). Każdy wariant radaru dostaje tę samą scenę.
+// `radarFeed.collect` → `RadarKokpitu` (śledzenie, zasięg, wejście obrazu).
 // Układ gry: x na wschód, y w DÓŁ, z w górę. Kamera zablokowana gry patrzy na północ: `kamera: 0`.
 // ============================================================
 import { createRadarFeed } from '../../src/ui/radar/radarFeed.js';

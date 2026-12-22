@@ -1,5 +1,5 @@
 // ============================================================
-// RADAR 3D · WARIANT A — RZUT DYSKU, SKALA WYSOKOŚCI, OKRĘGI PRZYCIĘTE DO DYSKU (moduł czysty).
+// RADAR 3D KOKPITU — RZUT DYSKU, SKALA WYSOKOŚCI, OKRĘGI PRZYCIĘTE DO DYSKU (moduł czysty).
 //
 // Dysk = płaszczyzna na wysokości własnego okrętu, promień dysku = zasięg radaru. Oko stoi przed dyskiem (bliżej gracza)
 // i nad nim; płaszczyzna obrazu jest PIONOWA (jak kadr aparatu z korektą zbieżności), więc nóżki kontaktów są na ekranie
@@ -34,8 +34,8 @@ export function scisnijWysokosc(dz) {
 }
 
 /** Rzut dla kadru: `u` — px na jednostkę projektu, `cx` — środek płótna w poziomie. Obiekt trwały (`out`). */
-export function ustawRzut(kadr, out = {}, g = DYSK) {
-  const D = g.oko, u = kadr.u;
+export function ustawRzut(kadr, out = {}) {
+  const g = DYSK, D = g.oko, u = kadr.u;
   out.D = D;
   out.F = g.polos * u * Math.sqrt(D * D - 1);
   out.h = g.wysokosc * u * (D * D - 1) / (2 * out.F);

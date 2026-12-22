@@ -1,6 +1,6 @@
 // src/ui/radar3d/napisy.js
 //
-// Napisy kontaktów radaru 3D, wspólne dla wariantów (czyste): nazwa, odległość w PRZESTRZENI (z różnicą wysokości) i Δz.
+// Napisy kontaktów radaru 3D (czyste): nazwa, odległość w PRZESTRZENI (z różnicą wysokości) i Δz.
 // Napis powstaje tylko po zmianie zaokrąglonych wartości — bez nowych napisów w klatce, gdy nic się nie zmieniło.
 
 import { formatRadarDistance } from '../radar/radarConfig.js';
@@ -30,27 +30,22 @@ export function napisDz(dz) {
 
 /** Rekord napisu jednego kontaktu (trwały — jeden na miejsce, w którym napis się rysuje). */
 export function utworzOpis() {
-  return { slad: null, nazwa: '', dist: '', dz: '', tekst: '', liczby: '', _q: NaN, _k: 0 };
+  return { slad: null, nazwa: '', liczby: '', _dist: '', _q: NaN, _k: 0 };
 }
 
-/**
- * Napis kontaktu względem własnego okrętu: o.nazwa, o.dist („12,4 km”), o.dz („Δz +340”), o.liczby
- * („12,4 km · Δz +340”), o.tekst („NAZWA · 12,4 km · Δz +340”). Odległość w przestrzeni.
- */
+/** Napis kontaktu względem własnego okrętu: o.nazwa i o.liczby („12,4 km · Δz +340”). Odległość w przestrzeni. */
 export function opisSladu(o, slad, okret) {
   const dx = slad.sx - okret.x, dy = slad.sy - okret.y, dz = slad.sz - okret.z;
   const dist = formatRadarDistance(Math.sqrt(dx * dx + dy * dy + dz * dz));
   const k = krokDz(dz);
   const q = Math.round(dz / k);
   const nazwa = nazwaSladu(slad);
-  if (o.slad === slad && o.nazwa === nazwa && o.dist === dist && o._q === q && o._k === k) return o;
+  if (o.slad === slad && o.nazwa === nazwa && o._dist === dist && o._q === q && o._k === k) return o;
   o.slad = slad;
   o.nazwa = nazwa;
-  o.dist = dist;
+  o._dist = dist;
   o._q = q;
   o._k = k;
-  o.dz = napisDz(dz);
-  o.liczby = `${dist} · ${o.dz}`;
-  o.tekst = `${nazwa} · ${o.liczby}`;
+  o.liczby = `${dist} · ${napisDz(dz)}`;
   return o;
 }

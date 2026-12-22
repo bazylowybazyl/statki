@@ -1,6 +1,6 @@
 // ============================================================
 // NOWA GRA — PODKŁAD RADARU 3D (moduł czysty: bez three, DOM i okna): kule, ringi i pasy świata jako proste koła i pierścienie
-// w układzie GRY (x, y w dół), wspólne dla wariantów radaru (`we.teren` — `src/ui/radar3d/kontrakt.js`).
+// w układzie GRY (x, y w dół) — wejście obrazu `we.teren` (`src/ui/radar3d/wejscie.js`).
 //
 // - kule: Słońce, planety, Planeta 21 (`ctx.kule`) — środek na z = 0;
 // - ringi: „Halo” (`haloWorld.entries` — płyta od kadłuba do podłogi) i ring z układu stoczni (`ctx.kam.ring.u` — Terra Nova

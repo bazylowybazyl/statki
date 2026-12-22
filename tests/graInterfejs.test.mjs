@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja, STRONA_MODELU, ustawMaszyny } from '../src/gra/interfejs/encje.js';
 import { utworzWidok, punktCelowaniaSceny } from '../src/gra/interfejs/widok.js';
-import { utworzEnvRadaru, odswiezEnv, cechyTerenu, krokCzujnikow } from '../src/gra/interfejs/radar.js';
+import { utworzEnvRadaru, odswiezEnv, krokCzujnikow } from '../src/gra/interfejs/radar.js';
 import { utworzSkaner, impuls, krokSkanera, kandydaciSkanu, czasOdkrycia } from '../src/gra/interfejs/skaner.js';
 import { utworzNamiar, namierzT, namierzNastepny, pilnujCelu, zasiegNamiaru, encjaPodKursorem } from '../src/gra/interfejs/namierzanie.js';
 import { daneKokpitu, linieKokpitu, opisCelu, stanNapedu, stanWalki } from '../src/gra/interfejs/kokpitDane.js';
@@ -194,12 +194,9 @@ test('widok: punkt celowania kroku 3 — scena albo fizyka + początek; bez haka
   assert.equal(punktCelowaniaSceny({ punktCelowania: () => ({ scena: [NaN, 0, 0] }) }, u, o), null);
 });
 
-test('radar: env z encji — kontakty z wysokością (wysokosc3D), grot względem okrętu, teren z kul', () => {
+test('radar: env z encji — kontakty z wysokością (wysokosc3D) względem okrętu', () => {
   const sw = swiatZ([okret('atlas', 0, 0, 100, { gracz: true }), okret('bellator', 0, 3000, 600), okret('frachtowiec', 2000, 0, 100)]);
-  const uklad = { SUN: { x: 0, y: 0, r: 1000 }, planets: [{ id: 'earth', x: 5, y: 6 }] };
-  const cechy = cechyTerenu(uklad, [{ id: 'sun', nazwa: 'Słońce', x: 0, y: 0, R: 1000, atm: 0 }, { id: 'earth', nazwa: 'Ziemia', x: 5, y: 6, R: 10, atm: 1 }]);
-  assert.equal(cechy.length, 2); assert.equal(cechy[0].type, 'sun'); assert.equal(cechy[1].entity, uklad.planets[0]);
-  const env = utworzEnvRadaru({ cechy });
+  const env = utworzEnvRadaru();
   const sk = utworzSkaner();
   odswiezEnv(env, { swiat: sw, skaner: sk, namiar: utworzNamiar(), zasieg: 20000 });
   const feed = createRadarFeed(RADAR_TUNE).collect(env);
@@ -212,7 +209,7 @@ test('radar: env z encji — kontakty z wysokością (wysokosc3D), grot względe
   feed.theta = radarTheta(0, 'head');
   const tr = createRadarTracker(RADAR_TUNE);
   for (let i = 0; i < 200; i++) stepRadarTracker(tr, feed, 1 / 30, RADAR_TUNE);
-  assert.ok(tr.tracks.get(sw.npcs[0]).sz - feed.own.z >= RADAR_TUNE.altMarkMin, 'Bellator 500 j. wyżej — grot w górę');
+  assert.equal(tr.tracks.get(sw.npcs[0]).sz - feed.own.z, 500, 'Bellator 500 j. wyżej — ślad niesie wysokość');
 });
 
 test('skan X: impuls wykrywa kukłę w zasięgu, poza zasięgiem nie; odkrycie w chwili dotarcia fali', () => {
@@ -277,7 +274,7 @@ test('maszyny (myśliwce) poza namiarem: T i Tab biorą okręty, radar widzi oba
   assert.equal(n.cel.klucz, 'bellator');
   namierzNastepny(n, sw.gracz, razem);
   assert.equal(n.cel.klucz, 'bellator', 'Tab nie przechodzi na maszyny');
-  const env = utworzEnvRadaru({ cechy: [], ringi: null, pas: null });
+  const env = utworzEnvRadaru();
   odswiezEnv(env, { swiat: sw, skaner: utworzSkaner(), namiar: n, zasieg: 20000 });
   assert.equal(env.npcs.length, 3, 'radar: okręt + 2 maszyny');
   assert.equal(sw.npcs.length, 1, 'lista okrętów bez maszyn');

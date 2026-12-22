@@ -1,15 +1,15 @@
 // ============================================================
-// RADAR 3D KOKPITU — PŁÓTNO W KOPULE (DOM): element nad tarczą 2D, rozmiar 1:1 z pikselami ekranu, mysz.
+// RADAR 3D KOKPITU — PŁÓTNO W KOPULE (DOM): element nad pustą tarczą 2D, rozmiar 1:1 z pikselami ekranu, mysz.
 //
-// Tarcza 2D (`#radarCanvas`) zostaje na swoim miejscu jako obręcz kopuły (jej obwódka), w wariancie 3D jest pusta; płótno
-// 3D leży dokładnie na widocznej części kopuły: 236 × 130 jednostek projektu, zaokrąglone u góry promieniem kopuły —
+// Tarcza 2D wspólnego kokpitu (`#radarCanvas`) zostaje na swoim miejscu jako obręcz kopuły (jej obwódka) i jest pusta;
+// płótno 3D leży dokładnie na widocznej części kopuły: 236 × 130 jednostek projektu, zaokrąglone u góry promieniem kopuły —
 // zaokrąglenie obowiązuje też mysz, więc rogi obok kopuły należą do gry (strzał, namiar).
 // OSTROŚĆ: płótno ma tyle pikseli, ile zajmuje na ekranie, i stoi na całym pikselu (`wyrownaj` — przesunięcie ułamkowe
 // z układu kokpitu rozmywałoby cienkie linie przy skalowaniu warstwy). Wyrównanie tylko po zmianie rozmiaru / skali /
 // szyn obok kopuły, nie w klatce.
 // MYSZ: klik = wybór kontaktu tą samą drogą co klik w tarczę 2D (`kp.selectRadarTrack` → namiar), kółko = zasięg.
 // ============================================================
-import { KADR_KOPULY } from './kontrakt.js';
+import { KADR_KOPULY } from './wejscie.js';
 
 /** Położenie płótna w klastrze kokpitu [jednostki projektu]: środek kopuły (170, 170) − promień 118. */
 const LEWO = 52, GORA = 52;
@@ -21,25 +21,22 @@ const CSS = `
     border-radius: calc(${KADR_KOPULY.r} * var(--u)) calc(${KADR_KOPULY.r} * var(--u)) 0 0;
     cursor: crosshair; pointer-events: auto; touch-action: none; }
   #radar3d.nad-kontaktem { cursor: pointer; }
-  #radar3d[hidden] { display: none; }
 `;
 
 /** kp — `CockpitUI` po `init()`, widok — `RadarKokpitu` (już jako `kp.radar`). */
 export function utworzPlotnoRadaru(kp, widok) {
-  const dawne = kp.els.radarCanvas;
   const styl = document.createElement('style');
   styl.textContent = CSS;
   kp.shadow.appendChild(styl);
   const el = document.createElement('canvas');
   el.id = 'radar3d';
-  el.hidden = true;
   el.setAttribute('aria-label', 'Radar 3D');
-  dawne.after(el);
+  kp.els.radarCanvas.after(el);
   const ctx = el.getContext('2d');
+  if (kp.els.rdOrient) kp.els.rdOrient.title = 'Orientacja radaru: KAMERA — jak na ekranie (prawo ekranu = prawo radaru), H-UP — dziób w głąb, N-UP — północ w głąb';
   let skala = 0, gestosc = 0, wierszy = 0, kolumn = 0, nad = false;
 
   function wyrownaj() {
-    if (el.hidden) return;
     el.style.translate = '0px 0px';
     const r = el.getBoundingClientRect();
     if (!(r.width > 0)) return;
@@ -84,28 +81,6 @@ export function utworzPlotnoRadaru(kp, widok) {
     const ro = new ResizeObserver(wyrownaj);
     for (const q of [kp.els.weaponBar, kp.els.abilityBar, kp.els.hudBottom]) if (q) ro.observe(q);
   }
-
-  return {
-    el, ctx, rozmiar, wyrownaj,
-    /** Płótno 3D widoczne (tarcza 2D pusta pod spodem) albo schowane (tarcza 2D rysuje jak dawniej). */
-    pokaz(wl) {
-      el.hidden = !wl;
-      kursor(null);
-      if (wl) {
-        if (kp.radarCtx) kp.radarCtx.clearRect(0, 0, dawne.width, dawne.height);
-        skala = 0;
-        rozmiar();
-      }
-      // odczyt orientacji i podpowiedź przycisku od razu (kokpit odświeża je w swoim rytmie)
-      const b = kp.els.rdOrient;
-      if (b) {
-        b.textContent = widok.orientLabel;
-        b.title = wl
-          ? 'Orientacja radaru: KAMERA — jak na ekranie (prawo ekranu = prawo radaru), H-UP — dziób w głąb, N-UP — północ w głąb'
-          : 'Orientacja radaru: H-UP — dziób do góry (przed okrętem), N-UP — jak ekran';
-      }
-      kp.cache.rdOrient = null;
-      kp.lastRadarDraw = 0;
-    }
-  };
+  rozmiar();
+  return { el, ctx, rozmiar };
 }

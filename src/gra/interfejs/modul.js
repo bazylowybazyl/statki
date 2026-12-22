@@ -21,7 +21,7 @@ import { createRadarFeed } from '../../ui/radar/radarFeed.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 import { utworzSwiatInterfejsu, odswiezSwiat, daneOkretu, afiliacja, ustawMaszyny } from './encje.js';
-import { utworzEnvRadaru, odswiezEnv, cechyTerenu, krokCzujnikow } from './radar.js';
+import { utworzEnvRadaru, odswiezEnv, krokCzujnikow } from './radar.js';
 import { utworzSkaner, impuls, krokSkanera } from './skaner.js';
 import { utworzNamiar, namierzT, namierzNastepny, namierz, zwolnij, pilnujCelu, encjaPodKursorem, zasiegNamiaru, ustawZasiegBroniNamiaru } from './namierzanie.js';
 import { KokpitGry } from './kokpit.js';
@@ -94,7 +94,7 @@ export const modulInterfejsu = {
     I.sk = utworzSkaner();
     I.namiar = utworzNamiar();
     I.radar = createRadarFeed();
-    I.env = utworzEnvRadaru({ cechy: cechyTerenu(ctx.uklad, ctx.kule), ringi: ctx.sw?.haloWorld?.entries || null, pas: ctx.sw?.beltWorld || null });
+    I.env = utworzEnvRadaru();
     I.dane = utworzDaneKokpitu();
     odswiezEncje(ctx, true);
     // kokpit (DOM w shadow root `#cockpit-ui-host` — blok „KOKPIT” w `gra.html`)
@@ -144,7 +144,7 @@ export const modulInterfejsu = {
         } catch (e) { ctx.zglos?.(`interfejs: przełącznik ${p.id} — ${e?.stack || e}`); }
       }
     }
-    I.radar3d = podlaczRadar3D(ctx, kp, I.sw, I.env);     // radar w kopule: 3D (dwa warianty) albo dawna tarcza 2D
+    I.radar3d = podlaczRadar3D(ctx, kp, I.sw, I.env);     // radar 3D w kopule kokpitu
     if (panelNapedu && kp.host && typeof ResizeObserver === 'function') {
       const ustawPod = () => {
         const r = panelNapedu.getBoundingClientRect();

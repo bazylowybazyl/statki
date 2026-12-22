@@ -1,5 +1,5 @@
 // ============================================================
-// RADAR 3D · WARIANT A — „DYSK Z NÓŻKAMI” (Canvas 2D; kontrakt: `../kontrakt.js`).
+// RADAR 3D KOKPITU — OBRAZ: „DYSK Z NÓŻKAMI” (Canvas 2D; wejście i zasady: `wejscie.js`).
 //
 // Pochylony dysk = płaszczyzna na wysokości własnego okrętu, środek = własny okręt, skraj = zasięg. Kontakt stoi w swoim
 // miejscu 3D: symbol strony i klasy (stemple z `radarSymbols.js`), stopa na dysku i pionowa nóżka między nimi — nad
@@ -20,11 +20,11 @@
 // Bez alokacji w klatce: rekordy z puli, stan śladu (narysowane miejsce i wysokość) w WeakMap, kreski jako prostokąty na całych
 // pikselach (jedna ścieżka na barwę), stałe warstwy w pamięci podręcznej płócien.
 // ============================================================
-import { RADAR_RGB, formatRadarDistance } from '../../radar/radarConfig.js';
-import { radarAffRgb, radarColor, radarSymbolSize, stampRadarSymbol, stampRadarText, strokeRadarBrackets } from '../../radar/radarSymbols.js';
-import { blyskSkanu, ustalony, zRadaru } from '../kontrakt.js';
-import { opisSladu, utworzOpis } from '../napisy.js';
-import { DYSK, katNaEkranie, rzutuj, scisnijWysokosc, ustawRzut } from './rzut.js';
+import { RADAR_RGB, formatRadarDistance } from '../radar/radarConfig.js';
+import { radarAffRgb, radarColor, radarSymbolSize, stampRadarSymbol, stampRadarText, strokeRadarBrackets } from '../radar/radarSymbols.js';
+import { blyskSkanu, ustalony, zRadaru } from './wejscie.js';
+import { opisSladu, utworzOpis } from './napisy.js';
+import { katNaEkranie, rzutuj, scisnijWysokosc, ustawRzut } from './rzut.js';
 import { rysujFale, rysujPodklad } from './podklad.js';
 import { utworzDysk } from './dysk.js';
 import { granice, szerNapisu, utworzUklad } from './uklad.js';
@@ -59,7 +59,7 @@ const nowyPunkt = () => ({
   misja: null, namiar: false
 });
 
-export function utworzRadarA(geometria = DYSK) {
+export function utworzObraz() {
   const r = {}, p = { X: 0, Y: 0, Z: 0 }, q = { x: 0, y: 0, s: 1 }, q2 = { x: 0, y: 0, s: 1 }, lim = { gora: 0, dol: 0 };
   const punktMisji = nowyPunkt();
   const pula = [], skraj = [], wsk = [], pulaWsk = [], barwy = [];
@@ -565,7 +565,6 @@ export function utworzRadarA(geometria = DYSK) {
 
   // ---------------------------------------------------------------- klatka
   return {
-    nazwa: 'A · dysk z nóżkami',
     zmianaKadru() { W = 0; dysk.zmianaKadru(); },
     rysuj(ctx, we) {
       const K = we.kadr, c = Math.cos(we.theta), s = Math.sin(we.theta);
@@ -573,7 +572,7 @@ export function utworzRadarA(geometria = DYSK) {
         W = K.W; H = K.H; u = K.u;
         linia = Math.max(1, Math.round(0.75 * u));
         font = `600 ${K.czcionka}px Consolas, "Courier New", monospace`;
-        ustawRzut(K, r, geometria);
+        ustawRzut(K, r);
       }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;

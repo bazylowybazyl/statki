@@ -1,5 +1,5 @@
 // ============================================================
-// RADAR 3D · WARIANT A — MIEJSCE W KOPULE (moduł czysty): jak wysoko i nisko może stać symbol przy danym x i gdzie stanie
+// RADAR 3D KOKPITU — MIEJSCE W KOPULE (moduł czysty): jak wysoko i nisko może stać symbol przy danym x i gdzie stanie
 // napis. Kopuła to koło ucięte cięciwą, a u góry środka leżą napisy kokpitu (wrogowie · zasięg · orientacja).
 // ============================================================
 

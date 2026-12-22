@@ -1,11 +1,11 @@
 // ============================================================
-// RADAR 3D · WARIANT A — PODKŁAD NA DYSKU: Słońce i planety jako koła, ring jako łuk (z kanałem lotu), pas jako blade pasmo,
+// RADAR 3D KOKPITU — PODKŁAD NA DYSKU: Słońce i planety jako koła, ring jako łuk (z kanałem lotu), pas jako blade pasmo,
 // fala skanu X jako rosnący pierścień. Wszystko w płaszczyźnie dysku, przycięte do niego rachunkiem (`koloWDysku`), bez
 // `clip` i bez pamięci podręcznej: podkład obraca się z kamerą, a kształtów w zasięgu jest kilka.
 // ============================================================
-import { RADAR_RGB } from '../../radar/radarConfig.js';
-import { radarColor } from '../../radar/radarSymbols.js';
-import { czoloFali, zRadaru } from '../kontrakt.js';
+import { RADAR_RGB } from '../radar/radarConfig.js';
+import { radarColor } from '../radar/radarSymbols.js';
+import { czoloFali, zRadaru } from './wejscie.js';
 import { koloWDysku, rzutuj } from './rzut.js';
 
 /** Najdłuższy odcinek łamanej [promienie dysku] i najwięcej odcinków na łuk. */
