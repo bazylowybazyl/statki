@@ -29,7 +29,8 @@ paths:
 - **Dane w biegu spoza `public/`.** Pliki, które gra pobiera ŚCIEŻKĄ w biegu (fetch / loader), a które leżą w głównym
   `assets/` albo w `dema/`, kopiuje do katalogu wyjścia wtyczka `hullfall-dane-gry` (`KATALOGI_DANYCH_GRY`, tylko build ze stroną gry):
   dziś `assets/statki-szkielet` (~220 MB — okręty na szkielecie, `/assets/statki-szkielet/…` z `src/okrety-szkielet/modele.js`)
-  i `dema/budynki-miasta/drzewa-liscie` (4,7 MB poza gitem — drzewa lotu na planetę).
+  `assets/ludzie` (postacie jachtu, 5 MB, z licencją MIT, która musi jechać z grą) i `dema/budynki-miasta/drzewa-liscie` (4,7 MB
+  poza gitem — drzewa lotu na planetę).
   Pliki przez `new URL(…, import.meta.url)` (LOD-y `assets/lod3d`, myśliwce, modele GLB broni) Vite bierze do buildu sam;
   `public/` (planety, niebo, `mars_lot.bin`) idzie w całości. Nowy katalog danych pobierany ścieżką → wpis w
   `KATALOGI_DANYCH_GRY`, nie kopia do `public/` (AGENTS.md, zasada 10).

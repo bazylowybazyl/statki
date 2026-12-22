@@ -2,7 +2,7 @@
 // w osiach planety, nie przesuwają wyrzuconego pyłu wraz z kadłubem.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, attribute, fract, int, max, mix, modelViewMatrix, normalize, sin,
+  Fn, If, attribute, float, fract, int, max, mix, modelViewMatrix, normalize, sin,
   smoothstep, texture3D, varyingProperty, uniform, uniformArray, vec2, vec3, vec4
 } from 'three/tsl';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
@@ -28,7 +28,11 @@ function pyl() {
   return geometriaObloczkow([['dKier',ziarna,4],['dPunkt',poczatki,4]]);
 }
 
-function material(slady, typ, param) {
+// Pył zwykłego gruntu i piasku. Inny ma `profil.slady.pyl` planety, a `profil.slady.proznia` wyłącza powietrze: pył nie
+// hamuje, nie kłębi się i nie wisi, tylko rozchodzi się prostymi, płaskimi smugami, a dym rozpręża się i znika.
+const PYL = [[0.33, 0.193, 0.094], [0.69, 0.276, 0.104]];
+
+function material(slady, typ, param, pylGruntu, proznia) {
   const bryla=obloczki();
   const szum=cloudNoiseTexture();
   const vStart=varyingProperty('vec4','vStartStrugi');
@@ -51,22 +55,22 @@ function material(slady, typ, param) {
     const czas=mix(t,t.mul(1.48),woda).saturate().toVar();
     const moc=punkt.w.saturate().toVar();
     const fala=mix(1,0.84,woda).mul(moc.mul(0.68).add(0.32)).mul(skala);
-    const droga=czas.mul(czas.mul(-0.49).add(1)).mul(z.z.mul(670).add(625)).mul(fala).toVar();
-    const wir=sin(droga.mul(0.016).add(z.z.mul(15))).mul(czas).mul(36);
+    const droga=(proznia ? czas.mul(z.z.mul(1250).add(560)) : czas.mul(czas.mul(-0.49).add(1)).mul(z.z.mul(670).add(625))).mul(fala).toVar();
+    const wir=proznia ? float(0) : sin(droga.mul(0.016).add(z.z.mul(15))).mul(czas).mul(36);
     const kier=z.xy, pop=vec3(kier.y.negate(),kier.x,0);
     const r=czas.mul(czas.oneMinus()).mul(4).toVar();
     const balistyka=mix(czas,z.w.mul(0.79).add(0.21).mul(r),woda).toVar();
-    const wysokosc=balistyka.mul(mix(z.w.mul(89).add(14),z.z.mul(81).add(64),woda))
+    const wysokosc=proznia ? droga.mul(z.w.pow3().mul(0.13).add(0.012)) : balistyka.mul(mix(z.w.mul(89).add(14),z.z.mul(81).add(64),woda))
       .mul(moc.mul(0.83).add(0.17)).mul(a.z.mul(0.85).add(1)).mul(skala);
     const p=punkt.xyz.add(vec3(kier.mul(droga.add(18)),wysokosc)).add(pop.mul(wir)).toVar();
     const spadek=czas.mul(-2).add(1).mul(woda.mul(2.15).add(0.25));
     const os=normalize(vec3(kier,spadek.mul(z.w))).toVar();
     const rozmiar=mix(czas.mul(54).add(12),r.mul(16).add(6),woda).mul(moc.mul(0.58).add(0.42)).mul(skala);
-    const promien=mix(rozmiar,a.w.mul(2.8).add(1.3).mul(skala),a.z).toVar();
-    const dl=mix(rozmiar.mul(1.51),a.w.mul(14).add(8).mul(skala),a.z).toVar();
+    const promien=mix(proznia ? rozmiar.mul(0.55) : rozmiar,a.w.mul(2.8).add(1.3).mul(skala),a.z).toVar();
+    const dl=mix(rozmiar.mul(proznia ? 3.6 : 1.51),a.w.mul(14).add(8).mul(skala),a.z).toVar();
     const gestosc=smoothstep(0,0.11,czas).mul(smoothstep(0.13,1,czas).oneMinus());
     const tau=mix(pyl.mul(0.44),0.43,woda).mul(moc).mul(gestosc).mul(a.z.mul(1.1).add(1)).mul(udar.mul(4).add(1)).mul(z.w.mul(0.67).add(0.45)).toVar();
-    const ziemia=mix(vec3(0.33,0.193,0.094),vec3(0.69,0.276,0.104),piasek);
+    const ziemia=mix(vec3(...pylGruntu[0]),vec3(...pylGruntu[1]),piasek);
     const biel=mix(vec3(0.48,0.72,0.86),vec3(1.14,1.31,1.51),z.z);
     const barwa=mix(ziemia,biel,max(snieg,woda)).mul(param.y).mul(z.w.mul(0.41).add(0.75));
     const kolor=barwa.add(vec3(0.046,0.167,0.37).mul(smoothstep(0,120,droga).oneMinus()).mul(moc)).toVar();
@@ -76,8 +80,8 @@ function material(slady, typ, param) {
       const u=t.mul(mix(1,2.1,a.z)).saturate().toVar();
       const f=u.mul(1.7).sub(u.mul(u).mul(0.7)).toVar();
       const b=dane.z.mul(moc.mul(0.67).add(0.33)).max(0.13).toVar();
-      const wysokosc=f.mul(z.w.mul(273).add(362)).mul(b);
-      const podmuch=f.mul(f).mul(253);
+      const wysokosc=f.mul(z.w.mul(273).add(362)).mul(proznia ? b.mul(0.5) : b);
+      const podmuch=proznia ? float(0) : f.mul(f).mul(253);
       const wirowanie=kier.mul(f.mul(76).add(21).mul(z.z).mul(b)).add(
         pop.xy.mul(sin(f.mul(7).add(a.w.mul(3))).mul(41).mul(f)));
       const xy=wirowanie.add(vec2(podmuch,podmuch.mul(-0.49)));
@@ -92,7 +96,7 @@ function material(slady, typ, param) {
       const tlo=mix(sadza,jasny,woda).mul(param.y);
       const ogien=vec3(5.2,0.74,0.025).mul(temp.pow2()).add(vec3(1.8,0.85,0.14).mul(temp.pow2().pow2()));
       kolor.assign(tlo.add(ogien.mul(a.z.mul(2).add(1))));
-      tau.assign(smoothstep(0,0.038,u).mul(smoothstep(0.21,1,u).oneMinus()).mul(moc)
+      tau.assign(smoothstep(0,0.038,u).mul(smoothstep(proznia ? 0.05 : 0.21,proznia ? 0.6 : 1,u).oneMinus()).mul(moc)
         .mul(ziarno).mul(mix(0.53,1.4,a.z)).mul(mix(1,0.4,woda)));
     });
     return bryla.rzut(modelViewMatrix.mul(vec4(p,1)).xyz.toVar(),modelViewMatrix.mul(vec4(os,0)).xyz.toVar(),
@@ -103,7 +107,7 @@ function material(slady, typ, param) {
     // Odległość od wylotu w osiach powierzchni. Rzut jest już w układzie
     // kamery, wystarcza obrót odwrotny. Szczegóły unoszą się z obłokiem.
     const delta=vec4(bryla.pozycja.sub(vStart.xyz),0).mul(modelViewMatrix).xyz;
-    const q=delta.mul(0.0026).add(vStart.w).sub(vec3(0,0,param.x.mul(0.125))).toVar();
+    const q=(proznia ? delta.mul(0.0026).add(vStart.w) : delta.mul(0.0026).add(vStart.w).sub(vec3(0,0,param.x.mul(0.125)))).toVar();
     const n=texture3D(szum,q).level(0).toVar();
     const f=texture3D(szum,q.mul(4.625).add(n.agr.mul(0.22))).level(0).toVar();
     const r=smoothstep(0.31,0.69,n.g.mul(0.63).add(f.a.mul(0.37))).toVar();
@@ -113,7 +117,7 @@ function material(slady, typ, param) {
   return widokWAtmosferze(mat,false,bryla.pozycja);
 }
 
-export function podmuch(core, strugi) {
+export function podmuch(core, strugi, { pyl: pylGruntu = PYL, proznia = false } = {}) {
   // Materiał i impuls należą do chwili wyrzutu. Po przelocie nad brzegiem
   // istniejący rozbryzg opada dalej, nawet gdy dysze już podrywają piasek.
   const probki=()=>Array.from({length:PROBEK*N},()=>new THREE.Vector4(0,0,0,0));
@@ -121,7 +125,7 @@ export function podmuch(core, strugi) {
   const bufor=probki(), podloze=probki();
   const slady=uniformArray(probki(),'vec4');
   const param=uniform(new THREE.Vector4()), p=new THREE.Vector3();
-  const mesh=new THREE.Mesh(pyl(),material(slady,typ,param));
+  const mesh=new THREE.Mesh(pyl(),material(slady,typ,param,pylGruntu,proznia));
   mesh.name=mesh.material.name;
   mesh.frustumCulled=false;
   mesh.visible=false;

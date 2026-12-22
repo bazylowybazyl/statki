@@ -2,6 +2,7 @@
 // (`partia.js` — pozy, lot, parametry materiałów). Szyba jest zwykłym obiektem płyt: gnie się z kadłubem, odpada
 // i leci z niego jak każda blacha, a jej ruch liczy ten sam `_pozycja`. Tu jest tylko drugi indeks i drugi materiał.
 //
+// Szyba, która pękła, rozpada się na kawałki — `odlamkiSzyb.js`.
 // Model bez szyb (`szklaModelu` → null) nie dostaje nic: ani siatki, ani materiału, ani zmiany indeksu płyt.
 // Przepis szkła i rozpoznanie szyby w GLB: `src/3d/szklo/` (reguła `szklo`).
 import * as THREE from 'three/webgpu';
@@ -9,6 +10,7 @@ import { rodzajSzkla } from '../szklo/rodzaje.js';
 import { klonZHakami } from './swiatloKadluba.js';
 import { IndeksPlyt } from './indeksPlyt.js';
 import { indeksyZlomu, ZlomOkretu } from './zlom.js';
+import { KawalkiOkretu } from './odlamkiSzyb.js';
 
 /** Parametry szkła na materiał GLB modelu (null — nie szyba) albo null, gdy model nie ma żadnej szyby. */
 export function szklaModelu(partie) {
@@ -81,17 +83,18 @@ export function rozdzielIndeks(idx, obj, szkla, objMat) {
 export function zasobSzyb(geo, dane, nOb, objMat) {
   const obiekty = new Uint8Array(nOb), obj = geo.attributes.obj.array, idx = geo.index.array;
   for (let i = 0; i < idx.length; i += 3) obiekty[obj[idx[i]] % objMat] = 1;
-  const S = { geo, lod: {}, obiekty, trojkaty: idx.length / 3, zlom: indeksyZlomu(geo, nOb, objMat), podzial: null };
+  const S = { geo, lod: {}, obiekty, trojkaty: idx.length / 3, zlom: indeksyZlomu(geo, nOb, objMat), podzial: null,
+    kawalki: null, okrety: new Set() };        // podział na odłamki przychodzi z workera; `okrety` — kto na niego czeka
   if (dane) { S.podzial = new IndeksPlyt(dane, nOb, objMat); S.podzial.ustawGeometrie(geo); }
   return S;
 }
 
 /** Szyby jednego okrętu: rysunek na kadłubie i rysunek tych, które odpadły. */
 export class SzybyOkretu {
-  constructor(P, S, bazowy) {
-    this.S = S; this.nOb = P.nOb;
+  constructor(P, S, zasoby) {
+    this.S = S; this.P = P; this.nOb = P.nOb; this.zasoby = zasoby;
     this.zagiete = new Uint8Array(P.nOb);
-    this.material = klonZHakami(bazowy);
+    this.material = klonZHakami(zasoby.materialSzyb);
     this.material.uniforms = P.u;
     const s = this.siatka = new THREE.Mesh(S.geo, this.material);
     s.name = 'szyby';
@@ -105,6 +108,29 @@ export class SzybyOkretu {
     this._wolne = [];
     this._lot = new Int32Array(P.nOb);
     P.grupa.add(s, this.zlom.siatka);
+    this.kawalki = null;
+    this.poziom = 0;
+    S.okrety.add(this);
+    if (S.kawalki) this.podepnijKawalki();
+  }
+
+  /** Podział modelu gotowy: pajęczyna w szkle tego okrętu i rysunek kawałków. */
+  podepnijKawalki() {
+    const K = this.S.kawalki, u = this.P.u;
+    if (this.kawalki) return;
+    u.bazaSzkla.value = K.baza; u.naglowki.value = K.naglowkiOd; u.bazaKaw.value = K.kawalkiOd;
+    const m = klonZHakami(this.zasoby.materialKawalkow);
+    m.uniforms = u;
+    this.kawalki = new KawalkiOkretu(this.P, K, m);
+    this.kawalki.widac = this.poziom < 1;
+    this.P.grupa.add(this.kawalki.siatka);
+    this._kawalki(null, 0, true);
+  }
+
+  _kawalki(lista, n, wszystko) {
+    if (!this.kawalki) return;
+    if (wszystko) { this.kawalki.wyczysc(); for (let o = 0; o < this.nOb; o++) if (this.S.obiekty[o]) this.kawalki.zmien(o); return; }
+    for (let i = 0; i < n; i++) this.kawalki.zmien(lista[i]);
   }
 
   /** LOD 0 i 0,5 — te same szyby; 1 — z siatki LOD; 2 — bez szyb (kadłub ma kilkadziesiąt pikseli). */
@@ -112,15 +138,17 @@ export class SzybyOkretu {
     const g = l >= 1 ? this.S.lod[l] : this.S.geo;
     this.siatka.visible = !!g;
     if (g) this.siatka.geometry = g;
+    this.poziom = l;
+    if (this.kawalki) this.kawalki.widac = l < 1;
   }
 
   wyslij(poza, lo, hi) { this.S.podzial?.zmien(this.zagiete, poza, lo, hi); }
 
   zmienLot(lista, n, wszystko) {
-    if (wszystko) { this.zlom.zmienLot(null, 0, true); return; }
+    if (wszystko) { this.zlom.zmienLot(null, 0, true); this._kawalki(null, 0, true); return; }
     let k = 0;
     for (let i = 0; i < n; i++) if (this.S.obiekty[lista[i]]) this._lot[k++] = lista[i];
-    if (k) this.zlom.zmienLot(this._lot, k, false);
+    if (k) { this.zlom.zmienLot(this._lot, k, false); this._kawalki(this._lot, k, false); }
   }
 
   aktualizuj(kadr, wolne, poczatek, kotwica) {
@@ -129,10 +157,13 @@ export class SzybyOkretu {
     for (let i = 0; i < wolne.length; i++) if (ma[wolne[i]]) W.push(wolne[i]);
     this.zlom.aktualizuj(kadr, W, poczatek, kotwica);
     this.zlom.siatka.castShadow = false;
+    this.kawalki?.aktualizuj();
   }
 
   zwolnij() {
     this.S.podzial?.zmien(this.zagiete, null, 0, this.nOb);
+    this.S.okrety.delete(this);
+    this.kawalki?.zwolnij();
     this.zlom.zwolnij();
     this.material.dispose();
   }

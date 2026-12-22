@@ -14,16 +14,19 @@
  * środek kadłuba z mapy wysokości). r — promień komory [j.], hp — wytrzymałość rdzenia (energia pocisków, która do niego
  * doszła po przejściu przez poszycie i szkielet; strojenie: `docs/nowa-gra/WNETRZNOSCI-2026-12-14.md`).
  *  - Atlas: pod tylnym mostkiem (decyzja użytkownika 2026-10-26 ze starej gry — wieża rufowa x ≈ −700…−730), w osi;
+ *  - Supercapital TN: szyb reaktora w śródokręciu, widoczny między żebrami grzbietu (x 10, z 10);
  *  - Bellator: części `czesc__rdzen-001/002` modelu (x −2…31, z 6…44);
  *  - Custos i Hasta: środek między kołami bębna z raportu Blendera, promień koła;
  *  - Iron Skull: za strefą mostka w osi pokładu (dawny marker gry: x −70 j.);
  *  - frachtowiec TN: maszynownia (`systemy__naped` modelu, x ≈ −330);
+ *  - jacht „Stella Nova”: odsłonięty reaktor na grzbiecie za hotelem (x −127…−49, z 7…36);
  *  - pancernik Marsa: rdzeń rufy pod pokładem reaktora (x −256), M-07: przed osłoną reaktora przy napędzie osiowym
  *    (x −137), M-14: komora paliwowa reaktora (x −57); wytrzymałość jak odpowiednik TN × ~1,2.
  */
 export const RDZENIE_MODELI = Object.freeze({
   atlas: Object.freeze({ x: -690, y: 0, z: null, r: 56, hp: 6000 }),
   'supercapital-mars': Object.freeze({ x: -245, y: 0, z: null, r: 44, hp: 5400 }),
+  'supercapital-tn': Object.freeze({ x: 10, y: 0, z: 10, r: 44, hp: 5600 }),
   'pancernik-mars': Object.freeze({ x: -256, y: 0, z: 12, r: 26, hp: 1100 }),
   'niszczyciel-mars': Object.freeze({ x: -122, y: 0, z: 2, r: 10, hp: 540 }),
   'fregata-mars': Object.freeze({ x: -57, y: 0, z: 3, r: 6, hp: 240 }),
@@ -31,6 +34,7 @@ export const RDZENIE_MODELI = Object.freeze({
   hasta: Object.freeze({ x: -31.5, y: 0, z: 9.7, r: 7.4, hp: 450 }),
   custos: Object.freeze({ x: -19, y: 0, z: 6.4, r: 4.7, hp: 200 }),
   'iron-skull': Object.freeze({ x: -70, y: 0, z: null, r: 28, hp: 1000 }),
+  'jacht-tn': Object.freeze({ x: -88, y: 0, z: 21, r: 11, hp: 420 }),
   frachtowiec: Object.freeze({ x: -180, y: 0, z: null, r: 20, hp: 450 })
 });
 

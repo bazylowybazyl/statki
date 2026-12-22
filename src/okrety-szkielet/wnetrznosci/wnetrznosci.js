@@ -33,6 +33,8 @@
 // albo zdarzeniach); obraz nie zmienia wyniku. Bez alokacji w kroku (tablice per okręt raz; impulsy na maskach belek).
 // Wyłączone (`wl` = false, domyślnie w rdzeniu — testy, demo, narzędzia bez rozkazu): jak przed wnętrznościami.
 import { wnetrznosciModelu } from './dane.js';
+import { PRZEDZIALY, PowietrzeOkretu, przedzialyModelu } from './przedzialy.js';
+import { DT } from '../stale.js';
 import { POWROT } from '../plyty/powrotFali.js';
 import { hpBelki, STROJ_BELEK_BRONI } from '../plyty/bronBelki.js';
 import { PRZYCZYNA, MAX_MOC } from '../plyty/mocowania.js';
@@ -77,13 +79,22 @@ export const WNETRZNOSCI = Object.freeze({
   stanowiskoOdstep: 0.4,    // [s] najmniej między stanowiskami jednego okrętu
   stanowiskoPromien: 22,    // [j.] promień impulsu przy skali wieży 1 (× skala, ≥ 12)
   stanowiskoEnergia: 900,   // energia belek w środku (× twardość)
-  stanowiskoV: Object.freeze([20, 70])   // [j/s] kopnięcie płyt
+  stanowiskoV: Object.freeze([20, 70]),   // [j/s] kopnięcie płyt
+  // ROZBICIE O GRUNT w zderzeniach „kruchych” (`ScenaSzkieletu.zderzenia`): reaktor nie wybucha w chwili, gdy dziób dotknie
+  // gruntu (środek kadłuba bywa wtedy kilkaset metrów nad ziemią), tylko gdy komora do niego DOJDZIE — albo pęknie
+  // (≥ `komoraZerwane` belek), albo minie czas dolotu z prędkości uderzenia × `gruntDolot` + `gruntZapas`
+  gruntDolot: 1.2,          // × (wysokość komory nad gruntem w chwili uderzenia / prędkość uderzenia)
+  gruntZapas: 0.15,         // [s]
+  gruntNajpozniej: 2.5,     // [s] sufit oczekiwania na wybuch
+  // udar pierwszego styku przy rozbiciu „kruchym”: promień [m] = min(sufit, podstawa + k · prędkość), sufit energii belek
+  gruntUdar: Object.freeze([110, 220, 0.5, 12000])
 });
 
 /** Rodzaje zdarzeń (pole 0 rekordu). */
-export const TYP_WN = Object.freeze({ RDZEN: 1, SMIERC: 2, SILNIK: 3, WYRWA: 4, STANOWISKO: 5 });
-/** Rekord zdarzenia: typ, okręt, punkt (3), prędkość okrętu (3), rozmiar, kierunek (3) — świat fizyki. */
-export const ZD_WN = 12;
+export const TYP_WN = Object.freeze({ RDZEN: 1, SMIERC: 2, SILNIK: 3, WYRWA: 4, STANOWISKO: 5, OTWOR: 6 });
+/** Rekord zdarzenia: typ, okręt, punkt (3), prędkość okrętu (3), rozmiar, kierunek (3) — świat fizyki; ciśnienie za otworem, numer
+ * przedziału (−1 — okręt bez przedziałów) i obiektu płyt, zapas. OTWOR — stłuczona szyba albo oderwana blacha przedziału. */
+export const ZD_WN = 16;
 /** Stan okrętu w migawce: hp rdzenia (ułamek), rdzeń zniszczony, udział ciągu, żywe silniki, wszystkie, powietrze, zniszczony, kadłub. */
 export const STAN_WN = 8;
 
@@ -113,18 +124,20 @@ function stanOkretu(ok) {
     W, hp: W.rdzen.hp * 1, hpMax: W.rdzen.hp * 1, rdzenZniszczony: false,
     kadlub: 1, kadlubBrudny: true, zerwane: 0, oderwane: 0, wersjaCial: -1,
     silZyje: new Uint8Array(n).fill(1), silZywe: n, udzial: 1, ramie: 0, znos: 0, silnikT: -1e9,
-    powietrze: 1,
+    powietrze: 1, przedzialy: przedzialyModelu(ok.d) ? new PowietrzeOkretu(przedzialyModelu(ok.d)) : null,
     // wyrwy: chwile końca czynnych upustów (najwięcej `wyrwyNaraz`), ostatnia wyrwa; ostatnie stanowisko
     wyrwyDo: new Float64Array(WNETRZNOSCI.wyrwyNaraz), wyrwaT: -1e9, stanowiskoT: -1e9, wyrwy: 0, stanowiska: 0,
     // impulsy bez alokacji: maska belek do zerwania (szkielet okrętu)
     maska: new Uint8Array(m),
     // fala wybuchu reaktora: następne pasmo (−1 — brak), środek, promienie, energia
-    falaK: -1, falaC: new Float64Array(3), falaR: 0, falaRp: 0
+    falaK: -1, falaC: new Float64Array(3), falaR: 0, falaRp: 0,
+    // rozbicie o grunt („kruche”): chwila, do której reaktor wybuchnie najpóźniej (−1 — nie czeka)
+    gruntDo: -1
   };
 }
 
 /** Obiekt płyt przypięty i w ciele głównym (jak wieża: `walka.js` `_zyje`). */
-function obiektWKadlubie(ok, o) {
+export function obiektWKadlubie(ok, o) {
   if (ok.stan.stan[o] !== 0) return false;
   const M = ok.d.M, m = ok.model;
   let gl = 0, wsz = 0;
@@ -184,8 +197,10 @@ export class Wnetrznosci {
     this.sc = sc;
     this.wl = false;
     this.zd = new Float64Array(WNETRZNOSCI.maksZdarzen * ZD_WN); this.nZd = 0;
-    this.licz = { rdzenTrafienia: 0, rdzenEnergia: 0, rdzenZniszczone: 0, smierci: 0, silnikiStracone: 0, wyrwy: 0, wyrwyOdrzucone: 0, stanowiska: 0 };
+    this.licz = { rdzenTrafienia: 0, rdzenEnergia: 0, rdzenZniszczone: 0, smierci: 0, silnikiStracone: 0, wyrwy: 0, wyrwyOdrzucone: 0, stanowiska: 0, otwory: 0 };
     this._wyrwyKroku = 0;
+    this._otwOk = null;
+    this._naOtwarcie = (o, i, p) => this._otworz(o, i, p);
     // migawka: ostatni wysłany stan (wysyłka tylko przy zmianie)
     this._wyslaneWl = null; this._podpis = NaN; this._liczWyslane = -1;
   }
@@ -202,11 +217,11 @@ export class Wnetrznosci {
 
   stan(ok) { return ok.wn || (ok.wn = stanOkretu(ok)); }
 
-  _zdarzenie(typ, ok, x, y, z, rozmiar, dx = 0, dy = 0, dz = 0) {
+  _zdarzenie(typ, ok, x, y, z, rozmiar, dx = 0, dy = 0, dz = 0, cisnienie = 1, przedzial = -1, obiekt = -1) {
     if (this.nZd >= WNETRZNOSCI.maksZdarzen) return;
     const Z = this.zd, o = this.nZd++ * ZD_WN, v = ok.model.bodies[0].vel;
     Z[o] = typ; Z[o + 1] = ok.id; Z[o + 2] = x; Z[o + 3] = y; Z[o + 4] = z; Z[o + 5] = v.x; Z[o + 6] = v.y; Z[o + 7] = v.z;
-    Z[o + 8] = rozmiar; Z[o + 9] = dx; Z[o + 10] = dy; Z[o + 11] = dz;
+    Z[o + 8] = rozmiar; Z[o + 9] = dx; Z[o + 10] = dy; Z[o + 11] = dz; Z[o + 12] = cisnienie; Z[o + 13] = przedzial; Z[o + 14] = obiekt; Z[o + 15] = 0;
   }
 
   /** Początek kroku sceny (i reset): zdarzenia od nowa (trafienia z walki dopisują się w tym kroku). */
@@ -313,6 +328,8 @@ export class Wnetrznosci {
       const s = this.stan(ok);
       ok.stan.zderzeniaDoS = WNETRZNOSCI.odlamkiZderzeniaS;
       if (s.falaK >= 0) this._fala(ok, s);
+      if (s.gruntDo >= 0) this._rdzenPrzyGruncie(ok, s);
+      if (s.przedzialy !== null) this._powietrze(ok, s);     // wrak też traci resztę powietrza
       if (!zywy(this.sc, ok)) continue;
       if (!s.rdzenZniszczony) {
         // komora: zerwane belki szkieletu wokół reaktora
@@ -342,17 +359,61 @@ export class Wnetrznosci {
     }
     const s = this.stan(ok);
     const v = Math.sqrt(a.uderzenie**2 + 0.18*a.poslizg**2);
-    const r = Math.min(490, (a.rozbity ? 170 : 72) + 1.65*v);
+    // „kruche” rozbicie: udar pierwszego styku tylko miejscowy (`gruntUdar`) — resztę kadłuba kruszy grunt krok po kroku;
+    // dawna kula do 490 m zrywała przy pierwszym dotknięciu do 40% belek okrętu (i komorę reaktora) naraz
+    // (wolne rozbicie, v ≤ 110, zostaje przy dawnym udarze: grunt nie gniecie poniżej progu zgniotu silnika belek)
+    const kruche = a.rozbity && v > 110 && this.sc.zderzenia === 'kruche', G = WNETRZNOSCI.gruntUdar;
+    // Zaryty okręt niszczy dalej sama ziemia (`osrodek/`), więc pierwszy styk rozrywa tylko poszycie w miejscu uderzenia.
+    const zaryty = !!a.wbity;
+    const r = zaryty ? Math.min(150, 60 + 0.7*v) : kruche ? Math.min(G[1], G[0] + G[2]*v) : Math.min(490, (a.rozbity ? 170 : 72) + 1.65*v);
     // Ugięte golenie przenoszą siłę na mocowanie w poszyciu.
     const z = styk.noga >= 0 ? ok.d.obrys.z0 + 26 : styk.z;
     // Uderzenie końcówką przenosi moment na gniazdo w burcie.
     const y = styk.noga === -3 ? Math.max(ok.d.obrys.y0+72,Math.min(ok.d.obrys.y1-72,styk.y)) : styk.y;
-    this._impuls(ok, s, styk.x, y, z, r, Math.min(32000, 540 + 4*v*v),
+    this._impuls(ok, s, styk.x, y, z, r, zaryty ? 400 + 0.9*v*v : Math.min(kruche ? G[3] : 32000, 540 + 4*v*v),
       r * 0.68, 4, Math.min(145, 12 + v), Math.min(95, 0.45*v));
     if (a.rozbity) {
-      if (v > 110) this._zniszczRdzen(ok, s);
-      else this.smierc(ok, 'uderzenie w powierzchnię');
+      if (v <= 110) this.smierc(ok, 'uderzenie w powierzchnię');
+      else if (kruche) this._rdzenCzeka(ok, s, a);
+      else this._zniszczRdzen(ok, s);
     }
+  }
+
+  /** Wysokość środka komory nad gruntem planety (po wodowaniu — nad lustrem wody) [m]; NaN — bez strefy planety. */
+  _komoraNadGruntem(ok, s) {
+    const p = this.sc.planeta21;
+    if (!p) return NaN;
+    const R = s.W.rdzen;
+    if (!this._srodekKomory(ok, s, _c)) { _c[0] = R.x; _c[1] = R.y; _c[2] = R.z; }
+    ok.model.zRamy(_c[0], _c[1], _c[2], _p);
+    const x = _p[0] - p.k.x, y = _p[1] - p.k.y, z = _p[2], r = Math.sqrt(x * x + y * y + z * z);
+    const grunt = p.wrak.radius(x / r, y / r, z / r);
+    return r - (p.stan.kontaktWoda ? Math.max(grunt, p.wrak.morze) : grunt);
+  }
+
+  /**
+   * ROZBICIE „KRUCHE”: okręt ginie w chwili uderzenia (bez zdarzenia — wrak leci dalej z pędem i kruszy się o grunt),
+   * reaktor wybucha, gdy komora dojdzie do gruntu (`_rdzenPrzyGruncie`).
+   */
+  _rdzenCzeka(ok, s, a) {
+    const T = WNETRZNOSCI;
+    ok.zniszczony = true; ok.dzialajacy = false; ok.wrakPowod = 'uderzenie w powierzchnię';
+    s.kadlub = 0;
+    const h = this._komoraNadGruntem(ok, s), v = Math.max(30, Math.sqrt(a.uderzenie * a.uderzenie + a.poslizg * a.poslizg));
+    const czeka = h === h ? Math.min(T.gruntNajpozniej, T.gruntDolot * Math.max(0, h - s.W.rdzen.r) / v + T.gruntZapas) : 0;
+    s.gruntDo = this.sc.czas + czeka;
+  }
+
+  /** Reaktor rozbitego okrętu: wybuch, gdy komora pękła, doszła do gruntu albo minął czas dolotu. */
+  _rdzenPrzyGruncie(ok, s) {
+    if (s.rdzenZniszczony) { s.gruntDo = -1; return; }
+    const K = s.W.komora, zerw = ok.zerw;
+    let z = 0;
+    for (let k = 0; k < K.length; k++) z += zerw[K[k]];
+    const pekla = K.length > 0 && z >= WNETRZNOSCI.komoraZerwane * K.length;
+    if (!pekla && this.sc.czas < s.gruntDo && !(this._komoraNadGruntem(ok, s) <= s.W.rdzen.r)) return;
+    s.gruntDo = -1;
+    this._zniszczRdzen(ok, s);
   }
 
   /** Rozpad konstrukcji (`ocenRozbicie` lub `ocenKadlub`) — jedno zdarzenie śmierci dla obrazu. */
@@ -377,6 +438,8 @@ export class Wnetrznosci {
     const p = POWROT.reaktor, ob = ok.d.obrys;
     this.sc.powrotyFal?.dodaj(p, this.sc.czas, _p[0], _p[1], _p[2], Math.min(p.sizeMax, p.size * Math.max(100, ob.x1 - ob.x0)));
     this._zdarzenie(TYP_WN.RDZEN, ok, _p[0], _p[1], _p[2], R.r);
+    const pl = this.sc.planeta21;                      // wybuch przy ziemi zostawia krater
+    if (ok === this.sc.gracz && pl?.osrodek?.jest) pl.osrodek.wybuch(_p[0] - pl.k.x, _p[1] - pl.k.y, _p[2], s.falaR);
   }
 
   /** WYBUCH REAKTORA: fala od środka komory (rama M) — pierwsze pasmo teraz, kolejne w następnych krokach. */
@@ -466,6 +529,37 @@ export class Wnetrznosci {
     return _wynik;
   }
 
+  /**
+   * POWIETRZE W PRZEDZIAŁACH: nowe otwory (szyby, blachy, ściany) → zdarzenie OTWOR z ciśnieniem za nimi, ciśnienie w dół,
+   * pęknięte szyby pod ciśnieniem pękają dalej. Rekord lotu stłuczonej tafli dostaje ciśnienie — siłę wyrzutu odłamków.
+   */
+  _powietrze(ok, s) {
+    const P = s.przedzialy, st = ok.stan, K = st.szklo;
+    if (K !== null) K.pelzaj(st, ok.model, P.zaObiektem, DT, this.sc.czas);
+    this._otwOk = ok;
+    P.krok(st, this._naOtwarcie);
+    s.powietrze = P.zostalo();
+  }
+
+  /** Nowy otwór przedziału `i` po obiekcie `o`: miejsce z pozy obiektu w chwili zerwania, normalna na zewnątrz okrętu. */
+  _otworz(o, i, cisnienie) {
+    const ok = this._otwOk, st = ok.stan, M = st.M, K = st.szklo, D = ok.wn.przedzialy.D, b = o * 3, R = ok.model.ramaM.R;
+    if (K !== null && K.jest[o]) { K.cisnienie[o] = cisnienie; st._zapiszLot(o); }
+    this.licz.otwory++;
+    if (cisnienie < PRZEDZIALY.upustOd) return;
+    let nx, ny, nz;
+    if (K !== null && K.jest[o]) { nx = K.normalna[b]; ny = K.normalna[b + 1]; nz = K.normalna[b + 2]; }
+    else {      // blacha: od środka pomieszczenia ku niej, wzdłuż najkrótszej drogi na zewnątrz
+      const q = i * 6, B = D.pudla, hx = 0.5 * (B[q + 3] - B[q]) + 1, hy = 0.5 * (B[q + 4] - B[q + 1]) + 1, hz = 0.5 * (B[q + 5] - B[q + 2]) + 1;
+      nx = 0.3 * (M.srodek[b] - 0.5 * (B[q] + B[q + 3])) / hx; ny = (M.srodek[b + 1] - 0.5 * (B[q + 1] + B[q + 4])) / hy; nz = (M.srodek[b + 2] - 0.5 * (B[q + 2] + B[q + 5])) / hz;
+    }
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    ok.model.zRamy(M.srodek[b], M.srodek[b + 1], M.srodek[b + 2], _p);
+    this._zdarzenie(TYP_WN.OTWOR, ok, _p[0], _p[1], _p[2], Math.sqrt(D.pole[o] / Math.PI),
+      R[0] * nx + R[1] * ny + R[2] * nz, R[3] * nx + R[4] * ny + R[5] * nz, R[6] * nx + R[7] * ny + R[8] * nz, cisnienie, i, o);
+  }
+
   /** Czynne wyrwy wszystkich okrętów (upust w toku). */
   _czynneWyrwy() {
     const L = this.sc.okrety, czas = this.sc.czas;
@@ -490,7 +584,7 @@ export class Wnetrznosci {
       for (let k = 0; k < s.wyrwyDo.length; k++) if (s.wyrwyDo[k] <= czas) { wolny = k; break; }
       if (wolny < 0) { this.licz.wyrwyOdrzucone++; return; }
       const o = Z[i].o;
-      if (M.typ[o] !== 0) continue;
+      if (M.typ[o] !== 0 || (s.przedzialy !== null && s.przedzialy.D.obiektow[o] >= 0)) continue;   // blacha przedziału ma własny otwór
       const x = M.srodek[o * 3], y = M.srodek[o * 3 + 1], z = M.srodek[o * 3 + 2];
       const ci = Math.floor((x - mapa.x0) / mapa.cell), cj = Math.floor((y * 0.7 - mapa.y0) / mapa.cell);   // komórka bliżej osi
       if (ci < 0 || cj < 0 || ci >= mapa.W || cj >= mapa.H) continue;
@@ -501,7 +595,8 @@ export class Wnetrznosci {
       const nl = Math.sqrt(ny * ny + nz * nz);
       if (nl < 1e-6) continue;
       ny /= nl; nz /= nl;
-      s.wyrwyDo[wolny] = czas + T.wyrwaCzas; s.wyrwaT = czas; s.powietrze = Math.max(0, s.powietrze - T.wyrwaKoszt); s.wyrwy++;
+      s.wyrwyDo[wolny] = czas + T.wyrwaCzas; s.wyrwaT = czas; s.wyrwy++;
+      if (s.przedzialy === null) s.powietrze = Math.max(0, s.powietrze - T.wyrwaKoszt);
       this._wyrwyKroku++; this.licz.wyrwy++;
       const m = ok.model, R = m.ramaM.R;
       m.zRamy(x, y, z, _p);
@@ -608,7 +703,15 @@ export function zbierzWnetrznosci(sc) {
     st[o + 3] = s ? s.silZywe : -1; st[o + 4] = s ? s.W.silniki.n : -1; st[o + 5] = s ? s.powietrze : 1; st[o + 6] = ok.zniszczony ? 1 : 0;
     st[o + 7] = ok.zniszczony ? 0 : (s ? s.kadlub : 1);
   }
-  return { wl: W.wl, stan: st, zd: W.zd.slice(0, W.nZd * ZD_WN), licz: { ...W.licz } };
+  // ciśnienia w przedziałach — tylko okręty, które właśnie tracą powietrze: [numer okrętu, ciśnienia]
+  let powietrze = null;
+  for (let i = 0; i < L.length; i++) {
+    const P = L[i].wn?.przedzialy;
+    if (!P || !P.zmiana) continue;
+    P.zmiana = false;
+    (powietrze ??= []).push([i, Float32Array.from(P.p)]);
+  }
+  return { wl: W.wl, stan: st, zd: W.zd.slice(0, W.nZd * ZD_WN), licz: { ...W.licz }, powietrze };
 }
 
 /** Strona: pakiet → lustro (`sc.wnetrznosci.zdKroku` — zdarzenia kroku dla obrazu, `ok.wnStan` — stan okrętu). */
@@ -628,4 +731,5 @@ export function zastosujWnetrznosci(sc, k) {
     ok.zniszczony = k.stan[o + 6] > 0;
     s.kadlub = k.wl ? k.stan[o + 7] : null;
   }
+  if (k.powietrze) for (const [i, p] of k.powietrze) if (L[i]) L[i].cisnienia = p;
 }

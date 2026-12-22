@@ -12,7 +12,8 @@ paths:
 # Szkło w nowej grze: szyby okrętów i budynków, przez które widać wnętrze
 
 > Reguła obszaru. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Zlecenie użytkownika (2026-12-22): „tak trzeba dorobic
-> w grze szklo - przyda sie dla budynkow i statkow”. Szkło jest TYLKO obrazem: fizyka, trafienia i wynik gry bez zmian.
+> w grze szklo - przyda sie dla budynkow i statkow”. Przepis szkła jest tylko obrazem; pękanie i tłuczenie szyb okrętu (rdzeń,
+> pajęczyna, odłamki, dekompresja) — reguła `jacht-tn`.
 
 ## Przepis (`src/3d/szklo/`)
 
@@ -37,6 +38,7 @@ paths:
   odpada i leci z płytą. Parametry rodzaju siedzą w puli PBR, graf szkła powstaje raz, przy pierwszym modelu z szybami.
 - Okręt bez szyb: `partie.szyby === null`, ani jednego rysunku więcej, ta sama geometria i pule bajt w bajt.
 - LOD 0 i 0,5 — te same szyby, 1 — szyby z siatki LOD, 2 — bez szyb. Po zmianie szyb modelu ponowić wypiek LOD (`gra-3d`).
+- Szyby okrętu pękają: `pekniecie` w `materialSzkla` (linia, zmatowienie, przechył kawałka) i prawdziwe odłamki — reguła `jacht-tn`.
 - Szyba nie rzuca cienia (wnętrze jest oświetlone Słońcem, cień dają żebra) i nie przyjmuje cienia kadłuba ani świateł siatki.
 
 ## Kontrakt modelu z Blendera
@@ -61,7 +63,7 @@ paths:
 
 - „Próba szkła” (wyłączona / obok okrętu / lecę próbką, przeładowuje): wycinek promenady jachtu „Stella Nova” ×4
   (`assets/statki-szkielet/proba-szkla/`, `probny: true` w `MODELE_SZKIELETU` — bez przełącznika gra go nie wczytuje).
-  Znika razem z plikami, gdy do gry wejdzie jacht. Regeneracja: nagłówek `scripts/blender/proba_szkla.py`.
+  Jacht jest już w grze (2026-12-22), więc próbka może zniknąć razem z plikami — czeka na słowo użytkownika. Regeneracja: nagłówek `scripts/blender/proba_szkla.py`.
 - „Szkło” (czyste / przydymione / mocne odbicia, na żywo) — czeka na wybór wyglądu przez użytkownika.
 - „Szkło oranżerii na ringu” (nowe / dawne, na żywo) — czeka na ocenę; po decyzji dawny materiał `szkloGalerii21` do usunięcia.
 

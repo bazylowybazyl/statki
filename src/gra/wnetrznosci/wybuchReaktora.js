@@ -65,7 +65,8 @@ export class ObrazWybuchuReaktora {
     this.barwa = PRZELACZNIK_BARWY_REAKTORA.domyslna;
     this.trwa = Array.from({ length: POJEMNOSC }, rekord);
     this.poczatek = [0, 0, 0];
-    this._k = { t: 0, kamera: null, poczatek: this.poczatek };
+    this._k = { t: 0, kamera: null, poczatek: this.poczatek, grunt: null };
+    this._grunt = new Float64Array(6);
     this._p = [0, 0, 0];
     this.zamrozony = null;       // narzędzia: chwila od detonacji [s] zamiast czasu gry
     this.bezKadlubow = false;    // narzędzia (A/B): bez światła wybuchu wprost na kadłubach
@@ -132,9 +133,28 @@ export class ObrazWybuchuReaktora {
     scenaNaFizyke(this.ctx.u, cam.cel[0], cam.cel[1], cam.cel[2], this.poczatek);
     const K = this._k;
     K.t = t; K.kamera = this.core.cameraPersp;
+    K.grunt = this._gruntPod();
     o.klatka(K);
     // światło wprost na kadłubach (moduł wybuchu nie zna okrętów); oko — kamera tego samego renderu
     ustawSwiatloWybuchu(o.kadluby, this.bezKadlubow ? 0 : o.nKadlubow || 0, K.kamera);
+  }
+
+  /** Planeta tuż pod okrętem: pion i punkt naturalnego gruntu (bez wykopu) względem początku; bez niej null. Blask nie ucina się wtedy na ziemi równą kreską. */
+  _gruntPod() {
+    const a = this.ctx.fiz?.atmosfera, uk = this.ctx.uklad, P = this.poczatek, G = this._grunt;
+    if (!a || !uk || !(a.nad < 20000)) return null;
+    let blad = 20000, byl = false;
+    for (let i = uk.duzy ? uk.planets.length - 1 : 0; i >= 0; i--) {
+      const k = uk.duzy ? uk.planets[i].ladowanie : uk.ladowanie ?? uk.planeta21;
+      if (!k) continue;
+      scenaNaFizyke(this.ctx.u, k.x, -k.y, 0, this._p);
+      const x = P[0] - this._p[0], y = P[1] - this._p[1], z = P[2] - this._p[2], r = Math.sqrt(x * x + y * y + z * z), b = Math.abs(r - k.R - a.h);
+      if (!(b < blad)) continue;
+      const d = (k.R + a.teren) / r - 1;
+      blad = b; byl = true;
+      G[0] = x / r; G[1] = y / r; G[2] = z / r; G[3] = x * d; G[4] = y * d; G[5] = z * d;
+    }
+    return byl ? G : null;
   }
 
   /** Narzędzia: zatrzymany obraz w chwili `s` od detonacji (ostatniej, gdy trwa kilka) — null wraca do czasu gry. */

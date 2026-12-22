@@ -25,6 +25,7 @@ import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { DamageFx, DAMAGE_STYLE, HP_KIND } from '../../3d/damageFx/damageFx.js';
 import { KolejkaWybuchow } from './kolejkaWybuchow.js';
 import { ObrazWybuchuReaktora } from './wybuchReaktora.js';
+import { Dekompresja } from './dekompresja.js';
 
 /** Rodzaj stanowiska z rekordu rdzenia (`rodzajStanowiska`: 0 naboje, 1 ogniwa, 2 rakiety) → odmiana efektu. */
 const RODZAJ_HP = [HP_KIND.KINETIC, HP_KIND.ENERGY, HP_KIND.ROCKET];
@@ -49,12 +50,13 @@ export class ObrazWnetrznosci {
     this._odpal = (ok, lx, ly, lz, profil, size, os) => this._wybuchM(ok, lx, ly, lz, profil, size, os);
     this._g = [0, 0]; this._v = [0, 0]; this._p = [0, 0, 0]; this._o = { x: 0, y: 0, size: 1, profile: 'capital', vx: 0, vy: 0, z: 0, axisX: 0, axisY: 0 };
     this._m = [0, 0, 0];
-    this.stat = { zdarzenia: 0, rdzen: 0, smierc: 0, silnik: 0, wyrwa: 0, stanowisko: 0, wybuchy: 0, odrzucone: 0, blad: null, damageFx: false };
+    this.stat = { zdarzenia: 0, rdzen: 0, smierc: 0, silnik: 0, wyrwa: 0, otwor: 0, stanowisko: 0, wybuchy: 0, odrzucone: 0, blad: null, damageFx: false };
     // ETAP 2 — efekty zniszczeń z dema (styl „Gaz”, fasada `DamageFx`): pośrednik encji okrętu w układzie GRY (pos, kąt,
     // prędkość, obrót, wysokość z) — fasada przypina emiter do niego i co klatkę bierze jego pozę (wrak dryfuje, emiter z nim)
     this.encje = new Map();
     this._d = [0, 0];
     this.reaktor = new ObrazWybuchuReaktora(ctx);
+    this.dekompresja = new Dekompresja(ctx);
   }
 
   /**
@@ -64,6 +66,7 @@ export class ObrazWnetrznosci {
   poResecie() {
     this.kolejka.wyczysc();
     this.reaktor.poResecie();
+    this.dekompresja.poResecie();
     for (const e of this.encje.values()) { e.removed = true; e.dead = true; e.ok = null; }
     this.encje.clear();
   }
@@ -202,6 +205,10 @@ export class ObrazWnetrznosci {
       // ROZSZCZELNIENIE: upust powietrza z wyrwy (normalna na zewnątrz)
       this.stat.wyrwa++;
       this._zniszczenie(ok, Z, o, 'breach', { radius: Z[o + 8] });
+    } else if (typ === TYP_WN.OTWOR) {
+      // pomieszczenie z własnym powietrzem straciło szybę albo blachę
+      this.stat.otwor++;
+      this.dekompresja.otwor(ok, Z, o, t);
     } else if (typ === TYP_WN.STANOWISKO) {
       // URWANE STANOWISKO: wtórny wybuch zawartości — naboje, ogniwa, rakiety (zerwane rakiety — sam obraz)
       this.stat.stanowisko++;
@@ -242,7 +249,7 @@ export class ObrazWnetrznosci {
   stats() {
     const s = this.wybuch?.system?.stats;
     const d = DamageFx.stats || {};
-    return { ...this.stat, reaktor: this.reaktor.stats(), kolejka: this.kolejka.n, wybuchyGaz: s ? { domeny: s.domains ?? null, spawnMs: s.spawnMs ?? null } : null,
+    return { ...this.stat, dekompresja: this.dekompresja.stats(), reaktor: this.reaktor.stats(), kolejka: this.kolejka.n, wybuchyGaz: s ? { domeny: s.domains ?? null, spawnMs: s.spawnMs ?? null } : null,
       zniszczenia: { upusty: d.vents ?? 0, silniki: d.engines ?? 0, stanowiska: d.hardpoints ?? 0, rakiety: d.rockets ?? 0, porcje: d.spawned ?? 0, odrzucone: d.dropped ?? 0 } };
   }
 }

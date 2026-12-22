@@ -23,7 +23,19 @@ export const PRZELACZNIK_WNETRZNOSCI = Object.freeze({
   tryb: 'naZywo'
 });
 
-const S = { wl: true, obraz: null, ctx: null };
+// PRZEŁĄCZNIK TYMCZASOWY (2026-12-21) — czeka na ocenę użytkownika: czy „kruche” zostają (wtedy wpis i dawny wariant
+// znikają) i jak mocno mają się łamać superokręty (`ZDERZENIA_KRUCHE` w `scena.js`, `ROZBICIE_KRUCHE` w `wrakPlanety.js`).
+export const PRZELACZNIK_ZDERZEN = Object.freeze({
+  id: 'zderzenia',
+  nazwa: 'Zderzenia dużych okrętów',
+  krotko: 'zderzenia',
+  opis: 'Kruche: Atlas i okręty jego klasy łamią się o siebie nawzajem, a okręt rozbity o planetę wbija się w grunt z pełną prędkością i kruszy; reaktor wybucha, gdy dojdzie do ziemi. Sztywne: dawne zachowanie do porównania. Małe okręty Atlas niszczy tak samo w obu.',
+  opcje: Object.freeze([Object.freeze({ wartosc: 'kruche', etykieta: 'kruche (nowe)' }), Object.freeze({ wartosc: 'sztywne', etykieta: 'sztywne (dawne)' })]),
+  domyslna: 'kruche',
+  tryb: 'naZywo'
+});
+
+const S = { wl: true, zderzenia: 'kruche', obraz: null, ctx: null };
 
 function opisStanu(ok) {
   const s = ok.wnStan;
@@ -41,7 +53,12 @@ export const modulWnetrznosci = {
     const R = ctx.przelaczniki;
     try { zastosuj(R && typeof R.dodaj === 'function' ? (R.ma?.(PRZELACZNIK_WNETRZNOSCI.id) ? R.wartosc(PRZELACZNIK_WNETRZNOSCI.id) : R.dodaj({ ...PRZELACZNIK_WNETRZNOSCI, przyZmianie: zastosuj })) : 'wl'); }
     catch (e) { ctx.zglos?.(`wnętrzności: przełącznik — ${e?.stack || e}`); zastosuj('wl'); }
+    // zderzenia dużych okrętów (rdzeń: `ScenaSzkieletu.ustawZderzenia` — wariant przeżywa reset w workerze)
+    const zderzenia = (v) => { S.zderzenia = v === 'sztywne' ? 'sztywne' : 'kruche'; ctx.F.zderzenia?.(S.zderzenia); };
+    try { zderzenia(R && typeof R.dodaj === 'function' ? R.dodaj({ ...PRZELACZNIK_ZDERZEN, przyZmianie: zderzenia }) : PRZELACZNIK_ZDERZEN.domyslna); }
+    catch (e) { ctx.zglos?.(`wnętrzności: przełącznik zderzeń — ${e?.stack || e}`); zderzenia(PRZELACZNIK_ZDERZEN.domyslna); }
     S.obraz = new ObrazWnetrznosci(ctx);
+    ctx.dekompresja = S.obraz.dekompresja;
     const reaktor = S.obraz.reaktor, barwa = (v) => reaktor.ustawBarwe(v), wariant = (v) => reaktor.ustawWariant(v);
     barwa(R?.dodaj ? R.dodaj({ ...PRZELACZNIK_BARWY_REAKTORA, przyZmianie: barwa }) : PRZELACZNIK_BARWY_REAKTORA.domyslna);
     const promienie = (v) => reaktor.ustawPromienie(v);
@@ -58,7 +75,9 @@ export const modulWnetrznosci = {
   przedRenderem(ctx, t) {
     if (!S.obraz) return;
     S.obraz.przedRenderem();
-    S.obraz.reaktor.przedRenderem(ctx.fiz.czas - (t.dtGry > 0 ? (1 - t.alpha) * DT : 0), t.cam);
+    const czas = ctx.fiz.czas - (t.dtGry > 0 ? (1 - t.alpha) * DT : 0);
+    S.obraz.reaktor.przedRenderem(czas, t.cam);
+    S.obraz.dekompresja.klatka(czas);
   },
 
   liniaHud(ctx) {
@@ -107,6 +126,8 @@ export const modulWnetrznosci = {
         ukryj: (u = true) => { if (S.obraz) S.obraz.reaktor.ukryty = !!u; return !!u; } },
       ustaw: (wl) => { const v = wl ? 'wl' : 'wyl'; if (ctx.przelaczniki?.ma?.('wnetrznosci')) ctx.przelaczniki.ustaw('wnetrznosci', v); else { S.wl = !!wl; ctx.F.wnetrznosci?.(S.wl); } return S.wl; },
       wl: () => S.wl,
+      /** Zderzenia dużych okrętów: bez argumentu — bieżący wariant, 'kruche' | 'sztywne' — ustaw (przez rejestr przełączników). */
+      zderzenia: (t) => { if (t !== undefined) { if (ctx.przelaczniki?.ma?.('zderzenia')) ctx.przelaczniki.ustaw('zderzenia', t === 'sztywne' ? 'sztywne' : 'kruche'); else { S.zderzenia = t === 'sztywne' ? 'sztywne' : 'kruche'; ctx.F.zderzenia?.(S.zderzenia); } } return S.zderzenia; },
       /** A/B kosztu obrazu (narzędzia): { wybuchy, zniszczenia } — wybuchy na gazie / efekty zniszczeń z dema wł. / wył. */
       strojenie: (o = {}) => { for (const k of ['wybuchy', 'zniszczenia']) if (o[k] !== undefined) OBRAZ_WNETRZNOSCI[k] = !!o[k]; return { wybuchy: OBRAZ_WNETRZNOSCI.wybuchy, zniszczenia: OBRAZ_WNETRZNOSCI.zniszczenia }; },
       stats: () => ({ wl: S.wl, rdzen: { ...ctx.fiz.wnetrznosci?.licz }, obraz: S.obraz?.stats() ?? null })

@@ -19,6 +19,9 @@ paths:
 
 ## Nowa gra: „wnętrzności” okrętu (2026-12-14)
 
+- DEKOMPRESJA okrętu z pomieszczeniami (dziś jacht: `przedzialy` w `plyty.json`): zdarzenie OTWOR, ciśnienia w migawce, mgła, lód
+  i drobiazgi, porwani ludzie — reguła `jacht-tn`. Okręt bez `przedzialy` liczy powietrze jak niżej (WYRWA).
+
 - Słowa użytkownika: „»wnętrzności« statków — rdzeń, silniki oraz dym (ten co był wcześniej, jak statek ginął) / Myślę też,
   że trzeba dodać rozszczelnienie”; skład: „tak z urwanym stanowiskiem broni, ale bez prądu z rdzenia”; styl: „gaz nie impuls”.
 - RDZEŃ (czysty, worker; `src/okrety-szkielet/wnetrznosci/`, na scenie `sc.wnetrznosci`, stan okrętu `ok.wn`): `dane.js` —
@@ -35,6 +38,29 @@ paths:
     katastrofa jedno zdarzenie śmierci. W obrazie detonacji gracza przy powierzchni rozmiar
     świetlnej kuli zależy od rozmiaru wybuchu w komorze, a gaz wytraca pęd. Zasięg fizycznej
     fali, zwykła walka i wybuchy innych okrętów pozostają wspólne. Szczegóły w regule `naped-gry`.
+  - ZDERZENIA „KRUCHE” (2026-12-21; słowa użytkownika: „silnik fizyczny sprawia, że duże statki są sztywne i ciężko je
+    zepsuć […] niszczenie Atlasa lub Mars vs Atlas trochę kuleje”, „jak spadam Atlasem, to powinienem się epicko
+    roztrzaskać, a mam jakieś spowolnione, dziwne efekty”). Wariant sceny `ScenaSzkieletu.zderzenia`: 'kruche' (gra) |
+    'sztywne' (dawne — domyślne w rdzeniu: testy, dema, narzędzia bez rozkazu); rozkaz workera `zderzenia(t)`
+    (`ustawZderzenia` — w biegu, przeżywa reset), opcja konstruktora `zderzenia`. PRZEŁĄCZNIK TYMCZASOWY w grze (F2, na
+    żywo, moduł wnętrzności): „Zderzenia dużych okrętów” kruche (nowe) / sztywne (dawne) — czeka na ocenę użytkownika
+    (czy zostają i jak mocno; potem wpis i dawny wariant znikają). Trzy części:
+    1) `ZDERZENIA_KRUCHE.sufitBelek` 1,25 (`scena.js`): twardość okrętu mnoży granice uplastycznienia i zerwania BELEK
+    najwyżej tyle razy (`OkretSzkieletu.wytrzBelek`) — przy twardości 4 granica zerwania wychodziła ponad 100%
+    odkształcenia i zgniot nie zrywał belek nigdy. Twardość dalej działa siłą: podział zgniotu pary, HP belek i płyt od
+    broni, mocowania płyt. 2) `twardoscPary` 1: w styku okręt ↔ okręt (`StykOkretow._rozwiaz`) pancerz obu stron dzielony
+    przez max(1, słabsza twardość pary / 1) — dwa superokręty gniotą się jak dwa pancerniki, para z okrętem słabszym bez
+    zmian (Atlas ↔ Bellator: Atlas dalej bez draśnięcia). 3) GRUNT PLANETY: `rozpad` nie ścina prędkości
+    (`ROZBICIE_KRUCHE` w `wrakPlanety.js`: `ped`, `oporGruntu`, `gaszenieObrotu`, `pancerzGruntu`), `_wrakGracza` nie
+    przycina jej do limitu bojowego, udar pierwszego styku jest miejscowy (`WNETRZNOSCI.gruntUdar`), a przy v > 110 okręt
+    ginie BEZ zdarzenia i reaktor wybucha dopiero, gdy komora dojdzie do gruntu (po wodowaniu — do lustra wody), pęknie
+    albo minie czas dolotu (`_rdzenCzeka` / `_rdzenPrzyGruncie`, `gruntDolot`, `gruntNajpozniej` 2,5 s; stan `ok.wn.gruntDo`).
+    Wolne rozbicie (v ≤ 110) — jak dawniej. Taran okrętu tej samej klasy dziobem zabija taranującego (utrata nośności).
+    Liczby przed / po: `docs/nowa-gra/ZDERZENIA-duzych-okretow-2026-12-21.md`; testy `tests/zderzeniaKruche.test.mjs`
+    (długie — `HULLFALL_TESTY_DLUGIE=1`); próby w Node przy strojeniu: `node scripts/okrety-taran.mjs [--cel
+    supercapital-mars --v 150,400]`, `node scripts/okrety-rozbicie.mjs [--scena nurkowanie,plasko]` (`--zderzenia
+    sztywne` — dawne prawo). Scena `rozbicie` narzędzia `atlas-planeta21.mjs` nurkuje strzałką ↓ sprzed zmiany na drążek
+    (↑ = dziób w dół) — do poprawy w narzędziu.
   - KOMORA W BIEGU: środek z BIEŻĄCYCH belek komory (przesunięcie środka belek od spoczynku, `srodekBelek`); komora, której
     belki w większości nie są w ciele głównym (kadłub pękł) — nietrafialna.
   - KADŁUB (`ocenKadlub`, decyzja użytkownika 2026-12-18): kilka celnych salw Yamato po zdjęciu tarczy wystarcza do
@@ -45,6 +71,8 @@ paths:
     zerwaniu lub zmianie ciał. Przy zapisie częściowych obrażeń poza trafieniem ustaw `ok.wn.kadlubBrudny`, jeżeli
     istnieje stan wnętrzności. Przy zerze okręt staje się wrakiem z powodu utraty nośności, ze zdarzeniem `SMIERC`.
     W kroku wnętrzności zniszczenie rdzenia ma pierwszeństwo przed oceną nośności. Pomiar w `docs/nowa-gra/KADLUB-2026-12-18.md`.
+    Ten sam wzór w strefach kadłuba liczy `strefy.js` dla hologramu kokpitu (reguła `interfejs-gry`): zmiana wzoru = zmiana
+    obu, zgodność pilnuje `tests/hologramOkretu.test.mjs`.
   - CO NISZCZY RDZEŃ: energia pocisku po trafionej płycie I po belkach na torze PRZED komorą (`belkiStrzalu(…, tRdzen)` →
     `przyRdzeniu`; ten sam tor i ta sama pamięć HP belek co cięcie szkieletu); wybuch rakiety — obrażenia z zanikiem MINUS
     HP belek na odcinku punkt trafienia → środek komory (`_przezSzkielet`, bez cięcia), liczony RAZ (większe z toru
@@ -73,7 +101,8 @@ paths:
     wieży (`rakC`, `celA`) i wypada z grup i licznika wyrzutni salwy (żywe wieże).
   - SILNIKI: część oderwana / rozbita / na odciętej części = bez ciągu. `ciagLotu(ok, s)` → model lotu (`lot.js`: `s.ciag`
     mnoży ciąg główny, WSTECZNY i HAMULEC, `s.znosCiagu` — składowa w bok, `s.momentCiagu` — moment po sterach z sufitem
-    min(0,8; 0,9 · obrotK) × obrót tabeli — stery zawsze przeważają, `s.obrotK` — obrót × (0,6 + 0,4 · udział)). Udział
+    min(0,8; 0,9 · obrotK) × obrót tabeli — stery zawsze przeważają, `s.obrotK` — obrót × (0,6 + 0,4 · udział)); GRACZ skręca momentem dysz (reguła
+    `naped-gry`, „Obrót kadłuba z dysz”), więc mnożnik `obrotK` dotyczy AI i trybu dawnego, a sufit momentu liczy się od jego całych dysz zamiast od tabeli. Udział
     < 0,3 (`progNapedu`) — automat napędu gracza nie startuje skoku ani hipercruise'u (`NapedGracza.ustawBlokadeSilnikow`
     z `wpiecie.js`; trwające przerwane, komunikat `BLOKADA_SILNIKOW` w panelu napędu; linia HUD modułu). Gracz (scena) i NPC (pilot AI — ten sam model; poprawia kurs sterami, nowego
     mózgu nie ma). Domyślne pola lotu = dawny lot bit w bit.

@@ -71,9 +71,10 @@ function planetaWSzybie(P, R) {
  *   N — normalna (osie świata, dowolny zwrot), P — punkt względem oka, L — kierunek KU światłu Słońca (jednostkowy),
  *   odcien vec3, przydymienie, sila, sufit, chropowatosc — float (liczby albo węzły),
  *   otoczenie(R, P) — opcjonalnie: co jeszcze widać w odbiciu (ulica pod oranżerią, hala) → vec3,
- *   slonecznosc — opcjonalnie: 0…1, ile Słońca dochodzi do szyby poza cieniem planet (cień własny budynku).
+ *   slonecznosc — opcjonalnie: 0…1, ile Słońca dochodzi do szyby poza cieniem planet (cień własny budynku),
+ *   pekniecie — opcjonalnie: vec4 (linia pęknięcia 0…1, zmatowienie 0…1, …) — biały, matowy ślad na szkle.
  */
-export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowatosc, otoczenie = null, slonecznosc = null }) {
+export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowatosc, otoczenie = null, slonecznosc = null, pekniecie = null }) {
   const U = NASTAWY_SZKLA;
   return Fn(() => {
     // pochodne normalnej na początku, przed gałęziami (widoczność Słońca je ma)
@@ -134,7 +135,11 @@ export function szkloTSL({ N, P, L, odcien, przydymienie, sila, sufit, chropowat
 
     const kolor = wOdbiciu.mul(F).add(wid.mul(slonce)).add(barwa);
     const alfa = clamp(float(1.0).sub(jasno.mul(F.oneMinus())), 0.02, 0.98);
-    return vec4(max(kolor, vec3(0.0)), alfa);
+    if (!pekniecie) return vec4(max(kolor, vec3(0.0)), alfa);
+    // pokruszone szkło rozprasza światło: w słońcu białe, w cieniu planety prawie niewidoczne
+    const slad = clamp(pekniecie.x.add(pekniecie.y.mul(0.7)), 0.0, 1.0);
+    const biel = vec3(0.80, 0.90, 0.97).mul(wid.mul(pelnia.mul(0.55).add(0.16)).add(C.poswiataBarwa.mul(0.03)).add(0.015));
+    return vec4(max(mix(kolor, biel, slad), vec3(0.0)), alfa.oneMinus().mul(slad.mul(0.8).oneMinus()).oneMinus());
   })();
 }
 
@@ -166,15 +171,22 @@ export function normalnaSwiata() {
 /**
  * Materiał szyby. `odcien`, `przydymienie`, `sila`, `sufit`, `chropowatosc` — liczby (rodzaj szkła) albo węzły;
  * `L` — węzeł vec3 kierunku ku Słońcu; `N`, `P` — domyślnie normalna siatki i pozycja względem oka.
+ * `pekniecie()` — opcjonalnie: węzeł vec4 (linia, zmatowienie, przechył kawałka x i y) — szyby, które się tłuką (okręty).
  * `widok(mat)` — opcjonalny hak ośrodka (atmosfera planety): dostaje materiał z wynikiem NIEpomnożonym przez alfę.
  */
 export function materialSzkla({ nazwa = 'szkło', L, N = null, P = null, odcien, przydymienie = 0, sila = 1, sufit = 0.4,
-  chropowatosc = 0.05, otoczenie = null, slonecznosc = null, widok = null }) {
+  chropowatosc = 0.05, otoczenie = null, slonecznosc = null, pekniecie = null, widok = null }) {
   const mat = ustawMieszanieSzkla(new THREE.MeshBasicNodeMaterial());
   mat.name = nazwa;
   const wezel = v => (Array.isArray(v) ? vec3(...v) : typeof v === 'number' ? float(v) : v);
-  const szyba = szkloTSL({ N: N ?? normalnaSwiata(), P: P ?? pozycjaWzglOka(), L, odcien: wezel(odcien), przydymienie: wezel(przydymienie),
-    sila: wezel(sila), sufit: wezel(sufit), chropowatosc: wezel(chropowatosc), otoczenie, slonecznosc });
+  const tafla = (n, slad) => szkloTSL({ N: n, P: P ?? pozycjaWzglOka(), L, odcien: wezel(odcien), przydymienie: wezel(przydymienie),
+    sila: wezel(sila), sufit: wezel(sufit), chropowatosc: wezel(chropowatosc), otoczenie, slonecznosc, pekniecie: slad });
+  const szyba = !pekniecie ? tafla(N ?? normalnaSwiata(), null) : Fn(() => {
+    const k = vec4(0).toVar(); k.assign(pekniecie());
+    // kawałki popękanej tafli siedzą odrobinę krzywo, więc każdy odbija inny skrawek nieba
+    const n = vec3(0).toVar(); n.assign(normalize(normalize(N ?? normalnaSwiata()).add(vec3(k.z, k.w, k.z.add(k.w).negate()))));
+    return tafla(n, k);
+  })();
   if (!widok) { mat.fragmentNode = szyba; return mat; }
   // Ośrodek liczy barwę powierzchni: mgła(c) = c·T + powietrze·(1 − T). Szyba wnosi z niej tylko swój udział a, resztę
   // powietrza ma już tło — stąd podzielenie przez a przed ośrodkiem i pomnożenie po nim.

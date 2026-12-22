@@ -16,6 +16,7 @@ import {
 } from './mocowania.js';
 import { STROJ_LOTU } from './lotOdlamkow.js';
 import { Odgiecia } from './odgiecia.js';
+import { SzkloPlyt } from './szklo.js';
 
 export { POZA_FLOAT };
 /** Rekord lotu na obiekt: [p0 − kotwica, t0 − tBazy], [v, flaga: 0 przypięty / 1 w locie / 2 rozbity], [q0 (w, x, y, z)],
@@ -25,6 +26,8 @@ export const LOT_FLOAT = 20;
 export const BAZA_CZASU_S = 300;
 /** [j.] kotwica rekordów lotu przeskakuje na ramę okrętu dalej niż tyle od niej (float32 na karcie — krok 2, lot daleko). */
 export const KOTWICA_ZA_OKRETEM = 4000;
+/** [s] tak długo odłamki stłuczonej tafli lecą w obrazie z jej rekordu lotu. */
+export const ODLAMKI_SZKLA_S = 14;
 export const SPREZYSTOSC = STROJ_LOTU.sprezystosc, TARCIE = STROJ_LOTU.tarcie, OBROT_ZOSTAJE = STROJ_LOTU.obrotZostaje;
 /** Kopnięcie oderwanej płyty od kadłuba [j/s] (płyta nie zostaje w miejscu, w którym siedziała) i rozrzut obrotu. */
 export const ODSKOK = 6, KOZIOL = 0.35;
@@ -54,7 +57,8 @@ export class StanPlyt {
     this.twardosc = o.twardosc > 0 ? o.twardosc : 1;
     this._rozcTwardy = STROJ_PLYT.rozcTwardy * Math.min(1, this.twardosc);
     const n = this.n;
-    this.stan = new Uint8Array(n);                 // 0 przypięta, 1 wolna
+    this.stan = new Uint8Array(n);                 // 0 przypięta, 1 wolna, 2 ukryta, 3 rozbita
+    this.szklo = SzkloPlyt.dla(M, o.klasy?.obiekty);   // kruche tafle (`szklo.js`) albo null
     this.przyczyna = new Uint8Array(n);
     this.kwat = new Float64Array(n * 4);
     for (let i = 0; i < n; i++) this.kwat[i * 4] = 1;
@@ -137,12 +141,14 @@ export class StanPlyt {
       P[q + 3] = 0;
     }
     this.zapasPozy[o] = Math.max(0, this.ugiecie[o]);
+    if (this.szklo !== null && this.szklo.jest[o]) { this.szklo.wpisz(P, o); return; }
     if (this.odgiecia.lok[o] >= 0) {
       this.odgiecia.naloz(this, o, b);
     }
   }
 
   odgnij(o, x, y, z, nx, ny, nz, sila = 1, traf = null) {
+    if (this.szklo !== null && this.szklo.jest[o]) { this.szklo.trafienie(this, o, x, y, z, traf); return; }   // szkło się nie gnie, tylko pęka
     this.odgiecia.traf(this, o, o * POZA_FLOAT, x, y, z, nx, ny, nz, sila, traf);
   }
 
@@ -225,6 +231,7 @@ export class StanPlyt {
       } else if (this.przeciazenie[o] === 0) continue;
       // ROZCIĄGNIĘCIE (trwałe przez krokiRozc kroków) albo ZGNIOT (wygięcie ponad udział rozmiaru)
       const r = rozciagniecie(M, o, _q);
+      if (this.szklo !== null && this.szklo.jest[o]) { this.szklo.sprawdzRame(this, model, o, r, _r, czas); continue; }
       // twardy próg nie rośnie ponad 30% (płyta nie rysuje się rozciągnięta ponad ~1,3 ×), maleje z miękkością
       if (r > this._rozcTwardy) { this.przeciazenie[o] = 0; this.oderwij(model, o, PRZYCZYNA.ROZCIAGNIECIE, 0, 0, 0, czas); continue; }
       const tw = this.twardosc;
@@ -294,6 +301,7 @@ export class StanPlyt {
 
   oderwij(model, o, przyczyna, kx, ky, kz, czas) {
     if (this.stan[o] !== 0) return false;
+    if (this.szklo !== null && this.szklo.jest[o]) return this._stlucz(model, o, przyczyna, kx, ky, kz, czas);
     this.odgiecia.zdejmij(o);
     const M = this.M, b = o * POZA_FLOAT, P = this.poza, rm = model.ramaM;
     this.stan[o] = 1; this.przyczyna[o] = przyczyna; this.czasOderwania[o] = czas;
@@ -364,6 +372,47 @@ export class StanPlyt {
     return true;
   }
 
+  /**
+   * SZKŁO nie odpada, tylko rozpryskuje się w miejscu: stan 3 od razu, a odłamki rysuje strona. Rekord lotu niesie chwilę i pozę
+   * tafli w świecie, prędkość ramy z kopnięciem, w miejscu obrotu — punkt, od którego poszły pęknięcia, a we fladze (2…2,5) —
+   * ciśnienie za szybą (`szklo.cisnienie`, dopisuje je krok przedziałów). Zdarzenie w `rozbicia` ma `szklo: true`.
+   */
+  _stlucz(model, o, przyczyna, kx, ky, kz, czas) {
+    const M = this.M, S = this.szklo, b = o * POZA_FLOAT, b3 = o * 3, P = this.poza, rm = model.ramaM, Rm = rm.R, N = S.normalna;
+    this.stan[o] = 3; this.przyczyna[o] = przyczyna; this.czasOderwania[o] = czas; this.przeciazenie[o] = 0;
+    if (S.rysa[o] > 0) S.zarysowane--;
+    else S.zarysuj(this, o, 1, S.punkt[b3], S.punkt[b3 + 1], S.punkt[b3 + 2]), S.zarysowane--;
+    S.rysa[o] = 1; S.wpisz(P, o); S.stluczone++; this.licz.rozbite++; this._brud(o);
+    for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) _R[r * 3 + q] = P[b + r * 4 + q];
+    for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) _Rw[r * 3 + q] = Rm[r * 3] * _R[q] + Rm[r * 3 + 1] * _R[3 + q] + Rm[r * 3 + 2] * _R[6 + q];
+    const cx = M.srodek[b3], cy = M.srodek[b3 + 1], cz = M.srodek[b3 + 2];
+    model.zRamy(_R[0] * cx + _R[1] * cy + _R[2] * cz + P[b + 3], _R[3] * cx + _R[4] * cy + _R[5] * cz + P[b + 7], _R[6] * cx + _R[7] * cy + _R[8] * cz + P[b + 11], _v);
+    const x = this.wp[b3] = _v[0], y = this.wp[b3 + 1] = _v[1], z = this.wp[b3 + 2] = _v[2];
+    macierzNaKwatLok(_Rw, this.wq, o * 4);
+    let vx = 0, vy = 0, vz = 0, c = 0;
+    for (let j = 0; j < M.nRozne[o]; j++) {
+      const k = M.rozne[o * MAX_MOC + j];
+      if (model.indeksCiala(k) < 0) continue;
+      model.predkosc(k, _v); vx += _v[0]; vy += _v[1]; vz += _v[2]; c++;
+    }
+    if (c) { vx /= c; vy /= c; vz /= c; } else { const v = model.bodies[0].vel; vx = v.x; vy = v.y; vz = v.z; }
+    this.wv[b3] = vx + kx; this.wv[b3 + 1] = vy + ky; this.wv[b3 + 2] = vz + kz;
+    for (let q = 0; q < 3; q++) this.ww[b3 + q] = S.punkt[b3 + q];
+    if (!this.kotwicaUst) { this.kotwica[0] = rm.o[0]; this.kotwica[1] = rm.o[1]; this.kotwica[2] = rm.o[2]; this.kotwicaUst = true; this.tBazy = Math.floor(czas / BAZA_CZASU_S) * BAZA_CZASU_S; }
+    this.tOderwania[o] = czas;
+    this._kotwicz(o, czas);
+    this.rozbicia.push({ o, szklo: true, x, y, z, hx: vx, hy: vy, hz: vz, vx: this.wv[b3], vy: this.wv[b3 + 1], vz: this.wv[b3 + 2],
+      nx: _Rw[0] * N[b3] + _Rw[1] * N[b3 + 1] + _Rw[2] * N[b3 + 2], ny: _Rw[3] * N[b3] + _Rw[4] * N[b3 + 1] + _Rw[5] * N[b3 + 2], nz: _Rw[6] * N[b3] + _Rw[7] * N[b3 + 1] + _Rw[8] * N[b3 + 2] });
+    return true;
+  }
+
+  /** Świeżo stłuczone tafle: ich odłamki lecą z tego samego rekordu, więc idą za nową bazą czasu i kotwicą jak płyty w locie. */
+  _odswiezOdlamkiSzkla(t) {
+    if (this.szklo === null || !this.szklo.stluczone) return;
+    const L = this.szklo.lista;
+    for (let i = 0; i < L.length; i++) if (this.stan[L[i]] === 3 && t - this.lotT0[L[i]] < ODLAMKI_SZKLA_S) this._zapiszLot(L[i]);
+  }
+
   /** Stan startowy lotu = bieżący (wp, wq, wv, ww) w chwili t; rekord karty do wysyłki. */
   _kotwicz(o, t) {
     if (this.prog) this.prog[o] = 0;      // zmiana toru — odstęp od okrętów (`_lot`) liczony od nowa
@@ -375,7 +424,7 @@ export class StanPlyt {
   _zapiszLot(o) {
     const L = this.lot, b = o * LOT_FLOAT, K = this.kotwica, M = this.M;
     L[b] = this.lotP0[o * 3] - K[0]; L[b + 1] = this.lotP0[o * 3 + 1] - K[1]; L[b + 2] = this.lotP0[o * 3 + 2] - K[2]; L[b + 3] = this.lotT0[o] - this.tBazy;
-    L[b + 4] = this.wv[o * 3]; L[b + 5] = this.wv[o * 3 + 1]; L[b + 6] = this.wv[o * 3 + 2]; L[b + 7] = this.stan[o] === 1 ? 1 : this.stan[o] === 3 ? 2 : 0;
+    L[b + 4] = this.wv[o * 3]; L[b + 5] = this.wv[o * 3 + 1]; L[b + 6] = this.wv[o * 3 + 2]; L[b + 7] = this.stan[o] === 1 ? 1 : this.stan[o] === 3 ? 2 + (this.szklo !== null ? 0.5 * this.szklo.cisnienie[o] : 0) : 0;
     for (let q = 0; q < 4; q++) L[b + 8 + q] = this.lotQ0[o * 4 + q];
     L[b + 12] = this.ww[o * 3]; L[b + 13] = this.ww[o * 3 + 1]; L[b + 14] = this.ww[o * 3 + 2];
     L[b + 15] = M.typ[o] === 0 ? this.tOderwania[o] - this.tBazy : -1e6;
@@ -436,6 +485,7 @@ export class StanPlyt {
       // nowa baza czasu rekordów karty (dokładność float32): wszystkie rekordy od nowa
       this.tBazy += BAZA_CZASU_S;
       for (let i = 0; i < n; i++) if (this.stan[L[i]] === 1) this._zapiszLot(L[i]);
+      this._odswiezOdlamkiSzkla(t1);
       this.lotWszystko = true;
     }
     // AGENT (krok 2 — dług FLOAT32, 2026-12-13): KOTWICA ZA OKRĘTEM — rekord karty (p0 − kotwica) i uniform obrazu (rama −
@@ -448,6 +498,7 @@ export class StanPlyt {
         // tylko płyty w locie: `_zapiszLot` wpisuje je na listę zmian (migawka `lotO` / `lot`, obraz — zakresy), nie cała karta
         // (w skoku kotwica przeskakuje co ~2 kroki — `lotWszystko` kopiowało i wysyłało wszystkie rekordy okrętu)
         for (let i = 0; i < n; i++) if (this.stan[L[i]] === 1) this._zapiszLot(L[i]);
+        this._odswiezOdlamkiSzkla(t1);
       }
     }
     // próg luzu płyty (`BrylyOkretow.ruch` / `luz`): póki ruch okrętów + droga płyty < próg, zderzenie jest niemożliwe
