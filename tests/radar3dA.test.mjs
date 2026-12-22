@@ -5,7 +5,7 @@ import { utworzRadarA } from '../src/ui/radar3d/a/radarA.js';
 import { elipsa, katNaEkranie, koloWDysku, naDysk, rzutuj, scisnijWysokosc, ustawRzut } from '../src/ui/radar3d/a/rzut.js';
 import { POLNOC, utworzDysk } from '../src/ui/radar3d/a/dysk.js';
 import { granice, szerNapisu, utworzUklad } from '../src/ui/radar3d/a/uklad.js';
-import { ustawKadr, utworzWejscie } from '../src/ui/radar3d/kontrakt.js';
+import { ustawKadr, utworzWejscie, zRadaru } from '../src/ui/radar3d/kontrakt.js';
 import { RADAR_RGB } from '../src/ui/radar/radarConfig.js';
 import { radarAffRgb } from '../src/ui/radar/radarSymbols.js';
 import { PlotnoCiche, PlotnoTestowe, sprawdzKontrakt, widokSceny } from './helpers/radar3dKontrakt.mjs';
@@ -207,6 +207,30 @@ test('A: tłum neutralnych to kropki bez nóżek, przemytnik (cel misji) ma nó�
   } finally { PlotnoCiche.prototype.fillText = stary; }
   assert.ok(podKursorem.some((t) => /km · Δz/.test(t)));
   assert.ok(!podKursorem.includes(zly.nazwa));
+});
+
+test('A: po odświeżeniu wiązką symbol dojeżdża na nowe miejsce, a w locie po prostej nie zostaje w tyle', () => {
+  const { we, obraz } = widokSceny(utworzRadarA, 'bitwa'), ctx = new PlotnoCiche();
+  const t = we.slady.find((q) => q.kind === 'ship' && q.aff === 'hostile' && !q.locked);
+  const miejsce = () => { const w = obraz.wskazania().find((q) => q.slad === t); return [w.xs, w.ys]; };
+  const wzor = ustawRzut(we.kadr), p = { X: 0, Y: 0, Z: 0 }, q = { x: 0, y: 0, s: 1 };
+  const prawdziwe = () => {
+    zRadaru((t.sx - we.okret.x) / we.zasieg, (t.sy - we.okret.y) / we.zasieg, 0, Math.cos(we.theta), Math.sin(we.theta), p);
+    rzutuj(wzor, p.X, p.Y, 0, q);
+    return [q.x, q.y];
+  };
+  const rozjazd = () => { const a = miejsce(), b = prawdziwe(); return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  const klatka = () => { we.dt = 1 / 60; we.czas += 1 / 60; t.sx += t.svx / 60; t.sy += t.svy / 60; obraz.rysuj(ctx, we); };
+  t.sx = we.okret.x + 0.3 * we.zasieg; t.sy = we.okret.y; t.svx = 600; t.svy = -350;
+  for (let i = 0; i < 90; i++) klatka();
+  assert.ok(rozjazd() < 1e-6, `lot po prostej: ${rozjazd()}`);
+  t.sx -= 0.15 * we.zasieg;   // zwrot między odświeżeniami
+  const skok = rozjazd();
+  assert.ok(skok > 5);
+  klatka();
+  assert.ok(rozjazd() > skok * 0.8, 'pierwsza klatka nie przeskakuje');
+  for (let i = 0; i < 45; i++) klatka();
+  assert.ok(rozjazd() < 0.1, `po 0,75 s: ${rozjazd()}`);
 });
 
 test('A: strumień neutralnych przechodzi POD własnym okrętem — środek radaru zostaje widoczny', () => {

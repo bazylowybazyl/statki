@@ -17,7 +17,7 @@
 // Nóżki mają tylko okręty, stacje i wyróżnione — rakiety, myśliwce i drony nie (decyzja użytkownika 2026-10-08: „przy
 // dużych walkach robi się za dużo kresek”).
 //
-// Bez alokacji w klatce: rekordy z puli, stan śladu (wygładzona wysokość) w WeakMap, kreski jako prostokąty na całych
+// Bez alokacji w klatce: rekordy z puli, stan śladu (narysowane miejsce i wysokość) w WeakMap, kreski jako prostokąty na całych
 // pikselach (jedna ścieżka na barwę), stałe warstwy w pamięci podręcznej płócien.
 // ============================================================
 import { RADAR_RGB, formatRadarDistance } from '../../radar/radarConfig.js';
@@ -35,8 +35,13 @@ const TAU = Math.PI * 2;
 const TLUM = Object.freeze({ od: 24, pelny: 60 });
 /** Symbol radaru 3D względem tarczy 2D (dysk jest mniejszy od tarczy). */
 const SYMBOL = 0.86;
-/** Wysokość śladu dochodzi do nowej wartości wykładniczo [s] — malowanie zmienia ją skokiem. */
-const TAU_WYSOKOSCI = 0.14;
+/**
+ * Ślad po odświeżeniu wiązką (co 2,4 s) albo skanem przeskakuje na prawdziwe miejsce — myśliwiec w zwrocie o setki metrów.
+ * Symbol dojeżdża tam wykładniczo [s]; między odświeżeniami leci z ostatnią prędkością, więc w locie po prostej nie zostaje w tyle.
+ */
+const TAU_WYSOKOSCI = 0.14, TAU_MIEJSCA = 0.12;
+/** Pamięć śladu: narysowana wysokość i miejsce w świecie. */
+const SW = 0, SX = 1, SY = 2;
 /** Poniżej tego ułamka nóżki kontakt leży „na dysku”: bez nóżki. */
 const NA_DYSKU = 0.03;
 /** Pod płaszczyzną: jasność symbolu i nóżki. */
@@ -59,7 +64,8 @@ export function utworzRadarA(geometria = DYSK) {
   const punktMisji = nowyPunkt();
   const pula = [], skraj = [], pulaSkraj = [], wsk = [], pulaWsk = [], barwy = [];
   let kolej = new Int16Array(256), n = 0, nKolej = -1;
-  const stany = new WeakMap();                 // ślad → { w } (wygładzona wysokość)
+  const stany = new WeakMap();                 // ślad → [wysokość, x, y] narysowane (`SW`, `SX`, `SY`)
+  let czasRysunku = -1;                        // czas radaru poprzedniego rysunku
   const wysNumeru = new Float32Array(512);     // ostatnia wysokość śladu o numerze — miejsce ✕ zniszczonego
   const symbol = { kind: 'ship', aff: 'unknown', rgb: null, cls: '', capital: false, s: 4, alpha: 1, rotation: 0, lw: 1.2, fill: null, dashed: false, halo: 0, shape: null };
   const dysk = utworzDysk(), uklad = utworzUklad(), opisKursora = utworzOpis();
@@ -86,25 +92,31 @@ export function utworzRadarA(geometria = DYSK) {
 
   function zbierz(we, c, s) {
     const L = we.slady, O = we.okret, K = 1 / we.zasieg, g = we.dt > 0 ? 1 - Math.exp(-we.dt / TAU_WYSOKOSCI) : 1;
+    const minelo = we.czas - czasRysunku, plynnie = minelo >= 0 && minelo < 0.5, gm = we.dt > 0 ? 1 - Math.exp(-we.dt / TAU_MIEJSCA) : 1;
     let neutralni = 0;
+    czasRysunku = we.czas;
     n = 0;
     skraj.length = 0;
     for (let i = 0; i < L.length; i++) {
-      const t = L[i];
-      zRadaru((t.sx - O.x) * K, (t.sy - O.y) * K, 0, c, s, p);
+      const t = L[i], cel = scisnijWysokosc(t.sz - O.z);
+      let st = stany.get(t);
+      if (!st) { st = new Float64Array(3); stany.set(t, st); st[SW] = cel; st[SX] = t.sx; st[SY] = t.sy; }
+      else if (!plynnie) { st[SX] = t.sx; st[SY] = t.sy; }
+      else {
+        st[SX] += t.svx * minelo; st[SX] += (t.sx - st[SX]) * gm;
+        st[SY] += t.svy * minelo; st[SY] += (t.sy - st[SY]) * gm;
+      }
+      zRadaru((st[SX] - O.x) * K, (st[SY] - O.y) * K, 0, c, s, p);
       const ro2 = p.X * p.X + p.Y * p.Y, misja = t.objective ? znakMisji(we, t) : null;
       if (ro2 > 1) {
         if (misja || t.locked) naSkraj(t, misja, misja ? misja.etykieta : '', t.sx, t.sy, t.sz, p.X, p.Y);
         continue;
       }
-      const cel = scisnijWysokosc(t.sz - O.z);
-      let st = stany.get(t);
-      if (!st) { st = { w: cel }; stany.set(t, st); }
-      st.w += (cel - st.w) * g;
-      if (t.no > 0) wysNumeru[t.no & 511] = st.w;
+      st[SW] += (cel - st[SW]) * g;
+      if (t.no > 0) wysNumeru[t.no & 511] = st[SW];
       const P = pula[n] || (pula[n] = nowyPunkt());
       n++;
-      P.slad = t; P.X = p.X; P.Y = p.Y; P.w = st.w; P.misja = misja; P.namiar = t.locked;
+      P.slad = t; P.X = p.X; P.Y = p.Y; P.w = st[SW]; P.misja = misja; P.namiar = t.locked;
       P.neutralny = t.kind === 'ship' && t.aff === 'neutral';
       if (P.neutralny) neutralni++;
       P.grupa = misja || t.locked ? WAZNY
@@ -112,7 +124,7 @@ export function utworzRadarA(geometria = DYSK) {
       P.rgb = misja ? RADAR_RGB.objective : t.locked ? RADAR_RGB.locked : radarAffRgb(t.aff, t.kind);
       rzutuj(r, p.X, p.Y, 0, q);
       P.xs = q.x; P.ys = q.y; P.s = q.s;
-      rzutuj(r, p.X, p.Y, st.w, q);
+      rzutuj(r, p.X, p.Y, st[SW], q);
       P.x = q.x; P.y = q.y;
       const ro = Math.sqrt(ro2), wiek = we.czas - t.newT;
       // skraj dysku i świeży ślad wchodzą łagodnie, dalsza strona ciemniejsza
