@@ -39,7 +39,8 @@ paths:
   Auto, Statek, łączność, misje, pokrętło trybu) — wyszarzone; kokpit wysyła tylko X i 1 / 2 / 3 (`dispatchGameKey`).
   Mały HUD kroku 1 (`#hud`) przy kokpicie schowany (`body.z-kokpitem`); H (`body.bez-hud`) chowa cały interfejs: `#hud`,
   panel napędu, kokpit i nakładkę (`gra.html`).
-- RADAR taktyczny w kopule (tarcza PPI z góry, H-UP; N-UP i zasięg 5–60 km przyciskami / kółkiem nad tarczą): kukły
+- RADAR taktyczny w kopule: domyślnie 3D (§ „Radar 3D w kopule”), pod F2 także dawna tarcza 2D (PPI z góry, H-UP / N-UP);
+  zasięg 5–60 km i orientacja przyciskami, zasięg też kółkiem nad radarem. Pokazuje kukły
   (Bellator i Iron Skull wrogie — czerwone, frachtowiec neutralny), wraki (kukła w trybie wraków, skupiska części
   odciętych), podkład: Słońce i planety z kul świata, ring „Halo” (`haloWorld.entries`), pole pasa. WYSOKOŚĆ KONTAKTU:
   mały grot ▲ / ▼ przy symbolu od |Δz| ≥ `RADAR_TUNE.altMarkMin` (60 j.) WZGLĘDEM WŁASNEGO OKRĘTU (mechanizm myśliwców 3D

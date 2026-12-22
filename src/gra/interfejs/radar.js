@@ -1,8 +1,9 @@
 // ============================================================
 // NOWA GRA — WEJŚCIE RADARU TAKTYCZNEGO (`env` dla `radarFeed.collect`) i CZUJNIKI (moduł czysty: bez three, DOM).
 //
-// Radar kokpitu (`src/ui/radar/`) to rzut Z GÓRY: rozgrywka jest na płaszczyźnie, więc tarcza zostaje jak w starej grze.
-// Wysokość kontaktu WZGLĘDEM GRACZA pokazuje grot ▲ / ▼ przy symbolu od |Δz| ≥ `RADAR_TUNE.altMarkMin` (mechanizm
+// Obraz w kopule wybiera przełącznik „Radar kokpitu” (`radar3d.js`): dwa warianty 3D (`src/ui/radar3d/`) albo dawna tarcza
+// 2D (`src/ui/radar/`) — rzut Z GÓRY; dane z tego modułu są dla nich te same. Na tarczy 2D
+// wysokość kontaktu WZGLĘDEM GRACZA pokazuje grot ▲ / ▼ przy symbolu od |Δz| ≥ `RADAR_TUNE.altMarkMin` (mechanizm
 // myśliwców 3D, rozszerzony na wszystkie okręty — `radarFeed` / `radarTracker` / `radarDisplay`); dokładna liczba —
 // w karcie celu kokpitu i w podpisie skanu.
 // Źródła: encje interfejsu (`encje.js`: okręty → `npcs`, skupiska części → `wrecks`), podkład terenu z kul świata
