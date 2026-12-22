@@ -17,8 +17,8 @@ export const OPIS_KM = ['0,5', '1', '2', '5', '10', '20', '40'];
 const KAT_OPISU = -0.36, OX = Math.cos(KAT_OPISU), OY = Math.sin(KAT_OPISU);
 /** Litera północy: ułamek promienia, tuż za jasną kreską podziałki. */
 const RO_N = 0.82;
-/** Pół szerokości znaku i najmniejszy odstęp sąsiednich opisów w wysokościach czcionki (przy ODSTEP opis znika, od ODSTEP + 0,1 pełny). */
-export const POL_ZNAKU = 0.28, ODSTEP = 0.3;
+/** Pół szerokości znaku i najmniejszy odstęp sąsiednich opisów w wysokościach czcionki (przy ODSTEP opis znika, od ODSTEP + 0,08 pełny). */
+export const POL_ZNAKU = 0.28, ODSTEP = 0.12;
 
 /**
  * Pamięć miejsc opisów (jedna na obraz). AGENT: punkt rzutu `q` musi leżeć tutaj, nie na poziomie modułu — stały obiekt modułu
@@ -37,7 +37,7 @@ export function miejscaOpisow(rz, zasieg, rozmiar, M) {
   for (let i = KM.length - 1; i >= 0; i--) {
     const ro = ulamekOdleglosci(KM[i] * 1000, zasieg), pol = POL_ZNAKU * rozmiar * OPIS_KM[i].length;
     rzutuj(rz, ro * OX, ro * OY, 0, q);
-    const a = Math.min(1, (ro - 0.212) / 0.018, (0.9 - ro) / 0.05, ((dalszy - q.x - pol) / rozmiar - ODSTEP) / 0.1);
+    const a = Math.min(1, (ro - 0.212) / 0.018, (0.9 - ro) / 0.05, ((dalszy - q.x - pol) / rozmiar - ODSTEP) / 0.08);
     M.x[i] = q.x; M.y[i] = q.y; M.alfa[i] = a > 0 ? a : 0;
     if (a > 0) dalszy = q.x - pol;
   }
