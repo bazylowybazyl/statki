@@ -12,14 +12,40 @@ import { POZA, WSZYSTKO, lukKola, utworzLuk } from './podklad.js';
 const TAU = Math.PI * 2;
 /** Okręgi zasięgu [km] i ich opisy. */
 const KM = [0.5, 1, 2, 5, 10, 20, 40];
-const OPIS_KM = ['0,5', '1', '2', '5', '10', '20', '40 km'];
+export const OPIS_KM = ['0,5', '1', '2', '5', '10', '20', '40'];
 /** Kierunek opisów okręgów na tarczy (od prawej, w głąb dodatnio) — przednia prawa ćwiartka. */
 const KAT_OPISU = -0.36, OX = Math.cos(KAT_OPISU), OY = Math.sin(KAT_OPISU);
 /** Litera północy: ułamek promienia, tuż za jasną kreską podziałki. */
 const RO_N = 0.82;
+/** Pół szerokości znaku i najmniejszy odstęp sąsiednich opisów w wysokościach czcionki (przy ODSTEP opis znika, od ODSTEP + 0,1 pełny). */
+export const POL_ZNAKU = 0.28, ODSTEP = 0.3;
+
+/**
+ * Pamięć miejsc opisów (jedna na obraz). AGENT: punkt rzutu `q` musi leżeć tutaj, nie na poziomie modułu — stały obiekt modułu
+ * podany do wspólnego `rzutuj` zmienia jego kompilację w V8 i cały podkład zaczyna pakować liczby (+12 kB na klatkę).
+ */
+export function utworzMiejscaOpisow() {
+  return { x: new Float64Array(KM.length), y: new Float64Array(KM.length), alfa: new Float64Array(KM.length), q: { x: 0, y: 0, s: 1 } };
+}
+/**
+ * Miejsca opisów okręgów [px] i ich widoczność (0 — bez opisu), `rozmiar` — czcionka [px]. Od skraju do środka: opis
+ * stykający się z dalszym znika — „0,5” tuż przy „1” czyta się jak „0,51”.
+ */
+export function miejscaOpisow(rz, zasieg, rozmiar, M) {
+  const q = M.q;
+  let dalszy = 1e9;
+  for (let i = KM.length - 1; i >= 0; i--) {
+    const ro = ulamekOdleglosci(KM[i] * 1000, zasieg), pol = POL_ZNAKU * rozmiar * OPIS_KM[i].length;
+    rzutuj(rz, ro * OX, ro * OY, 0, q);
+    const a = Math.min(1, (ro - 0.212) / 0.018, (0.9 - ro) / 0.05, ((dalszy - q.x - pol) / rozmiar - ODSTEP) / 0.1);
+    M.x[i] = q.x; M.y[i] = q.y; M.alfa[i] = a > 0 ? a : 0;
+    if (a > 0) dalszy = q.x - pol;
+  }
+  return M;
+}
 
 export function utworzTarcze() {
-  const e = { y: 0, a: 0, b: 0 }, q = { x: 0, y: 0, s: 1 }, F = { r: 0, alfa: 0 }, luk = utworzLuk(), stemple = new Array(KM.length).fill(null);
+  const e = { y: 0, a: 0, b: 0 }, q = { x: 0, y: 0, s: 1 }, F = { r: 0, alfa: 0 }, luk = utworzLuk(), stemple = new Array(KM.length).fill(null), M = utworzMiejscaOpisow();
   let pamiec = null, tlo = null, szklo = null, font = '', rozmiar = 0, stempelN = null;
 
   function gradienty(ctx) {
@@ -95,13 +121,10 @@ export function utworzTarcze() {
     opisy(ctx, we, rz, c, s, napisy) {
       const K = we.kadr;
       if (rozmiar !== K.czcionka) { rozmiar = K.czcionka; font = `${rozmiar}px Consolas, "Courier New", monospace`; }
+      miejscaOpisow(rz, we.zasieg, rozmiar, M);
       for (let i = 0; i < KM.length; i++) {
-        const ro = ulamekOdleglosci(KM[i] * 1000, we.zasieg);
-        const alfa = Math.min(1, (ro - 0.212) / 0.018, (0.9 - ro) / 0.05);
-        if (!(alfa > 0)) continue;
-        rzutuj(rz, ro * OX, ro * OY, 0, q);
-        if (napisy.zaslania(q.x, q.y, 0.29 * rozmiar * OPIS_KM[i].length, 0.45 * rozmiar)) continue;
-        stemple[i] = stampRadarText(ctx, stemple[i], OPIS_KM[i], font, q.x, q.y, RADAR_RGB.label, 0.5 * alfa, 'center', 'middle', Math.max(3, 0.3 * rozmiar));
+        if (!(M.alfa[i] > 0) || napisy.zaslania(M.x[i], M.y[i], POL_ZNAKU * rozmiar * OPIS_KM[i].length, 0.45 * rozmiar)) continue;
+        stemple[i] = stampRadarText(ctx, stemple[i], OPIS_KM[i], font, M.x[i], M.y[i], RADAR_RGB.label, 0.5 * M.alfa[i], 'center', 'middle', Math.max(3, 0.3 * rozmiar));
       }
       rzutuj(rz, RO_N * s, RO_N * c, 0, q);
       if (!napisy.zaslania(q.x, q.y, 0.3 * rozmiar, 0.45 * rozmiar)) stempelN = stampRadarText(ctx, stempelN, 'N', font, q.x, q.y, RADAR_RGB.label, 0.62, 'center', 'middle', Math.max(3, 0.3 * rozmiar));
