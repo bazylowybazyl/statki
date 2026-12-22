@@ -8,7 +8,7 @@
 //            umiarkowane, mocne oraz mała prędkość (dopalacz 1440 j./s) — ta ostatnia ma być równa „wyłączone”,
 //   mijanka  obok gracza okręt lecący równo (ma być ostry) i z przeciwka 28 km/s (ma się smużyć mocniej niż świat),
 //   seria    8 kolejnych klatek jak przy 60 kl./s (co v / 60) i to samo miejsce osiągnięte krokami jak przy 240 kl./s
-//            (co v / 240): wspólny kadr obu przebiegów ma być ten sam,
+//            (co v / 240): wspólny kadr obu przebiegów ma być ten sam, a kadr o krok wcześniejszy wyraźnie inny,
 //   hiper    prawdziwy hipercruise obok ringu, ok. 30 tys. j./s, kamera za rufą: planeta, gwiazdy i okręt ostre, dawne
 //            smugi pyłu bez zmian,
 //   walka    przeciwnik z AI, ogień i dopalacz: rozmycie „nieczynne”, obraz jak przy wyłączonym przełączniku.
@@ -36,7 +36,8 @@ limit.unref();
 const { cdp } = chrome;
 const L = await attachLogs(chrome);
 const json = async (w, t = 90000) => JSON.parse(await evaluate(cdp, `(async () => JSON.stringify((await (${w})) ?? null))()`, t));
-const zrzut = async (nazwa) => { const f = join(out, `${nazwa}.png`); await screenshotPng(cdp, f); return f; };
+// Zrzut CDP potrafi złapać klatkę sprzed ostatniego polecenia — trzy klatki zapasu, zanim kadr trafi do pliku.
+const zrzut = async (nazwa) => { const f = join(out, `${nazwa}.png`); await json('__gra.runFrames(3)'); await screenshotPng(cdp, f); return f; };
 const tryb = (t) => json(`(async () => { __gra.przelaczniki.ustaw('rozmycieRuchu', '${t}'); await __gra.runFrames(6); return __gra.rozmycie.stan(); })()`);
 const ped = (v) => json(`(async () => { const R = __gra.wnetrze.okr3d.obrazGracza().rama.R; __gra.rozmycie.podglad(${v === null ? 'null' : `[R[0] * ${v}, R[3] * ${v}, R[6] * ${v}]`}); await __gra.runFrames(6); return __gra.rozmycie.stan(); })()`);
 /** Odsetek pikseli różnych o więcej niż 8 / 255 (ruch uliczny jedzie też w pauzie — szum tła osobno). */
@@ -85,10 +86,15 @@ try {
     }
     const a = await zrzut('seria-wspolny-60kl');
     await json('__krok(0)');
-    for (let i = 1; i <= 28; i++) await json(`__krok(${i * V / 240})`);
+    for (let i = 1; i < 28; i++) await json(`__krok(${i * V / 240})`);
+    const k = await zrzut('seria-krok-wczesniej-240kl');
+    await json(`__krok(${28 * V / 240})`);
     const b = await zrzut('seria-wspolny-240kl'), c = await zrzut('seria-wspolny-240kl-powtorka');
-    S.szum = roznica(b, c); S.roznica = roznica(a, b);
-    wymagaj(S.roznica <= S.szum * 3 + 1.5, `to samo miejsce przy 60 i 240 kl./s: różnica ${S.roznica}%, szum tła ${S.szum}%`);
+    // kontrola czułości: kadr o jeden krok (V / 240) wcześniej MUSI się wyraźnie różnić, a powtórka tego samego — prawie nie
+    // (zostaje ruch uliczny ringu, który jedzie też w pauzie)
+    S.szum = roznica(b, c); S.roznica = roznica(a, b); S.krokWczesniej = roznica(k, b);
+    wymagaj(S.szum < 8 && S.krokWczesniej > 25, `porównanie jest czułe: powtórka ${S.szum}%, krok wcześniej ${S.krokWczesniej}%`);
+    wymagaj(S.roznica < 8, `to samo miejsce przy 60 i 240 kl./s: różnica ${S.roznica}%`);
     await json('__krok(0)');
   }
 
@@ -123,11 +129,17 @@ try {
     console.log('walka');
     await tryb('umiarkowane'); await ped(null);
     await json(`(async () => { const h = __gra; h.ustaw({ pauza: false }); await h.runFrames(5); await h.ai.dodaj('bellator', { odl: 5000 }); h.ai.ogienGracza([1, 2, 3], true); h.ustaw({ klawisze: ['KeyW', 'ShiftLeft'] }); return 1; })()`);
-    await sleep(2500);
-    const s = raport.sceny.walka = await json(`(async () => { const h = __gra; const v = h.stats().gracz.v, st = h.rozmycie.stan(); h.ustaw({ klawisze: [], pauza: true }); await h.runFrames(4); return { v, st }; })()`);
-    const a = await zrzut('walka-umiarkowane'); await tryb('wylaczone'); const b = await zrzut('walka-wylaczone'), c = await zrzut('walka-powtorka');
-    s.szum = roznica(b, c); s.roznica = roznica(a, b);
-    wymagaj(s.st.aktywne === false && s.roznica <= s.szum * 3 + 0.6, `lot bojowy ${Math.round(s.v)} j./s bez rozmycia (różnica ${s.roznica}%, szum tła ${s.szum}%)`);
+    const przed = await json('__gra.rozmycie.stan().klatki');
+    await sleep(5000);
+    const s = raport.sceny.walka = await json(`(async () => { const h = __gra; const v = h.stats().gracz.v, st = h.rozmycie.stan(); h.ustaw({ klawisze: [], pauza: true }); h.ai.ogienGracza([1, 2, 3], false);
+      // kadr bitwy dojeżdża, a wybuchy gasną także w pauzie — porównanie dopiero na nieruchomym obrazie
+      const t0 = performance.now(); while (performance.now() - t0 < 6000) await h.runFrames(4); return { v, st }; })()`);
+    s.klatekZRozmyciem = s.st.klatki - przed;
+    wymagaj(s.klatekZRozmyciem === 0, `walka przy ${Math.round(s.v)} j./s: klatek z rozmyciem ${s.klatekZRozmyciem}`);
+    await tryb('wylaczone'); const b = await zrzut('walka-wylaczone'), c = await zrzut('walka-powtorka');
+    await tryb('umiarkowane'); const a = await zrzut('walka-umiarkowane');
+    s.szum = roznica(b, c); s.roznica = roznica(a, c);
+    wymagaj(s.szum < 8 && s.roznica <= s.szum + 2, `ten sam kadr walki: różnica ${s.roznica}%, szum tła ${s.szum}%`);
   }
 
   if (args.pomiar) {

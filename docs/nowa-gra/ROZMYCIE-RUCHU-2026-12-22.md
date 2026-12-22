@@ -33,6 +33,13 @@ Ta sama zatrzymana klatka, przełącznik na zmianę w jednym uruchomieniu, wolna
 - Pamięć: dwie tekstury RGBA16F w rozmiarze bufora (118 MB przy 5120 × 1440), zakładane przy pierwszej klatce czynnej.
 - Droga do tego: 0,44 → 0,31 ms kerneli przez grzebień rzadszy niż nakładka, rozsianie po kaflach zamiast przeszukiwania sąsiedztwa (361 odczytów na kafel) i kafle gładkie.
 
+## Sprawdzenia obrazu w grze (narzędzie `rozmycie-ruchu.mjs`, 2560 × 1440)
+
+- To samo miejsce kanału osiągnięte krokami jak przy 60 i 240 kl./s: 3,65% pikseli różnych o > 8 / 255, w mapie różnic wyłącznie jadące pojazdy ringu i jedno światło. Kontrola: kadr o jeden krok (125 m) wcześniej różni się w 71%.
+- Mała prędkość (1440 j./s): 1,26% wobec wyłączonego przy szumie 1,41%. Walka z dwoma okrętami AI przez 12 s: 0 klatek z rozmyciem (największa prędkość względna 1573 j./s), kadr 2,2% przy szumie 3,0%.
+- Pipeline'y kompilowane w klatce gry: 0. Kernele przy 2560 × 1440: +0,09 ms (minimum, karta zajęta).
+- Pełny zestaw testów: 6536 przeszło, 9 padło, te same 9 pada na `82224b2b` sprzed zmian.
+
 ## Czego nie zmierzono
 
 - Kadru z torem magnetycznym i platformami (nie ma ich w grze), karty słabszej niż RTX 5080, trybu workera renderu (nowa gra go nie używa).
