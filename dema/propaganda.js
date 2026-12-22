@@ -10,6 +10,7 @@ const TAU = Math.PI * 2;
 /** Powłoka gry: elementy i style z gra.html, parametry startu nad Planetą 21, potem start gry. */
 async function uruchomGre() {
   for (const [k, v] of [['planeta21', 'ring'], ['podejscieC', 'MAGISTRALA'], ['kadrRingu', 'auto']]) if (!q.has(k)) q.set(k, v);
+  q.set('ekranyRingu', 'wyl');   // ekrany stawia demo (z wieżami i hologramami), moduł gry narysowałby je drugi raz
   history.replaceState(null, '', `${location.pathname}?${q}`);
   const d = new DOMParser().parseFromString(await (await fetch('/gra.html')).text(), 'text/html');
   for (const s of d.head.querySelectorAll('style, link[rel=stylesheet]')) document.head.append(document.importNode(s, true));

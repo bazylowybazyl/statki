@@ -2,8 +2,8 @@
 // NOWA GRA — MODUŁ PROPAGANDY: ekrany wbudowane w ring Planety 21 (reguła `propaganda`). Kontrakt haków: `src/gra/moduly.js`.
 //
 // KLEJ STRONY: przełącznik w grze „Ekrany na ringu” (`przeladuj`) → układ ciągów z orbity i montażu stoczni → obraz
-// `src/3d/propaganda/propaganda3D.js` (import dynamiczny: wyłączone ekrany nic nie wczytują). Wchodzi na listę `MODULY_GRY`
-// PO module stoczni, bo bierze z niego ring. Wieże z telebimem i hologramy stawia dziś tylko demo (`dema/propaganda.js`).
+// `src/3d/propaganda/propaganda3D.js` (import dynamiczny: wyłączone ekrany nic nie wczytują). Na liście `MODULY_GRY` stoi
+// PO module stoczni, bo bierze z niego ring; bez ringu Planety 21 (każdy inny start) moduł nic nie robi. Wieże z telebimem i hologramy stawia dziś tylko demo (`dema/propaganda.js`).
 // Hak narzędzi `window.__gra.propaganda`: stan(), reakcja({ typ, okret?, s? } | null), frakcja(id).
 // ============================================================
 import { modulStoczni } from '../stocznia/modul.js';

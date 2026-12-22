@@ -16,7 +16,10 @@ paths:
 
 ## Stan
 
-- Moduł i dane są gotowe, żyją w demie `dema/propaganda.html` (prawdziwa gra na ringu Planety 21 z panelem). Do zwykłej gry nic nie jest wpięte: `src/gra/propaganda/modul.js` (przełącznik F2 „Ekrany na ringu”) czeka na dopisanie do `MODULY_GRY` po module stoczni.
+- CIĄGI SĄ W ZWYKŁEJ GRZE (decyzja użytkownika 2026-12-22: „Włącz w grze”): `src/gra/propaganda/modul.js` na liście `MODULY_GRY` zaraz po module stoczni, z którego bierze orbitę, montaż i kierunek Słońca. Działają tylko przy ringu Planety 21 (F2 → „Planeta 21” → „Terra Nova · ring 350 km nad Planetą 21”), przy innym starcie moduł nic nie wczytuje.
+- Przełącznik F2 „Ekrany na ringu” (`ekranyRingu`, `przeladuj`, domyślnie włączone) jest TYMCZASOWY: czeka na ocenę wyglądu i kosztu, potem znika.
+- Wieże z telebimem i hologramy stawia tylko demo `dema/propaganda.html` (ta sama gra z panelem). Demo podaje `ekranyRingu=wyl`, bo ciągi stawia samo, moduł gry narysowałby je drugi raz.
+- Pliki `assets/propaganda` gra czyta ścieżką w biegu, dlatego są na liście `KATALOGI_DANYCH_GRY` w `vite.config.js` (paczka Electrona).
 - DECYZJE UŻYTKOWNIKA (2026-12-22): o próbie stylu „sam styl tak moze byc”; o wieżach z telebimem „jako pojedyncz eteleibmy spoko - jednak powinienes wykorzostac sama infrastrukture i wbudowac w nia ekran - przez cala szerokosc hotelu, czy na boku wyrwy transportowej”; o reszcie „przemyslk tez sam gdzie takie miasto by mialo ekrany jako ozdoby”. Nowe ekrany wbudowujemy w bryły ringu, wolno stojących wież nie dokładamy. Ton spokojny i dumny, wojskowy tylko przy alarmie.
 
 ## Ciągi ekranów

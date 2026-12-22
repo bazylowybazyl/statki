@@ -35,7 +35,7 @@ const demaIndexRedirect = {
 // AGENT: nowy katalog danych, który gra pobiera ścieżką w biegu (fetch / loader, nie `new URL(…, import.meta.url)`
 // ani import) spoza `public/` → dopisz go tutaj; sprawdzenie: `node scripts/webgpu/electron-gra.mjs` (404 = brak).
 // Drzewa są potrzebne do lotu na planetę i leżą poza gitem. Bez tego katalogu build ma się zatrzymać.
-const KATALOGI_DANYCH_GRY = ['assets/statki-szkielet', 'dema/budynki-miasta/drzewa-liscie'];
+const KATALOGI_DANYCH_GRY = ['assets/statki-szkielet', 'assets/propaganda', 'dema/budynki-miasta/drzewa-liscie'];
 const daneGryWBuildzie = {
   name: 'hullfall-dane-gry',
   apply: 'build',
