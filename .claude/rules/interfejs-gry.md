@@ -298,6 +298,16 @@ paths:
     (`a/uklad.js`, wagi — `zaslania` w `a/radarA.js`); nowy napis — tą samą drogą, nie w stałym miejscu. Opisy okręgów
     przechodzą na lewą stronę dysku, gdy z prawej stoi litera N (kurs 270° — start w kanale ringu Terra Novy).
   - Podkład i fala skanu są przycinane do dysku rachunkiem (`koloWDysku`), nie `clip`: planeta bywa 12 razy większa od zasięgu.
+- WARIANT B „hologram kamery” (`b/`): tarcza oglądana z tej samej strony co gra — obrót 1:1 z kamerą, pochylenie idzie za
+  kamerą w węższym zakresie, tak żeby cała tarcza mieściła się w kopule (`pochylenieHologramu` w `b/rzut.js`). Kontakt = GROT
+  lecący w swoją stronę: barwa — strona, wielkość — klasa, sam obrys — nierozpoznany (`b/ksztalty.js`).
+  - SKALE: odległość potęgowa (`WYKLADNIK`: przy zasięgu 20 km pierwszy kilometr to 15% promienia, nie 5% — opisy okręgów
+    stoją tam, gdzie naprawdę leżą te kilometry), wysokość stała, niezależna od zasięgu (`wysokoscU`).
+  - Wysokość: kontakt wisi nad swoim cieniem na tarczy, pod tarczą jest ciemniejszy, za szkłem; łącznik z tarczą mają ważne
+    (wróg, swój, namiar, cel misji), a neutralni tylko na niezatłoczonej tarczy (gasną między 24 a 40 kontaktami).
+  - STRUMIEŃ (`b/strumien.js`): neutralny lecący w poprzek ruchu wokół siebie albo wyraźnie szybciej jest jaśniejszy i większy —
+    przemytnik wypada z tłumu, zanim misja go oznaczy.
+  - Podpisy (nazwa i km) ma na stałe namierzony i cel misji; trzymają stronę symbolu i dojeżdżają na nowe miejsce (`b/podpisy.js`).
 - SPRAWDZANIE: `node --test tests/radar3d.test.mjs tests/radar3dA.test.mjs tests/radar3dB.test.mjs`; podgląd bez gry (kilka
   sekund, te same sceny co testy) `node scripts/webgpu/radar3d-podglad.mjs --warianty a,b [--sceny …] [--koszt 1]`; w grze
   `node scripts/webgpu/radar3d-gra.mjs [--rozm 5120x1440] [--start terra-nova]` (F2, klik = namiar, skan X, kółko,
