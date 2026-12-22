@@ -100,7 +100,7 @@ try {
     console.log('koszt', JSON.stringify(raport.koszt));
   }
   if (SCENY.includes('cien')) {
-    await ciemno(); raport.cienWid = await json(`${HAK}.swiatlo.widocznoscFizyki(0, 0, 0)`);
+    await ciemno(); raport.cienWid = await json(`(() => { const p = ${PROBKA}.okret.model.bodies[0].pos; return ${HAK}.swiatlo.widocznoscFizyki(p.x, p.y, p.z); })()`);
     await gra(2.6); await maly('gra40', '4-cien'); await wolna(28, 58, 3.2); await maly('wolna58', '4-cien');
     await jasno();
   }
