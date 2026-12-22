@@ -64,3 +64,17 @@ Ekran długi na sto kilometrów nie może mieć własnej planszy, więc czyta me
 
 Taśmy liczy procesor przy wczytaniu, około 0,6 s na frakcję (Node, zajęty komputer). Panorama i flota drugiej frakcji wczytują się dopiero przy przejęciu ringu.
 Bez wież z telebimem (`nosniki: false`) atlas 50 MB nie powstaje.
+
+### Koszt w całej grze
+
+`node scripts/webgpu/propaganda-zrzuty.mjs --koszt 1 --modul 1`: lot kanałem nocą, 1920 × 1080, ta sama klatka na zmianę z ciągami i bez, czas
+do końca pracy karty. Komputer był zajęty przez inne sesje i zestaw testów, więc liczby bezwzględne są zawyżone i mocno szumią.
+
+| | jedna ósma najszybszych klatek [ms] | mediana [ms] |
+|---|---|---|
+| bez ciągów | 13,6 | 16,5 |
+| z ciągami (1156 modułów, 157 tys. trójkątów, 24 rysunki) | 14,4 | 19,7 |
+
+Krok modułu na procesorze to 0,01 ms, a przepisanie list co 1892 m lotu najwyżej 0,12 ms w grze. Różnica to w przybliżeniu 1 ms i jest niepewna.
+Po pomiarze dalekie ramy przestały się rysować (20 rysunków zamiast 24). Czystego pomiaru na wolnym komputerze i przy 240 Hz jeszcze nie ma.
+

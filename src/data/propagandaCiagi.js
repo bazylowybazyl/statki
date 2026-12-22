@@ -5,13 +5,13 @@
 /** RODZAJE nośników: bryła z assets/propaganda/ciagi.glb, wysokość obrazu [m], poziomy szczegółu [sektory po 1892 m]. */
 export const RODZAJE_CIAGU = Object.freeze({
   Gzyms: Object.freeze({ wys: 148, lod: Object.freeze([1.6, 5]) }),
-  Okno: Object.freeze({ wys: 587, lod: Object.freeze([1.6, 5]) }),
-  Korona: Object.freeze({ wys: 330, lod: Object.freeze([3, 9]) }),
-  // `rama` — jak daleko rysować obudowę [sektory]; dalej zostaje samo szkło
+  // `rama` — jak daleko rysować obudowę [sektory]; dalej ma parę pikseli, a każdy osobny rysunek kosztuje procesor
+  Okno: Object.freeze({ wys: 587, lod: Object.freeze([1.6]), rama: 8 }),
+  Korona: Object.freeze({ wys: 330, lod: Object.freeze([3, 9]), rama: 24 }),
   Helios: Object.freeze({ wys: 336, lod: Object.freeze([]), rama: 4 }), Forum: Object.freeze({ wys: 311.5, lod: Object.freeze([]), rama: 4 }), Selene: Object.freeze({ wys: 388.5, lod: Object.freeze([]), rama: 4 }),
   // chorągwie na wieżowcach: taśma idzie w górę, więc „wysokość” obrazu to szerokość pasa
   Proporzec: Object.freeze({ wys: 24, lod: Object.freeze([]), rama: 2.5 }), ProporzecD: Object.freeze({ wys: 38, lod: Object.freeze([]), rama: 2.5 }),
-  Brama: Object.freeze({ wys: 220, lod: Object.freeze([6]) }), Niebo: Object.freeze({ wys: 2100, lod: Object.freeze([4]) })
+  Brama: Object.freeze({ wys: 220, lod: Object.freeze([6]), rama: 16 }), Niebo: Object.freeze({ wys: 2100, lod: Object.freeze([4]), rama: 12 })
 });
 
 /** PROPORCE: płaskie pasy elewacji na typach wież `Wieza-0…11` — [strona elewacji °: 0 = +Y, 180 = −Y, −90 = +X, 90 = −X; przesunięcie w bok; dół; lico], D — duży. */
