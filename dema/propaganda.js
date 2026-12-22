@@ -46,7 +46,7 @@ export function wysokieMiasto(orbita, odSlonca) {
 
 /** Rozstawienie wzdłuż odcinka: [rodzaj, metry od początku, w bok od osi kanału (minus = miasto), obrót od kierunku lotu °, kanał albo hologram]. */
 const USTAWIENIE = [
-  ['wieza', 2500, -2900, 60, 0], ['projektor', 6400, -2950, 0, 'strazniczka'], ['projektor', 11400, -2950, 0, 'planeta'], ['wieza', 16400, -2900, 60, 1], ['projektor', 21000, -2950, 0, 'flagowiec']
+  ['wieza', 2500, -2900, 60, 0], ['projektor', 6400, -2950, 0, 'strazniczka'], ['projektor', 11400, -2950, 0, 'planeta'], ['wieza', 16400, -2900, 60, 1], ['projektor', 21000, -2950, 0, 'flagowiec'], ['projektor', 26000, -2950, 0, 'godlo']
 ];
 /** Miejsce pod nośnik: działki miasta w promieniu cokołu i wieżowce, które zasłaniałyby obraz (numery z manifestu montażu ringu). */
 function dzialkiPodNosnikiem(domy, u, montaz, s, bok, r, rWiez) {
