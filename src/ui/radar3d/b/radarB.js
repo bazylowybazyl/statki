@@ -41,8 +41,8 @@ const TAU_POCHYLENIA = 0.11, BLYSK = 0.8;
  * o setki metrów). Na hologramie dojeżdża tam w TAU_SLADU s, ocena strumienia i wielkość świeżego echa też się przelewają.
  */
 const TAU_SLADU = 0.12, TAU_ODSTAJE = 0.35, TAU_WZROSTU = 0.12;
-/** Pamięć śladu: miejsce w świecie, kurs (wektor), odstawanie, wielkość, chwila ostatniego rysunku. */
-const PX = 0, PY = 1, PZ = 2, KX = 3, KY = 4, ODSTAJE = 5, WIELKOSC = 6, CHWILA = 7;
+/** Pamięć śladu: miejsce w świecie, kurs (wektor), odstawanie, wielkość, chwila ostatniego rysunku i narodzin śladu. */
+const PX = 0, PY = 1, PZ = 2, KX = 3, KY = 4, ODSTAJE = 5, WIELKOSC = 6, CHWILA = 7, URODZONY = 8;
 /** Promień wskazania kursorem [u] — jak klik (`../plotno.js`). */
 const PROMIEN_KURSORA = 6.5;
 /** Promień symbolu dla myszy w półdługościach grotu (grot jest węższy niż dłuższy). */
@@ -93,14 +93,15 @@ export function utworzRadarB() {
   /** Pamięć śladu po przejściu do chwili `we.czas`; ks, kw — udziały dojścia od poprzedniego rysunku, d — ile czasu minęło [s]. */
   function plynnie(t, czas, ciagle, d, ks, kw) {
     let p = pamiec.get(t);
-    if (!p) { p = new Float64Array(8); p[CHWILA] = NaN; pamiec.set(t, p); }
+    if (!p) { p = new Float64Array(9); p[CHWILA] = NaN; pamiec.set(t, p); }
     // stojący okręt celuje dziobem, lecący — lotem
     let hx = t.svx + V_DZIOBU * Math.cos(t.angle), hy = t.svy + V_DZIOBU * Math.sin(t.angle);
     const l = Math.sqrt(hx * hx + hy * hy) || 1, q = ustalony(t) ? 1 : 0.75;
     hx /= l; hy /= l;
-    if (!ciagle || p[CHWILA] !== chwila) {
+    // nowy na tarczy albo ten sam ślad dla nowego bytu (miejsce puli rakiet użyte ponownie) — od razu na swoim miejscu
+    if (!ciagle || p[CHWILA] !== chwila || p[URODZONY] !== t.bornT) {
       p[PX] = t.sx; p[PY] = t.sy; p[PZ] = t.sz; p[KX] = hx; p[KY] = hy;
-      p[ODSTAJE] = -1;
+      p[ODSTAJE] = -1; p[URODZONY] = t.bornT;
       p[WIELKOSC] = czas - t.bornT < 0.3 ? 0.2 : q;
     } else if (d > 0) {
       p[PX] += t.svx * d; p[PY] += t.svy * d;
