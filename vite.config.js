@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, cpSync } from 'node:fs';
 import { isAbsolute, relative, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,6 +25,23 @@ const demaIndexRedirect = {
       }
       next();
     });
+  },
+};
+
+// PACZKA ELECTRONA (2026-12-21, reguła `electron-wydanie`): `vite build` buduje NOWĄ GRĘ (`gra.html`, wejście niżej).
+// Dane okrętów na szkielecie gra czyta w biegu spod `/assets/statki-szkielet/…` (src/okrety-szkielet/modele.js) — leżą
+// w głównym `assets/`, nie w `public/` (Vite w dev podaje `public/` przed rootem — AGENTS.md, zasada 10), więc build
+// kopiuje je do katalogu wyjścia sam. Tylko build ze stroną gry (narzędzia budujące samo demo nie dostają ~220 MB).
+// AGENT: nowy katalog danych, który gra pobiera ścieżką w biegu (fetch / loader, nie `new URL(…, import.meta.url)`
+// ani import) spoza `public/` → dopisz go tutaj; sprawdzenie: `node scripts/webgpu/electron-gra.mjs` (404 = brak).
+// Drzewa są potrzebne do lotu na planetę i leżą poza gitem. Bez tego katalogu build ma się zatrzymać.
+const KATALOGI_DANYCH_GRY = ['assets/statki-szkielet', 'dema/budynki-miasta/drzewa-liscie'];
+const daneGryWBuildzie = {
+  name: 'hullfall-dane-gry',
+  apply: 'build',
+  writeBundle(opts, bundle) {
+    if (!opts.dir || !bundle['gra.html']) return;
+    for (const k of KATALOGI_DANYCH_GRY) cpSync(join(repoRoot, k), join(opts.dir, k), { recursive: true });
   },
 };
 
@@ -84,7 +101,11 @@ export default defineConfig({
   // junction do jednego katalogu, więc serwery Vite z kilku drzew naraz unieważniały sobie wspólny prebundle
   // („504 Outdated Optimize Dep”, „gra nie wstała” w harnessach).
   cacheDir: join(repoRoot, '.tmp', 'vite-deps'),
-  plugins: [demaIndexRedirect, gameVersion, abOverride()].filter(Boolean),
+  plugins: [demaIndexRedirect, gameVersion, daneGryWBuildzie, abOverride()].filter(Boolean),
+  // Build = paczka Electrona: sama nowa gra (`index.html` — spis gry i dem — zostaje stroną dev). Napis, nie obiekt:
+  // narzędzie budujące własne demo (`render-worker-proto.mjs`, `rollupOptions.input` obiektem) ZASTĘPUJE wejście,
+  // a nie dokleja do niego gry (mergeConfig łączy obiekty kluczami).
+  build: { rollupOptions: { input: join(repoRoot, 'gra.html') } },
   // Worker renderu (src/render/render.worker.js, RW-40) importuje moduły dynamicznie — format ES (IIFE nie dzieli kodu).
   worker: { format: 'es' },
   define: {

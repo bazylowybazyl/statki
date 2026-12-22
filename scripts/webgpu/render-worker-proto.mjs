@@ -200,7 +200,7 @@ function electronMain(distRoot, userData, query, W, H) {
     "const { app, BrowserWindow, ipcMain, net, protocol, session } = require('electron');\n// pomiar RW-02: okno w tle nie traci klatek (zasłonięte okno Windows = ukryte)\napp.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');");
   sub('    width: 1280,\n    height: 800,', `    width: ${W},\n    height: ${H},\n    useContentSize: true,\n    show: false,`);
   sub('      webSecurity: true,', '      webSecurity: true,\n      backgroundThrottling: false,');
-  sub('win.loadURL(`${APP_SCHEME}://${APP_HOST}/index.html`);', `win.loadURL(\`\${APP_SCHEME}://\${APP_HOST}/dema/render-worker-proto.html?${query}\`);\n  win.showInactive();`);
+  sub('win.loadURL(`${APP_SCHEME}://${APP_HOST}/gra.html`);', `win.loadURL(\`\${APP_SCHEME}://\${APP_HOST}/dema/render-worker-proto.html?${query}\`);\n  win.showInactive();`);
   return src;
 }
 async function startElectron(W, H, query) {

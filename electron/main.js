@@ -88,7 +88,8 @@ protocol.registerSchemesAsPrivileged([
 function resolveBundledPath(requestUrl) {
   const url = new URL(requestUrl);
   if (url.host !== APP_HOST) return null;
-  const pathname = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
+  // Paczka = nowa gra (`gra.html`, wejście buildu w vite.config.js); `index.html` (spis gry i dem) to strona dev.
+  const pathname = decodeURIComponent(url.pathname === '/' ? '/gra.html' : url.pathname);
   const resolved = path.resolve(DIST_ROOT, `.${pathname}`);
   const relative = path.relative(DIST_ROOT, resolved);
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
@@ -188,7 +189,7 @@ function createWindow() {
     autoHideMenuBar: true,
   });
 
-  win.loadURL(`${APP_SCHEME}://${APP_HOST}/index.html`);
+  win.loadURL(`${APP_SCHEME}://${APP_HOST}/gra.html`);
 
   // Demo: DevTools tylko na żądanie — Ctrl+Shift+F12 (samo F12 to panel gry) albo zmienna HULLFALL_DEVTOOLS=1.
   if (process.env.HULLFALL_DEVTOOLS === '1') win.webContents.openDevTools({ mode: 'detach' });

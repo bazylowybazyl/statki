@@ -38,7 +38,7 @@ HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa), budowana od 2
 - `src/render/` — szew gra ↔ render: fasada `RenderWorld`, strumień rozkazów, migawka, sloty encji, worker renderu (odłożony).
 - `dema/` — dema (strona `dema/index.html` ze spisem); z rzeczy, które użytkownik widział w demach, nic nie znika bez jego decyzji.
 - `scripts/` — narzędzia i pomiary (wspólny rdzeń harnessu CDP: `scripts/webgpu/wspolne.mjs`, `dema/rdzen-cdp.js`; narzędzia dem `*-demo.mjs`, Blender w `scripts/blender/`), `tests/` — testy `node:test`, `docs/` — plany, audyty, opisy portów (`docs/nowa-gra/` — audyty startu nowej gry, `docs/stara-gra/` — archiwum), `assets/` — grafika, modele, CSS.
-- `electron/`, `package.json` — paczka Electrona i wydanie (reguła `electron-wydanie`; wpięcie nowej gry — później).
+- `electron/`, `package.json` — paczka Electrona i wydanie (reguła `electron-wydanie`; paczka = nowa gra `gra.html`, sprawdzenie `scripts/webgpu/electron-gra.mjs`).
 - Silnika heksów nie ma (strażnik `tests/graBezHeksow.test.mjs`); okręty nowej gry są wyłącznie na szkielecie z płytami, woksele zostają dla miast i budowli.
 
 ## Nowa gra — powłoka w skrócie
