@@ -84,6 +84,7 @@ function sprawdzSektor(salwa, nazwa, pd) {
 }
 
 for (const k of Object.keys(MODELE_SZKIELETU)) {
+  if (MODELE_SZKIELETU[k].probny) continue;   // obiekt próbny szkła lata bez broni
   test(k + ' — wyposażenie, obrót luf, dysze i zerwanie każdej płyty nośnej', dane, async () => {
     for (const profil of ['rzadki', 'pelny']) {
       const sc = await strzelnica(k, profil), g = sc.gracz, T = g.walka, d = g.d, M = d.M;

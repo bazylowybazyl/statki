@@ -117,6 +117,7 @@ export function twardoscModelu(klucz) {
  * Okręt bez wpisu dostaje rozstaw z automatu w chwili wczytania. Obudowy dysz w modelu — późniejsza praca w Blenderze.
  */
 export const DYSZE_MODELI = Object.freeze({
+  'proba-szkla': Object.freeze({ pion: Object.freeze([]), bok: Object.freeze([]) }),   // obiekt próbny lata bez dysz w obrazie
   atlas: Object.freeze({ pion: Object.freeze([
     { x: 629, y: 89, z: 49.4, nz: 1, r: 12 },
     { x: 629, y: -91, z: 49.2, nz: 1, r: 12 },

@@ -183,3 +183,34 @@ test('LOD: 0,5 z tymi samymi szybami, 2 bez szyb, powrót do pełnych', () => {
   P.ustawLod(20, 2); assert.equal(P.szyby.siatka.visible, false);
   P.ustawLod(900, 0); assert.equal(P.szyby.siatka.visible, true);
 });
+
+test('szyby oranżerii ringu: wspólny przepis z konstrukcją, bez ruszania alfy celu', async () => {
+  const { szkloOranzerii } = await import('../src/3d/ringStocznia/szkloOranzerii.js');
+  const g = new THREE.InstancedBufferGeometry().copy(new THREE.BoxGeometry(5, 5, 1));
+  for (const n of ['miejsceTN', 'osTN', 'pionTN']) g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array([0, 0, 1, 0]), 4));
+  const mat = szkloOranzerii(L()), { fs: kod } = zbuduj(mat, g);
+  assert.match(kod, /asin/, 'gaśnie w cieniu planety');
+  assert.equal(mat.blendSrcAlpha, THREE.ZeroFactor);
+  assert.equal(mat.blendDstAlpha, THREE.OneFactor);
+  assert.equal(mat.depthWrite, false);
+  assert.equal(mat.side, THREE.FrontSide, 'zamknięta bryła — jedna warstwa szkła');
+});
+
+test('obiekt próbny: tafle osobno, mocowania wystarczające, gra bez przełącznika go nie wczytuje', async () => {
+  const { MODELE_SZKIELETU, KUKLY, plikiModelu } = await import('../src/okrety-szkielet/modele.js');
+  const probne = Object.keys(MODELE_SZKIELETU).filter(k => MODELE_SZKIELETU[k].probny);
+  assert.deepEqual(probne, ['proba-szkla']);
+  assert.ok(!KUKLY.includes('proba-szkla'));
+  assert.match(fs.readFileSync('src/gra/okrety.js', 'utf8'), /filter\(\(k\) => probne \|\| !MODELE_SZKIELETU\[k\]\.probny\)/);
+  const p = plikiModelu('proba-szkla'), pj = JSON.parse(fs.readFileSync('.' + p.plyty, 'utf8')), sj = JSON.parse(fs.readFileSync('.' + p.szkielet, 'utf8'));
+  const tafle = pj.obiekty.filter(o => o.klasa === 'szyba');
+  assert.ok(tafle.length >= 40, `tafli: ${tafle.length}`);
+  for (const o of pj.obiekty) {
+    const wezly = new Set(o.mocowania.map(m => m.wezel));
+    assert.ok(wezly.size >= 3, `${o.nazwa}: węzły ${wezly.size}`);
+    for (const w of wezly) assert.ok(w >= 0 && w < sj.wezly.length);
+  }
+  const { PRZELACZNIK_PROBY_SZKLA, PRZELACZNIK_SZKLA, WYGLADY_SZKLA } = await import('../src/gra/szklo/przelaczniki.js');
+  assert.equal(PRZELACZNIK_PROBY_SZKLA.domyslna, 'wylaczona');
+  for (const o of PRZELACZNIK_SZKLA.opcje) assert.ok(WYGLADY_SZKLA[o.wartosc], o.wartosc);
+});
