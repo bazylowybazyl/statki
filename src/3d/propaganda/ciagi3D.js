@@ -68,7 +68,7 @@ export class Ciagi3D {
   get pano() { return this.obrazy.pano.value; }
   ustawOkret(nazwa) { if (nazwa === this.okret) return; this.okret = nazwa; zlozTasmy(this.frakcja, { okret: nazwa, tylko: ['powitanie'], na: this.zlozone }); this.tasma.needsUpdate = true; }
   /** { typ: 'alarm', s? — miejsce na ringu [m], domyślnie oko } | { typ: 'zwyciestwo' | 'powitanie', okret? } | null */
-  reakcja(r, t) { if (r?.okret) this.ustawOkret(r.okret); const alarm = this.reakcjaStan?.typ === 'alarm'; if (alarm && r?.typ !== 'alarm') this.gasniecie = t; this.reakcjaStan = r ? { ...r, t0: t, s: r.s ?? this.sOka ?? 0 } : alarm ? { ...this.reakcjaStan, koniec: t } : null; if (!alarm && r?.typ !== 'alarm') this.przejscie = t; }
+  reakcja(r, t) { if (r?.okret) this.ustawOkret(r.okret); const byla = !!this.reakcjaStan, alarm = this.reakcjaStan?.typ === 'alarm'; this.reakcjaStan = r ? { ...r, t0: t, s: r.s ?? this.sOka ?? 0 } : alarm ? { ...this.reakcjaStan, koniec: t } : null; if (!alarm && r?.typ !== 'alarm' && (r || byla)) this.przejscie = t; }
 
   /** Miejsce oka wzdłuż ringu [m], ciągłe przez szew. */
   _miejsceOka(e) { const o = this.orbita, a = Math.atan2(e[13] - this.srodek.y, e[12] - this.srodek.x); let s = (o.kat - a) * o.r; const ref = this.sOka ?? 0; s += o.obwod * Math.round((ref - s) / o.obwod); return s; }
