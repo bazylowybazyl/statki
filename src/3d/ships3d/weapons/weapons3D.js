@@ -23,6 +23,7 @@
 import { MeshBuilder3D, SHIP3D_MAT as M, octPoly, rectPoly, ngonPoly } from '../meshBuilder3D.js';
 import { weaponGlbParts, WeaponGlbPart } from './weaponGlb.js';
 import { WIEZE_MARSA } from './wiezeMarsa.js';
+import { WIEZE_TN } from './wiezeTN.js';
 
 // Skale z turret2D.js (SCALE_BY_SIZE, CATEGORY_TRIM) i ships.js (WEAPON_TIER_SCALE) —
 // te same liczby, żeby wieże 3D miały rozmiar wież gry.
@@ -74,6 +75,7 @@ export const WEAPON3D_FAMILY = Object.freeze({
 export const WEAPON3D_FAMILY_LABEL = Object.freeze({
   marsPhobos: 'Mars · Phobos', marsValkyrie: 'Mars · Valkyrie', marsHydra: 'Mars · Hydra MIRV',
   marsFlak: 'Mars · Flak', marsPd: 'Mars · Laser PD',
+  tnGlowna: 'Terra Nova · wieża główna', tnBateria: 'Terra Nova · bateria', tnDzialko: 'Terra Nova · działko',
   pirateFang: 'Kieł', pirateRipper: 'Rozpruwacz',
   tempest1: 'Tempest Ion (1 lufa)', tempest2: 'Tempest Ion Mk II (2 lufy)', vulcan: 'Vulcan / Gatling',
   helios: 'Helios Laser', heavy: 'Heavy Autocannon', armata: 'Armata Oblężnicza', beamC: 'Laser wiązkowy (ciągły)',
@@ -221,6 +223,7 @@ function pirateTurret({ R, H, L }, heavy) {
 
 const FAMILIES = {
   ...WIEZE_MARSA,
+  ...WIEZE_TN,
   pirateFang: P => pirateTurret(P, false),
   pirateRipper: P => pirateTurret(P, true),
   // TEMPEST ION — niska sześcioboczna obudowa, akcelerator z cewkami, cyjan.

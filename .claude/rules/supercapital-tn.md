@@ -1,0 +1,87 @@
+---
+paths:
+  - "scripts/blender/supercapital_tn/**"
+  - "scripts/blender/supercapital_tn_oko/**"
+  - "assets/statki-szkielet/supercapital-tn/**"
+  - "src/3d/ships3d/weapons/wiezeTN.js"
+  - "tests/okretTn.test.mjs"
+  - "scripts/scianki-plyt.mjs"
+  - "tests/sciankiPlyt.test.mjs"
+---
+
+# Supercapital Terra Novy w nowej grze („Aquila”, „ptak”)
+
+> Reguła obszaru. Eksport okrętów Marsa (wzór drogi) — reguła `okrety-glb`; bronie z Blendera — `modele-3d`; zasady i indeks — `AGENTS.md`.
+
+## Stan i decyzje
+
+- Nowy superkapitał TN powstał od zera (użytkownik 2026-12-21: „stary flagowiec jest do kitu”; kierunek: „sportowy, seksi, opływowy”,
+  „skrzydła jako dziób”). Jest nim „ptak”, nazwa „Aquila” jest robocza; do gry wszedł na „okej pokaz w grze” (2026-12-22), ocena w grze
+  czeka. Drugą, sportową propozycję użytkownik przeznaczył na jacht turystyczny (`scripts/blender/supercapital_tn_sport/`).
+- Trzecia propozycja („oko”, nazwa robocza „Argus”; użytkownik 2026-12-22: „nie ptaka - jestem ciekaw co wymyślisz”) jest samym modelem,
+  bez eksportu do gry: `scripts/blender/supercapital_tn_oko/`. Linie w `oko_linie.py` (szyny co przekrój x), części: `powieki` (pancerz,
+  ściany oka, dno, zadziory), `teczowka` (reaktor, mostek), `wnetrze` (pokład startowy, przewody), `rufa`, `bron`, `detal`. Warsztat, wieże
+  i silniki bierze z `supercapital_tn`, więc zmiana tam zmienia oba okręty. Podgląd: `scena.py -- widoki=dziob,gora`, plansza: `plansza.py`.
+- W GRZE: F2 → „Okręt gracza” → Aquila → Zastosuj (przeładowanie strony) albo panel flot (G). Przełącznik jest tymczasowy: czeka na
+  ocenę „ptaka” i docelowy sposób zmiany okrętu (reguła `superbronie-gry`).
+- Superlasera nie ma (superlasery tylko u Marsa). Kształty okrętu są opływowe: bez nóg i wsporników na zewnątrz.
+
+## Model
+
+- Generator: moduły `scripts/blender/supercapital_tn/` (kształty z krzywych w `linie.py` i `powierzchnie.py`, części: `skrzydla`,
+  `kadlub`, `biodra`, `rdzen`, `galerie`, `nadbudowka`, `spod`, `naped`, `uzbrojenie`, `detal`; całość składa `okret.py`, scenę
+  i ujęcia `scena.py`). 1 j. = 1 j. gry, +X dziób, +Y lewa burta, +Z góra, 1755 × 698 × 395 j. Lampki: czerwone lewa, zielone prawa.
+- Trójkąty: pełny 364 tys., poziomy z brył 19,5 tys. i 5,7 tys. — składa je ten sam generator, nie odchudzanie.
+
+## Eksport do gry
+
+- `python scripts/blender/supercapital_tn/eksport_gry.py [etap…]`: `narzedzia` → `plyty` → `konstrukcja` → `pelny` (~2 min) →
+  `rzadki` (~7 min) → `dopisz` (ze ściankami) → `lod` → `gra`. Robocze w `.tmp/blender/tn-gra/`; pliki gry (`assets/statki-szkielet/supercapital-tn/`,
+  `assets/lod3d/supercapital-tn-lod*.bin`) podmienia dopiero etap `gra`, w całości i w pół minuty — wcześniej gra oraz testy i zrzuty
+  innych sesji czytają stary, spójny zestaw. Nie puszczaj `gra` w trakcie zrzutów z tym okrętem. Po nowym eksporcie płyt albo
+  zmianie gniazd poziomy LOD generuje się od nowa (`gra`) — zależą od podpisu modelu i wież.
+- Warsztat `.tmp/blender/fizyka-wspolne` jest wspólny i nietykany: skrypt robi własną kopię i łata ją funkcją `zmien` (każda łatka
+  sprawdza, że trafia w dokładnie jedno miejsce). Łatki i ich powód są w komentarzach skryptu: podpory płyt, węzły w piórach
+  (`PIORA` — siatka wręg nie wchodzi w cienkie pióra), słupy i pokładniki przez brakującą kolumnę
+  (`SLUPY`, `POKLADNIKI`), widoczność pod skosem (`SKOSY`), czubki (`LUZNE`).
+- ŚCIANKI PŁYT (CAŁA FLOTA): eksport zamyka przeciętą płytę jednym niepłaskim wielokątem. Zwykły podział na trójkąty dawał kliny
+  w gładkiej blasze albo pokrywę na wnęce, a kawałki ścian ginęły przy cięciu. `node scripts/scianki-plyt.mjs <katalog zestawu>
+  <model źródłowy.glb>` dzieli te wielokąty i wstawia łaty tak, żeby okręt wyglądał jak model sprzed cięcia (obraz po naprawie z gry,
+  32 kierunki; `--sucho` — sam pomiar). Samo najmniejsze pole nie wystarcza: na Atlasie zasłaniało wnęki burty, na Bellatorze
+  wyrównywało rowki. Bryły i mocowania zostają, więc szkielet pasuje dalej, a poziomy LOD trzeba policzyć od nowa.
+  Aquila (etap `scianki`) i okręty Marsa (`mars/eksport_gry.py`) robią to same. Atlas, okręty TN i Iron Skull: ręcznie po publikacji
+  z warsztatu, źródło `.tmp/blender/<model>/eksport/<model>.glb`. `scianki_plyt.py` to wersja bez modelu źródłowego (eksport jachtu).
+  Pilnuje `tests/sciankiPlyt.test.mjs`.
+- PIÓRA SPOD POSZYCIA: `osadz` prowadzi grzbiet pióra pod blachą, ale na burcie, która ucieka (skrajne pióro ogona), złota listwa grzbietu
+  i tak przebijała poszycie. Luz sprawdza się pomiarem grzbietu względem powierzchni, z której pióro wychodzi (zapas pod blachą 1,6 j.),
+  a czubek nie może celować w sąsiednie pióro ani krawędź leżeć tuż nad jego wierzchem (przebija go jasną drzazgą).
+- WIDOCZNE BELKI: grę rysuje szkielet rzadki, a belek się nie chowa (obraz = fizyka), więc szpary między piórami pokazywały końcówki
+  belek. Wnętrze, w którym wolno stawiać belki, wyklucza miejsca widoczne z zewnątrz w ponad 2% z 96 kierunków. Wyjątki: nasada
+  szpona dziobu (`SZYJA` — inaczej szpon trzyma się na dwóch belkach) i części na samych czubkach. Miara:
+  `blender --background --factory-startup -P scripts/blender/supercapital_tn/belki_widoczne.py -- [katalog szkieletu] [plik płyt]` —
+  ile pikseli belek widać w ośmiu rzutach i które belki (Aquila 25 tys., Mars 17 tys.).
+- Po eksporcie: `node scripts/okrety-przebicia.mjs` (kilka minut), testy niżej, zrzuty w grze.
+
+## Uzbrojenie, dysze, obraz
+
+- Wieże z generatora (`wieze_gry.py` → `assets/weapons3d/tnGlowna|tnBateria|tnDzialko[_lod1].glb`) mają własną paletę
+  `PALETA_WIEZ_TN` w `wiezeTN.js`; rodziny i wyloty w `src/okrety-szkielet/walka/bronie.js` (zgodność pilnuje `walkaRdzen`).
+- 30 gniazd: 10 dwulufowych wież baterii (grupa 1, w tym 2 na dnie), 2 wieże główne trzylufowe (grupa 2), 8 wyrzutni w grzbiecie
+  z widocznymi pokrywami (grupa 3), 10 działek obrony (4 na dnie). Wieże pokładowe stoją pochylone jak poszycie, dolne w pionie.
+- LUFY GŁÓWNE OPUSZCZAJĄ SIĘ DO −9° (zwykłe Yamato −5°), bo mocowanie jest odchylone o 5° do tyłu: z −5° żadna wieża główna nie sięgała
+  celu prosto przed dziobem (pilnuje `okretTn`). Zakres pochylenia należy do MODELU wieży (`RODZINY_WIEZ[rodzina].katMin / katMax`),
+  nie do karty broni.
+- DYSZE MANEWROWE SĄ SKOŚNE, prostopadłe do opływowego poszycia (prośba użytkownika 2026-12-22; `DYSZE_MODELI` w `modele.js`, reguły
+  `naped-gry` i `silniki`). Obudowa leży w całości na jednej blasze, z dala od złotych krawędzi, a struga omija kadłub i lufy (pilnuje
+  `okretTn`). Boczne dziobowe stoją na tylnej ściance nasady skrzydeł: dalej na skrzydle burta jest cieńsza niż dysza.
+- Strugi główne są niebieskie jak u Atlasa (`paletaMain` w `dysze3D.js`, napęd `atlas`).
+- ZŁOTO I MIEDŹ mają w grze własne farby (`FARBY_GRY` w `eksport_gry.py`, te same w `wiezeTN.js`): metaliczność 0,92 z renderów dawała
+  w czarnym kosmosie ciemny brąz. Samą barwę zmienia się bez liczenia szkieletu: `eksport_gry.py farby lod gra` (pół minuty).
+- Świecące farby okrętu mają kanał zasilania w `kanalSwiatla` (`src/3d/okretySzkielet/zasilanie.js`): `TN • zar_j` idzie z ciągiem
+  silników, `TN • okno_c` gaśnie jak okna. Farba bez kanału świeci stale, dopóki okręt ma prąd (tak ma reaktor).
+
+## Sprawdzenie
+
+- `node --test tests/okretTn.test.mjs` (wieże, gniazda, strzał na wprost, ścianki płyt, dysze skośne), `tests/dolneBaterie`, `tests/lodFloty`, `tests/walkaRdzen`.
+- `node scripts/webgpu/gra-zrzuty.mjs --sceny aquila --query okretGracza=supercapital-tn --out .tmp/aquila` — 26 ujęć: kadłub, silniki,
+  dysze manewrowe w pracy i z bliska, wieże, ogień grup (obie wieże główne muszą strzelić na wprost), rakiety, poziomy detalu, Mars i Atlas obok.

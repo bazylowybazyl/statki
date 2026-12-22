@@ -84,6 +84,7 @@ test('gniazda: ka≈ºdy marker edytora Atlasa ma gniazdo 3D w tym samym miejscu (√
 const GAME_MUZZLES = {
   marsPhobos: [66, [-11, 11]], marsValkyrie: [98, [-20, 20]], marsHydra: [26, [-9, 9]],
   marsFlak: [50, [-5, 5]], marsPd: [25, [0]],
+  tnGlowna: [136.08, [-12.096, 0, 12.096]], tnBateria: [57.5, [-3.9, 3.9]], tnDzialko: [13.5, [0]],
   pirateFang: [51.68, [-5.28, 5.28]], pirateRipper: [162.2, [-25, 0, 25]],
   tempest1: [34, [0]], tempest2: [34, [-5, 5]], vulcan: [45, [0]], helios: [47, [-6, 6]], heavy: [42, [0]],
   armata: [55, [0]], beamC: [48, [0]], beamP: [38, [-6, 6]], ciws1: [22, [0]], ciws2: [22, [0]], heliosPd: [18, [0]],

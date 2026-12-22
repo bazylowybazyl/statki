@@ -35,6 +35,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RenderWorld } from '../../../render/renderWorld.js';
 import { Vector3, Matrix3 } from 'three';
 import { SHIP3D_MAT } from '../meshBuilder3D.js';
+import { farbaWiezyTN } from './wiezeTN.js';
 
 /** Rodzina → nazwa pliku w assets/weapons3d/ (domyślnie nazwa rodziny). */
 export const WEAPON_GLB_FILE = Object.freeze({
@@ -70,7 +71,11 @@ export const WEAPON_GLB_GAME = Object.freeze({
   lance: WEAPON_GLB_AUTO,
   // Promień Śmierci „Gungnir” (2026-10-20, scripts/blender/deathRay.py; wygląd zaakceptowany przez użytkownika): jedna wieża na supercapitalu Terra Nova
   // (Capital, r 64) — LOD0 z góry od zoomu ~1,43, LOD1 (3,4 tys. trójkątów) poniżej ~1,14.
-  deathRay: WEAPON_GLB_AUTO
+  deathRay: WEAPON_GLB_AUTO,
+  // Supercapital Terra Novy (wiezeTN.js): własne farby spoza SHIP3D_MAT, rysuje je tylko nowa gra (wieze3D.js).
+  tnGlowna: WEAPON_GLB_AUTO,
+  tnBateria: WEAPON_GLB_AUTO,
+  tnDzialko: WEAPON_GLB_AUTO
 });
 
 /** LOD wieży w trybie AUTO z promienia sylwetki na ekranie [px] i poprzedniego LOD (histereza; prev < 0 — pierwszy raz). */
@@ -142,7 +147,7 @@ export function weaponPartsFromGltfScene(scene, label = 'GLB') {
     const nor = g.attributes.normal;
     const col = g.attributes.color || null;
     const key = matKey(o.material);
-    let id = SHIP3D_MAT[key];
+    let id = SHIP3D_MAT[key] ?? farbaWiezyTN(key);
     if (id == null) { unknown.add(o.material?.name || '(bez nazwy)'); id = SHIP3D_MAT.PANEL; }
     const a = acc[part] || (acc[part] = { pos: [], nrm: [], uv: [], mat: [], ao: [], idx: [] });
     const base = a.pos.length / 3;

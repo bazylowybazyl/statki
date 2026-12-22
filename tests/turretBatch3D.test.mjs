@@ -78,8 +78,8 @@ test('rodziny: scalone części (pierścień, obudowa, n luf, n wirników), prze
     assert.ok(Math.abs(fa.height - height) < 1e-9, `${fam}: wysokość ${fa.height} ≠ ${height}`);
     assert.ok(fa.index.every((i) => i < fa.vertexCount));
   }
-  assert.equal(WEAPON3D_FAMILIES.length, 33);
-  assert.equal(parts, 103, '82 części + po 3 dla Kła, Rozpruwacza i pięciu wież Marsa');
+  assert.equal(WEAPON3D_FAMILIES.length, 36);
+  assert.equal(parts, 113, '82 części + po 3 dla Kła, Rozpruwacza i pięciu wież Marsa + 10 dla trzech wież supercapitala TN');
   for (const fam of new Set(Object.values(WEAPON3D_FAMILY).filter(Boolean))) assert.ok(WEAPON3D_FAMILIES.includes(fam), fam);
 });
 
