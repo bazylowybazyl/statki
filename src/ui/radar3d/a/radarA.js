@@ -40,8 +40,8 @@ const SYMBOL = 0.86;
  * Symbol dojeżdża tam wykładniczo [s]; między odświeżeniami leci z ostatnią prędkością, więc w locie po prostej nie zostaje w tyle.
  */
 const TAU_WYSOKOSCI = 0.14, TAU_MIEJSCA = 0.12;
-/** Pamięć śladu: narysowana wysokość i miejsce w świecie. */
-const SW = 0, SX = 1, SY = 2;
+/** Pamięć śladu: narysowana wysokość i miejsce w świecie, chwila narodzin (inna — ten sam ślad dla nowego bytu, np. z puli rakiet). */
+const SW = 0, SX = 1, SY = 2, SN = 3;
 /** Poniżej tego ułamka nóżki kontakt leży „na dysku”: bez nóżki. */
 const NA_DYSKU = 0.03;
 /** Pod płaszczyzną: jasność symbolu i nóżki. */
@@ -100,7 +100,8 @@ export function utworzRadarA(geometria = DYSK) {
     for (let i = 0; i < L.length; i++) {
       const t = L[i], cel = scisnijWysokosc(t.sz - O.z);
       let st = stany.get(t);
-      if (!st) { st = new Float64Array(3); stany.set(t, st); st[SW] = cel; st[SX] = t.sx; st[SY] = t.sy; }
+      if (!st) { st = new Float64Array(4); st[SN] = NaN; stany.set(t, st); }
+      if (st[SN] !== t.bornT) { st[SN] = t.bornT; st[SW] = cel; st[SX] = t.sx; st[SY] = t.sy; }
       else if (!plynnie) { st[SX] = t.sx; st[SY] = t.sy; }
       else {
         st[SX] += t.svx * minelo; st[SX] += (t.sx - st[SX]) * gm;

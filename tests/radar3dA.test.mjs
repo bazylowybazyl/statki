@@ -231,6 +231,10 @@ test('A: po odświeżeniu wiązką symbol dojeżdża na nowe miejsce, a w locie 
   assert.ok(rozjazd() > skok * 0.8, 'pierwsza klatka nie przeskakuje');
   for (let i = 0; i < 45; i++) klatka();
   assert.ok(rozjazd() < 0.1, `po 0,75 s: ${rozjazd()}`);
+  // ten sam ślad dla nowego bytu (miejsce puli rakiet użyte ponownie) — od razu na swoim miejscu
+  t.sx = we.okret.x - 0.4 * we.zasieg; t.sy = we.okret.y + 0.2 * we.zasieg; t.bornT = we.czas;
+  klatka();
+  assert.ok(rozjazd() < 1e-6, `nowy byt: ${rozjazd()}`);
 });
 
 test('A: strumień neutralnych przechodzi POD własnym okrętem — środek radaru zostaje widoczny', () => {
