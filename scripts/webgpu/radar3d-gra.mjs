@@ -1,12 +1,13 @@
 // Radar kokpitu w PRAWDZIWEJ GRZE (`gra.html`): przełącznik F2 na żywo, klik w kontakt = namiar, skan X, kółko, orientacja,
 // zgodność z kamerą i koszt rysunku — dla każdego wariantu po kolei na tej samej scenie.
 //   node scripts/webgpu/radar3d-gra.mjs [--warianty 3d-a,3d-b,2d] [--rozm 1600x900] [--start ziemia|terra-nova] [--tlum 140]
-//     [--query …] [--out .tmp/radar-3d/gra]
+//     [--query …] [--limit 240 (s na start gry)] [--out .tmp/radar-3d/gra]
+//   --start terra-nova potrzebuje modeli budynków spoza gita (`dema/budynki-miasta/tn2` i sąsiednie).
 // Mysz i klawisze idą prawdziwymi zdarzeniami przeglądarki (CDP). Zrzuty i `raport.json` → <out>; kod wyjścia 1, gdy coś się
 // nie zgadza, przy błędzie konsoli i przy pipeline'ie skompilowanym w klatce. Podgląd samego obrazu bez gry — `radar3d-podglad.mjs`.
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng, waitFor, writeJson } from './wspolne.mjs';
+import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng, writeJson } from './wspolne.mjs';
 import { readPng, writePng } from './png.mjs';
 
 const args = parseArgs();
@@ -15,6 +16,11 @@ const warianty = String(args.warianty || '3d-a,3d-b,2d').split(',');
 const out = join(repo, args.out || '.tmp/radar-3d/gra');
 const start = args.start === 'terra-nova' ? 'planeta21=ring' : '';
 const tlum = Number(args.tlum ?? 140);
+if (start && !existsSync(join(repo, 'dema/budynki-miasta/tn2'))) {
+  console.error('Ring Terra Novy potrzebuje modeli budynków, których nie ma w gicie (dema/budynki-miasta/{ccg,lz,modele,tn,tn2,…}, .gitignore).\n'
+    + 'W osobnym drzewie roboczym SKOPIUJ je z głównego folderu — dowiązanie katalogu przy usuwaniu drzewa skasuje oryginały.');
+  process.exit(2);
+}
 mkdirSync(out, { recursive: true });
 
 const { server, base } = await startVite(5630 + Math.floor(Math.random() * 60));
@@ -68,6 +74,7 @@ async function przelacz(v) {
   const p = await json(`(() => { const e = document.querySelector('${b}'); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
   await klik(p[0], p[1]);
   await klatki(3);
+  if (!raport.panel) { raport.panel = 'panel-f2.png'; await screenshotPng(cdp, join(out, raport.panel)); }
   await klawisz('F2');
   await klatki(3);
   const st = await json(`${R3}.stan()`);
@@ -76,27 +83,43 @@ async function przelacz(v) {
 
 /** Czasy rysunku i kroku śledzenia zbierane na stronie w każdej klatce (średnia — zegar Chrome ma krok 0,1 ms). */
 const POMIAR = `(() => {
-  const w = ${R3}.widok(), P = window.__pomiarRadaru = { rys: [], krok: [], klatek: 0, wl: false };
+  const w = ${R3}.widok(), P = window.__pomiarRadaru = { rys: [], krok: [], wl: false };
   const k0 = w.klatka, r0 = w.render;
-  w.klatka = function (...a) { const r = k0.apply(this, a); if (P.wl) { P.klatek++; if (r) P.rys.push(this.stats.drawMs); } return r; };
+  w.klatka = function (...a) { const r = k0.apply(this, a); if (P.wl && r) P.rys.push(this.stats.drawMs); return r; };
   w.render = function (...a) { if (window.__tlumRadaru) window.__tlumRadaru(a[3]); const r = r0.apply(this, a); if (P.wl) { P.krok.push(this.stats.stepMs); if (!this.obraz) P.rys.push(this.stats.drawMs); } return r; };
   return true;
 })()`;
 const sr = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
+/** Rozkład czasów: średnia z 95% najkrótszych (jeden przestój zajętego komputera nie zmienia obrazu), p95 i maksimum osobno. */
+const rozklad = (a) => {
+  const s = a.slice().sort((x, y) => x - y), k = Math.max(1, Math.ceil(s.length * 0.95)), z = (v) => +(v || 0).toFixed(3);
+  return { ms: z(sr(s.slice(0, k))), p95: z(s[k - 1]), maks: z(s[s.length - 1]) };
+};
 /** Koszt przez \`ms\` czasu: stojąca kamera albo obrót kamery wolnej co klatkę. */
 async function koszt(ms, obrot) {
   if (obrot) await json(`${G}.kamera({ tryb: 'wolna', az: 0, kat: 40 })`);
-  const p = await json(`(async () => { const P = window.__pomiarRadaru; P.rys.length = P.krok.length = 0; P.klatek = 0; P.wl = true; const t0 = performance.now(); let a = 0;
-    while (performance.now() - t0 < ${ms}) { ${obrot ? `a += 0.6; ${G}.kamera({ tryb: 'wolna', az: a % 360, kat: 40 });` : ''} await new Promise(requestAnimationFrame); }
-    P.wl = false; return { rys: P.rys, krok: P.krok, klatek: P.klatek, s: (performance.now() - t0) / 1000 }; })()`, ms + 30000);
+  const p = await json(`(async () => { const P = window.__pomiarRadaru; P.rys.length = P.krok.length = 0; P.wl = true; const t0 = performance.now(); let a = 0, klatek = 0;
+    while (performance.now() - t0 < ${ms}) { ${obrot ? `a += 0.6; ${G}.kamera({ tryb: 'wolna', az: a % 360, kat: 40 });` : ''} await new Promise(requestAnimationFrame); klatek++; }
+    P.wl = false; return { rys: P.rys, krok: P.krok, klatek, s: (performance.now() - t0) / 1000 }; })()`, ms + 30000);
   if (obrot) { await json(`${G}.kamera({ tryb: 'zablokowana', przes: [0, 0, 0] })`); await czekaj(700); }
-  const s = p.rys.slice().sort((a, b) => a - b);
-  return { rysunekMs: +sr(p.rys).toFixed(3), p95Ms: +(s[Math.floor(s.length * 0.95)] || 0).toFixed(3), krokMs: +sr(p.krok).toFixed(3), rysunkowNaS: +(p.rys.length / p.s).toFixed(1), klatekNaS: +(p.klatek / p.s).toFixed(1) };
+  const r = rozklad(p.rys);
+  return { rysunekMs: r.ms, p95Ms: r.p95, maksMs: r.maks, krokMs: rozklad(p.krok).ms, rysunkowNaS: +(p.rys.length / p.s).toFixed(1), klatekNaS: +(p.klatek / p.s).toFixed(1) };
 }
 
 try {
   await cdp.send('Page.navigate', { url: `${base}/gra.html?${[start, args.query].filter(Boolean).join('&')}` });
-  if (!(await waitFor(cdp, `(() => { const g = ${G}; if (g?.error) throw new Error(g.error); return !!g?.ready; })()`, 240000, 500))) throw new Error('gra nie wstała');
+  // start gry z etapami z kurtyny: nieudany start mówi, na czym stanął
+  const t0 = Date.now(), limit = 1000 * (Number(args.limit) || 240);
+  for (let etap = ''; ;) {
+    let q = null;
+    try { q = JSON.parse(await evaluate(cdp, `JSON.stringify({ ready: !!${G}?.ready, blad: ${G}?.error ? String(${G}.error) : '', etap: document.getElementById('kurtyna-tekst')?.textContent || '' })`, 60000)); } catch { /* strona się ładuje */ }
+    const s = Math.round((Date.now() - t0) / 1000);
+    if (q?.blad) throw new Error(`gra: ${q.blad}`);
+    if (q && q.etap !== etap && !q.ready) { etap = q.etap; console.log(`  ładowanie ${s} s: ${etap}`); }
+    if (q?.ready) { raport.ladowanieS = s; console.log(`  gra gotowa po ${s} s`); break; }
+    if (Date.now() - t0 > limit) throw new Error(`gra nie wstała w ${limit / 1000} s — etap „${etap}”`);
+    await sleep(500);
+  }
   await czekaj(800);
   const domyslny = (await json(`${R3}.stan()`)).wariant;
   if (domyslny !== '3d-a') zle(`domyślny wariant ${domyslny}`);
@@ -125,8 +148,10 @@ try {
     // skan X prawdziwym klawiszem: fala na radarze, kontakty namalowane, gdy do nich dojdzie
     const ping0 = await json(`${R3}.widok().tracker.ping.serial`);
     await klawisz('KeyX');
-    await az(`${R3}.widok().tracker.ping.active && ${R3}.widok().tracker.ping.serial !== ${ping0} && ${R3}.widok().tracker.ping.r > 4500`, 3000);
-    await json(`${G}.ustaw({ pauza: true })`); await klatki(6);
+    // pauza w klatce, w której fala minie 4,5 km (warunek na stronie — z narzędzia fala zdążyłaby uciec)
+    await json(`new Promise((ok) => { const t0 = performance.now(); (function klatka() { const p = ${R3}.widok().tracker.ping;
+      if ((p.active && p.serial !== ${ping0} && p.r > 4500) || performance.now() - t0 > 3000) { ${G}.ustaw({ pauza: true }); ok(p.r); } else requestAnimationFrame(klatka); })(); })`);
+    await klatki(6);
     await zrzut(`${v}-2-skan`);
     await json(`${G}.ustaw({ pauza: false })`); await czekaj(1200);
     const wykryte = await json(`${IF}.stan().skaner.wykryte.map((q) => q.klucz)`);
@@ -145,7 +170,10 @@ try {
         await klik(p.x, p.y, 250);
         await klatki(4);
         const n = await json(`${IF}.stan().namiar`);
-        wyn.klik.push({ cel: q.nazwa, namiar: n.id === q.id });
+        // znacznik namiaru w świecie = rzut celu, oba czytane w tej samej chwili (kamera bywa jeszcze w ruchu)
+        const roz = await json(`(() => { const c = ${IF}.stan().nakladka.celPx, r = ${IF}.rzut('${q.klucz}'); return c && r && !c.krawedz && r.depth > 0 ? Math.max(Math.abs(c.x - r.x), Math.abs(c.y - r.y)) : null; })()`);
+        wyn.klik.push({ cel: q.nazwa, namiar: n.id === q.id, znacznikPx: roz === null ? null : +roz.toFixed(3) });
+        if (roz > 0.5) zle(`${v}: znacznik namiaru ${q.nazwa} o ${roz.toFixed(2)} px od rzutu celu`);
         if (n.id !== q.id) zle(`${v}: klik w ${q.nazwa} (${q.id}) → namiar ${n.id}`);
       }
       if (!symbole.some((q) => q.id === `okret-${idZly}`)) zle(`${v}: przemytnika nie ma na radarze`);
@@ -179,6 +207,8 @@ try {
         if (i === 0) await zrzut(`${v}-4-${orient[0].toLowerCase()}`);
       }
       wyn.orientacja = orient;
+      const fokus = await json(`document.getElementById('cockpit-ui-host').shadowRoot.activeElement?.id || ''`);
+      if (fokus) zle(`${v}: po kliknięciu fokus został na przycisku ${fokus} (Enter przestawiałby radar)`);
       if (orient.join() !== 'H-UP,N-UP,KAMERA') zle(`${v}: przycisk orientacji ${orient}`);
       await mysz('mouseMoved', W / 2, H * 0.2);
 
@@ -257,7 +287,7 @@ try {
   await server.close();
 }
 for (const [v, q] of Object.entries(raport.warianty)) {
-  const w = (k) => (k ? `stoi ${k.stoi.rysunekMs} ms × ${k.stoi.rysunkowNaS}/s, obrót kamery ${k.obrot.rysunekMs} ms (p95 ${k.obrot.p95Ms}), krok śledzenia ${k.stoi.krokMs} ms` : '—');
+  const w = (k) => (k ? `stoi ${k.stoi.rysunekMs} ms × ${k.stoi.rysunkowNaS}/s, obrót kamery ${k.obrot.rysunekMs} ms (p95 ${k.obrot.p95Ms}, maks. ${k.obrot.maksMs}; gra ${k.obrot.klatekNaS} kl/s), krok śledzenia ${k.stoi.krokMs} ms` : '—');
   console.log(`${v.padEnd(5)} zwykła scena: ${w(q.koszt)}\n      tłok (${q.sladyTlok ?? 0} śladów): ${w(q.kosztTlok)}`);
 }
 console.log(raport.zle.length ? `NIE PRZESZŁO (${raport.zle.length})` : 'OK');

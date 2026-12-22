@@ -5,6 +5,7 @@ import { utworzRadarA } from '../src/ui/radar3d/a/radarA.js';
 import { elipsa, katNaEkranie, koloWDysku, naDysk, rzutuj, scisnijWysokosc, ustawRzut } from '../src/ui/radar3d/a/rzut.js';
 import { granice, szerNapisu, utworzUklad } from '../src/ui/radar3d/a/uklad.js';
 import { ustawKadr, utworzWejscie } from '../src/ui/radar3d/kontrakt.js';
+import { RADAR_RGB } from '../src/ui/radar/radarConfig.js';
 import { radarAffRgb } from '../src/ui/radar/radarSymbols.js';
 import { PlotnoCiche, PlotnoTestowe, sprawdzKontrakt, widokSceny } from './helpers/radar3dKontrakt.mjs';
 
@@ -121,10 +122,14 @@ test('A: napisy nie nachodzą na siebie, stoją w kopule, omijają to, co zasło
 
 /** Płótno zapisujące prostokąty (nóżki, kropki) z barwą wypełnienia. */
 class Spis extends PlotnoTestowe {
-  constructor() { super(); this.prost = []; this.wypelnione = []; }
+  constructor() { super(); this.prost = []; this.wypelnione = []; this.wypelnienia = []; }
   beginPath() { this.prost = []; }
   rect(x, y, w, h) { super.rect(x, y, w, h); this.prost.push({ x, y, w, h }); }
-  fill() { super.fill(); for (const p of this.prost) this.wypelnione.push({ ...p, barwa: this.fillStyle }); }
+  fill() {
+    super.fill();
+    this.wypelnienia.push({ barwa: this.fillStyle, prostokatow: this.prost.length });
+    for (const p of this.prost) this.wypelnione.push({ ...p, barwa: this.fillStyle });
+  }
 }
 const klatkaA = (scena) => {
   const w = widokSceny(utworzRadarA, scena), ctx = new Spis();
@@ -173,6 +178,15 @@ test('A: tłum neutralnych to kropki bez nóżek, przemytnik (cel misji) ma nó�
   } finally { PlotnoCiche.prototype.fillText = stary; }
   assert.ok(podKursorem.some((t) => /km · Δz/.test(t)));
   assert.ok(!podKursorem.includes(zly.nazwa));
+});
+
+test('A: strumień neutralnych przechodzi POD własnym okrętem — środek radaru zostaje widoczny', () => {
+  const { ctx, we } = klatkaA('tlok');
+  const okret = ctx.wypelnienia.findIndex((q) => q.barwa.startsWith('rgba(206, 238, 255'));
+  const kropki = ctx.wypelnienia.map((q, i) => (q.prostokatow > 20 && q.barwa.startsWith(`rgba(${RADAR_RGB.neutral}`) ? i : -1)).filter((i) => i >= 0);
+  assert.ok(okret > 0 && kropki.length > 0, `okręt ${okret}, partie kropek ${kropki.length}`);
+  assert.ok(Math.max(...kropki) < okret);
+  assert.ok(we.slady.length > 100);
 });
 
 test('A: namierzony i cel misji poza zasięgiem mają grot na skraju dysku i są klikalne', () => {

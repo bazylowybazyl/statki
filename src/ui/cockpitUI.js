@@ -728,8 +728,9 @@ export class CockpitUI {
     });
     this.bindKnob();
 
-    this.els.rdRange?.addEventListener('click', () => this.cycleRadarRange(1, true));
-    this.els.rdOrient?.addEventListener('click', () => this.toggleRadarOrient());
+    // blur: przycisk z fokusem łapałby potem klawisze gry (Enter = TRAVEL TO przestawiałby też radar)
+    this.els.rdRange?.addEventListener('click', (event) => { this.cycleRadarRange(1, true); event.currentTarget.blur(); });
+    this.els.rdOrient?.addEventListener('click', (event) => { this.toggleRadarOrient(); event.currentTarget.blur(); });
     this.els.radarCanvas?.addEventListener('click', event => this.selectRadarContact(event));
     this.els.radarCanvas?.addEventListener('wheel', event => {
       event.preventDefault();

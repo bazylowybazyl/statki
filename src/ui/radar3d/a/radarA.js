@@ -7,9 +7,9 @@
 //   rzut.js — rzut i jego odwrotność, skala wysokości (czysty)      dysk.js — szkło, okręgi, podziałka, kurs, własny okręt
 //   podklad.js — Słońce, planety, ring, pas, fala skanu             uklad.js — miejsce symboli i napisów w kopule (czysty)
 //
-// KOLEJNOŚĆ: szkło → podkład → kontakty pod płaszczyzną → okręgi (idą NAD nimi) → fala, podziałka, kurs, własny okręt →
-// kontakty nad płaszczyzną → wyróżnione (cel misji, namiar) → zniszczone → kursor → napisy. W każdej grupie od tyłu dysku
-// do przodu; dalsza strona jest nieco mniejsza i ciemniejsza.
+// KOLEJNOŚĆ: szkło → podkład → kontakty pod płaszczyzną → okręgi (idą NAD nimi) → fala, podziałka, kurs → neutralni nad
+// płaszczyzną → własny okręt → wrogowie i swoi nad płaszczyzną → wyróżnione (cel misji, namiar) → zniszczone → kursor →
+// napisy. W każdej grupie od tyłu dysku do przodu; dalsza strona jest nieco mniejsza i ciemniejsza.
 //
 // TŁUM (ruch przy ringu, 100+ neutralnych): im więcej neutralnych w zasięgu, tym mniejsze ich symbole, a od połowy
 // przejścia `TLUM` są kropkami bez nóżek — zostaje widoczny układ pasów i wysokości, a wróg, swój, namierzony i cel misji
@@ -312,12 +312,12 @@ export function utworzRadarA(geometria = DYSK) {
     ctx.stroke();
   }
 
-  function symbole(ctx, we, pod) {
-    kropki(ctx, we, pod);
+  /** Symbole po jednej stronie płaszczyzny: tło (neutralni, wraki) osobno od wrogów i swoich. */
+  function symbole(ctx, we, pod, tlo) {
     const T = we.tune ? we.tune.newContactSec : 1.1;
     for (let k = 0; k < n; k++) {
       const P = pula[kolej[k]];
-      if (P.grupa === WAZNY || P.kropka || P.pod !== pod) continue;
+      if (P.grupa === WAZNY || P.kropka || P.pod !== pod || (P.grupa === TLO) !== tlo) continue;
       const t = P.slad;
       rysujSymbol(ctx, we, P, (pod ? POD.symbol : 1) * (P.grupa === TLO && !t.classified ? 0.75 : 1.12));
       // świeży wrogi okręt: rozchodzący się pierścień
@@ -569,14 +569,18 @@ export function utworzRadarA(geometria = DYSK) {
       dysk.tlo(ctx, r, we, linia);
       rysujPodklad(ctx, r, we, c, s, linia);
       nozki(ctx, true);
-      symbole(ctx, we, true);
+      kropki(ctx, we, true);
+      symbole(ctx, we, true, true);
+      symbole(ctx, we, true, false);
       dysk.siatka(ctx, r, we, linia);
       rysujFale(ctx, r, we, c, s, u);
       dysk.podzialka(ctx, r, K, c, s, linia, font);
       dysk.kurs(ctx, r, we, linia);
       nozki(ctx, false);
-      dysk.okret(ctx, r, we);
-      symbole(ctx, we, false);
+      kropki(ctx, we, false);
+      symbole(ctx, we, false, true);
+      dysk.okret(ctx, r, we);   // po ruchu neutralnym: strumień statków przy ringu nie zasłania własnego okrętu
+      symbole(ctx, we, false, false);
       wyroznione(ctx, we);
       zniszczone(ctx, we, c, s);
       podKursorem(ctx, we);
