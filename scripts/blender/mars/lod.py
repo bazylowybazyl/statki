@@ -7,6 +7,7 @@ from mathutils import Vector
 
 from stocznia import SKALA, SRODEK, NOS, prostokat, sekcje, siatka
 from klin import START, przekroj
+from naped import obrys_dyszy, ramka_dyszy
 
 
 def _graniastoslup(dol, gora, kolor):
@@ -50,27 +51,18 @@ def _uprosc(czesc, lod):
 
 
 def _dysza(pivot, lod):
-    # Listki dyszy tworzą zamknięty wieniec. Zastępujemy cały zestaw rozchylonym
-    # kołnierzem i cofniętą tarczą plazmy, by nie usuwać pojedynczych sektorów.
     x, y, z = pivot
-    n = 16 if lod == 1 else 8
-    def obwod(dx, r):
-        return _kolo(Vector((x+dx,y,z)), Vector((0,r,0)), Vector((0,0,r)), n)
-    for a, b, r, r2, mat in ((38, 89, 49, 56, 'grafit'), (31, 40, 32, 32, 'dysza')):
-        yield _graniastoslup(obwod(a, r), obwod(b, r2), mat)
+    n = 3 if lod == 1 else 1
+    def blok(a, b, szer, wys, rog, mat):
+        return _graniastoslup(obrys_dyszy(x+a, y, z, szer, wys, rog, n),
+                              obrys_dyszy(x+b, y, z, szer, wys, rog, n), mat)
+    yield blok(38, 99, 39, 57, 14, 'grafit')
+    yield blok(13, 40, 25, 65, 9, 'dysza')
     if lod == 1:
-        yield _graniastoslup(obwod(50, 55), obwod(56, 55), 'tytan')
-        yield _graniastoslup(obwod(25, 8), obwod(34, 10), 'stal')
-    # Czoło rygli w pełnym modelu wystaje o 1,6 j. przed początek dyszy.
-    obrys = [(-1.6, 46), (39, 49), (39, 30), (-1.6, 39)]
-    punkty = [v for a,r in obrys for v in obwod(a,r)]
-    sciany = []
-    for j in range(len(obrys)):
-        a, b = j*n, ((j+1) % len(obrys))*n
-        for i in range(n):
-            k = (i+1) % n
-            sciany.append((a+i, a+k, b+k, b+i))
-    yield punkty, sciany, 'stal', 0
+        yield blok(64, 76, 44, 60, 17, 'tytan')
+        yield blok(11, 14, 7, 48, 4, 'stal')
+    profil = [(x-1.6, 36, 82, 18), (x+44, 39, 56, 15), (x+44, 23, 50, 8), (x-1.6, 28, 74, 10)]
+    yield (*ramka_dyszy(y, z, profil, n), 'stal', 0)
 
 
 def _sylwetka(nazwa, pivot):

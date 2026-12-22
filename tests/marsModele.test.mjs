@@ -5,6 +5,7 @@ import { MASTER_WEAPONS } from '../src/data/weapons.js';
 import { RODZINA_BRONI, RODZINY_WIEZ, skalaWiezy } from '../src/okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../src/okrety-szkielet/walka/gniazda.js';
 import { POZA_FLOAT } from '../src/okrety-szkielet/plyty/plyty.js';
+import { STRUGA_LOTU } from '../src/okrety-szkielet/lot.js';
 import { WEAPON3D_FAMILY, buildWeapon3D, weapon3DScale } from '../src/3d/ships3d/weapons/weapons3D.js';
 import { DyszeObraz, DyszeOkretu } from '../src/3d/okretySzkielet/dysze3D.js';
 import { Turret2D } from '../src/vfx/turret2D.js';
@@ -77,19 +78,51 @@ test('Mars — widoczne podstawy wież oraz dwie strugi ARES przypięte do silni
     for (const g of dy.glowne) {
       assert.match(M.nazwa[g.plyta], /^czesc__silnik-/);
       const [x, y, z] = g.p.map((v, i) => v + d.com[i]);
-      assert.ok(Math.abs(x + 775) < 0.1 && Math.abs(Math.abs(y) - 103.77) < 0.1 && Math.abs(z - 19.615) < 0.1);
-      assert.ok(Math.abs(g.r - 24.678) < 0.01);
+      assert.ok(Math.abs(x + 775) < 0.1 && Math.abs(Math.abs(y) - 103.77) < 0.1 && Math.abs(z - 12.655) < 0.1);
+      assert.ok(Math.abs(g.r - 17.717) < 0.01);
+      assert.equal(g.proporcja, 74 / 28);
+      // Ramka przy krawędzi wylotu ma proste boki i łuk w każdym narożu.
+      const P = d.glb.partie.find(p => p.material.name === 'Mars • lod');
+      let ry = 0, rz = 0, narozniki = 0;
+      for (let i = 0; i < P.obj.length; i++) {
+        if (P.obj[i] !== g.plyta || P.pos[i * 3] > g.p[0] + 5) continue;
+        const u = P.pos[i * 3 + 1] - g.p[1], v = P.pos[i * 3 + 2] - g.p[2];
+        ry = Math.max(ry, Math.abs(u));
+        rz = Math.max(rz, Math.abs(v));
+        if (Math.abs(u) > 0.88 * g.r && Math.abs(v) > 0.94 * g.r * g.proporcja)
+          narozniki |= 1 << ((u > 0 ? 1 : 0) + (v > 0 ? 2 : 0));
+      }
+      assert.ok(Math.abs(ry - g.r) < 0.1 && Math.abs(rz - g.r * g.proporcja) < 0.1);
+      assert.equal(narozniki, 15, 'wszystkie rogi ramki wychodzą poza elipsę wpisaną w wylot');
     }
-    function klatka() {
-      obraz.poczatek([0, 0, -1]);
-      obraz.dodaj(dy, { pos: [0, 0, 0], R: [1, 0, 0, 0, 1, 0, 0, 0, 1] });
+    function klatka(R = [1, 0, 0, 0, 1, 0, 0, 0, 1]) {
+      obraz.poczatek();
+      obraz.dodaj(dy, { pos: [0, 0, 0], R });
       obraz.koniec();
     }
     klatka();
     assert.equal(obraz.n, 2);
     const a = obraz.dane;
+    const G = obraz.geo.getAttribute('iJetG');
+    const przekroj = i => [G.getX(i), G.getY(i), G.getZ(i), G.getW(i)];
+    const proporcja = Math.fround(74 / 28);
+    for (let i = 0; i < 2; i++) assert.deepEqual(przekroj(i), [0, 0, 1, proporcja]);
     assert.equal(a[4], -1, 'obie dysze kierują strugę ku rufie');
     assert.ok(a[14] > a[12] && a[20] > a[21] && a[21] > a[22], 'fioletowy rdzeń i pomarańczowy brzeg');
+    dy.ciag = STRUGA_LOTU.pelny;
+    klatka();
+    const dlugosc = a[3], szerokosc = a[6];
+    assert.ok(szerokosc >= a[7] && szerokosc < 1.65 * a[7], 'wąski płaszcz wokół wylotu Marsa');
+    dy.ciag = STRUGA_LOTU.dopalacz;
+    klatka();
+    assert.ok(a[3] > dlugosc, 'dopalacz wydłuża strugę');
+    assert.equal(a[6], szerokosc, 'dopalacz zachowuje przekrój');
+    const b = POZA_FLOAT * dy.glowne[0].plyta;
+    poza[b + 5] = poza[b + 10] = 0;
+    poza[b + 6] = -1; poza[b + 9] = 1;
+    klatka([0, -1, 0, 1, 0, 0, 0, 0, 1]);
+    assert.deepEqual(przekroj(0), [1, 0, 0, proporcja], 'obrót płyty i okrętu przenosi pion szczeliny');
+    assert.deepEqual(przekroj(1), [0, 0, 1, proporcja], 'przechył jednej dyszy nie obraca drugiej');
     ok.stan.stan[dy.glowne[0].plyta] = 1;
     klatka();
     assert.equal(obraz.n, 1, 'oderwanie gasi tylko własną strugę');

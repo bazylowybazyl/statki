@@ -2,13 +2,36 @@
 
 from math import cos, sin, tau
 
-from stocznia import belka, box, bryla, cyl, grupa, kratka, luk, panel, plyta, prostokat, szczelina, sekcje
+from stocznia import belka, box, bryla, cyl, grupa, kratka, luk, panel, plyta, prostokat, szczelina, sekcje, wyciagnij
 from profil import profiluj
 
 
 KOLEKCJA = 'Napęd główny'
 GRZBIET = 147
-OS_DYSZY = 6
+OS_DYSZY = -5
+
+
+def obrys_dyszy(x, y, z, szer, wys, rog, n):
+    """Przekrój w płaszczyźnie YZ. Cztery proste boki i ćwiartki okręgu na narożach."""
+    punkty = []
+    for i, (sy, sz) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        for j in range(n+1):
+            a = (i + j/n)*tau/4
+            punkty.append((x, y + sy*(szer-rog) + rog*cos(a), z + sz*(wys-rog) + rog*sin(a)))
+    return punkty
+
+
+def ramka_dyszy(y, z, profil, n):
+    """Zamknięty płaszcz. Profil biegnie po obudowie i wraca wewnątrz dyszy."""
+    vs = [v for x, sy, sz, rog in profil for v in obrys_dyszy(x, y, z, sy, sz, rog, n)]
+    fs = []
+    w = 4*(n+1)
+    for i in range(len(profil)):
+        a, b = i*w, (i+1)*w % len(vs)
+        for j in range(w):
+            k = (j+1) % w
+            fs.append((a+j, a+k, b+k, b+j))
+    return vs, fs
 
 
 def _skos(x, y):
@@ -24,7 +47,7 @@ def _przesun(czesci, przyrost, od=0):
 
 def _obramowanie(s, burta):
     """Głęboka wnęka z oprawą wokół kołnierza i pancerzem pod wylotem."""
-    grupa(KOLEKCJA, 'Grodź silnika • ' + burta, (289, 164*s, 6))
+    grupa(KOLEKCJA, 'Grodź silnika • ' + burta, (289, 164*s, OS_DYSZY))
 
     def przekroj(x0, x1, yz, mat, b):
         n = len(yz)
@@ -37,88 +60,75 @@ def _obramowanie(s, burta):
                          (151, 92), (94, 92)], 'wnetrze', 1.5)
     przekroj(263, 305, [(99, -78), (116, -78), (116, 55),
                          (129, 83), (129, 93), (99, 93)], 'grafit', 1)
-    przekroj(252, 298, [(105, -81), (207, -81), (215, -64), (197, -57),
-                         (121, -57), (105, -63)], 'grafit', 1.35)
+    przekroj(252, 298, [(105, -88), (207, -88), (215, -70), (197, -62),
+                         (181, -77), (147, -77), (121, -62), (105, -68)], 'grafit', 1.35)
     przekroj(276, 318, [(213, -50), (226, -46), (226, 31), (208, 43),
                          (208, 38), (218, 16), (218, -18)], 'stal', .7)
-    for k in range(16):
-        def punkt(r, t):
-            a = tau * (k+t) / 16
-            return (164+r*cos(a), OS_DYSZY+r*sin(a))
-        przekroj(281, 293, [punkt(54, -.48), punkt(61, -.48),
-                             punkt(61, .48), punkt(54, .48)],
-                 'stal' if k%4 else 'tytan', .5)
+    # Boczne prowadnice flanszy zostawiają miejsce na proste ścianki silnika.
+    for y in (119, 209):
+        box(289, s*y, OS_DYSZY, 19, 9, 96, 'stal', .7, 2)
+        for z in (-36, -12, 12, 36):
+            box(280, s*y, OS_DYSZY+z, 6, 11, 12, 'tytan', .5, 1)
     for y in (119, 204):
         box(254, s*y, -71, 9, 12, 12, 'tytan', .7, 2)
-    for z in (-74, -69, -64):
-        box(251, s*163, z, 3.5, 65, 2.8, 'stal', .35)
-    for y in (136, 158, 180):
+    for z in (-85, -80):
+        box(251, s*164, z, 3.5, 65, 2.8, 'stal', .35)
+    for y in (129, 141):
         box(277, s*y, 70, 38, 7, 16, 'grafit', .6, 2)
-    box(280, s*139, 80, 43, 61, 17, 'ciemny', 1, 4)
-    box(258, s*143, 81, 5, 38, 8, 'stal', .6, 1)
-    for y in (133, 138, 143):
+    box(280, s*134, 80, 43, 51, 17, 'ciemny', 1, 4)
+    box(258, s*136, 81, 5, 38, 8, 'stal', .6, 1)
+    for y in (131, 136, 141):
         box(255, s*y, 81, 2, 2.7, 2, 'bialy', .2)
 
 
 def _dysza(y, z, burta):
-    """Otwarty wylot. Profil każdego listka biegnie od krawędzi do gardzieli."""
+    """Wysoki wylot o prostych bokach. Szerokość 56, wysokość 148, promień naroży 10."""
     grupa(KOLEKCJA, 'Dysza • ' + burta, (212, y, z))
 
-    def os(x, r, h, m, r2=None, b=.35):
-        cyl(x, y, z, r, h, m, 48, 'X', b, r2)
+    def ramka(profil, mat, faza=.15):
+        bryla(*ramka_dyszy(y, z, profil, 6), mat, faza)
 
-    def segment(profil, alfa, kat, m, faza=.15, n=3):
-        # Zamknięty wycinek bryły obrotowej. Profil to pary (x, r).
-        w = len(profil)
-        vs = []
-        fs = [list(range(w - 1, -1, -1)), list(range(n*w, (n+1)*w))]
-        for i in range(n + 1):
-            a = alfa + kat * (i/n - .5)
-            vs.extend((x, y + r*cos(a), z + r*sin(a)) for x, r in profil)
-            if i:
-                for j in range(w):
-                    u = (i-1)*w + j
-                    v = (i-1)*w + (j+1) % w
-                    fs.append((u, v, v+w, u+w))
-        bryla(vs, fs, m, faza)
+    def blok(x0, x1, szer, wys, rog, mat):
+        wyciagnij(obrys_dyszy(x0, y, z, szer, wys, rog, 6),
+                  obrys_dyszy(x1, y, z, szer, wys, rog, 6), mat, .25)
 
-    # Kołnierz oporowy, zamki i osłona termiczna za pierścieniem.
-    os(304, 53, 28, 'grafit', 58)
-    os(293, 56, 6, 'stal')
-    os(285, 51, 10, 'wnetrze')
-    os(279, 54, 4, 'tytan')
-    os(270, 48, 20, 'stal')
-    os(261, 50, 3, 'nikiel')
-    for i in range(16):
-        a = i*tau/16
-        segment([(265, 47), (283, 47), (284, 54), (273, 54), (265, 51)],
-                a, tau/17, 'grafit' if i%2 else 'ciemny', .4)
-        # Korpus dyszy jest pusty do x=260. Rozchyla się ku rufie.
-        segment([(211, 39), (260, 30), (261, 44), (255, 46), (212, 44)],
-                a, tau/16, 'wnetrze', .09)
-        segment([(212, 43), (259, 44), (257, 47), (251, 48), (213, 46)],
-                a, tau/16*.94, 'stal' if i%4 else 'tytan', .35)
-        segment([(212, 40), (257, 29), (261, 29), (261, 32), (212, 42)],
-                a + tau/32, tau/16*.94, 'grafit', .12)
-        segment([(211, 39), (216, 38), (216, 46.5), (213, 46.5), (211, 45)],
-                a, tau/16*.985, 'tytan', .25)
-        cyl(210.9, y + 42.6*cos(a), z + 42.6*sin(a), 1.05, 1, 'nikiel', 6, 'X', .09)
-        if i%2 == 0:
-            segment([(220, 44), (255, 46), (251, 49), (223, 49)],
-                    a, .115, 'ciemny', .3, 1)
+    def opaska(x0, x1, szer, wys, rog, grubosc, mat):
+        a = (szer, wys, rog)
+        b = (szer-grubosc, wys-grubosc, rog-grubosc)
+        ramka([(x0, *a), (x1, *a), (x1, *b), (x0, *b)], mat, .09)
 
-    # Pierścienie plazmy cofnięte w czeluść, przecięte cienkimi żebrami.
-    os(261, 32, 4, 'szew')
-    for i in range(12):
-        a = i*tau/12
-        for r, dr, m in [(28, 1.6, 'lod'), (24, 4, 'dysza'), (17, 1.2, 'nikiel'), (14, 3, 'dysza')]:
-            segment([(256, r-dr), (260, r-dr), (260, r), (256, r)],
-                    a, tau/12*.946, m, .08, 4)
-        belka((255, y+7*cos(a+tau/24), z+7*sin(a+tau/24)),
-              (255, y+31*cos(a+tau/24), z+31*sin(a+tau/24)), .58, 'stal', 6)
-    os(254, 7.8, 10, 'tytan', 10)
-    os(249, 5.9, 3, 'szew')
-    os(247.5, 4.7, 1.4, 'dysza', b=.12)
+    # Korpus pod skośnym pancerzem, z kołnierzem wpuszczonym w grodź.
+    blok(255, 311, 39, 57, 14, 'grafit')
+    blok(276, 288, 44, 60, 17, 'stal')
+    blok(267, 271, 41, 58, 15, 'tytan')
+    blok(256, 260, 41, 59, 15, 'nikiel')
+    ramka([(212, 34, 80, 16), (222, 36, 79, 17), (256, 39, 56, 15),
+           (259, 25, 50, 9), (228, 25, 65, 9), (211, 28, 74, 10)], 'wnetrze')
+    ramka([(211, 28, 74, 10), (211, 34, 80, 16), (213, 36, 82, 18),
+           (217, 36, 82, 18), (219, 33, 79, 15), (216, 27, 72, 10)], 'tytan', .3)
+    opaska(213, 216, 28, 74, 10, 1.8, 'lod')
+    opaska(219, 222, 27, 71, 10, 2.2, 'stal')
+
+    # Tarcza i ramki plazmy przed pierwszą wręgą. Żar w pionowej szczelinie między szynami.
+    blok(229, 257, 32, 67, 13, 'szew')
+    opaska(226, 230, 24, 64, 9, 2, 'lod')
+    opaska(225, 230, 19, 58, 8, 4, 'dysza')
+    opaska(223, 230, 13, 53, 6, 2, 'nikiel')
+    blok(225, 230, 7, 48, 4, 'dysza')
+    for s in (-1, 1):
+        for v in (-57, -34, -11.5, 11.5, 34, 57):
+            # Okucia na bokach wylotu oraz rygle, które spinają pancerz z komorą.
+            box(214, y+s*32, z+v, 6, 7, 19, 'grafit', .35, 1)
+            cyl(210.9, y+s*32, z+v, 1.05, 1, 'nikiel', 6, 'X', .09)
+            if abs(v) > 50:
+                continue
+            box(233, y+s*36, z+v, 34, 7, 16, 'stal', .5, 2)
+            box(232, y+s*39, z+v, 23, 3, 10, 'ciemny', .4, 1)
+        for v in (-44, -22, 0, 22, 44):
+            box(222, y+s*20, z+v, 10, 16, 1.6, 'grafit', .2)
+        for u in (-12, 0, 12):
+            box(213, y+u, z+s*77, 4.5, 9, 3, 'stal', .25)
+        box(224, y, z+s*61, 8, 3, 14, 'grafit', .2)
 
 
 def _malowanie(wielobok, znak, z0, z1):
@@ -158,7 +168,8 @@ def _dno_gondoli(s, czesci, poczatek):
         if i == poczatek:
             # Górne lico nadal wchodzi pod burtę. Grubość korpusu wzrasta
             # bez odsuwania całej osłony od dolnych rygli.
-            vs = [(x, y, -102 if z-spad(x, y) > -110 else z) for x, y, z in vs]
+            # Wnęka pod dolnym łukiem dyszy do pierwszego załamania płyty.
+            vs = [(x, y, (-111 if x <= 261 else -102) if z-spad(x, y) > -110 else z) for x, y, z in vs]
         czesci[i] = vs, fs, m, b
 
 
@@ -330,7 +341,7 @@ def _gondola(s, burta):
             box(x, s*(y+i), 23.3, w-7, 2, .8, 'ciemny', .15)
 
     # Lejek dyszy wystaje poza tylną krawędź kapy. Zawiasy, podziały
-    # i malowanie podążają za skosem, a przekrój dyszy pozostaje kołowy.
+    # i malowanie podążają za skosem, a dysza zachowuje pionowe boki.
     kapa = sekcje[-1][-1]
     for i, czesc in enumerate(kapa):
         vs, fs, m, b = profiluj(czesc, rdzen=False, profil=_skos, ciecia=ciecia)
