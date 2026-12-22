@@ -2,87 +2,51 @@
 // (planeta i powietrze współobracają się). Składowe osi X, Y, Z kadłuba
 // przenosi przygotujLot. Kąty w radianach, ciśnienie w Pa, strumień w W/m².
 import { powietrze, fala, GAZ } from '../game/planeta21/atmosfera.js';
-import { LOT_LOKALNY } from '../game/planeta21/uklad.js';
+import { LOT_LOKALNY, gestoscPowietrza } from '../game/planeta21/uklad.js';
 import { SKRZYDLO } from './skrzydlaAtlasa.js';
+import { MAX_KAT, wyrownajKadlub } from './obrotKadluba.js';
 
-const DEG = Math.PI / 180;
 const ogranicz = (x, a, b) => x < a ? a : x > b ? b : x;
 const sat = x => ogranicz(x, 0, 1);
 const zbliz = (x, cel, d) => x + ogranicz(cel - x, -d, d);
-export const MAX_KAT = 76 * DEG;
 
-// Po TRAVEL TO zachowujemy pozycję z końca skoku. Dopiero ruch
-// do przodu włącza lot na dziób. Inny ster wybiera zwykły lot poziomy.
-export function oddajStery(p,w) {
-  // Hamowanie rozpoczęte w ruchu lub w trakcie zniżania trwa do
-  // puszczenia S. Dopiero nowy nacisk z zawisu może dać wsteczny.
-  const a=p.stan;
-  if (!w.wstecz) p.hamowanie=false;
-  else if (!p.trzymaS && a.h<=LOT_LOKALNY)
-    p.hamowanie=a.reczny || w.dol || Math.abs(a.vz)>2 || a.vx*a.vx+a.vy*a.vy>4;
-  p.trzymaS=!!w.wstecz;
-  if (!p.stan.przylot) return;
-  if (w.naprzod) rozkazLotu(p,'lot');
-  else if (w.wstecz || w.gora || w.dol || w.lewo || w.prawo || w.bokL || w.bokP)
-    p.stan.przylot = false;
+// Po TRAVEL TO zostawiamy okręt dziobem w stronę planety do pierwszego
+// polecenia. W kontynuuje nurkowanie. R/F wybierają podejście pionowe.
+export function oddajStery(p, s, w) {
+  const a = p.stan;
+  if (!w.wstecz) p.hamowanie = false;
+  else if (!p.trzymaS && a.h <= LOT_LOKALNY)
+    p.hamowanie = a.reczny || w.dol || Math.abs(a.vz)>2 || a.vx*a.vx+a.vy*a.vy>4;
+  p.trzymaS = !!w.wstecz;
+  if (a.naGruncie || a.rozbity) return;
+  const dziob = !!w.dziobGora !== !!w.dziobDol;
+  if (a.przylot) {
+    if (w.naprzod || dziob || w.beczkaL || w.beczkaP) {
+      s.zadanyKat = ogranicz(a.kat, -MAX_KAT, MAX_KAT);
+      a.przylot = false;
+    } else if (w.wstecz || w.gora || w.dol || w.lewo || w.prawo || w.bokL || w.bokP)
+      a.przylot = false;
+  }
+  if (dziob || w.gora || w.dol) p.wyrownanie = false;
+  // Szybowanie wynika z manewru. Samo ustawienie kadłuba w zawisie
+  // nie wyłącza podtrzymania wysokości.
+  if ((w.naprzod && (dziob || s.zadanyKat || a.klapyWl)) ||
+      (dziob && a.vx*a.vx + a.vy*a.vy > 4)) a.reczny = true;
 }
 
-// Rozkazy zboczowe idą do workera raz. Wyjście z trybu nie zeruje pędu.
-export function rozkazLotu(p, co) {
-  if (!p?.aktywna) return false;
-  const a = p.stan;
-  if (a.rozbity || a.naGruncie || a.h > LOT_LOKALNY) return false;
-  if (co === 'lot') {
-    a.przylot = false;
-    a.reczny = !a.reczny;
-    p.wyrownanie = false;
-    a.zadanyKat = a.reczny ? ogranicz(a.kat, -MAX_KAT, MAX_KAT) : 0;
-  } else if (co === 'poziom' && a.przylot) {
-    a.przylot = false;
-  } else if (co === 'poziom' && a.reczny) {
-    a.zadanyKat = 0;
-    p.wyrownanie = true;
-  }
-  else if (co === 'klapy') a.klapyWl = !a.klapyWl;
+// Spacja poziomuje też na orbicie i w zwykłym locie kosmicznym.
+export function rozkazLotu(p, co, s) {
+  const a = p?.aktywna ? p.stan : null;
+  if (a?.rozbity || a?.naGruncie) return false;
+  if (co === 'poziom' && s) {
+    wyrownajKadlub(s);
+    if (a) {
+      a.przylot = false;
+      p.wyrownanie = a.reczny;
+    }
+  } else if (co === 'klapy' && a && a.h <= LOT_LOKALNY && gestoscPowietrza(p.k) > 0) a.klapyWl = !a.klapyWl;
   else return false;
   return true;
-}
-
-export function ustawStery(p, s, w, dt) {
-  const a = p.stan;
-  const ster = Number(!!w.gora) - Number(!!w.dol);
-  if (ster) p.wyrownanie = false;
-  a.zadanyKat = ogranicz(a.zadanyKat + ster * dt * 23 * DEG, -MAX_KAT, MAX_KAT);
-  // S aż do zatrzymania oddaje stery pionowe. Hamulec nie włącza wstecznego
-  // w tej samej chwili, w której pilot przechodzi w zawis.
-  if (w.wstecz && s.ciag > 0 && s.vx*s.vx + s.vy*s.vy + s.vz*s.vz < 1) {
-    a.reczny = false;
-    a.zadanyKat = 0;
-    p.hamowanie = true;
-  }
-}
-
-// Obrót ciała w workerze: kurs wokół pionu, pochylenie wokół poziomej
-// osi poprzecznej, przechył wokół aktualnego dziobu. Pozycja z kwaternionu
-// silnika wraca do kolizji, dysz i obrazu również przy bardzo dużym kącie.
-export function obrocKadlub(p, b, s, poziomuj) {
-  const a = p.stan, m = p.baza;
-  if (a.przylot) {
-    b.angVel.x = b.angVel.y = b.angVel.z = s.omega = 0;
-    return;
-  }
-  const c = Math.cos(a.kurs), f = Math.sin(a.kurs);
-  const cel = a.reczny ? a.zadanyKat : 0;
-  const przechyl = a.reczny ? ogranicz(-0.88 * s.omega + s.przechyl * 0.6, -0.58, 0.58) : 0;
-  const tempo = a.reczny ? 28 * DEG : 62 * DEG;
-  const pochyl = ogranicz((cel - a.kat) * poziomuj, -tempo, tempo);
-  const obrot = ogranicz((przechyl - a.przechyl) * poziomuj, -1.32, 1.32);
-  const x = f*pochyl + p.dx*obrot, y = -c*pochyl + p.dy*obrot;
-  p.obrotZ = p.dz*obrot;
-  const z = s.omega + p.obrotZ;
-  b.angVel.x = m[0]*x + m[3]*y + m[6]*z;
-  b.angVel.y = m[1]*x + m[4]*y + m[7]*z;
-  b.angVel.z = m[2]*x + m[5]*y + m[8]*z;
 }
 
 // Osiowe i poprzeczne obciążenie dużego kadłuba. S/m [m²/kg] oraz
@@ -90,7 +54,10 @@ export function obrocKadlub(p, b, s, poziomuj) {
 // w jednostkach gry. Wektor nośności jest prostopadły do prędkości.
 export function oplyw(p, s, dt) {
   const a = p.stan;
-  const { rho, temp } = powietrze(Math.max(0, a.h), a);
+  // Pod polem siłowym nad gryzem Ziemi jest próżnia.
+  powietrze(Math.max(0, a.h), a);
+  a.rho *= a.wGryzie ? 0 : gestoscPowietrza(p.k);
+  const { rho, temp } = a;
   const v2 = s.vx*s.vx + s.vy*s.vy + s.vz*s.vz;
   const v = Math.sqrt(v2), inv = v > 1e-5 ? 1/v : 0;
   const x = s.vx*inv, y = s.vy*inv, z = s.vz*inv;

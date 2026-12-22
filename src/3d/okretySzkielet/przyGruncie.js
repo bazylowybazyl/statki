@@ -40,7 +40,11 @@ function odBurty(p, srodekWraku, wymiarWraku) {
   return wymiarWraku.w.greaterThan(0).select(wrak,caly);
 }
 
-export function przyGruncie(strugi) {
+// Barwy śladów na gruncie i cienia okrętu: ziemia z krateru po rozbiciu, popiół, ile światła zabiera cień i jego
+// rozmycie [przyrost na metr wysokości, przy ziemi, najmniejsze, największe]. Inne ma `profil.slady` planety.
+const SLADY = { ziemia: [0.18, 0.096, 0.052], popiol: [0.041, 0.028, 0.022], cien: [0.64, 0.61, 0.55], rozmycie: [0.000059, 0.13, 0.11, 0.54] };
+
+export function przyGruncie(strugi, slady = SLADY) {
   const dysze = uniformArray(strugi.miejsca,'vec4');
   const stopy = uniformArray(Array.from({length:4},()=>new Vector4()),'vec4');
   const doStatku = uniform(new Matrix4());
@@ -138,8 +142,8 @@ export function przyGruncie(strugi) {
         const q=lok.xy.sub(uderzenie.xy);
         const koleiny=sin(q.x.mul(0.036).sub(q.y.mul(0.071)).add(sin(q.y.mul(0.022)).mul(3)));
         const ziarno=mikro.mul(1.88).add(koleiny.mul(0.15)).add(1).max(0.17);
-        const barwaZiemi=vec3(0.18,0.096,0.052).mul(sucho).mul(ziarno);
-        const popiol=mix(grunt.mul(0.26).add(vec3(0.041,0.028,0.022).mul(sucho).mul(ziarno)),barwaZiemi,smoothstep(-212,58,d));
+        const barwaZiemi=vec3(...slady.ziemia).mul(sucho).mul(ziarno);
+        const popiol=mix(grunt.mul(0.26).add(vec3(...slady.popiol).mul(sucho).mul(ziarno)),barwaZiemi,smoothstep(-212,58,d));
         const ogien=smoothstep(0.21,0.55,mikro.add(koleiny.mul(0.12))).mul(zar).mul(vec3(1.7,0.155,0.021));
         grunt.assign(mix(grunt,popiol.add(ogien),odkryte));
       });
@@ -152,7 +156,8 @@ export function przyGruncie(strugi) {
       If(stan.w.greaterThan(0),()=>{
         const p=doStatku.mul(vec4(lok,1)).xyz.toVar();
         const kier=doStatku.mul(vec4(slonce,0)).xyz.toVar();
-        const rozmycie=clamp(srodek.z.sub(lok.z).mul(0.000059).add(0.13),0.11,0.54).toVar();
+        const [naMetr,przyZiemi,odR,doR]=slady.rozmycie;
+        const rozmycie=clamp(srodek.z.sub(lok.z).mul(naMetr).add(przyZiemi),odR,doR).toVar();
         const rzut=cienBryly(p,kier,-280,0,15,470,310,151,rozmycie).toVar();
         rzut.assign(max(rzut,cienBryly(p,kier,266,0,0,599,214,106,rozmycie)));
         rzut.assign(max(rzut,cienBryly(p,kier,726,0,-6,314,140,68,rozmycie)));
@@ -177,7 +182,7 @@ export function przyGruncie(strugi) {
           });
         });
         const cien=rzut.mul(mu).mul(stan.w).toVar();
-        grunt.mulAssign(odw(cien.mul(vec3(0.64,0.61,0.55))).mul(odw(ao.mul(0.29).mul(stan.w))).mul(odw(kontakt.mul(0.73))));
+        grunt.mulAssign(odw(cien.mul(vec3(...slady.cien))).mul(odw(ao.mul(0.29).mul(stan.w))).mul(odw(kontakt.mul(0.73))));
       });
       If(stan.y.greaterThan(0).and(wplyw(lok,2100)),()=>{
         const wyrzut=float(0).toVar(), srodekStrugi=float(0).toVar();
@@ -221,7 +226,9 @@ export function przyGruncie(strugi) {
 
   function ustaw(s, czas, macierz, rozstaw, moc, doTeren) {
     const punkt=uderzenie.value;
-    if (s?.rozbity && doTeren && s.nad<8400) {
+    // Falę po rozbiciu na wodzie bierze plusk (`src/3d/plusk/tafla.js`), gdy klej go włączy.
+    // Krater i fale z rdzenia (`src/3d/osrodek/`) zastępują oba ślady.
+    if (s?.rozbity && doTeren && s.nad<8400 && !strugi.ustawienia?.pole && !(s.kontaktWoda && strugi.ustawienia?.bezWody)) {
       punkt.set(s.kontaktX,s.kontaktY,s.kontaktZ,1).applyMatrix4(doTeren);
       const v=Math.sqrt(s.uderzenie*s.uderzenie+s.poslizg*s.poslizg*0.27);
       punkt.z=(s.kontaktWoda?-1:1)*(57+273*sat(v/420));

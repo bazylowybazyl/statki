@@ -1,7 +1,7 @@
 // Prześwit liczony w workerze w metrach, względem statycznej powierzchni
 // (grzbiety pojedynczych fal są wyłącznie w obrazie). Kadłub w ramie P0.
-import { geografia } from '../game/planeta21/uklad.js';
-import { probka } from '../game/planeta21/pole.js';
+import { CIALA_LOTU, geografia, ORBITA, tarcieStop } from '../game/planeta21/uklad.js';
+import { teren } from '../game/planeta21/teren.js';
 import { SKRZYDLO, polozenieSkrzydla, dlugoscKlapy, poczatekKlapy } from './skrzydlaAtlasa.js';
 
 const DEG = Math.PI / 180;
@@ -89,10 +89,13 @@ function skrzydla(p, x, y, z, R, k) {
   }
 }
 
-export const czyWoda = g => (g.teren <= 0 && g.h <= 0) || (g.brt < 0 && g.lodowiec < 0.1 && g.goraLodowa < 0.1);
+// W gryzie Ziemi dno leży setki kilometrów pod zerem i jest suche. `sucho` ma grunt ciał bez cieczy.
+export const czyWoda = g => !g.gryz && !g.sucho && ((g.teren <= 0 && g.h <= 0) || (g.brt < 0 && g.lodowiec < 0.1 && g.goraLodowa < 0.1));
 function grunt(p, x, y, z) {
   geografia(x, y, z, p.geo);
-  return probka(p.pole, p.geo.lon, p.geo.lat, p.podwozie.probka).h;
+  const g = teren(p.pole, p.geo.lon, p.geo.lat, p.podwozie.probka);
+  // Wykop i wał po zderzeniu (`osrodek/`); na wodzie liczy się lustro.
+  return p.osrodek?.jest && !czyWoda(g) ? g.h + p.osrodek.zmiana(x, y, z) : g.h;
 }
 
 function przeswit(p, x, y, z, R, dx, dy, dz, noga) {
@@ -115,9 +118,14 @@ function przeswit(p, x, y, z, R, dx, dy, dz, noga) {
 export function zmierzGrunt(p, g, x, y, z, R) {
   const a = p.stan, u = p.podwozie, ob = g.d.obrys;
   if (ob !== u.obrys) obrysKadluba(u, g.d);
-  const blisko = a.h < 18000;
-  const gr = blisko ? probka(p.pole, a.lon, a.lat, p.grunt) : null;
+  // Na planetach z pomiarem dodajemy do najwyższego szczytu zapas na
+  // hamowanie z dopalaczem. Prześwit podpór nadal liczymy dopiero przy ziemi.
+  const blisko = a.h < (CIALA_LOTU[p.k.id] ? ORBITA : 18000);
+  const gr = blisko ? teren(p.pole, a.lon, a.lat, p.grunt) : null;
+  a.otwor = !!gr?.gryz;                                        // pod okrętem jest dziura, na każdej wysokości
+  a.wGryzie = a.otwor && a.h < 0;
   a.nad = a.h - (gr ? gr.h : 0);
+  a.teren = a.h - a.nad;                                       // powierzchnia bez wykopu [m n.p.m.] — dla obrazu
   a.woda = gr ? czyWoda(gr) : false;
   a.piasek = gr ? Math.max(gr.piasek, gr.susza) : 0;
   a.snieg = gr ? Math.max(gr.snieg, gr.kra) : 0;
@@ -162,6 +170,9 @@ export function zmierzGrunt(p, g, x, y, z, R) {
   if (a.woda) a.podStepka=Math.max(0,u.dno);
 }
 
+/** Granice zarycia, które okręt może przeżyć [m/s, rad]. Dalej jest rozbicie (`wrakPlanety.js`). */
+export const WBICIE = { pion: 60, poslizg: 230, przechyl: 40*DEG };
+
 // Prędkość w punkcie przyłożenia: v + ω × r. Normalna stoku z dwóch
 // centralnych różnic w płaszczyźnie lokalnej (nie tylko składowa pionowa).
 function zderzenie(p, b, s) {
@@ -186,7 +197,11 @@ function zderzenie(p, b, s) {
   const k = pion*pion + bok*bok;
   a.rozbity = k >= 1 || przechyl > 13*DEG || a.stok > 12*DEG ||
     (!wodowanie && (a.podwozie < 0.95 || u.noga < 0 || !a.miejsce) && k > 0.08);
-  a.twardo = !a.rozbity && (k > 0.14 || przechyl > 6*DEG || !a.miejsce);
+  // W ustępującym gruncie o losie okrętu decyduje konstrukcja, nie próg prędkości: przy umiarkowanym uderzeniu kadłub ryje
+  // ziemię (albo wodę) i, jeśli wytrzyma, może z niej wystartować.
+  a.wbity = a.rozbity && p.ustepuje && a.uderzenie < WBICIE.pion && a.poslizg < WBICIE.poslizg && przechyl < WBICIE.przechyl;
+  if (a.wbity) a.rozbity = false;
+  a.twardo = !a.rozbity && (a.wbity || k > 0.14 || przechyl > 6*DEG || !a.miejsce);
   // Przyczynę utrwalamy w chwili pierwszego kontaktu. Po obrocie
   // wraku jego prędkość i kąt nie opisują już tego uderzenia.
   a.powod = !a.rozbity && !a.twardo ? '' :
@@ -196,7 +211,7 @@ function zderzenie(p, b, s) {
     a.stok > 12*DEG || !a.miejsce ? 'stok' :
     !wodowanie && u.noga < 0 ? 'kadlub' :
     pion >= bok ? 'opadanie' : 'poslizg';
-  a.naGruncie = !a.rozbity;
+  a.naGruncie = !a.rozbity && !a.wbity;
   a.reczny = a.klapyWl = false;
   a.zadanyKat = a.ciagDol = a.zar = 0;
   p.pion = 0;
@@ -256,6 +271,7 @@ function podparcie(p,b,dt) {
 export function stykZGruntem(p, b, s, dt) {
   const a = p.stan;
   const u = p.podwozie;
+  if (a.wbity) return;                      // opór daje ośrodek (`krokWbity`)
   if (a.naGruncie) {
     podparcie(p,b,dt);
     return;
@@ -277,6 +293,7 @@ export function stykZGruntem(p, b, s, dt) {
   }
   if (a.zapas > 0.02 || a.naGruncie || a.rozbity || (s.vz > 0 && a.zapas >= -0.02)) return;
   zderzenie(p,b,s);
+  if (a.wbity) { p.nowaKolizja = true; return; }
   u.opadanie = a.woda ? a.uderzenie : Math.max(0,a.uderzenie-2);
   // Korekta tylko penetracji po ostatnim kroku. Przed uderzeniem nie ma
   // żadnego teleportu ani obcięcia prędkości.
@@ -292,7 +309,7 @@ export function dobieg(p, s, b, dt) {
   const x=p.nowaKolizja?s.vx:a.vx, y=p.nowaKolizja?s.vy:a.vy;
   const v=Math.sqrt(x*x+y*y), hamulec=s.hamulec ? 4.5*s.ciag : 0;
   a.udar=sat((Math.min(a.uderzenie,p.podwozie.opadanie)-2)/11);
-  const tarcie=a.woda ? 0.84+v*(0.29+0.019*v) : 6.3-1.6*a.piasek-2.9*a.snieg;
+  const tarcie=a.woda ? 0.84+v*(0.29+0.019*v) : (6.3-1.6*a.piasek-2.9*a.snieg)*tarcieStop(p.k);
   const k=v>0 ? Math.max(0,1-(tarcie+hamulec)*dt/v) : 0;
   s.vx=x*k; s.vy=y*k;
   s.vz=s.omega=s.ciagGlowny=0;
@@ -306,5 +323,5 @@ export function dobieg(p, s, b, dt) {
   b.angVel.x=m[0]*wx+m[3]*wy;
   b.angVel.y=m[1]*wx+m[4]*wy;
   b.angVel.z=m[2]*wx+m[5]*wy;
-  p.obrotZ=0;
+  s.obrotZ=0;
 }

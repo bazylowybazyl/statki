@@ -153,7 +153,8 @@ export class WybuchReaktora {
   /** Poziom promieni („Promienie wybuchu” w F2 — na żywo): klucz `POZIOMY_PROMIENI`. */
   ustawPromienie(poziom) { if (POZIOMY_PROMIENI[poziom]) this.poziomPromieni = poziom; }
 
-  klatka({ t, kamera, poczatek }) {
+  /** `grunt` — planeta pod wybuchem: pion i punkt gruntu względem początku [6 liczb] albo null. */
+  klatka({ t, kamera, poczatek, grunt = null }) {
     this.nKadlubow = 0; this.promienie.on = false; this.promienie.jasne = this.promienie.ciemne = 0; if (this.kwad) this.kwad.visible = false;
     this.nSwiatel = 0; this._b[0] = 0; this.dysk = false;
     if (!this.siatki) return;
@@ -196,6 +197,11 @@ export class WybuchReaktora {
     Z.uOko.value.set(ox, oy, oz);
     Z.uPrawo.value.set(e[0], e[1], e[2]); Z.uGora.value.set(e[4], e[5], e[6]); Z.uPrzod.value.set(-e[8], -e[9], -e[10]);
     Z.uFaza.value = (t * 143.7) % 1;
+    if (grunt) {
+      const [nx, ny, nz] = grunt, g = nx * (grunt[3] - ox) + ny * (grunt[4] - oy) + nz * (grunt[5] - oz);
+      // zapas na drzewa, wały i pagórki; oko tuż nad ziemią dostaje ułamek swojej wysokości
+      Z.uGrunt.value.set(e[0] * nx + e[1] * ny + e[2] * nz, e[4] * nx + e[5] * ny + e[6] * nz, e[8] * nx + e[9] * ny + e[10] * nz, Math.min(g + STROJENIE.nadGruntem, g * 0.25));
+    } else Z.uGrunt.value.set(0, 0, 0, 0);
     Z.uRefr.value = (this.Core3D?.distortionTarget?.height || this.Core3D?.composerTarget?.height || 1080) / 1440;
     Z.uPx.value = 2 * Math.tan(kamera.fov * Math.PI / 360) / (this.Core3D?.composerTarget?.height || 1080);
   }

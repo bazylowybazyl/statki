@@ -49,6 +49,7 @@ export const STROJENIE = {
   zasieg: [3.4, 7.0],                        // zalanie wygasza się do zera między tymi promieniami
   zaslona: [0.30, 0.16],                     // ułamek światła w dwóch warstwach PRZED wybuchem (zasłona na bliskich okrętach)
   zaslonaZ: [0.5, 1.25], zaslonaSzer: [0.16, 0.2], tloSzer: 0.1,   // ich wysunięcie ku oku i rozsiew głębi
+  nadGruntem: 70,                            // światło przy planecie staje tyle nad gruntem [m]: drzewa, wały wykopu
   // ── dysk fali i kula
   dysk: { doKamery: [0.24, 0.66], ogon: 0.13, krawedz: 0.0055, jasnosc: 16, refrakcja: 24 },     // |cos| kąta normalnej do kamery gry (kant … koło), grubość krawędzi [L], refrakcja [px przy 1440]
   // ── smugi dymu i szczątki

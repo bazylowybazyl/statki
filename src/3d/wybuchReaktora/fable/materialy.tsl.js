@@ -39,6 +39,7 @@ export function utworzZasoby(daneWierszy, szum, rampa) {
   const wezel = storage(atr, 'vec4', daneWierszy.length / 4).toReadOnly().setName('wybuchReaktoraWiersze');
   return {
     atr, szum, rampa,
+    uGrunt: uniform(new THREE.Vector4(0, 0, 0, 0)).setName('uWrGrunt'),   // pod wybuchem planeta: pion w widoku i (ujemna) odległość oka od gruntu wzdłuż niego; zera — brak
     // + 0,5: numer przychodzi jako liczba zmiennoprzecinkowa, a `int` ucina (0,9999999 → 0 — wiersze cudzego wybuchu)
     wiersz: (slot, k) => wezel.element(int(float(slot).add(0.5)).mul(WIERSZY).add(k)),
     uOko: uniform(new THREE.Vector3()).setName('uWrOko'),          // oko względem początku klatki
@@ -54,6 +55,11 @@ export function utworzZasoby(daneWierszy, szum, rampa) {
 
 const bazowy = (nazwa) => { const m = new THREE.NodeMaterial(); m.name = `Wybuch reaktora — ${nazwa}`; mieszaniePremul(m); return m; };
 /** Głębia okna (0…1) punktu na głębokości widoku `zv` (< 0). */
+/**
+ * Głębokość gruntu na promieniu przez punkt widoku `pv`; bez planety daleko. Warstwa światła tnie grunt po linii prostej,
+ * więc przy planecie staje tuż przed nim, a wrak i płyty dalej ją zasłaniają.
+ */
+const gruntZa = (Z, pv) => { const q = zm('float', dot(pv, Z.uGrunt.xyz)); return q.lessThan(-1e-3).select(Z.uGrunt.w.div(min(q, -1e-3)).mul(pv.z.negate()), 1e9); };
 const glebiaOkna = (zv) => cameraProjectionMatrix.element(2).z.mul(zv).add(cameraProjectionMatrix.element(3).z).div(zv.negate());
 /**
  * Punkt kwadu prostopadłego do promienia oko → środek `c` (widok): x, y w jednostkach świata. Tak rzutuje się brzeg kuli,
@@ -98,7 +104,7 @@ function swiatloTSL(r, W) {
 /** przod = false: 1 warstwa na wybuch (tło, jądro, pierścień); true: 2 warstwy zasłony przed wybuchem. */
 export function materialSwiatla(Z, przod) {
   const m = bazowy(przod ? 'zasłona światła' : 'światło i pierścień');
-  const vP = varyingProperty('vec2', 'vWrP'), vM = varyingProperty('vec4', 'vWrM');
+  const vP = varyingProperty('vec2', 'vWrP'), vM = varyingProperty('vec4', 'vWrM'), vV = varyingProperty('vec3', 'vWrV');
   const n = przod ? 2 : 1, SZ = STROJENIE, vS = numerWybuchu(n, 'vWrSlot');
   m.vertexNode = Fn(() => {
     const [slot, k] = podzial(n);
@@ -114,13 +120,14 @@ export function materialSwiatla(Z, przod) {
     // warstwa o wadze kilku procent nic nie wnosi, a kosztuje pełny kadr — gaśnie i wypada
     const waga = przod ? wp.mul(smoothstep(0.03, 0.055, wp)) : float(1).sub(w3.w.mul(SZ.zaslona[0] + SZ.zaslona[1]));
     const pv = zm('vec3', kwadKuli(c, vP.x.mul(w0.w), vP.y.mul(w0.w)).mul(s));
+    vV.assign(pv);
     vM.assign(vec4(waga.mul(smoothstep(0.03, 0.3, s)), pv.z.negate(), (przod ? mix(float(SZ.zaslonaSzer[0]), float(SZ.zaslonaSzer[1]), k) : float(SZ.tloSzer)).mul(w0.w), length(c).div(w0.w)));
     If(zc.greaterThan(w0.w.mul(0.05)).and(s.greaterThan(0.03)).and(vM.x.greaterThan(0.005)).and(Z.wiersz(slot, 1).x.greaterThan(0)), () => {
       out.assign(cameraProjectionMatrix.mul(vec4(pv, 1)));
     });
     return out;
   })();
-  m.depthNode = Fn(() => clamp(glebiaOkna(min(vM.y.add(ign(Z.uFaza).mul(2).sub(1).mul(vM.z)), vM.y.mul(1.9)).max(1).negate()), 0, 1))();
+  m.depthNode = Fn(() => clamp(glebiaOkna(min(vM.y.add(ign(Z.uFaza).mul(2).sub(1).mul(vM.z)), gruntZa(Z, vV)).max(1).negate()), 0, 1))();
   m.fragmentNode = Fn(() => {
     const slot = vS, W = { w1: zm('vec4', Z.wiersz(slot, 1)), w2: zm('vec4', Z.wiersz(slot, 2)), w3: zm('vec4', Z.wiersz(slot, 3)),
       w8: Z.wiersz(slot, 8), w9: Z.wiersz(slot, 9), w10: Z.wiersz(slot, 10), w11: zm('vec4', Z.wiersz(slot, 11)) };
@@ -170,7 +177,7 @@ export function materialSwiatla(Z, przod) {
  */
 export function materialCienia(Z) {
   const m = bazowy('cień pod światłem');
-  const vP = varyingProperty('vec3', 'vWrdP');
+  const vP = varyingProperty('vec3', 'vWrdP'), vV = varyingProperty('vec3', 'vWrdV');
   m.vertexNode = Fn(() => {
     const [slot] = podzial(1);
     const w0 = zm('vec4', Z.wiersz(slot, 0)), moc = zm('float', Z.wiersz(slot, 12).w), pr = zm('float', Z.wiersz(slot, 15).w);
@@ -178,10 +185,12 @@ export function materialCienia(Z) {
     const out = vec4(POZA).toVar(), s = zm('float', float(1).sub(w0.w.mul(1.4).div(max(zc, 1))));
     vP.assign(vec3(positionGeometry.xy, moc));
     If(moc.greaterThan(0.01).and(zc.greaterThan(w0.w.mul(0.05))).and(s.greaterThan(0.03)), () => {
-      out.assign(cameraProjectionMatrix.mul(vec4(kwadKuli(c, positionGeometry.x.mul(w0.w.mul(pr)), positionGeometry.y.mul(w0.w.mul(pr))).mul(s), 1)));
+      vV.assign(kwadKuli(c, positionGeometry.x.mul(w0.w.mul(pr)), positionGeometry.y.mul(w0.w.mul(pr))).mul(s));
+      out.assign(cameraProjectionMatrix.mul(vec4(vV, 1)));
     });
     return out;
   })();
+  m.depthNode = Fn(() => clamp(glebiaOkna(min(vV.z.negate(), gruntZa(Z, vV)).max(1).negate()), 0, 1))();
   m.fragmentNode = Fn(() => {
     const g = zm('float', malej(0.2, 1, length(vP.xy)));
     return vec4(0, 0, 0, g.mul(g.mul(0.6).add(0.4)).mul(vP.z));
