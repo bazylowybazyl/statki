@@ -13,6 +13,7 @@ import { createBeltWorld } from '../src/game/beltWorld.js';
 import { utworzUklad } from '../src/gra/uklad.js';
 import { utworzRejestr } from '../src/gra/przelaczniki.js';
 import { podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni, PODEJSCIE_ZIEMI } from '../src/gra/stocznia/stanStoczni.js';
+import { osPlanety } from '../src/data/osiePlanet.js';
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { punktOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 
@@ -28,6 +29,20 @@ test('duży układ: żadna para stref nie nachodzi — 400 ziaren, Słońce, pla
     for (let j = 0; j < b.length; j++) for (let k = j + 1; k < b.length; k++) {
       const d = Math.hypot(b[j].x - b[k].x, b[j].y - b[k].y) - b[j].r - b[k].r;
       assert.ok(d > 0, `ziarno ${i}: ${b[j].id} i ${b[k].id} nachodzą o ${-d} m`);
+    }
+  }
+});
+
+test('duży układ: księżyce Urana krążą za pierścieniami w płaszczyźnie jego równika, a skala układu zostaje ×60', () => {
+  assert.equal(SKALA_DUZEGO_UKLADU, 60);
+  for (const seed of [0, 7, 424242, ZIARNO_STARTU]) {
+    const u = zbudujDuzyUklad(seed), p = u.planets.find((q) => q.id === 'uranus'), os = osPlanety('uranus', u.SUN.x - p.x, p.y - u.SUN.y);
+    assert.equal(p.ksiezyce.length, 5);
+    for (const k of p.ksiezyce) {
+      const d = [k.x - p.x, p.y - k.y, k.z], r = Math.hypot(...d);
+      assert.ok(Math.abs(r - k.orbita) < 1 && r - k.R > 2.06 * p.ladowanie.R, k.id);          // pierścień epsilon kończy się na 2,01 R
+      assert.ok(Math.abs(d[0] * os[0] + d[1] * os[1] + d[2] * os[2]) < 1, `${k.id} poza równikiem`);
+      assert.ok(Math.abs(Math.hypot(d[0], d[1]) - k.rzut) < 1 && Math.abs(k.z) > p.ladowanie.strefa, k.id);
     }
   }
 });

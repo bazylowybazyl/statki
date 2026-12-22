@@ -70,20 +70,23 @@ import { earthBiteCoords, earthBiteEast, earthBiteShade, EARTH_BITE_TSL } from '
 import { JUPITER_UNIFORM_KEYS, jupiterFlowDayColor } from './jupiterAtmosphere.tsl.js';
 // Żywa atmosfera Saturna (rodzaj 'saturn' — ten sam silnik gazowych olbrzymów z czapami polarnymi, saturnAtmosphere*.js).
 import { SATURN_UNIFORM_KEYS, saturnFlowDayColor } from './saturnAtmosphere.tsl.js';
+// Żywa atmosfera Urana (rodzaj 'uranus' — silnik pasów z detalem drobniejszym niż mapa, uranAtmosfera*.js, detalPasow.tsl.js).
+import { URAN_UNIFORM_KEYS, uranFlowDayColor } from './uranAtmosfera.tsl.js';
 
 export const STAR_PLANET_MASK_CAP = 12;
 
 // Liczniki (testy, spis): `materials` — lekkie materiały per ciało, `builds` — budowy
 // NodeBuildera (ma ich być tyle co rodzajów × kontekstów renderu, nie tyle co ciał).
 export const PLANET_TSL_STATS = {
-  materials: { surface: 0, jupiter: 0, saturn: 0, clouds: 0, atmosphere: 0, ringAtmosphere: 0, sun: 0, sunCorona: 0 },
-  builds: { surface: 0, jupiter: 0, saturn: 0, clouds: 0, atmosphere: 0, ringAtmosphere: 0, sun: 0, sunCorona: 0 }
+  materials: { surface: 0, jupiter: 0, saturn: 0, uranus: 0, clouds: 0, atmosphere: 0, ringAtmosphere: 0, sun: 0, sunCorona: 0 },
+  builds: { surface: 0, jupiter: 0, saturn: 0, uranus: 0, clouds: 0, atmosphere: 0, ringAtmosphere: 0, sun: 0, sunCorona: 0 }
 };
 
 export const PLANET_MATERIAL_NAMES = Object.freeze({
   surface: 'PlanetSurface',
   jupiter: 'PlanetSurfaceJupiter',
   saturn: 'PlanetSurfaceSaturn',
+  uranus: 'PlanetSurfaceUranus',
   clouds: 'PlanetClouds',
   atmosphere: 'PlanetAtmosphere',
   ringAtmosphere: 'RingPlanetAtmosphere',
@@ -871,6 +874,7 @@ const BUILDERS = {
   surface: buildSurfaceGraph,
   jupiter: () => buildSurfaceGraph({ keys: JUPITER_UNIFORM_KEYS, color: jupiterFlowDayColor }),
   saturn: () => buildSurfaceGraph({ keys: SATURN_UNIFORM_KEYS, color: saturnFlowDayColor }),
+  uranus: () => buildSurfaceGraph({ keys: URAN_UNIFORM_KEYS, color: uranFlowDayColor }),
   clouds: buildCloudGraph,
   atmosphere: buildAtmosphereGraph,
   ringAtmosphere: buildRingAtmosphereGraph,
@@ -923,6 +927,7 @@ export const PLANET_GRAPH_KEYS = Object.freeze({
   surface: Object.freeze([...Object.keys(SURFACE_KEYS), 'dayTexture', 'nightTexture', 'specularTexture', 'normalTexture']),
   jupiter: Object.freeze([...Object.keys(SURFACE_KEYS), ...Object.keys(JUPITER_UNIFORM_KEYS), 'dayTexture', 'nightTexture', 'specularTexture', 'normalTexture']),
   saturn: Object.freeze([...Object.keys(SURFACE_KEYS), ...Object.keys(SATURN_UNIFORM_KEYS), 'dayTexture', 'nightTexture', 'specularTexture', 'normalTexture']),
+  uranus: Object.freeze([...Object.keys(SURFACE_KEYS), ...Object.keys(URAN_UNIFORM_KEYS), 'dayTexture', 'nightTexture', 'specularTexture', 'normalTexture']),
   clouds: Object.freeze([...Object.keys(CLOUD_KEYS), 'cloudTexture']),
   atmosphere: Object.freeze(Object.keys(ATMOSPHERE_KEYS)),
   ringAtmosphere: Object.freeze(Object.keys(RING_ATMOSPHERE_KEYS)),
@@ -982,6 +987,8 @@ export function odsunGlebie(material) {
 export const createJupiterSurfaceMaterial = (uniforms) => new PlanetBodyNodeMaterial('jupiter', uniforms);
 /** Powierzchnia Saturna z żywą atmosferą (uniformy planety + SATURN_UNIFORM_KEYS — SaturnAtmosphere). */
 export const createSaturnSurfaceMaterial = (uniforms) => new PlanetBodyNodeMaterial('saturn', uniforms);
+/** Powierzchnia Urana z żywą atmosferą (uniformy planety + URAN_UNIFORM_KEYS — UranAtmosfera). */
+export const createUranusSurfaceMaterial = (uniforms) => new PlanetBodyNodeMaterial('uranus', uniforms);
 export const createPlanetCloudMaterial = (uniforms) => new PlanetBodyNodeMaterial('clouds', uniforms);
 export const createPlanetAtmosphereMaterial = (uniforms) => new PlanetBodyNodeMaterial('atmosphere', uniforms);
 export const createRingAtmosphereMaterial = (uniforms) => new PlanetBodyNodeMaterial('ringAtmosphere', uniforms);
