@@ -1433,7 +1433,7 @@ export const Core3D = {
     // Promienie wybuchu reaktora (2 kernele, maska stałego rozmiaru): pusty przebieg — „uber” czyta je tylko w trakcie wybuchu.
     const promienie = this._blask?.promienie;
     if (promienie && this.renderer) w.run('Core3D: promienie wybuchu (compute)', () => this.renderer.compute(promienie.kernele));
-    // Rozmycie ruchu: pięć kerneli (przebieg 1 × 1 px na prawdziwym celu sceny) i nakładka w celu sceny (MSAA, głębia).
+    // Rozmycie ruchu: sześć kerneli (przebieg 1 × 1 px na prawdziwym celu sceny) i nakładka w celu sceny (MSAA, głębia).
     const rozmycie = this.rozmycie;
     if (rozmycie && this.renderer) {
       w.run('Core3D: rozmycie ruchu (compute)', () => { this.renderer.initRenderTarget(this.composerTarget); rozmycie.rozgrzej(this.renderer, this.cameraPersp); });
@@ -2671,7 +2671,7 @@ export const Core3D = {
   // PASS GRY Z ROZMYCIEM RUCHU (src/3d/rozmycie/, reguła `rozmycie-ruchu`; tylko klatka z ruchem ponad próg):
   //  (1) wszystko nieprzezroczyste warstw 0 i 2 oraz przezroczyste oznaczone jako świat (`userData.rozmycieZeSwiatem` na
   //      obiekcie albo grupie), z ROZWIĄZANIEM MSAA,
-  //  (2) kernele rozmycia (obraz i głębia świata) i nakładka do celu sceny — rgb, bez alfy (znaczniki Słońca),
+  //  (2) kernele rozmycia (obraz i głębia świata) i nakładka do celu sceny — alfa bez zmian (znaczniki Słońca),
   //  (3) reszta przezroczystych: strugi, broń, iskry, pył, powłoki atmosfer — ostre, z testem tej samej głębi.
   // Kolejność w obrębie list three bez zmian; tarcze (własny pass) i przezroczyste FG idą po nakładce jak zawsze.
   _runSwiatZRozmyciem(pass) {

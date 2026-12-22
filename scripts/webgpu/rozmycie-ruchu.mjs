@@ -1,6 +1,6 @@
 // Rozmycie ruchu (nowa gra, reguła `rozmycie-ruchu`) — zrzuty par „bez / z” i pomiar kosztu na karcie.
 //
-//   node scripts/webgpu/rozmycie-ruchu.mjs [--out .tmp/rozmycie-ruchu] [--rozm 2560x1440] [--sceny kanal,mijanka,seria,walka]
+//   node scripts/webgpu/rozmycie-ruchu.mjs [--out .tmp/rozmycie-ruchu] [--rozm 2560x1440] [--sceny kanal,mijanka,seria,hiper,walka]
 //        [--v 30000] [--pomiar 1] [--rundy 6] [--query klucz=wartość]
 //
 // Jedno wczytanie gry (kanał ringu Terra Novy, podejście KANAL), sceny po kolei w tej samej stronie:
@@ -9,7 +9,9 @@
 //   mijanka  obok gracza okręt lecący równo (ma być ostry) i z przeciwka 28 km/s (ma się smużyć mocniej niż świat),
 //   seria    8 kolejnych klatek jak przy 60 kl./s (co v / 60) i to samo miejsce osiągnięte krokami jak przy 240 kl./s
 //            (co v / 240): wspólny kadr obu przebiegów ma być ten sam,
-//   walka    zwykła prędkość i salwa: rozmycie „nieczynne”, obraz jak przy wyłączonym przełączniku.
+//   hiper    prawdziwy hipercruise obok ringu, ok. 30 tys. j./s, kamera za rufą: planeta, gwiazdy i okręt ostre, dawne
+//            smugi pyłu bez zmian,
+//   walka    przeciwnik z AI, ogień i dopalacz: rozmycie „nieczynne”, obraz jak przy wyłączonym przełączniku.
 // `--pomiar 1`: czas karty na zmianę w tej samej zatrzymanej klatce (wyłączone / umiarkowane / mocne, `--rundy` rund) —
 // mediana, dolny decyl i minimum; przy zajętej karcie bierz minimum. Kod wyjścia 1 przy błędzie strony, pipeline'ie
 // kompilowanym w klatce gry albo niezgodności warunków wyżej.
@@ -21,7 +23,7 @@ import { readPng } from './png.mjs';
 const args = parseArgs();
 const out = join(repo, args.out || '.tmp/rozmycie-ruchu');
 const [W, H] = String(args.rozm || '2560x1440').split('x').map(Number);
-const SCENY = new Set(String(args.sceny || 'kanal,mijanka,seria,walka').split(',').filter(Boolean));
+const SCENY = new Set(String(args.sceny || 'kanal,mijanka,seria,hiper,walka').split(',').filter(Boolean));
 const V = Number(args.v) || 30000;
 mkdirSync(out, { recursive: true });
 const raport = { czas: new Date().toISOString(), rozm: [W, H], v: V, sceny: {}, bledy: [] };
@@ -102,12 +104,27 @@ try {
     for (const t of ['wylaczone', 'umiarkowane']) { await tryb(t); await zrzut(`mijanka-${t}`); }
   }
 
+  if (SCENY.has('hiper')) {
+    console.log('hiper');
+    await tryb('umiarkowane'); await ped(null);
+    const S = raport.sceny.hiper = await json(`(async () => { const h = __gra, W = h.wnetrze; h.ustaw({ pauza: false }); await h.runFrames(3);
+      const og = W.okr3d.obrazGracza().rama, R = og.R, k = [R[0], R[3]], p = h.kule().find((c) => c.id === 'planeta21');
+      const rx = W.u.X + og.pos[0] - p.x, ry = W.u.Y + og.pos[1] + p.y, r = Math.hypot(rx, ry), n = [rx / r, ry / r];
+      await W.F.ustawGracza(og.pos[0] + n[0] * 16500 - k[0] * 120000, og.pos[1] + n[1] * 16500 - k[1] * 120000, 5200, Math.atan2(k[1], k[0])); await h.runFrames(6);
+      h.kamera({ tryb: 'wolna', az: Math.atan2(-k[0], k[1]) * 180 / Math.PI + 14, kat: 74, zoom: 0.2 * innerHeight / 1440, przes: [0, 0, 0] });
+      await h.naped.hiper(); const t0 = performance.now(); while (h.stats().gracz.v < 28000 && performance.now() - t0 < 25000) await h.runFrames(2);
+      h.ustaw({ pauza: true }); await h.runFrames(4); return { v: h.stats().gracz.v, st: h.rozmycie.stan() }; })()`);
+    await zrzut('hiper-umiarkowane'); await tryb('wylaczone'); await zrzut('hiper-wylaczone');
+    wymagaj(S.st.aktywne === true && S.v >= 28000, `hipercruise ${Math.round(S.v)} j./s z rozmyciem`);
+    await json(`(async () => { const h = __gra; h.kamera({ tryb: 'zablokowana' }); h.ustaw({ pauza: false }); h.naped.przerwij?.(); await h.reset(); await h.runFrames(20); return 1; })()`);
+  }
+
   if (SCENY.has('walka')) {
     console.log('walka');
     await tryb('umiarkowane'); await ped(null);
-    await json(`(async () => { const h = __gra; h.ustaw({ pauza: false }); await h.runFrames(5); h.ustaw({ klawisze: ['KeyW', 'ShiftLeft'] }); return 1; })()`);
+    await json(`(async () => { const h = __gra; h.ustaw({ pauza: false }); await h.runFrames(5); await h.ai.dodaj('bellator', { odl: 5000 }); h.ai.ogienGracza([1, 2, 3], true); h.ustaw({ klawisze: ['KeyW', 'ShiftLeft'] }); return 1; })()`);
     await sleep(2500);
-    const s = raport.sceny.walka = await json(`(async () => { const h = __gra; h.salwa?.(); const v = h.stats().gracz.v, st = h.rozmycie.stan(); h.ustaw({ klawisze: [], pauza: true }); await h.runFrames(4); return { v, st }; })()`);
+    const s = raport.sceny.walka = await json(`(async () => { const h = __gra; const v = h.stats().gracz.v, st = h.rozmycie.stan(); h.ustaw({ klawisze: [], pauza: true }); await h.runFrames(4); return { v, st }; })()`);
     const a = await zrzut('walka-umiarkowane'); await tryb('wylaczone'); const b = await zrzut('walka-wylaczone'), c = await zrzut('walka-powtorka');
     s.szum = roznica(b, c); s.roznica = roznica(a, b);
     wymagaj(s.st.aktywne === false && s.roznica <= s.szum * 3 + 0.6, `lot bojowy ${Math.round(s.v)} j./s bez rozmycia (różnica ${s.roznica}%, szum tła ${s.szum}%)`);

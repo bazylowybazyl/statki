@@ -160,7 +160,9 @@ test('klej gry: tarcze czterech największych ciał ostre, grunt pod niskim lote
   const R = nowe(), M = modulRozmycia, I = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   const okret = (vx, x = 0) => ({ d: { obrys: { x0: -800, x1: 900, y0: -300, y1: 300, z0: -120, z1: 250 } }, rama: { pos: [x, 0, 6], R: I }, okret: { model: { bodies: [{ vel: { x: vx, y: 0, z: 0 } }] } } });
   const gracz = okret(30000), obok = okret(-28000, 4000);
-  const ctx = { Core3D: { rozmycie: R }, u: { X: 7e6, Y: -26e6 }, rozmycieRuchu: { bryly: new Set() },
+  // tarcze klatki: planeta z kul drugi raz (pomijana) i księżyc, którego w kulach nie ma
+  const tarcze = new Float32Array([7e6, -26e6 - 6e6, 5.675e6, 1, 7e6 + 2e5, -26e6, 5e4, 1]);
+  const ctx = { Core3D: { rozmycie: R, shaftDiscs: tarcze, shaftDiscCount: 2 }, u: { X: 7e6, Y: -26e6 }, rozmycieRuchu: { bryly: new Set() },
     fiz: { napedStan: { tryb: 'bojowy' }, atmosfera: null, gracz: gracz.okret }, okr3d: { obrazy: [obok, gracz], obrazGracza: () => gracz },
     kam: { cam: { position: { x: 7e6, y: -26e6, z: 1500 } } },
     kule: [{ x: 7e6, y: 60e6, R: 9e5 }, { x: 7e6, y: 26e6 + 6e6, R: 5.675e6 }, { x: 7e6 + 9e6, y: 26e6, R: 7e4 }, { x: 7e6 - 5e6, y: 26e6, R: 6e4 }, { x: 0, y: 0, R: 100 }, { x: 7e6, y: 26e6 + 40e6, R: 2e6 }] };
@@ -171,6 +173,8 @@ test('klej gry: tarcze czterech największych ciał ostre, grunt pod niskim lote
   assert.equal(R.nCial, 4);
   assert.ok(promienie[0] > 5.67e6 && promienie[0] < 5.71e6, 'największe pierwsze');
   assert.ok(!promienie.some((r) => r < 1000), 'najdrobniejsze odpada');
+  assert.equal(promienie.filter((r) => r > 5e6).length, 1, 'planeta raz');
+  assert.ok(promienie.some((r) => Math.abs(r - 5e4 * 1.004 - 100) < 1), 'księżyc z tarcz klatki');
   assert.equal(R.n, 3); assert.equal(R.dane[18], 1, 'gracz pierwszy i ostry'); assert.equal(R.dane[19 + 15], -28000); assert.equal(R.dane[2 * 19 + 18], 1, 'platforma zgłoszona z zewnątrz');
   assert.equal(R.czynne(), true); assert.equal(R.nisko, false);
   // 10 km nad gruntem dużej planety: jej tarcza schodzi z listy, progi lotu nad gruntem

@@ -16,3 +16,23 @@ Rzeczy przy graczu (strugi, broń, iskry, tarcza) są przezroczyste i nie piszą
 
 Pierwsza wersja (N próbek co L / N, potem N co L / N², najbliższy piksel) kreskowała drobne światła: zaokrąglenie trafiało w jedne piksele dwa razy, w inne wcale. Obecna idzie po całych pikselach dłuższej osi, każdy trafiony raz (test `grzebień razy nakładka`), a nakładka bierze dwa piksele jednym odczytem dwuliniowym.
 
+## Koszt na karcie (RTX 5080, 5120 × 1440, kanał ringu, 30 km/s, rusza się cały kadr)
+
+Ta sama zatrzymana klatka, przełącznik na zmianę w jednym uruchomieniu, wolna karta. Mediana / minimum [ms]:
+
+| | rysunek | compute | razem ponad „wyłączone” |
+|---|---|---|---|
+| wyłączone | 4,16 / 4,03 | 0,223 / 0,220 | — |
+| umiarkowane | 4,42 / 3,93 | 0,531 / 0,526 | **+0,57** (compute +0,31, rysunek +0,26) |
+| mocne | 4,48 / 3,98 | 0,584 / 0,575 | +0,69 |
+
+- Minimum rysunku jest niżej niż bez efektu, bo to szum pojedynczych klatek ringu (4 ms); dolny decyl: 4,09 → 4,32.
+- To przypadek najdroższy: smuży się każdy piksel. Niebo, planeta i okręt nie są liczone, więc kadr z torem (połowa to planeta i kosmos) kosztuje mniej; tego kadru nie ma jeszcze w grze i nie był zmierzony.
+- W nakładce ~0,19 ms to sam zapis czterech próbek MSAA na piksel, niezależnie od liczby odczytów (próba z jedną próbką: 0,193) i od mieszania (bez mieszania tyle samo).
+- Procesor: +0,37 ms na klatkę czynną (drugie przejście sceny dla przezroczystych).
+- Pamięć: dwie tekstury RGBA16F w rozmiarze bufora (118 MB przy 5120 × 1440), zakładane przy pierwszej klatce czynnej.
+- Droga do tego: 0,44 → 0,31 ms kerneli przez grzebień rzadszy niż nakładka, rozsianie po kaflach zamiast przeszukiwania sąsiedztwa (361 odczytów na kafel) i kafle gładkie.
+
+## Czego nie zmierzono
+
+- Kadru z torem magnetycznym i platformami (nie ma ich w grze), karty słabszej niż RTX 5080, trybu workera renderu (nowa gra go nie używa).

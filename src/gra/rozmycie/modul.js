@@ -33,15 +33,16 @@ export function domyslneRozmycie(adres, magazyn) {
 
 /** Grupy sceny należące w całości do nieruchomego świata. */
 const SWIAT = new Set(['RingStocznia', 'HaloRing']);
-/** Wysokość oka nad powierzchnią ciała [j.], poniżej której jego grunt smuży się jak reszta świata. */
-const NISKO = 30000;
+/** Wysokość oka nad powierzchnią [j.], poniżej której grunt ciała smuży się jak reszta świata: dla globu w prawdziwej skali
+ *  (Planeta 21, R 5,7 mln); małe ciała Układu (R 2–48 tys.) — proporcjonalnie do promienia. */
+const NISKO_CIALO = 30000;
 /** Wysokość okrętu nad terenem [m], poniżej której obowiązują progi lotu nad gruntem. */
 const NISKO_LOT = 12000;
 
 export const modulRozmycia = {
   nazwa: 'rozmycie',
   _bylo: false,
-  _naj: new Int32Array(4), _kat: new Float64Array(32),
+  _naj: new Float64Array(16), _nNaj: 0,
   R: null,
 
   start(ctx) {
@@ -85,19 +86,33 @@ export const modulRozmycia = {
     for (const o of scena?.children || []) if (SWIAT.has(o.name)) o.userData.rozmycieZeSwiatem = true;
   },
 
-  /** Tarcze ciał niebieskich zostają ostre; grunt pod niskim lotem — nie. Cztery największe na niebie. */
+  /**
+   * Tarcze ciał niebieskich zostają ostre; grunt pod niskim lotem — nie. Cztery największe na niebie z kul gry (Słońce,
+   * planety, Planeta 21) i tarcz klatki Core3D (te same planety oraz KSIĘŻYCE, których w kulach nie ma).
+   */
   _ciala(R, ctx) {
-    const kule = ctx.kule, c = ctx.kam.cam.position, naj = this._naj, kat = this._kat;
-    naj.fill(-1);
-    for (let i = 0; i < kule.length && i < kat.length; i++) {
-      const k = kule[i], dx = k.x - c.x, dy = -k.y - c.y, d = Math.sqrt(dx * dx + dy * dy + c.z * c.z);
-      if (d - k.R < NISKO) continue;
-      kat[i] = k.R / d;
-      // wstawienie do listy malejącej
-      let m = i;
-      for (let j = 0; j < naj.length; j++) if (naj[j] < 0 || kat[naj[j]] < kat[m]) { const s = naj[j]; naj[j] = m; m = s; if (m < 0) break; }
+    const kule = ctx.kule, C = ctx.Core3D, tarcze = C.shaftDiscs, nT = tarcze ? C.shaftDiscCount | 0 : 0;
+    this._nNaj = 0;
+    for (let i = 0; i < kule.length; i++) this._kandydat(ctx, kule[i].x, -kule[i].y, kule[i].R);
+    for (let i = 0; i < nT; i++) {
+      const x = tarcze[i * 4], y = tarcze[i * 4 + 1], r = tarcze[i * 4 + 2];
+      let znane = false;
+      for (let j = 0; j < kule.length && !znane; j++) znane = Math.abs(kule[j].x - x) + Math.abs(-kule[j].y - y) < kule[j].R * 0.5;
+      if (!znane) this._kandydat(ctx, x, y, r);
     }
-    for (let j = 0; j < naj.length && naj[j] >= 0; j++) { const k = kule[naj[j]]; R.cialo(k.x, -k.y, 0, k.R * 1.004 + 100); }
+    const N = this._naj;
+    for (let j = 0; j < this._nNaj; j++) R.cialo(N[j * 4], N[j * 4 + 1], 0, N[j * 4 + 2] * 1.004 + 100);
+  },
+  /** Wstawienie ciała (scena) do listy czterech, malejąco po rozmiarze na niebie. */
+  _kandydat(ctx, x, y, r) {
+    const c = ctx.kam.cam.position, dx = x - c.x, dy = y - c.y, d = Math.sqrt(dx * dx + dy * dy + c.z * c.z), N = this._naj;
+    if (d - r < NISKO_CIALO * Math.min(1, r / 1e6)) return;
+    const kat = r / d;
+    let j = this._nNaj < 4 ? this._nNaj++ : 4;
+    if (j === 4 && N[15] >= kat) return;
+    if (j === 4) j = 3;
+    for (; j > 0 && N[(j - 1) * 4 + 3] < kat; j--) for (let q = 0; q < 4; q++) N[j * 4 + q] = N[(j - 1) * 4 + q];
+    N[j * 4] = x; N[j * 4 + 1] = y; N[j * 4 + 2] = r; N[j * 4 + 3] = kat;
   },
 
   _okret(R, u, ob, gracz) {

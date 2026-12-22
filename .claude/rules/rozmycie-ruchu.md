@@ -26,7 +26,7 @@ paths:
 - KLASY PIKSELA: 1 — okręt gracza (nigdy się nie smuży), 0,4 — bryła dużo wolniejsza na ekranie niż tło za nią (statek lecący równo; jej krawędź ma tę samą ochronę), 0 — reszta. Próbki tła omijają klasy chronione, więc krawędź okrętu nie dostaje poświaty z żadnej strony.
 - PRÓBKI: grzebień co M px (M ≈ √(5L)) w kernelu i M kolejnych pikseli w nakładce, razem każdy piksel drogi dokładnie raz. Bez szumu: seria klatek jest spokojna, a drobne światła nie kreskują. Smugę poza sylwetką daje rozsianie po kaflach 32 px (`atomicMax`: najdłuższa droga, która dosięga kafla). Kafel „gładki” (droga zmienia się wzdłuż smugi powoli, bez chronionych krawędzi) czyta sam obraz. Sufit długości: miękki, 0,3 wysokości kadru (mocne: 0,45).
 - ALFA celu sceny zostaje (nakładka przepisuje alfę rozwiązanej sceny): znaczniki Słońca, sonda i smugi czytają to samo co bez efektu. Bloom liczy się z rozmytego obrazu.
-- Tarcze ciał niebieskich (`cialo`, cztery największe na niebie) stoją także w hipercruisie. Ciało, nad którego gruntem oko jest niżej niż 30 km, nie jest na liście i smuży się jak świat.
+- Tarcze ciał niebieskich (`cialo`, cztery największe na niebie) stoją także w hipercruisie. Lista bierze się z kul gry i z tarcz klatki Core3D (księżyce). Ciało, nad którego gruntem oko jest niżej niż 30 km (małe ciała: proporcjonalnie do promienia), nie jest na liście i smuży się jak świat.
 - SKOK WARPA: `zgaszone` przy `napedStan.tryb === 'warp'` (ładowanie, lot, rampa). Skok ma własny obraz pędu, a świat w nim tylko miga.
 
 ## Jak wpiąć tor magnetyczny ringu (i każdą inną rzecz ruchomą)
