@@ -15,7 +15,7 @@ import { wirChmur } from './wirChmur.js';
 import { describePlanet } from '../../3d/planetGen/planetGenSpec.js';
 import { PlanetGenBaker } from '../../3d/planetGen/planetGenBaker.js';
 import { probka, przygotujPole, smooth, szum3D } from '../../game/planeta21/pole.js';
-import { KRES, ORBITA, geografia, gestoscPowietrza, grawitacja, osieGlobu } from '../../game/planeta21/uklad.js';
+import { KRES, ORBITA, bezGruntu, geografia, gestoscPowietrza, grawitacja, osieGlobu } from '../../game/planeta21/uklad.js';
 import { SWIATLO_SLONCA } from '../../data/kierunekSwiatlaSlonca.js';
 import { scenaPlanety } from '../../../dema/planeta-seamless/planeta.js';
 import { scenaRegolitu } from '../../../dema/planeta-seamless/scenaRegolitu.js';
@@ -45,6 +45,7 @@ const NIC = { ustaw() {}, wyczysc() {}, zgas() {}, klatka() {}, okret() {}, zKro
 // `wspolne` (`wspolneDlaPlanet`) — kilka planet w jednej grze: shadery powstają z opisu planety bez danych, a dane wchodzą
 // przez `wczytaj`, gdy gracz do niej leci, i wychodzą przez `zwolnij`. Bez danych rysuje się sam glob.
 export async function zbudujObraz(core, k, okrety, wspolne = null) {
+  if (bezGruntu(k)) return (await import('./obrazOlbrzyma.js')).zbudujObrazOlbrzyma(core, k, okrety, wspolne);
   const renderer = core.renderer, powietrze = gestoscPowietrza(k) > 0;
   const [buki, pole] = await Promise.all([powietrze ? wczytajDrzewaLiscie() : null, wspolne ? PLANETY_LOTU[k.id].opis(k) : powierzchnia(renderer, k)]);
   if (wspolne) pole.noise = wspolne.wez('szum', () => szum3D(21));
@@ -93,7 +94,8 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   let skalaGruntu = 1;
   if (powietrze) {
     // Materiały okrętów powstają raz i czytają wspólne tekstury ekranu, więc wystarczy im pierwsza planeta z powietrzem.
-    if (wspolne) wspolne.wez('widok okrętów', () => { ustawAtmosfereOkretow(renderer, obiekty.widok); return true; });
+    // Przy olbrzymie okręt jest w chmurach innej sceny: druga gałąź tego samego widoku (`okretyWGazie.js`).
+    if (wspolne) wspolne.wez('widok okrętów', () => { ustawAtmosfereOkretow(renderer, wspolne.gaz?.zWidokiem(obiekty.widok) ?? obiekty.widok); return true; });
     else ustawAtmosfereOkretow(renderer, obiekty.widok);
     obraz.iloscKlebow(true);
     await renderer.computeAsync(obraz.wypiekFrontow);

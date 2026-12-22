@@ -13,7 +13,7 @@
 // ============================================================
 import { zbudujUklad, SKALA_UKLADU_DOMYSLNA } from './mapaUkladu.js';
 import { CIALA_LOTU, KRES, ORBITA } from '../game/planeta21/uklad.js';
-import { PLANETY_LOTU, KAT_LUNY } from './planeta21/planetyLotu.js';
+import { PLANETY_LOTU, KAT_LUNY, ustawDobe } from './planeta21/planetyLotu.js';
 import { NAZWY_CIAL } from './naped/kule.js';
 import { SYSTEM_MAP_MOONS } from '../data/systemMap.js';
 import { ATMOSFERY_PLANET } from '../data/atmosferyPlanet.js';
@@ -53,7 +53,8 @@ export const CIALA_DUZE = Object.freeze({
   venus: skalista(6051800),
   earth: { ...skalista(R_ZIEMI), strefa: R_ZIEMI + 500000, ksiezyce: [2, 2] },
   mars: { ...skalista(CIALA_LOTU.mars.R), ksiezyce: [1.25, 1.5] },
-  jupiter: gazowa('jupiter', 69911000, [1.25, 1.45]),
+  // Powietrze dla tras jak przy planetach z lotem: podróż kończy się tuż nad strefą lotu, nie 1000 km nad chmurami.
+  jupiter: { ...gazowa('jupiter', 69911000, [1.25, 1.45]), atm: ORBITA },
   saturn: gazowa('saturn', 58232000, [2.35, 2.5]),
   uranus: gazowa('uranus', 25362000, [1.25, 1.4]),
   neptune: gazowa('neptune', 24622000, [1.25, 1.4])
@@ -122,6 +123,7 @@ export function zbudujDuzyUklad(seed, tryb = 'wyl') {
   const osadz = (p, c) => {
     const lot = PLANETY_LOTU[p.id];
     p.ladowanie = { id: p.id, nazwa: NAZWY_CIAL[p.id] || p.label, x: p.x, y: p.y, R: c.R, atm: c.atm, strefa: c.strefa, ...lot?.cialo };
+    ustawDobe(p.ladowanie, uklad.SUN);
     if (lot) p.ladowanie.tryb = p.id === wybrane ? lot.tryby[tryb] ?? 'sol' : 'sol';
     if (p.id === wybrane) uklad.ladowanie = p.ladowanie;
   };

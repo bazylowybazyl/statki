@@ -2,7 +2,7 @@ import { SimClock } from '../../game/simClock.js';
 import { wskaznikiLotu } from './wskazniki.js';
 import { obroc, widokZGruntu } from './widokZGruntu.js';
 import { bazaLotu, bezGruntu, gestoscPowietrza, geografia, osieGlobu, KRES, ORBITA } from '../../game/planeta21/uklad.js';
-import { PLANETY_LOTU } from './planetyLotu.js';
+import { PLANETY_LOTU, miejsceLotu } from './planetyLotu.js';
 import { kwaternionBazy, przelaczTryb, zastosujKadr } from '../kamera.js';
 import { getOutermostBeltEdgeAu } from '../../data/asteroidTypes.js';
 import { ZAPAS_KUL } from '../naped/kule.js';
@@ -75,9 +75,8 @@ function startNadPlaneta(ctx, k) {
     zGory(ctx.kam, 6);
     ctx.kam.zoom = ctx.kam.zoomCel = ctx.okno.H / 6400;
   }
-  // Długość siatki od 180° W.
   else if (sol) {
-    osieGlobu((sol.start[0]+180)*Math.PI/180, sol.start[1]*Math.PI/180, m);
+    osieGlobu(...miejsceLotu(k), m);
     if (sol.zGory) zGory(ctx.kam, sol.zGory.kat);
   }
   else m[6] = 1;

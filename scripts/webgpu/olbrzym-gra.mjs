@@ -1,0 +1,81 @@
+// Gazowe olbrzymy z lotem w głąb chmur: zrzuty, pomiar i lot na sterach.
+//   node scripts/webgpu/olbrzym-gra.mjs --szybko [--start jowisz] [--kadry orbita,strefa,…] [--out .tmp/olbrzym/a]
+//     lekka strona (`planeta-lotu/strona.js`): ten sam obraz co w grze, bez okrętów i fizyki
+//   --profil proba          inny profil na tej samej planecie bez zmiany grafu
+//   --miejsca nazwa:E,N,wys,kat,az,pole;…   własne kadry (E, N [°] od środka mapy, wys [km] nad 1 barem, pole kadru [m])
+//   --czas 0                czas materiałów stoi (domyślnie)   --pomiar   czas karty w każdym kadrze
+//   --width 1600 --height 900
+// Bez --szybko: prawdziwa gra (gra.html, duży układ). --lot  zejście sterami w głąb i powrót na orbitę, --podroz  TRAVEL TO spod Ziemi.
+// Kod 1: błąd konsoli albo karty, pipeline zbudowany w klatce, nieudany lot.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { osieGlobu } from '../../src/game/planeta21/uklad.js';
+import { PLANETY_LOTU } from '../../src/gra/planeta21/planetyLotu.js';
+import { startVite, startChrome, evaluate, parseArgs, attachLogs, screenshotPng, waitFor } from './wspolne.mjs';
+
+const args = parseArgs(), tryb = args.start || 'jowisz', out = args.out || '.tmp/olbrzym/a', D = Math.PI / 180;
+const id = Object.keys(PLANETY_LOTU).find(k => tryb in PLANETY_LOTU[k].tryby);
+// Wysokość [km] nad 1 barem, kat od pionu [°] (90 to horyzont), az [°], pole [m] w pionie kadru przy okręcie.
+const KADRY_CIAL = { jupiter: {
+  kula: { E: -46.5, N: -15.4, wys: 141, kat: 0, az: 0, pole: 3.4e7 },
+  daleko: { E: -46.5, N: -15.4, wys: 141, kat: 0, az: 0, pole: 4.2e6 },
+  przejscie: { E: -46.5, N: -15.4, wys: 141, kat: 0, az: 0, pole: 1.3e6 },
+  podPrzejsciem: { E: -46.5, N: -15.4, wys: 141, kat: 0, az: 0, pole: 7e5 },
+  plama: { E: -47.6, N: -14, wys: 141, kat: 58, az: 180, pole: 4e5 },
+  orbita: { E: -46.5, N: -15.4, wys: 141, kat: 60, az: 180, pole: 3200 },
+  uskok: { E: -40, N: -9.5, wys: 60, kat: 72, az: 0, pole: 3200 },
+  nadChmurami: { E: -46.5, N: -15.4, wys: 45, kat: 80, az: 180, pole: 3200 },
+  naBrzegu: { E: -46.5, N: -15.4, wys: 22, kat: 84, az: 180, pole: 3200 },
+  wChmurze: { E: -30, N: -4, wys: 8, kat: 84, az: 90, pole: 3200 },
+  pietro2: { E: -40, N: -9.5, wys: -18, kat: 80, az: 0, pole: 3200 },
+  pietro3: { E: -40, N: -9.5, wys: -52, kat: 82, az: 0, pole: 3200 },
+  glebia: { E: -40, N: -9.5, wys: -100, kat: 84, az: 0, pole: 3200 }
+} };
+const KADRY = KADRY_CIAL[id] ?? {};
+for (const [nazwa, liczby] of args.miejsca ? String(args.miejsca).split(';').map(w => w.split(':')) : []) {
+  const [E, N, wys, kat, az, pole] = liczby.split(',').map(Number);
+  KADRY[nazwa] = { E, N, wys, kat, az, pole };
+}
+const wybrane = args.kadry ? String(args.kadry).split(',') : args.miejsca ? String(args.miejsca).split(';').map(w => w.split(':')[0]) : Object.keys(KADRY);
+mkdirSync(out, { recursive: true });
+const { server, base } = await startVite(Number(args.port || 5663));
+const chrome = await startChrome({ width: Number(args.width || 1600), height: Number(args.height || 900) });
+const { cdp } = chrome, logi = await attachLogs(chrome), raport = { tryb, kadry: {}, bledy: [] };
+const js = (s, ms = 90000) => evaluate(cdp, '(async()=>{const h=window.__gra;' + s + '})()', ms);
+const czasKarty = `const C=window.Core3D, od=C.gpuFrameId; await h.runFrames(70); const ms=[]; for(let i=od+8;i<C.gpuFrameId;i++){const t=C.gpuFrameMsOf(i); if(t>=0) ms.push(t);}
+  ms.sort((p,q)=>p-q); return ms.length?{dolne:+ms[Math.floor(ms.length*.1)].toFixed(2),mediana:+ms[ms.length>>1].toFixed(2)}:null`;
+let zle = 0;
+try {
+  const t0 = Date.now(), f2 = args.f2 ? '&' + String(args.f2).split(',').map(p => p.split('=').map(encodeURIComponent).join('=')).join('&') : '';
+  const strona = args.szybko ? 'scripts/webgpu/planeta-lotu/strona.html?ukladPlanet=dzisiejszy' : 'gra.html?ukladPlanet=duzy';
+  await cdp.send('Page.navigate', { url: `${base}/${strona}&planeta21=${tryb}${f2}` });
+  if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 300000)) throw new Error('Gra nie wystartowała');
+  const blad = await js('return h.error');
+  if (blad) throw new Error('Start: ' + blad);
+  raport.startMs = Date.now() - t0;
+  const { R, obrot = 0 } = await js(`return h.kule().find(k=>k.id==='${id}')`);
+  if (args.profil) await js(`const m=await import('/src/game/olbrzymy/profile/${args.profil}.js'); h.wnetrze.obraz.scena.ustawProfil(Object.values(m)[0])`);
+  if (args.czas !== 'biegnie') await js(`h.planeta21.pomiar({czas:${Number(args.czas || 0)}})`);
+  for (const nazwa of args.lot || args.podroz ? [] : wybrane) {
+    const k = KADRY[nazwa], m = new Float64Array(9);
+    if (!k) throw new Error('Nieznany kadr ' + nazwa);
+    osieGlobu((k.E + 180) * D + obrot, k.N * D, m);
+    await js(`h.ustaw({klawisze:[],pauza:false}); await h.ustawGracza('${id}',${Array.from(m.slice(6), v => v * (R + k.wys * 1000)).join()});
+      h.kamera({tryb:'wolna',kat:${k.kat},az:${k.az},przes:[0,0,0],zoom:innerHeight/${k.pole}}); await h.runFrames(10)`);
+    const w = raport.kadry[nazwa] = args.pomiar ? await js(czasKarty) : {};
+    await screenshotPng(cdp, join(out, nazwa + '.png'));
+    console.log(nazwa, JSON.stringify(w));
+  }
+  const s = await js('return h.stats()');
+  raport.sync = s.pipelineSync; raport.syncNazwy = s.pipelineSyncNazwy; raport.czasy = s.czasy;
+  raport.bledy.push(...(s.bledy ?? []));
+} catch (e) { raport.bledy.push(String(e?.stack || e)); }
+finally {
+  raport.konsola = logi.errors().slice(0, 12);
+  if (raport.bledy.length || raport.konsola.length || raport.sync) zle++;
+  writeFileSync(join(out, 'raport.json'), JSON.stringify(raport, null, 1));
+  console.log('start', raport.startMs, 'sync', raport.sync, raport.syncNazwy ?? '', raport.bledy.slice(0, 4).join('\n').slice(0, 3000), JSON.stringify(raport.konsola).slice(0, 2500));
+  await chrome.close?.();
+  await server.close?.();
+}
+process.exit(zle ? 1 : 0);
