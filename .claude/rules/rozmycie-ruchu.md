@@ -46,8 +46,8 @@ ctx.rozmycieRuchu.bryly.add((R, ctx, t) => {
 
 ## Czego post nie załatwi: rytm przęseł
 
-- Migawka 1/120 s to 250 m drogi przy 30 km/s. Kontrast wzoru o okresie P spada do |sin(πx) / (πx)|, x = 250 m / P: P ≤ 250 m znika, 400 m ma jeszcze 47%, 630 m (żebra dzisiejszego kanału) 76%, 1892 m 97%.
-- Przy 60 kl./s okręt pokonuje 500 m na klatkę, więc wzór o okresie poniżej 1000 m pozornie stoi albo się cofa. Zakres 250–1000 m musi wygasić materiał przęsła: domieszka średniej barwy wzdłuż X (stała modułu albo mip mapy wzdłuż toru) o sile `smoothstep(0,5; 1; v / 60 / P)`. Przy 240 kl./s krok to 125 m i zostaje tylko zakres poniżej 250 m, który zlewa post.
+- Migawka 1/120 s to 250 m drogi przy 30 km/s. Kontrast wzoru o okresie P spada do |sin(πx) / (πx)|, x = 250 m / P: P ≤ 250 m znika, 400 m ma jeszcze 47%, 946 m (żebra dzisiejszego kanału, dwa na stronę w przęśle) 89%, 1892 m 97%.
+- Przy 60 kl./s okręt pokonuje 500 m na klatkę, więc wzór o okresie poniżej 1000 m pozornie stoi, cofa się albo miga w dwóch położeniach (żebra co 946 m: co druga klatka wygląda prawie tak samo). Zakres 250–1000 m musi wygasić materiał przęsła: domieszka średniej barwy wzdłuż X (stała modułu albo mip mapy wzdłuż toru) o sile `smoothstep(0,5; 1; v / 60 / P)`. Przy 240 kl./s krok to 125 m i zostaje tylko zakres poniżej 250 m, który zlewa post.
 - Rytm świateł i dużych brył co 1892 m albo rzadziej; pęd niosą linie ciągłe (nie rozmywają się w swoim kierunku).
 
 ## Pułapki
@@ -59,5 +59,5 @@ ctx.rozmycieRuchu.bryly.add((R, ctx, t) => {
 ## Jak sprawdzić
 
 - `node --test tests/rozmycieRuchu.test.mjs` (próg, droga na ekranie wobec różnicy rzutów, brak historii, próbki, WGSL, przełącznik i preset).
-- `node scripts/webgpu/rozmycie-ruchu.mjs [--rozm 5120x1440] [--sceny kanal,mijanka,seria,walka] [--pomiar 1]`: zrzuty par, seria klatek jak przy 60 i 240 kl./s, brak zmiany w zwykłym locie, czas karty na zmianę.
+- `node scripts/webgpu/rozmycie-ruchu.mjs [--rozm 5120x1440] [--sceny kanal,mijanka,seria,hiper,walka] [--pomiar 1]`: zrzuty par, seria klatek jak przy 60 i 240 kl./s, prawdziwy hipercruise obok ringu, brak zmiany w walce, czas karty na zmianę.
 - Hak `__gra.rozmycie`: `stan()` (czynne, udział, bryły), `podglad([vx, vy, vz] | null)` (prędkość odniesienia zamiast prawdziwej, do zrzutów w pauzie).
