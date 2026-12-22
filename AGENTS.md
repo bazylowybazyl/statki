@@ -137,7 +137,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `uklady-gwiezdne` | Układy gwiezdne: rejestr `starSystems.js`, jeden układ na stronę (inny = przeładowanie), dom gracza, treść ręczna tylko w Sol, założenia Sol do zdjęcia |
 | `planety` | Planety, słońce, księżyce, małe ciała, atmosfery Jowisza i Saturna, generator map |
 | `slonce-gry` | Nowa gra 3D — Słońce: tarcza z granulacją i korona, blask w poście, sonda zasłonięcia, znacznik tarczy w alfie, smugi („god rays”), przełączniki (wariant, blask, barwa, smugi) |
-| `szklo` | Szkło: szyby okrętów i budynków z widocznym wnętrzem |
+| `szklo` | Szkło: szyby okrętów i budynków |
 | `generator-planet` | Generator planet z ziarna (inne układy gwiezdne): rodzaje, wypiek map na GPU, materiały z hakami grafów gry, ruiny, olbrzymy na wspólnym silniku atmosfery, rzeki ze spływu wody i mozaika biomów (terran / ocean), prowincje roślinności, dno płytkiej wody, spójność między poziomami zbliżenia, pasma gór ze śniegiem, pustynie, planety z plików map, dema (niewpięty) |
 | `planeta-z-bliska` | Planeta generatora z bliska (demo, niewpięte): okna mapy pod kamerą (stos okien, lawa, erupcja, chmury z cieniem), widok orbitalny (chmury, burze, atmosfera, zorza), pogoda (wiatr, cyklony), głębokie poziomy okna, mapa terenu pod ostrzał z orbity i desant (prototyp) |
 | `plan-miasta` | Plan miasta (`src/game/cityPlan/`, niewpięty): strefy, drogi, kolej, korytarze powietrzne, działki |
@@ -193,7 +193,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `roj-przeladunkowy` | Rój dronów przeładunkowych (demo) |
 | `autostrada` | Autostrada wokół Ziemi (demo, niewpięte): sieć węzłów, ruch IDM i sygnalizacja K-7, Atlas na czerwonym, style wyglądu pasów, ślady z historii pozycji, układ „rama” pod stocznię K-7 (geometria pasów przez `geo`) |
 | `przeladunek-portow` | Przeładunek w portach (E12): ładownie floty, rój przy stanowiskach, stoły i taśmociągi, luk Atlasa z ładunkiem |
-| `ciagniki` | Ciągniki kosmiczne (demo, niewpięte): małe ciężarówki z 1–5 naczepami, kinematyka przegubów, malarz sprite'ów, partia TSL bez Core3D |
+| `ciagniki` | Ciągniki kosmiczne (demo, niewpięte): małe ciężarówki z 1–5 naczepami, kinematyka przegubów, malarz sprite'ów |
 | `kolej-ringu` | Kolej ringu Ziemi w demie dzielnic (niewpięta): magistrala towarowa na kratownicy z bocznicami, pętlami i halami zdawczymi, obejście wózków stoczni, kolej habitatu przez pylony (obrót składu, wyjazd bokiem stopy, estakada), ludzie habitat ↔ dworzec, bilans |
 | `transport-ladunku` | Standard ładunku (materiał wstępny, niewpięty; standaryzacja odłożona — liczby robocze do przeliczenia po wyrobach zakładów): kontener → moduł → sekcja, odmiany nośnika, sprzęg i gniazdo sekcji w kadłubie, kruszarka, plansza wymiarów, poprzeczka jakości transportu |
 | `mostki-reaktor` | Mostki i rdzeń reaktora |
@@ -204,7 +204,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `mgla-wojny` | Mgła wojny |
 | `kontakt-czujnikow` | Czujniki w grze: CZUJKA na PPM (struna w stronę myszki — statki i budowle, błona 360° — ciała niebieskie), GRANICE WYKRYCIA (tafla: szara — ich kontakt, czerwona — ich wzrok, obustronnie) i KONTAKTY (obłok szarych X-ów); widok `src/ui/czujkaView.js`, obraz `src/3d/czujniki/` na warstwie nakładki; demo propozycji |
 | `radar-cic` | Radar taktyczny kokpitu, skan X, mapa CIC |
-| `zasieg-czujnikow` | Zasięg czujników (radarów) jak w Starsectorze: czujniki × sygnatura × osłona, KONTAKT / IDENTYFIKACJA, suma stref radarów, obraz czujników z gry, prototyp `?radarZasiegi` (ocena obustronna: wachlarz / struna / błona, warstwa ZASIĘGI w CIC, scena), demo 2D propozycji |
+| `zasieg-czujnikow` | Zasięg czujników (radarów) jak w Starsectorze: czujniki × sygnatura × osłona, KONTAKT / IDENTYFIKACJA, suma stref radarów, obraz czujników z gry, prototyp `?radarZasiegi` (ocena obustronna: wachlarz / struna / błona, warstwa ZASIĘGI w CIC, scena) |
 | `kamera` | Kamera: zoom, rig, reżyser kadru, wstrząsy, kop warpa; kadr bitwy nowej gry |
 | `pyl-kosmiczny` | Pył kosmiczny: w nowej grze drobiny stojące w świecie 3D (wrażenie prędkości przy nieruchomym niebie, przełącznik w grze), pył starej gry (warstwy paralaksy) |
 | `menu` | Menu główne i jego tło 3D |
