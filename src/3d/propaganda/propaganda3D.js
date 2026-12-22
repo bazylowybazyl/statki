@@ -6,6 +6,7 @@
 //   await p.wczytaj('/assets/propaganda/');
 //   p.dodajNosnik({ rodzaj: 'wieza', x, y, z, kurs, kanal: 0 });            // scena Core3D w double; przód nośnika = kurs + 90°
 //   p.dodajNosnik({ rodzaj: 'projektor', x, y, z, kurs, hologram: 'flagowiec' });
+//   p.dodajCiagi({ srodek, orbita, uklad });                              // przed `wczytaj`: ekrany wbudowane w ring (ciagi3D.js)
 //   await p.start();                                                       // siatki, krok efektów, rozgrzewka
 //   p.reakcja({ typ: 'alarm', czas: 0 });  p.reakcja(null);  p.reakcja({ typ: 'powitanie', okret: 'ATLAS' });
 import * as THREE from 'three/webgpu';
@@ -21,6 +22,7 @@ import { barwa } from './uklady.js';
 import { POLE_ZNAKU, STYLE_KROJU, ulozNapis } from './kroj.js';
 import { materialEkranu, materialHologramu, materialNosnika, materialObreczy, materialSnopa } from './materialy.js';
 import { EKRAN, PROGI, PROJEKTOR } from './wymiary.js';
+import { Ciagi3D } from './ciagi3D.js';
 
 const MIEJSC = 16;
 
@@ -62,11 +64,14 @@ export class Propaganda3D {
   constructor({ core, slonce = null, filmy = null, kanaly = [{ frakcja: 'terra_nova' }], jasnoscNoc = .8, jasnoscDzien = .94 }) {
     this.core = core; this.filmy = filmy; this.nosniki = []; this.nadawca = new Nadawca(kanaly);
     const v3 = (h) => uniform(new THREE.Vector3(...barwa(h))), f = FRAKCJE_PROPAGANDY[kanaly[0].frakcja];
-    this.U = { slonce: slonce || uniform(new THREE.Vector3(0, 0, 1)), zegar: uniform(0), noc: uniform(jasnoscNoc), dzien: uniform(jasnoscDzien), holo: v3(f.hologram), barwa: v3(f.hologram), akcent: v3(f.hologramAkcent), obrot: uniform(0), wejscie: uniform(0), zakres: uniform(new THREE.Vector2(-180, 180)) };
+    this.U = { slonce: slonce || uniform(new THREE.Vector3(0, 0, 1)), zegar: uniform(0), noc: uniform(jasnoscNoc), dzien: uniform(jasnoscDzien), holo: v3(f.hologram), barwa: v3(f.hologram), akcent: v3(f.hologramAkcent), obrot: uniform(0), wejscie: uniform(0) };
     this.telebim = new Telebim({ kanalow: kanaly.length, anizotropia: Math.min(8, core.getMaxAnisotropy?.() || 8) });
     this.grupa = new THREE.Group(); this.grupa.name = 'Propaganda'; this.partie = {}; this.t0 = -1; this.holoStart = -1;
     this.stan = { nosniki: 0, widoczne: 0, poziomy: [0, 0, 0], spoty: [], telebim: this.telebim.stat, film: false };
   }
+
+  /** Ciągi ekranów wbudowane w ring: `uklad` — UkladCiagow (src/game/propaganda/ukladCiagow.js), `srodek` ringu w scenie, `orbita`. */
+  dodajCiagi(o) { this._ciagi = o; return this; }
 
   async wczytaj(baza = '/assets/propaganda/') {
     const L = new GLTFLoader(), [nosniki, holo] = await Promise.all([L.loadAsync(`${baza}nosniki.glb`), L.loadAsync(`${baza}hologramy.glb`)]);
@@ -78,10 +83,14 @@ export class Propaganda3D {
       s.name = `Propaganda:${nazwa}`; s.frustumCulled = false; s.renderOrder = kolejnosc; s.visible = false; this.grupa.add(s); this.partie[nazwa] = p; return p;
     };
     for (let l = 0; l < 3; l++) { partia(`Wieza-${l}`, geo(nosniki, `Wieza-${l}`), mW, true); partia(`Projektor-${l}`, geo(nosniki, `Projektor-${l}`), mP, false); }
-    partia('Ekran', geometriaEkranu(), materialEkranu({ atlas, U }), true);
-    const h = HOLOGRAMY.flagowiec, gh = geo(holo, h.model); gh.computeBoundingBox(); U.zakres.value.set(gh.boundingBox.min.z, gh.boundingBox.max.z);
-    partia('Snop', geometriaSnopa(), materialSnopa({ U }), false, 5); partia('Glebia', gh, materialHologramu({ U, glebia: true }), false, 7); partia('Hologram', gh, materialHologramu({ U }), false, 8);
-    partia('Obrecz', geometriaObreczy(h.napis, FRAKCJE_PROPAGANDY[h.frakcja].podpis, this.telebim.kroj.miejsca), materialObreczy({ U, sdf: this.telebim.sdf, zasieg: POLE_ZNAKU.zasieg }), false, 6);
+    partia('Ekran', geometriaEkranu(), materialEkranu({ atlas, U }), true); for (const f of Object.keys(FRAKCJE_PROPAGANDY)) partia(`Godlo-${f}`, geo(nosniki, `Godlo-${f}`), mW, true);
+    // hologramy: wspólny snop, na rodzaj bryła (głębia i obraz) i obręcz z własnym napisem — materiały wspólne
+    partia('Snop', geometriaSnopa(), materialSnopa({ U }), false, 5); const mG = materialHologramu({ U, glebia: true }), mH = materialHologramu({ U }), mO = materialObreczy({ U, sdf: this.telebim.sdf, zasieg: POLE_ZNAKU.zasieg }); this.zakresy = {};
+    for (const [id, h] of Object.entries(HOLOGRAMY)) {
+      const g = geo(holo, h.model); g.computeBoundingBox(); this.zakresy[id] = [g.boundingBox.min.z, g.boundingBox.max.z]; partia(`Glebia-${id}`, g, mG, true, 7); partia(`Hologram-${id}`, g, mH, true, 8);
+      partia(`Obrecz-${id}`, geometriaObreczy(h.napis, FRAKCJE_PROPAGANDY[h.frakcja].podpis, this.telebim.kroj.miejsca), mO, false, 6);
+    }
+    if (this._ciagi) this.ciagi = await new Ciagi3D({ core: this.core, U, blacha, biura, frakcja: this.nadawca.kanaly[0].frakcja, ...this._ciagi }).wczytaj(baza);
     return this;
   }
 
@@ -90,24 +99,28 @@ export class Propaganda3D {
   przestaw(r, zmiany) { Object.assign(r, zmiany); r.lod = -1; if (r === this.nosniki[0]) { this.grupa.position.set(r.x, r.y, r.z); this.grupa.updateMatrixWorld(true); } this._brudne = true; }
 
   async start() {
-    const C = this.core; C.scene.add(this.grupa); this.grupa.updateMatrixWorld(true);
+    const C = this.core; C.scene.add(this.grupa); this.grupa.updateMatrixWorld(true); if (this.ciagi) this.ciagi.dodajDo(C.scene);
     this.krokFx = { name: 'propaganda', update: () => this._krok() }; C.addFxStep(this.krokFx);
-    const wpis = C.warmup?.add?.({ name: 'propaganda', objects: () => Object.values(this.partie).map((p) => p.siatka), phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
+    const wpis = C.warmup?.add?.({ name: 'propaganda', objects: () => [...Object.values(this.partie).map((p) => p.siatka), ...(this.ciagi?.siatki || [])], phase: 'loading', variant: WARIANT_INSTANCJI, ortho: false });
     await this.telebim.rozgrzej(C.renderer); if (wpis?.promise) await wpis.promise;
     this.rozgrzane = true; return this;
   }
   get teraz() { return this.core.frameNowMs() / 1000 - this.t0; }
-  reakcja(r) { this.nadawca.reakcja(r, this.teraz); }
-  ustawKanal(nr, frakcja, ramowka = null) { this.nadawca.ustawKanal(nr, frakcja, ramowka, this.teraz); }
+  /** { typ: 'alarm' | 'zwyciestwo' | 'powitanie', czas?, okret?, s? — miejsce alarmu na ringu [m] } | null */
+  reakcja(r) { this.nadawca.reakcja(r, this.teraz); this.ciagi?.reakcja(r, this.teraz); }
+  ustawKanal(nr, frakcja, ramowka = null) { this.nadawca.ustawKanal(nr, frakcja, ramowka, this.teraz); this._brudne = true; }   // godło na wieży idzie za frakcją kanału
   /** Hologram od nowa: bryła narasta od dołu. */
   odslonHologram() { this.holoStart = this.teraz; }
   ustawFrakcjeHologramu(id) { const f = FRAKCJE_PROPAGANDY[id], b = barwa(f.hologram); this.U.barwa.value.set(...b); this.U.holo.value.set(...b); this.U.akcent.value.set(...barwa(f.hologramAkcent)); this.odslonHologram(); }
+  /** Frakcja ciągów w ścianach ringu (hasła i barwy). */
+  ustawFrakcjeCiagow(id) { this.ciagi?.ustawFrakcje(id); }
 
   _krok() {
     const C = this.core, cam = C.cameraPersp; if (!cam || !this.rozgrzane) return;
     if (this.t0 < 0) { this.t0 = C.frameNowMs() / 1000; this.holoStart = 1.2; }
     const t = this.teraz, U = this.U, e = cam.matrixWorld.elements, skala = (this.wysokoscOkna || 1080) / (2 * Math.tan(cam.fov * Math.PI / 360));
     U.zegar.value = t; U.obrot.value = t * .045; U.wejscie.value = Math.max(0, Math.min(1, (t - this.holoStart) / 4.5));
+    this.ciagi?.krok(t, cam);
     let ekran = false, zmiana = this._brudne === true, wid = 0;
     for (let i = 0; i < this.nosniki.length; i++) {
       const r = this.nosniki[i], w = r.rodzaj === 'wieza' ? EKRAN.wysokosc : PROJEKTOR.srodekHologramu + 200, dx = r.x - e[12], dy = r.y - e[13], dz = r.z + w * .5 - e[14], d = Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz));
@@ -125,9 +138,9 @@ export class Propaganda3D {
   }
   _listy() {
     const P = this.partie, g0 = this.grupa.position, lp = this.stan.poziomy; for (const k in P) P[k].n = 0; lp[0] = lp[1] = lp[2] = 0;
-    const wpisz = (p, r) => { const i = p.n++; if (i >= MIEJSC) throw new Error('propaganda: za dużo nośników w partii'); p.os.setXYZW(i, r.x - g0.x, r.y - g0.y, r.z - g0.z, r.kurs); if (p.ok) { const k = this.telebim.komorki[r.kanal]; p.ok.setXYZW(i, k.x, 1 - k.y, k.z, -k.w); } };
-    for (const r of this.nosniki) { lp[r.lod]++; if (r.rodzaj === 'wieza') { wpisz(P[`Wieza-${r.lod}`], r); wpisz(P.Ekran, r); } else { wpisz(P[`Projektor-${r.lod}`], r); if (r.hologram) for (const k of ['Glebia', 'Hologram', 'Snop', 'Obrecz']) wpisz(P[k], r); } }
+    const wpisz = (p, r) => { const i = p.n++; if (i >= MIEJSC) throw new Error('propaganda: za dużo nośników w partii'); p.os.setXYZW(i, r.x - g0.x, r.y - g0.y, r.z - g0.z, r.kurs); if (p.ok) { const q = r.rodzaj === 'projektor' ? this.zakresy[r.hologram] : null, k = this.telebim.komorki[r.kanal]; if (q) p.ok.setXYZW(i, q[0], q[1], 0, 0); else p.ok.setXYZW(i, k.x, 1 - k.y, k.z, -k.w); } };
+    for (const r of this.nosniki) { lp[r.lod]++; if (r.rodzaj === 'wieza') { wpisz(P[`Wieza-${r.lod}`], r); wpisz(P.Ekran, r); wpisz(P[`Godlo-${this.nadawca.kanaly[r.kanal].frakcja}`], r); } else { wpisz(P[`Projektor-${r.lod}`], r); if (r.hologram) for (const k of ['Snop', `Glebia-${r.hologram}`, `Hologram-${r.hologram}`, `Obrecz-${r.hologram}`]) wpisz(P[k], r); } }
     for (const k in P) { const p = P[k]; p.siatka.geometry.instanceCount = p.n; p.siatka.visible = p.n > 0; p.os.needsUpdate = true; if (p.ok) p.ok.needsUpdate = true; }
   }
-  dispose() { this.core.fx?.removeStep?.(this.krokFx); this.grupa.removeFromParent(); this.telebim.dispose(); this.filmy?.dispose(); this.blacha?.dispose(); this.biura?.dispose(); for (const p of Object.values(this.partie)) { p.siatka.geometry.dispose(); p.siatka.material.dispose(); } }
+  dispose() { this.ciagi?.dispose(); this.core.fx?.removeStep?.(this.krokFx); this.grupa.removeFromParent(); this.telebim.dispose(); this.filmy?.dispose(); this.blacha?.dispose(); this.biura?.dispose(); for (const p of Object.values(this.partie)) { p.siatka.geometry.dispose(); p.siatka.material.dispose(); } }
 }

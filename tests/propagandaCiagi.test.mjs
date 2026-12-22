@@ -1,0 +1,63 @@
+// Ciągi ekranów wbudowane w ring Terra Novy: rozstawienie, taśmy haseł i zgodność modeli z danymi.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { CIAGI, RODZAJE_CIAGU, RZEDY_TASMY, TASMY_FRAKCJI, TRESCI_CIAGOW } from '../src/data/propagandaCiagi.js';
+import { NUMERY_TRESCI, REKORD, UkladCiagow } from '../src/game/propaganda/ukladCiagow.js';
+import { montazOrbity21, planOrbity21 } from '../src/game/ringStocznia/orbita21.js';
+import { PLAN_TN, rozwiniecie21, zgiecie21 } from '../src/game/ringStocznia/dzielnice21.js';
+import { lukBramy21, najblizszaBrama21 } from '../src/game/ringStocznia/bramy21.js';
+import { TASMA, zlozTasmy } from '../src/3d/propaganda/tasma.js';
+
+const plik = (p) => readFileSync(new URL('../' + p, import.meta.url));
+const { orbita: o } = planOrbity21({ x: 0, y: 0, R: 5675000 }, { x: 1e9, y: 0 }, { dlugosc: 13584, gruboscBramy: 600, odRingu: 0, polowaObrysu: 9000 });
+const u = rozwiniecie21(o), domy = (() => { let b = plik('assets/terra-nova/miasto-21.bin'); if (b[0] === 0x1f) b = gunzipSync(b); const n = b.readUInt32LE(12); return new Float32Array(b.buffer.slice(b.byteOffset + 32, b.byteOffset + 32 + n * 32)); })();
+const nowy = (montaz = null) => new UkladCiagow({ orbita: o, plan: u, domy, montaz });
+const rek = (L, i) => { const d = L.dane, k = i * REKORD; return { x: d[k], y: d[k + 1], z: d[k + 2], kat: d[k + 3], r: d[k + 4], znak: d[k + 5], tresc: d[k + 6] }; };
+const wszystkie = (L) => Array.from({ length: L.n }, (_, i) => ({ ...rek(L, i), od: L.od[i] }));
+/** Wolny odcinek kanału: bez portów i bram, miasto płaskie. */
+const wolny = (() => { for (let i = 120; ; i++) { const s = i * o.krok; if (Math.abs(lukBramy21(o, najblizszaBrama21(o, s)) - s) > 8000 && zgiecie21(u, s) < .02) return s; } })();
+
+test('Gzyms idzie bez przerw po obu stronach kanału, a współrzędna czytania jest ciągła między modułami', () => {
+  const U = nowy(); U.ustaw(wolny); const g = wszystkie(U.listy.Gzyms);
+  for (const znak of [-1, 1]) {
+    const m = g.filter((q) => q.znak === znak && q.od <= 3).sort((a, b) => a.r - b.r); assert.ok(m.length >= 13, `${znak}: ${m.length}`);
+    for (let i = 1; i < m.length; i++) { assert.ok(Math.abs(m[i].r - m[i - 1].r - o.krok / 2) < .1); const d = Math.hypot(m[i].x - m[i - 1].x, m[i].y - m[i - 1].y); assert.ok(d < 946.3 && d > 945, `krok ${d}`); }
+  }
+  // przód modułu (+Y) patrzy na oś kanału: od strony miasta w kosmos, od strony kosmosu w miasto
+  const b = g.find((q) => q.znak === -1 && q.od === 0), a = o.kat - U.s0 / o.r; assert.ok(Math.abs(Math.cos(b.kat + Math.PI / 2 - a) - 1) < 1e-5);
+});
+
+test('Ciągi omijają okładziny portów, halę i przemysł przy bramach; naprzeciw bramy stoi powitanie', () => {
+  const U = nowy(); U.ustaw(4000); assert.equal(wszystkie(U.listy.Gzyms).filter((q) => q.od <= 2).length, 0, 'R01');
+  U.ustaw(o.hala); assert.equal(wszystkie(U.listy.Gzyms).filter((q) => q.od <= 3).length, 0, 'hala C');
+  const s = lukBramy21(o, 6); U.ustaw(s); const g = wszystkie(U.listy.Gzyms).filter((q) => Math.abs(Math.abs(q.r) - Math.abs(s - U.s0)) < 1200 && q.od <= 1);
+  assert.equal(g.filter((q) => q.znak === 1).length, 0); const m = g.filter((q) => q.znak === -1); assert.ok(m.length > 0 && m.every((q) => q.tresc === NUMERY_TRESCI.powitanie));
+});
+
+test('Korona nawisu stoi tylko nad zawiniętym miastem, pałace i chorągwie mają swoje działki', () => {
+  let n = 3; while (zgiecie21(u, n * u.zespol) !== 1) n++; const U = nowy(); U.ustaw(n * u.zespol); const k = wszystkie(U.listy.Korona).filter((q) => q.od < 17); assert.ok(k.length >= 12 && k.length <= 32, `moduły ${k.length}`); assert.ok(k.every((q) => q.z > 8000 && q.z < 9200));
+  U.ustaw(wolny); assert.ok(wszystkie(U.listy.Korona).every((q) => q.od > 8)); const p = U.listy.Helios.n + U.listy.Forum.n + U.listy.Selene.n; assert.ok(p >= 12 && p < 60, `pałace ${p}`); assert.ok(wszystkie(U.listy.Helios).every((q) => Math.abs(q.z - PLAN_TN.poziom + 1) < 1e-3));
+  const c = U.listy.Proporzec.n + U.listy.ProporzecD.n; assert.ok(c > 15 && c < 260, `chorągwie ${c}`);
+});
+
+test('Zniszczone żebro i pałac tracą ekran, a sąsiedni sektor nie przebudowuje list bez potrzeby', () => {
+  const montaz = montazOrbity21(o); montaz.zarejestrujDzielnice(domy.length / 8); const U = nowy(montaz); assert.equal(U.ustaw(wolny), true); assert.equal(U.ustaw(wolny + 100), false); const n = U.listy.Gzyms.n;
+  montaz.ustaw(montaz.adres(Math.floor(wolny / o.krok) + 1, 0) + 1, false); assert.equal(U.ustaw(wolny + 100), true); assert.equal(U.listy.Gzyms.n, n - 1);
+});
+
+test('Każda frakcja ma hasła we wszystkich rzędach, a taśma zawija się bez szwu', () => {
+  for (const f of Object.keys(TASMY_FRAKCJI)) for (const r of RZEDY_TASMY) assert.ok(TASMY_FRAKCJI[f][r]?.length, `${f}/${r}`);
+  for (const c of CIAGI) assert.ok(TRESCI_CIAGOW[c.tresc] && (!c.przyBramie || TRESCI_CIAGOW[c.przyBramie]), c.id);
+  const t = zlozTasmy('terra_nova', { okret: 'ŻÓŁW' }); assert.equal(t.dane.length, TASMA.W * TASMA.rzad * TASMA.rzedow * 4);
+  for (const r of RZEDY_TASMY) for (const h of t.hasla[r]) assert.ok(h.pol > .02 && h.pol < .5 && h.x > 0 && h.x < 1);
+  // barwa planszy po obu stronach zawinięcia różni się najwyżej o jeden piksel krawędzi
+  for (let y = 0; y < TASMA.rzad * TASMA.rzedow; y += 9) { const a = t.dane[(y * TASMA.W) * 4 + 2], b = t.dane[(y * TASMA.W + TASMA.W - 1) * 4 + 2]; assert.ok(Math.abs(a - b) <= 255 * .6, `wiersz ${y}: ${a} ${b}`); }
+});
+
+test('Plik modeli ma szkło i ramę każdego rodzaju w każdym poziomie szczegółu', () => {
+  const b = plik('assets/propaganda/ciagi.glb'), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()), n = new Set(j.nodes.map((q) => q.name));
+  for (const [r, d] of Object.entries(RODZAJE_CIAGU)) { assert.ok(n.has('Lico-' + r), r); for (let l = 0; l <= d.lod.length; l++) assert.ok(n.has(`Rama-${r}-${l}`), `${r} ${l}`); }
+  for (const nd of j.nodes.filter((q) => q.name.startsWith('Lico-Gzyms'))) { const a = j.accessors[j.meshes[nd.mesh].primitives[0].attributes.POSITION]; assert.ok(a.max[1] <= -1150, 'gzyms zostawia wolną skrajnię toru'); }
+});

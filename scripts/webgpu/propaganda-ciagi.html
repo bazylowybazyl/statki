@@ -1,0 +1,56 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><base href="/"><title>Ciągi ekranów — studio (narzędzie)</title><style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style></head><body>
+<script type="module">
+// Studio ciągów: prawdziwe bryły ringu (orbita-21.glb) wokół oka i prawdziwy moduł Ciagi3D, bez miasta i gry — zrzut w kilka sekund.
+// Własny renderer tylko tutaj; gra rysuje przez Core3D. Narzędzie: scripts/webgpu/propaganda-ciagi.mjs.
+import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Propaganda3D } from '/src/3d/propaganda/propaganda3D.js';
+import { materialNosnika } from '/src/3d/propaganda/materialy.js';
+import { UkladCiagow } from '/src/game/propaganda/ukladCiagow.js';
+import { planOrbity21, punktOrbity21 } from '/src/game/ringStocznia/orbita21.js';
+import { rozwiniecie21, zgiecie21, krawedzTarasu21, wPorcie21 } from '/src/game/ringStocznia/dzielnice21.js';
+import { najblizszaBrama21, lukBramy21 } from '/src/game/ringStocznia/bramy21.js';
+import { wczytajDzielnice21 } from '/src/3d/ringStocznia/daneDzielnic21.js';
+import { cienCialUniforms } from '/src/3d/slonce/cienCial.js';
+const S = window.__studio = { gotowe: false, blad: null };
+try {
+  const r = new THREE.WebGPURenderer({ antialias: true, requiredLimits: { maxTextureDimension2D: 8192 } }); r.highPrecision = true; await r.init(); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(r.domElement);
+  const scena = new THREE.Scene(), kam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 20, 400000), kroki = []; kam.up.set(0, 0, 1); let ms = 1000;
+  const core = { renderer: r, scene: scena, cameraPersp: kam, addFxStep: (k) => kroki.push(k), frameNowMs: () => ms, getMaxAnisotropy: () => 8 };
+  const o = planOrbity21({ x: 0, y: 0, R: 5675000 }, { x: 1e9, y: 0 }, { dlugosc: 13584, gruboscBramy: 600, odRingu: 0, polowaObrysu: 9000 }).orbita, u = rozwiniecie21(o), { domy, mapa } = await wczytajDzielnice21(); mapa.dispose();
+  const L = new THREE.Vector3(.35, .55, .76).normalize(), slonce = uniform(L.clone()), uklad = new UkladCiagow({ orbita: o, plan: u, domy });
+  const p = new Propaganda3D({ core, slonce, kanaly: [{ frakcja: 'terra_nova', ramowka: ['straz'] }] }); p.dodajCiagi({ srodek: { x: 0, y: 0 }, orbita: o, uklad }); await p.wczytaj('/assets/propaganda/'); p.wysokoscOkna = innerHeight; await p.start(); p.t0 = 1;
+  // bryły ringu wokół miejsca `s0`
+  const { scene } = await new GLTFLoader().loadAsync('/assets/terra-nova/orbita-21.glb'), mat = materialNosnika({ blacha: p.blacha, biura: p.biura, U: p.U }), ring = new THREE.Group(); scena.add(ring);
+  const sciana = new THREE.MeshBasicNodeMaterial({ color: 0x3a3f47, side: THREE.DoubleSide });
+  function partia(nazwa, lista) { if (!lista.length) return; const g0 = scene.getObjectByName(nazwa).geometry, g = new THREE.InstancedBufferGeometry(); g.setIndex(g0.index); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, k === 'position' ? g0.attributes.position.clone() : g0.attributes[k]); g.scale(1000, 1000, 1000); g.setAttribute('osadzenie', new THREE.InstancedBufferAttribute(new Float32Array(lista.flat()), 4)); g.instanceCount = lista.length; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; ring.add(m); }
+  function zbudujRing(s0) {
+    for (const m of [...ring.children]) { m.removeFromParent(); m.geometry.dispose(); }
+    const i0 = Math.round(s0 / o.krok), a0 = o.kat - i0 * o.krok / o.r, x0 = o.r * Math.cos(a0), y0 = o.r * Math.sin(a0); ring.position.set(x0, y0, 0); ring.updateMatrixWorld(true);
+    const w = (s, bok, z, ob) => { const a = o.kat - s / o.r, q = o.r + bok; return [q * Math.cos(a) - x0, q * Math.sin(a) - y0, z, a - Math.PI / 2 + ob]; }, l = {}; const d = (n, ...a) => (l[n] ??= []).push(w(...a));
+    for (let j = -14; j <= 14; j++) { const s = (i0 + j + .5) * o.krok; for (const b of [-.25, .25]) for (const ob of [0, Math.PI]) d(Math.abs(j) < 3 ? 'Pylon' : Math.abs(j) < 5 ? 'Pylon-M' : 'Pylon-LOD', s + b * o.krok, 0, 0, ob); d(Math.abs(j) < 4 ? 'Pasaz' : 'Pasaz-LOD', s, 0, 0, 0); d('Hala-LOD', s, 0, 0, 0);
+      for (let k = 0; k < 4; k++) d(Math.abs(j) < 3 ? 'Ogrod' : 'Ogrod-LOD', s + (k - 1.5) * .25 * o.krok, -2160 - (-235), -419, 0); }
+    for (const q of uklad.palace) for (let k = Math.round(s0 / u.okres) - 1; k <= Math.round(s0 / u.okres) + 1; k++) { const s = k * u.okres + q.s * u.skala; if (Math.abs(s - s0) < 26000) d(`Arkadia-${q.typ}${Math.abs(s - s0) > 9000 ? '-LOD' : ''}`, s, -2160 - q.t, -420, 0); }
+    const sc = Math.round(s0 / u.zespol) * u.zespol; if (zgiecie21(u, sc) === 1 && Math.abs(sc - s0) < 30000) for (const e of uklad._nawisy?.(s0) ?? []) { d(`Bulwar-${Math.abs(e.i) % 3}`, e.s, e.przod, e.dach, 0); d(`Loggia-${Math.abs(e.i) % 3}`, e.s, e.przod, e.dach, 0); }
+    for (const n in l) partia(n, l[n]);
+    // ściany kanału, pokłady i nawis jako wstęgi wzdłuż łuku
+    const wst = (prof) => { const v = [], ix = [], n = 60; for (let i = 0; i <= n; i++) for (const [bok, z] of prof(i)) v.push(...w(s0 + (i / n - .5) * 56000, bok, z, 0).slice(0, 3)); const m = prof(0).length; for (let i = 0; i < n; i++) for (let k = 0; k < m - 1; k++) { const q = i * m + k; ix.push(q, q + 1, q + m, q + 1, q + m + 1, q + m); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix); const q = new THREE.Mesh(g, sciana); q.frustumCulled = false; ring.add(q); };
+    for (const z of [-1, 1]) wst(() => [[z * 6000, -842], [z * 1950, -842], [z * 1540, -790], [z * 1540, -1050], [z * 1674, -1170], [z * 1674, -1490], [z * 1540, -1620], [z * 1540, -2110], [z * 1180, -2640], [0, -2640]]);
+    wst(() => [[-2160, -842], [-2160, -419], [-9000, -419]]); const dd = {}; wst((i) => { const s = s0 + (i / 60 - .5) * 56000; krawedzTarasu21(u, s, dd); const y = dd.y, z = dd.z, k = dd.okap, h = dd.h; return [[y, z], [y, z + 188 * h], [y + .15 * k, z + 372 * h], [y + .93 * k, z + 372 * h], [y + 4 + k, z + 440 * h], [y + 4 + k, z + 803 * h], [y - 190 + .95 * k, z + 844 * h], [-21908, z + 844 * h]]; });
+  }
+  // miejsca: wolny odcinek z oknami, okolica bramy, wysokie miasto, pałace
+  const wolny = (od) => { for (let i = Math.round(od / o.krok); ; i++) { const s = i * o.krok, ii = i - o.liczba * Math.floor(i / o.liczba); if (ii % 20 === 0 && [0, 5000, 12000].every((d) => !wPorcie21(o, s + d, 0) && zgiecie21(u, s + d) < .02 && Math.abs(lukBramy21(o, najblizszaBrama21(o, s + d)) - s - d) > 5500)) return s; } };
+  const wysoki = (() => { for (let n = 3; ; n++) if (zgiecie21(u, n * u.zespol) === 1) return n * u.zespol; })(), odc = { kanal: wolny(200000), brama: lukBramy21(o, 6), wysoki }; const pal = (typ) => { const q = uklad.palace.filter((x) => x.typ === typ)[1]; let k = Math.ceil((odc.kanal + 40000) / u.okres); while (zgiecie21(u, k * u.okres + q.s * u.skala) > .02 || wPorcie21(o, k * u.okres + q.s, q.t, 905)) k++; return k * u.okres + q.s * u.skala; }; for (const [i, n] of ['helios', 'forum', 'selene'].entries()) odc[n] = pal(i);
+  let gdzie = null; const kon = () => r.backend.device.queue.onSubmittedWorkDone(), pkt = (s, bok, z) => { const q = punktOrbity21({ x: 0, y: 0 }, o, s, bok, z); return new THREE.Vector3(q.x, q.y, q.z); };
+  Object.assign(S, { p, odc, uklad, o, u, cien: cienCialUniforms,
+    /** oko i cel: [metry od początku odcinka, w bok, wysokość]; t — chwila [s]; alarm — ile sekund temu ogłoszony przy oku. */
+    async widok({ gdzie: g, oko, cel, t = 20, noc = false, fov = 50, alarm = null, hdr = 0 }) {
+      const s0 = odc[g]; if (gdzie !== g) { gdzie = g; zbudujRing(s0); } const a = pkt(s0 + oko[0], oko[1], oko[2]), b = pkt(s0 + cel[0], cel[1], cel[2]); scena.background = new THREE.Color(noc ? 0x04070c : 0x24384f); cienStan(noc); kam.fov = fov; kam.position.copy(a); kam.lookAt(b); kam.updateProjectionMatrix(); kam.updateMatrixWorld(true); ms = 1000 + t * 1000;
+      const c = p.ciagi; c.reakcjaStan = alarm === null ? null : { typ: 'alarm', s: s0 + oko[0] + 2500, t0: t - alarm }; c.sOka = c._miejsceOka(kam.matrixWorld.elements); sciana.color.set(noc ? 0x14161a : 0x3a3f47);
+      for (let i = 0; i < 2; i++) { for (const k of kroki) k.update(); r.render(scena, kam); await new Promise(requestAnimationFrame); } await kon(); await new Promise(requestAnimationFrame); return c.stan; } });
+  S.koszt = async (n = 50) => { const w = { bez: [], z: [], cpu: [] }; for (let i = 0; i < n; i++) for (const tryb of ['bez', 'z']) { await kon(); const t0 = performance.now(); if (tryb === 'z') for (const k of kroki) k.update(); p.ciagi.grupa.visible = tryb === 'z'; const t1 = performance.now(); r.render(scena, kam); await kon(); w[tryb].push(performance.now() - t0); if (tryb === 'z') w.cpu.push(t1 - t0); } const q = (a) => { a.sort((x, y) => x - y); return [+a[a.length >> 1].toFixed(3), +a[0].toFixed(3)]; }; return JSON.stringify({ klatek: n, bez: q(w.bez), z: q(w.z), cpuKroku: q(w.cpu), stan: p.ciagi.stan }); };
+  function cienStan(noc) { const U = cienCialUniforms; U.wlaczony.value = noc ? 1 : 0; U.slonce.value.set(L.x * 1e7, L.y * 1e7, L.z * 1e7, 1e5); U.cialo[0].value.set(L.x * 1e6, L.y * 1e6, L.z * 1e6, noc ? 5e5 : 0); }
+  S.gotowe = true;
+} catch (e) { S.blad = String(e?.stack || e); console.error(e); }
+</script></body></html>

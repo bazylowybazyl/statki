@@ -41,9 +41,12 @@ export const FILMY = Object.freeze({
   'flota-tn': Object.freeze({ plik: 'assets/propaganda/flota-tn.webm', czas: 9 })
 });
 
-/** HOLOGRAMY: model z wypieku (scripts/blender/propaganda/hologram.py), długość [m], napis na obręczy. */
+/** HOLOGRAMY: model z wypieku (scripts/blender/propaganda/hologram.py i hologramy_tn.py), napis na obręczy projektora. */
 export const HOLOGRAMY = Object.freeze({
-  flagowiec: Object.freeze({ frakcja: 'terra_nova', model: 'Flagowiec', dlugosc: 1100, napis: 'OKRĘT FLAGOWY TERRA NOVY · DUMA FLOTY · ' })
+  flagowiec: Object.freeze({ frakcja: 'terra_nova', model: 'Flagowiec', dlugosc: 1100, napis: 'OKRĘT FLAGOWY TERRA NOVY · DUMA FLOTY · ' }),
+  strazniczka: Object.freeze({ frakcja: 'terra_nova', model: 'Strazniczka', napis: 'STRAŻ RINGU · CZUWAMY, GDY ŚPISZ · ' }),
+  planeta: Object.freeze({ frakcja: 'terra_nova', model: 'Planeta', napis: 'DOM NAD PLANETĄ · PAMIĘTAMY ZIEMIĘ · ' }),
+  godlo: Object.freeze({ frakcja: 'terra_nova', model: 'Godlo', napis: 'TERRA NOVA · RAZEM PONAD CHMURAMI · ' })
 });
 
 /** Znaki, które krój musi mieć w atlasie: z haseł i podpisów, a dla nazw okrętów cały alfabet. */

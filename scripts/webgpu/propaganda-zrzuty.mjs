@@ -1,6 +1,7 @@
 // Zrzuty dema propagandy (dema/propaganda.html) — prawdziwa gra na ringu Planety 21, własny Vite, Chrome z kolejki.
 //   node scripts/webgpu/propaganda-zrzuty.mjs [--ujecia dzien,noc] [--rozm 1920x1080] [--out .tmp/propaganda/zrzuty] [--query "a=1"]
-// Ujęcie = nazwa z UJECIA niżej albo wyrażenie „pora:s:bok:z” (odcinek dzienny / nocny, metry od jego początku).
+// Ujęcie = nazwa z UJECIA niżej, „pora:s:bok:z” (odcinek dzienny / nocny, metry od jego początku) albo wolna kamera
+// „@pora|s:bok:z|s:bok:z” — oko i cel (pora: dzien, noc, wysokie, wysokieNoc).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
@@ -12,10 +13,12 @@ const UJECIA = {
   noc: { pora: 'noc', s: 0, kadr: ['straz', 6] }, 'noc-film': { pora: 'noc', s: 700, kadr: ['flota', 2.4] }, 'noc-dom': { pora: 'noc', s: 1500, kadr: ['dom', 6] },
   'noc-hologram': { pora: 'noc', s: 3300, kadr: ['straz', 6] }, 'noc-wieza': { pora: 'noc', widok: 'wieza', kadr: ['flota', 4] }, 'noc-holo-blisko': { pora: 'noc', widok: 'hologram', kadr: ['straz', 6] }, 'noc-plac': { pora: 'noc', widok: 'plac', kadr: ['straz', 6] },
   'noc-tyl': { pora: 'noc', widok: 'tyl', kadr: ['straz', 6] }, alarm: { pora: 'noc', s: 900, kadr: ['alarm', 2] }, 'alarm-wieza': { pora: 'noc', widok: 'wieza', kadr: ['alarm', 2] }, 'mars-wieza': { pora: 'noc', widok: 'wieza', frakcja: 'mars_yards', kadr: ['mars-kleka', 5] }, panel: { pora: 'dzien', s: 0, panel: 1, kadr: ['straz', 6] },
-  mars: { pora: 'noc', s: 900, frakcja: 'mars_yards', kadr: ['mars-kleka', 5] }
+  mars: { pora: 'noc', s: 900, frakcja: 'mars_yards', kadr: ['mars-kleka', 5] }, 'mars-okna': { pora: 'noc', widok: 'okna', frakcja: 'mars_yards', kadr: ['mars-kleka', 5] },
+  ...Object.fromEntries(['sciana', 'okna', 'palac', 'korona', 'hologram'].flatMap((w) => ['dzien', 'noc'].map((p) => [`${p}-${w}`, { pora: p, widok: w, kadr: ['straz', 6] }]))), 'alarm-kanal': { pora: 'noc', s: 2000, kadr: ['alarm', 1.2] }, 'alarm-okna': { pora: 'noc', widok: 'okna', kadr: ['alarm', 4] }
 };
 const wybor = String(args.ujecia || 'dzien,noc').split(',').map((n) => {
   if (UJECIA[n]) return { n, ...UJECIA[n] };
+  if (n.startsWith('@')) { const [pora, a, b, okret] = n.slice(1).split('|'); const v = (t) => t.split(':').map(Number); return { n: n.replace(/[^\w-]+/g, '_'), pora, oko: [v(a), v(b), okret === undefined ? null : +okret], kadr: ['straz', 6] }; }
   const [pora, s, bok, z] = n.split(':'); return { n: n.replace(/[:.]/g, '_'), pora, s: +s || 0, bok: +bok || 0, z: +z || 0, kadr: ['straz', 6] };
 });
 mkdirSync(out, { recursive: true });
@@ -39,6 +42,7 @@ try {
   let stara = null, fr = 'terra_nova';
   for (const w of wybor) {
     const D = 'window.__propaganda'; if ((w.frakcja || 'terra_nova') !== fr) { fr = w.frakcja || 'terra_nova'; await ev(`${D}.frakcja('${fr}')`); }
+    if (w.oko) { await ev(`${D}.oko('${w.pora}', ${JSON.stringify(w.oko[0])}, ${JSON.stringify(w.oko[1])}, ${w.oko[2]}).then(() => 1)`); const t = Date.now(); while (Date.now() - t < 2600) await ev('window.__gra.runFrames(4)'); await screenshotPng(chrome.cdp, join(out, `${w.n}.png`)); console.log(`zrzut ${w.n}.png`); continue; }
     if (stara !== w.pora) { await ev(`${D}.pora('${w.pora}').then(() => 1)`); stara = w.pora; }
     await ev(w.widok ? `${D}.widok('${w.widok}').then(() => 1)` : `${D}.lec(${D}.odcinki.${w.pora} + ${w.s}, ${w.bok || 0}, ${w.z || 0}).then(() => 1)`);
     const t1 = Date.now(); while (Date.now() - t1 < 1800) await ev('window.__gra.runFrames(4)');

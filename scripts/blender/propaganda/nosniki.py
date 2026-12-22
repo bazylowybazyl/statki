@@ -8,6 +8,7 @@ from warsztat_prop import *
 from math import sin, cos, pi
 
 SZER, WYS, DOL, PROMIEN, LICO = 800, 450, 440, 1700, 0
+kuznia = mat('PROP • godło kuźni', (1, .42, .06)); KODY[kuznia] = .89
 GORA = DOL + WYS; WZ = DOL - 330      # ekran stoi ponad dachami dzielnicy; WZ podnosi mocowania razem z nim
 
 
@@ -198,7 +199,7 @@ def mocowania(L):
 
 
 def korona(L):
-    """Godło nad ekranem na mosiężnym łuku."""
+    """Mosiężny łuk pod godło nad ekranem; samo godło jest osobnym modelem (`godlo_nosnika`), bo zależy od frakcji."""
     z0 = GORA + 30
     if L < 2:
         n = 24 if L == 0 else 10; p = []
@@ -208,15 +209,28 @@ def korona(L):
         if L == 0:
             for i in range(2, n - 1, 2): x, y, z = p[i]; beam((x, y, z0 - 3), (x, y, z - 4), 3.4, steel, 3.4)
     else: beam((-150, -10, z0 + 12), (150, -10, z0 + 12), 26, porcelain, 10)
-    od = len(V)
-    znak(0, 0, 0, 176, enamel)
-    if L == 0:
-        cyl_y(0, 7.4, 0, 27, 3, patina, 40); cyl_y(0, 9.4, 0, 24.5, 3, enamel, 40)   # tarcza z rowkiem
-    for i in range(od, len(V)): x, y, z = V[i]; V[i] = (x, y + 4, z + z0 + 112)
     if L == 0:
         cyl_y(0, 1, z0 + 112, 45, 5, porcelain, 48)
         for s in (-1, 1): beam((s * 24, -8, z0 + 26), (s * 30, -2, z0 + 84), 7, brass, 6)
         beam((0, -10, z0 + 30), (0, -2, z0 + 76), 14, porcelain, 8)
+
+
+def godlo_nosnika(frakcja):
+    """Znak frakcji nad ekranem wieży, w miejscu wieńca z `korona`."""
+    od = len(V)
+    if frakcja == 'terra_nova': znak(0, 0, 0, 176, enamel); cyl_y(0, 7.4, 0, 27, 3, patina, 40); cyl_y(0, 9.4, 0, 24.5, 3, enamel, 40)
+    else:
+        # Mars: zębaty sześciokąt kuźni, krąg planety i młot (te same proporcje co `polaGodlaMars` w tasma.js)
+        h = 150; r6 = lambda r, t: r / max(.5, cos(((t + pi / 6) % (pi / 3)) - pi / 6)); n = 108; pas = []
+        for i in range(n):
+            t = 2 * pi * i / n; zab = .032 if abs(((t / (pi / 9)) % 1) - .5) * 2 > .62 else 0; pas.append((t, r6(.335, t) * h, r6(.43 - zab, t) * h))
+        for (t0, a0, b0), (t1, a1, b1) in zip(pas, pas[1:] + pas[:1]):
+            q = [(cos(t0) * a0, sin(t0) * a0), (cos(t0) * b0, sin(t0) * b0), (cos(t1) * b1, sin(t1) * b1), (cos(t1) * a1, sin(t1) * a1)]; v = [(x, y, z) for y in (-7, 7) for x, z in q]; emit(v, [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (2, 6, 7, 3), (1, 5, 6, 2), (0, 3, 7, 4)], kuznia)
+        for i in range(40):
+            t0, t1 = pi + pi * .92 * (i / 40 - .5) * 1.25 - pi / 2 + pi, pi + pi * .92 * ((i + 1) / 40 - .5) * 1.25 - pi / 2 + pi; beam((cos(t0) * .225 * h, 0, sin(t0) * .225 * h), (cos(t1) * .225 * h, 0, sin(t1) * .225 * h), .044 * h, kuznia, 9)
+        block(0, 0, -.26 * h, .068 * h, 12, .42 * h, enamel, 2, 1); block(0, 0, .123 * h, .30 * h, 14, .124 * h, enamel, 3, 2); block(0, 0, .15 * h, .44 * h, 10, .07 * h, enamel, 3, 2)
+    for i in range(od, len(V)): x, y, z = V[i]; V[i] = (x, y + 4, z + GORA + 30 + 112)
+    return model(f'Godlo-{frakcja}', 60)
 
 
 def skrzydla(L):
@@ -302,6 +316,6 @@ def projektor(L):
 
 if __name__ == '__main__':
     arg = sys.argv[sys.argv.index('--') + 1:]; bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete()
-    co = arg[1:] or ['Wieza', 'Projektor']
-    ob = [f(L) for n, f in (('Wieza', wieza), ('Projektor', projektor)) if n in co for L in range(3)]
+    co = arg[1:] or ['Wieza', 'Projektor', 'Godlo']
+    ob = [f(L) for n, f in (('Wieza', wieza), ('Projektor', projektor)) if n in co for L in range(3)] + [godlo_nosnika(f) for f in ('terra_nova', 'mars_yards') if 'Godlo' in co]
     zapisz(ob, Path(arg[0]).resolve())
