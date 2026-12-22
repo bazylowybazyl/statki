@@ -58,7 +58,7 @@ function dzialkiPodNosnikiem(domy, u, montaz, s, bok, r, rWiez) {
   return wynik;
 }
 const GRUNT = -419;
-const WIDOKI = { kanal: 'Kamera gry', sciana: 'Ściana kanału', okna: 'Okna między pylonami', palac: 'Pałac', korona: 'Nawis miasta', wieza: 'Wieża z bliska', hologram: 'Strażniczka', plac: 'Projektor na placu' };
+const WIDOKI = { kanal: 'Kamera gry', sciana: 'Ściana kanału', okna: 'Okna między pylonami', palac: 'Pałac', korona: 'Nawis miasta', niebo: 'Niebo pod nawisem', brama: 'Brama od strony kosmosu', wieza: 'Wieża z bliska', hologram: 'Strażniczka', plac: 'Projektor na placu' };
 
 async function start() {
   const g = await uruchomGre(), st = g.stocznia.stan(), o = st.orbita, { F, u, kam, Core3D } = g.wnetrze;
@@ -71,11 +71,15 @@ async function start() {
   const kanaly = () => [{ frakcja: wybor.frakcja }, { frakcja: wybor.frakcja, przesuniecie: 10 }, { frakcja: wybor.frakcja, przesuniecie: 23.2 }];
   const filmy = utworzFilmy('/'), prop = await new Propaganda3D({ core: Core3D, slonce: modulStoczni.obraz.U.slonce, filmy, kanaly: kanaly() }).dodajCiagi({ srodek: st.srodekRingu, orbita: o, uklad: new UkladCiagow({ orbita: o, plan, montaz, domy }) }).wczytaj('/assets/propaganda/');
   const rozmiar = () => { prop.wysokoscOkna = innerHeight; }; rozmiar(); addEventListener('resize', rozmiar);
-  const miejsce = ([, s, bok, obrot]) => { const p = punkt(odcinki[wybor.pora] + s, bok, GRUNT); return { x: p.x, y: p.y, z: p.z, kurs: p.kurs + obrot * Math.PI / 180 }; };
+  // wieże i projektory stają między pałacami: najbliższe miejsce co najmniej 1700 m od środka każdego z nich
+  const palace = []; for (let j = 0; j < domy.length; j += 8) if (domy[j + 3] >= 270 && domy[j + 3] < 273) palace.push(domy[j] * plan.skala);
+  const wolne = (s) => { const daleko = (x) => palace.every((q) => { const d = x - q, r = d - plan.okres * Math.round(d / plan.okres); return Math.abs(r) > 1700; }); for (let i = 0; i < 40; i++) { const x = s + (i & 1 ? -1 : 1) * ((i + 1) >> 1) * 200; if (daleko(x)) return x; } return s; };
+  const miejsceS = (s) => wolne(odcinki[wybor.pora] + s) - odcinki[wybor.pora];
+  const miejsce = ([, s, bok, obrot]) => { const p = punkt(odcinki[wybor.pora] + miejsceS(s), bok, GRUNT); return { x: p.x, y: p.y, z: p.z, kurs: p.kurs + obrot * Math.PI / 180 }; };
   const nosniki = USTAWIENIE.map((w) => prop.dodajNosnik({ rodzaj: w[0], kanal: w[0] === 'wieza' ? w[4] : 0, hologram: w[0] === 'projektor' ? w[4] : null, ...miejsce(w) }));
   function zwolnijMiejsca() {
     for (const id of zajete) montaz.ustaw(id, true); zajete = [];
-    for (const [rodzaj, s, bok] of USTAWIENIE) zajete.push(...dzialkiPodNosnikiem(domy, plan, montaz, odcinki[wybor.pora] + s, bok, rodzaj === 'wieza' ? 390 : 330, rodzaj === 'wieza' ? 560 : 700));
+    for (const [rodzaj, s, bok] of USTAWIENIE) zajete.push(...dzialkiPodNosnikiem(domy, plan, montaz, odcinki[wybor.pora] + miejsceS(s), bok, rodzaj === 'wieza' ? 390 : 330, rodzaj === 'wieza' ? 560 : 700));
     zajete = [...new Set(zajete)]; for (const id of zajete) montaz.ustaw(id, false);
   }
   zwolnijMiejsca(); await prop.start(); filmy.gotowe('flota-tn');
@@ -107,7 +111,9 @@ async function start() {
     if (w === 'sciana') return oko(p, [900, 350, -250], [3100, -1300, -800], 5200); if (w === 'okna') { let nr = Math.floor(s0 / o.krok); while (!wGrupie(o, nr, [20, 6]) || wGrupie(o, nr - 1, [20, 6])) nr++; const i = nr * o.krok - s0; return oko(p, [i + 900, 700, -760], [i + 3000, -1260, -1230], i - 3500); }
     if (w === 'palac') { const x = najblizszyPalac(s0 + 12000) - s0; return oko(p, [x - 1500, -900, 620], [x + 150, -2750, -260], x - 6500); }
     if (w === 'korona') return oko(p === 'noc' ? 'wysokieNoc' : 'wysokie', [-2500, -3800, 4600], [1300, -10300, 8450], -9000);
-    await lec(s0 + (w === 'wieza' || w === 'tyl' ? 900 : 4700));
+    if (w === 'niebo') return oko(p === 'noc' ? 'wysokieNoc' : 'wysokie', [-2600, -8200, 5700], [900, -11700, 8250], -9000);
+    if (w === 'brama') { const g = lukBramy21(o, najblizszaBrama21(o, s0)) - s0; return oko(p, [g - 1500, 20500, 1300], [g, 12900, 760], g - 9000); }
+    await lec(s0 + miejsceS(w === 'wieza' || w === 'tyl' ? 2500 : 6400) - 1700);
     if (w === 'wieza') patrzNa(nosniki[0], 655, 1480, 16, 86); else if (w === 'tyl') patrzNa(nosniki[0], 520, 1500, 152, 78);
     else if (w === 'hologram') patrzNa(nosniki[1], 640, 1300, 40, 86); else patrzNa(nosniki[1], 90, 520, 60, 68);
   }

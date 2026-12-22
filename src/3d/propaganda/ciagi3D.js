@@ -84,7 +84,7 @@ export class Ciagi3D {
       const H = this.wysTresci[i], T = H * (c.pas[1] - c.pas[0]) || 148, uM = TASMA.rzad / TASMA.W / T, rzad = R3 >= 0 && c.tryb === 'bieg' ? R3 : RZAD_TRESCI[i];
       w.bieg[i].set(mod1(-s0 * uM + t * c.tempo * uM), mod1(s0 * uM + t * c.tempo * uM), uM, c.moc ?? 1); w.pas[i].set(rzad, c.pas[0], c.pas[1], TRYBY[c.tryb]);
       const Lp = H * 8.6; w.tlo[i].set(c.tlo === 'panorama' ? 1 : 0, c.glebia, mod1(-s0 / Lp + t * .00045), mod1(s0 / Lp + t * .00045));
-      const sk = c.tryb === 'widok' ? .8 : .58, L = FLOTA.dl * sk; w.ruch[i].set(mod1((s0 - t * c.flota) / L), c.flota ? 1 : 0, sk, c.tryb === 'widok' ? .56 : .74);
+      const sk = c.tryb === 'widok' ? .8 : .36, L = FLOTA.dl * sk; w.ruch[i].set(mod1((s0 - t * c.flota) / L), c.flota ? 1 : 0, sk, c.tryb === 'widok' ? .56 : .74);
     }
     C.krycie.value = wyg;
     if (R?.typ === 'alarm') { const L = 148 / .62, uM = TASMA.rzad / TASMA.W / (148 * .62), g = R.koniec === undefined ? 1 : Math.max(0, 1 - (t - R.koniec) / 1.6); C.alarm.value.set(R.s - s0, (t - R.t0) * PREDKOSC_ALARMU, RZAD_ALARMU, g); C.biegAlarmu.value.set(uM, mod1(-s0 * uM + t * 90 * uM), mod1(s0 * uM + t * 90 * uM), L); if (!g) this.reakcjaStan = null; } else C.alarm.value.set(0, -1, 0, 0);
