@@ -1,0 +1,137 @@
+// ============================================================
+// PIERŚCIENIE PLANET — obraz w Core3D: dysk każdej planety z pierścieniami i bryły wokół oka. Strona (moduł gry
+// `src/gra/pierscienie/`) podaje listę pierścieni raz i kamerę co klatkę; moduł nie czyta stanu gry.
+//
+// KOLEJNOŚĆ w passie gry: część dysku za planetą → powłoka atmosfery planety (`RYSUJ_POWLOKE`) → część dysku przed planetą →
+// reszta przezroczystych (strugi, wybuchy). Dysk przed płomieniami silników przykryłby je mgłą, bo nie piszą głębi.
+// ============================================================
+import * as THREE from 'three/webgpu';
+import { Core3D } from '../core3d.js';
+import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
+import { materialDysku, uniformyDysku, OKRES_SZUMU } from './dysk.tsl.js';
+import { teksturyProfilu, szumZiarna } from './tekstury.js';
+import { BrylyPierscieni } from './bryly3D.js';
+import { PIERSCIENIE } from '../../data/pierscienie.js';
+import { doDysku } from '../../game/pierscienie/uklad.js';
+import { RYSUJ_ZA, RYSUJ_PRZED } from './kolejnosc.js';
+
+/** Strojenie na żywo (hak narzędzi). `blisko` — od i do jakiej odległości od oka dysk narasta [m]. */
+export const DYSK_TUNE = { jasnosc: 1.75, ziarno: 0.62, odPlanety: 0.05, blisko: [2500, 42000], zwin: [250000, 600000] };
+const PLASTRY = 7, R_SLONCA = 7000000;
+// miejsca plastrów: środki równych porcji rozkładu brył (suma trzech losowań), więc każdy niesie tyle samo materii
+const MIEJSCA = [-0.52, -0.285, -0.135, 0, 0.135, 0.285, 0.52];
+
+function siatkaDysku(P) {
+  const seg = 720, k = 1 / Math.cos(Math.PI / seg), poz = [], idx = [], r = [P.od / P.R * 0.999, 1.7, 2, P.dokad / P.R * k * 1.0005];
+  for (let i = 0; i <= seg; i++) { const a = i / seg * Math.PI * 2; for (const q of r) poz.push(Math.cos(a) * q, Math.sin(a) * q, 0); }
+  const n = r.length;
+  for (let i = 0; i < seg; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j; idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
+  return [poz, idx];
+}
+// przy dysku: siatka wokół rzutu oka, gęsta w środku, więc wierzchołki przy oku mają małe liczby
+function siatkaBliska() {
+  const seg = 72, r = [0], poz = [0, 0, 0], idx = [];
+  for (let q = 40; q < 7.5e7; q *= 1.55) r.push(q);
+  for (let j = 1; j < r.length; j++) for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; poz.push(Math.cos(a) * r[j], Math.sin(a) * r[j], 0); }
+  for (let i = 0; i < seg; i++) idx.push(0, 1 + i, 1 + (i + 1) % seg);
+  for (let j = 1; j < r.length - 1; j++) for (let i = 0; i < seg; i++) { const a = 1 + (j - 1) * seg + i, b = 1 + (j - 1) * seg + (i + 1) % seg; idx.push(a, a + seg, b, b, a + seg, b + seg); }
+  return [poz, idx];
+}
+function geometria([poz, idx], plastry) {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(poz), 3)); g.setIndex(idx);
+  g.setAttribute('iPlaster', new THREE.InterleavedBufferAttribute(plastry, 2, 0));
+  g.instanceCount = 1; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
+  return g;
+}
+
+class Dysk {
+  constructor(P) {
+    this.P = P;
+    const w = PIERSCIENIE[P.id], t = teksturyProfilu(P.id);
+    P.kat = Math.asin(Math.min(1, R_SLONCA / P.odlSlonca));
+    P.Ld = [P.L[0] * P.e1[0] + P.L[1] * P.e1[1], P.L[0] * P.e2[0] + P.L[1] * P.e2[1], P.mu0];
+    this.plastry = new THREE.InstancedInterleavedBuffer(new Float32Array(PLASTRY * 2), 2, 1);
+    this.grupa = new THREE.Group(); this.grupa.name = `Pierscienie:${P.id}`;
+    this.grupa.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...P.e1), new THREE.Vector3(...P.e2), new THREE.Vector3(...P.n)));
+    this.daleka = geometria(siatkaDysku(P), this.plastry); this.bliska = geometria(siatkaBliska(), this.plastry);
+    this.siatki = [-1, 1].map((strona) => {
+      const u = uniformyDysku();
+      u.dyProfil.value = t.profil; u.dyPyl.value = t.pyl;
+      u.uDySlonce.value.set(P.Ld[0], P.Ld[1], P.Ld[2], P.kat);
+      u.uDySiatka.value.w = strona;
+      u.uDyWyglad.value.set(DYSK_TUNE.jasnosc, w.przodem, DYSK_TUNE.ziarno, DYSK_TUNE.odPlanety);
+      const m = new THREE.Mesh(this.daleka, materialDysku(szumZiarna(), u));
+      m.name = strona < 0 ? 'PierscienieZa' : 'PierscieniePrzed'; m.frustumCulled = false; m.renderOrder = strona < 0 ? RYSUJ_ZA : RYSUJ_PRZED; m.layers.set(0);
+      this.grupa.add(m);
+      return m;
+    });
+    this._d = [0, 0, 0]; this._ile = 0; this._klucz = '';
+  }
+  klatka(oko) {
+    const P = this.P, d = doDysku(P, oko.x, oko.y, oko.z, this._d), h = Math.abs(d[2]), r0 = Math.sqrt(d[0] * d[0] + d[1] * d[1]);
+    const T = DYSK_TUNE, z = Math.min(1, Math.max(0, (T.zwin[1] - h) / (T.zwin[1] - T.zwin[0]))), pol = P.pol * z * z * (3 - 2 * z), N = pol > 0 ? PLASTRY : 1;
+    const bliska = h < 2e6 && r0 < P.dokad * 1.4, geo = bliska ? this.bliska : this.daleka;
+    // plastry od najdalszego od oka: po obu stronach oka mieszają się od tyłu do przodu
+    if (N > 1) {
+      const kol = MIEJSCA.map((m, i) => i).sort((a, b) => Math.abs(MIEJSCA[b] * pol - d[2]) - Math.abs(MIEJSCA[a] * pol - d[2])), klucz = kol.join();
+      if (klucz !== this._klucz) {
+        this._klucz = klucz;
+        kol.forEach((i, q) => { this.plastry.array[q * 2] = MIEJSCA[i]; this.plastry.array[q * 2 + 1] = P.mu0 > 0 ? PLASTRY - 1 - i : i; });
+        this.plastry.needsUpdate = true;
+      }
+    } else if (this._klucz !== '1') { this._klucz = '1'; this.plastry.array[0] = 0; this.plastry.array[1] = 0; this.plastry.needsUpdate = true; }
+    this.daleka.instanceCount = this.bliska.instanceCount = N;
+    const u0 = (r0 - P.od) / (P.dokad - P.od), mod = (x) => ((x % OKRES_SZUMU) + OKRES_SZUMU) % OKRES_SZUMU;
+    // początek siatki: rzut oka na dysk albo środek planety (double w macierzy obiektu)
+    const gu = bliska ? d[0] : 0, gv = bliska ? d[1] : 0;
+    this.grupa.position.set(P.x + gu * P.e1[0] + gv * P.e2[0], P.y + gu * P.e1[1] + gv * P.e2[1], gu * P.e1[2] + gv * P.e2[2]);
+    for (const m of this.siatki) {
+      m.geometry = geo;
+      const u = m.material.uniforms, s = u.uDySiatka.value;
+      u.uDyOko.value.set(d[0], d[1], d[2], r0); u.uDyZakres.value.set(P.od, P.dokad, P.R, u0);
+      s.x = bliska ? 1 : P.R; s.y = bliska ? 0 : -d[0]; s.z = bliska ? 0 : -d[1];
+      u.uDyWarstwa.value.set(pol, N, T.blisko[0], T.blisko[1]);
+      u.uDyWyglad.value.x = T.jasnosc; u.uDyWyglad.value.z = T.ziarno; u.uDyWyglad.value.w = T.odPlanety;
+      u.uDySzum.value.set(mod(d[0]), mod(d[1]), 0, 0);
+    }
+    this.grupa.updateMatrixWorld();
+    return h + Math.max(0, r0 - P.dokad, P.od - r0);
+  }
+}
+
+export const Pierscienie3D = {
+  dyski: [], bryly: null, tune: DYSK_TUNE, _gotowe: false, _cam: null, _dt: 0, zbite: null, wersja: 0,
+  stan() { return { dyski: this.dyski.length, gotowe: this._gotowe, bryly: this.bryly ? { ...this.bryly.stan } : null }; },
+
+  /** lista — pierścienie w świecie (`pierscienieSwiata`), belt — pas asteroid gry (bank kształtów). Raz, przed rozgrzewką. */
+  init(lista, belt) {
+    if (this.dyski.length || !lista.length) return;
+    this.dyski = lista.map((P) => new Dysk(P));
+    for (const D of this.dyski) { D.grupa.visible = false; Core3D.scene.add(D.grupa); }
+    if (belt?.ready && belt.bank) { this.bryly = new BrylyPierscieni(belt); this.bryly.grupa.visible = false; Core3D.scene.add(this.bryly.grupa); }
+    Core3D.addFxStep({ name: 'pierscienie', update: () => this._krok() });
+    const obiekty = () => {
+      const o = [];
+      for (const D of this.dyski) for (const g of [D.daleka, D.bliska]) for (const m of D.siatki) { const k = new THREE.Mesh(g, m.material); k.name = m.name; k.frustumCulled = false; o.push(k); }
+      if (this.bryly) o.push(...this.bryly.siatki());
+      return o;
+    };
+    const w = Core3D.warmup?.add?.({ name: 'pierścienie planet', objects: obiekty, layer: 0, ortho: false, phase: 'loading', variant: WARIANT_INSTANCJI });
+    const gotowe = () => { this._gotowe = true; };
+    if (w?.promise?.then) w.promise.then(gotowe, gotowe); else gotowe();
+  },
+
+  /** Kamera klatki (kontrakt `t.cam`), czas gry, rozbite bryły (Map kluczKomorki → Set numerów) z numerem zmiany. */
+  klatka(cam, dt, zbite = null, wersja = 0) { this._cam = cam; this._dt += dt; this.zbite = zbite; this.wersja = wersja; },
+
+  _krok() {
+    const c = this._cam;
+    if (!c || !this._gotowe) return;
+    let blisko = null, odl = Infinity;
+    for (const D of this.dyski) { const o = D.klatka(c.position); D.grupa.visible = true; if (o < odl) { odl = o; blisko = D.P; } }
+    const t = Core3D.composerTarget;
+    if (this.bryly) this.bryly.klatka(odl < 70000 ? blisko : null, c, t.width, t.height, this._dt, this.zbite, this.wersja);
+    this._dt = 0;
+  }
+};

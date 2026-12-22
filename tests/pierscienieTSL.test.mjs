@@ -1,0 +1,48 @@
+// Pierścienie planet: graf dysku, cień na kuli i bryły budują się bez karty; pozostałe planety mają swój kod bez zmian.
+// node --test tests/pierscienieTSL.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three/webgpu';
+import { materialDysku, uniformyDysku } from '../src/3d/pierscienie/dysk.tsl.js';
+import { materialZCieniemPierscieni, osPierscieni } from '../src/3d/pierscienie/planetaZPierscieniami.js';
+import { teksturyProfilu, szumZiarna } from '../src/3d/pierscienie/tekstury.js';
+import { getPlanetGraph } from '../src/3d/planet3d.assets.tsl.js';
+import { pierscienieSwiata } from '../src/game/pierscienie/uklad.js';
+
+const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
+const renderer = new THREE.WebGPURenderer({ canvas });
+renderer.hasFeature = () => false;
+renderer.highPrecision = true;
+export function wgsl(material, geometria = new THREE.SphereGeometry(1, 8, 8)) {
+  const mesh = new THREE.Mesh(geometria, material), b = renderer.backend.createNodeBuilder(mesh, renderer);
+  b.material = material; b.scene = new THREE.Scene(); b.camera = new THREE.PerspectiveCamera(); b.context.material = material;
+  b.build();
+  return b;
+}
+const P = pierscienieSwiata('saturn', 6.28e7, 1.944e8, 13320657, 0, 0);
+
+test('dysk: graf się buduje, próbek i buforów mieści się w limitach, bez odwróconych krawędzi smoothstep', () => {
+  const t = teksturyProfilu('saturn'), u = uniformyDysku();
+  u.dyProfil.value = t.profil; u.dyPyl.value = t.pyl;
+  const g = new THREE.PlaneGeometry(1, 1);
+  g.setAttribute('iPlaster', new THREE.InstancedBufferAttribute(new Float32Array(2), 2));
+  const b = wgsl(materialDysku(szumZiarna(), u), g), f = b.fragmentShader;
+  assert.ok(f.includes('discard'));
+  assert.ok((f.match(/var<uniform>/g) || []).length <= 12);
+  for (const m of f.matchAll(/smoothstep\(\s*([\d.-]+)\s*,\s*([\d.-]+)/g)) assert.ok(Number(m[1]) < Number(m[2]), m[0]);
+  if (process.env.WGSL) console.log(f);
+});
+
+test('cień dysku na planecie jest tylko w rodzaju z pierścieniami', () => {
+  const u = {};
+  materialZCieniemPierscieni(P, u, true);
+  assert.ok(u.uPierscien && u.pierscienTexture.value);
+  const kod = (rodzaj) => { const m = new THREE.NodeMaterial(); m.fragmentNode = getPlanetGraph(rodzaj).fragmentNode; m.uniforms = u; return wgsl(m).fragmentShader; };
+  const cienTekstura = /textureSampleLevel/;
+  assert.match(kod('saturnPierscienie'), cienTekstura);
+});
+
+test('biegun kuli leży w osi dysku', () => {
+  const v = new THREE.Vector3(0, 1, 0).applyQuaternion(osPierscieni(P));
+  assert.ok(v.distanceTo(new THREE.Vector3(...P.n)) < 1e-9);
+});

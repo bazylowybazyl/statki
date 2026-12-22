@@ -55,6 +55,7 @@ import {
 } from './planet3d.assets.tsl.js';
 import { JupiterAtmosphere } from './jupiterAtmosphere.js';
 import { SaturnAtmosphere } from './saturnAtmosphere.js';
+import { osPierscieni, materialZCieniemPierscieni, RYSUJ_POWLOKE } from './pierscienie/planetaZPierscieniami.js';
 import { starSunColors } from './starLook.js';
 import { requestGenPlanet } from './planetGenGame.js';
 import { AtmosferaPlanety } from './atmosferaPlanet.js';
@@ -812,6 +813,8 @@ class DirectPlanet {
         // reszta planet — wokół osi Y sceny.
         this._spinAxis = this.name === 'earth' ? earthSpinAxis() : null;
         this._spinBase = this._spinAxis ? earthSpinBase() : null;
+        // Pierścienie w skali dużego układu (reguła `pierscienie`): leżą w równiku, więc planeta obraca się wokół ich osi.
+        if (this.data.pierscienie) { this._spinAxis = new THREE.Vector3(0, 1, 0); this._spinBase = osPierscieni(this.data.pierscienie); }
         // Soczewka świata w skoku gracza (rekord worldLens.js) i obwiednia ringu „Halo” (bramka soczewki).
         // rodzaj 'planet' — kropka minDot w soczewce (worldLens.js: M5); rExt — ring „Halo” / pierścień Saturna (_lensPrepare)
         this.lensBody = newLensBody(this.name, 'planet');
@@ -882,7 +885,8 @@ class DirectPlanet {
         // (scripts/planety/saturn.py: obiekty w położeniach z src/data/saturnAtmosphere.js); `?planety=stare` — sama mapa.
         if (name === 'saturn' && maps?.atmosphere) this.saturnAtm = new SaturnAtmosphere(this, dayTex);
         const material = this.jupiterAtm ? createJupiterSurfaceMaterial(this.uniforms)
-            : (this.saturnAtm ? createSaturnSurfaceMaterial(this.uniforms) : createPlanetSurfaceMaterial(this.uniforms));
+            : (this.data.pierscienie ? materialZCieniemPierscieni(this.data.pierscienie, this.uniforms, !!this.saturnAtm)
+                : (this.saturnAtm ? createSaturnSurfaceMaterial(this.uniforms) : createPlanetSurfaceMaterial(this.uniforms)));
         this.mesh = new THREE.Mesh(geometry, material); this.group.add(this.mesh);
         // Glob o średnim promieniu gruntu sięga ponad doliny terenu, w który przechodzi (`globusLadowania`).
         if (this.data.ladowanie?.glob) this.zaTerenem = odsunGlebie(material);
@@ -897,7 +901,7 @@ class DirectPlanet {
                 Core3D.warmup.add({ name: 'elektrownia KOREK (gryz Ziemi)', objects: () => this._ensurePlant()?.warmupMeshes() ?? [], layer: 6, phase: 'loading' });
             }
         }
-        if (name === 'saturn') {
+        if (name === 'saturn' && !this.data.pierscienie) {
             const tilt = THREE.MathUtils.degToRad(SATURN_VISUAL_RING.tiltDeg);
             const ringTex = loadTex(SATURN_VISUAL_RING.texture);
             ringTex.colorSpace = THREE.SRGBColorSpace;
@@ -995,7 +999,7 @@ class DirectPlanet {
             this.atmosphere = new THREE.Mesh(new THREE.SphereGeometry(atmSize, 64, 64), atmMat);
         }
         if (this.atmosphere) this.group.add(this.atmosphere);
-        this.visibleRadiusMul = Math.max(1.0, atmSize, name === 'saturn' ? SATURN_VISUAL_RING.outerRadius : 1.0);
+        this.visibleRadiusMul = Math.max(1.0, atmSize, name === 'saturn' && !this.data.pierscienie ? SATURN_VISUAL_RING.outerRadius : 1.0);
 
         Core3D.scene.add(this.group);
         if (this.isRingAnchored) {
@@ -1019,6 +1023,8 @@ class DirectPlanet {
         }
         // powłoka jednego świata — po warstwach grupy: zostaje na warstwie 0 (pass gry, po okrętach, wspólna głębia)
         if (this._atmGry) this.group.add(...this._atmGry.siatki);
+        // Powłoka powietrza między częścią dysku za planetą a częścią przed nią.
+        if (this._atmGry && this.data.pierscienie) for (const m of this._atmGry.siatki) m.renderOrder = RYSUJ_POWLOKE;
         if (name === 'earth') window.EARTH = this;
     }
     // ── Planeta z opisu generatora (planetGenGame.js) ──

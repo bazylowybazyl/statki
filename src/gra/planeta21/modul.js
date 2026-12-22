@@ -3,6 +3,7 @@ import { wskaznikiLotu } from './wskazniki.js';
 import { obroc, widokZGruntu } from './widokZGruntu.js';
 import { bazaLotu, gestoscPowietrza, geografia, osieGlobu, KRES, ORBITA } from '../../game/planeta21/uklad.js';
 import { PLANETY_LOTU } from './planetyLotu.js';
+import { STARTY_PRZESTRZENI } from '../pierscienie/starty.js';
 import { kwaternionBazy, przelaczTryb, zastosujKadr } from '../kamera.js';
 import { getOutermostBeltEdgeAu } from '../../data/asteroidTypes.js';
 import { ZAPAS_KUL } from '../naped/kule.js';
@@ -25,6 +26,7 @@ export const PRZELACZNIK_PLANETY = {
   opis: 'Ciało w skali lotu zastępuje swój zwykły model. Oddal kółkiem, żeby zobaczyć cały glob. Przytrzymaj F nad równiną, żeby wylądować. R wznosi. Po TRAVEL TO wciśnij W, aby zanurkować. ↑/↓ sterują dziobem, ←/→ wykonują beczkę, A/D zmieniają kurs. Spacja wyrównuje. K wysuwa klapy, S hamuje. Y pokazuje niebo z ziemi. Na Merkurym i Lunie nie ma powietrza, więc klapy i nośność tam nie działają.',
   opcje: [{ wartosc: 'wyl', etykieta: 'Wyłączony' },
     ...Object.values(PLANETY_LOTU).flatMap(w => w.opcje),
+    ...Object.values(STARTY_PRZESTRZENI).map(s => s.opcja),
     { wartosc: 'sol', etykieta: 'Planeta 21 · start przy Ziemi' },
     { wartosc: 'orbita', etykieta: 'Start nad Planetą 21' },
     { wartosc: 'lawica', etykieta: 'Nad ławicą chmur · 14 km' },

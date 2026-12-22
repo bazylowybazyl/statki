@@ -1,0 +1,76 @@
+// Pierścienie planet w PRAWDZIWEJ grze (gra.html, duży układ): kadry z daleka i z bliska, przelot przez pierścień B, lot wzdłuż
+// przerwy Cassiniego, czas klatki.
+//   node scripts/webgpu/pierscienie-gra.mjs [--out .tmp/pierscienie/a] [--sceny daleko,blisko,start,przelot,przerwa,pomiar]
+//     [--kadry nazwa,…] [--width 1600 --height 900] [--f2 id=wartosc,…] [--planeta saturn] [--kod "js przed kadrami"]
+// Kadr: oko w układzie dysku (promień [R], kąt [°] od e1, wysokość [m]) i punkt, na który patrzy (tak samo). Okręt stoi za okiem.
+// Kod wyjścia 1: błąd strony albo konsoli, pipeline kompilowany w klatce.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { startVite, startChrome, evaluate, parseArgs, attachLogs, screenshotPng, waitFor } from './wspolne.mjs';
+
+const args = parseArgs(), out = args.out || '.tmp/pierscienie/a', wyb = String(args.sceny || 'daleko,blisko').split(','), planeta = args.planeta || 'saturn';
+mkdirSync(out, { recursive: true });
+const { server, base } = await startVite(Number(args.port || 5687));
+const chrome = await startChrome({ width: Number(args.width || 1600), height: Number(args.height || 900) });
+const { cdp } = chrome, logs = await attachLogs(chrome);
+const js = (s, ms = 120000) => evaluate(cdp, '(async()=>{const h=window.__gra;' + s + '})()', ms);
+const zrzut = async (n) => { await screenshotPng(cdp, join(out, n + '.png')); await js('await h.runFrames(2)'); };
+const raport = { kadry: {} };
+let zle = 0;
+
+// [oko: promień, kąt, wysokość], [cel], okręt w kadrze?
+const KADRY = {
+  daleko: {
+    'd1-dzien': [[4.2, 60, 2.6e7], [0, 0, 0]], 'd2-noc': [[3.6, 150, -1.5e7], [0, 0, 0]], 'd3-ostro': [[3.4, 20, 1.6e6], [0, 0, 0]],
+    'd4-cien-na-kuli': [[2.6, 20, -1.1e7], [0.5, 0, -4e6]], 'd5-pod-slonce': [[3.6, 196, -5e6], [0.6, 60, 0]], 'd6-pasma': [[2.35, 70, 5e6], [1.75, 95, 0]]
+  },
+  blisko: {
+    'b1-3000km': [[1.9, 90, 3e6], [1.8, 118, 0]], 'b2-600km': [[1.93, 90, 6e5], [1.96, 101, 0]], 'b3-120km': [[1.944, 90, 1.2e5], [1.9525, 91.4, 0]],
+    'b4-25km': [[1.9470, 90, 2.5e4], [1.9490, 90.45, 0]], 'b5-6km': [[1.80, 90, 6e3], [1.8015, 90.12, 0]], 'b6-w-srodku': [[1.80, 90, 0], [1.8, 91, 0]],
+    'b7-pod-spodem': [[1.80, 90, -9e3], [1.801, 90.15, 0]], 'b8-pierscien-c': [[1.42, 90, 2.5e3], [1.4205, 90.2, 0]], 'b9-ku-planecie': [[1.90, 60, 9e3], [0, 0, 0]]
+  }
+};
+async function kadr(oko, cel, pole = 2000) {
+  await js(`const P=h.pierscienie.lista().find(p=>p.id==='${planeta}'), E=h.pierscienie.punkt('${planeta}',${oko}), C=h.pierscienie.punkt('${planeta}',${cel});
+    let f=[C[0]-E[0],C[1]-E[1],C[2]-E[2]]; const l=Math.hypot(...f); f=f.map(x=>x/l);
+    const zoom=innerHeight/${pole}, d=${pole}/(2*Math.tan(25*Math.PI/180)), k=h.kule().find(c=>c.id==='${planeta}');
+    const S=E.map((x,q)=>x-f[q]*4000);
+    h.ustaw({pauza:false}); await h.ustawGracza('${planeta}', S[0]-P.x, S[1]-P.y, S[2], 0);
+    h.kamera({tryb:'wolna', az:Math.atan2(-f[0],f[1])*180/Math.PI, kat:Math.acos(-f[2])*180/Math.PI, przes:E.map((x,q)=>x+f[q]*d-S[q]), zoom});
+    await h.runFrames(40)`);
+}
+const klatka = () => js(`const C=window.Core3D, od=C.gpuFrameId, cpu=[];
+  for(let i=0;i<90;i++){ await h.runFrames(1); cpu.push(h.stats().klatka.cpuMs); }
+  const g=[]; for(let i=od;i<C.gpuFrameId;i++){const t=C.gpuFrameMsOf(i); if(t>=0) g.push(t);} const q=(a,p)=>a.sort((x,y)=>x-y)[Math.floor(a.length*p)];
+  return {gpu:g.length?+q(g,.25).toFixed(2):null, gpuMed:g.length?+q(g,.5).toFixed(2):null, cpu:+q(cpu,.5).toFixed(2), rysunki:h.stats().klatka.rysunki, bryly:h.pierscienie.stan().bryly}`);
+
+try {
+  const f2 = args.f2 ? '&' + String(args.f2).split(',').map((p) => p.split('=').map(encodeURIComponent).join('=')).join('&') : '';
+  const t0 = Date.now();
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=duzy&planeta21=${args.lot || 'saturnPierscienie'}${f2}` });
+  if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 300000)) throw new Error('Gra nie wystartowała');
+  const blad = await js('return h.error');
+  if (blad) throw new Error('Gra: ' + blad);
+  raport.wczytanie = (Date.now() - t0) / 1000; console.log('wczytane', raport.wczytanie);
+  await js(`const q=window.Core3D.renderer.backend.device.queue, raf=requestAnimationFrame.bind(window), konce=[]; let ost=0;
+    window.requestAnimationFrame=f=>raf(async t=>{ if(konce.length>=4) await konce.shift(); const z=${Number(args.przerwa ?? 8)}+ost-performance.now();
+      if(z>0) await new Promise(r=>setTimeout(r,z)); ost=performance.now(); const p=window.Core3D.gpuFrameId; f(performance.now());
+      if(window.Core3D.gpuFrameId!==p) konce.push(q.onSubmittedWorkDone()); }); await h.runFrames(10)`);
+  if (wyb.includes('start')) { await js('await h.runFrames(60)'); await zrzut('s1-start'); raport.kadry.start = await klatka(); console.log('start', JSON.stringify(raport.kadry.start)); }
+  if (args.kod) await js(String(args.kod));
+  for (const g of ['daleko', 'blisko']) {
+    if (!wyb.includes(g)) continue;
+    for (const [n, [oko, cel]] of Object.entries(KADRY[g])) {
+      if (args.kadry && !String(args.kadry).split(',').some((x) => n.startsWith(x))) continue;
+      await kadr(oko, cel); await zrzut(n);
+      raport.kadry[n] = wyb.includes('pomiar') ? await klatka() : await js('return h.pierscienie.stan().bryly'); console.log(n, JSON.stringify(raport.kadry[n]));
+    }
+  }
+  raport.stan = await js('const s=h.stats(); return {sync:s.pipelineSync, nazwy:s.pipelineSyncNazwy, bledy:s.bledy, uwagi:s.uwagi}');
+  if (raport.stan.sync > 0 || raport.stan.bledy?.length) zle++;
+} catch (e) { zle++; raport.wyjatek = String(e?.stack || e); console.error(raport.wyjatek); }
+raport.logi = [...new Set(logs.errors())].slice(0, 12); if (raport.logi.length) { zle++; console.error(raport.logi.join('\n').slice(0, 3000)); }
+writeFileSync(join(out, 'raport.json'), JSON.stringify(raport, null, 1));
+console.log('stan', JSON.stringify(raport.stan)?.slice(0, 1500));
+await chrome.close(); await server.close();
+process.exit(zle ? 1 : 0);

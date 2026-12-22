@@ -23,6 +23,8 @@ import { BELT_FAMILY_CONFIG } from '../data/asteroidFamilies.js';
 import { planOrbity21, punktOrbity21, WYSOKOSC_C21 } from '../game/ringStocznia/orbita21.js';
 import { lukBramy21, WLOT_21 } from '../game/ringStocznia/bramy21.js';
 import { wymiaryStoczni } from '../game/ringStocznia/ukladStoczni.js';
+import { pierscienieSwiata } from '../game/pierscienie/uklad.js';
+import { STARTY_PRZESTRZENI } from './pierscienie/starty.js';
 
 export const PRZELACZNIK_UKLADU = Object.freeze({
   id: 'ukladPlanet', nazwa: 'Układ Słoneczny', krotko: 'układ', tryb: 'przeladuj', domyslna: 'duzy',
@@ -118,6 +120,7 @@ export function zbudujDuzyUklad(seed, tryb = 'wyl') {
   const uklad = zbudujUklad(seed, { orbity: SKALA_DUZEGO_UKLADU, srodek: 0 });
   uklad.duzy = true;
   uklad.SUN.r = CIALA_DUZE.sun.R;
+  if (Object.hasOwn(STARTY_PRZESTRZENI, tryb)) uklad.startPrzestrzen = STARTY_PRZESTRZENI[tryb];
   const wybrane = Object.keys(PLANETY_LOTU).find((id) => tryb in PLANETY_LOTU[id].tryby) ?? 'earth';
   const osadz = (p, c) => {
     const lot = PLANETY_LOTU[p.id];
@@ -128,6 +131,9 @@ export function zbudujDuzyUklad(seed, tryb = 'wyl') {
   for (const p of uklad.planets.slice()) {
     osadz(p, CIALA_DUZE[p.id]);
     if (p.id === 'earth') p.ringTN = ringZiemi(p.ladowanie, uklad.SUN);
+    // Pierścienie (`src/data/pierscienie.js`): obraz, bryły, zderzenia i trasy biorą je stąd; współrzędne sceny.
+    const pierscienie = pierscienieSwiata(p.id, p.x, p.y, p.ladowanie.R, uklad.SUN.x, uklad.SUN.y);
+    if (pierscienie) p.pierscienie = pierscienie;
     p.ksiezyce = ksiezyceDuze(p.id);
     for (const k of p.ksiezyce) { k.x = p.x + Math.cos(k.kat) * k.orbita; k.y = p.y + Math.sin(k.kat) * k.orbita; }
     const luna = p.ksiezyce.find((k) => PLANETY_LOTU[k.id]);
