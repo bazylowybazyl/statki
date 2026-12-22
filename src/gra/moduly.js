@@ -76,6 +76,7 @@ import { modulInterfejsu } from './interfejs/modul.js';
 import { modulPylu } from './pyl/modul.js';
 import { modulSlonca } from './slonce/modul.js';
 import { modulSwiatla } from './swiatlo/modul.js';
+import { modulSzkla } from './szklo/modul.js';
 import { modulPrzelacznikow } from './przelaczniki/modul.js';
 import { modulAi } from './ai/modul.js';
 import { modulKadru } from './kadr/modul.js';
@@ -97,7 +98,7 @@ import { modulPlanety } from './planeta21/modul.js';
 // tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
 // Nakładka wydajności (P) — PIERWSZA: jej `przedKrokiem` otwiera klatkę (próbka poprzedniej, zanim inne moduły coś zrobią);
 // tylko czyta, kolejności innych nie zmienia.
-export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
+export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSzkla, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
 
 /** Czas modułów w hakach (ms, dokładany; zeruje nakładka wydajności) — liczony tylko przy `POMIAR_MODULOW.wl`. */
 export const CZASY_MODULOW = new Float64Array(MODULY_GRY.length);

@@ -8,6 +8,7 @@ import { MONTAZ_TN, przypiszMontaz } from './montazTN.js';
 import { PLAN_TN as P, typWiezy21, rozwiniecie21, wPorcie21, zgiecie21, pasmo21, krawedzTarasu21, miejsceKorony21, alejaKorony21, obiegKorony21 } from '../../game/ringStocznia/dzielnice21.js';
 import { wczytajDzielnice21, ramaMiasta21, partia21, ustawOsie21, ustawOsie21cs } from './daneDzielnic21.js';
 import { nawierzchnia21 } from './nawierzchnia21.js';
+import { szkloOranzerii } from './szkloOranzerii.js';
 import { geometriaTN2, materialMetropolii, cienRoslin21, szkloGalerii21, OSIE_MIASTA, OSIE_PARCELI } from './materialMetropolii.js';
 import { materialSylwet21, geometriaSylwety21 } from './sylwety21.js';
 import { BEZ_PRZENIKANIA, KLASA_DRZEWA, LOD_DOMOW, PROGI_LOD_DOMOW, ZIELEN_21, koniecDomu, pasListy, poczatekKonca, polPasa, progPary, progiLod,
@@ -191,7 +192,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
   }
   const podpory=para('Konsola',68,16);
   const pasaz=[para('Ogrod',330,26),para('Peron',124,14)];
-  const szklo=szkloGalerii21(L);
+  const szkla={nowe:szkloOranzerii(L),dawne:szkloGalerii21(L)}, szklo=szkla.nowe;
   const tafle=[zestaw('Ogrod-Szklo',26,false,szklo),zestaw('Peron-Szklo',14,false,szklo)];
   statyczne.push(...tafle);
   const szczyt=para('Korona',3,2);
@@ -879,5 +880,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
     // Licznik zatwierdzony, nie `p.n`: w trakcie przebudowy w porcjach `p.n` siatek stałych dopiero rośnie.
     for (const p of partie) p.mesh.visible=wZasiegu && p.mesh.geometry.instanceCount>0;
   }
-  return {siatki,stan,pozycja,restart:ruch.restart,wToku:()=>praca!==null,etap:()=>etap,lod};
+  return {siatki,stan,pozycja,restart:ruch.restart,wToku:()=>praca!==null,etap:()=>etap,lod,
+    // szyby oranżerii: siatki i oba materiały (przełącznik F2 „Szkło oranżerii” — `src/gra/szklo/modul.js`)
+    szklo:{ siatki:tafle.map(p=>p.mesh), materialy:szkla }};
 }

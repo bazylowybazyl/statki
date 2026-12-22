@@ -29,6 +29,7 @@ import { utworzKamere, KAMERA_GRY, ustawOkno, krokKamery, przelaczTryb, kolko, o
 import { utworzWejscieGry, akcjaZbocza, utworzStukniecia, wejscieLotuZAkcji, KODY_BEZ_DOMYSLNEJ } from './akcje.js';
 import { utworzStanRenderu, podepnijGlobale, ustawKamereGlobalna, startSwiata, klatkaSwiata } from './swiat.js';
 import { wczytajModele, utworzFizyke, opisOkretu } from './okrety.js';
+import { PRZELACZNIK_PROBY_SZKLA } from './szklo/przelaczniki.js';
 import { utworzHud, odczytHud } from './hud.js';
 import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
 import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
@@ -127,7 +128,8 @@ async function main() {
   // kontekst modułów gry (`moduly.js`) — pola dochodzą w trakcie startu
   const ctx = { S, stan, uklad, u, kam, kanwa, Core3D, zglos, hak, przelaczniki, okno: { W, H } };
   // dane okrętów równolegle z urządzeniem GPU
-  const daneP = wczytajModele(kurtyna);
+  const probaSzkla = przelaczniki.dodaj(PRZELACZNIK_PROBY_SZKLA);
+  const daneP = wczytajModele(kurtyna, probaSzkla !== 'wylaczona');
   kanwa.width = W; kanwa.height = H;
   Core3D.init(kanwa);
   // JEDEN ŚWIAT 3D (decyzja użytkownika 2026-12-13): obie kamery patrzą na tę samą scenę — ciała w prawdziwym miejscu,
@@ -177,7 +179,7 @@ async function main() {
     domyslna: 'atlas', tryb: 'przeladuj'
   });
   const F = utworzFizyke(dane, {
-    okretGracza,
+    okretGracza: probaSzkla === 'gracz' ? 'proba-szkla' : okretGracza,
     // zegar symulacji (`SimClock.sim` — nośniki efektów broni, moduły czytające czas gry): RAZ na krok fizyki, tylko tutaj
     poKroku: (stery) => { SimClock.advance(DT); okr3d.poKroku(stery); modulyHak('poKrokuFizyki', ctx, stery); },
     poResecie: () => { okr3d.podepnijWszystkie(); },

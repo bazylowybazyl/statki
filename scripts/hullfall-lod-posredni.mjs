@@ -52,7 +52,7 @@ function widocznosc(pos, idx, h, zachowaj) {
 }
 
 function wypiecz(d) {
-  const zasoby = new ZasobyPlyt({ obiekty: 1, wektoryPbr: 256 });
+  const zasoby = new ZasobyPlyt({ obiekty: 1, wektoryPbr: 256, nowyWyglad: true });
   const ukryte = new Set(wiezeModelu(d).filter(w => w.ukryjCzesc).map(w => w.o));
   const G = zasoby.geometria(d, ukryte, { naprawa: true, faza: false, lod: true });
   const pos = G.geo.attributes.position.array, obj = G.geo.attributes.obj.array;
@@ -84,7 +84,7 @@ function wypiecz(d) {
 
 const wybrane = process.argv.slice(2);
 mkdirSync('assets/lod3d', { recursive: true });
-for (const klucz of wybrane.length ? wybrane : Object.keys(MODELE_SZKIELETU)) {
+for (const klucz of wybrane.length ? wybrane : Object.keys(MODELE_SZKIELETU).filter((k) => !MODELE_SZKIELETU[k].probny)) {
   const p = plikiModelu(klucz), b = readFileSync('.' + p.glb);
   const glb = parsujGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
   const json = plik => JSON.parse(readFileSync('.' + plik, 'utf8'));
