@@ -24,6 +24,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from 'vite';
 import { closeChrome, czekajNaMiejsceChrome } from '../dema/rdzen-cdp.js';
+import { argPortuChrome, czekajNaKarteChrome } from '../dema/port-chrome.js';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => {
   if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1] && !all[i + 1].startsWith('--') ? all[i + 1] : '1']);
@@ -273,26 +274,17 @@ async function main() {
   const port = server.config.server.port;
   const base = `http://localhost:${server.httpServer.address().port}`;
   void port;
-  const profile = join(tmpdir(), `halo-shots-${Date.now()}`);
+  const profile = join(tmpdir(), `halo-shots-${Date.now()}-${process.pid}`);
   await czekajNaMiejsceChrome(profile);   // kolejka Chrome narzędzi na cały komputer (dema/kolejka-chrome.js); oddaje closeChrome
   chromeProfile = profile;
-  const dbgPort = 9333 + Math.floor(Math.random() * 500);
   const chrome = spawn(CHROME, [
-    '--headless=new', '--mute-audio', `--remote-debugging-port=${dbgPort}`, `--user-data-dir=${profile}`,
+    '--headless=new', '--mute-audio', argPortuChrome(profile), `--user-data-dir=${profile}`,
     '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl', '--enable-unsafe-webgpu',
     '--disable-gpu-vsync', '--disable-frame-rate-limit', '--hide-scrollbars',
     `--window-size=${W},${H}`, 'about:blank'
   ], { stdio: 'ignore' });
   chromeProc = chrome;
-  let target = null;
-  for (let i = 0; i < 60 && !target; i++) {
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${dbgPort}/json/list`)).json();
-      target = list.find((t) => t.type === 'page');
-    } catch { /* czekam na Chrome */ }
-    if (!target) await sleep(250);
-  }
-  if (!target) throw new Error('Chrome nie wystartował');
+  const target = await czekajNaKarteChrome(profile, { proby: 60, proces: chrome });
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((ok) => ws.addEventListener('open', ok));
   const cdp = new Cdp(ws);

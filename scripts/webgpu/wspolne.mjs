@@ -8,6 +8,7 @@ import { createReadStream, existsSync, statSync, mkdirSync, writeFileSync } from
 import { extname, join, normalize, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { startVite, evaluate, sleep, repo, Cdp, closeChrome, trackChromeProfile, sweepStaleProfiles, czekajNaMiejsceChrome, oddajMiejsceChrome } from '../../dema/rdzen-cdp.js';
+import { argPortuChrome, czekajNaKarteChrome } from '../../dema/port-chrome.js';
 
 export { startVite, evaluate, sleep, repo };
 
@@ -17,8 +18,8 @@ const CHROME = [
 ].find((p) => existsSync(p));
 
 /**
- * Headless Chrome jak w dema/rdzen-cdp.js (te same flagi GPU), plus dodatkowe
- * argumenty (np. '--enable-dawn-features=use_dxc') i stały port debugowania.
+ * Headless Chrome jak w dema/rdzen-cdp.js (te same flagi GPU, port z profilu), plus dodatkowe
+ * argumenty (np. '--enable-dawn-features=use_dxc').
  * @param {{ width?: number, height?: number, extraArgs?: string[], webgpu?: boolean, takt?: boolean }} o
  * takt: true (albo HULLFALL_HARNESS_TAKT=1): headless w takcie monitora, bez --disable-gpu-vsync i --disable-frame-rate-limit.
  * Pomiar nocny, gdy przy komputerze ktoś śpi: bez tych flag strona nie rysuje setek klatek na sekundę w bezruchu.
@@ -34,9 +35,8 @@ export async function startChrome(o = {}) {
   // na WebGPU deklaruje ~10–11 GB; limit HULLFALL_CHROME_MAX (0 = bez kolejki); miejsce oddaje `close()`
   await czekajNaMiejsceChrome(profile);
   mkdirSync(profile, { recursive: true });
-  const dbgPort = 9400 + Math.floor(Math.random() * 500);
   const args = [
-    ...(o.headless === false ? [] : ['--headless=new']), `--remote-debugging-port=${dbgPort}`, `--user-data-dir=${profile}`,
+    ...(o.headless === false ? [] : ['--headless=new']), argPortuChrome(profile), `--user-data-dir=${profile}`,
     '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl',
     // okno (headless: false) — z vsync jak u gracza; headless bez limitu klatek (pomiary kosztu), chyba że takt
     ...(o.headless === false || o.takt || process.env.HULLFALL_HARNESS_TAKT === '1' ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']), '--hide-scrollbars',
@@ -52,15 +52,8 @@ export async function startChrome(o = {}) {
   let chrome;
   try { chrome = spawn(CHROME, args, { stdio: 'ignore' }); } catch (e) { oddajMiejsceChrome(profile); throw e; }
   trackChromeProfile(chrome, profile);   // wyjście node (także wyjątek, Ctrl+C) zabija Chrome i usuwa profil
-  let target = null;
-  for (let i = 0; i < 80 && !target; i++) {
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${dbgPort}/json/list`)).json();
-      target = list.find((t) => t.type === 'page');
-    } catch { /* czekam */ }
-    if (!target) await sleep(250);
-  }
-  if (!target) { await closeChrome(chrome, null, profile); throw new Error('Chrome nie wystartował'); }
+  let target;
+  try { target = await czekajNaKarteChrome(profile, { proces: chrome }); } catch (e) { await closeChrome(chrome, null, profile); throw e; }
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((ok) => ws.addEventListener('open', ok));
   const cdp = new Cdp(ws);

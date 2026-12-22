@@ -21,6 +21,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { startChrome, startVite, evaluate, sleep, waitFor, attachLogs, parseArgs, repo } from './wspolne.mjs';
 import { Cdp } from '../../dema/rdzen-cdp.js';
+import { argPortuChrome, czekajNaKarteChrome } from '../../dema/port-chrome.js';
 import { decodePng } from './png.mjs';
 
 const args = parseArgs();
@@ -215,18 +216,14 @@ async function startElectron(W, H, query) {
   writeFileSync(join(base, 'electron', 'preload.js'), readFileSync(join(repo, 'electron/preload.js'), 'utf8'));
   writeFileSync(join(base, 'electron', 'package.json'), JSON.stringify({ name: 'rw02-pomiar', main: 'main.js' }));
   const exe = join(repo, 'node_modules/electron/dist/electron.exe');
-  const port = 9600 + Math.floor(Math.random() * 300);
-  const proc = spawn(exe, [`--remote-debugging-port=${port}`, join(base, 'electron')], { stdio: 'ignore' });
+  const proc = spawn(exe, [argPortuChrome(userData), join(base, 'electron')], { stdio: 'ignore' });
   MY_PIDS.add(proc.pid);
-  let target = null;
-  for (let i = 0; i < 120 && !target; i++) {
-    try {
-      const l = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-      target = l.find((t) => t.type === 'page' && t.url.startsWith('app://'));
-    } catch { /* start */ }
-    if (!target) await sleep(250);
-  }
-  if (!target) { proc.kill(); throw new Error('Electron nie wystartował'); }
+  let target;
+  try {
+    target = await czekajNaKarteChrome(userData, {
+      nazwa: 'Electron', proces: proc, proby: 120, pasuje: (t) => t.type === 'page' && t.url.startsWith('app://')
+    });
+  } catch (e) { proc.kill(); throw e; }
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((ok) => ws.addEventListener('open', ok));
   const cdp = new Cdp(ws);
