@@ -37,10 +37,10 @@ test('próg: zwykła walka i dopalacz bez rozmycia, dalej narasta płynnie i nig
   let p = 0, skok = 0;
   for (let v = 0; v <= 40000; v += 10) { const u = udzialPredkosci(v); assert.ok(u >= p); skok = Math.max(skok, u - p); p = u; }
   assert.ok(skok < 0.003, 'bez skoku');
-  // nisko nad gruntem: zwykły lot (643) bez rozmycia, dopalacz już z nim
+  // nisko nad gruntem: zwykły lot (507) bez rozmycia, dopalacz już z nim
   const R = nowe(); R.sila = 1; R.nisko = true;
-  R.zacznij(); R.gracz(643, 0, 0); assert.equal(R.czynne(), false);
-  R.zacznij(); R.gracz(1440, 0, 0); assert.equal(R.czynne(), true);
+  R.zacznij(); R.gracz(507, 0, 0); assert.equal(R.czynne(), false);
+  R.zacznij(); R.gracz(1137, 0, 0); assert.equal(R.czynne(), true); assert.equal(R.stat.udzial, 1);
 });
 
 test('bez ruchu ponad próg klatka jest nieczynna; sama szybka bryła przy stojącym graczu ją budzi, bryła gracza — nie', () => {

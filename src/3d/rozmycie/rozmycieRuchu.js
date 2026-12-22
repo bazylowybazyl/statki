@@ -31,8 +31,8 @@ export const ROZMYCIE = {
   /** Prędkość WZGLĘDEM GRACZA, od której efekt zaczyna narastać, i od której działa cały [j./s]; poniżej — obraz bez zmian
    *  i bez kosztu. Dopalacz to 1440 j./s, dwa okręty lecące na siebie na dopalaczu — 2880: zwykła walka jest cała pod progiem. */
   od: 3000, pelne: 12000,
-  /** Lot nisko nad gruntem planety: ten sam dopalacz przy samej ziemi to już pęd. */
-  gruntOd: 800, gruntPelne: 2500,
+  /** Lot nisko nad gruntem planety (zwykły limit 507, dopalacz 1137): przy samej ziemi dopalacz to już pęd. */
+  gruntOd: 600, gruntPelne: 1100,
   /** Najdłuższa smuga: ułamek wysokości kadru (miękki sufit). */
   sufit: 0.3
 };

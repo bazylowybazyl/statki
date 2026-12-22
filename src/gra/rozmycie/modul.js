@@ -31,6 +31,8 @@ export function domyslneRozmycie(adres, magazyn) {
   return g.motionBlur === 'off' ? 'wylaczone' : PRZELACZNIK_ROZMYCIA.domyslna;
 }
 
+/** Grupy sceny należące w całości do nieruchomego świata. */
+const SWIAT = new Set(['RingStocznia', 'HaloRing']);
 /** Wysokość oka nad powierzchnią ciała [j.], poniżej której jego grunt smuży się jak reszta świata. */
 const NISKO = 30000;
 /** Wysokość okrętu nad terenem [m], poniżej której obowiązują progi lotu nad gruntem. */
@@ -38,6 +40,7 @@ const NISKO_LOT = 12000;
 
 export const modulRozmycia = {
   nazwa: 'rozmycie',
+  _bylo: false,
   _naj: new Int32Array(4), _kat: new Float64Array(32),
   R: null,
 
@@ -48,9 +51,6 @@ export const modulRozmycia = {
     let magazyn = null;
     try { magazyn = window.localStorage; } catch { magazyn = null; }
     ustaw(ctx.przelaczniki.dodaj({ ...PRZELACZNIK_ROZMYCIA, domyslna: domyslneRozmycie(location.search, magazyn), przyZmianie: ustaw }));
-    // Jedyne przezroczyste rzeczy, które należą do nieruchomego świata i mają się z nim smużyć
-    const ring = ctx.Core3D.scene?.getObjectByName('RingStocznia');
-    if (ring) ring.userData.rozmycieZeSwiatem = true;
   },
 
   przedRenderem(ctx, t) {
@@ -74,6 +74,15 @@ export const modulRozmycia = {
     if (og?.okret) this._okret(R, u, og, true);
     for (let i = 0; i < L.length; i++) if (L[i] !== og && L[i].okret) this._okret(R, u, L[i], false);
     if (ctx.rozmycieRuchu.bryly.size) for (const f of ctx.rozmycieRuchu.bryly) f(R, ctx, t);
+    // przed pierwszą klatką każdego rozpędu: ringi dochodzą do sceny także w biegu
+    const czynne = R.czynne();
+    if (czynne && !this._bylo) this._znakujSwiat(ctx.Core3D.scene);
+    this._bylo = czynne;
+  },
+
+  /** Przezroczyste rzeczy nieruchomego świata (odbicia i pola ringu, chmury i powietrze „Halo”) smużą się razem z nim. */
+  _znakujSwiat(scena) {
+    for (const o of scena?.children || []) if (SWIAT.has(o.name)) o.userData.rozmycieZeSwiatem = true;
   },
 
   /** Tarcze ciał niebieskich zostają ostre; grunt pod niskim lotem — nie. Cztery największe na niebie. */
