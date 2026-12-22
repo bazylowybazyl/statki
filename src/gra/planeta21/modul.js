@@ -1,7 +1,7 @@
 import { SimClock } from '../../game/simClock.js';
 import { wskaznikiLotu } from './wskazniki.js';
 import { obroc, widokZGruntu } from './widokZGruntu.js';
-import { bazaLotu, gestoscPowietrza, geografia, osieGlobu, KRES, ORBITA } from '../../game/planeta21/uklad.js';
+import { bazaLotu, bezGruntu, gestoscPowietrza, geografia, osieGlobu, KRES, ORBITA } from '../../game/planeta21/uklad.js';
 import { PLANETY_LOTU } from './planetyLotu.js';
 import { kwaternionBazy, przelaczTryb, zastosujKadr } from '../kamera.js';
 import { getOutermostBeltEdgeAu } from '../../data/asteroidTypes.js';
@@ -229,7 +229,7 @@ export const modulPlanety = {
     const gracz = ctx.okr3d.obrazGracza();
     // Każda planeta, także zanim wejdą jej dane: poza strefą lotu funkcja nic nie robi.
     if (gracz) for (const { k } of a.obrazy) ustawKamerePlanety(t.cam, k, ctx.kule, a.m, a.o, gracz.rama.pos, ctx.u,
-      ctx.fiz.atmosfera?.otwor);
+      ctx.fiz.atmosfera?.otwor || bezGruntu(k));
   },
   przedRenderem(ctx, t) {
     const a = ctx.lot21;
