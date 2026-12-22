@@ -17,14 +17,28 @@ import { RADAR_RANGES } from '../../ui/radar/radarConfig.js';
 export const ZASIEG_RADARU = RADAR_RANGES[2];
 
 /**
- * `env` radaru (obiekt trwały — `odswiezEnv` co ~10 Hz). opcje: { ukryty(e) }.
+ * Cechy podkładu TARCZY 2D z kul świata: Słońce i planety (`features` radaru). Gra ich nie podaje (podkład radaru 3D składa
+ * `terenRadaru.js`); zostają dla stron, które stawiają kokpit z tarczą 2D bez radaru 3D (dema).
+ */
+export function cechyTerenu(uklad, kule) {
+  const out = [];
+  for (const k of kule) {
+    const ent = k.id === 'sun' ? uklad.SUN : (uklad.planets.find((p) => p.id === k.id) || { x: k.x, y: k.y });
+    out.push({ id: k.id, type: k.id === 'sun' ? 'sun' : 'planet', label: k.nazwa, entity: ent, radius: k.R, outerRadius: k.R + (k.atm || 0) });
+  }
+  return out;
+}
+
+/**
+ * `env` radaru (obiekt trwały — `odswiezEnv` co ~10 Hz). opcje: { ukryty(e) }; dla tarczy 2D poza grą także
+ * { cechy, ringi, pas } (podkład terenu — gra zostawia puste).
  */
 export function utworzEnvRadaru(opcje = {}) {
   const _hm = { worldW: 0, worldH: 0 };
   return {
     ship: null, npcs: null, stations: null, wrecks: null, coldWrecks: null, loot: null, pods: null, rockets: null, drones: null,
     player2: null, lockedTargets: null, selectedTarget: null, storyTargets: null, travelTarget: null,
-    features: null, jumpPoints: null, guardMarks: null, rings: null, belt: null, bodies: null,
+    features: opcje.cechy || null, jumpPoints: null, guardMarks: null, rings: opcje.ringi || null, belt: opcje.pas || null, bodies: null,
     weaponRanges: [], massSignatures: null, ghosts: null, vision: 0,
     range: ZASIEG_RADARU, pingSerial: 0, pingSpeed: 60000, pingRange: 90000, paused: false,
     hides: opcje.ukryty || (() => false),
