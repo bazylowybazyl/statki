@@ -1,28 +1,36 @@
 // ============================================================
-// RADAR 3D · B — PODPISY PRZY KONTAKTACH: namierzony, cel misji i kontakt pod kursorem dostają krótki napis (nazwa, pod nią
-// liczby). Tu tylko MIEJSCE i rysunek: napis staje po tej stronie symbolu, po której mieści się w kopule i nie zasłania
-// innych napisów, i trzyma się jej, dopóki może (bez przeskakiwania przy obrocie kamery). Bez ramek, z ciemnym obrysem.
+// RADAR 3D · B — PODPISY PRZY KONTAKTACH: namierzony, cel misji i kontakt pod kursorem dostają krótki napis — nazwa, pod nią
+// odległość, pod kursorem jeszcze Δz. Liczby w osobnych wierszach: kopuła jest mała, a zwarty blok łatwiej postawić obok
+// kontaktu niż jeden długi wiersz. Tu tylko MIEJSCE i rysunek: napis staje po tej stronie symbolu, po której mieści się
+// w kopule i nie zasłania innych napisów, znaków ani tłumu kontaktów, i trzyma się jej, dopóki może (bez przeskakiwania
+// przy obrocie kamery). Bez ramek, z ciemnym obrysem.
 // ============================================================
 import { stampRadarText } from '../../radar/radarSymbols.js';
 
 const KROJ = 'Consolas, "Courier New", monospace';
 /** Szerokość znaku i wysokość wiersza w wysokościach czcionki (krój stały). */
 const ZNAK = 0.555, WIERSZ = 1.08;
-/** Koszt stron na start: w prawo, w lewo, pod, nad. */
-const KOSZT_STRONY = [0, 0.04, 0.16, 0.22];
+/** Strony symbolu: w prawo, w lewo, w prawo niżej, w lewo niżej, pod, nad — przesunięcie w szerokościach i wysokościach napisu, koszt na start. */
+const STRONY = [
+  { bok: 1, w: 0, h: -0.5, koszt: 0 }, { bok: -1, w: -1, h: -0.5, koszt: 0.04 },
+  { bok: 1, w: 0, h: -0.1, koszt: 0.06 }, { bok: -1, w: -1, h: -0.1, koszt: 0.1 },
+  { bok: 0, w: -0.5, h: 0, koszt: 0.16 }, { bok: 0, w: -0.5, h: -1, koszt: 0.22 }
+];
+/** Koszt jednego zasłoniętego kontaktu i ich sufit; najwięcej zajętych prostokątów w klatce. */
+const KOSZT_KONTAKTU = 0.1, KOSZT_TLUMU = 1.2, MIEJSC = 48;
 
-/** Miejsce jednego podpisu (trwałe): strona z poprzedniej klatki i stemple dwóch wierszy. */
+/** Miejsce jednego podpisu (trwałe): strona z poprzedniej klatki i stemple trzech wierszy. */
 export function utworzPodpis() {
-  return { strona: -1, x: 0, y: 0, w: 0, h: 0, _a: null, _b: null, _slad: null };
+  return { strona: -1, x: 0, y: 0, w: 0, h: 0, _a: null, _b: null, _c: null, _slad: null };
 }
 
 export function utworzUkladPodpisow() {
-  const Z = new Float64Array(4 * 24), waga = new Float64Array(24);
-  let n = 0, K = null, font = '', fontB = '', rozmiar = 0;
+  const Z = new Float64Array(4 * MIEJSC), waga = new Float64Array(MIEJSC);
+  let n = 0, K = null, S = null, font = '', fontB = '', rozmiar = 0;
   const kand = { x: 0, y: 0, ruch: 0 };
 
   function zajmij(x0, y0, x1, y1, w) {
-    if (n >= 24) return;
+    if (n >= MIEJSC) return;
     Z[4 * n] = x0; Z[4 * n + 1] = y0; Z[4 * n + 2] = x1; Z[4 * n + 3] = y1;
     waga[n++] = w;
   }
@@ -56,11 +64,18 @@ export function utworzUkladPodpisow() {
     }
     return s / (w * h);
   }
+  /** Koszt zasłonięcia kontaktów prostokątem. */
+  function tlum(x, y, w, h) {
+    let ile = 0;
+    for (let i = 0; i < S.n; i++) if (S.x[i] > x && S.x[i] < x + w && S.y[i] > y && S.y[i] < y + h) ile++;
+    return Math.min(KOSZT_TLUMU, KOSZT_KONTAKTU * ile);
+  }
 
   return {
-    /** Nowa klatka: kadr i napisy kokpitu u góry jako miejsce zajęte. */
-    zacznij(kadr) {
+    /** Nowa klatka: kadr, zestaw symboli (tłum do omijania) i napisy kokpitu u góry jako miejsce zajęte. */
+    zacznij(kadr, symbole) {
       K = kadr;
+      S = symbole;
       n = 0;
       if (rozmiar !== kadr.czcionka) {
         rozmiar = kadr.czcionka;
@@ -72,18 +87,17 @@ export function utworzUkladPodpisow() {
     zajmij,
     get font() { return font; },
     /**
-     * Podpis `p` przy symbolu (x, y) o promieniu `r`: wiersz główny `a` (pogrubiony) i drugi `b` (może być pusty).
-     * Zajmuje swoje miejsce dla następnych podpisów klatki.
+     * Podpis `p` przy symbolu (x, y) o promieniu `r`: wiersz główny `a` (pogrubiony), drugi `b` i trzeci `c` (może być
+     * pusty). Zajmuje swoje miejsce dla następnych podpisów klatki.
      */
-    podpis(ctx, p, slad, x, y, r, a, b, rgb, rgbB) {
-      const w = Math.ceil(Math.max(a.length, b.length) * ZNAK * rozmiar), hw = WIERSZ * rozmiar, h = b ? 2 * hw : hw;
+    podpis(ctx, p, slad, x, y, r, a, b, c, rgb, rgbB) {
+      const w = Math.ceil(Math.max(a.length, b.length, c.length) * ZNAK * rozmiar), hw = WIERSZ * rozmiar, h = c ? 3 * hw : 2 * hw;
       const d = r + 2.5 * K.u;
       if (p._slad !== slad) { p._slad = slad; p.strona = -1; }
       let naj = Infinity, st = 0, nx = 0, ny = 0;
-      for (let i = 0; i < 4; i++) {
-        const q = i === 0 ? wsun(x + d, y - h / 2, w, h) : i === 1 ? wsun(x - d - w, y - h / 2, w, h)
-          : i === 2 ? wsun(x - w / 2, y + d, w, h) : wsun(x - w / 2, y - d - h, w, h);
-        let k = KOSZT_STRONY[i] + q.ruch / (4 * rozmiar) + 3 * nachodzi(q.x, q.y, w, h) - (i === p.strona ? 0.3 : 0);
+      for (let i = 0; i < STRONY.length; i++) {
+        const f = STRONY[i], q = wsun(x + f.bok * d + f.w * w, y + f.h * h + (f.bok ? 0 : f.h < 0 ? -d : d), w, h);
+        let k = f.koszt + q.ruch / (4 * rozmiar) + 3 * nachodzi(q.x, q.y, w, h) + tlum(q.x, q.y, w, h) - (i === p.strona ? 0.3 : 0);
         // wsunięty napis nie może stanąć na własnym symbolu
         const ax = Math.min(q.x + w, x + r) - Math.max(q.x, x - r), ay = Math.min(q.y + h, y + r) - Math.max(q.y, y - r);
         if (ax > 0 && ay > 0) k += 2;
@@ -91,10 +105,11 @@ export function utworzUkladPodpisow() {
       }
       p.strona = st;
       p.x = nx; p.y = ny; p.w = w; p.h = h;
-      const wyr = st === 0 ? 'left' : st === 1 ? 'right' : 'center', tx = st === 0 ? nx : st === 1 ? nx + w : nx + w / 2;
+      const bok = STRONY[st].bok, wyr = bok > 0 ? 'left' : bok < 0 ? 'right' : 'center', tx = bok > 0 ? nx : bok < 0 ? nx + w : nx + w / 2;
       const ob = Math.max(3, 0.32 * rozmiar);
       p._a = stampRadarText(ctx, p._a, a, fontB, tx, ny + hw * 0.5, rgb, 1, wyr, 'middle', ob);
-      if (b) p._b = stampRadarText(ctx, p._b, b, font, tx, ny + hw * 1.5, rgbB, 1, wyr, 'middle', ob);
+      p._b = stampRadarText(ctx, p._b, b, font, tx, ny + hw * 1.5, rgbB, 1, wyr, 'middle', ob);
+      if (c) p._c = stampRadarText(ctx, p._c, c, font, tx, ny + hw * 2.5, rgbB, 1, wyr, 'middle', ob);
       zajmij(nx, ny, nx + w, ny + h, 8);
     }
   };

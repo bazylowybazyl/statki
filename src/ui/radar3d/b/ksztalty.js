@@ -19,8 +19,8 @@ const COS = Math.cos(KAT_GROTU), SIN = Math.sin(KAT_GROTU);
 const DZIOB = 1.2, OGON = -0.84, SKRZYDLO = 0.68, GRZBIET = -0.4, WYS = 0.27;
 /** Wysokość grzbietu tylko dla światła — skrzydła różnią się tonem mocniej, niż wynika z płaskiej bryły. */
 const WYS_SWIATLA = 0.62;
-/** Światło (X w prawo, Y w głąb, Z w górę; długość 1). */
-const SX = -0.56, SY = 0.26, SZ = 0.786;
+/** Światło (X w prawo, Y w głąb, Z w górę; długość 1) i rozproszone: ciemniejsze skrzydło ma zostać barwą, nie czernią. */
+const SX = -0.56, SY = 0.26, SZ = 0.786, ROZPROSZONE = 0.42;
 /** Normalna prawego skrzydła w osiach (przód, prawo, góra) — z bryły wyżej; lewe ma przeciwny znak osi „prawo”. */
 const N_P = (() => {
   const a = [GRZBIET - DZIOB, 0, WYS_SWIATLA], b = [OGON - DZIOB, SKRZYDLO, 0];
@@ -46,7 +46,9 @@ export const RAMPY = Object.freeze({
   hostile: rampa(RADAR_RGB.hostile), friendly: rampa(RADAR_RGB.friendly), neutral: rampa(RADAR_RGB.neutral), unknown: rampa(RADAR_RGB.unknown),
   derelict: rampa(RADAR_RGB.derelict), wreck: rampa(RADAR_RGB.wreck), loot: rampa(RADAR_RGB.loot), pod: rampa(RADAR_RGB.pod), body: rampa(RADAR_RGB.body),
   missileHostile: rampa(RADAR_RGB.missileHostile), missileFriendly: rampa(RADAR_RGB.missileFriendly),
-  own: rampa(RADAR_RGB.own), objective: rampa(RADAR_RGB.objective)
+  own: rampa(RADAR_RGB.own), objective: rampa(RADAR_RGB.objective), nav: rampa(RADAR_RGB.nav),
+  // neutralny, który leci inaczej niż ruch wokół: ten sam błękit, dużo jaśniejszy
+  inny: rampa('176, 208, 255')
 });
 
 /** Barwa kontaktu: strona albo rodzaj (te same barwy co tarcza 2D i znaczniki w świecie). */
@@ -63,7 +65,7 @@ export function rampaSladu(slad) {
 
 /** Półdługość grotu [u] z klasy (nierozpoznany — tylko tyle, ile zdradza echo: okręt kapitałowy albo zwykły). */
 export function wielkoscGrotu(slad) {
-  return 1.22 * radarSymbolSize(slad.kind, slad.classified ? slad.cls : '', slad.capital);
+  return 1.4 * radarSymbolSize(slad.kind, slad.classified ? slad.cls : '', slad.capital);
 }
 
 const stopien = (s) => (s <= 0 ? 0 : s >= 1 ? STOPNI : Math.round(s * STOPNI));
@@ -94,12 +96,12 @@ export function grot(ctx, S, i, r, pusty, obw = OBWODKA) {
   ctx.closePath();
   ctx.strokeStyle = obw;
   if (pusty) {
-    ctx.lineWidth = 3.1 * ob;
+    ctx.lineWidth = 3.4 * ob;
     ctx.stroke();
     ctx.fillStyle = WNETRZE;
     ctx.fill();
-    ctx.strokeStyle = r.tony[stopien(jas * 0.66 + blysk * 0.4)];
-    ctx.lineWidth = 1.1 * ob;
+    ctx.strokeStyle = r.tony[stopien(jas * 0.72 + blysk * 0.4)];
+    ctx.lineWidth = 1.4 * ob;
     ctx.stroke();
     return;
   }
@@ -107,7 +109,8 @@ export function grot(ctx, S, i, r, pusty, obw = OBWODKA) {
   ctx.stroke();
   // światło na skrzydłach
   const a = N_P[0] * (fx * SX + fy * SY) + N_P[2] * SZ, b = N_P[1] * (fy * SX - fx * SY);
-  const pr = r.tony[stopien((a + b) * 0.86 * jas + blysk * 0.5)], le = r.tony[stopien((a - b) * jas + blysk * 0.5)];
+  const pr = r.tony[stopien((ROZPROSZONE + (1 - ROZPROSZONE) * Math.max(0, a + b)) * jas + blysk * 0.5)];
+  const le = r.tony[stopien((ROZPROSZONE + (1 - ROZPROSZONE) * Math.max(0, a - b)) * jas + blysk * 0.5)];
   // dalsze skrzydło pierwsze (by < 0 — prawa burta wyżej na płótnie, czyli dalej)
   const p1 = by < 0 ? 1 : -1;
   ctx.fillStyle = p1 > 0 ? pr : le;
