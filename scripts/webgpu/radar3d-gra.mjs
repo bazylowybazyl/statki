@@ -156,7 +156,8 @@ try {
     await json(`${G}.ustaw({ pauza: false })`); await czekaj(1200);
     const wykryte = await json(`${IF}.stan().skaner.wykryte.map((q) => q.klucz)`);
     wyn.skan = { wykryte, namalowane: await json(`${R3}.widok().tracker.list.filter((t) => t.kind === 'ship' && Number.isFinite(t.pingT) && t.pingT > 0).length`) };
-    if (wykryte.length < 4) zle(`${v}: skan wykrył ${wykryte.length} okrętów`);
+    const okretow = (await json(`${G}.walka.okrety()`)).filter((o) => !o.gracz).length;   // wszystkie stoją w zasięgu skanu
+    if (wykryte.length < okretow) zle(`${v}: skan wykrył ${wykryte.length} z ${okretow} okrętów`);
 
     if (d3) {
       // klik w symbol = namiar na ten okręt; cel misji też; LPM na radarze nie strzela

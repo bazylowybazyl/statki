@@ -65,7 +65,8 @@ export function utworzUklad() {
       for (let i = 0; i < 8; i++) {
         const sx = MIEJSCA[i][0], sy = MIEJSCA[i][1];
         let x0 = sx > 0 ? x + o : sx < 0 ? x - o - szer : x - szer / 2;
-        const y0 = sy < 0 ? y - o - wys : sy > 0 ? y + o : y - wys / 2;
+        // obok symbolu przy dolnym skraju kopuły napis zsuwa się w górę, zamiast wypaść z kopuły
+        const y0 = sy < 0 ? y - o - wys : sy > 0 ? y + o : Math.min(y - wys / 2, K.dol - 1.5 - wys);
         if (sy !== 0) {
           // przy ścianie kopuły napis nad albo pod symbolem przesuwa się do środka
           const pol = polowa(K, y0);

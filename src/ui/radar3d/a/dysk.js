@@ -16,10 +16,14 @@ const GROT = Object.freeze([[9, 0], [-6.5, 5.8], [-3.2, 0], [-6.5, -5.8]]);
 const el = { y: 0, a: 0, b: 0 }, q = { x: 0, y: 0, s: 1 }, q2 = { x: 0, y: 0, s: 1 };
 const rogi = [{ x: 0, y: 0, s: 1 }, { x: 0, y: 0, s: 1 }, { x: 0, y: 0, s: 1 }, { x: 0, y: 0, s: 1 }];
 
+/** Promień litery N na dysku. */
+export const POLNOC = 0.82;
+
 export function utworzDysk() {
-  const w = { tlo: null, siatka: null, zasieg: -1, W: 0, H: 0, u: 0 };
-  const opisy = new Float64Array(3 * 8);   // lewy brzeg, środek w pionie i szerokość opisów okręgów
-  let nOpisow = 0;
+  const w = { tlo: null, siatka: null, opisy: [null, null], zasieg: -1, W: 0, H: 0, u: 0 };
+  // opisy okręgów: [po prawej, po lewej] × (lewy brzeg, środek w pionie, szerokość); `prawe` — jasność prawych, lewe mają 1 − prawe
+  const opisy = [new Float64Array(3 * 8), new Float64Array(3 * 8)], teksty = [];
+  let nOpisow = 0, prawe = 1;
   let stN = null;
 
   /** Tło kopuły i szkło dysku z bokiem (grubość dysku od strony gracza). */
@@ -50,29 +54,57 @@ export function utworzDysk() {
     g.stroke();
   }
 
-  /** Okręgi zasięgu; liczba stoi na okręgu przy prawej półosi, jednostka tylko przy ostatnim. */
-  function rysujSiatke(g, r, K, zasieg, linia) {
-    const u = K.u, krok = radarRingStep(zasieg);
-    let ile = 0;
-    nOpisow = 0;
-    while ((ile + 1) * krok < zasieg * 0.97) ile++;
+  /** Okręgi zasięgu. */
+  function rysujSiatke(g, r, zasieg, linia) {
+    const krok = radarRingStep(zasieg);
     g.lineWidth = linia;
     g.strokeStyle = radarColor(RADAR_RGB.grid, 0.24);
-    for (let i = 1; i <= ile; i++) {
+    for (let i = 1; i * krok < zasieg * 0.97; i++) {
       elipsa(r, i * krok / zasieg, el);
       g.beginPath();
       g.ellipse(r.cx, el.y, el.a, el.b, 0, 0, TAU);
       g.stroke();
     }
-    g.font = `${K.czcionka}px Consolas, "Courier New", monospace`;
-    for (let i = 1; i <= ile; i++) {
-      elipsa(r, i * krok / zasieg, el);
+  }
+
+  /** Miejsca opisów po obu stronach dysku: liczba stoi na okręgu przy półosi, jednostka tylko przy ostatnim. */
+  function ulozOpisy(r, K, zasieg) {
+    const krok = radarRingStep(zasieg);
+    let ile = 0;
+    while ((ile + 1) * krok < zasieg * 0.97) ile++;
+    nOpisow = 0;
+    for (let i = 1; i <= ile && nOpisow < 8; i++) {
       if (i * krok / zasieg > 0.93 && ile > 1) continue;
-      const km = String(Math.round(i * krok / 100) / 10).replace('.', ',');
-      const tekst = i === ile ? `${km} km` : km, x = Math.round(r.cx + el.a - szerNapisu(K, km) / 2), y = Math.round(el.y);
-      drawRadarText(g, tekst, x, y, RADAR_RGB.label, 0.62, 'left', 'middle', 2.4 * u);
-      if (nOpisow < 8) { opisy[nOpisow * 3] = x; opisy[nOpisow * 3 + 1] = y; opisy[nOpisow * 3 + 2] = szerNapisu(K, tekst); nOpisow++; }
+      elipsa(r, i * krok / zasieg, el);
+      const km = String(Math.round(i * krok / 100) / 10).replace('.', ','), k = nOpisow * 3;
+      teksty[nOpisow] = i === ile ? `${km} km` : km;
+      const sz = szerNapisu(K, teksty[nOpisow]);
+      opisy[0][k] = Math.round(r.cx + el.a - szerNapisu(K, km) / 2);
+      // po lewej jednostka idzie ku środkowi — opis odsuwa się od poprzedniego
+      opisy[1][k] = Math.round(Math.min(r.cx - el.a - sz / 2, nOpisow ? opisy[1][k - 3] - 2 - sz : Infinity));
+      opisy[0][k + 1] = opisy[1][k + 1] = Math.round(el.y);
+      opisy[0][k + 2] = opisy[1][k + 2] = sz;
+      nOpisow++;
     }
+  }
+
+  function rysujOpisy(g, K, strona, alfa) {
+    const o = opisy[strona];
+    g.font = `${K.czcionka}px Consolas, "Courier New", monospace`;
+    for (let i = 0; i < nOpisow; i++) drawRadarText(g, teksty[i], o[i * 3], o[i * 3 + 1], RADAR_RGB.label, 0.62 * alfa, 'left', 'middle', 2.4 * K.u);
+  }
+
+  /** Jasność prawych opisów: gasną, gdy litera N podchodzi do nich (dalej niż 1 px — zaczynają, 5 u — pełne). */
+  function jasnoscPrawych(r, K, c, s) {
+    rzutuj(r, s * POLNOC, c * POLNOC, 0, q);
+    const o = opisy[0], px = K.czcionka * 0.3, wy = K.czcionka;
+    let blisko = Infinity;
+    for (let i = 0; i < nOpisow; i++) {
+      const dx = Math.max(o[i * 3] - q.x - px, q.x - px - o[i * 3] - o[i * 3 + 2]), dy = Math.abs(o[i * 3 + 1] - q.y) - wy;
+      blisko = Math.min(blisko, Math.max(dx, dy));
+    }
+    const t = Math.min(1, Math.max(0, (blisko - 1) / (5 * K.u)));
+    return t * t * (3 - 2 * t);
   }
 
   return {
@@ -84,26 +116,46 @@ export function utworzDysk() {
         w.W = K.W; w.H = K.H; w.u = K.u; w.zasieg = -1;
         w.tlo = nowePlotno(K.W, K.H);
         w.siatka = nowePlotno(K.W, K.H);
+        w.opisy[0] = nowePlotno(K.W, K.H);
+        w.opisy[1] = nowePlotno(K.W, K.H);
         if (w.tlo) rysujTlo(w.tlo.getContext('2d'), r, K, linia);
       }
-      if (we.zasiegStaly && w.siatka && w.zasieg !== we.zasieg) {
-        const g = w.siatka.getContext('2d');
-        g.clearRect(0, 0, K.W, K.H);
-        rysujSiatke(g, r, K, we.zasieg, linia);
-        w.zasieg = we.zasieg;
+      if (!we.zasiegStaly || !w.siatka) { ulozOpisy(r, K, we.zasieg); w.zasieg = -1; return; }
+      if (w.zasieg === we.zasieg) return;
+      w.zasieg = we.zasieg;
+      ulozOpisy(r, K, we.zasieg);
+      const g = w.siatka.getContext('2d');
+      g.clearRect(0, 0, K.W, K.H);
+      rysujSiatke(g, r, we.zasieg, linia);
+      for (let i = 0; i < 2; i++) {
+        const o = w.opisy[i].getContext('2d');
+        o.clearRect(0, 0, K.W, K.H);
+        rysujOpisy(o, K, i, 1);
       }
     },
     tlo(ctx, r, we, linia) {
       if (w.tlo) ctx.drawImage(w.tlo, 0, 0); else rysujTlo(ctx, r, we.kadr, linia);
     },
-    siatka(ctx, r, we, linia) {
-      if (we.zasiegStaly && w.siatka) ctx.drawImage(w.siatka, 0, 0); else rysujSiatke(ctx, r, we.kadr, we.zasieg, linia);
+    /** Okręgi z opisem w km — z tej strony dysku, po której nie stoi litera N (przejście płynne). */
+    siatka(ctx, r, we, linia, c, s) {
+      const gotowe = we.zasiegStaly && w.siatka;
+      if (gotowe) ctx.drawImage(w.siatka, 0, 0); else rysujSiatke(ctx, r, we.zasieg, linia);
+      prawe = jasnoscPrawych(r, we.kadr, c, s);
+      for (let i = 0; i < 2; i++) {
+        const alfa = i ? 1 - prawe : prawe;
+        if (alfa < 0.02) continue;
+        if (!gotowe) { rysujOpisy(ctx, we.kadr, i, alfa); continue; }
+        ctx.globalAlpha = alfa;
+        ctx.drawImage(w.opisy[i], 0, 0);
+        ctx.globalAlpha = 1;
+      }
     },
     /** Ile opisów okręgów zasłoniłby napis w prostokącie. */
     zaslonieteOpisy(K, x0, y0, x1, y1) {
+      const o = opisy[prawe >= 0.5 ? 0 : 1];
       let ile = 0;
       for (let i = 0; i < nOpisow; i++) {
-        const x = opisy[i * 3], y = opisy[i * 3 + 1], sz = opisy[i * 3 + 2], wy = K.czcionka * 0.5;
+        const x = o[i * 3], y = o[i * 3 + 1], sz = o[i * 3 + 2], wy = K.czcionka * 0.5;
         if (x0 < x + sz && x1 > x && y0 < y + wy && y1 > y - wy) ile++;
       }
       return ile;
@@ -123,7 +175,7 @@ export function utworzDysk() {
       ctx.lineWidth = linia;
       ctx.strokeStyle = radarColor(RADAR_RGB.grid, 0.6);
       ctx.stroke();
-      rzutuj(r, s * 0.82, c * 0.82, 0, q);
+      rzutuj(r, s * POLNOC, c * POLNOC, 0, q);
       stN = stampRadarText(ctx, stN, 'N', font, q.x, q.y, RADAR_RGB.label, 0.55, 'center', 'middle', 2 * K.u);
     },
     /** Kreska kursu od okrętu do skraju dysku. */

@@ -572,7 +572,7 @@ export function utworzRadarA(geometria = DYSK) {
       kropki(ctx, we, true);
       symbole(ctx, we, true, true);
       symbole(ctx, we, true, false);
-      dysk.siatka(ctx, r, we, linia);
+      dysk.siatka(ctx, r, we, linia, c, s);
       rysujFale(ctx, r, we, c, s, u);
       dysk.podzialka(ctx, r, K, c, s, linia, font);
       dysk.kurs(ctx, r, we, linia);

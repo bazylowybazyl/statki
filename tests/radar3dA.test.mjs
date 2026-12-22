@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utworzRadarA } from '../src/ui/radar3d/a/radarA.js';
 import { elipsa, katNaEkranie, koloWDysku, naDysk, rzutuj, scisnijWysokosc, ustawRzut } from '../src/ui/radar3d/a/rzut.js';
+import { POLNOC, utworzDysk } from '../src/ui/radar3d/a/dysk.js';
 import { granice, szerNapisu, utworzUklad } from '../src/ui/radar3d/a/uklad.js';
 import { ustawKadr, utworzWejscie } from '../src/ui/radar3d/kontrakt.js';
 import { RADAR_RGB } from '../src/ui/radar/radarConfig.js';
@@ -118,6 +119,34 @@ test('A: napisy nie nachodzą na siebie, stoją w kopule, omijają to, co zasło
   assert.ok(uk.znajdz(157, 100, 5, szer, wys, (x0) => (x0 > 157 ? 5 : 0)));
   assert.ok(uk.x < 157, 'droższa prawa strona przegrywa');
   assert.equal(uk.znajdz(157, 100, 5, K.W * 2, wys), false);
+});
+
+test('A: podpis obok symbolu przy dolnym skraju kopuły zsuwa się w górę, a nie nad symbol', () => {
+  for (const [W, H] of [[315, 173], [197, 108]]) {
+    const K = kadr(W, H), uk = utworzUklad(), wys = K.czcionka * 2.15, szer = szerNapisu(K, '6,96 km · Δz -640'), y = K.dol - 11 * K.u;
+    uk.zacznij(K);
+    assert.ok(uk.znajdz(K.W * 0.74, y, 7 * K.u, szer, wys, () => 0, 0), `${W} × ${H}`);
+    assert.equal(uk.strona, -1);
+    assert.ok(uk.y + wys <= K.dol - 1 && uk.y < y && uk.y + wys > y, 'na wysokości symbolu');
+  }
+});
+
+test('A: litera N nie styka się z opisami okręgów w żadnym obrocie (opisy przechodzą na drugą stronę dysku)', () => {
+  const q = { x: 0, y: 0, s: 1 };
+  for (const [W, H] of [[315, 173], [197, 108]]) for (const zasieg of [5000, 10000, 20000, 40000, 60000]) {
+    const K = kadr(W, H), r = ustawRzut(K), we = utworzWejscie(), dysk = utworzDysk(), px = K.czcionka * 0.27, py = K.czcionka * 0.4;
+    we.kadr = K; we.zasieg = zasieg; we.zasiegStaly = true;
+    dysk.przygotuj(r, we, 1);
+    let wOpisach = 0;
+    for (let st = 0; st < 360; st += 2) {
+      const c = Math.cos(st * Math.PI / 180), s = Math.sin(st * Math.PI / 180);
+      dysk.siatka(new PlotnoCiche(), r, we, 1, c, s);
+      rzutuj(r, s * POLNOC, c * POLNOC, 0, q);
+      assert.equal(dysk.zaslonieteOpisy(K, q.x - px, q.y - py, q.x + px, q.y + py), 0, `${W} × ${H}, ${zasieg / 1000} km, obrót ${st}°`);
+      wOpisach += dysk.zaslonieteOpisy(K, 0, 0, K.W, K.H) > 0 ? 1 : 0;
+    }
+    assert.equal(wOpisach, 180, 'opisy są zawsze po którejś stronie');
+  }
 });
 
 /** Płótno zapisujące prostokąty (nóżki, kropki) z barwą wypełnienia. */
