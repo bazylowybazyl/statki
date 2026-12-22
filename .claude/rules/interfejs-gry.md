@@ -291,15 +291,19 @@ paths:
   Skala wysokości logarytmiczna (`scisnijWysokosc`: ±60 j. = 0,22 najdłuższej nóżki, ±1000 j. = 0,72, od ±4000 j. pełna).
   - TŁUM: od 24 neutralnych w zasięgu ich symbole maleją, od ~42 są kropkami bez nóżek (`TLUM` w `a/radarA.js`); wróg,
     swój, namierzony i cel misji mają pełny rysunek. Nóżek nie mają myśliwce, rakiety i drony, a śladów i wektorów
-    prędkości nie ma nikt (użytkownik: „przy dużych walkach robi się za dużo kresek”).
+    prędkości nie ma nikt (użytkownik: „przy dużych walkach robi się za dużo kresek”). Neutralni rysują się POD własnym
+    okrętem — strumień statków w kanale ringu nie zasłania środka.
+  - Odświeżony ślad (wiązka co 2,4 s, skan) dojeżdża na nowe miejsce w 0,12 s, zamiast przeskakiwać; lot po prostej bez opóźnienia.
   - NAPISY (kursor, cel misji, grot na skraju) szukają wśród ośmiu miejsc wokół symbolu tego, które najmniej zasłania
-    (`a/uklad.js`, wagi — `zaslania` w `a/radarA.js`); nowy napis — tą samą drogą, nie w stałym miejscu.
+    (`a/uklad.js`, wagi — `zaslania` w `a/radarA.js`); nowy napis — tą samą drogą, nie w stałym miejscu. Opisy okręgów
+    przechodzą na lewą stronę dysku, gdy z prawej stoi litera N (kurs 270° — start w kanale ringu Terra Novy).
   - Podkład i fala skanu są przycinane do dysku rachunkiem (`koloWDysku`), nie `clip`: planeta bywa 12 razy większa od zasięgu.
 - SPRAWDZANIE: `node --test tests/radar3d.test.mjs tests/radar3dA.test.mjs tests/radar3dB.test.mjs`; podgląd bez gry (kilka
   sekund, te same sceny co testy) `node scripts/webgpu/radar3d-podglad.mjs --warianty a,b [--sceny …] [--koszt 1]`; w grze
   `node scripts/webgpu/radar3d-gra.mjs [--rozm 5120x1440] [--start terra-nova]` (F2, klik = namiar, skan X, kółko,
   orientacja, strony radaru = strony ekranu, tłum 140 kontaktów, koszt A / B / 2D); hak `__gra.interfejs.radar3d`
-  (`stan()`, `wskazania()`, `orientacja(o)`).
+  (`stan()`, `wskazania()`, `orientacja(o)`). Start przy ringu Terra Novy wymaga modeli budynków spoza gita
+  (`dema/budynki-miasta/tn2` i sąsiednie): w osobnym drzewie roboczym KOPIA, nie dowiązanie katalogu.
 
 ## Nakładka wydajności (P)
 
