@@ -3,6 +3,7 @@
 //   node scripts/webgpu/radar3d-gra.mjs [--warianty 3d-a,3d-b,2d] [--rozm 1600x900] [--start ziemia|terra-nova] [--tlum 140]
 //     [--query …] [--limit 240 (s na start gry)] [--out .tmp/radar-3d/gra]
 //   --start terra-nova potrzebuje modeli budynków spoza gita (`dema/budynki-miasta/tn2` i sąsiednie).
+//   --klatka 1 — zamiast sprawdzeń: czas CAŁEJ klatki gry z każdym radarem i z radarem zatrzymanym, na przemian w tłumie.
 // Mysz i klawisze idą prawdziwymi zdarzeniami przeglądarki (CDP). Zrzuty i `raport.json` → <out>; kod wyjścia 1, gdy coś się
 // nie zgadza, przy błędzie konsoli i przy pipeline'ie skompilowanym w klatce. Podgląd samego obrazu bez gry — `radar3d-podglad.mjs`.
 import { existsSync, mkdirSync } from 'node:fs';
@@ -109,6 +110,44 @@ async function koszt(ms, obrot) {
   return { gra, rysunekMs: r.ms, p95Ms: r.p95, maksMs: r.maks, krokMs: rozklad(p.krok).ms, rysunkowNaS: +(p.rys.length / p.s).toFixed(1), klatekNaS: +(p.klatek / p.s).toFixed(1) };
 }
 
+/**
+ * Cała klatka gry NA PRZEMIAN: odcinki po 1,2 s tego samego kołysania kamery, raz z każdym radarem, raz z zatrzymanym (nic nie
+ * rysuje, śledzenie idzie dalej). Komputer bywa zajęty przez inne gry, więc liczy się tylko różnica w obrębie jednej rundy.
+ */
+async function calaKlatka(rundy) {
+  const stany = [...warianty, 'zatrzymany'];
+  const q = await json(`(async () => {
+    const w = ${R3}.widok(), R = ${G}.przelaczniki, klatka0 = w.klatka, stany = ${JSON.stringify(stany)}, T = 1200, out = {}, rAF = () => new Promise(requestAnimationFrame);
+    for (const s of stany) out[s] = [];
+    for (let r = 0; r < ${rundy}; r++) for (let i = 0; i < stany.length; i++) {
+      const s = stany[(i + r) % stany.length], odstepy = [];
+      w.klatka = klatka0;
+      R.ustaw('radarKokpitu', s === 'zatrzymany' ? '3d-a' : s);
+      for (let k = 0; k < 6; k++) await rAF();
+      if (s === 'zatrzymany') w.klatka = () => false;
+      ${G}.perf.wyczysc();
+      const t0 = await rAF();
+      for (let p = t0, t = t0; t - t0 < T; p = t) {
+        ${G}.kamera({ tryb: 'wolna', az: 30 + 25 * Math.sin(2 * Math.PI * (t - t0) / T), kat: 40 });
+        t = await rAF();
+        if (t - t0 > 150) odstepy.push(t - p);
+      }
+      out[s].push({ odstepy, cpu: ${G}.perf.stan().cpuSrMs });
+    }
+    w.klatka = klatka0;
+    return out;
+  })()`, rundy * stany.length * 1600 + 60000);
+  const mediana = (a) => { const b = a.slice().sort((x, y) => x - y), n = b.length; return n ? (b[(n - 1) >> 1] + b[n >> 1]) / 2 : NaN; };
+  const runda = (s, r) => rozklad(q[s][r].odstepy).ms, wynik = {}, z = (v) => +v.toFixed(3);
+  for (const s of stany) {
+    const nr = [...Array(rundy).keys()];
+    wynik[s] = { klatkaMs: z(mediana(nr.map((r) => runda(s, r)))), stronaMs: z(mediana(nr.map((r) => q[s][r].cpu))),
+      doplata: z(mediana(nr.map((r) => runda(s, r) - runda('zatrzymany', r)))), doplataStrony: z(mediana(nr.map((r) => q[s][r].cpu - q.zatrzymany[r].cpu))),
+      rundy: nr.map((r) => runda(s, r)) };
+  }
+  return wynik;
+}
+
 try {
   await cdp.send('Page.navigate', { url: `${base}/gra.html?${[start, args.query].filter(Boolean).join('&')}` });
   // start gry z etapami z kurtyny: nieudany start mówi, na czym stanął
@@ -138,7 +177,7 @@ try {
   await json(POMIAR);
   const strzaly = () => json(`${G}.walka.stats().rdzen.strzaly`);
 
-  for (const v of warianty) {
+  for (const v of args.klatka ? [] : warianty) {
     const wyn = raport.warianty[v] = {}, d3 = v !== '2d';
     console.log(`— ${v}`);
     await przelacz(v);
@@ -266,7 +305,12 @@ try {
     })()`);
     await json(`${IF}.namierz(null)`);
     await json(`${IF}.zasiegRadaru(20000)`);
-    for (const v of warianty) {
+    if (args.klatka) {
+      await czekaj(2600);
+      raport.sladyTlok = (await json(`${R3}.stan()`)).slady;
+      raport.calaKlatka = await calaKlatka(Number(args.rundy) || 8);
+    }
+    for (const v of args.klatka ? [] : warianty) {
       const wyn = raport.warianty[v];
       await przelacz(v);
       await mysz('mouseMoved', W / 2, H * 0.2);
@@ -277,9 +321,11 @@ try {
       wyn.kosztTlok = { stoi: await koszt(2500, false), obrot: await koszt(2500, true) };
     }
     // KONTROLA: ten sam obrót zaraz po zdjęciu tłumu — czy klatki zabrał tłum, czy zajęty komputer (karta wspólna z inną grą)
-    await json(`(() => { window.__tlumRadaru = null; return true; })()`);
-    await czekaj(1000);
-    raport.kontrolaBezTlumu = await koszt(2500, true);
+    if (!args.klatka) {
+      await json(`(() => { window.__tlumRadaru = null; return true; })()`);
+      await czekaj(1000);
+      raport.kontrolaBezTlumu = await koszt(2500, true);
+    }
   }
 
   const s = await json(`${G}.stats()`);
@@ -299,6 +345,10 @@ try {
 for (const [v, q] of Object.entries(raport.warianty)) {
   const w = (k) => (k ? `stoi ${k.stoi.rysunekMs} ms × ${k.stoi.rysunkowNaS}/s, obrót kamery ${k.obrot.rysunekMs} ms (p95 ${k.obrot.p95Ms}, maks. ${k.obrot.maksMs}; gra ${k.obrot.klatekNaS} kl/s: strona ${k.obrot.gra.cpuMs} ms, karta ${k.obrot.gra.kartaMs} ms), krok śledzenia ${k.stoi.krokMs} ms` : '—');
   console.log(`${v.padEnd(5)} zwykła scena: ${w(q.koszt)}\n      tłok (${q.sladyTlok ?? 0} śladów): ${w(q.kosztTlok)}`);
+}
+if (raport.calaKlatka) {
+  console.log(`cała klatka gry, na przemian, ${raport.sladyTlok} śladów, kamera w ruchu (mediana rund; dopłata = różnica do radaru zatrzymanego w tej samej rundzie):`);
+  for (const [v, q] of Object.entries(raport.calaKlatka)) console.log(`  ${v.padEnd(11)} klatka ${q.klatkaMs} ms, strona ${q.stronaMs} ms | dopłata ${q.doplata} ms, strona ${q.doplataStrony} ms`);
 }
 if (raport.kontrolaBezTlumu) console.log(`ten sam obrót zaraz po zdjęciu tłumu: gra ${raport.kontrolaBezTlumu.klatekNaS} kl/s, strona ${raport.kontrolaBezTlumu.gra.cpuMs} ms, karta ${raport.kontrolaBezTlumu.gra.kartaMs} ms`);
 console.log(raport.zle.length ? `NIE PRZESZŁO (${raport.zle.length})` : 'OK');

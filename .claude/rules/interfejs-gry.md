@@ -312,7 +312,8 @@ paths:
 - SPRAWDZANIE: `node --test tests/radar3d.test.mjs tests/radar3dA.test.mjs tests/radar3dB.test.mjs`; podgląd bez gry (kilka
   sekund, te same sceny co testy) `node scripts/webgpu/radar3d-podglad.mjs --warianty a,b [--sceny …] [--koszt 1]`; w grze
   `node scripts/webgpu/radar3d-gra.mjs [--rozm 5120x1440] [--start terra-nova]` (F2, klik = namiar, skan X, kółko,
-  orientacja, strony radaru = strony ekranu, tłum 140 kontaktów, koszt A / B / 2D); hak `__gra.interfejs.radar3d`
+  orientacja, strony radaru = strony ekranu, tłum 140 kontaktów, koszt A / B / 2D; z `--klatka 1` — dopłata do całej klatki
+  gry, na przemian); różnice wariantów i liczby — `docs/nowa-gra/RADAR-3D-2026-12-22.md`; hak `__gra.interfejs.radar3d`
   (`stan()`, `wskazania()`, `orientacja(o)`). Start przy ringu Terra Novy wymaga modeli budynków spoza gita
   (`dema/budynki-miasta/tn2` i sąsiednie): w osobnym drzewie roboczym KOPIA, nie dowiązanie katalogu.
 
