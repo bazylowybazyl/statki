@@ -1,15 +1,14 @@
-// Podgląd wariantów radaru 3D bez gry (kilka sekund): te same sztuczne sceny co w testach, prawdziwa droga danych
+// Podgląd radaru 3D bez gry (kilka sekund): te same sztuczne sceny co w testach, prawdziwa droga danych
 // (feed → tracker → `RadarKokpitu`), kopuła w rozmiarze gry powiększona bez wygładzania.
-//   node scripts/webgpu/radar3d-podglad.mjs [--warianty a,b] [--sceny bitwa,tlok] [--skala 1.333] [--lupa 2] [--kolumn 2]
-//     [--mysz BELLATOR] [--kamera 0.7] [--pochylenie 40,70] [--zasieg 60000] [--orientacja head] [--out .tmp/radar-3d/podglad.png] [--koszt 1]
-// `--koszt 1` — czas rysunku A / B / 2D na tych samych scenach (CPU strony i z rastrem) → konsola i <out>.json.
+//   node scripts/webgpu/radar3d-podglad.mjs [--sceny bitwa,tlok] [--skala 1.333] [--lupa 2] [--kolumn 2]
+//     [--mysz BELLATOR] [--kamera 0.7] [--zasieg 60000] [--orientacja head] [--out .tmp/radar-3d/podglad.png] [--koszt 1]
+// `--koszt 1` — czas rysunku na scenach przy obracającej się kamerze (CPU strony i z rastrem) → konsola i <out>-koszt.json.
 // Błąd strony albo konsoli → kod wyjścia 1.
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { startChrome, attachLogs, waitFor, evaluate, repo, parseArgs, screenshotPng, writeJson } from './wspolne.mjs';
 
 const args = parseArgs();
-const warianty = String(args.warianty || 'a').split(',');
 const out = resolve(repo, args.out || '.tmp/radar-3d/podglad.png');
 mkdirSync(dirname(out), { recursive: true });
 const { createServer } = await import('vite');
@@ -26,28 +25,21 @@ try {
   await chrome.cdp.send('Page.navigate', { url: `${base}/scripts/webgpu/radar3d-strona.html` });
   if (!(await waitFor(chrome.cdp, '!!window.__podglad?.gotowe', 60000, 100))) throw new Error('strona nie wstała');
   const sceny = args.sceny ? String(args.sceny).split(',') : await evaluate(chrome.cdp, 'window.__podglad.sceny');
+  const skala = Number(args.skala) || 4 / 3;
   if (args.koszt) {
     const wynik = {};
     for (const scena of sceny) {
       for (const raster of [false, true]) {
-        const lista = await evaluate(chrome.cdp, `window.__podglad.koszt(${JSON.stringify([...warianty, '2d'])}, ${JSON.stringify(scena)}, { skala: ${Number(args.skala) || 4 / 3}, raster: ${raster} })`);
-        for (const r of lista) {
-          (wynik[scena] ||= {})[`${r.wariant}${raster ? ' z rastrem' : ''}`] = r;
-          console.log(`${scena.padEnd(10)} ${r.wariant.padEnd(3)} ${raster ? 'z rastrem ' : 'CPU strony'} średnia ${r.srednia.toFixed(3)} ms, mediana ${r.mediana.toFixed(3)} ms, p95 ${r.p95.toFixed(3)} ms (${r.slady} śladów)`);
-        }
+        const r = await evaluate(chrome.cdp, `window.__podglad.koszt(${JSON.stringify(scena)}, ${JSON.stringify({ skala, raster })})`);
+        (wynik[scena] ||= {})[raster ? 'zRastrem' : 'cpuStrony'] = r;
+        console.log(`${scena.padEnd(10)} ${raster ? 'z rastrem ' : 'CPU strony'} średnia ${r.srednia.toFixed(3)} ms, mediana ${r.mediana.toFixed(3)} ms, p95 ${r.p95.toFixed(3)} ms (${r.slady} śladów)`);
       }
     }
     writeJson(out.replace(/\.png$/, '-koszt.json'), wynik);
   } else {
-    const lista = [], pochylenia = args.pochylenie !== undefined ? String(args.pochylenie).split(',').map(Number) : [undefined];
-    for (const scena of sceny) {
-      for (const wariant of warianty) {
-        for (const pochylenie of pochylenia) {
-          lista.push({ wariant, scena, mysz: args.mysz, kamera: args.kamera !== undefined ? Number(args.kamera) : undefined, pochylenie, zasieg: Number(args.zasieg) || undefined, orientacja: args.orientacja });
-        }
-      }
-    }
-    const opcje = { skala: Number(args.skala) || 4 / 3, lupa: Number(args.lupa) || 2, kolumn: Number(args.kolumn) || 2 };
+    const liczba = (v) => (v !== undefined ? Number(v) : undefined);
+    const lista = sceny.map((scena) => ({ scena, mysz: args.mysz, kamera: liczba(args.kamera), zasieg: liczba(args.zasieg), orientacja: args.orientacja }));
+    const opcje = { skala, lupa: Number(args.lupa) || 2, kolumn: Number(args.kolumn) || 2 };
     const [w, h] = await evaluate(chrome.cdp, `window.__podglad.pokaz(${JSON.stringify(lista)}, ${JSON.stringify(opcje)})`);
     await chrome.cdp.send('Emulation.setDeviceMetricsOverride', { width: Math.ceil(w), height: Math.ceil(h), deviceScaleFactor: 1, mobile: false });
     await screenshotPng(chrome.cdp, out);

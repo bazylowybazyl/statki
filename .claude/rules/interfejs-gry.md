@@ -353,7 +353,7 @@ paths:
 
 - `node --test tests/graInterfejs.test.mjs` (encje z lustra, części, rzut w stanie zablokowanym = `rzutNaEkran` i cel wyżej
   — znacznik wyżej, wolny — rzut na promieniu kamery przez piksel, punkt za kamerą odbity, punkt w płaszczyźnie oka bez NaN,
-  punkt celowania kroku 3 (scena / fizyka / brak), radar z wysokością i grotem, skan: w zasięgu / poza, chwila odkrycia,
+  punkt celowania kroku 3 (scena / fizyka / brak), radar z wysokością kontaktu, skan: w zasięgu / poza, chwila odkrycia,
   namiar T / Tab / spadek, encja pod kursorem z wysokością, dane kokpitu z modułami i bez, czujniki bez mgły, akcje,
   adaptery czujki, tożsamość encji: usunięcie ostatniego i ze środka, dodanie, reset, stałe części, adaptery na prawdziwym
   kształcie migawki napędu i `grupy()` walki, strażnik czystości); `tests/graNowa.test.mjs` (klawisze F4 / F6–F10, F5 dla
