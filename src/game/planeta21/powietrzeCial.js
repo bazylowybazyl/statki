@@ -29,6 +29,15 @@ export const POWIETRZE_CIAL = {
       [60000, 262.8, 23570], [65000, 243.2, 9765], [70000, 229.8, 3690], [80000, 197.1, 476],
       [90000, 169.4, 37.36], [100000, 175.4, 2.66]
     ]
+  },
+  // Sonda Galileo (Seiff i in. 1998, J. Geophys. Res. 103(E10), 22857–22889): 166 K na 1 barze, 22 bary i 428 K 132 km niżej,
+  // tropopauza ok. 0,1 bara. Między pomiarami suchy spadek ok. 2 K/km. Pod sondą ten sam spadek (przedłużenie, nie pomiar).
+  jupiter: {
+    gaz: 3745, kappa: 1.44, kappaFali: 1.2, rozpad: 4500, kres: 200000,
+    warstwy: [
+      [-132000, 428, 2200000], [-100000, 364.6, 1305000], [-60000, 285.4, 585000], [-25000, 215.6, 235000], [0, 166, 100000],
+      [16000, 134, 50000], [36000, 114, 23000], [51000, 113, 10000], [110000, 160, 1000], [170000, 165, 100]
+    ]
   }
 };
 
