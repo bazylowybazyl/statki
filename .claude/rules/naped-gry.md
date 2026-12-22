@@ -453,20 +453,17 @@ paths:
 - CEL „Pas asteroid”: tylko szczyty pól o gęstości > 0 (skan szczytów sięga marginesu przed wewnętrzną krawędzią pasa).
 - PAS przy AU × N: gęstość skał na j² bez zmian (pola mają stały rozmiar w świecie, jest ich N² razy więcej), szczytów
   pól ×10 — 5379 (×1 — 51). ŁADOWANIE (ekran startu): szczyty liczy RAZ pole gry (~2 s przy ×10), kopie pola (obraz,
-  worker renderu) dostają położenia w operacji `peaks` (`adoptFamilyPeaks` — wynik bit w bit); cień pól: okno pasa
-  głównego przy starcie (`precompute(…, { odlozOknaOd: 1 })`, ~5 s przy ×10), dalsze okna (Kuiper — 46% próbek) w TLE
-  z klatki (`klatkaSwiata` → `beltWorld.dokonczCien(BUDZET_CIENIA_MS = 1, x, y gracza)`, 3,5–5,4 s CPU w 3400–4900
-  klatkach; dane w miejscu w sektorach dzielonych z obrazem, niegotowa kolumna — T = 1). KOLUMNY OD KĄTA GRACZA (następna
-  = najbliższa niegotowa kątem bieżącego miejsca, także po skoku): kolumna pod graczem po 12 klatkach, kadr ±100 tys. j.
-  po 24, ±2 mln j. po 97. Gotowa kolumna podnosi `occlusion.wersjaSwiatla`; obraz pasa (`AsteroidBelt._odswiezSwiatlo`,
-  co `SWIATLO_CO_KLATEK` = 12 klatek i na końcu) odświeża słońce wczytanych skał warstw, których prostokąt dotyka gotowych
-  kolumn (`RockLayer.odswiezSlonce` — `zmianySwiatla`), i mapę pola. Worker renderu (odłożony) tego nie widzi: bez
-  SharedArrayBuffer sektory idą kopią — z workerem po `dokonczCien` → true wysłać `beltOcc` jeszcze raz (notatki
-  `AGENT:` w `renderWorkerHost.js` i `render.worker.js`). `createBeltWorld` — singleton z kluczem skali (inna skala =
+  worker renderu) dostają położenia w operacji `peaks` (`adoptFamilyPeaks` — wynik bit w bit); cień pól liczy osobny wątek
+  w tle (reguła `pas-asteroid`, „CIEŃ PÓL W TLE”): kolumny od kąta gracza, także po skoku, niegotowa — T = 1. Gotowa
+  podnosi `occlusion.wersjaSwiatla`; obraz pasa (`AsteroidBelt._odswiezSwiatlo`, co `SWIATLO_CO_KLATEK` = 12 klatek i na
+  końcu) odświeża słońce wczytanych skał warstw, których prostokąt dotyka gotowych kolumn (`RockLayer.odswiezSlonce` —
+  `zmianySwiatla`), i mapę pola. Worker renderu (odłożony) tego nie widzi: bez SharedArrayBuffer sektory idą kopią —
+  z workerem po `dokonczCien` → true wysłać `beltOcc` jeszcze raz (notatki `AGENT:` w `renderWorkerHost.js`
+  i `render.worker.js`). `createBeltWorld` — singleton z kluczem skali (inna skala =
   nowy świat). Części startu w `stats().czasy.swiat`,
   liczby i dalsza droga — `docs/nowa-gra/SKALA-x10-2026-12-14.md`.
 - Sprawdzenie: `node --test tests/napedGry.test.mjs tests/pasStartSkali.test.mjs` (mapa × N, czas Ziemia → Mars ×5 / ×10
-  w ±12% ×1, skok punktowy × 10 w czasie ×1, kopia szczytów, okna cienia w tle = liczone od razu); gra:
+  w ±12% ×1, skok punktowy × 10 w czasie ×1, kopia szczytów, cień w tle = liczony naraz); gra:
   `node scripts/webgpu/gra-zrzuty.mjs --sceny start,zoom,wenus,lot,pas,drganie --seriaSkoku 1` (scena `wenus` — kadr
   spod Wenus na Ziemię i Marsa, tarcze w stopniach i pikselach w raporcie; `--seriaSkoku` — zrzuty przylotu co 2 s
   skoku ostatniego odcinka, kamera za okrętem wzdłuż kursu), `--sceny chmury` (odblask chmur nad Ziemią — duże liczby).
