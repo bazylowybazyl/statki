@@ -190,6 +190,9 @@ export class StykOkretow {
     // do postaci drgań kadłubów i restytucja zależna od prędkości zbliżania; null — dawne prawo
     this.ujscie = null; this.restytucja = null;
     this.wgryzanie = null;         // prawo „wgryzanie” { tau, mnoznikGranicy } (scena: `PRAWO_WGRYZANIA`); null — pchanie
+    // twardość WZGLĘDNA pary (scena: `ZDERZENIA_KRUCHE.twardoscPary`; 0 — dawne prawo): pancerz obu stron dzielony przez
+    // max(1, słabsza twardość pary / tyle) — dwa superokręty gniotą się jak dwa zwykłe pancerniki
+    this.twardoscPary = 0;
     this._MPQ = new Float64Array(12);               // rama M okrętu P → rama M okrętu Q (filtr komórek)
   }
 
@@ -472,7 +475,11 @@ export class StykOkretow {
     const front = this.kosze.size * kosz;
     // TWARDOŚĆ okrętów (rejestr `modele.js`): pancerz zderzeń = pancerz prawa × twardość; granica zgniotu z MNIEJSZEGO
     // pancerza pary (jak gra, `_contactV2`)
-    const pA = armor * (mA.twardosc || 1), pB = armor * (mB.twardosc || 1);
+    // „kruche” (`twardoscPary` > 0): obie twardości przez max(1, słabsza / twardoscPary); podział zgniotu (stosunek
+    // pancerzy) zostaje, spada granica sprężysta pary dwóch twardych okrętów. Dzielnik 1 — liczby jak dawniej.
+    const tA = mA.twardosc || 1, tB = mB.twardosc || 1, tP = this.twardoscPary;
+    const kP = tP > 0 ? Math.max(1, Math.min(tA, tB) / tP) : 1;
+    const pA = armor * tA / kP, pB = armor * tB / kP;
     // WGRYZANIE (12-10, decyzja sesji prowadzącej): granica zgniotu PARY × mnożnik prawa (`PRAWO_WGRYZANIA`, scena)
     const wg = this.wgryzanie;
     const jYield = bezZgniotu ? Infinity : crushStrength * Math.min(pA, pB) * massPerArea * front * dt * (wg !== null ? wg.mnoznikGranicy : 1);

@@ -1,11 +1,20 @@
 // Po utracie okrętu każde ciało szkieletu zderza się z podłożem osobno.
 // Silnik belek liczy moment, zgniot i tarcie. Nie rejestrujemy planety
 // globalnie w D.terrains, wspólnej dla wszystkich modeli i scen.
-import { geografia } from '../game/planeta21/uklad.js';
-import { probka } from '../game/planeta21/pole.js';
-import { czyWoda } from './przyziemienie.js';
+import { geografia, gestoscPowietrza, grawitacja, szczyt, LOT_LOKALNY, ORBITA } from '../game/planeta21/uklad.js';
+import { teren } from '../game/planeta21/teren.js';
+import { czyWoda, WBICIE } from './przyziemienie.js';
+import { OsrodekPlanety, OSRODEK } from './osrodek/osrodek.js';
 
 const BOK=128, MASKA=BOK-1, KROK=32;
+/**
+ * Rozbicie w zderzeniach „kruchych” (`ScenaSzkieletu.zderzenia`): `ped` — udział pędu, z którym wrak wchodzi w grunt;
+ * `pancerzGruntu` — mnożnik granicy zgniotu styku z gruntem (mniej — wrak hamuje słabiej i zgniata się głębiej);
+ * `oporGruntu` [1/s] — hamowanie wraku, który orze grunt (dawne 0,085: wrak sunął kilometrami);
+ * `gaszenieObrotu` [1/s] — tłumienie obrotu ciała opartego o grunt (dawne 5,6 zatrzymywało kadłub stojący na dziobie —
+ * nie przewracał się). Obiekt nie jest zamrożony: narzędzia prób (`.tmp/zderzenia/planeta.mjs`) stroją go w biegu.
+ */
+export const ROZBICIE_KRUCHE = { ped: 1, pancerzGruntu: 1, oporGruntu: 0.3, gaszenieObrotu: 0.8 };
 
 // Lokalne próbki w stałej bazie z chwili zderzenia. Tysiące węzłów
 // w jednej klatce mają zwykle te same cztery sąsiednie wysokości.
@@ -18,7 +27,7 @@ export function terenWraku(k, pole, m) {
     if (klucz[i]!==id) {
       const px=x*KROK, py=y*KROK;
       geografia(m[6]*R+m[0]*px+m[3]*py,m[7]*R+m[1]*px+m[4]*py,m[8]*R+m[2]*px+m[5]*py,geo);
-      probka(pole,geo.lon,geo.lat,g);
+      teren(pole,geo.lon,geo.lat,g);
       mokre[i]=Number(czyWoda(g));
       wysokosc[i]=mokre[i]?g.teren:g.h;
       klucz[i]=id;
@@ -26,10 +35,13 @@ export function terenWraku(k, pole, m) {
     return wysokosc[i];
   }
   return {
-    cx:k.x, cy:k.y, cz:0, rMax:R+18000, friction:0.66, restAngDamp:5.6,
+    cx:k.x, cy:k.y, cz:0, rMax:R+szczyt(k)+6000, g:grawitacja(k), friction:0.66, restAngDamp:5.6,
+    armorMul:1, powietrze:gestoscPowietrza(k),
     normalna:{x:0,y:0,z:0},
     morze:R, zanurzenie:0, moment:{x:0,y:0,z:0},
     x0:0, y0:0, z0:0, x1:0, y1:0, z1:0,
+    tempo:1,                            // mnożnik ciążenia wraku i jego płyt (`OSRODEK.tempo`)
+    osrodek:null,                       // grunt, który ustępuje (`osrodek/`): wykop i wał dochodzą do rzędnej terenu
     mokro() { return mokre[punkt]!==0; },
     start() { klucz.fill(0); woda=false; },
     radius(x,y,z) {
@@ -40,7 +52,7 @@ export function terenWraku(k, pole, m) {
       const xy=h00+h11-h01-h10;
       punkt=((i+(a>=0.5?1:0))&MASKA)+BOK*((j+(b>=0.5?1:0))&MASKA);
       sx=(h10-h00+xy*b)/KROK; sy=(h01-h00+xy*a)/KROK;
-      return R+h00+a*(h10-h00)+b*(h01-h00)+a*b*xy;
+      return R+h00+a*(h10-h00)+b*(h01-h00)+a*b*xy+(this.osrodek ? this.osrodek.zmiana(x,y,z) : 0);
     },
     normal(x,y,z,r,out) {
       const f=1/Math.sqrt(1+sx*sx+sy*sy);
@@ -54,6 +66,15 @@ export function terenWraku(k, pole, m) {
   };
 }
 
+/** Grunt i woda ustępują przed kadłubem (`p.ustepuje`, wariant sceny): pole powstaje raz na planetę, przy pierwszym zejściu. */
+export function osrodekStrefy(p) {
+  // Zmiana wariantu w trakcie rozbicia działa od następnego zderzenia, inaczej wrak wyskoczyłby z wykopu. Obiekt zostaje, żeby
+  // strona dostała pusty pakiet.
+  if (!p.ustepuje && !(p.osrodek?.jest && (p.stan.rozbity || p.stan.wbity))) { p.osrodek?.wyczysc(); p.wrak.osrodek=null; return null; }
+  if (!p.osrodek) p.osrodek=new OsrodekPlanety(p.k,p.pole,grawitacja(p.k));
+  return p.wrak.osrodek=p.osrodek;
+}
+
 export function rozpad(p, s) {
   const a=p.stan;
   p.wrak.start();
@@ -61,10 +82,18 @@ export function rozpad(p, s) {
   a.wrakX0=a.wrakY0=a.wrakZ0=a.wrakX1=a.wrakY1=a.wrakZ1=0;
   a.kontaktX=p.podwozie.wx; a.kontaktY=p.podwozie.wy; a.kontaktZ=p.podwozie.wz;
   a.kontaktWoda=p.podwozie.woda;
+  // Krater ma własne lustro wody, także parę kilometrów nad oceanem.
+  p.wrak.morze = p.k.R + (a.kontaktWoda && p.grunt.jezioro < 0 ? p.grunt.h : 0);
   // Pierwszy zgniot dziobu pochłania część energii. Pozostały pęd
   // trafia do solvera także wtedy, gdy dziób już odpadł od reszty stępki.
-  const strata=1/(1+a.uderzenie/174+a.poslizg/375);
+  // AGENT: zderzenia „kruche” (`p.kruche`, scena): wrak zachowuje `ROZBICIE_KRUCHE.ped` pędu, resztę
+  // odbiera mu grunt krok po kroku (`krokWraku`: zgniot węzłów, pękanie belek). Dawna strata ścinała
+  // nurkowanie 1250 m/s do 150 m/s w jednym kroku: okręt stawał w powietrzu i osiadał w zwolnionym tempie.
+  const strata=p.kruche ? ROZBICIE_KRUCHE.ped : 1/(1+a.uderzenie/174+a.poslizg/375);
   s.vx*=strata; s.vy*=strata; s.vz*=strata;
+  const m=p.baza;
+  osrodekStrefy(p)?.zakotwicz(a.kontaktX,a.kontaktY,a.kontaktZ,
+    m[0]*s.vx+m[3]*s.vy+m[6]*s.vz, m[1]*s.vx+m[4]*s.vy+m[7]*s.vz, m[2]*s.vx+m[5]*s.vy+m[8]*s.vz);
   s.ciagGlowny=0; s.dopalacz=false;
 }
 
@@ -88,14 +117,14 @@ export function krokPlytWraku(p, s, czas, dt, nr) {
     s._wChwili(o,czas);
     const x=P[j]-k.x, y=P[j+1]-k.y, z=P[j+2];
     const r=Math.sqrt(x*x+y*y+z*z);
-    if (Math.abs(r-k.R)>20000) continue;
+    if (r>T.rMax+2000 || r<k.R-20000) continue;
     const nx=x/r, ny=y/r, nz=z/r;
-    const d=Math.min(co*dt,wiek), opor=1/(1+0.00145*Math.sqrt(v2)*d);
-    const g=9.80665*d;
+    const d=Math.min(co*dt,wiek), opor=1/(1+0.00145*T.powietrze*Math.sqrt(v2)*d);
+    const g=T.g*T.tempo*d;
     let ux=vx*opor-g*nx, uy=vy*opor-g*ny, uz=vz*opor-g*nz;
     const luz=Math.max(0.65,Math.min(7,s.M.rozmiar[o]*0.095));
     const podloze=T.radius(nx,ny,nz), glebokosc=podloze+luz-r;
-    if (r<k.R && T.mokro()) {
+    if (r<T.morze && T.mokro()) {
       const tlumienie=1/(1+0.19*Math.sqrt(v2)*d);
       ux*=tlumienie; uy*=tlumienie; uz*=tlumienie;
     }
@@ -136,7 +165,7 @@ function wodaWraku(b,D,T,x,y,z,r,czas,dt) {
   if (r-R>b.radius+(b._maxDisp||0)+cs) return;
   const s=b.nodeStore, m=D._refreshRot(b), v=b.vel, w=b.angVel;
   const nx=x/r, ny=y/r, nz=z/r;
-  const t=Math.min(1,czas/46), wypor=9.80665*(2.65-2.03*t*t*(3-2*t));
+  const t=Math.min(1,czas/46), wypor=T.g*(2.65-2.03*t*t*(3-2*t));
   let fx=0, fy=0, fz=0, mx=0, my=0, mz=0, zanurzone=0;
   for(let i=0;i<s.count;i++) {
     if (!s.active[i]) continue;
@@ -177,6 +206,15 @@ export function krokWraku(p, g, dt) {
   const kadlub=g.model, D=kadlub.D, ciala=kadlub.bodies, T=p.wrak;
   const a=p.stan, m=p.baza, k=p.k;
   a.czasWraku+=dt;
+  const O=osrodekStrefy(p), g0=ciala[0];
+  if (O) {
+    // Pole staje pod wrakiem, gdy ziemia jest blisko, i jedzie za nim, dopóki sunie.
+    const x=g0.pos.x-k.x, y=g0.pos.y-k.y, z=g0.pos.z, r=Math.sqrt(x*x+y*y+z*z), v=g0.vel;
+    if (r-T.radius(x/r,y/r,z/r)<g0.radius+900) {
+      if (O.jest) O.prowadz(x,y,z,v.x,v.y,v.z,g0.radius); else O.zakotwicz(x,y,z,v.x,v.y,v.z);
+    }
+    if (a.czasWraku<=dt) O.poszycie(g.d,kadlub);
+  }
   for(let i=0;i<ciala.length;i++) {
     const b=ciala[i];
     if (b.dead || b.static || b.anchored || b.activeNodes<=0) continue;
@@ -184,39 +222,145 @@ export function krokWraku(p, g, dt) {
     const r=Math.sqrt(x*x+y*y+z*z);
     const v=b.vel, w=b.angVel;
     const v2=v.x*v.x+v.y*v.y+v.z*v.z;
-    if (b.isSleeping && v2<0.0001 && a.czasWraku>4) continue;
-    const f=1/(1+0.00029*Math.sqrt(v2)*dt), c=9.80665*dt/r;
+    const wPolu=O?.jest && O.wPolu(x,y,z,Math.min(400,b.radius));
+    if (wPolu ? O.stoi(b,dt) : b.isSleeping && v2<0.0001 && a.czasWraku>4) { if (wPolu && i===0) odczytWraku(p,kadlub,b,x,y,z,r); continue; }
+    T.tempo=O ? OSRODEK.tempo*slabnie(k,r-k.R) : 1;
+    const f=1/(1+0.00029*T.powietrze*Math.sqrt(v2)*dt), c=T.g*T.tempo*dt/r;
     v.x=v.x*f-c*x; v.y=v.y*f-c*y; v.z=v.z*f-c*z;
+    if (wPolu) {
+      O.ciazenie=T.g*T.tempo;
+      wOsrodku(p,O,D,b,T,i===0,x,y,z,r,dt);
+      if (i===0) odczytWraku(p,kadlub,b,x,y,z,r);
+      continue;
+    }
+    // Dawny, sztywny grunt: wariant do porównania i odłamy, które wyleciały poza pole.
     T.zacznijStyk();
     wodaWraku(b,D,T,x,y,z,r,a.czasWraku,dt);
+    T.armorMul=p.kruche?ROZBICIE_KRUCHE.pancerzGruntu:1;
+    T.restAngDamp=p.kruche?ROZBICIE_KRUCHE.gaszenieObrotu:5.6;
     const styk=D._collideTerrain(b,T,dt,true);
     if (!styk && b.isSleeping) D.wake(b,1);
     const woda=styk && T.zanurzony();
-    const gaszenie=Math.exp(-dt*(woda?2.45:styk?0.093:0.017));
+    const gaszenie=Math.exp(-dt*(woda?2.45:styk?0.093:0.017*T.powietrze));
     w.x*=gaszenie; w.y*=gaszenie; w.z*=gaszenie;
     if (styk) {
-      const opor=Math.exp(-dt*(woda?1.87:0.085));
+      const opor=Math.exp(-dt*(woda?1.87:p.kruche?ROZBICIE_KRUCHE.oporGruntu:0.085));
       v.x*=opor; v.y*=opor; v.z*=opor;
     }
-    if (i===0) {
-      const R=D._refreshRot(b);
-      a.h=r-k.R;
-      a.nad=r-T.radius(x/r,y/r,z/r);
-      a.woda=T.mokro();
-      if (a.woda) a.nad=Math.min(a.h,a.nad);
-      a.zanurzenie=T.zanurzenie;
-      if (T.x0<=T.x1) {
-        const sh=kadlub.ramaM.sh, c=b.cellSize*0.5;
-        a.wrakX0=T.x0-sh[0]-c; a.wrakX1=T.x1-sh[0]+c;
-        a.wrakY0=T.y0-sh[1]-c; a.wrakY1=T.y1-sh[1]+c;
-        a.wrakZ0=T.z0-sh[2]-c; a.wrakZ1=T.z1-sh[2]+c;
-      } else a.wrakX0=a.wrakY0=a.wrakZ0=a.wrakX1=a.wrakY1=a.wrakZ1=0;
-      a.kat=Math.asin(Math.max(-1,Math.min(1,m[6]*R[0]+m[7]*R[3]+m[8]*R[6])));
-      a.vx=m[0]*v.x+m[1]*v.y+m[2]*v.z;
-      a.vy=m[3]*v.x+m[4]*v.y+m[5]*v.z;
-      a.vz=m[6]*v.x+m[7]*v.y+m[8]*v.z;
-      a.predkosc=Math.sqrt(v.x*v.x+v.y*v.y+v.z*v.z);
-      a.v=Math.sqrt(Math.max(0,a.predkosc*a.predkosc-a.vz*a.vz));
-    }
+    if (i===0) odczytWraku(p,kadlub,b,x,y,z,r);
   }
+  T.tempo=O ? OSRODEK.tempo : 1;
+  if (O) O.wstrzas=false;
+}
+
+// Ciążenie maleje z wysokością jak w locie (`ciezar`): nad strefą lądowania wrak dryfuje.
+const slabnie=(k,h)=>(k.R/(k.R+Math.max(0,h)))**2*Math.max(0,Math.min(1,(LOT_LOKALNY-h)/(LOT_LOKALNY-ORBITA)));
+
+/**
+ * Zaryty, ale żywy okręt: stery i silniki działają dalej, a ziemia i woda stawiają opór tym samym prawem co wrakowi. Koniec, gdy
+ * kadłub wyjdzie nad powierzchnię albo gdy pilot rozpędzi go w ziemi ponad to, co zniósłby przy uderzeniu. `ster` — pilot daje ciąg.
+ */
+export function krokWbity(p, g, dt, ster) {
+  const kadlub=g.model, D=kadlub.D, a=p.stan, O=osrodekStrefy(p), k=p.k;
+  if (!O) { a.wbity=a.twardo=false; return; }
+  const b=kadlub.bodies[0], u=p.podwozie, v=b.vel, x=b.pos.x-k.x, y=b.pos.y-k.y, z=b.pos.z;
+  if (!p.zaryty) {
+    p.zaryty=true; p.nadZiemia=p.zaSzybko=0;
+    O.zakotwicz(u.wx,u.wy,u.wz,v.x,v.y,v.z);
+    O.poszycie(g.d,kadlub);
+  }
+  O.prowadz(x,y,z,v.x,v.y,v.z,b.radius);
+  O.ciazenie=O.g;
+  if (ster) O.akt(b).ile=0;
+  const stoi=O.stoi(b,dt) && !ster;
+  if (!stoi) {
+    O.akt(b).stoi=false;
+    const styk=O.cialo(D,b,dt,true);
+    O.oparty=styk && (O.styk.ziemia>2 || O.styk.woda>2);
+    a.zanurzenie=O.styk.zanurzenie;
+    p.nadZiemia=styk ? 0 : p.nadZiemia+dt;
+  }
+  const szybko=O.oparty && Math.sqrt(v.x*v.x+v.y*v.y+v.z*v.z)>1.25*WBICIE.poslizg;
+  p.zaSzybko=szybko ? p.zaSzybko+dt : 0;
+  for(let i=1;i<kadlub.bodies.length;i++) {
+    const c=kadlub.bodies[i];
+    if (c.dead || c.static || c.anchored || c.activeNodes<=0) continue;
+    const X=c.pos.x-k.x, Y=c.pos.y-k.y, Z=c.pos.z;
+    if (!O.wPolu(X,Y,Z,Math.min(400,c.radius)) || O.stoi(c,dt)) continue;
+    const f=O.g*dt/Math.sqrt(X*X+Y*Y+Z*Z);
+    c.vel.x-=f*X; c.vel.y-=f*Y; c.vel.z-=f*Z;
+    O.cialo(D,c,dt,false);
+  }
+  O.wstrzas=false;
+  if (p.zaSzybko>0.5) {
+    // To samo uderzenie zadane wprost zabija od razu, więc rozpędzanie się w ziemi nie może być darmowe.
+    a.uderzenie=0; a.poslizg=Math.sqrt(v.x*v.x+v.y*v.y+v.z*v.z); a.powod='poslizg';
+    naWrak(p,u.wx,u.wy,u.wz,a.woda);
+    p.nowaKolizja=true;
+  } else if (p.nadZiemia>0.6 && a.zapas>18) {
+    a.wbity=a.twardo=p.zaryty=O.oparty=false;
+    a.zanurzenie=a.uderzenie=a.poslizg=0; a.powod='';
+  }
+}
+
+function naWrak(p, x, y, z, woda) {
+  const a=p.stan;
+  p.wrak.start();
+  a.rozbity=true; a.wbity=a.naGruncie=a.twardo=p.zaryty=false;
+  a.czasWraku=a.mach=a.q=a.zar=0; a.hamuj=a.przylot=a.klapyWl=false;
+  a.wrakX0=a.wrakY0=a.wrakZ0=a.wrakX1=a.wrakY1=a.wrakZ1=0;
+  a.kontaktX=x; a.kontaktY=y; a.kontaktZ=z; a.kontaktWoda=woda;
+  const lustro=p.osrodek?.jest && p.osrodek.wPolu(x,y,z,0) ? (p.osrodek.grunt.probkaW(p.osrodek._u,p.osrodek._v),p.osrodek.grunt.lustro[p.osrodek.grunt.c]) : -1e9;
+  p.wrak.morze=p.k.R+(woda && lustro>-1e8 ? lustro : 0);
+}
+
+/** Okręt zginął nad planetą, zanim się rozbił (ostrzał, rozpad po zaryciu): od tej chwili spada jako wrak. */
+export function zacznijSpadek(p) {
+  const a=p.stan;
+  if (!p.ustepuje || a.rozbity || !p.aktywna || a.h>=ORBITA) return;
+  const u=p.podwozie, wZiemi=a.wbity || a.naGruncie;
+  if (!wZiemi) { a.uderzenie=a.poslizg=0; a.powod=''; }
+  naWrak(p,u.wx,u.wy,u.wz,wZiemi && a.woda);
+  p.spada=!wZiemi;
+}
+
+// Ciało w ustępującym gruncie i wodzie. Opór obrotu wychodzi z samych węzłów, więc nie ma osobnego tłumienia.
+function wOsrodku(p, O, D, b, T, glowne, x, y, z, r, dt) {
+  const S=O.styk, v=b.vel, w=b.angVel, vx=v.x, vy=v.y, vz=v.z, styk=O.cialo(D,b,dt,false);
+  if (!styk && b.isSleeping) D.wake(b,1);
+  T.zanurzenie=styk?S.zanurzenie:0;
+  T.x0=S.x0; T.y0=S.y0; T.z0=S.z0; T.x1=S.x1; T.y1=S.y1; T.z1=S.z1;
+  const f=Math.exp(-dt*0.017*T.powietrze);
+  w.x*=f; w.y*=f; w.z*=f;
+  if (glowne && p.spada && styk) {
+    // Zestrzelony okręt doleciał: chwila i miejsce uderzenia dla obrazu i panelu.
+    const a=p.stan, vn=(vx*x+vy*y+vz*z)/r, h=(p.k.R+O.grunt.probkaW((O._rzut(x,y,z),O._u),O._v))/r;
+    p.spada=false;
+    naWrak(p,x*h,y*h,z*h,S.woda>0 && S.ziemia===0);
+    a.uderzenie=Math.max(0,-vn); a.poslizg=Math.sqrt(Math.max(0,vx*vx+vy*vy+vz*vz-vn*vn)); a.powod='opadanie';
+  }
+}
+
+// Stan ciała głównego dla kamery, kokpitu i obrazu.
+function odczytWraku(p, kadlub, b, x, y, z, r) {
+  const a=p.stan, m=p.baza, k=p.k, T=p.wrak, D=kadlub.D, v=b.vel;
+  const R=D._refreshRot(b);
+  a.h=r-k.R;
+  a.nad=r-T.radius(x/r,y/r,z/r);
+  a.woda=T.mokro();
+  if (a.woda) a.nad=Math.min(r-T.morze,a.nad);
+  a.teren=a.h-a.nad-(a.woda || !p.osrodek?.jest ? 0 : p.osrodek.zmiana(x,y,z));
+  a.zanurzenie=T.zanurzenie;
+  if (T.x0<=T.x1) {
+    const sh=kadlub.ramaM.sh, c=b.cellSize*0.5;
+    a.wrakX0=T.x0-sh[0]-c; a.wrakX1=T.x1-sh[0]+c;
+    a.wrakY0=T.y0-sh[1]-c; a.wrakY1=T.y1-sh[1]+c;
+    a.wrakZ0=T.z0-sh[2]-c; a.wrakZ1=T.z1-sh[2]+c;
+  } else a.wrakX0=a.wrakY0=a.wrakZ0=a.wrakX1=a.wrakY1=a.wrakZ1=0;
+  a.kat=Math.asin(Math.max(-1,Math.min(1,m[6]*R[0]+m[7]*R[3]+m[8]*R[6])));
+  a.vx=m[0]*v.x+m[1]*v.y+m[2]*v.z;
+  a.vy=m[3]*v.x+m[4]*v.y+m[5]*v.z;
+  a.vz=m[6]*v.x+m[7]*v.y+m[8]*v.z;
+  a.predkosc=Math.sqrt(v.x*v.x+v.y*v.y+v.z*v.z);
+  a.v=Math.sqrt(Math.max(0,a.predkosc*a.predkosc-a.vz*a.vz));
 }
