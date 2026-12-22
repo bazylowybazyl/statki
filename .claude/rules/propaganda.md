@@ -25,6 +25,8 @@ paths:
 ## Ciągi ekranów
 
 - CIĄG = jeden obraz idący przez wiele modułów budowli. Dane: `src/data/propagandaCiagi.js` (`CIAGI` — gdzie, `TRESCI_CIAGOW` — co i jak się rusza, `TASMY_FRAKCJI` — hasła). Rozstawienie: `src/game/propaganda/ukladCiagow.js` (czysty, z tych samych wzorów co `przesla21.js` i `metropolia21.js`). Obraz: `src/3d/propaganda/ciagi3D.js`, materiał `materialyCiagow.js`.
+- PORT R01 (decyzja użytkownika 2026-12-22, „tak” na ekrany w porcie): od −9460 do +17974 m od R01 ściany kanału są z `r01-kanal.py`, a nie z przęseł orbitalnych. Pas haseł idzie przez port bez przerwy (te same moduły `Gzyms` na głowicach co 946 m i `Zlacze`, pół modułu bez lampy na każdym końcu, bo rytm głowic przesuwa się tam o 473 m). Między żebrami stoi szerszy `Witraz`, na licu dworca nad kanałem `Portal` („Witaj w domu”, wlot i wylot), a na sklepieniu tunelu `Sklepienie` (niebo z miastem i szykiem). Wymiary: `PORT_R01` w danych, zgodne z `r01-kanal.py` i `r01-tunel.py`.
+- `dach: true` w `RODZAJE_CIAGU`: nośnik znika razem ze stropem tunelu, który gra chowa przed kamerą z góry (`klockiStoczni3D.przekroj`). Stan stropu podaje `dach: () => bool` z kleju strony.
 - MIEJSCA: gzyms na głowicach pylonów po obu stronach kanału (bez przerw przez cały ring), okna między ramionami pylonów (6 przęseł co 20), korona na czole nawisu, elewacje trzech pałaców Arkadii między gzymsami balkonów, sztuczne niebo na podsufitce nawisu, łuki portali G z obu stron, chorągwie na wieżowcach.
 - Powierzchnie i ramy powstają w `scripts/blender/propaganda/ciagi.py` z wymiarów źródeł ringu (`r01-orbita.py`, `r01-arkadia.py`, `r01-portal.py`, `nawierzchnia21.js`). Po zmianie tych brył sprawdź dopasowanie: `podglad_ciagi.py` składa moduły ringu i ekrany, trwa kilkanaście sekund. Nic nie wychodzi do toru lotu (|Y| ≤ 1000).
 - WSPÓŁRZĘDNA CZYTANIA. Ekran nie ma własnej planszy, tylko metry `r` rosnące w stronę czytania: od strony kosmosu r = s, od strony miasta r = −s. Instancja niesie `r` względem początku sektora oka, resztę (modulo długość taśmy) liczy procesor w double i podaje w uniformach. Nowy ruchomy obraz liczy fazę tak samo, inaczej przeskoczy przy zmianie sektora.
@@ -32,7 +34,7 @@ paths:
 - PANORAMA i FLOTA to obrazy z Blendera (`obrazy_ciagow.py`, potem `koduj_obrazy.py`), osobne dla frakcji (`panorama`, `szyk` w danych). Zmiana frakcji podmienia wartość wspólnych węzłów, bez kompilacji. Panorama leży `glebia` metrów za szybą i przesuwa się z kątem patrzenia jak krajobraz za oknem.
 - ALARM idzie falą od podanego miejsca (`reakcja({ typ: 'alarm', s })`) przez wszystkie ciągi.
 - Moduł bez żebra, pałacu albo bramy w montażu ringu znika razem z nimi.
-- W PORTACH EKRANÓW NIE MA: od −9,5 do +18 km od R01, przy hali i przy przeładunku ściany kanału zajmują okładziny portu (`UkladCiagow.wolne`). Starty F2 „R01 · pod dworcem” i „R01 → M03 → hala C” stoją w tym odcinku, pierwszy ekran na ścianie jest 17–28 km dalej. Do oceny ekranów: „Noc · zmiana wachty”, „C01 · od stoczni”, „C02 · od tunelu”, „Wlot w cień Planety 21”.
+- Bez ekranów zostają ściany przy hali C (±8980 m) i od strony miasta przy przeładunku M03 (`UkladCiagow.wolne`): zajmują je ich własne okładziny.
 
 ## Telebim, wieże i hologramy
 
@@ -48,7 +50,7 @@ paths:
 ## Pułapki
 
 - `Propaganda3D.start()` nie czeka na rozgrzewkę i moduł gry też nie może: wpis fazy `loading` kończy się po `Core3D.warmup.flush`, a gra woła go po starcie wszystkich modułów. Czekanie w `start(ctx)` zawiesza ekran ładowania bez żadnego błędu. Na `p.gotowe` czekają tylko dema i narzędzia. Wpięcie sprawdzaj pełnym startem `gra.html`, nie włączaniem modułu w działającej grze.
-- Bufor instancji podmieniony po pierwszym rysunku wymaga `geometry.dispose()` (`Ciagi3D._miejsce`), inaczej klatka po zmianie sektora kończy się wyjątkiem.
+- PODMIANA BUFORA INSTANCJI W BIEGU: three r183 poznaje nowy atrybut po `attribute.id`, a `InterleavedBufferAttribute` numeru nie ma. Bez własnego `id` (`Ciagi3D._miejsce`) rysunek zostaje przy starym, za krótkim buforze, karta odrzuca całą klatkę i obraz gry zastyga BEZ błędu w konsoli. `geometry.dispose()` nie pomaga. Takie błędy widać tylko w zdarzeniu `uncapturederror` urządzenia: studio je wypisuje, w grze trzeba nasłuchać samemu. Strażnik: „Dłuższa lista dostaje nowy bufor” w `tests/propagandaCiagi.test.mjs`.
 - Szkło jest jednostronne. Kolejność rogów w `ciagi.py`: od lewego dolnego przeciwnie do ruchu wskazówek zegara, patrząc z przodu. Podgląd w Blenderze pokazuje obie strony i błędu nie zdradzi.
 - `RenderTarget` ani drugi materiał nie są potrzebne dla nowego nośnika: wpis w `RODZAJE_CIAGU`, `Lico-` i `Rama-` w pliku modeli, reszta idzie z danych.
 - Numer treści jedzie do fragmentu jako liczba zmiennoprzecinkowa: `T.z.add(.5).toInt()`. Samo `toInt()` obcina 0,9999 do zera i ekran szumi.
@@ -60,9 +62,9 @@ paths:
 
 ```text
 node --test tests/propaganda.test.mjs tests/propagandaCiagi.test.mjs
-node scripts/webgpu/propaganda-ciagi.mjs --tylko kanal,okna,korona,palace,bramy,alarm,koszt
+node scripts/webgpu/propaganda-ciagi.mjs --tylko port,kanal,okna,korona,palace,bramy,alarm,koszt
 node scripts/webgpu/propaganda-zrzuty.mjs --ujecia dzien,noc,noc-okna,noc-palac,noc-korona
-blender -b --factory-startup --python scripts/blender/propaganda/podglad_ciagi.py -- .tmp/propaganda/ciagi
+blender -b --factory-startup --python scripts/blender/propaganda/podglad_ciagi.py -- .tmp/propaganda/ciagi [port,kanal,okno,korona,brama,niebo]
 ```
 
 `propaganda-ciagi` rysuje prawdziwy moduł na bryłach ringu bez miasta (start kilka sekund). `propaganda-zrzuty` uruchamia całą grę (start 2–3 minuty). Rendery Blendera biorą kartę przez wspólną blokadę `gpu.lock`.

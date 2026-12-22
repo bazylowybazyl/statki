@@ -11,6 +11,9 @@ export const RODZAJE_CIAGU = Object.freeze({
   Helios: Object.freeze({ wys: 336, lod: Object.freeze([]), rama: 4 }), Forum: Object.freeze({ wys: 311.5, lod: Object.freeze([]), rama: 4 }), Selene: Object.freeze({ wys: 388.5, lod: Object.freeze([]), rama: 4 }),
   // chorągwie na wieżowcach: taśma idzie w górę, więc „wysokość” obrazu to szerokość pasa
   Proporzec: Object.freeze({ wys: 24, lod: Object.freeze([]), rama: 2.5 }), ProporzecD: Object.freeze({ wys: 38, lod: Object.freeze([]), rama: 2.5 }),
+  Zlacze: Object.freeze({ wys: 148, lod: Object.freeze([2]), rama: 6 }),
+  // port R01: witraż na szerszym otworze między żebrami, łuk portalu dworca i sklepienie tunelu; `dach` — znika razem z tunelem (przekrój kamery z góry)
+  Witraz: Object.freeze({ wys: 587, lod: Object.freeze([1.6]), rama: 8 }), Portal: Object.freeze({ wys: 144, lod: Object.freeze([4]), rama: 20, dach: true }), Sklepienie: Object.freeze({ wys: 1296, lod: Object.freeze([2.5]), rama: 8, dach: true }),
   Brama: Object.freeze({ wys: 220, lod: Object.freeze([6]), rama: 16 }), Niebo: Object.freeze({ wys: 2100, lod: Object.freeze([4]), rama: 12 })
 });
 
@@ -22,7 +25,13 @@ export const PROPORCE_WIEZ = Object.freeze([
 ]);
 
 /**
- * CIĄGI: { rodzaj, strona — 1 kosmos i przemysł, −1 miasto; miejsce — 'pylon' (co pół przęsła), 'styk' (między pylonami), 'nawis', 'palac';
+ * PORT R01: własne ściany kanału z r01-kanal.py (głowice z lampami co 946 m) i tunel pod dworcem z r01-tunel.py. Metry wzdłuż ringu od R01.
+ * `styk` — ile zostawić zwykłym modułom przed portem (połowa modułu, żeby pas haseł szedł bez przerwy).
+ */
+export const PORT_R01 = Object.freeze({ od: -9460, do: 17974, styk: 470, krok: 946, glowice: Object.freeze([-9, 18]), zlacza: Object.freeze([-9223.5, 17737.5]), tunel: Object.freeze({ od: 9700, do: 14200, pierwsze: 10190, krok: 440, ile: 9 }) });
+
+/**
+ * CIĄGI: { rodzaj, strona — 1 kosmos i przemysł, −1 miasto; miejsce — 'pylon' (co pół przęsła), 'styk' (między pylonami), 'nawis', 'palac', w porcie R01 'port' (głowice), 'zlacze' (pół modułu na końcach portu), 'portal', 'sklepienie';
  *   od, do [m wzdłuż ringu] — odcinek (null = cały obwód); grupa — [co ile sektorów, ile z nich] dla ciągów przerywanych;
  *   pomin — 'porty' | 'bramy' | 'przeladunek'; zasieg [sektory]; tresc — opis z TRESCI_CIAGOW (pałace: po jednym na typ), `przyBramie` — treść naprzeciw bramy G, `przerwa` — moduł na granicy obu }.
  */
@@ -35,6 +44,15 @@ export const CIAGI = Object.freeze([
   Object.freeze({ id: 'palace', rodzaj: 'Palac', strona: -1, miejsce: 'palac', od: null, do: null, pomin: Object.freeze(['porty']), zasieg: 32, tresc: Object.freeze(['palac-helios', 'palac-forum', 'palac-selene']) }),
   Object.freeze({ id: 'proporce', rodzaj: 'Proporzec', strona: -1, miejsce: 'wieza', od: null, do: null, pomin: Object.freeze(['porty']), zasieg: 9, udzial: .4, tresc: 'choragiew' }),
   Object.freeze({ id: 'bramy', rodzaj: 'Brama', strona: 1, miejsce: 'brama', od: null, do: null, pomin: Object.freeze([]), zasieg: 90, tresc: 'luk-bramy' }),
+  // PORT R01: te same hasła co w kanale, więc pas idzie przez port bez przerwy; `grupa` liczy się w głowicach
+  Object.freeze({ id: 'port-gzyms-miasto', rodzaj: 'Gzyms', strona: -1, miejsce: 'port', pomin: Object.freeze([]), zasieg: 120, tresc: 'dom' }),
+  Object.freeze({ id: 'port-gzyms-przemysl', rodzaj: 'Gzyms', strona: 1, miejsce: 'port', pomin: Object.freeze([]), zasieg: 120, tresc: 'praca' }),
+  Object.freeze({ id: 'port-zlacza-miasto', rodzaj: 'Zlacze', strona: -1, miejsce: 'zlacze', pomin: Object.freeze([]), zasieg: 120, tresc: 'dom' }),
+  Object.freeze({ id: 'port-zlacza-przemysl', rodzaj: 'Zlacze', strona: 1, miejsce: 'zlacze', pomin: Object.freeze([]), zasieg: 120, tresc: 'praca' }),
+  Object.freeze({ id: 'port-witraze-miasto', rodzaj: 'Witraz', strona: -1, miejsce: 'port', grupa: Object.freeze([10, 6]), pomin: Object.freeze([]), zasieg: 40, tresc: 'widok-miasto' }),
+  Object.freeze({ id: 'port-witraze-przemysl', rodzaj: 'Witraz', strona: 1, miejsce: 'port', grupa: Object.freeze([10, 6]), pomin: Object.freeze([]), zasieg: 40, tresc: 'widok-przemysl' }),
+  Object.freeze({ id: 'port-portal', rodzaj: 'Portal', strona: 1, miejsce: 'portal', pomin: Object.freeze([]), zasieg: 90, tresc: 'luk-dworca' }),
+  Object.freeze({ id: 'port-sklepienie', rodzaj: 'Sklepienie', strona: 0, miejsce: 'sklepienie', pomin: Object.freeze([]), zasieg: 30, tresc: 'niebo-tunelu' }),
   Object.freeze({ id: 'niebo', rodzaj: 'Niebo', strona: -1, miejsce: 'nawis', od: null, do: null, pomin: Object.freeze([]), zasieg: 60, tresc: 'sztuczne-niebo' })
 ]);
 
@@ -58,6 +76,9 @@ export const TRESCI_CIAGOW = Object.freeze({
   cisza: Object.freeze({ tasma: 'dom', tempo: 0, tryb: 'cisza', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
   choragiew: Object.freeze({ tasma: 'podroz', tempo: 7, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
   'luk-bramy': Object.freeze({ tasma: 'powitanie', tempo: 46, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
+  'luk-dworca': Object.freeze({ tasma: 'powitanie', tempo: 46, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
+  // nad głową w tunelu: horyzont przy ścianie, zenit przy oprawach, przez środek leci szyk
+  'niebo-tunelu': Object.freeze({ tasma: 'flota', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([.20, .98]), flota: 300, glebia: 0, moc: .8 }),
   'sztuczne-niebo': Object.freeze({ tasma: 'niebo', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([.30, .98]), flota: 0, glebia: 0, moc: .62 })
 });
 

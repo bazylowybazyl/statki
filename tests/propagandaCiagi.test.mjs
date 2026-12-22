@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { CIAGI, RODZAJE_CIAGU, RZEDY_TASMY, TASMY_FRAKCJI, TRESCI_CIAGOW } from '../src/data/propagandaCiagi.js';
+import { CIAGI, PORT_R01, RODZAJE_CIAGU, RZEDY_TASMY, TASMY_FRAKCJI, TRESCI_CIAGOW } from '../src/data/propagandaCiagi.js';
 import { FRAKCJE_PROPAGANDY } from '../src/data/propaganda.js';
 import { NUMERY_TRESCI, REKORD, UkladCiagow } from '../src/game/propaganda/ukladCiagow.js';
 import { Ciagi3D } from '../src/3d/propaganda/ciagi3D.js';
@@ -13,6 +13,7 @@ import { lukBramy21, najblizszaBrama21 } from '../src/game/ringStocznia/bramy21.
 import { TASMA, zlozTasmy } from '../src/3d/propaganda/tasma.js';
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
+import RenderObject from 'three/src/renderers/common/RenderObject.js';
 import { lunaCiagu, materialCiagu, obrazyCiagow, uniformyCiagow } from '../src/3d/propaganda/materialyCiagow.js';
 import { materialNosnika } from '../src/3d/propaganda/materialy.js';
 import { Rozgrzewka } from '../src/3d/rozgrzewka.js';
@@ -38,11 +39,26 @@ test('Gzyms idzie bez przerw po obu stronach kanału, a współrzędna czytania 
   const b = g.find((q) => q.znak === -1 && q.od === 0), a = o.kat - U.s0 / o.r; assert.ok(Math.abs(Math.cos(b.kat + Math.PI / 2 - a) - 1) < 1e-5);
 });
 
-test('Ciągi omijają okładziny portów, halę i przemysł przy bramach; naprzeciw bramy stoi powitanie', () => {
-  const U = nowy(); U.ustaw(4000); assert.equal(wszystkie(U.listy.Gzyms).filter((q) => q.od <= 2).length, 0, 'R01');
-  U.ustaw(o.hala); assert.equal(wszystkie(U.listy.Gzyms).filter((q) => q.od <= 3).length, 0, 'hala C');
+test('Ciągi omijają halę i przemysł przy bramach; naprzeciw bramy stoi powitanie', () => {
+  const U = nowy(); U.ustaw(o.hala); assert.equal(wszystkie(U.listy.Gzyms).filter((q) => q.od <= 3).length, 0, 'hala C');
   const s = lukBramy21(o, 6); U.ustaw(s); const g = wszystkie(U.listy.Gzyms).filter((q) => Math.abs(Math.abs(q.r) - Math.abs(s - U.s0)) < 1200 && q.od <= 1);
   assert.equal(g.filter((q) => q.znak === 1).length, 0); const m = g.filter((q) => q.znak === -1); assert.ok(m.length > 0 && m.every((q) => q.tresc === NUMERY_TRESCI.powitanie)); assert.equal(wszystkie(U.listy.Gzyms).filter((q) => q.tresc === NUMERY_TRESCI.cisza && q.od <= 4).length, 2);
+});
+
+test('Port R01: pas haseł przechodzi przez cały port bez przerwy, a portal, witraże i sklepienie stoją na bryłach portu', () => {
+  const U = nowy(); for (const sOka of [-9460, 4000, 17974, 4000 + o.obwod]) {
+    U.ustaw(sOka); const g = wszystkie(U.listy.Gzyms), od = o.obwod * Math.round(sOka / o.obwod);
+    for (const znak of [-1, 1]) {
+      const srodki = (L, pol) => L.filter((q) => q.znak === znak).map((q) => [q.r * znak + U.s0 - od, pol]), w0 = [...srodki(g, 473), ...srodki(wszystkie(U.listy.Zlacze), 236.5)].filter(([s]) => s > -12800 && s < 21300).sort((a, b) => a[0] - b[0]), m = w0.filter((q) => q[1] === 473).map((q) => q[0]);
+      assert.ok(m.length >= 34, `${znak}: ${m.length}`); assert.equal(w0.length, m.length + 2); for (let i = 1; i < w0.length; i++) { const luz = w0[i][0] - w0[i][1] - w0[i - 1][0] - w0[i - 1][1]; assert.ok(Math.abs(luz) < .6, `szpara ${luz.toFixed(1)} m przy ${w0[i][0].toFixed(1)}`); }
+      const w = m.filter((s) => s > PORT_R01.od && s < PORT_R01.do); assert.equal(w.length, 28); assert.ok(w.every((s) => Math.abs(s / 946 - Math.round(s / 946)) < 1e-3), 'moduł ma stać na głowicy');
+    }
+  }
+  // miejsca z profilu tunelu zapisanego przy eksporcie portu: [środek, długość, …]
+  U.ustaw(4000); const tunel = JSON.parse(plik('assets/terra-nova/porty-c.montaz.json'))['R01-Tunel'], przesla = Object.keys(tunel).filter((n) => n.startsWith('przeslo-')).map((n) => tunel[n].profil[0]), s = (L) => wszystkie(L).map((q) => q.znak * q.r + U.s0);
+  assert.deepEqual(s(U.listy.Portal).map((v) => Math.round(v)).sort((a, b) => a - b), [PORT_R01.tunel.od, PORT_R01.tunel.do]);
+  const k = s(U.listy.Sklepienie).map((v) => Math.round(v)).sort((a, b) => a - b); assert.deepEqual(k, [...przesla, ...przesla].sort((a, b) => a - b)); assert.equal(tunel['portal-wlot'].profil[0] - tunel['portal-wlot'].profil[1] / 2, PORT_R01.tunel.od);
+  assert.ok(U.listy.Witraz.n >= 16 && wszystkie(U.listy.Witraz).every((q) => Math.abs(q.r) < 30000)); U.ustaw(1.4e6); assert.equal(U.listy.Witraz.n + U.listy.Portal.n + U.listy.Sklepienie.n, 0, 'port jest jeden na ringu');
 });
 
 test('Korona nawisu stoi tylko nad zawiniętym miastem, pałace i chorągwie mają swoje działki', () => {
@@ -64,7 +80,18 @@ test('Lot, skok i alarm: obraz ciągów trzyma listy, fazy taśm i barwy bez wyj
     const q = punktOrbity21({ x: 0, y: 0 }, o, s, 0, 500); kam.position.set(q.x, q.y, 500); kam.updateMatrixWorld(true); c.krok(t += .1, kam); assert.ok(Math.abs(c.sOka - s) < 1); assert.ok(c.stan.moduly > 500);
     assert.equal(par((v) => !(v.x >= 0 && v.x < 1 && v.y >= 0 && v.y < 1)), 0, 'faza taśmy poza 0…1'); for (const p of Object.values(c.partie)) assert.ok(p.n <= p.ile);
   }
+  // strop tunelu schowany przez kamerę z góry zabiera portal i sklepienie, hasła na ścianach zostają
+  { const q = punktOrbity21({ x: 0, y: 0 }, o, 6000, 0, 300), V = (n) => c.partie[n].siatka.visible; let strop = true; c.dach = () => strop; kam.position.set(q.x, q.y, 300); kam.updateMatrixWorld(true); c.krok(t += .1, kam); assert.ok(V('Lico-Portal') && V('Lico-Sklepienie') && V('Lico-Gzyms')); strop = false; c.krok(t += .1, kam); assert.ok(!V('Lico-Portal') && !V('Lico-Sklepienie') && !V('Rama-Portal-0') && V('Lico-Gzyms')); strop = true; c.krok(t += .1, kam); assert.ok(V('Lico-Portal')); const z = punktOrbity21({ x: 0, y: 0 }, o, 3e6, 0, 500); kam.position.set(z.x, z.y, 500); kam.updateMatrixWorld(true); c.krok(t += .1, kam); }
   c.reakcja({ typ: 'alarm', s: 3e6 }, t); c.krok(t + 1, kam); assert.ok(c.C.alarm.value.y > 4000); c.reakcja(null, t + 1); c.krok(t + 4, kam); assert.equal(c.C.alarm.value.y > 0 && c.C.alarm.value.w > 0, false);
+});
+
+test('Dłuższa lista dostaje nowy bufor także na karcie: three odświeża wiązania obiektu już narysowanego', () => {
+  // RenderObject three r183 bez renderera: dokładnie te metody, którymi rysunek pyta o bufory. Stary bufor = odrzucona klatka i zastygły obraz.
+  const c = new Ciagi3D({ core: {}, U: {}, srodek: { x: 0, y: 0 }, orbita: o, uklad: nowy() }), p = c._partia('Lico-Gzyms', new THREE.BoxGeometry(), null, 0), ro = Object.create(RenderObject.prototype);
+  Object.assign(ro, { object: p.siatka, geometry: p.siatka.geometry, attributes: null, attributesId: null, vertexBuffers: null, getNodeBuilderState: () => ({ nodeAttributes: ['position', 'osadzenie', 'tresc'].map((name) => ({ name })) }) });
+  assert.ok(ro.getVertexBuffers().includes(p.bufor)); assert.equal(ro.needsGeometryUpdate, false); const stary = p.bufor;
+  c._miejsce(p, p.ile + 1); assert.notEqual(p.bufor, stary); assert.equal(ro.needsGeometryUpdate, true, 'three nie widzi podmiany'); ro.setGeometry(p.siatka.geometry); ro.getAttributes();   // jak RenderObjects.get i Geometries.updateForRender
+  assert.ok(ro.getVertexBuffers().includes(p.bufor) && !ro.getVertexBuffers().includes(stary)); assert.equal(ro.needsGeometryUpdate, false);
 });
 
 test('Każda frakcja ma hasła we wszystkich rzędach, a taśma zawija się bez szwu', () => {

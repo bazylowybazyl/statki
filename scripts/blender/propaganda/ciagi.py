@@ -82,9 +82,12 @@ GZ = Skos(-1204, -846, 14, 148)
 GZ_ODC = ((-POL, -80), (80, POL))
 
 
-def gzyms(L):
+ZL_ODC = ((-POL / 2, POL / 2),)      # łącznik na końcach portu R01: rytm głowic przesuwa się tam o pół modułu, lampy nie ma
+
+
+def gzyms(L, odc=GZ_ODC, lampa=True):
     S, H = GZ, GZ.wys
-    for a, b in GZ_ODC:
+    for a, b in odc:
         s = 1 if a > 0 else -1
         if L == 2:
             pas_x(a, b, S.prof((-24, -40), (-24, 9), (-2, 9), (-2, -40)), porcelain); pas_x(a, b, S.prof((H + 2, -40), (H + 2, 11), (H + 26, 8), (H + 26, -40)), porcelain)
@@ -110,19 +113,23 @@ def gzyms(L):
             pas_x(x - 22, x + 22, S.prof((H + 31, -11.6), (H + 31, -10.4), (H + 34.6, -12), (H + 34.6, -13.2)), vent)
             beam((x, *S(40, -44)), (x, -1318, -760), 13, titan, 9); beam((x, *S(118, -44)), (x, -1318, -735), 11, champagne, 8)
             if i % 3 == 1: block(x + 30, *S(H + 28, -26)[:1], S(H + 28, -26)[1], 9, 9, 11, graphite, 2)
+        if not lampa: continue
         # pilaster przy lampie jonowej: ceramiczny bok, mosiężna krawędź, światło ku wnęce
         x0, x1 = (56, 80) if s > 0 else (-80, -56)
         pas_x(x0, x1, S.prof((-36, -46), (-36, 14), (-30, 20), (H + 30, 22), (H + 38, 14), (H + 38, -46)), champagne)
         xm = 68 * s; pas_x(xm - 2, xm + 2, S.prof((-26, 19), (-26, 22.6), (H + 26, 24.4), (H + 26, 20.8)), brass)
         xw = 55 * s; pas_x(min(xw, xw - s), max(xw, xw - s), S.prof((-20, 2), (-20, 9), (H + 20, 11), (H + 20, 4)), strip)
         xk = 80.6 * s; pas_x(min(xk, xk + s), max(xk, xk + s), S.prof((2, 3), (2, 5), (H - 2, 5), (H - 2, 3)), soft)
-    if L == 1:
+    if L == 1 and lampa:
         for s in (-1, 1): pas_x(*sorted((56 * s, 80 * s)), S.prof((-36, -46), (-36, 18), (H + 38, 18), (H + 38, -46)), champagne)
 
 
 # ---------------------------------------------------------------- OKNO: witraż między ramionami sąsiednich pylonów, środek na styku modułów
 # Od z = −1590 w dół rury instalacji wychodzą przed pylony (y do −1194), więc okno kończy się nad nimi i wygląda, jakby je zasilały.
 SZKLO = [(-334, -1552), (334, -1552), (298, -1405), (48, -965), (-48, -965), (-298, -1405)]
+# Port R01 ma szerszy otwór między żebrami (`zebra` w r01-kanal.py), więc własny obrys: szyba idzie za krzywizną ramion.
+SZKLO_PORT = [(-380, -1552), (380, -1552), (364, -1273), (346, -1204), (296, -1140), (214, -1074), (50, -965), (-50, -965), (-214, -1074), (-296, -1140), (-346, -1204), (-364, -1273)]
+OBRYS = [SZKLO]                  # obrys budowanego okna
 OK_Y, OK_Z0, OK_Z1 = -1256, -1552, -965
 
 
@@ -138,7 +145,7 @@ def odsun(poly, d):
 
 def pierscien(d0, d1, y0, y1, m, faza=0):
     """Rama między odsunięciami d0 < d1 obrysu szkła, od y0 (tył) do y1 (przód)."""
-    a, b, c = odsun(SZKLO, d0), odsun(SZKLO, d1), odsun(SZKLO, d1 - faza) if faza else None; n = len(a); v = []
+    S = OBRYS[0]; a, b, c = odsun(S, d0), odsun(S, d1), odsun(S, d1 - faza) if faza else None; n = len(a); v = []
     war = [(a, y0), (a, y1)] + ([(c, y1), (b, y1 - faza)] if faza else [(b, y1)]) + [(b, y0)]
     for p, y in war: v += [(x, y, z) for x, z in p]
     f = []; k = len(war)
@@ -154,28 +161,28 @@ def plat(poly, y0, y1, m):
 
 
 def polszer(z):
-    p = [(-1552, 334), (-1405, 298), (-965, 48)]
+    p = sorted((c, x) for x, c in OBRYS[0] if x > 0)
     for (a, x), (b, y) in zip(p, p[1:]):
         if a <= z <= b: return x + (y - x) * (z - a) / (b - a)
     return 0
 
 
 def okno_szyba():
-    pas = [-1552, -1405, -965]
+    pas = sorted({c for _, c in OBRYS[0]})
     for a, b in zip(pas, pas[1:]):
         p, q = polszer(a), polszer(b); t = lambda z: (z - OK_Z0) / (OK_Z1 - OK_Z0)
         szyba([(p, OK_Y, a), (-p, OK_Y, a), (-q, OK_Y, b), (q, OK_Y, b)], [(-p, t(a)), (p, t(a)), (q, t(b)), (-q, t(b))])
 
 
 def okno(L):
-    Y = OK_Y; plat(odsun(SZKLO, 18), Y - 40, Y - 3, graphite); pierscien(-1 if L else 5, 22, Y - 40, Y + 16, porcelain, 0 if L == 2 else 6)
+    Y = OK_Y; plat(odsun(OBRYS[0], 18), Y - 40, Y - 3, graphite); pierscien(-1 if L else 5, 22, Y - 40, Y + 16, porcelain, 0 if L == 2 else 6)
     if L == 2: return
     # maswerk: wschodzące słońce Terra Novy — łuk i promienie w szczycie, dwa słupki i rygle niżej
     def pret(a, b, w, m=champagne, wys=6): beam((a[0], Y + wys / 2, a[1]), (b[0], Y + wys / 2, b[1]), w if abs(a[1] - b[1]) > abs(a[0] - b[0]) * 3 else wys, m, wys if abs(a[1] - b[1]) > abs(a[0] - b[0]) * 3 else w)
     r0 = 128; sr = (0, -1405); n = 20 if L == 0 else 8
     luk = [(sr[0] + r0 * cos(pi * i / n), sr[1] + r0 * sin(pi * i / n)) for i in range(n + 1)]
     for a, b in zip(luk, luk[1:]): pret(a, b, 5)
-    pret((-298, -1405), (298, -1405), 7)
+    w = polszer(-1405); pret((-w, -1405), (w, -1405), 7)
     for k in range(7):
         t = pi * (k + 1) / 8; dx, dz = cos(t), sin(t); r = r0
         while r < 480 and abs(dx * r) < polszer(min(sr[1] + dz * r, -965.001)) and sr[1] + dz * r < -965: r += 2
@@ -184,16 +191,23 @@ def okno(L):
     pierscien(0, 1.6, Y - 3, Y + 2.2, graphite); pierscien(1.6, 5.2, Y - 3, Y + 6, brass); pierscien(5.2, 7, Y - 3, Y + 9, strip)
     pierscien(12.4, 15, Y + 15.4, Y + 17.6, brass)
     # parapet z pomostem i oprawami, dachówki pod gzymsem, kotwy w pylonach
-    pas_x(-360, 360, [(Y - 38, -1599), (Y + 30, -1599), (Y + 34, -1593), (Y + 34, -1578), (Y + 22, -1573), (Y - 38, -1573)], porcelain)
-    pas_x(-360, 360, [(Y + 33.4, -1588), (Y + 35.6, -1588), (Y + 35.6, -1584), (Y + 33.4, -1584)], brass)
-    pas_x(-356, 356, [(Y - 10, -1600.6), (Y + 18, -1600.6), (Y + 18, -1598.6), (Y - 10, -1598.6)], strip)
-    for h in (6, 11): line([(-362, Y + 32, -1578 + h), (362, Y + 32, -1578 + h)], .8, brass)
-    for i in range(30): x = -356 + i * 712 / 29; beam((x, Y + 32, -1578), (x, Y + 32, -1566.6), .8, titan)
+    P = polszer(-1552) + 26
+    pas_x(-P, P, [(Y - 38, -1599), (Y + 30, -1599), (Y + 34, -1593), (Y + 34, -1578), (Y + 22, -1573), (Y - 38, -1573)], porcelain)
+    pas_x(-P, P, [(Y + 33.4, -1588), (Y + 35.6, -1588), (Y + 35.6, -1584), (Y + 33.4, -1584)], brass)
+    pas_x(-P + 4, P - 4, [(Y - 10, -1600.6), (Y + 18, -1600.6), (Y + 18, -1598.6), (Y - 10, -1598.6)], strip)
+    for h in (6, 11): line([(-P - 2, Y + 32, -1578 + h), (P + 2, Y + 32, -1578 + h)], .8, brass)
+    for i in range(30): x = -P + 4 + i * (2 * P - 8) / 29; beam((x, Y + 32, -1578), (x, Y + 32, -1566.6), .8, titan)
     for s in (-1, 1):
         for z in (-1520, -1450, -1300, -1130):
             w = polszer(z) + 20; beam((s * (w - 8), Y - 16, z), (s * (w + 26), Y - 20, z), 14, titan, 11); beam((s * (w - 2), Y + 10, z), (s * (w + 11), Y + 6, z), 7, brass, 5)
         for z in (-1530, -1455): block(s * (polszer(z) + 13), Y + 17, z, 7, 3, 34, soft, 1.5)
     block(0, Y + 14, -957, 74, 26, 20, champagne, 9, 3); drum(0, Y + 27, -946, 9, 6, brass, 20); drum(0, Y + 27, -940, 6.4, 2, polar, 20)
+
+
+def w_porcie(f):
+    """Ten sam witraż na obrysie portu."""
+    def g(*a): OBRYS[0] = SZKLO_PORT; f(*a); OBRYS[0] = SZKLO
+    return g
 
 
 # ---------------------------------------------------------------- KORONA: czoło nawisu nad miastem, pochylone ku kanałowi w dole
@@ -352,7 +366,99 @@ def niebo(L):
             for j in range(4): drum(-POL + 946 * (j + .5) / 4, y, NB_Z - 22, 15, 9, brass, 16); drum(-POL + 946 * (j + .5) / 4, y, NB_Z - 24, 10, 2.2, polar, 16)
 
 
-MODULY = {'Gzyms': (gzyms, lambda: skos_szyba(GZ, GZ_ODC, GZ.wys), 3), 'Okno': (okno, okno_szyba, 3), 'Korona': (korona, lambda: skos_szyba(KO, ((-POL, POL),), KO.wys), 3),
+# ---------------------------------------------------------------- PORTAL: łuk dworca nad kanałem w porcie R01 (r01-tunel.py, `krzywa` i `portal`)
+# Początek modułu = lico portalu na osi kanału, przód ku −X. Ceramiczny pierścień klińców ma ods 133…231 i lico 3 m za początkiem, ekran zajmuje
+# go w całości. Zwornik (|y| < 188, lico +1) przerywa wstęgę u szczytu. Nogi kończą się nad oprawami krawędzi kanału.
+PT_R, PT_SZ, PT_Z, PT0, PT1, PT_L, PT_DOL, PT_X = 824, 752, 738, 118, 262, 212, -540, -10
+PT_RM = PT_R + (PT0 + PT1) / 2; PT_DL = PT_SZ + pi / 2 * PT_RM + PT_Z - PT_DOL
+
+
+def luk_portalu(q, ods):
+    """(y, z) punktu wstęgi: q — metry od szczytu, minus = lewa strona patrzącego (+Y); ods — odległość od światła tunelu."""
+    zn, a, r = (1 if q < 0 else -1), abs(q), PT_R + ods; k = (a - PT_SZ) / PT_RM
+    if k <= 0: return zn * a, PT_Z + r
+    if k <= pi / 2: return zn * (PT_SZ + r * sin(k)), PT_Z + r * cos(k)
+    return zn * (PT_SZ + r), PT_Z - (a - PT_SZ - PT_RM * pi / 2)
+
+
+def podzial_portalu(n):
+    """Podziały wstęgi od zwornika do stopy; gęste na łuku, na prostych po jednym."""
+    k = PT_SZ + PT_RM * pi / 2; return [PT_L] + [PT_SZ + PT_RM * pi / 2 * i / n for i in range(n + 1)] + [(k + PT_DL) / 2, PT_DL]
+
+
+def portal_lico():
+    for zn in (-1, 1):
+        o = podzial_portalu(20)
+        for a, b in zip(o, o[1:]):
+            q0, q1 = (-b, -a) if zn < 0 else (a, b); szyba([(PT_X, *luk_portalu(q, h)) for q, h in ((q0, PT0), (q1, PT0), (q1, PT1), (q0, PT1))], [(q0, 0), (q1, 0), (q1, 1), (q0, 1)])
+
+
+def portal(L):
+    o = podzial_portalu(20 if L == 0 else 7); o[0] -= 6; o[-1] += 6; X = PT_X
+    def wstega(zn, r0, r1, x0, x1, m, od=0, do=None):
+        pk = [o[0] + od] + o[1:-1] + [o[-1] if do is None else do]; pr = [(r0, x0), (r1, x0), (r1, x1), (r0, x1)]; v = [(x, *luk_portalu(zn * q, r)) for q in pk for r, x in pr]; f = [(0, 1, 2, 3), tuple(len(v) - 4 + i for i in (3, 2, 1, 0))]
+        for j in range(0, len(v) - 4, 4): f += [(j + i, j + 4 + i, j + 4 + (i + 1) % 4, j + (i + 1) % 4) for i in range(4)]
+        emit(v, f if zn < 0 else [tuple(reversed(t)) for t in f], m)
+    for zn in (-1, 1):
+        for r0, r1, x0, x1, m in ((PT0 - 2, PT1 + 2, 40, X + 4, graphite), (PT0 - 20, PT0 - 2, 44, X - 12, porcelain), (PT1 + 2, PT1 + 20, 60, X - 12, porcelain), (PT0 - 13, PT0 - 9, X - 11, X - 15, brass), (PT1 + 9, PT1 + 13, X - 11, X - 15, brass)):
+            if L and m is brass: continue
+            wstega(zn, r0, r1, x0, x1, m)
+        # głowice wstęgi: przy zworniku i u stopy
+        for q, d in ((o[0] - 7, 14), (o[-1] + 9, 18)):
+            a = [luk_portalu(zn * (q + s * d / 2), r) for s, r in ((-1, PT0 - 24), (1, PT0 - 24), (1, PT1 + 24), (-1, PT1 + 24))]; v = [(x, *t) for x in (52, X - 16) for t in a]; f = [(0, 1, 2, 3), (7, 6, 5, 4)] + [(i, i + 4, (i + 1) % 4 + 4, (i + 1) % 4) for i in range(4)]
+            emit(v, f if zn > 0 else [tuple(reversed(t)) for t in f], champagne)
+        if L: continue
+        wstega(zn, PT0 - 1.6, PT0 + 1, X + 5, X - 3, graphite); wstega(zn, PT1 - 1, PT1 + 1.6, X + 5, X - 3, graphite)
+        n = 26                                                                    # oprawy na obu szynach i żebra osłony w rytmie klińców
+        for i in range(n):
+            q = PT_L + (PT_DL - PT_L) * (i + .5) / n
+            for h, m in ((PT0 - 6, strip), (PT1 + 6, soft)): beam((X - 13, *luk_portalu(zn * (q - 16), h)), (X - 13, *luk_portalu(zn * (q + 16), h)), 5, m, 3)
+            for h0, h1 in ((PT0 - 26, PT0 - 20), (PT1 + 20, PT1 + 27)): beam((18, *luk_portalu(zn * q, h0)), (18, *luk_portalu(zn * q, h1)), 34, titan, 9)
+        for h in (PT0 + 36, PT1 - 36): beam((X - 17, *luk_portalu(zn * (o[-1] + 9), h - 10)), (X - 17, *luk_portalu(zn * (o[-1] + 9), h + 10)), 4, aqua, 3)
+
+
+# ---------------------------------------------------------------- SKLEPIENIE: niebo na łuku tunelu pod dworcem, między wręgami co 440 m
+# Moduł = jedna strona jednego przęsła, ściana przy −Y jak w kanale. Betonowa skorupa ma r 900 ze środkiem (±752, 738), ekran wisi 12 m przed nią.
+# Od ściany z oknami (gzyms na z = 722) do belki z oprawami przy |y| = 728; wręgi zajmują po 21 m z każdej strony.
+# Podłużna belka przyczółka (|y| 1050…1670, z od 1516) wychodzi przed skorupę, więc obraz dzieli się na dwa pola z własnymi ramami.
+SK_R, SK_X, SK_A, SK_B = 888, 184, math.radians(3.6), math.radians(87.2)
+SK_POLA = ((SK_A, math.radians(60.0)), (math.radians(71.8), SK_B))
+
+
+def sk(a, r=SK_R): return (-(752 + r * cos(a)), 738 + r * sin(a))
+
+
+def sklepienie_lico():
+    t = lambda a: (a - SK_A) / (SK_B - SK_A)
+    for (A, B), n in zip(SK_POLA, (13, 4)):
+        k = [A + (B - A) * i / n for i in range(n + 1)]
+        for a, b in zip(k, k[1:]): szyba([(SK_X, *sk(a)), (-SK_X, *sk(a)), (-SK_X, *sk(b)), (SK_X, *sk(b))], [(-SK_X, t(a)), (SK_X, t(a)), (SK_X, t(b)), (-SK_X, t(b))])
+
+
+def sklepienie(L):
+    def zebro(A, B, n, x0, x1, r0, r1, m):
+        k = [A + (B - A) * i / n for i in range(n + 1)]
+        for a, b in zip(k, k[1:]):
+            v = [(x, *sk(t, r)) for t in (a, b) for x, r in ((x0, r0), (x1, r0), (x1, r1), (x0, r1))]; emit(v, [(0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0), (0, 1, 2, 3), (7, 6, 5, 4)], m)
+    def rygiel(a, da, r0, r1, m, w=SK_X):
+        v = [(x, *sk(t, r)) for x in (-w, w) for t, r in ((a - da, r0), (a + da, r0), (a + da, r1), (a - da, r1))]; emit(v, [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], m)
+    for (A, B), n0, n1, szp in zip(SK_POLA, (13, 4), (4, 1), (3, 1)):
+        n = n1 if L else n0
+        for s in (-1, 1):
+            a, b = sorted((s * SK_X, s * (SK_X + 11))); zebro(A, B, n, a, b, SK_R + 14, SK_R - 9, graphite if L else porcelain)
+            if not L: a, b = sorted((s * (SK_X + 3), s * (SK_X + 6))); zebro(A, B, n, a, b, SK_R - 8.6, SK_R - 11, brass)
+        for a, zn in ((A, -1), (B, 1)): rygiel(a + zn * .013, .013, SK_R + 14, SK_R - 12, porcelain, SK_X + 11)
+        if L: continue
+        rygiel(A - .012, .004, SK_R - 11.6, SK_R - 13.6, strip, SK_X - 6); rygiel(B + .012, .003, SK_R - 11.6, SK_R - 13.6, soft, SK_X - 6)
+        for j in range(1, szp + 1): rygiel(A + (B - A) * j / (szp + 1), .0022, SK_R + 1, SK_R - 4, champagne)       # szprosy
+        for x in (-SK_X / 3, SK_X / 3): zebro(A, B, n, x - 1.6, x + 1.6, SK_R + 1, SK_R - 3.4, champagne)
+        for s in (-1, 1):
+            for j in range(szp + 1): a = A + (B - A) * (j + .5) / (szp + 1); beam((s * (SK_X + 6), *sk(a, SK_R + 2)), (s * (SK_X + 12), *sk(a, SK_R + 2)), 26, titan, 9)      # uchwyty na wręgach
+
+
+MODULY = {'Zlacze': (lambda L: gzyms(L, ZL_ODC, False), lambda: skos_szyba(GZ, ZL_ODC, GZ.wys), 2),
+          'Witraz': (w_porcie(okno), w_porcie(okno_szyba), 2), 'Portal': (portal, portal_lico, 2), 'Sklepienie': (sklepienie, sklepienie_lico, 2),
+          'Gzyms': (gzyms, lambda: skos_szyba(GZ, GZ_ODC, GZ.wys), 3), 'Okno': (okno, okno_szyba, 3), 'Korona': (korona, lambda: skos_szyba(KO, ((-POL, POL),), KO.wys), 3),
           'Helios': (helios, None, 1), 'Forum': (forum, None, 1), 'Selene': (selene, None, 1), 'Proporzec': (*proporzec(24, 150), 1), 'ProporzecD': (*proporzec(38, 236), 1), 'Brama': (brama, brama_lico, 2), 'Niebo': (niebo, niebo_lico, 2)}
 
 if __name__ == '__main__':
@@ -360,7 +466,7 @@ if __name__ == '__main__':
     for n in (arg[1].split(',') if len(arg) > 1 else MODULY):
         rama, szkla, poz = MODULY[n]
         if szkla:
-            szkla(); o, pr = zloz_lico('Lico-' + n, {'Brama': 110, 'Niebo': 160, 'Korona': 40, 'Okno': 36}.get(n, 24)); ob.append(o)
+            szkla(); o, pr = zloz_lico('Lico-' + n, {'Brama': 110, 'Niebo': 160, 'Korona': 40, 'Okno': 36, 'Witraz': 40, 'Portal': 72, 'Sklepienie': 110}.get(n, 24)); ob.append(o)
             for L in range(poz): rama(L); ob.append(zloz(f'Rama-{n}-{L}', pr))
         else:                                                                     # pałac: listwy i szkło powstają razem
             rama(); bufor = [list(t) for t in (V, F, M)]; V.clear(); F.clear(); M.clear(); o, pr = zloz_lico('Lico-' + n); ob.append(o)

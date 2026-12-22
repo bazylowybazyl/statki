@@ -1,4 +1,4 @@
-// Szybkie zrzuty ciągów ekranów na bryłach ringu: node scripts/webgpu/propaganda-ciagi.mjs [--tylko kanal,okna,korona,palace,bramy,alarm,koszt,mars,studio] [--out .tmp/propaganda/ciagi-gra]
+// Szybkie zrzuty ciągów ekranów na bryłach ringu: node scripts/webgpu/propaganda-ciagi.mjs [--tylko port,kanal,okna,korona,palace,bramy,alarm,koszt,mars,studio] [--out .tmp/propaganda/ciagi-gra]
 import { mkdirSync } from 'node:fs'; import { join } from 'node:path';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 const args = parseArgs(), out = join(repo, args.out || '.tmp/propaganda/ciagi-gra'), co = String(args.tylko || 'kanal,okna,korona,palace,bramy,alarm').split(','), [W, H] = String(args.rozm || '1600x900').split('x').map(Number); mkdirSync(out, { recursive: true });
@@ -11,6 +11,9 @@ for (const [x, noc] of [['dzien', false], ['noc', true]]) {
 d('okna', 'okna-przemysl', { gdzie: 'kanal', oko: [-300, -650, -700], cel: [1900, 1260, -1250], noc: true }); d('korona', 'korona-kanal', { gdzie: 'wysoki', oko: [-6000, 0, 900], cel: [3000, -9000, 6200], noc: true }); d('korona', 'korona-blisko', { gdzie: 'wysoki', oko: [-600, -9300, 8100], cel: [600, -10300, 8450], noc: true });
 d('korona', 'niebo', { gdzie: 'wysoki', oko: [-2600, -8200, 5700], cel: [700, -11600, 8200], noc: true });
 for (const noc of [false, true]) { d('bramy', `brama-kosmos-${noc ? 'noc' : 'dzien'}`, { gdzie: 'brama', oko: [-1700, 21500, 1500], cel: [0, 12900, 700], noc, t: 42 }); d('bramy', `brama-kanal-${noc ? 'noc' : 'dzien'}`, { gdzie: 'brama', oko: [900, -1500, 700], cel: [0, 2000, 900], noc, t: 42 }); }
+// port R01: metry od R01 (wlot tunelu 9700, wylot 14200)
+for (const [x, noc] of [['dzien', false], ['noc', true]]) for (const [n, oko, cel] of [['start', [600, 0, 700], [5200, 0, 100]], ['sciana', [2300, 300, -200], [4600, -1300, -850]], ['przemysl', [2300, -300, -200], [4600, 1300, -850]], ['portal', [6900, 0, 500], [9700, 0, 560]], ['tunel', [10050, -250, 150], [12400, 700, 850]], ['wylot', [17300, 0, 500], [14200, 0, 500]]]) d('port', `port-${n}-${x}`, { gdzie: 'port', oko, cel, noc, t: 31 });
+d('port', 'port-koniec', { gdzie: 'port', oko: [-11200, 500, -200], cel: [-9200, -1300, -760], noc: false }); d('port', 'port-alarm', { gdzie: 'port', oko: [6300, 0, 600], cel: [9700, 0, 420], noc: true, alarm: 2.2 });
 d('alarm', 'alarm-kanal', { gdzie: 'kanal', oko: [-2600, 0, 1150], cel: [1700, 0, -350], noc: true, alarm: 1.1 }); d('alarm', 'alarm-okna', { gdzie: 'kanal', oko: [-300, 650, -700], cel: [1900, -1260, -1250], noc: true, alarm: 9 });
 if (co.includes('mars')) for (const [n, o] of [['mars-kanal', { gdzie: 'kanal', oko: [-2600, 0, 1150], cel: [1700, 0, -350] }], ['mars-okna', { gdzie: 'kanal', oko: [-300, 650, -700], cel: [1900, -1260, -1250] }], ['mars-palac', { gdzie: 'forum', oko: [-1200, -1000, 520], cel: [150, -2750, -260] }]]) U.push([n, { ...o, noc: true, frakcja: 'mars_yards' }]);
 const { server, base } = await startVite(5890 + Math.floor(Math.random() * 60)), chrome = await startChrome({ width: W, height: H }), L = await attachLogs(chrome); let kod = 0;

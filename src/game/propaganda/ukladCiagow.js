@@ -3,11 +3,11 @@
 //
 // Rekord (8 liczb): x, y, z względem początku sektora oka, kąt; r — współrzędna czytania środka modułu względem początku sektora [m],
 // znak — +1 gdy czytanie idzie z rosnącym s (strona kosmosu), −1 od strony miasta, numer treści, ziarno modułu.
-import { CIAGI, PROPORCE_WIEZ, RODZAJE_CIAGU, TRESCI_CIAGOW } from '../../data/propagandaCiagi.js';
+import { CIAGI, PORT_R01, PROPORCE_WIEZ, RODZAJE_CIAGU, TRESCI_CIAGOW } from '../../data/propagandaCiagi.js';
 import { alejaKorony21, krawedzTarasu21, wPorcie21, PLAN_TN, typWiezy21 } from '../ringStocznia/dzielnice21.js';
 import { najblizszaBrama21, lukBramy21, poleBramy21 } from '../ringStocznia/bramy21.js';
 
-const PI = Math.PI, REKORD = 8, PALACE = ['Helios', 'Forum', 'Selene'];
+const PI = Math.PI, REKORD = 8, PALACE = ['Helios', 'Forum', 'Selene'], NA_PORCIE = new Set(['port', 'zlacze', 'portal', 'sklepienie']);
 export const NUMERY_TRESCI = Object.freeze(Object.fromEntries(Object.keys(TRESCI_CIAGOW).map((k, i) => [k, i])));
 
 /** Czy przęsło `i` należy do ciągu przerywanego `grupa` = [co ile, ile]; numer liczony od R01 w kierunku lotu, wspólny dla całego obwodu. */
@@ -31,7 +31,7 @@ export class UkladCiagow {
   /** Czy odcinek ringu przy `s` jest wolny od rzeczy z listy `pomin`. Przedziały jak w przesla21.js (własne okładziny portów i hali). */
   wolne(s, pomin) {
     const o = this.o, l = s - o.obwod * Math.round(s / o.obwod);
-    if (pomin.includes('porty') && ((l > -9460 - 480 && l < 17974 + 480) || Math.abs(l - o.hala) < 8980)) return false;
+    if (pomin.includes('porty') && ((l > PORT_R01.od - PORT_R01.styk && l < PORT_R01.do + PORT_R01.styk) || Math.abs(l - o.hala) < 8980)) return false;
     if (pomin.includes('przeladunek') && Math.abs(l - o.przeladunek) < 1430) return false;
     if (pomin.includes('bramy')) { const i = Math.floor(l / o.krok); if (poleBramy21(o, i) !== 0) return false; }
     return true;
@@ -41,7 +41,7 @@ export class UkladCiagow {
     const o = this.o, sektor = Math.round(sOka / o.krok), rew = this.montaz?.rewizja ?? 0; if (sektor === this.sektor && rew === this.rewizja) return false;
     this.sektor = sektor; this.rewizja = rew; this.s0 = sektor * o.krok; const a0 = o.kat - this.s0 / o.r; this.x0 = o.r * Math.cos(a0); this.y0 = o.r * Math.sin(a0);
     for (const k in this.listy) this.listy[k].n = 0;
-    for (const c of this.ciagi) if (c.miejsce === 'nawis') this._nawis(c); else if (c.miejsce === 'palac') this._palace(c); else if (c.miejsce === 'wieza') this._wieze(c); else if (c.miejsce === 'brama') this._bramy(c); else this._kanal(c);
+    for (const c of this.ciagi) if (c.miejsce === 'nawis') this._nawis(c); else if (c.miejsce === 'palac') this._palace(c); else if (c.miejsce === 'wieza') this._wieze(c); else if (c.miejsce === 'brama') this._bramy(c); else if (NA_PORCIE.has(c.miejsce)) this._port(c); else this._kanal(c);
     return true;
   }
   _kanal(c) {
@@ -84,6 +84,16 @@ export class UkladCiagow {
   _bramy(c) {
     const { o, montaz } = this, nr = NUMERY_TRESCI[c.tresc], n0 = najblizszaBrama21(o, this.s0);
     for (let n = n0 - 5; n <= n0 + 5; n++) { const s = lukBramy21(o, n), odl = Math.abs(s - this.s0) / o.krok; if (odl > c.zasieg || (montaz && !montaz.obecny(montaz.adres(Math.floor(s / o.krok), montaz.pola.zaklad)))) continue; this._dodaj(c.rodzaj, s, 0, 0, 0, odl, 1, nr); }
+  }
+  /** Port R01: głowice ścian kanału, dwa lica portalu dworca i przęsła sklepienia tunelu. Bliższe oka idą pierwsze. */
+  _port(c) {
+    const { o } = this, P = PORT_R01, nr = NUMERY_TRESCI[c.tresc], s1 = o.obwod * Math.round(this.s0 / o.obwod), m = this._m ??= []; m.length = 0;
+    if (c.miejsce === 'port') { for (let i = P.glowice[0]; i <= P.glowice[1]; i++) if (!c.grupa || i - c.grupa[0] * Math.floor(i / c.grupa[0]) < c.grupa[1]) m.push([i * P.krok, c.strona > 0 ? PI : 0, c.strona]); }
+    else if (c.miejsce === 'zlacze') for (const s of P.zlacza) m.push([s, c.strona > 0 ? PI : 0, c.strona]);
+    else if (c.miejsce === 'portal') m.push([P.tunel.od, 0, 1], [P.tunel.do, PI, -1]);
+    else for (let i = 0; i < P.tunel.ile; i++) for (const znak of [-1, 1]) m.push([P.tunel.pierwsze + i * P.tunel.krok, znak > 0 ? PI : 0, znak]);
+    for (const q of m) { q[0] += s1; q[3] = Math.abs(q[0] - this.s0) / o.krok; } m.sort((a, b) => a[3] - b[3]);
+    for (const [s, obrot, znak, odl] of m) if (odl <= c.zasieg) this._dodaj(c.rodzaj, s, 0, 0, obrot, odl, znak, nr);
   }
   _wieze(c) {
     // chorągiew na elewacji najbardziej zwróconej ku kanałowi; które wieże ją mają, wynika z numeru działki
