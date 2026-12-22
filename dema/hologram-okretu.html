@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hologram okrętu w kokpicie — propozycje</title>
+<base href="/">
+<link rel="icon" href="data:,">
+<!-- Demo „Hologram okrętu w kokpicie”: propozycje zamiast łuków KADŁUB / TARCZA (prośba użytkownika 2026-12-22).
+     Kokpit, Atlas i trafienia nowej gry. Kod: dema/hologram-okretu/. -->
+<style>
+  :root { --ink: #d9e4ea; --muted: #7f929c; --line: #9fc6d626; --panel: #060c12e0; --accent: #7fc4ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: var(--ink); font: 12px/1.4 "Segoe UI", system-ui, sans-serif; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; cursor: crosshair; }
+  #cockpit-ui-host { z-index: 30; }
+  #panel { position: fixed; right: 12px; top: 12px; z-index: 40; width: 262px; padding: 9px 11px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; max-height: calc(100vh - 24px); overflow-y: auto; }
+  #panel h1 { font-size: 12px; margin: 0; letter-spacing: .1em; text-transform: uppercase; }
+  #status { color: var(--muted); font: 11px ui-monospace, Consolas, monospace; margin: 3px 0 2px; min-height: 15px; }
+  #panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 10px 0 5px; font-weight: 600; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .btns.wide { grid-template-columns: 1fr; }
+  .btns.trzy { grid-template-columns: 1fr 1fr 1fr; }
+  button { background: #0d1822; color: var(--ink); border: 1px solid #2a4252; border-radius: 4px; padding: 4px 6px; font: inherit; cursor: pointer; text-align: left; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: #10222c; border-color: var(--accent); color: #fff; }
+  .rzad { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 8px; }
+  .rzad button { text-align: center; padding: 6px; border-color: #3f6a86; }
+  #opis { margin: 6px 0 0; min-height: 34px; color: #b7c8d2; font-size: 11.5px; line-height: 1.4; }
+  .hint { color: var(--muted); font-size: 11px; line-height: 1.35; margin: 8px 0 0; }
+  #errors { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 60; max-width: 60vw; max-height: 40vh; overflow: auto; padding: 8px; background: #2a0b0bee; border: 1px solid #a33; border-radius: 6px; font: 11px ui-monospace, monospace; white-space: pre-wrap; display: none; }
+  #loading { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70; padding: 12px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  #nogpu { position: fixed; inset: 0; z-index: 80; display: none; align-items: center; justify-content: center; background: #000000f2; font-size: 15px; text-align: center; }
+  body.clean #panel { display: none; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="cockpit-ui-host"></div>
+<div id="loading">ładowanie…</div>
+<div id="errors"></div>
+<div id="nogpu"><div>Demo wymaga przeglądarki z WebGPU.<br><span id="nogpu-detail" style="color:#7f929c"></span></div></div>
+<div id="panel">
+  <h1>Hologram okrętu</h1>
+  <div id="status"></div>
+  <div class="rzad"><button id="b-duzy">Powiększ hologram</button><button id="b-pokaz">Pokaz walki</button></div>
+  <h2>Wariant (klawisze 0–4)</h2>
+  <div class="btns wide" data-grupa="wariant"></div>
+  <p id="opis"></p>
+  <h2>Stan okrętu</h2>
+  <div class="btns" data-grupa="stan"></div>
+  <h2>Salwa</h2>
+  <div class="btns" data-grupa="salwa"></div>
+  <h2>Broń salwy i kliknięcia</h2>
+  <div class="btns trzy" data-grupa="bron"></div>
+  <h2>Ustawienie modelu</h2>
+  <div class="btns" data-grupa="kurs"></div>
+  <h2>Tło</h2>
+  <div class="btns" data-grupa="tlo"></div>
+  <p class="hint">Klik w okręt — strzał. Kółko — zoom. W / S — ciąg, A / D — obrót. Alt — wolna kamera (PPM obrót, ŚPM przesuw).
+    Obrażenia kadłuba w demie są 7 razy większe niż w grze.</p>
+</div>
+<script type="module" src="/dema/hologram-okretu/scena.js"></script>
+</body>
+</html>
