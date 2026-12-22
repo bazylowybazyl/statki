@@ -152,9 +152,9 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   (`slonce`, `slonceBlask`, `slonceBarwa`, `naZywo`; domyślnie nowe, średni, cieplejsza — moduł `src/gra/slonce/`, reguła
   `slonce-gry`); „Pas asteroid” dywan (dawny) / cienki / gruby (`pasGrubosc`, `naZywo`, domyślnie
   cienki; `PRZELACZNIK_GRUBOSCI_PASA` w `src/game/beltVolume.js`, rejestracja w `start.js` → `startSwiata({ trybPasa })`;
-  reguła `pas-asteroid`, „Nowa gra: pole 3D”); „Obraz skoku (warp)” bryła 3D / tafla / lejek (`obrazSkoku`, `naZywo` —
-  moduł napędu, `src/gra/naped/obrazSkoku.js`; reguła `warp-efekty`, „Bryła kilwatera”) i „Ogon bryły skoku” wąski /
-  średni / szeroki (`brylaOgon`, `naZywo`, domyślnie średni — tamże, „OGON — SZEROKOŚĆ”); „Fala uderzeniowa bomb” kulista /
+  reguła `pas-asteroid`, „Nowa gra: pole 3D”); „Obraz skoku (warp)” bryła 3D / tafla / lejek (`obrazSkoku`),
+  „Ogon bryły skoku” wąski / średni / szeroki (`brylaOgon`) i „Ładowanie warpa” nowe / dawne (`ladowanieSkoku`; wszystkie
+  `naZywo` — `src/gra/naped/obrazSkoku.js`, reguła `warp-efekty`, „Bryła kilwatera”); „Fala uderzeniowa bomb” kulista /
   kulista + szybka / wyłączona (`falaBomb`, domyślnie kulista) i „Wybuchy bomb i reaktorów” klasyczne / błysk /
   błysk + powrót (`rozblyskDetonacji`, domyślnie błysk + powrót) i „Prześwietlenie kamery” wyłączone / łagodne / pełne
   (`blyskKamery`, domyślnie pełne, wszystkie `naZywo` — reguła `walka-3d`, „Bomby”); „Smugi rakiet” ×1 jak w demie / ×2 /

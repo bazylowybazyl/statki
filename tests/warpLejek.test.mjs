@@ -184,20 +184,22 @@ test('bryła: obrys = otoczka prototypu (stożek ellipR 1,85 i czapa dziobowa), 
   assert.equal(g.getIndex().count, (8 - 1) * 6 * 6 + 6 * 3, 'rura + denko');
 });
 
-test('WGSL: bryła buduje się; ślad ze stałą nazwą, szum z layoutem, ściany przednie i wnętrze, barwy prototypu, marsz z przerwaniem', async () => {
-  const { createBrylaMeshes } = await import('../src/3d/warp/kilwater/brylaTSL.js');
-  const { przod: mesh, wnetrze } = createBrylaMeshes(new THREE.Texture());
-  assert.equal(mesh.geometry, wnetrze.geometry, 'wspólna geometria obrysu');
-  assert.equal(mesh.material.side, THREE.FrontSide, 'z zewnątrz ściany przednie (bliska planeta nie ucina bryły)');
-  assert.equal(wnetrze.material.side, THREE.BackSide, 'z kamerą w obrysie — ściany tylne');
-  assert.ok(buildMesh(wnetrze).fragment.length > 0);
-  assert.equal(mesh.material.depthTest, true, 'planeta bliżej kamery zasłania bryłę');
+test('WGSL: bryła buduje się; ślad ze stałą nazwą, szum z layoutem, jedna siatka ścian tylnych, barwy prototypu, marsz z przerwaniem', async () => {
+  const { createBrylaMesh } = await import('../src/3d/warp/kilwater/brylaTSL.js');
+  const mesh = createBrylaMesh(new THREE.Texture());
+  assert.equal(mesh.material.side, THREE.BackSide, 'ściany tylne: ta sama siatka dla kamery poza obrysem i w nim');
+  assert.equal(mesh.material.depthTest, true, 'rzecz bliżej oka zasłania bryłę');
   assert.equal(mesh.material.depthWrite, false);
   assert.ok(mesh.renderOrder < -1e6, 'przed taflą (ładowanie i kop tafli kładą się na bryle)');
   const s = buildMesh(mesh);
   assert.match(s.vertex, /brylaSlad/);
   assert.match(s.fragment, /brylaSlad/);
-  assert.match(s.fragment, /fn brylaSzum3/, 'szum — funkcja z layoutem (płaska, pułapka 35)');
+  // widoczność z wolnej kamery: wierzchołki z własną bliską płaszczyzną (z = w − zapas, nie z rzutu kamery), głębia
+  // fragmentu z pierwszej widocznej gęstości, kule planet kończą promień
+  assert.match(s.vertex, /\.w - \( ?object\.\w+ \* 0\.02 ?\)/, 'bez obcinania bliską płaszczyzną kamery');
+  assert.match(s.fragment, /@builtin\( ?frag_depth ?\)/, 'głębia z shadera');
+  assert.match(s.fragment, /brylaKule/, 'planety zasłaniają bryłę');
+  assert.match(s.fragment, /texture_3d<f32>/, 'szum żyłek z siatki w teksturze (jeden odczyt na oktawę)');
   assert.match(s.fragment, /textureSampleLevel/);
   assert.doesNotMatch(s.fragment, /textureSample\(/);
   assert.match(s.fragment, /loop|for \(/);
@@ -219,7 +221,7 @@ test('bryła: obrys obejmuje wir ładowania i wiązkę (wejście i wyjście w 3D
 });
 
 test('bryła: ogon zbiega się (wąski / średni), przy rufie jak prototyp; szeroki = prototyp; shader ma ten sam wzór', async () => {
-  const { BRYLA, BRYLA_OGON, BRYLA_OGON_DOMYSLNY, rozchylOgona, promienOtoczki, promienObrysu, createBrylaMeshes } =
+  const { BRYLA, BRYLA_OGON, BRYLA_OGON_DOMYSLNY, rozchylOgona, promienOtoczki, promienObrysu, createBrylaMesh } =
     await import('../src/3d/warp/kilwater/brylaTSL.js');
   const { PRZELACZNIK_OGONA_BRYLY } = await import('../src/gra/naped/obrazSkoku.js');
   assert.equal(BRYLA_OGON.szeroki, 0);
@@ -242,8 +244,7 @@ test('bryła: ogon zbiega się (wąski / średni), przy rufie jak prototyp; szer
   // obrys podaje zbieg dalej
   assert.equal(promienObrysu(-60, 0, 0, 0, -1e9, BRYLA_OGON.waski), promienOtoczki(-60, 0, BRYLA_OGON.waski));
   // shader: g(sB) = sB / (1 + sB · k) w otoczce i w gęstości (szerokość stożka i rozchylenie żyłek)
-  const { przod } = createBrylaMeshes(new THREE.Texture());
-  const { fragment } = buildMesh(przod);
+  const { fragment } = buildMesh(createBrylaMesh(new THREE.Texture()));
   const k = (fragment.match(/\( (\w+) \/ \( 1\.0 \+ \( \1 \* object\.\w+ \) \) \)/g) || []).length;
   assert.ok(k >= 2, `wzór zbiegu w WGSL (${k})`);
 });

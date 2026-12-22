@@ -719,8 +719,8 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
   bryla/gra-wejscie2.jpg` (ładowanie ~60% i wyjście ze zwiastunem × zablokowana / z boku / od tyłu). Od tyłu wir to
   spirala, z boku i z góry lejek wokół kadłuba z wiązką do przodu.
 - **Ucięcie przy Ziemi** (pierwsza wersja wiru): ściany tylne obrysu chowały się za brzegiem bliskiej Ziemi przy starcie
-  — bryła urywała się prosto wzdłuż limbu. Teraz z zewnątrz ściany przednie (marsz do wyjścia po polu odległości), tylne
-  tylko z kamerą w obrysie.
+  — bryła urywała się prosto wzdłuż limbu. Rozwiązanie z tego dnia: z zewnątrz ściany przednie (marsz do wyjścia po polu
+  odległości), tylne tylko z kamerą w obrysie. Ucinało efekt na wolnej kamerze — zastąpione 2026-12-22 (§ 13).
 - **Koszt GPU** (2026-12-14 wieczór, po scaleniu do `main` — `5ee17ff2`; 5120 × 1440, demo, zamrożona klatka lotu, 5 rund
   naprzemiennie, mediana [rozrzut], cisza: 15 GB wolnej pamięci, 37 GB commitu; `node scripts/webgpu/warp-lejek-demo.mjs
   --obraz bryla --warianty brak,tafla,lejek,bryla --tryby gpu --rozm 5120x1440`, raport `.tmp/warp-lejek/gpu-bryla/`):
@@ -745,3 +745,52 @@ geometria. Gałąź `claude/warp-lejek-285cd5` (worktree `statki/warp-lejek-285c
   (do diagnozy na słowo użytkownika).
 
 <!-- BRYLA-WYNIKI -->
+
+## 13. Wolna kamera i nowe ładowanie (2026-12-22)
+
+Zgłoszenie użytkownika: „na wolnej kamerze buguje sie widocznosc efektu warp - jest albo scieta, albo ucieta, czasami wgl
+niewidoczna. buguje sie tez ladowanie warp - potrafi pokazywac w inna strone niz dzioub statku i jest slabym efektem - cos
+sie rkeci bez sensu do przodu wydluza. napraw bledy i ośwież efekt”.
+
+### 13.1 Przyczyny
+
+- ŚCIĘTY / NIEWIDOCZNY: bryłę rysowały ściany przednie obrysu, a bliska płaszczyzna kamery gry (10% odległości od okrętu,
+  936 j. przy domyślnym zoomie) leżała wewnątrz obrysu i obcinała je. Zza rufy pod ~78° od pionu ginęły wszystkie — efekt
+  znikał z kadru. Do tego szukanie wyjścia z obrysu miało za mało kroków (spirala ładowania urwana), a rzecz za bryłą
+  potrafiła ją uciąć testem głębi.
+- ZŁY KIERUNEK: oś ładowania brała `warp.dir`, który do kopu trzyma kierunek poprzedniego skoku. Zmierzone odchylenia od
+  dziobu: 105,9°, 137,5° i 72,8°.
+- SŁABY EFEKT: wir kręcił się wokół osi, a wiązka wydłużała się przed okręt.
+
+### 13.2 Zmiany
+
+- Jedna siatka ścian tylnych wypukłego obrysu z własną bliską płaszczyzną, promień od oka, głębia fragmentu z shadera, kule
+  ciał kończą marsz. Krok marszu z treści, skok przez pustkę dokładnie na brzeg treści.
+- Oś ładowania = dziób rysowanego kadłuba w 3D, historia toru zaczyna się w miejscu kopu.
+- Ładowanie „naciąg”: komety na wstęgach, wgniecenie tła, światło na burtach, czapa i początek śladu w stanie kopu.
+- Szum żyłek z tekstury 3D 64³ (wartości losowe w węzłach) zamiast ośmiu haszy na oktawę — ten sam wzór, średnia i kontrast.
+
+### 13.3 Koszt GPU bryły (ms, 1280 × 720, zamrożona klatka, z efektem − bez)
+
+| Ujęcie (azymut od rufy, kąt od pionu, zoom) | lot 1,5 s: przed | lot 1,5 s: po | ładowanie 50%: po | ładowanie 95%: po |
+|---|---|---|---|---|
+| zablokowana kamera | 1,46 | 0,47 | 0,26 | 0,37 |
+| 20°, 75°, × 3 (z bliska za rufą) | 3,5 | 2,6 | 1,67 | 2,75 |
+| 0°, 78°, × 1 | 0,15 (efektu nie było widać) | 0,96 | 0,27 | 0,36 |
+| 0°, 84°, × 1 | 1,99 | 1,72 | — | — |
+| 90°, 80°, × 1 (z boku) | 1,75 | 0,57 | — | — |
+
+Z samymi haszami ten sam gęstszy marsz kosztował w locie 1,73 / 5,99 / — / 4,2 / 2,07 ms. Komety liczone marszem zamiast
+wstęg: 1,24 ms z kamery zablokowanej i 6,48 ms z bliska, wstęgi z obłokiem 0,32 i 1,83 ms (jeszcze z szumem z haszy).
+
+Ten sam kod przy 5120 × 1440, lot 1,5 s (`warp-kamera-gra.mjs --rozm 5120x1440 --koszt 1`; kartę dzielił cudzy przebieg,
+więc liczby są zawyżone): zablokowana 1,6 ms, zza rufy nisko 1,4, z boku 3,4, z boku z bliska 7,6, z przodu 0,8, z bliska za
+rufą 13,5 (z pomiaru 1280 × 720 wychodzi ok. 10). Z bliska za rufą efekt jest dalej najdroższy, bo wypełnia ⅔ kadru.
+
+Ziarno: różnica wobec marszu z krokiem 6–8 razy krótszym (średniokwadratowa, 0–255) spadła z 13,8 do 5,9; reszta to
+subpikselowe przesunięcia cienkich smug tła za czapą, wnętrze śladu jest gładkie.
+
+### 13.4 Sprawdzenie
+
+`node scripts/webgpu/warp-kamera-gra.mjs` (oś ładowania wobec dziobu, dziewięć ujęć w ośmiu chwilach skoku, udział kadru
+zajęty przez efekt), to samo przy 5120 × 1440 (sześć ujęć lotu, ślad bez ucięć do brzegów kadru), `node --test tests/warpLadowanie.test.mjs tests/warpLejek.test.mjs`.

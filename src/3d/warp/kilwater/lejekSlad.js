@@ -91,6 +91,9 @@ export class SladToru {
 
   wyczysc() { this.n = 0; this.head = -1; this.droga = 0; this.drogaGlowy = 0; }
 
+  /** Kop skoku: historia zaczyna się w miejscu kopu. Ślad za nim idzie prosto wstecz kursu, nie po manewrach sprzed skoku. */
+  odTeraz() { this.wyczysc(); this._dodaj(this.gx, this.gy, this.gz, 0); }
+
   /** Bieżące miejsce środka kadłuba (scena) i kurs; nowy punkt historii po drodze ≥ minKrok albo zmianie kursu. */
   zapisz(x, y, z, kx, ky, kz = 0) {
     const kl = Math.sqrt(kx * kx + ky * ky + kz * kz) || 1;
@@ -119,9 +122,18 @@ export class SladToru {
 
   /**
    * Punkty śladu w odległościach `odl[0..n)` ZA głową (rosnąco; ujemne — przed dziobem, prosta kursem). Wynik względem
-   * GŁOWY (pos: x, y, z na pierścień — float32 wystarczy), styczne `tan` (jednostkowe, kierunek ruchu).
+   * GŁOWY (pos: x, y, z na pierścień — float32 wystarczy), styczne `tan` (jednostkowe, kierunek ruchu). `prosto` — cała
+   * oś wzdłuż kursu, bez historii (ładowanie skoku stoi na osi kadłuba, a nie na torze, którym okręt przyleciał).
    */
-  probkuj(odl, n, pos, tan) {
+  probkuj(odl, n, pos, tan, prosto = false) {
+    if (prosto) {
+      for (let i = 0; i < n; i++) {
+        const o3 = i * 3, d = -odl[i];
+        pos[o3] = this.kx * d; pos[o3 + 1] = this.ky * d; pos[o3 + 2] = this.kz * d;
+        tan[o3] = this.kx; tan[o3 + 1] = this.ky; tan[o3 + 2] = this.kz;
+      }
+      return n;
+    }
     const p = this.p, cap = this.cap;
     const gx = this.gx, gy = this.gy, gz = this.gz;
     // odcinek: od głowy (droga drogaGlowy) wstecz po punktach historii
@@ -181,6 +193,28 @@ export class SladToru {
     }
     return n;
   }
+}
+
+/**
+ * Obrys WYPUKŁY w miejscu: promienie `r[i]` pierścieni w miejscach `s[i]` (malejąco) → górna otoczka wklęsła. Bryła obrotowa
+ * o takim obrysie jest wypukła, więc na promień kamery przypada jedna warstwa ścian tylnych (dwie nadpisywałyby się nawzajem).
+ * `stos` — bufor roboczy indeksów (Int32Array ≥ n).
+ */
+export function obrysWypukly(s, r, n, stos) {
+  let m = 0;
+  for (let i = 0; i < n; i++) {
+    while (m >= 2) {
+      const a = stos[m - 2], b = stos[m - 1];
+      // punkt b na odcinku a–i albo pod nim — odpada
+      if ((r[b] - r[a]) * (s[a] - s[i]) <= (r[i] - r[a]) * (s[a] - s[b])) m--; else break;
+    }
+    stos[m++] = i;
+  }
+  for (let k = 0; k < m - 1; k++) {
+    const a = stos[k], b = stos[k + 1], ds = s[a] - s[b];
+    for (let i = a + 1; i < b; i++) r[i] = ds > 1e-9 ? r[a] + (r[b] - r[a]) * (s[a] - s[i]) / ds : Math.max(r[a], r[b]);
+  }
+  return r;
 }
 
 /**
