@@ -36,6 +36,13 @@ const Q_WLASNY = 8.4, Q_CELU = 6.8;
 const V_DZIOBU = 10;
 /** Przejście pochylenia po zmianie orientacji [s], błysk kontaktu po dotarciu fali skanu [s]. */
 const TAU_POCHYLENIA = 0.11, BLYSK = 0.8;
+/**
+ * Płynny ślad: wiązka odświeża kontakt co 2,4 s i wtedy przeskakuje on na prawdziwe miejsce i kurs (myśliwiec w zwrocie —
+ * o setki metrów). Na hologramie dojeżdża tam w TAU_SLADU s, ocena strumienia i wielkość świeżego echa też się przelewają.
+ */
+const TAU_SLADU = 0.12, TAU_ODSTAJE = 0.35, TAU_WZROSTU = 0.12;
+/** Pamięć śladu: miejsce w świecie, kurs (wektor), odstawanie, wielkość, chwila ostatniego rysunku. */
+const PX = 0, PY = 1, PZ = 2, KX = 3, KY = 4, ODSTAJE = 5, WIELKOSC = 6, CHWILA = 7;
 /** Promień wskazania kursorem [u] — jak klik (`../plotno.js`). */
 const PROMIEN_KURSORA = 6.5;
 /** Promień symbolu dla myszy w półdługościach grotu (grot jest węższy niż dłuższy). */
@@ -52,7 +59,9 @@ export function utworzRadarB() {
   const S = utworzSymbole(ILE), { slad, x, y, fx, fy, m, h } = S;
   S.ob = 1;
   const warstwa = new Uint8Array(ILE), wazny = new Uint8Array(ILE), ruch = new Uint8Array(ILE), waga = new Float64Array(ILE), kolej = new Int32Array(ILE), klucz = new Float64Array(ILE);
-  let nKolej = 0, nZwykle = 0, tlok = 0;
+  /** Pamięć płynnych śladów (`TAU_SLADU`): ślad → tablica, i tablice kontaktów tej klatki. */
+  const pamiec = new WeakMap(), pam = new Array(ILE).fill(null);
+  let nKolej = 0, nZwykle = 0, tlok = 0, chwila = NaN;
 
   // --- wskazania dla myszy i narzędzi ---
   const wsk = [], pulaWsk = [];
@@ -81,29 +90,56 @@ export function utworzRadarB() {
     if (y[i] < gora) y[i] = gora; else if (y[i] > dol) y[i] = dol;
   }
 
+  /** Pamięć śladu po przejściu do chwili `we.czas`; ks, kw — udziały dojścia od poprzedniego rysunku, d — ile czasu minęło [s]. */
+  function plynnie(t, czas, ciagle, d, ks, kw) {
+    let p = pamiec.get(t);
+    if (!p) { p = new Float64Array(8); p[CHWILA] = NaN; pamiec.set(t, p); }
+    // stojący okręt celuje dziobem, lecący — lotem
+    let hx = t.svx + V_DZIOBU * Math.cos(t.angle), hy = t.svy + V_DZIOBU * Math.sin(t.angle);
+    const l = Math.sqrt(hx * hx + hy * hy) || 1, q = ustalony(t) ? 1 : 0.75;
+    hx /= l; hy /= l;
+    if (!ciagle || p[CHWILA] !== chwila) {
+      p[PX] = t.sx; p[PY] = t.sy; p[PZ] = t.sz; p[KX] = hx; p[KY] = hy;
+      p[ODSTAJE] = -1;
+      p[WIELKOSC] = czas - t.bornT < 0.3 ? 0.2 : q;
+    } else if (d > 0) {
+      p[PX] += t.svx * d; p[PY] += t.svy * d;
+      p[PX] += (t.sx - p[PX]) * ks; p[PY] += (t.sy - p[PY]) * ks; p[PZ] += (t.sz - p[PZ]) * ks;
+      p[KX] += (hx - p[KX]) * ks; p[KY] += (hy - p[KY]) * ks;
+      p[WIELKOSC] += (q - p[WIELKOSC]) * kw;
+    }
+    p[CHWILA] = czas;
+    return p;
+  }
+
   /** Kontakty w zasięgu → zestaw symboli. */
   function zbierz(we) {
-    const L = we.slady, O = we.okret, Z = we.zasieg;
+    const L = we.slady, O = we.okret, Z = we.zasieg, d = we.czas - chwila, ciagle = d >= 0 && d < 0.5;
+    const ks = 1 - Math.exp(-d / TAU_SLADU), kw = 1 - Math.exp(-d / TAU_WZROSTU), ko = 1 - Math.exp(-d / TAU_ODSTAJE);
     let n = 0;
     nZwykle = 0;
     for (let k = 0; k < L.length && n < MAX; k++) {
-      const t = L[k], dx = t.sx - O.x, dy = t.sy - O.y;
+      const t = L[k], p = plynnie(t, we.czas, ciagle, d, ks, kw), dx = p[PX] - O.x, dy = p[PY] - O.y;
       if (!(dx * dx + dy * dy <= Z * Z)) continue;
       const okret = t.kind === 'ship' || t.kind === 'station', strona = t.aff === 'hostile' || t.aff === 'friendly';
-      slad[n] = t;
-      S.dx[n] = dx; S.dy[n] = dy; S.dz[n] = t.sz - O.z;
+      slad[n] = t; pam[n] = p;
+      S.dx[n] = dx; S.dy[n] = dy; S.dz[n] = p[PZ] - O.z;
       S.vx[n] = t.svx; S.vy[n] = t.svy;
       wazny[n] = okret && strona ? 1 : 0;
       ruch[n] = t.kind === 'ship' && !strona && t.aff !== 'derelict' ? 1 : 0;
       nZwykle += ruch[n];
       n++;
     }
-    for (let i = n; i < MAX && slad[i]; i++) slad[i] = null;
+    chwila = we.czas;
+    for (let i = n; i < MAX && slad[i]; i++) slad[i] = pam[i] = null;
     S.n = n;
     tlok = nZwykle < 30 ? 0 : nZwykle > 110 ? 1 : (nZwykle - 30) / 80;
     strumien.policz(n, S.dx, S.dy, S.vx, S.vy, ruch, Z, S.inny);
-    // stojący okręt celuje dziobem, lecący — lotem
-    for (let i = 0; i < n; i++) { const a = slad[i].angle; S.vx[i] += V_DZIOBU * Math.cos(a); S.vy[i] += V_DZIOBU * Math.sin(a); }
+    for (let i = 0; i < n; i++) {
+      const p = pam[i];
+      S.inny[i] = p[ODSTAJE] = p[ODSTAJE] < 0 ? S.inny[i] : p[ODSTAJE] + (S.inny[i] - p[ODSTAJE]) * ko;
+      S.vx[i] = p[KX]; S.vy[i] = p[KY];
+    }
     rzutujSymbole(rz, S, 0, n, Z, c, s);
     for (let i = 0; i < n; i++) {
       const t = slad[i], inny = S.inny[i], pod = h[i] < -0.8;
@@ -116,8 +152,8 @@ export function utworzRadarB() {
         j = j * (1 - 0.16 * tlok * (1 - inny)) + 0.3 * inny;
       }
       // świeże echo (przed drugim obejściem wiązki) — od razu grot z kierunkiem, tylko mniejszy i przygaszony
-      if (!ustalony(t)) { q *= 0.75; j *= 0.8; }
-      m[i] = Math.max(q * u, (drobny ? 1.6 : 3.4) * K.dpr) * Math.max(0.15, Math.min(1, (1 - Math.sqrt(S.X[i] * S.X[i] + S.Y[i] * S.Y[i])) / PAS_SKRAJU));
+      if (!ustalony(t)) j *= 0.8;
+      m[i] = Math.max(q * u, (drobny ? 1.6 : 3.4) * K.dpr) * pam[i][WIELKOSC] * Math.max(0.15, Math.min(1, (1 - Math.sqrt(S.X[i] * S.X[i] + S.Y[i] * S.Y[i])) / PAS_SKRAJU));
       S.jas[i] = j;
       const b = S.blysk[i] = blyskSkanu(t, we.czas, BLYSK);
       m[i] *= 1 + 0.4 * b;
@@ -422,7 +458,7 @@ export function utworzRadarB() {
       wysokosci(ctx);
       podroz(ctx, we);
       zestrzelone(ctx, we);
-      tarcza.opisy(ctx, we, rz, napisy);
+      tarcza.opisy(ctx, we, rz, c, s, napisy);
       let wlasny = false;
       for (let k = 0; k < n; k++) {
         const i = kolej[k];

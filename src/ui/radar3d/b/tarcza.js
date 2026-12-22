@@ -15,10 +15,12 @@ const KM = [0.5, 1, 2, 5, 10, 20, 40];
 const OPIS_KM = ['0,5', '1', '2', '5', '10', '20', '40 km'];
 /** Kierunek opisów okręgów na tarczy (od prawej, w głąb dodatnio) — przednia prawa ćwiartka. */
 const KAT_OPISU = -0.36, OX = Math.cos(KAT_OPISU), OY = Math.sin(KAT_OPISU);
+/** Litera północy: ułamek promienia, tuż za jasną kreską podziałki. */
+const RO_N = 0.82;
 
 export function utworzTarcze() {
   const e = { y: 0, a: 0, b: 0 }, q = { x: 0, y: 0, s: 1 }, F = { r: 0, alfa: 0 }, luk = utworzLuk(), stemple = new Array(KM.length).fill(null);
-  let pamiec = null, tlo = null, szklo = null, font = '', rozmiar = 0;
+  let pamiec = null, tlo = null, szklo = null, font = '', rozmiar = 0, stempelN = null;
 
   function gradienty(ctx) {
     if (pamiec === ctx) return;
@@ -43,7 +45,7 @@ export function utworzTarcze() {
   }
 
   return {
-    zmianaKadru() { pamiec = null; stemple.fill(null); },
+    zmianaKadru() { pamiec = null; stemple.fill(null); stempelN = null; },
 
     /** Całe płótno i szklana płyta (z grubością brzegu). */
     plyta(ctx, K, rz) {
@@ -89,8 +91,8 @@ export function utworzTarcze() {
       ctx.stroke();
     },
 
-    /** Opisy okręgów w km — po stronie patrzącego, przy linii okręgu; pod podpisem kontaktu (`napisy`) opisu nie ma. */
-    opisy(ctx, we, rz, napisy) {
+    /** Opisy okręgów w km (po stronie patrzącego, przy linii okręgu) i litera N; pod podpisem kontaktu (`napisy`) opisu nie ma. */
+    opisy(ctx, we, rz, c, s, napisy) {
       const K = we.kadr;
       if (rozmiar !== K.czcionka) { rozmiar = K.czcionka; font = `${rozmiar}px Consolas, "Courier New", monospace`; }
       for (let i = 0; i < KM.length; i++) {
@@ -101,6 +103,8 @@ export function utworzTarcze() {
         if (napisy.zaslania(q.x, q.y, 0.29 * rozmiar * OPIS_KM[i].length, 0.45 * rozmiar)) continue;
         stemple[i] = stampRadarText(ctx, stemple[i], OPIS_KM[i], font, q.x, q.y, RADAR_RGB.label, 0.5 * alfa, 'center', 'middle', Math.max(3, 0.3 * rozmiar));
       }
+      rzutuj(rz, RO_N * s, RO_N * c, 0, q);
+      if (!napisy.zaslania(q.x, q.y, 0.3 * rozmiar, 0.45 * rozmiar)) stempelN = stampRadarText(ctx, stempelN, 'N', font, q.x, q.y, RADAR_RGB.label, 0.62, 'center', 'middle', Math.max(3, 0.3 * rozmiar));
     },
 
     /** Fala skanu X: przecięcie kuli z płaszczyzną lotu (jasna linia, pas za nią) i obrys kopuły kuli nad tarczą. */
