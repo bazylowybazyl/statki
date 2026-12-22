@@ -182,7 +182,7 @@ export class SwiatOkretow3D {
     this.envMapNowy = this.nowyWyglad ? teksturaOtoczeniaKosmos(Core3D.renderer) : null;
     this.liczWidocznosc = opcje.liczWidocznosc || null;
     // graf raz: pule płyt z materiałem bazowym, materiał bazowy belek (tekstura węzłów i drgania per obiekt)
-    this.zasoby = new ZasobyPlyt({ envMap: this.envMap, envMapIntensity: OTOCZENIE_OKRETOW.moc, envMapNowy: this.envMapNowy, nowyWyglad: this.nowyWyglad });
+    this.zasoby = new ZasobyPlyt({ envMap: this.envMap, envMapIntensity: OTOCZENIE_OKRETOW.moc, envMapNowy: this.envMapNowy, nowyWyglad: this.nowyWyglad, slonce: this.kierunekSlonca });
     this.matBelek = materialBelek(null, this.kierunekSlonca, this.zasoby.drg, { nowyWyglad: this.nowyWyglad });
     // widoczność belek spod płyt — raz na szkielet (wynik workera wspólny dla okrętów tego modelu)
     this._widocznosc = new Map();
@@ -223,6 +223,7 @@ export class SwiatOkretow3D {
     for (let i = 0; i < this.obrazy.length; i++) {
       const ob = this.obrazy[i], st = ob.okret.stan;
       ob.partie.zlom.aktualizuj(kadr, st.wolne, this.grupa.position, st.kotwica);
+      ob.partie.szyby?.aktualizuj(kadr, st.wolne, this.grupa.position, st.kotwica);
     }
   }
   /** Początek fizyki w scenie Core3D (double). */
@@ -451,6 +452,16 @@ export class SwiatOkretow3D {
     } };
     if (this.nowyWyglad) Core3D.warmup.add({ name: 'okręty szkieletu: płyty (drugi wygląd kadłuba)', objects: () => this.obrazy.flatMap((ob) => ob.partie.siatki), phase: 'loading', variant: drugi });
     Core3D.warmup.add({ name: 'okręty szkieletu: cień płyt', objects: () => this.obrazy.flatMap((ob) => ob.partie.siatki), phase: 'loading', shadow: true });
+    const zeSzklem = [...this.zasoby.geometrie.values()].find((g) => g.szyby);
+    if (zeSzklem) Core3D.warmup.add({ name: 'okręty szkieletu: szyby', objects: () => {
+      const s = this.obrazy.find((o) => o.partie.szyby)?.partie.szyby.siatki[0];
+      if (s) return [s];
+      // żaden okręt z szybami nie stoi jeszcze w scenie (dochodzi z panelu flot): ten sam materiał na jego geometrii
+      const m = new THREE.Mesh(zeSzklem.szyby.geo, this.zasoby.materialSzyb);
+      m.visible = false;
+      this.grupa.add(m);
+      return [m];
+    }, phase: 'loading' });
     Core3D.warmup.add({ name: 'okręty szkieletu: dysze i iskry', objects: () => {
       this.dysze.doRozgrzewki();
       return [this.dysze.siatka, this.dysze.tuleje, this.iskry.siatka];

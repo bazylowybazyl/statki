@@ -7,6 +7,7 @@ import { join, resolve, dirname, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { KolejkaChrome } from './kolejka-chrome.js';
+import { argPortuChrome, czekajNaKarteChrome } from './port-chrome.js';
 
 export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -48,7 +49,8 @@ export function oddajMiejsceChrome(profile) {
 // procesu node sprząta żywe profile, a każdy start Chrome usuwa porzucone profile starsze niż `PROFIL_STARY_MS`.
 // AGENT: nowe miejsce, które startuje Chrome z profilem w %TEMP%, nazywa go `webgpu-cdp-<Date.now()>-<los>` (albo
 // `rdzen-cdp-…`), przed spawn czeka na `czekajNaMiejsceChrome(profile)` (kolejka na cały komputer), woła
-// `trackChromeProfile(chrome, profile)` i `sweepStaleProfiles()`, a zamyka przez `closeChrome`.
+// `trackChromeProfile(chrome, profile)` i `sweepStaleProfiles()`, port i kartę bierze z `port-chrome.js` (portu nie
+// losuje), a zamyka przez `closeChrome`.
 const PROFIL_RE = /^(?:webgpu-cdp|rdzen-cdp)-(\d{12,})-[a-z0-9]+(\.usuwany)?$/;
 const PROFIL_STARY_MS = 3 * 3600 * 1000;
 /** Żywe profile tego procesu: ścieżka → proces Chrome. */
@@ -201,12 +203,11 @@ export async function startChrome(o = {}) {
   const profile = join(tmpdir(), `rdzen-cdp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
   await czekajNaMiejsceChrome(profile);   // kolejka na cały komputer — najwyżej 2 Chrome narzędzi naraz
   mkdirSync(profile, { recursive: true });
-  const dbgPort = 9400 + Math.floor(Math.random() * 500);
   const gpuFlags = o.gpu === 'swiftshader'
     ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
     : ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'];
   const args = [
-    '--headless=new', `--remote-debugging-port=${dbgPort}`, `--user-data-dir=${profile}`,
+    '--headless=new', argPortuChrome(profile), `--user-data-dir=${profile}`,
     ...gpuFlags, '--enable-webgl', '--disable-gpu-vsync', '--disable-frame-rate-limit',
     '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
     ...(o.webgpu !== false ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] : []),
@@ -215,15 +216,8 @@ export async function startChrome(o = {}) {
   let chrome;
   try { chrome = spawn(CHROME, args, { stdio: 'ignore' }); } catch (e) { oddajMiejsceChrome(profile); throw e; }
   trackChromeProfile(chrome, profile);
-  let target = null;
-  for (let i = 0; i < 80 && !target; i++) {
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${dbgPort}/json/list`)).json();
-      target = list.find((t) => t.type === 'page');
-    } catch { /* czekam */ }
-    if (!target) await sleep(250);
-  }
-  if (!target) { await closeChrome(chrome, null, profile); throw new Error('Chrome nie wystartował'); }
+  let target;
+  try { target = await czekajNaKarteChrome(profile, { proces: chrome }); } catch (e) { await closeChrome(chrome, null, profile); throw e; }
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((ok) => ws.addEventListener('open', ok));
   const cdp = new Cdp(ws);

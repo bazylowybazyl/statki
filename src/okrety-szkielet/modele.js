@@ -38,6 +38,9 @@ export const MODELE_SZKIELETU = Object.freeze({
   custos: Object.freeze({ nazwa: 'Custos', kat: `${B}/fregata-tn`, glb: 'fregata-tn-plyty.glb', uklad: null, naped: 'frigate', klasa: 'fregata', klasaWiez: 'S', twardosc: 0.4, stabilizator: 2 }),
   frachtowiec: Object.freeze({ nazwa: 'Frachtowiec TN M', kat: `${B}/frachtowiec-tn`, glb: 'frachtowiec-tn-plyty.glb',
     uklad: Object.freeze({ s: 0.556632, dx: 2.186, dy: 0 }), naped: 'battleship', klasa: 'frachtowiec', twardosc: 0.3, stabilizator: 2 }),
+  // OBIEKT PRÓBNY SZKŁA (reguła `szklo`): wycinek promenady jachtu, ×4. `probny` — gra go wczytuje tylko z przełącznikiem F2.
+  'proba-szkla': Object.freeze({ nazwa: 'Próba szkła', kat: `${B}/proba-szkla`, glb: 'proba-szkla-plyty.glb', probny: true, masaGry: 30000,
+    uklad: Object.freeze({ s: 4, dx: 0, dy: 0 }), naped: 'frigate', klasa: 'próba', klasaWiez: 'S', twardosc: 0.35, stabilizator: 2 }),
   'iron-skull': Object.freeze({ nazwa: 'Iron Skull', kat: `${B}/pancernik-piraci`, glb: 'pancernik-piraci-plyty.glb',
     uklad: Object.freeze({ s: 0.5195, dx: 0, dy: 0 }), naped: 'battleship', klasa: 'pancernik', twardosc: 0.6, stabilizator: 2 })
 });
@@ -97,7 +100,7 @@ export function stabilizatorModelu(klucz) {
 export const MASY_GRY = Object.freeze({ atlas: 800000, 'supercapital-mars': 650000, 'pancernik-mars': 60000, 'niszczyciel-mars': 30000,
   'fregata-mars': 12000, bellator: 50000, hasta: 25000, custos: 10000, frachtowiec: 50000, 'iron-skull': 50000 });
 export function masaGryModelu(klucz) {
-  const m = MASY_GRY[klucz];
+  const m = MASY_GRY[klucz] ?? MODELE_SZKIELETU[klucz]?.masaGry;   // obiekt próbny niesie masę we własnym wpisie
   return Number.isFinite(m) && m > 0 ? m : null;
 }
 
@@ -114,6 +117,7 @@ export function twardoscModelu(klucz) {
  * Okręt bez wpisu dostaje rozstaw z automatu w chwili wczytania. Obudowy dysz w modelu — późniejsza praca w Blenderze.
  */
 export const DYSZE_MODELI = Object.freeze({
+  'proba-szkla': Object.freeze({ pion: Object.freeze([]), bok: Object.freeze([]) }),   // obiekt próbny lata bez dysz w obrazie
   atlas: Object.freeze({ pion: Object.freeze([
     { x: 629, y: 89, z: 49.4, nz: 1, r: 12 },
     { x: 629, y: -91, z: 49.2, nz: 1, r: 12 },

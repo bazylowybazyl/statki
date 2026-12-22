@@ -203,7 +203,7 @@ function kadlub(glb, d, znajdz, poziom) {
 }
 
 for (const [klucz, model] of Object.entries(MODELE_SZKIELETU)) {
-  if (wybrane.length && !wybrane.includes(klucz)) continue;
+  if (wybrane.length ? !wybrane.includes(klucz) : model.probny) continue;
   const p = plikiModelu(klucz), bufor = readFileSync('.' + p.glb);
   const glb = parsujGlb(bufor.buffer.slice(bufor.byteOffset, bufor.byteOffset + bufor.byteLength));
   const d = daneModelu(json('.' + p.szkielet), json('.' + p.plyty), glb, { klucz, uklad: model.uklad });

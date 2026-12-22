@@ -137,6 +137,7 @@ function odlWn(W, x, y, z) {
 
 const wynik = {};
 for (const [k, m] of Object.entries(MODELE_SZKIELETU)) {
+  if (m.probny) continue;
   const p = plikiModelu(k), glb = rd(p.glb);
   const rz = existsSync('.' + p.rzadki.szkielet) ? { sj: JSON.parse(rd(p.rzadki.szkielet)), pj: JSON.parse(rd(p.rzadki.plyty)) } : null;
   const d0 = daneModelu(JSON.parse(rd(p.szkielet)), JSON.parse(rd(p.plyty)), parsujGlb(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length)), { uklad: m.uklad, klucz: k, nazwa: m.nazwa, rzadki: rz });

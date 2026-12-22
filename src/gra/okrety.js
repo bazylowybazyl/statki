@@ -49,10 +49,10 @@ export function opcjeSceny(graczKlucz, kukly, pudlaT, trybKukiel = 'dzialajace')
 }
 
 /** Pliki wszystkich modeli, także okrętów dodawanych z panelu flot dopiero w biegu, i taranu-bryły. */
-export async function wczytajModele(postep = () => {}) {
+export async function wczytajModele(postep = () => {}, probne = false) {
   const t0 = performance.now(), uwagi = [];
   postep('okręty: szkielety, płyty, modele…');
-  const klucze = Object.keys(MODELE_SZKIELETU);
+  const klucze = Object.keys(MODELE_SZKIELETU).filter((k) => probne || !MODELE_SZKIELETU[k].probny);
   const surowe = {};
   await Promise.all(klucze.map(async (k) => {
     const p = plikiModelu(k);
