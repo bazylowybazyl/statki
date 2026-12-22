@@ -28,6 +28,9 @@ export const GFX_SETTINGS = Object.freeze({
   bloom: { values: ['off', 'half', 'full'], def: 'full' },
   // Gorące powietrze za dyszami, nad wybuchami i tarczami (zniekształcenia w „uber”).
   heatHaze: { values: ['on', 'off'], def: 'on' },
+  // Rozmycie ruchu przy ogromnych prędkościach (nowa gra, src/3d/rozmycie/): 'off' — przełącznik F2 „Rozmycie ruchu”
+  // startuje wyłączony; wybór gracza w F2 ma pierwszeństwo (src/gra/rozmycie/modul.js).
+  motionBlur: { values: ['on', 'off'], def: 'on' },
   shadowShafts: { values: ['off', 'low', 'medium', 'high'], def: 'high', legacyKey: 'sc_shadow_shafts' },
   planetQuality: { values: ['low', 'medium', 'high', 'ultra'], def: 'high', legacyKey: 'sc_planet_quality' },
   // Gaz 3D wybuchów, wystrzałów i zapłonów (GFX_EXPLOSIONS).
@@ -134,21 +137,21 @@ export const GFX_PRESET_KEYS = Object.freeze(GFX_KEYS.filter((k) => GFX_SETTINGS
 // na GPU (rozdzielczość, MSAA, bloom, smugi, gaz).
 export const GFX_PRESETS = Object.freeze({
   low: Object.freeze({
-    renderScale: 0.67, msaa: 0, bloom: 'half', heatHaze: 'off', shadowShafts: 'off', planetQuality: 'low',
+    renderScale: 0.67, msaa: 0, bloom: 'half', heatHaze: 'off', motionBlur: 'off', shadowShafts: 'off', planetQuality: 'low',
     explosions: 'low', effects: 'low', hallDust: 'off', spaceGas: 'off', lacquer: 'off', hullLight: 'classic', shipGeometry: 'low'
   }),
   medium: Object.freeze({
-    renderScale: 0.85, msaa: 4, bloom: 'full', heatHaze: 'on', shadowShafts: 'low', planetQuality: 'medium',
+    renderScale: 0.85, msaa: 4, bloom: 'full', heatHaze: 'on', motionBlur: 'on', shadowShafts: 'low', planetQuality: 'medium',
     explosions: 'medium', effects: 'medium', hallDust: 'on', spaceGas: 'on', lacquer: 'on', hullLight: 'pbr', shipGeometry: 'medium'
   }),
   high: Object.freeze({
-    renderScale: 1, msaa: 4, bloom: 'full', heatHaze: 'on', shadowShafts: 'high', planetQuality: 'high',
+    renderScale: 1, msaa: 4, bloom: 'full', heatHaze: 'on', motionBlur: 'on', shadowShafts: 'high', planetQuality: 'high',
     // geometria okrętów Wysoka (pełne bryły prawie do najdalszego oddalenia) — decyzja użytkownika 2026-12-09: „Tak, zmień
     // preset” (do tego dnia Średnia — geometria sprzed opcji)
     explosions: 'high', effects: 'high', hallDust: 'on', spaceGas: 'on', lacquer: 'on', hullLight: 'pbr', shipGeometry: 'high'
   }),
   ultra: Object.freeze({
-    renderScale: 1.25, msaa: 4, bloom: 'full', heatHaze: 'on', shadowShafts: 'high', planetQuality: 'ultra',
+    renderScale: 1.25, msaa: 4, bloom: 'full', heatHaze: 'on', motionBlur: 'on', shadowShafts: 'high', planetQuality: 'ultra',
     explosions: 'ultra', effects: 'ultra', hallDust: 'on', spaceGas: 'on', lacquer: 'on', hullLight: 'pbr', shipGeometry: 'high'
   })
 });
@@ -277,6 +280,10 @@ export function loadGfxSettings(storage) {
   // klucze, więc bez tego gracz z presetem Wysoka zostałby na „Własnej” ze starą geometrią.
   if (saved && s.shipGeometry === 'medium' && GFX_PRESET_KEYS.every((k) => k === 'shipGeometry' || s[k] === GFX_PRESETS.high[k])) {
     s.shipGeometry = 'high';
+  }
+  // Zapis presetu Niska sprzed rozmycia ruchu (bez pola `motionBlur`) → dzisiejsza Niska, nie „Własna” z rozmyciem.
+  if (saved && !('motionBlur' in saved) && GFX_PRESET_KEYS.every((k) => k === 'motionBlur' || s[k] === GFX_PRESETS.low[k])) {
+    s.motionBlur = 'off';
   }
   return s;
 }

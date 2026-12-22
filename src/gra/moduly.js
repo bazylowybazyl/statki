@@ -29,6 +29,8 @@
 // sw (świat: planety, ring, pas), kule (ciała niebieskie), input (warstwa wejścia), hud, okno { W, H },
 // przelaczniki (rejestr PRZEŁĄCZNIKÓW W GRZE — `src/gra/przelaczniki.js`, od początku startu), celeWalki (moduł walki: lista
 // celów automatu { ids, n, namiar } — namiar T / Tab wrogi pierwszy, potem wskazane; obiekt trwały, tylko odczyt),
+// rozmycieRuchu.bryly (moduł rozmycia ruchu: zbiór funkcji (R, ctx, t), które co klatkę dopisują pudła rzeczy ruchomych —
+// platformy, statki spoza fizyki; bez pudła rzecz smuży się jak nieruchomy świat — reguła `rozmycie-ruchu`),
 // komunikatWalki(txt, kolor) (moduł walki: napis przy celowniku na ~2 s — kolor '' albo 'poza'; bomby piszą tędy),
 // encjeDodatkowe (moduł myśliwców: encje interfejsu maszyn — tablica trwała, odświeżana w `poKamerze` przed interfejsem;
 // interfejs trzyma je OSOBNO — `sw.maszyny`: radar i kwadraty IFF; namiar T / Tab, skan X i czujniki — tylko okręty),
@@ -87,18 +89,20 @@ import { modulBomb } from './bomby/modul.js';
 import { modulMysliwcow } from './mysliwce/modul.js';
 import { modulPerf } from './perf/modul.js';
 import { modulPlanety } from './planeta21/modul.js';
+import { modulRozmycia } from './rozmycie/modul.js';
 
 /** Kolejność = kolejność wywołań haków (napęd ustawia stery i kamerę skoku, walka strzela, wnętrzności — wybuchy i dym
  * zdarzeń rdzenia (po walce: obraz trafień tego kroku już wyszedł), pył czyta kamerę po kadrze
  * skoku, Słońce, światło okrętów (cień planet, wygląd kadłuba), AI — rozkazy AI i przełączniki przeciwnika (przed interfejsem: znaczniki czytają stronę z rdzenia),
  * wnętrzności — wybuchy i dym zdarzeń rdzenia po walce, stocznia z klocków — próba układu za przełącznikiem w grze (tylko
  * start i hak narzędzi), kadr bitwy (`przedKrokiem` — oddalenie zablokowanej kamery w walce, przed `krokKamery`),
+ * rozmycie ruchu (po stoczni: znakuje grupę ringu; prędkość gracza i pudła okrętów dla klatki),
  * interfejs rysuje na końcu; panel przełączników — ostatni: rejestruje się po przełącznikach innych modułów). */
 // Zdarzenia kroku walki (`walka.zd`) czyta każdy moduł sam — po tożsamości pakietu, bez zerowania (walka: efekty broni,
 // tarcze: trafienia pola); kolejność modułów ich nie dotyczy.
 // Nakładka wydajności (P) — PIERWSZA: jej `przedKrokiem` otwiera klatkę (próbka poprzedniej, zanim inne moduły coś zrobią);
 // tylko czyta, kolejności innych nie zmienia.
-export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSzkla, modulAi, modulStoczni, modulKadru, modulInterfejsu, modulPrzelacznikow]);
+export const MODULY_GRY = Object.freeze([modulPerf, modulPlanety, modulNapedu, modulWalki, modulTarcz, modulWnetrznosci, modulBomb, modulMysliwcow, modulPylu, modulSlonca, modulSwiatla, modulSzkla, modulAi, modulStoczni, modulRozmycia, modulKadru, modulInterfejsu, modulPrzelacznikow]);
 
 /** Czas modułów w hakach (ms, dokładany; zeruje nakładka wydajności) — liczony tylko przy `POMIAR_MODULOW.wl`. */
 export const CZASY_MODULOW = new Float64Array(MODULY_GRY.length);
