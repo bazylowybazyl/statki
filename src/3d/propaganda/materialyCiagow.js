@@ -46,8 +46,8 @@ function obrazCiagu({ tasma, pano, flota, C, zegar }, { r, v, H, T, skos, mpp })
   const granat = mix(C.noc, C.glebia, g1.mul(.72)).mul(pr.mul(.95).add(1)), papier = mix(C.papier, C.papierCien, g1.mul(.65)).mul(float(1).sub(pr.mul(.10)));
   const plansza = mix(granat, papier, por);
   // PANORAMA leży `G.y` metrów za szybą: przy locie wzdłuż ściany przesuwa się jak prawdziwy krajobraz za oknem
-  const Lp = H.mul(8.6), rp = r.add(skos.x.mul(G.y)), vp = clamp(v.add(skos.y.mul(G.y).mul(.22).div(H)), .01, .99), wyc = mix(vec2(.07, .93), vec2(P.y, P.z), widok);
-  const pan = pano.sample(vec2(rp.div(Lp).add(mix(G.z, G.w, kosmos)), mix(wyc.x, wyc.y, vp))).rgb.mul(mix(float(1), B.w, widok)).toVar();
+  const Lp = H.mul(8.6), rp = r.add(skos.x.mul(G.y)), wyc = mix(vec2(.07, .93), vec2(P.y, P.z), widok), pion = clamp(skos.y.mul(G.y).mul(.16).div(H), -.09, .09);     // w pionie tylko tyle, ile obrazu zostaje poza szybą
+  const pan = pano.sample(vec2(rp.div(Lp).add(mix(G.z, G.w, kosmos)), mix(wyc.x, wyc.y, v).add(pion))).rgb.mul(mix(float(1), B.w, widok)).toVar();
   // pod hasłem ciemniejszy pas powietrza, żeby jasne litery czytały się na chmurach
   const cien = smoothstep(P.z.add(.16), P.z.sub(.10), v).mul(napis).mul(.80);
   const c = mix(plansza, mix(pan.mul(1.04), C.glebia, cien), G.x).toVar();

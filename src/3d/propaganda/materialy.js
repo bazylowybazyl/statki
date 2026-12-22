@@ -103,7 +103,7 @@ export function materialHologramu({ U, glebia = false }) {
   const m = swietlny(new THREE.MeshBasicNodeMaterial()); m.name = glebia ? 'Propaganda / hologram (głębia)' : 'Propaganda / hologram'; m.side = THREE.FrontSide;
   const vP = varyingProperty('vec3', 'vHoP'), vN = varyingProperty('vec3', 'vHoN'), vZ = varyingProperty('vec2', 'vHoZ');
   m.positionNode = Fn(() => {
-    const t = attribute('osadzenie', 'vec4'), p = positionGeometry, os = vec2(cos(t.w.add(U.obrot)), sin(t.w.add(U.obrot))).toVar();
+    const t = attribute('osadzenie', 'vec4'), p = positionGeometry, kat = t.w.add(mix(U.obrot, sin(U.zegar.mul(.11)).mul(.42).add(Math.PI - .45), attribute('okno', 'vec4').z)).toVar(), os = vec2(cos(kat), sin(kat)).toVar();
     // Zerwanie: co kilka sekund wąski plaster bryły ucieka w bok.
     const takt = floor(U.zegar.mul(9)), czy = step(.955, szumPaska(floor(U.zegar.mul(.7)).add(3))), pl = floor(p.z.div(26)), skok = szumPaska(pl.add(takt.mul(7.7))).sub(.5).mul(step(.72, szumPaska(pl.mul(1.7).add(takt)))).mul(czy).mul(70);
     vP.assign(p); vZ.assign(attribute('okno', 'vec4').xy); vN.assign(obroc(normalGeometry, os));

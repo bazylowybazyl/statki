@@ -143,7 +143,7 @@ export class Propaganda3D {
   }
   _listy() {
     const P = this.partie, g0 = this.grupa.position, lp = this.stan.poziomy; for (const k in P) P[k].n = 0; lp[0] = lp[1] = lp[2] = 0;
-    const wpisz = (p, r) => { const i = p.n++; if (i >= MIEJSC) throw new Error('propaganda: za dużo nośników w partii'); p.os.setXYZW(i, r.x - g0.x, r.y - g0.y, r.z - g0.z, r.kurs); if (p.ok) { const q = r.rodzaj === 'projektor' ? this.zakresy[r.hologram] : null, k = this.telebim.komorki[r.kanal]; if (q) p.ok.setXYZW(i, q[0], q[1], 0, 0); else p.ok.setXYZW(i, k.x, 1 - k.y, k.z, -k.w); } };
+    const wpisz = (p, r) => { const i = p.n++; if (i >= MIEJSC) throw new Error('propaganda: za dużo nośników w partii'); p.os.setXYZW(i, r.x - g0.x, r.y - g0.y, r.z - g0.z, r.kurs); if (p.ok) { const q = r.rodzaj === 'projektor' ? this.zakresy[r.hologram] : null, k = this.telebim.komorki[r.kanal]; if (q) p.ok.setXYZW(i, q[0], q[1], HOLOGRAMY[r.hologram].przodem ? 1 : 0, 0); else p.ok.setXYZW(i, k.x, 1 - k.y, k.z, -k.w); } };
     for (const r of this.nosniki) { lp[r.lod]++; if (r.rodzaj === 'wieza') { wpisz(P[`Wieza-${r.lod}`], r); wpisz(P.Ekran, r); wpisz(P[`Godlo-${this.nadawca.kanaly[r.kanal].frakcja}`], r); } else { wpisz(P[`Projektor-${r.lod}`], r); if (r.hologram) for (const k of ['Snop', `Glebia-${r.hologram}`, `Hologram-${r.hologram}`, `Obrecz-${r.hologram}`]) wpisz(P[k], r); } }
     for (const k in P) { const p = P[k]; p.siatka.geometry.instanceCount = p.n; p.siatka.visible = p.n > 0; p.os.needsUpdate = true; if (p.ok) p.ok.needsUpdate = true; }
   }

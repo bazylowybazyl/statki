@@ -304,7 +304,7 @@ def brama_lico():
             x, z, u = luk_bramy(q, r); y = 2499 * (1 - .093 * u ** 4); return (-x, 3020 - y * (1360 / 2440), z) if kanal else (x, 10500 + y, z)
         for znak_ in (-1, 1):
             for a, b in zip(ods, ods[1:]):
-                q0, q1 = (-b, -a) if znak_ < 0 else (a, b); szyba([p(q1, BR0), p(q0, BR0), p(q0, BR1), p(q1, BR1)][::1], [(q1, 0), (q0, 0), (q0, 1), (q1, 1)])
+                q0, q1 = (-b, -a) if znak_ < 0 else (a, b); szyba([p(q0, BR0), p(q1, BR0), p(q1, BR1), p(q0, BR1)], [(q0, 0), (q1, 0), (q1, 1), (q0, 1)])
 
 
 def brama(L):

@@ -7,9 +7,10 @@ export const RODZAJE_CIAGU = Object.freeze({
   Gzyms: Object.freeze({ wys: 148, lod: Object.freeze([1.6, 5]) }),
   Okno: Object.freeze({ wys: 587, lod: Object.freeze([1.6, 5]) }),
   Korona: Object.freeze({ wys: 330, lod: Object.freeze([3, 9]) }),
-  Helios: Object.freeze({ wys: 336, lod: Object.freeze([]) }), Forum: Object.freeze({ wys: 311.5, lod: Object.freeze([]) }), Selene: Object.freeze({ wys: 388.5, lod: Object.freeze([]) }),
+  // `rama` — jak daleko rysować obudowę [sektory]; dalej zostaje samo szkło
+  Helios: Object.freeze({ wys: 336, lod: Object.freeze([]), rama: 4 }), Forum: Object.freeze({ wys: 311.5, lod: Object.freeze([]), rama: 4 }), Selene: Object.freeze({ wys: 388.5, lod: Object.freeze([]), rama: 4 }),
   // chorągwie na wieżowcach: taśma idzie w górę, więc „wysokość” obrazu to szerokość pasa
-  Proporzec: Object.freeze({ wys: 24, lod: Object.freeze([]) }), ProporzecD: Object.freeze({ wys: 38, lod: Object.freeze([]) }),
+  Proporzec: Object.freeze({ wys: 24, lod: Object.freeze([]), rama: 2.5 }), ProporzecD: Object.freeze({ wys: 38, lod: Object.freeze([]), rama: 2.5 }),
   Brama: Object.freeze({ wys: 220, lod: Object.freeze([6]) }), Niebo: Object.freeze({ wys: 2100, lod: Object.freeze([4]) })
 });
 
@@ -47,8 +48,8 @@ export const TRESCI_CIAGOW = Object.freeze({
   praca: Object.freeze({ tasma: 'praca', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
   powitanie: Object.freeze({ tasma: 'powitanie', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
   niebo: Object.freeze({ tasma: 'niebo', tempo: 60, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
-  'widok-miasto': Object.freeze({ tasma: 'dom', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([.07, .93]), flota: 420, glebia: 900 }),
-  'widok-przemysl': Object.freeze({ tasma: 'praca', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([.07, .93]), flota: 420, glebia: 900 }),
+  'widok-miasto': Object.freeze({ tasma: 'dom', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([.12, .88]), flota: 420, glebia: 900 }),
+  'widok-przemysl': Object.freeze({ tasma: 'praca', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([.12, .88]), flota: 420, glebia: 900 }),
   // pałace: hasło jedzie za szybami wind i gzymsami balkonów, nad nim krajobraz i flota
   'palac-helios': Object.freeze({ tasma: 'flota', tempo: 52, tryb: 'bieg', tlo: 'panorama', pas: Object.freeze([.04, .50]), flota: 190, glebia: 0 }),
   'palac-forum': Object.freeze({ tasma: 'niebo', tempo: 52, tryb: 'bieg', tlo: 'panorama', pas: Object.freeze([.30, .62]), flota: 190, glebia: 0 }),

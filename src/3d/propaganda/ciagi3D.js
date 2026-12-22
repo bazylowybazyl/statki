@@ -93,7 +93,7 @@ export class Ciagi3D {
     const u = this.uklad, g = this.grupa; g.position.set(this.srodek.x + u.x0, this.srodek.y + u.y0, 0); g.updateMatrixWorld(true); for (const k in this.partie) this.partie[k].n = 0; this.stan.moduly = this.stan.trojkaty = 0;
     for (const [rodzaj, d] of Object.entries(RODZAJE_CIAGU)) {
       const L = u.listy[rodzaj]; this.stan.moduly += L.n; const lico = this.partie[`Lico-${rodzaj}`]; this._miejsce(lico, L.n); lico.dane.set(L.dane.subarray(0, L.n * REKORD)); lico.n = L.n;
-      for (let l = 0; l <= d.lod.length; l++) { const p = this.partie[`Rama-${rodzaj}-${l}`], od = l ? d.lod[l - 1] : -1, po = d.lod[l] ?? 1e9; this._miejsce(p, L.n); for (let i = 0; i < L.n; i++) if (L.od[i] > od && L.od[i] <= po) { const a = i * REKORD, b = p.n++ * REKORD; for (let j = 0; j < REKORD; j++) p.dane[b + j] = L.dane[a + j]; } }
+      for (let l = 0; l <= d.lod.length; l++) { const p = this.partie[`Rama-${rodzaj}-${l}`], od = l ? d.lod[l - 1] : -1, po = d.lod[l] ?? d.rama ?? 1e9; this._miejsce(p, L.n); for (let i = 0; i < L.n; i++) if (L.od[i] > od && L.od[i] <= po) { const a = i * REKORD, b = p.n++ * REKORD; for (let j = 0; j < REKORD; j++) p.dane[b + j] = L.dane[a + j]; } }
     }
     for (const k in this.partie) { const p = this.partie[k], s = p.siatka; s.geometry.instanceCount = p.n; s.visible = p.n > 0; p.bufor.needsUpdate = true; this.stan.trojkaty += s.geometry.index.count / 3 * p.n; }
     this.stan.przebudowy++; this.stan.sektor = u.sektor;
