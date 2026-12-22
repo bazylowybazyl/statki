@@ -146,26 +146,16 @@ export function trasaWolna(a, punkty, kule) {
 }
 
 /**
- * Kule dla trasy a → b. Planeta z ringiem w płaszczyźnie gry (`ringZew` — promień za jego brzegiem) rośnie do tego
- * brzegu, gdy trasa zaczyna się i kończy poza ringiem, więc skok nie idzie przez miasto. Trasa z ringu albo spod niego
- * omija samą planetę.
- */
-export function kuleTrasy(kule, a, b) {
-  const poza = (p, k) => (p.x - k.x) ** 2 + (p.y - k.y) ** 2 + ((p.z || 0) - (k.z || 0)) ** 2 > k.ringZew ** 2;
-  return kule.map((k) => (k.ringZew > 0 && poza(a, k) && poza(b, k) ? { ...k, rOmin: k.ringZew } : k));
-}
-
-/**
  * Punkt dolotu do ciała `k` od strony punktu `skad` (fizyka): na prostej środek → skad, `odstep` za promieniem
- * omijania (poza kulą, atmosferą i płytą ringu), na wysokości z = 0 (płaszczyzna gry — środek ciała). Pod ringiem
- * w płaszczyźnie gry punkt leży `nadRingiem` metrów nad nią: dolot mija ring górą. Wynik { x, y, z }.
+ * omijania (poza kulą, atmosferą i płytą ringu), na wysokości z = 0 (płaszczyzna gry — środek ciała). Wynik
+ * { x, y, z }.
  */
 export function punktPrzyCiele(k, skad, odstep = TRASA.odstepDolotu) {
   let ux = skad.x - k.x, uy = skad.y - k.y;
   const l = Math.sqrt(ux * ux + uy * uy);
   if (l > 1e-6) { ux /= l; uy /= l; } else { ux = -1; uy = 0; }
-  const r = k.rOmin + odstep, z = k.nadRingiem || 0, p = Math.sqrt(r * r - z * z);
-  return { x: k.x + ux * p, y: k.y + uy * p, z };
+  const r = k.rOmin + odstep;
+  return { x: k.x + ux * r, y: k.y + uy * r, z: 0 };
 }
 
 /** Promień bryły ciała bez zapasu (kula z atmosferą albo płyta ringu; bez tych pól — 0,95 promienia omijania). */

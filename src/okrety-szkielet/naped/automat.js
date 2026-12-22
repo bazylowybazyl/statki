@@ -41,7 +41,7 @@ import {
   hypercruiseStopDistance, HC_SPOOL, HC_ACTIVE, HC_DROP, HC_IDLE
 } from '../../game/flight/hypercruise.js';
 import { hypercruiseLegSpool } from '../../data/driveModes.js';
-import { kuleTrasy, planujTrase, punktPrzyCiele, promienDoKuli, TRASA } from './trasa.js';
+import { planujTrase, punktPrzyCiele, promienDoKuli, TRASA } from './trasa.js';
 
 const DEG = Math.PI / 180;
 const zawin = (a) => { a %= 2 * Math.PI; if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -625,13 +625,14 @@ export class NapedGracza {
   _zacznijPodroz(s) {
     const c = this.cel;
     if (!c) return;
+    const strefy = this.przeszkody.length ? this.kule.concat(this.przeszkody) : this.kule;
     const cel = c.kula ? punktPrzyCiele(c.kula, s) : { x: c.x, y: c.y, z: c.z };
     // punkt celu w strefie okrętu (kukły) — wypchnięty na jej brzeg × 1,2 od strony celu (dolot nie w kadłub)
     for (const o of this.przeszkody) {
       const dx = cel.x - o.x, dy = cel.y - o.y, d = Math.sqrt(dx * dx + dy * dy);
       if (d < o.rOmin) { const k = (o.rOmin * 1.2) / (d > 1e-6 ? d : 1); cel.x = o.x + (d > 1e-6 ? dx : 0) * k; cel.y = o.y + (d > 1e-6 ? dy : -o.rOmin * 1.2) * (d > 1e-6 ? k : 1); }
     }
-    const trasa = this._trasaDo(s, cel);
+    const trasa = planujTrase({ x: s.x, y: s.y, z: s.z }, cel, strefy);
     this.podroz = { cel: { ...cel, nazwa: c.nazwa, id: c.id }, kula: c.kula || null, trasa, i: 0, etap: 'obrot', rodzaj: '', t0: this.czas,
       start: { x: s.x, y: s.y, z: s.z }, dystans: 0, skoki: 0 };
     let p = s, d = 0; for (const q of trasa) { d += Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z); p = q; }
@@ -640,17 +641,13 @@ export class NapedGracza {
     this._wybierzOdcinek(s);
   }
 
-  /** Trasa z miejsca okrętu do `cel` omijająca ciała i okręty sceny. */
-  _trasaDo(s, cel) {
-    return planujTrase({ x: s.x, y: s.y, z: s.z }, cel, kuleTrasy(this.kule, s, cel).concat(this.przeszkody));
-  }
-
   /** Trasa od nowa z BIEŻĄCEGO miejsca do celu podróży (po zatrzymaniu: ślizg i hamulec zostawiają okręt obok punktu
    *  trasy, a prosta stamtąd do następnego punktu mogłaby przeciąć kulę). */
   _przeplanuj(s) {
     const p = this.podroz;
     if (!p) return;
-    p.trasa = this._trasaDo(s, p.cel);
+    const strefy = this.przeszkody.length ? this.kule.concat(this.przeszkody) : this.kule;
+    p.trasa = planujTrase({ x: s.x, y: s.y, z: s.z }, p.cel, strefy);
     p.i = 0; p.trasaMig = null; p.przeplanowania = (p.przeplanowania || 0) + 1;
   }
 

@@ -11,9 +11,6 @@ import { PLANETY_LOTU, strefaBezSkal, ukladZLotem } from '../src/gra/planeta21/p
 import { CIALA_LOTU, KRES } from '../src/game/planeta21/uklad.js';
 import { createBeltWorld } from '../src/game/beltWorld.js';
 import { utworzUklad } from '../src/gra/uklad.js';
-import { podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni, PODEJSCIE_ZIEMI } from '../src/gra/stocznia/stanStoczni.js';
-import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
-import { punktOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 
 /** Wszystkie bryły układu ze strefami: Słońce, planety, Luna i pozostałe księżyce. */
 const bryly = (u) => [{ id: 'sun', x: u.SUN.x, y: u.SUN.y, r: CIALA_DUZE.sun.strefa },
@@ -88,35 +85,47 @@ test('duży układ: obraz, trasy i cele czytają te same ciała, start leży 400
   }
 });
 
-test('duży układ: ring Terra Novy stoi 350 km nad Ziemią, gra zaczyna się przed jego bramą, a kukły stoją dalej', () => {
-  for (const seed of [0, 7, 424242, ZIARNO_STARTU]) {
-    const u = zbudujDuzyUklad(seed), z = u.planets.find((p) => p.id === 'earth'), o = z.ringTN.plan.orbita, R = z.ladowanie.R;
-    assert.equal(o.r, R + 350000);
-    // kadłub ringu (od -22,1 do +15,1 km od osi) leży nad strefą lotu Ziemi, a jego miejsce jest zarezerwowane w strefie ciała
-    assert.ok(o.r - 22100 > R + KRES && z.ringTN.zew < R + z.ladowanie.strefa);
-    assert.equal(wyborStoczni({ dodaj: () => assert.fail('bez przełącznika') }, u), 'C');
-    const plan = ukladStoczni(wejscieStoczni(u, [], 'C')), srodek = { x: z.x, y: -z.y };
-    assert.deepEqual(plan.srodekRingu, srodek);
-    const odOsi = (p) => Math.hypot(p.x - srodek.x, p.y - srodek.y) - o.r;
-    assert.equal(podejsciaOrbity(u), PODEJSCIE_ZIEMI);
-    for (const { wartosc: id } of PODEJSCIE_ZIEMI.opcje) {
-      const p = plan.punkty.podejscia[id];
-      assert.ok(Number.isFinite(p.x + p.y + p.z + p.kurs) && Math.abs(odOsi(p)) < 22000, id);
-    }
-    const start = plan.punkty.podejscia[PODEJSCIE_ZIEMI.domyslna], s = miejsceStartu(u), port = z.ringTN.port;
-    // Atlas stoi za nabrzeżami, dziobem do bramy, a miejsce dolotu i kukły leżą na tej samej osi za nim
-    assert.ok(odOsi(start) > 15100 && odOsi(start) < 20000);
-    assert.ok(Math.abs(odOsi({ x: port.x, y: -port.y }) - 24000) < 1);
-    assert.ok(Math.abs(odOsi({ x: s.x, y: -s.y }) - 50000) < 1);
-    const kat = Math.atan2(start.y - srodek.y, start.x - srodek.x);
-    assert.ok(Math.abs(Math.cos(start.kurs - kat) + 1) < 1e-9);
-    assert.ok(Math.hypot(start.x - s.x, start.y + s.y) < 33000);
-    // R01 na dziennej stronie: punkt osi kanału widzi Słońce
-    const r01 = punktOrbity21(srodek, o, 0), dx = u.SUN.x - z.x, dy = -(u.SUN.y - z.y);
-    assert.ok((r01.x - srodek.x) * dx + (r01.y - srodek.y) * dy > 0);
+test('dzisiejszy układ: skały pasa nie wiszą nad gruntem Marsa i Ziemi w skali lotu ani w nim nie tkwią (audyt m1)', () => {
+  ustawGruboscPasa('cienki');
+  for (const tryb of ['mars', 'ziemia']) {
+    const u = ukladZLotem(ZIARNO_STARTU, 10, tryb), k = u.ladowanie, r = k.R + k.atm;
+    const pas = createBeltWorld({ planets: u.planets, sun: u.SUN, auToWorld: u.auInWorldUnits }), pole = pas.field;
+    const wStrefie = () => {
+      let n = 0;
+      pole.bands.forEach((pasmo, b) => pasmo.octaves.forEach(({ cell }, o) => {
+        for (let i = 0; i < 96; i++) {
+          const a = i / 48 * Math.PI, x = Math.floor((k.x + Math.cos(a) * k.R) / cell), y = Math.floor((k.y + Math.sin(a) * k.R) / cell);
+          for (const s of pole.cellRocks(b, o, x, y)) if (Math.hypot(s.x - k.x, s.y - k.y) < r) n++;
+        }
+      }));
+      return n;
+    };
+    assert.ok(wStrefie() > 0, tryb + ': bez wyłączenia skały są na wysokości gruntu');
+    pas.setExtraExclusions('ladowanie', strefaBezSkal(u));
+    assert.equal(wStrefie(), 0, tryb);
   }
 });
 
-test('duży układ: wybór startu nad gruntem zostawia gracza nad planetą, ring stoi zawsze', () => {
-  for (const [tryb, przyRingu] of [['wyl', true], ['ziemia', false], ['mars', false], ['marsSol', true], ['luna', false], ['ring', true]]) {
-    const u = zbudujDuzyUklad(ZIARNO_START
+test('duży układ: pas omija planety i księżyce, a pól jest tyle co przy ×10 (czas ładowania)', () => {
+  const u = zbudujDuzyUklad(ZIARNO_STARTU);
+  const pas = createBeltWorld({ planets: u.planets, sun: u.SUN, auToWorld: u.auInWorldUnits, ...u.pas });
+  pas.setExtraExclusions('ladowanie', strefaBezSkal(u));
+  for (const b of bryly(u).slice(1)) {
+    const r = b.r + 500;
+    for (let i = 0; i < 16; i++) {
+      const k = i * Math.PI / 8, f = i % 2 ? 0.999 : 0.5;
+      assert.ok(pas.field._excluded3D(b.x + Math.cos(k) * b.r * f, b.y + Math.sin(k) * b.r * f, 0, 50), b.id);
+    }
+    assert.ok(!pas.field._excluded3D(b.x + r * 1.2, b.y, r, 1) || b.id !== 'mars');
+  }
+  // pas główny leży poza układami Marsa i Jowisza bez wycinania
+  const au = u.auInWorldUnits, mars = u.planets.find((p) => p.id === 'mars'), jowisz = u.planets.find((p) => p.id === 'jupiter');
+  assert.ok(mars.orbitRadius + zasiegCiala('mars') < 35.5 * au);
+  assert.ok(jowisz.orbitRadius - zasiegCiala('jupiter') > 41.5 * au);
+  const x10 = zbudujUklad(ZIARNO_STARTU, { orbity: 10 });
+  const pas10 = createBeltWorld({ planets: x10.planets, sun: x10.SUN, auToWorld: x10.auInWorldUnits });
+  assert.ok(pas.occlusion.rows <= pas10.occlusion.rows * 1.01, `${pas.occlusion.rows} / ${pas10.occlusion.rows}`);
+  assert.equal(pas.lightConfig, u.pas.lightConfig);
+  const n = pas.field.familyPeaks().length, n10 = pas10.field.familyPeaks().length;
+  assert.ok(n < n10 * 1.2, `${n} / ${n10}`);
+});

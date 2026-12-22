@@ -10,7 +10,7 @@
 // Hak narzędzi `window.__gra.stocznia`: stan() — łuk, wymiary, punkty (wloty, doki, wąwóz), liczby obrazu; pokaz(wl).
 // ============================================================
 import { lukBramy21, najblizszaBrama21, sektorBramy21, sygnalWlotu21 } from '../../game/ringStocznia/bramy21.js';
-import { PODEJSCIE_C, podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
+import { PODEJSCIE_C, PODEJSCIE_21, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
 import { KAMERA_GRY, przelaczTryb } from '../kamera.js';
 import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js';
 import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
@@ -249,7 +249,7 @@ export const modulStoczni = {
           model: this.obraz.grupa.getObjectByName('RingStocznia:R01') };
         this.cienPortu(ctx);
       }
-      const lista = this.uklad.droga.orbita ? podejsciaOrbity(ctx.uklad) : PODEJSCIE_C;
+      const lista = this.uklad.droga.orbita ? PODEJSCIE_21 : PODEJSCIE_C;
       R.dodaj({ ...lista, przyZmianie: () => this.podejscie(ctx) });
       const tryb = R.dodaj({ ...KADR_RINGU, przyZmianie: v => {
         this.lotBrama = null;
@@ -258,7 +258,7 @@ export const modulStoczni = {
         przelaczTryb(ctx.kam, v === 'ujecia' ? 'wolna' : 'zablokowana');
       } });
       ctx.kam.ring = utworzKadrRingu(this.uklad, tryb);
-      if (startPrzyRingu(ctx.uklad)) await this.podejscie(ctx);
+      await this.podejscie(ctx);
     }
     // W tle reszty ładowania: karta liczy, gdy strona buduje materiały. Kurtyna czeka na koniec (`warmup.flush`).
     ctx.Core3D.warmup?.track(this.wypieczOdbicia(ctx));
@@ -331,7 +331,7 @@ export const modulStoczni = {
   },
 
   akcja(id, ctx) {
-    if (id !== 'scena.reset' || !this.uklad?.punkty.start || !startPrzyRingu(ctx.uklad)) return false;
+    if (id !== 'scena.reset' || !this.uklad?.punkty.start) return false;
     // Oba rozkazy w jednej kolejce workera. Nie zmieniamy pozy w lustrze fizyki.
     ctx.F.reset();
     this.podejscie(ctx);

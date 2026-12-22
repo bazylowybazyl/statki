@@ -33,6 +33,8 @@ export const PRZELACZNIK_OBROTU = Object.freeze({
   domyslna: 'dysze', tryb: 'naZywo'
 });
 
+/** [j.] punkt celu „Start (kukły)” na południe od pierwszej kukły (początku fizyki). */
+const ODSTEP_STARTU = 6000;
 
 const tekstV = (v) => (v >= 10000 ? `${(v / 1000).toFixed(v >= 1e5 ? 0 : 1)} tys. j/s` : `${Math.round(v)} j/s`);
 
@@ -55,7 +57,7 @@ export const modulNapedu = {
     this.ctx = ctx;
     this.kule = kuleFizyki(uklad, u);
     this.pas = pasFizyki(uklad, u);
-    this.cele = celePodrozy(uklad, u);
+    this.cele = celePodrozy(uklad);
     this.wybor = Math.max(0, this.cele.findIndex((c) => c.id === 'mars'));
     // skala orbit (podgląd `?orbity=N`): prędkości warpa i hipercruise'u × N w rdzeniu — czas podróży jak w N = 1
     await F.zdalna.rozkaz('naped', 'kule', this.kule, { x: this.pas.x, y: this.pas.y, r0: this.pas.r0, r1: this.pas.r1 }, { skala: uklad.skalaOrbit || 1 });
@@ -91,9 +93,8 @@ export const modulNapedu = {
       return { id: 'pas', nazwa: c.nazwa, x: q.x, y: q.y, z: 0 };
     }
     // start: początek fizyki = pierwsza kukła (rząd kukieł na północ, gracz startuje 1,7 tys. j. na południe) — punkt
-    // postoju `ODSTEP_STARTU` j. na południe od rzędu (dolot z pędem nie w kukły; trasa i tak omija ich strefy). Przy
-    // dużej Ziemi: przed bramą ringu Terra Novy.
-    if (c.punkt) return { id: c.id, nazwa: c.nazwa, ...c.punkt };
+    // postoju `ODSTEP_STARTU` j. na południe od rzędu (dolot z pędem nie w kukły; trasa i tak omija ich strefy)
+    if (c.id === 'start') return { id: 'start', nazwa: c.nazwa, x: 0, y: -ODSTEP_STARTU, z: 0 };
     return { id: c.id };
   },
 
