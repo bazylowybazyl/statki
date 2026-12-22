@@ -3,6 +3,7 @@
 import { Color } from 'three/webgpu';
 import { SHIP3D_MAT as M, SHIP3D_MAT_COUNT } from '../ships3d/meshBuilder3D.js';
 import { WeaponGlbPart } from '../ships3d/weapons/weaponGlb.js';
+import { PALETA_WIEZ_TN } from '../ships3d/weapons/wiezeTN.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 
 // Numery malowań wg sufiksu nazwy węzła (001, 002, …). Pierwsza wieża danego
@@ -13,6 +14,9 @@ const WIEZE = {
   pirateFang: { lakier: [0, 0, 1, 1, 2, 0, 0, 2], od: 16, promien: 3.16, odrzut: 4, powrot: 0.21,
     farby: ['piratBialy', 'piratCzerwonyCiemny', 'piratPancerzJasny'] }
 };
+
+// W palecie materiału wież farby pirackie stoją za farbami wież Terra Novy (wieze3D.js).
+const POCZATEK_FARB = SHIP3D_MAT_COUNT + PALETA_WIEZ_TN.length;
 
 export function paletaPiracka(d) {
   return d?.glb.partie.map(({ material }) => {
@@ -97,7 +101,7 @@ export function wiezaPiracka(d, model) {
           if (ruchoma) cel.position.push(v.x - model.trunnion[0], v.y - model.barrels[k][0], v.z - model.trunnion[1]);
           else cel.position.push(v.x, v.y, v.z);
           cel.normal.push(v.nx, v.ny, v.nz);
-          cel.mat.push(SHIP3D_MAT_COUNT + mat);
+          cel.mat.push(POCZATEK_FARB + mat);
         }
         cel.index.push(a);
       }
@@ -109,7 +113,7 @@ export function wiezaPiracka(d, model) {
 
 // Z daleka pozostaje sylwetka budowniczego z farbą tej samej barbety.
 export function dalekaPiracka(d, model, bliska) {
-  const slot = nazwa => SHIP3D_MAT_COUNT + d.glb.partie.findIndex(p => p.material.name === nazwa);
+  const slot = nazwa => POCZATEK_FARB + d.glb.partie.findIndex(p => p.material.name === nazwa);
   const stal = slot('stalCiemna'), dach = slot('piratBialy');
   const obudowy = WIEZE[model.family].farby.map((farba, nr) => {
     const g = model.parts.housing.build(), pas = slot(farba);

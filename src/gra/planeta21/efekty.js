@@ -5,22 +5,25 @@ import { naciskDysz } from './strugi.js';
 import { podwozieAtlasa } from '../../3d/okretySzkielet/podwozie3D.js';
 import { oplywAtlasa } from '../../3d/okretySzkielet/oplyw3D.js';
 import { rozstawPodpor } from '../../okrety-szkielet/przyziemienie.js';
+import { gestoscPowietrza } from '../../game/planeta21/uklad.js';
 
 // Ta sama interpolowana rama płyt co przy działach i dyszach. Po F9 oraz
 // po zmianie gracza obraz może być innym obiektem z tą samą definicją.
-export function efektyLadowania(core, okrety, k, pole) {
-  const przyKadlubie = new Group();
-  przyKadlubie.name = 'Atlas – lot atmosferyczny';
-  przyKadlubie.matrixAutoUpdate = false;
-  przyKadlubie.visible = false;
-  okrety.grupa.add(przyKadlubie);
-  const rozstaw = new Float64Array(12);
-  const podwozie = podwozieAtlasa(core, przyKadlubie, okrety.envMap, rozstaw);
-  const atlas = okrety.fiz.modele.atlas;
-  const gaz = atlas && oplywAtlasa(core, przyKadlubie, atlas);
+// `wspolne` — kilka planet w jednej grze: części przy kadłubie (podwozie, opływ) są jedne.
+export function efektyLadowania(core, okrety, k, pole, wspolne = null) {
+  function przyAtlasie() {
+    const przyKadlubie = new Group(), rozstaw = new Float64Array(12), atlas = okrety.fiz.modele.atlas;
+    przyKadlubie.name = 'Atlas – lot atmosferyczny';
+    przyKadlubie.matrixAutoUpdate = false;
+    przyKadlubie.visible = false;
+    okrety.grupa.add(przyKadlubie);
+    return { przyKadlubie, rozstaw, podwozie: podwozieAtlasa(core, przyKadlubie, okrety, rozstaw),
+      gaz: atlas && (wspolne || gestoscPowietrza(k) > 0) && oplywAtlasa(core, przyKadlubie, atlas) };
+  }
+  const { przyKadlubie, rozstaw, podwozie, gaz } = wspolne ? wspolne.wez('przy Atlasie', przyAtlasie) : przyAtlasie();
   const strugi = naciskDysz(k, pole, rozstaw);
-  const grunt = przyGruncie(strugi);
-  const wyrzut = podmuch(core, strugi);
+  const grunt = przyGruncie(strugi, pole.profil?.slady);
+  const wyrzut = podmuch(core, strugi, pole.profil?.slady);
   const doTeren = new Matrix4(), macierz = new Matrix4();
   let obrys;
   function wylacz() {
@@ -40,7 +43,7 @@ export function efektyLadowania(core, okrety, k, pole) {
     przyKadlubie.matrixWorldNeedsUpdate = true;
     if (przyKadlubie.visible) {
       podwozie(s);
-      gaz?.(s, czas, slonce);
+      if (gaz) gaz(s, czas, slonce);
     }
     if (s.nad < 8400) {
       // Od środka planety do ruchomej bazy terenu pod okiem. Wszystkie
@@ -58,5 +61,7 @@ export function efektyLadowania(core, okrety, k, pole) {
     if (s.nad < 4100) wyrzut.ustaw(moc, czas, slonce, planeta, doTeren);
     else wyrzut.zgas();
   }
-  return { ustaw, wylacz, ladowisko: grunt.kod };
+  return { ustaw, wylacz, ladowisko: grunt.kod, bezWody: wl => { strugi.ustawienia.bezWody = !!wl; },
+    /** Grunt i woda ustąpiły naprawdę (`src/3d/osrodek/`): dawny ślad barwny wraku, fala i obłok uderzenia milkną. */
+    pole: wl => { strugi.ustawienia.pole = !!wl; } };
 }

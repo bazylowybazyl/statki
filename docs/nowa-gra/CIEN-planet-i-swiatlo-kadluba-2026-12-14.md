@@ -153,3 +153,111 @@ niepotwierdzony). Do powtórzenia na cichej maszynie (`--swRundy 12`).
 7. Szerszy zasięg: planeta, chmury, poświata, księżyce, małe ciała — wariant powierzchni; ring i budowle liczą każde ciało.
 8. Testy: wybór ciał, ciągłość, łuna, krok świateł własnych, faza (płyta dwustronna, wachlarz), demo bez nowego wyglądu;
    `gra-zrzuty` sprawdza `trybCieniCial3D().przedTrybem === 0`.
+
+## Runda 4 (2026-12-22) — odbicia otoczenia na płytach
+
+DECYZJA UŻYTKOWNIKA 2026-12-22: „Mocniejsze”. Łuna × 3 jest stałą (`SWIATLO_KADLUBA.envOdb` i `envRozpr` = 3, płyty i wieże nowego
+wyglądu). Przełącznik F2 i dwa pozostałe warianty wyszły z gry. Dawną siłę do porównań daje w narzędziach
+`__gra.swiatlo.ustaw({ nastawy: { envOdb: 1, envRozpr: 1 } })`, obraz bez odbić: obie nastawy 0.
+
+### Co było zepsute
+- `3da2765f` (13.12, 21:10) dał płytom mapę otoczenia, a `894bf9b5` (23:14, „graf raz na rodzaj”) wprowadził kopię materiału na
+  okręt przez `clone()`, który w three r183 nie przenosi `envMap`. Od tej chwili płyty niczego nie odbijały; mapę miały
+  tylko wieże. Słowa użytkownika „nie ma żadnych refleksji” padły następnego dnia, a rundy 1–3 (nastawy „kosmosu”, pary
+  „dawny / nowy”) powstały na płytach bez odbić. „Dawny wygląd” z F2 też był bez swojego jasnego nieba.
+- Samo przepisanie pól nie wystarcza: klucz programu three nie rozróżnia map, więc oba wyglądy rysowałyby mapę tego, który
+  skompilował się pierwszy (sprawdzone w Node i na karcie).
+
+### Naprawa
+- `klonZHakami` przenosi wszystkie zwykłe pola materiału; numer mapy jest w kluczu programu płyt (`osobneMapy`). Jeden graf na
+  wygląd, zero budów na okręt. Okręty dodane w biegu (sześć modeli, oba wyglądy, odbicia wł. / wył.): 0 pipeline'ów w klatce.
+- Numer mapy także u wież dokładał 106 budów: wpis rozgrzewki „drugi wygląd” 32 ms → 10 276 ms procesora na ekranie ładowania.
+  Dlatego w tej rundzie wieże go nie dostały. Później tego samego dnia zeszły do jednej budowy na wygląd i odbijają swoje niebo
+  (`LADOWANIE-wieze-2026-12-22.md`).
+- Do wyboru były w F2 trzy warianty: łuna × 1, × 3 i bez odbić. „Bez” dawało obraz identyczny co do piksela z programem bez mapy
+  (ta sama zatrzymana klatka, 0 pikseli różnicy).
+
+### Ile to zmienia (1920 × 1080, pełne słońce, kamera ku Słońcu; tylko piksele zmienione o więcej niż 3 / 255)
+
+| okręt | łuna × 3 (wybrana): zmienione piksele | średnia zmiana | największa | łuna × 1: zmienione piksele | średnia zmiana | dawny wygląd: średnia zmiana |
+|---|---|---|---|---|---|---|
+| Atlas | 8,8% | 11,4 | 141 | 4,4% | 5,8 | 33 |
+| Bellator | 18,5% | 14,9 | 166 | 13,1% | 6,6 | 55 |
+| pancernik Marsa | 14,6% | 14,8 | 214 | 8,0% | 7,4 | — |
+| jacht | 10,6% | 21,7 | 160 | 8,3% | 9,9 | — |
+| Aquila | 12,6% | 15,9 | 228 | 9,4% | 6,8 | — |
+| „Mars” | 10,5% | 18,5 | 232 | 5,4% | 11,6 | — |
+
+- Najbardziej widać zmianę w cieniu własnym kadłuba (szalupy jachtu, spód pancernika Marsa).
+- W umbrze Ziemi 0 pikseli różnicy na każdym z czterech okrętów (mapa × wypełnienie z cienia ciał).
+- Kierunek łuny: przyrost jasności Atlasa największy przy kamerze zwróconej ku Słońcu ± 45°, o połowę mniejszy z boku i od Słońca;
+  przy elewacji światła 30° przesuwa się ku bardziej płaskiemu widokowi (z 60° na 75° od pionu).
+- Ludzie na jachcie: mapa zmieniłaby ich średnio o 0,6–2 / 255 przy łunie × 3 (× 1: 0,2–0,7), na oko nic, i o 8–16 / 255 w dawnym wyglądzie.
+  Zostają bez niej.
+- Skrzydła, klapy i podwozie Atlasa (`podwozie3D.js`) odbijały na stałe jasne niebo „studio”, bez obrotu za Słońcem. Przy łunie × 3
+  zrobiły się jaśniejsze średnio o 13–17 / 255. Dostały „kosmos” (w obu wyglądach kadłuba) i wspólny `SwiatOkretow3D.obrotOtoczenia`,
+  są teraz o 6–8 / 255 ciemniejsze niż przed 22.12 (lot nad Doliną Nery, trzy kadry). Wieże też nie obracały łuny, biorą ten sam obiekt.
+
+### Koszt karty (RTX 5080, 5120 × 1440, ta sama zatrzymana klatka, warianty na zmianę, 24 próbki; dolny kwartyl / mediana, ms)
+
+| kadr | z odbiciami | program bez mapy | różnica |
+|---|---|---|---|
+| Atlas na pół szerokości, z przebiegiem głębi (`glebiaKadluba.js`) | 1,58 / 1,74 | 1,53 / 1,69 | 0,05 |
+| to samo bez przebiegu głębi | 2,32 / 2,49 | 2,22 / 2,28 | 0,1–0,2 |
+| kamera gry, domyślny zoom | 1,11 / 1,20 | 1,10 / 1,20 | poniżej szumu |
+
+Siła łuny nie zmienia kosztu: mapa jest czytana tak samo przy × 1, × 3 i 0.
+
+Narzędzie: `node scripts/webgpu/gra-zrzuty.mjs --sceny odbicia [--swKoszt 1] [--odOkrety atlas,bellator]`.
+
+## Runda 5 (2026-12-22): lampy okrętów Marsa
+
+### Co było zepsute
+- Gra rozpoznawała lampy po nazwach materiałów Terra Novy i piratów. Cztery modele Marsa mają nazwy „Mars • …”, więc ich lista lamp była
+  pusta: w cieniu planety kadłub zostawał czarny, a w słońcu lampy świeciły pełną mocą.
+
+### Naprawa
+- „Mars • bialy” i „Mars • led” to lampy, „Mars • okno” to okna. „Mars • lod” to na częściach silnika ramka dyszy, a na mniejszych okrętach
+  także lampki mostka i burt (8 obiektów pancernika, 7 niszczyciela, 11 fregaty): lampki mają własny wpis PBR, dysze zostały przy swoim.
+- Same nazwy nie wystarczały. Lampy Marsa to zamknięte kostki, więc suma normalnych jest zerem i światło stawało w przypadkowym miejscu,
+  a najwyższa waga czerwonych diod i lamp pod dnem zajmowała budżet 32 lamp. Stąd kierunek na zewnątrz kadłuba i kolejność według luminancji.
+
+### Ile światła trafia w widoczne powierzchnie
+Podgląd na procesorze (ta sama siatka świateł, średnia z czterech widoków pod 45°): średnia luminancja kadłuba i część kadłuba w świetle.
+
+| klasa | odpowiednik | Mars: same nazwy | Mars: w grze |
+|---|---|---|---|
+| superkapitał | Atlas 0,006 / 4%, Aquila 0,022 / 10% | 0,004 / 3% | 0,015 / 11% |
+| pancernik | Bellator 0,010 / 7% | 0,006 / 4% | 0,012 / 7% |
+| niszczyciel | Hasta 0,038 / 18% | 0,008 / 6% | 0,019 / 14% |
+| fregata | Custos 0,058 / 28% | 0,017 / 13% | 0,045 / 27% |
+
+### Sprawdzone w grze (ta sama zatrzymana klatka, dawny i nowy stan lamp)
+- Słońce: zmienia się 0,5–3,7% pikseli, wszystkie na ciemniejsze (lampy i ich poświata). Rdzenie dysz w cieniu: mediana różnicy 0 / 255.
+- Wyłączenie okrętu gasi wszystkie lampy i ich światło, rozruch zapala je falą. Pipeline'y w klatce: 0.
+- Pozostałe osiem okrętów ma te same listy lamp, wpisy PBR i numery materiałów wierzchołków co przed zmianą.
+- Moc świateł zostaje 14, jedna liczba dla wszystkich flot (decyzja użytkownika 2026-12-22; do wyboru były 14, 22 i 30).
+
+## Runda 6 (2026-12-22): akcenty wież na zasilaniu okrętu
+
+- Wyłączony okręt gasił okna i lampy, a kreski Valkyrie, pierścienie laserów i lampki dział paliły się dalej: wieże nie czytały zasilania.
+- Jasność akcentów wieży to teraz jasność lampy kadłuba w tym samym miejscu (`ZasilanieObrazu.mocObwodu`). Jedzie w ostatniej liczbie
+  macierzy instancji, więc nie ma nowego atrybutu, a shader wież dalej buduje się raz na wygląd kadłuba.
+
+Świecące piksele wież na wyłączonym okręcie w pełnym cieniu Ziemi (kadr 1600 × 900, ta sama zatrzymana klatka; liczą się piksele
+jaśniejsze niż na kadrze bez wież):
+
+| okręt | przed | po |
+|---|---|---|
+| M-07 (Mars) | 6281 | 0 |
+| supercapital Marsa | 555 | 0 |
+| Bellator | 12337 | 0 |
+| Aquila | 20 | 0 |
+| Atlas | 141 | 0 |
+| Iron Skull (wieże bez świecących farb) | 0 | 0 |
+
+- W pracy moduł sprzed zmiany i nowy dają ten sam obraz: 0 pikseli różnicy w dziewięciu kadrach (siedem w cieniu, dwa w słońcu). Po rozruchu
+  0 w trzech kadrach, w czwartym 4 piksele o 1/255 w dymie zapłonu, poza wieżami.
+- Dawny wygląd kadłuba (przełącznik F2) w trzech kadrach: w pracy 0 pikseli różnicy, na wyłączonym 0 świecących. Ciemne są też wieże
+  zniszczonego okrętu (0) i oderwane od pracującego: ich obudowy oświetlają lampy kadłuba, akcenty nie świecą.
+- Pipeline'y skompilowane w klatce po całym cyklu na siedmiu okrętach: 0. Klatka 183 wież na procesorze: około 130 µs przed i po.

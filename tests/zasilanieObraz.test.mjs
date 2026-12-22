@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group } from 'three/webgpu';
-import { ZasilanieObrazu } from '../src/3d/okretySzkielet/zasilanie.js';
+import { BackSide, Group, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu';
+import { ZasilanieObrazu, kanalSwiatla } from '../src/3d/okretySzkielet/zasilanie.js';
 import { DyszeObraz, DyszeOkretu } from '../src/3d/okretySzkielet/dysze3D.js';
 import { ObrazRakiet } from '../src/gra/walka/smugiRakiet.js';
 import { DYSZE_MODELI } from '../src/okrety-szkielet/modele.js';
@@ -43,6 +43,37 @@ test('fala światła od reaktora, grupy okien, świetlówki, nawigacja, awaryjne
   assert.equal(z.kadlub.z + z.dym + z.struga, 0);
 });
 
+test('Mars — ramka i wnętrze szczeliny gasną z silnikiem, światła mniejszych okrętów są niezależne', () => {
+  for (const nazwa of ['Mars • lod', 'Mars • dysza']) {
+    assert.equal(kanalSwiatla(nazwa, 'supercapital-mars'), kanalSwiatla('atlasZar'));
+    assert.equal(kanalSwiatla(nazwa, 'fregata-mars'), 0);
+  }
+});
+
+test('strugi dysz mają objętość wzdłuż każdej osi i próbkują gaz w perspektywie', () => {
+  const obraz = new DyszeObraz(4);
+  obraz.doRozgrzewki();
+  const mesh = obraz.siatka;
+  mesh.geometry.computeBoundingBox();
+  const { min, max } = mesh.geometry.boundingBox;
+  for (const os of ['x', 'y', 'z']) assert.ok(min[os] < 0 && max[os] > 0);
+  assert.equal(mesh.material.side, BackSide, 'jeden fragment na promień także z wnętrza strugi');
+  assert.ok(mesh.material.depthTest && !mesh.material.depthWrite);
+  const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
+  const renderer = new WebGPURenderer({ canvas });
+  renderer.hasFeature = () => false;
+  renderer.highPrecision = true;
+  const b = renderer.backend.createNodeBuilder(mesh, renderer);
+  b.material = b.context.material = mesh.material;
+  b.scene = new Scene();
+  b.camera = new PerspectiveCamera();
+  b.build();
+  assert.match(b.vertexShader, /modelViewMatrix/);
+  assert.match(b.fragmentShader, /texture_3d/);
+  assert.match(b.fragmentShader, /for\s*\([^}]+textureSampleLevel/);
+  assert.match(b.fragmentShader, /@builtin\(\s*frag_depth\s*\)/, 'głębia wejścia w gaz');
+});
+
 test('Atlas w locie: pięć wylotów, dym bez rakiet, pauza, błysk, ciąg, gaszenie i oderwanie', { skip: !saDaneOkretow }, async () => {
   const d = await daneModelu('atlas'), M = d.M, poza = new Float32Array(M.n * POZA_FLOAT);
   for (let b = 0; b < poza.length; b += POZA_FLOAT) poza[b] = poza[b + 5] = poza[b + 10] = 1;
@@ -58,7 +89,7 @@ test('Atlas w locie: pięć wylotów, dym bez rakiet, pauza, błysk, ciąg, gasz
     Object.assign(ok.engineIgn, { state, t });
     z.ustaw(ok, dy.ciag);
     rama.pos[0] = czas * 2000;
-    obraz.poczatek(cam.przod, ...rama.pos);
+    obraz.poczatek(...rama.pos);
     obraz.dodaj(dy, rama, czas);
     obraz.koniec();
     r.przedRenderem(czas, 0, cam);
@@ -81,11 +112,13 @@ test('Atlas w locie: pięć wylotów, dym bez rakiet, pauza, błysk, ciąg, gasz
   const zaplon = z.faza.w;
   assert.equal(obraz.nDym, 0);
   assert.ok(z.blysk > 0.3 && obraz.n === 5);
+  for (let i = 0; i < obraz.n; i++) assert.equal(obraz.geo.getAttribute('iJetG').getW(i), 1, 'okrągłe wyloty Atlasa');
   klatka(ENGINE_RUNNING, 0, 2.2);
   const dl = obraz.dane[3], jalowy = z.faza.w;
   for (let i = 0; i < 30; i++) dy.steruj({ pion: 0, bok: 0, obrot: 0, glowny: 1 }, 1 / 60);
   klatka(ENGINE_RUNNING, 0, 2.7);
   assert.ok(jalowy * 40 > 1 && jalowy < z.faza.w && z.faza.w < zaplon, 'żar ponad progiem bloomu, pełny ciąg, rozbłysk');
+  assert.ok(z.faza.w * 40 < 5, 'żar pięciu wylotów Atlasa nie zalewa rufy przy pełnym ciągu');
   assert.ok(obraz.dane[3] > 4 * dl);
   ok.stan.stan[dy.glowne[0].plyta] = 1;
   klatka(ENGINE_SHUTDOWN, 0.4, 3.1);

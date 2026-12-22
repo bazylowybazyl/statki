@@ -77,10 +77,12 @@ function stopa() {
   return b;
 }
 
-export function podwozieAtlasa(core, grupa, envMap, podpory) {
+/** `okrety` — `SwiatOkretow3D`: niebo „kosmos” i obrót łuny za Słońcem, te same co na płytach nowego wyglądu. */
+export function podwozieAtlasa(core, grupa, okrety, podpory) {
   const material = widokWAtmosferze(zastosujSwiatloKadluba(
     createShipMaterial({panelW:28,panelH:14,name:'Atlas – mechanizacja'}), {tag:'klapy'}));
-  material.envMap = envMap;
+  material.envMap = okrety.envMapNowy;
+  material.envMapRotation = okrety.obrotOtoczenia;
   const siatki = [];
   function partia(model, n) {
     const mesh = new THREE.InstancedMesh(model.toGeometry(THREE),material,n);

@@ -23,6 +23,7 @@ import { IndeksPlyt } from './indeksPlyt.js';
 import { indeksyZlomu, ZlomOkretu } from './zlom.js';
 import { Fn, attribute, cameraProjectionMatrix, clamp, renderGroup, cross, dFdx, dFdy, positionView, normalView, screenSize, smoothstep, tan, cos, dot, float, hash, int, length, max, min, mix, mx_noise_float, normalGeometry, normalLocal, normalize, positionGeometry, select, sin, storage, uniform, varying, vec3, vec4 } from 'three/tsl';
 import { SWIATLO_KADLUBA, klonZHakami, zastosujSwiatloKadluba } from './swiatloKadluba.js';
+import { GlebiaKadluba, materialGlebi, niezmiennaPozycja } from './glebiaKadluba.js';
 import { LOT_FLOAT, POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
 import { LUK } from '../../okrety-szkielet/plyty/mocowania.js';
 import { zUgieciem, uniformyDrganObiektu } from './drganiaTSL.js';
@@ -33,6 +34,8 @@ import { odczytajLod, poziomDetalu, odczytajMaske, podpisIndeksu, indeksPosredni
 import { ZasilanieObrazu, emisjaZasilana, kanalSwiatla } from './zasilanie.js';
 import { SzybyOkretu, danePodzialu, rozdzielIndeks, szklaModelu, wydzielSzyby, zasobSzyb } from './szybyOkretu.js';
 import { materialSzkla } from '../szklo/szkloTSL.js';
+import { KLASA_SZKLA } from '../../okrety-szkielet/plyty/szklo.js';
+import { KawalkiModelu, PulaSzkla, pekniecieTSL, podzielWWorkerze, pozycjaKawalka } from './odlamkiSzyb.js';
 
 const VEC4_NA_OBIEKT = POZA_FLOAT / 4;
 const VEC4_LOTU = LOT_FLOAT / 4;
@@ -91,7 +94,8 @@ export class ZasobyPlyt {
     this.u = {
       kadlub: uniform(0).onObjectUpdate(({ object }) => object?.userData?.bezOdlamkow ? 1 : 0),
       bazaOb: zObiektu('bazaOb', 0), bazaMat: zObiektu('bazaMat', 0), t: zObiektu('t', 0),
-      rmT: zObiektu('rmT', new THREE.Matrix3()), pm: zObiektu('pm', new THREE.Vector3())
+      rmT: zObiektu('rmT', new THREE.Matrix3()), pm: zObiektu('pm', new THREE.Vector3()),
+      bazaSzkla: zObiektu('bazaSzkla', -1), naglowki: zObiektu('naglowki', 0), bazaKaw: zObiektu('bazaKaw', 0)   // podział szyb (`odlamkiSzyb.js`)
     };
     this.drg = uniformyDrganObiektu();
     // DWA materiały bazowe na JEDNYM grafie (hak światła kadłuba — `swiatloKadluba.js`): dawny (mapa otoczenia dema)
@@ -99,8 +103,11 @@ export class ZasobyPlyt {
     // (oba w rozgrzewce), resztę różnic robią uniformy. Bez `envMapNowy` — oba z tą samą mapą. Bez nowego wyglądu (dema) —
     // jeden materiał, graf jak przed zmianą (bez haka).
     const mb = this._materialBazowy();
+    /** Przebieg głębi z bliska (`glebiaKadluba.js`), tylko gra. Rusza, gdy rozgrzewka skończy jego pipeline'y. */
+    this.materialGlebi = this.nowyWyglad ? materialGlebi(niezmiennaPozycja(mb).positionNode) : null;
+    this.glebiaGotowa = false;
     if (this.nowyWyglad) {
-      this.materialDawny = zastosujSwiatloKadluba(mb, { tag: 'plyty', flagaLampy: this.flagaLampy, maskaKrawedzi: this.maskaKrawedzi });
+      this.materialDawny = zastosujSwiatloKadluba(mb, { tag: 'plyty', flagaLampy: this.flagaLampy, maskaKrawedzi: this.maskaKrawedzi, osobneMapy: true });
       if (envMap) { this.materialDawny.envMap = envMap; this.materialDawny.envMapIntensity = envMapIntensity; }
       this.material = klonZHakami(this.materialDawny);
       this.material.name = 'statkiSzkielet/plyty (nowy)';
@@ -143,17 +150,20 @@ export class ZasobyPlyt {
   pbrDla(klucz, partie, szkla = null) {
     let p = this.pbrModelu.get(klucz);
     if (p) return p;
-    const baza = this.nPbr, n = partie.length * WEKTORY_NA_MATERIAL;
+    // lampki Marsa dzielą materiał z ramkami dysz: własny wpis za materiałami modelu (numery materiałów zgodne z plikami LOD)
+    const dysze = partie.findIndex((P) => nazwaSwiecenia(P.material?.name || '') !== (P.material?.name || ''));
+    const wpisy = dysze < 0 ? partie : [...partie, { material: { ...partie[dysze].material, name: nazwaSwiecenia(partie[dysze].material.name) } }];
+    const baza = this.nPbr, n = wpisy.length * WEKTORY_NA_MATERIAL;
     if (baza + n > this.capPbr) throw new Error(`płyty: pula PBR pełna (${this.capPbr})`);
     const A = this.atrPbr.array, emisyjne = [];
-    partie.forEach((P, m) => {
+    wpisy.forEach((P, m) => {
       const gm = P.material, pbr = gm.pbrMetallicRoughness || {};
       const bc = pbr.baseColorFactor || [0.6, 0.6, 0.6, 1];
       const em = gm.emissiveFactor || [0, 0, 0];
       const es = gm.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
       // trzeci wektor: x — emisja „lampy / okna” (przygasza się w pełnym słońcu — `emisjaDzien`, nowy wygląd; żar nie)
       const lampa = LAMPY_MATERIALY[gm.name] ? 1 : 0;
-      A.set([bc[0], bc[1], bc[2], pbr.metallicFactor ?? 0, em[0] * es, em[1] * es, em[2] * es, pbr.roughnessFactor ?? 0.6, lampa, kanalSwiatla(gm.name), 0, 0], (baza + m * WEKTORY_NA_MATERIAL) * 4);
+      A.set([bc[0], bc[1], bc[2], pbr.metallicFactor ?? 0, em[0] * es, em[1] * es, em[2] * es, pbr.roughnessFactor ?? 0.6, lampa, kanalSwiatla(gm.name, klucz), 0, 0], (baza + m * WEKTORY_NA_MATERIAL) * 4);
       emisyjne.push(em[0] + em[1] + em[2] > 0);
       // szyba: barwa = odcień, metal = przydymienie, dalej chropowatość, siła i sufit odbicia (`_materialSzyb`)
       const sz = szkla?.[m];
@@ -161,7 +171,7 @@ export class ZasobyPlyt {
     });
     this.nPbr += n;
     zbierzZakresy(this.atrPbr, baza * 4, n * 4);
-    p = { baza, emisyjne };
+    p = { baza, emisyjne, dysze };
     this.pbrModelu.set(klucz, p);
     return p;
   }
@@ -188,6 +198,7 @@ export class ZasobyPlyt {
       const n = P.pos.length / 3;
       pos.set(P.pos, w0 * 3); nor.set(P.nor, w0 * 3); col.set(P.col, w0 * 4); skA.set(P.skinA, w0 * 4); skB.set(P.skinB, w0 * 4);
       for (let k = 0; k < n; k++) obj[w0 + k] = P.obj[k] + m * OBJ_MAT;
+      if (m === pbr.dysze) wydzielLampki(obj.subarray(w0, w0 + n), pbr, d.M.nazwa);
       const I = szkla?.[m] ? [] : P.idxP0 || P.idx;
       for (let t = 0; t < I.length; t += 3) {
         if (ukryte && ukryte.has(P.obj[I[t]])) continue;
@@ -215,9 +226,12 @@ export class ZasobyPlyt {
     const S = szkla && wydzielSzyby(partie, szkla, ukryte, OBJ_MAT);
     const podzial = T ? new IndeksPlyt(S ? danePodzialu(T, S.mapa, false) : T, nOb, OBJ_MAT) : null;
     podzial?.ustawGeometrie(g);
-    g0 = { geo: g, lod: {}, podzial, naprawa, pbr, lampy: lampyModelu(partie, ukryte), faza: null, siatki: new Set() };
+    g0 = { geo: g, lod: {}, podzial, naprawa, pbr, lampy: lampyModelu(partie, ukryte, d.M.nazwa, d.obrys), faza: null, siatki: new Set() };
     if (zlom) { g0.zlom = zlom; g0.odlamki = new Set(); }
-    if (S) { g0.szkla = szkla; g0.szyby = zasobSzyb(nowaGeometria(S.G, null), T && danePodzialu(T, S.mapa, true), nOb, OBJ_MAT); }
+    if (S) {
+      g0.szkla = szkla; g0.szyby = zasobSzyb(nowaGeometria(S.G, null), T && danePodzialu(T, S.mapa, true), nOb, OBJ_MAT);
+      if (!opcje.lod) this._podzielSzyby(g0.szyby, S.G, d.M, nOb);
+    }
     // Indeks sprzed zmian podziału jest potrzebny tylko do nadejścia maski z pliku.
     if (this.nowyWyglad || opcje.lod) {
       g0.indeksLod = G.idx;
@@ -249,6 +263,7 @@ export class ZasobyPlyt {
       return;
     }
     const dane = odczytajLod(ab, d, OBJ_MAT);
+    if (g0.pbr.dysze >= 0) wydzielLampki(dane.obj, g0.pbr, d.M.nazwa);
     // szyby z LOD do własnego rysunku; na LOD 2 (kilkadziesiąt pikseli) wypadają i wnętrze widać wprost
     const podzielony = g0.szkla ? rozdzielIndeks(dane.idx, dane.obj, g0.szkla, OBJ_MAT) : null;
     if (podzielony) dane.idx = podzielony.reszta;
@@ -284,15 +299,38 @@ export class ZasobyPlyt {
     Object.assign(g0.faza, stat, { gotowa: true, msPodmiany: Math.round(performance.now() - t0) });
   }
 
+  /** Punkty podziału i kawałki szyb wszystkich modeli (`odlamkiSzyb.js`), tworzone przy pierwszym szkle. */
+  get pulaSzkla() { return this._pulaSzkla ||= new PulaSzkla(); }
+
+  /** Tafle, które się tłuką (klasa `szyba`), pocięte na odłamki w workerze; do wyniku stłuczona szyba po prostu znika. */
+  _podzielSzyby(zasob, G, M, nOb) {
+    const tylko = Uint8Array.from({ length: nOb }, (_, o) => (M.klasa?.[o] === KLASA_SZKLA ? 1 : 0));
+    if (!tylko.includes(1)) return;
+    podzielWWorkerze({ G: { pos: G.pos, nor: G.nor, skA: G.skA, skB: G.skB, obj: G.obj, idx: G.idx }, nOb, objMat: OBJ_MAT, tylko }, (R) => {
+      const K = new KawalkiModelu(R, this.pulaSzkla);
+      if (K.baza < 0) { console.warn('[szyby] pula podziałów pełna — model bez odłamków'); return; }
+      zasob.kawalki = K;
+      for (const s of zasob.okrety) s.podepnijKawalki();
+    });
+  }
+
   /** Szkło okrętów: graf raz, przy pierwszym modelu z szybami; liczby rodzaju szkła z puli PBR, ruch jak płyty. */
   get materialSzyb() {
-    if (this._szyby) return this._szyby;
+    return this._szyby ||= this._szklo('statkiSzkielet/szyby', this._pozycja(false), pekniecieTSL(this, OBJ_MAT));
+  }
+
+  /** To samo szkło na kawałkach stłuczonych tafli. */
+  get materialKawalkow() {
+    return this._kawalki ||= this._szklo('statkiSzkielet/odłamki szyb', pozycjaKawalka(this, OBJ_MAT), pekniecieTSL(this, OBJ_MAT, true));
+  }
+
+  _szklo(nazwa, pozycja, pekniecie) {
     const mat = int(attribute('obj', 'float')).div(OBJ_MAT).mul(WEKTORY_NA_MATERIAL).add(int(this.u.bazaMat));
     const v = (i, nazwa) => varying(this.wezelPbr.element(mat.add(i)), nazwa).setInterpolation('flat');
     const a = v(0, 'vSzybaA'), b = v(1, 'vSzybaB'), c = v(2, 'vSzybaC');
-    const m = this._szyby = materialSzkla({ nazwa: 'statkiSzkielet/szyby', L: uniform(this.slonce).setGroup(renderGroup),
-      odcien: a.xyz, przydymienie: a.w, chropowatosc: b.w, sila: c.z, sufit: c.w, widok: widokWAtmosferze });
-    m.positionNode = this._pozycja(false);
+    const m = materialSzkla({ nazwa, L: uniform(this.slonce).setGroup(renderGroup),
+      odcien: a.xyz, przydymienie: a.w, chropowatosc: b.w, sila: c.z, sufit: c.w, pekniecie, widok: widokWAtmosferze });
+    m.positionNode = pozycja;
     m.uniforms = {};
     return m;
   }
@@ -537,12 +575,30 @@ function fazaWWorkerze(z, gotowe) {
  * z emisji, waga = jasność × rozmiar. Raz na model; najwyżej `LAMPY_NA_MODEL` najmocniejszych (w biegu poza z pozy płyty —
  * `swiatlaWlasne.js`). Czyste (bez three) — test.
  */
-export const LAMPY_MATERIALY = Object.freeze({ lampaBiala: 'lampa', okno: 'okno', oknoPirat: 'okno', lampaCzerwona: 'lampa', lampaZielona: 'lampa' });
+export const LAMPY_MATERIALY = Object.freeze({ lampaBiala: 'lampa', okno: 'okno', oknoPirat: 'okno', lampaCzerwona: 'lampa', lampaZielona: 'lampa',
+  'Mars • bialy': 'lampa', 'Mars • led': 'lampa', 'Mars • okno': 'okno', 'Mars • lampka': 'okno' });
 export const LAMPY_NA_MODEL = 48;
-export function lampyModelu(partie, ukryte = null) {
+/**
+ * Nazwa świecenia obiektu. Błękit „Mars • lod” to na częściach silnika ramka dyszy (żar), a na reszcie okrętu lampki
+ * mostka i burt: `Mars • lampka`. Pozostałe materiały mają tę samą nazwę na każdym obiekcie.
+ */
+export const nazwaSwiecenia = (material = '', obiekt = '') => (material === 'Mars • lod' && !obiekt.startsWith('czesc__silnik') ? 'Mars • lampka' : material);
+/** Obiekty `obj` (obiekt + materiał · OBJ_MAT) z lampkami w materiale dysz → wpis PBR lampek (ostatni wpis modelu). */
+function wydzielLampki(obj, pbr, nazwy) {
+  const o1 = pbr.dysze * OBJ_MAT, ile = (pbr.emisyjne.length - 1 - pbr.dysze) * OBJ_MAT;
+  const lampka = nazwy.map((n) => nazwaSwiecenia('Mars • lod', n) !== 'Mars • lod');
+  for (let k = 0; k < obj.length; k++) if (lampka[obj[k] - o1]) obj[k] += ile;
+}
+/** Kierunek na zewnątrz kadłuba w punkcie p (rama P0): normalna elipsoidy o wymiarach okrętu `o` (`obrys`). */
+function naZewnatrz(p, o) {
+  const a = Math.max(-o.x0, o.x1), b = Math.max(-o.y0, o.y1), c = (o.z1 - o.z0) / 2;
+  const n = [p[0] / (a * a), p[1] / (b * b), p[2] / (c * c)], l = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) || 1;
+  return n.map((v) => v / l);
+}
+export function lampyModelu(partie, ukryte = null, nazwy = null, obrys = null) {
   const out = [];
   partie.forEach((P, m) => {
-    const nazwa = P.material?.name || '';
+    const material = P.material?.name || '', nazwa = nazwaSwiecenia(material);
     const rodzaj = LAMPY_MATERIALY[nazwa];
     if (!rodzaj) return;
     const gm = P.material, em = gm.emissiveFactor || [0, 0, 0];
@@ -552,6 +608,7 @@ export function lampyModelu(partie, ukryte = null) {
     for (let k = 0; k < n; k++) {
       const o = P.obj[k];
       if (ukryte && ukryte.has(o)) continue;
+      if (nazwa !== material && nazwy && nazwaSwiecenia(material, nazwy[o]) !== nazwa) continue;   // ramka dyszy
       let a = ob.get(o);
       if (!a) { a = { s: [0, 0, 0], nn: [0, 0, 0], lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], c: 0 }; ob.set(o, a); }
       for (let q = 0; q < 3; q++) {
@@ -565,10 +622,15 @@ export function lampyModelu(partie, ukryte = null) {
       const dx = a.hi[0] - a.lo[0], dy = a.hi[1] - a.lo[1], dz = a.hi[2] - a.lo[2];
       const rozm = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const nl = Math.sqrt(a.nn[0] * a.nn[0] + a.nn[1] * a.nn[1] + a.nn[2] * a.nn[2]) || 1;
-      const kol = [em[0] * es, em[1] * es, em[2] * es];
-      const jas = Math.max(kol[0], kol[1], kol[2]);
-      out.push({ obj: o, mat: m, rodzaj, nazwa, x: a.s[0] / a.c, y: a.s[1] / a.c, z: a.s[2] / a.c,
-        nx: a.nn[0] / nl, ny: a.nn[1] / nl, nz: a.nn[2] / nl, rozm, kol, waga: jas * Math.max(rozm, 0.5) });
+      const kol = [em[0] * es, em[1] * es, em[2] * es], s = a.s.map((v) => v / a.c);
+      let n = a.nn.map((v) => v / nl), jas = Math.max(kol[0], kol[1], kol[2]);
+      // Lampy Marsa to zamknięte kostki, więc suma normalnych nie ma kierunku: świecą na zewnątrz kadłuba. Mają też po kilka
+      // lamp na obiekt i dużo czerwonych diod: w budżecie pierwsze są jasne dla oka, a spód (niewidoczny z góry) na końcu.
+      if (obrys && nazwa.startsWith('Mars •')) {
+        n = naZewnatrz(s, obrys);
+        jas = (0.2126 * kol[0] + 0.7152 * kol[1] + 0.0722 * kol[2]) * (n[2] < -0.5 ? 0.25 : 1);
+      }
+      out.push({ obj: o, mat: m, rodzaj, nazwa, x: s[0], y: s[1], z: s[2], nx: n[0], ny: n[1], nz: n[2], rozm, kol, waga: jas * Math.max(rozm, 0.5) });
     }
   });
   out.sort((a, b) => b.waga - a.waga);
@@ -604,6 +666,7 @@ export class PartiePlyt {
     this.zasilanie = zasoby.nowyWyglad ? new ZasilanieObrazu(d) : null;
     const uniforms = {
       bazaOb: { value: this.baza }, bazaMat: { value: G.pbr.baza }, t: { value: 0 }, rmT: { value: new THREE.Matrix3() }, pm: { value: new THREE.Vector3() },
+      bazaSzkla: { value: -1 }, naglowki: { value: 0 }, bazaKaw: { value: 0 },
       drgQ: drg.q, drgOs: drg.os, drgR: drg.r
     };
     if (this.zasilanie) {
@@ -616,7 +679,8 @@ export class PartiePlyt {
     mN.uniforms = uniforms; mD.uniforms = uniforms;
     this.u = uniforms;
     this.mNowy = mN; this.mDawny = mD;
-    const sm = new THREE.Mesh(G.geo, zasoby.nowy ? mN : mD);
+    this.wyglad = zasoby.nowy ? mN : mD;
+    const sm = new THREE.Mesh(G.geo, this.wyglad);
     sm.name = 'płyty (wszystkie materiały)';
     sm.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
     this.promienKadluba = 0;
@@ -641,7 +705,8 @@ export class PartiePlyt {
       this.grupa.add(this.zlom.siatka);
     }
     // przezroczyste szyby — poza `siatki` (wygląd kadłuba i cień ich nie dotyczą); okręt bez szkła: null
-    this.szyby = G.szyby ? new SzybyOkretu(this, G.szyby, zasoby.materialSzyb) : null;
+    this.szyby = G.szyby ? new SzybyOkretu(this, G.szyby, zasoby) : null;
+    this.glebia = zasoby.materialGlebi ? new GlebiaKadluba(this, zasoby) : null;
   }
 
   /** Jedna siatka rzuca cień i rysuje kadłub. Pozy płyt i dane lotu pozostają wspólne. */
@@ -649,18 +714,20 @@ export class PartiePlyt {
     this.autoLod = poziomDetalu(px, this.autoLod);
     let l = tryb < 0 ? this.autoLod : tryb;
     while (l > 0 && !this.G.lod?.[l]) l = l === 2 ? 1 : l === 1 ? 0.5 : 0;
-    if (l === this.lod) return;
+    if (l === this.lod) { this.glebia?.ustaw(px); return; }
     const s = this.siatki[0];
     this.lod = l;
     s.geometry = l ? this.G.lod[l] : this.G.geo;
     this.szyby?.ustawLod(l);
     s.boundingSphere.radius = this.promienBazowy + (s.geometry.userData.zapasLod || 0);
+    this.glebia?.ustaw(px);
   }
 
   /** Wygląd kadłuba (przełącznik „Kadłub”): materiał siatki nowy albo dawny (oba rozgrzane — bez kompilacji w klatce). */
   ustawWyglad(nowy) {
-    const m = nowy ? this.mNowy : this.mDawny;
+    const m = this.wyglad = nowy ? this.mNowy : this.mDawny;
     for (const s of this.siatki) if (s.material !== m) s.material = m;
+    this.glebia?.ustawMaterial(m);
   }
 
   /** Wysyłka zmienionych obiektów [lo, hi) (zakresy puli zbierane do końca klatki). */
@@ -795,6 +862,7 @@ export class PartiePlyt {
     for (const s of this.siatki) this.G?.siatki?.delete(s);
     if (this.zlom) { this.G.odlamki.delete(this.zlom); this.zlom.zwolnij(); }
     this.szyby?.zwolnij();
+    this.glebia?.zwolnij();
     for (const m of this.materialy) m.dispose();
   }
 }

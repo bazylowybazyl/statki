@@ -216,6 +216,64 @@ test('płyty okrętów: dwa materiały (nowy / dawny) na jednym grafie z hakiem 
   assert.ok(fsG.indexOf('kadlubBramkaSiatki =') >= 0 && fsG.indexOf('kadlubBramkaSiatki =') < fsG.indexOf('gridItem'), 'bramka przed pętlą');
 });
 
+test('kopia materiału z hakami niesie zwykłe pola three: mapę otoczenia, jej siłę i obrót, liczby i barwy', async () => {
+  const { klonZHakami, zastosujSwiatloKadluba } = await import('../src/3d/okretySzkielet/swiatloKadluba.js');
+  const m = zastosujSwiatloKadluba(new THREE.MeshStandardNodeMaterial(), { tag: 'proba' });
+  m.envMap = new THREE.Texture(); m.envMapIntensity = 0.7; m.envMapRotation.set(0, 0.2, 1.1);
+  m.roughness = 0.33; m.metalness = 0.9; m.color.set(0x336699); m.flatShading = true; m.uniforms = { a: { value: 1 } };
+  const k = klonZHakami(m);
+  assert.equal(k.envMap, m.envMap);
+  assert.deepEqual([k.envMapIntensity, k.roughness, k.metalness, k.flatShading, k.color.getHex()], [0.7, 0.33, 0.9, true, 0x336699]);
+  assert.ok(k.envMapRotation.equals(m.envMapRotation));
+  k.envMapRotation.z = 2;
+  assert.equal(m.envMapRotation.z, 1.1, 'obrót mapy każda kopia ma własny');
+  assert.equal(k.gridLights, true);
+  assert.equal(k.uniforms, undefined, 'wartości okrętu podaje właściciel kopii');
+  assert.notEqual(k.uuid, m.uuid);
+  assert.equal(k.customProgramCacheKey(), m.customProgramCacheKey(), 'ten sam program');
+});
+
+test('płyty odbijają otoczenie: każdy wygląd swoją mapę, jeden graf na wygląd, okręt w biegu bez budowy', async () => {
+  const { atrapaGpu } = await import('./helpers/atrapaGpu.mjs');
+  const { ZasobyPlyt, PartiePlyt } = await import('../src/3d/okretySzkielet/partia.js');
+  const { wartosciDrgan } = await import('../src/3d/okretySzkielet/drganiaTSL.js');
+  const { SWIATLO_KADLUBA } = await import('../src/3d/okretySzkielet/swiatloKadluba.js');
+  const A = atrapaGpu(), renderer = new THREE.WebGPURenderer({ canvas: A.kanwa, device: A.device, context: A.kontekst });
+  await renderer.init();
+  const B = renderer.backend, buduj = B.createNodeBuilder, rysuj = B.draw;
+  let budowy = 0, obiekty = [];
+  B.createNodeBuilder = function (o, r) { if (o.name === 'płyty (wszystkie materiały)') budowy++; return buduj.call(this, o, r); };
+  B.draw = function (ro, info) { obiekty.push(ro); return rysuj.call(this, ro, info); };
+  // obie mapy tego samego rodzaju i z tymi samymi filtrami, jak w grze — three nie odróżnia ich w kluczu
+  const mapa = (name) => Object.assign(new THREE.DataTexture(new Uint8Array(4 * 48 * 64), 48, 64), { name, mapping: THREE.CubeUVReflectionMapping,
+    isPMREMTexture: true, pmremVersion: 1, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, needsUpdate: true });
+  const z = new ZasobyPlyt({ obiekty: 16, wektoryPbr: 16, nowyWyglad: true, envMap: mapa('studio'), envMapNowy: mapa('kosmos') });
+  const g = new THREE.BoxGeometry(8, 6, 1), n = g.attributes.position.count, b4 = () => new Uint8Array(4 * n);
+  const d = { klucz: 'test', M: { n: 1, rozmiar: [10], srodek: new Float32Array(3) }, glb: { partie: [{ material: { name: 'stal' }, pos: g.attributes.position.array,
+    nor: g.attributes.normal.array, idx: g.index.array, obj: new Float32Array(n), col: b4(), skinA: b4(), skinB: b4() }] } };
+  const scena = new THREE.Scene(), kamera = new THREE.PerspectiveCamera(60, 1.6, 1, 500), okrety = [];
+  kamera.position.z = 60; scena.add(new THREE.DirectionalLight());
+  const dodaj = () => { const P = new PartiePlyt(z, d, wartosciDrgan(), null, { faza: false, naprawa: false }); okrety.push(P); scena.add(P.grupa); };
+  const klatka = () => {
+    budowy = 0; obiekty = [];
+    renderer.render(scena, kamera);
+    const mapy = okrety.map((P) => obiekty.find((ro) => ro.object === P.siatki[0]).getBindings().flatMap((q) => q.bindings)
+      .filter((w) => w.isSampledTexture && w.texture.isPMREMTexture).map((w) => w.texture.name).join());
+    return { budowy, mapy };
+  };
+  try {
+    dodaj(); dodaj();
+    assert.deepEqual(klatka(), { budowy: 1, mapy: ['kosmos', 'kosmos'] });
+    for (const P of okrety) P.ustawWyglad(false);
+    assert.deepEqual(klatka(), { budowy: 1, mapy: ['studio', 'studio'] }, 'dawny wygląd ma własny program z własną mapą');
+    z.nowy = false; dodaj(); z.nowy = true; dodaj();
+    assert.deepEqual(klatka(), { budowy: 0, mapy: ['studio', 'studio', 'studio', 'kosmos'] }, 'okręty z panelu flot');
+    assert.deepEqual(A.zle, []);
+    // siła łuny w nowym wyglądzie: wybór użytkownika 2026-12-22 („Mocniejsze”)
+    assert.deepEqual([SWIATLO_KADLUBA.envOdb.value, SWIATLO_KADLUBA.envRozpr.value], [3, 3]);
+  } finally { for (const P of okrety) P.zwolnij(); }
+});
+
 test('faza krawędzi: pudełko — krawędzie twarde i wypukłe, odległość narożnika od krawędzi = wysokość trójkąta, ściany płaskie miękkie', async () => {
   const { fazaKrawedzi, FAZA_DUZO } = await import('../src/3d/okretySzkielet/fazaKrawedzi.js');
   const b = new THREE.BoxGeometry(10, 4, 2);

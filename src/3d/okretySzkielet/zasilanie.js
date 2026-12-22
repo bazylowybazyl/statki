@@ -8,12 +8,15 @@ import { RDZENIE_MODELI } from '../../okrety-szkielet/wnetrznosci/dane.js';
 import { STRUGA_LOTU } from '../../okrety-szkielet/lot.js';
 
 const LAMPA = 1, OKNO = 2, NAV = 3, ZAR = 4;
-export function kanalSwiatla(nazwa) {
+export function kanalSwiatla(nazwa, model) {
   switch (nazwa) {
-    case 'lampaBiala': return LAMPA;
-    case 'okno': case 'oknoPirat': return OKNO;
-    case 'lampaCzerwona': case 'lampaZielona': return NAV;
-    case 'atlasZar': case 'zar': return ZAR;
+    case 'lampaBiala': case 'Mars • bialy': return LAMPA;
+    case 'okno': case 'oknoPirat': case 'TN • okno_c': case 'Mars • okno': case 'Mars • lampka': return OKNO;
+    case 'lampaCzerwona': case 'lampaZielona': case 'Mars • led': return NAV;
+    case 'atlasZar': case 'zar': case 'TN • zar_j': return ZAR;
+    // Wnętrza i ramki dysz Marsa (lampki z tego samego błękitu: `nazwaSwiecenia`, `partia.js`). Na mniejszych okrętach
+    // żar pali się, dopóki okręt ma zasilanie, także przy wyłączonych silnikach.
+    case 'Mars • dysza': case 'Mars • lod': return model === 'supercapital-mars' ? ZAR : 0;
     default: return 0;
   }
 }
@@ -24,6 +27,9 @@ export class ZasilanieObrazu {
     const x = rdzen && d.com ? rdzen.x - d.com[0] : b ? -0.15 * (b.x1 - b.x0) : 0;
     const dl = b ? Math.max(x - b.x0, b.x1 - x, 1) : 1;
     this.faza = new Vector4(2, 1, 1, 1);   // czoło fali, mostek, nawigacja, żar dysz
+    // atlasZar ma w GLB 40 HDR na całej powierzchni pięciu wylotów.
+    // Żar daje chłodny brzeg, jasny środek powstaje w objętości gazu.
+    this.skalaZaru = d.klucz === 'atlas' ? 0.18 : 1;
     this.kadlub = new Vector4(x, 1 / dl, 0, 1);  // x rdzenia w P0, skala, czerwone lampki awaryjne, pozostałe
     this.lampy = new Vector4(1, 1, 1, 1);  // cztery niezależne obwody świetlówek
     this.kanaly = shipPowerLook();
@@ -47,9 +53,7 @@ export class ZasilanieObrazu {
       this.lampy.setScalar(0);
       return;
     }
-    // atlasZar ma w GLB 40 HDR. Na jałowym zostaje ok. 6,5 HDR, przy pełnym ciągu 22,
-    // dopiero zapłon zbliża się do pełnej emisji. Wygaszenie błysku przed końcem zapłonu usuwa skok do jałowego.
-    const zar = this.struga * (0.11 + 0.45 * ciag) + 1.65 * this.blysk;
+    const zar = this.skalaZaru * (this.struga * (0.11 + 0.45 * ciag) + 1.65 * this.blysk);
     this.faza.set(L.front, L.bridge, L.nav, zar);
     // Po przejściu fali pali się światło pokładowe. Reflektory zapalają się dopiero po nim.
     const moc = 0.34 + 0.66 * L.flood;
@@ -66,8 +70,13 @@ export class ZasilanieObrazu {
     switch (kanalSwiatla(l.nazwa)) {
       case OKNO: return Math.min(1, Math.max(0, A.y * 8 - (l.obj & 7)));
       case NAV: return A.z;
-      default: return this.lampy.getComponent(l.obj & 3) * powerWaveAt(A.x, Math.abs(l.x - B.x) * B.y);
+      default: return this.mocObwodu(l.x, l.obj);
     }
+  }
+
+  /** Obwód świetlówek części `nr` stojącej w `x` (rama P0): fala od reaktora × świetlówka. Zasila też akcenty wież (`wieze3D.js`). */
+  mocObwodu(x, nr) {
+    return this.lampy.getComponent(nr & 3) * powerWaveAt(this.faza.x, Math.abs(x - this.kadlub.x) * this.kadlub.y);
   }
 }
 

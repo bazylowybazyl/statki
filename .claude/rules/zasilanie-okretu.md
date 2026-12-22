@@ -2,6 +2,7 @@
 paths:
   - "src/game/shipPower.js"
   - "src/okrety-szkielet/naped/*.js"
+  - "src/3d/okretySzkielet/zasilanie.js"
   - "src/game/hullPower.js"
   - "src/game/gasCover.js"
   - "src/game/shipAlarms.js"
@@ -26,7 +27,8 @@ paths:
 - `krokZasilania` w `src/okrety-szkielet/naped/zasilanie.js` wywołuje oba automaty raz na krok fizyki przed lotem. Pauza zatrzymuje zegary. Migawka przenosi w `ramy` pola `shipPower { state, t, serial }` i `engineIgn { state, t, serial, hot }` na każdy okręt. Lustro zachowuje tożsamość obu obiektów. Obraz opisuje reguła `gra-3d` w części „ZASILANIE I DYSZE”.
 - Zimny start uruchamia silniki automatycznie przy pierwszym przekroczeniu `powerAllowsEngines` (3,5 s). Od tego kroku działa też sterowanie boczne, obrotem i pionem. Po 1,4 s dymu następuje 0,7 s narastania strugi. Systemy ruszają po 5 s od włączenia, główny ciąg po 5,6 s. Ponowne włączenie w gaszeniu zaczyna rozruch od końca rozjarzania reaktora. Osobny gorący zapłon silników omija dym.
 - Odcięcie zasilania od razu blokuje stery, stabilizację, AI, wieże, salwy, PD, bomby, skan X, tarczę i jej odbudowę oraz starty i odbudowę myśliwców. Pociski i maszyny już w locie zostają. Kadłub dryfuje. Gaszenie silników trwa 1 s, okrętu 2 s. Zasięg wykrycia przez AI i pasywne czujniki zależy od sygnatury celu (`powerSignatureMul`), czujniki gracza w gaszeniu i po wyłączeniu działają z mocą `powerSensorMul`.
-- Sprawdzenie cyklu, blokad, komend napędu, zmian sygnatury i odczytu w kokpicie obejmuje `node --test tests/zasilanieGry.test.mjs tests/shipPower.test.mjs tests/engineIgnition.test.mjs`.
+- AKCENTY WIEŻ (kreski Valkyrie, pierścienie laserów, lampki Hydry i CIWS, żar w lufach Aquili) wiszą na obwodach lamp kadłuba. `ZasilanieObrazu.mocObwodu(x, nr płyty)` daje wieży jasność lampy stojącej w tym samym miejscu: gaśnie i wraca falą od reaktora, w rozruchu migocze. Wieże wraku i wieża oderwana od kadłuba są ciemne. Błyski i smugi strzałów od zasilania nie zależą. Każda rodzina wież dostaje to sama (`wieze3D.js`, reguła `walka-3d`). Wieże Iron Skulla nie mają świecących farb.
+- Sprawdzenie cyklu, blokad, komend napędu, zmian sygnatury i odczytu w kokpicie obejmuje `node --test tests/zasilanieGry.test.mjs tests/shipPower.test.mjs tests/engineIgnition.test.mjs`, świateł kadłuba i wież — `tests/zasilanieObraz.test.mjs tests/zasilanieWiez.test.mjs`.
 
 ## Decyzje użytkownika (2026-11-11)
 

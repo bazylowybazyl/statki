@@ -42,7 +42,7 @@ test('żaden dzisiejszy okręt nie dostaje szkła przez przypadek', () => {
   const kat = path.resolve('assets/statki-szkielet');
   let n = 0;
   for (const m of fs.readdirSync(kat)) {
-    if (m === 'proba-szkla') continue;
+    if (m === 'proba-szkla' || m === 'jacht-tn') continue;        // te mają prawdziwe szyby
     for (const f of fs.readdirSync(path.join(kat, m)).filter(x => x.endsWith('.glb'))) {
       const fd = fs.openSync(path.join(kat, m, f), 'r');
       const h = Buffer.alloc(20); fs.readSync(fd, h, 0, 20, 0);
@@ -123,7 +123,7 @@ test('okręt bez szkła: bez siatki szyb, bez materiału szkła i z tym samym in
   const z = zasoby(), P = new PartiePlyt(z, okret('szklo'), wartosciDrgan(), null, { faza: false, naprawa: false });
   assert.equal(P.szyby, null);
   assert.equal(z._szyby, undefined, 'graf szkła nie powstaje');
-  assert.equal(P.grupa.children.length, 2, 'płyty i złom, nic więcej');
+  assert.deepEqual(P.grupa.children.map(o => o.name), ['płyty (wszystkie materiały)', 'złom (płyty w locie)', 'płyty (sama głębia)'], 'nic więcej');
   assert.deepEqual(materialyIndeksu(P.G.geo), [0, 1]);
   assert.deepEqual([...z.atrPbr.array.slice(20, 24)], [0, 0, 0, 0], 'pola szkła puste');
 });

@@ -5,36 +5,59 @@
 // pierwszym użyciem — `loadWeaponGlbs`) jako instancje z PEŁNĄ macierzą na instancję: mocowanie = poza obiektu płyt
 // (rama M) × rama obrazu okrętu (interpolowana — ta sama co płyty) × odwrócenie wieży dolnej, potem kurs wieży (obudowa,
 // lufa), pochylenie lufy wokół czopu, skala modelu. Partia gry (`turretBatch3D.js`) obraca tylko w kursie kadłuba —
-// okręt na szkielecie przechyla się i kołysze, więc tu instancje `InstancedMesh` (jedna na część rodziny, macierze na
-// procesorze tylko dla widocznych wież). Oba poziomy szczegółów powstają przed rozgrzewką.
+// okręt na szkielecie przechyla się i kołysze, więc tu jedna siatka na część rodziny i macierze liczone na procesorze
+// tylko dla widocznych wież. Oba poziomy szczegółów powstają przed rozgrzewką.
 // Wieża na obiekcie W LOCIE (oderwany) leci z nim: poza z rekordu lotu (`lot` lustra, czas obrazu — jak shader płyt);
 // obiekt rozbity / ukryty — bez wieży. Kurs i pochylenie z migawki walki (`ok.walka`, interpolacja między krokami).
 // WIRNIK (część `spin` — blok luf obrotowych gatlinga, CIWS): obrót wokół osi lufy; ROZPĘDZANIE z ognia — strzał wieży
 // (`strzal(id, wieza, n, czas)` ze zdarzeń kroku) trzyma wirnik na pełnych obrotach, bez ognia zwalnia (`WIRNIK`); kąt
 // w macierzy instancji (CPU) — bez nowego materiału i pipeline'u.
-// Materiał: materiał broni gry (`createShipMaterial`) + mapa otoczenia płyt; jeden materiał, jeden układ atrybutów —
-// jeden pipeline (rozgrzewka: `zglosRozgrzewke`). Wszystko w grupie okrętów (układ fizyki).
-// Bez `window`, DOM i stanu gry.
+// Materiał: materiał broni gry (`createShipMaterial`) + mapa otoczenia płyt; jeden układ atrybutów we wszystkich częściach —
+// jedna budowa shadera i jeden pipeline na wygląd kadłuba (rozgrzewka: `zglosRozgrzewke`). Wszystko w grupie okrętów
+// (układ fizyki). Bez `window`, DOM i stanu gry.
 // ============================================================
 import * as THREE from 'three/webgpu';
+import { attribute, mat4, normalLocal, positionLocal, transformNormal, varying } from 'three/tsl';
 import { widokWAtmosferze } from './atmosfera.js';
 import { Core3D } from '../core3d.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
+import { zbierzZakres } from '../zakresyWysylki.js';
 import { buildWeapon3D } from '../ships3d/weapons/weapons3D.js';
 import { loadWeaponGlbs, weaponGlbAutoLod } from '../ships3d/weapons/weaponGlb.js';
 import { MeshBuilder3D, SHIP3D_MAT, octPoly } from '../ships3d/meshBuilder3D.js';
 import { KadrWiez, lodWiezy } from './lodWiez.js';
 import { paletaPiracka, wiezaPiracka, dalekaPiracka, odrzutLufy } from './wiezePirackie.js';
 import { createShipMaterial } from '../ships3d/shipMaterials3D.tsl.js';
+import { PALETA_WIEZ_TN } from '../ships3d/weapons/wiezeTN.js';
 import { klonZHakami, zastosujSwiatloKadluba } from './swiatloKadluba.js';
 import { RODZINY_WIEZ } from '../../okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { POZA_FLOAT, LOT_FLOAT, obrotZOmega } from '../../okrety-szkielet/plyty/plyty.js';
 import { kwatNaMacierz } from '../../okrety-szkielet/plyty/mocowania.js';
 
-// Pojemność na część (stała): nowy `InstancedMesh` w biegu = nowy NodeBuilder (uuid siatki w kluczu — pułapka 24),
-// więc bez wzrostu — nadmiar wież się nie rysuje (`stat.pominiete`).
+// Pojemność na część (stała, bez przydziału bufora w biegu) — nadmiar wież się nie rysuje (`stat.pominiete`).
 const POJEMNOSC = 1024;
+
+// MACIERZ INSTANCJI W ATRYBUTACH GEOMETRII: cztery kolumny w jednym buforze z przeplotem, na zwykłej siatce.
+// AGENT: nie `InstancedMesh` — three r183 kładzie jego uuid w kluczu programu, więc każda część (ponad sto) budowała własny
+// shader: 7–9 s ekranu ładowania (`webgpu-tsl`, pułapka 24). Klucz zwykłej siatki to nazwy i układ atrybutów, dlatego każda część dostaje
+// dokładnie ten sam zestaw. `aAO` z plików GLB tu nie wchodzi: materiał go nie czyta, a bryły z budowniczego go nie mają.
+const ATRYBUTY = ['position', 'normal', 'uv', 'aMat'];
+const KOLUMNY = ['iMac0', 'iMac1', 'iMac2', 'iMac3'];
+const macierzInstancji = mat4(...KOLUMNY.map((n) => attribute(n, 'vec4')));
+// JASNOŚĆ ŚWIECĄCYCH AKCENTÓW (paski E_*, żar w lufach Aquili) jedzie w ostatniej liczbie macierzy: 1 = okręt pracuje, 0 = bez prądu.
+// Czwarty wiersz jest stały (0 0 0 1), a pozycja i normalna go nie czytają, więc każda część ma ją bez nowego atrybutu.
+const jasnoscAkcentow = varying(attribute(KOLUMNY[3], 'vec4').w, 'vWiezaAkcenty').setInterpolation('flat');
+
+/** Materiał wież: pozycja i normalna z macierzy instancji, tak jak robi to `InstanceNode` three. */
+class MaterialWiez extends THREE.MeshStandardNodeMaterial {
+  static get type() { return 'MaterialWiez'; }
+  setupPosition() {
+    positionLocal.assign(macierzInstancji.mul(positionLocal).xyz);
+    normalLocal.assign(transformNormal(normalLocal, macierzInstancji));
+    return positionLocal;
+  }
+}
 /** Wirnik luf obrotowych: pełne obroty [rad/s], rozpędzanie / zwalnianie [rad/s²], ogień „trwa” po strzale [s]. */
 export const WIRNIK = Object.freeze({ pelne: 52, rozped: 160, hamowanie: 26, trwa: 0.12 });
 const _m = new THREE.Matrix4(), _P = new Float64Array(3), _M = new Float64Array(9), _q = new Float64Array(4), _Rw = new Float64Array(9);
@@ -96,30 +119,39 @@ class RodzinaWiez {
     this.n = 0;
   }
   _alokuj(c, cap) {
-    const mesh = new THREE.InstancedMesh(c.geo, this.material, cap);
+    const g = new THREE.InstancedBufferGeometry();
+    for (const n of ATRYBUTY) g.setAttribute(n, c.geo.attributes[n]);
+    c.macierze = new THREE.InstancedInterleavedBuffer(new Float32Array(16 * cap), 16);
+    for (let k = 0; k < 4; k++) g.setAttribute(KOLUMNY[k], new THREE.InterleavedBufferAttribute(c.macierze, 4, 4 * k));
+    g.setIndex(c.geo.index);
+    g.boundingSphere = c.geo.boundingSphere;     // kolejność rysowania; odsiew kadrem robi `KadrWiez`
+    g.instanceCount = 0;
+    const mesh = new THREE.Mesh(g, this.material);
     mesh.name = `wieże okrętów: ${this.rodzina}/${c.nazwa}/LOD${this.model.lod}`;
     mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true;
-    mesh.count = 0;
     this.rodzic.add(mesh);
     c.mesh = mesh;
   }
   poczatek() { for (const c of this.czesci) c.n = 0; this.n = 0; }
   dodaj(c, mat) {
-    mat.toArray(c.mesh.instanceMatrix.array, c.n * 16);
+    mat.toArray(c.macierze.array, c.n * 16);
     c.n++;
   }
   koniec() {
     for (const c of this.czesci) {
-      c.mesh.count = c.n;
-      if (c.n) { c.mesh.instanceMatrix.clearUpdateRanges(); c.mesh.instanceMatrix.addUpdateRange(0, c.n * 16); c.mesh.instanceMatrix.needsUpdate = true; }
+      c.mesh.geometry.instanceCount = c.n;
       c.mesh.visible = c.n > 0;
+      zbierzZakres(c.macierze, 0, c.n * 16);
     }
   }
 }
 
 export class WiezeObraz {
-  /** rodzic — grupa okrętów (układ fizyki); envMap — mapa otoczenia płyt (metal bez niej wychodzi czarny). */
-  constructor(rodzic, envMap = null, envMapIntensity = 1, envMapNowy = null, pirat = null) {
+  /**
+   * rodzic — grupa okrętów (układ fizyki); envMap — mapa otoczenia płyt (metal bez niej wychodzi czarny); obrotOtoczenia — jej
+   * obrót za Słońcem, wspólny z płytami (`SwiatOkretow3D.obrotOtoczenia`, ten sam obiekt zmieniany co klatkę).
+   */
+  constructor(rodzic, envMap = null, envMapIntensity = 1, envMapNowy = null, pirat = null, obrotOtoczenia = null) {
     this.pirat = pirat;
     this.grupa = new THREE.Group();
     this._pocz = [0, 0, 0];            // początek macierzy instancji (układ fizyki) — przy graczu
@@ -127,14 +159,15 @@ export class WiezeObraz {
     rodzic.add(this.grupa);
     // hak światła kadłuba (cień ciał 3D, nowy / dawny wygląd — `swiatloKadluba.js`); dwa materiały na jednym grafie:
     // dawny z mapą otoczenia dema, nowy z mapą „kosmos” (przełącznik „Kadłub” podmienia materiał części — `ustawWyglad`)
-    const mat = zastosujSwiatloKadluba(createShipMaterial({ panelW: 7, panelH: 3.5, name: 'wieże okrętów (gra)',
-      extraPalette: paletaPiracka(pirat) }), { tag: 'wieze' });
+    const mat = zastosujSwiatloKadluba(createShipMaterial({ panelW: 7, panelH: 3.5, name: 'wieże okrętów (gra)', materialClass: MaterialWiez,
+      emissiveScaleNode: jasnoscAkcentow, extraPalette: [...PALETA_WIEZ_TN, ...(paletaPiracka(pirat) || [])] }), { tag: 'wieze', osobneMapy: true });
     if (envMap) { mat.envMap = envMap; mat.envMapIntensity = envMapIntensity; }
     this.materialDawny = widokWAtmosferze(mat);
     const matN = klonZHakami(mat);
     matN.name = 'wieże okrętów (gra, nowy)';
     if (envMapNowy) { matN.envMap = envMapNowy; matN.envMapIntensity = envMapIntensity; }
     this.materialNowy = matN;
+    if (obrotOtoczenia) mat.envMapRotation = matN.envMapRotation = obrotOtoczenia;
     this.nowy = true;
     this.material = matN;
     this.rodziny = new Map();
@@ -145,6 +178,7 @@ export class WiezeObraz {
     this.wirniki = new Map();          // id okrętu → { kat, w, ost } (Float32Array na wieżę) — rozpędzanie luf obrotowych
     this._tObrazu = NaN;
     this._maxWsp = 0; this._liczWsp = true;
+    this._akcenty = 1;                 // jasność akcentów bieżącej wieży (`klatka` → `_baza`)
   }
 
   /** Modele GLB broni (przed pierwszym `buildWeapon3D`), potem partie wszystkich rodzin z `RODZINY_WIEZ`. */
@@ -215,6 +249,9 @@ export class WiezeObraz {
       // miara precyzji: tylko okręty blisko gracza (daleki okręt ma duże współrzędne, ale na ekranie jest mały)
       { const rp = ob.rama.pos, dx = rp[0] - pc[0], dy = rp[1] - pc[1], dz = rp[2] - pc[2]; this._liczWsp = dx * dx + dy * dy + dz * dz < 2e4 * 2e4; }
       const st = ok.stan.stan, wir = this.wirniki.get(ok.id) || null;
+      // Akcenty wież wiszą na obwodach lamp okrętu (`ZasilanieObrazu`): gasną i wracają falą od reaktora, w rozruchu migoczą.
+      // W pracy (czoło fali 2) i bez prądu (−1, także wrak) cały okręt ma jedną wartość, bez liczenia na wieżę.
+      const Z = ob.partie.zasilanie, czolo = Z ? Z.faza.x : 2;
       for (let i = 0; i < def.length; i++) {
         const w = def[i];
         if (!w.rodzinaObrazu) continue;
@@ -244,6 +281,8 @@ export class WiezeObraz {
           yaw = W.yawPoprz[i] + dy * alpha; pitch = W.pitchPoprz[i] + (pitch - W.pitchPoprz[i]) * alpha;
         }
         _P[0] -= pc[0]; _P[1] -= pc[1]; _P[2] -= pc[2];
+        // wieża oderwana od kadłuba nie ma prądu, tak jak lampy na oderwanych płytach
+        this._akcenty = s === 1 || czolo === -1 ? 0 : czolo === 2 ? 1 : Z.mocObwodu(w.p[0], w.o);
         this._instancje(R, w, yaw, pitch, wir && i < wir.kat.length ? wir.kat[i] : 0, ob.ostatniStrzal, i, czasObrazu);
       }
     }
@@ -295,7 +334,7 @@ export class WiezeObraz {
       (M[0] * a00 + M[1] * a10 + M[2] * a20) * s, (M[0] * a01 + M[1] * a11 + M[2] * a21) * s, (M[0] * a02 + M[1] * a12 + M[2] * a22) * s, P[0] + (M[0] * tx + M[1] * ty + M[2] * tz) * s,
       (M[3] * a00 + M[4] * a10 + M[5] * a20) * s, (M[3] * a01 + M[4] * a11 + M[5] * a21) * s, (M[3] * a02 + M[4] * a12 + M[5] * a22) * s, P[1] + (M[3] * tx + M[4] * ty + M[5] * tz) * s,
       (M[6] * a00 + M[7] * a10 + M[8] * a20) * s, (M[6] * a01 + M[7] * a11 + M[8] * a21) * s, (M[6] * a02 + M[7] * a12 + M[8] * a22) * s, P[2] + (M[6] * tx + M[7] * ty + M[8] * tz) * s,
-      0, 0, 0, 1);
+      0, 0, 0, this._akcenty);
     const e = _m.elements, a = Math.max(Math.abs(e[12]), Math.abs(e[13]), Math.abs(e[14]));
     if (this._liczWsp && a > this._maxWsp) this._maxWsp = a;
     return _m;
@@ -332,12 +371,11 @@ export class WiezeObraz {
     }
   }
 
-  /** Siatki do rozgrzewki (każda część z jedną instancją, `WARIANT_INSTANCJI`). */
-  siatkiRozgrzewki() {
-    const out = [];
-    for (const R of this.partie) for (const c of R.czesci) { if (c.mesh.count < 2) c.mesh.count = 2; c.mesh.visible = true; out.push(c.mesh); }
-    return out;
-  }
+  /**
+   * Siatki do rozgrzewki: każda część obu poziomów. Shader i pipeline mają wspólne, ale bufory i wiązania własne —
+   * rodzina, która pierwszy raz wchodzi w kadr w trakcie gry, nie zakłada ich w klatce.
+   */
+  siatkiRozgrzewki() { return this.partie.flatMap((R) => R.czesci.map((c) => c.mesh)); }
   /** Wygląd kadłuba (przełącznik „Kadłub”): materiał wszystkich części — nowy albo dawny (oba rozgrzane). */
   ustawWyglad(nowy) {
     this.nowy = !!nowy;

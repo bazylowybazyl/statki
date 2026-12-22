@@ -18,7 +18,8 @@
 //              rozproszone z zawinięciem + połysk modelu klasy) × fill.
 // Emisja (okna, lampy, żar) — bez zmian. Wszystkie nastawy to uniformy grupy renderu (`SWIATLO_KADLUBA`): przełącznik
 // „Kadłub: nowy / dawny” (`nowy` 1 / 0) działa na żywo — przy `nowy` = 0 mnożniki wracają do 1 (dawny wygląd + cień ciał).
-// Mapa otoczenia jest w kluczu materiału, więc dawna i nowa to DWA materiały (oba w rozgrzewce) — `obrazOkretow.js`.
+// Mapa otoczenia płyt jest w kluczu programu (`osobneMapy`), więc dawna i nowa to DWA materiały (oba w rozgrzewce) —
+// `obrazOkretow.js`. Kopia na okręt niesie mapę bazy (`klonZHakami`).
 // ============================================================
 import {
   If, acos, min, cameraViewMatrix, clamp, diffuseColor, dot, float, length, max, metalness, mix, normalView, normalize, renderGroup,
@@ -38,8 +39,8 @@ export const SWIATLO_KADLUBA = Object.freeze({
   klucz: shared(1.4),       // Słońce gry na kadłubie (nowy)
   otoczenie: shared(0.12),  // AmbientLight sceny na kadłubie (nowy; granat Core3D nie barwi cieni)
   inne: shared(0.0),        // pozostałe światła sceny Core3D (fiolet, rdzeń) na kadłubie (nowy)
-  envRozpr: shared(1.0),    // mapa otoczenia — rozproszone (nowy)
-  envOdb: shared(1.0),      // mapa otoczenia — odbicia (nowy)
+  envRozpr: shared(3.0),    // mapa otoczenia — rozproszone (nowy)
+  envOdb: shared(3.0),      // mapa otoczenia — odbicia (nowy; × 3 — wybór użytkownika 2026-12-22: „Mocniejsze”)
   poswiata: shared(8.0),    // poświata planety (nowy; × 8 — chłodne wypełnienie ma być widać naprzeciw Słońca)
   zawiniecie: shared(1.0),  // miękkie zawinięcie poświaty (× rozmiar kątowy planety)
   krawedz: shared(0.0),     // poświata krawędzi materiału wież (`shipRimNode`) w nowym wyglądzie
@@ -235,9 +236,12 @@ function owin(model, V, fill, P, gasnie, sufit) {
 
 /**
  * Hak światła kadłuba na materiale węzłowym (MeshStandardNodeMaterial płyt, materiał wież). Materiał wraca ten sam.
- * `tag` — rozróżnia klucz programu (np. 'plyty', 'wieze').
+ * `tag` — rozróżnia klucz programu (np. 'plyty', 'wieze'); `osobneMapy` — kopie z różnymi mapami otoczenia dostają osobne programy.
+ * AGENT: three r183 kładzie w kluczu tylko rodzaj i filtry tekstury, a program wiąże mapę materiału, który zbudował go pierwszy:
+ * bez `osobneMapy` nowy i dawny wygląd odbijają to samo niebo. Koszt: jedna budowa shadera więcej na mapę (płyty i wieże mają
+ * jeden graf na wygląd) — nie włączać na `InstancedMesh`, tam to osobna budowa na każdą siatkę (`webgpu-tsl`, pułapka 48).
  */
-export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null, maskaKrawedzi = null } = {}) {
+export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null, maskaKrawedzi = null, osobneMapy = false } = {}) {
   if (!mat || mat.__swiatloKadluba === true) return mat;
   mat.__swiatloKadluba = true;
   const prevSetup = Object.prototype.hasOwnProperty.call(mat, 'setupLightingModel') ? mat.setupLightingModel : null;
@@ -283,15 +287,16 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null,
   };
   mat.customProgramCacheKey = function swiatloKadlubaKey() {
     const base = prevKey ? prevKey.call(this) : Object.getPrototypeOf(this).customProgramCacheKey.call(this);
-    return `${base}|swiatloKadluba:${tag}`;
+    return `${base}|swiatloKadluba:${tag}${osobneMapy ? `|mapa:${this.envMap?.id ?? 0}` : ''}`;
   };
   mat.needsUpdate = true;
   return mat;
 }
 
 /**
- * Klon materiału z hakami (pola-funkcje i węzły spoza listy `NodeMaterial.copy` — `setupLightingModel`,
- * `customProgramCacheKey`, flagi haka): ten sam graf i program co źródło (wzór `sharedModelMaterial`).
+ * Klon materiału z hakami: ten sam graf i program co źródło (wzór `sharedModelMaterial`). `NodeMaterial.copy` (three r183)
+ * przenosi węzły i stan rysowania, a gubi resztę: pola-funkcje i węzły haka (`setupLightingModel`, `customProgramCacheKey`)
+ * oraz zwykłe pola PBR — mapę otoczenia, jej siłę i obrót, chropowatość, metal (płyty latały przez to bez odbić, 2026-12-22).
  */
 export function klonZHakami(base) {
   const ud = base.userData;
@@ -301,10 +306,10 @@ export function klonZHakami(base) {
   mat.userData = ud;
   for (const k of Object.keys(base)) {
     const v = base[k];
-    if (mat[k] !== v && (typeof v === 'function' || (v && v.isNode === true))) mat[k] = v;
+    if (mat[k] === v || k === 'uuid' || k === 'version') continue;
+    if (typeof v !== 'object' || v === null || v.isNode === true || v.isTexture === true) mat[k] = v;
+    else if (typeof v.copy === 'function' && mat[k]?.constructor === v.constructor) mat[k].copy(v);     // barwa, obrót mapy: własny egzemplarz
   }
-  if (base.__swiatloKadluba === true) mat.__swiatloKadluba = true;
-  if (base.gridLights === true) mat.gridLights = true;
   return mat;
 }
 

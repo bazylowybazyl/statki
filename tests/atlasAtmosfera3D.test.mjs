@@ -118,11 +118,14 @@ test('ślad po wodowaniu jest przy burtach także bez czynnych silników', () =>
 
 test('cztery stopy pokrywają się z końcami goleni z fizyki, obie klapy wychylają się w dół', () => {
   const core=rdzen(), r=rozstawPodpor(atlas.obrys,new Float64Array(12));
-  const ustaw=podwozieAtlasa(core,core.scene,null,r);
+  const okrety={envMapNowy:new THREE.Texture(),obrotOtoczenia:new THREE.Euler()};
+  const ustaw=podwozieAtlasa(core,core.scene,okrety,r);
   const a={klapy:1,podwozie:1,noga0:0,noga1:12,noga2:26,noga3:83};
   ustaw(a);
   const m=new THREE.Matrix4(), [skrzydla,klapy,nogi,stopy]=core.scene.children;
   assert.equal(core.zgloszone.size,4);
+  assert.equal(skrzydla.material.envMap,okrety.envMapNowy,'to samo niebo co płyty');
+  assert.equal(skrzydla.material.envMapRotation,okrety.obrotOtoczenia,'łuna idzie za Słońcem');
   for(const o of core.scene.children) {
     assert.ok(o.visible && o.material===skrzydla.material && core.zgloszone.has(o));
     assert.ok(o.geometry.attributes.position.array.every(Number.isFinite));

@@ -66,10 +66,10 @@ for (const k of Object.keys(SKOS)) {
       const burta = Math.sign(M[5]);
       // cel za burtą na wysokości czopu (12° poniżej płaszczyzny skosu nie schodzi)
       T[0] = P[0]; T[1] = P[1] + burta * zs; T[2] = P[2];
-      assert.ok(wiezaSiega(ok, w, B, zs * 2, P, M, T), `${w.nazwa}: cel za burtą`);
+      assert.ok(wiezaSiega(ok, w, zs * 2, P, M, T), `${w.nazwa}: cel za burtą`);
       // cel nad drugą burtą, nisko — za płytą mocowania (poniżej dolnego limitu pochylenia lufy)
       T[1] = P[1] - burta * zs; T[2] = P[2] - 0.15 * zs;
-      assert.equal(wiezaSiega(ok, w, B, zs * 2, P, M, T), false, `${w.nazwa}: cel za płytą`);
+      assert.equal(wiezaSiega(ok, w, zs * 2, P, M, T), false, `${w.nazwa}: cel za płytą`);
       // wylot lufy w spoczynku: za burtą, nad czopem w osi mocowania
       const o = [0, 0, 0], kier = [0, 0, 0];
       wylotLufy(w, w.yaw0, 0, 0, P, M, o, kier);

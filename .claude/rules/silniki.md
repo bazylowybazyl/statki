@@ -4,6 +4,8 @@ paths:
   - "src/3d/engineVfxSystem.js"
   - "src/3d/mainExhaust3D.js"
   - "src/3d/sideJets3D.js"
+  - "src/3d/okretySzkielet/*ysz*.js"
+  - "src/3d/okretySzkielet/zasilanie.js"
   - "src/3d/warpPlume3D.js"
   - "src/3d/engineFrame.js"
   - "src/3d/sideNozzleFrame.js"
@@ -21,6 +23,47 @@ paths:
 # Silniki MAIN / WARP / SIDE: struga, dysze, zapłon i gaszenie
 
 > Reguła obszaru (podział AGENTS.md, 2026-10-19). Claude Code wczytuje ją sam, gdy czytasz albo edytujesz plik pasujący do `paths`. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Odnośnik „§ X” = nagłówek sekcji w tej albo innej regule (`grep -rn "## X" .claude/rules`). Nową wiedzę o obszarze dopisuj tutaj: stan i zasady w czasie teraźniejszym, historię i wyniki pomiarów — do `docs/`.
+
+## Dysze okrętów na szkielecie
+
+- W nowej grze `src/3d/okretySzkielet/dysze3D.js` korzysta z rekordu SIDE, palet i automatu zaworu dysz manewrowych.
+  Stan zasilania i żar modelu opisuje reguła `gra-3d` w części „ZASILANIE I DYSZE”.
+  Wyloty MAIN w `dysze3D.js` wynikają z obrysu materiału `atlasZar` lub `zar` w części `czesc__silnik` GLB (na Atlasie
+  pięć dzwonów). `ZasilanieObrazu.skalaZaru` ogranicza emisję powierzchni wylotów Atlasa, żeby przez poświatę
+  było widać pięć osobnych strug. Na okrętach Marsa wylot wyznacza początek części `czesc__silnik-` na końcu listków dyszy.
+  Strugi gracza reagują na `sterDysz.glowny` i dopalacz, NPC poza zapłonem i gaszeniem mają żar
+  w modelu. Poza każdej strugi i źródła dymu pochodzi z bieżącej płyty i interpolowanej ramy obrazu. Kłęby z zimnego
+  zapłonu i gaszenia zachowują prędkość okrętu i korzystają ze wspólnej puli `ObrazRakiet` w `src/gra/walka/smugiRakiet.js`
+  (do ośmiu okrętów naraz, gracz pierwszy). Przy braku rakiet `nDym` nadal budzi pulę. Test `tests/zasilanieObraz.test.mjs`.
+
+- OBUDOWY DYSZ MANEWROWYCH: dysza w osi kadłuba ma tuleję, skośna (`nx, ny, nz` w `DYSZE_MODELI`, reguła `naped-gry`) — toczony
+  kołnierz prostopadły do poszycia (`PROFIL_OBUDOWY` w `dysze3D.js`, partia `obudowy`: jeden rysunek, tylko gdy taki okręt jest
+  w kadrze). Tuleja na skosie tonęła z jednej strony w blasze i z daleka wyglądała jak czarny sierp. Na pochyłym poszyciu dawaj
+  dyszę skośną, a miejsce i kierunek bierz z `scripts/blender/miejsca_dysz.py <model> gora:x,y | dol:x,y | burta:x,z`.
+
+- OBRÓT KADŁUBA DYSZAMI (2026-12-21; prośba użytkownika: „czy to skręcanie strzałkami jest fizyczne — silnikowe?”):
+  strzałki i stabilizacja gracza obracają kadłub momentem dysz pionowych i bocznych (rdzeń `momentDysz.js`
+  i `obrotKadluba.js` — reguła `naped-gry`, „Obrót kadłuba z dysz”). Migawka `sterDysz` niesie udziały momentu osi
+  kadłuba: `beczka` (X — wokół dziobu), `pochyl` (Y — dodatnie: dziób w dół), zwrot (Z) w `obrot` razem z A/D.
+  `DyszeOkretu.steruj` zapala dysze pionowe, które dają moment w żądaną stronę, tą samą regułą co fizyka (`udzialDyszy`:
+  moment jednostkowy r × f dyszy, próg `PROG_POMOCY` najlepszej dyszy osi; beczka w lewo — górne lewej burty i dolne
+  prawej, dziób w górę — dolne przed środkiem masy i górne za nim), otwarcie = max z pionu / boku i obrotu; strzałka
+  wciśnięta omija histerezę zaworu automatu. Hamowanie stabilizacją po puszczeniu pali dysze przeciwne (automat zaworu —
+  histereza `ZAWOR_AUTOMATU`). Dysza na oderwanej płycie gaśnie w obrazie i nie daje momentu w fizyce. Test
+  `tests/obrotDysz.test.mjs`. Znana różnica: boczną dyszę w osi, która leży wysoko albo nisko (`niszczyciel-mars`, `frachtowiec`,
+  `iron-skull`), fizyka liczy też do beczki, a obraz zapala w beczce tylko pionowe. Skośne tej różnicy nie mają.
+
+- Strugi MAIN, boczne i pionowe tworzą jedną partię brył. `strugaDyszy.tsl.js` całkuje emisję i pochłanianie
+  wzdłuż promienia bieżącej kamery w osiach dyszy. Rysuje tylną ścianę, głębię testuje na wejściu w bryłę.
+  Szum 3D płynie wzdłuż osi, a wspólna obwiednia wygasza wszystkie warstwy na bokach i końcu.
+  `iJetB.z` to półszerokość bryły, `iJetB.w` to półszerokość wylotu. Rekord rozszerza `iJetG` (xyz — pion
+  przekroju, w — stosunek wysokości do szerokości). Dwie główne dysze `supercapital-mars` mają prostokątne
+  wyloty 56 × 148 z narożami o promieniu 10 i obracają się z płytą oraz kadłubem. Wierzchołek wydłuża bryłę
+  i odwrotnie skaluje wektor do oka. Gaz wypełnia szczelinę przy wylocie i do połowy długości płynnie
+  przechodzi w węższy, kołowy przekrój. Zasięg zachowuje skalę 39 jednostek generatora. Pozostałe
+  dysze mają przekrój kołowy. Tylko na tym okręcie materiały „Mars • lod” i „Mars • dysza” należą do kanału
+  żaru (na mniejszych żar gaśnie dopiero z zasilaniem okrętu). Okręty Marsa mają węższy płaszcz ARES.
+  Dopalacz wydłuża strugę przy stałym maksymalnym przekroju. Testy `zasilanieObraz` i `marsModele`.
 
 ## Odpalanie i gaszenie silników MAIN (2026-10-09; `src/game/engineIgnition.js` — czysty, bez DOM i three)
 

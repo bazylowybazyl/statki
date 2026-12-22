@@ -2,7 +2,7 @@
 // NOWA GRA — ŚWIATŁA WŁASNE OKRĘTÓW W CIENIU (runda 2, 2026-12-14; słowa użytkownika: w cieniu planety statki „są czarne
 // i rozświetla je własne światło”).
 //
-// Lampy z obiektów emisyjnych modelu (`lampyModelu`, `partia.js`: `lampaBiala`, `okno`, `lampaCzerwona`, `lampaZielona` —
+// Lampy z obiektów emisyjnych modelu (`lampyModelu`, `partia.js`; nazwy materiałów wszystkich flot: `LAMPY_MATERIALY` —
 // środek, normalna i rozmiar w pozycji spoczynkowej, raz na model) → krok `Core3D.fx` „światła własne okrętów” dokłada je
 // do siatki świateł (`ctx.grid`) z pozą płyty tej klatki (wiersze R | t z puli póz) i macierzą świata grupy okrętu
 // (`matrixWorld` — Core3D liczy macierze przed krokami efektów). Lampa na płycie w locie / rozbitej (flaga rekordu lotu) gaśnie.
