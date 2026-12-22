@@ -21,7 +21,7 @@ export const POLNOC = 0.82;
 
 export function utworzDysk() {
   const w = { tlo: null, siatka: null, opisy: [null, null], zasieg: -1, W: 0, H: 0, u: 0 };
-  // opisy okręgów: [po prawej, po lewej] × (lewy brzeg, środek w pionie, szerokość); `prawe` — jasność prawych, lewe mają 1 − prawe
+  // opisy okręgów: [po prawej, po lewej] × (lewy brzeg, środek w pionie, szerokość); `prawe` — przejście: 1 prawe, 0 lewe
   const opisy = [new Float64Array(3 * 8), new Float64Array(3 * 8)], teksty = [];
   let nOpisow = 0, prawe = 1;
   let stN = null;
@@ -94,8 +94,8 @@ export function utworzDysk() {
     for (let i = 0; i < nOpisow; i++) drawRadarText(g, teksty[i], o[i * 3], o[i * 3 + 1], RADAR_RGB.label, 0.62 * alfa, 'left', 'middle', 2.4 * K.u);
   }
 
-  /** Jasność prawych opisów: gasną, gdy litera N podchodzi do nich (dalej niż 1 px — zaczynają, 5 u — pełne). */
-  function jasnoscPrawych(r, K, c, s) {
+  /** Po której stronie stoją opisy: 1 — po prawej, 0 — po lewej (litera N bliżej niż 1 px od prawych), między nimi przejście. */
+  function stronaOpisow(r, K, c, s) {
     rzutuj(r, s * POLNOC, c * POLNOC, 0, q);
     const o = opisy[0], px = K.czcionka * 0.3, wy = K.czcionka;
     let blisko = Infinity;
@@ -140,9 +140,9 @@ export function utworzDysk() {
     siatka(ctx, r, we, linia, c, s) {
       const gotowe = we.zasiegStaly && w.siatka;
       if (gotowe) ctx.drawImage(w.siatka, 0, 0); else rysujSiatke(ctx, r, we.zasieg, linia);
-      prawe = jasnoscPrawych(r, we.kadr, c, s);
+      prawe = stronaOpisow(r, we.kadr, c, s);
       for (let i = 0; i < 2; i++) {
-        const alfa = i ? 1 - prawe : prawe;
+        const alfa = i ? 1 - 2 * prawe : 2 * prawe - 1;   // jedna strona gaśnie, dopiero potem druga się pojawia
         if (alfa < 0.02) continue;
         if (!gotowe) { rysujOpisy(ctx, we.kadr, i, alfa); continue; }
         ctx.globalAlpha = alfa;
