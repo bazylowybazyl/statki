@@ -38,6 +38,8 @@ const L = await attachLogs(chrome);
 const json = async (w, t = 90000) => JSON.parse(await evaluate(cdp, `(async () => JSON.stringify((await (${w})) ?? null))()`, t));
 // Zrzut CDP potrafi złapać klatkę sprzed ostatniego polecenia — trzy klatki zapasu, zanim kadr trafi do pliku.
 const zrzut = async (nazwa) => { const f = join(out, `${nazwa}.png`); await json('__gra.runFrames(3)'); await screenshotPng(cdp, f); return f; };
+/** Kamera w ringu dojeżdża sprężyną po każdym przestawieniu okrętu (także w pauzie) — porównania dopiero, gdy stoi. */
+const spokoj = (ms = 2500) => json(`(async () => { const t0 = performance.now(); while (performance.now() - t0 < ${ms}) await __gra.runFrames(3); return 1; })()`);
 const tryb = (t) => json(`(async () => { __gra.przelaczniki.ustaw('rozmycieRuchu', '${t}'); await __gra.runFrames(6); return __gra.rozmycie.stan(); })()`);
 const ped = (v) => json(`(async () => { const R = __gra.wnetrze.okr3d.obrazGracza().rama.R; __gra.rozmycie.podglad(${v === null ? 'null' : `[R[0] * ${v}, R[3] * ${v}, R[6] * ${v}]`}); await __gra.runFrames(6); return __gra.rozmycie.stan(); })()`);
 /** Odsetek pikseli różnych o więcej niż 8 / 255 (ruch uliczny jedzie też w pauzie — szum tła osobno). */
@@ -84,12 +86,12 @@ try {
       await tryb(t);
       for (let i = 0; i < 8; i++) { await json(`__krok(${i * V / 60})`); await zrzut(`seria-${t}-60kl-${i}`); }
     }
-    const a = await zrzut('seria-wspolny-60kl');
+    await spokoj(); const a = await zrzut('seria-wspolny-60kl');
     await json('__krok(0)');
     for (let i = 1; i < 28; i++) await json(`__krok(${i * V / 240})`);
-    const k = await zrzut('seria-krok-wczesniej-240kl');
+    await spokoj(); const k = await zrzut('seria-krok-wczesniej-240kl');
     await json(`__krok(${28 * V / 240})`);
-    const b = await zrzut('seria-wspolny-240kl'), c = await zrzut('seria-wspolny-240kl-powtorka');
+    await spokoj(); const b = await zrzut('seria-wspolny-240kl'), c = await zrzut('seria-wspolny-240kl-powtorka');
     // kontrola czułości: kadr o jeden krok (V / 240) wcześniej MUSI się wyraźnie różnić, a powtórka tego samego — prawie nie
     // (zostaje ruch uliczny ringu, który jedzie też w pauzie)
     S.szum = roznica(b, c); S.roznica = roznica(a, b); S.krokWczesniej = roznica(k, b);

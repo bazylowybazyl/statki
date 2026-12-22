@@ -35,7 +35,7 @@ Ta sama zatrzymana klatka, przełącznik na zmianę w jednym uruchomieniu, wolna
 
 ## Sprawdzenia obrazu w grze (narzędzie `rozmycie-ruchu.mjs`, 2560 × 1440)
 
-- To samo miejsce kanału osiągnięte krokami jak przy 60 i 240 kl./s: 3,65% pikseli różnych o > 8 / 255, w mapie różnic wyłącznie jadące pojazdy ringu i jedno światło. Kontrola: kadr o jeden krok (125 m) wcześniej różni się w 71%.
+- To samo miejsce kanału osiągnięte krokami jak przy 60 i 240 kl./s: 3,65% i 4,15% pikseli różnych o > 8 / 255 (dwa przebiegi), w mapie różnic wyłącznie jadące pojazdy ringu i jedno światło. Kamera zablokowana w ringu dojeżdża sprężyną po przestawieniu okrętu, więc porównanie ma sens dopiero, gdy stoi (wcześniejszy zrzut tego samego miejsca różnił się w 63–71%).
 - Mała prędkość (1440 j./s): 1,26% wobec wyłączonego przy szumie 1,41%. Walka z dwoma okrętami AI przez 12 s: 0 klatek z rozmyciem (największa prędkość względna 1573 j./s), kadr 2,2% przy szumie 3,0%.
 - Pipeline'y kompilowane w klatce gry: 0. Kernele przy 2560 × 1440: +0,09 ms (minimum, karta zajęta).
 - Pełny zestaw testów: 6536 przeszło, 9 padło, te same 9 pada na `82224b2b` sprzed zmian.
