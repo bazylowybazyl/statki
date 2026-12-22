@@ -250,6 +250,17 @@ def elewacja(plan, z0, z1, balkony, Z0, Z1, L=0):
                   [(-X[i + 1], v(d[i + 1])), (-X[i], v(d[i])), (-X[i], v(g[i])), (-X[i + 1], v(g[i + 1]))])
             for q, zz in ((d, -1.6), (g, .2)): beam((X[i], Yl[i] - .8, q[i] + zz + .7), (X[i + 1], Yl[i + 1] - .8, q[i + 1] + zz + .7), 2.6, graphite, 1.6)
 
+    # zaokrąglone narożniki budynku: bez balkonów, więc obraz idzie za róg jednym pasem przez całą wysokość
+    v = lambda z: (z - Z0) / (Z1 - Z0); g = z1 + .4; d = z0
+    for zn, x_, kr in ((-1, plan.x0, X[0]), (1, plan.x1, X[-1])):
+        p = []
+        for j in range(8):
+            k = math.radians(84) * j / 7; x = x_ - zn * plan.r + zn * (plan.r + 5.4) * sin(k); xs = max(plan.x0, min(plan.x1, x)); p.append((x, plan.os(xs) + plan.glebokosc(xs) - plan.r + (plan.r + 5.4) * cos(k), -kr - zn * plan.r * k))
+        for q0, q1 in zip(p, p[1:]):
+            L_, P_ = (q0, q1) if zn < 0 else (q1, q0)                       # L_ — bliżej lewej strony patrzącego (+X)
+            szyba([(L_[0], L_[1], d), (P_[0], P_[1], d), (P_[0], P_[1], g), (L_[0], L_[1], g)], [(L_[2], v(d)), (P_[2], v(d)), (P_[2], v(g)), (L_[2], v(g))])
+            for zz in (d - 1.6, g + .2): beam((L_[0], L_[1] - .8, zz + .7), (P_[0], P_[1] - .8, zz + .7), 2.6, graphite, 1.6)
+
 
 def helios():
     p = PIETRO; elewacja(Plan(0, -810, 805, 218, 2, 122, 20), 14 * p + 5, 110 * p - 16, [(j * p, i, 6) for i, j in enumerate((25, 39, 53, 67, 81, 95))], 14 * p, 110 * p)
