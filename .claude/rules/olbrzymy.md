@@ -46,10 +46,11 @@ domyślne, a literówka w nazwie rzuca błąd przy ładowaniu.
   barwa mapy. Ciemne równoległe kreski na skraju prześwitu to pokrywa cieńsza niż krok promienia (3 km w pionie):
   podnieś `grubosc[0]` do 8 i ustaw `rzednie: 1`, które rozrzedza cienkie miejsca i zmiękcza brzeg (Uran). Domyślne 0 zostawia ostry brzeg.
 - `pietra` to najwyżej dwa niższe piętra, od wyższego. `krycie: 0` wyłącza piętro i jego koszt.
-- `wysokie` to osobne chmury z mapy krycia planety (Neptun, Uran): płyta stałej grubości na 55–70 km, która rzuca cień na pokrywę. Włókna
-  i prześwity są w gęstości (`rzadkieChmury`), nie w grubości: cieniejąca warstwa gubiła się między krokami i na horyzoncie stały
-  prążki, a śladowe krycie pod płaskim kątem dawało szybę z ostrym brzegiem. `krycie: 0` wyłącza je i ich koszt, a powyżej 1 barwi
-  cień na pokrywie na fioletowo.
+- `wysokie` to osobne chmury z mapy krycia planety, które rzucają cień na pokrywę. `klebiaste: 0` (Neptun) to płyta stałej grubości,
+  w której włókna i prześwity są w gęstości (`rzadkieChmury`): cieniejąca warstwa gubiła się między krokami i na horyzoncie stały
+  prążki, a śladowe krycie pod płaskim kątem dawało szybę z ostrym brzegiem. `klebiaste: 1` (Uran) to kłęby cieniejące razem z kryciem,
+  wtedy warstwa ma mieć co najmniej 8 km. Bez włókien z grafu kuli płyta rozmywa się w smugi. `krycie: 0` wyłącza piętro i jego koszt,
+  a powyżej 1 barwi cień na pokrywie na fioletowo.
 - Zmarszczki na pokrywie przy jasnej plamie znaczą, że zakres `jasnosc` jest za wąski: ziarno mapy zamienia się wtedy w wysokość.
   Rozszerz zakres albo zmniejsz różnicę `wierzch` (Uran: 0,30–0,72 i 8 km zamiast 0,32–0,48 i 13 km).
 - `wiry.otwarcie` (0–1) i `wiry.prog`: w dużym wirze pokrywa rozstępuje się tam, gdzie mapa jest ciemniejsza od `prog`, i widać niższe piętro
@@ -93,8 +94,8 @@ Profil stroi się na żywo bez zmiany shadera: `__gra.wnetrze.obraz.scena.ustawP
   a promień mijający chmurę o mniej niż piksel dostaje część jej barwy, bo inaczej horyzont idzie schodkami. Miejsce bez krycia musi
   oddawać odległość większą niż sama wysokość piętra (`pietra()`: do 8 km więcej), inaczej puste powietrze na wysokości piętra dostaje
   barwę chmury i przy horyzoncie rysują się poziomice.
-- PROMIEŃ BEZ KROKÓW kończy się w barwie dalekich chmur albo gazu, nigdy na gwiazdach. Ślizgający się po spodzie pokrywy dostaje barwę
-  jej wnętrza, bo gaz pod nią jest dużo jaśniejszy i rysował na stropie linie. Mgła na okrętach tego nie robi: zero
+- PROMIEŃ BEZ KROKÓW kończy się w barwie dalekich chmur albo gazu, nigdy na gwiazdach. Ślizgający się po spodzie albo wierzchu
+  piętra dostaje barwę chmury, bo gaz obok jest dużo jaśniejszy i rysował na stropie i bliskim horyzoncie jasne linie. Mgła na okrętach tego nie robi: zero
   przepuszczalności wycina z kadłuba wszystko poniżej linii horyzontu.
 - JASNOŚĆ dobieraj parą zdjęć ze sceną i samą kulą (`--para`) przy niskim Słońcu, w południe i prosto z góry. Te trzy przypadki różnią
   się tym, ile szczelin widać, i dobranie tylko jednego prześwietla pozostałe.

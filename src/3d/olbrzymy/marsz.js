@@ -57,7 +57,12 @@ export function poleChmur({ P, u, okno, szum }) {
       const pusto = odw(smoothstep(0.012, 0.022, C.b.mul(P.krycie4)));
       const plyta = zm('float', max(h.sub(P.wierzch4.add(drobne.mul(0.25))), P.spod4.sub(h)));
       // Chmura może zacząć się tuż obok, więc blisko oka pusty kawałek warstwy przechodzi się krótkim krokiem.
-      s4.assign(mix(plyta, max(plyta, t.mul(0.02).add(4)), pusto));
+      const wloknista = mix(plyta, max(plyta, t.mul(0.02).add(4)), pusto);
+      // Chmura kłębiasta (`klebiaste` 1, Uran) cienieje razem z kryciem i ma wypukły wierzch. Bez krycia piętro znika: samo „wierzch pod
+      // spodem” zostawia w pustce pół kilometra i daleki promień dostawał część barwy chmury, której nie ma.
+      const k = zm('float', smoothstep(0.05, 0.55, C.b.mul(P.krycie4).mul(n1.g.sub(0.5).mul(1.6).add(1))));
+      const klab = max(h.sub(mix(P.spod4.sub(1), P.wierzch4.add(drobne.mul(0.8)), k)), P.spod4.sub(h)).add(odw(smoothstep(0, 0.12, k)).mul(8));
+      s4.assign(mix(wloknista, klab, P.klebiaste));
     });
     return { s1, s2, s3, s4, spod, wierzch, kryte };
   }
@@ -66,7 +71,7 @@ export function poleChmur({ P, u, okno, szum }) {
    * Gęstość wysokich chmur 0…1 z krycia mapy. Pod płaskim kątem promień idzie w warstwie dziesiątki kilometrów, więc śladowe krycie
    * dawało szybę z ostrym brzegiem: gęstość rośnie od zera dopiero tam, gdzie warstwa już na pewno jest (`pusto` niżej).
    */
-  const rzadkieChmury = c => zm('float', c.mul(P.krycie4).mul(smoothstep(0.022, 0.32, c.mul(P.krycie4))));
+  const rzadkieChmury = c => zm('float', mix(c.mul(P.krycie4).mul(smoothstep(0.022, 0.32, c.mul(P.krycie4))), c, P.klebiaste));
 
   /** Niższe piętra. Z daleka wystarcza górna granica, szum czytamy dopiero przy nich. */
   const nizszePietra = (h, dG, t, n1) => (s2, s3, drobne) => {
@@ -183,7 +188,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
         const plasko = odw(smoothstep(0.05, 0.14, b.add(t).div(a).abs())).mul(smoothstep(220, 420, t));
         const c = zm('float', odw(m.div(max(t.mul(pikselKm), 0.001))).clamp(0, 1).mul(plasko));
         // Wysoka chmura jest przy brzegu przezroczysta, więc muśnięcie daje jej barwę tylko w miarę krycia.
-        muska.assign(max(c.sub(brzeg), 0).div(max(odw(brzeg), 0.001)).mul(select(ktore.greaterThan(3.5), rzadkieChmury(C.b), float(1)))); brzeg.assign(max(brzeg, c));
+        muska.assign(max(c.sub(brzeg), 0).div(max(odw(brzeg), 0.001)).mul(select(ktore.greaterThan(3.5), mix(rzadkieChmury(C.b), 1, P.klebiaste), float(1)))); brzeg.assign(max(brzeg, c));
         wglab.assign(0.8);
       }).ElseIf(etap.lessThan(0.5), () => {
         // Pierwsza próbka w środku: cofnięcie na powierzchnię. Dalsze kroki liczą się od niej, więc głębokość próbek nie zależy
@@ -206,7 +211,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
         // Pierwszy kilometr drobno: tam powstaje cały rysunek światła.
         ds.assign(select(m.greaterThan(-1.2), krokWew, clamp(float(0.32).div(max(ro, 0.02)), krokWew, krokWew.mul(2.5).add(0.6))));
         // Wysoka warstwa jest cienka i rzadka: krok to 1/16 jej grubości wzdłuż promienia, daleko 1/8.
-        If(ktore.greaterThan(3.5), () => { ds.assign(max(ds, min(P.wierzch4.sub(P.spod4).mul(mix(0.06, 0.125, smoothstep(120, 500, t))).div(max(b.add(t).div(a).abs(), 0.004)), t.mul(0.05).add(0.6)))); });
+        If(ktore.greaterThan(3.5).and(P.klebiaste.lessThan(0.5)), () => { ds.assign(max(ds, min(P.wierzch4.sub(P.spod4).mul(mix(0.06, 0.125, smoothstep(120, 500, t))).div(max(b.add(t).div(a).abs(), 0.004)), t.mul(0.05).add(0.6)))); });
       });
     });
     ds.assign(min(ds, kres.sub(t)));
@@ -280,8 +285,8 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
   // Nie dotyczy to mgły na okrętach: ona kończy się przy okręcie i zero wycinało z kadłuba wszystko poniżej linii dna.
   if (!koniec) {
     const naDno = cD.greaterThan(0).and(dD.greaterThan(0)).and(b.lessThan(0)), bezKrokow = t.lessThan(kres.mul(0.995));
-    // Promień, który ślizgał się po spodzie piętra do ostatniego kroku, kończy w tej chmurze, a nie w jasnym gazie pod nią.
-    const nad = zm('float', mix(smoothstep(P.wierzch.x.sub(4), P.wierzch.y.sub(6), h), odw(smoothstep(3, 12, odChmury)), podDachem));
+    // Promień, który ślizgał się po spodzie albo wierzchu piętra do ostatniego kroku, kończy w tej chmurze, a nie w jasnym gazie obok niej.
+    const przy = odw(smoothstep(3, 12, odChmury)), nad = zm('float', mix(max(smoothstep(P.wierzch.x.sub(4), P.wierzch.y.sub(6), h), przy), przy, podDachem));
     const w = zm('float', select(naDno, float(1), select(bezKrokow, odw(smoothstep(P.wierzch.y.add(P.kleby.x), P.wierzch.y.add(P.kleby.x).add(12), h)), float(0))));
     // Gęsty gaz dochodzi do własnej poświaty, tak samo jak u sąsiada, któremu kroków starczyło (inaczej na styku jest kreska).
     // Nad pokrywą w tym miejscu są jej dalekie chmury.

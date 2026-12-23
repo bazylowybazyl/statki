@@ -316,12 +316,11 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
 - CIEŃ CIAŁ NIEBIESKICH 3D (2026-12-14; słowa użytkownika: „Planety — muszą rzucać ogromny cień, w którym statki są czarne
   i rozświetla je własne światło”): `src/3d/slonce/cienCial.js` — ANALITYCZNA widoczność tarczy Słońca z punktu, zasłanianej
   przez kule (planety, księżyce, małe ciała — tarcze klatki z `pushShaftDiscWorld`, do `CIEN_CIAL_MAX` 6 o największym
-  rozmiarze kątowym z oka): pole wspólne dwóch tarcz (umbra, półcień i antumbra z jednego wzoru), pierścień powietrza
+  rozmiarze kątowym z oka): pole wspólne dwóch tarcz (umbra, półcień, antumbra), pierścień powietrza
   ciała z atmosferą (min(grubość, 4 · hs) R) przepuszcza część tarczy w barwie zachodu (`barwaZachodu` z `beta` atmosfery:
   Ziemia — pomarańcz → czerwień, Mars — chłodny błękit); w powłoce powietrza pierścień = horyzont + (π/2 − asin(R / (R + h)))
-  (`katyCialaCpu` — ciągłe na granicy powłoki). Wynik vec3, iloczyn po ciałach. ZASIĘG CIENIA (decyzja prowadzącego 2026-12-23, `src/gra/swiatlo/zasiegCienia.js`): pełny cień w okolicy ciała z jego
-  księżycami i pierścieniami, potem łagodny zanik do zera przed okolicą sąsiedniej planety; inaczej Ziemia zaćmiewała całego Saturna. BEZ cięcia strony dziennej — wzór jest
-  ciągły przez terminator; wykluczenie WŁASNEJ KULI tylko dla materiałów powierzchni ciał: `sunVisibility({ wlasnaKula })`
+  (`katyCialaCpu` — ciągłe na granicy powłoki). Wynik vec3 (iloczyn). ZASIĘG CIENIA kończy się przed
+  sąsiednią planetą (`src/gra/swiatlo/zasiegCienia.js`). BEZ cięcia strony dziennej (wzór ciągły); wykluczenie WŁASNEJ KULI tylko dla materiałów powierzchni ciał: `sunVisibility({ wlasnaKula })`
   (planeta i chmury 1,05 R, poświata i powietrze 1,8 R — `planet3d.assets.tsl.js`; księżyce i małe ciała 1,05 R —
   `moonSurface.tsl.js`); okręty, ring i budowle liczą każde ciało (okręt nisko nad nocną stroną — cień). Uniformy WZGLĘDEM
   OKA kamery tego renderu (grupa renderu, CPU w double) — `Core3D.render()` woła `aktualizujCienCial` po `syncCamera` przy

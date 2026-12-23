@@ -13,7 +13,7 @@ export const PROFIL_URANA = {
     { wierzch: -86, spod: -108, faluje: 14, krycie: 0.88, gestosc: 0.35, barwa: [0.05, 0.27, 0.32], zMapy: 0.1, skala: 260 }],
   // Krycie z `uranus_hf_chmury.jpg`. Piętro jest grube i rzadkie: cieńsze niż 4 km marsz z dużej wysokości przeskakuje i widać łuki.
   // Krycie powyżej 1 przeciemnia cień tych chmur na pokrywie.
-  wysokie: { wierzch: 32, spod: 24, krycie: 0.95, gestosc: 0.11, barwa: [0.86, 0.95, 0.97] },
+  wysokie: { wierzch: 32, spod: 24, krycie: 0.95, klebiaste: 1, gestosc: 0.11, barwa: [0.86, 0.95, 0.97] },
   wiry: { kopula: -4, kolnierz: 2 },
   // Skala gazu większa niż prawdziwa (28 km), bo przy prawdziwej poniżej drugiego piętra widać było samą mgłę.
   gaz: { skala: 48, rozpraszanie: [0.0004, 0.0010, 0.0013], pochlanianie: [0.0042, 0.0009, 0.0006], barwa: [0.55, 0.95, 1],

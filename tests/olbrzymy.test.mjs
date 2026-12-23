@@ -95,7 +95,7 @@ test('TRAVEL TO do każdego olbrzyma kończy się tuż nad strefą lotu, w dzie�
     for (const id of OLBRZYMY) for (const skad of kule.filter(k => k.id !== id)) {
       const k = kule.find(q => q.id === id), p = punktPrzyCiele(k, skad), v = [p.x - k.x, p.y - k.y, p.z], r = Math.hypot(...v), s = [S.x - k.x, S.y - k.y, 0];
       assert.ok(r - k.R > ORBITA && r - k.R < ORBITA + 20000, `${id} z ${skad.id}: ${r - k.R}`);
-      const wys = Math.asin((v[0] * s[0] + v[1] * s[1]) / r / Math.hypot(...s)) * 180 / Math.PI;
+      const wys = Math.asin(Math.min(1, (v[0] * s[0] + v[1] * s[1]) / r / Math.hypot(...s))) * 180 / Math.PI;
       assert.ok(wys > 15, `${id} z ${skad.id}: Słońce ${wys}`);
     }
   }
