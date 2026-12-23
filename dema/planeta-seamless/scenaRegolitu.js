@@ -11,7 +11,7 @@ import { gruntRegolitu, krajobrazRegolitu, mapaStokow } from './regolitTSL.js';
 import { cienPokrycia, rumosz, skalaRumoszu, zasiegRumoszu, zegarSiania } from './roslinnosc.js';
 import { mapaRzezby } from './rzezbaTSL.js';
 import { krajobrazPodOslona } from './suchyGruntTSL.js';
-import { mglaOslony, okretWOslonie, pokrywaOslony, swiatloOslony, uniformyOslony, ustawBlyski, ustawOslone } from './oslonaTSL.js';
+import { mglaOslony, niebaNaGruncie, okretWOslonie, pokrywaOslony, uniformyOslony, ustawBlyski, ustawOslone } from './oslonaTSL.js';
 import { loadImageBitmap } from '../../src/3d/canvas2d.js';
 import { wycinkiLotu } from './wycinek.js';
 
@@ -67,7 +67,7 @@ export function scenaRegolitu(p, kamera, ladowisko, globus, { wspolne = null, ma
       const droga = gdzie.sub(vec3(0, 0, u.wys)).toVar(), z = gdzie.z.add(u.baza).sub(poziom).mul(0.001).toVar();
       const mu = dot(normalize(vec3(gdzie.xy.div(p.R), 1)), u.sun).toVar();
       const m = mglaOslony(o, o.oko, z, length(droga).mul(0.001), mu);
-      return kolorSceny(u, barwa.mul(swiatloOslony(o, z, mu)).mul(p.profil.oslona.niebo).mul(m.przez).add(m.blask));
+      return kolorSceny(u, barwa.mul(niebaNaGruncie(o, z, mu, p.profil.oslona.niebo)).mul(m.przez).add(m.blask));
     } };
   }
   const podstawa = cienPokrycia(u, zasiegRumoszu(p), skalaRumoszu(p));

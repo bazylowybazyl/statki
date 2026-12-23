@@ -48,6 +48,12 @@ export function swiatloOslony(o, z, mu) {
   return barwa.mul(zachod).mul(dzien).add(o.noc.mul(smoothstep(dol, gora, z).mul(0.6).add(1)));
 }
 
+/** Światło całej półkuli nieba na gruncie i kamieniach. Oko przyzwyczaja się do pomarańczu, więc część barwy z niego schodzi. */
+export function niebaNaGruncie(o, z, mu, razy) {
+  const s = swiatloOslony(o, z, mu).toVar();
+  return mix(s, vec3(dot(s, vec3(0.42, 0.48, 0.1))), 0.34).mul(razy);
+}
+
 // Średnia z e^(−z/H) na odcinku między dwiema wysokościami.
 const srednia = (z0, z1, H) => {
   const a = min(z0, z1).div(H), x = max(z1.sub(z0).abs().div(H), 0.0001).toVar();
@@ -218,7 +224,7 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
           // Od spodu grubsze miejsca są ciemniejsze.
           const spodem = mix(ksztalt.sub(0.5).mul(-1.5).add(c.x.sub(0.5).mul(-0.8)).add(1), 1, smoothstep(dol, dol.add(9), z)).clamp(0.35, 1.6);
           const s = swiatloOslony(o, z, mu).mul(odcien).mul(bok.add(1)).mul(mix(gleboko, 1, 0.35)).mul(spodem)
-            .mul(c.x.sub(0.5).mul(0.55).add(drobne.sub(0.5).mul(0.6)).mul(blisko).add(1)).toVar();
+            .mul(exp(c.x.sub(0.52).add(drobne.sub(0.5).mul(1.3)).mul(-1.5).mul(blisko)).clamp(0.45, 1.7)).toVar();
           s.addAssign(vec3(...BARWA_BLYSKU).mul(odBlyskow(o, P, 11)).mul(1.8));
           s.addAssign(odSpodu.mul(vec3(1.5, 0.86, 0.42)).mul(smoothstep(dol, dol.add(9), z).oneMinus()).mul(smoothstep(-0.05, 0.3, mu).oneMinus().mul(0.8).add(0.2)));
           const T = exp(g.mul(dt).negate()).toVar();

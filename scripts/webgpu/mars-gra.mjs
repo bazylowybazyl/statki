@@ -94,7 +94,7 @@ KADRY_CIAL.venus = {
   nadChmurami: { E: -31.75, N: 69.58, wys: 84000, kat: 70, az: 200, pole: 6000 },
   wierzch: { E: -31.75, N: 69.58, wys: 74000, kat: 80, az: 200, pole: 3200 },
   wChmurach: { E: -31.75, N: 69.58, wys: 62000, kat: 60, az: 200, pole: 3200 },
-  podChmurami: { E: -32.3, N: 67, wys: 43500, kat: 62, az: 0, pole: 9000 },
+  podChmurami: { E: -32.3, N: 67, wys: 38000, kat: 62, az: 0, pole: 9000 },
   sufit: { E: -32.3, N: 67, wys: 40000, kat: 93, az: 0, pole: 9000 },
   fabryki: { E: -32.3, N: 69.0, nad: 14000, kat: 60, az: 0, pole: 9000 },
   fabrykiNisko: { E: -32.3, N: 69.75, nad: 2600, kat: 72, az: 0, pole: 2400 },

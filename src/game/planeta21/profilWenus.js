@@ -23,8 +23,8 @@ const swiatlo = {
 const oslona = {
   dol: 47.5, gora: 66, gestosc: 0.85, relief: 3.4, barwaMapy: 0.8, srednia: 0.71,
   beta: [0.013, 0.027, 0.060], hRo: 14.5, pyl: [0.012, 3.2],
-  grunt: [0.215, 0.105, 0.037], podstawa: [0.70, 0.375, 0.135], wierzch: [1.00, 0.93, 0.83],
-  noc: [0.0105, 0.0066, 0.0036], niebo: 2.3, mgla: 0.20, okret: 0.85, obieg: 345600, blyski: [5.5, 1]
+  grunt: [0.215, 0.105, 0.037], podstawa: [0.70, 0.375, 0.135], wierzch: [0.95, 0.80, 0.56],
+  noc: [0.021, 0.0125, 0.0066], niebo: 3.4, mgla: 0.20, okret: 0.85, obieg: 345600, blyski: [5.5, 1]
 };
 
 export const PROFIL_WENUS = {

@@ -9,7 +9,7 @@ import { krateryOktawy } from './krateryTSL.js';
 import { falda, jezory, ksztaltKopuly, plyty } from './lawaTSL.js';
 import { faktura } from './podloze.js';
 import { zasiegRumoszu } from './roslinnosc.js';
-import { mglaOslony, swiatloOslony } from './oslonaTSL.js';
+import { mglaOslony, niebaNaGruncie, swiatloOslony } from './oslonaTSL.js';
 import { adresOktawy, jedenMinus, kolorSceny, lokalnaFaza, odbij, rzezbaStoku, wagaSiatki } from './planeta.js';
 import { pomiarWPikselu, udzialKraterow, wOsiach, zmienna } from './regolitTSL.js';
 
@@ -18,6 +18,8 @@ const ZIARNO = [[11, 3, 0.55], [14, 4, 0.9]];
 const PLYTY = [[6, 0.35, 0.035], [8, 0.75, 0.06], [11, 0.8, 0.08]];
 // Światła zabudowy: [oktawa, promień plamy w komórkach].
 const LAMPY = [[4, 0.13], [6, 0.17], [7, 0.15]];
+// Ulice i estakady między zakładami: granice komórek tej oktawy (334 m).
+const ULICE = 5;
 // Oktawa, której zero wyznacza bieg koryt lawy (zakola co kilka kilometrów).
 const NURT = 2;
 const LUMINANCJA = [0.27, 0.62, 0.11];
@@ -133,7 +135,7 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
     // Połysk metalu i szkliwa pod niskim kątem do jasnego nieba.
     const lustro = jedenMinus(max(0, dot(normalna, ray).negate())).pow(4).mul(nalot.mul(0.55).add(0.1)).mul(jedenMinus(szczeliny));
     const wykop = u.ladowisko?.gleba?.({ lok: v.pos, piksel, barwa, normalna, pion, wysokosc: v.warunki.x, u });
-    const swiatlo = pod.mul(niebo).mul(p.profil.oslona.niebo).toVar();
+    const swiatlo = niebaNaGruncie(o, z, mu, p.profil.oslona.niebo).mul(niebo).toVar();
     // Błyskawica rozświetla cały krajobraz na ułamek sekundy.
     for (const b of o.blysk) {
       const d = v.pos.sub(vec3(0, 0, u.wys)).mul(0.001).sub(b.xyz).div(38).toVar(), k = dot(d, d);
@@ -172,8 +174,17 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
           zostalo.mulAssign(jedenMinus(waga.mul(0.8)));
         });
       }
+      // Zakłady stoją w kwartałach: jasne ulice na granicach komórek, a w środku raz ciemny plac, raz oświetlona hala.
+      const l = SKALE[ULICE], widac = jedenMinus(smoothstep(l * 0.05, l * 0.16, piksel)).mul(smoothstep(0.1, 0.35, jasno)).toVar();
+      If(widac.greaterThan(0.01), () => {
+        const k = plyty(tex.szum, lokalnaFaza(u, v.delta, ULICE).toVar(), u.wezel[ULICE]);
+        const szer = max(piksel.mul(0.8 / l), 0.012).toVar();
+        const ulica = exp(k.szczelina.div(szer).negate()).mul(min(1, float(0.02).div(szer)));
+        const hala = smoothstep(0.1, 0.16, k.szczelina).mul(step(0.62, k.los.x)).mul(k.los.y.mul(0.16));
+        swiatla.addAssign(ulica.mul(1.5).add(hala).mul(widac));
+      });
       const barwaLamp = mix(vec3(1.0, 0.36, 0.10), mix(vec3(1.0, 0.68, 0.34), vec3(0.62, 0.84, 1.0), smoothstep(0.86, 0.92, cieple)), smoothstep(0.12, 0.3, cieple));
-      const moc = jasno.mul(jasno).mul(4.2).add(jasno.mul(0.9)).mul(smoothstep(9000, 60000, dystans).mul(2.2).add(0.4)).toVar();
+      const moc = jasno.mul(jasno).mul(1.7).add(jasno.mul(0.6)).mul(smoothstep(9000, 60000, dystans).mul(2.2).add(0.4)).toVar();
       ziemia.addAssign(barwaLamp.mul(moc).mul(zostalo.mul(0.7).add(swiatla.mul(1.6))).mul(zmrok.mul(0.75).add(0.25)).mul(smoothstep(250, 1600, dystans)));
     });
     if (u.ladowisko) ziemia.assign(u.ladowisko.barwa(v.pos, ziemia, u.sun, float(0), ton, float(1)));
@@ -183,7 +194,7 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
     const km = dystans.mul(0.001).mul(o.oko.greaterThan(o.zakres.x).select(podPokrywa, 1)).toVar();
     const m = mglaOslony(o, oko, z, km, mu);
     // Łuna: światła miasta rozproszone w gęstym powietrzu.
-    const luna = texture(tex.globus.noc, zMapy, float(4)).rgb.mul(vec3(1.25, 0.72, 0.36)).mul(zmrok.mul(0.8).add(0.2)).mul(m.przez.oneMinus()).mul(0.5);
+    const luna = texture(tex.globus.noc, zMapy, float(4)).rgb.mul(vec3(1.25, 0.72, 0.36)).mul(zmrok.mul(0.8).add(0.2)).mul(m.przez.oneMinus()).mul(0.3);
     return kolorSceny(u, ziemia.mul(m.przez).add(m.blask).add(luna));
   })();
 }
