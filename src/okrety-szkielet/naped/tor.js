@@ -68,7 +68,7 @@ export function rozkazToru(sc, nazwa, dane) {
     if (![r, kat, krok, obwod, x, y, z, start, nad, pod, pol].every(Number.isFinite) || !(r > 0 && krok > 0 && obwod > 0)) return odmowa('Zła trasa toru');
     const T = utworzTrase21({ r, kat, krok, obwod }, { start });
     sc.tor = {
-      T, x, y, z, nad,                                                  // środek ringu w układzie fizyki, okręt nad osią
+      T, x, y, z, nad, pol,                                             // środek ringu w układzie fizyki, okręt nad osią, połowa jego platformy
       stan: null, s: T.sStart, v: 0, a: 0, czas: 0, zostalo: 0, uchwyt: 0, zjazd: 0,
       trzyma: false, hamuje: false, zaKorona: false, odjazd: 0, okret: null,
       zgaszony: false, obudzony: false, zapina: false, odpina: false,   // zasilanie i uchwyty: co tor zrobił z okrętem
@@ -97,6 +97,7 @@ export function rozkazToru(sc, nazwa, dane) {
   if (nazwa === 'przerwij') {
     if (t.stan === 'puszcza') return odmowa('Uchwyty już się otwierają');
     if (t.stan === 'jedzie') { t.hamuje = true; return { ok: true }; }
+    if (naStacji(t)) return rezygnuj(sc, t);
     if (!wKanale(t.T, t.s)) return odmowa('Pod okrętem nie ma kanału, uchwyty trzymają');
     t.stan = 'puszcza';
     return { ok: true };
@@ -141,7 +142,7 @@ export function zdejmijTor(sc) {
   const t = sc.tor;
   if (!t) return;
   if (t.trzyma && t.zgaszony && t.okret === sc.gracz) obudz(t);      // żywy okręt nie zostaje bez zasilania
-  if (t.kol?.gracza() && !t.kol.gracza().pusta) t.kol.zwolnij();
+  if (t.kol?.gracza()) t.kol.zwolnij();
   t.zam = t.prawo = null; t.prowadzi = t.zgaszony = t.obudzony = t.zapina = t.odpina = false;
   t.stan = null; t.trzyma = t.hamuje = t.zaKorona = false; t.okret = null;
   t.v = t.a = t.czas = t.zostalo = t.uchwyt = t.zjazd = t.odjazd = 0;
@@ -156,8 +157,8 @@ export function zbierzTor(t) {
 /** Faza stacji dla panelu: zamówienie, a na platformie 'stoi' (uchwyty otwarte), 'wpina', 'gotowy' albo 'odpina'. */
 function fazaStacji(t) {
   if (t.zam) return t.zam.faza;
-  if (!t.kol || t.s !== t.T.sStart || t.v !== 0 || t.stan !== 'czeka') return null;
-  return t.odpina ? 'odpina' : t.zapina ? 'wpina' : t.uchwyt === 1 ? 'gotowy' : 'stoi';
+  if (!t.kol || t.s !== t.T.sStart || t.v !== 0 || t.stan !== 'czeka' && t.stan !== 'jedzie') return null;
+  return t.odpina ? 'odpina' : t.zapina || t.stan === 'jedzie' ? 'wpina' : t.uchwyt === 1 ? 'gotowy' : 'stoi';
 }
 
 const _p = { z: 0, kat: 0 };
@@ -165,11 +166,11 @@ const _p = { z: 0, kat: 0 };
 function zbierzKolejke(t) {
   const K = t.kol, m = t.gdzie, faza = fazaStacji(t), P = t.prawo ?? prawoPrzejazdu(t.klient), g = K.gracza(), D = DOKOWANIE, slot = t.T.sStart;
   const zamowione = !!t.zam || faza !== null, przede = zamowione ? K.miejsce() : K.zapowiedz(P);
-  const dojazd = g && !g.pusta ? Math.max(0, slot - g.s) / 700 + (t.zam ? D.opada + 3 : 0) : zamowione ? 0 : 24;
+  const dojazd = g ? Math.max(0, slot - g.s) / 700 + (t.zam ? D.opada + 3 : 0) : zamowione ? 0 : 24;
   const wiersz = (e) => { K.poza(e, _p); return [e.s, e.y, _p.z, _p.kat, e.v]; };
   return { faza, przede, czas: Math.max(K.czasDoWolnej(przede), dojazd), droga: K.wolna(), wolno: P.wolno, nastawienie: P.nastawienie.id, priorytet: P.priorytet,
-    wStrefie: wStrefie(t, m), odleglosc: slot - m.s, blisko: t.od < D.widok && m.s < slot + D.za,
-    plyta: g && !t.trzyma ? wiersz(g) : null, statki: K.lista.filter((e) => !e.gracza).map((e) => [e.rodzaj, ...wiersz(e)]) };
+    wStrefie: wStrefie(t, m), odleglosc: slot - m.s, blisko: !t.trzyma && t.od < D.widok && m.s < slot + D.za,
+    plyta: g && !t.trzyma ? wiersz(g) : null, statki: K.lista.filter((e) => !e.gracza).map((e) => [e.rodzaj ?? 'pusta', ...wiersz(e)]) };
 }
 
 const wKanale = (T, s) => s <= T.sA || s >= T.sKorony;
@@ -256,7 +257,8 @@ function jazda(t, dt) {
     t.s = s0 + (v0 + t.v) / 2 * dt;
     if (t.v > 0) return;
     t.hamuje = false; t.stan = t.s >= T.sKorony ? 'puszcza' : 'czeka';      // w wyrzutni okręt zostaje na platformie i może ruszyć jeszcze raz
-     t.zostalo = czasDoKorony(T, t.s, 0);
+    if (t.s === T.sStart && t.zgaszony) t.zapina = true;                      // S, zanim uchwyty się zamknęły: domykają się same
+    t.zostalo = czasDoKorony(T, t.s, 0);
     return;
   }
   if (t.stan === 'puszcza' && v0 === 0) { if (pracuje(t.okret)) t.uchwyt = Math.max(0, t.uchwyt - dt / P.uchwyty); return; }     // puszczanie na postoju: najpierw rozruch
@@ -300,7 +302,7 @@ export function krokToru(sc, dt) {
     const m = miejsceOkretu(t, sc.gracz, t.gdzie), d = m.s - t.T.sStart;
     t.od = Math.sqrt(d * d + m.y * m.y + m.z * m.z);
     // nikt nie rusza za graczem, dopóki ten może jeszcze zahamować na odcinku, który przejeżdżają statki kolejki
-    t.kol.krok(dt, t.od, t.trzyma && t.s > t.T.sStart && t.s < t.T.sA + KOLEJKA_TORU.znika + 20000);
+    t.kol.krok(dt, t.od, t.trzyma && t.s > t.T.sStart && t.s < t.T.sA + KOLEJKA_TORU.znika + 20000 ? t.s - t.pol : Infinity);
   }
   if (!t.stan) {
     if (!t.zam) return null;

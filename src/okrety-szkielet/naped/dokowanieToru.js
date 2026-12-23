@@ -16,7 +16,7 @@ export const DOKOWANIE = Object.freeze({
   os: 160, wysokosc: 130, // [m] tyle może się od niej różnić przy wlocie
   vS: 420, aS: 175, vY: 210, aY: 95, vZ: 150, aZ: 80,     // [m/s, m/s²]
   obrot: 14, aObrot: 9,   // [°/s, °/s²]
-  opada: 5.5, unosi: 4,   // [s]
+  opada: 5.5,             // [s] zejście znad miejsca postoju na platformę
   wygasa: 20              // [s] poza strefą zamówienie przepada
 });
 
@@ -70,12 +70,12 @@ export function zwolnijZamowienie(sc, t) {
   t.zam = null; t.prawo = null; t.prowadzi = false;
 }
 
-/** Okręt odchodzi z platformy w górę: z miejsca postoju albo ze środka zejścia. */
+/** Okręt odchodzi z platformy w górę: z miejsca postoju albo ze środka zejścia, z prędkością, którą właśnie ma. */
 export function unies(sc, t) {
-  const g = sc.gracz, p = { s: 0, vs: 0, y: 0, vy: 0, z: 0, vz: 0, psi: 0, vpsi: 0, kat: 0, vkat: 0, fi: 0, vfi: 0 }, m = miejsceOkretu(t, g, t.gdzie);
+  const g = sc.gracz, m = miejsceOkretu(t, g, t.gdzie), p = t.zam?.p ?? { s: 0, vs: 0, y: 0, vy: 0, z: 0, vz: 0, psi: 0, vpsi: 0, kat: 0, vkat: 0, fi: 0, vfi: 0 };
   t.kol.zwolnij(); t.prawo = null;
-  t.zam = { faza: 'unosi', okret: g, poza: 0, czas: 0, od: { s: m.s, y: m.y, z: m.z, psi: m.psi, kat: m.kat, fi: m.fi }, p };
   p.s = m.s; p.y = m.y; p.z = m.z; p.psi = m.psi; p.kat = m.kat; p.fi = m.fi;
+  t.zam = { faza: 'unosi', okret: g, poza: 0, czas: 0, od: null, p, wPowietrzu: t.zam?.wPowietrzu };
   t.prowadzi = true; t.zam.bylo = [p.s, p.y, p.z, p.psi];
 }
 
@@ -83,8 +83,20 @@ export function unies(sc, t) {
 function przejmij(sc, t) {
   const Z = t.zam, p = Z.p, g = sc.gracz, b = g.model.bodies[0], m = miejsceOkretu(t, g, t.gdzie), a = t.T.o.kat - m.s / t.T.o.r, c = Math.cos(a), n = Math.sin(a);
   p.s = m.s; p.y = m.y; p.z = m.z; p.psi = m.psi; p.kat = m.kat; p.fi = m.fi;
-  p.vs = (b.vel.x * n - b.vel.y * c) * t.T.o.r / (t.T.o.r + m.y); p.vy = b.vel.x * c + b.vel.y * n; p.vz = b.vel.z; p.vpsi = b.angVel.z; p.vkat = p.vfi = 0;
+  p.vs = (b.vel.x * n - b.vel.y * c) * t.T.o.r / (t.T.o.r + m.y); p.vy = b.vel.x * c + b.vel.y * n; p.vz = b.vel.z;
+  // obrót ciała rozłożony na kurs, pochylenie i przechył: okręt przejęty w beczce wyhamowuje ją, zamiast stanąć w jednym kroku
+  const o = b.angVel, kurs = a - Math.PI / 2 + m.psi, ck = Math.cos(kurs), sk = Math.sin(kurs), ckat = Math.max(.2, Math.cos(m.kat));
+  p.vfi = (o.x * ck + o.y * sk) / ckat; p.vkat = o.x * sk - o.y * ck; p.vpsi = o.z - p.vfi * Math.sin(m.kat);
   Z.faza = 'naprowadza'; t.prowadzi = true; Z.bylo = [p.s, p.y, p.z, p.psi];
+}
+
+/** Położenie z gotowej krzywej i prędkość, która z niego wynika (przejmuje ją rezygnacja w połowie zejścia). */
+function ustaw(p, x, v, wart, dt) { p[v] = (wart - p[x]) / dt; p[x] = wart; }
+/** Dziób wzdłuż toru, kadłub w poziomie. */
+function prostuj(p, dt) {
+  dojedz(p, 'psi', 'vpsi', 0, D.obrot * DEG, D.aObrot * DEG, dt, 1e-5);
+  dojedz(p, 'kat', 'vkat', 0, D.obrot * DEG, D.aObrot * DEG, dt, 1e-5);
+  dojedz(p, 'fi', 'vfi', 0, 4 * D.obrot * DEG, 6 * D.aObrot * DEG, dt, 1e-5); p.fi = zawin(p.fi);
 }
 
 /** Cel naprowadzania: nad miejscem postoju, a dopóki okręt nie jest na osi toru — przed jarzmami. */
@@ -94,9 +106,7 @@ function lot(t, dt) {
   dojedz(p, 's', 'vs', naOsi || wJarzmach ? slot : Math.min(slot, Math.max(brama, p.s - 1500)), D.vS, D.aS, dt);
   dojedz(p, 'y', 'vy', 0, D.vY, D.aY, dt);
   dojedz(p, 'z', 'vz', zCel, D.vZ, D.aZ, dt);
-  dojedz(p, 'psi', 'vpsi', 0, D.obrot * DEG, D.aObrot * DEG, dt, 1e-5);
-  dojedz(p, 'kat', 'vkat', 0, D.obrot * DEG, D.aObrot * DEG, dt, 1e-5);
-  dojedz(p, 'fi', 'vfi', 0, 3 * D.obrot * DEG, 3 * D.aObrot * DEG, dt, 1e-5);
+  prostuj(p, dt);
   return Math.abs(p.s - slot) < 4 && Math.abs(p.y) < 4 && Math.abs(p.z - zCel) < 4 && Math.abs(p.vs) < 1 && Math.abs(p.vy) < 1 && Math.abs(p.vz) < 1 && Math.abs(p.psi) + Math.abs(p.kat) + Math.abs(p.fi) < .01;
 }
 export const wysokoscCzekania = (t) => t.T.os(t.T.sStart, t.pomoc).z + t.nad + (t.nad < 0 ? D.nadMaly : D.nad);
@@ -127,14 +137,15 @@ export function krokDokowania(sc, t, dt, osiadl) {
   }
   if (Z.faza === 'naprowadza') {
     if (lot(t, dt) && K.gotowa()) { Z.faza = 'opada'; Z.czas = 0; Z.od = { s: p.s, y: p.y, z: p.z, psi: p.psi, kat: p.kat, fi: p.fi }; }
+  } else if (Z.faza === 'opada') {
+    const u = plynnie((Z.czas += dt) / D.opada), o = Z.od, k = 1 - u, z1 = T.os(T.sStart, t.pomoc).z + t.nad;
+    if (u >= 1) { t.zam = null; t.prowadzi = false; osiadl(t); return true; }
+    ustaw(p, 's', 'vs', T.sStart + (o.s - T.sStart) * k, dt); ustaw(p, 'y', 'vy', o.y * k, dt); ustaw(p, 'z', 'vz', z1 + (o.z - z1) * k, dt);
+    p.psi = o.psi * k; p.kat = o.kat * k; p.fi = o.fi * k;
   } else {
-    const wDol = Z.faza === 'opada', u = plynnie((Z.czas += dt) / (wDol ? D.opada : D.unosi)), o = Z.od, k = 1 - u;
-    const z1 = wDol ? T.os(T.sStart, t.pomoc).z + t.nad : wysokoscCzekania(t), s1 = wDol ? T.sStart : o.s;
-    p.s = s1 + (o.s - s1) * k; p.y = o.y * k; p.z = z1 + (o.z - z1) * k; p.psi = o.psi * k; p.kat = o.kat * k; p.fi = o.fi * k;
-    if (u >= 1) {
-      if (wDol) { t.zam = null; t.prowadzi = false; osiadl(t); return true; }
-      t.zam = null; t.prowadzi = false; return false;
-    }
+    const z1 = wysokoscCzekania(t);
+    dojedz(p, 'z', 'vz', z1, D.vZ, D.aZ, dt); dojedz(p, 's', 'vs', T.sStart, D.vS, D.aS, dt); dojedz(p, 'y', 'vy', 0, D.vY, D.aY, dt); prostuj(p, dt);
+    if (Math.abs(p.z - z1) < 6 && Math.abs(p.vz) < 9) { t.zam = null; t.prowadzi = false; return false; }
   }
   dysze(Z, p, dt, t.wyj);
   const a = T.o.kat - p.s / T.o.r, r = T.o.r + p.y, c = t.cel;

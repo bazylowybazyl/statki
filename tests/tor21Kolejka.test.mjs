@@ -82,12 +82,47 @@ test('rezygnacja: kto ustąpił, wraca, pusta platforma odjeżdża z ruchem, a n
   const T = trasa(), K = utworzKolejke(T, { ziarno: 2 }), P = prawoPrzejazdu({ wojskowy: true, reputacja: 60 });
   idz(K, 1); const e = K.zamow(P); idz(K, 25); assert.ok(K.gotowa());
   assert.ok(K.lista.some((q) => q.ustepuje && Math.abs(q.y) > 700), 'platformy czekają z boku');
-  K.zwolnij(); assert.equal(K.gracza().pusta, true);
+  K.zwolnij(); assert.equal(K.gracza(), null); assert.equal(e.pusta, true);
   let odjechala = false; idz(K, 90, () => { odjechala ||= e.faza === 'jedzie'; for (const a of K.lista) for (const b of K.lista) if (a !== b && a.faza === 'dojazd' && b.faza === 'dojazd' && Math.abs(a.y - b.y) < 300) assert.ok(Math.abs(a.s - b.s) > a.pol + b.pol - 1, 'nic nie wjeżdża w siebie'); });
   assert.ok(odjechala); assert.ok(K.lista.every((q) => !q.ustepuje && Math.abs(q.y) < 1e-6));
   K.zamow(P); idz(K, 30); assert.ok(K.gotowa());
   // rezygnacja w drodze i ponowne zamówienie: ta sama platforma
-  const L = utworzKolejke(T, { ziarno: 4 }); idz(L, 1); const a = L.zamow(prawoPrzejazdu({ reputacja: 0 })); idz(L, 4); L.zwolnij(); idz(L, 1); assert.equal(L.zamow(prawoPrzejazdu({ reputacja: 0 })), a); assert.equal(a.pusta, false);
+  const L = utworzKolejke(T, { ziarno: 4 }); idz(L, 1); const a = L.zamow(prawoPrzejazdu({ reputacja: 0 })); idz(L, 4); L.zwolnij(); idz(L, 1); assert.equal(L.zamow(prawoPrzejazdu({ reputacja: 0 })), a); assert.ok(!a.pusta && a.gracza);
+});
+
+test('losowe serie zamówień, rezygnacji i odjazdów ze zmianą reputacji: ruch nigdy nie staje, a widoczne platformy nie wjeżdżają w siebie', () => {
+  const T = trasa(), D3 = 1 / 30, szer = (e) => (e.pol > 800 ? 436 : 172); let przejazdy = 0;
+  for (let q = 0; q < 90; q++) {
+    let r = q * 7919 + 13; const los = () => { r = (Math.imul(r, 1103515245) + 12345) >>> 0; return r / 4294967296; };
+    const pol = q & 1 ? 925 : 282, K = utworzKolejke(T, { pol, pod: q & 1 ? 0 : -199, ziarno: 1 + q % 17 }); let t = 0, trwa = false, od = 0, start = 0, nast = los() * 20;
+    while (t < 200) {
+      K.krok(D3, 3000); t += D3;
+      if (t > nast) {
+        if (!trwa) { K.zamow(prawoPrzejazdu({ reputacja: [-30, 0, 25, 60][Math.floor(los() * 4)], wojskowy: los() < .5 })); trwa = true; od = t; nast = los() < .35 ? 1e9 : t + los() * 45; }
+        else { K.zwolnij(); trwa = false; nast = t + los() * los() * 40; }
+      }
+      if (trwa && K.wolna() && K.gotowa()) {
+        przejazdy++; K.ruszyla(); trwa = false; const st = { s: T.sStart, v: 0 };
+        for (let i = 0; i < 900; i++) { T.krok(st, D3); K.krok(D3, st.s - T.sStart, st.s < T.sA + 170000 ? st.s - pol : Infinity); t += D3; }
+        nast = t + los() * 20;
+      }
+      if (trwa) assert.ok(t - od < 90, `ziarno ${q}: ${(t - od).toFixed(0)} s bez wolnej drogi`);
+      if (trwa || K.lista.some((e) => e.faza === 'jedzie')) start = t; else assert.ok(t - start < 60, `ziarno ${q}: nikt nie rusza od minuty`);
+      const L = K.lista.filter((e) => e.faza === 'dojazd' && !e.czekaNaWjazd && e.s > T.sStart - 9000);
+      for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], n = Math.min(a.pol + b.pol - Math.abs(a.s - b.s), szer(a) + szer(b) - Math.abs(a.y - b.y)); assert.ok(n < 60, `ziarno ${q}, ${t.toFixed(1)} s: ${a.nr} i ${b.nr} nachodzą na siebie o ${n.toFixed(0)} m`); }
+    }
+  }
+  assert.ok(przejazdy > 120, `przejazdów ${przejazdy}`);
+});
+
+test('S w wyrzutni: kolejka stoi za platformą gracza i nie wjeżdża w nią, a rusza, gdy on odjedzie', () => {
+  for (const pol of [282, 925]) {
+    const T = trasa(), K = utworzKolejke(T, { pol, pod: pol > 800 ? 0 : -199 }); idz(K, 2); K.zamow(prawoPrzejazdu({ wojskowy: true, reputacja: 60 }));
+    for (let i = 0; i < 60 * 60 && !(K.gotowa() && K.wolna()); i++) K.krok(DT, 3000);
+    K.ruszyla(); const s = T.sStart + 780;
+    for (let i = 0; i < 60 * 40; i++) { K.krok(DT, 780, s - pol); for (const e of K.lista) assert.ok(e.faza === 'dojazd' && (Math.abs(e.y) > 600 || Math.abs(e.s - s) > e.pol + pol + 20), `${e.rodzaj} ${(e.s - s).toFixed(0)} / ${e.y.toFixed(0)}`); }
+    idz(K, 40, null, 9e4); assert.ok(K.lista.every((e) => !e.ustepuje) && K.lista.some((e) => e.faza === 'jedzie'));
+  }
 });
 
 test('start na platformie: szyna pusta i droga wolna od razu; po odjeździe ruch wraca, daleko od stacji kolejki nie ma', () => {
@@ -96,6 +131,6 @@ test('start na platformie: szyna pusta i droga wolna od razu; po odjeździe ruch
   K.ruszyla(); assert.equal(K.gracza(), null);
   let pierwszy = null; idz(K, 60, (t) => { if (pierwszy === null && K.lista.some((e) => e.faza === 'jedzie')) pierwszy = t; }, 20000);
   assert.ok(pierwszy > KOLEJKA_TORU.odstep, 'nikt nie rusza graczowi na ogon'); assert.ok(K.lista.length > 2);
-  const jada = () => K.lista.filter((e) => e.faza === 'jedzie').length; for (let i = 0; i < 60 * 30; i++) K.krok(DT, 1e5, true); assert.equal(jada(), 0, 'gracz hamuje na torze: za nim nikt nie rusza'); idz(K, 9); assert.equal(jada(), 1);
+  const jada = () => K.lista.filter((e) => e.faza === 'jedzie').length; for (let i = 0; i < 60 * 30; i++) K.krok(DT, 1e5, T.sA + 5e4); assert.equal(jada(), 0, 'gracz hamuje na torze: za nim nikt nie rusza'); idz(K, 9); assert.equal(jada(), 1);
   K.krok(DT, 5e5); assert.equal(K.lista.length, 0); K.krok(DT, 5e4); assert.equal(K.lista.length, KOLEJKA_TORU.stale);
 });

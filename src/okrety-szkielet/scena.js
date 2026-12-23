@@ -527,7 +527,7 @@ export class ScenaSzkieletu {
     if (this.powrotPlaszczyzny) { this.powrotPlaszczyzny = false; return { wl: false, powod: 'przerwany' }; }
     const g = this.gracz;
     const powod = !g || g.zniszczony ? 'okręt zniszczony' : this.planeta21?.aktywna ? 'lot planetarny — tu nie ma płaszczyzny gry'
-      : this.tor?.trzyma ? 'okręt na platformie toru'
+      : this.tor?.trzyma ? 'okręt na platformie toru' : this.tor?.prowadzi ? 'okręt prowadzi stacja kolei'
       : this.naped?.zajety?.() ? 'napęd zajęty (skok / hipercruise)' : !powerAllowsEngines(g) ? 'bez zasilania' : '';
     if (powod) return { wl: false, powod };
     this.powrotPlaszczyzny = true;
@@ -755,6 +755,7 @@ export class ScenaSzkieletu {
     // napędu przerwany, prędkość kinematyki skoku / hipercruise'u przycięta do limitu bojowego)
     if (this.gracz?.zniszczony && this.planeta21) zacznijSpadek(this.planeta21);
     if (this.gracz && this.gracz.zniszczony && !this._graczWrak) this._wrakGracza();
+    if (this.gracz?.zniszczony) this.tor?.kol?.krok(DT, this.tor.od);      // statki przy stacji toru jeżdżą dalej, choć gracz zginął
     this._postawaEfekt = false;
     if (this.gracz && !this.gracz.zniszczony) {
       const a = performance.now();

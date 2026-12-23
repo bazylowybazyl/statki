@@ -219,26 +219,28 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
   // ── Platformy i statki ──
   const nazwy = (f) => Object.fromEntries(['jacht', 'liniowiec', 'kurier', 'fregata', 'niszczyciel'].map((n) => [n, czesci.get(f(n)) ?? null]));
   const PLATFORMY = nazwy((n) => 'platforma-' + n), PLATFORMY_WSTECZ = nazwy((n) => `platforma-${n}-pod-prad`), STATKI = nazwy((n) => 'statek-' + n);
-  const pojazdy = [], goscie = []; let ile = 0;      // goscie: statki pasa głównego z migawki { s, y, z, kat, rodzaj, v, swieci } (kolejka w wyrzutni), wypełnia je klej
-  const wolny = () => pojazdy[ile] ?? (pojazdy[ile] = { s: 0, zwrot: 1, y: 0, rodzaj: '', v: 0, x: 0, py: 0, z: 0, c: 1, t: 0, d: 0, kat: 0, pas: 0, swieci: true, przod: 0, tyl: 0 });
-  let pasTeraz = null; const zapisz = (s, rodzaj) => { const q = wolny(); q.s = s; q.rodzaj = rodzaj; q.zwrot = pasTeraz.zwrot; q.y = pasTeraz.y; q.v = pasTeraz.v; q.z = Z_TORU; q.kat = 0; q.pas = q.zwrot > 0 ? .5 : 1; q.swieci = true; ile++; };
-  const zapiszGoscia = (g) => { const q = wolny(); q.s = g.s; q.rodzaj = g.rodzaj; q.zwrot = 1; q.y = g.y; q.v = g.v; q.z = g.z; q.kat = g.kat; q.pas = 0; q.swieci = g.swieci; ile++; };
+  const pojazdy = [], goscie = []; let ile = 0;      // goscie: platformy pasa głównego z migawki { s, y, z, kat, rodzaj, v, swieci, pusta } (kolejka w wyrzutni), wypełnia je klej
+  const wolny = () => pojazdy[ile] ?? (pojazdy[ile] = { s: 0, zwrot: 1, y: 0, rodzaj: '', v: 0, x: 0, py: 0, z: 0, c: 1, t: 0, d: 0, kat: 0, pas: 0, swieci: true, pusta: false, przod: 0, tyl: 0 });
+  let pasTeraz = null; const zapisz = (s, rodzaj) => { const q = wolny(); q.s = s; q.rodzaj = rodzaj; q.zwrot = pasTeraz.zwrot; q.y = pasTeraz.y; q.v = pasTeraz.v; q.z = Z_TORU; q.kat = 0; q.pas = q.zwrot > 0 ? .5 : 1; q.swieci = true; q.pusta = false; ile++; };
+  const zapiszGoscia = (g) => { const q = wolny(); q.s = g.s; q.rodzaj = g.rodzaj; q.zwrot = 1; q.y = g.y; q.v = g.v; q.z = g.z; q.kat = g.kat; q.pas = 0; q.swieci = g.swieci; q.pusta = g.pusta; ile++; };
+  PLATFORMY.atlas = czesci.get('platforma-atlas');      // pusta platforma, z której zrezygnował gracz
   function ruch(czas) {
     ile = 0; const Z = PROGI_TORU.statekKoniec * PR.q, od = Math.max(N0 * K, E.s - Z), po = Math.min((N1 - 1) * K, E.s + Z);
-    if (po <= od || E.naRampie && !E.wTunelu && E.z > -2000) return;
-    pasTeraz = PASY_TORU.wewnetrzny; trasa.pojazdy('wewnetrzny', czas, od, po, zapisz); pasTeraz = PASY_TORU.zewnetrzny; trasa.pojazdy('zewnetrzny', czas, od, po, zapisz);
-    for (let i = 0; i < goscie.length; i++) if (goscie[i].s > od && goscie[i].s < po) zapiszGoscia(goscie[i]);
+    if (E.naRampie && !E.wTunelu && E.z > -2000) return;
+    if (po > od) { pasTeraz = PASY_TORU.wewnetrzny; trasa.pojazdy('wewnetrzny', czas, od, po, zapisz); pasTeraz = PASY_TORU.zewnetrzny; trasa.pojazdy('zewnetrzny', czas, od, po, zapisz); }
+    // goście nadjeżdżają kanałem miasta, jeszcze przed pierwszym przęsłem zestawu
+    for (let i = 0; i < goscie.length; i++) if (Math.abs(goscie[i].s - E.s) < Z) zapiszGoscia(goscie[i]);
     for (let i = 0; i < ile; i++) {
       const p = pojazdy[i], a = o.kat - p.s / o.r; p.c = Math.cos(a); p.t = Math.sin(a); p.x = (o.r + p.y) * p.c; p.py = (o.r + p.y) * p.t;
       const dx = p.x - E.x, dy = p.py - E.y, dz = p.z - E.z; p.d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       const tunel = p.s > sTunelu; p.widac = (tunel ? E.wTunelu || E.portal || E.naRampie && Math.abs(p.s - E.s) < 15000 : !(E.naRampie || E.wTunelu && E.s > sTunelu + 90000)) && p.d < Z;
-      D.x = dx; D.y = dy; D.z = dz; if (!p.widac || !wKadrze(420)) continue;
+      D.x = dx; D.y = dy; D.z = dz; if (!p.widac || !wKadrze(p.rodzaj === 'atlas' ? 1050 : 420)) continue;
       const n = nrPrzesla(p.s), pr = przesla[Math.max(0, Math.min(przesla.length - 1, n))];
       // `bok` = 2 m wyłącza palce, które na osi otwiera uchwyt platformy gracza
       R.x = p.x - E.x0; R.y = p.py - E.y0; R.z = p.z; R.s = p.s - E.s0; R.kat = p.kat; R.warstwa = pr.cien; R.xp = p.s - pr.s; R.skala = 1; R.tryb = 0; R.bok = p.pas === 0 && Math.abs(p.y) < 2 ? 2 : p.y; R.kurs = a - Math.PI / 2;
       const Q = PR.q * PROGI_TORU.statek, S = PR.q * PROGI_TORU.statekSredni; D.min = Math.max(0, p.d - 320); D.max = p.d + 320; stan.pojazdy++;
       R.rodzaj = RODZAJ.platforma + pr.swiatla; D.a = Q; D.b = S; D.c = Z; poziomy(p.zwrot > 0 ? PLATFORMY[p.rodzaj] : PLATFORMY_WSTECZ[p.rodzaj]);
-      const st = STATKI[p.rodzaj]; if (!st) continue;
+      const st = p.pusta ? null : STATKI[p.rodzaj]; if (!st) continue;
       // pod prąd statek stoi obrócony, a jego oś trafia na tę samą stronę pasa
       R.z = p.z + opis.statki[p.rodzaj].nad_osia; if (p.zwrot < 0) { R.kurs += Math.PI; R.xp = 0; R.warstwa = -1; }
       R.rodzaj = RODZAJ.statek + pr.swiatla; D.min = Math.max(0, p.d - 320); D.max = p.d + 320; poziomy(st);

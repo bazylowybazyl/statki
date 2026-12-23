@@ -123,9 +123,26 @@ test('rezygnacja: w kolejce, w drodze nad platformę, w zejściu, na platformie 
   assert.equal(F.rozkaz('rezygnuj').ok, false);
 });
 
+test('przejęcie w obrocie i rezygnacja w połowie zejścia: prędkość i obrót zmieniają się płynnie', () => {
+  const badaj = (S, n, co) => { let a = 0, om = 0, v0 = S.b.vel, q0 = S.b.angVel; v0 = [v0.x, v0.y, v0.z]; q0 = [q0.x, q0.y, q0.z]; for (let i = 0; i < n; i++) { S.krok(); const v = [S.b.vel.x, S.b.vel.y, S.b.vel.z], q = [S.b.angVel.x, S.b.angVel.y, S.b.angVel.z]; a = Math.max(a, dl(v[0] - v0[0], v[1] - v0[1], v[2] - v0[2]) * 60); om = Math.max(om, dl(q[0] - q0[0], q[1] - q0[1], q[2] - q0[2]) * 60); v0 = v; q0 = q; } assert.ok(a < 420 && om < 1.8, `${co}: ${a.toFixed(0)} m/s², ${om.toFixed(2)} rad/s²`); };
+  for (const [klawisz, os] of [['beczkaL', 'przechył'], ['beczkaP', 'przechył'], ['dziobGora', 'pochylenie']]) {
+    const S = wKanale(); S.sc.wejscie[klawisz] = true; S.krok(70); const w = S.b.angVel; assert.ok(dl(w.x, w.y, w.z) > .25, `${os}: okręt się obraca`);
+    assert.ok(S.rozkaz('zamow', S.tor.klient).ok); S.do(() => { badaj(S, 1, klawisz); return S.tor.prowadzi; }, 20); badaj(S, 600, klawisz); assert.ok(Math.abs(S.R[6]) < .01 && Math.abs(S.R[7]) < .02 && S.R[8] > .99, 'kadłub w poziomie');
+  }
+  for (const ile of [30, 120, 170, 260, 310]) { const S = wKanale(); S.rozkaz('zamow', S.tor.klient); S.do(() => S.faza() === 'opada', 60); S.krok(ile); S.rozkaz('rezygnuj'); assert.equal(S.faza(), 'unosi'); badaj(S, 420, `zejście, krok ${ile}`); assert.equal(S.faza(), null); }
+});
+
+test('panel i dźwięk dostają prawdę: faza po W, okolica stacji tylko poza platformą, w prowadzeniu bez hamulca z klawisza S', () => {
+  const S = wKanale(), { sc, tor } = S; S.rozkaz('start'); assert.equal(S.faza(), 'stoi'); S.rozkaz('jedz'); assert.equal(S.faza(), 'wpina', 'uchwyty się zamykają, U dalej rezygnuje');
+  S.krok(25); S.rozkaz('przerwij'); S.krok(2); assert.equal(S.faza(), 'wpina'); S.krok(130); assert.equal(S.faza(), 'gotowy', 'S w trakcie zamykania: uchwyty się domykają'); assert.equal(powerStateOf(S.g), POWER_OFF);
+  S.rozkaz('jedz'); S.krok(40); S.rozkaz('przerwij'); S.do(() => tor.v === 0, 5); const k = zbierzKrok(sc, 0).tor; assert.deepEqual([k.stan, k.kolejka.faza, k.kolejka.blisko], ['czeka', null, false], 'postój w wyrzutni: mówi napis przejazdu'); assert.ok(S.rozkaz('jedz').ok);
+  const H = wKanale('custos', { v: 300 }); H.sc.wejscie.wstecz = true; H.krok(5); H.rozkaz('zamow', H.tor.klient); H.do(() => H.tor.prowadzi, 20); H.sc.wejscie.wstecz = false; H.krok(3); assert.equal(zbierzKrok(H.sc, 0).sterDysz.hamowanie, 0); assert.match(H.sc.powrotDoPlaszczyzny().powod, /stacja/);
+});
+
 test('odmowy: poza strefą, wrogie nastawienie, skok, wrak; zamówienie przepada, gdy okręt odleci od stacji', () => {
   const S = wKanale('custos', { s: -30000 }); assert.match(S.rozkaz('zamow').powod, /Podleć/); assert.equal(zbierzKrok(S.sc, 0).tor.kolejka.blisko, false);
   S.ustaw(-6000, 0, 0, 0, 0); S.krok(2); assert.match(S.rozkaz('zamow', { wojskowy: 1, reputacja: -90 }).powod, /odmawia/);
   assert.ok(S.rozkaz('zamow', { reputacja: 0 }).ok); S.ustaw(-20000, 0, 0, 0, 0); S.krok(60 * 19); assert.equal(S.faza(), 'kolejka'); S.krok(120); assert.equal(S.faza(), null);
   S.sc.wnetrznosci.stan(S.g).hp = 0; S.krok(3); assert.match(S.rozkaz('zamow').powod, /zniszczony/);
+  const przed = S.tor.kol.lista.map((e) => e.s); S.krok(300); assert.ok(S.tor.kol.lista.some((e, i) => e.s !== przed[i]), 'ruch przy stacji trwa po śmierci gracza');
 });

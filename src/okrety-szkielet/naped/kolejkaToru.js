@@ -58,15 +58,19 @@ export function dojedz(o, x, v, cel, vMaks, a, dt, blisko = .02) {
 /**
  * Kolejka przy wyrzutni trasy `T`. `pol` — połowa platformy gracza, `pod` — jej wysokość względem osi toru, `podMala` — to samo dla
  * platform zwykłych statków [m]. `ziarno` ustala kolejność statków.
+ *
+ * Kto stoi przed kim, mówi miejsce na torze (`uszereguj`), a nie kolejność dopisania. Dwie zasady pilnują, żeby ruch nigdy nie stanął: kto raz
+ * dostał wjazd na szynę, nie traci go, a kto wraca z boku, zajmuje na liście miejsce tam, gdzie naprawdę stoi.
  */
 export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 1 } = {}) {
-  const Q = KOLEJKA_TORU, K = T.o.krok, slot = T.sStart, granicaSzyny = T.sA - Q.czolo, sWejscia = Q.wejscie * K, lista = [], w = { z: 0, kat: 0 };
-  let nr = ziarno, czas = 0, ostatni = -1e3, dodaj = 0, czynna = false;
+  const Q = KOLEJKA_TORU, K = T.o.krok, slot = T.sStart, granicaSzyny = T.sA - Q.czolo, sWejscia = Q.wejscie * K, tyl = slot + pol + Q.luz, lista = [], w = { z: 0, kat: 0 };
+  let nr = ziarno, czas = 0, ostatni = -1e3, dodaj = 0, czynna = false, czekajaZaGraczem = false;
 
-  const wpis = (rodzaj, s, v = 0) => ({ nr: nr++, rodzaj, pol: rodzaj ? POL_STATKU[rodzaj] : pol, s, y: 0, v, vy: 0, faza: 'dojazd', ustepuje: 0, gracza: !rodzaj, pusta: false, cel: s });
+  const wpis = (rodzaj, s) => ({ nr: nr++, rodzaj, pol: rodzaj ? POL_STATKU[rodzaj] : pol, s, y: 0, v: 0, vy: 0, faza: 'dojazd', ustepuje: 0, gracza: !rodzaj, pusta: false, za: false, naSzyne: false, czekaNaWjazd: false, cel: s });
   const nastepny = () => MIESZANKA[nr % MIESZANKA.length];
-  const czeka = (e) => e.faza === 'dojazd';
+  const czeka = (e) => e.faza === 'dojazd', wBok = (e) => e.ustepuje !== 0 || Math.abs(e.y) > 1;
   const gracza = () => lista.find((e) => e.gracza) ?? null;
+  const obok = (a, b, zapas = Q.luz) => Math.abs(a.s - b.s) < a.pol + b.pol + zapas;
 
   /** Wysokość osi toru pod platformą o połowie długości `p` [m]: szyna, a przed nią dojazd nad dnem kanału. */
   function os(s, p) {
@@ -83,118 +87,146 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
     return wy;
   }
 
-  /** Miejsca od Bramy do tyłu. Statek, który nie zmieści się przed platformą gracza, czeka przed dziobem szyny. */
-  function ustawCele() {
-    let g = granicaSzyny, p = Q.poczekalnia * K;
-    const tyl = slot + pol + Q.luz;
+  /** Jadący, potem stojący przed graczem, jego platforma i ci za nią, w każdej grupie od Bramy do tyłu. */
+  const ranga = (e) => (!czeka(e) ? 0 : e.gracza ? 2 : e.za ? 3 : 1);
+  const uszereguj = () => lista.sort((a, b) => ranga(a) - ranga(b) || b.s - a.s || a.nr - b.nr);
+
+  /** Miejsca od Bramy do tyłu. `g` — dotąd sięga wolna szyna, `p` — wolna poczekalnia przed jej dziobem. */
+  function ustawCele(przeszkoda) {
+    let g = Math.min(granicaSzyny, przeszkoda - Q.luz), p = Q.poczekalnia * K;
     for (const e of lista) {
-      if (!czeka(e) || e.ustepuje) continue;      // kto wraca z boku, ma już swoje miejsce, choć jeszcze się nie rusza
-      if (e.gracza && !e.pusta) { if (g < tyl - Q.luz) { e.cel = p - e.pol; e.naSzyne = false; } else { e.cel = Math.min(g - e.pol, slot); e.naSzyne = true; g = e.cel - e.pol - Q.luz; } }
-      // pusta platforma gracza zjeżdża z miejsca do przodu, choćby zajęła całą szynę
-      else if (e.pusta || g - 2 * e.pol >= tyl - 1) { e.cel = g - e.pol; e.naSzyne = true; g = e.cel - e.pol - Q.luz; }
-      else { g = -Infinity; e.cel = p - e.pol; e.naSzyne = false; }
-      if (!e.naSzyne) p = e.cel - e.pol - Q.luz;
+      if (!czeka(e) || e.ustepuje) continue;
+      if (g === -Infinity) e.naSzyne = false;      // przed nim ktoś jeszcze czeka na wjazd
+      if (e.gracza ? e.naSzyne || g >= slot + pol : e.naSzyne || e.pusta && g > -Infinity || g - 2 * e.pol >= tyl - 1) {
+        e.naSzyne = true; e.cel = e.gracza ? Math.min(g - e.pol, slot) : g - e.pol;
+      } else { e.cel = p - e.pol; if (!e.gracza) g = -Infinity; }
+      if (Math.abs(e.y) > 1) e.cel = Math.min(e.cel, e.s);
+      const za = e.cel - e.pol - Q.luz;
+      if (e.naSzyne) g = za;
+      p = Math.min(p, za);      // także za kimś, kto ma już wjazd, ale jeszcze stoi w poczekalni
     }
   }
-  /** Czy obok platformy, która wraca z boku na oś, ktoś akurat stoi albo przejeżdża. */
-  const zajete = (e) => lista.some((q) => q !== e && Math.abs(q.y) < 400 && Math.abs(q.s - e.s) < q.pol + e.pol + Q.luz);
+  /** Czy wracający z boku ma zajętą oś: ktoś tam stoi albo wraca przed nim. */
+  const zajete = (e, i) => lista.some((q, j) => q !== e && czeka(q) && !q.czekaNaWjazd && obok(q, e) && (Math.abs(q.y) < 400 || !q.ustepuje && j < i));
+  /** Bok, na który może zejść `e`: +1, −1 albo 0, gdy po obu stronach ktoś już czeka. */
+  function wolnyBok(e, chce) {
+    if (Math.abs(e.y) > 100) return Math.sign(e.y);
+    const stanie = (q) => q.s + q.v * Math.abs(q.v) / (2 * Q.a), s0 = Math.min(e.s, stanie(e)), s1 = Math.max(e.s, stanie(e));      // zanim zejdzie, jeszcze przejedzie drogę hamowania
+    for (const b of [chce, -chce]) if (!lista.some((q) => q !== e && czeka(q) && stanie(q) > s0 - q.pol - e.pol - Q.luz && q.s < s1 + q.pol + e.pol + Q.luz && (q.ustepuje || (Math.abs(q.y) > 100 ? Math.sign(q.y) : 0)) === b)) return b;
+    return 0;
+  }
   const stoi = (e) => Math.abs(e.s - e.cel) < 2 && Math.abs(e.v) < 3 && Math.abs(e.y) < 1;
 
   function wypelnij() {
-    lista.length = 0; ostatni = czas - Q.odstep + 2.5;
-    for (let i = 0; i < Q.stale; i++) lista.push(wpis(nastepny(), 0));
-    ustawCele();
+    lista.length = 0; dodaj = 0; ostatni = czas - Q.odstep + 2.5;
+    for (let i = 0; i < Q.stale; i++) lista.push(wpis(nastepny(), -i));
+    ustawCele(Infinity);
     for (const e of lista) e.s = e.cel;
   }
 
   const wroccie = () => { for (const q of lista) q.ustepuje = 0; };
-  /** Statki przed platformą gracza (albo wszystkie czekające), bez tych, które ustępują. */
-  function przede() { let n = 0; for (const e of lista) { if (e.gracza && !e.pusta) break; if (czeka(e) && !e.ustepuje) n++; } return n; }
+  /** Kto liczy się przed graczem (bez zamówienia: wszyscy czekający), bez tych, którzy ustępują. */
+  const przedGraczem = (e) => czeka(e) && !e.gracza && !e.za && !e.ustepuje;
+  const przede = () => lista.reduce((n, e) => n + (przedGraczem(e) ? 1 : 0), 0);
 
   /** Okręt wojskowy, który już wjechał na szynę, nikomu nie ustępuje. */
   const nieUstapi = (e) => STATKI_WOJSKOWE.includes(e.rodzaj) && e.naSzyne && e.s > Q.dziobSzyny * K;
-  /** Ustępowanie: przed graczem zostaje `ile` pierwszych, reszta schodzi na bok. */
+  /** Ustępowanie: przed graczem zostaje `ile` pierwszych, reszta schodzi na bok. Zwraca, ilu zostało. */
   function przepusc(ile) {
     let n = 0, strona = 1;
     for (const e of lista) {
-      if (e.gracza) break;
-      if (!czeka(e) || e.pusta) continue;
-      if (n < ile || nieUstapi(e)) { n++; continue; }
-      e.ustepuje = strona; strona = -strona;
+      if (!czeka(e) || e.gracza || e.za || e.pusta) continue;
+      const b = n < ile || nieUstapi(e) ? 0 : wolnyBok(e, strona);
+      e.ustepuje = b; if (b) strona = -b; else n++;
     }
-    dodaj = Math.max(0, ile - n);
+    return n;
   }
 
   return {
     lista, os, poza, gracza, przede,
     get czynna() { return czynna; },
     /** Platforma gracza ma swoje miejsce na szynie i już na nim stoi. */
-    gotowa() { const e = gracza(); return !!e && !e.pusta && !!e.naSzyne && e.cel === slot && stoi(e); },
+    gotowa() { const e = gracza(); return !!e && e.naSzyne && e.cel === slot && stoi(e); },
     /** Platforma gracza dostała wjazd na szynę: przed nią są tylko statki stojące już w wyrzutni. */
-    wjezdza() { const e = gracza(); return !!e && !e.pusta && !!e.naSzyne && dodaj === 0; },
+    wjezdza() { const e = gracza(); return !!e && e.naSzyne && dodaj === 0; },
     /** Droga przed graczem wolna: nikt nie czeka i ostatni statek minął Bramę. */
     wolna() { return przede() === 0 && dodaj === 0 && czas - ostatni >= Q.rozjazd; },
 
-    /** Zamówienie platformy z prawem przejazdu `P` (`prawoPrzejazdu`). Pusta platforma z odwołanego zamówienia wraca do służby. */
+    /** Zamówienie platformy z prawem przejazdu `P` (`prawoPrzejazdu`). Pusta platforma, która nie minęła jeszcze miejsca gracza, wraca do służby. */
     zamow(P) {
       if (!czynna) { czynna = true; wypelnij(); }
-      const stara = lista.find((e) => e.gracza);
-      if (stara) { if (czeka(stara)) { stara.pusta = false; return stara; } lista.splice(lista.indexOf(stara), 1); }
-      przepusc(P.przed);
-      const e = wpis(null, 0); e.czekaNaWjazd = true; e.s = sWejscia; lista.push(e);
+      czekajaZaGraczem = false;
+      let e = lista.find((q) => q.pusta && czeka(q) && q.s < slot + 40);
+      if (e) { e.pusta = false; e.gracza = true; for (const q of lista) q.za = czeka(q) && q !== e && q.s < e.s; }
+      else { e = wpis(null, sWejscia); e.czekaNaWjazd = true; }
+      uszereguj();
+      const n = przepusc(P.przed);
+      dodaj = e.czekaNaWjazd ? Math.max(0, P.przed - n) : 0;
+      if (e.czekaNaWjazd) lista.push(e);
+      uszereguj();
       return e;
     },
-    /** Rezygnacja: platforma jedzie dalej pusta, a kto ustąpił, wraca na szynę, gdy ona ruszy. */
-    zwolnij() { const e = gracza(); dodaj = 0; if (!e || e.czekaNaWjazd) { if (e) lista.splice(lista.indexOf(e), 1); wroccie(); } else e.pusta = true; },
+    /** Rezygnacja: platforma jedzie dalej pusta, a kto ustąpił, wraca na szynę, gdy ona minie Bramę. */
+    zwolnij() {
+      const e = gracza(); dodaj = 0;
+      for (const q of lista) q.za = false;
+      if (e && !e.czekaNaWjazd) { e.pusta = true; e.gracza = false; return; }
+      if (e) lista.splice(lista.indexOf(e), 1);
+      if (!lista.some((q) => q.pusta && q.s - q.pol <= T.sA)) wroccie();
+    },
     /** Okręt już stoi na platformie w miejscu startu (start gry, F9): szyna przed nim jest pusta. */
-    naMiejscu() { czynna = true; lista.length = 0; dodaj = 0; ostatni = -1e3; const e = wpis(null, slot); e.naSzyne = true; lista.push(e); return e; },
-    /** Platforma gracza ruszyła: od teraz prowadzi ją `tor.js`. */
-    ruszyla() { const e = gracza(); if (e) lista.splice(lista.indexOf(e), 1); ostatni = czas; wroccie(); },
+    naMiejscu() { czynna = true; czekajaZaGraczem = false; lista.length = 0; dodaj = 0; ostatni = -1e3; const e = wpis(null, slot); e.naSzyne = true; lista.push(e); return e; },
+    /** Platforma gracza ruszyła: od teraz prowadzi ją `tor.js`, a kto stoi z boku, czeka, aż ona minie Bramę. */
+    ruszyla() { const e = gracza(); if (e) lista.splice(lista.indexOf(e), 1); for (const q of lista) q.za = false; ostatni = czas; czekajaZaGraczem = true; },
 
-    /** Krok. `odGracza` — odległość okrętu gracza od wyrzutni [m], `wstrzymaj` — gracz jedzie tuż przed nami, nikt nie rusza za nim. */
-    krok(dt, odGracza, wstrzymaj = false) {
+    /**
+     * Krok. `odGracza` — odległość okrętu gracza od wyrzutni [m], `tylGracza` — tył jego platformy jadącej torem [m drogi], gdy jest tak blisko, że
+     * nikt nie może za nią ruszyć (w innym razie Infinity).
+     */
+    krok(dt, odGracza, tylGracza = Infinity) {
       czas += dt;
       const blisko = odGracza < Q.zasieg || !!gracza();
       if (blisko !== czynna) { czynna = blisko; if (blisko) wypelnij(); else { lista.length = 0; dodaj = 0; } }
       if (!czynna) return;
-      const zam = gracza();
-      if (!zam || zam.pusta) lista.sort((a, b) => b.s - a.s);      // kto czekał z boku, mógł zostać wyprzedzony
-      ustawCele();
-      let tylPoprzedniego = Infinity, czekaja = 0;
+      if (czekajaZaGraczem && tylGracza > T.sA) { czekajaZaGraczem = false; wroccie(); }
+      // kogo platforma gracza minęła, gdy stał z boku, ten jest już za nią
+      const g0 = gracza(); if (g0 && !g0.czekaNaWjazd) for (const q of lista) if (czeka(q) && !q.ustepuje && q.s < g0.s) q.za = true;
+      uszereguj(); ustawCele(tylGracza);
+      let czekaja = 0;
       for (let i = 0; i < lista.length; i++) {
         const e = lista[i];
-        if (e.faza === 'jedzie') {
-          T.krok(e, dt);
+        if (!czeka(e)) {
+          const s0 = e.s - e.pol; T.krok(e, dt);
+          if (e.pusta && s0 <= T.sA && e.s - e.pol > T.sA && !gracza()) wroccie();
           if (e.s > T.sA + Q.znika) lista.splice(i--, 1);
           continue;
         }
         if (!e.gracza) czekaja++;
-        dojedz(e, 'y', 'vy', e.ustepuje ? e.ustepuje * Q.bok : e.y !== 0 && Math.abs(e.y) > 400 && zajete(e) ? e.y : 0, Q.vBok, Q.aBok, dt);
-        const wBok = e.ustepuje || Math.abs(e.y) > 1;
-        // z boku stoi w miejscu; jadący nie dogania poprzednika
-        let cel = wBok ? e.s : e.cel;
-        if (!wBok && tylPoprzedniego < Infinity) cel = Math.min(cel, tylPoprzedniego - Q.luz - e.pol);
-        if (e.czekaNaWjazd) { if (dodaj > 0 || tylPoprzedniego - Q.luz - e.pol < e.s) continue; e.czekaNaWjazd = false; }
+        dojedz(e, 'y', 'vy', e.ustepuje ? e.ustepuje * Q.bok : Math.abs(e.y) > 400 && zajete(e, i) ? e.y : 0, Q.vBok, Q.aBok, dt);
+        // z boku stoi w miejscu, na osi nie dogania poprzednika i nie cofa się na następnego
+        let cel = wBok(e) ? e.s : e.cel, przod = Infinity;
+        if (!wBok(e)) for (let j = 0; j < lista.length; j++) {
+          const q = lista[j]; if (q === e || !czeka(q) || q.czekaNaWjazd || Math.abs(q.y) >= 560) continue;
+          const d = q.pol + e.pol + Q.luz;
+          if (q.s > e.s || q.s === e.s && j < i) przod = Math.min(przod, q.s - d); else if (cel < e.s) cel = Math.max(cel, Math.min(e.s, q.s + d));
+        }
+        if (e.czekaNaWjazd) { if (dodaj > 0 || przod < e.s) continue; e.czekaNaWjazd = false; }
         const vM = e.s < Q.dziobSzyny * K - 3500 ? Q.vDojazd : Q.vSzyna + (Q.vDojazd - Q.vSzyna) * Math.max(0, Math.min(1, (Q.dziobSzyny * K - 1200 - e.s) / 2300));
-        dojedz(e, 's', 'v', Math.max(cel, e.s - 40), vM, Q.a, dt);
-        if (Math.abs(e.y) < 560) tylPoprzedniego = Math.min(tylPoprzedniego, e.s - e.pol);      // także ten, kto dopiero schodzi na bok
+        dojedz(e, 's', 'v', Math.max(Math.min(cel, przod), e.s - 130), vM, Q.a, dt);
       }
       // start pierwszego
       const p = lista.find((e) => czeka(e) && !e.ustepuje);
-      if (p && !wstrzymaj && (!p.gracza || p.pusta) && p.naSzyne && czas - ostatni >= Q.odstep && stoi(p)) { p.faza = 'jedzie'; p.v = 0; ostatni = czas; if (p.pusta) wroccie(); }
+      if (p && tylGracza === Infinity && !p.gracza && p.naSzyne && p.s > Q.dziobSzyny * K && czas - ostatni >= Q.odstep && stoi(p)) { p.faza = 'jedzie'; p.v = 0; ostatni = czas; }
       // nowe statki: brakujące przed graczem, poza tym zwykły ruch, gdy gracz niczego nie zamówił
-      const g = gracza(), za = lista.reduce((m, e) => (e !== g && czeka(e) && !e.ustepuje ? Math.min(m, e.s - e.pol) : m), Infinity);
-      if (za - Q.luz > sWejscia + 640 && (dodaj > 0 || (!g || g.pusta) && czekaja < Q.stale)) {
-        const e = wpis(nastepny(), sWejscia, 0), i = g && !g.pusta ? lista.indexOf(g) : lista.length;
-        lista.splice(i, 0, e); if (dodaj > 0) dodaj--;
-      }
+      const za = lista.reduce((m, e) => (czeka(e) && !e.gracza && Math.abs(e.y) < 560 ? Math.min(m, e.s - e.pol) : m), Infinity);
+      if (za - Q.luz > sWejscia + 640 && (dodaj > 0 || !gracza() && czekaja < Q.stale)) { lista.push(wpis(nastepny(), sWejscia)); if (dodaj > 0) dodaj--; }
     },
 
     /** Za ile sekund droga będzie wolna, gdy przed graczem stoi `ile` statków (bez argumentu — z obecnego stanu). */
     czasDoWolnej(ile = przede() + dodaj) {
       let t = ostatni - czas, n = 0;      // chwila poprzedniego startu względem teraz
       const start = (s) => { t = Math.max(t + Q.odstep, granicaSzyny - 300 - s > 2 ? (granicaSzyny - 300 - s) / 640 + 2.5 : 0); n++; };
-      for (const e of lista) if (n < ile && czeka(e) && !e.ustepuje && !(e.gracza && !e.pusta)) start(e.s);
+      for (const e of lista) if (n < ile && przedGraczem(e)) start(e.s);
       for (let i = 0; n < ile; i++) start(sWejscia - i * 700);
       return Math.max(0, t + Q.rozjazd);
     },

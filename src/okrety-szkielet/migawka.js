@@ -55,7 +55,7 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
   const T = sc.taran, cel = sc.cel;
   // Praca napędu z tego samego kroku co dysze manewrowe, także przy sterowaniu autopilota.
   // W locie kinematycznym automat omija krokLotu, więc jego ostatnie stery już nie obowiązują.
-  const lot = sc.gracz && !sc.gracz.zniszczony && !sc.naped?.wyj?.kinematyka && !sc.tor?.trzyma &&
+  const lot = sc.gracz && !sc.gracz.zniszczony && !sc.naped?.wyj?.kinematyka && !sc.tor?.trzyma && !sc.tor?.prowadzi &&
     powerAllowsEngines(sc.gracz) && engineThrustScale(sc.gracz) > 0 ? sc.lot : null;
   return {
     czas: sc.czas, dt, stat: { ...sc.stat }, ramy, ciala, drg, zerwane, zdarzenia, rozbicia, ster, slady,

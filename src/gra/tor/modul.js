@@ -219,8 +219,8 @@ export const modulToru = {
     const G = this.obraz.rozklad.goscie, n = lista?.length ?? 0;
     G.length = n;
     for (let i = 0; i < n; i++) {
-      const [rodzaj, s, y, z, kat, v] = lista[i], g = G[i] = this.goscie[i] ??= { rodzaj: '', s: 0, y: 0, z: 0, kat: 0, v: 0, swieci: false };
-      g.rodzaj = rodzaj; g.s = s - v * cofnij; g.y = y; g.z = z - v * Math.sin(kat) * cofnij; g.kat = kat; g.v = v; g.swieci = Math.abs(v) > 1;
+      const [rodzaj, s, y, z, kat, v] = lista[i], g = G[i] = this.goscie[i] ??= { rodzaj: '', s: 0, y: 0, z: 0, kat: 0, v: 0, swieci: false, pusta: false };
+      g.pusta = rodzaj === 'pusta'; g.rodzaj = g.pusta ? this.plyta.id.slice(10) : rodzaj; g.s = s - v * cofnij; g.y = y; g.z = z - v * Math.sin(kat) * cofnij; g.kat = kat; g.v = v; g.swieci = Math.abs(v) > 1;
     }
   },
 
