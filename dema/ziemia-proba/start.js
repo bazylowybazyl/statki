@@ -34,7 +34,7 @@ async function start() {
   const ziemia = mapa.planets.find(p => p.id === 'earth');
   let rozmiar = Math.max(0, ROZMIARY_GRYZU.findIndex(r => r.id === (args.get('gryz') || 'sredni')));
   const k = ziemia.ladowanie = { id: 'earth', nazwa: 'Ziemia', mapy: 'earthLot', x: ziemia.x, y: ziemia.y, R, atm: ORBITA,
-    gryz: ROZMIARY_GRYZU[rozmiar].b };
+    gryz: ROZMIARY_GRYZU[rozmiar].b, zBliska: args.get('zBliska') || 'orbita' };
   const stan = utworzStanRenderu(mapa), kam = utworzKamere(innerWidth, innerHeight);
   const c = stan.camera = kam.cam;
   c.fov = 50;
@@ -245,7 +245,7 @@ async function start() {
       : `Gryz: otwór ${fmt.format(Math.round(g.otwor))} km, głębokość ${fmt.format(Math.round(g.glebokosc))} km.`;
   }
 
-  let poprzednia = 0;
+  let poprzednia = 0, stalyCzas = args.has('czas') ? Number(args.get('czas')) : null;
   function klatka(now) {
     const dt = Math.min(0.09, Math.max(0, (now - ostatni) / 1000));
     ostatni = now; czas += dt;
@@ -255,7 +255,7 @@ async function start() {
     Core3D.syncCamera(c);
     SimClock.beginRender(1, 1 / 60, false);
     window.updatePlanets3D(0, c);
-    const teraz = args.has('czas') ? Number(args.get('czas')) : czas;
+    const teraz = stalyCzas ?? czas;
     obraz.ustaw(mapa.SUN, teraz, chmury, dt);
     obraz.elektrownia.visible = korek;
     const stara = tryb === 'dzis' && !!dzis;
@@ -310,9 +310,9 @@ async function start() {
     gryz: id => ustawGryz(typeof id === 'number' ? id : ROZMIARY_GRYZU.findIndex(r => r.id === id)),
     tryb: ustawTryb,
     zgodnosc: async punkty => (await import('./zgodnosc.js')).zgodnosc(Core3D, obraz, obraz.gruntSiatka, hak.view, frames, punkty),
-    ustaw(o) { if ('chmury' in o) chmury = o.chmury ? 1 : 0; if ('korek' in o) korek = !!o.korek; if (o.styl) ustawStyl(o.styl); },
+    ustaw(o) { if ('chmury' in o) chmury = o.chmury ? 1 : 0; if ('korek' in o) korek = !!o.korek; if (o.styl) ustawStyl(o.styl); if ('czas' in o) stalyCzas = o.czas; },
     stats: () => ({ miejsce: MIEJSCA[miejsce].id, lon: lon / D - 180, lat: lat / D, wys, kurs: kurs / D, odch, godzina, gryz: k.gryz, h: s.h,
       susza: s.susza, piasek: s.piasek, sol: s.sol, snieg: s.snieg, gryzStan: { ...obraz.gryz.stan }, gpuMs: Core3D.gpuFrameMs || 0,
-      gpuObliczen: Core3D.gpuComputeMs || 0, sync: [...hak.sync], tryb, stara: !!dzis, ruiny: { ...obraz.ruiny.stan } }) });
+      gpuObliczen: Core3D.gpuComputeMs || 0, sync: [...hak.sync], tryb, stara: !!dzis, ruiny: { ...obraz.ruiny.stan }, maszyny: { ...obraz.ziemia.maszyny?.stan } }) });
 }
 start().catch(e => { hak.error = blad(e); komunikat(e.message); });

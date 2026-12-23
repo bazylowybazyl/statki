@@ -59,16 +59,19 @@ export function ustawKamerePlanety(c, k, kule, m, o, pozycja, u, otwor = false) 
 }
 
 // Jedna początkowa poza, w locie nadal obowiązują zwykłe stery i Alt.
-function zGory(kam, kat) {
+function zGory(kam, kat, az = 0) {
   przelaczTryb(kam,'wolna');
   kam.kat = kam.katCel = kat;
-  kam.az = kam.azCel = 0;
+  kam.az = kam.azCel = az;
 }
+
+/** Miejsce startu wybrane w F2: własny wpis `miejsca` albo zwykły start planety. */
+const miejsceLotu = (ctx, k) => { const w = PLANETY_LOTU[k.id]; return w?.miejsca?.[ctx.przelaczniki.wartosc(PRZELACZNIK_PLANETY.id)] ?? w; };
 
 // Naturalny front nad lasem. Start wybiera wyłącznie pozycję Atlasa,
 // cała pogoda nadal wynika z ziarna 21 i zegara gry.
 function startNadPlaneta(ctx, k) {
-  const m = new Float64Array(9), sol = PLANETY_LOTU[k.id];
+  const m = new Float64Array(9), sol = miejsceLotu(ctx, k);
   if (k.tryb === 'lawica') {
     osieGlobu(0.27,0.48,m);
     // W widoku ukośnym kamera byłaby w sąsiedniej chmurze.
@@ -78,10 +81,10 @@ function startNadPlaneta(ctx, k) {
   // Długość siatki od 180° W.
   else if (sol) {
     osieGlobu((sol.start[0]+180)*Math.PI/180, sol.start[1]*Math.PI/180, m);
-    if (sol.zGory) zGory(ctx.kam, sol.zGory.kat);
+    if (sol.zGory) zGory(ctx.kam, sol.zGory.kat, sol.zGory.az);
   }
   else m[6] = 1;
-  const r = k.R + (k.tryb === 'lawica' ? 14400 : ORBITA + 6000);
+  const r = k.R + (k.tryb === 'lawica' ? 14400 : sol?.wys ?? ORBITA + 6000);
   return ctx.F.ustawGracza(k.x-ctx.u.X+m[6]*r, -k.y-ctx.u.Y+m[7]*r, m[8]*r, Math.PI/2);
 }
 
@@ -180,7 +183,7 @@ export const modulPlanety = {
     }
     if (k.tryb === 'orbita' || k.tryb === 'lawica') {
       await startNadPlaneta(ctx, k);
-      if (k.tryb === 'orbita') ctx.kam.zoom = ctx.kam.zoomCel = ctx.okno.H / (PLANETY_LOTU[k.id]?.zGory?.pole ?? 3200);
+      if (k.tryb === 'orbita') ctx.kam.zoom = ctx.kam.zoomCel = ctx.okno.H / (miejsceLotu(ctx, k)?.zGory?.pole ?? 3200);
     }
     ctx.lot21 = lot;
   },

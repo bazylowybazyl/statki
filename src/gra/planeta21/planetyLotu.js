@@ -4,6 +4,7 @@
 // tryby   — wartość przełącznika `planeta21` → miejsce startu: 'orbita' (nad `start`) albo 'sol' (przy Ziemi)
 // opcje   — wpisy tego przełącznika w F2
 // start   — [długość wschodnia, szerokość] w stopniach
+// miejsca — opcjonalnie: wartość przełącznika → { start, wys (nad promieniem planety, zamiast orbity), zGory }, osobne miejsce startu
 // zGory   — opcjonalnie, gdy ciekawe jest to, co leży pod okrętem: wolna kamera na starcie, `kat` od pionu [°] i `pole`,
 //           ile metrów mieści się w pionie kadru przy okręcie
 // globus  — [m], między tymi wysokościami teren przechodzi w model orbitalny Sol
@@ -14,6 +15,7 @@
 // pole    — (ladowanie) => Promise<pole do lotu, obrazu i fizyki>; woła je też `pole.worker.js`, więc bez strony i karty
 // opis    — (ladowanie) => Promise<pole bez danych: wymiary, cechy, profil>; z niego powstają shadery, zanim dane się wczytają
 // wyglad  — opcjonalnie: osobny przełącznik F2 planety, wartość trafia do `ladowanie.wyglad`
+// zBliska — opcjonalnie: drugi przełącznik F2 planety (barwy gruntu), wartość trafia do `ladowanie.zBliska`
 // dodatek — opcjonalnie: async (core, k, pole, globus, orientacja, transformacja) => { glebia, wepnij(obraz),
 //           klatka(oko, x, y, z, doSlonca, waga, dt) → waga globu, grunt(lon, lat, wys, s, sun, czas), wczytaj(nastepna)
 //           po wejściu danych do `pole` (`await nastepna()` = następna klatka), zwolnij() }

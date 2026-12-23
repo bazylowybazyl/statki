@@ -303,7 +303,7 @@ function airmassOf(mu) {
 }
 
 // Przepuszczalność atmosfery dla promieni słońca (rgb) przy sinusie wysokości `mu`.
-function sunTransmittance(mu, U) {
+export function sunTransmittance(mu, U) {
   const k = U.uHazeBeta.mul(U.uHazeStrength.mul(SUNSET.tau));
   return exp(k.mul(max(airmassOf(mu).sub(SUNSET.m0), 0.0)).negate());
 }
@@ -311,7 +311,7 @@ function sunTransmittance(mu, U) {
 // Łuna zachodu (rgb, addytywnie): `muAir` = sinus wysokości słońca nad powietrzem punktu,
 // `viewAirmass` = masa powietrza wzdłuż wzroku (z uHazeStrength), `lit` = maska cienia. Rzadka
 // atmosfera (Mars, uHazeStrength 0,32) świeci słabiej — jasność × uHazeStrength.
-function sunsetGlow(muAir, viewAirmass, lit, U) {
+export function sunsetGlow(muAir, viewAirmass, lit, U) {
   const t = sunTransmittance(muAir, U).toVar();
   const hue = t.div(max(max(t.r, max(t.g, t.b)), 1e-4));
   const d = muAir.sub(SUNSET.glowAt).div(SUNSET.glowWidth);

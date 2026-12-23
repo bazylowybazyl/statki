@@ -106,7 +106,8 @@ function szumPlaski() {
   return t;
 }
 
-export function utworzRuiny(pole, pogoda) {
+/** `pomin(lon, lat)` — miejsca bez gruntu (otwór gryzu): `probka` podaje tam dawny ląd i zakład wisiałby w powietrzu. */
+export function utworzRuiny(pole, pogoda, pomin = () => false) {
   const { R, w, h, noise } = pole;
   const szum = szumPlaski();
   const u = { E: uniform(new THREE.Vector3()), N: uniform(new THREE.Vector3()), Z: uniform(new THREE.Vector3()),
@@ -265,7 +266,7 @@ export function utworzRuiny(pole, pogoda) {
     }
     function postaw(lon, lat, _x, _y, sx, sy, wys, ziarno, typ, wieza) {
       probka(pole, lon, lat, s2, 6);
-      if (s2.h < 6 || s2.rzeka < 0.004) return;
+      if (s2.h < 6 || s2.rzeka < 0.004 || pomin(lon, lat)) return;
       const l = (R + s2.h - 1) / R;
       dane.push(s2.x * l - kx, s2.y * l - ky, s2.z * l - kz, (typ ? ziarno * TAU : (ziarno - 0.5) * 0.09), sx, sy, wys, ziarno, typ, wieza);
     }

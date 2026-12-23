@@ -46,7 +46,9 @@ const SUFITY = {
   'import:src/game/fxRandomGame.js': 1, // 2026-10-15 RW-20 (rw-bronie): strumień losowy gry dla modułów kanwy wątku głównego (collisionSparks; canvasParticleSystem usunięty 2026-12-03)
   'import:src/game/haloRingPlanets.js': 2,
   'import:src/game/earthBiteShape.js': 1, // 2026-12-22 wzór gryzu przeniesiony z src/3d (czysty rdzeń: liczy z niego fizyka lotu), obraz bierze go przez src/3d/earthBiteShape.js, klasa A
-  'import:src/game/planeta21/pole.js': 3, // 2026-12-22 Ziemia w skali lotu (src/3d/ziemiaLot): te same osie szumu, skale i próbka gruntu co fizyka, klasa A
+  'import:src/game/planeta21/pole.js': 4, // 2026-12-22 Ziemia w skali lotu (src/3d/ziemiaLot): te same osie szumu, skale i próbka gruntu co fizyka, także pod kwartałami miast, klasa A
+  'import:src/game/planeta21/ziemiaMiasta.js': 3, // 2026-12-22 plan ruin: rozstawienie brył i shader ulic z jednego wzoru oraz omijanie otworu gryzu, czysta geometria z ziarna, klasa A
+  'import:src/game/planeta21/ziemiaMaszyny.js': 1, // 2026-12-22 ruch Żniwiarzy i robotów jako czysta funkcja planu i czasu (ozdoba bez kolizji), klasa A
   'import:src/game/planeta21/ziemiaGryz.js': 3, // 2026-12-22 Ziemia w skali lotu: rama i rzeźba gryzu z jednego źródła dla fizyki i obrazu, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, typ węzła przemysłowego z numeru przęsła, ten sam co przy starcie
   'import:src/game/ringStocznia/bramy21.js': 3, // P21, wspólne osie bram, kierunki na tablicach i łuki przelotów

@@ -119,6 +119,8 @@ async function main() {
   for (const c of uklad.duzy ? uklad.planets.map(p => p.ladowanie) : [uklad.ladowanie]) {
     const wyglad = PLANETY_LOTU[c?.id]?.wyglad;
     if (wyglad) c.wyglad = przelaczniki.dodaj(wyglad);
+    const zBliska = PLANETY_LOTU[c?.id]?.zBliska;
+    if (zBliska) c.zBliska = przelaczniki.dodaj(zBliska);
   }
   if (!uklad.ladowanie && tryb21 !== 'wyl') {
     const { describePlanet } = await import('../3d/planetGen/planetGenSpec.js');

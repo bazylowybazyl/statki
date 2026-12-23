@@ -7,18 +7,19 @@ import { globusLadowania } from '../../src/3d/planet3d.assets.js';
 import { geografia, osieGlobu } from '../../src/game/planeta21/uklad.js';
 import { probka } from '../../src/game/planeta21/pole.js';
 import { poleZiemi } from '../../src/game/planeta21/ziemia.js';
-import { DNO_NIEBA, utworzZiemieLotu, wczytajDaneZiemi } from '../../src/3d/ziemiaLot/ziemiaLot.js';
+import { DNO_NIEBA, gotowaMapa, utworzZiemieLotu, wczytajDaneZiemi, wczytajMaski, wczytajPowierzchnie } from '../../src/3d/ziemiaLot/ziemiaLot.js';
 import { scenaPlanety } from '../planeta-seamless/planeta.js';
 import { wczytajDrzewaLiscie } from '../budynki-miasta/drzewaLiscie3D.js';
 
 export async function zbudujObrazZiemi(core, k, { postep = () => {} } = {}) {
   const renderer = core.renderer;
   postep('Wczytywanie wysokości lądów i dna oceanów (ETOPO 2022)…');
-  const buki = wczytajDrzewaLiscie();
-  const bufor = await wczytajDaneZiemi();
+  const buki = wczytajDrzewaLiscie(), powierzchnia = new URLSearchParams(location.search).get('ruiny') === 'dawne' ? null : wczytajPowierzchnie();
+  const [bufor, maski] = await Promise.all([wczytajDaneZiemi(), k.zBliska === 'dawna' ? null : wczytajMaski()]);
   postep('Klimat, wydmy i spływ wody…');
   await new Promise(ok => setTimeout(ok, 20));
   const pole = poleZiemi(bufor, { gryz: 0 });
+  if (k.zBliska === 'dawna') pole.profil.chmuryGlobu = false;
   postep('Budowa sceny planety…');
   await new Promise(ok => setTimeout(ok, 20));
 
@@ -37,12 +38,13 @@ export async function zbudujObrazZiemi(core, k, { postep = () => {} } = {}) {
   const globus = globusLadowania(k, orientacja);
   globus.poczatek = 145000; globus.koniec = 245000;
 
-  const ziemia = utworzZiemieLotu(core, k, pole, globus, orientacja, transformacja, { dawnyKorek: true });
+  const ziemia = utworzZiemieLotu(core, k, pole, globus, orientacja, transformacja, { dawnyKorek: true, powierzchnia: await powierzchnia, maski });
   // W grze tym obiektem jest ślad Atlasa w chmurach. Tu tylko niebo bez chmur nad otworem.
   const bezOtworu = { gestosc: (km, baza) => baza, przecina: () => bool(false), siatkaSwiatla: true };
   const obraz = scenaPlanety(pole, null, false, bezOtworu, await buki, lokalna, null, true, true, ziemia.glebia, globus);
   ziemia.wepnij(obraz, bezOtworu);
   obraz.iloscKlebow(true);
+  await gotowaMapa(globus.chmury);
   await renderer.computeAsync(obraz.wypiekFrontow);
   await renderer.computeAsync(obraz.przelot.wypiek);
 
@@ -62,7 +64,7 @@ export async function zbudujObrazZiemi(core, k, { postep = () => {} } = {}) {
     const lokalnie = 1 - lokalnie0 * lokalnie0 * (3 - 2 * lokalnie0);
     doSlonca.set(slonce.x - k.x - x * lokalnie, k.y - slonce.y - y * lokalnie, -z * lokalnie).normalize();
     sun.copy(doSlonca).transformDirection(transformacja);
-    globus.ustaw(ziemia.klatka(oko, x, y, z, doSlonca, waga, dt));
+    globus.ustaw(ziemia.klatka(oko, x, y, z, doSlonca, waga, dt, czas));
     core.markPlanetLayersActive(true, false);
     if (h >= globus.koniec || h < DNO_NIEBA) { grupa.visible = false; return stan; }
     grupa.visible = true;

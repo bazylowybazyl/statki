@@ -30,7 +30,7 @@ export function nieboGry(p, tex, u, ray, atmosfera) {
   const tlo = mix(atmosfera(ray,u),brzeg,smoothstep(2500,32000,wys));
   const kolor = tlo.mul(alfa).toVar(), przez = float(1).toVar();
   If(wys.lessThan(tex.globus?.koniec ?? PELNY_PRZELOT), () => {
-    const chmury = chmury3D(tex, u, p.R*0.001, ray, float(p.R*0.01), kolor, false, przez);
+    const chmury = chmury3D(tex, u.doChmur, u.promienChmur, ray, float(p.R*0.01), kolor, false, przez);
     const dal = tex.przelot?.waga ?? float(0);
     kolor.assign(mix(chmury,kolor,dal));
     przez.assign(mix(przez,1,dal));

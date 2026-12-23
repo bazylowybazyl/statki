@@ -149,7 +149,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `planeta-z-bliska` | Planeta generatora z bliska (demo, niewpięte): okna mapy pod kamerą, widok orbitalny, pogoda, miasta i oblężenie, mapa terenu |
 | `mars-proba` | Mars w grze i demie: rzeźba z pomiaru, jeziora, kratery, barwy i niebo (F2) |
 | `regolit` | Merkury i Luna w skali lotu: bez powietrza i wody, kratery, cienie, próżnia |
-| `ziemia-proba` | Ziemia w prawdziwej skali, gryz z lotem do środka |
+| `ziemia-proba` | Ziemia w prawdziwej skali: gryz, ruiny, Żniwiarze |
 | `plan-miasta` | Plan miasta (`src/game/cityPlan/`, niewpięty): strefy, drogi, kolej, korytarze powietrzne, działki |
 | `grunt-miasta` | Grunt, drogi, osiedla 3D i gęstość |
 | `budowa-planeta` | Start z orbity, teren, światło i woda |

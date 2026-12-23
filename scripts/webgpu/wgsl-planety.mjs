@@ -4,7 +4,8 @@
 //
 //   node scripts/webgpu/wgsl-planety.mjs --zapisz .tmp/wgsl/przed      wzorzec (przed zmianą)
 //   node scripts/webgpu/wgsl-planety.mjs --wzor .tmp/wgsl/przed        po zmianie: kod 1, gdy coś się różni
-//   --tryby gra,demo,cytadela,mars,regolit   podzbiór (domyślnie wszystkie, każdy w osobnym procesie)
+//   --tryby gra,demo,cytadela,mars,ziemia,regolit   podzbiór (domyślnie wszystkie, każdy w osobnym procesie)
+//   --grunt 1                        tylko materiał gruntu (kilka sekund na planetę), bez porównania ze wzorcem
 //   --out <katalog>                  gdzie zapisać nowy przebieg (domyślnie .tmp/wgsl/teraz)
 //
 // Zawsze sprawdza zasoby na etap shadera i kończy z kodem 1, gdy przekraczają limit urządzenia.
@@ -19,7 +20,7 @@ for (let i = 2; i < process.argv.length; i++) {
   const k = process.argv[i];
   if (k.startsWith('--')) args[k.slice(2)] = process.argv[i + 1]?.startsWith('--') === false ? process.argv[++i] : true;
 }
-const TRYBY = ['gra', 'demo', 'cytadela', 'mars', 'regolit'];
+const TRYBY = ['gra', 'demo', 'cytadela', 'mars', 'ziemia', 'regolit'];
 const tryby = typeof args.tryby === 'string' ? args.tryby.split(',') : TRYBY;
 // Samplery i bufory uniformów gra bierze w domyślnym limicie WebGPU. Limit tekstur podnosi do możliwości karty
 // (`GPU_REQUIRED_LIMITS` w Core3D), więc więcej niż 16 to tylko uwaga: na słabszej karcie taki shader nie powstanie.
@@ -29,7 +30,7 @@ if (args.tryb) await zbuduj(args.tryb, args.out);
 else {
   const out = args.zapisz || args.out || '.tmp/wgsl/teraz';
   const wyniki = await Promise.all(tryby.map(tryb => new Promise(gotowe => {
-    const p = spawn(process.execPath, ['--no-warnings', fileURLToPath(import.meta.url), '--tryb', tryb, '--out', out], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(process.execPath, ['--no-warnings', fileURLToPath(import.meta.url), '--tryb', tryb, '--out', out, ...(args.grunt ? ['--grunt'] : [])], { stdio: ['ignore', 'pipe', 'pipe'] });
     let tekst = '';
     p.stdout.on('data', d => { tekst += d; });
     p.stderr.on('data', d => { tekst += d; });
@@ -44,7 +45,7 @@ else {
     console.log(`${tryb}: ${Object.keys(shadery).length} shaderów, budowa ${ms} ms, ponad limitem ${ponad.length}`);
     for (const [nazwa, s] of ponad) console.log(`  ${nazwa}: samplery ${s.samplery}, bufory uniformów ${s.uniformy}`);
     for (const [nazwa, s] of Object.entries(shadery)) if (s.tekstury > TEKSTURY) console.log(`  uwaga, ${nazwa}: ${s.tekstury} tekstur`);
-    if (typeof args.wzor !== 'string') continue;
+    if (typeof args.wzor !== 'string' || args.grunt) continue;
     const wzor = JSON.parse(readFileSync(`${args.wzor}/${tryb}.json`, 'utf8'));
     const rozne = [...new Set([...Object.keys(wzor.shadery), ...Object.keys(shadery)])]
       .filter(n => wzor.shadery[n]?.skrot !== shadery[n]?.skrot);
@@ -91,6 +92,12 @@ async function zbuduj(tryb, out) {
     p.szczyt = 26000; p.profil = PROFIL_MARSA;
   }
 
+  if (tryb === 'ziemia') {
+    const { opisZiemi } = await import('../../src/game/planeta21/ziemia.js');
+    const { graniePomiaru, profil } = opisZiemi(0.16);
+    Object.assign(p, { graniePomiaru, profil, gryz: 0.16 });
+  }
+
   if (tryb === 'regolit') {
     // Luna i Merkury: bez powietrza i cieczy. Nachylenia od równin po wyżyny, sama wysokość płaska.
     const { poleRegolitu } = await import('../../src/game/planeta21/regolit.js');
@@ -135,9 +142,11 @@ async function zbuduj(tryb, out) {
     dodatkowe = [s.promienie.wypiek];
   } else {
     const { wirChmur } = await import('../../src/gra/planeta21/wirChmur.js');
-    const mapa = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
-    const globus = tryb === 'mars' ? { dzien: mapa(), noc: mapa(), poczatek: 145000, koniec: 245000 } : undefined;
+    // Mapy globu z filtrem, jak w grze: bez niego three nie wiąże samplera i licznik jest zaniżony.
+    const mapa = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); if (tryb === 'ziemia') t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
+    const globus = tryb === 'mars' || tryb === 'ziemia' ? { dzien: mapa(), noc: mapa(), ...(tryb === 'ziemia' ? { chmury: mapa() } : {}), poczatek: 145000, koniec: 245000 } : undefined;
     s = scenaPlanety(p, null, false, wirChmur({ R }, new THREE.Matrix4(), { W: 0, H: 0 }), buki(), kamera, null, true, true, glebia, globus);
+    if (tryb === 'ziemia') await gruntZiemi(s, p, globus);
     const jadra = [];
     s.chmuryLotu.krok.warm({ renderer: { compute: k => jadra.push(k) } });
     dodatkowe = [model, ...jadra, s.promienie.wypiek, s.przelot.wypiek, s.wypiekFrontow];
@@ -163,7 +172,7 @@ async function zbuduj(tryb, out) {
   };
   const shadery = {};
   let nr = 0;
-  for (const o of [...s.scena.children, ...dodatkowe]) {
+  for (const o of args.grunt ? [s.scena.children[0]] : [...s.scena.children, ...dodatkowe]) {
     const b = renderer.backend.createNodeBuilder(o, renderer);
     if (o.material) { b.material = b.context.material = o.material; b.scene = s.scena; b.camera = kamera; }
     b.build();
@@ -177,4 +186,22 @@ async function zbuduj(tryb, out) {
     }
   }
   writeFileSync(`${out}/${tryb}.json`, JSON.stringify({ cpu: cpu.digest('hex'), ms: Math.round(performance.now() - t0), shadery }, null, 1));
+}
+
+// Dziura gryzu i grunt w barwach globu, jak w `utworzZiemieLotu`. Bez miasta, bo jego bryły powstają w workerze strony.
+async function gruntZiemi(s, p, { dzien, noc, chmury }) {
+  const THREE = await import('three/webgpu');
+  const { utworzGryz } = await import('../../src/3d/ziemiaLot/gryz3D.js');
+  const { teksturaMasek, utworzGruntZOrbity } = await import('../../src/3d/ziemiaLot/gruntZOrbity.js');
+  const { atmosferaPlanetyUniformy } = await import('../../src/3d/atmosferaPlanet.tsl.js');
+  const { ATMOSFERY_PLANET } = await import('../../src/data/atmosferyPlanet.js');
+  const { PLANET_MAPS } = await import('../../src/3d/planetMaps.js');
+  const v = value => ({ value }), { strength, color, beta } = PLANET_MAPS.earthLot.haze, barwa = new THREE.Vector3(...color);
+  const cialo = { cloudUniforms: { cloudTexture: v(chmury), uOpacity: v(0.62) }, uniforms: { uHazeStrength: v(strength), uHazeColor: v(barwa), uHazeBeta: v(new THREE.Vector3(...beta)), uBrightness: v(1.2),
+    uSunIntensity: v(1), dayTexture: v(dzien), nightTexture: v(noc), normalTexture: v(Object.assign(new THREE.DataTexture(new Uint8Array(4), 1, 1), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter })) },
+    _atmGry: { uniforms: atmosferaPlanetyUniformy(ATMOSFERY_PLANET.earth), mgielka: { baza: barwa, mnoznik: 0.6 } } };
+  const gryz = utworzGryz(p), Z = gryz.uniformy.pion;
+  gryz.ustawRozmiar(p.gryz);
+  s.uniformy.zOrbity = utworzGruntZOrbity(cialo, p.R, gryz.spieczonyGrunt(Z), teksturaMasek(new Uint8Array(4), 1, 1));
+  gryz.wytnijGrunt(s.scena.children[0].material, Z);
 }

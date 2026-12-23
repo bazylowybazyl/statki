@@ -24,8 +24,9 @@ export function obiektyWChmurach(pole, u, R, aktywne, { przekroj, oswietlenie, z
 
   function ustaw(h, odleglosc, ndc = null) {
     rozmiar = 0;
+    const wChmurach = h - (u.unosChmur ?? 0) * 1000;
     okno.value.set(0, 0, h < 19000 ? h * 0.001 : 0, 0);
-    if (ndc && h < PIETRO_WYSOKIE * 1000 + 1350 && Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) < 1.08) {
+    if (ndc && wChmurach < PIETRO_WYSOKIE * 1000 + 1350 && Math.max(Math.abs(ndc.x), Math.abs(ndc.y)) < 1.08) {
       x = 0.5 + 0.5 * ndc.x;
       y = 0.5 - 0.5 * ndc.y;
       // Promień kadłuba z zapasem na dysze i pochylenie przy brzegu kadru.
@@ -33,7 +34,7 @@ export function obiektyWChmurach(pole, u, R, aktywne, { przekroj, oswietlenie, z
     }
     atmosfera.value = Math.max(0,Math.min(1,(310000-h)/150000));
     glebia.value = h < 19000 ? 1 : 0;
-    profil.value = h > PODSTAWA * 1000 - 1350 && h < PIETRO_WYSOKIE * 1000 + 1350 ? 1 : 0;
+    profil.value = wChmurach > PODSTAWA * 1000 - 1350 && wChmurach < PIETRO_WYSOKIE * 1000 + 1350 ? 1 : 0;
     const d = odleglosc * 0.001;
     const poczatek = Math.max(0, d - 1.32);
     zakres.value.set(poczatek, (d + 1.32 - poczatek) / 7);

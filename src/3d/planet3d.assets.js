@@ -2153,12 +2153,15 @@ export function globusLadowania(k, orientacja) {
     if (!e?.mesh) throw new Error('Brak modelu orbitalnego ' + k.nazwa);
     return {
         cialo: e, dzien: e.uniforms.dayTexture.value, noc: e.uniforms.nightTexture.value,
+        chmury: e.cloudUniforms?.cloudTexture.value ?? null,
+        // Obrót chmur względem gruntu: wspólny wiatr z chmurami silnika (`ziemiaLot.js`).
+        obrotChmur: new THREE.Quaternion(),
         ustaw(waga) {
             if (!e.group.visible) return;
             if (waga <= 0) { e.group.visible = false; return; }
             if (e.zaTerenem) e.zaTerenem.value = Number(waga < 1);
             e.mesh.quaternion.copy(orientacja);
-            e.clouds?.quaternion.copy(orientacja);
+            e.clouds?.quaternion.copy(orientacja).multiply(this.obrotChmur);
             // Powłoka jest addytywna w późniejszym passie gry. Jej światło
             // ustawSlonce odnawia co klatkę przed tym wywołaniem.
             if (e._atmGry) e._atmGry.uniforms.uShSun.value.w *= waga;

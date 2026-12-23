@@ -1,4 +1,7 @@
-// node scripts/webgpu/ziemia-gra.mjs [--tryb ziemia|ziemiaSol] [--kadry start,glob,krawedz,otwor,dno,kwiat,taras,ruiny,morze] [--lot]
+// node scripts/webgpu/ziemia-gra.mjs [--tryb ziemia|ziemiaMiasto|ziemiaSol] [--kadry start,glob,krawedz,otwor,dno,kwiat,taras,ruiny,morze] [--lot]
+//   Miasta po dziennej stronie: metropolia, zniwiarze, przyGruncie, saoPaulo, nadMiastem. [--ruiny dawne] rysuje dawne ruiny,
+//   [--uklad duzy] układ dużych planet, [--query ziemiaZBliska=dawna&okretGracza=supercapital-tn] inne przełączniki F2, [--pomiar] dopisuje do kadru medianę, p10 i p90 czasu karty z co najmniej 40 próbek (wynik
+//   z karty wraca po kilkunastu klatkach; p10 najmniej zależy od innych programów na karcie).
 //   Kadr może być punktem `długość:szerokość:wysokość` (kamera startowa, bez zmian).
 //   [--width 1600] [--height 900] [--out .tmp/ziemia-proba/gra]
 // Ziemia w skali lotu we właściwej grze (F2 → Lot planetarny): start, kadry z Atlasem, --lot = wlot sterami do gryzu.
@@ -21,6 +24,12 @@ const KADRY = {
   kwiat: { lon: 15, lat: 11.2, h: -610000, kat: 40, az: 200, pole: 260000 },
   taras: { lon: 15, lat: 17.7, h: -205000, kat: 24, az: 20, pole: 90000 },
   ruiny: { lon: 121.45, lat: 31.2, wys: 1400, kat: 30, az: 20, pole: 2600 },
+  // W grze Szanghaj stoi w nocy (Słońce −69°), a te miejsca w dzień: Nowy Jork 13°, Buenos Aires 42°, Sao Paulo 63°.
+  metropolia: { lon: -74.02, lat: 40.7, wys: 1400, kat: 32, az: 20, pole: 3200 },
+  zniwiarze: { lon: -58.456, lat: -34.774, wys: 700, kat: 46, az: 300, pole: 3600 },
+  przyGruncie: { lon: -74.02, lat: 40.7, wys: 420, kat: 14, az: 20, pole: 1500 },
+  saoPaulo: { lon: -46.6, lat: -23.5, wys: 420, kat: 14, az: 60, pole: 1500 },
+  nadMiastem: { lon: -46.6, lat: -23.5, wys: 14000, kat: 40, az: 60, pole: 9000 },
   morze: { lon: -83.15, lat: 17.95, wys: 900, kat: 24, az: 330, pole: 2600 }
 };
 mkdirSync(out, { recursive: true });
@@ -33,13 +42,16 @@ const stan = `const s=h.stats(), a=h.planeta21.stan();
     kamera:s.kamera.pozycja.map(Math.round),cel:s.kamera.cel.map(Math.round),...s.klatka,sync:s.pipelineSync,wlot:s.wlot,bledy:s.bledy}`;
 async function zdjecie(nazwa) {
   const w = await js(stan);
+  if (args.pomiar) Object.assign(w, await js(`const C=window.Core3D,g=[],c=[]; for(let i=0,b=C.gpuFrameId;i<1600&&(i<240||g.length<40);i++){const t=performance.now(); await h.runFrames(1); c.push(performance.now()-t);
+    for(;b<C.gpuFrameId;b++){const m=C.gpuFrameMsOf(b); if(m===-2) break; if(m>=0) g.push(m);}} const q=(x,f)=>x.length?+x.sort((a,b)=>a-b)[Math.floor(x.length*f)].toFixed(2):null;
+    return {kartaMs:q(g,.5),kartaP10:q(g,.1),kartaP90:q(g,.9),probek:g.length,klatkaMs:q(c,.5)}`));
   raport.kadry.push({ nazwa, ...w });
   console.log(nazwa, JSON.stringify(w).slice(0, 420));
   await screenshotPng(cdp, join(out, nazwa + '.png'));
 }
 try {
   const t0 = Date.now();
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&planeta21=${tryb}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&planeta21=${tryb}${args.ruiny ? '&ruinyZiemi=' + args.ruiny : ''}${args.uklad ? '&ukladPlanet=' + args.uklad : ''}${args.query ? '&' + args.query : ''}` });
   if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 200000)) throw new Error('Gra nie wystartowała');
   raport.startMs = Date.now() - t0;
   const blad = await js('return h.error');

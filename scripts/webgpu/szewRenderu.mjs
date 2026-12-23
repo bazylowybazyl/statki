@@ -111,6 +111,8 @@ export const KLASY_IMPORTOW = Object.freeze({
   'src/game/earthBiteShape.js': 'A',
   'src/game/planeta21/pole.js': 'A',
   'src/game/planeta21/ziemiaGryz.js': 'A',
+  'src/game/planeta21/ziemiaMiasta.js': 'A',
+  'src/game/planeta21/ziemiaMaszyny.js': 'A',
   'src/game/ringStocznia/orbita21.js': 'A',
   'src/game/ringStocznia/bramy21.js': 'A',
   'src/game/ringStocznia/dzielnice21.js': 'A',

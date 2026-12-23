@@ -5,7 +5,8 @@ import { If, abs, acos, atan, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fr
   sin, smoothstep, sqrt, texture3D, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { earthBiteBeta } from '../earthBite.tsl.js';
 import { uniformyTN } from './terraNova/material.js';
-import { N, OSIE, WZMOCNIENIE } from '../../game/planeta21/pole.js';
+import { cloudNoiseTexture } from '../planetGen/planetGenNoise3D.js';
+import { N, OSIE, SKALE, WZMOCNIENIE } from '../../game/planeta21/pole.js';
 import { AMPLITUDY_SCIANY, GRANIE_SCIANY, OSTRZE, SKALE_SCIANY, SPLASZCZENIE } from '../../game/planeta21/ziemiaGryz.js';
 
 // TSL ich nie ma. asinh tylko dla x ≥ 0.
@@ -27,6 +28,7 @@ export function uniformyGryzu(R, noise) {
   brzeg.minFilter = brzeg.magFilter = NearestFilter;
   brzeg.needsUpdate = true;
   return { R, szum, brzeg, tn: uniformyTN(),
+    obrotChmur: uniform(0),                  // o tyle [rad] chmury globu odpłynęły na wschód
     b: uniform(0.16), kres: uniform(0), aktywny: uniform(1), teren: uniform(1),
     // φ0, ψ0, δφ, δψ: środek i zagęszczenie siatki; k = współczynnik rozciągnięcia azymutu
     siatka: uniform(new Vector4()), k: uniform(1), beta0: uniform(1),
@@ -62,6 +64,15 @@ export function stokTSL(tex, wsp) {
 }
 
 const odbij = (a, os) => a.sub(os.mul(dot(a, os).mul(2)));
+
+/**
+ * Szum plam gruntu wprost z punktu kuli jednostkowej, ten sam co w terenie (`adresOktawy` w `planeta.js`). Dla globu z orbity: we float32
+ * błąd sięga pół metra. `przes` — przesunięcie w metrach.
+ */
+export const szumPlam = (dir, R) => (i, skala, przes = null) => {
+  const P = przes ? dir.mul(R).add(przes) : dir.mul(R);
+  return texture3D(cloudNoiseTexture(), odbij(P, vec3(...OSIE[i + 1])).mul(skala / (SKALE[i + 1] * N)), float(0)).toVar();
+};
 
 /**
  * Wysunięcie skały [m]: vec4(gradient, wartość). `P` w ramie gryzu [m], `odstep` — odstęp próbek [m]: skale drobniejsze
