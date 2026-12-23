@@ -124,7 +124,9 @@ for (const [nazwa, R] of PLANETY) {
       const X = x * e.skala; wygnijPunkt(e, [X, y, z], p); const u = Math.max(0, e.u + X); if (e.u < O.koniec) O.poza(Math.min(O.koniec, u), y, z, wy); else if (y || z) continue; else { O.pozaPustej(e.u + x, z, wy); assert.ok(dl(p[0] - wy.x, p[1] - wy.y, p[2] - wy.z) < 3, 'przęsło za końcem leży na szynie, z zakładką do 3 m'); continue; } naj = Math.max(naj, dl(p[0] - wy.x, p[1] - wy.y, p[2] - wy.z));
     }
     // za końcem drogi szyna biegnie dalej i opada: tam staje pusta platforma
-    const zaKoncem = L.elementy.filter((e) => e.u > O.koniec); assert.equal(zaKoncem.length, 3); O.poza(O.koniec, 0, 0, wy); const z0 = wy.z; O.pozaPustej(O.koniec + 5676, 0, wy); assert.ok(z0 - wy.z > 900 && z0 - wy.z < 1050 && Math.abs(wy.kat) < 1e-3, 'opada o ' + (z0 - wy.z));
+    const zaKoncem = L.elementy.filter((e) => e.u > O.koniec); assert.equal(zaKoncem.length, 2); O.poza(O.koniec, 0, 0, wy); const z0 = wy.z, x0 = wy.x, y0 = wy.y; O.pozaPustej(O.koniec + 2 * o.krok, 0, wy); assert.ok(z0 - wy.z > 450 && z0 - wy.z < 550 && Math.abs(wy.kat) < 1e-3, 'opada o ' + (z0 - wy.z));
+    // portal pasów przy Bramie: usta 3,9 km przed krawędzią miasta A, więc szyna kończy się co najmniej kilometr wcześniej
+    assert.ok(9000 - dl(wy.x - x0, wy.y - y0) > 3910 + 1000, `do portalu Bramy ${9000 - dl(wy.x - x0, wy.y - y0) - 3910} m`);
     const luk = L.elementy.filter((e) => !e.zjazd); for (let i = 1; i < luk.length; i++) for (const [y, z] of [[500, -600], [-450, -500]]) { wygnijPunkt(luk[i - 1], [946 * luk[i - 1].skala, y, z], p); wygnijPunkt(luk[i], [-946 * luk[i].skala, y, z], q); styk = Math.max(styk, dl(...p.map((v, k) => v - q[k]))); }
     assert.ok(naj < 1.2, `odejście od drogi ${naj} m`); assert.ok(styk < 2.2, `uskok na styku ${styk} m`);
     assert.ok(L.iglica(0) && !L.iglica(0)); const e = L.elementy[5]; assert.ok(Math.abs(e.z - Z_TORU) < 1e-6 && e.roll === 0 && Math.abs(dl(e.x, e.y) - o.r) < 1e-3); assert.ok(L.iglica(1));
@@ -195,6 +197,6 @@ test('okręt w scenie fizyki: S tuż przed zwrotnicą nie gubi obwodu, start dok
 test('koniec obwodu: okręt schodzi z platformy przed Bramą włączony, a pusta platforma staje na końcu szyny i tam zostaje', () => {
   const { sc } = naTorze(1e5 + 860), t = sc.tor, O = t.T.obwod, konca = t.T.koniecJazdy(t.T.sStart); assert.ok(t.T.sStart > 1e6 && konca - t.T.sStart < 8e5, `start ${konca - t.T.sStart} m przed końcem`);
   assert.ok(rozkazToru(sc, 'jedz').ok); let n = 0; while (t.trzyma && n++ < 90 * 60) sc.krok();
-  assert.ok(!t.trzyma && t.pusta && Math.abs(t.pusta.s - konca) < 60, 'puszczony na końcu obwodu'); let v0 = t.pusta.v; for (let i = 0; i < 60 * 60; i++) { sc.krok(); assert.ok(t.pusta.v <= v0 + 1e-9 && v0 - t.pusta.v < 1.5, 'hamuje łagodnie'); v0 = t.pusta.v; }
-  const w = {}; O.pozaPustej(t.pusta.s - konca + O.koniec, 0, w); assert.ok(t.pusta.v < 1 && t.pusta.s > konca + 4300 && t.pusta.s < konca + 4700, `stoi ${t.pusta.s - konca} m za końcem`); assert.ok(t.pusta.uchwyt === 1);
+  assert.ok(!t.trzyma && t.pusta && Math.abs(t.pusta.s - konca) < 60, 'puszczony na końcu obwodu'); let v0 = t.pusta.v; for (let i = 0; i < 60 * 60; i++) { sc.krok(); assert.ok(t.pusta.v <= v0 + 1e-9 && v0 - t.pusta.v < 2.5, 'hamuje łagodnie'); v0 = t.pusta.v; }
+  const w = {}; O.pozaPustej(t.pusta.s - konca + O.koniec, 0, w); assert.ok(t.pusta.v < 1 && t.pusta.s > konca + 2700 && t.pusta.s < konca + 2810, `stoi ${t.pusta.s - konca} m za końcem`); assert.ok(t.pusta.uchwyt === 1);
 });

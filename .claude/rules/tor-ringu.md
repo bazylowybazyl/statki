@@ -134,8 +134,8 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
   Blenderze), `obwod_scena.py` (`obwod=1` w poleceniu renderu), `kadry.py` (widoki `rozjazd`, `wiraz`, `przekroj`). Części mają w `tor21.json` pole `obwod`:
   bez rozjazdów gra ich nie wczytuje.
 - PRZEŁĄCZNIK TYMCZASOWY `torRozjazdy` czeka na ocenę użytkownika.
-- KONIEC OBWODU: szyna biegnie trzy przęsła za miejsce puszczenia i opada o ok. 990 m (`ZA_KONCEM`, `O.pozaPustej`). Pusta platforma hamuje i staje na niej, 1 km przed
-  bryłami Bramy, a znika dopiero, gdy gracz jest dalej niż 120 km.
+- KONIEC OBWODU: szyna biegnie dwa przęsła za miejsce puszczenia i opada o 500 m (`ZA_KONCEM`, `O.pozaPustej`). Pusta platforma hamuje i staje na niej, a trzecie przęsło
+  weszłoby w portal pasów przy Bramie. Znika dopiero, gdy gracz jest dalej niż 120 km.
 
 ## Części i ich granice
 

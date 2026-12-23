@@ -32,7 +32,7 @@ export const PLATFORMA_TORU = Object.freeze({
   poziom: 1.6,           // [s] po puszczeniu dysze prostują ostatnie 1,3° pochylenia (cięciwa rampy) łagodnie, nie pełnym ogniem
   odjazd: 4,             // [s] po puszczeniu klej i kamera uznają przejazd za skończony
   // Pusta platforma za Koroną (`trasa.osPustej`): jedzie z okrętem, aż szyna opadnie mu spod kadłuba, hamuje, zjeżdża otworem w dnie i znika pod miastem.
-  pusta: Object.freeze({ zwloka: 1.6, hamowanie: 160, wolno: 220, rozped: 45, szybko: 620, doZjazdu: 2600, zamyka: 4, uchwyty: 2.4, postoj: 6, znika: 6500, staje: 4600, lagodnie: 34, odjazdZKonca: 60 }),
+  pusta: Object.freeze({ zwloka: 1.6, hamowanie: 160, wolno: 220, rozped: 45, szybko: 620, doZjazdu: 2600, zamyka: 4, uchwyty: 2.4, postoj: 6, znika: 6500, staje: 2800, lagodnie: 63, odjazdZKonca: 60 }),
   rozruch: Math.max(SHIP_POWER_TUNE.startupTime, SHIP_POWER_TUNE.startupTime * SHIP_POWER_TUNE.enginesAt + engineIgnitionDuration()) + .6,   // [s] przed Koroną okręt się włącza
   przestawienie: 25      // [m] okręt dalej od swojego miejsca ktoś przestawił (narzędzia, taran pokazowy): tor go puszcza
 });

@@ -27,10 +27,11 @@ export const NAD_PASAMI = 2150, W_LUKU = -6000;
 export const IGLICA = 37000;
 /** Zjazd do miasta A [m od krawędzi miasta]: koniec drogi, bok na końcu, początek odejścia w bok, początek wspinania, dokąd dochodzi. */
 /**
- * Szyna za końcem obwodu: okręt już odleciał, a pusta platforma hamuje i staje na niej. Trzy przęsła: łuk w dół, spadek 15° i łuk do poziomu, razem
- * ok. 990 m niżej, żeby siodło zeszło spod kadłuba. W jednym przęśle krzywizna [1/m] jest stała, więc wygięte części schodzą się dokładnie. Do brył Bramy zostaje 1 km.
+ * Szyna za końcem obwodu: okręt już odleciał, a pusta platforma hamuje i staje na niej. Dwa przęsła: łuk w dół i łuk do poziomu, razem 500 m niżej, żeby
+ * siodło zeszło spod kadłuba. W jednym przęśle krzywizna [1/m] jest stała, więc wygięte części schodzą się dokładnie. Trzecie weszłoby w portal pasów przy
+ * Bramie (`powrot-portal-brama`, przęsło 161, usta 3,9 km przed krawędzią miasta, wierzch na −1670 m).
  */
-export const ZA_KONCEM = Object.freeze({ przesel: 3, krzywizna: 1.4e-4 });
+export const ZA_KONCEM = Object.freeze({ przesel: 2, krzywizna: 1.4e-4 });
 export const ZJAZD_A = Object.freeze({ koniec: 9000, bok: -1750, wBok: 96000, naBoku: 68000, wGore: 66000, naGorze: 10000, odsun: -1150, powrot: 42000 });
 
 const przytnij = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
@@ -129,9 +130,9 @@ export function utworzObwod(o, sA) {
   /** Szyna razem z odcinkiem za końcem drogi (`ZA_KONCEM`): do końca to samo co `poza`, dalej opada. */
   function pozaPustej(u, nad, wy) {
     if (u <= koniec) return poza(u, 0, nad, wy);
-    const k = ZA_KONCEM.krzywizna, K = o.krok, w = u - koniec, th = k * K, a = Math.min(w, K) * k, b = Math.min(K, Math.max(0, w - K)), e = th - k * Math.min(K, Math.max(0, w - 2 * K)), kat = w <= K ? -a : -e;
-    const z = (Math.cos(a) - 1) / k - b * Math.sin(th) + (Math.cos(th) - Math.cos(e)) / k;
-    poza(koniec, 0, 0, wy); const c = Math.cos(wy.kurs), s = Math.sin(wy.kurs), d = (Math.sin(a) + Math.sin(th) - Math.sin(e)) / k + b * Math.cos(th) + Math.max(0, w - 3 * K) - nad * Math.sin(kat);
+    const k = ZA_KONCEM.krzywizna, K = o.krok, w = u - koniec, th = k * K, a = Math.min(w, K) * k, e = th - k * Math.min(K, Math.max(0, w - K)), kat = w <= K ? -a : -e;
+    const z = (Math.cos(a) - 1 + Math.cos(th) - Math.cos(e)) / k;
+    poza(koniec, 0, 0, wy); const c = Math.cos(wy.kurs), s = Math.sin(wy.kurs), d = (Math.sin(a) + Math.sin(th) - Math.sin(e)) / k + Math.max(0, w - 2 * K) - nad * Math.sin(kat);
     wy.x += d * c; wy.y += d * s; wy.z += z + nad * Math.cos(kat); wy.kat = kat; return wy;
   }
   /** Miejsce na ringu [m drogi] pod punktem obwodu: napisy, wybór odcinka, odległość od przęseł. */
