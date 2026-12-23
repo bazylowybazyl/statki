@@ -199,21 +199,24 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
       const bok = zm('float', dot(n, sG)), widac = float(1).toVar();
       // Okno zna wierzch bez kłębów, więc ich doliny nie są jeszcze cieniem.
       widac.assign(smoothstep(-2.5, 2, h.add(wglab).add(P.kleby.x.mul(mix(P.spokoj, 1, C.g))).sub(S.r)));
+      // Prosto z góry i z daleka widać też dna szczelin, a obraz ma się zgadzać z kulą, w którą zaraz przejdzie.
+      const zGory = zm('float', smoothstep(150, 650, t).mul(smoothstep(0.2, 0.75, b.add(t).div(a).abs())));
       const cien = float(0).toVar();
       for (const [krok, waga] of [[1.2, 0.9], [4, 1.2], [11, 1.1]]) {
         const przes = zm('vec3', sG.mul(krok)), nS = zm('vec4', texture3D(pola.szum, u.fazy[0].add(dG.mul(t).add(przes).div(P.skale.x))).level(0));
         const dS = krok > 6 ? dr : drobneKleby(dG, t, przes), roznica = nS.r.sub(n1.r).mul(2).mul(P.kleby.x).add(dS.sub(dr).mul(P.kleby.y)).mul(mix(P.spokoj, 1, C.g));
         cien.addAssign(max(0, wglab.add(roznica).sub(sz.mul(krok))).mul(waga));
       }
-      const gest = zm('float', P.gestosc.mul(cien)), wlasny = zm('float', exp(gest.mul(-0.85)).mul(0.7).add(exp(gest.mul(-0.16)).mul(0.3)));
+      const gest = zm('float', P.gestosc.mul(cien).mul(odw(zGory.mul(0.5)))), wlasny = zm('float', exp(gest.mul(-0.85)).mul(0.7).add(exp(gest.mul(-0.16)).mul(0.3)));
       // Połowa światła wychodzi z chmury po wielu odbiciach: nie zna kierunku ścianki i słabnie powoli, więc wnętrze jest jasne.
       const wiele = zm('float', max(sz.add(0.05), 0).mul(0.33).div(max(wierzch.sub(h), 0).mul(0.02).add(1)).mul(mix(0.4, 1, widac)).mul(odw(zbite.mul(0.85))));
       const wprost = zm('float', max(bok, 0));
       // Średnia jasność kłębów ma równać się gładkiej kuli z tą samą mapą (pomiar: `olbrzym-gra.mjs --para`). Przy niskim Słońcu
       // kłęby zasłaniają się nawzajem, w południe nie, więc wyrównanie maleje z jego wysokością.
-      const zysk = zm('float', mix(1.42, 0.98, smoothstep(0.35, 0.95, sz)));
+      const wPoludnie = zm('float', smoothstep(0.35, 0.95, sz));
+      const zysk = zm('float', mix(mix(1.42, 0.98, wPoludnie), mix(1.5, 1.28, wPoludnie), zGory));
       // Szczeliny między kłębami są ciemniejsze także w południe, inaczej morze chmur robi się płaskie i białe.
-      const szczelina = zm('float', clamp(n1.r.sub(0.42).mul(0.5).add(dr.mul(0.17)).add(0.9), 0.55, 1.12));
+      const szczelina = zm('float', mix(clamp(n1.r.sub(0.42).mul(0.5).add(dr.mul(0.17)).add(0.9), 0.55, 1.12), 0.97, zGory.mul(0.85)));
       const podSlonce = zm('float', faza.sub(0.62).mul(exp(wglab.mul(-1.1))).mul(0.3));
       // Barwa: pokrywa z mapy, niżej z profilu z domieszką mapy, żeby prześwity pasowały do widoku z orbity.
       const albedo = vec3(0).toVar();

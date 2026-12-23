@@ -8,6 +8,7 @@
 //   --czas 0                czas materiałów stoi (domyślnie)   --pomiar   czas karty w każdym kadrze
 //   --width 1600 --height 900
 // Bez --szybko: prawdziwa gra (gra.html, duży układ). --lot  zejście sterami w głąb i powrót na orbitę, --podroz  TRAVEL TO spod Ziemi.
+//   --dol 80,30 --gora 120   wysokości zrzutów w locie [km], w dół i w górę
 //   --f2 okretGracza=supercapital-mars   lot innym okrętem (supercapital-tn to Aquila)
 // Kod 1: błąd konsoli albo karty, pipeline zbudowany w klatce, nieudany lot.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -99,6 +100,9 @@ try {
       w = await js('await h.runFrames(4); return {p:!!h.naped.stan()?.podroz, w:h.planeta21.wymiana(), o:h.naped.stan()?.ostatniaPodroz?.id, a:!!h.planeta21.stan()}');
       if (!w.p && Date.now() - t1 > 1500) break;
     }
+    // Automat oddaje stery krok przed włączeniem strefy lotu, a dane planety mogą dojść chwilę po przylocie.
+    await waitFor(cdp, 'window.__gra.planeta21.stan()', 15000);
+    w = await js('return {p:!!h.naped.stan()?.podroz, w:h.planeta21.wymiana(), o:h.naped.stan()?.ostatniaPodroz?.id, a:!!h.planeta21.stan()}');
     raport.podroz = { s: (Date.now() - t1) / 1000, ...w, stan: await stan() };
     if (w.o !== id || w.w?.aktywna !== id || !w.a) raport.bledy.push('Podróż: ' + JSON.stringify(raport.podroz));
     await wolna(62, 180, 3200); await screenshotPng(cdp, join(out, 'podroz-przylot.png'));
@@ -106,13 +110,14 @@ try {
     await js("window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',bubbles:true})); await h.runFrames(4); window.dispatchEvent(new KeyboardEvent('keyup',{code:'Space',bubbles:true})); const t=performance.now(); while(performance.now()-t<9000 && Math.abs(h.planeta21.stan()?.kat ?? 0)>0.03) await h.runFrames(4)");
   }
   if (args.lot) {
+    const progi = (a, domyslne) => typeof a === 'string' ? a.split(',').map(Number) : domyslne;
     raport.lot = [];
     await wolna(74, 20, Number(args.pole || 5200));
     const zapisz = async n => { const s = await stan(); raport.lot.push({ n, ...s }); await screenshotPng(cdp, join(out, `lot-${n}.png`)); console.log(n, JSON.stringify(s)); };
     await zapisz('start');
-    for (const [klawisze, progi, znak] of [["'KeyF','ShiftLeft'", [80, 30, 5, -25, -55, -95], 1], ["'KeyR','ShiftLeft'", [-40, 15, 120], -1]]) {
+    for (const [klawisze, wysokosci, znak] of [["'KeyF','ShiftLeft'", progi(args.dol, [80, 30, 5, -25, -55, -95]), 1], ["'KeyR','ShiftLeft'", progi(args.gora, [-40, 15, 120]), -1]]) {
       await js(`h.ustaw({klawisze:[${klawisze}]})`);
-      for (const p of progi) {
+      for (const p of wysokosci) {
         const t1 = Date.now(); let a = null;
         while (Date.now() - t1 < 150000) { a = await js('await h.runFrames(3); return h.planeta21.stan()'); if (!a || a.rozbity || (a.h - p * 1000) * znak <= 0) break; }
         await zapisz((znak > 0 ? 'w-dol' : 'w-gore') + p);

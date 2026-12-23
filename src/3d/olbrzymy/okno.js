@@ -166,7 +166,7 @@ export function rytmOkien(R) {
       const G = [BLISKO / R, zasieg(h)], pilne = [0, 1].map(i => {
         const s = stan[i], ruch = s.Z.distanceTo(Z) / G[i], skala = Math.abs(Math.log(G[i] / (s.G || 1e-9)));
         // Bliskie okno jest potrzebne tylko nisko, wyżej jeden piksel ma więcej niż teksel dalekiego.
-        if (i === 0 && h > 900 && s.czas > -Infinity) return 0;
+        if (i === 0 && h > 900 && s.G) return 0;
         return Math.max(ruch / 0.03, skala / 0.05, (teraz - s.czas) / (i ? 0.5 : 0.14));
       });
       // Cień bliskiego okna czyta też dalekie, więc po wczytaniu dalekie idzie pierwsze.
@@ -174,6 +174,7 @@ export function rytmOkien(R) {
       if (!(pilne[i] >= 1)) return -1;
       const s = stan[i];
       s.Z.copy(Z); s.G = G[i]; s.czas = teraz;
+      if (i) stan[0].czas = -Infinity;                   // cień bliskiego okna powstał z poprzedniego dalekiego
       s.E.set(Math.sin(lon), 0, Math.cos(lon));
       s.N.crossVectors(Z, s.E);
       return i;

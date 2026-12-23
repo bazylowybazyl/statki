@@ -95,6 +95,7 @@ test('okna pod kamerą: wypiek po ruchu i po czasie, najwyżej jedno naraz, w be
   const r = rytmOkien(14157.5);
   assert.deepEqual([r.wybierz(1, 0.2, 50, 0), r.wybierz(1, 0.2, 50, 0), r.wybierz(1, 0.2, 50, 0)], [1, 0, -1], 'najpierw dalekie: jego wysokości czyta cień bliskiego');
   assert.equal(r.wybierz(1, 0.2, 50, 0.01), -1);
+  assert.deepEqual([r.wybierz(1, 0.2, 50, 0.6), r.wybierz(1, 0.2, 50, 0.6)].sort(), [0, 1], 'po dalekim od razu bliskie');
   assert.equal(r.wybierz(1 + 12 / 14157.5, 0.2, 50, 0.02), 0, '12 km ruchu przesuwa bliskie okno');
   assert.ok(r.zasieg(50) < r.zasieg(1500) && r.zasieg(1900) <= 1.6);
 });
