@@ -113,7 +113,7 @@ try {
     if (!c.prio && okret !== 'jacht-tn') zle('migawka bez priorytetu');
   }
   if (SCENY.includes('rezygnacja')) {
-    if (!SCENY.includes('priorytet')) { await klawisz('KeyU'); await czekajNa("k?.faza === 'gotowy'", 90, 'gotowość'); }
+    if (!SCENY.includes('priorytet')) { if (SCENY.includes('jazda')) { await klawisz('F9'); await klawisz('F9', 'keyup'); await sleep(2500); } await klawisz('KeyU'); await klawisz('KeyU', 'keyup'); await czekajNa("k?.faza === 'gotowy'", 90, 'gotowość'); }
     await klawisz('KeyU'); await klawisz('KeyU', 'keyup'); await czekajNa("k?.faza === 'unosi'", 12, 'uniesienie'); await js('await h.runFrames(100); return 1'); await zrzut('rezygnacja');
     await czekajNa('!k?.faza', 10, 'oddanie sterów'); await sleep(2500); const s = await zrzut('po-rezygnacji'); if (s.zasilanie !== 2) zle('po rezygnacji okręt nie pracuje'); if (s.panel?.przyciski?.[0]?.akcja !== 'zamow') zle('po rezygnacji nie można zamówić');
     await sleep(6000); await zrzut('platforma-odjezdza');

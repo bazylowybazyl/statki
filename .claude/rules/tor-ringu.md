@@ -70,7 +70,8 @@ paths:
   Okręt jest wtedy duchem, a `t.prowadzi` blokuje napęd podróżny tak jak `trzyma`.
 - KAŻDE ZEJŚCIE Z PLATFORMY zostawia okręt włączony: puszczenie, rezygnacja, F9, przestawienie. Robi to `tor.js` (`zgas`, `obudz`, `ustawZasilanie`);
   nowa ścieżka, która zdejmuje okręt z toru, idzie przez `zdejmijTor`.
-- PANEL: treść `opisKolei.js` (czysta), DOM `panelKolei.js`, akcja `tor.zamow` (U) w `akcje.js`. Na stacji zastępuje napis przejazdu. Bez ozdobnych napisów.
+- PANEL: treść `opisKolei.js` (czysta), DOM `panelKolei.js`, akcja `tor.zamow` (U) w `akcje.js`. Stoi w lewym górnym rogu, bo na środku zasłaniał Bramę
+  i czoło kolejki. Na stacji zastępuje napis przejazdu. Bez ozdobnych napisów.
 - STATKI KOLEJKI rysuje `rozklad21.js` jako gości pasa głównego (`rozklad.goscie`, wypełnia klej co klatkę), tymi samymi siatkami co pasy boczne. Gość na osi
   dostaje `bok` = 2 m, bo przy zerze palce otwierałby mu uchwyt platformy gracza. Pusta platforma gracza idzie z `kolejka.plyta`.
 - Przęsła 157–239 pasa głównego należą do kolejki. Notatka o styku z pasami: `fiz.torStan.priorytet` mówi, czy ruch ma ustąpić graczowi.
