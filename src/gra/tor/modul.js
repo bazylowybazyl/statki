@@ -24,6 +24,8 @@ const ZAR_NA_TORZE = .55;
 const opisZestawu = async () => (await fetch(new URL('../../../assets/terra-nova/tor21/tor21.json', import.meta.url))).json();
 /** Przęsło oka, od którego kanał i miasto B znowu się liczą: pięć przęseł przed nawą, przy ok. 20 km/s. */
 const PRZESLO_KANALU = 968;
+/** Nastawy połysku kadłuba (`SWIATLO_KADLUBA`), które słabną na przechylonym torze, i o ile przy 90°. */
+const POLYSK = [['envOdb', .72], ['sufitPolysku', .74], ['sufitKrawedzi', .6]];
 
 function napisy(doc) {
   const el = doc.createElement('div');
@@ -86,7 +88,7 @@ export const modulToru = {
     const { ctx } = this, C = ctx.Core3D;
     C.scene.add(O.grupa);
     this.pedObraz = O; this.pedGotowy = false;
-    this.kadlub = { U: kadlub, od: kadlub.swiatlaOd.value, prog: kadlub.swiatlaProg.value, wl: false };
+    this.kadlub = { U: kadlub, od: kadlub.swiatlaOd.value, prog: kadlub.swiatlaProg.value, wl: false, polozony: false, polysk: [0, 0, 0] };
     C.addFxStep({ name: 'pęd na torze', lights: (f) => { if (this.pedGotowy && ctx.fiz.torStan?.trzyma) O.swiatla(f.grid); }, update: () => { if (O.czynny) C.setDistortLayerActive(true); } });
     const w = [C.warmup.add({ name: 'pęd na torze: smugi', objects: () => [O.siatka], ortho: false, variant: wariant }).promise, C.warmup.add({ name: 'pęd na torze: fala (DIST)', objects: () => [O.fale.siatki[0]], ortho: false }).promise];
     const gotowe = () => { this.pedGotowy = true; };
@@ -106,9 +108,11 @@ export const modulToru = {
     q.x = this.rama.x + this.srodek.x; q.y = this.rama.y + this.srodek.y; q.z = this.rama.z - this.plyta.pod; q.kurs = this.rama.kurs; q.kat = naObwodzie(st?.s) ? this.rama.kat : 0; q.przechyl = this.rama.przechyl || 0;
     O.klatka(q, P, jest ? sila : 0, c, this.widok.wiersze, this.pedGotowy);
     // Kadłub czyta siatkę świateł zwykle tylko w cieniu planety. W pędzie próg idzie ponad pełne Słońce, żeby było na nim widać mijane lampy.
-    // Na burcie pokład patrzy prosto w Słońce i odbija je w kamerę: łuna w mapie otoczenia przepala go na biało, więc z przechyłem słabnie.
+    // Na burcie pokład patrzy prosto w Słońce i odbija je w kamerę na biało, więc z przechyłem słabną odbicia otoczenia i sufit połysku.
     const Kb = this.kadlub, polozony = naObwodzie(st?.s) ? Math.abs(Math.sin(this.rama.przechyl || 0)) : 0;
-    if (polozony > .02) { if (!Kb.polozony) { Kb.polozony = true; Kb.odb = Kb.U.envOdb.value; } Kb.U.envOdb.value = Kb.odb * (1 - .72 * polozony); } else if (Kb.polozony) { Kb.polozony = false; Kb.U.envOdb.value = Kb.odb; }
+    const lezy = polozony > .02;
+    if (lezy || Kb.polozony) for (let i = 0; i < POLYSK.length; i++) { const w = Kb.U[POLYSK[i][0]]; if (lezy && !Kb.polozony) Kb.polysk[i] = w.value; w.value = lezy ? Kb.polysk[i] * (1 - POLYSK[i][1] * polozony) : Kb.polysk[i]; }
+    Kb.polozony = lezy;
     const K = this.kadlub, wl = jest && P.ped + P.pchniecie + P.hamulec > .02;
     if (wl !== K.wl) { K.wl = wl; K.U.swiatlaOd.value = wl ? 4 : K.od; K.U.swiatlaProg.value = wl ? 8 : K.prog; }
   },

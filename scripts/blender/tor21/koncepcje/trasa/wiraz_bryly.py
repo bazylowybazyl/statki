@@ -101,11 +101,20 @@ def kil(dno=DNO, jarzma=True, m_linia=NITKA):
     for zn in (-1, 1): R.okna(np.stack([xs if zn > 0 else xs[::-1], np.full(120, zn * 112.0), np.full(120, g - 34.0)], 1), (0, zn * .46, .89), los, 2.6, .5, .5, .4)
 
 
+BEZ, CZUBEK = 'bez', 'czubek'
+
+
 def para(do=1.0, linia_od=None, linia_do=None, siodla=True):
     """Para żeber z harfami i linią światła. `linia_od`, `linia_do` — w którym miejscu pełnego żebra linia przecina początek i koniec przęsła
-    (None na początku — zaczyna się w kotwie przy szynie; None na końcu — kończy się w kotwie)."""
+    (None na początku — zaczyna się w kotwie przy szynie; None na końcu — kończy się w kotwie; CZUBEK — zaczyna się albo kończy na czubku tego
+    żebra; oba BEZ — linii nie ma: ukośny odcinek blisko kamery rozmazywał się w biegu w szeroką wstęgę)."""
     for zn in (1, -1):
         C, ci, gr, U = zebro(zn, do); harfa(zn, C, ci, U, do); cz = punkt(do)
+        if linia_od == BEZ or CZUBEK in (linia_od, linia_do):
+            if linia_od != BEZ:
+                q = punkt(linia_do if linia_od == CZUBEK else linia_od); P = [(cz[0], cz[1], cz[2]), (946, q[1], q[2])] if linia_od == CZUBEK else [(-946, q[1], q[2]), (cz[0], cz[1], cz[2])]; linia(zn, P)
+            if siodla: siodlo(cz, zn)
+            continue
         a = punkt(linia_od) if linia_od is not None else None; b = punkt(linia_do) if linia_do is not None else None
         if do == 1 and linia_od == 1 and linia_do == 1: linia(zn, [(x, cz[1], cz[2]) for x in np.linspace(-946, 946, 5)])
         else:
@@ -122,7 +131,7 @@ def zebra():
 
 def rampa(k, w_gore=True):
     """Żebra `k`-tego stopnia wejścia w łuk (0 — najniższe); `w_gore=False` — to samo na zejściu, linia światła opada."""
-    a, b = STYKI[k], STYKI[k + 1]; para(WEJSCIE[k], a if w_gore else b, b if w_gore else a); kil()
+    a, b = (CZUBEK, STYKI[k + 1]) if k == 3 else (BEZ, BEZ); para(WEJSCIE[k], a if w_gore else b, b if w_gore else a); kil()
     return R.czesc(f'Wiraż · żebra {"wejścia" if w_gore else "zejścia"} {k + 1}', 'przeslo')
 
 
