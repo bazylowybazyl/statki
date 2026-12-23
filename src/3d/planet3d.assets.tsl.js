@@ -422,8 +422,8 @@ function buildSurfaceGraph(flow = null) {
     // połysk wody tylko z mapy — ściany i dno gryzu go nie mają
     const specular = select(sunL.greaterThan(0.0), pow(NdotH, shininess).mul(waterMask).mul(U.uSpecular).mul(sunL), float(0.0))
       .mul(float(1.0).sub(pitOwn)).toVar();
-    const sunVisC = mix(1.0, sunVisibility(POWIERZCHNIA_CIALA), U.uSunShadowRecv);
-    const sunVisP = (hook?.sunVis ? sunVisC.mul(hook.sunVis) : sunVisC).toVar();
+    const sunVisP = mix(1.0, sunVisibility(POWIERZCHNIA_CIALA), U.uSunShadowRecv).toVar();
+    if (hook?.sunVis) sunVisP.mulAssign(hook.sunVis);
 
     // Dzień: Lambert w świetle przefiltrowanym przez atmosferę, połysk wody tym samym światłem.
     const sunT = sunTransmittance(geoMu, U).toVar();
