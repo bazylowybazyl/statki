@@ -1,8 +1,8 @@
 // PANEL KOLEI RINGU — DOM. Treść daje `opisKolei.js`, tu jest tylko rysunek i mysz. Stoi u góry na środku, w miejscu napisów przejazdu, i chowa się,
-// gdy platforma rusza. Przyciski robią to samo co klawisze (`akcja(nazwa)`) i nie zabierają fokusu grze.
+// gdy platforma rusza. Leży nad nakładką interfejsu (z-index 25), bo znaczniki planet przebijały przez napisy. Przyciski robią to samo co klawisze (`akcja(nazwa)`) i nie zabierają fokusu grze.
 const STYL = `
-#kolej-ringu{position:fixed;left:50%;top:clamp(14px,2.4vh,40px);transform:translateX(-50%);z-index:21;width:min(372px,94vw);pointer-events:none;box-sizing:border-box;
-  background:#07111dee;border:1px solid #879eb455;border-radius:7px;color:#b3c2d4;font:13.5px/1.42 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#kolej-ringu{position:fixed;left:50%;top:clamp(14px,2.4vh,40px);transform:translateX(-50%);z-index:31;width:min(372px,94vw);pointer-events:none;box-sizing:border-box;
+  background:#07111df4;border:1px solid #879eb455;border-radius:7px;color:#b3c2d4;font:13.5px/1.42 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 @media (min-height:1300px){#kolej-ringu{font-size:15.5px;width:430px}}
 #kolej-ringu[hidden],body.bez-hud #kolej-ringu{display:none}
 #kolej-ringu header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 14px 6px}
