@@ -15,7 +15,7 @@ import { RING_PLANET_WORLD_RADII, normalizeRingPlanetKey } from '../../3d/ringSc
 import { BELT_DEFINITIONS } from '../../data/asteroidTypes.js';
 import { graNaFizyke, fizykaNaGre } from '../uklad.js';
 import { PIERSCIENIE } from '../../data/pierscienie.js';
-import { punktPrzyCiele } from '../../okrety-szkielet/naped/trasa.js';
+import { punktNadDyskiem } from '../../okrety-szkielet/naped/dysk.js';
 
 /** Polskie nazwy ciał (mapa układu ma nazwy angielskie). */
 export const NAZWY_CIAL = Object.freeze({ sun: 'Słońce', mercury: 'Merkury', venus: 'Wenus', earth: 'Ziemia', mars: 'Mars', jupiter: 'Jowisz',
@@ -105,6 +105,11 @@ export function celePodrozy(uklad, u = null) {
       const port = p.ringTN?.port, g = port && u ? graNaFizyke(u, port.x, port.y, [0, 0]) : [0, -ODSTEP_STARTU];
       out.push({ id: 'start', nazwa: port ? 'Ring Terra Novy' : 'Start (kukły)', rodzaj: 'punkt', punkt: { x: g[0], y: g[1], z: 0, kurs: port?.kurs } });
     }
+    // Pierścienie jako osobny cel tylko tam, gdzie jest po co lecieć: gęste, z bryłami. Punkt od strony Słońca, nad oświetloną stroną.
+    if (p.pierscienie && u && PIERSCIENIE[p.id]?.strefy.some((s) => s.bryly > 0 && s.tau[0] > 0.3)) {
+      const D = dyskFizyki(p.pierscienie, u), g = graNaFizyke(u, uklad.SUN.x, uklad.SUN.y, [0, 0]);
+      out.push({ id: 'pierscienie:' + p.id, nazwa: 'Pierścienie Saturna', rodzaj: 'punkt', punkt: punktNadDyskiem({ x: D.x, y: D.y, z: 0, R: D.R, dysk: D }, { x: g[0], y: g[1], z: 0 }) });
+    }
     if (p.id === 'mars') out.push({ id: 'pas', nazwa: 'Pas asteroid', rodzaj: 'pas' });
   }
   if (uklad.planeta21) out.push({ id: uklad.planeta21.id, nazwa: uklad.planeta21.nazwa, rodzaj: 'planeta' });
@@ -113,16 +118,15 @@ export function celePodrozy(uklad, u = null) {
 }
 
 /** Dystans w HUD. Na Planecie 21 liczymy do poziomu morza, tak jak wysokościomierz.
- * Strefa omijania to granica trasy warpa. Dla ciał bez lądowania pozostaje celem. Planeta z pierścieniami: do punktu widokowego. */
+ * Strefa omijania to granica trasy warpa. Dla ciał bez lądowania pozostaje celem. */
 export function odlegloscCelu(c, kule, pas, x, y, z = 0) {
-  if (c.punkt) return Math.hypot(x - c.punkt.x, y - c.punkt.y, z);
+  if (c.punkt) return Math.hypot(x - c.punkt.x, y - c.punkt.y, z - (c.punkt.z || 0));
   if (c.id === 'pas') {
     const d = Math.hypot(x - pas.x, y - pas.y);
     return Math.max(0, Math.abs(d - pas.rSr) - (pas.r1 - pas.r0) / 2);
   }
   const k = kule.find((q) => q.id === c.id);
   if (!k) return NaN;
-  if (k.dysk) { const q = punktPrzyCiele(k, { x, y, z }); return Math.hypot(q.x - x, q.y - y, q.z - z); }
   const dx=x-k.x, dy=y-k.y, dz=z-(k.z||0);
   return Math.max(0, Math.sqrt(dx*dx+dy*dy+dz*dz) - (k.id==='planeta21' || k.ladowanie ? k.R : k.rOmin));
 }

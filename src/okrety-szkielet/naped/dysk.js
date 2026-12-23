@@ -8,9 +8,10 @@
 /**
  * zapas — odstęp punktów trasy od warstwy [m]; brzeg — za krawędzią dysku [m] i mnożnik punktu za nią; wysoko — najmniejsza
  * wysokość punktu za krawędzią; kurs — odstęp skoku kursem i hipercruise'u; wylot — tyle najwyżej leci się w warstwie, gdy
- * podróż zaczyna się w środku; widokR / widokH — koniec podróży do planety: promień [promienie planety] i wysokość nad dyskiem.
+ * podróż zaczyna się w środku; widokR / widokH — koniec podróży do pierścieni: promień [promienie planety] i wysokość nad dyskiem;
+ * wejscieSzer / wejscieKat — koniec podróży do planety: szerokość [°] po stronie oświetlonej dysku i największy kąt od południka Słońca.
  */
-export const DYSK = Object.freeze({ zapas: 12000, brzeg: 150000, zaBrzegiem: 1.03, wysoko: 900000, kurs: 4000, wylot: 300000, widokR: 2.2, widokH: 600000, cien: 1.08 });
+export const DYSK = Object.freeze({ zapas: 12000, brzeg: 150000, zaBrzegiem: 1.03, wysoko: 900000, kurs: 4000, wylot: 300000, widokR: 2.2, widokH: 600000, cien: 1.08, wejscieSzer: 27, wejscieKat: 65 });
 
 /** Pierwsza chwila t ∈ [0, tMax], w której punkt p + t·d (względem środka dysku) jest w warstwie |h| ≤ H, r0 ≤ r ≤ r1; Infinity — nigdy. */
 export function wejscieWDysk(D, px, py, pz, dx, dy, dz, H, r0, r1, tMax) {
@@ -69,17 +70,33 @@ export function pozaWarstwa(p, kule) {
   return p;
 }
 
+/** Kierunek (u, v) od Słońca w płaszczyźnie dysku i znak strony oświetlonej. */
+const slonceDysku = (D) => {
+  const L = D.L, lu = L[0] * D.e1[0] + L[1] * D.e1[1] + L[2] * D.e1[2], lv = L[0] * D.e2[0] + L[1] * D.e2[1] + L[2] * D.e2[2];
+  return { lu, lv, strona: L[0] * D.n[0] + L[1] * D.n[1] + L[2] * D.n[2] < 0 ? -1 : 1 };
+};
 /**
- * Koniec podróży do planety z pierścieniami: nad stroną dysku oświetloną przez Słońce, od strony przylotu, na zewnątrz
+ * Koniec podróży do planety z pierścieniami: tuż nad granicą powietrza (promień `r` od środka), w dzień, na półkuli, nad którą stoi
+ * oświetlona strona dysku. Miejsce wybiera strona przylotu, najwyżej `wejscieKat` od południka Słońca.
+ */
+export function punktNadChmurami(k, skad, r) {
+  const { lu, lv, strona } = slonceDysku(k.dysk), [u, v] = uv(k, skad), s = DYSK.wejscieSzer * Math.PI / 180, max = DYSK.wejscieKat * Math.PI / 180, os = Math.atan2(lv, lu);
+  let d = (u * u + v * v > 1 ? Math.atan2(v, u) : os) - os;
+  d = Math.max(-max, Math.min(max, Math.atan2(Math.sin(d), Math.cos(d))));
+  return punkt(k, Math.cos(os + d) * Math.cos(s) * r, Math.sin(os + d) * Math.cos(s) * r, strona * Math.sin(s) * r);
+}
+
+/**
+ * Koniec podróży do pierścieni: nad stroną dysku oświetloną przez Słońce, od strony przylotu, na zewnątrz
  * przerwy Enckego — przed dziobem leżą po kolei A, Cassini, B, C i planeta. Miejsce w cieniu planety przesuwa się po
  * okręgu do najbliższego oświetlonego.
  */
 export function punktNadDyskiem(k, skad) {
-  const D = k.dysk, L = D.L, r = k.R * DYSK.widokR, strona = L[0] * D.n[0] + L[1] * D.n[1] + L[2] * D.n[2] < 0 ? -1 : 1;
+  const D = k.dysk, { lu, lv, strona } = slonceDysku(D), r = k.R * DYSK.widokR;
   const [u, v] = uv(k, skad);
   let kat = u * u + v * v > 1 ? Math.atan2(v, u) : 0;
   // cień jest walcem za planetą: odległość punktu od osi cienia większa niż jej promień
-  const lu = L[0] * D.e1[0] + L[1] * D.e1[1] + L[2] * D.e1[2], lv = L[0] * D.e2[0] + L[1] * D.e2[1] + L[2] * D.e2[2], l = Math.sqrt(lu * lu + lv * lv);
+  const l = Math.sqrt(lu * lu + lv * lv);
   const c = l > 1e-9 ? Math.sqrt(Math.max(0, 1 - (DYSK.cien / DYSK.widokR) ** 2)) / l : 1;
   if (c < 1) {
     const os = Math.atan2(-lv, -lu), pol = Math.acos(c);
