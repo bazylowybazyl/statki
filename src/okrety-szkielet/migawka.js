@@ -76,6 +76,8 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
     // AGENT (bomby): bomby w locie, wybuchy kroku, przeładowanie gracza, wynik zrzutu — lustro: `sc.bomby.lustro`
     bomby: sc.bomby ? zbierzBomby(sc) : null,
     superbron: sc.superbronie?.migawka() ?? null, deimos,
+    // pierścienie planety: zdarzenia brył z tego kroku (numerowane) albo null; lustro: `sc.pierscienie` (`zbite`, `wersja`, `zdarzenia`)
+    pierscienie: sc.pierscienie?.migawka() ?? null,
     // grunt i woda, które ustąpiły pod kadłubem (`osrodek/`): zmienione prostokąty pola i wyrzut; lustro: `sc.osrodek`. Wynik rozkazu
     // go nie zabiera (`zOsrodkiem`), bo strona czyta pole tylko w haku kroku: po F9 zostawałby krater-widmo
     osrodek: zOsrodkiem ? sc.planeta21?.osrodek?.pakuj() ?? null : null,
@@ -185,6 +187,7 @@ export function zastosujKrok(sc, k) {
   if (k.ai) zastosujAi(sc, k.ai);
   if (k.wn) zastosujWnetrznosci(sc, k.wn);
   if (k.bomby !== undefined) zastosujBomby(sc, k.bomby);
+  if (sc.pierscienie) sc.pierscienie.zastosuj(k.pierscienie);
   if (k.superbron && sc.superbronie) Object.assign(sc.superbronie.stan, k.superbron);
   if (k.deimos) for (let i = 0; i < k.deimos.length; i += 2)
     Object.assign(sc.okrety[k.deimos[i]].deimos.stan, k.deimos[i+1]);

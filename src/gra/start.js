@@ -37,6 +37,7 @@ import { SimClock } from '../game/simClock.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
 import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem } from './planeta21/planetyLotu.js';
 import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
+import { STARTY_PRZESTRZENI } from './pierscienie/starty.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
 const ODSTEP_OD_RINGU = 2400;
@@ -120,7 +121,7 @@ async function main() {
     const wyglad = PLANETY_LOTU[c?.id]?.wyglad;
     if (wyglad) c.wyglad = przelaczniki.dodaj(wyglad);
   }
-  if (!uklad.ladowanie && tryb21 !== 'wyl') {
+  if (!uklad.ladowanie && tryb21 !== 'wyl' && !Object.hasOwn(STARTY_PRZESTRZENI, tryb21)) {
     const { describePlanet } = await import('../3d/planetGen/planetGenSpec.js');
     dodajPlanete(uklad, describePlanet({ type: 'terran', seed: 21 }).rKm * 1000, tryb21);
   }

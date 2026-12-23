@@ -55,6 +55,11 @@ import {
 } from './planet3d.assets.tsl.js';
 import { JupiterAtmosphere } from './jupiterAtmosphere.js';
 import { SaturnAtmosphere } from './saturnAtmosphere.js';
+import { AtmosferaNeptuna } from './neptunAtmosfera.js';
+import { createLodowyMaterial } from './lodowyOlbrzym.tsl.js';
+import { UranAtmosfera } from './uranAtmosfera.js';
+import { daneOsi, kwaternionOsi } from './osPlanety.js';
+import { osPierscieni, materialZCieniemPierscieni, wpiszCienPierscieni, RYSUJ_POWLOKE } from './pierscienie/planetaZPierscieniami.js';
 import { starSunColors } from './starLook.js';
 import { requestGenPlanet } from './planetGenGame.js';
 import { AtmosferaPlanety } from './atmosferaPlanet.js';
@@ -812,6 +817,10 @@ class DirectPlanet {
         // reszta planet — wokół osi Y sceny.
         this._spinAxis = this.name === 'earth' ? earthSpinAxis() : null;
         this._spinBase = this._spinAxis ? earthSpinBase() : null;
+        // Prawdziwa oś obrotu względem Słońca (src/data/osiePlanet.js — Uran, Neptun).
+        this._os = daneOsi(this.name);
+        // Pierścienie w skali dużego układu (reguła `pierscienie`): leżą w równiku, więc planeta obraca się wokół ich osi.
+        if (this.data.pierscienie) { this._spinAxis = new THREE.Vector3(0, 1, 0); this._spinBase = osPierscieni(this.data.pierscienie); }
         // Soczewka świata w skoku gracza (rekord worldLens.js) i obwiednia ringu „Halo” (bramka soczewki).
         // rodzaj 'planet' — kropka minDot w soczewce (worldLens.js: M5); rExt — ring „Halo” / pierścień Saturna (_lensPrepare)
         this.lensBody = newLensBody(this.name, 'planet');
@@ -881,8 +890,14 @@ class DirectPlanet {
         // Saturn: żywa atmosfera (saturnAtmosphere.js — pasy, wiry, sześciokąt i wiry polarne) tylko na mapie z generatora
         // (scripts/planety/saturn.py: obiekty w położeniach z src/data/saturnAtmosphere.js); `?planety=stare` — sama mapa.
         if (name === 'saturn' && maps?.atmosphere) this.saturnAtm = new SaturnAtmosphere(this, dayTex);
-        const material = this.jupiterAtm ? createJupiterSurfaceMaterial(this.uniforms)
-            : (this.saturnAtm ? createSaturnSurfaceMaterial(this.uniforms) : createPlanetSurfaceMaterial(this.uniforms));
+        // Neptun: żywa atmosfera z osobną warstwą wysokich chmur (lodowyOlbrzym.js), tylko na mapach z generatora.
+        if (name === 'neptune' && maps?.wysokieChmury) this.lodowaAtm = new AtmosferaNeptuna(this, dayTex, loadTex(maps.wysokieChmury));
+        // Uran: żywa atmosfera na mapie z generatora (scripts/planety/uran.py, src/data/uranAtmosfera.js).
+        if (name === 'uranus' && maps?.atmosphere) this.lodowaAtm = new UranAtmosfera(this, dayTex);
+        if (this.lodowaAtm && this.data.pierscienie) wpiszCienPierscieni(this.data.pierscienie, this.uniforms);
+        const material = this.lodowaAtm ? createLodowyMaterial(this.uniforms) : this.jupiterAtm ? createJupiterSurfaceMaterial(this.uniforms)
+            : (this.data.pierscienie ? materialZCieniemPierscieni(this.data.pierscienie, this.uniforms, !!this.saturnAtm)
+                : (this.saturnAtm ? createSaturnSurfaceMaterial(this.uniforms) : createPlanetSurfaceMaterial(this.uniforms)));
         this.mesh = new THREE.Mesh(geometry, material); this.group.add(this.mesh);
         // Glob o średnim promieniu gruntu sięga ponad doliny terenu, w który przechodzi (`globusLadowania`).
         if (this.data.ladowanie?.glob) this.zaTerenem = odsunGlebie(material);
@@ -897,7 +912,7 @@ class DirectPlanet {
                 Core3D.warmup.add({ name: 'elektrownia KOREK (gryz Ziemi)', objects: () => this._ensurePlant()?.warmupMeshes() ?? [], layer: 6, phase: 'loading' });
             }
         }
-        if (name === 'saturn') {
+        if (name === 'saturn' && !this.data.pierscienie) {
             const tilt = THREE.MathUtils.degToRad(SATURN_VISUAL_RING.tiltDeg);
             const ringTex = loadTex(SATURN_VISUAL_RING.texture);
             ringTex.colorSpace = THREE.SRGBColorSpace;
@@ -995,7 +1010,7 @@ class DirectPlanet {
             this.atmosphere = new THREE.Mesh(new THREE.SphereGeometry(atmSize, 64, 64), atmMat);
         }
         if (this.atmosphere) this.group.add(this.atmosphere);
-        this.visibleRadiusMul = Math.max(1.0, atmSize, name === 'saturn' ? SATURN_VISUAL_RING.outerRadius : 1.0);
+        this.visibleRadiusMul = Math.max(1.0, atmSize, name === 'saturn' && !this.data.pierscienie ? SATURN_VISUAL_RING.outerRadius : 1.0);
 
         Core3D.scene.add(this.group);
         if (this.isRingAnchored) {
@@ -1019,6 +1034,8 @@ class DirectPlanet {
         }
         // powłoka jednego świata — po warstwach grupy: zostaje na warstwie 0 (pass gry, po okrętach, wspólna głębia)
         if (this._atmGry) this.group.add(...this._atmGry.siatki);
+        // Powłoka powietrza między częścią dysku za planetą a częścią przed nią.
+        if (this._atmGry && this.data.pierscienie) for (const m of this._atmGry.siatki) m.renderOrder = RYSUJ_POWLOKE;
         if (name === 'earth') window.EARTH = this;
     }
     // ── Planeta z opisu generatora (planetGenGame.js) ──
@@ -1227,8 +1244,9 @@ class DirectPlanet {
         }
     }
     _spin(dt) {
-        const d = Math.max(0, Number(dt) || 0);
-        this._spinY = (this._spinY + (this._spinAxis ? EARTH_SPIN.rate : 0.02) * d) % TAU;
+        // Lodowy olbrzym z bliska zwalnia razem ze swoją atmosferą (`tempoZOdleglosci`), inaczej chmury uciekałyby spod okrętu.
+        const d = Math.max(0, Number(dt) || 0) * (this.lodowaAtm?.pace ?? 1);
+        this._spinY = (this._spinY + (this._os?.doba ?? (this._spinAxis ? EARTH_SPIN.rate : 0.02)) * d) % TAU;
         this._cloudSpinY = (this._cloudSpinY + (this._spinAxis ? EARTH_SPIN.cloudRate : 0.027) * d) % TAU;
         this._ringSpinZ = (this._ringSpinZ + 0.00035 * d) % TAU;
         if (this.plant) this.plant.update(d);
@@ -1236,6 +1254,7 @@ class DirectPlanet {
         // Atmosfera Jowisza w czasie GRY (SimClock — w pauzie stoi; dt tu to czas klatki).
         if (this.jupiterAtm) this.jupiterAtm.step();
         if (this.saturnAtm) this.saturnAtm.step();
+        if (this.lodowaAtm) this.lodowaAtm.step();
         // Planeta z generatora: atmosfera olbrzyma (ten sam silnik, czas gry), pulsowanie ruin — czas klatki obrazu.
         if (this.genGas) this.genGas.step();
         if (this._gen) this.uniforms.uGsMisc.value.x = (Core3D.frameNowMs() * 0.001) % 4096;
@@ -1251,7 +1270,7 @@ class DirectPlanet {
                 if (q) this.mesh.quaternion.copy(q);
                 if (base) this.mesh.quaternion.multiply(base);
                 this.mesh.quaternion.multiply(_lensQa);
-            } else if (this._spinAxis) this._spinQuat(this._spinY, this.mesh.quaternion);
+            } else if (this._spinAxis || this._os) this._spinQuat(this._spinY, this.mesh.quaternion);
             else this.mesh.rotation.set(0, this._spinY, 0);
         }
         if (this.clouds) {
@@ -1316,6 +1335,8 @@ class DirectPlanet {
     // Obrót doby o kąt `angle` (oś Y sceny albo — Ziemia — oś ringu, earthSpin.js) do kwaternionu `out`.
     _spinQuat(angle, out) {
         if (this._spinAxis) return earthSpinQuaternion(angle, this._spinAxis, this._spinBase, out);
+        const sun = RenderWorld.sun;
+        if (this._os && sun) return kwaternionOsi(this.name, sun.x - this.data.x, this.data.y - sun.y, angle, out);
         return out.setFromAxisAngle(_lensYAxis, angle);
     }
     // Soczewka: rekord ciała w tej klatce (prawdziwy środek, promień kuli, skala prawdziwego widoku, bramka ringu).
@@ -1404,7 +1425,7 @@ class DirectPlanet {
         // (obrót przelotu `turned` / _lensQ — wyżej, wspólny z ringiem)
         let base = this._lensFace;
         // (planeta z pierścieniami — bez obrotu tarczy: cień pierścieni na tarczy liczy się w płaszczyźnie równika kuli)
-        if (o.isTarget && !this.saturnRing && !this._genRingOuter) {
+        if (o.isTarget && !this.saturnRing && !this._genRingOuter && !this._os) {
             if (!this._lensFaceNow) this._lensFaceNow = new THREE.Quaternion();
             if (!(L.exitAge >= 0) || !this._lensWasTarget) {
                 lensFaceQuat(L.shipX - b.x, b.y - L.shipY, LENS_TARGET_FACE, _lensQo);

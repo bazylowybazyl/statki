@@ -33,6 +33,8 @@ paths:
   tabeli, nic więcej.
 - SKALA ORBIT wynika z tabeli (`najmniejszaSkala`, dziś ×60): pierścienie zajęte przez sąsiednie ciała z księżycami są
   rozłączne, więc nic na siebie nie nachodzi dla żadnego ziarna. Nie wpisuj jej ręcznie.
+- KSIĘŻYCE URANA (`rownik` w tabeli) krążą w płaszczyźnie jego równika, prawie pionowo, za pierścieniami (2,15–2,35 R). Mają `z`, a do zasięgu
+  ciała liczy się ich odległość w płaszczyźnie gry (`rzut`). Te same orbity położone w płaszczyźnie gry podnoszą skalę z ×60 do ×70.
 - TEREN mają wszystkie ciała z `PLANETY_LOTU` (Mars, Ziemia, Merkury, Luna) w jednej grze, bez przeładowania. Pozostałe rysują
   się jako kule w prawdziwej wielkości, bez gruntu i zderzeń. „Lot planetarny” wybiera tu tylko ciało i miejsce startu, bez
   wyboru Ziemia. Planety 21 i ringów „Halo” w tym układzie nie ma.
