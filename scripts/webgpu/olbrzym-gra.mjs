@@ -28,6 +28,8 @@ const KADRY_CIAL = { jupiter: {
   uskok: { E: -40, N: -9.5, wys: 60, kat: 72, az: 0, pole: 3200 },
   nadChmurami: { E: -46.5, N: -15.4, wys: 45, kat: 80, az: 180, pole: 3200 },
   naBrzegu: { E: -46.5, N: -15.4, wys: 22, kat: 84, az: 180, pole: 3200 },
+  poludnie: { E: 10, N: -12, wys: 45, kat: 78, az: 0, pole: 3200 },
+  poludnieZGory: { E: 10, N: -12, wys: 141, kat: 0, az: 0, pole: 7e5 },
   wChmurze: { E: -30, N: -4, wys: 14, kat: 84, az: 90, pole: 3200 },
   // Pod białą strefą: przerwa między pokrywą a piętrem wodorosiarczku, potem nad chmurami wodnymi i w mroku.
   pietro2: { E: -30, N: -4, wys: -14, kat: 82, az: 90, pole: 3200 },

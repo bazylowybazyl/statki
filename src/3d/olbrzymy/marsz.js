@@ -12,8 +12,6 @@ import { DNO, STROP } from '../../game/olbrzymy/profil.js';
 import { odw, zm } from './pomoc.tsl.js';
 
 const KROKI = 112;
-/** Średnia jasność kłębów ma równać się gładkiej kuli z tą samą mapą (pomiar: `olbrzym-gra.mjs --para`). */
-const ZYSK = 1.1;
 /** Okres najdrobniejszego szumu [km], widocznego tylko blisko oka. */
 export const DROBNY = 6.3;
 
@@ -202,8 +200,13 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
       }
       const gest = zm('float', P.gestosc.mul(cien)), wlasny = zm('float', exp(gest.mul(-0.85)).mul(0.7).add(exp(gest.mul(-0.16)).mul(0.3)));
       // Połowa światła wychodzi z chmury po wielu odbiciach: nie zna kierunku ścianki i słabnie powoli, więc wnętrze jest jasne.
-      const wiele = zm('float', max(sz.add(0.05), 0).mul(0.4).div(max(wierzch.sub(h), 0).mul(0.02).add(1)).mul(mix(0.4, 1, widac)).mul(odw(zbite.mul(0.85))));
+      const wiele = zm('float', max(sz.add(0.05), 0).mul(0.33).div(max(wierzch.sub(h), 0).mul(0.02).add(1)).mul(mix(0.4, 1, widac)).mul(odw(zbite.mul(0.85))));
       const wprost = zm('float', max(bok, 0));
+      // Średnia jasność kłębów ma równać się gładkiej kuli z tą samą mapą (pomiar: `olbrzym-gra.mjs --para`). Przy niskim Słońcu
+      // kłęby zasłaniają się nawzajem, w południe nie, więc wyrównanie maleje z jego wysokością.
+      const zysk = zm('float', mix(1.42, 0.98, smoothstep(0.35, 0.95, sz)));
+      // Szczeliny między kłębami są ciemniejsze także w południe, inaczej morze chmur robi się płaskie i białe.
+      const szczelina = zm('float', clamp(n1.r.sub(0.42).mul(0.5).add(dr.mul(0.17)).add(0.9), 0.55, 1.12));
       const podSlonce = zm('float', faza.sub(0.62).mul(exp(wglab.mul(-1.1))).mul(0.3));
       // Barwa: pokrywa z mapy, niżej z profilu z domieszką mapy, żeby prześwity pasowały do widoku z orbity.
       const albedo = vec3(0).toVar();
@@ -214,7 +217,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
         widac.assign(mix(widac, 1, 0.55));
       });
       const dostep = zm('float', S.a.mul(mix(0.55, 1, exp(wglab.mul(-0.22)))));
-      const swiatlo = zm('vec3', barwaSlonca.mul(wprost.mul(wlasny).mul(widac).mul(0.95).add(wiele).mul(ZYSK).add(podSlonce.mul(widac).mul(max(sz, 0)))).add(P.niebo.mul(dz).mul(dostep).mul(barwaSlonca.mul(0.5).add(0.5))));
+      const swiatlo = zm('vec3', barwaSlonca.mul(wprost.mul(wlasny).mul(widac).mul(0.72).add(wiele).mul(zysk).mul(szczelina).add(podSlonce.mul(widac).mul(max(sz, 0)))).add(P.niebo.mul(dz).mul(dostep).mul(barwaSlonca.mul(0.5).add(0.5))));
       const Lc = zm('vec3', albedo.mul(swiatlo).mul(glab).mul(P.slonce).mul(u.jasnosc));
       przyrost.addAssign(Lc.mul(odw(Tc)));
     });

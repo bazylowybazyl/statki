@@ -123,7 +123,8 @@ export function scenaOlbrzymow(core) {
       const e = renderer.getDrawingBufferSize(u.ekranPx.value), w = Math.ceil(e.x * UDZIAL), hh = Math.ceil(e.y * UDZIAL);
       if (wynik.image.width !== w || wynik.image.height !== hh) { wynik.setSize(w, hh); wynik.needsUpdate = true; }
       pelne.value.set(w, hh, 0);
-      const b = u.buforPx.value.set(Math.ceil(w * skala), Math.ceil(hh * skala));
+      // Regulator płynności podaje 0,4–1. Chmury schodzą łagodniej, bo prawie poziomy horyzont robi się przy grubym pikselu schodkami.
+      const s = 0.5 + 0.5 * skala, b = u.buforPx.value.set(Math.ceil(w * s), Math.ceil(hh * s));
       marsz.count = kafli8(b.x, b.y);
       renderer.compute(marsz);
       if (mglaPotrzebna) renderer.compute(mgla);
