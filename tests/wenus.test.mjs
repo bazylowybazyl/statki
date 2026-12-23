@@ -95,7 +95,7 @@ test('Wenus stoi w obu układach z miejscem na lot, jest jednym celem podróży'
 });
 
 // Zejście z orbity na trzymanym F, postój i powrót nad strefę. Dwa okręty, bo Atlas ma zniknąć z gry.
-for (const [nazwa, okret, E, N] of [['Lakshmi (Ishtar Terra)', 'atlas', ...PLANETY_LOTU.venus.start], ['równina lawowa', 'atlas', 0, 45], ['równina lawowa', 'aquila', 0, 45]])
+for (const [nazwa, okret, E, N] of [['Lakshmi (Ishtar Terra)', 'supercapital-tn', ...PLANETY_LOTU.venus.start], ['równina lawowa', 'supercapital-tn', 0, 45], ['Lakshmi (Ishtar Terra)', 'atlas', ...PLANETY_LOTU.venus.start]])
   test(`${okret} ląduje: ${nazwa}, i wraca na orbitę`, DLUGI, async () => {
     const p = wenus(), dane = await daneModelu(okret);
     const sc = new ScenaSzkieletu({ [okret]: dane }, { gracz: okret, kukly: [], szkielet: 'rzadki', masy: 'gra', zgniot: 'wgryzanie', trybKukiel: 'dzialajace' });

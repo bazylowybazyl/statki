@@ -18,6 +18,8 @@ const ZIARNO = [[11, 3, 0.55], [14, 4, 0.9]];
 const PLYTY = [[6, 0.35, 0.035], [8, 0.75, 0.06], [11, 0.8, 0.08]];
 // Światła zabudowy: [oktawa, promień plamy w komórkach].
 const LAMPY = [[4, 0.13], [6, 0.17], [7, 0.15]];
+// Oktawa, której zero wyznacza bieg koryt lawy (zakola co kilka kilometrów).
+const NURT = 2;
 const LUMINANCJA = [0.27, 0.62, 0.11];
 
 export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
@@ -35,7 +37,7 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
     const nadPoziom = v.warunki.x.sub(poziom).toVar();
 
     const wyzyna = smoothstep(prog[0], prog[1], v.warunki.y).toVar(), rownina = jedenMinus(wyzyna).toVar();
-    const pole = float(0).toVar(), gradPola = vec3(0).toVar();
+    const pole = float(0).toVar(), gradPola = vec3(0).toVar(), nurt = float(1).toVar();
     for (let i = fale.od; i < SKALE.length; i++) {
       const l = SKALE[i], waga = wagaSiatki(l, piksel).toVar();
       const wJezorach = lawa.wagi.find(([k]) => k === i), wFaldach = lawa.faldy.find(([k]) => k === i);
@@ -46,6 +48,7 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
           pole.addAssign(n.w.mul(waga).mul(wJezorach[1]));
           gradPola.addAssign(grad.mul(waga.mul(wJezorach[1])));
         }
+        if (i === NURT) nurt.assign(n.w);
         if (wFaldach) falda(n.w, wyzyna.mul(wFaldach[1]), grad);
         szlif.addAssign(grad.mul(mix(float(p.fale[i][0]), p.fale[i][1], wyzyna)).mul(waga).mul(kierunek(i) * AMPLITUDY[i]));
       });
@@ -142,17 +145,18 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
     const wulkan = texture3D(tex.plamy, adresOktawy(u, v.delta, 0).div(N).mul(0.55), float(0)).r.toVar();
     const czynne = smoothstep(S.czynne[0], S.czynne[1], wulkan.add(jedenMinus(smoothstep(0.03, 0.14, abs(v.warunki.y.sub(0.045)))).mul(0.06))).mul(rownina).toVar();
     If(czynne.greaterThan(0.01), () => {
-      const czolo = exp(abs(pole.sub(lawa.progi[3])).div(max(piksel.mul(1.5 / SKALE[3]), 0.012)).negate()).toVar();
-      const koryto = exp(abs(pole.sub(lawa.progi[2] + 0.09)).div(max(piksel.mul(1.2 / SKALE[3]), 0.006)).negate());
+      // Koryto ma ok. 60 m szerokości, a w środku płyną ciemne kry skorupy.
+      const szer = max(piksel.mul(1.2 / SKALE[NURT]), 0.012).toVar();
+      const odcinek = texture3D(tex.plamy, adresOktawy(u, v.delta, 1).div(N).mul(1.3), float(0)).g;
+      const koryto = jedenMinus(smoothstep(szer.mul(0.55), szer, abs(nurt))).mul(smoothstep(0.54, 0.62, odcinek)).mul(min(1, float(0.012).div(szer))).mul(szczeliny.mul(0.75).add(0.25)).toVar();
       const tetno = texture3D(tex.plamy, adresOktawy(u, v.delta, 5).div(N).mul(2), float(0)).r;
-      const zar = glebiaSzczelin.mul(smoothstep(lawa.progi[2], lawa.progi[3], pole)).mul(1.1).add(czolo.mul(0.6)).add(koryto.mul(1.3))
-        .mul(smoothstep(0.34, 0.62, tetno)).mul(czynne).toVar();
+      const zar = glebiaSzczelin.mul(smoothstep(lawa.progi[3] - 0.05, lawa.progi[3] + 0.14, pole)).mul(smoothstep(0.42, 0.7, tetno)).add(koryto).mul(czynne).toVar();
       ziemia.assign(mix(ziemia, vec3(...S.zar).mul(zar.mul(1.2).add(0.1)), zar.clamp(0, 0.96)));
     });
 
     // Światła hut i kopalń z mapy nocnej. Z daleka świeci średnia z mapy, bliżej rozpada się na lampy, piece i ulice.
     const noc = texture(tex.globus.noc, zMapy).grad(gx, gy).rgb.toVar(), jasno = dot(noc, vec3(0.299, 0.587, 0.114)).toVar();
-    const zmrok = smoothstep(0.42, -0.08, mu).toVar();
+    const zmrok = jedenMinus(smoothstep(-0.08, 0.42, mu)).toVar();
     If(jasno.greaterThan(0.002), () => {
       const swiatla = float(0).toVar(), cieple = float(0.7).toVar(), zostalo = float(1).toVar();
       for (const [i, r] of LAMPY) {
@@ -160,15 +164,15 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
         If(waga.greaterThan(0.01), () => {
           const q = lokalnaFaza(u, v.delta, i).toVar(), c = floor(q).toVar();
           const los = texture3D(tex.szum, ivec3(c.add(u.wezel[i])).mul(ivec3(31, 11, 47)).bitAnd(ivec3(N - 1))).setSampler(false).toVar();
-          const d = q.sub(c).sub(0.35).sub(los.xyz.mul(0.3)).toVar(), k = dot(d, d).div(r * r);
-          const jest = step(los.w, jasno.mul(1.5).add(0.1));
-          swiatla.addAssign(exp(k.negate().mul(2.2)).mul(jest).mul(waga).mul(los.y.mul(4).add(2.2)));
+          const d = q.sub(c).sub(0.2).sub(los.xyz.mul(0.6)).toVar(), k = dot(d, d).div(r * r);
+          const jest = step(los.w, jasno.mul(1.1).add(0.04));
+          swiatla.addAssign(exp(k.negate().mul(2.2)).mul(jest).mul(waga).mul(los.y.mul(los.y).mul(9).add(1.6)));
           cieple.assign(mix(cieple, los.x, waga.mul(jest)));
           zostalo.mulAssign(jedenMinus(waga.mul(0.8)));
         });
       }
       const barwaLamp = mix(vec3(1.0, 0.36, 0.10), mix(vec3(1.0, 0.68, 0.34), vec3(0.62, 0.84, 1.0), smoothstep(0.72, 0.8, cieple)), smoothstep(0.12, 0.3, cieple));
-      const moc = jasno.mul(jasno).mul(2.2).add(jasno.mul(0.55)).toVar();
+      const moc = jasno.mul(jasno).mul(4.2).add(jasno.mul(0.9)).mul(smoothstep(4000, 40000, dystans).mul(1.6).add(1)).toVar();
       ziemia.addAssign(barwaLamp.mul(moc).mul(zostalo.mul(1.1).add(swiatla)).mul(zmrok.mul(0.75).add(0.25)).mul(smoothstep(250, 1600, dystans)));
     });
     if (u.ladowisko) ziemia.assign(u.ladowisko.barwa(v.pos, ziemia, u.sun, float(0), ton, float(1)));

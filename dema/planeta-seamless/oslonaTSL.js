@@ -42,7 +42,7 @@ export function swiatloOslony(o, z, mu) {
   const dol = o.zakres.x, gora = o.zakres.y;
   // Gruba pokrywa rozsyła światło na boki, więc zmierzch pod nią trwa długo.
   const dzien = smoothstep(-0.13, 0.52, mu).mul(0.94).add(smoothstep(-0.2, 0.05, mu).mul(0.06));
-  const nizej = mix(o.grunt, o.podstawa, sat(z.div(dol)).pow(1.35));
+  const nizej = mix(o.grunt, o.podstawa, sat(z.div(dol)).pow(2.3));
   const barwa = mix(nizej, o.wierzch, smoothstep(dol.add(1), gora.add(1), z));
   const zachod = mix(vec3(1.0, 0.62, 0.36), vec3(1), smoothstep(-0.05, 0.4, mu));
   return barwa.mul(zachod).mul(dzien).add(o.noc.mul(smoothstep(dol, gora, z).mul(0.6).add(1)));
@@ -63,8 +63,10 @@ export function mglaOslony(o, z0, z1, d, mu, wPokrywie = null) {
   const tau = gaz.mul(d).toVar();
   if (wPokrywie) tau.addAssign(vec3(wPokrywie.mul(d)));
   const przez = exp(tau.negate()).toVar();
-  // Gęstszy koniec odcinka daje więcej światła, więc barwa należy do niższej trzeciej części drogi.
-  const z = mix(min(z0, z1), max(z0, z1), 0.36);
+  // Barwa należy do warstwy, którą naprawdę widać: najwięcej gazu jest przy niższym końcu odcinka, a przez gruby odcinek
+  // widać tylko okolicę oka. Dzięki temu grunt i niebo schodzą się na horyzoncie w jedną barwę.
+  const nizsza = min(z0, z1).add(min(z1.sub(z0).abs().mul(0.36), o.skale.x.mul(0.6)));
+  const z = mix(nizsza, z0, sat(tau.g.sub(1).div(3)));
   return { przez, blask: swiatloOslony(o, z, mu).mul(przez.oneMinus()) };
 }
 
@@ -108,7 +110,7 @@ const watki = (w, h) => Math.ceil(w / 8) * Math.ceil(h / 8) * 64;
  * Zwraca krok efektów, siatkę do sceny planety i `ustaw` wołane co klatkę po uniformach położenia.
  */
 export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
-  const profil = p.oslona, R = o.promien;
+  const profil = p.profil.oslona, R = o.promien;
   const obraz = new StorageTexture(1, 1);
   obraz.name = 'Planeta — pokrywa chmur';
   obraz.type = HalfFloatType;
@@ -149,31 +151,33 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
         od.assign(max(0, G.x));
         dokad.assign(wSpod.and(S.x.greaterThan(0)).select(S.x, G.y));
       });
+    // Najniższy punkt promienia: przy brzegu tarczy mówi, czy przechodzi przez pokrywę, czy tylko ją muska.
+    const najnizej = b.lessThan(0).select(r.mul(length(ray.xy)).sub(R), oko).toVar();
     const muW = t => {
       const q = vec3(ray.mul(t)).add(vec3(0, 0, r)).toVar();
       return dot(q, o.slonce).div(length(q));
     };
-    const kolor = vec3(0).toVar(), przez = float(1).toVar();
+    const kolor = vec3(0).toVar(), przez = float(1).toVar(), przezGaz = vec3(1).toVar(), blaskGazu = vec3(0).toVar();
 
     // Czysty gaz pod pokrywą: do jej spodu albo, przy samym horyzoncie, wzdłuż całej drogi nad gruntem.
     If(oko.lessThan(spod), () => {
       const d = wGrunt.select(Z.x, S.y).toVar();
       const m = mglaOslony(o, oko, wGrunt.select(0, spod), min(d, 900), muW(min(d.mul(0.4), 160)));
-      kolor.assign(m.blask);
-      przez.assign(dot(m.przez, vec3(0.45, 0.42, 0.13)));
+      blaskGazu.assign(m.blask);
+      przezGaz.assign(m.przez);
     });
 
-    If(dokad.greaterThan(od).and(przez.greaterThan(0.004)), () => {
+    If(dokad.greaterThan(od).and(przezGaz.r.greaterThan(0.004)), () => {
       // Mapa raz na promień: jej teksel ma kilka kilometrów, a droga przez gęstą pokrywę kilkanaście.
       const wejscie = od.add(oko.greaterThan(spod).and(oko.lessThan(szczyt)).select(4, 2)).toVar();
       const gdzie = doPlanety(vec3(ray.mul(wejscie)).add(vec3(0, 0, r))).div(r).toVar(), uvM = naUv(gdzie).toVar();
       const poziom = max(0, log2(wejscie.mul(krokKata).div(5).max(0.001)));
       const m = texture(mapa, uvM, poziom).rgb.toVar(), jasnosc = dot(m, vec3(0.299, 0.587, 0.114)).toVar();
-      const barwaMapy = m.div(max(jasnosc, 0.05)).toVar();
+      const barwaMapy = mix(vec3(1), m.div(max(jasnosc, 0.05)), profil.barwaMapy).toVar();
       const odSpodu = texture(noc, uvM, float(4.5)).rgb.mul(oko.lessThan(gora).select(1, 0)).toVar();
       const luz = profil.luki ? smoothstep(profil.luki[0], profil.luki[1], jasnosc).toVar() : null;
       const wierzch = gora.add(jasnosc.sub(0.55).mul(relief).mul(1.5).clamp(-2.4, 2.4)).toVar();
-      const droga = min(dokad.sub(od), mix(float(78), 210, sat(od.div(1500)))).toVar();
+      const droga = min(dokad.sub(od), mix(float(78), 260, sat(od.div(900)))).toVar();
       const kroki = mix(float(KROKI_Z_DALA), KROKI, zblizenie).toVar();
       // Sąsiednie piksele zaczynają w innych miejscach kroku. Połowa rozdzielczości i filtr rozmywają różnicę.
       const faza = float(id.x.mod(2).mul(2).add(id.y.mod(2))).add(0.5).div(4).toVar();
@@ -191,7 +195,7 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
         const ksztalt = a.y.mul(0.5).add(a.x.mul(0.2)).add(c.y.mul(0.3)).toVar();
         const lokalny = wierzch.add(ksztalt.sub(0.5).mul(relief).mul(2.6)).toVar();
         const profilZ = smoothstep(dol.sub(0.4), dol.add(2.4), z.add(c.x.sub(0.5).mul(2.6)))
-          .mul(smoothstep(lokalny.sub(2.6), lokalny.add(0.5), z).oneMinus()).toVar();
+          .mul(smoothstep(lokalny.sub(1.7), lokalny.add(0.4), z).oneMinus()).toVar();
         if (luz) profilZ.mulAssign(sat(luz.mul(1.9).sub(ksztalt.oneMinus().mul(0.9))));
         const drobne = float(0.5).toVar();
         const blisko = smoothstep(26, 60, t).oneMinus().toVar();
@@ -210,7 +214,7 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
           const spodem = mix(ksztalt.sub(0.5).mul(-1.5).add(c.x.sub(0.5).mul(-0.8)).add(1), 1, smoothstep(dol, dol.add(9), z)).clamp(0.35, 1.6);
           const s = swiatloOslony(o, z, mu).mul(odcien).mul(bok.add(1)).mul(mix(gleboko, 1, 0.35)).mul(spodem).toVar();
           s.addAssign(vec3(...BARWA_BLYSKU).mul(odBlyskow(o, P, 11)).mul(1.8));
-          s.addAssign(odSpodu.mul(vec3(1.5, 0.86, 0.42)).mul(smoothstep(dol.add(9), dol, z)).mul(smoothstep(0.3, -0.05, mu).mul(0.8).add(0.2)));
+          s.addAssign(odSpodu.mul(vec3(1.5, 0.86, 0.42)).mul(smoothstep(dol, dol.add(9), z).oneMinus()).mul(smoothstep(-0.05, 0.3, mu).oneMinus().mul(0.8).add(0.2)));
           const T = exp(g.mul(dt).negate()).toVar();
           kolor.addAssign(s.mul(T.oneMinus()).mul(przez));
           przez.mulAssign(T);
@@ -218,21 +222,24 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
       });
       // Reszta gęstej pokrywy za ostatnim krokiem, żeby pod nią nie prześwitywał kosmos ani grunt.
       If(oko.lessThan(spod).or(wSpod.not()).or(droga.lessThan(dokad.sub(od).mul(0.98))), () => {
-        const g = luz ? smoothstep(0.35, 0.75, luz).mul(sigma).mul(6) : sigma.mul(10);
-        const T = exp(g.negate());
-        kolor.addAssign(swiatloOslony(o, mix(dol, gora, 0.25), muW(dokad)).mul(przez).mul(T.oneMinus()));
+        const wGlab = oko.lessThan(spod).select(1, smoothstep(gora.sub(5), gora.add(1), najnizej).oneMinus());
+        const g = (luz ? smoothstep(0.35, 0.75, luz).mul(sigma).mul(6) : sigma.mul(10)).mul(wGlab);
+        const T = exp(g.negate()), kres = od.add(droga).toVar();
+        const z = oko.add(ray.z.mul(kres)).add(kres.mul(kres).mul(dot(ray.xy, ray.xy)).div(r.mul(2))).clamp(dol, gora);
+        kolor.addAssign(swiatloOslony(o, z, muW(kres)).mul(0.92).mul(przez).mul(T.oneMinus()));
         przez.mulAssign(T);
       });
       przez.assign(smoothstep(0.004, 0.02, przez).mul(przez));
     });
 
     // Rzadka mgiełka nad pokrywą: jasny brzeg tarczy na tle kosmosu.
-    const najnizej = b.lessThan(0).select(r.mul(length(ray.xy)).sub(R), oko).toVar();
     const nad = exp(max(0, najnizej.sub(gora)).div(-4.2)).mul(b.lessThan(0).select(1, 0.35)).mul(0.5).mul(smoothstep(gora.sub(6), gora, oko)).toVar();
     const brzeg = exp(nad.negate()).toVar();
     kolor.addAssign(swiatloOslony(o, gora, muW(max(0, b.negate()))).mul(brzeg.oneMinus()).mul(przez));
     przez.mulAssign(brzeg);
-    textureStore(obraz, id, vec4(kolor, przez.oneMinus()));
+    // Pokrywę widać przez gaz pod nią, który najmocniej zabiera błękit.
+    kolor.assign(kolor.mul(przezGaz).add(blaskGazu));
+    textureStore(obraz, id, vec4(kolor, przez.mul(dot(przezGaz, vec3(0.45, 0.42, 0.13))).oneMinus()));
   })().compute(1, [64]).setName('pokrywaOslony');
 
   const bliska = uniform(0), waga = uniform(1);
@@ -253,8 +260,9 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
     return vec4(positionGeometry.xy, mix(min(1, daleko.z.div(daleko.w)), 0, bliska), 1);
   })();
   mat.fragmentNode = Fn(() => {
-    const uv = min(screenUV.mul(uvObrazu.xy), uvObrazu.zw);
-    return texture(obraz, uv).level(0).mul(waga);
+    const uv = screenUV.mul(uvObrazu.xy).toVar(), px = uvObrazu.xy.div(rozmiar).mul(0.75);
+    const wez = (x, y) => texture(obraz, min(uv.add(px.mul(vec2(x, y))), uvObrazu.zw)).level(0);
+    return wez(-1, -1).add(wez(1, -1)).add(wez(-1, 1)).add(wez(1, 1)).mul(0.25).mul(waga);
   })();
   const siatka = new Mesh(new PlaneGeometry(2, 2), mat);
   siatka.name = 'Pokrywa chmur';

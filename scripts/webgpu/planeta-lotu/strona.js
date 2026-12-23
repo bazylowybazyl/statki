@@ -29,6 +29,17 @@ async function start() {
   if (!uklad) throw new Error('Nieznana planeta: ' + args.get('planeta21'));
   const k = uklad.ladowanie, cialo = uklad.planets.find(p => p.id === k.id), wyglad = PLANETY_LOTU[k.id].wyglad;
   if (wyglad) ustawWyglad(k, args.get(wyglad.id) ?? wyglad.domyslna);
+  // `?slonce=duzy` — Słońce tak, jak stoi w domyślnym układzie dużych planet; liczba — kąt [°] wokół planety.
+  if (args.has('slonce')) {
+    const s = args.get('slonce'), D = Math.PI / 180;
+    let x = Math.cos(s * D) * 4e7, y = Math.sin(s * D) * 4e7;
+    if (s === 'duzy') {
+      const { zbudujDuzyUklad } = await import('../../../src/gra/duzyUklad.js');
+      const d = zbudujDuzyUklad(undefined, args.get('planeta21')), c = d.planets.find(p => p.id === k.id);
+      x = d.SUN.x - c.x; y = d.SUN.y - c.y;
+    }
+    uklad.SUN.x = cialo.x + x; uklad.SUN.y = cialo.y + y;
+  }
   uklad.planets.splice(0, Infinity, cialo);
   const u = utworzUklad(k.x, -k.y), stan = utworzStanRenderu(uklad), kule = kuleSwiata(uklad);
   const kam = utworzKamere(innerWidth, innerHeight, { farMax: KAMERA_GRY.farMax * uklad.skalaOrbit, zoomMin: innerHeight / (3.4 * k.R) });

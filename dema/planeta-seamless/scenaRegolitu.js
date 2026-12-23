@@ -60,7 +60,7 @@ export function scenaRegolitu(p, kamera, ladowisko, globus, { wspolne = null, ma
     const o = wspolne ? wspolne.wez('osłona', uniformyOslony) : uniformyOslony();
     u.oslona = o;
     const chmury = p.profil.oslona.luki ? globus.cialo?.cloudUniforms.cloudTexture.value ?? globus.chmury : globus.dzien;
-    const pokrywa = pokrywaOslony({ p: p.profil, o, szum: tex.plamy, mapa: chmury, noc: tex.globus.noc, kamera, globus, u: { ...u, R: p.R } });
+    const pokrywa = pokrywaOslony({ p, o, szum: tex.plamy, mapa: chmury, noc: tex.globus.noc, kamera, globus, u });
     oslona = { o, pokrywa, widok: (...a) => okretWOslonie(o, ...a) };
     // Kamienie: światło całego nieba zamiast tarczy Słońca i ta sama mgła co na gruncie.
     proznia = { cien: () => float(0), widok(gdzie, barwa) {

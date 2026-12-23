@@ -88,12 +88,12 @@ KADRY_CIAL.luna = {
 // Wenus: huty Lakshmi Planum, równiny lawowe Sedny i Rusałki, tessery Owdy, góra Maxwell, wulkany Maat i Sif.
 KADRY_CIAL.venus = {
   glob: { E: -32.3, N: 40, wys: 141000, kat: 0, az: 0, pole: 15.5e6 },
-  globBok: { E: -32.3, N: 69.2, wys: 141000, kat: 62, az: 20, pole: 900000 },
-  start: { E: -32.3, N: 69.2, wys: 141000, kat: 40, az: 0, pole: 3200 },
-  przejscie: { E: -32.3, N: 69.2, wys: 141000, kat: 40, az: 0, pole: 60000 },
-  nadChmurami: { E: -32.3, N: 69.2, wys: 84000, kat: 70, az: 200, pole: 6000 },
-  wierzch: { E: -32.3, N: 69.2, wys: 74000, kat: 80, az: 200, pole: 3200 },
-  wChmurach: { E: -32.3, N: 69.2, wys: 62000, kat: 60, az: 200, pole: 3200 },
+  globBok: { E: -31.75, N: 69.58, wys: 141000, kat: 62, az: 20, pole: 900000 },
+  start: { E: -31.75, N: 69.58, wys: 141000, kat: 40, az: 0, pole: 3200 },
+  przejscie: { E: -31.75, N: 69.58, wys: 141000, kat: 40, az: 0, pole: 60000 },
+  nadChmurami: { E: -31.75, N: 69.58, wys: 84000, kat: 70, az: 200, pole: 6000 },
+  wierzch: { E: -31.75, N: 69.58, wys: 74000, kat: 80, az: 200, pole: 3200 },
+  wChmurach: { E: -31.75, N: 69.58, wys: 62000, kat: 60, az: 200, pole: 3200 },
   podChmurami: { E: -32.3, N: 67, wys: 48500, kat: 62, az: 0, pole: 9000 },
   sufit: { E: -32.3, N: 67, wys: 40000, kat: 93, az: 0, pole: 9000 },
   fabryki: { E: -32.3, N: 69.0, nad: 14000, kat: 60, az: 0, pole: 9000 },
@@ -108,8 +108,8 @@ KADRY_CIAL.venus = {
   maxwell: { E: 1.5, N: 63.6, nad: 9000, kat: 74, az: 0, pole: 7000 },
   maat: { E: -165.4, N: 0.2, nad: 14000, kat: 70, az: 0, pole: 10000 },
   sif: { E: -7.5, N: 20.5, nad: 9000, kat: 72, az: 0, pole: 7000 },
-  prog150: { E: -32.3, N: 69.2, wys: 141000, kat: 0, az: 0, pole: 28000 },
-  prog240: { E: -32.3, N: 69.2, wys: 141000, kat: 0, az: 0, pole: 100000 }
+  prog150: { E: -31.75, N: 69.58, wys: 141000, kat: 0, az: 0, pole: 28000 },
+  prog240: { E: -31.75, N: 69.58, wys: 141000, kat: 0, az: 0, pole: 100000 }
 };
 // Merkury: Słońce na zachodzie, 12° nad ścianą krateru Strawiński.
 KADRY_CIAL.mercury = {
@@ -155,7 +155,7 @@ try {
   const f2 = '&' + wybory.map(p => p.split('=').map(encodeURIComponent).join('=')).join('&');
   const strona = args.szybko ? 'scripts/webgpu/planeta-lotu/strona.html' : 'gra.html';
   const t0 = Date.now();
-  await cdp.send('Page.navigate', { url: `${base}/${strona}?ukladPlanet=dzisiejszy&planeta21=${tryb}${f2}${args.bez ? '&bez=' + encodeURIComponent(args.bez) : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/${strona}?ukladPlanet=dzisiejszy&planeta21=${tryb}${f2}${args.slonce !== undefined ? '&slonce=' + args.slonce : ''}${args.bez ? '&bez=' + encodeURIComponent(args.bez) : ''}` });
   if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 240000)) throw new Error('Gra nie wystartowała');
   const blad = await js('return h.error');
   if (blad) throw new Error('Gra: ' + blad);

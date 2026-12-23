@@ -78,7 +78,7 @@ export const PLANETY_LOTU = {
     opcje: [{ wartosc: 'wenus', etykieta: 'Wenus · start nad fabrykami Ishtar Terra' },
       { wartosc: 'wenusSol', etykieta: 'Wenus · start przy Ziemi' }],
     // Lakshmi Planum, płaskowyż 3 km nad równinami, z hutami pod chmurami.
-    start: [-32.3, 69.2],
+    start: [-31.75, 69.58],
     // Przy orbitach ×10 Słońce stałoby 1,3 promienia planety od jej środka.
     skala: 30,
     globus: [145000, 245000],

@@ -183,6 +183,7 @@ async function zbuduj(tryb, out) {
     for (const [etap, surowy] of [['v', b.vertexShader], ['f', b.fragmentShader], ['c', b.computeShader]]) {
       if (!surowy) continue;
       const tekst = ujednolic(surowy), ile = r => (tekst.match(r) || []).length;
+      if (/\b(NaN|Infinity|undefined)\b/.test(tekst)) throw new Error(`${plik}.${etap}: NaN albo undefined w kodzie`);
       writeFileSync(`${out}/${tryb}/${plik}.${etap}.wgsl`, tekst);
       shadery[`${plik}.${etap}`] = { skrot: createHash('sha1').update(tekst).digest('hex').slice(0, 12), znaki: tekst.length,
         tekstury: ile(/var \w+ : texture_(?!storage)/g), samplery: ile(/var \w+ : sampler/g), uniformy: ile(/var<uniform>/g) };

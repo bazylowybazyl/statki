@@ -8,7 +8,7 @@
 //   oslona     powietrze i pokrywa chmur dla `dema/planeta-seamless/oslonaTSL.js`. Wysokości w km od powierzchni odniesienia,
 //              barwy liniowe przed krzywą tonów:
 //              dol, gora (spód i średni wierzch pokrywy), gestosc [1/km], relief (wypiętrzenia wierzchu), luki [od, do]
-//              jasności mapy chmur, przy której pokrywa się otwiera (bez pola: zwarta),
+//              jasności mapy chmur, przy której pokrywa się otwiera (bez pola: zwarta), barwaMapy (ile odcienia mapy na wierzchu),
 //              beta (rozpraszanie w czystym gazie przy gruncie [1/km]) i jego wysokość skali, pyl [1/km, wysokość skali],
 //              grunt, podstawa, wierzch (światło w południe: przy ziemi, pod pokrywą, na niej), noc, mgla [1/km]
 //              (widoczność okrętu w pokrywie), swiatlo okrętu (mnożnik nieba na kadłubie), obieg [s] (pokrywa wokół planety),
@@ -16,12 +16,12 @@
 const swiatlo = {
   moc: 1, szarosc: 0.2, rozmycie: 5200, polcien: 0.2, wypelnienie: [0, 0, 0], wstecz: 0, ziarno: 1.0, plamy: 0.42, swieze: 0, stoki: 0,
   mapa: 0.42, bazalt: [0.175, 0.150, 0.128], nalot: { od: 2600, do: 3700, barwa: [0.60, 0.565, 0.50] },
-  kierunek: 0.55, doliny: 0.55, zar: [5.2, 1.05, 0.13], czynne: [0.62, 0.74]
+  kierunek: 0.55, doliny: 0.55, zar: [5.2, 1.05, 0.13], czynne: [0.70, 0.76]
 };
 const oslona = {
-  dol: 47.5, gora: 66, gestosc: 0.42, relief: 3.4,
+  dol: 47.5, gora: 66, gestosc: 0.85, relief: 3.4, barwaMapy: 0.45,
   beta: [0.020, 0.040, 0.088], hRo: 14.5, pyl: [0.012, 3.2],
-  grunt: [0.44, 0.215, 0.066], podstawa: [0.92, 0.60, 0.27], wierzch: [0.98, 0.82, 0.52],
+  grunt: [0.33, 0.150, 0.043], podstawa: [0.80, 0.47, 0.185], wierzch: [1.00, 0.86, 0.62],
   noc: [0.0105, 0.0066, 0.0036], mgla: 0.20, okret: 0.85, obieg: 345600, blyski: [5.5, 1]
 };
 
