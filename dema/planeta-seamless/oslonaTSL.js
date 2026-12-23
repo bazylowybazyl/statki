@@ -13,7 +13,7 @@ import { OSIE } from './pole.js';
 const TAU = Math.PI * 2;
 // Boki powtórzeń szumu [km]. Niewspółmierne i w innych osiach, żeby deseń się nie układał.
 const OKRESY = [118, 31.7, 8.3, 2.3], ODBICIA = [1, 4, 6, 9];
-const KROKI = 30, KROKI_Z_DALA = 18;
+const KROKI = 46, KROKI_Z_DALA = 32;
 // Pod najniższą doliną. Wyżej promień tuż nad horyzontem kończyłby się na kuli, której tam nie ma, i prześwitywał.
 const DNO = -4.2;
 // Najwyższy wierzch nad średnim i zapas na spodzie [km].
@@ -74,7 +74,7 @@ export function mglaOslony(o, z0, z1, d, mu, wPokrywie = null) {
   // Barwa należy do warstwy, którą naprawdę widać: najwięcej gazu jest przy niższym końcu odcinka, a przez gruby odcinek
   // widać tylko okolicę oka. Dzięki temu grunt i niebo schodzą się na horyzoncie w jedną barwę.
   const nizsza = min(z0, z1).add(min(z1.sub(z0).abs().mul(0.36), o.skale.x.mul(0.6)));
-  const z = mix(nizsza, z0, sat(tau.g.sub(1).div(3)));
+  const z = mix(nizsza, z0, sat(tau.g.sub(0.7).div(2.2)));
   return { przez, blask: swiatloOslony(o, z, mu).mul(przez.oneMinus()) };
 }
 
@@ -196,7 +196,7 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
       const droga = min(dokad.sub(od), max(mix(float(70), 260, sat(od.div(900))), smoothstep(0.02, 0.2, ray.z.abs()).oneMinus().mul(420))).toVar();
       const kroki = mix(float(KROKI_Z_DALA), KROKI, zblizenie).toVar();
       // Sąsiednie piksele zaczynają w innych miejscach kroku. Połowa rozdzielczości i filtr rozmywają różnicę.
-      const faza = float(id.x.mod(2).mul(2).add(id.y.mod(2))).add(0.5).div(4).toVar();
+      const faza = float(id.x.mod(2).mul(2).add(id.y.mod(2))).sub(1.5).mul(0.13).add(0.5).toVar();
       const poprzednio = od.toVar(), sumaS = float(0).toVar();
       const kuSloncu = o.slonce.toVar();
       Loop({ start: int(0), end: int(KROKI), condition: '<' }, ({ i }) => {
@@ -214,11 +214,11 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
           .mul(smoothstep(lokalny.sub(1.7), lokalny.add(0.4), z).oneMinus()).toVar();
         if (luz) profilZ.mulAssign(sat(luz.mul(1.9).sub(ksztalt.oneMinus().mul(0.9))));
         const drobne = float(0.5).toVar();
-        const blisko = smoothstep(26, 60, t).oneMinus().toVar();
+        const blisko = smoothstep(90, 240, t).oneMinus().toVar();
         If(blisko.greaterThan(0).and(profilZ.greaterThan(0.001)), () => {
           drobne.assign(mix(0.5, probka(q, 2).x, blisko));
           // Tuż przy oku także kłaczki po kilkaset metrów: bez nich wnętrze chmury jest gładką mgłą i nie widać pędu.
-          const obok = smoothstep(5, 14, t).oneMinus().toVar();
+          const obok = smoothstep(16, 44, t).oneMinus().toVar();
           If(obok.greaterThan(0), () => { drobne.addAssign(probka(q, 3).x.sub(0.5).mul(1.1).mul(obok)); });
         });
         const g = profilZ.mul(c.x.mul(1.15).add(0.35)).mul(mix(drobne.mul(1.2).add(0.4), drobne.sub(0.3).mul(4.2).clamp(0.12, 2.6), blisko)).mul(sigma).toVar();
@@ -228,7 +228,7 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
           const dalej = probka(q.add(skok.mul(5.5)), 0).toVar(), dalej2 = probka(q.add(skok.mul(1.9)), 1).toVar();
           const roznica = ksztalt.sub(dalej.y.mul(0.5).add(dalej.x.mul(0.2)).add(dalej2.y.mul(0.3))).toVar();
           const wierzchem = smoothstep(lokalny.sub(7), lokalny.sub(0.5), z).toVar();
-          const bok = roznica.mul(mix(float(4.6), 2.2, sat(mu))).clamp(-0.62, 0.5).mul(wierzchem).mul(smoothstep(-0.1, 0.15, mu)).toVar();
+          const bok = roznica.mul(mix(float(6.2), 2.6, sat(mu.mul(1.6)))).clamp(-0.74, 0.5).mul(wierzchem).mul(smoothstep(-0.1, 0.15, mu)).toVar();
           const gleboko = exp(max(0, lokalny.sub(z)).mul(-0.085)).toVar();
           const odcien = mix(vec3(1), barwaMapy.mul(jasnosc.sub(profil.srednia).mul(1.35).add(1)), smoothstep(dol.add(4), gora.sub(3), z)).toVar();
           // Od spodu grubsze miejsca są ciemniejsze.
@@ -282,7 +282,7 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
     return vec4(positionGeometry.xy, mix(min(1, daleko.z.div(daleko.w)), 0, bliska), 1);
   })();
   mat.fragmentNode = Fn(() => {
-    const naObraz = screenUV.mul(uvObrazu.xy).toVar(), px = uvObrazu.xy.div(rozmiar).mul(0.75);
+    const naObraz = screenUV.mul(uvObrazu.xy).toVar(), px = uvObrazu.xy.div(rozmiar);
     const wez = (x, y) => texture(obraz, min(naObraz.add(px.mul(vec2(x, y))), uvObrazu.zw)).level(0);
     return wez(-1, -1).add(wez(1, -1)).add(wez(-1, 1)).add(wez(1, 1)).mul(0.25).mul(waga);
   })();
@@ -358,7 +358,7 @@ export function powlokaGlobu(profil, mapa) {
     // Ku brzegowi tarczy widać wyższe, rzadsze piętra: jasność spada, a deseń blednie.
     const skos = max(0, dot(n, normalize(oko.sub(n)))).toVar(), brzeg = smoothstep(0, 0.55, skos).toVar();
     const barwa = mix(barwaPokrywySrednia(profil), odcienMapy(m, jasnosc, profil), brzeg.mul(0.6).add(0.4));
-    return vec4(swiatloOslony(o, o.zakres.y, mu).mul(barwa).mul(0.86).mul(brzeg.mul(0.3).add(0.7)), 1);
+    return vec4(swiatloOslony(o, o.zakres.y, mu).mul(barwa).mul(0.86).mul(brzeg.mul(0.12).add(0.88)), 1);
   })();
   return { mat, slonce, oko };
 }
