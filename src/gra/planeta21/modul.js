@@ -47,7 +47,8 @@ export function ustawKamerePlanety(c, k, kule, m, o, pozycja, u, otwor = false) 
   bazaLotu(dx, dy, z, k.R, m);
   o[0] = c.cel[0] - x; o[1] = c.cel[1] - y; o[2] = c.cel[2] - z;
   // Po zatonięciu wraku śledź miejsce na powierzchni oceanu. Nad gryzem Ziemi (`otwor`) kamera schodzi z okrętem.
-  if (!otwor) o[2]+=Math.max(0,k.R-Math.sqrt(dx*dx+dy*dy+z*z));
+  // Olbrzym nie ma powierzchni, więc kamera zawsze schodzi razem z okrętem.
+  if (!otwor && !bezGruntu(k)) o[2]+=Math.max(0,k.R-Math.sqrt(dx*dx+dy*dy+z*z));
   obroc(m, o);
   obroc(m, c.przod); obroc(m, c.prawo); obroc(m, c.gora);
   kwaternionBazy(c, c.quaternion);
@@ -230,7 +231,7 @@ export const modulPlanety = {
     const gracz = ctx.okr3d.obrazGracza();
     // Każda planeta, także zanim wejdą jej dane: poza strefą lotu funkcja nic nie robi.
     if (gracz) for (const { k } of a.obrazy) ustawKamerePlanety(t.cam, k, ctx.kule, a.m, a.o, gracz.rama.pos, ctx.u,
-      ctx.fiz.atmosfera?.otwor || bezGruntu(k));
+      ctx.fiz.atmosfera?.otwor);
   },
   przedRenderem(ctx, t) {
     const a = ctx.lot21;

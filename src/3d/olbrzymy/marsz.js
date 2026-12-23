@@ -44,7 +44,7 @@ export function poleChmur({ P, u, okno, szum }) {
     const poziom = zm('float', clamp(K.a.sub(P.wierzch.x).div(max(P.wierzch.y.sub(P.wierzch.x), 0.5)), 0, 1));
     const spod = zm('float', K.a.sub(mix(P.grubosc.x, P.grubosc.y, poziom)));
     const kryte = zm('float', smoothstep(0.22, 0.62, C.r.add(n1.a.sub(0.5).mul(0.55))));
-    const wierzch = zm('float', mix(spod.sub(1), K.a.add(n1.r.sub(0.42).mul(2).mul(P.kleby.x).add(drobne.mul(P.kleby.y)).mul(wzb)), kryte));
+    const wierzch = zm('float', mix(spod.sub(1), K.a.add(n1.r.sub(0.42).mul(2).mul(P.kleby.x).add(drobne.mul(P.kleby.y).mul(n1.a.mul(1.7).add(0.15))).mul(wzb)), kryte));
     const s1 = zm('float', max(h.sub(wierzch), spod.sub(h)));
     const s2 = float(60).toVar(), s3 = float(60).toVar();
     nizsze?.(s2, s3, drobne);
@@ -189,7 +189,8 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
       const n = zm('vec3', normalize(gora.sub(wsch.mul(S.g).add(pln.mul(S.b)).mul(1.15).mul(pokrywa))));
       // Słońce: duży cień z okna, własny cień kłębów z dwóch próbek ku Słońcu.
       const bok = zm('float', dot(n, sG)), widac = float(1).toVar();
-      widac.assign(smoothstep(-2.5, 2, h.add(wglab).sub(S.r)));
+      // Okno zna wierzch bez kłębów, więc ich doliny nie są jeszcze cieniem.
+      widac.assign(smoothstep(-2.5, 2, h.add(wglab).add(P.kleby.x.mul(mix(P.spokoj, 1, C.g))).sub(S.r)));
       const cien = float(0).toVar();
       for (const [krok, waga] of [[1.1, 0.9], [3.4, 1.5]]) {
         const przes = zm('vec3', sG.mul(krok)), nS = zm('vec4', texture3D(pola.szum, u.fazy[0].add(dG.mul(t).add(przes).div(P.skale.x))).level(0));

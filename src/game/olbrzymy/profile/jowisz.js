@@ -11,8 +11,8 @@ export const PROFIL_JOWISZA = {
     { wierzch: -64, spod: -82, faluje: 8, krycie: 0.66, gestosc: 0.36, barwa: [0.42, 0.4, 0.42], zMapy: 0.2, skala: 240 }
   ],
   wiry: { kopula: 9, kolnierz: -9 },
-  gaz: { skala: 27, rozpraszanie: [0.0006, 0.0008, 0.0012], pochlanianie: [0.0002, 0.0005, 0.0012], barwa: [1, 0.95, 0.86],
-    mgla: { od: 24, do: 58, gestosc: 0.00035, barwa: [1, 0.93, 0.8] } },
+  gaz: { skala: 27, rozpraszanie: [0.00045, 0.0006, 0.0009], pochlanianie: [0.0002, 0.0005, 0.0012], barwa: [1, 0.95, 0.86],
+    mgla: { od: 24, do: 58, gestosc: 0.0002, barwa: [1, 0.93, 0.8] } },
   swiatlo: { slonce: 1, niebo: [0.17, 0.17, 0.18], wglab: [46, 31, 20], podPokrywa: 0.42, zachod: 1 },
   okrety: { zGory: [0.92, 0.88, 0.8], zDolu: [0.5, 0.4, 0.31] },
   glebokosc: { ostrzezenie: 10, szkody: 14, zgniecenie: 24 }

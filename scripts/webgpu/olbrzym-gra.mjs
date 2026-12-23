@@ -45,7 +45,7 @@ const { server, base } = await startVite(Number(args.port || 5663));
 const chrome = await startChrome({ width: Number(args.width || 1600), height: Number(args.height || 900) });
 const { cdp } = chrome, logi = await attachLogs(chrome), raport = { tryb, kadry: {}, bledy: [] };
 const js = (s, ms = 90000) => evaluate(cdp, '(async()=>{const h=window.__gra;' + s + '})()', ms);
-const czasKarty = `const C=window.Core3D, od=C.gpuFrameId; await h.runFrames(70); const ms=[]; for(let i=od+8;i<C.gpuFrameId;i++){const t=C.gpuFrameMsOf(i); if(t>=0) ms.push(t);}
+const czasKarty = `const C=window.Core3D, od=C.gpuFrameId; await h.runFrames(70); const po=C.gpuFrameId; await h.runFrames(50); const ms=[]; for(let i=od+8;i<po;i++){const t=C.gpuFrameMsOf(i); if(t>=0) ms.push(t);}
   ms.sort((p,q)=>p-q); return ms.length?{dolne:+ms[Math.floor(ms.length*.1)].toFixed(2),mediana:+ms[ms.length>>1].toFixed(2)}:null`;
 let zle = 0;
 try {
