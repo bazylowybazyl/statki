@@ -58,11 +58,12 @@ export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
     // Neptun (scripts/planety/neptun.py): główne piętro i osobna mapa krycia wysokich chmur metanu, obiekty z
     // src/data/neptunAtmosfera.js; ruch, cień chmur i detal z bliska w grafie 'lodowy' (lodowyOlbrzym*.js)
     neptune: { day: 'assets/planety/solar/neptune/neptune_hf_color.jpg', wysokieChmury: 'assets/planety/solar/neptune/neptune_hf_chmury.jpg',
-        haze: { strength: 0.35, color: [0.30, 0.48, 0.95], beta: [0.10, 0.07, 0.04] } },
+        haze: { strength: 0.3, color: [0.16, 0.34, 0.92], beta: [0.12, 0.08, 0.04] } },
     // Uran (scripts/planety/uran.py): jasność pasów i czapy z map Hubble OPAL 2021–2024, chmury i wiry w położeniach z
-    // src/data/uranAtmosfera.js — animuje je shader (uranAtmosfera*.js); mgiełka jasna, turkusowa
+    // src/data/uranAtmosfera.js — animuje je shader (uranAtmosfera*.js); mgiełka ciemniejsza od chmur, bo brzeg tarczy
+    // Urana naprawdę ciemnieje
     uranus: { day: 'assets/planety/solar/uranus/uranus_hf_color.jpg', atmosphere: true,
-        haze: { strength: 0.3, color: [0.62, 0.86, 0.90], beta: [0.13, 0.08, 0.06] } }
+        haze: { strength: 0.3, color: [0.30, 0.52, 0.58], beta: [0.12, 0.09, 0.08] } }
 });
 
 // Mapy księżyców (DirectMoon w planet3d.assets.js; klucz = id strojenia księżyca, Luna = 'moon'). Z generatora

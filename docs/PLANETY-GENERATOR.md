@@ -284,6 +284,37 @@ piksel. `scripts/planety/neptun.py` SKŁADA więc dwie mapy 8192 × 4096 (`publi
   `.tmp/planety/neptun/przeplyw-11.npz`: po zmianie `adwekcja` albo wiatru skasuj ten plik.
 - Zrzuty: `node scripts/webgpu/lodowe-demo.mjs [--tylko tarcza,wcp,…]`.
 
+## Uran: mapa i żywa atmosfera (2026-12-23)
+
+Zlecenie: planeta klasy AAA w skali dużego układu, spokojna i gładka, ale nie pusta. Zastępuje nieruchomą mapę 2048 × 1024.
+
+**Dane** (`.tmp/uran-dane/`, poza repo):
+
+| Plik | Źródło | Licencja |
+|---|---|---|
+| `<rok>_<filtr>.fits` (2021a, 2022a, 2023a, 2024a; F467M, F547M, F657N, F845M) | Hubble OPAL (A. Simon, NASA GSFC), MAST HLSP `hlsp_opal_hst_wfc3-uvis_uranus-<rok>_<filtr>_v1_globalmap.fits`, cykle 29–32, doi:10.17909/T9G593 | dane publiczne (NASA/ESA HST) |
+| profil wiatru (liczby w `src/data/uranAtmosfera.js`) | Sromovsky i in. 2015, Icarus 258, 192, tabela 7 (arXiv:1512.05009) | liczby z publikacji, z podaniem źródła |
+
+`scripts/planety/uran.py` (podgląd 2048 ~40 s na 8 procesach):
+- BARWA I JASNOŚĆ PASÓW to mediana wierszy OPAL z czterech lat, trzy filtry jako czerwień, zieleń i błękit. W danych czapa jest w czerwieni
+  jaśniejsza od równika o ok. 65%, w zieleni o 12%, a w błękicie wcale, więc czapa jest bielsza, nie tylko jaśniejsza. Kontrast
+  zieleni jest podbity 1,2×, ciemny kołnierz 38° N i pas 8° N pogłębione.
+- NIE Z DANYCH: na południe od 6° S (od lat 2010. niewidoczne z Ziemi). Jasny kołnierz 45° S i pasy wokół bieguna są za
+  Voyagerem 2 i Hubble'em sprzed 2007 r.
+- OBIEKTY: dziesięć jasnych chmur metanu w miejscach zmierzonych na mapach OPAL (F845M, FQ727N), dwie ciemne plamy z jasnym
+  towarzyszem, „Berg” 35° S, fala girlandowa 4,5° S i wstęga 6° S, pole drobnych chmur czapy od 55° N.
+
+**Atmosfera**: wspólny silnik pasów, model `src/3d/uranAtmosfera.js` (rodzaj grafu `'uranus'`). Na równiku wiatr −40 m/s (pod obrót),
+szczyt 260 m/s przy 56° N. Czapa płn. od 63° obraca się jak ciało sztywne (zmierzone 4,08°/h). Trzy rzeczy wspólne z Neptunem:
+- `src/3d/detalPasow.tsl.js`: detal drobniejszy niż mapa. Silnik pasów próbkuje mapę przez pośrednika, który w tym samym, cofniętym
+  z wiatrem miejscu dokłada trzy poziomy szumu 3D, więc detal płynie z chmurami, a silnik zostaje bez zmian. UV liczy się
+  z kierunku na kuli, nie z siatki, bo biegun jest zwrócony do gracza.
+- `src/3d/tempoPasow.js`: tempo maleje z wysokością kamery. Przyspieszenie 2000× daje w skali gry 200 km/s, dobre z orbity,
+  a nad samymi chmurami nie do oglądania.
+- `src/data/osiePlanet.js` i `src/3d/osPlanety.js`: prawdziwa oś obrotu i jej kierunek względem Słońca.
+
+Strojenie: `window.UranAtmTune`. Obraz w grze: `node scripts/webgpu/pasy-gra.mjs --cialo uranus`. Test: `tests/uranAtmosfera.test.mjs`.
+
 ## Księżyce: rola w ekonomii na mapie (2026-10-08)
 
 Prośba użytkownika: ciała mają pokazywać, czym się zajmują w ekonomii (src/data/systemMap.js, resources.js,

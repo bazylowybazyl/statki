@@ -31,7 +31,9 @@ export const LODOWY_DANE = Object.freeze({ pasy: 'lodowyPasy', wiry: 'lodowyWiry
 export const LODOWY_NASTAWY = Object.freeze({
   on: 1, timeScale: 1500, period: 10, desync: 0.7, contrast: 0.45, eddy: 16, eddyFloor: 0.3, eddyScaleU: 14, eddyScaleV: 11,
   vortexSpeed: 3, poleSpeed: 1.5, refPxPerTexel: 1.5, zoomFollow: 0.75, vortexZoomFollow: 1, zoomLag: 0.4,
-  cien: 0.62, relief: 0.55, detal: 0.42, erozja: 1
+  cien: 0.62, relief: 0.55, detal: 0.42, erozja: 1,
+  // jasność i nasycenie głównego piętra: ACES bieli barwę mapy, więc w grze piętro musi być ciemniejsze niż cel
+  pietro: 0.72, nasycenie: 1.12
 });
 
 export const LODOWY_MODEL_WSPOLNY = {
@@ -102,6 +104,6 @@ export class AtmosferaLodowa extends GasGiantAtmosphere {
     if (!N) return;                      // wywołanie z konstruktora silnika
     const R = this.planet.group?.scale?.x > 1000 ? this.planet.group.scale.x : 1e7;
     u.uLodChmury.value.set(this.wysokosc / R, N.cien, N.relief, this.maChmury ? 1 : 0);
-    u.uLodDetal.value.set(N.detal, N.erozja, 0, 0);
+    u.uLodDetal.value.set(N.detal, N.erozja, N.pietro, N.nasycenie);
   }
 }

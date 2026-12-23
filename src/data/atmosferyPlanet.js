@@ -27,8 +27,10 @@ export const ATMOSFERY_PLANET = Object.freeze({
   // olbrzymy: beżowe Jowisz i Saturn, błękitne Uran i Neptun
   jupiter: z({ grubosc: 0.07, hs: 0.012, gestosc: 0.12, sila: 0.94, beta: [1.0, 0.89, 0.72], mie: [1.0, 0.9, 0.75, 0.1] }),
   saturn: z({ grubosc: 0.07, hs: 0.012, gestosc: 0.12, sila: 0.94, beta: [1.0, 0.88, 0.63], mie: [1.0, 0.9, 0.72, 0.1] }),
-  uranus: z({ grubosc: 0.07, hs: 0.012, gestosc: 0.16, sila: 0.9, beta: [0.42, 0.85, 1.0], mie: [0.85, 0.95, 1.0, 0.08] }),
-  neptune: z({ grubosc: 0.07, hs: 0.012, gestosc: 0.18, sila: 0.95, beta: [0.25, 0.45, 1.0], mie: [0.8, 0.88, 1.0, 0.08] })
+  // Uran: cienka i rzadka. Przy większej gęstości światło przy brzegu tarczy czerwienieje, a metan Urana czerwień pochłania
+  uranus: z({ grubosc: 0.07, hs: 0.006, gestosc: 0.045, sila: 0.8, beta: [0.34, 0.84, 1.0], mie: [0.40, 0.85, 1.0, 0.05] }),
+  // Neptun: jak Uran, tylko głębszy błękit. Gęstsza powłoka bieliła cały brzeg tarczy
+  neptune: z({ grubosc: 0.07, hs: 0.006, gestosc: 0.05, sila: 0.8, beta: [0.16, 0.42, 1.0], mie: [0.30, 0.52, 1.0, 0.05] })
 });
 
 /** Klucz planety (id / name / label, małe litery) → wpis atmosfery albo null. */

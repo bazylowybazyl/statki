@@ -59,6 +59,8 @@ function lodowaPowierzchnia({ U, local, worldPos, dayTex, specTex }) {
 
   const dzien = zm3(barwaPietra({ dayTex, uv: uv0, st0: g0, st1: g1, U }));
 
+  dzien.assign(max(mix(vec3(dot(dzien, vec3(0.2126, 0.7152, 0.0722))), dzien, D.w).mul(D.z), vec3(0.0)));
+
   // dwie fazy przepływu, wspólne dla detalu i włókien chmur
   const nz = texture(szumTex, vec2(uv0.x.mul(3.0), uv0.y.mul(1.5))).level(0).w;
   const s = zm1(C.x.add(nz.mul(U.uLodFlow.y))), f0 = zm1(fract(s)), w0 = zm1(float(1.0).sub(abs(f0.mul(2.0).sub(1.0))));

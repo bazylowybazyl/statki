@@ -15,6 +15,8 @@ import { createGasGiantFlowDayColor } from './gasGiantAtmosphere.tsl.js';
 
 /** Kafle szumu na radian kolejnych poziomów (kafel ma 4–32 kłęby). */
 export const POZIOMY_DETALU = Object.freeze([11, 83, 641]);
+/** Przesunięcie próbki mapy detalem [kafle poziomu]: od poziomu 83 w górę to 1–5 tekseli mapy 8192. */
+const STRZEP = 0.16;
 
 /**
  * Barwa dnia z przepływu z detalem. Uniformy planety (obie vec4):
@@ -47,24 +49,25 @@ export function barwaZDetalem(model) {
       // smugi: wzdłuż równoleżnika rzadziej, w poprzek gęściej; kłęby: tyle samo w każdą stronę
       const wyd = vec3(float(1).div(D.y), 1, float(1).div(D.y));
       const czapa = max(smoothstep(B.x, B.y, fi), B.z).toVar();
-      const jas = float(0).toVar(), klab = float(0).toVar(), skret = vec3(0).toVar();
+      const jas = float(0).toVar(), klab = float(0).toVar(), skret = vec3(0).toVar(), strzep = vec2(0).toVar();
       let sila = float(1);
       for (const f of POZIOMY_DETALU) {
-        // poziom wchodzi, gdy jego średnie kłęby mają kilka pikseli
-        const w = float(1).sub(smoothstep(0.012, 0.05, pix.mul(f))).mul(sila).toVar();
+        // poziom wchodzi, gdy kafel ma ponad 55 pikseli: tekstura szumu 64³ nie ma mipmap i wcześniej by ziarniła
+        const w = float(1).sub(smoothstep(0.005, 0.018, pix.mul(f))).mul(sila).toVar();
         If(w.greaterThan(0.004), () => {
           const a = texture3D(szum, q.mul(wyd).mul(f).add(skret)).level(0).toVar();
           const b = texture3D(szum, q.mul(f * 0.71).add(skret.mul(0.7)).add(0.37)).level(0).toVar();
           jas.addAssign(a.x.sub(0.5).mul(w));
           klab.addAssign(b.x.mul(0.7).add(b.y.mul(0.3)).sub(0.5).mul(w));
           // następny poziom zwija się wokół tego
-          skret.assign(vec3(a.y, b.x, b.y).sub(0.5).mul(1.6));
+          skret.assign(vec3(a.y, b.x, b.y).sub(0.5).mul(0.75));
+          strzep.addAssign(vec2(b.x.sub(0.5).add(b.y.sub(0.5).mul(0.6)), a.y.sub(0.5).add(a.x.sub(0.5).mul(0.6))).mul(w).div(f));
         });
         sila = sila.mul(D.w);
       }
       // kłęby jak pole małych cumulusów: jasne wierzchołki, płytkie cienie między nimi
       const wierzch = smoothstep(0.02, 0.34, klab), dol = smoothstep(0.0, 0.3, klab.negate());
-      return vec2(jas.mul(2).mul(D.x).sub(dol.mul(B.w).mul(czapa)), wierzch.mul(D.z).mul(czapa));
+      return { d: vec2(jas.mul(2).mul(D.x).sub(dol.mul(B.w).mul(czapa)), wierzch.mul(D.z).mul(czapa)), strzep: strzep.mul(vec2(float(0.5 / Math.PI).div(max(c, 0.05)), 1 / Math.PI)) };
     };
     const posrednik = {
       sample: (p0) => {
@@ -74,8 +77,10 @@ export function barwaZDetalem(model) {
           grad: (a, b) => {
             const p = vec2(0).toVar(), k = vec3(0).toVar(), d = vec2(0).toVar();
             p.assign(p0);
-            k.assign(dayTex.sample(p).grad(a, b).rgb);
-            d.assign(detal(p));
+            const e = detal(p);
+            d.assign(e.d);
+            // brzegi chmur z mapy strzępią się w tej samej skali co detal
+            k.assign(dayTex.sample(p.add(e.strzep.mul(STRZEP))).grad(a, b).rgb);
             return { rgb: mix(k.mul(d.x.add(1)), vec3(1), d.y) };
           }
         };

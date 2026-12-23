@@ -42,10 +42,11 @@ LATA = ('2021a', '2022a', '2023a', '2024a')
 KROK = 0.1
 SIATKA = np.arange(-90 + KROK / 2, 90, KROK)
 
-# Barwa średnia planety (sRGB): blady niebiesko-zielony (Irwin i in. 2024, barwa odtworzona z widm).
-BAZA = kolor('#9ed3d6')
+# Barwa średnia planety (sRGB): blady niebiesko-zielony (Irwin i in. 2024, barwa odtworzona z widm), ciemniejszy i bardziej nasycony,
+# niż ma wyjść na ekranie, bo tonemapping gry jasne barwy bieli.
+BAZA = kolor('#74b4bd')
 # Ile prawdziwego kontrastu kanału trafia do mapy: czerwień ma go naprawdę ±25%, zieleń i błękit po kilka procent.
-MOC_KANALU = np.array([0.95, 1.2, 1.0])
+MOC_KANALU = np.array([1.15, 1.7, 1.0])
 
 
 # ── Profil z OPAL ──────────────────────────────────────────────────────────────
@@ -106,9 +107,9 @@ def barwy_pasow():
     syn = gladki(rng.normal(0, 1, len(lat)), 0.45) / gladki(np.ones(len(lat)), 0.45)
     pasma += 0.016 * syn / np.abs(syn).max() * 2
     pld = smoothstep(-34.0, -52.0, lat)
-    war = war * (1 + pasma)[:, None]
+    war = war * (1 + 1.45 * pasma)[:, None]                       # tonemapping spłaszcza też kontrast
     war *= 1 + pld[:, None] * np.array([0.13, 0.03, 0.0])          # czapa płd. też jest mniej turkusowa niż równik
-    war *= 1 + smoothstep(36.0, 60.0, lat)[:, None] * np.array([0.05, -0.005, 0.055])
+    war *= 1 + smoothstep(36.0, 60.0, lat)[:, None] * np.array([0.13, 0.08, 0.12])
     return war.astype(np.float32)
 
 
@@ -194,7 +195,7 @@ def pas(zakres):
     s1 = fbm3(*kier(latw, lonw, 5.0, 85.0), 1.0, 4, Z + 21) - 0.5
     s2 = fbm3(*kier(latw, lonw, 17.0, 300.0), 1.0, 3, Z + 22) - 0.5
     s3 = fbm3(*kier(latw, lonw, 2.6, 9.0), 1.0, 3, Z + 23) - 0.5
-    jas = 1 + (0.13 * s1 + 0.07 * s2) * (0.75 + 0.5 * sh) * (1 - 0.55 * smoothstep(56.0, 74.0, np.abs(lat))) + 0.10 * s3
+    jas = 1 + (0.19 * s1 + 0.10 * s2) * (0.75 + 0.5 * sh) * (1 - 0.55 * smoothstep(56.0, 74.0, np.abs(lat))) + 0.10 * s3
     wst = fw['ribbonLat'] + 0.7 * np.sin(faza + 1.1)
     jas -= 0.05 * np.exp(-((lat - wst) / 0.55) ** 2) * (0.5 + fr)
 
@@ -219,7 +220,7 @@ def pas(zakres):
         jas += cs * 0.10 * (fbm3(*kier(latw, lonw, 4.0, 130.0), 1.0, 3, Z + 61) - 0.5)
     col = _BAZA * war * jas[..., None]
     if puch is not None:
-        col = col + (_BIEL - col) * (0.42 * puch)[..., None]
+        col = col + (_BIEL - col) * (0.55 * puch)[..., None]
 
     # wiry: ciemna plama z jasnym towarzyszem na skraju, „Berg” jasny
     for v in UA['vortices']:
@@ -257,7 +258,7 @@ def pas(zakres):
     return np.clip(col, 0, 1).astype(np.float32)
 
 
-def generuj(W, ziarno=11, procesy=8):
+def generuj(W, ziarno=11, procesy=6):
     t0, H = time.time(), W // 2
     dla, dlo = przesuniecia(min(W, 1024), ziarno + 3)
     d = dict(_W=W, _H=H, _Z=ziarno, _DLA=dla, _DLO=dlo, _PASY=barwy_pasow(), _BAZA=BAZA, _BIEL=kolor('#f4fdfd'))
