@@ -53,6 +53,15 @@ export function zPodejsciemToru(lista, uklad) {
     opcje: [{ wartosc: PODEJSCIE_STACJI, etykieta: 'Stacja kolei ringu · U zamawia platformę', krotko: 'stacja' }, { wartosc: PODEJSCIE_TORU, etykieta: 'Platforma toru szybkiego ruchu · W', krotko: 'platforma' }, ...lista.opcje] };
 }
 
+/**
+ * Najbliższe kółko kamery przy dokowaniu: mały okręt może mieć oko bliżej niż w ringu, ale granica schodzi powoli, bo inaczej kadr skacze w chwili,
+ * gdy platforma przejmuje okręt. `K` — kadr toru, `cel` — granica dla tego okrętu, `wRingu` — zwykła granica ringu [m]. Raz na krok fizyki.
+ */
+export function zblizenieDoku(K, cel, wRingu, dt) {
+  if (K.trzyma) K.najblizej += (cel - K.najblizej) * (1 - Math.exp(-dt * .7));
+  else if (!K.waga) K.najblizej = wRingu;
+}
+
 /** Miejsce startu platformy [przęsła]: jarzma wyrzutni w kanale miasta A, 2900 m przed Bramą. */
 export { PRZESLO_STARTU };
 

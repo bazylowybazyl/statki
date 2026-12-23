@@ -11,12 +11,12 @@ import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 import { modulStoczni } from '../stocznia/modul.js';
 import { przelaczTryb } from '../kamera.js';
-import { kadrStartuToru, utworzKadrToru } from './kadrToru.js';
+import { KAMERA_TORU, kadrStartuToru, utworzKadrToru } from './kadrToru.js';
 import { kadlubOkretu, wybierzPlatforme } from './platforma.js';
 import { PRZELACZNIK_PEDU, SILA_PEDU, krokPedu, migawkaToru, utworzPed } from './pedToru.js';
 import { opisKolei } from './opisKolei.js';
 import { utworzPanelKolei } from './panelKolei.js';
-import { PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI, PRZESLO_STARTU, klientKolei, opisJazdy, torWlaczony } from './stanToru.js';
+import { PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI, PRZESLO_STARTU, klientKolei, opisJazdy, torWlaczony, zblizenieDoku } from './stanToru.js';
 
 const DEG = Math.PI / 180, OPIS_MS = 100;
 /** Opis zestawu jest potrzebny przed rozkazem trasy: z niego wynika, jak nisko leży okręt. Same siatki wczytują się po starcie. */
@@ -54,7 +54,7 @@ export const modulToru = {
     this.opis = { stan: '', klawisze: '' };
     this.kadr = uklad.kadrToru = utworzKadrToru(T, plyta);
     if (ctx.kam.ring) ctx.kam.ring.tor = this.kadr;
-    this.kadr.ped = this.ped;
+    this.kadr.ped = this.ped; this.najblizej = this.kadr.najblizej;
     const silaPedu = (v) => { this.ped.sila = SILA_PEDU[v] ?? 1; }, Pr = ctx.przelaczniki;
     if (Pr?.dodaj && !Pr.ma?.(PRZELACZNIK_PEDU.id)) silaPedu(Pr.dodaj({ ...PRZELACZNIK_PEDU, przyZmianie: silaPedu }));
     ctx.tor = this;
@@ -134,6 +134,7 @@ export const modulToru = {
     przelaczTryb(k, 'zablokowana');
     k.powrotT = -1;
     k.zoom = k.zoomCel = k.viewH / kadrStartuToru(this.plyta.dl);
+    this.kadr.najblizej = this.najblizej;
     // `czeka`: kamera wskakuje w kadr dopiero, gdy rdzeń trzyma okręt na torze. Sama pozycja jest o klatkę wcześniej i kadr dojeżdżałby na oczach gracza.
     this.miejsce.czeka = true;
     if (k.ring) { k.ring.podglad = false; k.ring.start = this.miejsce; }
@@ -186,6 +187,7 @@ export const modulToru = {
     if (!this.trasa) return;
     const st = ctx.fiz.torStan;
     this.kadr.trzyma = !!st?.trzyma; this.kadr.uchwyt = st?.uchwyt ?? 1;
+    if (!this.miejsce.czeka) zblizenieDoku(this.kadr, this.najblizej, KAMERA_TORU.najblizej, DT);
     if (st?.trzyma) this.miejsce.czeka = false;
   },
 

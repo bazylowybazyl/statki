@@ -17,7 +17,7 @@ import { KAMERA_TORU, kadrStartuToru, utworzKadrToru } from '../src/gra/tor/kadr
 import { kadlubOkretu, wybierzPlatforme } from '../src/gra/tor/platforma.js';
 import { CELE_KOLEI, opisKolei, statkow } from '../src/gra/tor/opisKolei.js';
 import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
-import { NAZWY_ODCINKOW, PODEJSCIE_STACJI, PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI, PRZELACZNIK_TORU, REPUTACJA_PROBY, klientKolei, PRZESLO_STARTU, nazwaOdcinka, opisJazdy, otworzPrzerwe, torWlaczony, zPodejsciemToru } from '../src/gra/tor/stanToru.js';
+import { NAZWY_ODCINKOW, PODEJSCIE_STACJI, PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI, PRZELACZNIK_TORU, REPUTACJA_PROBY, klientKolei, PRZESLO_STARTU, nazwaOdcinka, opisJazdy, otworzPrzerwe, torWlaczony, zPodejsciemToru, zblizenieDoku } from '../src/gra/tor/stanToru.js';
 
 const DEG = Math.PI / 180;
 function rejestr(wybor) {
@@ -177,6 +177,22 @@ for (const swiat of Object.keys(SWIATY)) for (const [opis, o] of Object.entries(
     assert.ok(klatki > 60 * 44 && po > 100 && skokOdl < 60 && T);
   });
 }
+
+for (const [opis, plyta] of Object.entries({ Atlas: PLYTY.Atlas, jacht: PLYTY.jacht })) test(`kamera przy dokowaniu, ${opis}: kadr kanału przechodzi w kadr platformy bez szarpnięcia`, () => {
+  const { uklad } = ring('Ziemia', 'wlaczony'), T = utworzTrase21(uklad.droga.orbita, { start: PRZESLO_STARTU }), S = uklad.srodekRingu, K = uklad.kadrToru = utworzKadrToru(T, plyta), k = utworzKamere(1920, 1080), u = { X: S.x + 6.1e6, Y: S.y + 1.3e6 }, dt = 1 / 60;
+  k.ring = utworzKadrRingu(uklad); k.zoom = k.zoomCel = 1080 / kadrStartuToru(plyta.dl);
+  const blisko = K.najblizej, p = {}, R = new Float64Array(9), we = { u, dt, poza: [0, 0, 0], v: [0, 0], R }, gora = plyta.nad + (plyta.nad < 0 ? 300 : 420), naj = { kat: 0, az: 0, odl: 0 }; let b = null, gdzie = {};
+  for (let i = 0; i < 60 * 40; i++) {
+    const t = i * dt - 14, w = Math.max(0, Math.min(1, t / 5.5)), h = w * w * w * (10 - 15 * w + 6 * w * w), s = T.sStart - (i < 480 ? 3000 * (1 - i / 480) ** 2 : 0);      // dolot na oś, postój nad miejscem, zejście
+    K.trzyma = t >= 5.5; K.uchwyt = Math.max(0, Math.min(1, (t - 5.5) / 1.1)); zblizenieDoku(K, blisko, KAMERA_TORU.najblizej, dt);
+    T.poza(s, 0, 0, p); const z = gora + (plyta.nad - gora) * h, c = Math.cos(p.kurs), n = Math.sin(p.kurs);
+    R[0] = c; R[3] = n; R[6] = 0; R[1] = -n; R[4] = c; R[2] = R[5] = R[7] = 0; R[8] = 1; we.poza[0] = p.x + S.x - u.X; we.poza[1] = p.y + S.y - u.Y; we.poza[2] = z;
+    const cam = krokKamery(k, we), q = { kat: k.kat, az: k.az, odl: Math.log(cam.odleglosc) };
+    if (b && i > 420) for (const x in naj) { const v = Math.abs(q[x] - b[x]) * 60; if (v > naj[x]) { naj[x] = v; gdzie[x] = t.toFixed(1); } }
+    b = q;
+  }
+  assert.ok(naj.kat < 25 && naj.az < 3 && naj.odl < .6, `kąt ${naj.kat.toFixed(1)}°/s, obrót ${naj.az.toFixed(1)}°/s, odległość ${(naj.odl * 100).toFixed(0)}%/s ${JSON.stringify(gdzie)}`);
+});
 
 for (const [opis, o] of Object.entries({ Atlas: {}, jacht: { plyta: PLYTY.jacht }, '144 kl./s': { fps: 144 } })) test(`kamera po puszczeniu, ${opis}: niski kadr przechodzi w kadr kanału powoli i bez skoku`, () => {
   let kat = null, odl = null, tempo = 0, odjazd = 0, koniec = null, start = null, waga = 1;

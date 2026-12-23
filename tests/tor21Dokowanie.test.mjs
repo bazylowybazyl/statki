@@ -50,13 +50,13 @@ for (const [okret, o] of [['custos', {}], ['custos', { s: -9000, y: 900, z: 700,
   test(`${okret}, ${JSON.stringify(o)}: stacja prowadzi okręt bez szarpnięć, sadza dokładnie na platformie i gasi`, () => {
     const S = wKanale(okret, o), { sc, tor, T, d } = S;
     const w = S.rozkaz('zamow', tor.klient); assert.ok(w.ok, w.powod);
-    let a = 0, om = 0, v0 = [S.b.vel.x, S.b.vel.y, S.b.vel.z], o0 = [S.b.angVel.x, S.b.angVel.y, S.b.angVel.z], obrot = 0, wJarzmie = 0, prowadzony = 0;
+    let praca = 0, a = 0, om = 0, v0 = [S.b.vel.x, S.b.vel.y, S.b.vel.z], o0 = [S.b.angVel.x, S.b.angVel.y, S.b.angVel.z], obrot = 0, wJarzmie = 0, prowadzony = 0;
     const czas = S.do(() => {
       const v = [S.b.vel.x, S.b.vel.y, S.b.vel.z], q = [S.b.angVel.x, S.b.angVel.y, S.b.angVel.z];
       if (tor.prowadzi) {
         prowadzony++;
         if (prowadzony > 1) { a = Math.max(a, dl(v[0] - v0[0], v[1] - v0[1], v[2] - v0[2]) * 60); om = Math.max(om, dl(q[0] - o0[0], q[1] - o0[1], q[2] - o0[2]) * 60); }
-        obrot = Math.max(obrot, dl(...q));
+        obrot = Math.max(obrot, dl(...q)); praca = Math.max(praca, Math.abs(sc.sterDysz.pion), Math.abs(sc.sterDysz.bok));
         const m = tor.gdzie; if (m.s > 158.05 * T.o.krok && m.s < T.sStart - 200) wJarzmie = Math.max(wJarzmie, Math.abs(m.y));
         assert.equal(blokadaToru(sc, 'warp'), BLOKADA_TORU);
       }
@@ -65,7 +65,7 @@ for (const [okret, o] of [['custos', {}], ['custos', { s: -9000, y: 900, z: 700,
     assert.ok(a < 420, `przyspieszenie ${a.toFixed(0)} m/s²`); assert.ok(om < 1.2, `przyspieszenie kątowe ${om.toFixed(2)}`); assert.ok(obrot < .8, `obrót ${obrot.toFixed(2)} rad/s`);
     assert.ok(wJarzmie < 900 && prowadzony > 300, `w jarzmie ${wJarzmie.toFixed(0)} m od osi`);
     assert.equal(powerStateOf(S.g) === POWER_ON || powerStateOf(S.g) === 3, true); assert.ok(tor.uchwyt < .1);
-    S.do(() => S.faza() === 'gotowy', 6);
+    S.do(() => S.faza() === 'gotowy', 6); assert.ok(praca > .3 && praca <= 1, 'w dokowaniu widać dysze manewrowe'); assert.equal(Math.abs(sc.sterDysz.pion) + Math.abs(sc.sterDysz.bok) + Math.abs(sc.sterDysz.obrot), 0);
     assert.deepEqual([tor.stan, tor.uchwyt, powerStateOf(S.g), S.g.engineIgn.state], ['czeka', 1, POWER_OFF, 0]);
     const p = T.poza(T.sStart, 0, S.O.nad, {}), z = S.zero();
     assert.ok(dl(z[0] - p.x - d.x, z[1] - p.y - d.y, z[2] - p.z) < 1e-3, 'okręt leży dokładnie w miejscu postoju'); assert.ok(Math.abs(S.R[6]) < 1e-6 && Math.abs(S.R[7]) < 1e-6);

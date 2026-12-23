@@ -76,7 +76,7 @@ export function unies(sc, t) {
   t.kol.zwolnij(); t.prawo = null;
   t.zam = { faza: 'unosi', okret: g, poza: 0, czas: 0, od: { s: m.s, y: m.y, z: m.z, psi: m.psi, kat: m.kat, fi: m.fi }, p };
   p.s = m.s; p.y = m.y; p.z = m.z; p.psi = m.psi; p.kat = m.kat; p.fi = m.fi;
-  t.prowadzi = true;
+  t.prowadzi = true; t.zam.bylo = [p.s, p.y, p.z, p.psi];
 }
 
 /** Zaczyna prowadzenie z prawdziwego położenia i prędkości okrętu. */
@@ -84,7 +84,7 @@ function przejmij(sc, t) {
   const Z = t.zam, p = Z.p, g = sc.gracz, b = g.model.bodies[0], m = miejsceOkretu(t, g, t.gdzie), a = t.T.o.kat - m.s / t.T.o.r, c = Math.cos(a), n = Math.sin(a);
   p.s = m.s; p.y = m.y; p.z = m.z; p.psi = m.psi; p.kat = m.kat; p.fi = m.fi;
   p.vs = (b.vel.x * n - b.vel.y * c) * t.T.o.r / (t.T.o.r + m.y); p.vy = b.vel.x * c + b.vel.y * n; p.vz = b.vel.z; p.vpsi = b.angVel.z; p.vkat = p.vfi = 0;
-  Z.faza = 'naprowadza'; t.prowadzi = true;
+  Z.faza = 'naprowadza'; t.prowadzi = true; Z.bylo = [p.s, p.y, p.z, p.psi];
 }
 
 /** Cel naprowadzania: nad miejscem postoju, a dopóki okręt nie jest na osi toru — przed jarzmami. */
@@ -100,6 +100,16 @@ function lot(t, dt) {
   return Math.abs(p.s - slot) < 4 && Math.abs(p.y) < 4 && Math.abs(p.z - zCel) < 4 && Math.abs(p.vs) < 1 && Math.abs(p.vy) < 1 && Math.abs(p.vz) < 1 && Math.abs(p.psi) + Math.abs(p.kat) + Math.abs(p.fi) < .01;
 }
 export const wysokoscCzekania = (t) => t.T.os(t.T.sStart, t.pomoc).z + t.nad + (t.nad < 0 ? D.nadMaly : D.nad);
+
+/** Dysze manewrowe w obrazie: udziały −1…1 z przyspieszenia, które nadaje prowadzenie, w osiach kadłuba. */
+function dysze(Z, p, dt, wyj) {
+  const q = Z.bylo, v = [(p.s - q[0]) / dt, (p.y - q[1]) / dt, (p.z - q[2]) / dt, (p.psi - q[3]) / dt], u = (x) => Math.max(-1, Math.min(1, x)), d = wyj.dysze ??= { pion: 0, bok: 0, obrot: 0 };
+  if (q.length > 4) {
+    const as = (v[0] - q[4]) / dt, ay = (v[1] - q[5]) / dt;
+    d.pion = u((v[2] - q[6]) / dt / D.aZ); d.bok = u((ay * Math.cos(p.psi) - as * Math.sin(p.psi)) / D.aY); d.obrot = u((v[3] - q[7]) / dt / (D.aObrot * DEG));
+  } else d.pion = d.bok = d.obrot = 0;
+  Z.bylo = [p.s, p.y, p.z, p.psi, ...v];
+}
 
 /**
  * Krok zamówienia przed lotem gracza. Zwraca true, gdy stacja prowadzi okręt: `t.cel` to jego poza na koniec kroku. `osiadl(t)` woła
@@ -126,6 +136,7 @@ export function krokDokowania(sc, t, dt, osiadl) {
       t.zam = null; t.prowadzi = false; return false;
     }
   }
+  dysze(Z, p, dt, t.wyj);
   const a = T.o.kat - p.s / T.o.r, r = T.o.r + p.y, c = t.cel;
   c.x = t.x + r * Math.cos(a); c.y = t.y + r * Math.sin(a); c.z = t.z + p.z; c.kurs = a - Math.PI / 2 + p.psi; c.kat = p.kat; c.fi = p.fi;
   return true;

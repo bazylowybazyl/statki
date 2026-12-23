@@ -306,7 +306,7 @@ export function krokToru(sc, dt) {
     t.osiada = sc.gracz;
     if (!krokDokowania(sc, t, dt, osiada)) return null;
     if (sc.naped) pilnujNapedu(sc.naped, sc.gracz, dt);
-    if (!t.stan) { t.zam.wPowietrzu = true; return prowadz(sc, t, dt); }
+    if (!t.stan) { t.zam.wPowietrzu = true; prowadz(sc, t, dt).lot = powerAllowsEngines(sc.gracz); return t.wyj; }
   }
   if (!t.trzyma) {
     t.odjazd += dt;
@@ -329,13 +329,13 @@ export function krokToru(sc, dt) {
     return null;
   }
   if (sc.naped) pilnujNapedu(sc.naped, g, dt);
-  if (t.kol && uchwytyStacji(sc, t, dt)) { krokDokowania(sc, t, dt, osiada); t.zam.wPowietrzu = true; return prowadz(sc, t, dt); }
+  if (t.kol && uchwytyStacji(sc, t, dt)) { krokDokowania(sc, t, dt, osiada); t.zam.wPowietrzu = true; prowadz(sc, t, dt).lot = true; return t.wyj; }
   const v0 = t.v;
   jazda(t, dt);
   t.a = (t.v - v0) / dt;      // przyspieszenie z kroku: czyta je efekt pędu na stronie
   if (t.zgaszony && (t.stan === 'puszcza' || t.stan === 'jedzie' && !t.hamuje && t.v > 0 && t.zostalo <= P.rozruch)) obudz(t);
 
-  poza(t, t.s); t.cel.fi = 0;
+  poza(t, t.s); t.cel.fi = 0; t.wyj.lot = false;
   return prowadz(sc, t, dt);
 }
 
@@ -361,5 +361,11 @@ function prowadz(sc, t, dt) {
   return o;
 }
 
-/** Obrót ciała z prowadzenia toru, zamiast regulatora dysz (`obrocKadlub`): pochylenie na rampie idzie za szyną. */
-export function obrotToru(b, wyj) { b.angVel.x = wyj.wx; b.angVel.y = wyj.wy; b.angVel.z = wyj.omega; }
+/**
+ * Obrót ciała z prowadzenia toru, zamiast regulatora dysz (`obrocKadlub`): pochylenie na rampie idzie za szyną. `ster` — ster dysz obrazu:
+ * na platformie dysze milczą, a gdy stacja prowadzi włączony okręt, pracują jak przy zwykłym manewrze.
+ */
+export function obrotToru(b, wyj, ster = null) {
+  b.angVel.x = wyj.wx; b.angVel.y = wyj.wy; b.angVel.z = wyj.omega;
+  if (ster && wyj.lot) { ster.pion = wyj.dysze.pion; ster.bok = wyj.dysze.bok; ster.obrot = wyj.dysze.obrot; }
+}

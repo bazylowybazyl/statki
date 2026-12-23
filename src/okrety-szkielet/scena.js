@@ -842,7 +842,7 @@ export class ScenaSzkieletu {
       const dz = b.pos.z - (this.zStartu ?? b.pos.z), G = LOT_3D.granicaZ;
       // przy planecie z pierścieniami okręt lata na dowolnej wysokości: dysk sięga setek km od płaszczyzny gry
       if (!nap?.kinematyka && !nap?.stery && !this.pierscienie?.wPoblizu(b.pos) && ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0))) { b.vel.z = 0; s.vz = 0; }
-      if (nap?.tor) obrotToru(b, nap);
+      if (nap?.tor) obrotToru(b, nap, this.sterDysz);
       else if (sterowanie) { obrocKadlub(s,b,LOT_3D.poziomuj,DT,null,this.gracz.model.D._refreshRot(b)); this._dyszeObrotu(s); }
       }
       // integrate w silniku belek tłumi wszystkie trzy składowe. Przy
