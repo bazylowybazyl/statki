@@ -18,7 +18,7 @@ const V_WIELKI = [[160, 9], [200, 13], [260, 22], [740, 24], [830, 15], [858, 11
 /**
  * Pasy: `y` — oś (planeta −), `z` — wysokość nad osią pasów, `zwrot` (+1 z lotem), odcinek [przęsła], prędkości, `rytm` — ile sekund trwa
  * jeden wzór, `sznury` — [chwila, ile statków, odstęp s] we wzorze, `sklad` — kolejne rodzaje. `ustepuje` — co który statek jedzie
- * pasem gracza i zjeżdża na swoje miejsce w tym pasie, gdy gracz się zbliża. Pasy z `nowy` istnieją tylko na trasie z rozjazdami.
+ * pasem gracza i zjeżdża na swoje miejsce w tym pasie, gdy gracz się zbliża; `zjezdza` — co który jedzie łącznicami przez dworce (`lacznice21.js`). Pasy z `nowy` istnieją tylko na trasie z rozjazdami.
  */
 export const PASY_RUCHU = Object.freeze({
   wewnetrzny: Object.freeze({ y: -1550, z: 0, zwrot: 1, od: WYRZUTNIA, do: DO, v: V_Z_LOTEM, rytm: 9, ustepuje: 3, wielki: false, nowy: false,
@@ -27,7 +27,7 @@ export const PASY_RUCHU = Object.freeze({
     sznury: [[0, 6, .22], [2.6, 4, .24], [4.9, 7, .21], [7.7, 3, .26], [9.3, 5, .22]], sklad: ['liniowiec', 'jacht', 'jacht', 'fregata', 'liniowiec', 'jacht', 'kurier', 'niszczyciel'] }),
   maly: Object.freeze({ y: Y_MALY, z: 0, zwrot: -1, od: BRAMA, do: KLIF, v: V_POD_PRAD, rytm: 13, wielki: false, nowy: true,
     sznury: [[.4, 5, .24], [2.3, 8, .2], [5.2, 4, .25], [7.0, 7, .21], [9.6, 3, .3], [11.2, 6, .22]], sklad: ['jacht', 'kurier', 'jacht', 'liniowiec', 'jacht', 'niszczyciel', 'liniowiec', 'kurier', 'fregata'] }),
-  dolny: Object.freeze({ y: Y_DOLNY, z: Z_DOLNY, zwrot: 1, od: BRAMA, do: KLIF, v: V_SZYBKI, rytm: 8, wielki: false, nowy: true,
+  dolny: Object.freeze({ y: Y_DOLNY, z: Z_DOLNY, zwrot: 1, od: BRAMA, do: KLIF, v: V_SZYBKI, rytm: 8, zjezdza: 3, wielki: false, nowy: true,
     sznury: [[0, 4, .12], [1.4, 2, .14], [2.5, 6, .11], [4.4, 3, .13], [5.8, 5, .12]], sklad: ['kurier', 'kurier', 'jacht', 'fregata', 'kurier', 'jacht'] }),
   powrotny: Object.freeze({ y: Y_POWROTU, z: 0, zwrot: -1, od: BRAMA, do: KLIF, v: V_WIELKI, rytm: 17, wielki: true, nowy: true,
     sznury: [[0, 3, .42], [3.4, 2, .5], [6.1, 4, .4], [9.8, 1, 0], [11.6, 3, .45], [14.6, 2, .48]], sklad: ['atlas', 'frachtowiec', 'pancernik', 'frachtowiec', 'aquila', 'frachtowiec', 'atlas'] })
@@ -55,7 +55,7 @@ export function utworzRuch21(K, { nowe = false } = {}) {
     }
     for (let i = 1; i <= n; i++) T[i] = T[i - 1] + K * (1 / V[i - 1] + 1 / V[i]) / 2;
     const slot = []; let nr = 0;
-    for (const [t, ile, co] of P.sznury) for (let k = 0; k < ile; k++, nr++) slot.push({ t: t + k * co, rodzaj: P.sklad[nr % P.sklad.length], ustepuje: !!P.ustepuje && nr % P.ustepuje === 1 });
+    for (const [t, ile, co] of P.sznury) for (let k = 0; k < ile; k++, nr++) slot.push({ t: t + k * co, rodzaj: P.sklad[nr % P.sklad.length], ustepuje: !!P.ustepuje && nr % P.ustepuje === 1, zjezdza: !!P.zjezdza && nr % P.zjezdza === 0 });
     pasy[nazwa] = { ...P, nazwa, n, V, T, slot, s0: P.od * K, s1: P.do * K, calosc: T[n] };
   }
 

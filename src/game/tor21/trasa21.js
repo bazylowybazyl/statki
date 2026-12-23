@@ -12,6 +12,7 @@
 // inaczej dalej obwodem) i pierwszeństwo (`priorytet`: false — jedzie tempem zwykłego ruchu).
 import { rozwiniecie21 } from '../ringStocznia/dzielnice21.js';
 import { LUKI, utworzObwod } from './obwod21.js';
+import { utworzLacznice } from './lacznice21.js';
 import { PAS_GRACZA, PASY_RUCHU, utworzRuch21 } from './ruch21.js';
 
 export const Z_TORU = -3600;
@@ -185,5 +186,5 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
   }
 
   return Object.freeze({ o, start, sStart, sA, sB, sZejscia: sA + ZEJSCIE, sRampy, sKorony, os, poza, limit, nastepnyKop, krok, czasPrzejazdu, koniecJazdy, sRingu,
-    ruch, obwod: O, sRozjazdu, przeslo: (s) => Math.floor(sRingu(s) / K), srodek: (n) => (n + .5) * K });
+    ruch, obwod: O, lacznice: O ? utworzLacznice(K) : null, sRozjazdu, przeslo: (s) => Math.floor(sRingu(s) / K), srodek: (n) => (n + .5) * K });
 }

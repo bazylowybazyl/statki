@@ -150,7 +150,11 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
         // tak samo dalej sięga lekkie otoczenie (`zasieg` z liczby trójkątów, Struna ma ich 9 tys.)
         const szyny = c.rodzaj === 'szyny'; D.a = szyny ? PROGI_TORU.szyny * PR.q : Math.min(PROGI_TORU.szyny * PR.q, a * c.zasieg); D.b = szyny ? Math.min(wP, 90000) : Math.min(b, wP); D.c = p.tunel ? NIC : w; poziomy(c);
         // drzewa jadą z pełnym modelem: ten sam próg, ich miejsca leżą w buforze [R.od, R.od + R.ile)
-        if (c.drzewa && n0 < D.a * (1 + P)) { R.od = c.drzewa[0]; R.ile = c.drzewa[1]; D.od = 0; D.po = D.a; dopisz(L.drzewa); stan.trojkaty += 2 * c.drzewa[1]; stan.drzewa += c.drzewa[1]; }
+        if (c.drzewa && n0 < D.a * (1 + P)) {
+          D.od = 0; D.po = D.a; stan.trojkaty += 2 * c.drzewa[1]; stan.drzewa += c.drzewa[1];
+          if (!c.bloki) { R.od = c.drzewa[0]; R.ile = c.drzewa[1]; dopisz(L.drzewa); }
+          else { const x = R.x, y = R.y, z = R.z; for (let j = 0; j < c.bloki.length; j++) { const w = c.bloki[j]; R.x = x + w[3] * p.c; R.y = y + w[3] * p.t; R.z = z + w[4]; R.od = c.drzewa[0] + w[0]; R.ile = w[1]; dopisz(L.drzewa); } R.x = x; R.y = y; R.z = z; }      // daleko od osi: bloki z własnym początkiem
+        }
         D.od = 0; if (c.szklo && n0 < PROGI_TORU.szklo * PR.q) { D.po = PROGI_TORU.szklo * PR.q; dopisz(c.lSzklo); stan.trojkaty += c.szklo; }
         if (c.ekrany && n0 < b) { D.po = NIC; dopisz(c.lEkrany); }
       }
@@ -255,11 +259,12 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
   const wzory = Object.fromEntries(RODZAJE.map((n) => { const z = czesci.get('platforma-' + n) ?? null, w = czesci.get(`platforma-${n}-pod-prad`) ?? null, st = czesci.get('statek-' + n) ?? null, c = z ?? w, dl = c ? c.pudlo[3] - c.pudlo[0] : 640;
     return [n, c && st ? { z, w, st, dl, promien: Math.max(320, dl * .55), skala: Math.max(1, Math.min(3.4, dl / 640)), nad: opis.statki[n]?.nad_osia ?? 0, pod: DNO_DUZEJ - c.pudlo[2], polowa: c.polowa, moc: STATKI_WIELKIE.includes(n) ? 'atlas' : 'mala', dziob: opis.statki[n]?.hi[0] ?? dl / 2, rufa: opis.statki[n]?.lo[0] ?? -dl / 2, szer: opis.statki[n]?.hi[1] ?? 60, wys: (opis.statki[n]?.hi[2] ?? 80) } : null]; }));
   const pojazdy = []; let ile = 0, pasTeraz = null, pierwszenstwo = true, wolnyPowrot = false; const BIEG = { s: .5, czas: .5 };
-  const wolny = () => pojazdy[ile] ?? (pojazdy[ile] = { s: 0, zwrot: 1, y: 0, dol: 0, rodzaj: '', v: 0, x: 0, py: 0, z: 0, c: 1, t: 0, d: 0, zjazd: 1, pas: null, wzor: null, widac: false });
-  const { WE, WY, ZJ } = trasa.ruch;
+  const wolny = () => pojazdy[ile] ?? (pojazdy[ile] = { s: 0, zwrot: 1, y: 0, dol: 0, rodzaj: '', v: 0, x: 0, py: 0, z: 0, c: 1, t: 0, d: 0, zjazd: 1, kat: .5, skos: .5, lacznica: -1, pas: null, wzor: null, widac: false });
+  const { WE, WY, ZJ } = trasa.ruch, LA_ = trasa.lacznice ?? null;
   function zapisz(i, granica) {
     const P = pasTeraz, k = P.slot[WY[i * POLA_RUCHU + 2]], w = wzory[k.rodzaj]; if (!w || WY[i * POLA_RUCHU] > granica) return;
-    const q = wolny(); q.s = WY[i * POLA_RUCHU]; q.rodzaj = k.rodzaj; q.wzor = w; q.zwrot = P.zwrot; q.v = WY[i * POLA_RUCHU + 1]; q.pas = P; q.y = P.y; q.dol = P.z; q.zjazd = 1; ile++;
+    const q = wolny(); q.s = WY[i * POLA_RUCHU]; q.rodzaj = k.rodzaj; q.wzor = w; q.zwrot = P.zwrot; q.v = WY[i * POLA_RUCHU + 1]; q.pas = P; q.y = P.y; q.dol = P.z; q.zjazd = 1; q.kat = q.skos = 0; q.lacznica = -1; ile++;
+    if (k.zjezdza && LA_) { const w_ = LA_.R; w_[0] = q.s; if ((q.lacznica = LA_.gdzie()) >= 0) { q.y = w_[1]; q.dol = w_[2]; q.skos = w_[3]; q.kat = w_[4]; } }
     if (k.ustepuje && !(E.wTunelu || E.naRampie)) { ZJ[0] = q.s; ZJ[1] = q.s - BIEG.s; trasa.ruch.ustap(pierwszenstwo); const z = q.zjazd = ZJ[2]; if (z < 1) { q.y = P.y * z; q.dol = w.pod * (1 - z) + USTEPOWANIE.unosi * Math.sin(Math.PI * z); } }
   }
   function ruch(czas) {
@@ -274,7 +279,7 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
       const tunel = p.s > sTunelu; p.widac = (tunel ? E.wTunelu || E.portal || E.naRampie && Math.abs(p.s - E.s) < 15000 : !(E.naRampie || E.wTunelu && E.s > sTunelu + 90000)) && p.d < Z;
       D.x = dx; D.y = dy; D.z = dz; if (!p.widac || !wKadrze(w.promien + 100)) continue;
       const n = nrPrzesla(p.s), pr = przesla[Math.max(0, Math.min(przesla.length - 1, n))];
-      R.x = p.x - E.x0; R.y = p.py - E.y0; R.z = p.z; R.s = p.s - E.s0; R.kat = 0; R.warstwa = pr.cien; R.xp = p.s - pr.s; R.skala = 1; R.tryb = 0; R.bok = Math.abs(p.y) < 2 ? 2 : p.y; R.kurs = a - Math.PI / 2;      // bok 0 to platforma gracza z ruchomymi palcami
+      R.x = p.x - E.x0; R.y = p.py - E.y0; R.z = p.z; R.s = p.s - E.s0; R.kat = p.kat; R.warstwa = pr.cien; R.xp = p.s - pr.s; R.skala = 1; R.tryb = 0; R.bok = Math.abs(p.y) < 2 ? 2 : p.y; R.kurs = a - Math.PI / 2 + p.skos;      // bok 0 to platforma gracza z ruchomymi palcami
       const Q = PR.q * PROGI_TORU.statek * w.skala, S = PR.q * PROGI_TORU.statekSredni * w.skala; D.min = Math.max(0, p.d - w.promien); D.max = p.d + w.promien; stan.pojazdy++;
       R.rodzaj = RODZAJ.platforma + pr.swiatla; D.a = Q; D.b = S; D.c = Z; poziomy(p.zwrot > 0 ? w.z ?? w.w : w.w ?? w.z);
       // pod prąd statek stoi obrócony, a jego oś trafia na tę samą stronę pasa
@@ -351,11 +356,21 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
     // na pasie powrotnym leży ta sama szyna co dla reszty ruchu, a gracz jedzie nią pod prąd drogi ringu
     if (u > trasa.obwod.uPowrotu - dal && u < trasa.obwod.uZjazdu + dal) { NAP.s = trasa.obwod.naRing(u); falaPowrotu(NAP, polowa, m, 0, true); }
   }
+  /** Fala pod statkiem na łącznicy: szyna tego przęsła i sąsiednich. */
+  function falaLacznicy(p, polowa, m) {
+    const dal = polowa * F.polowa + Math.max(m.tyl, m.przod) * F.koniec + 1000; W.polowa = polowa;
+    for (let i = LUK.odLacznic; i < LUK.elementy.length; i++) {
+      const e = LUK.elementy[i]; if (e.lacznica !== p.lacznica || !e.szyna || Math.abs(e.s - p.s) > dal) continue; D.x = e.x - E.x; D.y = e.y - E.y; D.z = e.z - E.z; if (!wKadrze(1200)) continue;
+      const l = L.swiatlo, g = e.szyna.dodatki.fala; if (l.ile >= l.max) { l.brak++; return; }
+      const d = l.d; let k = l.ile++ * POLA; d[k] = e.x - E.x0; d[++k] = e.y - E.y0; d[++k] = e.z; d[++k] = e.kurs; d[++k] = e.u - uGracza0 + DROGA_OBWODU; d[++k] = p.s - e.s; d[++k] = polowa; d[++k] = m.tyl;
+      d[++k] = g[0]; d[++k] = g[1]; d[++k] = m.przod; d[++k] = m.pelna; d[++k] = 1; d[++k] = e.tryb; d[++k] = 1; d[++k] = 0; stan.trojkaty += g[1] / 3;
+    }
+  }
   const NAP = { s: .5 };
   function swiatla21(G) {
     for (let i = 0; i < ile; i++) {
       const p = pojazdy[i]; if (!p.widac || p.d > 60000 * PR.q * Math.min(1.5, p.wzor.skala)) continue; const w = p.wzor, m = F.moc[w.moc], P = p.pas;
-      if (P.nowy) falaPojazdu(p, w.polowa, m, P.wielki ? 0 : P.z ? 1 : .5, true, P.zwrot < 0);
+      if (p.lacznica >= 0) falaLacznicy(p, w.polowa, m); else if (P.nowy) falaPojazdu(p, w.polowa, m, P.wielki ? 0 : P.z ? 1 : .5, true, P.zwrot < 0);
       else if (p.zjazd > .5) falaPojazdu(p, w.polowa, m, P.zwrot > 0 ? .5 : 1); else falaCudza(p, w.polowa, m);
     }
     if (G.swieci && naObwodzie(G.s)) falaObwodu(G, FALA_GRACZA, MOC_GRACZA);

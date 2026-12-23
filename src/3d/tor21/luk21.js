@@ -6,6 +6,7 @@
 // ułamek metra, więc sąsiednie przęsła schodzą się bez uskoku.
 import { S_OBWODU, Z_TORU } from '../../game/tor21/trasa21.js';
 import { IGLICA } from '../../game/tor21/obwod21.js';
+import { RAMIE_PRZESEL } from '../../game/tor21/lacznice21.js';
 import { TRYB } from './rozklad21.js';
 
 const L = 1892, H = 700;
@@ -13,6 +14,8 @@ const L = 1892, H = 700;
 export const MIEJSCE_GRACZA = 0, STALE_MIEJSCA = 1;
 /** Droga na obwodzie zapisana dla karty: zaczyna się daleko od dróg na ringu, więc światło platformy nie trafi na obcą szynę. */
 export const DROGA_OBWODU = 3e6;
+/** Droga przęseł łącznic: jeszcze dalej, żeby światło platformy gracza nigdy do nich nie trafiło (numer przęsła zostaje w `s`). */
+const DROGA_LACZNIC = 4e6;
 
 /** Lustro `ustawienie` dla miejsca na obwodzie: punkt części → metry względem środka ringu. `m` — { x, y, z, kurs, kat, roll, skret, ky, kz }. */
 export function wygnijPunkt(m, p, wy = [0, 0, 0]) {
@@ -23,7 +26,7 @@ export function wygnijPunkt(m, p, wy = [0, 0, 0]) {
 
 /**
  * Miejsca przęseł obwodu. `opis.obwod` z zestawu: `luk` — części kolejnych przęseł łuku (wzór na `luk.length` przęseł), `zjazd` — części zjazdu
- * liczone od końca, `podpora` — słup pod zjazdem. Bez opisu (stary zestaw) albo bez obwodu w trasie lista jest pusta.
+ * liczone od końca, `podpora` — słup pod zjazdem, `lacznice` — [{ srodek, przesla }], przęsła od −23 do 23 licząc od dworca. Bez opisu (stary zestaw) albo bez obwodu w trasie lista jest pusta.
  */
 export function utworzLuk({ trasa, opis, czesci }) {
   const O = trasa.obwod, wzor = opis.obwod, elementy = [], K = trasa.o.krok;
@@ -31,19 +34,26 @@ export function utworzLuk({ trasa, opis, czesci }) {
     const ile = Math.round(O.uPowrotu / K), dl = O.uPowrotu / ile, n = wzor.luk.length;
     for (let i = 0; i < ile; i++) elementy.push({ u: (i + .5) * dl, skala: dl / K, ids: wzor.luk[i < ile / 2 ? i : n - ile + i], zjazd: false });
     const ile2 = Math.floor((O.koniec - O.uZjazdu) / K), m = wzor.zjazd.length; for (let i = 0; i < ile2; i++) elementy.push({ u: O.koniec - (i + .5) * K, skala: 1, ids: wzor.zjazd[Math.min(i, m - 1)], zjazd: true });
+    for (const q of wzor.lacznice ?? []) { const nr = trasa.lacznice.srodki.findIndex((c) => Math.abs(c - (q.srodek + .5) * K) < 1); if (nr >= 0) for (let k = -RAMIE_PRZESEL; k <= RAMIE_PRZESEL; k++) elementy.push({ u: DROGA_LACZNIC + (q.srodek + .5 + k) * K, skala: 1, ids: q.przesla[k + RAMIE_PRZESEL], zjazd: false, lacznica: nr, s: (q.srodek + .5 + k) * K }); }
   }
   const bufor = new Float32Array(8 * (STALE_MIEJSCA + elementy.length)), A = {}, B = {}, C = {}, os = (p) => { const c = Math.cos(p.kurs), s = Math.sin(p.kurs), ck = Math.cos(p.kat), sk = Math.sin(p.kat), cr = Math.cos(p.przechyl), sr = Math.sin(p.przechyl), l = [-s, c, 0], g = [-c * sk, -s * sk, ck]; return { l: l.map((v, i) => v * cr + g[i] * sr), g: g.map((v, i) => v * cr - l[i] * sr) }; };
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  /** Poza łącznicy w drodze ringu `s`, w tych samych polach co `O.poza`; szyna leży płasko, bez przechyłu. */
+  function pozaLacznicy(s, wy) {
+    const w = trasa.lacznice, o = trasa.o, R = w.R; R[0] = s; w.gdzie(); const a = o.kat - s / o.r, r = o.r + R[1], x = Math.sqrt(1 + R[3] * R[3]);
+    wy.x = r * Math.cos(a); wy.y = r * Math.sin(a); wy.z = Z_TORU + R[2]; wy.kurs = a - Math.PI / 2 + Math.atan(R[3]); wy.kat = Math.atan(R[4] / x); wy.przechyl = 0; return wy;
+  }
   function ustaw(e, a) {
-    const u = Math.max(H, Math.min(O.koniec - H, e.u)), P = O.poza(u, 0, 0, A, a), p = O.poza(u - H, 0, 0, B, a), q = O.poza(u + H, 0, 0, C, a), o = os(P), op = os(p), oq = os(q), k = [q.x - 2 * P.x + p.x, q.y - 2 * P.y + p.y, q.z - 2 * P.z + p.z].map((v) => v / (H * H)), S = O.poza(e.u, 0, 0, A, a);
+    const boczna = e.lacznica !== undefined, u = boczna ? e.s : Math.max(H, Math.min(O.koniec - H, e.u)), poza = boczna ? (v, wy) => pozaLacznicy(v, wy) : (v, wy) => O.poza(v, 0, 0, wy, a), P = poza(u, A), p = poza(u - H, B), q = poza(u + H, C), o = os(P), op = os(p), oq = os(q), k = [q.x - 2 * P.x + p.x, q.y - 2 * P.y + p.y, q.z - 2 * P.z + p.z].map((v) => v / (H * H)), S = poza(boczna ? u : e.u, A);
     e.x = S.x; e.y = S.y; e.z = S.z; e.kurs = S.kurs; e.kat = S.kat; e.roll = S.przechyl; e.ky = dot(k, o.l); e.kz = dot(k, o.g); e.skret = (Math.asin(dot(oq.l, o.g)) - Math.asin(dot(op.l, o.g))) / (2 * H);
     wpisz(e.miejsce, e);
   }
   function wpisz(i, e) { const o = i * 8; bufor[o] = e.roll; bufor[o + 1] = e.skret; bufor[o + 2] = e.ky; bufor[o + 3] = e.kz; bufor[o + 4] = e.kat; }
   elementy.forEach((e, i) => {
-    e.miejsce = STALE_MIEJSCA + i; e.tryb = TRYB.wiraz + e.miejsce; e.czesci = e.ids.map((id) => czesci.get(id)).filter(Boolean); e.iglica = !e.zjazd && e.u - K / 2 < IGLICA;
+    e.miejsce = STALE_MIEJSCA + i; e.tryb = TRYB.wiraz + e.miejsce; e.czesci = e.ids.map((id) => czesci.get(id)).filter(Boolean); e.iglica = !e.zjazd && e.lacznica === undefined && e.u - K / 2 < IGLICA;
     e.szyna = e.czesci.find((c) => c.dodatki?.fala) ?? null; e.pudlo = [-L / 2, -500, -900, L / 2, 500, 500]; for (const c of e.czesci) for (let k = 0; k < 3; k++) { e.pudlo[k] = Math.min(e.pudlo[k], c.pudlo[k]); e.pudlo[k + 3] = Math.max(e.pudlo[k + 3], c.pudlo[k + 3]); }
-    e.promien = Math.hypot(L / 2, Math.max(-e.pudlo[1], e.pudlo[4]), Math.max(-e.pudlo[2], e.pudlo[5])); ustaw(e, 1);
+    e.promien = Math.hypot(L / 2, Math.max(-e.pudlo[1], e.pudlo[4]), Math.max(-e.pudlo[2], e.pudlo[5])); if (e.lacznica !== undefined) { const R = trasa.lacznice.R; R[0] = e.s; trasa.lacznice.gdzie(); e.skala = Math.sqrt((1 + R[1] / trasa.o.r) ** 2 + R[3] * R[3] + R[4] * R[4]); }      // skos wydłuża przęsło
+    ustaw(e, 1);
   });
   // Słupy zjazdu: od wręgi pod pasem powrotnym do brzucha szyny, co przęsło, póki jest pod nią dość miejsca.
   const slupy = [], slup = wzor?.podpora && czesci.get(wzor.podpora.czesc);
@@ -58,5 +68,5 @@ export function utworzLuk({ trasa, opis, czesci }) {
   }
   /** Platforma gracza na obwodzie: sztywna, więc niesie sam przechył i pochylenie. */
   function gracz(kat, roll) { bufor[MIEJSCE_GRACZA * 8] = roll; bufor[MIEJSCE_GRACZA * 8 + 4] = kat; }
-  return { elementy, slupy, bufor, iglica, gracz, get podniesiona() { return podniesiona; }, ileIglicy: elementy.filter((e) => e.iglica).length, droga: (s, s0) => s - s0 + DROGA_OBWODU, S_OBWODU };
+  return { elementy, slupy, bufor, iglica, gracz, get podniesiona() { return podniesiona; }, ileIglicy: elementy.filter((e) => e.iglica).length, odLacznic: elementy.findIndex((e) => e.lacznica !== undefined) < 0 ? elementy.length : elementy.findIndex((e) => e.lacznica !== undefined), droga: (s, s0) => s - s0 + DROGA_OBWODU, S_OBWODU };
 }

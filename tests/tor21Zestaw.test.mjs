@@ -61,7 +61,7 @@ test('Tor 21, zestaw: budżety trójkątów przęseł, platform i rampy z kontra
   const suma = (lista, p) => lista.reduce((s, id) => s + (Z.czesci[id].poziomy[p]?.trojkaty ?? 0) + (p < 2 ? Z.czesci[id].szklo?.[p].trojkaty ?? 0 : 0) + (Z.czesci[id].ekrany ?? []).reduce((q, e) => q + e.trojkaty, 0), 0);
   const LIMIT = { przeslo: [60000, 6000, 300], wyroznione: [90000, 8000, 400], tunel: [40000, 5000, 300], rampa: [40000, 5000, 300] };
   // pasy od planety: szyny i to, co je niesie, razem jak jedno przęsło otoczenia
-  for (const n of Object.keys(Z.przesla)) { const l = dodatkowe(n); for (let p = 0; p < 3; p++) assert.ok(suma(l, p) <= [45000, 8000, 500][p], `przęsło ${n}, dodatkowe pasy, poziom ${p}: ${suma(l, p)}`); }
+  for (const n of Object.keys(Z.przesla)) { const l = dodatkowe(n); for (let p = 0; p < 3; p++) assert.ok(suma(l, p) <= [45000, 9500, 560][p], `przęsło ${n}, dodatkowe pasy, poziom ${p}: ${suma(l, p)}`); }
   for (const n of Object.keys(Z.przesla)) {
     const lista = glowne(n);
     // zejście: uproszczone poziomy całego przęsła wozi jego konstrukcja, reszta części ma tylko pełny; wyrzutnia stoi dwa razy
@@ -154,7 +154,8 @@ test('Tor 21, zestaw: poziom średni ma obrys i jasność pełnego w granicy kil
 
 test('Tor 21, zestaw: rozmiar plików i nic poza opisem', () => {
   const pliki = fs.readdirSync(ZESTAW), znane = new Set(['tor21.json', 'drzewa.bin', ...ids.flatMap((id) => Z.czesci[id].poziomy.map((p) => p.plik))]); assert.deepEqual(pliki.filter((f) => !znane.has(f)), []);
-  const mb = pliki.reduce((s, f) => s + fs.statSync(path.join(ZESTAW, f)).size, 0) / 1048576; assert.ok(mb < 60, `${mb} MB`);
+  const waga = (l) => l.reduce((s, f) => s + fs.statSync(path.join(ZESTAW, f)).size, 0) / 1048576, mb = waga(pliki), bez = waga(pliki.filter((f) => !Z.czesci[f.replace('.glb', '')]?.obwod));
+  assert.ok(bez < 60 && mb < 75, `${bez} MB bez rozjazdów, ${mb} MB razem`);
 });
 
 test('Tor 21, eksport: druga strona powstaje dla arkusza, a zamknięta bryła zostaje bez zmian', () => {

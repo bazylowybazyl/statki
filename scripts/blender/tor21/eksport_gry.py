@@ -502,6 +502,20 @@ def obwod_gry(opis):
         k = WB.odmiana(i, ile); luk.append(['wiraz-szyna', *([f'wiraz-{nazwa_pliku(k)}'] if k is not None else [])])
     for k in WB.ODMIANY: czesc(f'wiraz-{nazwa_pliku(k)}', WB.ODMIANY[k], 'wiraz')
     opis['obwod'] = dict(luk=luk, zjazd=[['wiraz-szyna']])
+    # łącznice dolnego pasa: szyna małego pasa w osi części, dźwigar i dworce z `lacznice_bryly.py`
+    import lacznice
+    try: import lacznice_bryly as LB
+    except ModuleNotFoundError: LB = None
+    if chce('lacznica', 'lacznica-szyna'):
+        ws = warstwy_z([lacznice.szyna()]); W_ = szyny.Y_WEWN; ws['fala'] = pas_fali(przesuniete(paski('W', szyny.CEWKI_ODKRYTE, A, B), -W_), 1)
+        for p in (1, 2): ws[f'poziom{p}'] = przesuniete(warstwy_z([szyny_z_przekroju(p, None, 'W', A, B)])['bryla'], -W_)
+        zapisz('lacznica-szyna', ws, modul='szyny', odmiana='lacznica', rodzaj='szyny', dlugosc=B - A, podzialka=szyny.L / szyny.CEWKI_ODKRYTE, **dodatek)
+    N_ = lacznice.RAMIE_PRZESEL; opis['obwod']['lacznice'] = []
+    for c in lacznice.LACZNICE:
+        klucze = [LB.odmiana(c, k) if LB else None for k in range(-N_, N_ + 1)]
+        opis['obwod']['lacznice'].append(dict(srodek=c, przesla=[['lacznica-szyna', *([f'lacznica-{nazwa_pliku(k)}'] if k is not None else [])] for k in klucze]))
+    if LB:
+        for k in LB.ODMIANY: czesc(f'lacznica-{nazwa_pliku(k)}', LB.ODMIANY[k], 'lacznica')
     if hasattr(WB, 'slup'): czesc('zjazd-slup', WB.slup, 'zjazd', 'rampa'); opis['obwod']['podpora'] = dict(czesc='zjazd-slup', gora=735, dol=-1000, najnizszy=150)
 
 

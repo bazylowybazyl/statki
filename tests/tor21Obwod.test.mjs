@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { planOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 import { wymiaryStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
-import { IGLICA, PRZECHYL, Y_POWROTU } from '../src/game/tor21/obwod21.js';
+import { LACZNICA, LACZNICE, RAMIE_PRZESEL } from '../src/game/tor21/lacznice21.js';
+import { IGLICA, PRZECHYL, Y_DOLNY, Y_POWROTU, Z_DOLNY } from '../src/game/tor21/obwod21.js';
+import { PRZERWA_21 } from '../src/game/tor21/przerwa21.js';
 import { PAS_GRACZA, PASY_RUCHU, USTEPOWANIE } from '../src/game/tor21/ruch21.js';
 import { RUCH_OBWODU, RUCH_TORU, S_OBWODU, Z_TORU, naObwodzie, utworzTrase21 } from '../src/game/tor21/trasa21.js';
 import { STALE_MIEJSCA, utworzLuk, wygnijPunkt } from '../src/3d/tor21/luk21.js';
@@ -19,6 +21,11 @@ import { utworzNapedSceny } from '../src/okrety-szkielet/naped/wpiecie.js';
 const DEG = Math.PI / 180, dl = Math.hypot, M = wymiaryStoczni(undefined, 'C');
 const plan = (R, x = 0, y = 0) => planOrbity21({ R, x, y }, { x: 1.5e8, y: 9.5e6, R: 7e6 }, M);
 const PLANETY = [['Planeta 21', 5675000], ['Ziemia', 6371000]];
+
+test('łącznice mają w Blenderze (lacznice.py) te same liczby co w grze', () => {
+  const t = readFileSync('scripts/blender/tor21/koncepcje/trasa/lacznice.py', 'utf8'), L = LACZNICA; assert.ok(t.includes(`LACZNICE = (${LACZNICE.join(', ')})`) && t.includes(`RAMIE_PRZESEL = ${RAMIE_PRZESEL}`));
+  assert.deepEqual(/^RAMIE, PROSTO, BOK, GORA, NAD = (.+)$/m.exec(t)[1].split(', ').map(Number), [L.ramie, L.prosto, L.bok, L.gora, L.nad]);
+});
 
 test('obwód zgadza się z rachunkiem z Blendera (obwod.py), więc szyny leżą pod okrętem', () => {
   const O = utworzTrase21(plan(5675000).orbita, { rozjazdy: true }).obwod;      // R ringu 6025 km jak w scenach Blendera
@@ -91,6 +98,21 @@ for (const [nazwa, R] of PLANETY) {
     const Z = T.ruch.zjechal, s = 400 * o.krok; assert.ok(T.ruch.pasy.wewnetrzny.slot.some((q) => q.ustepuje));
     assert.equal(Z(s, USTEPOWANIE.zaczyna + 1), 0); assert.equal(Z(s, USTEPOWANIE.wolny - 1), 1); assert.equal(Z(s, 0), 1); assert.equal(Z(s, -USTEPOWANIE.wrocil - 1), 0); assert.equal(Z(s, 5000, false), 0, 'bez pierwszeństwa nikt nie zjeżdża');
     assert.equal(Z(PAS_GRACZA.od * o.krok, 1e6), 1); assert.equal(Z(PAS_GRACZA.do * o.krok, 1e6), 1); assert.equal(Z(s, NaN), 0);
+  });
+
+  test(`${nazwa}: łącznice odchodzą z dolnego pasa do dworców i wracają, a statki jadą nimi bez skoku`, () => {
+    const Q = T.lacznice, R = Q.R, K = o.krok, w = (s) => { R[0] = s; return [Q.gdzie(), ...R.slice(1)]; }; assert.equal(Q.srodki.length, LACZNICE.length);
+    for (const [i, c] of Q.srodki.entries()) {
+      const a = w(c); assert.equal(a[0], i); assert.ok(Math.abs(a[1] - (Y_DOLNY + LACZNICA.bok)) < 1e-6 && Math.abs(a[2] - (Z_DOLNY + LACZNICA.gora)) < 1e-6 && a[3] === 0);
+      const kon = (LACZNICA.ramie + LACZNICA.prosto) * K; assert.equal(w(c - kon - 1)[0], -1); assert.equal(w(c + kon + 1)[0], -1); assert.ok(RAMIE_PRZESEL + .5 >= LACZNICA.ramie + LACZNICA.prosto);
+      let p = w(c - kon - 500); for (let s = c - kon; s < c + kon + 500; s += 500) { const q = w(s); assert.ok(Math.abs(q[1] - p[1] - (q[3] + p[3]) * 250) < .5 && Math.abs(q[2] - p[2] - (q[4] + p[4]) * 250) < 3, `skok w ${s}`); assert.ok(Math.abs(q[3]) < .25 && Math.abs(q[3] - p[3]) < .009, `ostro w ${s}`); p = q; }
+      // cały rozjazd mieści się między miastami i z dala od szyny obwodu, która schodzi na pas powrotny
+      assert.ok(c - kon > PRZERWA_21.od * K + 3e4 && c + kon < T.obwod.sPowrotu - 4e4, `łącznica ${i}`);
+    }
+    const L = utworzLuk({ trasa: T, opis: { obwod: { luk: Array.from({ length: 384 }, () => ['wiraz-szyna']), zjazd: [['wiraz-szyna']], lacznice: LACZNICE.map((srodek) => ({ srodek, przesla: Array.from({ length: 2 * RAMIE_PRZESEL + 1 }, () => ['wiraz-szyna']) })) } }, czesci: new Map([['wiraz-szyna', { id: 'wiraz-szyna', rodzaj: 'szyny', pudlo: [-946, -500, -900, 946, 500, 50], dodatki: { fala: [0, 3] } }]]) }), E = L.elementy.slice(L.odLacznic), p = [0, 0, 0], q = [0, 0, 0];
+    assert.equal(E.length, LACZNICE.length * (2 * RAMIE_PRZESEL + 1)); assert.ok(E.every((e) => e.lacznica >= 0 && !e.iglica));
+    for (let i = 1; i < E.length; i++) if (E[i].lacznica === E[i - 1].lacznica) { wygnijPunkt(E[i - 1], [946 * E[i - 1].skala, 200, -300], p); wygnijPunkt(E[i], [-946 * E[i].skala, 200, -300], q); assert.ok(dl(...p.map((v, k) => v - q[k])) < 2.2, `styk łącznicy ${i}: ${dl(...p.map((v, k) => v - q[k]))}`); }
+    assert.ok(T.ruch.pasy.dolny.slot.filter((q) => q.zjezdza).length >= 5); assert.equal(utworzTrase21(o, {}).lacznice, null);
   });
 
   test(`${nazwa}: wygięte przęsła schodzą się i leżą na drodze, po której jedzie okręt`, () => {

@@ -609,7 +609,7 @@ export function spakujDrzewa(lista) {
 }
 
 /**
- * Czoło miasta ma 44 km, a miejsce drzewa mieści ± 4 km: drzewa idą blokami po najwyżej 900, każdy z własnym początkiem [m].
+ * Czoło miasta ma 44 km, a pasy od planety leżą 5 km od osi. Miejsce drzewa mieści ± 4 km: takie drzewa idą blokami po najwyżej 900, każdy z własnym początkiem [m].
  * → { lista (w kolejności bloków, względem ich początków), bloki: [[od, ile, x, y, z], …] }.
  */
 export function blokiDrzew(lista, oczko = 2600, najwiecej = 900) {
@@ -627,7 +627,7 @@ function zapiszDrzewa(czesci, stare) {
   const plik = path.join(ZESTAW, 'drzewa.bin'), dawny = fs.existsSync(plik) ? fs.readFileSync(plik) : null, kawalki = []; let od = 0;
   for (const [id, wpis] of Object.entries(czesci)) {
     const s = path.join(SUROWE, `${id}.json`), z = stare.czesci[id]?.drzewa; let b = null;
-    if (fs.existsSync(s)) { const q = JSON.parse(fs.readFileSync(s, 'utf8')), l = q.drzewa; if (l?.length && q.czolo) { const w = blokiDrzew(l); b = spakujDrzewa(w.lista); wpis.bloki = w.bloki; } else if (l?.length) b = spakujDrzewa(l); } else if (z && dawny) b = dawny.subarray(z[0] * BAJTY_DRZEWA, (z[0] + z[1]) * BAJTY_DRZEWA);
+    if (fs.existsSync(s)) { const q = JSON.parse(fs.readFileSync(s, 'utf8')), l = q.drzewa; if (l?.length && (q.czolo || l.some((d) => Math.max(Math.abs(d[1]), Math.abs(d[2])) > 4090))) { const w = blokiDrzew(l); b = spakujDrzewa(w.lista); wpis.bloki = w.bloki; } else if (l?.length) b = spakujDrzewa(l); } else if (z && dawny) b = dawny.subarray(z[0] * BAJTY_DRZEWA, (z[0] + z[1]) * BAJTY_DRZEWA);
     delete wpis.drzewa; if (b) { wpis.drzewa = [od, b.length / BAJTY_DRZEWA]; od += wpis.drzewa[1]; kawalki.push(b); }
   }
   fs.writeFileSync(plik, Buffer.concat(kawalki)); return od;
