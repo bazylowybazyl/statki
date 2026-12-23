@@ -4,6 +4,7 @@
 //   --profil proba,…        po kadrach planety te same kadry z innymi profilami (`<kadr>-proba.png`), bez zmiany grafu
 //   --miejsca nazwa:E,N,wys,kat,az,pole;…   własne kadry (E, N [°] od środka mapy, wys [km] nad 1 barem, pole kadru [m])
 //   --para                  każdy kadr także z samą kulą (`<kadr>-kula.png`), do porównania barwy i położenia
+//   --lekko orbita,…        po reszcie te kadry w najniższej rozdzielczości chmur (`<kadr>-lekko.png`), jak na starcie regulatora płynności
 //   --czas 0                czas materiałów stoi (domyślnie)   --pomiar   czas karty w każdym kadrze
 //   --width 1600 --height 900
 // Bez --szybko: prawdziwa gra (gra.html, duży układ). --lot  zejście sterami w głąb i powrót na orbitę, --podroz  TRAVEL TO spod Ziemi.
@@ -69,10 +70,11 @@ try {
       if(window.Core3D.gpuFrameId!==p) konce.push(q.onSubmittedWorkDone()); }); await h.runFrames(6)`);
   const { R, obrot = 0 } = await js(`return h.kule().find(k=>k.id==='${id}')`);
   if (args.czas !== 'biegnie' && !args.lot && !args.podroz) await js(`h.planeta21.pomiar({czas:${Number(args.czas || 0)}})`);
-  const profile = ['', ...(args.profil ? String(args.profil).split(',') : [])];
-  for (const [profil, nazwa] of args.lot || args.podroz ? [] : profile.flatMap(p => wybrane.map(n => [p, n]))) {
+  const profile = ['', ...(args.profil ? String(args.profil).split(',') : [])], lekko = args.lekko ? String(args.lekko).split(',').map(n => ['lekko', n]) : [];
+  for (const [profil, nazwa] of args.lot || args.podroz ? [] : [...lekko, ...profile.flatMap(p => wybrane.map(n => [p, n]))]) {
     const k = KADRY[nazwa], m = new Float64Array(9), plik = nazwa + (profil && '-' + profil);
-    if (profil && nazwa === wybrane[0]) await js(`const m=await import('/src/game/olbrzymy/profile/${profil}.js'); h.wnetrze.obraz.scena.ustawProfil(Object.values(m)[0])`);
+    await js(`h.wnetrze.obraz.skalaChmur(${profil === 'lekko' ? 0.4 : 1})`);
+    if (profil && profil !== 'lekko' && nazwa === wybrane[0]) await js(`const m=await import('/src/game/olbrzymy/profile/${profil}.js'); h.wnetrze.obraz.scena.ustawProfil(Object.values(m)[0])`);
     if (!k) throw new Error('Nieznany kadr ' + nazwa);
     osieGlobu((k.E + 180) * D + obrot, k.N * D, m);
     await js(`h.ustaw({klawisze:[],pauza:false}); await h.ustawGracza('${id}',${Array.from(m.slice(6), v => v * (R + k.wys * 1000)).join()});

@@ -128,7 +128,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
   // Mgła świeci mocno pod Słońce, gaz prawie równo we wszystkie strony.
   const g = 0.72, faza = zm('float', float((1 - g * g) * 0.32).div(pow(max(float(1 + g * g).sub(cosS.mul(2 * g)), 0.001), 1.5)).add(0.62));
   const fazaGazu = zm('float', cosS.mul(cosS).mul(0.34).add(0.78));
-  const h = float(0).toVar(), mP = float(1).toVar(), dsP = float(0).toVar(), poswiata = vec3(0).toVar();     // odległość do chmury i krok poprzedniej próbki
+  const h = float(0).toVar(), mP = float(1).toVar(), dsP = float(0).toVar(), brzeg = float(0).toVar(), poswiata = vec3(0).toVar();     // odległość do chmury i krok poprzedniej próbki
   h.assign(wysokosc(t));
 
   Loop(kroki, () => {
@@ -141,7 +141,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
     // Kłęby liczymy dopiero, gdy promień jest przy którymś wierzchu.
     const wstep = pietra(K, C, h, n1, float(0), nizszePietra(h, dG, t, n1));
     const s0 = zm('float', min(wstep.s1, min(wstep.s2, wstep.s3))), zapas = zm('float', P.kleby.y.mul(2.4).add(0.6));
-    const s = zm('float', s0.sub(zapas)), ds = float(0).toVar(), ro = float(0).toVar(), ktore = float(1).toVar(), wglab = float(0).toVar(), zbite = float(0).toVar();
+    const s = zm('float', s0.sub(zapas)), ds = float(0).toVar(), ro = float(0).toVar(), ktore = float(1).toVar(), wglab = float(0).toVar(), zbite = float(0).toVar(), muska = float(0).toVar();
     const spod = zm('float', wstep.spod), wierzch = zm('float', wstep.wierzch), kryte = zm('float', wstep.kryte), dr = float(0).toVar();
     If(s0.greaterThan(zapas), () => {
       ds.assign(clamp(s.mul(0.62), krokMin, float(26).add(t.mul(0.09))));
@@ -153,7 +153,14 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
       ktore.assign(select(f.s1.lessThanEqual(m), float(1), select(f.s2.lessThanEqual(m), float(2), float(3))));
       spod.assign(f.spod); wierzch.assign(f.wierzch); kryte.assign(f.kryte);
       const krokWew = zm('float', max(0.3, t.mul(0.0011)));
-      If(m.greaterThan(0).and(mP.greaterThan(0).or(m.greaterThan(0.4))), () => { ds.assign(max(krokMin, m.mul(0.6))); mP.assign(max(m, 0.001)); })
+      If(m.greaterThan(0).and(mP.greaterThan(0).or(m.greaterThan(0.4))), () => {
+        ds.assign(max(krokMin, m.mul(0.6))); mP.assign(max(m, 0.001));
+        // Płaski promień, który mija wierzch o mniej niż piksel, dostaje część barwy chmury. Bez tego prawie poziomy horyzont
+        // idzie schodkami wielkości piksela marszu.
+        const plasko = odw(smoothstep(0.05, 0.14, b.add(t).div(a).abs())).mul(smoothstep(60, 160, t));
+        const c = zm('float', odw(m.div(max(t.mul(pikselKm), 0.001))).clamp(0, 1).mul(plasko));
+        muska.assign(max(c.sub(brzeg), 0).div(max(odw(brzeg), 0.001))); brzeg.assign(max(brzeg, c));
+      })
       .ElseIf(m.lessThan(0).and(mP.greaterThan(0)).and(dsP.greaterThan(0)), () => {
         // Pierwsza próbka w środku: cofnięcie na powierzchnię. Dalsze kroki liczą się od niej, więc głębokość próbek nie zależy
         // od długości skoku i na chmurach nie ma poziomic. Ujemny krok oddaje też policzony dwa razy gaz.
@@ -182,9 +189,9 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
     const L = zm('vec3', swieci.mul(barwaSlonca).mul(dz).mul(glab).mul(P.slonce).mul(u.jasnosc));
     poswiata.assign(L);
     const przyrost = zm('vec3', L.mul(odw(exp(G.rozp.negate()))));
-    const tau = zm('float', ro.mul(ds)), Tc = zm('float', exp(tau.negate()));
+    const tau = zm('float', ro.mul(ds)), Tc = zm('float', exp(tau.negate()).mul(odw(muska)));
 
-    If(ro.greaterThan(0), () => {
+    If(ro.greaterThan(0).or(muska.greaterThan(0)), () => {
       const S = czytaj(okno.cien), gora = zm('vec3', normalize(Q)), wsch = zm('vec3', normalize(okno.osie[1].E.sub(gora.mul(dot(okno.osie[1].E, gora)))));
       const pln = zm('vec3', gora.cross(wsch)), pokrywa = zm('float', ktore.lessThan(1.5).select(1, 0));
       const n = zm('vec3', normalize(gora.sub(wsch.mul(S.g).add(pln.mul(S.b)).mul(1.15).mul(pokrywa))));
@@ -230,9 +237,13 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
     dsP.assign(ds);
   });
   // Promień, któremu zabrakło kroków między piętrami albo doszedł na dno, kończy się w poświacie gazu, a nie na gwiazdach.
-  If(t.lessThan(kres.mul(0.995)).and(h.lessThan(P.wierzch.y.add(P.kleby.x))).or(cD.greaterThan(0).and(dD.greaterThan(0)).and(b.lessThan(0))), () => {
+  // Nad pokrywą zostaje niebo, a między nimi waga zmienia się płynnie, bo próg wysokości rysował na horyzoncie szary pas.
+  // Nie dotyczy to mgły na okrętach: ona kończy się przy okręcie i zero wycinało z kadłuba wszystko poniżej linii dna.
+  if (!koniec) {
+    const naDno = cD.greaterThan(0).and(dD.greaterThan(0)).and(b.lessThan(0)), bezKrokow = t.lessThan(kres.mul(0.995));
+    const w = zm('float', select(naDno, float(1), select(bezKrokow, odw(smoothstep(P.wierzch.x.sub(4), P.wierzch.y.add(P.kleby.x), h)), float(0))));
     // Nieskończony słup gazu oddaje ok. jednej trzeciej światła, które na niego pada, jak pokrywa chmur obok.
-    kolor.addAssign(T.mul(poswiata).mul(0.35)); T.assign(vec3(0));
-  });
+    kolor.addAssign(T.mul(poswiata).mul(w).mul(0.35)); T.mulAssign(odw(w));
+  }
   return { kolor, T };
 }
