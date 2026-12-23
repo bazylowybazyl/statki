@@ -72,6 +72,20 @@ Wybór z trzech projektów (sędzia, na 60 pkt): „Wypiek w planie” 45, „St
 - DO DECYZJI: w dzień droga w cieniu wieżowca ma ok. 10–13% dawnej jasności, tyle co grunt obok. Gdyby była za czarna:
   dla ulic `GI.reszta` .05 → ok. .13.
 
+## Etap 3, część pierwsza — cienie Słońca z promieni (2026-12-23)
+
+Użytkownik: „jakis szybki ray/path tracing?”, potem „ok jak domkniesz to sprobuj z cieniami slonca”. WebGPU nie ma sprzętowego
+ray tracingu, więc promienie idą w compute po mapie głębi narysowanej z prawdziwych trójkątów budynków. Opis: reguła
+`ring-terra-nova-21`, „Cienie Słońca z promieni”.
+
+- BŁĄD wobec promieni po trójkątach (kadr ULIC, grunt): 12% → 1,0% nad Planetą 21 i 1,7% przy Ziemi. Światło na ścianach: 67% → 6–7%,
+  bo wieże przestały stać w cieniu własnego obrysu z planu. Rzadki poziom 13,5 m ma 8–12%, więc daleko zysk jest mały.
+- KOSZT w grze (RTX 5080, 2560 × 1440): na postoju −0,01…−0,03 ms, mapa w locie 1 km/s 0,03–0,06 ms na klatkę, kawałek mapy ok. 0,2 ms
+  przy Ziemi i 0,15 nad Planetą 21. Pamięć ok. 215 MB. Pipeline'ów w klatce 0.
+- ODRZUCONE: dokładniejszy marsz po mapie planu 9 m (18% błędu, bo obrysy w planie są większe od modeli), pole wysokości co 2 m
+  (nie widzi przewężeń wież), zwykła mapa cienia (jedna miękkość wszędzie; plan awaryjny).
+- ZOSTAJE: dach tarasu, okręty, estakady, pasaże i drzewa jako rzucające cień; zakamarki w poście.
+
 ## Etapy 5 i 6 — odpowiednik Nanite, zaraz po świetle ringu
 
 Zlecenie dla osobnej sesji i wynik rozpoznania: `ZLECENIE-nanite-ringu-2026-12-23.md`, `nanite-rozpoznanie/`.

@@ -5,7 +5,8 @@ import * as T from 'three/webgpu';
 import { Fn, If, abs, attribute, cameraWorldMatrix, cross, dot, float, fract, length, max, mix, modelViewMatrix,
   normalGeometry, normalize, positionGeometry, smoothstep, step, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { luminancjaWidocznosci, widocznoscSlonca3D } from '../slonce/cienCial.js';
-import { cienDzielnicyPoziom, pasekTN } from './cienDzielnicy.js';
+import { pasekTN } from './cienDzielnicy.js';
+import { cienSloncaPoziom } from './cienSlonca21.js';
 import { maskaLod, progBrylyTSL, przenikanie, ujemne, widocznoscLod, zanikKonca } from './lodDomow21.js';
 import { OKNA_NOCY, OKNA_NOCY_GI, stykSciany, swiatloOtoczenia, zmienna } from './materialMetropolii.js';
 import { miejscePlanu, osiePlanu } from './miejscePlanu.js';
@@ -61,7 +62,7 @@ export function materialSylwet21(L, mapa, przenika = false) {
     const punkt=zmienna(vec3(srodek.xy.add(vec2(dot(rog,es),dot(rog,et))),mix(mix(float(1),wys.mul(.97),step(.5,g.z)),wys,step(.7,n.z))));
     const nPlanu=zmienna(wPlanie(nS)), o=wspolne.posrednie({ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, L:zmienna(wPlanie(L)), vis:cienPlanety, dzien, f:srodek.w, odl });
     const cien=float(0).toVar();
-    If(gi.greaterThan(.001).and(dot(nS,L).greaterThan(0)),()=>{ cien.assign(cienDzielnicyPoziom(mapa,punkt,L,es,et.negate(),Z)); });
+    If(gi.greaterThan(.001).and(dot(nS,L).greaterThan(0)),()=>{ cien.assign(cienSloncaPoziom(mapa,punkt,L,es,et.negate(),Z,0,{ rel:rel.add(rog).add(Z.mul(punkt.z)), n:nS, odl, naDachu:srodek.w.lessThan(-.5) })); });
     otoczenie.assign(vec4(swiatloOtoczenia({ gora, dzien, noc:float(1).sub(dzien.mul(.57)), widokNieba:float(.95), h:punkt.z, o, gi }),cien));
     // Wybuchy: raz na róg ściany, tym samym rachunkiem co na modelach, żeby światło nie urywało się na granicy modeli i brył.
     walka.assign(wspolne.walka(nS,zmienna(rel.add(X.mul(p.x)).add(Y.mul(p.y)).add(Z.mul(p.z))),{ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, f:srodek.w, es, et, Z, o, gi, odsun:PRZED_SCIANA }).mul(gi));

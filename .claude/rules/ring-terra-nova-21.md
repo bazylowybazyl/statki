@@ -3,6 +3,10 @@ paths:
   - "src/3d/ringStocznia/*21*.js"
   - "src/3d/ringStocznia/materialMetropolii.js"
   - "src/3d/ringStocznia/cien*.js"
+  - "src/3d/ringStocznia/rzucajacy21.js"
+  - "src/3d/slonce/mapaSlonca.js"
+  - "src/game/slonce/**"
+  - "src/gra/stocznia/cienieSlonca.js"
   - "src/game/ringStocznia/*21.js"
   - "tests/orbita21.test.mjs"
   - "tests/r01Dzielnice.test.mjs"
@@ -89,6 +93,18 @@ Plan etapów (odbicia, cienie z kaskadami, łączenie klatek, odsiew na karcie, 
 - ŚWIATŁO PLANETY (`GI.planeta`). Tarcza stoi na horyzoncie płaskiego miasta po stronie +t, pionowy taras jest do niej tyłem. Wchodzi do `odbite`, więc test odbić zabudowy ustawia `GI.planeta.value = 0`.
 - KOLEJNOŚĆ RYSOWANIA. Jezdnie (.9, 1) i grunt (1.5) idą PO domach, przed listami przenikania (od 2). Grunt rysowany pierwszy liczył światło pikseli, które potem zasłaniały domy (do .35 ms).
 - Koszt i dokładność: plan etapów, § „Etap 2”. Sprawdzenie: `node scripts/webgpu/ring21-odbicia.mjs [--ring ziemia]` (zrzuty dawne / nowe, czas karty na zmianę, lot, skok kamery, teksele karty wobec Node), testy `ring21Odbicia*`, `ring21Materialy`, `ring21MiejscePlanu`.
+
+### Cienie Słońca z promieni
+
+F2 → „Cienie Słońca na ringu” (nowe / dawne, na żywo). Przełącznik czeka na ocenę użytkownika, potem wpis i dawny marsz blisko oka znikają.
+
+- MAPA SŁOŃCA (`src/3d/slonce/mapaSlonca.js`, ogólna, bez wiedzy o ringu; harmonogram `src/game/slonce/oknaMapy.js`; spięcie `cienSlonca21.js`). Prawdziwe trójkąty budynków narysowane od strony Słońca, kernel puszcza z teksela promienie do tarczy Słońca i zapisuje gotową widoczność z półcieniem. Cztery poziomy wokół oka (teksel 0,5 / 1,5 / 4,5 / 13,5 m) przewijają się kawałkami. Miękkość wynika z rozmiaru tarczy: 0,18° nad Planetą 21, 6,7° przy Ziemi. Promień Słońca jest wpisany w kernele, więc jego zmiana wymaga nowej mapy. Kąt Słońca zmienia się na żywo.
+- MATERIAŁ woła `cienSlonca` zamiast `cienDzielnicy` i na końcu podaje { rel, n, odl, przyGruncie, naDachu, dal }. Tylko na najwyższym poziomie `colorNode`: dawny marsz liczy pochodne. W wierzchołku i w gałęzi `cienSloncaPoziom`. `ustawMapeSlonca` idzie przed budową materiałów miasta. Materiał zbudowany wcześniej zostaje przy dawnym cieniu, bez błędu.
+- DAWNY MARSZ zostaje na dachu tarasu, za zasięgiem mapy, przy Słońcu tuż nad horyzontem i w F2 „dawne”. Duże budynki z Blendera w dali biorą stały cień `dal`: w planie stoją we własnym, za dużym obrysie i marsz dawałby ich słonecznej ścianie 16% światła zamiast ok. 93%.
+- CO RZUCA CIEŃ: budynki miasta. Okręty, estakady, pasaże, drzewa i dach tarasu nie. Powierzchnie dalej niż 950 m wzdłuż promienia od gruntu są pomijane.
+- DWA MIEJSCA JEDNEGO WARUNKU. Czy budynek stoi, sprawdza `metropolia21.js` i `rzucajacy21.js` (porty, pasaże, przerwa w ringu, odłączone). Zmieniaj oba, pilnuje `ring21CienSloncaMiasto`.
+- KLATKA dostaje najwyżej jeden kawałek mapy i nie razem z porcją list miasta ani kolumną światła odbitego (`modul.js: klatkaWolna`). Na postoju mapa nic nie liczy.
+- Sprawdzenie: `node scripts/webgpu/ring21-cienie.mjs [--ring ziemia]` (zrzuty dawne / nowe, czas karty na zmianę, lot, skok) i testy `ring21CienSlonca*`.
 
 ## Wydajność i zasięg rysowania
 

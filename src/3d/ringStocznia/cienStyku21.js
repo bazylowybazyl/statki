@@ -9,8 +9,8 @@
 import * as T from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, cross, dFdx, dFdy, dot, exp, float, length, max, min, mix, normalize, positionGeometry, smoothstep,
   sqrt, step, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
-import { luminancjaWidocznosci, widocznoscSlonca3D } from '../slonce/cienCial.js';
-import { cienDzielnicy } from './cienDzielnicy.js';
+import { luminancjaWidocznosci, widocznoscSlonca3D, pozycjaWzglOka } from '../slonce/cienCial.js';
+import { cienSlonca } from './cienSlonca21.js';
 import { partia21 } from './daneDzielnic21.js';
 import { OSIE_MIASTA, zmienna } from './materialMetropolii.js';
 import { miejscePlanu, osiePlanu, uvPlanu, wzgledemOka } from './miejscePlanu.js';
@@ -150,7 +150,8 @@ function material(L, mapa) {
     // Tam, gdzie jezdnia nie czyta cienia domów z planu (dawne światło, brzegi dachu, kanał), nie czyta go też cień auta.
     const plan = wspolne.gi.mul(step(miejsce.w, -.5).mul(brzegDachu(uv.y.sub(.044).div(.47))).oneMinus()).mul(smoothstep(-60, -10, miejsce.y));
     // Udział Słońca waży też sam styk, więc cień domu liczy się w całym jego pasie, nie tylko pod rzutem.
-    const wDomu = cienDzielnicy(mapa, uv, L, es, et.negate(), Z, miejsce.z, true, max(cien, styk).mul(rzut.z).mul(plan).greaterThan(.004));
+    const wDomu = cienSlonca(mapa, uv, L, es, et.negate(), Z, miejsce.z, true, max(cien, styk).mul(rzut.z).mul(plan).greaterThan(.004), 0,
+      { rel: pozycjaWzglOka(), n: Z, odl: length(pozycjaWzglOka()), przyGruncie: miejsce.z.lessThan(3), naDachu: miejsce.w.lessThan(-.5) });
     return vec4(vec3(0), silaStyku({ styk, cien, slonce: rzut.z, wDomu: wDomu.mul(plan) }).mul(rzut.w).mul(STYK.moc).mul(wspolne.gi));
   })();
   return mat;

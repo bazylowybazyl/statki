@@ -5,7 +5,8 @@ import * as T from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, log2,
   length, max, min, mix, normalize, positionGeometry, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { PLAN_TN as P, przekrojMiasta21, wPorcie21, pasmo21, krawedzTarasu21 } from '../../game/ringStocznia/dzielnice21.js';
-import { cienDzielnicy, pasekTN, wysokoscDachu } from './cienDzielnicy.js';
+import { pasekTN, wysokoscDachu } from './cienDzielnicy.js';
+import { cienSlonca } from './cienSlonca21.js';
 import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
 import { zbierzZakres } from '../zakresyWysylki.js';
 import { zmienna } from './materialMetropolii.js';
@@ -133,7 +134,9 @@ function materialDzielnicy(slonce,mapa) {
     const X=zmienna(cross(Y,N));
     const panorama=smoothstep(10300,25500,odl).toVar();
     const dach=step(.02,rzut.a).mul(panorama);
-    const cien=cienDzielnicy(mapa,uv,slonce,X,Y,N,panorama.mul(wysokoscDachu(rzut.a)),true,dzien.greaterThan(.001).and(dot(N,slonce).greaterThan(-.03)));
+    const wysDachu=zmienna(panorama.mul(wysokoscDachu(rzut.a)),float(0));
+    const cien=cienSlonca(mapa,uv,slonce,X,Y,N,wysDachu,true,dzien.greaterThan(.001).and(dot(N,slonce).greaterThan(-.03)),0,
+      { rel:wzglOka.add(N.mul(wysDachu)), n:N, odl, przyGruncie:wysDachu.lessThan(1), naDachu:a.z.greaterThan(.5) });
     // Dach tarasu ma plan przesunięty względem ulicy, dla której liczy się okno odbicia Słońca: bierze wzór z dali.
     const gi=wspolne.gi, o=wspolne.posrednieGruntu({ s:zmienna(uv.x.mul(P.L),float(0)), t:zmienna(uv.y.mul(P.W),float(0)), vis:widocznosc, dzien, f:zgiecie,
       L:zmienna(vec3(dot(slonce,X),dot(slonce,Y).negate(),dot(slonce,N))), odl:zmienna(mix(odl,1e5,goraDachu),float(0)) });

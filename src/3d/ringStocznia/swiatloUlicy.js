@@ -7,7 +7,7 @@
 //   s.odWalki(barwa, reszta) — walka odbita od powierzchni, z sufitem dla farby i lakieru (`walkaNa`)
 import { cross, dFdx, dFdy, dot, float, length, max, mix, normalize, smoothstep, step, varyingProperty, vec2, vec3 } from 'three/tsl';
 import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
-import { cienDzielnicy } from './cienDzielnicy.js';
+import { cienSlonca } from './cienSlonca21.js';
 import { zmienna } from './materialMetropolii.js';
 import { miejscePlanu, osiePlanu, uvPlanu, wzgledemOka } from './miejscePlanu.js';
 import { GI } from './odbiciaRingu.js';
@@ -50,7 +50,8 @@ export function swiatloUlicy(L, mapa) {
       // Nad kanałem (t < 0) planu nie ma: ludzie na promenadach oranżerii zostają przy dawnym świetle.
       const gi = zmienna(wspolne.gi.mul(naDachu.mul(brzegDachu(uv.y.sub(.044).div(.47))).oneMinus()).mul(smoothstep(-60, -10, miejsce.y)), float(0));
       const padanie = zmienna(max(0, dot(n, L)), float(0)), wys = zmienna(miejsce.z.add(h), float(0));
-      const cien = cienDzielnicy(mapa, uv, L, es, et.negate(), Z, wys, blisko, dzien.greaterThan(.001).and(padanie.greaterThan(0)).and(gi.greaterThan(.001)));
+      const cien = cienSlonca(mapa, uv, L, es, et.negate(), Z, wys, blisko, dzien.greaterThan(.001).and(padanie.greaterThan(0)).and(gi.greaterThan(.001)), 0,
+        { rel, n, odl, przyGruncie: wys.lessThan(3), naDachu: naDachu.greaterThan(.5) });
       const m = zmienna(wPlanie(n));
       m.xy.mulAssign(step(.1, length(m.xy)));   // spód estakady: kierunek z samego szumu pochodnych dawałby plamki
       const o = wspolne.posrednie({ s: miejsce.x, t: miejsce.y, h: wys, n: m, L: zmienna(wPlanie(L)), vis, dzien, f: miejsce.w, odl, ulica: true });

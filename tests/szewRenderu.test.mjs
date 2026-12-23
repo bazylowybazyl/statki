@@ -55,11 +55,12 @@ const SUFITY = {
   'import:src/game/planeta21/ziemiaGryz.js': 3, // 2026-12-22 Ziemia w skali lotu: rama i rzeźba gryzu z jednego źródła dla fizyki i obrazu, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, typ węzła przemysłowego z numeru przęsła, ten sam co przy starcie
   'import:src/game/ringStocznia/bramy21.js': 3, // P21, wspólne osie bram, kierunki na tablicach i łuki przelotów
-  'import:src/game/ringStocznia/dzielnice21.js': 9, // P21, jeden profil w metrach dla gruntu, budynków, ruchu i cieni; 2026-12-22 +1 miejscePlanu.js — wymiary planu do odwrotności ramy miasta na karcie, klasa A
+  'import:src/game/ringStocznia/dzielnice21.js': 11, // P21, jeden profil w metrach dla gruntu, budynków, ruchu i cieni; 2026-12-22 +1 miejscePlanu.js — wymiary planu do odwrotności ramy miasta na karcie, klasa A; 2026-12-23 +2 rzucajacy21.js, cienSlonca21.js — które budynki rzucają cień i grunt mapy Słońca, klasa A
   'import:src/game/ringStocznia/ruchPromow21.js': 1, // P21, kilometraż promów na zamkniętych liniach
   'import:src/game/ringStocznia/lampyUlic21.js': 1, // P21, latarnie planu: jedna lista dla karty i testów, stałe wzoru światła
   'import:src/game/ringStocznia/odbiciaPlanu21.js': 1, // P21, światło odbite miasta: stałe kerneli, piramida wysokości, tabela tarasu i harmonogram okna — czyste funkcje planu i miejsca oka, klasa A
   'import:src/game/ringStocznia/miejscePlanu21.js': 1, // P21, oko kamery nad planem miasta (double, raz na klatkę) dla uniformów miejscePlanu.js — czysta funkcja, klasa A
+  'import:src/game/slonce/oknaMapy.js': 1, // P21, harmonogram okien mapy Słońca (które paski policzyć) i kroki promieni — czyste funkcje, klasa A
   'import:src/game/ringStocznia/ruchUlic21.js': 3, // P21, wczytanie dróg, ruch aut i przejścia dla pieszych ze światłami
   'import:src/game/hullBodies.js': 8,
   'import:src/game/hullCraters.js': 1,

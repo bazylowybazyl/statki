@@ -9,7 +9,8 @@ import { POCZATKI, TROJKATY, odpakujTN } from '../haloRing/terraNova/modele.js';
 import { fasada } from '../haloRing/terraNova/elewacja.js';
 import { powierzchniaDrzewa, wierzcholekDrzewa } from '../haloRing/terraNova/drzewa.js';
 import { biuraTN, mapaBiurTN } from './biuraTN.js';
-import { cienDzielnicy, pasekTN } from './cienDzielnicy.js';
+import { pasekTN } from './cienDzielnicy.js';
+import { cienSlonca } from './cienSlonca21.js';
 import { PLAN_TN } from '../../game/ringStocznia/dzielnice21.js';
 import { blachaTN } from './mapyStoczni.js';
 import { miejscePlanu, osiePlanu, wzgledemOka, zgieciePrzyOku } from './miejscePlanu.js';
@@ -100,7 +101,7 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
   const plan=dom ? danePlanu : vec4(miejsce.xy.div(vec2(PLAN_TN.L,PLAN_TN.W)),osX.xy), hPlanu=dom ? P.z : P.z.add(miejsce.z);
   mat.positionNode=Fn(()=>{
     const g=positionGeometry;
-    if (dom) zgiecie.assign(zgieciePrzyOku(wzgledemOka(a.xyz)));
+    if (dom) { zgiecie.assign(zgieciePrzyOku(wzgledemOka(a.xyz))); zgiecie.assign(mix(zgiecie,-1,step(1000,a.z).mul(step(.9,Z.z)).mul(step(zgiecie,1e-6)))); }
     else {
       const rel=wzgledemOka(a.xyz).toVar(), {es,et}=osiePlanu(Z,rel);
       // Ekspres (skala poniżej −1,5) trzyma w adresie wygięcie wagonu.
@@ -175,14 +176,16 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
     // `czyta` — czy egzemplarz bierze z planu cień i latarnie; dawne światło (gi = 0) brało je także na skraju dachu.
     const wMiescie=dom ? float(1) : step(osX.z,.5), czyta=dom ? float(1) : zmienna(mix(float(1),wMiescie,wspolne.gi),float(0)), gi=dom ? wspolne.gi : zmienna(wspolne.gi.mul(wMiescie),float(0)), padanie=zmienna(max(0,dot(N,L)),float(0));
     const jestSlonce=luminancjaWidocznosci(vis).greaterThan(.001).and(dot(L,Z).greaterThan(-.03)), slonceStoi=dom ? jestSlonce : jestSlonce.and(czyta.greaterThan(.5));
-    const cien=cienDzielnicy(mapa,uv,L,Xs,Ys,Z,hPlanu,duzy,las ? slonceStoi : slonceStoi.and(padanie.greaterThan(0).or(gi.lessThan(.999))),las ? 0 : step(padanie,0).mul(gi));
+    const cien=cienSlonca(mapa,uv,L,Xs,Ys,Z,hPlanu,duzy,las ? slonceStoi : slonceStoi.and(padanie.greaterThan(0).or(gi.lessThan(.999))),las ? 0 : step(padanie,0).mul(gi),
+      { rel, n:N, odl:length(rel), naDachu:zgiecie.lessThan(-.5), ...(duzy ? { dal:.1 } : {}) });
+    const zgieciePlanu=dom ? max(zgiecie,0) : zgiecie;
     const odl=length(rel).toVar(), wPlanie=v=>vec3(dot(v,Xs),dot(v,Ys).negate(),dot(v,Z));
     const punkt=zmienna(vec3(uv.mul(vec2(PLAN_TN.L,PLAN_TN.W)),hPlanu)), nPlanu=zmienna(wPlanie(N));
-    const o=wspolne.posrednie({ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, L:zmienna(wPlanie(L)), vis, dzien, f:zgiecie, odl });
+    const o=wspolne.posrednie({ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, L:zmienna(wPlanie(L)), vis, dzien, f:zgieciePlanu, odl });
     const slonce=vis.mul(padanie).mul(.66).mul(cien.mul(mix(float(.87),GI.reszta.oneMinus(),gi)).oneMinus());
     const swiatlo=slonce.add(swiatloOtoczenia({ gora, dzien, noc, widokNieba:float(1).sub(cien.mul(.45)), h:hPlanu, o, gi })).toVar();
     // Światła walki i latarnie ulic. Z dali latarnie zastępuje średnia nocnego rzutu ulic pod domem (kanał B planu).
-    const walka=wspolne.walka(N,rel,{ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, f:zgiecie, es:Xs, et:zmienna(Ys.negate()), Z, o, gi, odsun:las?0:PRZED_SCIANA });
+    const walka=wspolne.walka(N,rel,{ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, f:zgieciePlanu, es:Xs, et:zmienna(Ys.negate()), Z, o, gi, odsun:las?0:PRZED_SCIANA });
     if (dom || las) swiatlo.addAssign(walka);
     const ulica=()=>texture(mapa,vec2(0)).sample(uv).level(3).b.mul(exp(max(0,hPlanu).div(-13))).mul(clamp(abs(dot(N,Z)).oneMinus(),0,1)).mul(POSWIATA_ULICY);
     swiatlo.addAssign(wspolne.latarnie({ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, odl, dzien, poswiata:ulica, udzial:duzy?step(-1.5,a.w).mul(czyta):czyta }));
