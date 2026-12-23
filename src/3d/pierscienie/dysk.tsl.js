@@ -89,7 +89,7 @@ export function grafDysku(szum) {
     z0.assign(smuga(KAFLE[0], SMUGA[0], T)); z1.assign(smuga(KAFLE[1], SMUGA[1], T2)); 
     // każdy plaster ma własne ziarno, więc przy ruchu oka widać głębokość warstwy, a nie jedną powierzchnię
     const zwarty = U.szum.w, mk = m0.add(vec2(SKRET[0], SKRET[1]).mul(z1.sub(0.5))).toVar(), m2 = mk.add(vec2(1711.0, 2903.0).mul(vP).mul(zwarty)).toVar(), zk = float(0).toVar();
-    z2.assign(szumT.sample(kafel(m2, KAFLE[2])).y); zk.assign(szumT.sample(kafel(mk, KAFLE[2])).x);
+    z2.assign(szumT.sample(kafel(m2, KAFLE[2])).y); zk.assign(szumT.sample(kafel(mk, KAFLE[2])).x.add(szumT.sample(kafel(m0, KAFLE[3])).x).mul(0.5).sub(0.5).mul(1.4).add(0.5));
     // skala, której kafel ma na ekranie już tylko kilka pikseli, gaśnie do średniej: inaczej powtórzenia układają się w kratkę
     const naEkranie = (K, od = 16, dokad = 64) => smoothstep(od, dokad, mu.mul(1544 * OKRES_SZUMU / Math.hypot(...K)).div(odl));
     const w1 = naEkranie(KAFLE[1]).toVar(), w2 = naEkranie(KAFLE[2], 18, 60).toVar();

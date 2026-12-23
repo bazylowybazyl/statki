@@ -6,8 +6,11 @@
 // ============================================================
 import { hasz } from './profil.js';
 
-/** Bok wspólnego okresu [m] i trzy skale jako macierze całkowite [a, b; −b, a]: smugi z orbity, skupiska, kępy przy warstwie. */
-export const OKRES_SZUMU = 196608, KAFLE = Object.freeze([Object.freeze([1, 0]), Object.freeze([6, 3]), Object.freeze([47, 31])]);
+/**
+ * Bok wspólnego okresu [m] i skale jako macierze całkowite [a, b; −b, a]: smugi z orbity, skupiska, kępy przy warstwie. Kępy to średnia
+ * dwóch ostatnich, bo jeden kafel 3,5 km powtarzał się od spodu dysku równymi kolumnami.
+ */
+export const OKRES_SZUMU = 196608, KAFLE = Object.freeze([Object.freeze([1, 0]), Object.freeze([6, 3]), Object.freeze([47, 31]), Object.freeze([-29, 46])]);
 /** Rozsunięcie próbek smugi [m] dla dwóch większych skal i siła skal w wykładniku gęstości. */
 export const SMUGA = Object.freeze([5500, 700]), SILA = Object.freeze([0.75, 1.5, 2.3]);
 /** Przesunięcie najdrobniejszej skali przez skalę skupisk [m]: bez niego jej kafel (3,5 km) powtarza się pasami przy ostrym kącie. */
@@ -59,5 +62,5 @@ export function skupiska(u, v) {
     z1 += wez(S, u + sx * k * SMUGA[1], v + sy * k * SMUGA[1], KAFLE[1]);
   }
   const n = SMUGA_K.length, q = z1 / n - 0.5;
-  return Math.exp((z0 / n - 0.5) * SILA[0] + q * SILA[1] + (wez(S, u + SKRET[0] * q, v + SKRET[1] * q, KAFLE[2]) - 0.5) * SILA[2]);
+  return Math.exp((z0 / n - 0.5) * SILA[0] + q * SILA[1] + ((wez(S, u + SKRET[0] * q, v + SKRET[1] * q, KAFLE[2]) + wez(S, u, v, KAFLE[3])) * 0.5 - 0.5) * SILA[2] * 1.4);
 }
