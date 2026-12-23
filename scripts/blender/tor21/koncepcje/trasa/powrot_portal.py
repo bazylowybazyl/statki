@@ -77,7 +77,7 @@ def portal(pal, ostry, Z1, nazwa):
         for k in range(3, m - 2, 4 if g is duze else 6):                      # wstęgi światła biegną w głąb: zbiegają się na kurtynie
             q = Pk[k]; c = Pk.mean(0); d = (c - q) / np.linalg.norm(c - q) * 3.0; t = np.array((-(Pk[k + 1] - Pk[k - 1])[0], -(Pk[k + 1] - Pk[k - 1])[1])); t = t / np.linalg.norm(t) * (9 if g is duze else 5)
             v = [(F + 44, *(q + d - t)), (F + 44, *(q + d + t)), (KU - 2, *(q + d + t * .4)), (KU - 2, *(q + d - t * .4))]; nn = np.cross(np.subtract(v[1], v[0]), np.subtract(v[3], v[0])); R.dodaj(v if nn[1:] @ d > 0 else v[::-1], [(0, 1, 2, 3)], K(pal['prowadzenie'] if (k // 4) % 2 else pal['linia']), None, 1)
-        kur = np.column_stack([np.full(m, KU), Pk]); R.zaslepka(kur, K(N.KURTYNA, .38), False); nn = None
+        kur = np.column_stack([np.full(m, KU), Pk]); R.zaslepka(kur, K(N.KURTYNA, .38), True); nn = None
         for k in range(1, 12 if g is duze else 4):                            # struny kurtyny: pionowe pasma światła tuż przed nią
             y = g.yc - g.hw + 2 * g.hw * k / (12 if g is duze else 4); zt = g.zs + g.rise * (1 - abs((y - g.yc) / g.hw) ** g.a) ** g.b; R.dodaj([(KU - 1, y + 5, g.zf), (KU - 1, y - 5, g.zf), (KU - 1, y - 5, zt), (KU - 1, y + 5, zt)], [(0, 1, 2, 3)], K(pal['dzien']), None, 1)
     # ── filary czoła i boku od toru: kamienne przypory ze szczeliną światła i sterczyną ──
