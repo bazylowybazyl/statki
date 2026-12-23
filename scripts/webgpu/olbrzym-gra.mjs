@@ -46,7 +46,7 @@ const chrome = await startChrome({ width: Number(args.width || 1600), height: Nu
 const { cdp } = chrome, logi = await attachLogs(chrome), raport = { tryb, kadry: {}, bledy: [] };
 const js = (s, ms = 90000) => evaluate(cdp, '(async()=>{const h=window.__gra;' + s + '})()', ms);
 const czasKarty = `const C=window.Core3D, od=C.gpuFrameId; await h.runFrames(70); const po=C.gpuFrameId; await h.runFrames(50); const ms=[]; for(let i=od+8;i<po;i++){const t=C.gpuFrameMsOf(i); if(t>=0) ms.push(t);}
-  ms.sort((p,q)=>p-q); return ms.length?{dolne:+ms[Math.floor(ms.length*.1)].toFixed(2),mediana:+ms[ms.length>>1].toFixed(2)}:null`;
+  ms.sort((p,q)=>p-q); return ms.length?{dolne:+ms[Math.floor(ms.length*.1)].toFixed(2),mediana:+ms[ms.length>>1].toFixed(2),probek:ms.length}:null`;
 let zle = 0;
 try {
   const t0 = Date.now(), f2 = args.f2 ? '&' + String(args.f2).split(',').map(p => p.split('=').map(encodeURIComponent).join('=')).join('&') : '';
@@ -56,6 +56,11 @@ try {
   const blad = await js('return h.error');
   if (blad) throw new Error('Start: ' + blad);
   raport.startMs = Date.now() - t0;
+  // Najwyżej cztery klatki w kolejce karty (jak `mars-gra.mjs`), inaczej zegar karty nie nadąża z rozliczaniem.
+  await js(`const q=window.Core3D.renderer.backend.device.queue, raf=requestAnimationFrame.bind(window), konce=[]; let ost=0;
+    window.requestAnimationFrame=f=>raf(async()=>{ if(konce.length>=4) await konce.shift(); const z=${Number(args.przerwa ?? 5)}+ost-performance.now();
+      if(z>0) await new Promise(r=>setTimeout(r,z)); ost=performance.now(); const p=window.Core3D.gpuFrameId; f(performance.now());
+      if(window.Core3D.gpuFrameId!==p) konce.push(q.onSubmittedWorkDone()); }); await h.runFrames(6)`);
   const { R, obrot = 0 } = await js(`return h.kule().find(k=>k.id==='${id}')`);
   if (args.czas !== 'biegnie' && !args.lot && !args.podroz) await js(`h.planeta21.pomiar({czas:${Number(args.czas || 0)}})`);
   const profile = ['', ...(args.profil ? String(args.profil).split(',') : [])];

@@ -169,7 +169,8 @@ export function rytmOkien(R) {
         if (i === 0 && h > 900 && s.czas > -Infinity) return 0;
         return Math.max(ruch / 0.03, skala / 0.05, (teraz - s.czas) / (i ? 0.5 : 0.14));
       });
-      const i = pilne[0] >= pilne[1] ? 0 : 1;
+      // Cień bliskiego okna czyta też dalekie, więc po wczytaniu dalekie idzie pierwsze.
+      const i = pilne[0] > pilne[1] ? 0 : 1;
       if (!(pilne[i] >= 1)) return -1;
       const s = stan[i];
       s.Z.copy(Z); s.G = G[i]; s.czas = teraz;
