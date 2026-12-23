@@ -137,6 +137,8 @@ try {
   if (args.lot) {
     const progi = (a, domyslne) => typeof a === 'string' ? a.split(',').map(Number) : domyslne;
     raport.lot = [];
+    // kadr, który gracz widzi zaraz po wyborze startu w F2, bez ruszania kamery
+    if (args.niebo) await screenshotPng(cdp, join(out, 'start-gracza.png'));
     await wolna(74, 20, Number(args.pole || 5200));
     const zapisz = async n => { const s = await stan(); raport.lot.push({ n, ...s }); await screenshotPng(cdp, join(out, `lot-${n}.png`)); console.log(n, JSON.stringify(s)); };
     await zapisz('start');

@@ -169,11 +169,11 @@ export function trasaPodrozy(a, b, kule, przeszkody = []) {
 /**
  * Punkt dolotu do ciała `k` od strony punktu `skad` (fizyka): na prostej środek → skad, `odstep` za promieniem
  * omijania (poza kulą, atmosferą i płytą ringu), na wysokości z = 0 (płaszczyzna gry — środek ciała). Pod ringiem
- * w płaszczyźnie gry punkt leży `nadRingiem` metrów nad nią: dolot mija ring górą. Planeta z pierścieniami: nad jej chmurami,
- * na półkuli po oświetlonej stronie dysku (`punktNadChmurami`). Wynik { x, y, z }.
+ * w płaszczyźnie gry punkt leży `nadRingiem` metrów nad nią: dolot mija ring górą. Olbrzym (`dzien`): nad jego chmurami,
+ * w dzień, a z pierścieniami na półkuli po oświetlonej stronie dysku (`punktNadChmurami`). Wynik { x, y, z }.
  */
 export function punktPrzyCiele(k, skad, odstep = TRASA.odstepDolotu) {
-  if (k.dysk) return punktNadChmurami(k, skad, k.rOmin + odstep);
+  if (k.dzien) return punktNadChmurami(k, skad, k.rOmin + odstep);
   let ux = skad.x - k.x, uy = skad.y - k.y;
   const l = Math.sqrt(ux * ux + uy * uy);
   if (l > 1e-6) { ux /= l; uy /= l; } else { ux = -1; uy = 0; }

@@ -53,7 +53,9 @@ export function poleChmur({ P, u, okno, szum }) {
     const s4 = float(500).toVar();
     If(P.krycie4.greaterThan(0), () => {
       const k = zm('float', smoothstep(0.05, 0.55, C.b.mul(P.krycie4).mul(n1.g.sub(0.5).mul(1.6).add(1))));
-      s4.assign(max(h.sub(mix(P.spod4.sub(1), P.wierzch4.add(drobne.mul(0.8)), k)), P.spod4.sub(h)));
+      // Bez krycia piętro znika: samo „wierzch pod spodem” zostawia w pustce odległość pół kilometra, a wtedy daleki promień dostawał
+      // część barwy chmury, której nie ma, i przy horyzoncie rysował poziomice.
+      s4.assign(max(h.sub(mix(P.spod4.sub(1), P.wierzch4.add(drobne.mul(0.8)), k)), P.spod4.sub(h)).add(odw(smoothstep(0, 0.12, k)).mul(8)));
     });
     return { s1, s2, s3, s4, spod, wierzch, kryte };
   }
@@ -186,7 +188,9 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
         etap.assign(2);
         const gest = select(ktore.lessThan(1.5), P.gestosc, select(ktore.lessThan(2.5), P.gestosc2, select(ktore.lessThan(3.5), P.gestosc3, P.gestosc4.mul(C.b))));
         const wzor = zm('float', clamp(n1.r.mul(2.1).add(dr.mul(0.5)).sub(0.25), mix(0.05, 0.6, smoothstep(60, 260, t)), 1.7)), wsrodku = smoothstep(2.5, 11, m.negate());
-        ro.assign(gest.mul(smoothstep(0, krokWew.add(0.9), m.negate())).mul(mix(1, wzor, wsrodku)));
+        // Pokrywa cieńsza niż krok promienia jest trafiana co drugi raz i rysuje kreski. Gdy tam rzednie (`rzednie`), nie ma czego rysować.
+        const cienka = zm('float', select(ktore.lessThan(1.5), mix(1, smoothstep(1.2, 4.5, wierzch.sub(spod)), P.rzednie), float(1)));
+        ro.assign(gest.mul(cienka).mul(smoothstep(0, krokWew.add(0.9), m.negate())).mul(mix(1, wzor, wsrodku)));
         // We wnętrzu widać kłęby tylko dzięki temu, że w gęstszych miejscach jest ciemniej.
         zbite.assign(smoothstep(0.15, 1.25, wzor).sub(0.45).mul(wsrodku));
         wglab.assign(max(m.negate(), 0));

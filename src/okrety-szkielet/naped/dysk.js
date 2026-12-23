@@ -47,8 +47,8 @@ export function wyjscieZDysku(D, px, py, pz, dx, dy, dz, H, r0, r1) {
 }
 
 const wys = (k, p) => (p.x - k.x) * k.dysk.n[0] + (p.y - k.y) * k.dysk.n[1] + ((p.z || 0) - (k.z || 0)) * k.dysk.n[2];
-const uv = (k, p) => { const D = k.dysk, x = p.x - k.x, y = p.y - k.y, z = (p.z || 0) - (k.z || 0); return [x * D.e1[0] + y * D.e1[1] + z * D.e1[2], x * D.e2[0] + y * D.e2[1] + z * D.e2[2]]; };
-const punkt = (k, u, v, h) => { const { e1, e2, n } = k.dysk; return { x: k.x + u * e1[0] + v * e2[0] + h * n[0], y: k.y + u * e1[1] + v * e2[1] + h * n[1], z: (k.z || 0) + u * e1[2] + v * e2[2] + h * n[2] }; };
+const uv = (k, p, D = k.dysk) => { const x = p.x - k.x, y = p.y - k.y, z = (p.z || 0) - (k.z || 0); return [x * D.e1[0] + y * D.e1[1] + z * D.e1[2], x * D.e2[0] + y * D.e2[1] + z * D.e2[2]]; };
+const punkt = (k, u, v, h, D = k.dysk) => { const { e1, e2, n } = D; return { x: k.x + u * e1[0] + v * e2[0] + h * n[0], y: k.y + u * e1[1] + v * e2[1] + h * n[1], z: (k.z || 0) + u * e1[2] + v * e2[2] + h * n[2] }; };
 
 /** Promień kuli wokół całego dysku: trasa, która zaczyna się i kończy poza nią, omija ją całą. */
 export const zasiegDysku = (k) => k.dysk.dokad + DYSK.brzeg;
@@ -76,14 +76,15 @@ const slonceDysku = (D) => {
   return { lu, lv, strona: L[0] * D.n[0] + L[1] * D.n[1] + L[2] * D.n[2] < 0 ? -1 : 1 };
 };
 /**
- * Koniec podróży do planety z pierścieniami: tuż nad granicą powietrza (promień `r` od środka), w dzień, na półkuli, nad którą stoi
- * oświetlona strona dysku. Miejsce wybiera strona przylotu, najwyżej `wejscieKat` od południka Słońca.
+ * Koniec podróży do olbrzyma: tuż nad granicą powietrza (promień `r` od środka), w dzień. Miejsce wybiera strona przylotu, najwyżej
+ * `wejscieKat` od południka Słońca. `k.dzien` to osie { e1, e2, n } i kierunek na Słońce `L`: u planety z pierścieniami osie dysku, wtedy
+ * punkt leży na półkuli, nad którą stoi jego oświetlona strona; bez nich płaszczyzna gry (`szer: 0`).
  */
 export function punktNadChmurami(k, skad, r) {
-  const { lu, lv, strona } = slonceDysku(k.dysk), [u, v] = uv(k, skad), s = DYSK.wejscieSzer * Math.PI / 180, max = DYSK.wejscieKat * Math.PI / 180, os = Math.atan2(lv, lu);
+  const D = k.dzien, { lu, lv, strona } = slonceDysku(D), [u, v] = uv(k, skad, D), s = (D.szer ?? DYSK.wejscieSzer) * Math.PI / 180, max = DYSK.wejscieKat * Math.PI / 180, os = Math.atan2(lv, lu);
   let d = (u * u + v * v > 1 ? Math.atan2(v, u) : os) - os;
   d = Math.max(-max, Math.min(max, Math.atan2(Math.sin(d), Math.cos(d))));
-  return punkt(k, Math.cos(os + d) * Math.cos(s) * r, Math.sin(os + d) * Math.cos(s) * r, strona * Math.sin(s) * r);
+  return punkt(k, Math.cos(os + d) * Math.cos(s) * r, Math.sin(os + d) * Math.cos(s) * r, strona * Math.sin(s) * r, D);
 }
 
 /**

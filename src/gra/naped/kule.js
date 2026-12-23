@@ -9,7 +9,7 @@
 // i pas asteroid (punkt w środku pasa najbliżej okrętu). Księżyce (ruchome — orbity 220–1016 s) trasa dziś pomija.
 // ============================================================
 import { kuleSwiata } from '../cialaNiebieskie.js';
-import { KRES } from '../../game/planeta21/uklad.js';
+import { KRES, bezGruntu } from '../../game/planeta21/uklad.js';
 import { computeHaloRingLayout } from '../../3d/haloRing/haloRingLayout.js';
 import { RING_PLANET_WORLD_RADII, normalizeRingPlanetKey } from '../../3d/ringScale.js';
 import { BELT_DEFINITIONS } from '../../data/asteroidTypes.js';
@@ -37,7 +37,14 @@ export function dyskFizyki(P, u) {
   return { ...P, x: P.x - u.X, y: P.y - u.Y, odBryl: w ? P.R * km / w.promienKm : P.od };
 }
 
-/** Kule w układzie fizyki: { id, nazwa, x, y, z: 0, R, atm, ring, rOmin }; planeta z pierścieniami ma też `dysk`. */
+/** Osie i Słońce, z których liczy się koniec podróży nad chmurami olbrzyma (`punktNadChmurami`): z pierścieni albo z płaszczyzny gry. */
+function dzienOlbrzyma(k, P, SUN) {
+  if (P) return { e1: P.e1, e2: P.e2, n: P.n, L: P.L };
+  const x = SUN.x - k.x, y = k.y - SUN.y, r = Math.sqrt(x * x + y * y) || 1;
+  return { e1: [1, 0, 0], e2: [0, 1, 0], n: [0, 0, 1], L: [x / r, y / r, 0], szer: 0 };
+}
+
+/** Kule w układzie fizyki: { id, nazwa, x, y, z: 0, R, atm, ring, rOmin }; planeta z pierścieniami ma też `dysk`, olbrzym `dzien`. */
 export function kuleFizyki(uklad, u) {
   const out = [];
   const g = [0, 0];
@@ -50,6 +57,7 @@ export function kuleFizyki(uklad, u) {
     if (p?.ladowanie) out[out.length-1].ladowanie = true;
     if (p && p.ringTN) Object.assign(out[out.length-1], { ringZew: p.ringTN.zew, nadRingiem: p.ringTN.nad });
     if (p?.pierscienie) out[out.length-1].dysk = dyskFizyki(p.pierscienie, u);
+    if (p?.ladowanie && bezGruntu(k)) out[out.length-1].dzien = dzienOlbrzyma(k, p.pierscienie, uklad.SUN);
   }
   return out;
 }

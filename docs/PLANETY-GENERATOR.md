@@ -305,6 +305,9 @@ Zlecenie: planeta klasy AAA w skali dużego układu, spokojna i gładka, ale nie
   Voyagerem 2 i Hubble'em sprzed 2007 r.
 - OBIEKTY: dziesięć jasnych chmur metanu w miejscach zmierzonych na mapach OPAL (F845M, FQ727N), dwie ciemne plamy z jasnym
   towarzyszem, „Berg” 35° S, fala girlandowa 4,5° S i wstęga 6° S, pole drobnych chmur czapy od 55° N.
+- DRUGA MAPA `uranus_hf_chmury.jpg` (4096 × 2048, 1 MB): samo krycie białych chmur metanu, te same obiekty i położenia co na mapie barwy
+  plus cienkie smugi. Średnio 3% powierzchni. Czyta ją silnik chmur olbrzymów jako osobne piętro nad pokrywą, kula jej nie rysuje.
+  Wypiek: `uran.py --chmury --szer 4096`. Zmiana położeń obiektów wymaga wypieku obu map.
 
 **Atmosfera**: model `src/3d/uranAtmosfera.js` na grafie `'lodowy'`, wspólnym z Neptunem (`src/3d/lodowyOlbrzym*.js`). Na równiku wiatr
 −40 m/s (pod obrót), szczyt 260 m/s przy 56° N. Czapa płn. od 63° obraca się jak ciało sztywne (zmierzone 4,08°/h); jądro czapy ma 46°,
@@ -319,6 +322,7 @@ bo silnik trzyma sztywność tylko do 0,6 jądra, a mniejsze ścinało chmury pr
 i jasność powiększone, bo prawdziwe 2–10 km i albedo 0,04 z orbity nie dałyby nic.
 
 Strojenie: `window.UranAtmTune`. Obraz w grze: `node scripts/webgpu/pasy-gra.mjs --cialo uranus`. Test: `tests/uranAtmosfera.test.mjs`.
+Lot w chmury: profil `src/game/olbrzymy/profile/uran.js`, reguła `olbrzymy`, pomiary i historia `docs/nowa-gra/URAN-2026-12-23.md`.
 
 ## Księżyce: rola w ekonomii na mapie (2026-10-08)
 
