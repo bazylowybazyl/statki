@@ -64,6 +64,9 @@ MODELE = {
     'frachtowiec': dict(plik=SZKIELET.format('frachtowiec-tn'), wym=(914, 108, 213)),
     'liniowiec': dict(plik='assets/ships3d/frachtowiec-tn-s_pelny.glb', wym=(634, 107, 201)),
     'kurier': dict(plik='assets/ships3d/prom-tn_pelny.glb', wym=(63.5, 24.4, 17.8)),
+    # wielki pas powrotny (`trasa/powrot.py`): frachtowiec wyżej i dwa okręty liniowe na platformach wielkości Atlasa
+    'pancernik': dict(plik=SZKIELET.format('pancernik-tn'), wym=None),
+    'aquila': dict(plik=SZKIELET.format('supercapital-tn'), wym=None),
 }
 MOC = {'okno': 2.6, 'lampaBiala': 3.5, 'lampaCzerwona': 4.0, 'lampaZielona': 3.0, 'rdzenNiebieski': 2.6, 'zar': 1.6}
 MOC_JACHTU = .36
@@ -140,7 +143,7 @@ def _materialy_glb(o):
     for m in o.data.materials:
         t = m.node_tree; m.cycles.emission_sampling = 'NONE'
         b = next(n for n in t.nodes if n.type == 'BSDF_PRINCIPLED')
-        if b.inputs['Emission Strength'].default_value > 0: b.inputs['Emission Strength'].default_value = MOC[m.name.split('.')[0]]
+        if b.inputs['Emission Strength'].default_value > 0: b.inputs['Emission Strength'].default_value = MOC.get(m.name.split('.')[0], 2.6)
         for n in t.nodes:
             if n.type == 'VERTEX_COLOR': n.layer_name = 'Color'
         we = b.inputs['Base Color']
@@ -292,7 +295,7 @@ def _buduj(nazwa):
         if nazwa == 'liniowiec': o = _moduly_pasazerskie(o)
     v = _wym(o); d = v.max(0) - v.min(0); t, _ = _trojkaty(o.data)
     print(nazwa, 'wymiary', d.round(1), 'od', v.min(0).round(1), 'do', v.max(0).round(1), 'trójkąty', len(t), flush=True)
-    assert abs(d - np.array(q['wym'])).max() < 2, f'{nazwa}: złe wymiary {d}'
+    assert q['wym'] is None or abs(d - np.array(q['wym'])).max() < 2, f'{nazwa}: złe wymiary {d}'
     KAT.mkdir(parents=True, exist_ok=True)
     _mapy(o, KAT / f'{nazwa}.npz')
     bpy.data.libraries.write(str(KAT / f'{nazwa}.blend'), {o}, fake_user=True, compress=True)
@@ -835,4 +838,6 @@ if __name__ == '__main__':
     elif arg == ['mapy']:
         for n in [*MODELE, 'atlas']: bpy.ops.wm.read_factory_settings(use_empty=True); _mapy(baza._atlas_wzor() if n == 'atlas' else wczytaj(n), KAT / f'{n}.npz'); print('mapa', n, flush=True)
     else:
-        for n in arg or [*MODELE, 'atlas', 'jacht-daleki']: _jacht_daleki() if n == 'jacht-daleki' else _buduj(n)
+        from blokada import MiejsceBudowy
+        with MiejsceBudowy():
+            for n in arg or [*MODELE, 'atlas', 'jacht-daleki']: _jacht_daleki() if n == 'jacht-daleki' else _buduj(n)

@@ -8,7 +8,7 @@
 // płaci za największą część, i własne, dalsze progi.
 //   0 pełny → 1 średni → 2 daleki → wstęga (przęsło wyciągnięte z przekroju; od miejsca, w którym całe przęsło ma na ekranie ~1 px)
 import { PRZESLO_BRAMY, S_OBWODU, STATKI_TORU, STATKI_WIELKIE, Z_TORU, naObwodzie } from '../../game/tor21/trasa21.js';
-import { USTEPOWANIE } from '../../game/tor21/ruch21.js';
+import { POLA as POLA_RUCHU, USTEPOWANIE } from '../../game/tor21/ruch21.js';
 import { WARSTW } from './geometria21.js';
 import { DROGA_OBWODU, MIEJSCE_GRACZA, utworzLuk } from './luk21.js';
 export { PRZESLO_BRAMY, Z_TORU };
@@ -24,6 +24,7 @@ export const TRYB = Object.freeze({ prosto: 0, rampa: 1, podpora: 2, wiraz: 3 })
 export const RODZAJ = Object.freeze({ zwykly: 0, fabryka: 1, statek: 2, szyny: 3, wstega: 4, platforma: 5, rampa: 6, czolo: 7 });
 export const PROGI_TORU = Object.freeze({ pelny: 11500, sredni: 70000, szyny: 26000, pas: .05, statek: 4600, statekSredni: 15000, statekKoniec: 95000, szklo: 21000, para: 16000, czoloPelne: 26000, czoloSrednie: 300000, czoloKoniec: 4000000, paraCzola: 45000 });
 const NIC = 1e9;
+const REFLEKTOR = [1, .95, .86], TYLNE = [1, .12, .055], BURSZTYN = [1, .52, .06];
 /** Najwięcej lamp statków w kadrze: rysuje je `swiatlaRuchu.js`. */
 export const LAMP_NAJWIECEJ = 700;
 /** W tunelu i przez jego portal widać oś aż tam, gdzie łuk ringu chowa ją za ścianą. Bliżej ucięty tunel miał na końcu czarną dziurę. */
@@ -253,19 +254,20 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
   const RODZAJE = [...STATKI_TORU, ...STATKI_WIELKIE], DNO_DUZEJ = czesci.get('platforma-atlas')?.pudlo[2] ?? -448;
   const wzory = Object.fromEntries(RODZAJE.map((n) => { const z = czesci.get('platforma-' + n) ?? null, w = czesci.get(`platforma-${n}-pod-prad`) ?? null, st = czesci.get('statek-' + n) ?? null, c = z ?? w, dl = c ? c.pudlo[3] - c.pudlo[0] : 640;
     return [n, c && st ? { z, w, st, dl, promien: Math.max(320, dl * .55), skala: Math.max(1, Math.min(3.4, dl / 640)), nad: opis.statki[n]?.nad_osia ?? 0, pod: DNO_DUZEJ - c.pudlo[2], polowa: c.polowa, moc: STATKI_WIELKIE.includes(n) ? 'atlas' : 'mala', dziob: opis.statki[n]?.hi[0] ?? dl / 2, rufa: opis.statki[n]?.lo[0] ?? -dl / 2, szer: opis.statki[n]?.hi[1] ?? 60, wys: (opis.statki[n]?.hi[2] ?? 80) } : null]; }));
-  const pojazdy = []; let ile = 0, pasTeraz = null, sGracza = NaN, pierwszenstwo = true, wolnyPowrot = false;
+  const pojazdy = []; let ile = 0, pasTeraz = null, pierwszenstwo = true, wolnyPowrot = false; const BIEG = { s: .5, czas: .5 };
   const wolny = () => pojazdy[ile] ?? (pojazdy[ile] = { s: 0, zwrot: 1, y: 0, dol: 0, rodzaj: '', v: 0, x: 0, py: 0, z: 0, c: 1, t: 0, d: 0, zjazd: 1, pas: null, wzor: null, widac: false });
-  const zapisz = (s, rodzaj, nr, v, ustepuje) => {
-    const w = wzory[rodzaj]; if (!w) return;
-    // gracz na obwodzie: na wielki pas, którym zaraz pojedzie, nikt już nie wjeżdża
-    if (wolnyPowrot && pasTeraz.wielki && s > trasa.obwod.sPowrotu - 9000) return;
-    const q = wolny(); q.s = s; q.rodzaj = rodzaj; q.wzor = w; q.zwrot = pasTeraz.zwrot; q.v = v; q.pas = pasTeraz; q.y = pasTeraz.y; q.dol = pasTeraz.z; q.zjazd = 1; ile++;
-    if (ustepuje && !(E.wTunelu || E.naRampie)) { const z = trasa.ruch.zjechal(s, s - sGracza, pierwszenstwo); q.zjazd = z; if (z < 1) { q.y = pasTeraz.y * z; q.dol = w.pod * (1 - z) + USTEPOWANIE.unosi * Math.sin(Math.PI * z); } }
-  };
+  const { WE, WY, ZJ } = trasa.ruch;
+  function zapisz(i, granica) {
+    const P = pasTeraz, k = P.slot[WY[i * POLA_RUCHU + 2]], w = wzory[k.rodzaj]; if (!w || WY[i * POLA_RUCHU] > granica) return;
+    const q = wolny(); q.s = WY[i * POLA_RUCHU]; q.rodzaj = k.rodzaj; q.wzor = w; q.zwrot = P.zwrot; q.v = WY[i * POLA_RUCHU + 1]; q.pas = P; q.y = P.y; q.dol = P.z; q.zjazd = 1; ile++;
+    if (k.ustepuje && !(E.wTunelu || E.naRampie)) { ZJ[0] = q.s; ZJ[1] = q.s - BIEG.s; trasa.ruch.ustap(pierwszenstwo); const z = q.zjazd = ZJ[2]; if (z < 1) { q.y = P.y * z; q.dol = w.pod * (1 - z) + USTEPOWANIE.unosi * Math.sin(Math.PI * z); } }
+  }
   function ruch(czas) {
     ile = LAMPY.ile = 0; const Z = PROGI_TORU.statekKoniec * PR.q, od = Math.max(N0 * K, E.s - Z), po = Math.min((N1 - 1) * K, E.s + Z);
     if (po <= od || E.odToru > Z || E.naRampie && !E.wTunelu && E.z > -2000) return;
-    for (const nazwa in trasa.ruch.pasy) { pasTeraz = trasa.ruch.pasy[nazwa]; trasa.ruch.pojazdy(nazwa, czas, od, po, zapisz); }
+    WE[0] = BIEG.czas = czas; WE[1] = od; WE[2] = po;
+    // gracz na obwodzie: na wielki pas, którym zaraz pojedzie, nikt już nie wjeżdża
+    for (let k = 0; k < trasa.ruch.lista.length; k++) { pasTeraz = trasa.ruch.lista[k]; const n = trasa.ruch.zbierz(pasTeraz), granica = wolnyPowrot && pasTeraz.wielki ? KONIEC_LUKU : 1e12; for (let i = 0; i < n; i++) zapisz(i, granica); }
     for (let i = 0; i < ile; i++) {
       const p = pojazdy[i], w = p.wzor, a = o.kat - p.s / o.r; p.c = Math.cos(a); p.t = Math.sin(a); p.x = (o.r + p.y) * p.c; p.py = (o.r + p.y) * p.t; p.z = Z_TORU + p.dol;
       const dx = p.x - E.x, dy = p.py - E.y, dz = p.z - E.z; p.d = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -278,22 +280,23 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
       // pod prąd statek stoi obrócony, a jego oś trafia na tę samą stronę pasa
       R.z = p.z + w.nad; if (p.zwrot < 0) { R.kurs += Math.PI; R.xp = 0; R.warstwa = -1; }
       R.rodzaj = RODZAJ.statek + pr.swiatla; D.min = Math.max(0, p.d - w.promien); D.max = p.d + w.promien; poziomy(w.st);
-      lampyStatku(p, w, czas, i);
+      lampyStatku(p, w, i);
     }
   }
   /**
    * Światła statku: reflektory z przodu, czerwone lampy i żar dysz z tyłu, bursztynowe błyski, gdy zjeżdża graczowi z drogi. Każda lampa to
    * [x, y, z od początku grupy, promień m | r, g, b, moc]; rozmiar na ekranie ma dolną granicę, więc sznur widać jako rząd świateł z daleka.
    */
-  function lampa(p, wzdluz, bok, gora, r, cr, cg, cb, moc) {
+  const LA = { wz: .5, bok: .5, gora: .5, r: .5, moc: .5 }, KONIEC_LUKU = trasa.obwod ? trasa.obwod.sPowrotu - 9000 : 0;
+  function lampa(p, barwa) {
     if (LAMPY.ile >= LAMP_NAJWIECEJ) return; const d = LAMPY.d, i = LAMPY.ile++ * 8;
-    d[i] = p.x - E.x0 + wzdluz * p.t + bok * p.c; d[i + 1] = p.py - E.y0 - wzdluz * p.c + bok * p.t; d[i + 2] = p.z + gora; d[i + 3] = r; d[i + 4] = cr; d[i + 5] = cg; d[i + 6] = cb; d[i + 7] = moc;
+    d[i] = p.x - E.x0 + LA.wz * p.t + LA.bok * p.c; d[i + 1] = p.py - E.y0 - LA.wz * p.c + LA.bok * p.t; d[i + 2] = p.z + LA.gora; d[i + 3] = LA.r; d[i + 4] = barwa[0]; d[i + 5] = barwa[1]; d[i + 6] = barwa[2]; d[i + 7] = LA.moc;
   }
-  function lampyStatku(p, w, czas, nr) {
-    const zn = p.zwrot, przodem = (E.s - p.s) * zn > 0, r = 11 * Math.sqrt(w.skala), h = w.nad + w.wys * .35, s = w.szer * .72, blisko = p.d < 14000 * w.skala;
-    if (przodem) { if (blisko) for (const b of [-1, 1]) lampa(p, zn * (w.dziob * .82), b * s, h, r, 1, .95, .86, 1); else lampa(p, zn * w.dziob * .9, 0, h, r * 1.5, 1, .95, .86, 1.25); }
-    else if (blisko) for (const b of [-1, 1]) lampa(p, zn * w.rufa * .92, b * s, h, r * .8, 1, .10, .05, .8); else lampa(p, zn * w.rufa * .96, 0, h, r * 1.2, 1, .13, .06, 1);
-    if (p.zjazd < 1 && p.zjazd > .001 && Math.sin(czas * 16 + nr) > 0) for (const b of [-1, 1]) lampa(p, 0, b * w.szer * 1.2, h + w.wys * .5, r, 1, .52, .06, 1.3);
+  function lampyStatku(p, w, nr) {
+    const zn = p.zwrot, r = 11 * Math.sqrt(w.skala), blisko = p.d < 14000 * w.skala, przodem = (E.s - p.s) * zn > 0, barwa = przodem ? REFLEKTOR : TYLNE; LA.gora = w.nad + w.wys * .35;
+    LA.wz = zn * (przodem ? w.dziob * .84 : w.rufa * .94); LA.r = r * (przodem ? 1 : .8) * (blisko ? 1 : 1.5); LA.moc = (przodem ? 1 : .8) * (blisko ? 1 : 1.25);
+    if (blisko) { LA.bok = w.szer * .72; lampa(p, barwa); LA.bok = -LA.bok; lampa(p, barwa); } else { LA.bok = 0; lampa(p, barwa); }
+    if (p.zjazd < 1 && p.zjazd > .001 && Math.sin(BIEG.czas * 16 + nr) > 0) { LA.wz = 0; LA.gora += w.wys * .5; LA.r = r; LA.moc = 1.3; LA.bok = w.szer * 1.2; lampa(p, BURSZTYN); LA.bok = -LA.bok; lampa(p, BURSZTYN); }
   }
   const POD_GRACZEM = czesci.get(platforma), DUZA = platforma === 'platforma-atlas', PROMIEN = POD_GRACZEM.polowa + 125, FALA_GRACZA = POD_GRACZEM.polowa * 34 / 37, MOC_GRACZA = DUZA ? opis.fala.moc.atlas : { ...opis.fala.moc.mala, pelna: opis.fala.moc.atlas.pelna };      // cewki pasa głównego są szerokie i jacht ma je tuż przy kamerze
   /** Platforma gracza: G = { jest, x, y, z, kurs, kat, s, pod } względem środka ringu, `pod` — jej stała wysokość względem osi toru. */
@@ -374,7 +377,7 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
   function zbuduj(czas, G, skala = 1, v = 0) {
     const luk = naObwodzie(G.s), uG = G.s - S_OBWODU; uGracza0 = luk ? K * Math.round(uG / K) : 0;
     // na obwodzie gracz nikomu na pasie głównym nie przeszkadza, a na pasie powrotnym jest dla niego pusto (`wolnyPowrot`)
-    sGracza = G.jest && !luk ? G.s : NaN; pierwszenstwo = G.priorytet !== false; wolnyPowrot = G.jest && luk && uG > 100000;
+    BIEG.s = G.jest && !luk ? G.s : NaN; pierwszenstwo = G.priorytet !== false; wolnyPowrot = G.jest && luk && uG > 100000;
     for (let i = 0; i < rytmiczne.length; i++) { const c = rytmiczne[i]; c.wygas = .49 * c.rytm.sila * wygaszenie(v, c.rytm.okres); }
     for (let i = 0; i < wszystkie.length; i++) wszystkie[i].ile = wszystkie[i].brak = 0;
     stan.trojkaty = stan.przesla = stan.pojazdy = stan.drzewa = 0;

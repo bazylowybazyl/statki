@@ -33,7 +33,7 @@ def kadr_wiraz(arg):
 
 def kadr_przekroj(arg):
     """Układ pasów od tyłu i z góry: podpisy dokłada `plansza`."""
-    x = x_rozjazdu() - 60000; p = lambda a, y, z: trasa.punkt(x + a, y, z + trasa.Z_TUNELU)
+    x = x_rozjazdu() - 30000; p = lambda a, y, z: trasa.punkt(x + a, y, z + trasa.Z_TUNELU)
     return dict(miejsce=MIEJSCE, **trasa.z_punktu(p(-5200, -1650, 2500), p(3200, -1650, -900), 50, okret=trasa.rama(MIEJSCE, x + 600)))
 
 

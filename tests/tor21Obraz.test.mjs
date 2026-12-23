@@ -79,7 +79,7 @@ test('położenia: przęsło, platforma i statek stoją tam, gdzie każe trasa; 
   const id = [...l.pelne].find(([k, q]) => k.startsWith('szyny') && q.ile)[1];
   for (let i = 0; i < id.ile; i++) { const sr = id.d[i * POLA + 4] + E.s0; sprawdz(id.d, i, trasa.poza(sr, 0, 0, {}, true), 'szyny'); assert.ok(Math.abs(id.d[i * POLA]) < 1e5 && Math.abs(id.d[i * POLA + 1]) < 1e5); }
   const pl = l.pelne.get('platforma-atlas').ile ? l.pelne.get('platforma-atlas') : l.pelneP.get('platforma-atlas'); assert.equal(pl.ile, 1); sprawdz(pl.d, 0, trasa.poza(s, 0, 0, {}), 'platforma gracza');
-  let n = 0; for (const pas of ['wewnetrzny', 'zewnetrzny']) trasa.pojazdy(pas, 77, s - 20000, s + 20000, () => { n++; }); assert.ok(n > 1 && t.rozklad.ilePojazdow() >= n);
+  let n = 0; for (const pas of ['wewnetrzny', 'zewnetrzny']) trasa.ruch.pojazdy(pas, 77, s - 20000, s + 20000, () => { n++; }); assert.ok(n > 1 && t.rozklad.ilePojazdow() >= n);
   // siatki stoją w grupie `RingStocznia`, która ma własny początek
   const m = t.siatki.find((q) => q.visible); assert.ok(Math.hypot(m.position.x + S.x + 9e5 - S.x - E.x0 - 0 - (S.x - S.x), 0) < 2.7e6);
   assert.ok(Math.abs(m.position.x - (E.x0 - 9e5)) < 1e-3 && Math.abs(m.position.y - (E.y0 + 7e5)) < 1e-3);
@@ -209,7 +209,10 @@ test('klatka bez alokacji i bez pracy, gdy toru nie widać; rozmycie dostaje pud
   const klatka = () => { czas += 1 / 60; t.gracz(420 * K, 1, g, true, 30000); t.pojazdy(czas); t.pozycja(oko, czas, true, cam); }; for (let i = 0; i < 300; i++) klatka();
   const bajty = await untilSteady(() => allocatedBytes(klatka, 200) / 200, (b) => b < 1200, { warm: () => { for (let i = 0; i < 200; i++) klatka(); } }); assert.ok(bajty < 1200, `${bajty | 0} B na klatkę`);      // garść liczb; obiekt na przęsło albo sklejany napis to od razu 3–35 kB
   kadr(Q, 420 * K, { v: 30000, czas: 50 }); const pudla = []; t.bryly({ bryla: (x, y, z, M, hx, hy, hz, vx, vy, vz, ja) => pudla.push({ x, y, z, v: Math.hypot(vx, vy, vz), hx, ja: !!ja }) });
-  assert.ok(pudla.length > 1 && pudla.length <= 13 && pudla[0].ja && Math.abs(pudla[0].v - 30000) < 1 && pudla.slice(1).every((p) => !p.ja && (Math.abs(p.v - 25500) < 1 || Math.abs(p.v - 28000) < 1)), JSON.stringify(pudla.slice(0, 3)));
+  assert.ok(pudla.length > 1 && pudla.length <= 13 && pudla[0].ja && Math.abs(pudla[0].v - 30000) < 1 && pudla.slice(1).every((p) => !p.ja && p.v > 12000 && p.v < 100000), JSON.stringify(pudla.slice(0, 3)));
+  // prędkość pudła to prawdziwa prędkość statku na jego pasie
+  t.pojazdy(50); const przed = t.rozklad.pojazdy.slice(0, t.rozklad.ilePojazdow()).map((p) => ({ ...p })); kadr(Q, 420 * K, { v: 30000, czas: 50 + 1 / 60 });
+  for (const p of t.rozklad.pojazdy.slice(0, t.rozklad.ilePojazdow())) { const q = przed.find((w) => w.pas === p.pas && w.rodzaj === p.rodzaj && Math.abs(w.s - p.s) < 2500); if (q) assert.ok(Math.abs(Math.abs(p.s - q.s) * 60 - p.v) < 400, `${p.rodzaj}: ${(p.s - q.s) * 60} i ${p.v}`); }
   assert.ok(Math.hypot(pudla[0].x - g.x - S.x, pudla[0].y - g.y - S.y, pudla[0].z - g.z) < 260);
   t.pozycja({ x: S.x + 9e6, y: S.y, z: 0 }, 60, false, null); assert.equal(t.stan.rysunki, 0); assert.ok(t.siatki.every((m) => !m.visible));
 });

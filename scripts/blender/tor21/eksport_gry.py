@@ -454,19 +454,61 @@ def czola(opis):
 # ── Platformy ──
 def platformy_gry(opis):
     for nazwa in platformy.MIARY:
+        if nazwa in platformy.DUZE[1:] and not (statki.KAT / f'{nazwa}.npz').exists(): print(f'!! brak map kadłuba {nazwa}: statki.py -- {nazwa}', flush=True); continue
         k = statki.kadlub(nazwa, None if nazwa == 'atlas' else platformy.UCHWYT[nazwa])
         opis['statki'][nazwa] = dict(nad_osia=round(float(k.dz), 3), lo=[round(float(q), 2) for q in k.lo], hi=[round(float(q), 2) for q in k.hi])
-        for kier in (1,) if nazwa == 'atlas' else (1, -1):
+        for kier in (-1,) if nazwa in platformy.DUZE[1:] else (1, -1):      # wielkie z naprzeciwka jadą tylko pasem powrotnym
             id_ = f'platforma-{nazwa}' + ('' if kier > 0 else '-pod-prad')
             if not chce('platformy', id_, nazwa): continue
             q = platformy.MIARY[nazwa]; o = platformy.platforma(nazwa, kier); pudlo = np.array([v[:] for v in o.bound_box])
-            zapisz(id_, warstwy_z([o], kier < 0), modul='platformy', odmiana=nazwa, kierunek=kier, rodzaj='platforma', dlugosc=float(np.ptp(pudlo[:, 0])), polowa=(q['przod'] - q['tyl']) / 2)
+            zapisz(id_, warstwy_z([o], kier < 0), modul='platformy', odmiana=nazwa, kierunek=kier, rodzaj='platforma', dlugosc=float(np.ptp(pudlo[:, 0])), polowa=(q['przod'] - q['tyl']) / 2, **({'obwod': True} if nazwa in platformy.DUZE and kier < 0 else {}))
+
+
+# ── Pasy od planety i obwód ──
+def przesuniete(q, dy, dz=0.0): return (q[0] + np.array((0, dy, dz), np.float32), *q[1:])
+def pas_fali(q, nr): c = q[2].copy(); c[:, 2] = nr; return (q[0], q[1], c, q[3])
+
+
+def obwod_gry(opis):
+    """Nowe pasy od planety na przęsłach 160–857 (`powrot.py`), przęsła obwodu (`wiraz_bryly.py`) i znaki przed zwrotnicą. Każda część ma w opisie
+    `obwod`: bez rozjazdów w trasie gra jej nie wczytuje. `opis.obwod.luk` to części kolejnych przęseł łuku, `zjazd` — zjazdu do miasta A, od końca."""
+    import powrot, wiraz_bryly as WB, obwod
+    A, B = szyny.X0, szyny.X1; dodatek = dict(obwod=True)
+    if chce('powrot', 'szyny-powrot'):
+        ws = warstwy_z([powrot.szyny_powrotu()]); ws['bryla'] = dwustronne_porecze(ws['bryla'], B - A); W_ = szyny.Y_WEWN
+        ws['fala'] = sklej([pas_fali(przesuniete(paski('LP', szyny.CEWKI_ODKRYTE, A, B), powrot.Y_DUZY), 0), pas_fali(przesuniete(paski('W', szyny.CEWKI_ODKRYTE, A, B), powrot.Y_MALY - W_), .5), pas_fali(przesuniete(paski('W', szyny.CEWKI_ODKRYTE, A, B), powrot.Y_DOLNY - W_, powrot.Z_DOLNY), 1)])
+        for p in (1, 2):
+            g = warstwy_z([szyny_z_przekroju(p, None, 'L', A, B)])['bryla']; m = warstwy_z([szyny_z_przekroju(p, None, 'W', A, B)])['bryla']
+            ws[f'poziom{p}'] = sklej([przesuniete(g, powrot.Y_DUZY), przesuniete(m, powrot.Y_MALY - W_), przesuniete(m, powrot.Y_DOLNY - W_, powrot.Z_DOLNY)])
+        zapisz('szyny-powrot', ws, modul='szyny', odmiana='powrot', rodzaj='szyny', dlugosc=B - A, podzialka=szyny.L / szyny.CEWKI_ODKRYTE, **dodatek)
+    if chce('wiraz', 'wiraz-szyna'):
+        ws = {**warstwy_z([WB.szyna()]), 'fala': paski('LP', szyny.CEWKI_ODKRYTE, A, B)}; ws['bryla'] = dwustronne_porecze(ws['bryla'], B - A)
+        for p in (1, 2): ws[f'poziom{p}'] = warstwy_z([szyny_z_przekroju(p, None, 'L', A, B)])['bryla']
+        zapisz('wiraz-szyna', ws, modul='szyny', odmiana='wiraz', rodzaj='szyny', dlugosc=B - A, podzialka=szyny.L / szyny.CEWKI_ODKRYTE, **dodatek)
+    def czesc(id_, f, modul, rodzaj=None):
+        if not chce(modul, id_): return
+        lista = f(); lista = list(lista) if isinstance(lista, (list, tuple)) else [lista]; r = rodzaj or next(o['rodzaj'] for o in lista if not o.name.startswith('Ekran')); ws = warstwy_z(lista); b, korony, miejsca = zielen_z(ws['bryla']); dr = {}
+        if len(miejsca): ws['bryla'] = b; ws['korony'] = korony; dr['drzewa'] = [[round(float(v), 3) for v in w_] for w_ in miejsca]
+        zapisz(id_, ws, modul=modul, odmiana=id_.split('-', 1)[1], rodzaj=r, dlugosc=szyny.L, **dr, **dodatek)
+    uzyte = {}
+    for n in range(BRAMA, KLIF):
+        ids = opis['przesla'][str(n)]; ids.append('szyny-powrot'); k = powrot.odmiana(n)
+        if k is not None: uzyte[k] = True; ids.append(f'powrot-{nazwa_pliku(k)}')
+        if (z := getattr(WB, 'BRAMOWNICE', {}).get(n)): ids.append(f'znak-{nazwa_pliku(z)}')
+    for k in uzyte: czesc(f'powrot-{nazwa_pliku(k)}', powrot.ODMIANY[k], 'powrot')
+    for z in sorted(set(getattr(WB, 'BRAMOWNICE', {}).values())): czesc(f'znak-{nazwa_pliku(z)}', lambda z=z: WB.bramownica(z), 'znak', 'wyroznione')
+    q = obwod.Obwod(baza.R_RINGU, obwod.PRZESLO_ROZJAZDU * baza.KROK); ile = round(q.dl / baza.KROK); luk = []
+    for i in range(ile):
+        k = WB.odmiana(i, ile); luk.append(['wiraz-szyna', *([f'wiraz-{nazwa_pliku(k)}'] if k is not None else [])])
+    for k in WB.ODMIANY: czesc(f'wiraz-{nazwa_pliku(k)}', WB.ODMIANY[k], 'wiraz')
+    opis['obwod'] = dict(luk=luk, zjazd=[['wiraz-szyna']])
+    if hasattr(WB, 'slup'): czesc('zjazd-slup', WB.slup, 'zjazd', 'rampa'); opis['obwod']['podpora'] = dict(czesc='zjazd-slup', gora=735, dol=-1000, najnizszy=150)
 
 
 def main():
     t0 = time.time(); opis = dict(przeslo=baza.KROK, pierwsze=PIERWSZE, koniec=KONIEC, przesla={}, zamkniecia={}, statki={},
                                   fala=dict(polowa=.82, zanik=[1.25, 1.15], koniec=fala.CIEN, moc=fala.MOC, barwa=[float(q) for q in fala.KOLOR], biel=[float(q) for q in fala.BIEL], maska=1.25))
-    szyny_gry(); otoczenia(opis); rampa(opis); platformy_gry(opis); czola(opis); zejscie_gry(opis); opis['pierwsze'] = WYRZUTNIA
+    szyny_gry(); otoczenia(opis); rampa(opis); platformy_gry(opis); czola(opis); zejscie_gry(opis); obwod_gry(opis); opis['pierwsze'] = WYRZUTNIA
     opis['przesla'] = dict(sorted(opis['przesla'].items(), key=lambda q: int(q[0])))
     if not TYLKO:
         for f in WY.glob('*.bin'):
@@ -476,4 +518,5 @@ def main():
     if ARG.get('gra') != '0': subprocess.run(['node', 'scripts/tor21-gry.mjs', *(ZAPISANE if TYLKO else [])], cwd=baza.REPO, check=True)
 
 
-main()
+from blokada import MiejsceBudowy                                             # noqa: E402
+with MiejsceBudowy(): main()

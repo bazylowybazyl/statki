@@ -108,6 +108,7 @@ export function utworzObwod(o, sA) {
    * płaszczyzny gry), kurs, kat, przechyl [rad, dodatni = prawa burta]. `a` — podniesienie iglicy: przy 0 jej odcinek leży w szynie głównej.
    */
   function poza(u, bok, nad, wy, a = 1) {
+    if (u > koniec) { poza(koniec, bok, nad, wy); const c = (u - koniec) * Math.cos(wy.kat); wy.x += c * Math.cos(wy.kurs); wy.y += c * Math.sin(wy.kurs); wy.z += (u - koniec) * Math.sin(wy.kat); return wy; }      // pusta platforma dojeżdża prosto
     const w = u < uPowrotu ? A : B, v = u < uPowrotu ? u : u - uPowrotu, i = Math.max(0, Math.min(w.n - 1, Math.floor(v / w.du))), t = v / w.du - i, j = i + 1;
     const p0 = w.psi[i], p1 = w.psi[j], c0 = Math.cos(w.kat[i]), c1 = Math.cos(w.kat[j]);
     let x = H(w.x[i], Math.cos(p0) * c0, w.x[j], Math.cos(p1) * c1, t, w.du), y = H(w.y[i], -Math.sin(p0) * c0, w.y[j], -Math.sin(p1) * c1, t, w.du), h = H(w.h[i], Math.sin(w.kat[i]), w.h[j], Math.sin(w.kat[j]), t, w.du);

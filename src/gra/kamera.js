@@ -26,6 +26,7 @@ import { createCameraRig, stepCameraRig, stepCameraRigRing, applyCameraRigRing, 
 import { rozpoznajRing } from './stocznia/kadrRingu.js';
 import { yawZMacierzy } from './uklad.js';
 import { utworzKadrBitwy, kolkoKadru, skladanieWBlokadzie } from './kadrBitwy.js';
+import { kadrObwodu, wygasObwod } from './tor/kadrObwodu.js';
 
 const DEG = Math.PI / 180;
 
@@ -251,6 +252,11 @@ export function krokKamery(k, we) {
     for (let q = 0; q < 3; q++) k.ofs[q] = L[q];
   }
   const c = ustawPoze(k, we.u, we.poza, we.kule), ped = r?.tor?.kadr;
+  c.naObwodzie = false;
+  if (r?.tor?.obwod.waga && k.tryb !== 'wolna') {      // obwód toru: kadr w ramie szyny położonej na burtę (`src/gra/tor/kadrObwodu.js`)
+    wygasObwod(r.tor, dt); _okret[0] = we.u.X + we.poza[0]; _okret[1] = we.u.Y + we.poza[1]; _okret[2] = we.poza[2];
+    kadrObwodu(c, r.tor, _okret, (q) => { kwaternionBazy(q, q.quaternion); zastosujKadr(q, null, we.kule); });
+  }
   if (ped?.czynny && r.tor.prowadzi) {      // efekt pędu na torze (`src/gra/tor/kadrToru.js`): szersze pole widzenia, szarpnięcie, drżenie
     const t = Math.tan(c.fov * DEG / 2);
     c.fov += ped.fov; c.pxNaJednostke *= t / Math.tan(c.fov * DEG / 2); c.zoom = c.pxNaJednostke;
@@ -285,7 +291,7 @@ function ustawPoze(k, u, poza, kule) {
   c.x = c.cel[0]; c.y = -c.cel[1];
   return c;
 }
-const _oko = [0, 0, 0], _zakres = { near: 2, far: 1e6 };
+const _okret = [0, 0, 0], _oko = [0, 0, 0], _zakres = { near: 2, far: 1e6 };
 
 /**
  * KADR MODUŁU na kamerze tej klatki (hak `poKamerze`, np. kadr skoku napędu) — czysty, spójny z `ustawPoze`:

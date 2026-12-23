@@ -37,6 +37,9 @@ export const USTEPOWANIE = Object.freeze({ zaczyna: 52000, wolny: 15000, wraca: 
 /** Pas gracza jest dla cudzych platform prosty i płaski tylko tutaj [przęsła]: za zejściem z miasta A i przed rozjazdem. */
 export const PAS_GRACZA = Object.freeze({ od: 196, do: 770, rampa: 22000 });
 
+/** Liczb na statek w wyniku i najwięcej statków jednego pasa naraz. */
+export const POLA = 3, NAJWIECEJ = 400;
+
 const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /** Ruch na danym ringu. `K` — długość przęsła [m], `nowe` — czy istnieją pasy dołożone razem z rozjazdami. */
@@ -61,12 +64,6 @@ export function utworzRuch21(K, { nowe = false } = {}) {
     const x = Math.min(p.n - 1e-9, Math.max(0, (s - p.s0) / K)), i = Math.floor(x), t = x - i, q = t * t, c = q * t;
     return p.T[i] * (2 * c - 3 * q + 1) + K / p.V[i] * (c - 2 * q + t) + p.T[i + 1] * (3 * q - 2 * c) + K / p.V[i + 1] * (c - q);
   }
-  /** Odwrotność: droga po czasie `t` od początku pasa. */
-  function drogaPo(p, t) {
-    let a = 0, b = p.n; while (b - a > 1) { const m = (a + b) >> 1; if (p.T[m] <= t) a = m; else b = m; }
-    const dt = p.T[b] - p.T[a], x = (t - p.T[a]) / dt, q = x * x, c = q * x;
-    return p.s0 + K * (a * (2 * c - 3 * q + 1) + p.V[a] * dt / K * (c - 2 * q + x) + b * (3 * q - 2 * c) + p.V[b] * dt / K * (c - q));
-  }
   /** Prędkość pasa w miejscu `s` [m/s], bez znaku. */
   function predkosc(nazwa, s) {
     const p = pasy[nazwa], x = Math.min(p.n - 1e-9, Math.max(0, (s - p.s0) / K)), i = Math.floor(x);
@@ -74,33 +71,52 @@ export function utworzRuch21(K, { nowe = false } = {}) {
   }
 
   /**
-   * Statki pasa `nazwa` w oknie drogi [a, b] w chwili `czas`. Każdy trafia do `zapis(s, rodzaj, numer, v, ustepuje)`; `numer` jest stały
-   * przez cały przejazd statku. Zwraca ich liczbę.
+   * Gorąca pętla obrazu: liczby wchodzą i wychodzą przez tablice, bo argument ułamkowy zwykłego wywołania to za każdym razem obiekt na stercie.
+   * `WE` = [czas, od, do], `WY` — po POLA liczb na statek: droga, prędkość, numer we wzorze.
    */
-  function pojazdy(nazwa, czas, a, b, zapis) {
-    const p = pasy[nazwa]; if (!p) return 0;
-    a = Math.max(a, p.s0); b = Math.min(b, p.s1); if (b <= a) return 0;
+  const WE = new Float64Array(3), WY = new Float64Array(POLA * NAJWIECEJ), R = new Float64Array(2);
+  function czasZ(p) {      // R[0] = droga → R[1] = czas od początku pasa
+    const x = Math.min(p.n - 1e-9, Math.max(0, (R[0] - p.s0) / K)), i = Math.floor(x), t = x - i, q = t * t, c = q * t;
+    R[1] = p.T[i] * (2 * c - 3 * q + 1) + K / p.V[i] * (c - 2 * q + t) + p.T[i + 1] * (3 * q - 2 * c) + K / p.V[i + 1] * (c - q);
+  }
+  function drogaZ(p) {     // R[1] = czas od początku pasa → R[0] = droga
+    const t = R[1]; let a = 0, b = p.n; while (b - a > 1) { const m = (a + b) >> 1; if (p.T[m] <= t) a = m; else b = m; }
+    const dt = p.T[b] - p.T[a], x = (t - p.T[a]) / dt, q = x * x, c = q * x;
+    R[0] = p.s0 + K * (a * (2 * c - 3 * q + 1) + p.V[a] * dt / K * (c - 2 * q + x) + b * (3 * q - 2 * c) + p.V[b] * dt / K * (c - q));
+  }
+  /** Statki pasa `p` (z `pasy`) dla `WE`; wynik w `WY`, zwraca ich liczbę. Numer statku jest stały przez cały jego przejazd. */
+  function zbierz(p) {
+    const czas = WE[0], a = Math.max(WE[1], p.s0), b = Math.min(WE[2], p.s1); if (b <= a) return 0;
     // czas od wjazdu na pas: z lotem liczony od początku, pod prąd od końca
-    const t0 = p.zwrot > 0 ? czasDo(p, a) : p.calosc - czasDo(p, b), t1 = p.zwrot > 0 ? czasDo(p, b) : p.calosc - czasDo(p, a); let ile = 0;
+    R[0] = a; czasZ(p); const ta = R[1]; R[0] = b; czasZ(p); const tb = R[1], t0 = p.zwrot > 0 ? ta : p.calosc - tb, t1 = p.zwrot > 0 ? tb : p.calosc - ta; let ile = 0;
     for (let i = 0; i < p.slot.length; i++) {
-      const q = p.slot[i];
-      for (let m = Math.ceil((czas - t1 - q.t) / p.rytm); ; m++) {
-        const t = czas - q.t - m * p.rytm; if (t < t0) break;
-        const s = p.zwrot > 0 ? drogaPo(p, t) : drogaPo(p, p.calosc - t); if (s < a || s > b) continue;
-        zapis(s, q.rodzaj, i, predkosc(nazwa, s), q.ustepuje); ile++;
+      const poczatek = p.slot[i].t;
+      for (let m = Math.ceil((czas - t1 - poczatek) / p.rytm); ile < NAJWIECEJ; m++) {
+        const t = czas - poczatek - m * p.rytm; if (t < t0) break;
+        R[1] = p.zwrot > 0 ? t : p.calosc - t; drogaZ(p); const s = R[0]; if (s < a || s > b) continue;
+        const x = Math.min(p.n - 1e-9, Math.max(0, (s - p.s0) / K)), k = Math.floor(x), o = ile++ * POLA; WY[o] = s; WY[o + 1] = p.V[k] + (p.V[k + 1] - p.V[k]) * (x - k); WY[o + 2] = i;
       }
     }
     return ile;
   }
+  /** To samo dla testów i narzędzi: `zapis(s, rodzaj, numer, v, ustepuje)`. */
+  function pojazdy(nazwa, czas, a, b, zapis) {
+    const p = pasy[nazwa]; if (!p) return 0; WE[0] = czas; WE[1] = a; WE[2] = b; const ile = zbierz(p);
+    for (let i = 0; i < ile; i++) { const q = p.slot[WY[i * POLA + 2]]; zapis(WY[i * POLA], q.rodzaj, WY[i * POLA + 2], WY[i * POLA + 1], q.ustepuje); }
+    return ile;
+  }
 
   /**
-   * Gdzie w bok jest statek, który jedzie pasem gracza: 0 — na jego szynie, 1 — zjechał na swój pas. `ds` — jego odległość przed graczem
-   * [m], `priorytet` — czy gracz jedzie z pierwszeństwem. Poza prostą częścią pasa głównego statek zawsze jedzie swoim pasem.
+   * Gdzie w bok jest statek, który jedzie pasem gracza: 0 — na jego szynie, 1 — zjechał na swój pas. ZJ[0] — jego droga, ZJ[1] — odległość przed
+   * graczem [m] (NaN: gracza na pasie nie ma), wynik w ZJ[2]. Bez pierwszeństwa nikt nie ustępuje. Poza prostą częścią pasa głównego statek
+   * zawsze jedzie swoim pasem.
    */
-  function zjechal(s, ds, priorytet = true) {
-    const U = USTEPOWANIE, G = PAS_GRACZA, x = s / K, poza = 1 - gladko((x - G.od) * K / G.rampa) * gladko((G.do - x) * K / G.rampa);
-    if (!priorytet || !Number.isFinite(ds)) return poza;
-    return Math.max(poza, ds >= 0 ? 1 - gladko((ds - U.wolny) / (U.zaczyna - U.wolny)) : 1 - gladko((-ds - U.wraca) / (U.wrocil - U.wraca)));
+  const ZJ = new Float64Array(3);
+  function ustap(priorytet) {
+    const U = USTEPOWANIE, G = PAS_GRACZA, x = ZJ[0] / K, ds = ZJ[1], poza = 1 - gladko((x - G.od) * K / G.rampa) * gladko((G.do - x) * K / G.rampa);
+    if (!priorytet || !(ds > -1e9 && ds < 1e9)) ZJ[2] = poza;
+    else ZJ[2] = Math.max(poza, ds >= 0 ? 1 - gladko((ds - U.wolny) / (U.zaczyna - U.wolny)) : 1 - gladko((-ds - U.wraca) / (U.wrocil - U.wraca)));
   }
-  return Object.freeze({ pasy, pojazdy, predkosc, czasDo: (nazwa, s) => czasDo(pasy[nazwa], s), zjechal });
+  const zjechal = (s, ds, priorytet = true) => { ZJ[0] = s; ZJ[1] = ds; ustap(priorytet); return ZJ[2]; };
+  return Object.freeze({ pasy, lista: Object.values(pasy), WE, WY, ZJ, zbierz, ustap, pojazdy, predkosc, czasDo: (nazwa, s) => czasDo(pasy[nazwa], s), zjechal });
 }

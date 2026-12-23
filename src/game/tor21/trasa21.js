@@ -52,6 +52,8 @@ export const RUCH_TORU = Object.freeze({
 
 /** Początek drogi na obwodzie: dalej niż obwód każdego ringu, więc droga na ringu i na obwodzie nigdy się nie pomylą. */
 export const S_OBWODU = 1e8;
+/** Start na obwodzie (narzędzia i zrzuty): `NA_OBWODZIE` + kilometry od rozjazdu zamiast numeru przęsła. */
+export const NA_OBWODZIE = 1e5;
 export const naObwodzie = (s) => s >= S_OBWODU / 2;
 /**
  * Jazda z rozjazdami [m/s, m]: `rozjazd` — prędkość na zwrotnicy i w łuku, `hamulec` — droga hamowania przed nią, `zjazd` — na początku zjazdu do
@@ -78,7 +80,7 @@ export const modulToru = (n) => KOTWICE_TORU[n] ?? odcinekToru(n)?.[3] ?? null;
  */
 export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false } = {}) {
   const o = orbita, K = o.krok, { zespol } = rozwiniecie21(o);
-  const sA = PRZESLO_BRAMY * K, sB = PRZESLO_KLIFU * K, sRampy = PRZESLO_RAMPY * K, sKorony = ZESPOL_KORONY * zespol, sStart = start * K;
+  const sA = PRZESLO_BRAMY * K, sB = PRZESLO_KLIFU * K, sRampy = PRZESLO_RAMPY * K, sKorony = ZESPOL_KORONY * zespol, sStart = start >= NA_OBWODZIE ? S_OBWODU + (start - NA_OBWODZIE) * 1000 : start * K;
   const dlRampy = sKorony - sRampy, ruch = utworzRuch21(K, { nowe: rozjazdy });
   const O = rozjazdy ? utworzObwod(o, sA) : null, sRozjazdu = O ? O.s0 : Infinity, sKonca = O ? S_OBWODU + O.koniec : Infinity;
 
