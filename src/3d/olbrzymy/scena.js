@@ -106,6 +106,9 @@ export function scenaOlbrzymow(core) {
     update({ renderer }) {
       if (!czynna || !kadr.visible) return;
       szum.policz(renderer);
+      // Mapa kuli doczytuje się w tle: okna sprzed jej wejścia na kartę są puste.
+      const mapa = czynna.cialo.uniforms.dayTexture.value.version;
+      if (mapa !== czynna.mapa) { czynna.mapa = mapa; rytm.wyczysc(); }
       // Po wczytaniu, skoku i zmianie zoomu okna nadrabiają od razu, w locie najwyżej jedno na klatkę.
       for (let n = 0; n < 2; n++) {
         const i = rytm.wybierz(u.lon, u.lat, u.oko.value, teraz);

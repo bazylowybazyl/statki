@@ -71,12 +71,12 @@ export function poleChmur({ P, u, okno, szum }) {
     const w = float(0).toVar(), f2 = zm('float', odw(smoothstep(160, 620, t)));
     If(f2.greaterThan(0), () => {
       const n = zm('vec4', texture3D(szum, u.fazy[1].add(dG.mul(t).add(przes).div(P.skale.y))).level(0));
-      w.assign(n.g.sub(0.52).mul(2).add(n.b.sub(0.52).mul(0.8).mul(odw(smoothstep(45, 170, t)))).mul(f2));
+      w.assign(n.g.sub(0.52).mul(2).add(n.b.sub(0.52).mul(0.8).mul(odw(smoothstep(90, 300, t)))).mul(f2));
     });
-    const f3 = zm('float', odw(smoothstep(12, 46, t)));
+    const f3 = zm('float', odw(smoothstep(24, 90, t)));
     If(f3.greaterThan(0), () => {
       const n = zm('vec4', texture3D(szum, u.fazy[2].add(dG.mul(t).add(przes).div(DROBNY))).level(0));
-      w.addAssign(n.g.add(n.b.mul(0.6)).sub(0.84).mul(0.42).mul(f3));
+      w.addAssign(n.g.add(n.b.mul(0.6)).sub(0.84).mul(0.62).mul(f3));
     });
     return w;
   }
@@ -141,7 +141,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
     // Kłęby liczymy dopiero, gdy promień jest przy którymś wierzchu.
     const wstep = pietra(K, C, h, n1, float(0), nizszePietra(h, dG, t, n1));
     const s0 = zm('float', min(wstep.s1, min(wstep.s2, wstep.s3))), zapas = zm('float', P.kleby.y.mul(2.4).add(0.6));
-    const s = zm('float', s0.sub(zapas)), ds = float(0).toVar(), ro = float(0).toVar(), ktore = float(1).toVar(), wglab = float(0).toVar();
+    const s = zm('float', s0.sub(zapas)), ds = float(0).toVar(), ro = float(0).toVar(), ktore = float(1).toVar(), wglab = float(0).toVar(), zbite = float(0).toVar();
     const spod = zm('float', wstep.spod), wierzch = zm('float', wstep.wierzch), kryte = zm('float', wstep.kryte), dr = float(0).toVar();
     If(s0.greaterThan(zapas), () => {
       ds.assign(clamp(s.mul(0.62), krokMin, float(26).add(t.mul(0.09))));
@@ -164,7 +164,9 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
         // Brzeg chmury ma ok. 2 km przejścia, daleko tyle, ile rozdziela krok.
         const gest = select(ktore.lessThan(1.5), P.gestosc, select(ktore.lessThan(2.5), P.gestosc2, P.gestosc3));
         const wzor = zm('float', clamp(n1.r.mul(2.1).add(dr.mul(0.5)).sub(0.25), 0.05, 1.7)), wsrodku = smoothstep(2.5, 11, m.negate());
-        ro.assign(gest.mul(smoothstep(0, krokWew.add(1.7), m.negate())).mul(mix(1, wzor, wsrodku)));
+        ro.assign(gest.mul(smoothstep(0, krokWew.add(0.9), m.negate())).mul(mix(1, wzor, wsrodku)));
+        // We wnętrzu widać kłęby tylko dzięki temu, że w gęstszych miejscach jest ciemniej.
+        zbite.assign(smoothstep(0.15, 1.25, wzor).sub(0.45).mul(wsrodku));
         wglab.assign(max(m.negate(), 0));
         ds.assign(clamp(float(0.32).div(max(ro, 0.02)), krokWew, krokWew.mul(2.5).add(0.6)));
       });
@@ -196,7 +198,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
       }
       const gest = zm('float', P.gestosc.mul(cien)), wlasny = zm('float', exp(gest.mul(-0.85)).mul(0.7).add(exp(gest.mul(-0.16)).mul(0.3)));
       // Połowa światła wychodzi z chmury po wielu odbiciach: nie zna kierunku ścianki i słabnie powoli, więc wnętrze jest jasne.
-      const wiele = zm('float', max(sz.add(0.05), 0).mul(0.5).div(max(wierzch.sub(h), 0).mul(0.07).add(1)).mul(mix(0.4, 1, widac)));
+      const wiele = zm('float', max(sz.add(0.05), 0).mul(0.4).div(max(wierzch.sub(h), 0).mul(0.02).add(1)).mul(mix(0.4, 1, widac)).mul(odw(zbite.mul(0.85))));
       const wprost = zm('float', max(bok, 0));
       const podSlonce = zm('float', faza.sub(0.62).mul(exp(wglab.mul(-1.1))).mul(0.5));
       // Barwa: pokrywa z mapy, niżej z profilu z domieszką mapy, żeby prześwity pasowały do widoku z orbity.
@@ -208,7 +210,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
         widac.assign(mix(widac, 1, 0.55));
       });
       const dostep = zm('float', S.a.mul(mix(0.55, 1, exp(wglab.mul(-0.22)))));
-      const swiatlo = zm('vec3', barwaSlonca.mul(wprost.mul(wlasny).mul(widac).mul(0.72).add(wiele).mul(ZYSK).add(podSlonce.mul(widac).mul(max(sz, 0)))).add(P.niebo.mul(dz).mul(dostep).mul(barwaSlonca.mul(0.5).add(0.5))));
+      const swiatlo = zm('vec3', barwaSlonca.mul(wprost.mul(wlasny).mul(widac).mul(0.95).add(wiele).mul(ZYSK).add(podSlonce.mul(widac).mul(max(sz, 0)))).add(P.niebo.mul(dz).mul(dostep).mul(barwaSlonca.mul(0.5).add(0.5))));
       const Lc = zm('vec3', albedo.mul(swiatlo).mul(glab).mul(P.slonce).mul(u.jasnosc));
       przyrost.addAssign(Lc.mul(odw(Tc)));
     });

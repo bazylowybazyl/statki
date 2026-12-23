@@ -1,7 +1,7 @@
 // Gazowe olbrzymy z lotem w głąb chmur: zrzuty, pomiar i lot na sterach.
 //   node scripts/webgpu/olbrzym-gra.mjs --szybko [--start jowisz] [--kadry orbita,strefa,…] [--out .tmp/olbrzym/a]
 //     lekka strona (`planeta-lotu/strona.js`): ten sam obraz co w grze, bez okrętów i fizyki
-//   --profil proba          inny profil na tej samej planecie bez zmiany grafu
+//   --profil proba,…        po kadrach planety te same kadry z innymi profilami (`<kadr>-proba.png`), bez zmiany grafu
 //   --miejsca nazwa:E,N,wys,kat,az,pole;…   własne kadry (E, N [°] od środka mapy, wys [km] nad 1 barem, pole kadru [m])
 //   --para                  każdy kadr także z samą kulą (`<kadr>-kula.png`), do porównania barwy i położenia
 //   --czas 0                czas materiałów stoi (domyślnie)   --pomiar   czas karty w każdym kadrze
@@ -28,10 +28,11 @@ const KADRY_CIAL = { jupiter: {
   uskok: { E: -40, N: -9.5, wys: 60, kat: 72, az: 0, pole: 3200 },
   nadChmurami: { E: -46.5, N: -15.4, wys: 45, kat: 80, az: 180, pole: 3200 },
   naBrzegu: { E: -46.5, N: -15.4, wys: 22, kat: 84, az: 180, pole: 3200 },
-  wChmurze: { E: -30, N: -4, wys: 8, kat: 84, az: 90, pole: 3200 },
-  pietro2: { E: -40, N: -9.5, wys: -24, kat: 80, az: 0, pole: 3200 },
-  pietro3: { E: -40, N: -9.5, wys: -52, kat: 82, az: 0, pole: 3200 },
-  glebia: { E: -40, N: -9.5, wys: -100, kat: 84, az: 0, pole: 3200 }
+  wChmurze: { E: -30, N: -4, wys: 14, kat: 84, az: 90, pole: 3200 },
+  // Pod białą strefą: przerwa między pokrywą a piętrem wodorosiarczku, potem nad chmurami wodnymi i w mroku.
+  pietro2: { E: -30, N: -4, wys: -14, kat: 82, az: 90, pole: 3200 },
+  pietro3: { E: -30, N: -4, wys: -53, kat: 82, az: 90, pole: 3200 },
+  glebia: { E: -30, N: -4, wys: -100, kat: 84, az: 90, pole: 3200 }
 } };
 const KADRY = KADRY_CIAL[id] ?? {};
 for (const [nazwa, liczby] of args.miejsca ? String(args.miejsca).split(';').map(w => w.split(':')) : []) {
@@ -56,22 +57,23 @@ try {
   if (blad) throw new Error('Start: ' + blad);
   raport.startMs = Date.now() - t0;
   const { R, obrot = 0 } = await js(`return h.kule().find(k=>k.id==='${id}')`);
-  if (args.profil) await js(`const m=await import('/src/game/olbrzymy/profile/${args.profil}.js'); h.wnetrze.obraz.scena.ustawProfil(Object.values(m)[0])`);
   if (args.czas !== 'biegnie' && !args.lot && !args.podroz) await js(`h.planeta21.pomiar({czas:${Number(args.czas || 0)}})`);
-  for (const nazwa of args.lot || args.podroz ? [] : wybrane) {
-    const k = KADRY[nazwa], m = new Float64Array(9);
+  const profile = ['', ...(args.profil ? String(args.profil).split(',') : [])];
+  for (const [profil, nazwa] of args.lot || args.podroz ? [] : profile.flatMap(p => wybrane.map(n => [p, n]))) {
+    const k = KADRY[nazwa], m = new Float64Array(9), plik = nazwa + (profil && '-' + profil);
+    if (profil && nazwa === wybrane[0]) await js(`const m=await import('/src/game/olbrzymy/profile/${profil}.js'); h.wnetrze.obraz.scena.ustawProfil(Object.values(m)[0])`);
     if (!k) throw new Error('Nieznany kadr ' + nazwa);
     osieGlobu((k.E + 180) * D + obrot, k.N * D, m);
     await js(`h.ustaw({klawisze:[],pauza:false}); await h.ustawGracza('${id}',${Array.from(m.slice(6), v => v * (R + k.wys * 1000)).join()});
       h.kamera({tryb:'wolna',kat:${k.kat},az:${k.az},przes:[0,0,0],zoom:innerHeight/${k.pole}}); await h.runFrames(10)`);
-    const w = raport.kadry[nazwa] = args.pomiar ? await js(czasKarty) : {};
-    await screenshotPng(cdp, join(out, nazwa + '.png'));
-    if (args.para) {
+    const w = raport.kadry[plik] = args.pomiar ? await js(czasKarty) : {};
+    await screenshotPng(cdp, join(out, plik + '.png'));
+    if (args.para && !profil) {
       await js('h.planeta21.pomiar({czas:0,chmury:0}); await h.runFrames(6)');
       await screenshotPng(cdp, join(out, nazwa + '-kula.png'));
       await js('h.planeta21.pomiar({czas:0}); await h.runFrames(4)');
     }
-    console.log(nazwa, JSON.stringify(w));
+    console.log(plik, JSON.stringify(w));
   }
   const stan = async () => js(`const a=h.planeta21.stan(), C=window.Core3D, ms=[]; for(let i=C.gpuFrameId-40;i<C.gpuFrameId;i++){const t=C.gpuFrameMsOf(i); if(t>=0) ms.push(t);} ms.sort((p,q)=>p-q);
     return a && {h:Math.round(a.h), vz:Math.round(a.vz), bar:+(a.cis/1e5).toFixed(3), T:Math.round(a.temp), rozbity:a.rozbity, naGruncie:a.naGruncie, gpu:ms.length?+ms[ms.length>>1].toFixed(2):null, panel:document.querySelector('#lot-planetarny:not([hidden])')?.innerText.replace(/\s+/g,' ')}`);

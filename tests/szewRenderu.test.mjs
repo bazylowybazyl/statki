@@ -47,6 +47,7 @@ const SUFITY = {
   'import:src/game/haloRingPlanets.js': 2,
   'import:src/game/earthBiteShape.js': 1, // 2026-12-22 wzór gryzu przeniesiony z src/3d (czysty rdzeń: liczy z niego fizyka lotu), obraz bierze go przez src/3d/earthBiteShape.js, klasa A
   'import:src/game/planeta21/pole.js': 3, // 2026-12-22 Ziemia w skali lotu (src/3d/ziemiaLot): te same osie szumu, skale i próbka gruntu co fizyka, klasa A
+  'import:src/game/olbrzymy/profil.js': 4, // 2026-12-23 gazowe olbrzymy (src/3d/olbrzymy): profil chmur to czysta tabela liczb wspólna z panelem i testami, klasa A
   'import:src/game/planeta21/ziemiaGryz.js': 3, // 2026-12-22 Ziemia w skali lotu: rama i rzeźba gryzu z jednego źródła dla fizyki i obrazu, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, typ węzła przemysłowego z numeru przęsła, ten sam co przy starcie
   'import:src/game/ringStocznia/bramy21.js': 3, // P21, wspólne osie bram, kierunki na tablicach i łuki przelotów
