@@ -12,6 +12,7 @@
 // DUŻE LICZBY: `d` to punkt dysku względem rzutu OKA na dysk. Promień liczy się jako r0 (CPU, double) + przyrost, więc przy
 // oku profil i ziarno mają dokładność lepszą od metra, choć środek planety jest o 25 tys. km dalej.
 // ============================================================
+import { przezChmury } from '../olbrzymy/zaslona.js';
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, clamp, cross, dot, exp, float, fract, length, log, max, min, mix, positionGeometry, pow, select, sign, smoothstep, sqrt, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { teksturaObiektu, teksturaZastepcza } from '../tsl/teksturaObiektu.js';
@@ -151,7 +152,8 @@ export function grafDysku(szum) {
     const odPlanety = vec3(1.0, 0.9, 0.7).mul(dzien.mul(dzien).div(rr).mul(U.wyglad.w).mul(alfa));
     // w cieniu planety zostaje ślad światła gwiazd i księżyców, żeby pierścień nie urywał się w czerni
     const kolor = p.xyz.mul(vec3(1.0, 0.985, 0.955).mul(slon.mul(wSloncu)).add(odPlanety).add(vec3(0.0035, 0.0038, 0.0045).mul(alfa))).mul(U.wyglad.x);
-    return vec4(clamp(kolor, 0.0, 4.0), alfa);
+    // z wnętrza atmosfery olbrzyma pierścienie widać tylko tam, gdzie przepuszczają chmury
+    return vec4(clamp(kolor, 0.0, 4.0), alfa).mul(przezChmury());
   })();
   GRAF = { vertex, fragment };
   return GRAF;
@@ -177,8 +179,9 @@ export function materialDysku(szum, uniforms) {
  */
 export const KLUCZE_CIENIA = Object.freeze({ uPierscien: 'vec4' });      // od, dokad [R], promień kątowy Słońca, siła
 export function uniformyCienia() { return { uPierscien: { value: v4() }, pierscienTexture: { value: null } }; }
-export function hakCieniaPierscieni() {
-  const tex = teksturaObiektu('pierscienTexture', teksturaZastepcza(0, 0, 0, 0), vec2(0.5));
+/** `tex` — węzeł profilu dysku; bez niego tekstura obiektu (materiał kuli). Obliczenia obiektu nie mają, więc podają swój. */
+export function hakCieniaPierscieni(tex = null) {
+  tex ??= teksturaObiektu('pierscienTexture', teksturaZastepcza(0, 0, 0, 0), vec2(0.5));
   return ({ U, local, sunLocal, dayTex }) => {
     const p = vec3(local), s = vec3(0).toVar(); s.assign(sunLocal);
     const wid = float(1.0).toVar(), t = p.y.negate().div(select(abs(s.y).lessThan(1e-4), float(1e-4), s.y)).toVar();

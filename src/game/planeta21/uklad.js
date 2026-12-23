@@ -19,7 +19,10 @@ export const CIALA_LOTU = {
   earth: { R: 6371000, g: 9.80665, szczyt: 15000 },
   mercury: { R: 2434000, g: 3.70, szczyt: 10500, powietrze: 0, tarcie: 0.38, poziom: 5400 },
   luna: { R: 1728400, g: 1.62, szczyt: 20500, powietrze: 0, tarcie: 0.165, poziom: 9000 },
-  jupiter: { R: 14157511, g: 24.79, szczyt: -DNO_GAZU, gaz: true }
+  jupiter: { R: 14157511, g: 24.79, szczyt: -DNO_GAZU, gaz: true },
+  saturn: { R: 13320657, g: 10.44, szczyt: -DNO_GAZU, gaz: true },
+  uranus: { R: 10097168, g: 8.87, szczyt: -DNO_GAZU, gaz: true },
+  neptune: { R: 9997993, g: 11.15, szczyt: -DNO_GAZU, gaz: true }
 };
 /** Olbrzym bez powierzchni: R leży na 1 barze, pod nim wysokości są ujemne i nie ma na czym wylądować. */
 export const bezGruntu = k => !!CIALA_LOTU[k.id]?.gaz;

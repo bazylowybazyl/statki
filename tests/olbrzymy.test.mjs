@@ -17,6 +17,9 @@ import { ScenaSzkieletu } from '../src/okrety-szkielet/scena.js';
 import { PRZEPLYWY } from '../src/3d/olbrzymy/przeplywy.js';
 import { scenaOlbrzymow } from '../src/3d/olbrzymy/scena.js';
 import { rytmOkien } from '../src/3d/olbrzymy/okno.js';
+import { kierunekMapy, mapaNaGeografie } from '../src/game/olbrzymy/doba.js';
+import { osPlanety } from '../src/data/osiePlanet.js';
+import { pylNadOlbrzymem } from '../src/gra/pyl/stanPylu.js';
 import { daneModelu } from './helpers/aiScena.mjs';
 
 const KATALOG = new URL('../src/game/olbrzymy/profile/', import.meta.url);
@@ -64,6 +67,24 @@ test('miejsce startu ma zadaną wysokość Słońca przy każdym ziarnie, a dawn
   }
   assert.ok(tylkoDuzyUklad('jowisz') && !tylkoDuzyUklad('mars'));
   assert.equal(ukladZLotem(0, 10, 'jowisz'), null);
+});
+
+test('mapa olbrzyma stoi w osi planety: ten sam biegun co u kuli i pierścieni, start i punkty mapy zgodne z fizyką', () => {
+  for (const seed of [0, 21, 20261213]) for (const id of OLBRZYMY) {
+    const u = zbudujDuzyUklad(seed, Object.keys(PLANETY_LOTU[id].tryby)[0]), k = u.ladowanie, M = k.bazaMapy, p = u.planets.find(c => c.id === id);
+    const kol = i => M.slice(3 * i, 3 * i + 3), il = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) assert.ok(Math.abs(il(kol(i), kol(j)) - (i === j ? 1 : 0)) < 1e-12, id);
+    const q = new THREE.Matrix4().makeBasis(...[0, 1, 2].map(i => new THREE.Vector3(...kol(i))));
+    assert.ok(Math.abs(q.determinant() - 1) < 1e-12, id + ': bez odbicia');
+    const os = p.pierscienie?.n ?? osPlanety(id, u.SUN.x - k.x, k.y - u.SUN.y);
+    if (os) for (let i = 0; i < 3; i++) assert.ok(Math.abs(kol(1)[i] - os[i]) < 1e-12, `${id}: oś`);
+    else assert.equal(id, 'jupiter', 'planeta bez osi to tylko Jowisz');
+    // Punkt mapy: ta sama prosta z fizyki (`geografia`) i z obrazu.
+    const m = new Float64Array(9), d = kierunekMapy(k, 1.1, -0.4);
+    osieGlobu(...mapaNaGeografie(k, 1.1, -0.4), m);
+    for (let i = 0; i < 3; i++) assert.ok(Math.abs(m[6 + i] - d[i]) < 1e-12, id);
+  }
+  assert.ok(pylNadOlbrzymem({ gaz: true, h: 20000 }) === 0 && pylNadOlbrzymem({ gaz: true, h: 141000 }) === 1 && pylNadOlbrzymem({ h: 100 }) === 1 && pylNadOlbrzymem(null) === 1);
 });
 
 test('okręt schodzi z orbity głęboko pod 1 bar i wraca, bez gruntu, wody i wykopu', async () => {
@@ -120,6 +141,18 @@ test('marsz, mgła i cień to jeden graf: druga planeta i drugi profil nie zmien
   assert.equal(s.uniformy.R.value, 13321);
   assert.deepEqual(wspolne(), przed);
   assert.equal(s.jadra.marsz.version, wersja);
+  // Lodowe z osią, pierścieniami i wysokimi chmurami. Zwolnienie planety bez danych nie rusza tej, nad którą się leci.
+  for (const id of ['uran', 'neptun']) {
+    const c = kula(klucze(id));
+    c.uniforms.specularTexture = { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) };
+    c.uniforms.uPierscien = { value: new THREE.Vector4(1.5, 2, 0.01, 1) };
+    c.uniforms.pierscienTexture = { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) };
+    s.dodajPlanete(id, { profil: PROFILE.find(p => p.przeplyw === id), R: 10000, cialo: c, przeplyw: PRZEPLYWY[id] });
+    s.wczytaj(id);
+    s.zwolnij('jupiter');
+    assert.equal(s.profil().przeplyw, id);
+    assert.deepEqual(wspolne(), przed, id);
+  }
   for (const kod of [...przed, ...s.jadra.okna().map(wgsl)]) {
     assert.ok((kod.match(/var \w+ : sampler/g) ?? []).length <= 16);
     assert.ok((kod.match(/var<uniform>/g) ?? []).length <= 12);

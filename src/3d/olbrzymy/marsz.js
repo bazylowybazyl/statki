@@ -49,7 +49,13 @@ export function poleChmur({ P, u, okno, szum }) {
     const s1 = zm('float', max(h.sub(wierzch), spod.sub(h)));
     const s2 = float(60).toVar(), s3 = float(60).toVar();
     nizsze?.(s2, s3, drobne);
-    return { s1, s2, s3, spod, wierzch, kryte };
+    // Wysokie chmury z mapy krycia. Planeta bez nich nie płaci: gałąź po uniformie.
+    const s4 = float(500).toVar();
+    If(P.krycie4.greaterThan(0), () => {
+      const k = zm('float', smoothstep(0.05, 0.55, C.b.mul(P.krycie4).mul(n1.g.sub(0.5).mul(1.6).add(1))));
+      s4.assign(max(h.sub(mix(P.spod4.sub(1), P.wierzch4.add(drobne.mul(0.8)), k)), P.spod4.sub(h)));
+    });
+    return { s1, s2, s3, s4, spod, wierzch, kryte };
   }
 
   /** Niższe piętra. Z daleka wystarcza górna granica, szum czytamy dopiero przy nich. */
@@ -143,7 +149,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
     const K = czytaj(okno.barwa), C = czytaj(okno.cechy), n1 = zm('vec4', szumW(0, dG, t));
     // Kłęby liczymy dopiero, gdy promień jest przy którymś wierzchu.
     const wstep = pietra(K, C, h, n1, float(0), nizszePietra(h, dG, t, n1));
-    const s0 = zm('float', min(wstep.s1, min(wstep.s2, wstep.s3))), zapas = zm('float', P.kleby.y.mul(2.4).add(0.6));
+    const s0 = zm('float', min(min(wstep.s1, wstep.s4), min(wstep.s2, wstep.s3))), zapas = zm('float', P.kleby.y.mul(2.4).add(0.6));
     const s = zm('float', s0.sub(zapas)), ds = float(0).toVar(), ro = float(0).toVar(), ktore = float(1).toVar(), wglab = float(0).toVar(), zbite = float(0).toVar(), muska = float(0).toVar();
     const spod = zm('float', wstep.spod), wierzch = zm('float', wstep.wierzch), kryte = zm('float', wstep.kryte), dr = float(0).toVar();
     If(s0.greaterThan(zapas), () => {
@@ -152,8 +158,8 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
     }).Else(() => {
       dr.assign(drobneKleby(dG, t));
       const f = pietra(K, C, h, n1, dr, nizszePietra(h, dG, t, n1));
-      const m = zm('float', min(f.s1, min(f.s2, f.s3)));
-      ktore.assign(select(f.s1.lessThanEqual(m), float(1), select(f.s2.lessThanEqual(m), float(2), float(3))));
+      const m = zm('float', min(min(f.s1, f.s4), min(f.s2, f.s3)));
+      ktore.assign(select(f.s1.lessThanEqual(m), float(1), select(f.s2.lessThanEqual(m), float(2), select(f.s3.lessThanEqual(m), float(3), float(4)))));
       spod.assign(f.spod); wierzch.assign(f.wierzch); kryte.assign(f.kryte);
       const krokWew = zm('float', max(0.3, t.mul(0.0011)));
       // `etap`: 0 nad powierzchnią, 1 szukanie jej między ostatnią próbką nad nią (tA, mA) i pierwszą w środku (tB, mB), 2 w chmurze.
@@ -178,7 +184,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
         szukaj();
       }).Else(() => {
         etap.assign(2);
-        const gest = select(ktore.lessThan(1.5), P.gestosc, select(ktore.lessThan(2.5), P.gestosc2, P.gestosc3));
+        const gest = select(ktore.lessThan(1.5), P.gestosc, select(ktore.lessThan(2.5), P.gestosc2, select(ktore.lessThan(3.5), P.gestosc3, P.gestosc4.mul(C.b))));
         const wzor = zm('float', clamp(n1.r.mul(2.1).add(dr.mul(0.5)).sub(0.25), mix(0.05, 0.6, smoothstep(60, 260, t)), 1.7)), wsrodku = smoothstep(2.5, 11, m.negate());
         ro.assign(gest.mul(smoothstep(0, krokWew.add(0.9), m.negate())).mul(mix(1, wzor, wsrodku)));
         // We wnętrzu widać kłęby tylko dzięki temu, że w gęstszych miejscach jest ciemniej.
@@ -228,7 +234,8 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
       // Średnia jasność kłębów ma równać się gładkiej kuli z tą samą mapą (pomiar: `olbrzym-gra.mjs --para`). Przy niskim Słońcu
       // kłęby zasłaniają się nawzajem, w południe nie, więc wyrównanie maleje z jego wysokością.
       const wPoludnie = zm('float', smoothstep(0.35, 0.95, sz));
-      const zysk = zm('float', mix(mix(1.36, 0.93, wPoludnie), mix(1.2, 1.3, wPoludnie), zGory));
+      // Prosto z góry chmury ciemnieją z odległością, bo pierwsza próbka trafia głębiej. Wyrównanie rośnie razem z nią.
+      const zysk = zm('float', mix(mix(1.36, 0.93, wPoludnie), mix(1, 1.3, wPoludnie).mul(mix(1, 1.5, smoothstep(800, 1900, t))), zGory));
       // Szczeliny między kłębami są ciemniejsze także w południe, inaczej morze chmur robi się płaskie i białe.
       const szczelina = zm('float', mix(clamp(n1.r.sub(0.42).mul(0.5).add(dr.mul(0.17)).add(0.9), 0.55, 1.12), 0.97, zGory.mul(0.85)));
       const podSlonce = zm('float', faza.sub(0.62).mul(exp(wglab.mul(-1.1))).mul(0.3));
@@ -237,7 +244,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
       // Światło odbite wiele razy w tej samej chmurze nabiera jej barwy.
       albedo.assign(max(mix(vec3(dot(K.rgb, vec3(0.2126, 0.7152, 0.0722))), K.rgb, 1.2), 0));
       If(ktore.greaterThan(1.5), () => {
-        const B = select(ktore.lessThan(2.5), P.barwa2, P.barwa3), z = select(ktore.lessThan(2.5), P.zMapy2, P.zMapy3);
+        const B = select(ktore.lessThan(2.5), P.barwa2, select(ktore.lessThan(3.5), P.barwa3, P.barwa4)), z = select(ktore.lessThan(2.5), P.zMapy2, select(ktore.lessThan(3.5), P.zMapy3, float(0)));
         albedo.assign(mix(B, K.rgb, z));
         widac.assign(mix(widac, 1, 0.55));
       });

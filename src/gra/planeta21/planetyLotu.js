@@ -11,7 +11,7 @@
 //           orbitalnego, gdy R to najniższy punkt, a nie poziom morza), `jasnosc` (mnożnik jasności tego modelu)
 // skala   — opcjonalnie: najmniejszy mnożnik orbit (domyślnie 10)
 // slonce  — opcjonalnie, tylko olbrzym bez gruntu: [wysokość Słońca nad `start` w stopniach, 1 rano albo −1 wieczorem].
-//           Mapa kuli obraca się wtedy do Słońca (`ladowanie.obrot`), a `start` jest miejscem na mapie
+//           Mapa kuli obraca się wtedy do Słońca wokół osi planety (`ladowanie.bazaMapy`), a `start` jest miejscem na mapie
 // duzy    — opcjonalnie: ciało lata tylko w układzie dużych planet. Przy dawnych orbitach olbrzym stałby półtora promienia od Słońca
 // dodaj   — opcjonalnie: (uklad) => dopisuje ciało do `uklad.planets`, gdy nie jest planetą z mapy układu
 // pole    — (ladowanie) => Promise<pole do lotu, obrazu i fizyki>; woła je też `pole.worker.js`, więc bez strony i karty
@@ -25,7 +25,7 @@ import { CIALA_LOTU, KRES, ORBITA } from '../../game/planeta21/uklad.js';
 import { zbudujUklad } from '../mapaUkladu.js';
 import { ZIEMIA_LOTU } from './ziemiaLotu.js';
 import { rozpakuj } from './plikPlanety.js';
-import { obrotDoSlonca } from '../../game/olbrzymy/doba.js';
+import { mapaNaGeografie, ustawienieOlbrzyma } from '../../game/olbrzymy/doba.js';
 
 export const PLANETY_LOTU = {
   mars: {
@@ -97,13 +97,51 @@ export const PLANETY_LOTU = {
     duzy: true,
     // Chmury mają kilkadziesiąt kilometrów wysokości, więc ich rzeźbę i cienie widać z dużo wyżej niż grunt planet skalistych.
     globus: [1800000, 3600000],
-    pole: async () => olbrzym('jupiter', (await import('../../game/olbrzymy/profile/jowisz.js')).PROFIL_JOWISZA),
-    opis: async () => olbrzym('jupiter', (await import('../../game/olbrzymy/profile/jowisz.js')).PROFIL_JOWISZA)
+    ...zProfilu('jupiter', async () => (await import('../../game/olbrzymy/profile/jowisz.js')).PROFIL_JOWISZA)
+  },
+  saturn: {
+    nazwa: 'Saturn',
+    tryby: { saturn: 'orbita', saturnSol: 'sol' },
+    opcje: [{ wartosc: 'saturn', etykieta: 'Saturn · start nad chmurami' },
+      { wartosc: 'saturnSol', etykieta: 'Saturn · start przy Ziemi' }],
+    // Półkula letnia: pierścienie stoją na niebie od południa, a ich cień pada na drugą półkulę.
+    start: [20, 27],
+    slonce: [35, 1],
+    duzy: true,
+    globus: [1800000, 3600000],
+    ...zProfilu('saturn', async () => (await import('../../game/olbrzymy/profile/saturn.js')).PROFIL_SATURNA)
+  },
+  uranus: {
+    nazwa: 'Uran',
+    tryby: { uran: 'orbita', uranSol: 'sol' },
+    opcje: [{ wartosc: 'uran', etykieta: 'Uran · start nad ciemną plamą' },
+      { wartosc: 'uranSol', etykieta: 'Uran · start przy Ziemi' }],
+    // Plama z 2006 r. (`URAN_ATMOSFERA.vortices`).
+    start: [-24, 29],
+    slonce: [35, 1],
+    duzy: true,
+    globus: [1800000, 3600000],
+    ...zProfilu('uranus', async () => (await import('../../game/olbrzymy/profile/uran.js')).PROFIL_URANA)
+  },
+  neptune: {
+    nazwa: 'Neptun',
+    tryby: { neptun: 'orbita', neptunSol: 'sol' },
+    opcje: [{ wartosc: 'neptun', etykieta: 'Neptun · start nad Wielką Ciemną Plamą' },
+      { wartosc: 'neptunSol', etykieta: 'Neptun · start przy Ziemi' }],
+    // Południowy brzeg plamy, tam leżą jej białe chmury (`NEPTUN_ATMOSFERA`).
+    start: [25, -29],
+    slonce: [35, 1],
+    duzy: true,
+    globus: [1800000, 3600000],
+    ...zProfilu('neptune', async () => (await import('../../game/olbrzymy/profile/neptun.js')).PROFIL_NEPTUNA)
   }
 };
 
 // Olbrzym bez gruntu: samo `gaz` i profil chmur (reguła `olbrzymy`). Rdzeń potrzebuje z tego tylko `gaz`.
-const olbrzym = (id, profil) => ({ gaz: true, R: CIALA_LOTU[id].R, profil });
+function zProfilu(id, profil) {
+  const pole = async () => ({ gaz: true, R: CIALA_LOTU[id].R, profil: await profil() });
+  return { pole, opis: pole };
+}
 
 // Ciała bez powietrza i cieczy: rzeźba z pomiaru, bez wody, roślin i chmur (`regolit.js`, `scenaRegolitu.js`).
 async function regolit(id, plik, profil) {
@@ -132,11 +170,14 @@ function dodajLune(uklad) {
 /** Czy wybrane miejsce startu wymaga układu dużych planet. */
 export const tylkoDuzyUklad = tryb => Object.values(PLANETY_LOTU).some(w => w.duzy && tryb in w.tryby);
 /** Miejsce startu [rad]: długość siatki od 180° W i szerokość, już z obrotem mapy olbrzyma. */
-export const miejsceLotu = k => { const [E, N] = PLANETY_LOTU[k.id].start; return [(E + 180) * Math.PI / 180 + (k.obrot ?? 0), N * Math.PI / 180]; };
-/** Faza doby olbrzyma do `ladowanie` ciała (pole `slonce` wiersza). */
+export const miejsceLotu = k => {
+  const [E, N] = PLANETY_LOTU[k.id].start, lon = (E + 180) * Math.PI / 180, lat = N * Math.PI / 180;
+  return k.bazaMapy ? mapaNaGeografie(k, lon, lat) : [lon, lat];
+};
+/** Oś i faza doby olbrzyma do `ladowanie` ciała (pole `slonce` wiersza). */
 export function ustawDobe(k, SUN) {
   const w = PLANETY_LOTU[k.id];
-  if (w?.slonce) k.obrot = obrotDoSlonca(k, SUN, (w.start[0] + 180) * Math.PI / 180, w.start[1] * Math.PI / 180, w.slonce[0] * Math.PI / 180, w.slonce[1]);
+  if (w?.slonce) k.bazaMapy = ustawienieOlbrzyma(k, SUN, (w.start[0] + 180) * Math.PI / 180, w.start[1] * Math.PI / 180, w.slonce[0] * Math.PI / 180, w.slonce[1]);
 }
 
 // Planeta zachowuje tożsamość w Sol. Podróż, model orbitalny i lot przy

@@ -8,12 +8,12 @@
 //   --czas 0                czas materiałów stoi (domyślnie)   --pomiar   czas karty w każdym kadrze
 //   --width 1600 --height 900
 // Bez --szybko: prawdziwa gra (gra.html, duży układ). --lot  zejście sterami w głąb i powrót na orbitę, --podroz  TRAVEL TO spod Ziemi.
-//   --dol 80,30 --gora 120   wysokości zrzutów w locie [km], w dół i w górę
+//   --dol 80,30 --gora 120   wysokości zrzutów w locie [km], w dół i w górę   --niebo  na starcie także cztery strony nieba
 //   --f2 okretGracza=supercapital-mars   lot innym okrętem (supercapital-tn to Aquila)
 // Kod 1: błąd konsoli albo karty, pipeline zbudowany w klatce, nieudany lot.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { osieGlobu } from '../../src/game/planeta21/uklad.js';
+import { kierunekMapy } from '../../src/game/olbrzymy/doba.js';
 import { PLANETY_LOTU } from '../../src/gra/planeta21/planetyLotu.js';
 import { startVite, startChrome, evaluate, parseArgs, attachLogs, screenshotPng, waitFor } from './wspolne.mjs';
 
@@ -41,7 +41,13 @@ const KADRY_CIAL = { jupiter: {
   pietro3: { E: -30, N: -4, wys: -53, kat: 82, az: 90, pole: 3200 },
   glebia: { E: -30, N: -4, wys: -100, kat: 84, az: 90, pole: 3200 }
 } };
-const KADRY = KADRY_CIAL[id] ?? {};
+// Planeta bez własnych kadrów: te same ujęcia nad jej miejscem startu.
+const ogolne = ([E, N]) => ({
+  daleko: { E, N, wys: 141, kat: 0, az: 0, pole: 4.2e6 }, przejscie: { E, N, wys: 141, kat: 0, az: 0, pole: 2.3e6 }, podPrzejsciem: { E, N, wys: 141, kat: 0, az: 0, pole: 7e5 },
+  orbita: { E, N, wys: 141, kat: 60, az: 180, pole: 3200 }, nadChmurami: { E, N, wys: 45, kat: 80, az: 180, pole: 3200 },
+  podPokrywa: { E, N, wys: -28, kat: 78, az: 20, pole: 5200 }, glebia: { E, N, wys: -100, kat: 82, az: 20, pole: 5200 }
+});
+const KADRY = KADRY_CIAL[id] ?? ogolne(PLANETY_LOTU[id].start);
 for (const [nazwa, liczby] of args.miejsca ? String(args.miejsca).split(';').map(w => w.split(':')) : []) {
   const [E, N, wys, kat, az, pole] = liczby.split(',').map(Number);
   KADRY[nazwa] = { E, N, wys, kat, az, pole };
@@ -72,16 +78,15 @@ try {
     window.requestAnimationFrame=f=>raf(async()=>{ if(konce.length>=4) await konce.shift(); const z=${Number(args.przerwa ?? 5)}+ost-performance.now();
       if(z>0) await new Promise(r=>setTimeout(r,z)); ost=performance.now(); const p=window.Core3D.gpuFrameId; f(performance.now());
       if(window.Core3D.gpuFrameId!==p) konce.push(q.onSubmittedWorkDone()); }); await h.runFrames(6)`);
-  const { R, obrot = 0 } = await js(`return h.kule().find(k=>k.id==='${id}')`);
+  const cialo = await js(`return h.kule().find(k=>k.id==='${id}')`), { R } = cialo;
   if (args.czas !== 'biegnie' && !args.lot && !args.podroz) await js(`h.planeta21.pomiar({czas:${Number(args.czas || 0)}})`);
   const profile = ['', ...(args.profil ? String(args.profil).split(',') : [])], lekko = args.lekko ? String(args.lekko).split(',').map(n => ['lekko', n]) : [];
   for (const [profil, nazwa] of args.lot || args.podroz ? [] : [...lekko, ...profile.flatMap(p => wybrane.map(n => [p, n]))]) {
-    const k = KADRY[nazwa], m = new Float64Array(9), plik = nazwa + (profil && '-' + profil);
+    const k = KADRY[nazwa], plik = nazwa + (profil && '-' + profil);
     await js(`h.wnetrze.obraz.skalaChmur(${profil === 'lekko' ? 0.4 : 1})`);
     if (profil && profil !== 'lekko' && nazwa === wybrane[0]) await js(`const m=await import('/src/game/olbrzymy/profile/${profil}.js'); h.wnetrze.obraz.scena.ustawProfil(Object.values(m)[0])`);
     if (!k) throw new Error('Nieznany kadr ' + nazwa);
-    osieGlobu((k.E + 180) * D + obrot, k.N * D, m);
-    await js(`h.ustaw({klawisze:[],pauza:false}); await h.ustawGracza('${id}',${Array.from(m.slice(6), v => v * (R + k.wys * 1000)).join()});
+    await js(`h.ustaw({klawisze:[],pauza:false}); await h.ustawGracza('${id}',${kierunekMapy(cialo, (k.E + 180) * D, k.N * D).map(v => v * (R + k.wys * 1000)).join()});
       h.kamera({tryb:'wolna',kat:${k.kat},az:${k.az},przes:[0,0,0],zoom:innerHeight/${k.pole}}); await h.runFrames(10)`);
     const w = raport.kadry[plik] = args.pomiar ? await js(czasKarty) : {};
     await screenshotPng(cdp, join(out, plik + '.png'));
@@ -118,6 +123,10 @@ try {
     await wolna(74, 20, Number(args.pole || 5200));
     const zapisz = async n => { const s = await stan(); raport.lot.push({ n, ...s }); await screenshotPng(cdp, join(out, `lot-${n}.png`)); console.log(n, JSON.stringify(s)); };
     await zapisz('start');
+    if (args.niebo) {
+      for (const az of [0, 90, 180, 270]) { await wolna(88, az, Number(args.pole || 5200)); await screenshotPng(cdp, join(out, `niebo-${az}.png`)); }
+      await wolna(74, 20, Number(args.pole || 5200));
+    }
     for (const [klawisze, wysokosci, znak] of [["'KeyF','ShiftLeft'", progi(args.dol, [80, 30, 5, -25, -55, -95]), 1], ["'KeyR','ShiftLeft'", progi(args.gora, [-40, 15, 120]), -1]]) {
       await js(`h.ustaw({klawisze:[${klawisze}]})`);
       for (const p of wysokosci) {

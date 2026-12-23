@@ -61,9 +61,9 @@ export const CIALA_DUZE = Object.freeze({
   mars: { ...skalista(CIALA_LOTU.mars.R), ksiezyce: [1.25, 1.5] },
   // Powietrze dla tras jak przy planetach z lotem: podróż kończy się tuż nad strefą lotu, nie 1000 km nad chmurami.
   jupiter: { ...gazowa('jupiter', 69911000, [1.25, 1.45]), atm: ORBITA },
-  saturn: gazowa('saturn', 58232000, [2.35, 2.5]),
-  uranus: { ...gazowa('uranus', 25362000, [2.15, 2.35]), rownik: [1.2, 1.5] },
-  neptune: gazowa('neptune', 24622000, [2.65, 2.85])
+  saturn: { ...gazowa('saturn', 58232000, [2.35, 2.5]), atm: ORBITA },
+  uranus: { ...gazowa('uranus', 25362000, [2.15, 2.35]), atm: ORBITA, rownik: [1.2, 1.5] },
+  neptune: { ...gazowa('neptune', 24622000, [2.65, 2.85]), atm: ORBITA }
 });
 
 /** Prawdziwe promienie księżyców [m]. Księżyce olbrzymów maleją tyle razy, co ich planeta; Luna ma swój wiersz lotu. */

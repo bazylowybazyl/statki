@@ -14,6 +14,7 @@ import { BOK_OKNA, oknoPokrywy, rytmOkien } from './okno.js';
 import { DROBNY, poleChmur, promienChmur, uniformyOka } from './marsz.js';
 import { HalfFloatType, kafel8, kafli8, odw, pole2D, pole3D, uniformyProfilu, zm } from './pomoc.tsl.js';
 import { szumChmur } from './szumChmur.js';
+import { ZASLONA } from './zaslona.js';
 
 /** Największy udział boku ekranu, w którym liczą się chmury. */
 export const UDZIAL = 0.5;
@@ -23,7 +24,7 @@ const ulamek = x => x - Math.floor(x);
 export function scenaOlbrzymow(core) {
   const u = uniformyOka(), { P, ustaw: ustawProfil } = uniformyProfilu(), szum = szumChmur(), okno = oknoPokrywy(P, szum.tex, u.R);
   const pola = poleChmur({ P, u, okno, szum: szum.tex }), wspolne = { P, u, okno };
-  const wynik = pole2D('chmury', 1, 1), objetosc = pole3D('mgła na okrętach', ...MGLA, { typ: HalfFloatType });
+  const wynik = ZASLONA.tex, objetosc = pole3D('mgła na okrętach', ...MGLA, { typ: HalfFloatType });
   const waga = uniform(0), dalMgly = uniform(24), aktywny = uniform(0);
 
   const promien = (id, rozmiar) => {
@@ -70,7 +71,7 @@ export function scenaOlbrzymow(core) {
     const h = max(0, u.oko).mul(1000), R = u.R.mul(1000), za = cameraProjectionMatrix.mul(vec4(0, 0, sqrt(h.mul(h.add(R.mul(2)))).add(R.mul(0.25)).negate(), 1));
     return vec4(positionGeometry.xy, min(1, za.z.div(za.w)), 1);
   })();
-  const pelne = uniform(new Vector3(1, 1, 0));      // rozmiar tekstury wyniku
+  const { pelne } = ZASLONA;                        // rozmiar tekstury wyniku
   mat.fragmentNode = Fn(() => {
     // Catmull-Rom z dziewięciu odczytów dwuliniowych, przycięty do najbliższych sąsiadów (bez obwódek).
     const px = zm('vec2', screenUV.mul(u.buforPx)), srodek = zm('vec2', floor(px.sub(0.5)).add(0.5)), f = zm('vec2', px.sub(srodek));
@@ -108,7 +109,7 @@ export function scenaOlbrzymow(core) {
       if (!czynna || !kadr.visible) return;
       szum.policz(renderer);
       // Mapa kuli doczytuje się w tle: okna sprzed jej wejścia na kartę są puste.
-      const mapa = czynna.cialo.uniforms.dayTexture.value.version;
+      const mapa = czynna.cialo.uniforms.dayTexture.value.version + (czynna.cialo.uniforms.specularTexture?.value?.version ?? 0);
       if (mapa !== czynna.mapa) { czynna.mapa = mapa; rytm.wyczysc(); }
       // Po wczytaniu, skoku i zmianie zoomu okna nadrabiają od razu, w locie najwyżej jedno na klatkę.
       for (let n = 0; n < 2; n++) {
@@ -126,6 +127,7 @@ export function scenaOlbrzymow(core) {
       pelne.value.set(w, hh, 0);
       // Regulator płynności podaje 0,4–1. Chmury schodzą łagodniej, bo prawie poziomy horyzont robi się przy grubym pikselu schodkami.
       const s = 0.5 + 0.5 * skala, b = u.buforPx.value.set(Math.ceil(w * s), Math.ceil(hh * s));
+      ZASLONA.bufor.value.copy(b);
       marsz.count = kafli8(b.x, b.y);
       renderer.compute(marsz);
       if (mglaPotrzebna) renderer.compute(mgla);
@@ -151,8 +153,10 @@ export function scenaOlbrzymow(core) {
     u.jasnosc.value = g.uBrightness.value * g.uSunIntensity.value;
     u.zachod.value.copy(g.uHazeBeta.value).multiplyScalar(g.uHazeStrength.value * 2.15 * czynna.profil.swiatlo.zachod);
   }
-  function zwolnij() {
-    czynna = null; kadr.visible = false; aktywny.value = 0;
+  /** Scena jest wspólna, więc planeta bez danych nie może zwolnić tej, nad którą leci gracz. */
+  function zwolnij(id) {
+    if (czynna && czynna.id !== id) return;
+    czynna = null; kadr.visible = false; aktywny.value = ZASLONA.waga.value = 0;
     if (wynik.image.width > 1) { wynik.setSize(1, 1); wynik.needsUpdate = true; }
   }
 
@@ -166,6 +170,7 @@ export function scenaOlbrzymow(core) {
     kadr.visible = !!czynna && wagaSceny > 0;
     aktywny.value = kadr.visible ? 1 : 0;
     waga.value = wagaSceny;
+    ZASLONA.waga.value = kadr.visible ? wagaSceny : 0;
     if (!kadr.visible) return;
     u.oko.value = h * 0.001;
     u.lon = lon; u.lat = lat;

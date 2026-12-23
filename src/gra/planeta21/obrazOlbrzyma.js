@@ -7,7 +7,6 @@ import { scenaOlbrzymow } from '../../3d/olbrzymy/scena.js';
 import { widokWGazie } from '../../3d/olbrzymy/okretyWGazie.js';
 import { ustawAtmosfereOkretow } from '../../3d/okretySzkielet/atmosfera.js';
 import { teren } from '../../game/planeta21/teren.js';
-import { geografia, osieGlobu } from '../../game/planeta21/uklad.js';
 import { SWIATLO_KADLUBA } from '../../3d/okretySzkielet/swiatloKadluba.js';
 import { SWIATLO_SLONCA } from '../../data/kierunekSwiatlaSlonca.js';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
@@ -54,27 +53,24 @@ export async function zbudujObrazOlbrzyma(core, k, okrety, wspolne = null) {
   const mgla = wspolne ? przygotujGaz(core, wspolne) : null, obraz = wspolne ? wspolne.wez('scena olbrzymów') : wspolnaScena(core);
   // Gdy żadna planeta z powietrzem nie powstała wcześniej, okręty czytają samą mgłę olbrzyma.
   wspolne?.wez('widok okrętów', () => { ustawAtmosfereOkretow(core.renderer, wspolne.gaz(null)); return true; });
-  const m = new Float64Array(9), a = new Vector3(), b = new Vector3(), c = new Vector3();
-  osieGlobu(0, 0, m);
-  const transformacja = new Matrix4().makeBasis(a.fromArray(m, 6).negate(), b.fromArray(m, 3), c.fromArray(m, 0)).transpose();
-  // Mapa jest obrócona do Słońca (`ladowanie.obrot`): kula razem z nią, scena liczy długość na mapie.
-  const obrotMapy = k.obrot ?? 0, co = Math.cos(obrotMapy), si = Math.sin(obrotMapy);
-  const globus = globusLadowania(k, new Quaternion().setFromRotationMatrix(transformacja).invert()
-    .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), obrotMapy)));
+  const M = k.bazaMapy, a = new Vector3(), b = new Vector3(), c = new Vector3();
+  // Scena chmur liczy wszystko w osiach mapy, razem z osią obrotu i fazą doby (`doba.js`). Kula stoi w tych samych osiach.
+  const zMapy = new Matrix4().makeBasis(new Vector3(M[0], M[1], M[2]), new Vector3(M[3], M[4], M[5]), new Vector3(M[6], M[7], M[8]));
+  const naMape = zMapy.clone().transpose(), globus = globusLadowania(k, new Quaternion().setFromRotationMatrix(zMapy));
   const [poczatek, koniec] = sol.globus;
   const opis = obraz.dodajPlanete(k.id, { profil: pole.profil, R: k.R * 0.001, cialo: globus.cialo, przeplyw: PRZEPLYWY[pole.profil.przeplyw] });
   // Przy starcie w chmurach albo pod przejściem kula jest schowana, więc klatki ładowania jej nie kompilują.
   core.warmup.add({ name: k.nazwa + ' — glob', objects: () => [globus.cialo.mesh], ortho: false, phase: 'loading' });
   const przy = okrety.fiz.modele?.atlas ? czesciPrzyAtlasie(core, okrety, k, wspolne) : null;
 
-  const oko = core.cameraPersp, obrot = new Matrix4(), bazaQ = new Quaternion(), geo = {}, s = { x: 0, y: 0, z: 0 };
+  const oko = core.cameraPersp, obrot = new Matrix4(), bazaQ = new Quaternion(), s = new Vector3();
   const sun = new Vector3(), doSlonca = new Vector3(), poz = new Vector3();
   const lokalna = { projectionMatrix: oko.projectionMatrix, projectionMatrixInverse: oko.projectionMatrixInverse, quaternion: new Quaternion(), matrixWorld: new Matrix4() };
   let gotowy = !wspolne, widac = false, ostatnio = null;
   if (gotowy) obraz.wczytaj(k.id);
 
   function ustaw(slonce, czas, chmury, lot, gracz, u, czasLotu) {
-    const x = oko.position.x - k.x, y = oko.position.y + k.y, z = oko.position.z, r = geografia(x, y, z, geo), h = r - k.R;
+    const x = oko.position.x - k.x, y = oko.position.y + k.y, z = oko.position.z, r = Math.sqrt(x * x + y * y + z * z), h = r - k.R;
     const wagaKuli = gotowy && chmury ? gladko((h - poczatek) / (koniec - poczatek)) : 1;
     globus.ustaw(wagaKuli);
     if (!gotowy) return;
@@ -82,18 +78,19 @@ export async function zbudujObrazOlbrzyma(core, k, okrety, wspolne = null) {
     // Blisko chmur liczy się Słońce z miejsca oka, przy oglądaniu całej kuli terminator zostaje na swoim miejscu.
     const lokalnie = 1 - gladko((h - koniec) / k.R);
     doSlonca.set(slonce.x - k.x - x * lokalnie, k.y - slonce.y - y * lokalnie, -z * lokalnie).normalize();
-    osieGlobu(geo.lon, geo.lat, m);
-    obrot.makeBasis(a.fromArray(m), b.fromArray(m, 3), c.fromArray(m, 6));
+    s.set(x, y, z).applyMatrix4(naMape);
+    const lon = Math.atan2(s.z, -s.x), lat = Math.asin(Math.min(1, Math.max(-1, s.y / r)));
+    // Wschód, północ i pion miejsca pod okiem.
+    a.set(Math.sin(lon), 0, Math.cos(lon)).applyMatrix4(zMapy);
+    c.set(x / r, y / r, z / r);
+    obrot.makeBasis(a, b.crossVectors(c, a), c);
     lokalna.quaternion.copy(bazaQ.setFromRotationMatrix(obrot)).invert().multiply(oko.quaternion);
     lokalna.matrixWorld.makeRotationFromQuaternion(lokalna.quaternion);
-    const lon = geo.lon - obrotMapy;
-    s.x = -Math.cos(lon) * Math.cos(geo.lat) * r; s.y = Math.sin(geo.lat) * r; s.z = Math.sin(lon) * Math.cos(geo.lat) * r;
-    sun.copy(doSlonca).transformDirection(transformacja);
-    sun.set(sun.x * co - sun.z * si, sun.y, sun.z * co + sun.x * si);
+    sun.copy(doSlonca).transformDirection(naMape);
     const okret = lot && gracz ? { odleglosc: oko.position.distanceTo(poz.set(gracz.rama.pos[0] + u.X, gracz.rama.pos[1] + u.Y, gracz.rama.pos[2])) } : null;
     const dt = ostatnio === null ? 0 : Math.min(0.25, Math.max(0, czas - ostatnio));
     ostatnio = czas;
-    obraz.ustaw({ lon, lat: geo.lat, h, s, sun, kamera: lokalna, czas, dt,
+    obraz.ustaw({ lon, lat, h, s, sun, kamera: lokalna, czas, dt,
       wagaSceny: 1 - wagaKuli, okret });
     SWIATLO_SLONCA.przyCiele = 0;
     if (widac && lot && mgla) przygasSlonce(mgla.ustaw(opis.profil, lot.h * 0.001, c.dot(doSlonca))); else przygasSlonce(null);
@@ -111,7 +108,7 @@ export async function zbudujObrazOlbrzyma(core, k, okrety, wspolne = null) {
   }
   return { k, pole, ustaw, gotowy: () => gotowy, slad: null, plusk: null, woda: { ...NIC }, osrodek: null, wyrzut: null, zOsrodka() {}, bezOsrodka() {}, obloczki() {},
     async wczytaj({ pole: dane }, nastepna) { Object.assign(pole, dane); obraz.wczytaj(k.id); ostatnio = null; await nastepna(); gotowy = true; },
-    zwolnij() { gotowy = widac = false; obraz.zwolnij(); przygasSlonce(null); if (przy) przy.przyKadlubie.visible = false; },
+    zwolnij() { gotowy = widac = false; obraz.zwolnij(k.id); przygasSlonce(null); if (przy) przy.przyKadlubie.visible = false; },
     grunt: (lon, lat) => teren(pole, lon, lat, {}), roslinyGotowe: () => true, jakoscChmur() {}, skalaChmur: x => obraz.ustawSkale(x), skalaGruntu() {},
     widac: () => widac, scena: obraz, opis };
 }

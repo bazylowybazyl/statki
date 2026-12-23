@@ -4,7 +4,7 @@
 // chmur, który z okna czyta, jest jeden.
 //
 //   `barwa` rgb barwa z mapy, a wysokość wierzchu [km]
-//   `cechy` r pokrycie, g wzburzenie, b burze, a udział wiru
+//   `cechy` r pokrycie, g wzburzenie, b krycie wysokich chmur, a udział wiru
 //   `cien`  r wysokość, poniżej której Słońce jest zasłonięte [km], gb pochylenie wierzchu (na wschód i północ okna), a dostęp nieba
 //
 // Okno leży na płaszczyźnie stycznej (rzut środkowy) w osiach generatora map. Zmienia się dopiero, gdy kamera odjedzie albo
@@ -16,6 +16,7 @@ import {
 } from 'three/tsl';
 import { fxNoise } from '../fx/noise.js';
 import { GAS_VORTEX_VEC4 } from '../gasGiantAtmosphere.js';
+import { hakCieniaPierscieni } from '../pierscienie/dysk.tsl.js';
 import { UnsignedByteType, kafel8, kafli8, odw, pole2D, zm } from './pomoc.tsl.js';
 
 export const BOK_OKNA = 1024;
@@ -72,6 +73,17 @@ export function oknoPokrywy(P, szum, R) {
     const U = {};
     for (const klucz of Object.keys(model?.uniformKeys ?? {})) U[klucz] = uniform(uniformy[klucz].value);
     const wir = fxNoise.curl3D();
+    const naUv = d => zm('vec2', vec2(fract(atan(d.z, d.x.negate()).div(2 * Math.PI)), asin(clamp(d.y, -1, 1)).div(Math.PI).add(0.5)));
+    // Krycie wysokich chmur w punkcie mapy. Jadą ze swoim pasem jak na kuli (`lodowyOlbrzym.tsl.js`), na granicy pasów mieszają się oba.
+    const mapaChmur = przeplyw?.chmury ? texture(uniformy.specularTexture.value, vec2(0)) : null;
+    const wysokie = uv => {
+      const PASY = model.bandArray(), pol = model.bands.blendDeg / 180, naj = float(8).toVar(), j = int(0).toVar();
+      Loop(model.bandCap - 1, ({ i }) => { const d = zm('float', abs(uv.y.sub(PASY.element(i).x))); If(d.lessThan(naj), () => { naj.assign(d); j.assign(i); }); });
+      const lo = zm('vec4', PASY.element(j)), hi = zm('vec4', PASY.element(j.add(1)));
+      const k = seg => mapaChmur.sample(vec2(fract(uv.x.sub(seg.y.mul(U[model.keys.clock].w))), clamp(uv.y, 0.0005, 0.9995))).level(0).r;
+      return zm('float', mix(k(lo), k(hi), smoothstep(lo.x.sub(pol), lo.x.add(pol), uv.y)));
+    };
+    const cienDysku = uniformy.uPierscien && uniformy.pierscienTexture?.value ? hakCieniaPierscieni(texture(uniformy.pierscienTexture.value, vec2(0.5))) : null;
 
     return Fn(() => {
       const id = kafel8(BOK_OKNA), dir = kierunek(id), lat = zm('float', asin(clamp(dir.y, -1, 1))), cosLat = zm('float', max(cos(lat), 0.06));
@@ -116,8 +128,16 @@ export function oknoPokrywy(P, szum, R) {
       const lagodny = texture3D(szum, km.div(900)).level(0).a, drobny = texture3D(szum, p2.div(260)).level(0).a;
       const prog = zm('float', jasnosc.add(lagodny.mul(0.65).add(drobny.mul(0.35)).sub(0.5).mul(P.krycie.z).mul(2)));
       const pokrycie = max(smoothstep(P.krycie.x, P.krycie.y, prog), wWirze);
+      // Cienie z daleka: pierścieni i wysokich chmur. Wchodzą w barwę po policzeniu wysokości, bo ta wynika z jasności mapy.
+      const krycieWys = float(0).toVar(), wys = zm('float', dot(dir, slonce));
+      if (cienDysku) c.mulAssign(mix(0.06, 1, cienDysku({ U: { uPierscien: uniform(uniformy.uPierscien.value) }, local: dir, sunLocal: slonce, dayTex: vec4(0) }).sunVis));
+      if (mapaChmur) {
+        krycieWys.assign(wysokie(vec2(u0, v0)));
+        const cS = wysokie(naUv(normalize(dir.add(slonce.mul(P.wierzch4.div(R).div(max(wys, 0.22)))))));
+        c.mulAssign(mix(vec3(1), vec3(0.34, 0.42, 0.58), smoothstep(0, 0.62, cS).mul(P.krycie4).mul(0.85).mul(smoothstep(0, 0.12, wys))));
+      }
       textureStore(barwa, zapis(id), vec4(c, wierzch));
-      textureStore(cechy, zapis(id), vec4(pokrycie, burzliwe, 0, wWirze));
+      textureStore(cechy, zapis(id), vec4(pokrycie, burzliwe, krycieWys, wWirze));
     })().compute(kafli8(BOK_OKNA, BOK_OKNA), [64]).setName('olbrzymBarwa_' + nazwa);
   }
 

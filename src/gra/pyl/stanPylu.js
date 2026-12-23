@@ -60,6 +60,9 @@ export function celWidocznosci(tune, naped, predkosc, skala = 1) {
   return k;
 }
 
+/** Nad olbrzymem pył gaśnie, zanim okręt wejdzie w chmury: pełny od 120 km nad 1 barem, zero od 75 km w dół. `a` to migawka lotu. */
+export const pylNadOlbrzymem = (a) => a?.gaz ? smooth(75000, 120000, a.h) : 1;
+
 /** Wygładzenie widoczności (wykładniczo, stała `tau` [s]); dt ≤ 0 — bez zmiany. */
 export function krokWidocznosci(vis, cel, dt, tau) {
   if (!(dt > 0)) return vis;
