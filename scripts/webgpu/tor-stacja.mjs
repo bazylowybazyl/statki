@@ -15,8 +15,9 @@ const args = parseArgs(), uklad = args.uklad || 'duzy', okret = args.okret || 'a
 const SCENY = String(args.sceny || 'dok,jazda,priorytet,rezygnacja').split(','), TRASY = String(args.trasa || 'miasto').split(',');
 let OBWOD = false;
 mkdirSync(out, { recursive: true });
-const { server, base } = await startVite(5740 + Math.floor(Math.random() * 40));
+// najpierw miejsce w kolejce Chrome, dopiero potem serwer: w godzinnej kolejce zdążyłby się zestarzeć
 const chrome = await startChrome({ width: W, height: H, takt: true }), { cdp } = chrome, logi = await attachLogs(chrome);
+const { server, base } = await startVite(5740 + Math.floor(Math.random() * 40));
 const zamknij = async () => { try { await chrome.close(); } catch { /* */ } try { await server.close(); } catch { /* */ } };
 setTimeout(async () => { console.error('LIMIT CZASU'); await zamknij(); process.exit(3); }, (Number(args.limit) || 900) * 1000).unref();
 const js = async (w, t = 120000) => JSON.parse(await evaluate(cdp, `(async () => { const h = window.__gra; return JSON.stringify((await (async () => { ${w} })()) ?? null); })()`, t));
@@ -152,6 +153,6 @@ try {
   const k = await js('const s = h.stats(); return { bledy: s.bledy, sync: s.pipelineSync, nazwy: s.pipelineSyncNazwy }'); raport.koniec = k;
   if (k.sync) zle(`pipeline'y w biegu: ${k.sync} ${JSON.stringify(k.nazwy).slice(0, 400)}`); for (const b of k.bledy) zle('strona: ' + b.slice(0, 400));
   for (const l of logi.errors().filter((l) => !/favicon/.test(l)).slice(0, 8)) zle('konsola: ' + String(l).slice(0, 400));
-} catch (e) { zle(String(e?.stack || e)); }
+} catch (e) { zle(String(e?.stack || e)); for (const l of logi.errors().slice(0, 12)) console.log('konsola:', String(l).slice(0, 500)); console.log('ostatnie wpisy:', JSON.stringify((logi.lines ?? logi.all?.() ?? []).slice?.(-12) ?? null).slice(0, 2500)); console.log('strona:', await js('return { gra: !!h, tekst: document.body.innerText.slice(0, 400) }', 8000).then(JSON.stringify).catch((q) => String(q).slice(0, 200))); }
 writeFileSync(join(out, 'raport.json'), JSON.stringify(raport, null, 1));
 await zamknij(); console.log(kod ? 'BŁĄD' : 'OK', out); process.exit(kod);
