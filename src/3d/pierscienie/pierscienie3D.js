@@ -18,7 +18,7 @@ import { RYSUJ_ZA, RYSUJ_PRZED } from './kolejnosc.js';
 
 /** Strojenie na żywo (hak narzędzi). `blisko` — od i do jakiej odległości od oka dysk narasta [m],
  * `mgla` — ile z niego zostaje przy oku, `otwarcie` — od jakiej wysokości nad warstwą dysk zaczyna i kończy ustępować bryłom [m]. */
-export const DYSK_TUNE = { jasnosc: 1.2, ziarno: 0.8, odPlanety: 0.05, blisko: [15000, 62000], mgla: 0.03, otwarcie: [3000, 17000], zwin: [250000, 600000] };
+export const DYSK_TUNE = { jasnosc: 1.2, ziarno: 0.8, odPlanety: 0.05, blisko: [13000, 52000], mgla: 0.03, otwarcie: [3000, 17000], zwin: [250000, 600000] };
 const PLASTRY = 5, R_SLONCA = 7000000;
 // miejsca plastrów: środki równych porcji rozkładu brył (suma trzech losowań), więc każdy niesie tyle samo materii
 const MIEJSCA = [-0.43, -0.177, 0, 0.177, 0.43];

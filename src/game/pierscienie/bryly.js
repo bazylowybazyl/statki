@@ -25,7 +25,7 @@ const klasa = (a0, a1, zasieg) => {
 };
 /** Promienie brył [m] i zasięg rysowania [m]; od największych. */
 export const KLASY = Object.freeze([
-  klasa(120, 230, 60000), klasa(45, 120, 26000), klasa(16, 45, 10000), klasa(5.5, 16, 3600), klasa(1.8, 5.5, 1200)
+  klasa(120, 230, 50000), klasa(45, 120, 21000), klasa(16, 45, 8000), klasa(5.5, 16, 2900), klasa(1.8, 5.5, 960)
 ]);
 /** Klasy, z którymi zderza się okręt (najmniejsze są tylko obrazem). */
 export const KLASY_ZDERZEN = 4;

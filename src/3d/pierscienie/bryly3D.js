@@ -28,7 +28,7 @@ const GLADKOSC = 2.4;
 const KSZTALTY = [[1, 3], [7, 2.6], [4, 1.5], [3, 1], [6, 0.7], [0, 0.8]], WAGI = KSZTALTY.reduce((a, k) => a + k[1], 0);
 const ksztalt = (l1, l2) => { let t = l1 * WAGI; for (const [r, w] of KSZTALTY) { t -= w; if (t <= 0) return r * SHAPE_VARIANTS + Math.floor(l2 * SHAPE_VARIANTS); } return SHAPE_VARIANTS; };
 /** Rzeźbę bryły niesie materiał, więc siatka wystarcza o stopień rzadsza niż w pasie. */
-const SIATKA = 0.55;
+const SIATKA = 0.45;
 /** Przebudowa koszyków: ruch oka w ułamku zasięgu klasy i obrót osi widoku. Zapas bryły widoku jest od nich większy. */
 const RUCH = 0.02, OBROT = Math.cos(2.2 * Math.PI / 180);
 const POJEMNOSC = [[4096, 3072, 1024, 512, 192, 64], [9216, 4096, 1024, 384, 128, 48], [9216, 4096, 1024, 384, 96, 32], [9216, 4096, 1024, 256, 64, 24], [9216, 3072, 512, 128, 32, 16]];
@@ -83,14 +83,14 @@ export class BrylyPierscieni {
     const S = this.S = createRockShared(belt.bank, belt.shared.noise);
     S.opposition.value = 1;
     S.sunOcc.value = 1;
-    S.sunColor.value.set(1.08, 1.05, 1.0);
+    S.sunColor.value.set(0.84, 0.82, 0.785);
     // Prawie czysty lód wodny: chłodna biel, błękit w pęknięciach, jasny pył w pasach. `b.w` = 0: pył nie zbiera się w zagłębieniach.
     const T = S.typeData.array, ust = (typ, k, r, g, b, w) => { const v = T[typ * 8 + TYPE_ROW[k]]; v.x = r; v.y = g; v.z = b; if (w !== undefined) v.w = w; };
-    ust(LOD_ICE, 'base', 0.86, 0.89, 0.92); ust(LOD_ICE, 'base2', 0.70, 0.75, 0.80); ust(LOD_ICE, 'a', 0.40, 0.58, 0.74, 0.5);
+    ust(LOD_ICE, 'base', 0.86, 0.89, 0.92); ust(LOD_ICE, 'base2', 0.79, 0.82, 0.85); ust(LOD_ICE, 'a', 0.70, 0.79, 0.87, 0.5);
     ust(LOD_ICE, 'b', 0.66, 0.63, 0.58, 0); ust(LOD_ICE, 'c', 0.6, 0.75, 0.9); ust(LOD_ICE, 'd', 0.95, 0.965, 0.98);
     { const p = T[LOD_ICE * 8 + TYPE_ROW.p], q = T[LOD_ICE * 8 + TYPE_ROW.s]; p.z = 0.8; q.y = 85; }
     ust(LOD_CIEMNY, 'base', 0.55, 0.545, 0.53); ust(LOD_CIEMNY, 'base2', 0.38, 0.37, 0.355); ust(LOD_CIEMNY, 'a', 0.60, 0.62, 0.64); ust(LOD_CIEMNY, 'c', 0.7, 0.8, 0.9);
-    S.ambientTop.value.set(0.21, 0.22, 0.235); S.ambientBounce.value.set(0.21, 0.215, 0.22);
+    S.ambientTop.value.set(0.33, 0.335, 0.34); S.ambientBounce.value.set(0.30, 0.295, 0.285);
     this.mat = new MaterialLodu(S);
     this.mat.L.view3D.value = 1; this.mat.L.camZ.value = 0; this.mat.L.minPx.value = 0.35;
     this.grupa = new THREE.Group(); this.grupa.name = 'PierscienieBryly';
@@ -152,7 +152,7 @@ export class BrylyPierscieni {
       D[x + 16] = 0.84 + 0.3 * g2; D[x + 17] = 0.84 + 0.3 * g4; D[x + 18] = 0.84 + 0.3 * l1;
       // Słońce przez warstwę nad bryłą i cień planety; sąsiednie bryły rozpraszają resztę, więc nie robi się czarno
       const nad = 0.5 - 0.5 * Math.sign(P.mu0) * h / P.pol, prz = Math.exp(-tauW(prof, r) * Math.max(0, nad) / Math.max(0.05, Math.abs(P.mu0)));
-      D[x + 19] = (0.2 + 0.8 * prz) * this._slonce(uu, vv);
+      D[x + 19] = (0.42 + 0.58 * prz) * this._slonce(uu, vv);
     }
     c.n = m;
     return c;
