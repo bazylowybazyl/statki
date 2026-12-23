@@ -44,7 +44,7 @@ export function wariantStoczni(wartosc) {
 const ringDuzejZiemi = (mapa) => mapa?.planets?.find((p) => p.ringTN)?.ringTN;
 
 /** Czy gra zaczyna się przy ringu. W dużym układzie start nad gruntem wybrany w „Lot planetarny” zostaje tam, gdzie był. */
-export const startPrzyRingu = (mapa) => !ringDuzejZiemi(mapa) || mapa.ladowanie.tryb === 'sol';
+export const startPrzyRingu = (mapa) => !ringDuzejZiemi(mapa) || (mapa.ladowanie.tryb === 'sol' && !mapa.startPrzestrzen);
 
 // Jedno miejsce wyboru przed budową świata i przy starcie modułu. Osobny lot
 // planetarny zachowuje swój start nad doliną, nawet po zapisaniu podejścia R01.

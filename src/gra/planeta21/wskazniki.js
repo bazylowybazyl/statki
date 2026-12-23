@@ -1,4 +1,4 @@
-import { CIALA_LOTU, ORBITA, LOT_LOKALNY, gestoscPowietrza } from '../../game/planeta21/uklad.js';
+import { CIALA_LOTU, ORBITA, LOT_LOKALNY, bezGruntu, gestoscPowietrza } from '../../game/planeta21/uklad.js';
 import { WYSOKOSC_OBSERWACJI } from './widokZGruntu.js';
 
 const DEG = 180 / Math.PI;
@@ -9,6 +9,9 @@ const metry = h => h < 1500 ? liczba(Math.max(h,0)) + ' m' : liczba(h/1000) + ' 
 // Na ciałach bez morza doliny leżą poniżej powierzchni odniesienia.
 const zeZnakiem = h => (h < 0 ? '-' : '') + metry(Math.abs(h));
 const kat = k => (k*DEG >= 0.05 ? '+' : '') + liczba(k*DEG) + '°';
+/** Ciśnienie [Pa] w barach: dwie cyfry po przecinku przy ułamkach bara, jedna wyżej. */
+export const bary = p => (p < 99500 ? p < 1000 ? '<0,01' : (p / 1e5).toFixed(2) : (p / 1e5).toFixed(1)).replace('.', ',') + ' bar';
+export const stopnie = T => Math.round(T - 273.15).toString().replace('-', '−') + '°C';
 const podpis = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 
 export function stanPodejscia(s) {
@@ -33,7 +36,7 @@ export function stanPodejscia(s) {
 }
 
 export function wskaznikiLotu(k) {
-  const { nazwa } = k, powietrze = gestoscPowietrza(k) > 0, poziom = CIALA_LOTU[k.id]?.poziom ?? 0;
+  const { nazwa } = k, powietrze = gestoscPowietrza(k) > 0, poziom = CIALA_LOTU[k.id]?.poziom ?? 0, gaz = bezGruntu(k);
   const panel = document.createElement('section');
   panel.id = 'lot-planetarny';
   panel.setAttribute('aria-label', 'Lot planetarny · ' + nazwa);
@@ -58,16 +61,22 @@ export function wskaznikiLotu(k) {
     panel.classList.toggle('grunt', s.naGruncie);
     panel.classList.toggle('lokalnie', s.h < ORBITA);
     podpis(faza, stan);
-    teren.hidden = s.rozbity || s.zapas > 1100;
+    teren.hidden = s.rozbity || (gaz ? !(s.cis > 100) : s.zapas > 1100);
     podpis(tryb, s.przylot ? 'GOTOWY' : s.rozbity || s.twardo ? POWOD[s.powod] || 'ATLAS' :
-      s.naGruncie ? (s.v > 1 ? 'DOBIEG' : 'POSTÓJ') : teren.hidden ? 'Przechył ' + kat(s.przechyl) : 'PODEJŚCIE');
-    podpis(wys, s.zanurzenie > 0 ? 'ZANURZENIE' : nisko ? 'PRZEŚWIT' : s.wGryzie ? 'GŁĘBOKOŚĆ' : poziom ? 'WYSOKOŚĆ' : 'WYS. N.P.M.');
-    podpis(dane[0], poziom && !nisko ? zeZnakiem(s.h - poziom) : metry(s.zanurzenie > 0 ? s.zanurzenie : nisko ? s.zapas : s.wGryzie ? -s.h : s.h));
+      s.naGruncie ? (s.v > 1 ? 'DOBIEG' : 'POSTÓJ') : gaz || teren.hidden ? 'Przechył ' + kat(s.przechyl) : 'PODEJŚCIE');
+    podpis(wys, s.zanurzenie > 0 ? 'ZANURZENIE' : nisko ? 'PRZEŚWIT' : gaz ? (s.h < 0 ? 'POD 1 BAREM' : 'NAD 1 BAREM') : s.wGryzie ? 'GŁĘBOKOŚĆ' : poziom ? 'WYSOKOŚĆ' : 'WYS. N.P.M.');
+    podpis(dane[0], poziom && !nisko ? zeZnakiem(s.h - poziom) : metry(s.zanurzenie > 0 ? s.zanurzenie : nisko ? s.zapas : s.wGryzie || gaz && s.h < 0 ? -s.h : s.h));
     podpis(dane[1], (s.vz >= 0.05 ? '+' : '') + liczba(s.vz) + ' m/s');
     podpis(dane[2], s.mach >= 1 ? 'Ma ' + liczba(s.mach) : Math.round(s.predkosc) + ' m/s');
     podpis(dane[3], kat(s.kat));
     podpis(dane[4], s.klapyWl && s.klapy < 0.01 ? 'CZEK.' : Math.round(s.klapy * 100) + '%');
-    if (!teren.hidden) {
+    // Bez gruntu miejsce danych podejścia zajmuje stan gazu za burtą.
+    if (!teren.hidden && gaz) {
+      podpis(pola[0], 'Ciśnienie ' + bary(s.cis));
+      podpis(pola[1], 'Temperatura ' + stopnie(s.temp));
+      podpis(pola[2], 'Gęstość ' + s.rho.toFixed(2).replace('.', ',') + ' kg/m³');
+      podpis(pola[3], 'Dźwięk ' + Math.round(s.dzwiek) + ' m/s');
+    } else if (!teren.hidden) {
       podpis(pola[0], 'Poziomo '+liczba(s.v)+' m/s');
       podpis(pola[1], 'Przechył '+kat(s.przechyl));
       podpis(pola[2], s.woda ? 'Pod stępką '+metry(s.podStepka) : 'Stok '+liczba(s.stok*DEG)+'°');

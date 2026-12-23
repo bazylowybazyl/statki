@@ -6,7 +6,7 @@ import { daneKarty } from '../../../dema/planeta-seamless/daneKarty.js';
 self.onmessage = async ({ data: { nr, id, ladowanie, baza } }) => {
   self.BAZA_STRONY = baza;
   try {
-    const pole = udostepnij(await PLANETY_LOTU[id].pole(ladowanie)), karta = daneKarty(pole);
+    const pole = udostepnij(await PLANETY_LOTU[id].pole(ladowanie)), karta = pole.gaz ? {} : daneKarty(pole);
     // `poziomy` bez jezior to ta sama tablica co w polu
     self.postMessage({ nr, pole, karta }, buforyDoOddania(pole, karta));
   } catch (e) { self.postMessage({ nr, blad: String(e?.stack || e) }); }

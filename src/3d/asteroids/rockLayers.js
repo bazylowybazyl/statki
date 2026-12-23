@@ -74,7 +74,7 @@ export function rockBucketOrder(base, lod, count, cfg = ROCK_LOD_ORDER, oldBase 
   return cfg.bigFirst ? base + (count - 1 - lod) * cfg.step : oldBase;
 }
 
-class LodBuckets {
+export class LodBuckets {
   constructor({ bank, material, renderOrder, renderOrderOld, name, capacities = LOD_CAPACITY, maxLod = LOD_CAPACITY.length - 1, layer = 0 }) {
     this.material = material;
     this.renderOrder = renderOrder ?? 0;

@@ -1,8 +1,9 @@
 import { SimClock } from '../../game/simClock.js';
 import { wskaznikiLotu } from './wskazniki.js';
 import { obroc, widokZGruntu } from './widokZGruntu.js';
-import { bazaLotu, gestoscPowietrza, geografia, osieGlobu, KRES, ORBITA } from '../../game/planeta21/uklad.js';
-import { PLANETY_LOTU } from './planetyLotu.js';
+import { bazaLotu, bezGruntu, gestoscPowietrza, geografia, osieGlobu, KRES, ORBITA } from '../../game/planeta21/uklad.js';
+import { PLANETY_LOTU, miejsceLotu } from './planetyLotu.js';
+import { STARTY_PRZESTRZENI } from '../pierscienie/starty.js';
 import { kwaternionBazy, przelaczTryb, zastosujKadr } from '../kamera.js';
 import { getOutermostBeltEdgeAu } from '../../data/asteroidTypes.js';
 import { ZAPAS_KUL } from '../naped/kule.js';
@@ -25,6 +26,7 @@ export const PRZELACZNIK_PLANETY = {
   opis: 'Ciało w skali lotu zastępuje swój zwykły model. Oddal kółkiem, żeby zobaczyć cały glob. Przytrzymaj F nad równiną, żeby wylądować. R wznosi. Po TRAVEL TO wciśnij W, aby zanurkować. ↑/↓ sterują dziobem, ←/→ wykonują beczkę, A/D zmieniają kurs. Spacja wyrównuje. K wysuwa klapy, S hamuje. Y pokazuje niebo z ziemi. Na Merkurym i Lunie nie ma powietrza, więc klapy i nośność tam nie działają.',
   opcje: [{ wartosc: 'wyl', etykieta: 'Wyłączony' },
     ...Object.values(PLANETY_LOTU).flatMap(w => w.opcje),
+    ...Object.values(STARTY_PRZESTRZENI).map(s => s.opcja),
     { wartosc: 'sol', etykieta: 'Planeta 21 · start przy Ziemi' },
     { wartosc: 'orbita', etykieta: 'Start nad Planetą 21' },
     { wartosc: 'lawica', etykieta: 'Nad ławicą chmur · 14 km' },
@@ -47,7 +49,8 @@ export function ustawKamerePlanety(c, k, kule, m, o, pozycja, u, otwor = false) 
   bazaLotu(dx, dy, z, k.R, m);
   o[0] = c.cel[0] - x; o[1] = c.cel[1] - y; o[2] = c.cel[2] - z;
   // Po zatonięciu wraku śledź miejsce na powierzchni oceanu. Nad gryzem Ziemi (`otwor`) kamera schodzi z okrętem.
-  if (!otwor) o[2]+=Math.max(0,k.R-Math.sqrt(dx*dx+dy*dy+z*z));
+  // Olbrzym nie ma powierzchni, więc kamera zawsze schodzi razem z okrętem.
+  if (!otwor && !bezGruntu(k)) o[2]+=Math.max(0,k.R-Math.sqrt(dx*dx+dy*dy+z*z));
   obroc(m, o);
   obroc(m, c.przod); obroc(m, c.prawo); obroc(m, c.gora);
   kwaternionBazy(c, c.quaternion);
@@ -66,21 +69,20 @@ function zGory(kam, kat, az = 0) {
 }
 
 /** Miejsce startu wybrane w F2: własny wpis `miejsca` albo zwykły start planety. */
-const miejsceLotu = (ctx, k) => { const w = PLANETY_LOTU[k.id]; return w?.miejsca?.[ctx.przelaczniki.wartosc(PRZELACZNIK_PLANETY.id)] ?? w; };
+const wpisStartu = (ctx, k) => { const w = PLANETY_LOTU[k.id]; return w?.miejsca?.[ctx.przelaczniki.wartosc(PRZELACZNIK_PLANETY.id)] ?? w; };
 
 // Naturalny front nad lasem. Start wybiera wyłącznie pozycję Atlasa,
 // cała pogoda nadal wynika z ziarna 21 i zegara gry.
 function startNadPlaneta(ctx, k) {
-  const m = new Float64Array(9), sol = miejsceLotu(ctx, k);
+  const m = new Float64Array(9), sol = wpisStartu(ctx, k);
   if (k.tryb === 'lawica') {
     osieGlobu(0.27,0.48,m);
     // W widoku ukośnym kamera byłaby w sąsiedniej chmurze.
     zGory(ctx.kam, 6);
     ctx.kam.zoom = ctx.kam.zoomCel = ctx.okno.H / 6400;
   }
-  // Długość siatki od 180° W.
   else if (sol) {
-    osieGlobu((sol.start[0]+180)*Math.PI/180, sol.start[1]*Math.PI/180, m);
+    osieGlobu(...miejsceLotu(k, sol.start), m);
     if (sol.zGory) zGory(ctx.kam, sol.zGory.kat, sol.zGory.az);
   }
   else m[6] = 1;
@@ -154,6 +156,8 @@ export const modulPlanety = {
     const lista = ctx.uklad.duzy ? ctx.uklad.planets.map(p => p.ladowanie).filter(c => PLANETY_LOTU[c.id]) : [k];
     const wspolne = lista.length > 1 ? wspolneDlaPlanet() : null;
     lot.obrazy = [];
+    // Okręty dostają mgłę olbrzymów razem z powietrzem pierwszej planety, więc scena gazu powstaje przed wszystkimi.
+    if (wspolne && lista.some(bezGruntu)) (await import('./obrazOlbrzyma.js')).przygotujGaz(Core3D, wspolne);
     for (const c of lista) lot.obrazy.push(await zbudujObraz(Core3D, c, ctx.okr3d, wspolne));
     if (wspolne) {
       const obrazCiala = id => lot.obrazy.find(o => o.k.id === id);
@@ -183,7 +187,7 @@ export const modulPlanety = {
     }
     if (k.tryb === 'orbita' || k.tryb === 'lawica') {
       await startNadPlaneta(ctx, k);
-      if (k.tryb === 'orbita') ctx.kam.zoom = ctx.kam.zoomCel = ctx.okno.H / (miejsceLotu(ctx, k)?.zGory?.pole ?? 3200);
+      if (k.tryb === 'orbita') ctx.kam.zoom = ctx.kam.zoomCel = ctx.okno.H / (wpisStartu(ctx, k)?.zGory?.pole ?? 3200);
     }
     ctx.lot21 = lot;
   },

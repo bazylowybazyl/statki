@@ -180,7 +180,7 @@ export function linieKokpitu(we, o) {
   const g = we.gracz, c = o._c || (o._c = { kurs: NaN, wys: NaN, pion: NaN, czesci: -1, cele: -1, nam: false, pd: -2, stab: -1 });
   if (g) {
     const a = we.atmosfera;
-    const k = Math.round(kursNawigacyjny(a?.kurs ?? g.kurs)) % 360, w = Math.round(a?.nad ?? g.wys), p = Math.round(a?.vz ?? g.vz);
+    const k = Math.round(kursNawigacyjny(a?.kurs ?? g.kurs)) % 360, w = Math.round(a?.gaz ? a.h : a?.nad ?? g.wys), p = Math.round(a?.vz ?? g.vz);
     if (k !== c.kurs) { c.kurs = k; o.kurs = `KURS ${String(k).padStart(3, '0')}°`; }
     if (w !== c.wys) { c.wys = w; o.wys = znak(w); }
     if (p !== c.pion) { c.pion = p; o.pion = `PION ${znak(p)} J/S`; }

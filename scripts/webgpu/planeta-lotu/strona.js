@@ -6,7 +6,8 @@ import { Core3D } from '../../../src/3d/core3d.js';
 import '../../../src/3d/planet3d.assets.js';
 import { ustawTrybCieniCial3D } from '../../../src/3d/sunShadowMask.js';
 import { SimClock } from '../../../src/game/simClock.js';
-import { PLANETY_LOTU, ukladZLotem } from '../../../src/gra/planeta21/planetyLotu.js';
+import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem } from '../../../src/gra/planeta21/planetyLotu.js';
+import { zbudujDuzyUklad } from '../../../src/gra/duzyUklad.js';
 import { zbudujObraz } from '../../../src/gra/planeta21/obraz.js';
 import { ustawKamerePlanety } from '../../../src/gra/planeta21/modul.js';
 import { KAMERA_GRY, krokKamery, ustawOkno, utworzKamere } from '../../../src/gra/kamera.js';
@@ -25,7 +26,7 @@ addEventListener('unhandledrejection', e => blad(e.reason));
 
 async function start() {
   const canvas = document.querySelector('canvas');
-  const uklad = ukladZLotem(20261213, 10, args.get('planeta21') || 'mars');
+  const tryb = args.get('planeta21') || 'mars', uklad = tylkoDuzyUklad(tryb) ? zbudujDuzyUklad(20261213, tryb) : ukladZLotem(20261213, 10, tryb);
   if (!uklad) throw new Error('Nieznana planeta: ' + args.get('planeta21'));
   const k = uklad.ladowanie, cialo = uklad.planets.find(p => p.id === k.id), wyglad = PLANETY_LOTU[k.id].wyglad;
   if (wyglad) k.wyglad = args.get(wyglad.id) ?? wyglad.domyslna;

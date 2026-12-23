@@ -25,7 +25,8 @@ export function strefaPlanety(k, pole) {
       naGruncie: false, twardo: false, rozbity: false, wbity: false, powod: '', uderzenie: 0, poslizg: 0, hamuj: false,
       udar: 0, zanurzenie: 0, czasWraku: 0, kontaktX: 0, kontaktY: 0, kontaktZ: 0, kontaktWoda: false,
       wrakX0: 0, wrakX1: 0, wrakY0: 0, wrakY1: 0, wrakZ0: 0, wrakZ1: 0,
-      przeplywX: 0, przeplywY: 0, przeplywZ: 0, zar: 0, ciagDol: 0, piasek: 0, snieg: 0, woda: false, otwor: false, wGryzie: false },
+      przeplywX: 0, przeplywY: 0, przeplywZ: 0, zar: 0, ciagDol: 0, piasek: 0, snieg: 0, woda: false, otwor: false, wGryzie: false,
+      gaz: !!pole?.gaz },                          // olbrzym bez gruntu: `nad` i `zapas` nic nie znaczą, wysokość to `h` nad 1 barem
     osrodek: null, ustepuje: false,                 // grunt i woda ustępują (`osrodek/`; wariant pisze scena)
     dolot: null, aktywna: false, kruche: false };   // kruche — zderzenia sceny (`ScenaSzkieletu.zderzenia`), pisze scena
 }

@@ -18,7 +18,7 @@ let zle = 0;
 
 // Okręt w kierunku `n` od środka ciała, `odl` w promieniach. Oko w kierunku `o` od okrętu (scena), kadr `pole` metrów przy okręcie.
 const POMOC = `const W=window.__lod={
-  siatka(){ let m=null; window.Core3D.scene.traverse(q=>{ if(q.material?.planetKind==='lodowy') m=q; }); return m; },
+  siatka: () => window._entities.find(e=>e.name==='neptune')?.mesh ?? null,
   kier(lat,u){ const f=u*2*Math.PI, c=Math.cos(lat*Math.PI/180), m=W.siatka(), V=m.position.constructor; m.updateWorldMatrix(true,false);
     return new V(-Math.cos(f)*c, Math.sin(lat*Math.PI/180), Math.sin(f)*c).transformDirection(m.matrixWorld); },
   plama(i=0){ const m=W.siatka(), A=m.material.uniforms.lodowyWiry.value[i*3], B=m.material.uniforms.lodowyWiry.value[i*3+1];

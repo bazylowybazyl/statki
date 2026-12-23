@@ -327,7 +327,7 @@ export function decyzja(sc, ok, A, dt, U, K) {
   // i nie wychodzi z zasięgu ognia przed odbudową) — na dystansie odwrotu znów kurs bojowy
   if (presja > 1 && dist < band.range * 0.9) Z.face = NaN;
   // wysokość: cel + nadCelem, w granicach sceny
-  const z0 = sc.zStartu ?? 0, G = K.granicaZ;
+  const z0 = sc.zStartu ?? 0, G = sc.pierscienie?.wPoblizu(p) ? Infinity : K.granicaZ;
   Z.zc = Math.max(z0 - G, Math.min(z0 + G, tz + AO.nadCelem));
   separacja(sc, ok, Z, A);
   M.tryb = !widoczny ? TRYB_AI.POSCIG : presja > 1 ? TRYB_AI.ODWROT : band.holding ? TRYB_AI.TRZYMA : TRYB_AI.PODEJSCIE;

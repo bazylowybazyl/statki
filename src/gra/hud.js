@@ -13,7 +13,7 @@ const NAZWY_BRONI = { lekka: 'Tempest (lekka)', ciezka: 'Yamato L (ciężka)', r
 export function odczytHud(rama, vel, zPlaszczyzny = 0, lot = null) {
   if (lot) return {
     v: Math.round(lot.predkosc ?? lot.v), kurs: Math.round(kursNawigacyjny(lot.kurs)) % 360,
-    z: Math.round(lot.nad), vz: Math.round(lot.vz)
+    z: Math.round(lot.gaz ? lot.h : lot.nad), vz: Math.round(lot.vz)
   };
   const vxy = Math.sqrt(vel.x * vel.x + vel.y * vel.y);
   return {

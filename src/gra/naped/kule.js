@@ -14,6 +14,8 @@ import { computeHaloRingLayout } from '../../3d/haloRing/haloRingLayout.js';
 import { RING_PLANET_WORLD_RADII, normalizeRingPlanetKey } from '../../3d/ringScale.js';
 import { BELT_DEFINITIONS } from '../../data/asteroidTypes.js';
 import { graNaFizyke, fizykaNaGre } from '../uklad.js';
+import { PIERSCIENIE } from '../../data/pierscienie.js';
+import { punktPrzyCiele } from '../../okrety-szkielet/naped/trasa.js';
 
 /** Polskie nazwy ciał (mapa układu ma nazwy angielskie). */
 export const NAZWY_CIAL = Object.freeze({ sun: 'Słońce', mercury: 'Merkury', venus: 'Wenus', earth: 'Ziemia', mars: 'Mars', jupiter: 'Jowisz',
@@ -29,7 +31,13 @@ export function promienRingu(p) {
   try { return Number(computeHaloRingLayout(p)?.outerRadius) || 0; } catch { return 0; }
 }
 
-/** Kule w układzie fizyki: { id, nazwa, x, y, z: 0, R, atm, ring, rOmin }. */
+/** Pierścienie planety (`p.pierscienie`, układ sceny) w układzie fizyki; `odBryl` — promień, od którego krążą w nich bryły, nie sam pył. */
+export function dyskFizyki(P, u) {
+  const w = PIERSCIENIE[P.id], km = w ? Math.min(...w.strefy.filter((s) => s.bryly > 0).map((s) => s.od)) : 0;
+  return { ...P, x: P.x - u.X, y: P.y - u.Y, odBryl: w ? P.R * km / w.promienKm : P.od };
+}
+
+/** Kule w układzie fizyki: { id, nazwa, x, y, z: 0, R, atm, ring, rOmin }; planeta z pierścieniami ma też `dysk`. */
 export function kuleFizyki(uklad, u) {
   const out = [];
   const g = [0, 0];
@@ -41,6 +49,7 @@ export function kuleFizyki(uklad, u) {
     out.push({ id: k.id, nazwa: nazwaCiala(k.id, k.nazwa), x: g[0], y: g[1], z: 0, R: k.R, atm: k.atm, ring, rOmin: Math.max(k.R + k.atm, ring) + zapas });
     if (p?.ladowanie) out[out.length-1].ladowanie = true;
     if (p && p.ringTN) Object.assign(out[out.length-1], { ringZew: p.ringTN.zew, nadRingiem: p.ringTN.nad });
+    if (p?.pierscienie) out[out.length-1].dysk = dyskFizyki(p.pierscienie, u);
   }
   return out;
 }
@@ -104,7 +113,7 @@ export function celePodrozy(uklad, u = null) {
 }
 
 /** Dystans w HUD. Na Planecie 21 liczymy do poziomu morza, tak jak wysokościomierz.
- * Strefa omijania to granica trasy warpa. Dla ciał bez lądowania pozostaje celem. */
+ * Strefa omijania to granica trasy warpa. Dla ciał bez lądowania pozostaje celem. Planeta z pierścieniami: do punktu widokowego. */
 export function odlegloscCelu(c, kule, pas, x, y, z = 0) {
   if (c.punkt) return Math.hypot(x - c.punkt.x, y - c.punkt.y, z);
   if (c.id === 'pas') {
@@ -113,6 +122,7 @@ export function odlegloscCelu(c, kule, pas, x, y, z = 0) {
   }
   const k = kule.find((q) => q.id === c.id);
   if (!k) return NaN;
+  if (k.dysk) { const q = punktPrzyCiele(k, { x, y, z }); return Math.hypot(q.x - x, q.y - y, q.z - z); }
   const dx=x-k.x, dy=y-k.y, dz=z-(k.z||0);
   return Math.max(0, Math.sqrt(dx*dx+dy*dy+dz*dz) - (k.id==='planeta21' || k.ladowanie ? k.R : k.rOmin));
 }

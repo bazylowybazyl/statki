@@ -24,6 +24,7 @@ test('opis planety bez danych ma te same cechy, wymiary i profil co pole z pliku
       const cechy = (p) => Object.fromEntries(Object.entries(p).filter(([, v]) => !ArrayBuffer.isView(v)).map(([n, v]) => [n, n === 'rzezba' ? { w: v.w, h: v.h } : v]));
       const bezLicznikow = ({ zliczenia, ...r }) => r;       // statystyka wczytania, shadery jej nie czytają
       assert.deepEqual(cechy(opis), bezLicznikow(cechy(pole)), id);
+      if (pole.gaz) { assert.deepEqual(Object.keys(pole).filter((n) => ArrayBuffer.isView(pole[n])), [], id); continue; }   // olbrzym nie ma terenu
       // cechy, które shader poznaje po samej obecności tablicy
       assert.equal(!!opis.jeziora, !!pole.jeziora, id); assert.equal(!!opis.rzezba, !!pole.rzezba, id);
       assert.equal(opis.mapa ?? opis.stoki, undefined, id);

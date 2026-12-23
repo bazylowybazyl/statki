@@ -68,6 +68,7 @@ export function terenWraku(k, pole, m) {
 
 /** Grunt i woda ustępują przed kadłubem (`p.ustepuje`, wariant sceny): pole powstaje raz na planetę, przy pierwszym zejściu. */
 export function osrodekStrefy(p) {
+  if (p.pole.gaz) return p.wrak.osrodek=null;                  // olbrzym nie ma powierzchni, która mogłaby ustąpić
   // Zmiana wariantu w trakcie rozbicia działa od następnego zderzenia, inaczej wrak wyskoczyłby z wykopu. Obiekt zostaje, żeby
   // strona dostała pusty pakiet.
   if (!p.ustepuje && !(p.osrodek?.jest && (p.stan.rozbity || p.stan.wbity))) { p.osrodek?.wyczysc(); p.wrak.osrodek=null; return null; }

@@ -26,7 +26,7 @@ const SUFITY = {
   'import:src/game/asteroidGiants.js': 1,
   'import:src/game/asteroidMining.js': 1, // 2026-10-15 RW-25/27/24: rozgrywka pasa, ringu i bazy po stronie gry
   'import:src/game/asteroidMiningRig.js': 1, // 2026-10-15 RW-25/27/24: rozgrywka pasa, ringu i bazy po stronie gry
-  'import:src/game/asteroidRockKinds.js': 5,
+  'import:src/game/asteroidRockKinds.js': 6, // 2026-12-23 bryły pierścieni planet (src/3d/pierscienie) biorą kształty z banku skał pasa
   'import:src/game/asteroidRotation.js': 2,
   'import:src/game/asteroidShapeRadius.js': 1, // 2026-10-15 RW-25: promień kształtów banku skał — jedno źródło arytmetyki fizyki skał (gra) i banku (render), klasa A
   'import:src/game/asteroidStorms.js': 3,
@@ -49,6 +49,9 @@ const SUFITY = {
   'import:src/game/planeta21/pole.js': 4, // 2026-12-22 Ziemia w skali lotu (src/3d/ziemiaLot): te same osie szumu, skale i próbka gruntu co fizyka, także pod kwartałami miast, klasa A
   'import:src/game/planeta21/ziemiaMiasta.js': 3, // 2026-12-22 plan ruin: rozstawienie brył i shader ulic z jednego wzoru oraz omijanie otworu gryzu, czysta geometria z ziarna, klasa A
   'import:src/game/planeta21/ziemiaMaszyny.js': 1, // 2026-12-22 ruch Żniwiarzy i robotów jako czysta funkcja planu i czasu (ozdoba bez kolizji), klasa A
+  // 2026-12-23 pierścienie planet: profil, układ dysku i bryły są te same w obrazie i w zderzeniach, klasa A
+  'import:src/game/pierscienie/uklad.js': 4, 'import:src/game/pierscienie/profil.js': 2, 'import:src/game/pierscienie/bryly.js': 1, 'import:src/game/pierscienie/szum.js': 2,
+  'import:src/game/olbrzymy/profil.js': 4, // 2026-12-23 gazowe olbrzymy (src/3d/olbrzymy): profil chmur to czysta tabela liczb wspólna z panelem i testami, klasa A
   'import:src/game/planeta21/ziemiaGryz.js': 3, // 2026-12-22 Ziemia w skali lotu: rama i rzeźba gryzu z jednego źródła dla fizyki i obrazu, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, typ węzła przemysłowego z numeru przęsła, ten sam co przy starcie
   'import:src/game/ringStocznia/bramy21.js': 3, // P21, wspólne osie bram, kierunki na tablicach i łuki przelotów
