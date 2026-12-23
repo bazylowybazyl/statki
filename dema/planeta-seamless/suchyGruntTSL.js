@@ -215,7 +215,7 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
         lampy.addAssign(cieplo.mul(droga).mul(latarnie).mul(1.5));
       });
       const srednia = vec3(1.0, 0.62, 0.28).mul(plamy.mul(1.6).add(1).max(0.3)).mul(0.12);
-      const moc = jasno.mul(1.5).add(0.25).mul(smoothstep(9000, 60000, dystans).mul(2.4).add(1)).toVar();
+      const moc = jasno.mul(1.5).add(0.25).mul(smoothstep(9000, 60000, dystans).mul(2.4).add(smoothstep(45000, 130000, dystans).mul(7)).add(1)).toVar();
       ziemia.addAssign(mix(srednia.mul(jasno), lampy, osobno).mul(moc).mul(zmrok.mul(0.75).add(0.25)).mul(0.8));
     });
     if (u.ladowisko) ziemia.assign(u.ladowisko.barwa(v.pos, ziemia, u.sun, float(0), ton, float(1)));
