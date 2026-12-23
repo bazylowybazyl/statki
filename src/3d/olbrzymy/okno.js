@@ -11,11 +11,12 @@
 // minie chwila: treść jest funkcją miejsca na planecie, więc przesunięcie siatki nie rusza obrazu.
 import { Vector3, Vector4 } from 'three/webgpu';
 import {
-  Fn, If, Loop, abs, asin, atan, clamp, cos, cross, dot, exp, float, floor, fract, int, max, min, mix, normalize, smoothstep, sqrt, texture, texture3D,
+  Fn, If, Loop, abs, asin, atan, clamp, cos, cross, dot, exp, float, floor, fract, int, length, log2, max, min, mix, normalize, smoothstep, sqrt, texture, texture3D,
   textureStore, uint, uniform, uvec2, vec2, vec3, vec4
 } from 'three/tsl';
 import { fxNoise } from '../fx/noise.js';
 import { GAS_VORTEX_VEC4 } from '../gasGiantAtmosphere.js';
+import { porwane, wloknaLodowe } from '../wloknaLodowe.tsl.js';
 import { hakCieniaPierscieni } from '../pierscienie/dysk.tsl.js';
 import { UnsignedByteType, kafel8, kafli8, odw, pole2D, zm } from './pomoc.tsl.js';
 
@@ -93,7 +94,7 @@ export function oknoPokrywy(P, szum, R) {
       // Wzburzenie ze ścinania wiatru: brzegi pasów się kłębią, środki płyną gładko.
       const wiatr = model ? zm('vec3', texture(model.windTexture(), vec2(v0, 0.5)).level(0).xyz) : vec3(0, 0.4, 1);
       // Udział wiru i jego wypukłość.
-      const wypuklosc = float(0).toVar(), wWirze = float(0).toVar();
+      const wypuklosc = float(0).toVar(), wWirze = float(0).toVar(), wOtwartym = float(0).toVar();
       if (model) {
         const WIRY = model.vortexArray(), PASY = model.bandArray(), C = U[model.keys.clock];
         Loop(model.vortexCap, ({ i }) => {
@@ -108,6 +109,7 @@ export function oknoPokrywy(P, szum, R) {
               const kopula = P.kopula.mul(odw(smoothstep(0.25, 1.05, ro))), rowek = P.kolnierz.mul(exp(q.mul(q).negate()));
               wypuklosc.addAssign(kopula.add(rowek).mul(mix(0.45, 1, duzy)));
               wWirze.assign(max(wWirze, odw(smoothstep(1, 1.5, ro))));
+              wOtwartym.assign(max(wOtwartym, odw(smoothstep(0.95, 1.3, ro)).mul(duzy)));
             });
           });
         });
@@ -128,12 +130,27 @@ export function oknoPokrywy(P, szum, R) {
       const wierzch = przeplyw?.rzezba ? gladki.add(przeplyw.rzezba({ lat, u: u0 })) : gladki;
       const lagodny = texture3D(szum, km.div(900)).level(0).a, drobny = texture3D(szum, p2.div(260)).level(0).a;
       const prog = zm('float', jasnosc.add(lagodny.mul(0.65).add(drobny.mul(0.35)).sub(0.5).mul(P.krycie.z).mul(2)));
-      const pokrycie = max(smoothstep(P.krycie.x, P.krycie.y, prog), wWirze);
+      // Te same włókna co na kuli, z mipmapą o poziom ostrzejszą, niż wynika z teksela okna.
+      let wl = null, pas = null;
+      const uvW = vec2(u0, v0), klebyPietra = float(0).toVar();
+      if (przeplyw?.wlokna) {
+        const kat = zm('float', rob.Z.w.mul(2 / BOK_OKNA)), du = zm('float', kat.div(cosLat).div(2 * Math.PI)), dv = zm('float', kat.div(Math.PI)), kleby = fxNoise.cloud2D();
+        wl = wloknaLodowe({ uv: uvW, PASY: model.bandArray(), C: U[model.keys.clock], F: U[model.keys.flow], ilePasow: model.bandCap, polV: model.bands.blendDeg / 180,
+          wiatr: v => texture(model.windTexture(), vec2(v, 0.5)).level(0).x,
+          probka: (q, os) => texture(kleby, q).level(log2(max(max(length(os(du, float(0))), length(os(float(0), dv))).mul(kleby.image.width / 2), 1))) });
+        pas = wl.granica(v0);
+        klebyPietra.assign(wl.pietro(uvW, pas));
+      }
+      // Otwarty wir (ciemna plama): pokrywa rozstępuje się tam, gdzie mapa jest w nim ciemna, więc brzeg dziury jest nieregularny jak na mapie.
+      const ciemno = odw(smoothstep(P.progWiru.mul(0.72), P.progWiru.mul(1.22), jasnosc.mul(klebyPietra.mul(0.5).add(1)).add(drobny.sub(0.5).mul(P.progWiru).mul(0.35))));
+      const pokrycie = max(smoothstep(P.krycie.x, P.krycie.y, prog), wWirze).mul(odw(wOtwartym.mul(ciemno).mul(P.otwarcieWiru)));
       // Cienie z daleka: pierścieni i wysokich chmur. Wchodzą w barwę po policzeniu wysokości, bo ta wynika z jasności mapy.
+      c.mulAssign(klebyPietra.mul(przeplyw?.wlokna ?? 0).add(1));
       const krycieWys = float(0).toVar(), wys = zm('float', dot(dir, slonce));
       if (cienDysku) c.mulAssign(mix(0.06, 1, cienDysku({ U: { uPierscien: uniform(uniformy.uPierscien.value) }, local: dir, sunLocal: slonce, dayTex: vec4(0) }).sunVis));
       if (mapaChmur) {
         krycieWys.assign(wysokie(vec2(u0, v0)));
+        if (wl) krycieWys.assign(porwane(krycieWys, wl.nici(uvW, pas)));
         const cS = wysokie(naUv(normalize(dir.add(slonce.mul(P.wierzch4.div(R).div(max(wys, 0.22)))))));
         c.mulAssign(mix(vec3(1), vec3(0.34, 0.42, 0.58), smoothstep(0, 0.62, cS).mul(P.krycie4).mul(0.85).mul(smoothstep(0, 0.12, wys))));
       }

@@ -19,6 +19,8 @@ import { scenaOlbrzymow } from '../src/3d/olbrzymy/scena.js';
 import { rytmOkien } from '../src/3d/olbrzymy/okno.js';
 import { kierunekMapy, mapaNaGeografie } from '../src/game/olbrzymy/doba.js';
 import { osPlanety } from '../src/data/osiePlanet.js';
+import { kuleFizyki } from '../src/gra/naped/kule.js';
+import { punktPrzyCiele } from '../src/okrety-szkielet/naped/trasa.js';
 import { pylNadOlbrzymem } from '../src/gra/pyl/stanPylu.js';
 import { daneModelu } from './helpers/aiScena.mjs';
 
@@ -85,6 +87,18 @@ test('mapa olbrzyma stoi w osi planety: ten sam biegun co u kuli i pierścieni, 
     for (let i = 0; i < 3; i++) assert.ok(Math.abs(m[6 + i] - d[i]) < 1e-12, id);
   }
   assert.ok(pylNadOlbrzymem({ gaz: true, h: 20000 }) === 0 && pylNadOlbrzymem({ gaz: true, h: 141000 }) === 1 && pylNadOlbrzymem({ h: 100 }) === 1 && pylNadOlbrzymem(null) === 1);
+});
+
+test('TRAVEL TO do każdego olbrzyma kończy się tuż nad strefą lotu, w dzień, skądkolwiek leci okręt', () => {
+  for (const seed of [0, 21, 20261213]) {
+    const u = zbudujDuzyUklad(seed), kule = kuleFizyki(u, { X: 0, Y: 0 }), S = kule.find(k => k.id === 'sun');
+    for (const id of OLBRZYMY) for (const skad of kule.filter(k => k.id !== id)) {
+      const k = kule.find(q => q.id === id), p = punktPrzyCiele(k, skad), v = [p.x - k.x, p.y - k.y, p.z], r = Math.hypot(...v), s = [S.x - k.x, S.y - k.y, 0];
+      assert.ok(r - k.R > ORBITA && r - k.R < ORBITA + 20000, `${id} z ${skad.id}: ${r - k.R}`);
+      const wys = Math.asin((v[0] * s[0] + v[1] * s[1]) / r / Math.hypot(...s)) * 180 / Math.PI;
+      assert.ok(wys > 15, `${id} z ${skad.id}: Słońce ${wys}`);
+    }
+  }
 });
 
 test('okręt schodzi z orbity głęboko pod 1 bar i wraca, bez gruntu, wody i wykopu', async () => {
@@ -165,4 +179,18 @@ test('moduły profilu są czyste: bez three, strony i okna', () => {
     const kod = readFileSync(new URL('../src/game/olbrzymy/' + plik, import.meta.url), 'utf8');
     assert.ok(!/from 'three|\bwindow\.|\bdocument\./.test(kod), plik);
   }
+});
+
+test('Neptun: ciemna plama otwiera pokrywę, wysokie chmury i włókna z grafu kuli wchodzą do okna, reszta planet ma je wyłączone', async () => {
+  const { PROFIL_NEPTUNA } = await import('../src/game/olbrzymy/profile/neptun.js'), { PRZEPLYWY } = await import('../src/3d/olbrzymy/przeplywy.js');
+  const { NEPTUN_ATMOSFERA } = await import('../src/data/neptunAtmosfera.js'), { PLANETY_LOTU } = await import('../src/gra/planeta21/planetyLotu.js');
+  const p = pelnyProfil(PROFIL_NEPTUNA), u = naUniformy(p), pole = n => u[POLA[n][0] * 4 + POLA[n][1]];
+  assert.ok(pole('otwarcieWiru') === 1 && pole('krycie4') === 1 && pole('spod4') < pole('wierzch4'));
+  assert.ok(p.pietra[0].wierzch < p.pokrywa.wierzch[0] - 20, 'pod plamą jest wyraźnie niżej');
+  assert.equal(naUniformy(pelnyProfil({ id: 'x' }))[POLA.otwarcieWiru[0] * 4 + POLA.otwarcieWiru[1]], 0);
+  assert.ok(PRZEPLYWY.neptun.wlokna > 0);
+  for (const id of ['jupiter', 'saturn', 'uran']) assert.ok(!PRZEPLYWY[id].wlokna, id);
+  // start leży na brzegu Wielkiej Ciemnej Plamy
+  const W = NEPTUN_ATMOSFERA.wiry[0], [E, N] = PLANETY_LOTU.neptune.start, ro = Math.hypot((E + 180 - W.u) / W.a, (N - W.lat) / W.b);
+  assert.ok(ro > 0.8 && ro < 1.25, `ro ${ro}`);
 });

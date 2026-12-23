@@ -56,7 +56,8 @@ export function kuleFizyki(uklad, u) {
     out.push({ id: k.id, nazwa: nazwaCiala(k.id, k.nazwa), x: g[0], y: g[1], z: 0, R: k.R, atm: k.atm, ring, rOmin: Math.max(k.R + k.atm, ring) + zapas });
     if (p?.ladowanie) out[out.length-1].ladowanie = true;
     if (p && p.ringTN) Object.assign(out[out.length-1], { ringZew: p.ringTN.zew, nadRingiem: p.ringTN.nad });
-    if (p?.pierscienie) out[out.length-1].dysk = dyskFizyki(p.pierscienie, u);
+    // Sam pył nie zatrzymuje okrętu, więc trasa go nie omija.
+    if (p?.pierscienie && !p.pierscienie.pyl) out[out.length-1].dysk = dyskFizyki(p.pierscienie, u);
     if (p?.ladowanie && bezGruntu(k)) out[out.length-1].dzien = dzienOlbrzyma(k, p.pierscienie, uklad.SUN);
   }
   return out;

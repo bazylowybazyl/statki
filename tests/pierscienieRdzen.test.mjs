@@ -8,6 +8,8 @@ import { BRYLA, Pierscienie, ustawPierscienie } from '../src/okrety-szkielet/pie
 import { trasaPodrozy, punktPrzyCiele, promienDoKuli, trasaWolna, planujTrase, kuleTrasy } from '../src/okrety-szkielet/naped/trasa.js';
 import { DYSK, pozaWarstwa, wolnaOdDysku } from '../src/okrety-szkielet/naped/dysk.js';
 import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
+import { PIERSCIENIE } from '../src/data/pierscienie.js';
+import { krycieW, zbudujProfil } from '../src/game/pierscienie/profil.js';
 import { celePodrozy, kuleFizyki, pasFizyki, odlegloscCelu } from '../src/gra/naped/kule.js';
 import { utworzUklad as utworzUkladFizyki } from '../src/gra/uklad.js';
 import { zbierzKrok, zastosujKrok } from '../src/okrety-szkielet/migawka.js';
@@ -309,4 +311,15 @@ test('„Pierścienie Saturna” to osobny cel: 600 km nad oświetloną stroną 
   assert.ok(Math.abs(q.h * s - DYSK.widokH) < 1 && Math.abs(q.r / k.R - DYSK.widokR) < 1e-6);
   const p = cele[0].punkt;
   assert.ok(odlegloscCelu(cele[0], [k], null, p.x, p.y, p.z) < 1e-6);
+});
+
+test('Neptun: pierścienie z samego pyłu nie mają brył ani wpływu na trasę, a łuki leżą tylko w pierścieniu Adamsa', () => {
+  const w = PIERSCIENIE.neptune, p = zbudujProfil(w);
+  assert.ok(p.bryly.every((b) => b === 0) && Math.max(...p.krycie) > 0.2);
+  for (const km of [41900, 53200, 62932]) assert.ok(krycieW(p, km / w.promienKm) > 2 * krycieW(p, (km + 700) / w.promienKm), `pierścień ${km}`);
+  assert.ok(w.lukiPas[0] < 62932 && w.lukiPas[1] > 62932 && w.luki.length === 5);
+  const uk = zbudujDuzyUklad(7), kule = kuleFizyki(uk, { X: 0, Y: 0 }), N = kule.find((k) => k.id === 'neptune'), Z = kule.find((k) => k.id === 'earth');
+  assert.ok(uk.planets.find((q) => q.id === 'neptune').pierscienie && !N.dysk && kule.find((k) => k.id === 'uranus').dysk);
+  const q = punktPrzyCiele(N, Z);
+  assert.ok(Math.hypot(q.x - N.x, q.y - N.y, q.z - N.z) - N.R < 200000);
 });

@@ -76,8 +76,10 @@ paths:
 - URAN: szerokości i jasność są powiększone (naprawdę 2–10 km i albedo 0,04), półosie prawdziwe, epsilon 51 149 km = 2,001 R.
 - LODOWE OLBRZYMY mają hak cienia na stałe w grafie `'lodowy'`: uniformy wpisuje `wpiszCienPierscieni`, bez pierścieni siła cienia to 0.
   Blasku pierścieni w nocy (`emit`) nie biorą, bo ich pierścienie są rzadkie i ciemne.
-- `luki` (łuki pierścienia Adamsa) są w formacie, ale profil i shader jeszcze ich NIE czytają: robi to sesja Neptuna w module wspólnym
-  po uzgodnieniu z sesją Saturna.
+- NEPTUN: Galle, Le Verrier i Adams, szerokości i jasność powiększone jak u Urana. `luki` + `lukiPas` (łuki Adamsa) czyta dysk: tekstura
+  wzdłuż obwodu (`teksturaLukow`) mnoży tau w wąskim pasie promieni. Bez łuków siła w uniformie to 0. Cień na kuli łuków nie zna.
+- `pyl: true` (Neptun): pierścienie z samego pyłu. Nie mają brył ani zderzeń, a trasy ich nie widzą (`kuleFizyki` nie daje pola `dysk`),
+  więc TRAVEL TO kończy się przy chmurach, a nie nad dyskiem.
 - Pierścień węższy niż próbka profilu (zakres / 8192) znika: dobierz `od` i `dokad` ciasno albo podnieś `PROBKI`.
 - Planeta z żywą atmosferą: własny rodzaj przez `rodzajZCieniem(nazwa, klucze, barwa)` w `planetaZPierscieniami.js`; sama mapa bierze
   `mapaPierscienie` bez dopisywania.

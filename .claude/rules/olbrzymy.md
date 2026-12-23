@@ -46,11 +46,15 @@ domyślne, a literówka w nazwie rzuca błąd przy ładowaniu.
   barwa mapy. Ciemne równoległe kreski na skraju prześwitu to pokrywa cieńsza niż krok promienia (3 km w pionie):
   podnieś `grubosc[0]` do 8 i ustaw `rzednie: 1`, które rozrzedza cienkie miejsca i zmiękcza brzeg (Uran). Domyślne 0 zostawia ostry brzeg.
 - `pietra` to najwyżej dwa niższe piętra, od wyższego. `krycie: 0` wyłącza piętro i jego koszt.
-- `wysokie` to osobne chmury z mapy krycia planety (Neptun): cienkie piętro na 55–70 km, które rzuca cień na pokrywę. Gęstość rośnie
-  z kryciem mapy, inaczej brzeg jest ząbkowany. `krycie: 0` wyłącza je i ich koszt. Warstwa ma mieć 8 km albo więcej przy małej gęstości:
-  cieńszą (3,5 km) promień z góry przeskakuje i zostają jasne łuki. `krycie` powyżej 1 barwi cień na pokrywie na fioletowo.
+- `wysokie` to osobne chmury z mapy krycia planety (Neptun, Uran): płyta stałej grubości na 55–70 km, która rzuca cień na pokrywę. Włókna
+  i prześwity są w gęstości (`rzadkieChmury`), nie w grubości: cieniejąca warstwa gubiła się między krokami i na horyzoncie stały
+  prążki, a śladowe krycie pod płaskim kątem dawało szybę z ostrym brzegiem. `krycie: 0` wyłącza je i ich koszt, a powyżej 1 barwi
+  cień na pokrywie na fioletowo.
 - Zmarszczki na pokrywie przy jasnej plamie znaczą, że zakres `jasnosc` jest za wąski: ziarno mapy zamienia się wtedy w wysokość.
   Rozszerz zakres albo zmniejsz różnicę `wierzch` (Uran: 0,30–0,72 i 8 km zamiast 0,32–0,48 i 13 km).
+- `wiry.otwarcie` (0–1) i `wiry.prog`: w dużym wirze pokrywa rozstępuje się tam, gdzie mapa jest ciemniejsza od `prog`, i widać niższe piętro
+  (Wielka Ciemna Plama). Z orbity dziura ma mieć barwę mapy, więc piętro pod nią bierze z niej większość barwy (`zMapy` 0,6) i ma
+  pełne krycie (`krycie` ponad 1), inaczej przez jego prześwity świeci następne.
 - `gaz` decyduje o widoczności: rozpraszanie na kilometr przy 1 barze, gęstnieje e razy na każde `skala` km w dół. `pochlanianie`
   daje barwę głębi (metan zjada czerwień).
 - `swiatlo.wglab` to kilometry, na których światło pod pokrywą słabnie e razy, osobno dla czerwieni, zieleni i błękitu.
@@ -94,7 +98,7 @@ Profil stroi się na żywo bez zmiany shadera: `__gra.wnetrze.obraz.scena.ustawP
   przepuszczalności wycina z kadłuba wszystko poniżej linii horyzontu.
 - JASNOŚĆ dobieraj parą zdjęć ze sceną i samą kulą (`--para`) przy niskim Słońcu, w południe i prosto z góry. Te trzy przypadki różnią
   się tym, ile szczelin widać, i dobranie tylko jednego prześwietla pozostałe.
-- PRZEJŚCIE W KULĘ: scena rozpływa się w kuli między wysokościami `globus` (Jowisz 1800–3600 km). Niżej sama mapa jest już rozmyta. Włókna i kłęby drobniejsze od mapy dochodzą dopiero przy
+- PRZEJŚCIE W KULĘ: scena rozpływa się w kuli między wysokościami `globus` (Jowisz 1800–3600 km, Neptun 300–700, bo jego kula ma własne włókna). Niżej sama mapa jest już rozmyta. Włókna i kłęby drobniejsze od mapy dochodzą dopiero przy
   zejściu, bo na wysokości przejścia obraz ma być tym samym rysunkiem co kula.
 - OKRĘTY W CHMURACH (`okretyWGazie.js`): barwa i przepuszczalność przed kadłubem pochodzą z małej objętości 320 × 128 × 32 liczonej
   tym samym marszem. Materiały okrętów powstają raz na grę, więc scena gazu musi powstać przed pierwszą planetą z powietrzem
@@ -108,7 +112,8 @@ Profil stroi się na żywo bez zmiany shadera: `__gra.wnetrze.obraz.scena.ustawP
 - Bryły wirów, wieże burz, pioruny, zorza, ostrzeżenia i uszkodzenia kadłuba w głębi (etap 2 Jowisza).
 - Zaćmień na chmurach: kadłub i kula liczą cień innych ciał, scena chmur nie. Sąsiednie planety już się nie zaćmiewają
   (`src/gra/swiatlo/zasiegCienia.js`), zostają cienie własnych księżyców.
-- Detalu z grafu kuli: włókna 2D Neptuna i szum 3D Urana dochodzą tylko na kuli, okno ma własne włókna (`warp`).
+- Detalu z grafu kuli Urana: jego szum 3D dochodzi tylko na kuli. Włókna Neptuna są wspólne: `wloknaLodowe.tsl.js` czyta graf kuli i okno
+  (pole `wlokna` w `PRZEPLYWY`), więc po wlocie każde włókno zostaje na swoim miejscu.
 
 ## Sprawdzenie
 

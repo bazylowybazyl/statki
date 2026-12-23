@@ -57,6 +57,14 @@ const KADRY_CIAL = { jupiter: {
   podDrugim: { E: 20, N: 27, wys: -92, kat: 82, az: 20, pole: 5200 },
   pietro3: { E: 20, N: 27, wys: -128, kat: 78, az: 90, pole: 5200 },
   glebia: { E: 20, N: 27, wys: -168, kat: 82, az: 20, pole: 5200 }
+}, neptune: {
+  // Wielka Ciemna Plama ma środek w (25, −22), białe chmury leżą na jej południowym brzegu.
+  daleko: { E: 25, N: -24, wys: 141, kat: 0, az: 0, pole: 4.2e6 }, przejscie: { E: 25, N: -24, wys: 141, kat: 0, az: 0, pole: 2.3e6 },
+  podPrzejsciem: { E: 25, N: -25, wys: 141, kat: 0, az: 0, pole: 7e5 }, bezChmur: { E: 60, N: -12, wys: 141, kat: 0, az: 0, pole: 7e5 },
+  start: { E: 34, N: -27.5, wys: 141, kat: 62, az: 40, pole: 3200 }, dziura: { E: 30, N: -26, wys: 48, kat: 66, az: 40, pole: 5200 },
+  nadChmurami: { E: 24, N: -31, wys: 85, kat: 76, az: 0, pole: 3200 }, podBialymi: { E: 24, N: -29, wys: 34, kat: 80, az: 0, pole: 3200 },
+  wDziurze: { E: 25, N: -22, wys: -22, kat: 80, az: 30, pole: 3200 }, podPokrywa: { E: 60, N: -12, wys: -28, kat: 78, az: 20, pole: 5200 },
+  glebia: { E: 25, N: -22, wys: -75, kat: 80, az: 20, pole: 5200 }
 } };
 // Planeta bez własnych kadrów: te same ujęcia nad jej miejscem startu.
 const ogolne = ([E, N]) => ({

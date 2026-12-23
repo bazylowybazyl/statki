@@ -154,11 +154,12 @@ export const PLANETY_LOTU = {
     tryby: { neptun: 'orbita', neptunSol: 'sol' },
     opcje: [{ wartosc: 'neptun', etykieta: 'Neptun · start nad Wielką Ciemną Plamą' },
       { wartosc: 'neptunSol', etykieta: 'Neptun · start przy Ziemi' }],
-    // Południowy brzeg plamy, tam leżą jej białe chmury (`NEPTUN_ATMOSFERA`).
-    start: [25, -29],
+    // Południowo-wschodni brzeg Wielkiej Ciemnej Plamy (`NEPTUN_ATMOSFERA`): z jednej strony zagłębienie, z drugiej jej białe chmury.
+    start: [34, -27.5],
     slonce: [35, 1],
     duzy: true,
-    globus: [1800000, 3600000],
+    // Kula ma własne włókna drobniejsze niż mapa, więc jest ostra dużo niżej niż u pozostałych olbrzymów.
+    globus: [300000, 700000],
     ...zProfilu('neptune', async () => (await import('../../game/olbrzymy/profile/neptun.js')).PROFIL_NEPTUNA)
   }
 };

@@ -17,7 +17,8 @@
 //              zMapy 0–1 ile barwy bierze z mapy, skala okres skupisk
 //   wysokie    osobne, wysokie chmury z mapy krycia planety (wiersz z `chmury: true` w `przeplywy.js`): wierzch, spod, krycie 0–1
 //              (mnożnik mapy, 0 wyłącza piętro), gestosc, barwa
-//   wiry       wypukłość wirów przepływu: kopula (środek wyżej), kolnierz (pierścień niżej)
+//   wiry       wypukłość wirów przepływu: kopula (środek wyżej), kolnierz (pierścień niżej), otwarcie 0–1 ile pokrywy znika w ciemnym
+//              wirze (ciemna plama), prog luminancja mapy, poniżej której się rozstępuje
 //   wieze      wieże burz z najniższego piętra: wierzch, udzial 0–1, promien
 //   gaz        skala wysokość skali, rozpraszanie i pochlanianie [r, g, b] na km przy 1 barze, barwa światła w gazie,
 //              mgla { od, do, gestosc, barwa } warstwa mgły nad chmurami
@@ -37,7 +38,7 @@ const DOMYSLNE = {
     spokoj: 0.35, rzednie: 0, skale: [150, 22], warp: [14, 5] },
   pietro: { wierzch: -200, spod: -210, faluje: 0, krycie: 0, gestosc: 0.3, barwa: [0.5, 0.5, 0.5], zMapy: 0, skala: 120 },
   wysokie: { wierzch: 70, spod: 64, krycie: 0, gestosc: 0.2, barwa: [0.9, 0.93, 1] },
-  wiry: { kopula: 0, kolnierz: 0 },
+  wiry: { kopula: 0, kolnierz: 0, otwarcie: 0, prog: 0.05 },
   wieze: { wierzch: 0, udzial: 0, promien: 30 },
   gaz: { skala: 27, rozpraszanie: [0.001, 0.0015, 0.0025], pochlanianie: [0, 0, 0], barwa: [1, 1, 1],
     mgla: { od: 20, do: 60, gestosc: 0, barwa: [1, 1, 1] } },
@@ -93,7 +94,8 @@ wpisz(['niebo', 3], ['mglaDo', 1]);
 wpisz(['wglab', 3], ['piorunyMoc', 1]);
 wpisz(['piorunyBarwa', 3], ['rzednie', 1]);
 wpisz(['wierzch4', 1], ['spod4', 1], ['gestosc4', 1], ['krycie4', 1]);
-wpisz(['barwa4', 3], ['zapas4', 1]);
+wpisz(['barwa4', 3], ['progWiru', 1]);
+wpisz(['otwarcieWiru', 1]);
 export const WEKTORY_PROFILU = _n;
 
 /** Profil → tablica WEKTORY_PROFILU × 4 liczb dla uniformów sceny. */
@@ -103,8 +105,8 @@ export function naUniformy(profil, out = new Float32Array(WEKTORY_PROFILU * 4)) 
     warp: k.warp, spokoj: k.spokoj, rzednie: k.rzednie, kopula: p.wiry.kopula, kolnierz: p.wiry.kolnierz, podPokrywa: s.podPokrywa,
     wiezeWierzch: p.wieze.wierzch, wiezeUdzial: p.wieze.udzial, wiezePromien: p.wieze.promien, skalaGazu: g.skala, rozpraszanie: g.rozpraszanie,
     slonce: s.slonce, pochlanianie: g.pochlanianie, zachod: s.zachod, barwaGazu: g.barwa, mglaGestosc: m.gestosc, mglaBarwa: m.barwa, mglaOd: m.od,
-    niebo: s.niebo, mglaDo: m.do, wglab: s.wglab, piorunyMoc: p.pioruny.moc, piorunyBarwa: p.pioruny.barwa,
-    wierzch4: q.wierzch, spod4: q.spod, gestosc4: q.gestosc, krycie4: q.krycie, barwa4: q.barwa, zapas4: 0 };
+    niebo: s.niebo, mglaDo: m.do, wglab: s.wglab, piorunyMoc: p.pioruny.moc, piorunyBarwa: p.pioruny.barwa, otwarcieWiru: p.wiry.otwarcie,
+    wierzch4: q.wierzch, spod4: q.spod, gestosc4: q.gestosc, krycie4: q.krycie, barwa4: q.barwa, progWiru: p.wiry.prog };
   for (const i of [2, 3]) {
     const w = p.pietra[i - 2];
     Object.assign(dane, { ['wierzch' + i]: w.wierzch, ['spod' + i]: w.spod, ['faluje' + i]: w.faluje, ['krycie' + i]: w.krycie, ['barwa' + i]: w.barwa,
