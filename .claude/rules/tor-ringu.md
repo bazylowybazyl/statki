@@ -56,6 +56,9 @@ paths:
 - KOLEJKA `kolejkaToru.js` (czysta, w workerze): jedna lista platform od Bramy do tyłu. Statki nadjeżdżają nisko nad dnem kanału, wchodzą na dziób szyny,
   ustawiają się przed miejscem gracza i ruszają co 8 s tym samym `trasa.krok` co gracz. Kto się nie mieści na szynie, czeka przed jej dziobem. Przy
   małej platformie (jacht) mieści się pięć, przy dużej dwa do trzech, więc jacht dokuje od razu i czeka już na platformie. Zwykły ruch trwa też bez zamówienia.
+- KOLEJKA NIE MOŻE STANĄĆ. Kolejność na liście to miejsce na torze, nie chwila dopisania. Kto dostał wjazd na szynę (`naSzyne`), nie traci go, a kto wraca
+  z boku, zajmuje miejsce tam, gdzie stoi. Dopóki tył platformy gracza nie minie Bramy (`tylGracza` w `krok`), nikt za nią nie rusza i nikt nie wraca z boku.
+  Po rezygnacji platforma gracza zostaje na liście jako `pusta` i odjeżdża sama. Zmianę zasad sprawdza test losowych przebiegów (zastoje, wjeżdżanie w siebie).
 - PRAWO PRZEJAZDU `PRAWO_PRZEJAZDU` (słowa użytkownika 2026-12-23: „"normalny" ruch pusci gracza jesli ten jest w wojskowym statku-ma priority. gracz
   bedzie mial malo repa w grze -czek a w kolejce”): okręt wojskowy omija zwykły ruch, ale dopiero od życzliwej reputacji u Terra Novy. Przy małej czeka jak
   wszyscy: nieprzychylna 6 statków, neutralna 5, życzliwa 2, sojusznik 1, wroga — odmowa. Najdłużej 60 s, pilnuje tego test. Łączenie obu warunków i 60 s to

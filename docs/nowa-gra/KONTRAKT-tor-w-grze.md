@@ -97,4 +97,6 @@ Zlecenie użytkownika: „nie uzywamy silnikow statku […] statek nalezy wylacz
   - `kolejka` — null bez stacji i dalej niż 120 km od niej, inaczej { `faza`, `przede`, `czas` [s], `droga` (wolna), `wolno`, `nastawienie`, `priorytet`, `wStrefie`, `odleglosc` [m wzdłuż toru], `blisko`, `plyta`: [s, y, z, kat, v] albo null, `statki`: [[rodzaj, s, y, z, kat, v], …] }. Bez zamówienia `przede`, `czas` i `priorytet` mówią, co dostałby zamawiający teraz. `z` to wysokość części `platforma-<rodzaj>` w świecie.
   - `faza`: null → 'kolejka' → 'naprowadza' → 'opada' → 'wpina' → 'gotowy'; 'stoi' (start na platformie, uchwyty otwarte); 'odpina' → 'unosi' po rezygnacji.
 - `trzyma` jest prawdziwe dopiero od osadzenia na platformie. W czasie prowadzenia (`naprowadza`, `opada`, `unosi`) kamera, napisy i miasto działają jak w zwykłym locie w kanale.
-- Gość rozkładu: { s, y, z, kat, rodzaj, v, swieci }. Tablicę `obraz.rozklad.goscie` wypełnia klej przed `obraz.pozycja(...)`.
+- Gość rozkładu: { s, y, z, kat, rodzaj, v, swieci, pusta }. Tablicę `obraz.rozklad.goscie` wypełnia klej przed `obraz.pozycja(...)`. `pusta` — sama platforma, bez statku.
+- Rodzaj `'pusta'` w `kolejka.statki` to platforma gracza po rezygnacji. Klej podstawia za niego rodzaj platformy, na której miał jechać gracz (`PLATFORMY` w `rozklad21.js` ma też `atlas`).
+- Goście rysują się od przęsła 153, statki pasów bocznych od 157.
