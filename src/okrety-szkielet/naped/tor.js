@@ -14,7 +14,7 @@
 //
 // Do platformy w wyrzutni prowadzą zamówienie i kolejka (`dokowanieToru.js`, `kolejkaToru.js`); działają tylko przy starcie w kanale miasta A.
 import { PRZESLO_STARTU, RUCH_TORU, utworzTrase21 } from '../../game/tor21/trasa21.js';
-import { ENGINE_RUNNING, engineIgnitionDuration, engineStateOf } from '../../game/engineIgnition.js';
+import { ENGINE_IGNITION, engineIgnitionDuration, engineStateOf } from '../../game/engineIgnition.js';
 import { POWER_OFF, POWER_ON, SHIP_POWER_TUNE, powerAllowsEngines, powerStateOf, powerUpShip } from '../../game/shipPower.js';
 import { resetLotu } from '../lotPlanetarny.js';
 import { wyrownajKadlub } from '../obrotKadluba.js';
@@ -91,7 +91,7 @@ export function rozkazToru(sc, nazwa, dane) {
     if (naStacji(t) && !t.kol.wolna()) return odmowa('Tor zajęty');
     if (t.stan === 'czeka' && t.s === t.T.sStart) t.czas = 0;
     if (!t.obudzony) zgas(sc, t);
-    t.stan = 'jedzie'; t.hamuje = false; t.zostalo = czasDoKorony(t.T, t.s, t.v) + postoj(t);
+    t.stan = 'jedzie'; t.hamuje = t.zapina = false; t.zostalo = czasDoKorony(t.T, t.s, t.v) + postoj(t);
     return { ok: true, zostalo: t.zostalo };
   }
   if (nazwa === 'przerwij') {
@@ -121,7 +121,8 @@ function zgas(sc, t) {
 }
 /** Rozruch okrętu, którego zgasiła platforma (także tego, którego gracz wyłączył sam). */
 function obudz(t) { if (t.okret && !t.okret.zniszczony) powerUpShip(t.okret); t.zgaszony = false; t.obudzony = true; }
-const pracuje = (ok) => powerStateOf(ok) === POWER_ON && engineStateOf(ok) === ENGINE_RUNNING;
+/** Koniec rozruchu. Silnik zgaszony ręcznie klawiszem 0 zostaje zgaszony, czeka się tylko na zapłon w toku. */
+const pracuje = (ok) => powerStateOf(ok) === POWER_ON && engineStateOf(ok) !== ENGINE_IGNITION;
 
 /** Ile jeszcze platforma postoi przed ruszeniem [s]: uchwyty i gaśnięcie okrętu. */
 function postoj(t) {
@@ -149,7 +150,7 @@ export function zdejmijTor(sc) {
 /** Migawka na krok (`migawka.js`): kopia, bo paczka bywa z kilku kroków. */
 export function zbierzTor(t) {
   return { stan: t.stan, s: t.s, v: t.v, a: t.a, czas: t.czas, zostalo: t.zostalo, uchwyt: t.uchwyt, trzyma: t.trzyma, hamuje: t.hamuje, zjazd: t.zjazd,
-    priorytet: !!t.prawo?.priorytet, kolejka: t.kol ? zbierzKolejke(t) : null };
+    priorytet: !!t.prawo?.priorytet, kolejka: t.kol && (t.od < KOLEJKA_TORU.zasieg || t.zam) ? zbierzKolejke(t) : null };
 }
 
 /** Faza stacji dla panelu: zamówienie, a na platformie 'stoi' (uchwyty otwarte), 'wpina', 'gotowy' albo 'odpina'. */

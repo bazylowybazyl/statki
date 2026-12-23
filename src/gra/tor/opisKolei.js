@@ -37,7 +37,7 @@ export function opisKolei(k, q) {
       const prawo = k.priorytet ? 'wojskowy, ruch ustępuje' : q.wojskowy ? 'brak, za mała reputacja' : 'zwykły';
       const w = [['Jazda', zegar(q.czasJazdy)], ['Platforma', `${PLATFORMY[q.platforma] ?? 'duża'}, ${q.okret}`]];
       if (!k.wolno) return W('stacja przy Bramie', w, 'Terra Nova odmawia Ci przejazdu');
-      w.push(['Priorytet', prawo], ['Kolejka', k.przede ? `${statkow(k.przede)}, ${okolo(k.czas)}` : `pusta, ${okolo(k.czas)}`]);
+      w.push(['Priorytet', prawo], ['Kolejka', k.przede ? `${statkow(k.przede)}, ${okolo(k.czas)}` : `nikt przed Tobą, ${okolo(k.czas)}`]);
       return W('stacja przy Bramie', w, k.wStrefie ? '' : `Podleć do stacji, ${tekstDrogi(Math.abs(k.odleglosc))}`, k.wStrefie ? [ZAMOW] : [], null);
     }
   }

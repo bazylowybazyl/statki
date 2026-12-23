@@ -18,7 +18,8 @@ const STYL = `
 #kolej-ringu footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 14px;padding:6px 10px 7px 14px;border-top:1px solid #b0c8d826}
 #kolej-ringu footer[hidden]{display:none}
 #kolej-ringu footer span:empty{display:none}
-#kolej-ringu button{pointer-events:auto;cursor:pointer;background:none;border:1px solid transparent;border-radius:4px;padding:2px 5px 3px 3px;margin-left:-4px;font:inherit;color:#e3edf8}
+#kolej-ringu button{pointer-events:auto;cursor:pointer;background:none;border:1px solid transparent;border-radius:4px;padding:2px 5px 3px 3px;margin:0 14px 0 -4px;font:inherit;color:#e3edf8}
+#kolej-ringu button:last-child{margin-right:0}
 #kolej-ringu button:hover{border-color:#879eb488;color:#fff}
 #kolej-ringu kbd{display:inline-block;min-width:1.05em;text-align:center;margin-right:7px;padding:0 5px;border-radius:3px;background:#e8c98a;color:#07111d;font:600 .92em Consolas,monospace}`;
 
