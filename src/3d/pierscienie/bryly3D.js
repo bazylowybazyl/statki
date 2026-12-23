@@ -75,10 +75,22 @@ export class BrylyPierscieni {
       this.grupa.add(b.group);
       return { K, k, b, oko, komorki: new Map(), lista: [], ox: NaN, oy: 0, oz: 0, fx: 0, fy: 0, fz: 0, ci: NaN, cj: NaN, brudna: true, bufor: new Float32Array(K.miejsc * POL_BRYLY) };
     });
-    this.P = null; this.zbite = null; this.wersja = -1; this.czas = 0;
+    this.P = null; this.czas = 0;
+    /** Rozbite: numer pierścienia → Map (kluczKomorki → Set numerów miejsc). */
+    this.zbite = [];
     this.stan = { narysowane: 0, trojkaty: 0, komorki: 0, zgubione: 0, przebudowy: 0 };
     this._d = [0, 0, 0];
   }
+
+  /** Rdzeń rozbił bryłę: znika sama, reszta komórki stoi dalej. */
+  zgas(ip, k, i, j, m) {
+    const M = this.zbite[ip] ??= new Map(), q = kluczKomorki(k, i, j), w = this.klasy[k];
+    if (!M.has(q)) M.set(q, new Set());
+    M.get(q).add(m);
+    if (this.P?.ip === ip && w.komorki.has(q)) { w.komorki.set(q, this._komorka(w, i, j)); w.brudna = true; }
+  }
+  /** Reset sceny: wszystkie bryły wracają. */
+  wszystkieCale() { this.zbite.length = 0; for (const w of this.klasy) { w.komorki.clear(); w.brudna = true; w.ci = NaN; } }
 
   /** Najwięcej budowanych komórek na klatkę (przy skoku kamery pierwsze klatki dobierają resztę). */
   static KOMOREK_NA_KLATKE = 40;
@@ -90,7 +102,7 @@ export class BrylyPierscieni {
     const u = (i + 0.5) * K.bok, v = (j + 0.5) * K.bok;
     c.cx = P.x + u * P.e1[0] + v * P.e2[0]; c.cy = P.y + u * P.e1[1] + v * P.e2[1]; c.cz = u * P.e1[2] + v * P.e2[2];
     if (!n) return c;
-    const D = c.dane = new Float32Array(n * F), zb = this.zbite?.get(kluczKomorki(k, i, j));
+    const D = c.dane = new Float32Array(n * F), zb = this.zbite[P.ip]?.get(kluczKomorki(k, i, j));
     let m = 0, t = ziarnoKomorki(P.ziarno ^ 0x51ed27, k, i, j);
     const los = () => { t = (t + 0x6d2b79f5) | 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r; return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
     for (let q = 0; q < n; q++) {
@@ -134,12 +146,11 @@ export class BrylyPierscieni {
 
   /**
    * Klatka: P — pierścienie najbliższe oku (z polami Ld, kat) albo null, cam — kamera gry (position, przod, prawo, gora, fov),
-   * wPx — wysokość bufora, dt — czas gry. zbite: Map kluczKomorki → Set numerów, wersja — numer zmiany tej mapy.
+   * szer, wys — bufor [px], dt — czas gry.
    */
-  klatka(P, cam, szer, wys, dt, zbite = null, wersja = 0) {
+  klatka(P, cam, szer, wys, dt) {
     this.czas += dt; this.S.time.value = this.czas % 100000;
     if (P !== this.P) { this.P = P; for (const w of this.klasy) { w.komorki.clear(); w.brudna = true; w.ci = NaN; } }
-    if (wersja !== this.wersja) { this.wersja = wersja; this.zbite = zbite; for (const w of this.klasy) { w.komorki.clear(); w.brudna = true; w.ci = NaN; } }
     if (!P) { this.grupa.visible = false; return; }
     const e = cam.position, d = doDysku(P, e.x, e.y, e.z, this._d), f = cam.przod, h = Math.max(0, Math.abs(d[2]) - P.pol);
     const tV = Math.tan(cam.fov * Math.PI / 360), tH = tV * szer / wys, ogn = wys / 2 / tV;

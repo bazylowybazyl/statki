@@ -11,6 +11,7 @@ import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { materialDysku, uniformyDysku, OKRES_SZUMU } from './dysk.tsl.js';
 import { teksturyProfilu, szumZiarna } from './tekstury.js';
 import { BrylyPierscieni } from './bryly3D.js';
+import { Rozbicia } from './rozbicia3D.js';
 import { PIERSCIENIE } from '../../data/pierscienie.js';
 import { doDysku } from '../../game/pierscienie/uklad.js';
 import { RYSUJ_ZA, RYSUJ_PRZED } from './kolejnosc.js';
@@ -103,20 +104,22 @@ class Dysk {
 }
 
 export const Pierscienie3D = {
-  dyski: [], bryly: null, tune: DYSK_TUNE, _gotowe: false, _cam: null, _dt: 0, zbite: null, wersja: 0,
+  dyski: [], bryly: null, rozbicia: null, tune: DYSK_TUNE, _gotowe: false, _cam: null, _dt: 0,
   stan() { return { dyski: this.dyski.length, gotowe: this._gotowe, bryly: this.bryly ? { ...this.bryly.stan } : null }; },
 
   /** lista — pierścienie w świecie (`pierscienieSwiata`), belt — pas asteroid gry (bank kształtów). Raz, przed rozgrzewką. */
   init(lista, belt) {
     if (this.dyski.length || !lista.length) return;
+    lista.forEach((P, ip) => { P.ip = ip; });
     this.dyski = lista.map((P) => new Dysk(P));
     for (const D of this.dyski) { D.grupa.visible = false; Core3D.scene.add(D.grupa); }
-    if (belt?.ready && belt.bank) { this.bryly = new BrylyPierscieni(belt); this.bryly.grupa.visible = false; Core3D.scene.add(this.bryly.grupa); }
+    if (belt?.ready && belt.bank) { this.bryly = new BrylyPierscieni(belt); this.bryly.grupa.visible = false; Core3D.scene.add(this.bryly.grupa);
+      this.rozbicia = new Rozbicia(belt.bank, this.bryly.mat, szumZiarna()); Core3D.scene.add(this.rozbicia.grupa); }
     Core3D.addFxStep({ name: 'pierscienie', update: () => this._krok() });
     const obiekty = () => {
       const o = [];
       for (const D of this.dyski) for (const g of [D.daleka, D.bliska]) for (const m of D.siatki) { const k = new THREE.Mesh(g, m.material); k.name = m.name; k.frustumCulled = false; o.push(k); }
-      if (this.bryly) o.push(...this.bryly.siatki());
+      if (this.bryly) o.push(...this.bryly.siatki(), ...this.rozbicia.siatki());
       return o;
     };
     const w = Core3D.warmup?.add?.({ name: 'pierścienie planet', objects: obiekty, layer: 0, ortho: false, phase: 'loading', variant: WARIANT_INSTANCJI });
@@ -124,8 +127,19 @@ export const Pierscienie3D = {
     if (w?.promise?.then) w.promise.then(gotowe, gotowe); else gotowe();
   },
 
-  /** Kamera klatki (kontrakt `t.cam`), czas gry, rozbite bryły (Map kluczKomorki → Set numerów) z numerem zmiany. */
-  klatka(cam, dt, zbite = null, wersja = 0) { this._cam = cam; this._dt += dt; this.zbite = zbite; this.wersja = wersja; },
+  /** Kamera klatki (kontrakt `t.cam`) i czas gry. */
+  klatka(cam, dt) { this._cam = cam; this._dt += dt; },
+
+  /** Zdarzenia brył z rdzenia (układ fizyki) i początek fizyki w scenie. */
+  zdarzenia(lista, X, Y) {
+    if (!this.bryly) return;
+    for (const z of lista) {
+      if (z.rodzaj === 'rozbicie') this.bryly.zgas(z.ip, z.k, z.i, z.j, z.m);
+      if (z.rodzaj !== 'styk' || z.predkosc > 60) this.rozbicia.dodaj(z, X, Y);
+    }
+  },
+  /** Reset sceny. */
+  odNowa() { this.bryly?.wszystkieCale(); this.rozbicia?.wyczysc(); },
 
   _krok() {
     const c = this._cam;
@@ -133,7 +147,8 @@ export const Pierscienie3D = {
     let blisko = null, odl = Infinity;
     for (const D of this.dyski) { const o = D.klatka(c.position); D.grupa.visible = true; if (o < odl) { odl = o; blisko = D.P; } }
     const t = Core3D.composerTarget;
-    if (this.bryly) this.bryly.klatka(odl < 70000 ? blisko : null, c, t.width, t.height, this._dt, this.zbite, this.wersja);
+    if (this.bryly) this.bryly.klatka(odl < 70000 ? blisko : null, c, t.width, t.height, this._dt);
+    if (this.rozbicia) this.rozbicia.klatka(c.position, t.height / 2 / Math.tan(c.fov * Math.PI / 360), this._dt);
     this._dt = 0;
   }
 };

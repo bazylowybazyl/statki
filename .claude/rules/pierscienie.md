@@ -1,0 +1,76 @@
+---
+paths:
+  - "src/data/pierscienie.js"
+  - "src/game/pierscienie/**"
+  - "src/3d/pierscienie/**"
+  - "src/gra/pierscienie/**"
+  - "src/okrety-szkielet/pierscienie/**"
+  - "src/okrety-szkielet/naped/dysk.js"
+  - "tests/pierscienie*.test.mjs"
+  - "scripts/webgpu/pierscienie-gra.mjs"
+---
+
+# Pierścienie planet (nowa gra, duży układ): dysk, bryły lodu, cienie, zderzenia, trasy
+
+> Reguła obszaru. Układ i tabela ciał: `duzy-uklad`; mapa i pasy Saturna: `planety`; bank skał: `pas-asteroid`. Pomiary, stan
+> i historia: `docs/nowa-gra/SATURN-2026-12-23.md`.
+
+## Stan i zasady
+
+- Decyzja użytkownika (2026-10-09): pierścienie przecinają płaszczyznę gry, pod kątem, z asteroidami. DO ZATWIERDZENIA przez
+  użytkownika: warstwa brył gruba na 3 km (naprawdę ok. 10 m) i nachylenie Saturna 26,7° jak w rzeczywistości.
+- JEDNO ŹRÓDŁO: wiersz planety w `src/data/pierscienie.js` → `profil.js` (tablica promień → krycie, udział brył, barwa; z ziarna)
+  → dysk, bryły, cień na kuli i zderzenia. Przerwa widoczna z daleka jest pusta także z bliska. Nie dopisuj struktury pasm
+  w shaderze ani w obrazie brył. Wygląd w skali mniejszej niż próbka profilu (ok. 2 km) dodaje szum ziarna w `dysk.tsl.js`.
+- OŚ: `pierscienieSwiata` (`uklad.js`) daje środek, bazę (e1, e2, n) i kierunek Słońca w osiach SCENY. n to biegun planety: kula
+  (`planetaZPierscieniami.js`) obraca się wokół n, bo pierścienie leżą w równiku. `duzyUklad.js` wpisuje wynik w `p.pierscienie`,
+  resztę modułów obchodzi tylko to pole. Dawny układ i dema mają stary płaski dysk.
+- ŚWIATŁO DYSKU (`dysk.tsl.js`) to rozpraszanie w cienkiej warstwie: strona oświetlona, ciemna, przezroczystość i ostry kąt wychodzą
+  z jednego wzoru. Kilka plastrów daje co do wzoru ten sam obraz co jeden dysk, więc liczbę plastrów i grubość wolno zmieniać
+  z odległością. Zmiana wzoru, która zależy od głębokości plastra inaczej niż przez całkę, robi skok jasności przy zbliżaniu.
+- ZBLIŻANIE: poniżej 17 km nad warstwą dysk ustępuje bryłom (`DYSK_TUNE.otwarcie`, `blisko`, `mgla`), bryła rośnie od zera przy końcu
+  zasięgu swojej klasy. Plaster na wysokości oka gaśnie, inaczej rysuje poziomą linię przez kadr.
+- BRYŁY (`bryly.js`): komórka (klasa, i, j) z ziarna daje zawsze te same bryły, więc strona i worker nie przesyłają list. Stoją
+  względem planety. Klasy podobne do siebie w skali: nowa klasa = wiersz `KLASY`. Obraz (`bryly3D.js`) bierze bank, materiał i koszyki
+  LOD pasa asteroid (`LodBuckets`), z własnym `createRockShared`. Nie wołaj `bank.dispose()`.
+- KOLEJNOŚĆ w passie gry (`kolejnosc.js`): dysk za planetą (−6), powłoka atmosfery (−5), dysk przed planetą (−4), potem reszta
+  przezroczystych. Zasłanianie dysku przez planetę liczy shader, bo krok głębi przy planecie to kilometry.
+- DUŻE LICZBY: `d` w shaderze to punkt względem rzutu oka na dysk, promień = r0 z CPU + przyrost. Szum: rzut oka modulo
+  `OKRES_SZUMU`. Bryły i odłamki mają początek w oku z ostatniej przebudowy.
+- CIEŃ NA KULI: rodzaj grafu z hakiem `surface` → `sunVis` (gasi też mgiełkę) i `emit` (blask pierścieni w nocy).
+  Rodzaje `saturn`, `surface` i reszta mają kod bez zmian.
+
+## Rdzeń (`src/okrety-szkielet/pierscienie/`)
+
+- Rozkaz `pierscienie(lista)` (`F.pierscienie.ustaw`, x i y w układzie fizyki); bez niego `sc.pierscienie` = null i nic się nie liczy.
+  Pliki wspólne rdzenia mają tylko pojedyncze wywołania, logika zostaje w tym katalogu.
+- Duża bryła (klasy 0–1) to nieruchoma kula dla węzłów szkieletu (`_collideTerrain`), mała (2–3) uderza jak pocisk i zawsze pęka,
+  tarcza ją zatrzymuje. Najmniejsza klasa jest tylko obrazem. Pytanie o bryły obejmuje obrys razem z polem tarczy.
+- Pociski, rakiety i wiązki zatrzymuje pierwsza bryła na torze (`odcinek`, jedno wywołanie w `walka._zderzenie`); wytrzymałość ~ r².
+- Zdarzenia `{ nr, ip, k, i, j, m, x, y, z, cx, cy, cz, r, n, predkosc, rodzaj }` są numerowane; lustro trzyma tylko ostatni krok,
+  więc czytaj je w `poKrokuFizyki`. F9 przywraca wszystkie bryły.
+- Granica wysokości ±1000 m nie działa bliżej planety niż 1,3 promienia dysku (`wPoblizu`).
+- TRASY (`naped/dysk.js`): podróż do planety kończy się 600 km nad oświetloną stroną przy 2,2 promienia. Żaden punkt trasy nie leży
+  w warstwie, trasa obok omija cały dysk, skok kursem i ręczny hipercruise wychodzą przed bryłami.
+- AI brył nie widzi: okręty NPC lecą przez pierścień na wprost i zderzają się z nimi.
+
+## Wiersz planety (Uran, Neptun)
+
+- `promienKm` (prawdziwy promień równikowy; wszystkie promienie w km prawdziwej planety), `od`, `dokad` (zakres profilu z zapasem
+  na najdalszy pierścień), `nachylenie` (oś do orbity: Uran 97,8, Neptun 28,3), `poraRoku` (odchylenie osi od Słońca, 0 — Słońce
+  najwyżej nad dyskiem, 90 — równonoc, dysk ciemny), `grubosc` [m], `ziarno`, `przodem` (0 lód … 1 pył).
+- `strefy`: szerokie pasy `{ nazwa, od, dokad, tau: [początek, koniec], barwa (albedo liniowe), zmiennosc, bryly (0 — sam pył) }`.
+  `pasma`: wąskie pierścienie `[środek, szerokość, tau]` (barwa ze strefy pod spodem, więc wąski pierścień w pustce potrzebuje
+  bardzo rzadkiej strefy o swojej barwie). `przerwy`: `[środek, szerokość]`. `fale`: fale gęstości od księżyców.
+- `luki` (łuki pierścienia Adamsa) są w formacie, ale profil i shader jeszcze ich NIE czytają: robi to sesja Neptuna w module wspólnym
+  po uzgodnieniu z sesją Saturna.
+- Pierścień węższy niż próbka profilu (zakres / 8192) znika: dobierz `od` i `dokad` ciasno albo podnieś `PROBKI`.
+- Planeta z żywą atmosferą: własny rodzaj przez `rodzajZCieniem(nazwa, klucze, barwa)` w `planetaZPierscieniami.js`; sama mapa bierze
+  `mapaPierscienie` bez dopisywania.
+- Czysty wiersz wystarczy: dysk, bryły, cienie, zderzenia i trasy włączają się same przez `pierscienieSwiata`.
+
+## Sprawdzenie
+
+- `node --test tests/pierscienieTSL.test.mjs tests/pierscienieRdzen.test.mjs`.
+- Gra: `node scripts/webgpu/pierscienie-gra.mjs [--sceny start,daleko,blisko,przejscie,przelot,przerwa,pomiar] [--kadry b4,b6]`;
+  F2 → „Lot planetarny” → „Saturn · start nad pierścieniami”, F9 wraca na start.

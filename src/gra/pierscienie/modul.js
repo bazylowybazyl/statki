@@ -4,14 +4,13 @@
 // Hak narzędzi `window.__gra.pierscienie`: lista(), stan(), tune, start(), punkt(id, r, kat, h) → miejsce w scenie.
 // ============================================================
 import { Pierscienie3D } from '../../3d/pierscienie/pierscienie3D.js';
-import { kluczKomorki } from '../../game/pierscienie/bryly.js';
 import { doDysku, zDysku } from '../../game/pierscienie/uklad.js';
 import { przelaczTryb } from '../kamera.js';
 import { miejsceNadPierscieniami } from './starty.js';
 
 export const modulPierscieni = {
   nazwa: 'pierscienie',
-  lista: [], _wersja: 0, _wersjaLustra: -1, _zbite: null,
+  lista: [], _bylyZbite: false,
 
   async start(ctx) {
     this.ctx = ctx;
@@ -41,20 +40,17 @@ export const modulPierscieni = {
     return true;
   },
 
+  // co krok, nie co klatkę: lustro trzyma tylko zdarzenia ostatniego kroku
+  poKrokuFizyki(ctx) {
+    const l = ctx.fiz?.pierscienie;
+    if (!l) return;
+    if (l.zdarzenia.length) { Pierscienie3D.zdarzenia(l.zdarzenia, ctx.u.X, ctx.u.Y); this._bylyZbite = l.zbite.size > 0; }
+    else if (this._bylyZbite && !l.zbite.size) { this._bylyZbite = false; Pierscienie3D.odNowa(); }
+  },
+
   przedRenderem(ctx, t) {
     if (!this.lista.length || !t.cam?.position) return;
-    const l = ctx.fiz?.pierscienie;
-    if (l && l.wersja !== this._wersjaLustra) {
-      // klucz rdzenia „pierścień:klasa,i,j,numer” → komórka obrazu (bryły rysują się tylko przy najbliższej planecie)
-      this._wersjaLustra = l.wersja; this._wersja++;
-      this._zbite = new Map();
-      for (const kl of l.zbite) {
-        const [, reszta] = kl.split(':'), [k, i, j, m] = reszta.split(',').map(Number), q = kluczKomorki(k, i, j);
-        if (!this._zbite.has(q)) this._zbite.set(q, new Set());
-        this._zbite.get(q).add(m);
-      }
-    }
-    Pierscienie3D.klatka(t.cam, t.dtGry, this._zbite, this._wersja);
+    Pierscienie3D.klatka(t.cam, t.dtGry);
   },
 
   hak(ctx) {

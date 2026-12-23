@@ -46,3 +46,16 @@ test('biegun kuli leży w osi dysku', () => {
   const v = new THREE.Vector3(0, 1, 0).applyQuaternion(osPierscieni(P));
   assert.ok(v.distanceTo(new THREE.Vector3(...P.n)) < 1e-9);
 });
+
+test('obłok lodu i materiał brył budują się, a zdarzenie rdzenia daje odłamki, które znikają', async () => {
+  const { Rozbicia } = await import('../src/3d/pierscienie/rozbicia3D.js');
+  const g = new THREE.SphereGeometry(1, 4, 4); g.setAttribute('aMip', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
+  const R = new Rozbicia({ ensureGeometries: () => Array(6).fill(g) }, new THREE.NodeMaterial(), szumZiarna());
+  wgsl(R.obloki.material, R.obloki.geometry);
+  R.dodaj({ x: 0, y: 0, z: 0, cx: 0, cy: 0, cz: 0, r: 40, nx: 1, ny: 0, nz: 0, predkosc: 300, rodzaj: 'rozbicie' }, 1e8, 2e8);
+  const oko = { x: 1e8 - 500, y: 2e8, z: 0 };
+  R.klatka(oko, 900, 1 / 60);
+  assert.ok(R.zywe >= 7 && R.obloki.geometry.instanceCount === 3 && R.grupa.visible);
+  for (let i = 0; i < 400; i++) R.klatka(oko, 900, 0.05);
+  assert.ok(R.zywe === 0 && !R.grupa.visible);
+});
