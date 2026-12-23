@@ -136,7 +136,8 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
   Loop(kroki, () => {
     If(t.greaterThanEqual(kres).or(max(T.x, max(T.y, T.z)).lessThan(0.004)), () => { Break(); });
     // Daleko krok rośnie szybciej: płaski promień ma do przejścia ponad tysiąc kilometrów, a powierzchnię i tak znajduje cofnięciem.
-    const krokMin = zm('float', max(0.09, t.mul(pikselKm).mul(3.2).add(t.mul(0.0035)).add(t.mul(t).mul(0.00002))));
+    // W pionie nigdy więcej niż 3 km, bo najcieńsza pokrywa ma kilka.
+    const krokMin = zm('float', max(0.09, min(t.mul(pikselKm).mul(3.2).add(t.mul(0.0035)).add(t.mul(t).mul(0.00002)), float(3).div(max(b.add(t).div(a).abs(), 0.004)))));
     const Q = zm('vec3', u.Z.mul(a).add(dG.mul(t))), czytaj = okno.odczyt(Q);
     const K = czytaj(okno.barwa), C = czytaj(okno.cechy), n1 = zm('vec4', szumW(0, dG, t));
     // Kłęby liczymy dopiero, gdy promień jest przy którymś wierzchu.

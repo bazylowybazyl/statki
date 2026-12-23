@@ -45,8 +45,12 @@ const { server, base } = await startVite(Number(args.port || 5663));
 const chrome = await startChrome({ width: Number(args.width || 1600), height: Number(args.height || 900) });
 const { cdp } = chrome, logi = await attachLogs(chrome), raport = { tryb, kadry: {}, bledy: [] };
 const js = (s, ms = 90000) => evaluate(cdp, '(async()=>{const h=window.__gra;' + s + '})()', ms);
-const czasKarty = `const C=window.Core3D, od=C.gpuFrameId; await h.runFrames(70); const po=C.gpuFrameId; await h.runFrames(50); const ms=[]; for(let i=od+8;i<po;i++){const t=C.gpuFrameMsOf(i); if(t>=0) ms.push(t);}
-  ms.sort((p,q)=>p-q); return ms.length?{dolne:+ms[Math.floor(ms.length*.1)].toFixed(2),mediana:+ms[ms.length>>1].toFixed(2),probek:ms.length}:null`;
+// Rysowanie i obliczenia osobno: klatka, której znaczniki obliczeń nie zmieściły się w puli, podaje samo rysowanie.
+const czasKarty = `const C=window.Core3D, R=[], O=[]; let r=C.gpuFrameSamples, o=C.gpuComputeSamples;
+  await h.runFrames(16); r=C.gpuFrameSamples; o=C.gpuComputeSamples;
+  for(let i=0;i<110;i++){ await h.runFrames(1); if(C.gpuFrameSamples!==r){r=C.gpuFrameSamples; R.push(C.gpuFrameMs);} if(C.gpuComputeSamples!==o){o=C.gpuComputeSamples; O.push(C.gpuComputeMs);} }
+  const w=(l,u)=>l.length?+l.sort((p,q)=>p-q)[Math.floor(u*(l.length-1))].toFixed(2):null;
+  return {rysowanie:w(R,.5),obliczenia:w(O,.5),razem:R.length&&O.length?+(w(R,.5)+w(O,.5)).toFixed(2):null,razemDolne:R.length&&O.length?+(w(R,.1)+w(O,.1)).toFixed(2):null,probek:[R.length,O.length]}`;
 let zle = 0;
 try {
   const t0 = Date.now(), f2 = args.f2 ? '&' + String(args.f2).split(',').map(p => p.split('=').map(encodeURIComponent).join('=')).join('&') : '';
