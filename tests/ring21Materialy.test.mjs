@@ -4,9 +4,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as T from 'three/webgpu';
-import { uniform } from 'three/tsl';
+import { Fn, float, textureStore, uniform, uvec2, vec3, vec4 } from 'three/tsl';
 import { RING, U21, kerneleWNode, miasto } from './helpers/giRinguCpu.mjs';
-import { materialMetropolii, OSIE_MIASTA, OSIE_PARCELI } from '../src/3d/ringStocznia/materialMetropolii.js';
+import { LightGrid } from '../src/3d/fx/lightGrid.js';
+import { materialMetropolii, OSIE_MIASTA, OSIE_PARCELI, stykSciany, swiatloOtoczenia } from '../src/3d/ringStocznia/materialMetropolii.js';
 import { geometriaSylwety21, materialSylwet21 } from '../src/3d/ringStocznia/sylwety21.js';
 import { nawierzchnia21 } from '../src/3d/ringStocznia/nawierzchnia21.js';
 import { partia21, ramaMiasta21, wczytajDzielnice21 } from '../src/3d/ringStocznia/daneDzielnic21.js';
@@ -14,9 +15,10 @@ import { transport21 } from '../src/3d/ringStocznia/transport21.js';
 import { zielence21 } from '../src/3d/ringStocznia/parki21.js';
 import { ustawPlanOka } from '../src/3d/ringStocznia/miejscePlanu.js';
 import { GI } from '../src/3d/ringStocznia/odbiciaRingu.js';
-import { ustawOdbiciaRingu } from '../src/3d/ringStocznia/swiatloRingu.js';
+import { ustawOdbiciaRingu, ustawSiatkeRingu } from '../src/3d/ringStocznia/swiatloRingu.js';
 
 const M = await miasto(), K = await kerneleWNode(M), { renderer, O, potoki, A } = K;
+ustawSiatkeRingu(new LightGrid());   // światła walki są w każdym materiale gry
 const L = uniform(new T.Vector3(.3, .2, .93).normalize());
 const dane = await wczytajDzielnice21(new Uint8Array(readFileSync(new URL('../assets/terra-nova/miasto-21.bin', import.meta.url))));
 const mapa = new T.DataTexture(M.mapa, 4096, 2048);
@@ -75,10 +77,15 @@ test('Ring 21, materiały miasta: każda postać czyta światło odbite, a bez o
       // Bryły liczą światło w rogach ścian, reszta na piksel.
       assert.equal(ile(bryla ? v : f, /texture_3d<f32>/g), !jest ? 0 : n === 'nawierzchnia' ? 1 : 2, `${n}: tekstury 3D`);
       assert.equal(wspolny.includes('ring21GiOdbicie'), jest, n);
+      // Wybuchy świecą wszędzie, także na dalekich bryłach, a zabudowa je zasłania.
+      assert.ok((bryla ? v : f).includes('fxGridLights'), `${n}: światła walki`);
+      assert.equal((bryla ? v : f).includes('ring21WybuchPoz'), jest, `${n}: cień wybuchów`);
       for (const kod of [v, f]) assert.ok(ile(kod, /: sampler;/g) <= 10, `${n}: samplery`);
       const miejsc = Math.max(...[...v.matchAll(/@location\( (\d+) \)/g)].map((x) => +x[1]));
       assert.ok(miejsc <= 15, `${n}: ${miejsc + 1} zmiennych między etapami`);
       for (const kod of [v, f]) assert.deepEqual(pozaGalezia(kod), [], n);
+      // Bez latarni z listy arterie, auta i piesi schodzą nocą do czerni; bryły, grunt i tunel mają własne światła.
+      assert.equal(f.includes('latarnie21'), !bryla && n !== 'nawierzchnia' && n !== 'tunel szynowy', `${n}: latarnie`);
     }
   }
 });
@@ -95,4 +102,24 @@ test('Ring 21, materiały miasta: przełączanie światła odbitego nie tworzy p
   GI.gi.value = 1;
   assert.deepEqual(potoki, []);
   assert.deepEqual(A.zle, []);
+});
+
+test('Ring 21, materiały miasta: nocne otoczenie maleje od ulicy ku dachom, dawne światło zostaje stałe', () => {
+  const h = uniform(0), gi = uniform(1), dzien = uniform(0), cel = new T.StorageTexture(4, 1);
+  cel.name = 'nocne otoczenie'; cel.type = T.FloatType;
+  const kernel = Fn(() => {
+    const o = { niebo: float(.6), v: float(.4), odbite: vec3(0) };
+    textureStore(cel, uvec2(0, 0), vec4(swiatloOtoczenia({ gora: float(.5), dzien, noc: float(1).sub(dzien.mul(.57)), widokNieba: float(1), h, o, gi }), 1));
+    textureStore(cel, uvec2(1, 0), vec4(stykSciany(h, dzien), 1));
+  })().compute(1);
+  const w = (m, g = 1, d = 0) => { h.value = m; gi.value = g; dzien.value = d; const [a, b] = K.odczytaj(kernel, cel.name, () => null); return { swiatlo: a[0], styk: b.slice(0, 3) }; };
+  const noc = [0, 10, 20, 30, 45].map((m) => w(m).swiatlo);
+  for (let i = 1; i < noc.length; i++) assert.ok(noc[i] < noc[i - 1], `${noc}`);
+  assert.ok(noc[0] > 1.35 * noc[4], `ulica ${noc[0]}, 45 m ${noc[4]}`);
+  assert.equal(w(150).swiatlo, noc[4], 'wyżej o wieżach decyduje sam odczyt odbić');
+  assert.equal(w(0, 0).swiatlo, w(60, 0).swiatlo);
+  // Przyziemie: najciemniej w kącie z chodnikiem, ciepłe odbicie gaśnie najmniej, u góry nic.
+  const [kat, pietro, gora] = [0, 6, 40].map((m) => w(m, 1, 1).styk);
+  assert.ok(kat[1] < pietro[1] && pietro[1] < gora[1] && gora[1] > .99 && kat[2] > .2, `${kat} / ${pietro} / ${gora}`);
+  assert.ok(kat[0] > kat[1] && kat[1] > kat[2]);
 });

@@ -19,6 +19,9 @@ import { zielence21 } from './parki21.js';
 import { transport21, zasiegDrogi21 } from './transport21.js';
 
 const { floor,ceil,round,abs,hypot,sin,cos } = Math;
+// Adres zespołów na skraju dachu tarasu (bulwar, loggie, Korona, ich drzewa): plan ma tam domy, których na dachu nie stawiamy,
+// więc materiał nie czyta z niego cienia ani światła (`materialMetropolii.js`).
+const BEZ_PLANU=-2*P.W;
 
 function dzialki(dane,drogi) {
   // Podział przestrzenny po pierwotnych współrzędnych działki, nie po
@@ -296,10 +299,10 @@ export async function wczytajMiasto21(uklad,modele,L) {
     return Object.values(MONTAZ_TN[kod]).flatMap(c=>c.sad ?? []);
   }
   const uprawy=statyczne.map(p=>({p,sad:nasadzenia(p.mesh.geometry.userData.montazTN)})).filter(w=>w.sad.length);
-  const aleje=nasadzenia('Pasaz');
+  const aleje=nasadzenia('Pasaz'), skraj=new Set([...szczyt,...oprawa.flat(),...balkony.flat(),...drogaGora]);
   const drzewo={}, trzon={};
   // `zasieg2` — kwadrat odległości, do której sadzimy (model pełny pary: dopiero gdy jest cały, `blok`).
-  function rozstaw(tab,id,x,y,z,ax,ay,az,nx,ny,nz,zasieg2=ZASIEG_SADU**2) {
+  function rozstaw(tab,id,x,y,z,ax,ay,az,nx,ny,nz,zasieg2=ZASIEG_SADU**2,t=0) {
     const bx=ny*az-nz*ay, by=nz*ax-nx*az, bz=nx*ay-ny*ax;
     drzewo.ax=ax; drzewo.ay=ay; drzewo.az=az;
     drzewo.nx=nx; drzewo.ny=ny; drzewo.nz=nz;
@@ -312,7 +315,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
       if(dl>zasieg2 || poza(drzewo,262)) continue;
       const w=tab[i+3], h=tab[i+4], los=-.27-Math.abs(tab[i+5])*.477, part=zagajniki[+(dl<465**2)];
       if(part.n>=part.ile) continue;
-      ustawOsie21(part,drzewo,id,los,w,h,dx,0);
+      ustawOsie21(part,drzewo,id,los,w,h,dx,t);
       stan.gaje++;
     }
   }
@@ -322,7 +325,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
       const d=p.d, B=p.para ? p.para.prog : Infinity, zasieg2=Math.min(ZASIEG_SADU,B-polPasa(B))**2;
       for(let k=0;k<p.n;k++) {
         const j=k*p.tab.stride;
-        rozstaw(sad,p.adresy[k],d[j],d[j+1],d[j+2],d[j+4],d[j+5],d[j+6],d[j+8],d[j+9],d[j+10],zasieg2);
+        rozstaw(sad,p.adresy[k],d[j],d[j+1],d[j+2],d[j+4],d[j+5],d[j+6],d[j+8],d[j+9],d[j+10],zasieg2,skraj.has(p)?BEZ_PLANU:0);
       }
     }
     for(let k=sektor-2;k<=sektor+2;k++) {
@@ -457,9 +460,9 @@ export async function wczytajMiasto21(uklad,modele,L) {
       const dl=odl2(poz);
       if(dl>39500**2) continue;
       const typ=(i+39+(i%5===0?1:0))%3;
-      ustawOsie21(oprawa[typ][+(dl<3710**2)],poz,id,0,1,1,sDachu(s),.044*P.W);
-      ustawOsie21(balkony[typ][+(dl<2300**2)],poz,id,0,1,1,sDachu(s),.044*P.W);
-      ustawOsie21(drogaGora[+(dl<2160**2)],poz,id,0,1,1,sDachu(s),.044*P.W);
+      ustawOsie21(oprawa[typ][+(dl<3710**2)],poz,id,0,1,1,sDachu(s),BEZ_PLANU);
+      ustawOsie21(balkony[typ][+(dl<2300**2)],poz,id,0,1,1,sDachu(s),BEZ_PLANU);
+      ustawOsie21(drogaGora[+(dl<2160**2)],poz,id,0,1,1,sDachu(s),BEZ_PLANU);
       stan.tarasy++;
     }
   }
@@ -577,7 +580,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
       const q=.126;
       naDachu(sc,q,0,28);
       if(montaz.obecny(id) && !poza(poz,2020)) {
-        ustawOsie21(szczyt[+(odl2(poz)<8710**2)],poz,id,0,1,1,sDachu(sc),(.044+q*.47)*P.W);
+        ustawOsie21(szczyt[+(odl2(poz)<8710**2)],poz,id,0,1,1,sDachu(sc),BEZ_PLANU);
         stan.tarasy++;
       }
     }
@@ -881,7 +884,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
       ruch.ruch(sOka,oko,czas,x0+pula.cx,y0+pula.cy,stan,adres,montaz,odMiasta);
     } else {
       for (const p of ruch.flota) p.mesh.geometry.instanceCount=p.n=0;
-      stan.naPrzejsciach=stan.sygnalizatory=stan.zielone=stan.naUlicach=stan.zBliska=stan.latarnie=stan.piesi=stan.aut=stan.dojazdy=stan.pociagow=0;
+      stan.naPrzejsciach=stan.sygnalizatory=stan.zielone=stan.naUlicach=stan.zBliska=stan.cieni=stan.latarnie=stan.piesi=stan.aut=stan.dojazdy=stan.pociagow=0;
     }
     stan.trojkaty=blisko?poprzedniKoszt:0;
     for (const p of ruch.flota) stan.trojkaty+=p.n*p.koszt;

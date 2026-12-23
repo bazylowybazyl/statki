@@ -264,26 +264,31 @@ export const modulStoczni = {
     ctx.Core3D.warmup?.track(this.wypieczOdbicia(ctx));
   },
 
-  // Światło odbite miasta (`odbiciaRingu.js`): odbicia powstają razem z miastem, tu tylko przełącznik i miejsce oka.
+  // Światło odbite miasta (`odbiciaRingu.js`): odbicia powstają razem z miastem, tu tylko przełącznik i miejsce oka. Bramka
+  // `gi` otwiera się dopiero po wypieku: puste tekstury znaczą „nie widać nieba” i miasto stałoby w czerni.
   async dodajOdbicia(R) {
     const odbicia = this.obraz.przesla?.miasto.odbicia;
     if (!odbicia) return;
     const [{ GI }, { ustawPlanOka }] = await Promise.all([import('../../3d/ringStocznia/odbiciaRingu.js'), import('../../3d/ringStocznia/miejscePlanu.js')]);
-    const ustaw = (v) => { GI.gi.value = v === 'nowe' ? 1 : 0; };
+    const o = this.odbicia = { swiatlo: odbicia, ustawPlanOka, u: rozwiniecie21(this.uklad.droga.orbita), gotowe: false, nowe: true, brama() { GI.gi.value = o.gotowe && o.nowe ? 1 : 0; } };
+    const ustaw = (v) => { o.nowe = v === 'nowe'; o.brama(); };
     ustaw(R.dodaj({ ...PRZELACZNIK_ODBIC_RINGU, przyZmianie: ustaw }));
-    this.odbicia = { swiatlo: odbicia, ustawPlanOka, u: rozwiniecie21(this.uklad.droga.orbita) };
   },
 
   // Pod kurtyną, po wyborze podejścia: kamera nie ma jeszcze pozy, a okno odbicia Słońca sięga 9 km w obie strony, więc
   // wystarczy miejsce okrętu na starcie.
   async wypieczOdbicia(ctx) {
-    if (!this.odbicia) return;
+    const o = this.odbicia;
+    if (!o) return;
     const p = this.uklad.punkty.podejscia?.[ctx.przelaczniki.wartosc(PODEJSCIE_C.id)];
     if (p) {
       const c = this.uklad.srodekRingu, sun = ctx.uklad.SUN, [x, y, z] = przesuniecieSwiatla(sun.x - p.x, -sun.y - p.y);
-      this.odbicia.swiatlo.ustawOko(p.x - c.x, p.y - c.y, p.z, { x, y, z });
+      o.swiatlo.ustawOko(p.x - c.x, p.y - c.y, p.z, { x, y, z });
     }
-    await this.odbicia.swiatlo.wypiecz(ctx.Core3D.renderer);
+    // Rozgrzewka połyka błędy śledzonej pracy, więc zgłasza je moduł. Miasto zostaje wtedy przy dawnym świetle.
+    try { await o.swiatlo.wypiecz(ctx.Core3D.renderer); } catch (e) { ctx.zglos?.('światło odbite ringu: ' + e.message); return; }
+    o.gotowe = true;
+    o.brama();
   },
 
   // Oko względem środka ringu w double, z kamery i ze Słońca tej klatki.

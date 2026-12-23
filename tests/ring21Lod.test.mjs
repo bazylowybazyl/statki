@@ -224,6 +224,24 @@ test('Ring 21 LOD: listy domów — para przenikania ma bliźniaka w sąsiedniej
   assert.ok(cwiartka > 1000 && srednia(dalekie.slice(0, cwiartka)) < .9 * srednia(dalekie.slice(-cwiartka)),
     `lista od najbliższych: ${Math.round(srednia(dalekie.slice(0, cwiartka)))} m wobec ${Math.round(srednia(dalekie.slice(-cwiartka)))} m`);
 
+  // SKRAJ DACHU TARASU: plan ma tam domy, których na dachu nie ma, więc bulwary, loggie, Korona i ich drzewa mają w adresie
+  // znacznik `BEZ_PLANU`, a materiał nie bierze dla nich cienia ani światła z planu. Nikt inny znacznika nie nosi.
+  {
+    const p = a.punkty.podejscia.KORONA, na = /^RingStocznia:21:(Bulwar|Loggia|Korona)/;
+    P.pozycja(p.x, p.y, p.z, 1, true, { position: { x: p.x, y: p.y, z: p.z + 900 }, fov: 50, aspect: 16 / 9 });
+    let zespolow = 0, drzew = 0, reszta = 0;
+    for (const m of P.siatki) {
+      const { adresPlanu: t, miejsceTN } = m.geometry.attributes;
+      if (!t) continue;
+      for (let i = 0; i < m.geometry.instanceCount; i++) {
+        if (miejsceTN.getW(i) < -1.5) continue;   // ekspres trzyma tu wygięcie
+        const bez = t.getY(i) <= -1;
+        if (na.test(m.name)) { assert.ok(bez, m.name); zespolow++; } else if (/:(Gaj|Podszyt)-/.test(m.name)) drzew += bez; else { assert.ok(!bez, m.name); reszta++; }
+      }
+    }
+    assert.ok(zespolow > 20 && drzew > 50 && reszta > 1000, `zespołów ${zespolow}, drzew ${drzew}, reszty ${reszta}`);
+  }
+
   // Narzędzia: jedna postać dla wszystkich domów (bez par), powrót do zwykłego wyboru
   ustaw(S0, { bok: -6000, z: 1500, okoZ: 1200 });
   const ile = nazwa => siatka(nazwa).geometry.instanceCount;

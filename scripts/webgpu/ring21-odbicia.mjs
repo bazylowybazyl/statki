@@ -1,7 +1,7 @@
 // Światło odbite ringu 21 (etap 2) na karcie: jedno uruchomienie gry. Zrzuty „dawne” / „nowe” z tej samej kamery, czas karty na
 // zmianę, praca okna przy stojącej kamerze i w locie, czas wypieku, teksele karty wobec tych samych kerneli w Node, mapy z góry.
 //   node scripts/webgpu/ring21-odbicia.mjs [--podejscia CENTRUM,ALEJA,ULICE,DZIELNICA,PANORAMA,NOC] [--rozm 2560x1440]
-//     [--szeroki 5120x1440 | 0] [--pary 40] [--film 0] [--lod ULICE] [--teksele 500] [--out …] [--limit 900]
+//     [--szeroki 5120x1440 | 0] [--pary 40] [--film 0] [--lod ULICE,CENTRUM] [--teksele 500] [--ring ziemia] [--out …] [--limit 900]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { kerneleWNode, miasto } from '../../tests/helpers/giRinguCpu.mjs';
@@ -29,18 +29,25 @@ const zrzut = (n) => screenshotPng(cdp, join(out, `${n}.png`));
 const swiatlo = async (v) => { await json(`${HAK}.przelaczniki.ustaw('odbiciaRingu', '${v}')`); await klatki(6); };
 const podejscie = async (p) => { await json(`${HAK}.przelaczniki.ustaw('podejscieC', '${p}')`); await czekaj(4800); };
 
+// Krzywa sRGB, nie potęga 2,2: przy ciemnych jezdniach nocą potęga zawyżała iloraz kilka razy.
+const LINIOWO = Float64Array.from({ length: 256 }, (_, k) => k <= 10 ? k / 255 / 12.92 : ((k / 255 + .055) / 1.055) ** 2.4);
 /** Obraz w liczbach: średnia jasność (liniowa), jasność ciemnej ćwiartki, odsetek prawie białych (NaN rozlewa się bloomem). */
 function obraz(nazwa) {
   const { data, width, height } = readPng(join(out, `${nazwa}.png`)), n = width * height, lum = new Float32Array(n);
   let suma = 0, biel = 0;
   for (let i = 0; i < n; i++) {
     const [r, g, b] = [data[4 * i], data[4 * i + 1], data[4 * i + 2]];
-    lum[i] = .2126 * (r / 255) ** 2.2 + .7152 * (g / 255) ** 2.2 + .0722 * (b / 255) ** 2.2; suma += lum[i];
+    lum[i] = .2126 * LINIOWO[r] + .7152 * LINIOWO[g] + .0722 * LINIOWO[b]; suma += lum[i];
     if (r > 246 && g > 246 && b > 246) biel++;
   }
   const s = Float32Array.from(lum).sort();
-  return { srednia: suma / n, ciemne: s[n >> 2], biel: 100 * biel / n, lum };
+  return { srednia: suma / n, ciemne: s[n >> 2], biel: 100 * biel / n, lum, width, height };
 }
+/** Średnia jasność w czterech pasach kadru od góry. */
+const pasy = (o) => [0, 1, 2, 3].map((k) => { const a = (k * o.height >> 2) * o.width, b = ((k + 1) * o.height >> 2) * o.width; let s = 0; for (let i = a; i < b; i++) s += o.lum[i]; return s / (b - a); });
+// Jezdnie w kadrach 2560 × 1440: w cieniu wieżowca (ULICE) i wiadukty nocą (CENTRUM). Kwadrat 13 × 13, mediana, żeby auto nie psuło.
+const DROGI = { ULICE: [[2410, 1330], [2413, 1290], [1628, 860]], CENTRUM: [[1175, 990], [1010, 810], [1120, 920], [1212, 1050]] };
+const droga = (o, [x, y]) => { const t = []; for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) t.push(o.lum[(y + j) * o.width + x + i]); return t.sort((a, b) => a - b)[84]; };
 const roznica = (a, b) => { let d = 0, s = 0; for (let i = 0; i < a.lum.length; i++) { d += Math.abs(a.lum[i] - b.lum[i]); s += a.lum[i]; } return 100 * d / s; };
 
 const raport = { rozm: [W, H], widoki: {}, uwagi: [] };
@@ -55,7 +62,7 @@ async function naZmiane() {
 const zaDrogo = (gdzie, k, prog) => { if (Math.min(k.przyrost, k.dolnyPrzyrost) > prog) zle(`${gdzie}: +${k.przyrost} ms karty, w dolnym kwantylu +${k.dolnyPrzyrost} (próg ${prog}, kwartyle ${k.rozrzut})`); };
 try {
   const t0 = Date.now();
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=dzisiejszy&planeta21=ring&podejscieC=${PODEJSCIA[0]}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?${args.ring === 'ziemia' ? 'ukladPlanet=duzy' : 'ukladPlanet=dzisiejszy&planeta21=ring'}&podejscieC=${PODEJSCIA[0]}` });
   for (;;) {
     const s = await json(`(() => { const h = ${HAK}; return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null; })()`).catch(() => null);
     if (s?.error) throw new Error('strona: ' + s.error);
@@ -67,10 +74,12 @@ try {
   await json("(document.body.classList.add('bez-hud'), 1)");
   const start = await strona('stanOkna()'), { czasy } = start, wypiek = czasy.stala + czasy.grunt + (czasy.okno ?? 0);
   // Wypiek idzie w tle budowy materiałów: ładowanie wydłuża praca strony i to, co karta kończy już po kolejce rozgrzewki.
-  const gra = await json(`(() => { const s = ${HAK}.stats(); return { ...s.warmup.flush, calaGra: s.czasy.ladowanieMs }; })()`), poKolejce = Math.max(0, czasy.koniec - gra.t - gra.kolejkaMs);
-  raport.start = { ...start, wypiek, rozgrzewkaGry: gra, poKolejce, ladowanie: czasy.budowa + czasy.rozgrzewka + czasy.js + poKolejce };
-  console.log('ładowanie [ms]:', JSON.stringify(raport.start, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v));
-  if (raport.start.ladowanie > 3000) zle(`ładowanie dłuższe o ${raport.start.ladowanie.toFixed(0)} ms`);
+  // Gdy kurtyna czeka potem na coś innego (teren planet przy ringu Ziemi), odbicia niczego nie wydłużają.
+  // `pracaOdbic` nie zna dłuższej budowy samych materiałów miasta: całe ładowanie porównuje się osobno, z kodem bez odbić.
+  const gra = await json(`(() => { const s = ${HAK}.stats(); return { ...s.warmup.flush, calaGra: s.czasy.ladowanieMs }; })()`), poKolejce = czasy.koniec < gra.t + gra.ms - 100 ? 0 : Math.max(0, czasy.koniec - gra.t - gra.kolejkaMs);
+  raport.start = { ...start, wypiek, rozgrzewkaGry: gra, poKolejce, pracaOdbic: czasy.budowa + czasy.rozgrzewka + czasy.js + poKolejce };
+  console.log('praca odbić przy ładowaniu [ms]:', JSON.stringify(raport.start, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v));
+  if (raport.start.pracaOdbic > 3000) zle(`praca odbić przy ładowaniu: ${raport.start.pracaOdbic.toFixed(0)} ms`);
   if (!(start.moc === 1 && start.B - start.A === G.OKNO)) zle('okno niepełne po kurtynie');
 
   for (const [i, pod] of PODEJSCIA.entries()) {
@@ -85,11 +94,19 @@ try {
     if (!(w.ciemne >= .45)) zle(`${pod}: ciemna ćwiartka kadru × ${w.ciemne}`);
     if (pod === 'CENTRUM' || pod === 'ALEJA') zaDrogo(pod, karta, .25);
     if (karta.rozkazy) zle(`${pod}: okno pracuje przy stojącej kamerze (${karta.rozkazy} rozkazów)`);
-    if (String(args.lod ?? 'ULICE').split(',').includes(pod)) {
+    if (DROGI[pod] && W === 2560 && H === 1440) {
+      w.jezdnie = DROGI[pod].map((p) => +(droga(b, p) / droga(a, p)).toFixed(2));
+      const s = [...w.jezdnie].sort((x, y) => x - y)[w.jezdnie.length >> 1];
+      if (pod === 'CENTRUM' && !(s >= .45)) zle(`${pod}: jezdnie wiaduktów × ${w.jezdnie}`);
+    }
+    if (String(args.lod ?? 'ULICE,CENTRUM').split(',').includes(pod)) {
       const lod = async (v, n) => { await json(`(${HAK}.stocznia.miasto().lod.wymus(${v}), 1)`); await czekaj(1500); await zrzut(`${pod}-${n}`); return obraz(`${pod}-${n}`); };
       const x = await lod(0, 'lod0'), y = await lod("'s'", 'lodS'); await json(`(${HAK}.stocznia.miasto().lod.wymus(null), 1)`);
-      w.bryla = +(y.srednia / x.srednia).toFixed(3);
-      if (Math.abs(w.bryla - 1) > .06) zle(`${pod}: bryły domów × ${w.bryla} wobec modeli`);
+      // Próg na górnej połowie kadru: tam (od ok. 4 km) gra podmienia domy na bryły. Bliżej bryła stoi tylko w tej próbie i z góry
+      // widać jej jaśniejszy dach. Nocą sam pomiar: bryła nie ma okien modelu i zawsze jest ciemniejsza.
+      const px = pasy(x), py = pasy(y);
+      w.bryla = { wDali: +((py[0] + py[1]) / (px[0] + px[1])).toFixed(3), pasy: py.map((v, k) => +(v / px[k]).toFixed(3)) };
+      if (pod !== 'CENTRUM' && pod !== 'NOC' && Math.abs(w.bryla.wDali - 1) > .06) zle(`${pod}: bryły domów × ${w.bryla.wDali} wobec modeli`);
     }
     console.log(pod.padEnd(10), JSON.stringify(w));
   }

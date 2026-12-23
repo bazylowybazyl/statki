@@ -13,8 +13,8 @@ import { cienDzielnicy, pasekTN } from './cienDzielnicy.js';
 import { PLAN_TN } from '../../game/ringStocznia/dzielnice21.js';
 import { blachaTN } from './mapyStoczni.js';
 import { miejscePlanu, osiePlanu, wzgledemOka, zgieciePrzyOku } from './miejscePlanu.js';
-import { GI } from './odbiciaRingu.js';
-import { swiatloRingu } from './swiatloRingu.js';
+import { GI, PRZED_SCIANA, nocnySpadek } from './odbiciaRingu.js';
+import { swiatloRingu, walkaNa } from './swiatloRingu.js';
 import { BEZ_PRZENIKANIA, PROGI_LOD_DOMOW, losDrzewa, maskaLod, odlegloscOka, progBrylyTSL, przenikanie, widocznoscLod, zanikDrzewa } from './lodDomow21.js';
 
 const TEKSTURY_DUZYCH = new WeakMap();
@@ -24,15 +24,22 @@ const POSWIATA_ULICY = 2.53;
 // Zmienna o stałym typie, przypisana w miejscu wywołania (pułapki 29 i 40 reguły `webgpu-tsl`).
 export const zmienna=(w,typ=vec3(0))=>{ const v=typ.toVar(); v.assign(w); return v; };
 
-const NIEBO=[.056,.083,.123], POSWIATA=[.014,.019,.027], LUNA=[.039,.017,.007];
+const NIEBO=[.056,.083,.123], POSWIATA=[.014,.019,.027], LUNA=[.039,.017,.007], LUNA_GI=[.0345,.018,.0105];   // LUNA_GI: ta sama jasność, o ćwiartkę mniej nasycona
+// Poświata wnętrz na całej elewacji: dawna i spokojniejsza (jak LUNA_GI).
+export const OKNA_NOCY=[.044,.018,.006], OKNA_NOCY_GI=[.0387,.0192,.0102];
 /** Światło nieba i zabudowy na ścianach i dachach, bez Słońca: domy, duże budynki, drzewa i dalekie bryły (`sylwety21.js`)
- *  biorą je stąd, żeby postać domu nie zmieniała jasności. `o` — odczyt `posrednie`, `gi` — 0: dawne stałe, 1: światło odbite. */
-export function swiatloOtoczenia({ gora, dzien, noc, widokNieba, o, gi }) {
+ *  biorą je stąd, żeby postać domu nie zmieniała jasności. `h` — wysokość nad ulicą, `o` — odczyt `posrednie`, `gi` — 0: dawne
+ *  stałe, 1: światło odbite. */
+export function swiatloOtoczenia({ gora, dzien, noc, widokNieba, h, o, gi }) {
   const dawne=vec3(...NIEBO).mul(gora.mul(.61).add(.39)).mul(dzien).mul(widokNieba).add(vec3(...POSWIATA)).add(vec3(...LUNA).mul(noc));
   // Łuna miasta przychodzi z tej części kierunków, której nie zajmuje niebo; .735 to jej średni udział.
-  const nowe=vec3(...NIEBO).mul(dzien).add(vec3(...POSWIATA)).mul(o.niebo).add(vec3(...LUNA).mul(noc).mul(o.v.oneMinus()).mul(GI.luna.div(.735))).add(o.odbite);
+  const nowe=vec3(...NIEBO).mul(dzien).add(vec3(...POSWIATA)).mul(o.niebo).add(vec3(...LUNA_GI).mul(noc).mul(o.v.oneMinus()).mul(nocnySpadek(h)).mul(GI.luna.div(.735))).add(o.odbite);
   return mix(dawne,nowe,gi);
 }
+
+/** Przyziemie: światło gaśnie w kącie ściany z chodnikiem, a za dnia łagodnie na dolnych piętrach (okapy, bramy i sąsiedzi,
+ *  których plan nie zna). Najmniej gaśnie ciepłe odbicie od płyt. */
+export const stykSciany=(h,dzien)=>vec3(.8,1,1.2).mul(exp(max(0,h).div(-3)).mul(.22).add(smoothstep(0,26,h).oneMinus().mul(dzien).mul(.28))).oneMinus();
 
 export const OSIE_MIASTA = ['miejsceTN','osTN','pionTN'];
 export const OSIE_PARCELI = [...OSIE_MIASTA,'adresPlanu'];
@@ -86,15 +93,18 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
   const danePlanu=attribute('adresPlanu','vec4');
   // Dom ma dobry adres w rekordzie. Reszta bierze go z miejsca, w którym stoi: ekspres nie ma adresu wcale, drzewa na
   // modelach z Blendera mają zmyślony, a przystanek wisi 33 m nad gruntem.
-  const miejsce=dom ? null : varyingProperty('vec4','vMiastoMiejsce'), osX=dom ? null : varyingProperty('vec2','vMiastoOsX');
+  // `osX.z` = 1: skraj dachu tarasu (`BEZ_PLANU` w `metropolia21.js`), gdzie plan ma domy, których na dachu nie ma. Taki
+  // egzemplarz nie bierze z planu cienia, światła odbitego ani latarni.
+  const miejsce=dom ? null : varyingProperty('vec4','vMiastoMiejsce'), osX=dom ? null : varyingProperty('vec3','vMiastoOsX');
   const zgiecie=dom ? varyingProperty('float','vMiastoZgiecie') : miejsce.w;
-  const plan=dom ? danePlanu : vec4(miejsce.xy.div(vec2(PLAN_TN.L,PLAN_TN.W)),osX), hPlanu=dom ? P.z : P.z.add(miejsce.z);
+  const plan=dom ? danePlanu : vec4(miejsce.xy.div(vec2(PLAN_TN.L,PLAN_TN.W)),osX.xy), hPlanu=dom ? P.z : P.z.add(miejsce.z);
   mat.positionNode=Fn(()=>{
     const g=positionGeometry;
     if (dom) zgiecie.assign(zgieciePrzyOku(wzgledemOka(a.xyz)));
     else {
       const rel=wzgledemOka(a.xyz).toVar(), {es,et}=osiePlanu(Z,rel);
-      miejsce.assign(miejscePlanu(rel)); osX.assign(vec2(dot(X,es),dot(X,et)));
+      // Ekspres (skala poniżej −1,5) trzyma w adresie wygięcie wagonu.
+      miejsce.assign(miejscePlanu(rel)); osX.assign(vec3(dot(X,es),dot(X,et),step(danePlanu.y,-1).mul(step(-1.5,a.w))));
     }
     if (dom) {
       // Numer modelu w części całkowitej pola, w ćwiartkach znaczniki bliźniaka w sąsiedniej liście:
@@ -162,17 +172,20 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
     const uv=zmienna(plan.xy.add(proj.div(vec2(PLAN_TN.L,PLAN_TN.W))),vec2(0));
     // Cień domów liczą tylko piksele, które Słońce może oświetlić. Ściana odwrócona jest w cieniu sama z siebie; korona
     // drzewa przepuszcza światło, więc bierze go zawsze.
-    const gi=wspolne.gi, padanie=zmienna(max(0,dot(N,L)),float(0)), slonceStoi=luminancjaWidocznosci(vis).greaterThan(.001).and(dot(L,Z).greaterThan(-.03));
+    // `czyta` — czy egzemplarz bierze z planu cień i latarnie; dawne światło (gi = 0) brało je także na skraju dachu.
+    const wMiescie=dom ? float(1) : step(osX.z,.5), czyta=dom ? float(1) : zmienna(mix(float(1),wMiescie,wspolne.gi),float(0)), gi=dom ? wspolne.gi : zmienna(wspolne.gi.mul(wMiescie),float(0)), padanie=zmienna(max(0,dot(N,L)),float(0));
+    const jestSlonce=luminancjaWidocznosci(vis).greaterThan(.001).and(dot(L,Z).greaterThan(-.03)), slonceStoi=dom ? jestSlonce : jestSlonce.and(czyta.greaterThan(.5));
     const cien=cienDzielnicy(mapa,uv,L,Xs,Ys,Z,hPlanu,duzy,las ? slonceStoi : slonceStoi.and(padanie.greaterThan(0).or(gi.lessThan(.999))),las ? 0 : step(padanie,0).mul(gi));
     const odl=length(rel).toVar(), wPlanie=v=>vec3(dot(v,Xs),dot(v,Ys).negate(),dot(v,Z));
     const punkt=zmienna(vec3(uv.mul(vec2(PLAN_TN.L,PLAN_TN.W)),hPlanu)), nPlanu=zmienna(wPlanie(N));
     const o=wspolne.posrednie({ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, L:zmienna(wPlanie(L)), vis, dzien, f:zgiecie, odl });
     const slonce=vis.mul(padanie).mul(.66).mul(cien.mul(mix(float(.87),GI.reszta.oneMinus(),gi)).oneMinus());
-    const swiatlo=slonce.add(swiatloOtoczenia({ gora, dzien, noc, widokNieba:float(1).sub(cien.mul(.45)), o, gi })).toVar();
+    const swiatlo=slonce.add(swiatloOtoczenia({ gora, dzien, noc, widokNieba:float(1).sub(cien.mul(.45)), h:hPlanu, o, gi })).toVar();
     // Światła walki i latarnie ulic. Z dali latarnie zastępuje średnia nocnego rzutu ulic pod domem (kanał B planu).
-    swiatlo.addAssign(wspolne.walka(N,rel));
+    const walka=wspolne.walka(N,rel,{ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, f:zgiecie, es:Xs, et:zmienna(Ys.negate()), Z, o, gi, odsun:las?0:PRZED_SCIANA });
+    if (dom || las) swiatlo.addAssign(walka);
     const ulica=()=>texture(mapa,vec2(0)).sample(uv).level(3).b.mul(exp(max(0,hPlanu).div(-13))).mul(clamp(abs(dot(N,Z)).oneMinus(),0,1)).mul(POSWIATA_ULICY);
-    swiatlo.addAssign(wspolne.latarnie({ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, odl, dzien, poswiata:ulica }).mul(duzy?step(-1.5,a.w):1));
+    swiatlo.addAssign(wspolne.latarnie({ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, odl, dzien, poswiata:ulica, udzial:duzy?step(-1.5,a.w).mul(czyta):czyta }));
     if (duzy) {
       // Ogrody i ekspres są różnymi instancjami tej samej powierzchni metalu.
       // Wartość ujemna w polu skali oznacza foyer (-1) oraz tabor (-2).
@@ -195,6 +208,8 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
       swiatlo.addAssign(vec3(1,.51,.167).mul(lampy).mul(noc.mul(.82).add(.45)));
       swiatlo.addAssign(vec3(.683,.466,.304).mul(sklad));
     }
+    // Biały ekspres i żebra wież mają barwę blisko 1: błysk robił z nich lampy. Płyty metalu rozjaśniają ją jeszcze o ok. 15%.
+    if (!dom && !las) { const lakier=attribute('color','vec4').rgb.mul(1.15); swiatlo.addAssign(walkaNa(lakier,walka,lakier.mul(swiatlo),gi)); }
     if (dom || las) {
       // Światło odbite zna zasłonięcie nieba przy gruncie: udawane przyciemnienia i odblask chodnika wtedy znikają, a niebo
       // w szybach, ich błysk i światło przez liście słabną razem z widokiem nieba i cieniem domów.
@@ -202,7 +217,7 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
         mix(float(.57),.72,gi),mix(float(1),clamp(o.v.mul(2),.35,1),gi),vis.mul(cien.mul(gi).oneMinus()))
         : powierzchniaDrzewa(P,n,daneUV,vec4(0,aux.z.mul(67).add(63),aux.z.mul(27).add(137),aux.z.mul(13).add(56)),aux,N,V,L,
           dzien.mul(cien.mul(gi).mul(-.7).add(1)),noc,gi.oneMinus());
-      const zGruntu=smoothstep(0,dom?28:7,P.z), styk=mix(zGruntu.mul(.66).add(.34),dom?float(1):zGruntu.mul(.33).add(.67),gi);
+      const zGruntu=smoothstep(0,dom?28:7,P.z), styk=mix(vec3(zGruntu.mul(.66).add(.34)),dom?stykSciany(P.z,dzien):vec3(zGruntu.mul(.33).add(.67)),gi);
       const barwa=f.albedo.mul(swiatlo).mul(styk).toVar();
       if (dom) {
         // W panoramie ziemskiej elewacje matowieją od spodu. Z wysoka
@@ -210,7 +225,7 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
         const front=step(n.z,.67);
         const ton=mix(vec3(.34,.36,.38),vec3(.69,.634,.56),fract(aux.w.mul(.021)));
         const pietro=smoothstep(1,11,P.z).mul(smoothstep(4,17,P.z).oneMinus());
-        const okna=vec3(.044,.018,.006).mul(front).mul(pietro.add(.52)).mul(noc.add(.26));
+        const okna=mix(vec3(...OKNA_NOCY),vec3(...OKNA_NOCY_GI).mul(nocnySpadek(P.z)),gi).mul(front).mul(pietro.add(.52)).mul(noc.add(.26));
         barwa.assign(barwa.mul(ton).add(f.emisja.mul(vec3(1.17,.943,.69))).add(okna));
       } else {
         const park=step(a.w,-.01);

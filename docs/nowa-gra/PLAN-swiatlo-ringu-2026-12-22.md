@@ -41,7 +41,40 @@ zmianę w jednym uruchomieniu.
 - Błąd osi w `materialMetropolii.js`: oś Y działki to w planie (sin, −cos), a odczyt mapy wysokości brał (−sin, cos), czyli
   punkt odbity względem osi domu. Domów skośnych jest 192 790 z 199 628.
 
+## Etap 2 — ustalenia
+
+Wybór z trzech projektów (sędzia, na 60 pkt): „Wypiek w planie” 45, „Stożki w materiale” 41, „Sondy wokół kamery” 38. Błąd
+światła pośredniego wobec wzorca promieniowego: ok. 10,8%, przed etapem 47–63%. Opis działania i zasady: reguła
+`ring-terra-nova-21`, „Światło odbite”.
+
+- KOSZT całego etapu wobec kodu etapu 1 (RTX 5080, 2560 × 1440, mediana klatki, po 3 uruchomienia na zmianę): CENTRUM −.02 ms,
+  ALEJA +.14, ULICE +.19, DZIELNICA +.07. Sam przełącznik: +.06…+.15 ms, w ULICACH między przebiegami od +.15 do +.38.
+  5120 × 1440: +.20 i +.23 ms. Wypiek ok. 0,8 s czasu karty, ładowanie gry średnio +1,0 s. Pipeline'ów w klatce 0.
+- Kernel ze szkicu (teksel na wątek) kosztował 25 s wypieku. Jeden promień na wątek i trzy rozkazy dały 0,8 s.
+- PRZEGLĄDY (trzy, niezależne) znalazły m.in. nocną linię na wieżach na 90 m, bulwary w cieniu niewidzialnych domów, czarne
+  wiadukty nocą i ciche zaciemnienie miasta po nieudanym wypieku. Poprawione, z testami.
+- ZOSTAJE: nocą bryły ciemniejsze od modeli o 16–20% (tak jak przed etapem), słupy latarni i kanał z portami bez światła
+  odbitego, estakady bez cienia na jezdni pod nimi (etap 3), 21 MB buforów roboczych po wypieku. Cień Słońca na gruncie
+  zawiniętego tarasu ma z bliska ziarno, także w dawnym świetle. Prawdopodobna przyczyna: normalna z pochodnych położenia w
+  siatce (`nawierzchnia21.js`), a nie względem oka.
+- RUNDA PO KRYTYKACH (2026-12-22 i 23). Doszły cienie wybuchów, cień styku aut, pieszych i słupów, spokojniejsza noc ciemniejąca
+  ku dachom, słabsze wypełnienie cienia w dzień i grunt ciemniejszy przy ścianach. Przeglądy: własny i Astry (kod), 23 uwagi
+  potwierdzone i poprawione, z testami.
+  - Cień wybuchu z mapy w kernelu, nie z marszu w pikselu: zgodność z dokładnym promieniem ok. 90%, marsz w pikselu trafiał tak
+    samo, a kosztował 1,1–1,6 ms. Sam stożek nieba trafia w 77% punktów i nie rysuje klinów za wieżami.
+  - Marsz ma 96 kroków. Przy 48 świecił mimo zasłony co trzeci dach (światło 60–260 m nad miastem, zasięg 3000 m: 33–43%), teraz
+    5–21%. Promień bez kroków (do 10% zasłoniętych dachów) oddaje miejsce stożkowi nieba.
+  - Jedna mapa: .17–.25 ms compute, najwyżej jedna na klatkę, światło stojące liczy ją raz.
+  - Salwa nad ALEJĄ z poziomu ulicy: biel 7,5% → 0% kadru, Gungnir .9% → 0%. CENTRUM z góry bez zmian (średnia jasność 58,8
+    wobec 58,6, z Gungnirem 74,6 wobec 74,9).
+  - Koszt karty całej rundy wobec kodu sprzed niej: CENTRUM +.015 ms, ALEJA +.004, ULICE +.05, salwa w CENTRUM +.15. Samo
+    domknięcie (poprawki po przeglądach) bez salwy ok. 0, z salwą do +.04 ms w CENTRUM i +.01 w ULICACH. Przełącznik światła odbitego: CENTRUM +.13, ALEJA +.15 (razem z cieniem styku).
+- DO DECYZJI: w dzień droga w cieniu wieżowca ma ok. 10–13% dawnej jasności, tyle co grunt obok. Gdyby była za czarna:
+  dla ulic `GI.reszta` .05 → ok. .13.
+
 ## Etapy 5 i 6 — odpowiednik Nanite, zaraz po świetle ringu
+
+Zlecenie dla osobnej sesji i wynik rozpoznania: `ZLECENIE-nanite-ringu-2026-12-23.md`, `nanite-rozpoznanie/`.
 
 Stan na 2026-12-22 (`assets/porty-c.glb`, `assets/terra-nova/orbita-21.glb`): `R01-Arc` to jedna siatka 521 tys. trójkątów,
 `R01` 238 tys., `R01-Tunel` 72 tys. Zespoły ringu mają 5–30 tys. trójkątów, najlepszy model domu 1728. Listy miasta układa

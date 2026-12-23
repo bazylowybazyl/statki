@@ -69,8 +69,9 @@ function tkanina(L,mapa) {
     const albedo=mix(mix(nogi,plaszcz,step(1.5,k.x)),glowa,step(2.5,k.x));
     const obrys=k.w.add(.39).add(z.mul(.21));
     // `obrys` przyciemnia nogi i pachy, a dawniej był też całym światłem przechodnia, w dzień i w nocy.
-    const swiatlo=ulica.swiatlo({ Z:c.xyz, n:normalnaSciany(pozycjaWzglOka()), K:.72, odblask:.36*.105, h:z });
-    return vec4(albedo.mul(mix(obrys,swiatlo.natezenie(.13).mul(obrys.div(.6)),swiatlo.gi).add(swiatlo.walka)),1);
+    // Nocą dostaje większą stałą, bo na wąskich ulicach nie ma latarni, a sylwetka nie może być czarna na jasnym chodniku.
+    const swiatlo=ulica.swiatlo({ Z:c.xyz, n:normalnaSciany(pozycjaWzglOka()), K:.72, odblask:.36*.105, h:z, nocna:1, lampy:{ dal:.15 } });
+    return vec4(albedo.mul(mix(obrys,swiatlo.natezenie(swiatlo.dzien.mul(-.25).add(.38)).mul(obrys.div(.6)),swiatlo.gi).add(swiatlo.walka)),1);
   })();
   return mat;
 }
@@ -166,7 +167,7 @@ export function piesiNaUlicach21(dane,ulice,piesi) {
     if(maska && ilePrzejscB<3*PRZEJSC) {
       const kopia=16*(ilePrzejscB/3);
       for(let l=0;l<16;l++) pasyB[kopia+l]=d[i+l];
-      zebryB[ilePrzejscB++]=i; zebryB[ilePrzejscB++]=maska;
+      zebryB[ilePrzejscB++]=j/12; zebryB[ilePrzejscB++]=maska;
       zebryB[ilePrzejscB++]=pas===9 ? 1:0;
     }
     const dl=Math.hypot(r[j+3]-r[j],r[j+4]-r[j+1]);
@@ -226,7 +227,8 @@ export function piesiNaUlicach21(dane,ulice,piesi) {
     const d=pasy;
     let n=0;
     for(let k=0;k<ilePrzejsc;k+=3) {
-      // `i` — kopia wiersza drogi w `pasy`; `nrUlicy` — jego miejsce w buforze ulic (ziarno wyglądu przechodnia).
+      // `i` — kopia wiersza drogi w `pasy`; `nrUlicy` — numer odcinka w planie (ziarno wyglądu przechodnia): miejsce w
+      // buforze ulic zmienia się z przebudową miasta i ludzie przebieraliby się w biegu.
       const i=16*(k/3), nrUlicy=zebry[k], maska=zebry[k+1], bok=zebry[k+2]===1;
       const dx=d[i+4]-d[i],dy=d[i+5]-d[i+1],dz=d[i+6]-d[i+2];
       const dl=Math.hypot(dx,dy,dz);

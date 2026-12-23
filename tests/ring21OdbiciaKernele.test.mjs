@@ -101,7 +101,7 @@ const lum = (c) => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
 test('Odbicia ringu 21: `posrednie` i `posrednieGruntu` czytają teksele spod właściwych adresów', () => {
   const sciany = odczyt('wynik scian', K.O, false), ziemia = odczyt('wynik gruntu', K.O, true), L = WZ.slonce[3], st = pamietaj((i, j, l) => K.stala(i, j, l).niebo), gr = pamietaj((x, y) => K.grunt(x, y));
   PUNKT.L.value.set(...L); PUNKT.dzien.value = 1; PUNKT.f.value = 0; PUNKT.odl.value = 500;
-  const bent = { grunt: [], sciana: [] }, okno = [[], []], dal = [[], []];
+  const bent = { grunt: [], sciana: [] }, okno = [[], []], dal = { grunt: [[], []], zabudowa: [[], []] };
   for (const p of WZ.punkty) {
     const grunt = p.n[2] > .5 && p.klasa !== 'dach', f = grunt ? ziemia : sciany, kolumna = (i) => { const c = Math.floor(p.s / G.T); return plaska(i + G.OKNO * Math.round((c - i) / G.OKNO), L); };
     GI.okno.value.set(p.s, 9000, 9000, 1);
@@ -113,12 +113,14 @@ test('Odbicia ringu 21: `posrednie` i `posrednieGruntu` czytają teksele spod w�
     const drugie = p.n[2] > .5 ? 1.22 : 1.09, wzor = (e) => e * drugie * .69 * GI.odbicie.value;
     okno[0].push(wzor(p.odbicie[3])); okno[1].push(lum(q.odbite));
     GI.okno.value.set(p.s, 9000, 9000, 0);
-    dal[0].push(wzor(p.odbicie[3])); dal[1].push(lum(f(p, kolumna).odbite));
+    // Prosty wzór ma zgadzać się średnio, a nie dla jednego kierunku: Słońce na skos i wzdłuż ulic mylą go w różne strony.
+    WZ.slonce.forEach((kier, n) => { PUNKT.L.value.set(...kier); const d = dal[grunt ? 'grunt' : 'zabudowa']; d[0].push(wzor(p.odbicie[n])); d[1].push(lum(f(p, kolumna).odbite)); });
+    PUNKT.L.value.set(...L);
   }
-  const sr = (x) => x.reduce((a, b) => a + b, 0) / x.length, E = porownaj(...okno), D = porownaj(...dal);
+  const sr = (x) => x.reduce((a, b) => a + b, 0) / x.length, E = porownaj(...okno);
   assert.ok(sr(bent.grunt) < 8 && sr(bent.sciana) < 16, `kierunek nieba: poziome ${sr(bent.grunt).toFixed(1)}°, ściany ${sr(bent.sciana).toFixed(1)}°`);
   assert.ok(E.blad <= .38, `odbicie z okna: ${(100 * E.blad).toFixed(1)}%`);
-  assert.ok(Math.abs(D.wynik / D.wzorzec - 1) < .25, `wzór z dali: średnia ${(100 * D.wynik / D.wzorzec).toFixed(0)}% wzorca`);
+  for (const [n, d] of Object.entries(dal)) { const D = porownaj(...d); assert.ok(Math.abs(D.wynik / D.wzorzec - 1) < .2, `wzór z dali, ${n}: średnia ${(100 * D.wynik / D.wzorzec).toFixed(0)}% wzorca`); }
 });
 
 test('Odbicia ringu 21: okno działa tylko przy oku, taras i noc wchodzą płynnie, bramka zeruje człon', () => {
@@ -138,10 +140,37 @@ test('Odbicia ringu 21: okno działa tylko przy oku, taras i noc wchodzą płynn
   assert.deepEqual([bez.niebo, bez.v, lum(bez.odbite)], [1, 1, 0]);
 });
 
+test('Odbicia ringu 21: nocna łuna na wieżach nie urywa się nad ostatnią warstwą', () => {
+  const sciany = odczyt('wynik nocy', K.O, false), kolumna = () => [0, 0, 0, 0, 0, 0, -1, 0];
+  PUNKT.dzien.value = 0; PUNKT.f.value = 0; PUNKT.odl.value = 500; GI.okno.value.set(0, 0, 0, 0);
+  PUNKT.L.value.set(0, 0, -1);   // bez Słońca zostaje sama łuna
+  for (const p of WZ.punkty.filter((q) => q.klasa === 'fasada50').slice(0, 6)) {
+    const E = (h) => lum(sciany({ ...p, h }, kolumna).odbite), e = [60, 74, 76, 89, 91, 155].map(E);
+    assert.ok(e[0] > .01, `łuna na 60 m: ${e[0]}`);
+    for (const [a, b] of [[1, 2], [3, 4]]) assert.ok(Math.abs(e[a] / e[b] - 1) < .02, `${p.klasa}: ${e.map((x) => x.toFixed(4))}`);
+    assert.ok(Math.abs(e[5] / e[1] - .81) < .03, `155 m: ${e[5] / e[1]} łuny z 74 m`);
+  }
+  PUNKT.dzien.value = 1;
+});
+
+test('Odbicia ringu 21: nocą łuna jest ciepła przy ścianach, a na otwartym gruncie i jezdni chłodna', () => {
+  const ziemia = odczyt('noc gruntu', K.O, true), kolumna = () => [0, 0, 0, 0, 0, 0, -1, 0], cieplo = { ciasno: [], szeroko: [] };
+  PUNKT.dzien.value = 0; PUNKT.f.value = 0; PUNKT.odl.value = 500; PUNKT.L.value.set(0, 0, -1); GI.okno.value.set(0, 0, 0, 0);
+  const p0 = WZ.punkty.find((q) => q.n[2] > .5 && q.klasa !== 'dach');
+  for (const p of [p0, ...Array.from({ length: 60 }, (_, i) => ({ ...p0, s: p0.s + 40 * i, t: p0.t + 23 * i }))]) {
+    const { v, odbite: [r, , b] } = ziemia(p, kolumna);
+    if (b > 0) { if (v < .35) cieplo.ciasno.push(r / b); else if (v > .65) cieplo.szeroko.push(r / b); }
+  }
+  PUNKT.dzien.value = 1;
+  assert.ok(cieplo.ciasno.length && cieplo.szeroko.length, JSON.stringify(cieplo));
+  for (const x of cieplo.ciasno) assert.ok(x > 2, `przy ścianie ${x}`);
+  for (const x of cieplo.szeroko) assert.ok(x < .85, `na placu ${x}`);
+});
+
 test('Odbicia ringu 21: rozgrzewka tworzy pipeline’y, a klatki lotu i przełącznik już żadnego', async () => {
   const M = await kerneleWNode(mur(1000, 75)), { O, renderer, potoki, A } = M;
   O.krok.warm({ renderer });
-  assert.deepEqual(potoki.splice(0), Array(9).fill('createComputePipeline'));
+  assert.deepEqual(potoki.splice(0), Array(12).fill('createComputePipeline'));
   // Limity WebGPU bez próśb o większe: atrapa ich nie sprawdza, a karta odrzuca cały rozkaz.
   for (const [n, k] of Object.entries(O.kernele)) for (const g of k.grupy.flat()) assert.ok(Number.isInteger(g[0]) && g[0] <= 65535, `${n}: ${g[0]} grup`);
   const zrob = (cialo) => { const m = new T.MeshBasicNodeMaterial(); m.colorNode = Fn(cialo)(); const s = new T.Mesh(new T.PlaneGeometry(), m); s.frustumCulled = false; return s; };

@@ -147,11 +147,13 @@ export function sloncePlanu(k, t, out) {
 
 const SKOK_SLONCA = Math.cos(.3 * PI / 180), CZAS_MOCY = .4;
 const ZAPAS = 100, SKRAJ = 50, POSCIG = 64;   // kolumny: 1,8 km, 900 m i 1,2 km
+const TEMPO = 240;   // najwięcej kolumn na sekundę
 /**
  * Harmonogram okna. Kolumna policzona dla swojego miejsca na obwodzie jest ważna na stałe, więc praca to tylko kolumny
  * wchodzące do zakresu [A, B) wokół oka. Idą w całości: rozkaz kosztuje kartę i procesor prawie tyle samo przy jednej
  * i przy sześciu warstwach (pomiar w grze 2026-12-22), więc dzielenie kolumny na klatki tylko dokładało rozkazów. Tempo
- * rośnie z brakiem: od 60 kolumn na sekundę do 240 (4,3 km/s, także po skoku kamery).
+ * rośnie z brakiem: od 60 kolumn na sekundę do 240 (4,3 km/s, także po skoku kamery). W szybszym locie okno i tak zostałoby
+ * za okiem, więc nie liczy nic i gaśnie.
  *
  * `krok` zwraca liczbę kolumn do policzenia w tej klatce, ich numery stoją w `lista`. `moc` (0…1) wprowadza okno po
  * zebraniu 1,8 km z obu stron i gasi je, gdy lot wyprzedza rachunek. Oko tuż poza zakresem niczego nie zeruje: okno
@@ -159,20 +161,27 @@ const ZAPAS = 100, SKRAJ = 50, POSCIG = 64;   // kolumny: 1,8 km, 900 m i 1,2 km
  */
 export function oknoSlonca(u) {
   const { OKNO, KOLUMN, T, NX } = G, obwod = u.powtorzenia * NX, pol = OKNO / 2;
-  let pusty = true, lx = 0, ly = 0, lz = 0, zapas = 0;
+  let pusty = true, lx = 0, ly = 0, lz = 0, zapas = 0, zaleglosc = 0, sPoprz = NaN;
   const w = {
     A: 0, B: 0, e: 0, moc: 0, resety: 0, lista: new Float64Array(KOLUMN),
     /** s — łuk oka [m], dt [s], L — kierunek do Słońca w osiach sceny (jednostkowy). */
     krok(s, dt, L) {
+      const ds = (s - sPoprz) / (T * u.skala), droga = Math.abs(ds - obwod * Math.round(ds / obwod));
+      // Lot za szybki dla rachunku: ponad `TEMPO` od razu, a przy małej liczbie klatek, gdy narasta zaległość — klatka liczy
+      // najwyżej `KOLUMN`, przy 30 klatkach to połowa tempa. Jedna długa klatka okna nie gasi. Dłuższa droga to skok kamery.
+      const lot = droga < POSCIG;
+      zaleglosc = lot ? min(4 * KOLUMN, max(0, zaleglosc + droga - 1.1 * min(KOLUMN, TEMPO * dt))) : 0;
+      const zaSzybko = lot && (droga > 1.1 * TEMPO * dt || zaleglosc > 3 * KOLUMN);
       let e = floor(s / (T * u.skala)), n = 0;
+      sPoprz = s;
       if (!pusty) e += obwod * Math.round((w.e - e) / obwod);   // numer nieprzerwany przez szew ringu
       w.e = e;
       if (pusty || e < w.A - POSCIG || e >= w.B + POSCIG || L.x * lx + L.y * ly + L.z * lz < SKOK_SLONCA) {
         w.A = w.B = e; w.moc = 0; w.resety++; zapas = 0; pusty = false;
       }
       lx = L.x; ly = L.y; lz = L.z;
-      zapas = min(KOLUMN, zapas + dt * min(240, 60 + 10 * max(0, pol - min(e - w.A, w.B - e))));
-      const ile = floor(zapas + 1e-6);
+      zapas = min(KOLUMN, zapas + dt * min(TEMPO, 60 + 10 * max(0, pol - min(e - w.A, w.B - e))));
+      const ile = zaSzybko ? 0 : floor(zapas + 1e-6);
       for (; n < ile; n++) {   // po krótszej stronie; teksele nowej kolumny należały do przeciwnego brzegu, więc ten odpada
         const l = e - w.A, p = w.B - e, wPrawo = l >= pol || (p <= l && p < pol);
         if (l >= pol && p >= pol) break;
@@ -181,8 +190,8 @@ export function oknoSlonca(u) {
       }
       zapas = n < ile ? 0 : max(0, zapas - n);
       const bok = min(e - w.A, w.B - e);
-      if (bok >= ZAPAS) w.moc = min(1, w.moc + dt / CZAS_MOCY);
-      else if (bok < SKRAJ) w.moc = max(0, w.moc - dt / CZAS_MOCY);
+      if (bok >= ZAPAS && !zaSzybko) w.moc = min(1, w.moc + dt / CZAS_MOCY);
+      else if (bok < SKRAJ || zaSzybko) w.moc = max(0, w.moc - dt / CZAS_MOCY);
       return n;
     }
   };

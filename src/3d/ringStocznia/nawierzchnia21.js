@@ -13,6 +13,8 @@ import { wzgledemOka, zgieciePrzyOku } from './miejscePlanu.js';
 import { swiatloRingu } from './swiatloRingu.js';
 import { brzegDachu, natezenieUlicy } from './swiatloUlicy.js';
 
+const KONTAKT=.6;   // o tyle ciemnieje grunt przy samej ścianie domu
+const KONTAKT_W_SWIETLE=.35*KONTAKT;   // w Słońcu i w błysku: styk zabiera światło odbite, nie bezpośrednie. Nocą połowa, bo pod ścianą świecą okna
 const NIEBO_ODBITE=.47*.105;   // stała część `E`: odbicie nieba, gaśnie razem ze Słońcem
 // Natężenie na gruncie, wspólne dla bliskiej nawierzchni i dalekiej panoramy (inaczej spotykałyby się skokiem). `o` — odczyt
 // `posrednieGruntu`.
@@ -148,19 +150,35 @@ function materialDzielnicy(slonce,mapa) {
     const haldy=mix(gora,float(.5),smoothstep(310,1310,odl));
     const rozeta=haldy.sub(.5).mul(.24);
     const luz=step(.02,rzut.a).mul(panorama.oneMinus());
-    const plyty=rzut.r.mul(float(1).sub(luz.mul(mix(float(.46),.3,gi)))).add(luz.mul(.056))
-      // Dziedzińce leżą w planie wewnątrz obrysu domu i nie mają swojej barwy: bez tego zostawały czarne.
-      .add(smoothstep(.05,.14,rzut.a).mul(panorama.oneMinus()).mul(gi).mul(.13));
+    // PRZY DOMU. Plan ma wokół obrysu jasny pas (.19 wobec .11 reszty), a pod obrysem barwę dachu, którą filtr rozlewa na
+    // zewnątrz: dom stał na jasnej podkładce, najjaśniejszej przy samej ścianie. Pas (bez nocnych świateł, więc nie krawężnik)
+    // schodzi do barwy placu, a grunt ciemnieje na ostatnich metrach przed ścianą. Teksel planu ma 9 m, z dala średnia
+    // z całego kwartału nie mówi już, gdzie jest ściana.
+    const slad=vec2(P.L,P.W).div(9), zblizenie=smoothstep(.8,2.2,length(dFdx(uv).mul(slad)).max(length(dFdy(uv).mul(slad)))).oneMinus();
+    const przyScianie=float(0).toVar(), podDachem=float(0).toVar(), wGlebi=smoothstep(.06,.12,rzut.a).mul(smoothstep(.3,.45,rzut.a).oneMinus()).mul(smoothstep(.02,.034,rzut.b).oneMinus()).toVar();
+    If(gi.mul(zblizenie).greaterThan(.001),()=>{
+      // Iloraz dwóch rozmyć obrysu to odległość od ściany (0 — 4,5 m i 9 m przed nią), taka sama przy domu i przy wieży.
+      const dachu=l=>{ const q=texture(mapa,vec2(0)).sample(uv).level(l).toVar(); return q.a.mul(step(q.a,.085).mul(smoothstep(.25,.4,q.g)).oneMinus()); };
+      const a0=dachu(0).toVar(), a1=dachu(1).toVar(), a2=dachu(2).toVar();
+      podDachem.assign(clamp(a0.div(a1.add(.006)),0,1));
+      const dalej=smoothstep(.1,1,a1.div(a2.add(.006)));
+      przyScianie.assign(podDachem.mul(podDachem).mul(.9).add(dalej.mul(dalej).mul(.1)).mul(zblizenie));
+    });
+    const bezPasa=rzut.r.sub(max(0,rzut.r.sub(.125)).mul(smoothstep(.035,.065,rzut.b).oneMinus()));
+    const dawnePlyty=rzut.r.mul(float(1).sub(luz.mul(.46))).add(luz.mul(.056));
+    // Dziedzińce leżą w planie wewnątrz obrysu i nie mają swojej barwy: bez domieszki zostawały czarne (w Słońcu jest zbędna). Domy powyżej 60 m ich nie
+    // mają, za to wieże bywają węższe od obrysu i domieszka świeciła przy nich płytkami.
+    const plyty=mix(dawnePlyty,mix(bezPasa,wGlebi.mul(.13).mul(max(cien,dzien.oneMinus())).add(.12),podDachem.mul(zblizenie)),gi);
     const fuga=spoinaPlyt.mul(.44).add(dylatacje.mul(.22));
     const zielen=smoothstep(.15,.83,rzut.g);
     const siec=vec3(.817,.794,.742).mul(plyty).mul(float(1).add(dach.mul(.23)))
       .mul(float(1).sub(fuga).add(rozeta));
     const rosliny=vec3(.033,.095,.044).mul(haldy.mul(.47).add(.81));
     const podloze=mix(siec,rosliny,zielen);
-    const swieci=rzut.b.mul(mix(float(.72),float(.119).add(panorama.mul(1.02)),step(.058,rzut.a)));
+    const swieci=rzut.b.mul(mix(float(.72),float(.119).add(panorama.mul(1.02)),mix(step(.058,rzut.a),smoothstep(0,.03,rzut.a),gi)));
     const cieply=vec3(1,.476,.152);
     const kolor=podloze.mul(swiatloGruntu(swiatlo))
-      .mul(pokrycie.mul(mix(float(.69),.6,gi)).oneMinus())
+      .mul(mix(pokrycie.mul(.69).oneMinus(),mix(pokrycie.mul(.6),przyScianie.mul(mix(KONTAKT,KONTAKT_W_SWIETLE,max(dzien.mul(cien.oneMinus()),dzien.oneMinus().mul(.5)))),zblizenie).oneMinus(),gi))
       .add(cieply.mul(swieci.mul(.79))).toVar();
     If(a.z.lessThan(.5).or(goraDachu.greaterThan(.5)),()=>{
       dalszeUlice(mapa,uv,odl,V,N,X,Y,E,dzien,swiatlo,kolor);
@@ -242,7 +260,10 @@ function materialDzielnicy(slonce,mapa) {
       const lokator=cieply.mul(obwod.mul(oprawa.mul(1.17).add(.27)));
       kolor.assign(poszycie.add(lokator).add(szklo.mul(spoina.mul(.36))));
     });
-    kolor.addAssign(mix(podloze,vec3(.33,.31,.26),step(.5,a.z).mul(goraDachu.oneMinus())).mul(wspolne.walka(N,wzglOka)));
+    // Gzymsy, okapy i plac na dachu nie leżą w planie miasta.
+    const wPlanie=zmienna(gi.mul(mix(step(a.z,.5),plaza.oneMinus(),goraDachu)),float(0));
+    const walka=wspolne.walka(N,wzglOka,{ s:uv.x.mul(P.L), t:uv.y.mul(P.W), h:float(0), n:vec3(0,0,1), f:zgiecie, es:X, et:zmienna(Y.negate()), Z:N, o, gi:wPlanie });
+    kolor.addAssign(mix(podloze.mul(przyScianie.mul(KONTAKT_W_SWIETLE).mul(wPlanie).oneMinus()),vec3(.33,.31,.26),step(.5,a.z).mul(goraDachu.oneMinus())).mul(walka));
     return vec4(kolor,1);
   })();
   return mat;
