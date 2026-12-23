@@ -22,6 +22,8 @@ klatek w ms. Karta była dzielona z inną sesją, więc różnice poniżej ok. 0
 | `wys2000`, oko 2 km | 5,14 | 5,12 | 4,81 | 5,16 | 4,97 |
 
 - Wszystkie rośliny razem kosztują 0,2–0,5 ms. Reszta to chmury, grunt i niebo. Na ładniejszy las jest miejsce.
+- W pełnej grze (`--gra`, kadr `lot120`) narzędzie działa, bez błędów i kompilacji w klatce, ale czasy skakały od 4,9 do 9 ms
+  przez inne programy na karcie. Porównanie w pełnej grze trzeba powtórzyć przy wolnej karcie.
 - Z 120 m widać łuk na ok. 700 m: bliżej stoją kępy, dalej jest gładka plama. Barwa gruntu już się prawie zgadza, zdradza go
   faktura.
 - DALEKA TRAWA NIE STOI NA NARYSOWANYM GRUNCIE. Siatka gruntu gubi z odległością drobne nierówności (na 860 m odstęp
