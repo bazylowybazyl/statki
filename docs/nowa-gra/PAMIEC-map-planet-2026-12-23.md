@@ -15,19 +15,17 @@ Warunki: domyślny świat (duży układ, start przy ringu nad Ziemią), 1920 × 
 
 | Po załadowaniu, start przy ringu | Przed | Po |
 |---|---|---|
-| Proces strony | 7527 MB | 5041–5095 MB |
-| Proces karty | 9242 MB | 8371–8588 MB |
-| Pamięć współdzielona obu | 2368 MB | 1430 MB |
-| Tekstury na karcie | 5155 MB | 4248 MB |
-| Mapy 8192 × 4096 na karcie | 17 | 10 (5 Ziemi, 5 w rezerwie) |
+| Proces strony | 7527 MB | 4740 MB |
+| Proces karty | 9242 MB | 7541 MB |
+| Pamięć współdzielona obu | 2368 MB | 1094 MB |
+| Tekstury na karcie | 5155 MB | 3395 MB |
+| Mapy 8192 × 4096 na karcie | 17 | 5 (Ziemia) |
 | Zdekodowane obrazy | 2668 MB | 0 MB |
-| Szczyt ładowania: strona / karta | 8861 / 9537 MB | 5752–6361 / 8475–8707 MB |
-| Czas ładowania | 61 s | 47–54 s |
+| Szczyt ładowania: strona / karta | 8861 / 9537 MB | 6348 / 7647 MB |
 
-Zakres to trzy przebiegi. Bez rezerwy (853 MB na karcie, dla płynności) karta miała 7541 MB, a tekstury 3395 MB. Czas ładowania zależy też od tego,
-co akurat robi komputer, więc to wskazówka, nie wynik.
+Czas ładowania zależy głównie od tego, co akurat robi komputer: 61 s przed zmianą, 47–76 s po niej w siedmiu przebiegach.
 
-Podział z Chrome (`memory-infra`): w stronie „malloc” spadł z 2786 do 104 MB (to były obrazy), a pamięć współdzielona z 2,37 do 1,43 GB.
+Podział z Chrome (`memory-infra`): w stronie „malloc” spadł z 2786 do 104–137 MB (to były obrazy), a pamięć współdzielona z 2,37 do 0,99–1,43 GB.
 
 ## Obraz
 
@@ -35,7 +33,7 @@ Podział z Chrome (`memory-infra`): w stronie „malloc” spadł z 2786 do 104 
   dwoma zrzutami pełnej mapy (szum ruchu ringu i powietrza) plus 2 / 255.
 
 - Mapa 2048 z 8,1 promienia i mapa 4096 z 4,6 promienia, po dziewięć ciał (Ziemia, Mars, Merkury, Wenus, Luna, Jowisz, Saturn, Uran, Neptun):
-  różnica najwyżej 2 / 255, tyle samo co między dwoma zrzutami pełnej mapy. Średnia różnica w obu parach jest taka sama.
+  różnica najwyżej 2 / 255, tyle samo co między dwoma zrzutami pełnej mapy. Średnia różnica w obu parach jest podobna (Wenus 0,70 i 0,74).
 - Planety stoją ciasno. Pierwsza wersja porównania stawiała okręt w miejscach, z których badane ciało zasłaniało inne albo pod okrętem był
   grunt Ziemi, i takie kadry „zgadzały się” bez sensu. Narzędzie wybiera teraz czysty widok, a zasłonięty zgłasza jako błąd.
 - Saturn w dużym układzie ma osobny rodzaj grafu (cień pierścieni) i najpierw nie dostał korekty numeru poziomu mipmapy: sześciokąt przy
@@ -44,20 +42,25 @@ Podział z Chrome (`memory-infra`): w stronie „malloc” spadł z 2786 do 104 
 
 ## Przylot
 
-TRAVEL TO Ziemia → Mars, odstępy klatek gry w ms (mediana, 95%, 99%, najdłuższy) i najdłuższe klatki, w których działo się coś z mapami:
+TRAVEL TO Ziemia → Mars, odstępy klatek gry w ms (mediana, 95%, 99%, najdłuższy). Komplet pięciu pełnych map celu wchodzi przy obrocie
+przed skokiem.
 
-| Wariant | Odstępy | Klatki z mapami | Mapy celu gotowe | Dolot |
+| Wariant | Wszystkie klatki | Klatki, w których wchodziły mapy | Mapy celu gotowe | Dolot |
 |---|---|---|---|---|
 | Wszystkie mapy pełne przez cały czas (jak dawniej) | 10,1 / 15,5 / 21,6 / 223 | nie ma | od początku | 37,2 s |
-| Wczytywanie w locie bez rezerwy | 11,5 / 16,5 / 23,0 / 97 | do 42 | po 1,6 s | 37,1 s |
-| Wczytywanie w locie z rezerwą (w grze) | @C@ |
+| Wczytywanie w locie, dekodowanie na stronie | 11,5 / 16,5 / 23,0 / 97 | 15,0 / 23,7 / 36,0 / 42,3 | po 1,6 s | 37,1 s |
+| + dekodowanie w workerze (w grze) | 12,0 / 16,2 / 22,1 / 154 | 14,5 / 20,5 / 23,7 / 28,8 | po 2,0 s | 37,2 s |
+| + dekodowanie w workerze i zapas pięciu tekstur 8K na karcie | 12,0 / 18,0 / 23,2 / 129 | 17,0 / 21,6 / 24,4 / 34,2 | po 2,5 s | 37,2 s |
 
-- Najdłuższe klatki (223, 97, 85, 71, 50 ms) robią w każdym wariancie dane TERENU nowej planety, w ładowaniu skoku i w skoku. Map to nie dotyczy.
-- Bez rezerwy klatka z pierwszym pasem mapy trwała 33–42 ms. Osobny pomiar kroków przy 240 Hz (najdłuższy odstęp klatek): założenie tekstury 4,6 ms,
-  PIERWSZE jej użycie 61 ms, kolejne pasy 5,3 ms, zamknięcie obrazu 7,7 ms, zniszczenie tekstury 4,5 ms. Dlatego zasoby pełnych map krążą między
-  planetami, a rezerwa jest użyta raz pod kurtyną.
+Dwa ostatnie wiersze to para przebiegów jeden po drugim, przy bardziej zajętym komputerze niż dwa pierwsze (widać to po klatkach bez map).
+Zapas gotowych tekstur kosztował 853 MB na karcie i niczego nie wygładził, więc gra go nie ma. Winne było dekodowanie na stronie.
 
-Pasy po 8 MB kosztują wątek strony 0,55 ms (mediana, najwyżej 0,69 ms) i nie gubią klatek przy 240 Hz. Dekodowanie idzie poza wątkiem strony.
+- Pipeline'ów w klatce 0 w każdym przebiegu. Powrót Mars → Ziemia nie wczytuje niczego: pełne mapy Ziemi są jeszcze na karcie.
+- Najdłuższe klatki (97–223 ms) robią w każdym wariancie dane TERENU nowej planety, w ładowaniu skoku i w skoku. Map to nie dotyczy.
+- Co kosztuje, zmierzone osobno przy 240 Hz (najdłuższy odstęp klatek): `createImageBitmap` wołane na stronie 28–38 ms na każdą mapę, to samo
+  w workerze 4–12 ms; pierwsze użycie nowej tekstury 171 MB do 76 ms (razem z zimnym startem całej drogi, w grze się nie potwierdziło); pasy po 8 MB ok. 5 ms (wątek strony 0,55 ms);
+  zamknięcie obrazu na stronie 9–10 ms, w workerze 6–8 ms.
+- Obraz z workera ma te same piksele co ze strony (trzy mapy, po cztery pasy 8192 × 256, 0 różnych).
 
 ## Formaty skompresowane (pomiar, gra ich nie używa)
 

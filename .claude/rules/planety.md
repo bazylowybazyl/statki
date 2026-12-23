@@ -56,19 +56,20 @@ paths:
 ## Pamięć map: mała z daleka, pełna z bliska
 
 - STAN (nowa gra, `Core3D.jedenSwiat`; `src/3d/mapyPlanet.js`): mapa 8K z mipmapami to 171 MB na karcie, więc pełne mają tylko ciała
-  blisko oka. Dalekie mają mapę 2048 px, czyli kopię dalszych poziomów mipmap pełnej: te same piksele, bez skoku jasności. Zmniejszanie
+  blisko oka. Dalsze mają mapę 4096 albo 2048 px, czyli kopię dalszych poziomów mipmap pełnej: te same piksele, bez skoku jasności. Zmniejszanie
   obrazu przy dekodowaniu (`loadImageBitmap(url, resize)`) uśrednia inaczej niż karta i przygasza światła nocy. Dema i menu wczytują pełne.
 - Obiekt `THREE.Texture` jest stały, wymienia się zasób karty pod nim (`podmienZasob`, wnętrze three r183, pilnuje go test na atrapie).
   Kod, który bierze teksturę planety przy budowie, nic nie musi robić. Zmianę mapy poznaje po `texture.version`.
 - KTO CZYTA MAPĘ RAZ (wypiek) → `const pusc = await mapyPlanet.trzymaj(id)` przed wypiekiem i `pusc()` po nim, inaczej wypiecze z małej.
   Wzór: pogoda w `src/gra/planeta21/obraz.js`. Shader z NUMEREM poziomu mipmapy (`.level(n)`) czytany z daleka → odejmij `log2(pełna /
   textureSize)`, wzór w `gasGiantAtmosphere.tsl.js` (`mapa`). Zwykła próbka i `.grad` działają same.
-- KIEDY: próg liczy `progMalej` ze skali kadru (przy 1080 px 7,1 promienia nad ciałem). Pełna wchodzi od 2,5 progu, cel TRAVEL TO od razu
-  (`zapowiedz` w module napędu), a mała wraca od 4 progów, w podróży gdzie indziej od 1,5.
+- KIEDY: `potrzebnaSzerokosc` liczy ze skali kadru, jaka mapa wystarcza (przy 1080 px 2048 od 7,1 promienia nad ciałem, 4096 od 3,6). Szersza wchodzi
+  1,3 raza dalej, a przy szybkim zbliżaniu 3 s wcześniej; cel TRAVEL TO dostaje pełną od razu (`zapowiedz` w module napędu). Węższa wraca 1,7 raza
+  dalej, po 3 s. Ciało mijane w podróży: 1 i 1,3. Zmiana tych liczb → test „każda odległość ma jeden stan spoczynku”.
 - Nowa mapa ciała idzie przez `loadTex(url, mapy)`. Zdekodowany obraz znika po wysłaniu, więc pikseli mapy na CPU nie ma, a `needsUpdate`
   niczego nie wysyła. Inne duże tekstury z pliku: `zwolnijPoWyslaniu` (`canvas2d.js`).
-- W LOCIE NIE UŻYWAJ ŚWIEŻEJ DUŻEJ TEKSTURY: pierwsze użycie 171 MB zatrzymuje kartę na 20–60 ms (samo `createTexture` nie). Zasoby pełnych map krążą między planetami (`REZERWA`, komplet
-  zakładany i dotknięty pod kurtyną), a w klatce dzieje się najwyżej jedna rzecz: pas, mipmapy albo zmniejszenie jednej mapy.
+- W KLATCE NAJWYŻEJ JEDNA RZECZ: pas, mipmapy z podmianą albo zmniejszenie jednej mapy, a w locie jedna mapa naraz. Zapas gotowych tekstur na karcie
+  (853 MB) niczego nie wygładza, sprawdzone w podróży.
 - DEKODOWANIE w `mapyPlanet.worker.js`: `createImageBitmap` wołane na stronie gubi 28–38 ms na mapę 8K, choć liczy się w tle.
 - WYSYŁKA PASAMI po 8 MB, także na ekranie ładowania. Obrazu 8K wysłanego w całości Chrome nie oddaje: zostaje po 130 MB pamięci
   współdzielonej na każdą mapę.

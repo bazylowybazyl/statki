@@ -9,7 +9,7 @@
 // ab      — to samo ciało na mapach 2048 / 4096 i na pełnych, z odległości progu każdego stopnia, bez HUD-u, sama tarcza: różnica ma być taka jak między dwoma
 //           zrzutami pełnej (szum: ruch ringu i powietrza)
 // podroze — TRAVEL TO do `--cele`: czas wejścia pełnych map wobec dolotu, najdłuższe odstępy klatek, pamięć po dolocie. `--stale 1`: wszystkie
-//           mapy pełne przez cały czas, bez wczytywania w locie (odniesienie dla klatek)
+//           mapy pełne przez cały czas, bez wczytywania w locie (odniesienie dla klatek).
 // Czeka w kolejce Chrome i na wolną pamięć (`HULLFALL_CHROME_MAX=1`).
 // Kod wyjścia 1: błąd strony, pipeline kompilowany w klatce, podróż bez przylotu, różnica w `ab`.
 process.env.HULLFALL_CHROME_MAX ??= '1';

@@ -46,12 +46,6 @@ export function stopien(szerokosc) {
 const poziomy = (w, h) => Math.floor(Math.log2(Math.max(w, h))) + 1;
 
 /**
- * REZERWA: tyle zasobów pełnej mapy każdego formatu gra trzyma ponad te w użyciu (komplet Ziemi albo Marsa). Pierwsze użycie nowego, 171 MB,
- * zatrzymuje kartę na 20–60 ms (samo założenie nie), więc w locie nowych nie ma: planeta, która pełnych map już nie potrzebuje, oddaje je następnej.
- */
-const REZERWA = Object.freeze({ 'rgba8unorm-srgb': 3, 'rgba8unorm': 2 });
-
-/**
  * Podmienia zasób karty pod teksturą three i oddaje poprzedni. three wiąże widok z numerem wersji tekstury, więc nowa wersja
  * odświeża grupy wiązań przy najbliższym rysunku. `initTexture` odpada: wysłałoby cały obraz w jednej klatce.
  */
@@ -97,7 +91,6 @@ export class MapyPlanet {
     Object.assign(this, { renderer, gotowy, wczytaj, zamknij, teraz, czekaj });
     this.ciala = [];
     this.kolejka = [];
-    this.wolne = [];
     this.wPracy = 0;
     this.cel = null;
     this.podroz = false;
@@ -148,11 +141,10 @@ export class MapyPlanet {
   /** Co klatkę, przed rysunkiem. Oko w scenie, `pxNaRadian` — skala kadru. */
   krok(x, y, z, pxNaRadian) {
     const t = this.teraz(), dt = (t - this.krokT) / 1000;
-    if (this.krokT === -Infinity) this._zalozRezerwe();
     this.krokT = t;
     this.px = pxNaRadian;
     this._zmierz(x, y, z, dt < 0.5 ? dt : 0);
-    // Jedna rzecz na klatkę: zakładanie pięciu tekstur naraz zatrzymałoby obraz.
+    // Jedna rzecz na klatkę: praca z kilkoma dużymi teksturami naraz zatrzymuje kartę.
     const m = this.kolejka.length ? null : this._zaDuza();
     if (m) this._zmniejsz(m); else if (this.kolejka.length) this._pas(this.kolejka[0]);
     this._ruszaj();
@@ -247,33 +239,9 @@ export class MapyPlanet {
   }
 
   _zasob(m, w, h) {
-    const format = m.tekstura.colorSpace === THREE.SRGBColorSpace ? 'rgba8unorm-srgb' : 'rgba8unorm';
-    const i = this.wolne.findIndex((z) => z.width === w && z.height === h && z.format === format);
-    return i >= 0 ? this.wolne.splice(i, 1)[0] : this._nowyZasob(w, h, format);
-  }
-
-  _nowyZasob(w, h, format) {
-    return this.renderer().backend.device.createTexture({ label: `mapa planety ${w}`, size: { width: w, height: h }, mipLevelCount: poziomy(w, h), format,
+    return this.renderer().backend.device.createTexture({ label: `mapa planety ${w}`, size: { width: w, height: h }, mipLevelCount: poziomy(w, h),
+      format: m.tekstura.colorSpace === THREE.SRGBColorSpace ? 'rgba8unorm-srgb' : 'rgba8unorm',
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT });
-  }
-
-  _oddaj(zasob) {
-    if (!zasob) return;
-    if (zasob.width === PELNA && this.wolne.filter((z) => z.format === zasob.format).length < REZERWA[zasob.format]) this.wolne.push(zasob);
-    else zasob.destroy();
-  }
-
-  /** Raz, pod kurtyną ładowania: rezerwa takiej wielkości, jaką ma największy komplet pełnych map jednego ciała, od razu użyta przez kartę. */
-  _zalozRezerwe() {
-    for (const format of Object.keys(REZERWA)) {
-      const srgb = format.endsWith('srgb');
-      const ile = this.ciala.reduce((n, c) => Math.max(n, c.mapy.filter((m) => m.W === PELNA && (m.tekstura.colorSpace === THREE.SRGBColorSpace) === srgb).length), 0);
-      for (let n = this.wolne.filter((z) => z.format === format).length; n < Math.min(ile, REZERWA[format]); n++) {
-        const z = this._nowyZasob(PELNA, PELNA / 2, format);
-        this.renderer().backend.textureUtils._generateMipmaps(z);
-        this.wolne.push(z);
-      }
-    }
   }
 
   /** Kolejny pas mapy, a po ostatnim mipmapy i podmiana. Jedno wołanie to jedna z tych rzeczy. */
@@ -298,7 +266,7 @@ export class MapyPlanet {
       t.needsUpdate = true;
       r.initTexture(t);
     }
-    this._oddaj(podmienZasob(r, t, nowy));
+    podmienZasob(r, t, nowy).destroy();
     m.w = m.W;
     m.bladT = -Infinity;
     if (m.w > m.cialo.szer && !m.stala) this._zmniejsz(m);
@@ -307,7 +275,7 @@ export class MapyPlanet {
 
   _zdejmij(m) {
     this.kolejka.splice(this.kolejka.indexOf(m), 1);
-    this._oddaj(m.zasob); m.zasob = null;
+    m.zasob?.destroy(); m.zasob = null;
     this._koniecPracy(m);
   }
 
@@ -320,7 +288,7 @@ export class MapyPlanet {
         { width: Math.max(1, mala.width >> k), height: Math.max(1, mala.height >> k), depthOrArrayLayers: 1 });
     }
     d.queue.submit([e.finish()]);
-    this._oddaj(podmienZasob(r, m.tekstura, mala));
+    podmienZasob(r, m.tekstura, mala).destroy();
     m.w = mala.width;
   }
 
@@ -330,7 +298,6 @@ export class MapyPlanet {
       for (const m of c.mapy) { m.usunieta = true; m.tekstura.dispose(); }
       for (const ok of c.czekaja.splice(0)) ok();
     }
-    for (const z of this.wolne.splice(0)) z.destroy();
     this.ciala.length = 0;
     this.krokT = -Infinity;
     this.cel = null; this.podroz = false;
@@ -341,7 +308,7 @@ export class MapyPlanet {
     const cialo = (id) => this.ciala.find((c) => c.id === id);
     const gotowe = (c) => c.mapy.every((m) => m.w > 0 && !m.praca && (m.stala || m.w === Math.min(m.W, c.szer)));
     return {
-      stan: () => ({ wToku: this.wPracy, praca: this.ciala.flatMap((c) => c.mapy.filter((m) => m.praca).map((m) => `${c.id}:${m.tekstura.name}:${m.y}`)).join(' '), cel: this.cel, rezerwa: this.wolne.length, ciala: this.ciala.map((c) => ({ id: c.id, h: +c.h.toFixed(2), szer: c.szer, mapy: c.mapy.map((m) => `${m.W}:${m.w}`).join(' ') })) }),
+      stan: () => ({ wToku: this.wPracy, praca: this.ciala.flatMap((c) => c.mapy.filter((m) => m.praca).map((m) => `${c.id}:${m.tekstura.name}:${m.y}`)).join(' '), cel: this.cel, ciala: this.ciala.map((c) => ({ id: c.id, h: +c.h.toFixed(2), szer: c.szer, mapy: c.mapy.map((m) => `${m.W}:${m.w}`).join(' ') })) }),
       wToku: () => this.wPracy,
       gotowe: () => this.ciala.every(gotowe),
       pelne: (id) => { const c = cialo(id); return !c || c.mapy.every((m) => m.w > 0 && m.w === m.W); },
