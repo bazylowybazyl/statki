@@ -270,7 +270,7 @@ Zlecenie: planeta klasy AAA w skali dużego układu, spokojna i gładka, ale nie
 | `<rok>_<filtr>.fits` (2021a, 2022a, 2023a, 2024a; F467M, F547M, F657N, F845M) | Hubble OPAL (A. Simon, NASA GSFC), MAST HLSP `hlsp_opal_hst_wfc3-uvis_uranus-<rok>_<filtr>_v1_globalmap.fits`, cykle 29–32, doi:10.17909/T9G593 | dane publiczne (NASA/ESA HST) |
 | profil wiatru (liczby w `src/data/uranAtmosfera.js`) | Sromovsky i in. 2015, Icarus 258, 192, tabela 7 (arXiv:1512.05009) | liczby z publikacji, z podaniem źródła |
 
-`scripts/planety/uran.py` (podgląd 2048 ~40 s na 8 procesach):
+`scripts/planety/uran.py` (8192 × 4096 ok. 3 min na 6 procesach, podgląd 2048 ok. 35 s):
 - BARWA I JASNOŚĆ PASÓW to mediana wierszy OPAL z czterech lat, trzy filtry jako czerwień, zieleń i błękit. W danych czapa jest w czerwieni
   jaśniejsza od równika o ok. 65%, w zieleni o 12%, a w błękicie wcale, więc czapa jest bielsza, nie tylko jaśniejsza. Kontrast
   zieleni jest podbity 1,2×, ciemny kołnierz 38° N i pas 8° N pogłębione.
@@ -280,7 +280,8 @@ Zlecenie: planeta klasy AAA w skali dużego układu, spokojna i gładka, ale nie
   towarzyszem, „Berg” 35° S, fala girlandowa 4,5° S i wstęga 6° S, pole drobnych chmur czapy od 55° N.
 
 **Atmosfera**: wspólny silnik pasów, model `src/3d/uranAtmosfera.js` (rodzaj grafu `'uranus'`). Na równiku wiatr −40 m/s (pod obrót),
-szczyt 260 m/s przy 56° N. Czapa płn. od 63° obraca się jak ciało sztywne (zmierzone 4,08°/h). Trzy rzeczy wspólne z Neptunem:
+szczyt 260 m/s przy 56° N. Czapa płn. od 63° obraca się jak ciało sztywne (zmierzone 4,08°/h);
+jądro w danych ma 46°, bo silnik trzyma sztywność tylko do 0,6 jądra, a mniejsze ścinało chmury przy jej brzegu. Trzy rzeczy wspólne z Neptunem:
 - `src/3d/detalPasow.tsl.js`: detal drobniejszy niż mapa. Silnik pasów próbkuje mapę przez pośrednika, który w tym samym, cofniętym
   z wiatrem miejscu dokłada cztery poziomy szumu 3D i rzeźbę chmur od Słońca, więc detal płynie z chmurami, a silnik zostaje bez zmian. UV liczy się
   z kierunku na kuli, nie z siatki, bo biegun jest zwrócony do gracza.

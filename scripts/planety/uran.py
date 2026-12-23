@@ -196,7 +196,7 @@ def pas(zakres):
     s1 = fbm3(*kier(latw, lonw, 5.0, 85.0), 1.0, 4, Z + 21) - 0.5
     s2 = fbm3(*kier(latw, lonw, 17.0, 300.0), 1.0, 3, Z + 22) - 0.5
     s3 = fbm3(*kier(latw, lonw, 2.6, 9.0), 1.0, 3, Z + 23) - 0.5
-    jas = 1 + (0.19 * s1 + 0.10 * s2) * (0.75 + 0.5 * sh) * (1 - 0.55 * smoothstep(56.0, 74.0, np.abs(lat))) + 0.10 * s3
+    jas = 1 + (0.19 * s1 + 0.10 * s2) * (0.75 + 0.5 * sh) * (1 - 0.75 * smoothstep(46.0, 66.0, np.abs(lat))) + 0.10 * s3
     wst = fw['ribbonLat'] + 0.7 * np.sin(faza + 1.1)
     jas -= 0.05 * np.exp(-((lat - wst) / 0.55) ** 2) * (0.5 + fr)
 

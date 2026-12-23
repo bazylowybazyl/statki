@@ -66,12 +66,17 @@ try {
   }
   if (wyb.includes('czas')) {
     raport.czas = {};
+    // najwyżej cztery klatki w kolejce karty (jak `uklad-gra.mjs`)
+    await js(`const q=window.Core3D.renderer.backend.device.queue, raf=requestAnimationFrame.bind(window), konce=[];
+      window.requestAnimationFrame=f=>raf(async()=>{ if(konce.length>=4) await konce.shift(); const p=window.Core3D.gpuFrameId; f(performance.now()); if(window.Core3D.gpuFrameId!==p) konce.push(q.onSubmittedWorkDone()); }); await h.runFrames(10)`);
     for (const kto of String(args.porownaj || `${id},saturn,mars`).split(',')) for (const [n, kier, d] of [['3R', 0.12, 3], ['0,08R', 0.5, 1.08]]) {
       const ku = await js(`const k=h.kule(), a=k.find(c=>c.id==='${kto}'), b=k.find(c=>c.id==='sun'); return [b.x-a.x, -(b.y-a.y), 0]`);
       await stan(obrot(ku, kier), d, [0, 0, 0], kto);
       raport.czas[`${kto} ${n}`] = await js(`const C=window.Core3D; C.gpuTimerSampleEvery=1; const m=window._entities.find(e=>e.name==='${kto}').mesh, w={z:[],bez:[]}, okna=[];
-        for(let r=0;r<8;r++) for(const k of ['z','bez']){ m.visible=k==='z'; await h.runFrames(3); const od=C.gpuFrameId; await h.runFrames(8); okna.push([k,od,C.gpuFrameId]);
-          await h.runFrames(6); for(const [q,a,b] of okna.splice(0)) for(let i=a+1;i<b;i++){ const t=C.gpuFrameMsOf(i); if(t>=0) w[q].push(t); } }
+        for(let r=0;r<8;r++) for(const k of ['z','bez']){ m.visible=k==='z'; await h.runFrames(3); const od=C.gpuFrameId; await h.runFrames(8); okna.push([k,od,C.gpuFrameId]); }
+        // -2 = znaczniki tej klatki jeszcze nie wróciły z karty
+        const kres=performance.now()+15000; while(C.gpuFrameMsOf(okna.at(-1)[2]-1)===-2 && performance.now()<kres) await h.runFrames(4);
+        for(const [q,a,b] of okna) for(let i=a+1;i<b;i++){ const t=C.gpuFrameMsOf(i); if(t>=0) w[q].push(t); }
         m.visible=true; C.gpuTimerSampleEvery=4; const q=a=>+(a.sort((x,y)=>x-y)[a.length>>2]??-1).toFixed(3); return {klatka:q(w.z), planeta:+(q(w.z)-q(w.bez)).toFixed(3), probek:w.z.length}`);
     }
     console.log('czas karty [ms]', JSON.stringify(raport.czas));

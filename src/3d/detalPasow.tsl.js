@@ -10,18 +10,20 @@
 // UV Z KIERUNKU, NIE Z SIATKI: trójkąty przy biegunie kuli mają zwichrowane u, a czapa Urana jest zwrócona do gracza. Gradient u idzie
 // w kilometrach (× cos φ): mapy z generatora mają przy biegunie treść równie gładką jak gdzie indziej, więc bez tego
 // filtr rozmywałby cały środek czapy.
-import { If, vec2, vec3, vec4, float, modelWorldMatrixInverse, texture3D, varying, positionLocal, asin, atan, clamp, cos, dFdx, dFdy, dot, fract, length, max, mix, normalize, sin, smoothstep, sqrt } from 'three/tsl';
+import { If, vec2, vec3, vec4, float, modelWorldMatrixInverse, cameraPosition, texture3D, varying, positionLocal, asin, atan, clamp, cos, dFdx, dFdy, dot, fract, length, max, mix, normalize, sin, smoothstep, sqrt } from 'three/tsl';
 import { fxNoise } from './fx/noise.js';
 import { createGasGiantFlowDayColor } from './gasGiantAtmosphere.tsl.js';
 
 /** Kafle szumu na radian kolejnych poziomów (kafel ma 4–32 kłęby). */
 export const POZIOMY_DETALU = Object.freeze([14, 70, 350, 1750]);
 /** Przesunięcie próbki mapy detalem [kafle poziomu]: strzępi brzegi chmur. */
-const STRZEP = 0.16;
+const STRZEP = 0.09;
 /** Siła rzeźby szumu i mapy, odsunięcie drugiej próbki: szumu [kafle], mapy [rad]. */
 const RZEZBA = { szum: 0.8, mapa: 1.5, krok: 0.055, krokMapy: 0.0032 };
 /** Barwa najwyższych chmur metanu (liniowo): biel lekko turkusowa, czysta biel wyglądała jak naklejka. */
 const BIEL = [0.74, 0.90, 0.92];
+/** Pociemnienie brzegu tarczy (rgb): skośny promień kończy się wyżej, w rzadszej mgle, a czerwień gaśnie pierwsza. */
+const BRZEG = [0.52, 0.36, 0.30];
 
 /**
  * Barwa dnia z przepływu z detalem. Uniformy planety (obie vec4):
@@ -102,6 +104,7 @@ export function barwaZDetalem(model) {
         };
       }
     };
-    return przeplyw({ dayTex: posrednik, uv, st0, st1, U });
+    const oko = normalize(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(n)), skos = float(1).sub(clamp(dot(n, oko), 0, 1)).toVar();
+    return przeplyw({ dayTex: posrednik, uv, st0, st1, U }).mul(vec3(1).sub(vec3(...BRZEG).mul(skos.mul(skos))));
   };
 }
