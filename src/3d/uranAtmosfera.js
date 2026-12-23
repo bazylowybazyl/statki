@@ -25,7 +25,7 @@ export const URAN_POLES = Object.freeze({
 // detal / detalB — `uPasDetal`, `uPasDetalB` (detalPasow.tsl.js).
 export const URAN_ATM_TUNE = {
   on: 1,
-  timeScale: 2000,
+  timeScale: 1300,
   period: 12,
   desync: 0.7,
   contrast: 0.5,
@@ -39,8 +39,8 @@ export const URAN_ATM_TUNE = {
   zoomFollow: 1,
   vortexZoomFollow: 1,
   zoomLag: 0.4,
-  detal: [0.085, 6, 0.10, 0.72],
-  detalB: [0.80, 1.05, 0.12, 0.05]
+  detal: [0.11, 5, 0.22, 0.8],
+  detalB: [0.80, 1.05, 0.22, 0.07]
 };
 if (typeof window !== 'undefined') window.UranAtmTune = URAN_ATM_TUNE;
 

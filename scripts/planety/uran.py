@@ -137,7 +137,7 @@ def kier3(lat, lon, a):
 
 
 def psi(lat, lon, z):
-    return fbm3(*kier(lat, lon, 5.0, 13.0), 1.0, 3, z) + 0.3 * fbm3(*kier(lat, lon, 16.0, 34.0), 1.0, 2, z + 5)
+    return fbm3(*kier(lat, lon, 5.0, 13.0), 1.0, 3, z) + 0.10 * fbm3(*kier(lat, lon, 16.0, 34.0), 1.0, 2, z + 5)
 
 
 def przesuniecia(Wc, ziarno):
@@ -145,7 +145,7 @@ def przesuniecia(Wc, ziarno):
     Hc = Wc // 2
     la0 = (90.0 - (np.arange(Hc) + 0.5) / Hc * 180.0)[:, None] * np.ones((1, Wc))
     lo0 = np.ones((Hc, 1)) * ((np.arange(Wc) + 0.5) / Wc * 360.0)[None, :]
-    amp = (0.35 + 0.9 * scinanie(la0)) * smoothstep(84.0, 70.0, np.abs(la0))
+    amp = (0.22 + 0.75 * scinanie(la0)) * smoothstep(84.0, 70.0, np.abs(la0))
     la, lo, e = la0.copy(), lo0.copy(), 0.06
     for _ in range(8):
         cl = np.maximum(np.cos(la * D2R), 0.1)
@@ -188,7 +188,8 @@ def pas(zakres):
     girlanda = np.abs(np.sin(faza * 0.5)) * 2 - 1
     latw = latw + fw['amp'] * girlanda * np.exp(-((lat - fw['scallopLat']) / 2.6) ** 2)
     fal = (fbm3(*kier(latw, lonw, 1.8, 6.0), 1.0, 3, Z) - 0.5) * 2
-    latb = np.clip(latw + fal * (0.9 + 0.8 * sh) * smoothstep(80.0, 66.0, np.abs(lat)), -89.95, 89.95)
+    # granice pasów wyginają się szeroko i miękko; pełne przesunięcie włókien dawało schodki jak poziomice
+    latb = np.clip(lat + 0.22 * dla + (latw - lat - dla) + fal * 1.1 * smoothstep(80.0, 66.0, np.abs(lat)), -89.95, 89.95)
 
     war = np.stack([np.interp(latb, SIATKA, _PASY[:, c]) for c in range(3)], -1).astype(np.float32)
     # smugi wzdłuż równoleżników w położeniu źródłowym i szerokie, ledwo widoczne plamy mgły
@@ -203,10 +204,15 @@ def pas(zakres):
     cz = smoothstep(52.0, 60.0, lat)
     puch = None
     if cz.max() > 0:
-        k1 = fbm3(*kier3(lat, lon, 44.0), 1.0, 2, Z + 51)
-        k2 = fbm3(*kier3(lat, lon, 150.0), 1.0, 3, Z + 52)
-        k3 = fbm3(*kier3(lat, lon, 6.0), 1.0, 2, Z + 53)
-        puch = cz * smoothstep(0.60, 0.88, k1 + 0.6 * (k2 - 0.5)) * (0.25 + 0.75 * smoothstep(0.34, 0.66, k3)) * smoothstep(3.0, 9.0, 90 - lat)
+        k2 = fbm3(*kier3(lat, lon, 170.0), 1.0, 4, Z + 52) - 0.5
+        k3 = fbm3(*kier(lat, lon, 4.0, 16.0), 1.0, 3, Z + 53)                 # skupiska w łukach wzdłuż równoleżników
+        k4 = fbm3(*kier(lat, lon, 11.0, 26.0), 1.0, 2, Z + 55)                # jasność skupiska
+        k1 = fbm3(*kier(lat, lon, 30.0, 62.0), 1.0, 2, Z + 51)                # kłęby 600–1500 km
+        k5 = fbm3(*kier(lat, lon, 78.0, 150.0), 1.0, 2, Z + 56)               # drobnica
+        gdzie = smoothstep(0.44, 0.70, k3)
+        duze = smoothstep(0.60, 0.92, k1 + 0.55 * k2 + 0.10 * (gdzie - 0.5))
+        male = smoothstep(0.66, 0.95, k5 + 0.45 * k2)
+        puch = cz * gdzie * (0.35 + 0.9 * smoothstep(0.35, 0.7, k4)) * (duze + 0.55 * male * (1 - duze)) * smoothstep(3.0, 9.0, 90 - lat)
         jas -= cz * 0.03 * smoothstep(0.5, 0.25, k1)
         ro = 90.0 - lat
         lnr = np.log(np.maximum(ro, 0.3))
@@ -220,7 +226,7 @@ def pas(zakres):
         jas += cs * 0.10 * (fbm3(*kier(latw, lonw, 4.0, 130.0), 1.0, 3, Z + 61) - 0.5)
     col = _BAZA * war * jas[..., None]
     if puch is not None:
-        col = col + (_BIEL - col) * (0.55 * puch)[..., None]
+        col = col + (_BIEL - col) * (0.50 * np.clip(puch, 0, 1))[..., None]
 
     # wiry: ciemna plama z jasnym towarzyszem na skraju, „Berg” jasny
     for v in UA['vortices']:
@@ -232,14 +238,15 @@ def pas(zakres):
         a = np.arctan2(Y, X) + v['sense'] * 2.6 * np.clip(1 - r, 0, 1)
         wl = fbm3((np.cos(a) * r * 2.4).astype(np.float32), (np.sin(a) * r * 2.4).astype(np.float32), (r * 2).astype(np.float32), 1.0, 4, int(v['u']))
         jasny = v['id'] == 'Berg'
-        wn = 1 - smoothstep(0.45, 1.05, r)
+        wn = 1 - smoothstep(0.25, 1.15, r)
         if jasny:
             m = np.clip(wn * smoothstep(0.36, 0.72, wl) * 0.75, 0, 1)[..., None]
         else:
             col = col * (1 - np.array([0.30, 0.20, 0.13], dtype=np.float32) * (wn * (0.75 + 0.5 * wl))[..., None])
             strona = 1 if v['lat'] > 25 else -1
-            sk = np.exp(-((r - 1.12) / 0.20) ** 2) * smoothstep(-0.1, 0.75, strona * Y / np.maximum(r, 0.2))
-            m = np.clip(sk * smoothstep(0.30, 0.62, wl) * 0.8, 0, 1)[..., None]
+            sk = np.exp(-((r - 1.15) / 0.30) ** 2) * smoothstep(-0.1, 0.75, strona * Y / np.maximum(r, 0.2))
+            pasmo = fbm3(*kier(latw, lonw, 40.0, 150.0), 1.0, 3, Z + 81)
+            m = np.clip(sk * smoothstep(0.28, 0.72, 0.5 * wl + 0.5 * pasmo) * 0.75, 0, 1)[..., None]
         col = col * (1 - m) + _BIEL * m
 
     # chmury metanu: poszarpane pasma w położeniu cofniętym z wiatrem, z cienkim ogonem
@@ -261,7 +268,7 @@ def pas(zakres):
 def generuj(W, ziarno=11, procesy=6):
     t0, H = time.time(), W // 2
     dla, dlo = przesuniecia(min(W, 1024), ziarno + 3)
-    d = dict(_W=W, _H=H, _Z=ziarno, _DLA=dla, _DLO=dlo, _PASY=barwy_pasow(), _BAZA=BAZA, _BIEL=kolor('#f4fdfd'))
+    d = dict(_W=W, _H=H, _Z=ziarno, _DLA=dla, _DLO=dlo, _PASY=barwy_pasow(), _BAZA=BAZA, _BIEL=kolor('#dff1f3'))
     with Pool(procesy, initializer=_start, initargs=(d,)) as p:
         rgb = np.concatenate(p.map(pas, list(pasy(H, max(32, H // 64))), chunksize=1))
     print(f'gotowe {W} × {H} ({time.time() - t0:.0f} s)')

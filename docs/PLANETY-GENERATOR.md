@@ -282,9 +282,9 @@ Zlecenie: planeta klasy AAA w skali dużego układu, spokojna i gładka, ale nie
 **Atmosfera**: wspólny silnik pasów, model `src/3d/uranAtmosfera.js` (rodzaj grafu `'uranus'`). Na równiku wiatr −40 m/s (pod obrót),
 szczyt 260 m/s przy 56° N. Czapa płn. od 63° obraca się jak ciało sztywne (zmierzone 4,08°/h). Trzy rzeczy wspólne z Neptunem:
 - `src/3d/detalPasow.tsl.js`: detal drobniejszy niż mapa. Silnik pasów próbkuje mapę przez pośrednika, który w tym samym, cofniętym
-  z wiatrem miejscu dokłada trzy poziomy szumu 3D, więc detal płynie z chmurami, a silnik zostaje bez zmian. UV liczy się
+  z wiatrem miejscu dokłada cztery poziomy szumu 3D i rzeźbę chmur od Słońca, więc detal płynie z chmurami, a silnik zostaje bez zmian. UV liczy się
   z kierunku na kuli, nie z siatki, bo biegun jest zwrócony do gracza.
-- `src/3d/tempoPasow.js`: tempo maleje z wysokością kamery. Przyspieszenie 2000× daje w skali gry 200 km/s, dobre z orbity,
+- `src/3d/tempoPasow.js`: tempo maleje z wysokością kamery. Przyspieszenie 1300× daje w skali gry ponad 100 km/s, dobre z orbity,
   a nad samymi chmurami nie do oglądania.
 - `src/data/osiePlanet.js` i `src/3d/osPlanety.js`: prawdziwa oś obrotu i jej kierunek względem Słońca.
 

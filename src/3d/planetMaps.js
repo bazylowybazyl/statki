@@ -59,7 +59,7 @@ export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
     // src/data/uranAtmosfera.js — animuje je shader (uranAtmosfera*.js); mgiełka ciemniejsza od chmur, bo brzeg tarczy
     // Urana naprawdę ciemnieje
     uranus: { day: 'assets/planety/solar/uranus/uranus_hf_color.jpg', atmosphere: true,
-        haze: { strength: 0.3, color: [0.30, 0.52, 0.58], beta: [0.12, 0.09, 0.08] } }
+        haze: { strength: 0.62, color: [0.06, 0.20, 0.25], beta: [0.15, 0.085, 0.07] } }
 });
 
 // Mapy księżyców (DirectMoon w planet3d.assets.js; klucz = id strojenia księżyca, Luna = 'moon'). Z generatora

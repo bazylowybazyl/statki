@@ -96,7 +96,7 @@ test('WGSL: detal tylko u Urana, bufory w limicie, próbki mapy z gradientem, Sa
   assert.equal(m.name, PLANET_MATERIAL_NAMES.uranus);
   assert.match(f, /uranPasy/); assert.match(f, /uranWiry/);
   assert.ok((f.match(/var<uniform>/g) || []).length <= 4);
-  assert.equal([...f.matchAll(/textureSampleGrad\(/g)].length, 12);
+  assert.equal([...f.matchAll(/textureSampleGrad\(/g)].length, 24);   // Saturn 12, tu druga próbka ku Słońcu (rzeźba)
   const main = f.slice(f.indexOf('fn main'));
   const l = main.match(/(\w+) = vPasLocal;/)[1];
   assert.ok(main.indexOf(`dpdx( ${l} )`) > 0 && main.indexOf(`dpdx( ${l} )`) < main.indexOf('for ('), 'pochodne przed pętlami');

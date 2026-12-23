@@ -4,7 +4,7 @@
 // blisko — nad miejscem na wprost z wysokości 1, 0,3 i 0,08 promienia (0,07 to granica strefy lotu), do tego widok ku horyzontowi
 // biegun — kamera nad biegunem płn. (v = 1) i nad południkiem zerowym mapy, żeby wyszedł szew albo zmarszczki siatki
 // ruch   — pięć zrzutów co 6 s z jednego miejsca
-// czas   — karta na przemian: detal włączony i wyłączony w tym samym kadrze, dolny kwartyl
+// czas   — karta na przemian z planetą i bez niej w tym samym kadrze, dolny kwartyl; do porównania inne planety (`--porownaj`)
 // Kod wyjścia 1: błąd strony albo konsoli, pipeline kompilowany w klatce.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,9 +20,9 @@ const zrzut = async (n) => { await screenshotPng(cdp, join(out, n + '.png')); co
 let zle = 0;
 
 /** Okręt w kierunku `[x, y, z]` sceny od środka ciała, `d` promieni od niego; kamera wolna patrzy w `cel` (promienie od środka ciała), okręt jest w kadrze kropką. */
-const stan = async (kier, d, cel = [0, 0, 0]) => {
+const stan = async (kier, d, cel = [0, 0, 0], kto = id) => {
   const l = Math.hypot(...kier), [x, y, z] = kier.map((v) => v / l);
-  await js(`const k=h.kule().find(c=>c.id==='${id}'), R=k.R; await h.ustawGracza('${id}',${x * d}*R,${y * d}*R,${z * d}*R,0); await h.runFrames(6);
+  await js(`const k=h.kule().find(c=>c.id==='${kto}'), R=k.R; await h.ustawGracza('${kto}',${x * d}*R,${y * d}*R,${z * d}*R,0); await h.runFrames(6);
     const v=[${[x, y, z].map((q, i) => cel[i] - q * d)}], m=Math.hypot(...v), az=Math.atan2(v[0],v[1])*180/Math.PI, kat=Math.acos(-v[2]/m)*180/Math.PI;
     h.kamera({tryb:'wolna',az:-az,kat,przes:[0,0,0],zoom:innerHeight/60000}); await h.runFrames(24)`);
 };
@@ -66,12 +66,13 @@ try {
   }
   if (wyb.includes('czas')) {
     raport.czas = {};
-    for (const [n, kier, d] of [['3R', obrot(s, 0.12), 3], ['0,08R', obrot(s, 0.5), 1.08]]) {
-      await stan(kier, d);
-      raport.czas[n] = await js(`const C=window.Core3D, e=window._entities.find(e=>e.name==='${id}'), A=e.uranAtm||e.neptunAtm, T=A&&A.uniforms.uPasDetal.value, w={z:[],bez:[]};
-        const d0=A&&A._detal; for(let r=0;r<10;r++) for(const k of ['z','bez']){ if(A){ if(k==='bez'){A._detal=()=>{}; T.set(0,1,0,0);} else {A._detal=d0; A._detal();} }
-          await h.runFrames(4); const od=C.gpuFrameId; await h.runFrames(12); for(let i=od;i<C.gpuFrameId-1;i++){const t=C.gpuFrameMsOf(i); if(t>=0) w[k].push(t);} }
-        if(A){A._detal=d0;} const q=a=>+(a.sort((x,y)=>x-y)[a.length>>2]||0).toFixed(3); return {z:q(w.z), bez:q(w.bez), n:w.z.length}`);
+    for (const kto of String(args.porownaj || `${id},saturn,mars`).split(',')) for (const [n, kier, d] of [['3R', 0.12, 3], ['0,08R', 0.5, 1.08]]) {
+      const ku = await js(`const k=h.kule(), a=k.find(c=>c.id==='${kto}'), b=k.find(c=>c.id==='sun'); return [b.x-a.x, -(b.y-a.y), 0]`);
+      await stan(obrot(ku, kier), d, [0, 0, 0], kto);
+      raport.czas[`${kto} ${n}`] = await js(`const C=window.Core3D; C.gpuTimerSampleEvery=1; const m=window._entities.find(e=>e.name==='${kto}').mesh, w={z:[],bez:[]}, okna=[];
+        for(let r=0;r<8;r++) for(const k of ['z','bez']){ m.visible=k==='z'; await h.runFrames(3); const od=C.gpuFrameId; await h.runFrames(8); okna.push([k,od,C.gpuFrameId]);
+          await h.runFrames(6); for(const [q,a,b] of okna.splice(0)) for(let i=a+1;i<b;i++){ const t=C.gpuFrameMsOf(i); if(t>=0) w[q].push(t); } }
+        m.visible=true; C.gpuTimerSampleEvery=4; const q=a=>+(a.sort((x,y)=>x-y)[a.length>>2]??-1).toFixed(3); return {klatka:q(w.z), planeta:+(q(w.z)-q(w.bez)).toFixed(3), probek:w.z.length}`);
     }
     console.log('czas karty [ms]', JSON.stringify(raport.czas));
   }
