@@ -20,6 +20,8 @@ import { zbierzUszkodzenia } from './wnetrznosci/strefy.js';
 import { zbierzBomby, zastosujBomby } from './walka/bomby.js';
 import { zbierzMysliwce, zastosujMysliwce } from './mysliwce/mysliwce.js';
 import { zbierzTor } from './naped/tor.js';
+import { zbierzDok } from './dok/dok.js';
+import { ustawBron } from './dok/uzbrojenie.js';
 
 const RAMA = 18 + 7, CIALO = 13;    // rama M: pos 3, R 9, sh 3, o 3, zasilanie 3 i silniki 4; ciało: pos 3, vel 3, angVel 3, quat 4
 
@@ -55,7 +57,7 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
   const T = sc.taran, cel = sc.cel;
   // Praca napędu z tego samego kroku co dysze manewrowe, także przy sterowaniu autopilota.
   // W locie kinematycznym automat omija krokLotu, więc jego ostatnie stery już nie obowiązują.
-  const lot = sc.gracz && !sc.gracz.zniszczony && !sc.naped?.wyj?.kinematyka && !sc.tor?.trzyma && !sc.tor?.prowadzi &&
+  const lot = sc.gracz && !sc.gracz.zniszczony && !sc.naped?.wyj?.kinematyka && !sc.tor?.trzyma && !sc.tor?.prowadzi && !sc.dok?.faza &&
     powerAllowsEngines(sc.gracz) && engineThrustScale(sc.gracz) > 0 ? sc.lot : null;
   return {
     czas: sc.czas, dt, stat: { ...sc.stat }, ramy, ciala, drg, zerwane, zdarzenia, rozbicia, ster, slady,
@@ -88,7 +90,9 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
     naped: sc.naped ? sc.naped.migawka() : null,
     atmosfera: sc.planeta21?.aktywna && (!sc.gracz?.zniszczony || sc.planeta21.stan.rozbity) ? { ...sc.planeta21.stan } : null,
     // jazda po torze szybkiego ruchu (`naped/tor.js`), pole tylko w grze z torem; lustro: `sc.torStan`
-    ...(sc.tor ? { tor: zbierzTor(sc.tor) } : null)
+    ...(sc.tor ? { tor: zbierzTor(sc.tor) } : null),
+    // dok okrętu (`dok/dok.js`), pole tylko w grze z dokiem; lustro: `sc.dokStan`, zmiany broni idą też w wieże lustra
+    ...(sc.dok ? { dok: zbierzDok(sc) } : null)
   };
 }
 
@@ -164,6 +168,8 @@ export function zastosujKrok(sc, k) {
   if (k.naped !== undefined) sc.napedStan = k.naped;     // AGENT (krok 2 — napęd): stan automatu napędu (tylko odczyt)
   sc.atmosfera = k.atmosfera;
   sc.torStan = k.tor ?? null;
+  sc.dokStan = k.dok ?? null;
+  if (k.dok?.wymiana?.zmiany && sc.gracz) { sc.walka.wiezeOkretu(sc.gracz); for (const [i, id] of k.dok.wymiana.zmiany) ustawBron(sc.gracz, i, id); }
   sc.osrodek = k.osrodek ?? null;
   Object.assign(sc.stat, k.stat);
   sc.okrety.forEach((ok, i) => {

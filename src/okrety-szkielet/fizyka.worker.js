@@ -20,6 +20,8 @@ import { strefaPlanety, resetLotu, orientacjaStartu } from './lotPlanetarny.js';
 import { rozkazLotu } from './aerodynamika.js';
 import { wyrownajKadlub } from './obrotKadluba.js';
 import { rozkazZasilania } from './naped/zasilanie.js';
+import { blokadaDoku, blokadaZasilaniaDoku, rozkazDoku } from './dok/dok.js';
+import { brakPaliwa } from './dok/paliwo.js';
 import { ustawPierscienie } from './pierscienie/stan.js';
 
 let sc = null;
@@ -107,15 +109,19 @@ const ROZKAZY = {
     const p = sc.planeta21;
     if (p?.aktywna && p.stan.h < p.k.minSkok && (nazwa === 'lec' || nazwa === 'warp' || nazwa === 'hiper'))
       return sc.naped?._zglos('Wznieś się na ' + p.k.minSkok / 1000 + ' km, aby użyć napędu podróżnego');
-    const tor = blokadaToru(sc, nazwa);
+    const tor = blokadaToru(sc, nazwa) || blokadaDoku(sc, nazwa) || brakPaliwa(sc, nazwa);
     if (tor) return sc.naped?._zglos(tor);
     return sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null;
   },
   // tor szybkiego ruchu (`naped/tor.js`): 'trasa' (dane z `daneToru` albo null), 'start', 'jedz', 'przerwij', a przy stacji
   // 'gracz' ({ wojskowy, reputacja }), 'zamow' i 'rezygnuj' → { ok, powod? }
-  tor: (nazwa, dane) => rozkazToru(sc, nazwa, dane),
+  tor: (nazwa, dane) => (sc.dok?.faza && (nazwa === 'zamow' || nazwa === 'start') ? { ok: false, powod: 'Okręt trzyma dok' } : rozkazToru(sc, nazwa, dane)),
+  // dok okrętu gracza (`dok/dok.js`): 'miejsca', 'dok', 'napraw', 'stopNaprawy', 'tankuj', 'stopPaliwa', 'bron', 'stopBroni', 'paliwo' → { ok, powod? }
+  dok: (nazwa, dane) => rozkazDoku(sc, nazwa, dane),
+  // broń zapisana przez gracza { nazwa gniazda: broń } — lustro robi to samo; przeżywa reset
+  wyposazenie: (spis) => sc.ustawWyposazenie(spis),
   zasilanie: (co, wl, id) => {
-    const tor = blokadaZasilania(sc, id ?? null);
+    const tor = blokadaZasilania(sc, id ?? null) || blokadaZasilaniaDoku(sc, id ?? null);
     if (tor) { sc.naped?._zglos(tor); return false; }
     return rozkazZasilania(sc, co, wl, id);
   },

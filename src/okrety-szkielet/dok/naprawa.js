@@ -273,6 +273,9 @@ export class NaprawaOkretu {
   /** Obiekty w drodze kończą lot, otwarty pas dochodzi do końca, nowych nikt nie zaczyna. */
   przerwij() { if (!this.gotowa) { this.H.konczy = this.przerwana = true; } }
 
+  /** Okręt zniknął z doku w połowie pracy: części w drodze zostają zwykłymi płytami w locie. */
+  porzuc() { const st = this.ok.stan; for (const o of this.loty.keys()) st.montaz[o] = 0; this.loty.clear(); this.przerwana = true; this.koniec(); }
+
   krok(dt) {
     this.zd.length = 0; this.ozyly = this.zmiany = false; this.dt = dt;
     if (this.gotowa) return true;

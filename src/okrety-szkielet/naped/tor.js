@@ -220,13 +220,13 @@ function napedStoi(n, g) {
 
 // Automat napędu na platformie nie liczy kroku: biegnie tylko jego zegar (komunikaty gasną), a podróż, która mimo blokady
 // w rozkazach się zaczęła, kończy się od razu. Inaczej ruszyłaby po puszczeniu.
-function pilnujNapedu(n, g, dt) {
+export function pilnujNapedu(n, g, dt, powod = BLOKADA_TORU) {
   n.czas += dt;
   if (n.komunikat && n.czas - n.komunikat.t > NAPED.komunikatS) n.komunikat = null;
-  if (n._startPodrozy || n._zadanie || n.podroz || n.zajety()) { napedStoi(n, g); n._zglos(BLOKADA_TORU); }
+  if (n._startPodrozy || n._zadanie || n.podroz || n.zajety()) { napedStoi(n, g); n._zglos(powod); }
 }
 
-function przestawiony(t, g) {
+export function przestawiony(t, g) {
   const r = g.model.ramaM, R = r.R, c = g.d.com, q = t.cel;
   const x = r.o[0] - R[0] * c[0] - R[1] * c[1] - R[2] * c[2] - q.x;
   const y = r.o[1] - R[3] * c[0] - R[4] * c[1] - R[5] * c[2] - q.y;
@@ -357,7 +357,7 @@ export function krokToru(sc, dt) {
 }
 
 /** Prędkość i obrót ciała, po których początek modelu stanie w `t.cel` na koniec kroku: na szynie i przy dokowaniu tak samo. */
-function prowadz(sc, t, dt) {
+export function prowadz(sc, t, dt) {
   const g = sc.gracz, b = g.model.bodies[0], c = t.cel, o = t.wyj, D = g.model.D, com = g.d.com, sh = g.model.ramaM.sh;
   const ck = Math.cos(c.kurs / 2), sk = Math.sin(c.kurs / 2), cp = Math.cos(c.kat / 2), sp = Math.sin(c.kat / 2), cf = Math.cos(c.przechyl / 2), sf = Math.sin(c.przechyl / 2);
   const nk = Math.cos(c.kurs), ns = Math.sin(c.kurs), pk = Math.cos(c.kat), ps = Math.sin(c.kat);
