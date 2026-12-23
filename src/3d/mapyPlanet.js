@@ -12,7 +12,7 @@
 // Zdekodowany obraz (128 MB na mapę 8K) znika zaraz po wysłaniu, drugi raz mapa idzie z pliku. Powrót do małej to kopia na karcie.
 // Utrata urządzenia GPU: gra i tak wymaga wtedy przeładowania strony, a ono wczytuje mapy z plików.
 import * as THREE from 'three/webgpu';
-import { loadImageBitmap } from './canvas2d.js';
+import { BITMAP_OPTIONS, loadImageBitmap } from './canvas2d.js';
 import { Core3D } from './core3d.js';
 
 /** Najmniejsza i największa szerokość mapy [px]; między nimi potęgi dwójki. Mapa z pliku o innej szerokości wchodzi raz i zostaje. */
@@ -66,13 +66,35 @@ export function podmienZasob(renderer, tekstura, zasob) {
   return stary;
 }
 
+/** Wczytywanie obrazów w `mapyPlanet.worker.js`: { wczytaj(url) → Promise<ImageBitmap>, zamknij(obraz) }. Bez workerów (Node) na miejscu. */
+function dekoderWTle() {
+  let worker = null, nr = 0;
+  const czeka = new Map();
+  const naMiejscu = { wczytaj: loadImageBitmap, zamknij: (obraz) => obraz.close?.() };
+  if (typeof Worker === 'undefined') return naMiejscu;
+  const uruchom = () => {
+    worker = new Worker(new URL('./mapyPlanet.worker.js', import.meta.url), { type: 'module', name: 'mapy-planet' });
+    worker.onmessage = ({ data }) => {
+      const p = czeka.get(data.nr);
+      czeka.delete(data.nr);
+      if (data.obraz) p.ok(data.obraz); else p.zle(new Error(data.blad));
+    };
+    worker.onerror = (e) => { for (const p of czeka.values()) p.zle(new Error(e.message || 'worker map')); czeka.clear(); worker = null; };
+  };
+  return {
+    // Adres względem strony: worker liczyłby go od własnego pliku.
+    wczytaj: (url) => new Promise((ok, zle) => { if (!worker) uruchom(); czeka.set(++nr, { ok, zle }); worker.postMessage({ nr, url: new Request(url).url, opcje: BITMAP_OPTIONS }); }),
+    zamknij: (obraz) => { if (worker) worker.postMessage({ zamknij: obraz }, [obraz]); else obraz.close(); }
+  };
+}
+
 export class MapyPlanet {
   /**
-   * `renderer()` — gotowy renderer albo null, `gotowy` — Promise urządzenia, `wczytaj(url)` → Promise obrazu, `teraz()` — zegar [ms],
+   * `renderer()` — gotowy renderer albo null, `gotowy` — Promise urządzenia, `wczytaj(url)` → Promise obrazu, `zamknij(obraz)`, `teraz()` — zegar [ms],
    * `czekaj(f, ms)` — opóźnienie. Wszystko oprócz renderera jest po to, żeby test nie zależał od czasu.
    */
-  constructor({ renderer, gotowy = Promise.resolve(true), wczytaj = loadImageBitmap, teraz = () => performance.now(), czekaj = (f, ms) => setTimeout(f, ms) }) {
-    Object.assign(this, { renderer, gotowy, wczytaj, teraz, czekaj });
+  constructor({ renderer, gotowy = Promise.resolve(true), wczytaj = loadImageBitmap, zamknij = (obraz) => obraz.close?.(), teraz = () => performance.now(), czekaj = (f, ms) => setTimeout(f, ms) }) {
+    Object.assign(this, { renderer, gotowy, wczytaj, zamknij, teraz, czekaj });
     this.ciala = [];
     this.kolejka = [];
     this.wolne = [];
@@ -191,7 +213,7 @@ export class MapyPlanet {
     m.praca = true;
     this.wPracy++;
     Promise.all([this.wczytaj(m.url), this.gotowy]).then(([obraz, jest]) => {
-      if (!jest || m.usunieta) { m.bladT = this.teraz(); obraz.close?.(); this._koniecPracy(m); return; }
+      if (!jest || m.usunieta) { m.bladT = this.teraz(); this.zamknij(obraz); this._koniecPracy(m); return; }
       m.obraz = obraz; m.W = obraz.width; m.H = obraz.height; m.y = 0;
       m.stala = !Number.isInteger(Math.log2(m.W / MALA)) || m.W < MALA;
       this.kolejka.push(m);
@@ -204,7 +226,7 @@ export class MapyPlanet {
   }
 
   _koniecPracy(m) {
-    m.obraz?.close?.();
+    if (m.obraz) this.zamknij(m.obraz);
     m.obraz = null; m.praca = false;
     this.wPracy--;
     const { cialo } = m;
@@ -337,7 +359,7 @@ export class MapyPlanet {
 }
 
 /** Mapy ciał gry. */
-export const mapyPlanet = new MapyPlanet({ renderer: () => Core3D.renderer, gotowy: Core3D.ready });
+export const mapyPlanet = new MapyPlanet({ renderer: () => Core3D.renderer, gotowy: Core3D.ready, ...dekoderWTle() });
 
 /** Krok map z kamerą klatki (`Core3D.cameraPersp` po `syncCamera`). */
 export function krokMapPlanet() {

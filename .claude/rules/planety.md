@@ -2,7 +2,7 @@
 paths:
   - "src/3d/planet3d.assets*.js"
   - "src/3d/planetMaps.js"
-  - "src/3d/mapyPlanet.js"
+  - "src/3d/mapyPlanet*.js"
   - "tests/mapyPlanet.test.mjs"
   - "scripts/webgpu/mapy-*.mjs"
   - "src/3d/earthBite*.js"
@@ -69,6 +69,7 @@ paths:
   niczego nie wysyła. Inne duże tekstury z pliku: `zwolnijPoWyslaniu` (`canvas2d.js`).
 - W LOCIE NIE UŻYWAJ ŚWIEŻEJ DUŻEJ TEKSTURY: pierwsze użycie 171 MB zatrzymuje kartę na 20–60 ms (samo `createTexture` nie). Zasoby pełnych map krążą między planetami (`REZERWA`, komplet
   zakładany i dotknięty pod kurtyną), a w klatce dzieje się najwyżej jedna rzecz: pas, mipmapy albo zmniejszenie jednej mapy.
+- DEKODOWANIE w `mapyPlanet.worker.js`: `createImageBitmap` wołane na stronie gubi 28–38 ms na mapę 8K, choć liczy się w tle.
 - WYSYŁKA PASAMI po 8 MB, także na ekranie ładowania. Obrazu 8K wysłanego w całości Chrome nie oddaje: zostaje po 130 MB pamięci
   współdzielonej na każdą mapę.
 - Sprawdzenie: `node --test tests/mapyPlanet.test.mjs`, w grze `node scripts/webgpu/mapy-pamiec.mjs --sceny pamiec,ab,kadry` (pamięć, mała

@@ -47,7 +47,7 @@ export function isCanvasSource(source) {
   return typeof source.getContext === 'function' && typeof source.width === 'number' && source.nodeName === 'CANVAS';
 }
 
-const BITMAP_OPTIONS = Object.freeze({ premultiplyAlpha: 'none', colorSpaceConversion: 'default' });
+export const BITMAP_OPTIONS = Object.freeze({ premultiplyAlpha: 'none', colorSpaceConversion: 'default' });
 
 /**
  * Obraz z adresu jako ImageBitmap (Promise). `resize` — { width, height } (opcjonalnie): dekodowanie od razu do
