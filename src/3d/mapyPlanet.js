@@ -28,7 +28,7 @@ const WCZYTAJ = 1.3, ZOSTAW = 1.7, WCZYTAJ_MIJANA = 1, ZOSTAW_MIJANA = 1.3, POST
  * Bajty jednego pasa wysyłki, mapy w pracy naraz (ekran ładowania, lot), po ilu ms bez klatki mapy idą same i ile pasów wtedy na jeden
  * obrót pętli zdarzeń. Po mapie 8K wysłanej w całości Chrome zostawia 130 MB pamięci współdzielonej na zawsze.
  */
-const PAS = 8 << 20, NARAZ_LADOWANIE = 3, NARAZ_LOT = 2, BEZ_KLATKI_MS = 400, PASOW_NA_OBROT = 4, PONOW_MS = 10000;
+const PAS = 8 << 20, NARAZ_LADOWANIE = 3, NARAZ_LOT = 1, BEZ_KLATKI_MS = 400, PASOW_NA_OBROT = 4, PONOW_MS = 10000;
 
 /**
  * Szerokość mapy [px], przy której najbliższy punkt ciała ma `ZAPAS` tekseli na piksel, czyli karta czyta te same poziomy co z pełnej.
