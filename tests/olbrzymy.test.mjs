@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import '../src/3d/tsl/pamiecTypow.js';
 import { CIALA_DUZE, zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { PLANETY_LOTU, miejsceLotu, tylkoDuzyUklad, ukladZLotem } from '../src/gra/planeta21/planetyLotu.js';
+import { odczytHud } from '../src/gra/hud.js';
 import { bary, stopnie } from '../src/gra/planeta21/wskazniki.js';
 import { CIALA_LOTU, ORBITA, bezGruntu, osieGlobu } from '../src/game/planeta21/uklad.js';
 import { powietrzeCiala } from '../src/game/planeta21/powietrzeCial.js';
@@ -78,6 +79,7 @@ test('okręt schodzi z orbity głęboko pod 1 bar i wraca, bez gruntu, wody i wy
   let n = 0;
   for (; n < 6000 && a.h > -40000; n++) sc.krok();
   assert.ok(a.h <= -40000 && !a.naGruncie && !a.rozbity && !a.wbity && !strefa.osrodek, `h ${a.h} po ${n} krokach`);
+  assert.equal(odczytHud(null, null, 0, a).z, Math.round(a.h), 'wysokość w HUD liczy się od 1 bara, nie od dna');
   assert.ok(a.cis > 3e5 && a.temp > 230 && Object.values(a).every(v => typeof v !== 'number' || Number.isFinite(v)));
   Object.assign(sc.wejscie, { dol: false, gora: true });
   for (n = 0; n < 6000 && a.h < 30000; n++) sc.krok();

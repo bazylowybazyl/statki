@@ -135,7 +135,8 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
 
   Loop(kroki, () => {
     If(t.greaterThanEqual(kres).or(max(T.x, max(T.y, T.z)).lessThan(0.004)), () => { Break(); });
-    const krokMin = zm('float', max(0.09, t.mul(pikselKm).mul(3.2).add(t.mul(0.0035))));
+    // Daleko krok rośnie szybciej: płaski promień ma do przejścia ponad tysiąc kilometrów, a powierzchnię i tak znajduje cofnięciem.
+    const krokMin = zm('float', max(0.09, t.mul(pikselKm).mul(3.2).add(t.mul(0.0035)).add(t.mul(t).mul(0.00002))));
     const Q = zm('vec3', u.Z.mul(a).add(dG.mul(t))), czytaj = okno.odczyt(Q);
     const K = czytaj(okno.barwa), C = czytaj(okno.cechy), n1 = zm('vec4', szumW(0, dG, t));
     // Kłęby liczymy dopiero, gdy promień jest przy którymś wierzchu.
@@ -226,7 +227,8 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
   });
   // Promień, któremu zabrakło kroków między piętrami albo doszedł na dno, kończy się w poświacie gazu, a nie na gwiazdach.
   If(t.lessThan(kres.mul(0.995)).and(h.lessThan(P.wierzch.y.add(P.kleby.x))).or(cD.greaterThan(0).and(dD.greaterThan(0)).and(b.lessThan(0))), () => {
-    kolor.addAssign(T.mul(poswiata)); T.assign(vec3(0));
+    // Nieskończony słup gazu oddaje ok. jednej trzeciej światła, które na niego pada, jak pokrywa chmur obok.
+    kolor.addAssign(T.mul(poswiata).mul(0.35)); T.assign(vec3(0));
   });
   return { kolor, T };
 }

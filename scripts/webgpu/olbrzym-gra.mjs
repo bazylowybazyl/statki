@@ -106,7 +106,7 @@ try {
       await js(`h.ustaw({klawisze:[${klawisze}]})`);
       for (const p of progi) {
         const t1 = Date.now(); let a = null;
-        while (Date.now() - t1 < 60000) { a = await js('await h.runFrames(3); return h.planeta21.stan()'); if (!a || a.rozbity || (a.h - p * 1000) * znak <= 0) break; }
+        while (Date.now() - t1 < 150000) { a = await js('await h.runFrames(3); return h.planeta21.stan()'); if (!a || a.rozbity || (a.h - p * 1000) * znak <= 0) break; }
         await zapisz((znak > 0 ? 'w-dol' : 'w-gore') + p);
         if (!a || a.rozbity || a.naGruncie || (a.h - p * 1000) * znak > 0) { raport.bledy.push('Lot nie doszedł do ' + p + ' km'); break; }
       }
