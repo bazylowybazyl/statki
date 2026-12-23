@@ -16,6 +16,7 @@
 //   przerwy        [[środek, szerokość]] — puste szczeliny
 //   fale           [[promień rezonansu, zasięg na zewnątrz, pierwsza długość fali, siła]] — fale gęstości od księżyców
 //   luki           [[środek kąta °, szerokość °, siła]] — tylko pasma z łukami (Neptun); puste = pierścień pełny
+//   dolot          'planeta': TRAVEL TO kończy się przy strefie lotu planety, bo pierścienie są za rzadkie na cel podróży; bez pola nad dyskiem
 //   przodem        0…1 — ile światła rozprasza się do przodu (pył: jasny pod słońce; lód: jasny ze Słońcem za plecami)
 // ============================================================
 
@@ -65,12 +66,13 @@ export const PIERSCIENIE = Object.freeze({
   // Uran: półosie prawdziwe (Voyager 2, zakrycia gwiazd; French i in. 1991), epsilon 51 149 km = 2,001 promienia równikowego.
   // SZEROKOŚCI SĄ POWIĘKSZONE: naprawdę 2–10 km, a epsilon 20–96 km, czyli z orbity mniej niż ułamek piksela. Barwa też jest jaśniejsza
   // (naprawdę to materia czarna jak węgiel, albedo ok. 0,04). Kolejność szerokości i jasności zostaje prawdziwa.
+  // Bryły leżą w wąskich pierścieniach (`pasma`). Ślad brył w strefach mówi napędowi, od jakiego promienia ma uważać (`odBryl`).
   uranus: {
-    promienKm: 25559, od: 37600, dokad: 51700, ...os('uranus'), grubosc: 1500, ziarno: 1781, przodem: 0.1,
+    promienKm: 25559, od: 37600, dokad: 51700, ...os('uranus'), grubosc: 1500, ziarno: 1781, przodem: 0.1, dolot: 'planeta',
     strefy: [
       { nazwa: 'dzeta', od: 37850, dokad: 41350, tau: [0.0012, 0.0022], barwa: [0.17, 0.18, 0.19], zmiennosc: 0.5, bryly: 0 },
-      { nazwa: 'pyl', od: 41350, dokad: 50700, tau: [0.0010, 0.0014], barwa: [0.20, 0.205, 0.21], zmiennosc: 0.4, bryly: 0 },
-      { nazwa: 'epsilon', od: 50700, dokad: 51600, tau: [0.0008, 0.0008], barwa: [0.50, 0.515, 0.53], zmiennosc: 0.15, bryly: 0 }
+      { nazwa: 'pyl', od: 41350, dokad: 50700, tau: [0.0010, 0.0014], barwa: [0.20, 0.205, 0.21], zmiennosc: 0.4, bryly: 0.01 },
+      { nazwa: 'epsilon', od: 50700, dokad: 51600, tau: [0.0008, 0.0008], barwa: [0.50, 0.515, 0.53], zmiennosc: 0.15, bryly: 0.01 }
     ],
     pasma: [
       // 6, 5, 4 | alfa, beta | eta z szerokim pyłem | gamma, delta z towarzyszem | lambda | epsilon

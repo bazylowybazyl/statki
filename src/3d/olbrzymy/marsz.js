@@ -53,7 +53,9 @@ export function poleChmur({ P, u, okno, szum }) {
     const s4 = float(500).toVar();
     If(P.krycie4.greaterThan(0), () => {
       const k = zm('float', smoothstep(0.05, 0.55, C.b.mul(P.krycie4).mul(n1.g.sub(0.5).mul(1.6).add(1))));
-      s4.assign(max(h.sub(mix(P.spod4.sub(1), P.wierzch4.add(drobne.mul(0.8)), k)), P.spod4.sub(h)));
+      // Bez krycia piętro znika: samo „wierzch pod spodem” zostawia w pustce odległość pół kilometra, a wtedy daleki promień dostawał
+      // część barwy chmury, której nie ma, i przy horyzoncie rysował poziomice.
+      s4.assign(max(h.sub(mix(P.spod4.sub(1), P.wierzch4.add(drobne.mul(0.8)), k)), P.spod4.sub(h)).add(odw(smoothstep(0, 0.12, k)).mul(8)));
     });
     return { s1, s2, s3, s4, spod, wierzch, kryte };
   }

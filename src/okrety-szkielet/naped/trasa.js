@@ -170,10 +170,10 @@ export function trasaPodrozy(a, b, kule, przeszkody = []) {
  * Punkt dolotu do ciała `k` od strony punktu `skad` (fizyka): na prostej środek → skad, `odstep` za promieniem
  * omijania (poza kulą, atmosferą i płytą ringu), na wysokości z = 0 (płaszczyzna gry — środek ciała). Pod ringiem
  * w płaszczyźnie gry punkt leży `nadRingiem` metrów nad nią: dolot mija ring górą. Planeta z pierścieniami: punkt widokowy
- * nad oświetloną stroną dysku (`punktNadDyskiem`). Wynik { x, y, z }.
+ * nad oświetloną stroną dysku (`punktNadDyskiem`), a z rzadkimi (`doPlanety`) punkt przy samej planecie. Wynik { x, y, z }.
  */
 export function punktPrzyCiele(k, skad, odstep = TRASA.odstepDolotu) {
-  if (k.dysk) return punktNadDyskiem(k, skad);
+  if (k.dysk && !k.dysk.doPlanety) return punktNadDyskiem(k, skad);
   let ux = skad.x - k.x, uy = skad.y - k.y;
   const l = Math.sqrt(ux * ux + uy * uy);
   if (l > 1e-6) { ux /= l; uy /= l; } else { ux = -1; uy = 0; }

@@ -37,6 +37,6 @@ function lodowy(olbrzym, reszta) {
 export const PRZEPLYWY = {
   jupiter: { model: JUPITER_MODEL, barwa: jupiterFlowDayColor },
   saturn: { model: SATURN_MODEL, barwa: saturnFlowDayColor },
-  uran: lodowy(URAN),
+  uran: lodowy(URAN, { chmury: true }),
   neptun: lodowy(NEPTUN, { chmury: true })
 };

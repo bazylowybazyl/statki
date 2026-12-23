@@ -893,7 +893,7 @@ class DirectPlanet {
         // Neptun: żywa atmosfera z osobną warstwą wysokich chmur (lodowyOlbrzym.js), tylko na mapach z generatora.
         if (name === 'neptune' && maps?.wysokieChmury) this.lodowaAtm = new AtmosferaNeptuna(this, dayTex, loadTex(maps.wysokieChmury));
         // Uran: żywa atmosfera na mapie z generatora (scripts/planety/uran.py, src/data/uranAtmosfera.js).
-        if (name === 'uranus' && maps?.atmosphere) this.lodowaAtm = new UranAtmosfera(this, dayTex);
+        if (name === 'uranus' && maps?.atmosphere) this.lodowaAtm = new UranAtmosfera(this, dayTex, maps.wysokieChmury ? loadTex(maps.wysokieChmury) : null);
         if (this.lodowaAtm && this.data.pierscienie) wpiszCienPierscieni(this.data.pierscienie, this.uniforms);
         const material = this.lodowaAtm ? createLodowyMaterial(this.uniforms) : this.jupiterAtm ? createJupiterSurfaceMaterial(this.uniforms)
             : (this.data.pierscienie ? materialZCieniemPierscieni(this.data.pierscienie, this.uniforms, !!this.saturnAtm)

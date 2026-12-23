@@ -114,10 +114,10 @@ export const PLANETY_LOTU = {
   uranus: {
     nazwa: 'Uran',
     tryby: { uran: 'orbita', uranSol: 'sol' },
-    opcje: [{ wartosc: 'uran', etykieta: 'Uran · start nad ciemną plamą' },
+    opcje: [{ wartosc: 'uran', etykieta: 'Uran · start nad czapą polarną' },
       { wartosc: 'uranSol', etykieta: 'Uran · start przy Ziemi' }],
-    // Plama z 2006 r. (`URAN_ATMOSFERA.vortices`).
-    start: [-24, 29],
+    // Jasny brzeg czapy, nad chmurą metanu „OPAL 2023 C”. Dalej na północ pierścienie chowają się za horyzontem, tu epsilon stoi 10° nad nim.
+    start: [-66, 50.5],
     slonce: [35, 1],
     duzy: true,
     globus: [1800000, 3600000],

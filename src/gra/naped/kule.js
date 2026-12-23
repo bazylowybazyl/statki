@@ -122,7 +122,7 @@ export function odlegloscCelu(c, kule, pas, x, y, z = 0) {
   }
   const k = kule.find((q) => q.id === c.id);
   if (!k) return NaN;
-  if (k.dysk) { const q = punktPrzyCiele(k, { x, y, z }); return Math.hypot(q.x - x, q.y - y, q.z - z); }
+  if (k.dysk && !k.dysk.doPlanety) { const q = punktPrzyCiele(k, { x, y, z }); return Math.hypot(q.x - x, q.y - y, q.z - z); }
   const dx=x-k.x, dy=y-k.y, dz=z-(k.z||0);
   return Math.max(0, Math.sqrt(dx*dx+dy*dy+dz*dz) - (k.id==='planeta21' || k.ladowanie ? k.R : k.rOmin));
 }

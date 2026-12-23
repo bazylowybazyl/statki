@@ -34,7 +34,7 @@ export function pierscienieSwiata(id, x, y, R, sunX, sunY) {
   const w = PIERSCIENIE[id], sx = sunX - x, sy = -(sunY - y), d = Math.sqrt(sx * sx + sy * sy) || 1, b = bazaDysku(w, sx, sy);
   const L = [sx / d, sy / d, 0];
   return { id, x, y: -y, R, od: R * w.od / w.promienKm, dokad: R * w.dokad / w.promienKm, pol: w.grubosc / 2, odlSlonca: d,
-    ziarno: w.ziarno, ...b, L, mu0: L[0] * b.n[0] + L[1] * b.n[1] };
+    ziarno: w.ziarno, doPlanety: w.dolot === 'planeta', ...b, L, mu0: L[0] * b.n[0] + L[1] * b.n[1] };
 }
 
 /** Punkt sceny → układ dysku: out = [u wzdłuż e1, v wzdłuż e2, h nad dyskiem]. Liczby w double. */
