@@ -7,7 +7,6 @@ paths:
   - "src/okrety-szkielet/lotPlanetarny.js"
   - "src/okrety-szkielet/obrotKadluba.js"
   - "src/okrety-szkielet/aerodynamika.js"
-  - "src/okrety-szkielet/oporPowietrza.js"
   - "src/okrety-szkielet/przyziemienie.js"
   - "src/okrety-szkielet/skrzydlaAtlasa.js"
   - "src/okrety-szkielet/wrakPlanety.js"
@@ -19,8 +18,6 @@ paths:
   - "scripts/webgpu/atlas-planeta21.mjs"
   - "scripts/webgpu/atlas-oplyw.js"
   - "tests/atlasSladChmur.test.mjs"
-  - "tests/oporPowietrza.test.mjs"
-  - "scripts/opor-powietrza.mjs"
   - "tests/atlasLadowanie.test.mjs"
   - "tests/atlasAtmosfera3D.test.mjs"
   - "tests/atlasPlaneta21.test.mjs"
@@ -101,7 +98,7 @@ paths:
   Cel Planeta 21 w nawigacji pokazuje wysokość n.p.m. w 3D. Granica omijania rOmin służy wyznaczaniu trasy.
 - `aerodynamika.js` liczy nośność, opór, przeciągnięcie, napór i ochronę klap. Profil gazu i model fali
   `src/game/planeta21/atmosfera.js` są wspólne z Cytadelą. Współczynniki kadłuba i progi szkód są parametrami gry.
-  Opór bryły i ociężałość w gęstym powietrzu dokłada `oporPowietrza.js` (§ „Opór powietrza”).
+  Prędkość ustalona i cięższe manewry w powietrzu: reguła `opor-powietrza`.
 - `przyziemienie.js` mierzy prześwit pod obrysem GLB, na jego skrajach, na klapach i czterech podporach,
   korzysta z tych samych wymiarów co obraz (`skrzydlaAtlasa.js`). Liczy stok i prędkość w punkcie
   kontaktu z obrotem. Przy wodowaniu ogranicza zanurzenie głębokością pod stępką. Fale dotyczą obrazu.
@@ -255,30 +252,6 @@ paths:
   W zwykłym locie i w `--kosmos` pole `seria` to średnie FPS odcinka, `fps` to odczyt chwilowy gry.
   W zatrzymanych kadrach `--chmury` pole `fps` opisuje całą serię. `sync` ma pozostać zerem.
 
-## Opór powietrza (2026-12-23)
-
-- Prośba użytkownika (2026-12-23): „dodaj opór powietrza - statki kosmiczne wolniej latają w atmosferze, ciężej manewrują”.
-  Całość jest w `src/okrety-szkielet/oporPowietrza.js` (czysty), strojenie w `OPOR_POWIETRZA`. Działa z gęstości, więc na każdym ciele
-  z powietrzem bez wpisu na planetę. W próżni (nad 135 km, Merkury, Luna, gryz Ziemi, kosmos) lot jest co do bitu bez oporu.
-- PRĘDKOŚĆ: `oporBryly` dokłada w `oplyw` hamowanie ~ √gęstości · v², większe koło prędkości dźwięku. Ciąg ustala się tam, gdzie opór go
-  zrównoważy: przy gruncie Ziemi W ok. 540 m/s, W + Shift ok. 980 m/s, na 10 km 810 / 1470, od ok. 40 km limity gazu 1550 / 5100.
-  Limity w `lot.js` i `sterPionowy` dalej są dwiema liczbami i wiążą tylko w rzadkim powietrzu. Nie obniżaj ich z wysokością
-  ani nie przycinaj prędkości: za szybki okręt ma zwalniać oporem. Pierwiastek, a nie sama gęstość, daje łagodne hamowanie z orbity
-  od ok. 40 km (w pionowym nurkowaniu do ok. 510 m/s²).
-- KLAPY I CIĄG WSTECZNY: `a.klapy` i `a.rewers` (0…1, brak pola = 0) z migawki strefy zwiększają opór bryły o kilkanaście procent. Główną siłę
-  mają u siebie: klapy w `cd` wzoru `oplyw`, ciąg wsteczny w swoim module. Nie podnoś obu naraz, bo liczyłyby się podwójnie.
-- MANEWRY: `manewryWPowietrzu` po `postawaLotu` (ona co krok ustawia mnożniki od nowa) osłabia moment dysz i Q / E (przy gruncie Ziemi
-  × 0,5) i obniża sufit tempa obrotu (× 0,6). Bardzo gęste powietrze schodzi najniżej do × 0,3. Działają przez `s.obrotPostawa`,
-  `s.obrotMaksPostawa` i `s.bokPowietrza`, więc droga hamowania obrotu i autopilot liczą się z nich same. Bez stabilizacji obrót
-  w powietrzu gaśnie (`s.tlumObrotu`), w próżni trwa.
-- „HAMUJ” (`a.hamuj`) pyta `zdazyStanac`, które wlicza opór rosnący ku ziemi. Bez tego ostrzeżenie świeciłoby od 70 km.
-- PRZEŁĄCZNIK F2 „Opór powietrza” nowy / dawny (`oporPowietrza`, na żywo, `src/gra/planeta21/oporF2.js`, rozkaz workera `opor`,
-  `ScenaSzkieletu.ustawOpor`, przeżywa reset). TYMCZASOWY, czeka na ocenę użytkownika (jak wolno i jak ciężko). Potem wpis,
-  `F.opor`, `p.oporDawny` i wariant dawny znikają.
-- Strojenie sprawdzaj na `supercapital-tn` i `supercapital-mars`: `node scripts/opor-powietrza.mjs [--okret …] [--ciala venus]` (tabela
-  prędkości, zejście, nurkowanie, start, obroty; kilka sekund, bez przeglądarki) i `node --test tests/oporPowietrza.test.mjs`.
-  Liczby przed i po: `docs/nowa-gra/OPOR-powietrza-2026-12-23.md`.
-
 ## Obrót kadłuba z dysz (2026-12-21)
 
 - Prośba użytkownika (2026-12-21): „czy to skręcanie strzałkami jest fizyczne — silnikowe? mam wrażenie, że hardcoded
@@ -345,8 +318,7 @@ paths:
 - PRZEŁĄCZNIK W GRZE (F2, na żywo, moduł napędu `src/gra/naped/modul.js`, rozkaz workera `obrotKadluba({ tryb })`,
   przeżywa reset): „Obrót okrętu (strzałki i A/D)” dysze / dawny (`obrotStrzalek`). TYMCZASOWY — czeka na ocenę użytkownika (wyczucie:
   jak ciężko / szybko), potem dawny tryb znika z gry.
-- LICZBY (budżety, czasy, uszkodzenia, co nie działało): `docs/nowa-gra/OBROT-z-dysz-2026-12-21.md`. Beczka 90° — 2,4 s,
-  dziób 45° — 3,1 s, A/D 90° — 6,75 s.
+- LICZBY: `docs/nowa-gra/OBROT-z-dysz-2026-12-21.md`.
 - Sprawdzenie: `node --test tests/obrotDysz.test.mjs` (budżet z rozstawu i tensora, 2 × bezwładność → √2 × czas,
   stabilizacja trzyma / bez niej obrót trwa — także A/D, uszkodzone i odcięte dysze, bez zasilania, ster dysz i reguła
   obrazu, 60 i 120 Hz, L — przełączanie i migawka do lustra, Home — powrót, przerwania, odmowy), `tests/atlasLadowanie.test.mjs`

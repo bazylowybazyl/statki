@@ -1,7 +1,7 @@
 # Opór powietrza: liczby przed i po (2026-12-23)
 
 Prośba użytkownika: „dodaj opór powietrza - statki kosmiczne wolniej latają w atmosferze, ciężej manewrują”. Stan i zasady: reguła
-`naped-gry`, § „Opór powietrza”. Pomiar: `node scripts/opor-powietrza.mjs` (rdzeń w Node, płaski sztuczny teren, `supercapital-tn`).
+`opor-powietrza`. Pomiar: `node scripts/opor-powietrza.mjs` (rdzeń w Node, płaski sztuczny teren, `supercapital-tn`).
 
 ## Prędkość ustalona na pełnym ciągu, lot na wprost [m/s]
 
