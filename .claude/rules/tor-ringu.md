@@ -67,14 +67,17 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
   skręcenie, krzywizna, pochylenie). Lustro na procesorze to `wygnijPunkt`. Nowa rzecz jadąca po obwodzie dostaje własne miejsce w buforze.
   Na obwodzie nie ma mapy cienia: Słońce liczy się z normalnych, a cień platformy z bryły.
 - RUCH `src/game/tor21/ruch21.js` (czysty): pas ma prędkość zależną od miejsca, a statek — stałą chwilę wjazdu, więc przed miastem sznury same się zagęszczają
-  i nikt na nikogo nie wpada. Gęstość stroi się w `sznury`, tempo w tabelach `V_…`. Statki z lotem jadą 45–62 km/s w pustce, żeby gracz mijał
-  je sekundami. Gorąca pętla (`zbierz`, `ustap`) czyta i pisze tablice, bez obiektów.
+  i nikt na nikogo nie wpada. Gęstość stroi się w `sznury`, tempo w tabelach `V_…`. Statki z lotem jadą 3–8 km/s wolniej od gracza, żeby przez kilka
+  sekund widać było sylwetkę obok, a nie błysk. Gorąca pętla (`zbierz`, `ustap`) czyta i pisze tablice, bez obiektów.
 - USTĘPOWANIE: co trzeci statek z pasa −1550 jedzie pasem gracza i zjeżdża na swój, gdy gracz jest 52–15 km za nim, z bursztynowymi błyskami. Działa, dopóki gracz ma
   pierwszeństwo: pole `priorytet` stanu toru, a bez niego próbny przełącznik F2 „Pierwszeństwo na torze (próba)”. Bez pierwszeństwa gracz jedzie tempem
   ruchu. Zwykły ruch na pasie gracza zaczyna się od przęsła 240, bo wcześniej stoi tam kolejka platform (`rozklad.goscie`, wypełnia ją klej).
 - PUSTY PAS POWROTNY: gracz jedzie nim do 90 km/s, a wielkie okręty 22, więc przed nim nie może być nikogo (`oproznijPowrot`). Statek rozpoznaje się po chwili wjazdu na pas (`WE[3]`),
   więc nikt nie znika ani nie wyskakuje w zasięgu wzroku: pas opróżnia się, gdy gracz jest na łuku ponad 170 km od ringu.
 - DROGĘ PLATFORMY zmienia nie tylko `krok`: kto przesuwa `s` sam (hamowanie), woła `naZwrotnicy`, inaczej okręt mija zwrotnicę prosto mimo podniesionej iglicy.
+- ŚWIATŁA PROWADZĄCE (`prowadzenie` w `rozklad21.js`): bursztynowe lampy na krawędziach szyny obwodu, turkusowe na drodze do miasta, błysk biegnie w stronę jazdy. Wybrany kierunek świeci
+  pełną mocą, drugi słabo. Te same barwy mają linie na czubkach żeber zakrętu (lewa turkusowa, prawa bursztynowa), żeby było widać obrót całej konstrukcji.
+- PRZECHYŁ KAMERY jedzie 11 km za okrętem (`KADR_OBWODU.opoznienie`): okręt kładzie się pierwszy. Na burcie moduł osłabia odbicia kadłuba (`envOdb`), bo pokład patrzy w Słońce.
 - BEZ ROZJAZDÓW ruch jest dawny: dwa pasy, stałe tempo, 16 i 8 statków na 240 km (`PASY_DAWNE`).
 - SILNIKI statków na platformach są zgaszone (użytkownik: „nie uzywamy silnikow statku”): żar dysz gasi eksport `statki_gry.py`.
 - ŁĄCZNICE `src/game/tor21/lacznice21.js` (czyste; lustro `koncepcje/trasa/lacznice.py`, test porównuje liczby): w przęsłach 217, 452 i 575 z dolnego pasa odchodzi ku
@@ -192,6 +195,8 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
   i nic nie liczą (`podMiastem` → `KlockiStoczni3D.przekroj`). Wracają przed nawą, bo jej studnie otwierają się na kanał: żebra nad nimi nie mają płyty dna (`studniaNawy`), a dno daje jednostronna płyta w `kadlubPrzerwy21.js`.
 - TUNEL jest widoczny do ok. 200 km, aż łuk ringu schowa oś za ścianą (`ZASIEG_TUNELU`). Ucięty bliżej miał na końcu czarną dziurę.
 - W tunelu nie ma pyłu kosmicznego (`podDachem`), a na platformie kreski wysokości okrętu.
+- RAMPA W MIEŚCIE B stoi w kanale na 2,7 km wysoko, więc widać ją po przyjeździe z całego kanału, z boku i z góry (użytkownik: „jak sie obroce to tor znika”). Rysuje się dla każdego oka
+  powyżej dna (`E.widacRampe`), a tunel pod dnem tylko tam, gdzie widać go przez otwór rampy albo studnię nawy (`przezOtwor`). `E.naRampie` chowa wyłącznie tor na zewnątrz.
 - OBUDOWA RAMPY w kanale: jej ściany zwrócone ku planecie nie widzą Słońca ani lamp, więc dostają stałe światło odbite
   (`ODBICIE_KANALU` w `materialToru.js`), tylko one. Bez niego grafit jest czarny i wygląda jak szczelina.
 - PUSZCZENIE: okręt schodzi z rampy z dziobem 1,3° w górze. Rdzeń prostuje go kątem zadanym po paraboli (`prostujDziob`) i zeruje pion, bo
