@@ -81,9 +81,9 @@ export function steryZZamiaru(Z, b, kurs, sp, w, dt = DT) {
 
 /**
  * Krok pilota okrętu `ok` (stan AI `A`: zamiar `A.zam`, wejście `A.wej`, stan lotu `A.lot`). lot3d — { granicaZ, poziomuj },
- * zStartu — płaszczyzna startu sceny. Pisze tylko prędkość i ω ciała głównego (jak lot gracza w `ScenaSzkieletu.krok`).
+ * zStartu — płaszczyzna startu sceny, pier — pierścienie planety (przy nich bez granicy wysokości). Pisze tylko prędkość i ω ciała głównego (jak lot gracza w `ScenaSzkieletu.krok`).
  */
-export function krokPilota(ok, A, dt, lot3d, zStartu, wn = null) {
+export function krokPilota(ok, A, dt, lot3d, zStartu, wn = null, pier = null) {
   const m = ok.model, b = m.bodies[0], D = m.D, Z = A.zam, w = A.wej;
   if (b.dead) return;
   const s = A.lot || (A.lot = lotOkretu(ok));
@@ -98,7 +98,7 @@ export function krokPilota(ok, A, dt, lot3d, zStartu, wn = null) {
   krokLotu(s, w, dt);
   b.vel.x = s.vx; b.vel.y = s.vy; b.vel.z = s.vz; b.angVel.z = s.omega;
   const dzS = b.pos.z - (zStartu ?? b.pos.z), G = lot3d.granicaZ;
-  if ((dzS >= G && b.vel.z > 0) || (dzS <= -G && b.vel.z < 0)) { b.vel.z = 0; s.vz = 0; }
+  if (((dzS >= G && b.vel.z > 0) || (dzS <= -G && b.vel.z < 0)) && !pier?.wPoblizu(b.pos)) { b.vel.z = 0; s.vz = 0; }
   // poziomowanie kadłuba (model lotu trzyma okręt w poziomie)
   { const R = D._refreshRot(b), k = lot3d.poziomuj; b.angVel.x = k * R[5]; b.angVel.y = -k * R[2]; }
   // praca dysz (obraz): udziały osi jak stabilizatory

@@ -19,6 +19,7 @@ import { strefaPlanety, resetLotu, orientacjaStartu } from './lotPlanetarny.js';
 import { rozkazLotu } from './aerodynamika.js';
 import { wyrownajKadlub } from './obrotKadluba.js';
 import { rozkazZasilania } from './naped/zasilanie.js';
+import { ustawPierscienie } from './pierscienie/stan.js';
 
 let sc = null;
 const znane = { wolne: new Map(), stan: new Map() };
@@ -36,6 +37,8 @@ function wynikStrzalu(w) {
 const ROZKAZY = {
   // null — żadna planeta nie ma teraz danych terenu (wymiana w locie, `src/gra/planeta21/wymiana.js`)
   planeta21: (k, pole) => { sc.planeta21 = k ? strefaPlanety(k, pole) : null; return true; },
+  // pierścienie planet (obiekty `pierscienieSwiata` w układzie fizyki); pusta lista — brak. Lustro robi to samo w `okrety.js`
+  pierscienie: (lista) => ustawPierscienie(sc, lista),
   steryPlanety: co => !sc.gracz?.zniszczony && rozkazLotu(sc.planeta21, co, sc.lot),
   reset: (o) => { sc.reset(o || {}); return true; },
   // świat okrętów w biegu (`swiat/swiatOkretow.js`) — lustro strony wykonuje to samo z tymi samymi argumentami
@@ -76,13 +79,15 @@ const ROZKAZY = {
   stabilizacja: (wl) => sc.przelaczStabilizacje(wl),
   powrotPlaszczyzny: () => sc.powrotDoPlaszczyzny(),
   taranuj: (v, strona) => sc.taranuj(v, strona),
-  // gracz w miejscu (x, y, z — początek modelu, układ fizyki; kurs yaw), bez prędkości — narzędzia nowej gry (`__gra.ustawGracza`)
-  ustawGracza: (x, y, z, yaw = Math.PI / 2) => {
+  // gracz w miejscu (x, y, z — początek modelu, układ fizyki; kurs yaw) — narzędzia nowej gry (`__gra.ustawGracza`); prędkość
+  // i orientacja (macierz 3 × 3 wierszami) opcjonalne
+  ustawGracza: (x, y, z, yaw = Math.PI / 2, vx = 0, vy = 0, vz = 0, R = null) => {
     if (!sc.gracz) return false;
     resetLotu(sc.planeta21);
     wyrownajKadlub(sc.lot);
     sc.lot.obrotZ = 0;
-    sc.gracz.ustawPoze(x, y, z, yaw, 0, 0, 0, orientacjaStartu(sc.planeta21, x, y, z, yaw));
+    sc.gracz.ustawPoze(x, y, z, yaw, vx, vy, vz, R || orientacjaStartu(sc.planeta21, x, y, z, yaw));
+    if (R) sc.lot.poziomowanie = false;               // zadana orientacja zostaje, zamiast wracać do poziomu
     return true;
   },
   tryb: (t) => { sc.trybTaranu = t === 'bryla' ? 'bryla' : 'okret'; return sc.trybTaranu; },

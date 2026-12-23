@@ -3,6 +3,7 @@
 // dolot  — z 3 promieni od strony Słońca (okolica końca TRAVEL TO), z 6 promieni i zza terminatora
 // blisko — nad miejscem na wprost z wysokości 1, 0,3 i 0,08 promienia (0,07 to granica strefy lotu), do tego widok ku horyzontowi
 // biegun — kamera nad biegunem płn. (v = 1) i nad południkiem zerowym mapy, żeby wyszedł szew albo zmarszczki siatki
+// pierscienie — cały dysk, z boku i znad bieguna; sześć kadrów przesuniętych o ułamek piksela (migotanie cienkich linii)
 // ruch   — pięć zrzutów co 6 s z jednego miejsca
 // czas   — karta na przemian z planetą i bez niej w tym samym kadrze, dolny kwartyl; do porównania inne planety (`--porownaj`)
 // Kod wyjścia 1: błąd strony albo konsoli, pipeline kompilowany w klatce.
@@ -59,6 +60,13 @@ try {
       for(let a=0;a<6.28;a+=0.05){ e._spinY=a; e._orient(null); const w=P.set(-1,0,0).applyQuaternion(e.mesh.quaternion), d=(w.x*${s[0]}+w.y*${s[1]})/${Math.hypot(...s)}; if(d>naj){naj=d;kat=a;} }
       e._spinY=kat; e._orient(null); return e.group.position.clone().set(-1,0,0).applyQuaternion(e.mesh.quaternion).toArray()`);
     await stan(zero, 1.5); await zrzut('32-poludnik-zerowy');
+  }
+  if (wyb.includes('pierscienie')) {
+    await stan(obrot(s, 0.12), 5); await zrzut('50-pierscienie-5R');
+    await stan(obrot(s, -0.9), 3.2, [0, 0, 0.6]); await zrzut('51-pierscienie-bok');
+    await stan(os, 6.5); await zrzut('52-pierscienie-z-bieguna');
+    // migotanie: sześć zrzutów z kamerą przesuniętą o ułamek piksela
+    for (let i = 0; i < 6; i++) { await stan(obrot(s, 0.12 + i * 0.00004), 5); await zrzut(`53-migotanie-${i}`); }
   }
   if (wyb.includes('ruch')) {
     await stan(obrot(s, 0.12), 2.6);

@@ -25,7 +25,7 @@ import { BloomGry } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
 import { BLOOM_DEFAULTS } from '../src/3d/bloomConfig.js';
 import {
-  createJupiterSurfaceMaterial, createSaturnSurfaceMaterial, createUranusSurfaceMaterial, createPlanetAtmosphereMaterial, createPlanetCloudMaterial, createPlanetSurfaceMaterial,
+  createJupiterSurfaceMaterial, createSaturnSurfaceMaterial, createPlanetAtmosphereMaterial, createPlanetCloudMaterial, createPlanetSurfaceMaterial,
   createRingAtmosphereMaterial
 } from '../src/3d/planet3d.assets.tsl.js';
 import { createEarthBiteMesh, earthBiteUniforms, earthBiteVector } from '../src/3d/earthBite3D.js';
@@ -37,7 +37,7 @@ import { SATURN_ATMOSPHERE } from '../src/data/saturnAtmosphere.js';
 import { AtmosferaNeptuna, NEPTUN } from '../src/3d/neptunAtmosfera.js';
 import { NEPTUN_ATMOSFERA } from '../src/data/neptunAtmosfera.js';
 import { createLodowyMaterial } from '../src/3d/lodowyOlbrzym.tsl.js';
-import { URAN_ATM_TUNE, UranAtmosfera } from '../src/3d/uranAtmosfera.js';
+import { URAN, UranAtmosfera } from '../src/3d/uranAtmosfera.js';
 import { URAN_ATMOSFERA } from '../src/data/uranAtmosfera.js';
 import { createMoonSurfaceMaterial, setMoonSunDirection, setMoonSunLight } from '../src/3d/moonSurface.tsl.js';
 import { MOON_MAPS, PLANET_MAPS, SMALL_BODY_MAPS } from '../src/3d/planetMaps.js';
@@ -411,13 +411,13 @@ async function buildBody(id, old) {
     } else if (id === 'saturn' && maps.atmosphere) {
       body.jup = new SaturnAtmosphere({ uniforms: U, isRingAnchored: false }, day);
     } else if (id === 'uranus' && maps.atmosphere) {
-      body.jup = new UranAtmosfera({ uniforms: U }, day);
+      body.jup = new UranAtmosfera({ uniforms: U, group }, day);
     }
     const geo = new THREE.SphereGeometry(1, 256, 128);
     if (id === 'neptune' && maps.wysokieChmury) {
       body.jup = new AtmosferaNeptuna({ uniforms: U, group }, day, await loadTex(maps.wysokieChmury, false));
     }
-    const surf = body.jup ? ({ saturn: createSaturnSurfaceMaterial, uranus: createUranusSurfaceMaterial, neptune: createLodowyMaterial }[id] || createJupiterSurfaceMaterial) : createPlanetSurfaceMaterial;
+    const surf = body.jup ? ({ saturn: createSaturnSurfaceMaterial, uranus: createLodowyMaterial, neptune: createLodowyMaterial }[id] || createJupiterSurfaceMaterial) : createPlanetSurfaceMaterial;
     body.mesh = new THREE.Mesh(geo, surf(U));
     group.add(body.mesh);
     if (!old && maps.pit) {
@@ -955,7 +955,7 @@ window.__planety = {
   ready: () => !!S.current && S.loading === 0,
   // promień kątowy otworu gryzu (rad, średnio po obwodzie) — kadry z bliska w scripts/webgpu/gryz-demo.mjs
   biteScale: () => { let s = 0; for (let i = 0; i < 64; i++) s += earthBiteRimAngle(i / 64 * Math.PI * 2, EARTH_BITE, BITE_B); return s / 64; },
-  tune: { jupiter: JUPITER_ATM_TUNE, saturn: SATURN_ATM_TUNE, uranus: URAN_ATM_TUNE, neptune: NEPTUN.nastawy }
+  tune: { jupiter: JUPITER_ATM_TUNE, saturn: SATURN_ATM_TUNE, uranus: URAN.nastawy, neptune: NEPTUN.nastawy }
 };
 
 if (MOON_MAPS.moon && !MOON_MAPS.moon.night) showError('planetMaps.js wczytało STARE mapy (localStorage sc_planet_maps = "stare") — przycisk NOWE pokaże też dawne mapy.');

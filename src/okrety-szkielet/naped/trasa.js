@@ -13,6 +13,8 @@
 // + zapas — liczy strona, `src/gra/naped/kule.js`) }.
 // ============================================================
 
+import { dyskTrasy, pozaZasiegiem, promienDoDysku, punktNadDyskiem, trasaPrzyDysku, zasiegDysku } from './dysk.js';
+
 /** Strojenie trasy. */
 export const TRASA = Object.freeze({
   /** [j.] odstęp punktu dolotu od promienia omijania ciała (tarcza w kadrze, poza płytą ringu) */
@@ -148,19 +150,30 @@ export function trasaWolna(a, punkty, kule) {
 /**
  * Kule dla trasy a → b. Planeta z ringiem w płaszczyźnie gry (`ringZew` — promień za jego brzegiem) rośnie do tego
  * brzegu, gdy trasa zaczyna się i kończy poza ringiem, więc skok nie idzie przez miasto. Trasa z ringu albo spod niego
- * omija samą planetę.
+ * omija samą planetę. Tak samo planeta z pierścieniami (`dysk`): trasa obok omija cały dysk.
  */
 export function kuleTrasy(kule, a, b) {
   const poza = (p, k) => (p.x - k.x) ** 2 + (p.y - k.y) ** 2 + ((p.z || 0) - (k.z || 0)) ** 2 > k.ringZew ** 2;
-  return kule.map((k) => (k.ringZew > 0 && poza(a, k) && poza(b, k) ? { ...k, rOmin: k.ringZew } : k));
+  return kule.map((k) => (k.ringZew > 0 && poza(a, k) && poza(b, k) ? { ...k, rOmin: k.ringZew }
+    : k.dysk && pozaZasiegiem(a, b, k) ? { ...k, rOmin: zasiegDysku(k) } : k));
+}
+
+/** Trasa podróży a → b: omija ciała, ringi, pierścienie planet i okręty sceny (`przeszkody`). */
+export function trasaPodrozy(a, b, kule, przeszkody = []) {
+  const K = kuleTrasy(kule, a, b), k = dyskTrasy(a, b, kule);
+  if (!k) return planujTrase(a, b, K.concat(przeszkody));
+  const zDyskiem = K.map((q) => (q.id === k.id ? { ...q, rOmin: zasiegDysku(k) } : q)).concat(przeszkody), bez = K.concat(przeszkody);
+  return trasaPrzyDysku(a, b, k, (p, q, duza) => planujTrase(p, q, duza ? zDyskiem : bez));
 }
 
 /**
  * Punkt dolotu do ciała `k` od strony punktu `skad` (fizyka): na prostej środek → skad, `odstep` za promieniem
  * omijania (poza kulą, atmosferą i płytą ringu), na wysokości z = 0 (płaszczyzna gry — środek ciała). Pod ringiem
- * w płaszczyźnie gry punkt leży `nadRingiem` metrów nad nią: dolot mija ring górą. Wynik { x, y, z }.
+ * w płaszczyźnie gry punkt leży `nadRingiem` metrów nad nią: dolot mija ring górą. Planeta z pierścieniami: punkt widokowy
+ * nad oświetloną stroną dysku (`punktNadDyskiem`). Wynik { x, y, z }.
  */
 export function punktPrzyCiele(k, skad, odstep = TRASA.odstepDolotu) {
+  if (k.dysk) return punktNadDyskiem(k, skad);
   let ux = skad.x - k.x, uy = skad.y - k.y;
   const l = Math.sqrt(ux * ux + uy * uy);
   if (l > 1e-6) { ux /= l; uy /= l; } else { ux = -1; uy = 0; }
@@ -188,10 +201,11 @@ function tKuli(px, py, pz, dx, dy, dz, r) {
  * Odległość wzdłuż promienia (o, kierunek d jednostkowy, 3D) do pierwszego wejścia w strefę omijania którejś kuli
  * → { t, kula } (Infinity — brak). Okręt stojący już w strefie ZAPASU kuli (między bryłą a promieniem omijania — np.
  * start przy ringu Ziemi) blokuje tylko promień, który trafia w samą bryłę (kula z atmosferą albo płyta ringu): t = 0;
- * wylot w bok i na zewnątrz jest wolny.
+ * wylot w bok i na zewnątrz jest wolny. Pierścienie planety (`k.dysk`) liczą się osobno: `out.dysk` — to one są najbliżej,
+ * `out.wyjscie` — start jest wewnątrz nich i trzeba dolecieć co najmniej tyle.
  */
 export function promienDoKuli(ox, oy, oz, dx, dy, dz, kule, out = { t: Infinity, kula: null }) {
-  out.t = Infinity; out.kula = null;
+  out.t = Infinity; out.kula = null; out.dysk = false; out.wyjscie = 0;
   for (const k of kule) {
     const r = k.rOmin;
     if (!(r > 0)) continue;
@@ -200,7 +214,11 @@ export function promienDoKuli(ox, oy, oz, dx, dy, dz, kule, out = { t: Infinity,
     let t;
     if (d2 <= r * r) t = tKuli(px, py, pz, dx, dy, dz, promienBryly(k)) < Infinity ? 0 : Infinity;
     else t = tKuli(px, py, pz, dx, dy, dz, r);
-    if (t < out.t) { out.t = t; out.kula = k; }
+    if (t < out.t) { out.t = t; out.kula = k; out.dysk = false; }
+    if (k.dysk) {
+      const td = promienDoDysku(k, px, py, pz, dx, dy, dz, out);
+      if (td < out.t) { out.t = td; out.kula = k; out.dysk = true; }
+    }
   }
   return out;
 }

@@ -307,7 +307,7 @@ export class Walka {
     this.licz = { strzaly: 0, trafienia: 0, pudla: 0, msKrok: 0, msMax: 0, testyOkretow: 0, promienie: 0, msPromienie: 0, wlasnyTor: 0, torTesty: 0,
       trafieniaTarcz: 0, testyTarcz: 0, msTarcze: 0, zestrzelone: 0, pdStrzaly: 0, pdTrafienia: 0, pdLimit: 0, pdWlasnyTor: 0, pdLinia: 0,
       // los rakiet (narzędzia: salwa policzona do końca — wystrzelone = zestrzelone + kadłub + tarcza + próżnia + koniec życia)
-      rakWystrzelone: 0, rakKadlub: 0, rakTarcza: 0, rakProznia: 0, rakKoniec: 0, rakObok: 0, rakRozdzielone: 0, rakWoda: 0, woda: 0,
+      rakWystrzelone: 0, rakKadlub: 0, rakTarcza: 0, rakProznia: 0, rakKoniec: 0, rakObok: 0, rakRozdzielone: 0, rakWoda: 0, woda: 0, bryly: 0,
       maszynySpodPola: 0, maszynyPrzezDziure: 0, maszynyBezPola: 0 };
   }
 
@@ -737,6 +737,13 @@ export class Walka {
       if (traf) { const u = traf.t / len; if (u < bestU) { bestU = u; best = traf; bestOk = ok; bestT = null; bestPole = spodPola; } }
     }
     if (t0 >= 0) this.licz.msPromienie += performance.now() - t0;
+    // bryła lodu w pierścieniu planety bliżej niż okręt zabiera pocisk (`pierscienie/stan.js`)
+    const PR = this.sc.pierscienie;
+    if (PR) {
+      const S = PR.seg;
+      S[0] = ax; S[1] = ay; S[2] = az; S[3] = bx; S[4] = by; S[5] = bz;
+      if (PR.odcinek(this, i, bestU, bronOkretu(ID_BRONI[this.bron[i]]))) { this.licz.bryly++; return true; }
+    }
     // pocisk maszyny w kadłub okrętu z polem: 1 — początek odcinka już w polu (spod pola), 2 — przez dziurę pola
     if (best && bestT === null && stM >= 0) { if (bestPole === 1) this.licz.maszynySpodPola++; else if (bestPole === 2) this.licz.maszynyPrzezDziure++; else this.licz.maszynyBezPola++; }
     if (bestT) {

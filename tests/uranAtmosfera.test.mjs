@@ -1,18 +1,21 @@
-// Żywa atmosfera Urana (src/3d/uranAtmosfera.js, detalPasow.tsl.js, tempoPasow.js, osPlanety.js): wiatr z obserwacji, pasy i czapy,
-// oś 98° względem Słońca, tempo z wysokości, WGSL budowany w Node (bez GPU), wpięcie w grę i dane wspólne z generatorem mapy.
+// Uran na grafie lodowych olbrzymów (src/3d/uranAtmosfera.js, lodowyOlbrzym*.js, detalPasow.tsl.js, osPlanety.js): wiatr z obserwacji,
+// pasy i czapy, oś 98° względem Słońca, pierścienie w równiku, WGSL w Node (bez GPU), wpięcie w grę i dane wspólne z generatorem mapy.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import * as THREE from 'three/webgpu';
-import { URAN_MODEL, URAN_BAND_CAP, URAN_VORTEX_CAP, URAN_ATM_TUNE, UranAtmosfera, uranZonalWind } from '../src/3d/uranAtmosfera.js';
-import { URAN_UNIFORM_KEYS } from '../src/3d/uranAtmosfera.tsl.js';
+import { URAN, UranAtmosfera, uranZonalWind } from '../src/3d/uranAtmosfera.js';
+import { AtmosferaNeptuna, NEPTUN } from '../src/3d/neptunAtmosfera.js';
+import { LODOWY_CZAPY, LODOWY_DANE, LODOWY_PASY, LODOWY_UNIFORMY, LODOWY_WIRY } from '../src/3d/lodowyOlbrzym.js';
+import { createLodowyMaterial } from '../src/3d/lodowyOlbrzym.tsl.js';
+import { wpiszCienPierscieni } from '../src/3d/pierscienie/planetaZPierscieniami.js';
+import { bazaDysku, pierscienieSwiata, profilPlanety } from '../src/game/pierscienie/uklad.js';
+import { krycieW } from '../src/game/pierscienie/profil.js';
+import { PIERSCIENIE } from '../src/data/pierscienie.js';
 import { URAN_ATMOSFERA as UA } from '../src/data/uranAtmosfera.js';
 import { bandIndex } from '../src/3d/gasGiantAtmosphere.js';
-import { tempoZWysokosci } from '../src/3d/tempoPasow.js';
 import { OSIE_PLANET, osPlanety } from '../src/data/osiePlanet.js';
 import { kwaternionOsi } from '../src/3d/osPlanety.js';
-import { PLANET_GRAPH_KEYS, PLANET_MATERIAL_NAMES, createSaturnSurfaceMaterial, createUranusSurfaceMaterial } from '../src/3d/planet3d.assets.tsl.js';
-import { SaturnAtmosphere } from '../src/3d/saturnAtmosphere.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const canvas = { width: 1, height: 1, style: {}, addEventListener() {}, removeEventListener() {}, getContext() { return null; } };
@@ -53,15 +56,18 @@ test('wiatr z obserwacji: na równiku pod obrót, szczyt ok. 260 m/s przy 56° N
 });
 
 test('pasy: ciągłe od bieguna do bieguna, mieszczą się w buforze, wiry w pasach o stałej prędkości, czapa jedzie z pasem obok', () => {
-  const s = URAN_MODEL.segments;
-  assert.ok(s.length <= URAN_BAND_CAP, `${s.length}`);
+  const s = URAN.model.segments;
+  assert.ok(s.length <= LODOWY_PASY, `${s.length}`);
   assert.equal(s[0].lo, -90); assert.equal(s.at(-1).hi, 90);
   for (let i = 1; i < s.length; i++) assert.ok(Math.abs(s[i].lo - s[i - 1].hi) < 1e-9);
-  assert.ok(UA.vortices.length <= URAN_VORTEX_CAP);
+  assert.ok(UA.vortices.length <= LODOWY_WIRY);
   for (const v of UA.vortices) assert.ok(s[bandIndex(s, v.lat)].plateau, v.id);
-  const pas = s[bandIndex(s, UA.poles.north.cap - 1)].omega * 2 * Math.PI, czapa = URAN_MODEL.poleCoreOmega('north');
+  const pas = s[bandIndex(s, UA.poles.north.cap - 1)].omega * 2 * Math.PI, czapa = URAN.model.poleCoreOmega('north');
   assert.ok(Math.abs(czapa / pas - 1) < 0.12, `czapa ${czapa}, pas ${pas}`);
-  assert.equal(URAN_ATM_TUNE.vortexSpeed * URAN_ATM_TUNE.poleSpeed, 1);
+  assert.equal(URAN.nastawy.vortexSpeed * URAN.nastawy.poleSpeed, 1);
+  // czapa z danych = czapa grafu, a sztywność (0,6 jądra) obejmuje ją całą
+  assert.equal(UA.poles.north.cap, LODOWY_CZAPY.north.cap);
+  assert.ok(LODOWY_CZAPY.north.core * 0.6 >= 90 - LODOWY_CZAPY.north.cap);
 });
 
 test('oś 98°: leży prawie w płaszczyźnie gry, czapa płn. oświetlona, obraz z dolotu ten sam dla każdego miejsca na orbicie', () => {
@@ -80,34 +86,43 @@ test('oś 98°: leży prawie w płaszczyźnie gry, czapa płn. oświetlona, obra
   assert.equal(osPlanety('jupiter', 1, 0), null);
 });
 
-test('tempo: pełne z daleka, przy chmurach maleje z wysokością, bez pozycji kamery 1', () => {
-  const s = V3(1e9, 0, 0), R = 1e7, z = (h) => tempoZWysokosci({ position: V3(1e9 + R * (1 + h), 0, 0) }, s, R);
-  assert.equal(z(5), 1);
-  assert.ok(z(0.07) < 0.06 && z(0.07) > 0.03);
-  assert.ok(z(0) > 0 && z(0.001) <= z(0.01));
-  assert.equal(tempoZWysokosci({ zoom: 2 }, s, R), 1); assert.equal(tempoZWysokosci(null, s, R), 1);
+test('graf „lodowy” wspólny z Neptunem: te same węzły, różne dane; detal 3D i cień pierścieni w kodzie, limity karty', () => {
+  const u = planeta(UranAtmosfera), n = planeta(AtmosferaNeptuna);
+  for (const p of [u, n]) for (const k of [...Object.keys(LODOWY_UNIFORMY), ...Object.values(LODOWY_DANE), 'pierscienTexture']) assert.ok(k in p.uniforms, k);
+  const mu = createLodowyMaterial(u.uniforms), mn = createLodowyMaterial(n.uniforms);
+  assert.equal(mu.fragmentNode, mn.fragmentNode);
+  assert.equal(u.uniforms.uLodCzapy.value.z, 1); assert.equal(n.uniforms.uLodCzapy.value.z, 0);
+  assert.ok(u.uniforms.uPasDetal.value.x > 0 && u.uniforms.uLodDetal.value.x === 0 && u.uniforms.uLodChmury.value.w === 0);
+  assert.ok(Math.abs(u.uniforms.uLodCzapy.value.x / URAN.model.poleCoreOmega('north') - 1) < 1e-9);
+  assert.equal(n.uniforms.uPierscien.value.w, 0);
+  const f = buildWGSL(mu);
+  assert.ok((f.match(/var<uniform>/g) || []).length <= 12);
+  assert.ok((f.match(/var \w+ : texture_/g) || []).length <= 16, 'tekstury na etap');
+  // Neptun trzyma pasy pod wysokimi chmurami do 74° N jak dotąd
+  assert.equal(NEPTUN.model.segments.at(-1).lo, 74);
 });
 
-test('WGSL: detal tylko u Urana, bufory w limicie, próbki mapy z gradientem, Saturn bez zmian w kluczach', () => {
-  const p = planeta(UranAtmosfera);
-  for (const k of PLANET_GRAPH_KEYS.uranus) assert.ok(k in p.uniforms, k);
-  assert.deepEqual(Object.keys(URAN_UNIFORM_KEYS).filter((k) => !(k in URAN_MODEL.uniformKeys)), ['uPasDetal', 'uPasDetalB']);
-  const m = createUranusSurfaceMaterial(p.uniforms), f = buildWGSL(m);
-  assert.equal(m.name, PLANET_MATERIAL_NAMES.uranus);
-  assert.match(f, /uranPasy/); assert.match(f, /uranWiry/);
-  assert.ok((f.match(/var<uniform>/g) || []).length <= 4);
-  assert.equal([...f.matchAll(/textureSampleGrad\(/g)].length, 24);   // Saturn 12, tu druga próbka ku Słońcu (rzeźba)
-  const main = f.slice(f.indexOf('fn main'));
-  const l = main.match(/(\w+) = vPasLocal;/)[1];
-  assert.ok(main.indexOf(`dpdx( ${l} )`) > 0 && main.indexOf(`dpdx( ${l} )`) < main.indexOf('for ('), 'pochodne przed pętlami');
-  const s = planeta(SaturnAtmosphere), g = buildWGSL(createSaturnSurfaceMaterial(s.uniforms));
-  assert.doesNotMatch(g, /uPasDetal|vPasLocal|uran/);
+test('pierścienie: w równiku Urana, z jedną osią w danych; epsilon na 51 149 km najszerszy i najjaśniejszy, reszta cienka i ciemna', () => {
+  const w = PIERSCIENIE.uranus, P = pierscienieSwiata('uranus', 4e9, -2e9, 1.01e7, 0, 0), os = osPlanety('uranus', -4e9, -2e9);
+  P.n.forEach((v, i) => assert.ok(Math.abs(v - os[i]) < 1e-9, 'biegun dysku = oś planety'));
+  assert.ok(Math.abs(bazaDysku(w, 1, 0).n[2] - Math.cos(97.8 * Math.PI / 180)) < 1e-12);
+  const p = profilPlanety('uranus'), R = w.promienKm, jasnosc = (km) => { const i = Math.round((km / R - p.od) / (p.dokad - p.od) * p.n - 0.5); return p.krycie[i] * p.barwa[i * 3 + 1]; };
+  const eps = w.pasma.at(-1);
+  assert.equal(eps[0], 51149);
+  for (const [km, szer] of w.pasma.slice(0, -1)) {
+    assert.ok(szer < eps[1] && jasnosc(km) > 0, `${km}`);
+    assert.ok(jasnosc(eps[0]) > 3 * jasnosc(km), `epsilon jaśniejszy od ${km}`);
+  }
+  assert.ok(krycieW(p, 44000 / R) < 0.005 && krycieW(p, 49300 / R) < 0.005, 'między pierścieniami prawie pusto');
+  assert.ok(P.od > P.R * 1.4 && P.dokad < P.R * 2.05);
+  const c = uniformy(); wpiszCienPierscieni(P, c);
+  assert.ok(c.uPierscien.value.w > 0.9 && c.pierscienTexture.value.isTexture);
 });
 
 test('wpięcie: mapa z generatora, zegar w _spin, generator czyta te same dane', () => {
   const src = read('src/3d/planet3d.assets.js');
-  assert.match(src, /if \(name === 'uranus' && maps\?\.atmosphere\) this\.uranAtm = new UranAtmosfera\(this, dayTex\);/);
-  assert.match(src, /_spin\(dt\) \{[\s\S]*?if \(this\.uranAtm\) this\.uranAtm\.step\(\);[\s\S]*?\n {4}\}/);
+  assert.match(src, /if \(name === 'uranus' && maps\?\.atmosphere\) this\.lodowaAtm = new UranAtmosfera\(this, dayTex\);/);
+  assert.match(src, /_spin\(dt\) \{[\s\S]*?if \(this\.lodowaAtm\) this\.lodowaAtm\.step\(\);[\s\S]*?\n {4}\}/);
   const m = read('src/3d/planetMaps.js').match(/uranus: \{ day: '([^']+)', atmosphere: true/);
   assert.ok(m && existsSync(new URL(`../public/${m[1]}`, import.meta.url)), m?.[1]);
   assert.match(read('scripts/planety/uran.py'), /'uranAtmosfera\.js'\), 'URAN_ATM'\)/);
