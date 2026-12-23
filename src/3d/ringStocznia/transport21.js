@@ -6,6 +6,7 @@ import * as T from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, clamp, cross, dot, float, fwidth, length, max, mix, normalGeometry, normalize,
   positionGeometry, pow, smoothstep, step, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { PLAN_TN, wPorcie21, zgiecie21 } from '../../game/ringStocznia/dzielnice21.js';
+import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { kmFali21, falaAut21, stanSwiatel21, kmEkspresu21, numerKm, punktSzyny21, lukPociagu21 } from '../../game/ringStocznia/ruchUlic21.js';
 import { partia21, ustawOsie21 } from './daneDzielnic21.js';
 import { swiatlaAut21, ustawOprawy21 } from './oprawy21.js';
@@ -330,8 +331,27 @@ export function zasiegDrogi21(r,j) {
   return (r[j+10]&1)?19100:pas===11?3410:pas>=10?5290:7720;
 }
 
+// Odcinki ulic wzdłuż ringu przy przerwie na tor szybkiego ruchu: środek i połowa rozpiętości razem ze skosami jezdni [m od
+// początku okresu]. Odcinek przecięty krawędzią miasta znika cały, a z nim latarnie, sygnalizatory, piesi i jadące po nim auta.
+function rozpietosciUlic(r,skala) {
+  const w=new Float32Array(r.length/6);
+  for(let j=0;j<r.length;j+=12) {
+    const kat=Math.atan2(r[j+4]-r[j+1],r[j+3]-r[j]);
+    let lo=Infinity, hi=-Infinity;
+    for(let m=0;m<2;m++) {
+      const s=r[j+3*m]*skala, a=r[j+6+m], e=modul(Math.cos(a))*r[j+8]/2/wieksza(.68,sin(a-kat))+1;
+      lo=Math.min(lo,s-e); hi=wieksza(hi,s+e);
+    }
+    w[j/6]=(lo+hi)/2; w[j/6+1]=(hi-lo)/2;
+  }
+  return w;
+}
+
 export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
   const { drogi:r,ciagi,ulice,kolej,swiatla }=dane;
+  const rozpietosc=o.przerwa ? rozpietosciUlic(r,u.skala) : null;
+  // `pocz` — początek okresu planu na łuku (dach tarasu ma własny).
+  const uciety=(pocz,j)=>rozpietosc!==null && wPrzerwie21(o,pocz+rozpietosc[j/6],rozpietosc[j/6+1]);
   const kolebka=partia21('Świetliki',dachTorow(),materialJezdni(L,dane.mapa,true),784,['drogaA','drogaB','lewaA','lewaB']);
   kolebka.mesh.material.name='Terra Nova / szlak pod szkłem';
   kolebka.mesh.material.side=T.DoubleSide;
@@ -396,7 +416,7 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
       const pas=r[j+9], most=r[j+10]&1, leg=(r[j+10]&2) && !kolej.podstawa[j/12];
       const t=(r[j+1]+r[j+4])/2;
       const mala=pas>=10;
-      if (wPorcie21(o,s,t,52)) continue;
+      if (wPorcie21(o,s,t,52) || uciety(k*u.okres,j)) continue;
       const id=adres(k,dane.n+j/12);
       if (!montaz.obecny(id)) continue;
       rama.punkt(s,t,5,p);
@@ -568,7 +588,7 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
         const cykl=j-kursy*floor(j/kursy);
         const los=Math.imul(cykl*19+kierunek,0x6bb9837b)>>>0;
         const s=j*dystans+odjazd+((los>>>13)%37-18);
-        if(wPorcie21(o,s,0,9)) continue;
+        if(wPorcie21(o,s,0,9) || wPrzerwie21(o,s,20)) continue;   // plama reflektorów sięga 17 m przed auto
         if(urwane && !montaz.obecny(montaz.adres(floor(s/o.krok),montaz.pola.pasaz))) continue;
         rama.punkt(s,-64+5.1*kierunek,.74,q,kierunek>0?0:PI);
         if((q.x-oko.x)**2+(q.y-oko.y)**2+(q.z-oko.z)**2<4030**2)
@@ -595,7 +615,8 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
           const ziarno=Math.imul(indeks-n*floor(indeks/n)+i*1303,0x1b873593)>>>0;
           const los=(ziarno^(ziarno>>>7))>>>0;
           let m=fala?kmFali21(fala,j,takt):baza+j*odstep+(nr===1?0:((los%421)/1000-.21)*odstep);
-          if (nr===1) m=kmEkspresu21(kolej,faza+j*rozstawCzasu);
+          // AGENT: „+” jest potrzebny. Bez niego V8 nie wie, że wynik to liczba, i trzyma `m` na stercie dla każdego pojazdu: 280 KB śmieci na klatkę i zacięcia po 40 ms.
+          if (nr===1) m=+kmEkspresu21(kolej,faza+j*rozstawCzasu);
           if (m<0) m+=trasa.dl;
           if (m>=trasa.dl) m-=trasa.dl;
           // Pierwszy test w kilometrażu, zanim ustalimy dokładne przęsło.
@@ -606,6 +627,8 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
           const ds=r[g+3]-r[g], dt=r[g+4]-r[g+1];
           const s=u0+u.skala*(r[g]+ds*f-dt*y/dl), t=r[g+1]+dt*f+ds*y/dl;
           if (modul(s-sOka)>zasieg || wPorcie21(o,s,t,51)) continue;
+          // skład ma 147 m i nie może stać na brakującym przęśle
+          if (rozpietosc!==null && (uciety(u0,g) || (nr===1 && wPrzerwie21(o,s,160)))) continue;
           if (odcinekPoza(k,g,u0,oko,zasieg,360)) continue;
           const h=r[g+2]+f*(r[g+5]-r[g+2])+(nr<=1?.16:nr===9?(r[g+10]&1)?.19:.49:.47)
             +(nr===1 ? 0 : podniesienie(krzywiznaOdcinka(u,u0+u.skala*r[g+11],r[g+1],r[g+4]),r[g+1],r[g+4],f));
@@ -639,5 +662,5 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
     stan.aut=auta.n;
     stan.pociagow=blisko.n+daleko.n;
   }
-  return {drogi,ruch,jezdnia,odnoga,kolebka,latarnie,semafory,odnow,zatwierdz,przesun,flota,restart(){poczatek=null;}};
+  return {drogi,ruch,uciety,jezdnia,odnoga,kolebka,latarnie,semafory,odnow,zatwierdz,przesun,flota,restart(){poczatek=null;}};
 }

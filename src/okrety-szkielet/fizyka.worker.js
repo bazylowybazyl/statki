@@ -15,6 +15,7 @@ import { buforyWalki } from './walka/migawkaWalki.js';
 import { buforyMysliwcow } from './mysliwce/mysliwce.js';
 // AGENT (krok 2 — napęd): automat napędu gracza żyje tylko w workerze (stan na stronę — pole `naped` pakietu kroku)
 import { utworzNapedSceny } from './naped/wpiecie.js';
+import { blokadaToru, rozkazToru } from './naped/tor.js';
 import { strefaPlanety, resetLotu, orientacjaStartu } from './lotPlanetarny.js';
 import { rozkazLotu } from './aerodynamika.js';
 import { wyrownajKadlub } from './obrotKadluba.js';
@@ -106,8 +107,12 @@ const ROZKAZY = {
     const p = sc.planeta21;
     if (p?.aktywna && p.stan.h < p.k.minSkok && (nazwa === 'lec' || nazwa === 'warp' || nazwa === 'hiper'))
       return sc.naped?._zglos('Wznieś się na ' + p.k.minSkok / 1000 + ' km, aby użyć napędu podróżnego');
+    const tor = blokadaToru(sc, nazwa);
+    if (tor) return sc.naped?._zglos(tor);
     return sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null;
   },
+  // tor szybkiego ruchu (`naped/tor.js`): 'trasa' (dane z `daneToru` albo null), 'start', 'jedz', 'przerwij' → { ok, powod? }
+  tor: (nazwa, dane) => rozkazToru(sc, nazwa, dane),
   zasilanie: (co, wl, id) => rozkazZasilania(sc, co, wl, id),
   // AGENT (krok 5 — AI): rozkazy AI okrętów (`ai/ai.js`: wlacz, wszystkie, kukly, ustawienia, strona)
   ai: (nazwa, ...a) => sc.ai.rozkaz(nazwa, ...a),

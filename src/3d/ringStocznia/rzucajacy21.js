@@ -15,6 +15,7 @@ import { If, cross, floor, fract, instanceIndex, select, storage, uint, uniform,
 import katalog from '../haloRing/terraNova/katalog.json' with { type: 'json' };
 import { POCZATKI, TROJKATY } from '../haloRing/terraNova/modele.js';
 import { PLAN_TN as P, pasmo21, przekrojMiasta21, typWiezy21, wPorcie21, zgiecie21 } from '../../game/ringStocznia/dzielnice21.js';
+import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { scalZakresy, zbierzZakres, zbierzZakresy } from '../zakresyWysylki.js';
 import { ramaMiasta21 } from './daneDzielnic21.js';
 
@@ -83,7 +84,8 @@ export function stoi21({ domy: d, orbita: o, u }) {
       return !wPorcie21(o, s, t, palac ? 905 : skwer ? 230 : 125) && !przejscie(s, t, skwer ? 223 : 138);
     }
     if (wPorcie21(o, s, t, d[j + 4] * .55) || przejscie(s, t, d[j + 4] * .56)) return false;
-    return true;
+    // Połowa rozpiętości wzdłuż ringu razem z obrotem (`obrysyDzialek`): dom na krawędzi przerwy znika w całości.
+    return !o.przerwa || !wPrzerwie21(o, s, abs(cos(d[j + 2])) * d[j + 4] * .5 + abs(sin(d[j + 2])) * d[j + 5] * .5 + .5);
   };
 }
 

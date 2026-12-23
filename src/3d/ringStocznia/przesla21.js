@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, fract, max, mix, normalGeometry, normalize,
   positionGeometry, pow, sin, smoothstep, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
-import { swiatloPortu } from '../swiatloKanalu.js';
+import { swiatloPortu, ustawPrzerweKanalu } from '../swiatloKanalu.js';
 import { mapaBiurTN, biuraTN } from './biuraTN.js';
 import { swiatloRingu } from './swiatloRingu.js';
 import { blachaTN } from './mapyStoczni.js';
@@ -16,6 +16,8 @@ import { poleBramy21 } from '../../game/ringStocznia/bramy21.js';
 import { numeryBram21 } from './tabliceBram21.js';
 import { zakladOrbity21 } from '../../game/ringStocznia/orbita21.js';
 import { wPorcie21 } from '../../game/ringStocznia/dzielnice21.js';
+import { sektorWPrzerwie21 } from '../../game/tor21/przerwa21.js';
+import { otworRampy21, studniaNawy } from '../../game/ringStocznia/krawedziePrzerwy21.js';
 import { wczytajTabor21 } from './tabor21.js';
 
 const PI = Math.PI;
@@ -144,6 +146,7 @@ function materialTarasow(slonce,arkusz,biura,zegar=null,prog=null) {
 }
 
 export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null, czytajStatek) {
+  ustawPrzerweKanalu(uklad.droga.orbita);   // przed budową materiałów: lampy kanału nie świecą tam, gdzie kanału nie ma
   async function kit() {
     if (!bufor) {
       const res = await fetch(new URL('../../../assets/terra-nova/orbita-21.glb', import.meta.url));
@@ -183,6 +186,27 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     partie[nazwa] = { mesh, bufor, adresy, ile: 0 };
     siatki.push(mesh);
     model.material.dispose();
+  }
+  // Żebra nad rampą toru szybkiego ruchu i nad studniami jego nawy nie mają płyty dna: te same wierzchołki, indeksy bez trójkątów leżących w otworze kadłuba.
+  const rampa=uklad.droga.orbita.przerwa ? otworRampy21(uklad.droga.orbita) : null;
+  if(rampa) for(const nazwa of ['Pylon','Pylon-M','Pylon-LOD']) {
+    const wzor=partie[nazwa].mesh.geometry, z=wzor.attributes.position, ix=wzor.index, g=new THREE.InstancedBufferGeometry(), zostaje=[];
+    for(let i=0;i<ix.count;i+=3) {
+      const v=[ix.getX(i),ix.getX(i+1),ix.getX(i+2)];
+      if(v.some(j=>z.getZ(j)>-2600)) zostaje.push(...v);
+    }
+    g.setIndex(zostaje);
+    for(const k of ['position','normal','color']) g.setAttribute(k,wzor.attributes[k]);
+    const bufor=new THREE.InstancedBufferAttribute(new Float32Array(64*4),4), adresy=new Uint32Array(64);
+    g.setAttribute('osadzenie',bufor);
+    g.boundingSphere=wzor.boundingSphere;
+    g.instanceCount=0;
+    const mesh=new THREE.Mesh(g,material);
+    mesh.name='RingStocznia:21:'+nazwa+'-Rampa';
+    mesh.frustumCulled=false;
+    mesh.userData.adresyTN=adresy;
+    partie[nazwa+'-Rampa']={mesh,bufor,adresy,ile:0};
+    siatki.push(mesh);
   }
   const ekrany=numeryBram21(material,uklad.droga.orbita);
   siatki.push(fracht.mesh, ...tabor.siatki, ...ekrany.siatki, ...miasto.siatki);
@@ -225,6 +249,7 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     for (let q = 0; q <= 2 * ZASIEG_PRZESEL; q++) {
       const j = q & 1 ? -((q + 1) >> 1) : q >> 1;
       const k = sektor + j;
+      if (sektorWPrzerwie21(o, k)) continue;   // odkryty tor zamiast miasta
       const i = k - o.liczba * Math.floor(k / o.liczba + .5);
       const podstawa = montaz.adres(i, 0);
       const s = (i + .5) * o.krok, od = Math.abs(j);
@@ -242,6 +267,11 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
           const prog = hala || Math.abs(t-o.hala)<8500;
           const model = prog ? 'PasDna' : od <= 1 ? 'Pylon' : od <= 3 ? 'Pylon-M' : 'Pylon-LOD';
           const nr = podstawa + pola.zebra + b + 1;
+          if (rampa && (t > rampa.od - o.krok/4 && t < rampa.do + o.krok/4 || studniaNawy(i))) {
+            dodaj(nr, (wlot && od<=3 ? 'Pylon-M' : model)+'-Rampa', t, 0, 0, PI);
+            dodaj(nr+1, model+'-Rampa', t);
+            continue;
+          }
           dodaj(nr, wlot && od<=3 ? 'Pylon-M' : model, t, 0, 0, PI);
           dodaj(nr+1, Math.abs(t-o.przeladunek) > 946 ? model : 'PasDna', t);
         }

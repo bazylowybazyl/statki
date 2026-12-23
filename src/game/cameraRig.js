@@ -828,7 +828,8 @@ export function stepCameraRigRing(r, dt, zoom, viewH, fov, tilt, battle, snap) {
   // gracza pod spodem, tak jak przy automatycznym oddaleniu w walce.
   const base = viewH / zoom;
   const manual = battle.reka ? base * Math.exp(-battle.log) : base;
-  const height = clamp(manual * (.71 - .16 * low), 1950, 4200 - 1170 * low);
+  // `najblizej` — mały okręt na torze szybkiego ruchu podchodzi bliżej (`src/gra/tor/kadrToru.js`).
+  const height = clamp(manual * (.71 - .16 * low), r.najblizej || 1950, 4200 - 1170 * low);
   const logH = Math.log(height + (1670 - height) * turn);
   // Wygładzamy odległość oka, a nie poprawkę względem zoomu. Dzięki temu
   // szybkie oddalenie kółkiem nie przebija na chwilę sufitu.
@@ -861,6 +862,13 @@ export function applyCameraRigRing(r, offset) {
   offset[0] *= 1 - r.w;
   offset[1] *= 1 - r.w;
   offset[2] = offset[2] * (1 - r.w) + r.nad;
+  // Na rampie toru „nad okrętem” idzie prostopadle do pochylonej szyny.
+  if (r.pochyl) {
+    const p = r.pochyl * Math.PI / 180, a = r.az * Math.PI / 180, w = r.nad * Math.sin(p);
+    offset[0] += Math.sin(a) * w;
+    offset[1] -= Math.cos(a) * w;
+    offset[2] -= r.nad * (1 - Math.cos(p));
+  }
 }
 
 // Zoom, przy którym kadłub o długości `hullLength` zajmuje `hullScreenFraction` szerokości.

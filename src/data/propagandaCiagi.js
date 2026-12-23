@@ -79,7 +79,85 @@ export const TRESCI_CIAGOW = Object.freeze({
   'luk-dworca': Object.freeze({ tasma: 'powitanie', tempo: 46, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([0, 1]), flota: 0, glebia: 0 }),
   // nad głową w tunelu: horyzont przy ścianie, zenit przy oprawach, przez środek leci szyk
   'niebo-tunelu': Object.freeze({ tasma: 'flota', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([.20, .98]), flota: 300, glebia: 0, moc: .8 }),
-  'sztuczne-niebo': Object.freeze({ tasma: 'niebo', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([.30, .98]), flota: 0, glebia: 0, moc: .62 })
+  'sztuczne-niebo': Object.freeze({ tasma: 'niebo', tempo: 0, tryb: 'widok', tlo: 'panorama', pas: Object.freeze([.30, .98]), flota: 0, glebia: 0, moc: .62 }),
+  // tor szybkiego ruchu (`EKRANY_TORU`): litery trochę większe od pasa kanału, bo czyta się je pod ostrym kątem
+  'tor-powitanie': Object.freeze({ tasma: 'powitanie', tempo: 0, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.04, 1.04]), flota: 0, glebia: 0 }),
+  'zejscie-praca': Object.freeze({ tasma: 'praca', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.02, 1.02]), flota: 0, glebia: 0 }),
+  'tor-praca': Object.freeze({ tasma: 'praca', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.04, 1.04]), flota: 0, glebia: 0 }),
+  'tor-dom': Object.freeze({ tasma: 'dom', tempo: 34, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.04, 1.04]), flota: 0, glebia: 0 }),
+  'tor-flota': Object.freeze({ tasma: 'flota', tempo: 0, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.04, 1.04]), flota: 0, glebia: 0 }),
+  'tor-niebo': Object.freeze({ tasma: 'niebo', tempo: 0, tryb: 'bieg', tlo: 'plansza', pas: Object.freeze([-.04, 1.04]), flota: 0, glebia: 0 })
+});
+
+/**
+ * TOR SZYBKIEGO RUCHU: arkusze w ścianach z zestawu toru (assets/terra-nova/tor21), rozstawia je src/game/propaganda/ukladToru.js. W pędzie
+ * treść jedzie z platformą gracza: `ped` — od jakiej prędkości zaczyna i od jakiej jedzie w pełni [m/s], `dryf` — o ile wolniej od okrętu [m/s],
+ * `przed` — tyle metrów przed strefą treść ustawia się do wjazdu. STREFY: przęsła [od, do), treść na ścianie od kosmosu i od planety; `rozciag` —
+ * szerokość liter (skrót perspektywy zwęża je dwa razy); `pola` — pas dzielą filary, więc na postoju każde pole pokazuje jedno całe hasło;
+ * `zapas` — o ile przedłużyć arkusz w górę i w dół, gdy między nim a ramą zostaje szczelina [m]; `listwy` — w pędzie arkusz wysuwa się
+ * o tyle metrów przed pionowe listwy ramy: są cieńsze od piksela, więc rozmycie ruchu ich nie zaciera i co klatkę kreskowałyby litery; `czolo` — gdzie względem okrętu zaczyna się pierwsze hasło na wjeździe [m]; `dach` — Słońce tam nie dochodzi.
+ * Obrazów i floty tu nie ma: pasy mają 57–112 m wysokości, a panorama potrzebuje 300.
+ * ZEJŚCIE: pas na cokole stoi na każdym tarasie na innej wysokości, więc układ dzieli go na pasma o wspólnej fazie; `odsun` — ile metrów obraz stoi przed
+ * ścianą (daleka głębia nie rozróżnia mniej), `bliskie` — pudła rozmycia tylko blisko okrętu, dalej litery i tak są cieńsze od piksela.
+ */
+export const EKRANY_TORU = Object.freeze({
+  ped: Object.freeze([400, 3000]), dryf: 170, przed: 15000,
+  strefy: Object.freeze([
+    Object.freeze({ id: 'zejscie', od: 160, do: 183, pola: false, rozciag: 1.9, odsun: 2, bliskie: true, czolo: 900, dach: false, tresc: Object.freeze({ kosmos: 'zejscie-praca' }) }),
+    Object.freeze({ id: 'akwedukt', od: 747, do: 858, pola: true, rozciag: 1.75, czolo: 900, dach: false, tresc: Object.freeze({ kosmos: 'tor-powitanie' }) }),
+    Object.freeze({ id: 'tunel', od: 858, do: 973, pola: false, rozciag: 2.05, listwy: 2.4, czolo: 900, dach: true, tresc: Object.freeze({ kosmos: 'tor-praca', planeta: 'tor-dom' }) }),
+    Object.freeze({ id: 'nawa', od: 973, do: 1001, pola: true, rozciag: 1.6, zapas: .95, czolo: -1500, dach: true, tresc: Object.freeze({ kosmos: 'tor-flota', planeta: 'tor-niebo' }) })
+  ])
+});
+
+/**
+ * EKRANY NA CZOŁACH MIAST (Brama i Klif toru): arkusze z zestawu toru (`tor.ekrany` z polami `czolo` i `nazwa`), ustawia je src/game/propaganda/ukladCzol.js.
+ * Treść STOI na ścianie razem z miastem: cały ekran to jeden własny rząd taśmy (TASMY_CZOL pod tą samą nazwą), hasła w równych odstępach i zawsze całe.
+ * `tlo` — 'plansza' albo 'panorama' (krajobraz z flotą, hasło pod spodem); `pas` — [dół, góra] napisu w wysokości ekranu; okna: `glebia` [m] krajobrazu za szybą,
+ * `wycinek` — miejsce na panoramie 0…1, `flota` [m/s], `szyk` — wielkość floty (1 = 7200 m na długość obrazu), `lot` — jej wysokość 0…1, `kierunek` — 1 w prawo.
+ * `pola` — [od, do] w metrach od środka ekranu: odcinki pasa między wieżami łęków, po jednym haśle w każdym, żeby wieża nie zasłaniała liter.
+ * Wieże wystają 1,5 km przed ścianę i z toru kryją bliższy koniec pola, więc hasło stoi w dalszym; trzecia liczba — lewy brzeg planszy, schowany za wieżą.
+ */
+export const EKRANY_CZOL = Object.freeze({
+  brama: Object.freeze({
+    'nadproze-portali': Object.freeze({ tlo: 'plansza', pas: Object.freeze([0, 1]) }),
+    'wielki-luk': Object.freeze({ tlo: 'plansza', pas: Object.freeze([0, 1]) }),
+    'sciana-od-kosmosu': Object.freeze({ tlo: 'plansza', pas: Object.freeze([0, 1]), pola: Object.freeze([[-2150, -240], [900, 2760]]) }),
+    'sciana-od-planety': Object.freeze({ tlo: 'plansza', pas: Object.freeze([0, 1]), pola: Object.freeze([[-7920, -3500], [-3500, 300], [2240, 3900, 2000], [5280, 6950, 5000]]) }),
+    'okno-panoramy': Object.freeze({ tlo: 'panorama', pas: Object.freeze([.05, .235]), glebia: 900, wycinek: .40, flota: 150, szyk: 1.5, lot: .66, kierunek: 1 })
+  }),
+  klif: Object.freeze({
+    'belka-nad-portalami': Object.freeze({ tlo: 'plansza', pas: Object.freeze([0, 1]) }),
+    'pas-korony': Object.freeze({ tlo: 'plansza', pas: Object.freeze([0, 1]) }),
+    'okno-panoramy-1': Object.freeze({ tlo: 'panorama', pas: Object.freeze([.05, .27]), glebia: 400, wycinek: .16, flota: 60, szyk: .5, lot: .68, kierunek: -1 }),
+    // z toru brzeg czaszy zasłania dolną trzecią część tego okna, więc hasło stoi wyżej
+    'okno-panoramy-2': Object.freeze({ tlo: 'panorama', pas: Object.freeze([.42, .70]), glebia: 300, wycinek: .16, flota: 45, szyk: .26, lot: .87, kierunek: -1 })
+  })
+});
+/** Hasła czół: Brama żegna mieszkańców i dziękuje za pracę, Klif wita i daje odpocząć. Rząd dłuższy niż ekran sam zmniejsza litery. */
+export const TASMY_CZOL = Object.freeze({
+  terra_nova: Object.freeze({
+    'nadproze-portali': Object.freeze([{ t: '*DO ZOBACZENIA W DOMU', tlo: 0 }]),
+    'wielki-luk': Object.freeze([{ t: 'SPOKOJNEJ DROGI', tlo: 1 }, { t: '*TERRA NOVA', tlo: 0 }, { t: 'DOM POCZEKA', tlo: 1 }]),
+    'sciana-od-kosmosu': Object.freeze([{ t: 'TWOJA PRACA', tlo: 0 }, { t: 'TRZYMA RING', tlo: 0 }]),
+    'sciana-od-planety': Object.freeze([{ t: 'KAŻDA PARA RĄK', tlo: 1 }, { t: '*TERRA NOVA STRZEŻE', tlo: 0 }, { t: 'PAMIĘTAMY', tlo: 1 }, { t: 'ZIEMIĘ', tlo: 1 }]),
+    'okno-panoramy': Object.freeze([{ t: 'WRACAJ BEZPIECZNIE', tlo: 0 }]),
+    'belka-nad-portalami': Object.freeze([{ t: '*TU ODPOCZYWA RING', tlo: 0 }]),
+    'pas-korony': Object.freeze([{ t: 'SŁOŃCE I SPOKÓJ', tlo: 1 }, { t: '*TERRA NOVA', tlo: 0 }, { t: 'TEN CZAS JEST TWÓJ', tlo: 1 }]),
+    'okno-panoramy-1': Object.freeze([{ t: 'DOBRZE, ŻE JESTEŚ', tlo: 0 }]),
+    'okno-panoramy-2': Object.freeze([{ t: 'ODPOCZNIJ', tlo: 0 }])
+  }),
+  mars_yards: Object.freeze({
+    'nadproze-portali': Object.freeze([{ t: '*WRACAJ Z TARCZĄ', tlo: 0 }]),
+    'wielki-luk': Object.freeze([{ t: 'KUJ', tlo: 1 }, { t: '*MARS NIE KLĘKA', tlo: 0 }, { t: 'TRWAJ', tlo: 1 }]),
+    'sciana-od-kosmosu': Object.freeze([{ t: '*STAL', tlo: 0 }, { t: 'NIE CZEKA', tlo: 0 }]),
+    'sciana-od-planety': Object.freeze([{ t: 'NORMA TO POCZĄTEK', tlo: 1 }, { t: '*MARS NIE KLĘKA', tlo: 0 }, { t: 'KUJ', tlo: 1 }, { t: 'TRWAJ', tlo: 1 }]),
+    'okno-panoramy': Object.freeze([{ t: 'MARS CIĘ WIDZI', tlo: 0 }]),
+    'belka-nad-portalami': Object.freeze([{ t: '*MARS CIĘ WIDZI', tlo: 0 }]),
+    'pas-korony': Object.freeze([{ t: 'CZERWONE NIEBO', tlo: 1 }, { t: '*MARS NIE KLĘKA', tlo: 0 }, { t: 'WOLNI LUDZIE', tlo: 1 }]),
+    'okno-panoramy-1': Object.freeze([{ t: 'WOLNI LUDZIE', tlo: 0 }]),
+    'okno-panoramy-2': Object.freeze([{ t: 'ODPOCZNIJ', tlo: 0 }])
+  })
 });
 
 /**

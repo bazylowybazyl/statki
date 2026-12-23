@@ -5,6 +5,7 @@ import * as T from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, log2,
   length, max, min, mix, normalize, positionGeometry, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { PLAN_TN as P, przekrojMiasta21, wPorcie21, pasmo21, krawedzTarasu21 } from '../../game/ringStocznia/dzielnice21.js';
+import { sektorWPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { pasekTN, wysokoscDachu } from './cienDzielnicy.js';
 import { cienSlonca } from './cienSlonca21.js';
 import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
@@ -340,6 +341,7 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
     for (let j=0;j<ile;++j) bliskie.push(i+j/ile, i*48+j*48/ile);
   }
   const PORTY=[-5,10,21,31];   // granice `wPorcie21` (t = 0) w sektorach
+  if (o.przerwa) PORTY.push(o.przerwa.od,o.przerwa.do);   // i krawędzie miast przy torze szybkiego ruchu
   const MAXW=bliskie.length/2+2*(40+30+30+DALEKIE+PORTY.length+4)+2;
   const wRel=new Float64Array(MAXW), wKlucz=new Float64Array(MAXW), wMiejsce=new Int32Array(MAXW);
   function wiersze(sektor) {
@@ -458,6 +460,8 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
         A4[4*v]=metry; A4[4*v+1]=stalaT[k]; A4[4*v+2]=stalaK[k]; A4[4*v+3]=stalaW[k];
       }
       if (!j) continue;
+      // Odkryty tor zamiast miasta. Krawędzie mają własne wiersze, więc żaden pas nie leży po obu stronach.
+      if (o.przerwa && sektorWPrzerwie21(o,sektor+Math.floor((wRel[j-1]+wRel[j])*.5))) continue;
       const port=wPorcie21(o,(sektor+(wRel[j-1]+wRel[j])*.5)*o.krok,0);
       for (const e of etapy) {
         if (port && e.front) continue;

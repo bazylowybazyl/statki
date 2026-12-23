@@ -1,3 +1,4 @@
+import { wPrzerwie21 } from '../tor21/przerwa21.js';
 // Terra Nova, metry. Rozwinięcie nawierzchni jest wspólne dla budynków,
 // komunikacji, sylwety kadłuba i punktów inspekcji. +s wzdłuż kanału,
 // +t w głąb dzielnicy, h nad lokalnym gruntem (także na pionowej części).
@@ -77,7 +78,9 @@ export function przekrojMiasta21(wynik, ugiecie, t, h = 0) {
 
 // W obrysie stoczni i hali C są już cokoły z bramami. Od strony
 // planety ulice przechodzą nieprzerwanie za obydwoma budynkami.
+// W przerwie na tor szybkiego ruchu nie ma miasta na żadnej głębokości.
 export function wPorcie21(o, luk, t, r = 0) {
+  if (o.przerwa && wPrzerwie21(o, luk, r)) return true;
   if (t-r >= P.zaplecze) return false;
   const i = pol(luk / o.obwod) * o.liczba;
   const zapas = r / o.krok;

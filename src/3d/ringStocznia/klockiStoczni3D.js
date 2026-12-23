@@ -441,10 +441,13 @@ export class KlockiStoczni3D {
   // czasu klatki — `src/gra/stocznia/modul.js`); null — przebudowa naraz.
   przekroj(x, y, z, okoZ, rama, oko = null, budzet = null) {
     const droga = this.uklad.droga;
-    if (droga?.pula) {
+    // `podMiastem` — oko w tunelu toru szybkiego ruchu: przęseł i miasta stamtąd nie widać, więc jedna klatka je chowa, a dalsze nic nie liczą.
+    const pod = this.podMiastem === true, liczy = !(pod && this._pod);
+    this._pod = pod;
+    if (droga?.pula && liczy) {
       const s = this.uklad.srodekRingu;
       droga.pula.luk = (droga.orbita.kat - Math.atan2(y - s.y, x - s.x)) * droga.orbita.r;
-      this.przesla?.pozycja(x, y, z, Core3D.frameNowMs() / 1000, this.rozgrzany, oko, this.porcjeMiasta ? budzet : null);
+      this.przesla?.pozycja(x, y, z, Core3D.frameNowMs() / 1000, this.rozgrzany && !pod, oko, this.porcjeMiasta ? budzet : null);
     }
     if (this.dok) {
       const d = this.dok, c = Math.cos(d.kurs), s = Math.sin(d.kurs);

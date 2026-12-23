@@ -450,6 +450,9 @@ export class Mysliwce {
    * idzie od rozkazu podróży, żeby maszyny miały czas dolecieć (decyzja prowadzącej 2026-12-15).
    */
   _stanSkoku() {
+    // platforma toru szybkiego ruchu (`naped/tor.js`): 30 km/s, maszyny za nią nie nadążą
+    const tor = this.sc.tor;
+    if (tor?.trzyma) return tor.stan === 'czeka' ? 1 : 2;
     const n = this.sc.naped;
     if (!n) return 0;
     if (n.wyj && n.wyj.duch) return 2;

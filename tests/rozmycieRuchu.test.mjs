@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 
 globalThis.window = globalThis.window || {};
 const THREE = await import('three/webgpu');
-const { zbudujRozmycie, ODSTEP_MAX, grzebien } = await import('../src/3d/rozmycie/rozmycieRuchuTSL.js');
+const { zbudujRozmycie, ODSTEP_MAX, BRYL_MAX, NR_W_KLASIE, grzebien } = await import('../src/3d/rozmycie/rozmycieRuchuTSL.js');
 const { ROZMYCIE, RozmycieRuchu, drogaPx, prostokat, udzialPredkosci } = await import('../src/3d/rozmycie/rozmycieRuchu.js');
 const { PRZELACZNIK_ROZMYCIA, SILA_ROZMYCIA, domyslneRozmycie, modulRozmycia } = await import('../src/gra/rozmycie/modul.js');
 const { GFX_PRESETS, GFX_STORAGE_KEY, loadGfxSettings } = await import('../src/game/graphicsQuality.js');
@@ -200,4 +200,33 @@ test('F2: wyłączone / umiarkowane / mocne, domyślnie umiarkowane; najniższy 
   assert.equal(loadGfxSettings(mag({ [GFX_STORAGE_KEY]: JSON.stringify(stara) })).motionBlur, 'off');
   const R = utworzRejestr({ magazyn: mag({ 'hullfall.gra.przelaczniki': JSON.stringify({ rozmycieRuchu: 'mocne' }) }) });
   assert.equal(R.dodaj({ ...PRZELACZNIK_ROZMYCIA, domyslna: 'wylaczone' }), 'mocne');
+});
+
+test('linia równoległa do jazdy: kierunek smugi zależy od miejsca na ekranie, nie od głębi, i biegnie wzdłuż linii', () => {
+  // szyna pod okrętem: punkty o tym samym boku i wysokości, coraz dalej; kamera pochylona, więc droga ma wszystkie trzy składowe
+  const D = [12, -90, 230], n = Math.hypot(...D), px = 1000, sufit = 1e9;
+  for (const [bx, by] of [[-300, -500], [40, -700], [900, -400]]) {
+    const P = [0, 1].map((i) => { const Z = -(-2500 + i * 700 * D[2] / n); return [(bx + i * 700 * D[0] / n) / Z, (by + i * 700 * D[1] / n) / Z, Z]; });
+    const L = [(P[1][0] - P[0][0]), -(P[1][1] - P[0][1])], l = Math.hypot(...L);
+    for (const mnoznikZ of [1, 0.4, 5]) {
+      const v = drogaPx(P[0][0], P[0][1], P[0][2] * mnoznikZ, ...D, px, sufit), d = Math.hypot(...v);
+      assert.ok(Math.abs(v[0] * L[1] - v[1] * L[0]) / (d * l) < 1e-9, `odchyłka od linii przy głębi × ${mnoznikZ}`);
+    }
+  }
+});
+
+test('kierunek z piksela, nie z kafla: smuga i nakładka czytają drogę ruchu, a numer bryły mieści się w klasie piksela', () => {
+  const rt = cel(4), k = zbudujRozmycie({ scena: rt.texture, glebia: rt.depthTexture });
+  const b = renderer.backend.createNodeBuilder(k.kernele[5], renderer); b.build();
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(), k.mat), f = renderer.backend.createNodeBuilder(m, renderer);
+  f.material = k.mat; f.scene = new THREE.Scene(); f.camera = new THREE.PerspectiveCamera(); f.context.material = k.mat; f.build();
+  // tablica brył (droga bryły) musi być związana w obu etapach, które smużą
+  for (const s of [b.computeShader, f.fragmentShader]) assert.match(s, /array<\s*vec4<f32>,\s*160\s*>/);
+  // numer 1–32 przechodzi przez połówkową alfę wektorów w obu klasach brył i nie przeskakuje progów klas 0,2 i 0,5
+  const { toHalfFloat, fromHalfFloat } = THREE.DataUtils;
+  for (const klasa of [0.1, 0.4]) for (let nr = 1; nr <= BRYL_MAX; nr++) {
+    const w = fromHalfFloat(toHalfFloat(klasa + nr / NR_W_KLASIE));
+    assert.equal(w > 0.2, klasa > 0.2); assert.ok(w < 0.5);
+    assert.equal(Math.floor(Math.max(w - (w > 0.2 ? 0.4 : 0.1), 0) * NR_W_KLASIE + 0.5), nr);
+  }
 });

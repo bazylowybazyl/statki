@@ -80,7 +80,7 @@ function wygladz(p, z, r, sx) {
   return w.filter((q, i) => { const o = w[(i + w.length - 1) % w.length]; return (i === 0 && !z) || Math.abs(q[0] - o[0]) + Math.abs(q[1] - o[1]) > 1e-4; });
 }
 
-/** Kreski znaku jako odcinki [ax, ay, bx, by, przedłużenieA, przedłużenieB, czy obcinać do wersalika]. */
+/** Kreski znaku jako odcinki [ax, ay, bx, by, przedłużenieA, przedłużenieB, znaczniki: 1 — obcinać do wersalika, 2 i 4 — koniec A i B przechodzi w łuk]. */
 export function odcinkiZnaku(znak, styl) {
   const g = Z[znak], t = styl.gr, wys = 1 - t, sx = styl.szer, out = [];
   if (!g) throw new Error(`krój propagandy nie ma znaku „${znak}”`);
@@ -96,8 +96,8 @@ export function odcinkiZnaku(znak, styl) {
       // Wolny koniec na górze albo na dole wersalika idzie dalej i ucina go pozioma linia — ukośne kreski mają równe stopy.
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]), uy = Math.abs(b[1] - a[1]) / l, ux = Math.abs(b[0] - a[0]) / l;
       const stopa = (q) => (dodatek && uy > .35 && (Math.abs(q[1] - t / 2) < 1e-3 || Math.abs(q[1] - 1 + t / 2) < 1e-3) ? (t / 2 + t / 2 * ux) / uy : 0);
-      const ea = zam || i > 0 ? wydl(zagiecie(c, a, b)) : stopa(a), eb = zam || i < n - 2 ? wydl(zagiecie(a, b, d)) : stopa(b);
-      out.push([a[0], a[1], b[0], b[1], ea, eb, dodatek]);
+      const ka = zam || i > 0 ? zagiecie(c, a, b) : 9, kb = zam || i < n - 2 ? zagiecie(a, b, d) : 9, ea = ka < 9 ? wydl(ka) : stopa(a), eb = kb < 9 ? wydl(kb) : stopa(b);
+      out.push([a[0], a[1], b[0], b[1], ea, eb, dodatek + (ka < .3 ? 2 : 0) + (kb < .3 ? 4 : 0)]);
     }
   });
   return out;
@@ -116,11 +116,14 @@ export function przygotujZnak(znak, styl) {
 export function odlegloscOdZnaku({ d, n, t, x0, x1 }, x, y) {
   let w = 9;
   for (let i = 0, k = 0; i < n; i++, k += 8) {
-    const px = x - d[k], py = y - d[k + 1], ux = d[k + 2], uy = d[k + 3], s = px * ux + py * uy, m = py * ux - px * uy;
-    const a = (m < 0 ? -m : m) - t, p = -s - d[k + 5], q = s - d[k + 4] - d[k + 6], e = p > q ? p : q;
+    const px = x - d[k], py = y - d[k + 1], ux = d[k + 2], uy = d[k + 3], s = px * ux + py * uy, m = py * ux - px * uy, f = d[k + 7];
+    const a = (m < 0 ? -m : m) - t; let p = -s - d[k + 5], q = s - d[k + 4] - d[k + 6];
+    // odcinki łuku zachodzą na siebie w głębi kreski; bez tego na każdym złączu zostaje nacięcie widoczne w wielkich literach
+    if (a < 0) { const z = a > -.03 ? a : -.03; if (f & 2) p += z; if (f & 4) q += z; }
+    const e = p > q ? p : q;
     if (a >= w || e >= w) continue;
     let r = a > 0 && e > 0 ? Math.sqrt(a * a + e * e) : a > e ? a : e;
-    if (d[k + 7]) { if (y - 1 > r) r = y - 1; if (-y > r) r = -y; if (x - x1 > r) r = x - x1; if (x0 - x > r) r = x0 - x; }
+    if (f & 1) { if (y - 1 > r) r = y - 1; if (-y > r) r = -y; if (x - x1 > r) r = x - x1; if (x0 - x > r) r = x0 - x; }
     if (r < w) w = r;
   }
   return w;

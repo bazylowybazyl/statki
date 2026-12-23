@@ -21,7 +21,7 @@ import { StykOkretow } from '../fizyka/stykOkretow.js';
 import { createDriveTransmission } from '../../game/flight/driveTransmission.js';
 import { stabilizatorModelu, MODELE_SZKIELETU } from '../modele.js';
 
-export const SWIAT_OKRETOW = Object.freeze({ komorka: 2048, zapas: 1200, zapasUsun: 2000 });
+export const SWIAT_OKRETOW = Object.freeze({ komorka: 2048, zapas: 1200, zapasUsun: 2000, maksKomorek: 1024 });
 
 const kluczPary = (a, b) => (a < b ? a * 1048576 + b : b * 1048576 + a);
 
@@ -58,7 +58,17 @@ export function resetSwiata(sc) {
   if (!sc.lustro) aktualizujPary(sc);
 }
 
-const _siatka = new Map(), _pula = [];
+const _siatka = new Map(), _pula = [], _wielkie = [];
+
+/** Nowa para, gdy pudła z zapasem się nakładają → true. */
+function zblizone(sc, A, B) {
+  const M = sc._paryMapa, key = kluczPary(A.id, B.id);
+  if (M.has(key)) return false;
+  const Z = SWIAT_OKRETOW.zapas, pa = sc._pudla.get(A), pb = sc._pudla.get(B);
+  if (pa[0] - Z > pb[3] || pb[0] - Z > pa[3] || pa[1] - Z > pb[4] || pb[1] - Z > pa[4] || pa[2] - Z > pb[5] || pb[2] - Z > pa[5]) return false;
+  M.set(key, nowaPara(sc, A, B));
+  return true;
+}
 
 /** Pary styku z siatki (przed krokiem silnika; worker). */
 export function aktualizujPary(sc) {
@@ -68,11 +78,14 @@ export function aktualizujPary(sc) {
   for (const ok of L) { let B = P.get(ok); if (!B) P.set(ok, B = new Float64Array(6)); pudloOkretu(ok, B); }
   // siatka: okręt w komórkach swojego pudła (+ zapas)
   for (const v of _siatka.values()) { v.length = 0; _pula.push(v); }
-  _siatka.clear();
+  _siatka.clear(); _wielkie.length = 0;
   for (let k = 0; k < L.length; k++) {
     const B = P.get(L[k]);
     if (!(B[3] >= B[0])) continue;
     const i0 = Math.floor((B[0] - Z) / C), i1 = Math.floor((B[3] + Z) / C), j0 = Math.floor((B[1] - Z) / C), j1 = Math.floor((B[4] + Z) / C);
+    // Część oderwana w biegu po torze leci 30 km/s, więc pudło okrętu rośnie bez końca, a siatka z jego kwadratem
+    // (po minucie setki tysięcy komórek na krok). Taki okręt idzie w pary z każdym, bez siatki.
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) > SWIAT_OKRETOW.maksKomorek) { _wielkie.push(k); continue; }
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const key = i * 1048576 + j;
       let v = _siatka.get(key);
@@ -84,15 +97,10 @@ export function aktualizujPary(sc) {
   let zmiana = false;
   for (const v of _siatka.values()) {
     for (let a = 0; a < v.length; a++) for (let b = a + 1; b < v.length; b++) {
-      const A = L[v[a]], B2 = L[v[b]];
-      const key = kluczPary(A.id, B2.id);
-      if (M.has(key)) continue;
-      const pa = P.get(A), pb = P.get(B2);
-      if (pa[0] - Z > pb[3] || pb[0] - Z > pa[3] || pa[1] - Z > pb[4] || pb[1] - Z > pa[4] || pa[2] - Z > pb[5] || pb[2] - Z > pa[5]) continue;
-      M.set(key, nowaPara(sc, A, B2));
-      zmiana = true;
+      if (zblizone(sc, L[v[a]], L[v[b]])) zmiana = true;
     }
   }
+  for (const k of _wielkie) for (let b = 0; b < L.length; b++) if (b !== k && zblizone(sc, L[k], L[b])) zmiana = true;
   // pary rozjechane poza histerezę
   const U = SWIAT_OKRETOW.zapasUsun;
   for (const [key, p] of M) {

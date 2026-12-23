@@ -47,7 +47,7 @@ export const modulRozmycia = {
 
   start(ctx) {
     this.podglad = null;     // narzędzia: prędkość odniesienia zamiast prędkości gracza [vx, vy, vz]
-    ctx.rozmycieRuchu = { bryly: new Set() };
+    ctx.rozmycieRuchu = { bryly: new Set(), mnoznik: 1, sila: 1 };      // `mnoznik` — tor szybkiego ruchu wydłuża migawkę (`migawkaToru`)
     const ustaw = (v) => { this.sila = SILA_ROZMYCIA[v] ?? 1; };
     let magazyn = null;
     try { magazyn = window.localStorage; } catch { magazyn = null; }
@@ -58,7 +58,8 @@ export const modulRozmycia = {
     const R = this.R = ctx.Core3D.rozmycie;
     if (!R) return;
     R.zacznij();
-    R.sila = this.sila;
+    ctx.rozmycieRuchu.sila = this.sila;
+    R.sila = this.sila * (ctx.rozmycieRuchu.mnoznik || 1);
     // skok warpa ma własny obraz pędu (kilwater, boki kadru): świat w nim tylko miga
     R.zgaszone = ctx.fiz.napedStan?.tryb === 'warp';
     // nisko nad planetą (lot w jej powietrzu): grunt jest tuż pod kadłubem, więc smuży się już przy prędkości dopalacza

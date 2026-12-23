@@ -4,9 +4,9 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, readdirSync, renameSync } from 'node:fs';
 import { join, resolve, dirname, basename } from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, freemem } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { KolejkaChrome } from './kolejka-chrome.js';
+import { KolejkaChrome, limitChrome } from './kolejka-chrome.js';
 import { argPortuChrome, czekajNaKarteChrome } from './port-chrome.js';
 
 export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,7 +32,19 @@ export async function czekajNaMiejsceChrome(profile) {
   const m = await _kolejka.zajmij();
   m.profil(profile);
   _miejsca.set(profile, m);
+  if (limitChrome() === 1) await _pamiec();
   return m;
+}
+
+/**
+ * Tryb ostrożny (HULLFALL_CHROME_MAX=1): gra testowa rośnie do 10–16 GB, więc czeka jeszcze na wolną pamięć. Miejsce już trzyma,
+ * dzięki czemu sceny Blendera toru (`blokada.py`) nie startują obok. Po kwadransie rusza mimo to, żeby nie stanąć na dobre.
+ */
+async function _pamiec(potrzeba = 11, limitMs = 15 * 60_000) {
+  const t0 = Date.now(), wolne = () => freemem() / 2 ** 30;
+  if (wolne() >= potrzeba) return;
+  process.stderr.write(`[kolejka Chrome] czekam na pamięć: wolne ${wolne().toFixed(1)} GB, potrzeba ${potrzeba}\n`);
+  while (wolne() < potrzeba && Date.now() - t0 < limitMs) await new Promise((r) => setTimeout(r, 2000));
 }
 
 /** Oddaje miejsce bez zamykania Chrome (start się nie udał przed spawn); zwykle robi to `closeChrome`. */
@@ -210,6 +222,8 @@ export async function startChrome(o = {}) {
     '--headless=new', argPortuChrome(profile), `--user-data-dir=${profile}`,
     ...gpuFlags, '--enable-webgl', '--disable-gpu-vsync', '--disable-frame-rate-limit',
     '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required', '--mute-audio',
+    // Bez pamięci „wstecz / dalej”: przy przejściu na inny adres stara gra zostawała w pamięci (17 GB na każde wczytanie).
+    '--disable-features=BackForwardCache',
     ...(o.webgpu !== false ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU'] : []),
     `--window-size=${W},${H}`, 'about:blank'
   ];

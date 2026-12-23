@@ -373,6 +373,7 @@ paths:
   pisze automat (bez modelu lotu, pion 0); w skoku, rampie i hipercruise'ie gracz jest duchem — scena pomija styk jego
   par (`naped.wyj.duch`) i zeruje ich ślady (`styk.nSladow = 0` — inaczej migawka co krok niosłaby stare ślady, a iskry
   sypałyby się przez skok). Ślizg i hamulec to zwykły model lotu (regulator ścina nadmiar) ze sterami autopilota.
+- PLATFORMA TORU (reguła `tor-ringu`): `krokToru` zastępuje `krokNapedu`, póki `sc.tor.trzyma`; napęd odmawia.
 - WYJŚCIE ZE SKOKU sprawdzane PRZED ruchem kroku: gdy po kroku z prędkością `vNext` zostałoby mniej niż droga rampy
   + ślizgu, wyjście teraz z prędkością początku rampy dobraną bisekcją (`_v0Rampy`), żeby koniec ślizgu wypadł w punkcie.
   Przelot sięga ~400 tys. j/s (Mk II, skok 10 mln j.; Mk III ~580 tys.) — krok fizyki to ~7–10 tys. j.; sprawdzenie po

@@ -17,13 +17,14 @@ const osadz = (vOs) => Fn(() => { const t = attribute('osadzenie', 'vec4'); vOs.
 /**
  * Szyba ekranu: raster diod i spoiny paneli z bliska, jasność dnia i nocy, odbicie nieba i Słońca. `c` — barwa obrazu (zmienna), `metry` — położenie
  * na ekranie [m], `mpp` — metry na piksel gracza (zmienna), `raster` i `panel` [m]. Raster ma średnią 1, więc z daleka znika bez zmiany jasności.
+ * `niebo` — węzeł 0…1: ile Słońca dochodzi (0 pod dachem, gdzie cień planet nic nie mówi).
  */
-export function szybaEkranu({ c, metry, mpp, raster, panel, N, V, U }) {
+export function szybaEkranu({ c, metry, mpp, raster, panel, N, V, U, niebo = null }) {
   const nv = max(dot(N, V), 0).toVar();
   const siatka = metry.div(raster), f = fract(siatka).sub(.5), dioda = exp(dot(f, f).mul(-9)).mul(2.72), bliski = smoothstep(.55, .16, mpp.div(raster));
   const sp = abs(fract(metry.div(panel).add(.5)).sub(.5)).mul(panel), spoina = float(1).sub(smoothstep(.12, .42, min(sp.x, sp.y))).mul(smoothstep(1.6, .25, mpp)).mul(.55);
   const pan = floor(metry.div(panel)), roz = fract(sin(dot(pan, vec2(12.99, 78.23))).mul(43758.5)).sub(.5).mul(.05).mul(smoothstep(4, 1, mpp));
-  const slon = luminancjaWidocznosci(widocznoscSlonca3D(pozycjaWzglOka())).toVar(), moc = mix(U.noc, U.dzien, slon);
+  const slon = luminancjaWidocznosci(widocznoscSlonca3D(pozycjaWzglOka())).toVar(); if (niebo) slon.mulAssign(niebo); const moc = mix(U.noc, U.dzien, slon);
   // Jasne partie planszy świecą mocniej niż wynika z pliku (diody mają zapas), biel zostaje pod progiem blasku w nocy.
   const lum = max(c.r, max(c.g, c.b)), zar = mix(float(1), float(1.28), smoothstep(.55, 1, lum.sub(min(c.r, min(c.g, c.b)).mul(.5))));
   const swieci = c.mul(moc).mul(zar).mul(mix(float(.62), 1, smoothstep(.02, .55, nv))).mul(mix(float(1), dioda, bliski)).mul(roz.add(1)).mul(float(1).sub(spoina)).toVar();

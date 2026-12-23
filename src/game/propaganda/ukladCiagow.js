@@ -5,7 +5,8 @@
 // znak — +1 gdy czytanie idzie z rosnącym s (strona kosmosu), −1 od strony miasta, numer treści, ziarno modułu.
 import { CIAGI, PORT_R01, PROPORCE_WIEZ, RODZAJE_CIAGU, TRESCI_CIAGOW } from '../../data/propagandaCiagi.js';
 import { alejaKorony21, krawedzTarasu21, wPorcie21, PLAN_TN, typWiezy21 } from '../ringStocznia/dzielnice21.js';
-import { najblizszaBrama21, lukBramy21, poleBramy21 } from '../ringStocznia/bramy21.js';
+import { najblizszaBrama21, lukBramy21, poleBramy21, bramaWPrzerwie21 } from '../ringStocznia/bramy21.js';
+import { wPrzerwie21 } from '../tor21/przerwa21.js';
 
 const PI = Math.PI, REKORD = 8, PALACE = ['Helios', 'Forum', 'Selene'], NA_PORCIE = new Set(['port', 'zlacze', 'portal', 'sklepienie']);
 export const NUMERY_TRESCI = Object.freeze(Object.fromEntries(Object.keys(TRESCI_CIAGOW).map((k, i) => [k, i])));
@@ -31,6 +32,7 @@ export class UkladCiagow {
   /** Czy odcinek ringu przy `s` jest wolny od rzeczy z listy `pomin`. Przedziały jak w przesla21.js (własne okładziny portów i hali). */
   wolne(s, pomin) {
     const o = this.o, l = s - o.obwod * Math.round(s / o.obwod);
+    if (wPrzerwie21(o, s, o.krok / 4 - 1)) return false;   // moduł (pół przęsła) przecięty krawędzią miasta znika cały
     if (pomin.includes('porty') && ((l > PORT_R01.od - PORT_R01.styk && l < PORT_R01.do + PORT_R01.styk) || Math.abs(l - o.hala) < 8980)) return false;
     if (pomin.includes('przeladunek') && Math.abs(l - o.przeladunek) < 1430) return false;
     if (pomin.includes('bramy')) { const i = Math.floor(l / o.krok); if (poleBramy21(o, i) !== 0) return false; }
@@ -60,14 +62,14 @@ export class UkladCiagow {
   }
   _zebro(s, znak) { const { o, montaz } = this, i = Math.floor(s / o.krok), b = s / o.krok - i < .5 ? -1 : 1; return montaz.obecny(montaz.adres(i, 0) + (montaz.pola.zebra ?? 0) + b + 1 + (znak < 0 ? 1 : 0)); }
   /** Naprzeciw bramy (±2,5 przęsła) własna treść, a moduł na granicy zostaje bez liter — hasło nie urywa się w pół słowa. */
-  _tresc(s, nr, nrB, nrP) { const { o } = this, od = Math.abs(lukBramy21(o, najblizszaBrama21(o, s)) - s) / o.krok; return od < 2.5 ? nrB : od < 3 ? nrP : nr; }
+  _tresc(s, nr, nrB, nrP) { const { o } = this, brama = najblizszaBrama21(o, s), od = Math.abs(lukBramy21(o, brama) - s) / o.krok; return bramaWPrzerwie21(o, brama) ? nr : od < 2.5 ? nrB : od < 3 ? nrP : nr; }
   _nawis(c) {
     // moduły korony stoją tam, gdzie elementy bulwaru na dachu (alejaKorony21): środek w osi wysokiej dzielnicy, krok 945,54 m na krawędzi
     const { o, u } = this, nr = NUMERY_TRESCI[c.tresc], z0 = Math.round(this.s0 / u.zespol);
     for (let m = z0 - 1; m <= z0 + 1; m++) {
       const sc = m * u.zespol, al = alejaKorony21(u, o, sc, this._aleja); if (!al.n) continue;
       for (let i = -al.n; i < al.n; i++) {
-        const s = sc + (i + .5) * al.krok, odl = Math.abs(s - this.s0) / o.krok; if (odl > c.zasieg) continue;
+        const s = sc + (i + .5) * al.krok, odl = Math.abs(s - this.s0) / o.krok; if (odl > c.zasieg || wPrzerwie21(o, s, al.krok / 2)) continue;
         const d = krawedzTarasu21(u, s, this._d); this._dodaj(c.rodzaj, s, d.przod, d.dach, 0, odl, -1, nr);
       }
     }
@@ -83,7 +85,7 @@ export class UkladCiagow {
   }
   _bramy(c) {
     const { o, montaz } = this, nr = NUMERY_TRESCI[c.tresc], n0 = najblizszaBrama21(o, this.s0);
-    for (let n = n0 - 5; n <= n0 + 5; n++) { const s = lukBramy21(o, n), odl = Math.abs(s - this.s0) / o.krok; if (odl > c.zasieg || (montaz && !montaz.obecny(montaz.adres(Math.floor(s / o.krok), montaz.pola.zaklad)))) continue; this._dodaj(c.rodzaj, s, 0, 0, 0, odl, 1, nr); }
+    for (let n = n0 - 5; n <= n0 + 5; n++) { const s = lukBramy21(o, n), odl = Math.abs(s - this.s0) / o.krok; if (odl > c.zasieg || bramaWPrzerwie21(o, n) || (montaz && !montaz.obecny(montaz.adres(Math.floor(s / o.krok), montaz.pola.zaklad)))) continue; this._dodaj(c.rodzaj, s, 0, 0, 0, odl, 1, nr); }
   }
   /** Port R01: głowice ścian kanału, dwa lica portalu dworca i przęsła sklepienia tunelu. Bliższe oka idą pierwsze. */
   _port(c) {
