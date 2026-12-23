@@ -34,6 +34,9 @@ paths:
 - ZBLIŻANIE: poniżej 17 km nad warstwą dysk ustępuje bryłom (`DYSK_TUNE.otwarcie`, `blisko`, `mgla`), bryła rośnie od zera przy końcu
   zasięgu swojej klasy. Każdy plaster ma przy warstwie własne ziarno z prześwitami i ciemnieje w głąb; bez tego dysk czyta się jak
   grunt (uwaga obu krytyków). Plaster na wysokości oka gaśnie, inaczej rysuje poziomą linię przez kadr.
+- LÓD, NIE SKAŁA (`MaterialLodu`): kratery są wypieczone w kształtach banku, więc materiał czyta rzeźbę z dalszej mipmapy (`GLADKOSC`),
+  a rodziny kraterowane nie są losowane. Krawędź pod Słońce prześwieca. W środku dysku plastry mają dziurę pod okiem (`BLISKI_BRZEG`).
+- SZUM (`szum.js`) jest sumą fal o losowym kierunku. Szum z siatki komórek ma stały odstęp plam i pod ostrym kątem układał się w żebra.
 - BRYŁY (`bryly.js`): komórka (klasa, i, j) z ziarna daje zawsze te same bryły, więc strona i worker nie przesyłają list. Stoją
   względem planety. Klasy podobne do siebie w skali: nowa klasa = wiersz `KLASY`. Obraz (`bryly3D.js`) bierze bank, materiał i koszyki
   LOD pasa asteroid (`LodBuckets`), z własnym `createRockShared`. Nie wołaj `bank.dispose()`.
@@ -54,7 +57,8 @@ paths:
 - Zdarzenia `{ nr, ip, k, i, j, m, x, y, z, cx, cy, cz, r, n, predkosc, rodzaj }` są numerowane; lustro trzyma tylko ostatni krok,
   więc czytaj je w `poKrokuFizyki`. F9 przywraca wszystkie bryły.
 - Granica wysokości ±1000 m nie działa bliżej planety niż 1,3 promienia dysku (`wPoblizu`).
-- TRASY (`naped/dysk.js`): podróż do planety kończy się 600 km nad oświetloną stroną przy 2,2 promienia. Żaden punkt trasy nie leży
+- TRASY (`naped/dysk.js`): podróż do każdego olbrzyma kończy się tuż nad jego strefą lotu, w dzień (`punktNadChmurami`, osie i Słońce w `dzien`
+  z `kule.js`), a z pierścieniami na półkuli po oświetlonej stronie dysku. Wiersz pierścieni nic o tym nie mówi. Gęste pierścienie mają osobny cel „Pierścienie Saturna”, 600 km nad dyskiem przy 2,2 promienia. Żaden punkt trasy nie leży
   w warstwie, trasa obok omija cały dysk, skok kursem i ręczny hipercruise wychodzą przed bryłami.
 - AI brył nie widzi: okręty NPC lecą przez pierścień na wprost i zderzają się z nimi.
 
@@ -64,14 +68,18 @@ paths:
   na najdalszy pierścień), `nachylenie` (oś do orbity: Uran 97,8, Neptun 28,3), `poraRoku` (odchylenie osi od Słońca, 0 — Słońce
   najwyżej nad dyskiem, 90 — równonoc, dysk ciemny), `grubosc` [m], `ziarno`, `przodem` (0 lód … 1 pył).
 - `strefy`: szerokie pasy `{ nazwa, od, dokad, tau: [początek, koniec], barwa (albedo liniowe), zmiennosc, bryly (0 — sam pył) }`.
+  Wąski pierścień dostaje bryły tylko wtedy, gdy strefa pod nim ma `bryly` większe od zera. Przy samych zerach `odBryl` jest nieskończone
+  i napęd nie wychodzi przed nimi z hipercruise'u (Uran: ślad 0,01 w strefach `pyl` i `epsilon`).
   `pasma`: wąskie pierścienie `[środek, szerokość, tau]` (barwa ze strefy pod spodem, więc wąski pierścień w pustce potrzebuje
   bardzo rzadkiej strefy o swojej barwie). `przerwy`: `[środek, szerokość]`. `fale`: fale gęstości od księżyców.
 - Planeta z wierszem w `osiePlanet.js` (Uran, Neptun) bierze stamtąd `nachylenie` i `poraRoku` (`...os(id)`): kula i dysk mają jedną oś.
 - URAN: szerokości i jasność są powiększone (naprawdę 2–10 km i albedo 0,04), półosie prawdziwe, epsilon 51 149 km = 2,001 R.
 - LODOWE OLBRZYMY mają hak cienia na stałe w grafie `'lodowy'`: uniformy wpisuje `wpiszCienPierscieni`, bez pierścieni siła cienia to 0.
   Blasku pierścieni w nocy (`emit`) nie biorą, bo ich pierścienie są rzadkie i ciemne.
-- `luki` (łuki pierścienia Adamsa) są w formacie, ale profil i shader jeszcze ich NIE czytają: robi to sesja Neptuna w module wspólnym
-  po uzgodnieniu z sesją Saturna.
+- NEPTUN: Galle, Le Verrier i Adams, szerokości i jasność powiększone jak u Urana. `luki` + `lukiPas` (łuki Adamsa) czyta dysk: tekstura
+  wzdłuż obwodu (`teksturaLukow`) mnoży tau w wąskim pasie promieni. Bez łuków siła w uniformie to 0. Cień na kuli łuków nie zna.
+- `pyl: true` (Neptun): pierścienie z samego pyłu. Nie mają brył ani zderzeń, a trasy ich nie widzą (`kuleFizyki` nie daje pola `dysk`),
+  więc TRAVEL TO kończy się przy chmurach, a nie nad dyskiem.
 - Pierścień węższy niż próbka profilu (zakres / 8192) znika: dobierz `od` i `dokad` ciasno albo podnieś `PROBKI`.
 - Planeta z żywą atmosferą: własny rodzaj przez `rodzajZCieniem(nazwa, klucze, barwa)` w `planetaZPierscieniami.js`; sama mapa bierze
   `mapaPierscienie` bez dopisywania.
@@ -80,5 +88,6 @@ paths:
 ## Sprawdzenie
 
 - `node --test tests/pierscienieTSL.test.mjs tests/pierscienieRdzen.test.mjs`.
-- Gra: `node scripts/webgpu/pierscienie-gra.mjs [--sceny start,daleko,blisko,przejscie,przelot,przerwa,pomiar] [--kadry b4,b6]`;
+- Gra: `node scripts/webgpu/pierscienie-gra.mjs [--sceny start,daleko,blisko,przejscie,przelot,przerwa,migot,pomiar] [--kadry b4,b6]`
+  (`--planeta uranus --lot uran` ma własne kadry przy epsilonie, `migot` przesuwa oko o ułamki piksela);
   F2 → „Lot planetarny” → „Saturn · start nad pierścieniami”, F9 wraca na start.

@@ -58,7 +58,7 @@ test('materiał powłoki: WGSL obu siatek w obu kamerach, jeden graf, addytywny 
     for (const m of [przod, wnetrze]) {
       const f = build(sfera(m), m, cam);
       assert.match(f, /for\s*\(/, 'marsz jako pętla');
-      assert.doesNotMatch(f, /textureSample/, 'bez tekstur');
+      assert.equal((f.match(/textureSample/g) || []).length, 1, 'jedyna tekstura to przepuszczalność chmur olbrzyma pod okrętem (przezChmury)');
       assert.doesNotMatch(f, /NaN/);
       assert.ok(f.length < 20000, `WGSL ${f.length} znaków`);
     }

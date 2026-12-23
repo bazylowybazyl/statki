@@ -18,6 +18,7 @@ import { Fn, max, mix, step, sqrt, dot, length, positionGeometry, varying } from
 import {
   ATMOSPHERE_UNIFORM_KEYS, shellPerObject, shellUniforms, shellMaterial, atmosphereScatter
 } from './planetGen/planetGenShell.tsl.js';
+import { przezChmury } from './olbrzymy/zaslona.js';
 
 export { ATMOSPHERE_UNIFORM_KEYS };
 /** Tryby promienia (`uShCam.w`). */
@@ -46,7 +47,8 @@ function zbuduj() {
     const tIn = b.negate().sub(sqrt(max(dIn, 0.0))).toVar();
     const hit = step(0.0, dIn).mul(step(0.0, tIn)).toVar();
     const t1 = mix(b.negate().add(sq), tIn, hit).toVar();
-    return atmosphereScatter(U, { o, rd, t0, t1 }, Hs);
+    // Daleka planeta za chmurami olbrzyma, nad którym leci okręt: kulę zakrywają chmury, więc powłokę też muszą.
+    return atmosphereScatter(U, { o, rd, t0, t1 }, Hs).mul(przezChmury());
   })();
   return { positionNode, fragmentNode };
 }
