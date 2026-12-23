@@ -319,7 +319,8 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   rozmiarze kątowym z oka): pole wspólne dwóch tarcz (umbra, półcień i antumbra z jednego wzoru), pierścień powietrza
   ciała z atmosferą (min(grubość, 4 · hs) R) przepuszcza część tarczy w barwie zachodu (`barwaZachodu` z `beta` atmosfery:
   Ziemia — pomarańcz → czerwień, Mars — chłodny błękit); w powłoce powietrza pierścień = horyzont + (π/2 − asin(R / (R + h)))
-  (`katyCialaCpu` — ciągłe na granicy powłoki). Wynik vec3, iloczyn po ciałach. BEZ cięcia strony dziennej — wzór jest
+  (`katyCialaCpu` — ciągłe na granicy powłoki). Wynik vec3, iloczyn po ciałach. ZASIĘG CIENIA (decyzja prowadzącego 2026-12-23, `src/gra/swiatlo/zasiegCienia.js`): pełny cień w okolicy ciała z jego
+  księżycami i pierścieniami, potem łagodny zanik do zera przed okolicą sąsiedniej planety; inaczej Ziemia zaćmiewała całego Saturna. BEZ cięcia strony dziennej — wzór jest
   ciągły przez terminator; wykluczenie WŁASNEJ KULI tylko dla materiałów powierzchni ciał: `sunVisibility({ wlasnaKula })`
   (planeta i chmury 1,05 R, poświata i powietrze 1,8 R — `planet3d.assets.tsl.js`; księżyce i małe ciała 1,05 R —
   `moonSurface.tsl.js`); okręty, ring i budowle liczą każde ciało (okręt nisko nad nocną stroną — cień). Uniformy WZGLĘDEM

@@ -14,6 +14,6 @@ export const PROFIL_SATURNA = {
   wiry: { kopula: 9, kolnierz: -7 },
   gaz: { skala: 60, rozpraszanie: [0.00016, 0.00019, 0.00025], pochlanianie: [0.00002, 0.00006, 0.0002], barwa: [1, 0.9, 0.72],
     mgla: { od: 30, do: 96, gestosc: 0.0013, barwa: [1, 0.87, 0.66] } },
-  swiatlo: { slonce: 1, niebo: [0.17, 0.165, 0.15], wglab: [330, 250, 170], podPokrywa: 0.72, zachod: 1 },
+  swiatlo: { slonce: 0.94, niebo: [0.25, 0.27, 0.3], wglab: [330, 250, 170], podPokrywa: 0.72, zachod: 0.45 },
   okrety: { zGory: [0.64, 0.58, 0.47], zDolu: [0.44, 0.38, 0.3] }
 };

@@ -34,6 +34,9 @@ paths:
 - ZBLIŻANIE: poniżej 17 km nad warstwą dysk ustępuje bryłom (`DYSK_TUNE.otwarcie`, `blisko`, `mgla`), bryła rośnie od zera przy końcu
   zasięgu swojej klasy. Każdy plaster ma przy warstwie własne ziarno z prześwitami i ciemnieje w głąb; bez tego dysk czyta się jak
   grunt (uwaga obu krytyków). Plaster na wysokości oka gaśnie, inaczej rysuje poziomą linię przez kadr.
+- LÓD, NIE SKAŁA (`MaterialLodu`): kratery są wypieczone w kształtach banku, więc materiał czyta rzeźbę z dalszej mipmapy (`GLADKOSC`),
+  a rodziny kraterowane nie są losowane. Krawędź pod Słońce prześwieca. W środku dysku plastry mają dziurę pod okiem (`BLISKI_BRZEG`).
+- SZUM (`szum.js`) jest sumą fal o losowym kierunku. Szum z siatki komórek ma stały odstęp plam i pod ostrym kątem układał się w żebra.
 - BRYŁY (`bryly.js`): komórka (klasa, i, j) z ziarna daje zawsze te same bryły, więc strona i worker nie przesyłają list. Stoją
   względem planety. Klasy podobne do siebie w skali: nowa klasa = wiersz `KLASY`. Obraz (`bryly3D.js`) bierze bank, materiał i koszyki
   LOD pasa asteroid (`LodBuckets`), z własnym `createRockShared`. Nie wołaj `bank.dispose()`.
@@ -54,7 +57,8 @@ paths:
 - Zdarzenia `{ nr, ip, k, i, j, m, x, y, z, cx, cy, cz, r, n, predkosc, rodzaj }` są numerowane; lustro trzyma tylko ostatni krok,
   więc czytaj je w `poKrokuFizyki`. F9 przywraca wszystkie bryły.
 - Granica wysokości ±1000 m nie działa bliżej planety niż 1,3 promienia dysku (`wPoblizu`).
-- TRASY (`naped/dysk.js`): podróż do planety kończy się 600 km nad oświetloną stroną przy 2,2 promienia. Żaden punkt trasy nie leży
+- TRASY (`naped/dysk.js`): podróż do planety kończy się tuż nad jej strefą lotu, w dzień, na półkuli po oświetlonej stronie dysku
+  (`punktNadChmurami`). Gęste pierścienie mają osobny cel „Pierścienie Saturna”, 600 km nad dyskiem przy 2,2 promienia. Żaden punkt trasy nie leży
   w warstwie, trasa obok omija cały dysk, skok kursem i ręczny hipercruise wychodzą przed bryłami.
 - AI brył nie widzi: okręty NPC lecą przez pierścień na wprost i zderzają się z nimi.
 
