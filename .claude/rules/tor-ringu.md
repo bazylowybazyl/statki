@@ -69,6 +69,13 @@ paths:
 - DOKOWANIE `dokowanieToru.js` prowadzi kinematycznie w osiach toru (droga, bok, wysokość, kurs, pochylenie, przechył), każda oś z własnym sufitem
   przyspieszenia, od prawdziwej prędkości okrętu. Między jarzma wlatuje dopiero na osi. Ciało dostaje prędkość i obrót tą samą funkcją `prowadz` co na szynie.
   Okręt jest wtedy duchem, a `t.prowadzi` blokuje napęd podróżny tak jak `trzyma`.
+- KONIEC JAZDY (słowa użytkownika 2026-12-23: „po przyjeździe wózek spada a jak się obroce to tor znika”): szyna nie urywa się przy Koronie. Schodzi za nią pod
+  kanał odbiciem rampy (`trasa.osPustej`, `sPustych`), przez drugi otwór w dnie. Pusta platforma (`t.pusta`, migawka `pusta`) trzyma prędkość 1,6 s, żeby szyna
+  opadła jej spod okrętu, hamuje do 220 m/s, zjeżdża, składa palce i znika 6,5 km za końcem zjazdu, pod miastem. Krócej się nie da: przy wcześniejszym hamowaniu kadłub
+  Atlasa zahacza o siodło. `trasa.os` za Koroną zostaje poziome, bo czytają ją okręt i kamera. Shader gnie szynę trzecim członem tej samej krzywej (`U.rampa`).
+- OTWORY W DNIE KANAŁU są listą `otworyDna21` (rampa, zjazd pustych, klapa kolejki): z niej biorą kadłub, żebra bez płyty dna i płyty przy brzegach.
+  Nowa rzecz, która przechodzi przez dno, dostaje tam wpis i obramienie `rampa-wylot`. Platformy kolejki wynurzają się klapą w przęśle 153 (`KLAPA_KOLEJKI`),
+  pod nią jest zamknięty szyb z kurtyną. Zmiana drogi dojazdu w `kolejkaToru.js` musi zostać w jej otworze, pilnuje tego test.
 - KAŻDE ZEJŚCIE Z PLATFORMY zostawia okręt włączony: puszczenie, rezygnacja, F9, przestawienie. Robi to `tor.js` (`zgas`, `obudz`, `ustawZasilanie`);
   nowa ścieżka, która zdejmuje okręt z toru, idzie przez `zdejmijTor`.
 - PANEL: treść `opisKolei.js` (czysta), DOM `panelKolei.js`, akcja `tor.zamow` (U) w `akcje.js`. Stoi w lewym górnym rogu, bo na środku zasłaniał Bramę
@@ -88,10 +95,10 @@ paths:
   `montaz.obecny` (działki miasta mają adresy poza przęsłami, więc `obecny` ich nie odsiewa). Co przecina krawędź, znika w całości.
   Krawędzie domykają gładkie, ciemne ściany z otworami (`kadlubPrzerwy21.js`), przed którymi stoją czoła miast z Blendera.
 - RDZEŃ `src/okrety-szkielet/naped/tor.js`: rozkazy workera `tor('trasa' | 'start' | 'jedz' | 'przerwij' | 'gracz' | 'zamow' | 'rezygnuj')`, stan w migawce
-  `fiz.torStan` (`stan`, `s`, `v`, `czas`, `zostalo`, `uchwyt`, `trzyma`, `hamuje`, `zjazd`, `priorytet`, `kolejka`), pole tylko w grze z torem. Okręt jedzie kinematycznie:
+  `fiz.torStan` (`stan`, `s`, `v`, `czas`, `zostalo`, `uchwyt`, `trzyma`, `hamuje`, `pusta`, `priorytet`, `kolejka`), pole tylko w grze z torem. Okręt jedzie kinematycznie:
   ciało dostaje prędkość i obrót, nigdy samą pozycję (czytają je rozmycie ruchu i pociski). Okręt jest wyłączony, napęd
   podróżny odmawia. `krokToru` zastępuje krok automatu napędu, dopóki `trzyma`. Kamera, napisy i blokady patrzą na `trzyma`, nie na
-  `stan`: po puszczeniu pusta platforma zwalnia i schodzi pod dno kanału jeszcze 4 s ze stanem `puszcza`. Rozkazy ze strony ustawiają też obraz:
+  `stan`: po puszczeniu stan `puszcza` trwa jeszcze 4 s, a pusta platforma jedzie dalej sama (`pusta`). Rozkazy ze strony ustawiają też obraz:
   po `start` klej zapisuje ramę dwa razy, żeby okręt nie przeleciał przez kadr ze starego miejsca.
 - OBRAZ `src/3d/tor21/`: przęsła, tunel, rampa, platformy i statki z zestawu `assets/terra-nova/tor21/` w trzech poziomach i wstędze.
   Próg poziomu jest odległością PIKSELA od oka, więc przy 30 km/s nic nie wyskakuje. Materiały nie czytają planu miasta (`posrednie`,
@@ -158,7 +165,7 @@ paths:
   bierze wymiary z `PG` w `tor21.js`, nie z Atlasa. Wysokość osi to `G.z − G.pod`.
 - PALCE otwiera obrót wokół zawiasu każdego palca (`znakujPalce`: odległość zawiasu w czwartej składowej normalnej). Ta sama siatka wozi
   statki na pasach bocznych, więc obraca się tylko egzemplarz na osi (`tor3.z` = 0).
-- PO PUSZCZENIU MAŁY OKRĘT jest ok. 320 m pod płaszczyzną gry. Gdy platforma zejdzie (4 s), rdzeń włącza mu powrót do płaszczyzny, ten sam co
+- PO PUSZCZENIU MAŁY OKRĘT jest ok. 320 m pod płaszczyzną gry. Po 4 s rdzeń włącza mu powrót do płaszczyzny, ten sam co
   klawisz Home; R / F przerywa.
 - PLATFORMA GRACZA JEDZIE W RAMIE OKRĘTU z tej samej klatki obrazu (`okr3d.obrazGracza().rama`, początek modelu, nie środek masy). Liczona
   z osi trasy drgałaby względem kadłuba przy 240 Hz. Pusta platforma idzie z trasy, cofnięta o część kroku.
@@ -212,7 +219,7 @@ paths:
 - `tests/tor21Ped.test.mjs`: krzywe pędu przy 60 / 144 / 240 kl./s, kamera w skrajni razem z efektem, migawka, WGSL smug.
 - `tests/tor21Kolejka.test.mjs` (prawo przejazdu, czas czekania dla każdej reputacji, ruch platform bez wjeżdżania w siebie), `tests/tor21Dokowanie.test.mjs`
   (prawdziwa scena fizyki: naprowadzenie z różnych miejsc i prędkości, zasilanie przez cały przejazd, rezygnacja w każdej fazie).
-- Stacja w grze: `node scripts/webgpu/tor-stacja.mjs [--okret jacht-tn] [--sceny dok,jazda,priorytet,rezygnacja,widoki]` (klawisze jak u gracza, zrzuty faz,
+- Stacja w grze: `node scripts/webgpu/tor-stacja.mjs [--okret jacht-tn] [--sceny dok,jazda,priorytet,rezygnacja,widoki]`, osobno `--sceny koniec` (odjazd pustej platformy) (klawisze jak u gracza, zrzuty faz,
   skoki kamery klatka po klatce, stan zasilania, pipeline'y).
 - Kolejne klatki i rytm: `tor-gra.mjs --fps 60 --seria 700:6` (zegar strony co 1/60 s, sześć klatek po sobie), `--kadry kop-2,hamowanie`
   (same wybrane kadry), `--pedToru wylaczony`.

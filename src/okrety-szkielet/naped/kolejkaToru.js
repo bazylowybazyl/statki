@@ -7,6 +7,7 @@
 //
 // Wpis: { nr, rodzaj, pol, s, y, v, faza: 'dojazd' | 'jedzie', ustepuje: 0 | ±1, gracza, pusta, cel }. `s` — droga [m], `y` — od osi pasa.
 import { resolveStanding } from '../../data/factions.js';
+import { KLAPA_KOLEJKI, Z_TORU } from '../../game/tor21/trasa21.js';
 
 /** Połowa długości platformy statku [m] (`tor21.json`: `platforma-<rodzaj>`.polowa). */
 export const POL_STATKU = Object.freeze({ jacht: 282, liniowiec: 317, kurier: 106, fregata: 153, niszczyciel: 200 });
@@ -19,10 +20,10 @@ export const KOLEJKA_TORU = Object.freeze({
   stale: 5,               // tyle statków czeka zwykle, bez gracza
   czolo: 260,             // [m] od Bramy do przodu pierwszej platformy
   luz: 60,                // [m] między platformami
-  wejscie: 153,           // [przęsła] skąd nadjeżdżają platformy (spod dna kanału)
+  wejscie: KLAPA_KOLEJKI.przeslo,      // [przęsła] skąd nadjeżdżają platformy: z szybu pod dnem kanału, przez klapę
   dziobSzyny: 157.72,     // [przęsła] tu platforma musi już być na wysokości szyny
   poczekalnia: 155.75,    // [przęsła] przód pierwszej platformy, która jeszcze nie ma miejsca na szynie
-  nisko: -650, spod: -3000, wynurzenie: 3000, wspinanie: 3200,     // [m] wysokość dojazdu, start pod dnem i drogi wznoszenia
+  nisko: -650, spod: Z_TORU, wynurzenie: 3200, wspinanie: 3200,     // [m] wysokość dojazdu, start w szybie i drogi wznoszenia (przez dno tylko w otworze klapy, pilnuje test)
   vDojazd: 900, vSzyna: 460, a: 240,       // [m/s, m/s²]
   bok: 770, vBok: 170, aBok: 90,           // ustępowanie: platforma schodzi z szyny w bok i czeka obok
   znika: 150000,          // [m] za Bramą statek z kolejki przestaje istnieć

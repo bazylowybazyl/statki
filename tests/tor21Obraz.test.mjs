@@ -96,11 +96,14 @@ test('tunel i rampa: widać je tylko z wnętrza, z toru przed portalem i z kana�
 test('rampa: ta sama z Blendera pasuje do długości na Planecie 21 i na Ziemi', async () => {
   for (const [nazwa, R] of Object.entries(PLANETY)) {
     const q = R === PLANETY['Planeta 21'] ? Q : await tor(R), r = q.t.rozklad, el = r.rampa.filter((e) => e.id === 'szyny-rampa'), dl = q.trasa.sKorony - q.trasa.sRampy;
-    assert.equal(el.length, 29); assert.ok(Math.abs(r.stosunek - dl / 13835.4) < 1e-4, nazwa + ' ' + r.stosunek);
-    const koniec = el.at(-1).s + 236.5 * r.stosunek; assert.ok(koniec < q.trasa.sKorony && koniec > q.trasa.sKorony - 140, `${nazwa}: szyna kończy się ${q.trasa.sKorony - koniec} m przed Koroną`);
+    assert.ok(Math.abs(r.stosunek - dl / 13835.4) < 1e-4, nazwa + ' ' + r.stosunek);
+    // szyna biegnie przez Koronę i kończy się dopiero pod miastem, za zjazdem pustych platform
+    const koniec = el.at(-1).s + 236.5 * r.stosunek; assert.ok(koniec > q.trasa.sPustych + 8000 && koniec < q.trasa.sPustych + 10000, `${nazwa}: szyna kończy się ${koniec - q.trasa.sPustych} m za zjazdem`);
+    const ramy = r.rampa.filter((e) => e.id === 'rampa-wylot'); assert.equal(ramy.length, 2); assert.ok(Math.abs(ramy[0].s + ramy[1].s - 2 * q.trasa.sKorony) < .01 && Math.abs(ramy[1].kurs - ramy[0].kurs) > 3, 'obramienie drugiego otworu to odbicie pierwszego');
+    for (const e of el) assert.ok(Math.abs(e.dz - (q.trasa.osPustej(e.s, {}).z - Z_TORU)) < .01);
     for (let i = 1; i < el.length; i++) assert.ok(Math.abs(el[i].s - el[i - 1].s - 473 * r.stosunek) < .05, 'styk odcinków rampy');
     // podpory sięgają od posadzki do spodu skrzyni
-    for (const e of r.rampa.filter((x) => x.id === 'rampa-podpora')) { const os = q.trasa.os(e.s, {}); assert.ok(Math.abs(Z_TORU + e.z + e.skala - (os.z - 735)) < .01); }
+    for (const e of r.rampa.filter((x) => x.id === 'rampa-podpora')) { const os = q.trasa.osPustej(e.s, {}); assert.ok(Math.abs(Z_TORU + e.z + e.skala - (os.z - 735)) < .01); }
     // wzór osi w shaderze liczy od tych dwóch liczb: początek rampy względem początku list i jej długość
     kadr(q, q.trasa.sKorony - 9000); assert.ok(Math.abs(q.t.uniformy.rampa.value.x - (q.trasa.sRampy - r.oko.s0)) < 1e-3 && Math.abs(q.t.uniformy.rampa.value.y - dl) < 1e-3, nazwa + ': oś rampy na karcie');
     if (q !== Q) q.t.dispose();

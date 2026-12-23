@@ -123,18 +123,18 @@ for (const hz of [60, 120]) for (const planeta of Object.keys(PLANETY)) {
     assert.ok(Math.abs(z0[2]) < 1 && S.R[6] >= 0 && S.R[6] < 1.4 * DEG && Math.abs(k - Math.atan2(Math.sin(S.wy.kurs), Math.cos(S.wy.kurs))) < 1e-4);
     assert.ok(Math.abs(w.x * Math.cos(k) + w.y * Math.sin(k) - RUCH_TORU.koniec) < 1 && Math.abs(w.y * Math.cos(k) - w.x * Math.sin(k)) < .05 && Math.abs(w.z) < 3, `pion ${w.z}`);
     assert.equal(tor.uchwyt, 0); assert.equal(tor.stan, 'puszcza');
-    // zwykły lot: bez skoku prędkości i kursu, prosto kanałem; platforma schodzi pod dno i znika
-    let zjazd = 0, dziob = 1, ster = Math.abs(sc.sterDysz.pion);
+    // zwykły lot: bez skoku prędkości i kursu, prosto kanałem
+    let dziob = 1, ster = Math.abs(sc.sterDysz.pion);
     for (let i = 0; i < 6 * hz; i++) {
       const va = dl(S.b.vel.x, S.b.vel.y, S.b.vel.z), Ra = S.R.slice();
-      S.krok(); zjazd = Math.max(zjazd, tor.zjazd);
+      S.krok();
       dziob = Math.abs(S.R[6]); ster = Math.max(ster, Math.abs(sc.sterDysz.pochyl), Math.abs(sc.sterDysz.pion));
       assert.ok(i < 2 * hz || dziob < .1 * DEG, `dysze wyrównują dziób w dwie sekundy: ${dziob / DEG}°`);
       assert.ok(Math.abs(dl(S.b.vel.x, S.b.vel.y, S.b.vel.z) - va) < 40 * dt && obrotOd(Ra, S.R) < .1 * DEG * dt * 60, `szarpnięcie po ${i} krokach`);
     }
     // dysze obracają okręt wokół środka masy, więc początek modelu osiada o kilka metrów
     assert.ok(Math.abs(S.zero()[2]) < 4 && Math.abs(S.g.kurs() - k) < 1e-3, `wysokość ${S.zero()[2]}`);
-    assert.ok(zjazd > 2500); assert.equal(tor.stan, null);
+    assert.equal(tor.stan, null); assert.ok(tor.pusta?.s > T.sKorony + 500, 'pusta platforma jedzie dalej');
     assert.ok(ster < .5, `dysze prostują dziób łagodnie: ${ster}`);
     // stery wracają do gracza
     const om = S.g.kurs(); sc.wejscie.lewo = true; S.krok(hz);
@@ -178,6 +178,24 @@ test('na platformie: okręt jest wyłączony, więc stery, broń, tarcza i napę
   assert.equal(R60.blokadaToru(sc, 'warp'), '');
   sc.naped.rozkaz('warp'); S.krok(2);
   assert.ok(sc.naped.zajety(), 'po puszczeniu warp rusza');
+});
+
+test('pusta platforma: zostaje na szynie, hamuje, zjeżdża otworem pod kanał bez skoku i znika dopiero pod miastem; F9 ją zabiera', () => {
+  for (const nazwa of ['Ziemia', 'Planeta 21']) {
+    const S = naTorze(R60, nazwa, { okret: 'custos' }), { tor, T } = S, w = {}, p = {};
+    tor.s = T.sKorony - 2600; T.poza(tor.s, 0, 0, tor.cel); for (const q of ['x', 'y', 'z']) tor.cel[q] += S.d[q]; { const c = tor.cel, k = Math.cos(c.kurs), n = Math.sin(c.kurs), p = Math.cos(c.kat), u = Math.sin(c.kat); S.g.ustawPoze(c.x, c.y, c.z, c.kurs, 0, 0, 0, [k * p, -n, -k * u, n * p, k, -n * u, u, 0, p]); }
+    S.rozkaz('jedz'); while (tor.trzyma) S.krok();
+    T.os(tor.pusta.s, w); T.osPustej(tor.pusta.s, p); assert.ok(Math.abs(p.kat - w.kat) < .02 * DEG && Math.abs(p.z) < .1, 'przy puszczeniu to samo pochylenie i wysokość');
+    let s0 = tor.pusta.s, v0 = tor.pusta.v, z0 = p.z, kat0 = p.kat, n = 0, najwolniej = 1e9, tempo = 0, ost = null;
+    while (tor.pusta && n < 90 * 60) {
+      S.krok(); n++; const q = tor.pusta; if (!q) break; ost = { ...q }; T.osPustej(q.s, p);
+      assert.ok(Math.abs(q.v - v0) < 170 / 60 && Math.abs(q.s - s0 - (q.v + v0) / 120) < 1e-6, 'bez skoku'); assert.ok(p.z <= z0 + 1e-6, 'tylko w dół'); tempo = Math.max(tempo, Math.abs(p.kat - kat0) * 60);
+      najwolniej = Math.min(najwolniej, q.v); s0 = q.s; v0 = q.v; z0 = p.z; kat0 = p.kat;
+    }
+    assert.ok(najwolniej > 200 && najwolniej < 260 && tempo < 7 * DEG, `najwolniej ${najwolniej}, ${tempo / DEG}°/s`);
+    assert.ok(ost.uchwyt === 1 && ost.s > T.sPustych + 6000 && p.z === -3600 && n / 60 > 25 && n / 60 < 60, `${n / 60} s`);
+    tor.pusta = { s: T.sKorony + 900, v: 300, czas: 2, uchwyt: 0 }; S.rozkaz('start'); assert.equal(tor.pusta, null);
+  }
 });
 
 test('mały okręt pod osią toru: cały przejazd na swojej wysokości, po puszczeniu sam wraca na płaszczyznę gry, R / F go zatrzymuje', () => {

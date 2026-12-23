@@ -40,7 +40,7 @@ Pliki ringu i okrętów edytują w tym samym folderze także inne sesje. Tylko m
 - `sc.tor` istnieje tylko, gdy strona wyśle rozkaz `tor('trasa', dane)` (R planety, kąt, krok, początek fizyki, start). Rozkazy: `start` (ustawia gracza na platformie w `sStart`), `jedz` (rusza), `przerwij` (hamuje i puszcza dopiero w kanale; w przerwie uchwyty trzymają).
 - Na platformie okręt jest prowadzony kinematycznie, jak w hipercruisie: prędkość ciała = prawdziwa prędkość po łuku (czyta ją rozmycie ruchu), ustawienie dokładnie wzdłuż osi toru z pochyleniem, bez zderzeń (`duch`), broń i tarcza działają. Bez dryfu: po 65 s błąd położenia poniżej 1 m.
 - Napęd (warp, hipercruise, TRAVEL TO) jest na platformie zablokowany z komunikatem. Po puszczeniu przy Koronie wraca zwykły lot z prędkością 500 m/s wzdłuż kanału.
-- Migawka: `tor: { stan: 'czeka'|'jedzie'|'puszcza'|null, s, v, czas, zostalo, uchwyt, trzyma, hamuje, zjazd }`, lustro strony `fiz.torStan`. Stan `puszcza` trwa jeszcze 4 s po uwolnieniu okrętu, więc kamera, sterowanie i blokady patrzą na `trzyma`, nie na `stan`.
+- Migawka: `tor: { stan: 'czeka'|'jedzie'|'puszcza'|null, s, v, czas, zostalo, uchwyt, trzyma, hamuje, pusta }`, lustro strony `fiz.torStan`. `pusta` { s, v, uchwyt } albo null — platforma, która oddała okręt i zjeżdża szyną za Koroną (`trasa.pozaPustej`); jej czas nie zależy od `stan`. Stan `puszcza` trwa jeszcze 4 s po uwolnieniu okrętu, więc kamera, sterowanie i blokady patrzą na `trzyma`, nie na `stan`.
 
 ## Obraz
 
@@ -100,3 +100,4 @@ Zlecenie użytkownika: „nie uzywamy silnikow statku […] statek nalezy wylacz
 - Gość rozkładu: { s, y, z, kat, rodzaj, v, swieci, pusta }. Tablicę `obraz.rozklad.goscie` wypełnia klej przed `obraz.pozycja(...)`. `pusta` — sama platforma, bez statku.
 - Rodzaj `'pusta'` w `kolejka.statki` to platforma gracza po rezygnacji. Klej podstawia za niego rodzaj platformy, na której miał jechać gracz (`PLATFORMY` w `rozklad21.js` ma też `atlas`).
 - Goście rysują się od przęsła 153, statki pasów bocznych od 157.
+- Otwory w dnie kanału: `otworyDna21(orbita)` → [rampa, zjazd pustych platform, klapa kolejki] { od, do } na łuku. Oś szyny za Koroną: `trasa.osPustej(s, wy)`, koniec zjazdu `trasa.sPustych`.

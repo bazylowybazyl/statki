@@ -1,8 +1,9 @@
 // Stacja kolei ringu w PRAWDZIWEJ grze: podejście w kanale, zamówienie klawiszem U, kolejka, dokowanie, przejazd wyłączonym okrętem, rozruch,
 // rezygnacja i okręt z priorytetem. Klawisze idą przez zdarzenia okna, tak jak u gracza.
 //   node scripts/webgpu/tor-stacja.mjs [--uklad duzy|dzisiejszy] [--rozm 1920x1080] [--out .tmp/tor21/stacja] [--okret atlas|jacht-tn|…]
-//     [--sceny dok,jazda,priorytet,rezygnacja,widoki]   dok — zamówienie do gotowości, jazda — dalej aż do puszczenia w mieście B,
-//                                                       widoki — wolna kamera nad wyrzutnią i pod nią (przebieg platform w kanale)
+//     [--sceny dok,jazda,priorytet,rezygnacja,widoki,koniec]   dok — zamówienie do gotowości, jazda — dalej aż do puszczenia w mieście B,
+//                                                       widoki — wolna kamera nad wyrzutnią i pod nią (przebieg platform w kanale),
+//                                                       koniec — ostatnie 20 km i odjazd pustej platformy (osobno, bo przestawia miejsce startu)
 // Raport: fazy z czasami, zapowiedź czekania wobec prawdy, skoki kamery i okrętu klatka po klatce, czasy klatek, pipeline'y. Kod wyjścia 1: błąd
 // strony albo konsoli, pipeline zbudowany w klatce, szarpnięcie kamery, okręt włączony w drodze albo wyłączony po puszczeniu.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -104,6 +105,24 @@ try {
     console.log('kamera na sekundę:', JSON.stringify(raport.kamera), 'klatki', JSON.stringify(raport.klatki), 'fazy', JSON.stringify(raport.fazy), 'zapowiedź', JSON.stringify(raport.zapowiedz));
     if (naj.kat > 60 || naj.az > 60) zle(`kamera szarpie: ${JSON.stringify(raport.kamera)}`);
   }
+  if (SCENY.includes('koniec')) {
+    // koniec jazdy: okręt puszczony przy Koronie, a pusta platforma zjeżdża szyną pod kanał. W każdej chwili kadr gracza, spojrzenie wstecz i widok z boku.
+    await js("await h.tor.przestaw(993); await h.runFrames(60); return 1"); await klawisz('KeyW');
+    await czekajNa('t.pusta', 40, 'puszczenie'); await klawisz('KeyW', 'keyup'); const t0 = await js('return h.wnetrze.fiz.czas');
+    const przy = (az, kat, zoom, x, y, z) => js(`const T = h.tor.trasa(), G = h.wnetrze, p = G.fiz.torStan.pusta, s = p ? p.s : T.sPustych, a = T.kat - s / T.r, r = G.okr3d.obrazGracza().rama.pos;
+      const cx = T.srodek.x + T.r * Math.cos(a) - G.u.X - r[0] + Math.sin(a) * ${x} + Math.cos(a) * ${y}, cy = T.srodek.y + T.r * Math.sin(a) - G.u.Y - r[1] - Math.cos(a) * ${x} + Math.sin(a) * ${y};
+      h.kamera({ tryb: 'wolna' }); h.kamera({ az: (a - Math.PI / 2) * 180 / Math.PI - 90 + ${az}, kat: ${kat}, zoom: ${zoom}, przes: [cx, cy, ${z} - r[2]] }); await h.runFrames(4); return 1`);
+    for (const chwila of [.3, 1.6, 3.2, 6, 11, 17, 23, 28, 36]) {
+      await js(`while (h.wnetrze.fiz.czas - ${t0} < ${chwila}) await h.runFrames(1); h.ustaw({ pauza: true }); await h.runFrames(2); return 1`);
+      const nazwa = 'koniec-' + String(chwila).replace('.', '_'); await zrzut(nazwa + '-gracz', { pauza: true });
+      await przy(180, 74, .16, 0, 0, -300); await zrzut(nazwa + '-od-przodu', { pauza: true });
+      await przy(75, 66, .13, 0, 0, -600); await zrzut(nazwa + '-z-boku', { pauza: true });
+      await js("h.kamera({ tryb: 'zablokowana' }); await h.runFrames(2); h.ustaw({ pauza: false }); return 1");
+    }
+    const p = await js('return h.wnetrze.fiz.torStan.pusta'); console.log('pusta platforma po 36 s:', JSON.stringify(p));
+    await klawisz('F9'); await klawisz('F9', 'keyup'); await sleep(2500);
+  }
+
   if (SCENY.includes('priorytet')) {
     await klawisz('F9'); await klawisz('F9', 'keyup'); await js("h.przelaczniki.ustaw('reputacjaKolei', 'dobra'); await h.runFrames(90); return 1"); await sleep(1500);
     const b = await zrzut('priorytet-panel'); if (okret !== 'jacht-tn' && b.panel?.wiersze.find((w) => w[0] === 'Priorytet')?.[1] !== 'wojskowy, ruch ustępuje') zle('panel nie mówi o priorytecie: ' + JSON.stringify(b.panel));

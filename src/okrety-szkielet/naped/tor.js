@@ -7,7 +7,7 @@
 // początek modelu, nie środek masy, który wędruje z uszkodzeniami.
 //
 // Przebieg: 'czeka' (w wyrzutni miasta A uchwyty są otwarte i zamykają się po rozkazie jazdy) → 'jedzie' → 'puszcza' (uchwyty otwierają się przed Koroną, za nią okręt wraca do
-// zwykłego lotu, a platforma zwalnia i schodzi pod dno kanału) → null. `trzyma` mówi, czy okrętem rządzi jeszcze tor.
+// zwykłego lotu, a pusta platforma zjeżdża szyną pod dno kanału, `t.pusta`) → null. `trzyma` mówi, czy okrętem rządzi jeszcze tor.
 //
 // ZASILANIE: okręt jedzie wyłączony na mocy platformy. Gaśnie z zamykaniem uchwytów, platforma rusza po zgaszeniu, a rozruch zaczyna się
 // `PLATFORMA_TORU.rozruch` sekund przed Koroną, więc stery wracają do okrętu, który już pracuje. Każde zejście z platformy zostawia go włączonym.
@@ -29,9 +29,9 @@ export const PLATFORMA_TORU = Object.freeze({
   uchwyty: 1.2,          // [s] otwieranie uchwytów, kończy się przy Koronie
   zamykanie: 1.1,        // [s] uchwyty zaciskają się na okręcie, zanim platforma ruszy z wyrzutni
   poziom: 1.6,           // [s] po puszczeniu dysze prostują ostatnie 1,3° pochylenia (cięciwa rampy) łagodnie, nie pełnym ogniem
-  zwalnianie: 125,       // [m/s²] pusta platforma po puszczeniu okrętu
-  opadanie: 340,         // [m/s²] jej zejście, po `odjazd` jest pod dnem kanału (−2700 m)
-  odjazd: 4,             // [s] potem platforma znika z migawki
+  odjazd: 4,             // [s] po puszczeniu klej i kamera uznają przejazd za skończony
+  // Pusta platforma za Koroną (`trasa.osPustej`): jedzie z okrętem, aż szyna opadnie mu spod kadłuba, hamuje, zjeżdża otworem w dnie i znika pod miastem.
+  pusta: Object.freeze({ zwloka: 1.6, hamowanie: 160, wolno: 220, rozped: 45, szybko: 620, doZjazdu: 2600, zamyka: 4, uchwyty: 2.4, postoj: 6, znika: 6500 }),
   rozruch: Math.max(SHIP_POWER_TUNE.startupTime, SHIP_POWER_TUNE.startupTime * SHIP_POWER_TUNE.enginesAt + engineIgnitionDuration()) + .6,   // [s] przed Koroną okręt się włącza
   przestawienie: 25      // [m] okręt dalej od swojego miejsca ktoś przestawił (narzędzia, taran pokazowy): tor go puszcza
 });
@@ -69,8 +69,8 @@ export function rozkazToru(sc, nazwa, dane) {
     const T = utworzTrase21({ r, kat, krok, obwod }, { start });
     sc.tor = {
       T, x, y, z, nad, pol,                                             // środek ringu w układzie fizyki, okręt nad osią, połowa jego platformy
-      stan: null, s: T.sStart, v: 0, a: 0, czas: 0, zostalo: 0, uchwyt: 0, zjazd: 0,
-      trzyma: false, hamuje: false, zaKorona: false, odjazd: 0, okret: null,
+      stan: null, s: T.sStart, v: 0, a: 0, czas: 0, zostalo: 0, uchwyt: 0,
+      trzyma: false, hamuje: false, zaKorona: false, odjazd: 0, okret: null, pusta: null,
       zgaszony: false, obudzony: false, zapina: false, odpina: false,   // zasilanie i uchwyty: co tor zrobił z okrętem
       klient: t?.klient ?? {}, prawo: null, zam: null, prowadzi: false, gdzie: { s: 0, y: 0, z: 0, psi: 0, kat: 0, fi: 0 }, od: Infinity, pomoc: { z: 0, kat: 0 },
       kol: start === PRZESLO_STARTU ? utworzKolejke(T, { pol, pod }) : null,      // stacja jest tylko w wyrzutni
@@ -144,13 +144,13 @@ export function zdejmijTor(sc) {
   if (t.trzyma && t.zgaszony && t.okret === sc.gracz) obudz(t);      // żywy okręt nie zostaje bez zasilania
   if (t.kol?.gracza()) t.kol.zwolnij();
   t.zam = t.prawo = null; t.prowadzi = t.zgaszony = t.obudzony = t.zapina = t.odpina = false;
-  t.stan = null; t.trzyma = t.hamuje = t.zaKorona = false; t.okret = null;
-  t.v = t.a = t.czas = t.zostalo = t.uchwyt = t.zjazd = t.odjazd = 0;
+  t.stan = null; t.trzyma = t.hamuje = t.zaKorona = false; t.okret = t.pusta = null;
+  t.v = t.a = t.czas = t.zostalo = t.uchwyt = t.odjazd = 0;
 }
 
 /** Migawka na krok (`migawka.js`): kopia, bo paczka bywa z kilku kroków. */
 export function zbierzTor(t) {
-  return { stan: t.stan, s: t.s, v: t.v, a: t.a, czas: t.czas, zostalo: t.zostalo, uchwyt: t.uchwyt, trzyma: t.trzyma, hamuje: t.hamuje, zjazd: t.zjazd,
+  return { stan: t.stan, s: t.s, v: t.v, a: t.a, czas: t.czas, zostalo: t.zostalo, uchwyt: t.uchwyt, trzyma: t.trzyma, hamuje: t.hamuje, pusta: t.pusta && { s: t.pusta.s, v: t.pusta.v, uchwyt: t.pusta.uchwyt },
     priorytet: !!t.prawo?.naTorze, kolejka: t.kol && (t.od < KOLEJKA_TORU.zasieg || t.zam) ? zbierzKolejke(t) : null };
 }
 
@@ -246,6 +246,20 @@ function prostujDziob(sc, t) {
   if (u <= 0) t.cel.kat = 0;
 }
 
+/** Pusta platforma po puszczeniu okrętu: `t.pusta` { s, v, czas, uchwyt } jedzie własnym tempem i nie zależy już od okrętu. */
+function krokPustej(t, dt) {
+  const q = t.pusta, T = t.T, P = PLATFORMA_TORU.pusta, v0 = q.v;
+  q.czas += dt;
+  if (q.czas > P.zamyka) q.uchwyt = Math.min(1, q.uchwyt + dt / P.uchwyty);
+  if (q.s < T.sKorony) {      // okręt puszczony na postoju: platforma czeka, aż odleci, i dopiero wtedy jedzie dalej
+    if (q.v > 0 || q.czas > P.postoj) T.krok(q, dt);
+    return;
+  }
+  if (q.s > T.sKorony + P.doZjazdu) q.v = Math.min(P.szybko, v0 + P.rozped * dt); else if (q.czas > P.zwloka) q.v = Math.max(P.wolno, v0 - P.hamowanie * dt);
+  q.s += (v0 + q.v) / 2 * dt;
+  if (q.s > T.sPustych + P.znika) t.pusta = null;
+}
+
 /** Droga platformy w kroku. */
 function jazda(t, dt) {
   const T = t.T, P = PLATFORMA_TORU, s0 = t.s, v0 = t.v;
@@ -298,6 +312,7 @@ function uchwytyStacji(sc, t, dt) {
  */
 export function krokToru(sc, dt) {
   const t = sc.tor, P = PLATFORMA_TORU;
+  if (t.pusta) krokPustej(t, dt);
   if (t.kol) {
     const m = miejsceOkretu(t, sc.gracz, t.gdzie), d = m.s - t.T.sStart;
     t.od = Math.sqrt(d * d + m.y * m.y + m.z * m.z);
@@ -314,19 +329,17 @@ export function krokToru(sc, dt) {
   }
   if (!t.trzyma) {
     t.odjazd += dt;
-    const v = Math.max(0, t.v - P.zwalnianie * dt);
-    t.s += (t.v + v) / 2 * dt; t.v = v;
-    t.zjazd = P.opadanie * t.odjazd * t.odjazd / 2;
+    if (t.pusta) { t.s = t.pusta.s; t.v = t.pusta.v; }
     prostujDziob(sc, t);
     // Mały okręt schodzi z niskiej platformy pod płaszczyzną gry: wraca na nią sam, jak po klawiszu Home (R / F przerywa).
-    if (t.odjazd >= P.odjazd) { t.prawo = null; zdejmijTor(sc); if (t.nad < -PLATFORMA_TORU.przestawienie && !sc.powrotPlaszczyzny) sc.powrotDoPlaszczyzny(); }
+    if (t.odjazd >= P.odjazd) { const pusta = t.pusta; t.prawo = null; zdejmijTor(sc); t.pusta = pusta; if (t.nad < -PLATFORMA_TORU.przestawienie && !sc.powrotPlaszczyzny) sc.powrotDoPlaszczyzny(); }
     return null;
   }
   const g = sc.gracz, b = g?.model.bodies[0];
   if (!g || g !== t.okret || g.zniszczony || b.dead || przestawiony(t, g)) { zdejmijTor(sc); return null; }
   if (t.stan === 'puszcza' && t.uchwyt <= 0 && (t.zaKorona || t.v === 0)) {
     if (!pracuje(g)) ustawZasilanie(sc, g, true);      // jazda krótsza od rozruchu: okręt i tak oddaje stery włączony
-    t.trzyma = t.zgaszony = t.obudzony = false; t.okret = null;
+    t.trzyma = t.zgaszony = t.obudzony = false; t.okret = null; t.pusta = { s: t.s, v: t.v, czas: 0, uchwyt: 0 };
     // środek masy leży za początkiem modelu i przy opadającym dziobie unosił się o 3 m/s: dysze gasiłyby to pełnym błyskiem
     sc.lot.vz = 0;
     wyrownajKadlub(sc.lot); prostujDziob(sc, t);

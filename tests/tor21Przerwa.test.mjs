@@ -15,7 +15,7 @@ import { ustawPrzerweKanalu } from '../src/3d/swiatloKanalu.js';
 import { UkladCiagow } from '../src/game/propaganda/ukladCiagow.js';
 import { bramaWPrzerwie21, celZaBrama21, lukBramy21, poleBramy21 } from '../src/game/ringStocznia/bramy21.js';
 import { rozwiniecie21, wPorcie21 } from '../src/game/ringStocznia/dzielnice21.js';
-import { otworRampy21, przekrojTarasu21, studniaNawy } from '../src/game/ringStocznia/krawedziePrzerwy21.js';
+import { otworyDna21, przekrojTarasu21, studniaNawy } from '../src/game/ringStocznia/krawedziePrzerwy21.js';
 import { montazOrbity21, punktOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { PRZERWA_21, ustawPrzerwe21 } from '../src/game/tor21/przerwa21.js';
@@ -89,7 +89,7 @@ for (const [nazwa, mapa] of PLANETY) {
       v[0] = e[1] * f[2] - e[2] * f[1]; v[1] = e[2] * f[0] - e[0] * f[2]; v[2] = e[0] * f[1] - e[1] * f[0]; for (let c = 0; c < 3; c++) S[c] += v[c] / 2;
       for (const [w, s] of [[0, a], [1, sB]]) if ([A, B, C].every((q) => Math.abs(lok[q] - s) < .3)) sciana[w] += ((lok[B + 1] - lok[A + 1]) * (lok[C + 2] - lok[A + 2]) - (lok[B + 2] - lok[A + 2]) * (lok[C + 1] - lok[A + 1])) / 2;
     }
-    const pelna = Math.abs(pole2(K.profil)), otwory = P.krawedzie.map((q) => q.otwory.reduce((x, [y0, y1, z0, z1]) => x + (y1 - y0) * (z1 - z0), 0)), rampa = otworRampy21(o), dno = 2360 * (rampa.do - rampa.od);
+    const pelna = Math.abs(pole2(K.profil)), otwory = P.krawedzie.map((q) => q.otwory.reduce((x, [y0, y1, z0, z1]) => x + (y1 - y0) * (z1 - z0), 0)), rampy = otworyDna21(o), dno = 2360 * rampy.reduce((x, q) => x + q.do - q.od, 0);
     assert.ok(Math.abs(sciana[0] - (pelna - otwory[0])) < 200, `ściana miasta A ${sciana[0]}`); assert.ok(Math.abs(sciana[1] + (pelna - otwory[1])) < 200, `ściana miasta B ${sciana[1]}`);
     const styczna = (s) => { const k = o.kat - s / o.r; return [Math.sin(k), -Math.cos(k)]; }, tA = styczna(a), tB = styczna(sB);
     for (let c = 0; c < 2; c++) assert.ok(Math.abs(S[c] + otwory[0] * tA[c] - otwory[1] * tB[c]) < .02 * pelna, `bilans ściany ${c}: ${S[c]}`);
@@ -98,8 +98,12 @@ for (const [nazwa, mapa] of PLANETY) {
     const T21 = utworzTrase21(o), w = {}, B = P.krawedzie[1].otwory;
     assert.ok(B.some(([y0, y1, z0, z1]) => y0 <= -1000 && y1 >= 1000 && z0 <= -4050 && z1 >= -2900));
     for (const { otwory: lista } of P.krawedzie) for (const y of [-1550, 1550]) assert.ok(lista.some(([y0, y1, z0, z1]) => y0 <= y - 300 && y1 >= y + 300 && z0 <= -3850 && z1 >= -3300));
-    for (let s = T21.sRampy; s < T21.sKorony; s += 20) { T21.os(s, w); const gora = w.z + SKRAJNIA_TORU.gora * Math.cos(w.kat), dol = w.z + SKRAJNIA_TORU.dol * Math.cos(w.kat); if (gora > -2700 && dol < -2700) for (const h of [SKRAJNIA_TORU.gora, SKRAJNIA_TORU.dol]) { const x = s - h * Math.sin(w.kat); assert.ok(x > rampa.od && x < rampa.do, `skrajnia w ${s}`); } }
-    for (let i = kadlub[0]; i < kadlub[1]; i += 3) { const q = [0, 1, 2].map((j) => 3 * ix[i + j]); if (q.every((j) => Math.abs(lok[j + 2] + 2700) < 1 && Math.abs(lok[j + 1]) < 1200)) assert.ok(!q.every((j) => lok[j] > rampa.od - .3 && lok[j] < rampa.do + .3), 'dno w otworze rampy'); }
+    for (let s = T21.sRampy; s < T21.sKorony; s += 20) { T21.os(s, w); const gora = w.z + SKRAJNIA_TORU.gora * Math.cos(w.kat), dol = w.z + SKRAJNIA_TORU.dol * Math.cos(w.kat); if (gora > -2700 && dol < -2700) for (const h of [SKRAJNIA_TORU.gora, SKRAJNIA_TORU.dol]) { const x = s - h * Math.sin(w.kat); assert.ok(x > rampy[0].od && x < rampy[0].do, `skrajnia w ${s}`); } }
+    // pusta platforma zjeżdża za Koroną przez drugi otwór: jej obrys (bez okrętu) mieści się w nim na całej grubości dna
+    let przez = 0;
+    for (let s = T21.sKorony; s < T21.sPustych; s += 20) { T21.osPustej(s, w); for (const x of [-945, 905]) for (const h of [0, -450]) { const z = w.z + x * Math.sin(w.kat) + h * Math.cos(w.kat), q = s + x * Math.cos(w.kat) - h * Math.sin(w.kat); if (z < -2631 && z > -2705) { przez++; assert.ok(q > rampy[1].od && q < rampy[1].do, `platforma w dnie przy ${s}`); } } }
+    assert.ok(przez > 10); assert.ok(rampy[1].od > T21.sKorony + 3000, 'otwór zaczyna się dopiero za puszczeniem okrętu');
+    for (let i = kadlub[0]; i < kadlub[1]; i += 3) { const q = [0, 1, 2].map((j) => 3 * ix[i + j]); if (q.every((j) => Math.abs(lok[j + 2] + 2700) < 1 && Math.abs(lok[j + 1]) < 1200)) assert.ok(!rampy.some((r) => q.every((j) => lok[j] > r.od - .3 && lok[j] < r.do + .3)), 'dno w otworze rampy'); }
     // ściany nad pokładem mają pełny przekrój tarasu i patrzą w przerwę
     let tarasy = 0;
     for (let i = miasto[0]; i < miasto[1]; i += 3) { const [A, C, D] = [3 * ix[i], 3 * ix[i + 1], 3 * ix[i + 2]], p = ((lok[C + 1] - lok[A + 1]) * (lok[D + 2] - lok[A + 2]) - (lok[C + 2] - lok[A + 2]) * (lok[D + 1] - lok[A + 1])) / 2; assert.ok(Math.abs(p) < 100 || (lok[A] < b - 10 ? p > 0 : p < 0), `ściana tarasu tyłem: ${p} m² w ${lok[A]}, ${lok[A + 1]}, ${lok[A + 2]}`); tarasy += Math.abs(p); }
@@ -167,7 +171,7 @@ function przejrzyj(P, uklad, f) {
 
 for (const [nazwa, mapa] of PLANETY) test(`Przerwa, ${nazwa}: nic z miasta nie wchodzi w odkryty tor, a za krawędziami miasto jest pełne`, async (t) => {
   t.mock.method(globalThis, 'fetch', async (url) => new Response(readFileSync(url)));
-  const u = zPrzerwa(mapa), o = u.droga.orbita, { montaz, pula } = u.droga, a = PRZERWA_21.od * o.krok, b = PRZERWA_21.do * o.krok, rampa = otworRampy21(o);
+  const u = zPrzerwa(mapa), o = u.droga.orbita, { montaz, pula } = u.droga, a = PRZERWA_21.od * o.krok, b = PRZERWA_21.do * o.krok, rampy = otworyDna21(o);
   const P = await wczytajPrzesla21(u, uniform(new T.Vector3(0, 0, 1)), glb('terra-nova/orbita-21'), glb('terra-nova/frachtowiec-m03/M03-pokaz'), (plik, lod) => glb('ships3d/' + plik + '_lod' + lod));
   t.after(() => { ustawPrzerweKanalu(null); for (const m of P.siatki) m.geometry.dispose(); for (const m of new Set(P.siatki.map((q) => q.material))) m.dispose(); });
   let czas = 10;
@@ -177,7 +181,7 @@ for (const [nazwa, mapa] of PLANETY) test(`Przerwa, ${nazwa}: nic z miasta nie w
   };
   const pelny = (tak) => { ustawPrzerwe21(o, tak ? null : PRZERWA_21); montaz.rewizja++; };
   // okręt na torze i w kanale przy obu krawędziach, nad miastem przy krawędzi, daleko w przerwie, w tunelu i nad rampą
-  const POZY = [[192 * o.krok, 0, -3600, 0], [a + 900, 0, 0, Math.PI], [a - 1200, 0, 0, 0], [a - 700, -9000, 1500, .5], [a - 2600, -13000, 9400, .2], [a - 60, -5200, -419, 0, 330, 60], [b + 60, -7300, -419, Math.PI, 330, 60], [500 * o.krok, 0, -3600, 0], [b - 1500, 0, -3600, 0], [b + 900, -6000, 800, Math.PI], [b + 2500, -12000, 9400, Math.PI], [(rampa.od + rampa.do) / 2, 0, -1500, 0]];
+  const POZY = [[192 * o.krok, 0, -3600, 0], [a + 900, 0, 0, Math.PI], [a - 1200, 0, 0, 0], [a - 700, -9000, 1500, .5], [a - 2600, -13000, 9400, .2], [a - 60, -5200, -419, 0, 330, 60], [b + 60, -7300, -419, Math.PI, 330, 60], [500 * o.krok, 0, -3600, 0], [b - 1500, 0, -3600, 0], [b + 900, -6000, 800, Math.PI], [b + 2500, -12000, 9400, Math.PI], [(rampy[0].od + rampy[0].do) / 2, 0, -1500, 0]];
   const widziane = new Set();
   for (const poza of POZY) {
     const opis = `łuk ${(poza[0] / 1000).toFixed(1)} km`, sa = new Map();
@@ -204,14 +208,13 @@ for (const [nazwa, mapa] of PLANETY) test(`Przerwa, ${nazwa}: nic z miasta nie w
   }
   for (const n of ['Pylon', 'Pylon-LOD', 'Pylon-LOD-Rampa', 'Pylon-Rampa', 'Kil-LOD', 'TN2-0', 'TN2-1', 'TN2-2-P', 'Piesi', 'Daleka zabudowa', 'Ulice', 'Estakady', 'Auta', 'Latarnie', 'Ogrod-LOD', 'Gaj-0']) assert.ok(widziane.has(n), `próba nie objęła siatki ${n}`);
 
-  // Żebra nad rampą i nad studniami nawy nie mają płyty dna, a pierwsze za otworem już tak.
-  pelny(false); ustaw((rampa.od + rampa.do) / 2, 0, -1500, 0);
+  // Żebra nad rampą, nad zjazdem pustych platform i nad studniami nawy nie mają płyty dna, a pierwsze za otworem już tak.
   const dno = (m) => { const z = m.geometry.attributes.position, ix = m.geometry.index; for (let i = 0; i < ix.count; i += 3) if ([0, 1, 2].every((j) => z.getZ(ix.getX(i + j)) < -2600)) return true; return false; };
-  przejrzyj(P, u, (n, adres, gl, m) => {
+  for (const rampa of rampy) { pelny(false); ustaw((rampa.od + rampa.do) / 2, 0, -1500, 0); const nry = new Map(); przejrzyj(P, u, (n, adres, gl, m) => {
     if (!/^(Pylon|PasDna)/.test(n)) return;
-    const d = m.geometry.attributes.osadzenie.array; m.userData.nr = (m.userData.nr ?? -1) + 1; const k = 4 * m.userData.nr, s = (o.kat - Math.atan2(m.position.y - pula.cy + d[k + 1], m.position.x - pula.cx + d[k])) * o.r, nad = s + o.krok / 4 > rampa.od + 1 && s - o.krok / 4 < rampa.do - 1 || studniaNawy(Math.floor(s / o.krok));
+    const d = m.geometry.attributes.osadzenie.array; nry.set(m, (nry.get(m) ?? -1) + 1); const k = 4 * nry.get(m), s = (o.kat - Math.atan2(m.position.y - pula.cy + d[k + 1], m.position.x - pula.cx + d[k])) * o.r, nad = rampy.some((r) => s + o.krok / 4 > r.od + 1 && s - o.krok / 4 < r.do - 1) || studniaNawy(Math.floor(s / o.krok));
     assert.equal(dno(m), !nad, `${n} w ${(s / 1000).toFixed(2)} km`);
-  });
+  }); }
 
   // Propaganda: ekrany stoją na tym, co zostało.
   const { domy } = await wczytajDzielnice21(), Q = new UkladCiagow({ orbita: o, plan: rozwiniecie21(o), montaz, domy }), REK = 8;

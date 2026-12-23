@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 import { wymiaryStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
-import { utworzTrase21 } from '../src/game/tor21/trasa21.js';
+import { KLAPA_KOLEJKI, utworzTrase21 } from '../src/game/tor21/trasa21.js';
 import { readFileSync } from 'node:fs';
 import { KOLEJKA_TORU, POL_STATKU, PRAWO_PRZEJAZDU, STATKI_WOJSKOWE, prawoPrzejazdu, utworzKolejke } from '../src/okrety-szkielet/naped/kolejkaToru.js';
 
@@ -26,6 +26,16 @@ test('prawo przejazdu: wojskowy omija zwykły ruch od życzliwej reputacji, sła
   const przed = ['nieprzychylny', 'neutralny', 'zyczliwy', 'sojusznik'].map((k) => P(k, false).przed);
   for (let i = 1; i < 4; i++) assert.ok(przed[i] < przed[i - 1], 'lepsza reputacja, krótsza kolejka: ' + przed);
   assert.equal(prawoPrzejazdu().przed, PRAWO_PRZEJAZDU.przed.neutral);
+});
+
+test('klapa w dnie: platforma ze statkiem przechodzi przez dno kanału tylko w jej otworze', () => {
+  const T = trasa(), Z = JSON.parse(readFileSync(new URL('../assets/terra-nova/tor21/tor21.json', import.meta.url))), q = KLAPA_KOLEJKI.przeslo * T.o.krok, w = {};
+  for (const [rodzaj, pol] of [...Object.entries(POL_STATKU), ['atlas', 925]]) {
+    const K = utworzKolejke(T, { pol: 925, pod: 0 }), gora = rodzaj === 'atlas' ? 0 : Math.max(-120, Z.statki[rodzaj].hi[2]), e = { s: q, pol, rodzaj: rodzaj === 'atlas' ? null : rodzaj };
+    K.poza(e, w); assert.ok(w.z + pol * Math.abs(Math.sin(w.kat)) + gora < -2705, `${rodzaj} zaczyna pod dnem: ${w.z}`); let n = 0;
+    for (; e.s < q + 5000; e.s += 5) { K.poza(e, w); const c = Math.cos(w.kat), k = Math.sin(w.kat); for (const x of [-pol, 0, pol]) for (const h of [gora, rodzaj === 'atlas' ? -448 : -249]) { const z = w.z + x * k + h * c, s = e.s + x * c - h * k - q; if (z > -2705 && z < -2631) { n++; assert.ok(s > KLAPA_KOLEJKI.od && s < KLAPA_KOLEJKI.do, `${rodzaj} w dnie w ${s.toFixed(0)} m`); } } }
+    assert.ok(n > 5); assert.ok(w.z > -1000);
+  }
 });
 
 test('zwykły ruch: platformy nadjeżdżają, stoją jedna za drugą i ruszają co odstęp, bez wjeżdżania w siebie', () => {

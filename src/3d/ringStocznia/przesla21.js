@@ -17,7 +17,7 @@ import { numeryBram21 } from './tabliceBram21.js';
 import { zakladOrbity21 } from '../../game/ringStocznia/orbita21.js';
 import { wPorcie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { sektorWPrzerwie21 } from '../../game/tor21/przerwa21.js';
-import { otworRampy21, studniaNawy } from '../../game/ringStocznia/krawedziePrzerwy21.js';
+import { otworyDna21, studniaNawy } from '../../game/ringStocznia/krawedziePrzerwy21.js';
 import { wczytajTabor21 } from './tabor21.js';
 
 const PI = Math.PI;
@@ -188,8 +188,8 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     model.material.dispose();
   }
   // Żebra nad rampą toru szybkiego ruchu i nad studniami jego nawy nie mają płyty dna: te same wierzchołki, indeksy bez trójkątów leżących w otworze kadłuba.
-  const rampa=uklad.droga.orbita.przerwa ? otworRampy21(uklad.droga.orbita) : null;
-  if(rampa) for(const nazwa of ['Pylon','Pylon-M','Pylon-LOD']) {
+  const rampy=uklad.droga.orbita.przerwa ? otworyDna21(uklad.droga.orbita) : null;
+  if(rampy) for(const nazwa of ['Pylon','Pylon-M','Pylon-LOD']) {
     const wzor=partie[nazwa].mesh.geometry, z=wzor.attributes.position, ix=wzor.index, g=new THREE.InstancedBufferGeometry(), zostaje=[];
     for(let i=0;i<ix.count;i+=3) {
       const v=[ix.getX(i),ix.getX(i+1),ix.getX(i+2)];
@@ -267,7 +267,7 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
           const prog = hala || Math.abs(t-o.hala)<8500;
           const model = prog ? 'PasDna' : od <= 1 ? 'Pylon' : od <= 3 ? 'Pylon-M' : 'Pylon-LOD';
           const nr = podstawa + pola.zebra + b + 1;
-          if (rampa && (t > rampa.od - o.krok/4 && t < rampa.do + o.krok/4 || studniaNawy(i))) {
+          if (rampy && (rampy.some((q) => t > q.od - o.krok/4 && t < q.do + o.krok/4) || studniaNawy(i))) {
             dodaj(nr, (wlot && od<=3 ? 'Pylon-M' : model)+'-Rampa', t, 0, 0, PI);
             dodaj(nr+1, model+'-Rampa', t);
             continue;
