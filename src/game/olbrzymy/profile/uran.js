@@ -6,8 +6,9 @@ export const PROFIL_URANA = {
   // Luminancja mapy: pasy 0,31–0,38, czapa do 0,5, białe chmury powyżej 0,7. Zakres wysokości jest celowo mały i szeroki w jasności:
   // przy 13 km między 0,32 a 0,48 samo ziarno mapy wychodziło na wierzchu jako drobne zmarszczki, najmocniej przy białych smugach.
   // Falowanie progu krycia (0,14) otwiera prześwity płatami, a nie tam, gdzie mapa jest ciemna, więc z orbity barwa się zgadza.
-  pokrywa: { jasnosc: [0.30, 0.72], wierzch: [-4, 4], grubosc: [5, 10], gestosc: 0.17, krycie: [0.27, 0.44, 0.14], kleby: [3.1, 1.2],
-    spokoj: 0.6, skale: [200, 34], warp: [14, 2.5] },
+  // Pokrywa cieńsza niż 8 km miała w dolinach kłębów miejsca trafiane przez promień co drugi raz: ciemne kreski przy prześwitach.
+  pokrywa: { jasnosc: [0.30, 0.72], wierzch: [-4, 4], grubosc: [8, 10], gestosc: 0.17, krycie: [0.27, 0.44, 0.14], kleby: [3.1, 1.2],
+    spokoj: 0.6, rzednie: 1, skale: [200, 34], warp: [14, 2.5] },
   pietra: [{ wierzch: -34, spod: -48, faluje: 9, krycie: 0.86, gestosc: 0.3, barwa: [0.10, 0.36, 0.42], zMapy: 0.6, skala: 220 },
     { wierzch: -86, spod: -108, faluje: 14, krycie: 0.88, gestosc: 0.35, barwa: [0.05, 0.27, 0.32], zMapy: 0.1, skala: 260 }],
   // Krycie z `uranus_hf_chmury.jpg`. Piętro jest grube i rzadkie: cieńsze niż 4 km marsz z dużej wysokości przeskakuje i widać łuki.

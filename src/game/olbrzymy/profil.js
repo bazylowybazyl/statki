@@ -10,6 +10,7 @@
 //     gestosc    ile światła ginie na kilometr
 //     krycie     [luminancja bez chmur, luminancja pełnej pokrywy, falowanie progu]: prześwity w najciemniejszych miejscach
 //     kleby      [duże, małe] wysokość kłębów, `spokoj` ich udział tam, gdzie wiatr jest równy
+//     rzednie    0–1: o ile rzadsza jest pokrywa tam, gdzie ma mniej niż 4,5 km. Przy 0 brzeg prześwitu jest ostry
 //     skale      [duże, małe] okres wzoru kłębów
 //     warp       [duży, mały] o ile wiry i włókna przesuwają brzegi pasów na mapie
 //   pietra     dwa niższe piętra (mniej: drugie z `krycie: 0`): wierzch, spod, faluje, krycie 0–1, gestosc, barwa,
@@ -33,7 +34,7 @@ export const STROP = 120, DNO = -420;
 
 const DOMYSLNE = {
   pokrywa: { jasnosc: [0.3, 0.6], wierzch: [-8, 20], grubosc: [8, 22], gestosc: 0.35, krycie: [0, 0.1, 0.1], kleby: [6, 2],
-    spokoj: 0.35, skale: [150, 22], warp: [14, 5] },
+    spokoj: 0.35, rzednie: 0, skale: [150, 22], warp: [14, 5] },
   pietro: { wierzch: -200, spod: -210, faluje: 0, krycie: 0, gestosc: 0.3, barwa: [0.5, 0.5, 0.5], zMapy: 0, skala: 120 },
   wysokie: { wierzch: 70, spod: 64, krycie: 0, gestosc: 0.2, barwa: [0.9, 0.93, 1] },
   wiry: { kopula: 0, kolnierz: 0 },
@@ -90,7 +91,7 @@ wpisz(['barwaGazu', 3], ['mglaGestosc', 1]);
 wpisz(['mglaBarwa', 3], ['mglaOd', 1]);
 wpisz(['niebo', 3], ['mglaDo', 1]);
 wpisz(['wglab', 3], ['piorunyMoc', 1]);
-wpisz(['piorunyBarwa', 3], ['zapas', 1]);
+wpisz(['piorunyBarwa', 3], ['rzednie', 1]);
 wpisz(['wierzch4', 1], ['spod4', 1], ['gestosc4', 1], ['krycie4', 1]);
 wpisz(['barwa4', 3], ['zapas4', 1]);
 export const WEKTORY_PROFILU = _n;
@@ -99,10 +100,10 @@ export const WEKTORY_PROFILU = _n;
 export function naUniformy(profil, out = new Float32Array(WEKTORY_PROFILU * 4)) {
   const p = profil.pokrywa ? profil : pelnyProfil(profil), k = p.pokrywa, g = p.gaz, s = p.swiatlo, m = g.mgla, q = p.wysokie;
   const dane = { jasnosc: k.jasnosc, wierzch: k.wierzch, grubosc: k.grubosc, kleby: k.kleby, krycie: k.krycie, gestosc: k.gestosc, skale: k.skale,
-    warp: k.warp, spokoj: k.spokoj, kopula: p.wiry.kopula, kolnierz: p.wiry.kolnierz, podPokrywa: s.podPokrywa,
+    warp: k.warp, spokoj: k.spokoj, rzednie: k.rzednie, kopula: p.wiry.kopula, kolnierz: p.wiry.kolnierz, podPokrywa: s.podPokrywa,
     wiezeWierzch: p.wieze.wierzch, wiezeUdzial: p.wieze.udzial, wiezePromien: p.wieze.promien, skalaGazu: g.skala, rozpraszanie: g.rozpraszanie,
     slonce: s.slonce, pochlanianie: g.pochlanianie, zachod: s.zachod, barwaGazu: g.barwa, mglaGestosc: m.gestosc, mglaBarwa: m.barwa, mglaOd: m.od,
-    niebo: s.niebo, mglaDo: m.do, wglab: s.wglab, piorunyMoc: p.pioruny.moc, piorunyBarwa: p.pioruny.barwa, zapas: 0,
+    niebo: s.niebo, mglaDo: m.do, wglab: s.wglab, piorunyMoc: p.pioruny.moc, piorunyBarwa: p.pioruny.barwa,
     wierzch4: q.wierzch, spod4: q.spod, gestosc4: q.gestosc, krycie4: q.krycie, barwa4: q.barwa, zapas4: 0 };
   for (const i of [2, 3]) {
     const w = p.pietra[i - 2];

@@ -43,7 +43,8 @@ domyślne, a literówka w nazwie rzuca błąd przy ładowaniu.
 - `grubosc[0]` ogranicza doliny kłębów (najwyżej 0,7 grubości), więc cienka pokrywa ma z natury płytszą rzeźbę.
 - `krycie: [bez chmur, pełne, falowanie]` to luminancje, przy których pokrywa się otwiera. Ustaw poniżej ciemnych pasów, inaczej
   powstaje sito dziur. Przez dziurę widać niższe piętro, dlatego `zMapy` niższego piętra trzymaj powyżej 0,5: z orbity ma tam być
-  barwa mapy.
+  barwa mapy. Ciemne równoległe kreski na skraju prześwitu to pokrywa cieńsza niż krok promienia (3 km w pionie):
+  podnieś `grubosc[0]` do 8 i ustaw `rzednie: 1`, które rozrzedza cienkie miejsca i zmiękcza brzeg (Uran). Domyślne 0 zostawia ostry brzeg.
 - `pietra` to najwyżej dwa niższe piętra, od wyższego. `krycie: 0` wyłącza piętro i jego koszt.
 - `wysokie` to osobne chmury z mapy krycia planety (Neptun): cienkie piętro na 55–70 km, które rzuca cień na pokrywę. Gęstość rośnie
   z kryciem mapy, inaczej brzeg jest ząbkowany. `krycie: 0` wyłącza je i ich koszt. Warstwa ma mieć 8 km albo więcej przy małej gęstości:
