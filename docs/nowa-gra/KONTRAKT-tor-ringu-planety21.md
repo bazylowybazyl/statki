@@ -105,6 +105,8 @@ Na odkrytym torze, między krawędziami miast (przęsła 160–857), od strony p
 - Skrajnia wielkiego pasa jest ta sama co głównego. Konstrukcja od planety mieści się w Y ≥ −5600 i nie wystaje ponad szyny wyżej niż czubki wręg.
 - Pod miastami nowych pasów nie ma: kończą się w portalach przed czołami. Tunel pod miastem B (z od −4300 do −2750) i rampa bez zmian.
 - Rozjazd na przęśle 800: prosto miasto B, w prawo obwód. Droga, przechył i zjazd do miasta A: `src/game/tor21/obwod21.js`.
+- Łącznice dolnego pasa: przęsła 217, 452, 575 (środek dworca), ramię 22 przęsła, bok −9450, wysokość pasów. Droga: `src/game/tor21/lacznice21.js`. Dworzec: skrajnia
+  |y| ≤ 300, z −250…+300 od osi szyny, do 45 tys. trójkątów; dźwigar do 5 tys.
 
 ## Skrajnia pasa głównego (musi zostać pusta)
 

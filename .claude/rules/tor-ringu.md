@@ -72,6 +72,10 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
 - USTĘPOWANIE: co trzeci statek z pasa −1550 jedzie pasem gracza i zjeżdża na swój, gdy gracz jest 52–15 km za nim, z bursztynowymi błyskami. Działa, dopóki gracz ma
   pierwszeństwo: pole `priorytet` stanu toru, a bez niego próbny przełącznik F2 „Pierwszeństwo na torze (próba)”. Bez pierwszeństwa gracz jedzie tempem
   ruchu. Gdy gracz jest na obwodzie, na wielki pas nikt przed nim nie wjeżdża (`KONIEC_LUKU`).
+- ŁĄCZNICE `src/game/tor21/lacznice21.js` (czyste; lustro `koncepcje/trasa/lacznice.py`, test porównuje liczby): w przęsłach 217, 452 i 575 z dolnego pasa odchodzi ku
+  planecie druga szyna, wspina się do dworca i po 45 przęsłach wraca. Jeździ nią co trzeci statek tego pasa (`zjezdza`). Droga jest funkcją miejsca na ringu, więc statek nie
+  zmienia tempa ani kolejności. Gracz tam nie zjeżdża. Bryły: `lacznice_bryly.py` (trzy dworce, dźwigar), przęsła gnie ten sam bufor co obwód.
+- DRZEWA DALEKO OD OSI: miejsce drzewa mieści ± 4 km, więc części przy pasach od planety (y do −5600) dostają `bloki` jak czoła miast. Ich pozycje w pliku mają 20 bitów zamiast 18.
 - ŚWIATŁA RUCHU (`swiatlaRuchu.js`, jeden rysunek): reflektory i czerwone tylne lampy mają na ekranie dolną granicę rozmiaru, więc sznur widać z kilkudziesięciu kilometrów.
 - BRYŁY: `powrot.py` (szyny nowych pasów i to, co je niesie, po otoczeniach), `wiraz_bryly.py` (przęsła łuku, słup zjazdu, znaki), `wiraz.py` (wygięcie w
   Blenderze), `obwod_scena.py` (`obwod=1` w poleceniu renderu), `kadry.py` (widoki `rozjazd`, `wiraz`, `przekroj`). Części mają w `tor21.json` pole `obwod`:
@@ -212,7 +216,7 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
 - `node --test tests/tor21*.test.mjs`: trasa, zestaw, obraz (budżet, zero pipeline'ów w biegu), jazda w prawdziwej scenie fizyki, przerwa
   i klej (oba ringi, wybór platformy, kamera w skrajni klatka po klatce i jej wygasanie, wyłączony tor).
 - `tests/tor21Obwod.test.mjs` (droga, jazda w scenie fizyki, ruch, wygięcie przęseł), `tests/tor21Kamera.test.mjs` (kadr na obwodzie klatka po klatce),
-  `tests/tor21ObrazObwodu.test.mjs` (budżet, listy, WGSL, zero pipeline'ów w biegu).
+  `tests/tor21ObrazObwodu.test.mjs` (budżet, listy, WGSL, zero pipeline'ów w biegu). Budżet dodatkowych pasów i rozmiar zestawu z nimi pilnuje `tor21Zestaw`.
 - `tests/tor21Ped.test.mjs`: krzywe pędu przy 60 / 144 / 240 kl./s, kamera w skrajni razem z efektem, migawka, WGSL smug.
 - Kolejne klatki i rytm: `tor-gra.mjs --fps 60 --seria 700:6` (zegar strony co 1/60 s, sześć klatek po sobie), `--kadry kop-2,hamowanie`
   (same wybrane kadry), `--pedToru wylaczony`.
