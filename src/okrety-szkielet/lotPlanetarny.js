@@ -1,6 +1,7 @@
 import { bazaLotu, geografia, grawitacja, KRES, ORBITA, LOT_LOKALNY } from '../game/planeta21/uklad.js';
 import { PION } from './lot.js';
 import { oplyw } from './aerodynamika.js';
+import { zdazyStanac } from './oporPowietrza.js';
 import { obrocKadlub, wyrownajKadlub } from './obrotKadluba.js';
 import { utworzPodwozie, zmierzGrunt, stykZGruntem, dobieg } from './przyziemienie.js';
 import { terenWraku, rozpad, osrodekStrefy } from './wrakPlanety.js';
@@ -27,6 +28,7 @@ export function strefaPlanety(k, pole) {
       wrakX0: 0, wrakX1: 0, wrakY0: 0, wrakY1: 0, wrakZ0: 0, wrakZ1: 0,
       przeplywX: 0, przeplywY: 0, przeplywZ: 0, zar: 0, ciagDol: 0, piasek: 0, snieg: 0, woda: false, otwor: false, wGryzie: false,
       gaz: !!pole?.gaz },                          // olbrzym bez gruntu: `nad` i `zapas` nic nie znaczą, wysokość to `h` nad 1 barem
+    oporDawny: false,                               // przełącznik „Opór powietrza” (`oporPowietrza.js`), pisze scena
     osrodek: null, ustepuje: false,                 // grunt i woda ustępują (`osrodek/`; wariant pisze scena)
     dolot: null, aktywna: false, kruche: false };   // kruche — zderzenia sceny (`ScenaSzkieletu.zderzenia`), pisze scena
 }
@@ -185,7 +187,7 @@ export function zastosujLot(p, g, s, sterowanie, dt, poziomuj) {
   a.v = Math.sqrt(s.vx*s.vx + s.vy*s.vy);
   a.vx = s.vx; a.vy = s.vy; a.vz = s.vz;
   a.predkosc = Math.sqrt(s.vx*s.vx+s.vy*s.vy+s.vz*s.vz);
-  a.hamuj = !a.rozbity && a.vz < -6 && a.zapas < a.vz*a.vz/(2*185) - 2*a.vz + 70 &&
+  a.hamuj = !a.rozbity && a.vz < -6 && !zdazyStanac(p, a.vz, a.zapas + 2*a.vz - 70, 185) &&
     (a.reczny || !sterowanie || a.zapas < a.vz*a.vz / (2*Math.max(1,PION.trzymaj*s.ciag - 10)) - 0.1*a.vz);
   doSwiata(m, s.vx, s.vy, s.vz, b.vel);
   if (a.naGruncie && a.v>0 || Math.abs(s.vz) > 0.01 || Math.abs(b.angVel.x)+Math.abs(b.angVel.y)+Math.abs(b.angVel.z) > 0.001)
