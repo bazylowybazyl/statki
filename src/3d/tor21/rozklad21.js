@@ -259,13 +259,13 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
     return [n, c ? { z, w, st, dl, promien: Math.max(320, dl * .55), skala: Math.max(1, Math.min(3.4, dl / 640)), nad: opis.statki[n]?.nad_osia ?? 0, pod: DNO_DUZEJ - c.pudlo[2], polowa: c.polowa, moc: STATKI_WIELKIE.includes(n) ? 'atlas' : 'mala', dziob: opis.statki[n]?.hi[0] ?? dl / 2, rufa: opis.statki[n]?.lo[0] ?? -dl / 2, szer: opis.statki[n]?.hi[1] ?? 60, wys: (opis.statki[n]?.hi[2] ?? 80) } : null]; }));
   // goście: platformy pasa głównego z migawki { s, y, z, kat, rodzaj, v, swieci, pusta } (kolejka w wyrzutni), wypełnia je klej
   const goscie = [], PAS_GOSCI = Object.freeze({ nazwa: 'glowny', y: 0, z: 0, zwrot: 1, nowy: false, wielki: false });
-  const pojazdy = []; let ile = 0, pasTeraz = null, pierwszenstwo = true, wolnyPowrot = false; const BIEG = { s: .5, czas: .5 };
+  const pojazdy = []; let ile = 0, pasTeraz = null, pierwszenstwo = true, pustyDo = -Infinity; const BIEG = { s: .5, czas: .5 };
   const wolny = () => pojazdy[ile] ?? (pojazdy[ile] = { s: 0, zwrot: 1, y: 0, dol: 0, rodzaj: '', v: 0, x: 0, py: 0, z: 0, c: 1, t: 0, d: 0, zjazd: 1, kat: .5, skos: .5, lacznica: -1, swieci: true, pusta: false, pas: null, wzor: null, widac: false });
   const { WE, WY, ZJ } = trasa.ruch, LA_ = trasa.lacznice ?? null;
-  function zapisz(i, granica) {
-    const P = pasTeraz, k = P.slot[WY[i * POLA_RUCHU + 2]], w = wzory[k.rodzaj]; if (!w || WY[i * POLA_RUCHU] > granica) return;
+  function zapisz(i) {
+    const P = pasTeraz, k = P.slot[WY[i * POLA_RUCHU + 2]], w = wzory[k.rodzaj]; if (!w) return;
     const q = wolny(); q.s = WY[i * POLA_RUCHU]; q.rodzaj = k.rodzaj; q.wzor = w; q.zwrot = P.zwrot; q.v = WY[i * POLA_RUCHU + 1]; q.pas = P; q.y = P.y; q.dol = P.z; q.zjazd = 1; q.kat = q.skos = 0; q.lacznica = -1; q.swieci = true; q.pusta = false; ile++;
-    if (k.zjezdza && LA_) { const w_ = LA_.R; w_[0] = q.s; if ((q.lacznica = LA_.gdzie()) >= 0) { q.y = w_[1]; q.dol = w_[2]; q.skos = w_[3]; q.kat = w_[4]; } }
+    if (k.zjezdza && LA_) { const w_ = LA_.R; w_[0] = q.s; if ((q.lacznica = LA_.gdzie()) >= 0) { q.y = w_[1]; q.dol = w_[2]; q.skos = Math.atan(w_[3]); q.kat = Math.atan(w_[4] / Math.sqrt(1 + w_[3] * w_[3])); } }
     if (k.ustepuje && !(E.wTunelu || E.naRampie)) { ZJ[0] = q.s; ZJ[1] = q.s - BIEG.s; trasa.ruch.ustap(pierwszenstwo); const z = q.zjazd = ZJ[2]; if (z < 1) { q.y = P.y * z; q.dol = w.pod * (1 - z) + USTEPOWANIE.unosi * Math.sin(Math.PI * z); } }
   }
   function zapiszGoscia(g) {
@@ -277,8 +277,7 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
     // goście nadjeżdżają kanałem miasta, jeszcze przed pierwszym przęsłem zestawu
     for (let i = 0; i < goscie.length; i++) if (Math.abs(goscie[i].s - E.s) < Z) zapiszGoscia(goscie[i]);
     WE[0] = BIEG.czas = czas; WE[1] = od; WE[2] = po;
-    // gracz na obwodzie: na wielki pas, którym zaraz pojedzie, nikt już nie wjeżdża
-    if (po > od) for (let k = 0; k < trasa.ruch.lista.length; k++) { pasTeraz = trasa.ruch.lista[k]; const n = trasa.ruch.zbierz(pasTeraz), granica = wolnyPowrot && pasTeraz.wielki ? KONIEC_LUKU : 1e12; for (let i = 0; i < n; i++) zapisz(i, granica); }
+    if (po > od) for (let k = 0; k < trasa.ruch.lista.length; k++) { pasTeraz = trasa.ruch.lista[k]; WE[3] = pasTeraz.wielki ? pustyDo : -Infinity; const n = trasa.ruch.zbierz(pasTeraz); for (let i = 0; i < n; i++) zapisz(i); }
     for (let i = 0; i < ile; i++) {
       const p = pojazdy[i], w = p.wzor, a = o.kat - p.s / o.r; p.c = Math.cos(a); p.t = Math.sin(a); p.x = (o.r + p.y) * p.c; p.py = (o.r + p.y) * p.t; p.z = Z_TORU + p.dol;
       const dx = p.x - E.x, dy = p.py - E.y, dz = p.z - E.z; p.d = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -298,7 +297,7 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
    * Światła statku: reflektory z przodu, czerwone lampy z tyłu (silniki są zgaszone, wiezie platforma), bursztynowe błyski, gdy zjeżdża graczowi z drogi. Każda lampa to
    * [x, y, z od początku grupy, promień m | r, g, b, moc]; rozmiar na ekranie ma dolną granicę, więc sznur widać jako rząd świateł z daleka.
    */
-  const LA = { wz: .5, bok: .5, gora: .5, r: .5, moc: .5 }, KONIEC_LUKU = trasa.obwod ? trasa.obwod.sPowrotu - 9000 : 0;
+  const LA = { wz: .5, bok: .5, gora: .5, r: .5, moc: .5 };
   function lampa(p, barwa) {
     if (LAMPY.ile >= LAMP_NAJWIECEJ) return; const d = LAMPY.d, i = LAMPY.ile++ * 8;
     d[i] = p.x - E.x0 + LA.wz * p.t + LA.bok * p.c; d[i + 1] = p.py - E.y0 - LA.wz * p.c + LA.bok * p.t; d[i + 2] = p.z + LA.gora; d[i + 3] = LA.r; d[i + 4] = barwa[0]; d[i + 5] = barwa[1]; d[i + 6] = barwa[2]; d[i + 7] = LA.moc;
@@ -369,7 +368,7 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
       const e = LUK.elementy[i]; if (e.lacznica !== p.lacznica || !e.szyna || Math.abs(e.s - p.s) > dal) continue; D.x = e.x - E.x; D.y = e.y - E.y; D.z = e.z - E.z; if (!wKadrze(1200)) continue;
       const l = L.swiatlo, g = e.szyna.dodatki.fala; if (l.ile >= l.max) { l.brak++; return; }
       const d = l.d; let k = l.ile++ * POLA; d[k] = e.x - E.x0; d[++k] = e.y - E.y0; d[++k] = e.z; d[++k] = e.kurs; d[++k] = e.u - uGracza0 + DROGA_OBWODU; d[++k] = p.s - e.s; d[++k] = polowa; d[++k] = m.tyl;
-      d[++k] = g[0]; d[++k] = g[1]; d[++k] = m.przod; d[++k] = m.pelna; d[++k] = 1; d[++k] = e.tryb; d[++k] = 1; d[++k] = 0; stan.trojkaty += g[1] / 3;
+      d[++k] = g[0]; d[++k] = g[1]; d[++k] = m.przod; d[++k] = m.pelna; d[++k] = e.skala; d[++k] = e.tryb; d[++k] = 1; d[++k] = 0; stan.trojkaty += g[1] / 3;
     }
   }
   const NAP = { s: .5 };
@@ -394,11 +393,24 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
     mglaCzol();
   }
 
+  /**
+   * Wielki pas powrotny ma prędkość 22 km/s, a gracz jedzie nim do 90, więc przed nim nie może być nikogo. Statek rozpoznaje się po chwili wjazdu na pas:
+   * znikają te, które wjechały przed `pustyDo`. Dzieje się to, gdy gracz jest na łuku ponad 170 km od ringu i pasa nie widać. Za nim, dalej niż sięga
+   * rysunek, ruch wraca, a po puszczeniu okrętu próg zostaje, więc nikt nie wyskakuje.
+   */
+  const PUSTO = { od: 290000, za: 150000 };
+  function oproznijPowrot(czas, G, luk, u) {
+    const O = trasa.obwod; if (!O) return; if (pustyDo > czas) pustyDo = -Infinity;      // zegar gry ruszył od nowa
+    if (!G.jest) return;
+    if (!luk) { if (G.s < trasa.sA) pustyDo = -Infinity; return; }
+    if (u < PUSTO.od) return;
+    const p = trasa.ruch.pasy.powrotny, s = (u < O.uPowrotu ? O.sPowrotu + O.uPowrotu - u : O.naRing(u)) + PUSTO.za; pustyDo = s >= p.s1 ? czas : czas - p.calosc + trasa.ruch.czasDo('powrotny', s);
+  }
   /** Wszystkie listy klatki. `skala` — wielkość kadru względem 1080 wierszy i 50°, `v` — prędkość oka [m/s]. */
   function zbuduj(czas, G, skala = 1, v = 0) {
     const luk = naObwodzie(G.s), uG = G.s - S_OBWODU; uGracza0 = luk ? K * Math.round(uG / K) : 0;
-    // na obwodzie gracz nikomu na pasie głównym nie przeszkadza, a na pasie powrotnym jest dla niego pusto (`wolnyPowrot`)
-    BIEG.s = G.jest && !luk ? G.s : NaN; pierwszenstwo = G.priorytet !== false; wolnyPowrot = G.jest && luk && uG > 100000;
+    // na obwodzie gracz nikomu na pasie głównym nie przeszkadza, a wielki pas powrotny opróżnia się dla niego (`oproznijPowrot`)
+    BIEG.s = G.jest && !luk ? G.s : NaN; pierwszenstwo = G.priorytet !== false; oproznijPowrot(czas, G, luk, uG);
     for (let i = 0; i < rytmiczne.length; i++) { const c = rytmiczne[i]; c.wygas = .49 * c.rytm.sila * wygaszenie(v, c.rytm.okres); }
     for (let i = 0; i < wszystkie.length; i++) wszystkie[i].ile = wszystkie[i].brak = 0;
     stan.trojkaty = stan.przesla = stan.pojazdy = stan.drzewa = 0;

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { krokKamery, kolko, przelaczTryb, rzutNaEkran, utworzKamere } from '../src/gra/kamera.js';
 import { utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
+import { zerujKadrObwodu } from '../src/gra/tor/kadrObwodu.js';
 import { utworzKadrToru } from '../src/gra/tor/kadrToru.js';
 import { krokPedu, utworzPed } from '../src/gra/tor/pedToru.js';
 import { S_OBWODU, naObwodzie, utworzTrase21 } from '../src/game/tor21/trasa21.js';
@@ -26,7 +27,7 @@ function przejazd({ fps = 60, kolo = 0, W = 1920, H = 1080, od = 760, alt = null
   for (let i = 0; i < fps * 80; i++) {
     const v0 = st.v; if (!koniec) koniec = T.krok(st, dt); else { st.s += 500 * dt; st.trzyma = K.trzyma = false; if (st.s > S_OBWODU + O.koniec + 11000) break; }
     st.a = (st.v - v0) / dt; krokPedu(P, st, T, dt); T.poza(st.s, 0, 0, p); we.R = macierzToru(p); we.poza[0] = p.x + S.x - u.X; we.poza[1] = p.y + S.y - u.Y; we.poza[2] = p.z; we.v[0] = st.v * Math.cos(p.kurs); we.v[1] = st.v * Math.sin(p.kurs);
-    if (alt && n === alt[0]) przelaczTryb(k, 'wolna'); if (alt && n === alt[1]) przelaczTryb(k, 'zablokowana');
+    K.droga = st.trzyma ? st.s : NaN; if (alt && n === alt[0]) przelaczTryb(k, 'wolna'); if (alt && n === alt[1]) przelaczTryb(k, 'zablokowana');
     const cam = krokKamery(k, we); co({ cam, k, K, T, O, st, p, n: n++, okret: { x: p.x + S.x, y: p.y + S.y, z: p.z }, oko: { x: cam.position.x - S.x, y: cam.position.y - S.y, z: cam.position.z } });
   }
   return { T, K, k };
@@ -60,7 +61,13 @@ test('za końcem obwodu niski kadr przechodzi w zwykły, bez skoku, a kamera dal
   assert.ok(tempo < 6, `kąt ${tempo.toFixed(1)}°/s`); assert.ok(kurs < 35, `odchyłka od dzioba ${kurs.toFixed(0)}°`);
 });
 
-test('Alt na łuku nie skacze okrętem poza kadr i wraca do kadru toru', () => {
-  let po = null, koniec = null; przejazd({ alt: [700, 900] }, (q) => { if (q.n === 760) po = rzutNaEkran(q.cam, q.okret.x, q.okret.y, q.okret.z, {}); if (q.n === 1000) koniec = [q.cam.naObwodzie, Math.abs(q.cam.gora[2])]; });
-  assert.ok(po.przed); assert.ok(koniec[0]);
+test('Alt na łuku: kamera przechodzi do wolnej i z powrotem bez skoku, okręt zostaje w kadrze', () => {
+  let wzor = null; przejazd({}, (q) => { if (q.n === 1000) wzor = [[...q.cam.gora], [...q.cam.przod]]; });
+  let po = null, koniec = null, g0 = null, f0 = null, skok = 0, wolna = 1; przejazd({ alt: [700, 900] }, (q) => {
+    if (q.n > 640 && q.n < 1100) { if (g0) skok = Math.max(skok, kat3(q.cam.gora, g0), kat3(q.cam.przod, f0)); g0 = [...q.cam.gora]; f0 = [...q.cam.przod]; } if (q.n === 800) wolna = q.K.obwod.wolna; if (q.n === 760) po = rzutNaEkran(q.cam, q.okret.x, q.okret.y, q.okret.z, {}); if (q.n === 1000) koniec = [q.cam.naObwodzie, kat3(q.cam.gora, wzor[0]) + kat3(q.cam.przod, wzor[1])]; });
+  assert.ok(po.przed); assert.ok(koniec[0] && koniec[1] < .5, `kadr toru wraca: ${koniec[1]}°`); assert.equal(wolna, 1, 'w wolnej kamerze rama toru już nie rządzi'); assert.ok(skok < 5.5, `skok ${skok.toFixed(1)}° w klatce`);
+});
+
+test('F9 na łuku: po przestawieniu na start kadr obwodu nie miesza się już do kamery', () => {
+  let Q = null; przejazd({}, (q) => { if (q.n === 700) Q = { ...q.K.obwod }; }); assert.ok(Q.waga === 1 && Q.jest); zerujKadrObwodu(Q); assert.ok(Q.waga === 0 && Q.wolna === 0 && !Q.jest && !Q.poObwodzie);
 });

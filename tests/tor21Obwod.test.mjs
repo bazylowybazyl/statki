@@ -17,6 +17,7 @@ import { daneToru, rozkazToru } from '../src/okrety-szkielet/naped/tor.js';
 import { DT, ScenaSzkieletu, daneModelu } from '../src/okrety-szkielet/scena.js';
 import { parsujGlb } from '../src/okrety-szkielet/obraz/glb.js';
 import { utworzNapedSceny } from '../src/okrety-szkielet/naped/wpiecie.js';
+import { ROZJAZD, krokRozjazdu, utworzStanRozjazdu } from '../src/gra/tor/rozjazd.js';
 
 const DEG = Math.PI / 180, dl = Math.hypot, M = wymiaryStoczni(undefined, 'C');
 const plan = (R, x = 0, y = 0) => planOrbity21({ R, x, y }, { x: 1.5e8, y: 9.5e6, R: 7e6 }, M);
@@ -128,6 +129,23 @@ for (const [nazwa, R] of PLANETY) {
   });
 }
 
+test('bez rozjazdów: dwa pasy ze stałym tempem i dawną gęstością, start „na obwodzie” wraca do wyrzutni', () => {
+  const T = utworzTrase21(plan(6371000).orbita, { start: 100150 }), n = (k) => { let i = 0; T.ruch.pojazdy(k, 50, 300 * T.o.krok, 300 * T.o.krok + 960000, () => i++); return i; };
+  assert.deepEqual(Object.keys(T.ruch.pasy), ['wewnetrzny', 'zewnetrzny']); assert.ok(Math.abs(n('wewnetrzny') - 64) < 4 && Math.abs(n('zewnetrzny') - 32) < 4, `${n('wewnetrzny')} i ${n('zewnetrzny')} statków na 960 km`);
+  for (const [k, v] of [['wewnetrzny', 25500], ['zewnetrzny', 28000]]) for (const p of [170, 500, 900]) assert.ok(Math.abs(T.ruch.predkosc(k, p * T.o.krok) - v) < 1e-6);
+  assert.ok(T.ruch.pasy.wewnetrzny.slot.every((q) => !q.ustepuje)); assert.equal(T.sStart, 158.4672 * T.o.krok); assert.ok(Number.isFinite(T.czasPrzejazdu()));
+});
+
+test('zwrotnica w obrazie: iglica nie rusza się pod okrętem, a z postoju platforma czeka, aż stanie', () => {
+  const T = utworzTrase21(plan(6371000).orbita, { rozjazdy: true }), Q = utworzStanRozjazdu(), dt = 1 / 60, st = { trzyma: true, s: T.sRozjazdu - 3000, v: 0, wybor: 'prosto' };
+  krokRozjazdu(Q, st, T, dt, false); assert.ok(!Q.zablokowany && !Q.czekaj); st.wybor = krokRozjazdu(Q, st, T, dt, true); assert.equal(st.wybor, 'zjazd'); krokRozjazdu(Q, st, T, dt, false); assert.ok(Q.czekaj, 'W czeka na iglicę');
+  let n = 0; while (Q.czekaj && n++ < 600) krokRozjazdu(Q, st, T, dt, false); assert.ok(Q.iglica === 0 && Math.abs(n * dt - ROZJAZD.ruch) < .1);
+  // zatrzymanie na iglicy: zostaje opuszczona, wraca dopiero za okrętem
+  st.s = T.sRozjazdu + 20000; for (let i = 0; i < 1200; i++) krokRozjazdu(Q, st, T, dt, false); assert.equal(Q.iglica, 0); st.s = T.sRozjazdu + IGLICA + 5000; for (let i = 0; i < 200; i++) krokRozjazdu(Q, st, T, dt, false); assert.equal(Q.iglica, 1);
+  // mała prędkość i pełny napęd: wybór blokuje się, zanim zabraknie czasu na iglicę
+  const w = { trzyma: true, s: T.sRozjazdu - 40000, v: 2000, wybor: 'prosto' }, P = utworzStanRozjazdu(); let ostatni = NaN; while (w.s < T.sRozjazdu && !naObwodzie(w.s)) { krokRozjazdu(P, w, T, dt, false); if (!P.zablokowany) ostatni = 0; else ostatni += dt; T.krok(w, dt); } assert.ok(!(ostatni < ROZJAZD.ruch), `od blokady do zwrotnicy ${ostatni} s`);
+});
+
 // ── Prawdziwa scena fizyki ──
 const plik = (u) => { const b = readFileSync(`.${u}`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, json = (u) => JSON.parse(readFileSync(`.${u}`, 'utf8'));
 let atlas = null;
@@ -161,4 +179,13 @@ test('okręt w scenie fizyki: rozkaz „kierunek” wybiera miasto B, S i W na �
   const a = naTorze(790, 'zjazd'); for (let i = 0; i < 60 * 8; i++) a.sc.krok(); assert.ok(!naObwodzie(a.tor.s) && a.tor.s > a.T.sRozjazdu && a.tor.wybor === 'zjazd');
   const b = naTorze(790); while (!(naObwodzie(b.tor.s) && b.tor.s - S_OBWODU > 150000)) b.sc.krok(); assert.ok(rozkazToru(b.sc, 'przerwij').ok); for (let i = 0; i < 60 * 9; i++) b.sc.krok();
   assert.ok(b.tor.trzyma && b.tor.v === 0 && b.tor.stan === 'czeka', `stoi na łuku: ${b.tor.stan} ${b.tor.v}`); assert.equal(rozkazToru(b.sc, 'przerwij').ok, false, 'nad planetą uchwyty trzymają'); assert.ok(rozkazToru(b.sc, 'jedz').ok); for (let i = 0; i < 120; i++) b.sc.krok(); assert.ok(b.tor.v > 5000);
+});
+
+test('okręt w scenie fizyki: S tuż przed zwrotnicą nie gubi obwodu, start dokładnie na zwrotnicy też nie, a pierwszeństwo można podać przed wejściem', () => {
+  for (const start of [797.6, 800]) {
+    const { sc, tor, T } = naTorze(start); let n = 0; if (start < 800) while (tor.s < T.sRozjazdu - 900) sc.krok(); if (start < 800) rozkazToru(sc, 'przerwij'); while (n++ < 60 * 12 && (tor.v > 0 || n < 5)) { sc.krok(); if (start === 800 && n === 40) rozkazToru(sc, 'przerwij'); }
+    assert.ok(tor.trzyma && naObwodzie(tor.s) && tor.s > S_OBWODU, `start ${start}: ${tor.s}`);
+  }
+  const { sc, d } = naTorze(400); rozkazToru(sc, 'przerwij'); for (let i = 0; i < 60; i++) sc.krok(); assert.ok(rozkazToru(sc, 'trasa', null).ok && rozkazToru(sc, 'trasa', d).ok && rozkazToru(sc, 'priorytet', false).ok && rozkazToru(sc, 'start').ok); assert.equal(sc.tor.priorytet, false);
+  const wolno = sc.tor.zostalo; rozkazToru(sc, 'priorytet', true); assert.ok(sc.tor.zostalo < wolno - 1, `z pierwszeństwem ${sc.tor.zostalo} s, bez ${wolno} s`);
 });

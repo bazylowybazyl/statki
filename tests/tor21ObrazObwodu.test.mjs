@@ -48,8 +48,14 @@ test('ruch: z kadru gry widać statki na każdym pasie, wielkie okręty z naprze
   const pasy = new Set(); let ile = 0, n = 0, lamp = 0; for (let i = 0; i < 40; i++) { kadr((300 + i * 4) * K, { czas: 100 + i * 1.7, v: 60000 }); for (const p of t.rozklad.pojazdy.slice(0, t.rozklad.ilePojazdow())) if (p.widac) pasy.add(p.pas.nazwa); ile += t.stan.pojazdy; lamp += t.rozklad.LAMPY.ile; n++; }
   assert.deepEqual([...pasy].sort(), ['dolny', 'maly', 'powrotny', 'wewnetrzny', 'zewnetrzny']); assert.ok(ile / n > 18, `średnio ${ile / n} statków w kadrze`); assert.ok(lamp / n > 25, `średnio ${lamp / n} lamp`);
   let naPasie = 0, blisko = 0; for (let i = 0; i < 60; i++) { const s = (420 + i) * K; kadr(s, { czas: 300 + i * .37, v: 60000 }); for (const p of t.rozklad.pojazdy.slice(0, t.rozklad.ilePojazdow())) if (Math.abs(p.y) < 700) { naPasie++; if (p.s - s < 14000 && p.s - s > -8000) blisko++; } } assert.ok(naPasie > 40 && blisko === 0, `na pasie gracza ${naPasie}, za blisko ${blisko}`);
-  // gracz na obwodzie: wielki pas, na który zaraz wjedzie, jest pusty
-  kadr(S_OBWODU + O.uPowrotu - 60000, { czas: 500 }); for (const p of t.rozklad.pojazdy.slice(0, t.rozklad.ilePojazdow())) assert.ok(!p.pas.wielki || p.s < O.sPowrotu, 'nikt nie wjeżdża przed gracza');
+  // gracz na obwodzie: cała droga wielkim pasem jest pusta, od wjazdu aż po zjazd, także gdy stanie; za nim i po puszczeniu nikt nie wyskakuje w zasięgu wzroku
+  let czas = 500, widac = 0; const st = { s: S_OBWODU + 200000, v: 36000 }, wielkie = () => t.rozklad.pojazdy.slice(0, t.rozklad.ilePojazdow()).filter((p) => p.pas.wielki);
+  for (let i = 0, postoj = 0; i < 4000; i++) {
+    const stoi = st.s > S_OBWODU + O.uPowrotu + 300000 && postoj < 300; czas += .1; if (stoi) postoj++; else if (trasa.krok(st, .1)) break;
+    kadr(st.s, { czas, v: stoi ? 0 : st.v }); const u = st.s - S_OBWODU, sG = u < O.uPowrotu ? O.sPowrotu + O.uPowrotu - u : O.naRing(u); if (u > 300000) for (const p of wielkie()) assert.ok(p.s > sG + 140000, `wielki okręt ${(p.s - sG) / 1000 | 0} km od gracza przy ${u / 1000 | 0} km`); widac++;
+  }
+  assert.ok(widac > 200); for (let i = 0; i < 20; i++) { czas += .1; t.gracz(null); t.pojazdy(czas); t.pozycja({ x: trasa.poza(trasa.sA + 9000, 0, 3600, {}).x + S.x, y: trasa.poza(trasa.sA + 9000, 0, 3600, {}).y + S.y, z: 0 }, czas, true, null); assert.equal(wielkie().filter((p) => p.s < trasa.sA + 100000).length, 0, 'po puszczeniu nikt nie wyskakuje'); }
+  kadr(trasa.sStart, { czas: czas + 1 }); kadr(400 * K, { czas: czas + 2 }); assert.ok(wielkie().length > 3, 'od nowa na starcie pas znów jest pełny');
 });
 
 test('obwód: przęsła, platforma i fala światła jadą w tej samej mierze drogi, liczby na karcie są małe', () => {

@@ -7,11 +7,11 @@
 // puszczeniu okrętu. Na obu końcach oba kadry są takie same, więc przejścia nie widać.
 import { S_OBWODU, naObwodzie } from '../../game/tor21/trasa21.js';
 
-export const KADR_OBWODU = Object.freeze({ wejscie: 9000, zejscie: 1.6, wlot: 12000 });      // [m] narastanie, [s] zanik po puszczeniu, [m] za końcem drogi kadr zostaje niski aż do Bramy
+export const KADR_OBWODU = Object.freeze({ wejscie: 9000, zejscie: 1.6, wlot: 12000, wolna: .6 });      // [m] narastanie, [s] zanik po puszczeniu, [m] za końcem drogi kadr zostaje niski aż do Bramy, [s] przejście do wolnej kamery i z powrotem
 
 const DEG = Math.PI / 180, gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
-export function utworzKadrObwodu() { return { waga: 0, u: 0, jest: false, poObwodzie: false, F: [1, 0, 0], L: [0, 1, 0], G: [0, 0, 1], P: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 }, S: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 } }; }
+export function utworzKadrObwodu() { return { waga: 0, wolna: 0, u: 0, jest: false, poObwodzie: false, F: [1, 0, 0], L: [0, 1, 0], G: [0, 0, 1], P: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 }, S: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 } }; }
 
 /** Osie pozy z trasy: przód, lewo i góra, położone razem z torem. */
 export function osiePozy(p, F, L, G) {
@@ -33,7 +33,7 @@ export function miejsceNaObwodzie(O, u, x, y, z, P) {
  * kamera już tam patrzy. `d` — ramię, `strop` — prześwit nad osią. True, gdy obwód prowadzi kamerę.
  */
 export function prowadzObwod(K, r, x, y, z, d, strop) {
-  const Q = K.obwod, O = K.trasa.obwod, s = K.ped?.s;
+  const Q = K.obwod, O = K.trasa.obwod, s = K.droga;
   Q.jest = !!O && K.trzyma && naObwodzie(s);
   if (!Q.jest) return false;
   const u = Q.u = miejsceNaObwodzie(O, s - S_OBWODU, x, y, z, Q.P);
@@ -43,8 +43,14 @@ export function prowadzObwod(K, r, x, y, z, d, strop) {
   return true;
 }
 
-/** Zanik po puszczeniu okrętu: raz na klatkę, `dt` [s]. */
-export function wygasObwod(K, dt) { const Q = K.obwod; if (!Q.jest && Q.waga) Q.waga = Math.max(0, Q.waga - dt / KADR_OBWODU.zejscie); }
+/** Okręt przestawiony (start, F9): stary kadr łuku nie może się domieszać do nowego miejsca. */
+export function zerujKadrObwodu(Q) { Q.waga = Q.wolna = 0; Q.jest = Q.poObwodzie = false; }
+
+/** Zanik po puszczeniu okrętu i przejście do wolnej kamery: raz na klatkę, `dt` [s]. */
+export function wygasObwod(K, dt, wolna = false) {
+  const Q = K.obwod; if (!Q.jest && Q.waga) Q.waga = Math.max(0, Q.waga - dt / KADR_OBWODU.zejscie);
+  Q.wolna = Math.min(1, Math.max(0, Q.wolna + (wolna ? dt : -dt) / KADR_OBWODU.wolna));
+}
 
 /**
  * Kamera klatki `c` (z `ustawPoze`) w ramie toru. Ramię, wzniesienie i kąt to wzór rigu (`okoNadOsia` w `kadrToru.js`). `wpisz(c)` przelicza
@@ -53,8 +59,8 @@ export function wygasObwod(K, dt) { const Q = K.obwod; if (!Q.jest && Q.waga) Q.
 const f = [0, 0, 0], g = [0, 0, 0], p = [0, 0, 0];
 export function kadrObwodu(c, K, okret, wpisz) {
   const Q = K.obwod; c.naObwodzie = Q.jest;
-  if (!(Q.waga > 0)) return false;
-  const d = c.odleglosc, h = d * K.skala, strop = K.strop, nad = Math.min(h * .078, Math.max(0, strop - d * Math.cos(88 * DEG))), kat = Math.min(88 * DEG, Math.max(81 * DEG, Math.acos(Math.min(1, Math.max(0, (strop - nad) / d))))), si = Math.sin(kat), co = Math.cos(kat), w = gladko(Q.waga);
+  if (!(Q.waga > 0 && Q.wolna < 1)) return false;
+  const d = c.odleglosc, h = d * K.skala, strop = K.strop, nad = Math.min(h * .078, Math.max(0, strop - d * Math.cos(88 * DEG))), kat = Math.min(88 * DEG, Math.max(81 * DEG, Math.acos(Math.min(1, Math.max(0, (strop - nad) / d))))), si = Math.sin(kat), co = Math.cos(kat), w = gladko(Q.waga) * (1 - gladko(Q.wolna));
   let lf = 0, lg = 0, il = 0;
   for (let i = 0; i < 3; i++) { f[i] = c.przod[i] * (1 - w) + (Q.F[i] * si - Q.G[i] * co) * w; g[i] = c.gora[i] * (1 - w) + (Q.F[i] * co + Q.G[i] * si) * w; c.cel[i] = c.cel[i] * (1 - w) + (okret[i] + Q.G[i] * nad) * w; lf += f[i] * f[i]; }
   lf = Math.sqrt(lf); for (let i = 0; i < 3; i++) { f[i] /= lf; il += f[i] * g[i]; } for (let i = 0; i < 3; i++) { g[i] -= f[i] * il; lg += g[i] * g[i]; } lg = Math.sqrt(lg); for (let i = 0; i < 3; i++) g[i] /= lg;

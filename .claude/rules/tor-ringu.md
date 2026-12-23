@@ -71,7 +71,12 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
   je sekundami. Gorąca pętla (`zbierz`, `ustap`) czyta i pisze tablice, bez obiektów.
 - USTĘPOWANIE: co trzeci statek z pasa −1550 jedzie pasem gracza i zjeżdża na swój, gdy gracz jest 52–15 km za nim, z bursztynowymi błyskami. Działa, dopóki gracz ma
   pierwszeństwo: pole `priorytet` stanu toru, a bez niego próbny przełącznik F2 „Pierwszeństwo na torze (próba)”. Bez pierwszeństwa gracz jedzie tempem
-  ruchu. Gdy gracz jest na obwodzie, na wielki pas nikt przed nim nie wjeżdża (`KONIEC_LUKU`).
+  ruchu. Zwykły ruch na pasie gracza zaczyna się od przęsła 240, bo wcześniej stoi tam kolejka platform (`rozklad.goscie`, wypełnia ją klej).
+- PUSTY PAS POWROTNY: gracz jedzie nim do 90 km/s, a wielkie okręty 22, więc przed nim nie może być nikogo (`oproznijPowrot`). Statek rozpoznaje się po chwili wjazdu na pas (`WE[3]`),
+  więc nikt nie znika ani nie wyskakuje w zasięgu wzroku: pas opróżnia się, gdy gracz jest na łuku ponad 170 km od ringu.
+- DROGĘ PLATFORMY zmienia nie tylko `krok`: kto przesuwa `s` sam (hamowanie), woła `naZwrotnicy`, inaczej okręt mija zwrotnicę prosto mimo podniesionej iglicy.
+- BEZ ROZJAZDÓW ruch jest dawny: dwa pasy, stałe tempo, 16 i 8 statków na 240 km (`PASY_DAWNE`).
+- SILNIKI statków na platformach są zgaszone (użytkownik: „nie uzywamy silnikow statku”): żar dysz gasi eksport `statki_gry.py`.
 - ŁĄCZNICE `src/game/tor21/lacznice21.js` (czyste; lustro `koncepcje/trasa/lacznice.py`, test porównuje liczby): w przęsłach 217, 452 i 575 z dolnego pasa odchodzi ku
   planecie druga szyna, wspina się do dworca i po 45 przęsłach wraca. Jeździ nią co trzeci statek tego pasa (`zjezdza`). Droga jest funkcją miejsca na ringu, więc statek nie
   zmienia tempa ani kolejności. Gracz tam nie zjeżdża. Bryły: `lacznice_bryly.py` (trzy dworce, dźwigar), przęsła gnie ten sam bufor co obwód.

@@ -253,8 +253,8 @@ export function krokKamery(k, we) {
   }
   const c = ustawPoze(k, we.u, we.poza, we.kule), ped = r?.tor?.kadr;
   c.naObwodzie = false;
-  if (r?.tor?.obwod.waga && k.tryb !== 'wolna') {      // obwód toru: kadr w ramie szyny położonej na burtę (`src/gra/tor/kadrObwodu.js`)
-    wygasObwod(r.tor, dt); _okret[0] = we.u.X + we.poza[0]; _okret[1] = we.u.Y + we.poza[1]; _okret[2] = we.poza[2];
+  if (r?.tor?.obwod.waga) {      // obwód toru: kadr w ramie szyny położonej na burtę (`src/gra/tor/kadrObwodu.js`), do wolnej kamery przechodzi płynnie
+    wygasObwod(r.tor, dt, k.tryb === 'wolna'); _okret[0] = we.u.X + we.poza[0]; _okret[1] = we.u.Y + we.poza[1]; _okret[2] = we.poza[2];
     kadrObwodu(c, r.tor, _okret, (q) => { kwaternionBazy(q, q.quaternion); zastosujKadr(q, null, we.kule); });
   }
   if (ped?.czynny && r.tor.prowadzi) {      // efekt pędu na torze (`src/gra/tor/kadrToru.js`): szersze pole widzenia, szarpnięcie, drżenie

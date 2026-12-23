@@ -34,16 +34,27 @@ export function utworzLuk({ trasa, opis, czesci }) {
     const ile2 = Math.floor((O.koniec - O.uZjazdu) / K), m = wzor.zjazd.length; for (let i = 0; i < ile2; i++) elementy.push({ u: O.koniec - (i + .5) * K, skala: 1, ids: wzor.zjazd[Math.min(i, m - 1)], zjazd: true });
     for (const q of wzor.lacznice ?? []) { const nr = trasa.lacznice.srodki.findIndex((c) => Math.abs(c - (q.srodek + .5) * K) < 1); if (nr >= 0) for (let k = -RAMIE_PRZESEL; k <= RAMIE_PRZESEL; k++) elementy.push({ u: DROGA_LACZNIC + (q.srodek + .5 + k) * K, skala: 1, ids: q.przesla[k + RAMIE_PRZESEL], zjazd: false, lacznica: nr, s: (q.srodek + .5 + k) * K }); }
   }
-  const bufor = new Float32Array(8 * (STALE_MIEJSCA + elementy.length)), A = {}, B = {}, C = {}, os = (p) => { const c = Math.cos(p.kurs), s = Math.sin(p.kurs), ck = Math.cos(p.kat), sk = Math.sin(p.kat), cr = Math.cos(p.przechyl), sr = Math.sin(p.przechyl), l = [-s, c, 0], g = [-c * sk, -s * sk, ck]; return { l: l.map((v, i) => v * cr + g[i] * sr), g: g.map((v, i) => v * cr - l[i] * sr) }; };
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const bufor = new Float32Array(8 * (STALE_MIEJSCA + elementy.length)), A = {}, B = {}, C = {};
+  // Osie trzech poz: lewo i góra, po trzy liczby. Iglica w ruchu przelicza co klatkę kilkanaście przęseł, więc nic tu nie powstaje na nowo.
+  const osP = new Float64Array(6), osB = new Float64Array(6), osC = new Float64Array(6);
+  function osie(p, w) {
+    const c = Math.cos(p.kurs), s = Math.sin(p.kurs), ck = Math.cos(p.kat), sk = Math.sin(p.kat), cr = Math.cos(p.przechyl), sr = Math.sin(p.przechyl), gx = -c * sk, gy = -s * sk;
+    w[0] = -s * cr + gx * sr; w[1] = c * cr + gy * sr; w[2] = ck * sr; w[3] = gx * cr + s * sr; w[4] = gy * cr - c * sr; w[5] = ck * cr;
+  }
+  /** Lewo osi `a` · góra osi `b`. */
+  const lewoGora = (a, b) => a[0] * b[3] + a[1] * b[4] + a[2] * b[5];
   /** Poza łącznicy w drodze ringu `s`, w tych samych polach co `O.poza`; szyna leży płasko, bez przechyłu. */
   function pozaLacznicy(s, wy) {
     const w = trasa.lacznice, o = trasa.o, R = w.R; R[0] = s; w.gdzie(); const a = o.kat - s / o.r, r = o.r + R[1], x = Math.sqrt(1 + R[3] * R[3]);
     wy.x = r * Math.cos(a); wy.y = r * Math.sin(a); wy.z = Z_TORU + R[2]; wy.kurs = a - Math.PI / 2 + Math.atan(R[3]); wy.kat = Math.atan(R[4] / x); wy.przechyl = 0; return wy;
   }
   function ustaw(e, a) {
-    const boczna = e.lacznica !== undefined, u = boczna ? e.s : Math.max(H, Math.min(O.koniec - H, e.u)), poza = boczna ? (v, wy) => pozaLacznicy(v, wy) : (v, wy) => O.poza(v, 0, 0, wy, a), P = poza(u, A), p = poza(u - H, B), q = poza(u + H, C), o = os(P), op = os(p), oq = os(q), k = [q.x - 2 * P.x + p.x, q.y - 2 * P.y + p.y, q.z - 2 * P.z + p.z].map((v) => v / (H * H)), S = poza(boczna ? u : e.u, A);
-    e.x = S.x; e.y = S.y; e.z = S.z; e.kurs = S.kurs; e.kat = S.kat; e.roll = S.przechyl; e.ky = dot(k, o.l); e.kz = dot(k, o.g); e.skret = (Math.asin(dot(oq.l, o.g)) - Math.asin(dot(op.l, o.g))) / (2 * H);
+    const boczna = e.lacznica !== undefined, u = boczna ? e.s : Math.max(H, Math.min(O.koniec - H, e.u));
+    if (boczna) { pozaLacznicy(u, A); pozaLacznicy(u - H, B); pozaLacznicy(u + H, C); } else { O.poza(u, 0, 0, A, a); O.poza(u - H, 0, 0, B, a); O.poza(u + H, 0, 0, C, a); }
+    osie(A, osP); osie(B, osB); osie(C, osC); const h = H * H, kx = (C.x - 2 * A.x + B.x) / h, ky = (C.y - 2 * A.y + B.y) / h, kz = (C.z - 2 * A.z + B.z) / h;
+    e.ky = kx * osP[0] + ky * osP[1] + kz * osP[2]; e.kz = kx * osP[3] + ky * osP[4] + kz * osP[5]; e.skret = (Math.asin(lewoGora(osC, osP)) - Math.asin(lewoGora(osB, osP))) / (2 * H);
+    if (!boczna && u !== e.u) O.poza(e.u, 0, 0, A, a);
+    e.x = A.x; e.y = A.y; e.z = A.z; e.kurs = A.kurs; e.kat = A.kat; e.roll = A.przechyl;
     wpisz(e.miejsce, e);
   }
   function wpisz(i, e) { const o = i * 8; bufor[o] = e.roll; bufor[o + 1] = e.skret; bufor[o + 2] = e.ky; bufor[o + 3] = e.kz; bufor[o + 4] = e.kat; }

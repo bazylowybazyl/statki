@@ -85,7 +85,7 @@ export const modulToru = (n) => KOTWICE_TORU[n] ?? odcinekToru(n)?.[3] ?? null;
  */
 export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false } = {}) {
   const o = orbita, K = o.krok, { zespol } = rozwiniecie21(o);
-  const sA = PRZESLO_BRAMY * K, sB = PRZESLO_KLIFU * K, sRampy = PRZESLO_RAMPY * K, sKorony = ZESPOL_KORONY * zespol, sStart = start >= NA_OBWODZIE ? S_OBWODU + (start - NA_OBWODZIE) * 1000 : start * K;
+  const sA = PRZESLO_BRAMY * K, sB = PRZESLO_KLIFU * K, sRampy = PRZESLO_RAMPY * K, sKorony = ZESPOL_KORONY * zespol, sStart = start < NA_OBWODZIE ? start * K : rozjazdy ? S_OBWODU + (start - NA_OBWODZIE) * 1000 : PRZESLO_STARTU * K;      // bez rozjazdów obwodu nie ma
   const dlRampy = sKorony - sRampy, ruch = utworzRuch21(K, { nowe: rozjazdy });
   const O = rozjazdy ? utworzObwod(o, sA) : null, sRozjazdu = O ? O.s0 : Infinity, sKonca = O ? S_OBWODU + O.koniec : Infinity;
 
@@ -166,6 +166,9 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
   /** Najszybciej, ile pozwala zwykły ruch, gdy gracz nie ma pierwszeństwa. */
   const zwyklyRuch = (s) => (s > PAS_GRACZA.od * K && s < PAS_GRACZA.do * K ? .97 * ruch.predkosc('wewnetrzny', s) : Infinity);
 
+  /** Droga po kroku z `bylo` do `s`: za zwrotnicą przechodzi na obwód, chyba że kierowca wybrał 'zjazd'. Woła to każdy, kto przesuwa platformę, także hamowanie. */
+  const naZwrotnicy = (bylo, s, wybor) => (bylo <= sRozjazdu && s > sRozjazdu && wybor !== 'zjazd' ? s + S_OBWODU - sRozjazdu : s);
+
   /**
    * Krok jazdy: stan { s, v, wybor?, priorytet? } → nowa droga i prędkość (napęd etapu, potem limit). Na zwrotnicy droga przechodzi na obwód, chyba
    * że kierowca wybrał 'zjazd'. True, gdy platforma dojechała do końca.
@@ -175,7 +178,7 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
     if (stan.priorytet === false) v = Math.min(v, Math.max(zwyklyRuch(stan.s), stan.v - 9000 * dt));
     const bylo = stan.s; stan.s += (stan.v + v) / 2 * dt;
     stan.v = v;
-    if (bylo < sRozjazdu && stan.s >= sRozjazdu && stan.wybor !== 'zjazd') stan.s += S_OBWODU - sRozjazdu;
+    stan.s = naZwrotnicy(bylo, stan.s, stan.wybor);
     const koniec = koniecJazdy(stan.s); if (stan.s < koniec) return false;
     stan.s = koniec; stan.v = RUCH_TORU.koniec;
     return true;
@@ -189,6 +192,6 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
     return t;
   }
 
-  return Object.freeze({ o, start, sStart, sA, sB, sZejscia: sA + ZEJSCIE, sRampy, sKorony, os, poza, limit, nastepnyKop, krok, czasPrzejazdu, koniecJazdy, sRingu,
+  return Object.freeze({ o, start, sStart, sA, sB, sZejscia: sA + ZEJSCIE, sRampy, sKorony, os, poza, limit, nastepnyKop, krok, naZwrotnicy, czasPrzejazdu, koniecJazdy, sRingu,
     ruch, obwod: O, lacznice: O ? utworzLacznice(K) : null, sRozjazdu, przeslo: (s) => Math.floor(sRingu(s) / K), srodek: (n) => (n + .5) * K });
 }

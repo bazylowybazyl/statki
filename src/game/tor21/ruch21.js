@@ -32,6 +32,17 @@ export const PASY_RUCHU = Object.freeze({
   powrotny: Object.freeze({ y: Y_POWROTU, z: 0, zwrot: -1, od: BRAMA, do: KLIF, v: V_WIELKI, rytm: 17, wielki: true, nowy: true,
     sznury: [[0, 3, .42], [3.4, 2, .5], [6.1, 4, .4], [9.8, 1, 0], [11.6, 3, .45], [14.6, 2, .48]], sklad: ['atlas', 'frachtowiec', 'pancernik', 'frachtowiec', 'aquila', 'frachtowiec', 'atlas'] })
 });
+/**
+ * Ruch sprzed rozjazdów (przełącznik wyłączony): dwa pasy, stałe tempo, 16 i 8 statków na 240 km. Rozrzut w miejscu statku losuje ten sam wzór co kiedyś.
+ */
+const LOS_STATKU = Object.freeze([0, 0, 0, 1, 1, 2, 2, 3, 0, 4, 1, 0, 2, 0, 1, 3]), RODZAJE = Object.freeze(['jacht', 'liniowiec', 'kurier', 'fregata', 'niszczyciel']);
+const los = (a) => { a = Math.imul(a ^ (a >>> 15), 0x2c1b3c6d); a = Math.imul(a ^ (a >>> 12), 0x297a2d39); return ((a ^ (a >>> 15)) >>> 0) / 4294967296; };
+function dawnyPas(P, v, ile) {
+  const co = 240 / ile; return Object.freeze({ ...P, v: [[P.od, v], [P.do, v]], rytm: 240 / v, ustepuje: 0, sklad: Array.from({ length: ile }, (_, i) => RODZAJE[LOS_STATKU[(i * 7 + (P.zwrot > 0 ? 0 : 5)) % 16]]),
+    sznury: Array.from({ length: ile }, (_, i) => [(i * co + (los(i * 2 + (P.zwrot > 0 ? 1 : 0) + 101) - .5) * (co - 4.2) + co / 2) / v, 1, 0]) });
+}
+const PASY_DAWNE = Object.freeze({ wewnetrzny: dawnyPas(PASY_RUCHU.wewnetrzny, 25.5, 16), zewnetrzny: dawnyPas(PASY_RUCHU.zewnetrzny, 28, 8) });
+
 /** Ustępowanie [m]: skąd przed graczem statek zaczyna zjeżdżać, gdzie już stoi na swoim pasie, gdzie za graczem wraca; `unosi` — łuk nad szparą. */
 export const USTEPOWANIE = Object.freeze({ zaczyna: 52000, wolny: 15000, wraca: 9000, wrocil: 34000, unosi: 95 });
 /** Zwykły ruch na pasie gracza [przęsła]: do 239 stoi i rusza tam kolejka platform z miasta A, a za 770 zaczyna się rozjazd. */
@@ -45,8 +56,7 @@ const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** Ruch na danym ringu. `K` — długość przęsła [m], `nowe` — czy istnieją pasy dołożone razem z rozjazdami. */
 export function utworzRuch21(K, { nowe = false } = {}) {
   const pasy = {};
-  for (const [nazwa, P] of Object.entries(PASY_RUCHU)) {
-    if (P.nowy && !nowe) continue;
+  for (const [nazwa, P] of Object.entries(nowe ? PASY_RUCHU : PASY_DAWNE)) {
     // czas przejazdu od początku pasa co przęsło; między węzłami kubicznie, z pochodną z tabeli prędkości
     const n = P.do - P.od, V = new Float64Array(n + 1), T = new Float64Array(n + 1);
     for (let i = 0; i <= n; i++) {
@@ -72,9 +82,9 @@ export function utworzRuch21(K, { nowe = false } = {}) {
 
   /**
    * Gorąca pętla obrazu: liczby wchodzą i wychodzą przez tablice, bo argument ułamkowy zwykłego wywołania to za każdym razem obiekt na stercie.
-   * `WE` = [czas, od, do], `WY` — po POLA liczb na statek: droga, prędkość, numer we wzorze.
+   * `WE` = [czas, od, do, `odKiedy`: statki, które wjechały na pas wcześniej, nie istnieją], `WY` — po POLA liczb na statek: droga, prędkość, numer we wzorze.
    */
-  const WE = new Float64Array(3), WY = new Float64Array(POLA * NAJWIECEJ), R = new Float64Array(2);
+  const WE = Float64Array.of(0, 0, 0, -Infinity), WY = new Float64Array(POLA * NAJWIECEJ), R = new Float64Array(2);
   function czasZ(p) {      // R[0] = droga → R[1] = czas od początku pasa
     const x = Math.min(p.n - 1e-9, Math.max(0, (R[0] - p.s0) / K)), i = Math.floor(x), t = x - i, q = t * t, c = q * t;
     R[1] = p.T[i] * (2 * c - 3 * q + 1) + K / p.V[i] * (c - 2 * q + t) + p.T[i + 1] * (3 * q - 2 * c) + K / p.V[i + 1] * (c - q);
@@ -92,7 +102,7 @@ export function utworzRuch21(K, { nowe = false } = {}) {
     for (let i = 0; i < p.slot.length; i++) {
       const poczatek = p.slot[i].t;
       for (let m = Math.ceil((czas - t1 - poczatek) / p.rytm); ile < NAJWIECEJ; m++) {
-        const t = czas - poczatek - m * p.rytm; if (t < t0) break;
+        const t = czas - poczatek - m * p.rytm; if (t < t0) break; if (czas - t < WE[3]) continue;
         R[1] = p.zwrot > 0 ? t : p.calosc - t; drogaZ(p); const s = R[0]; if (s < a || s > b) continue;
         const x = Math.min(p.n - 1e-9, Math.max(0, (s - p.s0) / K)), k = Math.floor(x), o = ile++ * POLA; WY[o] = s; WY[o + 1] = p.V[k] + (p.V[k + 1] - p.V[k]) * (x - k); WY[o + 2] = i;
       }
@@ -101,7 +111,7 @@ export function utworzRuch21(K, { nowe = false } = {}) {
   }
   /** To samo dla testów i narzędzi: `zapis(s, rodzaj, numer, v, ustepuje)`. */
   function pojazdy(nazwa, czas, a, b, zapis) {
-    const p = pasy[nazwa]; if (!p) return 0; WE[0] = czas; WE[1] = a; WE[2] = b; const ile = zbierz(p);
+    const p = pasy[nazwa]; if (!p) return 0; WE[0] = czas; WE[1] = a; WE[2] = b; WE[3] = -Infinity; const ile = zbierz(p);
     for (let i = 0; i < ile; i++) { const q = p.slot[WY[i * POLA + 2]]; zapis(WY[i * POLA], q.rodzaj, WY[i * POLA + 2], WY[i * POLA + 1], q.ustepuje); }
     return ile;
   }

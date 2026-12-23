@@ -11,6 +11,7 @@ import { daneToru } from '../../okrety-szkielet/naped/tor.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 import { modulStoczni } from '../stocznia/modul.js';
 import { przelaczTryb } from '../kamera.js';
+import { zerujKadrObwodu } from './kadrObwodu.js';
 import { kadrStartuToru, utworzKadrToru } from './kadrToru.js';
 import { kadlubOkretu, wybierzPlatforme } from './platforma.js';
 import { PRZELACZNIK_PEDU, SILA_PEDU, krokPedu, migawkaToru, utworzPed } from './pedToru.js';
@@ -115,7 +116,7 @@ export const modulToru = {
   naStart() {
     const { ctx } = this, k = ctx.kam;
     przelaczTryb(k, 'zablokowana');
-    k.powrotT = -1;
+    k.powrotT = -1; zerujKadrObwodu(this.kadr.obwod);
     k.zoom = k.zoomCel = k.viewH / kadrStartuToru(this.plyta.dl);
     // `czeka`: kamera wskakuje w kadr dopiero, gdy rdzeń trzyma okręt na torze. Sama pozycja jest o klatkę wcześniej i kadr dojeżdżałby na oczach gracza.
     this.miejsce.czeka = true;
@@ -161,14 +162,14 @@ export const modulToru = {
     this.rozjazd?.krok(st, t.dtGry || 0, !!t.wej.bokP);
     if (this.trasa) krokPedu(this.ped, st, this.trasa, t.dtGry, ctx.kam.tryb === 'wolna');
     if (!st?.trzyma || !t.dtGry) return;
-    if (t.wej.naprzod) { if (st.stan === 'czeka' || st.hamuje) this.jazda('jedz'); }
+    if (t.wej.naprzod) { if ((st.stan === 'czeka' || st.hamuje) && !this.rozjazd?.stan.czekaj) this.jazda('jedz'); }      // z postoju tuż przed zwrotnicą rusza dopiero, gdy iglica stoi
     else if (t.wej.wstecz && st.stan === 'jedzie' && !st.hamuje) this.jazda('przerwij');
   },
 
   poKrokuFizyki(ctx) {
     if (!this.trasa) return;
     const st = ctx.fiz.torStan, d = ctx.okr3d.dyszeGracza;
-    this.kadr.trzyma = !!st?.trzyma; this.kadr.uchwyt = st?.uchwyt ?? 1;
+    this.kadr.trzyma = !!st?.trzyma; this.kadr.uchwyt = st?.uchwyt ?? 1; this.kadr.droga = st?.trzyma ? st.s : NaN;      // z migawki po fizyce, także w pauzie
     if (st?.trzyma) this.miejsce.czeka = false;
     // przy kopie dzwony rozżarzają się do pełna i w biegu świecą mocniej niż na postoju
     const P = this.ped, zar = Math.min(1, ZAR_NA_TORZE + P.sila * (.2 * P.ped + .45 * P.pchniecie));
@@ -249,7 +250,7 @@ export const modulToru = {
       async przestaw(n = PRZESLO_STARTU) {
         const { o } = m.trasa, p = utworzTrase21(o, { start: n, rozjazdy: m.rozjazdy }), w = p.poza(p.sStart, 0, 0, {});
         await m.rozkaz('trasa', null);
-        await m.rozkaz('trasa', daneToru(o, m.srodek, ctx.u, n, m.plyta.nad, m.rozjazdy));
+        await m.rozkaz('trasa', daneToru(o, m.srodek, ctx.u, n, m.plyta.nad, m.rozjazdy)); m.rozjazd?.nowaTrasa();
         m.miejsce = { x: m.srodek.x + w.x, y: m.srodek.y + w.y };
         return m.naStart();
       },

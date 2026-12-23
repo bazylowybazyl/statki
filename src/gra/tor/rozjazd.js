@@ -3,7 +3,7 @@
 //
 // Bez wyboru platforma jedzie dalej, obwodem. E przełącza na zjazd do miasta i z powrotem, od startu aż do chwili, w której iglica musi już stać.
 import { S_OBWODU, naObwodzie } from '../../game/tor21/trasa21.js';
-import { LUKI } from '../../game/tor21/obwod21.js';
+import { IGLICA, LUKI } from '../../game/tor21/obwod21.js';
 
 export const PRZELACZNIK_ROZJAZDOW = Object.freeze({
   id: 'torRozjazdy', nazwa: 'Rozjazdy i dodatkowe pasy toru', krotko: 'rozjazdy', tryb: 'przeladuj', domyslna: 'wlaczone',
@@ -22,10 +22,11 @@ export const ROZJAZD = Object.freeze({
   blokada: 2.9,        // [s] tyle przed zwrotnicą kierunek jest już ustalony: iglica musi zdążyć
   blokadaDroga: 9000,  // [m] to samo przy małej prędkości
   ruch: 2.3,           // [s] podnoszenie i opuszczanie iglicy
+  napor: 14000,        // [m/s²] najmocniejszy napęd przed zwrotnicą: z postoju platforma dojeżdża szybciej, niż wynika z prędkości
   poRozjezdzie: 1.6    // [s] znak zostaje jeszcze chwilę
 });
 
-export function utworzStanRozjazdu() { return { iglica: 1, ruch: 1, wybor: 'prosto', klawisz: false, zlecony: null, doZnaku: Infinity, zostalo: Infinity, widac: 0, po: 0, zablokowany: false }; }
+export function utworzStanRozjazdu() { return { iglica: 1, ruch: 1, wybor: 'prosto', klawisz: false, zlecony: null, doZnaku: Infinity, zostalo: Infinity, widac: 0, po: 0, zablokowany: false, czekaj: false }; }
 const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /**
@@ -35,16 +36,20 @@ const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 export function krokRozjazdu(Q, st, trasa, dt, klawisz) {
   const wcisniety = klawisz && !Q.klawisz; Q.klawisz = klawisz;
   if (!trasa.obwod) return null;
-  if (!st?.trzyma) { Q.zostalo = Infinity; Q.zlecony = null; Q.wybor = 'prosto'; Q.widac = Math.max(0, Q.widac - dt * 4); return krokIglicy(Q, 1, dt); }
+  if (!st?.trzyma) { Q.czekaj = false; Q.zostalo = Infinity; Q.zlecony = null; Q.wybor = 'prosto'; Q.widac = Math.max(0, Q.widac - dt * 4); return krokIglicy(Q, 1, dt); }
   Q.wybor = st.wybor ?? 'prosto'; if (Q.zlecony === Q.wybor) Q.zlecony = null;
   const przed = !naObwodzie(st.s) && st.s < trasa.sRozjazdu, droga = trasa.sRozjazdu - st.s;
   // czas z prędkości, z jaką platforma tam dojedzie: przed zwrotnicą hamuje, więc zwykłe dzielenie zaniżałoby go o jedną trzecią
   Q.zostalo = przed ? droga / Math.max(400, (st.v + Math.min(st.v, trasa.limit(trasa.sRozjazdu - 1))) / 2) : Infinity;
-  Q.zablokowany = !przed || Q.zostalo < ROZJAZD.blokada || droga < ROZJAZD.blokadaDroga && st.v > 0;
+  // najwcześniejszy możliwy dojazd: pełny napęd od tej prędkości, ale nie szybciej, niż wolno
+  const a = ROZJAZD.napor, dojazd = przed ? Math.max(droga / Math.max(1000, trasa.limit(st.s)), (Math.sqrt(st.v * st.v + 2 * a * droga) - st.v) / a) : 0;
+  Q.zablokowany = !przed || st.v > 0 && (Math.min(Q.zostalo, dojazd) < ROZJAZD.blokada || droga < ROZJAZD.blokadaDroga);      // na postoju wolno wybierać: platforma ruszy dopiero, gdy iglica stanie (`czekaj`)
   let rozkaz = null; if (wcisniety && przed && !Q.zablokowany) rozkaz = Q.zlecony = (Q.zlecony ?? Q.wybor) === 'zjazd' ? 'prosto' : 'zjazd';
   Q.po = przed ? 0 : Q.po + dt; const pokaz = przed ? Q.zostalo < ROZJAZD.znak && st.v > 1000 : Q.po < ROZJAZD.poRozjezdzie && Q.widac > 0;
   Q.widac = Math.min(1, Math.max(0, Q.widac + (pokaz ? dt * 3 : -dt * 2.5)));
-  krokIglicy(Q, (Q.zlecony ?? Q.wybor) === 'zjazd' && (przed || Q.po < 6) ? 0 : 1, dt);
+  // opuszczona zostaje, dopóki cała platforma z niej nie zjedzie, także na postoju
+  const naIglicy = przed || !naObwodzie(st.s) && st.s < trasa.sRozjazdu + IGLICA + 4000, cel = (Q.zlecony ?? Q.wybor) === 'zjazd' && naIglicy ? 0 : 1;
+  krokIglicy(Q, cel, dt); Q.czekaj = przed && st.v === 0 && droga < 60000 && Q.ruch !== cel;
   return rozkaz;
 }
 function krokIglicy(Q, cel, dt) { const k = dt / ROZJAZD.ruch; Q.ruch += Math.max(-k, Math.min(k, cel - Q.ruch)); Q.iglica = gladko(Q.ruch); return null; }
@@ -92,6 +97,8 @@ export function utworzRozjazd(R, trasa, rozkaz, pierwszenstwo = () => {}) {
   return { stan: Q,
     /** Pierwszeństwo: z zamówionej platformy, a bez niej z próbnego przełącznika. */
     priorytet: (st) => st?.priorytet ?? probne,
+    /** Rdzeń dostał nową trasę: próbne pierwszeństwo trzeba podać jeszcze raz. */
+    nowaTrasa: () => pierwszenstwo(probne),
     krok(st, dt, klawisz) { const w = krokRozjazdu(Q, st, trasa, dt, klawisz); if (w) rozkaz(w); },
     klatka(obraz) { if (!trasa.obwod) return; obraz.iglica(Q.iglica); if (typeof document === 'undefined') return; if (Q.widac > 0 && !znak) znak = utworzZnak(document); znak?.pokaz(opisRozjazdu(Q, wy)); } };
 }

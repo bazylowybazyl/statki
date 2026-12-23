@@ -70,8 +70,8 @@ export function ustawienie(U, p, n, { t0, t1, t3 }) {
   const nn = vec3(n.x.mul(nach.x).sub(n.z.mul(nach.y)), n.y, n.x.mul(nach.y).add(n.z.mul(nach.x))).toVar();
   if (U.wiraz) If(wiraz, () => {
     const nr = int(t3.y.sub(TRYB.wiraz).add(.5)).mul(2).toVar(), A = U.wiraz.element(nr).toVar(), kat = U.wiraz.element(nr.add(1)).x.toVar(), d = A.y.mul(x).toVar(), cd = cos(d).toVar(), sd = sin(d).toVar();
-    const w = vec2(p.y.mul(cd).sub(z.mul(sd)), p.y.mul(sd).add(z.mul(cd))).toVar(), m = vec2(n.y.mul(cd).sub(n.z.mul(sd)), n.y.mul(sd).add(n.z.mul(cd))).toVar(), X = x.mul(float(1).sub(dot(A.zw, w))).toVar(), nX = n.x.add(x.mul(dot(A.zw, m))).toVar();
-    w.addAssign(A.zw.mul(x.mul(x).mul(.5))); m.subAssign(A.zw.mul(x.mul(n.x)));
+    const w = vec2(p.y.mul(cd).sub(z.mul(sd)), p.y.mul(sd).add(z.mul(cd))).toVar(), m = vec2(n.y.mul(cd).sub(n.z.mul(sd)), n.y.mul(sd).add(n.z.mul(cd))).toVar(), X = x.mul(float(1).sub(dot(A.zw, w))).toVar(), nX = n.x.sub(x.mul(dot(A.zw, m))).toVar();      // normalna prostopadła do wygiętej stycznej (1, k·x)
+    w.addAssign(A.zw.mul(x.mul(x).mul(.5))); m.addAssign(A.zw.mul(x.mul(n.x)));
     const c = cos(A.x).toVar(), s = sin(A.x).toVar(), Y = w.x.mul(c).sub(w.y.mul(s)), Z = w.x.mul(s).add(w.y.mul(c)).toVar(), nZ = m.x.mul(s).add(m.y.mul(c)).toVar(), ck = cos(kat).toVar(), sk = sin(kat).toVar();
     y.assign(Y); q.assign(vec3(X.mul(ck).sub(Z.mul(sk)), Y, X.mul(sk).add(Z.mul(ck)))); nn.assign(vec3(nX.mul(ck).sub(nZ.mul(sk)), m.x.mul(c).sub(m.y.mul(s)), nX.mul(sk).add(nZ.mul(ck)))); roll.assign(A.x.add(d));
   });

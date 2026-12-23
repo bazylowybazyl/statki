@@ -55,23 +55,23 @@ export function rozkazToru(sc, nazwa, dane) {
     sc.tor = {
       T, x, y, z, nad,                                                  // środek ringu w układzie fizyki, okręt nad osią
       stan: null, s: T.sStart, v: 0, a: 0, czas: 0, zostalo: 0, uchwyt: 0, zjazd: 0,
-      trzyma: false, hamuje: false, zaKorona: false, odjazd: 0, okret: null,
+      trzyma: false, hamuje: false, zaKorona: false, odjazd: 0, okret: null, priorytet: true,
       wybor: 'prosto', q: { x: 0, y: 0, z: 0, w: 1 }, p: [0, 0, 0],      // kierunek na zwrotnicy: 'zjazd' do miasta B albo dalej obwodem
       cel: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 },          // miejsce początku modelu po ostatnim kroku
       wyj: { kinematyka: true, duch: true, stery: null, tor: true, vx: 0, vy: 0, vz: 0, omega: 0, wx: 0, wy: 0, kat: 0 }
     };
-    return { ok: true, sStart: T.sStart, sKorony: T.sKorony, czas: czasDoKorony(T, T.sStart, 0) };
+    return { ok: true, sStart: T.sStart, sKorony: T.sKorony, czas: czasDoKorony(sc.tor, T.sStart, 0) };
   }
   if (!t) return odmowa('Tor nie ma trasy');
   if (nazwa === 'start') return naPlatforme(sc, t);
+  if (nazwa === 'priorytet') { t.priorytet = dane !== false; if (t.trzyma) t.zostalo = czasDoKorony(t, t.s, t.v); return { ok: true }; }      // także przed wejściem na platformę
   if (!t.trzyma) return odmowa('Okręt nie stoi na platformie');
-  if (nazwa === 'priorytet') { t.priorytet = dane !== false; return { ok: true }; }
-  if (nazwa === 'kierunek') { t.wybor = dane === 'zjazd' ? 'zjazd' : 'prosto'; t.zostalo = czasDoKorony(t.T, t.s, t.v, t.wybor); return { ok: true, wybor: t.wybor }; }
+  if (nazwa === 'kierunek') { t.wybor = dane === 'zjazd' ? 'zjazd' : 'prosto'; t.zostalo = czasDoKorony(t, t.s, t.v); return { ok: true, wybor: t.wybor }; }
   if (nazwa === 'jedz') {
     if (t.stan === 'puszcza') return odmowa('Uchwyty już się otwierają');
     if (t.stan === 'jedzie' && !t.hamuje) return { ok: true };
     if (t.stan === 'czeka' && t.s === t.T.sStart) t.czas = 0;
-    t.stan = 'jedzie'; t.hamuje = false; t.zostalo = czasDoKorony(t.T, t.s, t.v, t.wybor) + (1 - t.uchwyt) * PLATFORMA_TORU.zamykanie;
+    t.stan = 'jedzie'; t.hamuje = false; t.zostalo = czasDoKorony(t, t.s, t.v) + (1 - t.uchwyt) * PLATFORMA_TORU.zamykanie;
     return { ok: true, zostalo: t.zostalo };
   }
   if (nazwa === 'przerwij') {
@@ -102,10 +102,11 @@ export function zbierzTor(t) {
 
 const wKanale = (T, s) => s <= T.sA || s >= T.koniecJazdy(s);
 
-function czasDoKorony(T, s, v, wybor) {
-  const st = { s, v, wybor }, dt = 1 / 60;
+/** Czas do końca jazdy z miejsca `s` i prędkości `v` przy kierunku i pierwszeństwie platformy `t`. */
+function czasDoKorony(t, s, v) {
+  const st = { s, v, wybor: t.wybor, priorytet: t.priorytet }, dt = 1 / 60;
   let c = 0;
-  while (!T.krok(st, dt) && c < 600) c += dt;
+  while (!t.T.krok(st, dt) && c < 600) c += dt;
   return c;
 }
 
@@ -120,7 +121,7 @@ function naPlatforme(sc, t) {
   zdejmijTor(sc);
   t.stan = 'czeka'; t.s = t.T.sStart; t.uchwyt = t.s < t.T.sA ? 0 : 1; t.trzyma = true; t.okret = g;
   t.wybor = 'prosto';
-  t.zostalo = czasDoKorony(t.T, t.s, 0, t.wybor) + (1 - t.uchwyt) * PLATFORMA_TORU.zamykanie;
+  t.zostalo = czasDoKorony(t, t.s, 0) + (1 - t.uchwyt) * PLATFORMA_TORU.zamykanie;
   const c = poza(t, t.s), R = macierzToru(c);
   g.ustawPoze(c.x, c.y, c.z, c.kurs, 0, 0, 0, R);
   // uszkodzony kadłub ma ramę przesuniętą wobec ciała (`ModelSilnik.liczRame`), a `ustawPoze` o tym nie wie
@@ -178,10 +179,10 @@ function jazda(t, dt) {
   if (t.hamuje) {
     // w tunelu i na rampie obowiązuje też hamowanie trasy
     t.v = Math.max(0, Math.min(v0 - (P.hamowanie + P.hamowanieV * v0) * dt, T.limit(s0 + v0 * dt)));
-    t.s = s0 + (v0 + t.v) / 2 * dt;
+    t.s = T.naZwrotnicy(s0, s0 + (v0 + t.v) / 2 * dt, t.wybor);
     if (t.v > 0) return;
     t.hamuje = false; t.stan = t.s >= T.koniecJazdy(t.s) ? 'puszcza' : 'czeka';      // w wyrzutni okręt zostaje na platformie i może ruszyć jeszcze raz
-    t.zostalo = czasDoKorony(T, t.s, 0, t.wybor);
+    t.zostalo = czasDoKorony(t, t.s, 0);
     return;
   }
   if (t.stan === 'puszcza' && v0 === 0) { t.uchwyt = Math.max(0, t.uchwyt - dt / P.uchwyty); return; }     // puszczanie na postoju
