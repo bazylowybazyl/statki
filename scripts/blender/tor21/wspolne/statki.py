@@ -609,6 +609,7 @@ def _x_okretu(k):
     """x (droga po łuku) Atlasa z opisu widoku albo None."""
     if k.get('okret') is None: return None
     p = np.array(k['okret'], float)[:3, 3]
+    if abs(math.hypot(p[0], trasa.R_RINGU + p[1]) - trasa.R_RINGU) > 30: return None      # okręt na obwodzie, poza osią ringu: jego platformę stawia `wiraz.py`
     return round(trasa.R_RINGU * math.atan2(p[0], trasa.R_RINGU + p[1]), 3)
 
 

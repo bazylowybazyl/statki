@@ -6,7 +6,19 @@ import time
 from pathlib import Path
 
 REPO = next(p for p in Path(__file__).resolve().parents if (p / '.git').exists())
-PLIK = REPO / '.tmp/blender/tor21/gpu.lock'
+
+
+def wspolne_repo(repo=REPO):
+    """Główny folder repozytorium. W worktree `.git` to plik ze wskazaniem katalogu, a w nim `commondir` prowadzi do wspólnego `.git`:
+    bez tego każde drzewo miałoby własną kolejkę i dwie sceny weszłyby do pamięci naraz."""
+    g = repo / '.git'
+    if g.is_dir(): return repo
+    k = Path(g.read_text(encoding='utf-8').split(':', 1)[1].strip()); k = k if k.is_absolute() else (repo / k).resolve()
+    c = k / 'commondir'
+    return (k / c.read_text(encoding='utf-8').strip()).resolve().parent if c.exists() else repo
+
+
+PLIK = wspolne_repo() / '.tmp/blender/tor21/gpu.lock'
 
 
 def zyje(pid, od=None):

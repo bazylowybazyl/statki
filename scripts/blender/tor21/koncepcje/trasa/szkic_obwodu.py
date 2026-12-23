@@ -1,0 +1,51 @@
+# SZKIC OBWODU do pierwszych obrazów dla użytkownika: pasy od planety na widocznym torze, szyna obwodu z żebrami, ruch na nowych
+# pasach. Parametr polecenia `obwod=` wybiera, co pokazać: 1 — wszystko, `luk` — z Atlasem w punkcie `u=` [km od rozjazdu] na łuku.
+import math
+import sys
+import numpy as np
+from mathutils import Matrix
+import statki
+import baza
+import siatki as R
+import szyny
+import platformy
+import fala
+import obwod
+import powrot
+import wiraz
+
+ARG = dict(a.split('=', 1) for a in (sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []) if '=' in a)
+DUZE = ('atlas',)
+
+
+def _duzy(m, kier, pl, pod_prad):
+    """Atlas na wielkiej platformie w ramie `m` (4 × 4)."""
+    import bpy
+    kol = baza.kolekcja_ruchu(); q = Matrix(m.tolist()) @ (Matrix.Diagonal((-1, -1, 1, 1)) if kier < 0 else Matrix.Identity(4))
+    a = bpy.data.objects.new('Ruch duży', baza._atlas_wzor().data if 'Ruch atlas' not in bpy.data.objects else bpy.data.objects['Ruch atlas'].data); kol.objects.link(a); a.matrix_world = q
+    p = bpy.data.objects.new('Ruch duża platforma', pl.data); kol.objects.link(p); p.matrix_world = q
+
+
+def zbuduj(miejsce, baza_, przesla):
+    kam = baza.S.kadr[0]['oko'] if baza.S.kadr else np.zeros(3); s0 = baza.MIEJSCA[miejsce] * 1000
+    blisko = [(n, x) for n, x in przesla if n < 858 and -14000 < x - kam[0] < 170000]
+    baza.postaw(powrot.szyny_powrotu(), [(x, 0, 0) for _, x in blisko]); baza.postaw(powrot.wachlarz(), [(x, 0, 0) for _, x in blisko])
+    d = wiraz.Droga(); us = [(i + .5) * d.krok for i in range(d.ile)]; P = np.array([d.macierz(u)[:3, 3] for u in us]); od = np.linalg.norm(P - kam, axis=1)
+    pelne = [u for u, q in zip(us, od) if q < float(ARG.get('dal', 130)) * 1000]; print(f'  obwód: {len(pelne)} przęseł w zasięgu', flush=True)
+    sz, ze = wiraz.szyna(), wiraz.zebra(); wiraz.postaw(sz, d, pelne)
+    wiraz.postaw(ze, d, [u for u in pelne if 41000 < u < d.o.dl - 82000])
+    # ruch: małe pasy sznurami, wielkie okręty na pasie powrotnym
+    los = np.random.default_rng(7); pl = platformy.platforma('atlas'); gotowe = {}
+    xo = statki.okret(miejsce); luk = xo is None; xo = 0.0 if luk else xo
+    if luk: wiraz.postaw(pl, d, [float(ARG['u']) * 1000]); postaw_fale(d, float(ARG['u']) * 1000); xo = (math.atan2(kam[0], baza.R_RINGU + kam[1])) * baza.R_RINGU
+    for y, kier, lista in ((obwod.Y_MALY, -1, [2600, 5200, 7600, 10200, 24000, 27000, 30000, 33000, 52000, 56000, 60000]), (-1550.0, 1, [1500, 6200, 11800, 16000, 27000, 41000])):
+        for i, dx in enumerate(lista):
+            n = ('jacht', 'liniowiec', 'jacht', 'niszczyciel', 'kurier', 'jacht', 'liniowiec', 'fregata')[i % 8]; x = xo + dx
+            if (n, kier) not in gotowe: gotowe[n, kier] = platformy.platforma(n, kier)
+            q = gotowe[n, kier]; statki.postaw(n, x, y, kier, platformy.uchwyt_z(n), daleko=dx > 12000, rozmycie=False, platforma=q)
+            import bpy; o = bpy.data.objects.new('Ruch platforma', q.data); baza.kolekcja_ruchu().objects.link(o); o.matrix_world = statki._rama(x, y)
+    for dx in (6500, 15500, 41000, 47500, 88000): _duzy(baza.rama(miejsce, xo + dx, obwod.Y_POWROTU, baza.Z_TUNELU, 0.0), -1, pl, True)
+
+
+def postaw_fale(d, u):
+    o = fala.swiatlo('LP', 1700, 'Wiraż · fala, Atlas', 'atlas', szyny.CEWKI_ODKRYTE, baza.S.ped); a = wiraz.wygnij(o, d, u, 'Wiraż · fala'); a.matrix_world = Matrix(d.macierz(u).tolist()); baza.kolekcja_ruchu().objects.link(a)

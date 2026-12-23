@@ -48,12 +48,16 @@ export function zrodloPuli(pula) {
   };
 }
 
-/** Punkt części w układzie egzemplarza → metry sceny od początku grupy. `U` — uniformy toru. Zwraca też oś i normalną. */
+/**
+ * Punkt części w układzie egzemplarza → metry sceny od początku grupy. `U` — uniformy toru. Zwraca też oś i normalną.
+ * Na obwodzie (`TRYB.wiraz` + numer miejsca w `U.wiraz`) część jest wygięta wzdłuż łuku i położona razem z torem: miejsce niesie przechył,
+ * skręcenie na metr i krzywiznę w lewo i w górę w osiach środka części, potem pochylenie. Wzór z lustrem na procesorze: `wygnijPunkt` w `luk21.js`.
+ */
 export function ustawienie(U, p, n, { t0, t1, t3 }) {
-  const x = p.x.mul(select(t3.y.greaterThan(1.5), float(1), t3.x)).toVar();
+  const podpora = abs(t3.y.sub(TRYB.podpora)).lessThan(.5), x = p.x.mul(select(podpora, float(1), t3.x)).toVar(), wiraz = t3.y.greaterThan(TRYB.wiraz - .5), roll = float(0).toVar();
   // podpora rampy: trzon (60…740 m) rozciąga się do wysokości na tej planecie, głowica i stopa zostają
   const h = t3.x.sub(1000), zp = select(p.z.greaterThan(739), p.z.add(h), select(p.z.greaterThan(60), p.z.add(h.mul(p.z.sub(60)).div(680)), p.z));
-  const z = select(t3.y.greaterThan(1.5), zp, p.z).toVar(), wys = float(0).toVar(), nach = vec2(cos(t1.y), sin(t1.y)).toVar();
+  const z = select(podpora, zp, p.z).toVar(), wys = float(0).toVar(), nach = vec2(cos(t1.y), sin(t1.y)).toVar();
   const q = vec3(x.mul(nach.x).sub(z.mul(nach.y)), p.y, x.mul(nach.y).add(z.mul(nach.x))).toVar();
   If(abs(t3.y.sub(TRYB.rampa)).lessThan(.5), () => {
     // ta sama gładka krzywa na rampie do miasta B i, odwrócona, na zejściu z miasta A; między nimi obie dają zero
@@ -64,7 +68,14 @@ export function ustawienie(U, p, n, { t0, t1, t3 }) {
   });
   const os = vec2(cos(t0.w), sin(t0.w)).toVar(), y = q.y.sub(x.mul(x).mul(U.krzywizna)).toVar();     // przęsło jest proste, ring nie: 7 cm na końcach
   const nn = vec3(n.x.mul(nach.x).sub(n.z.mul(nach.y)), n.y, n.x.mul(nach.y).add(n.z.mul(nach.x))).toVar();
-  return { poz: vec3(q.x.mul(os.x).sub(y.mul(os.y)), q.x.mul(os.y).add(y.mul(os.x)), q.z).add(t0.xyz), os, x, z: q.z, N: vec3(nn.x.mul(os.x).sub(nn.y.mul(os.y)), nn.x.mul(os.y).add(nn.y.mul(os.x)), nn.z) };
+  if (U.wiraz) If(wiraz, () => {
+    const nr = int(t3.y.sub(TRYB.wiraz).add(.5)).mul(2).toVar(), A = U.wiraz.element(nr).toVar(), kat = U.wiraz.element(nr.add(1)).x.toVar(), d = A.y.mul(x).toVar(), cd = cos(d).toVar(), sd = sin(d).toVar();
+    const w = vec2(p.y.mul(cd).sub(z.mul(sd)), p.y.mul(sd).add(z.mul(cd))).toVar(), m = vec2(n.y.mul(cd).sub(n.z.mul(sd)), n.y.mul(sd).add(n.z.mul(cd))).toVar(), X = x.mul(float(1).sub(dot(A.zw, w))).toVar(), nX = n.x.add(x.mul(dot(A.zw, m))).toVar();
+    w.addAssign(A.zw.mul(x.mul(x).mul(.5))); m.subAssign(A.zw.mul(x.mul(n.x)));
+    const c = cos(A.x).toVar(), s = sin(A.x).toVar(), Y = w.x.mul(c).sub(w.y.mul(s)), Z = w.x.mul(s).add(w.y.mul(c)).toVar(), nZ = m.x.mul(s).add(m.y.mul(c)).toVar(), ck = cos(kat).toVar(), sk = sin(kat).toVar();
+    y.assign(Y); q.assign(vec3(X.mul(ck).sub(Z.mul(sk)), Y, X.mul(sk).add(Z.mul(ck)))); nn.assign(vec3(nX.mul(ck).sub(nZ.mul(sk)), m.x.mul(c).sub(m.y.mul(s)), nX.mul(sk).add(nZ.mul(ck)))); roll.assign(A.x.add(d));
+  });
+  return { wiraz, roll, poz: vec3(q.x.mul(os.x).sub(y.mul(os.y)), q.x.mul(os.y).add(y.mul(os.x)), q.z).add(t0.xyz), os, x, z: q.z, N: vec3(nn.x.mul(os.x).sub(nn.y.mul(os.y)), nn.x.mul(os.y).add(nn.y.mul(os.x)), nn.z) };
 }
 
 /** Piksel należy do tej postaci? Szum piksela dzieli pas progu między dwa poziomy (wzór jak `maskaLod` domów miasta). */
@@ -140,9 +151,9 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
     const swiatlo = floor(t3.w.add(.5).div(8)).toVar(), rodzaj = t3.w.sub(swiatlo.mul(8)).toVar(), wstecz = select(abs(rodzaj.sub(RODZAJ.statek)).lessThan(.5).and(t3.z.greaterThan(0)), float(-1), float(1)).toVar();
     vP.assign(g.p); vN.assign(vec4(g.n, g.luna ? select(abs(rodzaj.sub(RODZAJ.czolo)).lessThan(.5), max(g.luna, 0).mul(4), select(t3.y.lessThan(.495), t3.y.div(.49), float(0))) : select(t3.y.lessThan(.495), t3.y.div(.49), float(0)))); vNs.assign(W.N); vK.assign(g.k);
     // punkt w osiach przęsła, na którym stoi: X od jego środka, Y od osi pasa głównego, Z od osi pasów
-    const m = vec3(W.x.mul(wstecz).add(t2.w), g.p.y.mul(wstecz).add(t3.z), W.z.add(t0.z).sub(Z_TORU)).toVar();
+    const m = vec3(W.x.mul(wstecz).add(t2.w), g.p.y.mul(wstecz).add(t3.z), select(W.wiraz, g.p.z, W.z.add(t0.z).sub(Z_TORU))).toVar();
     vM.assign(m);
-    vI.assign(vec4(rodzaj, swiatlo, cienWierzcholka ? cienToru(t2.z, m) : t2.z, t1.x.sub(t2.w)));
+    vI.assign(vec4(rodzaj, swiatlo, cienWierzcholka ? cienToru(t2.z, m) : select(W.wiraz, W.roll.negate().sub(10), t2.z), t1.x.sub(t2.w)));      // na obwodzie nie ma mapy cienia, jedzie tam przechył
     vO.assign(vec4(W.os.mul(wstecz), t1.zw));
     return g.jest ? select(g.jest, W.poz, t0.xyz) : W.poz;
   })();
@@ -154,7 +165,8 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
     const dx = vec3(0).toVar(), dy = vec3(0).toVar(); dx.assign(dFdx(p)); dy.assign(dFdy(p));       // pochodne przed gałęziami (pułapka 29)
     const nv = clamp(dot(N, V), 0, 1).toVar(), F = pow(nv.oneMinus(), 4).toVar(), F5 = pow(nv.oneMinus(), 5).toVar(), R = N.mul(dot(N, V).mul(2)).sub(V).toVar();
     // osie toru: wzdłuż, od planety, w górę
-    const doToru = (v) => vec3(dot(v.xy, os), v.y.mul(os.x).sub(v.x.mul(os.y)), v.z), nT = doToru(N).toVar(), rodzaj = floor(vI.x.add(.5)).toVar(), nrSwiatla = floor(vI.y.add(.5)).mod(16).toVar();
+    const naLuku = cienWierzcholka ? float(0).lessThan(-1) : vI.z.lessThan(-5), przechyl = select(naLuku, vI.z.negate().sub(10), float(0)).toVar(), cP = cos(przechyl).toVar(), sP = sin(przechyl).toVar(), warstwaCienia = select(naLuku, float(-1), vI.z).toVar();
+    const doToru = (v) => { const y = v.y.mul(os.x).sub(v.x.mul(os.y)); return vec3(dot(v.xy, os), y.mul(cP).add(v.z.mul(sP)), v.z.mul(cP).sub(y.mul(sP))); }, nT = doToru(N).toVar(), rodzaj = floor(vI.x.add(.5)).toVar(), nrSwiatla = floor(vI.y.add(.5)).mod(16).toVar();
     const fabryka = rowne(rodzaj, RODZAJ.fabryka, .5).toVar(), statek = rowne(rodzaj, RODZAJ.statek, .5).toVar(), czolo = rowne(rodzaj, RODZAJ.czolo, .5).toVar();
 
     // ── Poszycie ──
@@ -178,10 +190,10 @@ export function materialToru({ U, slonce, mapy, pula = null, maska = false, cien
       const sD = vI.w.add(vM.x).toVar();                                             // droga punktu od początku `E.s0`
       If(czolo.greaterThan(.5), () => { cien.assign(odCzola(vI.z, vM, n)); })
         .Else(() => { if (cienWierzcholka) cien.assign(vI.z);
-      else If(nl.greaterThan(0).and(lum.greaterThan(.002)), () => { cien.assign(mix(cienToru(vI.z, vM), 1, smoothstep(26000, 34000, odl))); });
+      else If(nl.greaterThan(0).and(lum.greaterThan(.002)), () => { cien.assign(mix(cienToru(warstwaCienia, vM), 1, smoothstep(26000, 34000, odl))); });
         // czoło miasta zasłania Słońce także torowi i statkom przy krawędzi
         const kB = step(abs(sD.sub(U.czola.element(9).w)), abs(sD.sub(U.czola.element(4).w))).toVar(), xK = sD.sub(select(kB.greaterThan(.5), U.czola.element(9).w, U.czola.element(4).w)).toVar();
-        if (!cienWierzcholka) If(abs(xK).lessThan(5000).and(nl.greaterThan(0)).and(U.warstwaCzol.greaterThan(-.5)).and(vI.z.greaterThan(-1.5)), () => { cien.mulAssign(odCzola(kB, vec3(xK, vM.yz), nT)); });
+        if (!cienWierzcholka) If(abs(xK).lessThan(5000).and(nl.greaterThan(0)).and(U.warstwaCzol.greaterThan(-.5)).and(warstwaCienia.greaterThan(-1.5)), () => { cien.mulAssign(odCzola(kB, vec3(xK, vM.yz), nT)); });
       });
       if (!cienWierzcholka) If(nl.greaterThan(0).and(odl.lessThan(16000)), () => {        // cień Atlasa, statków i ich platform na torze
         Loop(U.cienie.ile, ({ i }) => {

@@ -5,7 +5,14 @@
 // Droga `s` [m] biegnie po osi kanału od R01 w kierunku lotu, przęsło n zajmuje [n, n + 1) · krok. Wysokość `z` liczy się od
 // płaszczyzny gry (0 = oś kanału miasta). Położenia są względem ŚRODKA RINGU w osiach sceny, jak `punktOrbity21`: kąt maleje
 // z drogą, więc planeta jest po prawej. Tor działa na każdej planecie: wszystko wynika z `orbita`.
+//
+// ROZJAZDY (`rozjazdy: true`): na Akwedukcie pas główny ma zwrotnicę. Prosto jest miasto B, w prawo OBWÓD (`obwod21.js`): łuk nad planetą i
+// wielki pas powrotny do miasta A. Droga na obwodzie to `S_OBWODU` + metry od rozjazdu, więc każdy, kto zna tylko `s`, woła te same `poza`,
+// `os`, `limit` i `krok`; miejsce na ringu daje `sRingu(s)`. Pierwszy argument `krok` niesie wybór kierowcy (`wybor`: 'zjazd' — do miasta,
+// inaczej dalej obwodem) i pierwszeństwo (`priorytet`: false — jedzie tempem zwykłego ruchu).
 import { rozwiniecie21 } from '../ringStocznia/dzielnice21.js';
+import { LUKI, utworzObwod } from './obwod21.js';
+import { PAS_GRACZA, PASY_RUCHU, utworzRuch21 } from './ruch21.js';
 
 export const Z_TORU = -3600;
 /** (pierwsze przęsło, przęsło za ostatnim, otoczenie, moduł Blendera, pod miastem). */
@@ -43,17 +50,22 @@ export const RUCH_TORU = Object.freeze({
   najszybciej: 90000, tunel: 26000, do: 851, hamulec: 150000, rampa: 2500, koniec: 500, hamowanie: 89000
 });
 
-/** Skrajnia pasa głównego względem osi lotu [m] i pasy boczne: oś Y (planeta −, kosmos +), zwrot, prędkość [m/s]. */
-export const SKRAJNIA_TORU = Object.freeze({ bok: 1000, dol: -450, gora: 700 });
-export const PASY_TORU = Object.freeze({
-  wewnetrzny: Object.freeze({ y: -1550, zwrot: 1, v: 25500, okres: 240000, sloty: 16 }),
-  zewnetrzny: Object.freeze({ y: 1550, zwrot: -1, v: 28000, okres: 240000, sloty: 8 })
-});
-/** Rodzaje statków na platformach i ich udział w ruchu. */
-export const STATKI_TORU = Object.freeze(['jacht', 'liniowiec', 'kurier', 'fregata', 'niszczyciel']);
-const LOS_STATKU = Object.freeze([0, 0, 0, 1, 1, 2, 2, 3, 0, 4, 1, 0, 2, 0, 1, 3]);
+/** Początek drogi na obwodzie: dalej niż obwód każdego ringu, więc droga na ringu i na obwodzie nigdy się nie pomylą. */
+export const S_OBWODU = 1e8;
+export const naObwodzie = (s) => s >= S_OBWODU / 2;
+/**
+ * Jazda z rozjazdami [m/s, m]: `rozjazd` — prędkość na zwrotnicy i w łuku, `hamulec` — droga hamowania przed nią, `zjazd` — na początku zjazdu do
+ * miasta A i droga hamowania przed nim. Kopy: na wyjściu z łuku do 60, przy kotwicy 509 do 90 km/s.
+ */
+export const RUCH_OBWODU = Object.freeze({ rozjazd: 36000, hamulec: 130000, wyjscie: 60000, najszybciej: 90000, kotwica: 510, kop: 22000, zjazd: 30000, hamulecZjazdu: 140000, koniec: 500 });
 
-const los = (a) => { a = Math.imul(a ^ (a >>> 15), 0x2c1b3c6d); a = Math.imul(a ^ (a >>> 12), 0x297a2d39); return ((a ^ (a >>> 15)) >>> 0) / 4294967296; };
+/** Skrajnia pasa głównego względem osi lotu [m] i osie małych pasów, które biegną także pod miastami. Ruch na pasach: `ruch21.js`. */
+export const SKRAJNIA_TORU = Object.freeze({ bok: 1000, dol: -450, gora: 700 });
+export const PASY_TORU = Object.freeze({ wewnetrzny: PASY_RUCHU.wewnetrzny, zewnetrzny: PASY_RUCHU.zewnetrzny });
+/** Rodzaje statków na małych platformach i na wielkim pasie powrotnym. */
+export const STATKI_TORU = Object.freeze(['jacht', 'liniowiec', 'kurier', 'fregata', 'niszczyciel']);
+export const STATKI_WIELKIE = Object.freeze(['atlas', 'frachtowiec', 'pancernik', 'aquila']);
+
 const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 export const odcinekToru = (n) => ODCINKI_TORU.find((w) => n >= w[0] && n < w[1]) ?? null;
@@ -61,12 +73,14 @@ export const odcinekToru = (n) => ODCINKI_TORU.find((w) => n >= w[0] && n < w[1]
 export const modulToru = (n) => KOTWICE_TORU[n] ?? odcinekToru(n)?.[3] ?? null;
 
 /**
- * Trasa na danym ringu. `orbita` — plan z `planOrbity21`; `start` — miejsce [przęsła], w którym czeka platforma.
+ * Trasa na danym ringu. `orbita` — plan z `planOrbity21`; `start` — miejsce [przęsła], w którym czeka platforma; `rozjazdy` — zwrotnica,
+ * obwód i dodatkowe pasy.
  */
-export function utworzTrase21(orbita, { start = PRZESLO_STARTU } = {}) {
+export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false } = {}) {
   const o = orbita, K = o.krok, { zespol } = rozwiniecie21(o);
   const sA = PRZESLO_BRAMY * K, sB = PRZESLO_KLIFU * K, sRampy = PRZESLO_RAMPY * K, sKorony = ZESPOL_KORONY * zespol, sStart = start * K;
-  const dlRampy = sKorony - sRampy;
+  const dlRampy = sKorony - sRampy, ruch = utworzRuch21(K, { nowe: rozjazdy });
+  const O = rozjazdy ? utworzObwod(o, sA) : null, sRozjazdu = O ? O.s0 : Infinity, sKonca = O ? S_OBWODU + O.koniec : Infinity;
 
   const wysokosc = (s) => Z_TORU * (gladko((s - sA) / ZEJSCIE) - gladko((s - sRampy) / dlRampy)) + 0;      // + 0: bez zera ujemnego
   /**
@@ -75,38 +89,58 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU } = {}) {
    * Czytają je okręt, obraz platformy i kamera. Na Koronie zostaje z niej 1,3°, które wyrównują dysze okrętu (`naped/tor.js`).
    */
   function os(s, wy) {
+    if (naObwodzie(s)) { O.poza(s - S_OBWODU, 0, 0, _os); wy.z = _os.z; wy.kat = _os.kat; return wy; }
     wy.z = wysokosc(s);
     wy.kat = Math.atan((wysokosc(s + POL_PLATFORMY) - wysokosc(s - POL_PLATFORMY)) / (2 * POL_PLATFORMY));
     return wy;
   }
 
+  const _os = { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 };
+
   /**
    * Poza rzeczy, która jedzie po torze: `bok` od osi (kosmos +), `nad` osią. pasBoczny — tor prosty na Z_TORU, bez zejścia i rampy.
-   * wy: x, y, z (względem środka ringu, scena), kurs (yaw dzioba) i kat (pochylenie).
+   * wy: x, y, z (względem środka ringu, scena), kurs (yaw dzioba), kat (pochylenie) i przechyl (na prawą burtę, tylko na obwodzie).
    */
   function poza(s, bok, nad, wy, pasBoczny = false) {
+    if (naObwodzie(s)) return O.poza(s - S_OBWODU, bok, nad, wy);
     if (pasBoczny) { wy.z = Z_TORU; wy.kat = 0; } else os(s, wy);
     const a = o.kat - s / o.r, c = Math.cos(a), t = Math.sin(a), sk = Math.sin(wy.kat);
     // przód stycznej to (sin a, −cos a); „nad” idzie prostopadle do pochylonej osi
     wy.x = (o.r + bok) * c - nad * sk * t;
     wy.y = (o.r + bok) * t + nad * sk * c;
     wy.z += nad * Math.cos(wy.kat);
-    wy.kurs = a - Math.PI / 2;
+    wy.kurs = a - Math.PI / 2; wy.przechyl = 0;
     return wy;
   }
+  /** Droga na ringu pod punktem `s`: na obwodzie rzut na oś ringu, poza nim to samo `s`. */
+  const sRingu = (s) => (naObwodzie(s) ? O.naRing(s - S_OBWODU) : s);
 
-  const sHamulca = RUCH_TORU.do * K;
-  /** Największa prędkość dozwolona w punkcie `s`: hamowanie przed miastem, w tunelu i na rampie. */
+  const sHamulca = RUCH_TORU.do * K, zbiega = (v0, v1, x) => Math.sqrt(v1 * v1 + (v0 * v0 - v1 * v1) * Math.min(1, Math.max(0, x)));
+  /** Największa prędkość dozwolona w punkcie `s`: hamowanie przed zwrotnicą i przed miastem, łuk obwodu, tunel, rampa i zjazd do miasta A. */
   function limit(s) {
-    const R = RUCH_TORU, zb = (v0, v1, a, b) => Math.sqrt(v1 * v1 + (v0 * v0 - v1 * v1) * Math.min(1, Math.max(0, (b - s) / (b - a))));
-    if (s < sHamulca) return R.tunel + (R.najszybciej - R.tunel) * Math.min(1, (sHamulca - s) / R.hamulec);
+    const R = RUCH_TORU, Q = RUCH_OBWODU, zb = (v0, v1, a, b) => zbiega(v0, v1, (b - s) / (b - a));
+    if (naObwodzie(s)) {
+      const u = s - S_OBWODU;
+      if (u < uWyjscia) return Q.rozjazd;
+      return u < O.uZjazdu ? Q.zjazd + (Q.najszybciej - Q.zjazd) * Math.min(1, (O.uZjazdu - u) / Q.hamulecZjazdu) : zbiega(Q.zjazd, Q.koniec, (O.koniec - u) / (O.koniec - O.uZjazdu));
+    }
+    if (s < sHamulca) {
+      const v = R.tunel + (R.najszybciej - R.tunel) * Math.min(1, (sHamulca - s) / R.hamulec);
+      return O ? Math.min(v, s < sRozjazdu ? Q.rozjazd + (R.najszybciej - Q.rozjazd) * Math.min(1, (sRozjazdu - s) / Q.hamulec) : Q.rozjazd) : v;
+    }
     return s < sRampy ? zb(R.tunel, R.rampa, sRampy - R.hamowanie, sRampy) : zb(R.rampa, R.koniec, sRampy, sKorony);
   }
 
+  // Etapy napędu z progami w metrach drogi: na trasie i na obwodzie (wyjście z łuku, potem kotwica 509 widziana od drugiej strony).
+  const uWyjscia = O ? O.uProstuje + .8 * LUKI.przejscie : 0, etapyTrasy = RUCH_TORU.etapy.map((e) => ({ ...e, od: e.od * K }));
+  const uKotwicy = () => { let a = O.uPowrotu, b = O.uZjazdu; while (b - a > 1) { const m = (a + b) / 2; if (O.naRing(m) > RUCH_OBWODU.kotwica * K) a = m; else b = m; } return S_OBWODU + a; };
+  const etapyObwodu = O ? [{ od: S_OBWODU, v: RUCH_OBWODU.rozjazd, a: 7200, kop: false }, { od: S_OBWODU + uWyjscia, v: RUCH_OBWODU.wyjscie, a: RUCH_OBWODU.kop, kop: true }, { od: uKotwicy(), v: RUCH_OBWODU.najszybciej, a: RUCH_OBWODU.kop, kop: true }] : [];
+  const etapy = (s) => (naObwodzie(s) ? etapyObwodu : etapyTrasy);
+
   /** Prędkość po kroku `dt` samego napędu: pasmo etapu, w którym jest `v`, o ile platforma minęła jego kotwicę. */
   function napedz(s, v, dt) {
-    const E = RUCH_TORU.etapy;
-    for (let i = 0, v0 = 0; i < E.length && s >= E[i].od * K; v0 = E[i++].v) {
+    const E = etapy(s);
+    for (let i = 0, v0 = 0; i < E.length && s >= E[i].od; v0 = E[i++].v) {
       const e = E[i], q = (v - v0) / (e.v - v0);
       if (q < 1) return Math.min(e.v, v + e.a * (e.kop ? (.35 + .65 * Math.min(1, q / .08)) * (1 - .75 * q) : 1) * dt);
     }
@@ -114,47 +148,40 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU } = {}) {
   }
   /** Droga do następnego kopa [m] i prędkość, od której on działa: wy.droga (Infinity, gdy żadnego już nie będzie), wy.v. */
   function nastepnyKop(s, wy) {
-    const E = RUCH_TORU.etapy;
+    const E = etapy(s);
     wy.droga = Infinity; wy.v = 0;
-    for (let i = 1; i < E.length; i++) if (E[i].kop && s < E[i].od * K) { wy.droga = E[i].od * K - s; wy.v = E[i - 1].v; break; }
+    for (let i = 1; i < E.length; i++) if (E[i].kop && s < E[i].od) { wy.droga = E[i].od - s; wy.v = E[i - 1].v; break; }
     return wy;
   }
 
-  /** Krok jazdy: stan { s, v } → nowa droga i prędkość (napęd etapu, potem limit). True, gdy platforma dojechała do Korony. */
+  /** Gdzie kończy się jazda, na której jest `s`: Korona miasta B albo zjazd przed Bramą miasta A. */
+  const koniecJazdy = (s) => (naObwodzie(s) ? sKonca : sKorony);
+  /** Najszybciej, ile pozwala zwykły ruch, gdy gracz nie ma pierwszeństwa. */
+  const zwyklyRuch = (s) => (s > PAS_GRACZA.od * K && s < PAS_GRACZA.do * K ? .97 * ruch.predkosc('wewnetrzny', s) : Infinity);
+
+  /**
+   * Krok jazdy: stan { s, v, wybor?, priorytet? } → nowa droga i prędkość (napęd etapu, potem limit). Na zwrotnicy droga przechodzi na obwód, chyba
+   * że kierowca wybrał 'zjazd'. True, gdy platforma dojechała do końca.
+   */
   function krok(stan, dt) {
-    const v = Math.min(napedz(stan.s, stan.v, dt), limit(stan.s + stan.v * dt));
-    stan.s += (stan.v + v) / 2 * dt;
+    let v = Math.min(napedz(stan.s, stan.v, dt), limit(stan.s + stan.v * dt));
+    if (stan.priorytet === false) v = Math.min(v, Math.max(zwyklyRuch(stan.s), stan.v - 9000 * dt));
+    const bylo = stan.s; stan.s += (stan.v + v) / 2 * dt;
     stan.v = v;
-    if (stan.s < sKorony) return false;
-    stan.s = sKorony; stan.v = RUCH_TORU.koniec;
+    if (bylo < sRozjazdu && stan.s >= sRozjazdu && stan.wybor !== 'zjazd') stan.s += S_OBWODU - sRozjazdu;
+    const koniec = koniecJazdy(stan.s); if (stan.s < koniec) return false;
+    stan.s = koniec; stan.v = RUCH_TORU.koniec;
     return true;
   }
 
-  /** Czas od startu do Korony [s]. */
-  function czasPrzejazdu(dt = 1 / 60) {
-    const st = { s: sStart, v: 0 };
+  /** Czas od startu do końca jazdy [s]; `wybor` — kierunek na zwrotnicy. */
+  function czasPrzejazdu(dt = 1 / 60, wybor = 'zjazd') {
+    const st = { s: sStart, v: 0, wybor };
     let t = 0;
     while (!krok(st, dt) && t < 600) t += dt;
     return t;
   }
 
-  /**
-   * Statki na pasie bocznym w oknie [s0, s1] w chwili `czas` [s]. Wzór powtarza się co `okres` drogi i jedzie razem, a każdy
-   * statek kołysze się o ±900 m, więc odstępy żyją, ale nikt na nikogo nie wpada. `zapis(s, rodzaj, ziarno)`; zwraca liczbę.
-   */
-  function pojazdy(pas, czas, s0, s1, zapis) {
-    const P = PASY_TORU[pas], ruch = P.zwrot * P.v * czas, co = P.okres / P.sloty;
-    let n = 0;
-    for (let i = Math.ceil((s0 - 900 - ruch) / co - 1); ; i++) {
-      const slot = i - P.sloty * Math.floor(i / P.sloty), z = slot * 2 + (P.zwrot > 0 ? 1 : 0) + 101;
-      const s = i * co + (los(z) - .5) * (co - 4200) + 900 * Math.sin(czas * (.11 + .1 * los(z + 57)) + 6.28 * los(z + 91)) + ruch;
-      if (i * co + ruch > s1 + co) break;
-      if (s < s0 || s > s1) continue;
-      zapis(s, STATKI_TORU[LOS_STATKU[(slot * 7 + (P.zwrot > 0 ? 0 : 5)) % LOS_STATKU.length]], z); n++;
-    }
-    return n;
-  }
-
-  return Object.freeze({ o, start, sStart, sA, sB, sZejscia: sA + ZEJSCIE, sRampy, sKorony, os, poza, limit, nastepnyKop, krok, czasPrzejazdu, pojazdy,
-    przeslo: (s) => Math.floor(s / K), srodek: (n) => (n + .5) * K });
+  return Object.freeze({ o, start, sStart, sA, sB, sZejscia: sA + ZEJSCIE, sRampy, sKorony, os, poza, limit, nastepnyKop, krok, czasPrzejazdu, koniecJazdy, sRingu,
+    ruch, obwod: O, sRozjazdu, przeslo: (s) => Math.floor(sRingu(s) / K), srodek: (n) => (n + .5) * K });
 }

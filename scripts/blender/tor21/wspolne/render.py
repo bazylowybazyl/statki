@@ -34,7 +34,11 @@ def znajdz_kadr(nazwa):
     """Widok z trasa.py albo z modułu, który ma funkcję kadr_<nazwa>() (opis umowy: CZYTAJ.md, „Widoki z modułów”)."""
     if nazwa == 'zblizenie': return baza.trasa.zblizenie(arg, znajdz_kadr)
     if nazwa in baza.WIDOKI + baza.WIDOKI_DODATKOWE: return baza.widok(nazwa)
-    znane = []
+    znane = []; wlasne = TU.parent / 'koncepcje' / KONCEPCJA                     # koncepcja może mieć własne ujęcia w `kadry.py`
+    if (wlasne / 'kadry.py').exists():
+        sys.path.insert(0, str(wlasne)); import kadry
+        if f := getattr(kadry, 'kadr_' + nazwa, None): return f(arg)
+        znane += [k[5:] for k in dir(kadry) if k.startswith('kadr_')]
     for m in MODULY_KADROW:
         if not (TU / f'{m}.py').exists(): continue
         modul = importlib.import_module(m); f = getattr(modul, 'kadr_' + nazwa, None)
