@@ -69,7 +69,7 @@ test('tempo atmosfery maleje z bliska, z daleka jest pełne', () => {
 test('graf „lodowy”: jeden na wszystkie planety, bufory w limicie, cień i chmury w kodzie', () => {
   const p = planeta(), a = new AtmosferaNeptuna(p, p.uniforms.dayTexture.value, tex());
   for (const k of [...Object.keys(LODOWY_UNIFORMY), ...Object.values(LODOWY_DANE)]) assert.ok(k in p.uniforms, k);
-  assert.ok(Math.abs(p.uniforms.uLodChmury.value.x - 75e3 / 9998000) < 1e-9);
+  assert.ok(Math.abs(p.uniforms.uLodChmury.value.x - 100e3 / 9998000) < 1e-9);
   assert.equal(p.uniforms.uLodChmury.value.w, 1);
   a.sync(1 / 60, 1 / 60);
   assert.ok(p.uniforms[LODOWY_DANE.pasy].value.some((v) => v.y > 0));

@@ -133,13 +133,16 @@ def pas_barwy(arg):
     cols = np.stack([kolor(p[1]) for p in PALETA])
     col = np.stack([np.interp(la, pts, cols[:, c]) for c in range(3)], -1).astype(np.float32)
     # Pasy OPAL, drobne pasma i smugi mgły: mały kontrast, bo główne piętro przykrywa gruba mgła.
-    m = 1 + 1.6 * np.interp(la, siatka, prof).astype(np.float32)
+    m = 1 + 2.4 * np.interp(la, siatka, prof).astype(np.float32)
     m *= 1 + 0.10 * (szum(la, lo, 1.2, 46.0, 3, 21) - 0.5) + 0.16 * (szum(la, lo, 7.0, 130.0, 4, 22) - 0.5)
     m *= 1 + 0.13 * (szum(la, lo, 26.0, 420.0, 3, 23) - 0.5)
     # Komórki konwekcji na granicy ciemnego pasa i wokół plam.
     kom = szum(la, lo, 40.0, 90.0, 4, 24)
     m *= 1 + 0.14 * (kom - 0.5) * (0.35 + np.exp(-((lat + 46) / 7) ** 2) + np.exp(-((lat + 68) / 6) ** 2)).astype(np.float32)
-    col = col * m[..., None]
+    # Szerokie, spokojne pola jaśniejszej i ciemniejszej mgły, granat i lekki cyjan na przemian.
+    pola = (szum(la, lo, 1.6, 9.0, 4, 26) - 0.5) + 0.8 * (szum(la, lo, 0.9, 24.0, 3, 27) - 0.5)
+    m *= 1 + 0.42 * pola
+    col = col * m[..., None] * np.stack([1 - 0.25 * pola, 1 + 0.40 * pola, 1 - 0.05 * pola], -1)
 
     # Ciemne plamy: rdzeń bez górnej mgły (głębszy, ciemniejszy widok), spiralne pasma, jasny cienki kołnierz.
     for w, barwa, ile, z in ((WCP, '#14246e', 0.86, 31), (MCP, '#152a78', 0.74, 41)):
@@ -150,9 +153,11 @@ def pas_barwy(arg):
         kat = np.arctan2(Y, X)
         faza = kat + 1.7 * np.log(np.maximum(r, 0.30))       # bez wirka w samym środku: rdzeń obraca się w całości
         sp = fbm3((np.cos(faza) * 1.5).astype(np.float32), (np.sin(faza) * 1.5).astype(np.float32), r * 5.0 + 1.6 * szum(lat, lon, 9.0, 16.0, 3, z + 5), 1.0, 5, ZIARNO + z)
-        fal = r * (1 + 0.10 * (fbm3(np.cos(kat) * 1.7, np.sin(kat) * 1.7, r * 0.6, 1.0, 3, ZIARNO + z + 1) - 0.5))
+        # Obrys nieregularny: płaty dookoła i drobne zawinięcia pasm na brzegu.
+        fal = r * (1 + 0.42 * (fbm3(np.cos(kat) * 1.5, np.sin(kat) * 1.5, r * 0.4, 1.0, 3, ZIARNO + z + 1) - 0.5)
+                   + 0.30 * (fbm3((np.cos(faza) * 3.2).astype(np.float32), (np.sin(faza) * 3.2).astype(np.float32), r * 3.0, 1.0, 4, ZIARNO + z + 2) - 0.5))
         srodek = 1 - smoothstep(0.62, 1.06, fal)
-        ciemno = ile * srodek * (0.80 + 0.40 * sp)
+        ciemno = ile * srodek * (0.52 + 0.92 * sp)
         # Ogon na zachód od Wielkiej Plamy: porwane strzępy ciemnego wnętrza.
         if w is WCP:
             og = np.exp(-((Y + 0.25 + 0.10 * X) / (0.42 + 0.05 * np.abs(X))) ** 2) * smoothstep(-0.6, -1.1, X) * smoothstep(-3.0, -1.2, X)
@@ -161,7 +166,7 @@ def pas_barwy(arg):
         col = col * (1 - ciemno) + kolor(barwa) * ciemno
         kol = np.exp(-((fal - 1.16) / 0.10) ** 2) * (0.35 + 0.9 * sp)
         col = col * (1 + 0.16 * kol)[..., None]
-        col = col * (1 + 0.30 * (sp - 0.5) * smoothstep(1.9, 0.5, r))[..., None]
+        col = col * (1 + 0.75 * (sp - 0.5) * smoothstep(1.9, 0.5, r))[..., None]
     if blisko.any():     # Mała Plama ma pierścienie wokół jasnego środka
         X, Y, r = wzgledem(MCP, lat, lon)
         rf = r + 0.16 * (szum(lat, lon, 12.0, 26.0, 4, 46) - 0.5)
@@ -205,18 +210,25 @@ def wstega(lat, lon, punkty, szer, moc, z, dl_nici=0.9, gestosc=4.5, prog=0.0):
     S = s0[-1]
     f = np.float32
     zd = fbm3((ds * 0.16).astype(f), np.full(ds.shape, z * 1.7, f), np.zeros(ds.shape, f), 1.0, 3, z)
-    d = dd / szer + (zd - 0.5) * 1.6
+    # Chmura faluje w dużej i małej skali, więc włókna nie są równoległe.
+    zw = fbm3((xx * 0.55 / szer ** 0.5).astype(f), (yy * 0.9 / szer ** 0.5).astype(f), np.full(ds.shape, z * 0.9, f), 1.0, 4, z + 5)
+    d = dd / szer + (zd - 0.5) * 1.6 + (zw - 0.5) * 1.5
     k = np.clip(ds / S, 0, 1)
-    env = np.exp(-(d * 1.1) ** 2) * smoothstep(0.0, 0.34, k) * smoothstep(1.0, 0.58, k)
+    k = np.clip(k + (zw - 0.5) * 0.28, 0, 1)
+    gest = fbm3((ds * 0.55 / dl_nici).astype(f), (d * 0.8).astype(f), np.full(ds.shape, z * 2.3, f), 1.0, 4, z + 6)
+    env = np.exp(-(d * 1.05) ** 2) * smoothstep(0.0, 0.42, k) * smoothstep(1.0, 0.50, k) * smoothstep(0.22, 0.60, gest + 0.35 * prog)
     # Włókna: długie wzdłuż chmury, cienkie w poprzek, lekko skośne. Trzy skale, od wiązek po pojedyncze nici.
-    sx, sy = (ds / dl_nici).astype(f), (dd / szer * gestosc + ds * 0.10).astype(f)
+    sx, sy = (ds / dl_nici).astype(f), (dd / szer * gestosc + ds * 0.10 + (zw - 0.5) * 5.0).astype(f)
     wiaz = fbm3(sx * 0.22, sy * 0.55, np.full(sx.shape, 3.1, f), 1.0, 3, z + 1)
     nic = fbm3(sx * 0.45, sy * 1.9, np.full(sx.shape, 7.7, f), 1.0, 4, z + 2)
     drob = fbm3(sx * 1.3, sy * 6.0, np.full(sx.shape, 1.3, f), 1.0, 3, z + 3)
     wl = 0.42 * wiaz + 0.38 * nic + 0.20 * drob
     rdzen = np.clip(env * 1.25 + prog, 0, 1)
     wl = smoothstep(0.66 - 0.34 * rdzen, 0.90 - 0.22 * rdzen, wl)
-    out[m] = (moc * np.clip(wl * (0.25 + 0.95 * env) * smoothstep(0.02, 0.35, env), 0, 1)).astype(np.float32)
+    gruba = wl * (0.20 + 0.95 * env) * smoothstep(0.02, 0.40, env)
+    # Półprzezroczysty welon dookoła włókien, szerszy od nich i bez ostrego brzegu.
+    welon = 0.30 * np.exp(-(d * 0.72) ** 2) * smoothstep(0.0, 0.30, k) * smoothstep(1.0, 0.62, k) * smoothstep(0.30, 0.72, 0.5 * gest + 0.5 * wiaz)
+    out[m] = (moc * np.clip(1 - (1 - np.clip(gruba, 0, 1)) * (1 - welon), 0, 1)).astype(np.float32)
     return out
 
 
@@ -237,7 +249,7 @@ def lista_wsteg():
         # strzępy nad północno-zachodnim brzegiem
         (w_plamie(P, (-1.02, 0.52), (-0.72, 0.66), (-0.36, 0.78)), 0.7, 0.85, 116, 1.0, 3.5, 0.1),
         (w_plamie(P, (-1.45, 0.06), (-1.20, 0.14), (-0.98, 0.20)), 0.5, 0.9, 120, 0.9, 3.0, 0.2),
-        (w_plamie(P, (-0.50, 0.10), (-0.20, 0.20), (0.10, 0.28)), 0.9, 0.45, 124, 0.8, 4.5, -0.05),
+        (w_plamie(P, (-0.50, 0.10), (-0.20, 0.20), (0.10, 0.28)), 1.1, 0.34, 124, 1.0, 4.5, -0.05),
         # szeroka blada wstęga od wschodniego brzegu, schodzi ku południu na 40° długości
         (w_plamie(P, (0.72, 0.42), (1.30, 0.46), (2.10, 0.34), (2.90, 0.10), (3.70, -0.22)), 1.6, 0.8, 128, 3.2, 6.0, 0.05),
         (w_plamie(P, (0.80, 0.10), (1.50, 0.12), (2.30, -0.04), (3.00, -0.30)), 0.9, 0.65, 132, 2.8, 4.5, 0.0),

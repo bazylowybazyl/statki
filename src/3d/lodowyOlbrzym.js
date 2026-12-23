@@ -31,7 +31,7 @@ export const LODOWY_DANE = Object.freeze({ pasy: 'lodowyPasy', wiry: 'lodowyWiry
 export const LODOWY_NASTAWY = Object.freeze({
   on: 1, timeScale: 1500, period: 10, desync: 0.7, contrast: 0.45, eddy: 16, eddyFloor: 0.3, eddyScaleU: 14, eddyScaleV: 11,
   vortexSpeed: 3, poleSpeed: 1.5, refPxPerTexel: 1.5, zoomFollow: 0.75, vortexZoomFollow: 1, zoomLag: 0.4,
-  cien: 0.62, relief: 0.55, detal: 0.42, erozja: 1,
+  cien: 0.85, relief: 1.0, detal: 0.38, erozja: 1,
   // jasność i nasycenie głównego piętra: ACES bieli barwę mapy, więc w grze piętro musi być ciemniejsze niż cel
   pietro: 0.72, nasycenie: 1.12
 });

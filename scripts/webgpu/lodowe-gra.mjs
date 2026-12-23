@@ -31,22 +31,22 @@ const koszt = () => js(`const C=window.Core3D, od=C.gpuFrameId; await h.runFrame
   g.sort((x,y)=>x-y); return +(g[g.length>>2]??-1).toFixed(2)`);
 /** Tarcza ciała z 3 promieni, od strony Słońca z odchyleniem `kat` [°]. */
 const tarcza = (id, kat = 40, odl = 3) => js(`const W=window.__lod, s=W.slonce('${id}'), k=${kat}*Math.PI/180, V=s.constructor;
-  const n=new V(s.x*Math.cos(k)-s.y*Math.sin(k), s.x*Math.sin(k)+s.y*Math.cos(k), 0.55).normalize(); await W.stan('${id}', n, ${odl}, n, 5000)`);
+  const n=new V(s.x*Math.cos(k)-s.y*Math.sin(k), s.x*Math.sin(k)+s.y*Math.cos(k), 0.55).normalize(); await W.stan('${id}', n, ${odl}, n, 60000)`);
 
 try {
   await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=duzy` });
   if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 300000)) throw new Error('Gra nie wystartowała');
   raport.wczytanie = await js('return h.stats().czasy');
   if (!await js(POMOC)) throw new Error('Brak kuli z grafem „lodowy”');
-  await js("await h.ustawGracza('neptune',4e7,0,0,0); await h.runFrames(60)");
+  await js("document.body.classList.add('bez-hud'); await h.ustawGracza('neptune',4e7,0,0,0); await h.runFrames(60)");
   for (const s of sceny) {
     if (s === 'tarcza') { await tarcza('neptune'); await zrzut('tarcza'); }
     if (s === 'ksiezyce') { await tarcza('neptune', 25, 6.2); await zrzut('ksiezyce'); }
     if (s === 'noc') { await tarcza('neptune', 115); await zrzut('noc'); }
-    if (s === 'plama') { await js("const W=window.__lod, n=W.plama(); await W.stan('neptune',n,1.9,n,5000)"); await zrzut('plama'); }
-    if (s === 'ukos' || s === 'strefa') await js(`const W=window.__lod, p=W.plama(${s === 'ukos' ? 0 : 0}), V=p.constructor, os=W.kier(-89.9,0), t=new V().crossVectors(os,p).normalize(), n=p.clone().addScaledVector(os,${s === 'ukos' ? 0.42 : 0.16}).normalize();
-      const o=n.clone().multiplyScalar(${s === 'ukos' ? 0.42 : 0.75}).addScaledVector(os,0.9).addScaledVector(t,0.25).normalize(); await W.stan('neptune',n,${s === 'ukos' ? 1.12 : 1.072},o,2500)`).then(() => zrzut(s));
-    if (s === 'ruch') for (let i = 0; i < 3; i++) { if (!i) await js("const W=window.__lod, n=W.plama(); await W.stan('neptune',n,2.2,n,5000)"); else await js('const t=performance.now(); while(performance.now()-t<9000) await h.runFrames(3)'); await zrzut('ruch' + i); }
+    if (s === 'plama') { await js("const W=window.__lod, n=W.plama(); await W.stan('neptune',n,1.9,n,60000)"); await zrzut('plama'); }
+    if (s === 'ukos' || s === 'strefa') await js(`const W=window.__lod, p=W.plama(), V=p.constructor, os=W.kier(-89.9,0), t=new V().crossVectors(os,p).normalize(), n=p.clone().addScaledVector(os,${s === 'ukos' ? 0.42 : 0.16}).normalize();
+      const o=n.clone().multiplyScalar(${s === 'ukos' ? 0.42 : 0.75}).addScaledVector(os,0.9).addScaledVector(t,0.25).normalize(); await W.stan('neptune',n,${s === 'ukos' ? 1.12 : 1.072},o,12000)`).then(() => zrzut(s));
+    if (s === 'ruch') for (let i = 0; i < 3; i++) { if (!i) await js("const W=window.__lod, n=W.plama(); await W.stan('neptune',n,2.2,n,60000)"); else await js('const t=performance.now(); while(performance.now()-t<9000) await h.runFrames(3)'); await zrzut('ruch' + i); }
     if (s === 'koszt') {
       const w = raport.koszt = {};
       for (let r = 0; r < 2; r++) for (const id of ['neptune', 'uranus', 'saturn', 'mars']) { await tarcza(id, 40, 1.9); (w[id] ??= []).push(await koszt()); }

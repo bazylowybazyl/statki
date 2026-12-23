@@ -278,6 +278,8 @@ piksel. `scripts/planety/neptun.py` SKŁADA więc dwie mapy 8192 × 4096 (`publi
 - OBIEKTY z `src/data/neptunAtmosfera.js` (jedno źródło z grą): Wielka Ciemna Plama 22° S z chmurami na południowym brzegu, hakiem
   i bladą wstęgą na wschodzie, Mała Ciemna Plama 54° S z jasnym środkiem, Skuter 42° S, 42 długie smugi. Każda smuga to
   wiązka czterech pasm z włókien o trzech skalach. Drobne włókna mają gęstość z OPAL F845M.
+- WYSOKIE CHMURY: włókna, welon dookoła nich i gęstość liczone w `wstega`. Dwaj krytycy (Fable, Astra 6.3, 2026-12-23) odrzucili pierwszą
+  wersję: proste, równoległe włókna o ostrych końcach czytały się jak suchy pędzel, a jednakowy drobny szum piętra jak fale na wodzie.
 - WIATR: Sromovsky i in. 1993 (Icarus 105, 110), dopasowanie do chmur Voyagera, −398 m/s na równiku.
 - RUCH I OBRAZ: graf 'lodowy' (`src/3d/lodowyOlbrzym*.js`), reguła `planety`, „LODOWE OLBRZYMY”.
 - Wypiek: `--szer 8192 --do-gry` (ok. 3 min na 10 procesach), podgląd 4096 ok. 40 s. Przepływ zapamiętuje

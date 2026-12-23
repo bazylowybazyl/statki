@@ -30,7 +30,8 @@ const MODEL = new ModelGrafu({ id: 'lodowy', windAt: () => 0, cuts: [-90, 90], v
 const barwaPietra = createGasGiantFlowDayColor(MODEL);
 
 const TAU = Math.PI * 2, MAPA = vec2(...LODOWY_MAPA), POL_V = LODOWY_SEGMENTY.blendDeg / 180;
-const BARWA_CHMUR = vec3(0.95, 0.98, 1.02);
+// chmura w słońcu i bok w cieniu (światło nieba od niebieskiego piętra)
+const BARWA_CHMUR = vec3(0.88, 0.92, 0.97), CIEN_CHMUR = vec3(0.34, 0.47, 0.74);
 // zmienna o typie ze stałej (pułapka 40): graf nie liczy typu wyrażenia od nowa przy każdym użyciu
 const zm2 = (w) => { const v = vec2(0).toVar(); v.assign(w); return v; };
 const zm3 = (w) => { const v = vec3(0).toVar(); v.assign(w); return v; };
@@ -59,6 +60,9 @@ function lodowaPowierzchnia({ U, local, worldPos, dayTex, specTex }) {
 
   const dzien = zm3(barwaPietra({ dayTex, uv: uv0, st0: g0, st1: g1, U }));
 
+  // Gruba mgła ciemnieje ku brzegowi tarczy, jak na zdjęciach Voyagera.
+  const oko = zm3(normalize(vec4(normalize(widok.negate()), 0.0).mul(modelViewMatrix).xyz));
+  dzien.mulAssign(mix(0.62, 1.0, sqrt(clamp(dot(normalize(P), oko), 0.0, 1.0))));
   dzien.assign(max(mix(vec3(dot(dzien, vec3(0.2126, 0.7152, 0.0722))), dzien, D.w).mul(D.z), vec3(0.0)));
 
   // dwie fazy przepływu, wspólne dla detalu i włókien chmur
@@ -105,8 +109,13 @@ function lodowaPowierzchnia({ U, local, worldPos, dayTex, specTex }) {
     const lo = PASY.element(jP), hi = PASY.element(jP.add(1));
     const waga = zm1(smoothstep(lo.x.sub(POL_V), lo.x.add(POL_V), uv0.y));
     const q = zm2(uv0.add(zgiecie)), wU = zm1(wiatrU(uv0.y));
-    const n = zPasow(lo, hi, waga, (seg) => plynie(q, seg, wU, 26, 9, 60, 'x').mul(0.8).add(plynie(q, seg, wU, 104, -41, 230, 'y').mul(0.9))
-      .add(plynie(q, seg, wU, 430, 170, 900, 'z').mul(0.9)).add(plynie(q, seg, wU, 1750, -640, 3600, 'w').mul(0.7)));
+    // Duże, spokojne kłęby mgły, a drobne włókna tylko w płatach: jednakowy drobny szum wszędzie wygląda jak fale na wodzie.
+    const n = zPasow(lo, hi, waga, (seg) => {
+      const duze = zm1(plynie(q, seg, wU, 40, 13, 58, 'x')), srednie = zm1(plynie(q, seg, wU, 170, -61, 270, 'y'));
+      const platy = smoothstep(-0.02, 0.24, duze.mul(0.7).add(srednie));
+      return duze.mul(1.5).add(srednie.mul(1.1)).add(plynie(q, seg, wU, 690, 260, 1250, 'z').mul(platy.mul(0.75).add(0.12)))
+        .add(plynie(q, seg, wU, 2700, -980, 5200, 'w').mul(platy.mul(0.40)));
+    });
     dzien.mulAssign(float(1.0).add(clamp(n, -0.7, 0.7).mul(D.x).mul(bliskoD)));
   });
 
@@ -114,7 +123,7 @@ function lodowaPowierzchnia({ U, local, worldPos, dayTex, specTex }) {
   If(Ch.w.greaterThan(0.5), () => {
     const N = zm3(normalize(P));
     // kierunki w układzie kuli: ku oku z pozycji widoku (dokładna przy dużych liczbach świata), ku Słońcu z układu świata
-    const V = zm3(normalize(vec4(normalize(widok.negate()), 0.0).mul(modelViewMatrix).xyz));
+    const V = oko;
     const S = zm3(normalize(modelWorldMatrixInverse.mul(vec4(U.sunPosition.sub(worldPos), 0.0)).xyz));
     const qV = zm2(uvKuli(N.add(V.mul(Ch.x.div(max(dot(N, V), 0.16))))));
     const nS = zm1(dot(N, S)), qS = zm2(uvKuli(N.add(S.mul(Ch.x.div(max(nS, 0.22))))));
@@ -124,8 +133,8 @@ function lodowaPowierzchnia({ U, local, worldPos, dayTex, specTex }) {
       const k = (seg) => specTex.sample(vec2(fract(q.x.sub(seg.y.mul(C.w))), clamp(q.y, 0.0005, 0.9995))).grad(g0.mul(rozmyj), g1.mul(rozmyj)).r;
       return zPasow(lo, hi, waga, k);
     };
-    const c0 = zm1(krycie(qV, jV, float(1.0))), cS = zm1(krycie(qS, granica(qS.y), float(2.2)));
-    const faldy = float(0).toVar();
+    const c0 = zm1(krycie(qV, jV, float(1.0))), cS = zm1(smoothstep(0.0, 0.62, krycie(qS, granica(qS.y), float(1.7))));
+    const faldy = float(0).toVar(), kryMapa = zm1(c0);
     // Z bliska brzeg i wnętrze rwą się na włókna wzdłuż wiatru.
     const blisko = zm1(smoothstep(1.6, 0.4, slad).mul(D.y));
     If(c0.greaterThan(0.004).and(blisko.greaterThan(0.002)), () => {
@@ -136,13 +145,13 @@ function lodowaPowierzchnia({ U, local, worldPos, dayTex, specTex }) {
       // Cienka chmura prześwituje między włóknami, gruba dostaje na wierzchu fałdy.
       const dolny = zm1(float(0.10).sub(n.mul(0.55))), rwane = smoothstep(dolny, dolny.add(0.92), c0).mul(smoothstep(0.004, 0.10, c0));
       c0.assign(mix(c0, rwane, blisko));
-      faldy.assign(n.mul(blisko).mul(0.42));
+      faldy.assign(n.mul(blisko).mul(0.85));
     });
     // Kłęby: krycie rosnące ku Słońcu to bok w cieniu.
-    const krok = zm3(S.sub(N.mul(nS))).mul(Ch.x.mul(0.45)), cK = zm1(krycie(zm2(uvKuli(N.add(V.mul(Ch.x.div(max(dot(N, V), 0.16)))).add(krok))), jV, float(1.0)));
-    const swiatlo = clamp(float(1.0).sub(cK.sub(c0).mul(Ch.z)).add(faldy), 0.5, 1.2);
+    const krok = zm3(S.sub(N.mul(nS))).mul(Ch.x.mul(0.60)), cK = zm1(krycie(zm2(uvKuli(N.add(V.mul(Ch.x.div(max(dot(N, V), 0.16)))).add(krok))), jV, float(1.0)));
+    const swiatlo = clamp(float(0.80).sub(cK.sub(kryMapa).mul(Ch.z)).add(faldy), 0.0, 1.0);
     dzien.mulAssign(float(1.0).sub(cS.mul(Ch.y).mul(smoothstep(0.0, 0.12, nS))));
-    dzien.assign(mix(dzien, BARWA_CHMUR.mul(swiatlo), clamp(c0, 0.0, 1.0)));
+    dzien.assign(mix(dzien, mix(CIEN_CHMUR, BARWA_CHMUR, swiatlo), clamp(c0, 0.0, 1.0)));
   });
   return { day: dzien, water: float(0.0) };
 }
