@@ -14,7 +14,7 @@ import { LAS, DALEKI_LAS, cienPokrycia, poszycie, rumosz, skalaRumoszu, zasiegRu
 import { POCZATEK_KORON, dalekieKorony, parametryLasu, ustawFazeLasu } from './dalekiLas.js';
 import { faktura } from './podloze.js';
 import { ostance } from './ostance.js';
-import { barwaLaki, nowaTrawa, podmuch, swiatloTrawy, wPodmuchu } from './trawa.js';
+import { barwaLaki, bujnosc, nowaTrawa, podmuch, strzepy, swiatloTrawy, wLesie, wPodmuchu } from './trawa.js';
 import { osady, pokryciePustyni, profilPustyni, profilStoliwa, progKanionu, zielenOazy } from './pustyniaTSL.js';
 import { profilPolarny, swiatloPolarne } from './polarneTSL.js';
 import { STREFA, ZAKOLA } from './dorzecza.js';
@@ -851,8 +851,8 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
       let grunt = barwa.mul((wykop ? niebo.mul(wykop.niebo) : niebo).add(promien.mul(osw))).mul(jedenMinus(pokrycie.mul(0.82))).mul(jedenMinus(rysy));
       if (trawaNowa) {
         // Łąka oglądana z daleka: ta sama barwa, światło i podmuch co na kępach (`trawa.js`), w miejscach, gdzie je siejemy.
-        const susza = v.suche.x.sub(zielenOazy(v.suche, rzeka));
-        const zyzna = smoothstep(0.22, 0.48, temp.sub(h.sub(baza).mul(0.00016))).mul(smoothstep(0.17, 0.42, wilg))
+        const oaza = zielenOazy(v.suche, rzeka).toVar(), susza = v.suche.x.sub(oaza);
+        const zyzna = smoothstep(0.22, 0.48, temp.sub(h.sub(baza).mul(0.00016))).mul(smoothstep(0.17, 0.42, max(wilg, oaza.mul(0.65))))
           .mul(jedenMinus(smoothstep(0.1, 0.76, susza)));
         const laki = zyzna.mul(jedenMinus(snieg)).mul(jedenMinus(glazy)).mul(piasek).mul(jedenMinus(dal))
           .mul(jedenMinus(max(pokrywaLasu.mul(0.86), las.mul(0.62)))).mul(mix(0.45, 1, smoothstep(5, 48, dystans))).mul(trawaNowa.wlaczona)
@@ -860,7 +860,8 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
         const suma = vec3(0).toVar();
         suma.assign(grunt);
         If(laki.greaterThan(0.002), () => {
-          const odcien = min(0.89, siano.mul(0.78).add(0.11).add(susza.mul(0.65))).add(mikro.mul(0.06));
+          const bujna = mix(bujnosc(tex, u, adresOktawy, v.delta), 0.5, smoothstep(3, 13, piksel)).toVar();
+          const odcien = min(0.89, siano.mul(0.78).add(0.11).add(susza.mul(0.65))).add(strzepy(bujna)).add(wLesie.odcien(las));
           const fala = mix(0.4, podmuch(tex, u, adresOktawy, v.delta), jedenMinus(smoothstep(25, 90, piksel)));
           // Kępy w pikselu: jasne czubki na ciemnym spodzie, dopóki piksel jest od nich mniejszy. Dalej zostaje ich średnia.
           const ziarno = float(0.5).toVar();
@@ -870,7 +871,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
             ziarno.assign(smoothstep(0.36, 0.66, duze.mul(0.45).add(male.mul(0.55))));
           });
           const jasnosc = mix(0.68, 0.82, smoothstep(300, 1700, dystans)).mul(ziarno.sub(0.5).mul(mix(0.24, 0.42, smoothstep(40, 160, dystans))).add(1))
-            .mul(mix(1, trawa, 0.55)).mul(wPodmuchu(fala));
+            .mul(mix(1, trawa, 0.55)).mul(bujna.sub(0.5).mul(0.2).add(1)).mul(wLesie.jasnosc(las)).mul(wPodmuchu(fala));
           const sw = swiatloTrawy(p, u, { ku: dot(normalna, u.sun), cien: cien.mul(jedenMinus(v.cien.mul(0.94))), ray, noc: false });
           suma.assign(mix(grunt, zabarw(barwaLaki(odcien, 0.08), p.profil?.rosliny?.barwa).mul(jasnosc).mul(sw)
             .mul(jedenMinus(pokrycie.mul(0.77))), laki));
@@ -1150,16 +1151,16 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   const pustynia = ostance(p, u, pogoda);
   // Dwie trawy stoją obok siebie do wyboru użytkownika (F2). Siana i rysowana jest tylko wybrana.
   const lakaNowa = opcje.nowaTrawa ? nowaTrawa(p, u, tex, pogoda, korony, { adresOktawy, odstepSiatki, wagaSiatki, atmosfera }) : null;
-  const dawna = okno => lakaNowa ? { ustaw(...a) {
-    if (!lakaNowa.wlaczona.value) return okno.ustaw(...a);
+  const dawna = okno => lakaNowa ? { ustaw(lon, lat, wys, s) {
+    if (!lakaNowa.wlaczona.value || !lakaNowa.gotowa) return okno.ustaw(lon, lat, wys, s);
     okno.mesh.visible = false;
     return true;
   } } : okno;
-  const oknaRoslin = [drzewa, zagajniki, dawna(kepy), dawna(trawa), lakaNowa && { ustaw(...a) {
-    if (lakaNowa.wlaczona.value) return lakaNowa.ustaw(...a);
+  const oknaRoslin = [drzewa, zagajniki, lakaNowa && { ustaw(lon, lat, wys, s) {
+    if (lakaNowa.wlaczona.value) return lakaNowa.ustaw(lon, lat, wys, s);
     lakaNowa.ukryj();
     return true;
-  } }, dawna(runo), odlamy, pustynia, krzewinki].filter(Boolean);
+  } }, dawna(kepy), dawna(trawa), dawna(runo), odlamy, pustynia, krzewinki].filter(Boolean);
   let pierwszeOkno = 0;
   if (zPrzelotem) tex.przelot = przelot(p, tex, u, kolorSceny, (dir, wilg, piksel) =>
     plamyLasu(tex, u, dir.sub(u.Z).mul(p.R).toVar(), wilg, piksel).maska);

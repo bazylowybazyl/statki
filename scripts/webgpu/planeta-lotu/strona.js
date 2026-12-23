@@ -39,6 +39,7 @@ async function start() {
   if (args.has('slonce')) {
     const s = args.get('slonce'), D = Math.PI / 180;
     let x = Math.cos(s * D) * 4e7, y = Math.sin(s * D) * 4e7;
+    if (p21 && s === 'duzy') throw new Error('Planety 21 nie ma w układzie dużych planet, podaj kąt.');
     if (s === 'duzy') {
       const { zbudujDuzyUklad } = await import('../../../src/gra/duzyUklad.js');
       const d = zbudujDuzyUklad(undefined, tryb), c = d.planets.find(p => p.id === k.id);

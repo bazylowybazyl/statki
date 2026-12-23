@@ -72,13 +72,15 @@ paths:
 - NOWA TRAWA (`trawa.js`, tylko Planeta 21 w grze: `opcje.nowaTrawa` w `scenaPlanety`). Trzy piętra (`PIETRA`): źdźbła do 170 m, kępy
   do 760 m, szerokie kępy do 3,2 km, dalej ta sama łąka w pikselu gruntu. F2 „Trawa na Planecie 21” (`trawaPlanety`) jest TYMCZASOWY,
   czeka na ocenę użytkownika: potem dawne `trawa`, `kępy` i `runo` znikają. Siana i rysowana jest tylko wybrana.
-  - Barwa, światło i podmuch wiatru są wspólne dla źdźbła i gruntu: `barwaLaki`, `swiatloTrawy`, `podmuch`. Zmiana w jednym miejscu
-    zmienia oba. Kolejne światło (wybuchy, strzały) dokładaj w `swiatloTrawy`. Warunki wzrostu mają trzy kopie: `gestoscLaki`, `zasiej`
-    i `laki` w `krajobraz`.
+  - Barwa, światło, podmuch wiatru, płaty bujniejszej trawy i półcień lasu są wspólne dla źdźbła i gruntu: `barwaLaki`, `swiatloTrawy`,
+    `podmuch`, `bujnosc`, `wLesie`. Zmiana w jednym miejscu zmienia oba. Kolejne światło (wybuchy, strzały) dokładaj w `swiatloTrawy`.
+    Warunki wzrostu mają trzy kopie: `gestoscLaki`, `zasiej` i `laki` w `krajobraz` (ta pomija kępy w kanionach i tundrę).
   - Siatka gruntu z daleka gubi drobne nierówności, a `probka` je ma: na 860 m to 1–2 m. Korzeń niesie cztery skale rzeźby osobno
     (`out.oktawy` z `probka`), a kernel odejmuje te, których siatka z tej odległości nie rysuje. Bez tego kępy wiszą albo toną.
   - Płat ma stałe miejsce w buforze. Kernel wybiera kępy z kadru, liczy im światło raz (z cieniem chmur i koron) i pisze listę do
-    rysunku pośredniego. Siew idzie rzędami oczek, bo cały płat zabierałby kilka milisekund jednej klatki.
+    rysunku pośredniego: bliskie od początku, dalsze (uboższa siatka, `chudnie`) od końca. Siew idzie rzędami oczek, bo cały płat
+    zabierałby kilka milisekund jednej klatki. Rozpoczęty płat kończy się przed następnym, inaczej w szybkim locie nie powstaje żaden.
+  - Po przełączeniu F2 dawna trawa znika dopiero, gdy najbliższe piętro nowej jest zasiane (`gotowa`).
   - Każde źdźbło ma własny los i znika osobno, a te, które zostają, są szersze. Wspólne zanikanie całego piętra daje widoczną linię.
   - Test `trawaPlanety`. Granicę w ruchu mierzy zmiana obrazu między klatkami lotu w pasmach odległości: nie może mieć skoku.
 - Las i trawa w stałych kadrach od 2 m do 2 km: `node scripts/webgpu/las21-gra.mjs [--trawa nowa,dawna] [--pomiar --czesci] [--lot n] [--gra]`.

@@ -532,6 +532,7 @@ export function probka(p, lon, lat, out = {}, skala = 0) {
     if (linia && i >= 2 && i <= 8) {
       const s = n * LINIA_BRZEGU[i - 2] * linia;
       falowanie += s;
+      if (oktawy) oktawy[i] += s;
       if (skala > 0) drobne += s * (1 - smooth(skala, 4 * skala, l));
     }
     if (i === 0) masyw = rzezba;

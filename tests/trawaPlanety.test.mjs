@@ -31,6 +31,7 @@ test('każde piętro sieje komplet płatów, a płaty nie zależą od drogi kame
     const ile = a.stan.reduce((s, q) => s + q.n, 0);
     assert.ok(ile > 0.2 * a.LIMIT * a.stan.length, `${pietro.nazwa}: ${ile} kęp`);
     for (const q of a.stan) assert.ok(q.n <= a.LIMIT);
+    const zakresow = a.korzenie.updateRanges.length;
     // Lot o trzy płaty i powrót: te same kępy w tych samych miejscach.
     const przed = a.stan.map((q, k) => [q.i, q.j, kepy(a, k)]);
     const krok = 3.2 * pietro.zasieg / 4.48 / R / Math.cos(LAT);
@@ -40,7 +41,29 @@ test('każde piętro sieje komplet płatów, a płaty nie zależą od drogi kame
     let wspolne = 0;
     for (const [i, j, dane] of przed) if (po.has(i + ',' + j)) { wspolne++; assert.deepEqual(po.get(i + ',' + j), dane); }
     assert.ok(wspolne > 80, pietro.nazwa);
+    assert.ok(a.korzenie.updateRanges.length <= a.stan.length && zakresow <= a.stan.length, 'niewysłane zakresy nie rosną z każdym lotem');
   }
+});
+
+test('w szybkim locie z małym budżetem płaty powstają, a południk zerowy niczego nie zasiewa od nowa', () => {
+  const pietro = PIETRA[0], krok = 5 / R / Math.cos(LAT);
+  // Trzy kroki siewu na klatkę, 5 m na klatkę (1200 m/s przy 240 kl/s).
+  let zostalo = 0;
+  const zegar = { wolno: () => zostalo > 0, plat() { zostalo--; } }, a = oknoTrawy(p, pietro, zegar);
+  let gotowych = 0;
+  for (let k = 0; k < 400; k++) {
+    zostalo = 6;
+    const przed = a.stan.map(q => q.i + ',' + q.j).join(';');
+    a.ustaw(LON + k * krok, LAT, 2, tu(LON + k * krok, LAT));
+    if (a.stan.map(q => q.i + ',' + q.j).join(';') !== przed) gotowych++;
+  }
+  assert.ok(gotowych > 60, `${gotowych} płatów w 400 klatkach`);
+  const b = oknoTrawy(p, pietro, wolny()), k2 = 2 / R / Math.cos(LAT), TAU = 2 * Math.PI;
+  b.ustaw(TAU - 3 * k2, LAT, 2, tu(TAU - 3 * k2, LAT));
+  const byly = new Map(b.stan.map((q, k) => [q.i + ',' + q.j, k]));
+  for (const n of [-2, -1, 0, 1, 2]) { const lon = (TAU + n * k2) % TAU; b.ustaw(lon, LAT, 2, tu(lon, LAT)); }
+  const przeniesione = b.stan.filter((q, k) => q.i >= 0 && byly.has(q.i + ',' + q.j) && byly.get(q.i + ',' + q.j) !== k).length;
+  assert.equal(przeniesione, 0, 'płat zmienił miejsce w buforze');
 });
 
 test('kępa stoi na gruncie takim, jak rysuje go siatka z tej odległości', () => {

@@ -101,3 +101,32 @@ ucierpi gęstość. Przełącznik „Płynność nad planetą” dostaje ten pr�
 - Granicę trawy mierzy profil jasności i faktury łąki w funkcji odległości: nie może mieć skoku. Do tego lot nisko nad łąką.
 - Przeskoki drzew: różnica kolejnych klatek lotu wobec samego przesunięcia obrazu.
 - Pomiar dawne / nowe na zmianę w jednym uruchomieniu, na końcu w pełnej grze.
+
+## 5. Trawa — zrobione (2026-12-23, `trawa.js`, F2 „Trawa na Planecie 21”)
+
+Zasady: reguła `planeta-seamless`, „NOWA TRAWA”. Różnice wobec projektu z § 3:
+- Kępy sięgają 760 m zamiast 900 (tańszy siew), szerokie kępy od 270 m do 3,2 km.
+- Wybór kęp poszedł od razu na kartę: siew co 6,4 m daje 73 tys. korzeni, za dużo na przepisywanie bufora przy każdym obrocie kamery.
+- Runo nie ma własnego siewu, bo to był najdroższy fragment dawnej trawy. Niskie źdźbła stoją w siatce kępy.
+
+### Granica w ruchu
+
+Średnia zmiana obrazu (0–255) między klatkami lotu co 2 m, w pasmach odległości. `las21-gra.mjs --lot 16 --krok 2`, 1600 × 900 [Z].
+
+| Oko 120 m | 140–190 | 190–260 | 260–350 | 350–480 | 480–650 | 650–900 m |
+|---|---|---|---|---|---|---|
+| dzisiejsza | 13,5 | 16,6 | 17,6 | 14,3 | 6,8 | 0,8 |
+| nowa | 11,4 | 9,9 | 8,2 | 5,5 | 3,1 | 2,7 |
+
+Dzisiejsza trawa mieni się najmocniej tuż przed końcem, a potem zmiana spada 20 razy. Nowa słabnie równo.
+Przy oku na 12 m dzisiejsza ma skok na 100 m (z 8,6 do 13,7), nowa idzie od 8,0 przez 9,4 do 10,7.
+
+### Procesor (siew w locie, Node, teren z testu, ms na klatkę przy 240 kl/s) [Z]
+
+| | 300 m/s | 1000 m/s |
+|---|---|---|
+| dzisiejsza (źdźbła, kępy, runo) | 0,61 | 2,09 |
+| nowa (trzy piętra) | 0,51 | 1,73 |
+
+Obie są rozłożone przez `zegarSiania`, więc w szybkim locie siew się spóźnia, zamiast zabierać klatkę. Pod spóźnionymi kępami leży
+grunt w tej samej barwie, więc nie widać pustego brzegu.
