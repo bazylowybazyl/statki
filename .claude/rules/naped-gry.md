@@ -265,7 +265,8 @@ paths:
   Limity w `lot.js` i `sterPionowy` dalej są dwiema liczbami i wiążą tylko w rzadkim powietrzu. Nie obniżaj ich z wysokością
   ani nie przycinaj prędkości: za szybki okręt ma zwalniać oporem. Pierwiastek, a nie sama gęstość, daje łagodne hamowanie z orbity
   od ok. 40 km (w pionowym nurkowaniu do ok. 510 m/s²).
-- KLAPY I CIĄG WSTECZNY: `a.klapy` i `a.rewers` (0…1, brak pola = 0) z migawki strefy zwiększają opór bryły.
+- KLAPY I CIĄG WSTECZNY: `a.klapy` i `a.rewers` (0…1, brak pola = 0) z migawki strefy zwiększają opór bryły o kilkanaście procent. Główną siłę
+  mają u siebie: klapy w `cd` wzoru `oplyw`, ciąg wsteczny w swoim module. Nie podnoś obu naraz, bo liczyłyby się podwójnie.
 - MANEWRY: `manewryWPowietrzu` po `postawaLotu` (ona co krok ustawia mnożniki od nowa) osłabia moment dysz i Q / E (przy gruncie Ziemi
   × 0,5) i obniża sufit tempa obrotu (× 0,6). Bardzo gęste powietrze schodzi najniżej do × 0,3. Działają przez `s.obrotPostawa`,
   `s.obrotMaksPostawa` i `s.bokPowietrza`, więc droga hamowania obrotu i autopilot liczą się z nich same. Bez stabilizacji obrót

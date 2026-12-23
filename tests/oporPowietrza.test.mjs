@@ -43,14 +43,14 @@ test('gęstsze powietrze znaczy wolniej: Wenus < Ziemia = Mars, chmury Jowisza p
 test('za szybki okręt wytraca prędkość oporem do tej samej wartości, klapy i ciąg wsteczny obniżają ją jeszcze bardziej', () => {
   const v = ustalona('earth', 0, 'nowy', W), z = o => ustalona('earth', 0, 'nowy', { ...W, ...o });
   assert.ok(Math.abs(z({ v0: 5000 }) - v) < 1);
-  assert.ok(z({ rewers: 1 }) < 0.88 * v, `rewers ${z({ rewers: 1 })}`);
-  assert.ok(z({ klapy: true }) < 0.96 * v, `klapy ${z({ klapy: true })}`);
+  assert.ok(z({ rewers: 1 }) < 0.95 * v, `rewers ${z({ rewers: 1 })}`);
+  assert.ok(z({ klapy: true }) < 0.95 * v, `klapy ${z({ klapy: true })}`);
   assert.equal(z({ rewers: undefined }), v, 'bez pola `rewers` w migawce');
   const p = strefaPlanety({ id: 'earth' }, null);
   Object.assign(p.stan, { rho: 1.225, mach: 1.5 });
   const czysty = oporBryly(p);
   p.stan.klapy = 1; const zKlapami = oporBryly(p);
-  p.stan.rewers = 1; assert.ok(zKlapami > 1.3 * czysty && oporBryly(p) > 1.3 * zKlapami);
+  p.stan.rewers = 1; assert.ok(zKlapami > 1.1 * czysty && oporBryly(p) > 1.1 * zKlapami);
 });
 
 test('prędkość ustalona i hamowanie nie zależą od kroku fizyki 60 / 120 Hz', () => {

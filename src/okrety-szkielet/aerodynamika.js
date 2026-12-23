@@ -3,9 +3,9 @@
 // przenosi przygotujLot. Kąty w radianach, ciśnienie w Pa, strumień w W/m².
 import { falaCiala, gestoscOdczuwalna, powietrzeCiala } from '../game/planeta21/powietrzeCial.js';
 import { LOT_LOKALNY, gestoscPowietrza } from '../game/planeta21/uklad.js';
-import { oporBryly } from './oporPowietrza.js';
 import { SKRZYDLO } from './skrzydlaAtlasa.js';
 import { MAX_KAT, wyrownajKadlub } from './obrotKadluba.js';
+import { oporBryly } from './oporPowietrza.js';
 
 const ogranicz = (x, a, b) => x < a ? a : x > b ? b : x;
 const sat = x => ogranicz(x, 0, 1);

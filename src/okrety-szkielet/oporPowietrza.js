@@ -15,8 +15,8 @@ export const OPOR_POWIETRZA = Object.freeze({
   gestosc: 1.225,        // kg/m³ — udział 1
   bryla: 0.54,           // opór bryły daleko nad prędkością dźwięku
   dzwiekowy: 1.05,       // i dodatek, który maleje z liczbą Macha (przy Ma 2 — połowa)
-  klapy: 0.5,            // otwarte klapy
-  rewers: 0.7,           // ciąg wsteczny puszczony pod prąd
+  // Dodatki za rozerwany opływ. Własny opór klap liczy `oplyw`, a własną siłę ciągu wstecznego jego moduł, dlatego są małe.
+  klapy: 0.2, rewers: 0.25,
   // Manewry: przy gruncie Ziemi moment dysz i bok × 0,5, sufit tempa × 0,6, w bardzo gęstym powietrzu najwyżej do `dno`
   dno: 0.3, moment: 2.5, tempo: 1.33,
   tlumienie: 0.35        // 1/s — bez stabilizacji obrót gaśnie w powietrzu, zamiast trwać jak w próżni
