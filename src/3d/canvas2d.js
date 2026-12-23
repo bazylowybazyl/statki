@@ -81,3 +81,19 @@ export function loadTexture(url, onLoad, onError) {
   });
   return texture;
 }
+
+/**
+ * Oddaje zdekodowany obraz tekstury zaraz po wysłaniu na kartę (niebo 6144 × 3072 to 72 MB). Zostają same wymiary, więc późniejsze
+ * `needsUpdate` niczego nie wysyła. Tylko dla tekstury, której pikseli nikt potem nie czyta i której się nie klonuje.
+ */
+export function zwolnijPoWyslaniu(texture) {
+  texture.onUpdate = () => {
+    const obraz = texture.image;
+    if (typeof obraz?.close !== 'function') return;
+    texture.onUpdate = null;
+    texture.image = { width: obraz.width, height: obraz.height };
+    texture.source.dataReady = false;
+    obraz.close();
+  };
+  return texture;
+}

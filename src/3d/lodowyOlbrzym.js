@@ -45,7 +45,7 @@ export const LODOWY_NASTAWY = Object.freeze({
 
 export const LODOWY_MODEL_WSPOLNY = {
   radius: LODOWY_PROMIEN, bands: LODOWY_SEGMENTY, bandCap: LODOWY_PASY, vortexCap: LODOWY_WIRY, windTexels: LODOWY_WIATR,
-  turbFade: [60, 10], texSize: LODOWY_MAPA, maxSpread: 36, poles: LODOWY_CZAPY,
+  turbFade: [60, 10], texSize: LODOWY_MAPA, mapaZPliku: true, maxSpread: 36, poles: LODOWY_CZAPY,
   names: { bands: 'lodowyPasy', vortices: 'lodowyWiry', wind: 'lodowyWiatr' },
   keys: { clock: 'uLodClock', flow: 'uLodFlow', turb: 'uLodTurb', pole: 'uLodPole' }
 };

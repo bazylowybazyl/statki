@@ -240,7 +240,7 @@ export const JUPITER_MODEL = new GasGiantModel({
   vortexCap: JUPITER_VORTEX_CAP,
   windTexels: JUPITER_WIND_TEXELS,
   turbFade: [55, 12],
-  texSize: [4096, 2048],
+  texSize: [4096, 2048], mapaZPliku: true,
   names: { bands: 'jupiterBands', vortices: 'jupiterVortices', wind: 'jupiterWind' },
   keys: { clock: 'uJupClock', flow: 'uJupFlow', turb: 'uJupTurb' },
   tune: JUPITER_ATM_TUNE

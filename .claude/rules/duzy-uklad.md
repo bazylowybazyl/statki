@@ -50,6 +50,8 @@ paths:
   albo najbliższa. Pole liczy `pole.worker.js` od TRAVEL TO, stara planeta oddaje pamięć, gdy okręt i kamera są nad jej strefą
   lotu, nowa wchodzi po jednej teksturze na klatkę, na końcu do fizyki (rozkaz `planeta21`; `null` zdejmuje strefę). Bez danych
   rysuje się sam glob. Tablice pola to SharedArrayBuffer, bez kopii do workera fizyki.
+- MAPY GLOBÓW (reguła `planety`, „Pamięć map”): pełne ma tylko planeta, przy której jest oko, i cel podróży, reszta ma 2048 px. Dane terenu
+  wchodzą w skoku, więc wypiek pogody w `wczytaj` czeka na pełną mapę chmur (`mapyPlanet.trzymaj`). Nowa planeta z mapami nic nie dokłada do startu.
 - SHADERY WSZYSTKICH PLANET powstają na ekranie ładowania, z opisu pola bez danych: `opisMarsa`, `opisZiemi`, `opisRegolitu`
   (`PLANETY_LOTU[id].opis`). Shader poznaje jeziora, rzeźbę i pogodę po obecności tablic, więc nowe pole planety albo tablica,
   od której zależy graf → także w opisie (test porównuje opis z prawdziwym polem). Nowa tekstura z danych planety → lista
