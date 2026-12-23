@@ -46,6 +46,13 @@ test('poziomy: każdy moduł w kadrze ma w każdym miejscu jedną całą postać
   }
 });
 
+test('węzeł pod Palma Novą: perony stoją w nawie tylko w ringu z torem i widać je tylko spod dna kanału', async () => {
+  const { ustawPrzerwe21 } = await import('../src/game/tor21/przerwa21.js'), q = { ...o }; ustawPrzerwe21(q); const w = await wczytajDworce21({ orbita: q, uklad: { srodekRingu: S, poczatek: POCZATEK }, slonce, tarcza: SLONCE, zestaw: t.zestaw, cienie: false }), D = w.dworce.find((x) => x.d.id === 'PN'), l = w.listy.partie.filter((p) => /perla-wezel/.test(p.mesh.name));
+  assert.equal(D.wezly.length, 4); assert.equal(t.dworce.reduce((n, x) => n + x.wezly.length, 0), 0, 'pełny ring nie ma nawy');
+  const ile = (z) => { const k = q.kat - 991.9 * q.krok / q.r; w.pozycja({ x: S.x + q.r * Math.cos(k), y: S.y + q.r * Math.sin(k), z }, 50, true, { przod: [Math.sin(k), -Math.cos(k), 0], fov: 50, aspect: 16 / 9, wiersze: 1080 }); return l.reduce((n, p) => n + (p.mesh.visible ? p.l.ile : 0), 0); };
+  assert.ok(ile(-3400) >= 4, 'z tunelu'); assert.ok(w.stan.ludzie > 0); assert.equal(ile(300), 0, 'z kanału'); w.dispose();
+});
+
 test('pociągi: człony stoją jeden za drugim na torze, a nic nie wystaje poza końce dworca', () => {
   kadr(C.s, 0, 900, [1, 0, -.2], 777); let ile = 0;
   for (const n of ['wagon-0', 'wagon-1', 'wagon-2', 'czlo-0', 'czlo-1', 'czlo-2']) { const l = partia(n).l; for (let i = 0; i < l.ile; i++) { const d = l.d.subarray(i * POLA, i * POLA + POLA); ile++; assert.ok(Math.abs(d[8]) < C.d.dl / 2 + 61); assert.ok(C.d.tory.some((q) => Math.abs(q.bok - d[9]) < .01 && Math.abs(q.z + 2.2 - d[10]) < .01), 'tor ' + d[9]); } }

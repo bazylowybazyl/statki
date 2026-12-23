@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
 import { DLUGOSC_SKLADU, WYMIARY_DWORCA as W, dworce21 } from '../../game/dworzec21/miejsca21.js';
-import { bryly21, cumy21, pasy21, statek21 } from '../../game/dworzec21/bryly21.js';
+import { bryly21, cumy21, pasy21, pasyWezla21, statek21, wezel21 } from '../../game/dworzec21/bryly21.js';
 import { JAZDA, kursPrzyPeronie, pociagi21 } from '../../game/dworzec21/jazda21.js';
 import { KOLEJKA, punktKolejki, skladyKolejki } from '../../game/dworzec21/kolejka21.js';
 import { OSOB, POLE_X, TLUM, drogi21, osoba21 } from '../../game/dworzec21/tlum21.js';
@@ -20,7 +20,7 @@ import { MAPA, bazaCienia, rysujCien, widacSlonce } from './cien.js';
 import { drzewaZapas, wczytajDrzewaDworca, materialDrzewDworca } from './drzewa.js';
 import { materialFali, siatkaFali } from './fala.js';
 import { BLISKO, POLA_LUDZI, ZASIEG_LUDZI, ludzieDworca } from './ludzie.js';
-import { NACHYLENIE, PAS, POLA, RODZAJ, WARSTW, materialDworca, materialSzybDworca, uniformyDworca, wpiszBaze, wspolny } from './material.js';
+import { NACHYLENIE, PAS, POLA, RODZAJ, WARSTW, WNETRZE, materialDworca, materialSzybDworca, uniformyDworca, wpiszBaze, wspolny } from './material.js';
 import { katyZegarow, kodTablic, materialTablic, materialZegarow, plansza, siatkaZegara } from './tablice.js';
 import { STATKI_DWORCA, wczytajZestawDworca } from './zestaw.js';
 
@@ -31,7 +31,7 @@ export const PROGI_DWORCA = Object.freeze({
 });
 const NAZWA = 'RingStocznia:dworzec:', KROK_OKA = 40, KROK_KATA = Math.cos(3 * Math.PI / 180), ZAPAS = KROK_OKA + 5, OKRES_TABLIC = 15, Z_POCIAGU = 2.2;
 const oddech = () => new Promise((ok) => setTimeout(ok));
-const rodzajCzesci = (id) => { const n = id.replace(/^perla-/, ''); return n === 'hala-meble' ? n : /koniec/.test(n) ? 'koniec' : /^miejski/.test(n) ? 'miejski' : n.split('-')[0]; };
+const rodzajCzesci = (id) => { const n = id.replace(/^perla-/, ''); return n === 'hala-meble' ? n : /koniec/.test(n) ? 'koniec' : /^(miejski|wezel)/.test(n) ? 'miejski' : n.split('-')[0]; };
 
 class Lista { constructor(max, pola = POLA) { this.d = new Float32Array(max * pola); this.max = max; this.pola = pola; this.ile = 0; this.brak = 0; } dodaj() { if (this.ile >= this.max) { this.brak++; return -1; } return this.ile++ * this.pola; } }
 
@@ -82,12 +82,13 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
     const K = c.kula ??= kulaPudla(c.poziomy[0].pudlo), ck = Math.cos(kat), sk = Math.sin(kat); return { czesc: c, x, y, z, kat, ck, sk, kx: x + K.x * ck - K.y * sk, ky: y + K.x * sk + K.y * ck, kz: z + K.z, kr: K.r, ekran: 0, tor0: 0, wariant: 1, u: 0, brzeg: 1, ...reszta };
   };
   const dworce = dworce21(o).map((d, nr) => {
-    const miejski = d.rodzaj === 'miejski', s = (d.od + d.do) / 2, a = o.kat - s / r, R = r + (miejski ? d.bok : 0), D = { d, nr, s, a, miejski, R, z: miejski ? d.z : 0, polowa: miejski ? 1300 : d.dl / 2, szer: miejski ? 150 : 1500, okres: miejski ? 1000 : 2 * d.pole, x: R * Math.cos(a), y: R * Math.sin(a), moduly: [], pasy: pasy21(d), cumy: cumy21(d), mapy: null, baza: null, L: null, odl: Infinity }, ile = { 1: 0, [-1]: 0 };
+    const miejski = d.rodzaj === 'miejski', s = (d.od + d.do) / 2, a = o.kat - s / r, R = r + (miejski ? d.bok : 0), D = { d, nr, s, a, miejski, R, z: miejski ? d.z : 0, polowa: miejski ? 1300 : d.dl / 2, szer: miejski ? 150 : 1500, okres: miejski ? 1000 : 2 * d.pole, x: R * Math.cos(a), y: R * Math.sin(a), moduly: [], pasy: [...pasy21(d), ...pasyWezla21(d, o)], wezly: [], cumy: cumy21(d), mapy: null, baza: null, L: null, odl: Infinity }, ile = { 1: 0, [-1]: 0 };
     for (const b of bryly21(d)) {
       const q = o.kat - b.s / r, hala = b.czesc.startsWith('hala'), ekran = b.czesc.endsWith('sciana-ekran') ? ile[b.brzeg]++ % 4 : 0;
       const m = modul(b.czesc, R * Math.cos(q), R * Math.sin(q), D.z, q - Math.PI / 2 + (b.brzeg < 0 ? Math.PI : 0), { brzeg: b.brzeg, u: b.s - s, bezCienia: /linia/.test(b.czesc), kod: miejski ? 1000 : 0, wariant: b.czesc.endsWith('taras-rotunda') ? 0 : 1, ekran, tor0: Math.max(0, d.tory.findIndex((t) => t.brzeg === b.brzeg && (hala ? t.poziom === 3 : t.poziom === 0))) });
       if (m) D.moduly.push(m);
     }
+    for (const b of wezel21(d, o)) { const q = o.kat - b.s / r, m = modul(b.czesc, r * Math.cos(q), r * Math.sin(q), b.z, q + Math.PI / 2, { brzeg: -1, u: b.s - s, kod: 1000, wnetrze: true }); if (m) D.wezly.push(m); }
     for (const p of D.pasy) { const q = o.kat - p.s / r; p.a = q; p.x = R * Math.cos(q); p.y = R * Math.sin(q); p.u = p.s - s; p.wariant = p.rodzaj === 1 && Math.abs(p.xS) > 1 ? 0 : 1; }
     return D;
   });
@@ -128,7 +129,7 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
   }
   const atrybuty = (g) => (g.atrybuty ??= { position: new THREE.BufferAttribute(g.pos, 3), norm4: new THREE.BufferAttribute(g.nor, 4, true), kolor: new THREE.BufferAttribute(g.kol, 4, true), ...(g.uv ? { uv: new THREE.BufferAttribute(g.uv, 2) } : {}), index: new THREE.BufferAttribute(g.idx, 1) });
   const zSiatki = (g) => { const a = atrybuty(g), q = new THREE.InstancedBufferGeometry(); q.setIndex(a.index); for (const k of Object.keys(a)) if (k !== 'index') q.setAttribute(k, a[k]); return q; };
-  const potrzebne = new Set(dworce.flatMap((D) => D.moduly).map((m) => m.czesc)), zMiasta = new Set(dworce.filter((D) => D.miejski).flatMap((D) => D.moduly).map((m) => m.czesc)), rusza = new Map(), P_ = PROGI_DWORCA;
+  const potrzebne = new Set(dworce.flatMap((D) => [...D.moduly, ...D.wezly]).map((m) => m.czesc)), zMiasta = new Set(dworce.flatMap((D) => (D.miejski ? D.moduly : D.wezly)).map((m) => m.czesc)), rusza = new Map(), P_ = PROGI_DWORCA;
   for (const c of potrzebne) {
     const [a, b, z] = c.poziomy, q = c.partie = { l0: partia(c.id, zSiatki(a), M.bryly, 24, 0, a), l0P: partia(c.id + '-P', zSiatki(a), M.prog, 16, .4, a) }; c.prog = P_.blisko[rodzajCzesci(c.id)] ?? 2200; c.odKanalu = /sciana|meble|^(perla-)?koniec/.test(c.id); c.zaSciana = /taras|molo|plyta|^hala/.test(c.id); c.sam = !b; c.szybyDaleko = c.id === 'hala' || c.id === 'hala-kladka'; c.daleko = c.id === 'hala-meble' ? P_.dalekoMebli : P_.daleko;
     if (b) { q.l1 = partia(c.id + '-1', zSiatki(b), M.bryly, 40, .1, b); q.l1P = partia(c.id + '-1P', zSiatki(b), M.prog, 24, .42, b); }
@@ -163,19 +164,21 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
   function dodajModul(m, warstwa) {
     if (!wStozku(m.kx - E.x, m.ky - E.y, m.kz - E.z, m.kr + ZAPAS)) return; const c = m.czesc, p = c.partie, q = E.q, B = c.poziomy[0].pudlo, dx = E.x - m.x, dy = E.y - m.y, lx = dx * m.ck + dy * m.sk, ly = dy * m.ck - dx * m.sk, lz = E.z - m.z;
     let a2 = 0, b2 = 0; for (let k = 0; k < 3; k++) { const v = k === 0 ? lx : k === 1 ? ly : lz, lo = B[k], hi = B[k + 3], d = v < lo ? lo - v : v > hi ? v - hi : 0, e = Math.max(Math.abs(v - lo), Math.abs(v - hi)); a2 += d * d; b2 += e * e; }
-    const dMin = Math.max(0, Math.sqrt(a2) - ZAPAS), dMax = Math.sqrt(b2) + ZAPAS, bl = c.prog * q * (zaPlecami(c, ly, lz) ? .3 : 1), da = c.daleko * q, rodz = RODZAJ.budowla + 8 * warstwa, pas = 1 + PAS, obrot = m.brzeg < 0 ? Math.PI : 0;
+    const dMin = Math.max(0, Math.sqrt(a2) - ZAPAS), dMax = Math.sqrt(b2) + ZAPAS, bl = c.prog * q * (zaPlecami(c, ly, lz) ? .3 : 1), da = c.daleko * q, rodz = RODZAJ.budowla + 8 * (m.wnetrze ? WNETRZE : warstwa), pas = 1 + PAS, obrot = m.brzeg < 0 ? Math.PI : 0;
     const w = (co, a, b, moc = 1) => wpisz(co, m.x, m.y, m.z, m.kat, a, b, rodz, moc, m.u, 0, m.z, obrot);
     if (dMin < bl * pas) w(dMax > bl * (2 - pas) ? p.l0P : p.l0, 0, bl);
     if (p.l1 && dMax > bl * (2 - pas) && dMin < da * pas) w(dMin < bl * pas || dMax > da * (2 - pas) ? p.l1P : p.l1, bl, da);
     if (p.l2P && dMax > da * (2 - pas) && dMin < P_.dalekoMiasta * q) w(p.l2P, da, P_.dalekoMiasta * q);
     const sz = c.szybyDaleko ? da * 1.06 : bl * 1.08; if (p.szklo && dMin < sz) w(p.szklo, 0, sz);
     if (p.tablice && dMin < P_.tablice * q) w(p.tablice, 0, 1e9, kodTablic(m.ekran, m.tor0) + m.kod);
-    if (partiaDrzew && c.drzewa && dMin < P_.drzewa * q) { const pr = Math.min(P_.drzewa, c.prog) * q, i = partiaDrzew.l.dodaj(), d = partiaDrzew.l.d; if (i >= 0) { d.set([m.x - E.x0, m.y - E.y0, m.z, m.kat, c.drzewa[0], c.drzewa[1], warstwa, pr, m.u, 0, m.z, obrot], i); } }
+    if (partiaDrzew && c.drzewa && dMin < P_.drzewa * q) { const pr = Math.min(P_.drzewa, c.prog) * q, i = partiaDrzew.l.dodaj(), d = partiaDrzew.l.d; if (i >= 0) { d.set([m.x - E.x0, m.y - E.y0, m.z, m.kat, c.drzewa[0], c.drzewa[1], m.wnetrze ? WNETRZE : warstwa, pr, m.u, 0, m.z, obrot], i); } }
     if (c.zegary.length && dMin < P_.zegary * q) for (const z of c.zegary) { const i = zegary.l.dodaj(); if (i < 0) break; const d = zegary.l.d, x = m.x + z.x * m.ck - z.y * m.sk, y = m.y + z.x * m.sk + z.y * m.ck, a = m.kat + z.kat; d[i] = x - E.x0; d[i + 1] = y - E.y0; d[i + 2] = m.z + z.z; d[i + 3] = z.r; d[i + 4] = Math.cos(a); d[i + 5] = Math.sin(a); d[i + 6] = Math.sin(a); d[i + 7] = -Math.cos(a); }
   }
   function budujStale() {
     for (const p of partie) if (!p.ruch && !p.D) { p.l.ile = p.l.brak = 0; p.nowe = true; } const zas = (P_.daleko * 1.1 + 1000) * E.q;
     for (const D of dworce) if (D.odl < (D.miejski ? P_.dalekoMiasta * E.q : Math.max(zas, P_.zegary * E.q))) for (const m of D.moduly) dodajModul(m, D === mapaDla && !m.bezCienia ? warstwaMapy(m) : WARSTW);
+    // perony w nawie widać tylko z tunelu szybkiego toru, spod dna kanału
+    if (E.z < -2700) for (const D of dworce) if (D.odl < 12000) for (const m of D.wezly) dodajModul(m, WNETRZE);
     stan.przebudowy++;
   }
 

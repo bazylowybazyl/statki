@@ -23,6 +23,12 @@ export function bryly21(d) {
   return w;
 }
 
+/** Perony przesiadkowe w nawie szybkiego toru pod Palma Novą: [{ czesc, s, brzeg, z }]. Tylko w ringu z przerwą na tor, nawa ma wtedy przęsła 973–996. */
+export const PRZESLA_WEZLA = Object.freeze([992, 993, 994, 995]);
+const Z_NAWY = -3650;
+export function wezel21(d, o) { return d.wezel === 'tor' && d.styl === 'perla' && o.przerwa ? PRZESLA_WEZLA.map((n) => ({ czesc: 'perla-wezel', s: (n + .5) * o.krok, brzeg: -1, z: Z_NAWY })) : []; }
+export const pasyWezla21 = (d, o) => wezel21(d, o).map((q) => ({ s: q.s, brzeg: -1, z: Z_NAWY - 536, rodzaj: PAS_LUDZI.plac, yA: 682, yB: 856, xS: 0, xP: 330, gestosc: .9, tor: -1, lampa: .8, slonce: 0 }));
+
 /**
  * Pasy posadzki z ludźmi: { s, brzeg, z, rodzaj, yA, yB, xS, xP, gestosc, tor, lampa, slonce }. Osie pasa jak osie pola.
  * `tor` — numer toru, na który czekają podróżni, gdy skład staje przy tym polu, inaczej −1. `lampa` i `slonce` — ile światła dochodzi pod dach.

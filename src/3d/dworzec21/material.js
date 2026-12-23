@@ -4,7 +4,8 @@
 //
 // Egzemplarz (12 liczb, `POLA`): dw0 = x, y, z względem początku siatki i kąt; dw1 = progi poziomu blisko i daleko [m], rodzaj + 8 · warstwa
 // mapy cienia (`WARSTW` — bez mapy), jasność własnych świateł; dw2 = położenie w osiach dworca (wzdłuż od środka, w poprzek, w górę) i obrót
-// względem tych osi; przy warstwie `NACHYLENIE` dw2.x to kąt wzniosu [rad] (kolejka na rampie). Mapę ma tylko najbliższy dworzec: sąsiedni stoi setki kilometrów dalej i bierze cień wypieczony w wierzchołkach.
+// względem tych osi; przy warstwie `NACHYLENIE` dw2.x to kąt wzniosu [rad] (kolejka na rampie), a przy
+// `WNETRZE` (nawa pod miastem) Słońca nie ma wcale i świeci równe światło sklepienia. Mapę ma tylko najbliższy dworzec: sąsiedni stoi setki kilometrów dalej i bierze cień wypieczony w wierzchołkach.
 // Słownik kodów w alfie barwy: jak w `materialTarasow` (przęsła) i `materialToru`; 0,35 mają tylko statki.
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize, positionGeometry, pow, renderGroup, screenCoordinate, select, sin, step, texture, uniform, uniformArray, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
@@ -16,7 +17,7 @@ import { RODZAJE_SZKLA } from '../szklo/rodzaje.js';
 import { szkloTSL, ustawMieszanieSzkla } from '../szklo/szkloTSL.js';
 import { MAPA } from './cien.js';
 
-export const POLA = 12, RODZAJ = Object.freeze({ budowla: 0, pociag: 1, statek: 2 }), WARSTW = 2, NACHYLENIE = WARSTW + 1;
+export const POLA = 12, RODZAJ = Object.freeze({ budowla: 0, pociag: 1, statek: 2 }), WARSTW = 2, NACHYLENIE = WARSTW + 1, WNETRZE = WARSTW + 2;
 /** Barwa łuny lamp i oświetlonych wnętrz na kamieniu. */
 export const LUNA = [1, .70, .40];
 /** Szerokość pasa progu poziomu (ułamek odległości): w nim piksele dzielą się między dwie postacie. */
@@ -25,9 +26,10 @@ export const PAS = .05;
 /** Gładki próg także dla odwróconych krawędzi: `smoothstep` WGSL z dolną stałą większą od górnej to błąd budowy shadera. */
 export const smoothstep = (a, b, x) => { const t = clamp(float(x).sub(a).div(float(b).sub(a)), 0, 1); return t.mul(t).mul(float(3).sub(t.mul(2))); };
 export const wspolny = (v, n) => uniform(v).setName(n).setGroup(renderGroup);
+const ciemnoNa = (u) => { u.array[WNETRZE * 3 + 2].w = -1; return u; };
 export function uniformyDworca() {
   const w = (n, nazwa) => uniformArray(Array.from({ length: n }, () => new THREE.Vector4())).setName(nazwa);
-  return { cien: w((WARSTW + 2) * 3, 'dwCien'), jestCien: wspolny(0, 'dwJestCien'), krzywizna: wspolny(1 / 6e6, 'dwKrzywizna'), noc: wspolny(1, 'dwLampy'), czas: wspolny(0, 'dwCzas') };
+  return { cien: ciemnoNa(w((WARSTW + 3) * 3, 'dwCien')), jestCien: wspolny(0, 'dwJestCien'), krzywizna: wspolny(1 / 6e6, 'dwKrzywizna'), noc: wspolny(1, 'dwLampy'), czas: wspolny(0, 'dwCzas') };
 }
 /** Baza mapy cienia warstwy `nr` do uniformów: kolumna i skok głębi na okres, wiersz, kierunek ku Słońcu. */
 export function wpiszBaze(U, nr, B) {
@@ -38,7 +40,7 @@ export function wpiszBaze(U, nr, B) {
 export function slonceZMapy(U, mapa) {
   const t = texture(mapa);
   return (nr, m, n) => {
-    const S = float(1).toVar(), k = int(nr.add(.5)).mul(3).toVar(), A = U.cien.element(k).toVar(), B = U.cien.element(k.add(1)).toVar(), L = U.cien.element(k.add(2)).toVar();
+    const k = int(nr.add(.5)).mul(3).toVar(), A = U.cien.element(k).toVar(), B = U.cien.element(k.add(1)).toVar(), L = U.cien.element(k.add(2)).toVar(), S = step(-.5, L.w).toVar();
     If(L.w.greaterThan(.5).and(U.jestCien.greaterThan(.5)), () => {
       const P = m.add(n.mul(2.6)).toVar(), q = vec2(dot(P, A.xyz), dot(P, B.xyz).add(B.w)).sub(.5).toVar(), i = floor(q).toVar(), f = q.sub(i).toVar(), d = dot(P, L.xyz).toVar();
       const pr = (dx, dy) => { const u = i.x.add(dx), okr = floor(u.div(MAPA.nx)); return clamp(d.sub(okr.mul(A.w)).sub(t.load(ivec2(u.sub(okr.mul(MAPA.nx)), clamp(i.y.add(dy), 0, MAPA.ny - 1))).depth(int(min(nr, WARSTW - 1).add(.5))).r).add(5.5).div(4), 0, 1); };
@@ -72,7 +74,7 @@ export function materialDworca({ U, slonce, mapaCienia, maska = false, dal = fal
   const mat = new THREE.MeshBasicNodeMaterial(), wspolne = swiatloRingu(), sl = slonceZMapy(U, mapaCienia); mat.name = nazwa;
   const vP = varyingProperty('vec3', 'vDwP'), vM = varyingProperty('vec3', 'vDwM'), vN = varyingProperty('vec4', 'vDwN'), vNl = varyingProperty('vec3', 'vDwNl'), vNs = varyingProperty('vec3', 'vDwNs'), vK = varyingProperty('vec4', 'vDwK'), vI = varyingProperty('vec4', 'vDwI'), vC = varyingProperty('float', 'vDwC');
   mat.positionNode = Fn(() => {
-    const t0 = attribute('dw0', 'vec4'), t1 = attribute('dw1', 'vec4'), t2 = attribute('dw2', 'vec4'), n4 = attribute('norm4', 'vec4'), W = ustawEgzemplarz(U, positionGeometry, n4.xyz, t0, t2, dal ? null : t2.x.mul(step(NACHYLENIE * 8 - .5, t1.z)).toVar()); if (dal) vC.assign(attribute('slon', 'float'));
+    const t0 = attribute('dw0', 'vec4'), t1 = attribute('dw1', 'vec4'), t2 = attribute('dw2', 'vec4'), n4 = attribute('norm4', 'vec4'), W = ustawEgzemplarz(U, positionGeometry, n4.xyz, t0, t2, dal ? null : t2.x.mul(step(NACHYLENIE * 8 - .5, t1.z)).mul(step(t1.z, WNETRZE * 8 - .5)).toVar()); if (dal) vC.assign(attribute('slon', 'float'));
     vP.assign(positionGeometry); vN.assign(vec4(n4.xyz, max(n4.w, 0).mul(4))); vNl.assign(W.nl); vNs.assign(W.N); vM.assign(W.m); vK.assign(attribute('kolor', 'vec4')); vI.assign(t1); return W.poz;
   })();
   mat.colorNode = Fn(() => {
@@ -95,7 +97,7 @@ export function materialDworca({ U, slonce, mapaCienia, maska = false, dal = fal
     });
     // ── Światło ──
     const nl = max(dot(N, L), 0).toVar(), cien = float(1).toVar(); If(nl.greaterThan(0).and(rodzaj.lessThan(1.5)), () => { cien.assign(dal ? vC : sl(nrDw, vM, normalize(vNl))); });
-    const wyp = N.z.mul(.37).add(.48), Es = vec3(swiatloPortu(N, L, cien.mul(.86), wyp, true)).toVar(), luna = vec3(...LUNA).mul(vN.w).mul(U.noc).mul(1.12).toVar(), E = Es.add(luna).add(swiatloPlanety(P, N).mul(.6)).add(.019).toVar();
+    const wyp = N.z.mul(.37).add(.48), Es = vec3(swiatloPortu(N, L, cien.mul(.86), wyp, true)).toVar(), luna = vec3(...LUNA).mul(vN.w).mul(U.noc).mul(1.12).toVar(), E = Es.add(luna).add(swiatloPlanety(P, N).mul(.6)).add(.019).toVar(); E.assign(mix(E, vec3(.40, .385, .36).mul(N.z.mul(.30).add(.72)).add(luna), step(WNETRZE - .5, nrDw)));
     E.addAssign(wspolne.walka(N, P));
     const H = normalize(V.add(L)), nh = max(dot(N, H), 0).toVar(), blask = nl.mul(cien).mul(dot(Es, vec3(.3333))).toVar();
     const otocz = planetaWOdbiciu(P, R, float(.25)).add(vec3(.012, .017, .028).mul(R.z.mul(.5).add(1))).add(luna.mul(.55)).add(E.mul(.12)).toVar();      // co widać w połysku: planeta, niebo i oświetlone sąsiedztwo

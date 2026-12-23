@@ -72,7 +72,7 @@ def czesci():
     }
     for n, f in {'koniec': lambda: [*(koniec.koniec(d) for d in (2, 1)), dal.koniec_()], 'hala-koniec': lambda: [boki.hala_koniec(d) for d in (2, 1, 0)], 'taras-koniec': lambda: [boki.taras_koniec(d) for d in (2, 1, 0)]}.items():
         r[n] = f; r[n + '-l'] = lambda f=f: [b.lustro() for b in f()]                 # drugi koniec dworca
-    for modul in ('perla', 'miejski_gra'):                                            # odmiany z osobnych plików: funkcja `czesci()` jak ta
+    for modul in ('perla', 'perla_wezel', 'miejski_gra'):                                            # odmiany z osobnych plików: funkcja `czesci()` jak ta
         if (TU / f'{modul}.py').exists():
             m = __import__(modul)
             if hasattr(m, 'czesci'): r.update(m.czesci())
@@ -83,7 +83,7 @@ def zegary():
     """Miejsca tarcz na częściach: {część: [dict(x, g, z, r, kat)]}; wskazówki rysuje gra."""
     import boki, wieza
     r = {'wieza': wieza.ZEGARY, 'hala-koniec': boki.ZEGARY, 'hala-koniec-l': [dict(q, x=-q['x'], kat=-q['kat']) for q in boki.ZEGARY]}
-    for modul in ('perla', 'miejski_gra'):
+    for modul in ('perla', 'perla_wezel', 'miejski_gra'):
         if (TU / f'{modul}.py').exists():
             m = __import__(modul)
             if hasattr(m, 'zegary'): r.update(m.zegary())
