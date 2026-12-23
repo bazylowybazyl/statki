@@ -15,25 +15,29 @@ Warunki: domyślny świat (duży układ, start przy ringu nad Ziemią), 1920 × 
 
 | Po załadowaniu, start przy ringu | Przed | Po |
 |---|---|---|
-| Proces strony | 7527 MB | @STRONA@ MB |
-| Proces karty | 9242 MB | @KARTA@ MB |
-| Pamięć współdzielona obu | 2368 MB | @WSP@ MB |
-| Tekstury na karcie | 5155 MB | @TEK@ MB |
-| Mapy 8192 × 4096 na karcie | 17 | @M8@ |
+| Proces strony | 7527 MB | 5041–5095 MB |
+| Proces karty | 9242 MB | 8371–8588 MB |
+| Pamięć współdzielona obu | 2368 MB | 1430 MB |
+| Tekstury na karcie | 5155 MB | 4248 MB |
+| Mapy 8192 × 4096 na karcie | 17 | 10 (5 Ziemi, 5 w rezerwie) |
 | Zdekodowane obrazy | 2668 MB | 0 MB |
-| Szczyt ładowania: strona / karta | 8861 / 9537 MB | @SZCZYT@ MB |
+| Szczyt ładowania: strona / karta | 8861 / 9537 MB | 5752–6361 / 8475–8707 MB |
+| Czas ładowania | 61 s | 47–54 s |
 
-Podział z Chrome (`memory-infra`): w stronie „malloc” spadł z 2786 do 104 MB (to były obrazy), a pamięć współdzielona z 2,37 do 1,09 GB.
+Zakres to trzy przebiegi. Bez rezerwy (853 MB na karcie, dla płynności) karta miała 7541 MB, a tekstury 3395 MB. Czas ładowania zależy też od tego,
+co akurat robi komputer, więc to wskazówka, nie wynik.
+
+Podział z Chrome (`memory-infra`): w stronie „malloc” spadł z 2786 do 104 MB (to były obrazy), a pamięć współdzielona z 2,37 do 1,43 GB.
 
 ## Obraz
 
 - Ta sama klatka świata, ciało w odległości progu, mapa 8192 kontra mniejsza, środek tarczy bez HUD-u. Kryterium: różnica nie większa niż między
   dwoma zrzutami pełnej mapy (szum ruchu ringu i powietrza) plus 2 / 255.
 
-- Mapa 2048, odległość 8,1 promienia: Ziemia, Mars, Merkury, Wenus, Luna, Jowisz, Saturn, Uran i Neptun różnią się od pełnej najwyżej o 1 / 255,
-  tyle samo co dwa zrzuty pełnej (średnio 0,0000–0,02 w obu parach).
-@AB4096@
-
+- Mapa 2048 z 8,1 promienia i mapa 4096 z 4,6 promienia, po dziewięć ciał (Ziemia, Mars, Merkury, Wenus, Luna, Jowisz, Saturn, Uran, Neptun):
+  różnica najwyżej 2 / 255, tyle samo co między dwoma zrzutami pełnej mapy. Średnia różnica w obu parach jest taka sama.
+- Planety stoją ciasno. Pierwsza wersja porównania stawiała okręt w miejscach, z których badane ciało zasłaniało inne albo pod okrętem był
+  grunt Ziemi, i takie kadry „zgadzały się” bez sensu. Narzędzie wybiera teraz czysty widok, a zasłonięty zgłasza jako błąd.
 - Saturn w dużym układzie ma osobny rodzaj grafu (cień pierścieni) i najpierw nie dostał korekty numeru poziomu mipmapy: sześciokąt przy
   biegunie różnił się do 8 / 255. Korekta stoi teraz w modelu planety (`mapaZPliku`), więc bierze ją każdy graf.
 - Z bliska (2 promienie) na karcie leży ta sama pełna mapa co dawniej. Zrzuty sprzed zmiany i po niej różnią się tylko okrętem i napisami.
