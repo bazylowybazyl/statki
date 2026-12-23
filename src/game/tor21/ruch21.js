@@ -34,8 +34,8 @@ export const PASY_RUCHU = Object.freeze({
 });
 /** Ustępowanie [m]: skąd przed graczem statek zaczyna zjeżdżać, gdzie już stoi na swoim pasie, gdzie za graczem wraca; `unosi` — łuk nad szparą. */
 export const USTEPOWANIE = Object.freeze({ zaczyna: 52000, wolny: 15000, wraca: 9000, wrocil: 34000, unosi: 95 });
-/** Pas gracza jest dla cudzych platform prosty i płaski tylko tutaj [przęsła]: za zejściem z miasta A i przed rozjazdem. */
-export const PAS_GRACZA = Object.freeze({ od: 196, do: 770, rampa: 22000 });
+/** Zwykły ruch na pasie gracza [przęsła]: do 239 stoi i rusza tam kolejka platform z miasta A, a za 770 zaczyna się rozjazd. */
+export const PAS_GRACZA = Object.freeze({ od: 240, do: 770, rampa: 22000 });
 
 /** Liczb na statek w wyniku i najwięcej statków jednego pasa naraz. */
 export const POLA = 3, NAJWIECEJ = 400;

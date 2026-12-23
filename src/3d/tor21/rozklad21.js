@@ -288,7 +288,7 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
     }
   }
   /**
-   * Światła statku: reflektory z przodu, czerwone lampy i żar dysz z tyłu, bursztynowe błyski, gdy zjeżdża graczowi z drogi. Każda lampa to
+   * Światła statku: reflektory z przodu, czerwone lampy z tyłu (silniki są zgaszone, wiezie platforma), bursztynowe błyski, gdy zjeżdża graczowi z drogi. Każda lampa to
    * [x, y, z od początku grupy, promień m | r, g, b, moc]; rozmiar na ekranie ma dolną granicę, więc sznur widać jako rząd świateł z daleka.
    */
   const LA = { wz: .5, bok: .5, gora: .5, r: .5, moc: .5 }, KONIEC_LUKU = trasa.obwod ? trasa.obwod.sPowrotu - 9000 : 0;
