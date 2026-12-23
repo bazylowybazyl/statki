@@ -70,7 +70,7 @@ Profil stroi się na żywo bez zmiany shadera: `__gra.wnetrze.obraz.scena.ustawP
   z `geografia` (to układ fizyki). Punkt mapy → scena: `kierunekMapy`, → układ fizyki: `mapaNaGeografie`. Pion lotu to promień planety
   i osi nie potrzebuje.
 - PIERŚCIENIE rysują się w passie gry, po chmurach. Ich materiał mnoży się przez `przezChmury()` (`zaslona.js`), czyli przepuszczalność
-  ostatniego marszu w pikselu. Każda inna daleka rzecz z tego passa, którą mają zasłaniać chmury, musi zrobić to samo. Cień pierścieni
+  ostatniego marszu w pikselu. Tak samo powłoki atmosfer planet (`atmosferaPlanet.tsl.js`). Każda inna daleka rzecz z tego passa, którą mają zasłaniać chmury, musi zrobić to samo. Cień pierścieni
   na chmurach wchodzi w barwę okna przy wypiekaniu.
 - JEDNA SCENA na wszystkie olbrzymy: `zwolnij(id)` działa tylko dla czynnej planety. Rozgrzewka zwalnia planety bez danych i bez
   tego warunku gasiła tę, nad którą leci gracz.

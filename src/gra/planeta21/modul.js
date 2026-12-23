@@ -62,10 +62,10 @@ export function ustawKamerePlanety(c, k, kule, m, o, pozycja, u, otwor = false) 
 }
 
 // Jedna początkowa poza, w locie nadal obowiązują zwykłe stery i Alt.
-function zGory(kam, kat) {
+function zGory(kam, kat, az = 0) {
   przelaczTryb(kam,'wolna');
   kam.kat = kam.katCel = kat;
-  kam.az = kam.azCel = 0;
+  kam.az = kam.azCel = az;
 }
 
 // Naturalny front nad lasem. Start wybiera wyłącznie pozycję Atlasa,
@@ -80,7 +80,7 @@ function startNadPlaneta(ctx, k) {
   }
   else if (sol) {
     osieGlobu(...miejsceLotu(k), m);
-    if (sol.zGory) zGory(ctx.kam, sol.zGory.kat);
+    if (sol.zGory) zGory(ctx.kam, sol.zGory.kat, sol.zGory.az);
   }
   else m[6] = 1;
   const r = k.R + (k.tryb === 'lawica' ? 14400 : ORBITA + 6000);

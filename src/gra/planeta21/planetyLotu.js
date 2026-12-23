@@ -5,7 +5,7 @@
 // opcje   — wpisy tego przełącznika w F2
 // start   — [długość wschodnia, szerokość] w stopniach
 // zGory   — opcjonalnie, gdy ciekawe jest to, co leży pod okrętem: wolna kamera na starcie, `kat` od pionu [°] i `pole`,
-//           ile metrów mieści się w pionie kadru przy okręcie
+//           ile metrów mieści się w pionie kadru przy okręcie; `az` obrót kamery [°], gdy w kadrze ma być coś na niebie
 // globus  — [m], między tymi wysokościami teren przechodzi w model orbitalny Sol
 // cialo   — dodatkowe pola ciała (`uklad.ladowanie`) dla planet3d.assets.js: `mapy` (zestaw map), `glob` (promień modelu
 //           orbitalnego, gdy R to najniższy punkt, a nie poziom morza), `jasnosc` (mnożnik jasności tego modelu)
@@ -118,6 +118,7 @@ export const PLANETY_LOTU = {
       { wartosc: 'uranSol', etykieta: 'Uran · start przy Ziemi' }],
     // Jasny brzeg czapy, nad chmurą metanu „OPAL 2023 C”. Dalej na północ pierścienie chowają się za horyzontem, tu epsilon stoi 10° nad nim.
     start: [-66, 50.5],
+    zGory: { kat: 82, az: 222, pole: 4200 },
     slonce: [35, 1],
     duzy: true,
     globus: [1800000, 3600000],
