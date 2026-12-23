@@ -19,7 +19,7 @@ import { CIALA_LOTU, KRES, ORBITA, geografia, gestoscPowietrza, grawitacja, osie
 import { SWIATLO_SLONCA } from '../../data/kierunekSwiatlaSlonca.js';
 import { scenaPlanety } from '../../../dema/planeta-seamless/planeta.js';
 import { scenaRegolitu } from '../../../dema/planeta-seamless/scenaRegolitu.js';
-import { okretWOslonie, ustawOslone, uniformyOslony } from '../../../dema/planeta-seamless/oslonaTSL.js';
+import { okretWOslonie, powlokaGlobu, ustawOslone, uniformyOslony } from '../../../dema/planeta-seamless/oslonaTSL.js';
 import { PELNY_PRZELOT, PIKSEL_SLADU, START_PRZELOTU } from '../../../dema/planeta-seamless/przelot.js';
 import { celGruntu, gruntWSkali } from '../../../dema/planeta-seamless/gruntWSkali.js';
 import { KRES_POSWIATY } from '../../../dema/planeta-seamless/nieboGry.js';
@@ -90,6 +90,9 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const obraz = pogoda ? scenaPlanety(pole, null, false, slad, buki, lokalna, zPluskiem(haki, plusk.tafla.kod), true, true,
     dodatek?.glebia ?? cel ?? core.glebiaPlanety(), globus, wspolne) : scenaRegolitu(pole, lokalna, haki, globus, { wspolne, mapyGruntu: k.mapyGruntu, poziom });
   const { oslona } = obraz;
+  // Pełna pokrywa rysuje się na globie własnym materiałem. Wchodzi przed rozgrzewką, więc glob nie kompiluje się dwa razy.
+  const powloka = oslona && !oslonaProfilu.luki && globus.cialo.clouds ? powlokaGlobu(oslonaProfilu, globus.cialo.cloudUniforms.cloudTexture.value) : null;
+  if (powloka) globus.cialo.clouds.material = powloka.mat;
   dodatek?.wepnij(obraz, slad);
   const obiekty = obraz.chmuryLotu?.obiekty ?? NIC;
   // Pierwsza siatka sceny to grunt, u każdej planety. Materiał ma już dodatki planety.
@@ -112,7 +115,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   } else {
     if (oslona && !wspolne) { ustawAtmosfereOkretow(renderer, oslona.widok); await obraz.wczytajMapy(); }
     // Przy starcie pod 145 km glob jest schowany, więc klatki ładowania go nie kompilują.
-    core.warmup.add({ name: k.nazwa + ' — glob', objects: () => [globus.cialo.mesh], ortho: false, phase: 'loading' });
+    core.warmup.add({ name: k.nazwa + ' — glob', objects: () => [globus.cialo.mesh, globus.cialo.clouds].filter(Boolean), ortho: false, phase: 'loading' });
   }
   const grupa = new Group();
   grupa.name = k.nazwa;
@@ -178,7 +181,12 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
         // Chmury okrążają planetę szybciej niż grunt. Pod pełną pokrywą obraca się z nimi także kula, bo też jest chmurą.
         obieg.setFromAxisAngle(OS_PLANETY, -czas / oslonaProfilu.obieg * 2 * Math.PI).premultiply(orientacja);
         globus.cialo.clouds?.quaternion.copy(obieg);
-        if (!oslonaProfilu.luki) globus.cialo.mesh.quaternion.copy(obieg);
+        if (powloka) {
+          globus.cialo.mesh.quaternion.copy(obieg);
+          obieg.invert();
+          powloka.slonce.value.copy(doSlonca).applyQuaternion(obieg);
+          powloka.oko.value.set(x, y, z).applyQuaternion(obieg).divideScalar(k.glob);
+        }
       }
     }
     if (!gotowy) { grupa.visible = false; return; }

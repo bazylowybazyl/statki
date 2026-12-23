@@ -38,7 +38,8 @@ export function ksztaltKopuly(t, los) {
 
 /**
  * Płyty zastygłej lawy: komórki Woronoja z ośmiu sąsiadów. `q` — faza oktawy w komórkach, `wezel` — początek adresu.
- * Zwraca { szczelina: odległość do granicy w komórkach, kier: kierunek od granicy, los: vec4 płyty }.
+ * Zwraca { szczelina: odległość do granicy w komórkach, kier: kierunek od granicy, los: vec3 płyty, srodek i sasiad:
+ * droga do środka płyty i do środka najbliższej sąsiedniej }.
  */
 export function plyty(szum, q, wezel) {
   const c0 = floor(q.sub(0.5)).toVar(), d1 = float(9).toVar(), d2 = float(9).toVar();
@@ -55,5 +56,5 @@ export function plyty(szum, q, wezel) {
     los.assign(mix(los, r, pierwszy));
   }
   const os = o2.sub(o1).toVar(), l = max(0.001, sqrt(dot(os, os))).toVar();
-  return { szczelina: d2.sub(d1).div(l.mul(2)).toVar(), kier: os.div(l).toVar(), los };
+  return { szczelina: d2.sub(d1).div(l.mul(2)).toVar(), kier: os.div(l).toVar(), los, srodek: o1, sasiad: o2 };
 }

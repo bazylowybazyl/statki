@@ -6,7 +6,7 @@ import { HalfFloatType, LinearFilter, Matrix4, Mesh, NodeMaterial, PlaneGeometry
 import * as THREE from 'three/webgpu';
 import {
   Break, Fn, If, Loop, Return, atan, cameraProjectionMatrix, clamp, dot, exp, float, instanceIndex, int, length, log2, max, min, mix,
-  normalize, positionGeometry, screenUV, smoothstep, sqrt, texture, texture3D, textureStore, uint, uniform, uvec2, vec2, vec3, vec4
+  normalize, positionGeometry, positionLocal, screenUV, smoothstep, sqrt, texture, texture3D, textureStore, uint, uniform, uv, uvec2, vec2, vec3, vec4
 } from 'three/tsl';
 import { OSIE } from './pole.js';
 
@@ -78,6 +78,14 @@ export function mglaOslony(o, z0, z1, d, mu, wPokrywie = null) {
 
 const srodekPasa = (o, z) => smoothstep(o.zakres.x, o.zakres.x.add(3), z).mul(smoothstep(o.zakres.y.sub(3), o.zakres.y.add(1), z).oneMinus());
 
+// Jaka część odcinka między wysokościami leży w pokrywie. Prawie poziomy odcinek ma gęstość swojej wysokości.
+const udzialPokrywy = (o, z0, z1, srodek) => {
+  const dol = o.zakres.x.add(1.5), gora = o.zakres.y.sub(1), dz = z1.sub(z0).abs().toVar();
+  const wspolne = clamp(z1, dol, gora).sub(clamp(z0, dol, gora)).abs().div(max(dz, 0.5));
+  // Przez całą grubość pokrywy nie widać już nic.
+  return mix(srodekPasa(o, srodek), wspolne.mul(smoothstep(8, 17, wspolne.mul(dz)).add(1)), smoothstep(0.5, 3, dz));
+};
+
 /** Światło błyskawic w punkcie `p` (km od oka, osie pod kamerą). `zasieg` km: w chmurze i pod nią. */
 const odBlyskow = (o, p, zasieg) => o.blysk.reduce((s, b) => {
   const d = p.sub(b.xyz).div(zasieg).toVar();
@@ -92,7 +100,7 @@ export function okretWOslonie(o, baza, pozycja, addytywny, normalna, farba) {
     const od = o.widok.mul(vec4(pozycja, 0)).xyz.mul(0.001).toVar(), d = length(od).toVar();
     const z = o.oko.add(od.z).add(dot(od.xy, od.xy).div(o.promien.mul(2))).toVar();
     const mu = o.slonce.z.toVar(), srodek = mix(o.oko, z, 0.5);
-    const m = mglaOslony(o, o.oko, z, d, mu, srodekPasa(o, srodek).mul(o.skale.w));
+    const m = mglaOslony(o, o.oko, z, d, mu, udzialPokrywy(o, o.oko, z, srodek).mul(o.skale.w));
     const waga = o.aktywna;
     if (addytywny) kolor.mulAssign(vec4(mix(vec3(1), m.przez, waga), mix(float(1), m.przez.g, waga)));
     else {
@@ -272,8 +280,8 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
     return vec4(positionGeometry.xy, mix(min(1, daleko.z.div(daleko.w)), 0, bliska), 1);
   })();
   mat.fragmentNode = Fn(() => {
-    const uv = screenUV.mul(uvObrazu.xy).toVar(), px = uvObrazu.xy.div(rozmiar).mul(0.75);
-    const wez = (x, y) => texture(obraz, min(uv.add(px.mul(vec2(x, y))), uvObrazu.zw)).level(0);
+    const naObraz = screenUV.mul(uvObrazu.xy).toVar(), px = uvObrazu.xy.div(rozmiar).mul(0.75);
+    const wez = (x, y) => texture(obraz, min(naObraz.add(px.mul(vec2(x, y))), uvObrazu.zw)).level(0);
     return wez(-1, -1).add(wez(1, -1)).add(wez(-1, 1)).add(wez(1, 1)).mul(0.25).mul(waga);
   })();
   const siatka = new Mesh(new PlaneGeometry(2, 2), mat);
@@ -325,6 +333,34 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
     ustawSkale(s) { skala = Math.min(1, Math.max(0.5, s)); },
     zwolnijEkran() { wl = siatka.visible = false; if (obraz.image.width > 1) { obraz.setSize(1, 1); obraz.needsUpdate = true; } } };
 }
+
+// Barwa wierzchu pokrywy z mapy: z bliska w marszu i na globie ten sam wzór.
+const odcienMapy = (m, jasnosc, profil) => mix(vec3(1), m.div(max(jasnosc, 0.05)), profil.barwaMapy).mul(jasnosc.sub(profil.srednia).mul(1.35).add(1));
+
+/**
+ * Pełna pokrywa na modelu orbitalnym: światło jak na jej wierzchu z bliska, więc zmierzch jest tak samo szeroki i miękki,
+ * a przejście w glob nie zmienia jasności. `slonce` to kierunek w osiach powłoki, ustawiany co klatkę.
+ */
+export function powlokaGlobu(profil, mapa) {
+  const o = uniformyOslony(), slonce = w3(), oko = w3();
+  ustawOslone(o, profil, 6052);
+  const mat = new NodeMaterial();
+  mat.name = 'Pokrywa chmur — glob';
+  mat.transparent = true;
+  mat.depthWrite = false;
+  mat.toneMapped = false;
+  mat.lights = false;
+  mat.fragmentNode = Fn(() => {
+    const n = normalize(positionLocal).toVar(), mu = dot(n, slonce).toVar();
+    const m = texture(mapa, uv()).rgb.toVar(), jasnosc = dot(m, vec3(0.299, 0.587, 0.114)).toVar();
+    // Ku brzegowi tarczy widać wyższe, rzadsze piętra: jasność spada, a deseń blednie.
+    const skos = max(0, dot(n, normalize(oko.sub(n)))).toVar(), brzeg = smoothstep(0, 0.55, skos).toVar();
+    const barwa = mix(barwaPokrywySrednia(profil), odcienMapy(m, jasnosc, profil), brzeg.mul(0.6).add(0.4));
+    return vec4(swiatloOslony(o, o.zakres.y, mu).mul(barwa).mul(0.86).mul(brzeg.mul(0.3).add(0.7)), 1);
+  })();
+  return { mat, slonce, oko };
+}
+const barwaPokrywySrednia = profil => mix(vec3(1), vec3(1.14, 0.95, 0.66), profil.barwaMapy);
 
 /** Błyskawice: miejsce i chwila z czasu gry, bez losowania. Zapisuje `o.blysk` w km od oka, w osiach pod kamerą. */
 export function ustawBlyski(o, profil, czas) {

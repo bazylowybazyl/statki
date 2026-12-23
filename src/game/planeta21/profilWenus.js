@@ -23,8 +23,8 @@ const swiatlo = {
 const oslona = {
   dol: 47.5, gora: 66, gestosc: 0.85, relief: 3.4, barwaMapy: 0.8, srednia: 0.71,
   beta: [0.013, 0.027, 0.060], hRo: 14.5, pyl: [0.012, 3.2],
-  grunt: [0.215, 0.105, 0.037], podstawa: [0.70, 0.375, 0.135], wierzch: [0.95, 0.80, 0.56],
-  noc: [0.021, 0.0125, 0.0066], niebo: 3.4, mgla: 0.20, okret: 0.85, obieg: 345600, blyski: [5.5, 1]
+  grunt: [0.215, 0.105, 0.037], podstawa: [0.53, 0.275, 0.096], wierzch: [0.82, 0.675, 0.455],
+  noc: [0.021, 0.0125, 0.0066], niebo: 2.9, mgla: 0.20, okret: 0.85, obieg: 345600, blyski: [5.5, 1]
 };
 
 export const PROFIL_WENUS = {
@@ -35,12 +35,12 @@ export const PROFIL_WENUS = {
     prog: [0.012, 0.062],
     fale: { od: 1, do: 11, rownina: 0.035, wyzyna: 0.30, drobne: 0.34 },
     // Gęste powietrze spala małe meteoryty: najmniejsze kratery mają ok. 1,5 km i są rzadkie. Większe od 7 km są w pomiarze.
-    kratery: [[1, 0.035, 0.03, 1], [2, 0.016, 0.012, 1]],
+    kratery: [[1, 0.035, 0.03, 1]],
     lawa: {
       wagi: [[2, 0.8], [3, 1], [4, 0.5], [5, 0.27], [6, 0.14]],
-      progi: [-0.3, -0.04, 0.2, 0.46], wysokosc: [16, 11, 19, 24], czolo: 0.02,
+      progi: [-0.3, -0.04, 0.2, 0.46], wysokosc: [16, 11, 19, 24], czolo: 0.035,
       faldy: [[1, 0.6], [2, 0.9], [3, 1], [4, 0.7]],
-      kopuly: [[1, 0.10, 0.05, 41], [2, 0.12, 0.05, 53], [3, 0.10, 0.03, 61]]
+      kopuly: [[2, 0.14, 0.05, 53], [3, 0.10, 0.03, 61]]
     }
   },
   swiatlo, oslona,
