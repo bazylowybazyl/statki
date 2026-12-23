@@ -7,7 +7,7 @@ import { saDaneOkretow } from './helpers/aiScena.mjs';
 import { BLOKADA_DOKU, blokadaDoku, blokadaZasilaniaDoku } from '../src/okrety-szkielet/dok/dok.js';
 import { DOK_R01, daneDoku, stanowiskaR01 } from '../src/okrety-szkielet/dok/stanowiska.js';
 import { ukrytaNaStale } from '../src/okrety-szkielet/dok/odbudowa.js';
-import { MAGAZYN, PIERSCIEN, drogaBroni, grupyBroni, nosnik, spisUzbrojenia } from '../src/okrety-szkielet/dok/uzbrojenie.js';
+import { BARKA, MAGAZYN, PIERSCIEN, WymianaBroni, drogaBroni, grupyBroni, miejsceLoza, nosnik, rozkladBarki, spisUzbrojenia } from '../src/okrety-szkielet/dok/uzbrojenie.js';
 import { RODZINY_WIEZ, bronOkretu } from '../src/okrety-szkielet/walka/bronie.js';
 import { wiezeModelu } from '../src/okrety-szkielet/walka/gniazda.js';
 import { POWER_OFF, POWER_ON, powerStateOf } from '../src/game/shipPower.js';
@@ -108,7 +108,7 @@ test('wymiana broni: stara schodzi z gniazda, nowa strzela, a zapis przeżywa re
   const w = S.rozkaz('bron', { gniazda: [i, j], bron: 'special_plasma_gatling' }); assert.ok(w.ok, w.powod);
   let pusta = false, trzyma = false, etapy = new Set();
   S.naKrok = (k) => { const q = k.dok.wymiana; if (!q) return; for (const [n, e] of q.gniazda) { etapy.add(e); if (e > 0) { pusta = S.lustro.gracz.walka.def[n].rodzinaObrazu === null; } } };
-  const czas = S.do(() => { if (t.bron?.trzyma && !trzyma) { trzyma = true; assert.match(S.rozkaz('dok').powod, /Suwnica trzyma broń/); assert.equal(t.faza, 'stoi'); } return !t.bron; }, 60);
+  const czas = S.do(() => { if (t.bron?.trzyma && !trzyma) { trzyma = true; assert.match(S.rozkaz('dok').powod, /Suwnica trzyma broń/); assert.equal(t.faza, 'stoi'); } return !t.bron; }, 90);
   assert.ok(pusta && trzyma && etapy.size === 5); assert.ok(Math.abs(czas - w.czas) < 1.5, `zapowiedź ${w.czas}, trwało ${czas}`);
   for (const ok of [g, S.lustro.gracz]) for (const q of [i, j]) { const d = ok.walka.def[q]; assert.equal(d.bron, 'special_plasma_gatling'); assert.equal(d.rodzinaObrazu, 'plasmaGatling'); assert.equal(ok.walka.bron[q], bronOkretu('special_plasma_gatling')); assert.deepEqual(d.p, F[q].p); }
   assert.equal(F[i].bron, 'special_yamato_cannon', 'model okrętu zostaje fabryczny'); assert.equal(g.walka.zyje[i], 1);
@@ -118,12 +118,26 @@ test('wymiana broni: stara schodzi z gniazda, nowa strzela, a zapis przeżywa re
   sc.ustawWyposazenie({ 'czesc__gniazdo-001': 'mars_valkyrie', nieMa: 'railgun_mk2' }); sc.reset(); sc.krok(); assert.deepEqual(spisUzbrojenia(sc.gracz), {}, 'wpis, który nie pasuje, jest pomijany');
 });
 
-test('magazyn broni: każda broń ma rodzinę z pierścieniem, a droga między gniazdem a ścianą jest ciągła', BEZ, async () => {
+test('magazyn broni i barka: każda wieża ma pierścień, łoża się nie stykają, a droga między gniazdem a łożem jest ciągła i omija kadłub', BEZ, async () => {
   for (const L of Object.values(MAGAZYN)) for (const id of L) { const B = bronOkretu(id); assert.ok(B, id); if (B.rodzina) assert.ok(RODZINY_WIEZ[B.rodzina] && PIERSCIEN[B.rodzina] > 0, id); }
-  const S = await wPorcie('supercapital-tn'), F = wiezeModelu(S.g.d), a = [0, 0, 0], b = [0, 0, 0];
-  for (const w of F) for (let e = 1; e < 4; e++) {
-    drogaBroni(w, e, 1, a); drogaBroni(w, e + 1, 0, b); assert.ok(dl(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-9, `${w.nazwa}: etap ${e} → ${e + 1}`);
-    if (e === 1) { drogaBroni(w, 1, 0, a); assert.ok(dl(a[0] - w.p[0], a[1] - w.p[1], a[2] - w.p[2]) < 1e-9); }
+  for (const [n, r] of [[2, 26], [9, 16], [13, 16], [24, 3], [25, 11]]) {
+    const R = rozkladBarki(n, r), m = []; for (let i = 0; i < n; i++) m.push(miejsceLoza(R, i, [0, 0]));
+    for (let i = 0; i < n; i++) { for (let j = 0; j < i; j++) assert.ok(Math.hypot(m[i][0] - m[j][0], m[i][1] - m[j][1]) > 2 * r * BARKA.loze, `łoża ${i} i ${j}`); assert.ok(Math.abs(m[i][0] - BARKA.przodX * R.skala) + r <= BARKA.pokladX * R.skala / 2 + 1 && Math.abs(m[i][1]) + r <= BARKA.pokladY * R.skala / 2 + 1, 'łoże na pokładzie'); }
+    assert.ok(R.skala <= BARKA.skalaMaks, `barka × ${R.skala}`);
+  }
+  for (const okret of ['atlas', 'supercapital-tn']) {
+    const S = await wPorcie(okret), F = wiezeModelu(S.g.d), a = [0, 0, 0], b = [0, 0, 0], ob = S.g.d.obrys;
+    for (const g of grupyBroni(S.g)) {
+      const id = g.bronie.find((q) => q.id !== g.bron).id, { praca } = WymianaBroni.przygotuj(S.sc, S.g, { gniazda: g.gniazda, bron: id }), K = praca.barka, R = K.R;
+      assert.ok(Math.abs(K.y) - BARKA.polowa * R.skala > K.pol + 20, 'barka obok burty');
+      for (const q of praca.kolejka) {
+        const w = F[q.i], m = miejsceLoza(R, q.odklada, [0, 0]);
+        assert.equal(drogaBroni(w, 1, 0, K, q.odklada, a), 0); assert.ok(dl(a[0] - w.p[0], a[1] - w.p[1], a[2] - w.p[2]) < 1e-9);
+        assert.equal(drogaBroni(w, 2, 1, K, q.odklada, a), 1); assert.ok(dl(a[0] - K.x - m[0], a[1] - K.y - m[1], a[2] - K.z) < 1e-9, 'stara broń staje na wolnym łożu');
+        for (const [e, l, f, l2] of [[1, q.odklada, 2, q.odklada], [3, q.bierze, 4, q.bierze]]) { drogaBroni(w, e, 1, K, l, a); drogaBroni(w, f, 0, K, l2, b); assert.ok(dl(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1e-9, `${w.nazwa}: etap ${e} → ${f}`); }
+        for (let u = .02; u < 1; u += .02) { drogaBroni(w, 2, u, K, q.odklada, a); const M = S.g.d.mapa, c = Math.floor((a[1] - M.y0) / M.cell) * M.W + Math.floor((a[0] - M.x0) / M.cell), luz = Math.max(a[2] - M.top[c], M.bot[c] - a[2]); assert.ok(!(Math.abs(a[1]) < K.pol) || !(luz < 22), `${okret}/${w.nazwa}: broń ${luz} m od kadłuba przy u ${u.toFixed(2)} ${a.map(Math.round)}`); }
+      }
+    }
   }
 });
 

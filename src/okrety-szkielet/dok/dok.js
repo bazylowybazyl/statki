@@ -15,7 +15,7 @@ import { pilnujNapedu, prowadz, przestawiony } from '../naped/tor.js';
 import { rozkazZasilania } from '../naped/zasilanie.js';
 import { NaprawaOkretu, planNaprawy, ZAKRESY_NAPRAWY } from './naprawa.js';
 import { krokPaliwa, stanPaliwa, zapowiedzPaliwa } from './paliwo.js';
-import { DOK_R01, NAJWIEKSZY, doDoku, zDoku } from './stanowiska.js';
+import { DOK_R01, NAJWIEKSZY, WNEKI, doDoku, wneka, zDoku } from './stanowiska.js';
 import { WymianaBroni } from './uzbrojenie.js';
 
 export const DOK = Object.freeze({
@@ -177,10 +177,12 @@ function dysze(t, dt) {
   } else { y.pion = y.bok = y.obrot = 0; t.bylo = [p.vd, p.vb, p.vz, p.vpsi]; }
 }
 
-/** Skąd brygada bierze części: luk w ścianie doku na jej wysokości, w ramie okrętu. */
+/** Skąd brygada bierze części: podajnik w najbliższej wnęce ściany doku (`WNEKI`), w ramie okrętu. */
 export function podajnik(t, g, brygada, wy, o = 0) {
-  const ob = g.d.obrys, n = t.naprawa?.Z.brygady.length ?? 2 * Math.max(1, Math.round(dlugosc(g) / 600)), wz = n / 2, i = brygada % wz, f = (o * .7548776) % 1;
-  wy[0] = ob.x0 + (ob.x1 - ob.x0) * (i + .3 + .4 * f) / wz; wy[1] = (brygada < wz ? 1 : -1) * (DOK_R01.polowa + 40); wy[2] = -60 + 70 * ((o * .5698403) % 1);
+  const ob = g.d.obrys, wz = (t.naprawa?.Z.brygady.length ?? 2 * Math.max(1, Math.round(dlugosc(g) / 600))) / 2, i = brygada % wz, f = (o * .7548776) % 1;
+  // w doku stoi początek modelu, a rama okrętu liczy od środka masy
+  const c = g.d.com, d = DOK_R01.postoj - t.strona * (ob.x0 + (ob.x1 - ob.x0) * (i + .5) / wz + c[0]);
+  wy[0] = t.strona * (DOK_R01.postoj - wneka(d)) - c[0] + (f - .5) * 90; wy[1] = (brygada < wz ? 1 : -1) * WNEKI.u - c[1]; wy[2] = WNEKI.z + 20 * ((o * .5698403) % 1) - c[2];
   return wy;
 }
 
