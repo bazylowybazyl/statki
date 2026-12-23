@@ -174,6 +174,7 @@ export class WiezeObraz {
     this.partie = [];
     this.kadr = new KadrWiez();
     this.gotowe = false;
+    this.wolne = null;                 // wieże poza gniazdami: [{ rodzina, skala, o, P, M, yaw, pitch }]
     this.stat = { wieze: 0, wLocie: 0, maxWsp: 0, wirniki: 0, lod0: 0, lod1: 0, male: 0, pozaKadrem: 0, pominiete: 0 };
     this.wirniki = new Map();          // id okrętu → { kat, w, ost } (Float32Array na wieżę) — rozpędzanie luf obrotowych
     this._tObrazu = NaN;
@@ -285,6 +286,17 @@ export class WiezeObraz {
         this._akcenty = s === 1 || czolo === -1 ? 0 : czolo === 2 ? 1 : Z.mocObwodu(w.p[0], w.o);
         this._instancje(R, w, yaw, pitch, wir && i < wir.kat.length ? wir.kat[i] : 0, ob.ostatniStrzal, i, czasObrazu);
       }
+    }
+    // wieże poza gniazdami: broń na suwnicy, na dronach i na barce doku okrętu (`src/gra/dok/modul.js` podaje je w układzie fizyki)
+    if (this.wolne) for (const w of this.wolne) {
+      let R = this.rodziny.get(w.rodzina);
+      if (!R) continue;
+      _P.set(w.P); _M.set(w.M);
+      if (cam) { const px = this.kadr.piksele(_P, R.promien * w.skala, R.dlugosc * w.skala); if (px < 0) continue; const lod = lodWiezy(px, 0, R.prog); if (lod === 2) continue; if (lod === 1) R = R.daleka; }
+      if (R.n >= POJEMNOSC) continue;
+      R.n++; _P[0] -= pc[0]; _P[1] -= pc[1]; _P[2] -= pc[2];
+      this._liczWsp = true; this._akcenty = 0;      // bez prądu: lampki i paski zapala dopiero gniazdo
+      this._instancje(R, w, w.yaw, w.pitch, 0, null, 0, czasObrazu);
     }
     for (const R of this.partie) R.koniec();
     this.stat.maxWsp = this._maxWsp;      // największa współrzędna przesunięcia w macierzach instancji (float32)

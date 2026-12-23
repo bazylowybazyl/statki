@@ -55,6 +55,9 @@ export const ATLAS_GNIAZDA = Object.freeze({
 export const YAMATO_ATLASA = Object.freeze(['czesc__gniazdo-001', 'czesc__gniazdo-002', 'czesc__gniazdo-053', 'czesc__gniazdo-054',
   'czesc__gniazdo-087', 'czesc__gniazdo-088', 'czesc__gniazdo-113', 'czesc__gniazdo-114']);
 
+/** Wieże okrętu z bronią, którą ma dziś: dok okrętu wymienia ją graczowi (`dok/uzbrojenie.js`), więc lista modelu nie wystarcza. Ta sama długość i kolejność. */
+export const wiezeNaOkrecie = (ok) => ok.walka?.def ?? wiezeModelu(ok.d);
+
 /**
  * Definicje wież modelu `d` (`daneModelu` / wariant — lista obiektów ta sama): tablica { o, nazwa, bron, grupa, rodzina
  * (geometria wylotu), rodzinaObrazu (model wieży w obrazie albo null),

@@ -4,6 +4,7 @@ import { lukBramy21, najblizszaBrama21, sektorBramy21, WLOT_21 } from '../../gam
 import { PLAN_TN } from '../../game/ringStocznia/dzielnice21.js';
 import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { prowadzTor, wygasTor } from '../tor/kadrToru.js';
+import { prowadzDok } from '../dok/stanDoku.js';
 
 export const KADR_RINGU = {
   id: 'kadrRingu', nazwa: 'Kamera w ringu', krotko: 'kamera ringu', tryb: 'naZywo', domyslna: 'auto',
@@ -30,7 +31,9 @@ export function utworzKadrRingu(u, tryb = 'auto') {
     sciana: 0, normalna: 0, bok: 0, polowa: 0,
     w: 0, axis: 0, az: 0, kat: 40, nad: 0, log: 0, logH: 0, start: null, podglad: false,
     // Przejazd torem szybkiego ruchu (`src/gra/tor/kadrToru.js`): stan prowadzenia i pochylenie ramienia razem z torem [°].
-    tor: u.kadrToru ?? null, pochyl: 0
+    tor: u.kadrToru ?? null, pochyl: 0,
+    // Dok okrętu w R01 (`src/gra/dok/stanDoku.js`): kadr przy okręcie w uchwytach.
+    obsluga: u.kadrDoku ?? null
   };
 }
 
@@ -50,6 +53,7 @@ const ZA_RUFA = 3300;
 export function rozpoznajRing(r, x, y, z, kurs) {
   r.sila = r.ciasno = r.skret = r.sciana = 0;
   if (r.tor && prowadzTor(r, x, y, z)) return;
+  if (prowadzDok(r)) return;
   if (r.tryb === 'ujecia' || z > 2700 || z < -2250) return;
   const u = r.u, dx = x - u.srodekRingu.x, dy = y - u.srodekRingu.y;
   const bok = Math.sqrt(dx * dx + dy * dy) - r.promien;

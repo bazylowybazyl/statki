@@ -1,0 +1,76 @@
+// Dok okrętu w PRAWDZIWEJ grze: wlot, uchwyty, naprawa, wymiana broni, paliwo, odlot i zapis po F5. Klawisze i kliki panelu idą tak, jak u gracza.
+//   node scripts/webgpu/dok-gra.mjs [--okret atlas|supercapital-tn|supercapital-mars|jacht-tn] [--rozm 1920x1080] [--out .tmp/dok21/gra-<okret>]
+//     [--sceny start,wlot,uchwyty,naprawa,paliwo,bron,odlot,zapis]   [--dok 0|1] D01 albo D02   [--query …]
+// Zrzut każdej fazy w kadrze gracza i z kilku miejsc wolnej kamery. Raport: czasy faz wobec zapowiedzi, czasy klatek przed dokiem i w pracy, skoki kamery,
+// pipeline'y. Kod wyjścia 1: błąd strony albo konsoli, pipeline zbudowany w klatce, okręt niesprawny po naprawie, zapis zgubiony po F5.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
+
+const args = parseArgs(), okret = args.okret || 'atlas', D = Number(args.dok || 0), out = join(repo, args.out || `.tmp/dok21/gra-${okret}`), [W, H] = String(args.rozm || '1920x1080').split('x').map(Number);
+const SCENY = String(args.sceny || 'start,wlot,uchwyty,naprawa,paliwo,bron,odlot,zapis').split(',');
+mkdirSync(out, { recursive: true });
+const { server, base } = await startVite(5860 + Math.floor(Math.random() * 40));
+const chrome = await startChrome({ width: W, height: H, takt: true }), { cdp } = chrome, logi = await attachLogs(chrome);
+const zamknij = async () => { try { await chrome.close(); } catch { /* */ } try { await server.close(); } catch { /* */ } };
+setTimeout(async () => { console.error('LIMIT CZASU'); await zamknij(); process.exit(3); }, (Number(args.limit) || 900) * 1000).unref();
+const js = async (w, t = 120000) => JSON.parse(await evaluate(cdp, `(async () => { const h = window.__gra; return JSON.stringify((await (async () => { ${w} })()) ?? null); })()`, t));
+const raport = { okret, rozm: [W, H], fazy: {}, klatki: {}, uwagi: [] }; let kod = 0, nr = 0;
+const zle = (t) => { raport.uwagi.push(t); console.log('!! ' + t); kod = 1; };
+const klawisz = (code) => js(`for (const t of ['keydown', 'keyup']) { window.dispatchEvent(new KeyboardEvent(t, { code: '${code}', bubbles: true })); await h.runFrames(2); } return 1`);
+const guzik = (tekst) => js(`const b = [...document.querySelectorAll('#dok-okretu button, #dok-okretu tr[data-bron]')].find((q) => q.textContent.includes(${JSON.stringify(tekst)})); if (!b) return false; b.click(); await h.runFrames(12); return !b.disabled`);
+const stan = () => js(`const s = h.dok.stan(), o = h.dok.obraz(); return { faza: s?.faza ?? null, uchwyt: s?.uchwyt, naprawa: s?.naprawa, paliwo: s?.paliwo, wymiana: s?.wymiana && { zostalo: s.wymiana.zostalo, czas: s.wymiana.czas, g: s.wymiana.gniazda.map((q) => q.slice(0, 3)) }, obraz: o, panel: document.querySelector('#dok-okretu header')?.innerText ?? null, zas: h.wnetrze.fiz.gracz?.shipPower?.state }`);
+async function zrzut(nazwa, pauza = false) {
+  await js('h.ustaw({ pauza: true }); await h.runFrames(2); return 1'); const plik = join(out, `${String(nr++).padStart(2, '0')}-${nazwa}.png`); await screenshotPng(cdp, plik); const s = await stan(); if (!pauza) await js('h.ustaw({ pauza: false }); return 1');
+  console.log(nazwa.padEnd(22), JSON.stringify({ faza: s.faza, uchwyt: s.uchwyt, obraz: s.obraz, panel: s.panel })); return s;
+}
+/** Wolna kamera nad punktem doku: `x` w bok od osi, `y` wzdłuż od środka postoju, `z` w górę. */
+const widok = (az, kat, zoom, x = 0, y = 0, z = 0) => js(`const m = h.dok.miejsca()[${D}], G = h.wnetrze, r = G.okr3d.obrazGracza().rama.pos, c = Math.cos(m.kat), s = Math.sin(m.kat), d = 6000 + ${y};
+  h.kamera({ tryb: 'wolna' }); h.kamera({ az: m.kat * 180 / Math.PI + 90 + ${az}, kat: ${kat}, zoom: ${zoom}, przes: [m.x + c * d + s * ${x} - G.u.X - r[0], m.y + s * d - c * ${x} - G.u.Y - r[1], ${z} - r[2]] }); await h.runFrames(6); return 1`);
+const kadry = async (nazwa, L) => { await js('h.ustaw({ pauza: true }); return 1'); for (const [n, ...w] of L) { await widok(...w); await zrzut(`${nazwa}-${n}`, true); } await js("h.kamera({ tryb: 'zablokowana' }); await h.runFrames(3); h.ustaw({ pauza: false }); return 1"); };
+const czekajNa = async (warunek, limit, co) => { const w = await js(`const t0 = performance.now(); while (performance.now() - t0 < ${limit * 1000}) { await h.runFrames(1); const s = h.dok.stan(); if (${warunek}) return { ok: true, t: (performance.now() - t0) / 1000 }; } return { ok: false }`, (limit + 30) * 1000); if (!w.ok) zle(`${co}: nie doczekał po ${limit} s ${JSON.stringify(await stan()).slice(0, 300)}`); return w; };
+const med = (a, q = .5) => { const b = [...a].sort((x, y) => x - y); return b.length ? +b[Math.min(b.length - 1, Math.floor(b.length * q))].toFixed(2) : null; };
+/** Czas klatki po stronie strony i karty przez `s` sekund. */
+async function pomiar(nazwa, s = 3) {
+  const w = await js(`const C = h.wnetrze.Core3D, a = [], g = [], t0 = performance.now(); while (performance.now() - t0 < ${s * 1000}) { const q = performance.now(); await h.runFrames(1); a.push(performance.now() - q); g.push((C.gpuFrameMs || 0) + (C.gpuComputeMs || 0)); } return { a, g, cpu: h.stats().klatkaMs ?? null }`);
+  raport.klatki[nazwa] = { ile: w.a.length, ms: med(w.a), ms95: med(w.a, .95), gpu: med(w.g), gpu95: med(w.g, .95) }; console.log('klatki ' + nazwa, JSON.stringify(raport.klatki[nazwa]));
+}
+async function otworz(q) {
+  const t0 = Date.now(); await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=duzy&okretGracza=${okret}${q}${args.query ? '&' + args.query : ''}` }); await sleep(1500);
+  for (;;) { const s = await js('return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null').catch(() => null); if (s?.error) throw new Error('strona: ' + s.error); if (s?.ready) break; if (Date.now() - t0 > 420000) throw new Error('strona nie wstała'); await sleep(500); }
+  console.log(`gra gotowa po ${((Date.now() - t0) / 1000).toFixed(0)} s`); await js('await h.runFrames(60); return 1');
+}
+const male = okret === 'jacht-tn', Z = male ? 2.1 : 1;
+try {
+  await otworz('&probaDoku=uszkodzony'); const o = await stan(); console.log(JSON.stringify(o)); if (!o.obraz?.gotowy) { await js('for (let i = 0; i < 600 && !h.dok.obraz()?.gotowy; i++) await h.runFrames(1); return 1'); }
+  if (D) { await js(`await h.dok.ustaw(${D}, 12500); await h.runFrames(30); return 1`); }
+  if (SCENY.includes('start')) { await zrzut('przed-brama'); await pomiar('przed dokiem'); await kadry('pusty-dok', [['z-gory', 30, 52, .34, 0, 200, 0], ['sprzet', 68, 72, .75, -900, 150, 60]]); }
+  await klawisz('KeyI'); await js('await h.runFrames(4); return 1'); if ((await stan()).faza !== 'naprowadza') zle('prośba o dok nie przeszła');
+  const tW = Date.now(); if (SCENY.includes('wlot')) { await sleep(5500); await zrzut('wlot'); }
+  await czekajNa("s?.faza === 'osiada'", 70, 'naprowadzenie'); raport.fazy.wlot = (Date.now() - tW) / 1000;
+  if (SCENY.includes('uchwyty')) { await czekajNa('s.uchwyt > .45', 10, 'uchwyty'); await zrzut('uchwyty-w-ruchu'); }
+  await czekajNa("s?.faza === 'stoi'", 20, 'postój'); await sleep(2500); const s0 = await zrzut('w-doku'); raport.zapowiedz = s0.naprawa; if (s0.zas !== 0) zle('okręt w doku nie jest wyłączony');
+  if (SCENY.includes('uchwyty')) await kadry('uchwyty', [['z-gory', 40, 48, .5 * Z, 0, 0, 0], ['burta', 62, 74, 1.5 * Z, 330 / Z, -120 / Z, 0], ['szczeki', 80, 84, 3.4, male ? 95 : 300, male ? 130 : 520, 10]]);
+  await pomiar('w doku');
+  if (SCENY.includes('naprawa')) {
+    if (!(await guzik('Napraw wszystko'))) zle('nie ma przycisku naprawy'); const tN = Date.now(), zap = s0.naprawa.wszystko.czas; await czekajNa('s.naprawa.trwa', 5, 'naprawa rusza');
+    for (const [n, u] of [['poczatek', .12], ['polowa', .45], ['koniec', .82]]) {
+      await czekajNa(`!s.naprawa.trwa || s.naprawa.postep > ${u}`, 120, 'naprawa ' + n); await zrzut('naprawa-' + n); if (n === 'polowa') { await kadry('naprawa', [['pokład', 35, 58, .95 * Z, 0, 0, 0], ['ramie', 66, 74, 2.6, male ? 60 : 200, 0, 60], ['drony', -40, 60, 1.6, -420, 250, 200]]); await pomiar('naprawa', 4); }
+    }
+    await czekajNa('!s.naprawa.trwa', 160, 'koniec naprawy'); raport.fazy.naprawa = { zapowiedz: zap, trwala: (Date.now() - tN) / 1000 }; await sleep(3000); const s = await zrzut('naprawiony'); if (s.naprawa.zostalo.plyty || s.naprawa.zostalo.belki || s.naprawa.zostalo.wieze) zle('po naprawie zostały braki ' + JSON.stringify(s.naprawa.zostalo)); await kadry('naprawiony', [['z-gory', 40, 48, .5 * Z, 0, 0, 0]]);
+  }
+  if (SCENY.includes('paliwo')) { await guzik('Paliwo'); if (!(await guzik('Do pełna'))) zle('nie ma tankowania'); await czekajNa('s.paliwo.podpiete >= 1', 15, 'przewody'); await sleep(2500); await zrzut('tankowanie'); await kadry('paliwo', [['przewod', 60, 74, 2 * Z, male ? 150 : 420, male ? 190 : 240, 0]]); }
+  if (SCENY.includes('bron')) {
+    await guzik('Uzbrojenie'); await sleep(400); await zrzut('panel-uzbrojenie'); const w = await js(`const G = h.dok.dane().uzbrojenie.grupy, g = G.find((q) => q.bronie.length > 1 && q.zniszczone < q.ile); if (!g) return null; h.dok.akcja('grupa', g.id); h.dok.akcja('bron', g.bronie.find((b) => b.id !== g.bron).id); await h.runFrames(14); return { grupa: g.nazwa, ile: g.ile, nowa: h.dok.wybor.bron }`); console.log('wymiana', JSON.stringify(w));
+    if (w) {
+      await zrzut('panel-wybor'); const P = await js('return h.wnetrze.fiz.gracz.walka.def.map((d) => d.bron)'); if (!(await guzik('Zamień'))) zle('nie ma przycisku zamiany'); const tB = Date.now(); await czekajNa('s.wymiana', 5, 'wymiana rusza'); await czekajNa('s.wymiana?.barka.jest > .75', 12, 'barka'); await zrzut('barka-przyplywa');
+      for (const [n, e, u] of [['zdejmuje', 1, .7], ['na-barke', 2, .6], ['nowa', 3, .55], ['osadza', 4, .5]]) { await czekajNa(`!s.wymiana || s.wymiana.gniazda.some((q) => q[1] === ${e} && q[2] > ${u})`, 40, 'wymiana ' + n); await zrzut('bron-' + n); if (e === 2) await kadry('bron', [['barka', 48, 62, 1.15 * Z, male ? 250 : 420, 0, 120], ['bliska', 70, 72, 2.4, male ? 250 : 480, 100, 170]]); }
+      await pomiar('wymiana broni', 3); await czekajNa('!s.wymiana', 260, 'koniec wymiany'); raport.fazy.bron = { ...w, trwala: (Date.now() - tB) / 1000 }; await sleep(1500); await zrzut('nowa-bron'); const N = await js('return h.wnetrze.fiz.gracz.walka.def.map((d) => d.bron)'); const zm = N.filter((b, i) => b !== P[i]).length; if (!zm) zle('broń się nie zmieniła'); raport.fazy.bron.zmienionych = zm;
+    }
+  }
+  if (SCENY.includes('odlot')) { await czekajNa('!s.paliwo?.trwa && !(s.paliwo?.podpiete > 0)', 80, 'pełny zbiornik'); await klawisz('KeyI'); await czekajNa("s?.faza === 'odpina'", 6, 'odlot'); await sleep(4200); await zrzut('uchwyty-puszczaja'); await czekajNa('!s?.faza', 20, 'oddanie sterów'); await js("window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })); await h.runFrames(300); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' })); return 1"); const s = await zrzut('odlatuje'); if (s.zas !== 2) zle(`po odlocie okręt nie pracuje (${s.zas})`); }
+  const k = await js('const s = h.stats(); return { bledy: s.bledy, sync: s.pipelineSync, nazwy: s.pipelineSyncNazwy }'); raport.koniec = k; if (k.sync) zle(`pipeline'y w biegu: ${k.sync} ${JSON.stringify(k.nazwy).slice(0, 500)}`); for (const b of k.bledy) zle('strona: ' + b.slice(0, 500));
+  if (SCENY.includes('zapis') && raport.fazy.bron?.zmienionych) { const przed = await js('return h.dok.zapis()'); await otworz(''); const po = await js('return { zapis: h.dok.zapis(), bron: h.wnetrze.fiz.gracz.walka.def.map((d) => d.bron) }'); if (JSON.stringify(przed.bron) !== JSON.stringify(po.zapis.bron) || !Object.values(przed.bron).every((b) => po.bron.includes(b))) zle('po F5 okręt ma inną broń: ' + JSON.stringify({ przed, po }).slice(0, 300)); else console.log('zapis po F5: OK', Object.keys(przed.bron).length, 'gniazd'); await zrzut('po-odswiezeniu'); }
+  for (const l of logi.errors().filter((l) => !/favicon/.test(l)).slice(0, 8)) zle('konsola: ' + String(l).slice(0, 500));
+} catch (e) { zle(String(e?.stack || e)); try { await screenshotPng(cdp, join(out, 'blad.png')); } catch { /* */ } }
+writeFileSync(join(out, 'raport.json'), JSON.stringify(raport, null, 1)); console.log(JSON.stringify(raport.fazy), JSON.stringify(raport.klatki)); await zamknij(); console.log(kod ? 'BŁĄD' : 'OK', out); process.exit(kod);

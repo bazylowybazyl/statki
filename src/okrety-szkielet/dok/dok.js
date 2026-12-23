@@ -74,6 +74,7 @@ export function rozkazDoku(sc, nazwa, dane) {
   if (nazwa === 'miejsca') { if (t) zdejmijDok(sc); sc.dok = dane?.length ? utworzDok(dane) : null; return { ok: true }; }
   if (nazwa === 'paliwo') return stanPaliwa(sc, dane);
   if (!t) return odmowa('Brak doku');
+  if (nazwa === 'uszkodz') return uszkodzOkret(sc);
   if (nazwa === 'dok') return t.faza ? odlec(sc, t) : poprosODok(sc, t);
   if (t.faza !== 'stoi') return odmowa('Okręt nie stoi w doku');
   if (nazwa === 'napraw') {
@@ -96,6 +97,20 @@ export function rozkazDoku(sc, nazwa, dane) {
   }
   if (nazwa === 'stopBroni') { t.bron?.przerwij(); return { ok: true }; }
   return odmowa('Nieznany rozkaz doku');
+}
+
+/** Okręt po bitwie, do próby doku i do narzędzi: wybuch w burcie, seria po pokładzie i wieżach, dziury w rufie. Za każdym razem te same. */
+function uszkodzOkret(sc) {
+  const g = sc.gracz, W = sc.wnetrznosci, ob = g?.d.obrys; if (!g || g.zniszczony || sc.dok?.faza) return odmowa('Nie teraz');
+  const L = ob.x1 - ob.x0, M = g.d.mapa, maly = L < 700, k = maly ? .12 : 1, w = W.stan(g);
+  /** Punkt na poszyciu: ułamek długości, ułamek połowy szerokości, w głąb o `gl` m. */
+  const punkt = (u, v, gl) => { const i = Math.round(u * (M.W - 1)); let j = Math.round((v * .5 + .5) * (M.H - 1)); while (M.top[j * M.W + i] <= M.bot[j * M.W + i] && j !== M.H >> 1) j += j < M.H >> 1 ? 1 : -1; return [M.x0 + (i + .5) * M.cell, M.y0 + (j + .5) * M.cell, M.top[j * M.W + i] - gl]; };
+  if (W.wl) for (const [u, v, r] of [[.27, .72, .036], [.44, -.8, .042], [.61, .55, .034], [.70, -.45, .030], [.86, .3, .026]].slice(0, maly ? 2 : 5)) { const p = punkt(u, v, 14); W._impuls(g, w, p[0], p[1], p[2], r * L, 26000 * k, .95 * r * L, 40, 130, 46); }
+  // trafione wieże: co piąta z listy, najwyżej cztery
+  const F = g.walka?.def ?? []; let ile = 0;
+  for (let i = 1; i < F.length && ile < 4; i += Math.max(3, Math.floor(F.length / 5))) { const q = F[i].p; for (let n = 0; n < (maly ? 2 : 5); n++) sc.strzelM('ciezka', q[0] + 3 * (n - 2), q[1], F[i].gora * (Math.abs(q[2]) + 200), 0, 0, -F[i].gora, g); ile++; }
+  for (let i = 0; i < (maly ? 8 : 26); i++) { const p = punkt(.1 + .031 * i, Math.sin(i * 2.4) * .7, 0); sc.strzelM('lekka', p[0], p[1], ob.z1 + 220, 0, 0, -1, g); }
+  return { ok: true };
 }
 
 function poprosODok(sc, t) {

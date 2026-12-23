@@ -43,14 +43,15 @@ function czescNaprawy(n) {
   return c;
 }
 
-const ETAPY = Object.freeze({ jedzie: 'suwnica jedzie nad gniazdo', zdejmuje: 'zdejmuje', odwozi: 'odwozi starą broń', przywozi: 'przywozi nową', osadza: 'osadza' });
+const ETAPY = Object.freeze([['jedzie nad gniazdo', 'lecą do gniazda'], ['zdejmuje starą broń', 'zdejmują starą broń'], ['odkłada ją na barkę', 'odkładają ją na barkę'], ['niesie nową', 'niosą nową'], ['osadza', 'osadzają']]);
 
 function czescUzbrojenia(u, q) {
-  const c = { id: 'uzbrojenie', tytul: 'Uzbrojenie', stan: `${liczba(u.moc)} / ${liczba(u.mocMaks)} MW`, pasek: u.moc / u.mocMaks, wiersze: [], przyciski: [], uwaga: '', grupy: [], bronie: [] };
+  const c = { id: 'uzbrojenie', tytul: 'Uzbrojenie', stan: `pobór ${liczba(u.moc)} MW`, pasek: null, wiersze: [], przyciski: [], uwaga: '', grupy: [], bronie: [] };
   if (u.trwa) {
     c.stan = `${sztuk(u.trwa.zostalo, ['gniazdo', 'gniazda', 'gniazd'])}  ·  ${zegar(u.trwa.czas)}`; c.praca = true; c.pasek = u.trwa.postep;
-    c.wiersze = [['Gniazdo', u.trwa.gniazdo], ['Broń', u.trwa.bron], ['Suwnica', ETAPY[u.trwa.etap] ?? '']];
-    if (u.trwa.zostalo > 1) c.przyciski.push(przycisk('bron.stop', 'Skończ na tym gnieździe'));
+    const T = u.trwa, dr = T.nosnik === 'drony';
+    c.wiersze = [['Nowa broń', T.bron], T.przyplywa ? ['Barka', 'przypływa z nową bronią'] : T.odplywa ? ['Barka', 'odpływa ze starą bronią'] : [dr ? 'Drony' : 'Suwnica', ETAPY[T.etap]?.[dr ? 1 : 0] ?? 'czeka']];
+    if (u.trwa.zostalo > 1) c.przyciski.push(przycisk('bron.stop', 'Skończ na zaczętych'));
     return c;
   }
   c.grupy = u.grupy.map((g) => ({ id: g.id, tekst: g.nazwa, ile: g.ile, wybrana: g.id === q.grupa }));
@@ -62,8 +63,8 @@ function czescUzbrojenia(u, q) {
   const nowa = g.bronie.find((b) => b.id === q.bron);
   if (g.zniszczone) c.uwaga = `${sztuk(g.zniszczone, ['gniazdo jest zniszczone', 'gniazda są zniszczone', 'gniazd jest zniszczonych'])}. Najpierw naprawa.`;
   if (!nowa || nowa.id === g.bron) return c;
-  const ile = q.gniazdo ? 1 : g.ile - g.zniszczone, moc = u.moc + ile * (nowa.moc - (teraz?.moc ?? 0));
-  if (moc > u.mocMaks) { c.uwaga = `Za duży pobór: ${liczba(moc)} z ${liczba(u.mocMaks)} MW`; return c; }
+  const ile = q.gniazdo ? 1 : g.ile - g.zniszczone, moc = ile * (nowa.moc - (teraz?.moc ?? 0));
+  if (Math.abs(moc) >= 1) c.wiersze = [['Pobór po zmianie', `${liczba(u.moc + moc)} MW (${moc > 0 ? '+' : '−'}${liczba(Math.abs(moc))})`]];
   c.przyciski.push(przycisk('bron.zamien', q.gniazdo ? 'Zamień w tym gnieździe' : `Zamień ${sztuk(ile, ['gniazdo', 'gniazda', 'gniazd'])}`, cena(ile * nowa.czas, ile * nowa.koszt), { glowny: true, wylaczony: ile < 1 }));
   if (q.gniazdo) c.przyciski.push(przycisk('bron.cala', 'Cała grupa'));
   return c;
@@ -80,8 +81,7 @@ function czescPaliwa(p) {
 const DROGA = Object.freeze({
   naprowadza: (k) => [['Okręt', `prowadzi dok, ${tekstDrogi(k.odleglosc)}`]],
   osiada: () => [['Uchwyty', 'zamykają się, zasilanie gaśnie']],
-  odpina: () => [['Okręt', 'włącza się, uchwyty zaraz puszczą']],
-  odchodzi: () => [['Okręt', 'wychodzi z doku']]
+  odpina: () => [['Okręt', 'włącza się, uchwyty zaraz puszczą']]
 });
 
 /**
@@ -93,7 +93,7 @@ export function opisDoku(k, q) {
   const odlot = przycisk('dok.dok', 'Odlot', '', { klawisz: 'I' });
   if (!k.faza) return W('dok okrętowy', { wiersze: [['Stanowisko', k.wolne ? 'wolne' : 'zajęte'], ['Okręt', q.okret]],
     wskazowka: k.wStrefie ? '' : `Podleć do bramy, ${tekstDrogi(k.odleglosc)}`, przyciski: k.wStrefie && k.wolne ? [przycisk('dok.dok', 'Poproś o dok', '', { klawisz: 'I' })] : [] });
-  if (k.faza !== 'stoi') return W(k.faza === 'odpina' || k.faza === 'odchodzi' ? 'odlot' : 'dokowanie', { wiersze: DROGA[k.faza](k), przyciski: k.faza === 'naprowadza' || k.faza === 'osiada' ? [przycisk('dok.dok', 'Zrezygnuj', '', { klawisz: 'I' })] : [] });
+  if (k.faza !== 'stoi') return W(k.faza === 'odpina' ? 'odlot' : 'dokowanie', { wiersze: DROGA[k.faza](k), przyciski: k.faza === 'naprowadza' || k.faza === 'osiada' ? [przycisk('dok.dok', 'Zrezygnuj', '', { klawisz: 'I' })] : [] });
   const zajete = !!k.uzbrojenie.trwa;
   const czesci = [czescNaprawy(k.naprawa), czescUzbrojenia(k.uzbrojenie, q), czescPaliwa(k.paliwo)];
   for (const c of czesci) c.otwarta = c.id === q.otwarta;

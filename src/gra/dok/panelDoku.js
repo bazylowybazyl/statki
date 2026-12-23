@@ -4,6 +4,7 @@ const STYL = `
 #dok-okretu{position:fixed;right:14px;top:max(46px,4.3vh);z-index:31;width:min(396px,94vw);max-height:calc(100vh - 92px);display:flex;flex-direction:column;pointer-events:none;box-sizing:border-box;
   background:#07111df4;border:1px solid #879eb455;border-radius:7px;color:#b3c2d4;font:13.5px/1.42 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 @media (min-height:1300px){#dok-okretu{font-size:15.5px;width:462px}}
+#dok-okretu.zapowiedz{right:auto;left:14px;width:min(330px,94vw)}
 #dok-okretu[hidden],body.bez-hud #dok-okretu{display:none}
 body.w-doku #naped-panel{display:none}
 #dok-okretu header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 14px 6px}
@@ -92,7 +93,7 @@ export function utworzPanelDoku(doc, akcja) {
     if (c.bronie?.length) w.append(bronie(c.bronie));
     w.append(z('div', 'uwaga', c.uwaga));
     const d = z('div', 'dzialania'); d.append(...c.przyciski.map(guzik)); w.append(d);
-    s.append(g, w);
+    s.append(g, w); if (c.pasek === null) pasek.remove();
     return { s, pasek };
   }
   el.addEventListener('pointerdown', (e) => e.preventDefault());      // klawisze zostają w grze
@@ -106,7 +107,9 @@ export function utworzPanelDoku(doc, akcja) {
   return {
     el,
     get widoczny() { return !el.hidden; },
-    ustaw(o) {
+    /** `pelny` — okręt stoi w doku; wcześniej to krótka zapowiedź po lewej, żeby nie zasłaniała celów podróży. */
+    ustaw(o, pelny = true) {
+      el.classList.toggle('zapowiedz', !pelny);
       // Pasek idzie co odświeżenie, a reszta tylko po zmianie: przebudowa listy pod kursorem gubiłaby klik.
       const klucz = o ? JSON.stringify(o, (k, v) => (k === 'pasek' ? undefined : v)) : '';
       if (klucz !== bylo) {
