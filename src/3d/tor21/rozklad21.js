@@ -7,8 +7,7 @@
 // CZOŁA MIAST (`opis.czola`) to po kilka wielkich części w osiach krawędzi. Mają własne siatki na każdy poziom, bo w puli każdy egzemplarz
 // płaci za największą część, i własne, dalsze progi.
 //   0 pełny → 1 średni → 2 daleki → wstęga (przęsło wyciągnięte z przekroju; od miejsca, w którym całe przęsło ma na ekranie ~1 px)
-import { PRZESLO_BRAMY, S_OBWODU, STATKI_TORU, STATKI_WIELKIE, Z_TORU, naObwodzie } from '../../game/tor21/trasa21.js';
-import { POLA as POLA_RUCHU, USTEPOWANIE } from '../../game/tor21/ruch21.js';
+import { POLA_RUCHU, PRZESLO_BRAMY, S_OBWODU, STATKI_TORU, STATKI_WIELKIE, USTEPOWANIE, Z_TORU, naObwodzie } from '../../game/tor21/trasa21.js';
 import { WARSTW } from './geometria21.js';
 import { DROGA_OBWODU, MIEJSCE_GRACZA, utworzLuk } from './luk21.js';
 export { PRZESLO_BRAMY, Z_TORU };
