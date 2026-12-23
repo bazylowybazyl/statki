@@ -37,6 +37,7 @@ const KADRY_CIAL = { jupiter: {
   wChmurze: { E: -30, N: -4, wys: 14, kat: 84, az: 90, pole: 3200 },
   // Pod białą strefą: przerwa między pokrywą a piętrem wodorosiarczku, potem nad chmurami wodnymi i w mroku.
   pietro2: { E: -30, N: -4, wys: -14, kat: 82, az: 90, pole: 3200 },
+  strop: { E: -46.5, N: -15.4, wys: -25, kat: 74, az: 20, pole: 5200 },
   pietro3: { E: -30, N: -4, wys: -53, kat: 82, az: 90, pole: 3200 },
   glebia: { E: -30, N: -4, wys: -100, kat: 84, az: 90, pole: 3200 }
 } };

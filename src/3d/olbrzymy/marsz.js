@@ -131,7 +131,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
   // Mgła świeci mocno pod Słońce, gaz prawie równo we wszystkie strony.
   const g = 0.72, faza = zm('float', float((1 - g * g) * 0.32).div(pow(max(float(1 + g * g).sub(cosS.mul(2 * g)), 0.001), 1.5)).add(0.62));
   const fazaGazu = zm('float', cosS.mul(cosS).mul(0.34).add(0.78));
-  const h = float(0).toVar(), etap = float(0).toVar(), tA = float(0).toVar(), mA = float(-1).toVar(), tB = float(0).toVar(), mB = float(-1).toVar(), proby = float(0).toVar(), brzeg = float(0).toVar(), poswiata = vec3(0).toVar(), daleka = vec3(0).toVar();
+  const h = float(0).toVar(), etap = float(0).toVar(), tA = float(0).toVar(), mA = float(-1).toVar(), tB = float(0).toVar(), mB = float(-1).toVar(), proby = float(0).toVar(), brzeg = float(0).toVar(), poswiata = vec3(0).toVar(), daleka = vec3(0).toVar(), podDachem = float(0).toVar(), odChmury = float(0).toVar();
   h.assign(wysokosc(t));
 
   Loop(kroki, () => {
@@ -198,7 +198,10 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
     const swieci = zm('vec3', P.barwaGazu.mul(fazaGazu).add(P.mglaBarwa.mul(faza).sub(P.barwaGazu.mul(fazaGazu)).mul(clamp(G.mgla.div(max(G.rozp.y, 1e-9)), 0, 1))));
     const L = zm('vec3', swieci.mul(barwaSlonca).mul(dz).mul(glab).mul(P.slonce).mul(u.jasnosc));
     poswiata.assign(L);
-    daleka.assign(K.rgb.mul(barwaSlonca).mul(max(sz, 0)).mul(P.slonce).mul(u.jasnosc));
+    // Pod pokrywą dalekie chmury mają jasność jej wnętrza, a nie wierzchu w słońcu.
+    podDachem.assign(odw(smoothstep(spod, max(mix(spod, wierzch, 0.7), spod.add(0.5)), h)));
+    odChmury.assign(s0);
+    daleka.assign(K.rgb.mul(barwaSlonca).mul(mix(max(sz, 0), max(sz.add(0.05), 0).mul(0.35).add(0.05).mul(glab), podDachem)).mul(P.slonce).mul(u.jasnosc));
     const przyrost = zm('vec3', L.mul(odw(exp(G.rozp.negate()))));
     const tau = zm('float', ro.mul(ds)), Tc = zm('float', exp(tau.negate()).mul(odw(muska)));
 
@@ -255,7 +258,8 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
   // Nie dotyczy to mgły na okrętach: ona kończy się przy okręcie i zero wycinało z kadłuba wszystko poniżej linii dna.
   if (!koniec) {
     const naDno = cD.greaterThan(0).and(dD.greaterThan(0)).and(b.lessThan(0)), bezKrokow = t.lessThan(kres.mul(0.995));
-    const nad = zm('float', smoothstep(P.wierzch.x.sub(4), P.wierzch.y.sub(6), h));
+    // Promień, który ślizgał się po spodzie piętra do ostatniego kroku, kończy w tej chmurze, a nie w jasnym gazie pod nią.
+    const nad = zm('float', mix(smoothstep(P.wierzch.x.sub(4), P.wierzch.y.sub(6), h), odw(smoothstep(3, 12, odChmury)), podDachem));
     const w = zm('float', select(naDno, float(1), select(bezKrokow, odw(smoothstep(P.wierzch.y.add(P.kleby.x), P.wierzch.y.add(P.kleby.x).add(12), h)), float(0))));
     // Gęsty gaz dochodzi do własnej poświaty, tak samo jak u sąsiada, któremu kroków starczyło (inaczej na styku jest kreska).
     // Nad pokrywą w tym miejscu są jej dalekie chmury.

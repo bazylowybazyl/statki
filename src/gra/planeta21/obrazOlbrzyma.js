@@ -63,6 +63,8 @@ export async function zbudujObrazOlbrzyma(core, k, okrety, wspolne = null) {
     .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), obrotMapy)));
   const [poczatek, koniec] = sol.globus;
   const opis = obraz.dodajPlanete(k.id, { profil: pole.profil, R: k.R * 0.001, cialo: globus.cialo, przeplyw: PRZEPLYWY[pole.profil.przeplyw] });
+  // Przy starcie w chmurach albo pod przejściem kula jest schowana, więc klatki ładowania jej nie kompilują.
+  core.warmup.add({ name: k.nazwa + ' — glob', objects: () => [globus.cialo.mesh], ortho: false, phase: 'loading' });
   const przy = okrety.fiz.modele?.atlas ? czesciPrzyAtlasie(core, okrety, k, wspolne) : null;
 
   const oko = core.cameraPersp, obrot = new Matrix4(), bazaQ = new Quaternion(), geo = {}, s = { x: 0, y: 0, z: 0 };

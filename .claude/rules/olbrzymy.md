@@ -55,14 +55,16 @@ Profil stroi się na żywo bez zmiany shadera: `__gra.wnetrze.obraz.scena.ustawP
   (`uniformyProfilu`). Pilnuje tego test. Różnica między planetami = nowe pole profilu w `POLA` i `DOMYSLNE`, nigdy warunek na nazwę
   ani stała w grafie. `R` też jest uniformem. Osobny na planetę jest tylko mały wypiek okna, bo woła przepływ tej planety.
 - ZEGAR PASÓW jest jeden. Okno czyta te same tablice pasów i wirów oraz te same uniformy co materiał kuli, więc chmury płyną
-  dokładnie tak jak mapa, także z tempem zależnym od wysokości kamery. Nie licz przesunięcia pasów drugi raz.
+  dokładnie tak jak mapa. Tempo malejące z wysokością kamery (`AtmosferaZTempem` w `src/3d/tempoPasow.js`, wzór: Uran) siedzi już
+  w tym zegarze i okno dostaje je bez dodatkowego kodu. Nie licz przesunięcia pasów drugi raz.
 - OKNO (`okno.js`): dwa kwadraty 1024 × 1024 pod kamerą, bliski ±300 km i daleki po horyzont. Trzymają barwę, wysokość wierzchu,
   pokrycie i cień. Wypiekają się po ruchu kamery, po chwili i po wczytaniu mapy. Cień bliskiego czyta też dalekie, więc bliskie liczy
   się zawsze po dalekim.
 - MARSZ (`marsz.js`): w pustce promień skacze według odległości do najbliższego piętra. Gdy przestrzeli powierzchnię, cofa się na nią
   kilkoma próbami i dalej idzie równym krokiem. Bez tego na chmurach widać poziomice. Liczy się w 35–50% boku ekranu (regulator `plynnosc.js`),
   a promień mijający chmurę o mniej niż piksel dostaje część jej barwy, bo inaczej horyzont idzie schodkami.
-- PROMIEŃ BEZ KROKÓW kończy się w barwie dalekich chmur albo gazu, nigdy na gwiazdach. Mgła na okrętach tego nie robi: zero
+- PROMIEŃ BEZ KROKÓW kończy się w barwie dalekich chmur albo gazu, nigdy na gwiazdach. Ślizgający się po spodzie pokrywy dostaje barwę
+  jej wnętrza, bo gaz pod nią jest dużo jaśniejszy i rysował na stropie linie. Mgła na okrętach tego nie robi: zero
   przepuszczalności wycina z kadłuba wszystko poniżej linii horyzontu.
 - JASNOŚĆ dobieraj parą zdjęć ze sceną i samą kulą (`--para`) przy niskim Słońcu, w południe i prosto z góry. Te trzy przypadki różnią
   się tym, ile szczelin widać, i dobranie tylko jednego prześwietla pozostałe.
@@ -74,6 +76,17 @@ Profil stroi się na żywo bez zmiany shadera: `__gra.wnetrze.obraz.scena.ustawP
 - CIAŁO BEZ GRUNTU: próbnik terenu oddaje dno 10 000 km niżej (`podGazem` w `teren.js`), więc lądowanie, wrak, pociski i kamera nie mają
   osobnych warunków. Nowy kod pyta `bezGruntu(k)`, a w rdzeniu `pole.gaz`, nie o nazwę planety.
 - Olbrzymy z lotem są tylko w układzie dużych planet. Przy dawnych orbitach Jowisz stałby półtora promienia od Słońca.
+
+## Czego silnik jeszcze nie ma
+
+- OŚ OBROTU: scena i `globusLadowania` zakładają biegun w płaszczyźnie gry (+Y sceny), a mapa obraca się tylko w długości. Planeta
+  z wpisem w `src/data/osiePlanet.js` (Uran, Neptun) straciłaby przy lądowaniu nachylenie i nie zgadzałaby się z pierścieniami.
+  Potrzebny jest obrót osi w `obrazOlbrzyma.js` (`transformacja`, `osieGlobu`, `obrot`) i w `doba.js`. Fizyki to nie dotyczy.
+- MODEL PASÓW musi oddawać z `bandArray()` i `vortexArray()` węzeł `uniformArray`, jak `GasGiantModel`. Model lodowy Neptuna
+  (`lodowyOlbrzym.js`) oddaje zwykłe tablice, więc do `PRZEPLYWY` potrzebuje własnego `GasGiantModel` z tych samych danych. Drugiej
+  mapy (wysokich chmur Neptuna) okno nie czyta.
+- PIERŚCIENIE widziane znad chmur i ich cień na chmurach nie były sprawdzane.
+- Bryły wirów, wieże burz, pioruny, zorza, ostrzeżenia i uszkodzenia kadłuba w głębi.
 
 ## Sprawdzenie
 
