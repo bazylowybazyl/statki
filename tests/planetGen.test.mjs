@@ -180,7 +180,7 @@ test('źródła: tylko TSL, bez Math.random, bez odwróconych stałych krawędzi
 });
 
 test('olbrzymy: jeden graf genGas dla wielu planet, dane per obiekt, rodzaje gry bez zmian', () => {
-  assert.deepEqual(Object.keys(PLANET_GRAPH_KEYS), ['surface', 'jupiter', 'saturn', 'clouds', 'atmosphere', 'ringAtmosphere', 'sun', 'sunCorona']);
+  assert.deepEqual(Object.keys(PLANET_GRAPH_KEYS), ['surface', 'jupiter', 'saturn', 'uranus', 'clouds', 'atmosphere', 'ringAtmosphere', 'sun', 'sunCorona']);
   assert.equal(PLANET_MATERIAL_NAMES.genGas, undefined, 'tablica nazw gry zamrożona — genGas z rejestracji');
   const engines = [11, 12].map((seed) => {
     const spec = describePlanet({ type: 'gas', seed });

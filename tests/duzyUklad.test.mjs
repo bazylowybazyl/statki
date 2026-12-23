@@ -2,7 +2,7 @@
 // a obraz, trasy, radar i pas czytają te same promienie.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CIALA_DUZE, PRZELACZNIK_UKLADU, PRZERWA, SKALA_DUZEGO_UKLADU, najmniejszaSkala, zasiegCiala, zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
+import { CIALA_DUZE, PRZELACZNIK_UKLADU, PRZERWA, SKALA_DUZEGO_UKLADU, ksiezyceDuze, najmniejszaSkala, zasiegCiala, zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
 import { ustawGruboscPasa } from '../src/game/beltVolume.js';
 import { zbudujUklad, miejsceStartu, ZIARNO_STARTU } from '../src/gra/mapaUkladu.js';
 import { kuleSwiata, wlotWCialo } from '../src/gra/cialaNiebieskie.js';
@@ -13,6 +13,7 @@ import { createBeltWorld } from '../src/game/beltWorld.js';
 import { utworzUklad } from '../src/gra/uklad.js';
 import { utworzRejestr } from '../src/gra/przelaczniki.js';
 import { podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni, PODEJSCIE_ZIEMI } from '../src/gra/stocznia/stanStoczni.js';
+import { osPlanety } from '../src/data/osiePlanet.js';
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { punktOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 
@@ -32,6 +33,20 @@ test('duży układ: żadna para stref nie nachodzi — 400 ziaren, Słońce, pla
   }
 });
 
+test('duży układ: księżyce Urana krążą za pierścieniami w płaszczyźnie jego równika, a skala układu zostaje ×60', () => {
+  assert.equal(SKALA_DUZEGO_UKLADU, 60);
+  for (const seed of [0, 7, 424242, ZIARNO_STARTU]) {
+    const u = zbudujDuzyUklad(seed), p = u.planets.find((q) => q.id === 'uranus'), os = osPlanety('uranus', u.SUN.x - p.x, p.y - u.SUN.y);
+    assert.equal(p.ksiezyce.length, 5);
+    for (const k of p.ksiezyce) {
+      const d = [k.x - p.x, p.y - k.y, k.z], r = Math.hypot(...d);
+      assert.ok(Math.abs(r - k.orbita) < 1 && r - k.R > 2.06 * p.ladowanie.R, k.id);          // pierścień epsilon kończy się na 2,01 R
+      assert.ok(Math.abs(d[0] * os[0] + d[1] * os[1] + d[2] * os[2]) < 1, `${k.id} poza równikiem`);
+      assert.ok(Math.abs(Math.hypot(d[0], d[1]) - k.rzut) < 1 && Math.abs(k.z) > p.ladowanie.strefa, k.id);
+    }
+  }
+});
+
 test('duży układ: skala to najmniejszy mnożnik, przy którym pierścienie zajęte przez ciała są rozłączne', () => {
   assert.equal(SKALA_DUZEGO_UKLADU, Math.ceil(najmniejszaSkala()));
   const u = zbudujDuzyUklad(1), planety = u.planets.filter((p) => p.id !== 'luna');
@@ -45,6 +60,12 @@ test('duży układ: skala to najmniejszy mnożnik, przy którym pierścienie zaj
   }
   // o jeden mniejszy mnożnik już by nie wystarczył
   assert.ok(najciasniej - PRZERWA < 10 * u.auInWorldUnits / SKALA_DUZEGO_UKLADU);
+});
+
+test('duży układ: księżyce Neptuna krążą za jego pierścieniami, a skala orbit zostaje ×60', () => {
+  assert.equal(SKALA_DUZEGO_UKLADU, 60);
+  const N = CIALA_DUZE.neptune, adams = 62932 / 24764;
+  for (const k of ksiezyceDuze('neptune')) assert.ok(k.orbita - k.strefa > adams * N.R, `${k.id}: ${(k.orbita / N.R).toFixed(2)} R`);
 });
 
 test('duży układ: prawdziwe promienie ciał skalistych, olbrzymy większe od Ziemi, lądowanie na każdym ciele z terenem', () => {

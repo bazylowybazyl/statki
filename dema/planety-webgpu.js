@@ -25,7 +25,7 @@ import { BloomGry } from '../src/3d/tsl/postGry.js';
 import { acesGry, linearDoSrgb } from '../src/3d/tsl/kolorGry.js';
 import { BLOOM_DEFAULTS } from '../src/3d/bloomConfig.js';
 import {
-  createJupiterSurfaceMaterial, createSaturnSurfaceMaterial, createPlanetAtmosphereMaterial, createPlanetCloudMaterial, createPlanetSurfaceMaterial,
+  createJupiterSurfaceMaterial, createSaturnSurfaceMaterial, createUranusSurfaceMaterial, createPlanetAtmosphereMaterial, createPlanetCloudMaterial, createPlanetSurfaceMaterial,
   createRingAtmosphereMaterial
 } from '../src/3d/planet3d.assets.tsl.js';
 import { createEarthBiteMesh, earthBiteUniforms, earthBiteVector } from '../src/3d/earthBite3D.js';
@@ -34,6 +34,11 @@ import { EARTH_BITE } from '../src/data/earthBite.js';
 import { JUPITER_ATM_TUNE, JUPITER_VORTICES, JupiterAtmosphere } from '../src/3d/jupiterAtmosphere.js';
 import { SATURN_ATM_TUNE, SaturnAtmosphere } from '../src/3d/saturnAtmosphere.js';
 import { SATURN_ATMOSPHERE } from '../src/data/saturnAtmosphere.js';
+import { AtmosferaNeptuna, NEPTUN } from '../src/3d/neptunAtmosfera.js';
+import { NEPTUN_ATMOSFERA } from '../src/data/neptunAtmosfera.js';
+import { createLodowyMaterial } from '../src/3d/lodowyOlbrzym.tsl.js';
+import { URAN_ATM_TUNE, UranAtmosfera } from '../src/3d/uranAtmosfera.js';
+import { URAN_ATMOSFERA } from '../src/data/uranAtmosfera.js';
 import { createMoonSurfaceMaterial, setMoonSunDirection, setMoonSunLight } from '../src/3d/moonSurface.tsl.js';
 import { MOON_MAPS, PLANET_MAPS, SMALL_BODY_MAPS } from '../src/3d/planetMaps.js';
 import { SMALL_BODY_SEGMENTS, displaceSmallBodyGeometry, loadSmallBodyShape } from '../src/3d/smallBodyShape.js';
@@ -72,7 +77,9 @@ const OLD_PLANET_MAPS = Object.freeze({
   mercury: { day: 'assets/planety/solar/mercury/mercury_color.jpg' },
   venus: { day: 'assets/planety/solar/venus/venus_color.jpg' },
   jupiter: { day: 'assets/planety/solar/jupiter/jupiter_color.jpg' },
-  saturn: { day: 'assets/planety/solar/saturn/saturn_color.jpg' }
+  saturn: { day: 'assets/planety/solar/saturn/saturn_color.jpg' },
+  neptune: { day: 'assets/planety/solar/neptune/neptune_color.jpg' },
+  uranus: { day: 'assets/planety/solar/uranus/uranus_color.jpg' }
 });
 const OLD_MOON_MAPS = Object.freeze({
   moon: { day: 'assets/planety/images/moonmap.jpg', bump: 'assets/planety/images/moonbump.jpg', bumpScale: 0.07 },
@@ -144,6 +151,17 @@ const BODIES = [
       [89.2, 0, 'wir polarny płn.'], [SATURN_ATMOSPHERE.storm.headLat, SATURN_ATMOSPHERE.storm.headU - 180, 'głowa burzy 2010–2011'],
       ...SATURN_ATMOSPHERE.vortices.slice(0, 2).map((v) => [v.lat, v.u - 180, v.id]),
       [SATURN_ATMOSPHERE.ribbon.lat, 0, 'fala wstęgowa 42° N'], [0, 0, 'dżet równikowy'], [-89.2, 0, 'wir polarny płd.']] },
+  { id: 'neptune', name: 'Neptun', kind: 'planet', ring: false, script: 'neptun.py (+ neptunAtmosfera.js w grze)',
+    src: 'NASA/JPL Voyager 2 (barwa, wiatry, obiekty), NASA/ESA Hubble OPAL (pasy)',
+    info: 'Głęboki błękit zdjęć Voyagera 2. Wysokie białe chmury metanu są osobną warstwą i rzucają cień na główne piętro.',
+    sites: [...NEPTUN_ATMOSFERA.wiry.map((w) => [w.lat, w.u - 180, w.id]), [27, 0, 'smugi północne'], [-70, 0, 'chmury przy biegunie'], [-89, 0, 'biegun płd.']] },
+  { id: 'uranus', name: 'Uran', kind: 'planet', ring: false, script: 'uran.py (+ uranAtmosfera.js w grze)',
+    src: 'NASA/ESA Hubble OPAL 2021–2024 (jasność i barwa pasów); wiatry Sromovsky 2015',
+    info: 'Jasność pasów i czapy z map Hubble’a, chmury metanu w miejscach z tych samych map, ciemne plamy z jasnym towarzyszem, ' +
+      'pole drobnych chmur czapy płn. Na równiku wiatr wieje pod obrót (−40 m/s), przy 56° N 260 m/s, czapa obraca się jak ciało ' +
+      'sztywne. Detal drobniejszy niż mapa dokłada shader. W grze oś leży na boku (98°).',
+    sites: [[88, 0, 'biegun płn.'], ...URAN_ATMOSFERA.vortices.map((v) => [v.lat, v.u - 180, v.id]),
+      ...URAN_ATMOSFERA.clouds.slice(0, 3).map((c) => [c.lat, c.u - 180, `chmura ${c.id}`]), [-4.5, 0, 'fala girlandowa']] },
   { id: 'moon', name: 'Luna', kind: 'moon', script: 'ksiezyce.py --cialo luna', halo: 0x9ebbe0,
     src: 'NASA SVS CGI Moon Kit (LROC WAC, LOLA)',
     info: 'Terra Nova, węzeł bez wydobycia: aneks stoczni w Mare Imbrium (5 suchych doków z kadłubami), 3 depoty ' +
@@ -219,6 +237,8 @@ function planetSurfaceTune(id, maps) {
   if (id === 'earth') Object.assign(t, { bright: 1.2, spec: 1.2, sunInt: 1.0, bloom: 0.78, haze: 1.0 });
   if (id === 'jupiter') Object.assign(t, { sunInt: 0.92, bright: 0.92, bloom: 0.05 });
   if (id === 'saturn') Object.assign(t, { sunInt: 0.95, bright: 0.94 });
+  if (id === 'neptune') Object.assign(t, { sunInt: 1.0, bright: 0.96 });
+  if (id === 'uranus') Object.assign(t, { sunInt: 1.0, bright: 0.96 });
   if (id === 'mars') Object.assign(t, { sunInt: 1.04, bright: 0.95, bloom: 0.4, haze: 0.32, hazeColor: [0.9, 0.62, 0.42], hazeBeta: [0.14, 0.10, 0.07] });
   if (id === 'mercury') Object.assign(t, { sunInt: 1.04, bright: 0.95 });
   if (id === 'venus') Object.assign(t, { sunInt: 0.98, bright: 0.93, haze: 0.85, hazeColor: [1.0, 0.82, 0.5], hazeBeta: [0.07, 0.11, 0.16] });
@@ -235,7 +255,9 @@ const RING_ATM = {
 const SHELL_ATM = {
   mercury: { color: [0.6, 0.6, 0.6], sunset: [0.8, 0.7, 0.6], power: 10.0 },
   venus: { color: [0.9, 0.7, 0.2], sunset: [1.2, 0.5, 0.1], power: 6.0 },
-  saturn: { color: [0.8, 0.7, 0.5], sunset: [1.0, 0.5, 0.2], power: 5.0 }
+  saturn: { color: [0.8, 0.7, 0.5], sunset: [1.0, 0.5, 0.2], power: 5.0 },
+  neptune: { color: [0.2, 0.3, 0.9], sunset: [0.7, 0.2, 1.2], power: 4.0 },
+  uranus: { color: [0.4, 0.7, 0.8], sunset: [0.8, 0.8, 1.0], power: 4.0 }
 };
 const HALO_DEFAULTS = { sizeMul: 0.985, coefMul: 1.08, coefAdd: 0.12, powerMul: 1.0, powerAdd: 1.5 };
 const MOON_HALO = { size: 1.075, coef: 0.52, power: 9.5, sunMul: 0.62 };
@@ -388,9 +410,14 @@ async function buildBody(id, old) {
       body.jup = new JupiterAtmosphere({ uniforms: U, group: { scale: { x: RING_PLANET_WORLD_RADII.jupiter } } }, day);
     } else if (id === 'saturn' && maps.atmosphere) {
       body.jup = new SaturnAtmosphere({ uniforms: U, isRingAnchored: false }, day);
+    } else if (id === 'uranus' && maps.atmosphere) {
+      body.jup = new UranAtmosfera({ uniforms: U }, day);
     }
     const geo = new THREE.SphereGeometry(1, 256, 128);
-    const surf = body.jup ? (id === 'saturn' ? createSaturnSurfaceMaterial : createJupiterSurfaceMaterial) : createPlanetSurfaceMaterial;
+    if (id === 'neptune' && maps.wysokieChmury) {
+      body.jup = new AtmosferaNeptuna({ uniforms: U, group }, day, await loadTex(maps.wysokieChmury, false));
+    }
+    const surf = body.jup ? ({ saturn: createSaturnSurfaceMaterial, uranus: createUranusSurfaceMaterial, neptune: createLodowyMaterial }[id] || createJupiterSurfaceMaterial) : createPlanetSurfaceMaterial;
     body.mesh = new THREE.Mesh(geo, surf(U));
     group.add(body.mesh);
     if (!old && maps.pit) {
@@ -928,7 +955,7 @@ window.__planety = {
   ready: () => !!S.current && S.loading === 0,
   // promień kątowy otworu gryzu (rad, średnio po obwodzie) — kadry z bliska w scripts/webgpu/gryz-demo.mjs
   biteScale: () => { let s = 0; for (let i = 0; i < 64; i++) s += earthBiteRimAngle(i / 64 * Math.PI * 2, EARTH_BITE, BITE_B); return s / 64; },
-  tune: { jupiter: JUPITER_ATM_TUNE, saturn: SATURN_ATM_TUNE }
+  tune: { jupiter: JUPITER_ATM_TUNE, saturn: SATURN_ATM_TUNE, uranus: URAN_ATM_TUNE, neptune: NEPTUN.nastawy }
 };
 
 if (MOON_MAPS.moon && !MOON_MAPS.moon.night) showError('planetMaps.js wczytało STARE mapy (localStorage sc_planet_maps = "stare") — przycisk NOWE pokaże też dawne mapy.');

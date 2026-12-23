@@ -259,6 +259,65 @@ też Jowisza — jego API i WGSL bez zmian), model Saturna `src/3d/saturnAtmosph
 - Demo: `dema/planety-webgpu.html?cialo=saturn` (miejsca: sześciokąt, wir polarny, głowa burzy, anticyklon, owal,
   fala wstęgowa, dżet równikowy, wir płd.; suwak „Tempo atmosfery”; NOWE / STARE).
 
+## Neptun: mapa, wysokie chmury i ruch (2026-12-23)
+
+Globalnej mapy Neptuna w dobrej jakości nikt nie wydał: Voyager 2 sfotografował planetę w 1989 z przelotu, Hubble widzi pół stopnia na
+piksel. `scripts/planety/neptun.py` SKŁADA więc dwie mapy 8192 × 4096 (`public/assets/planety/solar/neptune/`): główne piętro
+(`neptune_hf_color.jpg`) i krycie wysokich chmur metanu (`neptune_hf_chmury.jpg`, szary, liniowo).
+
+**Dane** (`.tmp/neptun-dane/`, poza repo):
+
+| Plik | Źródło | Licencja |
+|---|---|---|
+| `opal_2015a.tif`, `opal_2018a.tif` | Hubble OPAL (A. Simon, NASA GSFC), `archive.stsci.edu/hlsps/opal/cycle22/neptune/` i `cycle25/neptune/`, `hlsp_opal_hst_wfc3-uvis_neptune-<rok>_f467m-f547m-f657n_v1_globalmap.tif`, doi:10.17909/T9G593 | dane publiczne (NASA/ESA HST) |
+| `opal_2015a_845.tif`, `opal_2018a_845.tif` | jw., `…_f845m_v1_globalmap.tif` (w tym filtrze widać tylko wysokie chmury) | jw. |
+| `PIA01492.jpg`, `PIA00046`, `PIA00052`, `PIA00058`, `PIA01142` | Voyager 2, NASA/JPL, `images-assets.nasa.gov/image/<numer>/<numer>~orig.jpg`: wzór barwy i układu chmur, nie wchodzą do mapy | domena publiczna (NASA/JPL) |
+
+- PASY: jasność z mediany wierszy OPAL, barwa z palety. Głęboki błękit jest z obrobionych zdjęć Voyagera. Prawdziwa planeta jest
+  bledsza, zbliżona do Urana (Irwin i in. 2024). Wybór czeka na słowo użytkownika.
+- OBIEKTY z `src/data/neptunAtmosfera.js` (jedno źródło z grą): Wielka Ciemna Plama 22° S z chmurami na południowym brzegu, hakiem
+  i bladą wstęgą na wschodzie, Mała Ciemna Plama 54° S z jasnym środkiem, Skuter 42° S, 42 długie smugi. Każda smuga to
+  wiązka czterech pasm z włókien o trzech skalach. Drobne włókna mają gęstość z OPAL F845M.
+- WYSOKIE CHMURY: włókna, welon dookoła nich i gęstość liczone w `wstega`. Dwaj krytycy (Fable, Astra 6.3, 2026-12-23) odrzucili pierwszą
+  wersję: proste, równoległe włókna o ostrych końcach czytały się jak suchy pędzel, a jednakowy drobny szum piętra jak fale na wodzie.
+- WIATR: Sromovsky i in. 1993 (Icarus 105, 110), dopasowanie do chmur Voyagera, −398 m/s na równiku.
+- RUCH I OBRAZ: graf 'lodowy' (`src/3d/lodowyOlbrzym*.js`), reguła `planety`, „LODOWE OLBRZYMY”.
+- Wypiek: `--szer 8192 --do-gry` (ok. 3 min na 10 procesach), podgląd 4096 ok. 40 s. Przepływ zapamiętuje
+  `.tmp/planety/neptun/przeplyw-11.npz`: po zmianie `adwekcja` albo wiatru skasuj ten plik.
+- Zrzuty: `node scripts/webgpu/lodowe-demo.mjs [--tylko tarcza,wcp,…]`.
+
+## Uran: mapa i żywa atmosfera (2026-12-23)
+
+Zlecenie: planeta klasy AAA w skali dużego układu, spokojna i gładka, ale nie pusta. Zastępuje nieruchomą mapę 2048 × 1024.
+
+**Dane** (`.tmp/uran-dane/`, poza repo):
+
+| Plik | Źródło | Licencja |
+|---|---|---|
+| `<rok>_<filtr>.fits` (2021a, 2022a, 2023a, 2024a; F467M, F547M, F657N, F845M) | Hubble OPAL (A. Simon, NASA GSFC), MAST HLSP `hlsp_opal_hst_wfc3-uvis_uranus-<rok>_<filtr>_v1_globalmap.fits`, cykle 29–32, doi:10.17909/T9G593 | dane publiczne (NASA/ESA HST) |
+| profil wiatru (liczby w `src/data/uranAtmosfera.js`) | Sromovsky i in. 2015, Icarus 258, 192, tabela 7 (arXiv:1512.05009) | liczby z publikacji, z podaniem źródła |
+
+`scripts/planety/uran.py` (8192 × 4096 ok. 3 min na 6 procesach, podgląd 2048 ok. 35 s):
+- BARWA I JASNOŚĆ PASÓW to mediana wierszy OPAL z czterech lat, trzy filtry jako czerwień, zieleń i błękit. W danych czapa jest w czerwieni
+  jaśniejsza od równika o ok. 65%, w zieleni o 12%, a w błękicie wcale, więc czapa jest bielsza, nie tylko jaśniejsza. Kontrast
+  zieleni jest podbity 1,2×, ciemny kołnierz 38° N i pas 8° N pogłębione.
+- NIE Z DANYCH: na południe od 6° S (od lat 2010. niewidoczne z Ziemi). Jasny kołnierz 45° S i pasy wokół bieguna są za
+  Voyagerem 2 i Hubble'em sprzed 2007 r.
+- OBIEKTY: dziesięć jasnych chmur metanu w miejscach zmierzonych na mapach OPAL (F845M, FQ727N), dwie ciemne plamy z jasnym
+  towarzyszem, „Berg” 35° S, fala girlandowa 4,5° S i wstęga 6° S, pole drobnych chmur czapy od 55° N.
+
+**Atmosfera**: wspólny silnik pasów, model `src/3d/uranAtmosfera.js` (rodzaj grafu `'uranus'`). Na równiku wiatr −40 m/s (pod obrót),
+szczyt 260 m/s przy 56° N. Czapa płn. od 63° obraca się jak ciało sztywne (zmierzone 4,08°/h);
+jądro w danych ma 46°, bo silnik trzyma sztywność tylko do 0,6 jądra, a mniejsze ścinało chmury przy jej brzegu. Trzy rzeczy wspólne z Neptunem:
+- `src/3d/detalPasow.tsl.js`: detal drobniejszy niż mapa. Silnik pasów próbkuje mapę przez pośrednika, który w tym samym, cofniętym
+  z wiatrem miejscu dokłada cztery poziomy szumu 3D i rzeźbę chmur od Słońca, więc detal płynie z chmurami, a silnik zostaje bez zmian. UV liczy się
+  z kierunku na kuli, nie z siatki, bo biegun jest zwrócony do gracza.
+- `src/3d/tempoPasow.js`: tempo maleje z wysokością kamery. Przyspieszenie 1300× daje w skali gry ponad 100 km/s, dobre z orbity,
+  a nad samymi chmurami nie do oglądania.
+- `src/data/osiePlanet.js` i `src/3d/osPlanety.js`: prawdziwa oś obrotu i jej kierunek względem Słońca.
+
+Strojenie: `window.UranAtmTune`. Obraz w grze: `node scripts/webgpu/pasy-gra.mjs --cialo uranus`. Test: `tests/uranAtmosfera.test.mjs`.
+
 ## Księżyce: rola w ekonomii na mapie (2026-10-08)
 
 Prośba użytkownika: ciała mają pokazywać, czym się zajmują w ekonomii (src/data/systemMap.js, resources.js,
