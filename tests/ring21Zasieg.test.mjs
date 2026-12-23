@@ -161,7 +161,7 @@ test('Ring 21: przebudowa miasta w porcjach równa przebudowie naraz; w trakcie 
     };
     return { P, o, ustaw };
   };
-  const RUCHOME = /:(Auta|Kolej|Kolej-LOD|Piesi|Odbicia|Taksowka|Kurier|Omnibus)$/;
+  const RUCHOME = /:(Auta|Kolej|Kolej-LOD|Piesi|Styk|Odbicia|Taksowka|Kurier|Omnibus)$/;
   const stale = P => P.miasto.siatki.filter(m => m.geometry.isInstancedBufferGeometry && !RUCHOME.test(m.name));
   // Stan siatek stałych: licznik instancji, położenie siatki, wersja bufora (rośnie przy zleceniu wysyłki na kartę)
   // i zapisana część tablicy. Karta widzi tablicę dopiero po wysyłce — w trakcie przebudowy liczy się wersja.

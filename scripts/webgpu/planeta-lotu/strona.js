@@ -6,7 +6,8 @@ import { Core3D } from '../../../src/3d/core3d.js';
 import '../../../src/3d/planet3d.assets.js';
 import { ustawTrybCieniCial3D } from '../../../src/3d/sunShadowMask.js';
 import { SimClock } from '../../../src/game/simClock.js';
-import { PLANETY_LOTU, ukladZLotem } from '../../../src/gra/planeta21/planetyLotu.js';
+import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad } from '../../../src/gra/planeta21/planetyLotu.js';
+import { zbudujDuzyUklad } from '../../../src/gra/duzyUklad.js';
 import { zbudujObraz } from '../../../src/gra/planeta21/obraz.js';
 import { dodajPlanete, ustawKamerePlanety } from '../../../src/gra/planeta21/modul.js';
 import { zbudujUklad } from '../../../src/gra/mapaUkladu.js';
@@ -29,12 +30,23 @@ async function start() {
   const canvas = document.querySelector('canvas');
   // `orbita` to Planeta 21: nie ma jej w tabeli ani wśród planet układu, gra dokłada ją osobno.
   const tryb = args.get('planeta21') || 'mars', p21 = tryb === 'orbita';
-  const uklad = p21 ? zbudujUklad(20261213, { orbity: 1 }) : ukladZLotem(20261213, 10, tryb);
+  const uklad = p21 ? zbudujUklad(20261213, { orbity: 1 }) : tylkoDuzyUklad(tryb) ? zbudujDuzyUklad(20261213, tryb) : ukladZLotem(20261213, 10, tryb);
   if (!uklad) throw new Error('Nieznana planeta: ' + tryb);
   if (p21) dodajPlanete(uklad, describePlanet({ type: 'terran', seed: 21 }).rKm * 1000, tryb);
-  const k = uklad.ladowanie ?? uklad.planeta21, cialo = uklad.planets.filter(p => p.id === k.id), wyglad = PLANETY_LOTU[k.id]?.wyglad;
-  if (wyglad) k.wyglad = args.get(wyglad.id) ?? wyglad.domyslna;
-  uklad.planets.splice(0, Infinity, ...cialo);
+  const k = uklad.ladowanie ?? uklad.planeta21, cialo = uklad.planets.find(p => p.id === k.id) ?? k, wyglad = PLANETY_LOTU[k.id]?.wyglad;
+  if (wyglad) ustawWyglad(k, args.get(wyglad.id) ?? wyglad.domyslna);
+  // `?slonce=duzy` — Słońce tak, jak stoi w domyślnym układzie dużych planet; liczba — kąt [°] wokół planety.
+  if (args.has('slonce')) {
+    const s = args.get('slonce'), D = Math.PI / 180;
+    let x = Math.cos(s * D) * 4e7, y = Math.sin(s * D) * 4e7;
+    if (s === 'duzy') {
+      const { zbudujDuzyUklad } = await import('../../../src/gra/duzyUklad.js');
+      const d = zbudujDuzyUklad(undefined, tryb), c = d.planets.find(p => p.id === k.id);
+      x = d.SUN.x - c.x; y = d.SUN.y - c.y;
+    }
+    uklad.SUN.x = cialo.x + x; uklad.SUN.y = cialo.y + y;
+  }
+  uklad.planets.splice(0, Infinity, ...p21 ? [] : [cialo]);
   const u = utworzUklad(k.x, -k.y), stan = utworzStanRenderu(uklad), kule = kuleSwiata(uklad);
   const kam = utworzKamere(innerWidth, innerHeight, { farMax: Math.max(KAMERA_GRY.farMax * uklad.skalaOrbit, p21 ? uklad.worldSize + 2 * k.R : 0), zoomMin: innerHeight / (3.4 * k.R) });
   const pozycja = [0, 0, k.R + 1e6], m = new Float64Array(9), o = [0, 0, 0];

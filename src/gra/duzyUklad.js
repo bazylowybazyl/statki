@@ -13,7 +13,7 @@
 // ============================================================
 import { zbudujUklad, SKALA_UKLADU_DOMYSLNA } from './mapaUkladu.js';
 import { CIALA_LOTU, KRES, ORBITA } from '../game/planeta21/uklad.js';
-import { PLANETY_LOTU, KAT_LUNY } from './planeta21/planetyLotu.js';
+import { PLANETY_LOTU, KAT_LUNY, ustawDobe } from './planeta21/planetyLotu.js';
 import { NAZWY_CIAL } from './naped/kule.js';
 import { SYSTEM_MAP_MOONS } from '../data/systemMap.js';
 import { ATMOSFERY_PLANET } from '../data/atmosferyPlanet.js';
@@ -24,6 +24,8 @@ import { BELT_FAMILY_CONFIG } from '../data/asteroidFamilies.js';
 import { planOrbity21, punktOrbity21, WYSOKOSC_C21 } from '../game/ringStocznia/orbita21.js';
 import { lukBramy21, WLOT_21 } from '../game/ringStocznia/bramy21.js';
 import { wymiaryStoczni } from '../game/ringStocznia/ukladStoczni.js';
+import { pierscienieSwiata } from '../game/pierscienie/uklad.js';
+import { STARTY_PRZESTRZENI } from './pierscienie/starty.js';
 
 export const PRZELACZNIK_UKLADU = Object.freeze({
   id: 'ukladPlanet', nazwa: 'Układ Słoneczny', krotko: 'układ', tryb: 'przeladuj', domyslna: 'duzy',
@@ -54,13 +56,14 @@ const gazowa = (id, prawdziwy, ksiezyce) => {
 export const CIALA_DUZE = Object.freeze({
   sun: { R: 7000000, atm: 0, strefa: 7700000 },
   mercury: skalista(CIALA_LOTU.mercury.R),
-  venus: skalista(6051800),
+  venus: skalista(CIALA_LOTU.venus.R),
   earth: { ...skalista(R_ZIEMI), strefa: R_ZIEMI + 500000, ksiezyce: [2, 2] },
   mars: { ...skalista(CIALA_LOTU.mars.R), ksiezyce: [1.25, 1.5] },
-  jupiter: gazowa('jupiter', 69911000, [1.25, 1.45]),
-  saturn: gazowa('saturn', 58232000, [2.35, 2.5]),
-  uranus: { ...gazowa('uranus', 25362000, [2.15, 2.35]), rownik: [1.2, 1.5] },
-  neptune: gazowa('neptune', 24622000, [2.65, 2.85])
+  // Powietrze dla tras jak przy planetach z lotem: podróż kończy się tuż nad strefą lotu, nie 1000 km nad chmurami.
+  jupiter: { ...gazowa('jupiter', 69911000, [1.25, 1.45]), atm: ORBITA },
+  saturn: { ...gazowa('saturn', 58232000, [2.35, 2.5]), atm: ORBITA },
+  uranus: { ...gazowa('uranus', 25362000, [2.15, 2.35]), atm: ORBITA, rownik: [1.2, 1.5] },
+  neptune: { ...gazowa('neptune', 24622000, [2.65, 2.85]), atm: ORBITA }
 });
 
 /** Prawdziwe promienie księżyców [m]. Księżyce olbrzymów maleją tyle razy, co ich planeta; Luna ma swój wiersz lotu. */
@@ -140,16 +143,21 @@ export function zbudujDuzyUklad(seed, tryb = 'wyl') {
   const uklad = zbudujUklad(seed, { orbity: SKALA_DUZEGO_UKLADU, srodek: 0 });
   uklad.duzy = true;
   uklad.SUN.r = CIALA_DUZE.sun.R;
+  if (Object.hasOwn(STARTY_PRZESTRZENI, tryb)) uklad.startPrzestrzen = STARTY_PRZESTRZENI[tryb];
   const wybrane = Object.keys(PLANETY_LOTU).find((id) => tryb in PLANETY_LOTU[id].tryby) ?? 'earth';
   const osadz = (p, c) => {
     const lot = PLANETY_LOTU[p.id];
     p.ladowanie = { id: p.id, nazwa: NAZWY_CIAL[p.id] || p.label, x: p.x, y: p.y, R: c.R, atm: c.atm, strefa: c.strefa, ...lot?.cialo };
+    ustawDobe(p.ladowanie, uklad.SUN);
     if (lot) p.ladowanie.tryb = p.id === wybrane ? lot.tryby[tryb] ?? 'sol' : 'sol';
     if (p.id === wybrane) uklad.ladowanie = p.ladowanie;
   };
   for (const p of uklad.planets.slice()) {
     osadz(p, CIALA_DUZE[p.id]);
     if (p.id === 'earth') p.ringTN = ringZiemi(p.ladowanie, uklad.SUN);
+    // Pierścienie (`src/data/pierscienie.js`): obraz, bryły, zderzenia i trasy biorą je stąd; współrzędne sceny.
+    const pierscienie = pierscienieSwiata(p.id, p.x, p.y, p.ladowanie.R, uklad.SUN.x, uklad.SUN.y);
+    if (pierscienie) p.pierscienie = pierscienie;
     p.ksiezyce = ksiezyceDuze(p.id);
     p.ksiezyce.forEach((k, i) => postawKsiezyc(k, i, p, uklad.SUN));
     const luna = p.ksiezyce.find((k) => PLANETY_LOTU[k.id]);

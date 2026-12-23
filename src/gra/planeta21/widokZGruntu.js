@@ -1,6 +1,6 @@
 // Obserwator stoi na powierzchni. Alt lub Y oddaje sterowanie poprzedniej
 // kamerze. Zmieniamy wyłącznie kadr, bez przestawiania okrętu czy pogody.
-import { geografia, gestoscPowietrza, osieGlobu } from '../../game/planeta21/uklad.js';
+import { CIALA_LOTU, geografia, gestoscPowietrza, osieGlobu } from '../../game/planeta21/uklad.js';
 import { bazaWolnej, kwaternionBazy, przelaczTryb, zastosujKadr } from '../kamera.js';
 
 const DEG = 180/Math.PI;
@@ -53,8 +53,8 @@ export function widokZGruntu(planeta, grunt) {
     zapamietaj(k,poprzedni);
     przelaczTryb(k,'wolna');
     k.az = k.azCel = Math.atan2(-e,n)*DEG;
-    // Pod niebem z chmurami patrzymy w ich pułap nad okrętem, w próżni na sam okręt.
-    const pulap = gestoscPowietrza(planeta) > 0 ? Math.max(1650,4300-h) : Math.max(130,s.nad ?? s.h);
+    // Pod niebem z chmurami patrzymy w ich pułap nad okrętem. W próżni i pod pokrywą Wenus, która wisi 48 km wyżej, na sam okręt.
+    const pulap = gestoscPowietrza(planeta) > 0 && !CIALA_LOTU[planeta.id]?.poziom ? Math.max(1650,4300-h) : Math.max(130,s.nad ?? s.h);
     k.kat = k.katCel = Math.atan2(pulap,845)*DEG;
     k.zoom = k.zoomCel = 1;
     aktywny = true;

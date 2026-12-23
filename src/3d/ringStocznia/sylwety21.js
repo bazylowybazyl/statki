@@ -5,11 +5,12 @@ import * as T from 'three/webgpu';
 import { Fn, If, abs, attribute, cameraWorldMatrix, cross, dot, float, fract, length, max, mix, modelViewMatrix,
   normalGeometry, normalize, positionGeometry, smoothstep, step, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { luminancjaWidocznosci, widocznoscSlonca3D } from '../slonce/cienCial.js';
-import { cienDzielnicyPoziom, pasekTN } from './cienDzielnicy.js';
+import { pasekTN } from './cienDzielnicy.js';
+import { cienSloncaPoziom } from './cienSlonca21.js';
 import { maskaLod, progBrylyTSL, przenikanie, ujemne, widocznoscLod, zanikKonca } from './lodDomow21.js';
-import { swiatloOtoczenia, zmienna } from './materialMetropolii.js';
+import { OKNA_NOCY, OKNA_NOCY_GI, stykSciany, swiatloOtoczenia, zmienna } from './materialMetropolii.js';
 import { miejscePlanu, osiePlanu } from './miejscePlanu.js';
-import { GI } from './odbiciaRingu.js';
+import { GI, PRZED_SCIANA, nocnySpadek } from './odbiciaRingu.js';
 import { swiatloRingu } from './swiatloRingu.js';
 
 export function geometriaSylwety21() {
@@ -44,7 +45,7 @@ export function materialSylwet21(L, mapa, przenika = false) {
   const zanik=przenika ? varyingProperty('vec2','vSylwetaZanik') : null, cienPlanety=varyingProperty('vec3','vSylwetaSlonce');
   // Światło nieba i zabudowy oraz (w) cień domów: liczone w czterech rogach ściany tymi samymi wzorami co na elewacji TN2.
   // Ściana ma na ekranie kilka pikseli, a jasność zmienia się na niej prawie liniowo.
-  const otoczenie=varyingProperty('vec4','vSylwetaOtoczenie'), wspolne=swiatloRingu(), gi=wspolne.gi;
+  const otoczenie=varyingProperty('vec4','vSylwetaOtoczenie'), walka=varyingProperty('vec3','vSylwetaWalka'), wspolne=swiatloRingu(), gi=wspolne.gi;
   mat.positionNode=Fn(()=>{
     const wOku=modelViewMatrix.mul(vec4(dom.xyz,1)).xyz.toVar();
     const oko=cameraWorldMatrix.mul(vec4(wOku,0)).xyz.negate().toVar();
@@ -59,10 +60,12 @@ export function materialSylwet21(L, mapa, przenika = false) {
     const rel=zmienna(oko.negate()), {es,et}=osiePlanu(Z,rel), srodek=zmienna(miejscePlanu(rel),vec4(0));
     const wPlanie=v=>vec3(dot(v,es),dot(v,et),dot(v,Z)), rog=X.mul(p.x).add(Y.mul(p.y));
     const punkt=zmienna(vec3(srodek.xy.add(vec2(dot(rog,es),dot(rog,et))),mix(mix(float(1),wys.mul(.97),step(.5,g.z)),wys,step(.7,n.z))));
-    const o=wspolne.posrednie({ s:punkt.x, t:punkt.y, h:punkt.z, n:zmienna(wPlanie(nS)), L:zmienna(wPlanie(L)), vis:cienPlanety, dzien, f:srodek.w, odl });
+    const nPlanu=zmienna(wPlanie(nS)), o=wspolne.posrednie({ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, L:zmienna(wPlanie(L)), vis:cienPlanety, dzien, f:srodek.w, odl });
     const cien=float(0).toVar();
-    If(gi.greaterThan(.001).and(dot(nS,L).greaterThan(0)),()=>{ cien.assign(cienDzielnicyPoziom(mapa,punkt,L,es,et.negate(),Z)); });
-    otoczenie.assign(vec4(swiatloOtoczenia({ gora, dzien, noc:float(1).sub(dzien.mul(.57)), widokNieba:float(.95), o, gi }),cien));
+    If(gi.greaterThan(.001).and(dot(nS,L).greaterThan(0)),()=>{ cien.assign(cienSloncaPoziom(mapa,punkt,L,es,et.negate(),Z,0,{ rel:rel.add(rog).add(Z.mul(punkt.z)), n:nS, odl, naDachu:srodek.w.lessThan(-.5) })); });
+    otoczenie.assign(vec4(swiatloOtoczenia({ gora, dzien, noc:float(1).sub(dzien.mul(.57)), widokNieba:float(.95), h:punkt.z, o, gi }),cien));
+    // Wybuchy: raz na róg ściany, tym samym rachunkiem co na modelach, żeby światło nie urywało się na granicy modeli i brył.
+    walka.assign(wspolne.walka(nS,zmienna(rel.add(X.mul(p.x)).add(Y.mul(p.y)).add(Z.mul(p.z))),{ s:punkt.x, t:punkt.y, h:punkt.z, n:nPlanu, f:srodek.w, es, et, Z, o, gi, odsun:PRZED_SCIANA }).mul(gi));
     if (przenika) {
       zanik.assign(vec2(mix(float(1),przenikanie(odl,progBrylyTSL(wys)),ujemne(dom.w)),
         zanikKonca(odl,wys,ujemne(c.w),ujemne(b.w))));
@@ -90,7 +93,7 @@ export function materialSylwet21(L, mapa, przenika = false) {
     const panel=vec3(.143,.174,.198).mul(s.mul(.8).add(.76));
     const szklo=vec3(.033,.063,.078).add(panel.mul(kondygnacje.mul(.74)));
     const korona=panel.mul(mix(float(.49),1.18,step(.32,rog)));
-    const led=vec3(1,.465,.143).mul(s.mul(.104).add(.032))
+    const led=mix(vec3(1,.465,.143),vec3(1.09,.548,.224).mul(nocnySpadek(P.z)),gi).mul(s.mul(.104).add(.032))
       .mul(kondygnacje.add(.43).add(witryna.mul(.58)));
     // ZA DNIA bryła jest uśrednionym domem TN2 (`materialMetropolii.js` z elewacją w dali): średnia barwa ścian
     // i dachów atlasu modeli (liniowo: ściana .425 .393 .362, dach .434 .422 .379) × ton egzemplarza × to samo światło
@@ -99,18 +102,19 @@ export function materialSylwet21(L, mapa, przenika = false) {
     const noc=float(1).sub(dzien.mul(.57));
     const swiatlo=otoczenie.xyz.add(widocznosc.mul(padanie).mul(.66).mul(mix(float(.9),slonce,gi)));
     const ton=mix(vec3(.34,.36,.38),vec3(.69,.634,.56),s);
-    const styk=mix(smoothstep(0,28,P.z).mul(.66).add(.34),1,gi);
-    const okna=vec3(.044,.018,.006).mul(noc.add(.26)).mul(.9).add(vec3(.1,.15,.2).mul(dzien).mul(.045));
-    const scianaDnia=vec3(.425,.393,.362).mul(.85).mul(kondygnacje.mul(-.12).add(1)).mul(ton).mul(swiatlo).mul(styk).add(okna);
-    const dachDnia=vec3(.434,.422,.379).mul(.97).mul(mix(float(.94),1.04,step(.32,rog))).mul(ton).mul(swiatlo).mul(styk);
+    const styk=mix(vec3(smoothstep(0,28,P.z).mul(.66).add(.34)),stykSciany(P.z,dzien),gi);
+    const okna=mix(vec3(...OKNA_NOCY),vec3(...OKNA_NOCY_GI).mul(nocnySpadek(P.z)),gi).mul(noc.add(.26)).mul(.9).add(vec3(.1,.15,.2).mul(dzien).mul(.045));
+    const sciana=vec3(.425,.393,.362).mul(.85).mul(kondygnacje.mul(-.12).add(1)).mul(ton), scianaDnia=sciana.mul(swiatlo).mul(styk).add(okna);
+    const pokrycie=vec3(.434,.422,.379).mul(.97).mul(mix(float(.94),1.04,step(.32,rog))).mul(ton), dachDnia=pokrycie.mul(swiatlo).mul(styk);
     // Dominanta (ujemna głębokość) jest bryłą wysokiej pierzei z Blendera, nie domu TN2: ochrowa ściana z rzędami
     // okien i piaskowy dach, jak jej model daleki, który zastępuje ok. 20 km od oka.
-    const scianaDominanty=vec3(.42,.27,.12).mul(s.mul(.5).add(.75)).mul(kondygnacje.mul(-.35).add(1)).mul(wysokosc.mul(.3).add(.7)).mul(E);
-    const dachDominanty=vec3(.52,.42,.29).mul(s.mul(.4).add(.8)).mul(mix(float(.8),1.1,step(.32,rog))).mul(E);
+    const scianaD=vec3(.42,.27,.12).mul(s.mul(.5).add(.75)).mul(kondygnacje.mul(-.35).add(1)).mul(wysokosc.mul(.3).add(.7)), scianaDominanty=scianaD.mul(E);
+    const dachD=vec3(.52,.42,.29).mul(s.mul(.4).add(.8)).mul(mix(float(.8),1.1,step(.32,rog))), dachDominanty=dachD.mul(E);
     const dominanta=ujemne(b.w);
     const dzienna=mix(mix(scianaDnia,scianaDominanty,dominanta),mix(dachDnia,dachDominanty,dominanta),dach);
     const nocna=mix(szklo.mul(wysokosc.mul(.72).add(.28)).mul(E).add(led),korona.mul(E),dach);
-    return vec4(mix(nocna,dzienna,dzien),1);
+    const barwa=mix(mix(sciana,scianaD,dominanta),mix(pokrycie,dachD,dominanta),dach);
+    return vec4(mix(nocna,dzienna,dzien).add(barwa.mul(walka)),1);
   })();
   return mat;
 }

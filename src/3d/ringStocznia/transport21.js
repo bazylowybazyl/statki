@@ -5,16 +5,19 @@
 import * as T from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, clamp, cross, dot, float, fwidth, length, max, mix, normalGeometry, normalize,
   positionGeometry, pow, smoothstep, step, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
-import { wPorcie21 } from '../../game/ringStocznia/dzielnice21.js';
+import { PLAN_TN, wPorcie21, zgiecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { kmFali21, falaAut21, stanSwiatel21, kmEkspresu21, numerKm, punktSzyny21, lukPociagu21 } from '../../game/ringStocznia/ruchUlic21.js';
 import { partia21, ustawOsie21 } from './daneDzielnic21.js';
 import { swiatlaAut21, ustawOprawy21 } from './oprawy21.js';
 import { piesi21, piesiNaUlicach21 } from './piesi21.js';
+import { STYK_21, cienStyku21 } from './cienStyku21.js';
 import { pasekTN } from './cienDzielnicy.js';
 import { OSIE_MIASTA } from './materialMetropolii.js';
 import { pozycjaWzglOka } from '../slonce/cienCial.js';
 import { normalnaSciany, swiatloUlicy } from './swiatloUlicy.js';
 const { PI,sin,abs:modul,floor,max:wieksza }=Math;
+// Pojazdy nocą: latarnie z listy (`dal` — ich średnia na ulicach) i cała dawna stała, bo na wąskich ulicach latarni nie ma.
+const NOCA={ nocna:1, lampy:{ dal:.15 } };
 
 function torGeometry() {
   const pos=[], indeks=[];
@@ -47,7 +50,7 @@ function materialJezdni(L,mapa,szklo=false) {
   m.name='Terra Nova / węzły i estakady';
   const ulica=swiatloUlicy(L,mapa);
   const norma=varyingProperty('vec3','vEstakadaN');
-  const metry=varyingProperty('float','vEstakadaM');
+  const metry=varyingProperty('vec2','vEstakadaM');   // droga wzdłuż odcinka i wysokość nad jezdnią [m]
   const przejscie=varyingProperty('vec2','vZebra');
   const wyspa=varyingProperty('vec2','vAzyl');
   const wymiar=varyingProperty('vec4','vEstakadaD');
@@ -69,11 +72,11 @@ function materialJezdni(L,mapa,szklo=false) {
     });
     If(typ.greaterThan(2),()=>{h.assign(h.min(0));});
     const dL=length(b.xyz.sub(a.xyz));
-    metry.assign(g.x.mul(dL));
+    metry.assign(vec2(g.x.mul(dL),h));
     const k1=step(32,b.w.mod(64)), k2=step(64,b.w.mod(128));
     wyspa.assign(vec2(step(128,b.w.mod(256)),step(256,b.w)));
     // Dwa końce tego samego fragmentu mogą należeć do różnych skrzyżowań.
-    przejscie.assign(vec2(mix(float(1000),metry,k1),mix(float(1000),dL.sub(metry),k2)));
+    przejscie.assign(vec2(mix(float(1000),metry.x,k1),mix(float(1000),dL.sub(metry.x),k2)));
     wymiar.assign(vec4(g.y,a.w,typ,g.z));
     return p.add(N.mul(h));
   })();
@@ -82,8 +85,12 @@ function materialJezdni(L,mapa,szklo=false) {
     const N=normalize(norma).toVar();
     // Belki, bariery i słupy mają własne ściany, a dawny wzór świecił na nie jak na jezdnię.
     const sciana=szklo ? N : mix(N,normalnaSciany(pozycjaWzglOka()),step(.02,abs(g.w)));
-    const swiatlo=ulica.swiatlo({ Z:N, n:sciana, K:.89, odblask:.53*.105, h:g.w, blisko:!szklo, dawne:{ n:N } });
-    const E=stala=>swiatlo.natezenie(stala).add(swiatlo.walka);
+    // `g.w` słupów to numer wierzchołka, nie wysokość. Latarnie z listy biorą arterie i ich wiadukty (42 m szerokości): ciemny
+    // asfalt bez nich schodził nocą do czerni. Węższe ulice mają lampy tuż przy krawędzi, narysowane niżej.
+    // Na skrzyżowaniach latarni nie ma, stąd większa niż na gruncie część nocnej stałej.
+    const swiatlo=ulica.swiatlo({ Z:N, n:sciana, K:.89, odblask:.53*.105, h:metry.y, blisko:!szklo, dawne:{ n:N }, nocna:.85,
+      lampy:szklo ? null : { dal:.4, udzial:step(18,g.y) } });
+    const wSwietle=(barwa,stala)=>{ const r=barwa.mul(swiatlo.natezenie(stala)).toVar(); return r.add(swiatlo.odWalki(barwa,r)); };
     // Środek drogi jest rozdzielony pasem lub podwójną linią.
     // Przerywane oznakowanie znika łagodnie poniżej jednego piksela.
     const piksel=max(.1,fwidth(r));
@@ -91,7 +98,7 @@ function materialJezdni(L,mapa,szklo=false) {
     const kolej=step(.5,g.z).mul(float(1).sub(step(1.5,g.z)));
     const os=step(g.z, .5);
     const lokalna=step(3.5,g.z);
-    const metr=metry;
+    const metr=metry.x;
     const ile=mix(float(1),float(2),step(9,g.y)).add(step(18,g.y).mul(2));
     const pasRuchu=g.y.mul(.77).sub(.67).div(ile);
     const kreska=pasekTN(r.sub(.67),pasRuchu,.21).mul(pasekTN(metr,11,4.5)).mul(step(1.16,r));
@@ -116,22 +123,22 @@ function materialJezdni(L,mapa,szklo=false) {
     const kostka=vec3(.23,.216,.188).mul(fugowanie.mul(-.43).add(1)).add(vec3(.199,.127,.056).mul(mosiadz));
     const farba=mix(pas.add(vec3(.46,.45,.408).mul(znak)),kostka,kraweznik.mul(przejazd));
     const zrodla=latarnie.mul(przejazd).mul(obwod.add(separator.mul(os).mul(.46))).mul(float(1).sub(lokalna.mul(.63)));
-    const kolor=farba.mul(E(.13)).add(vec3(1,.54,.205).mul(zrodla.mul(1.25).add(obwod.mul(przejazd).mul(.1)))).toVar();
+    const kolor=wSwietle(farba,.13).add(vec3(1,.54,.205).mul(zrodla.mul(1.25).add(obwod.mul(przejazd).mul(.1)))).toVar();
     // Jasny azyl pomiędzy dwiema liniami i dwie listwy odblaskowe.
     const ds=abs(doSrodka.sub(25.44));
     const azyl=step(ds,3.54).mul(step(r,.84)).mul(zeSwiatlami);
     const skraj=step(3,ds);
-    kolor.assign(mix(kolor,vec3(.39,.324,.236).mul(E(.17)).add(vec3(1,.514,.089).mul(skraj)),azyl));
+    kolor.assign(mix(kolor,wSwietle(vec3(.39,.324,.236),.17).add(vec3(1,.514,.089).mul(skraj)),azyl));
     const poszycie=mix(vec3(.067,.093,.132),vec3(.417,.392,.337),step(-5.84,g.w));
-    If(g.w.lessThan(-.25),()=>{ kolor.assign(poszycie.mul(E(.123))); });
+    If(g.w.lessThan(-.25),()=>{ kolor.assign(wSwietle(poszycie,.123)); });
     if(szklo) {
       const zebraDachu=pasekTN(metr,10,.63), zebraPodpor=pasekTN(metr,33,.98);
       // Miedziane żebra, podświetlony gzyms i morska tafla szkła.
       const dach=step(10.98,g.w);
       const belka=zebraPodpor;
-      const zloty=vec3(.69,.46,.223).mul(E(.49));
+      const zloty=wSwietle(vec3(.69,.46,.223),.49);
       const listwa=step(10.67,g.w).mul(step(g.w,11.62)).add(step(g.w,1.21));
-      const szklo=vec3(.031,.094,.113).mul(E(.32)).add(vec3(.061,.083,.086));
+      const szklo=wSwietle(vec3(.031,.094,.113),.32).add(vec3(.061,.083,.086));
       const mosiadz=mix(szklo,zloty,zebraDachu);
       const pas=mix(vec3(.008,.015,.022),mosiadz,dach);
       If(g.w.greaterThan(1.21).and(g.w.lessThan(10.67)).and(belka.lessThan(.32)),()=>{ Discard(); });
@@ -190,11 +197,12 @@ function pojazdTN(L,mapa,sygnaly) {
     const V=normalize(pozycjaWzglOka().negate()).toVar();
     const k=attribute('color','vec4');
     const F=pow(clamp(dot(N,V),0,1).oneMinus(),4);
-    const swiatlo=ulica.swiatlo({ Z, n:N, K:.83, odblask:.36*.105, h:g.z });
-    const energia=swiatlo.natezenie(.13).add(swiatlo.walka).toVar();
+    const swiatlo=ulica.swiatlo({ Z, n:N, K:.83, odblask:.36*.105, h:g.z, ...NOCA });
+    const spokojna=swiatlo.natezenie(.13).toVar(), energia=spokojna.add(swiatlo.walka).toVar();
     const metal=mix(k.rgb,lakierTN(b.w),step(abs(k.a.sub(.11)),.015));
     const blik=pow(max(0,dot(N,normalize(V.add(L)))),43);
-    const jasnosc=energia.mul(metal.add(blik.mul(.26))).mul(smoothstep(-.2,.86,g.z).mul(.81).add(.19));
+    const lakier=metal.add(blik.mul(.26)).mul(smoothstep(-.2,.86,g.z).mul(.81).add(.19)).toVar(), bezWalki=lakier.mul(spokojna).toVar();
+    const jasnosc=bezWalki.add(swiatlo.odWalki(lakier,bezWalki));
     const wynik=jasnosc.add(vec3(.076,.097,.128).mul(F)).toVar();
     If(abs(k.a.sub(.35)).lessThan(.025),()=>{
       const barwa=mix(vec3(.019,.052,.079),vec3(.215,.351,.427),F.add(smoothstep(1.3,2.4,g.z).mul(.41)));
@@ -221,15 +229,17 @@ function pojazdTN(L,mapa,sygnaly) {
 
 // Zachowujemy jeden bufor odbić nawet przy zmianie siatki nad kołami.
 // Przejście następuje w odległości około 30–40 pikseli długości nadwozia.
-function rozdzielAuta(auta,modele,oko) {
+// Cień styku sięga dalej niż model, więc bierze rekord przed tym progiem.
+function rozdzielAuta(auta,modele,oko,styk) {
   const a=auta.d;
   let blisko=0;
   for(let i=0;i<auta.n;i++) {
     const j=i*12;
     const wymiar=a[j+3];
     const d2=(a[j]-oko.x)**2+(a[j+1]-oko.y)**2+(a[j+2]-oko.z)**2;
-    if(d2>(146*wymiar+49)**2) continue;
     const typ=wymiar>1.64?2:wymiar>1.22?1:0;
+    styk.auto(a,j,typ,d2);
+    if(d2>(146*wymiar+49)**2) continue;
     const p=modele[typ];
     if(p.n>=p.ile) continue;
     const k=p.n++*16;
@@ -265,7 +275,7 @@ function materialAut(L,mapa) {
     kolor.assign(mix(vec3(.015,.021,.031),kolor,smoothstep(.35,.52,kolo)));
     kolor.mulAssign(smoothstep(.21,.79,g.z));
     // Dawniej auto z dali nie znało światła i świeciło samym lakierem. Teraz ma ten sam wzór co model z bliska.
-    const swiatlo=ulica.swiatlo({ Z:c.xyz, n:normalnaSciany(pozycjaWzglOka()), K:.83, odblask:.36*.105, h:g.z });
+    const swiatlo=ulica.swiatlo({ Z:c.xyz, n:normalnaSciany(pozycjaWzglOka()), K:.83, odblask:.36*.105, h:g.z, ...NOCA });
     kolor.mulAssign(mix(vec3(1),swiatlo.natezenie(.13).add(swiatlo.walka),swiatlo.gi));
     If(z.greaterThan(1.5),()=>{
       const v=normalize(pozycjaWzglOka().negate());
@@ -281,6 +291,20 @@ function materialAut(L,mapa) {
 
 const a={}, b={}, p={}, q={};
 const wOkolicy = (s,L) => s-L*Math.round(s/L);
+// Rama z planu stoi poziomo także na pochyłej jezdni: na zjeździe (do 12%) zderzaki furgonu mijałyby nawierzchnię o pół metra.
+// `spad` — przyrost wysokości na metr jazdy.
+function pochyl(q,spad) {
+  if(spad===0) return;
+  const l=1/Math.sqrt(1+spad*spad), {ax,ay,az,nx,ny,nz}=q;
+  q.ax=(ax+nx*spad)*l; q.ay=(ay+ny*spad)*l; q.az=(az+nz*spad)*l;
+  q.nx=(nx-ax*spad)*l; q.ny=(ny-ay*spad)*l; q.nz=(nz-az*spad)*l;
+}
+// Jezdnia między końcami odcinka jest prosta, a grunt zawiniętego tarasu wygięty, więc w środku długiego odcinka wisi nad nim
+// do pół metra. O tyle trzeba podnieść auto, latarnię i sygnalizator, inaczej koła i cień wchodzą pod asfalt.
+//   krzywiznaOdcinka — 0 poza łukiem; podniesienie — w miejscu f (0…1) odcinka od t1 do t2 [m]
+const wzniesienie=t=>{ const q=Math.min(wieksza(0,t-PLAN_TN.zalom),PLAN_TN.dlugoscLuku); return q*q/2+PLAN_TN.dlugoscLuku*wieksza(0,t-PLAN_TN.zalom-PLAN_TN.dlugoscLuku); };
+const krzywiznaOdcinka=(u,s,t1,t2)=>t1===t2 || wieksza(t1,t2)<=PLAN_TN.zalom || Math.min(t1,t2)>=PLAN_TN.zalom+PLAN_TN.dlugoscLuku ? 0 : zgiecie21(u,s)*PI/2/PLAN_TN.dlugoscLuku;
+const podniesienie=(k,t1,t2,f)=>k===0 ? 0 : k*(wzniesienie(t1)*(1-f)+wzniesienie(t2)*f-wzniesienie(t1+(t2-t1)*f));
 // Osłony nad fragmentami linii między dworcami. Ta sama cięciwa i te
 // same skosy co podtorze. Poniżej zostaje wolny widok na wagony.
 function dachTorow() {
@@ -321,6 +345,7 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
   const blisko=zestaw('Kolej',10,true), daleko=zestaw('Kolej-LOD',84,true);
   const ludzie=piesi21(o,rama,L,dane.mapa);
   const chodniki=piesiNaUlicach21(dane,odnoga,ludzie.piesi);
+  const styk=cienStyku21(L,dane.mapa);
   const fazy=uniform(new T.Vector2());
   const lakier=pojazdTN(L,dane.mapa,fazy);
   const semafory=zestaw('Sygnal',64,false,lakier);
@@ -330,7 +355,7 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
     if(lista) lista.push(slup); else sygnalNaOdcinku.set(slup.j,[slup]);
   }
   const detale=[zestaw('Taksowka',176,true,lakier),zestaw('Kurier',96,true,lakier),zestaw('Omnibus',96,true,lakier)];
-  const flota=[auta,blisko,daleko,ludzie.piesi,reflektory,...detale];
+  const flota=[auta,blisko,daleko,ludzie.piesi,styk.partia,reflektory,...detale];
   const pasy=[];
   function pas(nr,v,y,odstep,trasa=ciagi[nr]) {
     const wezly=nr===9?trasa.wezly:swiatla.glowne[nr];
@@ -357,11 +382,12 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
   // `boczneB`, `dojazdy` co klatkę czytają `boczne`; `zatwierdz` na końcu przebudowy zamienia komplety.
   let boczne=new Int32Array(2*12500), boczneB=new Int32Array(2*12500);
   let uzyte=0, uzyteB=0;
-  function odnow() { uzyteB=0; chodniki.odnow(); }
+  function odnow() { uzyteB=0; chodniki.odnow(); styk.odnow(); }
   function zatwierdz() {
     const t=boczne; boczne=boczneB; boczneB=t; uzyte=uzyteB;
-    chodniki.zatwierdz();
+    chodniki.zatwierdz(); styk.zatwierdz();
   }
+  function przesun(dx,dy) { chodniki.przesun(dx,dy); styk.przesun(dx,dy); }
   function drogi(k,fragment,od,pozycja,adres,montaz) {
     for (let z=0;z<fragment.length;++z) {
       const j=fragment[z];
@@ -391,18 +417,22 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
       if(!most && w===21 && dl2<1350**2 && swiatla.wygas[j/12]) {
         const lista=sygnalNaOdcinku.get(j);
         if(lista) for(const slup of lista) {
-          rama.punkt(k*u.okres+slup.s*u.skala,slup.t,slup.h,q,slup.kat);
+          const ds=r[j+3]-r[j], dt=r[j+4]-r[j+1], f=Math.min(1,wieksza(0,((slup.s-r[j])*ds+(slup.t-r[j+1])*dt)/(ds*ds+dt*dt)));
+          rama.punkt(k*u.okres+slup.s*u.skala,slup.t,slup.h+podniesienie(krzywiznaOdcinka(u,s,r[j+1],r[j+4]),r[j+1],r[j+4],f),q,slup.kat);
           ustawOsie21(semafory,q,id,1,slup.poprzeczna?-2:-1);
+          styk.postaw(q,STYK_21.SYGNAL,1,pozycja);
         }
       } else if(!most || pas===0) {
         if(w>=12 && dl2<(pas===0?2150:pas===10?962:1320)**2 && !poza(p,157)) {
           const ds=r[j+3]-r[j],dt=r[j+4]-r[j+1];
           const odcinek=Math.hypot(ds,dt);
           if(odcinek>35) {
+            const srodek=(r[j+2]+r[j+5])*.5+h+podniesienie(krzywiznaOdcinka(u,s,r[j+1],r[j+4]),r[j+1],r[j+4],.5);
             for(let str=-1;str<=1;str+=2) {
               const y=pas===0?0:w*.961*str;
-              rama.punkt(s-dt*y*u.skala/odcinek,t+ds*y/odcinek,(r[j+2]+r[j+5])*.5+h,q,kat);
+              rama.punkt(s-dt*y*u.skala/odcinek,t+ds*y/odcinek,srodek,q,kat);
               ustawOsie21(latarnie,q,id,pas===0?1.32:1,(j%79)/79);
+              styk.postaw(q,STYK_21.LATARNIA,pas===0?1.32:1,pozycja);
               if(pas===0) break;
             }
           }
@@ -432,8 +462,8 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
       const rep=boczne[i], j=boczne[i+1], l=j/3;
       const klasa=r[j+9], ds=r[j+3]-r[j], dt=r[j+4]-r[j+1];
       const dl=ulice[l+1], krok=ulice[l+2], vel=ulice[l+3];
-      const przesuniecie=klasa===8 ? 0:klasa===9 ? 4.1:klasa===10 ? 3.2:2.24;
-      const wysokosc=(r[j+10]&1)?.19:klasa===11?.16:klasa===10?.31:.49;
+      const przesuniecie=klasa===8 ? 0:klasa===9 ? 4.1:klasa===10 ? 3.2:2.24, spad=(r[j+5]-r[j+2])/dl;
+      const wysokosc=(r[j+10]&1)?.19:klasa===11?.16:klasa===10?.31:.49, krzywa=krzywiznaOdcinka(u,u.okres*rep+u.skala*r[j+11],r[j+1],r[j+4]);
       for(let str=1;str>=-1;str-=2) {
         const odjazd=czas*vel*str+(str<0?37:0)-ulice[l];
         const cykl=floor(odjazd/krok);
@@ -442,9 +472,10 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
           const f=x/dl;
           const s=u.okres*rep+u.skala*(r[j]+ds*f-str*dt/dl*przesuniecie);
           const t=r[j+1]+dt*f+str*ds/dl*przesuniecie;
-          const h=r[j+2]+(r[j+5]-r[j+2])*f+wysokosc;
+          const h=r[j+2]+(r[j+5]-r[j+2])*f+wysokosc+podniesienie(krzywa,r[j+1],r[j+4],f);
           rama.punkt(s,t,h,q,Math.atan2(dt,ds)+(str<0?PI:0));
           if(poza(q,130)) continue;
+          pochyl(q,spad*str);
           const los=Math.imul((krok*29+str*1023+nr)|0,0x243f6a89)>>>0;
           ustawOsie21(auta,q,0,los%13===1?1.52:1,(los&1023)/1024);
         }
@@ -576,12 +607,16 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
           const s=u0+u.skala*(r[g]+ds*f-dt*y/dl), t=r[g+1]+dt*f+ds*y/dl;
           if (modul(s-sOka)>zasieg || wPorcie21(o,s,t,51)) continue;
           if (odcinekPoza(k,g,u0,oko,zasieg,360)) continue;
-          const h=r[g+2]+f*(r[g+5]-r[g+2])+(nr<=1?.16:nr===9?(r[g+10]&1)?.19:.49:.47);
+          const h=r[g+2]+f*(r[g+5]-r[g+2])+(nr<=1?.16:nr===9?(r[g+10]&1)?.19:.49:.47)
+            +(nr===1 ? 0 : podniesienie(krzywiznaOdcinka(u,u0+u.skala*r[g+11],r[g+1],r[g+4]),r[g+1],r[g+4],f));
           rama.punkt(s,t,h,q,Math.atan2(dt,ds)+(v<0?PI:0));
           const d=(q.x-oko.x)**2+(q.y-oko.y)**2+(q.z-oko.z)**2;
           if (d>zasieg**2 || poza(q,360)) continue;
           if (nr===1) ekspres(d<5200**2?blisko:daleko,s,q,trasa,m);
-          else ustawOsie21(auta,q,0,los%7===1?1.87:1,(los&1023)/1024);
+          else {
+            pochyl(q,(r[g+5]-r[g+2])/dl*(v<0?-1:1));
+            ustawOsie21(auta,q,0,los%7===1?1.87:1,(los&1023)/1024);
+          }
         }
       }
     }
@@ -595,11 +630,14 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
     stan.naUlicach=ludzie.piesi.n-deptak;
     stan.piesi=ludzie.piesi.n;
     stan.dojazdy=auta.n-naTrasie;
-    stan.zBliska=rozdzielAuta(auta,detale,oko);
+    stan.zBliska=rozdzielAuta(auta,detale,oko,styk);
+    styk.piesi(ludzie.piesi,oko);
+    styk.slupy(oko);
+    stan.cieni=styk.partia.n;
     for (const p of flota) p.wyslij(x0,y0);
     stan.latarnie=latarnie.mesh.geometry.instanceCount;
     stan.aut=auta.n;
     stan.pociagow=blisko.n+daleko.n;
   }
-  return {drogi,ruch,jezdnia,odnoga,kolebka,latarnie,semafory,odnow,zatwierdz,przesun:chodniki.przesun,flota,restart(){poczatek=null;}};
+  return {drogi,ruch,jezdnia,odnoga,kolebka,latarnie,semafory,odnow,zatwierdz,przesun,flota,restart(){poczatek=null;}};
 }

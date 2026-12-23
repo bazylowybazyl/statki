@@ -24,6 +24,7 @@ test('opis planety bez danych ma te same cechy, wymiary i profil co pole z pliku
       const cechy = (p) => Object.fromEntries(Object.entries(p).filter(([, v]) => !ArrayBuffer.isView(v)).map(([n, v]) => [n, n === 'rzezba' ? { w: v.w, h: v.h } : v]));
       const bezLicznikow = ({ zliczenia, ...r }) => r;       // statystyka wczytania, shadery jej nie czytają
       assert.deepEqual(cechy(opis), bezLicznikow(cechy(pole)), id);
+      if (pole.gaz) { assert.deepEqual(Object.keys(pole).filter((n) => ArrayBuffer.isView(pole[n])), [], id); continue; }   // olbrzym nie ma terenu
       // cechy, które shader poznaje po samej obecności tablicy
       assert.equal(!!opis.jeziora, !!pole.jeziora, id); assert.equal(!!opis.rzezba, !!pole.rzezba, id);
       assert.equal(opis.mapa ?? opis.stoki, undefined, id);
@@ -106,7 +107,8 @@ test('wymiana bez podróży: dolot na sterach wybiera najbliższą planetę, pus
   const m = lista.find((k) => k.id === 'mars'), p = { x: m.x + m.R * 1.5, y: -m.y, z: 0 };
   assert.equal(Math.round(wysokoscNad(m, u, p.x, p.y, p.z)), Math.round(m.R / 2));
   assert.equal(wybierzPlanete(lista, u, p, null, 'earth'), 'mars');
-  assert.equal(wybierzPlanete(lista, u, p, 'venus', 'earth'), 'mars');       // Wenus nie ma terenu
+  assert.equal(wybierzPlanete(lista, u, p, 'jupiter', 'earth'), 'jupiter');    // cel podróży ma pierwszeństwo
+  assert.equal(wybierzPlanete(lista, u, p, 'sun', 'earth'), 'mars');           // Słońce nie ma lotu w głąb
   assert.equal(wybierzPlanete(lista, u, { x: m.x, y: -m.y, z: 60 * m.R }, null, 'earth'), 'earth');
   assert.ok(KRES > 0);
 });

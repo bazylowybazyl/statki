@@ -10,7 +10,7 @@ import { gestoscPowietrza } from '../../game/planeta21/uklad.js';
 // Ta sama interpolowana rama płyt co przy działach i dyszach. Po F9 oraz
 // po zmianie gracza obraz może być innym obiektem z tą samą definicją.
 // `wspolne` — kilka planet w jednej grze: części przy kadłubie (podwozie, opływ) są jedne.
-export function efektyLadowania(core, okrety, k, pole, wspolne = null) {
+export function czesciPrzyAtlasie(core, okrety, k, wspolne = null) {
   function przyAtlasie() {
     const przyKadlubie = new Group(), rozstaw = new Float64Array(12), atlas = okrety.fiz.modele.atlas;
     przyKadlubie.name = 'Atlas – lot atmosferyczny';
@@ -20,7 +20,10 @@ export function efektyLadowania(core, okrety, k, pole, wspolne = null) {
     return { przyKadlubie, rozstaw, podwozie: podwozieAtlasa(core, przyKadlubie, okrety, rozstaw),
       gaz: atlas && (wspolne || gestoscPowietrza(k) > 0) && oplywAtlasa(core, przyKadlubie, atlas) };
   }
-  const { przyKadlubie, rozstaw, podwozie, gaz } = wspolne ? wspolne.wez('przy Atlasie', przyAtlasie) : przyAtlasie();
+  return wspolne ? wspolne.wez('przy Atlasie', przyAtlasie) : przyAtlasie();
+}
+export function efektyLadowania(core, okrety, k, pole, wspolne = null) {
+  const { przyKadlubie, rozstaw, podwozie, gaz } = czesciPrzyAtlasie(core, okrety, k, wspolne);
   const strugi = naciskDysz(k, pole, rozstaw);
   const grunt = przyGruncie(strugi, pole.profil?.slady);
   const wyrzut = podmuch(core, strugi, pole.profil?.slady);

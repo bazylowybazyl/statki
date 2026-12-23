@@ -18,8 +18,12 @@ import { PlanetBodyNodeMaterial, registerPlanetFlowKind } from './planet3d.asset
 import { PerObjectUniformArrayNode, genObjectTexture, tinyTexture } from './planetGen/planetGenNodes.js';
 import { LODOWY_DANE, LODOWY_MAPA, LODOWY_MODEL_WSPOLNY, LODOWY_NASTAWY, LODOWY_PASY, LODOWY_SEGMENTY, LODOWY_UNIFORMY, LODOWY_WIRY } from './lodowyOlbrzym.js';
 import { HalfFloatType } from 'three/webgpu';
+import { brzegTarczy, mapaZDetalem } from './detalPasow.tsl.js';
+import { hakCieniaPierscieni } from './pierscienie/dysk.tsl.js';
 
 class ModelGrafu extends GasGiantModel {
+  /** Prędkość jądra czapy to dane planety, więc zamiast liczby graf dostaje węzeł `uLodCzapy`. */
+  poleCoreOmega(ktora) { return ktora === 'north' ? this.czapy.x : this.czapy.y; }
   bandArray() { return this._bandArray ||= new PerObjectUniformArrayNode(LODOWY_DANE.pasy, LODOWY_PASY).setName('lodowyPasy'); }
   vortexArray() { return this._vortexArray ||= new PerObjectUniformArrayNode(LODOWY_DANE.wiry, LODOWY_WIRY * 3).setName('lodowyWiry'); }
   windTexture() {
@@ -28,6 +32,7 @@ class ModelGrafu extends GasGiantModel {
 }
 const MODEL = new ModelGrafu({ id: 'lodowy', windAt: () => 0, cuts: [-90, 90], vortices: [], ...LODOWY_MODEL_WSPOLNY, tune: LODOWY_NASTAWY });
 const barwaPietra = createGasGiantFlowDayColor(MODEL);
+const cienPierscieni = hakCieniaPierscieni();
 
 const TAU = Math.PI * 2, MAPA = vec2(...LODOWY_MAPA), POL_V = LODOWY_SEGMENTY.blendDeg / 180;
 // chmura w słońcu i bok w cieniu (światło nieba od niebieskiego piętra)
@@ -58,13 +63,20 @@ function lodowaPowierzchnia({ U, local, worldPos, dayTex, specTex }) {
   const uv0 = zm2(uvKuli(P));
   const widok = varying(modelViewMatrix.mul(vec4(positionLocal, 1.0)).xyz, 'vLodWidok');
   // ślad piksela w tekselach (w szerokości: długość przy biegunie rośnie do nieskończoności)
+  const n = zm3(normalize(P)), wlaczony = U.uLodCzapy.z.greaterThan(0.5), trzyD = U.uLodCzapy.z;
+  const kuSloncu = zm3(normalize(modelWorldMatrixInverse.mul(vec4(U.sunPosition.sub(worldPos), 0.0)).xyz));
   const slad = zm1(max(length(vec2(g0.y, g1.y)).mul(MAPA.y), 1e-4));
 
-  const dzien = zm3(barwaPietra({ dayTex, uv: uv0, st0: g0, st1: g1, U }));
+  MODEL.czapy = U.uLodCzapy;
+  const mapa = mapaZDetalem({ dayTex, U, n, pix: zm1(max(length(Px), length(Py))), S: kuSloncu, wlaczony });
+  // Mapa z szumu na kuli jest przy biegunie gładka, więc gradient u idzie w kilometrach (× cos φ); bez tego filtr rozmywa środek czapy.
+  const kmU = vec2(mix(1.0, rho, trzyD), 1.0);
+  const dzien = zm3(barwaPietra({ dayTex: mapa, uv: uv0, st0: zm2(g0.mul(kmU)), st1: zm2(g1.mul(kmU)), U }));
 
   // Gruba mgła ciemnieje ku brzegowi tarczy, jak na zdjęciach Voyagera.
   const oko = zm3(normalize(vec4(normalize(widok.negate()), 0.0).mul(modelViewMatrix).xyz));
-  dzien.mulAssign(mix(0.62, 1.0, sqrt(clamp(dot(normalize(P), oko), 0.0, 1.0))));
+  const nOko = zm1(clamp(dot(n, oko), 0.0, 1.0));
+  dzien.mulAssign(mix(vec3(mix(0.62, 1.0, sqrt(nOko))), brzegTarczy(float(1.0).sub(nOko)), trzyD));
   dzien.assign(max(mix(vec3(dot(dzien, vec3(0.2126, 0.7152, 0.0722))), dzien, D.w).mul(D.z), vec3(0.0)));
 
   // dwie fazy przepływu, wspólne dla detalu i włókien chmur
@@ -107,7 +119,7 @@ function lodowaPowierzchnia({ U, local, worldPos, dayTex, specTex }) {
   const jP = granica(uv0.y);
   const zgiecie = zm2(texture3D(wirTex, vec3(uv0.x.mul(24.0), uv0.y.mul(14.0), 0.37)).level(0).xy.mul(vec2(0.00040, 0.00045))
     .add(texture3D(wirTex, vec3(uv0.x.mul(230.0), uv0.y.mul(120.0), 0.71)).level(0).xy.mul(vec2(0.000032, 0.00004))));
-  If(bliskoD.greaterThan(0.002), () => {
+  If(bliskoD.greaterThan(0.002).and(D.x.greaterThan(0.0)), () => {
     const lo = PASY.element(jP), hi = PASY.element(jP.add(1));
     const waga = zm1(smoothstep(lo.x.sub(POL_V), lo.x.add(POL_V), uv0.y));
     const q = zm2(uv0.add(zgiecie)), wU = zm1(wiatrU(uv0.y));
@@ -126,7 +138,7 @@ function lodowaPowierzchnia({ U, local, worldPos, dayTex, specTex }) {
     const N = zm3(normalize(P));
     // kierunki w układzie kuli: ku oku z pozycji widoku (dokładna przy dużych liczbach świata), ku Słońcu z układu świata
     const V = oko;
-    const S = zm3(normalize(modelWorldMatrixInverse.mul(vec4(U.sunPosition.sub(worldPos), 0.0)).xyz));
+    const S = kuSloncu;
     const qV = zm2(uvKuli(N.add(V.mul(Ch.x.div(max(dot(N, V), 0.16))))));
     const nS = zm1(dot(N, S)), qS = zm2(uvKuli(N.add(S.mul(Ch.x.div(max(nS, 0.22))))));
     const jV = granica(qV.y);
@@ -155,7 +167,8 @@ function lodowaPowierzchnia({ U, local, worldPos, dayTex, specTex }) {
     dzien.mulAssign(mix(vec3(1.0), CIEN_PIETRA, cS.mul(Ch.y).mul(smoothstep(0.0, 0.12, nS))));
     dzien.assign(mix(dzien, mix(CIEN_CHMUR, BARWA_CHMUR, swiatlo), clamp(c0, 0.0, 1.0)));
   });
-  return { day: dzien, water: float(0.0) };
+  // Pierścienie lodowych olbrzymów są rzadkie i ciemne: rzucają cień, ale nocy nie rozjaśniają (`emit` haka zostaje niewzięty).
+  return { day: dzien, water: float(0.0), sunVis: cienPierscieni({ U, local, sunLocal: kuSloncu, dayTex }).sunVis };
 }
 
 registerPlanetFlowKind('lodowy', { keys: LODOWY_UNIFORMY, surface: lodowaPowierzchnia, name: 'PlanetSurfaceLodowy' });

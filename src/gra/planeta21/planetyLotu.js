@@ -4,16 +4,23 @@
 // tryby   — wartość przełącznika `planeta21` → miejsce startu: 'orbita' (nad `start`) albo 'sol' (przy Ziemi)
 // opcje   — wpisy tego przełącznika w F2
 // start   — [długość wschodnia, szerokość] w stopniach
+// miejsca — opcjonalnie: wartość przełącznika → { start, wys (nad promieniem planety, zamiast orbity), zGory }, osobne miejsce startu
 // zGory   — opcjonalnie, gdy ciekawe jest to, co leży pod okrętem: wolna kamera na starcie, `kat` od pionu [°] i `pole`,
 //           ile metrów mieści się w pionie kadru przy okręcie
 // globus  — [m], między tymi wysokościami teren przechodzi w model orbitalny Sol
 // cialo   — dodatkowe pola ciała (`uklad.ladowanie`) dla planet3d.assets.js: `mapy` (zestaw map), `glob` (promień modelu
 //           orbitalnego, gdy R to najniższy punkt, a nie poziom morza), `jasnosc` (mnożnik jasności tego modelu)
 // skala   — opcjonalnie: najmniejszy mnożnik orbit (domyślnie 10)
+// slonce  — opcjonalnie, tylko olbrzym bez gruntu: [wysokość Słońca nad `start` w stopniach, 1 rano albo −1 wieczorem].
+//           Mapa kuli obraca się wtedy do Słońca wokół osi planety (`ladowanie.bazaMapy`), a `start` jest miejscem na mapie
+// duzy    — opcjonalnie: ciało lata tylko w układzie dużych planet. Przy dawnych orbitach olbrzym stałby półtora promienia od Słońca
 // dodaj   — opcjonalnie: (uklad) => dopisuje ciało do `uklad.planets`, gdy nie jest planetą z mapy układu
 // pole    — (ladowanie) => Promise<pole do lotu, obrazu i fizyki>; woła je też `pole.worker.js`, więc bez strony i karty
 // opis    — (ladowanie) => Promise<pole bez danych: wymiary, cechy, profil>; z niego powstają shadery, zanim dane się wczytają
 // wyglad  — opcjonalnie: osobny przełącznik F2 planety, wartość trafia do `ladowanie.wyglad`
+// zBliska — opcjonalnie: drugi przełącznik F2 planety (barwy gruntu), wartość trafia do `ladowanie.zBliska`
+// cialoWygladu — opcjonalnie: wartość `wyglad` → dodatkowe pola `cialo` tego wyglądu (np. inne mapy globu)
+//           `mapyGruntu`: { dzien, noc } gruntu, gdy na globie widać co innego (Wenus: chmury). Wchodzą z danymi planety.
 // dodatek — opcjonalnie: async (core, k, pole, globus, orientacja, transformacja) => { glebia, wepnij(obraz),
 //           klatka(oko, x, y, z, doSlonca, waga, dt) → waga globu, grunt(lon, lat, wys, s, sun, czas), wczytaj(nastepna)
 //           po wejściu danych do `pole` (`await nastepna()` = następna klatka), zwolnij() }
@@ -22,6 +29,9 @@ import { CIALA_LOTU, KRES, ORBITA } from '../../game/planeta21/uklad.js';
 import { zbudujUklad } from '../mapaUkladu.js';
 import { ZIEMIA_LOTU } from './ziemiaLotu.js';
 import { rozpakuj } from './plikPlanety.js';
+import { mapaNaGeografie, ustawienieOlbrzyma } from '../../game/olbrzymy/doba.js';
+
+const MAPY_WENUS = { dzien: 'assets/planety/solar/venus/venus_hf_color.jpg', noc: 'assets/planety/solar/venus/venus_hf_night.jpg' };
 
 export const PLANETY_LOTU = {
   mars: {
@@ -68,6 +78,25 @@ export const PLANETY_LOTU = {
     pole: () => regolit('mercury', 'mercury/mercury_lot.bin', 'PROFIL_MERKUREGO'),
     opis: () => regolit('mercury', null, 'PROFIL_MERKUREGO')
   },
+  venus: {
+    nazwa: 'Wenus',
+    tryby: { wenus: 'orbita', wenusSol: 'sol' },
+    opcje: [{ wartosc: 'wenus', etykieta: 'Wenus · start nad fabrykami Ishtar Terra' },
+      { wartosc: 'wenusSol', etykieta: 'Wenus · start przy Ziemi' }],
+    // Lakshmi Planum, płaskowyż 3 km nad równinami, z hutami pod chmurami.
+    start: [-31.75, 69.58],
+    // Przy orbitach ×10 Słońce stałoby 1,3 promienia planety od jej środka.
+    skala: 30,
+    globus: [145000, 245000],
+    // Tymczasowy: czeka na wybór użytkownika (pełna pokrywa jak w rzeczywistości albo przerwy z widokiem na fabryki).
+    wyglad: { id: 'chmuryWenus', nazwa: 'Chmury Wenus', krotko: 'chmury Wenus', tryb: 'przeladuj', domyslna: 'pelna',
+      opis: 'Pełna: z orbity widać same chmury, a fabryki dopiero po przebiciu się pod nie. Z przerwami: przez luki widać z góry grunt i światła fabryk.',
+      opcje: [{ wartosc: 'pelna', etykieta: 'Pełna pokrywa' }, { wartosc: 'przerwy', etykieta: 'Z przerwami' }] },
+    cialo: { mapy: 'venusPelna', glob: 6087000, mapyGruntu: MAPY_WENUS },
+    cialoWygladu: { pelna: { mapy: 'venusPelna', glob: 6087000, mapyGruntu: MAPY_WENUS }, przerwy: { mapy: 'venusPrzerwy', glob: 6051800, mapyGruntu: null } },
+    pole: k => regolit('venus', 'venus/venus_lot.bin', profilWenus(k), profileWenus),
+    opis: k => regolit('venus', null, profilWenus(k), profileWenus)
+  },
   luna: {
     nazwa: 'Luna',
     tryby: { luna: 'orbita', lunaSol: 'sol' },
@@ -81,13 +110,77 @@ export const PLANETY_LOTU = {
     dodaj: dodajLune,
     pole: () => regolit('luna', 'moons/luna_lot.bin', 'PROFIL_LUNY'),
     opis: () => regolit('luna', null, 'PROFIL_LUNY')
+  },
+  jupiter: {
+    nazwa: 'Jowisz',
+    tryby: { jowisz: 'orbita', jowiszSol: 'sol' },
+    opcje: [{ wartosc: 'jowisz', etykieta: 'Jowisz · start nad Wielką Czerwoną Plamą' },
+      { wartosc: 'jowiszSol', etykieta: 'Jowisz · start przy Ziemi' }],
+    // Północny kołnierz plamy, na granicy z białą strefą. Położenie z `JUPITER_VORTICES` (mapa Cassini).
+    start: [-46.5, -15.4],
+    slonce: [32, 1],
+    duzy: true,
+    // Chmury mają kilkadziesiąt kilometrów wysokości, więc ich rzeźbę i cienie widać z dużo wyżej niż grunt planet skalistych.
+    globus: [1800000, 3600000],
+    ...zProfilu('jupiter', async () => (await import('../../game/olbrzymy/profile/jowisz.js')).PROFIL_JOWISZA)
+  },
+  saturn: {
+    nazwa: 'Saturn',
+    tryby: { saturn: 'orbita', saturnSol: 'sol' },
+    opcje: [{ wartosc: 'saturn', etykieta: 'Saturn · start nad chmurami' },
+      { wartosc: 'saturnSol', etykieta: 'Saturn · start przy Ziemi' }],
+    // Półkula letnia: pierścienie stoją na niebie od południa, a ich cień pada na drugą półkulę.
+    start: [20, 27],
+    slonce: [35, 1],
+    duzy: true,
+    globus: [1800000, 3600000],
+    ...zProfilu('saturn', async () => (await import('../../game/olbrzymy/profile/saturn.js')).PROFIL_SATURNA)
+  },
+  uranus: {
+    nazwa: 'Uran',
+    tryby: { uran: 'orbita', uranSol: 'sol' },
+    opcje: [{ wartosc: 'uran', etykieta: 'Uran · start nad ciemną plamą' },
+      { wartosc: 'uranSol', etykieta: 'Uran · start przy Ziemi' }],
+    // Plama z 2006 r. (`URAN_ATMOSFERA.vortices`).
+    start: [-24, 29],
+    slonce: [35, 1],
+    duzy: true,
+    globus: [1800000, 3600000],
+    ...zProfilu('uranus', async () => (await import('../../game/olbrzymy/profile/uran.js')).PROFIL_URANA)
+  },
+  neptune: {
+    nazwa: 'Neptun',
+    tryby: { neptun: 'orbita', neptunSol: 'sol' },
+    opcje: [{ wartosc: 'neptun', etykieta: 'Neptun · start nad Wielką Ciemną Plamą' },
+      { wartosc: 'neptunSol', etykieta: 'Neptun · start przy Ziemi' }],
+    // Południowy brzeg plamy, tam leżą jej białe chmury (`NEPTUN_ATMOSFERA`).
+    start: [25, -29],
+    slonce: [35, 1],
+    duzy: true,
+    globus: [1800000, 3600000],
+    ...zProfilu('neptune', async () => (await import('../../game/olbrzymy/profile/neptun.js')).PROFIL_NEPTUNA)
   }
 };
 
-// Ciała bez powietrza i cieczy: rzeźba z pomiaru, bez wody, roślin i chmur (`regolit.js`, `scenaRegolitu.js`).
-async function regolit(id, plik, profil) {
+// Olbrzym bez gruntu: samo `gaz` i profil chmur (reguła `olbrzymy`). Rdzeń potrzebuje z tego tylko `gaz`.
+function zProfilu(id, profil) {
+  const pole = async () => ({ gaz: true, R: CIALA_LOTU[id].R, profil: await profil() });
+  return { pole, opis: pole };
+}
+
+const profileWenus = () => import('../../game/planeta21/profilWenus.js');
+const profilWenus = k => k?.wyglad === 'przerwy' ? 'PROFIL_WENUS_PRZERWY' : 'PROFIL_WENUS';
+
+/** Wybrany wygląd planety z F2: wartość dla danych i shaderów oraz pola modelu orbitalnego. */
+export function ustawWyglad(k, wartosc) {
+  k.wyglad = wartosc;
+  Object.assign(k, PLANETY_LOTU[k.id].cialoWygladu?.[wartosc]);
+}
+
+// Ciała bez cieczy: rzeźba z pomiaru, bez wody i roślin (`regolit.js`, `scenaRegolitu.js`).
+async function regolit(id, plik, profil, profileCiala = () => import('../../game/planeta21/profileRegolitu.js')) {
   const [{ opisRegolitu, poleRegolitu }, profile, { RAZY }, dane] = await Promise.all([import('../../game/planeta21/regolit.js'),
-    import('../../game/planeta21/profileRegolitu.js'), import('../../game/planeta21/rzezbaPomiaru.js'),
+    profileCiala(), import('../../game/planeta21/rzezbaPomiaru.js'),
     plik && rozpakuj('assets/planety/solar/' + plik, 'Dane wysokości · ' + PLANETY_LOTU[id].nazwa)]);
   if (dane) return poleRegolitu(dane, CIALA_LOTU[id], profile[profil]);
   const p = opisRegolitu(CIALA_LOTU[id], profile[profil]);
@@ -108,12 +201,25 @@ function dodajLune(uklad) {
     angle: Math.atan2(dy, dx), orbitRadius, orbitAU: orbitRadius / uklad.auInWorldUnits });
 }
 
+/** Czy wybrane miejsce startu wymaga układu dużych planet. */
+export const tylkoDuzyUklad = tryb => Object.values(PLANETY_LOTU).some(w => w.duzy && tryb in w.tryby);
+/** Miejsce startu [rad]: długość siatki od 180° W i szerokość, już z obrotem mapy olbrzyma. */
+export const miejsceLotu = (k, start = PLANETY_LOTU[k.id].start) => {
+  const [E, N] = start, lon = (E + 180) * Math.PI / 180, lat = N * Math.PI / 180;
+  return k.bazaMapy ? mapaNaGeografie(k, lon, lat) : [lon, lat];
+};
+/** Oś i faza doby olbrzyma do `ladowanie` ciała (pole `slonce` wiersza). */
+export function ustawDobe(k, SUN) {
+  const w = PLANETY_LOTU[k.id];
+  if (w?.slonce) k.bazaMapy = ustawienieOlbrzyma(k, SUN, (w.start[0] + 180) * Math.PI / 180, w.start[1] * Math.PI / 180, w.slonce[0] * Math.PI / 180, w.slonce[1]);
+}
+
 // Planeta zachowuje tożsamość w Sol. Podróż, model orbitalny i lot przy
 // ziemi dostają ten sam środek i promień w metrach, bez drugiego celu na mapie.
 // Zwraca null, gdy tryb nie dotyczy planety z tabeli.
 export function ukladZLotem(seed, orbity, tryb) {
   const id = Object.keys(PLANETY_LOTU).find(k => tryb in PLANETY_LOTU[k].tryby);
-  if (!id) return null;
+  if (!id || PLANETY_LOTU[id].duzy) return null;
   const w = PLANETY_LOTU[id], R = CIALA_LOTU[id].R;
   // Małe skale i niektóre ziarna ustawiają inną planetę wewnątrz strefy
   // lotu. Zachowaj kąty i proporcje orbit, daj też miejsce na ringi.
@@ -127,6 +233,7 @@ export function ukladZLotem(seed, orbity, tryb) {
     if (!zajete || skala >= 60) break;
   }
   p.ladowanie = uklad.ladowanie = { id, nazwa: w.nazwa, x: p.x, y: p.y, R, atm: ORBITA, tryb: w.tryby[tryb], ...w.cialo };
+  ustawDobe(p.ladowanie, uklad.SUN);
   return uklad;
 }
 

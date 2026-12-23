@@ -11,7 +11,7 @@
 // ============================================================
 import { PylSwiata3D } from '../../3d/dust/pylSwiata3D.js';
 import { PYL_SWIATA_TUNE, GESTOSCI_PYLU, ulamekGestosci } from '../../3d/dust/pylSwiata.js';
-import { PYL_DOMYSLNIE, PRZELACZNIK_PYLU, PRZELACZNIK_GESTOSCI_PYLU, celWidocznosci, krokWidocznosci } from './stanPylu.js';
+import { PYL_DOMYSLNIE, PRZELACZNIK_PYLU, PRZELACZNIK_GESTOSCI_PYLU, celWidocznosci, krokWidocznosci, pylNadOlbrzymem } from './stanPylu.js';
 
 export const modulPylu = {
   nazwa: 'pyl',
@@ -44,7 +44,7 @@ export const modulPylu = {
     if (!this.wlaczony) return 0;
     const ctx = this.ctx, b = ctx.fiz?.gracz?.model.bodies[0];
     const v = b ? Math.sqrt(b.vel.x * b.vel.x + b.vel.y * b.vel.y + b.vel.z * b.vel.z) : 0;
-    return celWidocznosci(PYL_SWIATA_TUNE, ctx.fiz?.napedStan || null, v, ctx.uklad?.skalaOrbit || 1);
+    return celWidocznosci(PYL_SWIATA_TUNE, ctx.fiz?.napedStan || null, v, ctx.uklad?.skalaOrbit || 1) * pylNadOlbrzymem(ctx.fiz?.atmosfera);
   },
 
   przedRenderem(ctx, t) {

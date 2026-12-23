@@ -15,7 +15,7 @@ const FUNKCJE = {
   clamp: (x, a, b) => Math.min(Math.max(x, a), b), mix: (a, b, t) => a + (b - a) * t, step: (e, x) => x >= e ? 1 : 0, smoothstep
 };
 const TYP = (t) => { const v = /^vec(\d)<(\w+)>$/.exec(t); return v ? { r: NA_LICZBE[v[2]], n: +v[1] } : { r: NA_LICZBE[t], n: 1 }; };
-const PIERWSZENSTWO = [['||'], ['&&'], ['|'], ['&'], ['==', '!='], ['<', '>', '<=', '>='], ['<<', '>>'], ['+', '-'], ['*', '/', '%']];
+const PIERWSZENSTWO = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', '>', '<=', '>='], ['<<', '>>'], ['+', '-'], ['*', '/', '%']];
 const LOGICZNE = new Set(['||', '&&', '==', '!=', '<', '>', '<=', '>=']);
 
 export function tlumacz(wgsl) {
@@ -30,7 +30,7 @@ export function tlumacz(wgsl) {
     for (const m of wgsl.slice(wgsl.indexOf(`struct ${g[2]} {`)).split('}')[0].matchAll(/(\w+) : ([\w<>]+)/g)) pola[m[1]] = TYP(m[2]);
   }
 
-  const zn = [...cialo.matchAll(/\s*(\d+\.?\d*(?:e[-+]?\d+)?u?|[A-Za-z_]\w*(?:<\w+>)?|&&|\|\||<=|>=|==|!=|<<|>>|\+\+|[-+*/%<>=!(){}[\].,;:&|])/gy)].map((m) => m[1]);
+  const zn = [...cialo.matchAll(/\s*(\d+\.?\d*(?:e[-+]?\d+)?u?|[A-Za-z_]\w*(?:<\w+>)?|&&|\|\||<=|>=|==|!=|<<|>>|\+\+|[-+*/%<>=!(){}[\].,;:&|^])/gy)].map((m) => m[1]);
   let p = 0, tmp = 0;
   const blad = (co) => { throw new Error(`${co}: ${zn.slice(Math.max(0, p - 8), p).join(' ')} >>> ${zn.slice(p, p + 8).join(' ')}`); };
   const jest = (t) => zn[p] === t && (p++, true), oczekuj = (t) => { if (!jest(t)) blad(`oczekiwano „${t}”`); };
@@ -47,7 +47,10 @@ export function tlumacz(wgsl) {
       const o = zn[p++], x = stala(a), y = stala(wyrazenie(l + 1)), n = Math.max(x.s.length, y.s.length);
       const js = o === '==' ? '===' : o === '!=' ? '!==' : o;
       a = { r: LOGICZNE.has(o) ? 'b' : x.r, s: Array.from({ length: n }, (_, i) => {
-        const k = `(${skl(x, i)} ${js} ${skl(y, i)})`;
+        const u = x.r === 'u' && !LOGICZNE.has(o);   // u32 zawija się przy 2^32, przesunięcie jest bez znaku
+        if (u && o === '*') return `(Math.imul(${skl(x, i)}, ${skl(y, i)}) >>> 0)`;
+        const k = `(${skl(x, i)} ${u && o === '>>' ? '>>>' : js} ${skl(y, i)})`;
+        if (u && '^&|<<'.includes(o)) return `(${k} >>> 0)`;
         return LOGICZNE.has(o) ? k : o === '/' && x.r !== 'f' ? `Math.trunc${k}` : licz(x.r, k);
       }) };
     }

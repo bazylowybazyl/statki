@@ -45,9 +45,12 @@ export function ustawPowloke(out, R, wysokosc, gra = false) {
 
 export { parametry as parametryChmur };
 function parametry(tex, u, R) {
-  const dryf = sin(u.czasChmur.mul(0.0004)).mul(vec3(0.009, 0.0013, 0.006)).toVar();
-  return { n: tex.chmury, mapa: tex.fronty.mapa, skale: tex.fronty.skale, przeplyw: tex.fronty.przeplyw, czyste: tex.fronty.czyste, rzadkie: u.rzadkie,
-    zmiana: tex.zmianaChmur, dryf, wiatr: wiatr(u).toVar(), w: u.pogoda, R,
+  // Ławice z mapy globu płyną razem z nią: jeden obrót wokół osi planety, `naMape` radianów na sekundę, ten sam zegar co w `globusLadowania`.
+  const naMape = tex.fronty.naMape, dryf = naMape ? vec3(0) : sin(u.czasChmur.mul(0.0004)).mul(vec3(0.009, 0.0013, 0.006)).toVar();
+  const kat = naMape ? u.czasChmur.mul(naMape).toVar() : null, s = naMape ? sin(kat).toVar() : null, c = naMape ? cos(kat).toVar() : null;
+  const cofnij = naMape ? v => vec3(v.x.mul(c).sub(v.z.mul(s)), v.y, v.z.mul(c).add(v.x.mul(s))) : null;
+  return { n: tex.chmury, mapa: tex.fronty.mapa, skale: tex.fronty.skale, przeplyw: tex.fronty.przeplyw, czyste: tex.fronty.czyste, naMape, rzadkie: u.rzadkie,
+    zmiana: tex.zmianaChmur, dryf, bezDryfu: cofnij ?? (v => v.sub(dryf)), bezWiatru: cofnij, wiatr: wiatr(u).toVar(), w: u.pogoda, R,
     r0: u.powloka.x, grubosc: u.powloka.y, dal: u.powloka.z, lekko: u.oszczedne,
     slonce: doGlobu(u, u.sun).toVar(), czas: u.czasChmur, fazaChmur: u.fazaChmur, barwy: u.profil?.chmury };
 }
@@ -130,7 +133,8 @@ function wysokoscGruntu(mapa, uv) {
   return mix(mix(c(0, 0), c(1, 0), t.x), mix(c(0, 1), c(1, 1), t.x), t.y);
 }
 
-export function mapaPogody(szum, suche, wyzyny = null) {
+// `globu` — { mapa: chmury modelu orbitalnego, obrot: ich wiatr [rad/s] }: ławice stoją tam, gdzie widać je z kosmosu, bez niżów silnika.
+export function mapaPogody(szum, suche, wyzyny = null, globu = null) {
   const mapa = new StorageTexture(BOK, BOK);
   mapa.name = 'Planeta 21 — fronty';
   mapa.minFilter = mapa.magFilter = LinearFilter;
@@ -164,14 +168,27 @@ export function mapaPogody(szum, suche, wyzyny = null) {
     if (czysto) niz.w.mulAssign(odw(czysto));
     let masa = max(niz.w.mul(1.09), smoothstep(0.414, 0.74, front.add(niz.w.mul(0.245)).sub(susza.mul(0.158))));
     if (czysto) masa = masa.mul(odw(czysto));
+    if (globu) {
+      const c = texture(globu.mapa, vec2(uv.x.fract(), uv.y), float(1)).rgb.toVar();
+      // Brązowe są burze pyłowe. Rysuje je grunt, bo krople ich nie oddadzą.
+      const biale = smoothstep(0.5, 0.85, c.b.div(max(c.r, 0.001)));
+      // Krycie jak na globie: tam ławica jest półprzezroczysta (0,62 · maska), tu to samo wychodzi z przerw między kłębami.
+      masa = max(0, dot(c, vec3(0.299, 0.587, 0.114)).mul(biale).sub(0.03)).mul(0.95).toVar();
+      niz.w.mulAssign(0);
+    }
     const bezLawicy = susza.mul(0.82);
-    const reg = mix(cloudRegime(dir, szum, float(0), float(0)).x, 0.52, czysto ? max(bezLawicy, czysto) : bezLawicy);
+    // Nad pustynią silnik nie robi ławic. Mapa globu rozstrzyga o nich sama: tam, gdzie ma chmury, pogoda między ławicą a kłębami,
+    // gdzie indziej bez ławicy, bo sam jej rodzaj dodaje krycia.
+    const rodzajPogody = cloudRegime(dir, szum, float(0), float(0)).x;
+    const reg = globu ? mix(0.52, rodzajPogody.mul(0.2).add(0.22), smoothstep(0.02, 0.09, masa)) : mix(rodzajPogody, 0.52, czysto ? max(bezLawicy, czysto) : bezLawicy);
     const pole = vec4(masa, reg, niz.w, 0).toVar();
     let skupiska = skupiskaOrbity(szum, dir, rodzaj(pole, vec4(0), masa, niz.w)).sub(susza.mul(0.21));
     if (czysto) skupiska = skupiska.sub(czysto.mul(0.4));
+    // Udział nieba pod kłębami ma wyjść z krycia mapy, a nie z ziarna planety: stała masa skupisk, bez chmur tam, gdzie mapa jest czysta.
+    if (globu) skupiska = smoothstep(0.02, 0.09, masa).mul(0.4).toVar();
     textureStore(mapa, id, vec4(pole.rgb, skupiska));
   })().compute(BOK * BOK, [256]).setName('planeta21Fronty');
-  return { mapa, wypiek, skale: skaleKlebow(szum), przeplyw: polePrzeplywu(), czyste: !!wyzyny };
+  return { mapa, wypiek, skale: skaleKlebow(szum), przeplyw: polePrzeplywu(), czyste: !!(wyzyny || globu), naMape: globu?.obrot ?? 0 };
 }
 
 function rodzaj(pole, w, ilosc, dodatkowy) {
@@ -189,7 +206,7 @@ function pogoda(p, dir, orbita = false) {
 }
 
 function pogodaFrontu(p, dir, orbita) {
-  const v = dir.sub(p.dryf).toVar();
+  const v = p.bezDryfu(dir).toVar();
   const q = v.xz.div(v.x.abs().add(v.y.abs()).add(v.z.abs())).toVar();
   const bok = v.y.lessThan(0).select(znak(q).mul(vec2(1).sub(q.yx.abs())), q);
   const uv = bok.mul((BOK - 2) / (2 * BOK)).add(0.5);
@@ -219,8 +236,8 @@ const EKSTYNKCJA = 4.3;
 // Mapa globu przy zerowej fazie wiatru. Ruch pogody i ławica nad wybranym
 // miejscem są nakładane dopiero w widoku, bez ponownego wypieku po kliknięciu.
 export function kolumnaPrzelotu(tex, R, dir) {
-  const p = { n: tex.chmury, mapa: tex.fronty.mapa, przeplyw: tex.fronty.przeplyw, czyste: tex.fronty.czyste,
-    skale: tex.fronty.skale, wiatr: vec3(0), dryf: vec3(0), w: vec4(0), rzadkie: float(1),
+  const p = { n: tex.chmury, mapa: tex.fronty.mapa, przeplyw: tex.fronty.przeplyw, czyste: tex.fronty.czyste, naMape: tex.fronty.naMape,
+    skale: tex.fronty.skale, wiatr: vec3(0), dryf: vec3(0), bezDryfu: v => v.sub(vec3(0)), w: vec4(0), rzadkie: float(1),
     R, r0: float(1 + DOL_ORBITY), grubosc: float(GRUBOSC_ORBITY) };
   const duze = pietraOrbity(p, dir, pogoda(p, dir, true)).toVar();
   const pole = pogoda(p, dir);
@@ -263,18 +280,19 @@ const zwartosc = (p, masa) => smoothstep(0.30, 0.88, masa).mul(odw(p.w.y)).toVar
 // zmianę w pionie, ścinanie wiatru oraz rozchodzące się pod tropopauzą kowadło.
 function gestoscBazowa(p, pog, x, h, gora, krok = null, piksel = null, swiatlo = false) {
   const z = h.sub(PODSTAWA).toVar(), deck = pog.y, storm = pog.z;
-  const kolumna = x.sub(gora.mul(z.mul(deck.mul(0.12).add(storm.mul(0.39)))))
-    .sub(p.wiatr).add(vec3(5.4, 1.8, 2.4)).add(vec3(0.036, 0, 0.08).mul(z)).toVar();
+  const nachylona = x.sub(gora.mul(z.mul(deck.mul(0.12).add(storm.mul(0.39)))));
+  const kolumna = (p.bezWiatru ? p.bezWiatru(nachylona) : nachylona.sub(p.wiatr)).add(vec3(5.4, 1.8, 2.4)).add(vec3(0.036, 0, 0.08).mul(z)).toVar();
   // Płynna zmiana fazy na stałym promieniu sfery. Pole niesione wiatrem
   // przesuwa całą kolumnę, łącznie z jej cieniem oraz wypiekiem SDF.
-  const stopa = gora.mul(p.R + 4).sub(p.wiatr).toVar();
+  const stopa = (p.bezWiatru ? p.bezWiatru(gora.mul(p.R + 4)) : gora.mul(p.R + 4).sub(p.wiatr)).toVar();
   const wir = texture3D(p.przeplyw, stopa.div(517), float(0)).sub(0.5).toVar();
   const masa = zwartosc(p, pog.w);
   const adres = mix(kolumna, stopa, masa).add(wir.xyz.mul(49)).mul(0.017).add(vec3(0.38, 0.72, 0.13)).toVar();
   const grupa = n3(p, adres);
   const skupisko = piksel ? srednia(p, adres, grupa.r, piksel.mul(0.017 / 0.072)) : grupa.r;
   const odchylenie = skupisko.sub(0.51).toVar();
-  const rdzen = zwartosc(p, pog.w.add(odchylenie.mul(0.46)).add(wir.w.mul(0.29)));
+  // Przy ławicach z mapy (`naMape`) losowe skupiska tylko je strzępią, a o kryciu decyduje mapa.
+  const rdzen = zwartosc(p, pog.w.add(odchylenie.mul(p.naMape ? 0.3 : 0.46)).add(wir.w.mul(p.naMape ? 0.2 : 0.29)));
   // Szerokie kopuły i mniejsze kłęby odczytujemy na stałym promieniu.
   // Zmiana wysokości próbki nie przesuwa wzoru, który wyznacza jej pułap.
   const kopula = n3(p, stopa.add(wir.yzx.mul(24)).mul(0.049).add(vec3(0.61, 0.28, 0.43)));
@@ -307,7 +325,7 @@ function gestoscBazowa(p, pog, x, h, gora, krok = null, piksel = null, swiatlo =
     // Na obrzeżu nadal mogą rozdzielić się aż do podstawy. Skupiska i wir
     // łamią linię brzegu między tekselami mapy, niezależnie od kamery.
     const drobne = kleby.mul(0.76).add(g.mul(0.24)).toVar();
-    const luzne = drobne.add(skupisko.sub(0.47).mul(0.72)).add(wir.w.mul(0.19)).add(pog.x.sub(0.51).mul(0.212))
+    const luzne = drobne.add(skupisko.sub(0.47).mul(p.naMape ? 0.38 : 0.72)).add(wir.w.mul(0.19)).add(p.naMape ? pog.x.sub(0.41).mul(0.55) : pog.x.sub(0.51).mul(0.212))
       .sub(p.rzadkie.mul(0.048).mul(ladnie))
       .add(deck.mul(0.178)).sub(storm.mul(0.029)).add(p.w.z.mul(0.024));
     const zwarte = float(0.775).add(wysokie.mul(0.115)).add(odchylenie.mul(0.28))

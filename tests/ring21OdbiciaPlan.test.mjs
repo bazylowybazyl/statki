@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { G, daneOkaPlanu, kolumnaSlonca, oknoSlonca, piramidaWysokosci, przekrojTarasu, sloncePlanu, tabelaTarasu } from '../src/game/ringStocznia/odbiciaPlanu21.js';
 import { PLAN_TN as P, przekrojMiasta21, rozwiniecie21 } from '../src/game/ringStocznia/dzielnice21.js';
 import { ramaMiasta21 } from '../src/3d/ringStocznia/daneDzielnic21.js';
+import { GI } from '../src/3d/ringStocznia/odbiciaRingu.js';
 import { modulStoczni } from '../src/gra/stocznia/modul.js';
 
 const r = 6025000, o = { r, kat: 1.234, obwod: 2 * Math.PI * r, krok: 1892 }, u = rozwiniecie21(o);
@@ -130,6 +131,36 @@ test('Odbicia ringu 21: okno zaczęte w szybkim locie dogania oko', () => {
   }
 });
 
+test('Odbicia ringu 21: w locie, za którym rachunek nie nadąży, karta nie liczy kolumn', () => {
+  const okno = oknoSlonca(u), l = lot(okno);
+  let s = 3e6, suma = 0;
+  for (let k = 0; k < 6 * 60; k++) l.klatka(s, 1 / 60);
+  assert.equal(okno.moc, 1);
+  for (let k = 0; k < 10 * 60; k++) { s += 8000 / 60; suma += l.klatka(s, 1 / 60); }
+  assert.equal(suma, 0); assert.equal(okno.moc, 0);
+  for (let k = 0; k < 3 * 60; k++) { s += 1000 / 60; l.klatka(s, 1 / 60); }
+  l.sprawdz();
+  assert.equal(okno.moc, 1, 'po zwolnieniu okno wraca');
+});
+
+test('Odbicia ringu 21: przy małej liczbie klatek limit tempa bierze się z klatki, a jedna długa klatka okna nie gasi', () => {
+  const lec = (klatek, kolumn) => {
+    const okno = oknoSlonca(u), l = lot(okno);
+    let s = 3e6, suma = 0;
+    for (let k = 0; k < 400; k++) l.klatka(s, 1 / klatek);
+    assert.equal(okno.moc, 1);
+    for (let k = 0; k < 20 * klatek; k++) { s += kolumn * KOLUMNA; suma += l.klatka(s, 1 / klatek); }
+    return { okno, l, s, suma };
+  };
+  // Klatka liczy najwyżej cztery kolumny, więc sześć na klatkę to lot nie do dogonienia, choć na sekundę wychodzi ich tylko 180.
+  const szybki = lec(30, 6);
+  assert.equal(szybki.okno.moc, 0); assert.ok(szybki.suma <= 40, `${szybki.suma} kolumn na darmo`);
+  const wolny = lec(30, 3);
+  assert.equal(wolny.okno.moc, 1); assert.equal(wolny.okno.resety, 1);
+  wolny.l.klatka(wolny.s + 15 * KOLUMNA, .1);
+  assert.equal(wolny.okno.moc, 1, 'przycięcie na 100 ms');
+});
+
 test('Odbicia ringu 21: szew obwodu nie przerywa okna, skok kamery i obrót Słońca liczą je od nowa', () => {
   const okno = oknoSlonca(u), l = lot(okno);
   let s = o.obwod - 4000;
@@ -207,16 +238,27 @@ test('Odbicia ringu 21: miejsce oka to łuk i odległość od przekroju miasta',
 
 test('Odbicia ringu 21: klej gry podaje oko względem środka ringu, niewidoczny ring zatrzymuje okno', async () => {
   const oko = [], plan = [], S = { x: 2e7 + .25, y: -3e7 }, kierunekSlonca = { x: 0, y: .6, z: .8 };
-  const swiatlo = { ustawOko: (...a) => { oko.push(a); }, wypiecz: async (r) => { oko.push(r); } };
-  const m = { ...modulStoczni, dok: null, kanal: null, wlaczona: true, wariant: 'C', obraz: { grupa: { visible: true } }, uklad: { srodekRingu: S, droga: { orbita: o }, punkty: { podejscia: { ULICE: { x: S.x + r, y: S.y, z: 40 } } } },
-    odbicia: { swiatlo, ustawPlanOka: (...a) => { plan.push(a); }, u } };
+  let padnij = false, zmien = null;
+  const zgloszenia = [], swiatlo = { ustawOko: (...a) => { oko.push(a); }, wypiecz: async (r) => { oko.push(r); if (padnij) throw new Error('kernel'); } };
+  const m = { ...modulStoczni, dok: null, kanal: null, wlaczona: true, wariant: 'C', obraz: { grupa: { visible: true }, przesla: { miasto: { odbicia: swiatlo } } }, uklad: { srodekRingu: S, droga: { orbita: o }, punkty: { podejscia: { ULICE: { x: S.x + r, y: S.y, z: 40 } } } },
+    odbicia: null };
   const elements = new Array(16).fill(0); elements[12] = S.x + 100.125; elements[13] = S.y + r; elements[14] = 55;
-  const ctx = { Core3D: { cameraPersp: { matrixWorld: { elements } }, renderer: 'karta' }, okr3d: { kierunekSlonca, obrazGracza: () => null }, uklad: { SUN: { x: S.x, y: -S.y } }, przelaczniki: { wartosc: () => 'ULICE' } };
+  const ctx = { Core3D: { cameraPersp: { matrixWorld: { elements } }, renderer: 'karta' }, okr3d: { kierunekSlonca, obrazGracza: () => null }, uklad: { SUN: { x: S.x, y: -S.y } }, przelaczniki: { wartosc: () => 'ULICE' }, zglos: (t) => { zgloszenia.push(t); } };
+  await m.dodajOdbicia({ dodaj: (w) => { zmien = w.przyZmianie; return 'nowe'; } });
+  assert.equal(GI.gi.value, 0, 'przed wypiekiem tekstury są puste');
+  assert.equal(m.odbicia.u.okres, u.okres);
+  m.odbicia.ustawPlanOka = (...a) => { plan.push(a); }; m.odbicia.u = u;
   m.przedRenderem(ctx);
   assert.deepEqual(oko.pop(), [100.125, r, 55, kierunekSlonca]); assert.deepEqual(plan.pop(), [100.125, r, 55, o, u]);
   m.obraz.grupa.visible = false; m.przedRenderem(ctx);
   assert.deepEqual(oko.pop(), []); assert.equal(plan.length, 0);
+  padnij = true;
+  await m.wypieczOdbicia(ctx);
+  zmien('dawne'); zmien('nowe');
+  assert.equal(GI.gi.value, 0, 'po nieudanym wypieku zostaje dawne światło'); assert.match(zgloszenia.join(), /światło odbite ringu: kernel/);
+  padnij = false;
   await m.wypieczOdbicia(ctx);   // na starcie: miejsce okrętu, Słońce od środka ringu
+  assert.equal(GI.gi.value, 1); zmien('dawne'); assert.equal(GI.gi.value, 0); zmien('nowe'); assert.equal(GI.gi.value, 1);
   assert.equal(oko.pop(), 'karta');
   const [x, y, z, L] = oko.pop();
   assert.deepEqual([x, y, z], [r, 0, 40]); assert.ok(L.x < 0 && Math.abs(L.y) < 1e-6 && L.z > 0);

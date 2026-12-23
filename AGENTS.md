@@ -8,7 +8,7 @@ HULLFALL to gra o okrętach kapitałowych (gracz prowadzi Atlasa), budowana od 2
 
 - Opis obszaru (jak działa, decyzje użytkownika, pułapki, jak sprawdzić) → jego reguła w `.claude/rules/`. Nowy obszar = nowa reguła z `paths:` (każdy glob w cudzysłowie — zepsuty YAML ładuje regułę ZAWSZE) + wiersz w indeksie niżej. Do tego pliku dopisuj tylko zasadę przekrojową (dotyczy kodu poza obszarem: „nowa ścieżka X musi wołać Y”) albo zmianę indeksu.
 - Reguła opisuje STAN i ZASADY w czasie teraźniejszym. Historia („dawniej…”), wyniki pomiarów i A/B → `docs/` (audyty, plany); w regule zostaje wniosek i odnośnik.
-- Odnośnik „§ X” — także „AGENTS.md § X” / „agents.md, pułapka N” w kodzie i w `docs/` sprzed podziału (2026-10-19) — to nagłówek sekcji w jednej z reguł: `grep -rn "## X" .claude/rules`. Pułapki three r183 (1–48) są w regule `webgpu-tsl`, nośnik prędkości — w `pociski`.
+- Odnośnik „§ X” — także „AGENTS.md § X” / „agents.md, pułapka N” w kodzie i w `docs/` sprzed podziału (2026-10-19) — to nagłówek sekcji w jednej z reguł: `grep -rn "## X" .claude/rules`. Pułapki three r183 (1–49) są w regule `webgpu-tsl`, nośnik prędkości — w `pociski`.
 - Notatka dla kolejnych agentów w kodzie: komentarz z prefiksem `AGENT:`.
 
 ## Pytania do użytkownika — w rozmowie, nie w plikach
@@ -135,7 +135,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `obrona-punktowa-gra` | Nowa gra 3D — obrona punktowa: CIWS na gniazdach bije rakiety i myśliwce, kontrakt małych celów (`walka/maleCele.js`) |
 | `interfejs-gry` | Nowa gra 3D — interfejs (krok 4): kokpit (hologram okrętu, napęd, grupy broni), radar w kopule, skan X, namiar celu (encje po okręcie), znaczniki w świecie i celownik w rzucie kamery perspektywy, układ deweloperski klawiszy F4–F10; czujka w perspektywie — plan na osobną rundę |
 | `ai-gry` | Nowa gra 3D — AI okrętów (krok 5): pilot i mózg NPC w rdzeniu (`src/okrety-szkielet/ai/`), strony konfliktu i wykrywanie, dystans bojowy i spust z zasięgu po mnożniku (`walka.lot`), omijanie kul i płyty ringu, wrak milknie i dryfuje, moduł strony `src/gra/ai/` (F1 / F3, przełącznik kukieł) |
-| `webgpu-tsl` | Render WebGPU + TSL: zasady, pułapki three r183 / TSL / WGSL (1–48), rozgrzewka pipeline'ów, pisanie modułów 3D (ładuje się przy całym `src/3d/`, `src/vfx/`, `dema/`) |
+| `webgpu-tsl` | Render WebGPU + TSL: zasady, pułapki three r183 / TSL / WGSL (1–49), rozgrzewka pipeline'ów, pisanie modułów 3D (ładuje się przy całym `src/3d/`, `src/vfx/`, `dema/`) |
 | `core3d` | Core3D: klatka i passy, post i bloom, efekty GPU (`Core3D.fx`), maska słońca i cień kadłubów, wydajność renderu |
 | `render-worker` | Render w workerze: szew gra ↔ render, migawka, strumień rozkazów, sloty, rytm obrazu |
 | `uklady-gwiezdne` | Układy gwiezdne: rejestr `starSystems.js`, jeden układ na stronę (inny = przeładowanie), dom gracza, treść ręczna tylko w Sol, założenia Sol do zdjęcia |
@@ -144,12 +144,15 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `rozmycie-ruchu` | Rozmycie ruchu przy ogromnych prędkościach |
 | `szklo` | Szkło: szyby okrętów i budynków |
 | `jacht-tn` | Jacht „Stella Nova” (nowa gra): tłukące się szyby, pomieszczenia i dekompresja, ludzie na pokładach |
-| `generator-planet` | Generator planet z ziarna (inne układy gwiezdne): rodzaje, wypiek map na GPU, materiały z hakami grafów gry, ruiny, olbrzymy na wspólnym silniku atmosfery, rzeki ze spływu wody i mozaika biomów (terran / ocean), prowincje roślinności, pasma gór ze śniegiem, pustynie, planety z plików map, dema (niewpięty) |
+| `generator-planet` | Generator planet z ziarna (inne układy gwiezdne, niewpięty): rodzaje, wypiek map na GPU, ruiny, olbrzymy, rzeki i biomy, góry, pustynie, planety z plików map, dema |
 | `planeta-seamless` | Scena planety z lotem z orbity na grunt: teren, woda, rośliny, chmury, profil |
-| `planeta-z-bliska` | Planeta generatora z bliska (demo, niewpięte): okna mapy pod kamerą, widok orbitalny, pogoda, miasta i oblężenie, mapa terenu |
+| `planeta-z-bliska` | Planeta generatora z bliska (demo, niewpięte): okna mapy pod kamerą, widok orbitalny, pogoda, miasta i oblężenie |
 | `mars-proba` | Mars w grze i demie: rzeźba z pomiaru, jeziora, kratery, barwy i niebo (F2) |
 | `regolit` | Merkury i Luna w skali lotu: bez powietrza i wody, kratery, cienie, próżnia |
-| `ziemia-proba` | Ziemia w prawdziwej skali, gryz z lotem do środka |
+| `ziemia-proba` | Ziemia w prawdziwej skali: gryz, ruiny, Żniwiarze |
+| `wenus` | Wenus w skali lotu: pokrywa chmur, lawa, gęste powietrze (`powietrzeCial`) |
+| `olbrzymy` | Gazowe olbrzymy: lot w głąb chmur, profil planety, jeden graf marszu |
+| `pierscienie` | Pierścienie planet: dysk, bryły lodu, cienie, zderzenia, trasy |
 | `plan-miasta` | Plan miasta (`src/game/cityPlan/`, niewpięty): strefy, drogi, kolej, korytarze powietrzne, działki |
 | `grunt-miasta` | Grunt, drogi, osiedla 3D i gęstość |
 | `budowa-planeta` | Start z orbity, teren, światło i woda |
@@ -171,7 +174,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `ruch-banka` | Statki ruchu v2 w grze: bańka przy portach i w studniach planet, zapas floty i postój, stanowiska, trafienia, taran, awans do NPC, kadłuby ruchu, proxy 3D |
 | `baza-piratow` | Baza piratów (misja 1) i planetoida Hidalgo: budowle, szyja, teren skały, powietrze |
 | `kadluby-belki` | Kadłuby na silniku belek: trafienia, kratery, odrost, bryły 3D, mapa ran, integracja z grą |
-| `kreator-kadlubow` | Kreator kadłubów (demo, niewpięty): format projektu, klocki i strażnik „bez czitowania”, kompozytor TSL, sieć systemów (kable i rury), przyjazny edytor „Stocznia” (przeciągnij i upuść), budowa w workerze z pamięcią etapów, warstwa barw (palety nacji, pędzel), statki cywilne (rola, ładunek, presety frachtowców) |
+| `kreator-kadlubow` | Kreator kadłubów (demo, niewpięty): format projektu, klocki, kompozytor TSL, sieć systemów, edytor „Stocznia”, budowa w workerze, warstwa barw, statki cywilne |
 | `ciala-swiata` | Budowle na silniku belek: kawałki, kotwice, broń, rozpad, skóry |
 | `woksele-zawalen` | Wiązane woksele na GPU (`src/3d/woksele/`): solver, obraz, demo; w misji 1 obraz bazy piratów (skóra z wypieku, zdarzenia trafień), rozgrywka bez zmian |
 | `wybuchy-gaz` | Wybuchy WebGPU i gaz 3D: domeny, przeszkody, zbiorniki paliwa, dym zgniotu |
@@ -202,7 +205,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `zniszczenia-kadluba` | Efekty zniszczeń kadłuba: rozszczelnienie, kontencja silnika, urwany hardpoint w stylach „Gaz” i „Impuls” (`src/3d/damageFx/`); „wnętrzności” okrętu w nowej grze — rdzeń reaktora, silniki, śmierć z wybuchem i dymem (`src/okrety-szkielet/wnetrznosci/`, `src/gra/wnetrznosci/`) |
 | `drony-naprawcze` | Rój dronów naprawczych (R) |
 | `roj-przeladunkowy` | Rój dronów przeładunkowych (demo) |
-| `autostrada` | Autostrada wokół Ziemi (demo, niewpięte): sieć węzłów, ruch IDM i sygnalizacja K-7, Atlas na czerwonym, style wyglądu pasów, ślady z historii pozycji, układ „rama” pod stocznię K-7 (geometria pasów przez `geo`) |
+| `autostrada` | Autostrada wokół Ziemi (demo, niewpięte): sieć węzłów, ruch IDM, sygnalizacja K-7, wygląd pasów, układ „rama” pod stocznię K-7 |
 | `przeladunek-portow` | Przeładunek w portach (E12): ładownie floty, rój przy stanowiskach, stoły i taśmociągi, luk Atlasa z ładunkiem |
 | `ciagniki` | Ciągniki kosmiczne (demo, niewpięte): małe ciężarówki z 1–5 naczepami, kinematyka przegubów, malarz sprite'ów |
 | `kolej-ringu` | Kolej ringu Ziemi w demie dzielnic (niewpięta): magistrala towarowa na kratownicy z bocznicami, pętlami i halami zdawczymi, obejście wózków stoczni, kolej habitatu przez pylony (obrót składu, wyjazd bokiem stopy, estakada) |
@@ -213,7 +216,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `kontenery-lup` | Kontenery-łup: ładunek zniszczonych statków ruchu w przestrzeni, manifest encji, gniazdo ZBIÓRKA (wiązka, drony) |
 | `kapsuly-ratunkowe` | Kapsuły ratunkowe: wyrzut po śmierci statku (bez pirackich), lot do stacji (objazd ringu i doków), obraz, radar, rozliczenie bez obrazu w workerze ruchu |
 | `mgla-wojny` | Mgła wojny |
-| `kontakt-czujnikow` | Czujniki w grze: CZUJKA na PPM (struna w stronę myszki — statki i budowle, błona 360° — ciała niebieskie), GRANICE WYKRYCIA (tafla: szara — ich kontakt, czerwona — ich wzrok, obustronnie) i KONTAKTY (obłok szarych X-ów); widok `src/ui/czujkaView.js`, obraz `src/3d/czujniki/` na warstwie nakładki; demo propozycji |
+| `kontakt-czujnikow` | Czujniki w grze: CZUJKA na PPM (struna i błona), GRANICE WYKRYCIA i KONTAKTY; widok `src/ui/czujkaView.js`, obraz `src/3d/czujniki/` na warstwie nakładki |
 | `radar-cic` | Radar taktyczny kokpitu, skan X, mapa CIC |
 | `zasieg-czujnikow` | Zasięg czujników (radarów) jak w Starsectorze: czujniki × sygnatura × osłona, KONTAKT / IDENTYFIKACJA, suma stref radarów, obraz czujników z gry, prototyp `?radarZasiegi` (ocena obustronna: wachlarz / struna / błona, warstwa ZASIĘGI w CIC, scena) |
 | `kamera` | Kamera: zoom, rig, reżyser kadru, wstrząsy, kop warpa; kadr bitwy nowej gry |

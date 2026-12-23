@@ -7,12 +7,9 @@
 // SAMYM miejscu `p`. Detal płynie więc razem z chmurami, przenika między fazami i nie ma szwu na południku zerowym ani na biegunie,
 // bo szum liczy się z kierunku na kuli.
 //
-// UV Z KIERUNKU, NIE Z SIATKI: trójkąty przy biegunie kuli mają zwichrowane u, a czapa Urana jest zwrócona do gracza. Gradient u idzie
-// w kilometrach (× cos φ): mapy z generatora mają przy biegunie treść równie gładką jak gdzie indziej, więc bez tego
-// filtr rozmywałby cały środek czapy.
-import { If, vec2, vec3, vec4, float, modelWorldMatrixInverse, cameraPosition, texture3D, varying, positionLocal, asin, atan, clamp, cos, dFdx, dFdy, dot, fract, length, max, mix, normalize, sin, smoothstep, sqrt } from 'three/tsl';
+// Używa go graf lodowych olbrzymów (`lodowyOlbrzym.tsl.js`), dziś dla Urana. UV i ich pochodne liczy graf z kierunku na kuli.
+import { If, vec2, vec3, float, texture3D, clamp, cos, dot, length, max, mix, sin, smoothstep, sqrt } from 'three/tsl';
 import { fxNoise } from './fx/noise.js';
-import { createGasGiantFlowDayColor } from './gasGiantAtmosphere.tsl.js';
 
 /** Kafle szumu na radian kolejnych poziomów (kafel ma 4–32 kłęby). */
 export const POZIOMY_DETALU = Object.freeze([14, 70, 350, 1750]);
@@ -26,32 +23,20 @@ const BIEL = [0.74, 0.90, 0.92];
 const BRZEG = [0.52, 0.36, 0.30];
 
 /**
- * Barwa dnia z przepływu z detalem. Uniformy planety (obie vec4):
+ * Mapa dnia z detalem dla `createGasGiantFlowDayColor`: ma `sample(p).grad(…)` i `.level(…)` jak węzeł tekstury. Uniformy planety (vec4):
  *   uPasDetal   — x: siła smug, y: wydłużenie smug wzdłuż równoleżnika, z: siła kłębów, w: malenie siły z poziomem
  *   uPasDetalB  — x, y: szerokość [rad], od której do której narastają kłęby czapy płn., z: siła kłębów poza czapą, w: jasność cieni
+ * `n` — kierunek na kuli, `pix` — piksel [rad], `S` — kierunek na Słońce w układzie kuli, wszystko policzone przed gałęziami;
+ * `wlaczony` — warunek: planeta bez tego detalu dostaje samą mapę.
  */
 export const KLUCZE_DETALU = Object.freeze({ uPasDetal: 'vec4', uPasDetalB: 'vec4' });
 
-export function barwaZDetalem(model) {
-  const przeplyw = createGasGiantFlowDayColor(model);
-  return ({ dayTex, U }) => {
+export function mapaZDetalem({ dayTex, U, n, pix, S, wlaczony }) {
     const D = U.uPasDetal, B = U.uPasDetalB, szum = fxNoise.noise3D();
-    const L = varying(positionLocal, 'vPasLocal').toVar();
-    // pochodne poza gałęziami (pułapki 15 i 29)
-    const gx = vec3(0).toVar(), gy = vec3(0).toVar();
-    gx.assign(dFdx(L)); gy.assign(dFdy(L));
-    const n = normalize(L).toVar(), ro2 = max(n.x.mul(n.x).add(n.z.mul(n.z)), 1e-7).toVar(), ro = sqrt(ro2).toVar();
-    const uv = vec2(fract(atan(n.z, n.x.negate()).div(Math.PI * 2)), clamp(asin(clamp(n.y, -1, 1)).div(Math.PI).add(0.5), 0.0005, 0.9995)).toVar();
-    // (∂u · cos φ, ∂v) z pochodnej punktu na kuli
-    const grad = (g) => vec2(
-      n.x.mul(g.z).negate().add(n.z.mul(g.x)).div(ro).div(Math.PI * 2),
-      ro.mul(g.y).sub(n.y.mul(n.x.mul(g.x).add(n.z.mul(g.z))).div(ro)).div(Math.PI));
-    const st0 = vec2(0).toVar(), st1 = vec2(0).toVar();
-    st0.assign(grad(gx)); st1.assign(grad(gy));
-    const pix = max(length(gx), length(gy)).toVar();
+    const ro2 = max(n.x.mul(n.x).add(n.z.mul(n.z)), 1e-7).toVar(), ro = sqrt(ro2).toVar();
     // Słońce w płaszczyźnie stycznej: x — na wschód (rosnące u), y — na północ; przy wysokim Słońcu rzeźba słabnie, ale nie znika
-    const S = normalize(modelWorldMatrixInverse.mul(vec4(U.sunPosition, 1)).xyz).toVar();
-    const sl = vec2(dot(S, vec3(n.z, 0, n.x.negate())).div(ro), dot(S, vec3(n.x.mul(n.y).negate(), ro2, n.y.mul(n.z).negate())).div(ro)).toVar();
+    const sl = vec2(0).toVar();
+    sl.assign(vec2(dot(S, vec3(n.z, 0, n.x.negate())).div(ro), dot(S, vec3(n.x.mul(n.y).negate(), ro2, n.y.mul(n.z).negate())).div(ro)));
     sl.divAssign(max(length(sl), 0.6));
 
     const detal = (p) => {
@@ -84,27 +69,30 @@ export function barwaZDetalem(model) {
       const naUv = vec2(float(0.5 / Math.PI).div(max(c, 0.05)), 1 / Math.PI);
       return { cien: sl.mul(naUv).mul(RZEZBA.krokMapy), d: vec2(jas.mul(2).mul(D.x).sub(dol.mul(B.w).mul(czapa)).add(rzezba.mul(RZEZBA.szum).mul(czapa.mul(0.65).add(0.35))), wierzch.mul(D.z).mul(czapa)), strzep: strzep.mul(naUv) };
     };
-    const posrednik = {
+    return {
       sample: (p0) => {
         const zwykla = dayTex.sample(p0);
         return {
           level: (l) => zwykla.level(l),
           grad: (a, b) => {
-            const p = vec2(0).toVar(), k = vec3(0).toVar(), d = vec2(0).toVar();
+            const p = vec2(0).toVar(), wynik = vec3(0).toVar();
             p.assign(p0);
-            const e = detal(p);
-            d.assign(e.d);
-            // brzegi chmur z mapy strzępią się w tej samej skali co detal
-            p.addAssign(e.strzep.mul(STRZEP));
-            k.assign(dayTex.sample(p).grad(a, b).rgb);
-            const dalej = dayTex.sample(p.add(e.cien)).grad(a, b).rgb;
-            const zbocze = clamp(k.r.sub(dalej.r).mul(RZEZBA.mapa), -0.26, 0.16);
-            return { rgb: mix(k.mul(d.x.add(1)), vec3(...BIEL), d.y).mul(zbocze.add(1)) };
+            If(wlaczony, () => {
+              const k = vec3(0).toVar(), d = vec2(0).toVar(), e = detal(p);
+              d.assign(e.d);
+              // brzegi chmur z mapy strzępią się w tej samej skali co detal
+              p.addAssign(e.strzep.mul(STRZEP));
+              k.assign(dayTex.sample(p).grad(a, b).rgb);
+              const dalej = dayTex.sample(p.add(e.cien)).grad(a, b).rgb;
+              const zbocze = clamp(k.r.sub(dalej.r).mul(RZEZBA.mapa), -0.26, 0.16);
+              wynik.assign(mix(k.mul(d.x.add(1)), vec3(...BIEL), d.y).mul(zbocze.add(1)));
+            }).Else(() => { wynik.assign(dayTex.sample(p).grad(a, b).rgb); });
+            return { rgb: wynik };
           }
         };
       }
     };
-    const oko = normalize(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz.sub(n)), skos = float(1).sub(clamp(dot(n, oko), 0, 1)).toVar();
-    return przeplyw({ dayTex: posrednik, uv, st0, st1, U }).mul(vec3(1).sub(vec3(...BRZEG).mul(skos.mul(skos))));
-  };
 }
+
+/** Mnożnik barwy przy brzegu tarczy; `skos` = 1 − kosinus kąta patrzenia. */
+export const brzegTarczy = (skos) => vec3(1).sub(vec3(...BRZEG).mul(skos.mul(skos)));

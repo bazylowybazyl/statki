@@ -70,23 +70,20 @@ import { earthBiteCoords, earthBiteEast, earthBiteShade, EARTH_BITE_TSL } from '
 import { JUPITER_UNIFORM_KEYS, jupiterFlowDayColor } from './jupiterAtmosphere.tsl.js';
 // Żywa atmosfera Saturna (rodzaj 'saturn' — ten sam silnik gazowych olbrzymów z czapami polarnymi, saturnAtmosphere*.js).
 import { SATURN_UNIFORM_KEYS, saturnFlowDayColor } from './saturnAtmosphere.tsl.js';
-// Żywa atmosfera Urana (rodzaj 'uranus' — silnik pasów z detalem drobniejszym niż mapa, uranAtmosfera*.js, detalPasow.tsl.js).
-import { URAN_UNIFORM_KEYS, uranFlowDayColor } from './uranAtmosfera.tsl.js';
 
 export const STAR_PLANET_MASK_CAP = 12;
 
 // Liczniki (testy, spis): `materials` — lekkie materiały per ciało, `builds` — budowy
 // NodeBuildera (ma ich być tyle co rodzajów × kontekstów renderu, nie tyle co ciał).
 export const PLANET_TSL_STATS = {
-  materials: { surface: 0, jupiter: 0, saturn: 0, uranus: 0, clouds: 0, atmosphere: 0, ringAtmosphere: 0, sun: 0, sunCorona: 0 },
-  builds: { surface: 0, jupiter: 0, saturn: 0, uranus: 0, clouds: 0, atmosphere: 0, ringAtmosphere: 0, sun: 0, sunCorona: 0 }
+  materials: { surface: 0, jupiter: 0, saturn: 0, clouds: 0, atmosphere: 0, ringAtmosphere: 0, sun: 0, sunCorona: 0 },
+  builds: { surface: 0, jupiter: 0, saturn: 0, clouds: 0, atmosphere: 0, ringAtmosphere: 0, sun: 0, sunCorona: 0 }
 };
 
 export const PLANET_MATERIAL_NAMES = Object.freeze({
   surface: 'PlanetSurface',
   jupiter: 'PlanetSurfaceJupiter',
   saturn: 'PlanetSurfaceSaturn',
-  uranus: 'PlanetSurfaceUranus',
   clouds: 'PlanetClouds',
   atmosphere: 'PlanetAtmosphere',
   ringAtmosphere: 'RingPlanetAtmosphere',
@@ -303,7 +300,7 @@ function airmassOf(mu) {
 }
 
 // Przepuszczalność atmosfery dla promieni słońca (rgb) przy sinusie wysokości `mu`.
-function sunTransmittance(mu, U) {
+export function sunTransmittance(mu, U) {
   const k = U.uHazeBeta.mul(U.uHazeStrength.mul(SUNSET.tau));
   return exp(k.mul(max(airmassOf(mu).sub(SUNSET.m0), 0.0)).negate());
 }
@@ -311,7 +308,7 @@ function sunTransmittance(mu, U) {
 // Łuna zachodu (rgb, addytywnie): `muAir` = sinus wysokości słońca nad powietrzem punktu,
 // `viewAirmass` = masa powietrza wzdłuż wzroku (z uHazeStrength), `lit` = maska cienia. Rzadka
 // atmosfera (Mars, uHazeStrength 0,32) świeci słabiej — jasność × uHazeStrength.
-function sunsetGlow(muAir, viewAirmass, lit, U) {
+export function sunsetGlow(muAir, viewAirmass, lit, U) {
   const t = sunTransmittance(muAir, U).toVar();
   const hue = t.div(max(max(t.r, max(t.g, t.b)), 1e-4));
   const d = muAir.sub(SUNSET.glowAt).div(SUNSET.glowWidth);
@@ -426,6 +423,7 @@ function buildSurfaceGraph(flow = null) {
     const specular = select(sunL.greaterThan(0.0), pow(NdotH, shininess).mul(waterMask).mul(U.uSpecular).mul(sunL), float(0.0))
       .mul(float(1.0).sub(pitOwn)).toVar();
     const sunVisP = mix(1.0, sunVisibility(POWIERZCHNIA_CIALA), U.uSunShadowRecv).toVar();
+    if (hook?.sunVis) sunVisP.mulAssign(hook.sunVis);
 
     // Dzień: Lambert w świetle przefiltrowanym przez atmosferę, połysk wody tym samym światłem.
     const sunT = sunTransmittance(geoMu, U).toVar();
@@ -874,7 +872,6 @@ const BUILDERS = {
   surface: buildSurfaceGraph,
   jupiter: () => buildSurfaceGraph({ keys: JUPITER_UNIFORM_KEYS, color: jupiterFlowDayColor }),
   saturn: () => buildSurfaceGraph({ keys: SATURN_UNIFORM_KEYS, color: saturnFlowDayColor }),
-  uranus: () => buildSurfaceGraph({ keys: URAN_UNIFORM_KEYS, color: uranFlowDayColor }),
   clouds: buildCloudGraph,
   atmosphere: buildAtmosphereGraph,
   ringAtmosphere: buildRingAtmosphereGraph,
@@ -891,7 +888,8 @@ const EXTRA_MATERIAL_NAMES = {};
  * graf 'genGas' dla wszystkich planet generatora, dane planety per obiekt). `surface` — hak powierzchni (planety
  * generatora z powierzchnią, src/3d/planetGen/planetGenSurface.tsl.js): wołany raz w Fn fragmentu, przed gałęziami,
  * z { U, uv, local, geoN, worldPos, dayTex, specTex, nightTex }; zwraca opcjonalne { normal (widok), shadow (mnożnik
- * słońca), day (barwa dnia), water (maska połysku), emit (świecenie po mgiełce) }. Rodzaje gry i ich WGSL bez zmian
+ * słońca), sunVis (mnożnik słońca także dla mgiełki — cień pierścieni), day (barwa dnia), water (maska połysku),
+ * emit (świecenie po mgiełce) }. Rodzaje gry i ich WGSL bez zmian
  * (bez haka gałęzie JS nie budują nic nowego); graf budowany przy pierwszym materiale rodzaju. Drugie wywołanie z tym
  * samym rodzajem nic nie robi.
  */
@@ -927,7 +925,6 @@ export const PLANET_GRAPH_KEYS = Object.freeze({
   surface: Object.freeze([...Object.keys(SURFACE_KEYS), 'dayTexture', 'nightTexture', 'specularTexture', 'normalTexture']),
   jupiter: Object.freeze([...Object.keys(SURFACE_KEYS), ...Object.keys(JUPITER_UNIFORM_KEYS), 'dayTexture', 'nightTexture', 'specularTexture', 'normalTexture']),
   saturn: Object.freeze([...Object.keys(SURFACE_KEYS), ...Object.keys(SATURN_UNIFORM_KEYS), 'dayTexture', 'nightTexture', 'specularTexture', 'normalTexture']),
-  uranus: Object.freeze([...Object.keys(SURFACE_KEYS), ...Object.keys(URAN_UNIFORM_KEYS), 'dayTexture', 'nightTexture', 'specularTexture', 'normalTexture']),
   clouds: Object.freeze([...Object.keys(CLOUD_KEYS), 'cloudTexture']),
   atmosphere: Object.freeze(Object.keys(ATMOSPHERE_KEYS)),
   ringAtmosphere: Object.freeze(Object.keys(RING_ATMOSPHERE_KEYS)),
@@ -987,8 +984,8 @@ export function odsunGlebie(material) {
 export const createJupiterSurfaceMaterial = (uniforms) => new PlanetBodyNodeMaterial('jupiter', uniforms);
 /** Powierzchnia Saturna z żywą atmosferą (uniformy planety + SATURN_UNIFORM_KEYS — SaturnAtmosphere). */
 export const createSaturnSurfaceMaterial = (uniforms) => new PlanetBodyNodeMaterial('saturn', uniforms);
-/** Powierzchnia Urana z żywą atmosferą (uniformy planety + URAN_UNIFORM_KEYS — UranAtmosfera). */
-export const createUranusSurfaceMaterial = (uniforms) => new PlanetBodyNodeMaterial('uranus', uniforms);
+/** Rodzaj dopisany przez `registerPlanetFlowKind`. */
+export const createPlanetKindMaterial = (kind, uniforms) => new PlanetBodyNodeMaterial(kind, uniforms);
 export const createPlanetCloudMaterial = (uniforms) => new PlanetBodyNodeMaterial('clouds', uniforms);
 export const createPlanetAtmosphereMaterial = (uniforms) => new PlanetBodyNodeMaterial('atmosphere', uniforms);
 export const createRingAtmosphereMaterial = (uniforms) => new PlanetBodyNodeMaterial('ringAtmosphere', uniforms);
