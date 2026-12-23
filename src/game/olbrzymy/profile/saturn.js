@@ -1,17 +1,19 @@
-// Saturn, profil startowy (sesja Saturna go dopieszcza). Ciążenie jest 2,4 raza słabsze niż na Jowiszu, więc atmosfera jest wyższa:
-// piętra leżą rzadziej (wodorosiarczek ok. 4 barów, woda ok. 10), a nad chmurami stoi gruba, ciepła mgła, która łagodzi rzeźbę.
+// Saturn. Ciążenie jest 2,4 raza słabsze niż na Jowiszu, więc atmosfera jest wyższa: piętra leżą rzadziej (amoniak przy ok. 1 barze,
+// wodorosiarczek ok. 3 barów, woda ok. 9), a nad chmurami stoi gruba, kremowa mgła, która łagodzi rzeźbę i barwy pasów.
+// Między piętrami jest pusto i jasno. Gaz jest przejrzysty na setki kilometrów, żeby z każdej przerwy było widać strop i następne
+// morze chmur pod spodem. Rzeźbę biegunów (sześciokąt, oko cyklonu) dokłada `src/3d/olbrzymy/biegunSaturna.js`.
 export const PROFIL_SATURNA = {
   id: 'saturn', przeplyw: 'saturn',
-  // Luminancja mapy: pasy 0,28–0,4, jasna strefa równikowa 0,8–0,95.
-  pokrywa: { jasnosc: [0.32, 0.72], wierzch: [-8, 22], grubosc: [12, 30], gestosc: 0.3, krycie: [0.05, 0.16, 0.06], kleby: [5, 1.6],
-    spokoj: 0.35, skale: [210, 56], warp: [16, 5] },
+  // Luminancja mapy: pasy 0,29–0,38, strefy 0,46–0,52, równik 0,8–0,97, biegun 0,03–0,15.
+  pokrywa: { jasnosc: [0.3, 0.8], wierzch: [-10, 30], grubosc: [11, 30], gestosc: 0.27, krycie: [0.0, 0.04, 0.02], kleby: [6.5, 1.5],
+    spokoj: 0.4, skale: [230, 58], warp: [17, 5] },
   pietra: [
-    { wierzch: -72, spod: -90, faluje: 8, krycie: 0.75, gestosc: 0.28, barwa: [0.52, 0.36, 0.2], zMapy: 0.7, skala: 230 },
-    { wierzch: -140, spod: -165, faluje: 9, krycie: 0.66, gestosc: 0.34, barwa: [0.44, 0.42, 0.42], zMapy: 0.2, skala: 280 }
+    { wierzch: -62, spod: -78, faluje: 14, krycie: 0.64, gestosc: 0.24, barwa: [0.86, 0.6, 0.36], zMapy: 0.4, skala: 250 },
+    { wierzch: -148, spod: -184, faluje: 24, krycie: 0.84, gestosc: 0.26, barwa: [0.92, 0.93, 0.95], zMapy: 0, skala: 300 }
   ],
-  wiry: { kopula: 6, kolnierz: -5 },
-  gaz: { skala: 48, rozpraszanie: [0.0005, 0.0006, 0.0008], pochlanianie: [0.0001, 0.0003, 0.0009], barwa: [1, 0.93, 0.78],
-    mgla: { od: 22, do: 78, gestosc: 0.0006, barwa: [1, 0.9, 0.7] } },
-  swiatlo: { niebo: [0.17, 0.16, 0.14], wglab: [120, 85, 52], podPokrywa: 0.42 },
-  okrety: { zGory: [0.64, 0.58, 0.47], zDolu: [0.42, 0.34, 0.24] }
+  wiry: { kopula: 9, kolnierz: -7 },
+  gaz: { skala: 60, rozpraszanie: [0.00016, 0.00019, 0.00025], pochlanianie: [0.00002, 0.00006, 0.0002], barwa: [1, 0.9, 0.72],
+    mgla: { od: 30, do: 96, gestosc: 0.0013, barwa: [1, 0.87, 0.66] } },
+  swiatlo: { slonce: 1, niebo: [0.17, 0.165, 0.15], wglab: [330, 250, 170], podPokrywa: 0.72, zachod: 1 },
+  okrety: { zGory: [0.64, 0.58, 0.47], zDolu: [0.44, 0.38, 0.3] }
 };
