@@ -8,7 +8,9 @@ import { ustawTrybCieniCial3D } from '../../../src/3d/sunShadowMask.js';
 import { SimClock } from '../../../src/game/simClock.js';
 import { PLANETY_LOTU, ukladZLotem } from '../../../src/gra/planeta21/planetyLotu.js';
 import { zbudujObraz } from '../../../src/gra/planeta21/obraz.js';
-import { ustawKamerePlanety } from '../../../src/gra/planeta21/modul.js';
+import { dodajPlanete, ustawKamerePlanety } from '../../../src/gra/planeta21/modul.js';
+import { zbudujUklad } from '../../../src/gra/mapaUkladu.js';
+import { describePlanet } from '../../../src/3d/planetGen/planetGenSpec.js';
 import { KAMERA_GRY, krokKamery, ustawOkno, utworzKamere } from '../../../src/gra/kamera.js';
 import { kuleSwiata } from '../../../src/gra/cialaNiebieskie.js';
 import { podepnijGlobale, ustawKamereGlobalna, utworzStanRenderu } from '../../../src/gra/swiat.js';
@@ -25,13 +27,16 @@ addEventListener('unhandledrejection', e => blad(e.reason));
 
 async function start() {
   const canvas = document.querySelector('canvas');
-  const uklad = ukladZLotem(20261213, 10, args.get('planeta21') || 'mars');
-  if (!uklad) throw new Error('Nieznana planeta: ' + args.get('planeta21'));
-  const k = uklad.ladowanie, cialo = uklad.planets.find(p => p.id === k.id), wyglad = PLANETY_LOTU[k.id].wyglad;
+  // `orbita` to Planeta 21: nie ma jej w tabeli ani wśród planet układu, gra dokłada ją osobno.
+  const tryb = args.get('planeta21') || 'mars', p21 = tryb === 'orbita';
+  const uklad = p21 ? zbudujUklad(20261213, { orbity: 1 }) : ukladZLotem(20261213, 10, tryb);
+  if (!uklad) throw new Error('Nieznana planeta: ' + tryb);
+  if (p21) dodajPlanete(uklad, describePlanet({ type: 'terran', seed: 21 }).rKm * 1000, tryb);
+  const k = uklad.ladowanie ?? uklad.planeta21, cialo = uklad.planets.filter(p => p.id === k.id), wyglad = PLANETY_LOTU[k.id]?.wyglad;
   if (wyglad) k.wyglad = args.get(wyglad.id) ?? wyglad.domyslna;
-  uklad.planets.splice(0, Infinity, cialo);
+  uklad.planets.splice(0, Infinity, ...cialo);
   const u = utworzUklad(k.x, -k.y), stan = utworzStanRenderu(uklad), kule = kuleSwiata(uklad);
-  const kam = utworzKamere(innerWidth, innerHeight, { farMax: KAMERA_GRY.farMax * uklad.skalaOrbit, zoomMin: innerHeight / (3.4 * k.R) });
+  const kam = utworzKamere(innerWidth, innerHeight, { farMax: Math.max(KAMERA_GRY.farMax * uklad.skalaOrbit, p21 ? uklad.worldSize + 2 * k.R : 0), zoomMin: innerHeight / (3.4 * k.R) });
   const pozycja = [0, 0, k.R + 1e6], m = new Float64Array(9), o = [0, 0, 0];
   const we = { dt: 0, u, poza: pozycja, v: [0, 0], kule };
   stan.camera = krokKamery(kam, we);

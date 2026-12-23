@@ -4,6 +4,7 @@ paths:
   - "dema/planeta-seamless/**"
   - "src/game/planeta21/**"
   - "scripts/webgpu/planeta-seamless-demo.mjs"
+  - "scripts/webgpu/las21-gra.mjs"
   - "tests/plynnoscPlanety.test.mjs"
   - "tests/planetaSeamless*.test.mjs"
 ---
@@ -67,6 +68,8 @@ paths:
   daje 29 ujęć od 2 m do 190 km bez chmur. Obie serie sprawdzają buki, przyciski i kompilacje po starcie.
 - `dalekiLas.js` rysuje buki za zasięgiem obrazków w pikselu gruntu, po horyzont. Czas rośnie z obrotami
   pętli, nie z warunkami w środku. Zasady i pomiary: `docs/nowa-gra/LAS-po-horyzont-2026-12-21.md`.
+- Las i trawa w stałych kadrach od 2 m do 2 km: `node scripts/webgpu/las21-gra.mjs [--pomiar --czesci] [--lot n] [--gra]`.
+  Projekt gęstego lasu i trawy bez granicy (jeszcze niewpięty): `docs/nowa-gra/LAS-grupy-i-trawa-2026-12-23.md`.
 - PROFIL PLANETY: `scenaPlanety` rysuje Planetę 21, Marsa, Ziemię, demo i Cytadelę. Różnice między nimi to liczby
   w `p.profil` (opis pól na początku `profil.js`), nie warunki na nazwę. Brak pola zostawia kod shadera Planety 21
   bez zmian. Przed zmianą wspólnych plików `node scripts/webgpu/wgsl-planety.mjs --zapisz <katalog>`, po zmianie
