@@ -49,7 +49,7 @@ function procesy() {
 }
 
 const { server, base } = await startVite(Number(args.port || 5701));
-const chrome = await startChrome({ width: W, height: H, extraArgs: ['--js-flags=--expose-gc'] });
+const chrome = await startChrome({ width: W, height: H, extraArgs: ['--disable-features=BackForwardCache'] });
 const t00 = Date.now(), { cdp } = chrome, logs = await attachLogs(chrome);
 const js = (s, ms = 90000) => evaluate(cdp, '(async()=>{const h=window.__gra;' + s + '})()', ms);
 const raport = { sceny: {}, adres: args.f2 || '' };

@@ -1,6 +1,6 @@
 # Pamięć map planet (2026-12-23)
 
-Zasady dla kodu: reguła `planety`, § „Pamięć map”. Tu są pomiary i lista następnych pozycji.
+Zasady dla kodu: reguła `planety`, § „Pamięć map”. Tu są pomiary. Resztę pamięci gry opisuje osobny audyt.
 Narzędzia: `scripts/webgpu/mapy-pamiec.mjs` (gra), `scripts/webgpu/mapy-bc7.mjs` (formaty skompresowane).
 Warunki: domyślny świat (duży układ, start przy ringu nad Ziemią), 1920 × 1080, RTX 5080, jedna gra na przebieg.
 
@@ -40,7 +40,16 @@ Podział z Chrome (`memory-infra`): w stronie „malloc” spadł z 2786 do 104 
 
 ## Przylot
 
-@PODROZE@
+TRAVEL TO Ziemia → Mars, odstępy klatek gry w ms (mediana, 95%, 99%, najdłuższy) i najdłuższe klatki, w których działo się coś z mapami:
+
+| Wariant | Odstępy | Klatki z mapami | Mapy celu gotowe | Dolot |
+|---|---|---|---|---|
+| Wszystkie mapy pełne przez cały czas (jak dawniej) | 10,1 / 15,5 / 21,6 / 223 | nie ma | od początku | 37,2 s |
+| Wczytywanie w locie bez rezerwy | 11,5 / 16,5 / 23,0 / 97 | do 42 | po 1,6 s | 37,1 s |
+| Wczytywanie w locie z rezerwą (w grze) | @C@ |
+
+- Najdłuższe klatki (223, 97, 85, 71, 50 ms) robią w każdym wariancie dane TERENU nowej planety, w ładowaniu skoku i w skoku. Map to nie dotyczy.
+- Bez rezerwy klatka z założeniem tekstury 171 MB trwała 33–42 ms. Dlatego zasoby pełnych map krążą między planetami.
 
 Pasy po 8 MB kosztują wątek strony 0,55 ms (mediana, najwyżej 0,69 ms) i nie gubią klatek przy 240 Hz. Dekodowanie idzie poza wątkiem strony.
 
@@ -64,19 +73,3 @@ Karta koduje sama, w compute, bez zależności i bez nowych plików. BC7 w jedny
   Mapy normalnych wymagają formatu dwukanałowego (BC5) i zmiany w shaderach, więc lepiej ich nie ruszać.
 - Koszt wdrożenia: koder w grze (kernel na ekranie ładowania), wszystkie poziomy mipmap kodowane osobno i ocena obrazu przy gruncie Ziemi
   i Marsa, gdzie mapa jest rozciągnięta najbardziej.
-
-## Następne pozycje (nieruszone)
-
-Pełny spis pamięci gry, z miejscem w kodzie, robi osobny audyt sesji prowadzącej (`scripts/webgpu/pamiec-gry.mjs`). Stąd wynika kolejność:
-
-| Pozycja | Rozmiar | Pomysł |
-|---|---|---|
-| Tablice JS strony (`ArrayBuffer`) | 2760 MB | Geometrie, które są już na karcie i których nikt nie czyta, oddać po wysłaniu. Najpierw „złom (płyty w locie)”, 242 MB. Reszta według audytu. |
-| Pamięć `malloc` procesu karty | 1640 MB | Nie pochodzi z map (przed i po tyle samo). Do sprawdzenia: 471 pipeline'ów i 702 moduły shaderów. |
-| Worker fizyki | 865 MB | Tablice modeli okrętów. Wspólny bufor ze stroną zamiast dwóch kopii. |
-| Bufory geometrii na karcie | 574 MB, 2250 sztuk | Ring i zabudowa: mniejsze typy atrybutów (normalne i uv w 16 bitach). |
-| Mapy planety z bliska | 853 MB | BC7 na barwę, noc, chmury i wodę: zostaje ok. 340 MB (wyżej). |
-| Terra Nova: cień Słońca i odbicia | ok. 380 MB | Dwie tekstury 2048 × 2048 × 5 po 80 MB i 88 MB nieba ścian trzymać tylko blisko ringu. |
-| Cele obrazu z MSAA | ok. 320 MB, rosną z ekranem | Zniekształcenia mają osobny cel z MSAA i głębią (ok. 110 MB): może wystarczyć bez wygładzania. |
-| Mgławica `nebula.webp` | 83 MB | W nowej grze się nie rysuje, niebo to zawsze sfera. Nie wczytywać jej. |
-| Panorama chmur propagandy | 43 MB | Wczytywać przy ringu. |
