@@ -151,7 +151,7 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
     /** Platforma gracza ruszyła: od teraz prowadzi ją `tor.js`. */
     ruszyla() { const e = gracza(); if (e) lista.splice(lista.indexOf(e), 1); ostatni = czas; wroccie(); },
 
-    /** Krok. `odGracza` — odległość okrętu gracza od wyrzutni [m], `wstrzymaj` — gracz właśnie wyjeżdża, nikt nie rusza za nim. */
+    /** Krok. `odGracza` — odległość okrętu gracza od wyrzutni [m], `wstrzymaj` — gracz jedzie tuż przed nami, nikt nie rusza za nim. */
     krok(dt, odGracza, wstrzymaj = false) {
       czas += dt;
       const blisko = odGracza < Q.zasieg || !!gracza();
@@ -184,7 +184,7 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
       if (p && !wstrzymaj && (!p.gracza || p.pusta) && p.naSzyne && czas - ostatni >= Q.odstep && stoi(p)) { p.faza = 'jedzie'; p.v = 0; ostatni = czas; if (p.pusta) wroccie(); }
       // nowe statki: brakujące przed graczem, poza tym zwykły ruch, gdy gracz niczego nie zamówił
       const g = gracza(), za = lista.reduce((m, e) => (e !== g && czeka(e) && !e.ustepuje ? Math.min(m, e.s - e.pol) : m), Infinity);
-      if (za - Q.luz > sWejscia + 640 && (dodaj > 0 || (!g || g.pusta) && !wstrzymaj && czekaja < Q.stale)) {
+      if (za - Q.luz > sWejscia + 640 && (dodaj > 0 || (!g || g.pusta) && czekaja < Q.stale)) {
         const e = wpis(nastepny(), sWejscia, 0), i = g && !g.pusta ? lista.indexOf(g) : lista.length;
         lista.splice(i, 0, e); if (dodaj > 0) dodaj--;
       }

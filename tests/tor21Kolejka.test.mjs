@@ -96,5 +96,6 @@ test('start na platformie: szyna pusta i droga wolna od razu; po odjeździe ruch
   K.ruszyla(); assert.equal(K.gracza(), null);
   let pierwszy = null; idz(K, 60, (t) => { if (pierwszy === null && K.lista.some((e) => e.faza === 'jedzie')) pierwszy = t; }, 20000);
   assert.ok(pierwszy > KOLEJKA_TORU.odstep, 'nikt nie rusza graczowi na ogon'); assert.ok(K.lista.length > 2);
+  const jada = () => K.lista.filter((e) => e.faza === 'jedzie').length; for (let i = 0; i < 60 * 30; i++) K.krok(DT, 1e5, true); assert.equal(jada(), 0, 'gracz hamuje na torze: za nim nikt nie rusza'); idz(K, 9); assert.equal(jada(), 1);
   K.krok(DT, 5e5); assert.equal(K.lista.length, 0); K.krok(DT, 5e4); assert.equal(K.lista.length, KOLEJKA_TORU.stale);
 });

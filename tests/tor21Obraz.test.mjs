@@ -204,6 +204,22 @@ test('rysunek na atrapie: po rozgrzewce żaden kadr przejazdu nie tworzy pipelin
   assert.equal(potoki.length, poRozgrzewce, 'pipeline w biegu'); assert.deepEqual(A.zle, []);
 });
 
+test('goście pasa głównego (kolejka w wyrzutni): platforma i statek na swojej wysokości, własny cień i pudło, budżet kadru; bez gości nic się nie zmienia', () => {
+  const G = t.rozklad.goscie, licz = (l) => { const w = []; for (let i = 0; i < l.ile; i++) { const d = l.d.subarray(i * POLA, (i + 1) * POLA); w.push({ s: d[4] + t.rozklad.oko.s0, z: d[2], kat: d[5], bok: d[14] }); } return w; };
+  const s0 = 158.4672 * K, kadrStacji = () => kadr(Q, s0 + 2600, { czas: 5, strop: 900 });
+  kadrStacji(); const bez = { r: t.stan.rysunki, tr: t.stan.trojkaty, ile: t.rozklad.ilePojazdow() };
+  const rodzaje = ['liniowiec', 'jacht', 'kurier', 'niszczyciel', 'fregata'];
+  rodzaje.forEach((rodzaj, i) => G.push({ rodzaj, s: s0 + 900 + i * 500, y: i === 3 ? 770 : 0, z: -199 - (i === 4 ? 650 : 0), kat: i === 4 ? .2 : 0, v: i === 0 ? 1200 : 0, swieci: i === 0 }));
+  kadrStacji(); assert.equal(t.stan.brak, 0); assert.ok(t.rozklad.ilePojazdow() === bez.ile + 5); assert.ok(t.stan.rysunki <= 110 && t.stan.trojkaty < 1.75e6, `${t.stan.rysunki} rysunków, ${t.stan.trojkaty} trójkątów`);
+  const wszystkie = (id) => [L().pelne.get(id), L().pelneP.get(id)].flatMap(licz).filter((q) => q.z > -2000);
+  for (const [i, rodzaj] of rodzaje.entries()) {
+    const p = wszystkie('platforma-' + rodzaj), st = wszystkie('statek-' + rodzaj); assert.ok(p.length === 1 && st.length === 1, `${rodzaj}: ${p.length} platform, ${st.length} statków`);
+    assert.ok(Math.abs(p[0].s - G[i].s) < 2 && Math.abs(p[0].z - G[i].z) < .01 && Math.abs(p[0].kat - G[i].kat) < 1e-6 && Math.abs(p[0].bok - (G[i].y || 2)) < .01, rodzaj); assert.ok(st[0].z < p[0].z - 40, 'statek leży w siodle platformy');
+  }
+  const pudla = []; t.bryly({ bryla: (x, y, z, M, hx, hy, hz, vx, vy) => pudla.push({ z, v: Math.hypot(vx, vy) }) }); assert.ok(pudla.some((q) => Math.abs(q.v - 1200) < 1 && q.z > -600), 'ruszający statek ma własne pudło rozmycia');
+  G.length = 0; kadrStacji(); assert.deepEqual({ r: t.stan.rysunki, tr: t.stan.trojkaty, ile: t.rozklad.ilePojazdow() }, bez);
+});
+
 test('klatka bez alokacji i bez pracy, gdy toru nie widać; rozmycie dostaje pudła z prędkościami', async () => {
   const oko = kadr(Q, 420 * K, { v: 30000 }), cam = { przod: [0, 0, -1], fov: 50, aspect: 1.7, wiersze: 1080 }, g = trasa.poza(420 * K, 0, 0, {}); let czas = 50;
   const klatka = () => { czas += 1 / 60; t.gracz(420 * K, 1, g, true, 30000); t.pojazdy(czas); t.pozycja(oko, czas, true, cam); }; for (let i = 0; i < 300; i++) klatka();

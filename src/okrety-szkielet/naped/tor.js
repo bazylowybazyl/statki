@@ -298,7 +298,8 @@ export function krokToru(sc, dt) {
   if (t.kol) {
     const m = miejsceOkretu(t, sc.gracz, t.gdzie), d = m.s - t.T.sStart;
     t.od = Math.sqrt(d * d + m.y * m.y + m.z * m.z);
-    t.kol.krok(dt, t.od);
+    // nikt nie rusza za graczem, dopóki ten może jeszcze zahamować na odcinku, który przejeżdżają statki kolejki
+    t.kol.krok(dt, t.od, t.trzyma && t.s > t.T.sStart && t.s < t.T.sA + KOLEJKA_TORU.znika + 20000);
   }
   if (!t.stan) {
     if (!t.zam) return null;
