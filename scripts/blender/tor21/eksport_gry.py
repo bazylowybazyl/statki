@@ -518,5 +518,5 @@ def main():
     if ARG.get('gra') != '0': subprocess.run(['node', 'scripts/tor21-gry.mjs', *(ZAPISANE if TYLKO else [])], cwd=baza.REPO, check=True)
 
 
-from blokada import MiejsceBudowy                                             # noqa: E402
-with MiejsceBudowy(): main()
+from blokada import LekkaPraca                                             # noqa: E402
+with LekkaPraca(): main()

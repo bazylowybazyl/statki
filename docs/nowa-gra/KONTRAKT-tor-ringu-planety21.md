@@ -92,6 +92,20 @@ Wymagania modułu `src/3d/propaganda/` (sesja propagandy, 2026-12-22). Dotyczą 
 - Pasy boczne biegną prosto pod miastami przez cały ring: wychodzą portalami z czoła miasta A i wchodzą portalami w czoło miasta B. Tylko pas główny schodzi z kanału i wspina się rampą.
 - Druga para pasów (Y = ±2350) jest dozwolona. Konstrukcja toru mieści się w |Y| ≤ 2900.
 
+### Pasy dołożone 2026-12-23 (rozjazdy)
+
+Na odkrytym torze, między krawędziami miast (przęsła 160–857), od strony planety stoją trzy dodatkowe pasy. Prędkości zależą od miejsca (tabele w `src/game/tor21/ruch21.js`): przy miastach 9–25 km/s, w pustce więcej.
+
+| Pas | Oś Y | Z osi | Kierunek | Ruch |
+|---|---|---|---|---|
+| Mały powrotny | −2200 | −3600 | pod prąd | sznury po 3–8 statków, w pustce 28 km/s |
+| Wielki powrotny | −3550 | −3600 | pod prąd | Atlas, Aquila, pancernik, frachtowce, 9–24 km/s; tym pasem wraca gracz |
+| Dolny szybki | −5150 | −5050 | z lotem | kurierzy i jachty, do 96 km/s |
+
+- Skrajnia wielkiego pasa jest ta sama co głównego. Konstrukcja od planety mieści się w Y ≥ −5600 i nie wystaje ponad szyny wyżej niż czubki wręg.
+- Pod miastami nowych pasów nie ma: kończą się w portalach przed czołami. Tunel pod miastem B (z od −4300 do −2750) i rampa bez zmian.
+- Rozjazd na przęśle 800: prosto miasto B, w prawo obwód. Droga, przechył i zjazd do miasta A: `src/game/tor21/obwod21.js`.
+
 ## Skrajnia pasa głównego (musi zostać pusta)
 
 - Atlas: 1698 × 594 × 376 m. Kamera leci ok. 3250 m za nim i do 650 m wyżej.

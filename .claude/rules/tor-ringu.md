@@ -28,6 +28,9 @@ paths:
   przez łuk Bramy, zejściem w dół na odkryty tor. S hamuje, F9 wraca na start, Alt i kółko działają jak w ringu.
   Przejazd trwa ok. 50 s: wyrzutnia, Brama, przedmieście, Struna, pas fabryczny, Struna, Akwedukt, Klif, tunel, nawa, rampa, puszczenie
   w kanale miasta B przy Koronie z prędkością 500 m/s. Działa nad Ziemią (świat domyślny) i nad Planetą 21, bez ringu Terra Novy nic nie robi.
+- ROZJAZDY I DODATKOWE PASY (F2 → „Rozjazdy i dodatkowe pasy toru”, `torRozjazdy`, domyślnie włączone; opis w sekcji niżej): przed miastem B
+  zwrotnica. E — zjazd do miasta (Klif, tunel, rampa, jak dotąd), bez wyboru platforma jedzie OBWODEM: zakręt na prawej burcie z planetą nad
+  głową, wielki pas z naprzeciwka pod miasto A i puszczenie na wysokości kanału, 9 km przed Bramą. Obwód trwa ok. 60 s od startu.
 - PRĘDKOŚĆ (słowa użytkownika 2026-12-23: „trzeba podkrecic predkosc po wylocie z miasta dac kopa z 30kms nawet do 60 - 90 i dodac jakis
   efekt zeby bylo bardziej czuc predkosc”): wyrzutnia do 4 km/s przy Bramie, rozpęd na zejściu do 30 km/s, kop przy kotwicy 239 do 60, pas fabryczny 60, kop przy kotwicy 509
   do 90 (trzyma je ok. 3,3 s), mocne hamowanie na Akwedukcie od przęsła 772 do 851, tunel 26.
@@ -38,6 +41,42 @@ paths:
 - Z torem lista „miejsce startu” ma dodatkową pozycję „Platforma toru” i osobny zapis (`podejscieC….tor`), więc dawny wybór gracza
   czeka na wyłączenie toru. Każde wczytanie gry z torem zaczyna na platformie, także gdy w „Lot planetarny” zapisany jest start nad
   inną planetą (`start.js` pomija go wtedy tylko przy budowie układu).
+
+## Rozjazdy, obwód i ruch
+
+Słowa użytkownika (2026-12-23): „wiecej pasow - mysle ze jeden z naprzeciwka wiecej ruchu […] fajnie jakby widziec jakies zakrety/zjazdy - ze mozesz
+zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 stopni zeby tatek byl na prawo”. „9 stopni” czytamy jako 90.
+
+- PASY (oś Y od pasa głównego, planeta −): +1550 mały z naprzeciwka, 0 gracz, −1550 mały z lotem, −2200 mały z naprzeciwka, −3550 WIELKI z
+  naprzeciwka (ten sam przekrój szyny co pas główny, jeżdżą nim Atlas, Aquila, pancernik i frachtowce), −5150 mały dolny, 1450 m niżej, szybki, z
+  lotem. Trzy ostatnie istnieją tylko z rozjazdami i tylko na przęsłach 160–857: przy miastach wchodzą w portale z kurtyną światła.
+- OBWÓD `src/game/tor21/obwod21.js` (czysty; lustro `koncepcje/trasa/obwod.py`, test porównuje liczby): łuk od przęsła 800, w prawo ok. 230°, promień 90 km,
+  przechył 90° na prawą burtę, najniżej 181 km pod ringiem (169 km nad gruntem), potem łuk w lewo na pas −3550 przy przęśle 629 i zjazd w górę przed
+  miasto A. Długości łuków wylicza Newton dla promienia ringu, więc obwód domyka się na każdej planecie.
+- DROGA na obwodzie to `S_OBWODU` (1e8) + metry od zwrotnicy. `poza`, `os`, `limit`, `krok` i `nastepnyKop` przyjmują ją tak samo jak drogę na ringu,
+  `sRingu(s)` daje miejsce na ringu, `koniecJazdy(s)` — gdzie kończy się ta jazda. Kod, który porównuje `s` z krawędzią miasta, najpierw pyta
+  `naObwodzie(s)`: 1e8 jest „za” każdym miastem.
+- ZWROTNICA: dwie platformy nie mijają się jedna nad drugą, dopóki szyny nie rozejdą się na 1000 m, a to trwa 37 km. Pierwsze 20 przęseł obwodu jest
+  więc giętką iglicą: podniesiona prowadzi na obwód, opuszczona chowa się cała w szynie głównej (`LUK.iglica`). Kierunek jest zablokowany 2,9 s
+  przed zwrotnicą, żeby iglica zdążyła (`ROZJAZD` w `src/gra/tor/rozjazd.js`). Prędkość na zwrotnicy jest ta sama w obie strony (36 km/s).
+- PRZECHYŁ w rdzeniu to trzeci kąt pozy (`naped/torPrzechyl.js`). Platforma, pudło rozmycia, smugi i światła pędu biorą go z ramy okrętu.
+- KAMERA NA OBWODZIE (`src/gra/tor/kadrObwodu.js`): to samo ramię co na torze, ale „góra” to góra szyny, więc okręt stoi w kadrze, a planeta
+  przechodzi nad głowę. Nadpisuje pozę rigu, a rig liczy się dalej. `c.naObwodzie` wyłącza na ten czas obrót kamery pionem planety (łuk schodzi poniżej 310 km).
+  Za końcem obwodu niski kadr zostaje aż do Bramy (`wlotDoMiasta`).
+- OBRAZ OBWODU (`src/3d/tor21/luk21.js`): przęsła są proste, a gnie je shader (`ustawienie`, `TRYB.wiraz` + numer miejsca w buforze `U.wiraz`: przechył,
+  skręcenie, krzywizna, pochylenie). Lustro na procesorze to `wygnijPunkt`. Nowa rzecz jadąca po obwodzie dostaje własne miejsce w buforze.
+  Na obwodzie nie ma mapy cienia: Słońce liczy się z normalnych, a cień platformy z bryły.
+- RUCH `src/game/tor21/ruch21.js` (czysty): pas ma prędkość zależną od miejsca, a statek — stałą chwilę wjazdu, więc przed miastem sznury same się zagęszczają
+  i nikt na nikogo nie wpada. Gęstość stroi się w `sznury`, tempo w tabelach `V_…`. Statki z lotem jadą 45–62 km/s w pustce, żeby gracz mijał
+  je sekundami. Gorąca pętla (`zbierz`, `ustap`) czyta i pisze tablice, bez obiektów.
+- USTĘPOWANIE: co trzeci statek z pasa −1550 jedzie pasem gracza i zjeżdża na swój, gdy gracz jest 52–15 km za nim, z bursztynowymi błyskami. Działa, dopóki gracz ma
+  pierwszeństwo: pole `priorytet` stanu toru, a bez niego próbny przełącznik F2 „Pierwszeństwo na torze (próba)”. Bez pierwszeństwa gracz jedzie tempem
+  ruchu. Gdy gracz jest na obwodzie, na wielki pas nikt przed nim nie wjeżdża (`KONIEC_LUKU`).
+- ŚWIATŁA RUCHU (`swiatlaRuchu.js`, jeden rysunek): reflektory i czerwone tylne lampy mają na ekranie dolną granicę rozmiaru, więc sznur widać z kilkudziesięciu kilometrów.
+- BRYŁY: `powrot.py` (szyny nowych pasów i to, co je niesie, po otoczeniach), `wiraz_bryly.py` (przęsła łuku, słup zjazdu, znaki), `wiraz.py` (wygięcie w
+  Blenderze), `obwod_scena.py` (`obwod=1` w poleceniu renderu), `kadry.py` (widoki `rozjazd`, `wiraz`, `przekroj`). Części mają w `tor21.json` pole `obwod`:
+  bez rozjazdów gra ich nie wczytuje.
+- PRZEŁĄCZNIKI TYMCZASOWE: `torRozjazdy` i `torPierwszenstwo` czekają na ocenę użytkownika.
 
 ## Części i ich granice
 
@@ -165,19 +204,23 @@ paths:
 ## Czego jeszcze nie ma
 
 - Miasta B jako miasta rozrywki: Klif stoi w postaci z koncepcji.
+- Powrotu z miasta B do A własną platformą: pas −3550 jest gotowy na całej przerwie, brakuje zjazdu z kanału miasta B na ten pas i jego tunelu pod miastem.
 - Trasy podróży i radar dalej traktują ring jako pełny pierścień.
 
 ## Jak sprawdzić
 
 - `node --test tests/tor21*.test.mjs`: trasa, zestaw, obraz (budżet, zero pipeline'ów w biegu), jazda w prawdziwej scenie fizyki, przerwa
   i klej (oba ringi, wybór platformy, kamera w skrajni klatka po klatce i jej wygasanie, wyłączony tor).
+- `tests/tor21Obwod.test.mjs` (droga, jazda w scenie fizyki, ruch, wygięcie przęseł), `tests/tor21Kamera.test.mjs` (kadr na obwodzie klatka po klatce),
+  `tests/tor21ObrazObwodu.test.mjs` (budżet, listy, WGSL, zero pipeline'ów w biegu).
 - `tests/tor21Ped.test.mjs`: krzywe pędu przy 60 / 144 / 240 kl./s, kamera w skrajni razem z efektem, migawka, WGSL smug.
 - Kolejne klatki i rytm: `tor-gra.mjs --fps 60 --seria 700:6` (zegar strony co 1/60 s, sześć klatek po sobie), `--kadry kop-2,hamowanie`
   (same wybrane kadry), `--pedToru wylaczony`.
+- Obwód w grze: `tor-gra.mjs --sceny obwod` (kadry co kilkadziesiąt km, czasy klatek na odcinkach, oko w skrajni, puszczenie przed Bramą), `--postoj o150` — zrzut 150 km za zwrotnicą.
 - Gra: `node scripts/webgpu/tor-gra.mjs [--uklad dzisiejszy]` (cały przejazd, zrzuty na odcinkach i granicach, czasy klatek i karty, oko
   w skrajni, jasność tunelu, F9, Alt), `--postoj 214.5,528.5` (same zrzuty w wybranych przęsłach z czasem karty; `161@180:75:.3:0:-15000:4000` — wolna kamera, opis w nagłówku), `--f2 1` (droga gracza: włączenie w F2,
   lista miejsc startu, wyłączenie), `--okret jacht-tn` (mała platforma), `--bez 1` (wyłączony tor nie zostawia śladów). Obrazy porównuj z `.tmp/blender/tor21/trasa/*.png` w pełnym rozmiarze.
 - ZACIĘCIA: `tor-gra.mjs` wypisuje najdłuższe klatki z przęsłem i najdroższym modułem (`zaciecia` w raporcie). Moduł bywa niewinny: ok. 40 ms w przypadkowym
   module to odśmiecanie pamięci. Winnego pokazuje próbkowanie sterty (CDP `HeapProfiler.startSampling` z obiektami zebranymi przez GC).
 - Bez karty: `node scripts/tor21-podglad.mjs gra <nr przęsła> | dal <nr> | bok <id> | miara [id]`.
-- Hak `__gra.tor`: `stan()`, `jedz()`, `przerwij()`, `start()`, `przestaw(n)`, `trasa()`.
+- Hak `__gra.tor`: `stan()`, `jedz()`, `przerwij()`, `start()`, `przestaw(n)`, `trasa()`, `kierunek('zjazd' | 'prosto')`, `rozjazd()`.

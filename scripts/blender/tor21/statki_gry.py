@@ -55,6 +55,6 @@ def surowe(nazwa):
     print(f'→ {nazwa}: {int(wid.sum())} z {len(t)} trójkątów, od {v.min(0).round(1)} do {v.max(0).round(1)}', flush=True)
 
 
-from blokada import MiejsceBudowy                                            # noqa: E402
-with MiejsceBudowy():
+from blokada import LekkaPraca                                            # noqa: E402
+with LekkaPraca():
     for n in ARG[0].split(',') if ARG else NAZWY: surowe(n)
