@@ -54,7 +54,8 @@ paths:
 - Zdarzenia `{ nr, ip, k, i, j, m, x, y, z, cx, cy, cz, r, n, predkosc, rodzaj }` są numerowane; lustro trzyma tylko ostatni krok,
   więc czytaj je w `poKrokuFizyki`. F9 przywraca wszystkie bryły.
 - Granica wysokości ±1000 m nie działa bliżej planety niż 1,3 promienia dysku (`wPoblizu`).
-- TRASY (`naped/dysk.js`): podróż do planety kończy się 600 km nad oświetloną stroną przy 2,2 promienia. Żaden punkt trasy nie leży
+- TRASY (`naped/dysk.js`): podróż do planety kończy się 600 km nad oświetloną stroną przy 2,2 promienia. Wiersz z `dolot: 'planeta'`
+  (Uran) kończy ją w strefie lotu nad kulą, jak bez pierścieni, bo cienkie pierścienie nie są celem podróży. Żaden punkt trasy nie leży
   w warstwie, trasa obok omija cały dysk, skok kursem i ręczny hipercruise wychodzą przed bryłami.
 - AI brył nie widzi: okręty NPC lecą przez pierścień na wprost i zderzają się z nimi.
 
@@ -64,6 +65,8 @@ paths:
   na najdalszy pierścień), `nachylenie` (oś do orbity: Uran 97,8, Neptun 28,3), `poraRoku` (odchylenie osi od Słońca, 0 — Słońce
   najwyżej nad dyskiem, 90 — równonoc, dysk ciemny), `grubosc` [m], `ziarno`, `przodem` (0 lód … 1 pył).
 - `strefy`: szerokie pasy `{ nazwa, od, dokad, tau: [początek, koniec], barwa (albedo liniowe), zmiennosc, bryly (0 — sam pył) }`.
+  Wąski pierścień dostaje bryły tylko wtedy, gdy strefa pod nim ma `bryly` większe od zera. Przy samych zerach `odBryl` jest nieskończone
+  i napęd nie wychodzi przed nimi z hipercruise'u (Uran: ślad 0,01 w strefach `pyl` i `epsilon`).
   `pasma`: wąskie pierścienie `[środek, szerokość, tau]` (barwa ze strefy pod spodem, więc wąski pierścień w pustce potrzebuje
   bardzo rzadkiej strefy o swojej barwie). `przerwy`: `[środek, szerokość]`. `fale`: fale gęstości od księżyców.
 - Planeta z wierszem w `osiePlanet.js` (Uran, Neptun) bierze stamtąd `nachylenie` i `poraRoku` (`...os(id)`): kula i dysk mają jedną oś.
@@ -80,5 +83,6 @@ paths:
 ## Sprawdzenie
 
 - `node --test tests/pierscienieTSL.test.mjs tests/pierscienieRdzen.test.mjs`.
-- Gra: `node scripts/webgpu/pierscienie-gra.mjs [--sceny start,daleko,blisko,przejscie,przelot,przerwa,pomiar] [--kadry b4,b6]`;
+- Gra: `node scripts/webgpu/pierscienie-gra.mjs [--sceny start,daleko,blisko,przejscie,przelot,przerwa,migot,pomiar] [--kadry b4,b6]`
+  (`--planeta uranus --lot uran` ma własne kadry przy epsilonie, `migot` przesuwa oko o ułamki piksela);
   F2 → „Lot planetarny” → „Saturn · start nad pierścieniami”, F9 wraca na start.

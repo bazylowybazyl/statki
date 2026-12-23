@@ -46,7 +46,10 @@ domyślne, a literówka w nazwie rzuca błąd przy ładowaniu.
   barwa mapy.
 - `pietra` to najwyżej dwa niższe piętra, od wyższego. `krycie: 0` wyłącza piętro i jego koszt.
 - `wysokie` to osobne chmury z mapy krycia planety (Neptun): cienkie piętro na 55–70 km, które rzuca cień na pokrywę. Gęstość rośnie
-  z kryciem mapy, inaczej brzeg jest ząbkowany. `krycie: 0` wyłącza je i ich koszt.
+  z kryciem mapy, inaczej brzeg jest ząbkowany. `krycie: 0` wyłącza je i ich koszt. Warstwa ma mieć 8 km albo więcej przy małej gęstości:
+  cieńszą (3,5 km) promień z góry przeskakuje i zostają jasne łuki. `krycie` powyżej 1 barwi cień na pokrywie na fioletowo.
+- Zmarszczki na pokrywie przy jasnej plamie znaczą, że zakres `jasnosc` jest za wąski: ziarno mapy zamienia się wtedy w wysokość.
+  Rozszerz zakres albo zmniejsz różnicę `wierzch` (Uran: 0,30–0,72 i 8 km zamiast 0,32–0,48 i 13 km).
 - `gaz` decyduje o widoczności: rozpraszanie na kilometr przy 1 barze, gęstnieje e razy na każde `skala` km w dół. `pochlanianie`
   daje barwę głębi (metan zjada czerwień).
 - `swiatlo.wglab` to kilometry, na których światło pod pokrywą słabnie e razy, osobno dla czerwieni, zieleni i błękitu.
@@ -77,7 +80,9 @@ Profil stroi się na żywo bez zmiany shadera: `__gra.wnetrze.obraz.scena.ustawP
   się zawsze po dalekim.
 - MARSZ (`marsz.js`): w pustce promień skacze według odległości do najbliższego piętra. Gdy przestrzeli powierzchnię, cofa się na nią
   kilkoma próbami i dalej idzie równym krokiem. Bez tego na chmurach widać poziomice. Liczy się w 35–50% boku ekranu (regulator `plynnosc.js`),
-  a promień mijający chmurę o mniej niż piksel dostaje część jej barwy, bo inaczej horyzont idzie schodkami.
+  a promień mijający chmurę o mniej niż piksel dostaje część jej barwy, bo inaczej horyzont idzie schodkami. Miejsce bez krycia musi
+  oddawać odległość większą niż sama wysokość piętra (`pietra()`: do 8 km więcej), inaczej puste powietrze na wysokości piętra dostaje
+  barwę chmury i przy horyzoncie rysują się poziomice.
 - PROMIEŃ BEZ KROKÓW kończy się w barwie dalekich chmur albo gazu, nigdy na gwiazdach. Ślizgający się po spodzie pokrywy dostaje barwę
   jej wnętrza, bo gaz pod nią jest dużo jaśniejszy i rysował na stropie linie. Mgła na okrętach tego nie robi: zero
   przepuszczalności wycina z kadłuba wszystko poniżej linii horyzontu.
