@@ -16,9 +16,9 @@ import baza                                                                  # n
 import statki                                                                # noqa: E402
 from mathutils.bvhtree import BVHTree                                        # noqa: E402
 
-NAZWY = ('jacht', 'liniowiec', 'kurier', 'fregata', 'niszczyciel')
+NAZWY = ('jacht', 'liniowiec', 'kurier', 'fregata', 'niszczyciel', 'atlas', 'frachtowiec', 'pancernik', 'aquila')      # cztery ostatnie: wielki pas powrotny
 WY = baza.REPO / '.tmp/blender/tor21/statki-surowe'
-KIERUNKI, KROK = 96, dict(jacht=1.3, liniowiec=1.5, kurier=.25, fregata=.5, niszczyciel=.8)
+KIERUNKI, KROK = 96, dict(jacht=1.3, liniowiec=1.5, kurier=.25, fregata=.5, niszczyciel=.8, atlas=3.2, frachtowiec=2.0, pancernik=1.5, aquila=3.4)
 ARG = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 
 
@@ -34,7 +34,7 @@ def barwa_podpieta(m):
 
 def surowe(nazwa):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    o = statki.wczytaj(nazwa); me = o.data; v = statki._wym(o).astype(np.float64); t, mi = statki._trojkaty(me); mats = list(me.materials)
+    o = baza._atlas_wzor() if nazwa == 'atlas' else statki.wczytaj(nazwa); me = o.data; v = statki._wym(o).astype(np.float64); t, mi = statki._trojkaty(me); mats = list(me.materials)
     wid = statki._widoczne(v, t, BVHTree.FromPolygons(v.tolist(), t.tolist()), KIERUNKI, KROK[nazwa])
     alb, em, _ = statki._barwy_materialow(mats); kol = np.zeros((len(mats), 4)); szkla = np.array([okno(m) for m in mats])
     for i, m in enumerate(mats):
@@ -44,7 +44,7 @@ def surowe(nazwa):
         else: kol[i] = (*np.clip(alb[i], 0, 1), 0)
     ln = np.empty(3 * len(me.loops), np.float32); me.corner_normals.foreach_get('vector', ln); lt = np.empty(3 * len(me.loop_triangles), np.int32); me.loop_triangles.foreach_get('loops', lt)
     p, n, c = v[t[wid]].reshape(-1, 3).astype('<f4'), ln.reshape(-1, 3)[lt.reshape(-1, 3)[wid]].reshape(-1, 3).astype('<f4'), np.repeat(kol[mi[wid]], 3, 0)
-    if 'Color' in me.color_attributes and nazwa in ('fregata', 'niszczyciel', 'kurier'):      # ton panelu z plików gry, siła jak w `_materialy_glb`
+    if 'Color' in me.color_attributes and nazwa in ('fregata', 'niszczyciel', 'kurier', 'frachtowiec', 'pancernik', 'aquila'):      # ton panelu z plików gry, siła jak w `_materialy_glb`
         a = me.color_attributes['Color']; q = np.empty(4 * len(a.data), np.float32); a.data.foreach_get('color', q); li = np.empty(len(me.loops), np.int32); me.loops.foreach_get('vertex_index', li)
         ton = q.reshape(-1, 4)[(li if a.domain == 'POINT' else np.arange(len(li)))[lt.reshape(-1, 3)[wid].ravel()], 0] * 2 - 1; zw = c[:, 3] == 0; c[zw, :3] *= (1 + ton[zw, None] * .17)
     p[:, 2] += 0; c = np.clip(c, 0, 1).astype('<f4'); WY.mkdir(parents=True, exist_ok=True); pola, od = {}, 0
@@ -55,4 +55,6 @@ def surowe(nazwa):
     print(f'→ {nazwa}: {int(wid.sum())} z {len(t)} trójkątów, od {v.min(0).round(1)} do {v.max(0).round(1)}', flush=True)
 
 
-for n in ARG[0].split(',') if ARG else NAZWY: surowe(n)
+from blokada import MiejsceBudowy                                            # noqa: E402
+with MiejsceBudowy():
+    for n in ARG[0].split(',') if ARG else NAZWY: surowe(n)

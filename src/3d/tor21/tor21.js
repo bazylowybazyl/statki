@@ -72,7 +72,7 @@ async function mapyCieni(Z, trasa, warstwy, slonce, tarcza, U, czola) {
  * `platforma` — płaszczka pod okrętem gracza { id, pudlo, statek, polowa, pod } (`wybierzPlatforme`), bez niej duża.
  */
 export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw = null, platforma = null }) {
-  const Z = zestaw ?? await wczytajZestaw21(), { opis, czesci } = Z, { o } = trasa, F = opis.fala, drzewa = await wczytajDrzewa21(opis).catch((e) => { console.warn('tor21: ' + e.message); return null; });
+  const Z = zestaw ?? await wczytajZestaw21({ obwod: !!trasa.obwod }), { opis, czesci } = Z, { o } = trasa, F = opis.fala, drzewa = await wczytajDrzewa21(opis).catch((e) => { console.warn('tor21: ' + e.message); return null; });
   const kierunek = (slonce.value ?? slonce).clone().normalize(), srodek = uklad.srodekRingu, poczatek = uklad.poczatek ?? { x: 0, y: 0 };
 
   const PG = platforma ?? { id: 'platforma-atlas', pudlo: opis.czesci['platforma-atlas'].poziomy[0].prostokat, statek: opis.statki.atlas, polowa: czesci.get('platforma-atlas').polowa, pod: 0 };
