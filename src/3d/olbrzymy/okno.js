@@ -124,7 +124,8 @@ export function oknoPokrywy(P, szum, R) {
       const c = zm('vec3', przeplyw ? przeplyw.barwa({ dayTex: zMapy, uv, st0: vec2(teksel.x.mul(0.5), 0), st1: vec2(0, teksel.y.mul(0.5)), U }) : szescienny(uv).rgb);
       const jasnosc = zm('float', dot(c, vec3(0.2126, 0.7152, 0.0722)));
       const poziom = zm('float', smoothstep(P.jasnosc.x, P.jasnosc.y, jasnosc));
-      const wierzch = mix(P.wierzch.x, P.wierzch.y, poziom).add(wypuklosc).add(q3.x.mul(burzliwe).mul(0.7));
+      const gladki = mix(P.wierzch.x, P.wierzch.y, poziom).add(wypuklosc).add(q3.x.mul(burzliwe).mul(0.7));
+      const wierzch = przeplyw?.rzezba ? gladki.add(przeplyw.rzezba({ lat, u: u0 })) : gladki;
       const lagodny = texture3D(szum, km.div(900)).level(0).a, drobny = texture3D(szum, p2.div(260)).level(0).a;
       const prog = zm('float', jasnosc.add(lagodny.mul(0.65).add(drobny.mul(0.35)).sub(0.5).mul(P.krycie.z).mul(2)));
       const pokrycie = max(smoothstep(P.krycie.x, P.krycie.y, prog), wWirze);

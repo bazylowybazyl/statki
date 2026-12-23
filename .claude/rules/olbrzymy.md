@@ -54,6 +54,11 @@ domyślne, a literówka w nazwie rzuca błąd przy ładowaniu.
 
 Profil stroi się na żywo bez zmiany shadera: `__gra.wnetrze.obraz.scena.ustawProfil({...})` na lekkiej stronie narzędzia.
 
+- Rzeźba, której nie da się wyczytać z jasności mapy (sześciokąt i oko cyklonu Saturna), to pole `rzezba` wiersza w `PRZEPLYWY`: kilometry
+  dodane w wypieku okna tej jednej planety (wzór `biegunSaturna.js`, z lustrem na procesorze). Wspólny marsz się nie zmienia.
+- Głębia nie może być pusta: kolejne piętro ma leżeć 60–90 km pod poprzednim, a gaz być przejrzysty na setki kilometrów
+  (`rozpraszanie` ok. 0,0002), wtedy z każdej przerwy widać strop i następne morze chmur.
+
 ## Jak to działa
 
 - JEDEN GRAF: marsz chmur, cień i mgła na okrętach są wspólne dla wszystkich olbrzymów, a planeta to liczby w uniformach
@@ -95,8 +100,8 @@ Profil stroi się na żywo bez zmiany shadera: `__gra.wnetrze.obraz.scena.ustawP
 ## Czego silnik jeszcze nie ma
 
 - Bryły wirów, wieże burz, pioruny, zorza, ostrzeżenia i uszkodzenia kadłuba w głębi (etap 2 Jowisza).
-- Zaćmień na chmurach: kadłub i kula liczą cień innych ciał, scena chmur nie. W układzie dużych planet zdarza się to naprawdę,
-  w domyślnym świecie Ziemia zasłania Słońce całemu niemal Saturnowi i okręt nad jego chmurami jest czarny.
+- Zaćmień na chmurach: kadłub i kula liczą cień innych ciał, scena chmur nie. Sąsiednie planety już się nie zaćmiewają
+  (`src/gra/swiatlo/zasiegCienia.js`), zostają cienie własnych księżyców.
 - Detalu z grafu kuli: włókna 2D Neptuna i szum 3D Urana dochodzą tylko na kuli, okno ma własne włókna (`warp`).
 
 ## Sprawdzenie

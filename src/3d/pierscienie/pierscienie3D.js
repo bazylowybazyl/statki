@@ -8,7 +8,7 @@
 import * as THREE from 'three/webgpu';
 import { Core3D } from '../core3d.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
-import { materialDysku, uniformyDysku, OKRES_SZUMU } from './dysk.tsl.js';
+import { BLISKI_BRZEG, materialDysku, uniformyDysku, OKRES_SZUMU } from './dysk.tsl.js';
 import { teksturyProfilu, szumZiarna } from './tekstury.js';
 import { BrylyPierscieni } from './bryly3D.js';
 import { Rozbicia } from './rozbicia3D.js';
@@ -18,7 +18,7 @@ import { RYSUJ_ZA, RYSUJ_PRZED } from './kolejnosc.js';
 
 /** Strojenie na żywo (hak narzędzi). `blisko` — od i do jakiej odległości od oka dysk narasta [m],
  * `mgla` — ile z niego zostaje przy oku, `otwarcie` — od jakiej wysokości nad warstwą dysk zaczyna i kończy ustępować bryłom [m]. */
-export const DYSK_TUNE = { jasnosc: 1.2, ziarno: 0.8, odPlanety: 0.05, blisko: [15000, 62000], mgla: 0.03, otwarcie: [3000, 17000], zwin: [250000, 600000] };
+export const DYSK_TUNE = { jasnosc: 1.2, ziarno: 0.8, odPlanety: 0.05, blisko: [13000, 52000], mgla: 0.03, otwarcie: [3000, 17000], zwin: [250000, 600000] };
 const PLASTRY = 5, R_SLONCA = 7000000;
 // miejsca plastrów: środki równych porcji rozkładu brył (suma trzech losowań), więc każdy niesie tyle samo materii
 const MIEJSCA = [-0.43, -0.177, 0, 0.177, 0.43];
@@ -30,10 +30,11 @@ function siatkaDysku(P) {
   for (let i = 0; i < seg; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j; idx.push(a, a + 1, a + n, a + 1, a + n + 1, a + n); }
   return [poz, idx];
 }
+const SEG_BLISKO = 72, KROK_BLISKO = 1.55, OD_BLISKO = 40;
 // przy dysku: siatka wokół rzutu oka, gęsta w środku, więc wierzchołki przy oku mają małe liczby
 function siatkaBliska() {
-  const seg = 72, r = [0], poz = [0, 0, 0], idx = [];
-  for (let q = 40; q < 7.5e7; q *= 1.55) r.push(q);
+  const seg = SEG_BLISKO, r = [0], poz = [0, 0, 0], idx = [];
+  for (let q = OD_BLISKO; q < 7.5e7; q *= KROK_BLISKO) r.push(q);
   for (let j = 1; j < r.length; j++) for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2; poz.push(Math.cos(a) * r[j], Math.sin(a) * r[j], 0); }
   for (let i = 0; i < seg; i++) idx.push(0, 1 + i, 1 + (i + 1) % seg);
   for (let j = 1; j < r.length - 1; j++) for (let i = 0; i < seg; i++) { const a = 1 + (j - 1) * seg + i, b = 1 + (j - 1) * seg + (i + 1) % seg; idx.push(a, a + seg, b, b, a + seg, b + seg); }
@@ -85,6 +86,12 @@ class Dysk {
     } else if (this._klucz !== '1') { this._klucz = '1'; this.plastry.array[0] = 0; this.plastry.array[1] = 0; this.plastry.needsUpdate = true; }
     this.daleka.instanceCount = this.bliska.instanceCount = N;
     const o = Math.min(1, Math.max(0, (T.otwarcie[1] - h + P.pol) / (T.otwarcie[1] - T.otwarcie[0]))), otw = o * o * (3 - 2 * o);
+    // DZIURA POD OKIEM: plastry w środku roju zaczynają się kilka kilometrów dalej, a pół ekranu patrzy właśnie w to puste miejsce
+    if (bliska) {
+      const m = 1 + (T.mgla - 1) * otw, brzeg = BLISKI_BRZEG[0] + (60 - BLISKI_BRZEG[0]) * m, pion = h + pol * MIEJSCA[PLASTRY - 1], r = Math.sqrt(Math.max(0, brzeg * brzeg - pion * pion));
+      const j = r > OD_BLISKO ? 1 + Math.floor(Math.log(r / OD_BLISKO) / Math.log(KROK_BLISKO)) : 0;
+      this.bliska.setDrawRange(j ? SEG_BLISKO * 3 + (j - 1) * SEG_BLISKO * 6 : 0, Infinity);
+    }
     const u0 = (r0 - P.od) / (P.dokad - P.od), mod = (x) => ((x % OKRES_SZUMU) + OKRES_SZUMU) % OKRES_SZUMU;
     // początek siatki: rzut oka na dysk albo środek planety (double w macierzy obiektu)
     const gu = bliska ? d[0] : 0, gv = bliska ? d[1] : 0;
