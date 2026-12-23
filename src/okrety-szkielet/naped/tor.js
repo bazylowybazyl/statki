@@ -74,7 +74,7 @@ export function rozkazToru(sc, nazwa, dane) {
       zgaszony: false, obudzony: false, zapina: false, odpina: false,   // zasilanie i uchwyty: co tor zrobił z okrętem
       klient: t?.klient ?? {}, prawo: null, zam: null, prowadzi: false, gdzie: { s: 0, y: 0, z: 0, psi: 0, kat: 0, fi: 0 }, od: Infinity, pomoc: { z: 0, kat: 0 },
       kol: start === PRZESLO_STARTU ? utworzKolejke(T, { pol, pod }) : null,      // stacja jest tylko w wyrzutni
-      cel: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, fi: 0 },                // miejsce początku modelu po ostatnim kroku
+      cel: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 },                // miejsce początku modelu po ostatnim kroku
       wyj: { kinematyka: true, duch: true, stery: null, tor: true, vx: 0, vy: 0, vz: 0, omega: 0, wx: 0, wy: 0, kat: 0 }
     };
     return { ok: true, sStart: T.sStart, sKorony: T.sKorony, czas: czasDoKorony(T, T.sStart, 0) };
@@ -337,17 +337,17 @@ export function krokToru(sc, dt) {
   t.a = (t.v - v0) / dt;      // przyspieszenie z kroku: czyta je efekt pędu na stronie
   if (t.zgaszony && (t.stan === 'puszcza' || t.stan === 'jedzie' && !t.hamuje && t.v > 0 && t.zostalo <= P.rozruch)) obudz(t);
 
-  poza(t, t.s); t.cel.fi = 0; t.wyj.lot = false;
+  poza(t, t.s); t.cel.przechyl = 0; t.wyj.lot = false;
   return prowadz(sc, t, dt);
 }
 
 /** Prędkość i obrót ciała, po których początek modelu stanie w `t.cel` na koniec kroku: na szynie i przy dokowaniu tak samo. */
 function prowadz(sc, t, dt) {
   const g = sc.gracz, b = g.model.bodies[0], c = t.cel, o = t.wyj, D = g.model.D, com = g.d.com, sh = g.model.ramaM.sh;
-  const ck = Math.cos(c.kurs / 2), sk = Math.sin(c.kurs / 2), cp = Math.cos(c.kat / 2), sp = Math.sin(c.kat / 2), cf = Math.cos(c.fi / 2), sf = Math.sin(c.fi / 2);
+  const ck = Math.cos(c.kurs / 2), sk = Math.sin(c.kurs / 2), cp = Math.cos(c.kat / 2), sp = Math.sin(c.kat / 2), cf = Math.cos(c.przechyl / 2), sf = Math.sin(c.przechyl / 2);
   const nk = Math.cos(c.kurs), ns = Math.sin(c.kurs), pk = Math.cos(c.kat), ps = Math.sin(c.kat);
   // środek ciała, przy którym początek modelu stoi na osi
-  const mx = com[0] - sh[0], my0 = com[1] - sh[1], mz0 = com[2] - sh[2], fk = Math.cos(c.fi), fs = Math.sin(c.fi), my = fk * my0 - fs * mz0, mz = fs * my0 + fk * mz0, w = pk * mx - ps * mz;
+  const mx = com[0] - sh[0], my0 = com[1] - sh[1], mz0 = com[2] - sh[2], fk = Math.cos(c.przechyl), fs = Math.sin(c.przechyl), my = fk * my0 - fs * mz0, mz = fs * my0 + fk * mz0, w = pk * mx - ps * mz;
   // silnik tłumi prędkości przed całkowaniem (`integrate`), więc dostają zapas dokładnie na to tłumienie
   const kv = Math.exp(D.config.linearDamping * dt) / dt, kw = 2 * Math.exp(D.config.angularDamping * dt) / dt;
   o.vx = (c.x + nk * w - ns * my - b.pos.x) * kv;

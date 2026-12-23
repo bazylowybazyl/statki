@@ -212,7 +212,7 @@ export const modulToru = {
   pusta([s, y, z, kat, v], cofnij) {
     const q = this.trasa.poza(s - v * cofnij, y, 0, this.rama, true);
     q.z = z - v * Math.sin(kat) * cofnij; q.kat = kat;
-    this.obraz.gracz(s - v * cofnij, 0, q, Math.abs(v) > 1, null, true);
+    this.obraz.gracz(s - v * cofnij, 0, q, Math.abs(v) > 1, null, true, true);
   },
   /** Statki kolejki na pasie głównym jako goście rozkładu toru. */
   statkiKolejki(lista, cofnij) {

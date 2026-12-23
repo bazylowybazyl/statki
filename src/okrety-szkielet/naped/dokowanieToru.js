@@ -138,6 +138,6 @@ export function krokDokowania(sc, t, dt, osiadl) {
   }
   dysze(Z, p, dt, t.wyj);
   const a = T.o.kat - p.s / T.o.r, r = T.o.r + p.y, c = t.cel;
-  c.x = t.x + r * Math.cos(a); c.y = t.y + r * Math.sin(a); c.z = t.z + p.z; c.kurs = a - Math.PI / 2 + p.psi; c.kat = p.kat; c.fi = p.fi;
+  c.x = t.x + r * Math.cos(a); c.y = t.y + r * Math.sin(a); c.z = t.z + p.z; c.kurs = a - Math.PI / 2 + p.psi; c.kat = p.kat; c.przechyl = p.fi;
   return true;
 }

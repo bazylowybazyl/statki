@@ -147,10 +147,10 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
 
   /**
    * Platforma gracza. `s` — droga; `uchwyt` 0…1; `rama` — jej poza z ramy okrętu z TEJ klatki { x, y, z, kurs, kat } względem środka ringu (scena),
-   * bez niej platforma stoi w punkcie osi; `jedzie` — czy pod okrętem świecą cewki. `gracz(null)` chowa platformę. `v` [m/s] — opcjonalnie, `pusta` — bez okrętu.
+   * bez niej platforma stoi w punkcie osi; `jedzie` — czy pod okrętem świecą cewki. `gracz(null)` chowa platformę. `v` [m/s] — opcjonalnie, `priorytet` — czy ruch mu ustępuje (pasy), `pusta` — bez okrętu.
    */
-  function gracz(s, uchwyt = 1, rama = null, jedzie = true, v = null, pusta = false) {
-    G.pusta = pusta; G.jest = s !== null && Number.isFinite(s); vZadana = v; if (!G.jest) return;
+  function gracz(s, uchwyt = 1, rama = null, jedzie = true, v = null, priorytet = true, pusta = false) {
+    G.pusta = pusta; G.priorytet = priorytet; G.jest = s !== null && Number.isFinite(s); vZadana = v; if (!G.jest) return;
     const q = rama ?? trasa.poza(s, 0, G.pod, P); G.x = q.x; G.y = q.y; G.z = q.z; G.kurs = q.kurs; G.kat = q.kat; G.s = s; G.uchwyt = uchwyt; G.jedzie = jedzie;
   }
   /** Efekt pędu (`src/gra/tor/pedToru.js`) z siłą `moc` 0…1: ładowanie cewek, ślad kopa, żar hamulców, mocniejszy zapłon jarzm. */
