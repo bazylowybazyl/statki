@@ -175,9 +175,10 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
         Math.max(0, czasLotu - (poprzednio ?? czasLotu))) : waga);
       poprzednio = czasLotu;
       if (oslona) {
-        // Chmury okrążają planetę szybciej niż grunt: pełna pokrywa to sam glob, z przerwami osobna powłoka.
+        // Chmury okrążają planetę szybciej niż grunt. Pod pełną pokrywą obraca się z nimi także kula, bo też jest chmurą.
         obieg.setFromAxisAngle(OS_PLANETY, -czas / oslonaProfilu.obieg * 2 * Math.PI).premultiply(orientacja);
-        (oslonaProfilu.luki ? globus.cialo.clouds : globus.cialo.mesh)?.quaternion.copy(obieg);
+        globus.cialo.clouds?.quaternion.copy(obieg);
+        if (!oslonaProfilu.luki) globus.cialo.mesh.quaternion.copy(obieg);
       }
     }
     if (!gotowy) { grupa.visible = false; return; }

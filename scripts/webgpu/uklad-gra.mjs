@@ -9,7 +9,7 @@
 //           i podejścia z F2 (`--podejscia`)
 // ladowania — po kolei do `--cele` (domyślnie venus,mars,mercury,luna,earth) bez przeładowania: TRAVEL TO, dane terenu w locie,
 //           Spacja, F do przyziemienia, zrzuty nad gruntem i na gruncie; najdłuższe klatki podróży i zejścia. Ciało bez terenu
-//           (Wenus) to sam lot, do porównania klatek. Z `--uklad dzisiejszy --lot mars --cele mars` samo zejście
+//           (Jowisz) to sam lot, do porównania klatek. Z `--uklad dzisiejszy --lot mars --cele mars` samo zejście
 // namiar  — prawdziwa mysz: przytrzymana na grocie albo tarczy ciała wybiera cel podróży, prawy klik uruchamia lot; radar i podpisy
 // Kod wyjścia 1: błąd strony albo konsoli, pipeline kompilowany w klatce, podróż bez przylotu.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -172,7 +172,7 @@ try {
     const przestoje = (ile) => js(`const K=window.__kl; await new Promise(r=>setTimeout(r,60)); return K.max.map(([d,e,p,nad,s,a,b])=>[d,Math.round(K.zadania.reduce((m,[x,y])=>Math.max(m,Math.min(b,y)-Math.max(a,x)),0)),e,p,nad,s]).sort((x,y)=>y[0]-x[0]).slice(0,${ile})`);
     await js("window.__kl={od:performance.now(),max:[],zadania:[],ost:0}; new PerformanceObserver(l=>{for(const e of l.getEntries()) window.__kl.zadania.push([e.startTime,e.startTime+e.duration])}).observe({entryTypes:['longtask']}); const f=t=>{const K=window.__kl, d=t-K.ost; if(K.ost && d>40 && !K.zrzut) K.max.push([Math.round(d), h.naped.stan()?.podroz?.etap ?? 'lot', h.planeta21.wymiana()?.wToku?.praca ?? '', Math.round(h.planeta21.stan()?.nad ?? -1), Math.round((performance.now()-K.od)/100)/10, performance.now()-d, performance.now()]); K.ost=t; requestAnimationFrame(f)}; requestAnimationFrame(f)");
     for (const id of String(args.cele || 'venus,mars,mercury,luna,earth').split(',')) {
-      const r = { id }, t0 = Date.now(), teren = ['mars', 'mercury', 'luna', 'earth'].includes(id);
+      const r = { id }, t0 = Date.now(), teren = ['mars', 'venus', 'mercury', 'luna', 'earth'].includes(id);
       await js("window.__kl.max.length=0; h.ustaw({pauza:false,klawisze:[]}); h.kamera({tryb:'gra',zoom:0.19}); await h.runFrames(10)");
       const przed = await js('return h.stats().pipelineSync');
       await js(`await h.naped.lec('${id}')`);
@@ -192,7 +192,7 @@ try {
       await js("window.__kl.max.length=0; const t=performance.now(); while(performance.now()-t<12000 && Math.abs(h.planeta21.stan()?.kat ?? 0)>0.02) await h.runFrames(3)");
       await js("h.ustaw({klawisze:['KeyF','ShiftLeft']})");
       let s = null, nisko = false; const t1 = Date.now();
-      while (Date.now() - t1 < 150000) {
+      while (Date.now() - t1 < 260000) {
         s = await js('await h.runFrames(3); return h.planeta21.stan()');
         if (s && !nisko && s.nad < 9000) { nisko = true; await js("h.kamera({tryb:'wolna',az:20,kat:68,przes:[0,0,0],zoom:innerHeight/5200}); await h.runFrames(8)"); await zrzut(`30-${id}-2-podejscie`); }
         if (s?.naGruncie || s?.rozbity) break;

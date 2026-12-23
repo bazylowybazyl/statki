@@ -108,7 +108,7 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
     const mapa = texture(tex.globus.dzien, zMapy).grad(szeroko(dx), szeroko(dy)).rgb.toVar(), jasnosc = dot(mapa, vec3(...LUMINANCJA)).toVar();
     // Mapa jest pomarańczowa, bo tak pokazuje się dane radaru. Dzielimy ją przez średni odcień, zostają prowincje.
     const prowincja = jasnosc.div(S.szarosc).pow(0.75).clamp(0.45, 2.3).toVar();
-    const skala = mix(vec3(...S.bazalt), mapa.mul(vec3(0.62, 0.95, 1.9)), S.mapa).toVar();
+    const skala = mix(vec3(...S.bazalt), mapa.mul(vec3(0.62, 0.90, 1.4)), S.mapa).toVar();
     const barwa = skala.mul(prowincja.mul(0.62).add(0.38)).toVar();
     barwa.mulAssign(plamy.mul(S.plamy * 1.5).add(ton.mul(S.plamy)).add(odcienPlyt).add(1).clamp(0.45, 1.7));
     // Kolejne wylewy różnią się wiekiem: świeży jest ciemny, stary zwietrzał i pojaśniał.
@@ -133,7 +133,7 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
     // Połysk metalu i szkliwa pod niskim kątem do jasnego nieba.
     const lustro = jedenMinus(max(0, dot(normalna, ray).negate())).pow(4).mul(nalot.mul(0.55).add(0.1)).mul(jedenMinus(szczeliny));
     const wykop = u.ladowisko?.gleba?.({ lok: v.pos, piksel, barwa, normalna, pion, wysokosc: v.warunki.x, u });
-    const swiatlo = pod.mul(niebo).toVar();
+    const swiatlo = pod.mul(niebo).mul(p.profil.oslona.niebo).toVar();
     // Błyskawica rozświetla cały krajobraz na ułamek sekundy.
     for (const b of o.blysk) {
       const d = v.pos.sub(vec3(0, 0, u.wys)).mul(0.001).sub(b.xyz).div(38).toVar(), k = dot(d, d);
@@ -160,7 +160,8 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
     If(jasno.greaterThan(0.002), () => {
       const swiatla = float(0).toVar(), cieple = float(0.7).toVar(), zostalo = float(1).toVar();
       for (const [i, r] of LAMPY) {
-        const l = SKALE[i], waga = jedenMinus(smoothstep(l * 0.1, l * 0.3, piksel)).mul(i === LAMPY[0][0] ? 1 : 0.8).toVar();
+        // Z bliska wielkie plamy ustępują mniejszym, żeby lampa nie rosła w tarczę.
+        const l = SKALE[i], waga = jedenMinus(smoothstep(l * 0.1, l * 0.3, piksel)).mul(smoothstep(l * 0.002, l * 0.008, piksel)).toVar();
         If(waga.greaterThan(0.01), () => {
           const q = lokalnaFaza(u, v.delta, i).toVar(), c = floor(q).toVar();
           const los = texture3D(tex.szum, ivec3(c.add(u.wezel[i])).mul(ivec3(31, 11, 47)).bitAnd(ivec3(N - 1))).setSampler(false).toVar();
@@ -171,9 +172,9 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
           zostalo.mulAssign(jedenMinus(waga.mul(0.8)));
         });
       }
-      const barwaLamp = mix(vec3(1.0, 0.36, 0.10), mix(vec3(1.0, 0.68, 0.34), vec3(0.62, 0.84, 1.0), smoothstep(0.72, 0.8, cieple)), smoothstep(0.12, 0.3, cieple));
-      const moc = jasno.mul(jasno).mul(4.2).add(jasno.mul(0.9)).mul(smoothstep(4000, 40000, dystans).mul(1.6).add(1)).toVar();
-      ziemia.addAssign(barwaLamp.mul(moc).mul(zostalo.mul(1.1).add(swiatla)).mul(zmrok.mul(0.75).add(0.25)).mul(smoothstep(250, 1600, dystans)));
+      const barwaLamp = mix(vec3(1.0, 0.36, 0.10), mix(vec3(1.0, 0.68, 0.34), vec3(0.62, 0.84, 1.0), smoothstep(0.86, 0.92, cieple)), smoothstep(0.12, 0.3, cieple));
+      const moc = jasno.mul(jasno).mul(4.2).add(jasno.mul(0.9)).mul(smoothstep(9000, 60000, dystans).mul(2.2).add(0.4)).toVar();
+      ziemia.addAssign(barwaLamp.mul(moc).mul(zostalo.mul(0.7).add(swiatla.mul(1.6))).mul(zmrok.mul(0.75).add(0.25)).mul(smoothstep(250, 1600, dystans)));
     });
     if (u.ladowisko) ziemia.assign(u.ladowisko.barwa(v.pos, ziemia, u.sun, float(0), ton, float(1)));
 

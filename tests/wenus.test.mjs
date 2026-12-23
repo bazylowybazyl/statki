@@ -47,7 +47,7 @@ test('profile to same liczby, a oba warianty chmur różnią się tylko lukami',
   assert.deepEqual(structuredClone(PROFIL_WENUS), PROFIL_WENUS);
   const { luki, ...reszta } = PROFIL_WENUS_PRZERWY.oslona;
   assert.ok(luki[0] < luki[1]);
-  assert.deepEqual(reszta, PROFIL_WENUS.oslona);
+  assert.deepEqual({ ...reszta, srednia: 0 }, { ...PROFIL_WENUS.oslona, srednia: 0 });
   const k = { id: 'venus' };
   for (const { wartosc } of PLANETY_LOTU.venus.wyglad.opcje) {
     ustawWyglad(k, wartosc);

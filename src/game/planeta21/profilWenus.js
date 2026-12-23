@@ -8,21 +8,23 @@
 //   oslona     powietrze i pokrywa chmur dla `dema/planeta-seamless/oslonaTSL.js`. Wysokości w km od powierzchni odniesienia,
 //              barwy liniowe przed krzywą tonów:
 //              dol, gora (spód i średni wierzch pokrywy), gestosc [1/km], relief (wypiętrzenia wierzchu), luki [od, do]
-//              jasności mapy chmur, przy której pokrywa się otwiera (bez pola: zwarta), barwaMapy (ile odcienia mapy na wierzchu),
+//              jasności mapy chmur, przy której pokrywa się otwiera (bez pola: zwarta), barwaMapy (ile odcienia mapy na wierzchu), srednia (jej jasność, dla której
+//              wierzch leży na `gora`),
 //              beta (rozpraszanie w czystym gazie przy gruncie [1/km]) i jego wysokość skali, pyl [1/km, wysokość skali],
 //              grunt, podstawa, wierzch (światło w południe: przy ziemi, pod pokrywą, na niej), noc, mgla [1/km]
-//              (widoczność okrętu w pokrywie), swiatlo okrętu (mnożnik nieba na kadłubie), obieg [s] (pokrywa wokół planety),
+//              (widoczność okrętu w pokrywie), niebo (ile razy cała półkula nieba oświetla grunt mocniej, niż świeci jej
+//              kawałek), swiatlo okrętu (mnożnik nieba na kadłubie), obieg [s] (pokrywa wokół planety),
 //              blyski [co ile sekund, moc]
 const swiatlo = {
   moc: 1, szarosc: 0.2, rozmycie: 5200, polcien: 0.2, wypelnienie: [0, 0, 0], wstecz: 0, ziarno: 1.0, plamy: 0.42, swieze: 0, stoki: 0,
-  mapa: 0.42, bazalt: [0.175, 0.150, 0.128], nalot: { od: 2600, do: 3700, barwa: [0.60, 0.565, 0.50] },
+  mapa: 0.42, bazalt: [0.175, 0.150, 0.128], nalot: { od: 2600, do: 3700, barwa: [0.80, 0.755, 0.68] },
   kierunek: 0.55, doliny: 0.55, zar: [5.2, 1.05, 0.13], czynne: [0.70, 0.76]
 };
 const oslona = {
-  dol: 47.5, gora: 66, gestosc: 0.85, relief: 3.4, barwaMapy: 0.45,
-  beta: [0.020, 0.040, 0.088], hRo: 14.5, pyl: [0.012, 3.2],
-  grunt: [0.33, 0.150, 0.043], podstawa: [0.80, 0.47, 0.185], wierzch: [1.00, 0.86, 0.62],
-  noc: [0.0105, 0.0066, 0.0036], mgla: 0.20, okret: 0.85, obieg: 345600, blyski: [5.5, 1]
+  dol: 47.5, gora: 66, gestosc: 0.85, relief: 3.4, barwaMapy: 0.8, srednia: 0.71,
+  beta: [0.013, 0.027, 0.060], hRo: 14.5, pyl: [0.012, 3.2],
+  grunt: [0.215, 0.105, 0.037], podstawa: [0.70, 0.375, 0.135], wierzch: [1.00, 0.93, 0.83],
+  noc: [0.0105, 0.0066, 0.0036], niebo: 2.3, mgla: 0.20, okret: 0.85, obieg: 345600, blyski: [5.5, 1]
 };
 
 export const PROFIL_WENUS = {
@@ -53,4 +55,4 @@ export const PROFIL_WENUS = {
 };
 
 // Druga wersja do wyboru w F2: pasma chmur z lukami, przez które z orbity widać grunt i światła fabryk.
-export const PROFIL_WENUS_PRZERWY = { ...PROFIL_WENUS, oslona: { ...oslona, luki: [0.13, 0.34] } };
+export const PROFIL_WENUS_PRZERWY = { ...PROFIL_WENUS, oslona: { ...oslona, luki: [0.13, 0.34], srednia: 0.5 } };

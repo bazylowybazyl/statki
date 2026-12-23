@@ -86,8 +86,8 @@ export const PLANETY_LOTU = {
     wyglad: { id: 'chmuryWenus', nazwa: 'Chmury Wenus', krotko: 'chmury Wenus', tryb: 'przeladuj', domyslna: 'pelna',
       opis: 'Pełna: z orbity widać same chmury, a fabryki dopiero po przebiciu się pod nie. Z przerwami: przez luki widać z góry grunt i światła fabryk.',
       opcje: [{ wartosc: 'pelna', etykieta: 'Pełna pokrywa' }, { wartosc: 'przerwy', etykieta: 'Z przerwami' }] },
-    cialo: { mapy: 'venusPelna', glob: 6117000, mapyGruntu: MAPY_WENUS },
-    cialoWygladu: { pelna: { mapy: 'venusPelna', glob: 6117000, mapyGruntu: MAPY_WENUS }, przerwy: { mapy: 'venusPrzerwy', glob: 6051800, mapyGruntu: null } },
+    cialo: { mapy: 'venusPelna', glob: 6087000, mapyGruntu: MAPY_WENUS },
+    cialoWygladu: { pelna: { mapy: 'venusPelna', glob: 6087000, mapyGruntu: MAPY_WENUS }, przerwy: { mapy: 'venusPrzerwy', glob: 6051800, mapyGruntu: null } },
     pole: k => regolit('venus', 'venus/venus_lot.bin', profilWenus(k), profileWenus),
     opis: k => regolit('venus', null, profilWenus(k), profileWenus)
   },
