@@ -46,8 +46,8 @@ export function stopien(szerokosc) {
 const poziomy = (w, h) => Math.floor(Math.log2(Math.max(w, h))) + 1;
 
 /**
- * REZERWA: tyle zasobów pełnej mapy każdego formatu gra trzyma ponad te w użyciu (komplet Ziemi albo Marsa). Założenie jednego, 171 MB,
- * zatrzymuje kartę na 20–30 ms, więc w locie żadnego nie zakładamy: planeta, która już pełnych map nie potrzebuje, oddaje je następnej.
+ * REZERWA: tyle zasobów pełnej mapy każdego formatu gra trzyma ponad te w użyciu (komplet Ziemi albo Marsa). Pierwsze użycie nowego, 171 MB,
+ * zatrzymuje kartę na 20–60 ms (samo założenie nie), więc w locie nowych nie ma: planeta, która pełnych map już nie potrzebuje, oddaje je następnej.
  */
 const REZERWA = Object.freeze({ 'rgba8unorm-srgb': 3, 'rgba8unorm': 2 });
 
@@ -241,12 +241,16 @@ export class MapyPlanet {
     else zasob.destroy();
   }
 
-  /** Raz, pod kurtyną ładowania: rezerwa takiej wielkości, jaką ma największy komplet pełnych map jednego ciała. */
+  /** Raz, pod kurtyną ładowania: rezerwa takiej wielkości, jaką ma największy komplet pełnych map jednego ciała, od razu użyta przez kartę. */
   _zalozRezerwe() {
     for (const format of Object.keys(REZERWA)) {
       const srgb = format.endsWith('srgb');
       const ile = this.ciala.reduce((n, c) => Math.max(n, c.mapy.filter((m) => m.W === PELNA && (m.tekstura.colorSpace === THREE.SRGBColorSpace) === srgb).length), 0);
-      for (let n = this.wolne.filter((z) => z.format === format).length; n < Math.min(ile, REZERWA[format]); n++) this.wolne.push(this._nowyZasob(PELNA, PELNA / 2, format));
+      for (let n = this.wolne.filter((z) => z.format === format).length; n < Math.min(ile, REZERWA[format]); n++) {
+        const z = this._nowyZasob(PELNA, PELNA / 2, format);
+        this.renderer().backend.textureUtils._generateMipmaps(z);
+        this.wolne.push(z);
+      }
     }
   }
 

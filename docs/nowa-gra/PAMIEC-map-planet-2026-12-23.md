@@ -49,7 +49,9 @@ TRAVEL TO Ziemia → Mars, odstępy klatek gry w ms (mediana, 95%, 99%, najdłu�
 | Wczytywanie w locie z rezerwą (w grze) | @C@ |
 
 - Najdłuższe klatki (223, 97, 85, 71, 50 ms) robią w każdym wariancie dane TERENU nowej planety, w ładowaniu skoku i w skoku. Map to nie dotyczy.
-- Bez rezerwy klatka z założeniem tekstury 171 MB trwała 33–42 ms. Dlatego zasoby pełnych map krążą między planetami.
+- Bez rezerwy klatka z pierwszym pasem mapy trwała 33–42 ms. Osobny pomiar kroków przy 240 Hz (najdłuższy odstęp klatek): założenie tekstury 4,6 ms,
+  PIERWSZE jej użycie 61 ms, kolejne pasy 5,3 ms, zamknięcie obrazu 7,7 ms, zniszczenie tekstury 4,5 ms. Dlatego zasoby pełnych map krążą między
+  planetami, a rezerwa jest użyta raz pod kurtyną.
 
 Pasy po 8 MB kosztują wątek strony 0,55 ms (mediana, najwyżej 0,69 ms) i nie gubią klatek przy 240 Hz. Dekodowanie idzie poza wątkiem strony.
 

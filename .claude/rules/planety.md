@@ -67,8 +67,8 @@ paths:
   (`zapowiedz` w module napędu), a mała wraca od 4 progów, w podróży gdzie indziej od 1,5.
 - Nowa mapa ciała idzie przez `loadTex(url, mapy)`. Zdekodowany obraz znika po wysłaniu, więc pikseli mapy na CPU nie ma, a `needsUpdate`
   niczego nie wysyła. Inne duże tekstury z pliku: `zwolnijPoWyslaniu` (`canvas2d.js`).
-- W LOCIE NIE ZAKŁADAJ DUŻYCH TEKSTUR: 171 MB zatrzymuje kartę na 20–30 ms. Zasoby pełnych map krążą między planetami (`REZERWA`, komplet
-  zakładany pod kurtyną), a w klatce dzieje się najwyżej jedna rzecz: pas, mipmapy albo zmniejszenie jednej mapy.
+- W LOCIE NIE UŻYWAJ ŚWIEŻEJ DUŻEJ TEKSTURY: pierwsze użycie 171 MB zatrzymuje kartę na 20–60 ms (samo `createTexture` nie). Zasoby pełnych map krążą między planetami (`REZERWA`, komplet
+  zakładany i dotknięty pod kurtyną), a w klatce dzieje się najwyżej jedna rzecz: pas, mipmapy albo zmniejszenie jednej mapy.
 - WYSYŁKA PASAMI po 8 MB, także na ekranie ładowania. Obrazu 8K wysłanego w całości Chrome nie oddaje: zostaje po 130 MB pamięci
   współdzielonej na każdą mapę.
 - Sprawdzenie: `node --test tests/mapyPlanet.test.mjs`, w grze `node scripts/webgpu/mapy-pamiec.mjs --sceny pamiec,ab,kadry` (pamięć, mała
