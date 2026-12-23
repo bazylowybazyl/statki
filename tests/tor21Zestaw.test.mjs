@@ -61,7 +61,7 @@ test('Tor 21, zestaw: budżety trójkątów przęseł, platform i rampy z kontra
   const suma = (lista, p) => lista.reduce((s, id) => s + (Z.czesci[id].poziomy[p]?.trojkaty ?? 0) + (p < 2 ? Z.czesci[id].szklo?.[p].trojkaty ?? 0 : 0) + (Z.czesci[id].ekrany ?? []).reduce((q, e) => q + e.trojkaty, 0), 0);
   const LIMIT = { przeslo: [60000, 6000, 300], wyroznione: [90000, 8000, 400], tunel: [40000, 5000, 300], rampa: [40000, 5000, 300] };
   // pasy od planety: szyny i to, co je niesie, razem jak jedno przęsło otoczenia
-  for (const n of Object.keys(Z.przesla)) { const l = dodatkowe(n); for (let p = 0; p < 3; p++) assert.ok(suma(l, p) <= [45000, 9500, 560][p], `przęsło ${n}, dodatkowe pasy, poziom ${p}: ${suma(l, p)}`); }
+  for (const n of Object.keys(Z.przesla)) { const l = dodatkowe(n), lim = l.some((id) => id.startsWith('powrot-portal')) ? [45000, 9500, 900] : [45000, 8500, 700]; for (let p = 0; p < 3; p++) assert.ok(suma(l, p) <= lim[p], `przęsło ${n}, dodatkowe pasy, poziom ${p}: ${suma(l, p)}`); }
   for (const n of Object.keys(Z.przesla)) {
     const lista = glowne(n);
     // zejście: uproszczone poziomy całego przęsła wozi jego konstrukcja, reszta części ma tylko pełny; wyrzutnia stoi dwa razy

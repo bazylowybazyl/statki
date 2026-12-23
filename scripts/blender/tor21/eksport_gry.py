@@ -487,7 +487,7 @@ def obwod_gry(opis):
         zapisz('wiraz-szyna', ws, modul='szyny', odmiana='wiraz', rodzaj='szyny', dlugosc=B - A, podzialka=szyny.L / szyny.CEWKI_ODKRYTE, **dodatek)
     def czesc(id_, f, modul, rodzaj=None):
         if not chce(modul, id_): return
-        lista = f(); lista = list(lista) if isinstance(lista, (list, tuple)) else [lista]; r = rodzaj or next(o['rodzaj'] for o in lista if not o.name.startswith('Ekran')); ws = warstwy_z(lista); b, korony, miejsca = zielen_z(ws['bryla']); dr = {}
+        lista = f(); lista = list(lista) if isinstance(lista, (list, tuple)) else [lista]; r = rodzaj or next(o['rodzaj'] for o in lista if not o.name.startswith('Ekran')); r = 'wyroznione' if r == 'czolo' else r; ws = warstwy_z(lista); b, korony, miejsca = zielen_z(ws['bryla']); dr = {}
         if len(miejsca): ws['bryla'] = b; ws['korony'] = korony; dr['drzewa'] = [[round(float(v), 3) for v in w_] for w_ in miejsca]
         zapisz(id_, ws, modul=modul, odmiana=id_.split('-', 1)[1], rodzaj=r, dlugosc=szyny.L, **dr, **dodatek)
     uzyte = {}
