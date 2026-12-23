@@ -37,7 +37,7 @@ export const PROFIL_WENUS = {
     // Gęste powietrze spala małe meteoryty: najmniejsze kratery mają ok. 1,5 km i są rzadkie. Większe od 7 km są w pomiarze.
     kratery: [[1, 0.035, 0.03, 1]],
     lawa: {
-      wagi: [[2, 0.8], [3, 1], [4, 0.5], [5, 0.27], [6, 0.14]],
+      wagi: [[2, 0.8], [3, 1], [4, 0.5], [5, 0.18], [6, 0.06]],
       progi: [-0.3, -0.04, 0.2, 0.46], wysokosc: [16, 11, 19, 24], czolo: 0.035,
       faldy: [[1, 0.6], [2, 0.9], [3, 1], [4, 0.7]],
       kopuly: [[2, 0.14, 0.05, 53], [3, 0.10, 0.03, 61]]

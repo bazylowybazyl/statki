@@ -14,6 +14,8 @@ const TAU = Math.PI * 2;
 // Boki powtórzeń szumu [km]. Niewspółmierne i w innych osiach, żeby deseń się nie układał.
 const OKRESY = [118, 31.7, 8.3, 2.3], ODBICIA = [1, 4, 6, 9];
 const KROKI = 30, KROKI_Z_DALA = 18;
+// Pod najniższą doliną. Wyżej promień tuż nad horyzontem kończyłby się na kuli, której tam nie ma, i prześwitywał.
+const DNO = -4.2;
 // Najwyższy wierzch nad średnim i zapas na spodzie [km].
 const ZAPAS_GORY = 4.6, ZAPAS_DOLU = 0.4;
 const sat = x => clamp(x, 0, 1);
@@ -156,7 +158,7 @@ export function pokrywaOslony({ p, o, szum, mapa, noc, kamera, globus, u }) {
       return vec3(min(q, inny), max(q, inny), D);
     };
     const szczyt = gora.add(ZAPAS_GORY), spod = dol.sub(ZAPAS_DOLU);
-    const G = sfera(szczyt).toVar(), S = sfera(spod).toVar(), Z = sfera(float(0)).toVar();
+    const G = sfera(szczyt).toVar(), S = sfera(spod).toVar(), Z = sfera(float(DNO)).toVar();
     const wGrunt = Z.z.greaterThan(0).and(Z.x.greaterThan(0)).toVar();
     const wSpod = S.z.greaterThan(0).toVar();
     const od = float(0).toVar(), dokad = float(-1).toVar();

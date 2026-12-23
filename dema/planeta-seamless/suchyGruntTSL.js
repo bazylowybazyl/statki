@@ -72,7 +72,6 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
     const j = jezory(lawa, pole, length(gradPola).mul(dlugi).mul(1.6)).toVar(), czolo = gradPola.mul(j.y).mul(rownina).toVar();
     const spadCzola = length(czolo).toVar();
     czolo.mulAssign(float(0.62).div(max(0.62, spadCzola)).mul(jedenMinus(smoothstep(14, 60, dlugi))));
-    szlif.addAssign(czolo);
 
     const zMapy = vec2(fract(uv.x), uv.y).toVar();
     // Popękane płyty zastygłej lawy. Najmłodszy jęzor jest gładszy i ciemniejszy, najstarszy pokruszony.
@@ -80,6 +79,7 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
     // W zakładach grunt jest wyrównany i utwardzony.
     const noc = texture(tex.globus.noc, zMapy).grad(gx, gy).rgb.toVar(), jasno = dot(noc, vec3(0.299, 0.587, 0.114)).toVar();
     const zabudowa = smoothstep(0.25, 0.7, jasno).mul(0.6).toVar();
+    szlif.addAssign(czolo.mul(zabudowa.oneMinus()));
     const spekany = rownina.mul(0.85).add(0.15).mul(zabudowa.mul(-0.92).add(1)).toVar();
     for (const [i, sila, przechyl] of PLYTY) {
       // Szczelina ma ok. 5% boku płyty. Znika, zanim zejdzie do jednego piksela, liczonego wzdłuż jego dłuższego boku.
@@ -180,19 +180,20 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
         const poza = length(max(abs(m).sub(bok), 0)).toVar();
         const szczegol = jedenMinus(smoothstep(6, 26, dlugi)).toVar();
         // Z daleka zakład to jedna plama, z bliska hale, piece i place.
-        const plama = exp(poza.div(max(dlugi.mul(0.8), 26)).pow(2).negate()).toVar();
-        lampy.addAssign(cieplo.mul(plama).mul(jest).mul(mix(float(1.5), 0.34, szczegol)));
+        const cala = smoothstep(0, 0.05, k.szczelina).toVar(), wElipsie = m.div(bok.add(max(dlugi.mul(0.5), 20))).toVar();
+        const plama = exp(dot(wElipsie, wElipsie).mul(-2.4)).mul(cala).toVar();
+        lampy.addAssign(mix(cieplo, vec3(1.0, 0.40, 0.12), step(0.8, los.z)).mul(plama).mul(jest).mul(mix(float(2.3), 0.13, szczegol)));
         If(szczegol.greaterThan(0.01).and(jest.greaterThan(0.5)).and(poza.lessThan(60)), () => {
           const krok = vec2(46, 74), q = m.div(krok).toVar(), c = floor(q).toVar(), f = q.sub(c).sub(0.5).mul(krok).toVar();
           const h = texture3D(tex.szum, ivec3(c.x.add(32), c.y.add(32), floor(los.x.mul(63))).bitAnd(ivec3(N - 1))).setSampler(false).toVar();
-          const wObrysie = jedenMinus(smoothstep(0, 6, poza));
+          const wObrysie = jedenMinus(smoothstep(0, 6, poza)).mul(cala);
           // Hala z ciemnym dachem i pasem świetlików, co kilka hal otwarty piec, na rogu lampa placu.
           const ostro = max(dlugi, 0.8).toVar();
           const hala = jedenMinus(smoothstep(ostro.negate(), ostro, max(abs(f.x).sub(16), abs(f.y).sub(28)))).mul(step(0.3, h.x)).toVar();
-          const pas = jedenMinus(smoothstep(ostro.negate(), ostro, abs(fract(f.y.div(9)).sub(0.5).mul(9)).sub(1.5))).mul(jedenMinus(smoothstep(12, 13, abs(f.x))));
+          const pas = jedenMinus(smoothstep(ostro.negate(), ostro, abs(fract(f.y.div(14)).sub(0.5).mul(14)).sub(1.1))).mul(jedenMinus(smoothstep(12, 13, abs(f.x))));
           const piec = step(0.86, h.y).mul(exp(dot(f, f).div(-130)));
           const lampa = exp(dot(abs(f).sub(vec2(21, 34)), abs(f).sub(vec2(21, 34))).div(-26));
-          lampy.addAssign(mix(vec3(1.0, 0.72, 0.42), vec3(0.72, 0.88, 1.0), step(0.7, h.z)).mul(hala.mul(pas).mul(h.w.add(0.35)).mul(1.5).add(lampa.mul(1.9)))
+          lampy.addAssign(mix(vec3(1.0, 0.72, 0.42), vec3(0.72, 0.88, 1.0), step(0.7, h.z)).mul(hala.mul(pas).mul(h.w.mul(h.w).mul(1.5).add(0.1)).add(lampa.mul(1.5).mul(step(0.35, h.w))))
             .add(vec3(4.6, 1.15, 0.16).mul(piec)).mul(wObrysie).mul(szczegol));
         });
         // Droga do sąsiedniego zakładu: prosta między środkami, z obu stron ta sama. Po niej jadą rzadkie światła.
@@ -200,11 +201,11 @@ export function krajobrazPodOslona(p, tex, u, v, podstawa, glazy, poziom) {
         const odDrogi = length(k.srodek.add(os.mul(wzdluz))).mul(l).toVar(), szer = max(dlugi.mul(0.9), 7).toVar();
         const droga = exp(odDrogi.div(szer).pow(2).negate()).mul(float(7).div(szer)).mul(smoothstep(0.03, 0.12, jasno));
         const latarnie = jedenMinus(smoothstep(5, 16, dlugi)).mul(abs(fract(wzdluz.mul(dl).mul(l / 42)).sub(0.5)).mul(2).pow(6).mul(3).sub(0.75)).add(1).max(0.12);
-        lampy.addAssign(cieplo.mul(droga).mul(latarnie).mul(0.62));
+        lampy.addAssign(cieplo.mul(droga).mul(latarnie).mul(0.85));
       });
-      const srednia = vec3(1.0, 0.62, 0.28).mul(0.2);
+      const srednia = vec3(1.0, 0.62, 0.28).mul(plamy.mul(1.6).add(1).max(0.3)).mul(0.12);
       const moc = jasno.mul(1.5).add(0.25).mul(smoothstep(9000, 60000, dystans).mul(2.4).add(1)).toVar();
-      ziemia.addAssign(mix(srednia.mul(jasno), lampy, osobno).mul(moc).mul(zmrok.mul(0.75).add(0.25)).mul(1.9));
+      ziemia.addAssign(mix(srednia.mul(jasno), lampy, osobno).mul(moc).mul(zmrok.mul(0.75).add(0.25)).mul(0.8));
     });
     if (u.ladowisko) ziemia.assign(u.ladowisko.barwa(v.pos, ziemia, u.sun, float(0), ton, float(1)));
 

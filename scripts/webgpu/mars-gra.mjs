@@ -184,7 +184,8 @@ try {
     for (let i = 0; i < 60; i++) punkty.push([los(2 * i) * 2 * Math.PI, Math.asin(los(2 * i + 1) * 1.94 - 0.97)]);
     const w = (await js(`return h.zgodnosc(${JSON.stringify(punkty)})`)).filter(p => p.bok < 400);
     const r = w.map(p => Math.abs(p.roznica)).sort((a, b) => a - b), stopnie = x => +(x * 180 / Math.PI).toFixed(2);
-    raport.zgodnosc = { punktow: r.length, mediana: +r[r.length >> 1].toFixed(3), najwieksza: +r.at(-1).toFixed(2),
+    raport.zgodnosc = { punktow: r.length, mediana: +r[r.length >> 1].toFixed(5), najwieksza: +r.at(-1).toFixed(4),
+      kontrola20m: +w.map(p => Math.abs(p.kontrola)).sort((a, b) => a - b)[w.length >> 1].toFixed(2),
       najgorsze: w.sort((a, b) => Math.abs(b.roznica) - Math.abs(a.roznica)).slice(0, 8).map(p => ({ E: stopnie(p.lon - Math.PI), N: stopnie(p.lat),
         karta: +p.gpu.toFixed(1), fizyka: +p.cpu.toFixed(1) })) };
     console.log('Zgodność gruntu:', JSON.stringify(raport.zgodnosc));
