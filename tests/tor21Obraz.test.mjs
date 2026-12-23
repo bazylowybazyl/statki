@@ -8,7 +8,7 @@ import { uniform } from 'three/tsl';
 import { atrapaGpu } from './helpers/atrapaGpu.mjs';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 import { planOrbity21 } from '../src/game/ringStocznia/orbita21.js';
-import { utworzTrase21, Z_TORU } from '../src/game/tor21/trasa21.js';
+import { STATKI_WIELKIE, utworzTrase21, Z_TORU } from '../src/game/tor21/trasa21.js';
 import { objazdWyrzutni21 } from '../src/game/tor21/objazd21.js';
 import { wczytajZestaw21 } from '../src/3d/tor21/zestaw21.js';
 import { wczytajTor21 } from '../src/3d/tor21/tor21.js';
@@ -143,12 +143,12 @@ test('geometria: normalna w puli, cień płyty, wstęga i linie tunelu', () => {
   assert.equal(mocKodu(.35), 0); assert.ok(Math.abs(mocKodu(1) - 2.94) < 1e-9);
 });
 
-test('statki na pasach: pięć kadłubów w trzech poziomach stoi w uchwytach swoich platform', async () => {
+test('statki na pasach: kadłuby w trzech poziomach stoi w uchwytach swoich platform', async () => {
   const Z = await wczytajZestaw21(); assert.ok(Z.statki, 'assets/terra-nova/tor21-statki');
   for (const [nazwa, q] of Object.entries(Z.opis.statki)) {
-    if (nazwa === 'atlas') continue; const c = Z.czesci.get('statek-' + nazwa), p = Z.czesci.get('platforma-' + nazwa);
-    assert.ok(c.poziomy[0].trojkaty > 8000 && c.poziomy[1].trojkaty <= 4800 && c.poziomy[2].trojkaty > 100 && c.poziomy[2].trojkaty <= 300, nazwa + ': ' + c.poziomy.map((g) => g.trojkaty));
-    for (const [i, g] of c.poziomy.entries()) for (let k = 0; k < 6; k++) { const ma = g.pudlo[k] + (k % 3 === 2 ? q.nad_osia : 0), cel = (k < 3 ? q.lo : q.hi)[k % 3], luz = [10, 36, .12 * (q.hi[0] - q.lo[0])][i];      // maszty i anteny gubią się przy odchudzaniu
+    if (nazwa === 'atlas') continue; const c = Z.czesci.get('statek-' + nazwa), p = Z.czesci.get('platforma-' + nazwa) ?? Z.czesci.get(`platforma-${nazwa}-pod-prad`), duzy = STATKI_WIELKIE.includes(nazwa);
+    assert.ok(c.poziomy[0].trojkaty > 8000 && c.poziomy[1].trojkaty <= (duzy ? 9000 : 4800) && c.poziomy[2].trojkaty > 100 && c.poziomy[2].trojkaty <= (duzy ? 720 : 300), nazwa + ': ' + c.poziomy.map((g) => g.trojkaty));
+    for (const [i, g] of c.poziomy.entries()) for (let k = 0; k < 6; k++) { const ma = g.pudlo[k] + (k % 3 === 2 ? q.nad_osia : 0), cel = (k < 3 ? q.lo : q.hi)[k % 3], luz = [duzy ? 16 : 10, 36, .12 * (q.hi[0] - q.lo[0])][i];      // maszty i anteny gubią się przy odchudzaniu
       assert.ok(Math.abs(ma - cel) < luz, `${nazwa}, poziom ${i}, oś ${k}: ${ma} zamiast ${cel}`); }
     assert.ok(q.lo[2] > p.poziomy[0].pudlo[2] && q.lo[2] < p.poziomy[0].pudlo[5], nazwa + ' leży w siodle platformy');
   }

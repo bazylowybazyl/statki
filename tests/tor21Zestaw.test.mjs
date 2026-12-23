@@ -10,6 +10,8 @@ import { KOTWICE_TORU, PRZESLO_RAMPY, STATKI_TORU, modulToru, odcinekToru } from
 
 const Z = JSON.parse(fs.readFileSync(path.join(ZESTAW, 'tor21.json'), 'utf8')), ids = Object.keys(Z.czesci);
 const siatki = async (id) => wczytajCzesc(ZESTAW, id);
+/** Przęsło bez dodatkowych pasów: to samo, co stoi bez rozjazdów. Reszta (`obwod`) ma własny budżet. */
+const glowne = (n) => Z.przesla[n].filter((id) => !Z.czesci[id]?.obwod), dodatkowe = (n) => Z.przesla[n].filter((id) => Z.czesci[id]?.obwod);
 /** Wszystkie siatki, do których odwołuje się opis części. */
 const wpisy = (c) => [...c.poziomy, ...(c.szklo ?? []), ...(c.ekrany ?? []), ...(c.fala ? [c.fala] : []), ...(c.para ? [c.para] : [])];
 // słownik kodów z kontraktu wymiarów; 0,28 i 0,70 zajmuje logika ringu
@@ -43,7 +45,7 @@ test('Tor 21, zestaw: przęsła 192–1039 mają szyny i otoczenie z tego samego
   assert.equal(Z.wersja, 1); assert.ok(Math.abs(Z.przeslo - 1891.958) < .001);
   assert.equal(Z.pierwsze, 157); assert.equal(Z.koniec, 1040); assert.equal(Object.keys(Z.przesla).length, 1040 - 157);
   for (let n = 192; n < 1040; n++) {
-    const lista = Z.przesla[n]; assert.ok(lista?.length >= 2, `przęsło ${n}`);
+    const lista = glowne(n); assert.ok(lista?.length >= 2, `przęsło ${n}`);
     for (const id of lista) assert.ok(Z.czesci[id], `przęsło ${n}: nie ma części ${id}`);
     const szyny = lista.filter((id) => Z.czesci[id].rodzaj === 'szyny'); assert.deepEqual(szyny, [n < 858 ? 'szyny-odkryte' : n < PRZESLO_RAMPY ? 'szyny-tunel' : 'szyny-boczne'], `przęsło ${n}`);
     const zwykle = lista.filter((id) => !szyny.includes(id) && !(Z.zamkniecia[n] ?? []).includes(id)); assert.equal(zwykle.length, 1); assert.equal(Z.czesci[zwykle[0]].modul, modulToru(n), `przęsło ${n}`);
@@ -58,13 +60,16 @@ test('Tor 21, zestaw: przęsła 192–1039 mają szyny i otoczenie z tego samego
 test('Tor 21, zestaw: budżety trójkątów przęseł, platform i rampy z kontraktu', () => {
   const suma = (lista, p) => lista.reduce((s, id) => s + (Z.czesci[id].poziomy[p]?.trojkaty ?? 0) + (p < 2 ? Z.czesci[id].szklo?.[p].trojkaty ?? 0 : 0) + (Z.czesci[id].ekrany ?? []).reduce((q, e) => q + e.trojkaty, 0), 0);
   const LIMIT = { przeslo: [60000, 6000, 300], wyroznione: [90000, 8000, 400], tunel: [40000, 5000, 300], rampa: [40000, 5000, 300] };
-  for (const [n, lista] of Object.entries(Z.przesla)) {
+  // pasy od planety: szyny i to, co je niesie, razem jak jedno przęsło otoczenia
+  for (const n of Object.keys(Z.przesla)) { const l = dodatkowe(n); for (let p = 0; p < 3; p++) assert.ok(suma(l, p) <= [45000, 8000, 500][p], `przęsło ${n}, dodatkowe pasy, poziom ${p}: ${suma(l, p)}`); }
+  for (const n of Object.keys(Z.przesla)) {
+    const lista = glowne(n);
     // zejście: uproszczone poziomy całego przęsła wozi jego konstrukcja, reszta części ma tylko pełny; wyrzutnia stoi dwa razy
     if (n < 192) { assert.ok(suma(lista, 0) < 95000 && suma(lista, 1) < 13500 && suma(lista, 2) < 1050, `przęsło ${n}: ${[0, 1, 2].map((p) => suma(lista, p))}`); if (n > 159) assert.equal(lista.filter((id) => Z.czesci[id].rodzaj !== 'szyny' && Z.czesci[id].poziomy.length > 1).length, 1, `przęsło ${n}`); continue; }
     // przęsło z zamknięciem przy kotwicy liczy się jak wyróżnione
     const r = Z.zamkniecia[n] ? 'wyroznione' : Z.czesci[lista[1]].rodzaj; for (let p = 0; p < 3; p++) assert.ok(suma(lista, p) <= LIMIT[r][p], `przęsło ${n} (${r}), poziom ${p}: ${suma(lista, p)}`);
   }
-  for (const id of ids.filter((q) => Z.czesci[q].rodzaj === 'platforma')) (id === 'platforma-atlas' ? [120000, 12000, 1000] : [40000, 4000, 300]).forEach((lim, p) => assert.ok(Z.czesci[id].poziomy[p].trojkaty <= lim, `${id} ${p}`));
+  for (const id of ids.filter((q) => Z.czesci[q].rodzaj === 'platforma')) (/^platforma-(atlas|frachtowiec|pancernik|aquila)/.test(id) ? [120000, 12000, 1000] : [40000, 4000, 300]).forEach((lim, p) => assert.ok(Z.czesci[id].poziomy[p].trojkaty <= lim, `${id} ${p}`));
   const rampa = Z.rampa.elementy.reduce((s, e) => { Z.czesci[e.czesc].poziomy.forEach((p, i) => { s[i] += p.trojkaty; }); return s; }, [0, 0, 0]);
   assert.ok(rampa[0] < 60000, `rampa ${rampa}`);
   for (const id of ids) { const t = Z.czesci[id].poziomy.map((p) => p.trojkaty); assert.ok(t.length === 1 || /^zejscie-/.test(id) || t[0] >= t[1] && t[1] >= t[2] && t[2] > 0, id); }

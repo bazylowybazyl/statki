@@ -40,7 +40,7 @@ test('zestaw: nowe pasy stoją na całej przerwie, obwód ma komplet przęseł, 
 });
 
 test('budżet: na całym obwodzie i na trasie z nowymi pasami żadna lista się nie przepełnia', () => {
-  let tr = 0, gdzie = 0, rys = 0; for (const s of przejazd(1.5)) for (const obrot of Math.round(s / K) % 30 ? [0] : [0, Math.PI, 1.2]) { kadr(s, { obrot, czas: s / 60000 }); assert.equal(t.stan.brak, 0, `brak miejsca przy ${s}`); if (t.stan.trojkaty > tr) { tr = t.stan.trojkaty; gdzie = s; } if (s > 200 * K) rys = Math.max(rys, t.stan.rysunki); }
+  let tr = 0, gdzie = 0, rys = 0; for (const s of przejazd(1.5)) for (const obrot of Math.round(s / K) % 30 ? [0] : [0, Math.PI, 1.2]) { kadr(s, { obrot, czas: s / 60000 }); assert.equal(t.stan.brak, 0, `brak miejsca przy ${s}`); if (t.stan.trojkaty > tr) { tr = t.stan.trojkaty; gdzie = s; } if (trasa.sRingu(s) > 200 * K) rys = Math.max(rys, t.stan.rysunki); }
   assert.ok(tr < 2.9e6, `najwięcej trójkątów ${tr} przy ${gdzie}`); assert.ok(rys <= 72, `rysunki ${rys}`);
 });
 

@@ -138,8 +138,9 @@ export function zapiszGlb(siatki, bity = 18) {
   const acc = (o) => { json.accessors.push(o); return json.accessors.length - 1; };
   for (const [name, g] of Object.entries(siatki)) {
     const n = g.pos.length / 3, [x0, y0, z0, x1, y1, z1] = pudlo(g), atr = {};
-    // krata 1/32 m przy zakresie do 4096 m: 18 bitów mantysy ze wspólnym wykładnikiem oddaje ją dokładnie
-    atr.POSITION = acc({ bufferView: widok(MeshoptEncoder.encodeFilterExp(g.pos, n, 12, bity, 'SharedComponent'), n, 12, 'ATTRIBUTES', 'EXPONENTIAL'), componentType: 5126, count: n, type: 'VEC3', min: [x0, y0, z0], max: [x1, y1, z1] });
+    // krata 1/32 m przy zakresie do 4096 m: 18 bitów mantysy ze wspólnym wykładnikiem oddaje ją dokładnie; pasy od planety sięgają dalej (y −5500)
+    const zasieg = Math.max(...[x0, y0, z0, x1, y1, z1].map(Math.abs)), b = zasieg < 4095 ? bity : Math.max(bity, 20);
+    atr.POSITION = acc({ bufferView: widok(MeshoptEncoder.encodeFilterExp(g.pos, n, 12, b, 'SharedComponent'), n, 12, 'ATTRIBUTES', 'EXPONENTIAL'), componentType: 5126, count: n, type: 'VEC3', min: [x0, y0, z0], max: [x1, y1, z1] });
     const n4 = new Float32Array(n * 4); for (let i = 0; i < n; i++) n4.set(g.nor.subarray(i * 3, i * 3 + 3), i * 4);
     atr.NORMAL = acc({ bufferView: widok(MeshoptEncoder.encodeFilterOct(n4, n, 8, 11), n, 8, 'ATTRIBUTES', 'OCTAHEDRAL'), componentType: 5122, normalized: true, count: n, type: 'VEC3' });
     const c = new Uint16Array(n * 4); for (let i = 0; i < c.length; i++) c[i] = Math.round(g.kol[i] * 65535);
