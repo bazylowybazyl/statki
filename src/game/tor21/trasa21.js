@@ -56,6 +56,9 @@ const LOS_STATKU = Object.freeze([0, 0, 0, 1, 1, 2, 2, 3, 0, 4, 1, 0, 2, 0, 1, 3
 const los = (a) => { a = Math.imul(a ^ (a >>> 15), 0x2c1b3c6d); a = Math.imul(a ^ (a >>> 12), 0x297a2d39); return ((a ^ (a >>> 15)) >>> 0) / 4294967296; };
 const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
+/** Klapa w dnie kanału miasta A, którą z szybu wynurzają się platformy kolejki: przęsło i otwór [m od jego początku]. Drogę liczy `naped/kolejkaToru.js`. */
+export const KLAPA_KOLEJKI = Object.freeze({ przeslo: 153, od: 1000, do: 2050 });
+
 export const odcinekToru = (n) => ODCINKI_TORU.find((w) => n >= w[0] && n < w[1]) ?? null;
 /** Moduł Blendera, z którego pochodzi otoczenie przęsła `n`; null poza trasą. */
 export const modulToru = (n) => KOTWICE_TORU[n] ?? odcinekToru(n)?.[3] ?? null;
@@ -92,6 +95,26 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU } = {}) {
     wy.y = (o.r + bok) * t + nad * sk * c;
     wy.z += nad * Math.cos(wy.kat);
     wy.kurs = a - Math.PI / 2;
+    return wy;
+  }
+
+  // ── Za Koroną ──
+  const sPustych = sKorony + dlRampy, naSzynie = (s) => wysokosc(s) + Z_TORU * gladko((s - sKorony) / dlRampy);
+  /**
+   * Szyna za Koroną: rampa odbita względem Korony, z powrotem pod dno kanału, na Z_TORU w `sPustych`. Odjeżdża nią pusta platforma. Okręt i kamera
+   * czytają `os`, bo za Koroną lecą już poziomo. Przód cięciwy schodzi na opadającą szynę stopniowo, więc przy puszczeniu platforma nie zmienia pochylenia.
+   */
+  function osPustej(s, wy) {
+    const w = gladko((s - sKorony) / POL_PLATFORMY), przod = s + POL_PLATFORMY;
+    wy.z = naSzynie(s);
+    wy.kat = Math.atan((wysokosc(przod) * (1 - w) + naSzynie(przod) * w - naSzynie(s - POL_PLATFORMY)) / (2 * POL_PLATFORMY));
+    return wy;
+  }
+  /** Poza pustej platformy `nad` osią szyny (układ jak w `poza`). */
+  function pozaPustej(s, nad, wy) {
+    osPustej(s, wy);
+    const a = o.kat - s / o.r, c = Math.cos(a), t = Math.sin(a), sk = Math.sin(wy.kat);
+    wy.x = o.r * c - nad * sk * t; wy.y = o.r * t + nad * sk * c; wy.z += nad * Math.cos(wy.kat); wy.kurs = a - Math.PI / 2;
     return wy;
   }
 
@@ -155,6 +178,6 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU } = {}) {
     return n;
   }
 
-  return Object.freeze({ o, start, sStart, sA, sB, sZejscia: sA + ZEJSCIE, sRampy, sKorony, os, poza, limit, nastepnyKop, krok, czasPrzejazdu, pojazdy,
+  return Object.freeze({ o, start, sStart, sA, sB, sZejscia: sA + ZEJSCIE, sRampy, sKorony, sPustych, os, poza, osPustej, pozaPustej, limit, nastepnyKop, krok, czasPrzejazdu, pojazdy,
     przeslo: (s) => Math.floor(s / K), srodek: (n) => (n + .5) * K });
 }

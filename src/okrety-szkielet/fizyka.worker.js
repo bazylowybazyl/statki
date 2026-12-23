@@ -15,7 +15,7 @@ import { buforyWalki } from './walka/migawkaWalki.js';
 import { buforyMysliwcow } from './mysliwce/mysliwce.js';
 // AGENT (krok 2 — napęd): automat napędu gracza żyje tylko w workerze (stan na stronę — pole `naped` pakietu kroku)
 import { utworzNapedSceny } from './naped/wpiecie.js';
-import { blokadaToru, rozkazToru } from './naped/tor.js';
+import { blokadaToru, blokadaZasilania, rozkazToru } from './naped/tor.js';
 import { strefaPlanety, resetLotu, orientacjaStartu } from './lotPlanetarny.js';
 import { rozkazLotu } from './aerodynamika.js';
 import { wyrownajKadlub } from './obrotKadluba.js';
@@ -111,9 +111,14 @@ const ROZKAZY = {
     if (tor) return sc.naped?._zglos(tor);
     return sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null;
   },
-  // tor szybkiego ruchu (`naped/tor.js`): 'trasa' (dane z `daneToru` albo null), 'start', 'jedz', 'przerwij' → { ok, powod? }
+  // tor szybkiego ruchu (`naped/tor.js`): 'trasa' (dane z `daneToru` albo null), 'start', 'jedz', 'przerwij', a przy stacji
+  // 'gracz' ({ wojskowy, reputacja }), 'zamow' i 'rezygnuj' → { ok, powod? }
   tor: (nazwa, dane) => rozkazToru(sc, nazwa, dane),
-  zasilanie: (co, wl, id) => rozkazZasilania(sc, co, wl, id),
+  zasilanie: (co, wl, id) => {
+    const tor = blokadaZasilania(sc, id ?? null);
+    if (tor) { sc.naped?._zglos(tor); return false; }
+    return rozkazZasilania(sc, co, wl, id);
+  },
   // AGENT (krok 5 — AI): rozkazy AI okrętów (`ai/ai.js`: wlacz, wszystkie, kukly, ustawienia, strona)
   ai: (nazwa, ...a) => sc.ai.rozkaz(nazwa, ...a),
   // wnętrzności okrętów wł. / wył. (`wnetrznosci/`: rdzeń, silniki, śmierć) — przełącznik w grze; przeżywa reset

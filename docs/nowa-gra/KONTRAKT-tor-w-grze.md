@@ -40,7 +40,7 @@ Pliki ringu i okrętów edytują w tym samym folderze także inne sesje. Tylko m
 - `sc.tor` istnieje tylko, gdy strona wyśle rozkaz `tor('trasa', dane)` (R planety, kąt, krok, początek fizyki, start). Rozkazy: `start` (ustawia gracza na platformie w `sStart`), `jedz` (rusza), `przerwij` (hamuje i puszcza dopiero w kanale; w przerwie uchwyty trzymają).
 - Na platformie okręt jest prowadzony kinematycznie, jak w hipercruisie: prędkość ciała = prawdziwa prędkość po łuku (czyta ją rozmycie ruchu), ustawienie dokładnie wzdłuż osi toru z pochyleniem, bez zderzeń (`duch`), broń i tarcza działają. Bez dryfu: po 65 s błąd położenia poniżej 1 m.
 - Napęd (warp, hipercruise, TRAVEL TO) jest na platformie zablokowany z komunikatem. Po puszczeniu przy Koronie wraca zwykły lot z prędkością 500 m/s wzdłuż kanału.
-- Migawka: `tor: { stan: 'czeka'|'jedzie'|'puszcza'|null, s, v, czas, zostalo, uchwyt, trzyma, hamuje, zjazd }`, lustro strony `fiz.torStan`. Stan `puszcza` trwa jeszcze 4 s po uwolnieniu okrętu, więc kamera, sterowanie i blokady patrzą na `trzyma`, nie na `stan`.
+- Migawka: `tor: { stan: 'czeka'|'jedzie'|'puszcza'|null, s, v, czas, zostalo, uchwyt, trzyma, hamuje, pusta }`, lustro strony `fiz.torStan`. `pusta` { s, v, uchwyt } albo null — platforma, która oddała okręt i zjeżdża szyną za Koroną (`trasa.pozaPustej`); jej czas nie zależy od `stan`. Stan `puszcza` trwa jeszcze 4 s po uwolnieniu okrętu, więc kamera, sterowanie i blokady patrzą na `trzyma`, nie na `stan`.
 
 ## Obraz
 
@@ -78,3 +78,26 @@ Pliki ringu i okrętów edytują w tym samym folderze także inne sesje. Tylko m
 - Do zrobienia: przerwa w radarze i w trasach podróży.
 - Platformę gracza wybiera `src/gra/tor/platforma.js` z wymiarów kadłuba (jacht ma własną). Hasła na torze: `src/game/propaganda/ukladToru.js`, w pędzie treść jedzie razem z platformą.
 - Cienie Słońca na mieście (`src/3d/ringStocznia/{cienSlonca21,rzucajacy21}.js`, sesja światła ringu, 2026-12-23): materiały toru nie używają `cienSlonca`, bo mapa zna tylko budynki miasta. Warunek „czy budynek stoi” z `wPrzerwie21` jest w `metropolia21.js` i `rzucajacy21.js`: zmiana idzie w oba miejsca (test `ring21CienSloncaMiasto`).
+
+## Dokowanie i kolejka (2026-12-23)
+
+Zlecenie użytkownika: „nie uzywamy silnikow statku […] statek nalezy wylaczyc wpinajac sie , wlaczyc na koncu przejzadzki. Do tego musimy dorobic dokowanie na szybka kolej - interfejs zamawiajacy platforme.” Opis zachowania: reguła `tor-ringu`, sekcja „Stacja”.
+
+| Część | Pliki |
+|---|---|
+| Kolejka (czysta) | `src/okrety-szkielet/naped/kolejkaToru.js`, `tests/tor21Kolejka.test.mjs` |
+| Dokowanie (czyste) | `src/okrety-szkielet/naped/dokowanieToru.js`, wpięcie w `tor.js`, `tests/tor21Dokowanie.test.mjs` |
+| Panel i klej | `src/gra/tor/{opisKolei,panelKolei,akcje}.js`, `modul.js`, `stanToru.js` |
+| Rysunek statków kolejki | hak `goscie` w `src/3d/tor21/rozklad21.js` |
+
+- Stacja działa tylko przy trasie ze startem `PRZESLO_STARTU`. Trasa z innym przęsłem (narzędzia) nie ma kolejki, a okręt stoi na niej zgaszony od razu.
+- Rozkazy `tor(...)`: `gracz` { wojskowy: 0 | 1, reputacja } — kto zamawia; `zamow` (te same dane, opcjonalnie) → { ok, przede, czas, priorytet } albo { ok: false, powod }; `rezygnuj`. `jedz` odmawia („Tor zajęty”), dopóki droga nie jest wolna. Dane `trasa` mają dodatkowo `pod` (platforma względem osi) i `pol` (połowa jej długości).
+- Migawka `fiz.torStan` dostaje dwa pola, znaczenie dawnych się nie zmienia:
+  - `priorytet` — zwykły ruch na torze ma ustąpić graczowi: jedzie okrętem wojskowym, przy każdej reputacji. Ważne od zamówienia, przez cały przejazd, do zejścia platformy. Pierwszeństwo w kolejce to osobne pole `kolejka.priorytet` i zależy też od reputacji.
+  - `kolejka` — null bez stacji i dalej niż 120 km od niej, inaczej { `faza`, `przede`, `czas` [s], `droga` (wolna), `wolno`, `nastawienie`, `priorytet`, `wStrefie`, `odleglosc` [m wzdłuż toru], `blisko`, `plyta`: [s, y, z, kat, v] albo null, `statki`: [[rodzaj, s, y, z, kat, v], …] }. Bez zamówienia `przede`, `czas` i `priorytet` mówią, co dostałby zamawiający teraz. `z` to wysokość części `platforma-<rodzaj>` w świecie.
+  - `faza`: null → 'kolejka' → 'naprowadza' → 'opada' → 'wpina' → 'gotowy'; 'stoi' (start na platformie, uchwyty otwarte); 'odpina' → 'unosi' po rezygnacji.
+- `trzyma` jest prawdziwe dopiero od osadzenia na platformie. W czasie prowadzenia (`naprowadza`, `opada`, `unosi`) kamera, napisy i miasto działają jak w zwykłym locie w kanale.
+- Gość rozkładu: { s, y, z, kat, rodzaj, v, swieci, pusta }. Tablicę `obraz.rozklad.goscie` wypełnia klej przed `obraz.pozycja(...)`. `pusta` — sama platforma, bez statku.
+- Rodzaj `'pusta'` w `kolejka.statki` to platforma gracza po rezygnacji. Klej podstawia za niego rodzaj platformy, na której miał jechać gracz (`PLATFORMY` w `rozklad21.js` ma też `atlas`).
+- Goście rysują się od przęsła 153, statki pasów bocznych od 157.
+- Otwory w dnie kanału: `otworyDna21(orbita)` → [rampa, zjazd pustych platform, klapa kolejki] { od, do } na łuku. Oś szyny za Koroną: `trasa.osPustej(s, wy)`, koniec zjazdu `trasa.sPustych`.

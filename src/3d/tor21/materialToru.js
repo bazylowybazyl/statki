@@ -56,10 +56,10 @@ export function ustawienie(U, p, n, { t0, t1, t3 }) {
   const z = select(t3.y.greaterThan(1.5), zp, p.z).toVar(), wys = float(0).toVar(), nach = vec2(cos(t1.y), sin(t1.y)).toVar();
   const q = vec3(x.mul(nach.x).sub(z.mul(nach.y)), p.y, x.mul(nach.y).add(z.mul(nach.x))).toVar();
   If(abs(t3.y.sub(TRYB.rampa)).lessThan(.5), () => {
-    // ta sama gładka krzywa na rampie do miasta B i, odwrócona, na zejściu z miasta A; między nimi obie dają zero
-    const g = clamp(t1.x.add(x).sub(U.rampa.x).div(U.rampa.y), 0, 1).toVar(), d = clamp(t1.x.add(x).sub(U.rampa.z).div(U.rampa.w), 0, 1).toVar();
-    wys.assign(g.mul(g).mul(float(3).sub(g.mul(2))).add(1).sub(d.mul(d).mul(float(3).sub(d.mul(2)))).mul(-Z_TORU));
-    const tg = g.mul(g.oneMinus()).div(U.rampa.y).sub(d.mul(d.oneMinus()).div(U.rampa.w)).mul(-6 * Z_TORU), c = float(1).div(sqrt(tg.mul(tg).add(1))); nach.assign(vec2(c, tg.mul(c)));
+    // ta sama gładka krzywa na rampie do miasta B i, odwrócona, na zejściu z miasta A i na zjeździe pustych platform za Koroną (`trasa.osPustej`)
+    const g = clamp(t1.x.add(x).sub(U.rampa.x).div(U.rampa.y), 0, 1).toVar(), d = clamp(t1.x.add(x).sub(U.rampa.z).div(U.rampa.w), 0, 1).toVar(), e = clamp(t1.x.add(x).sub(U.rampa.x).sub(U.rampa.y).div(U.rampa.y), 0, 1).toVar();
+    wys.assign(g.mul(g).mul(float(3).sub(g.mul(2))).add(1).sub(d.mul(d).mul(float(3).sub(d.mul(2)))).sub(e.mul(e).mul(float(3).sub(e.mul(2)))).mul(-Z_TORU));
+    const tg = g.mul(g.oneMinus()).sub(e.mul(e.oneMinus())).div(U.rampa.y).sub(d.mul(d.oneMinus()).div(U.rampa.w)).mul(-6 * Z_TORU), c = float(1).div(sqrt(tg.mul(tg).add(1))); nach.assign(vec2(c, tg.mul(c)));
     q.assign(vec3(x.sub(z.mul(nach.y)), p.y, z.mul(nach.x).add(wys)));
   });
   const os = vec2(cos(t0.w), sin(t0.w)).toVar(), y = q.y.sub(x.mul(x).mul(U.krzywizna)).toVar();     // przęsło jest proste, ring nie: 7 cm na końcach

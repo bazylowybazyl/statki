@@ -94,12 +94,12 @@ try {
     await js("h.przelaczniki.ustaw('podejscieC', 'TOR'); await h.runFrames(60); return 1"); await sleep(1500); const d = await stan(); await zrzut('43-f2-platforma');
     await przeladuj('wylaczony'); const e = await stan(); await zrzut('44-f2-po');
     raport.f2 = { a, b, c, d, e }; console.log(JSON.stringify(raport.f2, null, 1));
-    if (a.przerwa || a.stan || !(b.trzyma && b.stan === 'czeka' && b.gotowe && b.przerwa) || c.trzyma || Math.abs(c.z) > 500 || !d.trzyma || e.przerwa || e.stan || e.lista !== a.lista) zle('droga przez F2: ' + JSON.stringify(raport.f2));
+    if (a.przerwa || a.stan || !(!b.trzyma && b.lista === 'STACJA' && b.gotowe && b.przerwa) || c.trzyma || Math.abs(c.z) > 500 || !d.trzyma || e.przerwa || e.stan || e.lista !== a.lista) zle('droga przez F2: ' + JSON.stringify(raport.f2));
     writeFileSync(join(out, 'raport-f2.json'), JSON.stringify(raport, null, 1)); for (const l of logi.errors().filter((l) => !/favicon/.test(l)).slice(0, 8)) zle('konsola: ' + String(l).slice(0, 400));
     await zamknij(); console.log(kod ? 'BŁĄD' : 'OK', out); process.exit(kod);
   }
   const swiat = uklad === 'dzisiejszy' ? 'ukladPlanet=dzisiejszy&planeta21=ring' : 'ukladPlanet=duzy';
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?${swiat}&torRingu=${BEZ ? 'wylaczony' : 'wlaczony'}${args.pedToru ? '&pedToru=' + args.pedToru : ''}${args.okret ? '&okretGracza=' + args.okret : ''}${args.query ? '&' + args.query : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?${swiat}&torRingu=${BEZ ? 'wylaczony' : 'wlaczony&podejscieC=TOR'}${args.pedToru ? '&pedToru=' + args.pedToru : ''}${args.okret ? '&okretGracza=' + args.okret : ''}${args.query ? '&' + args.query : ''}` });
   await wstala(t0);
   raport.start = await js('return h.stats().czasy'); console.log(`gra gotowa po ${((Date.now() - t0) / 1000).toFixed(0)} s, ładowanie ${raport.start.ladowanieMs} ms`);
   const plikiToru = zadania.filter((u) => /tor21|\/tor\/modul/.test(u) && !/src\/(game|gra)\//.test(u));

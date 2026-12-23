@@ -109,7 +109,7 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
   for (const c of czesci.values()) { if (!c.czolo) { S1.push({ klucz: c.id, g: c.poziomy[1] }); S2.push({ klucz: c.id, g: c.poziomy[2] }); } for (const k of ['fala', 'para']) if (c[k]) SW.push({ klucz: c.id + ':' + k, g: c[k] }); }
   for (const [k, ids] of klucze) { const n = Object.keys(opis.przesla).find((q) => kluczPrzesla(opis.przesla[q]) === k); S2.push({ klucz: 'wstega:' + k, g: wstega(naMiejscach(Z, trasa, n, 1, false), 200, 60, opis.wysokosci?.[n] ? 3900 : 2100) }); await oddech(); }
   const pula = (lista, nazwa) => { const p = zbudujPule(lista); return { nazwa, a: new THREE.StorageBufferAttribute(p.a, 4), b: new THREE.StorageBufferAttribute(p.b, 2), zakres: p.zakres, max: p.max }; };
-  const p1 = pula(S1, '1'), p2 = pula(S2, '2'), pS = pula(SW, 'S'), ILE0 = { [SZYNA_ZEJSCIA]: 36, 'szyny-zejscie-boczne': 36, 'platforma-atlas': 1, 'szyny-rampa': 32, 'rampa-obudowa': 32, 'rampa-podpora': 12 };
+  const p1 = pula(S1, '1'), p2 = pula(S2, '2'), pS = pula(SW, 'S'), ILE0 = { [SZYNA_ZEJSCIA]: 36, 'szyny-zejscie-boczne': 36, 'platforma-atlas': 1, 'szyny-rampa': 82, 'rampa-obudowa': 82, 'rampa-podpora': 24 };
   for (const c of czesci.values()) opisy.set(c.id, { rodzaj: c.rodzaj, modul: c.modul, polowa: c.polowa, pudlo: c.poziomy[0].pudlo, trojkaty: c.poziomy.map((g) => g.trojkaty), szklo: c.szklo?.trojkaty ?? 0, drzewa: drzewa && opis.czesci[c.id]?.drzewa, ekrany: c.ekrany.length, rytm: /^o_/.test(c.modul ?? '') ? rytmPrzeswitu(c.poziomy[1]) : null, zasieg: (c.modul === 'zejscie' ? 1 : Math.min(2.3, Math.sqrt(46000 / c.poziomy[0].trojkaty))) * (/jarzmo/.test(c.id) ? 1.35 : 1), ile0: ILE0[c.id] ?? (c.rodzaj === 'szyny' ? 44 : 30),
     naOsi: c.id === SZYNA_ZEJSCIA, bloki: c.bloki, pula: [null, p1.zakres[c.id], p2.zakres[c.id]], dodatki: c.fala || c.para ? { fala: pS.zakres[c.id + ':fala'], para: pS.zakres[c.id + ':para'] } : null });
   for (const k of klucze.keys()) { const z = p2.zakres['wstega:' + k]; opisy.set('wstega:' + k, { rodzaj: 'wstega', modul: '', pudlo: [-946, -3000, -2400, 946, 3000, 2100], trojkaty: [0, 0, z[1] / 3], zasieg: 1, szklo: 0, ekrany: 0, ile0: 1, pula: [null, null, z], dodatki: null }); }
@@ -147,10 +147,10 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
 
   /**
    * Platforma gracza. `s` — droga; `uchwyt` 0…1; `rama` — jej poza z ramy okrętu z TEJ klatki { x, y, z, kurs, kat } względem środka ringu (scena),
-   * bez niej platforma stoi w punkcie osi; `jedzie` — czy pod okrętem świecą cewki. `gracz(null)` chowa platformę. `v` [m/s] — opcjonalnie.
+   * bez niej platforma stoi w punkcie osi; `jedzie` — czy pod okrętem świecą cewki. `gracz(null)` chowa platformę. `v` [m/s] — opcjonalnie, `priorytet` — czy ruch mu ustępuje (pasy), `pusta` — bez okrętu.
    */
-  function gracz(s, uchwyt = 1, rama = null, jedzie = true, v = null) {
-    G.jest = s !== null && Number.isFinite(s); vZadana = v; if (!G.jest) return;
+  function gracz(s, uchwyt = 1, rama = null, jedzie = true, v = null, priorytet = true, pusta = false) {
+    G.pusta = pusta; G.priorytet = priorytet; G.jest = s !== null && Number.isFinite(s); vZadana = v; if (!G.jest) return;
     const q = rama ?? trasa.poza(s, 0, G.pod, P); G.x = q.x; G.y = q.y; G.z = q.z; G.kurs = q.kurs; G.kat = q.kat; G.s = s; G.uchwyt = uchwyt; G.jedzie = jedzie;
   }
   /** Efekt pędu (`src/gra/tor/pedToru.js`) z siłą `moc` 0…1: ładowanie cewek, ślad kopa, żar hamulców, mocniejszy zapłon jarzm. */
@@ -167,10 +167,10 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
   function wpiszCienie() {
     const A = U.cienie.a.array, B = U.cienie.b.array; let n = 0;
     const h = G.z - G.pod - Z_TORU;      // na zejściu platforma jedzie wyżej niż pasy boczne
-    if (G.jest && (G.s < trasa.sB || h < 1600)) { A[n].set(G.s - E.s0 + CG.x, CG.y, CG.dl, CG.szer); B[n++].set(CG.dol + h, CG.gora + h, 1, 0); A[n].set(G.s - E.s0, 0, CG.dlO, CG.szerO); B[n++].set(CG.dolO + h, CG.goraO + h, .97, 0); }
+    if (G.jest && (G.s < trasa.sB || h < 1600)) { A[n].set(G.s - E.s0 + CG.x, CG.y, CG.dl, CG.szer); B[n++].set(CG.dol + h, CG.gora + h, 1, 0); if (!G.pusta) { A[n].set(G.s - E.s0, 0, CG.dlO, CG.szerO); B[n++].set(CG.dolO + h, CG.goraO + h, .97, 0); } }
     // najbliższe statki: kilka wystarczy, dalej cień ma mniej niż piksel
     const ile = rozklad.najblizsze(cienie, 14000);
-    for (let i = 0; i < ile; i++) { const p = cienie[i], q = opis.statki[p.rodzaj], h = (q.hi[0] - q.lo[0]) / 2; A[n].set(p.s - E.s0, p.y, h * 1.05, Math.max(70, (q.hi[1] - q.lo[1]) / 2 + 25)); B[n++].set(-246, q.hi[2] - 10, 1, 0); }
+    for (let i = 0; i < ile; i++) { const p = cienie[i], q = opis.statki[p.rodzaj], h = (q.hi[0] - q.lo[0]) / 2, z = p.z - Z_TORU; A[n].set(p.s - E.s0, p.y, h * 1.05, Math.max(70, (q.hi[1] - q.lo[1]) / 2 + 25)); B[n++].set(z - 246, z + q.hi[2] - 10, 1, 0); }
     U.cienie.ile.value = n;
   }
 
