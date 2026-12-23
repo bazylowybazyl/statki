@@ -66,6 +66,9 @@ export function grafAtmosferyPlanety() {
 export function createAtmosferaPlanetyMaterial(uniforms, strona = 'przod') {
   const m = shellMaterial(strona === 'wnetrze' ? 'AtmosferaPlanetyWnetrze' : 'AtmosferaPlanety', grafAtmosferyPlanety(), uniforms, 'add');
   m.side = strona === 'wnetrze' ? THREE.BackSide : THREE.FrontSide;
+  // Z tysięcy kilometrów powłoka i grunt mają w buforze tę samą głębię, więc mgiełka gubiła się w poszarpanych trójkątach.
+  // Kilka kroków głębi ku oku rozstrzyga to z każdej odległości (tak samo chmury w `planet3d.assets.tsl.js`).
+  if (strona !== 'wnetrze') { m.polygonOffset = true; m.polygonOffsetUnits = -4; }
   return m;
 }
 

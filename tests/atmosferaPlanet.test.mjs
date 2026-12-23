@@ -50,6 +50,8 @@ test('materiał powłoki: WGSL obu siatek w obu kamerach, jeden graf, addytywny 
     assert.equal(m.blendDst, THREE.OneFactor);
   }
   assert.equal(przod.side, THREE.FrontSide);
+  assert.ok(przod.polygonOffset && przod.polygonOffsetUnits <= -3 && !przod.polygonOffsetFactor, 'z daleka powłoka wygrywa z gruntem o kilka kroków głębi');
+  assert.ok(!wnetrze.polygonOffset);
   assert.equal(wnetrze.side, THREE.BackSide);
   // pułapka 46: wektory zerowane w biegu startują od zer (w kamery to tryb promienia)
   assert.equal(u.uShCam.value.w, 0);

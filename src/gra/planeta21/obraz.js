@@ -1,6 +1,7 @@
 import { Group, Matrix4, Quaternion, Vector2, Vector3 } from 'three/webgpu';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
 import { globusLadowania } from '../../3d/planet3d.assets.js';
+import { odsunGlebie } from '../../3d/planet3d.assets.tsl.js';
 import { ustawAtmosfereOkretow } from '../../3d/okretySzkielet/atmosfera.js';
 import { efektyLadowania } from './efekty.js';
 import { Plusk } from '../../3d/plusk/plusk.js';
@@ -93,7 +94,12 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const { oslona } = obraz;
   // Pełna pokrywa rysuje się na globie własnym materiałem. Wchodzi przed rozgrzewką, więc glob nie kompiluje się dwa razy.
   const powloka = oslona && !oslonaProfilu.luki && globus.cialo.clouds ? powlokaGlobu(oslonaProfilu, globus.cialo.cloudUniforms.cloudTexture.value) : null;
-  if (powloka) globus.cialo.clouds.material = powloka.mat;
+  if (powloka) {
+    // Jedna kula zamiast dwóch: pod zwartą pokrywą gruntu nie widać, a dwie kule 30 km od siebie z daleka mają tę samą głębię.
+    globus.cialo.mesh.material = powloka.mat;
+    globus.cialo.zaTerenem = odsunGlebie(powloka.mat);
+    globus.cialo.clouds.visible = false;
+  }
   dodatek?.wepnij(obraz, slad);
   const obiekty = obraz.chmuryLotu?.obiekty ?? NIC;
   // Pierwsza siatka sceny to grunt, u każdej planety. Materiał ma już dodatki planety.
@@ -116,7 +122,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   } else {
     if (oslona && !wspolne) { ustawAtmosfereOkretow(renderer, oslona.widok); await obraz.wczytajMapy(); }
     // Przy starcie pod 145 km glob jest schowany, więc klatki ładowania go nie kompilują.
-    core.warmup.add({ name: k.nazwa + ' — glob', objects: () => [globus.cialo.mesh, globus.cialo.clouds].filter(Boolean), ortho: false, phase: 'loading' });
+    core.warmup.add({ name: k.nazwa + ' — glob', objects: () => [globus.cialo.mesh, powloka ? null : globus.cialo.clouds].filter(Boolean), ortho: false, phase: 'loading' });
   }
   const grupa = new Group();
   grupa.name = k.nazwa;
