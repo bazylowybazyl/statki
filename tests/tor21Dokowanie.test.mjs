@@ -34,7 +34,7 @@ function wKanale(okret = 'custos', { s = -4300, y = 0, z = 0, psi = 0, v = 0, kl
   const sc = new ScenaSzkieletu({ [okret]: model(okret) }, { szkielet: 'rzadki', masy: 'gra', zgniot: 'wgryzanie', trybKukiel: 'dzialajace', zderzenia: 'kruche', gracz: okret, kukly: [] });
   sc.wnetrznosci.ustaw(true); sc.ustawTarcze(true); sc.naped = utworzNapedSceny(sc);
   const p = planOrbity21({ R: 6371000, x: 1.2e8, y: 3e7 }, { x: 1.5e8, y: 9.5e6, R: 7e6 }, M), O = OKRETY[okret], a0 = p.orbita.kat - .02;
-  const d = daneToru(p.orbita, p.srodek, { X: p.srodek.x + p.orbita.r * Math.cos(a0) - 7e5, Y: p.srodek.y + p.orbita.r * Math.sin(a0) + 9e5 }, PRZESLO_STARTU, O.nad, O), T = utworzTrase21(d);
+  const d = daneToru(p.orbita, p.srodek, { X: p.srodek.x + p.orbita.r * Math.cos(a0) - 7e5, Y: p.srodek.y + p.orbita.r * Math.sin(a0) + 9e5 }, PRZESLO_STARTU, O.nad, true, O), T = utworzTrase21(d, { rozjazdy: true });
   assert.ok(rozkazToru(sc, 'trasa', d).ok); assert.ok(rozkazToru(sc, 'gracz', klient).ok);
   const S = { sc, T, d, tor: sc.tor, O, get g() { return sc.gracz; }, get b() { return sc.gracz.model.bodies[0]; }, get R() { return sc.gracz.model.ramaM.R; },
     rozkaz: (...q) => rozkazToru(sc, ...q), krok(n = 1) { while (n-- > 0) sc.krok(); },

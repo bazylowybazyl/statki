@@ -23,7 +23,14 @@ MIARY = {
     'fregata': dict(g=.24, przod=150, tyl=-156, pol=132, dno=-249, siodlo=.40, palce=(.54, .04, -.56), lekkie=(.34, -.50), warga=32),
     'kurier': dict(g=.15, przod=104, tyl=-108, pol=112, dno=-249, siodlo=.60, palce=(.46, -.50), lekkie=(.0,), warga=18),
 }
-UCHWYT = dict(jacht=-168.0, liniowiec=-176.0, niszczyciel=-184.0, fregata=-196.0, kurier=-214.0)
+# Wielki pas powrotny: ta sama szyna co pod Atlasem, więc to samo dno. Jadą tylko pod prąd.
+MIARY.update({
+    'frachtowiec': dict(g=.62, przod=505, tyl=-520, pol=300, dno=-448, siodlo=.66, palce=(.66, .36, .04, -.30, -.64), lekkie=(.52, .12, -.24, -.60), warga=95),
+    'pancernik': dict(g=.60, przod=385, tyl=-400, pol=330, dno=-448, siodlo=.42, palce=(.56, .20, -.20, -.58), lekkie=(.42, 0, -.44), warga=95),
+    'aquila': dict(g=1.0, przod=905, tyl=-985, pol=440, dno=-448, siodlo=.34, palce=(.50, .24, -.02, -.28, -.54), lekkie=(.42, .10, -.22, -.52), warga=150),
+})
+DUZE = ('atlas', 'frachtowiec', 'pancernik', 'aquila')
+UCHWYT = dict(frachtowiec=-330.0, pancernik=-330.0, aquila=-205.0, jacht=-168.0, liniowiec=-176.0, niszczyciel=-184.0, fregata=-196.0, kurier=-214.0)
 SILA_LEKKA = .78                                     # palce od planety są cieńsze
 
 # Podłużnice grzbietu od krawędzi skrzydła do siodła, na każdej stronie te same. Odległości [w miarach g] od krawędzi skrzydła:
@@ -42,7 +49,7 @@ class Plaszczka:
     """Kształt ciała: przekrój w każdym x z tych samych punktów, więc gniazda palców, skrzela i światła siedzą na powierzchni."""
 
     def __init__(s, nazwa, kierunek=1):
-        q = MIARY[nazwa]; s.k = statki.kadlub(nazwa, None if nazwa == 'atlas' else UCHWYT[nazwa], kierunek); s.g = q['g']; s.q = q; s.nazwa = nazwa; s.duza = nazwa == 'atlas'
+        q = MIARY[nazwa]; s.k = statki.kadlub(nazwa, None if nazwa == 'atlas' else UCHWYT[nazwa], kierunek); s.g = q['g']; s.q = q; s.nazwa = nazwa; s.duza = nazwa in DUZE
         s.x1, s.x0, s.zb = q['przod'], q['tyl'], q['dno']; s.kx0, s.kx1 = s.k.lo[0], s.k.hi[0]; g = s.g
         s.szer = max(-s.k.lo[1], s.k.hi[1]); s.S = s.szer * q['siodlo']
         # wysokość siodła: wygładzona dolna obwiednia spodu kadłuba, ku końcom opada w dziób i ogon płaszczki

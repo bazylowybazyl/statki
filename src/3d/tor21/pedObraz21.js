@@ -69,9 +69,14 @@ const FALA = Object.freeze({ czas: .85, od: 500, do: 7200, grubosc: 1300, px: 44
 /** Światła nad kadłubem [m]: co `odstep`, na zmianę plazma cewek i złoto lamp toru. */
 const SWIATLA = Object.freeze({ odstep: 800, ile: 6 });
 
-const W = { x: 0, y: 0, z: 0, c: 1, s: 0, moc: 0, P: null, siatka: null };
+const W = { x: 0, y: 0, z: 0, M: new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]), moc: 0, P: null, siatka: null }, KW = new THREE.Matrix4();
+/** Osie toru w scenie wierszami (przód, lewo, góra w kolumnach), z pochyleniem i przechyłem na obwodzie. */
+function osieToru(q, M) {
+  const c = Math.cos(q.kurs), s = Math.sin(q.kurs), ck = Math.cos(q.kat || 0), sk = Math.sin(q.kat || 0), cr = Math.cos(q.przechyl || 0), sr = Math.sin(q.przechyl || 0), gx = -c * sk, gy = -s * sk;
+  M[0] = c * ck; M[1] = -s * cr + gx * sr; M[2] = gx * cr + s * sr; M[3] = s * ck; M[4] = c * cr + gy * sr; M[5] = gy * cr - c * sr; M[6] = sk; M[7] = ck * sr; M[8] = ck * cr;
+}
 /** Światło w osiach toru: x wzdłuż, y ku kosmosowi, z nad osią; świat gry ma oś y w dół. */
-function daj(x, y, z, zasieg, cr, cg, cb, m) { W.siatka.addWorld(W.x + x * W.c - y * W.s, -(W.y + x * W.s + y * W.c), W.z + z, zasieg, cr * m, cg * m, cb * m, 0); }
+function daj(x, y, z, zasieg, cr, cg, cb, m) { const M = W.M; W.siatka.addWorld(W.x + x * M[0] + y * M[1] + z * M[2], -(W.y + x * M[3] + y * M[4] + z * M[5]), W.z + x * M[6] + y * M[7] + z * M[8], zasieg, cr * m, cg * m, cb * m, 0); }
 
 /** `r` — promień ringu. `polowa` — pół platformy gracza, `szer` — pół szerokości kadłuba. */
 export function utworzPedObraz({ r, polowa = 925, szer = 300 }) {
@@ -81,16 +86,16 @@ export function utworzPedObraz({ r, polowa = 925, szer = 300 }) {
   const fale = utworzFaleKuliste(grupa, 1);
   return { grupa, siatka, fale, uniformy: U,
     /**
-     * Klatka: `q` { x, y, z, kurs } — punkt osi toru pod okrętem w SCENIE, `P` — stan z `pedToru.js`, `moc` — siła z przełącznika × 0, gdy
+     * Klatka: `q` { x, y, z, kurs, kat?, przechyl? } — punkt osi toru pod okrętem w SCENIE, `P` — stan z `pedToru.js`, `moc` — siła z przełącznika × 0, gdy
      * tor jest pod dachem, `cam` — kamera klatki, `wiersze` — wysokość bufora, `gotowe` — po rozgrzewce.
      */
     klatka(q, P, moc, cam, wiersze, gotowe) {
-      const c = Math.cos(q.kurs), s = Math.sin(q.kurs), dx = cam.position.x - q.x, dy = cam.position.y - q.y, szum = P.pchniecie;
-      W.x = q.x; W.y = q.y; W.z = q.z; W.c = c; W.s = s; W.moc = moc; W.P = P;
-      grupa.position.set(q.x, q.y, q.z); grupa.rotation.set(0, 0, q.kurs); grupa.updateMatrix(); grupa.updateMatrixWorld(true);
+      const M = W.M, dx = cam.position.x - q.x, dy = cam.position.y - q.y, dz = cam.position.z - q.z, szum = P.pchniecie;
+      W.x = q.x; W.y = q.y; W.z = q.z; osieToru(q, M); W.moc = moc; W.P = P;
+      grupa.position.set(q.x, q.y, q.z); grupa.quaternion.setFromRotationMatrix(KW.set(M[0], M[1], M[2], 0, M[3], M[4], M[5], 0, M[6], M[7], M[8], 0, 0, 0, 0, 1)); grupa.updateMatrix(); grupa.updateMatrixWorld(true);
       U.moc.value.set(moc * Math.min(1, P.ped + .35 * szum), moc * P.hamulec, moc * szum * .8, P.hamulec);
       U.ruch.value.x = P.bieg % SMUGI_PEDU.pudlo; U.ruch.value.y = P.czas % 1000; U.ruch.value.z = 260 + P.v * .017;
-      U.oko.value.set(dx * c + dy * s, dy * c - dx * s, cam.position.z - q.z, 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(1, wiersze));
+      U.oko.value.set(dx * M[0] + dy * M[3] + dz * M[6], dx * M[1] + dy * M[4] + dz * M[7], dx * M[2] + dy * M[5] + dz * M[8], 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(1, wiersze));
       siatka.visible = gotowe && moc > 0 && (P.ped > .01 || P.hamulec > .01 || szum > .01);
       fale.poczatek();
       const w = P.kopWiek / FALA.czas;
