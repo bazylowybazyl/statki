@@ -4,6 +4,7 @@
 //                                `przęsło@obrót:kąt:zoom[:x:y:z]` — wolna kamera: obrót względem kadru toru i kąt [°], mnożnik zbliżenia, przesunięcie celu
 //                                [m]: wzdłuż toru, od planety, w górę
 //                                `o150` zamiast numeru przęsła — 150 km od rozjazdu na obwodzie
+//     [--miejsca 207,789]       to samo co `--postoj`, ale po scenach jazdy, w tej samej grze (jedno miejsce w kolejce Chrome)
 //     [--sceny jazda,obwod,alt,f9]  jazda — przejazd do miasta B (E na zwrotnicy); obwod — bez wyboru: zakręt na burcie, pas powrotny, zjazd przed Bramę
 //                                miasta A; alt — kamera wolna i kółko w biegu; f9 — powrót na start
 //     [--kadry struna-1,kop-2]  tylko wybrane kadry jazdy (reszta drogi bez zatrzymań)
@@ -122,17 +123,19 @@ try {
     raport.napis = (await js('return h.tor.stan().napis')); console.log('napis:', JSON.stringify(raport.napis));
     await zrzut('00-start-hud');
     if (!args.hud) await js("document.body.classList.add('bez-hud'); await h.runFrames(3); return 1");
-    if (args.postoj) for (const wpis of String(args.postoj).split(',')) {
+    const naPostoju = async (lista) => { for (const wpis of String(lista).split(',')) {
       const [nr, widok] = wpis.split('@'), n = nr[0] === 'o' ? 1e5 + Number(nr.slice(1)) : Number(nr);
       await js(`await h.tor.przestaw(${n}); await h.runFrames(12); return 1`); if (widok) { const [az, kat, zoom, x = 0, y = 0, dz = 0] = widok.split(':').map(Number); await js(`h.kamera({ tryb: 'wolna' }); await h.runFrames(2); const c = h.kamera(), k = h.stats().kamera, T = h.tor.trasa(), a = T.kat - ${n} * T.krok / T.r; h.kamera({ az: k.az + ${az}, kat: ${kat}, zoom: c.zoom * ${zoom}, przes: [Math.sin(a) * ${x} + Math.cos(a) * ${y}, -Math.cos(a) * ${x} + Math.sin(a) * ${y}, ${dz}] }); await h.runFrames(20); return 1`); }
       await sleep(700); await js('await h.runFrames(6); return 1'); await zrzut(`p-${wpis.replace(/[@:]/g, '_')}`);
       const q = await js(KARTA); raport.kadry[`p-${wpis.replace(/[@:]/g, '_')}`].karta = q; console.log(`  karta ${q.kartaMs} ms, klatka ${q.klatkaMs} ms, procesor ${q.cpuMs} ms, rysunków toru ${q.rysunki}`); if (widok) await js("h.kamera({ tryb: 'zablokowana' }); await h.runFrames(3); return 1");
-    } else {
+    } };
+    if (args.postoj) await naPostoju(args.postoj);
+    else {
       const T = await js('return h.tor.trasa()'), K = T.krok, S0 = 1e8, sR = T.sRozjazdu;
       if (SCENY.includes('obwod') && sR) {
         await js("await h.tor.start(); h.ustaw({ pauza: false }); await h.runFrames(20); return 1"); await js(NAGRYWAJ); await js("h.ustaw({ klawisze: ['KeyW'] }); await h.runFrames(12); h.ustaw({ klawisze: [] }); return 1");
         let nr = 50; const tO = Date.now();
-        for (const [nazwa, km] of KADRY_OBWODU.filter((q) => !WYBRANE || WYBRANE.has(q[0]))) { const w = await js(JEDZ_DO(km < 0 ? sR + km * 1000 : S0 + km * 1000)); if (!w.trzyma) { zle(`${nazwa}: okręt spadł z platformy przed ${km} km obwodu`); break; } if (nazwa === 'znak' && args.znak) await js("document.body.classList.remove('bez-hud'); await h.runFrames(2); return 1"); await zrzut(`${nr++}-${nazwa}`); if (nazwa === 'wznosi-sie' && !args.hud) await js("document.body.classList.add('bez-hud'); await h.runFrames(2); return 1"); }
+        for (const [nazwa, km] of KADRY_OBWODU.filter((q) => !WYBRANE || WYBRANE.has(q[0]))) { const w = await js(JEDZ_DO(km < 0 ? sR + km * 1000 : S0 + km * 1000)); if (!w.trzyma) { zle(`${nazwa}: okręt spadł z platformy przed ${km} km obwodu`); break; } if (nazwa === 'znak' && args.znak) await js("document.body.classList.remove('bez-hud'); await h.runFrames(2); return 1"); await zrzut(`${nr++}-${nazwa}`); if (nazwa === 'przed-zwrotnica') { await js("document.body.classList.remove('bez-hud'); await h.runFrames(3); return 1"); await zrzut(`${nr - 1}b-znak-hud`); if (!args.hud) await js("document.body.classList.add('bez-hud'); await h.runFrames(3); return 1"); } if (nazwa === 'wznosi-sie' && !args.hud) await js("document.body.classList.add('bez-hud'); await h.runFrames(2); return 1"); }
         const w = await js(JEDZ_DO(1e12)); await zrzut(`${nr++}-puszczenie-a`); const kon = await js(`const g = h.stats().gracz; return { v: g.v, z: g.z }`); raport.obwod = { ...kon, ...w };
         if (w.trzyma || Math.abs(kon.v - 500) > 20 || Math.abs(kon.z) > 60) zle('obwód: brak puszczenia przed Bramą: ' + JSON.stringify(raport.obwod));
         await js("window.__stoi = false; h.ustaw({ pauza: false, klawisze: ['KeyW'] }); return 1"); await sleep(4000); await js('window.__stoi = true; h.ustaw({ pauza: true }); await h.runFrames(2); return 1'); await zrzut(`${nr++}-ku-bramie-4s`);
@@ -178,6 +181,7 @@ try {
         raport.oko = { nad, dol, bok }; if (nad > 700 || dol < (args.okret === 'jacht-tn' ? -330 : 0) || bok > 400) zle(`oko poza skrajnią: nad osią ${dol.toFixed(0)}…${nad.toFixed(0)}, w bok ${bok.toFixed(0)}`);
         for (const [k, q] of Object.entries(raport.kadry)) if (TUNEL.has(k.replace(/^\d+-/, '')) && (q.jasnosc.srednia < .16 || q.jasnosc.ciemne > .3)) zle(`${k}: ciemny kadr ${JSON.stringify(q.jasnosc)}`);
       }
+      if (args.miejsca) { await js('window.__stoi = false; h.ustaw({ pauza: false, klawisze: [] }); return 1'); await naPostoju(args.miejsca); await js('await h.tor.przestaw(); await h.runFrames(12); return 1'); }
       if (SCENY.includes('f9') || SCENY.includes('alt')) {
         await js("h.ustaw({ pauza: false }); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F9' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'F9' })); await h.runFrames(40); return 1"); await sleep(1500);
         const w = await js('await h.runFrames(4); return h.tor.stan()'); raport.f9 = { stan: w.stan, s: w.s }; await zrzut('30-f9');
