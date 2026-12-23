@@ -8,6 +8,8 @@
 // sznury z reflektorami (jeden statek to przy 90 km/s dwie klatki, sznur — pół sekundy), a przed miastami wszystko zwalnia.
 import { Y_DOLNY, Y_MALY, Y_POWROTU, Z_DOLNY } from './obwod21.js';
 
+/** Kurtyny światła w portalach nowych pasów [przęsła]: szyny kończą się na nich, a statek znika całą długością za nimi (`powrot.zasieg_szyn`). */
+export const KURTYNY = Object.freeze([161.6173, 856.3827]);
 const BRAMA = 160, KLIF = 858, WYRZUTNIA = 157, DO = 1040;      // krawędzie miast, początek szyn w kanale A i koniec szyn pod miastem B [przęsła]
 /** Prędkości [przęsło, km/s]: między wierszami liniowo. Z lotem, z naprzeciwka, na pasie szybkim i na wielkim powrotnym. */
 const V_Z_LOTEM = [[157, 15], [175, 17], [230, 25], [262, 45], [396, 46], [430, 40], [505, 42], [560, 62], [690, 60], [780, 33], [858, 22], [960, 21], [1040, 13]];
@@ -22,15 +24,15 @@ const V_WIELKI = [[160, 9], [200, 13], [260, 22], [740, 24], [830, 15], [858, 11
  */
 export const PASY_RUCHU = Object.freeze({
   wewnetrzny: Object.freeze({ y: -1550, z: 0, zwrot: 1, od: WYRZUTNIA, do: DO, v: V_Z_LOTEM, rytm: 9, ustepuje: 3, wielki: false, nowy: false,
-    sznury: [[0, 3, .17], [1.25, 1, 0], [2.1, 4, .16], [3.7, 2, .2], [4.9, 5, .15], [6.4, 1, 0], [7.2, 3, .19]], sklad: ['jacht', 'liniowiec', 'jacht', 'kurier', 'fregata', 'jacht', 'liniowiec', 'niszczyciel', 'jacht', 'kurier'] }),
+    sznury: [[0, 6, .09], [1.25, 2, .11], [2.1, 8, .085], [3.7, 4, .1], [4.9, 9, .085], [6.4, 3, .1], [7.2, 6, .09]], sklad: ['jacht', 'liniowiec', 'jacht', 'kurier', 'fregata', 'jacht', 'liniowiec', 'niszczyciel', 'jacht', 'kurier'] }),
   zewnetrzny: Object.freeze({ y: 1550, z: 0, zwrot: -1, od: WYRZUTNIA, do: DO, v: V_POD_PRAD, rytm: 11, wielki: false, nowy: false,
-    sznury: [[0, 6, .22], [2.6, 4, .24], [4.9, 7, .21], [7.7, 3, .26], [9.3, 5, .22]], sklad: ['liniowiec', 'jacht', 'jacht', 'fregata', 'liniowiec', 'jacht', 'kurier', 'niszczyciel'] }),
+    sznury: [[0, 12, .09], [2.2, 6, .1], [4.1, 14, .085], [6.6, 7, .1], [8.6, 10, .09]], sklad: ['liniowiec', 'jacht', 'jacht', 'fregata', 'liniowiec', 'jacht', 'kurier', 'niszczyciel'] }),
   maly: Object.freeze({ y: Y_MALY, z: 0, zwrot: -1, od: BRAMA, do: KLIF, v: V_POD_PRAD, rytm: 13, wielki: false, nowy: true,
-    sznury: [[.4, 5, .24], [2.3, 8, .2], [5.2, 4, .25], [7.0, 7, .21], [9.6, 3, .3], [11.2, 6, .22]], sklad: ['jacht', 'kurier', 'jacht', 'liniowiec', 'jacht', 'niszczyciel', 'liniowiec', 'kurier', 'fregata'] }),
+    sznury: [[.4, 10, .1], [2.3, 16, .085], [5.2, 8, .1], [7.0, 14, .09], [9.6, 6, .12], [11.2, 12, .09]], sklad: ['jacht', 'kurier', 'jacht', 'liniowiec', 'jacht', 'niszczyciel', 'liniowiec', 'kurier', 'fregata'] }),
   dolny: Object.freeze({ y: Y_DOLNY, z: Z_DOLNY, zwrot: 1, od: BRAMA, do: KLIF, v: V_SZYBKI, rytm: 8, zjezdza: 3, wielki: false, nowy: true,
-    sznury: [[0, 4, .12], [1.4, 2, .14], [2.5, 6, .11], [4.4, 3, .13], [5.8, 5, .12]], sklad: ['kurier', 'kurier', 'jacht', 'fregata', 'kurier', 'jacht'] }),
+    sznury: [[0, 8, .06], [1.4, 4, .07], [2.5, 10, .055], [4.4, 6, .06], [5.8, 8, .06]], sklad: ['kurier', 'kurier', 'jacht', 'fregata', 'kurier', 'jacht'] }),
   powrotny: Object.freeze({ y: Y_POWROTU, z: 0, zwrot: -1, od: BRAMA, do: KLIF, v: V_WIELKI, rytm: 17, wielki: true, nowy: true,
-    sznury: [[0, 3, .42], [3.4, 2, .5], [6.1, 4, .4], [9.8, 1, 0], [11.6, 3, .45], [14.6, 2, .48]], sklad: ['atlas', 'frachtowiec', 'pancernik', 'frachtowiec', 'aquila', 'frachtowiec', 'atlas'] })
+    sznury: [[0, 5, .31], [3.4, 3, .34], [6.1, 6, .3], [9.8, 2, .33], [11.6, 5, .31], [14.6, 4, .33]], sklad: ['atlas', 'frachtowiec', 'pancernik', 'frachtowiec', 'aquila', 'frachtowiec', 'atlas'] })
 });
 /**
  * Ruch sprzed rozjazdów (przełącznik wyłączony): dwa pasy, stałe tempo, 16 i 8 statków na 240 km. Rozrzut w miejscu statku losuje ten sam wzór co kiedyś.
@@ -66,7 +68,7 @@ export function utworzRuch21(K, { nowe = false } = {}) {
     for (let i = 1; i <= n; i++) T[i] = T[i - 1] + K * (1 / V[i - 1] + 1 / V[i]) / 2;
     const slot = []; let nr = 0;
     for (const [t, ile, co] of P.sznury) for (let k = 0; k < ile; k++, nr++) slot.push({ t: t + k * co, rodzaj: P.sklad[nr % P.sklad.length], ustepuje: !!P.ustepuje && nr % P.ustepuje === 1, zjezdza: !!P.zjezdza && nr % P.zjezdza === 0 });
-    pasy[nazwa] = { ...P, nazwa, n, V, T, slot, s0: P.od * K, s1: P.do * K, calosc: T[n] };
+    pasy[nazwa] = { ...P, nazwa, n, V, T, slot, s0: P.od * K, s1: P.do * K, widacOd: P.nowy ? KURTYNY[0] * K - (P.wielki ? 1000 : 380) : P.od * K, widacDo: P.nowy ? KURTYNY[1] * K + (P.wielki ? 1000 : 380) : P.do * K, calosc: T[n] };
   }
 
   /** Czas przejazdu od początku pasa do drogi `s`. */
@@ -96,7 +98,7 @@ export function utworzRuch21(K, { nowe = false } = {}) {
   }
   /** Statki pasa `p` (z `pasy`) dla `WE`; wynik w `WY`, zwraca ich liczbę. Numer statku jest stały przez cały jego przejazd. */
   function zbierz(p) {
-    const czas = WE[0], a = Math.max(WE[1], p.s0), b = Math.min(WE[2], p.s1); if (b <= a) return 0;
+    const czas = WE[0], a = Math.max(WE[1], p.widacOd), b = Math.min(WE[2], p.widacDo); if (b <= a) return 0;
     // czas od wjazdu na pas: z lotem liczony od początku, pod prąd od końca
     R[0] = a; czasZ(p); const ta = R[1]; R[0] = b; czasZ(p); const tb = R[1], t0 = p.zwrot > 0 ? ta : p.calosc - tb, t1 = p.zwrot > 0 ? tb : p.calosc - ta; let ile = 0;
     for (let i = 0; i < p.slot.length; i++) {

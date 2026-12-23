@@ -25,7 +25,7 @@ export const PROGI_TORU = Object.freeze({ pelny: 11500, sredni: 70000, szyny: 26
 const NIC = 1e9;
 const REFLEKTOR = [1, .95, .86], TYLNE = [1, .12, .055], BURSZTYN = [1, .52, .06];
 /** Najwięcej lamp statków w kadrze: rysuje je `swiatlaRuchu.js`. */
-export const LAMP_NAJWIECEJ = 700;
+export const LAMP_NAJWIECEJ = 1000;
 /** W tunelu i przez jego portal widać oś aż tam, gdzie łuk ringu chowa ją za ścianą. Bliżej ucięty tunel miał na końcu czarną dziurę. */
 const ZASIEG_TUNELU = 215000;
 
@@ -57,7 +57,7 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
   }
   przesla.forEach((p, i) => {
     p.poprzednia = i ? przesla[i - 1].warstwa : -1; p.cien = p.podMiastem ? -2 : p.warstwa < 0 ? -1 : p.warstwa + WARSTW * (Math.max(-1, p.poprzednia) + 1);      // −2: szyb pod miastem A, bez Słońca
-    p.czesci = p.ids.map((id) => czesci.get(id)); p.wstega = czesci.get('wstega:' + p.klucz) ?? null; p.szyna = p.naOsi.indexOf(true); p.efekt = p.czesci.findIndex((c, k) => k > 0 && c.rodzaj !== 'szyny' && c.dodatki); p.powrot = p.czesci.find((c) => c.id === 'szyny-powrot') ?? null;
+    p.czesci = p.ids.map((id) => czesci.get(id)); p.wstega = czesci.get('wstega:' + p.klucz) ?? null; p.szyna = p.naOsi.indexOf(true); p.efekt = p.czesci.findIndex((c, k) => k > 0 && c.rodzaj !== 'szyny' && c.dodatki); p.powrot = p.czesci.find((c) => c.id.startsWith('szyny-powrot')) ?? null;
     const obok = (q) => q?.swiatlo || p.swiatlo; p.swiatla = 8 * p.swiatlo + 128 * obok(przesla[i - 1]) + 2048 * obok(przesla[i + 1]);
   });
   const nrPrzesla = (s) => Math.floor(s / K) - N0;

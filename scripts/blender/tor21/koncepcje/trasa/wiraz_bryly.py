@@ -244,13 +244,18 @@ def bramownica(ostatnia=False):
     yl, yp = 610.0, -610.0                                                    # lewa strona kadru to +Y
     tablica(xl, yl - 480, yl + 480, 835, 1045); tablica(xl, yl - 480, yl + 480, 1075, 1285)
     N.litery('PALMA', xl - 1, yl, 1180, H, N.SYGNAL_B, 1.5); N.litery('NOVA', xl - 1, yl, 940, H, N.SYGNAL_B, 1.5); N.strzalka(xl, yl, zs, dl, 0, N.SYGNAL_B, 12)
-    tablica(xl, yp - 500, yp + 500, 935, 1185); N.litery('OBWOD', xl - 1, yp, 1060, 210.0, N.SYGNAL, 1.5); N.strzalka(xl, yp, zs, dl * 1.12, 45, N.SYGNAL, 12)
+    tablica(xl, yp - 500, yp + 500, 915, 1235); N.litery('OBWOD', xl - 1, yp, 1040, 210.0, N.SYGNAL, 1.5); ya = yp - .9 * 210      # znaki z brył nie mają „Ó”: kreska osobno
+    N.plaski(xl - 1, [(ya - 8, 1160), (ya + 24, 1160), (ya - 14, 1219), (ya - 50, 1219)], N.SYGNAL, 14); N.strzalka(xl, yp, zs, dl * 1.12, 45, N.SYGNAL, 12)
     if ostatnia:                                                             # szewrony pod napisem obwodu: ostatnie ostrzeżenie o ostrym zakręcie
         for k in range(4): N.szewron(xl, yp + 330 - k * 220, 870, 100, N.SYGNAL, 10)
     return R.czesc('Obwód · bramownica ' + ('ostatnia' if ostatnia else 'zapowiedź'), 'wyroznione')
 
 
 # ── Umowa z eksportem ──
+#: Bramownice nad pasem głównym: przęsło → rodzaj. Zwrotnica stoi na 800, trzy zapowiedzi od 90 km, ostatnia 15 km przed nią.
+BRAMOWNICE = {752: 'zapowiedz', 766: 'zapowiedz', 780: 'zapowiedz', 792: 'ostatnia'}
+
+
 def odmiana(i, ile):
     """Klucz konstrukcji `i`-tego z `ile` przęseł łuku (szyna stoi na każdym). None — sama szyna: początek iglicy i zejście się z pasem powrotnym."""
     k = ile - ZEJSCIE_PRZED - 1 - i                                           # 0 — ostatnie przęsło z żebrami

@@ -32,7 +32,8 @@ function kadr(s, { v = 0, czas = 20, obrot = 0 } = {}) {
 const przejazd = function* (krok = 1) { for (let n = trasa.start; n * K < trasa.sRozjazdu; n += krok) yield n * K; for (let u = 0; u < O.koniec; u += krok * K) yield S_OBWODU + u; };
 
 test('zestaw: nowe pasy stoją na całej przerwie, obwód ma komplet przęseł, a bez rozjazdów nie ma ani jednej nowej części', async () => {
-  const P = Z.opis.przesla; for (let n = 160; n < 858; n++) assert.ok(P[n].includes('szyny-powrot'), `przęsło ${n}`); assert.ok(!P[159].includes('szyny-powrot') && !P[858].includes('szyny-powrot'));
+  const P = Z.opis.przesla; for (let n = 162; n < 856; n++) assert.ok(P[n].includes('szyny-powrot'), `przęsło ${n}`); assert.ok(P[161].includes('szyny-powrot-brama') && P[856].includes('szyny-powrot-klif') && [159, 160, 857, 858].every((n) => !P[n].some((id) => id.startsWith('szyny-powrot'))), 'szyny kończą się na kurtynach portali');
+  assert.ok([752, 766, 780].every((n) => P[n].includes('znak-zapowiedz')) && P[792].includes('znak-ostatnia'), 'bramownice przed zwrotnicą');
   assert.ok(P[300].some((id) => id.startsWith('powrot-')), 'pasy ma co nieść'); assert.equal(LUK.elementy.filter((e) => !e.czesci.length).length, 0); assert.ok(LUK.elementy.filter((e) => e.czesci.length > 1).length > 250, 'łuk ma konstrukcję');
   for (const [id, c] of Object.entries(Z.opis.czesci)) if (c.obwod) for (const p of c.poziomy) assert.ok(p.trojkaty > 0 && p.trojkaty < 60000, `${id}: ${p.trojkaty}`);
   for (const n of STATKI_WIELKIE) assert.ok(Z.czesci.has('statek-' + n) && Z.czesci.has(`platforma-${n}-pod-prad`), n);
@@ -41,12 +42,12 @@ test('zestaw: nowe pasy stoją na całej przerwie, obwód ma komplet przęseł, 
 
 test('budżet: na całym obwodzie i na trasie z nowymi pasami żadna lista się nie przepełnia', () => {
   let tr = 0, gdzie = 0, rys = 0; for (const s of przejazd(1.5)) for (const obrot of Math.round(s / K) % 30 ? [0] : [0, Math.PI, 1.2]) { kadr(s, { obrot, czas: s / 60000 }); assert.equal(t.stan.brak, 0, `brak miejsca przy ${s}`); if (t.stan.trojkaty > tr) { tr = t.stan.trojkaty; gdzie = s; } if (trasa.sRingu(s) > 200 * K) rys = Math.max(rys, t.stan.rysunki); }
-  assert.ok(tr < 2.9e6, `najwięcej trójkątów ${tr} przy ${gdzie}`); assert.ok(rys <= 72, `rysunki ${rys}`);
+  assert.ok(tr < 3.3e6, `najwięcej trójkątów ${tr} przy ${gdzie}`); assert.ok(rys <= 72, `rysunki ${rys}`);
 });
 
 test('ruch: z kadru gry widać statki na każdym pasie, wielkie okręty z naprzeciwka i światła, a przed graczem pas się opróżnia', () => {
-  const pasy = new Set(); let ile = 0, n = 0, lamp = 0; for (let i = 0; i < 40; i++) { kadr((300 + i * 4) * K, { czas: 100 + i * 1.7, v: 60000 }); for (const p of t.rozklad.pojazdy.slice(0, t.rozklad.ilePojazdow())) if (p.widac) pasy.add(p.pas.nazwa); ile += t.stan.pojazdy; lamp += t.rozklad.LAMPY.ile; n++; }
-  assert.deepEqual([...pasy].sort(), ['dolny', 'maly', 'powrotny', 'wewnetrzny', 'zewnetrzny']); assert.ok(ile / n > 18, `średnio ${ile / n} statków w kadrze`); assert.ok(lamp / n > 25, `średnio ${lamp / n} lamp`);
+  const pasy = new Set(); let ile = 0, n = 0, lamp = 0, naj = 0; for (let i = 0; i < 40; i++) { kadr((300 + i * 4) * K, { czas: 100 + i * 1.7, v: 60000 }); for (const p of t.rozklad.pojazdy.slice(0, t.rozklad.ilePojazdow())) if (p.widac) pasy.add(p.pas.nazwa); ile += t.stan.pojazdy; lamp += t.rozklad.LAMPY.ile; naj = Math.max(naj, t.rozklad.LAMPY.ile); n++; }
+  assert.deepEqual([...pasy].sort(), ['dolny', 'maly', 'powrotny', 'wewnetrzny', 'zewnetrzny']); assert.ok(ile / n > 36, `średnio ${ile / n} statków w kadrze`); assert.ok(lamp / n > 50 && naj < 900, `średnio ${lamp / n}, najwięcej ${naj} lamp`);
   let naPasie = 0, blisko = 0; for (let i = 0; i < 60; i++) { const s = (420 + i) * K; kadr(s, { czas: 300 + i * .37, v: 60000 }); for (const p of t.rozklad.pojazdy.slice(0, t.rozklad.ilePojazdow())) if (Math.abs(p.y) < 700) { naPasie++; if (p.s - s < 14000 && p.s - s > -8000) blisko++; } } assert.ok(naPasie > 40 && blisko === 0, `na pasie gracza ${naPasie}, za blisko ${blisko}`);
   // gracz na obwodzie: cała droga wielkim pasem jest pusta, od wjazdu aż po zjazd, także gdy stanie; za nim i po puszczeniu nikt nie wyskakuje w zasięgu wzroku
   let czas = 500, widac = 0; const st = { s: S_OBWODU + 200000, v: 36000 }, wielkie = () => t.rozklad.pojazdy.slice(0, t.rozklad.ilePojazdow()).filter((p) => p.pas.wielki);

@@ -475,12 +475,14 @@ def obwod_gry(opis):
     import powrot, wiraz_bryly as WB, obwod
     A, B = szyny.X0, szyny.X1; dodatek = dict(obwod=True)
     if chce('powrot', 'szyny-powrot'):
-        ws = warstwy_z([powrot.szyny_powrotu()]); ws['bryla'] = dwustronne_porecze(ws['bryla'], B - A); W_ = szyny.Y_WEWN
-        ws['fala'] = sklej([pas_fali(przesuniete(paski('LP', szyny.CEWKI_ODKRYTE, A, B), powrot.Y_DUZY), 0), pas_fali(przesuniete(paski('W', szyny.CEWKI_ODKRYTE, A, B), powrot.Y_MALY - W_), .5), pas_fali(przesuniete(paski('W', szyny.CEWKI_ODKRYTE, A, B), powrot.Y_DOLNY - W_, powrot.Z_DOLNY), 1)])
-        for p in (1, 2):
-            g = warstwy_z([szyny_z_przekroju(p, None, 'L', A, B)])['bryla']; m = warstwy_z([szyny_z_przekroju(p, None, 'W', A, B)])['bryla']
-            ws[f'poziom{p}'] = sklej([przesuniete(g, powrot.Y_DUZY), przesuniete(m, powrot.Y_MALY - W_), przesuniete(m, powrot.Y_DOLNY - W_, powrot.Z_DOLNY)])
-        zapisz('szyny-powrot', ws, modul='szyny', odmiana='powrot', rodzaj='szyny', dlugosc=B - A, podzialka=szyny.L / szyny.CEWKI_ODKRYTE, **dodatek)
+        # cała długość i dwa końce ucięte na kurtynach portali
+        for ident_, n, (a, b) in (('szyny-powrot', 500, (A, B)), ('szyny-powrot-brama', 161, powrot.zasieg_szyn(161)), ('szyny-powrot-klif', 856, powrot.zasieg_szyn(856))):
+            ile = max(1, round(szyny.CEWKI_ODKRYTE * (b - a) / szyny.L)); W_ = szyny.Y_WEWN; ws = warstwy_z([powrot.szyny_powrotu() if n == 500 else powrot.szyny_do_kurtyny(n)]); ws['bryla'] = dwustronne_porecze(ws['bryla'], b - a)
+            ws['fala'] = sklej([pas_fali(przesuniete(paski('LP', ile, a, b), powrot.Y_DUZY), 0), pas_fali(przesuniete(paski('W', ile, a, b), powrot.Y_MALY - W_), .5), pas_fali(przesuniete(paski('W', ile, a, b), powrot.Y_DOLNY - W_, powrot.Z_DOLNY), 1)])
+            for p in (1, 2):
+                g = warstwy_z([szyny_z_przekroju(p, None, 'L', a, b)])['bryla']; m = warstwy_z([szyny_z_przekroju(p, None, 'W', a, b)])['bryla']
+                ws[f'poziom{p}'] = sklej([przesuniete(g, powrot.Y_DUZY), przesuniete(m, powrot.Y_MALY - W_), przesuniete(m, powrot.Y_DOLNY - W_, powrot.Z_DOLNY)])
+            zapisz(ident_, ws, modul='szyny', odmiana=ident_.split('-', 1)[1], rodzaj='szyny', dlugosc=b - a, podzialka=(b - a) / ile, **dodatek)
     if chce('wiraz', 'wiraz-szyna'):
         ws = {**warstwy_z([WB.szyna()]), 'fala': paski('LP', szyny.CEWKI_ODKRYTE, A, B)}; ws['bryla'] = dwustronne_porecze(ws['bryla'], B - A)
         for p in (1, 2): ws[f'poziom{p}'] = warstwy_z([szyny_z_przekroju(p, None, 'L', A, B)])['bryla']
@@ -492,11 +494,12 @@ def obwod_gry(opis):
         zapisz(id_, ws, modul=modul, odmiana=id_.split('-', 1)[1], rodzaj=r, dlugosc=szyny.L, **dr, **dodatek)
     uzyte = {}
     for n in range(BRAMA, KLIF):
-        ids = opis['przesla'][str(n)]; ids.append('szyny-powrot'); k = powrot.odmiana(n)
+        ids = opis['przesla'][str(n)]; k = powrot.odmiana(n)
+        if powrot.zasieg_szyn(n): ids.append({161: 'szyny-powrot-brama', 856: 'szyny-powrot-klif'}.get(n, 'szyny-powrot'))      # za kurtyną portalu szyn nie ma
         if k is not None: uzyte[k] = True; ids.append(f'powrot-{nazwa_pliku(k)}')
         if (z := getattr(WB, 'BRAMOWNICE', {}).get(n)): ids.append(f'znak-{nazwa_pliku(z)}')
     for k in uzyte: czesc(f'powrot-{nazwa_pliku(k)}', powrot.ODMIANY[k], 'powrot')
-    for z in sorted(set(getattr(WB, 'BRAMOWNICE', {}).values())): czesc(f'znak-{nazwa_pliku(z)}', lambda z=z: WB.bramownica(z), 'znak', 'wyroznione')
+    for z in sorted(set(getattr(WB, 'BRAMOWNICE', {}).values())): czesc(f'znak-{nazwa_pliku(z)}', lambda z=z: WB.bramownica(z == 'ostatnia'), 'znak', 'wyroznione')
     q = obwod.Obwod(baza.R_RINGU, obwod.PRZESLO_ROZJAZDU * baza.KROK); ile = round(q.dl / baza.KROK); luk = []
     for i in range(ile):
         k = WB.odmiana(i, ile); luk.append(['wiraz-szyna', *([f'wiraz-{nazwa_pliku(k)}'] if k is not None else [])])

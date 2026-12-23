@@ -29,7 +29,7 @@ def _przeslo(nazwa, ziarno, miasto, rodzaj='przeslo'):
 
 
 def _a(r): M.oranzerie(r); M.ogrod_wiszacy(r, -300, 330)
-def _b(r): M.tarasy(r); P.belweder(560.0, r); M.ogrod_wiszacy(r, -330, 170)
+def _b(r): M.tarasy(r); P.belweder(610.0, r); M.ogrod_wiszacy(r, -330, 170)
 def _c(r): Z.przystan(r); M.ogrod_wiszacy(r, -120, 400, 2)
 def _d(r): M.wieze(r); P.belweder(-300.0, r)
 

@@ -31,7 +31,14 @@ def _duzy(m, kier, pl, pod_prad):
 def zbuduj(miejsce, baza_, przesla):
     kam = baza.S.kadr[0]['oko'] if baza.S.kadr else np.zeros(3); s0 = baza.MIEJSCA[miejsce] * 1000
     blisko = [(n, x) for n, x in przesla if n < 858 and -14000 < x - kam[0] < 170000]
-    if blisko: baza.postaw(powrot.szyny_powrotu(), [(x, 0, 0) for _, x in blisko])
+    pelne_ = [x for n, x in blisko if powrot.zasieg_szyn(n) and n not in (161, 856)]
+    if pelne_: baza.postaw(powrot.szyny_powrotu(), [(x, 0, 0) for x in pelne_])
+    for n, x in blisko:
+        if n in (161, 856): baza.postaw(powrot.szyny_do_kurtyny(n), [(x, 0, 0)])
+    znaki = {}
+    for n, x in blisko:
+        if n in wiraz_bryly.BRAMOWNICE: znaki.setdefault(wiraz_bryly.BRAMOWNICE[n], []).append(x)
+    for z, xs in znaki.items(): baza.postaw(wiraz_bryly.bramownica(z == 'ostatnia'), [(x, 0, 0) for x in xs])
     wg = {}
     for n, x in blisko:
         if (k := powrot.odmiana(n)) is not None: wg.setdefault(k, []).append(x)
@@ -61,7 +68,8 @@ def zbuduj(miejsce, baza_, przesla):
     # ruch: małe pasy sznurami, wielkie okręty na pasie powrotnym
     los = np.random.default_rng(7); pl = platformy.platforma('atlas'); gotowe = {}
     xo = statki.okret(miejsce); luk = xo is None; xo = 0.0 if luk else xo
-    if luk: wiraz.postaw(pl, d, [float(ARG['u']) * 1000]); postaw_fale(d, float(ARG['u']) * 1000); xo = (math.atan2(kam[0], baza.R_RINGU + kam[1])) * baza.R_RINGU
+    u_ = float(ARG.get('u', 150)) * 1000
+    if luk: wiraz.postaw(pl, d, [u_]); postaw_fale(d, u_); xo = (math.atan2(kam[0], baza.R_RINGU + kam[1])) * baza.R_RINGU
     for y, kier, lista in ((obwod.Y_MALY, -1, [2600, 5200, 7600, 10200, 24000, 27000, 30000, 33000, 52000, 56000, 60000]), (-1550.0, 1, [1500, 6200, 11800, 16000, 27000, 41000])):
         for i, dx in enumerate(lista):
             n = ('jacht', 'liniowiec', 'jacht', 'niszczyciel', 'kurier', 'jacht', 'liniowiec', 'fregata')[i % 8]; x = xo + dx
