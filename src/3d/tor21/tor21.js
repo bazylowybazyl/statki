@@ -147,10 +147,10 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
 
   /**
    * Platforma gracza. `s` — droga; `uchwyt` 0…1; `rama` — jej poza z ramy okrętu z TEJ klatki { x, y, z, kurs, kat } względem środka ringu (scena),
-   * bez niej platforma stoi w punkcie osi; `jedzie` — czy pod okrętem świecą cewki. `gracz(null)` chowa platformę. `v` [m/s] — opcjonalnie.
+   * bez niej platforma stoi w punkcie osi; `jedzie` — czy pod okrętem świecą cewki. `gracz(null)` chowa platformę. `v` [m/s] — opcjonalnie, `pusta` — bez okrętu.
    */
-  function gracz(s, uchwyt = 1, rama = null, jedzie = true, v = null) {
-    G.jest = s !== null && Number.isFinite(s); vZadana = v; if (!G.jest) return;
+  function gracz(s, uchwyt = 1, rama = null, jedzie = true, v = null, pusta = false) {
+    G.pusta = pusta; G.jest = s !== null && Number.isFinite(s); vZadana = v; if (!G.jest) return;
     const q = rama ?? trasa.poza(s, 0, G.pod, P); G.x = q.x; G.y = q.y; G.z = q.z; G.kurs = q.kurs; G.kat = q.kat; G.s = s; G.uchwyt = uchwyt; G.jedzie = jedzie;
   }
   /** Efekt pędu (`src/gra/tor/pedToru.js`) z siłą `moc` 0…1: ładowanie cewek, ślad kopa, żar hamulców, mocniejszy zapłon jarzm. */
@@ -167,10 +167,10 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
   function wpiszCienie() {
     const A = U.cienie.a.array, B = U.cienie.b.array; let n = 0;
     const h = G.z - G.pod - Z_TORU;      // na zejściu platforma jedzie wyżej niż pasy boczne
-    if (G.jest && (G.s < trasa.sB || h < 1600)) { A[n].set(G.s - E.s0 + CG.x, CG.y, CG.dl, CG.szer); B[n++].set(CG.dol + h, CG.gora + h, 1, 0); A[n].set(G.s - E.s0, 0, CG.dlO, CG.szerO); B[n++].set(CG.dolO + h, CG.goraO + h, .97, 0); }
+    if (G.jest && (G.s < trasa.sB || h < 1600)) { A[n].set(G.s - E.s0 + CG.x, CG.y, CG.dl, CG.szer); B[n++].set(CG.dol + h, CG.gora + h, 1, 0); if (!G.pusta) { A[n].set(G.s - E.s0, 0, CG.dlO, CG.szerO); B[n++].set(CG.dolO + h, CG.goraO + h, .97, 0); } }
     // najbliższe statki: kilka wystarczy, dalej cień ma mniej niż piksel
     const ile = rozklad.najblizsze(cienie, 14000);
-    for (let i = 0; i < ile; i++) { const p = cienie[i], q = opis.statki[p.rodzaj], h = (q.hi[0] - q.lo[0]) / 2; A[n].set(p.s - E.s0, p.y, h * 1.05, Math.max(70, (q.hi[1] - q.lo[1]) / 2 + 25)); B[n++].set(-246, q.hi[2] - 10, 1, 0); }
+    for (let i = 0; i < ile; i++) { const p = cienie[i], q = opis.statki[p.rodzaj], h = (q.hi[0] - q.lo[0]) / 2, z = p.z - Z_TORU; A[n].set(p.s - E.s0, p.y, h * 1.05, Math.max(70, (q.hi[1] - q.lo[1]) / 2 + 25)); B[n++].set(z - 246, z + q.hi[2] - 10, 1, 0); }
     U.cienie.ile.value = n;
   }
 

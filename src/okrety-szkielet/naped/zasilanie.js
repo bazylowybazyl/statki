@@ -1,9 +1,9 @@
 // Zasilanie i zapłon w zegarze fizyki. Okręty gracza i NPC mają te same automaty.
 import {
-  powerAllowsEngines, powerDownShip, powerUpShip, shipPowerDown, stepShipPower, toggleShipPower
+  POWER_OFF, POWER_ON, powerAllowsEngines, powerDownShip, powerUpShip, setShipPowerState, shipPowerDown, stepShipPower, toggleShipPower
 } from '../../game/shipPower.js';
 import {
-  ENGINE_IGNITION_TUNE, ENGINE_OFF, ENGINE_SHUTDOWN, engineThrustScale,
+  ENGINE_IGNITION_TUNE, ENGINE_OFF, ENGINE_RUNNING, ENGINE_SHUTDOWN, engineIgnitionOf, engineThrustScale,
   igniteEngine, shutdownEngine, stepEngineIgnition, toggleEngine
 } from '../../game/engineIgnition.js';
 
@@ -24,6 +24,29 @@ export function ciagSilnika(ok, stery) {
   return engineThrustScale(ok);
 }
 
+/** Tarcza, broń i stery okrętu bez zasilania stają od razu. */
+function zatrzymajSystemy(sc, ok) {
+  ok.tarcza?.krok(0, false);
+  ok.walka?.ogien.fill(0);
+  ok.walka?.salwa.fill(0);
+  const s = ok.ster;
+  s.x = s.y = s.z = s.obrot = 0;
+  if (ok === sc.gracz) {
+    const sd = sc.sterDysz, lot = sc.lot;
+    sd.pion = sd.bok = sd.obrot = sd.pochyl = sd.beczka = 0;
+    lot.ciagGlowny = 0;
+    lot.hamulec = lot.dopalacz = false;
+  }
+}
+
+/** Stan zasilania od razu, bez gaszenia i rozruchu: okręt ustawiony na platformie toru (`tor.js`). */
+export function ustawZasilanie(sc, ok, wl) {
+  setShipPowerState(ok, wl ? POWER_ON : POWER_OFF);
+  const e = engineIgnitionOf(ok);
+  e.state = wl ? ENGINE_RUNNING : ENGINE_OFF; e.t = 0; e.hot = false;
+  if (!wl) zatrzymajSystemy(sc, ok);
+}
+
 /** Rozkaz strony. Brak wl = przełącznik, brak id = okręt gracza. */
 export function rozkazZasilania(sc, co, wl, id) {
   const ok = id == null ? sc.gracz : sc.okrety.find(o => o.id === id);
@@ -37,17 +60,7 @@ export function rozkazZasilania(sc, co, wl, id) {
     const zmiana = wl == null ? toggleShipPower(ok) : wl ? powerUpShip(ok) : powerDownShip(ok);
     if (!zmiana || !shipPowerDown(ok)) return zmiana;
     shutdownEngine(ok);
-    ok.tarcza?.krok(0, false);
-    ok.walka?.ogien.fill(0);
-    ok.walka?.salwa.fill(0);
-    const s = ok.ster;
-    s.x = s.y = s.z = s.obrot = 0;
-    if (ok === sc.gracz) {
-      const sd = sc.sterDysz, lot = sc.lot;
-      sd.pion = sd.bok = sd.obrot = sd.pochyl = sd.beczka = 0;
-      lot.ciagGlowny = 0;
-      lot.hamulec = lot.dopalacz = false;
-    }
+    zatrzymajSystemy(sc, ok);
   } else if (co === 'silniki' && powerAllowsEngines(ok)) {
     const zmiana = wl == null ? toggleEngine(ok) : wl ? igniteEngine(ok) : shutdownEngine(ok);
     if (!zmiana || (ok.engineIgn.state !== ENGINE_SHUTDOWN && ok.engineIgn.state !== ENGINE_OFF)) return zmiana;

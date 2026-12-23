@@ -890,7 +890,7 @@ export class ScenaSzkieletu {
     const b = performance.now();
     // AGENT (krok 2 — napęd): gracz w skoku / hipercruise'ie jest duchem (warp niewrażliwy) — bez styku jego par
     // (na platformie toru też bez styku, choć pociski w niego trafiają)
-    const duch = this.tor?.trzyma || (this.naped && this.naped.wyj.duch) ? this.gracz : null;
+    const duch = this.tor?.trzyma || this.tor?.prowadzi || (this.naped && this.naped.wyj.duch) ? this.gracz : null;
     // para pominięta (duch): ślady styku zerowane — inaczej migawka co krok wysyłałaby stare ślady, a iskry sypałyby się przez skok
     for (const p of this.pary) { if (p.A !== duch && p.B !== duch) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki); else p.styk.nSladow = 0; }
     if (this.pierscienie !== null) this.pierscienie.krok(this, duch);   // okręty w bryłach lodu

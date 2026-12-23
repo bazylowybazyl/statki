@@ -15,7 +15,9 @@ import { PLATFORMA_TORU, daneToru } from '../src/okrety-szkielet/naped/tor.js';
 import { readFileSync } from 'node:fs';
 import { KAMERA_TORU, kadrStartuToru, utworzKadrToru } from '../src/gra/tor/kadrToru.js';
 import { kadlubOkretu, wybierzPlatforme } from '../src/gra/tor/platforma.js';
-import { NAZWY_ODCINKOW, PODEJSCIE_TORU, PRZELACZNIK_TORU, PRZESLO_STARTU, nazwaOdcinka, opisJazdy, otworzPrzerwe, torWlaczony, zPodejsciemToru } from '../src/gra/tor/stanToru.js';
+import { CELE_KOLEI, opisKolei, statkow } from '../src/gra/tor/opisKolei.js';
+import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
+import { NAZWY_ODCINKOW, PODEJSCIE_STACJI, PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI, PRZELACZNIK_TORU, REPUTACJA_PROBY, klientKolei, PRZESLO_STARTU, nazwaOdcinka, opisJazdy, otworzPrzerwe, torWlaczony, zPodejsciemToru } from '../src/gra/tor/stanToru.js';
 
 const DEG = Math.PI / 180;
 function rejestr(wybor) {
@@ -58,7 +60,9 @@ for (const swiat of Object.keys(SWIATY)) {
     assert.ok(uklad.droga.korpus.przerwa, 'kadłub zna przerwę');
     assert.ok(startPrzyRingu(mapa));
     const lista = podejsciaOrbity(mapa), nowa = zPodejsciemToru(lista, uklad);
-    assert.equal(nowa.domyslna, PODEJSCIE_TORU); assert.equal(nowa.opcje.length, lista.opcje.length + 1);
+    assert.equal(nowa.domyslna, PODEJSCIE_STACJI); assert.deepEqual(nowa.opcje.slice(0, 2).map((q) => q.wartosc), [PODEJSCIE_STACJI, PODEJSCIE_TORU]); assert.equal(nowa.opcje.length, lista.opcje.length + 2);
+    const st = uklad.punkty.podejscia[PODEJSCIE_STACJI], w0 = T.poza(T.sStart, 0, 0, {}); assert.ok(Math.abs(Math.hypot(st.x - S.x, st.y - S.y) - o.r) < 1e-3 && st.z === 0);
+    assert.ok(Math.abs(Math.hypot(st.x - S.x - w0.x, st.y - S.y - w0.y) - 5200) < 30 && Math.cos(st.kurs - Math.atan2(w0.y + S.y - st.y, w0.x + S.x - st.x)) > .9999, 'przed stacją, dziobem do niej');
     assert.notEqual(nowa.poleZapisu, lista.poleZapisu, 'dawny wybór miejsca startu zostaje w zapisie');
     // dane rozkazu: same liczby, miejsce startu w układzie fizyki
     const u = { X: S.x + 1e6, Y: S.y - 2e6 }, d = structuredClone(daneToru(o, S, u)), p = T.poza(T.sStart, 0, 0, {});
@@ -67,6 +71,22 @@ for (const swiat of Object.keys(SWIATY)) {
     assert.ok(T.czasPrzejazdu() > 46 && T.czasPrzejazdu() < 52);
   });
 }
+
+test('panel stacji: treść w każdej fazie, przyciski i chowanie; klient z rodzaju okrętu i reputacji', () => {
+  const q = { okret: 'Atlas', platforma: 'platforma-atlas', wojskowy: true, czasJazdy: 49.6 }, k = { faza: null, blisko: true, wStrefie: true, przede: 5, czas: 47, droga: false, wolno: true, priorytet: false, odleglosc: 2310 };
+  const o = (z) => opisKolei({ ...k, ...z }, q), akcje = (w) => w.przyciski.map((p) => p.akcja), wiersz = (w, n) => w.wiersze.find((x) => x[0] === n)?.[1];
+  assert.equal(opisKolei(null, q), null); assert.equal(o({ blisko: false }), null); assert.ok(o({ blisko: false, faza: 'kolejka' }));
+  let w = o({}); assert.deepEqual(akcje(w), ['zamow']); assert.equal(wiersz(w, 'Cel'), CELE_KOLEI[0].nazwa); assert.equal(wiersz(w, 'Jazda'), '0:50'); assert.equal(wiersz(w, 'Kolejka'), '5 statków, ok. 0:45'); assert.match(wiersz(w, 'Priorytet'), /reputacja/);
+  assert.match(wiersz(o({ priorytet: true, przede: 0 }), 'Priorytet'), /ustępuje/); assert.equal(wiersz(opisKolei(k, { ...q, wojskowy: false }), 'Priorytet'), 'zwykły');
+  w = o({ wStrefie: false }); assert.deepEqual(akcje(w), []); assert.match(w.wskazowka, /2,3 km/); assert.deepEqual(akcje(o({ wolno: false })), []);
+  w = o({ faza: 'kolejka', przede: 3, czas: 28 }); assert.equal(w.kropki, 3); assert.equal(wiersz(w, 'Przed Tobą'), '3 statki, ok. 0:30'); assert.deepEqual(akcje(w), ['rezygnuj']);
+  for (const f of ['naprowadza', 'opada', 'wpina']) assert.deepEqual(akcje(o({ faza: f })), ['rezygnuj'], f);
+  assert.deepEqual(akcje(o({ faza: 'gotowy' })), ['rezygnuj']); assert.deepEqual(akcje(o({ faza: 'gotowy', przede: 0, droga: true })), ['jedz', 'rezygnuj']); assert.deepEqual(akcje(o({ faza: 'stoi', przede: 0, droga: true })), ['jedz', 'rezygnuj']);
+  assert.deepEqual([1, 2, 5, 12, 22, 25].map(statkow), ['1 statek', '2 statki', '5 statków', '12 statków', '22 statki', '25 statków']);
+  const K = (m, r) => klientKolei(MODELE_SZKIELETU[m].klasa, r);
+  assert.deepEqual([K('atlas', 'mala'), K('jacht-tn', 'dobra'), K('custos', 'wroga')], [{ wojskowy: 1, reputacja: 0 }, { wojskowy: 0, reputacja: 25 }, { wojskowy: 1, reputacja: -60 }]);
+  for (const p of PRZELACZNIK_REPUTACJI.opcje) assert.ok(p.wartosc in REPUTACJA_PROBY);
+});
 
 test('napisy: odcinek, prędkość i czas do miasta; poza platformą pusto', () => {
   const T = utworzTrase21(ring('Ziemia', 'wlaczony').uklad.droga.orbita), wy = {}, K = T.o.krok;

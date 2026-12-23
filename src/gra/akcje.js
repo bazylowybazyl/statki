@@ -24,6 +24,7 @@ import { AKCJE_WNETRZNOSCI } from './wnetrznosci/akcje.js';
 import { AKCJE_BOMB } from './bomby/akcje.js';
 import { AKCJE_MYSLIWCOW } from './mysliwce/akcje.js';
 import { AKCJE_PERF } from './perf/akcje.js';
+import { AKCJE_TORU } from './tor/akcje.js';
 
 /**
  * rodzaj: 'hold' — trzymanie (czyta krok), 'edge' — zbocze (raz na wciśnięcie, `akcjaZbocza`), 'tap' — STUKNIĘCIE: akcja
@@ -61,7 +62,7 @@ const AKCJE_BAZOWE = [
   { id: 'hud.ukryj', nazwa: 'HUD wł. / wył.', rodzaj: 'edge', klawisze: ['KeyH'] }
 ];
 /** Wszystkie akcje gry: powłoka + moduły kroków planu (`src/gra/moduly.js`); kolizje klawiszy pilnuje test `graNowa`. */
-export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_PLANETY, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU, ...AKCJE_PYLU, ...AKCJE_SLONCA, ...AKCJE_SWIATLA, ...AKCJE_AI, ...AKCJE_TARCZ, ...AKCJE_KADRU, ...AKCJE_WNETRZNOSCI, ...AKCJE_BOMB, ...AKCJE_MYSLIWCOW, ...AKCJE_PERF, ...AKCJE_PRZELACZNIKOW]);
+export const AKCJE_GRY = Object.freeze([...AKCJE_BAZOWE, ...AKCJE_NAPEDU, ...AKCJE_PLANETY, ...AKCJE_WALKI, ...AKCJE_INTERFEJSU, ...AKCJE_PYLU, ...AKCJE_SLONCA, ...AKCJE_SWIATLA, ...AKCJE_AI, ...AKCJE_TARCZ, ...AKCJE_KADRU, ...AKCJE_WNETRZNOSCI, ...AKCJE_BOMB, ...AKCJE_MYSLIWCOW, ...AKCJE_PERF, ...AKCJE_TORU, ...AKCJE_PRZELACZNIKOW]);
 
 export const AKCJA_GRY = Object.freeze(Object.fromEntries(AKCJE_GRY.map((a) => [a.id, a])));
 /** Układ klawiatury dla `createInput` (id → kody). */
