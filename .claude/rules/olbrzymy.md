@@ -60,13 +60,13 @@ Profil stroi się na żywo bez zmiany shadera: `__gra.wnetrze.obraz.scena.ustawP
   pokrycie i cień. Wypiekają się po ruchu kamery, po chwili i po wczytaniu mapy. Cień bliskiego czyta też dalekie, więc bliskie liczy
   się zawsze po dalekim.
 - MARSZ (`marsz.js`): w pustce promień skacze według odległości do najbliższego piętra. Gdy przestrzeli powierzchnię, cofa się na nią
-  i dalej idzie równym krokiem. Bez cofnięcia na chmurach widać poziomice. Liczy się w 35–50% boku ekranu (regulator `plynnosc.js`),
+  kilkoma próbami i dalej idzie równym krokiem. Bez tego na chmurach widać poziomice. Liczy się w 35–50% boku ekranu (regulator `plynnosc.js`),
   a promień mijający chmurę o mniej niż piksel dostaje część jej barwy, bo inaczej horyzont idzie schodkami.
 - PROMIEŃ BEZ KROKÓW kończy się w barwie dalekich chmur albo gazu, nigdy na gwiazdach. Mgła na okrętach tego nie robi: zero
   przepuszczalności wycina z kadłuba wszystko poniżej linii horyzontu.
 - JASNOŚĆ dobieraj parą zdjęć ze sceną i samą kulą (`--para`) przy niskim Słońcu, w południe i prosto z góry. Te trzy przypadki różnią
   się tym, ile szczelin widać, i dobranie tylko jednego prześwietla pozostałe.
-- PRZEJŚCIE W KULĘ: scena rozpływa się w kuli między wysokościami `globus`. Włókna i kłęby drobniejsze od mapy dochodzą dopiero przy
+- PRZEJŚCIE W KULĘ: scena rozpływa się w kuli między wysokościami `globus` (Jowisz 1800–3600 km). Niżej sama mapa jest już rozmyta. Włókna i kłęby drobniejsze od mapy dochodzą dopiero przy
   zejściu, bo na wysokości przejścia obraz ma być tym samym rysunkiem co kula.
 - OKRĘTY W CHMURACH (`okretyWGazie.js`): barwa i przepuszczalność przed kadłubem pochodzą z małej objętości 320 × 128 × 32 liczonej
   tym samym marszem. Materiały okrętów powstają raz na grę, więc scena gazu musi powstać przed pierwszą planetą z powietrzem

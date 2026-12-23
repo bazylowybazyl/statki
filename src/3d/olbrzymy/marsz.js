@@ -225,7 +225,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
       // Średnia jasność kłębów ma równać się gładkiej kuli z tą samą mapą (pomiar: `olbrzym-gra.mjs --para`). Przy niskim Słońcu
       // kłęby zasłaniają się nawzajem, w południe nie, więc wyrównanie maleje z jego wysokością.
       const wPoludnie = zm('float', smoothstep(0.35, 0.95, sz));
-      const zysk = zm('float', mix(mix(1.36, 0.93, wPoludnie), mix(1.34, 1.3, wPoludnie), zGory));
+      const zysk = zm('float', mix(mix(1.36, 0.93, wPoludnie), mix(1.2, 1.3, wPoludnie), zGory));
       // Szczeliny między kłębami są ciemniejsze także w południe, inaczej morze chmur robi się płaskie i białe.
       const szczelina = zm('float', mix(clamp(n1.r.sub(0.42).mul(0.5).add(dr.mul(0.17)).add(0.9), 0.55, 1.12), 0.97, zGory.mul(0.85)));
       const podSlonce = zm('float', faza.sub(0.62).mul(exp(wglab.mul(-1.1))).mul(0.3));
