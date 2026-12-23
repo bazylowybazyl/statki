@@ -263,6 +263,7 @@ function obrocKadlubDysze(s, b, poziomuj, dt, p, R) {
     up = udzial(sp + gp, A[0], A[1], dt); uq = udzial(sq + gq, A[2], A[3], dt); ur = udzial(sr + gr, A[4], A[5], dt);
   } else {
     // bez stabilizacji kąty zadane idą za kadłubem (włączenie stabilizacji hamuje płynnie); strzałka = pełny moment dysz wokół osi kadłuba; dziób ku dachowi to obrót wokół −Y
+    if (s.tlumObrotu > 0) { const g = Math.exp(-s.tlumObrotu * dt); wp *= g; wq *= g; wr *= g; }   // powietrze hamuje obrót
     if (cr) { const al = A[cr > 0 ? 0 : 1]; wp += cr * al * dt; up = al > 0 ? cr : 0; }
     if (cp) { const al = A[cp > 0 ? 3 : 2]; wq -= cp * al * dt; uq = al > 0 ? -cp : 0; }
     if (ck) { const al = A[ck > 0 ? 4 : 5]; wr += ck * al * dt; ur = al > 0 ? ck : 0; }

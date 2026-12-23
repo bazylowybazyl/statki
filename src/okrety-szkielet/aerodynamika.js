@@ -3,6 +3,7 @@
 // przenosi przygotujLot. Kąty w radianach, ciśnienie w Pa, strumień w W/m².
 import { falaCiala, gestoscOdczuwalna, powietrzeCiala } from '../game/planeta21/powietrzeCial.js';
 import { LOT_LOKALNY, gestoscPowietrza } from '../game/planeta21/uklad.js';
+import { oporBryly } from './oporPowietrza.js';
 import { SKRZYDLO } from './skrzydlaAtlasa.js';
 import { MAX_KAT, wyrownajKadlub } from './obrotKadluba.js';
 
@@ -83,7 +84,8 @@ export function oplyw(p, s, dt) {
   const cd = 0.078 + 1.10*gora*gora + 0.59*bok*bok + 0.55*rozwarcie*rozwarcie +
     0.058 * Math.exp(-((mach - 1.12) ** 2) / 0.112) + (a.reczny ? 0.058*cl*cl : 0);
   // Opór kwadratowy z rozwiązaniem analitycznym dla stałych ρ i Cd.
-  const ham = 1 / (1 + 0.00043 * opor * v * cd * dt);
+  const bryla = oporBryly(p);
+  const ham = 1 / (1 + (0.00043 * opor * cd + bryla) * v * dt);
   const skos = a.reczny ? -napor * 0.64 * bok : 0;
   const d = lift*gora + skos*bok;
   // Impuls poprzeczny zmienia kierunek. Renormalizacja nie pozwala,
@@ -92,7 +94,7 @@ export function oplyw(p, s, dt) {
   s.vx = (s.vx + (lift*p.ux + skos*p.lx - d*x)*dt) * k;
   s.vy = (s.vy + (lift*p.uy + skos*p.ly - d*y)*dt) * k;
   s.vz = (s.vz + (lift*p.uz + skos*p.lz - d*z)*dt) * k;
-  a.opor = napor * cd;
+  a.opor = napor * cd + bryla * v2;
   a.cd = cd; // Ten sam opór napędza rozchodzenie się kilwateru w chmurach.
   // Promień krzywizny rośnie od krawędzi natarcia do płaskiego dna.
   const promien = 32 + 185 * gora*gora;

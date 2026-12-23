@@ -35,6 +35,7 @@ import { Walka, KLASA_BRONI_TESTOWEJ } from './walka/walka.js';
 import { krokNapedu, zastosujKinematyke } from './naped/wpiecie.js';
 import { krokToru, obrotToru, zdejmijTor } from './naped/tor.js';
 import { przygotujLot, sterPionowy, zastosujLot, resetLotu } from './lotPlanetarny.js';
+import { manewryWPowietrzu } from './oporPowietrza.js';
 import { oddajStery } from './aerodynamika.js';
 import { sterujKadlubem, obrocKadlub, wyrownajKadlub, alfaWzdluz } from './obrotKadluba.js';
 import { utworzMoment, liczMoment } from './momentDysz.js';
@@ -445,6 +446,7 @@ export class ScenaSzkieletu {
     zgniot = 'pchanie', masy = 'objetosc', szkielet = 'pelny', lustro = false, zderzenia = 'sztywne', grunt = 'sztywny' } = {}) {
     // grunt i woda planety: 'ustepuje' (kadłub wbija się w teren, `osrodek/`; gra) | 'sztywny' (dawne — domyślnie w Node)
     this.trybGruntu = grunt === 'ustepuje' ? 'ustepuje' : 'sztywny';
+    this.trybOporu = 'nowy';                         // opór powietrza (`oporPowietrza.js`): 'nowy' | 'dawny'
     this.modele = modele;
     // zderzenia dużych okrętów i rozbicie o grunt: 'kruche' (`ZDERZENIA_KRUCHE`; gra) | 'sztywne' (dawne — domyślnie w Node)
     this.zderzenia = zderzenia === 'kruche' ? 'kruche' : 'sztywne';
@@ -669,6 +671,9 @@ export class ScenaSzkieletu {
   /** Grunt i woda planety: 'ustepuje' | 'sztywny' (rozkaz `grunt`, przełącznik w grze — przeżywa reset). */
   ustawGrunt(t) { return (this.trybGruntu = t === 'ustepuje' ? 'ustepuje' : 'sztywny'); }
 
+  /** Opór powietrza: 'nowy' (`oporPowietrza.js`) | 'dawny' (rozkaz `opor`, przełącznik w grze — przeżywa reset). */
+  ustawOpor(t) { return (this.trybOporu = t === 'dawny' ? 'dawny' : 'nowy'); }
+
   /** Taran okrętów: 'wgryzanie' | 'pchanie' (prawo styku wszystkich par; bez resetu). */
   ustawZgniot(t) {
     this.trybZgniotu = t === 'wgryzanie' ? 'wgryzanie' : 'pchanie';
@@ -783,6 +788,7 @@ export class ScenaSzkieletu {
       if (this.planeta21) {
         this.planeta21.kruche = this.zderzenia === 'kruche';   // rozbicie o grunt: wariant zderzeń sceny
         this.planeta21.ustepuje = this.trybGruntu === 'ustepuje';
+        this.planeta21.oporDawny = this.trybOporu === 'dawny';
         if (!this.planeta21.ustepuje && this.planeta21.osrodek) osrodekStrefy(this.planeta21);
       }
       const strefa = this.planeta21 && przygotujLot(this.planeta21, this.gracz, s, nap, this.naped?.ostatniaPodroz);
@@ -799,6 +805,7 @@ export class ScenaSzkieletu {
       s.ciag *= ciagSilnika(this.gracz, wejL);
       if (strefa?.stan.wbity && strefa.osrodek?.oparty) s.ciag *= 0.35;   // dysze zasypane ziemią albo zalane
       postawaLotu(s, this._postawaEfekt);           // tryb TARCZE: limit lotu, ciąg i obrót (dawna postawa)
+      manewryWPowietrzu(s, strefa);                 // gęste powietrze: słabsze dysze obrotu i boku, niższe tempo
       // moment dysz manewrowych (żywe dysze × ramię / bezwładność kadłuba; tryb TARCZE — moc do pola, × obrotPostawa)
       s.alfaDysz = liczMoment(this.momentDysz, this.gracz, s.spec, s.obrotPostawa);
       if (strefa) oddajStery(strefa,s,wejL);
