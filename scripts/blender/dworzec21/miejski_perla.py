@@ -2,6 +2,7 @@
 # otwarta na aleję, z perłą-zegarem w zawiasie, od niej w obie strony mniejsze muszle zachodzące na siebie jak łuski. Nad koleją alejową
 # faluje biały okap z liściastymi świetlikami. Zamiast wieży dwa płatki: kolejka przejeżdża między nimi, a one trzymają drugą perłę.
 import numpy as np
+from drobne import drzewo as _prawdziwe
 from siatka import A, PI, Bufor, _norm
 from barwy import *
 from drobne import bufor, kiosk, lawka, tarcza_zegara
@@ -60,10 +61,8 @@ def pien(b, h, r=.9, gora=3.4, n=8):
 
 @bufor
 def palma(b, i=0):
-    """Palma o wysokości 1: wygięty pień i osiem liści z obu stron."""
-    b.lamana([(0, 0, 0), (.03, .01, .4), (.10, .02, .78)], .035, .035, DREWNO, gora=(0, 1, 0)); c = A(.10, .02, .78)
-    for j in range(8):
-        a = j * PI / 4 + i; d, w = A(np.cos(a), np.sin(a), 0), A(-np.sin(a), np.cos(a), 0) * .055; p, q, r = c, c + d * .19 + A(0, 0, .07), c + d * (.36 + .03 * (j % 3)) + A(0, 0, -.09 - .03 * (j % 2)); Q = [[p - w * .3, q - w, q + w, p + w * .3], [q - w, r, r, q + w]]; m = (ZIELEN, ZIELEN_J)[(j + i) % 2]; b.kw(Q, m); b.kw([v[::-1] for v in Q], ZIELEN)
+    """Palma o wysokości 1: prawdziwe drzewo z atlasu i jego bryła zastępcza."""
+    _prawdziwe(b, 0, 0, 0, 1.0, ('palma', 'daktylowiec', 'palma')[i % 3])
 
 
 def palmy(b, P, z, h, ziarno=0):

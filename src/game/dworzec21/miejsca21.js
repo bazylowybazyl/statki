@@ -6,16 +6,20 @@
 //
 // Układ: s [m] po łuku od R01 w kierunku lotu, `bok` [m] od osi kanału (+ kosmos, − miasto), z [m] jak w grze.
 import W from './wymiary.json' with { type: 'json' };
-import { rozwiniecie21 } from '../ringStocznia/dzielnice21.js';
+import { PLAN_TN, rozwiniecie21, zgiecie21 } from '../ringStocznia/dzielnice21.js';
+import { wPrzerwie21 } from '../tor21/przerwa21.js';
 
 export const WYMIARY_DWORCA = W;
 /** Pełny skład: człon czołowy, wagony, człon czołowy [m]. */
 export const DLUGOSC_SKLADU = W.pociag.wagonow * W.pociag.wagon + 2 * W.pociag.czlo;
 
+/** Przystanek ekspresu, który dworzec zastępuje: miejsce w planie Terra Novy [m], wysokość główki szyny, odcinki estakady przez halę. */
+export const PRZYSTANEK_MIASTA = Object.freeze({ s: 17721, t: 15292.7, h: 33.2, torOd: -200, torDo: 197, dzialka: [-302, 302, -70.5, 105.5], pasKolejki: 7.6 });
+
 /**
  * `przesla` [od, do) — całkowite przęsła ringu, dwa pola na przęsło. `brzegi`: −1 miasto, +1 kosmos. `styl`: 'tn' albo 'perla' (rozrywka).
  * `wezel`: 'tor' — przesiadka na tor szybkiego ruchu. `rodzaj`: 'sciana' (w ścianie wyrwy) albo 'miejski' (w tkance miasta, przy ekspresie).
- * Dworzec miejski: `okres` — powtórzenie planu miasta z okolicy dworca `przy`, `przystanek` — numer przystanku ekspresu, który zastępuje.
+ * Dworzec miejski: `przy` — w okolicy którego dworca, `cele` — kierunki kolejki alejowej (z lotem, pod prąd).
  */
 export const DWORCE_21 = Object.freeze([
   { id: 'TN-C', nazwa: 'TERRA NOVA CENTRALNA', skrot: 'CENTRALNA', rodzaj: 'sciana', styl: 'tn', przesla: [144, 152], brzegi: [-1, 1], wezel: 'tor',
@@ -24,9 +28,9 @@ export const DWORCE_21 = Object.freeze([
     opis: 'Naprzeciw bramy G0001: pierwsze, co widać po wlocie z kosmosu. Załogi stoczni R01 i huty H02.' },
   { id: 'PN', nazwa: 'PALMA NOVA', skrot: 'PALMA NOVA', rodzaj: 'sciana', styl: 'perla', przesla: [991, 998], brzegi: [-1], wezel: 'tor',
     opis: 'Dworzec miasta rozrywki nad nawą tunelu, w której hamują platformy toru szybkiego ruchu. Dalej w kierunku lotu zaczyna się laguna.' },
-  { id: 'TN-M1', nazwa: 'TERRA NOVA MIASTO', skrot: 'MIASTO', rodzaj: 'miejski', styl: 'tn', przy: 'TN-C', przystanek: 9, wezel: null,
+  { id: 'TN-M1', nazwa: 'TERRA NOVA MIASTO', skrot: 'MIASTO', rodzaj: 'miejski', styl: 'tn', przy: 'TN-C', cele: [['BRAMA', 'KORONA', 'BULWAR KORONY'], ['CENTRALNA', 'ARKADIA', 'PORT R01']], wezel: null,
     opis: 'W środku miasta mieszkalnego, na linii ekspresu, w miejscu zwykłego przystanku.' },
-  { id: 'PN-M1', nazwa: 'PALMA NOVA WZGÓRZA', skrot: 'WZGÓRZA', rodzaj: 'miejski', styl: 'perla', przy: 'PN', przystanek: 9, wezel: null,
+  { id: 'PN-M1', nazwa: 'PALMA NOVA WZGÓRZA', skrot: 'WZGÓRZA', rodzaj: 'miejski', styl: 'perla', przy: 'PN', cele: [['LAGUNA', 'TERMINAL MANTA', 'PLAŻA'], ['PALMA NOVA', 'KLIF', 'OGRODY PERŁOWE']], wezel: null,
     opis: 'Górny dworzec miasta rozrywki, nad zielonymi wzgórzami.' }
 ]);
 
@@ -68,12 +72,18 @@ export function odmianyPola(i, n) {
   return { sciana: ['ekran', 'loggia', 'ekran', 'ekran', 'loggia', 'ekran', 'loggia', 'ekran'][j % 8], taras: j % 3 === 1 ? 'rotunda' : 'ogrody', kladka: j % 3 === 2 };
 }
 
+/**
+ * Dworzec miejski stoi w powtórzeniu planu najbliższym dworca `przy`, w którym taras miasta jest w tym miejscu płaski. `s` — środek po łuku,
+ * `bok` — od osi kanału, `z` — główka szyny. Tory kolejki mają numery i perony jak tory ściany, więc tablice i rozkład są wspólne.
+ */
 function miejski(o, d, gdzie) {
-  const u = rozwiniecie21(o), k = Math.round((gdzie.od + gdzie.do) / 2 / u.okres - .5);
-  return { ...d, okres: k, sOkresu: k * u.okres, od: k * u.okres, do: (k + 1) * u.okres, dl: u.okres, pola: [], wieze: [], tory: [] };
+  const u = rozwiniecie21(o), M = PRZYSTANEK_MIASTA, w = M.s * u.skala, k0 = Math.round(((gdzie.od + gdzie.do) / 2 - w) / u.okres); let k = k0;
+  for (let i = 0; i < 12; i++) { const q = k0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2), s = q * u.okres + w; if (zgiecie21(u, s - 400) < 1e-3 && zgiecie21(u, s + 400) < 1e-3 && !wPrzerwie21(o, s, 1500)) { k = q; break; } }
+  const s = k * u.okres + w, tory = [1, -1].map((kier, nr) => ({ nr, peron: nr + 1, poziom: 0, brzeg: -1, kier, stoi: s, bok: 0, z: 0 }));
+  return { ...d, przesla: [s / o.krok - .16, s / o.krok + .16], okres: k, s, bok: PLAN_TN.brzeg - M.t, z: PLAN_TN.poziom + M.h, od: s - 302, do: s + 302, dl: 604, pola: [], wieze: [], tory };
 }
 
-/** Wszystkie dworce orbity. Dworzec miejski dostaje numer powtórzenia planu; miejsce na planie zna dopiero obraz (przystanek ekspresu). */
+/** Wszystkie dworce orbity. */
 export function dworce21(o) {
   const lista = [];
   for (const d of DWORCE_21) lista.push(d.rodzaj === 'sciana' ? sciana(o, d) : miejski(o, d, lista.find((q) => q.id === d.przy)));
@@ -112,7 +122,7 @@ export function stanowiska21(d) {
  */
 export function punktDworca21(d, nazwa) {
   const [co, nr] = String(nazwa).split(':'), i = (+nr || 1) - 1;
-  if (d.rodzaj !== 'sciana') return null;
+  if (d.rodzaj === 'miejski') return { wejscie: { s: d.s, bok: d.bok + 80, z: d.z - 32.8 }, peron: i < 2 ? { s: d.s, bok: d.bok + (i ? 40 : 53), z: d.z + 1, tor: i, poziom: 1 } : { s: d.s, bok: d.bok + 9, z: d.z + 2.1, ekspres: true, poziom: 1 }, hala: { s: d.s, bok: d.bok - 27, z: d.z + 2.1 }, zegar: { s: d.s + 188.4, bok: d.bok + 48.6, z: d.z + 128 } }[co] ?? null;      // g rośnie w głąb miasta, bok ku kanałowi
   if (co === 'stanowisko') return stanowiska21(d)[i] ?? null;
   if (co === 'peron') { const t = d.tory[i]; return t ? { s: t.stoi, bok: t.bok + t.brzeg * 14, z: t.z + W.skrajnia.wysokoscPeronu, tor: t.nr, poziom: t.poziom + 1 } : null; }
   if (co === 'wejscie') { const p = d.pola.filter((q) => q.taras === 'rotunda')[i]; return p ? { s: p.s, bok: d.brzegi.includes(-1) ? -W.taras.g1 : W.molo.g0, z: d.brzegi.includes(-1) ? W.taras.z1 : W.molo.z } : null; }

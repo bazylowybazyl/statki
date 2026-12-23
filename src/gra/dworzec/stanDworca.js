@@ -25,7 +25,11 @@ export const PODEJSCIA_DWORCOW = Object.freeze([
   { id: 'DWORZEC-C-HALA', dworzec: 'TN-C', etykieta: 'Dworzec Centralny · wielka hala', statek: [2200, 0, 0], oko: [-650, 1905, -665], cel: [-210, 1960, -725] },
   { id: 'DWORZEC-P', dworzec: 'TN-P', etykieta: 'Dworzec Port R01 · naprzeciw bramy · W', statek: ['od', -3200, 0, 0] },
   { id: 'DWORZEC-N', dworzec: 'PN', etykieta: 'Dworzec Palma Nova · kanałem · W', statek: ['od', -3600, 0, 0] },
-  { id: 'DWORZEC-N-TARASY', dworzec: 'PN', etykieta: 'Dworzec Palma Nova · tarasy i kaskady', statek: [900, 0, 60], oko: [-2300, 600, 900], cel: [-100, -1650, -800] }
+  { id: 'DWORZEC-N-TARASY', dworzec: 'PN', etykieta: 'Dworzec Palma Nova · tarasy i kaskady', statek: [900, 0, 60], oko: [-2300, 600, 900], cel: [-100, -1650, -800] },
+  // dworce miejskie: osie od środka hali i główki szyny ekspresu, okręt wisi wysoko nad kanałem
+  { id: 'DWORZEC-M', dworzec: 'TN-M1', etykieta: 'Dworzec miejski · od alei', statek: [-1500, 9000, 2600], oko: [-430, 300, 105], cel: [30, 0, 14] },
+  { id: 'DWORZEC-M-PERON', dworzec: 'TN-M1', etykieta: 'Dworzec miejski · na peronie', statek: [-1500, 9000, 2600], oko: [-120, -30, 13], cel: [0, 6, 7] },
+  { id: 'DWORZEC-NM', dworzec: 'PN-M1', etykieta: 'Dworzec Wzgórza · od alei', statek: [-1500, 9000, 2600], oko: [-430, 300, 105], cel: [30, 0, 14] }
 ]);
 
 const DEG = 180 / Math.PI;
@@ -40,8 +44,8 @@ export function zDworcami(lista, uklad, R) {
   const o = uklad?.droga?.orbita; if (!o || !dworceWlaczone(R)) return { lista, kadry: {} };
   const D = new Map(dworce21(o).map((d) => [d.id, d])), kadry = {}, opcje = [];
   for (const p of PODEJSCIA_DWORCOW) {
-    const d = D.get(p.dworzec); if (!d || d.rodzaj !== 'sciana') continue; const s0 = (d.od + d.do) / 2, [a, bok, z] = p.statek[0] === 'od' ? [d.od - s0 + p.statek[1], p.statek[2], p.statek[3]] : p.statek;
-    uklad.punkty.podejscia[p.id] = punktOrbity21(uklad.srodekRingu, o, s0 + a, bok, z); opcje.push({ wartosc: p.id, etykieta: p.etykieta, krotko: 'dworzec' });
+    const d = D.get(p.dworzec); if (!d) continue; const m = d.rodzaj === 'miejski', s0 = (d.od + d.do) / 2, [a, bok, z] = p.statek[0] === 'od' ? [d.od - s0 + p.statek[1], p.statek[2], p.statek[3]] : p.statek;
+    uklad.punkty.podejscia[p.id] = punktOrbity21(uklad.srodekRingu, o, s0 + a, bok + (m ? d.bok : 0), z + (m ? d.z : 0)); opcje.push({ wartosc: p.id, etykieta: p.etykieta, krotko: 'dworzec' });
     if (p.oko) kadry[p.id] = kadrOka(p.oko.map((v, k) => v - [a, bok, z][k]), p.cel.map((v, k) => v - [a, bok, z][k]));
   }
   return { lista: { ...lista, opcje: [...lista.opcje, ...opcje] }, kadry };

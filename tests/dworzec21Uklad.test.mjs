@@ -48,7 +48,7 @@ for (const [nazwa, o] of Object.entries(RINGI)) {
 }
 
 test('tory zostają poza torem lotu, a pociąg mieści się w skrajni', () => {
-  for (const d of dworce21(RINGI.Ziemia)) for (const t of d.tory) { assert.ok(Math.abs(t.bok) - W.pociag.szerokosc / 2 > 1100); assert.ok(W.pociag.szerokosc + 6 < W.skrajnia.tor); }
+  for (const d of dworce21(RINGI.Ziemia).filter((q) => q.rodzaj === 'sciana')) for (const t of d.tory) { assert.ok(Math.abs(t.bok) - W.pociag.szerokosc / 2 > 1100); assert.ok(W.pociag.szerokosc + 6 < W.skrajnia.tor); }
 });
 
 test('kurs: ciągła droga i prędkość, postój z drzwiami, hamowanie bez szarpnięć', () => {
@@ -77,7 +77,7 @@ test('pociąg wjeżdża i wyjeżdża przez skrajną wieżę: pojawia się i znik
 });
 
 test('miejsce postoju mieści skład między wieżami', () => {
-  for (const d of dworce21(RINGI.Ziemia)) for (const t of d.tory) assert.ok(t.stoi - DLUGOSC_SKLADU / 2 > d.od + 150 && t.stoi + DLUGOSC_SKLADU / 2 < d.do - 150);
+  for (const d of dworce21(RINGI.Ziemia).filter((q) => q.rodzaj === 'sciana')) for (const t of d.tory) assert.ok(t.stoi - DLUGOSC_SKLADU / 2 > d.od + 150 && t.stoi + DLUGOSC_SKLADU / 2 < d.do - 150);
 });
 
 test('zegar liczy z czasu gry, a wskazówki zgadzają się z godziną', () => {

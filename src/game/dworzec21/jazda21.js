@@ -59,6 +59,7 @@ const CELE = (() => {
 })();
 /** Cel kursu: im dalszy, tym rzadszy. Zależy tylko od dworca, toru i numeru kursu. */
 export function celKursu(d, tor, kurs) {
+  if (d.cele) { const c = d.cele[tor.kier > 0 ? 0 : 1]; return c[Math.floor(los(kurs + 5000, tor.nr) * c.length) % c.length]; }
   const sr = (d.przesla[0] + d.przesla[1]) / 2, w = CELE.filter((c) => c.id !== d.id && Math.sign(c.przeslo - sr) === tor.kier).sort((a, b) => Math.abs(a.przeslo - sr) - Math.abs(b.przeslo - sr));
   if (!w.length) return 'DOOKOŁA RINGU';      // w tę stronę nie ma już miast: kurs okrężny
   return w[Math.floor(los(kurs + 5000, tor.nr) ** 1.3 * w.length) % w.length].nazwa;

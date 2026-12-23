@@ -67,17 +67,17 @@ export function materialTablic({ U, tekstura }) {
     return E.poz.add(E.N.mul(length(E.poz.sub(U.oko)).mul(.0011).add(.05)));
   })();
   mat.colorNode = Fn(() => {
-    const u = vU.x, v = vU.y, h = max(vU.z, 1).toVar(), px = max(fwidth(u), .001).toVar(), odl = length(pozycjaWzglOka()).toVar(), kod = floor(vI.w.add(.5)).toVar(), tor0 = floor(kod.div(8)).toVar(), ekran = kod.sub(tor0.mul(8)).toVar(), w = PLANSZA.w, hh = PLANSZA.h, uv = vec2(0).toVar(), jest = float(0).toVar();
-    const z = vP.z, hala = step(-700, z).mul(step(h, 60)).toVar(), poziom = step(-2000, z).add(step(-1560, z)).toVar();
+    const u = vU.x, v = vU.y, h = max(vU.z, 1).toVar(), px = max(fwidth(u), .001).toVar(), odl = length(pozycjaWzglOka()).toVar(), kod0 = floor(vI.w.add(.5)).toVar(), miejski = step(999, kod0).toVar(), kod = kod0.sub(miejski.mul(1000)).toVar(), tor0 = floor(kod.div(8)).toVar(), ekran = kod.sub(tor0.mul(8)).toVar(), w = PLANSZA.w, hh = PLANSZA.h, uv = vec2(0).toVar(), jest = float(0).toVar();
+    const z = vP.z, hala = step(-700, z).mul(step(h, 60)).mul(miejski.oneMinus()).toVar(), poziom = step(-2000, z).add(step(-1560, z)).toVar();
     If(h.greaterThan(60), () => { const a = u.div(h.mul(w / PLANSZA.ekran)).add(.5); uv.assign(vec2(a, ekran.add(clamp(v.oneMinus(), .004, .996)).mul(PLANSZA.ekran / hh))); jest.assign(step(0, a).mul(step(a, 1))); }).Else(() => {
       // na ścianie pasek wraca co ćwierć arkady, na kładce hali każdy tor ma swój
-      const okres = mix(float(118.2475), 106, hala), x = mix(u, vP.y.sub(W.hala.tory[0]), hala).div(okres).toVar(), cz = floor(x.add(.5)).toVar(), c = x.sub(cz).mul(okres).mul(mix(float(1), step(0, vU.w).mul(2).sub(1), hala)).toVar();
-      const a = c.div(h.mul(w / PLANSZA.kolumn / PLANSZA.pasek)).add(.5).toVar(), tor = min(tor0.add(select(hala.greaterThan(.5), clamp(cz, 0, 7), poziom.mul(3))), PLANSZA.paskow - 1).toVar(), kol = mod(tor, PLANSZA.kolumn), rz = floor(tor.div(PLANSZA.kolumn));
+      const okres = mix(mix(float(118.2475), 106, hala), h.mul(w / PLANSZA.kolumn / PLANSZA.pasek * 1.35), miejski).toVar(), x = mix(u, vP.y.sub(W.hala.tory[0]), hala).div(okres).toVar(), cz = floor(x.add(.5)).toVar(), c = x.sub(cz).mul(okres).mul(mix(float(1), step(0, vU.w).mul(2).sub(1), hala)).toVar();
+      const a = c.div(h.mul(w / PLANSZA.kolumn / PLANSZA.pasek)).add(.5).toVar(), tor = min(tor0.add(select(miejski.greaterThan(.5), mod(cz.add(64), 2), select(hala.greaterThan(.5), clamp(cz, 0, 7), poziom.mul(3)))), PLANSZA.paskow - 1).toVar(), kol = mod(tor, PLANSZA.kolumn), rz = floor(tor.div(PLANSZA.kolumn));
       uv.assign(vec2(kol.add(clamp(a, .004, .996)).div(PLANSZA.kolumn), rz.add(clamp(v.oneMinus(), .02, .98)).mul(PLANSZA.pasek).add(PLANSZA.ekran * PLANSZA.ekranow).div(hh))); jest.assign(step(0, a).mul(step(a, 1)));
     });
     // poziom mipmapy z metrów na piksel: UV skacze między paskami i pochodna z UV robiłaby kreski
     const naMetr = select(h.greaterThan(60), float(PLANSZA.ekran), float(PLANSZA.pasek)).div(h), poz = max(px.mul(naMetr).log2(), 0).toVar(), k = t.sample(uv).level(min(poz, 6)).rgb.toVar(), daleko = smoothstep(12000, 30000, odl);
-    const tlo = vec3(.0009, .003, .0075), brzeg = step(abs(v.sub(.5)), .5).mul(smoothstep(.055, .035, min(v, v.oneMinus()))).mul(step(h, 60));
+    const tlo = vec3(.0009, .003, .0075), brzeg = step(abs(v.sub(.5)), .5).mul(smoothstep(.055, .035, min(v, v.oneMinus()))).mul(step(h, 60)).mul(miejski.mul(-.6).add(1));
     const swieci = mix(tlo, k, jest).mul(1.7).add(vec3(.03, .42, .46).mul(brzeg).mul(.55)).toVar();
     return vec4(mix(swieci, vec3(.045, .036, .024), daleko.mul(.6)), 1);
   })();

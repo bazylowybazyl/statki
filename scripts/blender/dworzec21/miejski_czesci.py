@@ -2,7 +2,7 @@
 import numpy as np
 from siatka import A, PI, Bufor
 from barwy import *
-from drobne import bufor
+from drobne import bufor, drzewo as _prawdziwe
 from sciana import gwiazda
 
 
@@ -147,13 +147,12 @@ def stopnie(b, x0, x1, g0, g1, z0, z1, n, m=(KAMIEN_J, POSADZKA), boki=None):
 
 @bufor
 def drzewo(b, i=0):
-    """Drzewo placu o wysokości 1 (skaluje się w `wstaw`): pień i dwie albo trzy kule korony."""
-    r = np.random.default_rng(i); b.toczenie((0, 0, 0), [(.030, 0), (.018, .5)], DREWNO, 3)
-    for j in range(3): a = j * 2.3 + i; q = .13 * (j > 0); kulka(b, q * np.cos(a), q * np.sin(a), .52 + .15 * j, r.uniform(.21, .28) * (1 - .12 * j), (ZIELEN, ZIELEN_J)[(i + j) % 2], 6, 3)
+    """Drzewo placu o wysokości 1 (skaluje się w `wstaw`): miejsce prawdziwego drzewa z atlasu i jego bryła zastępcza."""
+    _prawdziwe(b, 0, 0, 0, 1.0, ('lipa', 'platan', 'kwitnace', 'dab')[i % 4])
 
 
 @bufor
-def drzewko(b, i=0): kulka(b, 0, 0, .60, .34, (ZIELEN, ZIELEN_J)[i % 2], 5, 2)
+def drzewko(b, i=0): _prawdziwe(b, 0, 0, 0, 1.0, ('krzew', 'cyprys')[i % 2])
 
 
 def zielen(b, P, z, h, ziarno=0, proste=False):

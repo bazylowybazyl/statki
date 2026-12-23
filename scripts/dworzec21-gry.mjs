@@ -17,7 +17,7 @@ import { czytajSurowe, drzewo, gotowe, pudlo, spawaj, uporzadkuj, zapiszGlb } fr
 const KORZEN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), SUROWE = path.join(KORZEN, '.tmp/dworzec21/surowe'), ZESTAW = path.join(KORZEN, 'assets/terra-nova/dworzec21');
 const PROMIENI = 30, SWIECI = .55, moc = (k) => (k < .77 ? .64 : k < .98 ? 1.89 : 2.94), lum = (r, g, b) => r * .2126 + g * .7152 + b * .0722;
 /** Zasięg zacienienia [m]: na ścianie dworca liczy się cała kondygnacja, na pociągu i meblach sam szczegół. */
-const ZASIEG = { wagon: 14, czlo: 14, kolejka: 8, meble: 40, 'hala-meble': 24 };
+const ZASIEG = { wagon: 14, czlo: 14, kolejka: 8, meble: 40, 'hala-meble': 24, miejski: 30, 'miejski-tor': 20 };
 const KIER = Array.from({ length: PROMIENI }, (_, i) => { const r = Math.sqrt((i + .5) / PROMIENI), a = i * 2.399963; return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)]; });
 
 /** Zacienienie i łuna w narożnikach warstwy `w`; promienie trafiają w `cale`. → { ao, luna } na narożnik. */

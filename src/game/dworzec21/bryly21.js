@@ -4,13 +4,14 @@
 // miasta gra obraca go o 180°, więc x biegnie pod prąd. Części końcowe mają dlatego dwie wersje: zwykłą (rośnie ku +x) i lustrzaną `-l`.
 import { DLUGOSC_SKLADU, WYMIARY_DWORCA as W } from './miejsca21.js';
 import { PAS_LUDZI, POLE_X, SCHODY } from './tlum21.js';
+import MIEJSKI from './miejski.json' with { type: 'json' };
 
 const GALERIA = 58.5, G_SCHODOW = 1500, G_PLACU = 1954;
 
-/** Moduły stałe: [{ czesc, s, brzeg }]. Dworzec w ścianie; miejski ma własny model i miejsce na planie miasta. */
+/** Moduły stałe: [{ czesc, s, brzeg }]. Dworzec miejski to jeden budynek, tor ekspresu przez halę i dwie połowy linii kolejki. */
 export function bryly21(d) {
   const w = [], P = d.styl === 'perla' ? 'perla-' : '', dodaj = (czesc, s, brzeg) => w.push({ czesc, s, brzeg });
-  if (d.rodzaj !== 'sciana') return w;
+  if (d.rodzaj === 'miejski') return ['miejski-' + d.styl, 'miejski-tor', `miejski-linia-${d.styl}-a`, `miejski-linia-${d.styl}-b`].map((czesc) => ({ czesc, s: d.s, brzeg: -1 }));
   for (const p of d.pola) for (const b of d.brzegi) {
     dodaj(P + 'sciana-' + p.sciana, p.s, b); dodaj(P + 'meble', p.s, b);
     if (b > 0) { dodaj(p.kladka ? 'hala-kladka' : 'hala', p.s, b); dodaj('hala-meble', p.s, b); dodaj('molo', p.s, b); dodaj('plyta', p.s, b); } else dodaj(P + 'taras-' + p.taras, p.s, b);
@@ -27,7 +28,7 @@ export function bryly21(d) {
  * `tor` — numer toru, na który czekają podróżni, gdy skład staje przy tym polu, inaczej −1. `lampa` i `slonce` — ile światła dochodzi pod dach.
  */
 export function pasy21(d) {
-  const w = [], K = W.kondygnacje, per = W.skrajnia.wysokoscPeronu; if (d.rodzaj !== 'sciana') return w;
+  const w = [], K = W.kondygnacje, per = W.skrajnia.wysokoscPeronu; if (d.rodzaj === 'miejski') return pasyMiejskie(d);
   const dodaj = (p, brzeg, z, rodzaj, yA, yB, o = {}) => {
     const q = { s: p.s, brzeg, z, rodzaj, yA, yB, xS: 0, xP: POLE_X / 2, gestosc: 1, tor: -1, lampa: .8, slonce: 0, ...o };
     if (rodzaj === PAS_LUDZI.peron) {      // część peronu, przy której naprawdę stoi skład
@@ -54,6 +55,13 @@ export function pasy21(d) {
     }
   }
   return w;
+}
+
+/** Perony i plac dworca miejskiego. Osie modelu są odbite względem planu miasta, dlatego x zmienia znak. */
+function pasyMiejskie(d) {
+  const w = [], dodaj = (x0, x1, yA, yB, z, gestosc, o) => w.push({ s: d.s, brzeg: -1, z: d.z + z, rodzaj: PAS_LUDZI.plac, yA, yB, xS: -(x0 + x1) / 2, xP: (x1 - x0) / 2, gestosc, tor: -1, lampa: .45, slonce: .8, ...o });
+  for (const p of MIEJSKI.perony) dodaj(p.x0, p.x1, p.g0, p.g1, p.z, p.tor ? .42 : .85); const { x, g0, g1, grunt } = MIEJSKI.dzialka;
+  dodaj(-x, x, 64, g1 - 4, grunt + .5, .75, { lampa: .10, slonce: 1 }); dodaj(-x, x, g0 - 6, g0 + 2, grunt + .3, .5, { lampa: .16, slonce: 1 }); for (const s of [-1, 1]) dodaj(s < 0 ? -x : 172, s < 0 ? -172 : x, g0 + 10, 60, grunt + .4, .6, { lampa: .10, slonce: 1 }); return w;
 }
 
 // ── Statki przy molu ──

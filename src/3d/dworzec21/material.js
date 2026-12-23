@@ -4,7 +4,7 @@
 //
 // Egzemplarz (12 liczb, `POLA`): dw0 = x, y, z względem początku siatki i kąt; dw1 = progi poziomu blisko i daleko [m], rodzaj + 8 · warstwa
 // mapy cienia (`WARSTW` — bez mapy), jasność własnych świateł; dw2 = położenie w osiach dworca (wzdłuż od środka, w poprzek, w górę) i obrót
-// względem tych osi. Mapę ma tylko najbliższy dworzec: sąsiedni stoi setki kilometrów dalej i bierze cień wypieczony w wierzchołkach.
+// względem tych osi; przy warstwie `NACHYLENIE` dw2.x to kąt wzniosu [rad] (kolejka na rampie). Mapę ma tylko najbliższy dworzec: sąsiedni stoi setki kilometrów dalej i bierze cień wypieczony w wierzchołkach.
 // Słownik kodów w alfie barwy: jak w `materialTarasow` (przęsła) i `materialToru`; 0,35 mają tylko statki.
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, clamp, cos, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, max, min, mix, normalize, positionGeometry, pow, renderGroup, screenCoordinate, select, sin, step, texture, uniform, uniformArray, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
@@ -16,7 +16,7 @@ import { RODZAJE_SZKLA } from '../szklo/rodzaje.js';
 import { szkloTSL, ustawMieszanieSzkla } from '../szklo/szkloTSL.js';
 import { MAPA } from './cien.js';
 
-export const POLA = 12, RODZAJ = Object.freeze({ budowla: 0, pociag: 1, statek: 2 }), WARSTW = 2;
+export const POLA = 12, RODZAJ = Object.freeze({ budowla: 0, pociag: 1, statek: 2 }), WARSTW = 2, NACHYLENIE = WARSTW + 1;
 /** Barwa łuny lamp i oświetlonych wnętrz na kamieniu. */
 export const LUNA = [1, .70, .40];
 /** Szerokość pasa progu poziomu (ułamek odległości): w nim piksele dzielą się między dwie postacie. */
@@ -27,7 +27,7 @@ export const smoothstep = (a, b, x) => { const t = clamp(float(x).sub(a).div(flo
 export const wspolny = (v, n) => uniform(v).setName(n).setGroup(renderGroup);
 export function uniformyDworca() {
   const w = (n, nazwa) => uniformArray(Array.from({ length: n }, () => new THREE.Vector4())).setName(nazwa);
-  return { cien: w((WARSTW + 1) * 3, 'dwCien'), jestCien: wspolny(0, 'dwJestCien'), krzywizna: wspolny(1 / 6e6, 'dwKrzywizna'), noc: wspolny(1, 'dwLampy'), czas: wspolny(0, 'dwCzas') };
+  return { cien: w((WARSTW + 2) * 3, 'dwCien'), jestCien: wspolny(0, 'dwJestCien'), krzywizna: wspolny(1 / 6e6, 'dwKrzywizna'), noc: wspolny(1, 'dwLampy'), czas: wspolny(0, 'dwCzas') };
 }
 /** Baza mapy cienia warstwy `nr` do uniformów: kolumna i skok głębi na okres, wiersz, kierunek ku Słońcu. */
 export function wpiszBaze(U, nr, B) {
@@ -53,7 +53,8 @@ const los2 = (p) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
 const szum = (p) => { const i = floor(p), f = fract(p), u = f.mul(f).mul(float(3).sub(f.mul(2))); return mix(mix(los2(i), los2(i.add(vec2(1, 0))), u.x), mix(los2(i.add(vec2(0, 1))), los2(i.add(vec2(1, 1))), u.x), u.y); };
 
 /** Wierzchołek egzemplarza: → { poz (grupa), N (scena), m (osie dworca) }. */
-export function ustawEgzemplarz(U, q, n, t0, t2) {
+export function ustawEgzemplarz(U, q0, n0, t0, t2, wznios = null) {
+  let q = q0, n = n0; if (wznios) { const c = cos(wznios).toVar(), s = sin(wznios).toVar(); q = vec3(q0.x.mul(c).sub(q0.z.mul(s)), q0.y, q0.x.mul(s).add(q0.z.mul(c))).toVar(); n = vec3(n0.x.mul(c).sub(n0.z.mul(s)), n0.y, n0.x.mul(s).add(n0.z.mul(c))).toVar(); }
   const c = cos(t0.w), s = sin(t0.w), cl = cos(t2.w), sl = sin(t2.w), p = vec3(q.x.mul(q.y.mul(cl).mul(U.krzywizna).add(1)), q.yz).toVar();      // dalej od osi ringu łuk jest dłuższy: moduły stykają się bez szpar
   return { poz: vec3(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c)), p.z).add(t0.xyz), N: vec3(n.x.mul(c).sub(n.y.mul(s)), n.x.mul(s).add(n.y.mul(c)), n.z),
     m: vec3(p.x.mul(cl).sub(p.y.mul(sl)).add(t2.x), p.x.mul(sl).add(p.y.mul(cl)).add(t2.y), p.z.add(t2.z)), nl: vec3(n.x.mul(cl).sub(n.y.mul(sl)), n.x.mul(sl).add(n.y.mul(cl)), n.z) };
@@ -71,7 +72,7 @@ export function materialDworca({ U, slonce, mapaCienia, maska = false, dal = fal
   const mat = new THREE.MeshBasicNodeMaterial(), wspolne = swiatloRingu(), sl = slonceZMapy(U, mapaCienia); mat.name = nazwa;
   const vP = varyingProperty('vec3', 'vDwP'), vM = varyingProperty('vec3', 'vDwM'), vN = varyingProperty('vec4', 'vDwN'), vNl = varyingProperty('vec3', 'vDwNl'), vNs = varyingProperty('vec3', 'vDwNs'), vK = varyingProperty('vec4', 'vDwK'), vI = varyingProperty('vec4', 'vDwI'), vC = varyingProperty('float', 'vDwC');
   mat.positionNode = Fn(() => {
-    const t0 = attribute('dw0', 'vec4'), t1 = attribute('dw1', 'vec4'), t2 = attribute('dw2', 'vec4'), n4 = attribute('norm4', 'vec4'), W = ustawEgzemplarz(U, positionGeometry, n4.xyz, t0, t2); if (dal) vC.assign(attribute('slon', 'float'));
+    const t0 = attribute('dw0', 'vec4'), t1 = attribute('dw1', 'vec4'), t2 = attribute('dw2', 'vec4'), n4 = attribute('norm4', 'vec4'), W = ustawEgzemplarz(U, positionGeometry, n4.xyz, t0, t2, dal ? null : t2.x.mul(step(NACHYLENIE * 8 - .5, t1.z)).toVar()); if (dal) vC.assign(attribute('slon', 'float'));
     vP.assign(positionGeometry); vN.assign(vec4(n4.xyz, max(n4.w, 0).mul(4))); vNl.assign(W.nl); vNs.assign(W.N); vM.assign(W.m); vK.assign(attribute('kolor', 'vec4')); vI.assign(t1); return W.poz;
   })();
   mat.colorNode = Fn(() => {
