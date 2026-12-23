@@ -23,7 +23,8 @@ const id = Object.keys(PLANETY_LOTU).find(k => tryb in PLANETY_LOTU[k].tryby);
 const KADRY_CIAL = { jupiter: {
   kula: { E: -46.5, N: -15.4, wys: 141, kat: 0, az: 0, pole: 3.4e7 },
   daleko: { E: -46.5, N: -15.4, wys: 141, kat: 0, az: 0, pole: 4.2e6 },
-  przejscie: { E: -46.5, N: -15.4, wys: 141, kat: 0, az: 0, pole: 1.3e6 },
+  przejscie: { E: -46.5, N: -15.4, wys: 141, kat: 0, az: 0, pole: 2.3e6 },
+  zTysiaca: { E: -46.5, N: -15.4, wys: 141, kat: 0, az: 0, pole: 1.3e6 },
   podPrzejsciem: { E: -46.5, N: -15.4, wys: 141, kat: 0, az: 0, pole: 7e5 },
   plama: { E: -47.6, N: -14, wys: 141, kat: 58, az: 180, pole: 4e5 },
   orbita: { E: -46.5, N: -15.4, wys: 141, kat: 60, az: 180, pole: 3200 },

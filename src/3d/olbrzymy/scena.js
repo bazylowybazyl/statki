@@ -120,6 +120,7 @@ export function scenaOlbrzymow(core) {
         renderer.compute(czynna.jadro);
         renderer.compute(okno.swiatlo);
       }
+      if (u.oko.value > 900) okno.osie[0].Z.value.w = 1e-9;   // wysoko bliskie okno stoi, a pasy płyną: czytamy samo dalekie
       const e = renderer.getDrawingBufferSize(u.ekranPx.value), w = Math.ceil(e.x * UDZIAL), hh = Math.ceil(e.y * UDZIAL);
       if (wynik.image.width !== w || wynik.image.height !== hh) { wynik.setSize(w, hh); wynik.needsUpdate = true; }
       pelne.value.set(w, hh, 0);
@@ -174,7 +175,7 @@ export function scenaOlbrzymow(core) {
     u.slonce.value.set(u.E.value.dot(sun), u.N.value.dot(sun), u.Z.value.dot(sun));
     okno.slonce.value.copy(sun);
     // Drobne włókna dochodzą dopiero przy zejściu: na wysokości przejścia obraz ma być tym samym rysunkiem co kula.
-    okno.warp.value = 1 - Math.min(1, Math.max(0, (h - 250000) / 650000));
+    okno.warp.value = 1 - Math.min(1, Math.max(0, (h - 400000) / 2000000));
     u.rzut.value.copy(kamera.projectionMatrixInverse);
     u.widok.value.copy(kamera.matrixWorld);
     u.piksel.value = 2 / (kamera.projectionMatrix.elements[5] * Math.max(1, u.buforPx.value.y));

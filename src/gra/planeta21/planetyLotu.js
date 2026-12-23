@@ -96,7 +96,7 @@ export const PLANETY_LOTU = {
     slonce: [32, 1],
     duzy: true,
     // Chmury mają kilkadziesiąt kilometrów wysokości, więc ich rzeźbę i cienie widać z dużo wyżej niż grunt planet skalistych.
-    globus: [900000, 1900000],
+    globus: [1800000, 3600000],
     pole: async () => olbrzym('jupiter', (await import('../../game/olbrzymy/profile/jowisz.js')).PROFIL_JOWISZA),
     opis: async () => olbrzym('jupiter', (await import('../../game/olbrzymy/profile/jowisz.js')).PROFIL_JOWISZA)
   }
