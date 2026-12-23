@@ -510,12 +510,13 @@ def obwod_gry(opis):
         ws = warstwy_z([lacznice.szyna()]); W_ = szyny.Y_WEWN; ws['fala'] = pas_fali(przesuniete(paski('W', szyny.CEWKI_ODKRYTE, A, B), -W_), 1)
         for p in (1, 2): ws[f'poziom{p}'] = przesuniete(warstwy_z([szyny_z_przekroju(p, None, 'W', A, B)])['bryla'], -W_)
         zapisz('lacznica-szyna', ws, modul='szyny', odmiana='lacznica', rodzaj='szyny', dlugosc=B - A, podzialka=szyny.L / szyny.CEWKI_ODKRYTE, **dodatek)
+    strona = lambda k: nazwa_pliku(k.replace('-', ' przed ').replace('+', ' za '))      # „liny-3” i „liny+3” to dwie różne części
     N_ = lacznice.RAMIE_PRZESEL; opis['obwod']['lacznice'] = []
     for c in lacznice.LACZNICE:
         klucze = [LB.odmiana(c, k) if LB else None for k in range(-N_, N_ + 1)]
-        opis['obwod']['lacznice'].append(dict(srodek=c, przesla=[['lacznica-szyna', *([f'lacznica-{nazwa_pliku(k)}'] if k is not None else [])] for k in klucze]))
+        opis['obwod']['lacznice'].append(dict(srodek=c, przesla=[['lacznica-szyna', *([f'lacznica-{strona(k)}'] if k is not None else [])] for k in klucze]))
     if LB:
-        for k in LB.ODMIANY: czesc(f'lacznica-{nazwa_pliku(k)}', LB.ODMIANY[k], 'lacznica')
+        for k in LB.ODMIANY: czesc(f'lacznica-{strona(k)}', LB.ODMIANY[k], 'lacznica')
     if hasattr(WB, 'slup'): czesc('zjazd-slup', WB.slup, 'zjazd', 'rampa'); opis['obwod']['podpora'] = dict(czesc='zjazd-slup', gora=735, dol=-1000, najnizszy=150)
 
 
