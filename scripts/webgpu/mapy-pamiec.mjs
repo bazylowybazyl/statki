@@ -87,7 +87,7 @@ const zywe = () => js(`const g = {}; let T = 0, B = 0;
 
 /** Różnica dwóch zrzutów w środkowym kwadracie (tarcza ciała): największa na kanał, średnia i odsetek pikseli różnych o więcej niż 2 / 255. */
 function roznica(a, b) {
-  const A = readPng(join(out, a + '.png')), B = readPng(join(out, b + '.png')), bok = Math.round(A.height * 0.3), x0 = (A.width - bok) >> 1, y0 = Math.round(A.height * 0.42) - (bok >> 1);
+  const A = readPng(join(out, a + '.png')), B = readPng(join(out, b + '.png')), bok = Math.round(A.height * 0.3), x0 = (A.width - bok) >> 1, y0 = (A.height - bok) >> 1;
   let max = 0, ile = 0, suma = 0;
   for (let y = y0; y < y0 + bok; y++) for (let x = x0; x < x0 + bok; x++) {
     const i = (y * A.width + x) * 4, m = Math.max(Math.abs(A.data[i] - B.data[i]), Math.abs(A.data[i + 1] - B.data[i + 1]), Math.abs(A.data[i + 2] - B.data[i + 2]));
@@ -96,15 +96,27 @@ function roznica(a, b) {
   return { max, srednia: +(suma / bok / bok).toFixed(4), pct: +(100 * ile / bok / bok).toFixed(3) };
 }
 
-/** Okręt nad ciałem `id`, `d` promieni od środka, od strony Słońca z odchyleniem, kamera patrzy na ciało. */
+/**
+ * Okręt `d` promieni od środka ciała `id`, kamera patrzy na jego środek. Planety stoją ciasno, więc miejsce wybiera się tak, żeby nic nie
+ * zasłaniało tarczy i żeby okręt nie wypadł przy innym ciele. Zaczyna od strony Słońca, potem obraca się i podnosi nad płaszczyznę.
+ */
 async function staw(id, d) {
-  const kule = raport.kule ??= await js('return h.kule()'), k = kule.find((c) => c.id === id), s = kule.find((c) => c.id === 'sun');
-  let x = s.x - k.x, y = -(s.y - k.y);
-  const l = Math.hypot(x, y), c = Math.cos(0.7), q = Math.sin(0.7);
-  [x, y] = [(x * c - y * q) / l * d * k.R, (x * q + y * c) / l * d * k.R];
-  await js(`h.ustaw({pauza:false}); await h.ustawGracza('${id}',${x},${y},0,0); await h.runFrames(8); h.ustaw({pauza:true});
-    const k=h.kule().find(c=>c.id==='${id}'), p=h.stats().kamera.cel, az=Math.atan2(k.x-p[0],-k.y-p[1])*180/Math.PI;
-    h.kamera({tryb:'wolna',az:-az,kat:86,przes:[0,0,0],zoom:innerHeight/6000}); await h.runFrames(6);`);
+  const kule = raport.kule ??= await js('return h.kule()'), k = kule.find((c) => c.id === id), s = kule.find((c) => c.id === 'sun'), kat0 = Math.atan2(k.y - s.y, s.x - k.x);
+  let naj = null;
+  for (const w of [0, 0.5, 0.9]) for (const o of [0.7, -0.7, 1.1, -1.1, 0.3, -0.3]) {
+    const p = [Math.cos(kat0 + o) * Math.cos(w) * d * k.R, Math.sin(kat0 + o) * Math.cos(w) * d * k.R, Math.sin(w) * d * k.R];
+    let luz = Infinity;                                                          // odstęp innych ciał [ich promienie] od okrętu i od linii wzroku
+    for (const c of kule) {
+      if (c === k) continue;
+      const q = [c.x - k.x, k.y - c.y, 0], t = Math.max(0, Math.min(1, (q[0] * p[0] + q[1] * p[1]) / (d * k.R) ** 2)), e = [q[0] - p[0] * t, q[1] - p[1] * t, -p[2] * t];
+      luz = Math.min(luz, (Math.hypot(...e) - k.R * (1 - t)) / c.R, Math.hypot(q[0] - p[0], q[1] - p[1], p[2]) / c.R / 2);
+    }
+    if (!naj || (naj.luz < 1.2 && luz > naj.luz)) naj = { p, luz };
+  }
+  if (naj.luz < 1.02) blad(`${id} z ${d.toFixed(2)} R: coś zasłania ciało`, naj.luz.toFixed(2));
+  const [x, y, z] = naj.p, az = -Math.atan2(-x, -y) * 180 / Math.PI, kat = Math.min(88, Math.atan2(Math.hypot(x, y), z) * 180 / Math.PI);
+  await js(`h.ustaw({pauza:false}); await h.ustawGracza('${id}',${x},${y},${z},0); await h.runFrames(8); h.ustaw({pauza:true});
+    h.kamera({tryb:'wolna',az:${az},kat:${kat},przes:[0,0,0],zoom:innerHeight/6000}); await h.runFrames(6);`);
   // stały kąt doby i chmur: dwa przebiegi pokazują tę samą stronę ciała
   await js(`for (const e of window._entities) if (e.data?.id === '${id}') { e._spinY = e._cloudSpinY = 1; } await h.runFrames(4);`);
 }
@@ -157,6 +169,7 @@ try {
         await js(`await window.__mapyPlanet.wymus('${id}',0)`);
         const r = { id, szer, promieni: +d.toFixed(2), szum: roznica(n('pelna'), n('pelna2')), mala: roznica(n('pelna'), n('mala')) };
         w.push(r); console.log('ab', JSON.stringify(r));
+        if (r.szum.max > 8) blad('kadr zmienia się sam, porównanie nic nie mówi', id, szer);
         if (r.mala.max > r.szum.max + 2) blad('mniejsza mapa różni się od pełnej', id, szer);
       }
     }
