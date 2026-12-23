@@ -100,6 +100,7 @@ export function zbierzPaczke(sc, znane, pelna = false) {
   const transfer = [], okrety = [];
   if (!(znane.wolne instanceof Map)) znane.wolne = new Map();
   if (!znane.stan) znane.stan = new Map();
+  if (!znane.wersje) znane.wersje = new Map();
   sc.okrety.forEach((ok, i) => {
     const st = ok.stan, w = { id: ok.id };
     if (pelna || ok.liniaBrudna || ok.brylyBrudne) {
@@ -134,12 +135,14 @@ export function zbierzPaczke(sc, znane, pelna = false) {
       for (let k = 0; k < n; k++) w.lot.set(st.lot.subarray(w.lotO[k] * LOT_FLOAT, (w.lotO[k] + 1) * LOT_FLOAT), k * LOT_FLOAT);
       transfer.push(w.lotO.buffer, w.lot.buffer);
     });
-    const od = pelna ? 0 : (znane.wolne.get(ok.id) || 0);
+    // płyta zamontowana w doku znika z listy, więc cała lista idzie od nowa
+    const od = pelna || (znane.wersje.get(ok.id) || 0) !== st.wersjaWolnych ? 0 : (znane.wolne.get(ok.id) || 0);
+    znane.wersje.set(ok.id, st.wersjaWolnych);
     if (st.wolne.length > od) w.wolne = st.wolne.slice(od);
     w.wolneOd = od;
     znane.wolne.set(ok.id, st.wolne.length);
     // stan płyt tylko po zmianie (oderwania, rozbicia) — przy 30 okrętach pełna kopia co paczkę to ~100 kB
-    const zs = st.licz.oderwane * 65536 + st.licz.rozbite;
+    const zs = st.wersjaStanu * 4294967296 + st.licz.oderwane * 65536 + st.licz.rozbite;
     if (pelna || znane.stan.get(ok.id) !== zs) { w.stanPlyt = Uint8Array.from(st.stan); transfer.push(w.stanPlyt.buffer); znane.stan.set(ok.id, zs); }
     w.licz = { ...st.licz }; w.tBazy = st.tBazy; w.kotwica = [st.kotwica[0], st.kotwica[1], st.kotwica[2]]; w.kotwicaUst = st.kotwicaUst;
     w.zerwLicz = ok.zerwLicz; w.dzialajacy = ok.dzialajacy; w.wrakPowod = ok.wrakPowod; w.mnoznikStab = ok.mnoznikStab;
