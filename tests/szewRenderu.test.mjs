@@ -62,6 +62,10 @@ const SUFITY = {
   'import:src/game/ringStocznia/miejscePlanu21.js': 1, // P21, oko kamery nad planem miasta (double, raz na klatkę) dla uniformów miejscePlanu.js — czysta funkcja, klasa A
   'import:src/game/ringStocznia/krawedziePrzerwy21.js': 2, // P21, krawędzie miast przy torze szybkiego ruchu: przekrój ścian kadłuba i otwór rampy — czyste funkcje planu, klasa A
   'import:src/game/slonce/oknaMapy.js': 1, // P21, harmonogram okien mapy Słońca (które paski policzyć) i kroki promieni — czyste funkcje, klasa A
+  'import:src/game/dworzec21/bryly21.js': 1, // P21, dworce ringu (src/3d/dworzec21): lista modułów i statków przy molu, czyste funkcje czasu gry, klasa A
+  'import:src/game/dworzec21/jazda21.js': 3, // P21, dworce ringu: ten sam rozkład czytają pociągi, tablice i podróżni na peronach, klasa A
+  'import:src/game/dworzec21/miejsca21.js': 2, // P21, dworce ringu: tabela miejsc i wymiary wspólne z Blenderem, klasa A
+  'import:src/game/dworzec21/tlum21.js': 2, // P21, dworce ringu: wzór ruchu ludzi, na karcie i dla sylwetek przy oku, klasa A
   'import:src/game/tor21/objazd21.js': 1, // P21, statki kanału miasta A omijają wyrzutnię toru: czysty wzór miejsca na szlaku, klasa A
   'import:src/game/tor21/przerwa21.js': 6, // P21, tor szybkiego ruchu: każda partia ringu pyta, czy jej miejsce leży w przerwie (przęsła, zabudowa, ulice, statki, nawierzchnia, rzucające cień), klasa A
   'import:src/game/tor21/trasa21.js': 1, // P21, obraz toru szybkiego ruchu (src/3d/tor21): ta sama oś i te same pasy co jazda w rdzeniu — czyste funkcje, klasa A

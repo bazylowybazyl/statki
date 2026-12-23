@@ -30,14 +30,14 @@ def donica_z_palma(b, i=0):
 
 
 def meble(ziarno=1):
-    """Wyposażenie peronów w tych samych miejscach co `sciana.meble`: perłowe latarnie, ławki, palmy, kioski, schody na galerię, zegary."""
+    """Wyposażenie peronów w tych samych miejscach co `sciana.meble` (dwa środkowe kioski odsunięte od nóg fali): perłowe latarnie, ławki, palmy, kioski, schody na galerię, zegary."""
     b = Bufor(); q = Bufor()
     for i in range(3):
         k = K[i]; h = k.z + PER; m = k.lico + 50; g = k.slupy; u = -P2 + (np.arange(24) + .5) * AR / 6
         b.wstaw(lampa_perla(13.0), [(x, m, h, PI / 2 * (-1) ** j) for j, x in enumerate(u)]); b.wstaw(lawka(9), [(x + d, m + 6, h) for x in u for d in (-13, 13)])
         for j in range(16): b.wstaw(donica_z_palma((j + i) % 3), [(-P2 + (j + .5) * AR / 4 + 9, m - 8, h)])
         for j, c in enumerate(OSIE):
-            b.wstaw(_kiosk(), [(c + (30 if j % 2 else -30), g + 9, h)]); s = 1 if (i + j) % 2 else -1; e = Bufor(); schody_ruchome(e, c - s * 52, c + s * 43, g - 18, h, k.z + PS.BALKON + .5); a, d = sorted((c + s * 43, c + s * 54)); e.pudlo(a, d, g - 24, g - 11, k.z + PS.BALKON - .6, k.z + PS.BALKON + .5, KAMIEN_J); b.wstaw(rozjasnij(e), [(0, 0, 0)])
+            b.wstaw(_kiosk(), [(c + (14 * np.sign(c) if abs(c) < AR else 30 if j % 2 else -30), g + 9, h)]); s = 1 if (i + j) % 2 else -1; e = Bufor(); schody_ruchome(e, c - s * 52, c + s * 43, g - 18, h, k.z + PS.BALKON + .5); a, d = sorted((c + s * 43, c + s * 54)); e.pudlo(a, d, g - 24, g - 11, k.z + PS.BALKON - .6, k.z + PS.BALKON + .5, KAMIEN_J); b.wstaw(rozjasnij(e), [(0, 0, 0)])
         b.wstaw(zegar_peronowy(2.4, 10), [(-AR, m, h), (AR, m, h)])
         for x in (-AR, AR): b.wstaw(lezaki(), [(x + d, g - 16 + abs(d) * .12, k.z + PS.BALKON + .5, .3 * np.sin(d)) for d in (-24, -16, -8, 0, 8, 16, 24)])      # taras na wykuszu galerii
     return b
@@ -86,6 +86,11 @@ def czesci():
     r |= {'perla-wieza': lambda: [wieza(d, False) for d in (2, 1, 0)], 'perla-meble': lambda: [meble()]}
     for n, f in {'perla-koniec': koniec, 'perla-taras-koniec': taras_koniec}.items(): r[n] = lambda f=f: [f(d) for d in (2, 1, 0)]; r[n + '-l'] = lambda f=f: [f(d).lustro() for d in (2, 1, 0)]
     return r
+
+
+def zegary():
+    """Miejsca wskazówek dla gry: tafla tarczy leży 1,4 m przed punktem `ZEGARY`."""
+    d = 1.7; return {'perla-wieza': [dict(q, x=q['x'] + np.sin(q['kat']) * d, g=q['g'] - np.cos(q['kat']) * d) for q in ZEGARY]}
 
 
 if __name__ == '__main__':

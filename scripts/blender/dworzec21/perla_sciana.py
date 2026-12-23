@@ -60,20 +60,20 @@ def krawedz_galerii(x):
 def wpol(x): return x[:-1] + np.diff(x) / 2
 
 
-def okapy(b, p, xs, detal, r):
+def okapy(b, p, xs, detal):
     """Białe warstwy jednej kondygnacji: spód z macicy perłowej, linia światła, wypukłe lico, taras z ogrodem albo basenem, szkło."""
-    c = wpol(xs); pts, m, mk = [], [], []; pinch = 1 - np.clip(p.m(c) / .30, 0, 1); pinch_x = 1 - np.clip(p.m(xs) / .30, 0, 1)
+    c = wpol(xs); pts, m, mk = [], [], []; pinch = 1 - np.clip(p.m(c) / .30, 0, 1)
     for j in range(p.ile):
         zl, h, o = p.dol(j, xs), p.grub(j, xs), p.wys(j, xs); g = p.g - o; zt = zl + h if j < p.ile - 1 else np.full(len(xs), p.z1); gw = p.g + 14 if j == 0 else p.szklo(j - 1, xs); gg = p.szklo(j, xs); par = np.minimum(1.15, .3 * h)
         q = j == 0
         if detal == 0:
-            pts += [(gw, zl), (g, zl + .12 * h), (g + .5, zt), (gg, zt)]; m += [MACICA, LAMPA if q else MUSZLA, np.where(pinch > .5, ZIELEN if j == 1 else POSADZKA, POSADZKA), SZKLO_M]
-            if q: pts[-3:-3] = [(g - .4, zl + .10 * h), (g - .4, zl + .46 * h)]; m[-4:] = [MACICA, LAMPA, MUSZLA, MUSZLA, POSADZKA, SZKLO_M]; pts[-4:] = [(g - .4, zl + .10 * h), (g - .4, zl + .46 * h), (g + .5, zt), (gg, zt)]
+            if q: pts += [(gw, zl), (g, zl + .10 * h), (g - .4, zl + .52 * h), (g + .5, zt), (gg, zt)]; m += [MACICA, LAMPA, MUSZLA, POSADZKA, SZKLO_M]
+            else: pts += [(gw, zl), (g, zl + .12 * h), (g + .5, zt), (gg, zt)]; m += [MACICA, MUSZLA, np.where(pinch > .5, ZIELEN, POSADZKA), SZKLO_M]
             continue
         k = len(pts); s = np.minimum(1.0, h / 6)
         if q:                                                                  # brew fali: na licu ciągła, gruba linia światła
             ln = np.clip(.34 * h, 3.2, 4.6); a = zl + .20 * h; pts += [(gw, zl), (g + 1.8, zl), (g, a), (g + .9, a + .2), (g + .9, a + ln), (g, a + ln + .2), (g + .3, zt - .15 * h)]; m += [MACICA, MUSZLA, MOSIADZ, LAMPA, MOSIADZ, MUSZLA, MUSZLA]; mk += [k + 6]
-        elif j % 3 == 0 or detal > 1:                                                                   # zwykły okap; co trzeci ma ciepłą listwę pod krawędzią
+        elif j % 3 == 0 or detal > 1:                                          # zwykły okap; co trzeci ma ciepłą listwę pod krawędzią
             if j % 3 == 0: pts += [(gw, zl), (g + 2.6 * s, zl), (g + 1.2 * s, zl + 1.5 * s)]; m += [MACICA, LAMPA, MUSZLA]
             else: pts += [(gw, zl), (g + 1.4 * s, zl + .6 * s)]; m += [MACICA, MUSZLA]
             if j < 4 or detal < 2: pts += [(g, zl + .42 * h)]; m += [MUSZLA]; mk += [len(pts) - 1]
@@ -96,8 +96,8 @@ def okapy(b, p, xs, detal, r):
             pts += [(gd, zt)]
     if len(m) == len(pts): m = m[:-1]
     sekcja(b, xs, pts, m, mk, ciagle=True)
-    if detal > 1:                                                              # od środka hali: ścianka od brwi do stropu; szprosy witryn w szkle między okapami i krzewy na tarasach
-        sekcja(b, xs[::3] if len(xs) % 3 == 1 else np.append(xs[::3], P2), [(p.g + 14, p.z1), (p.g + 14, p.dol(0, xs[::3] if len(xs) % 3 == 1 else np.append(xs[::3], P2)) - .3)], [MACICA], ciagle=True)
+    if detal > 1:                                                              # od środka hali ścianka od brwi do stropu; w szkle między okapami szprosy
+        rz = np.unique(np.append(xs[::3], P2)); sekcja(b, rz, [(p.g + 14, p.z1), (p.g + 14, p.dol(0, rz) - .3)], [MACICA], ciagle=True)
         for j in (0, 1, 3, 5):
             x = np.arange(-P2 + 11.8, P2, 11.825 * 2); w = p.m(x) < .12; x = x[w]
             if len(x): zt = p.dol(j, x) + p.grub(j, x); zn = p.dol(j + 1, x); b.skrzynie(np.column_stack([x, p.szklo(j, x) - .5, zt]), np.column_stack([0 * x + 1.0, 0 * x + 1.0, zn - zt]), MUSZLA, 'z- z+ g+' if j < 2 else 'z- z+ g+ x- x+')
@@ -109,7 +109,8 @@ def muszla_szyb(b, p, q, detal):
     xl = np.linspace(x0, x1, 400); zl = p.dol(0, xl); kat = np.unwrap(np.arctan2(zl - zz, xl - xc)); kk = np.linspace(kat[0], kat[-1], 2 * n + 1)
     X = np.interp(-kk, -kat, xl); Z = p.dol(0, X); t0 = (p.zb - zz) / np.maximum(Z - zz, 1.0); B = np.column_stack([xc + (X - xc) * t0, 0 * X + g, 0 * X + p.zb]); G = np.column_stack([X, 0 * X + g, Z])
     fald = np.where(np.arange(2 * n + 1) % 2, 1.0, 0.0); B[:, 1] -= 2.0 * fald; G[:, 1] -= 7.0 * fald
-    f = np.array([0, .34, .68, 1.0]) if detal > 1 else np.array([0, 1.0]); P = B[:, None] * (1 - f[None, :, None]) + G[:, None] * f[None, :, None]; b.siec(P[::-1], GALERIA if detal > 1 else np.where(np.arange(2 * n) % 2, OKNO_D, MOSIADZ_C)[:, None])
+    f = np.array([0, .34, .68, 1.0]) if detal > 1 else np.array([0, 1.0]); P = B[:, None] * (1 - f[None, :, None]) + G[:, None] * f[None, :, None]; b.siec(P, GALERIA if detal > 1 else np.where(np.arange(2 * n) % 2, KAMIEN, KAMIEN_C)[:, None])
+    if detal < 2: wstegi(b, p, q, g - 8.0)
     os = A(0, -1, 0); s = np.linspace(0, 1, 6 if detal > 1 else 3)
     for i in range(0, 2 * n + 1, 2):                                           # żebra w dolinach plis
         dl = np.linalg.norm(G[i] - B[i])
@@ -124,6 +125,14 @@ def muszla_szyb(b, p, q, detal):
             zl0 = float(p.dol(0, xc)); y = p.zb + v * (zl0 - p.zb); x = xc + u * (c - a) * .8; kula(b, x, g + 26 + 60 * abs(u), y, r * min(1, h / .7), LAMPA, 7, 4); b.prety(A(x, g + 26 + 60 * abs(u), y), A(x, g + 26 + 60 * abs(u), K[p.i].strop), .5, .5, MOSIADZ)
         # drzwi na galerię: rząd ram wysokości 3 m pod mosiężnym ślemieniem
         x = np.arange(x0 + 10, x1 - 6, 14.4); S.prof(b, [(g + .4, p.zb + 3.1), (g - 3.0, p.zb + 3.1), (g - 3.0, p.zb + 3.7), (g + .4, p.zb + 3.7)], MOSIADZ, x0, x1); b.skrzynie(np.column_stack([x, 0 * x + g - 1.6, 0 * x + p.zb]), (.5, 1.2, 3.1), MOSIADZ, 'z- z+ g+')
+
+
+def wstegi(b, p, q, g):
+    """Z daleka w muszli zostają tylko ciepłe pasy balkonów w głębi hali."""
+    x = np.linspace(q[0] + 14, q[1] - 14, 120); zl = p.dol(0, x)
+    for z in (p.zb + 2, p.zb + 62, p.zb + 124, p.zb + 186):
+        w = x[zl > z + 14]
+        if len(w) > 9: b.kw([[(w[0], g, z), (w[-1], g, z), (w[-1], g, z + 9), (w[0], g, z + 9)]], CIEPLE)
 
 
 def galeria(b, p, xs, detal):
@@ -144,7 +153,7 @@ def _trabka(b, h, detal):
 def noga(b, x, i, detal):
     """Wielka noga pod brzuchem fali: wyrasta z peronu i rozchyla się jak kielich, na styku pól połowa."""
     k = K[i]; z, zb = k.z + PER, k.z + BALKON - 1.0; n, v = (10, 4) if detal > 1 else (6, 2); t = np.linspace(0, 1, v + 1); a0, a1 = (PI / 2, PI) if x > P2 - 1 else (0, PI / 2) if x < -P2 + 1 else (0, PI)
-    f = np.linspace(a0, a1, n + 1)[::-1]; hw, dg = 15 + 27 * t ** 2.6, 6 + 8.5 * t ** 2.2; P = np.stack([np.stack([x + hw * np.cos(q), k.slupy + 4 - dg * np.sin(q), z + (zb - z) * t], -1) for q in f]); b.siec(P, MUSZLA, True)
+    f = np.linspace(a0, a1, n + 1)[::-1]; hw, dg = 15 + 27 * t ** 2.6, 6 + 8.5 * t ** 2.2; P = np.stack([np.stack([x + hw * np.cos(q), k.slupy + 4 - dg * np.sin(q), z + (zb - z) * t], -1) for q in f]); b.siec(P, MUSZLA, True); b.siec(np.stack([P[-1], P[0]]), MUSZLA)
     if detal > 1:
         F = f[2:-1:2] if a1 - a0 > 2 else f[2:-1:4]
         for q in F: C = np.column_stack([x + hw * np.cos(q), k.slupy + 4 - dg * np.sin(q), z + (zb - z) * t]); zebro(b, C, 1.0, 1.1, (np.cos(q), -np.sin(q), 0), MOSIADZ)
@@ -185,10 +194,10 @@ def _w_dol(C):
 
 def pietro(b, i, lustro, detal, glebia=None):
     """Lico jednej kondygnacji bez torów: galeria, muszle, okapy."""
-    p = Pietro(i, lustro, OKAPY[detal]); n = {2: 41 if lustro else 47, 1: 22, 0: 12}[detal]
-    xs = probki(-P2, P2, lambda x: np.stack([p.dol(0, x), p.dol(p.ile // 2, x), 1.5 * krawedz_galerii(x)]), n); okapy(b, p, xs, detal, None)
+    p = Pietro(i, lustro, OKAPY[detal]); n = {2: 40 if lustro else 47, 1: 22, 0: 12}[detal]
+    xs = probki(-P2, P2, lambda x: np.stack([p.dol(0, x), p.dol(p.ile // 2, x), 1.5 * krawedz_galerii(x)]), n); okapy(b, p, xs, detal)
     if detal == 0:
-        g = p.g + 9; sekcja(b, xs, [(g, p.z0 - 11), (g, p.dol(0, xs))], [OKNO_D], ciagle=True); S.prof(b, [(g + 5, K[i].z + PER), (g + 5, p.z0 - 20)], OKNO_C); S.prof(b, [(g, p.z0 - 20), (g - 21, p.z0 - 12), (g - 21, p.z0 - 9), (g, p.z0 - 10)], [TABLICA, MUSZLA, POSADZKA]); return p
+        g = p.g + 9; sekcja(b, xs, [(g, p.z0 - 11), (g, p.dol(0, xs))], [KAMIEN_C], ciagle=True); [wstegi(b, p, q, g - 1.5) for q in p.f]; S.prof(b, [(g + 5, K[i].z + PER), (g + 5, p.z0 - 20)], OKNO_C); S.prof(b, [(g, p.z0 - 20), (g - 21, p.z0 - 12), (g - 21, p.z0 - 9), (g, p.z0 - 10)], [TABLICA, MUSZLA, POSADZKA]); return p
     ga = probki(-P2, P2, krawedz_galerii, 44 if detal > 1 else 12); galeria(b, p, ga, detal)
     for q in p.f: muszla_szyb(b, p, q, detal)
     prz = [(u[1] + v[0]) / 2 for u, v in zip(p.f[:-1], p.f[1:])]
@@ -216,7 +225,7 @@ def cokol(b, detal):
     wz, wg, wf = zz, np.array([COKOL_G(q) for q in zz]), np.array([FALDA(q) for q in zz]); siatka = xs[:n // zeb + 1] + P2 - u0 / 2; fs = f[:n // zeb + 1]
     def lico(dx, q): return np.interp(q, wz, wg) + np.interp(q, wz, wf) * np.interp(dx, siatka, fs)
     for j in range(zeb):
-        x = -P2 + (j + .5) * u0; v = np.linspace(-1, 1, 5 if detal > 1 else 3); G = np.stack([np.column_stack([x + hw * k, lico(hw * k, zs) - .5, zs]) for k in v]); fala(b, G, SZKLO_M, tuple(range(1, len(t) - 1)))
+        x = -P2 + (j + .5) * u0; v = np.linspace(-1, 1, 5 if detal > 1 else 3); G = np.stack([np.column_stack([x + hw * k, lico(hw * k, zs) - (.5 if detal > 1 else 5.0), zs]) for k in v]); fala(b, G, SZKLO_M, tuple(range(1, len(t) - 1)))
         if detal > 1:
             for k in (-1, 1): zebro(b, np.column_stack([x + hw * k, lico(hw * k, zs), zs]), 1.8, 2.6, (0, -1, 0), MOSIADZ)
             for q in np.arange(-2520, -2320, 17.0): h = 23 * np.sin(PI * (q + 2536) / 226) ** .75; g = lico(0, q); b.pudlo(x - h, x + h, g - 5, g + 3, q, q + 1.3, MUSZLA, 'g+ x- x+'); b.kw([[(x - h, g - .9, q - 3.0), (x + h, g - .9, q - 3.0), (x + h, g - .9, q - .1), (x - h, g - .9, q - .1)]], CIEPLE)
@@ -251,7 +260,7 @@ def korona(b, odmiana, detal):
         if j == 3: a = zl + 8; pts += [(gw, zl), (go + 3.4, zl), (go + .6, zl + 3), (go, a), (go + .9, a + .2), (go + .9, a + 5), (go, a + 5.2), (go + .2, zk - 5), (go + .9, zk + 1.15), (go + 1.7, zk + 1.15), (go + 1.9, zk), (np.full(len(xs), float(g)), zk)]; m += [MACICA, LAMPA, MUSZLA, MOSIADZ, LAMPA, MOSIADZ, MUSZLA, MUSZLA, MOSIADZ, MUSZLA, POSADZKA]; continue
         if detal: pts += [(gw, zl), (go + 2, zl), (go + .8, zl + 1.4), (go, zl + .5 * h), (go + .5, zt + 1.1), (go + 1.3, zt), (gg, zt)]; m += [MACICA, LAMPA, MUSZLA, MUSZLA, MOSIADZ, np.where(np.floor(c / 47 + j) % 3 > 0, ZIELEN_J, POSADZKA), SZKLO_M]; mk += [i0 + 3]
         else: pts += [(gw, zl), (go, zl + 2), (go, zt), (gg, zt)]; m += [LAMPA, MUSZLA, ZIELEN_J, SZKLO_M]
-    if detal == 0: pts = [p for i, p in enumerate(pts) if i not in (5, 7, 8, 10, 12, 13)]; m = [LAMPA, MUSZLA, ZIELEN_J, SZKLO_M, MACICA, MUSZLA, LAMPA, MUSZLA, POSADZKA]
+    if detal == 0: pts = [p for i, p in enumerate(pts) if i not in (5, 7, 10, 11, 12, 13)]; m = [LAMPA, MUSZLA, ZIELEN_J, SZKLO_M, MACICA, MUSZLA, LAMPA, MUSZLA, POSADZKA]
     sekcja(b, xs, pts, m, mk, ciagle=True)
     if detal > 1:                                                              # ciepła wstęga nad posadzką i szprosy w szkle grzywy
         for j in range(3):
@@ -260,7 +269,7 @@ def korona(b, odmiana, detal):
 
 def taras_loggii(b, g, e0, e1, xs, detal):
     """Otwarta loggia zamiast ekranu: pięć palmowych pni niesie okap wachlarzami żeber, za nimi szkło z ciepłą salą i dwoma balkonami."""
-    t = g + 40; S.prof(b, [(t, e0), (t, e0 + 9), (t, e0 + 40)], [CIEPLE, (OKNO_D, OKNO_D, GALERIA)[detal]]); S.prof(b, [(t, e1), (g, e1)], MACICA)
+    t = g + 40; S.prof(b, [(t, e0), (t, e0 + 9), (t, e0 + 40)], [CIEPLE, GALERIA if detal > 1 else SZKLO_M]); S.prof(b, [(t, e1), (g, e1)], MACICA)
     if detal > 1: S.prof(b, [(t + 14, e0 + 9), (t + 14, e1)], MACICA); S.prof(b, [(t + 14, e0 + 9), (t, e0 + 9)][::-1], POSADZKA)
     for zz in ((e0 + 40, e0 + 78, e0 + 114) if detal else (e0 + 60,)):
         dg = 12 if detal else 8; S.prof(b, [(t, zz - 3), (t - dg + 1.4, zz - 3), (t - dg, zz - 2), (t - dg, zz + 1.1), (t - dg + .8, zz + 1.1), (t - dg + .8, zz), (t, zz), (t, zz + 8), (t, min(zz + 35, e1))] if detal else [(t, zz - 3), (t - dg, zz), (t, zz), (t, e1)], [MACICA, LAMPA, MUSZLA, MOSIADZ, MUSZLA, POSADZKA, CIEPLE, SZKLO_M] if detal else [LAMPA, POSADZKA, CIEPLE])
@@ -272,7 +281,7 @@ def taras_loggii(b, g, e0, e1, xs, detal):
         x = -P2 + (i + .5) * a; h = e1 - e0; zp = e0 + h * .40; o = A(x, g + 4, zp); b.toczenie((x, g + 4, e0), [(4.6, 0), (3.2, 5), (2.6, h * .26), (3.6, h * .40)], MUSZLA, 10 if detal > 1 else 6)
         m = 11 if detal > 1 else 5; s = np.array([0, .42, .72, .91, 1.0] if detal > 1 else [0, .5, 1.0])
         for k in range(m):                                                     # liście: łuki od korony pnia do krawędzi okapu
-            u = -1 + 2 * k / (m - 1); e = A(x + u * a * .47, g + 2 - 3 * (1 - u * u), e1 + .4); C = o + (e - o) * np.column_stack([s ** (1.0 + .0 * s), s, 1 - (1 - s) ** (1.25 + .9 * abs(u))]); zebro(b, C, 2.6 - .8 * s, 2.0 + 3.5 * s, (0, -1, 0), MUSZLA, MOSIADZ if k % 4 == 0 and detal > 1 else None, tyl=detal > 1 and k % 2 == 0)
+            u = -1 + 2 * k / (m - 1); e = A(x + u * a * .47, g + 2 - 3 * (1 - u * u), e1 + .4); C = o + (e - o) * np.column_stack([s, s, 1 - (1 - s) ** (1.25 + .9 * abs(u))]); zebro(b, C, 2.6 - .8 * s, 2.0 + 3.5 * s, (0, -1, 0), MUSZLA, MOSIADZ if k % 4 == 0 and detal > 1 else None, tyl=detal > 1 and k % 2 == 0)
         if detal > 1: b.toczenie((x, g + 4, zp - 1.5), [(3.3, 0), (4.4, 1.2), (4.4, 3.2), (3.3, 4.4)], MOSIADZ, 10); [palma(b, x + d, g + 13 + 6 * (d > 0), e0, 12 + 2 * (d > 0), i) for d in (-52, -38, 40, 56)]
 
 

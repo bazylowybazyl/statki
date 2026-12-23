@@ -16,6 +16,7 @@ import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js
 import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
 import { PRZELACZNIK_CIENI_SLONCA } from './cienieSlonca.js';
 import { PODEJSCIE_TORU, otworzPrzerwe, zPodejsciemToru } from '../tor/stanToru.js';
+import { zDworcami } from '../dworzec/stanDworca.js';
 import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 import { rozwiniecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
@@ -259,7 +260,8 @@ export const modulStoczni = {
           model: this.obraz.grupa.getObjectByName('RingStocznia:R01') };
         this.cienPortu(ctx);
       }
-      const lista = zPodejsciemToru(this.uklad.droga.orbita ? podejsciaOrbity(ctx.uklad) : PODEJSCIE_C, this.uklad);
+      const { lista, kadry } = zDworcami(zPodejsciemToru(this.uklad.droga.orbita ? podejsciaOrbity(ctx.uklad) : PODEJSCIE_C, this.uklad), this.uklad, R);
+      this.kadryDworcow = kadry;
       R.dodaj({ ...lista, przyZmianie: () => this.podejscie(ctx) });
       const tryb = R.dodaj({ ...KADR_RINGU, przyZmianie: v => {
         this.lotBrama = null;
@@ -360,7 +362,7 @@ export const modulStoczni = {
     }
     // Swobodne ujęcia pokazowe zachowują własne kadry i prowadzenie wlotu G.
     przelaczTryb(k, 'wolna');
-    const widok = KADRY_STOCZNI[wybrane] || KADR_BRAMY;
+    const widok = KADRY_STOCZNI[wybrane] || this.kadryDworcow?.[wybrane] || KADR_BRAMY;
     k.az = k.azCel = Math.atan2(-Math.cos(p.kurs), Math.sin(p.kurs)) * 180 / Math.PI + widok.obrot;
     k.kat = k.katCel = widok.kat;
     k.zoom = k.zoomCel = k.viewH / widok.wysokosc;

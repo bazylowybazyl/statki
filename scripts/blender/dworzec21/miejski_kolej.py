@@ -44,10 +44,11 @@ def przeslo(b, x0, x1, detal=2, na=os_punkty, z=None, klucz=KLUCZ, wezg=WEZG):
 
 def filar(b, x, gf, gp, kat=0.0, detal=2, zp=0.0):
     """Filar w (x, gf): trzon w pasie ±2,5 m, od −19,4 kielich do pary łuków, wyżej ścianka z emalią i latarnie. gp — oś pomostu nad filarem."""
-    q = Bufor(); o = gf - gp; dol = GRUNT; L = lambda e, f, c, g: [(u, v + g) for u, v in osmiokat(e, c, f)]; gora = zp - 3.0; w = min(WEZG + zp, -4.5 + zp)
+    q = Bufor(); o = (gf - gp) / np.cos(kat); dol = GRUNT; st = 2.4 if abs(kat) < .01 or abs(x) < 300 else 2.05          # skręcona stopa też mieści się w pasie
+    L = lambda e, f, c, g: [(u, v + g) for u, v in osmiokat(e, c, f)]; gora = zp - 3.0; w = min(WEZG + zp, -4.5 + zp)
     if detal == 0: q.slup([(L(1.9, 1.9, .5, o), dol), (L(1.7, 1.7, .5, o), -19.4), (L(1.7, 5.2, .5, 0), w)], KAMIEN, dol=False, gora=False); q.slup([(L(1.5, 5.0, .4, 0), w), (L(1.5, 5.0, .4, 0), gora)], KAMIEN_J, dol=False, gora=False)
     else:
-        q.slup([(L(2.4, 2.4, .7, o), dol), (L(2.4, 2.4, .7, o), dol + 2.6), (L(2.0, 2.0, .6, o), dol + 3.2), (L(1.55, 1.55, .5, o), -21.0), (L(1.9, 1.9, .5, o), -20.4), (L(1.9, 1.9, .5, o), -19.6)], [COKOL, KAMIEN_J, KAMIEN, MOSIADZ, KAMIEN_J], dol=False, gora=False)
+        q.slup([(L(st, st, .7, o), dol), (L(st, st, .7, o), dol + 2.6), (L(st * .85, st * .85, .6, o), dol + 3.2), (L(1.55, 1.55, .5, o), -21.0), (L(1.9, 1.9, .5, o), -20.4), (L(1.9, 1.9, .5, o), -19.6)], [COKOL, KAMIEN_J, KAMIEN, MOSIADZ, KAMIEN_J], dol=False, gora=False)
         u = np.linspace(0, 1, 5 if detal > 1 else 3); q.slup([(L(1.7 + .3 * v, 1.8 + 3.9 * v ** 1.7, .5, o * (1 - v) ** 1.4), -19.6 + (w + 19.6) * v) for v in u], KAMIEN_J, dol=False, gora=False, gladko=False)
         q.slup([(L(2.3, 6.0, .5, 0), w), (L(2.3, 6.0, .5, 0), w + .8), (L(1.7, 5.5, .4, 0), w + 1.0), (L(1.7, 5.5, .4, 0), gora)], [KAMIEN_J, KAMIEN_J, KAMIEN], dol=False, gora=False)
         for s in (0, 1): r = Bufor(); plycina(r, -.95, .95, -5.5, w + 1.8, gora - 1.2, 2 if detal > 1 else 1, .5, rama=detal > 1); q.wstaw(r, [(0, 0, 0, s * PI)])
@@ -92,7 +93,7 @@ def lacznik(strona=1, detal=2, styl='tn'):
     if detal == 0: P, N = os_punkty(a, c, 40); w = np.unique(np.append(np.arange(0, len(P), 3), len(P) - 1)); P, N = P[w], N[w]
     pomost(b, P, N, detal); f = na_osi(strona); xs = [strona * x for x in FILARY_LUKU]
     for x in xs:
-        p, n = f(np.array([x])); g = p[0, 1]; gf = float(np.clip(g, ALEJA - .1, ALEJA + .1)) if abs(x) > 300 else max(g, -67.4); filar(b, x, gf, g, float(np.arctan2(-n[0, 0], n[0, 1])), detal)
+        p, n = f(np.array([x])); g = p[0, 1]; gf = ALEJA if abs(x) > 300 else max(g, -67.4); filar(b, x, gf, g, float(np.arctan2(-n[0, 0], n[0, 1])), detal)
     if detal:
         k = sorted(xs); par = list(zip(k[:-1], k[1:]))
         for x0, x1 in par: przeslo(b, x0 + 1.7, x1 - 1.7, detal, f)

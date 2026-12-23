@@ -74,7 +74,7 @@ def platek(b, x, g, z0, z1, w, wyg, gr=2.4, kier=1, detal=2, fale=5, skret=0.0):
     """Płatek stojący na (x, g): połowa szerokości w, wysokość z0…z1. W górze pochyla się o `wyg` ku −kier i odchyla czubek o `skret` w x;
     `kier` — strona zewnętrzna (+g / −g). Zewnątrz żebra z porcelany zbiegają się ku czubkowi, między nimi szczeliny szkła, wewnątrz
     macica perłowa z mosiężnym unerwieniem, na krawędzi linia światła."""
-    ns = 22 if detal > 1.5 else 10 if detal > 1 else 6; s = np.linspace(0, 1, ns + 1)[:, None]; W = w * (.74 + .92 * s - .62 * s ** 2) * np.sqrt(np.maximum(1 - s ** 2.6, 0)) + .05; lz = kier < 0; d = 1 / fale
+    ns = 22 if detal > 1.5 else 10 if detal > 1 else 6; s = (1 - (1 - np.linspace(0, 1, ns + 1)) ** 1.55)[:, None]; W = w * (.74 + .92 * s - .62 * s ** 2) * np.sqrt(np.maximum(1 - s ** 2.6, 0)) + .05; lz = kier < 0; d = 1 / fale
     prof = ([-.86, -.5, 0, .5, .86], [.1, .8, 1.1, .8, .1]) if detal > 1.5 else ([-.8, 0, .8], [.1, 1.0, .1]) if detal > 1 else ([-1, 0], [0, .9]); u = np.array([-1 + (2 * j + 1) * d + q * d for j in range(fale) for q in prof[0]]); f = np.tile(prof[1], fale); f = np.concatenate([[0], f, [0]]) if detal > 1 else np.append(f, 0); u = np.concatenate([[-1], u, [1]]) if detal > 1 else np.append(u, 1)
 
     def pow(u, e):
@@ -86,7 +86,7 @@ def platek(b, x, g, z0, z1, w, wyg, gr=2.4, kier=1, detal=2, fale=5, skret=0.0):
     b.siec(odw(P, False), m if lz else m[::-1], detal > 0); b.siec(odw(Q, True), MACICA, detal > 0)
     for i, zn in ((0, -1), (-1, 1)): a, c = P[:, i], Q[:, i]; o = A(zn * .5, 0, 0); tasma(b, [a, a + o, c + o, c], [MUSZLA, LAMPA, MOSIADZ], False, (zn > 0) != lz)
     if detal > 1:
-        for q in (-.62, -.32, 0, .32, .62) if detal > 1.5 else (0,): h = .55 / w * (1.6 if q == 0 else 1); N = pow([q - h, q + h], -G([q, q]) - .12); K = [N[1:-1, 0], N[1:-1, 1]]; tasma(b, K, MOSIADZ, False, lz)
+        for q in (-.62, -.32, 0, .32, .62) if detal > 1.5 else (0,): h = .55 / w * (1.6 if q == 0 else 1); N = pow([q - h, q + h], -G([q, q]) - .12); K = [N[1:-1, 0], N[1:-1, 1]]; tasma(b, K, MOSIADZ, False, not lz)
 
 
 def perla(b, x, g, z, r, katy, detal=2):
@@ -124,7 +124,7 @@ def wlot(b, s, m, detal=2):
         q.pudlo(xl - r, xl + r, -.6, 3.6, zb - 2.2, zb + 1.2, MUSZLA, 'x- x+', faza=.8); T.lico(q, xl - r + 2, xl + r - 2, -.7, zb - 1.5, zb + .5, TABLICA)
         for a, c in ((xl - r, s * e - 7.4), (s * e + 7.4, xl + r)):
             T.lico(q, a, c, 2.6, ZP, zb - 2.2, GALERIA); mm = max(1, round((c - a) / (4 if detal > 1.5 else 10))); x = np.linspace(a, c, mm + 1); q.skrzynie(np.column_stack([x, 0 * x + 2.5, 0 * x + ZP]), (.4, .9, zb - 2.2 - ZP), MUSZLA, 'z- z+')
-        for x in (s * e - 7.4, s * e + 7.4): q.wstaw(pien(zb - 2.2 - SPOD, 1.0, 3.0, 8), [(x, 1.4, SPOD)])
+        for x in (s * e - 8.9, s * e + 8.9): q.wstaw(pien(zb - 2.2 - SPOD, 1.0, 2.4, 8), [(x, 1.4, SPOD)])
     obroc(b, f, x=s * XH, kat=s * PI / 2)
     def h(q):                                                                  # koniec hali kolejki: szkło pod falą okapu, wjazd z tablicą
         Z = lambda v: s * v; g = np.array([-66.0, -61, -55, -53.6, -40.4, -35, -29, -23]); d = dach(np.full(len(g), s * XH), g, 59.5, (XH - 59.5) / 5)[:, 2] - .8; tor = [(i, g[i], g[i + 1]) for i in range(len(g) - 1)]
@@ -133,7 +133,7 @@ def wlot(b, s, m, detal=2):
         q.prety([(Z(v), 1.9, ZP) for v in g], [(Z(v), 1.9, z) for v, z in zip(g, d)], .45, .9, MUSZLA, gora=(0, 1, 0)); a0, c0 = sorted((Z(-54), Z(-40))); q.pudlo(a0, c0, .8, 2.4, 9.8, 11.4, MUSZLA, 'x- x+', faza=.4); T.lico(q, a0 + 1.4, c0 - 1.4, .7, 10.1, 11.1, TABLICA)
         v = np.linspace(LICO - 1, GRZB[0], 11 if detal > 1.5 else 5); w = dach(np.full(len(v), s * XH), v, 59.5, (XH - 59.5) / 5)[:, 2] - .3; q.lamana(np.column_stack([s * v, 0 * v - .2, w]), 1.6, 1.3, MUSZLA, gora=(0, 1, 0)); q.lamana(np.column_stack([s * v, 0 * v - 1.02, w - .3]), .2, .3, LAMPA, gora=(0, 1, 0))
         # hol pod torami: krawędź płyty jak okap, niżej pnie i szkło
-        a0, c0 = sorted((Z(LICO + 4), Z(TYL))); q.profil([(3, SPOD), (.2, SPOD + .3), (-1.0, SPOD + 1.4), (-1.2, SPOD + 2.8), (-.6, ZP + .5), (.6, ZP + .5)], a0, c0, [MACICA, LAMPA, MUSZLA, MUSZLA, MUSZLA], zamkniety=False); T.lico(q, a0, c0, 3, GRUNT, SPOD, GALERIA); k = np.linspace(a0, c0, 7); [q.wstaw(pien(SPOD - GRUNT, 1.0, 5.0, 8 if detal > 1.5 else 5), [(u, 1.6, GRUNT)]) for u in k]; q.pudlo(a0, c0, 2.4, 3.2, -14, -13.4, MOSIADZ, 'x- x+')
+        a0, c0 = sorted((Z(LICO + 4), Z(TYL))); [(q.profil([(3, SPOD), (.2, SPOD + .3), (-1.0, SPOD + 1.4), (-1.2, SPOD + 2.8), (-.6, ZP + .5), (.6, ZP + .5)], y0, y1, [MACICA, LAMPA, MUSZLA, MUSZLA, MUSZLA], zamkniety=False), [q.wielokat([(y, v, w) for v, w in ((3, SPOD), (.2, SPOD + .3), (-1.0, SPOD + 1.4), (-1.2, SPOD + 2.8), (-.6, ZP + .5), (.6, ZP + .5), (3, ZP))][::o], MUSZLA) for y, o in ((y0, -1), (y1, 1))]) for y0, y1 in T.poza_torami(s)]; T.lico(q, a0, c0, 3, GRUNT, SPOD, GALERIA); k = np.linspace(a0, c0, 7); [q.wstaw(pien(SPOD - GRUNT, 1.0, 5.0, 8 if detal > 1.5 else 5), [(u, 1.6, GRUNT)]) for u in k]; q.pudlo(a0, c0, 2.4, 3.2, -14, -13.4, MOSIADZ, 'x- x+')
     if detal: obroc(b, h, x=s * XH, kat=s * PI / 2)
 
 
@@ -185,6 +185,7 @@ def skrzydlo(b, x0, x1, n, detal=2, ekrany=True):
     if detal: j = np.arange(0, n * k + 1, 2 if detal > 1.5 else 4 if detal > 1 else 2); b.prety(d[j] - A(0, .3, 0), h[j] - A(0, .3, 0), .34, .8, MUSZLA, gora=(0, 1, 0))
     if detal > 1: P([(g + 2.3, 7.2), (g + 1.9, 7.3), (g + 1.9, 7.6), (g + 2.3, 7.7)], MOSIADZ)
     for u in fx: b.wstaw(pien(-10.2 - GRUNT, 1.0, 4.4, 9 if detal > 1.5 else 6 if detal > 1 else 4), [(float(np.clip(u, x0 + 1.2, x1 - 1.2)), g + 1.6, GRUNT)]); b.wstaw(pien(17.6, .62, 3.2, 8 if detal > 1.5 else 5 if detal > 1 else 4), [(float(np.clip(u, x0 + 1.2, x1 - 1.2)), g + .6, .9)]) if detal else None
+    if detal == 1.5: v = (xs[:, None] + a * np.array([-.3, -.1, .1, .3])).ravel(); b.skrzynie(np.column_stack([v, 0 * v + gs - .15, 0 * v + GRUNT + 1.1]), (.3, .3, 17.4), MUSZLA, 'z- z+ g+'); P([(gs, -27.6), (gs - .25, -27.6), (gs - .25, -27.2), (gs, -27.2)], MOSIADZ)
     for c in xs if detal > 1.5 else ():
         q = Bufor(); T.sklep(q, c, a * .40, gs, -15.9); przemaluj(q, {GRANAT: TURKUS}); b.wstaw(q, [(0, 0, 0)])
 
@@ -256,7 +257,7 @@ def plac(b, detal=2):
             for x0, x1 in ((40, 104), (120, 184)): v = np.linspace(x0, x1, 13 if detal > 1.5 else 5); w = np.sin(PI * (v - x0) / (x1 - x0)) ** .5 * 5.0; a, c = (np.column_stack([s * v, 90 + e * w, 0 * v + z + .5]) for e in (-1, 1)); tasma(b, [a, c], ZIELEN_J, False, s < 0); tasma(b, [a - A(0, .5, .5), a - A(0, .5, 0), a], MUSZLA, False, s < 0); tasma(b, [c, c + A(0, .5, 0), c + A(0, .5, -.5)], MUSZLA, False, s < 0)
         for s in (-1, 1): tarasy(b, s, detal)
     if detal > 1.5:
-        palmy(b, [(s * v, 90 + d) for s in (-1, 1) for x0 in (40, 120) for v, d in ((x0 + 14, 1), (x0 + 26, -2), (x0 + 38, 2), (x0 + 50, -1))] + [(s * 256 + 31 * np.cos(v), 60 + 19 * np.sin(v)) for s in (-1, 1) for v in np.arange(7) * .9] + [(s * v, -67) for s in (-1, 1) for v in (222, 240, 258, 276)], z + .3, 10.5, 3)
+        palmy(b, [(s * v, 90 + d) for s in (-1, 1) for x0 in (40, 120) for v, d in ((x0 + 14, 1), (x0 + 26, -2), (x0 + 38, 2), (x0 + 50, -1))] + [(s * 256 + 31 * np.cos(v), 60 + 19 * np.sin(v)) for s in (-1, 1) for v in np.arange(7) * .9] + [(s * v, -63.5) for s in (-1, 1) for v in (222, 240, 258)], z + .3, 10.5, 3)
         for i in range(2): b.wstaw(parasol(i), [(s * 256 + 29.5 * np.cos(v), 60 + 17.6 * np.sin(v), z, v) for s in (-1, 1) for v in np.arange(8) * .78 + .4 + .39 * i])
         b.wstaw(lampa_placu(7.5), [(s * x, 80, z) for s in (-1, 1) for x in (30, 112, 200)] + [(s * x, -68.9, z) for s in (-1, 1) for x in (82, 124, 232, 276)])
 

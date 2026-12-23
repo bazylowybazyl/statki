@@ -41,6 +41,7 @@ def skrzydlo(b, x0, x1, n, detal=2, wejscia=()):
     P([(g, -9.4), (g - 1.3, -8.8), (g - 1.3, -8.0), (g - .5, -7.7)], KAMIEN_J); P([(g - .5, -7.7), (g - .5, -.9)], TABLICA); P([(g - .5, -.9), (g - 1.6, -.3), (g - 1.6, .7), (g, .9)], [MOSIADZ, KAMIEN_J, KAMIEN_J]); P([(g - 1.32, -8.6), (g - 1.32, -8.2)], LAMPA)
     b.sciana_z_lukami(x0, x1, .9, 19.6, g, g + 4, [(c, wo, zo, wo) for c in xs], KAMIEN, KAMIEN_J, n=k); obroc(b, lambda q: tylko_lico(q, -x1, -x0, ZP, 19.6, 62.0, [(-c, wo, zo, wo) for c in xs], KAMIEN_J, k)) if detal > 1 else None
     P([(g, 19.6), (g - .8, 20.4), (g - .8, 21.4), (g - 2.4, 22.6), (g - 2.4, 24.0)], KAMIEN_J); P([(g - 2.4, 24.0), (g - 2.4, 25.1), (g - 1.9, 25.1), (g - 1.9, 24), (WN - .5, 24), (WN + 1.0, 20)], [KAMIEN_J, MOSIADZ, KAMIEN_J, STAL, STAL]); P([(g - .82, 20.6), (g - .82, 21.0)], LAMPA)
+    if detal == 1.5: v = (xs[:, None] + w * np.array([-.6, -.2, .2, .6])).ravel(); b.skrzynie(np.column_stack([v, 0 * v + g + 4.45, 0 * v + GRUNT + 1.1]), (.26, .3, zl + .3 - GRUNT), MOSIADZ, 'z- z+ g+'); P([(g + 4.6, -27.6), (g + 4.35, -27.6), (g + 4.35, -27.2), (g + 4.6, -27.2)], MOSIADZ)
     for c in xs:
         b.witraz(c, wo, zo, wo, ZP + .4, g + 2.4, GALERIA, MOSIADZ_C, piony=5 if detal > 1.5 else 3 if detal > 1 else 1, poziomy=(4.6,) if detal > 1.5 else (), gr=.34 if detal > 1 else .6, gl=.6, wachlarz=7 if detal > 1.5 else 3, pierscienie=(.6,) if detal > 1 else (), n=k)
         if detal > 1.5:
@@ -115,7 +116,7 @@ def fasada(b, detal=2):
     b.pudlo(-3.2, 3.2, g - 3.4, g + 10, zs + r - .5, zs + e + 3.0, KAMIEN_J, 'z-', faza=.6)
     if detal > 1: gwiazda(b, 0, g - 3.5, zs + r + 7, 2.8); q = Bufor(); latarnia_szczytu(q, 0, 2.0, 17, 8); b.wstaw(q, [(0, g + 3, zs + e + 3)])
     zegar_wachlarza(b, 0, g + 5.0, zs, 9.4, detal)
-    for s in (-1, 1): pylon(b, s * 54.0, g + 5.8, 7.6, GRUNT, 88.0, detal, 1.0, 8.6, True)
+    for s in (-1, 1): pylon(b, s * 54.0, g + 4.0, 7.6, GRUNT, 88.0, detal, 1.0, 6.9, True)
 
 
 def zegar_wachlarza(b, x, g, z, r, detal=2, wskazowki=True):
@@ -177,7 +178,7 @@ def nawa(b, detal=2):
 
 def mury(b, detal=2):
     """Mury nawy poprzecznej z łukami obu hal i górnymi oknami."""
-    kn = 16 if detal > 1.5 else 6; G0, GM, G1 = -58.0, -20.0, 54.0; ok = [(-52.4 + 8.2 * i, 2.7, 53.0, 2.7) for i in range(4)]
+    kn = 16 if detal > 1.5 else 6; G0, GM, G1 = -61.0, -20.0, 54.0; ok = [(-52.4 + 8.2 * i, 2.7, 53.0, 2.7) for i in range(4)]
     for s in (-1, 1):
         def mur(q, zn, g, wn, s=s):
             Z = lambda a, c: sorted((zn * a, zn * c)); lf, lg = (zn * FRONT.gs, 18.0, 15.0, 18.0), (zn * GLOWNA.gs, 34.0, 21.0, 35.5); f = (lambda x0, x1, z0, z1, l, m, k, dol=None: q.sciana_z_lukami(x0, x1, z0, z1, g, wn, l, m, KAMIEN_J, n=k, dol=dol)) if wn is not None else (lambda x0, x1, z0, z1, l, m, k, dol=None: tylko_lico(q, x0, x1, z0, z1, g, l, m, k, dol))
@@ -207,6 +208,11 @@ def czolo(b, K, xl, tor, skr, zb, detal=2, dziel=2):
     b.pudlo(tor - 1.6, tor + 1.6, -1.9, -1.6, zb - 3.4, zb - 2.6, CYJAN, 'g+')
 
 
+def poza_torami(s):
+    """Odcinki końca hali bez wjazdów, w układzie lica (x lokalne = s · g): tędy biegną gzymsy na grubości płyty."""
+    e = float(ekspres(s * XH)); g = [LICO, HALA_G - 6.6, HALA_G + 6.6, e - 6.9, e + 6.9, TYL]; return [tuple(sorted((s * a, s * c))) for a, c in zip(g[::2], g[1::2])]
+
+
 def czola(b, detal=2):
     ze = [float(ekspres(s * XH)) for s in (-1, 1)]
     for s, e in zip((-1, 1), ze):
@@ -215,7 +221,7 @@ def czola(b, detal=2):
         for g, r in ((-20.0, 3.4), (57.6, 3.8), *(((-65.4, 3.8),) if s < 0 else ())): pylon(b, s * (XH + 1.2), g, r, GRUNT, 40.0 if g > 0 else 32.0, min(detal, 1.5), .5)
         # ściana boczna holu pod torami: trzy bramy na plac
         def bok(q, s=s):
-            a, c = sorted((s * LICO, s * TYL)); l = [(s * g, 7.0, -17.0, 7.0) for g in (-42.0, 5.0, 36.0)]; q.sciana_z_lukami(a, c, GRUNT, SPOD, 0, 3, l, KAMIEN, KAMIEN_J, n=8 if detal > 1.5 else 4); q.profil([(0, SPOD), (-1.2, SPOD + .8), (-1.2, ZP + .4), (0, ZP + .6)], a, c, KAMIEN_J, zamkniety=False); q.profil([(-1.25, SPOD + 1.4), (-1.25, SPOD + 2.0)], a, c, CYJAN, zamkniety=False)
+            a, c = sorted((s * LICO, s * TYL)); l = [(s * g, 7.0, -17.0, 7.0) for g in (-42.0, 5.0, 36.0)]; q.sciana_z_lukami(a, c, GRUNT, SPOD, 0, 3, l, KAMIEN, KAMIEN_J, n=8 if detal > 1.5 else 4); [(q.pudlo(y0, y1, -1.2, .6, SPOD + .2, ZP + .5, KAMIEN_J, 'g+'), q.profil([(-1.25, SPOD + 1.4), (-1.25, SPOD + 2.0)], y0, y1, CYJAN, zamkniety=False)) for y0, y1 in poza_torami(s)]
             for u, w, zz, h in l if detal > 1 else (): q.witraz(u, w, zz, h, GRUNT + 4.2, 2, GALERIA, MOSIADZ_C, piony=3, gr=.3, gl=.5, wachlarz=3, pierscienie=(), n=8); q.archiwolta(u, w, zz, h, 0, KAMIEN_J, 1.0, .5, 8, dol=GRUNT)
             if detal <= 1: q.wielokat([(a, 2.5, GRUNT), (c, 2.5, GRUNT), (c, 2.5, SPOD), (a, 2.5, SPOD)], CIEPLE)
             if detal > 1.5:
@@ -291,7 +297,7 @@ def hol(b, detal=2):
 def meble(b):
     """Wyposażenie peronów i holu, tylko w najbliższym poziomie."""
     b.wstaw(kiosk(12, 4.6), [(s * x, 27.0, ZE) for s in (-1, 1) for x in (66, 126)] + [(s * 108, -20 + 0, GRUNT + .5) for s in (-1, 1)])
-    b.wstaw(lawka(6), [(s * x, g, z) for s in (-1, 1) for x in (60, 84, 108, 138) for g, z in ((15.6, ZE), (-30.5, ZP))]); b.wstaw(skrzynia_zieleni(8, 2.4), [(s * x, 19.6, ZE, PI) for s in (-1, 1) for x in (54, 84, 102, 144)])
+    b.wstaw(lawka(6), [(s * x, g, z) for s in (-1, 1) for x in (60, 96, 138) for g, z in ((15.6, ZE), (-30.5, ZP))]); b.wstaw(skrzynia_zieleni(8, 2.4), [(s * x, 19.6, ZE, PI) for s in (-1, 1) for x in (54, 84, 102, 144)])
     zielen(b, [(s * x, 19.6) for s in (-1, 1) for x in (54, 84, 102, 144)], ZE + .4, 7.5, 4); b.wstaw(lampa_placu(6.5), [(s * x, g, z) for s in (-1, 1) for x in (60, 108, 156) for g, z in ((32, ZE), (-33, ZP))])
     # stół informacji z zegarem pod środkiem nawy, nad studnią schodów zawieszona tablica
     b.toczenie((0, 27, ZE), [(5.2, 0), (5.2, 1.2), (5.5, 1.3), (4.6, 1.35), (3.2, 1.35), (3.2, 3.4), (3.8, 3.6), (3.8, 4.4), (2.0, 5.0), (.5, 5.4), (.35, 7.6)], [GRANAT, MOSIADZ, KAMIEN_J, KAMIEN_J, CIEPLE, MOSIADZ, KAMIEN_J, KAMIEN_J, MOSIADZ, MOSIADZ], 16, gladko=False)
@@ -347,9 +353,9 @@ def plac(b, detal=2):
     if not detal: return
     for g in (-69.2, 63, 103): b.profil([(g, z + .03), (g + .5, z + .03)], -300, 300, POSADZKA_C, zamkniety=False)
     b.profil([(66, z + .035), (66.3, z + .035)], -300, 300, CYJAN, zamkniety=False)
-    lustro_wody(b, 0, 86, z, 11, 26 if detal > 1.5 else 6)
+    lustro_wody(b, 0, 86, z, 11, 24 if detal > 1.5 else 6)
     if detal > 1: b.toczenie((0, 86, z), [(1.6, .4), (1.2, 1.6), (4.2, 2.6), (4.3, 2.8), (.7, 2.7), (.6, 4.4), (1.8, 5.0), (0, 5.1)], [KAMIEN_J, KAMIEN_J, MOSIADZ, WODA, KAMIEN_J, MOSIADZ, WODA], 14)
-    for s in (-1, 1): lustro_wody(b, s * 252, 24, z, 13, 26 if detal > 1.5 else 6)
+    for s in (-1, 1): lustro_wody(b, s * 252, 24, z, 13, 24 if detal > 1.5 else 6)
     # rabaty szpalerami za dworcem i wokół basenów, w nich drzewa; środek placu zostaje wolny
     for s in (-1, 1):
         for x0, x1 in ((30, 78), (90, 138), (150, 198), (226, 278)): a, c = sorted((s * x0, s * x1)); rabata(b, a, c, 70, 76.5, z, detal); rabata(b, a, c, 95, 101.5, z, detal)
