@@ -558,7 +558,12 @@ function buildCloudGraph(flow = null) {
     fragmentNode,
     uniforms: U,
     textures: { cloudTexture: cloudTex },
-    state: { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending }
+    // Powłoka leży 0,005 R nad gruntem, a z tysięcy kilometrów jeden krok bufora głębi to setki kilometrów: obie kule mają
+    // wtedy tę samą głębię i grunt przebijał przez chmury ciemnymi plamkami. Przesunięcie liczy się w krokach głębi, więc
+    // działa z każdej odległości, a z bliska to centymetry. Tylko przód, bo z daleka tył kuli też jest o kilka kroków dalej.
+    // Rodzaje z dem (`flow`) oglądają chmury także od spodu, więc zostają dwustronne.
+    state: { transparent: true, depthWrite: false, side: flow ? THREE.DoubleSide : THREE.FrontSide, blending: THREE.NormalBlending,
+      polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 }
   };
 }
 

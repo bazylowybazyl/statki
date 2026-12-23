@@ -348,8 +348,6 @@ export function powlokaGlobu(profil, mapa) {
   ustawOslone(o, profil, 6052);
   const mat = new NodeMaterial();
   mat.name = 'Pokrywa chmur — glob';
-  mat.transparent = true;
-  mat.depthWrite = false;
   mat.toneMapped = false;
   mat.lights = false;
   mat.fragmentNode = Fn(() => {

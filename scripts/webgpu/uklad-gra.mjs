@@ -2,6 +2,8 @@
 //   node scripts/webgpu/uklad-gra.mjs [--uklad duzy|dzisiejszy] [--out .tmp/duzy-uklad/a] [--sceny start,ciala,podroze]
 //     [--cele mars,mercury,luna] [--lot ziemiaSol] [--f2 id=wartosc,…] [--width 1600 --height 900]
 // start   — kadr gry, cała kula ciała startu, widok ku Słońcu; czas klatki i karty (mediana 90 klatek)
+// tarcze  — ciała z `--cele` widziane ze startu gry (tysiące kilometrów, bliska płaszczyzna kamery przy okręcie): kadr i miejsce
+//           tarczy w pikselach (raport). Tu widać błędy głębi między kulą planety a jej chmurami
 // ciala   — każde ciało z odległości 3 promieni od strony Słońca (okręt przestawiony, bez podróży)
 // podroze — po kolei TRAVEL TO do `--cele` ze startu: czas, błąd dolotu, wysokość nad płaszczyzną, kadr przylotu; `start` to
 //           miejsce przed bramą ringu Terra Novy
@@ -71,6 +73,23 @@ try {
   raport.kule = await js('return h.kule()');
   raport.pamiec = await pamiec(); console.log('pamięć', JSON.stringify(raport.pamiec));
 
+  if (wyb.includes('tarcze')) {
+    const w = raport.sceny.tarcze = {};
+    // Bez okrętu, bo kamera przy nim siedzi w kadłubie. `--wysoko <km>` przenosi oko nad biegun Ziemi, żeby ring nie zasłaniał tarcz.
+    await js('h.pokazGracza(false)');
+    if (args.wysoko) await js(`await h.ustawGracza('earth',0,0,${Number(args.wysoko) * 1000}); await h.runFrames(30)`);
+    for (const id of String(args.cele || 'venus,mars,earth').split(',')) {
+      const wDol = args.wysoko ? await js(`const s=h.stats().kamera.cel, k=h.kule().find(c=>c.id==='${id}'); return Math.atan2(Math.hypot(k.x-s[0],-k.y-s[1]), s[2])*180/Math.PI`) : 88;
+      if (!await kuCialu(id, 1000, wDol)) continue;
+      await js("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyH',bubbles:true}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyH',bubbles:true})); await h.runFrames(6)");
+      w[id] = await js(`const k=h.kule().find(c=>c.id==='${id}'), c=window.Core3D.cameraPersp, V=c.position.constructor, p=new V(k.x,-k.y,0), d=c.position.distanceTo(p), q=p.clone().project(c);
+        return {x:Math.round((q.x+1)/2*innerWidth), y:Math.round((1-q.y)/2*innerHeight), r:Math.round(k.R/d*innerHeight/2/Math.tan(c.fov*Math.PI/360)), km:Math.round(d/1000), near:+c.near.toFixed(1), przod:q.z<1}`);
+      console.log('tarcza', id, JSON.stringify(w[id]));
+      await zrzut('40-tarcza-' + id);
+      await js("window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyH',bubbles:true}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyH',bubbles:true})); await h.runFrames(2)");
+    }
+    await js('h.pokazGracza(true)');
+  }
   if (wyb.includes('start')) {
     const w = raport.sceny.start = {};
     await zrzut('01-start'); w.gra = await klatka();

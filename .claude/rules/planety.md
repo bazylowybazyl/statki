@@ -224,3 +224,8 @@ paths:
 
 - NOWE SŁOŃCE nowej gry (tarcza z granulacją, korona, blask w poście, sonda zasłonięcia, znacznik tarczy w alfie, smugi,
   przełączniki) — reguła `slonce-gry`, § „Nowa gra: Słońce i blask” (wydzielona 2026-12-15).
+
+- POWŁOKI A GŁĘBIA Z DALEKA: krok bufora głębi to odległość² / (bliska płaszczyzna · 2²⁴). Przy okręcie bliska ma ok. 60–100 j.,
+  więc z 25 tys. km krok ma setki kilometrów, a chmury (0,005 R) i atmosfera mają tę samą głębię co grunt. Obie powłoki mają
+  `polygonOffsetUnits = −4`, czyli kilka kroków głębi ku oku, niezależnie od odległości. Każda nowa powłoka nad kulą dostaje to samo.
+  Pełna pokrywa Wenus to jedna kula. Sprawdzenie: `uklad-gra.mjs --sceny tarcze --cele venus,mars,earth [--wysoko 24000]`.
