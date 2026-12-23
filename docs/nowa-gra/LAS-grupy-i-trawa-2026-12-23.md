@@ -116,10 +116,35 @@ Zasady: reguła `planeta-seamless`, „NOWA TRAWA”. Różnice wobec projektu z
 | Oko 120 m | 140–190 | 190–260 | 260–350 | 350–480 | 480–650 | 650–900 m |
 |---|---|---|---|---|---|---|
 | dzisiejsza | 13,5 | 16,6 | 17,6 | 14,3 | 6,8 | 0,8 |
-| nowa | 11,4 | 9,9 | 8,2 | 5,5 | 3,1 | 2,7 |
+| nowa | 11,0 | 9,7 | 8,4 | 5,7 | 3,2 | 2,7 |
 
 Dzisiejsza trawa mieni się najmocniej tuż przed końcem, a potem zmiana spada 20 razy. Nowa słabnie równo.
-Przy oku na 12 m dzisiejsza ma skok na 100 m (z 8,6 do 13,7), nowa idzie od 8,0 przez 9,4 do 10,7.
+Przy oku na 12 m dzisiejsza ma skok na 100 m (z 8,6 do 13,7), nowa idzie od 8,1 przez 10,4 do 10,7.
+
+### Czas karty
+
+RTX 5080, 2560 × 1440, lekka strona, wersje na przemian, 10% najkrótszych klatek (mediana) w ms [Z].
+
+| Kadr | Nowa | Dzisiejsza | Różnica |
+|---|---|---|---|
+| `grunt`, 2 m | 5,46 (5,63) | 5,51 (5,81) | −0,05 |
+| `nisko`, 12 m | 5,78 (5,95) | 5,95 (6,01) | −0,17 |
+| `lot120` | 6,00 (6,10) | 5,52 (5,73) | +0,48 |
+| `lot300` | 5,71 (5,88) | 5,29 (5,61) | +0,42 |
+| `las300` | 5,63 (5,81) | 5,63 (6,20) | 0,00 |
+
+Cel z § 3 (łąka do 0,8 ms) jest dotrzymany. W pełnej grze przed ostatnimi poprawkami: +0,20 ms (`nisko`) i +0,35 ms (`lot120`).
+
+### Ocena na ślepo
+
+Fable 5.2 i Astra 6.3 dostali cztery pary (2, 12, 120 i 300 m) w losowej kolejności. Oboje w każdej parze wybrali nową. W dzisiejszej
+oboje wskazali łuk końca trawy na 120 i 300 m, w nowej nikt nie znalazł granicy (ocena „brak granicy”: 8 / 10 u obojga).
+Najsłabiej wypadły źdźbła z bliska (5 i 4 / 10) i zbyt jednolita murawa. Po ocenie doszły: zgięte i cieńsze źdźbła, płaty bujniejszej
+i wyższej trawy, postrzępione brzegi suchych łat, półcień w lesie. Tej wersji krytycy już nie widzieli.
+
+Recenzja kodu (Astra) znalazła m.in. porzucanie rozpoczętych płatów w szybkim locie i gołą łąkę po przełączeniu F2. Poprawione, z testem.
+Zostawione: okno 11 × 11 płatów nie obejmuje całego koła tuż przy biegunie (tak samo jak w dawnej trawie), a grunt nie ma odpowiednika
+kęp w kanionach i na tundrze.
 
 ### Procesor (siew w locie, Node, teren z testu, ms na klatkę przy 240 kl/s) [Z]
 
