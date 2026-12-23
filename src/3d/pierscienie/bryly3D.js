@@ -58,7 +58,7 @@ export class BrylyPierscieni {
     const S = this.S = createRockShared(belt.bank, belt.shared.noise);
     S.opposition.value = 1;
     S.sunOcc.value = 1;
-    S.sunColor.value.set(2.35, 2.24, 2.08);
+    S.sunColor.value.set(1.8, 1.72, 1.6);
     // Lód pierścieni nie jest niebieski: domieszka związków organicznych daje kremową biel (barwa jak pas B na dysku).
     const T = S.typeData.array, ust = (typ, k, r, g, b) => { const v = T[typ * 8 + TYPE_ROW[k]]; v.x = r; v.y = g; v.z = b; };
     ust(LOD_ICE, 'base', 0.74, 0.67, 0.58); ust(LOD_ICE, 'base2', 0.52, 0.45, 0.37); ust(LOD_ICE, 'a', 0.58, 0.60, 0.61);

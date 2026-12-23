@@ -110,6 +110,9 @@ export const KLASY_IMPORTOW = Object.freeze({
   // Plan przęseł, przekroje i pozycje na trasach są funkcjami danych wejściowych.
   'src/game/earthBiteShape.js': 'A',
   'src/game/planeta21/pole.js': 'A',
+  'src/game/pierscienie/uklad.js': 'A',
+  'src/game/pierscienie/profil.js': 'A',
+  'src/game/pierscienie/bryly.js': 'A',
   'src/game/planeta21/ziemiaGryz.js': 'A',
   'src/game/ringStocznia/orbita21.js': 'A',
   'src/game/ringStocznia/bramy21.js': 'A',

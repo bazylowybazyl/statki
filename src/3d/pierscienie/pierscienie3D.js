@@ -15,8 +15,9 @@ import { PIERSCIENIE } from '../../data/pierscienie.js';
 import { doDysku } from '../../game/pierscienie/uklad.js';
 import { RYSUJ_ZA, RYSUJ_PRZED } from './kolejnosc.js';
 
-/** Strojenie na żywo (hak narzędzi). `blisko` — od i do jakiej odległości od oka dysk narasta [m]. */
-export const DYSK_TUNE = { jasnosc: 1.3, ziarno: 0.8, odPlanety: 0.05, blisko: [7000, 58000], mgla: 0.14, zwin: [250000, 600000] };
+/** Strojenie na żywo (hak narzędzi). `blisko` — od i do jakiej odległości od oka dysk narasta [m],
+ * `mgla` — ile z niego zostaje przy oku, `otwarcie` — od jakiej wysokości nad warstwą dysk zaczyna i kończy ustępować bryłom [m]. */
+export const DYSK_TUNE = { jasnosc: 1.3, ziarno: 0.8, odPlanety: 0.05, blisko: [15000, 62000], mgla: 0.03, otwarcie: [3000, 17000], zwin: [250000, 600000] };
 const PLASTRY = 7, R_SLONCA = 7000000;
 // miejsca plastrów: środki równych porcji rozkładu brył (suma trzech losowań), więc każdy niesie tyle samo materii
 const MIEJSCA = [-0.52, -0.285, -0.135, 0, 0.135, 0.285, 0.52];
@@ -82,6 +83,7 @@ class Dysk {
       }
     } else if (this._klucz !== '1') { this._klucz = '1'; this.plastry.array[0] = 0; this.plastry.array[1] = 0; this.plastry.needsUpdate = true; }
     this.daleka.instanceCount = this.bliska.instanceCount = N;
+    const o = Math.min(1, Math.max(0, (T.otwarcie[1] - h + P.pol) / (T.otwarcie[1] - T.otwarcie[0]))), otw = o * o * (3 - 2 * o);
     const u0 = (r0 - P.od) / (P.dokad - P.od), mod = (x) => ((x % OKRES_SZUMU) + OKRES_SZUMU) % OKRES_SZUMU;
     // początek siatki: rzut oka na dysk albo środek planety (double w macierzy obiektu)
     const gu = bliska ? d[0] : 0, gv = bliska ? d[1] : 0;
@@ -93,7 +95,7 @@ class Dysk {
       s.x = bliska ? 1 : P.R; s.y = bliska ? 0 : -d[0]; s.z = bliska ? 0 : -d[1];
       u.uDyWarstwa.value.set(pol, N, T.blisko[0], T.blisko[1]);
       u.uDyWyglad.value.x = T.jasnosc; u.uDyWyglad.value.z = T.ziarno; u.uDyWyglad.value.w = T.odPlanety;
-      u.uDySzum.value.set(mod(d[0]), mod(d[1]), pol > 0 ? T.mgla : 1, 0);
+      u.uDySzum.value.set(mod(d[0]), mod(d[1]), 1 + (T.mgla - 1) * otw, 0);
     }
     this.grupa.updateMatrixWorld();
     return h + Math.max(0, r0 - P.dokad, P.od - r0);

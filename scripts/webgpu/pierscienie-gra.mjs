@@ -1,7 +1,7 @@
 // Pierścienie planet w PRAWDZIWEJ grze (gra.html, duży układ): kadry z daleka i z bliska, przelot przez pierścień B, lot wzdłuż
 // przerwy Cassiniego, czas klatki.
 //   node scripts/webgpu/pierscienie-gra.mjs [--out .tmp/pierscienie/a] [--sceny daleko,blisko,start,przelot,przerwa,pomiar]
-//     [--kadry nazwa,…] [--width 1600 --height 900] [--f2 id=wartosc,…] [--planeta saturn] [--kod "js przed kadrami"]
+//     [--okret supercapital-mars|supercapital-tn|atlas] [--kadry nazwa,…] [--width 1600 --height 900] [--f2 id=wartosc,…] [--planeta saturn] [--kod "js przed kadrami"]
 // Kadr: oko w układzie dysku (promień [R], kąt [°] od e1, wysokość [m]) i punkt, na który patrzy (tak samo). Okręt stoi za okiem.
 // Kod wyjścia 1: błąd strony albo konsoli, pipeline kompilowany w klatce.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ const klatka = () => js(`const C=window.Core3D, od=C.gpuFrameId, cpu=[];
   return {gpu:g.length?+q(g,.25).toFixed(2):null, gpuMed:g.length?+q(g,.5).toFixed(2):null, cpu:+q(cpu,.5).toFixed(2), rysunki:h.stats().klatka.rysunki, bryly:h.pierscienie.stan().bryly}`);
 
 try {
-  const f2 = args.f2 ? '&' + String(args.f2).split(',').map((p) => p.split('=').map(encodeURIComponent).join('=')).join('&') : '';
+  const f2 = '&okretGracza=' + (args.okret || 'supercapital-mars') + (args.f2 ? '&' + String(args.f2).split(',').map((p) => p.split('=').map(encodeURIComponent).join('=')).join('&') : '');
   const t0 = Date.now();
   await cdp.send('Page.navigate', { url: `${base}/gra.html?ukladPlanet=duzy&planeta21=${args.lot || 'saturnPierscienie'}${f2}` });
   if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 300000)) throw new Error('Gra nie wystartowała');
@@ -64,6 +64,12 @@ try {
       if (args.kadry && !String(args.kadry).split(',').some((x) => n.startsWith(x))) continue;
       await kadr(oko, cel); await zrzut(n);
       raport.kadry[n] = wyb.includes('pomiar') ? await klatka() : await js('return h.pierscienie.stan().bryly'); console.log(n, JSON.stringify(raport.kadry[n]));
+    }
+  }
+  // Przejście z góry na dół przez pierścień B, oko po stycznej: rząd zrzutów od dysku do roju i z powrotem.
+  if (wyb.includes('przejscie')) {
+    for (const [i, h] of [40, 28, 20, 14, 9, 5, 2.5, 1.2, 0, -1.2, -2.5, -5, -14, -40].entries()) {
+      await kadr([1.80, 90, h * 1000], [1.8, 90.35, h > 0 ? h * 1000 - 9000 : h < 0 ? h * 1000 + 9000 : 0]); await zrzut(`p${String(i).padStart(2, '0')}-${h}km`);
     }
   }
   raport.stan = await js('const s=h.stats(); return {sync:s.pipelineSync, nazwy:s.pipelineSyncNazwy, bledy:s.bledy, uwagi:s.uwagi}');

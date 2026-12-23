@@ -35,7 +35,7 @@ export const BRYLA = Object.freeze({
   /** [m/s] wolniejsze zetknięcie kruszy małą bryłę bez szkody dla kadłuba, a z dużą nie daje zdarzenia */
   cicho: 12,
   /** pełnych trafień małymi bryłami na okręt w kroku; dalsze kruszą się bez obrażeń */
-  trafien: 6,
+  trafien: 2,
   /** [m] małe bryły zderzają się z okrętami najdalej tyle od gracza */
   okrety: 30000,
   tarcie: 0.25,
@@ -205,8 +205,10 @@ export class Pierscienie {
 
   _kadlub(sc, ok, ip, klas) {
     const P = this.lista[ip], ob = ok.d.obrys, m = ok.model, M = m.ramaM, R = M.R, b0 = m.bodies[0], v = b0.vel;
-    const hx = 0.5 * (ob.x1 - ob.x0), hy = 0.5 * (ob.y1 - ob.y0), hz = 0.5 * (ob.z1 - ob.z0);
-    const sx = 0.5 * (ob.x0 + ob.x1), sy = 0.5 * (ob.y0 + ob.y1), sz = 0.5 * (ob.z0 + ob.z1);
+    const sx = 0.5 * (ob.x0 + ob.x1), sy = 0.5 * (ob.y0 + ob.y1), sz = 0.5 * (ob.z0 + ob.z1), T = ok.tarcza;
+    let hx = 0.5 * (ob.x1 - ob.x0), hy = 0.5 * (ob.y1 - ob.y0), hz = 0.5 * (ob.z1 - ob.z0);
+    // pole tarczy wystaje daleko poza kadłub, a bryła, której nie zobaczono przed nim, byłaby już w środku
+    if (T && T.blokuje()) { const K = T.K; hx = Math.max(hx, Math.abs(K.c[0] - sx) + K.e[0] * K.maxR); hy = Math.max(hy, Math.abs(K.c[1] - sy) + K.e[1] * K.maxR); hz = Math.max(hz, Math.abs(K.c[2] - sz) + K.e[2] * K.maxR); }
     // środek obrysu w świecie (względem planety) i pudło okrętu w osiach dysku, powiększone o ruch w kroku
     const lx = sx + M.sh[0], ly = sy + M.sh[1], lz = sz + M.sh[2];
     const X = M.pos[0] - P.x + R[0] * lx + R[1] * ly + R[2] * lz, Y = M.pos[1] - P.y + R[3] * lx + R[4] * ly + R[5] * lz, Z = M.pos[2] + R[6] * lx + R[7] * ly + R[8] * lz;
@@ -278,7 +280,8 @@ export class Pierscienie {
     const x0 = K[0] - dx * cofka, y0 = K[1] - dy * cofka, z0 = K[2] - dz * cofka, krok = sc.walka.krokId;
     const traf = promienOdcinka(ok, W.siatka, krok, x0, y0, z0, dx, dy, dz, zas)
       || ((px || py) ? promienOdcinka(ok, W.siatka, krok, x0 + px, y0 + py, z0, dx, dy, dz, zas) : null);
-    if (!traf) return 0;                             // dziura w kadłubie: bryła wlatuje do środka
+    // dziura albo pusta ładownia na torze: lód kruszy się w środku bez rany, inaczej ta sama bryła byłaby liczona co krok
+    if (!traf) { this._rozbij(); this._zdarzenie('rozbicie', b.cx, b.cy, b.cz, nx, ny, nz, v); return 0; }
     this.licz.trafienia++;
     if (bezRan) { const p = ok.model.zRamy(traf.x, traf.y, traf.z, _w); this._rozbij(); this._zdarzenie('rozbicie', p[0], p[1], p[2], nx, ny, nz, v); return 0; }
     // lód miażdży z wierzchu: kanał nie głębszy niż średnica bryły
