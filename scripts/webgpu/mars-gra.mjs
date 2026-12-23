@@ -85,6 +85,32 @@ KADRY_CIAL.luna = {
   prog240: { E: 26.64, N: -10.86, wys: 120000, kat: 0, az: 0, pole: 112000 },
   ziemia: { E: 26.9, N: -11.6, nad: 40, kat: 103, az: 95, pole: 40 }
 };
+// Wenus: huty Lakshmi Planum, równiny lawowe Sedny i Rusałki, tessery Owdy, góra Maxwell, wulkany Maat i Sif.
+KADRY_CIAL.venus = {
+  glob: { E: -32.3, N: 40, wys: 141000, kat: 0, az: 0, pole: 15.5e6 },
+  globBok: { E: -31.75, N: 69.58, wys: 141000, kat: 62, az: 20, pole: 900000 },
+  start: { E: -31.75, N: 69.58, wys: 141000, kat: 40, az: 0, pole: 3200 },
+  przejscie: { E: -31.75, N: 69.58, wys: 141000, kat: 40, az: 0, pole: 60000 },
+  nadChmurami: { E: -31.75, N: 69.58, wys: 84000, kat: 70, az: 200, pole: 6000 },
+  wierzch: { E: -31.75, N: 69.58, wys: 74000, kat: 80, az: 200, pole: 3200 },
+  wChmurach: { E: -31.75, N: 69.58, wys: 62000, kat: 60, az: 200, pole: 3200 },
+  podChmurami: { E: -32.3, N: 67, wys: 38000, kat: 62, az: 0, pole: 9000 },
+  sufit: { E: -32.3, N: 67, wys: 40000, kat: 93, az: 0, pole: 9000 },
+  fabryki: { E: -32.3, N: 69.0, nad: 14000, kat: 60, az: 0, pole: 9000 },
+  fabrykiNisko: { E: -32.3, N: 69.75, nad: 2600, kat: 72, az: 0, pole: 2400 },
+  plaskowyz: { E: -36, N: 66, nad: 3000, kat: 76, az: 20, pole: 2400 },
+  rownina: { E: 0, N: 45, nad: 7000, kat: 66, az: 20, pole: 5200 },
+  rowninaNisko: { E: 0, N: 45, nad: 700, kat: 77, az: 20, pole: 600 },
+  rowninaGrunt: { E: 0, N: 45, nad: 22, kat: 86, az: 20, pole: 26 },
+  postoj: { E: 0, N: 45, nad: 120, kat: 72, az: 20, pole: 160 },
+  tessery: { E: 88, N: -6, nad: 12000, kat: 64, az: 0, pole: 9000 },
+  tesseryNisko: { E: 88, N: -6, nad: 1800, kat: 76, az: 0, pole: 1500 },
+  maxwell: { E: 1.5, N: 63.6, nad: 9000, kat: 74, az: 0, pole: 7000 },
+  maat: { E: -165.4, N: 0.2, nad: 14000, kat: 70, az: 0, pole: 10000 },
+  sif: { E: -7.5, N: 20.5, nad: 9000, kat: 72, az: 0, pole: 7000 },
+  prog150: { E: -31.75, N: 69.58, wys: 141000, kat: 0, az: 0, pole: 28000 },
+  prog240: { E: -31.75, N: 69.58, wys: 141000, kat: 0, az: 0, pole: 100000 }
+};
 // Merkury: Słońce na zachodzie, 12° nad ścianą krateru Strawiński.
 KADRY_CIAL.mercury = {
   glob: { E: -80.5, N: 51.87, wys: 141000, kat: 0, az: 0, pole: 6.2e6 },
@@ -129,7 +155,7 @@ try {
   const f2 = '&' + wybory.map(p => p.split('=').map(encodeURIComponent).join('=')).join('&');
   const strona = args.szybko ? 'scripts/webgpu/planeta-lotu/strona.html' : 'gra.html';
   const t0 = Date.now();
-  await cdp.send('Page.navigate', { url: `${base}/${strona}?ukladPlanet=dzisiejszy&planeta21=${tryb}${f2}${args.bez ? '&bez=' + encodeURIComponent(args.bez) : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/${strona}?ukladPlanet=dzisiejszy&planeta21=${tryb}${f2}${args.slonce !== undefined ? '&slonce=' + args.slonce : ''}${args.bez ? '&bez=' + encodeURIComponent(args.bez) : ''}` });
   if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 240000)) throw new Error('Gra nie wystartowała');
   const blad = await js('return h.error');
   if (blad) throw new Error('Gra: ' + blad);
@@ -158,7 +184,8 @@ try {
     for (let i = 0; i < 60; i++) punkty.push([los(2 * i) * 2 * Math.PI, Math.asin(los(2 * i + 1) * 1.94 - 0.97)]);
     const w = (await js(`return h.zgodnosc(${JSON.stringify(punkty)})`)).filter(p => p.bok < 400);
     const r = w.map(p => Math.abs(p.roznica)).sort((a, b) => a - b), stopnie = x => +(x * 180 / Math.PI).toFixed(2);
-    raport.zgodnosc = { punktow: r.length, mediana: +r[r.length >> 1].toFixed(3), najwieksza: +r.at(-1).toFixed(2),
+    raport.zgodnosc = { punktow: r.length, mediana: +r[r.length >> 1].toFixed(5), najwieksza: +r.at(-1).toFixed(4),
+      kontrola20m: +w.map(p => Math.abs(p.kontrola)).sort((a, b) => a - b)[w.length >> 1].toFixed(2),
       najgorsze: w.sort((a, b) => Math.abs(b.roznica) - Math.abs(a.roznica)).slice(0, 8).map(p => ({ E: stopnie(p.lon - Math.PI), N: stopnie(p.lat),
         karta: +p.gpu.toFixed(1), fizyka: +p.cpu.toFixed(1) })) };
     console.log('Zgodność gruntu:', JSON.stringify(raport.zgodnosc));

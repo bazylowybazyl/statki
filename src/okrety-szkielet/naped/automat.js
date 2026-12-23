@@ -41,7 +41,8 @@ import {
   hypercruiseStopDistance, HC_SPOOL, HC_ACTIVE, HC_DROP, HC_IDLE
 } from '../../game/flight/hypercruise.js';
 import { hypercruiseLegSpool } from '../../data/driveModes.js';
-import { kuleTrasy, planujTrase, punktPrzyCiele, promienDoKuli, TRASA } from './trasa.js';
+import { trasaPodrozy, punktPrzyCiele, promienDoKuli, TRASA } from './trasa.js';
+import { pozaWarstwa } from './dysk.js';
 
 const DEG = Math.PI / 180;
 const zawin = (a) => { a %= 2 * Math.PI; if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -172,7 +173,7 @@ export class NapedGracza {
     this._hiperCel = null; this._hiperKat = 0;     // odcinek hipercruise'u: punkt (3D) i pochylenie dzioba
     this._kier = { d: 0, poziom: 0, dz: 0, kurs: 0, kat: 0 };
     this._stery = { naprzod: false, wstecz: false, lewo: false, prawo: false, bokL: false, bokP: false, gora: false, dol: false, dopalacz: false };
-    this._ray = { t: Infinity, kula: null };
+    this._ray = { t: Infinity, kula: null, dysk: false, wyjscie: 0 };
     this.licz = { skoki: 0, hiper: 0, podroze: 0 };
   }
 
@@ -212,6 +213,9 @@ export class NapedGracza {
     const hc = this.hc, hb = this._hcBaza || (this._hcBaza = { vmax: hc.vmax, accel: hc.accel, decel: hc.decel });
     hc.vmax = hb.vmax * k; hc.accel = hb.accel * k; hc.decel = hb.decel * k;
   }
+
+  /** Nazwa przeszkody na kursie (`promienDoKuli`). */
+  _przeszkoda(r) { const n = r.kula.nazwa || r.kula.id; return r.dysk ? `pierścienie (${n})` : n; }
 
   _zglos(tekst) { this.komunikat = { t: this.czas, tekst }; return tekst; }
 
@@ -526,13 +530,13 @@ export class NapedGracza {
     const r = promienDoKuli(s.x, s.y, s.z, dx, dy, dz, this.kule, this._ray);
     let d = this.skokKursem;
     if (r.kula && r.t < Infinity) d = Math.min(d, r.t - NAPED.zapasKuli);
-    if (d < NAPED.minWarp) {
-      this._zglos(r.kula ? `WARP: ${r.kula.nazwa || r.kula.id} na kursie — za blisko na skok` : 'WARP: za krótki skok');
+    if (d < NAPED.minWarp || d < r.wyjscie) {
+      this._zglos(r.kula ? `WARP: ${this._przeszkoda(r)} na kursie — za blisko na skok` : 'WARP: za krótki skok');
       return;
     }
     if (this.podroz) this._koniecPodrozy(false, 'skok ręczny');
     this._zacznijLadowanie(s, { x: s.x + dx * d, y: s.y + dy * d, z: s.z + dz * d }, 'kurs', null);
-    this._zglos(`WARP: skok kursem ${(d / 1000).toFixed(0)} tys. j.${r.kula && d < this.skokKursem ? ` (przed: ${r.kula.nazwa || r.kula.id})` : ''}`);
+    this._zglos(`WARP: skok kursem ${(d / 1000).toFixed(0)} tys. j.${r.kula && d < this.skokKursem ? ` (przed: ${this._przeszkoda(r)})` : ''}`);
   }
 
   /** Pochylenie dzioba, za którym idzie napęd bez celu: tylko poza płaszczyzną gry i powyżej drobnego przechyłu. */
@@ -592,7 +596,7 @@ export class NapedGracza {
       const r = promienDoKuli(s.x, s.y, s.z, ox, oy, oz, this.kule, this._ray);
       if (r.kula && r.t < hypercruiseStopDistance(hc, true) + NAPED.zapasKuli + hc.speed * dt * 2) {
         dropHypercruise(hc, 'kula', true);
-        this._zglos(`HIPERCRUISE: ${r.kula.nazwa || r.kula.id} na kursie — wyjście`);
+        this._zglos(`HIPERCRUISE: ${this._przeszkoda(r)} na kursie — wyjście`);
       }
     }
     const zdarzenie = stepHypercruise(hc, {
@@ -628,12 +632,13 @@ export class NapedGracza {
   _zacznijPodroz(s) {
     const c = this.cel;
     if (!c) return;
-    const cel = c.kula ? punktPrzyCiele(c.kula, s) : { x: c.x, y: c.y, z: c.z };
+    let cel = c.kula ? punktPrzyCiele(c.kula, s) : { x: c.x, y: c.y, z: c.z };
     // punkt celu w strefie okrętu (kukły) — wypchnięty na jej brzeg × 1,2 od strony celu (dolot nie w kadłub)
     for (const o of this.przeszkody) {
       const dx = cel.x - o.x, dy = cel.y - o.y, d = Math.sqrt(dx * dx + dy * dy);
       if (d < o.rOmin) { const k = (o.rOmin * 1.2) / (d > 1e-6 ? d : 1); cel.x = o.x + (d > 1e-6 ? dx : 0) * k; cel.y = o.y + (d > 1e-6 ? dy : -o.rOmin * 1.2) * (d > 1e-6 ? k : 1); }
     }
+    cel = pozaWarstwa(cel, this.kule);
     const trasa = this._trasaDo(s, cel);
     this.podroz = { cel: { ...cel, nazwa: c.nazwa, id: c.id, kurs: c.kurs }, kula: c.kula || null, trasa, i: 0, etap: 'obrot', rodzaj: '', t0: this.czas,
       start: { x: s.x, y: s.y, z: s.z }, dystans: 0, skoki: 0 };
@@ -645,7 +650,7 @@ export class NapedGracza {
 
   /** Trasa z miejsca okrętu do `cel` omijająca ciała i okręty sceny. */
   _trasaDo(s, cel) {
-    return planujTrase({ x: s.x, y: s.y, z: s.z }, cel, kuleTrasy(this.kule, s, cel).concat(this.przeszkody));
+    return trasaPodrozy({ x: s.x, y: s.y, z: s.z }, cel, this.kule, this.przeszkody);
   }
 
   /** Trasa od nowa z BIEŻĄCEGO miejsca do celu podróży (po zatrzymaniu: ślizg i hamulec zostawiają okręt obok punktu

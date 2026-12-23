@@ -5,14 +5,26 @@ import { rozpakuj } from './plikPlanety.js';
 
 export const ZIEMIA_LOTU = {
   nazwa: 'Ziemia',
-  tryby: { ziemia: 'orbita', ziemiaSol: 'sol' },
+  tryby: { ziemia: 'orbita', ziemiaMiasto: 'orbita', ziemiaSol: 'sol' },
   opcje: [{ wartosc: 'ziemia', etykieta: 'Ziemia · start nad krawędzią gryzu' },
+    { wartosc: 'ziemiaMiasto', etykieta: 'Ziemia · start nad metropolią (Żniwiarze)' },
     { wartosc: 'ziemiaSol', etykieta: 'Ziemia · start 400 km nad gruntem' }],
   // Dawne Kongo, 80 km od południowo-wschodniego brzegu dziury (środek gryzu 10° N 15° E, promień otworu 9,2°). Dziób
   // i kamera startują wzdłuż osi Y sceny: po lewej ląd w niskim słońcu, po prawej otwór z elektrownią. Dalej na
   // wschód otwór jest na wprost, ale grunt leży już w nocy.
   start: [21.7, 3.3],
+  // Buenos Aires: Słońce 42° nad horyzontem. Kamera patrzy z ukosa, więc okręt zasłania grunt 1,5 km przed sobą: Żniwiarze stoją
+  // w kadrze na prawo od niego.
+  miejsca: { ziemiaMiasto: { start: [-58.417, -34.76], wys: 7000, zGory: { kat: 44, az: 0, pole: 4600 } } },
   globus: [145000, 245000],
+  // Tymczasowy: czeka na ocenę użytkownika. Po niej dawne ruiny (`ruiny3D.js`) znikają albo wracają.
+  wyglad: { id: 'ruinyZiemi', nazwa: 'Ruiny i zakłady na Ziemi', krotko: 'ruiny Ziemi', tryb: 'przeladuj', domyslna: 'nowe',
+    opis: 'Miasta w skali lotu. Nowe: szkielety budynków, ulice i Żniwiarze, którzy rozbierają ruiny pas po pasie. Dawne: rozrzucone bloki i małe zakłady.',
+    opcje: [{ wartosc: 'nowe', etykieta: 'Metropolie i Żniwiarze (nowe)' }, { wartosc: 'dawne', etykieta: 'Dawne ruiny' }] },
+  // Tymczasowy: czeka na ocenę użytkownika. Po niej dawne barwy (`zajechanaBarwa` w `ksztaltTSL.js`) znikają.
+  zBliska: { id: 'ziemiaZBliska', nazwa: 'Ziemia z bliska', krotko: 'Ziemia z bliska', tryb: 'przeladuj', domyslna: 'orbita',
+    opis: 'Barwy gruntu przy zejściu. Jak z orbity: ta sama planeta z każdej wysokości, przybywa tylko szczegółów. Dawna: od 200 km w dół pomarańczowa pustynia.',
+    opcje: [{ wartosc: 'orbita', etykieta: 'Jak z orbity (nowa)' }, { wartosc: 'dawna', etykieta: 'Dawna' }] },
   // Wielkość gryzu wybrał użytkownik 2026-12-22 („Średni”). Mały 0,10 i duży 0,22 są w demie.
   cialo: { mapy: 'earthLot', gryz: 0.16 },
   async pole() {
@@ -20,6 +32,10 @@ export const ZIEMIA_LOTU = {
       rozpakuj('assets/planety/solar/earth/earth_lot.bin', 'Dane wysokości Ziemi')]);
     return poleZiemi(dane, { gryz: ZIEMIA_LOTU.cialo.gryz });
   },
-  opis: async () => (await import('../../game/planeta21/ziemia.js')).opisZiemi(ZIEMIA_LOTU.cialo.gryz),
-  async dodatek(...a) { return (await import('../../3d/ziemiaLot/ziemiaLot.js')).utworzZiemieLotu(...a); }
+  opis: async k => (await import('../../game/planeta21/ziemia.js')).opisZiemi(ZIEMIA_LOTU.cialo.gryz, k?.zBliska !== 'dawna'),
+  async dodatek(core, k, pole, globus, orientacja, transformacja, opcje) {
+    const { gotowaMapa, utworzZiemieLotu, wczytajMaski, wczytajPowierzchnie } = await import('../../3d/ziemiaLot/ziemiaLot.js');
+    const [powierzchnia, maski] = await Promise.all([k.wyglad === 'dawne' ? null : wczytajPowierzchnie(), k.zBliska === 'dawna' ? null : wczytajMaski(), gotowaMapa(globus.chmury)]);
+    return utworzZiemieLotu(core, k, pole, globus, orientacja, transformacja, { ...opcje, powierzchnia, maski });
+  }
 };

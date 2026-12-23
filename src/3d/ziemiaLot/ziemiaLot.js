@@ -6,10 +6,17 @@
 import { Group, SphereGeometry, Vector3 } from 'three/webgpu';
 import { Fn, cameraProjectionMatrix, max, min, uniform, vec4 } from 'three/tsl';
 import { utworzGryz } from './gryz3D.js';
+import { utworzGruntZOrbity } from './gruntZOrbity.js';
 import { utworzRuiny } from './ruiny3D.js';
+import { nadOtworem } from '../../game/planeta21/ziemiaMiasta.js';
+import { utworzMiasto, wczytajKatalog } from './miasto/miasto3D.js';
+import { wczytajMaszyny } from './zniwiarze/dane.js';
+import { utworzMaszyny } from './zniwiarze/zniwiarze3D.js';
 import { utworzKorek } from './korek.js';
 import { utworzTerraNove } from './terraNova/terraNova.js';
 
+export { gotowaMapa, wczytajMaski } from './gruntZOrbity.js';
+const OS = new Vector3(0, 1, 0);
 export const DANE_ZIEMI = 'assets/planety/solar/earth/earth_lot.bin';
 /** Niżej w dziurze nie ma gruntu ani nieba silnika, tylko ściany i gwiazdy w otworze [m]. */
 export const DNO_NIEBA = -6000;
@@ -21,11 +28,17 @@ export async function wczytajDaneZiemi() {
   return new Response(plik.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
+/** Bryły ruin (worker) i modele maszyn (plik). Czeka na nie budowa sceny na ekranie ładowania. */
+export async function wczytajPowierzchnie() {
+  const [katalog, maszyny] = await Promise.all([wczytajKatalog(), wczytajMaszyny()]);
+  return { katalog, maszyny };
+}
+
 /**
  * core — Core3D; k — ciało { x, y, R, gryz }; globus — `globusLadowania`; orientacja — obrót osie generatora → scena
- * (Quaternion); transformacja — macierz odwrotna; `cel` — cel głębi wspólny z innymi planetami gry; `dawnyKorek` — dokłada czarny KOREK do porównania (demo).
+ * (Quaternion); transformacja — macierz odwrotna; `powierzchnia` — wynik `wczytajPowierzchnie`, bez niej rysują się dawne ruiny; `maski` — wynik `wczytajMaski`, drogi i odkrywki gruntu w barwach globu; `cel` — cel głębi wspólny z innymi planetami gry; `dawnyKorek` — dokłada czarny KOREK do porównania (demo).
  */
-export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacja, { dawnyKorek = false, cel = core.glebiaPlanety() } = {}) {
+export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacja, { dawnyKorek = false, powierzchnia = null, maski = null, cel = core.glebiaPlanety() } = {}) {
   const cialo = globus.cialo, wGen = new Vector3(), sun = new Vector3();
   const gryz = utworzGryz(pole);
   gryz.ustawRozmiar(k.gryz);
@@ -40,10 +53,12 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
 
   // Glob gry: gęstsza kula (przy 128 odcinkach cięciwa schodzi 2 km pod powierzchnię) i ta sama krawędź gryzu.
   cialo.mesh.geometry = new SphereGeometry(1, 512, 256);
-  gryz.wytnijKule(cialo.mesh, { smuga: true });
+  // Domyślnie grunt w barwach globu, a glob ze szczegółem gruntu. `dawna` — paleta pustyni silnika z bliska (F2 „Ziemia z bliska”).
+  const gruntGlobu = k.zBliska === 'dawna' ? null : utworzGruntZOrbity(cialo, k.R, gryz.spieczonyGrunt(Z), maski);
+  gryz.wytnijKule(cialo.mesh, { smuga: true, szczegol: gruntGlobu?.szczegolKuli });
   if (cialo.clouds) {
     cialo.clouds.geometry = new SphereGeometry(1.0025, 384, 192);
-    gryz.wytnijKule(cialo.clouds);
+    gryz.wytnijKule(cialo.clouds, { kleby: gruntGlobu?.klebyKuli, plynie: true });
   }
   // Powłoka gry ma warstwę 76 km (skrót małej Ziemi). Tu niemal prawdziwa, jak niebo widziane z gruntu.
   const powloka = cialo._atmGry, dawnyKsztalt = powloka.uniforms.uAtShape.value.toArray();
@@ -80,7 +95,7 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
     ortho: false, phase: 'loading' });
 
   const dal = uniform(1);
-  let ruiny = null, gruntSiatka = null;
+  let ruiny = null, maszyny = null, gruntSiatka = null, kamera = null;
 
   /**
    * Materiały sceny planety: dziura w gruncie, barwa jałowej Ziemi, ruiny, głębia nieba. Przed rozgrzewką.
@@ -89,8 +104,14 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
   function wepnij(obraz, chmury = null) {
     if (chmury) chmury.pogoda = gryz.pogodaBezOtworu;
     gruntSiatka = obraz.scena.children[0];
-    gryz.wytnijGrunt(gruntSiatka.material, Z, true);
-    ruiny = utworzRuiny(pole, obraz.pogoda);
+    if (gruntGlobu) obraz.uniformy.zOrbity = gruntGlobu;
+    gryz.wytnijGrunt(gruntSiatka.material, Z, !gruntGlobu);
+    if (powierzchnia) {
+      ruiny = utworzMiasto(core, pole, obraz, powierzchnia.katalog, () => k.gryz);
+      maszyny = utworzMaszyny(core, pole, ruiny, powierzchnia.maszyny);
+      ruiny.grupa.add(...maszyny.siatki);
+      ruiny.cien.start();
+    } else ruiny = utworzRuiny(pole, obraz.pogoda, (lon, lat) => nadOtworem(pole.noise, k.gryz, k.R, lon, lat, 600));
     obraz.scena.add(ruiny.grupa);
     // Kwad nieba stoi na głębokości horyzontu, a przeciwległa ściana gryzu bywa dalej.
     const niebo = obraz.scena.children.find(o => o.isMesh && o.renderOrder === 10 && o.geometry.type === 'PlaneGeometry');
@@ -104,11 +125,21 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
 
   /**
    * Co klatkę, także z orbity. `oko` — kamera sceny; `x, y, z` — jej miejsce względem środka Ziemi (osie sceny);
-   * `doSlonca` — kierunek w scenie; `waga` — udział globu gry 0…1. Zwraca wagę globu po uwzględnieniu gryzu.
+   * `doSlonca` — kierunek w scenie; `waga` — udział globu gry 0…1; `czas` — zegar chmur, ten sam co w `obraz.ustaw`. Zwraca wagę globu po uwzględnieniu gryzu.
    */
-  function klatka(oko, x, y, z, doSlonca, waga, dt) {
+  function klatka(oko, x, y, z, doSlonca, waga, dt, czas = 0) {
+    // Chmury globu płyną z tym samym wiatrem co ławice silnika, więc po godzinie nadal stoją nad tym samym miejscem.
+    const kat = gruntGlobu ? czas * (pole.profil?.chmuryGlobu?.wiatr ?? 0) / k.R : 0;
+    globus.obrotChmur?.setFromAxisAngle(OS, kat);
+    gryz.uniformy.obrotChmur.value = kat;
+    kamera = oko;
     wGen.set(x, y, z).applyMatrix4(transformacja);
     sun.copy(doSlonca).transformDirection(transformacja);
+    // Wysokość gruntu wygładzona na 200 km: ma przesunąć rysunek globu na jego miejsce, a nie falować z każdą górą.
+    if (gruntGlobu) {
+      const r = wGen.length();
+      gruntGlobu.klatka(transformacja, sun, wGen, pole.mapa && r < k.R + 1.6e6 && r > k.R ? gryz.wysokoscPod(wGen, r) : 0);
+    }
     const g = gryz.ustaw(wGen.x, wGen.y, wGen.z, sun, 1 - waga);
     gryz.osadz(oko.position, orientacja, oko.quaternion);
     // Kula świata gryzu widziana z kamery, za progiem widoczności schowana z powrotem za horyzont.
@@ -127,15 +158,19 @@ export function utworzZiemieLotu(core, k, pole, globus, orientacja, transformacj
     stan.nad = wys;
     Z.value.set(s.x, s.y, s.z).multiplyScalar(1 / k.R);
     gryz.podKamera(s, wys);
-    ruiny.ustaw(lon, lat, wys, s, sunGen, czas, stan.budzetRuin);
+    if (maszyny) {
+      ruiny.ustaw(lon, lat, wys, s, sunGen, czas, kamera, gruntSiatka.parent.quaternion, stan.budzetRuin);
+      if (ruiny.grupa.visible) { maszyny.ustaw(ruiny.kadr, czas); ruiny.cienieKlatki(); }
+    } else ruiny.ustaw(lon, lat, wys, s, sunGen, czas, stan.budzetRuin);
   }
   function ustawRozmiar(nowy) {
     k.gryz = nowy;
     gryz.ustawRozmiar(nowy);
     for (const s of Object.values(style)) s.ustawRozmiar(nowy);
+    ruiny?.wyczysc(); maszyny?.wyczysc();                 // zabudowa omija otwór, więc rozstawia się od nowa
   }
   // Gra z kilkoma planetami: `pole` dostaje dane przy dolocie, a po odlocie je oddaje.
-  const wczytaj = nastepna => gryz.wczytaj(nastepna), zwolnij = () => ruiny.wyczysc();
+  const wczytaj = nastepna => gryz.wczytaj(nastepna), zwolnij = () => { ruiny.wyczysc(); maszyny?.wyczysc(); };
   return { glebia, wepnij, klatka, grunt, wczytaj, zwolnij, ustawRozmiar, atmosferaGry, ustawStyl, gryz, dziura, elektrownia, stan,
-    get ruiny() { return ruiny; } };
+    get ruiny() { return ruiny; }, get maszyny() { return maszyny; } };
 }

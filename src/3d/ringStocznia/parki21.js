@@ -38,7 +38,7 @@ export function zielence21(L,mapa) {
     return a.xyz.add(b.xyz.mul(x.mul(b.w).mul(k))).add(cross(c.xyz,b.xyz).mul(y.mul(c.w).mul(k))).add(c.xyz.mul(h));
   })();
   mat.colorNode=Fn(()=>{
-    const swiatlo=ulica.swiatlo({ Z:c.xyz, n:c.xyz, K:.72, odblask:.36*.105, dawne:{ K:1, odblask:0 } });
+    const swiatlo=ulica.swiatlo({ Z:c.xyz, n:c.xyz, K:.72, odblask:.36*.105, dawne:{ K:1, odblask:0 }, lampy:{ dal:.15 } });
     const jasnosc=swiatlo.natezenie(.19).add(swiatlo.walka), d=length(swiatlo.rel);
     const w=min(c.w,b.w.mul(.61));
     const dist=float(1).sub(length(p.xy)).mul(w);

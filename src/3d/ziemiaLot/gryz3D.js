@@ -3,7 +3,7 @@
 //
 // Osie: „generator” = układ `probka` i siatek kul (Y do bieguna północnego), „rama gryzu” = wschód, północ, C.
 import * as THREE from 'three/webgpu';
-import { Discard, Fn, If, bool, dot, float, length, max, mix, positionLocal, positionView, smoothstep, varying, varyingProperty, vec3, vec4, dFdx, dFdy } from 'three/tsl';
+import { Discard, Fn, If, bool, cos, dot, float, length, max, mix, positionLocal, positionView, sin, smoothstep, varying, varyingProperty, vec3, vec4, dFdx, dFdy } from 'three/tsl';
 import { RAMA_GRYZU, wGryzie, zasiegGryzu } from '../../game/planeta21/ziemiaGryz.js';
 import { earthBiteRadius, earthBiteRimRadius } from '../earthBiteShape.js';
 import { EARTH_BITE } from '../../data/earthBite.js';
@@ -159,6 +159,18 @@ export function utworzGryz(pole) {
     })();
   }
 
+  /** Wysokość gruntu [m] pod punktem w osiach generatora, wygładzona na 200 km, nigdy poniżej lustra mórz. */
+  const wysokoscPod = (w, r) => Math.max(0, probka(pole, Math.atan2(w.z, -w.x), Math.asin(w.y / r), podPunktem, 200000).gladka);
+  const podPunktem = {};
+
+  /** Spieczony brzeg na gruncie terenu, ten sam mnożnik co na globie (`wytnijKule`). */
+  const spieczonyGrunt = Z => () => {
+    const delta = varyingProperty('vec3', 'vDelta'), q = delta.add(Z.add(delta.div(R)).mul(varyingProperty('vec4', 'vWarunki').x));
+    const P = g.grunt.add(vec3(dot(q, g.osE), dot(q, g.osN), dot(q, g.osC))).toVar(), wynik = vec3(1).toVar();
+    If(length(P).lessThan(g.b.mul(R).mul(1.6)), () => { wynik.assign(osmalenie(g, P, odKrawedzi(g, P).x)); });
+    return wynik;
+  };
+
   /** Punkt pod kamerą `s` (osie generatora, metry) i wysokość kamery nad gruntem: faza pól soli, dystans dla barwy. */
   function podKamera(s, wys) {
     const p = [s.x, s.y, s.z], os = Math.abs(p[0]) > Math.abs(p[1]) ? (Math.abs(p[0]) > Math.abs(p[2]) ? 0 : 2) : (Math.abs(p[1]) > Math.abs(p[2]) ? 1 : 2);
@@ -170,12 +182,16 @@ export function utworzGryz(pole) {
   }
 
   /** Glob gry i jego chmury: ta sama krawędź co w gruncie. Materiały mają własny `fragmentNode`, więc owijamy go. */
-  function wytnijKule(mesh, { smuga = false } = {}) {
+  function wytnijKule(mesh, { smuga = false, szczegol = null, kleby = null, plynie = false } = {}) {
     const dawny = mesh.material.fragmentNode;
     const vKula = varying(positionLocal, 'vGryzKula');
     mesh.material.fragmentNode = Fn(() => {
-      const P = wRamieGryzu(g, vKula.normalize());
+      // Chmury płyną nad gryzem, a otwór stoi: punkt chmury wraca najpierw do osi gruntu.
+      const s = sin(g.obrotChmur), c = cos(g.obrotChmur), n = vKula.normalize();
+      const P = wRamieGryzu(g, plynie ? vec3(n.x.mul(c).add(n.z.mul(s)), n.y, n.z.mul(c).sub(n.x.mul(s))) : n);
       const wynik = vec4(dawny).toVar();
+      if (szczegol) wynik.rgb.assign(szczegol(vKula.normalize().toVar(), wynik.rgb.toVar()));
+      if (kleby) wynik.assign(kleby(vKula.normalize().toVar(), wynik));
       const e = odKrawedzi(g, P);
       Discard(e.x.lessThan(e.y.mul(-0.1)));
       if (smuga) wynik.rgb.mulAssign(osmalenie(g, P, e.x));
@@ -227,6 +243,6 @@ export function utworzGryz(pole) {
     wnetrze.matrixWorldNeedsUpdate = true;
     wnetrze.updateMatrixWorld(true);
   }
-  return { uniformy: g, wnetrze, stan, ustawRozmiar, wczytaj, ustaw, osadz, podKamera, wytnijGrunt, wytnijKule, pogodaBezOtworu, zamglij, brzegGruntu,
+  return { uniformy: g, wnetrze, stan, ustawRozmiar, wczytaj, ustaw, osadz, podKamera, wysokoscPod, wytnijGrunt, spieczonyGrunt, wytnijKule, pogodaBezOtworu, zamglij, brzegGruntu,
     get b() { return b; }, kolumny: KOLUMNY, wiersze: WIERSZE, zasieg: () => zasiegGryzu(b, R) };
 }

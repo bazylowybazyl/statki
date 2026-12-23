@@ -192,7 +192,7 @@ export function chmuryLotu(tex, u, R, kamera) {
   const gora = pole('górne piętro lub pary przy horyzoncie', HalfFloatType);
   const przekroj = pole('światło i przepuszczalność', HalfFloatType);
   const oswietlenie = pole('droga, cień i smugi', HalfFloatType);
-  const obiekty = obiektyWChmurach(pole, u, R, aktywne, { przekroj, oswietlenie, zEkranu, zaGruntem, profilUV }, tex.swiatlo.waga);
+  const obiekty = obiektyWChmurach(pole, u.zwykle ?? u, R, aktywne, { przekroj, oswietlenie, zEkranu, zaGruntem, profilUV }, tex.swiatlo.waga);
   const nadStatkiem = jadro('atlasZaslonaPrzelotu', buforPx, (id, kier) => {
     textureStore(przekroj, id, zaslonaPrzelotu(tex, u, R, kier, ekranPx.y, obiekty.okno.z));
   }, () => blok8(obiekty.okno.ww), obiekty.okno);

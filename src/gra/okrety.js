@@ -16,7 +16,7 @@
 //   ROZKAZY (strona → rdzeń): `kroki` z wejściem lotu (stery gracza: naprzod, wstecz, lewo, prawo, bokL, bokP, gora,
 //   dol, dziobGora, dziobDol, beczkaL, beczkaP, dopalacz — kopia `F.stery`, nigdy zapis do lustra),
 //   `rozkaz`: reset, taranuj(v, strona), ustawKukly(tryb),
-//   ustawGracza(x, y, z, yaw) (narzędzia),
+//   ustawGracza(x, y, z, yaw, vx, vy, vz, R) (narzędzia), pierscienie(lista),
 //   strzelSwiat(bron, ox, oy, oz, dx, dy, dz) — początek i kierunek w układzie fizyki.
 //   MIGAWKA (rdzeń → strona): pakiet kroku i paczka (`src/okrety-szkielet/migawka.js`) wkładane w LUSTRO — obraz, HUD
 //   i hak narzędzi tylko je czytają. Jedyne metody lustra, które woła strona, to jego przebudowa w protokole kanału
@@ -28,6 +28,7 @@ import { MODELE_SZKIELETU, GRACZ, GRACZ_ZAPASOWY, KUKLY, plikiModelu } from '../
 import { parsujGlb } from '../okrety-szkielet/obraz/glb.js';
 import { FizykaZdalna } from '../okrety-szkielet/fizykaZdalna.js';
 import { zastosujFloty } from '../okrety-szkielet/swiat/floty.js';
+import { ustawPierscienie } from '../okrety-szkielet/pierscienie/stan.js';
 import { BRONIE } from '../okrety-szkielet/plyty/bron.js';
 
 const TARAN_GLB = '/assets/statki-szkielet/pancernik-tn/pancernik-tn-lod1.glb';
@@ -110,6 +111,7 @@ export function utworzFizyke(dane, haki) {
       else if (nazwa === 'floty') zastosujFloty(fiz, m.wynik);
       else if (nazwa === 'dodajOkret') { const t0 = performance.now(); fiz.dodajOkret(...m.args); F.czasLustraDodania = performance.now() - t0; }
       else if (nazwa === 'usunOkret') fiz.usunOkret(m.args[0]);
+      else if (nazwa === 'pierscienie') ustawPierscienie(fiz, m.args[0]);
     },
     poWyniku: (nazwa, wynik) => {
       if (nazwa === 'reset' || (nazwa === 'floty' && wynik.odNowa)) { haki.poResecie?.(); zmianaOkretow('reset'); }
@@ -142,8 +144,13 @@ export function utworzFizyke(dane, haki) {
   };
   F.reset = () => F.zdalna.rozkaz('reset', { stezenia: true, siatka: 'pelna', masy: 'gra', szkielet: opcje.szkielet });
   F.taranuj = (v = 300, strona = 'prawa') => F.zdalna.rozkaz('taranuj', v, strona);
-  /** Gracz w miejscu (układ fizyki), bez prędkości — narzędzia. */
-  F.ustawGracza = (x, y, z, yaw = Math.PI / 2) => F.zdalna.rozkaz('ustawGracza', x, y, z, yaw);
+  /** Gracz w miejscu (układ fizyki); prędkość i orientacja (macierz 3 × 3 wierszami) opcjonalne — narzędzia, wybór startu. */
+  F.ustawGracza = (x, y, z, yaw = Math.PI / 2, vx = 0, vy = 0, vz = 0, R = null) => F.zdalna.rozkaz('ustawGracza', x, y, z, yaw, vx, vy, vz, R);
+  /**
+   * Pierścienie planet: `ustaw(lista)` — obiekty `pierscienieSwiata` z (x, y) w układzie fizyki → Promise. Lustro:
+   * `F.fiz.pierscienie` — `zbite` (Set `ip:k,i,j,m`), `wersja`, `zdarzenia` ostatniego kroku (czytaj w haku kroku).
+   */
+  F.pierscienie = { ustaw: (lista) => F.zdalna.rozkaz('pierscienie', lista) };
   F.ustawKukly = (t) => F.zdalna.rozkaz('ustawKukly', t);
   /** Okręt w biegu (klucz modelu, miejsce w układzie fizyki: { x, y, z, kurs, vx, vy, vz, dzialajacy, strona, ai }) → Promise id. */
   F.dodajOkret = (klucz, miejsce) => F.zdalna.rozkaz('dodajOkret', klucz, miejsce);

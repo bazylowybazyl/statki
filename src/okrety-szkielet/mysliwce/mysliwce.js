@@ -724,6 +724,17 @@ export class Mysliwce {
 
   // --------------------------------------------------------------------------------------------- krok
 
+  /**
+   * Płaszczyzna, od której mózg liczy wysokość (`zRef`): płaszczyzna startu, a przy planecie z pierścieniami wysokość gracza,
+   * gdy odleci od dotychczasowej o więcej niż granica lotu. Maszyny w locie zostają na swoim miejscu w świecie.
+   */
+  _plaszczyzna() {
+    const sc = this.sc, p = sc.pierscienie && sc.gracz ? sc.gracz.model.bodies[0].pos : null, z0 = sc.zStartu ?? 0;
+    const z = p && sc.pierscienie.wPoblizu(p) ? (Math.abs(p.z - this.zRef) > this.granicaZ ? p.z : this.zRef) : z0;
+    if (p && z !== this.zRef) for (const f of this.lista) f.z += this.zRef - z;
+    this.zRef = z;
+  }
+
   /** Krok 60 Hz po walce (ramy okrętów z końca kroku, trafienia pocisków tego kroku już na maszynach). */
   krok() {
     const t0 = performance.now(), sc = this.sc;
@@ -735,7 +746,7 @@ export class Mysliwce {
     // raz; stara gra i jej testy liczą w osobnym wątku / procesie z dawnymi 600 j.)
     FIGHTER_FLIGHT_TUNE.altCeil = this.granicaZ + MYSLIWCE.sufitNad;
     ustawSwiatMozgu(this.SW);
-    this.zRef = sc.zStartu ?? 0;
+    this._plaszczyzna();
     this._widoki();
     const SW = this.SW, g = sc.gracz;
     const wg = g ? this.widoki.get(g.id) : null;

@@ -7,6 +7,8 @@
 //   limb        cienki, gesty, zachod                   promien     [w dzień, o zachodzie]
 //   wypelnienie światło nieba w cieniu, `wypelnienieDali` jego mnożnik z wysoka, `wypelnienieLodu` na czapach
 //   chmury      spod, wierzch, powietrze, zmierzch, zOrbity, pierzaste, smugi, podSmugami
+//   chmuryGlobu { wiatr [m/s], unos [km] }: ławice silnika stoją tam, gdzie na mapie chmur modelu orbitalnego, i płyną razem z nią.
+//               `unos` podnosi całą warstwę chmur (na Ziemi dawne lądy leżą 5 km nad zerem i ławice siedziały pod gruntem)
 //   wyzyny      [od, do] wysokość gruntu [m n.p.m.], na której znikają niskie chmury i niże
 //   okrety      powietrze, zGory, zDolu, odPlanetyZGory, odPlanetyZDolu
 //   rosliny     otoczenie, mgla, barwa (mnożnik liści i trawy)

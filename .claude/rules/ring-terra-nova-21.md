@@ -2,7 +2,11 @@
 paths:
   - "src/3d/ringStocznia/*21*.js"
   - "src/3d/ringStocznia/materialMetropolii.js"
-  - "src/3d/ringStocznia/cienDzielnicy.js"
+  - "src/3d/ringStocznia/cien*.js"
+  - "src/3d/ringStocznia/rzucajacy21.js"
+  - "src/3d/slonce/mapaSlonca.js"
+  - "src/game/slonce/**"
+  - "src/gra/stocznia/cienieSlonca.js"
   - "src/game/ringStocznia/*21.js"
   - "tests/orbita21.test.mjs"
   - "tests/r01Dzielnice.test.mjs"
@@ -13,6 +17,13 @@ paths:
   - "tests/ring21Lod.test.mjs"
   - "tests/ring21Swiatlo.test.mjs"
   - "src/gra/stocznia/swiatloRingu.js"
+  - "src/3d/ringStocznia/swiatloRingu.js"
+  - "src/3d/ringStocznia/swiatloUlicy.js"
+  - "src/3d/ringStocznia/odbiciaRingu.js"
+  - "src/3d/ringStocznia/miejscePlanu.js"
+  - "tests/ring21*.test.mjs"
+  - "tests/helpers/giRinguCpu.mjs"
+  - "scripts/webgpu/ring21-*.mjs"
   - "scripts/ring21-*.mjs"
   - "scripts/webgpu/ring21-profil.mjs"
   - "scripts/webgpu/ring21-lod.mjs"
@@ -50,15 +61,50 @@ node --test --test-concurrency=1 tests/orbita21.test.mjs tests/r01Dzielnice.test
 
 ## Światło ringu
 
-Plan etapów (odbicia, cienie z kaskadami, łączenie klatek, odsiew na karcie, grupy trójkątów): `docs/nowa-gra/PLAN-swiatlo-ringu-2026-12-22.md`. Etap 1 jest w grze pod F2 → „Światło ringu” (nowe / dawne). Przełącznik czeka na ocenę użytkownika, potem wpis i bramki znikają.
+Plan etapów (odbicia, cienie z kaskadami, łączenie klatek, odsiew na karcie, grupy trójkątów): `docs/nowa-gra/PLAN-swiatlo-ringu-2026-12-22.md`. Etapy 1 i 2 są w grze pod F2 → „Światło ringu” (lampy i walka) i „Światło odbite ringu” (nowe / dawne). Oba przełączniki czekają na ocenę użytkownika, potem wpisy i bramki znikają.
 
-- WSPÓLNY MODUŁ `src/3d/ringStocznia/swiatloRingu.js`. Materiał podaje normalną i miejsce, a natężenie liczą `walka(N, rel)` (wybuchy, strzały, reflektory okrętów z `Core3D.fx.grid`) i `latarnie(…)`. Nowe źródło światła dopisuj tam, nie w materiałach. Nowy materiał ringu woła `swiatloRingu()` przy tworzeniu i dodaje `walka` do natężenia. `ustawSiatkeRingu` idzie przed budową materiałów, `ustawLatarnieRingu` zaraz po wczytaniu planu.
-- LATARNIE (`src/game/ringStocznia/lampyUlic21.js`): ok. 65 tys. na okres planu, listy na komórkę 64 m, budowane raz przy wczytaniu. Rozstaw powtarza warunki partii „Latarnie” z `transport21.js`, więc zmieniaj oba miejsca razem. Od 1–1,5 km od oka listę zastępuje średnia kanału B planu. `POSWIATA_ULICY` podaje `node scripts/ring21-latarnie.mjs` po każdej zmianie wzoru `LATARNIA`. Nawierzchnia i jezdnie mają plamy latarni wypieczone i listy nie czytają.
+- WSPÓLNY MODUŁ `src/3d/ringStocznia/swiatloRingu.js`. Materiał podaje normalną i miejsce, a natężenie liczą `walka(N, rel, miejsce)` (wybuchy, strzały, reflektory okrętów z `Core3D.fx.grid`) i `latarnie(…)`. Nowe źródło światła dopisuj tam, nie w materiałach. Nowy materiał ringu woła `swiatloRingu()` przy tworzeniu i dodaje `walka` do natężenia. Powierzchnia jaśniejsza niż ok. .35 (farba, lakier) bierze ją przez `walkaNa`. `ustawSiatkeRingu` idzie przed budową materiałów, `ustawLatarnieRingu` zaraz po wczytaniu planu.
+- LATARNIE (`src/game/ringStocznia/lampyUlic21.js`): ok. 65 tys. na okres planu, listy na komórkę 64 m, budowane raz przy wczytaniu. Rozstaw powtarza warunki partii „Latarnie” z `transport21.js`, więc zmieniaj oba miejsca razem. Od 1–1,5 km od oka listę zastępuje średnia kanału B planu. `POSWIATA_ULICY` podaje `node scripts/ring21-latarnie.mjs` po każdej zmianie wzoru `LATARNIA`. Nawierzchnia i wąskie jezdnie mają plamy latarni wypieczone i listy nie czytają. Czytają ją arterie od 42 m szerokości, auta, piesi i rabaty.
 - RAMKA ŚWIATEŁ (`obejmijSwiatla`). Komórka siatki gry to słup w pionie, więc bez ramki miasto pod okrętem przegląda wszystkie jego lampy.
 - OSIE DZIAŁKI. W planie oś X to (cos, sin), a oś Y (sin, −cos). Odwrotny znak przy Y czyta mapę wysokości z lustrzanego odbicia domu.
 - PUNKT POD GRUNTEM. Podpory tarasu schodzą setki metrów poniżej zera, więc wzór z `exp(−h)` bierze `max(0, h)`. Bez tego wychodzi nieskończoność i bloom zalewa kadr bielą.
-- Sprawdzenie: `node scripts/webgpu/ring21-swiatlo.mjs [--podejscia CENTRUM,ALEJA]` (zrzuty dawne / nowe / z błyskami, czas karty członów na zmianę, wykrywanie bieli) i `tests/ring21Swiatlo.test.mjs`.
-- BRAKI: dalekie bryły domów (`sylwety21.js`) nie reagują na wybuchy, światło walki przechodzi przez budynki (cienie to etap 3).
+- WYBUCHY. Moce z gry idą od 1 (lekkie działa) do 120 (reaktor), więc `scisnijWalke` ściska sumę i zachowuje barwę. Strojenie: `SWIATLO_RINGU` (`prog`, `scisk`, `barwa`, `ognisko`, `rdzen`). Reflektory i lampy okrętów nie są skupiane. Błysk bliżej niż 700 m od OKA przygasa w całości (`przyOku`, tylko przy nowym świetle), bo z poziomu ulicy zalewał kadr bielą. Przygaszania nie licz od powierzchni: pod wybuchem wychodzi ciemna dziura.
+- BŁYSK NA JASNEJ POWIERZCHNI (`walkaNa`, na ulicach `swiatlo.odWalki(barwa, reszta)`). Biała farba, lakier i ekspres dochodzą najwyżej do `SWIATLO_RINGU.sufit` (.86, próg bloomu gry to .9), bo wyżej pasy na jezdni świecą jak lampy. Powyżej natężenia `oslepia` (3: bomba, wybuch tuż obok) sufit rośnie razem z błyskiem, inaczej pasy są ciemniejsze od chodnika. Barwa z atrybutu bywa na krawędzi trójkąta ujemna (MSAA), więc dzielnik ma dolną granicę. Bez niej wychodzą pojedyncze białe piksele z poświatą.
+- CIEŃ WYBUCHÓW (`cienWybuchow.js`). Cztery najsilniejsze światła walki przy mieście (moc × zasięg², od mocy .8 i zasięgu 300 m) mają własną mapę w układzie planu: od jakiej wysokości widać światło nad dachami i czy widać je z gruntu. Kernel liczy najwyżej jedną mapę na klatkę, materiał czyta jedną próbkę na światło. O reszcie (reflektory, lampy okrętów, pocisk szybszy niż 90 m na klatkę, brzeg mapy, promień, któremu zabrakło kroków) decyduje stożek widocznego nieba. Ten sam promień liczony w pikselu kosztuje ponad 1 ms.
+  - `miejsce` w `walka` to { s, t, h, n, f, es, et, Z, o, gi, odsun }. Bez niego światło przechodzi przez domy (przęsła, stocznia, tor). `swiatloUlicy` podaje je samo, ściana domu dodaje `odsun: PRZED_SCIANA`.
+  - Światło trzyma mapę do wygaśnięcia, a nie do progu mocy: gasnący błysk bez mapy rozjaśnia miejsca, które były w cieniu. Mapa wchodzi i schodzi wagą (`wagi`), miejsce oddaje dopiero po zgaszeniu cienia. Zmiana wyboru świateł ma zachować te trzy rzeczy (test „gasnący i migoczący błysk”).
+  - Brzeg cienia na gruncie: `zapisMapy` rozmywa widoczność na ok. 10 m (schodki planu mają 9 m), a materiał wyostrza ją wokół połowy. Szerokość przejścia (kanał `a`) rośnie z odległością od ściany (`ZRODLO`), najmniejszą trzyma `OSTRO`. Teksel w obrysie domu nie wpływa na sąsiadów spoza obrysu, inaczej światło wycieka spod fundamentu.
+  - Strojenie na żywo: `SWIATLO_RINGU.zaslona` (0 — bez cienia) i `odbita` (.32: tyle światła w barwie błysku zostaje w cieniu; przy połowie tego cienie wychodzą brunatne).
+- CIEŃ STYKU (`cienStyku21.js`, partia „Styk”). Jeden rysunek dla aut, pieszych, latarni i sygnalizatorów. Rekord to rama pojazdu z ruchu, przepisana w `rozdzielAuta`. Nowy rodzaj rzeczy na ulicy to numer w `STYK_21`, wiersz w tabelach brył i zapis rekordu, a po zmianie modelu w `r01-auta.py` albo `oprawy21.js` trzeba poprawić te tabele. Alfa mnoży jezdnię, `renderOrder` −1,5 (między cieniami koron a plamami reflektorów). Przyciemnienie styku działa zawsze, rzut tylko w Słońcu, całość tylko przy nowym świetle. Test `tests/ring21Styk.test.mjs`, porównanie na tej samej klatce: uniform `STYK.moc`.
+- RZECZ NA ULICY stoi na jezdni, nie na gruncie: jezdnia między końcami odcinka jest prosta. Na pochyłości woła `pochyl(q, spad)`, na łuku tarasu dodaje `podniesienie(…)` (`transport21.js`), inaczej koła i cień wchodzą w asfalt.
+- Sprawdzenie: `node scripts/webgpu/ring21-swiatlo.mjs [--podejscia CENTRUM,ALEJA]` (zrzuty z salwą, Gungnirem i bombą, czas karty członów na zmianę, wykrywanie bieli) i `tests/ring21Swiatlo.test.mjs`.
+- BRAKI: reflektory i lampy okrętów nie rzucają cienia pojedynczych domów, okręty nie rzucają cienia na miasto, a wnęki i okapy nie ciemnieją osobno, bo plan ich nie zna (etap 3). Cień Słońca na gruncie zawiniętego tarasu ma z bliska ziarno.
+
+### Światło odbite i zasłonięcie nieba (GI)
+
+- TRZY TEKSTURY (`odbiciaRingu.js`, stałe i rachunek procesora w `src/game/ringStocznia/odbiciaPlanu21.js`): `stala` i `grunt` (niebo i nocna łuna okien i latarni) wypieka karta raz pod kurtyną, w układzie planu, więc służą całemu ringowi. `okno` (Słońce odbite od ścian i ulic) liczy się kolumnami wokół oka, ±9,2 km, bo kierunek Słońca zmienia się wzdłuż ringu. Razem ok. 210 MB. Zmiana mapy planu albo latarni nie wymaga niczego: wypiek idzie przy każdym starcie.
+- NOWY MATERIAŁ. Rzecz z adresem w planie bierze `swiatloRingu().posrednie(…)` (ściany) albo `posrednieGruntu`. Rzecz stojąca na ulicy bez adresu bierze `swiatloUlicy(L, mapa)`: `ustaw(punkt, Z)` w wierzchołku, `swiatlo({ … })` w `colorNode` poza gałęziami. Każdy człon idzie przez `mix(dawne, nowe, gi)`. Ściana bierze też `swiatloOtoczenia` (z nocnym spadkiem ku górze, `nocnySpadek`) i `stykSciany` (przyziemie), inaczej model i daleka bryła mają różną jasność. Stała „nieba” wpisana w materiał świeci w zaułku tak samo jak na placu.
+- MIEJSCE W PLANIE liczy `miejscePlanu(rel)` (s, t, wysokość, zgięcie, na dachu tarasu −1), nie adres egzemplarza: przystanki, ekspres i drzewa modeli mają adresy umowne.
+- SKRAJ DACHU TARASU (bulwar, loggie, Korona i ich drzewa) dostaje adres `BEZ_PLANU` w `metropolia21.js`: plan ma tam domy, których na dachu nie stawiamy, i budynek stałby w cieniu niewidzialnej zabudowy. Grunt i ulice mają na to `brzegDachu`.
+- BRAMKA `GI.gi` otwiera się dopiero po udanym wypieku (`modul.js: brama`). Puste tekstury znaczą „nie widać nieba” i miasto byłoby czarne. Błąd wypieku idzie do zgłoszeń gry, a miasto zostaje przy dawnym świetle.
+- OKNO nie liczy przy stojącej kamerze, dalej niż 15 km od miasta i w locie szybszym niż ok. 4,7 km/s. Poza nim odbicie na gruncie daje wzór `.0425·(|Lx|+|Ly|)·Lz`.
+- NOC. Łuna sięga ponad ostatnią warstwę (75 m) i słabnie wykładniczo. Próg wysokości rysuje na wieżach poziomą linię. Rzeczy na ulicach biorą latarnie z listy albo zachowują dawną stałą (`nocna`), inaczej wiadukty i auta giną w czerni. Otwarty grunt, trawa i jezdnie mają własny, chłodny odcień: zachowują `NOCNA_GRUNTU` (.95) chłodnej stałej, a łuna przechodzi od ciepłej przy ścianie do chłodnej tam, gdzie widać niebo (`lunaGruntu`, w `posrednie` włącza ją `ulica`). Ciepło zostaje przy ścianach, oknach i latarniach. Bez tego nocą grunt zlewa się z elewacjami w jeden brąz.
+- PRZYCIEMNIENIE PRZY ŚCIANIE (`nawierzchnia21.js`, `przyScianie`) ma pełną siłę (`KONTAKT`) tylko w cieniu. W Słońcu i w błysku zostaje 35% (`KONTAKT_W_SWIETLE`), nocą połowa drogi między nimi. Pełne w Słońcu dawało pod domami ciemne podkładki. Jasny pas planu wokół domów jest przycięty do barwy placu, a domieszka dziedzińców działa tylko w cieniu i nocą, więc jasne obwódki nie wracają.
+- ŚWIATŁO PLANETY (`GI.planeta`). Tarcza stoi na horyzoncie płaskiego miasta po stronie +t, pionowy taras jest do niej tyłem. Wchodzi do `odbite`, więc test odbić zabudowy ustawia `GI.planeta.value = 0`.
+- KOLEJNOŚĆ RYSOWANIA. Jezdnie (.9, 1) i grunt (1.5) idą PO domach, przed listami przenikania (od 2). Grunt rysowany pierwszy liczył światło pikseli, które potem zasłaniały domy (do .35 ms).
+- Koszt i dokładność: plan etapów, § „Etap 2”. Sprawdzenie: `node scripts/webgpu/ring21-odbicia.mjs [--ring ziemia]` (zrzuty dawne / nowe, czas karty na zmianę, lot, skok kamery, teksele karty wobec Node), testy `ring21Odbicia*`, `ring21Materialy`, `ring21MiejscePlanu`.
+
+### Cienie Słońca z promieni
+
+F2 → „Cienie Słońca na ringu” (nowe / dawne, na żywo). Przełącznik czeka na ocenę użytkownika, potem wpis i dawny marsz blisko oka znikają.
+
+- MAPA SŁOŃCA (`src/3d/slonce/mapaSlonca.js`, ogólna, bez wiedzy o ringu; harmonogram `src/game/slonce/oknaMapy.js`; spięcie `cienSlonca21.js`). Prawdziwe trójkąty budynków narysowane od strony Słońca, kernel puszcza z teksela promienie do tarczy Słońca i zapisuje gotową widoczność z półcieniem. Cztery poziomy wokół oka (teksel 0,5 / 1,5 / 4,5 / 13,5 m) przewijają się kawałkami. Miękkość wynika z rozmiaru tarczy: 0,18° nad Planetą 21, 6,7° przy Ziemi. Promień Słońca jest wpisany w kernele, więc jego zmiana wymaga nowej mapy. Kąt Słońca zmienia się na żywo.
+- MATERIAŁ woła `cienSlonca` zamiast `cienDzielnicy` i na końcu podaje { rel, n, odl, przyGruncie, naDachu, dal }. Tylko na najwyższym poziomie `colorNode`: dawny marsz liczy pochodne. W wierzchołku i w gałęzi `cienSloncaPoziom`. `ustawMapeSlonca` idzie przed budową materiałów miasta. Materiał zbudowany wcześniej zostaje przy dawnym cieniu, bez błędu.
+- DAWNY MARSZ zostaje na dachu tarasu, za zasięgiem mapy, przy Słońcu tuż nad horyzontem i w F2 „dawne”. Duże budynki z Blendera w dali biorą stały cień `dal`: w planie stoją we własnym, za dużym obrysie i marsz dawałby ich słonecznej ścianie 16% światła zamiast ok. 93%.
+- CO RZUCA CIEŃ: budynki miasta. Okręty, estakady, pasaże, drzewa i dach tarasu nie. Powierzchnie dalej niż 950 m wzdłuż promienia od gruntu są pomijane.
+- DWA MIEJSCA JEDNEGO WARUNKU. Czy budynek stoi, sprawdza `metropolia21.js` i `rzucajacy21.js` (porty, pasaże, przerwa w ringu, odłączone). Zmieniaj oba, pilnuje `ring21CienSloncaMiasto`.
+- KLATKA dostaje najwyżej jeden kawałek mapy i nie razem z porcją list miasta ani kolumną światła odbitego (`modul.js: klatkaWolna`). Na postoju mapa nic nie liczy.
+- Sprawdzenie: `node scripts/webgpu/ring21-cienie.mjs [--ring ziemia]` (zrzuty dawne / nowe, czas karty na zmianę, lot, skok) i testy `ring21CienSlonca*`.
 
 ## Wydajność i zasięg rysowania
 

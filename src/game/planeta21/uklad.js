@@ -12,12 +12,22 @@ export const KRES = 310000;
 // i promień najniższego punktu, bo wysokości nie mogą schodzić pod zero.
 // `tarcie` to udział ziemskiego tarcia stóp w dobiegu (z ciężaru), `poziom` to wysokość powierzchni odniesienia
 // z pomiaru [m], od której panel liczy wysokość lotu, gdy nie ma poziomu morza.
+// Olbrzym gazowy ma `gaz: true`, a R to poziom 1 bara (reguła `olbrzymy`). `szczyt` leży wtedy głęboko pod okrętem.
+export const DNO_GAZU = 1e7;
 export const CIALA_LOTU = {
   mars: { R: 3389500, g: 3.71, szczyt: 26000 },
   earth: { R: 6371000, g: 9.80665, szczyt: 15000 },
   mercury: { R: 2434000, g: 3.70, szczyt: 10500, powietrze: 0, tarcie: 0.38, poziom: 5400 },
-  luna: { R: 1728400, g: 1.62, szczyt: 20500, powietrze: 0, tarcie: 0.165, poziom: 9000 }
+  // Bez morza, ale z powietrzem (`powietrzeCial.js`): R najniższego punktu jak na Lunie, powierzchnia odniesienia 6051,8 km.
+  venus: { R: 6048000, g: 8.87, szczyt: 15600, poziom: 3800 },
+  luna: { R: 1728400, g: 1.62, szczyt: 20500, powietrze: 0, tarcie: 0.165, poziom: 9000 },
+  jupiter: { R: 14157511, g: 24.79, szczyt: -DNO_GAZU, gaz: true },
+  saturn: { R: 13320657, g: 10.44, szczyt: -DNO_GAZU, gaz: true },
+  uranus: { R: 10097168, g: 8.87, szczyt: -DNO_GAZU, gaz: true },
+  neptune: { R: 9997993, g: 11.15, szczyt: -DNO_GAZU, gaz: true }
 };
+/** Olbrzym bez powierzchni: R leży na 1 barze, pod nim wysokości są ujemne i nie ma na czym wylądować. */
+export const bezGruntu = k => !!CIALA_LOTU[k.id]?.gaz;
 export const R_MARSA = CIALA_LOTU.mars.R;
 
 // Przyspieszenie na poziomie morza dla lotu, rozbitych płyt i wyporu.

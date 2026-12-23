@@ -35,8 +35,9 @@ import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
 import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
 import { SimClock } from '../game/simClock.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
-import { PLANETY_LOTU, ukladZLotem } from './planeta21/planetyLotu.js';
+import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad } from './planeta21/planetyLotu.js';
 import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
+import { STARTY_PRZESTRZENI } from './pierscienie/starty.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
 const ODSTEP_OD_RINGU = 2400;
@@ -115,12 +116,14 @@ async function main() {
   const orbity = przelaczniki.dodaj(PRZELACZNIK_SKALI_UKLADU);
   const tryb21 = przelaczniki.dodaj(PRZELACZNIK_PLANETY);
   const seed = ziarnoZAdresu(location.search);
-  const uklad = duzyUklad ? zbudujDuzyUklad(seed, tryb21) : ukladZLotem(seed, orbity, tryb21) ?? zbudujUklad(seed, { orbity });
+  const uklad = duzyUklad || tylkoDuzyUklad(tryb21) ? zbudujDuzyUklad(seed, tryb21) : ukladZLotem(seed, orbity, tryb21) ?? zbudujUklad(seed, { orbity });
   for (const c of uklad.duzy ? uklad.planets.map(p => p.ladowanie) : [uklad.ladowanie]) {
     const wyglad = PLANETY_LOTU[c?.id]?.wyglad;
-    if (wyglad) c.wyglad = przelaczniki.dodaj(wyglad);
+    if (wyglad) ustawWyglad(c, przelaczniki.dodaj(wyglad));
+    const zBliska = PLANETY_LOTU[c?.id]?.zBliska;
+    if (zBliska) c.zBliska = przelaczniki.dodaj(zBliska);
   }
-  if (!uklad.ladowanie && tryb21 !== 'wyl') {
+  if (!uklad.ladowanie && tryb21 !== 'wyl' && !Object.hasOwn(STARTY_PRZESTRZENI, tryb21)) {
     const { describePlanet } = await import('../3d/planetGen/planetGenSpec.js');
     dodajPlanete(uklad, describePlanet({ type: 'terran', seed: 21 }).rKm * 1000, tryb21);
   }

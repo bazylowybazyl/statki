@@ -28,6 +28,7 @@ const RAKIETA = [[1, .72, .45], 6, 2200], YAMATO = [[.55, .85, 1], 18, 1100], DZ
 const WYBUCHY = { salwa: [[.4, 140, 0, ...RAKIETA], [.85, 60, .16, ...YAMATO], [1.1, 100, -.16, ...DZIALO]], gungnir: [[.7, 70, 0, ...GUNGNIR]], atom: [[1, 700, 0, ...ATOM]] };
 const TRYBY = { dawne: [0, 0], walka: [1, 0], latarnie: [0, 1], nowe: [1, 1] };
 const tryb = (v) => json(`import('/src/3d/ringStocznia/swiatloRingu.js').then((m) => { m.SWIATLO_RINGU.moc.value = ${TRYBY[v][0]}; m.SWIATLO_RINGU.lampy.value = ${TRYBY[v][1]}; return 1; })`);
+const zaslona = (v) => json(`import('/src/3d/ringStocznia/swiatloRingu.js').then((m) => { m.SWIATLO_RINGU.zaslona.value = ${v}; return 1; })`);
 // Odsetek prawie białych pikseli: NaN albo nieskończoność w materiale rozlewa się bloomem na kadr.
 const biel = (n) => { const a = readPng(join(out, `${n}.png`)), N = a.width * a.height; let k = 0; for (let i = 0; i < N; i++) if (a.data[4 * i] > 246 && a.data[4 * i + 1] > 246 && a.data[4 * i + 2] > 246) k++; return +(100 * k / N).toFixed(3); };
 // Średnie nasycenie barw jasnej części kadru: wybuch, który bieleje, zbija je ku zeru.
@@ -59,19 +60,24 @@ try {
     }
     // Same światła gry na szczycie błysku, bez rysunku kuli ognia.
     await tryb('nowe');
-    const blyski = {}, wBlysku = [];
+    const blyski = {}, wBlysku = [], cien = [[], []];
     for (const [nazwa, lista] of Object.entries(WYBUCHY)) {
       await json(`(() => { const k = ${HAK}.stats().kamera, L = ${HAK}.wnetrze.Core3D.fx.lights, c = k.cel, p = k.pozycja, dx = c[0] - p[0], dy = c[1] - p[1]; L.clear();
         return ${JSON.stringify(lista)}.map(([f, w, b, m, moc, zasieg]) => L.flash(p[0] + dx * f - dy * b, -(p[1] + dy * f + dx * b), m[0], m[1], m[2], moc, zasieg, 20, .01, 0, c[2] + w)); })()`);
       await klatki(5); await zrzut(`${pod}-${nazwa}`);
       blyski[nazwa] = { biel: biel(`${pod}-${nazwa}`), nasycenie: nasycenie(`${pod}-${nazwa}`) };
       if (nazwa !== 'atom' && blyski[nazwa].biel > 1.5) { raport.bledy.push(`${pod}: wybuch „${nazwa}” wybiela ${blyski[nazwa].biel}% kadru`); kod = 1; }
-      if (nazwa === 'salwa') for (let k = 0; k < 10; k++) { await sleep(90); wBlysku.push(await json(`${HAK}.stats().klatka.gpuMs`)); }
+      if (nazwa !== 'salwa') continue;
+      for (let k = 0; k < 10; k++) { await sleep(90); wBlysku.push(await json(`${HAK}.stats().klatka.gpuMs`)); }
+      // Sam cień zabudowy (`zaslona`), na zmianę w tej samej klatce, i zrzut bez niego.
+      for (let r = 0; r < 6; r++) for (const v of r % 2 ? [0, 1] : [1, 0]) { await zaslona(v); await sleep(300); for (let k = 0; k < 5; k++) { await sleep(60); cien[v].push(await json(`${HAK}.stats().klatka.gpuMs`)); } }
+      await zaslona(0); await klatki(4); await zrzut(`${pod}-salwa-bez-cienia`); await zaslona(1); await klatki(2);
     }
     await json(`(${HAK}.wnetrze.Core3D.fx.lights.clear(), 1)`);
     const s = await json(`(() => { const s = ${HAK}.stats(), f = ${HAK}.wnetrze.Core3D.fx.stats; return { bledy: s.bledy, sync: s.pipelineSync, swiatla: f.lights, wpisy: f.gridItems }; })()`);
     const karta = Object.fromEntries(nazwy.map((v) => [v, med(proby[v])])), b = [biel(`${pod}-dawne`), biel(`${pod}-nowe`)];
-    karta.blyski = med(wBlysku);
+    karta.blyski = med(wBlysku); karta.cienWybuchow = +(med(cien[1]) - med(cien[0])).toFixed(3);
+    if (karta.cienWybuchow > .3) { raport.bledy.push(`${pod}: cień wybuchów kosztuje ${karta.cienWybuchow} ms`); kod = 1; }
     raport.widoki[pod] = { karta, biel: b, blyski, ...s };
     if (b[1] > b[0] + .15) { raport.bledy.push(`${pod}: biel ${b[0]}% → ${b[1]}%`); kod = 1; }
     console.log(pod.padEnd(10), `karta ${JSON.stringify(karta)} ms, biel ${b}%; światła ${s.swiatla}, wpisy ${s.wpisy}, wybuchy ${JSON.stringify(blyski)}, pipeline sync ${s.sync}, błędy ${JSON.stringify(s.bledy).slice(0, 200)}`);

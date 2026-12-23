@@ -19,7 +19,8 @@ import {
 } from 'three/tsl';
 import { ALBEDO, G, daneOkaPlanu, kolumnaSlonca, oknoSlonca, piramidaWysokosci, tabelaTarasu, tarczaPlanety } from '../../game/ringStocznia/odbiciaPlanu21.js';
 import { wysokoscDachu } from './cienDzielnicy.js';
-import { buforyLatarni, lampyWPunkcie } from './swiatloRingu.js';
+import { cienWybuchow, dachyZMarginesem } from './cienWybuchow.js';
+import { SWIATLO_RINGU, buforyLatarni, lampyWPunkcie, siatkaRingu } from './swiatloRingu.js';
 
 const wspolny = (v, n) => uniform(v).setName(n).setGroup(renderGroup);
 export const GI = {
@@ -29,14 +30,25 @@ export const GI = {
   noc: wspolny(1.5, 'ring21GiNoc'),
   reszta: wspolny(.05, 'ring21GiReszta'),     // tyle Słońca zostaje w cieniu zabudowy
   luna: wspolny(.65, 'ring21GiLuna'),
-  planeta: wspolny(2, 'ring21GiPlaneta'),     // światło Planety 21: 1 — z albedo tarczy, ale na obrazie gry tarcza jest ok. 2,3 razy jaśniejsza
+  // Światło Planety 21: 1 — z albedo tarczy. Na obrazie gry tarcza jest ok. 2,3 razy jaśniejsza, ale z taką siłą wypełnia każdy cień dnia.
+  planeta: wspolny(1.3, 'ring21GiPlaneta'),
   okno: wspolny(new T.Vector4(0, 0, 0, 0), 'ring21GiOkno')   // s oka w planie, zasięg okna w lewo i w prawo [m], moc
 };
-const BARWA_SLONCA = [1.119, .987, .782], BARWA_NOCY = [1.6, .88, .45];   // barwy odbić, luminancja 1; noc: okna (ciepłe i chłodne) z domieszką latarni
+// Barwy odbić, luminancja 1. Noc: okna (ciepłe i chłodne) z domieszką latarni, o ćwiartkę mniej nasycone od samej średniej,
+// bo inaczej trawa i asfalt tracą własny odcień.
+const BARWA_SLONCA = [1.119, .987, .782], BARWA_NOCY = [1.45, .91, .59], BARWA_NOCY_PLACU = [.78, 1.02, 1.45];
 const BARWA_PLANETY = [.46, .48, .53];        // średnia tarczy: chmury na dwóch trzecich, reszta ocean; pełne Słońce = 1
 const BARWA_TARASU = [.05, .044, .036];       // odbicie od zawiniętej części miasta, której plan nie zna
+/** Nocna łuna na gruncie. Przy ścianie jest ciepła od okien i latarni, na otwartym placu przychodzi z całego miasta i jest
+ *  chłodniejsza: trawa i asfalt mają tam własny odcień i nie zlewają się z elewacjami. `v` — udział widocznego nieba. */
+const lunaGruntu = (v) => mix(vec3(...BARWA_NOCY), vec3(...BARWA_NOCY_PLACU), smoothstep(.35, .8, v));
+/** Nocne otoczenie ścian i dachów maleje od ulicy ku górze: światło miasta przychodzi z witryn, latarni i niskich okien. Wyżej
+ *  niż 45 m mnożnik stoi (o słabnięciu na wieżach decyduje `posrednie`). */
+export const nocnySpadek = (h) => mix(float(1.25), .55, smoothstep(0, 45, h));
+/** Tyle metrów przed ścianą rusza jej promień do światła walki (`odsun`), tak samo jak odczyt odbić. */
+export const PRZED_SCIANA = G.SCIANA;
 const K_ODBICIA = .69;                        // mnożnik Słońca źródła: między domami (.66) a gruntem (.72)
-const ZASIEG_KROKU = 40000;                   // [m od miasta] dalej okno stoi
+const ZASIEG_KROKU = 15000;                   // [m od miasta] dalej okno stoi; materiały czytają je do 8,5 km, zapas daje mu czas na zebranie
 const PORCJI_W_TOKU = 16;                     // wypieku na karcie naraz, porcja to 16 rozkazów (ok. 13 ms)
 const POL = Math.PI / 2, GRUPA = 128;   // wątków w grupie; przy 64 pełny rozkaz okna przekracza limit 65 535 grup
 
@@ -60,10 +72,9 @@ function tekstury() {
     grunt
   };
 }
-function mapaPiramidy(mapa) {
-  const { data, width, height } = mapa.image, poziomy = piramidaWysokosci(data, width, height);
-  const t = new T.DataTexture(poziomy[0].data, width, height, T.RedFormat, T.UnsignedByteType);
-  t.name = 'Terra Nova / najwyższe dachy';
+function mapaDachow(nazwa, poziomy) {
+  const t = new T.DataTexture(poziomy[0].data, poziomy[0].width, poziomy[0].height, T.RedFormat, T.UnsignedByteType);
+  t.name = 'Terra Nova / ' + nazwa;
   t.mipmaps = poziomy; t.generateMipmaps = false; t.minFilter = t.magFilter = T.NearestFilter;
   t.wrapS = T.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true;
   return t;
@@ -353,11 +364,15 @@ const kierunekAzymutu = (q) => { const f = float(q).add(.5).mul(2 * Math.PI / G.
  */
 export function odbiciaRingu({ mapa, orbita, u, lampy = buforyLatarni() }) {
   const start = performance.now(), czasy = {};   // [ms] budowa, rozgrzewka i js to praca strony, kernele — kompilacja, reszta — etapy wypieku w tle
-  const X = tekstury(), piramida = mapaPiramidy(mapa), taras = mapaTarasu(u), okno = oknoSlonca(u);
+  const X = tekstury(), poziomy = piramidaWysokosci(mapa.image.data, mapa.image.width, mapa.image.height);
+  const piramida = mapaDachow('najwyższe dachy', poziomy), dachy = mapaDachow('dachy z marginesem', dachyZMarginesem(poziomy[0], G.POZIOMY - 1)), taras = mapaTarasu(u), okno = oknoSlonca(u);
   const wektory = (nazwa) => uniformArray(Array.from({ length: G.KOLUMN }, () => new T.Vector4(0, 0, 0, 0)), 'vec4').setName(nazwa);
   const U = { od: uniform(0, 'uint'), okna: uniform(ALBEDO.okna), kolumny: wektory('ring21GiKolumny'), slonce: wektory('ring21GiSlonce') };
   const tTaras = texture(taras, vec2(0)), bufory = buforyRobocze(), zrodla = { mapa, piramida, taras: tTaras, lampy, U, ...bufory };
   const kernele = { stala: budujKernele('stala', X, zrodla), grunt: budujKernele('grunt', X, zrodla), okno: budujKernele('okno', X, zrodla) };
+  const wybuchy = cienWybuchow({ mapa, dachy, G, zMiasta: (x, y, z) => daneOkaPlanu(x, y, z, orbita, gdzie).odl });
+  const gdzie = { s: 0, odl: 0 }, srodek = { x: 0, y: 0, jest: false };
+  let core = null;
   const oko = { jest: false, s: 0, odl: 0 }, slonce = { x: 0, y: 0, z: 1 }, kolumna = new Float64Array(8);
 
   function policz(renderer, k, od, linii) {
@@ -380,6 +395,7 @@ export function odbiciaRingu({ mapa, orbita, u, lampy = buforyLatarni() }) {
     name: 'ring 21: światło odbite',
     // Puste rozkazy: pipeline compute three tworzy synchronicznie, więc nie może powstać w klatce gry.
     warm({ renderer }) {
+      wybuchy.warm(renderer);
       const t0 = performance.now(), kolejka = renderer.backend.device.queue;
       let od = t0;
       kolejka.onSubmittedWorkDone().then(() => { od = performance.now(); });
@@ -387,8 +403,13 @@ export function odbiciaRingu({ mapa, orbita, u, lampy = buforyLatarni() }) {
       kolejka.onSubmittedWorkDone().then(() => { czasy.kernele = performance.now() - od; });
       czasy.rozgrzewka = performance.now() - t0;
     },
-    update({ renderer, dt }) {
-      if (!oko.jest || GI.gi.value <= 0 || oko.odl > ZASIEG_KROKU) return;
+    update({ renderer, dt, core: c }) {
+      core = c ?? core;
+      const siatka = siatkaRingu(), widac = oko.jest && GI.gi.value > 0 && oko.odl <= ZASIEG_KROKU;
+      // Przy wyłączonym świetle walki albo jego cieniu materiały map nie czytają.
+      const cienWalki = SWIATLO_RINGU.moc.value > 0 && SWIATLO_RINGU.zaslona.value > 0;
+      if (widac && siatka && srodek.jest && cienWalki) wybuchy.krok(renderer, siatka, srodek.x, srodek.y, dt); else wybuchy.zgas();
+      if (!widac) return;
       const n = okno.krok(oko.s, dt, slonce);
       if (n) kolumnyOkna(renderer, n);
       zakresOkna();
@@ -400,6 +421,9 @@ export function odbiciaRingu({ mapa, orbita, u, lampy = buforyLatarni() }) {
     oko.jest = L !== undefined;
     if (!oko.jest) return;
     daneOkaPlanu(x, y, z, orbita, oko);
+    // Środek ringu w scenie z tej samej kamery, z którą wołający policzył `x, y`.
+    const e = core?.cameraPersp?.matrixWorld.elements;
+    if (e) { srodek.x = e[12] - x; srodek.y = e[13] - y; srodek.jest = true; wybuchy.oko(e[12], e[13], e[14]); }
     const dl = Math.sqrt(L.x * L.x + L.y * L.y + L.z * L.z) || 1;
     slonce.x = L.x / dl; slonce.y = L.y / dl; slonce.z = L.z / dl;
   }
@@ -439,10 +463,11 @@ export function odbiciaRingu({ mapa, orbita, u, lampy = buforyLatarni() }) {
   function dispose() {
     GI.okno.value.set(0, 0, 0, 0); oko.jest = false;
     for (const t of [X.stala, X.okno, X.grunt, piramida, taras]) t.dispose();
+    wybuchy.dispose();
     for (const k of Object.values(kernele)) for (const n of k.kroki) n.dispose();
   }
   czasy.budowa = performance.now() - start;
-  return { ...odczyt(X, tTaras, tarczaPlanety(orbita)), gi: GI.gi, krok, ustawOko, wypiecz, dispose, okno, tekstury: X, kernele, U, czasy };
+  return { ...odczyt(X, tTaras, tarczaPlanety(orbita)), wybuchy, gi: GI.gi, krok, ustawOko, wypiecz, dispose, okno, tekstury: X, kernele, U, czasy };
 }
 
 /** Odczyt w materiałach. Wszystko w metrach planu i osiach planu (wzdłuż s, wzdłuż t, w górę). */
@@ -486,11 +511,11 @@ function odczyt(X, taras, planeta) {
 
   /**
    * Ściany, dachy, drzewa: s, t, h [m], n — normalna i L — Słońce w osiach planu, vis — widoczność Słońca (vec3), dzien 0…1,
-   * f — zgięcie tarasu (null: płasko albo dach tarasu), odl — od oka [m].
+   * f — zgięcie tarasu (null: płasko albo dach tarasu), odl — od oka [m], ulica — jezdnia, auto, rabata: nocna łuna jak na gruncie.
    * niebo — mnożnik światła nieba (z `GI.niebo`), v — sam udział nieba (dach w polu 1, ściana .5, spód 0),
    * odbite — natężenie do dodania, kierunek — średni kierunek widocznego nieba (jednostkowy).
    */
-  function posrednie({ s, t, h, n, L, vis, dzien, f = null, odl }) {
+  function posrednie({ s, t, h, n, L, vis, dzien, f = null, odl, ulica = false }) {
     const niebo = float(1).toVar(), v = float(1).toVar(), odbite = vec3(0).toVar(), kierunek = vec3(0, 0, 1).toVar();
     If(GI.gi.greaterThan(.001), () => {
       const k = n.xy.div(max(length(n.xy), 1e-4)).toVar(), g = max(0, n.z), g2 = g.mul(g).toVar(), dol = max(0, n.z.negate()), nadG = max(0, h).toVar();
@@ -516,10 +541,12 @@ function odczyt(X, taras, planeta) {
         odbite.addAssign(odTarasu(V, x, vis)); V.mulAssign(x);
       });
       odbite.addAssign(vec3(...BARWA_SLONCA).mul(vis).mul(E.mul(K_ODBICIA)));
-      If(dzien.lessThan(.98).and(h.lessThan(90)), () => {
+      If(dzien.lessThan(.98), () => {
         const c = tStala.sample(vec3(q.div(vec2(G.L, G.W)), min(w, G.NOCY - 1).add(G.WARSTW + .5).div(G.WARSTW + G.NOCY))).level(0).mul(2).sub(1).mul(G.NOC_MAX).toVar();
         const e = c.mul(abs(c)).toVar();
-        odbite.addAssign(vec3(...BARWA_NOCY).mul(max(0, mix(dot(e.xyz, B), e.w, g2))).mul(dzien.oneMinus()).mul(GI.noc));
+        // Warstwy nocy kończą się na 75 m. Wyżej łuna słabnie tak jak w rachunku promieniami (na 155 m zostaje .81).
+        const wyzej = exp(min(0, nadG.sub(75).negate()).div(380));
+        odbite.addAssign((ulica ? mix(vec3(...BARWA_NOCY), lunaGruntu(a.w), g2) : vec3(...BARWA_NOCY)).mul(max(0, mix(dot(e.xyz, B), e.w, g2))).mul(wyzej).mul(nocnySpadek(nadG)).mul(dzien.oneMinus()).mul(GI.noc));
       });
       v.assign(V); niebo.assign(V.add(mix(float(.033), niebaOdGory(V), g2)).mul(GI.niebo)); odbite.mulAssign(GI.odbicie);
       // Tarcza z boku: niebo widziane przez ścianę zwróconą w połowie drogi między tą ścianą a planetą. Błąd wobec promieni ok. 20%.
@@ -541,7 +568,8 @@ function odczyt(X, taras, planeta) {
     p.assign(lod === null ? tGrunt.sample(uv) : tGrunt.sample(uv).level(lod));   // przed `If`: `toVar` powstaje przy pierwszym użyciu
     If(GI.gi.greaterThan(.001), () => {
       const V = p.x.toVar(), wo = wagaOkna(s, odl).toVar();
-      const E = V.oneMinus().mul(max(0, L.z).mul(.0078).add(.0125)).mul(smoothstep(-.03, .12, L.z)).toVar();
+      // Słońce na skos zabudowy oświetla dwie ściany naraz, stąd suma składowych (wobec wzorca średnio 1,00, od .69 do 1,06).
+      const E = V.oneMinus().mul(abs(L.x).add(abs(L.y))).mul(max(0, L.z)).mul(.0425).mul(smoothstep(-.03, .12, L.z)).toVar();
       // Składowa pionowa ze wzoru dla nieba widzianego w stożku o tym samym udziale (średni błąd kierunku 5°).
       const zakryte = V.oneMinus().toVar();
       kierunek.assign(normalize(vec3(p.zw.mul(2).sub(1), zakryte.mul(sqrt(zakryte)).oneMinus().mul(.667).add(.01))));
@@ -554,7 +582,7 @@ function odczyt(X, taras, planeta) {
       });
       odbite.addAssign(vec3(...BARWA_SLONCA).mul(vis).mul(E.mul(1.22 * K_ODBICIA)));
       const e = p.y.mul(G.NOC_MAX).toVar();
-      odbite.addAssign(vec3(...BARWA_NOCY).mul(e.mul(e)).mul(dzien.oneMinus()).mul(GI.noc));
+      odbite.addAssign(lunaGruntu(p.x).mul(e.mul(e)).mul(dzien.oneMinus()).mul(GI.noc));
       v.assign(V); niebo.assign(V.add(niebaOdGory(V)).mul(GI.niebo)); odbite.mulAssign(GI.odbicie);
       swiatloPlanety(odbite, vec3(0, 0, 1), L, t, f, prog, () => {   // widok nieba przesunięty ku planecie
         const q = clamp(p.x.add(p.w.mul(2).sub(1).mul(2.06)), 0, 1).toVar();

@@ -487,6 +487,8 @@ export class ScenaSzkieletu {
     // myśliwce (`mysliwce/`): rozkazy `mysliwce`, krok po walce; przełączniki przeżywają reset, maszyny — nie
     this.mysliwce = new Mysliwce(this, { granicaZ: LOT_3D.granicaZ });
     this.powrotyFal = new PowrotyFal();
+    // pierścienie planety (`pierscienie/stan.js`, rozkaz `pierscienie`): null — nic się nie liczy; lista przeżywa reset, rozbite bryły nie
+    this.pierscienie = null;
     // tarcze okrętów (`tarcze/`, przełącznik „Tarcze” nowej gry — rozkaz `tarcze`): rdzeń domyślnie BEZ pól (testy, dema,
     // narzędzia bez rozkazu — przebieg jak przed tarczami); przeżywa reset
     this.tarczeWl = false;
@@ -619,6 +621,7 @@ export class ScenaSzkieletu {
     this.superbronie.reset();
     this.mysliwce?.wyczysc();
     this.powrotyFal.n = 0;
+    this.pierscienie?.wyczysc();
   }
 
   /**
@@ -736,6 +739,7 @@ export class ScenaSzkieletu {
     const t0 = performance.now();
     const T = this.taran, st = this.stat, cel = this.cel;
     this.wnetrznosci.poczatekKroku();
+    this.pierscienie?.poczatekKroku();
     krokZasilania(this, DT);
     this.walka.male.nowyKrok();      // małe cele (`walka/maleCele.js`): licznik kroku przed ruchem rakiet, myśliwców, bomb
     aktualizujPary(this);           // pary styku z siatki (okręty dodane / rozjechane)
@@ -830,7 +834,8 @@ export class ScenaSzkieletu {
       }
       else {
       const dz = b.pos.z - (this.zStartu ?? b.pos.z), G = LOT_3D.granicaZ;
-      if (!nap?.kinematyka && !nap?.stery && ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0))) { b.vel.z = 0; s.vz = 0; }
+      // przy planecie z pierścieniami okręt lata na dowolnej wysokości: dysk sięga setek km od płaszczyzny gry
+      if (!nap?.kinematyka && !nap?.stery && !this.pierscienie?.wPoblizu(b.pos) && ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0))) { b.vel.z = 0; s.vz = 0; }
       if (sterowanie) { obrocKadlub(s,b,LOT_3D.poziomuj,DT,null,this.gracz.model.D._refreshRot(b)); this._dyszeObrotu(s); }
       }
       // integrate w silniku belek tłumi wszystkie trzy składowe. Przy
@@ -880,6 +885,7 @@ export class ScenaSzkieletu {
     const duch = this.naped && this.naped.wyj.duch ? this.gracz : null;
     // para pominięta (duch): ślady styku zerowane — inaczej migawka co krok wysyłałaby stare ślady, a iskry sypałyby się przez skok
     for (const p of this.pary) { if (p.A !== duch && p.B !== duch) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki); else p.styk.nSladow = 0; }
+    if (this.pierscienie !== null) this.pierscienie.krok(this, duch);   // okręty w bryłach lodu
     // kukły w pełnym 3D (12-09, „fizyka 3d”): obrót wygasa ŁAGODNIE we wszystkich osiach (wrak nie kręci się
     // wiecznie), pion i kołysanie zostają z fizyki styku
     // (wraki; działające — stabilizatory)

@@ -14,6 +14,7 @@ import { PODEJSCIE_C, PRZELACZNIK_GLEBI_STOCZNI, podejsciaOrbity, startPrzyRingu
 import { KAMERA_GRY, przelaczTryb } from '../kamera.js';
 import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js';
 import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
+import { PRZELACZNIK_CIENI_SLONCA } from './cienieSlonca.js';
 import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 import { rozwiniecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
@@ -174,6 +175,7 @@ function oswietlPochylnie(dok, kamera, x, y, z) {
 // Granice: nie mniej niż 5% taktu (spóźniona klatka też posuwa przebudowę — 0,2 ms przy 240 Hz kończy ją w ~25
 // klatkach), nie więcej niż ćwierć taktu i 3 ms. Sztywny budżet 0,6 ms przepychał za takt 240 Hz co trzecią klatkę
 // z porcją (pomiar 2026-12-21: zwykła klatka to 2–4 ms z 4,17 ms).
+const WIDOK_CIENI = { przod: [0, 0, -1], piksel: 0, wolno: true };
 const BUDZET_MIASTA = { ms: 0, teraz: () => performance.now() };
 const ZAPAS_KLATKI = 0.5, BUDZET_MAX = 3;
 export function budzetPorcji(K, odRaf) {
@@ -191,12 +193,13 @@ export const modulStoczni = {
   uklad: null,
   obraz: null,
   odbicia: null,
+  cienie: null,
   dok: null,
   lotBrama: null,
 
   async start(ctx) {
     this.dok?.ustaw();
-    this.dok = this.odbicia = null;
+    this.dok = this.odbicia = this.cienie = null;
     this.lotBrama = null;
     const R = ctx.przelaczniki;
     if (!R || typeof R.dodaj !== 'function') return;
@@ -232,11 +235,14 @@ export const modulStoczni = {
     this.obraz = new KlockiStoczni3D(this.uklad, { kierunekSlonca: ctx.okr3d?.kierunekSlonca || null, porty });
     if (this.uklad.droga?.orbita) {
       const { wczytajPrzesla21 } = await import('../../3d/ringStocznia/przesla21.js');
+      const ustawMape = await this.dodajCienie(ctx);   // przed materiałami miasta: biorą mapę przy tworzeniu
       try { this.obraz.przesla = await wczytajPrzesla21(this.uklad, this.obraz.U.slonce); }
       catch (e) { ctx.zglos?.('przęsła Planety 21: ' + e.message); }
+      ustawMape(R);
       await this.dodajOdbicia(R);
     }
     if (!this.obraz.dodaj()) { ctx.zglos?.('stocznia: obraz nie wstał (Core3D bez sceny)'); return; }
+    if (this.cienie?.rzucajace) ctx.Core3D.addFxStep(this.cienie.krok);   // po kroku odbić: `wolno` pyta, czy ten już pracował
     if (this.wariant === 'C') {
       const { ustawSwiatloKanalu } = await import('../../3d/swiatloKanalu.js');
       this.kanal = ustawSwiatloKanalu;
@@ -263,38 +269,75 @@ export const modulStoczni = {
       if (startPrzyRingu(ctx.uklad)) await this.podejscie(ctx);
     }
     // W tle reszty ładowania: karta liczy, gdy strona buduje materiały. Kurtyna czeka na koniec (`warmup.flush`).
-    ctx.Core3D.warmup?.track(this.wypieczOdbicia(ctx));
+    ctx.Core3D.warmup?.track(this.wypieczOdbicia(ctx).then(() => this.wypieczCienie(ctx)));
   },
 
-  // Światło odbite miasta (`odbiciaRingu.js`): odbicia powstają razem z miastem, tu tylko przełącznik i miejsce oka.
+  // Cienie Słońca na mieście (`cienSlonca21.js`). Zwraca krok drugi, po wczytaniu miasta: budynki, które rzucają cień, i przełącznik F2.
+  async dodajCienie(ctx) {
+    const { alfaSlonca, cienSlonca21, ustawMapeSlonca } = await import('../../3d/ringStocznia/cienSlonca21.js'), o = this.uklad.droga.orbita, c = this.uklad.srodekRingu;
+    const C = this.cienie = cienSlonca21({ orbita: o, alfa: alfaSlonca(ctx.uklad.SUN, c.x + o.r * Math.cos(o.kat), c.y + o.r * Math.sin(o.kat)) });
+    ustawMapeSlonca(C.mapa);
+    return (R) => {
+      const miasto = this.obraz.przesla?.miasto;
+      if (!miasto) { C.dispose(); this.cienie = null; return; }
+      C.ustawMiasto({ ...miasto.zabudowa, siatki: this.obraz.przesla.siatki });
+      // Kawałek mapy nie idzie w klatce z porcją list miasta ani z kolumną światła odbitego.
+      const okno = miasto.odbicia.okno;
+      let a = 0, b = 0;
+      this.klatkaWolna = () => { const praca = okno.A !== a || okno.B !== b; a = okno.A; b = okno.B; return !praca && !miasto.wToku(); };
+      const ustaw = (v) => C.ustawNowe(v === 'nowe');
+      ustaw(R.dodaj({ ...PRZELACZNIK_CIENI_SLONCA, przyZmianie: ustaw }));
+    };
+  },
+  // Pod kurtyną, po odbiciach: pipeline'y i całe okna wokół miejsca startu. Błąd zostawia miasto przy dawnym cieniu.
+  async wypieczCienie(ctx) {
+    const C = this.cienie, p = this.uklad.punkty.podejscia?.[ctx.przelaczniki.wartosc(PODEJSCIE_C.id)];
+    if (!C?.rzucajace) return;
+    try {
+      const m = p ?? this.uklad.punkty.start, c = this.uklad.srodekRingu, sun = ctx.uklad.SUN, [x, y, z] = przesuniecieSwiatla(sun.x - m.x, -sun.y - m.y);
+      C.ustawOko(m.x - c.x, m.y - c.y, m.z ?? 0, { x, y, z });
+      await C.wypiecz(ctx.Core3D.renderer);
+    } catch (e) { ctx.zglos?.('cienie Słońca ringu: ' + e.message); }
+  },
+
+  // Światło odbite miasta (`odbiciaRingu.js`): odbicia powstają razem z miastem, tu tylko przełącznik i miejsce oka. Bramka
+  // `gi` otwiera się dopiero po wypieku: puste tekstury znaczą „nie widać nieba” i miasto stałoby w czerni.
   async dodajOdbicia(R) {
     const odbicia = this.obraz.przesla?.miasto.odbicia;
     if (!odbicia) return;
     const [{ GI }, { ustawPlanOka }] = await Promise.all([import('../../3d/ringStocznia/odbiciaRingu.js'), import('../../3d/ringStocznia/miejscePlanu.js')]);
-    const ustaw = (v) => { GI.gi.value = v === 'nowe' ? 1 : 0; };
+    const o = this.odbicia = { swiatlo: odbicia, ustawPlanOka, u: rozwiniecie21(this.uklad.droga.orbita), gotowe: false, nowe: true, brama() { GI.gi.value = o.gotowe && o.nowe ? 1 : 0; } };
+    const ustaw = (v) => { o.nowe = v === 'nowe'; o.brama(); };
     ustaw(R.dodaj({ ...PRZELACZNIK_ODBIC_RINGU, przyZmianie: ustaw }));
-    this.odbicia = { swiatlo: odbicia, ustawPlanOka, u: rozwiniecie21(this.uklad.droga.orbita) };
   },
 
   // Pod kurtyną, po wyborze podejścia: kamera nie ma jeszcze pozy, a okno odbicia Słońca sięga 9 km w obie strony, więc
   // wystarczy miejsce okrętu na starcie.
   async wypieczOdbicia(ctx) {
-    if (!this.odbicia) return;
+    const o = this.odbicia;
+    if (!o) return;
     const p = this.uklad.punkty.podejscia?.[ctx.przelaczniki.wartosc(PODEJSCIE_C.id)];
     if (p) {
       const c = this.uklad.srodekRingu, sun = ctx.uklad.SUN, [x, y, z] = przesuniecieSwiatla(sun.x - p.x, -sun.y - p.y);
-      this.odbicia.swiatlo.ustawOko(p.x - c.x, p.y - c.y, p.z, { x, y, z });
+      o.swiatlo.ustawOko(p.x - c.x, p.y - c.y, p.z, { x, y, z });
     }
-    await this.odbicia.swiatlo.wypiecz(ctx.Core3D.renderer);
+    // Rozgrzewka połyka błędy śledzonej pracy, więc zgłasza je moduł. Miasto zostaje wtedy przy dawnym świetle.
+    try { await o.swiatlo.wypiecz(ctx.Core3D.renderer); } catch (e) { ctx.zglos?.('światło odbite ringu: ' + e.message); return; }
+    o.gotowe = true;
+    o.brama();
   },
 
   // Oko względem środka ringu w double, z kamery i ze Słońca tej klatki.
   okoOdbic(ctx, widok) {
     const { swiatlo, ustawPlanOka, u } = this.odbicia;
-    if (!widok) return swiatlo.ustawOko();
+    if (!widok) { this.cienie?.ustawOko(); return swiatlo.ustawOko(); }
     const e = ctx.Core3D.cameraPersp.matrixWorld.elements, c = this.uklad.srodekRingu, x = e[12] - c.x, y = e[13] - c.y;
     swiatlo.ustawOko(x, y, e[14], ctx.okr3d.kierunekSlonca);
     ustawPlanOka(x, y, e[14], this.uklad.droga.orbita, u);
+    if (!this.cienie) return;
+    const W = WIDOK_CIENI, C3 = ctx.Core3D;
+    W.przod[0] = -e[8]; W.przod[1] = -e[9]; W.przod[2] = -e[10]; W.piksel = 2 / (C3.cameraPersp.projectionMatrix.elements[5] * Math.max(1, C3.height)); W.wolno = this.klatkaWolna;
+    this.cienie.ustawOko(x, y, e[14], ctx.okr3d.kierunekSlonca, W);
   },
 
   podejscie(ctx) {
@@ -423,6 +466,8 @@ export const modulStoczni = {
         if (m.obraz) m.obraz.porcjeMiasta = !!wl;
         return !!m.obraz?.porcjeMiasta;
       },
+      /** Narzędzia: cienie Słońca (`cienSlonca21.js`; `scripts/webgpu/ring21-cienie.mjs`). */
+      cienie: () => m.cienie,
       /** Narzędzia: miasto ringu 21 (`metropolia21.js` — `stan`, `lod.wymus`, `lod.oko`, `lod.progi`). */
       miasto: () => m.obraz?.przesla?.miasto ?? null
     };

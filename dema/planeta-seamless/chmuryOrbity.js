@@ -51,7 +51,7 @@ function kolumna(P, p, x, pog, opcje) {
   const h = r.sub(p.r0).div(p.grubosc);
   // Identyczny dryf kierunku jak w odczycie mapy. Niezależne przesunięcie
   // szumu rozsuwało widoczną z orbity bryłę i jej rdzeń po kilku minutach.
-  const dir = normalize(x.div(r).sub(p.dryf)).toVar();
+  const dir = normalize(p.bezDryfu(x.div(r))).toVar();
   const q = dir.mul(P.r0.add(h.mul(P.thick)));
   const s = cloudShape(q, { ...P, storm: pog.w }, pokrycie(pog), typ(pog), opcje);
   // Nawet w zwartym kowadle lokalna kopuła zanika przed końcem
@@ -163,7 +163,7 @@ export function brylaOrbity(p, oKm, ray, bKm, dystans, pogoda) {
     // Faza zależy od miejsca wejścia w powłokę. Przy zmianie kąta
     // ostatni odcinek narasta od zera, pozostałe nie zmieniają się skokowo.
     const poczatek = o.add(ray.mul(start)).toVar();
-    const los = texture3D(p.n, normalize(poczatek).sub(p.dryf).mul(134), float(0)).g;
+    const los = texture3D(p.n, p.bezDryfu(normalize(poczatek)).mul(134), float(0)).g;
     const jit = mix(0.5, los, smoothstep(0.012, 0.20, skos).mul(CLOUD_JITTER)).toVar();
     const faza = float(0.96).add(pow(max(0, dot(ray, p.slonce)), 7).mul(0.54)).toVar();
     const powierzchnia = vec3(0).toVar(), bezposrednie = vec3(0).toVar();

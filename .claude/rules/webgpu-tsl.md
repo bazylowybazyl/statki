@@ -303,6 +303,12 @@ Zanim napiszesz materiał albo pass — przeczytaj. Numery (1)–(31) przywołuj
   `InstancedMesh` (uuid w kluczu, budowa na siatkę). Sprawdzanie: wiązania obiektu renderu (`getBindings()`) na atrapie karty, wzór
   w `tests/cienCial.test.mjs`.
 
+- **Pułapki r183 ze światła odbitego ringu (2026-12-22):** (49) `select` z warunkiem WEKTOROWYM nie wybiera osobno dla składowych:
+  three zamienia warunek na `bool` przez `all(…)`, bez błędu. Wybór po składowych: `mix(a, b, step(…))`. Kernele compute:
+  czas rozkazu wyznacza najdłuższy WĄTEK, nie liczba wątków (64 promienie w jednym wątku blokowały kartę na 26–30 ms,
+  jeden promień na wątek dał 0,1 ms na kolumnę). Rozkaz ma limit 65 535 grup na oś, którego atrapa karty w testach nie
+  sprawdza.
+
 ## Rozgrzewka pipeline'ów (`Core3D.warmup`)
 
 - **Rozgrzewka pipeline'ów (zadanie 11, `src/3d/rozgrzewka.js`, `Core3D.warmup`):** w WebGPU klucz pipeline'u to graf materiału + układ atrybutów + cel (format, próbki, głębia) + światła passa + typ kamery + stan (mieszanie, głębia, strona), więc rozgrzewa się PRAWDZIWE obiekty w PRAWDZIWYM celu. Moduł dopisuje się JEDNĄ linią (przy imporcie też — wpisy czekają na urządzenie, a funkcja `objects` woła się dopiero w chwili rozgrzewki):
