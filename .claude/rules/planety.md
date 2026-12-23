@@ -68,7 +68,7 @@ paths:
 - Nowa mapa ciała idzie przez `loadTex(url, mapy)`. Zdekodowany obraz znika po wysłaniu, więc pikseli mapy na CPU nie ma, a `needsUpdate`
   niczego nie wysyła. Inne duże tekstury z pliku: `zwolnijPoWyslaniu` (`canvas2d.js`).
 - WYSYŁKA PASAMI po 8 MB, także na ekranie ładowania. Obrazu 8K wysłanego w całości Chrome nie oddaje: zostaje po 130 MB pamięci
-  współdzielonej i tyle samo w procesie karty na każdą mapę.
+  współdzielonej na każdą mapę.
 - Sprawdzenie: `node --test tests/mapyPlanet.test.mjs`, w grze `node scripts/webgpu/mapy-pamiec.mjs --sceny pamiec,ab,kadry` (pamięć, mała
   kontra pełna na progu) i `--sceny podroze` (przestoje klatek). Liczby: `docs/nowa-gra/PAMIEC-map-planet-2026-12-23.md`.
 

@@ -6,9 +6,10 @@
 //           (ImageBitmap) niezwolnione przez kod, bufory JS
 // kadry   — każde ciało z 6 i 2 promieni od strony Słońca, świat w pauzie, stały kąt doby: do porównania dwóch wersji kodu
 //           (`porownaj.mjs`)
-// ab      — to samo ciało na mapach 2048 i na pełnych z odległości progu, bez HUD-u, sama tarcza: różnica ma być taka jak między dwoma
+// ab      — to samo ciało na mapach 2048 / 4096 i na pełnych, z odległości progu każdego stopnia, bez HUD-u, sama tarcza: różnica ma być taka jak między dwoma
 //           zrzutami pełnej (szum: ruch ringu i powietrza)
-// podroze — TRAVEL TO do `--cele`: czas wejścia pełnych map wobec dolotu, najdłuższe odstępy klatek, pamięć po dolocie
+// podroze — TRAVEL TO do `--cele`: czas wejścia pełnych map wobec dolotu, najdłuższe odstępy klatek, pamięć po dolocie. `--stale 1`: wszystkie
+//           mapy pełne przez cały czas, bez wczytywania w locie (odniesienie dla klatek)
 // Czeka w kolejce Chrome i na wolną pamięć (`HULLFALL_CHROME_MAX=1`).
 // Kod wyjścia 1: błąd strony, pipeline kompilowany w klatce, podróż bez przylotu, różnica w `ab`.
 process.env.HULLFALL_CHROME_MAX ??= '1';
@@ -144,29 +145,33 @@ try {
     await zrzut(`10-${id}-${d}R`);
   }
   if (sceny.includes('ab')) {
-    const w = raport.sceny.ab = [], d = await js('return window.__mapyPlanet.progR()');
+    const w = raport.sceny.ab = [];
     await js("document.body.classList.add('bez-hud'); h.pokazGracza(false)");
-    for (const id of ciala) {
-      await staw(id, d);
-      const n = (x) => `20-${id}-${x}`;
-      await js(`await window.__mapyPlanet.wymus('${id}',8192); await h.runFrames(4)`); await zrzut(n('pelna')); await js('await h.runFrames(4)'); await zrzut(n('pelna2'));
-      await js(`await window.__mapyPlanet.wymus('${id}',2048); await h.runFrames(4)`); await zrzut(n('mala'));
-      await js(`await window.__mapyPlanet.wymus('${id}',0)`);
-      const r = { id, promieni: +d.toFixed(2), szum: roznica(n('pelna'), n('pelna2')), mala: roznica(n('pelna'), n('mala')) };
-      w.push(r); console.log('ab', JSON.stringify(r));
-      if (r.mala.srednia > r.szum.srednia * 1.5 + 0.01) blad('mała mapa różni się od pełnej', id);
+    for (const szer of [2048, 4096]) {
+      const d = await js(`return window.__mapyPlanet.progR(${szer})`);
+      for (const id of ciala) {
+        await staw(id, d);
+        const n = (x) => `20-${id}-${szer}-${x}`;
+        await js(`await window.__mapyPlanet.wymus('${id}',8192); await h.runFrames(4)`); await zrzut(n('pelna')); await js('await h.runFrames(4)'); await zrzut(n('pelna2'));
+        await js(`await window.__mapyPlanet.wymus('${id}',${szer}); await h.runFrames(4)`); await zrzut(n('mala'));
+        await js(`await window.__mapyPlanet.wymus('${id}',0)`);
+        const r = { id, szer, promieni: +d.toFixed(2), szum: roznica(n('pelna'), n('pelna2')), mala: roznica(n('pelna'), n('mala')) };
+        w.push(r); console.log('ab', JSON.stringify(r));
+        if (r.mala.max > r.szum.max + 2) blad('mniejsza mapa różni się od pełnej', id, szer);
+      }
     }
     await js("document.body.classList.remove('bez-hud'); h.pokazGracza(true)");
   }
   if (sceny.includes('podroze')) {
     const w = raport.sceny.podroze = [];
-    // kolejka karty najwyżej cztery klatki w przód, takt jak u gracza (8 ms), bez zrzutów w trakcie
-    await js(`const q=window.Core3D.renderer.backend.device.queue, raf=requestAnimationFrame.bind(window), konce=[]; let ost=0;
-      window.requestAnimationFrame=f=>raf(async t=>{ if(konce.length>=4) await konce.shift(); const z=8+ost-performance.now();
-        if(z>0) await new Promise(r=>setTimeout(r,z)); ost=performance.now(); const p=window.Core3D.gpuFrameId; f(performance.now());
-        if(window.Core3D.gpuFrameId!==p) konce.push(q.onSubmittedWorkDone()); });
-      const K=window.__kl={max:[],zad:[],ost:0}; new PerformanceObserver(l=>{for(const e of l.getEntries()) K.zad.push([e.startTime,e.duration])}).observe({entryTypes:['longtask']});
-      const m=t=>{const d=performance.now(); if(K.ost) K.max.push([d-K.ost,d,window.__mapyPlanet?.stan?.().wToku||'',h.naped.stan()?.podroz?.etap||'',h.planeta21.wymiana()?.wToku?.praca||'']); K.ost=d; raf(m)}; raf(m); await h.runFrames(5)`);
+    if (args.stale) await js("for (const c of window.__mapyPlanet.stan().ciala) await window.__mapyPlanet.wymus(c.id, 8192)");
+    // Kolejka karty najwyżej cztery klatki w przód, klatka co najmniej co 8 ms. Odstępy to starty kolejnych klatek GRY, a przy każdym czas
+    // wątku strony w tej klatce i to, co się w niej działo.
+    await js(`const C=window.Core3D, q=C.renderer.backend.device.queue, raf=requestAnimationFrame.bind(window), konce=[], K=window.__kl={max:[],ost:0}; let ost=0;
+      window.requestAnimationFrame=f=>raf(async()=>{ if(konce.length>=4) await konce.shift(); const z=8+ost-performance.now(); if(z>0) await new Promise(r=>setTimeout(r,z));
+        const t=ost=performance.now(), p=C.gpuFrameId, M=window.__mapyPlanet?.stan(); f(t);
+        if(C.gpuFrameId!==p){ konce.push(q.onSubmittedWorkDone()); if(K.ost) K.max.push([t-K.ost,performance.now()-t,M?.praca||'',h.naped.stan()?.podroz?.etap||'',h.planeta21.wymiana()?.wToku?.praca||'']); K.ost=t; } });
+      await h.runFrames(5)`);
     for (const id of String(args.cele || 'mars,saturn,earth').split(',')) {
       await js("window.__kl.max.length=0; h.ustaw({pauza:false,klawisze:[]}); h.kamera({tryb:'gra',zoom:0.19}); await h.runFrames(10)");
       const przed = await js('return h.stats().pipelineSync'), t = Date.now();
@@ -178,9 +183,9 @@ try {
         if (!p.lot && Date.now() - t > 1500) { r.dolotS ??= (Date.now() - t) / 1000; if (p.pelne) break; if ((Date.now() - t) / 1000 - r.dolotS > 20) break; }
       }
       r.sync = (await js('return h.stats().pipelineSync')) - przed;
-      r.klatki = await js(`const a=window.__kl.max.map(x=>x), s=a.map(x=>x[0]).sort((x,y)=>x-y), q=p=>+s[Math.floor(p*(s.length-1))].toFixed(1);
-        return {ile:s.length, p50:q(.5), p95:q(.95), p99:q(.99), najdluzsze:a.sort((x,y)=>y[0]-x[0]).slice(0,10).map(([d,,m,e,w])=>[+d.toFixed(1),m,e,w]),
-          zMapami:a.filter(x=>x[2]).slice(0,4).map(([d,,m,e,w])=>[+d.toFixed(1),m,e,w])}`);
+      r.klatki = await js(`const a=window.__kl.max.slice(), q=(b,p)=>{const s=b.sort((x,y)=>x-y); return s.length ? +s[Math.floor(p*(s.length-1))].toFixed(1) : null}, ms=x=>+x.toFixed(1);
+        const op=b=>({ile:b.length, odstep:[.5,.95,.99,1].map(p=>q(b.map(x=>x[0]),p)), strona:[.5,.95,.99,1].map(p=>q(b.map(x=>x[1]),p))});
+        return {wszystkie:op(a), mapyWToku:op(a.filter(x=>x[2])), bezMap:op(a.filter(x=>!x[2])), najdluzsze:a.sort((x,y)=>y[0]-x[0]).slice(0,8).map(([d,c,m,e,w])=>[ms(d),ms(c),m,e,w])}`);
       await sleep(1500); r.pamiec = procesy(); { const z = await zywe(); r.tekstury = z.tekstury; r.mapy8K = z.mapy8K; r.obrazyMB = z.obrazyMB; }
       await zrzut(`30-${id}-przylot`);
       w.push(r); console.log('podróż', JSON.stringify(r));

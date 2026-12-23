@@ -920,7 +920,7 @@ class DirectPlanet {
         }
         if (name === 'saturn' && !this.data.pierscienie) {
             const tilt = THREE.MathUtils.degToRad(SATURN_VISUAL_RING.tiltDeg);
-            const ringTex = loadTex(SATURN_VISUAL_RING.texture, mapy);
+            const ringTex = loadTex(SATURN_VISUAL_RING.texture);
             ringTex.colorSpace = THREE.SRGBColorSpace;
 
             // POPRAWKA: Zamiana wrapowania pod nowe UV

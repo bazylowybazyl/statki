@@ -15,7 +15,7 @@ import * as THREE from 'three/webgpu';
 import { loadImageBitmap } from './canvas2d.js';
 import { Core3D } from './core3d.js';
 
-/** Najmniejsza i największa szerokość mapy [px]; między nimi potęgi dwójki. Mapa z pliku nie szersza od `MALA` wchodzi raz i zostaje. */
+/** Najmniejsza i największa szerokość mapy [px]; między nimi potęgi dwójki. Mapa z pliku o innej szerokości wchodzi raz i zostaje. */
 export const MALA = 2048, PELNA = 8192;
 /** O ile gęstsza od środka kadru ma być mapa: perspektywa zagęszcza piksele ku rogom, w kadrze 16:9 przy 50° prawie dwa razy. */
 const ZAPAS = 2;
@@ -26,7 +26,7 @@ const ZAPAS = 2;
 const WCZYTAJ = 1.3, ZOSTAW = 1.7, WCZYTAJ_MIJANA = 1, ZOSTAW_MIJANA = 1.3, POSTOJ_MS = 3000, WYPRZEDZENIE_S = 3;
 /**
  * Bajty jednego pasa wysyłki, mapy w pracy naraz (ekran ładowania, lot), po ilu ms bez klatki mapy idą same i ile pasów wtedy na jeden
- * obrót pętli zdarzeń. Mapy 8K wysłanej w całości Chrome nie zapomina: zostawia 130 MB pamięci współdzielonej i tyle samo w procesie karty.
+ * obrót pętli zdarzeń. Po mapie 8K wysłanej w całości Chrome zostawia 130 MB pamięci współdzielonej na zawsze.
  */
 const PAS = 8 << 20, NARAZ_LADOWANIE = 3, NARAZ_LOT = 2, BEZ_KLATKI_MS = 400, PASOW_NA_OBROT = 4, PONOW_MS = 10000;
 
@@ -88,8 +88,8 @@ export class MapyPlanet {
   mapa(cialo, url) {
     const t = new THREE.Texture();
     t.name = url.slice(url.lastIndexOf('/') + 1);
-    // W, H — wymiary z pliku, w — szerokość tego, co leży na karcie (0 — jeszcze nic)
-    const m = { url, cialo, tekstura: t, W: 0, H: 0, w: 0, praca: false, obraz: null, zasob: null, y: 0, bladT: -Infinity };
+    // W, H — wymiary z pliku, w — szerokość tego, co leży na karcie (0 — jeszcze nic), stala — nie ma mniejszych stopni
+    const m = { url, cialo, tekstura: t, W: 0, H: 0, w: 0, stala: false, praca: false, obraz: null, zasob: null, y: 0, bladT: -Infinity };
     cialo.mapy.push(m);
     this._ruszaj();
     return t;
@@ -146,7 +146,7 @@ export class MapyPlanet {
         c.odT ??= t;
         if (start || c.wymus || t - c.odT >= POSTOJ_MS) { c.szer = zostaje; c.odT = null; }
       }
-      for (let k = 0; k < c.mapy.length; k++) if (c.mapy[k].w > c.szer) this._zmniejsz(c.mapy[k]);
+      for (let k = 0; k < c.mapy.length; k++) if (c.mapy[k].w > c.szer && !c.mapy[k].stala) this._zmniejsz(c.mapy[k]);
     }
   }
 
@@ -159,7 +159,7 @@ export class MapyPlanet {
         const c = this.ciala[i];
         for (let k = 0; k < c.mapy.length; k++) {
           const m = c.mapy[k], brak = m.w === 0;
-          if (m.praca || !(brak || m.w < Math.min(m.W, c.szer)) || (m.bladT > -Infinity && this.teraz() - m.bladT < PONOW_MS)) continue;
+          if (m.praca || !(brak || (!m.stala && m.w < Math.min(m.W, c.szer))) || (m.bladT > -Infinity && this.teraz() - m.bladT < PONOW_MS)) continue;
           const q = (brak ? 0 : 1e9) + Math.min(c.h, 1e8);
           if (q < miara) { miara = q; naj = m; }
         }
@@ -173,8 +173,9 @@ export class MapyPlanet {
     m.praca = true;
     this.wPracy++;
     Promise.all([this.wczytaj(m.url), this.gotowy]).then(([obraz, jest]) => {
-      if (!jest || m.usunieta) { obraz.close?.(); this._koniecPracy(m); return; }
+      if (!jest || m.usunieta) { m.bladT = this.teraz(); obraz.close?.(); this._koniecPracy(m); return; }
       m.obraz = obraz; m.W = obraz.width; m.H = obraz.height; m.y = 0;
+      m.stala = !Number.isInteger(Math.log2(m.W / MALA)) || m.W < MALA;
       this.kolejka.push(m);
       this._pilnuj();
     }).catch((e) => {
@@ -229,15 +230,15 @@ export class MapyPlanet {
     m.zasob = null;
     if (m.w === 0) {
       // Pierwszy raz zakłada teksturę samo three: własny pusty zasób, próbnik i nasłuch `dispose`. Danych nie ma skąd wysłać.
-      const s = Math.max(0, Math.log2(m.W / MALA) | 0);
-      t.image = { width: m.W >> s, height: m.H >> s };
+      t.image = { width: 1, height: 1 };
       t.source.dataReady = false;
       t.needsUpdate = true;
       r.initTexture(t);
     }
     podmienZasob(r, t, nowy);
     m.w = m.W;
-    if (m.w > m.cialo.szer) this._zmniejsz(m);
+    m.bladT = -Infinity;
+    if (m.w > m.cialo.szer && !m.stala) this._zmniejsz(m);
     this._zdejmij(m);
   }
 
@@ -262,7 +263,10 @@ export class MapyPlanet {
 
   /** Nowa lista planet: stare mapy oddają pamięć. */
   wyczysc() {
-    for (const c of this.ciala) for (const m of c.mapy) { m.usunieta = true; m.tekstura.dispose(); }
+    for (const c of this.ciala) {
+      for (const m of c.mapy) { m.usunieta = true; m.tekstura.dispose(); }
+      for (const ok of c.czekaja.splice(0)) ok();
+    }
     this.ciala.length = 0;
     this.cel = null; this.podroz = false;
   }
@@ -270,9 +274,9 @@ export class MapyPlanet {
   /** Dla narzędzi pomiaru. */
   narzedzia() {
     const cialo = (id) => this.ciala.find((c) => c.id === id);
-    const gotowe = (c) => c.mapy.every((m) => m.w > 0 && !m.praca && m.w === Math.min(m.W, c.szer));
+    const gotowe = (c) => c.mapy.every((m) => m.w > 0 && !m.praca && (m.stala || m.w === Math.min(m.W, c.szer)));
     return {
-      stan: () => ({ wToku: this.wPracy, cel: this.cel, ciala: this.ciala.map((c) => ({ id: c.id, h: +c.h.toFixed(2), szer: c.szer, mapy: c.mapy.map((m) => `${m.W}:${m.w}`).join(' ') })) }),
+      stan: () => ({ wToku: this.wPracy, praca: this.ciala.flatMap((c) => c.mapy.filter((m) => m.praca).map((m) => `${c.id}:${m.tekstura.name}:${m.y}`)).join(' '), cel: this.cel, ciala: this.ciala.map((c) => ({ id: c.id, h: +c.h.toFixed(2), szer: c.szer, mapy: c.mapy.map((m) => `${m.W}:${m.w}`).join(' ') })) }),
       wToku: () => this.wPracy,
       gotowe: () => this.ciala.every(gotowe),
       pelne: (id) => { const c = cialo(id); return !c || c.mapy.every((m) => m.w > 0 && m.w === m.W); },

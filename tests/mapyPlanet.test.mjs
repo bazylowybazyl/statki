@@ -185,6 +185,16 @@ test('średnia odległość bierze mapę 4096, a szybkie zbliżanie bez celu wcz
   s.koniec();
 });
 
+test('mapa o innej szerokości niż potęga dwójki i mapa drobna wchodzą raz i zostają', async () => {
+  const s = stanowisko({ 'a.jpg': [6000, 3000], 'b.jpg': [1024, 512] }), c = s.cialo('p', 5000), a = s.m.mapa(c, 'a.jpg'), b = s.m.mapa(c, 'b.jpg');
+  s.m.startPrzy(0, 0, 0, PX);
+  await s.laduj();
+  await s.klatki(300, 0);
+  await s.klatki(60, 4999);
+  assert.deepEqual([s.naKarcie(a).width, s.naKarcie(b).width, s.wczytania.length, s.kopie.length, s.otwarte], [6000, 1024, 2, 0, 0]);
+  s.koniec();
+});
+
 test('błąd pliku: następna próba po chwili, gra leci dalej', async () => {
   const s = stanowisko(), blad = console.error;
   let ile = 0; console.error = () => { ile++; };
@@ -197,6 +207,12 @@ test('błąd pliku: następna próba po chwili, gra leci dalej', async () => {
     await s.klatki(40, 0);
     assert.equal(s.naKarcie(t).width, 8192);
     assert.equal(ile, 1);
+    // Po udanej próbie wypiek znowu czeka na pełną mapę, a nie bierze małej.
+    await s.klatki(250, 5000);
+    assert.equal(s.naKarcie(t).width, 2048);
+    let gotowe = false; s.m.trzymaj('p').then(() => { gotowe = true; });
+    await s.klatki(5, 5000); assert.equal(gotowe, false);
+    await s.klatki(30, 5000); assert.equal(gotowe, true);
   } finally { console.error = blad; s.koniec(); }
 });
 
