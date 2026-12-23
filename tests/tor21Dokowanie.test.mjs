@@ -79,7 +79,9 @@ for (const [okret, o] of [['custos', {}], ['custos', { s: -9000, y: 900, z: 700,
 
 test('cały przejazd: okręt wyłączony od uchwytów do ostatnich sekund, puszczony już pracuje i słucha sterów', () => {
   const S = wKanale(), { sc, tor, T } = S;
-  S.rozkaz('zamow', { wojskowy: 1, reputacja: 60 }); assert.equal(zbierzKrok(sc, 0).tor.priorytet, true);
+  assert.ok(S.rozkaz('zamow', { wojskowy: 0, reputacja: 60 }).ok); assert.equal(zbierzKrok(sc, 0).tor.priorytet, false, 'cywilny jedzie z ruchem'); S.rozkaz('rezygnuj'); S.krok();
+  // mała reputacja: w kolejce czeka jak wszyscy, ale na torze ruch ustępuje okrętowi wojskowemu
+  assert.ok(S.rozkaz('zamow', { wojskowy: 1, reputacja: 0 }).ok); const m = zbierzKrok(sc, 0).tor; assert.deepEqual([m.priorytet, m.kolejka.priorytet], [true, false]);
   S.do(() => S.faza() === 'gotowy' && tor.kol.wolna(), 90);
   assert.equal(blokadaZasilania(sc), BLOKADA_ZASILANIA);
   S.rozkaz('jedz'); let wyl = 0, n = 0, budzi = null, zapowiedz = 0;

@@ -62,7 +62,8 @@ paths:
 - PRAWO PRZEJAZDU `PRAWO_PRZEJAZDU` (słowa użytkownika 2026-12-23: „"normalny" ruch pusci gracza jesli ten jest w wojskowym statku-ma priority. gracz
   bedzie mial malo repa w grze -czek a w kolejce”): okręt wojskowy omija zwykły ruch, ale dopiero od życzliwej reputacji u Terra Novy. Przy małej czeka jak
   wszyscy: nieprzychylna 6 statków, neutralna 5, życzliwa 2, sojusznik 1, wroga — odmowa. Najdłużej 60 s, pilnuje tego test. Łączenie obu warunków i 60 s to
-  rekomendacja sesji, użytkownik jeszcze nie odpowiedział. Kto ustępuje, schodzi z szyny 770 m w bok i wraca za graczem. Okręt wojskowy, który już stoi na szynie, nie ustępuje.
+  rekomendacja sesji, użytkownik jeszcze nie odpowiedział. Reputacja decyduje tylko o kolejce. Na torze zwykły ruch ustępuje każdemu okrętowi
+  wojskowemu, który wsiadł (`naTorze` → `fiz.torStan.priorytet`). Kto ustępuje, schodzi z szyny 770 m w bok i wraca za graczem. Okręt wojskowy, który już stoi na szynie, nie ustępuje.
 - REPUTACJA w nowej grze nie istnieje: F2 → „Kolej ringu — reputacja u Terra Novy” (`reputacjaKolei`, na żywo, domyślnie mała) podaje ją do próby.
   TYMCZASOWY: znika, gdy gra zacznie liczyć reputację. Tabela `factions.js` daje dziś na start 15 u Terra Novy, czyli „Życzliwy”.
 - DOKOWANIE `dokowanieToru.js` prowadzi kinematycznie w osiach toru (droga, bok, wysokość, kurs, pochylenie, przechył), każda oś z własnym sufitem

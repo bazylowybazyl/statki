@@ -151,7 +151,7 @@ export function zdejmijTor(sc) {
 /** Migawka na krok (`migawka.js`): kopia, bo paczka bywa z kilku kroków. */
 export function zbierzTor(t) {
   return { stan: t.stan, s: t.s, v: t.v, a: t.a, czas: t.czas, zostalo: t.zostalo, uchwyt: t.uchwyt, trzyma: t.trzyma, hamuje: t.hamuje, zjazd: t.zjazd,
-    priorytet: !!t.prawo?.priorytet, kolejka: t.kol && (t.od < KOLEJKA_TORU.zasieg || t.zam) ? zbierzKolejke(t) : null };
+    priorytet: !!t.prawo?.naTorze, kolejka: t.kol && (t.od < KOLEJKA_TORU.zasieg || t.zam) ? zbierzKolejke(t) : null };
 }
 
 /** Faza stacji dla panelu: zamówienie, a na platformie 'stoi' (uchwyty otwarte), 'wpina', 'gotowy' albo 'odpina'. */

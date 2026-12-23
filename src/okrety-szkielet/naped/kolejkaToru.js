@@ -31,7 +31,8 @@ export const KOLEJKA_TORU = Object.freeze({
 
 /**
  * KTO MA PIERWSZEŃSTWO. `przed` — ilu statkom gracz ustępuje według nastawienia Terra Novy (`resolveStanding`). Okręt wojskowy omija
- * zwykły ruch, ale dopiero od `priorytetOd`: przy słabej reputacji czeka jak wszyscy. Najdłuższe czekanie na wolną drogę: `najdluzej`.
+ * czekających, ale dopiero od `priorytetOd`: przy słabej reputacji czeka jak wszyscy. Najdłuższe czekanie na wolną drogę: `najdluzej`.
+ * Na torze jest inaczej: kto już wsiadł okrętem wojskowym, temu zwykły ruch ustępuje przy każdej reputacji (`naTorze`).
  */
 export const PRAWO_PRZEJAZDU = Object.freeze({
   przed: Object.freeze({ unfriendly: 6, neutral: 5, friendly: 2, allied: 1 }),
@@ -39,10 +40,10 @@ export const PRAWO_PRZEJAZDU = Object.freeze({
   najdluzej: 60           // [s]
 });
 
-/** → { wolno, przed, priorytet, nastawienie: { id, label } }. `wojskowy` — bool albo 0 / 1, `reputacja` −100…100. */
+/** → { wolno, przed, priorytet (w kolejce), naTorze, nastawienie: { id, label } }. `wojskowy` — bool albo 0 / 1, `reputacja` −100…100. */
 export function prawoPrzejazdu({ wojskowy = false, reputacja = 0 } = {}) {
   const n = resolveStanding(reputacja), wolno = n.canDock, priorytet = wolno && !!wojskowy && PRAWO_PRZEJAZDU.priorytetOd.includes(n.id);
-  return { wolno, priorytet, przed: priorytet ? 0 : PRAWO_PRZEJAZDU.przed[n.id] ?? 0, nastawienie: { id: n.id, label: n.label } };
+  return { wolno, priorytet, naTorze: !!wojskowy, przed: priorytet ? 0 : PRAWO_PRZEJAZDU.przed[n.id] ?? 0, nastawienie: { id: n.id, label: n.label } };
 }
 
 const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
