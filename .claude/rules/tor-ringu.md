@@ -45,7 +45,7 @@ paths:
 ## Rozjazdy, obwód i ruch
 
 Słowa użytkownika (2026-12-23): „wiecej pasow - mysle ze jeden z naprzeciwka wiecej ruchu […] fajnie jakby widziec jakies zakrety/zjazdy - ze mozesz
-zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 stopni zeby tatek byl na prawo”. „9 stopni” czytamy jako 90.
+zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 stopni zeby tatek byl na prawo”. „9 stopni” to literówka, ma być 90 (użytkownik, 2026-12-23: „nie chodzilo mi o 90 stopni dobrze zrozumiales, zjadlo mi 0.”).
 
 - PASY (oś Y od pasa głównego, planeta −): +1550 mały z naprzeciwka, 0 gracz, −1550 mały z lotem, −2200 mały z naprzeciwka, −3550 WIELKI z
   naprzeciwka (ten sam przekrój szyny co pas główny, jeżdżą nim Atlas, Aquila, pancernik i frachtowce), −5150 mały dolny, 1450 m niżej, szybki, z
