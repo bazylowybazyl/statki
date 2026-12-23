@@ -41,6 +41,7 @@ tryby na zmianę co klatkę, `ring21-geometria.mjs --krotko 1`:
 | nowe | 0,97 | 1,09 | 1,21 | 0,95 | 0,82 | 0,94 | 1,15 | 0,92 |
 
 - Obraz: 0% różnych pikseli w każdym podejściu. Pipeline'ów w klatce 0.
+- W locie, na ringu przy Ziemi (domyślny świat gry): D01, KANAL i TUNEL, po 8 miejsc i kątów, co drugie z rozmyciem ruchu. 0% różnych pikseli w każdym z 24. Czas D01 przy Ziemi: 2,03 → 0,96 ms.
 - Drugi raz wierzchołki kosztują 0,03 ms, a w mieście nic, bo przebieg gaśnie, gdy żadnej części doku nie ma w kadrze.
 - R01 „dawne” wahało się między przebiegami od 1,25 do 1,49 ms (dzielona karta), „nowe” dało dwa razy 0,82.
 - Przegląd Astry 6.3: bez błędu w obrazie. Uwaga o dwóch widokach w jednej klatce (drugi mógłby stracić przyspieszenie, nie obraz) nie dotyczy nowej gry, bo nie ma w niej podzielonego ekranu.
