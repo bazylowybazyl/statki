@@ -21,7 +21,10 @@ paths:
   użytkownika: warstwa brył gruba na 3 km (naprawdę ok. 10 m) i nachylenie Saturna 26,7° jak w rzeczywistości.
 - JEDNO ŹRÓDŁO: wiersz planety w `src/data/pierscienie.js` → `profil.js` (tablica promień → krycie, udział brył, barwa; z ziarna)
   → dysk, bryły, cień na kuli i zderzenia. Przerwa widoczna z daleka jest pusta także z bliska. Nie dopisuj struktury pasm
-  w shaderze ani w obrazie brył. Wygląd w skali mniejszej niż próbka profilu (ok. 2 km) dodaje szum ziarna w `dysk.tsl.js`.
+  w shaderze ani w obrazie brył. SKUPISKA mniejsze niż próbka profilu liczy jeden szum (`szum.js`): karta dostaje go jako teksturę,
+  a generator brył czyta tym samym wzorem, więc kępa widoczna na dysku jest po zbliżeniu tą samą kępą brył. Zmiana skali, siły albo
+  smugi — w obu miejscach naraz (`KAFLE`, `SMUGA`, `SILA`). Skala, której kafel ma na ekranie kilkanaście pikseli, musi gasnąć
+  do średniej (`naEkranie`), inaczej powtórzenia układają się w kratkę albo żebra.
 - OŚ: `pierscienieSwiata` (`uklad.js`) daje środek, bazę (e1, e2, n) i kierunek Słońca w osiach SCENY. n to biegun planety: kula
   (`planetaZPierscieniami.js`) obraca się wokół n, bo pierścienie leżą w równiku. `duzyUklad.js` wpisuje wynik w `p.pierscienie`,
   resztę modułów obchodzi tylko to pole. Dawny układ i dema mają stary płaski dysk.
@@ -29,7 +32,8 @@ paths:
   z jednego wzoru. Kilka plastrów daje co do wzoru ten sam obraz co jeden dysk, więc liczbę plastrów i grubość wolno zmieniać
   z odległością. Zmiana wzoru, która zależy od głębokości plastra inaczej niż przez całkę, robi skok jasności przy zbliżaniu.
 - ZBLIŻANIE: poniżej 17 km nad warstwą dysk ustępuje bryłom (`DYSK_TUNE.otwarcie`, `blisko`, `mgla`), bryła rośnie od zera przy końcu
-  zasięgu swojej klasy. Plaster na wysokości oka gaśnie, inaczej rysuje poziomą linię przez kadr.
+  zasięgu swojej klasy. Każdy plaster ma przy warstwie własne ziarno z prześwitami i ciemnieje w głąb; bez tego dysk czyta się jak
+  grunt (uwaga obu krytyków). Plaster na wysokości oka gaśnie, inaczej rysuje poziomą linię przez kadr.
 - BRYŁY (`bryly.js`): komórka (klasa, i, j) z ziarna daje zawsze te same bryły, więc strona i worker nie przesyłają list. Stoją
   względem planety. Klasy podobne do siebie w skali: nowa klasa = wiersz `KLASY`. Obraz (`bryly3D.js`) bierze bank, materiał i koszyki
   LOD pasa asteroid (`LodBuckets`), z własnym `createRockShared`. Nie wołaj `bank.dispose()`.
