@@ -14,7 +14,7 @@ PIETRO, OKNO_X = 3.5, 4.5
 SYGNAL = w.nowy_kolor('Obwód • znak', (1.0, .62, .10), .89)             # litery i strzałki bramownic: bursztyn, czytelny na tle planety i nieba
 SYGNAL_B = w.nowy_kolor('Obwód • znak biały', (.86, .95, 1.0), .89)
 TLO = w.nowy_kolor('Obwód • tło znaku', (.012, .016, .022))
-KURTYNA = w.nowy_kolor('Powrót • kurtyna światła', (.62, .90, 1.0), 1.0)
+KURTYNA = w.nowy_kolor('Powrót • kurtyna światła', (.060, .125, .165), 1.0)      # świeci miękko, poniżej progu blasku: gardło ma 2,7 km szerokości i stoi na wprost gracza
 
 
 def ostrze(C, ci, gr, swiatlo=None, okna=None, spod=GLEBIA, odbij=1, kat=16, wierzch=PORC, mos_od=0.0, gora=(0, 0, 1), jasne_od=0.0, ciemny=RAMIE, konce=(True, True)):
