@@ -10,7 +10,7 @@
 // Hak narzędzi `window.__gra.stocznia`: stan() — łuk, wymiary, punkty (wloty, doki, wąwóz), liczby obrazu; pokaz(wl).
 // ============================================================
 import { lukBramy21, najblizszaBrama21, sektorBramy21, sygnalWlotu21 } from '../../game/ringStocznia/bramy21.js';
-import { PODEJSCIE_C, podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
+import { PODEJSCIE_C, PRZELACZNIK_GLEBI_STOCZNI, podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
 import { KAMERA_GRY, przelaczTryb } from '../kamera.js';
 import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js';
 import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
@@ -240,6 +240,8 @@ export const modulStoczni = {
     if (this.wariant === 'C') {
       const { ustawSwiatloKanalu } = await import('../../3d/swiatloKanalu.js');
       this.kanal = ustawSwiatloKanalu;
+      const glebia = this.obraz.glebia, szybsze = (v) => { glebia.wlaczona = v === 'nowe'; };
+      if (glebia?.pary.length) szybsze(R.dodaj({ ...PRZELACZNIK_GLEBI_STOCZNI, przyZmianie: szybsze }));
       const p = porty.find(port => port.p.id === 'R01')?.p;
       if (p) {
         const { ustawSwiatloDoku } = await import('../../3d/okretySzkielet/swiatloKadluba.js');

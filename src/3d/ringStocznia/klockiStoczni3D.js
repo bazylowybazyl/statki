@@ -29,6 +29,7 @@ import {
 import { Core3D } from '../core3d.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { siatkiPortowC } from './portyC.js';
+import { GlebiaStoczni } from './glebiaStoczni.js';
 import { swiatloPortu, ustawSwiatloKanalu } from '../swiatloKanalu.js';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { lukRuchu21 } from './lukTN.js';
@@ -332,6 +333,8 @@ export class KlockiStoczni3D {
     this.siatki = [];
     this.rozgrzany = false;
     this._krok = null;
+    /** Przebieg głębi stoczni R01 (`glebiaStoczni.js`); `wlaczona` ustawia przełącznik w grze. */
+    this.glebia = null;
     /** Przebudowa list miasta ringu 21 w porcjach (false — naraz; tylko narzędzia pomiaru: `__gra.stocznia.porcje`). */
     this.porcjeMiasta = true;
     const p = uklad.poczatek;
@@ -389,6 +392,7 @@ export class KlockiStoczni3D {
     if (this.porty.length || u.droga?.korpus) {
       const modele = siatkiPortowC(this.porty, u.poczatek, U.slonce, u.droga?.korpus, BARWY_STOCZNI, U.czas, U.atlas, U.kurs);
       for (const m of modele) { grupa.add(m); this.siatki.push(m); }
+      this.glebia = new GlebiaStoczni(grupa, modele);
       this.stats.porty = this.porty.map(({ p }) => 'RingStocznia:' + p.id);
     }
     if (this.przesla) {
@@ -415,6 +419,7 @@ export class KlockiStoczni3D {
         ustawRuchDrogi(ruch.array, u.ruchome, u.droga, czas);
         ruch.needsUpdate = true;
       }
+      if (grupa.visible) this.glebia?.krok(Core3D.cameraPersp);
     } };
     Core3D.addFxStep(this._krok);
     // Światło odbite miasta ringu 21: `warm` kroku tworzy kernele synchronicznie, więc musi iść tutaj, pod kurtyną.
@@ -425,6 +430,9 @@ export class KlockiStoczni3D {
       variant: this.przesla ? WARIANT_INSTANCJI : undefined });
     if (wpis && wpis.promise && typeof wpis.promise.then === 'function') wpis.promise.then(gotowe, gotowe);
     else gotowe();
+    const g = this.glebia;
+    if (g?.pary.length) Core3D.warmup?.add?.({ name: 'stocznia ringu: sama głębia R01', objects: () => g.siatki, ortho: false })
+      ?.promise.then((ok) => { g.gotowa = ok === true; });
     return true;
   }
 
@@ -478,6 +486,8 @@ export class KlockiStoczni3D {
     if (this.uklad.droga) ustawSwiatloKanalu();
     if (this._krok) Core3D.fx?.removeStep?.(this._krok);
     this._krok = null;
+    this.glebia?.zwolnij();
+    this.glebia = null;
     if (this.grupa) {
       this.grupa.parent?.remove(this.grupa);
       for (const m of this.siatki) m.geometry.dispose();
