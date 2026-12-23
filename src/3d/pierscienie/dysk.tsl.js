@@ -15,7 +15,7 @@
 import * as THREE from 'three/webgpu';
 import { Discard, Fn, If, abs, attribute, clamp, cross, dot, exp, float, fract, length, log, max, min, mix, positionGeometry, pow, select, sign, smoothstep, sqrt, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { teksturaObiektu, teksturaZastepcza } from '../tsl/teksturaObiektu.js';
-import { KAFLE, OKRES_SZUMU, SILA, SMUGA } from '../../game/pierscienie/szum.js';
+import { KAFLE, OKRES_SZUMU, SILA, SMUGA, SMUGA_K } from '../../game/pierscienie/szum.js';
 
 export { OKRES_SZUMU, KAFLE };
 
@@ -78,8 +78,8 @@ export function grafDysku(szum) {
     // próbki rozsunięte po stycznej [m] robią smugę
     const smuga = (K, krok, kier) => {
       let s = float(0.0);
-      for (const k of [-1.5, -0.5, 0.5, 1.5]) s = s.add(szumT.sample(kafel(m0.add(kier.mul(k * krok)), K)).x);
-      return s.mul(0.25);
+      for (const k of SMUGA_K) s = s.add(szumT.sample(kafel(m0.add(kier.mul(k * krok)), K)).x);
+      return s.div(SMUGA_K.length);
     };
     const z0 = float(0).toVar(), z1 = float(0).toVar(), z2 = float(0).toVar();
     z0.assign(smuga(KAFLE[0], SMUGA[0], T)); z1.assign(smuga(KAFLE[1], SMUGA[1], T2)); 
@@ -87,13 +87,13 @@ export function grafDysku(szum) {
     const zwarty = U.szum.w, m2 = m0.add(vec2(1711.0, 2903.0).mul(vP).mul(zwarty)).toVar(), zk = float(0).toVar();
     z2.assign(szumT.sample(kafel(m2, KAFLE[2])).y); zk.assign(szumT.sample(kafel(m0, KAFLE[2])).x);
     // skala, której kafel ma na ekranie już tylko kilka pikseli, gaśnie do średniej: inaczej powtórzenia układają się w kratkę
-    const naEkranie = (K) => smoothstep(16.0, 64.0, mu.mul(1544 * OKRES_SZUMU / Math.hypot(...K)).div(odl));
-    const w1 = naEkranie(KAFLE[1]).toVar(), w2 = naEkranie(KAFLE[2]).toVar();
+    const naEkranie = (K, od = 16, dokad = 64) => smoothstep(od, dokad, mu.mul(1544 * OKRES_SZUMU / Math.hypot(...K)).div(odl));
+    const w1 = naEkranie(KAFLE[1]).toVar(), w2 = naEkranie(KAFLE[2], 9, 40).toVar();
     z0.assign(mix(0.5, z0, naEkranie(KAFLE[0]))); z1.assign(mix(0.5, z1, w1));
     // RZEŹBA: skupiska wystają z warstwy, więc od strony Słońca są jaśniejsze, a za sobą rzucają cień
     const ku = U.slonce.xy.div(max(length(U.slonce.xy), 1e-3)).toVar();
     const r1 = float(0).toVar(), r2 = float(0).toVar();
-    r1.assign(szumT.sample(kafel(m0.sub(ku.mul(260.0)), KAFLE[1])).x.sub(szumT.sample(kafel(m0.add(ku.mul(260.0)), KAFLE[1])).x));
+    r1.assign(z1.sub(szumT.sample(kafel(m0.add(ku.mul(420.0)), KAFLE[1])).x));
     r2.assign(z2.sub(szumT.sample(kafel(m2.add(ku.mul(24.0)), KAFLE[2])).y));
     z2.assign(mix(0.29, z2, w2)); zk.assign(mix(0.5, zk, w2)); r1.mulAssign(w1); r2.mulAssign(w2);
 

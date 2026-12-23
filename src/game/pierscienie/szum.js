@@ -10,6 +10,8 @@ import { hasz } from './profil.js';
 export const OKRES_SZUMU = 196608, KAFLE = Object.freeze([Object.freeze([1, 0]), Object.freeze([6, 3]), Object.freeze([47, 31])]);
 /** Rozsunięcie próbek smugi [m] dla dwóch większych skal i siła skal w wykładniku gęstości. */
 export const SMUGA = Object.freeze([5500, 700]), SILA = Object.freeze([0.75, 1.5, 2.3]);
+/** Miejsca próbek smugi w krokach (każda to odczyt tekstury na plaster i piksel). */
+export const SMUGA_K = Object.freeze([-1.1, 0, 1.1]);
 export const BOK_SZUMU = 512;
 
 let KLEBY = null;
@@ -48,9 +50,10 @@ const wez = (S, u, v, K) => {
 export function skupiska(u, v) {
   const S = klebySzumu(), r = Math.sqrt(u * u + v * v) || 1, tx = -v / r, ty = u / r, sx = tx * 0.94 + u / r * 0.34, sy = ty * 0.94 + v / r * 0.34;
   let z0 = 0, z1 = 0;
-  for (let k = -1.5; k < 2; k++) {
+  for (const k of SMUGA_K) {
     z0 += wez(S, u + tx * k * SMUGA[0], v + ty * k * SMUGA[0], KAFLE[0]);
     z1 += wez(S, u + sx * k * SMUGA[1], v + sy * k * SMUGA[1], KAFLE[1]);
   }
-  return Math.exp((z0 / 4 - 0.5) * SILA[0] + (z1 / 4 - 0.5) * SILA[1] + (wez(S, u, v, KAFLE[2]) - 0.5) * SILA[2]);
+  const n = SMUGA_K.length;
+  return Math.exp((z0 / n - 0.5) * SILA[0] + (z1 / n - 0.5) * SILA[1] + (wez(S, u, v, KAFLE[2]) - 0.5) * SILA[2]);
 }

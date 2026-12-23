@@ -22,6 +22,8 @@ const F = ROCK_INSTANCE_FLOATS;
 export const ROSNIE = 0.62;
 /** Mgła lodowa w warstwie: jasność i odległość [m], przy której przy tau = 1 zostaje 37% obrazu. */
 export const MGLA = { jasnosc: 0.5, zasieg: 60000 };
+/** Rzeźbę bryły niesie materiał, więc siatka wystarcza o stopień rzadsza niż w pasie. */
+const SIATKA = 0.55;
 /** Przebudowa koszyków: ruch oka w ułamku zasięgu klasy i obrót osi widoku. Zapas bryły widoku jest od nich większy. */
 const RUCH = 0.02, OBROT = Math.cos(2.2 * Math.PI / 180);
 const POJEMNOSC = [[4096, 3072, 1024, 512, 192, 64], [9216, 4096, 1024, 384, 128, 48], [9216, 4096, 1024, 384, 96, 32], [9216, 4096, 1024, 256, 64, 24], [9216, 3072, 512, 128, 32, 16]];
@@ -225,7 +227,7 @@ export class BrylyPierscieni {
         if (dep < -ra || Math.abs(px * r[0] + py * r[1] + pz * r[2]) - dep * v.tH > ra * kH || Math.abs(px * g[0] + py * g[1] + pz * g[2]) - dep * v.tV > ra * kV) continue;
         const rPx = a * v.ogn / Math.max(dep, 1);
         if (rPx < 0.35) continue;
-        const lod = pickRockLod(rPx), o = b.slot(lod);
+        const lod = pickRockLod(rPx * SIATKA, 4), o = b.slot(lod);
         if (o < 0) continue;
         const B = b.lods[lod].data;
         B[o] = px; B[o + 1] = py; B[o + 2] = pz;

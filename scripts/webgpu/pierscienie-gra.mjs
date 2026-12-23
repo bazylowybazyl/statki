@@ -74,16 +74,17 @@ try {
   }
   // Prawdziwy lot na sterach (W + Shift): `przelot` — przez pierścień B z góry na dół, `przerwa` — środkiem szczeliny przy brzegu B.
   // Odstęp klatek mierzy strona; zrzut zatrzymuje ją, więc klatki ze zrzutem się nie liczą.
-  for (const [scena, r, h, spad, v, s] of [['przelot', 1.80, 7500, 0.75, 700, 26], ['przerwa', 117680 / 60268, 0, 0, 1000, 16]]) {
+  // (szczelina na e1: tam tor leży w płaszczyźnie gry, a zwykły lot trzyma wysokość)
+  for (const [scena, r, kat, h, spad, v, s] of [['przelot', 1.80, 90, 7500, 0.75, 700, 17], ['przerwa', 117680 / 60268, 0, 0, 0, 1000, 12]]) {
     if (!wyb.includes(scena)) continue;
-    await js(`const P=h.pierscienie.lista().find(p=>p.id==='${planeta}'), E=h.pierscienie.punkt('${planeta}',${r},90,${h}), u=h.wnetrze.u, c=Math.sqrt(1-${spad ** 2});
-      const t=P.e1.map(x=>-x), d=t.map((x,q)=>x*c-P.n[q]*${spad}), g=t.map((x,q)=>x*${spad}+P.n[q]*c), y=[g[1]*d[2]-g[2]*d[1],g[2]*d[0]-g[0]*d[2],g[0]*d[1]-g[1]*d[0]];
+    await js(`const P=h.pierscienie.lista().find(p=>p.id==='${planeta}'), E=h.pierscienie.punkt('${planeta}',${r},${kat},${h}), u=h.wnetrze.u, c=Math.sqrt(1-${spad ** 2});
+      const t=${kat} ? P.e1.map(x=>-x) : P.e2, d=t.map((x,q)=>x*c-P.n[q]*${spad}), g=t.map((x,q)=>x*${spad}+P.n[q]*c), y=[g[1]*d[2]-g[2]*d[1],g[2]*d[0]-g[0]*d[2],g[0]*d[1]-g[1]*d[0]];
       const R=[d[0],y[0],g[0],d[1],y[1],g[1],d[2],y[2],g[2]];
       await h.wnetrze.F.reset(); await h.runFrames(30); h.ustaw({pauza:false,klawisze:[]});
       await h.wnetrze.F.ustawGracza(E[0]-u.X,E[1]-u.Y,E[2],Math.atan2(d[1],d[0]),d[0]*${v},d[1]*${v},d[2]*${v},R);
       h.kamera({tryb:'wolna',az:Math.atan2(-d[0],d[1])*180/Math.PI,kat:Math.min(86,Math.acos(-d[2])*180/Math.PI),przes:[g[0]*250,g[1]*250,g[2]*250],zoom:innerHeight/2600});
       h.ustaw({klawisze:['KeyW','ShiftLeft']}); await h.runFrames(20);
-      window.__odst=[]; window.__zr=2; let o=performance.now(); const f=()=>{const n=performance.now(); if(window.__zr>0) window.__zr--; else window.__odst.push(n-o); o=n; if(window.__odst) requestAnimationFrame(f);}; requestAnimationFrame(f)`);
+      window.__odst=[]; window.__zr=2; let o=performance.now(); const f=()=>{const n=performance.now(); if(window.__zr>0) window.__zr--; else window.__odst?.push([n-o,h.stats().klatka.cpuMs,h.wnetrze.fiz.pierscienie.zbite.size]); o=n; if(window.__odst) requestAnimationFrame(f);}; requestAnimationFrame(f)`);
     const slad = [], t1 = Date.now(); let i = 0;
     while (Date.now() - t1 < s * 1000) {
       await js(`const k=performance.now(); while(performance.now()-k<1500) await h.runFrames(3)`);
@@ -92,7 +93,8 @@ try {
       if (i % 2 === 0 || Math.abs(g.h) < 1500) { await js('window.__zr=99'); await zrzut(`${scena}-${String(i).padStart(2, '0')}`); await js('window.__zr=3'); }
       i++;
     }
-    const kl = await js('const o=window.__odst.slice().sort((a,b)=>a-b); window.__odst=null; h.ustaw({klawisze:[]}); return {n:o.length, med:+o[o.length>>1].toFixed(1), p99:+o[Math.floor(o.length*.99)].toFixed(1), max:o.slice(-5).map(x=>+x.toFixed(0))}');
+    // [odstęp, praca strony, rozbite bryły] najdłuższych klatek: długa przy małej pracy strony to czekanie na kartę albo inne programy
+    const kl = await js('const o=window.__odst.slice().sort((a,b)=>a[0]-b[0]), c=o.map(x=>x[1]).sort((a,b)=>a-b); window.__odst=null; h.ustaw({klawisze:[]}); return {n:o.length, med:+o[o.length>>1][0].toFixed(1), p99:+o[Math.floor(o.length*.99)][0].toFixed(1), stronaMed:+c[c.length>>1].toFixed(1), stronaP99:+c[Math.floor(c.length*.99)].toFixed(1), najdluzsze:o.slice(-6).map(x=>x.map(y=>+y.toFixed(0)))}');
     raport[scena] = { klatki: kl, slad }; console.log(scena, JSON.stringify(kl)); for (const q of slad) console.log('  ', JSON.stringify(q));
   }
   // TRAVEL TO spod Ziemi: koniec nad oświetloną stroną dysku, planeta i pierścienie w kadrze
