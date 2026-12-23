@@ -59,3 +59,14 @@ test('obłok lodu i materiał brył budują się, a zdarzenie rdzenia daje odła
   for (let i = 0; i < 400; i++) R.klatka(oko, 900, 0.05);
   assert.ok(R.zywe === 0 && !R.grupa.visible);
 });
+
+test('lód: graf z prześwitem buduje się na kształtach banku, bez zapętlenia i bez odwróconych krawędzi', async () => {
+  const { BrylyPierscieni } = await import('../src/3d/pierscienie/bryly3D.js');
+  const g = new THREE.SphereGeometry(1, 4, 4); g.setAttribute('aMip', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1));
+  const tab = () => { const t = new THREE.DataArrayTexture(new Uint8Array(4 * 44), 1, 1, 44); t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
+  const szum = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1); szum.minFilter = szum.magFilter = THREE.LinearFilter;
+  const B = new BrylyPierscieni({ bank: { ensureGeometries: () => Array(6).fill(g), textureA: tab(), textureB: tab(), size: 256, longAxis: new Float32Array(44 * 3) }, shared: { noise: szum } });
+  const siatka = B.siatki()[0], f = wgsl(B.mat, siatka.geometry).fragmentShader;
+  assert.ok(f.length > 5000);
+  for (const m of f.matchAll(/smoothstep\(\s*([\d.-]+)\s*,\s*([\d.-]+)/g)) assert.ok(Number(m[1]) < Number(m[2]), m[0]);
+});

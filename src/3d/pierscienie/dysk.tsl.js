@@ -14,9 +14,9 @@
 // ============================================================
 import { przezChmury } from '../olbrzymy/zaslona.js';
 import * as THREE from 'three/webgpu';
-import { Discard, Fn, If, abs, attribute, clamp, cross, dot, exp, float, fract, length, log, max, min, mix, positionGeometry, pow, select, sign, smoothstep, sqrt, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { Discard, Fn, If, abs, atan, attribute, clamp, cross, dot, exp, float, fract, length, log, max, min, mix, positionGeometry, pow, select, sign, smoothstep, sqrt, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { teksturaObiektu, teksturaZastepcza } from '../tsl/teksturaObiektu.js';
-import { KAFLE, OKRES_SZUMU, SILA, SMUGA, SMUGA_K } from '../../game/pierscienie/szum.js';
+import { KAFLE, OKRES_SZUMU, SILA, SKRET, SMUGA, SMUGA_K } from '../../game/pierscienie/szum.js';
 
 export { OKRES_SZUMU, KAFLE };
 
@@ -33,9 +33,13 @@ export function uniformyDysku() {
     uDyWarstwa: { value: v4() },    // pół grubości [m], liczba plastrów, początek i koniec narastania dysku od oka [m]
     uDyWyglad: { value: v4() },     // jasność, udział światła do przodu, siła ziarna, światło odbite od planety
     uDySzum: { value: v4() },       // rzut oka modulo OKRES_SZUMU [m] (xy), część dysku zostająca przy oku jako mgła, w — 1 warstwa rozłożona, 0 zwinięta w dysk
-    dyProfil: { value: null }, dyPyl: { value: null }
+    uDyLuki: { value: v4() },       // od, dokad pasa z łukami (0…1 w profilu), najmocniejszy łuk (0 — brak łuków)
+    dyProfil: { value: null }, dyPyl: { value: null }, dyLuki: { value: null }
   };
 }
+
+/** Gdy dysk ustąpił bryłom, zaczyna się dopiero w tej odległości od oka [m]: bliżej nie ma czego rysować, a siatka ma tam dziurę. */
+export const BLISKI_BRZEG = Object.freeze([3500, 8000]);
 
 let GRAF = null;
 /** Wspólny graf dysku: { vertex, fragment }. `szum` — tekstura 2D powtarzalna (R kłęby, G drobne grudki). */
@@ -44,10 +48,11 @@ export function grafDysku(szum) {
   const U = {
     oko: per('uDyOko', v4(), 'vec4'), zakres: per('uDyZakres', v4(), 'vec4'), slonce: per('uDySlonce', v4(), 'vec4'),
     siatka: per('uDySiatka', v4(), 'vec4'), warstwa: per('uDyWarstwa', v4(), 'vec4'), wyglad: per('uDyWyglad', v4(), 'vec4'),
-    szum: per('uDySzum', v4(), 'vec4')
+    szum: per('uDySzum', v4(), 'vec4'), luki: per('uDyLuki', v4(), 'vec4')
   };
   const profil = teksturaObiektu('dyProfil', teksturaZastepcza(0, 0, 0, 0), vec2(0.5));
   const pyl = teksturaObiektu('dyPyl', teksturaZastepcza(0, 0, 0, 0), vec2(0.5));
+  const lukiT = teksturaObiektu('dyLuki', teksturaZastepcza(0, 0, 0, 0), vec2(0.5));
   const szumT = texture(szum, vec2(0));
   const vD = varyingProperty('vec3', 'vDyskD'), vP = varyingProperty('float', 'vDyskPlaster');
 
@@ -85,8 +90,8 @@ export function grafDysku(szum) {
     const z0 = float(0).toVar(), z1 = float(0).toVar(), z2 = float(0).toVar();
     z0.assign(smuga(KAFLE[0], SMUGA[0], T)); z1.assign(smuga(KAFLE[1], SMUGA[1], T2)); 
     // każdy plaster ma własne ziarno, więc przy ruchu oka widać głębokość warstwy, a nie jedną powierzchnię
-    const zwarty = U.szum.w, m2 = m0.add(vec2(1711.0, 2903.0).mul(vP).mul(zwarty)).toVar(), zk = float(0).toVar();
-    z2.assign(szumT.sample(kafel(m2, KAFLE[2])).y); zk.assign(szumT.sample(kafel(m0, KAFLE[2])).x);
+    const zwarty = U.szum.w, mk = m0.add(vec2(SKRET[0], SKRET[1]).mul(z1.sub(0.5))).toVar(), m2 = mk.add(vec2(1711.0, 2903.0).mul(vP).mul(zwarty)).toVar(), zk = float(0).toVar();
+    z2.assign(szumT.sample(kafel(m2, KAFLE[2])).y); zk.assign(szumT.sample(kafel(mk, KAFLE[2])).x.add(szumT.sample(kafel(m0, KAFLE[3])).x).mul(0.5).sub(0.5).mul(1.4).add(0.5));
     // skala, której kafel ma na ekranie już tylko kilka pikseli, gaśnie do średniej: inaczej powtórzenia układają się w kratkę
     const naEkranie = (K, od = 16, dokad = 64) => smoothstep(od, dokad, mu.mul(1544 * OKRES_SZUMU / Math.hypot(...K)).div(odl));
     const w1 = naEkranie(KAFLE[1]).toVar(), w2 = naEkranie(KAFLE[2], 18, 60).toVar();
@@ -113,11 +118,15 @@ export function grafDysku(szum) {
     // rzadkie i gęste pasma mają mniej grudek niż średnie (tam, gdzie τ ≈ 1, skupiska widać najmocniej)
     const grud = float(1.0).sub(brud);
     const tau = log(float(1.0).sub(krycie)).negate().mul(exp(ziarno.mul(grud))).toVar();
+    // ŁUKI (Neptun): w wąskim pasie promieni tau rośnie w kilku odcinkach obwodu. Bez łuków siła to 0 i próbki nie ma.
+    If(U.luki.z.greaterThan(0.0).and(u.greaterThan(U.luki.x)).and(u.lessThan(U.luki.y)), () => {
+      tau.mulAssign(lukiT.sample(vec2(fract(atan(P.y, P.x).div(2 * Math.PI)), 0.5)).level(0).x.mul(U.luki.z).add(1.0));
+    });
     Discard(tau.lessThan(1e-5));
 
     // przy oku dysk oddaje miejsce bryłom; narasta z odległością, więc nic nie wyskakuje
     // (zostaje rzadka mgła lodowa); plaster mijający oko gaśnie, żeby nie przeciąć kadru
-    const blisko = mix(U.szum.z, 1.0, smoothstep(U.warstwa.z, U.warstwa.w, odl)).mul(smoothstep(60.0, 1600.0, odl)).mul(mix(1.0, smoothstep(8.0, 260.0, abs(V.z)), step(1.5, U.warstwa.y))).toVar();
+    const blisko = mix(U.szum.z, 1.0, smoothstep(U.warstwa.z, U.warstwa.w, odl)).mul(smoothstep(mix(BLISKI_BRZEG[0], 60.0, U.szum.z), mix(BLISKI_BRZEG[1], 1600.0, U.szum.z), odl)).mul(mix(1.0, smoothstep(8.0, 260.0, abs(V.z)), step(1.5, U.warstwa.y))).toVar();
     const N = max(U.warstwa.y, 1.0), tk = tau.div(N).mul(blisko).mul(dziury).toVar();
     const mu0 = clamp(abs(U.slonce.z), 0.012, 1.0).toVar();
     const alfa = float(1.0).sub(exp(tk.div(mu).negate())).toVar();

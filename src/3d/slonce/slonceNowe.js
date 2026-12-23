@@ -15,6 +15,7 @@ import * as THREE from 'three/webgpu';
 import { Core3D } from '../core3d.js';
 import { KORONA_H, SLONCE_U, materialKoronySlonca, materialTarczySlonca, materialTlaZaSloncem } from './slonceNowe.tsl.js';
 import { BARWY_SLONCA, SLONCE_STAN, SMUGI_TUNE, wygladSlonca } from './slonceWybory.js';
+import { SLONCE_OD_OKA } from './zaSloncem.tsl.js';
 
 const LUM = [0.2126, 0.7152, 0.0722];
 const _m = new THREE.Matrix4();
@@ -99,11 +100,13 @@ export class SlonceNowe {
   update(dt, sx, sy, sz, R, obrot, on) {
     const st = this.stan;
     st.on = false;
+    SLONCE_OD_OKA.value.w = 0;
     if (!on) { if (this.group.visible) this.group.visible = false; return; }
     const cp = Core3D.cameraPersp;
     if (!cp) return;
     _oko.setFromMatrixPosition(cp.matrixWorld);
     _srodek.set(sx, sy, sz);
+    SLONCE_OD_OKA.value.set(sx - _oko.x, sy - _oko.y, sz - _oko.z, 1);
     const d = Math.max(_oko.distanceTo(_srodek), R * 1.0001);
     const kat = Math.asin(Math.min(0.9999, R / d));
     const H = Math.max(1, Core3D.composerTarget?.height || Core3D.height || 900);

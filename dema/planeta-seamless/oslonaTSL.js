@@ -9,6 +9,7 @@ import {
   normalize, positionGeometry, positionLocal, screenUV, smoothstep, sqrt, texture, texture3D, textureStore, uint, uniform, uv, uvec2, vec2, vec3, vec4
 } from 'three/tsl';
 import { OSIE } from './pole.js';
+import { alfaCiala } from '../../src/3d/slonce/zaSloncem.tsl.js';
 
 const TAU = Math.PI * 2;
 // Boki powtórzeń szumu [km]. Niewspółmierne i w innych osiach, żeby deseń się nie układał.
@@ -348,8 +349,6 @@ export function powlokaGlobu(profil, mapa) {
   ustawOslone(o, profil, 6052);
   const mat = new NodeMaterial();
   mat.name = 'Pokrywa chmur — glob';
-  mat.transparent = true;
-  mat.depthWrite = false;
   mat.toneMapped = false;
   mat.lights = false;
   mat.fragmentNode = Fn(() => {
@@ -358,7 +357,7 @@ export function powlokaGlobu(profil, mapa) {
     // Ku brzegowi tarczy widać wyższe, rzadsze piętra: jasność spada, a deseń blednie.
     const skos = max(0, dot(n, normalize(oko.sub(n)))).toVar(), brzeg = smoothstep(0, 0.55, skos).toVar();
     const barwa = mix(barwaPokrywySrednia(profil), odcienMapy(m, jasnosc, profil), brzeg.mul(0.6).add(0.4));
-    return vec4(swiatloOslony(o, o.zakres.y, mu).mul(barwa).mul(0.86).mul(brzeg.mul(0.12).add(0.88)), 1);
+    return vec4(swiatloOslony(o, o.zakres.y, mu).mul(barwa).mul(0.86).mul(brzeg.mul(0.12).add(0.88)), alfaCiala());
   })();
   return { mat, slonce, oko };
 }

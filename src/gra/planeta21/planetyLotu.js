@@ -6,7 +6,7 @@
 // start   — [długość wschodnia, szerokość] w stopniach
 // miejsca — opcjonalnie: wartość przełącznika → { start, wys (nad promieniem planety, zamiast orbity), zGory }, osobne miejsce startu
 // zGory   — opcjonalnie, gdy ciekawe jest to, co leży pod okrętem: wolna kamera na starcie, `kat` od pionu [°] i `pole`,
-//           ile metrów mieści się w pionie kadru przy okręcie
+//           ile metrów mieści się w pionie kadru przy okręcie; `az` obrót kamery [°], gdy w kadrze ma być coś na niebie
 // globus  — [m], między tymi wysokościami teren przechodzi w model orbitalny Sol
 // cialo   — dodatkowe pola ciała (`uklad.ladowanie`) dla planet3d.assets.js: `mapy` (zestaw map), `glob` (promień modelu
 //           orbitalnego, gdy R to najniższy punkt, a nie poziom morza), `jasnosc` (mnożnik jasności tego modelu)
@@ -92,8 +92,8 @@ export const PLANETY_LOTU = {
     wyglad: { id: 'chmuryWenus', nazwa: 'Chmury Wenus', krotko: 'chmury Wenus', tryb: 'przeladuj', domyslna: 'pelna',
       opis: 'Pełna: z orbity widać same chmury, a fabryki dopiero po przebiciu się pod nie. Z przerwami: przez luki widać z góry grunt i światła fabryk.',
       opcje: [{ wartosc: 'pelna', etykieta: 'Pełna pokrywa' }, { wartosc: 'przerwy', etykieta: 'Z przerwami' }] },
-    cialo: { mapy: 'venusPelna', glob: 6087000, mapyGruntu: MAPY_WENUS },
-    cialoWygladu: { pelna: { mapy: 'venusPelna', glob: 6087000, mapyGruntu: MAPY_WENUS }, przerwy: { mapy: 'venusPrzerwy', glob: 6051800, mapyGruntu: null } },
+    cialo: { mapy: 'venusPelna', glob: 6117000, mapyGruntu: MAPY_WENUS },
+    cialoWygladu: { pelna: { mapy: 'venusPelna', glob: 6117000, mapyGruntu: MAPY_WENUS }, przerwy: { mapy: 'venusPrzerwy', glob: 6051800, mapyGruntu: null } },
     pole: k => regolit('venus', 'venus/venus_lot.bin', profilWenus(k), profileWenus),
     opis: k => regolit('venus', null, profilWenus(k), profileWenus)
   },
@@ -139,10 +139,11 @@ export const PLANETY_LOTU = {
   uranus: {
     nazwa: 'Uran',
     tryby: { uran: 'orbita', uranSol: 'sol' },
-    opcje: [{ wartosc: 'uran', etykieta: 'Uran · start nad ciemną plamą' },
+    opcje: [{ wartosc: 'uran', etykieta: 'Uran · start nad czapą polarną' },
       { wartosc: 'uranSol', etykieta: 'Uran · start przy Ziemi' }],
-    // Plama z 2006 r. (`URAN_ATMOSFERA.vortices`).
-    start: [-24, 29],
+    // Jasny brzeg czapy, nad chmurą metanu „OPAL 2023 C”. Dalej na północ pierścienie chowają się za horyzontem, tu epsilon stoi 10° nad nim.
+    start: [-66, 50.5],
+    zGory: { kat: 82, az: 222, pole: 4200 },
     slonce: [35, 1],
     duzy: true,
     globus: [1800000, 3600000],
@@ -153,11 +154,12 @@ export const PLANETY_LOTU = {
     tryby: { neptun: 'orbita', neptunSol: 'sol' },
     opcje: [{ wartosc: 'neptun', etykieta: 'Neptun · start nad Wielką Ciemną Plamą' },
       { wartosc: 'neptunSol', etykieta: 'Neptun · start przy Ziemi' }],
-    // Południowy brzeg plamy, tam leżą jej białe chmury (`NEPTUN_ATMOSFERA`).
-    start: [25, -29],
+    // Południowo-wschodni brzeg Wielkiej Ciemnej Plamy (`NEPTUN_ATMOSFERA`): z jednej strony zagłębienie, z drugiej jej białe chmury.
+    start: [34, -27.5],
     slonce: [35, 1],
     duzy: true,
-    globus: [1800000, 3600000],
+    // Kula ma własne włókna drobniejsze niż mapa, więc jest ostra dużo niżej niż u pozostałych olbrzymów.
+    globus: [300000, 700000],
     ...zProfilu('neptune', async () => (await import('../../game/olbrzymy/profile/neptun.js')).PROFIL_NEPTUNA)
   }
 };
