@@ -22,7 +22,7 @@ Decyzja użytkownika (2026-12-22): szyny i platformy ze „Struny” na całej d
 | `wiraz.py` (wygina przęsła wzdłuż drogi), `wiraz_bryly.py` (konstrukcja łuku, słup zjazdu, bramownice) | obwód od przęsła 800 | droga: `obwod.py`, lustro `src/game/tor21/obwod21.js` | `wiraz u=<km>` z `obwod=1` |
 | `lacznice_bryly.py` (dworce i dźwigar małych rozjazdów) | 217, 452, 575 ± 23 | droga: `lacznice.py`, lustro `src/game/tor21/lacznice21.js` | widoki toru z `obwod=1` |
 
-Trzy ostatnie wiersze to nie otoczenia: `koncepcja.py` woła ich `zbuduj(baza)` raz na miejsce (`koniec_a`, `czolo_b`), a nie raz na przęsło.
+Wiersze `zejscie.py`, `czolo_brama.py` i `czolo_klif.py` to nie otoczenia: `koncepcja.py` woła ich `zbuduj(baza)` raz na miejsce (`koniec_a`, `czolo_b`), a nie raz na przęsło.
 
 Jeden wykonawca bierze cały wiersz (albo kilka) i pisze tylko w plikach tego wiersza. Kotwice najlepiej dać komuś, kto widzi już oba sąsiednie otoczenia.
 
