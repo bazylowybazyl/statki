@@ -37,6 +37,7 @@ domyślne, a literówka w nazwie rzuca błąd przy ładowaniu.
 - `pokrywa` to chmury widoczne z orbity. Barwę i miejsce plam mają z mapy, nie z profilu. Profil mówi, jak jasność mapy przekłada się na
   wysokość: `jasnosc: [ciemna, jasna]` to luminancje, między którymi wierzch rośnie z `wierzch[0]` do `wierzch[1]`. Zmierz je na swojej
   mapie (kwantyle luminancji liniowej pasów i stref). Różnica tych wysokości to uskok widoczny na granicy pasa.
+- `grubosc[0]` ogranicza doliny kłębów (najwyżej do połowy), więc cienka pokrywa ma z natury płytszą rzeźbę.
 - `krycie: [bez chmur, pełne, falowanie]` to luminancje, przy których pokrywa się otwiera. Ustaw poniżej ciemnych pasów, inaczej
   powstaje sito dziur. Przez dziurę widać niższe piętro, dlatego `zMapy` niższego piętra trzymaj powyżej 0,5: z orbity ma tam być
   barwa mapy.
@@ -56,9 +57,15 @@ Profil stroi się na żywo bez zmiany shadera: `__gra.wnetrze.obraz.scena.ustawP
 - ZEGAR PASÓW jest jeden. Okno czyta te same tablice pasów i wirów oraz te same uniformy co materiał kuli, więc chmury płyną
   dokładnie tak jak mapa, także z tempem zależnym od wysokości kamery. Nie licz przesunięcia pasów drugi raz.
 - OKNO (`okno.js`): dwa kwadraty 1024 × 1024 pod kamerą, bliski ±300 km i daleki po horyzont. Trzymają barwę, wysokość wierzchu,
-  pokrycie i cień. Wypiekają się po ruchu kamery albo po chwili, najwyżej jeden na klatkę.
-- MARSZ (`marsz.js`): w pustce promień skacze o część odległości do najbliższego piętra, w chmurze idzie krokiem zależnym od
-  odległości. Liczy się w połowie boku ekranu albo mniej (regulator `plynnosc.js`).
+  pokrycie i cień. Wypiekają się po ruchu kamery, po chwili i po wczytaniu mapy. Cień bliskiego czyta też dalekie, więc bliskie liczy
+  się zawsze po dalekim.
+- MARSZ (`marsz.js`): w pustce promień skacze według odległości do najbliższego piętra. Gdy przestrzeli powierzchnię, cofa się na nią
+  i dalej idzie równym krokiem. Bez cofnięcia na chmurach widać poziomice. Liczy się w 35–50% boku ekranu (regulator `plynnosc.js`),
+  a promień mijający chmurę o mniej niż piksel dostaje część jej barwy, bo inaczej horyzont idzie schodkami.
+- PROMIEŃ BEZ KROKÓW kończy się w barwie dalekich chmur albo gazu, nigdy na gwiazdach. Mgła na okrętach tego nie robi: zero
+  przepuszczalności wycina z kadłuba wszystko poniżej linii horyzontu.
+- JASNOŚĆ dobieraj parą zdjęć ze sceną i samą kulą (`--para`) przy niskim Słońcu, w południe i prosto z góry. Te trzy przypadki różnią
+  się tym, ile szczelin widać, i dobranie tylko jednego prześwietla pozostałe.
 - PRZEJŚCIE W KULĘ: scena rozpływa się w kuli między wysokościami `globus`. Włókna i kłęby drobniejsze od mapy dochodzą dopiero przy
   zejściu, bo na wysokości przejścia obraz ma być tym samym rysunkiem co kula.
 - OKRĘTY W CHMURACH (`okretyWGazie.js`): barwa i przepuszczalność przed kadłubem pochodzą z małej objętości 320 × 128 × 32 liczonej
