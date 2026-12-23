@@ -159,7 +159,7 @@ test('chmury, poświaty, słońce: stan renderu jak dawny ShaderMaterial', () =>
   assert.ok(clouds.polygonOffset && clouds.polygonOffsetUnits <= -3, 'chmury wygrywają z gruntem o kilka kroków głębi');
   assert.equal(clouds.transparent, true);
   assert.equal(clouds.depthWrite, false);
-  assert.equal(clouds.blending, THREE.NormalBlending);
+  assert.deepEqual([clouds.blending, clouds.blendSrc, clouds.blendDst], [THREE.CustomBlending, THREE.SrcAlphaFactor, THREE.OneMinusSrcAlphaFactor], 'kolor jak zwykłe mieszanie');
 
   const halo = createPlanetAtmosphereMaterial(atmosphereUniforms());
   assert.equal(halo.side, THREE.BackSide);
