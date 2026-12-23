@@ -149,17 +149,17 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
   const lampy = trasa.obwod ? utworzSwiatlaRuchu(rozklad.LAMPY) : null; if (lampy) siatki.push(lampy.siatka);
 
   // ── Stan klatki ──
-  const G = { jest: false, x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0, priorytet: true, s: trasa.sStart, uchwyt: 1, v: 0, jedzie: false, pod: PG.pod, przod: 0, tyl: 0 }, P = { x: 0, y: 0, z: 0, kurs: 0, kat: 0 };
+  const G = { jest: false, x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0, priorytet: true, pusta: false, s: trasa.sStart, uchwyt: 1, v: 0, jedzie: false, pod: PG.pod, przod: 0, tyl: 0 }, P = { x: 0, y: 0, z: 0, kurs: 0, kat: 0 };
   let czasRuchu = null, sPoprz = NaN, tPoprz = NaN, vOka = 0, vZadana = null, ekranyZgaszone = true, krokObrazu = 1 / 60;
   Object.assign(stan, { rysunki: 0, instancje: 0, predkosc: 0, widoczny: false, ekrany: ekrany.length, statki: Z.statki !== false, palce: palce?.palce ?? 0, braki: [...braki] });
 
   /**
    * Platforma gracza. `s` — droga; `uchwyt` 0…1; `rama` — jej poza z ramy okrętu z TEJ klatki { x, y, z, kurs, kat } względem środka ringu (scena),
-   * bez niej platforma stoi w punkcie osi; `jedzie` — czy pod okrętem świecą cewki. `gracz(null)` chowa platformę. `v` [m/s] — opcjonalnie.
+   * bez niej platforma stoi w punkcie osi; `jedzie` — czy pod okrętem świecą cewki. `gracz(null)` chowa platformę. `v` [m/s] — opcjonalnie, `priorytet` — czy ruch mu ustępuje, `pusta` — bez okrętu.
    */
-  function gracz(s, uchwyt = 1, rama = null, jedzie = true, v = null, priorytet = true) {
+  function gracz(s, uchwyt = 1, rama = null, jedzie = true, v = null, priorytet = true, pusta = false) {
     G.jest = s !== null && Number.isFinite(s); vZadana = v; if (!G.jest) return;
-    const q = rama ?? trasa.poza(s, 0, G.pod, P); G.x = q.x; G.y = q.y; G.z = q.z; G.kurs = q.kurs; G.kat = q.kat; G.przechyl = q.przechyl ?? 0; G.priorytet = priorytet; G.s = s; G.uchwyt = uchwyt; G.jedzie = jedzie;
+    const q = rama ?? trasa.poza(s, 0, G.pod, P); G.x = q.x; G.y = q.y; G.z = q.z; G.kurs = q.kurs; G.kat = q.kat; G.przechyl = q.przechyl ?? 0; G.priorytet = priorytet; G.pusta = pusta; G.s = s; G.uchwyt = uchwyt; G.jedzie = jedzie;
   }
   /** Efekt pędu (`src/gra/tor/pedToru.js`) z siłą `moc` 0…1: ładowanie cewek, ślad kopa, żar hamulców, mocniejszy zapłon jarzm. */
   function ped(P, moc) {
@@ -177,10 +177,10 @@ export async function wczytajTor21({ trasa, uklad, slonce, tarcza = null, zestaw
   function wpiszCienie() {
     const A = U.cienie.a.array, B = U.cienie.b.array; let n = 0;
     const luk = naObwodzie(G.s), sG = rozklad.drogaGracza(G.s), h = luk ? 0 : G.z - G.pod - Z_TORU;      // na zejściu platforma jedzie wyżej niż pasy boczne, a na obwodzie wszystko liczy się w osiach położonego toru
-    if (G.jest && (G.s < trasa.sB || luk || h < 1600)) { A[n].set(sG + CG.x, CG.y, CG.dl, CG.szer); B[n++].set(CG.dol + h, CG.gora + h, 1, 0); A[n].set(sG, 0, CG.dlO, CG.szerO); B[n++].set(CG.dolO + h, CG.goraO + h, .97, 0); }
+    if (G.jest && (G.s < trasa.sB || luk || h < 1600)) { A[n].set(sG + CG.x, CG.y, CG.dl, CG.szer); B[n++].set(CG.dol + h, CG.gora + h, 1, 0); if (!G.pusta) { A[n].set(sG, 0, CG.dlO, CG.szerO); B[n++].set(CG.dolO + h, CG.goraO + h, .97, 0); } }
     // najbliższe statki: kilka wystarczy, dalej cień ma mniej niż piksel
     const ile = rozklad.najblizsze(cienie, 14000);
-    for (let i = 0; i < ile; i++) { const p = cienie[i], q = opis.statki[p.rodzaj], h = (q.hi[0] - q.lo[0]) / 2; A[n].set(p.s - E.s0, p.y, h * 1.05, Math.max(70, (q.hi[1] - q.lo[1]) / 2 + 25)); B[n++].set(-246, q.hi[2] - 10, 1, 0); }
+    for (let i = 0; i < ile; i++) { const p = cienie[i], q = opis.statki[p.rodzaj], h = (q.hi[0] - q.lo[0]) / 2, z = p.z - Z_TORU; A[n].set(p.s - E.s0, p.y, h * 1.05, Math.max(70, (q.hi[1] - q.lo[1]) / 2 + 25)); B[n++].set(z - 246, z + q.hi[2] - 10, 1, 0); }
     U.cienie.ile.value = n;
   }
 
