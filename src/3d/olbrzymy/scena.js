@@ -92,10 +92,11 @@ export function scenaOlbrzymow(core) {
   scena.add(kadr);
 
   const planety = new Map();
-  let czynna = null, rytm = null, skala = 1, teraz = 0, mglaPotrzebna = false;
+  let ogrzany = null, czynna = null, rytm = null, skala = 1, teraz = 0, mglaPotrzebna = false;
   const krok = {
     name: 'Olbrzym — chmury',
     warm({ renderer }) {
+      ogrzany = renderer;
       szum.policz(renderer);
       for (const p of planety.values()) renderer.compute(p.jadro);
       renderer.compute(okno.swiatlo);
@@ -135,6 +136,8 @@ export function scenaOlbrzymow(core) {
     const p = { id, R, cialo, przeplyw, profil: pelnyProfil(profil), dryf: new Vector3(),
       jadro: okno.wypiekPlanety({ przeplyw, mapa: cialo.uniforms.dayTexture.value, uniformy: cialo.uniforms, nazwa: id }) };
     planety.set(id, p);
+    // Scena powstaje przed planetami, więc rozgrzewka kroku mogła już przejść. Pipeline wypieku ma powstać na ekranie ładowania.
+    ogrzany?.compute(p.jadro);
     return p;
   }
   function wczytaj(id) {
