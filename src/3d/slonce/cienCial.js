@@ -26,7 +26,7 @@
 // Moduł bez Core3D (bez cyklu importów: Core3D → sunShadowMask → ten moduł): Core3D podaje się jako argument.
 // ============================================================
 import { Vector2, Vector3, Vector4 } from 'three/webgpu';
-import { Fn, If, abs, acos, asin, atan, cameraWorldMatrix, clamp, cos, cross, dot, float, length, max, mix, positionView, renderGroup, select, sqrt, uniform, vec3, vec4 } from 'three/tsl';
+import { Fn, If, abs, acos, asin, atan, cameraWorldMatrix, clamp, cos, cross, dot, float, length, max, mix, modelViewMatrix, positionLocal, positionView, renderGroup, select, sqrt, uniform, varying, vec3, vec4 } from 'three/tsl';
 
 /** Najwięcej ciał w shaderze (iloczyn po wszystkich, rozwinięty w grafie). */
 export const CIEN_CIAL_MAX = 6;
@@ -153,9 +153,16 @@ export function widocznoscSlonca3D(P, { wlasnaKula = 0 } = {}) {
   })();
 }
 
-/** Pozycja fragmentu względem oka kamery w osiach świata (obrót kamery × positionView; tylko fragmenty siatek). */
-export function pozycjaWzglOka() {
-  return cameraWorldMatrix.mul(vec4(positionView, 0.0)).xyz;
+/**
+ * Pozycja punktu CIAŁA NIEBIESKIEGO w układzie kamery, policzona w wierzchołku. Materiały ciał mają własny `vertexNode` (głębia: `odsunGlebie`,
+ * `zGlebiaCiala`), a wtedy three odtwarza `positionView` w pikselu z rzutu i z daleka gubi odległość: ze 100 tys. km błąd sięga 14 tys. km.
+ * Punkt lądował za planetą, w jej własnym cieniu, i na tarczy zostawały czarne plamy. Jeden węzeł, żeby materiał miał jeden varying.
+ */
+export const WIDOK_CIALA = varying(modelViewMatrix.mul(vec4(positionLocal, 1.0)).xyz, 'vWidokCiala');
+
+/** Pozycja fragmentu względem oka kamery w osiach świata (obrót kamery × `widok`; tylko fragmenty siatek). Ciała: `WIDOK_CIALA`. */
+export function pozycjaWzglOka(widok = positionView) {
+  return cameraWorldMatrix.mul(vec4(widok, 0.0)).xyz;
 }
 
 /** float: luminancja przepuszczalności (sunVisibility() w trybie 3D). */

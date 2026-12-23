@@ -7,7 +7,8 @@ import * as THREE from 'three/webgpu';
 import { SLONCE_OD_OKA, zaSloncemCpu } from '../src/3d/slonce/zaSloncem.tsl.js';
 import { ZNACZNIK_PUSTKI } from '../src/3d/slonce/slonceWybory.js';
 import { materialTlaZaSloncem } from '../src/3d/slonce/slonceNowe.tsl.js';
-import { createPlanetCloudMaterial, createPlanetSurfaceMaterial, createSaturnSurfaceMaterial } from '../src/3d/planet3d.assets.tsl.js';
+import { createPlanetCloudMaterial, createPlanetSurfaceMaterial, createSaturnSurfaceMaterial, odsunGlebie } from '../src/3d/planet3d.assets.tsl.js';
+import { ustawTrybCieniCial3D } from '../src/3d/sunShadowMask.js';
 import { powlokaGlobu } from '../dema/planeta-seamless/oslonaTSL.js';
 import { PROFIL_WENUS } from '../src/game/planeta21/profilWenus.js';
 
@@ -22,7 +23,7 @@ function fragment(material) {
   return b.fragmentShader;
 }
 const uniformy = () => new Proxy({}, { get: () => ({ value: 0 }) });
-const STRONA = /if \( \( \( (render\.nodeUniform\d+)\.w > 0\.5 \) && \( dot\( \( render\.cameraWorldMatrix \* vec4<f32>\( v_positionView, 0\.0 \) \)\.xyz, \1\.xyz \) > dot\( \1\.xyz, \1\.xyz \) \) \) \) \{\s*(nodeVar\d+) = -128\.0;\s*\} else \{\s*\2 = 1\.0;\s*\}/;
+const STRONA = /if \( \( \( (render\.nodeUniform\d+)\.w > 0\.5 \) && \( dot\( \( render\.cameraWorldMatrix \* vec4<f32>\( vWidokCiala, 0\.0 \) \)\.xyz, \1\.xyz \) > dot\( \1\.xyz, \1\.xyz \) \) \) \) \{\s*(nodeVar\d+) = -128\.0;\s*\} else \{\s*\2 = 1\.0;\s*\}/;
 
 test('z daleka bufor głębi nie odróżnia Merkurego od płaszczyzny Słońca, a wektory tak', () => {
   // Układ ×600 [m]: oko przy Ziemi, Merkury na całej orbicie, bliska płaszczyzna jak przy okręcie. Głębia 24-bitowa: 1 − bliska / z.
@@ -47,6 +48,28 @@ test('powierzchnia planet i pełna pokrywa Wenus piszą w alfę swoją stronę S
     assert.ok(z, `${n}: strona liczona z wektorów`);
     assert.ok(f.slice(f.indexOf('output.color')).includes(`, ${z[2]} );`), `${n}: znacznik idzie do alfy`);
   }
+});
+
+test('planeta z własną głębią liczy miejsce punktu w wierzchołku: rzut z daleka gubi odległość i zacieniałaby sama siebie', () => {
+  // Rzut i jego odwrócenie we float32, jak `positionView` w pikselu przy własnym `vertexNode`. Bliska 59 m, planeta 100 tys. km dalej.
+  const f = Math.fround, cam = new THREE.PerspectiveCamera(50, 16 / 9, 59, 1e10);
+  cam.coordinateSystem = THREE.WebGPUCoordinateSystem; cam.updateProjectionMatrix();
+  const P = cam.projectionMatrix.elements.map(f), I = cam.projectionMatrixInverse.elements.map(f);
+  let blad = 0;
+  for (let i = 0; i < 500; i++) {
+    const z = -(1e8 + i * 4001), cz = f(f(P[10] * z) + P[14]), cw = f(-z);
+    blad = Math.max(blad, Math.abs(f(f(f(I[10] * cz) + f(I[14] * cw)) / f(f(I[11] * cz) + f(I[15] * cw))) - z));
+  }
+  assert.ok(blad > 2.44e6, `odtworzona odległość myli się o ${Math.round(blad / 1000)} km, więcej niż promień Merkurego`);
+  ustawTrybCieniCial3D(true);
+  try {
+    for (const [n, m] of [['planeta', createPlanetSurfaceMaterial(uniformy())], ['chmury', createPlanetCloudMaterial(uniformy())]]) {
+      odsunGlebie(m);
+      const kod = fragment(m);
+      assert.ok(!kod.includes('cameraProjectionMatrixInverse'), `${n}: bez odtwarzania pozycji z rzutu`);
+      assert.match(kod, /render\.cameraWorldMatrix \* vec4<f32>\( vWidokCiala, 0\.0 \)/, `${n}: cień ciał z pozycji z wierzchołka`);
+    }
+  } finally { ustawTrybCieniCial3D(false); }
 });
 
 test('chmury mieszają kolor jak dawniej, a znacznik z kuli pod nimi zostaje', () => {

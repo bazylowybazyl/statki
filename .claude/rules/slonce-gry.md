@@ -82,7 +82,10 @@ paths:
   krok 240 tys. km, a cała orbita Merkurego (203 tys. km) mieści się w dwóch krokach, więc na nocnej stronie zostawały rzędy czarnych
   kresek. Kwadrat zostaje dla reszty i jest odsunięty od oka o 8 kroków, bo sam rzut w float32 gubi z daleka do 1,7 kroku na kwadracie
   i tyle samo na kuli, a wtedy nadpisywał ciało stojące PRZED Słońcem. Chmury planet nie zmieniają
-  alfy celu (Zero, One). Księżyce i ringi zostają przy kwadracie: z tej odległości to pojedyncze piksele. Jedna siatka
+  alfy celu (Zero, One). Księżyce i ringi zostają przy kwadracie: z tej odległości to pojedyncze piksele. MIEJSCE PUNKTU CIAŁA względem oka
+  tylko z `WIDOK_CIALA` (`cienCial.js`), nigdy z `positionView`: materiały ciał mają własny `vertexNode` (głębia), a wtedy three odtwarza je
+  z rzutu i ze 100 tys. km myli się o 14 tys. km. Znacznik nie działał, a cień ciał (`sunVisibility({ wlasnaKula })`) kładł na dziennej
+  stronie planety jej własny cień w czarnych plamach. Jedna siatka
   na warstwach PASSÓW CIAŁ 3 / 5 / 6 (planety, poświaty, ring-planety), w każdym pierwsza wśród przezroczystych
   (`renderOrder` −1000), po nieprzezroczystych passa. Skutek (świadomie, bez głębi przezroczystych nie da się lepiej):
   przezroczyste z passów 5 / 6 (atmosfery planet z ringiem) zasłaniają częściowo; przezroczyste z passa planet (pierścień
