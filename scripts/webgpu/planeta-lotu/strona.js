@@ -125,6 +125,7 @@ async function start() {
     runFrames: n => new Promise(ok => S.czekajacy.push({ n, ok })),
     kule: () => kule.map(q => ({ ...q })),
     pokazGracza() {}, ustaw() {},
+    przelaczniki: { ustaw(id, w) { if (id === 'trawaPlanety') for (const o of obrazy) o.ustawTrawe?.(w); } },
     kamera({ tryb, kat, az, przes, zoom } = {}) {
       if (tryb) kam.tryb = tryb;
       kam.kat = kam.katCel = kat ?? kam.kat; kam.az = kam.azCel = az ?? kam.az; kam.zoom = kam.zoomCel = zoom ?? kam.zoom;

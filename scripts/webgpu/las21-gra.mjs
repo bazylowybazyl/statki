@@ -2,8 +2,13 @@
 //   node scripts/webgpu/las21-gra.mjs [--out .tmp/las21/a] [--kadry grunt,nisko,…] [--pomiar] [--czesci]
 //     [--lot 24 --krok 4] [--width 2560 --height 1440] [--chmury 0|1] [--gra]
 // --pomiar   czas karty: wersje na przemian w tej samej chwili, 10% najkrótszych klatek (mediana) w ms
+// --trawa nowa,dawna   każdy kadr z każdą trawą (przełącznik F2), pomiar na przemian
+// --bez wzór dodatkowy zrzut bez siatek roślin o nazwie pasującej do wzoru (np. "trawa|kępy": sam grunt)
+// --ukryj wzór siatki schowane przez cały przebieg, np. "drzewa|buk|zagajniki" do porównań samej łąki
+// --slonce n kąt Słońca wokół planety [°] na lekkiej stronie
 // --czesci   do pomiaru dokłada klatki bez drzew, bez obrazków drzew, bez trawy i bez całej roślinności
 // --lot n    zamiast jednego zrzutu n kolejnych położeń co --krok metrów w stronę patrzenia
+// --klatka s czas wiatru i chmur na jedno położenie lotu (domyślnie stoi)
 // --gra      prawdziwa gra (domyślnie lekka strona `planeta-lotu`, ten sam obraz planety bez okrętów i fizyki)
 // Kod wyjścia 1: błąd strony albo pipeline kompilowany w klatce.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -39,7 +44,7 @@ const raport = {};
 let zle = 0;
 try {
   const t0 = Date.now(), f2 = args.f2 ? '&' + String(args.f2).split(',').join('&') : '';
-  await cdp.send('Page.navigate', { url: `${base}/${args.gra ? 'gra.html' : 'scripts/webgpu/planeta-lotu/strona.html'}?ukladPlanet=dzisiejszy&planeta21=orbita&plynnoscPlanet=pelna${f2}` });
+  await cdp.send('Page.navigate', { url: `${base}/${args.gra ? 'gra.html' : 'scripts/webgpu/planeta-lotu/strona.html'}?ukladPlanet=dzisiejszy&planeta21=orbita&plynnoscPlanet=pelna${args.slonce !== undefined ? '&slonce=' + args.slonce : ''}${f2}` });
   if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 200000)) throw new Error('Strona nie wystartowała');
   const blad = await js('return h.error');
   if (blad) throw new Error(blad);
@@ -54,7 +59,8 @@ try {
     });
     window.__rosliny=[]; C.scene.traverse(o=>{ if(o.isMesh && /^Planeta 21 — /.test(o.name)) window.__rosliny.push(o); });
     // Widoczność siatek ustawia scena co klatkę, więc części gasimy warstwą.
-    window.__bez=(wzor)=>{ for(const o of window.__rosliny){ o.__maska??=o.layers.mask; o.layers.mask=wzor && wzor.test(o.name) ? 0 : o.__maska; } };
+    const ukryte=${args.ukryj ? `new RegExp(${JSON.stringify(String(args.ukryj))})` : 'null'};
+    window.__bez=(wzor)=>{ for(const o of window.__rosliny){ o.__maska??=o.layers.mask; o.layers.mask=wzor && wzor.test(o.name) || ukryte && ukryte.test(o.name) ? 0 : o.__maska; } }; window.__bez(null);
     await h.runFrames(10);`);
   const R = await js("return h.kule().find(k=>k.id==='planeta21').R");
   if (args.gra) await js("h.pokazGracza(false); window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyH',bubbles:true}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyH',bubbles:true}));");
@@ -76,16 +82,29 @@ try {
       siatki: window.__rosliny.filter(o=>o.visible).map(o=>[o.name.slice(13), o.geometry.instanceCount??1, Math.round((o.geometry.index?.count??0)/3)]) }`);
     console.log(n, JSON.stringify(w));
     if (w.sync || w.bledy.length) zle++;
-    for (let i = 0; i < Number(args.lot || 1); i++) {
-      if (i) { await stan(k, i * Number(args.krok || 4)); await js('await h.runFrames(6)'); }
-      await screenshotPng(cdp, join(out, n + (args.lot ? '-' + String(i).padStart(3, '0') : '') + '.png'));
+    // Czas pogody i wiatru w locie biegnie po --klatka sekund na położenie.
+    const zegar = i => args.klatka ? js(`h.planeta21.pomiar({chmury:${Number(args.chmury ?? 1)},czas:${i * Number(args.klatka)}})`) : null;
+    const trawy = args.trawa ? String(args.trawa).split(',') : [null];
+    const wybierz = t => js(`${t ? `h.przelaczniki.ustaw('trawaPlanety','${t}');` : ''} await h.runFrames(3)`).then(() => waitFor(cdp, 'window.__gra.planeta21.rosliny()', 20000));
+    for (const t of trawy) for (let i = 0; i < Number(args.lot || 1); i++) {
+      if (i || (t && args.lot)) await stan(k, i * Number(args.krok || 4));
+      await wybierz(t);
+      await zegar(i);
+      await js('await h.runFrames(8)');
+      const nazwa = n + (t ? '-' + t : '') + (args.lot ? '-' + String(i).padStart(3, '0') : '');
+      await screenshotPng(cdp, join(out, nazwa + '.png'));
+      if (args.bez) {
+        await js(`window.__bez(new RegExp(${JSON.stringify(String(args.bez))})); await h.runFrames(6)`);
+        await screenshotPng(cdp, join(out, nazwa + '-bez.png'));
+        await js('window.__bez(null)');
+      }
     }
     if (args.pomiar) {
       if (args.lot) await stan(k);
-      const wersje = [['całość', null], ...(args.czesci ? [['bez drzew 3D', '(drzewa|buk z bliska)'], ['bez obrazków drzew', 'zagajniki'], ['bez trawy', '(kępy|runo)'], ['bez roślin', '.']] : [])];
+      const wersje = [...trawy.map(t => [t ? 'trawa ' + t : 'całość', null, t]), ...(args.czesci ? [['bez drzew 3D', '(drzewa|buk z bliska)'], ['bez obrazków drzew', 'zagajniki'], ['bez trawy', '(kępy|runo|trawa)'], ['bez roślin', '.']] : [])];
       raport[n].gpu = await js(`const C=window.Core3D, W=${JSON.stringify(wersje)}, kl=W.map(()=>[]);
         for(let r=0;r<${Number(args.rundy || 10)};r++) for(let q=0;q<W.length;q++){ const i=r%2?W.length-1-q:q;
-          window.__bez(W[i][1] && new RegExp(W[i][1])); await h.runFrames(3);
+          window.__bez(W[i][1] && new RegExp(W[i][1])); if (W[i][2]) h.przelaczniki.ustaw('trawaPlanety', W[i][2]); await h.runFrames(3);
           for(let c=0;c<8;c++){ kl[i].push(C.gpuFrameId); await h.runFrames(1); } }
         await h.runFrames(30); window.__bez(null);
         return kl.map((l,i)=>{ const ms=l.map(f=>C.gpuFrameMsOf(f)).filter(t=>t>=0).sort((a,b)=>a-b), w=u=>+(ms[Math.floor(u*(ms.length-1))]??-1).toFixed(2); return [W[i][0], w(.1), w(.5), ms.length]; });`, 120000);

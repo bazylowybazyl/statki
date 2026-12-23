@@ -4,7 +4,7 @@
 //
 //   node scripts/webgpu/wgsl-planety.mjs --zapisz .tmp/wgsl/przed      wzorzec (przed zmianą)
 //   node scripts/webgpu/wgsl-planety.mjs --wzor .tmp/wgsl/przed        po zmianie: kod 1, gdy coś się różni
-//   --tryby gra,demo,cytadela,mars,ziemia,regolit,wenus   podzbiór (domyślnie wszystkie, każdy w osobnym procesie)
+//   --tryby gra,trawa,demo,cytadela,mars,ziemia,regolit,wenus   podzbiór (domyślnie wszystkie, każdy w osobnym procesie)
 //   --grunt 1                        tylko materiał gruntu (kilka sekund na planetę), bez porównania ze wzorcem
 //   --out <katalog>                  gdzie zapisać nowy przebieg (domyślnie .tmp/wgsl/teraz)
 //
@@ -20,7 +20,7 @@ for (let i = 2; i < process.argv.length; i++) {
   const k = process.argv[i];
   if (k.startsWith('--')) args[k.slice(2)] = process.argv[i + 1]?.startsWith('--') === false ? process.argv[++i] : true;
 }
-const TRYBY = ['gra', 'demo', 'cytadela', 'mars', 'ziemia', 'regolit', 'wenus'];
+const TRYBY = ['gra', 'trawa', 'demo', 'cytadela', 'mars', 'ziemia', 'regolit', 'wenus'];
 const tryby = typeof args.tryby === 'string' ? args.tryby.split(',') : TRYBY;
 // Samplery i bufory uniformów gra bierze w domyślnym limicie WebGPU. Limit tekstur podnosi do możliwości karty
 // (`GPU_REQUIRED_LIMITS` w Core3D), więc więcej niż 16 to tylko uwaga: na słabszej karcie taki shader nie powstanie.
@@ -157,10 +157,11 @@ async function zbuduj(tryb, out) {
     // Mapy globu z filtrem, jak w grze: bez niego three nie wiąże samplera i licznik jest zaniżony.
     const mapa = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); if (tryb === 'ziemia') t.minFilter = t.magFilter = THREE.LinearFilter; return t; };
     const globus = tryb === 'mars' || tryb === 'ziemia' ? { dzien: mapa(), noc: mapa(), ...(tryb === 'ziemia' ? { chmury: mapa() } : {}), poczatek: 145000, koniec: 245000 } : undefined;
-    s = scenaPlanety(p, null, false, wirChmur({ R }, new THREE.Matrix4(), { W: 0, H: 0 }), buki(), kamera, null, true, true, glebia, globus);
+    s = scenaPlanety(p, null, false, wirChmur({ R }, new THREE.Matrix4(), { W: 0, H: 0 }), buki(), kamera, null, true, true, glebia, globus, null, { nowaTrawa: tryb === 'trawa' });
     if (tryb === 'ziemia') await gruntZiemi(s, p, globus);
     const jadra = [];
     s.chmuryLotu.krok.warm({ renderer: { compute: k => jadra.push(k) } });
+    s.trawaNowa?.krok.warm({ renderer: { compute: k => jadra.push(...k) } });
     dodatkowe = [model, ...jadra, s.promienie.wypiek, s.przelot.wypiek, s.wypiekFrontow];
   }
 

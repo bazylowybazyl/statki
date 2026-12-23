@@ -89,7 +89,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   const cel = wspolne ? wspolne.wez('głębia', () => core.glebiaPlanety()) : undefined;
   const dodatek = await sol?.dodatek?.(core, k, pole, globus, orientacja, transformacja, { cel });
   const obraz = pogoda ? scenaPlanety(pole, null, false, slad, buki, lokalna, zPluskiem(haki, plusk.tafla.kod), true, true,
-    dodatek?.glebia ?? cel ?? core.glebiaPlanety(), globus, wspolne) : scenaRegolitu(pole, lokalna, haki, globus, { wspolne, mapyGruntu: k.mapyGruntu, poziom });
+    dodatek?.glebia ?? cel ?? core.glebiaPlanety(), globus, wspolne, { nowaTrawa: k.id === 'planeta21' }) : scenaRegolitu(pole, lokalna, haki, globus, { wspolne, mapyGruntu: k.mapyGruntu, poziom });
   const { oslona } = obraz;
   // Pełna pokrywa rysuje się na globie własnym materiałem. Wchodzi przed rozgrzewką, więc glob nie kompiluje się dwa razy.
   const powloka = oslona && !oslonaProfilu.luki && globus.cialo.clouds ? powlokaGlobu(oslonaProfilu, globus.cialo.cloudUniforms.cloudTexture.value) : null;
@@ -265,6 +265,8 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
       core.addFxStep({ name: krok.name, warm: krok.warm, update: ctx => grupa.visible && krok.update(ctx) });
     }
   }
+  const laka = obraz.trawaNowa;
+  if (laka) core.addFxStep({ name: laka.krok.name, warm: laka.krok.warm, update: ctx => grupa.visible && laka.krok.update(ctx) });
   // Po chmurach, bo grunt czyta z nich cień i zasłonięcie.
   core.addFxStep({ name: wSkali.krok.name, warm: wSkali.krok.warm, update: ctx => grupa.visible && wSkali.krok.update(ctx) });
   /**
@@ -296,6 +298,8 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     Object.assign(pole, puste);
   }
   return { k, pole, ustaw, wczytaj, zwolnij, gotowy: () => gotowy, slad: pogoda ? slad : null, plusk: pogoda ? plusk : null, woda, osrodek, wyrzut, zOsrodka, bezOsrodka, obloczki: wl => efekty.bezWody?.(!wl), grunt: (lon, lat) => probka(pole, lon, lat, {}), roslinyGotowe: () => s.roslinnoscGotowa !== false,
+    /** Wybór trawy (`PRZELACZNIK_TRAWY`); null, gdy planeta ma tylko dawną. */
+    ustawTrawe: laka ? w => { laka.wlaczona.value = Number(w !== 'dawna'); } : null,
     jakoscChmur: obraz.jakoscChmur, skalaChmur: s => { obraz.chmuryLotu?.ustawSkale(s); oslona?.pokrywa.ustawSkale(s); }, skalaGruntu: s => { skalaGruntu = s; },
     // Czy w tej klatce rysuje się teren albo jego chmury, a nie sam glob z daleka.
     widac: () => grupa.visible && (siatka.visible || wSkali.kadr.visible) };
