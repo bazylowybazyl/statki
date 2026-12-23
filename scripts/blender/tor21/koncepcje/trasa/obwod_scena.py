@@ -1,5 +1,5 @@
-# SZKIC OBWODU do pierwszych obrazów dla użytkownika: pasy od planety na widocznym torze, szyna obwodu z żebrami, ruch na nowych
-# pasach. Parametr polecenia `obwod=` wybiera, co pokazać: 1 — wszystko, `luk` — z Atlasem w punkcie `u=` [km od rozjazdu] na łuku.
+# OBWÓD W SCENIE: pasy od planety na odkrytym torze (`powrot.py`), szyna obwodu z konstrukcją (`wiraz_bryly.py`, gnie ją `wiraz.py`) i ruch na nowych
+# pasach. Woła to `koncepcja.py`, gdy polecenie ma `obwod=1`. W ujęciu `widok=wiraz` Atlas stoi `u=` km od rozjazdu.
 import math
 import sys
 import numpy as np
@@ -13,6 +13,7 @@ import fala
 import obwod
 import powrot
 import wiraz
+import wiraz_bryly
 
 ARG = dict(a.split('=', 1) for a in (sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []) if '=' in a)
 DUZE = ('atlas',)
@@ -29,11 +30,21 @@ def _duzy(m, kier, pl, pod_prad):
 def zbuduj(miejsce, baza_, przesla):
     kam = baza.S.kadr[0]['oko'] if baza.S.kadr else np.zeros(3); s0 = baza.MIEJSCA[miejsce] * 1000
     blisko = [(n, x) for n, x in przesla if n < 858 and -14000 < x - kam[0] < 170000]
-    baza.postaw(powrot.szyny_powrotu(), [(x, 0, 0) for _, x in blisko]); baza.postaw(powrot.wachlarz(), [(x, 0, 0) for _, x in blisko])
+    if blisko: baza.postaw(powrot.szyny_powrotu(), [(x, 0, 0) for _, x in blisko])
+    wg = {}
+    for n, x in blisko:
+        if (k := powrot.odmiana(n)) is not None: wg.setdefault(k, []).append(x)
+    for k, xs in wg.items():
+        czesci = powrot.ODMIANY[k]()
+        for o in czesci if isinstance(czesci, (list, tuple)) else [czesci]: baza.postaw(o, [(x, 0, 0) for x in xs])
     d = wiraz.Droga(); us = [(i + .5) * d.krok for i in range(d.ile)]; P = np.array([d.macierz(u)[:3, 3] for u in us]); od = np.linalg.norm(P - kam, axis=1)
     pelne = [u for u, q in zip(us, od) if q < float(ARG.get('dal', 130)) * 1000]; print(f'  obwód: {len(pelne)} przęseł w zasięgu', flush=True)
-    sz, ze = wiraz.szyna(), wiraz.zebra(); wiraz.postaw(sz, d, pelne)
-    wiraz.postaw(ze, d, [u for u in pelne if 41000 < u < d.o.dl - 82000])
+    wiraz.postaw(wiraz_bryly.szyna(), d, pelne); wg = {}
+    for u in pelne:
+        if (k := wiraz_bryly.odmiana(int(u / d.krok), d.ile)) is not None: wg.setdefault(k, []).append(u)
+    for k, xs in wg.items():
+        czesci = wiraz_bryly.ODMIANY[k]()
+        for o in czesci if isinstance(czesci, (list, tuple)) else [czesci]: wiraz.postaw(o, d, xs)
     # ruch: małe pasy sznurami, wielkie okręty na pasie powrotnym
     los = np.random.default_rng(7); pl = platformy.platforma('atlas'); gotowe = {}
     xo = statki.okret(miejsce); luk = xo is None; xo = 0.0 if luk else xo

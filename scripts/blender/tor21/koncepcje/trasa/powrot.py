@@ -81,3 +81,12 @@ def wachlarz(n=44):
         a = 2 * math.pi * (np.arange(6) + .5) / 6; R.siec(np.array([[(x, CZUBEK[1] + dy + r * math.cos(q), h + dz + r * math.sin(q)) for q in a] for x, h in zip(X, z)]), K(m), zv=True, kat=70, odwroc=True)
     R.toczenie(CZUBEK + V3(-80, 0, -12), (1, 0, 0), [(0, 0, PORC), (0, 7, PORC), (60, 17, PORC), (74, 18, GRA), (76, 16, LAMPKA), (84, 16, GRA), (86, 18, PORC), (160, 7, PORC), (160, 0, PORC)], PORC, 12, 30)
     return R.czesc('Powrót · wachlarz Struny', 'przeslo')
+
+
+# ── Umowa z eksportem (jak w modułach otoczeń) ──
+def odmiana(n):
+    """Klucz konstrukcji pasów od planety na przęśle `n` (160–857); None — same szyny."""
+    return 'struna'
+
+
+ODMIANY = {'struna': wachlarz}
