@@ -47,7 +47,7 @@ const SUFITY = {
   'import:src/game/haloRingPlanets.js': 2,
   'import:src/game/earthBiteShape.js': 1, // 2026-12-22 wzór gryzu przeniesiony z src/3d (czysty rdzeń: liczy z niego fizyka lotu), obraz bierze go przez src/3d/earthBiteShape.js, klasa A
   // 2026-12-23 pierścienie planet: profil, układ dysku i bryły są te same w obrazie i w zderzeniach, klasa A
-  'import:src/game/pierscienie/uklad.js': 4, 'import:src/game/pierscienie/profil.js': 2, 'import:src/game/pierscienie/bryly.js': 1,
+  'import:src/game/pierscienie/uklad.js': 4, 'import:src/game/pierscienie/profil.js': 2, 'import:src/game/pierscienie/bryly.js': 1, 'import:src/game/pierscienie/szum.js': 2,
   'import:src/game/planeta21/pole.js': 3, // 2026-12-22 Ziemia w skali lotu (src/3d/ziemiaLot): te same osie szumu, skale i próbka gruntu co fizyka, klasa A
   'import:src/game/planeta21/ziemiaGryz.js': 3, // 2026-12-22 Ziemia w skali lotu: rama i rzeźba gryzu z jednego źródła dla fizyki i obrazu, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, typ węzła przemysłowego z numeru przęsła, ten sam co przy starcie

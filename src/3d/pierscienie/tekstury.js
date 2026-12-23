@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { profilPlanety } from '../../game/pierscienie/uklad.js';
 import { hasz } from '../../game/pierscienie/profil.js';
+import { BOK_SZUMU, klebySzumu } from '../../game/pierscienie/szum.js';
 
 const PROFILE = new Map();
 /** { profil, pyl } planety; jeden egzemplarz na planetę (dysk i cień na kuli czytają tę samą teksturę). */
@@ -27,28 +28,7 @@ let SZUM = null;
 /** Szum 512² bez szwu: R — kłęby (6 oktaw, średnia 0,5), G — grudki: losowo rozrzucone krople różnej wielkości (bez siatki komórek). */
 export function szumZiarna() {
   if (SZUM) return SZUM;
-  const N = 512, kan = [[4, 6, 11]].map(([kom, okt, z]) => {
-    const s = new Float32Array(N * N);
-    let amp = 1;
-    for (let o = 0, K = kom; o < okt; o++, K *= 2, amp *= 0.62) {
-      const siatka = new Float32Array(K * K);
-      for (let i = 0; i < siatka.length; i++) siatka[i] = hasz(z + o, i) - 0.5;
-      const skok = K / N;
-      for (let y = 0; y < N; y++) {
-        const fy = y * skok, y0 = Math.floor(fy), ty = fy - y0, wy = ty * ty * (3 - 2 * ty), a = (y0 % K) * K, b = ((y0 + 1) % K) * K;
-        for (let x = 0; x < N; x++) {
-          const fx = x * skok, x0 = Math.floor(fx), tx = fx - x0, wx = tx * tx * (3 - 2 * tx), c = x0 % K, d = (x0 + 1) % K;
-          s[y * N + x] += amp * ((siatka[a + c] * (1 - wx) + siatka[a + d] * wx) * (1 - wy) + (siatka[b + c] * (1 - wx) + siatka[b + d] * wx) * wy);
-        }
-      }
-    }
-    let sr = 0, kw = 0;
-    for (let i = 0; i < s.length; i++) sr += s[i];
-    sr /= s.length;
-    for (let i = 0; i < s.length; i++) kw += (s[i] - sr) ** 2;
-    const k = 0.19 / Math.sqrt(kw / s.length);
-    return s.map((v) => 0.5 + (v - sr) * k);
-  });
+  const N = BOK_SZUMU, kan = [klebySzumu()];
   const g = new Float32Array(N * N);
   for (let q = 0; q < 5200; q++) {
     const x0 = hasz(501, q) * N, y0 = hasz(502, q) * N, r = 1.6 / Math.sqrt(0.012 + 0.988 * hasz(503, q)), w = 0.35 + 0.65 * hasz(504, q), R = Math.ceil(r * 2.2);

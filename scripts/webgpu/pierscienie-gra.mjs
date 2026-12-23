@@ -1,6 +1,6 @@
 // Pierścienie planet w PRAWDZIWEJ grze (gra.html, duży układ): kadry z daleka i z bliska, przelot przez pierścień B, lot wzdłuż
 // przerwy Cassiniego, czas klatki.
-//   node scripts/webgpu/pierscienie-gra.mjs [--out .tmp/pierscienie/a] [--sceny daleko,blisko,start,przelot,przerwa,pomiar]
+//   node scripts/webgpu/pierscienie-gra.mjs [--out .tmp/pierscienie/a] [--sceny daleko,blisko,start,przelot,przerwa,podroz,pomiar]
 //     [--okret supercapital-mars|supercapital-tn|atlas] [--kadry nazwa,…] [--width 1600 --height 900] [--f2 id=wartosc,…] [--planeta saturn] [--kod "js przed kadrami"]
 // Kadr: oko w układzie dysku (promień [R], kąt [°] od e1, wysokość [m]) i punkt, na który patrzy (tak samo). Okręt stoi za okiem.
 // Kod wyjścia 1: błąd strony albo konsoli, pipeline kompilowany w klatce.
@@ -94,6 +94,15 @@ try {
     }
     const kl = await js('const o=window.__odst.slice().sort((a,b)=>a-b); window.__odst=null; h.ustaw({klawisze:[]}); return {n:o.length, med:+o[o.length>>1].toFixed(1), p99:+o[Math.floor(o.length*.99)].toFixed(1), max:o.slice(-5).map(x=>+x.toFixed(0))}');
     raport[scena] = { klatki: kl, slad }; console.log(scena, JSON.stringify(kl)); for (const q of slad) console.log('  ', JSON.stringify(q));
+  }
+  // TRAVEL TO spod Ziemi: koniec nad oświetloną stroną dysku, planeta i pierścienie w kadrze
+  if (wyb.includes('podroz')) {
+    await js(`await h.wnetrze.F.reset(); await h.runFrames(30); h.ustaw({pauza:false,klawisze:[]}); const k=h.kule().find(c=>c.id==='earth'); await h.ustawGracza('earth',-k.R*1.6,0,0,0); h.kamera({tryb:'gra',zoom:0.19}); await h.runFrames(30); await h.naped.lec('${planeta}')`);
+    const t2 = Date.now(); let st = null;
+    while (Date.now() - t2 < 200000) { st = await js('await h.runFrames(3); return h.naped.stan()'); if (!st?.podroz && Date.now() - t2 > 1500) break; }
+    raport.podroz = { s: Math.round((Date.now() - t2) / 1000), dolot: st?.ostatniaPodroz?.id === planeta, ...await js(`return h.pierscienie.gdzie('${planeta}')`) };
+    await zrzut('t1-przylot'); await js(`const P=h.pierscienie.lista().find(p=>p.id==='${planeta}'), c=h.stats().kamera.cel; h.kamera({tryb:'wolna',az:Math.atan2(-(P.x-c[0]),P.y-c[1])*180/Math.PI,kat:82,przes:[0,0,0],zoom:innerHeight/3600}); await h.runFrames(30)`);
+    await zrzut('t2-widok'); console.log('podróż', JSON.stringify(raport.podroz)); if (!raport.podroz.dolot) zle++;
   }
   raport.stan = await js('const s=h.stats(); return {sync:s.pipelineSync, nazwy:s.pipelineSyncNazwy, bledy:s.bledy, uwagi:s.uwagi}');
   if (raport.stan.sync > 0 || raport.stan.bledy?.length) zle++;

@@ -5,14 +5,15 @@
 // kat — wolna kamera na starcie, odchylenie od pionu [°], pole — ile metrów mieści się w pionie kadru przy okręcie.
 export const STARTY_PRZESTRZENI = Object.freeze({
   saturnPierscienie: Object.freeze({
-    cialo: 'saturn', promien: 1.925, nad: 26000, kat: 79, pole: 3600,
+    cialo: 'saturn', promien: 1.9507, nad: 6500, kat: 80, pole: 3400,
     opcja: Object.freeze({ wartosc: 'saturnPierscienie', etykieta: 'Saturn · start nad pierścieniami' })
   })
 });
 
 /**
  * Miejsce startu w SCENIE: { x, y, z, yaw (dziób ku planecie), az (kamera ku planecie, °) }. P — pierścienie w świecie.
- * Na linii węzłów, po stronie dziennej: planeta jest w fazie, a jej cień na dysku mieści się w kadrze.
+ * Na linii węzłów, po stronie dziennej: planeta jest w fazie. Promień to pusta szczelina Huygensa, 12 km za brzegiem
+ * pierścienia B: pod okrętem jest pustka, a przed dziobem wyrasta krawędź roju.
  */
 export function miejsceNadPierscieniami(P, s) {
   const strona = P.L[0] * P.e2[0] + P.L[1] * P.e2[1] >= 0 ? 1 : -1, r = s.promien * P.R * strona, h = s.nad * (P.mu0 >= 0 ? 1 : -1);

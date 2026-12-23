@@ -58,11 +58,12 @@ export class BrylyPierscieni {
     const S = this.S = createRockShared(belt.bank, belt.shared.noise);
     S.opposition.value = 1;
     S.sunOcc.value = 1;
-    S.sunColor.value.set(1.8, 1.72, 1.6);
+    S.sunColor.value.set(1.5, 1.45, 1.36);
     // Lód pierścieni nie jest niebieski: domieszka związków organicznych daje kremową biel (barwa jak pas B na dysku).
     const T = S.typeData.array, ust = (typ, k, r, g, b) => { const v = T[typ * 8 + TYPE_ROW[k]]; v.x = r; v.y = g; v.z = b; };
-    ust(LOD_ICE, 'base', 0.74, 0.67, 0.58); ust(LOD_ICE, 'base2', 0.52, 0.45, 0.37); ust(LOD_ICE, 'a', 0.58, 0.60, 0.61);
-    ust(LOD_ICE, 'b', 0.34, 0.27, 0.20); ust(LOD_ICE, 'c', 0.66, 0.70, 0.74); ust(LOD_ICE, 'd', 0.82, 0.78, 0.71);
+    ust(LOD_ICE, 'base', 0.80, 0.775, 0.735); ust(LOD_ICE, 'base2', 0.60, 0.565, 0.52); ust(LOD_ICE, 'a', 0.66, 0.71, 0.75);
+    ust(LOD_ICE, 'b', 0.36, 0.30, 0.235); ust(LOD_ICE, 'c', 0.95, 1.15, 1.35); ust(LOD_ICE, 'd', 0.90, 0.90, 0.89);
+    { const p = T[LOD_ICE * 8 + TYPE_ROW.p], s = T[LOD_ICE * 8 + TYPE_ROW.s]; p.z = 1; s.y = 110; T[LOD_ICE * 8 + TYPE_ROW.a].w = 0.9; }
     ust(LOD_CIEMNY, 'base', 0.36, 0.31, 0.26); ust(LOD_CIEMNY, 'base2', 0.22, 0.185, 0.15); ust(LOD_CIEMNY, 'a', 0.40, 0.36, 0.32);
     S.ambientTop.value.set(0.20, 0.185, 0.16); S.ambientBounce.value.set(0.20, 0.18, 0.15);
     this.mat = new MaterialLodu(S);
@@ -92,8 +93,8 @@ export class BrylyPierscieni {
   /** Reset sceny: wszystkie bryły wracają. */
   wszystkieCale() { this.zbite.length = 0; for (const w of this.klasy) { w.komorki.clear(); w.brudna = true; w.ci = NaN; } }
 
-  /** Najwięcej budowanych komórek na klatkę (przy skoku kamery pierwsze klatki dobierają resztę). */
-  static KOMOREK_NA_KLATKE = 40;
+  /** Najwięcej budowanych komórek na klatkę: gęsta kosztuje ok. 0,4 ms. Po przestawieniu kamery rój dobiera się przez kilkaset ms. */
+  static KOMOREK_NA_KLATKE = 5;
 
   _komorka(w, i, j) {
     const { K, k, bufor: o } = w, P = this.P, prof = profilPlanety(P.id), n = brylyKomorki(P, prof, k, i, j, o);
@@ -126,7 +127,7 @@ export class BrylyPierscieni {
       D[x + 16] = 0.84 + 0.3 * g2; D[x + 17] = 0.84 + 0.3 * g4; D[x + 18] = 0.84 + 0.3 * l1;
       // Słońce przez warstwę nad bryłą i cień planety; sąsiednie bryły rozpraszają resztę, więc nie robi się czarno
       const nad = 0.5 - 0.5 * Math.sign(P.mu0) * h / P.pol, prz = Math.exp(-tauW(prof, r) * Math.max(0, nad) / Math.max(0.05, Math.abs(P.mu0)));
-      D[x + 19] = (0.3 + 0.7 * prz) * this._slonce(uu, vv);
+      D[x + 19] = (0.2 + 0.8 * prz) * this._slonce(uu, vv);
     }
     c.n = m;
     return c;

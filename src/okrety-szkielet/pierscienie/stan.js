@@ -13,6 +13,7 @@
 // ============================================================
 import { KLASY, KLASY_ZDERZEN, kluczBryly } from '../../game/pierscienie/bryly.js';
 import { profilPlanety } from '../../game/pierscienie/uklad.js';
+import { klebySzumu } from '../../game/pierscienie/szum.js';
 import { DT } from '../stale.js';
 import { SiatkaTrafien, promienOdcinka } from '../walka/trafienia.js';
 import { wejscieOdcinkaT } from '../tarcze/ksztalt.js';
@@ -274,7 +275,7 @@ export class Pierscienie {
     K[3] = r;
     for (let q = 1; q <= n && !jest; q++) { const f = (1 - q / n) * L; K[0] = _q1[0] - dx * f; K[1] = _q1[1] - dy * f; K[2] = _q1[2] - dz * f; jest = wKadlubie(ok.d.mapa, K); }
     if (!jest) return 0;
-    if (cicho) { this._rozbij(); this._zdarzenie('rozbicie', b.cx, b.cy, b.cz, nx, ny, nz, v); return 0; }
+    if (cicho || bezRan) { this._rozbij(); this._zdarzenie('rozbicie', b.cx, b.cy, b.cz, nx, ny, nz, v); return 0; }
     if (!W.siatka) W.siatka = new SiatkaTrafien(ok);
     const cofka = L + 2 * r, zas = cofka + 2 * r, px = _w[0], py = _w[1];
     const x0 = K[0] - dx * cofka, y0 = K[1] - dy * cofka, z0 = K[2] - dz * cofka, krok = sc.walka.krokId;
@@ -283,7 +284,6 @@ export class Pierscienie {
     // dziura albo pusta ładownia na torze: lód kruszy się w środku bez rany, inaczej ta sama bryła byłaby liczona co krok
     if (!traf) { this._rozbij(); this._zdarzenie('rozbicie', b.cx, b.cy, b.cz, nx, ny, nz, v); return 0; }
     this.licz.trafienia++;
-    if (bezRan) { const p = ok.model.zRamy(traf.x, traf.y, traf.z, _w); this._rozbij(); this._zdarzenie('rozbicie', p[0], p[1], p[2], nx, ny, nz, v); return 0; }
     // lód miażdży z wierzchu: kanał nie głębszy niż średnica bryły
     const w = sc._trafienie(ok, traf, { obrazenia: obr, promien: Math.max(9, r), wybuch: rozprysk(b.k, r), promienPrzebicia: 0.6 * r, glebokoscPrzebicia: 2 * r }, traf.rd, 0, 0);
     this._rozbij(); this._zdarzenie('rozbicie', w.swiat[0], w.swiat[1], w.swiat[2], w.nSw[0], w.nSw[1], w.nSw[2], v);
@@ -345,6 +345,7 @@ const rozprysk = (k, r) => (k === 2 ? r : 0);
 
 /** Rozkaz i lustro: lista pierścieni (układ fizyki) → stan sceny; pusta — bez pierścieni. */
 export function ustawPierscienie(sc, lista) {
-  if (Array.isArray(lista)) for (const P of lista) profilPlanety(P.id);
+  // profil i szum skupisk powstają przy rozkazie, na ekranie ładowania, a nie w pierwszym kroku przy dysku
+  if (Array.isArray(lista) && lista.length) { klebySzumu(); for (const P of lista) profilPlanety(P.id); }
   return (sc.pierscienie = Array.isArray(lista) && lista.length ? new Pierscienie(lista) : null) !== null;
 }

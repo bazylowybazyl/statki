@@ -18,7 +18,7 @@ import { RYSUJ_ZA, RYSUJ_PRZED } from './kolejnosc.js';
 
 /** Strojenie na żywo (hak narzędzi). `blisko` — od i do jakiej odległości od oka dysk narasta [m],
  * `mgla` — ile z niego zostaje przy oku, `otwarcie` — od jakiej wysokości nad warstwą dysk zaczyna i kończy ustępować bryłom [m]. */
-export const DYSK_TUNE = { jasnosc: 1.3, ziarno: 0.8, odPlanety: 0.05, blisko: [15000, 62000], mgla: 0.03, otwarcie: [3000, 17000], zwin: [250000, 600000] };
+export const DYSK_TUNE = { jasnosc: 1.2, ziarno: 0.8, odPlanety: 0.05, blisko: [15000, 62000], mgla: 0.03, otwarcie: [3000, 17000], zwin: [250000, 600000] };
 const PLASTRY = 7, R_SLONCA = 7000000;
 // miejsca plastrów: środki równych porcji rozkładu brył (suma trzech losowań), więc każdy niesie tyle samo materii
 const MIEJSCA = [-0.52, -0.285, -0.135, 0, 0.135, 0.285, 0.52];
@@ -96,7 +96,7 @@ class Dysk {
       s.x = bliska ? 1 : P.R; s.y = bliska ? 0 : -d[0]; s.z = bliska ? 0 : -d[1];
       u.uDyWarstwa.value.set(pol, N, T.blisko[0], T.blisko[1]);
       u.uDyWyglad.value.x = T.jasnosc; u.uDyWyglad.value.z = T.ziarno; u.uDyWyglad.value.w = T.odPlanety;
-      u.uDySzum.value.set(mod(d[0]), mod(d[1]), 1 + (T.mgla - 1) * otw, 0);
+      u.uDySzum.value.set(mod(d[0]), mod(d[1]), 1 + (T.mgla - 1) * otw, pol / P.pol);
     }
     this.grupa.updateMatrixWorld();
     return h + Math.max(0, r0 - P.dokad, P.od - r0);

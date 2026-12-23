@@ -11,6 +11,7 @@
 // widziałby je nieruchome; różnica prędkości sąsiednich torów to milimetry na sekundę.
 // ============================================================
 import { tauBryl } from './profil.js';
+import { skupiska } from './szum.js';
 
 /** Część nieba zakryta przez bryły na jednostkę ln(promień) przy tau = 1. */
 export const UDZIAL = 0.065;
@@ -54,7 +55,9 @@ export function brylyKomorki(P, prof, k, i, j, out) {
   for (let m = 0; m < K.miejsc; m++) {
     const u = los() * s, v = los() * s, h = los() + los() + los(), wielkosc = los(), jest = los(), a = los(), b = los(), c = los();
     const x = u0 + u, y = v0 + v, r = Math.sqrt(x * x + y * y) / P.R;
-    if (jest >= Math.min(TAU_MAX, tauBryl(prof, r)) * K.szansa) continue;
+    const gest = Math.min(TAU_MAX, tauBryl(prof, r)) * K.szansa;
+    // skupiska dopiero dla kandydatów, którzy mają szansę: szum jest droższy niż losowanie
+    if (jest >= gest * 2.6 || jest >= gest * 0.86 * skupiska(x, y)) continue;
     const o = n * POL_BRYLY;
     out[o] = u; out[o + 1] = v;
     out[o + 2] = (h / 1.5 - 1) * P.pol;                            // dzwon: gęsto przy płaszczyźnie, rzadko przy brzegach warstwy
