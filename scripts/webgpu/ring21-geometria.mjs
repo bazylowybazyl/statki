@@ -1,8 +1,9 @@
 // Ile czasu karty kosztuje GEOMETRIA ringu Terra Novy (wierzchołki i trójkąty) wobec pikseli i ile zdejmie odsiew. Jedno
 // uruchomienie gry, stojący kadr, wariant zmieniany co klatkę:
 //   pełny / same wierzchołki (nożyczki 1 × 1 px) / drugi raz (ta sama scena na gotowej głębi: piksele bez nakładania)
-//   / kadr i kadr + głębia (listy i grupy trójkątów przebrane przez procesor z prawdziwej głębi sceny) / bez jednej grupy siatek.
+//   / przebieg głębi stoczni (przełącznik gry `glebiaStoczni`) / kadr i kadr + głębia (listy i grupy trójkątów przebrane przez procesor z prawdziwej głębi sceny) / bez jednej grupy siatek.
 // node scripts/webgpu/ring21-geometria.mjs [--podejscia ALEJA,CENTRUM,…] [--rozm 2560x1440] [--prob 8] [--grupami 1] [--ring ziemia] [--out …]
+//   [--krotko 1 — tylko dawne / nowe rysowanie stoczni] [--lot D01,KANAL [--ujec 8] — obraz dawny i nowy w kolejnych miejscach lotu]
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { MeshoptClusterizer as MC, MeshoptSimplifier as MS } from 'meshoptimizer';
@@ -76,10 +77,10 @@ try {
     if (i) await json(`${HAK}.przelaczniki.ustaw('podejscieC', '${pod}')`);
     await czekaj(5000); await json(`${HAK}.ustaw({ pauza: true })`); await czekaj(400);
     const rachunek = await strona(`przygotuj(${args.grupami === '1'})`), w = raport.widoki[pod] = { rachunek, stan: await strona('stan()') };
-    for (const [n, plik] of [['pełny', 'pelny'], ['kadr i głębia', 'glebia'], ['przebieg i korpus na końcu', 'przebieg'], ['pełny', 'pelny2']]) { await strona(`pokaz('${n}')`); await zrzut(`${pod}-${plik}`); }
+    for (const [n, plik] of [['pełny', 'pelny'], ['kadr i głębia', 'glebia'], ['przebieg głębi', 'przebieg'], ['pełny', 'pelny2']]) { await strona(`pokaz('${n}')`); await zrzut(`${pod}-${plik}`); }
     w.rozne = { odsiew: rozne(`${pod}-pelny`, `${pod}-glebia`), przebieg: rozne(`${pod}-pelny`, `${pod}-przebieg`), szum: rozne(`${pod}-pelny`, `${pod}-pelny2`) };
-    w.obok = [obok()]; w.karta = await strona(`mierz(${Number(args.prob) || 8})`); w.obok.push(obok());
-    if (args.polowa !== '0') { await strona('skala(.5)'); w.polowa = await strona(`mierz(6, ['pełny', 'same wierzchołki', 'przebieg i korpus na końcu'], 8000)`); await strona('skala(1)'); }
+    w.obok = [obok()]; w.karta = await strona(`mierz(${Number(args.prob) || 8}, ${args.krotko ? "['pełny', 'przebieg głębi', 'same wierzchołki', 'wierzchołki: przebieg głębi']" : 'null'}, ${args.krotko ? 14000 : 40000})`); w.obok.push(obok());
+    if (args.polowa !== '0') { await strona('skala(.5)'); w.polowa = await strona(`mierz(6, ['pełny', 'same wierzchołki', 'przebieg głębi'], 8000)`); await strona('skala(1)'); }
     zapisz();
     const g = (n, p = 'ortho') => w.karta[n]?.[p]?.ms ?? NaN, k = (x) => (x / 1000).toFixed(0).padStart(5), P = w.karta['pełny'];
     console.log(`\n═══ ${pod}  klatka karty ${P.razem.toFixed(2)} ms (${Object.entries(P).filter(([n]) => n !== 'razem' && P[n].ms > .02).map(([n, q]) => `${n} ${q.ms.toFixed(2)}`).join(', ')}) | różne px: odsiew ${w.rozne.odsiew}%, przebieg ${w.rozne.przebieg}%, sam ruch ulicy ${w.rozne.szum}% | inne Chrome na karcie ${w.obok}`);
@@ -87,7 +88,21 @@ try {
     if (w.polowa) console.log(`    połowa boku kadru: ${Object.entries(w.polowa).map(([n, q]) => `${n} ${q.ortho.ms.toFixed(3)}`).join(', ')}`);
     for (const [n, r] of Object.entries(rachunek).sort((a, b) => b[1].tr - a[1].tr)) console.log(`    ${n.padEnd(22)} tys. tr. ${k(r.tr)} (zwinięte ${k(r.zwinTr)}) → ${k(r.kadrTr)} → ${k(r.glebiaTr)}   egz. ${String(r.egz).padStart(6)} → ${String(r.kadrEgz).padStart(6)} → ${String(r.glebiaEgz).padStart(6)}${args.grupami === '1' ? `   wierzchołki ${(g('same wierzchołki') - g('wierzchołki: bez: ' + n)).toFixed(3)} ms, całość ${(g('pełny') - g('bez: ' + n)).toFixed(3)} ms` : ''}`);
   }
-  const s = await json(`(() => { const s = ${HAK}.stats(); return { bledy: s.bledy, uwagi: s.uwagi }; })()`);
+  // Lot: ten sam zatrzymany kadr dawnym i nowym sposobem, w wielu miejscach i kątach.
+  for (const pod of String(args.lot || '').split(',').filter(Boolean)) {
+    const n = Number(args.ujec) || 8, w = raport.lot ??= {}; w[pod] = [];
+    await json(`${HAK}.ustaw({ pauza: false })`); await strona('zegar()'); await json(`${HAK}.przelaczniki.ustaw('podejscieC', '${pod}')`);
+    await czekaj(3000); await json(`${HAK}.ustaw({ pauza: true })`);
+    for (let k = 0; k < n; k++) {
+      const { rozmycie } = await strona(`ujecie(${k}, ${n})`), plik = `lot-${pod}-${k}`;
+      await strona('doku(false)'); await zrzut(plik + '-dawne'); const siatek = await strona('doku(true)'); await zrzut(plik + '-nowe');
+      w[pod].push({ rozmycie, siatek, rozne: rozne(plik + '-dawne', plik + '-nowe') });
+    }
+    await strona('koniecLotu()');
+    console.log(`lot ${pod}: różne piksele [%] ${w[pod].map((q) => q.rozne).join(' ')} | siatek głębi ${w[pod].map((q) => q.siatek).join(' ')}`);
+  }
+  const s = await json(`(() => { const s = ${HAK}.stats(); return { bledy: s.bledy, uwagi: s.uwagi, sync: s.pipelineSync, nazwy: s.pipelineSyncNazwy }; })()`);
+  raport.pipeline = { wKlatce: s.sync, nazwy: s.nazwy }; console.log('pipeline’y w klatce', s.sync, JSON.stringify(s.nazwy).slice(0, 400));
   raport.bledy = s.bledy; if (s.bledy.length) { kod = 1; console.log('błędy', s.bledy.slice(0, 5)); }
 } catch (e) { console.error(e); raport.blad = String(e); kod = 1; } finally {
   raport.logi = logi.errors().slice(0, 20); if (raport.logi.length) console.log('logi:', raport.logi.join('\n').slice(0, 2500));

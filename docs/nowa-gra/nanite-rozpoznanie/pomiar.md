@@ -30,6 +30,21 @@ Cała klatka karty to 2,0–3,1 ms, z tego niebo 0,29–0,33 i planeta 0,33–0,
 - KOLEJNOŚĆ SIATEK (korpus na końcu): 0 do −0,06 ms w mieście, ok. 0 w stoczni.
 - GRUPY OD PRZODU zamiast przebiegu głębi: R01 0,91, D01 1,23, KANAL 1,23, TUNEL 1,11. Gorsze od przebiegu.
 
+## Wdrożone: przebieg głębi doku R01 (2026-12-23)
+
+Użytkownik: „Zacznij od stoczni”. Kod `src/3d/ringStocznia/glebiaStoczni.js`, przełącznik F2 „Stocznia R01 — szybsze rysowanie”. Pass gry [ms], prawdziwa gra,
+tryby na zmianę co klatkę, `ring21-geometria.mjs --krotko 1`:
+
+| | ALEJA | CENTRUM | ULICE | DZIELNICA | R01 | D01 | KANAL | TUNEL |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| dawne | 0,98 | 1,08 | 1,20 | 1,07 | 1,49 | 1,90 | 1,74 | 1,33 |
+| nowe | 0,97 | 1,09 | 1,21 | 0,95 | 0,82 | 0,94 | 1,15 | 0,92 |
+
+- Obraz: 0% różnych pikseli w każdym podejściu. Pipeline'ów w klatce 0.
+- Drugi raz wierzchołki kosztują 0,03 ms, a w mieście nic, bo przebieg gaśnie, gdy żadnej części doku nie ma w kadrze.
+- R01 „dawne” wahało się między przebiegami od 1,25 do 1,49 ms (dzielona karta), „nowe” dało dwa razy 0,82.
+- Przegląd Astry 6.3: bez błędu w obrazie. Uwaga o dwóch widokach w jednej klatce (drugi mógłby stracić przyspieszenie, nie obraz) nie dotyczy nowej gry, bo nie ma w niej podzielonego ekranu.
+
 ## Jak czytać liczby
 
 - Karta jest dzielona z innymi sesjami. Cudza praca tylko wydłuża pass, więc wynik to mediana próbek w granicach 5% od najkrótszej, zwykle z co najmniej 8 takich próbek.

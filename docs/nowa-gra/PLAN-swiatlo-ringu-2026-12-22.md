@@ -55,6 +55,9 @@ procesor: 4–6 ms na przebudowę, w porcjach. Rysunki pośrednie są już w grz
    brzegami. Pierwszy kandydat to `R01-Arc`, potem `R01`, wieże i przęsła.
 4. GĘSTSZE MODELE z Blendera dopiero po 3. Sam podział nie dodaje szczegółu, pozwala go tylko dodać bez kosztu z daleka.
 
+WYNIK POMIARU (2026-12-23, `nanite-rozpoznanie/pomiar.md`): ograniczają piksele, nie trójkąty. Użytkownik wybrał start od stoczni, przebieg głębi doku R01 jest
+zrobiony (D01 1,90 → 0,94 ms). Odsiew do kadru dałby ok. 0,2 ms w mieście, grupy trójkątów przy dzisiejszych modelach prawie nic. Dalsza kolejność czeka na decyzję.
+
 Ryzyko: drobne trójkąty z daleka migoczą bez łączenia klatek (etap 4), więc próg grupy trzymamy powyżej ok. 1 piksela
 błędu i oceniamy w ruchu. Zniszczenia wymagają zgodności z `montazTN.js` (część = zakres indeksów): grupa należy do
 jednej części. Moduł nie zakłada planu ringu, żeby przyjął też miasta na planecie i okręty.

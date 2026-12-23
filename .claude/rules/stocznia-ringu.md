@@ -95,6 +95,13 @@ Gra otwarta bez parametrów uruchamia C i TUNEL. F2 zapisuje kolejne wybory w po
 
 W Blenderze `r01-kanal.py` i `r01-promenada.py` budują żebra Y, ogrody, tarasy mieszkalne, kolej oraz przejście do C01. `r01-tunel.py` nawija osobną siatkę `R01-Tunel` na łuk od 9700 do 14200 j. Przekrój ukrywa ją tylko z wysokiej kamery nad przelotem. Dworzec korzysta z materiału R01 i położonych co 440 j. par lamp. Po zmianie geometrii trzeba ponownie wyeksportować `assets/porty-c.glb` przez `scripts/blender/porty-ringu-c.py`. Testy skali i prześwitów są w `tests/r01Skala.test.mjs`, `tests/r01Tunel.test.mjs` i `tests/ringStoczniaKlocki.test.mjs`. Podejście F2 TUNEL prowadzi na wprost pod zabudową. Przytrzymaj W, F9 powtarza start. Test lotu z gry uruchamia `node scripts/webgpu/ring-stocznia-zrzuty.mjs --r01 1 --przelot 1 --bezPomiaru 1`.
 
+PRZEBIEG GŁĘBI DOKU (`src/3d/ringStocznia/glebiaStoczni.js`). `R01`, `R01-Arc` i `R01-Tunel` rysują się w kolejności modelu, a ściany stoją w 10–14 warstwach, więc drogi shader liczył ten sam piksel kilka razy. Najpierw idzie sama głębia (`renderOrder` −900, po głębi okrętów), potem zwykły rysunek. Obraz ten sam.
+- Przebieg rysuje dokładnie to, co materiał: ta sama geometria, strona ściany, macierz i `visible` (tunel bywa chowany). Głębia bez brył to czarna dziura. Materiał z `Discard` albo własnym `positionNode` wymaga sprawdzenia tego modułu.
+- Włącza się po własnej rozgrzewce i tylko wtedy, gdy choć jedna część montażu jest w kadrze (kula łuku ma 29 km, więc sama kula nie wystarcza). W mieście nic nie rysuje.
+- Pozycja obu programów ma `@invariant` (`niezmiennaPozycja`), wołane przed rozgrzewką materiałów.
+- F2 → „Stocznia R01 — szybsze rysowanie” (`glebiaStoczni`, nowe / dawne) czeka na ocenę użytkownika. Potem „nowe” zostaje, a wpis znika.
+- Pomiar i projekty odsiewu: `docs/nowa-gra/nanite-rozpoznanie/pomiar.md`. Sprawdzenie: `node --test tests/glebiaStoczni.test.mjs`, w grze `node scripts/webgpu/ring21-geometria.mjs --krotko 1 --lot D01,KANAL [--ring ziemia]` (czas karty dawne / nowe, obraz zatrzymanej klatki w kolejnych miejscach lotu, także z rozmyciem ruchu).
+
 ### Terra Nova na dużej planecie
 
 Ring 350 km nad Planetą 21 (F2 → Planeta 21 → Terra Nova): podejścia, bramy G, miasto na zawiniętym tarasie, ruch, montaż części oraz wydajność i zasięg rysowania opisuje reguła `ring-terra-nova-21`.

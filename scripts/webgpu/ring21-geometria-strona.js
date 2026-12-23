@@ -1,10 +1,9 @@
 // Część strony narzędzia `ring21-geometria.mjs` (gra importuje ją przez Vite): czas karty passa gry w wariantach zmienianych
 // co klatkę. Warianty odsiewu liczy procesor RAZ na stojący kadr z prawdziwej głębi sceny (te same testy, które ma robić
 // kernel), więc widać zysk odsiewu na karcie, zanim powstanie jego kod.
-import { BufferAttribute, BufferGeometry, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, MeshBasicNodeMaterial, StorageBufferAttribute } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Frustum, InstancedBufferAttribute, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, StorageBufferAttribute } from 'three/webgpu';
 import { Fn, Loop, float, instanceIndex, int, ivec2, max, storage, textureLoad, uniform } from 'three/tsl';
 import { TROJKATY, POCZATKI, wczytajModele } from '../../src/3d/haloRing/terraNova/modele.js';
-import { niezmiennaPozycja } from '../../src/3d/okretySzkielet/glebiaKadluba.js';
 
 const H = window.__gra, C = H.wnetrze.Core3D, R = C.renderer, B = R.backend, kam = H.wnetrze.kam;
 const klatka = () => new Promise((ok) => requestAnimationFrame(ok));
@@ -45,8 +44,6 @@ const klucze = new Map(), czasy = new Map();
 /** Wariant w siatkach ringu na czas jednego passa: schowane grupy i podmienione geometrie. */
 function zastosuj(w) {
   const cofka = [];
-  // Przebieg samej głębi stoczni przed resztą ringu: te same wierzchołki, bez barwy.
-  if (w.przebieg) for (const [m, g] of glebie) { if (!m.visible) continue; const z = w.zostaje?.get(m); if (z === null) continue; g.geometry = z ?? m.geometry; g.layers.mask = 1; cofka.push(() => { g.layers.mask = 0; }); }
   for (const m of siatki()) {
     if (w.kolejnosc?.(m) !== undefined) { const k = m.renderOrder; m.renderOrder = w.kolejnosc(m); cofka.push(() => { m.renderOrder = k; }); }
     const ukryta = w.bez?.(m) || w.zostaje?.get(m) === null, g = w.zostaje?.get(m);
@@ -58,7 +55,7 @@ function zastosuj(w) {
 
 // ── Siatki ringu i grupy ───────────────────────────────────────────────────────────────────────────────────────────────
 const korzen = C.scene.getObjectByName('RingStocznia'), wszystkie = [];
-korzen.traverse((m) => { if (m.isMesh) wszystkie.push(m); });
+korzen.traverse((m) => { if (m.isMesh && !m.name.endsWith(':głębia')) wszystkie.push(m); });
 const bryla = new Frustum(), wKadrze = (m) => !m.frustumCulled || bryla.setFromProjectionMatrix(new Matrix4().multiplyMatrices(C.cameraPersp.projectionMatrix, C.cameraPersp.matrixWorldInverse)).intersectsObject(m);
 const siatki = () => wszystkie.filter((m) => m.visible && wKadrze(m) && (!m.geometry.isInstancedBufferGeometry || m.geometry.instanceCount > 0));
 const GRUPY = [
@@ -69,13 +66,8 @@ const GRUPY = [
   ['R01-Arc', /:R01:kanal$/], ['R01', /:R01$/], ['R01-Tunel', /:R01:tunel$/], ['korpus i inne porty', /:(korpus|H02|M03|P04)$/], ['klocki', /:(bryly|pola|dach|ruch)$/]
 ];
 const grupa = (m) => (GRUPY.find(([, w]) => w.test(m.name)) ?? ['ruch, tabor, reszta'])[0];
-// Siatki samej głębi: proste bryły stoczni (bez własnego wierzchołka w materiale).
-const matGlebi = niezmiennaPozycja(Object.assign(new MeshBasicNodeMaterial(), { colorWrite: false, name: 'pomiar: sama głębia' })), glebie = new Map();
-for (const m of wszystkie) if (['R01-Arc', 'R01', 'R01-Tunel', 'korpus i inne porty'].includes(grupa(m))) {
-  niezmiennaPozycja(m.material).needsUpdate = true;   // ta sama pozycja co do bitu w obu programach (przebudowa tylko w narzędziu)
-  const g = new Mesh(m.geometry, matGlebi); g.name = 'pomiar: głębia ' + m.name; g.matrixAutoUpdate = false; g.position.copy(m.position); g.updateMatrix(); g.renderOrder = -900; g.layers.mask = 0; g.frustumCulled = false;
-  korzen.add(g); g.updateMatrixWorld(true); glebie.set(m, g);
-}
+/** Przebieg głębi stoczni z gry (`glebiaStoczni.js`), tym samym przełącznikiem co w F2. */
+const dok = (wl) => H.przelaczniki.ustaw('glebiaStoczni', wl ? 'nowe' : 'dawne');
 const naKoncu = (m) => /:(korpus|H02|M03|P04|bryly)$/.test(m.name) ? 1.7 : undefined;
 const trojkaty = (g) => (Math.min(g.drawRange.count, g.index?.count ?? g.attributes.position.count) / 3) * (g.isInstancedBufferGeometry ? g.instanceCount : 1);
 
@@ -287,8 +279,7 @@ export async function przygotuj(grupami = true) {
   const { kadr, glebia, bezZmian, wszystkieOd, kadrOd, glebiaOd, rachunek } = gotowe;
   warianty = [{ nazwa: 'pełny' }, { nazwa: 'same wierzchołki', noz: true }, { nazwa: 'drugi raz', drugi: true },
     { nazwa: 'kadr', zostaje: kadr }, { nazwa: 'kadr i głębia', zostaje: glebia }, { nazwa: 'wierzchołki: kadr', zostaje: kadr, noz: true }, { nazwa: 'wierzchołki: kadr i głębia', zostaje: glebia, noz: true },
-    { nazwa: 'korpus na końcu', kolejnosc: naKoncu }, { nazwa: 'przebieg głębi', przebieg: true }, { nazwa: 'przebieg i korpus na końcu', przebieg: true, kolejnosc: naKoncu },
-    { nazwa: 'przebieg, korpus, kadr', przebieg: true, kolejnosc: naKoncu, zostaje: kadr }, { nazwa: 'wierzchołki: przebieg, korpus, kadr', przebieg: true, kolejnosc: naKoncu, zostaje: kadr, noz: true },
+    { nazwa: 'korpus na końcu', kolejnosc: naKoncu }, { nazwa: 'przebieg głębi', dok: true }, { nazwa: 'wierzchołki: przebieg głębi', dok: true, noz: true },
     { nazwa: 'grupy bez odsiewu', zostaje: bezZmian }, { nazwa: 'grupy od przodu', zostaje: wszystkieOd }, { nazwa: 'od przodu, kadr', zostaje: kadrOd, kolejnosc: naKoncu }, { nazwa: 'od przodu, kadr i głębia', zostaje: glebiaOd, kolejnosc: naKoncu },
     { nazwa: 'bez ringu', bez: () => true }, { nazwa: 'wierzchołki: bez ringu', bez: () => true, noz: true }];
   if (grupami) for (const n of Object.keys(rachunek)) {
@@ -297,21 +288,21 @@ export async function przygotuj(grupami = true) {
   return rachunek;
 }
 /** Pokaż stale jeden wariant (zrzut) albo zwykły obraz (`null`). */
-export async function pokaz(nazwa) { war = nazwa ? warianty.find((w) => w.nazwa === nazwa) : null; for (let i = 0; i < 4; i++) await klatka(); return !!war; }
+export async function pokaz(nazwa) { war = nazwa ? warianty.find((w) => w.nazwa === nazwa) : null; dok(war?.dok); for (let i = 0; i < 4; i++) await klatka(); return !!war; }
 /** Kartę dzielą inne procesy: cudza praca może czas passa tylko wydłużyć. Czas własny = mediana próbek w granicach 5% od najkrótszej. */
 function wlasny(t) { const s = [...t].sort((x, y) => x - y), d = s.filter((x) => x <= s[0] * 1.05 + .004); return { ms: +d[d.length >> 1].toFixed(4), czystych: d.length }; }
 /** Wariant co klatkę inny, aż każdy ma `prob` czystych próbek passa gry (albo minie `limit` ms). Zwraca czasy karty [ms] na pass. */
 export async function mierz(prob = 8, nazwy = null, limit = 40000) {
   const lista = nazwy ? warianty.filter((w) => nazwy.includes(w.nazwa)) : [...warianty], co = C.gpuTimerSampleEvery;
   czasy.clear(); C.gpuTimerSampleEvery = 1;
-  for (const w of lista) { war = w; await klatka(); await klatka(); }   // geometrie i pipeline'y wariantów przed pomiarem
+  for (const w of lista) { war = w; dok(w.dok); await klatka(); await klatka(); }   // geometrie i pipeline'y wariantów przed pomiarem
   zapis = true;
   const t0 = performance.now(), glowny = (w) => w.drugi ? 'gra 2' : 'ortho';
   const probki = (w, p = glowny(w)) => [...(czasy.get(w.nazwa)?.values() ?? [])].map((f) => f[p]).filter((x) => x !== undefined);
   let zostaja = [...lista];
   for (let runda = 0; zostaja.length && performance.now() - t0 < limit; runda++) {
     zostaja.sort(() => .5 - Math.random());   // sąsiad w rundzie nie jest stale ten sam
-    for (const w of zostaja) { war = w; await klatka(); }
+    for (const w of zostaja) { war = w; dok(w.dok); await klatka(); }
     if (runda % 6 === 5) zostaja = lista.filter((w) => { const t = probki(w); return t.length < 2 * prob || wlasny(t).czystych < prob; });
   }
   zapis = false; war = null; C.gpuTimerSampleEvery = co;
@@ -328,4 +319,19 @@ export async function mierz(prob = 8, nazwy = null, limit = 40000) {
 export const stan = () => ({ cel: [C.composerTarget.width, C.composerTarget.height, C.composerTarget.samples], kamera: { near: C.cameraPersp.near, far: C.cameraPersp.far, zoom: kam.zoom, tryb: kam.tryb },
   nieznane: siatki().filter((m) => grupa(m) === 'ruch, tabor, reszta').map((m) => m.name + ' ' + trojkaty(m.geometry)) });
 export const zegar = () => { C.fxNowMs = NaN; return true; };
+/** Ujęcie `k` z `n` lotu przez kadr: przesuw celu, obrót i zbliżenie wolnej kamery. Co drugie z włączonym rozmyciem ruchu
+ *  (pass gry dzieli się wtedy na dwa). Obraz obu trybów porównuje narzędzie na zrzutach tej samej, zatrzymanej klatki. */
+let start = null;
+export async function ujecie(k, n) {
+  if (!k) { H.kamera({ tryb: 'wolna' }); await klatka(); start = { przes: [...kam.przesCel], az: kam.azCel, kat: kam.katCel, zoom: kam.zoomCel }; }
+  const t = k / n, a = start.az * Math.PI / 180, dl = 5200 * (t - .35);
+  C.fxNowMs = NaN;
+  H.kamera({ przes: [start.przes[0] - Math.sin(a) * dl, start.przes[1] + Math.cos(a) * dl, start.przes[2] + 260 * Math.sin(9 * t)], az: start.az + 70 * Math.sin(5 * t), kat: Math.min(88, start.kat - 22 * t), zoom: start.zoom * (1 + 1.4 * t) });
+  if (C.rozmycie) { delete C.rozmycie.czynne; if (k % 2) C.rozmycie.czynne = () => true; }
+  for (let i = 0; i < 30; i++) await klatka();
+  C.fxNowMs = C.frameNowMs(); war = null;
+  return { rozmycie: k % 2 === 1 };
+}
+export async function doku(wl) { dok(wl); for (let i = 0; i < 4; i++) await klatka(); return korzen.children.filter((m) => m.name.endsWith(':głębia') && m.visible).length; }
+export function koniecLotu() { if (C.rozmycie) delete C.rozmycie.czynne; C.fxNowMs = NaN; return true; }
 export async function skala(s) { C.setRenderScale(s); for (let i = 0; i < 20; i++) await klatka(); return stan().cel; }
