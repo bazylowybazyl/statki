@@ -101,21 +101,22 @@ test('dolot i odlot: ta sama tekstura, jeden pas na klatkę, bez nowego pipeline
   assert.equal(mala.width, 2048);
   s.pasy.length = 0;
   let naraz = 0;
+  const zRezerwa = A.licz.tekstury;                        // zasób pełnej mapy został z ładowania
   for (let i = 0; i < 40; i++) { const n = s.pasy.length; await s.klatki(1, 98); naraz = Math.max(naraz, s.pasy.length - n); rysuj(); }
   assert.equal(naraz, 1);
   assert.equal(s.pasy.length, 16);
   assert.equal(s.naKarcie(t).width, 8192);
   assert.ok(mala.zniszczona, 'mała oddana');
-  assert.equal(A.licz.tekstury, zywe, 'jedna za jedną');
+  assert.equal(A.licz.tekstury, zywe - 1, 'pełna przyszła z rezerwy, mała oddana');
   const pelna = s.naKarcie(t);
   await s.klatki(3, 0); rysuj();
   assert.equal(s.naKarcie(t), pelna, 'krótki odlot niczego nie zmienia');
   await s.klatki(250, 0); rysuj();
   assert.equal(s.naKarcie(t).width, 2048);
-  assert.ok(pelna.zniszczona);
+  assert.ok(!pelna.zniszczona && A.licz.tekstury === zRezerwa, 'pełna wróciła do rezerwy');
   assert.equal(s.wczytania.length, 2, 'powrót do małej bez pliku');
   await s.klatki(40, 98); rysuj();
-  assert.equal(s.naKarcie(t).width, 8192, 'widok o tych samych wymiarach nie wskazuje starego zasobu');
+  assert.equal(s.naKarcie(t), pelna, 'ten sam zasób z rezerwy');
   A.device.createRenderPipeline = cp;
   assert.equal(potoki, 0);
   assert.equal(s.otwarte, 0);
@@ -192,6 +193,29 @@ test('mapa o innej szerokości niż potęga dwójki i mapa drobna wchodzą raz i
   await s.klatki(300, 0);
   await s.klatki(60, 4999);
   assert.deepEqual([s.naKarcie(a).width, s.naKarcie(b).width, s.wczytania.length, s.kopie.length, s.otwarte], [6000, 1024, 2, 0, 0]);
+  s.koniec();
+});
+
+test('w locie nie powstaje żaden zasób pełnej mapy: Ziemia → Mars → Ziemia z kompletem pięciu map', async () => {
+  const s = stanowisko(), planety = ['ziemia', 'mars'].map((id, i) => { const c = s.cialo(id, i * 100); return [0, 1, 2, 3, 4].map((k) => { const t = s.m.mapa(c, 'a.jpg'); if (k < 3) t.colorSpace = THREE.SRGBColorSpace; return t; }); });
+  s.m.startPrzy(1.1, 0, 0, PX);
+  await s.laduj();
+  await s.klatki(1, 1.1);
+  const ct = A.device.createTexture; let duze = 0;
+  A.device.createTexture = function (d) { if (d.size.width === 8192) duze++; return ct.call(this, d); };
+  let wKlatce = 0, bylo = A.licz.zgloszenia;
+  for (const [cel, x] of [['mars', 98.9], ['ziemia', 1.1], ['mars', 98.9]]) {
+    s.m.zapowiedz(cel);
+    const skad = cel === 'mars' ? 1.1 : 98.9;
+    for (let i = 0; i <= 600; i++) { await s.klatki(1, skad + (x - skad) * i / 600); wKlatce = Math.max(wKlatce, A.licz.zgloszenia - bylo); bylo = A.licz.zgloszenia; }
+    s.m.zapowiedz(null);
+    await s.klatki(200, x);
+    for (const t of planety[cel === 'mars' ? 1 : 0]) assert.equal(s.naKarcie(t).width, 8192, cel);
+  }
+  A.device.createTexture = ct;
+  assert.equal(duze, 0);
+  assert.equal(wKlatce, 1, 'najwyżej jedna mapa zmienia się w klatce');
+  assert.deepEqual(A.zle, []);
   s.koniec();
 });
 
