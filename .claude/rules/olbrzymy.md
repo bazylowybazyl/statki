@@ -37,7 +37,7 @@ domyślne, a literówka w nazwie rzuca błąd przy ładowaniu.
 - `pokrywa` to chmury widoczne z orbity. Barwę i miejsce plam mają z mapy, nie z profilu. Profil mówi, jak jasność mapy przekłada się na
   wysokość: `jasnosc: [ciemna, jasna]` to luminancje, między którymi wierzch rośnie z `wierzch[0]` do `wierzch[1]`. Zmierz je na swojej
   mapie (kwantyle luminancji liniowej pasów i stref). Różnica tych wysokości to uskok widoczny na granicy pasa.
-- `grubosc[0]` ogranicza doliny kłębów (najwyżej do połowy), więc cienka pokrywa ma z natury płytszą rzeźbę.
+- `grubosc[0]` ogranicza doliny kłębów (najwyżej 0,7 grubości), więc cienka pokrywa ma z natury płytszą rzeźbę.
 - `krycie: [bez chmur, pełne, falowanie]` to luminancje, przy których pokrywa się otwiera. Ustaw poniżej ciemnych pasów, inaczej
   powstaje sito dziur. Przez dziurę widać niższe piętro, dlatego `zMapy` niższego piętra trzymaj powyżej 0,5: z orbity ma tam być
   barwa mapy.

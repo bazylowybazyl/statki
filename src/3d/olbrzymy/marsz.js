@@ -42,8 +42,9 @@ export function poleChmur({ P, u, okno, szum }) {
     const poziom = zm('float', clamp(K.a.sub(P.wierzch.x).div(max(P.wierzch.y.sub(P.wierzch.x), 0.5)), 0, 1));
     const grubosc = zm('float', mix(P.grubosc.x, P.grubosc.y, poziom)), spod = zm('float', K.a.sub(grubosc));
     const kryte = zm('float', smoothstep(0.22, 0.62, C.r.add(n1.a.sub(0.5).mul(0.55))));
-    // Dolina kłębów najwyżej do połowy grubości, inaczej cienka pokrywa nad pasami robi się z góry dziurawa jak gąbka.
-    const kleby = zm('float', max(n1.r.sub(0.42).mul(2).mul(P.kleby.x).add(drobne.mul(P.kleby.y).mul(n1.a.mul(1.7).add(0.15))).mul(wzb), grubosc.mul(-0.5)));
+    // Doliny kłębów spłycają się w cienkiej pokrywie (najwyżej 0,7 grubości), inaczej nad pasami robi się ona dziurawa jak gąbka.
+    const pelne = zm('float', n1.r.sub(0.42).mul(2).mul(P.kleby.x).add(drobne.mul(P.kleby.y).mul(n1.a.mul(1.7).add(0.15))).mul(wzb));
+    const kleby = zm('float', pelne.div(max(pelne.negate(), 0).div(grubosc.mul(0.7)).add(1)));
     const wierzch = zm('float', mix(spod.sub(1), K.a.add(kleby), kryte));
     const s1 = zm('float', max(h.sub(wierzch), spod.sub(h)));
     const s2 = float(60).toVar(), s3 = float(60).toVar();
