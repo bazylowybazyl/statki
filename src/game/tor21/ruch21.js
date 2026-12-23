@@ -4,7 +4,7 @@
 // wjazdu na pas jest stała, a położenie to odwrócony czas przejazdu, więc przy zwalnianiu sznur sam się zagęszcza, nikt na nikogo nie wpada
 // i każda strona liczy ten sam obraz z samego czasu gry.
 //
-// WIDAĆ GO W PĘDZIE dzięki trzem rzeczom: statki z lotem jadą prawie tak szybko jak gracz (mija je sekundami, nie ułamkiem), pod prąd jadą
+// WIDAĆ GO W PĘDZIE dzięki trzem rzeczom: statki z lotem jadą tuż obok gracza, 3–8 km/s wolniej (przez sekundy widać sylwetkę, nie błysk), pod prąd jadą
 // sznury z reflektorami (jeden statek to przy 90 km/s dwie klatki, sznur — pół sekundy), a przed miastami wszystko zwalnia.
 import { Y_DOLNY, Y_MALY, Y_POWROTU, Z_DOLNY } from './obwod21.js';
 
@@ -12,7 +12,7 @@ import { Y_DOLNY, Y_MALY, Y_POWROTU, Z_DOLNY } from './obwod21.js';
 export const KURTYNY = Object.freeze([161.6173, 856.3827]);
 const BRAMA = 160, KLIF = 858, WYRZUTNIA = 157, DO = 1040;      // krawędzie miast, początek szyn w kanale A i koniec szyn pod miastem B [przęsła]
 /** Prędkości [przęsło, km/s]: między wierszami liniowo. Z lotem, z naprzeciwka, na pasie szybkim i na wielkim powrotnym. */
-const V_Z_LOTEM = [[157, 15], [175, 17], [230, 25], [262, 45], [396, 46], [430, 40], [505, 42], [560, 62], [690, 60], [780, 33], [858, 22], [960, 21], [1040, 13]];
+const V_Z_LOTEM = [[157, 15], [175, 20], [230, 27], [262, 50], [280, 56], [396, 56.5], [505, 56], [545, 80], [570, 83], [690, 82], [780, 45], [800, 33], [858, 22], [960, 21], [1040, 13]];
 const V_POD_PRAD = [[157, 13], [185, 15], [240, 21], [300, 28], [740, 28], [830, 20], [858, 17], [1040, 13]];
 const V_SZYBKI = [[160, 24], [235, 33], [275, 66], [396, 68], [430, 58], [505, 60], [565, 96], [700, 94], [800, 42], [858, 34]];
 const V_WIELKI = [[160, 9], [200, 13], [260, 22], [740, 24], [830, 15], [858, 11]];

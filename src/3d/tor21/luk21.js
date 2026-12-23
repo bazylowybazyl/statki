@@ -77,5 +77,5 @@ export function utworzLuk({ trasa, opis, czesci }) {
   }
   /** Platforma gracza na obwodzie: sztywna, więc niesie sam przechył i pochylenie. */
   function gracz(kat, roll) { bufor[MIEJSCE_GRACZA * 8] = roll; bufor[MIEJSCE_GRACZA * 8 + 4] = kat; }
-  return { elementy, slupy, bufor, iglica, gracz, get podniesiona() { return podniesiona; }, ileIglicy: elementy.filter((e) => e.iglica).length, odLacznic: elementy.findIndex((e) => e.lacznica !== undefined) < 0 ? elementy.length : elementy.findIndex((e) => e.lacznica !== undefined), droga: (s, s0) => s - s0 + DROGA_OBWODU, S_OBWODU };
+  return { elementy, slupy, bufor, iglica, gracz, get podniesiona() { return podniesiona; }, ileIglicy: elementy.filter((e) => e.iglica).length, odZjazdu: elementy.findIndex((e) => e.zjazd), odLacznic: elementy.findIndex((e) => e.lacznica !== undefined) < 0 ? elementy.length : elementy.findIndex((e) => e.lacznica !== undefined), droga: (s, s0) => s - s0 + DROGA_OBWODU, S_OBWODU };
 }

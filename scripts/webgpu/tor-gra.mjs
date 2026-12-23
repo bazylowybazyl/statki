@@ -5,7 +5,7 @@
 //                                [m]: wzdłuż toru, od planety, w górę
 //                                `o150` zamiast numeru przęsła — 150 km od rozjazdu na obwodzie
 //     [--miejsca 207,789]       to samo co `--postoj`, ale po scenach jazdy, w tej samej grze (jedno miejsce w kolejce Chrome)
-//     [--sceny jazda,obwod,alt,f9]  jazda — przejazd do miasta B (E na zwrotnicy); obwod — bez wyboru: zakręt na burcie, pas powrotny, zjazd przed Bramę
+//     [--sceny jazda,obwod,wstecz,alt,f9]  wstecz — rampa w mieście B po przyjeździe, tyłem do jazdy; jazda — przejazd do miasta B (E na zwrotnicy); obwod — bez wyboru: zakręt na burcie, pas powrotny, zjazd przed Bramę
 //                                miasta A; alt — kamera wolna i kółko w biegu; f9 — powrót na start
 //     [--kadry struna-1,kop-2]  tylko wybrane kadry jazdy (reszta drogi bez zatrzymań)
 //     [--seria 250:8,690:8]      w podanym przęśle osiem kolejnych klatek jazdy (efekt stroboskopu, kop)
@@ -29,6 +29,8 @@ const KADRY = [['wyrzutnia', 159.3], ['pod-lukiem', 160.9], ['za-brama', 162.6],
   ['granica-747', 743.6], ['hamowanie', 780], ['akwedukt', 803.5], ['czolo-b', 850], ['portal-b', 857.2], ['tunel', 915.5], ['granica-973', 969.6], ['nawa', 985.5], ['wjazd-rampa', 996.6], ['rampa', 999.2], ['rampa-otwor', 1001.2], ['rampa-gora', 1002.8]];
 /** Kadry obwodu: km od rozjazdu (ujemne — jeszcze na pasie głównym). */
 const KADRY_OBWODU = [['znak', -300], ['przed-zwrotnica', -40], ['zwrotnica', -9], ['wznosi-sie', 14], ['nad-pasami', 45], ['kladzie-sie', 66], ['przechyl-80', 88], ['planeta-nad-glowa', 150], ['srodek-luku', 235], ['wyjscie-z-luku', 370], ['powrot-na-ring', 520], ['zejscie-na-pas', 660], ['pas-powrotny', 780], ['powrot-fabryka', 1000], ['powrot-struna', 1220], ['zjazd-a', 1515], ['zjazd-w-gore', 1560], ['przed-brama', 1592]];
+/** Scena `wstecz`: rampa w mieście B widziana po przyjeździe, tyłem do kierunku jazdy: 5, 12, 20 i 40 km za Koroną, znad pasaży, z wysoka i z oddalonym kółkiem. */
+const WSTECZ = '1003@180:80:1:5000,1003@180:80:1:12000,1003@180:80:1:20000,1003@180:80:1:40000,1003@180:72:.6:9000:2700:1500,1003@180:35:.1:4000,1003@150:60:.04:9000';
 const WYBRANE = args.kadry ? new Set(String(args.kadry).split(',')) : null, SERIE = args.seria ? String(args.seria).split(',').map((q) => q.split(':').map(Number)) : [];
 const TUNEL = new Set(['tunel', 'granica-973', 'nawa', 'wjazd-rampa', 'rampa']);
 mkdirSync(out, { recursive: true });
@@ -181,6 +183,7 @@ try {
         raport.oko = { nad, dol, bok }; if (nad > 700 || dol < (args.okret === 'jacht-tn' ? -330 : 0) || bok > 400) zle(`oko poza skrajnią: nad osią ${dol.toFixed(0)}…${nad.toFixed(0)}, w bok ${bok.toFixed(0)}`);
         for (const [k, q] of Object.entries(raport.kadry)) if (TUNEL.has(k.replace(/^\d+-/, '')) && (q.jasnosc.srednia < .16 || q.jasnosc.ciemne > .3)) zle(`${k}: ciemny kadr ${JSON.stringify(q.jasnosc)}`);
       }
+      if (SCENY.includes('wstecz')) args.miejsca = [args.miejsca, WSTECZ].filter(Boolean).join(',');
       if (args.miejsca) { await js('window.__stoi = false; h.ustaw({ pauza: false, klawisze: [] }); return 1'); await naPostoju(args.miejsca); await js('await h.tor.przestaw(); await h.runFrames(12); return 1'); }
       if (SCENY.includes('f9') || SCENY.includes('alt')) {
         await js("h.ustaw({ pauza: false }); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F9' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'F9' })); await h.runFrames(40); return 1"); await sleep(1500);

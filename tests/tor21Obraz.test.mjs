@@ -85,11 +85,25 @@ test('położenia: przęsło, platforma i statek stoją tam, gdzie każe trasa; 
   assert.ok(Math.abs(m.position.x - (E.x0 - 9e5)) < 1e-3 && Math.abs(m.position.y - (E.y0 + 7e5)) < 1e-3);
 });
 
+/** Ile egzemplarzy części o nazwie pasującej do wzoru stoi na listach, na wszystkich poziomach. */
+function czesciToru(wzor) {
+  const W = new Map(); for (const p of t.rozklad.rampa) W.set(p.id, p.czesc); for (const p of t.rozklad.przesla) for (const c of p.czesci) W.set(c.id, c);
+  let n = 0; const pule = [new Set(), new Set()]; for (const [id, c] of W) if (wzor.test(id)) { n += L().pelne.get(id).ile + L().pelneP.get(id).ile; if (c.trojkaty[2]) for (const k of [0, 1]) pule[k].add(c.pula[k + 1][0]); }
+  for (const [k, listy] of [[0, [L().sredni, L().sredniP]], [1, [L().daleki, L().dalekiP]]]) for (const q of listy) for (let m = 0; m < q.ile; m++) if (pule[k].has(q.d[m * POLA + 8])) n++; return n;
+}
+test('po przyjeździe do miasta B rampa z obudową zostaje w kanale: wstecz do 100 km, z góry i z boku, a tunel pod dnem widać tylko przez otwory', () => {
+  const kadrWstecz = (ds, bok, z, wprzod = false) => { const s = trasa.sKorony + ds, p = trasa.poza(s, bok, 0, {}, true), a = p.kurs + (wprzod ? 0 : Math.PI), w = Math.atan2(z + 1500, Math.max(3000, ds + 6000)); t.gracz(null); t.pojazdy(30); t.pozycja({ x: p.x + S.x, y: p.y + S.y, z }, 30, true, { przod: [Math.cos(a) * Math.cos(w), Math.sin(a) * Math.cos(w), -Math.sin(w)], fov: 50, aspect: 16 / 9, wiersze: 1080 }); };
+  for (const [ds, bok, z] of [[1500, 0, 300], [5000, 0, 300], [11900, 0, 300], [12100, 0, 300], [20000, 0, 300], [40000, 0, 300], [100000, 0, 300], [20000, 2600, 1800], [8000, -9000, 6000], [0, 0, 30000], [60000, 0, 60000]]) {
+    kadrWstecz(ds, bok, z); const r = czesciToru(/^(rampa|szyny-rampa)/), tu = czesciToru(/^tunel/), gdzie = `${ds / 1000} km za Koroną, bok ${bok}, wysokość ${z}`; assert.ok(r > 45, `${gdzie}: rampa ma ${r} części`); assert.ok(tu <= 44, `${gdzie}: ${tu} przęseł tunelu`); if (ds < 6000) assert.ok(tu > 3, `${gdzie}: pod otworem widać tunel`); assert.ok(t.stan.trojkaty < 9e5 && t.stan.brak === 0, `${gdzie}: ${t.stan.trojkaty} trójkątów`);
+  }
+  kadrWstecz(20000, 0, 300, true); assert.equal(czesciToru(/^(rampa|szyny-rampa|tunel)/), 0, 'plecami do rampy nic nie kosztuje');
+});
+
 test('tunel i rampa: widać je tylko z wnętrza, z toru przed portalem i z kanału nad otworem', () => {
   const ile = () => { let n = 0; for (const [id, q] of [...L().pelne, ...L().pelneP]) if (/^tunel|^rampa/.test(id)) n += q.ile; for (const q of [L().sredni, L().sredniP, L().daleki, L().dalekiP]) for (let i = 0; i < q.ile; i++) if (Math.floor(q.d[i * POLA + 15] / 8) % 16 > 0) n++; return n; };
   const stan = (s, bok, nad) => { const p = trasa.poza(s, bok, nad, {}, true); t.gracz(null); t.pozycja({ x: p.x + S.x, y: p.y + S.y, z: p.z }, 1, true, null); return ile(); };
   assert.ok(stan(900 * K, 0, 300) > 10, 'wnętrze tunelu'); assert.ok(stan(trasa.sB - 3000, 0, 500) > 5, 'przed portalem');
-  assert.equal(stan(900 * K, 0, 8000), 0, 'nad miastem'); assert.equal(stan(930 * K, 60000, 0), 0, 'z kosmosu'); assert.equal(stan(300 * K, 0, 300), 0, 'daleko na torze');
+  stan(900 * K, 0, 8000); assert.equal(czesciToru(/^tunel/), 0, 'nad miastem tunelu nie ma'); assert.equal(stan(930 * K, 60000, 0), 0, 'z kosmosu'); assert.equal(stan(300 * K, 0, 300), 0, 'daleko na torze');
   const p = trasa.poza(trasa.sKorony - 4000, 0, 500, {}); t.pozycja({ x: p.x + S.x, y: p.y + S.y, z: p.z }, 1, true, null); let ramp = 0; for (const [id, q] of L().pelne) if (id === 'szyny-rampa') ramp = q.ile; assert.ok(ramp > 4, 'rampa z kanału ' + ramp);
 });
 

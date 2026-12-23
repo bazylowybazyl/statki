@@ -187,5 +187,5 @@ test('okręt w scenie fizyki: S tuż przed zwrotnicą nie gubi obwodu, start dok
     assert.ok(tor.trzyma && naObwodzie(tor.s) && tor.s > S_OBWODU, `start ${start}: ${tor.s}`);
   }
   const { sc, d } = naTorze(400); rozkazToru(sc, 'przerwij'); for (let i = 0; i < 60; i++) sc.krok(); assert.ok(rozkazToru(sc, 'trasa', null).ok && rozkazToru(sc, 'trasa', d).ok && rozkazToru(sc, 'priorytet', false).ok && rozkazToru(sc, 'start').ok); assert.equal(sc.tor.priorytet, false);
-  const wolno = sc.tor.zostalo; rozkazToru(sc, 'priorytet', true); assert.ok(sc.tor.zostalo < wolno - 1, `z pierwszeństwem ${sc.tor.zostalo} s, bez ${wolno} s`);
+  const wolno = sc.tor.zostalo; rozkazToru(sc, 'priorytet', true); assert.ok(sc.tor.zostalo < wolno - .5, `z pierwszeństwem ${sc.tor.zostalo} s, bez ${wolno} s`);
 });

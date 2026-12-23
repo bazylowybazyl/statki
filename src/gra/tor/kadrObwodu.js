@@ -7,7 +7,7 @@
 // puszczeniu okrętu. Na obu końcach oba kadry są takie same, więc przejścia nie widać.
 import { S_OBWODU, naObwodzie } from '../../game/tor21/trasa21.js';
 
-export const KADR_OBWODU = Object.freeze({ wejscie: 9000, zejscie: 1.6, wlot: 12000, wolna: .6 });      // [m] narastanie, [s] zanik po puszczeniu, [m] za końcem drogi kadr zostaje niski aż do Bramy, [s] przejście do wolnej kamery i z powrotem
+export const KADR_OBWODU = Object.freeze({ wejscie: 9000, zejscie: 1.6, wlot: 12000, wolna: .6, opoznienie: 11000 });      // [m] narastanie, [s] zanik po puszczeniu, [m] za końcem drogi kadr zostaje niski aż do Bramy, [s] przejście do wolnej kamery i z powrotem, [m] o tyle za okrętem kamera się przechyla: okręt kładzie się pierwszy i przechył widać
 
 const DEG = Math.PI / 180, gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -37,7 +37,7 @@ export function prowadzObwod(K, r, x, y, z, d, strop) {
   Q.jest = !!O && K.trzyma && naObwodzie(s);
   if (!Q.jest) return false;
   const u = Q.u = miejsceNaObwodzie(O, s - S_OBWODU, x, y, z, Q.P);
-  O.poza(Math.max(0, u - d / 2), 0, 0, Q.S); osiePozy(Q.S, Q.F, Q.L, Q.G);
+  O.poza(Math.max(0, u - d / 2), 0, 0, Q.S); O.poza(Math.max(0, u - KADR_OBWODU.opoznienie), 0, 0, Q.P); Q.S.przechyl = Q.P.przechyl; osiePozy(Q.S, Q.F, Q.L, Q.G);
   Q.waga = gladko(u / KADR_OBWODU.wejscie); Q.poObwodzie = true;
   r.sila = 1; r.ciasno = 1; r.skret = r.sciana = 0; r.strop = K.strop = strop - K.nad; r.pochyl = Q.S.kat / DEG; r.kierunek = Q.S.kurs - Math.PI / 2;
   return true;

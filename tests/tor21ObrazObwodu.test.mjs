@@ -68,6 +68,12 @@ test('obwód: przęsła, platforma i fala światła jadą w tej samej mierze dro
   kadr(S_OBWODU + O.uPowrotu + 200000, { v: 60000 }); assert.ok(Array.from({ length: L.swiatlo.ile }, (_, i) => L.swiatlo.d.subarray(i * POLA, i * POLA + POLA)).some((d) => d[13] === 0 && d[15] === 0 && d[14] === 0 && Math.abs(d[5]) < 3000));
 });
 
+test('światła prowadzące: wybrany kierunek świeci mocno, drugi słabo, zapalają się przed zwrotnicą, a na końcu obwodu prowadzą do miasta A', () => {
+  const moc = (s) => { kadr(s, { czas: 700 }); const w = { bursztyn: 0, turkus: 0, ile: 0 }, A = t.rozklad.LAMPY; for (let i = 0; i < A.ile; i++) { const d = A.d.subarray(i * 8, i * 8 + 8); if (d[3] !== 24) continue; w.ile++; assert.ok(d.every(Number.isFinite) && Math.hypot(d[0], d[1]) < 5e5); if (d[4] > .5) w.bursztyn = Math.max(w.bursztyn, d[7]); else w.turkus = Math.max(w.turkus, d[7]); } return w; };
+  t.iglica(1); const a = moc(trasa.sRozjazdu - 150000); t.iglica(0); const b = moc(trasa.sRozjazdu - 150000); t.iglica(1); assert.ok(a.ile > 150 && a.bursztyn > .9 && a.turkus < .35, JSON.stringify(a)); assert.ok(b.turkus > .9 && b.bursztyn < .35, JSON.stringify(b));
+  assert.equal(moc(trasa.sRozjazdu - 460000).ile, 0, 'daleko przed zwrotnicą ciemno'); assert.equal(moc(S_OBWODU + 200000).ile, 0, 'na łuku ciemno'); const z = moc(S_OBWODU + O.uZjazdu - 60000); assert.ok(z.turkus > .8 && z.bursztyn === 0, JSON.stringify(z));
+});
+
 test('iglica: opuszczona leży w szynie głównej, podniesiona prowadzi na obwód; zmiana idzie na kartę', () => {
   t.iglica(1); kadr(790 * K); const e = LUK.elementy[8], z1 = e.z; t.iglica(0); kadr(790 * K); assert.ok(z1 - e.z > 500 && Math.abs(e.z - Z_TORU) < 1e-6); t.iglica(1); kadr(790 * K); assert.ok(Math.abs(e.z - z1) < 1e-6); assert.ok(LUK.ileIglicy > 15 && LUK.ileIglicy < 24);
 });

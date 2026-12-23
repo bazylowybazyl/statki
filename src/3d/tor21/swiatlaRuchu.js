@@ -3,11 +3,11 @@
 // kilku pikseli, a od pewnej odległości blednie zamiast znikać, więc sznur z naprzeciwka widać jako rząd białych świateł na długo przed
 // mijanką, a statki z przodu jako czerwone punkty: jak nocą na autostradzie.
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, cameraProjectionMatrix, exp, float, length, max, min, modelViewMatrix, positionGeometry, smoothstep, varyingProperty, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, cameraProjectionMatrix, exp, float, length, max, min, modelViewMatrix, positionGeometry, select, smoothstep, varyingProperty, vec3, vec4 } from 'three/tsl';
 import { zbierzZakres } from '../zakresyWysylki.js';
 
 /** `pol` — pół krążka w promieniach lampy, `px` — najmniejszy promień lampy [ułamek wysokości kadru], `gasnie` — od jakiej odległości blednie [m]. */
-export const LAMPY_RUCHU = Object.freeze({ pol: 9, px: .0013, gasnie: 52000, koniec: 95000, moc: 9 });
+export const LAMPY_RUCHU = Object.freeze({ pol: 9, px: .0013, gasnie: 52000, koniec: 95000, moc: 9, daleko: 3, duza: 20 });      // lampy prowadzące (promień ponad `duza`) widać `daleko` razy dalej
 
 export function utworzSwiatlaRuchu(LAMPY) {
   const T = LAMPY_RUCHU, g = new THREE.InstancedBufferGeometry(), b = new THREE.InstancedInterleavedBuffer(LAMPY.d, 8, 1);
@@ -18,7 +18,7 @@ export function utworzSwiatlaRuchu(LAMPY) {
   mat.vertexNode = Fn(() => {
     const A = attribute('lampaA', 'vec4'), B = attribute('lampaB', 'vec4'), sr = modelViewMatrix.mul(vec4(A.xyz, 1)).toVar(), d = max(sr.z.negate(), 1).toVar(), naEkran = d.mul(2).div(cameraProjectionMatrix.element(1).element(1)).toVar();
     // mała lampa z daleka: krążek ma stały rozmiar na ekranie, a jasność maleje wolniej niż jej pole, żeby sznur był widoczny
-    const naj = naEkran.mul(T.px).toVar(), r = max(A.w, naj).toVar(), blednie = min(A.w.div(naj), 1).toVar(), moc = B.w.mul(blednie.mul(.62).add(.38)).mul(smoothstep(T.gasnie, T.koniec, d).oneMinus());
+    const naj = naEkran.mul(T.px).toVar(), r = max(A.w, naj).toVar(), blednie = min(A.w.div(naj), 1).toVar(), zas = d.div(select(A.w.greaterThan(T.duza), float(T.daleko), float(1))), moc = B.w.mul(blednie.mul(.62).add(.38)).mul(smoothstep(T.gasnie, T.koniec, zas).oneMinus());
     vB.assign(vec4(B.rgb, moc)); vU.assign(vec3(positionGeometry.xy.mul(T.pol), smoothstep(7000, 1500, d)));
     sr.xy.addAssign(positionGeometry.xy.mul(r.mul(T.pol))); sr.z.addAssign(40);      // przed własną burtą
     return cameraProjectionMatrix.mul(sr);

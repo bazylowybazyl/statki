@@ -75,10 +75,13 @@ def harfa(zn, C, ci, U, do=1.0, ile=9):
     for x in np.linspace(x0 + 30, x1 - 30, 3 if x1 - x0 > 300 else 2): N.listwa([V3(x + 26, yb, zb), V3(x + 8, zn * 800, Z_KOTWI - 44), V3(x, y - zn * 6, Z_KOTWI - 4)], (70, 44, 34), (30, 22, 16), RAMIE, MOS, n=8)
 
 
+CHLODNA = w.nowy_kolor('Wiraż • nitka chłodna', (.16, .74, 1.0), .81)      # lewa krawędź łuku turkusowa, prawa bursztynowa: w zakręcie widać, jak obraca się cała konstrukcja
+
+
 def linia(zn, P):
     """Linia światła po czubkach: lina nośna i nitka przez punkty P (x, y, z); końce na X = ±946 bez denek."""
     P = np.asarray(P, float) * (1, zn, 1)
-    for dz, r, m in ((0, 7.0, GRA), (6, 5.0, NITKA)): N.lina(P[:, 0], P[:, 1], P[:, 2] - 14 + dz, r, m)
+    for dz, r, m in ((0, 7.0, GRA), (6, 5.0, CHLODNA if zn > 0 else NITKA)): N.lina(P[:, 0], P[:, 1], P[:, 2] - 14 + dz, r, m)
 
 
 def siodlo(p, zn=1):

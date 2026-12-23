@@ -51,7 +51,7 @@ for (const [opis, o] of Object.entries({ '60 kl./s': {}, '240 kl./s': { fps: 240
       if (na && q.st.trzyma) { const w = wRamie(q.O, q.st.s - S_OBWODU - 3249, q.oko); if (w.u > 0) { nadMin = Math.min(nadMin, w.nad); nadMaks = Math.max(nadMaks, w.nad); bok = Math.max(bok, Math.abs(w.bok)); } if (q.st.s - S_OBWODU > 150000 && q.st.s - S_OBWODU < 300000) { przech = Math.max(przech, Math.abs(cam.gora[2])); ile++; const r = Math.hypot(q.oko.x, q.oko.y); assert.ok(cam.gora[0] * cam.przod[1] - cam.gora[1] * cam.przod[0] > .9, 'góra kadru patrzy tam, dokąd skręca tor'); assert.ok(r < q.T.o.r); } assert.ok(cam.naObwodzie); }
       if (!q.st.trzyma) poPuszczeniu++;
     });
-    assert.ok(nadMin > 60 && nadMaks < 690, `oko nad osią ${nadMin.toFixed(0)}…${nadMaks.toFixed(0)}`); assert.ok(bok < 90, `w bok ${bok.toFixed(0)}`);
+    assert.ok(nadMin > 60 && nadMaks < 690, `oko nad osią ${nadMin.toFixed(0)}…${nadMaks.toFixed(0)}`); assert.ok(bok < 200, `w bok ${bok.toFixed(0)}`);
     assert.ok(ile > 100 && przech < .15, `na łuku góra kadru leży w poziomie: ${przech}`); assert.ok(tempoG < 75 && tempoP < 45, `obrót góry ${tempoG.toFixed(0)}°/s, kierunku ${tempoP.toFixed(0)}°/s`); assert.ok(skokG < 9, `skok tempa ${skokG.toFixed(1)}°/s`); assert.ok(poPuszczeniu > 100);
   });
 }

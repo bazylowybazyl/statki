@@ -106,6 +106,9 @@ export const modulToru = {
     q.x = this.rama.x + this.srodek.x; q.y = this.rama.y + this.srodek.y; q.z = this.rama.z - this.plyta.pod; q.kurs = this.rama.kurs; q.kat = naObwodzie(st?.s) ? this.rama.kat : 0; q.przechyl = this.rama.przechyl || 0;
     O.klatka(q, P, jest ? sila : 0, c, this.widok.wiersze, this.pedGotowy);
     // Kadłub czyta siatkę świateł zwykle tylko w cieniu planety. W pędzie próg idzie ponad pełne Słońce, żeby było na nim widać mijane lampy.
+    // Na burcie pokład patrzy prosto w Słońce i odbija je w kamerę: łuna w mapie otoczenia przepala go na biało, więc z przechyłem słabnie.
+    const Kb = this.kadlub, polozony = naObwodzie(st?.s) ? Math.abs(Math.sin(this.rama.przechyl || 0)) : 0;
+    if (polozony > .02) { if (!Kb.polozony) { Kb.polozony = true; Kb.odb = Kb.U.envOdb.value; } Kb.U.envOdb.value = Kb.odb * (1 - .72 * polozony); } else if (Kb.polozony) { Kb.polozony = false; Kb.U.envOdb.value = Kb.odb; }
     const K = this.kadlub, wl = jest && P.ped + P.pchniecie + P.hamulec > .02;
     if (wl !== K.wl) { K.wl = wl; K.U.swiatlaOd.value = wl ? 4 : K.od; K.U.swiatlaProg.value = wl ? 8 : K.prog; }
   },
