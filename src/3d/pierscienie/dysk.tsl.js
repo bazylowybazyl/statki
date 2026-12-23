@@ -88,7 +88,7 @@ export function grafDysku(szum) {
     z2.assign(szumT.sample(kafel(m2, KAFLE[2])).y); zk.assign(szumT.sample(kafel(m0, KAFLE[2])).x);
     // skala, której kafel ma na ekranie już tylko kilka pikseli, gaśnie do średniej: inaczej powtórzenia układają się w kratkę
     const naEkranie = (K, od = 16, dokad = 64) => smoothstep(od, dokad, mu.mul(1544 * OKRES_SZUMU / Math.hypot(...K)).div(odl));
-    const w1 = naEkranie(KAFLE[1]).toVar(), w2 = naEkranie(KAFLE[2], 9, 40).toVar();
+    const w1 = naEkranie(KAFLE[1]).toVar(), w2 = naEkranie(KAFLE[2], 18, 60).toVar();
     z0.assign(mix(0.5, z0, naEkranie(KAFLE[0]))); z1.assign(mix(0.5, z1, w1));
     // RZEŹBA: skupiska wystają z warstwy, więc od strony Słońca są jaśniejsze, a za sobą rzucają cień
     const ku = U.slonce.xy.div(max(length(U.slonce.xy), 1e-3)).toVar();

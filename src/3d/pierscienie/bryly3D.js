@@ -60,12 +60,12 @@ export class BrylyPierscieni {
     const S = this.S = createRockShared(belt.bank, belt.shared.noise);
     S.opposition.value = 1;
     S.sunOcc.value = 1;
-    S.sunColor.value.set(1.5, 1.45, 1.36);
+    S.sunColor.value.set(1.3, 1.26, 1.18);
     // Lód pierścieni nie jest niebieski: domieszka związków organicznych daje kremową biel (barwa jak pas B na dysku).
     const T = S.typeData.array, ust = (typ, k, r, g, b) => { const v = T[typ * 8 + TYPE_ROW[k]]; v.x = r; v.y = g; v.z = b; };
     ust(LOD_ICE, 'base', 0.80, 0.775, 0.735); ust(LOD_ICE, 'base2', 0.60, 0.565, 0.52); ust(LOD_ICE, 'a', 0.66, 0.71, 0.75);
-    ust(LOD_ICE, 'b', 0.36, 0.30, 0.235); ust(LOD_ICE, 'c', 0.95, 1.15, 1.35); ust(LOD_ICE, 'd', 0.90, 0.90, 0.89);
-    { const p = T[LOD_ICE * 8 + TYPE_ROW.p], s = T[LOD_ICE * 8 + TYPE_ROW.s]; p.z = 1; s.y = 110; T[LOD_ICE * 8 + TYPE_ROW.a].w = 0.9; }
+    ust(LOD_ICE, 'b', 0.36, 0.30, 0.235); ust(LOD_ICE, 'c', 0.6, 0.72, 0.84); ust(LOD_ICE, 'd', 0.90, 0.90, 0.89);
+    { const p = T[LOD_ICE * 8 + TYPE_ROW.p], s = T[LOD_ICE * 8 + TYPE_ROW.s]; p.z = 0.8; s.y = 70; T[LOD_ICE * 8 + TYPE_ROW.a].w = 0.45; }
     ust(LOD_CIEMNY, 'base', 0.36, 0.31, 0.26); ust(LOD_CIEMNY, 'base2', 0.22, 0.185, 0.15); ust(LOD_CIEMNY, 'a', 0.40, 0.36, 0.32);
     S.ambientTop.value.set(0.20, 0.185, 0.16); S.ambientBounce.value.set(0.20, 0.18, 0.15);
     this.mat = new MaterialLodu(S);
