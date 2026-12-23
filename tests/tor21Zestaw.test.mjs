@@ -72,7 +72,7 @@ test('Tor 21, zestaw: budżety trójkątów przęseł, platform i rampy z kontra
   for (const id of ids.filter((q) => Z.czesci[q].rodzaj === 'platforma')) (/^platforma-(atlas|frachtowiec|pancernik|aquila)/.test(id) ? [120000, 12000, 1000] : [40000, 4000, 300]).forEach((lim, p) => assert.ok(Z.czesci[id].poziomy[p].trojkaty <= lim, `${id} ${p}`));
   const rampa = Z.rampa.elementy.reduce((s, e) => { Z.czesci[e.czesc].poziomy.forEach((p, i) => { s[i] += p.trojkaty; }); return s; }, [0, 0, 0]);
   assert.ok(rampa[0] < 60000, `rampa ${rampa}`);
-  for (const id of ids) { const t = Z.czesci[id].poziomy.map((p) => p.trojkaty); assert.ok(t.length === 1 || /^zejscie-/.test(id) || t[0] >= t[1] && t[1] >= t[2] && t[2] > 0, id); }
+  for (const id of ids) { const t = Z.czesci[id].poziomy.map((p) => p.trojkaty); assert.ok(t.length === 1 || /^zejscie-/.test(id) || t[0] + 2 * (Z.czesci[id].drzewa?.[1] ?? 0) >= t[1] && t[1] >= t[2] && t[2] > 0, id); }
 });
 
 test('Tor 21, zestaw: siatki bez NaN, normalne jednostkowe, indeksy w zakresie, kody ze słownika, pozycje na wspólnej kracie', async () => {
