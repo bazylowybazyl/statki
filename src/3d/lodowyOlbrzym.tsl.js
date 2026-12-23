@@ -32,6 +32,8 @@ const barwaPietra = createGasGiantFlowDayColor(MODEL);
 const TAU = Math.PI * 2, MAPA = vec2(...LODOWY_MAPA), POL_V = LODOWY_SEGMENTY.blendDeg / 180;
 // chmura w słońcu i bok w cieniu (światło nieba od niebieskiego piętra)
 const BARWA_CHMUR = vec3(0.88, 0.92, 0.97), CIEN_CHMUR = vec3(0.34, 0.47, 0.74);
+// piętro w cieniu chmury: światło rozproszone w mgle jest niebieskie, więc cień to granat, nie czerń
+const CIEN_PIETRA = vec3(0.34, 0.42, 0.58);
 // zmienna o typie ze stałej (pułapka 40): graf nie liczy typu wyrażenia od nowa przy każdym użyciu
 const zm2 = (w) => { const v = vec2(0).toVar(); v.assign(w); return v; };
 const zm3 = (w) => { const v = vec3(0).toVar(); v.assign(w); return v; };
@@ -150,7 +152,7 @@ function lodowaPowierzchnia({ U, local, worldPos, dayTex, specTex }) {
     // Kłęby: krycie rosnące ku Słońcu to bok w cieniu.
     const krok = zm3(S.sub(N.mul(nS))).mul(Ch.x.mul(0.60)), cK = zm1(krycie(zm2(uvKuli(N.add(V.mul(Ch.x.div(max(dot(N, V), 0.16)))).add(krok))), jV, float(1.0)));
     const swiatlo = clamp(float(0.80).sub(cK.sub(kryMapa).mul(Ch.z)).add(faldy), 0.0, 1.0);
-    dzien.mulAssign(float(1.0).sub(cS.mul(Ch.y).mul(smoothstep(0.0, 0.12, nS))));
+    dzien.mulAssign(mix(vec3(1.0), CIEN_PIETRA, cS.mul(Ch.y).mul(smoothstep(0.0, 0.12, nS))));
     dzien.assign(mix(dzien, mix(CIEN_CHMUR, BARWA_CHMUR, swiatlo), clamp(c0, 0.0, 1.0)));
   });
   return { day: dzien, water: float(0.0) };
