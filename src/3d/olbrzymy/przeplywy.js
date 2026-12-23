@@ -4,6 +4,7 @@
 //   model   — `GasGiantModel` (tablice pasów i wirów, profil wiatru)
 //   barwa   — funkcja z `createGasGiantFlowDayColor(model)`
 //   chmury  — true: planeta ma mapę krycia wysokich chmur (`specularTexture` kuli), okno zapisuje ją dla piętra `wysokie`
+//   wlokna  — siła kłębów głównego piętra z grafu kuli (`wloknaLodowe.tsl.js`); z nią idzie też porwanie wysokich chmur na włókna
 import { max, mix, dot, vec3 } from 'three/tsl';
 import { GasGiantModel } from '../gasGiantAtmosphere.js';
 import { createGasGiantFlowDayColor } from '../gasGiantAtmosphere.tsl.js';
@@ -38,5 +39,5 @@ export const PRZEPLYWY = {
   jupiter: { model: JUPITER_MODEL, barwa: jupiterFlowDayColor },
   saturn: { model: SATURN_MODEL, barwa: saturnFlowDayColor },
   uran: lodowy(URAN),
-  neptun: lodowy(NEPTUN, { chmury: true })
+  neptun: lodowy(NEPTUN, { chmury: true, wlokna: NEPTUN.nastawy.detal })
 };

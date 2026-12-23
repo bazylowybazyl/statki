@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import { Core3D } from '../core3d.js';
 import { WARIANT_INSTANCJI } from '../rozgrzewka.js';
 import { materialDysku, uniformyDysku, OKRES_SZUMU } from './dysk.tsl.js';
-import { teksturyProfilu, szumZiarna } from './tekstury.js';
+import { silaLukow, teksturaLukow, teksturyProfilu, szumZiarna } from './tekstury.js';
 import { BrylyPierscieni } from './bryly3D.js';
 import { Rozbicia } from './rozbicia3D.js';
 import { PIERSCIENIE } from '../../data/pierscienie.js';
@@ -59,7 +59,8 @@ class Dysk {
     this.daleka = geometria(siatkaDysku(P), this.plastry); this.bliska = geometria(siatkaBliska(), this.plastry);
     this.siatki = [-1, 1].map((strona) => {
       const u = uniformyDysku();
-      u.dyProfil.value = t.profil; u.dyPyl.value = t.pyl;
+      u.dyProfil.value = t.profil; u.dyPyl.value = t.pyl; u.dyLuki.value = teksturaLukow(w);
+      if (w.luki.length) u.uDyLuki.value.set(...w.lukiPas.map((km) => (km - w.od) / (w.dokad - w.od)), silaLukow(w), 0);
       u.uDySlonce.value.set(P.Ld[0], P.Ld[1], P.Ld[2], P.kat);
       u.uDySiatka.value.w = strona;
       u.uDyWyglad.value.set(DYSK_TUNE.jasnosc, w.przodem, DYSK_TUNE.ziarno, DYSK_TUNE.odPlanety);

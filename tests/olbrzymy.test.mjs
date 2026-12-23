@@ -166,3 +166,17 @@ test('moduły profilu są czyste: bez three, strony i okna', () => {
     assert.ok(!/from 'three|\bwindow\.|\bdocument\./.test(kod), plik);
   }
 });
+
+test('Neptun: ciemna plama otwiera pokrywę, wysokie chmury i włókna z grafu kuli wchodzą do okna, reszta planet ma je wyłączone', async () => {
+  const { PROFIL_NEPTUNA } = await import('../src/game/olbrzymy/profile/neptun.js'), { PRZEPLYWY } = await import('../src/3d/olbrzymy/przeplywy.js');
+  const { NEPTUN_ATMOSFERA } = await import('../src/data/neptunAtmosfera.js'), { PLANETY_LOTU } = await import('../src/gra/planeta21/planetyLotu.js');
+  const p = pelnyProfil(PROFIL_NEPTUNA), u = naUniformy(p), pole = n => u[POLA[n][0] * 4 + POLA[n][1]];
+  assert.ok(pole('otwarcieWiru') === 1 && pole('krycie4') === 1 && pole('spod4') < pole('wierzch4'));
+  assert.ok(p.pietra[0].wierzch < p.pokrywa.wierzch[0] - 20, 'pod plamą jest wyraźnie niżej');
+  assert.equal(naUniformy(pelnyProfil({ id: 'x' }))[POLA.otwarcieWiru[0] * 4 + POLA.otwarcieWiru[1]], 0);
+  assert.ok(PRZEPLYWY.neptun.wlokna > 0);
+  for (const id of ['jupiter', 'saturn', 'uran']) assert.ok(!PRZEPLYWY[id].wlokna, id);
+  // start leży na brzegu Wielkiej Ciemnej Plamy
+  const W = NEPTUN_ATMOSFERA.wiry[0], [E, N] = PLANETY_LOTU.neptune.start, ro = Math.hypot((E + 180 - W.u) / W.a, (N - W.lat) / W.b);
+  assert.ok(ro > 0.8 && ro < 1.25, `ro ${ro}`);
+});

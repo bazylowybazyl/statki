@@ -1,6 +1,6 @@
 // Neptun w PRAWDZIWEJ grze (gra.html, duży układ): tarcza od strony Słońca, Wielka Ciemna Plama z góry i ukośnie z wysokości strefy lotu,
 // ruch chmur, czas karty na tle sąsiadów w tym samym kadrze.
-//   node scripts/webgpu/lodowe-gra.mjs [--out .tmp/lodowe/gra] [--sceny tarcza,ksiezyce,plama,ukos,strefa,ruch,noc,koszt] [--width 1600 --height 900]
+//   node scripts/webgpu/lodowe-gra.mjs [--out .tmp/lodowe/gra] [--sceny tarcza,ksiezyce,pierscienie,plama,ukos,strefa,ruch,noc,koszt] [--width 1600 --height 900]
 // Kod wyjścia 1: błąd konsoli albo pipeline kompilowany w klatce.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -42,6 +42,11 @@ try {
   for (const s of sceny) {
     if (s === 'tarcza') { await tarcza('neptune'); await zrzut('tarcza'); }
     if (s === 'ksiezyce') { await tarcza('neptune', 25, 6.2); await zrzut('ksiezyce'); }
+    // Pierścienie: z boku od strony Słońca, łuki Adamsa pod Słońce (pył świeci w przód) i skos znad dysku.
+    if (s === 'pierscienie') for (const [n, kat, z, odl] of [['pier-bok', 35, 0.5, 5.4], ['pier-pod-slonce', 150, 0.35, 5.4], ['pier-skos', 60, 0.12, 3.4]]) {
+      await js(`const W=window.__lod, s=W.slonce('neptune'), k=${kat}*Math.PI/180, V=s.constructor, n=new V(s.x*Math.cos(k)-s.y*Math.sin(k), s.x*Math.sin(k)+s.y*Math.cos(k), ${z}).normalize(); await W.stan('neptune', n, ${odl}, n, 60000)`);
+      await zrzut(n);
+    }
     if (s === 'noc') { await tarcza('neptune', 115); await zrzut('noc'); }
     if (s === 'plama') { await js("const W=window.__lod, n=W.plama(); await W.stan('neptune',n,1.9,n,60000)"); await zrzut('plama'); }
     if (s === 'ukos' || s === 'strefa') await js(`const W=window.__lod, p=W.plama(), V=p.constructor, os=W.kier(-89.9,0), t=new V().crossVectors(os,p).normalize(), n=p.clone().addScaledVector(os,${s === 'ukos' ? 0.42 : 0.16}).normalize();

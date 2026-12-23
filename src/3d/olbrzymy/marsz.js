@@ -37,7 +37,7 @@ export function poleChmur({ P, u, okno, szum }) {
    * Odległości (ze znakiem, ujemna w środku) trzech pięter w punkcie: `K` barwa i wierzch z okna, `C` cechy, `h` wysokość,
    * `n1` duży szum, `drobne` przesunięcie z małych skal.
    */
-  function pietra(K, C, h, n1, drobne, nizsze) {
+  function pietra(K, C, h, n1, drobne, nizsze, t) {
     const wzb = zm('float', mix(P.spokoj, 1, C.g));
     const poziom = zm('float', clamp(K.a.sub(P.wierzch.x).div(max(P.wierzch.y.sub(P.wierzch.x), 0.5)), 0, 1));
     const grubosc = zm('float', mix(P.grubosc.x, P.grubosc.y, poziom)), spod = zm('float', K.a.sub(grubosc));
@@ -52,11 +52,21 @@ export function poleChmur({ P, u, okno, szum }) {
     // Wysokie chmury z mapy krycia. Planeta bez nich nie płaci: gałąź po uniformie.
     const s4 = float(500).toVar();
     If(P.krycie4.greaterThan(0), () => {
-      const k = zm('float', smoothstep(0.05, 0.55, C.b.mul(P.krycie4).mul(n1.g.sub(0.5).mul(1.6).add(1))));
-      s4.assign(max(h.sub(mix(P.spod4.sub(1), P.wierzch4.add(drobne.mul(0.8)), k)), P.spod4.sub(h)));
+      // Warstwa ma stałą grubość, a włókna i prześwity są w gęstości. Gdy cieniała razem z kryciem, daleki marsz przeskakiwał ją co kilka
+      // kroków i na horyzoncie stały prążki. Tam, gdzie mapa nie ma chmur, promień przechodzi ją jednym krokiem.
+      const pusto = odw(smoothstep(0.012, 0.022, C.b.mul(P.krycie4)));
+      const plyta = zm('float', max(h.sub(P.wierzch4.add(drobne.mul(0.25))), P.spod4.sub(h)));
+      // Chmura może zacząć się tuż obok, więc blisko oka pusty kawałek warstwy przechodzi się krótkim krokiem.
+      s4.assign(mix(plyta, max(plyta, t.mul(0.02).add(4)), pusto));
     });
     return { s1, s2, s3, s4, spod, wierzch, kryte };
   }
+
+  /**
+   * Gęstość wysokich chmur 0…1 z krycia mapy. Pod płaskim kątem promień idzie w warstwie dziesiątki kilometrów, więc śladowe krycie
+   * dawało szybę z ostrym brzegiem: gęstość rośnie od zera dopiero tam, gdzie warstwa już na pewno jest (`pusto` niżej).
+   */
+  const rzadkieChmury = c => zm('float', c.mul(P.krycie4).mul(smoothstep(0.022, 0.32, c.mul(P.krycie4))));
 
   /** Niższe piętra. Z daleka wystarcza górna granica, szum czytamy dopiero przy nich. */
   const nizszePietra = (h, dG, t, n1) => (s2, s3, drobne) => {
@@ -111,7 +121,7 @@ export function poleChmur({ P, u, okno, szum }) {
     const mgla = zm('float', m.mul(P.mglaGestosc).mul(ds));
     return { rozp: zm('vec3', P.rozpraszanie.mul(slup).add(mgla)), poch: zm('vec3', P.pochlanianie.mul(slup)), mgla };
   }
-  return { szum, naOsie, szumW, pietra, nizszePietra, drobneKleby, sloneczne, dzienGazu, wGlebi, gaz };
+  return { szum, naOsie, szumW, rzadkieChmury, pietra, nizszePietra, drobneKleby, sloneczne, dzienGazu, wGlebi, gaz };
 }
 
 /**
@@ -119,7 +129,7 @@ export function poleChmur({ P, u, okno, szum }) {
  * Zwraca { kolor vec3, T vec3 } jako zmienne.
  */
 export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki = KROKI, naKroku = null, pikselKm }) {
-  const { naOsie, szumW, pietra, nizszePietra, drobneKleby, sloneczne, dzienGazu, wGlebi, gaz } = pola, { R } = u;
+  const { naOsie, szumW, rzadkieChmury, pietra, nizszePietra, drobneKleby, sloneczne, dzienGazu, wGlebi, gaz } = pola, { R } = u;
   const kolor = vec3(0).toVar(), T = vec3(1).toVar();
   const a = zm('float', u.oko.add(R)), b = zm('float', a.mul(kier.z)), dG = naOsie(kier), sG = naOsie(u.slonce);
   const c = h => u.oko.sub(h).mul(a.add(R).add(h));                  // a² − (R + h)², bez odejmowania wielkich liczb
@@ -148,7 +158,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
     const Q = zm('vec3', u.Z.mul(a).add(dG.mul(t))), czytaj = okno.odczyt(Q);
     const K = czytaj(okno.barwa), C = czytaj(okno.cechy), n1 = zm('vec4', szumW(0, dG, t));
     // Kłęby liczymy dopiero, gdy promień jest przy którymś wierzchu.
-    const wstep = pietra(K, C, h, n1, float(0), nizszePietra(h, dG, t, n1));
+    const wstep = pietra(K, C, h, n1, float(0), nizszePietra(h, dG, t, n1), t);
     const s0 = zm('float', min(min(wstep.s1, wstep.s4), min(wstep.s2, wstep.s3))), zapas = zm('float', P.kleby.y.mul(2.4).add(0.6));
     const s = zm('float', s0.sub(zapas)), ds = float(0).toVar(), ro = float(0).toVar(), ktore = float(1).toVar(), wglab = float(0).toVar(), zbite = float(0).toVar(), muska = float(0).toVar();
     const spod = zm('float', wstep.spod), wierzch = zm('float', wstep.wierzch), kryte = zm('float', wstep.kryte), dr = float(0).toVar();
@@ -157,7 +167,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
       etap.assign(0); mA.assign(s0); tA.assign(t);
     }).Else(() => {
       dr.assign(drobneKleby(dG, t));
-      const f = pietra(K, C, h, n1, dr, nizszePietra(h, dG, t, n1));
+      const f = pietra(K, C, h, n1, dr, nizszePietra(h, dG, t, n1), t);
       const m = zm('float', min(min(f.s1, f.s4), min(f.s2, f.s3)));
       ktore.assign(select(f.s1.lessThanEqual(m), float(1), select(f.s2.lessThanEqual(m), float(2), select(f.s3.lessThanEqual(m), float(3), float(4)))));
       spod.assign(f.spod); wierzch.assign(f.wierzch); kryte.assign(f.kryte);
@@ -172,7 +182,8 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
         // idzie schodkami wielkości piksela marszu. Na bliskich zboczach robiło to jasne kropki.
         const plasko = odw(smoothstep(0.05, 0.14, b.add(t).div(a).abs())).mul(smoothstep(220, 420, t));
         const c = zm('float', odw(m.div(max(t.mul(pikselKm), 0.001))).clamp(0, 1).mul(plasko));
-        muska.assign(max(c.sub(brzeg), 0).div(max(odw(brzeg), 0.001))); brzeg.assign(max(brzeg, c));
+        // Wysoka chmura jest przy brzegu przezroczysta, więc muśnięcie daje jej barwę tylko w miarę krycia.
+        muska.assign(max(c.sub(brzeg), 0).div(max(odw(brzeg), 0.001)).mul(select(ktore.greaterThan(3.5), rzadkieChmury(C.b), float(1)))); brzeg.assign(max(brzeg, c));
         wglab.assign(0.8);
       }).ElseIf(etap.lessThan(0.5), () => {
         // Pierwsza próbka w środku: cofnięcie na powierzchnię. Dalsze kroki liczą się od niej, więc głębokość próbek nie zależy
@@ -184,7 +195,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
         szukaj();
       }).Else(() => {
         etap.assign(2);
-        const gest = select(ktore.lessThan(1.5), P.gestosc, select(ktore.lessThan(2.5), P.gestosc2, select(ktore.lessThan(3.5), P.gestosc3, P.gestosc4.mul(C.b))));
+        const rzadkie = rzadkieChmury(C.b), gest = select(ktore.lessThan(1.5), P.gestosc, select(ktore.lessThan(2.5), P.gestosc2, select(ktore.lessThan(3.5), P.gestosc3, P.gestosc4.mul(rzadkie))));
         const wzor = zm('float', clamp(n1.r.mul(2.1).add(dr.mul(0.5)).sub(0.25), mix(0.05, 0.6, smoothstep(60, 260, t)), 1.7)), wsrodku = smoothstep(2.5, 11, m.negate());
         ro.assign(gest.mul(smoothstep(0, krokWew.add(0.9), m.negate())).mul(mix(1, wzor, wsrodku)));
         // We wnętrzu widać kłęby tylko dzięki temu, że w gęstszych miejscach jest ciemniej.
@@ -192,6 +203,8 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
         wglab.assign(max(m.negate(), 0));
         // Pierwszy kilometr drobno: tam powstaje cały rysunek światła.
         ds.assign(select(m.greaterThan(-1.2), krokWew, clamp(float(0.32).div(max(ro, 0.02)), krokWew, krokWew.mul(2.5).add(0.6))));
+        // Wysoka warstwa jest cienka i rzadka: krok to 1/16 jej grubości wzdłuż promienia, daleko 1/8.
+        If(ktore.greaterThan(3.5), () => { ds.assign(max(ds, min(P.wierzch4.sub(P.spod4).mul(mix(0.06, 0.125, smoothstep(120, 500, t))).div(max(b.add(t).div(a).abs(), 0.004)), t.mul(0.05).add(0.6)))); });
       });
     });
     ds.assign(min(ds, kres.sub(t)));
