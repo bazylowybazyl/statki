@@ -8,16 +8,17 @@ from drobne import *
 from wymiary import L, PER, W
 
 K = S.K
-DL = (560.0, 500.0, 440.0, 400.0)        # jak daleko wzdłuż kanału sięga zawinięcie: poziomy 1–3 i gzyms
+DL = (930.0, 860.0, 790.0, 740.0)        # jak daleko wzdłuż kanału sięga zawinięcie: poziomy 1–3 i gzyms
 TYL = 1552.0                             # za licem kadłuba (1540)
 POL = L / 2
+RABATY = [(-POL + 26 + i * L / 8, -POL + 92 + i * L / 8) for i in range(8)]
 
 
 def zegnij(b, od, dl, g0, zostaw=0.0):
-    """Zawija wszystko od wpisu `od`: x ∈ [0, L/2] → ćwiartka elipsy od lica g0 do ściany TYL. Głębokość od lica zostaje w metrach."""
+    """Zawija wszystko od wpisu `od`: x ∈ [−L/2, L/2] → ćwiartka elipsy od lica g0 do ściany TYL. Głębokość od lica zostaje w metrach."""
     ag = TYL - g0
     for i in range(od, len(b.p)):
-        P, N = b.p[i], b.n[i]; t = np.clip(P[..., 0] / POL, 0, 1) * PI / 2; d = P[..., 1] - g0; sx, sg = dl * np.sin(t), -ag * np.cos(t); ro = np.hypot(sx, sg); f = np.maximum(1 - d / ro, .02)
+        P, N = b.p[i], b.n[i]; t = np.clip((P[..., 0] + POL) / L, 0, 1) * PI / 2; d = P[..., 1] - g0; sx, sg = dl * np.sin(t), -ag * np.cos(t); ro = np.hypot(sx, sg); f = np.maximum(1 - d / ro, .02)
         Q = np.stack([sx * f, TYL + sg * f, P[..., 2]], -1)
         # normalna: baza styczna do elipsy zamiast osi x i g
         tx, tg = dl * np.cos(t), ag * np.sin(t); q = np.hypot(tx, tg) + 1e-9; tx, tg = tx / q, tg / q; M = np.stack([N[..., 0] * tx - N[..., 1] * tg, N[..., 0] * tg + N[..., 1] * tx, N[..., 2]], -1)
@@ -25,27 +26,28 @@ def zegnij(b, od, dl, g0, zostaw=0.0):
 
 
 def koniec(detal=2):
-    b = Bufor(); stary, dz = list(S.ZAKRES), S.DZIEL[0]; S.ZAKRES[:] = [0.0, POL]; S.DZIEL[0] = 14 if detal > 1 else 8
+    b = Bufor(); stary, dz = list(S.ZAKRES), S.DZIEL[0]; S.DZIEL[0] = 24 if detal > 1 else 12
     try:
         od = 0; S.cokol(b, detal); zegnij(b, od, DL[0] + 14, 1132.0)
         for i in range(3):
             g, z = K[i].lico, K[i].z; od = len(b.p); szer = K[i].slupy - g
             S.poklad(b, i, pasy=[('chodnik', g + 2.2, g + szer + 96)], detal=False); S.arkada(b, i, detal); sciana_w_glebi(b, i)
             h = z + PER; q = [(g + 12, h), (g + 12, h + 1.6), (g + 13, h + 1.6), (g + 13, h + 1.2), (g + 40, h + 1.2), (g + 40, h + 1.6), (g + 41, h + 1.6), (g + 41, h)]
-            for a, c in ((26, 92), (144, 210), (262, 328), (380, 446)): S.prof(b, q, [KAMIEN_J, KAMIEN_J, KAMIEN_J, ZIELEN_J, KAMIEN_J, KAMIEN_J, KAMIEN_J], a, c)
+            for a, c in RABATY: S.prof(b, q, [KAMIEN_J, KAMIEN_J, KAMIEN_J, ZIELEN_J, KAMIEN_J, KAMIEN_J, KAMIEN_J], a, c)
             zegnij(b, od, DL[i], g)
             if detal:                                                          # drzewa i latarnie po zgięciu, żeby zostały proste
                 r = np.random.default_rng(i)
-                for a, c in ((26, 92), (144, 210), (262, 328), (380, 446)):
+                for a, c in RABATY:
                     for x in np.linspace(a + 8, c - 8, 4): miejsce(b, x, r.uniform(20, 32), DL[i], g, h + 1.2, lambda q, i=i, x=x: b.wstaw(donica(4.2, 12.5, int(x) % 3), [(*q[:2], q[2] - 1.2)]))
                     miejsce(b, (a + c) / 2 + 59, 26, DL[i], g, h, lambda q: b.wstaw(latarnia(13, 4), [tuple(q)]))
         od = len(b.p); S.gzyms(b, 'loggia', detal); S.prof(b, [(W.gzyms.lico - 22, W.gzyms.z1), (1610, W.gzyms.z1)], POSADZKA); zegnij(b, od, DL[3], W.gzyms.lico - 24)
     finally: S.ZAKRES[:] = stary; S.DZIEL[0] = dz
+    S.dno(b, 0, L, detal)
     return b
 
 
 def miejsce(b, x, d, dl, g0, z, f):
-    t = x / POL * PI / 2; ag = TYL - g0; sx, sg = dl * np.sin(t), -ag * np.cos(t); k = 1 - d / np.hypot(sx, sg)
+    t = (x + POL) / L * PI / 2; ag = TYL - g0; sx, sg = dl * np.sin(t), -ag * np.cos(t); k = 1 - d / np.hypot(sx, sg)
     if k > .1 and TYL + sg * k < 1536: f((sx * k, TYL + sg * k, z))
 
 

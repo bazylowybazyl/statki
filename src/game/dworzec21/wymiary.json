@@ -21,5 +21,5 @@
   "hala": { "g0": 1500, "g1": 2380, "z": -700, "wezglowie": -632, "strzalka": 372, "zebro": 118.2475, "tory": [1562, 1668, 1774, 1880, 1986, 2092, 2198, 2304], "perony": [1615, 1827, 2039, 2251] },
   "taras": { "g0": 1430, "z0": -700, "g1": 2160, "z1": -419, "ekspresG": 2007, "ekspresZ": -370 },
   "molo": { "g0": 2440, "g1": 5400, "z": -700, "rozstaw": 472.99 },
-  "pociag": { "wagon": 84, "szerokosc": 16, "wysokosc": 19.5, "czlo": 96, "wagonow": 11 }
+  "pociag": { "wagon": 96, "szerokosc": 18.6, "wysokosc": 25, "czlo": 116, "wagonow": 10 }
 }

@@ -204,8 +204,23 @@ def loggia(b, g, e0, e1, detal=2):
     if detal > 1: b.skrzynie(np.column_stack([x, 0 * x + g - 1.2, 0 * x + e0 + 30]), (1.6, 2.4, 52), LAMPA, 'z- z+ g+')
 
 
+def dno(b, x0=None, x1=None, detal=2):
+    """Płyta dna kanału od osi do ściany: grafitowe pola jak na sąsiednich przęsłach, turkusowe linie prowadzące i znaki toru lotu."""
+    x0, x1 = -P2 if x0 is None else x0, P2 if x1 is None else x1; z = -2620.0; q = lambda a, c, g0, g1, zz, m: b.kw([[(a, g0, zz), (c, g0, zz), (c, g1, zz), (a, g1, zz)]], m); n = round((x1 - x0) / (L / 2)); w = (x1 - x0) / n
+    if not detal: q(x0, x1, 0, 1186, z, TOROWISKO); q(x0, x1, 700, 1100, z + 1.5, GRAFIT); q(x0, x1, 1108, 1114, z + 3, CYJAN); return
+    q(x0, x1, 0, 1186, z - 6, GRANAT); pola = ((8, 388, TOROWISKO), (398, 648, TOROWISKO), (658, 1110, GRAFIT), (1120, 1186, COKOL))
+    for i in range(n):
+        for j, (a, c, m) in enumerate(pola): q(x0 + i * w + 4, x0 + (i + 1) * w - 4, a, c, z, m if (i + j) % 3 else TOROWISKO)
+        for k in range(4 if detal > 1 else 2):
+            d = w / (4 if detal > 1 else 2); u = x0 + i * w + (k + .5) * d; q(u - d * .28, u + d * .28, 1112, 1117, z + 1.4, CYJAN)
+            if k % 2 == 0: q(u - 11, u + 11, 520, 531, z + 1.4, LAMPA)
+        if detal > 1:
+            for k in range(6): q(x0 + (i + (k + .5) / 6) * w - 9, x0 + (i + (k + .5) / 6) * w + 9, 391, 395, z + 1, STAL)
+            q(x0 + (i + .5) * w - 95, x0 + (i + .5) * w + 95, 868, 880, z + 1.2, TOROWISKO)
+
+
 def sciana(odmiana='ekran', detal=2):
-    b = Bufor(); cokol(b, detal)
+    b = Bufor(); cokol(b, detal); dno(b, detal=detal)
     for i in range(3): poklad(b, i, detal=detal > 1); arkada(b, i, detal); wnetrze(b, i, detal)
     gzyms(b, odmiana, detal); return b
 

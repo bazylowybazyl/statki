@@ -16,15 +16,15 @@ def bufor(f):
 @bufor
 def latarnia(b, h=13.0, ramion=4):
     """Kandelabr peronowy: mosiężny trzon na kamiennej stopie, korona kul."""
-    b.toczenie((0, 0, 0), [(1.5, 0), (1.5, .9), (.9, 1.5)], KAMIEN_J, 8, gladko=False)
-    b.toczenie((0, 0, 0), [(.62, 1.4), (.34, 2.6), (.26, h * .55), (.42, h * .57), (.24, h * .60), (.20, h)], MOSIADZ, 8)
+    b.toczenie((0, 0, 0), [(1.5, 0), (1.5, .9), (.9, 1.5)], KAMIEN_J, 6, gladko=False)
+    b.toczenie((0, 0, 0), [(.62, 1.4), (.30, 2.6), (.24, h * .55), (.42, h * .57), (.20, h * .60), (.20, h)], MOSIADZ, 5)
     for i in range(ramion):
         a = i * 2 * PI / ramion; c, s = np.cos(a), np.sin(a)
         b.lamana([(0, 0, h - 2.4), (c * 1.5, s * 1.5, h - 2.9), (c * 2.5, s * 2.5, h - 2.0)], .22, .22, MOSIADZ); kula(b, c * 2.5, s * 2.5, h - 1.0, 1.0, LAMPA)
     kula(b, 0, 0, h + 1.2, 1.35, LAMPA)
 
 
-def kula(b, x, g, z, r, m, n=8, k=5):
+def kula(b, x, g, z, r, m, n=6, k=4):
     t = np.linspace(-PI / 2, PI / 2, k + 1); b.toczenie((x, g, z), np.column_stack([np.maximum(r * np.cos(t), 1e-4), r * np.sin(t)]), m, n)
 
 
@@ -34,13 +34,21 @@ def lawka(b, l=9.0):
     b.skrzynie([(x, 0, 0) for x in np.linspace(-l / 2 + .5, l / 2 - .5, 4)], (.22, .56, .42), MOSIADZ, 'z- z+')
 
 
+GATUNKI = dict(platan=.40, lipa=.30, brzoza=.205, topola=.108, cyprys=.079, pinia=.42, wisnia=.457, kwitnace=.378, palma=.27, daktylowiec=.41, krzew=.68, dab=.445, bananowiec=.63, paproc=.8)      # promień korony drzewa o wysokości 1 (atlas: tor21/koncepcje/trasa/zielen.py)
+_OSMIO = np.array([(1, 0, 0), (0, 1, 0), (-1, 0, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float)
+
+
+def drzewo(b, x, g, z, h, gatunek='lipa', r=None):
+    """Miejsce prawdziwego drzewa (atlas toru) i jego bryła zastępcza: ośmiościan korony i pień."""
+    r = GATUNKI[gatunek] * h if r is None else r; b.drzewa.append((x, g, z, h, r, gatunek)); pien = h * (.30 if gatunek not in ('krzew', 'cyprys') else .04); V = _OSMIO * A(r, r, (h - pien) / 2) + A(x, g, z + pien + (h - pien) / 2); m = KORONA_K if gatunek in ('wisnia', 'kwitnace') else (KORONA, KORONA_J)[int(abs(x * 7 + g * 3)) % 2]
+    b.tr([V[[i, (i + 1) % 4, 4]] for i in range(4)] + [V[[(i + 1) % 4, i, 5]] for i in range(4)], m); w = h * .022 + .1
+    if pien > 1: b.skrzynie((x, g, z), (w, w, pien * 1.3), KORONA, 'z- z+')
+
+
 @bufor
 def donica(b, r=2.6, h=7.5, ziarno=0):
-    """Drzewo w kamiennej donicy; koronę zastępuje w grze obrazek drzewa, bryła zostaje z daleka."""
-    b.toczenie((0, 0, 0), [(r, 0), (r * 1.12, 1.1), (r * 1.12, 1.4), (r * .92, 1.4), (r * .92, 1.15), (0, 1.15)], [KAMIEN_J, KAMIEN_J, MOSIADZ, KAMIEN_J, ZIELEN], 10, gladko=False)
-    b.toczenie((0, 0, 0), [(.22, 1.1), (.14, h * .5)], DREWNO, 5); g = np.random.default_rng(ziarno)
-    for i in range(5):
-        a = i * 2.4; q = r * .55 * (i > 0); kula(b, q * np.cos(a), q * np.sin(a), h * (.56 + .1 * i) , r * g.uniform(.62, .86), (ZIELEN, ZIELEN_J)[i % 2], 6, 4)
+    """Drzewo w kamiennej donicy."""
+    b.toczenie((0, 0, 0), [(r, 0), (r * 1.12, 1.1), (r * 1.12, 1.4), (r * .92, 1.4), (r * .92, 1.15), (0, 1.15)], [KAMIEN_J, KAMIEN_J, MOSIADZ, KAMIEN_J, ZIELEN], 10, gladko=False); drzewo(b, 0, 0, 1.1, h - 1.1, ('lipa', 'kwitnace', 'platan')[ziarno % 3])
 
 
 @bufor
@@ -59,7 +67,7 @@ def schody_ruchome(b, x0, x1, g, z0, z1, szer=5.2, biegi=2, wsporniki=True):
     ile = biegi + 1; bok = (np.arange(ile) - biegi / 2) * szer
     dol = lambda dg, dz: [A(x0 - s * 4, g + dg, z0 + dz), A(x0, g + dg, z0 + dz), A(x1, g + dg, z1 + dz), A(x1 + s * 4, g + dg, z1 + dz)]
     for i in range(biegi):                                                     # taśma: stopnie jako ząbkowany pas co 0,9 m wysokości
-        n = max(4, int((z1 - z0) / 1.8)); xx = np.linspace(x0, x1, n + 1); zz = np.linspace(z0, z1, n + 1); P = []
+        n = max(4, int((z1 - z0) / 2.6)); xx = np.linspace(x0, x1, n + 1); zz = np.linspace(z0, z1, n + 1); P = []
         for j in range(n): P += [(xx[j], zz[j]), (xx[j + 1], zz[j] + .02)]
         P.append((xx[-1], zz[-1])); P = np.array(P); q0, q1 = g + bok[i] + .55, g + bok[i + 1] - .55
         S = np.stack([np.column_stack([P[:, 0], 0 * P[:, 0] + q, P[:, 1] + .12]) for q in ((q0, q1) if s > 0 else (q1, q0))], 1); b.siec(S, np.where(np.arange(2 * n) % 2, STAL, GRAFIT)[:, None])

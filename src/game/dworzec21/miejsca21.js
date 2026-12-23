@@ -24,9 +24,9 @@ export const DWORCE_21 = Object.freeze([
     opis: 'Naprzeciw bramy G0001: pierwsze, co widać po wlocie z kosmosu. Załogi stoczni R01 i huty H02.' },
   { id: 'PN', nazwa: 'PALMA NOVA', skrot: 'PALMA NOVA', rodzaj: 'sciana', styl: 'perla', przesla: [991, 998], brzegi: [-1], wezel: 'tor',
     opis: 'Dworzec miasta rozrywki nad nawą tunelu, w której hamują platformy toru szybkiego ruchu. Dalej w kierunku lotu zaczyna się laguna.' },
-  { id: 'TN-M1', nazwa: 'TERRA NOVA MIASTO', skrot: 'MIASTO', rodzaj: 'miejski', styl: 'tn', przy: 'TN-C', przystanek: 12, wezel: null,
+  { id: 'TN-M1', nazwa: 'TERRA NOVA MIASTO', skrot: 'MIASTO', rodzaj: 'miejski', styl: 'tn', przy: 'TN-C', przystanek: 9, wezel: null,
     opis: 'W środku miasta mieszkalnego, na linii ekspresu, w miejscu zwykłego przystanku.' },
-  { id: 'PN-M1', nazwa: 'PALMA NOVA WZGÓRZA', skrot: 'WZGÓRZA', rodzaj: 'miejski', styl: 'perla', przy: 'PN', przystanek: 12, wezel: null,
+  { id: 'PN-M1', nazwa: 'PALMA NOVA WZGÓRZA', skrot: 'WZGÓRZA', rodzaj: 'miejski', styl: 'perla', przy: 'PN', przystanek: 9, wezel: null,
     opis: 'Górny dworzec miasta rozrywki, nad zielonymi wzgórzami.' }
 ]);
 

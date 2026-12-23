@@ -27,16 +27,23 @@ BARWY = [
     ('WODA', (.020, .33, .37), 0.0),
     ('CZERWIEN', (1.0, .060, .025), .81),        # światła końca toru
     ('TABLICA', (.008, .018, .034), 0.0),        # podkład tablic odjazdów i ekranów, treść daje osobna siatka
-    ('TARCZA', (1.0, .86, .62), .89),            # tarcze zegarów w podglądzie Blendera; w grze zegar rysuje shader
+    ('TARCZA', (.92, .80, .58), .61),            # tarcze zegarów w podglądzie Blendera; w grze zegar rysuje shader
     ('BIEL', (.80, .785, .745), 0.0),            # lakier pociągów
     ('SZYBA_P', (.012, .020, .030), .47),        # szyby pociągów
     ('MUSZLA', (.78, .745, .690), 0.0),          # biel miasta rozrywki
     ('MACICA', (.70, .72, .74), 0.0),
     ('KORAL', (1.0, .30, .20), .81),
     ('SKORA', (.42, .24, .15), 0.0),
+    ('KORONA', (.060, .135, .035), 0.0),         # korony drzew z brył: w grze tylko z daleka, z bliska stoi obrazek drzewa z atlasu
+    ('KORONA_J', (.115, .200, .055), 0.0),
+    ('KORONA_K', (.62, .30, .34), 0.0),          # drzewa kwitnące
+    ('OKNO_D', (.46, .235, .090), 0.0),          # witraż z daleka: ciepłe szkło uśrednione ze szprosami
+    ('OKNO_C', (.115, .075, .045), 0.0),
+    ('DACH_D', (.235, .215, .165), 0.0),         # szklane sklepienie z daleka: szkło, szprosy i oświetlone perony razem
 ]
 NUMER = {n: i for i, (n, _, _) in enumerate(BARWY)}
 globals().update(NUMER)
+KORONY = (KORONA, KORONA_J, KORONA_K)      # noqa: F821
 SZKLA = (SZYBA, GALERIA)          # noqa: F821 — przezroczyste arkusze: osobny rysunek w grze
 
 

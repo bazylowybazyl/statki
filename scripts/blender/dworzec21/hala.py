@@ -28,15 +28,15 @@ def sklepienie(b, x0, x1, detal=2, szyby=True):
     n = 40 if detal > 1 else 20 if detal else 12; t = np.linspace(0, PI, n + 1)
     if szyby:
         p = luk(t); b.siec(np.stack([np.column_stack([np.full(n + 1, u), p]) for u in (x0, x1)], 1)[::-1], SZYBA, True)
-    z = np.arange(np.ceil((x0 + .5) / H.zebro) * H.zebro, x1 - .5, H.zebro) if False else np.array([(i - 3.5) * H.zebro for i in range(8)]); z = z[(z > x0) & (z < x1)]
-    for x in z: zebro(b, x, 9.0, 13.0, 5.0, KAMIEN_J, MOSIADZ, n)
+    z = np.array([(i - 3.5) * H.zebro for i in range(8)]); z = z[(z > x0) & (z < x1)]
+    for x in z: zebro(b, x, 9.0, 13.0, 4.0, KAMIEN_J, KAMIEN_J, n); zebro(b, x, 3.4, 2.4, 6.2, MOSIADZ, MOSIADZ, n, False)
     if detal > 0:
-        co = H.zebro / (5 if detal > 1 else 2); s = np.arange(np.ceil(x0 / co - 1e-6), np.floor(x1 / co + 1e-6) + 1) * co + (0 if detal > 1 else 0); s = [x for x in s if np.abs(z - x).min(initial=1e9) > 6 and x0 < x < x1]
-        for x in s: zebro(b, x, 1.5, 3.2, 1.0, MOSIADZ, MOSIADZ, n, False)
-    k = np.linspace(0, PI, (21 if detal > 1 else 11) if detal else 7)[1:-1]
+        co = H.zebro / (3 if detal > 1 else 2); s = np.arange(np.ceil(x0 / co - 1e-6), np.floor(x1 / co + 1e-6) + 1) * co + (co / 2 if detal > 1 else 0); s = [x for x in s if np.abs(z - x).min(initial=1e9) > 6 and x0 < x < x1]
+        for x in s: zebro(b, x, 1.3, 3.0, .9, MOSIADZ_C, MOSIADZ_C, n, False)
+    k = np.linspace(0, PI, (15 if detal > 1 else 9) if detal else 7)[1:-1]
     for q in k:
         a, c = luk(np.array([q]), 1.6)[0], luk(np.array([q]), -1.6)[0]; d = a - c; d = d / np.linalg.norm(d); u = A(-d[1], d[0]) * (1.6 if abs(q - PI / 2) > .1 else 5.0)
-        b.profil([a - u, a + u, c + u, c - u], x0, x1, KAMIEN_J if abs(q - PI / 2) < .1 else MOSIADZ, czapki=False)
+        b.profil([a - u, a + u, c + u, c - u], x0, x1, KAMIEN_J if abs(q - PI / 2) < .1 else MOSIADZ_C, czapki=False)
 
 
 def podloga(b, x0=-P2, x1=P2, detal=2):
@@ -45,8 +45,7 @@ def podloga(b, x0=-P2, x1=P2, detal=2):
     for i in range(4):
         a, c = H.tory[2 * i], H.tory[2 * i + 1]; r += [('peron' if i else 'peron', g, a - 12), ('tor', a - 12, a + 12), ('peron', a + 12, c - 12), ('tor', c - 12, c + 12)]; g = c + 12
     r.append(('peron', g, H.g1))
-    from sciana import poklad
-    poklad(b, 2, x0, x1, [(q, a + 0.0, c + 0.0) for q, a, c in r], detal=False, lico=False) if False else tory_i_perony(b, r, z, x0, x1)
+    tory_i_perony(b, r, z, x0, x1, detal)
     for s, g in ((-1, H.g0), (1, H.g1)):                                       # wezgłowia: ściana z łukami od kanału i od mola
         y = lambda d: g + s * d
         p = [(y(-16), h), (y(-16), H.wezglowie - 4), (y(-10), H.wezglowie), (y(14), H.wezglowie), (y(20), H.wezglowie - 6), (y(20), z - 4)]
@@ -58,8 +57,19 @@ def podloga(b, x0=-P2, x1=P2, detal=2):
             if s < 0: b.skrzynie(np.column_stack([u, 0 * u + y(20) - 2, 0 * u + z]), (5, 4, H.wezglowie - 6 - z), KAMIEN_J, 'z- g+')
 
 
-def tory_i_perony(b, pasy, z, x0, x1):
+Z_MEBLAMI = [True]                         # w grze wyposażenie peronów jest osobną częścią (`meble`): widać je krócej niż halę
+
+
+def meble(detal=2):
+    b = Bufor(); h = H.z + PER; [wyspy(b, (H.tory[2 * i] + H.tory[2 * i + 1]) / 2, h, -P2, P2, detal) for i in range(4)]; return b
+
+
+def tory_i_perony(b, pasy, z, x0, x1, detal=2):
     h = z + PER
+    for r, a, c in pasy:
+        if r == 'peron' and c - a > 50:                                          # oś peronu: ciemny marmur, na nim rząd kul światła
+            m = (a + c) / 2; b.profil([(m - 3, h + .02), (m + 3, h + .02)], x0, x1, POSADZKA_C, zamkniety=False)
+            if Z_MEBLAMI[0]: wyspy(b, m, h, x0, x1, detal)
     for r, a, c in pasy:
         if r == 'peron': b.profil([(a, h), (c, h)], x0, x1, POSADZKA, zamkniety=False); continue
         m = (a + c) / 2; b.profil([(a, h), (a, z), (c, z), (c, h)], x0, x1, [KAMIEN_C, TOROWISKO, KAMIEN_C], zamkniety=False)
@@ -70,10 +80,52 @@ def tory_i_perony(b, pasy, z, x0, x1):
             p = sorted((q + d * 1.0, q + d * 2.8)); b.profil([(p[0], h + .02), (p[1], h + .02)], x0, x1, POSADZKA_C, zamkniety=False)
 
 
+def wyspy(b, m, h, x0, x1, detal):
+    """Środek szerokiego peronu: na zmianę ogród z ławą, zejście na niższe poziomy pod szklanym daszkiem i pawilon; między nimi kandelabry."""
+    co = 118.2475; nr = int(m)
+    for i in range(8):
+        x = (i - 3.5) * co
+        if not x0 < x < x1: continue
+        typ = (i * 3 + nr // 100) % 4
+        if abs(x) < 40 and typ == 2: typ = 0
+        if typ in (0, 3):                                                      # ogród: kamienna misa z drzewami i ławą dookoła
+            a, d = (27, 9) if typ == 0 else (17, 13); o = [(x + a * np.cos(t), m + d * np.sin(t)) for t in np.linspace(0, 2 * PI, (20 if detal > 1 else 10) + 1)[:-1]]; w = lambda k: [(x + (u - x) * k, m + (v - m) * k) for u, v in o]
+            b.slup([(w(1.06), h), (w(1.06), h + .5), (w(.98), h + .5), (w(.98), h + 1.3), (w(.94), h + 1.3), (w(.94), h + 1.0)], [DREWNO, DREWNO, KAMIEN_J, KAMIEN_J, KAMIEN_J], dol=False, gora=False); b.wielokat([(*q, h + 1.0) for q in w(.94)], ZIELEN)
+            for k in range(7 if detal > 1 else 3): t = k * 2.4; r = np.sqrt((k + .4) / 7.5); drzewo(b, x + a * .82 * r * np.cos(t), m + d * .78 * r * np.sin(t), h + 1, 11 + 5 * ((k * 7 + i) % 4) / 3, ('palma', 'daktylowiec', 'palma', 'platan', 'krzew', 'bananowiec', 'palma')[k])
+        elif typ == 1:                                                         # zejście: schody w dół w kamiennej ramie, daszek jak muszla nad wejściem
+            b.pudlo(x - 25, x + 25, m - 7.6, m - 6.6, h, h + 1.2, KAMIEN_J, 'z-'); b.pudlo(x - 25, x + 25, m + 6.6, m + 7.6, h, h + 1.2, KAMIEN_J, 'z-'); b.kw([[(x - 25, m - 6.6, h + .04), (x + 25, m - 6.6, h + .04), (x + 25, m + 6.6, h + .04), (x - 25, m + 6.6, h + .04)]], GRAFIT)
+            for s in (-1, 1): b.kw([[(x + s * 23, m - 6, h + .08), (x + s * 23, m + 6, h + .08), (x + s * 3, m + 6, h + .08), (x + s * 3, m - 6, h + .08)][:: -1 if s > 0 else 1][::-1]], CIEPLE)
+            n = 12 if detal > 1 else 5; t = np.linspace(0, PI, n + 1); P = np.stack([np.stack([0 * t + u, m - 8.6 * np.cos(t), h + 3.6 + 6.2 * np.sin(t)], 1) for u in (x - 27, x + 27)], 1); b.siec(P[::-1], SZYBA if detal > 1 else SZKLO_M, True)
+            for u in np.linspace(x - 26, x + 26, 7 if detal > 1 else 2): b.lamana(np.concatenate([[(u, m - 8.7, h)], np.stack([0 * t + u, m - 8.7 * np.cos(t), h + 3.7 + 6.2 * np.sin(t)], 1), [(u, m + 8.7, h)]]), .8, .7, MOSIADZ, gora=(1, 0, 0))
+        else: b.wstaw(pawilon(detal), [(x, m, h)])
+    if detal:
+        for x in np.arange(np.ceil((x0 + 1) / 59.12) * 59.12, x1 - 1, 59.12):
+            for s in (-1, 1): b.wstaw(kandelabr(detal), [(x, m + s * 27, h)])
+
+
+@bufor
+def kandelabr(b, detal=2):
+    """Wysoki kandelabr hali: kanelowany trzon, trzy ramiona i kula na szczycie."""
+    n = 6 if detal > 1 else 4; b.toczenie((0, 0, 0), [(1.7, 0), (1.7, 1.0), (.62, 2.4), (.40, 14.8), (.26, 19)] if detal > 1 else [(1.3, 0), (.4, 2.4), (.3, 19)], [KAMIEN_J, KAMIEN_J, MOSIADZ, MOSIADZ] if detal > 1 else MOSIADZ, n)
+    for i in range(3 if detal > 1 else 0): a = i * 2.094; c, d = np.cos(a), np.sin(a); b.lamana([(0, 0, 14.8), (c * 2.2, d * 2.2, 14.2), (c * 3.4, d * 3.4, 15.8)], .3, .3, MOSIADZ); kula(b, c * 3.4, d * 3.4, 17.0, 1.25, LAMPA, 6, 3)
+    kula(b, 0, 0, 20.6, 1.9 if detal > 1 else 2.6, LAMPA, 8 if detal > 1 else 4, 4 if detal > 1 else 2)
+
+
+@bufor
+def pawilon(b, detal=2):
+    """Pawilon na peronie: kawiarnia i kasy w szkle, wygięty dach z granatowym otokiem, zegar i napis."""
+    l, d, n = 22.0, 8.0, 14 if detal > 1 else 6; t = np.linspace(0, 2 * PI, 2 * n + 1)[:-1]; o = lambda k, e=0: [(k * (l + e) * np.sign(np.cos(q)) * abs(np.cos(q)) ** .55, k * (d + e) * np.sign(np.sin(q)) * abs(np.sin(q)) ** .75) for q in t]
+    b.slup([(o(1.0), 0), (o(1.0), .9)], GRANAT, dol=False, gora=False); b.slup([(o(.985), .9), (o(.985), 6.0)], CIEPLE, dol=False, gora=False); b.slup([(o(1.0, 1.6), 6.0), (o(1.0, 2.4), 6.6), (o(1.0, 2.4), 7.6), (o(1.0, 1.4), 8.2), (o(.6, 1.4), 9.4)], [KAMIEN_J, GRANAT, KAMIEN_J, KAMIEN_J]); b.slup([(o(1.0, 2.5), 6.75), (o(1.0, 2.5), 7.1)], LAMPA, dol=False, gora=False)
+    if detal > 1:
+        P = np.array(o(1.0)); b.skrzynie(np.column_stack([P, np.full(len(P), .9)]), (.34, .34, 5.1), MOSIADZ, 'z- z+'); b.wstaw(zegar_peronowy(2.6, 14), [(0, 0, 0)])
+        for s in (-1, 1):
+            for x in (-14, -5, 5, 14): b.toczenie((x, s * 13.5, 0), [(.9, 0), (.12, .1), (.12, 1.05), (1.0, 1.05), (1.0, 1.15), (0, 1.15)], MOSIADZ, 8); b.toczenie((x, s * 13.5, 0), [(.06, 1.1), (.06, 3.0), (2.4, 2.9), (0, 3.7)], (MOSIADZ, KAMIEN_J, GRANAT), 8)
+
+
 def kladka(b, x, detal=2):
     """Poprzeczna galeria nad torami (66 m nad peronem): ruchomy chodnik, tablice na całą szerokość, schody na każdy peron."""
     z = H.z + 46; g0, g1 = H.g0 + 4, H.g1 - 4; w = 17.0
-    b.profil([(x - w, z - 7), (x + w, z - 7), (x + w, z), (x - w, z)], 0, 1, KAMIEN) if False else b.pudlo(x - w, x + w, g0, g1, z - 7, z, KAMIEN_J)
+    b.pudlo(x - w, x + w, g0, g1, z - 7, z, KAMIEN_J)
     b.kw([[(x - w + 1, g0, z + .05), (x + w - 1, g0, z + .05), (x + w - 1, g1, z + .05), (x - w + 1, g1, z + .05)]], POSADZKA)
     for s in (-1, 1):
         q = x + s * (w + .15); P = [(q, g0 + 14, z - 9.5), (q, g1 - 14, z - 9.5), (q, g1 - 14, z + 1.0), (q, g0 + 14, z + 1.0)]; b.kw([P if s > 0 else P[::-1]], TABLICA); b.pudlo(min(q, q - s * .8), max(q, q - s * .8), g0, g1, z + 1.0, z + 1.8, MOSIADZ); b.pudlo(min(q, q - s * .8), max(q, q - s * .8), g0, g1, z - 10.3, z - 9.5, MOSIADZ)

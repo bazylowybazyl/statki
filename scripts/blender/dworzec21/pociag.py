@@ -1,4 +1,4 @@
-# POCIĄG DALEKOBIEŻNY „RINGOWIEC”: człon czołowy i wagon środkowy. Oś jazdy +x, z = 0 na torowisku, trzy pokłady, lewitacja nad prowadnicą.
+# POCIĄG DALEKOBIEŻNY „RINGOWIEC”: człon czołowy i wagon środkowy. Oś jazdy +x, z = 0 na torowisku, cztery pokłady, lewitacja nad prowadnicą.
 import numpy as np
 from siatka import A, PI, Bufor
 from barwy import *
@@ -7,9 +7,10 @@ from wymiary import W
 Q = W.pociag
 SZ, WY = Q.szerokosc / 2, Q.wysokosc
 # przekrój prawej burty od spodu do kalenicy: (g / połowa szerokości, z / wysokość, materiał odcinka do następnego punktu)
-PRZEKROJ = [(.30, .085, GRAFIT), (.62, .070, GRAFIT), (.90, .085, GRAFIT), (.965, .135, CYJAN), (.975, .150, GRAFIT), (.990, .205, BIEL), (1.0, .262, SZYBA_P), (1.0, .278, CIEPLE), (1.0, .352, SZYBA_P), (1.0, .368, BIEL),
-            (1.0, .440, MOSIADZ), (1.0, .452, GRANAT), (.998, .486, SZYBA_P), (.996, .502, CIEPLE), (.988, .590, SZYBA_P), (.984, .606, GRANAT), (.978, .640, MOSIADZ), (.974, .652, BIEL), (.955, .715, SZYBA_P), (.945, .730, CIEPLE),
-            (.905, .795, SZYBA_P), (.890, .808, BIEL), (.800, .888, BIEL), (.620, .955, BIEL), (.360, .990, STAL), (.0, 1.0, STAL)]
+PRZEKROJ = [(.30, .070, GRAFIT), (.62, .056, GRAFIT), (.90, .070, GRAFIT), (.965, .110, CYJAN), (.975, .126, GRAFIT), (.990, .165, BIEL), (1.0, .205, SZYBA_P), (1.0, .216, CIEPLE), (1.0, .272, SZYBA_P), (1.0, .284, BIEL),
+            (1.0, .330, MOSIADZ), (1.0, .339, GRANAT), (1.0, .372, SZYBA_P), (1.0, .384, CIEPLE), (.998, .440, SZYBA_P), (.997, .452, GRANAT), (.996, .492, MOSIADZ), (.994, .501, BIEL), (.990, .545, SZYBA_P), (.988, .557, CIEPLE),
+            (.978, .615, SZYBA_P), (.975, .627, BIEL), (.955, .706, SZYBA_P), (.948, .718, CIEPLE), (.908, .782, SZYBA_P), (.896, .794, BIEL), (.872, .818, CYJAN), (.858, .832, GRANAT), (.800, .884, GRANAT), (.640, .947, GRANAT), (.520, .970, GRANAT), (.300, .993, GRANAT), (.0, 1.0, GRANAT)]
+POKLADY = ((.205, .284, 1.0), (.372, .452, .999), (.545, .627, .983), (.706, .794, .922))      # okna czterech pokładów: dół, góra, szerokość
 
 
 def pierscien(sg=1.0, sz=1.0, dz=0.0, kw=1.0):
@@ -44,23 +45,25 @@ def czola(b, l, r, ktore=(-1, 1)):
 
 def osprzet(b, x0, x1, detal):
     """Drzwi, słupki okien, listwa dachowa, klimatyzatory."""
-    n = max(1, round((x1 - x0) / 21)); xs = x0 + (np.arange(n) + .5) * (x1 - x0) / n
+    n = max(1, round((x1 - x0) / 24)); xs = x0 + (np.arange(n) + .5) * (x1 - x0) / n
     for s in (-1, 1):
         for x in xs:                                                           # drzwi dwóch pokładów z obwódką
-            for z0, z1, g in ((.150, .395, 1.0), (.470, .632, .996)):
+            for z0, z1, g in ((.135, .300, 1.0), (.345, .468, .999)):
                 a, c = sorted((x - 1.9, x + 1.9)); y = s * (SZ * g + .10); q = lambda e, m, d: b.kw([[(a - e, y + s * d, WY * z0 - e), (c + e, y + s * d, WY * z0 - e), (c + e, y + s * d, WY * z1 + e), (a - e, y + s * d, WY * z1 + e)][:: 1 if s < 0 else -1]], m)
                 q(.35, MOSIADZ, 0); q(0, BIEL, .05); b.kw([[(x - 1.3, y + s * .1, WY * (z0 + .45 * (z1 - z0))), (x + 1.3, y + s * .1, WY * (z0 + .45 * (z1 - z0))), (x + 1.3, y + s * .1, WY * z1 - .5), (x - 1.3, y + s * .1, WY * z1 - .5)][:: 1 if s < 0 else -1]], CIEPLE)
         if detal > 1:
             k = np.arange(x0 + 2.6, x1 - 1, 5.25)
-            for z0, z1, g in ((.262, .368, 1.0), (.486, .606, .993), (.715, .808, .925)):
+            for z0, z1, g in POKLADY:
                 y = s * SZ * g; p = np.column_stack([k, 0 * k + y, 0 * k + WY * z0]); e = p.copy(); e[:, 2] = WY * z1; d = 0.0 if g > .95 else -s * SZ * .055; e[:, 1] += d / 2; p[:, 1] -= d / 2; b.prety(p, e, .42, .34, BIEL, gora=(0, 1, 0))
-    if detal > 1:
-        x = np.linspace(x0 + 8, x1 - 8, 5); b.skrzynie(np.column_stack([x, 0 * x, 0 * x + WY * .985]), (7.5, 4.2, .9), STAL, 'z-'); b.skrzynie(np.column_stack([x, 0 * x, 0 * x + WY * .985 + .9]), (6.6, 3.2, .16), GRAFIT, 'z-')
+    n = max(2, round((x1 - x0) / 9.4)); x = x0 + (np.arange(n) + .5) * (x1 - x0) / n; w = (x1 - x0) / n * .40      # świetliki górnego pokładu: z kanału widać przede wszystkim dach
+    if detal > 1: b.skrzynie(np.column_stack([x, 0 * x, 0 * x + WY * .986]), (2 * w + 1.0, 6.4, .55), MOSIADZ, 'z-')
+    if detal > 1: b.kw(np.array([[-1, -2.6, 0], [1, -2.6, 0], [1, 2.6, 0], [-1, 2.6, 0]])[None] * A(w, 1, 1) + np.column_stack([x, 0 * x, 0 * x + WY * .986 + .6])[:, None], CIEPLE)
+    else: b.pudlo(x0 + 1.5, x1 - 1.5, -2.4, 2.4, WY * .986, WY * .986 + .55, CIEPLE, 'z- x- x+')
 
 
 def czlo(detal=2):
     """Człon czołowy, nos w +x: pokłady opadają w długi dziób z panoramiczną szybą."""
-    b = Bufor(); l = Q.czlo; x1 = l / 2; xs = -l / 2; r2 = pierscien(.93, .965, .35); r = pierscien(); nos = 44.0; k = 14 if detal > 1 else 7 if detal else 4
+    b = Bufor(); l = Q.czlo; x1 = l / 2; xs = -l / 2; r2 = pierscien(.93, .965, .35); r = pierscien(); nos = 54.0; k = 14 if detal > 1 else 7 if detal else 4
     t = np.linspace(0, 1, k + 1); u = np.sin(t * PI / 2); x = np.concatenate([[xs + .9, xs + 2.1], x1 - nos + nos * u])
 
     def f(i):
@@ -70,9 +73,9 @@ def czlo(detal=2):
     m = np.broadcast_to(barwy_przekroju(), (len(x) - 1, 2 * (len(PRZEKROJ) - 1))).copy(); n = len(PRZEKROJ) - 1; z = np.array([q[1] for q in PRZEKROJ[:-1]]); zz = np.concatenate([z, z[::-1]])
     for i in range(2, len(x) - 1):
         q = (u[i - 2] + u[min(i - 1, k)]) / 2
-        okno = (zz > .60) if q < .5 else (zz > .48); m[i] = np.where(zz > .15, BIEL, m[i]);
+        okno = (zz > .66) if q < .5 else (zz > .50); m[i] = np.where(zz > .126, np.where(zz > .815, GRANAT, BIEL), m[i])
         if .16 < q < .82: m[i] = np.where(okno & (zz < 2), SZYBA_P, m[i])
-        m[i] = np.where((zz > .40) & (zz < .478), GRANAT, m[i])
+        m[i] = np.where((zz > .338) & (zz < .49), GRANAT, m[i])
     kadlub(b, x, f, m); czola(b, l / 2 - .9, r2, (-1,)); c = f(len(x) - 1); P = np.column_stack([np.full(len(c), x[-1]), c]); s = P.mean(0); b.tr(np.stack([np.broadcast_to(s, P.shape), P, np.roll(P, -1, 0)], 1), BIEL)
     for s in (-1, 1):                                                          # reflektory: dwie wąskie listwy na nosie
         for q, w in ((.80, .46), (.88, .33)): b.pudlo(x1 - nos + nos * q - 1.6, x1 - nos + nos * q + 1.2, s * SZ * w - 1.3, s * SZ * w + 1.3, WY * .235 - 1.0 * (q > .85), WY * .235 + .75 - 1.0 * (q > .85), BIALE, 'z-')

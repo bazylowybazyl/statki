@@ -12,6 +12,9 @@ BLOKI = ((100.0, 1112.0, W.dno + 2, K[1].z + 14, 24.0), (91.0, 1192.0, K[1].z + 
 ZEGAR = dict(z=W.wieza.zegarZ, r=74.0, d=0.0)
 STO = dict(hw=112.0, g0=1262.0, c=86.0, z0=-986.0, z1=-738.0)       # piętro zegarów: ścięte naroża niosą tarcze
 
+# tarcze wieży: środek tafli, promień i obrót lica wokół pionu (0 = lico ku kanałowi)
+ZEGARY = [dict(x=s * (STO['hw'] - STO['c'] / 2) + np.sin(s * PI / 4) * 39.1, g=STO['g0'] + STO['c'] / 2 - np.cos(PI / 4) * 39.1, z=ZEGAR['z'], r=ZEGAR['r'], kat=s * PI / 4) for s in (-1, 1)]
+
 
 def obrys(hw, g0, g1, c): return [(-hw + c, g0), (hw - c, g0), (hw, g0 + c), (hw, g1), (-hw, g1), (-hw, g0 + c)]
 

@@ -4,8 +4,11 @@ import os
 import numpy as np
 import bpy
 import barwy
+import boki
 import hala
+import koniec
 import molo
+import plyta
 import pociag
 import scena
 import sciana
@@ -41,19 +44,20 @@ def zbuduj(miejsce, baza):
     a, c = SCENA[miejsce]; k = baza.S.kadr[0] if getattr(baza.S, 'kadr', None) else None; oko = float(k['oko'][0]) if k else -6000.0
     s0 = baza.MIEJSCA[miejsce] * 1000; pol = baza.KROK / 2; przes = round(s0 / baza.KROK) * baza.KROK - s0
     pola = [(i, przes + (i + .5) * pol) for i in range(a, c)]; x0, x1 = pola[0][1] - pol / 2, pola[-1][1] + pol / 2
-    for y0, y1, z0, z1 in ((1100, 1536, -2600, -600), (1536, 8300, -838, 1600), (-1536, -1100, -2600, -600), (-2168, -1536, -838, -120)): baza.wytnij(x0, x1, y0, y1, z0, z1, 'dworzec')
+    for y0, y1, z0, z1 in ((1100, 1660, -2600, -480), (1536, 8300, -838, 1600), (-1660, -1100, -2600, -480), (-2190, -1536, -838, -120)): baza.wytnij(x0 - (940 if abs(y0) < 1200 or abs(y1) < 1200 else 0), x1 + (940 if abs(y0) < 1200 or abs(y1) < 1200 else 0), y0, y1, z0, z1, 'dworzec')
     st = lambda o, xs: baza.postaw(o, [(x, 0, 0) for x in xs], na_osi=False)
     grupy = {}
     for i, x in pola:
         d = poziom(x, oko); odm = 'loggia' if i % 3 == 1 else 'ekran'; tar = 'rotunda' if i % 2 == 0 else 'ogrody'
         for s in (1, -1): dopisz(grupy, f'Ściana {odm} {d}', lambda odm=odm, d=d: sciana.sciana(odm, d), s, x)
-        dopisz(grupy, f'Hala {d}{" k" if i % 3 == 0 else ""}', lambda d=d, i=i: hala.hala(d, i % 3 == 0), 1, x); dopisz(grupy, f'Molo {d}', lambda d=d: molo.molo(d), 1, x); dopisz(grupy, f'Taras {tar} {d}', lambda tar=tar, d=d: taras.taras(tar, d), -1, x)
+        dopisz(grupy, f'Hala {d}{" k" if i % 3 == 0 else ""}', lambda d=d, i=i: hala.hala(d, i % 3 == 0), 1, x); dopisz(grupy, f'Molo {d}', lambda d=d: molo.molo(d), 1, x); dopisz(grupy, f'Płyta {d}', lambda d=d: plyta.plyta(d), 1, x); dopisz(grupy, f'Taras {tar} {d}', lambda tar=tar, d=d: taras.taras(tar, d), -1, x)
         if abs(x - oko) < 3400 and not SZYBKO:
             for s in (1, -1): dopisz(grupy, 'Meble', sciana.meble, s, x)
         if i % 2 == 0:
             for s in (1, -1): dopisz(grupy, f'Wieża {d}', lambda d=d: wieza.wieza(d), s, x - pol / 2)
     for (n, s), (f, xs) in grupy.items(): st(wzor(n, f, s), xs)
-    st(wzor('Czoło hali', lambda: hala.czolo_hali(2), 1), [x0])
+    for n, f, s, x in (('Koniec hali l', lambda: boki.hala_koniec(2).lustro(), 1, x0), ('Koniec hali', lambda: boki.hala_koniec(2), 1, x1), ('Koniec tarasu', lambda: boki.taras_koniec(2), -1, x1), ('Koniec tarasu l', lambda: boki.taras_koniec(2).lustro(), -1, x0),
+                       ('Koniec', lambda: koniec.koniec(1), 1, x1), ('Koniec', lambda: koniec.koniec(1), -1, x1), ('Koniec l', lambda: koniec.koniec(1).lustro(), 1, x0), ('Koniec l', lambda: koniec.koniec(1).lustro(), -1, x0)): st(wzor(n, f, s), [x])
     pociagi(baza, x0, x1, oko); statki_pasazerskie(baza, pola, pol)
     if not SZYBKO: ludzie(baza, x0, x1, oko)
     ekrany(baza, pola, oko)
@@ -70,8 +74,9 @@ def pociagi(baza, x0, x1, oko):
             for j, d in enumerate((21, 108, 174) if i < 2 else (21, 108)): tory.append((s * (K[i].lico + d), K[i].z, j))
     tory += [(g, W.hala.z, 0) for g in W.hala.tory]
     for n, (y, z, j) in enumerate(tory):
-        x = x0 + r.uniform(200, 1700)
-        while x < x1 - 600:
+        x = x0 + r.uniform(200, 1700); blok = oko + 1500 + r.uniform(-250, 250) if j == 0 else None      # przy oku na zewnętrznym torze zawsze ktoś stoi
+        while x < x1 - 700:
+            if blok is not None and x > blok - 1700: x, blok = max(x if x < blok else blok, blok), None
             for rodz, dx, ob in pociag.sklad(): M['w' if rodz == 'wagon' else 'p' if ob == 0 else 't'].append((x + dx, y, z + 2.2))
             x += r.uniform(1500, 3300)
     for k, o in (('w', wag), ('p', cz), ('t', czl)): instancje(baza, 'Pociągi ' + k, o, np.array(M[k]))

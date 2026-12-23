@@ -15,6 +15,7 @@ def _norm(v):
 class Bufor:
     def __init__(self):
         self.p, self.n, self.m = [], [], []            # po 4 rogi; trójkąt ma ostatni róg powtórzony
+        self.drzewa = []                               # (x, g, z, wysokość, promień korony, gatunek z atlasu toru): w grze obrazek, tu bryła zastępcza
 
     # ── podstawy ──
     def kw(self, P, m, N=None):
@@ -199,11 +200,12 @@ class Bufor:
 
     def wstaw(self, inny, miejsca):
         """Kopie innego bufora: miejsca [(x, g, z[, obrót wokół z [rad][, skala]])…]. Skala: liczba albo (sx, sg, sz) dodatnie."""
-        P, N, M = inny.tablice() if isinstance(inny, Bufor) else inny
+        P, N, M = inny.tablice() if isinstance(inny, Bufor) else inny; D = getattr(inny, 'drzewa', ())
         for q in miejsca:
             x, g, z, *r = q; k = r[0] if r else 0.0; s = r[1] if len(r) > 1 else 1.0; s = np.broadcast_to(np.asarray(s, float), 3); c, d = np.cos(k), np.sin(k)
             R = np.array([[c, d, 0], [-d, c, 0], [0, 0, 1]])
             self.p.append((P * s) @ R + A(x, g, z)); self.n.append(_norm(N / s) @ R); self.m.append(M)
+            for u, v, w, h, r, gat in D: q = (A(u, v, w) * s) @ R + A(x, g, z); self.drzewa.append((*q, h * s[2], r * s[0], gat))
 
     def odbij_x(self, od=0):
         """Odbicie w x wszystkiego od wpisu `od` (np. druga połowa symetrycznej bryły: najpierw `wstaw`, potem `odbij_x`)."""
@@ -215,7 +217,7 @@ class Bufor:
 
     def lustro(self):
         """Nowy bufor odbity w x."""
-        b = Bufor(); b.p, b.n, b.m = list(self.p), list(self.n), list(self.m); b.odbij_x(); return b
+        b = Bufor(); b.p, b.n, b.m = list(self.p), list(self.n), list(self.m); b.odbij_x(); b.drzewa = [(-q[0], *q[1:]) for q in self.drzewa]; return b
 
     def gotowe(self, strona=1):
         """→ wierzchołki (n, 3), normalne (n, 3), trójkąty (t, 3), materiał wierzchołka (n) w układzie ringu."""
