@@ -8,6 +8,7 @@ import { widokWGazie } from '../../3d/olbrzymy/okretyWGazie.js';
 import { ustawAtmosfereOkretow } from '../../3d/okretySzkielet/atmosfera.js';
 import { teren } from '../../game/planeta21/teren.js';
 import { geografia, osieGlobu } from '../../game/planeta21/uklad.js';
+import { SWIATLO_KADLUBA } from '../../3d/okretySzkielet/swiatloKadluba.js';
 import { SWIATLO_SLONCA } from '../../data/kierunekSwiatlaSlonca.js';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
 import { PLANETY_LOTU } from './planetyLotu.js';
@@ -28,9 +29,31 @@ function wspolnaScena(core) {
   return obraz;
 }
 
+/** Scena chmur i mgła na okrętach, zanim powstanie widok powietrza w ich materiałach (`wspolne.gaz` czyta `obraz.js`). */
+export function przygotujGaz(core, wspolne) {
+  const obraz = wspolne.wez('scena olbrzymów', () => wspolnaScena(core));
+  return wspolne.wez('mgła olbrzymów', () => {
+    const mgla = { ustaw() {} };
+    wspolne.gaz = widok => { Object.assign(mgla, widokWGazie(widok, obraz)); return mgla.widok; };
+    return mgla;
+  });
+}
+
+// Światło Słońca na kadłubach słabnie w chmurach. Lampy i okna zostają, więc skalujemy sam mnożnik Słońca, a po wyjściu wraca.
+const KLUCZE = ['klucz', 'belkiKlucz'], pelne = {};
+function przygasSlonce(ile) {
+  for (const n of KLUCZE) {
+    if (ile === null) { if (n in pelne) { SWIATLO_KADLUBA[n].value = pelne[n]; delete pelne[n]; } continue; }
+    pelne[n] ??= SWIATLO_KADLUBA[n].value;
+    SWIATLO_KADLUBA[n].value = pelne[n] * ile;
+  }
+}
+
 export async function zbudujObrazOlbrzyma(core, k, okrety, wspolne = null) {
   const sol = PLANETY_LOTU[k.id], pole = await sol.pole(k);
-  const obraz = wspolne ? wspolne.wez('scena olbrzymów', () => wspolnaScena(core)) : wspolnaScena(core);
+  const mgla = wspolne ? przygotujGaz(core, wspolne) : null, obraz = wspolne ? wspolne.wez('scena olbrzymów') : wspolnaScena(core);
+  // Gdy żadna planeta z powietrzem nie powstała wcześniej, okręty czytają samą mgłę olbrzyma.
+  wspolne?.wez('widok okrętów', () => { ustawAtmosfereOkretow(core.renderer, wspolne.gaz(null)); return true; });
   const m = new Float64Array(9), a = new Vector3(), b = new Vector3(), c = new Vector3();
   osieGlobu(0, 0, m);
   const transformacja = new Matrix4().makeBasis(a.fromArray(m, 6).negate(), b.fromArray(m, 3), c.fromArray(m, 0)).transpose();
@@ -71,6 +94,7 @@ export async function zbudujObrazOlbrzyma(core, k, okrety, wspolne = null) {
     obraz.ustaw({ lon, lat: geo.lat, h, s, sun, kamera: lokalna, czas, dt,
       wagaSceny: 1 - wagaKuli, okret });
     SWIATLO_SLONCA.przyCiele = 0;
+    if (widac && lot && mgla) przygasSlonce(mgla.ustaw(opis.profil, lot.h * 0.001, c.dot(doSlonca))); else przygasSlonce(null);
     if (widac) core.markPlanetLayersActive(true, false);
     if (przy) {
       const jest = !!(lot && gracz?.d.klucz === 'atlas' && gracz.partie.grupa.visible && !lot.rozbity);
@@ -85,7 +109,7 @@ export async function zbudujObrazOlbrzyma(core, k, okrety, wspolne = null) {
   }
   return { k, pole, ustaw, gotowy: () => gotowy, slad: null, plusk: null, woda: { ...NIC }, osrodek: null, wyrzut: null, zOsrodka() {}, bezOsrodka() {}, obloczki() {},
     async wczytaj({ pole: dane }, nastepna) { Object.assign(pole, dane); obraz.wczytaj(k.id); ostatnio = null; await nastepna(); gotowy = true; },
-    zwolnij() { gotowy = widac = false; obraz.zwolnij(); if (przy) przy.przyKadlubie.visible = false; },
+    zwolnij() { gotowy = widac = false; obraz.zwolnij(); przygasSlonce(null); if (przy) przy.przyKadlubie.visible = false; },
     grunt: (lon, lat) => teren(pole, lon, lat, {}), roslinyGotowe: () => true, jakoscChmur() {}, skalaChmur: x => obraz.ustawSkale(x), skalaGruntu() {},
     widac: () => widac, scena: obraz, opis };
 }

@@ -1,0 +1,75 @@
+---
+paths:
+  - "src/game/olbrzymy/**"
+  - "src/3d/olbrzymy/**"
+  - "src/gra/planeta21/obrazOlbrzyma.js"
+  - "scripts/webgpu/olbrzym-gra.mjs"
+  - "tests/olbrzymy.test.mjs"
+---
+
+# Gazowe olbrzymy: lot z orbity w głąb chmur, bez gruntu
+
+> Reguła obszaru. Zasady przekrojowe i indeks reguł: `AGENTS.md`. Mapa kuli i ruch pasów: `planety`; lot i panel: `naped-gry`;
+> układ ciał i wymiana planet w locie: `duzy-uklad`. Pomiary i historia: `docs/nowa-gra/JOWISZ-2026-12-23.md`.
+
+## Nowy olbrzym krok po kroku
+
+Nie trzeba czytać silnika. Wystarczą cztery wpisy i jeden plik.
+
+1. `CIALA_LOTU` (`src/game/planeta21/uklad.js`): `{ R, g, szczyt: -DNO_GAZU, gaz: true }`. `R` w metrach jest tą samą liczbą co
+   w `CIALA_DUZE` (test ją porównuje) i oznacza poziom 1 bara. Pod nim wysokości są ujemne.
+2. `CIALA_DUZE` (`src/gra/duzyUklad.js`): do wiersza planety dopisz `atm: ORBITA`. Bez tego TRAVEL TO kończy się setki kilometrów
+   nad strefą lotu.
+3. `POWIETRZE_CIAL` (`src/game/planeta21/powietrzeCial.js`): tabela `[z, T, p]` z ujemnymi `z`, 1 bar przy `z = 0`, kres 200 000 m.
+   Z niej lot bierze opór i nośność, a panel bary i temperaturę.
+4. `PRZEPLYWY` (`src/3d/olbrzymy/przeplywy.js`): `{ model, barwa }`, czyli `GasGiantModel` planety i wynik
+   `createGasGiantFlowDayColor(model)`. Planeta z nieruchomą mapą nie potrzebuje wiersza.
+5. `src/game/olbrzymy/profile/<planeta>.js`: profil chmur, opis niżej. Wzory: `jowisz.js` i lodowy `proba.js`.
+6. `PLANETY_LOTU` (`src/gra/planeta21/planetyLotu.js`): skopiuj wiersz Jowisza. `start` jest miejscem na mapie
+   [długość od środka mapy, szerokość], `slonce` wysokością Słońca nad nim (mapa sama obraca się do Słońca), `globus` wysokościami
+   przejścia w kulę [m].
+
+## Profil chmur
+
+Pełny opis pól jest na początku `src/game/olbrzymy/profil.js`. Kilometry od 1 bara, barwy liniowe, brakujące pola mają wartości
+domyślne, a literówka w nazwie rzuca błąd przy ładowaniu.
+
+- `pokrywa` to chmury widoczne z orbity. Barwę i miejsce plam mają z mapy, nie z profilu. Profil mówi, jak jasność mapy przekłada się na
+  wysokość: `jasnosc: [ciemna, jasna]` to luminancje, między którymi wierzch rośnie z `wierzch[0]` do `wierzch[1]`. Zmierz je na swojej
+  mapie (kwantyle luminancji liniowej pasów i stref). Różnica tych wysokości to uskok widoczny na granicy pasa.
+- `krycie: [bez chmur, pełne, falowanie]` to luminancje, przy których pokrywa się otwiera. Ustaw poniżej ciemnych pasów, inaczej
+  powstaje sito dziur. Przez dziurę widać niższe piętro, dlatego `zMapy` niższego piętra trzymaj powyżej 0,5: z orbity ma tam być
+  barwa mapy.
+- `pietra` to najwyżej dwa niższe piętra, od wyższego. `krycie: 0` wyłącza piętro i jego koszt.
+- `gaz` decyduje o widoczności: rozpraszanie na kilometr przy 1 barze, gęstnieje e razy na każde `skala` km w dół. `pochlanianie`
+  daje barwę głębi (metan zjada czerwień).
+- `swiatlo.wglab` to kilometry, na których światło pod pokrywą słabnie e razy, osobno dla czerwieni, zieleni i błękitu.
+- Pola `wieze`, `pioruny` i `glebokosc` są już w formacie, ale silnik jeszcze ich nie czyta (etap 2 Jowisza).
+
+Profil stroi się na żywo bez zmiany shadera: `__gra.wnetrze.obraz.scena.ustawProfil({...})` na lekkiej stronie narzędzia.
+
+## Jak to działa
+
+- JEDEN GRAF: marsz chmur, cień i mgła na okrętach są wspólne dla wszystkich olbrzymów, a planeta to liczby w uniformach
+  (`uniformyProfilu`). Pilnuje tego test. Różnica między planetami = nowe pole profilu w `POLA` i `DOMYSLNE`, nigdy warunek na nazwę
+  ani stała w grafie. `R` też jest uniformem. Osobny na planetę jest tylko mały wypiek okna, bo woła przepływ tej planety.
+- ZEGAR PASÓW jest jeden. Okno czyta te same tablice pasów i wirów oraz te same uniformy co materiał kuli, więc chmury płyną
+  dokładnie tak jak mapa, także z tempem zależnym od wysokości kamery. Nie licz przesunięcia pasów drugi raz.
+- OKNO (`okno.js`): dwa kwadraty 1024 × 1024 pod kamerą, bliski ±300 km i daleki po horyzont. Trzymają barwę, wysokość wierzchu,
+  pokrycie i cień. Wypiekają się po ruchu kamery albo po chwili, najwyżej jeden na klatkę.
+- MARSZ (`marsz.js`): w pustce promień skacze o część odległości do najbliższego piętra, w chmurze idzie krokiem zależnym od
+  odległości. Liczy się w połowie boku ekranu albo mniej (regulator `plynnosc.js`).
+- PRZEJŚCIE W KULĘ: scena rozpływa się w kuli między wysokościami `globus`. Włókna i kłęby drobniejsze od mapy dochodzą dopiero przy
+  zejściu, bo na wysokości przejścia obraz ma być tym samym rysunkiem co kula.
+- OKRĘTY W CHMURACH (`okretyWGazie.js`): barwa i przepuszczalność przed kadłubem pochodzą z małej objętości 320 × 128 × 32 liczonej
+  tym samym marszem. Materiały okrętów powstają raz na grę, więc scena gazu musi powstać przed pierwszą planetą z powietrzem
+  (`przygotujGaz` w `modul.js`).
+- CIAŁO BEZ GRUNTU: próbnik terenu oddaje dno 10 000 km niżej (`podGazem` w `teren.js`), więc lądowanie, wrak, pociski i kamera nie mają
+  osobnych warunków. Nowy kod pyta `bezGruntu(k)`, a w rdzeniu `pole.gaz`, nie o nazwę planety.
+- Olbrzymy z lotem są tylko w układzie dużych planet. Przy dawnych orbitach Jowisz stałby półtora promienia od Słońca.
+
+## Sprawdzenie
+
+- `node --test tests/olbrzymy.test.mjs tests/wymianaPlanety.test.mjs tests/duzyUklad.test.mjs tests/powietrzeCial.test.mjs`
+- `node scripts/webgpu/olbrzym-gra.mjs --szybko [--kadry …] [--profil proba] [--para] [--pomiar]`: lekka strona z tym samym obrazem.
+  `--para` zapisuje obok samą kulę, do porównania barwy i miejsca plam. Bez `--szybko` działa prawdziwa gra (`--lot`, `--podroz`).

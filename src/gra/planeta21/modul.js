@@ -150,6 +150,8 @@ export const modulPlanety = {
     const lista = ctx.uklad.duzy ? ctx.uklad.planets.map(p => p.ladowanie).filter(c => PLANETY_LOTU[c.id]) : [k];
     const wspolne = lista.length > 1 ? wspolneDlaPlanet() : null;
     lot.obrazy = [];
+    // Okręty dostają mgłę olbrzymów razem z powietrzem pierwszej planety, więc scena gazu powstaje przed wszystkimi.
+    if (wspolne && lista.some(bezGruntu)) (await import('./obrazOlbrzyma.js')).przygotujGaz(Core3D, wspolne);
     for (const c of lista) lot.obrazy.push(await zbudujObraz(Core3D, c, ctx.okr3d, wspolne));
     if (wspolne) {
       const obrazCiala = id => lot.obrazy.find(o => o.k.id === id);

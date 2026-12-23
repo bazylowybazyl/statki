@@ -95,7 +95,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   if (powietrze) {
     // Materiały okrętów powstają raz i czytają wspólne tekstury ekranu, więc wystarczy im pierwsza planeta z powietrzem.
     // Przy olbrzymie okręt jest w chmurach innej sceny: druga gałąź tego samego widoku (`okretyWGazie.js`).
-    if (wspolne) wspolne.wez('widok okrętów', () => { ustawAtmosfereOkretow(renderer, wspolne.gaz?.zWidokiem(obiekty.widok) ?? obiekty.widok); return true; });
+    if (wspolne) wspolne.wez('widok okrętów', () => { ustawAtmosfereOkretow(renderer, wspolne.gaz?.(obiekty.widok) ?? obiekty.widok); return true; });
     else ustawAtmosfereOkretow(renderer, obiekty.widok);
     obraz.iloscKlebow(true);
     await renderer.computeAsync(obraz.wypiekFrontow);

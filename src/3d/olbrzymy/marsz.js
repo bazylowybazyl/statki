@@ -12,8 +12,10 @@ import { DNO, STROP } from '../../game/olbrzymy/profil.js';
 import { odw, zm } from './pomoc.tsl.js';
 
 const KROKI = 112;
+/** Średnia jasność kłębów ma równać się gładkiej kuli z tą samą mapą (pomiar: `olbrzym-gra.mjs --para`). */
+const ZYSK = 1.1;
 /** Okres najdrobniejszego szumu [km], widocznego tylko blisko oka. */
-export const DROBNY = 3.1;
+export const DROBNY = 6.3;
 
 /** Uniformy oka i światła wspólne dla marszu, mgły na okrętach i kwadratu w kadrze. */
 export function uniformyOka() {
@@ -66,15 +68,15 @@ export function poleChmur({ P, u, okno, szum }) {
 
   /** Przesunięcie wierzchu z małych skal: bąble, z bliska strzępy. Znika, zanim piksel przestanie je rozdzielać. */
   function drobneKleby(dG, t, przes = vec3(0)) {
-    const w = float(0).toVar(), f2 = zm('float', odw(smoothstep(260, 900, t)));
+    const w = float(0).toVar(), f2 = zm('float', odw(smoothstep(160, 620, t)));
     If(f2.greaterThan(0), () => {
       const n = zm('vec4', texture3D(szum, u.fazy[1].add(dG.mul(t).add(przes).div(P.skale.y))).level(0));
-      w.assign(n.g.sub(0.52).mul(2).add(n.b.sub(0.52).mul(0.9).mul(odw(smoothstep(50, 190, t)))).mul(f2));
+      w.assign(n.g.sub(0.52).mul(2).add(n.b.sub(0.52).mul(0.8).mul(odw(smoothstep(45, 170, t)))).mul(f2));
     });
-    const f3 = zm('float', odw(smoothstep(9, 34, t)));
+    const f3 = zm('float', odw(smoothstep(12, 46, t)));
     If(f3.greaterThan(0), () => {
       const n = zm('vec4', texture3D(szum, u.fazy[2].add(dG.mul(t).add(przes).div(DROBNY))).level(0));
-      w.addAssign(n.g.add(n.b.mul(0.6)).sub(0.84).mul(0.36).mul(f3));
+      w.addAssign(n.g.add(n.b.mul(0.6)).sub(0.84).mul(0.42).mul(f3));
     });
     return w;
   }
@@ -128,7 +130,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
   // Mgła świeci mocno pod Słońce, gaz prawie równo we wszystkie strony.
   const g = 0.72, faza = zm('float', float((1 - g * g) * 0.32).div(pow(max(float(1 + g * g).sub(cosS.mul(2 * g)), 0.001), 1.5)).add(0.62));
   const fazaGazu = zm('float', cosS.mul(cosS).mul(0.34).add(0.78));
-  const h = float(0).toVar();
+  const h = float(0).toVar(), mP = float(1).toVar(), dsP = float(0).toVar();     // odległość do chmury i krok poprzedniej próbki
   h.assign(wysokosc(t));
 
   Loop(kroki, () => {
@@ -143,18 +145,28 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
     const spod = zm('float', wstep.spod), wierzch = zm('float', wstep.wierzch), kryte = zm('float', wstep.kryte), dr = float(0).toVar();
     If(s0.greaterThan(zapas), () => {
       ds.assign(clamp(s.mul(0.62), krokMin, float(26).add(t.mul(0.09))));
+      mP.assign(s0);
     }).Else(() => {
       dr.assign(drobneKleby(dG, t));
       const f = pietra(K, C, h, n1, dr, nizszePietra(h, dG, t, n1));
       const m = zm('float', min(f.s1, min(f.s2, f.s3)));
       ktore.assign(select(f.s1.lessThanEqual(m), float(1), select(f.s2.lessThanEqual(m), float(2), float(3))));
       spod.assign(f.spod); wierzch.assign(f.wierzch); kryte.assign(f.kryte);
-      If(m.greaterThan(0), () => { ds.assign(max(krokMin, m.mul(0.6))); }).Else(() => {
+      const krokWew = zm('float', max(0.3, t.mul(0.0011)));
+      If(m.greaterThan(0).and(mP.greaterThan(0).or(m.greaterThan(0.4))), () => { ds.assign(max(krokMin, m.mul(0.6))); mP.assign(max(m, 0.001)); })
+      .ElseIf(m.lessThan(0).and(mP.greaterThan(0)).and(dsP.greaterThan(0)), () => {
+        // Pierwsza próbka w środku: cofnięcie na powierzchnię. Dalsze kroki liczą się od niej, więc głębokość próbek nie zależy
+        // od długości skoku i na chmurach nie ma poziomic. Ujemny krok oddaje też policzony dwa razy gaz.
+        ds.assign(dsP.mul(m).div(max(mP.sub(m), 0.001)));
+        mP.assign(-1);
+      }).Else(() => {
+        mP.assign(-1);
         // Brzeg chmury ma ok. 2 km przejścia, daleko tyle, ile rozdziela krok.
         const gest = select(ktore.lessThan(1.5), P.gestosc, select(ktore.lessThan(2.5), P.gestosc2, P.gestosc3));
-        ro.assign(gest.mul(smoothstep(0, krokMin.mul(1.4).add(1.9), m.negate())));
-        wglab.assign(m.negate());
-        ds.assign(clamp(float(0.32).div(max(ro, 0.02)), krokMin, krokMin.mul(3).add(1.2)));
+        const wzor = zm('float', clamp(n1.r.mul(2.1).add(dr.mul(0.5)).sub(0.25), 0.05, 1.7)), wsrodku = smoothstep(2.5, 11, m.negate());
+        ro.assign(gest.mul(smoothstep(0, krokWew.add(1.7), m.negate())).mul(mix(1, wzor, wsrodku)));
+        wglab.assign(max(m.negate(), 0));
+        ds.assign(clamp(float(0.32).div(max(ro, 0.02)), krokWew, krokWew.mul(2.5).add(0.6)));
       });
     });
     ds.assign(min(ds, kres.sub(t)));
@@ -175,15 +187,17 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
       const n = zm('vec3', normalize(gora.sub(wsch.mul(S.g).add(pln.mul(S.b)).mul(1.15).mul(pokrywa))));
       // Słońce: duży cień z okna, własny cień kłębów z dwóch próbek ku Słońcu.
       const bok = zm('float', dot(n, sG)), widac = float(1).toVar();
-      widac.assign(smoothstep(-2.2, 2.2, h.sub(S.r)));
+      widac.assign(smoothstep(-2.5, 2, h.add(wglab).sub(S.r)));
       const cien = float(0).toVar();
       for (const [krok, waga] of [[1.1, 0.9], [3.4, 1.5]]) {
         const przes = zm('vec3', sG.mul(krok)), nS = zm('vec4', texture3D(pola.szum, u.fazy[0].add(dG.mul(t).add(przes).div(P.skale.x))).level(0));
         const dS = drobneKleby(dG, t, przes), roznica = nS.r.sub(n1.r).mul(2).mul(P.kleby.x).add(dS.sub(dr).mul(P.kleby.y)).mul(mix(P.spokoj, 1, C.g));
         cien.addAssign(max(0, wglab.add(roznica).sub(sz.mul(krok))).mul(waga));
       }
-      const gest = zm('float', P.gestosc.mul(cien)), wlasny = zm('float', exp(gest.mul(-0.85)).mul(0.72).add(exp(gest.mul(-0.16)).mul(0.28)));
-      const wprost = zm('float', max(bok, 0).mul(0.86).add(max(sz.add(0.06), 0).mul(0.14)));
+      const gest = zm('float', P.gestosc.mul(cien)), wlasny = zm('float', exp(gest.mul(-0.85)).mul(0.7).add(exp(gest.mul(-0.16)).mul(0.3)));
+      // Połowa światła wychodzi z chmury po wielu odbiciach: nie zna kierunku ścianki i słabnie powoli, więc wnętrze jest jasne.
+      const wiele = zm('float', max(sz.add(0.05), 0).mul(0.5).div(max(wierzch.sub(h), 0).mul(0.07).add(1)).mul(mix(0.4, 1, widac)));
+      const wprost = zm('float', max(bok, 0));
       const podSlonce = zm('float', faza.sub(0.62).mul(exp(wglab.mul(-1.1))).mul(0.5));
       // Barwa: pokrywa z mapy, niżej z profilu z domieszką mapy, żeby prześwity pasowały do widoku z orbity.
       const albedo = vec3(0).toVar();
@@ -194,7 +208,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
         widac.assign(mix(widac, 1, 0.55));
       });
       const dostep = zm('float', S.a.mul(mix(0.55, 1, exp(wglab.mul(-0.22)))));
-      const swiatlo = zm('vec3', barwaSlonca.mul(wprost.mul(wlasny).mul(widac).add(podSlonce.mul(widac).mul(max(sz, 0)))).add(P.niebo.mul(dz).mul(dostep).mul(barwaSlonca.mul(0.5).add(0.5))));
+      const swiatlo = zm('vec3', barwaSlonca.mul(wprost.mul(wlasny).mul(widac).mul(0.72).add(wiele).mul(ZYSK).add(podSlonce.mul(widac).mul(max(sz, 0)))).add(P.niebo.mul(dz).mul(dostep).mul(barwaSlonca.mul(0.5).add(0.5))));
       const Lc = zm('vec3', albedo.mul(swiatlo).mul(glab).mul(P.slonce).mul(u.jasnosc));
       przyrost.addAssign(Lc.mul(odw(Tc)));
     });
@@ -204,6 +218,7 @@ export function promienChmur(pola, { P, u, okno }, kier, { koniec = null, kroki 
     naKroku?.(t, ds, kolor, T);
     t.addAssign(ds);
     h.assign(h1);
+    dsP.assign(ds);
   });
   // Promień, któremu zabrakło kroków w głębi, kończy się w mroku, a nie na gwiazdach.
   If(t.lessThan(kres.mul(0.995)).and(h.lessThan(-20)).or(cD.greaterThan(0).and(dD.greaterThan(0)).and(b.lessThan(0))), () => { T.assign(vec3(0)); });

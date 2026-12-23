@@ -29,11 +29,12 @@ export function widokWGazie(widok, obraz) {
   };
   const s = [1, 1, 1];
   return { widok: nowy,
-    /** Światło nieba na kadłubie na wysokości `h` [km] przy sinusie wysokości Słońca `sz`. */
+    /** Światło nieba na kadłubie na wysokości `h` [km] przy sinusie wysokości Słońca `sz`. Zwraca udział światła wprost ze Słońca. */
     ustaw(profil, h, sz) {
       swiatloWGlebi(profil, h, s);
       const w = Math.min(1, Math.max(0, (110 - h) / 90)), jasno = Math.min(1, Math.max(0, (sz + 0.12) / 0.4)) * w;
       zGory.value.fromArray(profil.okrety.zGory); zDolu.value.fromArray(profil.okrety.zDolu);
       dzien.value.set(s[0], s[1], s[2]).multiplyScalar(jasno);
+      return s[1] * s[1];
     } };
 }
