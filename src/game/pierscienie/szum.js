@@ -10,6 +10,8 @@ import { hasz } from './profil.js';
 export const OKRES_SZUMU = 196608, KAFLE = Object.freeze([Object.freeze([1, 0]), Object.freeze([6, 3]), Object.freeze([47, 31])]);
 /** Rozsunięcie próbek smugi [m] dla dwóch większych skal i siła skal w wykładniku gęstości. */
 export const SMUGA = Object.freeze([5500, 700]), SILA = Object.freeze([0.75, 1.5, 2.3]);
+/** Przesunięcie najdrobniejszej skali przez skalę skupisk [m]: bez niego jej kafel (3,5 km) powtarza się pasami przy ostrym kącie. */
+export const SKRET = Object.freeze([9000, -12500]);
 /** Miejsca próbek smugi w krokach (każda to odczyt tekstury na plaster i piksel). */
 export const SMUGA_K = Object.freeze([-1.1, 0, 1.1]);
 export const BOK_SZUMU = 512;
@@ -54,6 +56,6 @@ export function skupiska(u, v) {
     z0 += wez(S, u + tx * k * SMUGA[0], v + ty * k * SMUGA[0], KAFLE[0]);
     z1 += wez(S, u + sx * k * SMUGA[1], v + sy * k * SMUGA[1], KAFLE[1]);
   }
-  const n = SMUGA_K.length;
-  return Math.exp((z0 / n - 0.5) * SILA[0] + (z1 / n - 0.5) * SILA[1] + (wez(S, u, v, KAFLE[2]) - 0.5) * SILA[2]);
+  const n = SMUGA_K.length, q = z1 / n - 0.5;
+  return Math.exp((z0 / n - 0.5) * SILA[0] + q * SILA[1] + (wez(S, u + SKRET[0] * q, v + SKRET[1] * q, KAFLE[2]) - 0.5) * SILA[2]);
 }

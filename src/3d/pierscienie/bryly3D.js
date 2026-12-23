@@ -15,13 +15,18 @@ import { pickRockLod } from '../asteroids/rockBank.js';
 import { KLASY, POL_BRYLY, brylyKomorki, kluczKomorki, ziarnoKomorki } from '../../game/pierscienie/bryly.js';
 import { profilPlanety, doDysku } from '../../game/pierscienie/uklad.js';
 import { tauW, zTablicy } from '../../game/pierscienie/profil.js';
-import { pickShape } from '../../game/asteroidRockKinds.js';
+import { SHAPE_VARIANTS } from '../../game/asteroidRockKinds.js';
 
 const F = ROCK_INSTANCE_FLOATS;
 /** Od tej części zasięgu bryła maleje, na końcu znika. */
 export const ROSNIE = 0.62;
 /** Mgła lodowa w warstwie: jasność i odległość [m], przy której przy tau = 1 zostaje 37% obrazu. */
 export const MGLA = { jasnosc: 0.5, zasieg: 60000 };
+/** O ile mipmap dalej czytana jest rzeźba bryły: małe kratery banku skał giną, zostaje łagodna bryła. */
+const GLADKOSC = 2.4;
+/** Rodziny kształtów lodu z wagami [numer w `ROCK_FAMILIES`, waga]: bez kraterowanych, gruzowisk i wielkich kraterów. */
+const KSZTALTY = [[1, 3], [7, 2.6], [4, 1.5], [3, 1], [6, 0.7], [0, 0.8]], WAGI = KSZTALTY.reduce((a, k) => a + k[1], 0);
+const ksztalt = (l1, l2) => { let t = l1 * WAGI; for (const [r, w] of KSZTALTY) { t -= w; if (t <= 0) return r * SHAPE_VARIANTS + Math.floor(l2 * SHAPE_VARIANTS); } return SHAPE_VARIANTS; };
 /** Rzeźbę bryły niesie materiał, więc siatka wystarcza o stopień rzadsza niż w pasie. */
 const SIATKA = 0.55;
 /** Przebudowa koszyków: ruch oka w ułamku zasięgu klasy i obrót osi widoku. Zapas bryły widoku jest od nich większy. */
@@ -42,6 +47,22 @@ class MaterialLodu extends RockNodeMaterial {
     // MGŁA LODOWA: drobiny i dalekie bryły, których nie rysujemy. Liczy się tylko odcinek promienia wewnątrz warstwy.
     this.mgla = { barwa: uniform(new THREE.Vector3()), dysk: uniform(new THREE.Vector4(0, 0, 0, 0)), warstwa: uniform(new THREE.Vector4(0, 0, 0, 0)) };
   }
+  /** Lód zamiast skały: wygładzona rzeźba, chłodna biel i światło, które przechodzi przez cienkie krawędzie. */
+  _buildSurface() {
+    // Kratery są wypieczone w kształtach banku. Normalna z dalszej mipmapy zostawia z nich łagodne wgłębienia.
+    const V = this.V, info = V.info;
+    this.V = { ...V, info: vec4(info.xyz, info.w.add(GLADKOSC)) };
+    const s = super._buildSurface();
+    this.V = V;
+    const b = vec3(s.diffAlbedo), jasnosc = dot(b, vec3(0.2126, 0.7152, 0.0722));
+    s.diffAlbedo = mix(b, vec3(0.955, 1.0, 1.045).mul(jasnosc), 0.5).toVar();
+    const NL = dot(s.N, s.sunDirView).toVar(), podSlonce = max(dot(s.V, s.sunDirView).negate(), 0.0).toVar(), brzeg = float(1.0).sub(s.mu).toVar();
+    // terminator przechodzi miękko, bo światło wnika pod powierzchnię, a krawędź na tle Słońca świeci na wylot
+    const wnika = smoothstep(-0.55, 0.3, NL).sub(clamp(NL, 0.0, 1.0)).max(0.0).mul(0.34);
+    const naWylot = brzeg.mul(brzeg).mul(podSlonce.mul(podSlonce).mul(1.1).add(0.10));
+    s.emissive = vec3(s.emissive).add(s.diffAlbedo.mul(vec3(0.72, 0.9, 1.08)).mul(wnika).add(vec3(0.5, 0.68, 0.84).mul(naWylot)).mul(s.sunVis)).toVar();
+    return s;
+  }
   setupOutput(builder, wynik) {
     const o = super.setupOutput(builder, wynik), M = this.mgla;
     const v = vec3(this.V.localP).sub(this.L.eye3D).toVar(), l = max(length(v), 1.0).toVar(), dir = v.div(l).toVar();
@@ -54,20 +75,22 @@ class MaterialLodu extends RockNodeMaterial {
   }
 }
 
+const blizej = (a, b) => a.d2 - b.d2;
+
 export class BrylyPierscieni {
   /** `belt` — pas asteroid gry po `initGpu` (bank kształtów i szum). */
   constructor(belt) {
     const S = this.S = createRockShared(belt.bank, belt.shared.noise);
     S.opposition.value = 1;
     S.sunOcc.value = 1;
-    S.sunColor.value.set(1.3, 1.26, 1.18);
-    // Lód pierścieni nie jest niebieski: domieszka związków organicznych daje kremową biel (barwa jak pas B na dysku).
-    const T = S.typeData.array, ust = (typ, k, r, g, b) => { const v = T[typ * 8 + TYPE_ROW[k]]; v.x = r; v.y = g; v.z = b; };
-    ust(LOD_ICE, 'base', 0.80, 0.775, 0.735); ust(LOD_ICE, 'base2', 0.60, 0.565, 0.52); ust(LOD_ICE, 'a', 0.66, 0.71, 0.75);
-    ust(LOD_ICE, 'b', 0.36, 0.30, 0.235); ust(LOD_ICE, 'c', 0.6, 0.72, 0.84); ust(LOD_ICE, 'd', 0.90, 0.90, 0.89);
-    { const p = T[LOD_ICE * 8 + TYPE_ROW.p], s = T[LOD_ICE * 8 + TYPE_ROW.s]; p.z = 0.8; s.y = 70; T[LOD_ICE * 8 + TYPE_ROW.a].w = 0.45; }
-    ust(LOD_CIEMNY, 'base', 0.36, 0.31, 0.26); ust(LOD_CIEMNY, 'base2', 0.22, 0.185, 0.15); ust(LOD_CIEMNY, 'a', 0.40, 0.36, 0.32);
-    S.ambientTop.value.set(0.20, 0.185, 0.16); S.ambientBounce.value.set(0.20, 0.18, 0.15);
+    S.sunColor.value.set(1.08, 1.05, 1.0);
+    // Prawie czysty lód wodny: chłodna biel, błękit w pęknięciach, jasny pył w pasach. `b.w` = 0: pył nie zbiera się w zagłębieniach.
+    const T = S.typeData.array, ust = (typ, k, r, g, b, w) => { const v = T[typ * 8 + TYPE_ROW[k]]; v.x = r; v.y = g; v.z = b; if (w !== undefined) v.w = w; };
+    ust(LOD_ICE, 'base', 0.86, 0.89, 0.92); ust(LOD_ICE, 'base2', 0.70, 0.75, 0.80); ust(LOD_ICE, 'a', 0.40, 0.58, 0.74, 0.5);
+    ust(LOD_ICE, 'b', 0.66, 0.63, 0.58, 0); ust(LOD_ICE, 'c', 0.6, 0.75, 0.9); ust(LOD_ICE, 'd', 0.95, 0.965, 0.98);
+    { const p = T[LOD_ICE * 8 + TYPE_ROW.p], q = T[LOD_ICE * 8 + TYPE_ROW.s]; p.z = 0.8; q.y = 85; }
+    ust(LOD_CIEMNY, 'base', 0.55, 0.545, 0.53); ust(LOD_CIEMNY, 'base2', 0.38, 0.37, 0.355); ust(LOD_CIEMNY, 'a', 0.60, 0.62, 0.64); ust(LOD_CIEMNY, 'c', 0.7, 0.8, 0.9);
+    S.ambientTop.value.set(0.21, 0.22, 0.235); S.ambientBounce.value.set(0.21, 0.215, 0.22);
     this.mat = new MaterialLodu(S);
     this.mat.L.view3D.value = 1; this.mat.L.camZ.value = 0; this.mat.L.minPx.value = 0.35;
     this.grupa = new THREE.Group(); this.grupa.name = 'PierscienieBryly';
@@ -124,8 +147,8 @@ export class BrylyPierscieni {
       D[x + 11] = (0.02 + 0.10 * g3) * Math.min(1, 14 / a) * (g4 < 0.5 ? -1 : 1);
       // promień bryły w profilu: ciemne pasma (C, przerwa Cassiniego) mają więcej brudnego lodu
       const uu = u + du, vv = v + dv, r = Math.sqrt(uu * uu + vv * vv) / P.R, jasn = zTablicy(prof, this._kanal(prof, 1), r);
-      const typ = g3 * 0.62 + 0.38 * l1 > jasn * 1.75 ? LOD_CIEMNY : LOD_ICE;
-      D[x + 12] = pickShape(LOD_ICE, a * 2, l2, l3); D[x + 13] = typ; D[x + 14] = g4; D[x + 15] = g1 * 6.28;
+      const typ = g3 * 0.62 + 0.38 * l1 > jasn * 2.6 ? LOD_CIEMNY : LOD_ICE;
+      D[x + 12] = ksztalt(l2, l3); D[x + 13] = typ; D[x + 14] = g4; D[x + 15] = g1 * 6.28;
       D[x + 16] = 0.84 + 0.3 * g2; D[x + 17] = 0.84 + 0.3 * g4; D[x + 18] = 0.84 + 0.3 * l1;
       // Słońce przez warstwę nad bryłą i cień planety; sąsiednie bryły rozpraszają resztę, więc nie robi się czarno
       const nad = 0.5 - 0.5 * Math.sign(P.mu0) * h / P.pol, prz = Math.exp(-tauW(prof, r) * Math.max(0, nad) / Math.max(0.05, Math.abs(P.mu0)));
@@ -215,8 +238,11 @@ export class BrylyPierscieni {
     this.stan.przebudowy++;
     const kH = Math.sqrt(1 + v.tH * v.tH), kV = Math.sqrt(1 + v.tV * v.tV), rk = K.bok * 0.7072 + this.P.pol + K.a1;
     b.begin();
-    for (const c of w.komorki.values()) {
-      if (!c.n) continue;
+    // bliskie komórki najpierw: ich głębia odrzuca zasłonięte piksele dalszych
+    const L = w.lista; L.length = 0;
+    for (const c of w.komorki.values()) if (c.n) { const x = c.cx - v.ex, y = c.cy - v.ey, z = c.cz - v.ez; c.d2 = x * x + y * y + z * z; L.push(c); }
+    L.sort(blizej);
+    for (const c of L) {
       const ox = c.cx - v.ex, oy = c.cy - v.ey, oz = c.cz - v.ez, gl = ox * f[0] + oy * f[1] + oz * f[2];
       if (gl < -rk || Math.abs(ox * r[0] + oy * r[1] + oz * r[2]) - gl * v.tH > rk * kH || Math.abs(ox * g[0] + oy * g[1] + oz * g[2]) - gl * v.tV > rk * kV) continue;
       const D = c.dane;
