@@ -27,7 +27,9 @@ export async function zgodnosc(core, obraz, zrodlo, widok, frames, punkty, wys =
     const cpu = probka(obraz.pole, Math.atan2(z, -x), Math.asin(y / r));
     // Pod wodą shader oddaje dno, a `probka` lustro.
     const gpu = cpu.h === 0 ? Math.max(0, d[3]) : d[3];
-    wynik.push({ lon, lat, gpu, cpu: cpu.h, roznica: gpu - cpu.h, bok: Math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) });
+    // Kontrola: o ile różniłby się wynik z miejsca 20 m dalej. Gdy jest bliska zera, pomiar niczego nie dowodzi.
+    const h = cpu.h, obok = probka(obraz.pole, Math.atan2(z, -x) + 20 / Math.max(1, Math.hypot(x, z)), Math.asin(y / r)).h;
+    wynik.push({ lon, lat, gpu, cpu: h, roznica: gpu - h, kontrola: gpu - obok, bok: Math.sqrt(d[0] ** 2 + d[1] ** 2 + d[2] ** 2) });
   }
   cel.dispose(); mat.dispose();
   return wynik;

@@ -1,4 +1,5 @@
-// Grunt ciała bez powietrza i cieczy (Merkury, Luna) na siatce Planety 21. Kształt liczy ten sam wzór co
+// Grunt ciała bez cieczy na siatce Planety 21: kształt wspólny (Merkury, Luna, Wenus), piksel dla ciał bez powietrza.
+// Grunt pod chmurami rysuje `suchyGruntTSL.js`. Kształt liczy ten sam wzór co
 // `src/game/planeta21/regolit.js` (kamera i fizyka), więc zmiana tutaj to zmiana tam. Światło powstaje w pikselu.
 // Nie ma nieba, które rozjaśnia cień, dlatego bryłę pokazują głównie cienie: gór z pomiaru i każdego krateru osobno.
 import * as THREE from 'three/webgpu';
@@ -9,6 +10,7 @@ import { NACHYLENIE } from '../../src/game/planeta21/regolit.js';
 import { BIAS, RAZY } from '../../src/game/planeta21/rzezbaPomiaru.js';
 import { GRZBIET_KRATERU, SZCZEGOL_KRATERU } from '../../src/game/planeta21/kratery.js';
 import { krateryOktawy } from './krateryTSL.js';
+import { falda, jezory, ksztaltKopuly } from './lawaTSL.js';
 import { rzezbaPomiaru } from './rzezbaTSL.js';
 import { faktura } from './podloze.js';
 import { barwaProfilu } from './profil.js';
@@ -21,8 +23,8 @@ const CIEN_OD = 850, CIEN_DO = 78000, CIEN_KROK = 1.17;
 // Faktura gruntu z bliska: bez żlebów (nie było tu wody), tylko okruchy i ziarno.
 const ZIARNO = [[11, 3, 0.5], [14, 4, 0.9]];
 
-const zmienna = (typ, x) => { const v = typ.toVar(); v.assign(x); return v; };
-const wOsiach = (u, a) => vec3(dot(a, u.E), dot(a, u.N), dot(a, u.Z));
+export const zmienna = (typ, x) => { const v = typ.toVar(); v.assign(x); return v; };
+export const wOsiach = (u, a) => vec3(dot(a, u.E), dot(a, u.N), dot(a, u.Z));
 
 export function mapaStokow(p) {
   const t = new THREE.DataTexture(p.stoki ?? null, p.w, p.h, THREE.RGFormat);
@@ -41,11 +43,11 @@ function nachylenie(tex, { xy, adres }) {
   return mix(mix(t(0, 0), t(1, 0), f.x), mix(t(0, 1), t(1, 1), f.x), f.y).mul(NACHYLENIE);
 }
 
-const udzialKraterow = ([, rownina, wyzyna], w) => mix(float(rownina), wyzyna, w);
+export const udzialKraterow = ([, rownina, wyzyna], w) => mix(float(rownina), wyzyna, w);
 
 /** Wierzchołek: zmierzona wysokość, fale regolitu i kratery, każde do rozmiaru, który niesie siatka. */
 export function gruntRegolitu(p, tex, u, v) {
-  const { prog, fale, kratery } = p.profil.regolit, oczko = Math.PI * p.R / p.h / RAZY;
+  const { prog, fale, kratery, lawa } = p.profil.regolit, oczko = Math.PI * p.R / p.h / RAZY;
   return Fn(() => {
     const { odleglosc, lokalne, przes, dir } = wierzcholekNaKuli(u, p.R);
     const komorki = komorkiPola(p, u, lokalne, dir, odleglosc);
@@ -65,15 +67,29 @@ export function gruntRegolitu(p, tex, u, v) {
       const srednia = texture(tex.pasma, uv, log2(max(1, odstep.mul(3 / oczko)))).r.add(BIAS);
       h.assign(mix(srednia, h, dokladnie));
     });
-    const falowanie = float(0).toVar();
+    const falowanie = float(0).toVar(), pole = lawa ? float(0).toVar() : null;
     for (let i = fale.od; i <= fale.do; i++) {
       const waga = wagaSiatki(SKALE[i], odstep).toVar();
       If(waga.greaterThan(0), () => {
-        falowanie.addAssign(rzezbaStoku(tex.szum, lokalnaFaza(u, przes, i), u.wezel[i], true).mul(waga)
+        let n = rzezbaStoku(tex.szum, lokalnaFaza(u, przes, i), u.wezel[i], true);
+        const wJezorach = lawa?.wagi.find(([k]) => k === i), wFaldach = lawa?.faldy.find(([k]) => k === i);
+        if (wJezorach) pole.addAssign(n.mul(waga).mul(wJezorach[1]));
+        if (wFaldach) n = falda(n, wyzyna.mul(wFaldach[1]));
+        falowanie.addAssign(n.mul(waga)
           .mul(mix(float(p.fale[i][0]), p.fale[i][1], wyzyna)).mul(kierunek(i) * AMPLITUDY[i]));
       });
     }
     h.addAssign(falowanie);
+    if (lawa) {
+      h.addAssign(jezory(lawa, pole, odstep.mul(4 / SKALE[lawa.wagi[0][0]])).x.mul(jedenMinus(wyzyna)));
+      for (const [i, rownina, naWyzynie, odmiana] of lawa.kopuly) {
+        const waga = wagaSiatki(SKALE[i] * SZCZEGOL_KRATERU, odstep).toVar();
+        If(waga.greaterThan(0), () => {
+          h.addAssign(krateryOktawy(tex.szum, lokalnaFaza(u, przes, i).toVar(), u.wezel[i], odbij(dir, i).toVar(),
+            mix(float(rownina), naWyzynie, wyzyna).toVar(), { zatarcie: 1, odmiana, ksztalt: ksztaltKopuly }).w.mul(SKALE[i]).mul(waga));
+        });
+      }
+    }
     for (const oktawa of kratery) {
       const i = oktawa[0], waga = wagaSiatki(SKALE[i] * SZCZEGOL_KRATERU, odstep).toVar();
       If(waga.greaterThan(0), () => {
@@ -91,10 +107,34 @@ export function gruntRegolitu(p, tex, u, v) {
   })();
 }
 
+/** Zmierzony teren w pikselu, z filtrem do jego rozmiaru: wysokość, nachylenie i współrzędne mapy orbitalnej. */
+export function pomiarWPikselu(p, tex, u, v, { dir, cosLat, wschod, polnoc, dx, dy, dlugi }) {
+  const krok = Math.PI * p.R / p.h, oczko = krok / RAZY;
+  // Zmierzona rzeźba: x wysokość − BIAS, yz przyrost [m/m] na wschód i północ.
+  const lokalne = wOsiach(u, v.delta).toVar(), komorki = komorkiPola(p, u, lokalne, dir, v.warunki.z);
+  const uv = floor(komorki.xy0).add(komorki.xy).add(0.5).div(vec2(p.w, p.h)).toVar();
+  const pomiar = vec3(0).toVar(), dokladnie = jedenMinus(smoothstep(oczko * 0.4, oczko * 0.9, dlugi)).toVar();
+  const naUv = d => vec2(dot(d, wschod).div(cosLat), dot(d, polnoc)).div(vec2(p.w, p.h).mul(krok)).toVar();
+  const gx = naUv(dx), gy = naUv(dy);
+  If(dokladnie.greaterThan(0), () => {
+    const r = rzezbaPomiaru(tex.pasma, oczkaPomiaru(p, u, lokalne, komorki, v.warunki.z).toVar(), u.oczko.xy, p.rzezba.w, p.rzezba.h);
+    pomiar.assign(vec3(r.x, r.yz.div(oczko)));
+  });
+  If(dokladnie.lessThan(1), () => {
+    // Filtr anizotropowy karty uśrednia teren wzdłuż spłaszczonego piksela, więc rzeźba nie rozmywa się ku horyzontowi.
+    const bok = max(gx.abs().add(gy.abs()).mul(0.5).mul(vec2(p.rzezba.w, p.rzezba.h)), vec2(0.5)).toVar();
+    const z = (x, y) => texture(tex.pasma, uv.add(bok.mul(vec2(x, y)).div(vec2(p.rzezba.w, p.rzezba.h)))).grad(gx, gy).r;
+    const srednia = vec3(z(0, 0), vec2(z(1, 0).sub(z(-1, 0)), z(0, 1).sub(z(0, -1))).div(bok.mul(2 * oczko)));
+    pomiar.assign(mix(srednia, pomiar, dokladnie));
+  });
+  const szlif = zmienna(vec3(0), wschod.mul(pomiar.y.div(cosLat)).add(polnoc.mul(pomiar.z)));
+  return { komorki, uv, naUv, gx, gy, pomiar, szlif };
+}
+
 /** Piksel: pełna rzeźba w świetle Słońca, cienie i barwa z mapy orbitalnej. */
 export function krajobrazRegolitu(p, tex, u, v, podstawa, glazy) {
   const { prog, fale, kratery } = p.profil.regolit, S = p.profil.swiatlo;
-  const krok = Math.PI * p.R / p.h, oczko = krok / RAZY;
+  const oczko = Math.PI * p.R / p.h / RAZY;
   return Fn(() => {
     const droga = v.pos.sub(vec3(0, 0, u.wys)).toVar(), dystans = length(droga).toVar(), ray = droga.div(dystans).toVar();
     // Pochodne przed pierwszą gałęzią. Przy horyzoncie piksel jest długi i wąski: filtr bierze ułamek długości, bo
@@ -111,24 +151,7 @@ export function krajobrazRegolitu(p, tex, u, v, podstawa, glazy) {
     const mu = dot(pion, slonce).toVar(), poziomo = sqrt(max(1e-4, jedenMinus(mu.mul(mu)))).toVar(), tg = mu.div(poziomo).toVar();
     const kuSloncu = u.E.mul(slonce.x).add(u.N.mul(slonce.y)).add(u.Z.mul(slonce.z)).sub(dir.mul(mu)).div(poziomo).toVar();
 
-    // Zmierzona rzeźba: x wysokość − BIAS, yz przyrost [m/m] na wschód i północ.
-    const lokalne = wOsiach(u, v.delta).toVar(), komorki = komorkiPola(p, u, lokalne, dir, v.warunki.z);
-    const uv = floor(komorki.xy0).add(komorki.xy).add(0.5).div(vec2(p.w, p.h)).toVar();
-    const pomiar = vec3(0).toVar(), dokladnie = jedenMinus(smoothstep(oczko * 0.4, oczko * 0.9, dlugi)).toVar();
-    const naUv = d => vec2(dot(d, wschod).div(cosLat), dot(d, polnoc)).div(vec2(p.w, p.h).mul(krok)).toVar();
-    const gx = naUv(dx), gy = naUv(dy);
-    If(dokladnie.greaterThan(0), () => {
-      const r = rzezbaPomiaru(tex.pasma, oczkaPomiaru(p, u, lokalne, komorki, v.warunki.z).toVar(), u.oczko.xy, p.rzezba.w, p.rzezba.h);
-      pomiar.assign(vec3(r.x, r.yz.div(oczko)));
-    });
-    If(dokladnie.lessThan(1), () => {
-      // Filtr anizotropowy karty uśrednia teren wzdłuż spłaszczonego piksela, więc rzeźba nie rozmywa się ku horyzontowi.
-      const bok = max(gx.abs().add(gy.abs()).mul(0.5).mul(vec2(p.rzezba.w, p.rzezba.h)), vec2(0.5)).toVar();
-      const z = (x, y) => texture(tex.pasma, uv.add(bok.mul(vec2(x, y)).div(vec2(p.rzezba.w, p.rzezba.h)))).grad(gx, gy).r;
-      const srednia = vec3(z(0, 0), vec2(z(1, 0).sub(z(-1, 0)), z(0, 1).sub(z(0, -1))).div(bok.mul(2 * oczko)));
-      pomiar.assign(mix(srednia, pomiar, dokladnie));
-    });
-    const szlif = zmienna(vec3(0), wschod.mul(pomiar.y.div(cosLat)).add(polnoc.mul(pomiar.z)));
+    const { uv, naUv, gx, gy, pomiar, szlif } = pomiarWPikselu(p, tex, u, v, { dir, cosLat, wschod, polnoc, dx, dy, dlugi });
 
     // Cień gór: najwyższy horyzont zmierzonego terenu w stronę Słońca. Dalej sięgają coraz rzadsze próbki
     // coraz bardziej uśrednionego terenu.
@@ -138,7 +161,7 @@ export function krajobrazRegolitu(p, tex, u, v, podstawa, glazy) {
       const skret = dir.y.div(cosLat).div(p.R).toVar();
       for (let d = CIEN_OD; d < CIEN_DO; d *= CIEN_KROK) {
         const m = naMetr.mul(d);
-        const kom = vec2(m.x.mul(m.y.mul(skret).add(1)).div(cosLat), m.y.sub(m.x.mul(m.x).mul(skret).mul(0.5))).div(vec2(p.w, p.h).mul(krok));
+        const kom = vec2(m.x.mul(m.y.mul(skret).add(1)).div(cosLat), m.y.sub(m.x.mul(m.x).mul(skret).mul(0.5))).div(vec2(p.w, p.h).mul(Math.PI * p.R / p.h));
         const z = texture(tex.pasma, uv.add(kom), float(Math.log2(Math.max(1, d * 0.11 / oczko)))).r;
         horyzont.assign(max(horyzont, z.sub(pomiar.x).div(d).sub(d / (2 * p.R))));
       }

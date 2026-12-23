@@ -19,6 +19,8 @@
 // opis    — (ladowanie) => Promise<pole bez danych: wymiary, cechy, profil>; z niego powstają shadery, zanim dane się wczytają
 // wyglad  — opcjonalnie: osobny przełącznik F2 planety, wartość trafia do `ladowanie.wyglad`
 // zBliska — opcjonalnie: drugi przełącznik F2 planety (barwy gruntu), wartość trafia do `ladowanie.zBliska`
+// cialoWygladu — opcjonalnie: wartość `wyglad` → dodatkowe pola `cialo` tego wyglądu (np. inne mapy globu)
+//           `mapyGruntu`: { dzien, noc } gruntu, gdy na globie widać co innego (Wenus: chmury). Wchodzą z danymi planety.
 // dodatek — opcjonalnie: async (core, k, pole, globus, orientacja, transformacja) => { glebia, wepnij(obraz),
 //           klatka(oko, x, y, z, doSlonca, waga, dt) → waga globu, grunt(lon, lat, wys, s, sun, czas), wczytaj(nastepna)
 //           po wejściu danych do `pole` (`await nastepna()` = następna klatka), zwolnij() }
@@ -28,6 +30,8 @@ import { zbudujUklad } from '../mapaUkladu.js';
 import { ZIEMIA_LOTU } from './ziemiaLotu.js';
 import { rozpakuj } from './plikPlanety.js';
 import { mapaNaGeografie, ustawienieOlbrzyma } from '../../game/olbrzymy/doba.js';
+
+const MAPY_WENUS = { dzien: 'assets/planety/solar/venus/venus_hf_color.jpg', noc: 'assets/planety/solar/venus/venus_hf_night.jpg' };
 
 export const PLANETY_LOTU = {
   mars: {
@@ -73,6 +77,25 @@ export const PLANETY_LOTU = {
     cialo: { glob: 2439400, jasnosc: 1.45 },
     pole: () => regolit('mercury', 'mercury/mercury_lot.bin', 'PROFIL_MERKUREGO'),
     opis: () => regolit('mercury', null, 'PROFIL_MERKUREGO')
+  },
+  venus: {
+    nazwa: 'Wenus',
+    tryby: { wenus: 'orbita', wenusSol: 'sol' },
+    opcje: [{ wartosc: 'wenus', etykieta: 'Wenus · start nad fabrykami Ishtar Terra' },
+      { wartosc: 'wenusSol', etykieta: 'Wenus · start przy Ziemi' }],
+    // Lakshmi Planum, płaskowyż 3 km nad równinami, z hutami pod chmurami.
+    start: [-31.75, 69.58],
+    // Przy orbitach ×10 Słońce stałoby 1,3 promienia planety od jej środka.
+    skala: 30,
+    globus: [145000, 245000],
+    // Tymczasowy: czeka na wybór użytkownika (pełna pokrywa jak w rzeczywistości albo przerwy z widokiem na fabryki).
+    wyglad: { id: 'chmuryWenus', nazwa: 'Chmury Wenus', krotko: 'chmury Wenus', tryb: 'przeladuj', domyslna: 'pelna',
+      opis: 'Pełna: z orbity widać same chmury, a fabryki dopiero po przebiciu się pod nie. Z przerwami: przez luki widać z góry grunt i światła fabryk.',
+      opcje: [{ wartosc: 'pelna', etykieta: 'Pełna pokrywa' }, { wartosc: 'przerwy', etykieta: 'Z przerwami' }] },
+    cialo: { mapy: 'venusPelna', glob: 6087000, mapyGruntu: MAPY_WENUS },
+    cialoWygladu: { pelna: { mapy: 'venusPelna', glob: 6087000, mapyGruntu: MAPY_WENUS }, przerwy: { mapy: 'venusPrzerwy', glob: 6051800, mapyGruntu: null } },
+    pole: k => regolit('venus', 'venus/venus_lot.bin', profilWenus(k), profileWenus),
+    opis: k => regolit('venus', null, profilWenus(k), profileWenus)
   },
   luna: {
     nazwa: 'Luna',
@@ -145,10 +168,19 @@ function zProfilu(id, profil) {
   return { pole, opis: pole };
 }
 
-// Ciała bez powietrza i cieczy: rzeźba z pomiaru, bez wody, roślin i chmur (`regolit.js`, `scenaRegolitu.js`).
-async function regolit(id, plik, profil) {
+const profileWenus = () => import('../../game/planeta21/profilWenus.js');
+const profilWenus = k => k?.wyglad === 'przerwy' ? 'PROFIL_WENUS_PRZERWY' : 'PROFIL_WENUS';
+
+/** Wybrany wygląd planety z F2: wartość dla danych i shaderów oraz pola modelu orbitalnego. */
+export function ustawWyglad(k, wartosc) {
+  k.wyglad = wartosc;
+  Object.assign(k, PLANETY_LOTU[k.id].cialoWygladu?.[wartosc]);
+}
+
+// Ciała bez cieczy: rzeźba z pomiaru, bez wody i roślin (`regolit.js`, `scenaRegolitu.js`).
+async function regolit(id, plik, profil, profileCiala = () => import('../../game/planeta21/profileRegolitu.js')) {
   const [{ opisRegolitu, poleRegolitu }, profile, { RAZY }, dane] = await Promise.all([import('../../game/planeta21/regolit.js'),
-    import('../../game/planeta21/profileRegolitu.js'), import('../../game/planeta21/rzezbaPomiaru.js'),
+    profileCiala(), import('../../game/planeta21/rzezbaPomiaru.js'),
     plik && rozpakuj('assets/planety/solar/' + plik, 'Dane wysokości · ' + PLANETY_LOTU[id].nazwa)]);
   if (dane) return poleRegolitu(dane, CIALA_LOTU[id], profile[profil]);
   const p = opisRegolitu(CIALA_LOTU[id], profile[profil]);

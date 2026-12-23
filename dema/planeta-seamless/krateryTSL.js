@@ -14,9 +14,10 @@ export const silaKraterow = (mnoznik, susza, piasek, szorstkosc, brzeg) => smoot
  * Jedna oktawa: `q` — położenie w komórkach (faza lokalna), `wezel` — całkowity początek adresu, `pion` — kierunek
  * w górę w tym samym odbitym układzie. Wynik: xyz nachylenie [m/m] w odbitym układzie, w wysokość w komórkach.
  * `zatarcie` i `odmiana` jak w `oktawaKraterow`. `dodatek` dostaje zmienne każdego krateru pod punktem (cień wału, świeżość)
- * i `wzdluz(s)`: współczynniki a, b równania brzegu na prostej w poziomym kierunku `s`, w promieniach krateru.
+ * `ksztalt(t, wiek)` zastępuje profil krateru: vec2(wysokość, pochodna po t) w promieniach (kopuły lawy). `dodatek` dostaje też
+ * `wzdluz(s)`: współczynniki a, b równania brzegu na prostej w poziomym kierunku `s`, w promieniach krateru.
  */
-export function krateryOktawy(szum, q, wezel, pion, K, { zatarcie = 0, odmiana = 0, dodatek = null } = {}) {
+export function krateryOktawy(szum, q, wezel, pion, K, { zatarcie = 0, odmiana = 0, dodatek = null, ksztalt = null } = {}) {
   const poczatek = floor(q.sub(0.5)).toVar(), wynik = vec4(0).toVar();
   const wzdluz = dot(abs(pion), vec3(LUZ)).add(WZDLUZ).toVar();
   const komorka = kom => {
@@ -37,7 +38,8 @@ export function krateryOktawy(szum, q, wezel, pion, K, { zatarcie = 0, odmiana =
       const waga = smoothstep(prog, prog.add(0.1), K).mul(smoothstep(0.2, 0.35, abs(w)).oneMinus()).toVar();
       // x — wysokość, y — pochodna po t. Wewnątrz misa z zasypanym dnem, na zewnątrz opadający wał.
       const z = float(0).toVar(), dz = float(0).toVar();
-      If(t.lessThan(1), () => {
+      if (ksztalt) { const k = ksztalt(t, wiek).toVar(); z.assign(k.x); dz.assign(k.y); }
+      else If(t.lessThan(1), () => {
         const s = t.mul(t).oneMinus().toVar(), u = max(0, t.sub(DNO)).div(1 - DNO).toVar();
         const dno = u.mul(u).mul(u.mul(-2).add(3)).oneMinus();
         const dDno = u.mul(u.oneMinus()).mul(-6 / (1 - DNO));
@@ -48,9 +50,11 @@ export function krateryOktawy(szum, q, wezel, pion, K, { zatarcie = 0, odmiana =
         z.assign(wal.mul(s).mul(s).mul(s));
         dz.assign(wal.mul(s).mul(s).mul(-3 / (ZASIEG_KRATERU - 1)));
       });
-      const g = max(0, float(GRZBIET_KRATERU).sub(abs(t.sub(1)))).toVar();
-      z.subAssign(wal.mul(g).mul(g).mul(2 / GRZBIET_KRATERU));
-      dz.addAssign(wal.mul(g).mul(sign(t.sub(1))).mul(4 / GRZBIET_KRATERU));
+      if (!ksztalt) {
+        const g = max(0, float(GRZBIET_KRATERU).sub(abs(t.sub(1)))).toVar();
+        z.subAssign(wal.mul(g).mul(g).mul(2 / GRZBIET_KRATERU));
+        dz.addAssign(wal.mul(g).mul(sign(t.sub(1))).mul(4 / GRZBIET_KRATERU));
+      }
       const odSrodka = os ? wPoziomie.add(os.sub(pion.mul(dot(os, pion))).mul(naOsi.mul(ELIPSA_KRATERU))) : wPoziomie;
       wynik.addAssign(vec4(odSrodka.mul(dz.div(max(t, 0.001).mul(r))), z.mul(r)).mul(waga));
       dodatek?.({ r, t, z, wal, wiek, waga, wzdluz(s) {

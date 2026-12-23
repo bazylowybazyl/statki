@@ -1,7 +1,7 @@
 // Lot w lokalnym układzie stycznym. Wszystkie prędkości względem powietrza
 // (planeta i powietrze współobracają się). Składowe osi X, Y, Z kadłuba
 // przenosi przygotujLot. Kąty w radianach, ciśnienie w Pa, strumień w W/m².
-import { falaCiala, powietrzeCiala } from '../game/planeta21/powietrzeCial.js';
+import { falaCiala, gestoscOdczuwalna, powietrzeCiala } from '../game/planeta21/powietrzeCial.js';
 import { LOT_LOKALNY, gestoscPowietrza } from '../game/planeta21/uklad.js';
 import { SKRZYDLO } from './skrzydlaAtlasa.js';
 import { MAX_KAT, wyrownajKadlub } from './obrotKadluba.js';
@@ -57,14 +57,14 @@ export function oplyw(p, s, dt) {
   // Pod polem siłowym nad gryzem Ziemi jest próżnia.
   powietrzeCiala(p.k, a.h, a);
   if (a.wGryzie) a.rho = 0;
-  const { rho } = a;
+  const { rho } = a, opor = gestoscOdczuwalna(rho);
   const v2 = s.vx*s.vx + s.vy*s.vy + s.vz*s.vz;
   const v = Math.sqrt(v2), inv = v > 1e-5 ? 1/v : 0;
   const x = s.vx*inv, y = s.vy*inv, z = s.vz*inv;
   const naprzod = x*p.dx + y*p.dy + z*p.dz;
   const bok = x*p.lx + y*p.ly + z*p.lz;
   const gora = x*p.ux + y*p.uy + z*p.uz;
-  const q = a.q = 0.5 * rho * v2;
+  const q = a.q = 0.5 * opor * v2;
   const mach = a.mach = rho > 0 ? v / a.dzwiek : 0;
   a.alfa = Math.atan2(-gora, Math.max(0.001, naprzod));
   // Ochrona siłowników przed nadmiernym naporem. Żądanie K zostaje.
@@ -83,7 +83,7 @@ export function oplyw(p, s, dt) {
   const cd = 0.078 + 1.10*gora*gora + 0.59*bok*bok + 0.55*rozwarcie*rozwarcie +
     0.058 * Math.exp(-((mach - 1.12) ** 2) / 0.112) + (a.reczny ? 0.058*cl*cl : 0);
   // Opór kwadratowy z rozwiązaniem analitycznym dla stałych ρ i Cd.
-  const ham = 1 / (1 + 0.00043 * rho * v * cd * dt);
+  const ham = 1 / (1 + 0.00043 * opor * v * cd * dt);
   const skos = a.reczny ? -napor * 0.64 * bok : 0;
   const d = lift*gora + skos*bok;
   // Impuls poprzeczny zmienia kierunek. Renormalizacja nie pozwala,

@@ -6,7 +6,7 @@ import { Core3D } from '../../../src/3d/core3d.js';
 import '../../../src/3d/planet3d.assets.js';
 import { ustawTrybCieniCial3D } from '../../../src/3d/sunShadowMask.js';
 import { SimClock } from '../../../src/game/simClock.js';
-import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem } from '../../../src/gra/planeta21/planetyLotu.js';
+import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad } from '../../../src/gra/planeta21/planetyLotu.js';
 import { zbudujDuzyUklad } from '../../../src/gra/duzyUklad.js';
 import { zbudujObraz } from '../../../src/gra/planeta21/obraz.js';
 import { ustawKamerePlanety } from '../../../src/gra/planeta21/modul.js';
@@ -29,7 +29,18 @@ async function start() {
   const tryb = args.get('planeta21') || 'mars', uklad = tylkoDuzyUklad(tryb) ? zbudujDuzyUklad(20261213, tryb) : ukladZLotem(20261213, 10, tryb);
   if (!uklad) throw new Error('Nieznana planeta: ' + args.get('planeta21'));
   const k = uklad.ladowanie, cialo = uklad.planets.find(p => p.id === k.id), wyglad = PLANETY_LOTU[k.id].wyglad;
-  if (wyglad) k.wyglad = args.get(wyglad.id) ?? wyglad.domyslna;
+  if (wyglad) ustawWyglad(k, args.get(wyglad.id) ?? wyglad.domyslna);
+  // `?slonce=duzy` — Słońce tak, jak stoi w domyślnym układzie dużych planet; liczba — kąt [°] wokół planety.
+  if (args.has('slonce')) {
+    const s = args.get('slonce'), D = Math.PI / 180;
+    let x = Math.cos(s * D) * 4e7, y = Math.sin(s * D) * 4e7;
+    if (s === 'duzy') {
+      const { zbudujDuzyUklad } = await import('../../../src/gra/duzyUklad.js');
+      const d = zbudujDuzyUklad(undefined, args.get('planeta21')), c = d.planets.find(p => p.id === k.id);
+      x = d.SUN.x - c.x; y = d.SUN.y - c.y;
+    }
+    uklad.SUN.x = cialo.x + x; uklad.SUN.y = cialo.y + y;
+  }
   uklad.planets.splice(0, Infinity, cialo);
   const u = utworzUklad(k.x, -k.y), stan = utworzStanRenderu(uklad), kule = kuleSwiata(uklad);
   const kam = utworzKamere(innerWidth, innerHeight, { farMax: KAMERA_GRY.farMax * uklad.skalaOrbit, zoomMin: innerHeight / (3.4 * k.R) });

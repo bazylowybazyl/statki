@@ -102,6 +102,19 @@ export function powietrzeCiala(k, h, out) {
   return out;
 }
 
+// Od gęstości ziemskiej w górę kadłub czuje coraz mniejszą część powietrza. Prawdziwe 65 kg/m³ przy gruncie Wenus
+// hamowałyby okręt do 100 m/s i zejście trwałoby pięć minut, więc sterowanie odpowiada tam gęstości ok. 5 kg/m³.
+// Powietrze Planety 21, Ziemi i Marsa leży poniżej progu, czyli bez zmian.
+const PROG = 1.4, SPLASZCZENIE = 0.35;
+/** Gęstość, od której liczą się nośność, opór i napór na kadłub [kg/m³]. */
+export const gestoscOdczuwalna = rho => rho <= PROG ? rho : PROG * Math.pow(rho / PROG, SPLASZCZENIE);
+
+/** Opór powietrza przy gruncie w ziemskich, dla wraku i odłamów: 0 w próżni, 1 na Planecie 21, Ziemi i Marsie. */
+export function oporPrzyGruncie(k) {
+  if (!POWIETRZE_CIAL[k.id]) return gestoscPowietrza(k);
+  return gestoscOdczuwalna(powietrzeCiala(k, CIALA_LOTU[k.id]?.poziom ?? 0, {}).rho) / 1.225;
+}
+
 /**
  * Gaz za falą uderzeniową przed kadłubem o promieniu krzywizny `promien`. `s` ma już powietrze z `powietrzeCiala`.
  * Bez wpisu: pełny model azotu i tlenu (`fala`). Z wpisem: gaz doskonały z `kappaFali` i progiem `rozpad`, bez elektronów.

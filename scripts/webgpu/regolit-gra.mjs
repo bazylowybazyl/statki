@@ -1,4 +1,4 @@
-// node scripts/webgpu/regolit-gra.mjs [--tryb luna|merkury|lunaSol|merkurySol] [--kadry start,glob,nisko,niebo] [--lot] [--rozbicie] [--podroz]
+// node scripts/webgpu/regolit-gra.mjs [--tryb luna|merkury|wenus|lunaSol|merkurySol|wenusSol] [--kadry start,glob,nisko,niebo] [--lot] [--rozbicie] [--podroz]
 //   [--width 1600] [--height 900] [--out .tmp/regolit/gra] [--f2 id=wartosc,…]
 //   Kadry: start, glob, nisko, podSlonce, niebo (Luna: Ziemia i Słońce), zdaleka (okręt nad gruntem, oko w przejściu terenu w glob).
 // Luna i Merkury we właściwej grze (F2 → Lot planetarny), z Atlasem, HUD-em i fizyką. Wygląd samego gruntu stroi się szybciej
@@ -99,7 +99,7 @@ try {
     }
     await js(wolna({ kat: 70, az: 25, pole: 2200 }) + "h.ustaw({klawisze:['KeyR','ShiftLeft']})");
     if (await czekaj('a.zapas>60')) await zdjecie('lot-start');
-    if (await czekaj(`a.h>${ORBITA}`)) await zdjecie('lot-powrot');
+    if (await czekaj(`a.h>${ORBITA}`, 260000)) await zdjecie('lot-powrot');
     await js('h.ustaw({klawisze:[]})');
   }
   if (args.rozbicie) {

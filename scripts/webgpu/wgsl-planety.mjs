@@ -4,7 +4,7 @@
 //
 //   node scripts/webgpu/wgsl-planety.mjs --zapisz .tmp/wgsl/przed      wzorzec (przed zmianą)
 //   node scripts/webgpu/wgsl-planety.mjs --wzor .tmp/wgsl/przed        po zmianie: kod 1, gdy coś się różni
-//   --tryby gra,demo,cytadela,mars,ziemia,regolit   podzbiór (domyślnie wszystkie, każdy w osobnym procesie)
+//   --tryby gra,demo,cytadela,mars,ziemia,regolit,wenus   podzbiór (domyślnie wszystkie, każdy w osobnym procesie)
 //   --grunt 1                        tylko materiał gruntu (kilka sekund na planetę), bez porównania ze wzorcem
 //   --out <katalog>                  gdzie zapisać nowy przebieg (domyślnie .tmp/wgsl/teraz)
 //
@@ -12,7 +12,7 @@
 // Teren jest syntetyczny, więc narzędzie nie potrzebuje danych planet ani GPU. Nie mówi, jak wygląda obraz.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const args = {};
@@ -20,7 +20,7 @@ for (let i = 2; i < process.argv.length; i++) {
   const k = process.argv[i];
   if (k.startsWith('--')) args[k.slice(2)] = process.argv[i + 1]?.startsWith('--') === false ? process.argv[++i] : true;
 }
-const TRYBY = ['gra', 'demo', 'cytadela', 'mars', 'ziemia', 'regolit'];
+const TRYBY = ['gra', 'demo', 'cytadela', 'mars', 'ziemia', 'regolit', 'wenus'];
 const tryby = typeof args.tryby === 'string' ? args.tryby.split(',') : TRYBY;
 // Samplery i bufory uniformów gra bierze w domyślnym limicie WebGPU. Limit tekstur podnosi do możliwości karty
 // (`GPU_REQUIRED_LIMITS` w Core3D), więc więcej niż 16 to tylko uwaga: na słabszej karcie taki shader nie powstanie.
@@ -46,6 +46,7 @@ else {
     for (const [nazwa, s] of ponad) console.log(`  ${nazwa}: samplery ${s.samplery}, bufory uniformów ${s.uniformy}`);
     for (const [nazwa, s] of Object.entries(shadery)) if (s.tekstury > TEKSTURY) console.log(`  uwaga, ${nazwa}: ${s.tekstury} tekstur`);
     if (typeof args.wzor !== 'string' || args.grunt) continue;
+    if (!existsSync(`${args.wzor}/${tryb}.json`)) { console.log('  brak we wzorcu'); continue; }
     const wzor = JSON.parse(readFileSync(`${args.wzor}/${tryb}.json`, 'utf8'));
     const rozne = [...new Set([...Object.keys(wzor.shadery), ...Object.keys(shadery)])]
       .filter(n => wzor.shadery[n]?.skrot !== shadery[n]?.skrot);
@@ -98,12 +99,14 @@ async function zbuduj(tryb, out) {
     Object.assign(p, { graniePomiaru, profil, gryz: 0.16 });
   }
 
-  if (tryb === 'regolit') {
+  const suchy = tryb === 'regolit' || tryb === 'wenus';
+  if (suchy) {
     // Luna i Merkury: bez powietrza i cieczy. Nachylenia od równin po wyżyny, sama wysokość płaska.
     const { poleRegolitu } = await import('../../src/game/planeta21/regolit.js');
     const { PROFIL_LUNY } = await import('../../src/game/planeta21/profileRegolitu.js');
     const { CIALA_LOTU } = await import('../../src/game/planeta21/uklad.js');
-    p = poleRegolitu(new Uint8Array(33 * n).map((_, i) => i < n ? i % 256 : 0).buffer, CIALA_LOTU.luna, PROFIL_LUNY);
+    const { PROFIL_WENUS } = await import('../../src/game/planeta21/profilWenus.js'), dane = new Uint8Array(33 * n).map((_, i) => i < n ? i % 256 : 0).buffer;
+    p = tryb === 'wenus' ? poleRegolitu(dane, CIALA_LOTU.venus, PROFIL_WENUS) : poleRegolitu(dane, CIALA_LOTU.luna, PROFIL_LUNY);
   }
 
   const cpu = createHash('sha1');
@@ -129,10 +132,19 @@ async function zbuduj(tryb, out) {
   const glebia = { tekstura: cel.texture, uzyta: false, warm(o) { model = o; this.uzyta = true; } };
   const t0 = performance.now();
   let s, dodatkowe;
-  if (tryb === 'regolit') {
+  if (suchy) {
     const { scenaRegolitu } = await import('../../dema/planeta-seamless/scenaRegolitu.js');
-    s = scenaRegolitu(p, kamera, null, { dzien: new THREE.Texture(), noc: new THREE.Texture(), poczatek: 145000, koniec: 245000 });
+    s = scenaRegolitu(p, kamera, null, { dzien: new THREE.Texture(), noc: new THREE.Texture(), poczatek: 145000, koniec: 245000 },
+      tryb === 'wenus' ? { mapyGruntu: {}, poziom: 3800 } : undefined);
     dodatkowe = [];
+    if (s.oslona) {
+      // Pokrywa chmur i materiał okrętu we mgle.
+      s.oslona.pokrywa.krok.warm({ renderer: { compute: k => dodatkowe.push(k) } });
+      const { Fn, normalView, positionView, vec4, vec3 } = await import('three/tsl'), okret = new THREE.MeshBasicNodeMaterial();
+      okret.name = 'okręt we mgle';
+      okret.fragmentNode = Fn(() => s.oslona.widok(vec4(0.5), positionView, false, normalView, vec3(0.4)))();
+      dodatkowe.push(new THREE.Mesh(new THREE.BoxGeometry(), okret));
+    }
   } else if (tryb === 'demo') {
     s = scenaPlanety(p, null, false, null, buki(), kamera);
     dodatkowe = [s.promienie.wypiek, s.wypiekFrontow];
@@ -152,7 +164,7 @@ async function zbuduj(tryb, out) {
     dodatkowe = [model, ...jadra, s.promienie.wypiek, s.przelot.wypiek, s.wypiekFrontow];
   }
 
-  if (s.uniformy && (glebia.uzyta || tryb === 'regolit')) {
+  if (s.uniformy && (glebia.uzyta || suchy)) {
     // Gra: grunt cieniowany w mniejszym celu i jego odczyt w kadrze.
     const { gruntWSkali } = await import('../../dema/planeta-seamless/gruntWSkali.js');
     const barwa = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType });
@@ -180,6 +192,7 @@ async function zbuduj(tryb, out) {
     for (const [etap, surowy] of [['v', b.vertexShader], ['f', b.fragmentShader], ['c', b.computeShader]]) {
       if (!surowy) continue;
       const tekst = ujednolic(surowy), ile = r => (tekst.match(r) || []).length;
+      if (/\b(NaN|Infinity|undefined)\b/.test(tekst)) throw new Error(`${plik}.${etap}: NaN albo undefined w kodzie`);
       writeFileSync(`${out}/${tryb}/${plik}.${etap}.wgsl`, tekst);
       shadery[`${plik}.${etap}`] = { skrot: createHash('sha1').update(tekst).digest('hex').slice(0, 12), znaki: tekst.length,
         tekstury: ile(/var \w+ : texture_(?!storage)/g), samplery: ile(/var \w+ : sampler/g), uniformy: ile(/var<uniform>/g) };

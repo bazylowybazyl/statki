@@ -107,7 +107,8 @@ test('wymiana bez podróży: dolot na sterach wybiera najbliższą planetę, pus
   const m = lista.find((k) => k.id === 'mars'), p = { x: m.x + m.R * 1.5, y: -m.y, z: 0 };
   assert.equal(Math.round(wysokoscNad(m, u, p.x, p.y, p.z)), Math.round(m.R / 2));
   assert.equal(wybierzPlanete(lista, u, p, null, 'earth'), 'mars');
-  assert.equal(wybierzPlanete(lista, u, p, 'venus', 'earth'), 'mars');       // Wenus nie ma terenu
+  assert.equal(wybierzPlanete(lista, u, p, 'jupiter', 'earth'), 'jupiter');    // cel podróży ma pierwszeństwo
+  assert.equal(wybierzPlanete(lista, u, p, 'sun', 'earth'), 'mars');           // Słońce nie ma lotu w głąb
   assert.equal(wybierzPlanete(lista, u, { x: m.x, y: -m.y, z: 60 * m.R }, null, 'earth'), 'earth');
   assert.ok(KRES > 0);
 });

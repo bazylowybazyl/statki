@@ -6,11 +6,13 @@
 // kierunku. Moduł czysty (bez three).
 // `przyCiele` (0…1) zdejmuje podniesienie przy gruncie Luny i Merkurego (`src/gra/planeta21/obraz.js`): bez powietrza cienie na
 // ziemi są ostre i biorą prawdziwy kierunek, a podniesione światło padałoby tam na okręt spod horyzontu.
+// `przezPowietrze` (0…1) to ile światła tarczy dochodzi do okrętu gracza: pod zwartą pokrywą chmur (Wenus) prawie nic, tam
+// kadłub oświetla samo niebo (`dema/planeta-seamless/oslonaTSL.js`). Mnoży jasność światła z cieniem w `DirectSun`.
 // ============================================================
 export const ELEWACJA_DAWNA = Math.atan2(3000, 2600) * 180 / Math.PI;
 /** Długość ramienia światła (dawne √(2600² + 3000²)). */
 export const RAMIE_SWIATLA = Math.sqrt(2600 * 2600 + 3000 * 3000);
-export const SWIATLO_SLONCA = { elewacja: ELEWACJA_DAWNA, przyCiele: 0 };
+export const SWIATLO_SLONCA = { elewacja: ELEWACJA_DAWNA, przyCiele: 0, przezPowietrze: 1 };
 
 /** Przesunięcie światła od celu: (dx, dy) — kierunek do Słońca w płaszczyźnie (dowolna długość) → out [x, y, z] (scena). */
 export function przesuniecieSwiatla(dx, dy, out = [0, 0, 0]) {

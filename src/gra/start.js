@@ -35,7 +35,7 @@ import { kuleSwiata, wlotWCialo } from './cialaNiebieskie.js';
 import { modulyStart, modulyHak, modulyAkcja, modulyWskaznik, modulyLinieHud, modulyHakiNarzedzi } from './moduly.js';
 import { SimClock } from '../game/simClock.js';
 import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
-import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem } from './planeta21/planetyLotu.js';
+import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad } from './planeta21/planetyLotu.js';
 import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
 import { STARTY_PRZESTRZENI } from './pierscienie/starty.js';
 
@@ -119,7 +119,7 @@ async function main() {
   const uklad = duzyUklad || tylkoDuzyUklad(tryb21) ? zbudujDuzyUklad(seed, tryb21) : ukladZLotem(seed, orbity, tryb21) ?? zbudujUklad(seed, { orbity });
   for (const c of uklad.duzy ? uklad.planets.map(p => p.ladowanie) : [uklad.ladowanie]) {
     const wyglad = PLANETY_LOTU[c?.id]?.wyglad;
-    if (wyglad) c.wyglad = przelaczniki.dodaj(wyglad);
+    if (wyglad) ustawWyglad(c, przelaczniki.dodaj(wyglad));
     const zBliska = PLANETY_LOTU[c?.id]?.zBliska;
     if (zBliska) c.zBliska = przelaczniki.dodaj(zBliska);
   }

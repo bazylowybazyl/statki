@@ -1,7 +1,8 @@
 // Po utracie okrętu każde ciało szkieletu zderza się z podłożem osobno.
 // Silnik belek liczy moment, zgniot i tarcie. Nie rejestrujemy planety
 // globalnie w D.terrains, wspólnej dla wszystkich modeli i scen.
-import { geografia, gestoscPowietrza, grawitacja, szczyt, LOT_LOKALNY, ORBITA } from '../game/planeta21/uklad.js';
+import { geografia, grawitacja, szczyt, LOT_LOKALNY, ORBITA } from '../game/planeta21/uklad.js';
+import { oporPrzyGruncie } from '../game/planeta21/powietrzeCial.js';
 import { teren } from '../game/planeta21/teren.js';
 import { czyWoda, WBICIE } from './przyziemienie.js';
 import { OsrodekPlanety, OSRODEK } from './osrodek/osrodek.js';
@@ -36,7 +37,7 @@ export function terenWraku(k, pole, m) {
   }
   return {
     cx:k.x, cy:k.y, cz:0, rMax:R+szczyt(k)+6000, g:grawitacja(k), friction:0.66, restAngDamp:5.6,
-    armorMul:1, powietrze:gestoscPowietrza(k),
+    armorMul:1, powietrze:oporPrzyGruncie(k),
     normalna:{x:0,y:0,z:0},
     morze:R, zanurzenie:0, moment:{x:0,y:0,z:0},
     x0:0, y0:0, z0:0, x1:0, y1:0, z1:0,

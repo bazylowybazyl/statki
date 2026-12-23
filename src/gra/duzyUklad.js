@@ -56,7 +56,7 @@ const gazowa = (id, prawdziwy, ksiezyce) => {
 export const CIALA_DUZE = Object.freeze({
   sun: { R: 7000000, atm: 0, strefa: 7700000 },
   mercury: skalista(CIALA_LOTU.mercury.R),
-  venus: skalista(6051800),
+  venus: skalista(CIALA_LOTU.venus.R),
   earth: { ...skalista(R_ZIEMI), strefa: R_ZIEMI + 500000, ksiezyce: [2, 2] },
   mars: { ...skalista(CIALA_LOTU.mars.R), ksiezyce: [1.25, 1.5] },
   // Powietrze dla tras jak przy planetach z lotem: podróż kończy się tuż nad strefą lotu, nie 1000 km nad chmurami.
