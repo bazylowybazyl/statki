@@ -36,6 +36,11 @@ export const DWORCE_21 = Object.freeze([
 
 /** Miejsca pośrednie: na razie same punkty rozkładu (nazwy kierunków na tablicach), bez brył. `przeslo` — środek. */
 export const PRZYSTANKI_21 = Object.freeze([
+  { id: 'H2', nazwa: 'HUTA H02', przeslo: -17, opis: 'zmiany hutników' },
+  { id: 'M3', nazwa: 'MAGAZYN M03', przeslo: 14, opis: 'załogi przeładunku' },
+  { id: 'P4', nazwa: 'TERMINAL P04', przeslo: 39, opis: 'dalekie rejsy pasażerskie' },
+  { id: 'KO', nazwa: 'KORONA', przeslo: 77, opis: 'tarasy nad miastem' },
+  { id: 'AR', nazwa: 'ARKADIA', przeslo: 110, opis: 'pałace i ogrody' },
   { id: 'BR', nazwa: 'BRAMA', przeslo: 158, opis: 'wyrzutnia toru szybkiego ruchu' },
   { id: 'OG', nazwa: 'OGRODY GRZBIETU', przeslo: 199, opis: 'przedmieście z ogrodami pod szkłem' },
   { id: 'FA', nazwa: 'PAS FABRYCZNY', przeslo: 453, opis: 'zakłady przy torze, zmiany załóg' },

@@ -3,7 +3,7 @@
 // `odstep` sekundach. Tablice i zegary czytają te same liczby co obraz pociągów, więc o godzinie z tablicy drzwi naprawdę się zamykają.
 import { DLUGOSC_SKLADU, DWORCE_21, PRZYSTANKI_21 } from './miejsca21.js';
 
-export const JAZDA = Object.freeze({ v: 92, a: 1.15, postoj: 44, odstep: 156, drzwi: 5 });
+export const JAZDA = Object.freeze({ v: 80, a: 1.25, postoj: 36, odstep: 104, drzwi: 5 });
 const HAM = JAZDA.v / JAZDA.a, DROGA_HAM = JAZDA.v * JAZDA.v / (2 * JAZDA.a);
 /** Godzina na zegarach w chwili 0 czasu gry [s od północy]. */
 export const POCZATEK_DOBY = 10 * 3600 + 8 * 60;

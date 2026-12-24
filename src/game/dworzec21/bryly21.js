@@ -51,7 +51,7 @@ export function pasy21(d) {
     }
     if (b > 0) {
       const od = d.tory.findIndex((t) => t.poziom === 3);
-      W.hala.perony.forEach((g, j) => { for (const [k, s] of [[0, -1], [1, 1]]) dodaj(p, b, W.hala.z + per, PAS_LUDZI.peron, g + s * 34, g + s * 3, { tor: od + 2 * j + k, lampa: .55, slonce: .9 }); });
+      for (let j = 0; j < 7; j++) { const g = (W.hala.tory[j] + W.hala.tory[j + 1]) / 2; for (const [k, s] of [[0, -1], [1, 1]]) dodaj(p, b, W.hala.z + per, PAS_LUDZI.peron, g + s * 34, g + s * 3, { tor: od + j + k, gestosc: .8, lampa: .55, slonce: .9 }); }
       dodaj(p, b, W.hala.z, PAS_LUDZI.plac, 1414, 1488, { gestosc: .30, lampa: .12, slonce: 1 });
     } else {
       const schody = (xS, xP) => dodaj(p, b, W.taras.z0, PAS_LUDZI.schody, G_SCHODOW, G_SCHODOW + SCHODY.biegow * SCHODY.bieg + (SCHODY.biegow - 1) * SCHODY.spocznik, { xS, xP, gestosc: .34, lampa: .10, slonce: 1 });

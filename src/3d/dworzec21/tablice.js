@@ -29,7 +29,7 @@ export function rysujPlansze(k, d, czas) {
   // 2 i 3: odjazdy, po cztery w dwóch rzędach
   for (let e = 0; e < 2; e++) {
     const y0 = E * (e + 1); linie(y0); tekst(k, e ? 'NASTĘPNE' : 'ODJAZDY', 60, y0 + E / 2, 84, CYJAN, 'left', 330); k.fillStyle = '#12b6c4'; k.fillRect(420, y0 + 44, 3, E - 88);
-    for (let i = 0; i < 4; i++) { const o = lista[e * 4 + i]; if (!o) continue; const x = 470 + (i % 2) * 800, y = y0 + (i < 2 ? .33 : .68) * E; tekst(k, o.godzina, x, y, 92, BURSZTYN, 'left', 215); tekst(k, o.cel, x + 236, y, 84, JASNY, 'left', 410); tekst(k, String(o.peron), x + 752, y, 80, o.stoi ? CYJAN : SZARY, 'right', 90); }
+    for (let i = 0; i < 4; i++) { const o = lista[e * 4 + i]; if (!o) continue; const x = 470 + (i % 2) * 800, y = y0 + (i < 2 ? .33 : .68) * E; tekst(k, o.godzina, x, y, 92, BURSZTYN, 'left', 215); tekst(k, o.cel, x + 236, y, 84, JASNY, 'left', 395); tekst(k, String(o.peron), x + 744, y, 80, o.stoi ? CYJAN : SZARY, 'right', 90); }
   }
   // 4: przesiadka albo powitanie
   { const y0 = E * 3; linie(y0); const t = d.wezel === 'tor' ? ['SZYBKI TOR', 'ZEJŚCIE NA PLATFORMY  ·  POZIOM 1'] : ['WITAJ W DOMU', 'JEDEN RING, JEDEN DOM']; tekst(k, t[0], w / 2, y0 + E * .39, 150, JASNY, 'center', 1500); tekst(k, t[1], w / 2, y0 + E * .74, 66, BURSZTYN, 'center', 1500); gwiazda(k, 170, y0 + E / 2, 82, BURSZTYN); gwiazda(k, w - 170, y0 + E / 2, 82, BURSZTYN); }

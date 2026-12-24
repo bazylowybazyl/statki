@@ -46,7 +46,7 @@ function osobaTSL({ u, v, a, b, nr, l1, l2, drogi }) {
 const ubranie = (los) => { const t = BARWY.map((c) => vec3(...c)), k = floor(los.mul(BARWY.length * .9999)); let w = t[0]; for (let i = 1; i < t.length; i++) w = select(k.greaterThan(i - .5), t[i], w); return w; };
 const oswietl = (N, L, slon, lampa) => vec3(swiatloPortu(N, L, slon.mul(.9), N.z.mul(.3).add(.5), true)).add(vec3(...LUNA).mul(lampa)).add(.02);
 
-export function ludzieDworca({ U, slonce, mapaCienia, najwiecej = 90 }) {
+export function ludzieDworca({ U, slonce, mapaCienia, najwiecej = 170 }) {
   const osoby = osoby21(), bO = storage(new THREE.StorageBufferAttribute(osoby, 4), 'vec4', OSOB).toReadOnly().setName('dwOsoby'), drogi = wspolny(new THREE.Vector4(), 'dwDrogi'), oko = wspolny(new THREE.Vector3(), 'dwOkoLudzi'), wiersz = wspolny(.0009, 'dwPikselLudzi');
   // ── Obrazki ──
   const g = new THREE.InstancedBufferGeometry(); g.setDrawRange(0, OSOB * 6); const bufor = new THREE.InstancedInterleavedBuffer(new Float32Array(najwiecej * POLA_LUDZI), POLA_LUDZI, 1);

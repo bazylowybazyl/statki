@@ -61,7 +61,7 @@ Z_MEBLAMI = [True]                         # w grze wyposażenie peronów jest o
 
 
 def meble(detal=2):
-    b = Bufor(); h = H.z + PER; [wyspy(b, (H.tory[2 * i] + H.tory[2 * i + 1]) / 2, h, -P2, P2, detal) for i in range(4)]; return b
+    b = Bufor(); h = H.z + PER; [wyspy(b, (H.tory[i] + H.tory[i + 1]) / 2, h, -P2, P2, detal) for i in range(7)]; return b
 
 
 def tory_i_perony(b, pasy, z, x0, x1, detal=2):
