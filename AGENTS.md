@@ -160,7 +160,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `niebo` | Wypiekacz nieba, tło kosmosu |
 | `ring-halo` | Ring „Halo” (Ziemia, Mars, Jowisz w budowie — archetyp BUDOWA): świat ringów, kolizje, render |
 | `doki-portow` | Doki portów bez ringu (krzyż, okrąg, koło z wlotem): geometria, ścieżki bańki, kolizje, model |
-| `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków dociśnięte do ringu, droga, hala K-7 jako wjazd, suchy dok floty, stocznia z dokami refitu (Ziemia: zamknięta, Jowisz: fabryka taśmowa) |
+| `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków, droga, hala K-7 jako wjazd, suchy dok floty, doki refitu |
 | `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na zawiniętym tarasie, ruch, montaż części |
 | `tor-ringu` | Tor szybkiego ruchu na ringu TN |
 | `dok-okretu` | Dok okrętu R01: naprawa, broń, paliwo |
@@ -212,7 +212,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `autostrada` | Autostrada wokół Ziemi (demo, niewpięte): sieć węzłów, ruch IDM, sygnalizacja K-7, wygląd pasów, układ „rama” pod stocznię K-7 |
 | `przeladunek-portow` | Przeładunek w portach (E12): ładownie floty, rój przy stanowiskach, stoły i taśmociągi, luk Atlasa z ładunkiem |
 | `ciagniki` | Ciągniki kosmiczne (demo, niewpięte): małe ciężarówki z 1–5 naczepami, kinematyka przegubów, malarz sprite'ów |
-| `kolej-ringu` | Kolej ringu Ziemi w demie dzielnic (niewpięta): magistrala towarowa na kratownicy z bocznicami, pętlami i halami zdawczymi, obejście wózków stoczni, kolej habitatu przez pylony (obrót składu, wyjazd bokiem stopy, estakada) |
+| `kolej-ringu` | Kolej ringu Ziemi w demie dzielnic (niewpięta): magistrala towarowa z halami zdawczymi, kolej habitatu przez pylony |
 | `transport-ladunku` | Standard ładunku (materiał wstępny, niewpięty; robocze): kontener → moduł → sekcja, odmiany nośnika, sprzęg i gniazdo sekcji w kadłubie, kruszarka, plansza wymiarów, poprzeczka jakości transportu |
 | `mostki-reaktor` | Mostki i rdzeń reaktora |
 | `wraki` | Wraki: gorące, śpiące, zimne |
