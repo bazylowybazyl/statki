@@ -352,6 +352,9 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
   const rozpietosc=o.przerwa ? rozpietosciUlic(r,u.skala) : null;
   // `pocz` — początek okresu planu na łuku (dach tarasu ma własny).
   const uciety=(pocz,j)=>rozpietosc!==null && wPrzerwie21(o,pocz+rozpietosc[j/6],rozpietosc[j/6+1]);
+  // Miasto rozrywki: odcinek ulicy przecięty granicą też znika cały. Dach tarasu nad nim zostaje, więc to osobne pytanie.
+  const polowaUlicy=o.miastoB ? Float32Array.from({length:r.length/12},(_,i)=>Math.hypot(r[i*12+3]-r[i*12],r[i*12+4]-r[i*12+1])/2+r[i*12+8]/2) : null;
+  const wMiescie=(pocz,j)=>polowaUlicy!==null && o.miastoB.usuwa(pocz+r[j+11]*u.skala,(r[j+1]+r[j+4])/2,polowaUlicy[j/12]);
   const kolebka=partia21('Świetliki',dachTorow(),materialJezdni(L,dane.mapa,true),784,['drogaA','drogaB','lewaA','lewaB']);
   kolebka.mesh.material.name='Terra Nova / szlak pod szkłem';
   kolebka.mesh.material.side=T.DoubleSide;
@@ -416,7 +419,7 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
       const pas=r[j+9], most=r[j+10]&1, leg=(r[j+10]&2) && !kolej.podstawa[j/12];
       const t=(r[j+1]+r[j+4])/2;
       const mala=pas>=10;
-      if (wPorcie21(o,s,t,52) || uciety(k*u.okres,j)) continue;
+      if (wPorcie21(o,s,t,52) || uciety(k*u.okres,j) || wMiescie(k*u.okres,j)) continue;
       const id=adres(k,dane.n+j/12);
       if (!montaz.obecny(id)) continue;
       rama.punkt(s,t,5,p);
@@ -629,6 +632,7 @@ export function transport21(o,u,dane,rama,L,zestaw,ruchNaDachu,poza) {
           if (modul(s-sOka)>zasieg || wPorcie21(o,s,t,51)) continue;
           // skład ma 147 m i nie może stać na brakującym przęśle
           if (rozpietosc!==null && (uciety(u0,g) || (nr===1 && wPrzerwie21(o,s,160)))) continue;
+          if (wMiescie(u0,g)) continue;
           if (odcinekPoza(k,g,u0,oko,zasieg,360)) continue;
           const h=r[g+2]+f*(r[g+5]-r[g+2])+(nr<=1?.16:nr===9?(r[g+10]&1)?.19:.49:.47)
             +(nr===1 ? 0 : podniesienie(krzywiznaOdcinka(u,u0+u.skala*r[g+11],r[g+1],r[g+4]),r[g+1],r[g+4],f));

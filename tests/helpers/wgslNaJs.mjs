@@ -11,7 +11,7 @@ const POLA = { x: 0, y: 1, z: 2, w: 3 }, NA_LICZBE = { f32: 'f', i32: 'i', u32: 
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const FUNKCJE = {
   floor: Math.floor, fract: (x) => x - Math.floor(x), sin: Math.sin, cos: Math.cos, sqrt: Math.sqrt, abs: Math.abs, sign: Math.sign,
-  exp: Math.exp, pow: Math.pow, log2: Math.log2, atan2: Math.atan2, round: Math.round, min: Math.min, max: Math.max,
+  asin: Math.asin, acos: Math.acos, log: Math.log, exp: Math.exp, exp2: (x) => 2 ** x, pow: Math.pow, log2: Math.log2, atan2: Math.atan2, round: Math.round, min: Math.min, max: Math.max,
   clamp: (x, a, b) => Math.min(Math.max(x, a), b), mix: (a, b, t) => a + (b - a) * t, step: (e, x) => x >= e ? 1 : 0, smoothstep
 };
 const TYP = (t) => { const v = /^vec(\d)<(\w+)>$/.exec(t); return v ? { r: NA_LICZBE[v[2]], n: +v[1] } : { r: NA_LICZBE[t], n: 1 }; };
@@ -95,6 +95,7 @@ export function tlumacz(wgsl) {
       case 'dot': return { r: 'f', s: [licz('f', suma(0, 1))] };
       case 'length': return { r: 'f', s: [licz('f', `Math.sqrt(${suma(0, 0)})`)] };
       case 'normalize': return { r: 'f', s: S[0].s.map((k) => licz('f', `${k} / Math.sqrt(${suma(0, 0)})`)) };
+      case 'cross': { const [x, y] = [S[0].s, S[1].s]; return { r: 'f', s: [[1, 2], [2, 0], [0, 1]].map(([i, j]) => licz('f', `${x[i]} * ${y[j]} - ${x[j]} * ${y[i]}`)) }; }
       case 'all': return { r: 'b', s: [`(${S[0].s.join(' && ')})`] };
       case 'textureLoad': return wektor(`X_${S[0].s[0]}.load(${S[1].s.join(', ')}, ${S[2].s[0]})`);
       case 'textureSampleLevel': return wektor(`X_${S[0].s[0]}.sample(${S[2].s.join(', ')}, ${S[3].s[0]})`);

@@ -55,7 +55,7 @@ const SUFITY = {
   'import:src/game/planeta21/ziemiaGryz.js': 3, // 2026-12-22 Ziemia w skali lotu: rama i rzeźba gryzu z jednego źródła dla fizyki i obrazu, klasa A
   'import:src/game/ringStocznia/orbita21.js': 1, // P21, typ węzła przemysłowego z numeru przęsła, ten sam co przy starcie
   'import:src/game/ringStocznia/bramy21.js': 3, // P21, wspólne osie bram, kierunki na tablicach i łuki przelotów
-  'import:src/game/ringStocznia/dzielnice21.js': 11, // P21, jeden profil w metrach dla gruntu, budynków, ruchu i cieni; 2026-12-22 +1 miejscePlanu.js — wymiary planu do odwrotności ramy miasta na karcie, klasa A; 2026-12-23 +2 rzucajacy21.js, cienSlonca21.js — które budynki rzucają cień i grunt mapy Słońca, klasa A
+  'import:src/game/ringStocznia/dzielnice21.js': 12, // P21, jeden profil w metrach dla gruntu, budynków, ruchu i cieni; 2026-12-22 +1 miejscePlanu.js — wymiary planu do odwrotności ramy miasta na karcie, klasa A; 2026-12-23 +2 rzucajacy21.js, cienSlonca21.js — które budynki rzucają cień i grunt mapy Słońca, klasa A; + las na skrawkach dawnego miasta przy Palma Nova (`skrawki.js`): ten sam czysty przekrój tarasu
   'import:src/game/ringStocznia/ruchPromow21.js': 1, // P21, kilometraż promów na zamkniętych liniach
   'import:src/game/ringStocznia/lampyUlic21.js': 1, // P21, latarnie planu: jedna lista dla karty i testów, stałe wzoru światła
   'import:src/game/ringStocznia/odbiciaPlanu21.js': 1, // P21, światło odbite miasta: stałe kerneli, piramida wysokości, tabela tarasu i harmonogram okna — czyste funkcje planu i miejsca oka, klasa A
@@ -69,6 +69,10 @@ const SUFITY = {
   'import:src/game/dworzec21/tlum21.js': 2, // P21, dworce ringu: wzór ruchu ludzi, na karcie i dla sylwetek przy oku, klasa A
   'import:src/game/tor21/objazd21.js': 1, // P21, statki kanału miasta A omijają wyrzutnię toru: czysty wzór miejsca na szlaku, klasa A
   'import:src/game/tor21/przerwa21.js': 6, // P21, tor szybkiego ruchu: każda partia ringu pyta, czy jej miejsce leży w przerwie (przęsła, zabudowa, ulice, statki, nawierzchnia, rzucające cień), klasa A
+  'import:src/game/miastoB/kolejka.js': 2, // miasto rozrywki: położenie składów wielkiej kolejki z rozkładu, ten sam czysty wzór dla obrazu, dźwięku i misji, klasa A
+  'import:src/game/miastoB/morzeDane.js': 3, // miasto rozrywki: raster gruntu, kafle siatki morza i szerokość bulwaru przy granicy (łodzie), czyste funkcje bez stanu gry, klasa A
+  'import:src/game/miastoB/park.js': 2, // miasto rozrywki: ruch atrakcji parku z czasu, klasa A
+  'import:src/game/miastoB/uklad.js': 3, // miasto rozrywki: stałe osi planu, klasa A
   'import:src/game/tor21/trasa21.js': 4, // P21, obraz toru szybkiego ruchu (src/3d/tor21: zestaw, rozkład, obwód, siatki): ta sama oś, obwód, łącznice i pasy co jazda w rdzeniu — czyste funkcje i stałe, jedne drzwi, klasa A
   'import:src/game/ringStocznia/ruchUlic21.js': 3, // P21, wczytanie dróg, ruch aut i przejścia dla pieszych ze światłami
   'import:src/game/hullBodies.js': 8,

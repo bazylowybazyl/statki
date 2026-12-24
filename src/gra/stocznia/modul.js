@@ -16,6 +16,7 @@ import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js
 import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
 import { PRZELACZNIK_CIENI_SLONCA } from './cienieSlonca.js';
 import { PODEJSCIE_TORU, otworzPrzerwe, zPodejsciemToru } from '../tor/stanToru.js';
+import { miastoWlaczone, otworzMiasto, wczytajDaneMiasta, zPodejsciamiMiasta } from '../miastoB/stanMiasta.js';
 import { zDworcami } from '../dworzec/stanDworca.js';
 import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 import { rozwiniecie21 } from '../../game/ringStocznia/dzielnice21.js';
@@ -220,6 +221,7 @@ export const modulStoczni = {
     const we = wejscieStoczni(ctx.uklad, omin, this.wariant);
     if (!we) { ctx.zglos?.('stocznia: brak ringu Ziemi'); return; }
     otworzPrzerwe(R, we);     // tor szybkiego ruchu (F2): przerwa w mieście przed budową kadłuba i miasta
+    await this.miastoRozrywki(ctx, R, we);
     this.uklad = ukladStoczni(we);
     if (!this.uklad.n) { ctx.zglos?.('stocznia: brak wolnego łuku przy starcie'); return; }
     const { KlockiStoczni3D } = await import('../../3d/ringStocznia/klockiStoczni3D.js');
@@ -261,7 +263,7 @@ export const modulStoczni = {
           model: this.obraz.grupa.getObjectByName('RingStocznia:R01') };
         this.cienPortu(ctx);
       }
-      const { lista, kadry } = zDworcami(zPodejsciemToru(this.uklad.droga.orbita ? podejsciaOrbity(ctx.uklad) : PODEJSCIE_C, this.uklad), this.uklad, R);
+      const { lista, kadry } = zDworcami(zPodejsciamiMiasta(zPodejsciemToru(this.uklad.droga.orbita ? podejsciaOrbity(ctx.uklad) : PODEJSCIE_C, this.uklad), this.uklad), this.uklad, R);
       this.kadryDworcow = kadry;
       R.dodaj({ ...lista, przyZmianie: () => this.podejscie(ctx) });
       const tryb = R.dodaj({ ...KADR_RINGU, przyZmianie: v => {
@@ -275,6 +277,12 @@ export const modulStoczni = {
     }
     // W tle reszty ładowania: karta liczy, gdy strona buduje materiały. Kurtyna czeka na koniec (`warmup.flush`).
     ctx.Core3D.warmup?.track(this.wypieczOdbicia(ctx).then(() => this.wypieczCienie(ctx)));
+  },
+
+  // Palma Nova (F2 „Miasto rozrywki”): ujście w kadłubie i lista tego, co z dawnego miasta znika. Bez danych ring zostaje dawny.
+  async miastoRozrywki(ctx, R, we) {
+    if (!we.orbita || !miastoWlaczone(R)) return;
+    try { otworzMiasto(R, we, await wczytajDaneMiasta()); } catch (e) { ctx.zglos?.('miasto rozrywki: ' + e.message); }
   },
 
   // Cienie Słońca na mieście (`cienSlonca21.js`). Zwraca krok drugi, po wczytaniu miasta: budynki, które rzucają cień, i przełącznik F2.

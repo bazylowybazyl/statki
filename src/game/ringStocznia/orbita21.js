@@ -42,7 +42,7 @@ export function montazOrbity21(orbita) {
       return BAZA_MIASTA + (okres - powtorzenia * Math.floor(okres / powtorzenia)) * MIEJSCA + i;
     },
     // Miejsca przęseł z przerwy na tor szybkiego ruchu nie istnieją. Działki miasta odsiewa `wPorcie21`.
-    obecny(id) { return !wyjete.has(id) && !(orbita.przerwa && id < liczba*16 && sektorWPrzerwie21(orbita, Math.floor(id/16))); },
+    obecny(id) { return !wyjete.has(id) && !(orbita.przerwa && id < liczba*16 && sektorWPrzerwie21(orbita, Math.floor(id/16))) && !(orbita.miastoB && id < liczba*16 && orbita.miastoB.bezMiejsca(id)); },
     // Odbudowa / odłączenie z rozkazu symulacji. Stan rzadki, bez rezerwacji
     // rekordów dla wszystkich obiektów na 38 tysiącach km pierścienia.
     ustaw(id, obecny) {
@@ -136,6 +136,8 @@ export function korpusOrbity21(P, R, orbita, kurs) {
   const korpus = { profil, punkty, n, liczbaLamp: 2 * orbita.liczba, katLamp: orbita.kat };
   // Z przerwą pierścień jest otwarty: wiersze idą od krawędzi miasta B do krawędzi miasta A (`kadlubPrzerwy21.js`).
   if (orbita.przerwa) korpus.przerwa = { ...opisPrzerwy21(orbita), luk, cx, cy, r: orbita.r, kat: orbita.kat };
+  // Miasto rozrywki wycina w kadłubie ujście Zapadliska (`src/3d/miastoB/kadlubUjscia.js`).
+  if (orbita.miastoB) korpus.miastoB = { uklad: orbita.miastoB.uklad, cx, cy };
   return korpus;
 }
 // 0 elektrownia ORC, 1 wolna pochylnia, 2 pochylnia z jednostką TN-L.

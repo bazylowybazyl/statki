@@ -7,6 +7,7 @@ import { materialStoczniTN } from './materialStoczniTN.js';
 import { dopasujLukTN } from './lukTN.js';
 import { przypiszMontaz } from './montazTN.js';
 import { geometriaKadlubaPrzerwy } from './kadlubPrzerwy21.js';
+import { kadlubZUjsciem } from '../miastoB/kadlubUjscia.js';
 
 export async function wczytajPortyC(porty, bufor = null) {
   if (!bufor) {
@@ -116,7 +117,8 @@ export function siatkiPortowC(modele, poczatek, slonce, korpus, barwy, czas = un
     }
   }
   if (korpus) {
-    const m = new THREE.Mesh((korpus.przerwa ? geometriaKadlubaPrzerwy : geometriaKorpusu)(korpus, barwy), mat);
+    const powloka = (korpus.przerwa ? geometriaKadlubaPrzerwy : geometriaKorpusu)(korpus, barwy);
+    const m = new THREE.Mesh(korpus.miastoB ? kadlubZUjsciem(powloka, korpus.miastoB, barwy) : powloka, mat);
     m.name = 'RingStocznia:korpus';
     m.visible = false;
     siatki.push(m);

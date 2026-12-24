@@ -502,6 +502,7 @@ export class ScenaSzkieletu {
     // okręt wolniejszy; przeżywa reset
     this.postawaTarcz = false;
     this._postawaEfekt = false;                     // tryb TARCZE w tym kroku (z polem, poza skokiem) — tarcza, lot, migawka
+    this.miastoB = null;                            // miasto rozrywki na ringu (`src/game/miastoB/lot.js`, rozkaz `miastoB`): pole nad wodą i przy murach
     this.tor = null;                                // tor szybkiego ruchu (`naped/tor.js`): jest dopiero po rozkazie strony z trasą
     // dok okrętu gracza (`dok/dok.js`): stanowiska przychodzą rozkazem strony; wyposażenie i paliwo gracza przeżywają reset
     this.dok = null; this.uzbrojenieGracza = null; this.paliwoStart = 1; this.zuzyciePaliwa = 'brak';
@@ -868,7 +869,8 @@ export class ScenaSzkieletu {
       else {
       const dz = b.pos.z - (this.zStartu ?? b.pos.z), G = LOT_3D.granicaZ;
       // przy planecie z pierścieniami okręt lata na dowolnej wysokości: dysk sięga setek km od płaszczyzny gry
-      if (!nap?.kinematyka && !nap?.stery && !this.pierscienie?.wPoblizu(b.pos) && ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0))) { b.vel.z = 0; s.vz = 0; }
+      if (!nap?.kinematyka && !nap?.stery && !this.pierscienie?.wPoblizu(b.pos) && !this.miastoB?.wPoblizu(b.pos) && ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0))) { b.vel.z = 0; s.vz = 0; }
+      if (this.miastoB !== null && !nap?.kinematyka) this.miastoB.krok(this.gracz.model.ramaM, this.gracz.d.obrys, b.vel, b.pos);
       if (nap?.tor) obrotToru(b, nap, this.sterDysz);
       else if (sterowanie) { obrocKadlub(s,b,LOT_3D.poziomuj,DT,null,this.gracz.model.D._refreshRot(b)); this._dyszeObrotu(s); }
       }

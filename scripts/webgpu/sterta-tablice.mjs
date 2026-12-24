@@ -1,0 +1,20 @@
+// KTO TRZYMA WIELKIE TABLICE: czyta migawkę sterty Chrome (`migawka` w scripts/webgpu/miasto-b.mjs) i wypisuje największe dane ArrayBuffer z drogą
+// do korzenia. Migawka ma setki megabajtów, więc plik idzie kawałkami, a pola i krawędzie lądują w tablicach typowanych.
+//   node --max-old-space-size=6000 scripts/webgpu/sterta-tablice.mjs <plik.heapsnapshot> [ile=40] [od=1]     od — najmniejszy blok [MB]
+import { openSync, readSync, closeSync, statSync } from 'node:fs';
+const [, , plik, ile = '40', od = '1'] = process.argv, rozm = statSync(plik).size, fd = openSync(plik, 'r'), B = Buffer.alloc(1 << 24);
+let poz = 0, buf = '', koniec = false; const dec = new TextDecoder();
+const dalej = () => { const n = readSync(fd, B, 0, B.length, poz); poz += n; if (n <= 0) { koniec = true; return; } buf += dec.decode(B.subarray(0, n), { stream: poz < rozm }); };
+const doTekstu = (t) => { for (;;) { const i = buf.indexOf(t); if (i >= 0) { const p = buf.slice(0, i); buf = buf.slice(i + t.length); return p; } if (koniec) throw new Error('nie ma ' + t); if (buf.length > 4e7) buf = buf.slice(-1000); dalej(); } };
+while (buf.length < 4000) dalej();
+const i0 = buf.indexOf('"node_count":'), nN = +/"node_count":(\d+)/.exec(buf)[1], nE = +/"edge_count":(\d+)/.exec(buf)[1], pola = JSON.parse(/"node_fields":(\[[^\]]*\])/.exec(buf)[1]), ePola = JSON.parse(/"edge_fields":(\[[^\]]*\])/.exec(buf)[1]), typy = JSON.parse(/"node_types":\[(\[[^\]]*\])/.exec(buf)[1]), eTypy = JSON.parse(/"edge_types":\[(\[[^\]]*\])/.exec(buf)[1]); void i0;
+function liczby(nazwa, T) { doTekstu(`"${nazwa}":[`); let k = 0, v = 0, w = false; for (;;) { if (!buf.length) dalej(); const s = buf; buf = ''; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c >= 48 && c <= 57) { v = v * 10 + c - 48; w = true; } else { if (w) { T[k++] = v; v = 0; w = false; } if (c === 93) { buf = s.slice(i + 1); return k; } } } dalej(); if (koniec && !buf.length) return k; } }
+const P = pola.length, Q = ePola.length, N = new Float64Array(nN * P), E = new Uint32Array(nE * Q); liczby('nodes', N); liczby('edges', E);
+doTekstu('"strings":['); while (!koniec) dalej(); closeSync(fd); const S = JSON.parse('[' + buf.slice(0, buf.lastIndexOf(']') + 1).replace(/\}\s*$/, ''));
+const f = Object.fromEntries(pola.map((q, i) => [q, i])), g = Object.fromEntries(ePola.map((q, i) => [q, i])), rodzic = new Int32Array(nN).fill(-1), przez = new Int32Array(nN), start = new Uint32Array(nN + 1); let e = 0; for (let i = 0; i < nN; i++) { start[i] = e; e += N[i * P + f.edge_count]; } start[nN] = e;
+// od korzenia w szerz: najkrótsza droga, bez słabych krawędzi
+const kol = new Uint32Array(nN); let a = 0, b = 1; rodzic[0] = 0; while (a < b) { const i = kol[a++]; for (let k = start[i]; k < start[i + 1]; k++) { const t = eTypy[E[k * Q + g.type]]; if (t === 'weak') continue; const c = E[k * Q + g.to_node] / P; if (rodzic[c] < 0) { rodzic[c] = i; przez[c] = k; kol[b++] = c; } } }
+const nazwa = (i) => `${S[N[i * P + f.name]]}`.slice(0, 50), kraw = (k) => { const t = eTypy[E[k * Q + g.type]], n = E[k * Q + g.name_or_index]; return t === 'element' || t === 'hidden' ? `[${n}]` : S[n]; };
+const L = []; let suma = 0; for (let i = 0; i < nN; i++) { const s = N[i * P + f.self_size]; if (typy[N[i * P + f.type]] === 'native' && s > 1e4) { suma += s; if (s >= +od * 1e6) L.push([s, i]); } } L.sort((x, y) => y[0] - x[0]); console.log(`węzłów ${nN}, bloki natywne razem ${(suma / 1e6).toFixed(0)} MB, w tym ${L.length} od ${od} MB: ${(L.reduce((s, q) => s + q[0], 0) / 1e6).toFixed(0)} MB`);
+const G = new Map(); for (const [s, i] of L) { const d = []; let c = i; for (let n = 0; n < 9 && c > 0 && rodzic[c] >= 0; n++) { d.unshift(kraw(przez[c]).slice(0, 44)); c = rodzic[c]; } const k = nazwa(i).replace(/\d+/g, '') + ' ← ' + d.join(' . ').replace(/\[\d+\]/g, '[]'); const q = G.get(k) ?? [0, 0]; q[0] += s; q[1]++; G.set(k, q); }
+for (const [k, q] of [...G].sort((x, y) => y[1][0] - x[1][0]).slice(0, +ile)) console.log(`${(q[0] / 1e6).toFixed(1).padStart(8)} MB  ${String(q[1]).padStart(3)} ×  ${k}`);

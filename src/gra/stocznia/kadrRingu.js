@@ -4,6 +4,7 @@ import { lukBramy21, najblizszaBrama21, sektorBramy21, WLOT_21 } from '../../gam
 import { PLAN_TN } from '../../game/ringStocznia/dzielnice21.js';
 import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { prowadzTor, wygasTor } from '../tor/kadrToru.js';
+import { kadrZapadliska } from '../miastoB/kadr.js';
 import { prowadzDok } from '../dok/stanDoku.js';
 import { dworzecZKanalu } from '../dworzec/stanDworca.js';
 
@@ -19,7 +20,7 @@ export const KADR_RINGU = {
 
 // Ujęcia detali (np. z poziomu ulicy) pozostają wolne do rozpoczęcia lotu.
 const LOT = new Set(['STACJA', 'BRAMA', 'WLOTNOC', 'SLUZA', 'TUNEL', 'KANAL', 'MAGISTRALA', 'NOC', 'CIEN',
-  'C01', 'C02', 'C03', 'R01', 'D01', 'H02', 'M03', 'P04']);
+  'C01', 'C02', 'C03', 'R01', 'D01', 'H02', 'M03', 'P04', 'PALMA', 'LAGUNA']);
 export function prowadzonePodejscie(r, id) {
   return r && r.tryb !== 'ujecia' && (LOT.has(id) || dworzecZKanalu(id));
 }
@@ -55,8 +56,10 @@ export function rozpoznajRing(r, x, y, z, kurs) {
   r.sila = r.ciasno = r.skret = r.sciana = 0;
   if (r.tor && prowadzTor(r, x, y, z, kurs)) return;
   if (prowadzDok(r)) return;
-  if (r.tryb === 'ujecia' || z > 2700 || z < -2250) return;
-  const u = r.u, dx = x - u.srodekRingu.x, dy = y - u.srodekRingu.y;
+  if (r.tryb === 'ujecia' || z > 2700) return;
+  const u = r.u, dx = x - u.srodekRingu.x, dy = y - u.srodekRingu.y, B = u.droga.orbita?.miastoB;
+  if (B && kadrZapadliska(r, B.uklad, dx, dy, z, kurs)) return;
+  if (z < -2250) return;
   const bok = Math.sqrt(dx * dx + dy * dy) - r.promien;
   if (bok < PLAN_TN.pancerz || bok > 22200) return;
   const a = Math.atan2(dy, dx), o = u.droga.orbita;
