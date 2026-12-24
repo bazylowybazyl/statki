@@ -138,6 +138,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `ai-gry` | Nowa gra 3D — AI okrętów (krok 5): pilot i mózg NPC w rdzeniu (`src/okrety-szkielet/ai/`), strony konfliktu i wykrywanie, dystans bojowy i spust z zasięgu po mnożniku (`walka.lot`), omijanie kul i płyty ringu, wrak milknie i dryfuje, moduł strony `src/gra/ai/` (F1 / F3, przełącznik kukieł) |
 | `webgpu-tsl` | Render WebGPU + TSL: zasady, pułapki three r183 / TSL / WGSL (1–49), rozgrzewka pipeline'ów, pisanie modułów 3D (ładuje się przy całym `src/3d/`, `src/vfx/`, `dema/`) |
 | `core3d` | Core3D: klatka i passy, post i bloom, efekty GPU (`Core3D.fx`), maska słońca i cień kadłubów, wydajność renderu |
+| `pamiec-gry` | Pamięć: cel 7 GB na całą grę, moduły shaderów, wysyłka w porcjach, cele na żądanie |
 | `render-worker` | Render w workerze: szew gra ↔ render, migawka, strumień rozkazów, sloty, rytm obrazu |
 | `uklady-gwiezdne` | Układy gwiezdne: rejestr `starSystems.js`, jeden układ na stronę (inny = przeładowanie), dom gracza, treść ręczna tylko w Sol, założenia Sol do zdjęcia |
 | `planety` | Planety, słońce, księżyce, małe ciała, atmosfery Jowisza i Saturna, generator map |

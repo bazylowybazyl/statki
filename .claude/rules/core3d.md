@@ -8,9 +8,6 @@ paths:
   - "src/3d/hullShadowSdf.js"
   - "src/3d/bloomConfig.js"
   - "src/3d/rozgrzewka.js"
-  - "src/3d/pamiecKarty.js"
-  - "tests/pamiecKarty.test.mjs"
-  - "scripts/webgpu/pamiec-*.mjs"
   - "src/3d/zakresyWysylki.js"
   - "src/3d/renderTargetResize.js"
   - "src/3d/sceneOrigin.js"
@@ -283,20 +280,6 @@ paths:
 - `DynamicDrawUsage` w WebGPU = pełna wysyłka atrybutu przy KAŻDYM renderze, który rysuje siatkę — zakresy przez `src/3d/zakresyWysylki.js` (`zbierzZakres` — jeden zbierany zakres, bezpieczny dla atrybutów bufora z przeplotem; `zbierzZakresy` — kilka), bez `DynamicDrawUsage`. WIELE ZAKRESÓW NA KLATKĘ (2026-11-02, klatka workera pod 240 Hz): three wysyła każdy zakres osobnym `writeBuffer` (~3 µs CPU na wywołanie + praca procesu GPU), a sloty lamp kadłubów (`HullLightStore.markDirty`, podpis zmienia się co klatkę w ruchu) i czworokąty skór w partiach dawały w bitwie 166 okrętów ~190 ze ~240 wywołań `writeBuffer` na klatkę — zakresy oddalone o mniej niż próg (8192 liczb ≈ 32 KB) scala raz na klatkę `scalZakresy(attr, maxGap)` (`HullLightStore.commit`, `HullSkinBatch.flushRanges` z `syncSkinBatches`): ~130 wywołań na klatkę; A/B `ZAKRESY_AB.scal = false` (`docs/AUDYT-klatka-workera-2026-11-02.md` § 7). Nowy bufor z wieloma zakresami na klatkę — to samo. Kopie CPU buforów storage liczonych tylko na GPU oddawaj po utworzeniu (`tsl/kopiaCpu.js`).
 - Core3D łata three (zadanie 23): klucz węzła świateł z pamięci (`tsl/kluczSwiatel.js` — three liczył go przy każdym `render()`), jeden `writeBuffer` na bufor uniformów zamiast na zmieniony uniform (`_coalesceUniformUploads`), powtórna PEŁNA wysyłka tablicy uniformów (`uniformArray` — three wysyła ją przy każdym rysunku i dispatchu grupy obiektu, np. podkroki tarcz) z tą samą treścią co ostatnio wysłana pominięta (`uploadFullUnlessSame`, kopia porównawcza; bufor uniformów pisze tylko writeBuffer — 2026-10-07), mapa cienia słońca i łapacz pomijane, gdy na warstwach passa nie ma rzucającego w kadrze kamery cienia (`_passSunShadow`, `passShadowScan` — warunek jak `_projectObject`; sam odbiorca cienia — partie wież, trzymacze z `receiveShadow` — dostaje raz PUSTĄ mapę, od 2026-10-17; A/B `Core3D.shadowReceiverSkip = false`), bufor z przeplotem (InterleavedBuffer) wysyłany raz na wersję, nie raz na atrybut (`_dedupeInterleavedUploads`, 2026-10-17 — partia wież: 4 atrybuty = 4 × te same rekordy; A/B `Core3D.interleavedDedupe = false`), znaczniki czasu GPU co `gpuTimerSampleEvery` klatek. Wysyłki kontroluje `scripts/webgpu/sprawdz-wysylki.mjs` (stan GPU = CPU).
 - Narzędzia: `scripts/profil-bitwy.mjs` (duża bitwa, A/B z tagiem naprzemiennie), `scripts/profil-bitwy-flot.mjs` (bitwa flot o zadanym składzie na stronę, z supercapitalami: `--sklad f,d,b,s`, profile `--profile t:dł`, `--diag 1` — pary narrowphase, wywołania WebGPU, mapy V8; `--query physHz=60`; wyniki i ranking wąskich gardeł: `docs/AUDYT-wydajnosc-bitwa-2026-10-07.md`), `scripts/webgpu/koszt-klatki.mjs` (`--fazy` µs na rysunek wg materiału, `--spis`, `--zapisy` writeBuffer / writeTexture wg źródła, `--graf`, `--ab`), `scripts/webgpu/profil-analiza.mjs` (drzewo `.cpuprofile` na klatkę), klatka WORKERA renderu: `profil-bitwy-flot --workerProf 1 --wkZdarzenia` z sondą `scripts/webgpu/klatka-workera-sonda.js` / `-odczyt.js` (cała klatka, renderSingle, rysunki — kubełki 5 s) i diagnostyką składu `klatka-workera-diag.js` / `-odczyt.js` (rysunki po nazwie obiektu i materiału, `writeBuffer` po etykiecie bufora, listy compute po nazwach kerneli, LOD dysz i pudła, światła siatki, wypieki SDF, czworokąty skór, dzieci sceny, najwolniejsze klatki ze składem), rozbicie `klatka-workera-analiza.mjs` (okna, moduły, kategorie liścia, funkcje; `docs/AUDYT-klatka-workera-2026-11-02.md`), `scripts/webgpu/drzenie-gra.mjs` (drżenie efektów w grze), `scripts/webgpu/pamiec.mjs` (pamięć GPU w cyklach bitwy), `scripts/webgpu/przestoje-gra.mjs` (PRZESTOJE: każda klatka — odstęp rAF, CPU, GPU, fizyka, mostki, wypiek skór, longtask — w scenach finału misji 1, szyi habitatu i bitwy; `--ab <katalog oryginałów>` = A/B wersji kodu w tym samym drzewie przez `HULLFALL_AB_DIR` w `vite.config.js`; `--profil 1` — najdłuższe klatki rozbite na funkcje; wyniki 2026-10-15: `docs/AUDYT-przestoje-2026-10-15.md`). Profil CPU: przerwa w próbkowaniu (np. wywłaszczenie procesu przy obciążonej maszynie) przypisuje cały odstęp funkcji z ostatniej próbki — tak powstało „`Bridge3D.update` 102 ms w jednej klatce”; `przestoje-gra.mjs` wypisuje przerwy > 15 ms osobno.
-
-## Pamięć: cel 7 GB na całą grę (`src/3d/pamiecKarty.js`)
-
-Cel użytkownika (2026-12-25): gra bierze najwyżej 7 GB RAM, licząc wszystkie procesy przeglądarki. Pilnuje go `gra-zrzuty.mjs` (suma na końcu
-scen, kod wyjścia 1 powyżej `PROG_RAM_MB`), a miejsca gry po kolei mierzy `scripts/webgpu/pamiec-procesow.mjs`. Liczby: `docs/nowa-gra/PAMIEC-karty-2026-12-25.md`.
-
-- MODUŁY SHADERÓW żyją tylko na czas budowy pipeline'u (`lekkieModulyShaderow`): three trzymałby je do końca gry, a za każdym stoi w procesie
-  karty rozebrany kod (ok. 60 bajtów na znak WGSL, razem 1,5 GB). Surowy moduł poza three (kernel z tekstu) trzymaj w zmiennej lokalnej budowy, nie w obiekcie.
-- WYSYŁKA NA KARTĘ: Chrome daje każdej dużej wysyłce kawałek pamięci wspólnej, który zostaje na zawsze, i to w obu procesach. Porcje po 4 MB robią łaty
-  (`wysylkaPorcjami`), więc pojedyncza wysyłka niczego nie potrzebuje. Seria setek MB w jednym zadaniu musi czekać na kartę: wzór `MapyPlanet._pilnuj`
-  (najwyżej kilka pasów w drodze, `onSubmittedWorkDone`).
-- CEL EKRANOWY używany rzadko → 1 × 1 do pierwszego rysunku: w `resize` obok `sunShadowTarget`, przed rysunkiem `_pelnyCel(cel)`. Poza Core3D
-  wzór w `cienMiasta.js` (`resizeRenderTarget` w chwili rysunku, kompilacja na 1 × 1). Bok mapy w shaderze jako stała, nie z `textureSize`.
-- `?pamiecKarty=0` wyłącza obie łaty (tylko pomiary A/B). Zmiana wersji three → `tests/pamiecKarty.test.mjs` pilnuje miejsc, które łaty zakładają.
 
 ## Zegar GPU na klatkę (`gpuFrameMs`, `gpuComputeMs`)
 
