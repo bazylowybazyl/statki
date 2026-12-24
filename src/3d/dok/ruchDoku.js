@@ -6,7 +6,7 @@
 // Rama okrętu w doku jest stała: początek modelu na (os, postój), dziób ku planecie (`strona` 1) albo w kosmos (−1).
 import { DOK_R01, WNEKI, obsluga } from '../../okrety-szkielet/dok/stanowiska.js';
 import { BARKA, WYMIANA, drogaBroni, miejsceLoza, nosnik, promienLoza, wygladBroni } from '../../okrety-szkielet/dok/uzbrojenie.js';
-import { RODZAJ_ZD, ZD_DOKU } from '../../okrety-szkielet/dok/naprawa.js';
+import { RODZAJ_ZD, ZD_DOKU, naZewnatrz } from '../../okrety-szkielet/dok/naprawa.js';
 import { dojedz } from '../../okrety-szkielet/naped/kolejkaToru.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { ZESPOLY } from './zespoly.js';
@@ -70,7 +70,7 @@ export class RuchDoku {
     this.okret = null; this.brzegi = null; this.czas = 0; this.cisza = 0; this.stoi = false;
     this._stale();
   }
-  _ramie(D, s, i, d, z) { const r = { D, s, i, z, q: Float64Array.of(d, 0), dl: Float64Array.of(this.krotki, 0), T: new Float64Array(6), N: new Float64Array(6), Ka: S.robocza, praca: 0, luk: 0, nowe: true, przeguby: [null, null, null], goniony: [0, 0, 0], dysza: [0, 0, 0] }; return r; }
+  _ramie(D, s, i, d, z) { const r = { D, s, i, z, q: Float64Array.of(d, 0), dl: Float64Array.of(this.krotki, 0), T: new Float64Array(6), N: new Float64Array(6), Ka: S.robocza, luk: 0, nowe: true, kolej: [], job: null, cel: [0, 0, 0, 0, 1], przeguby: [null, null, null], goniony: [0, 0, 0], dysza: [0, 0, 0] }; return r; }
   get krotki() { return 45 * S.K; }
 
   // ------------------------------------------------------------------------------------------- macierze
@@ -117,11 +117,11 @@ export class RuchDoku {
     // mały okręt: przewód podchodzi od rufy, zza uchwytu, bo trzy wózki nie zmieszczą się wzdłuż burty
     const maly = dl < 600, ulamki = O.uchwyty === 3 ? [.2, .52, .82] : maly ? [.2, .8] : [.22, .78];
     for (const s of [-1, 1]) {
-      const burta = s * strona, W = ulamki.map((u) => brzegBurty(d.mapa, ob.x0 + dl * u, burta, { gl: 120 * S.robocza * glowa, pol: 52 * S.robocza * glowa, zakres: Math.min(90, dl * .07) }));
+      const burta = s * strona, zapas = (x) => ({ x, y: burta > 0 ? ob.y1 : ob.y0, lo: ob.z0 * .3, hi: ob.z1 * .3, ocena: 0, pelne: 0 }), W = ulamki.map((u) => brzegBurty(d.mapa, ob.x0 + dl * u, burta, { gl: 120 * S.robocza * glowa, pol: 52 * S.robocza * glowa, zakres: Math.min(90, dl * .07) }) ?? zapas(ob.x0 + dl * u));
       // wózki stoją w doku od strony planety, więc kolejność na szynie zależy od tego, dokąd patrzy dziób
       const M = W.map((q) => ({ ...q, p: this._wPorcie(q.x, q.y, 0, [0, 0, 0]) })).sort((a, b) => a.p[1] - b.p[1]);
       this.brzegi.uchwyt.set(s, M.length === 3 ? M : [M[0], null, M[1]]);
-      const x = ob.x0 + dl * (O.uchwyty === 3 ? .36 : maly ? .1 : .5), f = brzegBurty(d.mapa, x, burta, { gl: 20, pol: 14, zakres: dl * .05 });
+      const x = ob.x0 + dl * (O.uchwyty === 3 ? .36 : maly ? .1 : .5), f = brzegBurty(d.mapa, x, burta, { gl: 20, pol: 14, zakres: dl * .05 }) ?? zapas(x);
       const pf = this._wPorcie(f.x, f.y, (f.lo + f.hi) / 2, [0, 0, 0]), rufowy = strona > 0 ? M[M.length - 1] : M[0];
       this.brzegi.paliwo.set(s, { ...f, p: pf, d: maly ? rufowy.p[1] + strona * S.odstep * S.K : pf[1] });
     }
@@ -138,10 +138,12 @@ export class RuchDoku {
     // pusty dok po kilkunastu sekundach stoi: nic się nie liczy i nic nie idzie na kartę
     this.cisza = jest ? 0 : this.cisza + dt; this.stoi = this.cisza > S.cisza; if (this.stoi) { this.suwnica = null; return; }
     if (jest) this._przymierz(ok.d, D, st.strona); else this.okret = null;
-    this._uchwyty(dt, st, jest); this._ramiona(dt, st, jest, zd); this._paliwo(dt, st, jest);
+    this._uchwyty(dt, st, jest); this._ramiona(dt, st, jest, zd, ok); this._paliwo(dt, st, jest);
     const W = jest ? st.wymiana : null;
-    this._barka(W, ok, cofnij); this._suwnica(dt, W, ok); this._drony(dt, st, jest, W, ok, poza, rozmiar);
+    this._barka(W, ok, cofnij); this._suwnica(dt, W, ok); this._drony(dt, st, jest, W, ok, poza, rozmiar, zd);
   }
+  /** Nikt nie patrzy i nikt nie dokuje (F9, przestawienie daleko): nic nie może zostać w powietrzu. */
+  zgas() { this.suwnica = null; this.sw.w = 0; this.sw.trzyma = false; this.wieze.length = this.luki.length = this.weze.length = 0; this.jedzie = 0; this.okret = null; }
   /** Kogut i pasy pracy egzemplarza. */
   _swiatlo(zesp, i, jedzie, pasy, luk = 0) { this.jedzie += jedzie; const a = this.dane[zesp], o = i * 4; a[o + 1] = jedzie; a[o + 2] = pasy; a[o + 3] = luk; }
 
@@ -210,22 +212,39 @@ export class RuchDoku {
     const Ka = r.Ka, xk = 120 * S.K + 4 * r.dl[0], k = r.i === 0 ? 1 : -1;
     T[0] = OSIE[r.D] + r.s * (S.sciana - xk - (62 + 70) * Ka); T[1] = r.q[0] + k * 330 * Ka; T[2] = r.z - 40 * Ka; N[0] = 0; N[1] = 0; N[2] = 1;
   }
-  /** Spawanie idzie po całym pasie naraz, a ramię bierze co chwilę jedną spoinę, najbliższą palnika, i zostaje przy niej. */
-  _spoina(r, b, B, zd) {
-    if (!B || B[6] > 6) { r.cel = null; return null; }
-    if (zd && (!r.cel || this.czas > r.zmiana)) {
-      let naj = null, od = Infinity;
-      for (let i = 0; i < zd.length; i += ZD_DOKU) {
-        if (zd[i + 1] !== b || zd[i] === RODZAJ_ZD.START || zd[i + 8] < -.15) continue;
-        const p = this._wPorcie(zd[i + 3], zd[i + 4], zd[i + 5], _w), q = Math.hypot(p[0] - r.dysza[0], p[1] - r.dysza[1], p[2] - r.dysza[2]);
-        if (q < od) { od = q; naj = [p[0], p[1], p[2], this.okret.strona * zd[i + 7], zd[i + 8]]; }
-      }
-      if (naj) { r.cel = naj; r.zmiana = this.czas + 1.15; }
+  /**
+   * Robota ramienia brygady `b`. Każda osadzona płyta, zrośnięta belka i wyprostowana blacha to spoina do obejścia palnikiem: ramię bierze najbliższą, dojeżdża
+   * i spawa ją parę sekund. Między spoinami jedzie zawczasu tam, gdzie zaraz siądzie płyta, i czeka obok jej toru. Zwraca cel w `r.cel` [x, y, z, nx, nz]
+   * i czy palnik ma się palić; null — nie ma nic do zrobienia.
+   */
+  _robota(r, b, st, zd, ok) {
+    const L = r.kolej, c = r.cel;
+    if (zd) for (let i = 0; i < zd.length; i += ZD_DOKU) if (zd[i + 1] === b && zd[i] !== RODZAJ_ZD.START && zd[i + 8] >= -.15) {
+      const p = this._wPorcie(zd[i + 3], zd[i + 4], zd[i + 5], _w), J = L.length < 5 ? { p: [0, 0, 0], nx: 0, nz: 1, T: 1, R: 4, od: -1, start: 0, kat: 0 } : L.shift();
+      J.p[0] = p[0]; J.p[1] = p[1]; J.p[2] = p[2]; J.nx = this.okret.strona * zd[i + 7]; J.nz = zd[i + 8]; J.T = zd[i] === RODZAJ_ZD.SIADA ? 2.7 : zd[i] === RODZAJ_ZD.BLACHA ? 1.6 : 1.1; J.R = zd[i] === RODZAJ_ZD.BELKA ? 4 : Math.min(24, zd[i + 9] * .34); J.od = -1; J.kat = hak(zd[i + 2] + 3) * 6.28; L.push(J);
     }
-    return r.cel;
+    if (!st.naprawa?.trwa && L.length > 1) L.length = 1;      // po ostatniej płycie zostaje do dokończenia jedna spoina
+    if (r.job && (r.job.od >= 0 ? this.czas - r.job.od > r.job.T : this.czas - r.job.start > 7)) r.job = null;
+    if (!r.job && L.length) {
+      let naj = 0, od = Infinity; for (let i = 0; i < L.length; i++) { const q = Math.hypot(L[i].p[0] - r.dysza[0], L[i].p[1] - r.dysza[1], L[i].p[2] - r.dysza[2]); if (q < od) { od = q; naj = i; } }
+      r.job = L.splice(naj, 1)[0]; r.job.start = this.czas;
+    }
+    const J = r.job;
+    if (J) {
+      // palnik idzie po łuku wzdłuż krawędzi, w płaszczyźnie poszycia
+      const k = J.kat + (J.od >= 0 ? (this.czas - J.od) / J.T * 2.3 : 0), u = Math.cos(k) * J.R, v = Math.sin(k) * J.R;
+      c[0] = J.p[0] + J.nz * u; c[1] = J.p[1] + v; c[2] = J.p[2] - J.nx * u; c[3] = J.nx; c[4] = J.nz;
+      return 1;
+    }
+    let naj = null; for (const q of st.praca?.loty ?? []) if (q[1] === b && q[2] < 1 && (!naj || q[2] > naj[2])) naj = q;
+    if (!naj) return -1;
+    const M = ok.stan.M, o = naj[0] * 3, n = naZewnatrz(ok, M.srodek[o], M.srodek[o + 1], M.srodek[o + 2], _w); if (n[2] < -.15) return -1;
+    const nx = this.okret.strona * n[1], nz = n[2], z = (r.i % 2 ? -1 : 1) * (M.rozmiar[naj[0]] * .55 + 70 * r.Ka), p = this._wPorcie(M.srodek[o], M.srodek[o + 1], M.srodek[o + 2], _w);
+    c[0] = p[0] + nx * 60 * r.Ka; c[1] = p[1] + z; c[2] = p[2] + nz * 60 * r.Ka; c[3] = nx; c[4] = nz;
+    return 0;
   }
-  _ramiona(dt, st, jest, zd) {
-    const Pr = jest && st.faza === 'stoi' ? st.praca : null, wz = this.okret?.wz ?? 3;
+  _ramiona(dt, st, jest, zd, ok) {
+    const wz = this.okret?.wz ?? 3;
     for (let n = 0; n < this.ramiona.length; n++) {
       const r = this.ramiona[n], k = this.od.ramie + n * 10, tu = jest && r.D === this.okret.D && st.faza !== 'odpina' && st.faza !== 'naprowadza';
       // które z trzech ramion ściany pracuje przy mniejszym okręcie i która brygada nim rusza
@@ -234,11 +253,11 @@ export class RuchDoku {
       const celKa = S.robocza * (tu && j >= 0 ? .38 + .62 * this.okret.male : 1); r.Ka += (celKa - r.Ka) * (1 - Math.exp(-dt * 1.2));
       this._spoczynek(r, T, N);
       // bez naprawy ramiona stoją złożone przy ścianie i nie zasłaniają okrętu
-      if (tu && j >= 0 && st.faza === 'stoi' && st.naprawa?.trwa) {
-        const O = this.okret, ob = O.d.obrys, i = O.strona > 0 ? wz - 1 - j : j, b = (r.s * O.strona > 0 ? 0 : wz) + i, B = Pr?.brygady[b], sr = ob.x0 + O.dl * (i + .5) / wz, pol = O.dl / wz / 2;
+      if (tu && j >= 0 && st.faza === 'stoi' && (st.naprawa?.trwa || r.job)) {
+        const O = this.okret, ob = O.d.obrys, i = O.strona > 0 ? wz - 1 - j : j, b = (r.s * O.strona > 0 ? 0 : wz) + i, sr = ob.x0 + O.dl * (i + .5) / wz, pol = O.dl / wz / 2;
         pasy = 1; w = 1.5;
-        const C = this._spoina(r, b, B, zd);
-        if (C) { T[0] = C[0]; T[1] = C[1]; T[2] = C[2]; N[0] = C[3]; N[1] = 0; N[2] = C[4]; w = 5.5; luk = B[6] < .5 ? 1 : 0; }
+        const co = this._robota(r, b, st, zd, ok), C = r.cel;
+        if (co >= 0) { T[0] = C[0]; T[1] = C[1]; T[2] = C[2]; N[0] = C[3]; N[1] = 0; N[2] = C[4]; w = co ? 5.5 : 2.4; luk = co; }
         // brygada pracuje pod spodem albo nie ma nic do zrobienia: ramię czeka nad burtą
         // (wyżej i dalej od krawędzi niż szczęki uchwytu, który stoi w tym samym miejscu burty)
         else { const q = this._burta(sr + (wz === 3 ? .08 * O.dl : 0), r.s); T[0] = q[0] - r.s * 60 * r.Ka; T[1] = q[1]; T[2] = q[2] + 210 * r.Ka; N[0] = r.s * .45; N[1] = 0; N[2] = .9; }
@@ -247,9 +266,10 @@ export class RuchDoku {
         dl = ogr((S.sciana - (120 + 62) * S.K - odl - .60 * zas) / 4, this.krotki, 284 * S.dluga);
         // wózek stoi trochę z boku pracy, żeby ramię się zginało, i nie wyjeżdża poza odcinek swojej brygady
         d = ogr(T[1] + (j % 2 ? -1 : 1) * 60 * r.Ka, c - pol + .5 * S.odstep * S.K * (wz > 1 ? 1 : 0), c + pol - .5 * S.odstep * S.K * (wz > 1 ? 1 : 0));
-      }
+      } else { r.job = null; r.kolej.length = 0; }
       this._prowadzRamie(k, r, d, dl, T, N, w, dt);
-      const blisko = Math.abs(r.T[0] - T[0]) + Math.abs(r.T[2] - T[1]) + Math.abs(r.T[4] - T[2]) < 26;
+      const blisko = Math.abs(r.dysza[0] - T[0]) + Math.abs(r.dysza[1] - T[1]) + Math.abs(r.dysza[2] - T[2]) < 26;
+      if (luk && blisko && r.job.od < 0) r.job.od = this.czas;
       r.luk = luk && blisko ? .55 + .45 * hak(Math.floor(this.czas * 31) + n) : 0;
       if (r.luk) this.luki.push({ p: r.dysza, n: [_A[0], _A[1], _A[2]], moc: r.luk });
       this._swiatlo('ramie', n, Math.abs(r.q[1]) + Math.abs(r.dl[1]) > 5 ? 1 : 0, pasy, r.luk);
@@ -339,12 +359,14 @@ export class RuchDoku {
   }
 
   // ------------------------------------------------------------------------------------------- drony
-  _drony(dt, st, jest, W, ok, poza, rozmiar) {
+  _drony(dt, st, jest, W, ok, poza, rozmiar, zd) {
     const zadania = this._zadania ??= new Map(); zadania.clear();
     if (jest && st.faza === 'stoi') {
       for (const l of st.praca?.loty ?? []) { const r = rozmiar(l[0]), n = r < 26 ? 1 : r < 60 ? 2 : 4; zadania.set('p' + l[0], { rodzaj: 1, o: l[0], n, r: Math.max(9, r * .34), skad: [l[3], l[4], l[5]] }); }
       const O = this.okret, wz = O.wz;
-      st.praca?.brygady.forEach((B, b) => { if (B[6] < 5 && B[8] <= -.15) zadania.set('s' + b, { rodzaj: 2, n: 2, B, skad: [B[0], (b < wz ? 1 : -1) * WNEKI.u, WNEKI.z] }); });
+      // spód kadłuba, gdzie ramiona nie sięgają: para dronów bierze spoinę i zostaje przy niej, aż ją skończy
+      const dol = this.dol ??= []; if (zd) for (let i = 0; i < zd.length; i += ZD_DOKU) if (zd[i] !== RODZAJ_ZD.START && zd[i + 8] < -.15) { const b = zd[i + 1], q = dol[b] ??= { p: [0, 0, 0], n: [0, 0, 0], t: -9 }; if (this.czas - q.t > 5) { q.t = this.czas; for (let a = 0; a < 3; a++) { q.p[a] = zd[i + 3 + a]; q.n[a] = zd[i + 6 + a]; } } }
+      for (let b = 0; b < dol.length; b++) if (dol[b] && this.czas - dol[b].t < 5) zadania.set('s' + b, { rodzaj: 2, n: 2, B: dol[b], skad: [dol[b].p[0], (b < wz ? 1 : -1) * WNEKI.u, WNEKI.z] });
       if (W && this.wBarce) for (const q of W.gniazda) { const g = this._gniazda(ok)[q[0]]; if (nosnik(g) === 'drony' && q[1] < 5) zadania.set('b' + q[0], { rodzaj: 3, n: 4, q, g, r: promienLoza(g, q[3]) + 13, skad: [this.wBarce.x, this.wBarce.y, this.wBarce.z] }); }
     }
     // kto stracił zadanie, wraca do wnęki; nowe zadania biorą wolne drony
@@ -361,7 +383,7 @@ export class RuchDoku {
       if (D.stan === 1) {
         const z = zadania.get(D.klucz), a = 2 * Math.PI * (D.k + .5) / z.n;
         if (z.rodzaj === 1) { poza(z.o, _p, null); _p[0] += Math.cos(a) * z.r; _p[1] += Math.sin(a) * z.r; _p[2] += 9 + .12 * z.r; }
-        else if (z.rodzaj === 2) { const B = z.B; this._wPorcie(B[0], B[1], B[2], _p); const N = [this.okret.strona * B[4], 0, B[5]]; for (let i = 0; i < 3; i++) _p[i] += N[i] * 26; _p[1] += (D.k ? 1 : -1) * 17; w = 3.2; luk = B[6] < .3 && B[7] !== 4 && D.k === 0 ? 1 : 0; }
+        else if (z.rodzaj === 2) { const B = z.B; this._wPorcie(B.p[0], B.p[1], B.p[2], _p); const N = [this.okret.strona * B.n[1], 0, B.n[2]]; for (let i = 0; i < 3; i++) _p[i] += N[i] * 26; _p[1] += (D.k ? 1 : -1) * 17; w = 3.2; luk = D.k === 0 && Math.abs(D.p[0] - _p[0]) + Math.abs(D.p[2] - _p[1]) + Math.abs(D.p[4] - _p[2]) < 24 ? 1 : 0; }
         else { const e = drogaBroni(z.g, z.q[1], z.q[2], this.wBarce, z.q[4], _w), wst = z.q[1] === 0 ? 1 - glad(z.q[2]) : 0; if (wst > 0) for (let i = 0; i < 3; i++) _w[i] += (z.skad[i] + (i === 2 ? 60 : 0) - _w[i]) * wst; this._wPorcie(_w[0], _w[1], _w[2], _p); const g = z.g.gora < 0 ? -1 + 2 * e : 1; _p[0] += Math.cos(a) * z.r; _p[1] += Math.sin(a) * z.r; _p[2] += 8 * g; }
         D.r = Math.min(1, D.r + dt / .5);
       } else {
@@ -375,7 +397,7 @@ export class RuchDoku {
       const c = Math.cos(D.kurs), s = Math.sin(D.kurs), g = ogr((vx * c + vy * s) * .003, -.4, .4), cg = Math.cos(g), sg = Math.sin(g), K = .62 * D.r;
       _A[0] = c * cg; _A[1] = s * cg; _A[2] = -sg; _B[0] = -s; _B[1] = c; _B[2] = 0; _C[0] = c * sg; _C[1] = s * sg; _C[2] = cg;
       _q[0] = D.p[0]; _q[1] = D.p[2]; _q[2] = D.p[4] + Math.sin(this.czas * 2.1 + n) * .8; this._kosc(k, _q, _A, _B, _C, K, K, K);
-      if (luk) { const N = [this.okret.strona * zadania.get(D.klucz).B[4], 0, zadania.get(D.klucz).B[5]]; this.luki.push({ p: [_q[0] - N[0] * 24, _q[1] + 17, _q[2] - N[2] * 24], n: N, moc: .5 + .5 * hak(Math.floor(this.czas * 29) + n) }); }
+      if (luk) { const B = zadania.get(D.klucz).B, N = [this.okret.strona * B.n[1], 0, B.n[2]]; this.luki.push({ p: [_q[0] - N[0] * 24, _q[1] + 17, _q[2] - N[2] * 24], n: N, moc: .5 + .5 * hak(Math.floor(this.czas * 29) + n) }); }
       this._swiatlo('dron', stale + n, 0, 1);
     }
   }

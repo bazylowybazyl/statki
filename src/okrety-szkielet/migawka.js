@@ -92,7 +92,7 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
     // jazda po torze szybkiego ruchu (`naped/tor.js`), pole tylko w grze z torem; lustro: `sc.torStan`
     ...(sc.tor ? { tor: zbierzTor(sc.tor) } : null),
     // dok okrętu (`dok/dok.js`), pole tylko w grze z dokiem; lustro: `sc.dokStan`, zmiany broni idą też w wieże lustra
-    ...(sc.dok ? { dok: zbierzDok(sc), ...(sc.dok.oddane ? { dokBron: sc.dok.oddane } : null) } : null)
+    ...(sc.dok ? { dok: zbierzDok(sc), paliwo: sc.gracz?.paliwo ? [sc.gracz.paliwo.ile, sc.gracz.paliwo.maks] : null, ...(sc.dok.oddane ? { dokBron: sc.dok.oddane } : null) } : null)
   };
 }
 
@@ -169,6 +169,7 @@ export function zastosujKrok(sc, k) {
   sc.atmosfera = k.atmosfera;
   sc.torStan = k.tor ?? null;
   sc.dokStan = k.dok ?? null;
+  if (k.paliwo && sc.gracz) { const P = sc.gracz.paliwo ??= { ile: 0, maks: 0 }; P.ile = k.paliwo[0]; P.maks = k.paliwo[1]; }
   const zmianyBroni = k.dokBron ?? k.dok?.wymiana?.zmiany;
   if (zmianyBroni && sc.gracz) { sc.walka.wiezeOkretu(sc.gracz); for (const [i, id] of zmianyBroni) ustawBron(sc.gracz, i, id); }
   sc.osrodek = k.osrodek ?? null;

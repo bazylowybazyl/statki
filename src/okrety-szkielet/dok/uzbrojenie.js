@@ -65,10 +65,10 @@ export function ustawBron(ok, i, id) {
   return true;
 }
 
-/** Wyposażenie zapisane przez gracza { nazwa gniazda: broń }. Wpis, który nie pasuje do dzisiejszego modelu, jest pomijany. */
+/** Wyposażenie zapisane przez gracza { nazwa gniazda: broń }, reszta gniazd fabryczna. Wpis, który nie pasuje do dzisiejszego modelu, jest pomijany. */
 export function nalozUzbrojenie(ok, spis) {
   const F = fabryczne(ok);
-  for (let i = 0; i < F.length; i++) { const id = spis?.[F[i].nazwa]; if (id && id !== F[i].bron && pasuje(F[i], id)) ustawBron(ok, i, id); }
+  for (let i = 0; i < F.length; i++) { const z = spis?.[F[i].nazwa], id = z && pasuje(F[i], z) ? z : F[i].bron; if (ok.walka.def[i].bron !== id) ustawBron(ok, i, id); }
 }
 /** Różnice od wyposażenia fabrycznego, do zapisu. Gniazdo, z którego broń właśnie zeszła, liczy się ze starą. */
 export function spisUzbrojenia(ok) {
@@ -100,6 +100,14 @@ export function grupyBroni(ok, lot) {
 }
 /** Pobór mocy wszystkich broni na okręcie [MW]. */
 export const mocBroni = (ok) => (ok.walka?.def ?? fabryczne(ok)).reduce((s, w) => s + (w.puste ? 0 : weaponPowerMW(w.bron)), 0);
+
+/** Które z tych gniazd naprawdę zmienią broń na `id`: żywe, pasujące i jeszcze bez niej. To samo sito ma rozkaz, cena, czas i pobór mocy w panelu. */
+export function doZamiany(ok, gniazda, id) {
+  const F = fabryczne(ok), W = ok.walka; if (!W || !bronOkretu(id)) return [];
+  return [...new Set(Array.isArray(gniazda) ? gniazda : [])].filter((i) => Number.isInteger(i) && F[i] && pasuje(F[i], id) && W.def[i].bron !== id && zywe(ok, W, i));
+}
+/** O ile zmieni się pobór mocy [MW]. */
+export const zmianaMocy = (ok, gniazda, id) => gniazda.reduce((s, i) => s + weaponPowerMW(id) - weaponPowerMW(ok.walka.def[i].bron), 0);
 
 /** Baterię na pokładzie podnosi suwnica, resztę (burty, dno, małe wieże) drony. */
 export const nosnik = (w) => (w.grupa === GRUPY.BATERIA && w.gora > 0 && (!w.osie || w.osie[8] > .8) ? 'suwnica' : 'drony');
@@ -165,9 +173,9 @@ export function czasWymiany(ok, gniazda) {
 export class WymianaBroni {
   /** `dane` { gniazda: [numery], bron: id } → { ok, powod } albo { ok, praca }. */
   static przygotuj(sc, ok, dane) {
-    const id = dane?.bron, F = fabryczne(ok), W = sc.walka.wiezeOkretu(ok);
+    const id = dane?.bron; sc.walka.wiezeOkretu(ok);
     if (!bronOkretu(id)) return { ok: false, powod: 'Nie ma takiej broni' };
-    const L = (dane.gniazda ?? []).filter((i) => F[i] && pasuje(F[i], id) && W.def[i].bron !== id && zywe(ok, W, i));
+    const L = doZamiany(ok, dane.gniazda, id);
     if (!L.length) return { ok: false, powod: 'Nie ma gdzie jej osadzić' };
     return { ok: true, praca: new WymianaBroni(ok, L, id) };
   }
@@ -214,6 +222,8 @@ export class WymianaBroni {
       const q = this.wToku[j], E = WYMIANA[q.nosnik];
       q.t += dt;
       while (q.etap < E.length && q.t >= E[q.etap][1]) {
+        // trafione w międzyczasie: nie ma czego zdejmować ani na czym osadzić, nowa broń zostaje na barce
+        if (q.etap === 0 && !zywe(this.ok, this.ok.walka, q.i)) { this.wToku.splice(j, 1); break; }
         q.t -= E[q.etap][1]; q.etap++;
         if (q.etap === 1) this.zmien(q.i, null);
         if (q.etap === 3) { this.loza.splice(this.loza.findIndex((l) => l[0] === q.bierze), 1); this.loza.push([q.odklada, q.i, q.stara]); }

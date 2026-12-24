@@ -36,7 +36,7 @@ import { krokNapedu, zastosujKinematyke } from './naped/wpiecie.js';
 import { krokToru, obrotToru, zdejmijTor } from './naped/tor.js';
 import { krokDoku, pracujWDoku, zdejmijDok } from './dok/dok.js';
 import { nowyZbiornik, zuzywajPaliwo } from './dok/paliwo.js';
-import { nalozUzbrojenie } from './dok/uzbrojenie.js';
+import { nalozUzbrojenie, spisUzbrojenia } from './dok/uzbrojenie.js';
 import { przygotujLot, sterPionowy, zastosujLot, resetLotu } from './lotPlanetarny.js';
 import { manewryWPowietrzu } from './oporPowietrza.js';
 import { oddajStery } from './aerodynamika.js';
@@ -510,7 +510,13 @@ export class ScenaSzkieletu {
 
   /** Broń zapisana przez gracza (`dok/uzbrojenie.js`): wchodzi z powstaniem wież okrętu, w rdzeniu i w lustrze tak samo. */
   nalozWyposazenie(ok) { if (this.uzbrojenieGracza) nalozUzbrojenie(ok, this.uzbrojenieGracza); }
-  ustawWyposazenie(spis) { this.uzbrojenieGracza = spis && Object.keys(spis).length ? spis : null; if (this.gracz) { this.walka.wiezeOkretu(this.gracz); this.nalozWyposazenie(this.gracz); } return true; }
+  ustawWyposazenie(spis) { this.uzbrojenieGracza = spis && Object.keys(spis).length ? spis : null; if (this.gracz) { this.walka.wiezeOkretu(this.gracz); nalozUzbrojenie(this.gracz, this.uzbrojenieGracza); } return true; }
+  /** Okręt od nowa (F9) ma tę samą broń i tyle samo paliwa, co przed chwilą, a nie te z początku gry. */
+  _zachowajWyposazenie() {
+    const g = this.gracz; if (!g || !(this.dok || this.lustro)) return;
+    if (g.walka) { const w = spisUzbrojenia(g); this.uzbrojenieGracza = Object.keys(w).length ? w : null; }
+    if (g.paliwo?.maks > 0) this.paliwoStart = g.paliwo.ile / g.paliwo.maks;
+  }
 
   /** Tarcze okrętów włączone / wyłączone (pola gasną z animacją gaszenia, wstają rozruchem). */
   ustawTarcze(wl) { this.tarczeWl = !!wl; return this.tarczeWl; }
@@ -578,6 +584,7 @@ export class ScenaSzkieletu {
 
   /** Wszystkie okręty od nowa w układzie startowym. */
   reset(o = {}) {
+    this._zachowajWyposazenie();
     if (o.stezenia !== undefined) this.stezenia = !!o.stezenia;
     if (o.tryb) this.trybTaranu = o.tryb;
     if (o.siatka && SIATKI[o.siatka] !== undefined) this.siatka = o.siatka;

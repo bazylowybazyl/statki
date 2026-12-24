@@ -52,18 +52,25 @@ for (const okret of ['jacht-tn', 'atlas', 'supercapital-tn', 'supercapital-mars'
     assert.ok(Math.abs(z(6) - 14 * Kh - (B.hi + c)) < 25 && Math.abs(z(7) + 14 * Kh - (B.lo + c)) < 25, `szczęki ${z(6).toFixed(0)} / ${z(7).toFixed(0)}, burta ${(B.hi + c).toFixed(0)} / ${(B.lo + c).toFixed(0)}`);
   }
   assert.ok(S.rozkaz('napraw', 'wszystko').ok); assert.equal(S.rozkaz('tankuj').ok, false); S.rozkaz('paliwo', { ile: .5 }); assert.ok(S.rozkaz('tankuj').ok);
-  let luki = 0, dal = [], drony = 0, zlacze = Infinity; const kl = S.naKrok;
-  S.naKrok = (k) => { kl(k); if (R.luki.length) luki++; drony = Math.max(drony, R.drony.filter((q) => q.stan === 1).length); for (const r of R.ramiona) if (r.luk) dal.push(Math.hypot(r.cel[0] - r.dysza[0], r.cel[1] - r.dysza[1], r.cel[2] - r.dysza[2])); if (k.dok.paliwo?.podpiete >= 1) { const r = R.paliwa.find((q) => q.D === 0 && q.s === 1), b = R.brzegi.paliwo.get(1); zlacze = Math.min(zlacze, Math.hypot(r.dysza[0] - b.p[0], r.dysza[1] - b.p[1], r.dysza[2] - b.p[2])); } };
+  let luki = 0, praca = 0, dal = [], drony = 0, zlacze = Infinity; const kl = S.naKrok;
+  S.naKrok = (k) => { kl(k); if (k.dok.naprawa?.trwa) praca++; if (R.luki.length) luki++; drony = Math.max(drony, R.drony.filter((q) => q.stan === 1).length); for (const r of R.ramiona) if (r.luk) dal.push(Math.hypot(r.cel[0] - r.dysza[0], r.cel[1] - r.dysza[1], r.cel[2] - r.dysza[2])); if (k.dok.paliwo?.podpiete >= 1) { const r = R.paliwa.find((q) => q.D === 0 && q.s === 1), b = R.brzegi.paliwo.get(1); zlacze = Math.min(zlacze, Math.hypot(r.dysza[0] - b.p[0], r.dysza[1] - b.p[1], r.dysza[2] - b.p[2])); } };
   S.do(() => !t.naprawa && !t.paliwo, 200);
-  dal.sort((a, b) => a - b); assert.ok(luki > 60 && drony > 0, `łuków ${luki}, dronów ${drony}`); assert.ok(dal[dal.length * .9 | 0] < 30, `palnik ${dal[dal.length >> 1]?.toFixed(0)} m od spoiny (połowa)`); assert.ok(zlacze < 3, `złączka ${zlacze} m od burty`);
+  dal.sort((a, b) => a - b); assert.ok(luki > .6 * praca, `spawanie widać przez ${(100 * luki / praca).toFixed(0)}% naprawy`); assert.ok(luki > 60 && drony > 0, `łuków ${luki}, dronów ${drony}`); assert.ok(dal[dal.length * .9 | 0] < 30, `palnik ${dal[dal.length >> 1]?.toFixed(0)} m od spoiny (połowa)`); assert.ok(zlacze < 3, `złączka ${zlacze} m od burty`);
   if (okret === 'atlas') {
     const F = wiezeModelu(g.d), L = F.map((_, i) => i).filter((i) => F[i].bron === 'special_yamato_cannon' && g.walka.zyje[i]); assert.ok(L.some((i) => nosnik(F[i]) === 'suwnica'));
     const w = S.rozkaz('bron', { gniazda: L, bron: 'special_valkyrie_railgun' }); assert.ok(w.ok, w.powod); let wieze = 0, hak = 0, os = 0, poprz = null, zryw = 0;
     S.naKrok = (k) => { kl(k); wieze = Math.max(wieze, R.wieze.length); const q = R.suwnica; if (q) { os = Math.max(os, Math.abs(q.d)); if (poprz) zryw = Math.max(zryw, Math.hypot(q.d - poprz[0], q.b - poprz[1])); poprz = [q.d, q.b]; if (q.hak < -700) hak++; } };
     S.do(() => !t.bron, 200); S.krok(1200); assert.ok(wieze >= L.length && hak > 60 && os > 1000, `${wieze} ${hak} ${os}`); assert.ok(zryw < 14, `suwnica ${zryw.toFixed(1)} m na klatkę`); assert.equal(R.suwnica, null, 'suwnica wróciła na swoje miejsce');
   }
+  if (okret === 'jacht-tn') { S.rozkaz('bron', { gniazda: [0], bron: 'laser_pd_mk1' }); S.do(() => R.wieze.length > 0, 20); R.zgas(); assert.ok(!R.suwnica && !R.wieze.length && !R.luki.length); S.do(() => !t.bron, 60); }
   S.rozkaz('dok'); S.do(() => t.faza === null, 30); S.krok(600); assert.equal(R.stoi, false); S.krok(420); assert.ok(R.stoi && R.hi < 0, 'po odlocie dok przestaje liczyć'); assert.ok(R.ramiona.every((r) => Math.abs(r.q[1]) + Math.abs(r.dl[1]) < .5), 'maszyny stanęły, zanim przestał');
   assert.equal(P.zle, 0); assert.ok(P.skoki < 16, `najszybsza część ${P.skoki.toFixed(1)} m na klatkę: ${P.opis}`); void ob;
+});
+
+test('kierunek na zewnątrz: pokład Atlasa patrzy w górę mimo wysokiej nadbudowy, dno w dół, burta w bok', async () => {
+  const { daneModelu } = await import('./helpers/aiScena.mjs'), { naZewnatrz } = await import('../src/okrety-szkielet/dok/naprawa.js'), d = await daneModelu('atlas'), ok = { d }, M = d.mapa, n = [0, 0, 0]; let ile = 0;
+  for (let i = 10; i < M.W - 10; i += 7) for (const u of [-.4, 0, .4]) { const j = Math.round(M.H * (.5 + u * .5)), c = j * M.W + i; if (!(M.top[c] - M.bot[c] > 10)) continue; const x = M.x0 + (i + .5) * M.cell, y = M.y0 + (j + .5) * M.cell; ile++; naZewnatrz(ok, x, y, M.top[c], n); assert.ok(n[2] > .6, `pokład ${x} ${y}: ${n}`); naZewnatrz(ok, x, y, M.bot[c], n); assert.ok(n[2] < -.6, `dno ${n}`); }
+  assert.ok(ile > 40); naZewnatrz(ok, 0, 900, 0, n); assert.ok(n[1] > .9);
 });
 
 test('brzeg burty: każdy okręt gracza ma lity brzeg pod szczękami', async () => {

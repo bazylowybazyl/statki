@@ -24,7 +24,7 @@ export class DokObraz {
     this.grupa = new THREE.Group(); this.grupa.name = 'DokOkretu'; this.grupa.position.set(port.x, port.y, 0); this.grupa.rotation.z = port.kurs; this.grupa.updateMatrixWorld(true);
     this.kosci = new THREE.StorageBufferAttribute(new Float32Array(KOSCI * 12), 4);
     this.ruch = new RuchDoku(this.kosci.array); this.U = uniformyDoku(DOK_R01.os); this.siatki = []; this.model = model;
-    this.iskryStan = { co: 0 }; this.stat = { luki: 0, drony: 0, wieze: 0, swiatla: 0, trojkaty: 0 }; this._lokSlonce = new THREE.Vector3();
+    this.iskryStan = { co: 0, nr: 0 }; this.stat = { luki: 0, drony: 0, wieze: 0, swiatla: 0, trojkaty: 0 }; this._lokSlonce = new THREE.Vector3();
   }
   async wczytaj() {
     const C = await wczytajCzesci(), O = this.okrety, env = { envMap: O.envMapNowy ?? O.envMap, envMapIntensity: 1, obrotOtoczenia: O.obrotOtoczenia }, mat = this.material = materialDoku({ kosci: this.kosci, U: this.U, ...env });
@@ -92,7 +92,7 @@ export class DokObraz {
   klatka({ dt, czas, oko, st, D, okret, cofnij, poza, rozmiar, zd, iskry }) {
     const R = this.ruch, q = this.wPorcie(oko.x, oko.y, oko.z, _q), widac = this.wl && Math.abs(q[0]) < ZASIEG + 3110 && q[1] > -ZASIEG && q[1] < ZASIEG + 10000 && Math.abs(q[2]) < ZASIEG;
     this.grupa.visible = widac && this.gotowy;
-    if (!widac && !st?.faza) { this._klatkaSuwnic(); return; }
+    if (!widac && !st?.faza) { if (R.suwnica || R.wieze.length || R.luki.length) { R.zgas(); this.stat.luki = this.stat.drony = this.stat.wieze = 0; } this._klatkaSuwnic(); return; }
     this.U.czas.value = czas % 3600; const L = this.slonce; this._lokSlonce.set(L.x * this.c + L.y * this.s, L.y * this.c - L.x * this.s, L.z).normalize(); this.U.slonce.value.copy(this._lokSlonce);
     this.luki.czas.value = czas % 3600;
     R.klatka(dt, st, D, okret, cofnij, poza, rozmiar, zd);
@@ -102,9 +102,10 @@ export class DokObraz {
     let tr = 0;
     for (const n in this.zespoly) { const z = this.zespoly[n], ile = R.n[n]; z.m.geometry.instanceCount = ile; z.m.visible = this.gotowy && ile > 0; if (ile && !R.stoi) zbierzCaly(z.d); tr += ile * z.trojkaty; }
     if (!R.stoi) this.weze.klatka(R.weze, dt); this.weze.siatka.visible = this.gotowy;
-    this.luki.klatka(czas % 3600, R.luki); this.luki.siatka.visible = this.gotowy;
+    this.luki.klatka(czas % 3600, R.luki); this.luki.siatka.visible = this.gotowy && this.luki.zywe;
     this._klatkaSuwnic();
-    const S = this.stat; S.luki = R.luki.length; S.drony = R.drony.filter((d) => d.stan > 0).length; S.wieze = R.wieze.length; S.trojkaty = tr; S.faza = st?.faza ?? null;
+    const S = this.stat; let drony = 0; for (let i = 0; i < R.drony.length; i++) if (R.drony[i].stan > 0) drony++;
+    S.luki = R.luki.length; S.drony = drony; S.wieze = R.wieze.length; S.trojkaty = tr; S.faza = st?.faza ?? null;
   }
   /** Spoiny i osadzone płyty: stygnący ślad i snop iskier w miejscu pracy. */
   _zdarzenia(zd, czas, iskry) {
@@ -119,7 +120,8 @@ export class DokObraz {
   }
   _iskryPalnikow(czas, dt, iskry) {
     this.iskryStan.co += dt; if (this.iskryStan.co < 1 / 40) return; this.iskryStan.co = 0;
-    for (const l of this.ruch.luki) this._snop(l.p, l.n[0], l.n[2], 3, czas, iskry, 1);
+    const slad = this.iskryStan.nr = (this.iskryStan.nr + 1) % 3;
+    for (const l of this.ruch.luki) { this._snop(l.p, l.n[0], l.n[2], 4, czas, iskry, 1); if (!slad) this.luki.slad(l.p[0], l.p[1], l.p[2], l.n[0], 0, l.n[2], 6); }
   }
   _snop(p, nx, nz, ile, czas, iskry, moc) {
     if (!iskry) return; const w = this.wScenie(p, _w);

@@ -17,7 +17,7 @@ export class LukiDoku {
     this.bufor = new THREE.InstancedInterleavedBuffer(this.dane, F);
     g.setAttribute('lukA', new THREE.InterleavedBufferAttribute(this.bufor, 4, 0)); g.setAttribute('lukB', new THREE.InterleavedBufferAttribute(this.bufor, 4, 4));
     g.instanceCount = n;
-    this.czas = uniform(0); this.glowa = 0;
+    this.czas = uniform(0); this.glowa = 0; this.ostatni = -1e6; this.ile = 0;
     this.siatka = new THREE.Mesh(g, this._material()); this.siatka.name = 'DokOkretu:luki'; this.siatka.frustumCulled = false; this.siatka.renderOrder = 6;
   }
   _material() {
@@ -44,17 +44,20 @@ export class LukiDoku {
     })();
     return m;
   }
+  /** Czy jest co rysować: palnik się pali albo ślad jeszcze stygnie. */
+  get zywe() { return this.ile > 0 || this.czas.value - this.ostatni < LUKI.zycie; }
   /** Ślad spoiny w punkcie o normalnej `n`, w osiach portu. */
   slad(x, y, z, nx, ny, nz, r) {
     const i = LUKI.zywe + this.glowa, o = i * F, d = this.dane; this.glowa = (this.glowa + 1) % LUKI.sladow;
-    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = this.czas.value; d[o + 4] = nx; d[o + 5] = ny; d[o + 6] = nz; d[o + 7] = r;
+    this.ostatni = this.czas.value; d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = this.czas.value; d[o + 4] = nx; d[o + 5] = ny; d[o + 6] = nz; d[o + 7] = r;
     zbierzZakres(this.bufor, o, F);
   }
   /** Łuki palników tej klatki: [{ p, n, moc }]. */
   klatka(czas, luki) {
-    this.czas.value = czas; const d = this.dane, bylo = this.ile ?? 0; this.ile = Math.min(LUKI.zywe, luki.length);
+    if (czas < this.ostatni) this.czysc();      // zegar efektu zawija się co godzinę: stary ślad nie może ożyć
+    this.czas.value = czas; const d = this.dane, bylo = this.ile; this.ile = Math.min(LUKI.zywe, luki.length);
     for (let i = 0; i < Math.max(bylo, this.ile); i++) { const o = i * F, L = i < this.ile ? luki[i] : null; if (L) { d[o] = L.p[0]; d[o + 1] = L.p[1]; d[o + 2] = L.p[2]; d[o + 4] = L.n[0]; d[o + 5] = L.n[1]; d[o + 6] = L.n[2]; d[o + 7] = -34; } d[o + 3] = L ? L.moc : -1e6; }
     zbierzZakres(this.bufor, 0, Math.max(bylo, this.ile) * F);
   }
-  czysc() { for (let i = 0; i < this.dane.length; i += F) this.dane[i + 3] = -1e6; zbierzZakres(this.bufor, 0, this.dane.length); }
+  czysc() { this.ostatni = -1e6; for (let i = 0; i < this.dane.length; i += F) this.dane[i + 3] = -1e6; zbierzZakres(this.bufor, 0, this.dane.length); }
 }

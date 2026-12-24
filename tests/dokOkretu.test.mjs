@@ -78,10 +78,10 @@ for (const okret of ['hasta', 'jacht-tn']) {
     assert.deepEqual([...L.stan.stan], [...g.stan.stan]); assert.equal(L.stan.wolne.length, g.stan.wolne.length); assert.equal(L.zerw.reduce((s, v) => s + v, 0), 0);
     for (let i = 0; i < g.stan.poza.length; i++) if (g.stan.poza[i] !== L.stan.poza[i]) assert.fail(`poza ${i}: ${g.stan.poza[i]} ≠ ${L.stan.poza[i]}`);
     assert.equal(t.plan.wszystko.czas, 0, 'nie ma już czego naprawiać'); assert.equal(S.rozkaz('napraw', 'wszystko').powod, 'Nie ma czego naprawiać');
-    // naprawiony okręt zachowuje się jak nowy: ten sam strzał robi tę samą szkodę
-    S.rozkaz('dok'); S.do(() => t.faza === null, 14); assert.equal(brakuje(g), 0);
+    // naprawiony okręt zachowuje się jak nowy: ten sam strzał robi tę samą szkodę (rozpady silnik sprawdza co kilka kroków, więc oba w tym samym rytmie)
+    S.rozkaz('dok'); S.do(() => t.faza === null, 14); assert.equal(brakuje(g), 0); while ((g.model.kroki - wz.g.model.kroki) % g.model.D.config.splitCheckInterval) S.krok(1);
     for (const q of [S, wz]) for (let i = 0; i < 6; i++) q.sc.strzelM('ciezka', i * 6, -300, 4, 0, 1, 0, q.sc.gracz);
-    assert.equal(S.g.stan.licz.oderwane, wz.g.stan.licz.oderwane); S.krok(1); wz.krok(1); assert.equal(S.g.zerwLicz, wz.g.zerwLicz);
+    assert.equal(S.g.stan.licz.oderwane, wz.g.stan.licz.oderwane); for (let i = 0; i < 12; i++) { S.krok(1); wz.krok(1); assert.equal(S.g.zerwLicz, wz.g.zerwLicz); }
   });
 }
 
@@ -108,7 +108,7 @@ test('wymiana broni: stara schodzi z gniazda, nowa strzela, a zapis przeżywa re
   const w = S.rozkaz('bron', { gniazda: [i, j], bron: 'special_plasma_gatling' }); assert.ok(w.ok, w.powod);
   let pusta = false, trzyma = false, etapy = new Set();
   S.naKrok = (k) => { const q = k.dok.wymiana; if (!q) return; for (const [n, e] of q.gniazda) { etapy.add(e); if (e > 0) { pusta = S.lustro.gracz.walka.def[n].rodzinaObrazu === null; } } };
-  const czas = S.do(() => { if (t.bron?.trzyma && !trzyma) { trzyma = true; assert.match(S.rozkaz('dok').powod, /Suwnica trzyma broń/); assert.equal(t.faza, 'stoi'); } return !t.bron; }, 90);
+  const czas = S.do(() => { if (t.bron?.trzyma && !trzyma) { trzyma = true; } return !t.bron; }, 90);
   assert.ok(pusta && trzyma && etapy.size === 5); assert.ok(Math.abs(czas - w.czas) < 1.5, `zapowiedź ${w.czas}, trwało ${czas}`);
   for (const ok of [g, S.lustro.gracz]) for (const q of [i, j]) { const d = ok.walka.def[q]; assert.equal(d.bron, 'special_plasma_gatling'); assert.equal(d.rodzinaObrazu, 'plasmaGatling'); assert.equal(ok.walka.bron[q], bronOkretu('special_plasma_gatling')); assert.deepEqual(d.p, F[q].p); }
   assert.equal(F[i].bron, 'special_yamato_cannon', 'model okrętu zostaje fabryczny'); assert.equal(g.walka.zyje[i], 1);
@@ -132,6 +132,36 @@ test('trafienie w czasie naprawy nie rozcina okrętu, a dok przerwany w połowie
   assert.ok(S.rozkaz('bron', { gniazda: gn, bron: nowa }).ok); S.do(() => t.bron.wToku.some((q) => q.etap === 2), 40);
   assert.deepEqual(Object.values(spisUzbrojenia(g)), [], 'zapis w połowie pracy trzyma starą broń'); S.ustaw(26000, 0, 0, 0); S.krok(3); assert.equal(t.faza, null);
   for (const ok of [g, S.lustro.gracz]) { assert.deepEqual(gn.map((i) => ok.walka.def[i].bron), stare); assert.ok(gn.every((i) => !ok.walka.def[i].puste && ok.walka.zyje[i] === 1), 'żadne gniazdo nie zostaje puste'); }
+});
+
+test('odlot w czasie wymiany czeka na osadzenie zaczętych sztuk, zniszczone gniazdo jest pomijane, a powtórzone liczy się raz', BEZ, async () => {
+  const S = await wPorcie('atlas', { lustro: true }), { sc, g, t } = S; await S.wDoku(); const F = wiezeModelu(g.d);
+  const bat = grupyBroni(g).find((q) => q.nazwa === 'Bateria'), gn = bat.gniazda, id = 'special_plasma_gatling';
+  assert.ok(S.rozkaz('bron', { gniazda: [gn[0], gn[0], gn[1], gn[2], 999, 1.5, null], bron: id }).ok); assert.equal(t.bron.ile, 3);
+  S.do(() => t.bron.trzyma, 40); const pierwsza = t.bron.wToku[0].i, druga = t.bron.kolejka[0].i, paliwo = g.paliwo.ile;
+  assert.ok(S.rozkaz('dok').ok); assert.equal(t.faza, 'odpina'); S.krok(60); assert.equal(t.uchwyt, 1, 'uchwyty trzymają, póki broń wisi');
+  S.do(() => t.faza === null, 60); assert.equal(g.walka.def[pierwsza].bron, id); assert.equal(g.walka.def[druga].bron, F[druga].bron); assert.ok(gn.every((i) => g.walka.zyje[i] === 1));
+  assert.equal(g.paliwo.ile, paliwo); assert.deepEqual(S.lustro.gracz.paliwo, g.paliwo);
+  // F9: ten sam okręt z tą samą bronią i paliwem, w rdzeniu i w lustrze
+  g.paliwo.ile = g.paliwo.maks * .4; S.krok(2); sc.reset(); S.lustro.reset(); sc.krok();
+  for (const q of [sc, S.lustro]) { q.walka.wiezeOkretu(q.gracz); q.nalozWyposazenie(q.gracz); assert.deepEqual(Object.values(spisUzbrojenia(q.gracz)), [id]); assert.ok(Math.abs(q.gracz.paliwo.ile / q.gracz.paliwo.maks - .4) < 1e-6); }
+});
+
+test('trafione gniazdo w kolejce: suwnica je omija, a wymiana dochodzi do końca', BEZ, async () => {
+  const S = await wPorcie('atlas'), { g, t } = S; await S.wDoku(); const F = wiezeModelu(g.d), gn = grupyBroni(g).find((q) => q.nazwa === 'Bateria').gniazda.filter((i) => nosnik(F[i]) === 'suwnica').slice(0, 2);
+  assert.ok(S.rozkaz('bron', { gniazda: gn, bron: 'special_goliath_autocannon' }).ok); const drugie = t.bron.kolejka[1].i; S.do(() => t.bron.trzyma, 40);
+  g.stan.oderwij(g.model, F[drugie].o, 1, 0, 0, 30, g.stan._czasLotu); S.do(() => !t.bron, 60); assert.equal(g.walka.def[drugie].bron, F[drugie].bron); assert.equal(g.walka.def.filter((d) => d.bron === 'special_goliath_autocannon').length, 1);
+});
+
+test('przerwana i częściowa naprawa nie prostuje reszty okrętu za darmo, a trafienie w czasie pracy zostaje', BEZ, async () => {
+  const S = await wPorcie('atlas', { lustro: true }), { g, t } = S; await S.wDoku(); const m = g.model, s = m.bodies[0].nodeStore;
+  for (let k = 0; k < 40; k++) { s.x[k * 7] += .8; s.px[k * 7] += .8; s.hp[k * 7 + 1] *= .5; } S.krok(3);
+  assert.ok(S.rozkaz('napraw', 'wszystko').ok); S.rozkaz('stopNaprawy'); S.do(() => !t.naprawa, 20); S.krok(3);
+  let krzywe = 0, slabe = 0; const P0 = m.P0, q = m.bodies[0].nodeStore; for (let k = 0; k < q.count; k++) { if (Math.abs(g.X[k * 3] - P0[k * 3]) > .2) krzywe++; if (q.hp[k] < q.maxHp[k] * .9) slabe++; } assert.ok(krzywe > 10 && slabe > 10, `krzywe ${krzywe}, słabe ${slabe}`);
+  assert.ok(t.plan.wszystko.czas > 0); assert.ok(S.rozkaz('napraw', 'wszystko').ok);
+  // rdzeń trafiony w trakcie: ubytek zostaje, reszta idzie dalej
+  S.do(() => !t.naprawa, 130); const n = m.bodies[0].nodeStore; for (let k = 0; k < n.count; k++) assert.ok(n.hp[k] === n.maxHp[k]);
+  g.wn.hp = g.wn.hpMax * .5; S.krok(2); t.podpis = NaN; S.krok(2); assert.ok(S.rozkaz('napraw', 'wszystko').ok); S.krok(120); const przed = g.wn.hp; g.wn.hp -= .1 * g.wn.hpMax; S.krok(1); assert.ok(g.wn.hp < przed - .05 * g.wn.hpMax); S.do(() => !t.naprawa, 40); assert.ok(Math.abs(g.wn.hp / g.wn.hpMax - .9) < .01, `${g.wn.hp / g.wn.hpMax}`);
 });
 
 test('magazyn broni i barka: każda wieża ma pierścień, łoża się nie stykają, a droga między gniazdem a łożem jest ciągła i omija kadłub', BEZ, async () => {

@@ -5,8 +5,8 @@
 // z `kolejkaToru.js` prowadzi każdą oś z własnym sufitem przyspieszenia. Tu są tylko osie doku i fazy.
 //
 // Fazy (`t.faza`): null → 'naprowadza' (okręt staje na osi doku i wlatuje) → 'osiada' (uchwyty zamykają się, okręt gaśnie) → 'stoi' → 'odpina' (praca
-// się kończy, okręt się włącza, uchwyty puszczają) → null. Rezygnacja w powietrzu oddaje stery od razu. Odlot jest zablokowany tylko wtedy, gdy
-// suwnica trzyma broń. Każde zejście z doku zostawia okręt włączony (`zdejmijDok`).
+// się kończy, okręt się włącza, uchwyty puszczają) → null. Rezygnacja w powietrzu oddaje stery od razu. Broń, która już wisi, trafia najpierw na
+// gniazdo, a dopiero potem puszczają uchwyty. Każde zejście z doku zostawia włączony okręt, który zgasił dok (`zdejmijDok`).
 import { POWER_OFF, powerAllowsEngines, powerStateOf, powerUpShip } from '../../game/shipPower.js';
 import { resetLotu } from '../lotPlanetarny.js';
 import { wyrownajKadlub } from '../obrotKadluba.js';
@@ -38,7 +38,7 @@ export function utworzDok(miejsca) {
   return { miejsca, m: null, faza: null, uchwyt: 0, trzyma: false, okret: null, zgaszony: false, strona: 1, blisko: null, gdzie: { d: 0, b: 0, z: 0 }, odlot: false,
     p: null, bylo: null, cel: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 },
     wyj: { kinematyka: true, duch: true, stery: null, tor: true, lot: false, vx: 0, vy: 0, vz: 0, omega: 0, wx: 0, wy: 0, kat: 0, dysze: { pion: 0, bok: 0, obrot: 0 } },
-    naprawa: null, plan: null, podpis: NaN, bron: null, bronKoniec: null, oddane: null, paliwo: null };
+    naprawa: null, naprawaKoniec: false, plan: null, podpis: NaN, bron: null, bronKoniec: null, oddane: null, paliwo: null };
 }
 
 /** Początek modelu okrętu w świecie. */
@@ -79,7 +79,8 @@ export function rozkazDoku(sc, nazwa, dane) {
   if (t.faza !== 'stoi') return odmowa('Okręt nie stoi w doku');
   if (nazwa === 'napraw') {
     if (t.naprawa) return odmowa('Naprawa już trwa');
-    if (!ZAKRESY_NAPRAWY.includes(dane) || !t.plan || t.plan[dane].czas <= 0) return odmowa('Nie ma czego naprawiać');
+    t.podpis = NaN; zapowiedz(sc, t, g);      // liczby z tej chwili: coś mogło trafić okręt od ostatniej zapowiedzi
+    if (!ZAKRESY_NAPRAWY.includes(dane) || t.plan[dane].czas <= 0) return odmowa('Nie ma czego naprawiać');
     if (t.bron) return odmowa('Najpierw wymiana broni');
     t.naprawa = new NaprawaOkretu(sc, g, dane, (b, wy, o) => podajnik(t, g, b, wy, o));
     return { ok: true, czas: t.naprawa.razem, koszt: t.naprawa.koszt };
@@ -144,7 +145,6 @@ function przejmij(t, g) {
 /** Odlot, rezygnacja w powietrzu albo cofnięcie zamykania uchwytów. */
 function odlec(sc, t) {
   if (t.faza === 'naprowadza') { zwolnij(sc, t); return { ok: true }; }
-  if (t.bron?.trzyma) return odmowa('Suwnica trzyma broń. Odlot po jej osadzeniu');
   t.odlot = true; t.faza = 'odpina';
   t.naprawa?.przerwij(); if (t.paliwo) t.paliwo.leje = false; t.bron?.przerwij();
   return { ok: true };
@@ -161,7 +161,7 @@ export function zdejmijDok(sc) {
   const t = sc.dok;
   if (!t?.faza) return;
   if (t.naprawa && !t.naprawa.gotowa) t.naprawa.porzuc();
-  t.naprawa = null;
+  t.naprawa = null; t.naprawaKoniec = false;
   if (t.bron && t.okret === sc.gracz && !sc.gracz.zniszczony) { const z = t.bron.porzuc(); if (z.length) t.oddane = z; }
   zwolnij(sc, t);
 }
@@ -247,9 +247,11 @@ export function krokDoku(sc, dt) {
 export function pracujWDoku(sc, dt) {
   const t = sc.dok, g = t.okret;
   if (!t.faza || !g) return;
-  if (t.naprawa?.krok(dt)) { t.naprawa = null; t.podpis = NaN; }
+  // ostatni krok pracy musi jeszcze pójść migawką: osadzona płyta ma iskry i dźwięk, a zmiana broni trafia do lustra
+  if (t.naprawaKoniec) { t.naprawa = null; t.naprawaKoniec = false; t.podpis = NaN; }
+  if (t.naprawa?.krok(dt)) t.naprawaKoniec = true;
   if (t.bronKoniec) t.bron = t.bronKoniec = null;
-  if (t.bron?.krok(dt)) t.bronKoniec = true;      // ostatnia zmiana broni musi jeszcze pójść migawką
+  if (t.bron?.krok(dt)) t.bronKoniec = true;
   if (t.paliwo && krokPaliwa(t.paliwo, g.paliwo, dt)) t.paliwo = null;
 }
 
@@ -260,11 +262,11 @@ export function zbierzDok(sc) {
   if (!g || !m || !t.faza && !(t.od < D.zasieg + D.widok)) return null;
   const brama = q.d > DOK_R01.postoj ? DOK_R01.wlot : DOK_R01.kanal, wS = wStrefieDoku(q), N = t.naprawa, P = t.plan;
   const w = { id: m.id, nazwa: m.nazwa, faza: t.faza, wolne: true, wStrefie: wS, blisko: !!t.faza || wS || (q.d > 0 && q.d < DOK_R01.brama + D.widok && Math.abs(q.b) < 3200 && Math.abs(q.z) < 2600),
-    odleglosc: t.faza ? Math.abs(q.d - DOK_R01.postoj) : Math.hypot(q.d - brama, q.b, q.z), uchwyt: t.uchwyt, trzyma: t.trzyma, strona: t.strona, praca: null, paliwoLot: g.paliwo ? { ile: g.paliwo.ile, maks: g.paliwo.maks } : null };
+    odleglosc: t.faza ? Math.abs(q.d - DOK_R01.postoj) : Math.hypot(q.d - brama, q.b, q.z), uchwyt: t.uchwyt, trzyma: t.trzyma, strona: t.strona, praca: null };
   if (t.faza !== 'stoi' && t.faza !== 'odpina') return w;
   const plan = (p) => (p ? { czas: p.czas, koszt: p.koszt } : { czas: 0, koszt: 0 }), R = P?.wszystko.R;
-  w.naprawa = { trwa: !!N, postep: N ? N.postep : 0, czas: N ? N.zostalo : 0, zakres: N?.zakres ?? null, kadlub: g.wn ? g.wn.kadlub : 1, wszystko: plan(P?.wszystko), uklady: plan(P?.uklady),
-    zostalo: R ? { plyty: R.plyty, belki: R.belekWidocznych, wieze: R.wieze, silniki: R.silniki, dysze: R.dysze, rdzen: R.rdzen } : { plyty: 0, belki: 0, wieze: 0, silniki: 0, dysze: 0, rdzen: 0 } };
+  w.naprawa = { trwa: !!N && !t.naprawaKoniec, postep: N ? N.postep : 0, czas: N ? N.zostalo : 0, zakres: N?.zakres ?? null, kadlub: g.wn ? g.wn.kadlub : 1, wszystko: plan(P?.wszystko), uklady: plan(P?.uklady),
+    zostalo: N ? { ...N.zostaje } : R ? { plyty: R.plyty, belki: R.belekWidocznych, krzywe: R.krzywe.length + R.martwe.length + R.belki.length, wieze: R.wieze, silniki: R.silniki, dysze: R.dysze, rdzen: R.rdzen } : { plyty: 0, belki: 0, wieze: 0, silniki: 0, dysze: 0, rdzen: 0 } };
   w.paliwo = zapowiedzPaliwa(t.paliwo, g.paliwo);
   if (t.bron) w.wymiana = t.bron.stan();
   if (N) w.praca = { zd: N.zd.length ? Float64Array.from(N.zd) : null, brygady: N.praca.map((b) => [b.x, b.y, b.z, b.nx, b.ny, b.nz, N.H.t - b.t, b.rodzaj]), loty: [...N.loty.values()].map((L) => [L.o, L.brygada, L.t / N.H.lot, L.S[0], L.S[1], L.S[2]]) };

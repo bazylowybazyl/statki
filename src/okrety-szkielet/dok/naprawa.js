@@ -76,7 +76,8 @@ export function przeglad(ok, sc, zakres = 'wszystko') {
   const m = ok.model, sz = ok.sz, P0 = m.P0, X = ok.X, st = ok.stan, M = st.M, E = NAPRAWA.krzywy ** 2, H = ok.hpBelek;
   const R = { zakres, martwe: [], krzywe: [], belki: [], obiekty: [], blachy: [], plyty: 0, wieze: 0, silniki: 0, dysze: 0, rdzen: 0 };
   const zywy = (k) => m.indeksCiala(k) === 0;
-  const zly = (k) => !zywy(k) || (X[k * 3] - P0[k * 3]) ** 2 + (X[k * 3 + 1] - P0[k * 3 + 1]) ** 2 + (X[k * 3 + 2] - P0[k * 3 + 2]) ** 2 > E;
+  const s0 = m.bodies[0].nodeStore, slaby = (k) => { const i = m._gdzieI[k]; return s0.hp[i] < s0.maxHp[i] * .999; };
+  const zly = (k) => !zywy(k) || slaby(k) || (X[k * 3] - P0[k * 3]) ** 2 + (X[k * 3 + 1] - P0[k * 3 + 1]) ** 2 + (X[k * 3 + 2] - P0[k * 3 + 2]) ** 2 > E;
   const zla = (e) => ok.zerw[e] || ok.plast[e] > 1e-5 || (H && H[e] === H[e]);
   let wezly = null, uk = null;
   if (zakres === 'uklady') {
@@ -168,7 +169,7 @@ class Harmonogram {
     const N = NAPRAWA, k = Math.sqrt(tempo);
     this.belekNaS = N.belekNaS * tempo; this.naraz = Math.round(N.naraz * tempo); this.odstep = N.odstep / tempo; this.blachNaraz = Math.round(N.blachNaraz * tempo);
     this.lot = N.lot / Math.min(1.35, k); this.prostuje = N.prostuje / Math.min(1.8, k);
-    this.gotowyPas = Uint8Array.from(Z.pasy, (p) => (p.pusty ? 1 : 0)); this.brak = new Set(Z.nosne.keys());
+    this.gotowyPas = Uint8Array.from(Z.pasy, (p) => (p.pusty ? 1 : 0)); this.brak = new Set(Z.nosne.keys()); this.wDrodze = new Set(); this.stracone = new Set();
     this.B = Z.brygady.map((b) => ({ nr: b.nr, pasy: b.pasy, i: 0, faza: 0, t: 0, zrobione: 0, j: 0, k: 0, start: -1, lista: [], loty: [], blachy: [], w: [], q: 0 }));
   }
   /** Szkielet pasa: prostowanie, potem belki po kolei. Zwraca true, gdy brygada skończyła wszystkie swoje pasy. */
@@ -197,6 +198,18 @@ class Harmonogram {
     }
     return true;
   }
+  /** Podpora przepadła w czasie pracy (trafienie w doku): część nie ma dokąd lecieć, zajmie się nią następna naprawa. */
+  bezPodpory(o) { return this.stracone.has(this.Z.pod[o]); }
+  /** Następna część brygady. Część na podporze czekającej jeszcze w podajniku nie rusza przed nią, inaczej obie stałyby bez końca. */
+  nastepna(b) {
+    for (let i = b.q; i < b.w.length; i++) {
+      const o = b.w[i], p = this.Z.pod[o];
+      if (this.bezPodpory(o)) { this.stracone.add(o); this.brak.delete(o); b.w[i] = b.w[b.q]; b.q++; continue; }
+      if (p >= 0 && this.brak.has(p) && !this.wDrodze.has(p)) continue;
+      b.w[i] = b.w[b.q]; b.q++; return o;
+    }
+    return -1;
+  }
   stoi(o) { const p = this.Z.pod[o]; if (p >= 0 && this.brak.has(p)) return false; for (const q of this.Z.nosne.get(o)) if (!this.gotowyPas[q]) return false; return true; }
   krok(dt, F = null) {
     this.t += dt;
@@ -207,14 +220,16 @@ class Harmonogram {
       // obiekty w drodze
       for (let i = b.loty.length - 1; i >= 0; i--) {
         const L = b.loty[i], u = (L.t + dt) / this.lot;
-        if (u > NAPRAWA.czeka && !L.wolno && !(L.wolno = this.stoi(L.o))) { if (this.konczy) L.wraca = true; else { F?.lot(L, NAPRAWA.czeka); L.t = NAPRAWA.czeka * this.lot; continue; } }
-        if (L.wraca) { L.t -= dt; if (L.t <= 0) { F?.wraca(L); b.loty.splice(i, 1); } else F?.lot(L, L.t / this.lot); continue; }
+        if (!L.wraca && this.bezPodpory(L.o)) { this.stracone.add(L.o); L.wraca = true; }
+        if (u >= 1 && !L.wraca && F?.mozna && !F.mozna(L.o)) { this.stracone.add(L.o); L.wraca = true; }
+        if (u > NAPRAWA.czeka && !L.wraca && !L.wolno && !(L.wolno = this.stoi(L.o))) { if (this.konczy) L.wraca = true; else { F?.lot(L, NAPRAWA.czeka); L.t = NAPRAWA.czeka * this.lot; continue; } }
+        if (L.wraca) { L.t -= dt; if (L.t <= 0) { F?.wraca(L); this.wDrodze.delete(L.o); this.brak.delete(L.o); b.loty.splice(i, 1); } else F?.lot(L, L.t / this.lot); continue; }
         L.t += dt;
-        if (u >= 1) { F?.siada(L); this.brak.delete(L.o); b.loty.splice(i, 1); } else F?.lot(L, u);
+        if (u >= 1) { F?.siada(L); this.brak.delete(L.o); this.wDrodze.delete(L.o); b.loty.splice(i, 1); } else F?.lot(L, u);
       }
       if (!this.konczy && b.q < b.w.length && b.loty.length < this.naraz && this.t - b.start >= this.odstep) {
-        const L = { o: b.w[b.q++], brygada: b.nr, t: 0, wolno: false, wraca: false };
-        b.start = this.t; b.loty.push(L); F?.start(L);
+        const o = this.nastepna(b);
+        if (o >= 0) { const L = { o, brygada: b.nr, t: 0, wolno: false, wraca: false }; b.start = this.t; b.loty.push(L); this.wDrodze.add(o); F?.start(L); }
       }
       // blachy prostowane na miejscu
       for (let i = b.blachy.length - 1; i >= 0; i--) {
@@ -245,13 +260,20 @@ export function planNaprawy(ok, sc, zakres) {
 }
 
 const _p = [0, 0, 0], _q = new Float64Array(4), _v = [0, 0, 0], _w = [0, 0, 0], _a = [0, 0, 0], _R = new Float64Array(9), _S = new Float64Array(9), _T = new Float64Array(9);
-/** Kierunek na zewnątrz kadłuba w punkcie ramy okrętu: burta w bok, pokład w górę, dno w dół. */
+/**
+ * Kierunek na zewnątrz kadłuba w punkcie ramy okrętu: burta w bok, pokład w górę, dno w dół. Pokład i dno bierze z mapy wysokości w tym miejscu, a nie ze
+ * środka całego okrętu, bo nadbudowa podnosi środek i pokład uchodziłby za spód.
+ */
 export function naZewnatrz(ok, x, y, z, wy) {
-  const ob = obrys(ok), hy = .5 * (ob.y1 - ob.y0), hz = .5 * (ob.z1 - ob.z0), a = (y - .5 * (ob.y0 + ob.y1)) / hy, c = (z - .5 * (ob.z0 + ob.z1)) / hz;
-  const b = a * Math.abs(a), d = 1.2 * c * Math.abs(c) + (c >= 0 ? .12 : -.12), l = Math.sqrt(b * b + d * d) || 1;
-  wy[0] = 0; wy[1] = b / l; wy[2] = d / l;
+  const M = ok.d.mapa, i = Math.max(0, Math.min(M.W - 1, Math.round((x - M.x0) / M.cell - .5))), j = Math.max(0, Math.min(M.H - 1, Math.round((y - M.y0) / M.cell - .5)));
+  let j0 = 0, j1 = M.H - 1; while (j0 < j1 && !(M.top[j0 * M.W + i] > M.bot[j0 * M.W + i])) j0++; while (j1 > j0 && !(M.top[j1 * M.W + i] > M.bot[j1 * M.W + i])) j1--;
+  const c = Math.max(j0, Math.min(j1, j)) * M.W + i, t = M.top[c], b = M.bot[c], a = ogr((j - (j0 + j1) / 2) / Math.max(1, (j1 - j0) / 2)), h = t > b ? ogr((z - (t + b) / 2) / Math.max(1, (t - b) / 2)) : z >= 0 ? 1 : -1;
+  // przy samej krawędzi wygrywa burta, dalej od niej pokład albo dno
+  const p = a * a * a * a * Math.sign(a) * .9, d = (h >= 0 ? 1 : -1) * (.25 + .75 * Math.abs(h)), l = Math.sqrt(p * p + d * d);
+  wy[0] = 0; wy[1] = p / l; wy[2] = d / l;
   return wy;
 }
+const ogr = (v) => (v < -1 ? -1 : v > 1 ? 1 : v);
 
 /** Praca w toku. `podajnik(brygada, wy)` — miejsce w ramie okrętu, z którego brygada bierze części. */
 export class NaprawaOkretu {
@@ -261,7 +283,12 @@ export class NaprawaOkretu {
     const R = przeglad(ok, sc, zakres), Z = rozklad(ok, R), tempo = tempoDla(Z, R.rdzen);
     this.R = R; this.Z = Z; this.razem = Math.max(.1, naSucho(Z, tempo, R.rdzen)); this.koszt = R.koszt;
     this.H = new Harmonogram(Z, tempo, R.rdzen);
-    this.rdzen0 = ok.wn ? { hp: ok.wn.hp, ile: this.H.rdzen } : null;
+    this.rdzen0 = ok.wn ? { hp: ok.wn.hp, ile: this.H.rdzen, zostalo: this.H.rdzen } : null;
+    // dla panelu: ile jeszcze zostało, maleje z każdą zrobioną rzeczą
+    const M = ok.stan.M, wieze = new Set((ok.walka?.def ?? []).map((w) => w.o)), S = ok.wn?.W.silniki, silniki = new Set(S ? Array.from(S.o).slice(0, S.n) : []);
+    this.zostaje = { plyty: R.plyty, belki: R.belekWidocznych, wieze: R.wieze, silniki: R.silniki, dysze: R.dysze, rdzen: R.rdzen };
+    const D = sc?.momentDysz, dysze = new Set(D?.ok === ok ? Array.from(D.plyta).slice(0, D.n) : []);
+    this.rodzaj = (o) => { const q = this.zostaje, k = wieze.has(o) ? 'wieze' : silniki.has(o) ? 'silniki' : 'plyty'; q[k] = Math.max(0, q[k] - 1); if (dysze.has(o)) q.dysze = Math.max(0, q.dysze - 1); };
     this.zd = []; this.ozyly = this.zmiany = false; this.gotowa = false; this.przerwana = false;
     this.praca = Z.brygady.map(() => ({ x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0, t: -1e9, rodzaj: 0 }));
     this.loty = new Map();
@@ -276,7 +303,11 @@ export class NaprawaOkretu {
   przerwij() { if (!this.gotowa) { this.H.konczy = this.przerwana = true; } }
 
   /** Okręt zniknął z doku w połowie pracy: części w drodze zostają zwykłymi płytami w locie. */
-  porzuc() { if (this.sc.gracz !== this.ok) { this.gotowa = true; return; } const st = this.ok.stan; for (const o of this.loty.keys()) st.montaz[o] = 0; this.loty.clear(); this.przerwana = true; this.koniec(); }
+  porzuc() {
+    const st = this.ok.stan; for (const o of this.loty.keys()) st.montaz[o] = 0; this.loty.clear(); this.przerwana = true;
+    if (this.sc.okrety.includes(this.ok)) { this.koniec(); return; }
+    st.wNaprawie = false; this.ok.model.bodies[0].noSplit = false; this.gotowa = true;      // okręt sprzed resetu: silnika już nie dotyczy
+  }
 
   krok(dt) {
     this.zd.length = 0; this.ozyly = this.zmiany = false; this.dt = dt;
@@ -289,14 +320,16 @@ export class NaprawaOkretu {
   koniec() {
     const { ok, sc } = this, st = ok.stan, w = ok.wn;
     st.wNaprawie = false;
+    const pelna = this.zakres === 'wszystko' && !this.przerwana && !this.H.stracone.size;
     zakoncz(ok);
     const b = ok.model.bodies[0]; b.noSplit = false;
     // Naprawa samych układów albo przerwana może zostawić kawałek bez połączenia z kadłubem: silnik sprawdzi to jak po każdym zerwaniu.
     if (b.liveBeams < b.beamStore.count && !ok.model.D.splitQueue.includes(b)) ok.model.D.splitQueue.push(b);
-    else if (b.liveBeams === b.beamStore.count) ok.hpBelek?.fill(NaN);
+    else if (pelna && b.liveBeams === b.beamStore.count) ok.hpBelek?.fill(NaN);
     if (w) {
-      if (w.przedzialy && !st.wolne.length) { w.przedzialy = new PowietrzeOkretu(w.przedzialy.D); w.przedzialy.zmiana = true; }
-      if (!this.przerwana) { w.powietrze = 1; w.wyrwyDo.fill(0); }
+      // powietrze wraca dopiero do szczelnego kadłuba: po naprawie samych układów i po przerwanej dziury zostają dziurami
+      let szczelny = true; for (let o = 0; o < st.n && szczelny; o++) szczelny = st.stan[o] === 0 || ukrytaNaStale(st.M, o);
+      if (szczelny) { if (w.przedzialy) { w.przedzialy = new PowietrzeOkretu(w.przedzialy.D); w.przedzialy.zmiana = true; } w.powietrze = 1; w.wyrwyDo.fill(0); }
       w.kadlubBrudny = true;
     }
     if (sc?.momentDysz?.ok === ok) sc.momentDysz.ok = null;      // budżet dysz od nowa, z masą i tensorem po naprawie
@@ -322,6 +355,7 @@ export class NaprawaOkretu {
       const e = p.belki[i];
       if (!spawajBelke(ok, e)) { this.czekajace ??= []; if (ok.model.bodies[0].beamStore.broken[e]) this.czekajace.push(e); continue; }
       if (sz.niewid && sz.niewid[e]) continue;
+      this.zostaje.belki = Math.max(0, this.zostaje.belki - 1);
       const a = sz.a[e] * 3, b = sz.b[e] * 3;
       this.zdarzenie(RODZAJ_ZD.BELKA, brygada, e, (P0[a] + P0[b]) / 2, (P0[a + 1] + P0[b + 1]) / 2, (P0[a + 2] + P0[b + 2]) / 2, 6);
     }
@@ -333,7 +367,19 @@ export class NaprawaOkretu {
     if (!C?.length) return;
     for (let i = C.length - 1; i >= 0; i--) if (spawajBelke(this.ok, C[i])) { C[i] = C[C.length - 1]; C.pop(); this.zmiany = true; }
   }
-  rdzen(zostalo) { const w = this.ok.wn, r = this.rdzen0; if (w && r.ile > 0) { w.hp = r.hp + (w.hpMax - r.hp) * (1 - zostalo / r.ile); w.kadlubBrudny = true; } }
+  /** Przyrostami, żeby trafienie w czasie pracy zostało trafieniem. */
+  rdzen(zostalo) {
+    const w = this.ok.wn, r = this.rdzen0; if (!w || !(r.ile > 0)) return;
+    w.hp = Math.min(w.hpMax, w.hp + (w.hpMax - r.hp) * (r.zostalo - zostalo) / r.ile); r.zostalo = zostalo; if (w.hpMax - w.hp < 1e-6 * w.hpMax) w.hp = w.hpMax;
+    this.zostaje.rdzen = 1 - Math.max(0, w.hp / w.hpMax); w.kadlubBrudny = true;
+  }
+  /** Czy część ma na czym usiąść: podpora stoi i żyje choć jeden węzeł, który ją trzyma. */
+  mozna(o) {
+    const st = this.ok.stan, M = st.M, p = this.Z.pod[o], m = this.ok.model;
+    if (p >= 0 && st.stan[p] !== 0) return false;
+    for (let j = 0; j < M.nRozne[o]; j++) if (m.indeksCiala(M.rozne[o * MAX_MOC + j]) === 0) return true;
+    return M.nRozne[o] === 0;
+  }
   start(L) {
     const { ok } = this, st = ok.stan, M = st.M, o = L.o, i = o * 3, S = this.podajnik(L.brygada, [0, 0, 0], o), E = [M.srodek[i], M.srodek[i + 1], M.srodek[i + 2]], n = naZewnatrz(ok, E[0], E[1], E[2], [0, 0, 0]);
     const d = Math.sqrt((S[0] - E[0]) ** 2 + (S[1] - E[1]) ** 2 + (S[2] - E[2]) ** 2), h = 40 + .22 * d;
@@ -369,7 +415,7 @@ export class NaprawaOkretu {
   }
   siada(L) {
     const { ok } = this, st = ok.stan, M = st.M, o = L.o, i = o * 3, W = ok.walka, w = ok.wn;
-    zamontuj(ok, o); this.loty.delete(o); this.zmiany = true;
+    zamontuj(ok, o); this.loty.delete(o); this.zmiany = true; this.rodzaj(o);
     if (W) for (let j = 0; j < W.n; j++) if (W.def[j].o === o) { W.zyje[j] = 1; W.przel[j] = W.salwa[j] = W.salwaT[j] = W.ladowanie[j] = 0; W.yaw[j] = W.def[j].yaw0; W.pitch[j] = W.bron[j].katWyrzutu; }
     if (w) for (let j = 0; j < w.W.silniki.n; j++) if (w.W.silniki.o[j] === o) w.silZyje[j] = 1;
     this.zdarzenie(RODZAJ_ZD.SIADA, L.brygada, o, M.srodek[i], M.srodek[i + 1], M.srodek[i + 2], M.rozmiar[o]);
@@ -382,11 +428,11 @@ export class NaprawaOkretu {
   }
   blacha(L, u) {
     const st = this.ok.stan, o = L.o;
-    L.p ??= { kat: st.odgiecia.kat[o], wgniot: st.odgiecia.wgniot[o], hp: Math.max(0, st.hp[o]), rysa: st.szklo !== null ? st.szklo.rysa[o] : 0 };
+    L.p ??= { kat: st.odgiecia.kat[o], wgniot: st.odgiecia.wgniot[o], hp: Math.max(0, st.hp[o]), u: 0, rysa: st.szklo !== null ? st.szklo.rysa[o] : 0 };
     if (st.stan[o] !== 0) return;          // spadła w trakcie (trafienie w doku): wraca dopiero z następną naprawą
     prostujPlyte(st, o, L.p, glad(u));
     if (this.ok.wn) this.ok.wn.kadlubBrudny = true;
-    if (u >= 1) { const M = st.M, i = o * 3; this.zdarzenie(RODZAJ_ZD.BLACHA, L.brygada, o, M.srodek[i], M.srodek[i + 1], M.srodek[i + 2], M.rozmiar[o]); }
+    if (u >= 1) { this.rodzaj(o); const M = st.M, i = o * 3; this.zdarzenie(RODZAJ_ZD.BLACHA, L.brygada, o, M.srodek[i], M.srodek[i + 1], M.srodek[i + 2], M.rozmiar[o]); }
   }
 }
 function mnoz(A, B, C) { for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) C[r * 3 + c] = A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c]; return C; }

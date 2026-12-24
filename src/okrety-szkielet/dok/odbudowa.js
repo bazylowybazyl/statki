@@ -48,8 +48,9 @@ export function przeszczep(ok) {
   for (let k = 0; k < n; k++) {
     if (zywy[k]) {
       s.x[k] = s.px[k] = X[k * 3]; s.y[k] = s.py[k] = X[k * 3 + 1]; s.z[k] = s.pz[k] = X[k * 3 + 2]; s.hp[k] = hp[k];
-    } else { s.active[k] = 0; s.hp[k] = 0; martwe++; }
+    } else { s.active[k] = 0; s.hp[k] = 0; b.mass -= s.mass[k]; martwe++; }
   }
+  if (martwe && b.invMass) { b.mass = Math.max(1, b.mass); b.invMass = 1 / b.mass; }
   let zerwane = 0;
   for (let q = 0; q < e.count; q++) {
     if (ok.zerw[q] || !zywy[e.a[q]] || !zywy[e.b[q]]) { e.broken[q] = 1; zerwane++; } else if (rest[q] === rest[q]) e.rest[q] = rest[q];
@@ -127,10 +128,14 @@ export function zakoncz(ok) {
   if (b.activeNodes === s.count) {
     b.mass = F.masa; b.invMass = 1 / F.masa; b.invInertiaLocal = F.tensor.slice();
     // cały i prosty: ostatnie setne części metra też znikają, więc szkielet jest dokładnie taki jak w nowym okręcie
-    if (b.liveBeams === b.beamStore.count) {
-      const P0 = m.P0, e = b.beamStore;
+    const P0 = m.P0, e = b.beamStore; let prosty = b.liveBeams === e.count;
+    for (let k = 0; k < s.count && prosty; k++) prosty = Math.abs(s.x[k] - P0[k * 3]) + Math.abs(s.y[k] - P0[k * 3 + 1]) + Math.abs(s.z[k] - P0[k * 3 + 2]) < .1;
+    if (prosty) {
       for (let k = 0; k < s.count; k++) { s.x[k] = s.px[k] = s.ox[k] = P0[k * 3]; s.y[k] = s.py[k] = s.oy[k] = P0[k * 3 + 1]; s.z[k] = s.pz[k] = s.oz[k] = P0[k * 3 + 2]; s.vx[k] = s.vy[k] = s.vz[k] = 0; s.act[k] = 0; }
       e.rest.set(e.restBase); e.strain.fill(0); e.fatigue.fill(0);
+      // płyty też: ich pozy powstały, gdy węzły dojeżdżały na miejsce, i niosłyby ostatnie centymetry
+      const st = ok.stan; for (let o = 0; o < st.n; o++) if (st.stan[o] === 0 && st.odgiecia.lok[o] < 0 && !ukrytaNaStale(st.M, o)) { wyprostujBlache(st, o); st.zapasPozy[o] = 0; }
+      st._Xpop?.fill(NaN);
     }
   } else {
     const q = computeStoreInertia(s, CS), R = D._refreshRot(b), c = q.com;
@@ -214,10 +219,11 @@ export function zamontuj(ok, o) {
   if (ok.wn) ok.wn.kadlubBrudny = true;
 }
 
-/** Prostowanie blachy na miejscu: fałd, wgniot i HP z chwili początku (`p` = { kat, wgniot, hp, rysa }) w drodze do nowych, u 0…1. */
+/** Prostowanie blachy na miejscu: fałd i wgniot z chwili początku (`p` = { kat, wgniot, hp, u, rysa }) w drodze do nowych, u 0…1. HP rośnie przyrostami, więc trafienie w czasie pracy nie znika. */
 export function prostujPlyte(st, o, p, u) {
   const G = st.odgiecia, w = 1 - u;
-  st.hp[o] = p.hp + (st.hpMax[o] - p.hp) * u;
+  if (p.u === 0) st.hp[o] = Math.max(0, st.hp[o]);
+  st.hp[o] = Math.min(st.hpMax[o], st.hp[o] + (st.hpMax[o] - p.hp) * (u - p.u)); p.u = u; if (st.hpMax[o] - st.hp[o] < 1e-3) st.hp[o] = st.hpMax[o];
   if (u >= 1) { G.zdejmij(o); bezFaldu(st, o); if (st.szklo !== null && st.szklo.jest[o]) noweSzklo(st, o); return; }
   if (G.lok[o] >= 0) { G.kat[o] = p.kat * w; G.wgniot[o] = p.wgniot * w; G.czas[o] = 0; G.naloz(st, o, o * POZA_FLOAT); }
   if (p.rysa && st.szklo !== null) { st.szklo.rysa[o] = p.rysa * w; st.szklo.wpisz(st.poza, o); }

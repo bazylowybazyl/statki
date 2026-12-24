@@ -7,7 +7,7 @@ import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
 import { RODZAJ_ZD, ZD_DOKU } from '../../okrety-szkielet/dok/naprawa.js';
 import { daneDoku, stanowiskaR01 } from '../../okrety-szkielet/dok/stanowiska.js';
-import { czasWymiany, grupyBroni, mocBroni, nosnik, spisUzbrojenia } from '../../okrety-szkielet/dok/uzbrojenie.js';
+import { czasWymiany, doZamiany, grupyBroni, mocBroni, nosnik, spisUzbrojenia, zmianaMocy } from '../../okrety-szkielet/dok/uzbrojenie.js';
 import { modulStoczni } from '../stocznia/modul.js';
 import { rzutNaEkran } from '../kamera.js';
 import { CZESCI_DOKU, opisDoku } from './opisDoku.js';
@@ -15,7 +15,7 @@ import { utworzPanelDoku } from './panelDoku.js';
 import { utworzDzwiekDoku } from './dzwiekDoku.js';
 import { PRZELACZNIK_DOKU, PRZELACZNIK_PALIWA, PRZELACZNIK_PROBY_DOKU, czytajWyposazenie, kadrDoku, krokKadruDoku, startProby, utworzKadrDoku, zapiszWyposazenie } from './stanDoku.js';
 
-const OPIS_MS = 100, PALIWO_MS = 8000, KLIK = 26;
+const PUSTO = Object.freeze([]), OPIS_MS = 100, PALIWO_MS = 8000, KLIK = 26;
 /** Nazwa z tabeli broni bez dopisku technicznego. */
 const nazwaBroni = (id) => (bronOkretu(id)?.nazwa ?? id).replace(/\s*\(Special\)$/, '');
 const komunikaty = Object.freeze({ osiada: 'DOK: UCHWYTY ZAMYKAJĄ SIĘ', odpina: 'DOK: ODLOT' });
@@ -73,7 +73,8 @@ export const modulDoku = {
   // ------------------------------------------------------------------------------------------- treść panelu
   /** Grupy broni z lustra; liczą się od nowa tylko po zmianie broni albo stanu wież. */
   grupy() {
-    const g = this.ctx.fiz.gracz, W = g?.walka, k = `${W?.wersjaBroni ?? 0}/${g?.stan.wersjaStanu}/${g?.stan.licz.oderwane}`;
+    const g = this.ctx.fiz.gracz, W = g?.walka; if (g !== this._okretGrup) { this._okretGrup = g; this._kluczGrup = null; if (this.q.gniazdo) this.q.gniazdo = null; }
+    const k = `${W?.wersjaBroni ?? 0}/${g?.stan.wersjaStanu}/${g?.stan.licz.oderwane}`;
     if (k !== this._kluczGrup) { this._kluczGrup = k; const lot = (B) => this.ctx.fiz.walka.lot(B); this._grupy = g ? grupyBroni(g, lot) : []; this._moc = g ? mocBroni(g) : 0; }
     return this._grupy;
   },
@@ -82,8 +83,8 @@ export const modulDoku = {
     const st = this.ctx.fiz.dokStan; if (!st) return null;
     const G = this.grupy(), W = st.wymiana, g = this.ctx.fiz.gracz, k = this.q; if (k.grupa === null && G.length) k.grupa = G[0].id;
     const pierwsze = W?.gniazda?.[0];
-    const wybrane = k.gniazdo ? [k.gniazdo.i] : (this.grupa()?.gniazda ?? []).filter((i) => g.walka?.zyje[i] && g.walka.def[i].bron !== k.bron);
-    return { ...st, uzbrojenie: { moc: this._moc, grupy: G, ile: wybrane.length, czas: wybrane.length ? czasWymiany(g, wybrane) : 0, trwa: W ? { zostalo: W.zostalo, ile: W.ile, czas: W.czas, postep: W.postep, bron: nazwaBroni(W.bron), etap: pierwsze?.[1] ?? -1, nosnik: pierwsze ? nosnik(wiezeModelu(g.d)[pierwsze[0]]) : null, przyplywa: W.barka.jest < 1 && !W.odplywa, odplywa: W.odplywa, trzyma: W.gniazda.some((q) => q[1] > 0) } : null } };
+    const wybrane = doZamiany(g, k.gniazdo ? [k.gniazdo.i] : this.grupa()?.gniazda, k.bron);
+    return { ...st, uzbrojenie: { moc: this._moc, grupy: G, ile: wybrane.length, dMoc: zmianaMocy(g, wybrane, k.bron), czas: wybrane.length ? czasWymiany(g, wybrane) : 0, trwa: W ? { zostalo: W.zostalo, ile: W.ile, czas: W.czas, postep: W.postep, bron: nazwaBroni(W.bron), etap: pierwsze?.[1] ?? -1, nosnik: pierwsze ? nosnik(wiezeModelu(g.d)[pierwsze[0]]) : null, przyplywa: W.barka.jest < 1 && !W.odplywa, odplywa: W.odplywa, trzyma: W.gniazda.some((q) => q[1] > 0) } : null } };
   },
 
   // ------------------------------------------------------------------------------------------- klatka
@@ -117,9 +118,16 @@ export const modulDoku = {
     if (w >= 1 && b.wlew < 1) D.strzal('zlacze'); if (w < 1 && b.wlew >= 1) D.strzal('syk');
     b.uchwyt = u; b.wlew = w;
   },
+  /** Środek wymiany broni w ramie okrętu: między gniazdem a barką, z zapasem na hak i nadburcie. */
+  miejscePracy(st, g) {
+    const W = st?.wymiana, K = W?.barka; if (!K || W.odplywa) return null;
+    const P = this._praca ??= { x: 0, y: 0, r: 0 }, F = wiezeModelu(g.d), L = W.gniazda; let y = 0, x = K.x; for (const q of L) y += F[q[0]].p[1] / L.length; if (L.length === 1) x = (x + F[L[0][0]].p[0]) / 2;
+    P.x = x; P.y = (y + K.y) / 2; P.r = Math.abs(K.y - y) + 96 * K.R.skala + 330; return P;
+  },
   poKamerze(ctx, t) {
     if (!this.port) return;
     const st = ctx.fiz.dokStan, g = ctx.fiz.gracz, D = st ? this.miejsca.findIndex((m) => m.id === st.id) : 0;
+    this.kadr.praca = this.miejscePracy(st, g);
     krokKadruDoku(this.kadr, st, this.miejsca[Math.max(0, D)].kat, g ? g.d.obrys.x1 - g.d.obrys.x0 : 1700, t.dtK);
     if (modulStoczni.dok) { const M = modulStoczni.dok, cel = st?.faza === 'osiada' || st?.faza === 'stoi' ? 1.75 : 1; M.mnoznik = (M.mnoznik ?? 1) + (cel - (M.mnoznik ?? 1)) * (1 - Math.exp(-t.dtK * 1.1)); }
     const O = this.obraz; if (!O) return;
@@ -144,15 +152,15 @@ export const modulDoku = {
     if (!this.panel) return;
     const st = ctx.fiz.dokStan;
     if (t.teraz - this.opisT >= OPIS_MS) { this.opisT = t.teraz; this.panel.ustaw(opisDoku(this.dane(), this.q), st?.faza === 'stoi'); document.body.classList.toggle('w-doku', this.panel.widoczny && st?.faza === 'stoi'); }
-    if (t.teraz - this.paliwoT > PALIWO_MS) { this.paliwoT = t.teraz; const P = st?.paliwoLot ?? ctx.fiz.gracz?.paliwo; if (P && Math.abs(P.ile / P.maks - this.paliwo) > .004) this.zapisz(); }
+    if (t.teraz - this.paliwoT > PALIWO_MS) { this.paliwoT = t.teraz; const P = ctx.fiz.gracz?.paliwo; if (P && Math.abs(P.ile / P.maks - this.paliwo) > .004) this.zapisz(); }
     this.pokazGniazda(ctx, st);
   },
 
   // ------------------------------------------------------------------------------------------- gniazda na okręcie
   /** Gniazda wybranej grupy na ekranie: [{ i, x, y, zywe }], puste poza częścią „uzbrojenie”. */
   gniazda(ctx, st) {
-    const g = this.grupa(); if (!st || st.faza !== 'stoi' || this.q.otwarta !== 'uzbrojenie' || st.wymiana || !g) return [];
-    const ok = ctx.fiz.gracz, F = wiezeModelu(ok.d), r = ctx.okr3d.obrazGracza()?.rama; if (!r) return [];
+    if (!st || st.faza !== 'stoi' || this.q.otwarta !== 'uzbrojenie' || st.wymiana) return PUSTO; const g = this.grupa(); if (!g) return PUSTO;
+    const ok = ctx.fiz.gracz, F = wiezeModelu(ok.d), r = ctx.okr3d.obrazGracza()?.rama; if (!r) return PUSTO;
     return g.gniazda.map((i) => { const p = F[i].p, R = r.R, q = [0, 1, 2].map((k) => r.pos[k] + R[k * 3] * p[0] + R[k * 3 + 1] * p[1] + R[k * 3 + 2] * p[2]), e = rzutNaEkran(ctx.kam.cam, ctx.u.X + q[0], ctx.u.Y + q[1], q[2]); return { i, x: e.x, y: e.y, przed: e.przed, dolne: F[i].gora < 0, zywe: ok.stan.stan[F[i].o] === 0 }; }).filter((e) => e.przed);
   },
   pokazGniazda(ctx, st) { this.znaczniki?.ustaw(this.gniazda(ctx, st), this.q.gniazdo?.i ?? -1, !!this.q.bron); },
@@ -165,8 +173,8 @@ export const modulDoku = {
   },
 
   zapisz() {
-    const g = this.ctx.fiz.gracz, P = this.ctx.fiz.dokStan?.paliwoLot; if (!g) return;
-    if (P) this.paliwo = P.ile / P.maks;
+    const g = this.ctx.fiz.gracz, P = g?.paliwo; if (!g) return;
+    if (P?.maks > 0) this.paliwo = P.ile / P.maks;
     zapiszWyposazenie(this.magazyn, g.d.klucz, { bron: spisUzbrojenia(g), paliwo: this.paliwo });
   },
 
@@ -186,7 +194,7 @@ function utworzZnaczniki(doc) {
   el.innerHTML = '<style>#dok-gniazda{position:fixed;inset:0;pointer-events:none;z-index:12;overflow:hidden}body.bez-hud #dok-gniazda{display:none}#dok-gniazda i{position:absolute;left:-13px;top:-13px;width:22px;height:22px;border:2px solid #cfe2efcc;border-radius:50%;box-shadow:0 0 0 1px #07111d99,inset 0 0 0 1px #07111d66}#dok-gniazda .dolne{border-style:dashed}#dok-gniazda .zniszczone{border-color:#ff7a5c}#dok-gniazda .wybrane{border-color:#e8c98a;background:#e8c98a40;width:28px;height:28px;left:-16px;top:-16px}#dok-gniazda .czeka{opacity:.35}</style>';
   doc.body.appendChild(el); const P = [];
   return { ustaw(G, wybrane) {
-    el.hidden = !G.length;
+    if (!G.length && el.hidden) return; el.hidden = !G.length;
     for (let i = 0; i < Math.max(G.length, P.length); i++) {
       const g = G[i]; let e = P[i]; if (!e) { e = P[i] = doc.createElement('i'); el.appendChild(e); }
       e.hidden = !g; if (!g) { e.style.display = 'none'; continue; }

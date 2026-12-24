@@ -361,7 +361,7 @@ export const modulWalki = {
 
   wskaznik(typ, e, ctx) {
     if (e && Number.isFinite(e.clientX)) { S.mysz.x = e.clientX; S.mysz.y = e.clientY; S.mysz.jest = true; }
-    if (S.tryb !== 'wieze') return false;
+    if (S.tryb !== 'wieze' || (typ === 'down' && ctx.fiz.dokStan?.faza === 'stoi')) return false;      // w doku klik wybiera gniazdo broni (`src/gra/dok/modul.js`)
     if (ctx.superbronie?.wskaznik(typ, e)) return true;
     // tryb namierzania: LPM wskazuje / zdejmuje cel, nie strzela
     if (S.namierzanie && e.button === 0 && (typ === 'down' || typ === 'up')) {
