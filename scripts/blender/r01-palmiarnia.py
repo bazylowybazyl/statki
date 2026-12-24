@@ -10,6 +10,9 @@ ogt_tor = -82
 ogt_szyna = 49
 
 
+witryna_hali = witryna_tn('hala peronu', 11.3, 11.3, 1.35)
+
+
 def ogt_pasmowy(rzedy, m):
     """Przeciągnięcie jednego profilu, bez wewnętrznych zaślepek na łukach."""
     n = len(rzedy[0])
@@ -54,7 +57,7 @@ def ogt_loggia():
         strona=1 if i%2 else -1
         u=x+strona*8.46
         block(u,84.6,1.35,5.6,2.1,4.7,graphite,1.)
-        block(u,85.6,1.41,4.2,.36,4.17,glazing)
+        block(u,85.6,1.41,4.2,.36,4.17,witryna_hali)
         for k in (-1,1):
             block(u+2.32*k,85.8,1.41,.2,.39,4.28,brass)
         block(u,85.85,5.32,6.51,2.43,.44,champagne,.41)
@@ -93,7 +96,7 @@ def ogt_podest(blisko):
     # Wspólny ciąg sklepów za kolumnadą i dwa deptaki na różnych wysokościach.
     L = ogt_dl
     block(0,0,0,L,218,1.35,bone)
-    block(0,-8,1.35,L,183,8.85,glazing)
+    block(0,-8,1.35,L,183,8.85,witryna_hali)
     block(0,-3,10.2,L,201,1.8,porcelain)
     ogt_witryna(0,97.6,10.55,L,.69,soft)
     if blisko:
@@ -110,7 +113,7 @@ def ogt_podest(blisko):
             block(u,85.3,1.35,1.8,5.2,8.85,champagne)
             # Szyldy i witryny cofnięte pod okap.
             ogt_witryna(u,88.02,6.1,.62,3.8,strip if i%3==0 else brass)
-            ogt_witryna(u-7.5,83.7,2.2,9.5,2.43,soft if i%4 else glazing)
+            ogt_witryna(u-7.5,83.7,2.2,9.5,2.43,soft if i%4 else witryna_hali)
             ogt_witryna(u+6,83.7,6.17,7.3,.96,polar if i%5==1 else strip)
             block(u,96,12,.54,.7,1.45,brass)
         block(0,96,13.4,L,.7,.5,champagne)
@@ -236,8 +239,8 @@ def ogt_kolebka(x, y, z, w, r, h, przesla, blisko):
 
 def ogt_palmiarnia(blisko):
     # Ogród ponad pasażem. Ponad koroną dachu widać przejeżdżający skład.
-    block(0,39,12,454,104,2.5,glazing)
-    block(0,5,14.5,423,5,20,glazing)
+    block(0,39,12,454,104,2.5,witryna_hali)
+    block(0,5,14.5,423,5,20,witryna_hali)
     block(0,7.8,17,421,.96,6.6,soft)
     block(0,46,14.5,424,50,1.49,lawn)
     if blisko:
@@ -320,7 +323,7 @@ def ogt_dworzec(blisko):
     # Owalna hala odpraw za mniejszą oranżerią. Dwa mostki poprzeczne
     # i szyby po bokach otwierają się na przednią krawędź peronu.
     if blisko:
-        roundbox(0,-6,12,339,94,34,glazing,41,5)
+        roundbox(0,-6,12,339,94,34,witryna_hali,41,5)
         roundbox(0,-7,44,344,99,5.2,porcelain,43,5)
         roundbox(0,-5,49.2,327,90,2.3,brass,40,4)
         roundbox(0,-7,51.5,272,73,3.3,foliage,32,3)
@@ -328,7 +331,7 @@ def ogt_dworzec(blisko):
         ogt_witryna(0,44.22,37.46,207,.74,strip)
         for i in range(-4,5):
             ogt_roslina(24*i,-4+sin(i)*10,54.8,i+8)
-        block(0,60,12,201,58,2.5,glazing)
+        block(0,60,12,201,58,2.5,witryna_hali)
         block(0,46,16,193,2,7.5,soft)
         for i in range(-9,10):
             ogt_roslina(i*10.4,65+2*cos(i),14.5,18+i)
@@ -340,15 +343,15 @@ def ogt_dworzec(blisko):
             u = s*135
             h = 91 if s==-1 else 77
             block(u,-51,45.1,32,20,6.4,champagne,3)
-            block(u,-46,51.5,29,25,9.2,glazing,2.3)
+            block(u,-46,51.5,29,25,9.2,witryna_hali,2.3)
             block(u,-44,60.7,31,26,2,porcelain,3)
-            roundbox(u,4,12,47,94,h-12,glazing,21,4)
+            roundbox(u,4,12,47,94,h-12,witryna_hali,21,4)
             roundbox(u,2,h,53,97,4.7,porcelain,24,4)
             roundbox(u,-6,h+4.7,37,66,2.72,titan,18,3)
             roundbox(u,-2,h+7.42,30,51,2,vent,14,2)
             # Zaokrąglone windy z przeszkloną szczeliną między dwoma piórami.
             roundbox(u,45,12,32,40,h-14,titan,14,3)
-            roundbox(u,56,12,22,25,h-10,glazing,10,3)
+            roundbox(u,56,12,22,25,h-10,witryna_hali,10,3)
             for k in (-1,1):
                 block(u+k*15,52,12,7,29,h-8,porcelain,3)
                 ogt_witryna(u+k*15,66.63,16,1.32,h-17,soft)
@@ -361,13 +364,13 @@ def ogt_dworzec(blisko):
             drum(u,-17,h+9.42,.77,11,brass,6)
             drum(u,-17,h+20.42,.94,1.57,alert,6)
     else:
-        block(0,-7,12,339,94,34,glazing,29)
+        block(0,-7,12,339,94,34,witryna_hali,29)
         block(0,-7,46,341,98,5.5,porcelain,31)
         block(0,62,12,197,51,18,szklo_ogrodu)
         ogt_witryna(0,87.6,14,190,8,soft)
         for s in (-1,1):
             h = 91 if s==-1 else 77
-            block(135*s,4,12,47,105,h-12,glazing,16)
+            block(135*s,4,12,47,105,h-12,witryna_hali,16)
             block(135*s,4,h,53,110,7,porcelain,18)
     section('TN  /  Hala przesiadkowa z windami', 'dworzec', 'dworzec')
 

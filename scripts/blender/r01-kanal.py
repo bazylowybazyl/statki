@@ -66,13 +66,18 @@ def kanal_tn():
             block(x+a*354,s*1319,-1386,19,24,150,soft)
 
     def loza(x,s,i):
-        # Zagłębione, oświetlone stanowisko obserwatorów nad wymiennikami.
-        block(x,s*1485,-1423,798,59,308,glazing)
-        for k in range(-4,5):
+        # Zagłębiona ściana wymienników. Co trzecia ma pas sterowni.
+        block(x,s*1485,-1423,798,59,308,technika)
+        if i%3==1:
+            block(x,s*1484,-1342,800,63,39,sterownia)
+        else:
+            for k in (-1,0,1):
+                tek_zaluzja(x+k*246,s*1455.5,-1388,150,196,-s,6)
+        for k in range(-4,5,2):
             u = x+k*82
             block(u-39,s*1442,-1412,9,38,290,champagne)
-            if (i+k)%7 not in (0,1):
-                block(u,s*1452,-1345,64,13,2,soft)
+        for k in (-1,1):
+            block(x+k*164,s*1452,-1194,120,13,4,soft)
         for j in (-1,1):
             beam((x+j*342,s*1410,-1126),(x+j*395,s*1410,-1356),60,steel,107)
         block(x,s*1415,-1412,797,203,44,titan)
@@ -110,7 +115,7 @@ def kanal_tn():
             block(x,s*1396,-908,krok-18,40,22,champagne)
             block(x,s*1405,-821,krok-33,37,93,void)
             for j in (-1,0,1):
-                block(x+j*278,s*1380,-811,236,23,71,glazing)
+                block(x+j*278,s*1380,-811,236,23,71,vent)
             block(x,s*1368,-771,231,21,12,soft)
             # Okładzina krawędzi i barierki. Przerwy sygnalizacji odpowiadają żebrom.
             block(x,s*1680,-744,krok,607,77,champagne)
@@ -194,8 +199,9 @@ def kanal_tn():
             # Zadaszenia i komory kontroli ruchu cichną w stronę bramy.
             roundbox(x,s*2390,-755,krok-12,1120,182,graphite,133,2)
             roundbox(x,s*2380,-577,krok-18,1148,26,champagne,122,2)
-            roundbox(x,s*2350,-551,krok-66,975,h,glazing,144,2)
-            for j in range(n):
+            roundbox(x,s*2350,-551,krok-66,975,h-48,technika,144,2)
+            roundbox(x,s*2350,-599+h,krok-60,981,42,sterownia,146,2)
+            for j in range(0,n,2):
                 roundbox(x,s*2350,-550+j*84,krok-50,994,9,brass,144,2)
             roundbox(x,s*2350,-551+h,krok-28,1040,24,porcelain,159,2)
             block(x,s*1832,-549+h,493,9,8,strip)
