@@ -31,27 +31,24 @@ export function wysokoscSchodow(g) { const k = SCHODY.bieg + SCHODY.spocznik, i 
  * → w: { x, y, z, jest, idzie, kat } — kat: kierunek marszu względem osi x pasa.
  */
 export function osoba21(O, i, pas, D, w) {
-  const u = O[i * 4], v = O[i * 4 + 1], a = O[i * 4 + 2], b = O[i * 4 + 3], tempo = Math.floor(b * 3.999), znak = fr(b * 7.31) < .5 ? -1 : 1; w.jest = i / OSOB < pas.gestosc; w.z = 0;
-  const spacer = (y0, y1) => { let x = u * POLE_X + znak * D[tempo]; x -= POLE_X * Math.floor(x / POLE_X + .5); w.x = x; w.y = mieszaj(y0, y1, v) + Math.sin(x * .031 + a * 40) * .9; w.idzie = 1; w.kat = znak > 0 ? 0 : Math.PI; if (pas.rodzaj !== PAS_LUDZI.peron && Math.abs(x - pas.xS) > pas.xP) w.jest = false; };
+  // jedna droga przez funkcję i bez funkcji w środku: przy oku liczy się tak tysiące osób na klatkę
+  const u = O[i * 4], v = O[i * 4 + 1], a = O[i * 4 + 2], b = O[i * 4 + 3], tempo = Math.floor(b * 3.999), znak = fr(b * 7.31) < .5 ? -1 : 1, yA = pas.yA, yB = pas.yB, peron = pas.rodzaj === PAS_LUDZI.peron; w.jest = i / OSOB < pas.gestosc; w.z = 0;
   if (pas.rodzaj === PAS_LUDZI.schody) {
-    const dl = Math.abs(pas.yB - pas.yA), kier = Math.sign(pas.yB - pas.yA), d = fr((v * dl + (znak > 0 ? 1 : -1) * D[tempo] * .62 + (a * 5) * dl) / dl) * dl; w.x = pas.xS + u * 2 * pas.xP; w.y = pas.yA + kier * d; w.z = wysokoscSchodow(d); w.idzie = 1; w.kat = znak * kier * Math.PI / 2; return w;
+    const dl = Math.abs(yB - yA), kier = Math.sign(yB - yA), d = fr((v * dl + znak * D[tempo] * .62 + (a * 5) * dl) / dl) * dl; w.x = pas.xS + u * 2 * pas.xP; w.y = yA + kier * d; w.z = wysokoscSchodow(d); w.idzie = 1; w.kat = znak * kier * Math.PI / 2; return w;
   }
-  if (pas.rodzaj === PAS_LUDZI.plac) { if (a < .68) spacer(pas.yA, pas.yB); else { const g = Math.floor(b * 60); w.x = pas.xS + (fr(g * .618) * 2 - 1) * pas.xP + (u * 5); w.y = mieszaj(pas.yA, pas.yB, .08 + .84 * fr(g * .371)) + (v - .5) * 4; w.idzie = 0; w.kat = a * 60; } return w; }
-  // peron
-  if (a < .50) { spacer(mieszaj(pas.yA, pas.yB, .22), pas.yB); return w; }
-  const kier = Math.sign(pas.yB - pas.yA), xc = u * POLE_X, yc = pas.yA + kier * (2.2 + v * v * 9), xd = Math.round(xc / TLUM.drzwi) * TLUM.drzwi, xe = Math.round(xc / TLUM.wyjscia) * TLUM.wyjscia + (b - .5) * 9, ye = pas.yB - kier * 1.5, marsz = pas.odstep - pas.postoj;
-  const idz = (x0, y0, x1, y1, t, v0) => { const dx = x1 - x0, dy = y1 - y0, dl = Math.sqrt(dx * dx + dy * dy) || 1, f = przytnij(t * v0 / dl); w.x = x0 + dx * f; w.y = y0 + dy * f; w.idzie = f > 0 && f < 1 ? 1 : 0; w.kat = w.idzie ? Math.atan2(dy, dx) : -kier * Math.PI / 2 + (b - .5) * 1.4; return f; };
-  if (Math.abs(xc - pas.xS) > pas.xP) { w.jest = false; return w; }
-  if (pas.tau <= -900) { if (a < .80) idz(xc, yc, xc, yc, 0, 1); else w.jest = false; return w; }      // przy tym odcinku nic nie staje: tylko czekający
-  const t = pas.tau + marsz;                                   // czas od odjazdu poprzedniego składu, 0 … odstep
-  if (a < .80) {
-    const przyszedl = b * marsz * TLUM.przyjscie, wsiada = 3.5 + fr(b * 13.7) * 12;
-    if (t < przyszedl) { w.jest = false; return w; }
-    if (pas.tau > wsiada) { if (idz(xc, yc, xd, pas.yA - kier * .6, pas.tau - wsiada, 1.7) >= 1) w.jest = false; return w; }
-    idz(xe, ye, xc, yc, t - przyszedl, TLUM.krok * 1.15); return w;
+  if (peron ? a < .50 : a < .68) {                              // spacerowicze: wzdłuż pasa, na peronie dalej od krawędzi
+    const y0 = peron ? mieszaj(yA, yB, .22) : yA; let x = u * POLE_X + znak * D[tempo]; x -= POLE_X * Math.floor(x / POLE_X + .5); w.x = x; w.y = mieszaj(y0, yB, v) + Math.sin(x * .031 + a * 40) * .9; w.idzie = 1; w.kat = znak > 0 ? 0 : Math.PI; if (!peron && Math.abs(x - pas.xS) > pas.xP) w.jest = false; return w;
   }
-  const start = 2.5 + b * 20, od = pas.tau >= start ? pas.tau - start : t + pas.postoj - start;      // wysiadający: od otwarcia drzwi do schodów, także już po odjeździe
-  if (od < 0 || (pas.tau < start && pas.tau >= 0)) { w.jest = false; return w; }
-  if (idz(xd, pas.yA + kier * .4, xe, ye, od, TLUM.krok * 1.1) >= 1) w.jest = false;
-  return w;
+  if (!peron) { const g = Math.floor(b * 60); w.x = pas.xS + (fr(g * .618) * 2 - 1) * pas.xP + (u * 5); w.y = mieszaj(yA, yB, .08 + .84 * fr(g * .371)) + (v - .5) * 4; w.idzie = 0; w.kat = a * 60; return w; }
+  const kier = Math.sign(yB - yA), xc = u * POLE_X, yc = yA + kier * (2.2 + v * v * 9), xd = Math.round(xc / TLUM.drzwi) * TLUM.drzwi, xe = Math.round(xc / TLUM.wyjscia) * TLUM.wyjscia + (b - .5) * 9, ye = yB - kier * 1.5, marsz = pas.odstep - pas.postoj, tau = pas.tau;
+  let x0 = xc, y0 = yc, x1 = xc, y1 = yc, t = 0, v0 = 1, znika = false; if (Math.abs(xc - pas.xS) > pas.xP) { w.jest = false; return w; }
+  if (tau <= -900) { if (a >= .80) { w.jest = false; return w; } }      // przy tym odcinku nic nie staje: tylko czekający
+  else if (a < .80) {
+    const te = tau + marsz, przyszedl = b * marsz * TLUM.przyjscie, wsiada = 3.5 + fr(b * 13.7) * 12; if (te < przyszedl) { w.jest = false; return w; }      // te: czas od odjazdu poprzedniego składu
+    if (tau > wsiada) { x1 = xd; y1 = yA - kier * .6; t = tau - wsiada; v0 = 1.7; znika = true; } else { x0 = xe; y0 = ye; t = te - przyszedl; v0 = TLUM.krok * 1.15; }
+  } else {                                                      // wysiadający: od otwarcia drzwi do schodów, także już po odjeździe
+    const start = 2.5 + b * 20; t = tau >= start ? tau - start : tau + marsz + pas.postoj - start; if (t < 0 || (tau < start && tau >= 0)) { w.jest = false; return w; }
+    x0 = xd; y0 = yA + kier * .4; x1 = xe; y1 = ye; v0 = TLUM.krok * 1.1; znika = true;
+  }
+  const dx = x1 - x0, dy = y1 - y0, f = przytnij(t * v0 / (Math.sqrt(dx * dx + dy * dy) || 1)); w.x = x0 + dx * f; w.y = y0 + dy * f; w.idzie = f > 0 && f < 1 ? 1 : 0; w.kat = w.idzie ? Math.atan2(dy, dx) : -kier * Math.PI / 2 + (b - .5) * 1.4; if (znika && f >= 1) w.jest = false; return w;
 }
