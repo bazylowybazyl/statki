@@ -59,6 +59,11 @@ test('kamera: przy wlocie za rufą, w uchwytach z boku i z góry, po odlocie odd
   assert.ok(kadrDoku(1700) >= 1700 && kadrDoku(200) === KAMERA_DOKU.najmniej); const p = startProby({ x: 0, y: 0, kat: 0 }); assert.ok(p.x > 12000 && Math.abs(p.kurs - Math.PI) < 1e-9);
   assert.ok('obsluga' in utworzKadrRingu({ rim: 1, droga: { przekroj: { os: 1 } }, punkty: { porty: [] }, kadrDoku: K }) && utworzKadrRingu({ rim: 1, droga: { przekroj: { os: 1 } }, punkty: { porty: [] }, kadrDoku: K }).obsluga === K);
 });
+test('światło doku: białe okręty dostają słabsze lampy i łuki, ciemne pełne', async () => {
+  const { daneModelu, saDaneOkretow } = await import('./helpers/aiScena.mjs'), { jasnoscKadluba, przygaszenie } = await import('../src/gra/dok/jasnosc.js'); if (saDaneOkretow === false) return;
+  const p = {}; for (const k of ['atlas', 'supercapital-tn', 'supercapital-mars', 'jacht-tn']) p[k] = przygaszenie(jasnoscKadluba(await daneModelu(k)));
+  assert.ok(p.atlas === 1 && p['supercapital-mars'] > .9 && p['supercapital-tn'] < .75 && p['jacht-tn'] < p['supercapital-tn'], JSON.stringify(p)); assert.ok(przygaszenie(jasnoscKadluba({})) <= 1);
+});
 test('klawisze i przełączniki: I i ] nie są zajęte, wartości domyślne są wśród opcji', () => {
   for (const id of ['dok.dok', 'dok.czesc']) { const a = AKCJE_GRY.find((x) => x.id === id); assert.ok(a, id); for (const k of a.klawisze) assert.equal(AKCJE_GRY.filter((x) => x.klawisze?.includes(k)).length, 1, k); }
   for (const p of [PRZELACZNIK_DOKU, PRZELACZNIK_PROBY_DOKU, PRZELACZNIK_PALIWA]) assert.ok(p.opcje.some((o) => o.wartosc === p.domyslna), p.id);

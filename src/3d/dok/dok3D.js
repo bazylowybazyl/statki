@@ -20,7 +20,7 @@ const ZASIEG = 15000, SWIATEL = 6;
 export class DokObraz {
   /** `port` { x, y, kurs }, `okrety` — `SwiatOkretow3D` (mapa otoczenia, iskry), `model` — siatka portu R01 (suwnica), `slonce` — Vector3 ku Słońcu. */
   constructor({ port, okrety, model, slonce }) {
-    this.port = port; this.okrety = okrety; this.slonce = slonce; this.c = Math.cos(port.kurs); this.s = Math.sin(port.kurs); this.gotowy = false; this.wl = true;
+    this.port = port; this.okrety = okrety; this.slonce = slonce; this.c = Math.cos(port.kurs); this.s = Math.sin(port.kurs); this.gotowy = false; this.wl = true; this.mocLukow = 1;
     this.grupa = new THREE.Group(); this.grupa.name = 'DokOkretu'; this.grupa.position.set(port.x, port.y, 0); this.grupa.rotation.z = port.kurs; this.grupa.updateMatrixWorld(true);
     this.kosci = new THREE.StorageBufferAttribute(new Float32Array(KOSCI * 12), 4);
     this.ruch = new RuchDoku(this.kosci.array); this.U = uniformyDoku(DOK_R01.os); this.siatki = []; this.model = model;
@@ -133,7 +133,7 @@ export class DokObraz {
   /** Światło łuków na kadłubie, wieżach, sprzęcie i ścianach doku: najmocniejsze palniki tej klatki. */
   _swiatla(swiatla) {
     const L = this.ruch.luki; this.stat.swiatla = 0; if (!this.grupa.visible || !L.length) return;
-    for (let i = 0; i < Math.min(SWIATEL, L.length); i++) { const l = L[i], w = this.wScenie([l.p[0] + l.n[0] * 9, l.p[1], l.p[2] + l.n[2] * 9], _w); swiatla.point(w[0], -w[1], .62, .82, 1, 5.2 * l.moc, 240, w[2]); this.stat.swiatla++; }
+    for (let i = 0; i < Math.min(SWIATEL, L.length); i++) { const l = L[i], w = this.wScenie([l.p[0] + l.n[0] * 9, l.p[1], l.p[2] + l.n[2] * 9], _w); swiatla.point(w[0], -w[1], .62, .82, 1, 5.2 * l.moc * this.mocLukow, 240, w[2]); this.stat.swiatla++; }
   }
   /** F9 i przestawienie świata: ślady znikają, sprzęt wraca na miejsce sam. */
   reset() { this.luki?.czysc(); }

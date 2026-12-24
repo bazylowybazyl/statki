@@ -13,6 +13,7 @@ import { rzutNaEkran } from '../kamera.js';
 import { CZESCI_DOKU, opisDoku } from './opisDoku.js';
 import { utworzPanelDoku } from './panelDoku.js';
 import { utworzDzwiekDoku } from './dzwiekDoku.js';
+import { jasnoscKadluba, przygaszenie } from './jasnosc.js';
 import { PRZELACZNIK_DOKU, PRZELACZNIK_PALIWA, PRZELACZNIK_PROBY_DOKU, czytajWyposazenie, kadrDoku, krokKadruDoku, startProby, utworzKadrDoku, zapiszWyposazenie } from './stanDoku.js';
 
 const PUSTO = Object.freeze([]), OPIS_MS = 100, PALIWO_MS = 8000, KLIK = 26;
@@ -40,6 +41,7 @@ export const modulDoku = {
 
     const [{ DokObraz }, { SWIATLO_KADLUBA: S }] = await Promise.all([import('../../3d/dok/dok3D.js'), import('../../3d/okretySzkielet/swiatloKadluba.js')]);
     try { this.obraz = await new DokObraz({ port, okrety: ctx.okr3d, model: modulStoczni.dok?.model ?? null, slonce: modulStoczni.obraz.U.slonce.value }).wczytaj(); } catch (e) { ctx.zglos?.('dok okrętu: ' + (e?.stack || e)); this.obraz = null; }
+    this.przygas = przygaszenie(ctx.fiz.gracz ? jasnoscKadluba(ctx.fiz.gracz.d) : .1); if (this.obraz) this.obraz.mocLukow = this.przygas;
     this.kadlub = { U: S, od: S.swiatlaOd.value, prog: S.swiatlaProg.value, wl: false };
     const I = ctx.okr3d.iskry.pula; this.iskra = (X, Y, Z, vx, vy, vz, zycie, rozm, temp) => { const P = ctx.okr3d.poczIskier; I.dodaj(X - ctx.u.X - P[0], Y - ctx.u.Y - P[1], Z - P[2], vx, vy, vz, ctx.fiz.czas, zycie, (this.nrIskry = (this.nrIskry * 16807 + 1) % 65521) / 65521, rozm, temp); }; this.nrIskry = 1;
     if (typeof document !== 'undefined') { this.panel = utworzPanelDoku(document, (a, w) => this.akcjaPanelu(a, w)); this.znaczniki = utworzZnaczniki(document); }
@@ -129,7 +131,7 @@ export const modulDoku = {
     const st = ctx.fiz.dokStan, g = ctx.fiz.gracz, D = st ? this.miejsca.findIndex((m) => m.id === st.id) : 0;
     this.kadr.praca = this.miejscePracy(st, g);
     krokKadruDoku(this.kadr, st, this.miejsca[Math.max(0, D)].kat, g ? g.d.obrys.x1 - g.d.obrys.x0 : 1700, t.dtK);
-    if (modulStoczni.dok) { const M = modulStoczni.dok, cel = st?.faza === 'osiada' || st?.faza === 'stoi' ? 1.75 : 1; M.mnoznik = (M.mnoznik ?? 1) + (cel - (M.mnoznik ?? 1)) * (1 - Math.exp(-t.dtK * 1.1)); }
+    if (modulStoczni.dok) { const M = modulStoczni.dok, cel = st?.faza === 'osiada' || st?.faza === 'stoi' ? Math.max(.7, 1.75 * this.przygas) : 1; M.mnoznik = (M.mnoznik ?? 1) + (cel - (M.mnoznik ?? 1)) * (1 - Math.exp(-t.dtK * 1.1)); }
     const O = this.obraz; if (!O) return;
     const cofnij = (1 - t.alpha) * DT, czas = ctx.fiz.czas - cofnij, S = g?.stan;
     this._poza ??= (o, p) => { const s = ctx.fiz.gracz.stan, L = s.lot, b = o * LOT_FLOAT, K = s.kotwica, dt = this._czas - s.tBazy - L[b + 3]; O.wPorcie(ctx.u.X + L[b] + K[0] + L[b + 4] * dt, ctx.u.Y + L[b + 1] + K[1] + L[b + 5] * dt, L[b + 2] + K[2] + L[b + 6] * dt, p); };
