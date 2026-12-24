@@ -38,6 +38,9 @@ wole modele wysokiej jakosci”, budynki techniczne bez okien mieszkalnych, w pr
 - Sam sprzęt doku (ten sam kadr z nim i bez): od 0,1 do 0,5 ms klatki, 0,2–0,6 ms karty. Gdy równocześnie szły pełne testy, cała klatka trwała 10–12 ms, z dokiem i bez.
 - Zapowiedź i prawda (pierwsze próby): naprawa 63 s (z rozgrzewaniem i zrzutami narzędzia 70 s), wymiana ośmiu wież 115 s (120 s).
 
+- Pełne testy na złożonym stanie: 7454, zaliczone 7304, pominięte 144, 5 błędów. Te same pięć jest na czystym `main` bez doku: `demaIndex` (spis dem), `hullCutPush`,
+  `portBuildingSkinBake` × 2, `warpBezSkal` (gaz w skoku).
+
 ## Przegląd kodu (Astra, ten sam dzień)
 
 Potwierdzone w kodzie i poprawione: przerwana naprawa prostowała cały szkielet za darmo, trafienia w czasie naprawy znikały, część siadała na zniszczonej podporze,
