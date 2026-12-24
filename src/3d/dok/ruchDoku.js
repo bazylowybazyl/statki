@@ -65,7 +65,7 @@ export class RuchDoku {
       this.paliwa.push(this._ramie(D, s, 0, DOK_R01.postoj - 260, S.dolna));
     }
     /** Swobodne wieże tej klatki (osie portu): { rodzina, skala, p, R, yaw }; suwnica: { D, d, b, hak } albo null; łuki: [{ p, n, moc }]. */
-    this.wieze = []; this.suwnica = null; this.luki = []; this.weze = [];
+    this.wieze = []; this.suwnica = null; this.luki = []; this.weze = []; this.przewody = this.paliwa.map(() => ({ a: [0, 0, 0], b: [0, 0, 0], c: [0, 0, 0], d: [0, 0, 0], r: 0, plynie: 0 }));
     this.sw = { D: 0, q: new Float64Array(6), od: [0, 0, 0], trzyma: false, w: 0 };
     this.okret = null; this.brzegi = null; this.czas = 0; this.cisza = 0; this.stoi = false;
     this._stale();
@@ -180,14 +180,14 @@ export class RuchDoku {
     const wx = r.T[0] + _A[0] * kl - sx, wy = r.T[2] + _A[1] * kl - sy, wz = r.T[4] + _A[2] * kl - sz;
     // Każdy przegub ma własny sufit prędkości: cel tuż nad barkiem albo daleko z boku nie przerzuca ramienia w jednej klatce. Czubek dochodzi, gdy przeguby dojdą.
     const h = Math.sqrt(wx * wx + wy * wy), D0 = Math.sqrt(h * h + wz * wz), Dl = ogr(D0, Math.abs(L1 - L2) + 12 * Ka, L1 + L2 - 3 * Ka), e = Math.atan2(wz, h);
-    const al = Math.acos(ogr((L1 * L1 + Dl * Dl - L2 * L2) / (2 * L1 * Dl), -1, 1)), c1 = Math.min(e + al, 1.62), kx = Dl * Math.cos(e) - L1 * Math.cos(c1), kz = Dl * Math.sin(e) - L1 * Math.sin(c1), P = r.przeguby, K = [Math.atan2(wy, wx), c1, Math.atan2(kz, kx)];
+    const al = Math.acos(ogr((L1 * L1 + Dl * Dl - L2 * L2) / (2 * L1 * Dl), -1, 1)), c1 = Math.min(e + al, 1.62), kx = Dl * Math.cos(e) - L1 * Math.cos(c1), kz = Dl * Math.sin(e) - L1 * Math.sin(c1), P = r.przeguby, K = _k; K[0] = Math.atan2(wy, wx); K[1] = c1; K[2] = Math.atan2(kz, kx);
     for (let i = 0; i < 3; i++) P[i] = P[i] === null ? K[i] : P[i] + ogr(Math.atan2(Math.sin(K[i] - P[i]), Math.cos(K[i] - P[i])), -S.przegub[i] * dt, S.przegub[i] * dt);
     const hx = Math.cos(P[0]), hy = Math.sin(P[0]), cos1 = Math.cos(P[1]), s1 = Math.sin(P[1]), c2 = Math.cos(P[2]), s2 = Math.sin(P[2]), ex = L1 * cos1, ez = L1 * s1;
     // człon: X wzdłuż, Z od grzbietu, Y poziomo
     _B[0] = hx * cos1; _B[1] = hy * cos1; _B[2] = s1; _C[0] = -hx * s1; _C[1] = -hy * s1; _C[2] = cos1; krzyz(_C, _B, _w);
     _q[0] = sx; _q[1] = sy; _q[2] = sz; this._kosc(k + 1, _q, _B, _w, _C, Ka, Ka, Ka);
     _B[0] = hx * c2; _B[1] = hy * c2; _B[2] = s2; _C[0] = -hx * s2; _C[1] = -hy * s2; _C[2] = c2;
-    _q[0] = sx + hx * ex; _q[1] = sy + hy * ex; _q[2] = sz + ez; r.lokiec = [_q[0], _q[1], _q[2]]; this._kosc(k + 2, _q, _B, _w, _C, Ka, Ka, Ka);
+    _q[0] = sx + hx * ex; _q[1] = sy + hy * ex; _q[2] = sz + ez; this._kosc(k + 2, _q, _B, _w, _C, Ka, Ka, Ka);
     _q[0] += _B[0] * L2; _q[1] += _B[1] * L2; _q[2] += _B[2] * L2;
     // nadgarstek patrzy w powierzchnię, a jego „góra” trzyma się grzbietu członu
     _B[0] = -_A[0]; _B[1] = -_A[1]; _B[2] = -_A[2]; krzyz(_C, _B, _w); if (_w[0] * _w[0] + _w[1] * _w[1] + _w[2] * _w[2] < .01) krzyz(GORA, _B, _w); norm(_w); krzyz(_B, _w, _C);
@@ -276,10 +276,13 @@ export class RuchDoku {
       const plynie = P?.trwa && u >= 1 ? 1 : 0;
       this._swiatlo('paliwo', n, Math.abs(r.q[1]) + Math.abs(r.dl[1]) > 5 ? 1 : 0, plynie ? 1 : P ? .1 + .5 * u : .1);
       // przewód: od wózka łukiem pod łokciem do złączki
-      const xk = 120 * S.K + 4 * r.dl[0], z0 = [OSIE[r.D] + r.s * (S.sciana - 96 * S.K), r.q[0] + 78 * S.K, r.z + 20], kon = r.dysza;
+      const xk = 120 * S.K + 4 * r.dl[0], kon = r.dysza, W = this.przewody[n];
       // rura złączki wychodzi w górę (`zlacze` w zestawie): przewód dochodzi do niej z góry i z boku ramienia, więc go nie przecina
       const kx = kon[0] - _B[0] * 52 * r.Ka + _C[0] * 58 * r.Ka, ky = kon[1] - _B[1] * 52 * r.Ka + _C[1] * 58 * r.Ka, kz = kon[2] - _B[2] * 52 * r.Ka + _C[2] * 58 * r.Ka;
-      this.weze.push({ a: z0, b: [OSIE[r.D] + r.s * (S.sciana - xk * .95), r.q[0] + 190 * r.Ka, r.z - 40 * r.Ka], c: [kx + _C[0] * 170 * r.Ka, ky + _C[1] * 170 * r.Ka + 150 * r.Ka, kz + _C[2] * 170 * r.Ka], d: [kx, ky, kz], r: 9 * r.Ka, plynie });
+      W.a[0] = OSIE[r.D] + r.s * (S.sciana - 96 * S.K); W.a[1] = r.q[0] + 78 * S.K; W.a[2] = r.z + 20;
+      W.b[0] = OSIE[r.D] + r.s * (S.sciana - xk * .95); W.b[1] = r.q[0] + 190 * r.Ka; W.b[2] = r.z - 40 * r.Ka;
+      W.c[0] = kx + _C[0] * 170 * r.Ka; W.c[1] = ky + _C[1] * 170 * r.Ka + 150 * r.Ka; W.c[2] = kz + _C[2] * 170 * r.Ka;
+      W.d[0] = kx; W.d[1] = ky; W.d[2] = kz; W.r = 9 * r.Ka; W.plynie = plynie; this.weze.push(W);
     }
   }
 
@@ -379,4 +382,4 @@ export class RuchDoku {
 }
 /** Wysokość spodu chwytaka suwnicy w modelu portu [m]. */
 const HAK = 1241;
-const _p2 = [0, 0, 0], _n2 = [0, 0, 1], _burta = [0, 0, 0];
+const _k = [0, 0, 0], _p2 = [0, 0, 0], _n2 = [0, 0, 1], _burta = [0, 0, 0];
