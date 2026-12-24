@@ -30,6 +30,7 @@ paths:
   - "scripts/ring21-*.mjs"
   - "scripts/webgpu/ring21-profil.mjs"
   - "scripts/webgpu/ring21-lod.mjs"
+  - "scripts/webgpu/swiatlo-zasada*"
 ---
 
 # Ring Terra Novy nad Planetą 21
@@ -98,6 +99,7 @@ Plan etapów (odbicia, cienie z kaskadami, łączenie klatek, odsiew na karcie, 
 - CIEŃ STYKU (`cienStyku21.js`, partia „Styk”). Jeden rysunek dla aut, pieszych, latarni i sygnalizatorów. Rekord to rama pojazdu z ruchu, przepisana w `rozdzielAuta`. Nowy rodzaj rzeczy na ulicy to numer w `STYK_21`, wiersz w tabelach brył i zapis rekordu, a po zmianie modelu w `r01-auta.py` albo `oprawy21.js` trzeba poprawić te tabele. Alfa mnoży jezdnię, `renderOrder` −1,5 (między cieniami koron a plamami reflektorów). Przyciemnienie styku działa zawsze, rzut tylko w Słońcu, całość tylko przy nowym świetle. Test `tests/ring21Styk.test.mjs`, porównanie na tej samej klatce: uniform `STYK.moc`.
 - RZECZ NA ULICY stoi na jezdni, nie na gruncie: jezdnia między końcami odcinka jest prosta. Na pochyłości woła `pochyl(q, spad)`, na łuku tarasu dodaje `podniesienie(…)` (`transport21.js`), inaczej koła i cień wchodzą w asfalt.
 - Sprawdzenie: `node scripts/webgpu/ring21-swiatlo.mjs [--podejscia CENTRUM,ALEJA]` (zrzuty z salwą, Gungnirem i bombą, czas karty członów na zmianę, wykrywanie bieli) i `tests/ring21Swiatlo.test.mjs`.
+- OKRĘT, RING I BITWA W JEDNYM PRZEBIEGU: `node scripts/webgpu/swiatlo-zasada.mjs [--sceny START,BRAMA,…] [--stany dawne,nowe]` — brama, dok, kanał, miasto w dzień i w nocy, bitwa w Słońcu, w cieniu Ziemi i nad miastem. Jasność i udział czerni osobno dla kadłuba i ringu, czas karty stanów na zmianę. W bitwie para `kadlub-bez` / `kadlub` pokazuje samo światło wybuchu na ciemnej burcie. Zegar efektów zatrzymuje `Core3D.fxNowMs`.
 - BRAKI: reflektory i lampy okrętów nie rzucają cienia pojedynczych domów, okręty nie rzucają cienia na miasto, a wnęki i okapy nie ciemnieją osobno, bo plan ich nie zna (etap 3). Cień Słońca na gruncie zawiniętego tarasu ma z bliska ziarno.
 
 ### Światło odbite i zasłonięcie nieba (GI)
