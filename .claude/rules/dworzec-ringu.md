@@ -46,8 +46,10 @@ paths:
 - WSZYSTKO JEST FUNKCJĄ CZASU GRY (`fiz.czas`), bez stanu i losowania w biegu: `jazda21.js` (pociągi, zegar, odjazdy), `kolejka21.js` (kolejka), `bryly21.js`
   (statki przy molu), `tlum21.js` (ludzie). Nowa rzecz, która się rusza, liczy się tak samo: wtedy godzina na wieży, tablica i otwarte drzwi się zgadzają,
   pauza wszystko zatrzymuje, a F9 niczego nie rozstraja.
-- Skład staje co `JAZDA.odstep` 156 s na każdym torze, postój 44 s, tory są przesunięte złotym podziałem. Znika w przejeździe ostatniej wieży (tory ściany) i
-  w bloku wylotowym hali (60 m za końcem), dlatego człon poza końcem dworca się nie rysuje.
+- Skład staje co `JAZDA.odstep` 104 s na każdym torze, postój 36 s, tory są przesunięte złotym podziałem. Krótszy odstęp zbliża odjeżdżający skład do
+  następnego (test pilnuje 250 m luzu). Skład znika w przejeździe ostatniej wieży (tory ściany) i w bloku wylotowym hali (60 m za końcem).
+- WIELKA HALA ma osiem torów na posadzce i dwa na estakadach pod sklepieniem (poziom 4). Użytkownik ocenił obrazy „Podoba mi się, fajne”, a wzór robi
+  wrażenie pociągami na kilku poziomach, tłumem i ciepłym światłem: nie opróżniaj peronów ani nie wydłużaj odstępu składów.
 - WZÓR TŁUMU jest w dwóch językach: `osoba21` (procesor, sylwetki przy oku) i `osobaTSL` w `ludzie.js` (karta). Zmieniaj oba razem.
 - Istniejący ekspres i szlak nad oranżeriami jeżdżą dalej swoim rozkładem przez dworce (wiadukt w `taras.py`, hala dworca miejskiego).
 
@@ -61,6 +63,10 @@ paths:
 - CIEŃ SŁOŃCA (`cien.js`): mapa głębi jednego okresu (dwa pola, 1892 m) zawijana wzdłuż dworca, liczona na procesorze. Dwie warstwy: tarasy z rotundą i bez.
   Mapę ma tylko najbliższy dworzec; zmiana kierunku Słońca liczy ją od nowa porcjami. Cały dworzec z daleka ma widoczność Słońca w wierzchołkach.
 - ŚWIATŁO przychodzi ze wspólnych wzorów ringu (`swiatloPortu`, `walka`), a łuna lamp i zacienienie są wypieczone w wierzchołkach (`scripts/dworzec21-gry.mjs`).
+- CIENKIE LINIE ŚWIATŁA (`linie.js`): świecące pasy węższe od 1,7 m (z daleka 14 m) eksport oddaje do osobnych siatek `linie0` i `linie2`. Wierzchołek
+  poszerza je do piksela, a jasność spada o tyle samo. W zwykłej siatce rysowałyby się w kropki i migotały. Nowa listwa lampy trafia tam sama.
+- DNO KANAŁU w `sciana.dno` powtarza płyty i barwy `PasDna` ringu, bo dworzec odłącza przęsła razem z ich dnem. Po zmianie dna w `r01-orbita.py` popraw oba.
+- OKNA ARKAD Z DALEKA (kod barwy 0,41): dół świeci zatłoczoną halą, góra odbija niebo. Kod 0 to kamień w blokach, 0,035 gładka powierzchnia bez spoin.
 - `smoothstep` z `material.js`, nie z TSL: progi dworca bywają odwrócone, a stałe krawędzie w złej kolejności to błąd budowy shadera na karcie.
 - TABLICE (`tablice.js`): jedna plansza na kanwie, rysowana co 15 s czasu gry dla najbliższego dworca. Powierzchnie tablic są w siatkach `tablice`; numer toru
   wynika z miejsca na ścianie.
@@ -85,7 +91,7 @@ bash scripts/blender/dworzec21/render.sh kanal gra:-26000  obraz w scenie ringu 
 
 ## Jak sprawdzić
 
-- `node --test tests/dworzec21Uklad.test.mjs tests/dworzec21Miejski.test.mjs tests/dworzec21Obraz.test.mjs`: miejsca, rozkład, tłum, budżet trójkątów, poziomy bez
+- `node --test tests/dworzec21Uklad.test.mjs tests/dworzec21Miejski.test.mjs tests/dworzec21Klej.test.mjs tests/dworzec21Obraz.test.mjs`: miejsca, rozkład, tłum, budżet trójkątów, poziomy bez
   dziur, WGSL i zero pipeline'ów w biegu na atrapie karty.
 - `node scripts/webgpu/dworzec-gra.mjs [--podejscia …] [--ab 1] [--lot 1] [--bez 1]`: gra, zrzuty, czas karty z dworcem i bez. `--sesja 600` trzyma jedną grę i bierze
   polecenia z pliku: przy długiej kolejce Chrome jedno wejście wystarcza na wiele kadrów.
