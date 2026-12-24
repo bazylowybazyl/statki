@@ -40,6 +40,8 @@ BARWY = [
     ('OKNO_D', (.30, .185, .095), .41),          # witraż z daleka: wnętrze świeci od dołu, wyżej szkło ze szprosami (wzór w materiale gry)
     ('OKNO_C', (.115, .075, .045), .035),
     ('DACH_D', (.235, .215, .165), .035),        # szklane sklepienie z daleka: szkło, szprosy i oświetlone perony razem
+    ('OGROD_D', (.205, .245, .150), .035),       # taras ogrodowy z daleka: posadzka, trawniki i korony razem
+    ('MUR_D', (.50, .400, .270), .035),          # czoło tarasu z daleka: kamień i świecące łuki razem
     # dno kanału: barwy płyt z `PasDna` ringu, żeby droga nie zmieniała się na granicy dworca
     ('DNO', (.072, .095, .114), .035),
     ('DNO_J', (.155, .190, .218), .035),

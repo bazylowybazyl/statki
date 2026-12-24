@@ -75,7 +75,7 @@ def taras(odmiana='rotunda'):
     for i in range(TA.N):
         g, z = TA.uskok(i); gl = g + TA.BIEG * .34; zt = z + TA.STOPIEN; gk = TA.uskok(i + 1)[0] + TA.BIEG * .34 if i < TA.N - 1 else TA.GP + 20
         for a, c in sch: p(a, c, g, z, g + TA.BIEG, zt, POSADZKA); p(a, c, g + TA.BIEG, zt, g + TA.BIEG + TA.SPOCZNIK, zt, KAMIEN_J)
-        for a, c in ogr: p(a, c, gl, z, gl, z + 40, OKNO_D); p(a, c, gl - 2, z + 40, gl - 5, zt + 1, KAMIEN_J); p(a, c, gl - 5, zt + 1, gl + 9, zt, POSADZKA); p(a, c, gl + 9, zt + 7, gk - 14, zt + 7, KORONA); p(a, c, gl + 9, zt, gl + 9, zt + 7, KORONA_J); p(a, c, gk - 14, zt, gk, zt, POSADZKA)
+        for a, c in ogr: p(a, c, gl, z, gl, z + 40, MUR_D); p(a, c, gl - 2, z + 40, gl - 5, zt + 1, KAMIEN_J); p(a, c, gl - 5, zt + 1, gl + 9, zt, POSADZKA); p(a, c, gl + 9, zt + 7, gk - 14, zt + 7, OGROD_D); p(a, c, gl + 9, zt, gl + 9, zt + 7, OGROD_D); p(a, c, gk - 14, zt, gk, zt, POSADZKA)
     g, z = W.taras.ekspresG, W.taras.ekspresZ - 1.2; b.profil([(g - 7, z - 6), (g + 7, z - 6), (g + 7, z), (g - 7, z)], -P2, P2, KAMIEN_J, czapki=False)
     if odmiana == 'rotunda':
         pas(b, -118, 118, TA.G0, TA.Z0 + .5, 1884, TA.Z0 + .5, POSADZKA); pas(b, -118, 118, 1884, TA.Z0, 1884, TA.Z1, KAMIEN); luk(b, 0, 60, TA.Z0, TA.Z0 + 120, 60, 1881, OKNO_D, 6); pas(b, -118, 118, 1884, TA.Z1, 1930, TA.Z1, POSADZKA); n, r, g = 14, 88, 1690
