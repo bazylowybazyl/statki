@@ -4,7 +4,7 @@
 // Core3D co render przy `jedenSwiat`) i `src/3d/okretySzkielet/swiatloKadluba.js` (hak modelu światła płyt, wież, belek).
 // Moduł to klej: dane ciał z mapy układu (atmosfera → barwa zachodu i grubość powietrza, albedo poświaty) i przełączniki.
 // PRZEŁĄCZNIKI W GRZE (panel F2, na żywo): „Cień planet” (włączony / wyłączony), „Kadłub” (nowy / dawny wygląd),
-// „Światło Słońca” (z góry 49° / niżej 30° / prawdziwy kierunek).
+// „Światło Słońca” (z góry 49° / niżej 30° / prawdziwy kierunek), „Światło tylko ze źródeł” (nowe / dawne — ring i okręty, `ZRODLA.nowe`).
 // Hak narzędzi `window.__gra.swiatlo`: stan(), ustaw({ cien, kadlub, nastawy }), widocznosc(x, y, z) (scena),
 // widocznoscFizyki(x, y, z) (układ fizyki).
 // ============================================================
@@ -14,7 +14,8 @@ import { statSwiatelWlasnych, SWIATLA_WLASNE } from '../../3d/okretySzkielet/swi
 import { PLYTY_WYGLAD } from '../../3d/okretySzkielet/partia.js';
 import { atmosferaPlanetyDane } from '../../data/atmosferyPlanet.js';
 import { albedoCiala } from '../../data/swiatloCial.js';
-import { PRZELACZNIK_CIENIA_PLANET, PRZELACZNIK_KADLUBA, PRZELACZNIK_KIERUNKU_SLONCA, SWIATLO_DOMYSLNE } from './przelaczniki.js';
+import { ustawSwiatloZrodel, ZRODLA } from '../../3d/swiatloZrodel.js';
+import { PRZELACZNIK_CIENIA_PLANET, PRZELACZNIK_KADLUBA, PRZELACZNIK_KIERUNKU_SLONCA, PRZELACZNIK_ZRODEL, SWIATLO_DOMYSLNE } from './przelaczniki.js';
 import { zasiegiCienia } from './zasiegCienia.js';
 import { ustawElewacjeSwiatla, SWIATLO_SLONCA } from '../../data/kierunekSwiatlaSlonca.js';
 
@@ -51,6 +52,7 @@ export const modulSwiatla = {
         cien(R.ma?.(PRZELACZNIK_CIENIA_PLANET.id) ? R.wartosc(PRZELACZNIK_CIENIA_PLANET.id) : R.dodaj({ ...PRZELACZNIK_CIENIA_PLANET, przyZmianie: cien }));
         kadlub(R.ma?.(PRZELACZNIK_KADLUBA.id) ? R.wartosc(PRZELACZNIK_KADLUBA.id) : R.dodaj({ ...PRZELACZNIK_KADLUBA, przyZmianie: kadlub }));
         kierunek(R.ma?.(PRZELACZNIK_KIERUNKU_SLONCA.id) ? R.wartosc(PRZELACZNIK_KIERUNKU_SLONCA.id) : R.dodaj({ ...PRZELACZNIK_KIERUNKU_SLONCA, przyZmianie: kierunek }));
+        ustawSwiatloZrodel(R.ma?.(PRZELACZNIK_ZRODEL.id) ? R.wartosc(PRZELACZNIK_ZRODEL.id) : R.dodaj({ ...PRZELACZNIK_ZRODEL, przyZmianie: ustawSwiatloZrodel }));
       } catch (e) { ctx.zglos?.(`światło: przełączniki — ${e?.stack || e}`); }
     } else { cien(this.cien); kadlub(this.kadlub); kierunek(this.kierunek); }
     this._cien = cien; this._kadlubF = kadlub; this._kierunek = kierunek;
@@ -61,7 +63,7 @@ export const modulSwiatla = {
     const _v = [1, 1, 1];
     const widocznosc = (x, y, z) => { const v = widocznoscSloncaCpu(x, y, z, STAN_CIENIA, _v); return { rgb: [v[0], v[1], v[2]], lum: luminancjaCpu(v) }; };
     return {
-      stan: () => ({ cien: m.cien, kadlub: m.kadlub, kierunek: m.kierunek, elewacja: SWIATLO_SLONCA.elewacja, aktywny: STAN_CIENIA.aktywny, n: STAN_CIENIA.n,
+      stan: () => ({ zrodla: ZRODLA.nowe.value === 1 ? 'nowe' : 'dawne', cien: m.cien, kadlub: m.kadlub, kierunek: m.kierunek, elewacja: SWIATLO_SLONCA.elewacja, aktywny: STAN_CIENIA.aktywny, n: STAN_CIENIA.n,
         ciala: STAN_CIENIA.ciala.slice(0, STAN_CIENIA.n).map((c) => ({ id: c.id, R: c.R, atm: c.atm, tint: c.tint.slice() })),
         slonce: { ...STAN_CIENIA.slonce }, przelaczniki: !!m.rejestr }),
       ustaw(o = {}) {
