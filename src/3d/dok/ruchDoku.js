@@ -80,13 +80,15 @@ export class RuchDoku {
   _zero(n) { this.a.fill(0, n * 12, n * 12 + 12); if (n < this.lo) this.lo = n; if (n > this.hi) this.hi = n; }
   /** Osie sprzętu na ścianie `s` (1 — od strony +x): X ku okrętowi, Y wzdłuż ściany. */
   _sciana(s) { _X[0] = -s; _X[1] = _X[2] = 0; _Y[0] = 0; _Y[1] = -s; _Y[2] = 0; _Z[0] = _Z[1] = 0; _Z[2] = 1; }
-  /** Wózek i cztery człony wysięgnika o wysuwie `dl` na człon; zwraca odległość końca od osi szyny. */
-  _wysiegnik(k, D, s, d, z, dl) {
+  /** Wózek i cztery człony wysięgnika o wysuwie `dl` na człon; `wzn` — o tyle koniec ma być wyżej niż wózek (pochyla się cały). Zwraca odległość końca od osi szyny. */
+  _wysiegnik(k, D, s, d, z, dl, wzn = 0) {
     this._sciana(s); _p[0] = OSIE[D] + s * S.sciana; _p[1] = d; _p[2] = z;
     this._kosc(k, _p, _X, _Y, _Z, S.K, S.K, S.K);
+    // zawias w kołnierzu wózka
+    const x0 = 100 * S.K, L = 120 * S.K + 4 * dl - x0, sa = ogr(wzn / L, -.3, .3), ca = Math.sqrt(1 - sa * sa); _A[0] = -s * ca; _A[1] = 0; _A[2] = sa; _C[0] = s * sa; _C[1] = 0; _C[2] = ca;
     let x = 120 * S.K;
-    for (let i = 0; i < 4; i++) { _q[0] = _p[0] - s * (x - 300 * S.dluga + dl); _q[1] = d; _q[2] = z; this._kosc(k + 1 + i, _q, _X, _Y, _Z, S.dluga, S.K, S.K); x += dl; }
-    return x;
+    for (let i = 0; i < 4; i++) { const r = x - 300 * S.dluga + dl - x0; _q[0] = _p[0] - s * x0 + _A[0] * r; _q[1] = d; _q[2] = z + _A[2] * r; this._kosc(k + 1 + i, _q, _A, _Y, _C, S.dluga, S.K, S.K); x += dl; }
+    return x0 + L * ca;
   }
   _stale() {
     let n = 0, k = 0;
@@ -127,7 +129,7 @@ export class RuchDoku {
    * `poza(o, p, R)` — poza części w locie w osiach portu, `rozmiar(o)` — jej wielkość, `zd` — zdarzenia pracy od poprzedniej klatki (`ZD_DOKU` liczb na każde).
    */
   klatka(dt, st, D, ok, cofnij, poza, rozmiar, zd = null) {
-    this.lo = Infinity; this.hi = -1; this.czas += dt; this.wieze.length = 0; this.luki.length = 0; this.weze.length = 0;
+    this.lo = Infinity; this.hi = -1; this.czas += dt; this.wieze.length = 0; this.luki.length = 0; this.weze.length = 0; this.jedzie = 0;
     const jest = !!st?.faza && !!ok;
     if (jest) this._przymierz(ok.d, D, st.strona); else this.okret = null;
     this._uchwyty(dt, st, jest); this._ramiona(dt, st, jest, zd); this._paliwo(dt, st, jest);
@@ -135,7 +137,7 @@ export class RuchDoku {
     this._barka(W, ok, cofnij); this._suwnica(dt, W, ok); this._drony(dt, st, jest, W, ok, poza, rozmiar);
   }
   /** Kogut i pasy pracy egzemplarza. */
-  _swiatlo(zesp, i, jedzie, pasy, luk = 0) { const a = this.dane[zesp], o = i * 4; a[o + 1] = jedzie; a[o + 2] = pasy; a[o + 3] = luk; }
+  _swiatlo(zesp, i, jedzie, pasy, luk = 0) { this.jedzie += jedzie; const a = this.dane[zesp], o = i * 4; a[o + 1] = jedzie; a[o + 2] = pasy; a[o + 3] = luk; }
 
   _uchwyty(dt, st, jest) {
     const u = jest ? st.uchwyt : 0;
@@ -154,7 +156,7 @@ export class RuchDoku {
       }
       if (B) U.dl = cel; else { U.v ??= Float64Array.of(U.dl || cel, 0); }
       if (!B) { goni(U.v, 0, cel, 1.4, dt); U.dl = U.v[0]; } else if (U.v) { U.v[0] = U.dl; U.v[1] = 0; }
-      const x = this._wysiegnik(k, U.D, U.s, U.q[0], S.dolna, U.dl), x0 = _p[0];
+      const x = this._wysiegnik(k, U.D, U.s, U.q[0], S.dolna, U.dl, os), x0 = _p[0];
       _q[0] = x0 - U.s * x; _q[1] = U.q[0]; _q[2] = S.dolna + os; this._kosc(k + 5, _q, _X, _Y, _Z, Kh, Kh, Kh);
       _q[0] = x0 - U.s * (x + 100 * Kh); _q[2] = S.dolna + os + g; this._kosc(k + 6, _q, _X, _Y, _Z, Kh, Kh, Kh);
       _q[2] = S.dolna + os + d; _A[0] = -_Y[0]; _A[1] = -_Y[1]; _A[2] = 0; _B[0] = _B[1] = 0; _B[2] = -1; this._kosc(k + 7, _q, _X, _A, _B, Kh, Kh, Kh);

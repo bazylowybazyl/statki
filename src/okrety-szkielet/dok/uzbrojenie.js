@@ -94,7 +94,7 @@ export function grupyBroni(ok, lot) {
     const bron = [...licz].sort((a, b) => b[1] - a[1])[0][0], lista = [...new Set([F[gniazda[0]].bron, ...MAGAZYN[g]])].filter((id) => gniazda.some((i) => pasuje(F[i], id)));
     G.push({ id: g, nazwa: { [GRUPY.BATERIA]: 'Bateria', [GRUPY.DZIALA]: 'Działa', [GRUPY.RAKIETY]: 'Rakiety', [GRUPY.OBRONA]: 'Obrona' }[g] ?? NAZWY_GRUP[g], ile: gniazda.length, gniazda, bron, mieszana: licz.size > 1,
       zniszczone: W ? gniazda.filter((i) => !zywe(ok, W, i)).length : 0,
-      bronie: lista.map((id) => { const B = bronOkretu(id), n = g === GRUPY.BATERIA ? WYMIANA.suwnica : WYMIANA.drony; return { id, nazwa: B.nazwa, zasieg: lot ? lot(B).zasieg : B.zasieg, sila: silaBroni(id), moc: weaponPowerMW(id), koszt: cenaBroni(id), czas: n.reduce((s, [, t]) => s + t, 0) }; }) });
+      bronie: lista.map((id) => { const B = bronOkretu(id); return { id, nazwa: B.nazwa, zasieg: lot ? lot(B).zasieg : B.zasieg, sila: silaBroni(id), moc: weaponPowerMW(id), koszt: cenaBroni(id) }; }) });
   }
   return G;
 }
@@ -155,6 +155,12 @@ export function drogaBroni(w, etap, u, K, loze, wy) {
   return glad((v - .15) / .7);
 }
 
+/** Ile potrwa wymiana w tych gniazdach [s], razem z barką: suwnica bierze po jednym, drony po kilka naraz. */
+export function czasWymiany(ok, gniazda) {
+  const F = fabryczne(ok), s = gniazda.filter((i) => nosnik(F[i]) === 'suwnica').length, T = (n) => WYMIANA[n].reduce((q, [, t]) => q + t, 0);
+  return WYMIANA.przyplywa + s * T('suwnica') + Math.ceil((gniazda.length - s) / WYMIANA.dronow) * T('drony') + WYMIANA.odplywa;
+}
+
 /** Praca przy uzbrojeniu: kolejka gniazd, z których suwnica bierze po jednym, a drony po kilka. */
 export class WymianaBroni {
   /** `dane` { gniazda: [numery], bron: id } → { ok, powod } albo { ok, praca }. */
@@ -171,7 +177,7 @@ export class WymianaBroni {
     this.kolejka = L.map((i) => ({ i, nosnik: nosnik(F[i]), stara: D[i].bron, etap: 0, t: 0, odklada: 0, bierze: 0 }));
     // suwnica jedzie po kolei wzdłuż okrętu, zamiast skakać z dziobu na rufę; drony ruszają, gdy skończy
     this.kolejka.sort((a, b) => (a.nosnik === b.nosnik ? D[b.i].p[0] - D[a.i].p[0] : a.nosnik === 'suwnica' ? -1 : 1));
-    const T = (n) => WYMIANA[n].reduce((s, [, t]) => s + t, 0), s = this.kolejka.filter((q) => q.nosnik === 'suwnica').length, d = L.length - s;
+    const d = this.kolejka.filter((q) => q.nosnik === 'drony').length;
     // wolne łoża: tyle, ile broni może być naraz w powietrzu. Kto skończył, zwolnił łoże następnemu.
     const zapas = d ? Math.min(d, WYMIANA.dronow) : 1;
     this.kolejka.forEach((q, j) => { q.odklada = j; q.bierze = j + zapas; });
@@ -179,7 +185,7 @@ export class WymianaBroni {
     let r = 0; for (const i of L) r = Math.max(r, promienLoza(F[i], id), promienLoza(F[i], D[i].bron));
     const R = rozkladBarki(L.length + zapas, r), sr = this.kolejka.reduce((q, k) => q + D[k.i].p[1], 0) / L.length, strona = sr < -1 ? -1 : 1, pol = Math.max(ob.y1, -ob.y0);
     this.barka = { x: this.celBarki(this.kolejka[0], R), vx: 0, y: strona * (pol + BARKA.odBurty + BARKA.polowa * R.skala), z: BARKA.z, R, strona, gora: ob.z1, dol: ob.z0, pol, jest: 0 };
-    this.praca = s * T('suwnica') + Math.ceil(d / WYMIANA.dronow) * T('drony'); this.razem = WYMIANA.przyplywa + this.praca + WYMIANA.odplywa;
+    this.razem = czasWymiany(ok, L);
   }
   /** Gdzie ma stać barka: przy suwnicy łoża tej sztuki leżą naprzeciw gniazda, przy dronach w środku ich roboty. */
   celBarki(q, R) {

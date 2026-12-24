@@ -45,7 +45,7 @@ function czescNaprawy(n) {
 
 const ETAPY = Object.freeze([['jedzie nad gniazdo', 'lecą do gniazda'], ['zdejmuje starą broń', 'zdejmują starą broń'], ['odkłada ją na barkę', 'odkładają ją na barkę'], ['niesie nową', 'niosą nową'], ['osadza', 'osadzają']]);
 
-function czescUzbrojenia(u, q) {
+function czescUzbrojenia(u, q, naprawa) {
   const c = { id: 'uzbrojenie', tytul: 'Uzbrojenie', stan: `pobór ${liczba(u.moc)} MW`, pasek: null, wiersze: [], przyciski: [], uwaga: '', grupy: [], bronie: [] };
   if (u.trwa) {
     c.stan = `${sztuk(u.trwa.zostalo, ['gniazdo', 'gniazda', 'gniazd'])}  ·  ${zegar(u.trwa.czas)}`; c.praca = true; c.pasek = u.trwa.postep;
@@ -63,9 +63,10 @@ function czescUzbrojenia(u, q) {
   const nowa = g.bronie.find((b) => b.id === q.bron);
   if (g.zniszczone) c.uwaga = `${sztuk(g.zniszczone, ['gniazdo jest zniszczone', 'gniazda są zniszczone', 'gniazd jest zniszczonych'])}. Najpierw naprawa.`;
   if (!nowa || nowa.id === g.bron) return c;
-  const ile = q.gniazdo ? 1 : g.ile - g.zniszczone, moc = ile * (nowa.moc - (teraz?.moc ?? 0));
+  if (naprawa) { c.uwaga = 'Wymiana broni po naprawie'; return c; }
+  const ile = u.ile, moc = ile * (nowa.moc - (teraz?.moc ?? 0));
   if (Math.abs(moc) >= 1) c.wiersze = [['Pobór po zmianie', `${liczba(u.moc + moc)} MW (${moc > 0 ? '+' : '−'}${liczba(Math.abs(moc))})`]];
-  c.przyciski.push(przycisk('bron.zamien', q.gniazdo ? 'Zamień w tym gnieździe' : `Zamień ${sztuk(ile, ['gniazdo', 'gniazda', 'gniazd'])}`, cena(ile * nowa.czas, ile * nowa.koszt), { glowny: true, wylaczony: ile < 1 }));
+  c.przyciski.push(przycisk('bron.zamien', q.gniazdo ? 'Zamień w tym gnieździe' : `Zamień ${sztuk(ile, ['gniazdo', 'gniazda', 'gniazd'])}`, cena(u.czas, ile * nowa.koszt), { glowny: true, wylaczony: ile < 1 }));
   if (q.gniazdo) c.przyciski.push(przycisk('bron.cala', 'Cała grupa'));
   return c;
 }
@@ -94,8 +95,8 @@ export function opisDoku(k, q) {
   if (!k.faza) return W('dok okrętowy', { wiersze: [['Stanowisko', k.wolne ? 'wolne' : 'zajęte'], ['Okręt', q.okret]],
     wskazowka: k.wStrefie ? '' : `Podleć do bramy, ${tekstDrogi(k.odleglosc)}`, przyciski: k.wStrefie && k.wolne ? [przycisk('dok.dok', 'Poproś o dok', '', { klawisz: 'I' })] : [] });
   if (k.faza !== 'stoi') return W(k.faza === 'odpina' ? 'odlot' : 'dokowanie', { wiersze: DROGA[k.faza](k), przyciski: k.faza === 'naprowadza' || k.faza === 'osiada' ? [przycisk('dok.dok', 'Zrezygnuj', '', { klawisz: 'I' })] : [] });
-  const zajete = !!k.uzbrojenie.trwa;
-  const czesci = [czescNaprawy(k.naprawa), czescUzbrojenia(k.uzbrojenie, q), czescPaliwa(k.paliwo)];
+  const zajete = !!k.uzbrojenie.trwa?.trzyma;
+  const czesci = [czescNaprawy(k.naprawa), czescUzbrojenia(k.uzbrojenie, q, k.naprawa.trwa), czescPaliwa(k.paliwo)];
   for (const c of czesci) c.otwarta = c.id === q.otwarta;
   return W(q.okret, { czesci, przyciski: [{ ...odlot, wylaczony: zajete }], wskazowka: zajete ? 'Odlot po osadzeniu broni' : k.naprawa.trwa ? 'Odlot przerywa naprawę' : '' });
 }

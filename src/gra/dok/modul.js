@@ -5,12 +5,14 @@ import { DT } from '../../okrety-szkielet/stale.js';
 import { LOT_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
+import { RODZAJ_ZD, ZD_DOKU } from '../../okrety-szkielet/dok/naprawa.js';
 import { daneDoku, stanowiskaR01 } from '../../okrety-szkielet/dok/stanowiska.js';
-import { grupyBroni, mocBroni, nosnik, spisUzbrojenia } from '../../okrety-szkielet/dok/uzbrojenie.js';
+import { czasWymiany, grupyBroni, mocBroni, nosnik, spisUzbrojenia } from '../../okrety-szkielet/dok/uzbrojenie.js';
 import { modulStoczni } from '../stocznia/modul.js';
 import { rzutNaEkran } from '../kamera.js';
 import { CZESCI_DOKU, opisDoku } from './opisDoku.js';
 import { utworzPanelDoku } from './panelDoku.js';
+import { utworzDzwiekDoku } from './dzwiekDoku.js';
 import { PRZELACZNIK_DOKU, PRZELACZNIK_PALIWA, PRZELACZNIK_PROBY_DOKU, czytajWyposazenie, kadrDoku, krokKadruDoku, startProby, utworzKadrDoku, zapiszWyposazenie } from './stanDoku.js';
 
 const OPIS_MS = 100, PALIWO_MS = 8000, KLIK = 26;
@@ -39,6 +41,7 @@ export const modulDoku = {
     this.kadlub = { U: S, od: S.swiatlaOd.value, prog: S.swiatlaProg.value, wl: false };
     const I = ctx.okr3d.iskry.pula; this.iskra = (X, Y, Z, vx, vy, vz, zycie, rozm, temp) => { const P = ctx.okr3d.poczIskier; I.dodaj(X - ctx.u.X - P[0], Y - ctx.u.Y - P[1], Z - P[2], vx, vy, vz, ctx.fiz.czas, zycie, (this.nrIskry = (this.nrIskry * 16807 + 1) % 65521) / 65521, rozm, temp); }; this.nrIskry = 1;
     if (typeof document !== 'undefined') { this.panel = utworzPanelDoku(document, (a, w) => this.akcjaPanelu(a, w)); this.znaczniki = utworzZnaczniki(document); }
+    this.dzwiek = typeof window !== 'undefined' ? utworzDzwiekDoku(ctx, window) : null;
     if (proba) { const p = startProby(this.miejsca[0]); await ctx.F.ustawGracza(p.x - ctx.u.X, p.y - ctx.u.Y, p.z, p.kurs); await this.rozkaz('uszkodz'); this.kadrRuch(ctx); }
   },
   kadrRuch(ctx) { const o = ctx.okr3d.obrazGracza(); if (o) { o.zapisz(); o.zapisz(); } },
@@ -75,7 +78,8 @@ export const modulDoku = {
     const st = this.ctx.fiz.dokStan; if (!st) return null;
     const G = this.grupy(), W = st.wymiana, g = this.ctx.fiz.gracz, k = this.q; if (k.grupa === null && G.length) k.grupa = G[0].id;
     const pierwsze = W?.gniazda?.[0];
-    return { ...st, uzbrojenie: { moc: this._moc, grupy: G, trwa: W ? { zostalo: W.zostalo, ile: W.ile, czas: W.czas, postep: W.postep, bron: bronOkretu(W.bron)?.nazwa ?? W.bron, etap: pierwsze?.[1] ?? -1, nosnik: pierwsze ? nosnik(wiezeModelu(g.d)[pierwsze[0]]) : null, przyplywa: W.barka.jest < 1 && !W.odplywa, odplywa: W.odplywa } : null } };
+    const wybrane = k.gniazdo ? [k.gniazdo.i] : (this.grupa()?.gniazda ?? []).filter((i) => g.walka?.zyje[i] && g.walka.def[i].bron !== k.bron);
+    return { ...st, uzbrojenie: { moc: this._moc, grupy: G, ile: wybrane.length, czas: wybrane.length ? czasWymiany(g, wybrane) : 0, trwa: W ? { zostalo: W.zostalo, ile: W.ile, czas: W.czas, postep: W.postep, bron: bronOkretu(W.bron)?.nazwa ?? W.bron, etap: pierwsze?.[1] ?? -1, nosnik: pierwsze ? nosnik(wiezeModelu(g.d)[pierwsze[0]]) : null, przyplywa: W.barka.jest < 1 && !W.odplywa, odplywa: W.odplywa, trzyma: W.gniazda.some((q) => q[1] > 0) } : null } };
   },
 
   // ------------------------------------------------------------------------------------------- klatka
@@ -84,7 +88,8 @@ export const modulDoku = {
     const st = ctx.fiz.dokStan;
     if (st === this.stan) return;
     this.stan = st;
-    if (st?.praca?.zd) for (const v of st.praca.zd) this.zd.push(v);
+    const Z = st?.praca?.zd; if (Z) { for (const v of Z) this.zd.push(v); for (let i = 0; i < Z.length; i += ZD_DOKU) if (Z[i] === RODZAJ_ZD.SIADA || Z[i] === RODZAJ_ZD.START) this.dzwiek?.plyta(Z[i] === RODZAJ_ZD.SIADA ? 'siada' : 'wylot', ctx.fiz.czas); }
+    this.brzmienia(st);
     if (st?.wymiana?.zmiany?.some(([, id]) => id !== null)) this.zapisz();
     const f = st?.faza ?? null, bylo = this.faza;
     if (f !== bylo) {
@@ -99,6 +104,14 @@ export const modulDoku = {
     const praca = !!st?.naprawa?.trwa; if (this.naprawial && !praca) { const o = ctx.okr3d.obrazGracza(); if (o) for (const B of o.bryly.values()) B.resetWidocznosci(); ctx.fiz.gracz.brylyBrudne = true; }
     this.naprawial = praca;
   },
+  /** Pojedyncze dźwięki ze zmian stanu: zaciski, złączki, upust przewodów. */
+  brzmienia(st) {
+    const D = this.dzwiek, b = this.bylo ??= { uchwyt: 0, wlew: 0 }; if (!D) return; if (st?.blisko || st?.faza) D.przygotuj();
+    const u = st?.uchwyt ?? 0, w = st?.paliwo?.podpiete ?? 0;
+    if (u > .84 && b.uchwyt <= .84) D.strzal('zacisk'); if (u < .98 && b.uchwyt >= .98) D.strzal('pusc');
+    if (w >= 1 && b.wlew < 1) D.strzal('zlacze'); if (w < 1 && b.wlew >= 1) D.strzal('syk');
+    b.uchwyt = u; b.wlew = w;
+  },
   poKamerze(ctx, t) {
     if (!this.port) return;
     const st = ctx.fiz.dokStan, g = ctx.fiz.gracz, D = st ? this.miejsca.findIndex((m) => m.id === st.id) : 0;
@@ -110,6 +123,7 @@ export const modulDoku = {
     O.klatka({ dt: t.dtGry, czas, oko: t.cam.position, st, D: Math.max(0, D), okret: g, cofnij, poza: this._poza, rozmiar: (o) => S.M.rozmiar[o], zd: this.zd.length ? this.zd : null, iskry: this.iskra });
     this.zd.length = 0;
     this.wieze(ctx, O);
+    if (this.dzwiek && g) { const p = g.model.bodies[0].pos, q = t.cam.position, s = O.stat, X = this.praca ??= { serwo: 0, paliwo: 0, spaw: 0, drony: 0 }; X.serwo = Math.min(1, O.ruch.jedzie / 3); X.paliwo = st?.paliwo?.trwa && st.paliwo.podpiete >= 1 ? 1 : 0; X.spaw = Math.min(1, s.luki / 2); X.drony = Math.min(1, s.drony / 10); this.dzwiek.klatka(X, Math.hypot(ctx.u.X + p.x - q.x, ctx.u.Y + p.y - q.y, p.z - q.z)); }
     // Kadłub czyta siatkę świateł zwykle tylko w cieniu planety: przy spawaniu próg idzie ponad pełne Słońce, żeby łuki świeciły na poszyciu.
     const K = this.kadlub, wl = !!st?.naprawa?.trwa; if (wl !== K.wl) { K.wl = wl; K.U.swiatlaOd.value = wl ? 4 : K.od; K.U.swiatlaProg.value = wl ? 8 : K.prog; }
   },
@@ -154,7 +168,7 @@ export const modulDoku = {
   hak(ctx) {
     const m = this;
     return { stan: () => ctx.fiz.dokStan, dane: () => m.dane(), opis: () => opisDoku(m.dane(), m.q), wybor: m.q, akcja: (a, w) => m.akcjaPanelu(a, w), rozkaz: (n, d) => m.rozkaz(n, d), miejsca: () => m.miejsca,
-      obraz: () => m.obraz && { ...m.obraz.stat, gotowy: m.obraz.gotowy }, wnetrze: () => m.obraz, zapis: () => czytajWyposazenie(m.magazyn, m.klucz), gniazda: () => m.gniazda(ctx, ctx.fiz.dokStan),
+      obraz: () => m.obraz && { ...m.obraz.stat, gotowy: m.obraz.gotowy }, wnetrze: () => m.obraz, zapis: () => czytajWyposazenie(m.magazyn, m.klucz), gniazda: () => m.gniazda(ctx, ctx.fiz.dokStan), dzwiek: () => m.dzwiek?.stat,
       /** Okręt prosto przed dok `n` (0 — D01), `d` metrów od początku posadzki. */
       ustaw: (n = 0, d = 12500, b = 0) => { const q = m.miejsca[n], c = Math.cos(q.kat), s = Math.sin(q.kat); return ctx.F.ustawGracza(q.x + c * d + s * b - ctx.u.X, q.y + s * d - c * b - ctx.u.Y, 0, q.kat + Math.PI); } };
   }
