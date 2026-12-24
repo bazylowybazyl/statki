@@ -1,6 +1,7 @@
 import { Group, Matrix4, Quaternion, Vector2, Vector3 } from 'three/webgpu';
 import { WARIANT_INSTANCJI } from '../../3d/rozgrzewka.js';
 import { globusLadowania } from '../../3d/planet3d.assets.js';
+import { mapyPlanet } from '../../3d/mapyPlanet.js';
 import { odsunGlebie } from '../../3d/planet3d.assets.tsl.js';
 import { ustawAtmosfereOkretow } from '../../3d/okretySzkielet/atmosfera.js';
 import { efektyLadowania } from './efekty.js';
@@ -282,7 +283,10 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     obraz.wczytaj(karta);
     await obraz.wczytajMapy?.();
     for (const t of obraz.tekstury) { await nastepna(); renderer.initTexture(t); }
+    // Pogoda bierze się z mapy chmur globu, a daleka planeta ma ją w małym rozmiarze.
+    const pusc = pogoda ? await mapyPlanet.trzymaj(k.id) : null;
     for (const wypiek of pogoda ? [obraz.wypiekFrontow, obraz.przelot.wypiek] : []) { await nastepna(); renderer.compute(wypiek); }
+    pusc?.();
     await dodatek?.wczytaj(nastepna);
     await nastepna();
     if (pogoda) wspolne.ustaw(pole.profil, k.R * 0.001);

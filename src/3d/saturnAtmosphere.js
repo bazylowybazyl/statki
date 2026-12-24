@@ -84,7 +84,7 @@ export const SATURN_MODEL = new GasGiantModel({
   vortexCap: SATURN_VORTEX_CAP,
   windTexels: 720,
   turbFade: [58, 8],
-  texSize: [8192, 4096],
+  texSize: [8192, 4096], mapaZPliku: true,
   names: { bands: 'saturnBands', vortices: 'saturnVortices', wind: 'saturnWind' },
   keys: { clock: 'uSatClock', flow: 'uSatFlow', turb: 'uSatTurb', pole: 'uSatPole' },
   tune: SATURN_ATM_TUNE,

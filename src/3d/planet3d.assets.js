@@ -1,7 +1,7 @@
 // Planety, słońce, mgławica i gwiazdy (warstwy 1 / 3 / 5 / 6). Materiały w TSL:
 // planet3d.assets.tsl.js (port WebGPU, zadanie 05) — tu tylko obiekty, strojenie i aktualizacja.
 import * as THREE from 'three/webgpu';
-import { createCanvas2D, loadTexture } from './canvas2d.js';
+import { createCanvas2D, loadTexture, zwolnijPoWyslaniu } from './canvas2d.js';
 import { RenderWorld } from '../render/renderWorld.js';
 import { Fn, renderGroup, texture, uniform, uniformArray, uv, vec2 } from 'three/tsl';
 import { Core3D } from './core3d.js';
@@ -58,6 +58,7 @@ import { SaturnAtmosphere } from './saturnAtmosphere.js';
 import { AtmosferaNeptuna } from './neptunAtmosfera.js';
 import { createLodowyMaterial } from './lodowyOlbrzym.tsl.js';
 import { UranAtmosfera } from './uranAtmosfera.js';
+import { mapyPlanet, krokMapPlanet, startMapPlanet } from './mapyPlanet.js';
 import { daneOsi, kwaternionOsi } from './osPlanety.js';
 import { osPierscieni, materialZCieniemPierscieni, wpiszCienPierscieni, RYSUJ_POWLOKE } from './pierscienie/planetaZPierscieniami.js';
 import { starSunColors } from './starLook.js';
@@ -368,7 +369,7 @@ const NebulaSystem = {
         if (!Core3D.isInitialized) return;
         // Tło z wypiekacza nieba (src/3d/skybake/, styl „galaktyka”, nastawa „gra”, ziarno 1 — 2026-10-06;
         // dawne nebula.png było cudzą grafiką). Tekstura zapisana po odwróceniu ACES gry (skyGameColor.js).
-        const tex = loadTexture('assets/nebula.webp');
+        const tex = zwolnijPoWyslaniu(loadTexture('assets/nebula.webp'));
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.wrapS = THREE.ClampToEdgeWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
         tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
@@ -775,7 +776,10 @@ function prewarmLoadedTexture(texture) {
     if (decoding) decoding.catch(() => {}).then(() => Core3D.queueTextureUpload(texture));
     else Core3D.queueTextureUpload(texture);
 }
-function loadTex(path) { const tex = loadTexture(path, prewarmLoadedTexture); tex.anisotropy = Core3D.getMaxAnisotropy(); return tex; }
+// `mapy` — ciało w `mapyPlanet` (nowa gra): daleka planeta ma małą mapę, a zdekodowany obraz znika po wysłaniu na kartę. Inne strony
+// (dema, menu) wczytują pełne mapy jak dotąd.
+function loadTex(path, mapy = null) { const tex = mapy ? mapyPlanet.mapa(mapy, path) : loadTexture(path, prewarmLoadedTexture); tex.anisotropy = Core3D.getMaxAnisotropy(); return tex; }
+const mapyCiala = (id, polozenie) => jedenSwiatOn() ? mapyPlanet.dodajCialo(id, polozenie) : null;
 
 
 class DirectPlanet {
@@ -873,11 +877,13 @@ class DirectPlanet {
 
         // Ziemia w prawdziwej skali ma własny zestaw map, bez wypalonego gryzu (src/3d/ziemiaLot/).
         const maps = PLANET_MAPS[this.data.ladowanie?.mapy] || PLANET_MAPS[name] || null;
-        const dayTex = loadTex(maps?.day || `assets/planety/solar/${name}/${name}_color.jpg`); dayTex.colorSpace = THREE.SRGBColorSpace; this.uniforms.dayTexture.value = dayTex;
+        const R = this.data.ladowanie?.R ?? (this.isRingAnchored ? resolveRingPlanetWorldRadius(this.data) : (this.data.r || 100) * PLANET_SIZE_MULTIPLIER);
+        const mapy = mapyCiala(String(this.data.id || name), (o) => { o.x = this.data.x; o.y = -this.data.y; o.z = RING_PLANET_VISUAL_Z; o.R = R; });
+        const dayTex = loadTex(maps?.day || `assets/planety/solar/${name}/${name}_color.jpg`, mapy); dayTex.colorSpace = THREE.SRGBColorSpace; this.uniforms.dayTexture.value = dayTex;
         if (maps?.night) {
-            const nightTex = loadTex(maps.night); nightTex.colorSpace = THREE.SRGBColorSpace; this.uniforms.nightTexture.value = nightTex;
-            this.uniforms.specularTexture.value = maps.spec ? loadTex(maps.spec) : new THREE.Texture();
-            this.uniforms.normalTexture.value = loadTex(maps.normal);
+            const nightTex = loadTex(maps.night, mapy); nightTex.colorSpace = THREE.SRGBColorSpace; this.uniforms.nightTexture.value = nightTex;
+            this.uniforms.specularTexture.value = maps.spec ? loadTex(maps.spec, mapy) : new THREE.Texture();
+            this.uniforms.normalTexture.value = loadTex(maps.normal, mapy);
             this.uniforms.hasNightTexture.value = 1.0;
         } else {
             const empty = new THREE.Texture(); this.uniforms.specularTexture.value = empty; this.uniforms.normalTexture.value = empty; this.uniforms.hasNightTexture.value = 0.0;
@@ -891,9 +897,9 @@ class DirectPlanet {
         // (scripts/planety/saturn.py: obiekty w położeniach z src/data/saturnAtmosphere.js); `?planety=stare` — sama mapa.
         if (name === 'saturn' && maps?.atmosphere) this.saturnAtm = new SaturnAtmosphere(this, dayTex);
         // Neptun: żywa atmosfera z osobną warstwą wysokich chmur (lodowyOlbrzym.js), tylko na mapach z generatora.
-        if (name === 'neptune' && maps?.wysokieChmury) this.lodowaAtm = new AtmosferaNeptuna(this, dayTex, loadTex(maps.wysokieChmury));
+        if (name === 'neptune' && maps?.wysokieChmury) this.lodowaAtm = new AtmosferaNeptuna(this, dayTex, loadTex(maps.wysokieChmury, mapy));
         // Uran: żywa atmosfera na mapie z generatora (scripts/planety/uran.py, src/data/uranAtmosfera.js).
-        if (name === 'uranus' && maps?.atmosphere) this.lodowaAtm = new UranAtmosfera(this, dayTex, maps.wysokieChmury ? loadTex(maps.wysokieChmury) : null);
+        if (name === 'uranus' && maps?.atmosphere) this.lodowaAtm = new UranAtmosfera(this, dayTex, maps.wysokieChmury ? loadTex(maps.wysokieChmury, mapy) : null);
         if (this.lodowaAtm && this.data.pierscienie) wpiszCienPierscieni(this.data.pierscienie, this.uniforms);
         const material = this.lodowaAtm ? createLodowyMaterial(this.uniforms) : this.jupiterAtm ? createJupiterSurfaceMaterial(this.uniforms)
             : (this.data.pierscienie ? materialZCieniemPierscieni(this.data.pierscienie, this.uniforms, !!this.saturnAtm)
@@ -961,7 +967,7 @@ class DirectPlanet {
         }
 
         if (maps?.clouds) {
-            const cloudTex = loadTex(maps.clouds); cloudTex.colorSpace = THREE.SRGBColorSpace;
+            const cloudTex = loadTex(maps.clouds, mapy); cloudTex.colorSpace = THREE.SRGBColorSpace;
             this.cloudUniforms = { cloudTexture: { value: cloudTex }, sunPosition: { value: new THREE.Vector3(0, 0, -50000) }, uOpacity: { value: maps.cloudOpacity ?? 0.62 }, uHazeStrength: this.uniforms.uHazeStrength, uHazeColor: this.uniforms.uHazeColor, uHazeBeta: this.uniforms.uHazeBeta, uRingShadowStrength: this.uniforms.uRingShadowStrength, uRingShadowRadius: this.uniforms.uRingShadowRadius, uRingShadowReach: this.uniforms.uRingShadowReach, uRingShadowCenter: this.uniforms.uRingShadowCenter, uSunShadowRecv: this.uniforms.uSunShadowRecv,
                 // gryz: chmury nad otworem wycięte (środek gryzu w układzie chmur — _orient)
                 uPitMode: { value: this.pit ? 1.0 : 0.0 }, uBite: { value: earthBiteVector() } };
@@ -1511,13 +1517,15 @@ class DirectMoon {
         // i normalne → materiał moonSurface.tsl.js; `?planety=stare` — dawny MeshStandardMaterial (mapa
         // i wypukłości, bez nocy).
         const maps = MOON_MAPS[String(this.tune?.id || 'moon')] || MOON_MAPS.moon;
-        const colorTex = maps.day ? loadTex(maps.day) : null;
+        // Promień bryły ustawia dopiero `update`, do tego czasu mapy są pełne.
+        const mapy = mapyCiala(String(this.tune?.id || 'moon'), (o) => { const p = this.group.position, s = this.mesh?.scale.x ?? 1; o.x = p.x; o.y = p.y; o.z = p.z; o.R = s === 1 ? 0 : s; });
+        const colorTex = maps.day ? loadTex(maps.day, mapy) : null;
         if (colorTex) colorTex.colorSpace = THREE.SRGBColorSpace;
         let material;
         if (maps.night) {
-            const nightTex = loadTex(maps.night);
+            const nightTex = loadTex(maps.night, mapy);
             nightTex.colorSpace = THREE.SRGBColorSpace;
-            const normalTex = maps.normal ? loadTex(maps.normal) : null;
+            const normalTex = maps.normal ? loadTex(maps.normal, mapy) : null;
             // Księżyc przy ringu wchodzi co orbitę w cień planety — maska Core3D gasi mu światło
             // bezpośrednie (zaćmienie), otoczenie zostaje, światła nocne się zapalają. Słońcu gry
             // (DirectSun — powstaje przed księżycami) materiał podmienia kierunek na płaszczyznę gry.
@@ -1525,7 +1533,7 @@ class DirectMoon {
             material = createMoonSurfaceMaterial({ map: colorTex, nightMap: nightTex, normalMap: normalTex,
                 normalScale: Number(maps.normalScale) || 1, sunMask: this.isRingAnchored });
         } else {
-            const bumpTex = maps.bump ? loadTex(maps.bump) : null;
+            const bumpTex = maps.bump ? loadTex(maps.bump, mapy) : null;
             material = new THREE.MeshStandardMaterial({
                 map: colorTex || null,
                 bumpMap: bumpTex || null,
@@ -2182,6 +2190,7 @@ window.initPlanets3D = function (planetList, sunData, options = null) {
     if (!Core3D.isInitialized) Core3D.init();
     for (const ent of _entities) if (ent && typeof ent.dispose === 'function') ent.dispose();
     _entities.length = 0;
+    mapyPlanet.wyczysc();
     NebulaSystem.init(); StarSystem.init();
     createSky3D(Core3D.scene, NebulaSystem.uniforms?.map?.value || null);
     if (!Core3D.__sky3DWarm) {
@@ -2232,6 +2241,8 @@ window.initPlanets3D = function (planetList, sunData, options = null) {
         }
         registerSmallBodiesWarmup();
     }
+    // Kamera z miejsca startu: dalekie ciała od razu dostają mniejsze mapy.
+    if (jedenSwiatOn() && RenderWorld.camera) startMapPlanet(Number(RenderWorld.camera.x) || 0, -(Number(RenderWorld.camera.y) || 0));
     _warpLens.reset();
     window._entities = _entities;
     return Core3D.scene;
@@ -2257,6 +2268,7 @@ window.updatePlanets3D = function (dt, cam) {
         if (ent._anchor && ent.lensBody) { ent.lensBody.attachR = ent._anchor.reach; ent._anchor.reach = 0; }
     }
     if (window._entities) window._entities.forEach(ent => { if (ent.update) ent.update(dt, cam, lensOn); });
+    krokMapPlanet();
     if (lensOn) applyWarpWorldLens();
     else {
         _warpLens.reset();
