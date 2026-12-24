@@ -16,6 +16,9 @@ SR = np.array((20.0, 0.0, 150.0))                    # punkt w zwinięciu fali: 
 SCENA = (120.0, 0.0)                                 # środek sceny i wachlarza widowni
 POL, R0, RZAD, STOPIEN, RZEDOW = 42.0, 60.0, 9.0, 2.55, 22
 PIANA = E._k('grzywacz · piana', (1.0, .90, .76), .81)      # białe światło grzywy
+PERLA = E._k('grzywacz · grzbiet', (.37, .355, .325))        # grzbiet leży prosto w Słońcu: jasna porcelana wypalała się tam na biel bez kształtu
+PERLA_C = E._k('grzywacz · grzbiet, pasy', (.255, .28, .295))  # chłodniejsze pasy wzdłuż fali: rysują jej zwinięcie
+SMUGA = E._k('grzywacz · smuga', (.46, .39, .30), .81)       # smugi na grzbiecie świecą słabiej niż warga
 
 
 def fala(H, W, ns=40, nv=17):
@@ -31,8 +34,8 @@ def fala(H, W, ns=40, nv=17):
 def powloka(So, Si):
     nv, ns = So.shape[:2]; n = E.normalne_siatki(So); n = -n if ((So - SR) * n).sum() < 0 else n
     def lico(j, i):                                                          # grzbiet: arkusze porcelany, przy wardze biel
-        return K(E.BIEL if i >= ns - 3 else E.MUSZLA, 1 - .045 * ((i // 4 + j // 4) % 2))
-    plat(So, lico, ('od', tuple(SR)), 40); E.zebra_platka(So, n, 13, (3.4, 3.0), E.BIEL, .03, .80, 0)                             # tył: smukłe żebra bez okien, jak żyłki fali
+        return K(E.BIEL if i >= ns - 3 else PERLA_C if j % 5 == 2 else PERLA, 1 - .07 * ((i // 4 + j // 4) % 2))
+    plat(So, lico, ('od', tuple(SR)), 40); E.zebra_platka(So, n, 13, (3.4, 3.0), E.MUSZLA, .03, .80, 0)                             # tył: smukłe żebra bez okien, jak żyłki fali
     i0, i1 = 5, ns - 3                                                       # podniebienie: ekran od wysokości 80 m (nad portalem sceny) do wargi
     plat(Si, lambda j, i: K(E.CIEMNE if 1 <= j < nv - 2 and i0 <= i < i1 else E.MACICA), ('do', tuple(SR)), 40)
     G = Si[::-1][1:nv - 1, i0:i1 + 1]; d = SR - G; G = G + d / np.linalg.norm(d, axis=2, keepdims=True) * .8; E.ekran_z_siatki('Grzywacz, podniebienie', G, 'widowisko', .62)
@@ -40,8 +43,8 @@ def powloka(So, Si):
     for i in range(3, G.shape[1] - 1, 4): L = G[:, i]; R.rura(L + (SR - L) / np.linalg.norm(SR - L, axis=1, keepdims=True) * .3, .45, E.CIEMNE, 3, (False, False))      # spoiny paneli ekranu
     plat(np.stack([So[:, -1], Si[:, -1]], 1), PIANA, (-1, 0, -.3), 30)                                                           # warga
     g = E.los(87)                                                            # smugi piany na grzbiecie: świetlne pasma różnej długości, biegną od wargi w górę fali
-    for _ in range(54):
-        j = g.uniform(.3, nv - 1.3); a = int(j); f = j - a; L = int(g.integers(3, 12)); i = np.arange(ns - 1 - L, ns); R.rura(So[a, i] * (1 - f) + So[a + 1, i] * f + (n[a, i] * (1 - f) + n[a + 1, i] * f) * .7, np.linspace(.25, 1.25, len(i)), PIANA, 3, (False, False))
+    for _ in range(30):
+        j = g.uniform(.3, nv - 1.3); a = int(j); f = j - a; L = int(g.integers(3, 12)); i = np.arange(ns - 1 - L, ns); R.rura(So[a, i] * (1 - f) + So[a + 1, i] * f + (n[a, i] * (1 - f) + n[a + 1, i] * f) * .7, np.linspace(.2, .95, len(i)), SMUGA, 3, (False, False))
     grzywa(So, Si)
 
 

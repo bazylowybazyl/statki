@@ -82,7 +82,7 @@ Bilans: 177 km² wody, 15 km² plaż, 178 km² zielonych wzgórz. Miasto wspina 
 | Warstwa | h [m] | Uwagi |
 |---|---|---|
 | Zatoki palmy | 94, 174 … 654 | osiem luster co 80 m przy pniu; między czubkami liści morze na h 14 |
-| Tor kolejki | −1217…1245 | w Zapadlisku najniżej −592, tunel pod laguną do −1217, 899 m nad stropem tunelu toru |
+| Tor kolejki | −1217…1245 | w Zapadlisku najniżej −611, tunel pod laguną do −1217, 899 m nad stropem tunelu toru |
 | Laguna | 14 | 5–25 m wody na dzisiejszej płycie tarasu, bez ruszania konstrukcji ringu |
 | Redy | dno −45 | dwie niecki po ok. 2,9 × 2,5 km w pasie technicznym pod płytą, dla kadłubów jachtów i liniowców |
 | Bulwar, korona zapory | 22…26 | zero modeli ze stylu |
@@ -121,7 +121,7 @@ W kodzie: `morze(x, g)` daje metry od brzegu (dodatnie w wodzie, bez wysp i liś
 
 ## Palma
 
-- **Osiem par osobnych liści.** Liść nr i wychodzi z pnia w u = −1960 … 840 i kończy się w promieniu 2,4–2,55 km pod kątem 135° … 22,5° od osi. Długości: 1,8 / 2,3 / 2,7 / 2,8 / 2,8 / 2,5 / 2,2 / 1,7 km, szerokość z plażą 194–324 m. Między czubkami jest 350–450 m głębokiej, ciemnej wody.
+- **Osiem par osobnych liści.** Liść nr i wychodzi z pnia w u = −1960 … 840 i kończy się w promieniu 2,4–2,55 km pod kątem 135° … 22,5° od osi. Długości: 1,8 / 2,3 / 2,7 / 2,8 / 2,8 / 2,5 / 2,2 / 1,7 km, szerokość z plażą 194–324 m. Między czubkami jest 390–470 m głębokiej, ciemnej wody.
 - **Liść i woda opadają razem.** Zatoka nr j leży między liściem j − 1 a j. Przy pniu jej lustro stoi j · 80 m nad laguną i schodzi progami do 78% długości liścia. Próg to łukowy wodospad od liścia do liścia w dwóch półkach, u dołu piana na wodzie. Progów jest 72, razem 42 km krawędzi.
 - **Lico liścia, 88 m:** trzy kondygnacje cofnięte po 11 m, biały falujący okap jak na Klifie, pod nim szkło w cieniu, pod najwyższym okapem ciągła, mocna linia światła. To ona rysuje wachlarz z kanału.
 - **Wierzch liścia:** środkiem turkusowy basen, po bokach wille „Liść” co 60 m w ogrodach. Ostatnie 24–45% to niska wyspa z plażą, a na samym czubku posesja szefa z pomostem na głębokiej wodzie.
@@ -138,7 +138,7 @@ W kodzie: `morze(x, g)` daje metry od brzegu (dodatnie w wodzie, bez wysp i liś
 - **Kurtyna:** przelew 460 m szerokości pod kątem 37°, 580 m spadku na pierwszą półkę, potem węższa kaskada przez wszystkie piętra na dno. Nad nią most promenady.
 - **Koło** stoi w poprzek osi, dolny łuk schodzi do h −1430. Pod nim w półkach jest rów szeroki na 380 m. Kolejka przechodzi w świetle dolnego łuku pod Mostem Złudzeń (h −592), a otwór nad mostem zostaje pusty.
 - **Kurtynę** rozcina porcelanowy kołnierz Ø 132 m na h −331: tu tor wchodzi za wodę.
-- Wolny szyb dla okrętów: 3,0 × 2,0 km nad dnem od h −1900 w górę. Dolny łuk Koła zwisa w nim do h −1435, przy tylnym murze. Atlas (1698 × 594 × 376 m) wchodzi z kanału i zawraca nad wodą. Stały ruch barek trzyma się niżej niż −1900.
+- **Wolny szyb dla okrętów.** W obrysie 3,0 × 2,0 km (x 8400–11 400, g −620…1380, h −1900…26) nie stoi nic nowego i nie ma stałego ruchu, ale wchodzą w niego dolny łuk Koła z siodłem (biegnie skosem od (10 300, 1400) do (11 270, −40)), kratownica mostu i półki od tyłu. Naprawdę puste od góry do h −1900 jest koło Ø 1,9 km o środku (9920, −100), otwarte na kanał: szerokość 2,4 km na pierwszych 600 m w głąb i 1,9 km na pierwszym kilometrze. Atlas (1698 × 594 × 376 m) wchodzi z kanału i zawraca nad wodą w tym kole, z zapasem po ok. 100 m. Barki trzymają się niżej niż −1900.
 
 ## Wielka kolejka „Golfsztrom”
 
@@ -147,8 +147,8 @@ Jedna zamknięta linia, 81,4 km. Trasa, rama, prędkość i podpory: `kolejka.py
 | Nr | Scena | Miejsce | Co się dzieje |
 |---|---|---|---|
 | 1 | Dworzec „Muszla” | (3590, 1830) | cztery perony na wodzie, promenada do „Manty”, jedyna stacja |
-| 2 | „Szpilka” | szczyt (2350, 1010, 1190) | wspinaczka z silnikiem, spadek między „Mantą” a „Łodzikiem” |
-| 3 | „Grzbiet” | szczyt (6350, 1100, 1243) | wyrzut z wody i 15 s nieważkości nad zaporą; z x 1,5–3 km łuk mieści się w obręczy Koła |
+| 2 | „Szpilka” | szczyt (2340, 930, 1202) | wspinaczka z silnikiem, spadek między „Mantą” a „Łodzikiem” |
+| 3 | „Grzbiet” | szczyt (6420, 1100, 1245) | wyrzut z wody i 15 s nieważkości nad zaporą; z x 1,5–3 km łuk mieści się w obręczy Koła |
 | 4 | Pod Kołem | (9910, 1964, −592) | 203 m/s przez dolny łuk obręczy, prosto w Kurtynę |
 | 5 | Za wodą | do (15 300, 2035, −1217) | tunel pod laguną i sala „Zaułek Pod Falą”, 230 m/s |
 | 6 | Z morza w pętlę | lej (17 650, 1400) | wylot z leja w lagunie parku, pętla do 1009 m, ustawiona w poprzek spojrzenia z kanału |
@@ -156,15 +156,16 @@ Jedna zamknięta linia, 81,4 km. Trasa, rama, prędkość i podpory: `kolejka.py
 | 8 | Przez „Wachlarz” | (25 175, 885, 1126) | między liśćmi kasyna, 14 m od skrajni do najbliższej ściany |
 | 9 | Złoty Brzeg | podkowa (33 900, 2450, 1008) | fala przy plażach i pochylona podkowa o promieniu 1,5 km |
 | 10 | Garby pod wzgórzami | g 4400–5000 | pięć wzniesień 330–470 m, bez prostych |
-| 11 | Nad „Grotem i Fokiem” | szczyt (19 150, 7600, 1138) | druga wspinaczka po dżungli, nawrót nad hotelem |
+| 11 | Nad „Grotem i Fokiem” | szczyt (19 480, 7620, 1157) | druga wspinaczka po dżungli, nawrót nad hotelem |
 | 12 | „Naszyjnik” | promień 2720 m od środka palmy | fale między czubkami liści a falochronem |
 | 13 | Skok nad pniem, laguna | (13 250, 3380, 561) | trzy garby i lądowanie na wodzie z pióropuszem |
 
 - **Jazda:** 13 min 11 s i 90 s postoju, średnio 103 m/s, najszybciej 230 m/s. W całym składzie od −1,2 do +4,0 g w pionie i do 1,0 g w bok (granice −1,2 / +5 / 1,5). Nieważkość razem 58 s. 86% drogi bez napędu.
 - **Napęd magnetyczny** świeci na kantach belki turkusem: wspinaczki, trzy wyrzutnie nad wodą (178, 167 i 162 m/s) i początek tunelu.
 - **Belka** 30 m: skrzynia z dwiema złotymi szynami na żebrach, ciepła linia na kantach, turkusowa na stępce, mosiężne łączenia co 120 m. Wielkie łuki nie mają podpór: stępka schodzi w nich głębiej (do 48 m) i robi z belki gładki sierp. Łuk ma kształt lotu swobodnego, więc jest ściskany, nie zginany.
+- **Dworzec:** cztery tory obsługują składy po kolei według przyjazdów (`kolejka.peron(t, nr)`): następny skład wjeżdża na ten sam tor po 136 s, a postój trwa 90 s.
 - **Składy:** 26 co 34 s, po 10 krótkich wagonów z przegubami, 265 × 27 m, 1280 miejsc, koral i ciemne szkło. Dziób jest otwarty jak u łodzi: burty wysoko, pokład nisko, więc z foteli widać tor. Na każdej szynie koła u góry, z boku i od spodu. Za składem gaśnie na 1,9 km ślad światła: po nim widać ruch z kanału.
-- **Podpory:** 104 stopy w 89 miejscach, co 460–860 m. Jeden maszt wygięty jak żebro liścia, przy torze wyższym niż 330 m para ramion, w Zapadlisku cztery wsporniki ze ścian. Pętlę trzymają z zewnątrz dwa „palce”, przez jej środek nic nie idzie.
+- **Podpory:** 105 stóp w 89 miejscach, na zwykłym torze co 460–860 m. Jeden maszt wygięty jak żebro liścia, przy torze wyższym niż 330 m para ramion, w Zapadlisku cztery wsporniki ze ścian. Pętlę trzymają z zewnątrz dwa „palce”, przez jej środek nic nie idzie.
 - **Skrajnia toru i składu:** 42 × 54 m w ramie toru, na łukach głębiej o sierp. Nikt nie stawia w niej niczego.
 
 ## Park „Wielka Rafa”
@@ -175,7 +176,7 @@ Cztery wyspy w pierścieniu (promień 740 m) wokół własnej laguny. Wejście m
 |---|---|---|---|
 | Pętla „Golfsztromu” | środek laguny | 1009 m nad wodą, tor wylatuje z leja | porcelana i złoto |
 | Kolejka „Sztorm” | na palach za wyspami, łuk −30°…88° | 332 m, 4,3 km, 73 m/s, do 4,2 g; gęsta kratownica jak ości | jasne drewno, koralowe szyny |
-| Kolejka „Latająca Ryba” | nad laguną | podwieszana, 271 m, 3,1 km, 61 m/s; przelatuje przez środek pętli | fiolet |
+| Kolejka „Latająca Ryba” | nad laguną | podwieszana, 271 m, 3,1 km, 64 m/s; przelatuje przez środek pętli | fiolet |
 | Kolejka „Harpun” | wyspa zachodnia | katapulta 114 m/s w 6 s, łuk 340 m, pionowa iglica 660 m | błękit |
 | Kolejka „Bystrze” | wyspa południowa | rynna z wodą 2,6 km po trzech zwojach muszli, zjazd z 92 m do laguny | turkus |
 | Wieża „Liliowiec” | (18 377, 1489) | 900 m, swobodny spadek 562 m w 10,7 s | korona z płatków |
@@ -216,7 +217,7 @@ Wymiary i budżet 60 tys. bez zmian (tabele w stylu). „Kaskada” z jedynej st
 | `siodlo` | Siodła Koła, cztery | 190 × 400 m, do 430 m | pięć stopni z ogrodami | 12 tys. |
 | `most` | Most Złudzeń | 4,4 km × 170 m, ściany ekranów 95 m | szklany pasaż na soczewkowej kratownicy głębokiej na 300 m | 60 tys. |
 | `przystan` | Przystań Zero | tarcza Ø 840 m, trzon 2,2 km z dna, szczyt h 330 | kielich pod żebrową kopułą, dziesięć stanowisk | 60 tys. |
-| `zapora` | Zapora ze szkła | 5,2 km łuku, 470 m wysokości, moduł 430 m | turkusowa ściana, podpora jak palma z wachlarzem dziewięciu żeber | 8 tys. na moduł |
+| `zapora` | Zapora ze szkła | 5,3 km łuku, 470 m wysokości, moduł 430 m | turkusowa ściana, podpora jak palma z wachlarzem dziewięciu żeber | 8 tys. na moduł |
 | `kurtyna` | Kurtyna i jej most | 460 m, spadki 580 / 540 / 540 / 535 m | biały wodospad, na dole mgła | 15 tys. |
 | `brama_dna` | Brama Drugiego Dna | łuk 1500 × 480 m, wnętrze 2,6 km | nisko sklepiona paszcza z różową krawędzią | 40 tys. |
 | `bastion_zach`, `bastion_wsch` | Przęsła-bastiony 1007 i 1011 | 1892 m, 2,3 km w pionie, wieże do 720 m | ściana kanału przechodząca w miasto; Wieża Celna chłodna, Latarnia skręcona | 90 tys. |
@@ -235,7 +236,7 @@ Wymiary i budżet 60 tys. bez zmian (tabele w stylu). „Kaskada” z jedynej st
 |---|---|---|---|---|
 | `lisc` willa | 54 × 46 × 17 | 3 × lustro | 986 na palmie | 3 tys. |
 | `fala` apartamentowiec | 110 × 90 × 290–640 | 4 | ok. 80 | 12 tys. |
-| `wydma` **nowy** hotel tarasowy | 260 × 80 × 114, siedem falujących tarasów, najwyższy z boku, basen i pawilon na górze | 3 | ok. 190 | 12 tys. |
+| `wydma` **nowy** hotel tarasowy | 260 × 80 × 114, siedem falujących tarasów, najwyższy z boku, basen i pawilon na górze | 3 | ok. 220 | 12 tys. |
 | `kaskada` | 840 × 370 × 460 × skala | 1 | 11 | 60 tys. |
 | `krople` domki | 290 × 120 × 12 | 2 | ok. 55 modułów | 5 tys. |
 | `posesja` **nowa**, szef na końcu liścia | 184 × 128 × 67: trzy dachy-liście, basen, wieża z jednego płatka, lądowisko, szyb w dół | 3 | 16 | 12 tys. |
@@ -244,7 +245,7 @@ Wymiary i budżet 60 tys. bez zmian (tabele w stylu). „Kaskada” z jedynej st
 | `schody` stopień Wodnych Schodów | 210 m szerokości, 80 m wysokości | 1 | 8 | 6 tys. |
 | `falochron` moduł | 120 m po łuku, do 250 m szerokości | 2 oraz zaokrąglony koniec | ok. 85 | 3 tys. |
 | `belka` kolejki | odcinek 120 m w ramie toru, sierp 0–48 m | zwykła, napęd | ok. 640 | 0,6 tys. |
-| `maszt` kolejki | 60–1100 m, wygięty; stopa Ø 30–110 m | maszt, para, wspornik, palec | 104 | 1,5 tys. |
+| `maszt` kolejki | 30–1100 m, wygięty; stopa Ø 30–110 m | maszt, para, wspornik, palec | 105 | 1,5 tys. |
 | `wagon` kolejki | 22 × 27 × 20 | dziób, środek, koniec | 260 | 2 tys. |
 | `pasazer`, `fotel` | siedzący 1,4 m; fotel-muszla | 14 sylwetek + 1 | do 128 na wagon, tylko do 300 m od oka | 1,5 i 0,6 tys. |
 | `przechodzien` | 1,75 m | 12 w ubraniu, 12 w stroju kąpielowym | promenady, plaże, aleja parku, do 1,2 km od oka | 0,6 tys. |
@@ -272,7 +273,7 @@ Zasady modułu propagandy bez zmian (`KONTRAKT-tor-ringu-planety21.md`, „Powie
 | Koło, oba boki obręczy | 2 × 11,3 km × 116 m | jeden ciąg po łuku; poniżej h −50 zgaszony, z pojedynczymi żywymi polami |
 | Most Złudzeń, obie ściany | 2 × 4,4 km × 95 m | od środka reklama morza, od zewnątrz program miasta |
 | „Wachlarz”, „Grzywacz”, „Wir”, „Manta” | jak w stylu | ekran w bryle budynku |
-| Korona zapory, pas nad szkłem | 5,2 km × 30 m | hasła, czytane z kanału |
+| Korona zapory, pas nad szkłem | 5,3 km × 30 m | hasła, czytane z kanału |
 | Brama Fal | dwa wnętrza muszli, do 250 m | reklamy atrakcji parku |
 | Belka Klifu | dzisiejsza | nowe hasło |
 
@@ -297,11 +298,11 @@ Razem 579 ha i ok. 4100 pól. Drzewa, plaża i ulice ustępują podłodze; zosta
 
 ### Hologramy
 
-Wypełnione, półprzezroczyste bryły światła z własnej budowli i osobny napis z liter 70–105 m zwrócony do nadlatującego gracza. Od tyłu napisu nie widać. Materiał zasłania część tła (płaty 70%, litery 94%) i dopiero na to kładzie światło: samo dodawanie na jasnej lagunie daje białą mgłę. Każdy napis ma w którymś miejscu przelotu litery wysokie na 25–47 px i mieści się wtedy cały w kadrze (sprawdza to `kontrola_ukladu.py`).
+Wypełnione, półprzezroczyste bryły światła z własnej budowli i osobny napis z liter 70–105 m zwrócony do nadlatującego gracza. Od tyłu napisu nie widać. Materiał zasłania część tła (płaty 70%, litery 94%) i dopiero na to kładzie światło: samo dodawanie na jasnej lagunie daje białą mgłę. Każdy napis ma w którymś miejscu przelotu litery wysokie na 25–51 px i mieści się wtedy cały w kadrze (sprawdza to `kontrola_ukladu.py`).
 
 | Id | Nad czym | h [m] | Treść |
 |---|---|---|---|
-| `rejs` | „Manta” | 640–1330 | liniowiec ze światła, ten sam model co statek; „PALMA NOVA · ODLOTY · BRAMA 3” |
+| `rejs` | „Manta” | 640–1150 | liniowiec ze światła 600 m, burtą do gracza, z oknami i koralowymi kominami, kołysze się na falach; „PALMA NOVA · ODLOTY · BRAMA 3” |
 | `golfsztrom` | „Szpilka” kolejki | 1200–1430 | wstęga prądu; „GOLFSZTROM · 81 KM · TRZYMAJ KAPELUSZ” |
 | `fortuna` | oś Koła | 80–1370 | tarcza loterii Ø 1240 m; „KOŁO FORTUNY” |
 | `zeton` | „Wir” | 1040–1640 | obracający się żeton Ø 440 m; „WIR · KRĘCI SIĘ DO RANA” |
@@ -315,7 +316,7 @@ Tarcza `fortuna` nie jest przeszkodą: poniżej 1500 m od okrętu rozsuwa się i
 ## Światło
 
 - **Dzień:** porcelana, piasek i turkus. Niebo jest czarne, więc odbicie dałoby czarną wodę. Laguna potrzebuje jasnej toni i odbicia ograniczonego do ok. 40%. Podłogi są ekranami także w słońcu.
-- **Noc:** płycizny i zatoki palmy świecą od dna, wodospady palmy świecą własnym światłem, więc wachlarz widać z całego kanału. Zapora świeci w dół na półki. Obręcz Koła ma ciągłą ciepłą linię, a kolejkę rysują linie belki i masztów.
+- **Noc:** plaże i bulwary stoją w ciepłych kręgach lamp co 44 m, ogrody w rzadszych, a wzgórza są czarne. Płycizny i zatoki palmy świecą od dna, wodospady palmy świecą własnym światłem, więc wachlarz widać z całego kanału. Zapora świeci w dół na półki. Obręcz Koła ma ciągłą ciepłą linię, a kolejkę rysują linie belki i masztów.
 - **Jeden zegar:** podłogi biją w takt 2 s i nic nie miga częściej. Widowisko gra naraz jedna scena; sztafeta idzie wzdłuż kanału z prędkością okrętu.
 - Barwa mówi, gdzie jesteś: złoto i ciepła biel to miasto na wierzchu, turkus to woda, ruch i napęd, koral to kolejka w ruchu, magenta i bursztyn to półświatek. Magenty nie ma powyżej półki −1100.
 - Zapadlisko potrzebuje prawdziwych świateł: szkło, po sześć opraw na półkę, trzy nad Targiem Zero i dwie nad wrakiem.
@@ -335,7 +336,7 @@ Gatunki i sposób sadzenia z `scripts/blender/tor21/koncepcje/trasa/zielen.py`, 
 | Złoty Sierp | `palma` 3, `daktylowiec` 2, `pinia` 1, `kwitnace` 0,7 | połowa powierzchni półki |
 | Niżej niż −1100 | nic nie rośnie | |
 
-W bryle stoi ok. 170 tys. drzew i ok. 95 tys. kęp lasu na 178 km².
+W bryle stoi ok. 180 tys. drzew i ok. 95 tys. kęp lasu na 178 km².
 
 ## Ruch
 
@@ -346,11 +347,11 @@ W bryle stoi ok. 170 tys. drzew i ok. 95 tys. kęp lasu na 178 km².
 | Promy | Manta – Przystań Zero, Manta – „Perła” (nad wyrzutnią kolejki, h 262), „Perła” – pień, Przystań Zero – „Grot i Fok”, Przystań Zero – Marina Zero | 120–900 | ok. 60, sznurami |
 | Składy „Golfsztromu” | cała trasa, `kolejka.polozenie(t, nr)` | −1217…1245 | 26, w każdym kadrze przelotu jadą co najmniej dwa |
 | Kolejki i atrakcje parku | `park.py`: funkcje czasu | do 900 | 7 składów, katapulta, 14 łodzi, wieża, karuzela, kołyska |
-| Gondole Koła | pełny obrót w 40 minut, 5 m/s na obręczy | −1300…2160 | 32 |
+| Gondole Koła | pełny obrót w 40 minut, 4 m/s | −1145…2135 | 32 |
 | Łodzie i żaglówki | laguna, atole, zatoki palmy, laguna parku poza lejem | na wodzie | ok. 1000, tylko obraz; do 6 km od oka |
 | Barki i frachtowce | dno, brama Drugiego Dna | −2175 | 9 frachtowców, ok. 60 barek |
 
-- Korytarze promów, jachtów i liniowców są liniami w `uklad.trasy()`: punkty, pół szerokości i pół wysokości. Ruch w grze i kontrola prześwitów biorą je stamtąd.
+- Korytarze promów, jachtów i liniowców są liniami w `uklad.trasy()`: punkty, pół szerokości i pół wysokości. Ruch w grze i kontrola prześwitów biorą je stamtąd. Zaczynają się i kończą przy miejscu postoju (płatek tarczy, pomost), nie w środku budynku, i na całej długości są wolne od brył. Prom Przystań Zero – Grot i Fok przecina dolną część tarczy `fortuna`: to samo światło, promy go nie rozsuwają.
 - Pas gracza w kanale zostaje wolny: ruch miasta trzyma |y| ≥ 1100 i schodzi nad taras dopiero przy celu.
 - Promy i jachty nie mieszają się: promy są na zachód od Zapadliska, jachty na wschód.
 
@@ -472,8 +473,10 @@ Każdy element ocenia się w grze, w dzień i w nocy, w ośmiu miejscach przelot
 
 ## Stan sprawdzenia
 
-- `python kontrola_ukladu.py` (bez Blendera) sprawdza kolejkę, park, podłogi i hologramy wobec 5 mln punktów brył miasta, gruntu, 170 tys. drzew, dziewięciu tras statków, Koła, mostu, Red, szybu okrętów i pasa gracza. Wynik: bez zastrzeżeń. Najciaśniej: 14 m od skrajni toru do liścia „Wachlarza”, 16 m do gondol Koła, 18 m między „Latającą Rybą” a pętlą.
-- Skrajnie toru szybkiego ruchu, pasów bocznych i strop tunelu: ta sama kontrola uruchomiona w Blenderze.
+- `python kontrola_ukladu.py` (bez Blendera) sprawdza kolejkę, park, podłogi i hologramy wobec 5 mln punktów brył miasta, gruntu, 151 tys. drzew (bez drzew parku), dziewięciu tras statków (także tras wobec budowli), dworca, utknięć składów, Koła, mostu, Red, szybu okrętów i pasa gracza. Wynik: bez zastrzeżeń. Najciaśniej: 14 m od skrajni toru do liścia „Wachlarza”, 18 m do gondol Koła, 17 m między „Latającą Rybą” a pętlą, 8,5 m od stępki do wody przy wyrzutni nad plażą. Odlewy budynków są z gotowych modeli zespołów z 23 grudnia.
+- Skrajnie toru szybkiego ruchu, pasów bocznych i strop tunelu: ta sama kontrola uruchomiona w Blenderze 24 grudnia. Wynik: wolne.
+- Niezależne przeliczenie 24 grudnia (`koncepcje/miasto-rozrywki-sprawdzenie/`, własny kod: trójkąty modeli co 2 m, energia i przeciążenia w trzech wagonach, lustra palmy, podłogi, trasy, widoczność). W ośmiu kadrach przelotu widać naraz od 2 do 21 składów, najmniej przy x 27 km. Od gondol do skrajni toru jest naprawdę 157 m; 18 m liczy się od całego pasa ich ruchu.
+- Znane różnice: przyziemia modeli „Meduzy”, „Łodzika”, „Wachlarza”, „Perły” oraz „Grotu i Foka” są dziś większe niż wewnętrzny obrys ich podłóg (pod modelem leży 24, 9, 4, 11 i 15% podłogi). Trzy stopy kolejki stoją na podłogach `manta`, `lodzik` i `wachlarz`. Obrazy w `atrakcje/calosc/` powstały przed tym przeliczeniem: szczyt palmy, wieże na falochronie i okolica opery różnią się od nich drobiazgami.
 - Kompozycję oceniono tą samą kamerą gry w dzień i w nocy (`atrakcje/calosc/`).
 - Nie sprawdzono: kosztu w grze, lotu Atlasem w Zapadlisku, lądowania na wodzie, granicy z osiedlami planu, układu nad Ziemią, wytrzymałości łuków kolejki.
 - Doki po stronie kosmosu zostają takie jak dziś, w żółci przemysłowej. Jaśniejsze malowanie kilku przęseł jako nabrzeży liniowców można dołożyć później.
@@ -483,6 +486,7 @@ Każdy element ocenia się w grze, w dzień i w nocy, w ośmiu miejscach przelot
 ```sh
 K=scripts/blender/tor21/koncepcje/miasto-rozrywki; B="/c/Program Files/Blender Foundation/Blender 5.2/blender.exe"
 python $K/kolejka.py;  python $K/park.py;  python $K/swiatla.py                    # raporty: jazda i przeciążenia, atrakcje, podłogi i hologramy
+python $K/pasazerowie.py                       # sylwetki pasażerów i przechodniów, raz po każdej ich zmianie
 python $K/kontrola_ukladu.py                   # prześwity kolejki, parku i świateł, pół minuty, bez Blendera
 python $K/rysunek.py 1.5 7.5 16                # kolejka i park na gotowych kadrach gry, bez Blendera
 python $K/podglad.py 1500 7500                 # kadry gry z mapy wysokości, kilkanaście sekund, bez Blendera

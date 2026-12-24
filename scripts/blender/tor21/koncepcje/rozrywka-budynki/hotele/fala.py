@@ -37,7 +37,7 @@ def geometria(teren='taras', odmiana=0, wysokosc=None):
         kr, z1 = H.warstwa(P, z, h, wysun=w * (1.12 if polka else 1.0), cof=cof, szklo=.64 if polka else .72, swiatlo=E.CIEPLA if polka else E.CICHA, lekka=wys, posadzka=E.TRAWA if i + 1 in ogrody else E.POSADZKA)
         if i + 1 < ile and i + 1 not in ogrody:                                         # ścianki tam, gdzie taras jest głęboki
             Pn = plan((i + 1.5) / ile); wn = fala_(i); f = lambda x, y: float(wn[int(np.argmin(np.hypot(P[:, 0] - x, P[:, 1] - y)))]) - 1.6; pr = 3.6 if wys else 1.6
-            H.scianki(Pn, z1, h * .72, lambda x, y: min(f(x, y), 5.5) if f(x, y) > pr else 0, (24.0 if Hh > 600 else 13.5) if wys else 9.0, True)
+            H.scianki(Pn, z1, h * .72, lambda x, y: min(f(x, y), 5.5) if f(x, y) > pr else 0, (38.0 if Hh > 600 else 13.5) if wys else 9.0, True)
         if i + 1 in ogrody:                                                         # ogród: drzewa na pierścieniu, zwisy przez krawędź
             Q = np.concatenate([plan(t, .88), (plan(t, .86) + np.roll(plan(t, .86), -1, 0)) / 2]); hh = g.uniform(6, 10.5, len(Q)); N.drzewa(Q[:, 0], Q[:, 1], np.full(len(Q), z1), hh * .42, hh, g, 'gesta', None, .15, 'oranzeria', .8)
             E.zwisy(np.concatenate([kr, kr[:1]])[::2], z1, (5, 12), 12, .6); H.zycie(H.pas(plan(t, .97), plan(t, .78)), z1 + .1, 14, i, .5)

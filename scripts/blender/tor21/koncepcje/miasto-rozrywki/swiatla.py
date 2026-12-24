@@ -39,7 +39,7 @@ PODLOGI = dict(
     perla=dict(tytul='Hotel „Perła”', r0=(222, 208), r1=335, pierscienie=3, sektory=40, skret=.0, cicha=True, opis='cichy perłowy wieniec, sam oddech'),
     zagiel=dict(tytul='Hotel „Grot i Fok”', r0=(120, 105), r1=205, pierscienie=2, sektory=28, skret=.0, cicha=True, opis='perłowy wieniec na wyspie szczytu, sam oddech'),
     grzywacz=dict(tytul='Opera „Grzywacz”', r0=(285, 215), r1=520, pierscienie=6, sektory=48, skret=.0, opis='rzędy fal biegną na brzeg pod podniebienie opery'),
-    kolo=dict(tytul='Koło Fortuny: korona zapory', luk=(9.0, 171.0), q=(1.016, 1.066), pas=6, dl=48.0, komorka=4.8, opis='świetlna promenada 6 km wokół Zapadliska: romby biegną po łuku jak żarówki wokół loterii'),
+    kolo=dict(tytul='Koło Fortuny: korona zapory', luk=(9.0, 171.0), q=(1.016, 1.066), pas=6, dl=48.0, komorka=4.8, opis='świetlna promenada 10 km wokół Zapadliska: romby biegną po łuku jak żarówki wokół loterii'),
     przystan=dict(tytul='Przystań Zero', r0=(268, 268), r1=412, pierscienie=4, sektory=40, skret=.0, poziom=39.4, opis='tarcza z dziesięcioma płatkami, płatek zapala się przed promem'),
     park=dict(tytul='Park „Wielka Rafa”', aleja=(26.0, 2), opis='aleja parku i plac wieży: wstęgi karuzeli, kometa biegnie za wielką kolejką'),
 )
@@ -118,7 +118,7 @@ def _wolne(n, x, g):
         for a, c, p in K.PERLY: zaj |= np.hypot(x - a, g - c) < p + 12
         return (aleja | (wieza < 136)) & ~zaj & (U.park_lad(x, g) > 26)
     ok = U.lad(x, g) > (U.piasek(x, g) + 6 if n not in ('zagiel',) else -1e3)
-    if n == 'kolo': cx, cg = next((a, b) for m, a, b, _, _ in U.JEDYNE if m == 'cien'); ok &= (np.hypot(x - cx, g - cg) > 150) & (g > 40) & (np.hypot(x - U.CZOLO_PNIA[0], g - U.CZOLO_PNIA[1]) > 190) & (np.hypot(x - U.WIR[0], g - U.WIR[1]) > 760); a, b = (np.array(U.punkt_zapadu(r, U.KURTYNA[0])) for r in (.99, 1.13)); ok &= U.kapsula(x, g, [a, b], U.KURTYNA[1] + 24) < 0
+    if n == 'kolo': cx, cg = next((a, b) for m, a, b, _, _ in U.JEDYNE if m == 'cien'); ok &= (x < 13322) & (np.hypot(x - cx, g - cg) > 150) & (g > 40) & (np.hypot(x - U.CZOLO_PNIA[0], g - U.CZOLO_PNIA[1]) > 190) & (np.hypot(x - U.WIR[0], g - U.WIR[1]) > 760); a, b = (np.array(U.punkt_zapadu(r, U.KURTYNA[0])) for r in (.99, 1.13)); ok &= U.kapsula(x, g, [a, b], U.KURTYNA[1] + 24) < 0
     if n == 'wir': xm, gm, _ = _miejsce('meduza'); ok &= (g > 26) & (x > 13330) & (np.hypot(x - xm, g - gm) > PODLOGI['meduza']['r1'] * 1.055) & ((np.abs(x - U.WIR[0]) > 96) | (g < U.WIR[1] + 300))      # przedpole z podjazdem i fontannami zostaje
     if n in ('meduza', 'grzywacz', 'wachlarz'): ok &= g > 26
     return ok

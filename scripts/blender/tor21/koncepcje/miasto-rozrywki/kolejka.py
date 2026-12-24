@@ -81,6 +81,9 @@ def s_zn(z): T = tor(); return float(T.sw[T.zn[z]])
 # ── Ruch: składy jadą jeden za drugim w równych odstępach czasu; na dworcu każdy stoi POSTOJ s przy jednym z czterech peronów ──
 SKLADOW, POSTOJ = 26, 90.0
 def czas_obiegu(): return tor().czas + POSTOJ
+def peron(t, nr=0):
+    """Tor na dworcu (0 … 3): kolejno według przyjazdów. Stały przydział „nr mod 4” zderzałby składy przy liczbie niepodzielnej przez 4: ten sam tor co 68 s, a postój trwa 90 s. Numer zmienia się w połowie okrążenia."""
+    ob = czas_obiegu(); return ((np.floor((np.asarray(t, float) + nr * ob / SKLADOW) / ob + .5) * SKLADOW).astype(int) - nr) % 4
 def polozenie(t, nr=0):
     """Droga s środka składu nr w chwili t [s] (okresowo). Postój liczy się na peronie 1."""
     T = tor(); ob = czas_obiegu(); u = (np.asarray(t, float) + nr * ob / SKLADOW) % ob; t0 = float(np.interp(s_zn('peron1'), T.s, T.t)); j = np.where(u < t0, u, np.where(u < t0 + POSTOJ, t0, u - POSTOJ)); return np.interp(j, np.append(T.t, T.czas), np.append(T.s, T.L))

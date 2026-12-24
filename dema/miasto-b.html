@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <base href="/">
+  <title>HULLFALL · Palma Nova — miasto rozrywki</title>
+  <link rel="icon" href="data:,">
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#04070b;color:#eef6fa;font:14px/1.45 system-ui,sans-serif;overflow:hidden}
+    canvas{display:block;width:100vw;height:100vh;cursor:grab;touch-action:none}
+    canvas:active{cursor:grabbing}
+    aside{position:fixed;left:16px;top:16px;padding:12px 14px;background:#07141fdd;border:1px solid #88b1c035;border-radius:6px;width:330px}
+    nav{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+    button{font:500 13px/1.25 system-ui;background:#1a2b38;color:#d4e4ee;cursor:pointer;border:1px solid transparent;border-radius:3px;padding:6px 9px}
+    button:hover{border-color:#9bd7d8}
+    button[aria-pressed=true]{color:#091d26;background:#87dad8}
+    output{color:#cadbe7;font:12px/1.7 monospace;display:block;white-space:pre-wrap}
+    #start{position:fixed;inset:0;display:grid;place-content:center;background:#050a12;font:14px monospace;white-space:pre-wrap;padding:10%}
+    [hidden],#start[hidden]{display:none}
+  </style>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <aside><nav id="kadry"></nav><nav id="opcje"></nav><output></output></aside>
+  <div id="start">Palma Nova…</div>
+  <script type="module" src="/dema/miasto-b.js"></script>
+</body>
+</html>

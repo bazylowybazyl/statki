@@ -19,6 +19,7 @@ import { wPorcie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { sektorWPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { otworyDna21, studniaNawy } from '../../game/ringStocznia/krawedziePrzerwy21.js';
 import { wczytajTabor21 } from './tabor21.js';
+import { PASAZE_B, przytnijGeometrie } from '../miastoB/pasazPrzyB.js';
 
 const PI = Math.PI;
 // ZASIĘG PRZĘSEŁ [sektory po każdej stronie oka]: żebra z dnem kanału, pasaż, kil, magistrala, hale i bramy G rysują
@@ -237,6 +238,22 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
     partie[nazwa+'-Rampa']={mesh,bufor,adresy,ile:0};
     siatki.push(mesh);
   }
+  // Przy mieście rozrywki pasaż zostaje przycięty: przód przy lagunie i odcinek za bastionem.
+  if (uklad.droga.orbita.miastoB) for (const [nazwa, wzor, plaszczyzny] of PASAZE_B) {
+    const w = przytnijGeometrie(partie[wzor].mesh.geometry, plaszczyzny), g = new THREE.InstancedBufferGeometry();
+    g.setIndex(w.index);
+    for (const k of ['position','normal','color']) g.setAttribute(k, w.attributes[k]);
+    const bufor = new THREE.InstancedBufferAttribute(new Float32Array(8 * 4), 4), adresy = new Uint32Array(8);
+    g.setAttribute('osadzenie', bufor);
+    g.boundingSphere = partie[wzor].mesh.geometry.boundingSphere;
+    g.instanceCount = 0;
+    const mesh = new THREE.Mesh(g, material);
+    mesh.name = 'RingStocznia:21:' + nazwa;
+    mesh.frustumCulled = false;
+    mesh.userData.adresyTN = adresy;
+    partie[nazwa] = { mesh, bufor, adresy, ile: 0 };
+    siatki.push(mesh);
+  }
   const ekrany=numeryBram21(material,uklad.droga.orbita);
   siatki.push(fracht.mesh, ...tabor.siatki, ...ekrany.siatki, ...miasto.siatki);
   const { orbita: o, pula, montaz } = uklad.droga;
@@ -258,7 +275,9 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
   });
   let x0 = 0, y0 = 0, aktywacja = -1;
   function dodaj(adres, typ, luk, bok = 0, z = 0, obrot = 0) {
-    if (!montaz.obecny(adres)) return;
+    if (montaz.obecny(adres)) postaw(adres, typ, luk, bok, z, obrot);
+  }
+  function postaw(adres, typ, luk, bok = 0, z = 0, obrot = 0) {
     const p = partie[typ], a = o.kat - luk / o.r;
     if (p.ile >= p.bufor.count) throw new Error('Za mała pula ' + typ);
     p.adresy[p.ile] = adres;
@@ -312,7 +331,10 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
           const model = prog ? 'PasDna' : od <= 1 ? 'Pylon' : od <= 3 ? 'Pylon-M' : 'Pylon-LOD';
           const nr = podstawa + pola.zebra + b + 1;
           if (!prog) wyposaz(nr, i * 2 + (b + 1) / 2, od, t, wlot, Math.abs(t-o.przeladunek) > 946);
-          if (rampy && (rampy.some((q) => t > q.od - o.krok/4 && t < q.do + o.krok/4) || studniaNawy(i))) {
+          const nadOtworem = rampy && (rampy.some((q) => t > q.od - o.krok/4 && t < q.do + o.krok/4) || studniaNawy(i));
+          // Ujście Zapadliska (miasto rozrywki): żebra od strony miasta nie ma, zostaje z niego płyta dna kanału, chyba że jest tam zjazd toru.
+          if (!nadOtworem && o.miastoB?.bezMiejsca(nr+1)) postaw(nr+1,'PasDna',t);
+          if (nadOtworem) {
             dodaj(nr, (wlot && od<=3 ? 'Pylon-M' : model)+'-Rampa', t, 0, 0, PI);
             dodaj(nr+1, model+'-Rampa', t);
             continue;
@@ -321,6 +343,8 @@ export async function wczytajPrzesla21(uklad, slonce, bufor = null, pokaz = null
           dodaj(nr+1, Math.abs(t-o.przeladunek) > 946 ? model : 'PasDna', t);
         }
         if (!wPorcie21(o,s,0)) dodaj(podstawa + pola.pasaz, od <= 1 ? 'Pasaz' : 'Pasaz-LOD', s);
+        const przyciety = o.miastoB?.pasaz(i);
+        if (przyciety) postaw(podstawa + pola.pasaz, przyciety + (od <= 1 ? '' : '-LOD'), s);
       }
       const dok = Math.abs(s) < 9460 || Math.abs(s - o.porty.H02) < 8300 ||
         Math.abs(s - o.porty.M03) < 8300 || Math.abs(s - o.porty.P04) < 8300;

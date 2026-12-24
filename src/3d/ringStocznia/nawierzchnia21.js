@@ -419,7 +419,7 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
     }
     return m;
   }
-  const stalaT=Float32Array.from(profil,a=>a.t ?? 0), stalaK=Float32Array.from(profil,a=>a.k), stalaW=Float32Array.from(profil,a=>a.w);
+  const gruntT=Float32Array.from(profil,a=>a.t ?? NaN), stalaT=Float32Array.from(profil,a=>a.t ?? 0), stalaK=Float32Array.from(profil,a=>a.k), stalaW=Float32Array.from(profil,a=>a.w);
   // PRZEPISANIE W PORCJACH: `zacznij` ustala wiersze, `krok(n)` przepisuje kolejnych n i zwraca true po ostatnim
   // (wtedy dopiero zmienia się zakres rysowania, położenie siatki i idzie wysyłka na kartę — w trakcie karta rysuje
   // poprzedni stan). `ustaw` robi to samo naraz. Porcje woła przebudowa miasta (`metropolia21.js: przebudowa`).
@@ -463,6 +463,8 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
       // Odkryty tor zamiast miasta. Krawędzie mają własne wiersze, więc żaden pas nie leży po obu stronach.
       if (o.przerwa && sektorWPrzerwie21(o,sektor+Math.floor((wRel[j-1]+wRel[j])*.5))) continue;
       const port=wPorcie21(o,(sektor+(wRel[j-1]+wRel[j])*.5)*o.krok,0);
+      // Dalej niż 177 sektorów miasto rozrywki jest schowane, więc wraca tam cała dawna płyta.
+      const dziury=o.miastoB && Math.abs(wRel[j])<=177 ? o.miastoB.pasPlyty(wKlucz[j-1],wKlucz[j],(sektor+wRel[j-1])*o.krok,(sektor+wRel[j])*o.krok,gruntT) : null;
       for (const e of etapy) {
         if (port && e.front) continue;
         if (e.nr!==undefined) {
@@ -472,6 +474,8 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
         }
         for (let k=0;k<e.n;++k) {
           const l=(j-1)*kolumn+e.i+k, r=l+kolumn;
+          // Palma Nova: płat płyty tarasu pod nowym gruntem i nad Zapadliskiem.
+          if (dziury!==null && dziury[e.i+k]===1) continue;
           IX[ix++]=l; IX[ix++]=l+1; IX[ix++]=r;
           IX[ix++]=r; IX[ix++]=l+1; IX[ix++]=r+1;
         }

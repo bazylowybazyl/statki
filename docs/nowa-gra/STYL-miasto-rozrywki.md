@@ -78,7 +78,7 @@ Tkanina (`TKANINA`, 5 barw) na markizach i parasolach daje ciepłe kropki w dzie
 | kolejki parku | każda swoja: jasne drewno, fiolet, błękit, turkus |
 
 - Akcent na elewacji leży w zagłębieniu (wnęka, spód, wnętrze) i zajmuje najwyżej 3% powierzchni bryły. Studio to mierzy. Kolor na wielką skalę niesie podłoga i hologram, nie ściana.
-- **Trzy strefy.** *Scena*, czyli pełne widowisko, jest przy kanale: „Manta” i „Łodzik”, Koło z promenadą i Przystanią Zero, „Wir” z „Meduzą”, park, „Wachlarz” z operą. *Półcień*: hotele, palma, marina, atole — ciepła biel i turkus wody, podłoga tylko cicha, bez hologramów. *Cisza*: wzgórza, Złoty Brzeg za operą, obie Redy, ściana miasta — nic nowego nie świeci. Między scenami zostaje co najmniej 150 m wody, piasku albo ogrodu.
+- **Trzy strefy.** *Scena*, czyli pełne widowisko, jest przy kanale: „Manta” i „Łodzik”, Koło z promenadą i Przystanią Zero, „Wir” z „Meduzą”, park, „Wachlarz” z operą. *Półcień*: hotele, palma, marina, atole — ciepła biel i turkus wody, podłoga tylko cicha, bez hologramów. *Cisza*: wzgórza, Złoty Brzeg za operą, obie Redy, ściana miasta — nic nowego nie świeci. Między scenami zostaje co najmniej 150 m wody, piasku albo ogrodu; wyjątkiem jest bastion, przy którym promenada Koła dochodzi do podłogi „Wiru”, żeby nie wróciła tam pusta trawa.
 - **Jeden zegar miasta.** Wszystko, co się rusza, bije w takt 2 s; nic nie miga częściej, bez stroboskopu. Zapowiedź albo reklamę gra naraz jedna scena, a sztafeta idzie wzdłuż kanału z prędkością okrętu, więc gracz leci razem z nią.
 - Baseny, płytka laguna i wodospady palmy świecą także nocą.
 - W dzień ten sam budynek trzyma się na cieniu pod okapami. Oceniaj oba obrazy.
@@ -93,7 +93,7 @@ Tkanina (`TKANINA`, 5 barw) na markizach i parasolach daje ciepłe kropki w dzie
 
 - To jeden ogromny ekran: obraz płynie przez całą podłogę (ruletka i wstęgi, łuski, spirala, kręgi, szewrony, romby). Pola 24–60 m mają własną jasność i co takt kilka z nich błyska: stąd parkiet z dyskoteki.
 - Z bliska to szkło: płyty 3 m nad diodami, między polami mosiężna listwa 0,8 m. Posadzka jest gładka, można po niej chodzić; palmy stoją na jej brzegu i na jednym pierścieniu w środku.
-- W dzień podłoga też jest ekranem. Szkło jest ciemne i przydymione, z obrazem w masie, a diody świecą o jedną czwartą mocniej niż nocą, bo mierzą się z bielą w Słońcu. Jasne szkło w pełnym słońcu bieleje i ekran znika. Nocą najjaśniejsze miejsce ma 2,4 wobec ok. 5 dla linii gestu, więc budynek zostaje najjaśniejszy.
+- W dzień podłoga też jest ekranem. Szkło jest ciemne i przydymione, z obrazem w masie, a diody świecą o jedną dziesiątą mocniej niż nocą, bo mierzą się z bielą w Słońcu. Jasne szkło w pełnym słońcu bieleje i ekran znika. Nocą najjaśniejsze miejsce ma 2,4 wobec ok. 5 dla linii gestu, więc budynek zostaje najjaśniejszy.
 - Barwy: dwie z funkcji budynku i biel albo złoto. Hotele mają podłogę cichą: sam oddech ciepłej bieli. Jaśniej niż w połowie skali świeci najwyżej trzy czwarte podłogi.
 - Podłoga „Łodzika” leży 3 m pod lustrem laguny, bez listew; woda rozmywa brzegi pól i ciągnie barwy ku turkusowi.
 - Alarm: wszystkie podłogi przechodzą w spokojny bursztyn ze strzałkami od budynku do wyjść.

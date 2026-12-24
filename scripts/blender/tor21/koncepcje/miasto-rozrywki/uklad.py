@@ -160,7 +160,7 @@ def opisz(u, v):
     j = (W < 0).sum(0); p, q = np.clip(j - 1, 0, 7), np.clip(j, 0, 7); ta, tb = wez(T, p), wez(T, q); da = np.maximum(np.abs(wez(W, p)) - wez(R, p) - 8, 0); g = od_grani(u, a); db = np.where(j < 8, np.maximum(np.abs(wez(W, q)) - wez(R, q) - 8, 0), np.maximum(g, 0)); f = da / np.maximum(da + db, 1)
     tz = np.where(j < 8, ta * (1 - f) + tb * f, ta) - LUK_PROGU * (da + db) / 2400 * 4 * f * (1 - f) * (j < 8); pole = np.where(j > 0, j * (1 - np.clip(tz / SPAD, 0, 1) ** WYGIECIE) + .5, .5)
     # Za ostatnią parą liści woda schodzi progami także od grani ku bokom: turkusowe tarasy wokół szczytu.
-    r = np.hypot(u - U_SZCZYT, a) + 1; zas = 440 - 120 * gladko(.05, .85, (u - U_SZCZYT) / r); gz = np.maximum(g, 0); x = gz / np.minimum(np.maximum(da + gz, 1) * .92, zas) * (1 + .75 * (fbm(u / 210 + 5, a / 210, 2, 31) - .5) * gladko(0, 60, gz)); gr = 8.9 * np.clip(1 - x, 0, 1) ** 1.45; pole = np.where(j == 8, np.maximum(pole, np.where(u > 700, gr, -9)), pole); woda = np.clip(np.floor(pole), 0, 8).astype(int)
+    r = np.hypot(u - U_SZCZYT, a) + 1; zas = 440 - 120 * gladko(.05, .85, (u - U_SZCZYT) / r); gz = np.maximum(g, 0); x = gz / np.minimum(np.maximum(da + gz, 1) * .92, zas) * (1 + .75 * (fbm(u / 210 + 5, a / 210, 2, 31) - .5) * gladko(0, 60, gz)); gr = 9.9 * np.clip(1 - x, 0, 1) ** 1.45; pole = np.where(j == 8, np.maximum(pole, np.where(u > 700, gr, -9)), pole); woda = np.clip(np.floor(pole), 0, 8).astype(int)
     na, na_p = d_l > 0, g < 0; tl = poziom_zatoki(ii + 1, t); tp = poziom_pnia(u); wie = np.where(na, np.maximum(tl, np.where(na_p, tp, 0)), np.where(na_p, np.maximum(tp, woda), woda))
     return dict(brzeg=np.maximum(d_l, -g) + PLAZA, lisc=np.where(na & ~(na_p & (tp >= tl)), ii, -1), krawedz=d_l, bok=bok, droga=dr, t=t, pole=pole, woda=woda, j=j, wierzch=wie, plaza=~na & ~na_p, grani=-g)
 
@@ -268,9 +268,9 @@ def _luk(A, C, lu, n=300): t = np.linspace(0, 1, n)[:, None]; A, C = np.array(A,
 def _lamana(L, n=300): L = np.array(L, float); d = np.concatenate([[0], np.linalg.norm(np.diff(L, axis=0), axis=1).cumsum()]); q = np.linspace(0, d[-1], n); return np.stack([np.interp(q, d, L[:, i]) for i in range(3)], 1)
 def trasy():
     """[(nazwa, punkty (n × 3: x, g, h), pół szerokości, pół wysokości korytarza)]. Tą samą drogą jadą sznury promów w zycie.py."""
-    px, pg = PRZYSTAN; mx, mg = 3350., 160.; P_, J = (45., 40.), (90., 95.)
-    return [('prom Przystań Zero – Manta', _luk((px, pg, 120), (mx + 500, mg - 200, 140), 210), *P_), ('prom Manta – Perła', _lamana([(3350, 640, 118), (3760, 690, 170), (4060, 960, 262), (4300, 1500, 330), (5100, 2560, 370), (6100, 3350, 120)]), *P_), ('prom Perła – pień', _luk((*PERLA, 160), (*osiowo(-3900, 60), 190), 380), *P_),
-            ('prom Przystań Zero – Grot i Fok', _luk((px, pg, 170), (*osiowo(2300, 0), 900), 260), *P_), ('prom Przystań Zero – Marina Zero', _luk((px + 300, pg - 500, 220), (22250, 500, 140), 520), *P_),
+    px, pg = PRZYSTAN; mx, mg = 3350., 160.; P_, J = (45., 40.), (90., 95.); st = lambda i: (px + 344 * math.cos(math.tau * i / 10 + .3), pg + 344 * math.sin(math.tau * i / 10 + .3))      # promy ruszają z płatka tarczy, nie ze środka kopuły
+    return [('prom Przystań Zero – Manta', _luk((*st(4), 120), (mx + 500, mg - 200, 140), 210), *P_), ('prom Manta – Perła', _lamana([(3350, 640, 118), (3760, 690, 170), (4060, 960, 262), (4300, 1500, 330), (5100, 2560, 370), (5800, 3115, 120)]), *P_), ('prom Perła – pień', _luk((6520, 3340, 160), (*osiowo(-3620, 0), 190), 380), *P_),
+            ('prom Przystań Zero – Grot i Fok', _luk((*st(1), 230), (*osiowo(2300, 0), 900), 260), *P_), ('prom Przystań Zero – Marina Zero', _luk((px + 300, pg - 500, 220), (22250, 500, 140), 620), *P_),
             ('jachty kanał – marina', _lamana([(14200, -1300, 265), (20000, -1100, 265), (21500, -300, 265), (21800, 700, 240)]), *J), ('jachty marina – palma', _lamana([(21900, 2650, 250), (20300, 3250, 265), (18540, 3660, 265), (17500, 4300, 240)]), *J), ('jachty marina – Reda Wschodnia', _lamana([(23200, 2650, 250), (26000, 2500, 265), (28400, 3400, 200)]), *J),
             ('liniowce kanał – Manta', _lamana([(30600, -1700, 470), (9000, -1250, 470), (4600, -900, 400), (3550, -330, 200)]), 70., 110.)]
 

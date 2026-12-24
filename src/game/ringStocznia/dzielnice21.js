@@ -81,6 +81,8 @@ export function przekrojMiasta21(wynik, ugiecie, t, h = 0) {
 // W przerwie na tor szybkiego ruchu nie ma miasta na żadnej głębokości.
 export function wPorcie21(o, luk, t, r = 0) {
   if (o.przerwa && wPrzerwie21(o, luk, r)) return true;
+  // Miasto rozrywki (`src/game/miastoB/wyciecia21.js`) zastępuje swój kawałek planu, a przy t ≤ 0 pas pasażu przy kanale.
+  if (o.miastoB && o.miastoB.usuwa(luk, t, r)) return true;
   if (t-r >= P.zaplecze) return false;
   const i = pol(luk / o.obwod) * o.liczba;
   const zapas = r / o.krok;

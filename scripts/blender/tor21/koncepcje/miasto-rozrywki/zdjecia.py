@@ -24,12 +24,13 @@ for q in ast.parse(zr).body:                                                 # t
 def noc():
     """Cień planety: Słońce gaśnie, niebo przygasa, zostają lampy miasta, laguna podświetlona od dna i poświata planety."""
     for o in list(baza._kolekcja('Kosmos').objects):
-        if o.type == 'LIGHT': o.data.energy *= .030 if o.name == 'Wypełnienie' else 0.0; o.data.color = (.62, .78, 1.0)
+        if o.type == 'LIGHT': o.data.energy *= .045 if o.name == 'Wypełnienie' else 0.0; o.data.color = (.62, .78, 1.0)
     t = bpy.context.scene.world.node_tree; bg = next(q for q in t.nodes if q.type == 'BACKGROUND'); lp, mx = t.nodes.new('ShaderNodeLightPath'), t.nodes.new('ShaderNodeMix'); mx.inputs[2].default_value, mx.inputs[3].default_value = .30, 1.0; t.links.new(lp.outputs['Is Camera Ray'], mx.inputs[0]); t.links.new(mx.outputs[0], bg.inputs['Strength'])
-    import planeta; planeta.ustaw_slonce((.985, -.075, .16)); m = bpy.data.materials.get('PN · grunt i woda')
-    if m: m.node_tree.nodes['Noc'].outputs[0].default_value = 1.0
-    m = bpy.data.materials.get('PN · próg wody')
-    if m and 'Noc' in m.node_tree.nodes: m.node_tree.nodes['Noc'].outputs[0].default_value = 1.0
+    import planeta; planeta.ustaw_slonce((.985, -.075, .16))
+    for m in bpy.data.materials:
+        for n in m.node_tree.nodes if m.node_tree else ():
+            if n.name.startswith('Noc'): n.outputs[0].default_value = 1.0                                                   # laguna, wodospady palmy, lampy na plażach
+            if m.name.startswith('Przyroda') and n.type == 'EMISSION' and not n.inputs[0].links and abs(n.inputs[0].default_value[2] - .285) < .01: n.inputs[0].default_value = (.010, .016, .026, 1.0)      # mgiełka nad wzgórzami nie świeci bez Słońca
     import bryly_swiatel; bryly_swiatel.NOC = True; bryly_swiatel.ustaw_moc()
 
 

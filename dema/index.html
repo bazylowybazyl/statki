@@ -116,6 +116,7 @@ const GROUPS = [
     ['render-worker-proto.html', 'Render w workerze — prototyp RW-02'],
   ]],
   ['Ringi, porty i budowle', [
+    ['miasto-b.html', 'Palma Nova — miasto rozrywki na ringu Terra Novy bez gry: przelot, widoki, dzień i noc'],
     ['terra-nova.html', 'Aurelia — cywilny ring Terra Novy. Forum, autostrada i nabrzeże w dzień i noc.'],
     ['stocznia-ringu.html', 'Port przy ringu z drogą i stocznią — prototyp kompleksu: wjazd K-7, droga między rzędami doków, suchy dok floty, stocznia: doki refitu i zamknięta ulica z kratownicą wokół trójkątnego suchego doku (Ziemia) albo linie taśmowe (Jowisz); lot Atlasem'],
     ['ring-dzielnica.html', 'Ring Ziemi — wszystkie dzielnice obok siebie na jednym łuku: port ze stocznią, fabryki, huta, elektronika, zbrojownia, składy, dworzec (jedna osobno: ?d=huta…); droga z kratownicą, zatoki ciężarówek, przystanki kolei; lot Atlasem'],
@@ -199,7 +200,7 @@ for (const [title, demos] of GROUPS) {
     a.href = new URL(file.split('/').map(encodeURIComponent).join('/'), base).href;
     a.dataset.q = (name + ' ' + file).toLowerCase();
     const gpu = /webgpu/i.test(file) || file === 'halo_ring_demo.html' || file === 'kontenery.html' || file === 'mapa-gwiezdna.html' || file === 'przejscia-strefy.html'
-      || file === 'autostrada.html' || file === 'stocznia-ringu.html' || file === 'ring-dzielnica.html' || file === 'terra-nova.html';
+      || file === 'autostrada.html' || file === 'stocznia-ringu.html' || file === 'ring-dzielnica.html' || file === 'miasto-b.html' || file === 'terra-nova.html';
     a.innerHTML = `<div class="name"></div><div class="file"></div>`;
     a.firstChild.textContent = name;
     if (gpu) a.firstChild.insertAdjacentHTML('beforeend', '<span class="tag">WebGPU</span>');

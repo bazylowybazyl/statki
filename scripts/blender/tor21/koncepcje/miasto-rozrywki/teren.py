@@ -76,7 +76,7 @@ def material():
     em = g.vec(1.0, .58, .23) * (linia * g.mix(.30, 1.2, g.smooth(500, 1800, oko)) + lampy * prom * g.step(0.0, lad_) * (1 - zap) * g.mix(.12, .9, g.smooth(500, 1800, oko))) + g.vec(1.0, .62, .27) * (dysk * siat * p1 * 1.3 + siat * p1 * .05) * zap + g.vec(1.0, .42, .12) * (dysk * siat * p2 * 1.6 + siat * p2 * .10) * zap + neon * ((dysk * 1.7 + siat * .16) * p3 * zap)
     # Nocą plaże i bulwary stoją w ciepłych kręgach lamp, ogrody w rzadszych i słabszych.
     kr = lambda o: g.pow(g.max(1 - g.sqrt(g.pow((g.fract(p.x / o + .5) - .5) * o, 2.0) + g.pow((g.fract(p.y / o + .5) - .5) * o, 2.0)) / (o * .62), 0.0), 2.0); brz = g.step(lad_, pias + 24)
-    em = em + kol * g.vec(1.0, .68, .38) * (_noc(g) * g.step(0.0, lad_) * (1 - zap) * g.step(hz, 40.0) * (kr(44.0) * brz * 1.15 + kr(82.0) * (1 - brz) * .55 + brz * .05))
+    em = em + kol * g.vec(1.0, .68, .38) * (_noc(g) * g.step(0.0, lad_) * (1 - zap) * g.step(hz, 40.0) * (kr(44.0) * brz * 1.0 + kr(82.0) * (1 - brz) * .55 + brz * .05))
     em = em * (1 - g.step(lad_, 0.0) * (1 - zap)) + woda * (g.step(lad_, 0.0) * (1 - zap) * (.05 + bas * .06)) + woda * (_noc(g) * g.step(lad_, 0.0) * (1 - zap) * (.10 + (1 - g.smooth(20, 420, dd)) * .55 + bas * .35))
     mokre = g.max(g.step(lad_, 0.0) * (1 - zap), dno * zap); mz = zap * p3 * g.smooth(.40, .60, n2); fala = (g.szum(p, 1 / 17, 3, .55) * .8 * (1 - g.smooth(1500, 7000, oko)) + g.szum(p, 1 / 70, 2, .5) * 1.0) * mokre
     M.zakoncz(m, g, kol, em, g.mix(g.mix(.86, .22, mz), g.mix(.10, .22, g.smooth(3000, 15000, oko)), mokre * (1 - pian)), 0.0, g.mix(g.mix(.2, .5, mz), g.mix(.34, .60, dno * zap), mokre))

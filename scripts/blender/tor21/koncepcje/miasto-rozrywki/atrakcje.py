@@ -57,7 +57,7 @@ def ruch(t, t_parku=12.0, t_swiatel=3.0, fotel=False, hologramy=None, tryby=None
     import bpy
     import bryly_kolejki as BK, bryly_parku as BP, bryly_swiatel as BS, zapadlisko, przyroda as P
     for o in [o for o in bpy.data.objects if o.name.startswith(RUCH)]: me = o.data; bpy.data.objects.remove(o); (bpy.data.meshes.remove(me) if me.users == 0 else None)
-    s, S = BK.skladow_w_ruchu(t, 1, 0); obiekt(s, RUCH + 'składy'); obiekt(BK.wnetrza_bliskie(float(S[0]), 0), RUCH + 'wnętrza', .003); obsadz(BK.wagony(float(S[0]), 0), 1 if fotel else 0); obiekt(BK.belka_kolejki(S), RUCH + 'belka'); obiekt(BK.tor_w_tunelu(S), RUCH + 'belka w tunelu')
+    s, S = BK.skladow_w_ruchu(t, 1, 0); obiekt(s, RUCH + 'składy'); pe = int(BK.F.peron(t, 0)); obiekt(BK.wnetrza_bliskie(float(S[0]), pe), RUCH + 'wnętrza', .003); obsadz(BK.wagony(float(S[0]), pe), 1 if fotel else 0); obiekt(BK.belka_kolejki(S), RUCH + 'belka'); obiekt(BK.tor_w_tunelu(S), RUCH + 'belka w tunelu')
     for n, b in BP.ruchome(t_parku, True): obiekt(b, RUCH + 'park · ' + n)
     L = F.tor().L; pl, st = F.s_zn('plusk'), F.s_zn('peron0') + L                                 # skład na wodzie ciągnie za sobą dwa pióropusze
     for q in S:

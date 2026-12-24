@@ -71,12 +71,12 @@ def tarasy(D, ziarno):
             if len(q): E.lezaki(np.column_stack([q[:, :2], np.full(len(q), z1)]), 1.57); E.parasole(np.column_stack([q[::2, :2], np.full(len(q[::2]), z1)]), 2.4, 2.6, (0, 2), i)
             for a0, a1 in ((-14, 44), (136, 170)):
                 og = H.pas(D.luk(z, a0, a1, 6, w - 1.6), D.luk(z, a0, a1, 6, -3.0)); E.ogrod(og, z1, ziarno * 7 + i + int(a0), 8.0, (6, 12)); E.zwisy(D.luk(z, a0, a1, 6, w), z1, (6, 14), 13, .8)
-            H.zycie(H.pas(D.luk(z, 46, 134, 8, w - 2), D.luk(z + h, 46, 134, 8, 3.8)), z1, 22, ziarno + i, .4)
+            H.zycie(H.pas(D.luk(z, 46, 134, 8, w - 2), D.luk(z + h, 46, 134, 8, 3.8)), z1, 12, ziarno + i, .4)
         else:                                                                    # zwykły taras: ścianki pokojów, wanny, ludzie
-            for a0, a1 in odcinki(i, True): H.scianki(D.luk(z + h, a0, a1, ile(a0, a1)), z1, h * .56, 3.4, 9.0)
+            for a0, a1 in odcinki(i, True): H.scianki(D.luk(z + h, a0, a1, ile(a0, a1)), z1, h * .56, 3.4, 10.0)
             th = g.uniform(0, 160, 3); th = th[wolne(i, th)]
             for c in D.punkt(z, th, 1.6): H.wanna(*c, z1, 2.0, 6)
-            th = g.uniform(-10, 170, 7); th = th[wolne(i, th)]; E.ludzie(np.column_stack([D.punkt(z, th, 2.6), np.full(len(th), z1)]), ziarno + i)
+            th = g.uniform(-10, 170, 4); th = th[wolne(i, th)]; E.ludzie(np.column_stack([D.punkt(z, th, 2.6), np.full(len(th), z1)]), ziarno + i)
             if i % 5 == 1: th = np.arange(8, 170, 23.0); th = th[wolne(i, th)]; E.palma_w_donicy(np.column_stack([D.punkt(z, th, 2.4), np.full(len(th), z1)]), (5, 8), i, 1.2)
     # szczyt dłoni: pokład, basen na krawędzi, pawilon, palmy
     z = n * h; top = D.punkt(z - h * .5, np.arange(0, 360, 15), 3.0); top = top if D.s > 0 else top[::-1]; E.pokrywa(top, z + .05, E.DREWNO); bas = H.pas(D.luk(z - h * .5, 40, 140, 8, 2.2), D.luk(z - h * .5, 40, 140, 8, -14)); E.basen(bas, z + .05, 1.2, przelew=(0, 1))
@@ -114,23 +114,28 @@ def dolina(DA, DB, cof, teren):
     E.czworokaty([[(xs - 50, yb - 26, z + .1), (xs + 50, yb - 26, z + .1), (xs + 50, yb - 5, z + .1), (xs - 50, yb - 5, z + .1)]], E.POSADZKA, (0, 0, 1)); E.lampion((xs, yb - 15, z + 13), 2.6); H.zycie(np.array([(xs - 44, yb - 24), (xs + 44, yb - 24), (xs + 44, yb - 7), (xs - 44, yb - 7)]), z + .15, 40, 5, .5)
     q = np.array([(x, yb - 2.5) for x in np.linspace(xa + 20, xb - 20, 12)]); E.lezaki(np.column_stack([q, np.full(12, z + .1)]), 1.57); E.parasole(np.column_stack([q[::3], np.full(4, z + .1)]), 2.6, 2.7, (0, 2), 3); E.palma_w_donicy([(x, yb - 27, z) for x in (xa + 8, xa + 24, xb - 24, xb - 8)], (8, 12), 5, 1.6)
     # progi: woda schodzi doliną ku wejściu strugami, baseny progów są ciemne i coraz szersze
-    ile = 9; dz = (Z_MOSTKA - 22) / ile; y0 = yb + 20; dy = (168 - y0) / ile; g = E.los(31); SZ = (22, 30, 27, 38, 34, 46, 42, 56, 60)
-    H.kurtyna(xa * .5 + 5, xb * .5 - 5, y0 + .4, z + .5, z - dz + .4, g, 6.0, .86)
+    # Każdy próg to nieregularna misa w mokrej skale, przesunięta raz w lewo, raz w prawo; woda przelewa się przez cały jej przód.
+    ile = 9; dz = (Z_MOSTKA - 22) / ile; y0 = yb + 20; dy = (168 - y0) / ile; g = E.los(31); SZ = (20, 27, 25, 34, 31, 42, 39, 52, 58); CX = (-5, 7, -9, 8, -10, 6, -9, 5, 0)
+    H.kurtyna_luk(np.array([(xb * .5 - 5, yb + 22.4), (xa * .5 + 5, yb + 22.4)]), z + .5, z - dz + .4, g, 3.6, 4.5)
     for k in range(1, ile + 1):
-        zk = Z_MOSTKA - dz * k; yk = y0 + dy * k; w = SZ[k - 1]; cx = 8 * math.sin(k * 1.3); ost = k == ile
-        N.pudlo(cx - w - 16, cx + w + 16, yk - dy - 26, yk, zk - dz - 4, zk, E.KAMIEN, 'd'); E.profil(np.array([(cx - w - 16, yk - dy), (cx - w - 16, yk), (cx + w + 16, yk), (cx + w + 16, yk - dy)])[::-1], [(0, zk - 1.5, E.CICHA), (.6, zk - 1.0, E.BIEL), (.6, zk + .9, E.BIEL), (0, zk + .9, None)], False)
-        E.czworokaty([[(cx - w, yk - dy - 2, zk + .4), (cx + w, yk - dy - 2, zk + .4), (cx + w, yk - 4.5, zk + .4), (cx - w, yk - 4.5, zk + .4)]], E.BASEN_C, (0, 0, 1)); E.czworokaty([[(cx - w, yk - 4.5, zk + .4), (cx + w, yk - 4.5, zk + .4), (cx + w, yk - .2, zk + .4), (cx - w, yk - .2, zk + .4)]], E.BASEN, (0, 0, 1))
-        for x0, x1 in (((-w, -27), (27, w)) if ost else ((-w, w),)): H.kurtyna(cx * (not ost) + x0, cx * (not ost) + x1, yk + .25, zk + .45, .2 if ost else zk - dz + .4, g, 6.5, .8)
-        for sgn in (1, -1):                                                      # ogrody na brzegach progów
-            x = cx + sgn * (w + 8.5) + g.uniform(-3, 3, 3); y = yk - g.uniform(3, dy, 3); hh = g.uniform(6, 12, 3); N.drzewa(x, y, np.full(3, zk), hh * .42, hh, g, 'gesta', None, .2, 'oranzeria', .8)
-        E.ludzie([(cx + sgn * (w + 5), yk - 2.5 - q, zk) for sgn in (1, -1) for q in (0, 4.5)], k)
+        zk = Z_MOSTKA - dz * k; yk = y0 + dy * k; w = SZ[k - 1]; cx = CX[k - 1]; ost = k == ile; c = np.array((cx, yk - (dy + 24) / 2)); S = E.faluj(E.elipsa(w + 13, (dy + 24) / 2 + 1, 26, *c, 2.7), 1.9, 5, k * 1.7)
+        zn = zk - dz - 4; E.profil(S, [(1.5, zn, H.SKALA), (2.4, zk - dz * .62, H.SKALA_J), (.2, zk - dz * .55, H.SKALA), (1.2, zk - dz * .12, H.SKALA_J), (-.4, zk + .9, H.SKALA_J), (-2.2, zk + .9, None)], True, 12)
+        E.pokrywa(E.odsun(S, -2.2, True), zk + .9 - 1.2, H.SKALA); M_ = c + (S - c) * (w / (w + 13), .985); q = E.odsun(M_, -4.0, True); R.siec(np.stack([E.pion(M_, zk + .75), E.pion(q, zk + .75)], 1), K(E.BASEN), zu=True, kat=5); E.pokrywa(q, zk + .75, E.BASEN_C)
+        i = np.nonzero((S[:, 1] > c[1] + (dy + 24) * .22) & (np.abs(S[:, 0] - cx) < w * .95))[0]; i = np.sort(i); P = E.odsun(S, .2, True)[i]; P = P[np.argsort(-P[:, 0])]
+        if ost: P1, P2 = P[P[:, 0] > 27], P[P[:, 0] < -27]
+        for q_ in ((P1, P2) if ost else (P,)):
+            if len(q_) > 1: H.kurtyna_luk(q_, zk + .9, .2 if ost else zk - dz + .8, g, 3.6, 3.2)
+        for sgn in (1, -1):                                                      # głazy i zieleń na brzegach mis
+            for _ in range(2): x, y, r = cx + sgn * (w + g.uniform(3, 14)), c[1] + g.uniform(-.2, .5) * dy, g.uniform(2.2, 4.6); N.obrotowa(x, y, [(zk - 2.5, r * 1.1, H.SKALA_J), (zk + r * .35, r, H.SKALA_J), (zk + r * .85, r * .45, H.SKALA), (zk + r * .95, 0.0, None)], 6)
+            x = cx + sgn * (w + 9) + g.uniform(-4, 5, 4); y = c[1] + g.uniform(-.55, .5, 4) * (dy + 20); hh = g.uniform(5, 12, 4); N.drzewa(x, y, np.full(4, zk), hh * .42, hh, g, 'gesta', None, .2, 'oranzeria', .8)
+        E.ludzie([(cx + sgn * (w + 4), yk - 3.5 - q, zk + .6) for sgn in (1, -1) for q in (0, 4.5)], k)
     # wejście między strugami, stawy, schody do wody
     E.wejscie(0, 170, 0, 90, 46, 22, 34, jezyk=0)
     for sgn in (1, -1):
         st = E.faluj(E.elipsa(42, 19, 18, sgn * 74, 199, 2.3, sgn * -.22), 2.5, 3, .5); E.basen(st, .1, 1.5, m=E.BASEN_C, przelew=None); E.palma_w_donicy([(sgn * 27, y, 0) for y in (182, 196, 210, 224)], (9, 13), 3, 1.6)
         A = E.elipsa(92, 44, 30, sgn * 268, 232, 2.3, sgn * -.2); E.warstwa(A, 0, 13, wysun=4.5, szklo=.6, swiatlo=E.CIEPLA, posadzka=E.DREWNO); E.taras_z_basenem(E.odsun(A, 3.0, True), 13, E.faluj(E.elipsa(56, 18, 26, sgn * 272, 240, 2.1, sgn * -.2), 3.5, 3, .6), 21 + sgn, 18, 46, przelew=(0, 1))
         for j in range(2): x, y = sgn * (140 + j * 22), 236 - j * 6; E.markiza([(x - 9, y - 8, 9), (x + 9, y - 8, 5.5), (x + 9, y + 8, 9), (x - 9, y + 8, 5.5)], E.TKANINA[0 if j else 3])
-    H.zycie(np.array([(-24, 172), (24, 172), (60, 292), (-60, 292)]), .1, 70, 14, 1.0)
+    H.zycie(np.array([(-24, 172), (24, 172), (60, 292), (-60, 292)]), .1, 40, 14, 1.0)
     if teren != 'dol': E.schody(-50, 50, 296, 314, -6, 0, 8); E.pomost([(-78, 300), (-92, 345), (-80, 398)], 5.5); E.jacht(-110, 362, 62, 1.75, 3); E.jacht(-58, 352, 36, 1.4, 8, zagle=True); E.pomost([(84, 300), (96, 352)], 4.5); E.jacht(114, 338, 44, 1.5, 6)
 
 

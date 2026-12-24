@@ -59,7 +59,7 @@ def zamknij(wyn, nazwa):
 
 # ── Woda spadająca, światło kształtu ──
 PIANA = E._k('piana', (.80, .86, .86))                                   # biała, bez własnego światła: nocą oświetlają ją baseny obok
-STRUGA = E._k('struga wodospadu', (.30, .70, .74), .61)
+STRUGA = E._k('struga wodospadu', (.34, .56, .60), .61)
 STRZECHA = E._k('strzecha', (.27, .165, .075))
 STRZECHA_J = E._k('strzecha jasna', (.40, .26, .12))
 TON = E._k('toń nocna', (.030, .40, .46), .61)                           # poświata w lagunie pod domkiem
@@ -77,6 +77,29 @@ def kurtyna(x0, x1, y, zg, zd, g, komorka=7.0, udzial=.78, wyrzut=3.2, piana=Tru
     if Qs: E.czworokaty(Qs, STRUGA, (0, 1, .3))
     if Qp: E.czworokaty(Qp, PIANA, (0, 1, .3))
     if Qf: E.czworokaty(Qf, PIANA, (0, 0, 1))
+
+
+SKALA = E._k('skała progów', (.155, .140, .118))                          # mokry, ciemny kamień: na nim widać białą wodę
+SKALA_J = E._k('skała progów jasna', (.27, .245, .20))
+
+
+def kurtyna_luk(P, zg, zd, g, krok=3.0, wyrzut=3.0, moc=1.0, piana=True):
+    """Wodospad przez wygiętą krawędź P (x, y; zewnętrzna strona po prawej stronie biegu): jedna zasłona, która odrywa się od skały, z barwą
+    zapisaną w punktach. Smugi różnej jasności biegną z góry na dół, ku dołowi woda bieleje; miejscami zasłona jest krótsza albo cieńsza
+    i widać skałę. U dołu postrzępiony wał piany. 8 trójkątów na `krok`, w grze płynie (kod 0,88)."""
+    d = float(np.hypot(*np.diff(np.asarray(P, float), axis=0).T).sum()); m = max(4, int(round(d / krok))); Q = luk(P, m); H = zg - zd; n = m + 1; s = np.arange(n)
+    sm = .5 + .5 * np.sin(s * 1.9 + g.uniform(0, 6)) * np.sin(s * .73 + g.uniform(0, 6)); sm = np.clip(sm * .55 + g.uniform(.1, .75, n), .12, 1.1); cz = g.uniform(.35, 1, n); V = [(-.5, 0), (.75, .07), (1.4, .40), (1.0, 1.0)]; W, C = [], []
+    for w, t in V:
+        o = (w if t < .3 else (.55 + .45 * t) * wyrzut) + (t > .3) * (cz - .6) * 1.4; W.append(np.column_stack([E.odsun(Q, o, False), np.full(n, zg + .12 - H * t)])); j = sm * (1 - .25 * t) + .34 * t; C.append(np.column_stack([np.outer(j, (.40, .60, .64)) * (1 - t) + np.outer(j, (.74, .80, .80)) * t, np.full(n, .88)]) * (moc, moc, moc, 1))
+    E.plat_barw(np.stack(W, 1), np.clip(np.stack(C, 1), 0, .95), tuple(np.append((E.odsun(Q, 1.0, False) - Q).mean(0), .4)))
+    if piana:
+        a, b, c = (np.column_stack([E.odsun(Q, o, False), np.full(n, zd + h)]) for o, h in ((wyrzut * .55, .5), (wyrzut + 1.2, .9), (wyrzut + g.uniform(3.0, 6.5, n), .12))); k = lambda q: np.column_stack([np.outer(.75 + .3 * sm, q), np.zeros(n)]); E.plat_barw(np.stack([a, b, c], 1), np.clip(np.stack([k((.80, .86, .86)), k((.70, .80, .80)), k((.10, .42, .48))], 1), 0, .95), (0, 0, 1))
+
+
+def daszek(rogi, z, m=None, ugiecie=.08, n=3, r=.16, maszt=None):
+    """Płachta na masztach stojących na wysokości z (`E.markiza` stawia maszty zawsze od poziomu zero, więc na dachu przebiłyby dom)."""
+    E.markiza(rogi, m, ugiecie, n, False)
+    for q in rogi: R.rura([(q[0], q[1], z), (q[0], q[1], q[2] + .6)], r, maszt or E.BIEL, 4, (False, False))
 
 
 def dwustronny(Q, m, ku):

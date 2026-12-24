@@ -52,7 +52,9 @@ def maszty():
 
 # ═══ Dworzec „Muszla” ═══
 TORY = (-69.0, -23.0, 23.0, 69.0)                    # przesunięcia czterech torów peronowych od osi trasy
-def okno_dworca(s): z = F.s_zn; a, c = z('peron0'), z('odjazd'); L = F.tor().L; d = (np.asarray(s, float) - a + L / 2) % L - L / 2; return F.gladko(-420, -120, d) * (1 - F.gladko(c - a - 60, c - a + 190, d))
+def okno_dworca(s):
+    """Udział rozjazdu: 1 przy peronach, 0 na wspólnym torze. Wyjazd jest gładki w czasie, nie w drodze: skład już przyspiesza, a w bok ma dostać mniej niż pół g."""
+    z = F.s_zn; a, c = z('peron0'), z('odjazd'); L = F.tor().L; d = (np.asarray(s, float) - a + L / 2) % L - L / 2; v0, ac = F.STREFY[1][2], F.STREFY[2][3]; czas = lambda q: np.where(q < 0, q / v0, (np.sqrt(v0 ** 2 + 2 * ac * np.maximum(q, 0)) - v0) / ac); return F.gladko(-420, -120, d) * (1 - F.gladko(float(czas(-60.0)), float(czas(190.0)), czas(d - c + a)))
 def ramka_toru(s, tor=None):
     """Rama z rozjazdem na dworcu: tor 0 … 3 odsuwa się w bok od osi trasy."""
     P, T, R, U_ = F.ramka(s)
@@ -117,7 +119,7 @@ def tor_w_tunelu(sklady=()): return belka_kolejki(sklady, w_tunelu=True)
 def skladow_w_ruchu(t, ludzie=False, bliski=None):
     """Wszystkie składy w chwili t; na dworcu każdy na swoim torze. → (Bryla, drogi środków składów)."""
     b = Bryla(); nr = np.arange(F.SKLADOW); S = F.polozenie(t, nr); K = F.SKLAD
-    for i, s in zip(nr, S): sklad(b, lambda q, i=i: ramka_toru(q, int(i) % 4), float(s), K['wagonow'], K['wagon'], K['przerwa'], K['szer'], 1.0, 2 if bliski == int(i) else ludzie)
+    for i, s in zip(nr, S): sklad(b, lambda q, i=i: ramka_toru(q, int(F.peron(t, i))), float(s), K['wagonow'], K['wagon'], K['przerwa'], K['szer'], 1.0, 2 if bliski == int(i) else ludzie)
     return b, S
 
 

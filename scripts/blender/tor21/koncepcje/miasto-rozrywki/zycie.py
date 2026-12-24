@@ -76,22 +76,24 @@ def na_palmie():
         for i in range(3): m = w == i; wzory.stawiaj(f'fala{i}', x[m], g[m], U.H_BULWARU + 6, rad(U.OS) + (PI if z > 0 else 0), .62 + .12 * ((k[m] * 7) % 3) / 2, nazwa=f'Fala na pniu {z}{i}')
     for z in (-1, 1): u = np.concatenate([np.arange(U.poczatek_pnia(k) + 120, (U.poczatek_pnia(k + 1) if k < 8 else 2200) - 60, 150.0) for k in range(1, 9)]); x, g = U.osiowo(u, z * 72.0 + 0 * u); instancje(f'PN wydmy na pniu {z}', B.wydma(), x, g, U.h_grzbietu(u), rad(U.OS) + (PI if z > 0 else 0), np.stack([.40 + 0 * u, .55 + 0 * u, .34 + 0 * u], 1))
     for z, rr, sk in ((1, 34, .95),):                       # falochron: hotele „Wydma” z widokiem na kanał i na liście
-        kk = np.concatenate([np.arange(a + 5.5, b - 5, 6.0) + (z < 0) * 3 for a, b in U.WYSPY_FALOCHRONU]); f = np.radians(kk); x, g = U.osiowo((U.R_FALOCHRONU + rr) * np.cos(f), (U.R_FALOCHRONU + rr) * np.sin(f)); instancje(f'PN falochron {z}', B.wydma(), x, g, _na(x, g) - .5, f + rad(U.OS) + PI / 2 + (PI if z > 0 else 0), np.stack([.82 + 0 * f, .62 + 0 * f, sk * L.uniform(.6, 1.15, len(f))], 1))
+        kk = np.concatenate([[q for q in np.arange(a + 5.5, b - 5, 6.0) + (z < 0) * 3 if abs(q - a - 23.5) > 3] for a, b in U.WYSPY_FALOCHRONU]); f = np.radians(kk); x, g = U.osiowo((U.R_FALOCHRONU + rr) * np.cos(f), (U.R_FALOCHRONU + rr) * np.sin(f)); instancje(f'PN falochron {z}', B.wydma(), x, g, _na(x, g) - .5, f + rad(U.OS) + PI / 2 + (PI if z > 0 else 0), np.stack([.82 + 0 * f, .62 + 0 * f, sk * L.uniform(.6, 1.15, len(f))], 1))
     f = np.radians(np.arange(28, 124, 4.6)); r = U.R_ZATOKI + 40; x, g = U.osiowo(r * np.cos(f), r * np.sin(f)); d = teren.lad(x, g); r = r + np.clip(88 - d, -150, 200); x, g = U.osiowo(r * np.cos(f), r * np.sin(f)); m = (teren.lad(x, g) > 60) & (g > 6300); instancje('PN wydmy zatoki', B.wydma(), x[m], g[m], _na(x, g)[m] - .5, (f + rad(U.OS) + PI / 2)[m], np.stack([.9 + 0 * f, .8 + 0 * f, L.uniform(.6, 1.2, len(f))], 1)[m])
-    kk = np.array([c for a, b in U.WYSPY_FALOCHRONU for c in (a + 21, a + 23.4, a + 26)]); f = np.radians(kk); x, g = U.osiowo(U.R_FALOCHRONU * np.cos(f), U.R_FALOCHRONU * np.sin(f))
+    kk = np.array([c for a, b in U.WYSPY_FALOCHRONU for c in (a + 20.8, a + 23.5, a + 26.2)]); f = np.radians(kk); x, g = U.osiowo((U.R_FALOCHRONU + 28) * np.cos(f), (U.R_FALOCHRONU + 28) * np.sin(f))      # kępa wież stoi między hotelami, za rzędem willi
     for i in range(3): wzory.stawiaj(f'fala{(1, 3, 0)[i]}', x[i::3], g[i::3], _na(x[i::3], g[i::3]) - .5, f[i::3], .85, nazwa=f'Fala na falochronie {i}')
 
 
+KASKADY = [(1900, 900, .95), (2750, 1500, .62), (7300, 700, .80), (10900, 1300, 1.05), (11750, 850, .66), (12500, 1650, .55), (21300, 1000, .85), (22200, 1600, .60), (27400, 850, 1.05), (28350, 1500, .70), (33900, 900, .75)]      # x, metry za brzegiem w głębi, skala
 def wybrzeza():
     """Hotele nad laguną: przy brzegu w głębi kępy wież „Fala” i niskie „Wydmy”, wyżej na stokach „Kaskady”; na płyciznach domki „Krople”."""
     L = _r(12); wy = B.wydma()
     for x0, x1, zi in ((300, 12800, 1), (19600, 36400, 2)):
         x = np.arange(x0, x1, 300.0); x = x + L.uniform(-70, 70, len(x)); g = U.brzeg_gor(x) + 230 + L.uniform(-20, 60, len(x)); kt = PI + np.arctan(np.gradient(U.brzeg_gor(x), x)) + PI; m = (teren.lad(x, g) > 140) & (U.w_palmie(x, g) < -900); instancje(f'PN wydmy {zi}', wy, x[m], g[m], _na(x, g)[m] - 1, kt[m] , np.stack([.95 + 0 * x[m], 1 + 0 * x[m], L.uniform(.7, 1.25, m.sum())], 1))
         c = np.arange(x0 + 700, x1, 2350.0) + L.uniform(-300, 300, len(np.arange(x0 + 700, x1, 2350.0)))                     # kępy wież: po pięć, z przerwą na widok
-        X = np.concatenate([q + np.array([-250, -110, 30, 170, 300]) for q in c]); G = U.brzeg_gor(X) + 480 + np.tile([60, -30, 90, 0, 120], len(c)); w = np.tile([0, 2, 3, 1, 0], len(c)); m = (teren.lad(X, G) > 200) & (U.w_palmie(X, G) < -900)
+        X = np.concatenate([q + np.array([-250, -110, 30, 170, 300]) for q in c]); G = U.brzeg_gor(X) + 480 + np.tile([60, -30, 90, 0, 120], len(c)); w = np.tile([0, 2, 3, 1, 0], len(c)); m = (teren.lad(X, G) > 200) & (U.w_palmie(X, G) < -900) & (np.min([np.hypot(X - a, G - U.brzeg_gor(a) - e) - 480 * s for a, e, s in KASKADY], 0) > 0)
         for i in range(4): q = m & (w == i); wzory.stawiaj(f'fala{i}', X[q], G[q], _na(X, G)[q] - 2, L.uniform(0, 6.28, q.sum()), 1.0, nazwa=f'Fala {zi}{i}')
-    q = np.array([(1900, 900, .95), (2750, 1500, .62), (7300, 700, .80), (10900, 1300, 1.05), (11750, 850, .66), (12500, 1650, .55), (21300, 1000, .85), (22200, 1600, .60), (27400, 850, 1.05), (28350, 1500, .70), (33900, 900, .75)]); x = q[:, 0]; g = U.brzeg_gor(x) + q[:, 1]; hh = _na(x, g); m = hh > 30; wzory.stawiaj('kaskada', x[m], g[m], hh[m] - 24, L.normal(0, .25, m.sum()), q[m, 2], nazwa='Kaskada na stoku')      # nieregularne kępy, nie rząd
-    x = np.concatenate([np.arange(17000, 19500, 330.0), np.arange(26400, 36800, 380.0)]); g = 0 * x + 118; instancje('PN wydmy kanału', wy, x, g, U.H_BULWARU + 2, PI, .85)
+    q = np.array(KASKADY); x = q[:, 0]; g = U.brzeg_gor(x) + q[:, 1]; hh = _na(x, g); m = hh > 30; wzory.stawiaj('kaskada', x[m], g[m], hh[m] - 24, L.normal(0, .25, m.sum()), q[m, 2], nazwa='Kaskada na stoku')      # nieregularne kępy, nie rząd
+    x = np.concatenate([np.arange(17000, 19500, 330.0), np.arange(26400, 36800, 380.0)]); d = x - 27700; x = np.where(np.abs(d) < 660, 27700 + np.sign(d) * 660, x)[np.abs(d) > 480]; g = 0 * x + 118;      # przed operą „Grzywacz” i jej podłogą nic nie stoi
+    instancje('PN wydmy kanału', wy, x, g, U.H_BULWARU + 2, PI, .85)
     X, G, K_ = [], [], []
     for (a, c), r, gr in U.ATOLE:
         for f in np.linspace(-1.5, 3.6, max(4, int(r / 62))): X.append(a + (r + gr + 95) * math.cos(f)); G.append(c + (r + gr + 95) * math.sin(f)); K_.append(f + PI / 2 + PI)
@@ -189,7 +191,7 @@ def zielen():
             for d, z in ((2 + c * .5, 27), (4 + c * 1.5, 54)): m = k & (L.random(n) < .8); q = palma._xy(l[m], s) + palma._kier(N[m], s) * d; wzory.sadz(q[:, 0], q[:, 1], top - z, 11, dict(palma=3, krzew=3, bananowiec=1.5), los=L)
     n = 26000; f, r = np.radians(L.uniform(-40, 130, n)), U.R_ZATOKI + L.uniform(-150, 620, n); x, g = U.osiowo(r * np.cos(f), r * np.sin(f)); d = teren.lad(x, g); m = (d > 46) & (g > 5200) & (d < 700); wzory.sadz(x[m], g[m], _na(x[m], g[m]) - .4, 16, dict(palma=4, daktylowiec=2, pinia=1.5, bananowiec=1, kwitnace=.5), los=L)
     n = 15000; f, r = np.radians(L.uniform(-123, 123, n)), U.R_FALOCHRONU + L.uniform(-110, 110, n); x, g = U.osiowo(r * np.cos(f), r * np.sin(f)); m = U.palma_lad(x, g) > 24; wzory.sadz(x[m], g[m], _na(x[m], g[m]) - .4, 14, dict(palma=4, daktylowiec=2, pinia=1, kwitnace=.6, krzew=1.5), los=L)
-    f, r = L.uniform(0, 6.28, 900), np.sqrt(L.random(900)); x, g = U.osiowo(U.U_SZCZYT + 222 * r * np.cos(f), 200 * r * np.sin(f)); m = r > .70; wzory.sadz(x[m], g[m], float(U.h_pietra(8)), 14, PALMY, los=L)
+    f, r = L.uniform(0, 6.28, 900), np.sqrt(L.random(900)); x, g = U.osiowo(U.U_SZCZYT + 222 * r * np.cos(f), 200 * r * np.sin(f)); m = np.hypot(222 * r * np.cos(f), 200 * r * np.sin(f)) > 190; wzory.sadz(x[m], g[m], float(U.h_pietra(8)), 14, PALMY, los=L)
     import bryly_swiatel
     for q in range(len(wzory.DRZEWA)): D = wzory.DRZEWA[q]; wzory.DRZEWA[q] = D[~bryly_swiatel.pod_podloga(D[:, 0], D[:, 1])]                    # podłogi świetlne zostają odsłonięte
     bryly_swiatel.zycie_podlog(); L = _r(53)
