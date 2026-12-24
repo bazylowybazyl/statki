@@ -3,6 +3,8 @@
 //
 // Ramię pochyla się razem z torem, wziętym w połowie drogi między okiem a okrętem: przy parabolicznej rampie oko leży wtedy
 // dokładnie nad szyną. Na jej końcach ramię wznosiłoby oko ponad skrajnię, więc strop maleje o nadwyżkę.
+import { KADR_OBWODU, prowadzObwod, utworzKadrObwodu } from './kadrObwodu.js';
+
 export const KAMERA_TORU = Object.freeze({
   wyrzutnia: 3300, udzialUchwytow: .3,   // [m] po starcie: na tej drodze kadr otwartego kanału schodzi do niskiego kadru toru, zanim oko dojedzie do Bramy; tę część robi samo zamykanie uchwytów
   odkryty: 650, tunel: 575, rampa: 548,  // [m] prześwit nad osią lotu minus zapas: górny brzeg bliskiej płaszczyzny kamery sięga jeszcze 125–160 m wyżej
@@ -30,7 +32,7 @@ export const kadrStartuToru = (dl) => Math.min(T0.kadrStartu, dl * T0.kadrMalego
  */
 export function utworzKadrToru(trasa, { dl = 1700, nad = 0 } = {}) {
   return { trasa, trzyma: false, uchwyt: 1, prowadzi: false, waga: 0, strop: 0, nad, najblizej: Math.min(T0.najblizej, dl * T0.najblizejMalego), s: 0, dl,
-    ped: null, kadr: { czynny: false, fov: 0, przesuniecie: [0, 0, 0] }, _w: { z: 0, kat: 0 }, _o: { z: 0, kat: 0 } };
+    obwod: utworzKadrObwodu(), skala: T0.skala, ped: null, kadr: { czynny: false, fov: 0, przesuniecie: [0, 0, 0] }, _w: { z: 0, kat: 0 }, _o: { z: 0, kat: 0 } };
 }
 
 /** Prześwit nad osią lotu dla oka [m]: na otwartym torze najwyżej, w tunelu niżej, na rampie najniżej, bo ramię patrzy tam pod górę. */
@@ -60,11 +62,18 @@ export function okoNadOsia(K, s, z, d, strop, pochyl) {
  * Wejście rigu ringu (`r` = `k.ring`) dla okrętu na platformie w punkcie sceny (x, y, z). Zwraca true, gdy kamerą rządzi tor:
  * na platformie i jeszcze przez chwilę po puszczeniu, dopóki oko nie zjedzie z krzywizny rampy.
  */
-export function prowadzTor(r, x, y, z) {
+export function prowadzTor(r, x, y, z, kurs = 0) {
   const K = r.tor, T = K.trasa, o = T.o, dx = x - r.u.srodekRingu.x, dy = y - r.u.srodekRingu.y;
+  // odległość oka z poprzedniej klatki; przed pierwszą — najdalsza
+  const d = r.logH ? Math.exp(r.logH) / T0.skala : T0.najdalej;
+  if (prowadzObwod(K, r, dx, dy, z, d, T0.odkryty)) {
+    K.waga = 1; K.prowadzi = true; K.kadr.czynny = false; r.najblizej = K.najblizej;
+    if (K.ped) kadrPedu(K, K.ped.kadr, 0, d, K.obwod);
+    return true;
+  }
   let s = (o.kat - Math.atan2(dy, dx)) * o.r;
   s += o.obwod * Math.round((T.sKorony - s) / o.obwod);
-  if (K.trzyma) K.waga = 1;
+  if (K.trzyma) { K.waga = 1; K.obwod.poObwodzie = false; } else if (K.obwod.poObwodzie) return wlotDoMiasta(K, r, s, z, kurs);
   else if (K.waga) {
     const bok = Math.abs(Math.sqrt(dx * dx + dy * dy) - o.r);
     K.waga = s < T.sKorony - 1500 ? 0 : Math.min(K.waga, 1 - gladko((s - T.sKorony - T0.poPuszczeniu) / T0.wygasanie), 1 - gladko((bok - 900) / 1100), 1 - gladko((Math.abs(z) - 600) / 400));
@@ -73,8 +82,7 @@ export function prowadzTor(r, x, y, z) {
   r.najblizej = T0.najblizej + (K.najblizej - T0.najblizej) * K.waga;
   if (!K.prowadzi) return false;
   K.s = s;
-  // odległość oka z poprzedniej klatki; przed pierwszą — najdalsza
-  const d = r.logH ? Math.exp(r.logH) / T0.skala : T0.najdalej, w = T.os(s - d / 2, K._w), kat = w.kat, cel = stropToru(T, s);
+  const w = T.os(s - d / 2, K._w), kat = w.kat, cel = stropToru(T, s);
   let strop = cel - K.nad;
   for (let i = 0; i < 6; i++) {
     const nadwyzka = okoNadOsia(K, s, z, d, strop, kat) - cel;
@@ -91,13 +99,26 @@ export function prowadzTor(r, x, y, z) {
 }
 
 /**
+ * Za końcem obwodu okręt leci sam do Bramy miasta A nad odkrytym torem, gdzie kanał jeszcze nie prowadzi kamery. Niski kadr zostaje za rufą i
+ * po drodze przechodzi w zwykły kadr kanału; prowadzenie kończy się w bramie albo gdy pilot odleci w bok.
+ */
+function wlotDoMiasta(K, r, s, z, kurs) {
+  const T = K.trasa, B = KADR_OBWODU, doBramy = (s - T.sA) / (T.sRingu(T.koniecJazdy(1e12)) - T.sA), w = Math.min(gladko((doBramy + .25) / .9) + .0001, 1 - gladko((Math.abs(z) - 500) / 1500));
+  K.prowadzi = false; K.kadr.czynny = false;
+  if (s < T.sA - 1500 || s > T.sA + B.wlot + 2000 || w < .01) { K.obwod.poObwodzie = false; K.waga = 0; return false; }
+  K.waga = w; r.najblizej = T0.najblizej + (K.najblizej - T0.najblizej) * w; r.sila = 1; r.ciasno = w; r.skret = r.sciana = 0; r.strop = K.strop; r.kierunek = kurs - Math.PI / 2;
+  return true;
+}
+
+/**
  * Szarpnięcie, pole widzenia i drżenie z `pedToru.js` jako przesunięcie oka razem z celem: wzdłuż toru, więc oko nie wychodzi ponad
  * strop. Miara to kadr Atlasa: mały okręt ma oko bliżej i wszystko maleje razem z odległością. Nakłada je `krokKamery`.
  */
-function kadrPedu(K, q, a, d) {
+function kadrPedu(K, q, a, d, osie = null) {
   const k = K.kadr, m = Math.min(1, d / T0.najdalej), c = Math.cos(a), t = Math.sin(a), w = -q.cofniecie * m, p = k.przesuniecie;
   k.czynny = Math.abs(q.fov) > .01 || Math.abs(q.cofniecie) > .5 || q.bok !== 0;
   k.fov = q.fov;
+  if (osie) { for (let i = 0; i < 3; i++) p[i] = osie.F[i] * w + osie.L[i] * q.bok * m + osie.G[i] * q.gora * m; return; }      // na obwodzie w ramie położonego toru
   p[0] = t * w + c * q.bok * m; p[1] = -c * w + t * q.bok * m; p[2] = q.gora * m;
 }
 

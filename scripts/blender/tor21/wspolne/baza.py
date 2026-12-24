@@ -25,6 +25,9 @@ from trasa import (os_lotu, kamera_gry, z_punktu, widok, punkt, rama, WIDOKI, MI
 REPO = next(p for p in TU.parents if (p / '.git').exists())
 WYNIKI = (REPO / os.environ.get('TOR21_WYNIKI', '.tmp/blender/tor21')).resolve()
 DANE = (REPO / os.environ.get('TOR21_DANE', '.tmp/blender/tor21/baza')).resolve()
+if 'TOR21_DANE' not in os.environ and not DANE.exists():     # worktree: dane eksportu (kilka GB) leżą w głównym folderze
+    from blokada import wspolne_repo
+    DANE = wspolne_repo() / '.tmp/blender/tor21/baza'
 WSPOLNE = DANE / 'wspolne'
 PRZESLA = ('Brama', 'PasDna', 'Pylon', 'Pasaz', 'Pochylnia', 'Chlodnia', 'Portal', 'Odprawa', 'Przelot', 'Hala', 'Zatoka', 'Kil',
            'Warsztat', 'Zasilanie', 'RingStocznia')

@@ -5,23 +5,28 @@
 // wczytuje) → kamera (`kadrToru.js`, prowadzi ją `kadrRingu.js`) → napisy przejazdu. Na liście `MODULY_GRY` stoi PO stoczni (bierze
 // z niej ring i grupę sceny), przed rozmyciem ruchu. Stan jazdy to zawsze migawka `fiz.torStan`, nic nie liczy się tu drugi raz.
 // Hak narzędzi `window.__gra.tor`: stan(), jedz(), przerwij(), start(), przestaw(przęsło), trasa().
-import { utworzTrase21 } from '../../game/tor21/trasa21.js';
+import { naObwodzie, utworzTrase21 } from '../../game/tor21/trasa21.js';
+import { rozjazdyWlaczone, utworzRozjazd } from './rozjazd.js';
 import { daneToru } from '../../okrety-szkielet/naped/tor.js';
+import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 import { modulStoczni } from '../stocznia/modul.js';
 import { przelaczTryb } from '../kamera.js';
-import { kadrStartuToru, utworzKadrToru } from './kadrToru.js';
+import { zerujKadrObwodu } from './kadrObwodu.js';
+import { KAMERA_TORU, kadrStartuToru, utworzKadrToru } from './kadrToru.js';
 import { kadlubOkretu, wybierzPlatforme } from './platforma.js';
 import { PRZELACZNIK_PEDU, SILA_PEDU, krokPedu, migawkaToru, utworzPed } from './pedToru.js';
-import { PODEJSCIE_TORU, PRZESLO_STARTU, opisJazdy, torWlaczony } from './stanToru.js';
+import { opisKolei } from './opisKolei.js';
+import { utworzPanelKolei } from './panelKolei.js';
+import { PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI, PRZESLO_STARTU, klientKolei, opisJazdy, torWlaczony, zblizenieDoku } from './stanToru.js';
 
 const DEG = Math.PI / 180, OPIS_MS = 100;
-/** Żar dzwonów głównych na platformie: silniki okrętu nie pracują, ale mają świecić jak na obrazach koncepcji, bez długiej strugi. */
-const ZAR_NA_TORZE = .55;
 /** Opis zestawu jest potrzebny przed rozkazem trasy: z niego wynika, jak nisko leży okręt. Same siatki wczytują się po starcie. */
 const opisZestawu = async () => (await fetch(new URL('../../../assets/terra-nova/tor21/tor21.json', import.meta.url))).json();
 /** Przęsło oka, od którego kanał i miasto B znowu się liczą: pięć przęseł przed nawą, przy ok. 20 km/s. */
 const PRZESLO_KANALU = 968;
+/** Nastawy połysku kadłuba (`SWIATLO_KADLUBA`), które słabną na przechylonym torze, i o ile przy 90°. */
+const POLYSK = [['envOdb', .72], ['sufitPolysku', .74], ['sufitKrawedzi', .6]];
 
 function napisy(doc) {
   const el = doc.createElement('div');
@@ -39,13 +44,14 @@ export const modulToru = {
   async start(ctx) {
     this.ctx = ctx;
     this.trasa = this.obraz = this.kadr = this.napis = this.plyta = null;
-    this.gotowe = this.zlecone = this.bryly = false;
+    this.gotowe = this.zlecone = this.bryly = false; this.panel = null; this.goscie = [];
     this.ped = utworzPed(); this.pedObraz = null;
     this.napisT = -1e9; this.kursP = NaN;
     const uklad = modulStoczni.uklad, orbita = uklad?.droga?.orbita, grupa = modulStoczni.obraz?.grupa;
     if (!torWlaczony(ctx.przelaczniki) || !orbita?.przerwa || !grupa) return;
     const plyta = this.plyta = wybierzPlatforme(await opisZestawu(), kadlubOkretu(ctx.fiz.gracz?.d));
-    const T = this.trasa = utworzTrase21(orbita, { start: PRZESLO_STARTU }), S = uklad.srodekRingu, p = T.poza(T.sStart, 0, 0, {});
+    const rozjazdy = this.rozjazdy = rozjazdyWlaczone(ctx.przelaczniki);
+    const T = this.trasa = utworzTrase21(orbita, { start: PRZESLO_STARTU, rozjazdy }), S = uklad.srodekRingu, p = T.poza(T.sStart, 0, 0, {});
     this.srodek = S;
     this.miejsce = { x: S.x + p.x, y: S.y + p.y };
     this.rama = { x: 0, y: 0, z: 0, kurs: 0, kat: 0 };
@@ -53,28 +59,48 @@ export const modulToru = {
     this.opis = { stan: '', klawisze: '' };
     this.kadr = uklad.kadrToru = utworzKadrToru(T, plyta);
     if (ctx.kam.ring) ctx.kam.ring.tor = this.kadr;
-    this.kadr.ped = this.ped;
+    this.kadr.ped = this.ped; this.najblizej = this.kadr.najblizej;
     const silaPedu = (v) => { this.ped.sila = SILA_PEDU[v] ?? 1; }, Pr = ctx.przelaczniki;
     if (Pr?.dodaj && !Pr.ma?.(PRZELACZNIK_PEDU.id)) silaPedu(Pr.dodaj({ ...PRZELACZNIK_PEDU, przyZmianie: silaPedu }));
     ctx.tor = this;
 
-    const w = await this.rozkaz('trasa', daneToru(orbita, S, ctx.u, PRZESLO_STARTU, plyta.nad));
+    const w = await this.rozkaz('trasa', this.daneTrasy(orbita, PRZESLO_STARTU));
+    this.rozjazd = utworzRozjazd(T, (k) => this.rozkaz('kierunek', k));
     if (!w?.ok) { ctx.zglos?.(`tor: ${w?.powod ?? 'rdzeń nie przyjął trasy'}`); ctx.tor = null; return; }
-    // Włączony tor zaczyna na platformie. Lista „miejsce startu” zostaje i przestawia okręt od razu.
-    const R = ctx.przelaczniki, lista = 'podejscieC';
-    if (R.ma(lista) && !R.nadpisana(lista) && R.wartosc(lista) !== PODEJSCIE_TORU) R.ustaw(lista, PODEJSCIE_TORU);
-    else if (!R.ma(lista) || R.wartosc(lista) === PODEJSCIE_TORU) await this.naStart();
+    this.czasJazdy = w.czas;
+    // Kto zamawia platformę: rodzaj okrętu i reputacja u Terra Novy (dziś z przełącznika próby).
+    const R = ctx.przelaczniki, d = ctx.fiz.gracz?.d, klasa = MODELE_SZKIELETU[d?.klucz]?.klasa;
+    const klient = (v) => { this.klient = klientKolei(klasa, v); return this.rozkaz('gracz', this.klient); };
+    this.okret = d?.nazwa ?? '';
+    await klient(R.dodaj && !R.ma(PRZELACZNIK_REPUTACJI.id) ? R.dodaj({ ...PRZELACZNIK_REPUTACJI, przyZmianie: klient }) : PRZELACZNIK_REPUTACJI.domyslna);
+    // Zwykły start stoi przed stacją (ustawia go stocznia), „Platforma” od razu na torze.
+    const lista = 'podejscieC';
+    if (!R.ma(lista) || R.wartosc(lista) === PODEJSCIE_TORU) await this.naStart();
 
     const [{ wczytajTor21 }, { WARIANT_INSTANCJI }, { utworzPedObraz }, { SWIATLO_KADLUBA }] = await Promise.all([import('../../3d/tor21/tor21.js'), import('../../3d/rozgrzewka.js'), import('../../3d/tor21/pedObraz21.js'), import('../../3d/okretySzkielet/swiatloKadluba.js')]);
     const slonce = ctx.uklad.SUN;
-    const obraz = await wczytajTor21({ trasa: utworzTrase21(orbita), uklad, slonce: modulStoczni.obraz.U.slonce, platforma: plyta, tarcza: { x: slonce.x, y: -slonce.y } });
+    const obraz = await wczytajTor21({ trasa: utworzTrase21(orbita, { rozjazdy }), uklad, slonce: modulStoczni.obraz.U.slonce, platforma: plyta, tarcza: { x: slonce.x, y: -slonce.y } });
     for (const m of obraz.siatki) grupa.add(m);
     grupa.updateMatrixWorld(true);
     this.obraz = obraz;
     const gotowe = () => { this.gotowe = true; };
     this.uruchomPed(utworzPedObraz({ r: orbita.r, polowa: plyta.polowa ?? 925, szer: ctx.fiz.gracz?.d.obrys?.y1 ?? 300 }), SWIATLO_KADLUBA, WARIANT_INSTANCJI);
     ctx.Core3D.warmup.add({ name: 'tor szybkiego ruchu', objects: () => obraz.siatki, ortho: false, variant: WARIANT_INSTANCJI }).promise.then(gotowe, gotowe);
-    if (typeof document !== 'undefined') this.napis = napisy(document);
+    if (typeof document !== 'undefined') { this.napis = napisy(document); this.panel = utworzPanelKolei(document, (co) => this.stacja(co)); }
+  },
+
+  daneTrasy(orbita, start) { return daneToru(orbita, this.srodek, this.ctx.u, start, this.plyta.nad, this.rozjazdy, { pod: this.plyta.pod, pol: this.plyta.polowa ?? 925 }); },
+
+  akcja(id) {
+    if (id !== 'tor.zamow' || !this.trasa) return false;
+    const k = this.ctx.fiz.torStan?.kolejka;
+    if (!k || !(k.blisko || k.faza)) return false;
+    this.stacja(k.faza ? 'rezygnuj' : 'zamow');
+    return true;
+  },
+  /** Przycisk panelu albo klawisz U: odmowę rdzenia pokazuje napis przy celowniku. */
+  stacja(co) {
+    return this.rozkaz(co, co === 'zamow' ? this.klient : undefined).then((w) => { if (w && !w.ok) this.ctx.komunikatWalki?.(`KOLEJ RINGU: ${String(w.powod).toUpperCase()}`, 'poza'); return w; });
   },
 
   /** Smugi, iskry, fala refrakcji i światła pędu. Grupa stoi obok ringu, nie w nim: rzeczy ringu rozmywa post. */
@@ -82,7 +108,7 @@ export const modulToru = {
     const { ctx } = this, C = ctx.Core3D;
     C.scene.add(O.grupa);
     this.pedObraz = O; this.pedGotowy = false;
-    this.kadlub = { U: kadlub, od: kadlub.swiatlaOd.value, prog: kadlub.swiatlaProg.value, wl: false };
+    this.kadlub = { U: kadlub, od: kadlub.swiatlaOd.value, prog: kadlub.swiatlaProg.value, wl: false, polozony: false, polysk: [0, 0, 0] };
     C.addFxStep({ name: 'pęd na torze', lights: (f) => { if (this.pedGotowy && ctx.fiz.torStan?.trzyma) O.swiatla(f.grid); }, update: () => { if (O.czynny) C.setDistortLayerActive(true); } });
     const w = [C.warmup.add({ name: 'pęd na torze: smugi', objects: () => [O.siatka], ortho: false, variant: wariant }).promise, C.warmup.add({ name: 'pęd na torze: fala (DIST)', objects: () => [O.fale.siatki[0]], ortho: false }).promise];
     const gotowe = () => { this.pedGotowy = true; };
@@ -98,10 +124,15 @@ export const modulToru = {
     const R = ctx.rozmycieRuchu, v = st?.trzyma ? st.v : 0;
     if (R) R.mnoznik = migawkaToru(v, this.obraz.stan.klatka ?? 1 / 60, T.o.krok, v / 120 * R.sila, P.ped * P.sila);
     if (!O) return;
-    const jest = !!st?.trzyma && P.sila > 0 && !(st.s > T.sB - 1500), q = this.osPedu ??= { x: 0, y: 0, z: 0, kurs: 0 };
-    q.x = this.rama.x + this.srodek.x; q.y = this.rama.y + this.srodek.y; q.z = this.rama.z - this.plyta.pod; q.kurs = this.rama.kurs;
+    const jest = !!st?.trzyma && P.sila > 0 && (naObwodzie(st.s) || !(st.s > T.sB - 1500)), q = this.osPedu ??= { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 };
+    q.x = this.rama.x + this.srodek.x; q.y = this.rama.y + this.srodek.y; q.z = this.rama.z - this.plyta.pod; q.kurs = this.rama.kurs; q.kat = naObwodzie(st?.s) ? this.rama.kat : 0; q.przechyl = this.rama.przechyl || 0;
     O.klatka(q, P, jest ? sila : 0, c, this.widok.wiersze, this.pedGotowy);
     // Kadłub czyta siatkę świateł zwykle tylko w cieniu planety. W pędzie próg idzie ponad pełne Słońce, żeby było na nim widać mijane lampy.
+    // Na burcie pokład patrzy prosto w Słońce i odbija je w kamerę na biało, więc z przechyłem słabną odbicia otoczenia i sufit połysku.
+    const Kb = this.kadlub, polozony = naObwodzie(st?.s) ? Math.abs(Math.sin(this.rama.przechyl || 0)) : 0;
+    const lezy = polozony > .02;
+    if (lezy || Kb.polozony) for (let i = 0; i < POLYSK.length; i++) { const w = Kb.U[POLYSK[i][0]]; if (lezy && !Kb.polozony) Kb.polysk[i] = w.value; w.value = lezy ? Kb.polysk[i] * (1 - POLYSK[i][1] * polozony) : Kb.polysk[i]; }
+    Kb.polozony = lezy;
     const K = this.kadlub, wl = jest && P.ped + P.pchniecie + P.hamulec > .02;
     if (wl !== K.wl) { K.wl = wl; K.U.swiatlaOd.value = wl ? 4 : K.od; K.U.swiatlaProg.value = wl ? 8 : K.prog; }
   },
@@ -112,8 +143,9 @@ export const modulToru = {
   naStart() {
     const { ctx } = this, k = ctx.kam;
     przelaczTryb(k, 'zablokowana');
-    k.powrotT = -1;
+    k.powrotT = -1; zerujKadrObwodu(this.kadr.obwod);
     k.zoom = k.zoomCel = k.viewH / kadrStartuToru(this.plyta.dl);
+    this.kadr.najblizej = this.najblizej;
     // `czeka`: kamera wskakuje w kadr dopiero, gdy rdzeń trzyma okręt na torze. Sama pozycja jest o klatkę wcześniej i kadr dojeżdżałby na oczach gracza.
     this.miejsce.czeka = true;
     if (k.ring) { k.ring.podglad = false; k.ring.start = this.miejsce; }
@@ -155,20 +187,20 @@ export const modulToru = {
 
   przedKrokiem(ctx, t) {
     const st = this.trasa && ctx.fiz.torStan;
+    this.rozjazd?.krok(st, t.dtGry || 0, !!t.wej.bokP);
     if (this.trasa) krokPedu(this.ped, st, this.trasa, t.dtGry, ctx.kam.tryb === 'wolna');
     if (!st?.trzyma || !t.dtGry) return;
-    if (t.wej.naprzod) { if (st.stan === 'czeka' || st.hamuje) this.jazda('jedz'); }
+    const k = st.kolejka;      // z postoju tuż przed zwrotnicą rusza dopiero, gdy iglica stoi, a w wyrzutni, gdy droga jest wolna
+    if (t.wej.naprzod) { if ((st.stan === 'czeka' || st.hamuje) && !this.rozjazd?.stan.czekaj && (!k?.faza || k.droga && (k.faza === 'gotowy' || k.faza === 'stoi'))) this.jazda('jedz'); }
     else if (t.wej.wstecz && st.stan === 'jedzie' && !st.hamuje) this.jazda('przerwij');
   },
 
   poKrokuFizyki(ctx) {
     if (!this.trasa) return;
-    const st = ctx.fiz.torStan, d = ctx.okr3d.dyszeGracza;
-    this.kadr.trzyma = !!st?.trzyma; this.kadr.uchwyt = st?.uchwyt ?? 1;
+    const st = ctx.fiz.torStan;
+    this.kadr.trzyma = !!st?.trzyma; this.kadr.uchwyt = st?.uchwyt ?? 1; this.kadr.droga = st?.trzyma ? st.s : NaN;      // z migawki po fizyce, także w pauzie
+    if (!this.miejsce.czeka) zblizenieDoku(this.kadr, this.najblizej, KAMERA_TORU.najblizej, DT);
     if (st?.trzyma) this.miejsce.czeka = false;
-    // przy kopie dzwony rozżarzają się do pełna i w biegu świecą mocniej niż na postoju
-    const P = this.ped, zar = Math.min(1, ZAR_NA_TORZE + P.sila * (.2 * P.ped + .45 * P.pchniecie));
-    if (st?.trzyma && d && d.ciag < zar) d.ciag = zar;
   },
 
   poKamerze(ctx, t) {
@@ -177,37 +209,53 @@ export const modulToru = {
     const st = ctx.fiz.torStan, c = t.cam, W = this.widok, cofnij = (1 - t.alpha) * DT, czas = ctx.fiz.czas - cofnij;
     if (!this.bryly && ctx.rozmycieRuchu) {
       this.bryly = true;
-      ctx.rozmycieRuchu.bryly.add((R) => O.bryly(R, ctx.fiz.torStan?.v ?? 0));
+      ctx.rozmycieRuchu.bryly.add((R) => O.bryly(R, ctx.fiz.torStan?.pusta?.v ?? ctx.fiz.torStan?.v ?? 0));
     }
-    if (st?.stan) this.platforma(ctx, st, cofnij); else O.gracz(null);
+    if (st?.trzyma) this.platforma(ctx, st, cofnij); else if (st?.pusta) this.odjezdza(st.pusta, cofnij); else if (st?.kolejka?.plyta) this.pusta(st.kolejka.plyta, cofnij); else O.gracz(null);
+    this.statkiKolejki(st?.kolejka?.statki, cofnij);
     if (st?.trzyma) this.zaPlatforma(ctx.kam); else this.kursP = NaN;
-    O.pojazdy(czas);
+    O.pojazdy(czas); this.rozjazd?.klatka(O);
     W.przod = c.przod; W.fov = c.fov; W.aspect = c.aspect; W.wiersze = ctx.okno.H * (ctx.Core3D.pxScale || 1);
     this.klatkaPedu(ctx, t, st);
     O.pozycja(c.position, czas, this.gotowe, W);
   },
 
-  /** Platforma w ramie okrętu z tej klatki obrazu. Pusta, po puszczeniu, stoi na trasie i schodzi pod dno kanału. */
-  platforma(ctx, st, cofnij) {
-    const { rama: q, trasa: T, srodek: S } = this, o = T.o;
-    let s = st.s - st.v * cofnij;
-    if (st.trzyma) {
-      const og = ctx.okr3d.obrazGracza();
-      if (!og?.okret) return this.obraz.gracz(null);
-      // na wysokości `nad` od osi toru leży początek modelu, nie środek masy, a platforma tyle od niego, ile dzieli je w zestawie
-      const pos = og.rama.pos, R = og.rama.R, com = og.okret.d.com, P = this.plyta, a = com[0], b = com[1], c = com[2] + P.nad - P.pod;
-      q.x = pos[0] - R[0] * a - R[1] * b - R[2] * c + ctx.u.X - S.x;
-      q.y = pos[1] - R[3] * a - R[4] * b - R[5] * c + ctx.u.Y - S.y;
-      q.z = pos[2] - R[6] * a - R[7] * b - R[8] * c;
-      q.kurs = Math.atan2(R[3], R[0]); q.kat = Math.asin(Math.max(-1, Math.min(1, R[6])));
-      s = (o.kat - Math.atan2(q.y, q.x)) * o.r;
-      s += o.obwod * Math.round((st.s - s) / o.obwod);
-      this.kurs = q.kurs;
-    } else {
-      const od = Math.max(0, Math.sqrt(st.zjazd) - cofnij * Math.sqrt(170));      // zjazd = 340 t² / 2, krok wstecz do chwili obrazu
-      T.poza(s, 0, this.plyta.pod - od * od, q);
+  /** Pusta platforma gracza, która podjeżdża do wyrzutni albo z niej odjeżdża: poza prosto z rdzenia, cofnięta do chwili obrazu. */
+  pusta([s, y, z, kat, v], cofnij) {
+    const q = this.trasa.poza(s - v * cofnij, y, 0, this.rama, true);
+    q.z = z - v * Math.sin(kat) * cofnij; q.kat = kat;
+    this.obraz.gracz(s - v * cofnij, 0, q, Math.abs(v) > 1, null, true, true);
+  },
+  /** Pusta platforma po puszczeniu okrętu: za Koroną zjeżdża szyną pod dno kanału, na końcu obwodu staje przed Bramą. */
+  odjezdza({ s, v, uchwyt }, cofnij) {
+    const q = this.trasa.pozaPustej(s -= v * cofnij, this.plyta.pod, this.rama);
+    this.obraz.gracz(s, uchwyt, q, v > 1, v, false, true);
+  },
+  /** Statki kolejki na pasie głównym jako goście rozkładu toru. */
+  statkiKolejki(lista, cofnij) {
+    const G = this.obraz.rozklad.goscie, n = lista?.length ?? 0;
+    G.length = n;
+    for (let i = 0; i < n; i++) {
+      const [rodzaj, s, y, z, kat, v] = lista[i], g = G[i] = this.goscie[i] ??= { rodzaj: '', s: 0, y: 0, z: 0, kat: 0, v: 0, swieci: false, pusta: false };
+      g.pusta = rodzaj === 'pusta'; g.rodzaj = g.pusta ? this.plyta.id.slice(10) : rodzaj; g.s = s - v * cofnij; g.y = y; g.z = z - v * Math.sin(kat) * cofnij; g.kat = kat; g.v = v; g.swieci = Math.abs(v) > 1;
     }
-    this.obraz.gracz(s, st.uchwyt, q, st.trzyma, st.v);
+  },
+
+  /** Platforma w ramie okrętu z tej klatki obrazu. */
+  platforma(ctx, st, cofnij) {
+    const { rama: q, srodek: S } = this, o = this.trasa.o, luk = naObwodzie(st.s);
+    const og = ctx.okr3d.obrazGracza();
+    if (!og?.okret) return this.obraz.gracz(null);
+    // na wysokości `nad` od osi toru leży początek modelu, nie środek masy, a platforma tyle od niego, ile dzieli je w zestawie
+    const pos = og.rama.pos, R = og.rama.R, com = og.okret.d.com, P = this.plyta, a = com[0], b = com[1], c = com[2] + P.nad - P.pod;
+    q.x = pos[0] - R[0] * a - R[1] * b - R[2] * c + ctx.u.X - S.x;
+    q.y = pos[1] - R[3] * a - R[4] * b - R[5] * c + ctx.u.Y - S.y;
+    q.z = pos[2] - R[6] * a - R[7] * b - R[8] * c;
+    q.kurs = Math.atan2(R[3], R[0]); q.kat = Math.asin(Math.max(-1, Math.min(1, R[6]))); q.przechyl = luk ? Math.atan2(R[7], R[8]) : 0;
+    let s = st.s - st.v * cofnij;
+    if (!luk) { s = (o.kat - Math.atan2(q.y, q.x)) * o.r; s += o.obwod * Math.round((st.s - s) / o.obwod); }
+    this.kurs = q.kurs;
+    this.obraz.gracz(s, st.uchwyt, q, true, st.v, this.rozjazd?.priorytet(st) ?? true);
   },
 
   /** Wolna kamera (Alt) na platformie obraca się razem z torem: przejazd to 14° łuku, więc inaczej oko wyjechałoby bokiem przez ścianę. */
@@ -224,10 +272,15 @@ export const modulToru = {
   poRenderze(ctx, t) {
     if (!this.napis || t.teraz - this.napisT < OPIS_MS) return;
     this.napisT = t.teraz;
-    const w = opisJazdy(ctx.fiz.torStan, this.trasa, this.opis), N = this.napis;
+    const st = ctx.fiz.torStan, zas = ctx.fiz.gracz?.shipPower?.state ?? null;
+    this.panel.ustaw(this.opisStacji(st));
+    // na stacji mówi panel, w drodze napis przejazdu
+    const w = opisJazdy(this.panel.widoczny ? null : st, this.trasa, this.opis, zas), N = this.napis;
     if (N.stan.textContent !== w.stan) N.stan.textContent = w.stan;
     if (N.klawisze.textContent !== w.klawisze) N.klawisze.textContent = w.klawisze;
   },
+
+  opisStacji(st) { return opisKolei(st?.kolejka, { okret: this.okret, platforma: this.plyta.id, wojskowy: !!this.klient?.wojskowy, czasJazdy: this.czasJazdy }); },
 
   liniaHud(ctx) {
     if (!this.trasa) return '';
@@ -238,15 +291,16 @@ export const modulToru = {
   hak(ctx) {
     const m = this;
     return {
-      stan: () => (m.trasa ? { ...(ctx.fiz.torStan ?? { stan: null }), gotowe: m.gotowe, obraz: m.obraz && { ...m.obraz.stan }, ped: { ped: m.ped.ped, ladunek: m.ped.ladunek, pchniecie: m.ped.pchniecie, hamulec: m.ped.hamulec, fov: m.ped.kadr.fov, cofniecie: m.ped.kadr.cofniecie, migawka: ctx.rozmycieRuchu?.mnoznik ?? 1 }, odcinek: ctx.fiz.torStan ? m.trasa.przeslo(ctx.fiz.torStan.s) : null, napis: { ...m.opis } } : null),
-      trasa: () => m.trasa && { sStart: m.trasa.sStart, sB: m.trasa.sB, sRampy: m.trasa.sRampy, sKorony: m.trasa.sKorony, krok: m.trasa.o.krok, r: m.trasa.o.r, kat: m.trasa.o.kat, srodek: { ...m.srodek } },
-      start: () => m.naStart(), jedz: () => m.rozkaz('jedz'), przerwij: () => m.rozkaz('przerwij'),
+      stan: () => (m.trasa ? { ...(ctx.fiz.torStan ?? { stan: null }), zasilanie: ctx.fiz.gracz?.shipPower?.state ?? null, gotowe: m.gotowe, obraz: m.obraz && { ...m.obraz.stan }, ped: { ped: m.ped.ped, ladunek: m.ped.ladunek, pchniecie: m.ped.pchniecie, hamulec: m.ped.hamulec, fov: m.ped.kadr.fov, cofniecie: m.ped.kadr.cofniecie, migawka: ctx.rozmycieRuchu?.mnoznik ?? 1 }, odcinek: ctx.fiz.torStan ? m.trasa.przeslo(ctx.fiz.torStan.s) : null, napis: { ...m.opis } } : null),
+      trasa: () => m.trasa && { sStart: m.trasa.sStart, sB: m.trasa.sB, sRampy: m.trasa.sRampy, sKorony: m.trasa.sKorony, sPustych: m.trasa.sPustych, sRozjazdu: m.trasa.obwod ? m.trasa.sRozjazdu : null, krok: m.trasa.o.krok, r: m.trasa.o.r, kat: m.trasa.o.kat, srodek: { ...m.srodek } },
+      start: () => m.naStart(), jedz: () => m.rozkaz('jedz'), kierunek: (k) => m.rozkaz('kierunek', k), rozjazd: () => ({ ...m.rozjazd?.stan }), przerwij: () => m.rozkaz('przerwij'),
+      zamow: () => m.stacja('zamow'), rezygnuj: () => m.stacja('rezygnuj'), panel: () => m.opisStacji(ctx.fiz.torStan),
       /** Platforma czeka w dowolnym przęśle: zrzuty na postoju, bez jazdy od początku. */
       async przestaw(n = PRZESLO_STARTU) {
-        const { o } = m.trasa, p = m.trasa.poza(n * o.krok, 0, 0, {});
+        const { o } = m.trasa, p = utworzTrase21(o, { start: n, rozjazdy: m.rozjazdy }), w = p.poza(p.sStart, 0, 0, {});
         await m.rozkaz('trasa', null);
-        await m.rozkaz('trasa', daneToru(o, m.srodek, ctx.u, n, m.plyta.nad));
-        m.miejsce = { x: m.srodek.x + p.x, y: m.srodek.y + p.y };
+        await m.rozkaz('trasa', m.daneTrasy(o, n)); await m.rozkaz('gracz', m.klient);
+        m.miejsce = { x: m.srodek.x + w.x, y: m.srodek.y + w.y };
         return m.naStart();
       },
       wnetrze: () => m.obraz, wnetrzePedu: () => ({ stan: m.ped, obraz: m.pedObraz })

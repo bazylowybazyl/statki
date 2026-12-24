@@ -3,7 +3,10 @@
 //     [--postoj 200,528.5,993]   zamiast jazdy: platforma stawiana kolejno w podanych przęsłach (szybkie zrzuty wyglądu)
 //                                `przęsło@obrót:kąt:zoom[:x:y:z]` — wolna kamera: obrót względem kadru toru i kąt [°], mnożnik zbliżenia, przesunięcie celu
 //                                [m]: wzdłuż toru, od planety, w górę
-//     [--sceny jazda,alt,f9]     jazda — cały przejazd; alt — kamera wolna i kółko w biegu; f9 — powrót na start
+//                                `o150` zamiast numeru przęsła — 150 km od rozjazdu na obwodzie
+//     [--miejsca 207,789]       to samo co `--postoj`, ale po scenach jazdy, w tej samej grze (jedno miejsce w kolejce Chrome)
+//     [--sceny jazda,obwod,wstecz,alt,f9]  wstecz — rampa w mieście B po przyjeździe, tyłem do jazdy; jazda — przejazd do miasta B (E na zwrotnicy); obwod — bez wyboru: zakręt na burcie, pas powrotny, zjazd przed Bramę
+//                                miasta A; alt — kamera wolna i kółko w biegu; f9 — powrót na start
 //     [--kadry struna-1,kop-2]  tylko wybrane kadry jazdy (reszta drogi bez zatrzymań)
 //     [--seria 250:8,690:8]      w podanym przęśle osiem kolejnych klatek jazdy (efekt stroboskopu, kop)
 //     [--fps 60]                 zegar strony chodzi dokładnie co 1/60 s: świat jak przy tylu klatkach na sekundę
@@ -20,10 +23,14 @@ import { readPng } from './png.mjs';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 
 const args = parseArgs(), uklad = args.uklad || 'duzy', out = join(repo, args.out || `.tmp/tor21/gra-${uklad}`), [W, H] = String(args.rozm || '1920x1080').split('x').map(Number);
-const SCENY = String(args.sceny || 'jazda,alt,f9').split(','), BEZ = !!args.bez;
+const SCENY = String(args.sceny || 'jazda,obwod,alt,f9').split(','), BEZ = !!args.bez;
 /** [nazwa, przęsło]: środek odcinka, potem widok na granicę z ostatnich przęseł przed nią. */
 const KADRY = [['wyrzutnia', 159.3], ['pod-lukiem', 160.9], ['za-brama', 162.6], ['zejscie', 172.5], ['zejscie-dol', 186], ['przedmiescie', 214.5], ['ladowanie-1', 227], ['granica-239', 235.6], ['kop-1-fala', 241.5], ['kop-1', 245], ['kop-1b', 254], ['struna-1', 318.5], ['granica-398', 394.6], ['fabryka', 453.5], ['granica-509', 505.6], ['kop-2', 517], ['kop-2b', 536], ['struna-2', 628.5], ['najszybciej', 700],
   ['granica-747', 743.6], ['hamowanie', 780], ['akwedukt', 803.5], ['czolo-b', 850], ['portal-b', 857.2], ['tunel', 915.5], ['granica-973', 969.6], ['nawa', 985.5], ['wjazd-rampa', 996.6], ['rampa', 999.2], ['rampa-otwor', 1001.2], ['rampa-gora', 1002.8]];
+/** Kadry obwodu: km od rozjazdu (ujemne — jeszcze na pasie głównym). */
+const KADRY_OBWODU = [['znak', -300], ['przed-zwrotnica', -40], ['zwrotnica', -9], ['wznosi-sie', 14], ['nad-pasami', 45], ['kladzie-sie', 66], ['przechyl-80', 88], ['planeta-nad-glowa', 150], ['srodek-luku', 235], ['wyjscie-z-luku', 370], ['powrot-na-ring', 520], ['zejscie-na-pas', 660], ['pas-powrotny', 780], ['powrot-fabryka', 1000], ['powrot-struna', 1220], ['zjazd-a', 1515], ['zjazd-w-gore', 1560], ['przed-brama', 1592]];
+/** Scena `wstecz`: rampa w mieście B widziana po przyjeździe, tyłem do kierunku jazdy: 5, 12, 20 i 40 km za Koroną, znad pasaży, z wysoka i z oddalonym kółkiem. */
+const WSTECZ = '1003@180:80:1:5000,1003@180:80:1:12000,1003@180:80:1:20000,1003@180:80:1:40000,1003@180:72:.6:9000:2700:1500,1003@180:35:.1:4000,1003@150:60:.04:9000';
 const WYBRANE = args.kadry ? new Set(String(args.kadry).split(',')) : null, SERIE = args.seria ? String(args.seria).split(',').map((q) => q.split(':').map(Number)) : [];
 const TUNEL = new Set(['tunel', 'granica-973', 'nawa', 'wjazd-rampa', 'rampa']);
 mkdirSync(out, { recursive: true });
@@ -46,7 +53,11 @@ function jasnosc(plik) {
   for (let i = 0; i < n; i++) { const l = (.2126 * data[4 * i] + .7152 * data[4 * i + 1] + .0722 * data[4 * i + 2]) / 255; s += l; if (l < .03) c++; }
   return { srednia: +(s / n).toFixed(3), ciemne: +(c / n).toFixed(3) };
 }
-const OKO = `const okoToru = () => { const T = h.tor.wnetrze(), E = T.rozklad.oko, w = T.trasa.os(E.s, {}); return { nad: (E.z - w.z) * Math.cos(w.kat), bok: E.bok, s: E.s }; };`;
+// Oko względem osi lotu w swoim miejscu; na obwodzie w ramie toru położonego na burtę.
+const OKO = `const okoToru = () => { const T = h.tor.wnetrze(), E = T.rozklad.oko, S = h.wnetrze.fiz.torStan, O = T.trasa.obwod;
+  if (O && S?.trzyma && S.s > 5e7) { const P = {}; let u = S.s - 1e8 - 3249; for (let i = 0; i < 4; i++) { O.poza(Math.max(0, u), 0, 0, P); const c = Math.cos(P.kat); u += (E.x - P.x) * Math.cos(P.kurs) * c + (E.y - P.y) * Math.sin(P.kurs) * c + (E.z - P.z) * Math.sin(P.kat); }
+    O.poza(Math.max(0, u), 0, 0, P); const A = O.poza(Math.max(0, u), 1, 0, {}), B = O.poza(Math.max(0, u), 0, 1, {}), r = (q) => (E.x - P.x) * (q.x - P.x) + (E.y - P.y) * (q.y - P.y) + (E.z - P.z) * (q.z - P.z); return { nad: r(B), bok: r(A), s: S.s }; }
+  const w = T.trasa.os(E.s, {}); return { nad: (E.z - w.z) * Math.cos(w.kat), bok: E.bok, s: E.s }; };`;
 async function zrzut(nazwa) {
   const plik = join(out, nazwa + '.png');
   const w = await js(`${OKO} const s = h.stats(), t = h.tor.stan(), c = s.kamera; const o = t?.obraz ? okoToru() : null; return { s: t?.s, przeslo: t?.odcinek, v: t?.v, stan: t?.stan, obraz: t?.obraz, oko: o && { nad: Math.round(o.nad), bok: Math.round(o.bok) }, kat: c.kat, odl: c.odleglosc, near: c.near, rozmycie: h.rozmycie?.stan?.()?.czynne, rysunki: s.klatka.rysunki, sync: s.pipelineSync, ped: t?.ped }`);
@@ -94,12 +105,12 @@ try {
     await js("h.przelaczniki.ustaw('podejscieC', 'TOR'); await h.runFrames(60); return 1"); await sleep(1500); const d = await stan(); await zrzut('43-f2-platforma');
     await przeladuj('wylaczony'); const e = await stan(); await zrzut('44-f2-po');
     raport.f2 = { a, b, c, d, e }; console.log(JSON.stringify(raport.f2, null, 1));
-    if (a.przerwa || a.stan || !(b.trzyma && b.stan === 'czeka' && b.gotowe && b.przerwa) || c.trzyma || Math.abs(c.z) > 500 || !d.trzyma || e.przerwa || e.stan || e.lista !== a.lista) zle('droga przez F2: ' + JSON.stringify(raport.f2));
+    if (a.przerwa || a.stan || !(!b.trzyma && b.lista === 'STACJA' && b.gotowe && b.przerwa) || c.trzyma || Math.abs(c.z) > 500 || !d.trzyma || e.przerwa || e.stan || e.lista !== a.lista) zle('droga przez F2: ' + JSON.stringify(raport.f2));
     writeFileSync(join(out, 'raport-f2.json'), JSON.stringify(raport, null, 1)); for (const l of logi.errors().filter((l) => !/favicon/.test(l)).slice(0, 8)) zle('konsola: ' + String(l).slice(0, 400));
     await zamknij(); console.log(kod ? 'BŁĄD' : 'OK', out); process.exit(kod);
   }
   const swiat = uklad === 'dzisiejszy' ? 'ukladPlanet=dzisiejszy&planeta21=ring' : 'ukladPlanet=duzy';
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?${swiat}&torRingu=${BEZ ? 'wylaczony' : 'wlaczony'}${args.pedToru ? '&pedToru=' + args.pedToru : ''}${args.okret ? '&okretGracza=' + args.okret : ''}${args.query ? '&' + args.query : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?${swiat}&torRingu=${BEZ ? 'wylaczony' : 'wlaczony&podejscieC=TOR'}${args.pedToru ? '&pedToru=' + args.pedToru : ''}${args.okret ? '&okretGracza=' + args.okret : ''}${args.query ? '&' + args.query : ''}` });
   await wstala(t0);
   raport.start = await js('return h.stats().czasy'); console.log(`gra gotowa po ${((Date.now() - t0) / 1000).toFixed(0)} s, ładowanie ${raport.start.ladowanieMs} ms`);
   const plikiToru = zadania.filter((u) => /tor21|\/tor\/modul/.test(u) && !/src\/(game|gra)\//.test(u));
@@ -114,15 +125,31 @@ try {
     raport.napis = (await js('return h.tor.stan().napis')); console.log('napis:', JSON.stringify(raport.napis));
     await zrzut('00-start-hud');
     if (!args.hud) await js("document.body.classList.add('bez-hud'); await h.runFrames(3); return 1");
-    if (args.postoj) for (const wpis of String(args.postoj).split(',')) {
-      const [nr, widok] = wpis.split('@'), n = Number(nr);
+    const naPostoju = async (lista) => { for (const wpis of String(lista).split(',')) {
+      const [nr, widok] = wpis.split('@'), n = nr[0] === 'o' ? 1e5 + Number(nr.slice(1)) : Number(nr);
       await js(`await h.tor.przestaw(${n}); await h.runFrames(12); return 1`); if (widok) { const [az, kat, zoom, x = 0, y = 0, dz = 0] = widok.split(':').map(Number); await js(`h.kamera({ tryb: 'wolna' }); await h.runFrames(2); const c = h.kamera(), k = h.stats().kamera, T = h.tor.trasa(), a = T.kat - ${n} * T.krok / T.r; h.kamera({ az: k.az + ${az}, kat: ${kat}, zoom: c.zoom * ${zoom}, przes: [Math.sin(a) * ${x} + Math.cos(a) * ${y}, -Math.cos(a) * ${x} + Math.sin(a) * ${y}, ${dz}] }); await h.runFrames(20); return 1`); }
       await sleep(700); await js('await h.runFrames(6); return 1'); await zrzut(`p-${wpis.replace(/[@:]/g, '_')}`);
       const q = await js(KARTA); raport.kadry[`p-${wpis.replace(/[@:]/g, '_')}`].karta = q; console.log(`  karta ${q.kartaMs} ms, klatka ${q.klatkaMs} ms, procesor ${q.cpuMs} ms, rysunków toru ${q.rysunki}`); if (widok) await js("h.kamera({ tryb: 'zablokowana' }); await h.runFrames(3); return 1");
-    } else {
-      const T = await js('return h.tor.trasa()'), K = T.krok;
+    } };
+    if (args.postoj) await naPostoju(args.postoj);
+    else {
+      const T = await js('return h.tor.trasa()'), K = T.krok, S0 = 1e8, sR = T.sRozjazdu;
+      if (SCENY.includes('obwod') && sR) {
+        await js("await h.tor.start(); h.ustaw({ pauza: false }); await h.runFrames(20); return 1"); await js(NAGRYWAJ); await js("h.ustaw({ klawisze: ['KeyW'] }); await h.runFrames(12); h.ustaw({ klawisze: [] }); return 1");
+        let nr = 50; const tO = Date.now();
+        for (const [nazwa, km] of KADRY_OBWODU.filter((q) => !WYBRANE || WYBRANE.has(q[0]))) { const w = await js(JEDZ_DO(km < 0 ? sR + km * 1000 : S0 + km * 1000)); if (!w.trzyma) { zle(`${nazwa}: okręt spadł z platformy przed ${km} km obwodu`); break; } if (nazwa === 'znak' && args.znak) await js("document.body.classList.remove('bez-hud'); await h.runFrames(2); return 1"); await zrzut(`${nr++}-${nazwa}`); if (nazwa === 'przed-zwrotnica') { await js("document.body.classList.remove('bez-hud'); await h.runFrames(3); return 1"); await zrzut(`${nr - 1}b-znak-hud`); if (!args.hud) await js("document.body.classList.add('bez-hud'); await h.runFrames(3); return 1"); } if (nazwa === 'wznosi-sie' && !args.hud) await js("document.body.classList.add('bez-hud'); await h.runFrames(2); return 1"); }
+        const w = await js(JEDZ_DO(1e12)); await zrzut(`${nr++}-puszczenie-a`); const kon = await js(`const g = h.stats().gracz; return { v: g.v, z: g.z }`); raport.obwod = { ...kon, ...w };
+        if (w.trzyma || Math.abs(kon.v - 500) > 20 || Math.abs(kon.z) > 60) zle('obwód: brak puszczenia przed Bramą: ' + JSON.stringify(raport.obwod));
+        await js("window.__stoi = false; h.ustaw({ pauza: false, klawisze: ['KeyW'] }); return 1"); await sleep(4000); await js('window.__stoi = true; h.ustaw({ pauza: true }); await h.runFrames(2); return 1'); await zrzut(`${nr++}-ku-bramie-4s`);
+        await js('window.__koniecNagrania = true; h.ustaw({ pauza: false, klawisze: [] }); return 1'); await sleep(200); raport.obwod.trwa = (Date.now() - tO) / 1000;
+        const kl = await js('return window.__klatki'), md = await js('return window.__moduly'), granice = [['zwrotnica', 0, 40], ['wiraz', 40, 400], ['powrot-na-ring', 400, 726], ['pas-powrotny', 726, 1508], ['zjazd', 1508, 1700]];
+        raport.odcinkiObwodu = Object.fromEntries(granice.map(([n, a, b]) => { const j = kl.map((k, i) => (k[9] && k[2] > S0 / 2 && (k[2] - S0) / 1000 >= a && (k[2] - S0) / 1000 < b ? i : -1)).filter((i) => i >= 0), q = j.map((i) => kl[i]), gpu = q.map((k) => k[10]).filter((x) => x >= 0); return [n, q.length ? { klatek: q.length, klatkaMs: med(q.map((k) => k[0])), p95: med(q.map((k) => k[0]), .95), najdluzsza: med(q.map((k) => k[0]), 1), cpuMs: med(q.map((k) => k[1])), kartaMs: med(gpu), kartaP95: med(gpu, .95), trojkaty: Math.max(...q.map((k) => k[7])), rysunkiToru: Math.max(...q.map((k) => k[8])), okoNad: [Math.round(Math.min(...q.map((k) => k[4]))), Math.round(Math.max(...q.map((k) => k[4])))], okoBok: Math.round(Math.max(...q.map((k) => Math.abs(k[5])))), modul: md.nazwy.map((x, m) => [x, med(j.map((i) => md.lista[i][m]))]).sort((x, y) => y[1] - x[1])[0].join(' ') } : null]; }).filter((q) => q[1])); console.table(raport.odcinkiObwodu);
+        raport.zacieciaObwodu = kl.map((k, i) => ({ k, i })).filter((q) => q.k[0] > 25 && q.k[2] > S0 / 2).sort((a, b) => b.k[0] - a.k[0]).slice(0, 10).map(({ k, i }) => { const m = md.lista[i], x = m.indexOf(Math.max(...m)); return { km: +((k[2] - S0) / 1000).toFixed(0), ms: +k[0].toFixed(1), cpuMs: +k[1].toFixed(1), modul: md.nazwy[x], modulMs: +m[x].toFixed(1) }; }); if (raport.zacieciaObwodu.length) console.table(raport.zacieciaObwodu);
+        const J = kl.filter((k) => k[9] && k[2] > S0 / 2), nad = Math.max(...J.map((k) => k[4])), dol = Math.min(...J.map((k) => k[4])), bok = Math.max(...J.map((k) => Math.abs(k[5]))); if (nad > 700 || dol < (args.okret === 'jacht-tn' ? -330 : 0) || bok > 400) zle(`obwód: oko poza skrajnią: nad osią ${dol.toFixed(0)}…${nad.toFixed(0)}, w bok ${bok.toFixed(0)}`);
+        await js('window.__koniecNagrania = false; return 1');
+      }
       if (SCENY.includes('jazda')) {
-        await js("await h.tor.start(); h.ustaw({ pauza: false }); await h.runFrames(20); return 1"); await zrzut('01-start');
+        await js("await h.tor.start(); if (h.tor.trasa().sRozjazdu) await h.tor.kierunek('zjazd'); h.ustaw({ pauza: false }); await h.runFrames(20); return 1"); await zrzut('01-start');
         await js(NAGRYWAJ);
         await js("h.ustaw({ klawisze: ['KeyW'] }); await h.runFrames(12); h.ustaw({ klawisze: [] }); return 1");
         const tJ = Date.now(); let nr = 2;
@@ -156,6 +183,8 @@ try {
         raport.oko = { nad, dol, bok }; if (nad > 700 || dol < (args.okret === 'jacht-tn' ? -330 : 0) || bok > 400) zle(`oko poza skrajnią: nad osią ${dol.toFixed(0)}…${nad.toFixed(0)}, w bok ${bok.toFixed(0)}`);
         for (const [k, q] of Object.entries(raport.kadry)) if (TUNEL.has(k.replace(/^\d+-/, '')) && (q.jasnosc.srednia < .16 || q.jasnosc.ciemne > .3)) zle(`${k}: ciemny kadr ${JSON.stringify(q.jasnosc)}`);
       }
+      if (SCENY.includes('wstecz')) args.miejsca = [args.miejsca, WSTECZ].filter(Boolean).join(',');
+      if (args.miejsca) { await js('window.__stoi = false; h.ustaw({ pauza: false, klawisze: [] }); return 1'); await naPostoju(args.miejsca); await js('await h.tor.przestaw(); await h.runFrames(12); return 1'); }
       if (SCENY.includes('f9') || SCENY.includes('alt')) {
         await js("h.ustaw({ pauza: false }); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'F9' })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'F9' })); await h.runFrames(40); return 1"); await sleep(1500);
         const w = await js('await h.runFrames(4); return h.tor.stan()'); raport.f9 = { stan: w.stan, s: w.s }; await zrzut('30-f9');

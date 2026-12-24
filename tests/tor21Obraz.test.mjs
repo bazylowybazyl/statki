@@ -8,7 +8,7 @@ import { uniform } from 'three/tsl';
 import { atrapaGpu } from './helpers/atrapaGpu.mjs';
 import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 import { planOrbity21 } from '../src/game/ringStocznia/orbita21.js';
-import { utworzTrase21, Z_TORU } from '../src/game/tor21/trasa21.js';
+import { STATKI_WIELKIE, utworzTrase21, Z_TORU } from '../src/game/tor21/trasa21.js';
 import { objazdWyrzutni21 } from '../src/game/tor21/objazd21.js';
 import { wczytajZestaw21 } from '../src/3d/tor21/zestaw21.js';
 import { wczytajTor21 } from '../src/3d/tor21/tor21.js';
@@ -79,28 +79,45 @@ test('położenia: przęsło, platforma i statek stoją tam, gdzie każe trasa; 
   const id = [...l.pelne].find(([k, q]) => k.startsWith('szyny') && q.ile)[1];
   for (let i = 0; i < id.ile; i++) { const sr = id.d[i * POLA + 4] + E.s0; sprawdz(id.d, i, trasa.poza(sr, 0, 0, {}, true), 'szyny'); assert.ok(Math.abs(id.d[i * POLA]) < 1e5 && Math.abs(id.d[i * POLA + 1]) < 1e5); }
   const pl = l.pelne.get('platforma-atlas').ile ? l.pelne.get('platforma-atlas') : l.pelneP.get('platforma-atlas'); assert.equal(pl.ile, 1); sprawdz(pl.d, 0, trasa.poza(s, 0, 0, {}), 'platforma gracza');
-  let n = 0; for (const pas of ['wewnetrzny', 'zewnetrzny']) trasa.pojazdy(pas, 77, s - 20000, s + 20000, () => { n++; }); assert.ok(n > 1 && t.rozklad.ilePojazdow() >= n);
+  let n = 0; for (const pas of ['wewnetrzny', 'zewnetrzny']) trasa.ruch.pojazdy(pas, 77, s - 20000, s + 20000, () => { n++; }); assert.ok(n > 1 && t.rozklad.ilePojazdow() >= n);
   // siatki stoją w grupie `RingStocznia`, która ma własny początek
   const m = t.siatki.find((q) => q.visible); assert.ok(Math.hypot(m.position.x + S.x + 9e5 - S.x - E.x0 - 0 - (S.x - S.x), 0) < 2.7e6);
   assert.ok(Math.abs(m.position.x - (E.x0 - 9e5)) < 1e-3 && Math.abs(m.position.y - (E.y0 + 7e5)) < 1e-3);
+});
+
+/** Ile egzemplarzy części o nazwie pasującej do wzoru stoi na listach, na wszystkich poziomach. */
+function czesciToru(wzor) {
+  const W = new Map(); for (const p of t.rozklad.rampa) W.set(p.id, p.czesc); for (const p of t.rozklad.przesla) for (const c of p.czesci) W.set(c.id, c);
+  let n = 0; const pule = [new Set(), new Set()]; for (const [id, c] of W) if (wzor.test(id)) { n += L().pelne.get(id).ile + L().pelneP.get(id).ile; if (c.trojkaty[2]) for (const k of [0, 1]) pule[k].add(c.pula[k + 1][0]); }
+  for (const [k, listy] of [[0, [L().sredni, L().sredniP]], [1, [L().daleki, L().dalekiP]]]) for (const q of listy) for (let m = 0; m < q.ile; m++) if (pule[k].has(q.d[m * POLA + 8])) n++; return n;
+}
+test('po przyjeździe do miasta B rampa z obudową zostaje w kanale: wstecz do 100 km, z góry i z boku, a tunel pod dnem widać tylko przez otwory', () => {
+  const kadrWstecz = (ds, bok, z, wprzod = false) => { const s = trasa.sKorony + ds, p = trasa.poza(s, bok, 0, {}, true), a = p.kurs + (wprzod ? 0 : Math.PI), w = Math.atan2(z + 1500, Math.max(3000, ds + 6000)); t.gracz(null); t.pojazdy(30); t.pozycja({ x: p.x + S.x, y: p.y + S.y, z }, 30, true, { przod: [Math.cos(a) * Math.cos(w), Math.sin(a) * Math.cos(w), -Math.sin(w)], fov: 50, aspect: 16 / 9, wiersze: 1080 }); };
+  for (const [ds, bok, z] of [[1500, 0, 300], [5000, 0, 300], [11900, 0, 300], [12100, 0, 300], [20000, 0, 300], [40000, 0, 300], [100000, 0, 300], [20000, 2600, 1800], [8000, -9000, 6000], [0, 0, 30000], [60000, 0, 60000]]) {
+    kadrWstecz(ds, bok, z); const r = czesciToru(/^(rampa|szyny-rampa)/), tu = czesciToru(/^tunel/), gdzie = `${ds / 1000} km za Koroną, bok ${bok}, wysokość ${z}`; assert.ok(r > 45, `${gdzie}: rampa ma ${r} części`); assert.ok(tu <= 44, `${gdzie}: ${tu} przęseł tunelu`); if (ds < 6000) assert.ok(tu > 3, `${gdzie}: pod otworem widać tunel`); assert.ok(t.stan.trojkaty < 9e5 && t.stan.brak === 0, `${gdzie}: ${t.stan.trojkaty} trójkątów`);
+  }
+  kadrWstecz(20000, 0, 300, true); assert.equal(czesciToru(/^(rampa|szyny-rampa|tunel)/), 0, 'plecami do rampy nic nie kosztuje');
 });
 
 test('tunel i rampa: widać je tylko z wnętrza, z toru przed portalem i z kanału nad otworem', () => {
   const ile = () => { let n = 0; for (const [id, q] of [...L().pelne, ...L().pelneP]) if (/^tunel|^rampa/.test(id)) n += q.ile; for (const q of [L().sredni, L().sredniP, L().daleki, L().dalekiP]) for (let i = 0; i < q.ile; i++) if (Math.floor(q.d[i * POLA + 15] / 8) % 16 > 0) n++; return n; };
   const stan = (s, bok, nad) => { const p = trasa.poza(s, bok, nad, {}, true); t.gracz(null); t.pozycja({ x: p.x + S.x, y: p.y + S.y, z: p.z }, 1, true, null); return ile(); };
   assert.ok(stan(900 * K, 0, 300) > 10, 'wnętrze tunelu'); assert.ok(stan(trasa.sB - 3000, 0, 500) > 5, 'przed portalem');
-  assert.equal(stan(900 * K, 0, 8000), 0, 'nad miastem'); assert.equal(stan(930 * K, 60000, 0), 0, 'z kosmosu'); assert.equal(stan(300 * K, 0, 300), 0, 'daleko na torze');
+  stan(900 * K, 0, 8000); assert.equal(czesciToru(/^tunel/), 0, 'nad miastem tunelu nie ma'); assert.equal(stan(930 * K, 60000, 0), 0, 'z kosmosu'); assert.equal(stan(300 * K, 0, 300), 0, 'daleko na torze');
   const p = trasa.poza(trasa.sKorony - 4000, 0, 500, {}); t.pozycja({ x: p.x + S.x, y: p.y + S.y, z: p.z }, 1, true, null); let ramp = 0; for (const [id, q] of L().pelne) if (id === 'szyny-rampa') ramp = q.ile; assert.ok(ramp > 4, 'rampa z kanału ' + ramp);
 });
 
 test('rampa: ta sama z Blendera pasuje do długości na Planecie 21 i na Ziemi', async () => {
   for (const [nazwa, R] of Object.entries(PLANETY)) {
     const q = R === PLANETY['Planeta 21'] ? Q : await tor(R), r = q.t.rozklad, el = r.rampa.filter((e) => e.id === 'szyny-rampa'), dl = q.trasa.sKorony - q.trasa.sRampy;
-    assert.equal(el.length, 29); assert.ok(Math.abs(r.stosunek - dl / 13835.4) < 1e-4, nazwa + ' ' + r.stosunek);
-    const koniec = el.at(-1).s + 236.5 * r.stosunek; assert.ok(koniec < q.trasa.sKorony && koniec > q.trasa.sKorony - 140, `${nazwa}: szyna kończy się ${q.trasa.sKorony - koniec} m przed Koroną`);
+    assert.ok(Math.abs(r.stosunek - dl / 13835.4) < 1e-4, nazwa + ' ' + r.stosunek);
+    // szyna biegnie przez Koronę i kończy się dopiero pod miastem, za zjazdem pustych platform
+    const koniec = el.at(-1).s + 236.5 * r.stosunek; assert.ok(koniec > q.trasa.sPustych + 8000 && koniec < q.trasa.sPustych + 10000, `${nazwa}: szyna kończy się ${koniec - q.trasa.sPustych} m za zjazdem`);
+    const ramy = r.rampa.filter((e) => e.id === 'rampa-wylot'); assert.equal(ramy.length, 2); assert.ok(Math.abs(ramy[0].s + ramy[1].s - 2 * q.trasa.sKorony) < .01 && Math.abs(ramy[1].kurs - ramy[0].kurs) > 3, 'obramienie drugiego otworu to odbicie pierwszego');
+    for (const e of el) assert.ok(Math.abs(e.dz - (q.trasa.osPustej(e.s, {}).z - Z_TORU)) < .01);
     for (let i = 1; i < el.length; i++) assert.ok(Math.abs(el[i].s - el[i - 1].s - 473 * r.stosunek) < .05, 'styk odcinków rampy');
     // podpory sięgają od posadzki do spodu skrzyni
-    for (const e of r.rampa.filter((x) => x.id === 'rampa-podpora')) { const os = q.trasa.os(e.s, {}); assert.ok(Math.abs(Z_TORU + e.z + e.skala - (os.z - 735)) < .01); }
+    for (const e of r.rampa.filter((x) => x.id === 'rampa-podpora')) { const os = q.trasa.osPustej(e.s, {}); assert.ok(Math.abs(Z_TORU + e.z + e.skala - (os.z - 735)) < .01); }
     // wzór osi w shaderze liczy od tych dwóch liczb: początek rampy względem początku list i jej długość
     kadr(q, q.trasa.sKorony - 9000); assert.ok(Math.abs(q.t.uniformy.rampa.value.x - (q.trasa.sRampy - r.oko.s0)) < 1e-3 && Math.abs(q.t.uniformy.rampa.value.y - dl) < 1e-3, nazwa + ': oś rampy na karcie');
     if (q !== Q) q.t.dispose();
@@ -143,12 +160,12 @@ test('geometria: normalna w puli, cień płyty, wstęga i linie tunelu', () => {
   assert.equal(mocKodu(.35), 0); assert.ok(Math.abs(mocKodu(1) - 2.94) < 1e-9);
 });
 
-test('statki na pasach: pięć kadłubów w trzech poziomach stoi w uchwytach swoich platform', async () => {
+test('statki na pasach: kadłuby w trzech poziomach stoi w uchwytach swoich platform', async () => {
   const Z = await wczytajZestaw21(); assert.ok(Z.statki, 'assets/terra-nova/tor21-statki');
   for (const [nazwa, q] of Object.entries(Z.opis.statki)) {
-    if (nazwa === 'atlas') continue; const c = Z.czesci.get('statek-' + nazwa), p = Z.czesci.get('platforma-' + nazwa);
-    assert.ok(c.poziomy[0].trojkaty > 8000 && c.poziomy[1].trojkaty <= 4800 && c.poziomy[2].trojkaty > 100 && c.poziomy[2].trojkaty <= 300, nazwa + ': ' + c.poziomy.map((g) => g.trojkaty));
-    for (const [i, g] of c.poziomy.entries()) for (let k = 0; k < 6; k++) { const ma = g.pudlo[k] + (k % 3 === 2 ? q.nad_osia : 0), cel = (k < 3 ? q.lo : q.hi)[k % 3], luz = [10, 36, .12 * (q.hi[0] - q.lo[0])][i];      // maszty i anteny gubią się przy odchudzaniu
+    if (nazwa === 'atlas') continue; const c = Z.czesci.get('statek-' + nazwa), p = Z.czesci.get('platforma-' + nazwa) ?? Z.czesci.get(`platforma-${nazwa}-pod-prad`), duzy = STATKI_WIELKIE.includes(nazwa);
+    assert.ok(c.poziomy[0].trojkaty > 8000 && c.poziomy[1].trojkaty <= (duzy ? 9000 : 4800) && c.poziomy[2].trojkaty > 100 && c.poziomy[2].trojkaty <= (duzy ? 720 : 300), nazwa + ': ' + c.poziomy.map((g) => g.trojkaty));
+    for (const [i, g] of c.poziomy.entries()) for (let k = 0; k < 6; k++) { const ma = g.pudlo[k] + (k % 3 === 2 ? q.nad_osia : 0), cel = (k < 3 ? q.lo : q.hi)[k % 3], luz = [duzy ? 16 : 10, 36, .12 * (q.hi[0] - q.lo[0])][i];      // maszty i anteny gubią się przy odchudzaniu
       assert.ok(Math.abs(ma - cel) < luz, `${nazwa}, poziom ${i}, oś ${k}: ${ma} zamiast ${cel}`); }
     assert.ok(q.lo[2] > p.poziomy[0].pudlo[2] && q.lo[2] < p.poziomy[0].pudlo[5], nazwa + ' leży w siodle platformy');
   }
@@ -204,12 +221,31 @@ test('rysunek na atrapie: po rozgrzewce żaden kadr przejazdu nie tworzy pipelin
   assert.equal(potoki.length, poRozgrzewce, 'pipeline w biegu'); assert.deepEqual(A.zle, []);
 });
 
+test('goście pasa głównego (kolejka w wyrzutni): platforma i statek na swojej wysokości, własny cień i pudło, budżet kadru; bez gości nic się nie zmienia', () => {
+  const G = t.rozklad.goscie, licz = (l) => { const w = []; for (let i = 0; i < l.ile; i++) { const d = l.d.subarray(i * POLA, (i + 1) * POLA); w.push({ s: d[4] + t.rozklad.oko.s0, z: d[2], kat: d[5], bok: d[14] }); } return w; };
+  const s0 = 158.4672 * K, kadrStacji = () => kadr(Q, s0 + 2600, { czas: 5, strop: 900 });
+  kadrStacji(); const bez = { r: t.stan.rysunki, tr: t.stan.trojkaty, ile: t.rozklad.ilePojazdow() };
+  const rodzaje = ['liniowiec', 'jacht', 'kurier', 'niszczyciel', 'fregata'];
+  rodzaje.forEach((rodzaj, i) => G.push({ rodzaj, s: s0 + 900 + i * 500, y: i === 3 ? 770 : 0, z: -199 - (i === 4 ? 650 : 0), kat: i === 4 ? .2 : 0, v: i === 0 ? 1200 : 0, swieci: i === 0 }));
+  kadrStacji(); assert.equal(t.stan.brak, 0); assert.ok(t.rozklad.ilePojazdow() === bez.ile + 5); assert.ok(t.stan.rysunki <= 110 && t.stan.trojkaty < 1.75e6, `${t.stan.rysunki} rysunków, ${t.stan.trojkaty} trójkątów`);
+  const wszystkie = (id) => [L().pelne.get(id), L().pelneP.get(id)].flatMap(licz).filter((q) => q.z > -2000);
+  for (const [i, rodzaj] of rodzaje.entries()) {
+    const p = wszystkie('platforma-' + rodzaj), st = wszystkie('statek-' + rodzaj); assert.ok(p.length === 1 && st.length === 1, `${rodzaj}: ${p.length} platform, ${st.length} statków`);
+    assert.ok(Math.abs(p[0].s - G[i].s) < 2 && Math.abs(p[0].z - G[i].z) < .01 && Math.abs(p[0].kat - G[i].kat) < 1e-6 && Math.abs(p[0].bok - (G[i].y || 2)) < .01, rodzaj); assert.ok(st[0].z < p[0].z - 40, 'statek leży w siodle platformy');
+  }
+  const pudla = []; t.bryly({ bryla: (x, y, z, M, hx, hy, hz, vx, vy) => pudla.push({ z, v: Math.hypot(vx, vy) }) }); assert.ok(pudla.some((q) => Math.abs(q.v - 1200) < 1 && q.z > -600), 'ruszający statek ma własne pudło rozmycia');
+  G.length = 0; kadrStacji(); assert.deepEqual({ r: t.stan.rysunki, tr: t.stan.trojkaty, ile: t.rozklad.ilePojazdow() }, bez);
+});
+
 test('klatka bez alokacji i bez pracy, gdy toru nie widać; rozmycie dostaje pudła z prędkościami', async () => {
   const oko = kadr(Q, 420 * K, { v: 30000 }), cam = { przod: [0, 0, -1], fov: 50, aspect: 1.7, wiersze: 1080 }, g = trasa.poza(420 * K, 0, 0, {}); let czas = 50;
   const klatka = () => { czas += 1 / 60; t.gracz(420 * K, 1, g, true, 30000); t.pojazdy(czas); t.pozycja(oko, czas, true, cam); }; for (let i = 0; i < 300; i++) klatka();
   const bajty = await untilSteady(() => allocatedBytes(klatka, 200) / 200, (b) => b < 1200, { warm: () => { for (let i = 0; i < 200; i++) klatka(); } }); assert.ok(bajty < 1200, `${bajty | 0} B na klatkę`);      // garść liczb; obiekt na przęsło albo sklejany napis to od razu 3–35 kB
   kadr(Q, 420 * K, { v: 30000, czas: 50 }); const pudla = []; t.bryly({ bryla: (x, y, z, M, hx, hy, hz, vx, vy, vz, ja) => pudla.push({ x, y, z, v: Math.hypot(vx, vy, vz), hx, ja: !!ja }) });
-  assert.ok(pudla.length > 1 && pudla.length <= 13 && pudla[0].ja && Math.abs(pudla[0].v - 30000) < 1 && pudla.slice(1).every((p) => !p.ja && (Math.abs(p.v - 25500) < 1 || Math.abs(p.v - 28000) < 1)), JSON.stringify(pudla.slice(0, 3)));
+  assert.ok(pudla.length > 1 && pudla.length <= 13 && pudla[0].ja && Math.abs(pudla[0].v - 30000) < 1 && pudla.slice(1).every((p) => !p.ja && p.v > 12000 && p.v < 100000), JSON.stringify(pudla.slice(0, 3)));
+  // prędkość pudła to prawdziwa prędkość statku na jego pasie
+  t.pojazdy(50); const przed = t.rozklad.pojazdy.slice(0, t.rozklad.ilePojazdow()).map((p) => ({ ...p })); kadr(Q, 420 * K, { v: 30000, czas: 50 + 1 / 60 });
+  for (const p of t.rozklad.pojazdy.slice(0, t.rozklad.ilePojazdow())) { const q = przed.find((w) => w.pas === p.pas && w.rodzaj === p.rodzaj && Math.abs(w.s - p.s) < 2500); if (q) assert.ok(Math.abs(Math.abs(p.s - q.s) * 60 - p.v) < 400, `${p.rodzaj}: ${(p.s - q.s) * 60} i ${p.v}`); }
   assert.ok(Math.hypot(pudla[0].x - g.x - S.x, pudla[0].y - g.y - S.y, pudla[0].z - g.z) < 260);
   t.pozycja({ x: S.x + 9e6, y: S.y, z: 0 }, 60, false, null); assert.equal(t.stan.rysunki, 0); assert.ok(t.siatki.every((m) => !m.visible));
 });

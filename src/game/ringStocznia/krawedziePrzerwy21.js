@@ -3,7 +3,7 @@
 // `src/3d/ringStocznia/kadlubPrzerwy21.js`. Przed ścianami stoją czoła miast z Blendera (Brama i Klif, reguła `tor-ringu`): ich portale
 // i ściana tunelu zakrywają brzegi otworów.
 import { PLAN_TN as P, krawedzTarasu21, pasmo21, przekrojMiasta21, rozwiniecie21 } from './dzielnice21.js';
-import { ODCINKI_TORU, PASY_TORU, PRZESLO_RAMPY, SKRAJNIA_TORU, utworzTrase21 } from '../tor21/trasa21.js';
+import { KLAPA_KOLEJKI, ODCINKI_TORU, PASY_TORU, PRZESLO_RAMPY, SKRAJNIA_TORU, utworzTrase21 } from '../tor21/trasa21.js';
 
 /** Dno kanału: kadłub (−2700) i płyty dna w modelach żeber (połowa szerokości, spód i wierzch) z `r01-orbita.py`. */
 export const DNO_KANALU_21 = Object.freeze({ pol: 1185, spod: -2705, wierzch: -2631 });
@@ -32,6 +32,16 @@ export function otworRampy21(o) {
   }
   return { od: od - ZAPAS, do: koniec + ZAPAS };
 }
+/**
+ * Otwory toru w dnie kanału: rampa, którą tor wychodzi do miasta B, jej odbicie względem Korony, którym zjeżdżają puste platformy (`trasa.osPustej`),
+ * i klapa w mieście A, którą wynurzają się platformy kolejki.
+ */
+export function otworyDna21(o) {
+  const w = otworRampy21(o), K = 2 * utworzTrase21(o).sKorony, q = KLAPA_KOLEJKI.przeslo * o.krok;
+  return [w, { od: K - w.do, do: K - w.od }, { od: q + KLAPA_KOLEJKI.od, do: q + KLAPA_KOLEJKI.do }];
+}
+/** Szyb pod klapą [m]: ile wystaje za otwór z tyłu i z przodu, połowa szerokości, dno. */
+const SZYB_KLAPY = Object.freeze({ tyl: 2300, przod: 420, pol: 1180, dno: -4300 });
 
 /** Wnętrze kadłuba pod miastem B widać przez portale, więc jest zamknięte do końca toru. Od przęsła 973 (nawa) ma studnie do kanału. */
 const koniecToru = () => ODCINKI_TORU[ODCINKI_TORU.length - 1][1];
@@ -44,10 +54,10 @@ export const studniaNawy = (n) => n >= poczatekNawy() && n < PRZESLO_RAMPY && n 
  * pełnego pierścienia: poza sąsiedztwem krawędzi i rampy zostają te same, więc kadłub ma ten sam kształt.
  */
 export function wierszePrzerwy21(o, luk) {
-  const a = o.przerwa.od * o.krok, b = o.przerwa.do * o.krok, rampa = otworRampy21(o), pol = o.krok / 2;
-  const stale = [a, b, rampa.od, rampa.do, koniecToru() * o.krok], geste = [];
+  const a = o.przerwa.od * o.krok, b = o.przerwa.do * o.krok, otwory = otworyDna21(o), pol = o.krok / 2;
+  const stale = [a, b, ...otwory.flatMap((q) => [q.od, q.do]), koniecToru() * o.krok], geste = [];
   for (let j = 1; j <= 32; j++) geste.push(a - j * pol, b + j * pol);
-  for (let s = Math.floor(rampa.od / pol - 4) * pol; s < rampa.do + 4 * pol; s += pol) geste.push(s);
+  for (const rampa of otwory) for (let s = Math.floor(rampa.od / pol - 4) * pol; s < rampa.do + 4 * pol; s += pol) geste.push(s);
   const wynik = [...stale];
   for (const [lista, odstep] of [[geste, 120], [luk, 300]])
     for (const s of lista) if ((s < a || s > b) && !wynik.some((q) => Math.abs(q - s) < odstep)) wynik.push(s);
@@ -86,7 +96,7 @@ export function przekrojTarasu21(u, s) {
 
 /**
  * Wszystko, czego siatka kadłuba potrzebuje przy przerwie. `krawedzie`: { s, zwrot (+1 — ściana patrzy z rosnącym łukiem), otwory
- * [y0, y1, z0, z1], nadPokladem (wielokąty) }; `rampa` { od, do, plyty: [[od, do, strona otworu]] } — otwór w dnie i dosztukowane płyty dna;
+ * [y0, y1, z0, z1], nadPokladem (wielokąty) }; `rampy` [{ od, do, plyty: [[od, do, strona otworu]] }] — otwory w dnie i dosztukowane płyty dna, `klapa` { od, do, pol, dno, otwor } — szyb pod ostatnim z nich;
  * `studnie` — [od, do] przęseł, w których żebra oddają swoją płytę dna jednostronnej: z nawy widać przez latarnię kanał i niebo;
  * `szyby` — ślepe tunele pasów bocznych { s, zwrot, dl, y0, y1, z0, z1 }; `wnetrze` — do którego łuku widać kadłub od środka, `nawa` — skąd tor
  * ma studnie wychodzące przez dno kanału.
@@ -94,15 +104,16 @@ export function przekrojTarasu21(u, s) {
 export function opisPrzerwy21(o) {
   const u = rozwiniecie21(o), a = o.przerwa.od * o.krok, b = o.przerwa.do * o.krok, { polBoczny: p, dol, gora, polTunelu: t, goraTunelu } = PORTAL;
   const boczne = [PASY_TORU.wewnetrzny.y, PASY_TORU.zewnetrzny.y].map((y) => [y - p, y + p, dol, gora]);
-  const rampa = otworRampy21(o), pol = o.krok / 2;
-  rampa.plyty = [[Math.floor(rampa.od / pol) * pol, rampa.od, 1], [rampa.do, Math.ceil(rampa.do / pol) * pol, -1]];
+  const rampy = otworyDna21(o), pol = o.krok / 2, klapa = rampy[2];
+  for (const q of rampy) q.plyty = [[Math.floor(q.od / pol) * pol, q.od, 1], [q.do, Math.ceil(q.do / pol) * pol, -1]];
   return {
     krawedzie: [
       // miasto A: pas główny schodzi na tor otwartym kanałem, w ścianie są tylko pasy boczne
       { s: a, zwrot: 1, otwory: boczne, nadPokladem: przekrojTarasu21(u, a) },
       { s: b + GLEBOKOSC_SAL, zwrot: -1, otwory: [[-t, t, dol, goraTunelu]], nadPokladem: przekrojTarasu21(u, b + GLEBOKOSC_SAL) }
     ],
-    rampa,
+    rampy,
+    klapa: { od: klapa.od - SZYB_KLAPY.tyl, do: klapa.do + SZYB_KLAPY.przod, pol: SZYB_KLAPY.pol, dno: SZYB_KLAPY.dno, otwor: klapa },
     studnie: Array.from({ length: PRZESLO_RAMPY - poczatekNawy() }, (_, i) => poczatekNawy() + i).filter(studniaNawy).map((n) => [n * o.krok, (n + 1) * o.krok]),
     szyby: boczne.map(([y0, y1, z0, z1]) => ({ s: a, zwrot: 1, dl: GLEBOKOSC_SZYBU * o.krok, y0, y1, z0, z1 })),
     wnetrze: koniecToru() * o.krok,

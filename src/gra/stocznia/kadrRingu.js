@@ -17,7 +17,7 @@ export const KADR_RINGU = {
 };
 
 // Ujęcia detali (np. z poziomu ulicy) pozostają wolne do rozpoczęcia lotu.
-const LOT = new Set(['BRAMA', 'WLOTNOC', 'SLUZA', 'TUNEL', 'KANAL', 'MAGISTRALA', 'NOC', 'CIEN',
+const LOT = new Set(['STACJA', 'BRAMA', 'WLOTNOC', 'SLUZA', 'TUNEL', 'KANAL', 'MAGISTRALA', 'NOC', 'CIEN',
   'C01', 'C02', 'C03', 'R01', 'D01', 'H02', 'M03', 'P04']);
 export function prowadzonePodejscie(r, id) {
   return r && r.tryb !== 'ujecia' && (LOT.has(id) || dworzecZKanalu(id));
@@ -50,7 +50,7 @@ const ZA_RUFA = 3300;
 
 export function rozpoznajRing(r, x, y, z, kurs) {
   r.sila = r.ciasno = r.skret = r.sciana = 0;
-  if (r.tor && prowadzTor(r, x, y, z)) return;
+  if (r.tor && prowadzTor(r, x, y, z, kurs)) return;
   if (r.tryb === 'ujecia' || z > 2700 || z < -2250) return;
   const u = r.u, dx = x - u.srodekRingu.x, dy = y - u.srodekRingu.y;
   const bok = Math.sqrt(dx * dx + dy * dy) - r.promien;

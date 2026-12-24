@@ -12,7 +12,8 @@ import { czytajSurowe, gotowe, pudlo, spawaj, uporzadkuj, zapiszGlb } from './to
 const KORZEN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), SUROWE = path.join(KORZEN, '.tmp/blender/tor21/statki-surowe');
 export const STATKI = path.join(KORZEN, 'assets/terra-nova/tor21-statki');
 /** Trójkąty poziomów: z kadru za rufą najbliższy statek stoi 2–3 km dalej, więc pełny model ma ok. 0,5 m na piksel. */
-export const BUDZET_STATKU = { jacht: [30000, 4800, 300], liniowiec: [24000, 4800, 300], niszczyciel: [20000, 4000, 260], fregata: [15000, 3200, 220], kurier: [9000, 2000, 160] };
+export const BUDZET_STATKU = { jacht: [30000, 4800, 300], liniowiec: [24000, 4800, 300], niszczyciel: [20000, 4000, 260], fregata: [15000, 3200, 220], kurier: [9000, 2000, 160],
+  atlas: [42000, 8000, 700], frachtowiec: [28000, 6000, 480], pancernik: [32000, 6500, 520], aquila: [46000, 8500, 760] };      // wielki pas powrotny: bryły do 1750 m, pełny model do ok. 16 km
 
 /** Daleka bryła: siatka wielkich komórek, bo kadłub to tysiące osobnych części. Trójkąt dostaje średnią barwę i własną normalną. */
 function zgrubsza(g, cel) {

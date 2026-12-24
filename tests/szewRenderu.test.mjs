@@ -69,7 +69,7 @@ const SUFITY = {
   'import:src/game/dworzec21/tlum21.js': 2, // P21, dworce ringu: wzór ruchu ludzi, na karcie i dla sylwetek przy oku, klasa A
   'import:src/game/tor21/objazd21.js': 1, // P21, statki kanału miasta A omijają wyrzutnię toru: czysty wzór miejsca na szlaku, klasa A
   'import:src/game/tor21/przerwa21.js': 6, // P21, tor szybkiego ruchu: każda partia ringu pyta, czy jej miejsce leży w przerwie (przęsła, zabudowa, ulice, statki, nawierzchnia, rzucające cień), klasa A
-  'import:src/game/tor21/trasa21.js': 1, // P21, obraz toru szybkiego ruchu (src/3d/tor21): ta sama oś i te same pasy co jazda w rdzeniu — czyste funkcje, klasa A
+  'import:src/game/tor21/trasa21.js': 4, // P21, obraz toru szybkiego ruchu (src/3d/tor21: zestaw, rozkład, obwód, siatki): ta sama oś, obwód, łącznice i pasy co jazda w rdzeniu — czyste funkcje i stałe, jedne drzwi, klasa A
   'import:src/game/ringStocznia/ruchUlic21.js': 3, // P21, wczytanie dróg, ruch aut i przejścia dla pieszych ze światłami
   'import:src/game/hullBodies.js': 8,
   'import:src/game/hullCraters.js': 1,

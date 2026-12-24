@@ -30,7 +30,7 @@ export function zbudujPule(lista) {
 }
 
 // ── Mapa cienia: najwyższy punkt części na promieniu Słońca, w rzucie na płaszczyznę z = 0 wzdłuż światła ──
-export const CIEN = Object.freeze({ x0: -1250, y0: -4200, krok: 7, nx: 640, ny: 1040, pusto: -20000 });
+export const CIEN = Object.freeze({ x0: -1250, y0: -5480, krok: 7, nx: 640, ny: 1224, pusto: -20000 });      // Y od −5480 (dolny pas) do +3088
 /** Najwięcej warstw mapy: numer własnej i poprzedniej jadą w jednej liczbie (`warstwa + WARSTW · (poprzednia + 1)`). */
 export const WARSTW = 128;
 /** `sx`, `sy` — przesunięcie rzutu na metr wysokości (Lx / Lz, Ly / Lz). Punkt P leży na promieniu (x − sx·z, y − sy·z). */
@@ -127,8 +127,8 @@ export function znakujPalce(g) {
  * Siatki przęsła → jedna siatka wyciągnięta wzdłuż X: pasy przekroju co `kol` metrów, w każdym zajęte przedziały wysokości
  * z barwą średnią (światło okien i lamp dolicza się do barwy). Zwykle 40–120 trójkątów.
  */
-export function wstega(siatki, kol = 200, wiersz = 60, gora = 2100) {
-  const y0 = -3000, nk = Math.ceil(6000 / kol), z0 = -2400, nw = Math.ceil((gora - z0) / wiersz), pole = new Float64Array(nk * nw), rgb = new Float64Array(nk * nw * 3), wzdluz = new Uint16Array(nk * nw);
+export function wstega(siatki, kol = 200, wiersz = 60, gora = 2100, y0 = -3000) {
+  const nk = Math.ceil((3000 - y0) / kol), z0 = -2400, nw = Math.ceil((gora - z0) / wiersz), pole = new Float64Array(nk * nw), rgb = new Float64Array(nk * nw * 3), wzdluz = new Uint16Array(nk * nw);
   for (const g of siatki) for (let t = 0; t < g.idx.length; t += 3) {
     const [a, b, c] = [g.idx[t], g.idx[t + 1], g.idx[t + 2]], P = (v, k) => g.pos[v * 3 + k];
     const e = [0, 1, 2].map((k) => P(b, k) - P(a, k)), f = [0, 1, 2].map((k) => P(c, k) - P(a, k)), n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], S = Math.hypot(...n) / 2;
@@ -166,7 +166,7 @@ export function wstega(siatki, kol = 200, wiersz = 60, gora = 2100) {
     }
   }
   const g = { pos: Float32Array.from(pos), nor: Int16Array.from(nor), kol: Uint16Array.from(kolory), uv: null, idx: Uint16Array.from(idx), n: pos.length / 3, trojkaty: idx.length / 3 };
-  g.pudlo = [-POL, y0, z0, POL, -y0, z0 + nw * wiersz]; return g;
+  g.pudlo = [-POL, y0, z0, POL, y0 + nk * kol, z0 + nw * wiersz]; return g;
 }
 
 // ── Światło tunelu: linie wzdłuż X wzięte z samych brył (wszystko, co świeci) i z lamp ogólnych modułu ──

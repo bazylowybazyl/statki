@@ -5,6 +5,7 @@
 // kod powierzchni), uv?, idx, n, trojkaty, pudlo }. Jeden format wszystkich części = jeden pipeline na materiał.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { STATKI_WIELKIE } from '../../game/tor21/trasa21.js';
 
 // AGENT: adres pliku jako szablon z `import.meta.url` w jednym wyrażeniu: tak rozpoznaje go Vite i pakuje cały katalog do wydania.
 const adresToru = (nazwa) => new URL(`../../../assets/terra-nova/tor21/${nazwa}`, import.meta.url);
@@ -60,16 +61,19 @@ function lunaDoNormalnej(c) {
   return c;
 }
 
-async function wczytajKatalog(spis, adres) {
+async function wczytajKatalog(spis, adres, chce = () => true) {
   const opis = await (await plik(spis, adres)).json(), czesci = new Map();
-  await Promise.all(Object.entries(opis.czesci).map(async ([id, o]) => { const c = czesc(id, o, await siatkiPliku(o.poziomy[0].plik, adres)); czesci.set(id, o.luna ? lunaDoNormalnej(c) : c); }));
+  await Promise.all(Object.entries(opis.czesci).filter(([id, o]) => chce(id, o)).map(async ([id, o]) => { const c = czesc(id, o, await siatkiPliku(o.poziomy[0].plik, adres)); czesci.set(id, o.luna ? lunaDoNormalnej(c) : c); }));
   return { opis, czesci };
 }
 
-/** → { opis, czesci: Map(id → część) }. Bez pliku statków pasy boczne mają same platformy (`statki` = false). */
-export async function wczytajZestaw21() {
+/**
+ * → { opis, czesci: Map(id → część) }. Bez pliku statków pasy boczne mają same platformy (`statki` = false). `obwod` — czy wczytać też pasy od
+ * planety, obwód i wielkie okręty (`obwod` w opisie części): trasa bez rozjazdów ich nie ma.
+ */
+export async function wczytajZestaw21({ obwod = true } = {}) {
   await MeshoptDecoder.ready;
-  const [tor, statki] = await Promise.all([wczytajKatalog('tor21.json', adresToru), wczytajKatalog('statki.json', adresStatkow).catch(() => null)]);
+  const [tor, statki] = await Promise.all([wczytajKatalog('tor21.json', adresToru, (id, o) => obwod || !o.obwod), wczytajKatalog('statki.json', adresStatkow, (id, o) => obwod || !STATKI_WIELKIE.includes(o.odmiana)).catch(() => null)]);
   if (statki) for (const [id, c] of statki.czesci) tor.czesci.set(id, c);
   tor.statki = !!statki;
   return tor;

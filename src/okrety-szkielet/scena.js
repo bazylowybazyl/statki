@@ -529,7 +529,7 @@ export class ScenaSzkieletu {
     if (this.powrotPlaszczyzny) { this.powrotPlaszczyzny = false; return { wl: false, powod: 'przerwany' }; }
     const g = this.gracz;
     const powod = !g || g.zniszczony ? 'okręt zniszczony' : this.planeta21?.aktywna ? 'lot planetarny — tu nie ma płaszczyzny gry'
-      : this.tor?.trzyma ? 'okręt na platformie toru'
+      : this.tor?.trzyma ? 'okręt na platformie toru' : this.tor?.prowadzi ? 'okręt prowadzi stacja kolei'
       : this.naped?.zajety?.() ? 'napęd zajęty (skok / hipercruise)' : !powerAllowsEngines(g) ? 'bez zasilania' : '';
     if (powod) return { wl: false, powod };
     this.powrotPlaszczyzny = true;
@@ -760,6 +760,7 @@ export class ScenaSzkieletu {
     // napędu przerwany, prędkość kinematyki skoku / hipercruise'u przycięta do limitu bojowego)
     if (this.gracz?.zniszczony && this.planeta21) zacznijSpadek(this.planeta21);
     if (this.gracz && this.gracz.zniszczony && !this._graczWrak) this._wrakGracza();
+    if (this.gracz?.zniszczony) this.tor?.kol?.krok(DT, this.tor.od);      // statki przy stacji toru jeżdżą dalej, choć gracz zginął
     this._postawaEfekt = false;
     if (this.gracz && !this.gracz.zniszczony) {
       const a = performance.now();
@@ -849,7 +850,7 @@ export class ScenaSzkieletu {
       const dz = b.pos.z - (this.zStartu ?? b.pos.z), G = LOT_3D.granicaZ;
       // przy planecie z pierścieniami okręt lata na dowolnej wysokości: dysk sięga setek km od płaszczyzny gry
       if (!nap?.kinematyka && !nap?.stery && !this.pierscienie?.wPoblizu(b.pos) && ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0))) { b.vel.z = 0; s.vz = 0; }
-      if (nap?.tor) obrotToru(b, nap);
+      if (nap?.tor) obrotToru(b, nap, this.sterDysz);
       else if (sterowanie) { obrocKadlub(s,b,LOT_3D.poziomuj,DT,null,this.gracz.model.D._refreshRot(b)); this._dyszeObrotu(s); }
       }
       // integrate w silniku belek tłumi wszystkie trzy składowe. Przy
@@ -897,7 +898,7 @@ export class ScenaSzkieletu {
     const b = performance.now();
     // AGENT (krok 2 — napęd): gracz w skoku / hipercruise'ie jest duchem (warp niewrażliwy) — bez styku jego par
     // (na platformie toru też bez styku, choć pociski w niego trafiają)
-    const duch = this.tor?.trzyma || (this.naped && this.naped.wyj.duch) ? this.gracz : null;
+    const duch = this.tor?.trzyma || this.tor?.prowadzi || (this.naped && this.naped.wyj.duch) ? this.gracz : null;
     // para pominięta (duch): ślady styku zerowane — inaczej migawka co krok wysyłałaby stare ślady, a iskry sypałyby się przez skok
     for (const p of this.pary) { if (p.A !== duch && p.B !== duch) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki); else p.styk.nSladow = 0; }
     if (this.pierscienie !== null) this.pierscienie.krok(this, duch);   // okręty w bryłach lodu
