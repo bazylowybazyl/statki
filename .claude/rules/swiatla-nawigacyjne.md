@@ -13,6 +13,9 @@ paths:
   - "src/gra/reflektory/**"
   - "tests/reflektory*.test.mjs"
   - "tests/gniazdaLamp.test.mjs"
+  - "dema/swiatla-okretow*"
+  - "dema/swiatla-okretow/**"
+  - "scripts/webgpu/swiatla-okretow-*.mjs"
 ---
 
 # Światła nawigacyjne okrętów: sześć lamp, „blink blink”, oświetlanie tylko w błysku
@@ -51,6 +54,15 @@ paths:
 - LAMPA MODELU ŚWIECI STALE. Emisja lamp jest wspólna dla okrętu (`partia.js`, kanał `NAV` w `zasilanie.js`), błyska dołożona poświata i światło w siatce. Żeby migała sama powierzchnia, kanał `NAV` w `emisjaZasilana` musi dostać `navBlinkNode` z fazą okrętu.
 - SNOPY REFLEKTORÓW RINGU jeszcze nie istnieją: oprawy są wtopione w siatki portów i przęseł (kod w alfie barwy), a ich światło liczy materiał, więc w siatce świateł nie ma stożków. Potrzebna jest lista opraw (miejsce, kierunek) z geometrii i snop, który niczego nie oświetla, inaczej ring dostanie to światło drugi raz.
 - Testy: `node --test tests/reflektoryOkretow.test.mjs tests/reflektoryGra.test.mjs tests/gniazdaLamp.test.mjs`.
+
+## Podgląd świateł okrętów bez całej gry (`dema/swiatla-okretow.html`)
+
+Lekka strona do strojenia świateł: Core3D, okręty, wieże i kamera nowej gry, Ziemia z prawdziwym cieniem, kawałek ringu i dym. Bez workera fizyki: okręty stoją w pozach sceny, zasilanie idzie automatem gry. Panel ma tylko wybór sceny i nowe / stare / bez świateł; drugi klik w wybraną scenę daje następne ujęcie, Alt i mysz działają jak w grze, `;` zapala reflektor za kursorem.
+
+- SCENY i ujęcia są danymi w `dema/swiatla-okretow/sceny.js` (układ fizyki wokół miejsca przy Ziemi, kąty w stopniach). Nowa scena = wpis tam; test sprawdza, czy pokazuje to, co obiecuje (oko w snopie, okręt na drodze światła, cień planety).
+- MODUŁY ŚWIATEŁ przełącza `dema/swiatla-okretow/swiatla.js`: „nowe” to klasa `SwiatlaOkretow` z `src/3d/swiatlaOkretow/index.js` (strona znajduje plik sama), „stare” to zamrożona kopia w `dema/swiatla-okretow/stare/`. Kopia znika razem z wyborem „stare” po decyzji użytkownika.
+- ZEGAR strony jest jeden i cofa się do zera przy zmianie sceny. Moduł świateł bierze czas z `Core3D.frameNowMs()` i `ctx.dt`, ujemna różnica to dt = 0.
+- SPRAWDZANIE: `node --test tests/swiatlaOkretowDemo.test.mjs`; cała strona w Node na atrapie karty, bez kolejki Chrome: `node scripts/webgpu/swiatla-okretow-sucho.mjs [--sceny …] [--tryby …]`; zrzuty 2560 × 1440 wszystkich scen, czas karty ze światłami i bez na zmianę, potoki w klatce: `node scripts/webgpu/swiatla-okretow-demo.mjs [--tryb nowe|stare] [--sceny …] [--koszt …|0]` (hak strony `__swiatla`).
 
 ## Reflektory otoczenia
 
