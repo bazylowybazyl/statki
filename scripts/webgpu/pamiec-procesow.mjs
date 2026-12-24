@@ -83,7 +83,7 @@ export async function mierz({ chrome, base, query = '', sceny = ['start'], posto
     const opis = await js(SCENY[s]); await sleep(postoj * 1000);
     const p = pamiecPrzegladarki(); W.sceny[s] = { ...p, opis };
     console.log(`[${nazwa}] ${s}: RAM ${p.ram} MB (własna ${p.wlasna}, prywatna ${p.prywatna}), wolne ${p.wolnyRam} | ` + Object.entries(p.procesy).map(([k, q]) => `${k} RAM ${q.ram} własna ${q.wlasna} prywatna ${q.prywatna}${q.wspolna ? ` wspólna ${q.wspolna}` : ''}`).join(' | ') + ` ${JSON.stringify(opis)}`);
-    if (out) await screenshotPng(cdp, join(out, `${nazwa}-${s}.png`));
+    if (out) { await js('h.ustaw({ pauza: true }); await h.runFrames(12); return 1'); await screenshotPng(cdp, join(out, `${nazwa}-${s}.png`)); await js('h.ustaw({ pauza: false }); return 1'); }
   }
   W.stan = await js(`const s = h.stats(), k = []; let p = performance.now(); for (let i = 0; i < 240; i++) { await h.runFrames(1); const q = performance.now(); k.push(q - p); p = q; } k.sort((a, b) => a - b);
     return { sync: s.pipelineSync, nazwy: s.pipelineSyncNazwy, bledy: s.bledy.slice(0, 8), ladowanieMs: s.czasy.ladowanieMs, klatkaMs: [k[120], k[228], k[239]].map((x) => +x.toFixed(1)), gpuMs: s.klatka.gpuMs, wysylka: (await import('/src/3d/pamiecKarty.js')).stanPamieciKarty }`);
