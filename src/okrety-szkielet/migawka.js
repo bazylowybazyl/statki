@@ -19,6 +19,9 @@ import { zbierzWnetrznosci, zastosujWnetrznosci } from './wnetrznosci/wnetrznosc
 import { zbierzUszkodzenia } from './wnetrznosci/strefy.js';
 import { zbierzBomby, zastosujBomby } from './walka/bomby.js';
 import { zbierzMysliwce, zastosujMysliwce } from './mysliwce/mysliwce.js';
+import { zbierzTor } from './naped/tor.js';
+import { zbierzDok } from './dok/dok.js';
+import { ustawBron } from './dok/uzbrojenie.js';
 
 const RAMA = 18 + 7, CIALO = 13;    // rama M: pos 3, R 9, sh 3, o 3, zasilanie 3 i silniki 4; ciało: pos 3, vel 3, angVel 3, quat 4
 
@@ -54,7 +57,7 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
   const T = sc.taran, cel = sc.cel;
   // Praca napędu z tego samego kroku co dysze manewrowe, także przy sterowaniu autopilota.
   // W locie kinematycznym automat omija krokLotu, więc jego ostatnie stery już nie obowiązują.
-  const lot = sc.gracz && !sc.gracz.zniszczony && !sc.naped?.wyj?.kinematyka &&
+  const lot = sc.gracz && !sc.gracz.zniszczony && !sc.naped?.wyj?.kinematyka && !sc.tor?.trzyma && !sc.tor?.prowadzi && !sc.dok?.faza &&
     powerAllowsEngines(sc.gracz) && engineThrustScale(sc.gracz) > 0 ? sc.lot : null;
   return {
     czas: sc.czas, dt, stat: { ...sc.stat }, ramy, ciala, drg, zerwane, zdarzenia, rozbicia, ster, slady,
@@ -85,7 +88,11 @@ export function zbierzKrok(sc, dt, zOsrodkiem = true) {
     mysliwce: sc.mysliwce ? zbierzMysliwce(sc) : null,
     // AGENT (krok 2 — napęd): stan automatu napędu gracza (worker) — lustro strony trzyma go w `napedStan`
     naped: sc.naped ? sc.naped.migawka() : null,
-    atmosfera: sc.planeta21?.aktywna && (!sc.gracz?.zniszczony || sc.planeta21.stan.rozbity) ? { ...sc.planeta21.stan } : null
+    atmosfera: sc.planeta21?.aktywna && (!sc.gracz?.zniszczony || sc.planeta21.stan.rozbity) ? { ...sc.planeta21.stan } : null,
+    // jazda po torze szybkiego ruchu (`naped/tor.js`), pole tylko w grze z torem; lustro: `sc.torStan`
+    ...(sc.tor ? { tor: zbierzTor(sc.tor) } : null),
+    // dok okrętu (`dok/dok.js`), pole tylko w grze z dokiem; lustro: `sc.dokStan`, zmiany broni idą też w wieże lustra
+    ...(sc.dok ? { dok: zbierzDok(sc), paliwo: sc.gracz?.paliwo ? [sc.gracz.paliwo.ile, sc.gracz.paliwo.maks] : null, ...(sc.dok.oddane ? { dokBron: sc.dok.oddane } : null) } : null)
   };
 }
 
@@ -97,6 +104,7 @@ export function zbierzPaczke(sc, znane, pelna = false) {
   const transfer = [], okrety = [];
   if (!(znane.wolne instanceof Map)) znane.wolne = new Map();
   if (!znane.stan) znane.stan = new Map();
+  if (!znane.wersje) znane.wersje = new Map();
   sc.okrety.forEach((ok, i) => {
     const st = ok.stan, w = { id: ok.id };
     if (pelna || ok.liniaBrudna || ok.brylyBrudne) {
@@ -131,12 +139,14 @@ export function zbierzPaczke(sc, znane, pelna = false) {
       for (let k = 0; k < n; k++) w.lot.set(st.lot.subarray(w.lotO[k] * LOT_FLOAT, (w.lotO[k] + 1) * LOT_FLOAT), k * LOT_FLOAT);
       transfer.push(w.lotO.buffer, w.lot.buffer);
     });
-    const od = pelna ? 0 : (znane.wolne.get(ok.id) || 0);
+    // płyta zamontowana w doku znika z listy, więc cała lista idzie od nowa
+    const od = pelna || (znane.wersje.get(ok.id) || 0) !== st.wersjaWolnych ? 0 : (znane.wolne.get(ok.id) || 0);
+    znane.wersje.set(ok.id, st.wersjaWolnych);
     if (st.wolne.length > od) w.wolne = st.wolne.slice(od);
     w.wolneOd = od;
     znane.wolne.set(ok.id, st.wolne.length);
     // stan płyt tylko po zmianie (oderwania, rozbicia) — przy 30 okrętach pełna kopia co paczkę to ~100 kB
-    const zs = st.licz.oderwane * 65536 + st.licz.rozbite;
+    const zs = st.wersjaStanu * 4294967296 + st.licz.oderwane * 65536 + st.licz.rozbite;
     if (pelna || znane.stan.get(ok.id) !== zs) { w.stanPlyt = Uint8Array.from(st.stan); transfer.push(w.stanPlyt.buffer); znane.stan.set(ok.id, zs); }
     w.licz = { ...st.licz }; w.tBazy = st.tBazy; w.kotwica = [st.kotwica[0], st.kotwica[1], st.kotwica[2]]; w.kotwicaUst = st.kotwicaUst;
     w.zerwLicz = ok.zerwLicz; w.dzialajacy = ok.dzialajacy; w.wrakPowod = ok.wrakPowod; w.mnoznikStab = ok.mnoznikStab;
@@ -157,6 +167,11 @@ export function zastosujKrok(sc, k) {
   sc.czas = k.czas;
   if (k.naped !== undefined) sc.napedStan = k.naped;     // AGENT (krok 2 — napęd): stan automatu napędu (tylko odczyt)
   sc.atmosfera = k.atmosfera;
+  sc.torStan = k.tor ?? null;
+  sc.dokStan = k.dok ?? null;
+  if (k.paliwo && sc.gracz) { const P = sc.gracz.paliwo ??= { ile: 0, maks: 0 }; P.ile = k.paliwo[0]; P.maks = k.paliwo[1]; }
+  const zmianyBroni = k.dokBron ?? k.dok?.wymiana?.zmiany;
+  if (zmianyBroni && sc.gracz) { sc.walka.wiezeOkretu(sc.gracz); for (const [i, id] of zmianyBroni) ustawBron(sc.gracz, i, id); }
   sc.osrodek = k.osrodek ?? null;
   Object.assign(sc.stat, k.stat);
   sc.okrety.forEach((ok, i) => {

@@ -43,3 +43,9 @@ Ta sama zatrzymana klatka, przełącznik na zmianę w jednym uruchomieniu, wolna
 ## Czego nie zmierzono
 
 - Kadru z torem magnetycznym i platformami (nie ma ich w grze), karty słabszej niż RTX 5080, trybu workera renderu (nowa gra go nie używa).
+
+## Poprawka kafli, 2026-12-23
+
+- Objaw: na torze przy 60–90 km/s linie szyny w jednym rzędzie kafli rozmyte na boki, w następnym ostre. Przyczyna: piksel wolniejszy o ponad 12% od najdłuższej drogi kafla smużył się KIERUNKIEM przepisanym z kafla. Druga wada z tego samego źródła: wkład rzeczy dzielony przez drogę kafla (schodki jasności) i obraz wolnych rzeczy uśredniany w całym odstępie grzebienia, do 56 px.
+- Porównanie z wzorcem (średnia 32 ostrych zdjęć z 250 m, kanał, 1920 × 1080): średni błąd dalekiej części kadru 0,047 → 0,033, całego kadru 0,033 → 0,031. Zostaje w tym jadący ruch uliczny i przewijane ekrany.
+- Czas karty (1920 × 1080, ta sama zatrzymana klatka, mediana, rysunek + kernele, przyrost wobec poprzedniej wersji): tor 30 km/s +0,04 ms, 60 +0,06, 72 +0,06, 90 +0,07, tunel +0,06, kanał +0,05, hipercruise +0,01. Czytanie obu pikseli pary także dla stojących kosztowało do +0,12 ms i nie zmieniało obrazu.

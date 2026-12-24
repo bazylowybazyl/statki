@@ -357,6 +357,7 @@ export function materialKoronySlonca() {
  * celu bez zmian (Zero, One), alfa := ZNACZNIK_PUSTKI (One, Zero). Wszystko ZA płaszczyzną środka (planeta, ring, skały
  * po drugiej stronie Słońca) dostaje w alfie „pusto” — poświata leży przed nim, więc nie rzuca klinów; to, co przed
  * Słońcem, test głębi odrzuca (zasłania), a tarcza (przód kuli bliżej) zostaje z ZNACZNIKIEM TARCZY.
+ * Planety liczą swoją stronę same (`zaSloncem.tsl.js`), bo z daleka krok głębi jest większy niż ich odległość od Słońca.
  */
 export function materialTlaZaSloncem() {
   const m = new THREE.NodeMaterial();
@@ -369,6 +370,11 @@ export function materialTlaZaSloncem() {
   // ŚCIŚLE mniejsza głębia: przy Słońcu daleko (Neptun ×10) przód kuli i płaszczyzna środka kwantują się do tej samej
   // wartości 24-bitowej głębi — przy LessEqual kwadrat nadpisywał znacznik TARCZY i tarcza czytała się jako zasłonięta
   m.depthFunc = THREE.LessDepth;
+  // Odsunięty od oka: rzut z daleka gubi w float32 po ok. 1,7 kroku głębi na kwadracie i na kuli, więc bez zapasu kwadrat
+  // nadpisywał w kreskach ciało stojące PRZED Słońcem.
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = 0;
+  m.polygonOffsetUnits = 8;
   m.side = THREE.DoubleSide;
   m.forceSinglePass = true;
   m.blending = THREE.CustomBlending;

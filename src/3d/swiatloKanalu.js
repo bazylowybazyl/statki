@@ -8,6 +8,19 @@ const srodek = uniform(new Vector4(0, 0, 0, 0)).setGroup(renderGroup);
 const przesla = uniform(new Vector4(0, 0, 0, 0)).setGroup(renderGroup);
 export const kanalAktywny = () => srodek.w.greaterThan(0);
 
+// PRZERWA W RINGU na tor szybkiego ruchu: kanału tam nie ma, więc jego lampy gasną za krawędzią miasta. (cos, sin) kierunku środka
+// przerwy oraz cosinus i sinus jej połowy; null — pełny pierścień, a shadery zostają bez tych węzłów. Wołać przed budową materiałów.
+let przerwa = null;
+export function ustawPrzerweKanalu(orbita) {
+  const p = orbita?.przerwa;
+  if (!p) { przerwa = null; return; }
+  const os = orbita.kat - (p.od + p.do) / 2 * orbita.krok / orbita.r, pol = (p.do - p.od) / 2 * orbita.krok / orbita.r;
+  przerwa ??= uniform(new Vector4(0, 0, 0, 0)).setGroup(renderGroup);
+  przerwa.value.set(Math.cos(os), Math.sin(os), Math.cos(pol), Math.sin(pol));
+}
+// `promien` — kierunek od środka ringu, `r` — odległość od niego. Metry w głąb przerwy, zanik na pierwszych 700.
+const pozaPrzerwa = (promien, r) => float(1).sub(smoothstep(0, 700, dot(promien, przerwa.xy).sub(przerwa.z).mul(r).div(przerwa.w)));
+
 // Odrzuć odległe kadłuby przed wyliczeniem fazy opraw i dwóch odbić.
 export function wZasieguKanalu(P) {
   const d = P.sub(srodek.xyz), r = srodek.w, pas = przesla.w.add(215);
@@ -40,10 +53,11 @@ export function poleKanalu(P) {
   const brzeg = abs(bok).sub(szer).toVar();
   const pas = float(1).sub(smoothstep(-90, 215, brzeg));
   const zasieg = pas.mul(float(1).sub(smoothstep(720, 1620, abs(d.z)))).toVar();
-  const moc = zasieg.mul(mix(2.5, 5.3, t)).toVar();
+  const poza = przerwa ? pozaPrzerwa(promien, r).toVar() : null;
+  const moc = (poza ? zasieg.mul(poza) : zasieg).mul(mix(2.5, 5.3, t)).toVar();
   const os = vec2(promien.y.negate(), promien.x).mul(sin(faza).mul(przesla.z).mul(.19));
   const doOprawy = (bokLampy) => vec3(os.add(promien.mul(szer.mul(.83 * bokLampy).sub(bok))), float(655).sub(d.z));
-  return { doOprawy, moc, t, brzeg, z: d.z, pas, bok };
+  return { doOprawy, moc, t, brzeg, z: d.z, pas, bok, poza };
 }
 
 export const barwaOprawy = i => i === 0 ? vec3(1, .606, .292) : vec3(.42, .59, .87);
@@ -51,7 +65,7 @@ export const barwaOprawy = i => i === 0 ? vec3(1, .606, .292) : vec3(.42, .59, .
 // Światło na obu półkach i dnie. Niska emisja kierunkowa zostawia
 // ciemne odcinki między kolejnymi plamami na blachach i ciężarówkach.
 function oswietlenieTrasy(P, n) {
-  const { t, brzeg, z, pas, bok } = poleKanalu(P);
+  const { t, brzeg, z, pas, bok, poza } = poleKanalu(P);
   const krawedz = float(1).sub(smoothstep(50, 885, abs(brzeg)));
   const oprawa = t.mul(t).toVar();
   const spadek = (x, y) => float(1).div(x.mul(x).add(y.mul(y)).add(1));
@@ -70,9 +84,10 @@ function oswietlenieTrasy(P, n) {
   const taras = spadek(bok.sub(3850).div(1230), z.add(540).div(370));
   const zlote = vec3(1, .494, .17).mul(okna.add(mostki).mul(.53).add(taras.mul(.227)))
     .mul(oprawa.mul(.85).add(.15));
-  return pasma.mul(wiazka).add(dno).add(zlote)
+  const suma = pasma.mul(wiazka).add(dno).add(zlote)
     .mul(float(1).sub(smoothstep(2550, 4100, abs(z))))
     .mul(float(1).sub(smoothstep(4900, 6150, abs(bok))));
+  return poza ? suma.mul(poza) : suma;
 }
 
 // Oprawy i szyldy dodaje materiał po obliczeniu nasłonecznienia.

@@ -31,7 +31,7 @@ export async function startChrome(o = {}) {
   // porzucone profile wcześniejszych przebiegów (ubitych przed zamknięciem) — rdzen-cdp.js, „PROFILE CHROME NARZĘDZI”
   try { sweepStaleProfiles(); } catch { /* sprzątanie nie blokuje startu */ }
   const profile = join(tmpdir(), `webgpu-cdp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
-  // kolejka na cały komputer (dema/kolejka-chrome.js): najwyżej 2 procesy z Chrome narzędzi naraz — każdy Chrome z grą
+  // kolejka na cały komputer (dema/kolejka-chrome.js): jeden proces z Chrome narzędzi naraz — każdy Chrome z grą
   // na WebGPU deklaruje ~10–11 GB; limit HULLFALL_CHROME_MAX (0 = bez kolejki); miejsce oddaje `close()`
   await czekajNaMiejsceChrome(profile);
   mkdirSync(profile, { recursive: true });

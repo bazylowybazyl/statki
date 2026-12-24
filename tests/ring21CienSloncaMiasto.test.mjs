@@ -67,9 +67,9 @@ function porownaj(R, P, C, luk, { bok = -9000, z = -200 } = {}) {
   return { ile: A.size, modeli };
 }
 
-test('Cienie Słońca ringu: lista rzucających to budynki miasta — płasko, przy portach, na tarasie', async (t) => {
-  for (const przerwa of [false]) {
-    const R = ring(), P = await miastoGry(R), C = rzucajacy21({ domy: dane.domy, orbita: R.orbita, u: R.u, montaz: R.uklad.droga.montaz, biblioteka: bibliotekaCienia21(dane.tn2, blokiZSiatek(P.siatki)) }), k = R.orbita.krok;
+test('Cienie Słońca ringu: lista rzucających to budynki miasta — płasko, przy portach, na tarasie, w przerwie na tor', async (t) => {
+  for (const przerwa of [false, { od: 160, do: 858 }]) {
+    const R = ring(), P = await miastoGry(R, przerwa), C = rzucajacy21({ domy: dane.domy, orbita: R.orbita, u: R.u, montaz: R.uklad.droga.montaz, biblioteka: bibliotekaCienia21(dane.tn2, blokiZSiatek(P.siatki)) }), k = R.orbita.krok;
     t.after(() => { for (const m of P.siatki) m.geometry.dispose(); });
     const miejsca = przerwa ? [[160 * k], [858 * k], [159.4 * k, { bok: -14000, z: 1500 }]] : [[32930], [32930, { bok: -5000 }], [1500, { bok: -3500 }], [27000], [2000, { bok: -13000, z: 1200 }], [500, { bok: -13500, z: 4000 }], [-41000, { bok: -16000 }]];
     let ile = 0, modeli = 0;

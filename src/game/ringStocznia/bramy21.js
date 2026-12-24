@@ -1,3 +1,4 @@
+import { sektorWPrzerwie21 } from '../tor21/przerwa21.js';
 // Wloty do miasta orbitalnego, w metrach. Lokalnie +X jest wzdłuż kanału,
 // +Y w kosmos, a dodatnie Z nad pokładem. Numer G zostaje przy przęśle
 // po zmianie kamery lub poziomu szczegółowości, także za szwem kąta.
@@ -49,7 +50,15 @@ export function planBram21(o) {
 // Numer dodatni w środku portalu, ujemny na jego skrajnych dwóch
 // przęsłach. Te przęsła dostają terminale w miejsce pochylni i chłodni.
 export function poleBramy21(o,k) {
-  return o.wloty.pola[mod(k,o.liczba)];
+  const pole=o.wloty.pola[mod(k,o.liczba)];
+  return pole && o.przerwa && bramaWPrzerwie21(o,Math.abs(pole)-1) ? 0 : pole;
+}
+
+// Brama, której choć jedno z trzech przęseł leży w przerwie na tor szybkiego ruchu, znika w całości.
+export function bramaWPrzerwie21(o,i) {
+  if(!o.przerwa) return false;
+  const k=sektorBramy21(o,i);
+  return sektorWPrzerwie21(o,k) || sektorWPrzerwie21(o,k-1) || sektorWPrzerwie21(o,k+1);
 }
 
 // Indeks na rozwiniętej trasie, bez skoku po okrążeniu. Numer tablicy od 1.
@@ -78,8 +87,10 @@ export function najblizszaBrama21(o,s) {
 // w stronę rosnącego kilometrażu. Na szwie uwzględniamy także H02.
 export function celZaBrama21(o,nr,zwrot) {
   const i=nr-1, s=lukBramy21(o,i);
-  let dystans=zwrot*(lukBramy21(o,i+zwrot)-s);
-  let kod='G'+(mod(i+zwrot,o.wloty.ile)+1).toString().padStart(4,'0');
+  let j=i+zwrot;
+  while(bramaWPrzerwie21(o,j)) j+=zwrot;   // za odkrytym torem następna brama jest dopiero w drugim mieście
+  let dystans=zwrot*(lukBramy21(o,j)-s);
+  let kod='G'+(mod(j,o.wloty.ile)+1).toString().padStart(4,'0');
   for(const port in o.porty) {
     const d=mod(zwrot*(o.porty[port]-s),o.obwod);
     if(d<dystans) {

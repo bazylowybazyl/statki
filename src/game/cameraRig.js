@@ -828,7 +828,9 @@ export function stepCameraRigRing(r, dt, zoom, viewH, fov, tilt, battle, snap) {
   // gracza pod spodem, tak jak przy automatycznym oddaleniu w walce.
   const base = viewH / zoom;
   const manual = battle.reka ? base * Math.exp(-battle.log) : base;
-  const height = clamp(manual * (.71 - .16 * low), 1950, 4200 - 1170 * low);
+  // `najblizej` — mały okręt na torze szybkiego ruchu podchodzi bliżej (`src/gra/tor/kadrToru.js`).
+  // `przybliz` — dok podchodzi z kadrem do pracy przy okręcie (`src/gra/dok/stanDoku.js`).
+  const height = clamp(manual * (.71 - .16 * low) * (r.przybliz || 1), r.najblizej || 1950, 4200 - 1170 * low);
   const logH = Math.log(height + (1670 - height) * turn);
   // Wygładzamy odległość oka, a nie poprawkę względem zoomu. Dzięki temu
   // szybkie oddalenie kółkiem nie przebija na chwilę sufitu.
@@ -861,6 +863,20 @@ export function applyCameraRigRing(r, offset) {
   offset[0] *= 1 - r.w;
   offset[1] *= 1 - r.w;
   offset[2] = offset[2] * (1 - r.w) + r.nad;
+  if (r.kuPracy) { offset[0] += r.kuPracy[0] * r.w; offset[1] += r.kuPracy[1] * r.w; }     // dok: środek kadru na gnieździe i barce
+  // Dok okrętu: panel zajmuje prawą stronę ekranu, więc kadr odsuwa się w prawo o część swojej wysokości (`src/gra/dok/stanDoku.js`).
+  if (r.wPrawo) {
+    const a = r.az * Math.PI / 180, d = r.wPrawo * Math.exp(r.logH) * r.w;
+    offset[0] += Math.cos(a) * d;
+    offset[1] += Math.sin(a) * d;
+  }
+  // Na rampie toru „nad okrętem” idzie prostopadle do pochylonej szyny.
+  if (r.pochyl) {
+    const p = r.pochyl * Math.PI / 180, a = r.az * Math.PI / 180, w = r.nad * Math.sin(p);
+    offset[0] += Math.sin(a) * w;
+    offset[1] -= Math.cos(a) * w;
+    offset[2] -= r.nad * (1 - Math.cos(p));
+  }
 }
 
 // Zoom, przy którym kadłub o długości `hullLength` zajmuje `hullScreenFraction` szerokości.

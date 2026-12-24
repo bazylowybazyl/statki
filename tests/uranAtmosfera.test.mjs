@@ -12,6 +12,12 @@ import { wpiszCienPierscieni } from '../src/3d/pierscienie/planetaZPierscieniami
 import { bazaDysku, pierscienieSwiata, profilPlanety } from '../src/game/pierscienie/uklad.js';
 import { krycieW } from '../src/game/pierscienie/profil.js';
 import { PIERSCIENIE } from '../src/data/pierscienie.js';
+import { KLASY, brylyKomorki } from '../src/game/pierscienie/bryly.js';
+import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
+import { kuleFizyki } from '../src/gra/naped/kule.js';
+import { utworzUklad } from '../src/gra/uklad.js';
+import { punktPrzyCiele, trasaPodrozy } from '../src/okrety-szkielet/naped/trasa.js';
+import { wolnaOdDysku } from '../src/okrety-szkielet/naped/dysk.js';
 import { URAN_ATMOSFERA as UA } from '../src/data/uranAtmosfera.js';
 import { bandIndex } from '../src/3d/gasGiantAtmosphere.js';
 import { OSIE_PLANET, osPlanety } from '../src/data/osiePlanet.js';
@@ -119,11 +125,28 @@ test('pierścienie: w równiku Urana, z jedną osią w danych; epsilon na 51 149
   assert.ok(c.uPierscien.value.w > 0.9 && c.pierscienTexture.value.isTexture);
 });
 
+test('dolot na Urana: TRAVEL TO kończy się przy strefie lotu nad oświetloną półkulą, trasa omija pierścienie, napęd widzi ich bryły', () => {
+  for (const seed of [0, 7, 424242]) {
+    const u = zbudujDuzyUklad(seed), osie = utworzUklad(0, 0), kule = kuleFizyki(u, osie), k = kule.find((q) => q.id === 'uranus');
+    for (const skad of kule.filter((q) => q.id !== 'uranus')) {
+      const p = punktPrzyCiele(k, skad), r = Math.hypot(p.x - k.x, p.y - k.y, p.z);
+      assert.ok(r > k.R + 100000 && r < k.R + 700000, `${skad.id}: ${Math.round((r - k.R) / 1000)} km`);
+      const a = { x: skad.x + skad.rOmin * 3, y: skad.y, z: 0 }, trasa = trasaPodrozy(a, p, kule);
+      assert.ok(wolnaOdDysku(a, trasa, k), skad.id);
+    }
+    const w = PIERSCIENIE.uranus;
+    assert.ok(k.dysk.odBryl > k.R && k.dysk.odBryl < k.R * 41837 / w.promienKm, 'bryły od pierścienia 6');
+  }
+  const P = pierscienieSwiata('uranus', 0, 0, 10097168, 1e9, 0), prof = profilPlanety('uranus'), out = new Float32Array(4096);
+  const ile = (km) => { const r = P.R * km / 25559, K = KLASY[2].bok; let n = 0; for (let j = 0; j < 40; j++) n += brylyKomorki(P, prof, 2, Math.floor(r / K), j, out); return n; };
+  assert.ok(ile(51149) > 20 && ile(49300) === 0, `epsilon ${ile(51149)}, przerwa ${ile(49300)}`);
+});
+
 test('wpięcie: mapa z generatora, zegar w _spin, generator czyta te same dane', () => {
   const src = read('src/3d/planet3d.assets.js');
-  assert.match(src, /if \(name === 'uranus' && maps\?\.atmosphere\) this\.lodowaAtm = new UranAtmosfera\(this, dayTex\);/);
+  assert.match(src, /if \(name === 'uranus' && maps\?\.atmosphere\) this\.lodowaAtm = new UranAtmosfera\(this, dayTex, maps\.wysokieChmury/);
   assert.match(src, /_spin\(dt\) \{[\s\S]*?if \(this\.lodowaAtm\) this\.lodowaAtm\.step\(\);[\s\S]*?\n {4}\}/);
-  const m = read('src/3d/planetMaps.js').match(/uranus: \{ day: '([^']+)', atmosphere: true/);
-  assert.ok(m && existsSync(new URL(`../public/${m[1]}`, import.meta.url)), m?.[1]);
+  const m = read('src/3d/planetMaps.js').match(/uranus: \{ day: '([^']+)', wysokieChmury: '([^']+)', atmosphere: true/);
+  for (const plik of [m?.[1], m?.[2]]) assert.ok(plik && existsSync(new URL(`../public/${plik}`, import.meta.url)), plik);
   assert.match(read('scripts/planety/uran.py'), /'uranAtmosfera\.js'\), 'URAN_ATM'\)/);
 });

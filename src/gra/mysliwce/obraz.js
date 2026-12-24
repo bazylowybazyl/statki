@@ -240,7 +240,7 @@ export class ObrazMysliwcow {
     const ctx = this.ctx, fiz = ctx.fiz, okr = ctx.okr3d;
     const dt = this._tSkok == null ? 0 : Math.min(0.1, Math.max(0, czasObrazu - this._tSkok));
     this._tSkok = czasObrazu;
-    this.mSkok = krokMnoznika(this.mSkok, napedBlokujeKreski(fiz.napedStan) ? 0 : 1, dt);
+    this.mSkok = krokMnoznika(this.mSkok, napedBlokujeKreski(fiz.napedStan) || fiz.torStan?.trzyma ? 0 : 1, dt);     // także na platformie toru, 3600 m pod płaszczyzną
     let k = 0, ile = 0;
     const L = fiz.okrety, obrazy = okr ? okr.obrazy : null;
     if (!L || !obrazy || !(this.mSkok > 0)) { this.stat.okretyZKreska = 0; return 0; }

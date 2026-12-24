@@ -7,10 +7,13 @@
 //  1. maska  — kafel 32 × 32 px: które bryły ruchome (prostokąty z CPU) mogą go dotykać (bit = bryła),
 //  2. wektory — piksel: droga na ekranie w czasie migawki [px] z głębi i prędkości świata albo bryły, bliskość (near / Z),
 //     klasa (1 — ostre: okręt gracza; 0,4 — wolne na tle szybkiego: statek lecący równo z graczem; 0 — reszta),
-//  3. kafle  — kafel: najdłuższa droga w kaflu,
+//  3. kafle  — kafel: najdłuższa droga w kaflu i numer ruchu, do którego należy (świat albo bryła),
 //  4. rozsianie i 5. zasięg — kafel: najdłuższa droga, której smuga SIĘGA kafla (smuga wychodzi poza sylwetkę),
-//  6. smuga  — piksel: grzebień próbek co M px wzdłuż drogi, z rozróżnieniem, co kogo zasłania.
+//     Z kafla piksel bierze DŁUGOŚĆ i numer ruchu, a KIERUNEK liczy sam (`rodzina`): przy przesunięciu bez obrotu zależy on
+//     tylko od miejsca na ekranie, nie od głębi, więc linia równoległa do jazdy zostaje linią,
+//  6. smuga  — piksel: grzebień próbek co M px wzdłuż drogi: własny obraz piksela i bliższe rzeczy, które przez niego przejeżdżają.
 //  Nakładka: M kolejnych pikseli wzdłuż tej samej drogi (parami — jeden odczyt dwuliniowy) — wypełnia odstępy grzebienia.
+//  Rzeczy o drodze krótszej od odstępu grzebienia liczy sama, piksel po pikselu, każdą w oknie JEJ drogi.
 //  Razem każdy piksel drogi trafiony dokładnie raz (uśrednienie bez szumu, pasków i kreskowania drobnych świateł) za
 //  ~1,6 · √L odczytów zamiast L. Grzebień jest rzadszy niż nakładka: jego próbka kosztuje dwa, trzy odczyty, tamtej jeden.
 //
@@ -40,6 +43,10 @@ export const KAFLI_MAX = 256 * 256;
 export const ODSTEP_MAX = 56;
 /** Klasy piksela w alfie wektorów: świat 0, bryła ruchoma, bryła wolna na tle szybkiego świata; okręt gracza 1. */
 const KLASA_BRYLY = 0.1, KLASA_WOLNE = 0.4;
+/** Numer ruchu (0 — świat, i + 1 — bryła i) jedzie w klasie piksela jako drobny dodatek: 32 / 1024 nie sięga progów klas. */
+export const NR_W_KLASIE = 1024;
+/** Ten sam numer w czwartej liczbie kafla: cecha kafla (0–2) + 4 · numer. */
+const cecha = (w) => w.sub(floor(w.mul(0.25)).mul(4)), nrRuchu = (w) => floor(w.mul(0.25));
 /** Kafel gładki: najkrótsza droga wobec najdłuższej w kaflu i przyrost drogi na kafel odległości. */
 const GLADKO_W_KAFLU = 0.8, GLADKO_NA_KAFEL = 0.14;
 /** Krótsza droga [px] nie zostawia śladu — piksel i kafel bez pracy. */
@@ -93,6 +100,8 @@ export function zbudujRozmycie({ scena, glebia }) {
   const bufSiega = storage(new StorageBufferAttribute(new Uint32Array(KAFLI_MAX), 1), 'uint', KAFLI_MAX).toAtomic().setName('rozmycieSiega');
   const kafX = () => int(U.rozm.z), kafY = () => int(U.rozm.w);
   const nrKafla = (x, y) => uint(y.mul(kafX()).add(x));
+  /** Tangensy piksela w osiach widoku. */
+  const tangens = (px) => vec2(float(px.x).add(0.5).div(U.rozm.x).mul(2).sub(1).mul(U.rzut.x), float(1).sub(float(px.y).add(0.5).div(U.rozm.y).mul(2)).mul(U.rzut.y));
 
   // ── 1. maska brył w kaflach
   const kMaska = Fn(() => {
@@ -117,11 +126,18 @@ export function zbudujRozmycie({ scena, glebia }) {
     const d = float(0).toVar();
     d.assign(textureLoad(glebia, px, int(0)));
     // odległość wzdłuż osi widoku: 1 / Z = (1 − d) / near + d / far (bez odejmowania dużych liczb)
-    const w = float(0).toVar();
-    w.assign(float(1).sub(d).mul(U.rzut.z).add(d.mul(U.rzut.w)));
+    const w = float(0).toVar(), odw = (g) => float(1).sub(g).mul(U.rzut.z).add(g.mul(U.rzut.w));
+    w.assign(odw(d));
+    // Lina węższa od piksela trafia w próbkę 0 co kilka pikseli i zostawała w smudze jako ostra, kropkowana linia: liczy się najbliższa
+    // próbka, ale tylko wyraźnie bliższa. Na ukośnej ścianie próbki różnią się o metry, a pudła ekranów toru są cieńsze.
+    if (scena.renderTarget?.samples > 1) {
+      const dn = d.toVar();
+      for (let i = 1; i < scena.renderTarget.samples; i++) dn.assign(min(dn, textureLoad(glebia, px, int(i))));
+      If(odw(dn).greaterThan(w.mul(1.04)), () => { d.assign(dn); w.assign(odw(dn)); });
+    }
     const t = vec2(0).toVar();
-    t.assign(vec2(float(px.x).add(0.5).div(U.rozm.x).mul(2).sub(1).mul(U.rzut.x), float(1).sub(float(px.y).add(0.5).div(U.rozm.y).mul(2)).mul(U.rzut.y)));
-    const D = vec3(0).toVar(), klasa = float(0).toVar();
+    t.assign(tangens(px));
+    const D = vec3(0).toVar(), klasa = float(0).toVar(), nr = float(0).toVar();
     D.assign(U.droga.xyz);
     const m = uint(0).toVar();
     m.assign(bufMaski.element(nrKafla(px.x.div(KAFEL), px.y.div(KAFEL))));
@@ -138,6 +154,7 @@ export function zbudujRozmycie({ scena, glebia }) {
         If(all(abs(a).lessThanEqual(vec3(1))), () => {
           D.assign(bryly.element(b.add(4)).xyz);
           klasa.assign(max(s.w, KLASA_BRYLY));
+          nr.assign(float(i.add(1)));
           Break();
         });
       });
@@ -161,14 +178,14 @@ export function zbudujRozmycie({ scena, glebia }) {
     // miękki sufit długości: L / √(1 + (L / Lmax)²)
     const k = length(v).div(U.par.y);
     v.divAssign(sqrt(float(1).add(k.mul(k))));
-    textureStore(wektory, uvec2(px), vec4(v, w.mul(U.droga.w), klasa));
+    textureStore(wektory, uvec2(px), vec4(v, w.mul(U.droga.w), klasa.add(nr.div(NR_W_KLASIE))));
   })().compute([1, 1, 1], [8, 8, 1]).setName('rozmycieWektory');
 
   // ── 3. najdłuższa droga w kaflu (siatka 8 × 8 odczytów co 4 px)
   const kKafle = Fn(() => {
     const kx = int(globalId.x).toVar(), ky = int(globalId.y).toVar();
     If(kx.greaterThanEqual(kafX()).or(ky.greaterThanEqual(kafY())), () => { Return(); });
-    const naj = vec2(0).toVar(), naj2 = float(0).toVar(), min2 = float(1e9).toVar(), ostre = float(0).toVar();
+    const naj = vec2(0).toVar(), naj2 = float(0).toVar(), najK = float(0).toVar(), min2 = float(1e9).toVar(), ostre = float(0).toVar();
     const gx = int(U.rozm.x).sub(1).toVar(), gy = int(U.rozm.y).sub(1).toVar();
     Loop({ start: int(0), end: int(64), type: 'int', condition: '<' }, ({ i }) => {
       const q = vec4(0).toVar();
@@ -176,11 +193,12 @@ export function zbudujRozmycie({ scena, glebia }) {
       ostre.assign(max(ostre, select(q.w.greaterThan(0.2), float(1), float(0))));
       const l2 = dot(q.xy, q.xy).toVar();
       min2.assign(min(min2, l2));
-      If(l2.greaterThan(naj2), () => { naj2.assign(l2); naj.assign(q.xy); });
+      If(l2.greaterThan(naj2), () => { naj2.assign(l2); naj.assign(q.xy); najK.assign(q.w); });
     });
+    const nr = floor(max(najK.sub(select(najK.greaterThan(0.2), float(KLASA_WOLNE), float(KLASA_BRYLY))), 0).mul(NR_W_KLASIE).add(0.5));
     bufKafli.element(nrKafla(kx, ky)).assign(vec4(naj, sqrt(naj2),
       // 2 — klasa chroniona w kaflu; inaczej najkrótsza droga kafla wobec najdłuższej (0–1)
-      select(ostre.greaterThan(0.5), float(2), sqrt(min2.div(max(naj2, 1e-6))))));
+      select(ostre.greaterThan(0.5), float(2), sqrt(min2.div(max(naj2, 1e-6)))).add(nr.mul(4))));
   })().compute([1, 1, 1], [8, 8, 1]).setName('rozmycieKafle');
 
   // ── 4. rozsianie: kafel zgłasza swoją najdłuższą drogę wszystkim kaflom, których sięga jej smuga (trzy ścieżki)
@@ -214,7 +232,7 @@ export function zbudujRozmycie({ scena, glebia }) {
     If(w0.z.lessThan(PROG_PX), () => { bufZasiegu.element(nrKafla(kx, ky)).assign(vec4(0)); Return(); });
     Loop({ start: int(0), end: int(9), type: 'int', condition: '<' }, ({ i }) => {
       const x = kx.add(i.mod(3)).sub(1).toVar(), y = ky.add(i.div(3)).sub(1).toVar();
-      If(wKadrze(x, y), () => { If(bufKafli.element(nrKafla(x, y)).w.greaterThan(1.5), () => { ostre.assign(2); }); });
+      If(wKadrze(x, y), () => { If(cecha(bufKafli.element(nrKafla(x, y)).w).greaterThan(1.5), () => { ostre.assign(2); }); });
     });
     // w — co muszą sprawdzać próbki kafla: 2 — klasa chroniona (okręt gracza, statek lecący równo) w tym albo sąsiednim
     // kaflu, 1 — chroniona albo skok drogi (krawędź bliskie / dalekie) na drodze smugi, 0 — kafel GŁADKI: droga zmienia
@@ -223,19 +241,20 @@ export function zbudujRozmycie({ scena, glebia }) {
       const wl = vec4(0).toVar();
       wl.assign(bufKafli.element(nrKafla(kx, ky)));
       const e = w0.xy.div(w0.z).toVar(), n = int(ceil(w0.z.mul(0.5).div(KAFEL))).add(1).toVar();
-      If(wl.w.lessThan(GLADKO_W_KAFLU), () => { ostre.assign(1); });
+      If(cecha(wl.w).lessThan(GLADKO_W_KAFLU), () => { ostre.assign(1); });
       Loop({ start: int(0), end: n.mul(2).add(1).mul(3), type: 'int', condition: '<' }, ({ i }) => {
         If(ostre.greaterThan(0.5), () => { Break(); });
         // trzy ścieżki kafli obok siebie: środek drogi i po jednym kaflu z każdej strony
         const [x, y] = naSciezce(kx, ky, e, i.div(3).sub(n), i.mod(3).sub(1));
         If(wKadrze(x, y), () => {
-          const k = bufKafli.element(nrKafla(x, y)).toVar(), od = float(max(abs(x.sub(kx)), abs(y.sub(ky)))).toVar();
+          const k = vec4(0).toVar(), kw = float(0).toVar(), od = float(max(abs(x.sub(kx)), abs(y.sub(ky)))).toVar();
+          k.assign(bufKafli.element(nrKafla(x, y))); kw.assign(cecha(k.w));
           // na gładkiej powierzchni droga rośnie ku oku o kilkanaście procent na kafel
-          If(k.w.greaterThan(1.5).or(k.w.lessThan(GLADKO_W_KAFLU)).or(abs(k.z.sub(wl.z)).greaterThan(wl.z.mul(od.mul(GLADKO_NA_KAFEL).add(0.08)))), () => { ostre.assign(1); });
+          If(kw.greaterThan(1.5).or(kw.lessThan(GLADKO_W_KAFLU)).or(abs(k.z.sub(wl.z)).greaterThan(wl.z.mul(od.mul(GLADKO_NA_KAFEL).add(0.08)))), () => { ostre.assign(1); });
         });
       });
     });
-    bufZasiegu.element(nrKafla(kx, ky)).assign(vec4(w0.xyz, ostre));
+    bufZasiegu.element(nrKafla(kx, ky)).assign(vec4(w0.xyz, ostre.add(nrRuchu(w0.w).mul(4))));
   })().compute([1, 1, 1], [8, 8, 1]).setName('rozmycieZasieg');
 
   // Droga kafla piksela
@@ -252,6 +271,16 @@ export function zbudujRozmycie({ scena, glebia }) {
     kaf.assign(drogaKafla(px));
     wl.assign(textureLoad(wektory, px));
     ostry.assign(wl.w.greaterThan(0.5));
+    // Kierunek ruchu kafla W TYM PIKSELU. Kierunek przepisany z kafla rozlewał linie toru na boki, a na granicy kafli skakał.
+    const D = vec3(0).toVar(), nr = int(0).toVar(), kier = vec2(0).toVar(), dl = float(0).toVar();
+    nr.assign(int(nrRuchu(kaf.w)));
+    D.assign(U.droga.xyz);
+    If(nr.greaterThan(0), () => { D.assign(bryly.element(nr.sub(1).mul(BRYLA_VEC4).add(4)).xyz); });
+    kaf.w.assign(cecha(kaf.w));
+    kier.assign(D.xy.add(tangens(px).mul(D.z)).mul(vec2(1, -1)));
+    dl.assign(length(kier));
+    // w samym punkcie zbiegu (do 1 px) kierunku nie ma
+    If(dl.mul(U.par.x).greaterThan(abs(D.z)), () => { kaf.xy.assign(kier.mul(kaf.z.div(dl))); });
     rowny.assign(ostry.not().and(kaf.w.lessThan(0.5).or(length(wl.xy.sub(kaf.xy)).lessThan(kaf.z.mul(0.12).add(0.5)))));
     vt.assign(select(rowny, wl.xy, kaf.xy));
     const Lm = float(0).toVar(), ds = vec2(0).toVar(), M = float(0).toVar(), c0 = vec2(0).toVar();
@@ -262,11 +291,23 @@ export function zbudujRozmycie({ scena, glebia }) {
     return { kaf, wl, ostry, rowny, vt, Lm, ds, M, c0 };
   };
 
+  // Dalszy kawałek TEJ SAMEJ powierzchni nie jest obcą rzeczą. Bliskość płaszczyzny zmienia się na ekranie liniowo, więc wystarcza jej
+  // przyrost na piksel dłuższej osi. Z dwóch stron mniejszy: na krawędzi bryły jeden z nich to skok do tła.
+  const przyrost = (wl, c0, ds) => {
+    const przy = (s) => textureLoad(wektory, ivec2(clamp(floor(c0.add(ds.mul(s))), vec2(0), U.rozm.xy.sub(1)))).z;
+    const w1 = przy(4).sub(wl.z).toVar(), w2 = wl.z.sub(przy(-4)).toVar();
+    return select(w1.mul(w2).greaterThan(0), select(abs(w1).lessThan(abs(w2)), w1, w2), float(0)).mul(0.25);
+  };
+  /** Na ile rzecz q (o s pikseli dalej) leży przed powierzchnią piksela: 0 — ta sama albo dalsza, 1 — bliższa o 4%. */
+  const bliska = (q, wl, wx, s) => { const pl = max(wl.z.add(wx.mul(s)), 0); return clamp(q.z.sub(pl).div(max(q.z, pl).mul(0.04).add(1e-7)), 0, 1); };
+  /** Ruch w poprzek drogi piksela (tor za bryłą lecącą w bok) nie smuży się tą drogą: 1 — równolegle, 0 — od 29°. */
+  const rownolegle = (wzdluz, calosc) => clamp(wzdluz.div(max(calosc, 1e-2)).mul(8).sub(7), 0, 1);
+
   // ── 6. grzebień próbek wzdłuż drogi
   // rgb — suma rozmytych barw, alfa — jaką część migawki piksel pokazuje rozmyte (reszta: obraz pod spodem, ostry).
   const kSmuga = Fn(() => {
     const px = ivec2(int(globalId.x), int(globalId.y)).toVar();
-    const roz = ivec2(int(U.rozm.x), int(U.rozm.y)).toVar();
+    const roz = ivec2(int(U.rozm.x), int(U.rozm.y));
     If(px.x.greaterThanEqual(roz.x).or(px.y.greaterThanEqual(roz.y)), () => { Return(); });
     If(drogaKafla(px).z.lessThan(PROG_PX), () => { textureStore(smuga, uvec2(px), vec4(0)); Return(); });
     const { kaf, wl, ostry, rowny, Lm, ds, M, c0 } = rodzina(px);
@@ -275,53 +316,60 @@ export function zbudujRozmycie({ scena, glebia }) {
     r.assign(length(ds));                              // px drogi na piksel dłuższej osi
     e.assign(ds.div(r));
     krok.assign(M.mul(r));
-    const suma = vec3(0).toVar(), A = float(0).toVar(), O = float(0).toVar(), K = int(0).toVar();
+    // Dwie części: OBCE — rzeczy bliższe, które w czasie migawki przejeżdżają przez piksel, i WŁASNE — droga samego piksela.
+    // Wkład obcej rzeczy to jej pokrycie podzielone przez JEJ drogę, nie przez drogę kafla: inaczej smuga ciemniała w kaflu,
+    // którego dosięga coś szybszego, i miała schodki co 32 px.
+    const F = vec3(0).toVar(), A = float(0).toVar(), P = vec3(0).toVar(), nP = float(0).toVar(), N = float(0).toVar(), K = int(0).toVar();
     K.assign(int(naStrone(Lm, M)));
+    N.assign(Lm.div(M));
+    const gladki = bool(false).toVar(), wlasna = bool(false).toVar(), wx = float(0).toVar();
+    gladki.assign(rowny.and(kaf.w.lessThan(0.5)));
+    // droga krótsza od odstępu grzebienia: własny obraz uśredni nakładka (w oknie tej drogi, nie całego odstępu)
+    wlasna.assign(ostry.not().and(Lp.greaterThan(1.5)).and(rowny.or(Lp.greaterThanEqual(krok))));
+    If(rowny.not(), () => { wx.assign(przyrost(wl, c0, ds)); });
     Loop({ start: K.negate(), end: K, type: 'int', condition: '<=' }, ({ i }) => {
-      const s = float(0).toVar(), wt = float(0).toVar(), c = vec2(0).toVar(), y = ivec2(0).toVar();
+      const s = float(0).toVar(), wt = float(0).toVar(), c = vec2(0).toVar();
       s.assign(float(i).mul(M));
       wt.assign(clamp(Lm.mul(0.5).sub(abs(s)).div(M).add(0.5), 0, 1));     // ułamek migawki próbki (końce niepełne)
       c.assign(c0.add(ds.mul(s)));
-      y.assign(ivec2(floor(c)));
-      const wa = float(0).toVar(), poza = bool(false).toVar();
-      poza.assign(c.x.lessThan(0).or(c.y.lessThan(0)).or(y.x.greaterThanEqual(roz.x)).or(y.y.greaterThanEqual(roz.y)));
-      // własna droga piksela i okręt daleko od niej: każda próbka się liczy
-      If(rowny.and(kaf.w.lessThan(0.5)).and(poza.not()), () => { suma.addAssign(kolor(c).mul(wt)); A.addAssign(wt); Continue(); });
-      If(poza.not(), () => {
-        const q = vec4(0).toVar();
-        q.assign(textureLoad(wektory, y));
-        If(q.w.greaterThan(0.5), () => {
-          // okręt gracza się nie smuży: przy nim liczą się pozostałe próbki; na samym okręcie — zostaje on
-          If(ostry, () => { O.addAssign(wt); });
-          Continue();
-        });
-        // rzecz w y przejeżdża przez piksel, gdy jej droga sięga tak daleko; rzecz za pikselem widać, gdy odjechał piksel
-        const odl = abs(s).mul(r).toVar();
-        const zY = clamp(abs(dot(q.xy, e)).mul(0.5).sub(odl).div(krok).add(0.5), 0, 1);
-        const zX = clamp(Lp.mul(0.5).sub(odl).div(krok).add(0.5), 0, 1);
-        const przed = clamp(float(1).add(q.z.sub(wl.z).div(max(q.z, wl.z).mul(0.04).add(1e-7))), 0, 1);
-        // bliżej i wolniej niż piksel: stoi mu na drodze, ale go nie odwiedza
-        const blizej = select(q.z.greaterThan(wl.z.mul(1.04)), zY, float(1));
-        wa.assign(select(rowny, blizej, przed.mul(zY).add(float(1).sub(przed).mul(select(ostry, float(0), zX)))).mul(wt));
-        If(wa.greaterThan(0), () => { suma.addAssign(kolor(c).mul(wa)); A.addAssign(wa); });
-      });
-      // reszta czasu migawki: widać rzecz piksela (rozmytą własną drogą albo ostrą spod spodu)
-      const reszta = wt.sub(wa).toVar();
-      If(reszta.greaterThan(0.001), () => {
-        If(ostry.not().and(Lp.greaterThan(1.5)), () => {
-          const cz = vec2(0).toVar();
-          cz.assign(clamp(c0.add(wl.xy.mul(s.div(Lm))), vec2(0.5), U.rozm.xy.sub(0.5)));
+      If(wlasna, () => {
+        const cz = vec2(0).toVar();
+        cz.assign(clamp(select(rowny, c, c0.add(wl.xy.mul(s.div(Lm)))), vec2(0.5), U.rozm.xy.sub(0.5)));
+        const wz = float(0).toVar();
+        wz.assign(wt);
+        If(gladki.not(), () => {
           const qz = vec4(0).toVar();
           qz.assign(textureLoad(wektory, ivec2(floor(cz))));
+          // bliżej i wolniej niż piksel: stoi mu na drodze, ale go nie odwiedza; okręt gracza się nie smuży
           const zZ = clamp(length(qz.xy).mul(0.5).sub(abs(s).div(Lm).mul(Lp)).div(krok).add(0.5), 0, 1);
-          const wz = float(0).toVar();
-          wz.assign(select(qz.w.greaterThan(0.5), float(0), select(qz.z.greaterThan(wl.z.mul(1.04)), zZ, float(1))).mul(reszta));
-          If(wz.greaterThan(0), () => { suma.addAssign(kolor(cz).mul(wz)); A.addAssign(wz); });
-        }).Else(() => { O.addAssign(reszta); });
+          wz.mulAssign(select(qz.w.greaterThan(0.5), float(0), select(qz.z.greaterThan(wl.z.mul(1.04)), zZ, float(1))));
+        });
+        If(wz.greaterThan(0), () => { P.addAssign(kolor(cz).mul(wz)); nP.addAssign(wz); });
+      });
+      If(rowny.not().and(c.x.greaterThanEqual(0)).and(c.y.greaterThanEqual(0)).and(c.x.lessThan(U.rozm.x)).and(c.y.lessThan(U.rozm.y)), () => {
+        const q = vec4(0).toVar();
+        q.assign(textureLoad(wektory, ivec2(floor(c))));
+        // okręt gracza niczego nie zasłania smugą: przy nim liczą się pozostałe próbki
+        If(q.w.greaterThan(0.5), () => { If(ostry.not(), () => { N.subAssign(wt); }); }).Else(() => {
+          const obca = float(0).toVar(), Ly = float(0).toVar(), lq = float(0).toVar(), odl = float(0).toVar();
+          obca.assign(bliska(q, wl, wx, s)); lq.assign(length(q.xy));
+          // krótszą drogę od odstępu grzebień by przeskoczył — te rzeczy bierze nakładka, piksel po pikselu
+          If(obca.greaterThan(0).and(lq.greaterThanEqual(krok)), () => {
+            Ly.assign(max(abs(dot(q.xy, e)), 1e-2));
+            odl.assign(abs(s).mul(r));
+            // część odcinka próbki, z której rzecz dosięga piksela; ruch w poprzek (od 29°) nie idzie tą drogą
+            const zY = clamp(Ly.mul(0.5).sub(odl).div(krok).add(0.5), 0, 1).sub(clamp(Ly.mul(-0.5).sub(odl).div(krok).add(0.5), 0, 1));
+            const wa = float(0).toVar();
+            wa.assign(obca.mul(zY).mul(max(Lm.mul(r).div(Ly), 1)).mul(rownolegle(Ly, lq)));
+            If(wa.greaterThan(0), () => { F.addAssign(kolor(c).mul(wa)); A.addAssign(wa); });
+          });
+        });
       });
     });
-    const razem = A.add(O).toVar(), wynik = vec4(0).toVar();
-    If(razem.greaterThan(1e-4), () => { wynik.assign(vec4(suma, A).div(razem)); });
+    const wynik = vec4(0).toVar();
+    // niepewne pokrycie (okręt zabrał prawie wszystkie próbki) nie rozjaśnia: dzielnik nie spada poniżej jednej
+    wynik.assign(vec4(F, A).div(max(max(N, A), min(Lm.div(M), 1))));
+    If(nP.greaterThan(1e-3), () => { wynik.assign(vec4(wynik.rgb.add(P.div(nP).mul(float(1).sub(wynik.a))), 1)); });
     textureStore(smuga, uvec2(px), wynik);
   })().compute([1, 1, 1], [8, 8, 1]).setName('rozmycieSmuga');
 
@@ -341,22 +389,71 @@ export function zbudujRozmycie({ scena, glebia }) {
     px.assign(ivec2(floor(screenCoordinate.xy)));
     const w = vec4(0).toVar();
     If(drogaKafla(px).z.lessThan(PROG_PX), () => { Discard(); });
-    const { kaf, wl, ds, M, c0 } = rodzina(px);
+    const { kaf, wl, rowny, ds, M, c0 } = rodzina(px);
     // M kolejnych pikseli dłuższej osi parami: środek między dwoma = ich średnia z jednego odczytu
-    const n = float(0).toVar(), par = float(0).toVar();
+    const n = float(0).toVar(), par = float(0).toVar(), jedzie = bool(false).toVar(), wolny = bool(false).toVar(), Lp = float(0).toVar(), W = vec4(0).toVar();
     par.assign(M.mul(0.5));
+    const r = float(0).toVar(), krok = float(0).toVar(), mieszany = bool(false).toVar(), wx = float(0).toVar(), Z = vec4(0).toVar();
+    r.assign(length(ds)); krok.assign(M.mul(r)); Lp.assign(length(wl.xy).div(r));
+    jedzie.assign(length(wl.xy).greaterThan(1.5));
+    // MIESZANY: piksel stoi albo jedzie wolniej niż odstęp grzebienia, a kafla dosięga coś szybszego (daleki mur obok szyny).
+    // Z tekstury bierze samą szybką smugę. Własny obraz i wolne rzeczy obok liczy tu piksel po pikselu w oknie ICH drogi:
+    // średnia z całego odstępu rozmywała je do 56 px i cięła obraz na kafle.
+    mieszany.assign(rowny.not().and(Lp.lessThan(M)));
+    wolny.assign(mieszany.and(jedzie));
+    If(mieszany, () => { wx.assign(przyrost(wl, c0, ds)); });
     Loop({ start: int(0), end: int(par), type: 'int', condition: '<' }, ({ i }) => {
-      const c = vec2(0).toVar();
-      c.assign(clamp(c0.add(ds.mul(float(i).mul(2).sub(par).add(0.5))), vec2(0.5), U.rozm.xy.sub(0.5)));
+      const c = vec2(0).toVar(), o = float(0).toVar(), q = vec4(0).toVar(), v = vec4(0).toVar();
+      o.assign(float(i).mul(2).sub(par).add(0.5));
+      c.assign(clamp(c0.add(ds.mul(o)), vec2(0.5), U.rozm.xy.sub(0.5)));
+      // zawsze pewny piksel pary: w środku między dwoma odczyt najbliższego byłby losowy
+      const wPiksel = (p) => clamp(c0.add(ds.mul(p)), vec2(0.5), U.rozm.xy.sub(0.5));
+      const p1 = o.sub(0.5).toVar();
+      If(wolny.not(), () => { p1.addAssign(float(i.mod(2))); });
+      If(mieszany.or(kaf.w.greaterThan(1.5)), () => { v.assign(textureLoad(wektory, ivec2(floor(wPiksel(p1))))); });
       // przy okręcie: próbki tylko z tej samej strony jego krawędzi
-      If(kaf.w.greaterThan(1.5), () => { If(chroniona(textureLoad(wektory, ivec2(floor(c))).w).sub(chroniona(wl.w)).abs().greaterThan(0.2), () => { Continue(); }); });
-      w.addAssign(texture(smugaLin, c.div(U.rozm.xy), float(0)));
+      If(kaf.w.greaterThan(1.5).and(chroniona(v.w).sub(chroniona(wl.w)).abs().greaterThan(0.2)), () => { Continue(); });
+      q.assign(texture(smugaLin, c.div(U.rozm.xy), float(0)));
+      If(mieszany, () => {
+        // wolny sąsiad z kafla bez niczego szybszego trzyma w teksturze własny obraz, nie obcą smugę
+        If(q.a.greaterThan(0.998).and(length(v.xy).lessThan(krok)), () => { q.assign(vec4(0)); });
+        // Oba piksele pary osobno: jeden na parę trafiałby w kracie (okna, żebra) wciąż w to samo i obraz szachował.
+        // Piksel jadący czyta oba piksele pary (z jednego na parę cienkie linie dwoiłyby się). Stojącemu wystarcza jeden, na zmianę
+        // lewy i prawy: wciąż ten sam trafiałby w kracie (okna, żebra) w to samo i obraz szachował.
+        const para = (p) => {
+          const cp = vec2(0).toVar(), wz = float(0).toVar(), wo = float(0).toVar(), obca = float(0).toVar(), lq = float(0).toVar();
+          cp.assign(wPiksel(p));
+          obca.assign(bliska(v, wl, wx, p)); lq.assign(length(v.xy));
+          If(lq.lessThan(krok).and(obca.greaterThan(0)), () => {
+            const Ly = max(abs(dot(v.xy, ds)).div(r.mul(r)), 1e-2).toVar();     // [px dłuższej osi]
+            wz.assign(obca.mul(clamp(Ly.mul(0.5).sub(abs(p)).add(0.5), 0, 1)).div(max(Ly, 1)).mul(rownolegle(Ly.mul(r), lq)));
+          });
+          If(wolny, () => { wo.assign(clamp(Lp.mul(0.5).sub(abs(p)).add(0.5), 0, 1).mul(float(1).sub(obca))); }).Else(() => { wz.mulAssign(2); });
+          If(wz.add(wo).greaterThan(0), () => {
+            const k = kolor(cp).toVar();
+            Z.addAssign(vec4(k, 1).mul(wz)); W.addAssign(vec4(k, 1).mul(wo));
+          });
+        };
+        para(p1);
+        If(wolny, () => {
+          const p2 = o.add(0.5).toVar();
+          v.assign(textureLoad(wektory, ivec2(floor(wPiksel(p2)))));
+          If(chroniona(v.w).sub(chroniona(wl.w)).abs().lessThan(0.2), () => { para(p2); });
+        });
+      }).ElseIf(jedzie.and(q.a.lessThan(0.998)), () => {
+        // Piksel, który sam się smuży, bierze od sąsiadów także to, co u nich zostało ostre spod spodu (niebo za cienką liną).
+        // Inaczej w to miejsce wracał jego własny ostry obraz i liny węższe od odstępu grzebienia stały w środku smugi.
+        q.assign(vec4(q.rgb.add(kolor(c).mul(float(1).sub(q.a))), 1));
+      });
+      w.addAssign(q);
       n.addAssign(1);
     });
     w.divAssign(max(n, 1));
-    If(w.a.lessThan(0.002), () => { Discard(); });
+    If(w.a.lessThan(0.002).and(wolny.not()).and(Z.a.lessThan(0.002)), () => { Discard(); });
     const S = vec4(0).toVar();
     S.assign(hdrBezpieczny(textureLoad(scena, px)));
+    If(W.a.greaterThan(0.01), () => { S.rgb.assign(W.rgb.div(W.a)); });
+    S.rgb.assign(Z.rgb.div(max(Z.a, 1)).add(S.rgb.mul(float(1).sub(min(Z.a, 1)))));
     return vec4(max(w.rgb, vec3(0)).add(S.rgb.mul(clamp(float(1).sub(w.a), 0, 1))), S.a);
   })();
   const quad = new QuadMesh(mat);

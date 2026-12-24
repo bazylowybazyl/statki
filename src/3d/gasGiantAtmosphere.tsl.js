@@ -24,7 +24,7 @@
 // zmienne. Funkcje bez setLayout (wklejane — zależą od uniformów, pułapka 1).
 import {
   If, Loop, float, int, vec2, vec3, texture, texture3D,
-  abs, clamp, cos, sin, floor, fract, length, log2, max, mix, mod, smoothstep, sqrt
+  abs, clamp, cos, sin, floor, fract, length, log2, max, mix, mod, smoothstep, sqrt, textureSize
 } from 'three/tsl';
 import { fxNoise } from './fx/noise.js';
 import { GAS_SEED_WRAP, GAS_VORTEX_MASK as VM, GAS_VORTEX_VEC4 as VS } from './gasGiantAtmosphere.js';
@@ -143,6 +143,9 @@ export function createGasGiantFlowDayColor(model) {
     // Ślad piksela w tekselach mapy (korekta kontrastu, poziom średniej lokalnej).
     const footprint = max(max(length(st0.mul(DAY_TEX_SIZE)), length(st1.mul(DAY_TEX_SIZE))), 1.0).toVar();
     const muLevel = max(log2(footprint).add(3.0), 4.0).toVar();
+    // Numer poziomu liczy się od pełnej mapy, a z daleka na karcie leżą tylko jej dalsze poziomy (`mapyPlanet.js`).
+    const wezel = dayTex.wezel ?? dayTex;
+    if (model.mapaZPliku && wezel.isTextureNode) muLevel.assign(max(muLevel.sub(log2(DAY_TEX_SIZE.x.div(float(textureSize(wezel, 0).x)))), 0.0));
 
     // Położenie wsteczne w pasie (segment `seg`) dla fazy (τ, ziarno).
     const bandPos = (seg, tau, seed) => {

@@ -10,11 +10,14 @@
 // Hak narzędzi `window.__gra.stocznia`: stan() — łuk, wymiary, punkty (wloty, doki, wąwóz), liczby obrazu; pokaz(wl).
 // ============================================================
 import { lukBramy21, najblizszaBrama21, sektorBramy21, sygnalWlotu21 } from '../../game/ringStocznia/bramy21.js';
-import { PODEJSCIE_C, podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
+import { PODEJSCIE_C, PRZELACZNIK_GLEBI_STOCZNI, podejsciaOrbity, startPrzyRingu, wejscieStoczni, wyborStoczni } from './stanStoczni.js';
 import { KAMERA_GRY, przelaczTryb } from '../kamera.js';
 import { KADR_RINGU, prowadzonePodejscie, utworzKadrRingu } from './kadrRingu.js';
 import { PRZELACZNIK_ODBIC_RINGU, PRZELACZNIK_SWIATLA_RINGU } from './swiatloRingu.js';
 import { PRZELACZNIK_CIENI_SLONCA } from './cienieSlonca.js';
+import { PODEJSCIE_TORU, otworzPrzerwe, zPodejsciemToru } from '../tor/stanToru.js';
+import { miastoWlaczone, otworzMiasto, wczytajDaneMiasta, zPodejsciamiMiasta } from '../miastoB/stanMiasta.js';
+import { zDworcami } from '../dworzec/stanDworca.js';
 import { ukladStoczni } from '../../game/ringStocznia/ukladStoczni.js';
 import { rozwiniecie21 } from '../../game/ringStocznia/dzielnice21.js';
 import { przesuniecieSwiatla } from '../../data/kierunekSwiatlaSlonca.js';
@@ -165,7 +168,8 @@ function oswietlPochylnie(dok, kamera, x, y, z) {
   const a = zebro + (belka - zebro) * pod;
   const rozstaw = 1220 - 480 * pod, h = 370 + 835 * pod;
   const miedzy = 4 * t * (1 - t);
-  const moc = zasieg * (1.85 - 0.6 * miedzy * miedzy + 0.6 * pod);
+  // `mnoznik` podnosi dok okrętu (`src/gra/dok/modul.js`): nad okrętem w uchwytach stacja zapala reflektory stanowiska
+  const moc = zasieg * (1.85 - 0.6 * miedzy * miedzy + 0.6 * pod) * (dok.mnoznik ?? 1);
   ustaw(kamera, p.x + os * c - a * s, p.y + os * s + a * c, h, rozstaw * c, rozstaw * s, moc);
 }
 
@@ -176,7 +180,7 @@ function oswietlPochylnie(dok, kamera, x, y, z) {
 // klatkach), nie więcej niż ćwierć taktu i 3 ms. Sztywny budżet 0,6 ms przepychał za takt 240 Hz co trzecią klatkę
 // z porcją (pomiar 2026-12-21: zwykła klatka to 2–4 ms z 4,17 ms).
 const WIDOK_CIENI = { przod: [0, 0, -1], piksel: 0, wolno: true };
-const BUDZET_MIASTA = { ms: 0, teraz: () => performance.now() };
+const BUDZET_MIASTA = { ms: 0, ciagle: false, teraz: () => performance.now() };
 const ZAPAS_KLATKI = 0.5, BUDZET_MAX = 3;
 export function budzetPorcji(K, odRaf) {
   const zapas = K.takt - odRaf - K.ruch - (K.reszta + 1.5 * K.odchylenie) - ZAPAS_KLATKI;
@@ -216,6 +220,8 @@ export const modulStoczni = {
     }
     const we = wejscieStoczni(ctx.uklad, omin, this.wariant);
     if (!we) { ctx.zglos?.('stocznia: brak ringu Ziemi'); return; }
+    otworzPrzerwe(R, we);     // tor szybkiego ruchu (F2): przerwa w mieście przed budową kadłuba i miasta
+    await this.miastoRozrywki(ctx, R, we);
     this.uklad = ukladStoczni(we);
     if (!this.uklad.n) { ctx.zglos?.('stocznia: brak wolnego łuku przy starcie'); return; }
     const { KlockiStoczni3D } = await import('../../3d/ringStocznia/klockiStoczni3D.js');
@@ -246,6 +252,8 @@ export const modulStoczni = {
     if (this.wariant === 'C') {
       const { ustawSwiatloKanalu } = await import('../../3d/swiatloKanalu.js');
       this.kanal = ustawSwiatloKanalu;
+      const glebia = this.obraz.glebia, szybsze = (v) => { glebia.wlaczona = v === 'nowe'; };
+      if (glebia?.pary.length) szybsze(R.dodaj({ ...PRZELACZNIK_GLEBI_STOCZNI, przyZmianie: szybsze }));
       const p = porty.find(port => port.p.id === 'R01')?.p;
       if (p) {
         const { ustawSwiatloDoku } = await import('../../3d/okretySzkielet/swiatloKadluba.js');
@@ -255,7 +263,8 @@ export const modulStoczni = {
           model: this.obraz.grupa.getObjectByName('RingStocznia:R01') };
         this.cienPortu(ctx);
       }
-      const lista = this.uklad.droga.orbita ? podejsciaOrbity(ctx.uklad) : PODEJSCIE_C;
+      const { lista, kadry } = zDworcami(zPodejsciamiMiasta(zPodejsciemToru(this.uklad.droga.orbita ? podejsciaOrbity(ctx.uklad) : PODEJSCIE_C, this.uklad), this.uklad), this.uklad, R);
+      this.kadryDworcow = kadry;
       R.dodaj({ ...lista, przyZmianie: () => this.podejscie(ctx) });
       const tryb = R.dodaj({ ...KADR_RINGU, przyZmianie: v => {
         this.lotBrama = null;
@@ -268,6 +277,12 @@ export const modulStoczni = {
     }
     // W tle reszty ładowania: karta liczy, gdy strona buduje materiały. Kurtyna czeka na koniec (`warmup.flush`).
     ctx.Core3D.warmup?.track(this.wypieczOdbicia(ctx).then(() => this.wypieczCienie(ctx)));
+  },
+
+  // Palma Nova (F2 „Miasto rozrywki”): ujście w kadłubie i lista tego, co z dawnego miasta znika. Bez danych ring zostaje dawny.
+  async miastoRozrywki(ctx, R, we) {
+    if (!we.orbita || !miastoWlaczone(R)) return;
+    try { otworzMiasto(R, we, await wczytajDaneMiasta()); } catch (e) { ctx.zglos?.('miasto rozrywki: ' + e.message); }
   },
 
   // Cienie Słońca na mieście (`cienSlonca21.js`). Zwraca krok drugi, po wczytaniu miasta: budynki, które rzucają cień, i przełącznik F2.
@@ -346,6 +361,7 @@ export const modulStoczni = {
     const k = ctx.kam;
     this.lotBrama = null;
     if (k.ring) k.ring = utworzKadrRingu(this.uklad, k.ring.tryb);
+    if (wybrane === PODEJSCIE_TORU) return ctx.tor?.naStart();     // moduł toru; przy starcie gry stawia okręt sam, gdy ma już trasę
     if (prowadzonePodejscie(k.ring, wybrane)) {
       przelaczTryb(k, 'zablokowana');
       k.powrotT = -1;
@@ -355,7 +371,7 @@ export const modulStoczni = {
     }
     // Swobodne ujęcia pokazowe zachowują własne kadry i prowadzenie wlotu G.
     przelaczTryb(k, 'wolna');
-    const widok = KADRY_STOCZNI[wybrane] || KADR_BRAMY;
+    const widok = KADRY_STOCZNI[wybrane] || this.kadryDworcow?.[wybrane] || KADR_BRAMY;
     k.az = k.azCel = Math.atan2(-Math.cos(p.kurs), Math.sin(p.kurs)) * 180 / Math.PI + widok.obrot;
     k.kat = k.katCel = widok.kat;
     k.zoom = k.zoomCel = k.viewH / widok.wysokosc;
@@ -400,6 +416,8 @@ export const modulStoczni = {
     const K = this.klatka, a = performance.now();
     if (t.dtK > 0) K.takt = Math.min(t.dtK * 1000, K.takt + .02);
     BUDZET_MIASTA.ms = budzetPorcji(K, a - t.teraz);
+    BUDZET_MIASTA.ciagle = !!ctx.tor?.szybko();
+    this.obraz.podMiastem = !!ctx.tor?.podMiastem();
     this.obraz.przekroj(ctx.u.X + p[0], ctx.u.Y + p[1], p[2], t.cam.position.z, r.R, t.cam, BUDZET_MIASTA);
     const b = performance.now(), tok = !!this.obraz.przesla?.miasto.wToku();
     if (!tok && !K.wToku) K.ruch += (b - a - K.ruch) * .1;

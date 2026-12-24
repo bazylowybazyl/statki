@@ -70,6 +70,7 @@ export function mapaZDetalem({ dayTex, U, n, pix, S, wlaczony }) {
       return { cien: sl.mul(naUv).mul(RZEZBA.krokMapy), d: vec2(jas.mul(2).mul(D.x).sub(dol.mul(B.w).mul(czapa)).add(rzezba.mul(RZEZBA.szum).mul(czapa.mul(0.65).add(0.35))), wierzch.mul(D.z).mul(czapa)), strzep: strzep.mul(naUv) };
     };
     return {
+      wezel: dayTex,
       sample: (p0) => {
         const zwykla = dayTex.sample(p0);
         return {

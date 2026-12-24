@@ -9,7 +9,7 @@
 // Liczy się PROCES, nie Chrome: proces, który już trzyma miejsce, otwiera kolejne Chrome bez czekania (skrypt z dwoma
 // Chrome naraz nie zakleszczy się sam ze sobą). Wpis martwy = proces nie żyje albo plik bez pulsu dłużej niż `MARTWY_MS`
 // (numer procesu użyty ponownie po twardym ubiciu); Chrome-sieroty martwego wpisu (profile z pliku) dostaje `sieroty()`.
-// HULLFALL_CHROME_MAX — limit (domyślnie 2; 0 = bez kolejki). Błąd systemu plików nie blokuje narzędzia: ostrzeżenie
+// HULLFALL_CHROME_MAX — limit (domyślnie 1; 0 = bez kolejki). Błąd systemu plików nie blokuje narzędzia: ostrzeżenie
 // i Chrome bez kolejki.
 // AGENT: nowe miejsce, które startuje Chrome narzędzia, bierze miejsce PRZED spawn i oddaje je przy zamknięciu — przez
 // `czekajNaMiejsceChrome(profil)` / `closeChrome` z dema/rdzen-cdp.js (wzór: oba `startChrome`).
@@ -18,7 +18,7 @@ import { join, basename } from 'node:path';
 import { homedir } from 'node:os';
 
 export const KATALOG_KOLEJKI = join(homedir(), '.hullfall', 'kolejka-chrome');
-export const LIMIT_DOMYSLNY = 2;
+export const LIMIT_DOMYSLNY = 1;   // prośba użytkownika 2026-12-24: „zmniejsz kolejke do jednego przebiegu naraz” (wcześniej 2)
 /** Co ile proces odświeża czas swojego pliku (puls). */
 const PULS_MS = 30_000;
 /** Plik bez pulsu dłużej niż to = martwy, nawet gdy proces o tym numerze żyje (numer użyty ponownie). */

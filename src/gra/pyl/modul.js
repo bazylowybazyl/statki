@@ -41,10 +41,11 @@ export const modulPylu = {
 
   /** Widoczność docelowa tej klatki (przełącznik × napęd). */
   _cel() {
-    if (!this.wlaczony) return 0;
+    if (!this.wlaczony || this.ctx.tor?.podDachem()) return 0;     // w tunelu toru pyłu nie ma: smugi wyglądały jak rysy na ścianach
     const ctx = this.ctx, b = ctx.fiz?.gracz?.model.bodies[0];
     const v = b ? Math.sqrt(b.vel.x * b.vel.x + b.vel.y * b.vel.y + b.vel.z * b.vel.z) : 0;
-    return celWidocznosci(PYL_SWIATA_TUNE, ctx.fiz?.napedStan || null, v, ctx.uklad?.skalaOrbit || 1) * pylNadOlbrzymem(ctx.fiz?.atmosfera);
+    // na torze szybkiego ruchu 90 km/s to dalej jazda, nie rampa skoku: pył zostaje
+    return celWidocznosci(PYL_SWIATA_TUNE, ctx.fiz?.napedStan || null, ctx.fiz?.torStan?.trzyma ? 0 : v, ctx.uklad?.skalaOrbit || 1) * pylNadOlbrzymem(ctx.fiz?.atmosfera);
   },
 
   przedRenderem(ctx, t) {

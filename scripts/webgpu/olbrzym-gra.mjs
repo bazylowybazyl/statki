@@ -40,6 +40,31 @@ const KADRY_CIAL = { jupiter: {
   strop: { E: -46.5, N: -15.4, wys: -25, kat: 74, az: 20, pole: 5200 },
   pietro3: { E: -30, N: -4, wys: -53, kat: 82, az: 90, pole: 3200 },
   glebia: { E: -30, N: -4, wys: -100, kat: 84, az: 90, pole: 3200 }
+}, saturn: {
+  kula: { E: 20, N: 27, wys: 141, kat: 0, az: 0, pole: 3.4e7 },
+  pasy: { E: 20, N: 27, wys: 141, kat: 0, az: 0, pole: 4.2e6 },
+  podPrzejsciem: { E: 20, N: 27, wys: 141, kat: 0, az: 0, pole: 7e5 },
+  orbita: { E: 20, N: 27, wys: 141, kat: 60, az: 180, pole: 3200 },
+  szesciokat: { E: 20, N: 89.8, wys: 141, kat: 0, az: 0, pole: 8.5e6 },
+  okoZGory: { E: 20, N: 89.9, wys: 141, kat: 0, az: 0, pole: 1.7e6 },
+  wOku: { E: 20, N: 89.7, wys: -8, kat: 85, az: 20, pole: 5200 },
+  scianaOka: { E: 20, N: 87.6, wys: 40, kat: 83, az: 0, pole: 5200 },
+  bokSzesciokata: { E: 20, N: 77.2, wys: 24, kat: 84, az: 0, pole: 5200 },
+  nadChmurami: { E: 20, N: 27, wys: 48, kat: 80, az: 180, pole: 3200 },
+  wChmurze: { E: 20, N: 27, wys: 4, kat: 84, az: 20, pole: 3200 },
+  strop: { E: 20, N: 27, wys: -38, kat: 82, az: 20, pole: 5200 },
+  pietro2: { E: 20, N: 27, wys: -48, kat: 76, az: 90, pole: 5200 },
+  podDrugim: { E: 20, N: 27, wys: -92, kat: 82, az: 20, pole: 5200 },
+  pietro3: { E: 20, N: 27, wys: -128, kat: 78, az: 90, pole: 5200 },
+  glebia: { E: 20, N: 27, wys: -168, kat: 82, az: 20, pole: 5200 }
+}, neptune: {
+  // Wielka Ciemna Plama ma środek w (25, −22), białe chmury leżą na jej południowym brzegu.
+  daleko: { E: 25, N: -24, wys: 141, kat: 0, az: 0, pole: 4.2e6 }, przejscie: { E: 25, N: -24, wys: 141, kat: 0, az: 0, pole: 2.3e6 },
+  podPrzejsciem: { E: 25, N: -25, wys: 141, kat: 0, az: 0, pole: 7e5 }, bezChmur: { E: 60, N: -12, wys: 141, kat: 0, az: 0, pole: 7e5 },
+  start: { E: 34, N: -27.5, wys: 141, kat: 62, az: 40, pole: 3200 }, dziura: { E: 30, N: -26, wys: 48, kat: 66, az: 40, pole: 5200 },
+  nadChmurami: { E: 24, N: -31, wys: 85, kat: 76, az: 0, pole: 3200 }, podBialymi: { E: 24, N: -29, wys: 34, kat: 80, az: 0, pole: 3200 },
+  wDziurze: { E: 25, N: -22, wys: -22, kat: 80, az: 30, pole: 3200 }, podPokrywa: { E: 60, N: -12, wys: -28, kat: 78, az: 20, pole: 5200 },
+  glebia: { E: 25, N: -22, wys: -75, kat: 80, az: 20, pole: 5200 }
 } };
 // Planeta bez własnych kadrów: te same ujęcia nad jej miejscem startu.
 const ogolne = ([E, N]) => ({
@@ -120,6 +145,8 @@ try {
   if (args.lot) {
     const progi = (a, domyslne) => typeof a === 'string' ? a.split(',').map(Number) : domyslne;
     raport.lot = [];
+    // kadr, który gracz widzi zaraz po wyborze startu w F2, bez ruszania kamery
+    if (args.niebo) await screenshotPng(cdp, join(out, 'start-gracza.png'));
     await wolna(74, 20, Number(args.pole || 5200));
     const zapisz = async n => { const s = await stan(); raport.lot.push({ n, ...s }); await screenshotPng(cdp, join(out, `lot-${n}.png`)); console.log(n, JSON.stringify(s)); };
     await zapisz('start');

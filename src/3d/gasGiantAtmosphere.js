@@ -278,6 +278,7 @@ export class GasGiantModel {
     this.vortexCap = spec.vortexCap;
     this.windTexels = spec.windTexels || 512;
     this.texSize = spec.texSize;
+    this.mapaZPliku = spec.mapaZPliku === true;   // plik ma szerokość `texSize`, a na karcie bywa mniejszy (`mapyPlanet.js`)
     this.names = spec.names;
     this.keys = spec.keys;
     this.tune = spec.tune;

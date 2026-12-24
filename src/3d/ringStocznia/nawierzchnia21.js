@@ -5,6 +5,7 @@ import * as T from 'three/webgpu';
 import { Fn, If, abs, attribute, clamp, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, log2,
   length, max, min, mix, normalize, positionGeometry, smoothstep, step, texture, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { PLAN_TN as P, przekrojMiasta21, wPorcie21, pasmo21, krawedzTarasu21 } from '../../game/ringStocznia/dzielnice21.js';
+import { sektorWPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { pasekTN, wysokoscDachu } from './cienDzielnicy.js';
 import { cienSlonca } from './cienSlonca21.js';
 import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from '../slonce/cienCial.js';
@@ -340,6 +341,7 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
     for (let j=0;j<ile;++j) bliskie.push(i+j/ile, i*48+j*48/ile);
   }
   const PORTY=[-5,10,21,31];   // granice `wPorcie21` (t = 0) w sektorach
+  if (o.przerwa) PORTY.push(o.przerwa.od,o.przerwa.do);   // i krawędzie miast przy torze szybkiego ruchu
   const MAXW=bliskie.length/2+2*(40+30+30+DALEKIE+PORTY.length+4)+2;
   const wRel=new Float64Array(MAXW), wKlucz=new Float64Array(MAXW), wMiejsce=new Int32Array(MAXW);
   function wiersze(sektor) {
@@ -417,7 +419,7 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
     }
     return m;
   }
-  const stalaT=Float32Array.from(profil,a=>a.t ?? 0), stalaK=Float32Array.from(profil,a=>a.k), stalaW=Float32Array.from(profil,a=>a.w);
+  const gruntT=Float32Array.from(profil,a=>a.t ?? NaN), stalaT=Float32Array.from(profil,a=>a.t ?? 0), stalaK=Float32Array.from(profil,a=>a.k), stalaW=Float32Array.from(profil,a=>a.w);
   // PRZEPISANIE W PORCJACH: `zacznij` ustala wiersze, `krok(n)` przepisuje kolejnych n i zwraca true po ostatnim
   // (wtedy dopiero zmienia się zakres rysowania, położenie siatki i idzie wysyłka na kartę — w trakcie karta rysuje
   // poprzedni stan). `ustaw` robi to samo naraz. Porcje woła przebudowa miasta (`metropolia21.js: przebudowa`).
@@ -458,7 +460,11 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
         A4[4*v]=metry; A4[4*v+1]=stalaT[k]; A4[4*v+2]=stalaK[k]; A4[4*v+3]=stalaW[k];
       }
       if (!j) continue;
+      // Odkryty tor zamiast miasta. Krawędzie mają własne wiersze, więc żaden pas nie leży po obu stronach.
+      if (o.przerwa && sektorWPrzerwie21(o,sektor+Math.floor((wRel[j-1]+wRel[j])*.5))) continue;
       const port=wPorcie21(o,(sektor+(wRel[j-1]+wRel[j])*.5)*o.krok,0);
+      // Dalej niż 177 sektorów miasto rozrywki jest schowane, więc wraca tam cała dawna płyta.
+      const dziury=o.miastoB && Math.abs(wRel[j])<=177 ? o.miastoB.pasPlyty(wKlucz[j-1],wKlucz[j],(sektor+wRel[j-1])*o.krok,(sektor+wRel[j])*o.krok,gruntT) : null;
       for (const e of etapy) {
         if (port && e.front) continue;
         if (e.nr!==undefined) {
@@ -468,6 +474,8 @@ export function nawierzchnia21(o,u,slonce,mapa,montaz) {
         }
         for (let k=0;k<e.n;++k) {
           const l=(j-1)*kolumn+e.i+k, r=l+kolumn;
+          // Palma Nova: płat płyty tarasu pod nowym gruntem i nad Zapadliskiem.
+          if (dziury!==null && dziury[e.i+k]===1) continue;
           IX[ix++]=l; IX[ix++]=l+1; IX[ix++]=r;
           IX[ix++]=r; IX[ix++]=l+1; IX[ix++]=r+1;
         }

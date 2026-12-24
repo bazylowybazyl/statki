@@ -56,6 +56,8 @@ paths:
   zmieszczenie kamery, po wylocie wraca zwykły kadr lub kadr bitwy. Blokada napędu wygasza prowadzenie.
   Alt przejmuje pełną pozę, drugi Alt wraca do kadru dla bieżącego miejsca. Ujęcia detali w trybie automatycznym
   na wysokości lotu pozostają wolne do pierwszego ciągu. Obrót, przesuw, kółko albo Alt odwołują przejęcie.
+- Tor szybkiego ruchu ma w tym samym rigu własne prowadzenie (`src/gra/tor/kadrToru.js`, reguła `tor-ringu`), z ramieniem pochylonym
+  razem z szyną.
 - Sprawdzenie `node --test tests/kadrRingu.test.mjs tests/orbita21.test.mjs tests/r01Tunel.test.mjs`.
   W grze wybierz w F2 podejście „R01 · pod dworcem” albo „G0001 · między terminalami” i przytrzymaj W.
   Zmiana trybu kamery w F2 działa bez przenoszenia okrętu.

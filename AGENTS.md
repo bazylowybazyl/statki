@@ -66,7 +66,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 - Układ gra → scena / silnik belek: `X = x`, `Y = −y`, `θ = −(kąt + obrót sprite'a)`; kotwica statku = środek sprite'a.
 - Materiał oświetlany słońcem w płaszczyźnie gry → człon słońca × `sunVisibility()`, otoczenie × `sunFill(vis)` (`src/3d/sunShadowMask.js`); powierzchnia w passie gry z zapisem głębi → hak ośrodka pasa `hullVolume`.
 - Nowa gra (cień ciał 3D, `src/3d/slonce/cienCial.js`): `sunVisibility()` daje tam zaćmienie przez planety i księżyce; materiał POWIERZCHNI ciała niebieskiego (planeta, chmury, poświata, księżyc) woła wariant `sunVisibility({ wlasnaKula })` — inaczej ciało zacienia samo siebie (reguły `core3d`, `gra-3d`).
-- Alfa celu sceny niesie w nowej grze ZNACZNIKI Słońca (reguła `slonce-gry`): ujemna = pusto (tarcza Słońca, puste niebo), 1 = zasłona. Materiał nieprzezroczysty z własnym `fragmentNode` / `outputNode` w passach świata pisze alfę 1; materiał TŁA / nieba pisze `ZNACZNIK_PUSTKI`, nie 1 (tło z alfą 1 zasłania całe źródło — smugi i blask gasną); efekt addytywny dokłada do alfy najwyżej 1 na warstwę.
+- Alfa celu sceny niesie w nowej grze ZNACZNIKI Słońca (reguła `slonce-gry`): ujemna = pusto (tarcza Słońca, puste niebo), 1 = zasłona. Materiał nieprzezroczysty z własnym `fragmentNode` / `outputNode` w passach świata pisze alfę 1, kula planety `alfaCiala()` (za Słońcem nie zasłania); materiał TŁA / nieba pisze `ZNACZNIK_PUSTKI`, nie 1 (tło z alfą 1 zasłania całe źródło — smugi i blask gasną); efekt addytywny dokłada do alfy najwyżej 1 na warstwę.
 - Rzecz rysowana przy kadłubie (efekt, światło, model) gaśnie z maskowaniem (`cloakVisAtWorld` / `entityCloakVisAt`); rzecz przypięta do sprite'a okrętu (lampa, emiter) → zestaw mocowań `createHullMountSet` / `bindHullMount` / `refreshHullMountSet` (gaśnie z komórką kadłuba pod sobą i w części bez prądu z komory reaktora — `refreshHullMountSet(set, hull, byt)`, `hullPower.js`; jasność × kanały zasilania okrętu — `entityPowerLightGain`). Emiter warstwy FG przy rzeczy stojącej w hali K-7 / zatoce → `RoofCover.covers(x, y)` (`src/3d/roofCover.js`: zamknięty dach zasłania kadłub, billboardów FG nie).
 - Nowy kadłub ruchu v2 → model w `src/data/trafficHullModels.js`, maska i znaczniki z rzutu modelu (reguła `ruch-banka`, „Obraz”); nowy atrybut geometrii modeli → też partia proxy (`proxyModelBatch3D.js`).
 - Nowa rzecz świata w 3D (budowla, obiekt przy ciele, encja z własnym obrazem) → w skoku gracza przez rejestr kotwic soczewki (`WARP_LENS_ANCHORS` — przypięta do ciała, `warpLensExtraBody` — z własnym miejscem; reguła `warp`, „REJESTR KOTWIC SOCZEWKI”), rysowana pod statkiem (z ≤ −400 albo tło), ukryta mgłą wojny; inaczej w skoku zostaje na prawdziwym miejscu i mija kadr w jednej klatce.
@@ -105,7 +105,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 - Testy nie mierzą czasu ściany (komputer bywa zajęty): budżet czasu — wstrzyknięty zegar albo liczba kroków, czekanie — na stan (limit awaryjny w sekundach), wątki — koniec z liczby kroków; próg wydajności — osobny test z opcją `WYDAJNOSC`, test dłuższy niż 5 s — z `DLUGI` (`tests/helpers/`; włącza `HULLFALL_TESTY_WYDAJNOSC=1` / `HULLFALL_TESTY_DLUGIE=1`). Sprawdzenie: `WOLNY_ZEGAR_MS=5 node --import ./scripts/wolny-zegar.mjs --test …` — przechodzi przy 0–10 ms. Test „bez alokacji” mierzy do stanu ustalonego JIT (`untilSteady` z `tests/helpers/alokacje.mjs`; sprawdzenie: `node --concurrent-recompilation-delay=200 --test …`).
 - Strażnicy przekrojowi z grafem importów (`scripts/webgpu/grafGry.mjs` `korzenieGry`): `graBezGlsl` i `graBezHeksow` — `gra.html`, `ruch-v2.html`, strony dem i każdy plik `src/**` (`calySrc`); `szewRenderu` — `gra.html`, strony dem i kod obrazu `src/3d`, `src/vfx`, `src/render` (licznik strony: `gra.html` → `src/gra/start.js`); `core3dBezKadlubow2d` — graf od `src/3d/core3d.js` nie sięga silnika kadłubów 2D. `overlayContextMerge`, `wizualiaFxRandom`, `rozgrzewka` sprawdzają pliki z listy albo cały `src/` tekstem, bez grafu.
 - Nowa gra w przeglądarce: `node scripts/webgpu/gra-zrzuty.mjs [--sceny …]` (własny Vite, Chrome headless z WebGPU: zrzuty scen, pomiar klatek i kroku fizyki, błędy konsoli, pipeline'y w klatce — kod wyjścia 1 przy błędzie); dawny harness scen starej gry `zrzuty.mjs` jest w tagu. Wspólny rdzeń: harness CDP (`scripts/webgpu/wspolne.mjs` — Chrome, zrzuty `screenshotPng`, logi, `waitFor`; `dema/rdzen-cdp.js` — Vite i nawigacja), narzędzia dem (`scripts/webgpu/*-demo.mjs`, `statki-3d-zrzuty.mjs`, `statki-szkielet-gify.mjs`); pipeline'y synchroniczne w klatce — ma być 0. Porównanie obrazów: `scripts/webgpu/porownaj.mjs`. A/B dwóch wersji — przebiegi PO KOLEI, nie dwa harnessy naraz.
-- Chrome narzędzi idzie przez KOLEJKĘ NA CAŁY KOMPUTER (`dema/kolejka-chrome.js`, decyzja użytkownika 2026-12-14: „2 chromy naraz maks” — każdy Chrome z grą deklaruje ~10–11 GB): najwyżej 2 procesy z Chrome naraz, wszystkie sesje i worktree (`HULLFALL_CHROME_MAX`, 0 = bez kolejki). Harness może czekać na miejsce (komunikat `[kolejka Chrome]` na stderr) — nie ubijaj go za to. Nowe miejsce startu Chrome → `czekajNaMiejsceChrome(profil)` przed spawn, `closeChrome` na końcu (`dema/rdzen-cdp.js`), port tylko z `dema/port-chrome.js`.
+- Chrome narzędzi idzie przez KOLEJKĘ NA CAŁY KOMPUTER (`dema/kolejka-chrome.js`, decyzja użytkownika 2026-12-24: „do jednego przebiegu naraz” — każdy Chrome z grą deklaruje ~10–11 GB): jeden proces z Chrome naraz, wszystkie sesje i worktree (`HULLFALL_CHROME_MAX`, 0 = bez kolejki). Harness może czekać na miejsce (komunikat `[kolejka Chrome]` na stderr) — nie ubijaj go za to. Nowe miejsce startu Chrome → `czekajNaMiejsceChrome(profil)` przed spawn, `closeChrome` na końcu (`dema/rdzen-cdp.js`), port tylko z `dema/port-chrome.js`.
 - Wydajność: nakładka wydajności nowej gry (`P` — FPS i skoki klatek, reguła `interfejs-gry`), `Core3D.gpuFrameMs` (+ `gpuComputeMs`) (reguła `core3d`). Porównuj czasy funkcji A/B na tej samej klatce, nie sam FPS.
 - Zrzuty i wyniki pomiarów tylko do `.tmp/` albo scratchpada (`.tmp/`, `tmp/`, `output/` są w `.gitignore`); skrypt, który ma zostać narzędziem → `scripts/`.
 
@@ -126,6 +126,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 |---|---|
 | `gra-3d` | Nowa gra 3D: strona `gra.html` i powłoka `src/gra/`, okręty na szkielecie z płytami (`src/okrety-szkielet/` — czysty rdzeń: rozkazy na wejściu, migawka na wyjściu; obraz `src/3d/okretySzkielet/`), jedna kamera perspektywy (zablokowana 40° / wolna pod Altem), jeden świat 3D, moduły gry, narzędzie zrzutów, znane długi |
 | `naped-gry` | Nowa gra 3D — napęd i lot między planetami (krok 2): TRAVEL TO, hipercruise i warp w rdzeniu, trasy omijające kule ciał, obraz skoku „kilwater” |
+| `opor-powietrza` | Nowa gra 3D — opór powietrza: prędkość ustalona i cięższe manewry dużego okrętu z gęstości powietrza, przełącznik F2 |
 | `duzy-uklad` | Nowa gra: układ dużych planet (F2), tabela ciał |
 | `plusk-wody` | Nowa gra: strzały w wodę, okręt w wodzie |
 | `grunt-i-woda` | Nowa gra: okręt wbija się w ziemię i wodę |
@@ -159,8 +160,12 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `niebo` | Wypiekacz nieba, tło kosmosu |
 | `ring-halo` | Ring „Halo” (Ziemia, Mars, Jowisz w budowie — archetyp BUDOWA): świat ringów, kolizje, render |
 | `doki-portow` | Doki portów bez ringu (krzyż, okrąg, koło z wlotem): geometria, ścieżki bańki, kolizje, model |
-| `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków dociśnięte do ringu, droga nad kręgosłupem z rurami, hala K-7 jako wjazd, suchy dok floty, stocznia z dokami refitu (Ziemia: zamknięta, Jowisz: fabryka taśmowa) |
-| `ring-terra-nova-21` | Ring Terra Novy nad Planetą 21 (nowa gra): podejścia F2, bramy G, miasto na zawiniętym tarasie, ruch uliczny, montaż części |
+| `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków, droga, hala K-7 jako wjazd, suchy dok floty, doki refitu |
+| `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na zawiniętym tarasie, ruch, montaż części |
+| `tor-ringu` | Tor szybkiego ruchu na ringu TN |
+| `miasto-rozrywki` | Miasto rozrywki Palma Nova na ringu: układ, wycięcia w ringu, części obrazu, lot nad wodą |
+| `dok-okretu` | Dok okrętu R01: naprawa, broń, paliwo |
+| `dworzec-ringu` | Dworce ringu TN: pociągi z rozkładu, ludzie, dworzec miejski |
 | `propaganda` | Ekrany i hologramy propagandy na ringu TN |
 | `dzielnice-ringu` | Dzielnice ringu Ziemi (prototypy, demo, niewpięte): wspólny zestaw i strona dema z wtyczkami, huta ze składami rudy, kontrakt wtyczki (układ, bryły, ruch), zatoki ciężarówek, przystanki kolei i połączenie z zewnątrz |
 | `huta` | Huta na ringu Ziemi (demo, niewpięta): fizyczna ruda, wytop, formowanie i walcowanie, czysta stal, dzielenie (arkusze, chwytaki, kasety), zwijanie (kręgi), kompleks z jednym kotłem (`dema/huta.html?bateria=0`) |
@@ -208,7 +213,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `autostrada` | Autostrada wokół Ziemi (demo, niewpięte): sieć węzłów, ruch IDM, sygnalizacja K-7, wygląd pasów, układ „rama” pod stocznię K-7 |
 | `przeladunek-portow` | Przeładunek w portach (E12): ładownie floty, rój przy stanowiskach, stoły i taśmociągi, luk Atlasa z ładunkiem |
 | `ciagniki` | Ciągniki kosmiczne (demo, niewpięte): małe ciężarówki z 1–5 naczepami, kinematyka przegubów, malarz sprite'ów |
-| `kolej-ringu` | Kolej ringu Ziemi w demie dzielnic (niewpięta): magistrala towarowa na kratownicy z bocznicami, pętlami i halami zdawczymi, obejście wózków stoczni, kolej habitatu przez pylony (obrót składu, wyjazd bokiem stopy, estakada) |
+| `kolej-ringu` | Kolej ringu Ziemi w demie dzielnic (niewpięta): magistrala towarowa z halami zdawczymi, kolej habitatu przez pylony |
 | `transport-ladunku` | Standard ładunku (materiał wstępny, niewpięty; robocze): kontener → moduł → sekcja, odmiany nośnika, sprzęg i gniazdo sekcji w kadłubie, kruszarka, plansza wymiarów, poprzeczka jakości transportu |
 | `mostki-reaktor` | Mostki i rdzeń reaktora |
 | `wraki` | Wraki: gorące, śpiące, zimne |
@@ -229,5 +234,5 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `oswietlenie-kadlubow` | Oświetlenie kadłubów v2 |
 | `swiatla-nawigacyjne` | Światła nawigacyjne: sześć lamp na każdym kadłubie, „blink blink” czerwono-zielone, oświetlanie tylko w błysku, style (żółte ostrzegawcze), migracja zapisu edytora |
 | `wejscie` | Warstwa wejścia, pad, skróty klawiszowe |
-| `dzwiek` | Dźwięk: scena `?scena=dzwieki` (Atlas, piraci, panel wyboru wariantów), warstwa dźwięku gry `src/audio/` (w scenie; wyrównanie poziomów, limit głosów, pętle bez szwu), dźwięki hali K-7 w zwykłej grze (reżyser `k7HallSound.js`: pozy obsługi, zawory, spiker z szyną megafonu), synteza silnika MAIN i CIWS, dźwięki robocze z generatora AI (efekty i mowa) |
+| `dzwiek` | Dźwięk: scena `?scena=dzwieki`, warstwa dźwięku gry `src/audio/`, dźwięki hali K-7 (reżyser `k7HallSound.js`, spiker), synteza silnika MAIN i CIWS, dźwięki robocze z generatora AI |
 | `electron-wydanie` | Electron, paczka i wydanie |

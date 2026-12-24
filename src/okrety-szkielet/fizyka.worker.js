@@ -15,11 +15,15 @@ import { buforyWalki } from './walka/migawkaWalki.js';
 import { buforyMysliwcow } from './mysliwce/mysliwce.js';
 // AGENT (krok 2 — napęd): automat napędu gracza żyje tylko w workerze (stan na stronę — pole `naped` pakietu kroku)
 import { utworzNapedSceny } from './naped/wpiecie.js';
+import { blokadaToru, blokadaZasilania, rozkazToru } from './naped/tor.js';
 import { strefaPlanety, resetLotu, orientacjaStartu } from './lotPlanetarny.js';
 import { rozkazLotu } from './aerodynamika.js';
 import { wyrownajKadlub } from './obrotKadluba.js';
 import { rozkazZasilania } from './naped/zasilanie.js';
+import { blokadaDoku, blokadaZasilaniaDoku, rozkazDoku } from './dok/dok.js';
+import { brakPaliwa } from './dok/paliwo.js';
 import { ustawPierscienie } from './pierscienie/stan.js';
+import { ustawMiastoSceny } from '../game/miastoB/lot.js';
 
 let sc = null;
 const znane = { wolne: new Map(), stan: new Map() };
@@ -39,6 +43,8 @@ const ROZKAZY = {
   planeta21: (k, pole) => { sc.planeta21 = k ? strefaPlanety(k, pole) : null; return true; },
   // pierścienie planet (obiekty `pierscienieSwiata` w układzie fizyki); pusta lista — brak. Lustro robi to samo w `okrety.js`
   pierscienie: (lista) => ustawPierscienie(sc, lista),
+  // miasto rozrywki na ringu (`src/game/miastoB/lot.js`): dane układu albo null
+  miastoB: (dane) => ustawMiastoSceny(sc, dane),
   steryPlanety: co => !sc.gracz?.zniszczony && rozkazLotu(sc.planeta21, co, sc.lot),
   reset: (o) => { sc.reset(o || {}); return true; },
   // świat okrętów w biegu (`swiat/swiatOkretow.js`) — lustro strony wykonuje to samo z tymi samymi argumentami
@@ -98,6 +104,8 @@ const ROZKAZY = {
   zderzenia: (t) => sc.ustawZderzenia(t),
   // grunt i woda planety: 'ustepuje' | 'sztywny' (`osrodek/`) — przełącznik w grze; przeżywa reset
   grunt: (t) => sc.ustawGrunt(t),
+  // opór powietrza nad planetą: 'nowy' | 'dawny' (`oporPowietrza.js`) — przełącznik w grze; przeżywa reset
+  opor: (t) => sc.ustawOpor(t),
   stabilizatory: (t) => { sc.trybStabilizatorow = t === 'tabela' ? 'tabela' : 'mocne'; return sc.trybStabilizatorow; },
   odlamki: (wl) => { sc.zderzeniaOdlamkow = !!wl; return sc.zderzeniaOdlamkow; },
   strzelSwiat: (...a) => wynikStrzalu(sc.strzelSwiat(...a)),
@@ -106,9 +114,22 @@ const ROZKAZY = {
     const p = sc.planeta21;
     if (p?.aktywna && p.stan.h < p.k.minSkok && (nazwa === 'lec' || nazwa === 'warp' || nazwa === 'hiper'))
       return sc.naped?._zglos('Wznieś się na ' + p.k.minSkok / 1000 + ' km, aby użyć napędu podróżnego');
+    const tor = blokadaToru(sc, nazwa) || blokadaDoku(sc, nazwa) || brakPaliwa(sc, nazwa);
+    if (tor) return sc.naped?._zglos(tor);
     return sc.naped ? sc.naped.rozkaz(nazwa, ...a) : null;
   },
-  zasilanie: (co, wl, id) => rozkazZasilania(sc, co, wl, id),
+  // tor szybkiego ruchu (`naped/tor.js`): 'trasa' (dane z `daneToru` albo null), 'start', 'jedz', 'przerwij', a przy stacji
+  // 'gracz' ({ wojskowy, reputacja }), 'zamow' i 'rezygnuj' → { ok, powod? }
+  tor: (nazwa, dane) => (sc.dok?.faza && (nazwa === 'zamow' || nazwa === 'start') ? { ok: false, powod: 'Okręt trzyma dok' } : rozkazToru(sc, nazwa, dane)),
+  // dok okrętu gracza (`dok/dok.js`): 'miejsca', 'dok', 'napraw', 'stopNaprawy', 'tankuj', 'stopPaliwa', 'bron', 'stopBroni', 'paliwo' → { ok, powod? }
+  dok: (nazwa, dane) => rozkazDoku(sc, nazwa, dane),
+  // broń zapisana przez gracza { nazwa gniazda: broń } — lustro robi to samo; przeżywa reset
+  wyposazenie: (spis) => sc.ustawWyposazenie(spis),
+  zasilanie: (co, wl, id) => {
+    const tor = blokadaZasilania(sc, id ?? null) || blokadaZasilaniaDoku(sc, id ?? null);
+    if (tor) { sc.naped?._zglos(tor); return false; }
+    return rozkazZasilania(sc, co, wl, id);
+  },
   // AGENT (krok 5 — AI): rozkazy AI okrętów (`ai/ai.js`: wlacz, wszystkie, kukly, ustawienia, strona)
   ai: (nazwa, ...a) => sc.ai.rozkaz(nazwa, ...a),
   // wnętrzności okrętów wł. / wył. (`wnetrznosci/`: rdzeń, silniki, śmierć) — przełącznik w grze; przeżywa reset

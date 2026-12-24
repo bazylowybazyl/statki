@@ -6,6 +6,7 @@ import { geometriaDrzewa } from '../haloRing/terraNova/drzewa.js';
 import { wczytajModele } from '../haloRing/terraNova/modele.js';
 import { MONTAZ_TN, przypiszMontaz } from './montazTN.js';
 import { PLAN_TN as P, typWiezy21, rozwiniecie21, wPorcie21, zgiecie21, pasmo21, krawedzTarasu21, miejsceKorony21, alejaKorony21, obiegKorony21 } from '../../game/ringStocznia/dzielnice21.js';
+import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { wczytajDzielnice21, ramaMiasta21, partia21, ustawOsie21, ustawOsie21cs } from './daneDzielnic21.js';
 import { nawierzchnia21 } from './nawierzchnia21.js';
 import { szkloOranzerii } from './szkloOranzerii.js';
@@ -60,6 +61,16 @@ function zasiegDzialki(d,j) {
   return progDzialki(typ,d[j+6])+500;
 }
 const progDzialki=(typ,wys)=>typ>=280?Math.min(21800,8700+wys*68):koniecDomu(wys);
+// Przerwa na tor szybkiego ruchu: połowa rozpiętości działki wzdłuż ringu, razem z obrotem (zieleń z zapasem na korony drzew).
+// Co dotyka krawędzi miasta, znika w całości. Nowy obiekt z planu, także na dachu tarasu, przechodzi przez ten sam odsiew.
+function obrysyDzialek(d,c,s) {
+  const r=new Float32Array(c.length);
+  for (let i=0,j=0;i<r.length;++i,j+=8) {
+    const park=d[j+3]===-1, k=park?.54:.5;
+    r[i]=abs(c[i])*d[j+4]*k+abs(s[i])*d[j+5]*k+(park?9:.5);
+  }
+  return r;
+}
 // Orientacja pod budynkiem jest stała dla danego numeru dzielnicy.
 // Bufor ma rozmiar jednego planu. Przy przekraczaniu granicy komórki
 // starsze wpisy podmieniają się pojedynczo, bez budowania listy świata.
@@ -101,6 +112,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
   // Obrót działki w planie: cosinus i sinus raz na dom (rekordy list biorą je gotowe — `ustawOsie21cs`).
   const kosKata=new Float32Array(dane.n), sinKata=new Float32Array(dane.n);
   for (let i=0;i<dane.n;++i) { kosKata[i]=cos(d[i*8+2]); sinKata[i]=sin(d[i*8+2]); }
+  const obrys=o.przerwa ? obrysyDzialek(d,kosKata,sinKata) : null;
   const {tab,duze,dominanty}=dzialki(d,dane.drogi);
   const numerTarasu=dane.n+dane.k;
   let numery=0;
@@ -449,12 +461,14 @@ export async function wczytajMiasto21(uklad,modele,L) {
   // Na planie szczytu przęsła alej i niska zabudowa mają osobne adresy.
   const aleja={dach:{},n:0}, auto={};
   const idBulwaru=i=>adres(aleja.okres,numerTarasu+dane.n+17+i);
+  // Element bulwaru odłączony albo przecięty krawędzią miasta. Auta i spacerowicze pytają o element pod sobą.
+  const brakBulwaru=i=>!montaz.obecny(idBulwaru(i)) || wPrzerwie21(o,aleja.sc+(i+.5)*aleja.krok,aleja.krok/2);
   function gzyms(sc) {
     alejaKorony21(u,o,sc,aleja);
     const {n,krok}=aleja;
     for(let i=-n;i<n;i++) {
       const s=sc+(i+.5)*krok, id=idBulwaru(i);
-      if(!montaz.obecny(id)) continue;
+      if(brakBulwaru(i)) continue;
       naDachu(s,0,0,0);
       if(poza(poz,930)) continue;
       const dl=odl2(poz);
@@ -484,7 +498,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
         const los=(hash&1023)/1024;
         const x=(j+los*.73)*krok+offset;
         const nr=floor(x/aleja.krok);
-        if(abs(x)>od-2 || !montaz.obecny(idBulwaru(nr))) continue;
+        if(abs(x)>od-2 || brakBulwaru(nr)) continue;
         const ile=1+(hash>>>17)%3;
         for(let l=0;l<ile;l++) {
           const y=231+1.99*kier+(l-1)*1.01+.31*(los-.5);
@@ -506,7 +520,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
         const los=Math.imul(j+173*tor,0x2c1b3c6d)>>>0;
         const m=krok*(j+((los>>>11)&255)/661)+czas*(tor?17.2:13.9);
         obiegKorony21(aleja,m,r,auto);
-        if(!montaz.obecny(idBulwaru(auto.i))) continue;
+        if(brakBulwaru(auto.i)) continue;
         naDachu(auto.s,auto.q,auto.kat,-14.17);
         if(odl2(poz)<5410**2 && !poza(poz,430))
           ustawOsie21(auta,poz,0,los%7===1?1.52:1,(los&1023)/1024);
@@ -522,7 +536,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
       const nr=drogiGorne[j/12];
       if(!nr) continue;
       const s=pocz+r[j+11]*u.skala;
-      if(zgiecie21(u,s)<.87) continue;
+      if(zgiecie21(u,s)<.87 || ruch.uciety(pocz,j)) continue;
       const q=((r[j+1]+r[j+4])/(2*P.W)-.044)/.47;
       if(kompleks && abs(s-sc)<1320 && q<.202) continue;
       const id=adres(k,numerTarasu+dane.n+33+nr);
@@ -558,6 +572,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
         if(q<.058 || q>.911) continue;
         const s=pocz+d[j]*u.skala;
         if((kompleks && abs(s-sc)<1320 && q<.202) || zgiecie21(u,s)<.866) continue;
+        if(obrys && wPrzerwie21(o,s,obrys[j/8])) continue;
         const id=adres(k,numerTarasu+j/8);
         if(!montaz.obecny(id)) continue;
         naDachu(s,q,d[j+2],.54);
@@ -579,7 +594,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
       const id=adres(round(sc/u.okres),numerTarasu+dane.n);
       const q=.126;
       naDachu(sc,q,0,28);
-      if(montaz.obecny(id) && !poza(poz,2020)) {
+      if(montaz.obecny(id) && !poza(poz,2020) && !wPrzerwie21(o,sc,1290)) {
         ustawOsie21(szczyt[+(odl2(poz)<8710**2)],poz,id,0,1,1,sDachu(sc),BEZ_PLANU);
         stan.tarasy++;
       }
@@ -597,6 +612,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
         const s=pocz+d[j]*u.skala;
         if(abs(sOka-s)>(dom?12400:40000) || zgiecie21(u,s)<.866) return;
         if(kompleks && abs(s-sc)<1320 && q<.202) return;
+        if(obrys && wPrzerwie21(o,s,obrys[j/8])) return;
         const id=adres(k,numerTarasu+j/8);
         if(!montaz.obecny(id)) return;
         const typ=d[j+3], skwer=typ>=290;
@@ -637,6 +653,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
       const s=s0+d[j]*u.skala, t=d[j+1], wys=d[j+6];
       const zasieg=wys*LOD_DOMOW.koniecDominanty;
       if(abs(sOka-s)>zasieg || wPorcie21(o,s,t,d[j+4]*.55) || przejscie(s,t,d[j+4]*.56)) continue;
+      if(obrys && wPrzerwie21(o,s,obrys[j/8])) continue;
       const id=adres(k,j/8);
       if(!montaz.obecny(id)) continue;
       rama.punkt(s,t,-.27,poz,d[j+2]);
@@ -653,7 +670,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
     if(czesc===0) return;
     for (const przystanek of dane.kolej.perony) {
       const j=przystanek.i, s=s0+d[j]*u.skala, t=d[j+1];
-      if (abs(s-sOka)>18300) continue;
+      if (abs(s-sOka)>18300 || (obrys && wPrzerwie21(o,s,obrys[j/8])) || o.miastoB?.usuwa(s,t,d[j+4]*.55)) continue;
       const id=adres(k,j/8);
       if (!montaz.obecny(id)) continue;
       rama.punkt(s,t,d[j+6]+.16,poz,d[j+2]);
@@ -714,6 +731,7 @@ export async function wczytajMiasto21(uklad,modele,L) {
         const duzy=typ>=280, prog=progDzialki(typ,wys);
         const s=s0+d[j]*u.skala,t=d[j+1];
         if (wPorcie21(o,s,t,d[j+4]*.55) || przejscie(s,t,d[j+4]*.56)) continue;
+        if (obrys && wPrzerwie21(o,s,obrys[j/8])) continue;
         const id=adres(k,j/8);
         if (!montaz.obecny(id)) continue;
         miejsce.pobierz(j/8,s,t,typ===-1?(d[j+7]===3?1.54:-.43):-.27,poz,d[j+2]);
@@ -860,13 +878,14 @@ export async function wczytajMiasto21(uklad,modele,L) {
     const ruchOka=(x-widok.x)**2+(y-widok.y)**2+(z-widok.z)**2;
     const obrotOka=fi ? (fx-fi[0])**2+(fy-fi[1])**2+(fz-fi[2])**2 : 0;
     const obrot=fi ? obrotOka>.022 : katWidoku>=0;
-    const skok=!budzet || !(ruchOka<=SKOK_OKA**2);
+    // `ciagle` — przejazd torem przy 30 km/s: listy powstają porcjami także w biegu, spóźnione o kilka kilometrów. Naraz szłyby co klatkę.
+    const skok=!budzet || (!budzet.ciagle && !(ruchOka<=SKOK_OKA**2));
     if (praca===null && blisko && (obrot || sektor!==i || rewizja!==montaz.rewizja || ruchOka>183**2)) {
       praca=przebudowa(i,sOka,wZasiegu,x,y,z,dx,dy,cam);
       pracaNaraz=false;
     }
     if (praca!==null) {
-      if (skok || obrotOka>POSPIECH_OBROT || ruchOka>POSPIECH_RUCH) pracaNaraz=true;
+      if (skok || (!budzet.ciagle && (obrotOka>POSPIECH_OBROT || ruchOka>POSPIECH_RUCH))) pracaNaraz=true;
       // Co najmniej jeden krok na klatkę, zegar sprawdzany PO kroku — zagłodzony wątek też kończy przebudowę.
       const t0=pracaNaraz?0:budzet.teraz();
       for (;;) {

@@ -56,7 +56,7 @@ export function tekstWynikuZ(kod) {
     case WYNIK_Z.WYLACZONE: return 'MYŚLIWCE WYŁĄCZONE (F2)';
     case WYNIK_Z.ZASILANIE: return 'HANGARY BEZ ZASILANIA';
     case WYNIK_Z.ZNISZCZONY: return 'MYŚLIWCE: NOSICIEL ZNISZCZONY — BEZ LĄDOWANIA';
-    case WYNIK_Z.SKOK: return 'MYŚLIWCE: W SKOKU NIE STARTUJĄ';
+    case WYNIK_Z.SKOK: return 'MYŚLIWCE: W SKOKU I NA TORZE NIE STARTUJĄ';
     case WYNIK_Z.PUSTE_HANGARY: return 'MYŚLIWCE: HANGARY PUSTE — ODBUDOWA TRWA';
     default: return 'MYŚLIWCE: BRAK HANGARÓW';
   }

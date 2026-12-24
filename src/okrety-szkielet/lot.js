@@ -92,6 +92,8 @@ export function utworzLot({ x = 0, y = 0, z = PION.startZ, kurs = Math.PI / 2 } 
     ciag: 1, momentCiagu: 0, znosCiagu: 0, obrotK: 1, momentMaks: 0.8, _alfaCiagu: 0,
     // tryb TARCZE gracza (`postawaLotu`): przyspieszenie obrotu i sufit prędkości obrotu (limit i ciąg — w napędzie)
     obrotPostawa: 1, obrotMaksPostawa: 1,
+    // gęste powietrze (`oporPowietrza.js`): mnożnik ciągu bocznego i tłumienie obrotu bez stabilizacji [1/s]
+    bokPowietrza: 1, tlumObrotu: 0,
     struga: STRUGA_LOTU.jalowy,
     przechyl: 0, pochyl: 0, // poza obrazu [rad]
     predkosc: 0,            // prędkość pozioma [j/s]
@@ -185,7 +187,7 @@ export function krokLotu(s, w, dt = KROK_LOTU, szybowanie = null, pionDziobu = 0
   }
   // — ciąg boczny Q / E (+ — lewa burta: (−sin, cos))
   const bok = (w.bokL ? 1 : 0) - (w.bokP ? 1 : 0);
-  if (bok !== 0) { ax += -sin * sp.strafeAccel * bok; ay += cos * sp.strafeAccel * bok; }
+  if (bok !== 0) { const b = sp.strafeAccel * s.bokPowietrza * bok; ax += -sin * b; ay += cos * b; }
   s.vx += ax * dt; s.vy += ay * dt;
   s.ciagGlowny = glowny;
 

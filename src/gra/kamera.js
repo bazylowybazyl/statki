@@ -26,6 +26,7 @@ import { createCameraRig, stepCameraRig, stepCameraRigRing, applyCameraRigRing, 
 import { rozpoznajRing } from './stocznia/kadrRingu.js';
 import { yawZMacierzy } from './uklad.js';
 import { utworzKadrBitwy, kolkoKadru, skladanieWBlokadzie } from './kadrBitwy.js';
+import { kadrObwodu, wygasObwod } from './tor/kadrObwodu.js';
 
 const DEG = Math.PI / 180;
 
@@ -213,10 +214,11 @@ export function krokKamery(k, we) {
   if (r && k.tryb !== 'wolna') {
     const x = we.u.X + we.poza[0], y = we.u.Y + we.poza[1];
     const start = r.start;
-    if (start && Math.abs(x - start.x) < 600 && Math.abs(y - start.y) < 600) r.start = null;
+    if (start && !start.czeka && Math.abs(x - start.x) < 600 && Math.abs(y - start.y) < 600) r.start = null;
     if (!r.start && !k.bitwa.blokada && we.R) rozpoznajRing(r, x, y, we.poza[2], yawZMacierzy(we.R));
     else r.sila = 0;
     if (r.sila || r.w || r.az) stepCameraRigRing(r, dt, k.zoom, k.viewH, T.fov, T.tiltDeg, k.bitwa, !!start && !r.start);
+    if (r.pochyl && !(r.sila && (r.tor?.prowadzi || r.obsluga?.waga))) r.pochyl = Math.abs(r.pochyl) < 1e-3 ? 0 : r.pochyl * Math.exp(-dt * 5);
   }
   // wyprzedzenie lotu z rigu gry: prędkość w osiach ekranu pozy zablokowanej (północ w górę: y gry w dół = −vy fizyki);
   // kadr bitwy: przesunięcie środka kadru (`biasX / Y` px — po sprężynie riga, rig pilnuje kadru okrętu), wyprzedzenie
@@ -231,7 +233,7 @@ export function krokKamery(k, we) {
   const bz = bazaWolnej(0, T.tiltDeg, k.baza), s = 1 / zE, L = k._lead;
   for (let q = 0; q < 3; q++) L[q] = bz.prawo[q] * k.rig.offsetX * s - bz.gora[q] * k.rig.offsetY * s;
   if (r && r.w) applyCameraRigRing(r, L);
-  const az = r ? r.az : 0, kat = r ? r.kat : T.tiltDeg;
+  const az = r ? r.az : 0, kat = r ? r.kat + r.pochyl : T.tiltDeg;     // pochyl: na torze ramię leży wzdłuż szyny, także na rampie
   if (k.tryb === 'wolna') {
     const kw = dt > 0 ? 1 - Math.exp(-dt / T.wolnaTau) : 1;
     k.az += (k.azCel - k.az) * kw; k.kat += (k.katCel - k.kat) * kw;
@@ -249,7 +251,18 @@ export function krokKamery(k, we) {
     k.az = az; k.kat = kat;
     for (let q = 0; q < 3; q++) k.ofs[q] = L[q];
   }
-  return ustawPoze(k, we.u, we.poza, we.kule);
+  const c = ustawPoze(k, we.u, we.poza, we.kule), ped = r?.tor?.kadr;
+  c.naObwodzie = false;
+  if (r?.tor?.obwod.waga) {      // obwód toru: kadr w ramie szyny położonej na burtę (`src/gra/tor/kadrObwodu.js`), do wolnej kamery przechodzi płynnie
+    wygasObwod(r.tor, dt, k.tryb === 'wolna'); _okret[0] = we.u.X + we.poza[0]; _okret[1] = we.u.Y + we.poza[1]; _okret[2] = we.poza[2];
+    kadrObwodu(c, r.tor, _okret, (q) => { kwaternionBazy(q, q.quaternion); zastosujKadr(q, null, we.kule); });
+  }
+  if (ped?.czynny && r.tor.prowadzi) {      // efekt pędu na torze (`src/gra/tor/kadrToru.js`): szersze pole widzenia, szarpnięcie, drżenie
+    const t = Math.tan(c.fov * DEG / 2);
+    c.fov += ped.fov; c.pxNaJednostke *= t / Math.tan(c.fov * DEG / 2); c.zoom = c.pxNaJednostke;
+    zastosujKadr(c, ped, we.kule);
+  }
+  return c;
 }
 
 /** Zoom na ekranie [px / j. przy celu] z przejściowymi członami bitwy i ringu. */
@@ -278,7 +291,7 @@ function ustawPoze(k, u, poza, kule) {
   c.x = c.cel[0]; c.y = -c.cel[1];
   return c;
 }
-const _oko = [0, 0, 0], _zakres = { near: 2, far: 1e6 };
+const _okret = [0, 0, 0], _oko = [0, 0, 0], _zakres = { near: 2, far: 1e6 };
 
 /**
  * KADR MODUŁU na kamerze tej klatki (hak `poKamerze`, np. kadr skoku napędu) — czysty, spójny z `ustawPoze`:

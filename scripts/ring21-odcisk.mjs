@@ -25,7 +25,8 @@ else {
   rmSync(head, { recursive: true, force: true });
   mkdirSync(head, { recursive: true });
   // kopia kodu HEAD: tylko `src` i trzy pliki JSON, które kod importuje z `assets` (reszta zasobów — z repo)
-  const tar = execFileSync('git', ['archive', 'HEAD', 'src'], { cwd: repo, maxBuffer: 1 << 30 });
+  // (`dema`: lot planetarny bierze stamtąd profil terenu)
+  const tar = execFileSync('git', ['archive', 'HEAD', 'src', 'dema'], { cwd: repo, maxBuffer: 1 << 30 });
   // katalog przez `cwd`, nie `-C`: tar z Git Basha bierze „C:\…” za adres zdalny
   const r = spawnSync('tar', ['-x'], { input: tar, cwd: head });
   if (r.status !== 0) throw new Error('tar: ' + r.stderr);

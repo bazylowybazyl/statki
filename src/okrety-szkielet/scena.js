@@ -33,7 +33,12 @@ import { resetSwiata, aktualizujPary, dodajOkret, usunOkret } from './swiat/swia
 import { Walka, KLASA_BRONI_TESTOWEJ } from './walka/walka.js';
 // AGENT (krok 2 — napęd, 2026-12-13): automat napędu gracza (warp, hipercruise, TRAVEL TO) — `naped/`; tworzy go worker
 import { krokNapedu, zastosujKinematyke } from './naped/wpiecie.js';
+import { krokToru, obrotToru, zdejmijTor } from './naped/tor.js';
+import { krokDoku, pracujWDoku, zdejmijDok } from './dok/dok.js';
+import { nowyZbiornik, zuzywajPaliwo } from './dok/paliwo.js';
+import { nalozUzbrojenie, spisUzbrojenia } from './dok/uzbrojenie.js';
 import { przygotujLot, sterPionowy, zastosujLot, resetLotu } from './lotPlanetarny.js';
+import { manewryWPowietrzu } from './oporPowietrza.js';
 import { oddajStery } from './aerodynamika.js';
 import { sterujKadlubem, obrocKadlub, wyrownajKadlub, alfaWzdluz } from './obrotKadluba.js';
 import { utworzMoment, liczMoment } from './momentDysz.js';
@@ -444,6 +449,7 @@ export class ScenaSzkieletu {
     zgniot = 'pchanie', masy = 'objetosc', szkielet = 'pelny', lustro = false, zderzenia = 'sztywne', grunt = 'sztywny' } = {}) {
     // grunt i woda planety: 'ustepuje' (kadłub wbija się w teren, `osrodek/`; gra) | 'sztywny' (dawne — domyślnie w Node)
     this.trybGruntu = grunt === 'ustepuje' ? 'ustepuje' : 'sztywny';
+    this.trybOporu = 'nowy';                         // opór powietrza (`oporPowietrza.js`): 'nowy' | 'dawny'
     this.modele = modele;
     // zderzenia dużych okrętów i rozbicie o grunt: 'kruche' (`ZDERZENIA_KRUCHE`; gra) | 'sztywne' (dawne — domyślnie w Node)
     this.zderzenia = zderzenia === 'kruche' ? 'kruche' : 'sztywne';
@@ -496,7 +502,21 @@ export class ScenaSzkieletu {
     // okręt wolniejszy; przeżywa reset
     this.postawaTarcz = false;
     this._postawaEfekt = false;                     // tryb TARCZE w tym kroku (z polem, poza skokiem) — tarcza, lot, migawka
+    this.miastoB = null;                            // miasto rozrywki na ringu (`src/game/miastoB/lot.js`, rozkaz `miastoB`): pole nad wodą i przy murach
+    this.tor = null;                                // tor szybkiego ruchu (`naped/tor.js`): jest dopiero po rozkazie strony z trasą
+    // dok okrętu gracza (`dok/dok.js`): stanowiska przychodzą rozkazem strony; wyposażenie i paliwo gracza przeżywają reset
+    this.dok = null; this.uzbrojenieGracza = null; this.paliwoStart = 1; this.zuzyciePaliwa = 'brak';
     this.reset();
+  }
+
+  /** Broń zapisana przez gracza (`dok/uzbrojenie.js`): wchodzi z powstaniem wież okrętu, w rdzeniu i w lustrze tak samo. */
+  nalozWyposazenie(ok) { if (this.uzbrojenieGracza) nalozUzbrojenie(ok, this.uzbrojenieGracza); }
+  ustawWyposazenie(spis) { this.uzbrojenieGracza = spis && Object.keys(spis).length ? spis : null; if (this.gracz) { this.walka.wiezeOkretu(this.gracz); nalozUzbrojenie(this.gracz, this.uzbrojenieGracza); } return true; }
+  /** Okręt od nowa (F9) ma tę samą broń i tyle samo paliwa, co przed chwilą, a nie te z początku gry. */
+  _zachowajWyposazenie() {
+    const g = this.gracz; if (!g || !(this.dok || this.lustro)) return;
+    if (g.walka) { const w = spisUzbrojenia(g); this.uzbrojenieGracza = Object.keys(w).length ? w : null; }
+    if (g.paliwo?.maks > 0) this.paliwoStart = g.paliwo.ile / g.paliwo.maks;
   }
 
   /** Tarcze okrętów włączone / wyłączone (pola gasną z animacją gaszenia, wstają rozruchem). */
@@ -525,6 +545,7 @@ export class ScenaSzkieletu {
     if (this.powrotPlaszczyzny) { this.powrotPlaszczyzny = false; return { wl: false, powod: 'przerwany' }; }
     const g = this.gracz;
     const powod = !g || g.zniszczony ? 'okręt zniszczony' : this.planeta21?.aktywna ? 'lot planetarny — tu nie ma płaszczyzny gry'
+      : this.tor?.trzyma ? 'okręt na platformie toru' : this.tor?.prowadzi ? 'okręt prowadzi stacja kolei' : this.dok?.faza ? 'okręt trzyma dok'
       : this.naped?.zajety?.() ? 'napęd zajęty (skok / hipercruise)' : !powerAllowsEngines(g) ? 'bez zasilania' : '';
     if (powod) return { wl: false, powod };
     this.powrotPlaszczyzny = true;
@@ -564,6 +585,7 @@ export class ScenaSzkieletu {
 
   /** Wszystkie okręty od nowa w układzie startowym. */
   reset(o = {}) {
+    this._zachowajWyposazenie();
     if (o.stezenia !== undefined) this.stezenia = !!o.stezenia;
     if (o.tryb) this.trybTaranu = o.tryb;
     if (o.siatka && SIATKI[o.siatka] !== undefined) this.siatka = o.siatka;
@@ -616,6 +638,9 @@ export class ScenaSzkieletu {
     // wnętrzności: zdarzenia sprzed resetu nie idą w wyniku rozkazu (lustro ma nowe okręty), wrak gracza od nowa
     this.wnetrznosci.poczatekKroku();
     this._graczWrak = false;
+    if (this.gracz) this.gracz.paliwo = nowyZbiornik(this.gracz, this.paliwoStart);
+    zdejmijTor(this);
+    zdejmijDok(this);
     resetLotu(this.planeta21);
     this.bomby.wyczysc();
     this.superbronie.reset();
@@ -632,6 +657,7 @@ export class ScenaSzkieletu {
   _wrakGracza() {
     this._graczWrak = true;
     this.powrotPlaszczyzny = false;
+    zdejmijTor(this); zdejmijDok(this);
     const sd = this.sterDysz; sd.pion = 0; sd.bok = 0; sd.obrot = 0; sd.pochyl = 0; sd.beczka = 0;
     const st = this.gracz.ster; st.x = st.y = st.z = st.obrot = 0;
     for (const k in this.wejscie) this.wejscie[k] = false;
@@ -663,6 +689,9 @@ export class ScenaSzkieletu {
 
   /** Grunt i woda planety: 'ustepuje' | 'sztywny' (rozkaz `grunt`, przełącznik w grze — przeżywa reset). */
   ustawGrunt(t) { return (this.trybGruntu = t === 'ustepuje' ? 'ustepuje' : 'sztywny'); }
+
+  /** Opór powietrza: 'nowy' (`oporPowietrza.js`) | 'dawny' (rozkaz `opor`, przełącznik w grze — przeżywa reset). */
+  ustawOpor(t) { return (this.trybOporu = t === 'dawny' ? 'dawny' : 'nowy'); }
 
   /** Taran okrętów: 'wgryzanie' | 'pchanie' (prawo styku wszystkich par; bez resetu). */
   ustawZgniot(t) {
@@ -750,6 +779,7 @@ export class ScenaSzkieletu {
     // napędu przerwany, prędkość kinematyki skoku / hipercruise'u przycięta do limitu bojowego)
     if (this.gracz?.zniszczony && this.planeta21) zacznijSpadek(this.planeta21);
     if (this.gracz && this.gracz.zniszczony && !this._graczWrak) this._wrakGracza();
+    if (this.gracz?.zniszczony) this.tor?.st?.kol.krok(DT, this.tor.od);      // statki przy stacji toru jeżdżą dalej, choć gracz zginął
     this._postawaEfekt = false;
     if (this.gracz && !this.gracz.zniszczony) {
       const a = performance.now();
@@ -773,17 +803,20 @@ export class ScenaSzkieletu {
         // i prawdziwe przyspieszenie kursu z dysz (ostatni krok lotu; tryb dawny — tabela)
         this.naped.alfaKursu = this.trybObrotu !== 'dawny' && this.momentDysz.ok === this.gracz ? this._alfaKursu : null;
       }
-      const nap = this.naped ? krokNapedu(this, DT) : null;
+      // platforma toru prowadzi okręt zamiast automatu, tak samo kinematycznie (`nap.tor`: broń i tryby działają dalej)
+      const nap = (this.tor && krokToru(this, DT)) || (this.dok && krokDoku(this, DT)) || (this.naped ? krokNapedu(this, DT) : null);
+      zuzywajPaliwo(this, DT);
       if (this.planeta21) {
         this.planeta21.kruche = this.zderzenia === 'kruche';   // rozbicie o grunt: wariant zderzeń sceny
         this.planeta21.ustepuje = this.trybGruntu === 'ustepuje';
+        this.planeta21.oporDawny = this.trybOporu === 'dawny';
         if (!this.planeta21.ustepuje && this.planeta21.osrodek) osrodekStrefy(this.planeta21);
       }
       const strefa = this.planeta21 && przygotujLot(this.planeta21, this.gracz, s, nap, this.naped?.ostatniaPodroz);
       s.obrotZ = 0;
       if (nap?.stery || nap?.kinematyka) { wyrownajKadlub(s); s.zadanyKat = nap.kat || 0; }   // dziób ku celowi podróży w 3D
       const vz0 = s.vz, om0 = s.omega;
-      this._postawaEfekt = postawaChce && !(nap && nap.kinematyka);
+      this._postawaEfekt = postawaChce && !(nap && nap.kinematyka && !nap.tor);
       const wejL = nap && nap.stery ? nap.stery : this.wejscie;
       const sterowanie = powerAllowsEngines(this.gracz);
       // powrót do płaszczyzny gry przerywa lot planetarny, automat napędu i utrata zasilania
@@ -793,6 +826,7 @@ export class ScenaSzkieletu {
       s.ciag *= ciagSilnika(this.gracz, wejL);
       if (strefa?.stan.wbity && strefa.osrodek?.oparty) s.ciag *= 0.35;   // dysze zasypane ziemią albo zalane
       postawaLotu(s, this._postawaEfekt);           // tryb TARCZE: limit lotu, ciąg i obrót (dawna postawa)
+      manewryWPowietrzu(s, strefa);                 // gęste powietrze: słabsze dysze obrotu i boku, niższe tempo
       // moment dysz manewrowych (żywe dysze × ramię / bezwładność kadłuba; tryb TARCZE — moc do pola, × obrotPostawa)
       s.alfaDysz = liczMoment(this.momentDysz, this.gracz, s.spec, s.obrotPostawa);
       if (strefa) oddajStery(strefa,s,wejL);
@@ -835,8 +869,10 @@ export class ScenaSzkieletu {
       else {
       const dz = b.pos.z - (this.zStartu ?? b.pos.z), G = LOT_3D.granicaZ;
       // przy planecie z pierścieniami okręt lata na dowolnej wysokości: dysk sięga setek km od płaszczyzny gry
-      if (!nap?.kinematyka && !nap?.stery && !this.pierscienie?.wPoblizu(b.pos) && ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0))) { b.vel.z = 0; s.vz = 0; }
-      if (sterowanie) { obrocKadlub(s,b,LOT_3D.poziomuj,DT,null,this.gracz.model.D._refreshRot(b)); this._dyszeObrotu(s); }
+      if (!nap?.kinematyka && !nap?.stery && !this.pierscienie?.wPoblizu(b.pos) && !this.miastoB?.wPoblizu(b.pos) && ((dz >= G && b.vel.z > 0) || (dz <= -G && b.vel.z < 0))) { b.vel.z = 0; s.vz = 0; }
+      if (this.miastoB !== null && !nap?.kinematyka) this.miastoB.krok(this.gracz.model.ramaM, this.gracz.d.obrys, b.vel, b.pos);
+      if (nap?.tor) obrotToru(b, nap, this.sterDysz);
+      else if (sterowanie) { obrocKadlub(s,b,LOT_3D.poziomuj,DT,null,this.gracz.model.D._refreshRot(b)); this._dyszeObrotu(s); }
       }
       // integrate w silniku belek tłumi wszystkie trzy składowe. Przy
       // następnym odczycie odejmujemy tylko pozostały obrót od beczki.
@@ -882,7 +918,8 @@ export class ScenaSzkieletu {
     tSil -= tS;
     const b = performance.now();
     // AGENT (krok 2 — napęd): gracz w skoku / hipercruise'ie jest duchem (warp niewrażliwy) — bez styku jego par
-    const duch = this.naped && this.naped.wyj.duch ? this.gracz : null;
+    // (na platformie toru też bez styku, choć pociski w niego trafiają)
+    const duch = this.tor?.trzyma || this.tor?.prowadzi || this.dok?.faza || (this.naped && this.naped.wyj.duch) ? this.gracz : null;
     // para pominięta (duch): ślady styku zerowane — inaczej migawka co krok wysyłałaby stare ślady, a iskry sypałyby się przez skok
     for (const p of this.pary) { if (p.A !== duch && p.B !== duch) p.styk.krok(DT, PRAWO_BELLATORA, p.A.X, p.B.X, st.kroki); else p.styk.nSladow = 0; }
     if (this.pierscienie !== null) this.pierscienie.krok(this, duch);   // okręty w bryłach lodu
@@ -901,6 +938,8 @@ export class ScenaSzkieletu {
       }
     }
     tS += performance.now() - b;
+    // praca w doku zmienia szkielet i płyty: przed ramami i płytami, więc obraz i fizyka mają ten sam krok
+    if (this.dok !== null) pracujWDoku(this, DT);
     // ramy wszystkich okrętów przed płytami (zderzenia odłamków widzą każdy okręt na końcu kroku)
     for (const ok of this.okrety) ok.model.liczRame();
     const bryly = this.zderzeniaOdlamkow ? this.bryly : null;

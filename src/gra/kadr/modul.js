@@ -26,7 +26,7 @@ import { KAMERA_GRY, zoomNaEkranie } from '../kamera.js';
 import { CAMERA_RIG_DEFAULTS } from '../../game/cameraRig.js';
 import { stronaInterfejsu } from '../interfejs/encje.js';
 import { fizykaNaGre } from '../uklad.js';
-import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
+import { wiezeNaOkrecie } from '../../okrety-szkielet/walka/gniazda.js';
 import { bronOkretu, lotBroni } from '../../okrety-szkielet/walka/bronie.js';
 
 export const PRZELACZNIK_KADRU = Object.freeze({
@@ -47,7 +47,7 @@ const TRYB_ODWROTU = NAZWY_TRYBOW.indexOf('odwrót');
 
 /** Stan modułu (jeden na stronę). */
 const K = {
-  we: utworzWejscieKadru(16, 12), wy: utworzWynikKadru(),   // 12 — stref interfejsu jest 9 (`strefyUi`)
+  we: utworzWejscieKadru(16, 12), wy: utworzWynikKadru(),   // 12 — stref interfejsu jest 9, z torem 11 (`strefyUi`)
   weKrok: { dt: 0, walka: false, wynik: null, zoomGracza: 1, blokada: false, wolna: false },
   sel: utworzWyborCelow(),
   // wejście wyboru celów (obiekty trwałe; rekordy okrętów rosną tylko do największej liczby okrętów)
@@ -63,7 +63,7 @@ function zasiegWroga(ctx, ok) {
   if (m && m.nastawy === n) return m.zasieg;
   let z = 0;
   try {
-    for (const w of wiezeModelu(ok.d)) { const l = lotBroni(bronOkretu(w.bron), n || undefined); if (l && l.zasieg > z) z = l.zasieg; }
+    for (const w of wiezeNaOkrecie(ok)) { const l = lotBroni(bronOkretu(w.bron), n || undefined); if (l && l.zasieg > z) z = l.zasieg; }
   } catch { z = 0; }
   if (!m) { m = { nastawy: null, zasieg: 0 }; K.zasiegWroga.set(ok.d.klucz, m); }
   m.nastawy = n; m.zasieg = z;

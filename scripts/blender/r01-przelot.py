@@ -86,7 +86,7 @@ def prz_kopula(y,nr,blisko):
                 beam((k*(1460+133*j),y-1090,1925-j*50),(k*(1460+133*j),y+1090,1925-j*50),
                      99,champagne if j else titan,n=6)
         prz_blok(0,y,1964,404,2170,158,bone,60)
-        prz_blok(0,y,2045,273,2080,15,glazing)
+        prz_blok(0,y,2045,273,2080,15,vent)
         prz_blok(0,y,1786,160,1974,44,void,38)
         for i in (-1,1):
             prz_blok(i*65,y,1759,15,1844,23,polar)
@@ -192,7 +192,7 @@ def prz_konsola(blisko):
     block(0,12247,-2122,3010,866,1085,graphite,107)
     for x in (-960,0,960):
         block(x,12672,-1993,911,144,661,titan,63)
-        block(x,12730,-1868,856,89,335,glazing,29)
+        block(x,12730,-1868,856,89,335,technika,29)
     for z in (-2022,-1527):
         block(0,12642,z,2981,474,86,steel,38)
         block(0,12884,z+50,2792,26,12,soft)
@@ -244,7 +244,8 @@ def prz_stawa(k,blisko):
     block(x,14064,-812,392,1597,163,steel,89)
     block(x,14273,-699,376,942,225,graphite,84)
     block(x,14231,-522,343,826,53,champagne,84)
-    block(x,14205,-469,322,811,115,glazing,72)
+    block(x,14205,-469,322,811,72,technika,72)
+    block(x,14205,-397,330,819,43,sterownia,72)
     block(x,14205,-354,354,842,61,porcelain,80)
     block(x,14090,-318,261,477,116,titan,58)
     block(x,14058,-208,188,294,255,steel,48)

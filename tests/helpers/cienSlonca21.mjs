@@ -10,6 +10,7 @@ import { wczytajPrzesla21 } from '../../src/3d/ringStocznia/przesla21.js';
 import { przesuniecieSwiatla } from '../../src/data/kierunekSwiatlaSlonca.js';
 import { rozwiniecie21 } from '../../src/game/ringStocznia/dzielnice21.js';
 import { ukladStoczni } from '../../src/game/ringStocznia/ukladStoczni.js';
+import { ustawPrzerwe21 } from '../../src/game/tor21/przerwa21.js';
 import { zbudujUklad } from '../../src/gra/mapaUkladu.js';
 import { dodajPlanete } from '../../src/gra/planeta21/modul.js';
 import { wejscieStoczni } from '../../src/gra/stocznia/stanStoczni.js';
@@ -35,10 +36,11 @@ export async function daneMiasta() {
   globalThis.fetch = async (url) => new Response(readFileSync(url));
   try { const [dz, tn2] = await Promise.all([wczytajDzielnice21(new Uint8Array(plik('terra-nova/miasto-21.bin'))), wczytajModele()]); return { domy: dz.domy, plan: dz.mapa, tn2 }; } finally { globalThis.fetch = stary; }
 }
-/** Całe miasto gry z siatkami (jak w `ring21Lod.test.mjs`). */
-export async function miastoGry(R) {
+/** Całe miasto gry z siatkami (jak w `ring21Lod.test.mjs`). `przerwa` — z wyciętym odcinkiem na tor. */
+export async function miastoGry(R, przerwa = false) {
   const stary = globalThis.fetch;
   globalThis.fetch = async (url) => new Response(readFileSync(url));
+  ustawPrzerwe21(R.orbita, przerwa || null);
   try {
     return await wczytajPrzesla21(R.uklad, uniform(new T.Vector3(0, 0, 1)), glb('terra-nova/orbita-21'), glb('terra-nova/frachtowiec-m03/M03-pokaz'), (p, l) => glb('ships3d/' + p + '_lod' + l));
   } finally { globalThis.fetch = stary; }

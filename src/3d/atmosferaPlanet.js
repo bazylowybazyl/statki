@@ -59,6 +59,8 @@ export class AtmosferaPlanety {
       m.frustumCulled = false;
       m.renderOrder = 40;
       m.layers.set(0);
+      // Rozmycie ruchu liczy się z gotowej tarczy: powłoka dołożona po nim rozjaśniała planetę także pod smugami bliskich rzeczy.
+      m.userData.rozmycieZeSwiatem = true;
     }
     this.wnetrze.visible = false;
     _zywe.add(this);

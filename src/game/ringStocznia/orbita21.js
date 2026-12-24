@@ -1,5 +1,7 @@
 import { planBram21, poleBramy21, lukBramy21, najblizszaBrama21 } from './bramy21.js';
 import { rozwiniecie21 } from './dzielnice21.js';
+import { sektorWPrzerwie21 } from '../tor21/przerwa21.js';
+import { opisPrzerwy21, wierszePrzerwy21 } from './krawedziePrzerwy21.js';
 // Planeta 21. Położenia na osi zapisujemy w metrach, dodatni kierunek to lot
 // przed siebie z dokami po lewej i miastem po prawej. Zmiana promienia planety
 // wpływa na kąty między portami, a wszystkie wymiary lokalne pozostają w metrach.
@@ -39,7 +41,8 @@ export function montazOrbity21(orbita) {
     dzialka(okres, i) {
       return BAZA_MIASTA + (okres - powtorzenia * Math.floor(okres / powtorzenia)) * MIEJSCA + i;
     },
-    obecny(id) { return !wyjete.has(id); },
+    // Miejsca przęseł z przerwy na tor szybkiego ruchu nie istnieją. Działki miasta odsiewa `wPorcie21`.
+    obecny(id) { return !wyjete.has(id) && !(orbita.przerwa && id < liczba*16 && sektorWPrzerwie21(orbita, Math.floor(id/16))) && !(orbita.miastoB && id < liczba*16 && orbita.miastoB.bezMiejsca(id)); },
     // Odbudowa / odłączenie z rozkazu symulacji. Stan rzadki, bez rezerwacji
     // rekordów dla wszystkich obiektów na 38 tysiącach km pierścienia.
     ustaw(id, obecny) {
@@ -48,7 +51,7 @@ export function montazOrbity21(orbita) {
       const miasto = nr >= 0 && nr < powtorzenia*MIEJSCA && nr%MIEJSCA < dzialki;
       if (!Number.isInteger(id) || id < 0 || !(grzbiet || miasto))
         throw new RangeError('Nieznane miejsce na ringu');
-      if (obecny === this.obecny(id)) return;
+      if (obecny === !wyjete.has(id)) return;
       if (obecny) wyjete.delete(id);
       else wyjete.add(id);
       this.rewizja++;
@@ -110,11 +113,13 @@ export function korpusOrbity21(P, R, orbita, kurs) {
     [-12920, -5540, 'pancerzC'], [-18200, -4610, 'szynaC']
   ];
   // W promieniu 100 km od portów podział co 946 m, poza nim błąd cięciwy < 3,2 m.
-  const dziel = 3072, luk = [], krok = orbita.obwod / dziel;
+  const dziel = 3072, krok = orbita.obwod / dziel;
+  let luk = [];
   for (let i = 0; i < dziel; i++) {
     const n = Math.min(i, dziel - i - 1) * krok < 110000 ? 14 : 1;
     for (let j = 0; j < n; j++) luk.push((i + j / n) * krok);
   }
+  if (orbita.przerwa) luk = wierszePrzerwy21(orbita, luk);
   const n = luk.length, punkty = new Float32Array(3 * profil.length * n);
   const cx = R * Math.sin(kurs), cy = -R * Math.cos(kurs);
   let o = 0;
@@ -128,7 +133,12 @@ export function korpusOrbity21(P, R, orbita, kurs) {
       punkty[o++] = podHala && bok > -6000 && z >= -1080 ? z - (z === -1050 ? 60 : 180) : z;
     }
   }
-  return { profil, punkty, n, liczbaLamp: 2 * orbita.liczba, katLamp: orbita.kat };
+  const korpus = { profil, punkty, n, liczbaLamp: 2 * orbita.liczba, katLamp: orbita.kat };
+  // Z przerwą pierścień jest otwarty: wiersze idą od krawędzi miasta B do krawędzi miasta A (`kadlubPrzerwy21.js`).
+  if (orbita.przerwa) korpus.przerwa = { ...opisPrzerwy21(orbita), luk, cx, cy, r: orbita.r, kat: orbita.kat };
+  // Miasto rozrywki wycina w kadłubie ujście Zapadliska (`src/3d/miastoB/kadlubUjscia.js`).
+  if (orbita.miastoB) korpus.miastoB = { uklad: orbita.miastoB.uklad, cx, cy };
+  return korpus;
 }
 // 0 elektrownia ORC, 1 wolna pochylnia, 2 pochylnia z jednostką TN-L.
 // Identycznie przy podejściu, zbliżeniu kamery i przejściu przez szew.

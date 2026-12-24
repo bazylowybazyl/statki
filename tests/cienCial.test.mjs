@@ -205,6 +205,12 @@ test('płyty okrętów: dwa materiały (nowy / dawny) na jednym grafie z hakiem 
     'zasilanie odcięte w locie, żar krawędzi wygasa osobno z wielkością odłamka');
   assert.match(fs, /Roughness = .*drobnyZlom/, 'odległy złom ma rozproszony połysk');
   assert.ok(SWIATLO_KADLUBA.nowy.value === 1);
+  // Planeta to nie punktowa lampa: jej połysk na płycie nie przekracza odbicia tarczy, a na krawędzi zostaje iskra jak od Słońca.
+  // Bez tego pokład na łuku toru ringu był biały tam, gdzie odbijał środek Ziemi w kamerę.
+  const odb = fs.indexOf('kadlubOdbicieTarczy = ');
+  assert.ok(odb > 0 && /directSpecular = \( nodeVar\d+ \+ min\( \( directSpecular - nodeVar\d+ \), kadlubOdbicieTarczy \) \)/.test(fs.slice(odb)), 'połysk poświaty planety ograniczony jasnością jej tarczy');
+  assert.match(fs.slice(odb), /kadlubOdbicieTarczy = mix\( kadlubOdbicieTarczy, max\( kadlubOdbicieTarczy, [^;]+kadlubMaskaKrawedzi \)/);
+  assert.equal(SWIATLO_KADLUBA.granicaPoswiaty.value, 1);
   // światła własne: siatka świateł (renderer gry — GridLighting „optIn”) za bramką ze zmiennej modelu światła
   assert.equal(m.gridLights, true);
   const { LightGrid, GridLighting } = await import('../src/3d/fx/lightGrid.js');

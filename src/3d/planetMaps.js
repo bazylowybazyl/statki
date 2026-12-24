@@ -68,7 +68,8 @@ export const PLANET_MAPS = Object.freeze(PLANET_MAPS_OLD ? {
     // Uran (scripts/planety/uran.py): jasność pasów i czapy z map Hubble OPAL 2021–2024, chmury i wiry w położeniach z
     // src/data/uranAtmosfera.js — animuje je shader (uranAtmosfera*.js); mgiełka słaba, bo mocniejsza robi szary pas
     // przy terminatorze (brzeg tarczy ciemnieje w detalPasow.tsl.js)
-    uranus: { day: 'assets/planety/solar/uranus/uranus_hf_color.jpg', atmosphere: true,
+    // `wysokieChmury`: krycie białych chmur dla lotu (piętro `wysokie` profilu), kula ich z tej mapy nie rysuje
+    uranus: { day: 'assets/planety/solar/uranus/uranus_hf_color.jpg', wysokieChmury: 'assets/planety/solar/uranus/uranus_hf_chmury.jpg', atmosphere: true,
         haze: { strength: 0.2, color: [0.18, 0.38, 0.44], beta: [0.14, 0.09, 0.075] } }
 });
 

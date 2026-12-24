@@ -74,12 +74,12 @@ test('granica lotu lokalnego składa skrzydła również przy wznoszeniu w stabi
 });
 
 test('klapy zwiększają nośność i opór, nie dodają energii i nie otwierają się w locie hipersonicznym', () => {
-  function szybowiec(klapy, hz, v = 248) {
+  function szybowiec(klapy, hz, v = 248, sekundy = 2) {
     const p = strefaPlanety({},null);
     const a = p.stan, s = {vx:v,vy:0,vz:0};
     a.h = 1200; a.reczny = true; a.klapyWl = klapy;
     let v2 = v*v;
-    for (let i=0; i<hz*2; i++) {
+    for (let i=0; i<hz*sekundy; i++) {
       oplyw(p,s,1/hz);
       assert.ok(s.vx*s.vx+s.vz*s.vz <= v2);
       v2 = s.vx*s.vx+s.vz*s.vz;
@@ -89,7 +89,8 @@ test('klapy zwiększają nośność i opór, nie dodają energii i nie otwieraj�
   const bez = szybowiec(false,60), z = szybowiec(true,60), gesty = szybowiec(true,120);
   assert.ok(z.vz > bez.vz && z.vx < bez.vx && z.a.klapy === 1);
   assert.ok(Math.abs(z.vx-gesty.vx) < 0.6 && Math.abs(z.vz-gesty.vz) < 0.1);
-  const lot = szybowiec(true,60,4950);
+  // przy gruncie opór zbija prędkość hipersoniczną w ułamku sekundy (`oporPowietrza.js`)
+  const lot = szybowiec(true,60,4950,0.2);
   assert.ok(lot.a.klapy === 0 && lot.a.tempFali > 3000 && lot.a.elektrony > 0);
 });
 
@@ -280,8 +281,8 @@ test('po uderzeniu dziobem podpory i wypór wyrównują ocalały okręt bez powt
       styki++;
       return uderzenie.apply(this,argumenty);
     };
-    // ~0,13 rad w dół: moment dysz (α · t² przy 0,6 s trzymania; dawniej 0,33 s przy 23°/s od razu)
-    lec(0.6,'↓');
+    // ~0,13 rad w dół: moment dysz (α · t²), przy gruncie o połowę słabszy przez powietrze
+    lec(0.85,'↓');
     lec(1.4);
     b.pos.x-=a.zapas+0.35;
     b.vel.x=-1;
@@ -413,16 +414,17 @@ test('symulacja wraku uwzględnia dno na płyciźnie', () => {
 });
 
 test('wrak wchodzi dziobem w wodę, traci prędkość, wypływa i nabiera wody',DLUGI,()=>{
-  const {a,p,lec} = start(1850,woda);
+  const {a,p,lec} = start(2800,woda);
   lec(4,'↓W+');
+  lec(2.4,'W+');
   assert.ok(a.rozbity && a.kontaktWoda && a.kat < -1 && a.vz < -90);
   assert.ok(p.wrak.radius(1,0,0)<R-1200,'zderzenie dopiero na dnie');
-  lec(10);
+  lec(16);
   assert.ok(a.zanurzenie>120 && Math.abs(a.kat)<0.2 && a.predkosc<40 && a.h<0);
   assert.ok(a.wrakX0<0 && a.wrakX1>0 && a.wrakX1<820 && a.wrakY0<a.wrakY1 &&
     a.wrakZ0<a.wrakZ1, 'fala obejmuje tylko zachowaną część wraku na powierzchni');
   const zanurzenie=a.zanurzenie;
-  lec(9);
+  lec(8);
   assert.ok(a.h>0 && a.zanurzenie<zanurzenie);
   lec(32);
   assert.ok(a.zanurzenie>300 && a.h< -160 && a.vz< -4 && a.vz> -18);
@@ -447,7 +449,7 @@ test('ten sam udar może wgnieść goleń na równinie i rozbić okręt o wodę'
 });
 
 test('zbyt późne wyrównanie nie zeruje pędu, a wyłączenie wnętrzności nie ratuje przed rozbiciem', () => {
-  const {a,b,g,sc,lec}=start(980);
+  const {a,b,g,sc,lec}=start(820);
   sc.wnetrznosci.ustaw(false);
   b.vel.x=-840;
   a.reczny=true;
@@ -479,10 +481,10 @@ test('twardy kontakt niszczy lokalne płyty, można jeszcze wystartować', () =>
 });
 
 test('nurkowanie kończy się rozbiciem dziobu, utratą napędu i jednokrotną śmiercią', () => {
-  const { sc, g, a, lec, p } = start(2000);
-  lec(2.8,'↓W+');
+  const { sc, g, a, lec, p } = start(2600);
+  lec(4.2,'↓W+');
   assert.ok(a.zapas > 0 && a.kat < -0.8);
-  lec(1,'W+');
+  lec(1.4,'W+');
   assert.ok(a.rozbity && g.zniszczony && !a.naGruncie && a.uderzenie>110);
   assert.ok(p.podwozie.x > 0.94 * g.d.obrys.x1);
   assert.equal(a.powod,'opadanie');
@@ -550,6 +552,6 @@ test('od 141 km przez falę uderzeniową do lądowania na sterach gracza',DLUGI,
   assert.ok(Math.abs(a.kat) < 0.02 && a.klapy>0);
   lec(7,'S');
   assert.ok(!a.reczny);
-  lec(32,'F+');
+  lec(40,'F+');
   assert.ok(a.naGruncie && !a.twardo && !a.rozbity);
 });
