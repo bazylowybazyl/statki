@@ -120,15 +120,21 @@ for (const [nazwa, R] of PLANETY) {
     const czesci = new Map([['wiraz-szyna', { id: 'wiraz-szyna', rodzaj: 'szyny', pudlo: [-946, -452, -846, 946, 527, -466], dodatki: { fala: [0, 3] } }], ['zjazd-slup', { id: 'zjazd-slup', pudlo: [-200, -400, 0, 200, 400, 1000] }]]);
     const L = utworzLuk({ trasa: T, opis: { obwod: { luk: Array.from({ length: 384 }, () => ['wiraz-szyna']), zjazd: [['wiraz-szyna']], podpora: { czesc: 'zjazd-slup', gora: 735, dol: -1000, najnizszy: 150 } } }, czesci }), p = [0, 0, 0], q = [0, 0, 0]; let naj = 0, styk = 0;
     assert.ok(L.elementy.length > 430 && L.bufor.length === 8 * (STALE_MIEJSCA + L.elementy.length) && L.slupy.length > 15);
-    for (const e of L.elementy) for (const x of [-946, -500, 300, 946]) for (const [y, z] of [[0, 0], [500, -600], [-450, -500]]) {
+    const P = T.powrot, mosty = L.elementy.filter((e) => e.most), obwod = L.elementy.filter((e) => !e.most); let najM = 0, stykM = 0;
+    for (const e of obwod) for (const x of [-946, -500, 300, 946]) for (const [y, z] of [[0, 0], [500, -600], [-450, -500]]) {
       const X = x * e.skala; wygnijPunkt(e, [X, y, z], p); const u = Math.max(0, e.u + X); if (e.u < O.koniec) O.poza(Math.min(O.koniec, u), y, z, wy); else if (y || z) continue; else { O.pozaPustej(e.u + x, z, wy); assert.ok(dl(p[0] - wy.x, p[1] - wy.y, p[2] - wy.z) < 3, 'przęsło za końcem leży na szynie, z zakładką do 3 m'); continue; } naj = Math.max(naj, dl(p[0] - wy.x, p[1] - wy.y, p[2] - wy.z));
     }
     // za końcem drogi szyna biegnie dalej i opada: tam staje pusta platforma
     const zaKoncem = L.elementy.filter((e) => e.u > O.koniec); assert.equal(zaKoncem.length, 2); O.poza(O.koniec, 0, 0, wy); const z0 = wy.z, x0 = wy.x, y0 = wy.y; O.pozaPustej(O.koniec + 2 * o.krok, 0, wy); assert.ok(z0 - wy.z > 450 && z0 - wy.z < 550 && Math.abs(wy.kat) < 1e-3, 'opada o ' + (z0 - wy.z));
     // portal pasów przy Bramie: usta 3,9 km przed krawędzią miasta A, więc szyna kończy się co najmniej kilometr wcześniej
     assert.ok(9000 - dl(wy.x - x0, wy.y - y0) > 3910 + 1000, `do portalu Bramy ${9000 - dl(wy.x - x0, wy.y - y0) - 3910} m`);
-    const luk = L.elementy.filter((e) => !e.zjazd); for (let i = 1; i < luk.length; i++) for (const [y, z] of [[500, -600], [-450, -500]]) { wygnijPunkt(luk[i - 1], [946 * luk[i - 1].skala, y, z], p); wygnijPunkt(luk[i], [-946 * luk[i].skala, y, z], q); styk = Math.max(styk, dl(...p.map((v, k) => v - q[k]))); }
+    const luk = obwod.filter((e) => !e.zjazd); for (let i = 1; i < luk.length; i++) for (const [y, z] of [[500, -600], [-450, -500]]) { wygnijPunkt(luk[i - 1], [946 * luk[i - 1].skala, y, z], p); wygnijPunkt(luk[i], [-946 * luk[i].skala, y, z], q); styk = Math.max(styk, dl(...p.map((v, k) => v - q[k]))); }
     assert.ok(naj < 1.2, `odejście od drogi ${naj} m`); assert.ok(styk < 2.2, `uskok na styku ${styk} m`);
+    // most powrotu z miasta B: przęsła leżą osią X w stronę rosnącej drogi ringu, tak jak szyny obu pasów, z którymi się stykają
+    assert.equal(mosty.length, L.ileMostu); assert.ok(L.iglicaMostu(1) && mosty.some((e) => e.ruchoma) && mosty.some((e) => !e.ruchoma));
+    for (const e of mosty) for (const x of [-946, -300, 500, 946]) for (const [y, z] of [[0, 0], [500, -600], [-450, -500]]) { const X = x * e.skala; wygnijPunkt(e, [X, y, z], p); P.poza(e.w - x * e.dlugosc, y, z, wy); najM = Math.max(najM, dl(p[0] - wy.x, p[1] - wy.y, p[2] - wy.z)); }
+    for (let i = 1; i < mosty.length; i++) for (const [y, z] of [[500, -600], [-450, -500]]) { wygnijPunkt(mosty[i - 1], [-946 * mosty[i - 1].skala, y, z], p); wygnijPunkt(mosty[i], [946 * mosty[i].skala, y, z], q); stykM = Math.max(stykM, dl(...p.map((v, k) => v - q[k]))); }
+    assert.ok(najM < 3 && stykM < 3, `most: od drogi ${najM.toFixed(2)} m, uskok ${stykM.toFixed(2)} m`); assert.ok(L.iglicaMostu(0)); for (const e of mosty) if (e.ruchoma) assert.ok(Math.abs(e.z - Z_TORU) < 1e-6 && Math.abs(e.roll) < 1e-9);
     assert.ok(L.iglica(0) && !L.iglica(0)); const e = L.elementy[5]; assert.ok(Math.abs(e.z - Z_TORU) < 1e-6 && e.roll === 0 && Math.abs(dl(e.x, e.y) - o.r) < 1e-3); assert.ok(L.iglica(1));
   });
 }

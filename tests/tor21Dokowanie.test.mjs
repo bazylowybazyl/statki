@@ -71,9 +71,9 @@ for (const [okret, o] of [['custos', {}], ['custos', { s: -9000, y: 900, z: 700,
     assert.ok(dl(z[0] - p.x - d.x, z[1] - p.y - d.y, z[2] - p.z) < 1e-3, 'okręt leży dokładnie w miejscu postoju'); assert.ok(Math.abs(S.R[6]) < 1e-6 && Math.abs(S.R[7]) < 1e-6);
     assert.ok(czas < 70, `na platformie po ${czas.toFixed(0)} s`);
     // droga jeszcze zajęta: W nic nie daje, potem platforma rusza od razu, bo okręt jest już zgaszony
-    if (!tor.kol.wolna()) assert.equal(S.rozkaz('jedz').powod, 'Tor zajęty');
-    S.do(() => tor.kol.wolna(), 60);
-    assert.ok(S.rozkaz('jedz').ok); S.krok(3); assert.ok(tor.v > 0 && tor.stan === 'jedzie' && tor.kol.gracza() === null);
+    if (!tor.st.kol.wolna()) assert.equal(S.rozkaz('jedz').powod, 'Tor zajęty');
+    S.do(() => tor.st.kol.wolna(), 60);
+    assert.ok(S.rozkaz('jedz').ok); S.krok(3); assert.ok(tor.v > 0 && tor.stan === 'jedzie' && tor.st.kol.gracza() === null);
   });
 }
 
@@ -82,7 +82,7 @@ test('cały przejazd: okręt wyłączony od uchwytów do ostatnich sekund, puszc
   assert.ok(S.rozkaz('zamow', { wojskowy: 0, reputacja: 60 }).ok); assert.equal(zbierzKrok(sc, 0).tor.priorytet, false, 'cywilny jedzie z ruchem'); S.rozkaz('rezygnuj'); S.krok();
   // mała reputacja: w kolejce czeka jak wszyscy, ale na torze ruch ustępuje okrętowi wojskowemu
   assert.ok(S.rozkaz('zamow', { wojskowy: 1, reputacja: 0 }).ok); const m = zbierzKrok(sc, 0).tor; assert.deepEqual([m.priorytet, m.kolejka.priorytet], [true, false]);
-  S.do(() => S.faza() === 'gotowy' && tor.kol.wolna(), 90);
+  S.do(() => S.faza() === 'gotowy' && tor.st.kol.wolna(), 90);
   assert.equal(blokadaZasilania(sc), BLOKADA_ZASILANIA);
   S.rozkaz('jedz'); let wyl = 0, n = 0, budzi = null, zapowiedz = 0;
   while (tor.trzyma && n < 80 * 60) {
@@ -102,10 +102,10 @@ test('cały przejazd: okręt wyłączony od uchwytów do ostatnich sekund, puszc
 test('okręt wyłączony przez gracza przed wpięciem też wraca włączony; F9 i przestawienie zostawiają go włączonego', () => {
   const S = wKanale(), { sc, tor } = S;
   assert.ok(rozkazZasilania(sc, 'okret', false)); S.krok(150); assert.equal(powerStateOf(S.g), POWER_OFF);
-  S.rozkaz('zamow', { wojskowy: 1, reputacja: 60 }); S.do(() => S.faza() === 'gotowy' && tor.kol.wolna(), 90);
+  S.rozkaz('zamow', { wojskowy: 1, reputacja: 60 }); S.do(() => S.faza() === 'gotowy' && tor.st.kol.wolna(), 90);
   S.rozkaz('jedz'); S.krok(200); assert.equal(powerStateOf(S.g), POWER_OFF);
   // F9: okręt od nowa na platformie, włączony, z otwartymi uchwytami; droga od razu wolna
-  assert.ok(S.rozkaz('start').ok); assert.deepEqual([powerStateOf(S.g), S.g.engineIgn.state, tor.uchwyt, S.faza(), tor.kol.wolna()], [POWER_ON, ENGINE_RUNNING, 0, 'stoi', true]);
+  assert.ok(S.rozkaz('start').ok); assert.deepEqual([powerStateOf(S.g), S.g.engineIgn.state, tor.uchwyt, S.faza(), tor.st.kol.wolna()], [POWER_ON, ENGINE_RUNNING, 0, 'stoi', true]);
   S.rozkaz('jedz'); S.krok(60); assert.ok(tor.uchwyt > .8 && tor.v === 0, 'platforma czeka, aż okręt zgaśnie'); S.krok(70); assert.ok(tor.v > 0 && powerStateOf(S.g) === POWER_OFF);
   S.krok(100); S.g.ustawPoze(100, 200, 0, 0); S.krok(1);
   assert.equal(tor.stan, null); assert.equal(powerStateOf(S.g), POWER_STARTUP); S.krok(400); assert.deepEqual([powerStateOf(S.g), S.g.engineIgn.state], [POWER_ON, ENGINE_RUNNING]);
@@ -121,7 +121,7 @@ test('rezygnacja: w kolejce, w drodze nad platformę, w zejściu, na platformie 
   assert.ok(E.zero()[2] > E.O.nad + 100, 'okręt uniósł się nad platformę');
   // i jeszcze raz od nowa
   assert.ok(E.rozkaz('zamow', E.tor.klient).ok); E.do(() => E.faza() === 'gotowy', 60);
-  const F = zamow(); F.do(() => F.faza() === 'gotowy' && F.tor.kol.wolna(), 60); F.rozkaz('start'); F.rozkaz('jedz'); F.krok(40); assert.equal(F.tor.v, 0); assert.ok(F.rozkaz('rezygnuj').ok); dalej(F);
+  const F = zamow(); F.do(() => F.faza() === 'gotowy' && F.tor.st.kol.wolna(), 60); F.rozkaz('start'); F.rozkaz('jedz'); F.krok(40); assert.equal(F.tor.v, 0); assert.ok(F.rozkaz('rezygnuj').ok); dalej(F);
   assert.equal(F.rozkaz('rezygnuj').ok, false);
 });
 
@@ -146,5 +146,5 @@ test('odmowy: poza strefą, wrogie nastawienie, skok, wrak; zamówienie przepada
   S.ustaw(-6000, 0, 0, 0, 0); S.krok(2); assert.match(S.rozkaz('zamow', { wojskowy: 1, reputacja: -90 }).powod, /odmawia/);
   assert.ok(S.rozkaz('zamow', { reputacja: 0 }).ok); S.ustaw(-20000, 0, 0, 0, 0); S.krok(60 * 19); assert.equal(S.faza(), 'kolejka'); S.krok(120); assert.equal(S.faza(), null);
   S.sc.wnetrznosci.stan(S.g).hp = 0; S.krok(3); assert.match(S.rozkaz('zamow').powod, /zniszczony/);
-  const przed = S.tor.kol.lista.map((e) => e.s); S.krok(300); assert.ok(S.tor.kol.lista.some((e, i) => e.s !== przed[i]), 'ruch przy stacji trwa po śmierci gracza');
+  const przed = S.tor.st.kol.lista.map((e) => e.s); S.krok(300); assert.ok(S.tor.st.kol.lista.some((e, i) => e.s !== przed[i]), 'ruch przy stacji trwa po śmierci gracza');
 });

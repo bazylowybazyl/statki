@@ -15,7 +15,7 @@ import { PLATFORMA_TORU, daneToru } from '../src/okrety-szkielet/naped/tor.js';
 import { readFileSync } from 'node:fs';
 import { KAMERA_TORU, kadrStartuToru, utworzKadrToru } from '../src/gra/tor/kadrToru.js';
 import { kadlubOkretu, wybierzPlatforme } from '../src/gra/tor/platforma.js';
-import { CELE_KOLEI, opisKolei, statkow } from '../src/gra/tor/opisKolei.js';
+import { STACJE_KOLEI, opisKolei, statkow } from '../src/gra/tor/opisKolei.js';
 import { utworzZnak } from '../src/gra/tor/rozjazd.js';
 import { ZAPAS_STREFY, pilnujStrefy, utworzStrefyToru } from '../src/gra/tor/strefyToru.js';
 import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
@@ -78,7 +78,7 @@ test('panel stacji: treść w każdej fazie, przyciski i chowanie; klient z rodz
   const q = { okret: 'Atlas', platforma: 'platforma-atlas', wojskowy: true, czasJazdy: 49.6 }, k = { faza: null, blisko: true, wStrefie: true, przede: 5, czas: 47, droga: false, wolno: true, priorytet: false, odleglosc: 2310 };
   const o = (z) => opisKolei({ ...k, ...z }, q), akcje = (w) => w.przyciski.map((p) => p.akcja), wiersz = (w, n) => w.wiersze.find((x) => x[0] === n)?.[1];
   assert.equal(opisKolei(null, q), null); assert.equal(o({ blisko: false }), null); assert.ok(o({ blisko: false, faza: 'kolejka' }));
-  let w = o({}); assert.deepEqual(akcje(w), ['zamow']); assert.equal(wiersz(w, 'Cel'), CELE_KOLEI[0].nazwa); assert.equal(wiersz(w, 'Jazda'), '0:50'); assert.equal(wiersz(w, 'Kolejka'), '5 statków, ok. 0:45'); assert.match(wiersz(w, 'Priorytet'), /reputacja/);
+  let w = o({}); assert.deepEqual(akcje(w), ['zamow']); assert.equal(wiersz(w, 'Cel'), STACJE_KOLEI.A.cel); { const b = o({ stacja: 'B' }); assert.deepEqual([wiersz(b, 'Cel'), b.stan], [STACJE_KOLEI.B.cel, STACJE_KOLEI.B.gdzie]); } assert.equal(wiersz(w, 'Jazda'), '0:50'); assert.equal(wiersz(w, 'Kolejka'), '5 statków, ok. 0:45'); assert.match(wiersz(w, 'Priorytet'), /reputacja/);
   assert.match(wiersz(o({ priorytet: true, przede: 0 }), 'Priorytet'), /ustępuje/); assert.equal(wiersz(opisKolei(k, { ...q, wojskowy: false }), 'Priorytet'), 'zwykły');
   w = o({ wStrefie: false }); assert.deepEqual(akcje(w), []); assert.match(w.wskazowka, /2,3 km/); assert.deepEqual(akcje(o({ wolno: false })), []);
   w = o({ faza: 'kolejka', przede: 3, czas: 28 }); assert.equal(w.kropki, 3); assert.equal(wiersz(w, 'Przed Tobą'), '3 statki, ok. 0:30'); assert.deepEqual(akcje(w), ['rezygnuj']);

@@ -2,7 +2,7 @@
 // i naciska gracz. Logika (`krokRozjazdu`, `opisRozjazdu`) jest czysta, DOM ma `utworzZnak`.
 //
 // Bez wyboru platforma jedzie dalej, obwodem. E przełącza na zjazd do miasta i z powrotem, od startu aż do chwili, w której iglica musi już stać.
-import { S_OBWODU, naObwodzie } from '../../game/tor21/trasa21.js';
+import { S_OBWODU, S_POWROTU, naObwodzie, naPowrocie } from '../../game/tor21/trasa21.js';
 import { IGLICA, LUKI } from '../../game/tor21/obwod21.js';
 import { pilnujStrefy } from './strefyToru.js';
 
@@ -21,7 +21,7 @@ export const ROZJAZD = Object.freeze({
   poRozjezdzie: 1.6    // [s] znak zostaje jeszcze chwilę
 });
 
-export function utworzStanRozjazdu() { return { iglica: 1, ruch: 1, wybor: 'prosto', klawisz: false, zlecony: null, doZnaku: Infinity, zostalo: Infinity, widac: 0, po: 0, zablokowany: false, czekaj: false }; }
+export function utworzStanRozjazdu() { return { iglica: 1, ruch: 1, most: 0, ruchMostu: 0, wybor: 'prosto', klawisz: false, zlecony: null, doZnaku: Infinity, zostalo: Infinity, widac: 0, po: 0, zablokowany: false, czekaj: false }; }
 const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
 /**
@@ -31,6 +31,8 @@ const gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 export function krokRozjazdu(Q, st, trasa, dt, klawisz) {
   const wcisniety = klawisz && !Q.klawisz; Q.klawisz = klawisz;
   if (!trasa.obwod) return null;
+  // most powrotu podnosi się, gdy platforma rusza z miasta B, 280 km przed nim, a chowa się dopiero za nią
+  { const k = dt / ROZJAZD.ruch, cel = st?.trzyma && naPowrocie(st.s) ? 1 : 0; Q.ruchMostu += Math.max(-k, Math.min(k, cel - Q.ruchMostu)); Q.most = gladko(Q.ruchMostu); }
   if (!st?.trzyma) { Q.czekaj = false; Q.zostalo = Infinity; Q.zlecony = null; Q.wybor = 'prosto'; Q.widac = Math.max(0, Q.widac - dt * 4); return krokIglicy(Q, 1, dt); }
   Q.wybor = st.wybor ?? 'prosto'; if (Q.zlecony === Q.wybor) Q.zlecony = null;
   const przed = !naObwodzie(st.s) && st.s < trasa.sRozjazdu, droga = trasa.sRozjazdu - st.s;
@@ -53,6 +55,12 @@ function krokIglicy(Q, cel, dt) { const k = dt / ROZJAZD.ruch; Q.ruch += Math.ma
 export function nazwaObwodu(trasa, s) {
   const O = trasa.obwod, u = s - S_OBWODU;
   return u < LUKI.wejscie / 2 ? 'ROZJAZD' : u < O.uProstuje + LUKI.przejscie / 2 ? 'WIRAŻ NAD PLANETĄ' : u < O.uPowrotu ? 'POWRÓT NA RING' : u < O.uZjazdu ? 'PAS POWROTNY' : 'ZJAZD DO MIASTA A';
+}
+
+/** Nazwa miejsca na drodze z miasta B; za mostem ta sama co na obwodzie. */
+export function nazwaPowrotu(trasa, s) {
+  const w = s - S_POWROTU, P = trasa.powrot;
+  return w < 600 ? 'KORONA MIASTA B' : w < trasa.sKorony - trasa.sRampy ? 'RAMPA POD MIASTO' : w < trasa.sKorony - trasa.sB ? 'TUNEL' : w < P.wPasa ? 'MOST NA PAS POWROTNY' : 'PAS POWROTNY';
 }
 
 /** Treść znaku: { widac, zjazd, sekundy, uwaga }. */
@@ -91,5 +99,5 @@ export function utworzRozjazd(trasa, rozkaz, strefa = null) {
     /** Pierwszeństwo na torze z zamówionej platformy: ma je każdy okręt wojskowy (`prawoPrzejazdu`). */
     priorytet: (st) => st?.priorytet ?? true,
     krok(st, dt, klawisz) { const w = krokRozjazdu(Q, st, trasa, dt, klawisz); if (w) rozkaz(w); },
-    klatka(obraz) { if (!trasa.obwod) return; obraz.iglica(Q.iglica); if (typeof document === 'undefined') return; if (Q.widac > 0 && !znak) { znak = utworzZnak(document); if (strefa) pilnujStrefy(strefa, znak.el); } znak?.pokaz(opisRozjazdu(Q, wy)); } };
+    klatka(obraz) { if (!trasa.obwod) return; obraz.iglica(Q.iglica); obraz.iglicaMostu(Q.most); if (typeof document === 'undefined') return; if (Q.widac > 0 && !znak) { znak = utworzZnak(document); if (strefa) pilnujStrefy(strefa, znak.el); } znak?.pokaz(opisRozjazdu(Q, wy)); } };
 }

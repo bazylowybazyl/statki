@@ -38,7 +38,7 @@ const przytnij = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 const gladko = (t) => { t = przytnij(t); return t * t * (3 - 2 * t); };
 /** Przejście z zerową prędkością i przyspieszeniem na końcach, jego pochodna i druga pochodna po `t`. */
 export const lagodnie = (t) => { t = przytnij(t); return t * t * t * (t * (6 * t - 15) + 10); };
-const lagodnie1 = (t) => (t <= 0 || t >= 1 ? 0 : 30 * t * t * (1 - t) * (1 - t));
+export const lagodnie1 = (t) => (t <= 0 || t >= 1 ? 0 : 30 * t * t * (1 - t) * (1 - t));
 const lagodnie2 = (t) => (t <= 0 || t >= 1 ? 0 : 60 * t * (1 - t) * (1 - 2 * t));
 /** Suma przejść: [[wartość, początek, długość], …] → wartość (rzad 0) albo pochodna. */
 const F = [lagodnie, lagodnie1, lagodnie2];

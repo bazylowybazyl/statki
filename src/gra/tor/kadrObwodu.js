@@ -5,9 +5,11 @@
 //
 // Rig liczy się dalej (kółko, wygładzanie), a ten moduł nadpisuje jego pozę z wagą, która narasta na pierwszych kilometrach obwodu i gaśnie w czasie po
 // puszczeniu okrętu. Na obu końcach oba kadry są takie same, więc przejścia nie widać.
-import { S_OBWODU, naObwodzie } from '../../game/tor21/trasa21.js';
+import { S_OBWODU, S_POWROTU, naObwodzie, naPowrocie } from '../../game/tor21/trasa21.js';
 
 export const KADR_OBWODU = Object.freeze({ wejscie: 9000, zejscie: 1.6, wlot: 12000, wolna: .6, opoznienie: 11000 });      // [m] narastanie, [s] zanik po puszczeniu, [m] za końcem drogi kadr zostaje niski aż do Bramy, [s] przejście do wolnej kamery i z powrotem, [m] o tyle za okrętem kamera się przechyla: okręt kładzie się pierwszy i przechył widać
+/** Na drodze z miasta B ten sam kadr prowadzi już od końca tunelu [m przed mostem]: tam jest jeszcze identyczny z kadrem toru, a most zastaje go gotowym. */
+const PRZED_MOSTEM = 14000;
 
 const DEG = Math.PI / 180, gladko = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -33,12 +35,12 @@ export function miejsceNaObwodzie(O, u, x, y, z, P) {
  * kamera już tam patrzy. `d` — ramię, `strop` — prześwit nad osią. True, gdy obwód prowadzi kamerę.
  */
 export function prowadzObwod(K, r, x, y, z, d, strop) {
-  const Q = K.obwod, O = K.trasa.obwod, s = K.droga;
-  Q.jest = !!O && K.trzyma && naObwodzie(s);
+  const Q = K.obwod, s = K.droga, wraca = naPowrocie(s), O = wraca ? K.trasa.powrot : K.trasa.obwod, s0 = wraca ? S_POWROTU : S_OBWODU, od = wraca ? O.wMostu - PRZED_MOSTEM : 0;
+  Q.jest = !!O && K.trzyma && (naObwodzie(s) || wraca && s - s0 > od);
   if (!Q.jest) return false;
-  const u = Q.u = miejsceNaObwodzie(O, s - S_OBWODU, x, y, z, Q.P);
+  const u = Q.u = miejsceNaObwodzie(O, s - s0, x, y, z, Q.P);
   O.poza(Math.max(0, u - d / 2), 0, 0, Q.S); O.poza(Math.max(0, u - KADR_OBWODU.opoznienie), 0, 0, Q.P); Q.S.przechyl = Q.P.przechyl; osiePozy(Q.S, Q.F, Q.L, Q.G);
-  Q.waga = gladko(u / KADR_OBWODU.wejscie); Q.poObwodzie = true;
+  Q.waga = gladko((u - od) / KADR_OBWODU.wejscie); Q.poObwodzie = true;
   r.sila = 1; r.ciasno = 1; r.skret = r.sciana = 0; r.strop = K.strop = strop - K.nad; r.pochyl = Q.S.kat / DEG; r.kierunek = Q.S.kurs - Math.PI / 2;
   return true;
 }

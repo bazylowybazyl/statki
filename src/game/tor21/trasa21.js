@@ -10,9 +10,13 @@
 // wielki pas powrotny do miasta A. Droga na obwodzie to `S_OBWODU` + metry od rozjazdu, więc każdy, kto zna tylko `s`, woła te same `poza`,
 // `os`, `limit` i `krok`; miejsce na ringu daje `sRingu(s)`. Pierwszy argument `krok` niesie wybór kierowcy (`wybor`: 'zjazd' — do miasta,
 // inaczej dalej obwodem) i pierwszeństwo (`priorytet`: false — jedzie tempem zwykłego ruchu).
+//
+// POWRÓT z miasta B (`powrotB21.js`, też tylko z rozjazdami) ma drogę `S_POWROTU` + metry od Korony. Na końcu łuku obwodu przechodzi ona sama na
+// `S_OBWODU`, więc od tego miejsca obie jazdy są tą samą. Ile zostało do końca jazdy, mówi zawsze `doKonca(s)`.
 import { rozwiniecie21 } from '../ringStocznia/dzielnice21.js';
 import { LUKI, utworzObwod } from './obwod21.js';
 import { utworzLacznice } from './lacznice21.js';
+import { KANAL_PRZY_KORONIE, utworzPowrot } from './powrotB21.js';
 // jedne drzwi dla obrazu: stałe łącznic, iglicy i ruchu bierze stąd
 export { RAMIE_PRZESEL } from './lacznice21.js';
 export { IGLICA, ZA_KONCEM } from './obwod21.js';
@@ -59,7 +63,15 @@ export const RUCH_TORU = Object.freeze({
 export const S_OBWODU = 1e8;
 /** Start na obwodzie (narzędzia i zrzuty): `NA_OBWODZIE` + kilometry od rozjazdu zamiast numeru przęsła. */
 export const NA_OBWODZIE = 1e5;
-export const naObwodzie = (s) => s >= S_OBWODU / 2;
+export const naObwodzie = (s) => s >= S_OBWODU / 2 && s < 1.5 * S_OBWODU;
+/** Droga powrotu z miasta B: `S_POWROTU` + metry od Korony (ujemne: platforma dojeżdża na wierzchołek) i start na niej dla narzędzi. */
+export const S_POWROTU = 2e8, NA_POWROCIE = 2e5;
+export const naPowrocie = (s) => s >= 1.5 * S_OBWODU;
+/**
+ * Jazda z miasta B [m/s, m/s²]: rampa tak wolno, żeby dziób nie nurkował szybciej niż ok. 18°/s, tunel, most za Klifem, potem kop do prędkości wyjścia z łuku
+ * obwodu. Drugi kop, przy kotwicy 509, jest już wspólny.
+ */
+export const RUCH_POWROTU = Object.freeze({ rampa: 2800, naRampie: 500, tunel: 26000, rozped: 7200, most: 34000, wyjscie: 60000, kop: 22000 });
 /**
  * Jazda z rozjazdami [m/s, m]: `rozjazd` — prędkość na zwrotnicy i w łuku, `hamulec` — droga hamowania przed nią, `zjazd` — na początku zjazdu do
  * miasta A i droga hamowania przed nim. Kopy: na wyjściu z łuku do 60, przy kotwicy 509 do 90 km/s.
@@ -88,7 +100,7 @@ export const modulToru = (n) => KOTWICE_TORU[n] ?? odcinekToru(n)?.[3] ?? null;
  */
 export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false } = {}) {
   const o = orbita, K = o.krok, { zespol } = rozwiniecie21(o);
-  const sA = PRZESLO_BRAMY * K, sB = PRZESLO_KLIFU * K, sRampy = PRZESLO_RAMPY * K, sKorony = ZESPOL_KORONY * zespol, sStart = start < NA_OBWODZIE ? start * K : rozjazdy ? S_OBWODU + (start - NA_OBWODZIE) * 1000 : PRZESLO_STARTU * K;      // bez rozjazdów obwodu nie ma
+  const sA = PRZESLO_BRAMY * K, sB = PRZESLO_KLIFU * K, sRampy = PRZESLO_RAMPY * K, sKorony = ZESPOL_KORONY * zespol, sStart = start < NA_OBWODZIE ? start * K : !rozjazdy ? PRZESLO_STARTU * K : start < NA_POWROCIE / 1.2 ? S_OBWODU + (start - NA_OBWODZIE) * 1000 : S_POWROTU + (start - NA_POWROCIE) * 1000;      // bez rozjazdów obwodu nie ma
   const dlRampy = sKorony - sRampy, ruch = utworzRuch21(K, { nowe: rozjazdy });
   const O = rozjazdy ? utworzObwod(o, sA) : null, sRozjazdu = O ? O.s0 : Infinity, sKonca = O ? S_OBWODU + O.koniec : Infinity;
 
@@ -100,6 +112,7 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
    */
   function os(s, wy) {
     if (naObwodzie(s)) { O.poza(s - S_OBWODU, 0, 0, _os); wy.z = _os.z; wy.kat = _os.kat; return wy; }
+    if (naPowrocie(s)) { const w = s - S_POWROTU; if (P.naMoscie(w)) { P.poza(w, 0, 0, _os); wy.z = _os.z; wy.kat = _os.kat; } else { os(P.naRing(w), wy); wy.kat = -wy.kat; } return wy; }
     wy.z = wysokosc(s);
     wy.kat = Math.atan((wysokosc(s + POL_PLATFORMY) - wysokosc(s - POL_PLATFORMY)) / (2 * POL_PLATFORMY));
     return wy;
@@ -113,6 +126,7 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
    */
   function poza(s, bok, nad, wy, pasBoczny = false) {
     if (naObwodzie(s)) return O.poza(s - S_OBWODU, bok, nad, wy);
+    if (naPowrocie(s)) return P.poza(s - S_POWROTU, bok, nad, wy);
     if (pasBoczny) { wy.z = Z_TORU; wy.kat = 0; } else os(s, wy);
     const a = o.kat - s / o.r, c = Math.cos(a), t = Math.sin(a), sk = Math.sin(wy.kat);
     // przód stycznej to (sin a, −cos a); „nad” idzie prostopadle do pochylonej osi
@@ -123,10 +137,11 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
     return wy;
   }
   /** Droga na ringu pod punktem `s`: na obwodzie rzut na oś ringu, poza nim to samo `s`. */
-  const sRingu = (s) => (naObwodzie(s) ? O.naRing(s - S_OBWODU) : s);
+  const sRingu = (s) => (naObwodzie(s) ? O.naRing(s - S_OBWODU) : naPowrocie(s) ? P.naRing(s - S_POWROTU) : s);
 
   // ── Za Koroną ──
   const sPustych = sKorony + dlRampy, naSzynie = (s) => wysokosc(s) + Z_TORU * gladko((s - sKorony) / dlRampy);
+  const P = O ? utworzPowrot(o, { sKorony, sPasa: O.sPowrotu, szyna: naSzynie, zPasow: Z_TORU }) : null, sPrzejscia = P ? S_POWROTU + P.koniec : Infinity;
   /**
    * Szyna za Koroną: rampa odbita względem Korony, z powrotem pod dno kanału, na Z_TORU w `sPustych`. Odjeżdża nią pusta platforma. Okręt i kamera
    * czytają `os`, bo za Koroną lecą już poziomo. Przód cięciwy schodzi na opadającą szynę stopniowo, więc przy puszczeniu platforma nie zmienia pochylenia.
@@ -140,6 +155,7 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
   /** Poza pustej platformy `nad` osią szyny (układ jak w `poza`), także na końcu obwodu. */
   function pozaPustej(s, nad, wy) {
     if (naObwodzie(s)) return O.pozaPustej(s - S_OBWODU, nad, wy);
+    if (naPowrocie(s)) return P.poza(s - S_POWROTU, 0, nad, wy);
     osPustej(s, wy);
     const a = o.kat - s / o.r, c = Math.cos(a), t = Math.sin(a), sk = Math.sin(wy.kat);
     wy.x = o.r * c - nad * sk * t; wy.y = o.r * t + nad * sk * c; wy.z += nad * Math.cos(wy.kat); wy.kurs = a - Math.PI / 2; wy.przechyl = 0;
@@ -155,6 +171,7 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
       if (u < uWyjscia) return Q.rozjazd;
       return u < O.uZjazdu ? Q.zjazd + (Q.najszybciej - Q.zjazd) * Math.min(1, (O.uZjazdu - u) / Q.hamulecZjazdu) : zbiega(Q.zjazd, Q.koniec, (O.koniec - u) / (O.koniec - O.uZjazdu));
     }
+    if (naPowrocie(s)) { const w = s - S_POWROTU, V = RUCH_POWROTU; return w < dlRampy ? V.rampa : w < sKorony - sB ? V.tunel : w < P.wPasa ? V.most : Q.najszybciej; }
     if (s < sHamulca) {
       const v = R.tunel + (R.najszybciej - R.tunel) * Math.min(1, (sHamulca - s) / R.hamulec);
       return O ? Math.min(v, s < sRozjazdu ? Q.rozjazd + (R.najszybciej - Q.rozjazd) * Math.min(1, (sRozjazdu - s) / Q.hamulec) : Q.rozjazd) : v;
@@ -166,7 +183,8 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
   const uWyjscia = O ? O.uProstuje + .8 * LUKI.przejscie : 0, etapyTrasy = RUCH_TORU.etapy.map((e) => ({ ...e, od: e.od * K }));
   const uKotwicy = () => { let a = O.uPowrotu, b = O.uZjazdu; while (b - a > 1) { const m = (a + b) / 2; if (O.naRing(m) > RUCH_OBWODU.kotwica * K) a = m; else b = m; } return S_OBWODU + a; };
   const etapyObwodu = O ? [{ od: S_OBWODU, v: RUCH_OBWODU.rozjazd, a: 7200, kop: false }, { od: S_OBWODU + uWyjscia, v: RUCH_OBWODU.wyjscie, a: RUCH_OBWODU.kop, kop: true }, { od: uKotwicy(), v: RUCH_OBWODU.najszybciej, a: RUCH_OBWODU.kop, kop: true }] : [];
-  const etapy = (s) => (naObwodzie(s) ? etapyObwodu : etapyTrasy);
+  const V = RUCH_POWROTU, etapyPowrotu = P ? [{ od: 0, v: V.rampa, a: V.naRampie, kop: false }, { od: S_POWROTU + dlRampy, v: V.tunel, a: V.rozped, kop: false }, { od: S_POWROTU + sKorony - sB, v: V.most, a: V.rozped, kop: false }, { od: S_POWROTU + P.wPasa, v: V.wyjscie, a: V.kop, kop: true }] : [];
+  const etapy = (s) => (naObwodzie(s) ? etapyObwodu : naPowrocie(s) ? etapyPowrotu : etapyTrasy);
 
   /** Prędkość po kroku `dt` samego napędu: pasmo etapu, w którym jest `v`, o ile platforma minęła jego kotwicę. */
   function napedz(s, v, dt) {
@@ -185,13 +203,17 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
     return wy;
   }
 
-  /** Gdzie kończy się jazda, na której jest `s`: Korona miasta B albo zjazd przed Bramą miasta A. */
-  const koniecJazdy = (s) => (naObwodzie(s) ? sKonca : sKorony);
+  /** Gdzie kończy się jazda, na której jest `s`: Korona miasta B albo zjazd przed Bramą miasta A (tam kończy się też powrót). */
+  const koniecJazdy = (s) => (naObwodzie(s) || naPowrocie(s) ? sKonca : sKorony);
+  /** Ile drogi zostało do końca jazdy [m]; ujemne za nim. */
+  const doKonca = (s) => (naPowrocie(s) ? sPrzejscia - s + O.koniec - O.uPowrotu : koniecJazdy(s) - s);
+  /** Czy okręt puszczony tutaj na postoju znajdzie się w kanale miasta. */
+  const wKanale = (s) => (naPowrocie(s) ? s < S_POWROTU + KANAL_PRZY_KORONIE : s <= sA || s >= koniecJazdy(s));
   /** Najszybciej, ile pozwala zwykły ruch, gdy gracz nie ma pierwszeństwa. */
   const zwyklyRuch = (s) => (s > PAS_GRACZA.od * K && s < PAS_GRACZA.do * K ? .97 * ruch.predkosc('wewnetrzny', s) : Infinity);
 
-  /** Droga po kroku z `bylo` do `s`: za zwrotnicą przechodzi na obwód, chyba że kierowca wybrał 'zjazd'. Woła to każdy, kto przesuwa platformę, także hamowanie. */
-  const naZwrotnicy = (bylo, s, wybor) => (bylo <= sRozjazdu && s > sRozjazdu && wybor !== 'zjazd' ? s + S_OBWODU - sRozjazdu : s);
+  /** Droga po kroku z `bylo` do `s`: za zwrotnicą przechodzi na obwód, chyba że kierowca wybrał 'zjazd', a powrót z miasta B na końcu łuku. Woła to każdy, kto przesuwa platformę, także hamowanie. */
+  const naZwrotnicy = (bylo, s, wybor) => (naPowrocie(s) ? (s < sPrzejscia ? s : s - sPrzejscia + S_OBWODU + O.uPowrotu) : bylo <= sRozjazdu && s > sRozjazdu && wybor !== 'zjazd' ? s + S_OBWODU - sRozjazdu : s);
 
   /**
    * Krok jazdy: stan { s, v, wybor?, priorytet? } → nowa droga i prędkość (napęd etapu, potem limit). Na zwrotnicy droga przechodzi na obwód, chyba
@@ -203,19 +225,19 @@ export function utworzTrase21(orbita, { start = PRZESLO_STARTU, rozjazdy = false
     const bylo = stan.s; stan.s += (stan.v + v) / 2 * dt;
     stan.v = v;
     stan.s = naZwrotnicy(bylo, stan.s, stan.wybor);
-    const koniec = koniecJazdy(stan.s); if (stan.s < koniec) return false;
-    stan.s = koniec; stan.v = RUCH_TORU.koniec;
+    if (doKonca(stan.s) > 0) return false;
+    stan.s = koniecJazdy(stan.s); stan.v = RUCH_TORU.koniec;
     return true;
   }
 
   /** Czas od startu do końca jazdy [s]; `wybor` — kierunek na zwrotnicy. */
-  function czasPrzejazdu(dt = 1 / 60, wybor = 'zjazd') {
-    const st = { s: sStart, v: 0, wybor };
+  function czasPrzejazdu(dt = 1 / 60, wybor = 'zjazd', od = sStart) {
+    const st = { s: od, v: 0, wybor };
     let t = 0;
     while (!krok(st, dt) && t < 600) t += dt;
     return t;
   }
 
-  return Object.freeze({ o, start, sStart, sA, sB, sZejscia: sA + ZEJSCIE, sRampy, sKorony, sPustych, os, poza, osPustej, pozaPustej, limit, nastepnyKop, krok, naZwrotnicy, czasPrzejazdu, koniecJazdy, sRingu,
-    ruch, obwod: O, lacznice: O ? utworzLacznice(K) : null, sRozjazdu, przeslo: (s) => Math.floor(sRingu(s) / K), srodek: (n) => (n + .5) * K });
+  return Object.freeze({ o, start, sStart, sA, sB, sZejscia: sA + ZEJSCIE, sRampy, sKorony, sPustych, os, poza, osPustej, pozaPustej, limit, nastepnyKop, krok, naZwrotnicy, czasPrzejazdu, koniecJazdy, doKonca, wKanale, sRingu,
+    ruch, obwod: O, powrot: P, lacznice: O ? utworzLacznice(K) : null, sRozjazdu, przeslo: (s) => Math.floor(sRingu(s) / K), srodek: (n) => (n + .5) * K });
 }

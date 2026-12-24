@@ -1,10 +1,10 @@
 // NOWA GRA — TOR SZYBKIEGO RUCHU: przełącznik w grze, start na platformie i napisy (moduł czysty: bez three, DOM i okna).
 // Klej strony: `modul.js`; kamera: `kadrToru.js`; umowa: docs/nowa-gra/KONTRAKT-tor-w-grze.md, reguła `tor-ringu`.
 import { ustawPrzerwe21 } from '../../game/tor21/przerwa21.js';
-import { ODCINKI_TORU, PRZESLO_STARTU, naObwodzie, utworzTrase21 } from '../../game/tor21/trasa21.js';
+import { ODCINKI_TORU, PRZESLO_STARTU, naObwodzie, naPowrocie, utworzTrase21 } from '../../game/tor21/trasa21.js';
 import { POWER_STARTUP } from '../../game/shipPower.js';
 import { zegar } from './opisKolei.js';
-import { nazwaObwodu } from './rozjazd.js';
+import { nazwaObwodu, nazwaPowrotu } from './rozjazd.js';
 
 /**
  * Rejestruje go `start.js` PRZED budową świata: przerwa w ringu musi być znana, zanim powstanie kadłub i miasto. TYMCZASOWY:
@@ -12,7 +12,7 @@ import { nazwaObwodu } from './rozjazd.js';
  */
 export const PRZELACZNIK_TORU = Object.freeze({
   id: 'torRingu', nazwa: 'Tor szybkiego ruchu', krotko: 'tor', tryb: 'przeladuj', domyslna: 'wylaczony',
-  opis: 'Gra zaczyna się w kanale ringu Terra Novy przed stacją kolei. U zamawia platformę: odczekasz kolejkę, stacja posadzi okręt i go wyłączy, W rusza. Przez Bramę i odkryty tor do następnego miasta, ok. 50 s, do 90 km/s. Przed miastem okręt sam się włącza. S hamuje, F9 wraca na start. Miejsce startu „Platforma” omija dokowanie. Działa przy ringu nad Ziemią i nad Planetą 21.',
+  opis: 'Gra zaczyna się w kanale ringu Terra Novy przed stacją kolei. U zamawia platformę: odczekasz kolejkę, stacja posadzi okręt i go wyłączy, W rusza. Przez Bramę i odkryty tor do następnego miasta, ok. 50 s, do 90 km/s. Przed miastem okręt sam się włącza. S hamuje, F9 wraca na start. W mieście rozrywki przy wyjeździe z rampy czeka druga stacja: ta sama kolej odwozi pod Bramę. Miejsce startu „Platforma” omija dokowanie. Działa przy ringu nad Ziemią i nad Planetą 21.',
   opcje: Object.freeze([{ wartosc: 'wylaczony', etykieta: 'wyłączony' }, { wartosc: 'wlaczony', etykieta: 'włączony' }])
 });
 
@@ -72,6 +72,7 @@ export const NAZWY_ODCINKOW = Object.freeze(['PRZEDMIEŚCIE', 'STRUNA', 'PAS FAB
 export const NAZWY_WYJAZDU = Object.freeze([[-300, 'WYRZUTNIA'], [5000, 'BRAMA']]);
 export function nazwaOdcinka(trasa, s) {
   if (naObwodzie(s)) return nazwaObwodu(trasa, s);
+  if (naPowrocie(s)) return nazwaPowrotu(trasa, s);
   for (let i = 0; i < NAZWY_WYJAZDU.length; i++) if (s < trasa.sA + NAZWY_WYJAZDU[i][0]) return NAZWY_WYJAZDU[i][1];
   const n = trasa.przeslo(s);
   for (let i = 0; i < ODCINKI_TORU.length; i++) if (n < ODCINKI_TORU[i][1]) return NAZWY_ODCINKOW[i];
