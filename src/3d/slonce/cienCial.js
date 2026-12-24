@@ -19,17 +19,20 @@
 // WŁASNA KULA: tylko materiały powierzchni ciał (`sunVisibility({ wlasnaKula })` — planeta, chmury, poświata, księżyc)
 // wykluczają ciało, na którym leżą; okręty i reszta liczą każde ciało (bez cięcia strony dziennej — wzór ciągły).
 //
+// ZASIĘG: cień ciała słabnie z odległością od niego (`zasieg` w danych ciała, `src/gra/swiatlo/zasiegCienia.js`) i kończy się przed
+// sąsiednią planetą. Bez danych ciało rzuca cień do `CIEN_CIAL.zasiegBezDanych` promieni.
+//
 // Lustro CPU `widocznoscSloncaCpu` (te same wzory, double) — na nim stoją testy i logika (światła własne w cieniu).
 // Moduł bez Core3D (bez cyklu importów: Core3D → sunShadowMask → ten moduł): Core3D podaje się jako argument.
 // ============================================================
-import { Vector3, Vector4 } from 'three/webgpu';
-import { Fn, If, abs, acos, asin, atan, cameraWorldMatrix, clamp, cos, cross, dot, float, length, max, positionView, renderGroup, select, sqrt, uniform, vec3, vec4 } from 'three/tsl';
+import { Vector2, Vector3, Vector4 } from 'three/webgpu';
+import { Fn, If, abs, acos, asin, atan, cameraWorldMatrix, clamp, cos, cross, dot, float, length, max, mix, modelViewMatrix, positionLocal, positionView, renderGroup, select, sqrt, uniform, varying, vec3, vec4 } from 'three/tsl';
 
 /** Najwięcej ciał w shaderze (iloczyn po wszystkich, rozwinięty w grafie). */
 export const CIEN_CIAL_MAX = 6;
 /** Strojenie (CPU): grubość pierścienia powietrza = min(grubosc, 4 · hs) R; `zasiegKadru` [j.] — promień otoczenia oka, w którym
  *  ciało musi móc zasłonić Słońce, żeby dostać miejsce w shaderze (dalsze cienie — np. zaćmienie dalekiego księżyca — pomijane). */
-export const CIEN_CIAL = Object.freeze({ warstwHs: 4, masaZachodu: 10, silaZachodu: 1, zasiegKadru: 60000 });
+export const CIEN_CIAL = Object.freeze({ warstwHs: 4, masaZachodu: 10, silaZachodu: 1, zasiegKadru: 60000, zasiegBezDanych: Object.freeze([20, 40]) });
 const LUM = [0.2126, 0.7152, 0.0722];
 
 // Wspólne uniformy (grupa renderu — jeden zapis na render dla wszystkich materiałów). Wektory od zer (pułapka 46).
@@ -43,6 +46,8 @@ export const cienCialUniforms = Object.freeze({
   cialo: Object.freeze(Array.from({ length: CIEN_CIAL_MAX }, () => shared(new Vector4(0, 0, 0, 0)))),
   /** Atmosfera ciała i: x = grubość pierścienia powietrza [j.], yzw = barwa przepuszczalności zachodu. */
   atm: Object.freeze(Array.from({ length: CIEN_CIAL_MAX }, () => shared(new Vector4(0, 0, 0, 0)))),
+  /** Zasięg cienia ciała i: x — pełny do, y — zero od [j. od środka ciała]. */
+  zasieg: Object.freeze(Array.from({ length: CIEN_CIAL_MAX }, () => shared(new Vector2(0, 0)))),
   /** Poświata planety (ciało o największym rozmiarze kątowym z oka): xyz = środek − oko, w = promień (0 — brak). */
   poswiata: shared(new Vector4(0, 0, 0, 0)),
   /** Barwa poświaty: albedo ciała × światło Słońca (barwa × natężenie światła z mapą cienia). */
@@ -121,7 +126,7 @@ export function widocznoscSlonca3D(P, { wlasnaKula = 0 } = {}) {
       const dS = float(max(length(doS), 1e-3)).toVar();
       const aS = float(asin(clamp(U.slonce.w.div(dS), 0.0, 1.0))).toVar();
       for (let i = 0; i < CIEN_CIAL_MAX; i++) {
-        const B = U.cialo[i], A = U.atm[i];
+        const B = U.cialo[i], A = U.atm[i], Z = U.zasieg[i];
         If(B.w.greaterThan(0.0), () => {
           const doB = vec3(B.xyz.sub(p)).toVar();
           const dB = float(max(length(doB), 1e-3)).toVar();
@@ -132,14 +137,14 @@ export function widocznoscSlonca3D(P, { wlasnaKula = 0 } = {}) {
           // tani test: cos(odstępu) < cos(aS + bA) → tarcze rozłączne
           const cosC = dot(doS, doB).div(dS.mul(dB));
           const lim = aS.add(bA);
-          let warunek = lim.greaterThanEqual(Math.PI).or(cosC.greaterThan(cos(lim)));
+          let warunek = lim.greaterThanEqual(Math.PI).or(cosC.greaterThan(cos(lim))).and(dB.lessThan(Z.y));
           if (wlasnaKula > 0) warunek = warunek.and(dB.greaterThan(B.w.mul(wlasnaKula)));
           If(warunek, () => {
             const c = atan(length(cross(doS, doB)), dot(doS, doB));
             const fS = float(nakrycieTarcz(aS, b, c)).toVar();
             const fA = max(float(nakrycieTarcz(aS, bA, c)).sub(fS), 0.0);
             const t = vec3(float(1.0).sub(fS).sub(fA)).add(A.yzw.mul(fA));
-            V.mulAssign(clamp(t, 0.0, 1.0));
+            V.mulAssign(mix(clamp(t, 0.0, 1.0), vec3(1.0), clamp(dB.sub(Z.x).div(max(Z.y.sub(Z.x), 1.0)), 0.0, 1.0).toVar().pow2()));
           });
         });
       }
@@ -148,9 +153,16 @@ export function widocznoscSlonca3D(P, { wlasnaKula = 0 } = {}) {
   })();
 }
 
-/** Pozycja fragmentu względem oka kamery w osiach świata (obrót kamery × positionView; tylko fragmenty siatek). */
-export function pozycjaWzglOka() {
-  return cameraWorldMatrix.mul(vec4(positionView, 0.0)).xyz;
+/**
+ * Pozycja punktu CIAŁA NIEBIESKIEGO w układzie kamery, policzona w wierzchołku. Materiały ciał mają własny `vertexNode` (głębia: `odsunGlebie`,
+ * `zGlebiaCiala`), a wtedy three odtwarza `positionView` w pikselu z rzutu i z daleka gubi odległość: ze 100 tys. km błąd sięga 14 tys. km.
+ * Punkt lądował za planetą, w jej własnym cieniu, i na tarczy zostawały czarne plamy. Jeden węzeł, żeby materiał miał jeden varying.
+ */
+export const WIDOK_CIALA = varying(modelViewMatrix.mul(vec4(positionLocal, 1.0)).xyz, 'vWidokCiala');
+
+/** Pozycja fragmentu względem oka kamery w osiach świata (obrót kamery × `widok`; tylko fragmenty siatek). Ciała: `WIDOK_CIALA`. */
+export function pozycjaWzglOka(widok = positionView) {
+  return cameraWorldMatrix.mul(vec4(widok, 0.0)).xyz;
 }
 
 /** float: luminancja przepuszczalności (sunVisibility() w trybie 3D). */
@@ -165,7 +177,7 @@ export const STAN_CIENIA = {
   aktywny: false,                // dane klatki ważne (jeden świat, Słońce)
   oko: [0, 0, 0],
   slonce: { x: 0, y: 0, z: 0, R: 0 },
-  ciala: Array.from({ length: CIEN_CIAL_MAX }, () => ({ x: 0, y: 0, z: 0, R: 0, atm: 0, tint: [1, 1, 1], albedo: [0.12, 0.12, 0.12], id: '' })),
+  ciala: Array.from({ length: CIEN_CIAL_MAX }, () => ({ x: 0, y: 0, z: 0, R: 0, atm: 0, zasieg: [0, 0], tint: [1, 1, 1], albedo: [0.12, 0.12, 0.12], id: '' })),
   n: 0,
   // WSZYSTKIE ciała klatki (bez odsiewu otoczenia oka i bez limitu miejsc shadera) — lustro CPU nie zależy od kamery
   wszystkie: [], nWszystkich: 0,
@@ -179,7 +191,7 @@ const _BIALY = Object.freeze([1, 1, 1]);
 // zgłoszonych w klatce po środku. Ciało bez wpisu (księżyce, małe ciała) — bez atmosfery, albedo szare.
 let _dane = [];
 /**
- * Dane ciał z gry: lista { id, x, y (scena), R, atm (grubość powietrza [j.]), tint [3], albedo [3] }.
+ * Dane ciał z gry: lista { id, x, y (scena), R, atm (grubość powietrza [j.]), tint [3], albedo [3], zasieg [pełny do, zero od] }.
  * Woła moduł strony (`src/gra/swiatlo/`) raz przy starcie.
  */
 export function ustawDaneCial(lista) { _dane = Array.isArray(lista) ? lista.slice() : []; }
@@ -194,6 +206,16 @@ function dopasujDane(x, y, R) {
   return null;
 }
 
+function zasiegCiala(dane, R, out) {
+  const z = dane && dane.zasieg, b = CIEN_CIAL.zasiegBezDanych;
+  out[0] = z ? z[0] : b[0] * R; out[1] = z ? z[1] : b[1] * R;
+}
+/** Ile cienia zostaje w odległości d od środka ciała: 1 w jego okolicy, 0 za końcem zasięgu. Lustro wzoru w shaderze. */
+export function silaCieniaCpu(d, zasieg) {
+  if (!zasieg || !(zasieg[1] > 0)) return 1;
+  const t = Math.min(1, Math.max(0, (d - zasieg[0]) / Math.max(zasieg[1] - zasieg[0], 1)));
+  return 1 - t * t;
+}
 const _kand = [];     // [rozmiar kątowy, indeks tarczy] — bez alokacji po rozgrzaniu
 const _oko = new Vector3();
 /**
@@ -237,10 +259,12 @@ export function aktualizujCienCial(C, sun, kamera = null) {
     // kątowych (z pierścieniem powietrza) + zapas na przesunięcie punktu o promień otoczenia
     const dane = dopasujDane(D[i * 4], D[i * 4 + 1], R);
     const bA = katyCialaCpu(R, dane ? Number(dane.atm) || 0 : 0, d, _kb)[1];
-    const wc = S.wszystkie[nW] || (S.wszystkie[nW] = { x: 0, y: 0, z: 0, R: 0, atm: 0, tint: _BIALY });
+    const wc = S.wszystkie[nW] || (S.wszystkie[nW] = { x: 0, y: 0, z: 0, R: 0, atm: 0, tint: _BIALY, zasieg: [0, 0] });
     wc.x = D[i * 4]; wc.y = D[i * 4 + 1]; wc.z = z; wc.R = R; wc.atm = dane ? Number(dane.atm) || 0 : 0; wc.tint = dane && dane.tint ? dane.tint : _BIALY;
+    zasiegCiala(dane, R, wc.zasieg);
     nW++;
     const kat = Math.atan2(Math.sqrt((sdy * dz - sdz * dy) ** 2 + (sdz * dx - sdx * dz) ** 2 + (sdx * dy - sdy * dx) ** 2), sdx * dx + sdy * dy + sdz * dz);
+    if (d - zas > wc.zasieg[1]) { S.stat.odrzucone++; continue; }      // jego cień kończy się przed otoczeniem oka
     const mB = Math.asin(Math.min(1, zas / d));
     if (aSe + bA + mS + mB < Math.PI && kat > aSe + bA + mS + mB) { S.stat.odrzucone++; continue; }
     _kand.push(R / d);
@@ -258,7 +282,7 @@ export function aktualizujCienCial(C, sun, kamera = null) {
   const w = Math.min(CIEN_CIAL_MAX, m);
   for (let q = 0; q < CIEN_CIAL_MAX; q++) {
     const c = S.ciala[q];
-    if (q >= w) { c.R = 0; U.cialo[q].value.set(0, 0, 0, 0); U.atm[q].value.set(0, 0, 0, 0); continue; }
+    if (q >= w) { c.R = 0; U.cialo[q].value.set(0, 0, 0, 0); U.atm[q].value.set(0, 0, 0, 0); U.zasieg[q].value.set(0, 0); continue; }
     const i = _kand[q * 2 + 1];
     c.x = D[i * 4]; c.y = D[i * 4 + 1]; c.z = srcZ ? srcZ[i * 3] : 0; c.R = D[i * 4 + 2];
     const dane = dopasujDane(c.x, c.y, c.R);
@@ -270,6 +294,8 @@ export function aktualizujCienCial(C, sun, kamera = null) {
     c.albedo[0] = al ? al[0] : 0.12; c.albedo[1] = al ? al[1] : 0.12; c.albedo[2] = al ? al[2] : 0.12;
     U.cialo[q].value.set(c.x - ox, c.y - oy, c.z - oz, c.R);
     U.atm[q].value.set(c.atm, c.tint[0], c.tint[1], c.tint[2]);
+    zasiegCiala(dane, c.R, c.zasieg);
+    U.zasieg[q].value.set(c.zasieg[0], c.zasieg[1]);
   }
   S.n = w;
   S.stat.kandydaci = m; S.stat.wybrane = w;
@@ -319,6 +345,8 @@ export function widocznoscSloncaCpu(x, y, z, stan = STAN_CIENIA, out = [1, 1, 1]
     const bx = c.x - x, by = c.y - y, bz = (c.z || 0) - z;
     const dB = Math.max(Math.sqrt(bx * bx + by * by + bz * bz), 1e-3);
     if (wlasnaKula > 0 && dB <= c.R * wlasnaKula) continue;
+    const sila = silaCieniaCpu(dB, c.zasieg);
+    if (!(sila > 0)) continue;
     katyCialaCpu(c.R, c.atm || 0, dB, _kb);
     const b = _kb[0], bA = _kb[1];
     const cx = sy * bz - sz * by, cy = sz * bx - sx * bz, cz = sx * by - sy * bx;
@@ -327,7 +355,7 @@ export function widocznoscSloncaCpu(x, y, z, stan = STAN_CIENIA, out = [1, 1, 1]
     const fS = nakrycieTarczCpu(aS, b, ang);
     const fA = Math.max(0, nakrycieTarczCpu(aS, bA, ang) - fS);
     const t = c.tint || [1, 1, 1];
-    for (let k = 0; k < 3; k++) out[k] *= Math.min(1, Math.max(0, 1 - fS - fA + fA * t[k]));
+    for (let k = 0; k < 3; k++) out[k] *= 1 - sila * (1 - Math.min(1, Math.max(0, 1 - fS - fA + fA * t[k])));
   }
   return out;
 }

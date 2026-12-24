@@ -1,6 +1,6 @@
 // Pierścienie planet w PRAWDZIWEJ grze (gra.html, duży układ): kadry z daleka i z bliska, przelot przez pierścień B, lot wzdłuż
 // przerwy Cassiniego, czas klatki.
-//   node scripts/webgpu/pierscienie-gra.mjs [--out .tmp/pierscienie/a] [--sceny daleko,blisko,start,przelot,przerwa,podroz,pomiar]
+//   node scripts/webgpu/pierscienie-gra.mjs [--out .tmp/pierscienie/a] [--sceny daleko,blisko,start,przelot,przerwa,migot,podroz,pomiar]
 //     [--okret supercapital-mars|supercapital-tn|atlas] [--kadry nazwa,…] [--width 1600 --height 900] [--f2 id=wartosc,…] [--planeta saturn] [--kod "js przed kadrami"]
 // Kadr: oko w układzie dysku (promień [R], kąt [°] od e1, wysokość [m]) i punkt, na który patrzy (tak samo). Okręt stoi za okiem.
 // Kod wyjścia 1: błąd strony albo konsoli, pipeline kompilowany w klatce.
@@ -27,9 +27,18 @@ const KADRY = {
   blisko: {
     'b1-3000km': [[1.9, 90, 3e6], [1.8, 118, 0]], 'b2-600km': [[1.93, 90, 6e5], [1.96, 101, 0]], 'b3-120km': [[1.944, 90, 1.2e5], [1.9525, 91.4, 0]],
     'b4-25km': [[1.9470, 90, 2.5e4], [1.9490, 90.45, 0]], 'b5-6km': [[1.80, 90, 6e3], [1.8015, 90.12, 0]], 'b6-w-srodku': [[1.80, 90, 0], [1.8, 91, 0]],
-    'b7-pod-spodem': [[1.80, 90, -9e3], [1.801, 90.15, 0]], 'b8-pierscien-c': [[1.42, 90, 2.5e3], [1.4205, 90.2, 0]], 'b9-ku-planecie': [[1.90, 60, 9e3], [0, 0, 0]]
+    'b6b-w-srodku': [[1.72, 40, 300], [1.72, 41, 0]], 'b6c-w-srodku': [[1.86, 130, -300], [1.86, 131, 0]], 'b7-pod-spodem': [[1.80, 90, -9e3], [1.801, 90.15, 0]], 'b8-pierscien-c': [[1.42, 90, 2.5e3], [1.4205, 90.2, 0]], 'b9-ku-planecie': [[1.90, 60, 9e3], [0, 0, 0]]
   }
 };
+// Uran: cienkie pierścienie w pustce, z bliska liczy się epsilon (środek 2,0012 R, 150 km szerokości).
+if (planeta === 'uranus') Object.assign(KADRY, {
+  daleko: { 'd1-dzien': [[4.2, 60, 2.6e7], [0, 0, 0]], 'd2-noc': [[3.6, 150, -1.5e7], [0, 0, 0]], 'd3-ostro': [[3.4, 20, 1.6e6], [0, 0, 0]], 'd6-pasma': [[2.35, 70, 5e6], [1.85, 95, 0]] },
+  blisko: {
+    'b1-1500km': [[1.95, 90, 1.5e6], [1.93, 112, 0]], 'b2-300km': [[1.99, 90, 3e5], [2.0012, 93, 0]], 'b3-60km': [[1.9975, 90, 6e4], [2.0012, 90.5, 0]],
+    'b4-20km': [[2.0005, 90, 2e4], [2.0015, 90.12, 0]], 'b5-6km': [[2.0012, 90, 6e3], [2.0022, 90.1, 0]], 'b6-w-srodku': [[2.0012, 90, 0], [2.0012, 91, 0]],
+    'b7-pod-spodem': [[2.0012, 90, -9e3], [2.0022, 90.12, 0]], 'b8-alfa': [[1.7485, 90, 2.5e4], [1.7496, 90.15, 0]], 'b9-ku-planecie': [[2.0012, 60, 9e3], [0, 0, 0]]
+  }
+});
 async function kadr(oko, cel, pole = 2000) {
   await js(`const P=h.pierscienie.lista().find(p=>p.id==='${planeta}'), E=h.pierscienie.punkt('${planeta}',${oko}), C=h.pierscienie.punkt('${planeta}',${cel});
     let f=[C[0]-E[0],C[1]-E[1],C[2]-E[2]]; const l=Math.hypot(...f); f=f.map(x=>x/l);
@@ -75,7 +84,7 @@ try {
   // Prawdziwy lot na sterach (W + Shift): `przelot` — przez pierścień B z góry na dół, `przerwa` — środkiem szczeliny przy brzegu B.
   // Odstęp klatek mierzy strona; zrzut zatrzymuje ją, więc klatki ze zrzutem się nie liczą.
   // (szczelina na e1: tam tor leży w płaszczyźnie gry, a zwykły lot trzyma wysokość)
-  for (const [scena, r, kat, h, spad, v, s] of [['przelot', 1.80, 90, 7500, 0.75, 700, 17], ['przerwa', 117680 / 60268, 0, 0, 0, 1000, 12]]) {
+  for (const [scena, r, kat, h, spad, v, s] of [['przelot', planeta === 'uranus' ? 2.0012 : 1.80, 90, 7500, 0.75, 700, 17], ['przerwa', 117680 / 60268, 0, 0, 0, 1000, 12]]) {
     if (!wyb.includes(scena)) continue;
     await js(`const P=h.pierscienie.lista().find(p=>p.id==='${planeta}'), E=h.pierscienie.punkt('${planeta}',${r},${kat},${h}), u=h.wnetrze.u, c=Math.sqrt(1-${spad ** 2});
       const t=${kat} ? P.e1.map(x=>-x) : P.e2, d=t.map((x,q)=>x*c-P.n[q]*${spad}), g=t.map((x,q)=>x*${spad}+P.n[q]*c), y=[g[1]*d[2]-g[2]*d[1],g[2]*d[0]-g[0]*d[2],g[0]*d[1]-g[1]*d[0]];
@@ -96,6 +105,11 @@ try {
     // [odstęp, praca strony, rozbite bryły] najdłuższych klatek: długa przy małej pracy strony to czekanie na kartę albo inne programy
     const kl = await js('const o=window.__odst.slice().sort((a,b)=>a[0]-b[0]), c=o.map(x=>x[1]).sort((a,b)=>a-b); window.__odst=null; h.ustaw({klawisze:[]}); return {n:o.length, med:+o[o.length>>1][0].toFixed(1), p99:+o[Math.floor(o.length*.99)][0].toFixed(1), stronaMed:+c[c.length>>1].toFixed(1), stronaP99:+c[Math.floor(c.length*.99)].toFixed(1), najdluzsze:o.slice(-6).map(x=>x.map(y=>+y.toFixed(0)))}');
     raport[scena] = { klatki: kl, slad }; console.log(scena, JSON.stringify(kl)); for (const q of slad) console.log('  ', JSON.stringify(q));
+  }
+  // Migotanie cienkich pierścieni: oko przesuwa się o ułamek piksela, a jasność tych samych miejsc nie powinna skakać.
+  if (wyb.includes('migot')) {
+    for (const [n, oko, cel, krok] of [['daleko', [4.2, 60, 2.6e7], [0, 0, 0], 3.5e4], ['srednio', [1.7, 90, 3e6], [1.95, 100, 0], 2e3], ['ostro', [2.2, 90, 3e5], [1.8, 110, 0], 2.5e3]])
+      for (let i = 0; i < 8; i++) { await kadr([oko[0], oko[1], oko[2] + i * krok], cel); await zrzut(`m-${n}-${i}`); }
   }
   // TRAVEL TO spod Ziemi: koniec nad oświetloną stroną dysku, planeta i pierścienie w kadrze
   if (wyb.includes('podroz')) {

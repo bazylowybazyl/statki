@@ -6,28 +6,35 @@
 // ============================================================
 import { hasz } from './profil.js';
 
-/** Bok wspólnego okresu [m] i trzy skale jako macierze całkowite [a, b; −b, a]: smugi z orbity, skupiska, kępy przy warstwie. */
-export const OKRES_SZUMU = 196608, KAFLE = Object.freeze([Object.freeze([1, 0]), Object.freeze([6, 3]), Object.freeze([47, 31])]);
+/**
+ * Bok wspólnego okresu [m] i skale jako macierze całkowite [a, b; −b, a]: smugi z orbity, skupiska, kępy przy warstwie. Kępy to średnia
+ * dwóch ostatnich, bo jeden kafel 3,5 km powtarzał się od spodu dysku równymi kolumnami.
+ */
+export const OKRES_SZUMU = 196608, KAFLE = Object.freeze([Object.freeze([1, 0]), Object.freeze([6, 3]), Object.freeze([47, 31]), Object.freeze([-29, 46])]);
 /** Rozsunięcie próbek smugi [m] dla dwóch większych skal i siła skal w wykładniku gęstości. */
 export const SMUGA = Object.freeze([5500, 700]), SILA = Object.freeze([0.75, 1.5, 2.3]);
+/** Przesunięcie najdrobniejszej skali przez skalę skupisk [m]: bez niego jej kafel (3,5 km) powtarza się pasami przy ostrym kącie. */
+export const SKRET = Object.freeze([1500, -2100]);
 /** Miejsca próbek smugi w krokach (każda to odczyt tekstury na plaster i piksel). */
 export const SMUGA_K = Object.freeze([-1.1, 0, 1.1]);
 export const BOK_SZUMU = 512;
 
+const FAL = 150;
 let KLEBY = null;
-/** Kłęby 512² bez szwu (Float32, średnia 0,5, odchylenie 0,19). */
+/**
+ * Kłęby 512² bez szwu (Float32, średnia 0,5, odchylenie 0,19): suma fal o losowym kierunku i fazie. Szum z siatki komórek miał stały
+ * odstęp plam i od spodu dysku układał się w równe żebra, a fale nie mają żadnej siatki.
+ */
 export function klebySzumu() {
   if (KLEBY) return KLEBY;
-  const N = BOK_SZUMU, s = new Float32Array(N * N);
-  for (let o = 0, K = 4, amp = 1; o < 6; o++, K *= 2, amp *= 0.62) {
-    const siatka = new Float32Array(K * K), skok = K / N;
-    for (let i = 0; i < siatka.length; i++) siatka[i] = hasz(11 + o, i) - 0.5;
+  const N = BOK_SZUMU, s = new Float32Array(N * N), W = 2 * Math.PI / N;
+  for (let m = 0; m < FAL; m++) {
+    // długości fal równo na oktawę: od ćwiartki kafla do kilku tekseli
+    const k = 3 * Math.pow(40, (m + hasz(21, m)) / FAL), kat = hasz(22, m) * 2 * Math.PI, kx = Math.round(k * Math.cos(kat)), ky = Math.round(k * Math.sin(kat));
+    const amp = Math.pow(Math.max(1, Math.sqrt(kx * kx + ky * ky)), -0.72), faza = hasz(23, m) * 2 * Math.PI, dc = Math.cos(kx * W), ds = Math.sin(kx * W);
     for (let y = 0; y < N; y++) {
-      const fy = y * skok, y0 = Math.floor(fy), ty = fy - y0, wy = ty * ty * (3 - 2 * ty), a = (y0 % K) * K, b = ((y0 + 1) % K) * K;
-      for (let x = 0; x < N; x++) {
-        const fx = x * skok, x0 = Math.floor(fx), tx = fx - x0, wx = tx * tx * (3 - 2 * tx), c = x0 % K, d = (x0 + 1) % K;
-        s[y * N + x] += amp * ((siatka[a + c] * (1 - wx) + siatka[a + d] * wx) * (1 - wy) + (siatka[b + c] * (1 - wx) + siatka[b + d] * wx) * wy);
-      }
+      let c = amp * Math.cos(faza + ky * y * W), d = amp * Math.sin(faza + ky * y * W);
+      for (let x = 0, o = y * N; x < N; x++, o++) { s[o] += c; const e = c * dc - d * ds; d = c * ds + d * dc; c = e; }
     }
   }
   let sr = 0, kw = 0;
@@ -54,6 +61,6 @@ export function skupiska(u, v) {
     z0 += wez(S, u + tx * k * SMUGA[0], v + ty * k * SMUGA[0], KAFLE[0]);
     z1 += wez(S, u + sx * k * SMUGA[1], v + sy * k * SMUGA[1], KAFLE[1]);
   }
-  const n = SMUGA_K.length;
-  return Math.exp((z0 / n - 0.5) * SILA[0] + (z1 / n - 0.5) * SILA[1] + (wez(S, u, v, KAFLE[2]) - 0.5) * SILA[2]);
+  const n = SMUGA_K.length, q = z1 / n - 0.5;
+  return Math.exp((z0 / n - 0.5) * SILA[0] + q * SILA[1] + ((wez(S, u + SKRET[0] * q, v + SKRET[1] * q, KAFLE[2]) + wez(S, u, v, KAFLE[3])) * 0.5 - 0.5) * SILA[2] * 1.4);
 }

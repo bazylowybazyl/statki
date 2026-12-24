@@ -98,6 +98,7 @@ paths:
   Cel Planeta 21 w nawigacji pokazuje wysokość n.p.m. w 3D. Granica omijania rOmin służy wyznaczaniu trasy.
 - `aerodynamika.js` liczy nośność, opór, przeciągnięcie, napór i ochronę klap. Profil gazu i model fali
   `src/game/planeta21/atmosfera.js` są wspólne z Cytadelą. Współczynniki kadłuba i progi szkód są parametrami gry.
+  Prędkość ustalona i cięższe manewry w powietrzu: reguła `opor-powietrza`.
 - `przyziemienie.js` mierzy prześwit pod obrysem GLB, na jego skrajach, na klapach i czterech podporach,
   korzysta z tych samych wymiarów co obraz (`skrzydlaAtlasa.js`). Liczy stok i prędkość w punkcie
   kontaktu z obrotem. Przy wodowaniu ogranicza zanurzenie głębokością pod stępką. Fale dotyczą obrazu.
@@ -317,8 +318,7 @@ paths:
 - PRZEŁĄCZNIK W GRZE (F2, na żywo, moduł napędu `src/gra/naped/modul.js`, rozkaz workera `obrotKadluba({ tryb })`,
   przeżywa reset): „Obrót okrętu (strzałki i A/D)” dysze / dawny (`obrotStrzalek`). TYMCZASOWY — czeka na ocenę użytkownika (wyczucie:
   jak ciężko / szybko), potem dawny tryb znika z gry.
-- LICZBY (budżety, czasy, uszkodzenia, co nie działało): `docs/nowa-gra/OBROT-z-dysz-2026-12-21.md`. Beczka 90° — 2,4 s,
-  dziób 45° — 3,1 s, A/D 90° — 6,75 s.
+- LICZBY: `docs/nowa-gra/OBROT-z-dysz-2026-12-21.md`.
 - Sprawdzenie: `node --test tests/obrotDysz.test.mjs` (budżet z rozstawu i tensora, 2 × bezwładność → √2 × czas,
   stabilizacja trzyma / bez niej obrót trwa — także A/D, uszkodzone i odcięte dysze, bez zasilania, ster dysz i reguła
   obrazu, 60 i 120 Hz, L — przełączanie i migawka do lustra, Home — powrót, przerwania, odmowy), `tests/atlasLadowanie.test.mjs`

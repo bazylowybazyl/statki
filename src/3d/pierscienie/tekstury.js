@@ -24,6 +24,30 @@ export function teksturyProfilu(id) {
   return t;
 }
 
+const LUKI_N = 4096, LUKI = new Map();
+/** Łuki pierścienia wzdłuż obwodu (R8, kąt 0…2π w osiach dysku), 1 = najmocniejszy łuk wiersza; brzegi miękkie, wnętrze w grudkach. */
+export function teksturaLukow(w) {
+  if (!w.luki.length) return null;
+  let t = LUKI.get(w);
+  if (t) return t;
+  const naj = Math.max(...w.luki.map((l) => l[2])), d = new Uint8Array(LUKI_N);
+  for (let i = 0; i < LUKI_N; i++) {
+    const kat = (i + 0.5) / LUKI_N * 360;
+    let s = 0;
+    for (const [srodek, szer, sila] of w.luki) {
+      const x = Math.abs(((kat - srodek + 540) % 360) - 180) / (szer / 2);
+      if (x < 1.3) { const b = Math.min(1, (1.3 - x) / 0.5); s = Math.max(s, sila / naj * b * b * (3 - 2 * b) * (0.72 + 0.28 * hasz(w.ziarno, Math.floor(kat * 4)))); }
+    }
+    d[i] = Math.round(255 * s);
+  }
+  t = new THREE.DataTexture(d, LUKI_N, 1, THREE.RedFormat);
+  t.name = 'Pierscienie:luki'; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true;
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.unpackAlignment = 1; t.needsUpdate = true;
+  LUKI.set(w, t);
+  return t;
+}
+export const silaLukow = (w) => w.luki.reduce((m, l) => Math.max(m, l[2]), 0);
+
 let SZUM = null;
 /** Szum 512² bez szwu: R — kłęby (6 oktaw, średnia 0,5), G — grudki: losowo rozrzucone krople różnej wielkości (bez siatki komórek). */
 export function szumZiarna() {

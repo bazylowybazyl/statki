@@ -42,7 +42,7 @@ import {
   DataTexture, LinearFilter, NoColorSpace, RGBAFormat, UnsignedByteType, Vector2
 } from 'three/webgpu';
 import { float, mix, output, renderGroup, screenUV, select, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from './slonce/cienCial.js';
+import { WIDOK_CIALA, luminancjaWidocznosci, pozycjaWzglOka, widocznoscSlonca3D } from './slonce/cienCial.js';
 
 
 // Barwa smugi na tle — ta sama, którą pass mnożył dawniej cały obraz.
@@ -154,7 +154,8 @@ export function sunVisibility(opcje = null) {
   if (!_tryb3D) return maska;
   // `opcje.wlasnaKula` (> 0, w promieniach) — materiał POWIERZCHNI ciała (planeta, chmury, poświata, księżyc): ciało, na
   // którym leży punkt, go nie zacienia (terminator liczy model światła ciała); reszta (okręty, ring, budowle) — każde ciało
-  return maska.mul(luminancjaWidocznosci(widocznoscSlonca3D(pozycjaWzglOka(), opcje || undefined)));
+  const P = opcje?.wlasnaKula > 0 ? pozycjaWzglOka(WIDOK_CIALA) : pozycjaWzglOka();
+  return maska.mul(luminancjaWidocznosci(widocznoscSlonca3D(P, opcje || undefined)));
 }
 
 /** float: mnożnik światła otoczenia przy widoczności `vis` (część otoczenia to słońce);

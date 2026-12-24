@@ -32,7 +32,7 @@ paths:
 - R = 6 048 000 m to najniższy punkt, `poziom` 3800 m prowadzi do powierzchni odniesienia 6051,8 km. Wysokości osłony i tabeli
   powietrza liczą się od tej powierzchni.
 - Wygląd z F2 zmienia też model orbitalny: `cialoWygladu` (mapy globu, `glob`, `mapyGruntu`) przez `ustawWyglad`. Przy pełnej pokrywie
-  glob JEST wierzchem chmur (promień +65 km), a mapy gruntu wchodzą na kartę dopiero z danymi planety.
+  glob JEST wierzchem chmur (promień +65 km, jedna kula z materiałem `powlokaGlobu`), a mapy gruntu wchodzą na kartę dopiero z danymi planety.
 
 ## Powietrze i lot
 

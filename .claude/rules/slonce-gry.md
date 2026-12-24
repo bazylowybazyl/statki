@@ -76,7 +76,16 @@ paths:
   wzorca z main, `tests/helpers/nieboWgsl.mjs`) `ZNACZNIK_PUSTKI` (−128,
   `slonceWybory.js`), a kwadrat TŁA ZA SŁOŃCEM (`materialTlaZaSloncem`, płaszczyzna środka Słońca, test głębi bez zapisu,
   kolor (Zero, One), alfa (One, Zero), pół boku = tarcza + 1,1 × zasięg mgiełki smug; głębia ŚCIŚLE mniejsza — przy Słońcu daleko przód kuli i płaszczyzna środka kwantują się do tej samej głębi) ustawia znacznik pustki na
-  nieprzezroczystym ZA Słońcem — ciało po drugiej stronie nie rzuca klina w poświacie (alfa nie zna głębi). Jedna siatka
+  nieprzezroczystym ZA Słońcem — ciało po drugiej stronie nie rzuca klina w poświacie (alfa nie zna głębi). PLANETY liczą swoją stronę
+  same: `alfaCiala()` w materiale kuli i w pełnej pokrywie Wenus (`zaSloncem.tsl.js`, uniform `SLONCE_OD_OKA` z `SlonceNowe.update`,
+  w = 0 poza nową grą). Test głębi tego nie rozstrzyga: krok głębi to odległość² / (bliska · 2²⁴), przy orbitach ×600 Słońce znad Ziemi ma
+  krok 240 tys. km, a cała orbita Merkurego (203 tys. km) mieści się w dwóch krokach, więc na nocnej stronie zostawały rzędy czarnych
+  kresek. Kwadrat zostaje dla reszty i jest odsunięty od oka o 8 kroków, bo sam rzut w float32 gubi z daleka do 1,7 kroku na kwadracie
+  i tyle samo na kuli, a wtedy nadpisywał ciało stojące PRZED Słońcem. Chmury planet nie zmieniają
+  alfy celu (Zero, One). Księżyce i ringi zostają przy kwadracie: z tej odległości to pojedyncze piksele. MIEJSCE PUNKTU CIAŁA względem oka
+  tylko z `WIDOK_CIALA` (`cienCial.js`), nigdy z `positionView`: materiały ciał mają własny `vertexNode` (głębia), a wtedy three odtwarza je
+  z rzutu i ze 100 tys. km myli się o 14 tys. km. Znacznik nie działał, a cień ciał (`sunVisibility({ wlasnaKula })`) kładł na dziennej
+  stronie planety jej własny cień w czarnych plamach. Jedna siatka
   na warstwach PASSÓW CIAŁ 3 / 5 / 6 (planety, poświaty, ring-planety), w każdym pierwsza wśród przezroczystych
   (`renderOrder` −1000), po nieprzezroczystych passa. Skutek (świadomie, bez głębi przezroczystych nie da się lepiej):
   przezroczyste z passów 5 / 6 (atmosfery planet z ringiem) zasłaniają częściowo; przezroczyste z passa planet (pierścień

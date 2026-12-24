@@ -3,7 +3,9 @@
 // (sama nieruchoma mapa) też działa: scena czyta wtedy mapę wprost.
 //   model   — `GasGiantModel` (tablice pasów i wirów, profil wiatru)
 //   barwa   — funkcja z `createGasGiantFlowDayColor(model)`
+//   rzezba  — opcjonalnie: ({ lat [rad], u 0–1 }) → [km] dodane do wysokości wierzchu z jasności mapy (bieguny Saturna)
 //   chmury  — true: planeta ma mapę krycia wysokich chmur (`specularTexture` kuli), okno zapisuje ją dla piętra `wysokie`
+//   wlokna  — siła kłębów głównego piętra z grafu kuli (`wloknaLodowe.tsl.js`); z nią idzie też porwanie wysokich chmur na włókna
 import { max, mix, dot, vec3 } from 'three/tsl';
 import { GasGiantModel } from '../gasGiantAtmosphere.js';
 import { createGasGiantFlowDayColor } from '../gasGiantAtmosphere.tsl.js';
@@ -15,6 +17,7 @@ import { JUPITER_MODEL } from '../jupiterAtmosphere.js';
 import { jupiterFlowDayColor } from '../jupiterAtmosphere.tsl.js';
 import { SATURN_MODEL } from '../saturnAtmosphere.js';
 import { saturnFlowDayColor } from '../saturnAtmosphere.tsl.js';
+import { rzezbaBieguna } from './biegunSaturna.js';
 
 // Lodowe olbrzymy dzielą jeden graf kuli z danymi na obiekt. Obliczenia obiektu nie mają, więc okno dostaje własny model z tych samych
 // danych: te same pasy, wiry, wiatr i klucze zegara, tylko tablice są zwykłymi węzłami.
@@ -36,7 +39,7 @@ function lodowy(olbrzym, reszta) {
 
 export const PRZEPLYWY = {
   jupiter: { model: JUPITER_MODEL, barwa: jupiterFlowDayColor },
-  saturn: { model: SATURN_MODEL, barwa: saturnFlowDayColor },
-  uran: lodowy(URAN),
-  neptun: lodowy(NEPTUN, { chmury: true })
+  saturn: { model: SATURN_MODEL, barwa: saturnFlowDayColor, rzezba: rzezbaBieguna },
+  uran: lodowy(URAN, { chmury: true }),
+  neptun: lodowy(NEPTUN, { chmury: true, wlokna: NEPTUN.nastawy.detal })
 };

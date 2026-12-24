@@ -61,6 +61,7 @@ const SKY_STAR_TEX = vec2(5120, 3200);
 // maska liczona w płaszczyźnie gry trafiałaby w nie obok), ciała przy ringu (pass ortho) — tak;
 // mgławica i gwiazdy dostają długą smugę tła.
 import { sunShaftBackdrop, sunVisibility } from './sunShadowMask.js';
+import { alfaCiala } from './slonce/zaSloncem.tsl.js';
 // cień ciał 3D (nowa gra): powierzchnia / powietrze ciała nie dostaje cienia od SIEBIE — `sunVisibility({ wlasnaKula })`
 const POWIERZCHNIA_CIALA = Object.freeze({ wlasnaKula: 1.05 });
 const POWIETRZE_CIALA = Object.freeze({ wlasnaKula: 1.8 });
@@ -483,7 +484,7 @@ function buildSurfaceGraph(flow = null) {
     finalColor.addAssign(finalColor.mul(bloomPush));
     // Kula Ziemi bez obszaru gryzu — tam leży łata (bryła).
     Discard(U.uPitMode.greaterThan(0.5).and(U.uPitMode.lessThan(1.5)).and(biteC.x.lessThan(biteC.w.add(EARTH_BITE_TSL.cutPad))));
-    return vec4(finalColor, 1.0);
+    return vec4(finalColor, alfaCiala());
   })();
 
   const textures = { dayTexture: dayTex, nightTexture: nightTex, specularTexture: specTex, normalTexture: normalTex };
@@ -558,7 +559,15 @@ function buildCloudGraph(flow = null) {
     fragmentNode,
     uniforms: U,
     textures: { cloudTexture: cloudTex },
-    state: { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending }
+    // Powłoka leży 0,005 R nad gruntem, a z tysięcy kilometrów jeden krok bufora głębi to setki kilometrów: obie kule mają
+    // wtedy tę samą głębię i grunt przebijał przez chmury ciemnymi plamkami. Przesunięcie liczy się w krokach głębi, więc
+    // działa z każdej odległości, a z bliska to centymetry. Tylko przód, bo z daleka tył kuli też jest o kilka kroków dalej.
+    // Rodzaje z dem (`flow`) oglądają chmury także od spodu, więc zostają dwustronne.
+    // Alfa celu bez zmian: niesie znacznik Słońca z kuli pod spodem (`zaSloncem.tsl.js`), a chmura na ciele za Słońcem robiłaby z niego zasłonę.
+    state: { transparent: true, depthWrite: false, side: flow ? THREE.DoubleSide : THREE.FrontSide, blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendEquationAlpha: THREE.AddEquation, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4 }
   };
 }
 
