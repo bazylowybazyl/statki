@@ -24,10 +24,10 @@ export function drogaKolejki(t) {
 }
 /** Składy na trasie w chwili `czas`: f(nr toru, tor, kurs, km środka składu, czas od zatrzymania). */
 export function skladyKolejki(czas, f) {
-  TORY_KOLEJKI.forEach((T, nr) => {
-    const dojazd = HAM + (Math.max(T.stop, T.dl - T.stop) - DROGA_HAM) / KOLEJKA.v + 10, t0 = czas - fazaToru(nr);
+  for (let nr = 0; nr < TORY_KOLEJKI.length; nr++) {
+    const T = TORY_KOLEJKI[nr], dojazd = HAM + (Math.max(T.stop, T.dl - T.stop) - DROGA_HAM) / KOLEJKA.v + 10, t0 = czas - fazaToru(nr);
     for (let k = Math.ceil((t0 - JAZDA.postoj - dojazd) / JAZDA.odstep); k <= Math.floor((t0 + dojazd) / JAZDA.odstep); k++) { const t = t0 - k * JAZDA.odstep, d = T.stop + drogaKolejki(t), pol = KOLEJKA.czlonow * KOLEJKA.czlon / 2; if (d > pol && d < T.dl - pol) f(nr, T, k, d, t); }
-  });
+  }
 }
 
 /** Oś alei z planu [x, g] i jej g w punkcie x. */

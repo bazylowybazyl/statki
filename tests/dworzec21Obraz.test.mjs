@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import * as T from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { atrapaGpu } from './helpers/atrapaGpu.mjs';
+import { allocatedBytes, untilSteady } from './helpers/alokacje.mjs';
 import { planOrbity21 } from '../src/game/ringStocznia/orbita21.js';
 import { wczytajDworce21, PROGI_DWORCA } from '../src/3d/dworzec21/dworzec21.js';
 import { PAS, POLA } from '../src/3d/dworzec21/material.js';
@@ -43,6 +44,15 @@ test('poziomy: każdy moduł w kadrze ma w każdym miejscu jedną całą postać
       for (let k = 0; k <= 10; k++) { const d = dMin + (sr + R - dMin) * k / 10, widac = pasy.filter(([a, b]) => (a === 0 || d > a * (1 - PAS)) && d < b * (1 + PAS)), pewne = pasy.filter(([a, b]) => (a === 0 || d >= a * (1 + PAS)) && d <= b * (1 - PAS)); assert.ok(widac.length > 0, `dziura w ${c.id} przy ${d | 0} m`); assert.ok(pewne.length <= 1, `dwie postacie ${c.id} przy ${d | 0} m: ${JSON.stringify(pasy)}`); }
     }
     assert.ok(ile > 20, 'modułów ' + ile);
+  }
+});
+
+// Zostają liczby przekazywane do wywołań zwrotnych ruchu i przebudowa list co 40 m. Pętla `for…of` po partiach dawała tu 30 kB na klatkę.
+test('mało śmieci pamięci: lot przez dworzec i postój na peronie do 12 kB na klatkę', async () => {
+  const oko = { x: 0, y: 0, z: 0 }, cam = { przod: [0, 0, 0], fov: 50, aspect: 16 / 9, wiersze: 1080 }, R = o.r; let krok = 0;
+  const klatka = (s, bok, z) => { const k = o.kat - s / R; oko.x = S.x + (R + bok) * Math.cos(k); oko.y = S.y + (R + bok) * Math.sin(k); oko.z = z; cam.przod[0] = Math.sin(k); cam.przod[1] = -Math.cos(k); cam.przod[2] = -.05; t.pozycja(oko, 100 + (krok++ % 600) / 60, true, cam); };
+  for (const [nazwa, f] of [['lot', (i) => klatka(C.s - 4000 + (i % 400) * 8, 0, 400)], ['peron', (i) => klatka(C.s + 200 + (i % 50) * .02, -1390, -1365)]]) {
+    for (let i = 0; i < 400; i++) f(i); const prog = 60 * 12000, b = await untilSteady(() => allocatedBytes(f, 60), (v) => v < prog, { warm: () => { for (let i = 0; i < 60; i++) f(i); }, rounds: 25 }); assert.ok(b < prog, `${nazwa}: ${Math.round(b / 60)} B na klatkę`); console.log(`# ${nazwa}: ${Math.round(b / 60)} B na klatkę`);
   }
 });
 

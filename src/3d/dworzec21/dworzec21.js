@@ -31,6 +31,7 @@ export const PROGI_DWORCA = Object.freeze({
   drzewa: 2400, zegary: 26000, tablice: 9000, dalekoMiasta: 60000, wagon: [650, 2500, 9000], kolejka: [260, 900, 9000], sklad: 60000, statek: [1700, 6500], kurier: 16000, statki: 60000, fala: 14000
 });
 const NAZWA = 'RingStocznia:dworzec:', KROK_OKA = 40, KROK_KATA = Math.cos(3 * Math.PI / 180), ZAPAS = KROK_OKA + 5, OKRES_TABLIC = 15, Z_POCIAGU = 2.2;
+const fr = (v) => v - Math.floor(v);
 const oddech = () => new Promise((ok) => setTimeout(ok));
 const rodzajCzesci = (id) => { const n = id.replace(/^perla-/, ''); return n === 'hala-meble' ? n : /koniec/.test(n) ? 'koniec' : /^(miejski|wezel)/.test(n) ? 'miejski' : n.split('-')[0]; };
 
@@ -161,11 +162,14 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
   // ── Stan klatki ──
   const stan = { widoczny: false, rysunki: 0, instancje: 0, trojkaty: 0, brak: 0, najblizszy: null, odleglosc: Infinity, pociagi: 0, ludzie: 0, przebudowy: 0, plansze: 0, braki: [...braki] };
   const E = { x: NaN, y: NaN, z: 0, x0: NaN, y0: NaN, px: NaN, py: NaN, pz: NaN, fx: 0, fy: 0, fz: 0, q: 0, sin: 1, cos: 0, wsz: true };
-  let mapaDla = null, praca = null, ostatniaPlansza = -1; const T = { kurs: 0, t: 0 }, S = {}, O = {}, drogi = [0, 0, 0, 0];
+  let mapaDla = null, praca = null, ostatniaPlansza = -1, kiedyCien = NaN; const T = { kurs: 0, t: 0 }, S = {}, O = {}, drogi = [0, 0, 0, 0], KATY = [0, 0, 0], TLUMY = [[ludzie.daleko, ludzieL, ludzie.bufor], [ludzie.blisko, ludzieB, ludzie.buforBlisko]];
 
   const wStozku = (dx, dy, dz, rr) => { if (E.wsz) return true; const w = dx * E.fx + dy * E.fy + dz * E.fz, k2 = dx * dx + dy * dy + dz * dz - w * w; return w * E.sin - Math.sqrt(Math.max(0, k2)) * E.cos > -rr; };
   function wpisz(p, x, y, z, kat, a, b, rodzaj, moc, u, v, w, obrot) { const i = p.l.dodaj(); if (i < 0) return; const d = p.l.d; d[i] = x - E.x0; d[i + 1] = y - E.y0; d[i + 2] = z; d[i + 3] = kat; d[i + 4] = a; d[i + 5] = b; d[i + 6] = rodzaj; d[i + 7] = moc; d[i + 8] = u; d[i + 9] = v; d[i + 10] = w; d[i + 11] = obrot; }
 
+  /** Rekord członu pociągu bez przekazywania liczb przez argumenty: silnik JS pakowałby każdą w osobny obiekt, tysiące na klatkę. */
+  const REK = new Float64Array(POLA);
+  function wpiszREK(p) { const l = p.l; if (l.ile >= l.max) { l.brak++; return; } const d = l.d, i = l.ile++ * POLA; for (let k = 0; k < POLA; k++) d[i + k] = REK[k]; }
   /** Czego z tego miejsca prawie nie widać: ściany zza dworca, tarasów i mola z dna wyrwy. Taki moduł schodzi na prostszą postać dużo bliżej. */
   const zaPlecami = (c, y, z) => (c.odKanalu ? y > 1545 : c.zaSciana && z < -720 && y < 1420);
   /** Jeden moduł w listach: postacie według odległości najbliższego i najdalszego punktu jego pudła. */
@@ -180,7 +184,7 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
     if (p.linie && dMin < da * pas) w(p.linie, 0, da); if (p.linie2 && dMax > da * (2 - pas) && dMin < P_.dalekoMiasta * q) w(p.linie2, da, P_.dalekoMiasta * q);
     const sz = c.szybyDaleko ? da * 1.06 : bl * 1.08; if (p.szklo && dMin < sz) w(p.szklo, 0, sz);
     if (p.tablice && dMin < P_.tablice * q) w(p.tablice, 0, 1e9, kodTablic(m.ekran, m.tor0) + m.kod);
-    if (partiaDrzew && c.drzewa && dMin < P_.drzewa * q) { const pr = Math.min(P_.drzewa, c.prog) * q, i = partiaDrzew.l.dodaj(), d = partiaDrzew.l.d; if (i >= 0) { d.set([m.x - E.x0, m.y - E.y0, m.z, m.kat, c.drzewa[0], c.drzewa[1], m.wnetrze ? WNETRZE : warstwa, pr, m.u, 0, m.z, obrot], i); } }
+    if (partiaDrzew && c.drzewa && dMin < P_.drzewa * q) { const pr = Math.min(P_.drzewa, c.prog) * q; wpisz(partiaDrzew, m.x, m.y, m.z, m.kat, c.drzewa[0], c.drzewa[1], m.wnetrze ? WNETRZE : warstwa, pr, m.u, 0, m.z, obrot); }
     if (c.zegary.length && dMin < P_.zegary * q) for (const z of c.zegary) { const i = zegary.l.dodaj(); if (i < 0) break; const d = zegary.l.d, x = m.x + z.x * m.ck - z.y * m.sk, y = m.y + z.x * m.sk + z.y * m.ck, a = m.kat + z.kat; d[i] = x - E.x0; d[i + 1] = y - E.y0; d[i + 2] = m.z + z.z; d[i + 3] = z.r; d[i + 4] = Math.cos(a); d[i + 5] = Math.sin(a); d[i + 6] = Math.sin(a); d[i + 7] = -Math.cos(a); }
   }
   function budujStale() {
@@ -191,49 +195,50 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
     stan.przebudowy++;
   }
 
-  function budujPociagi(D, czas) {
-    const q = E.q, w = D === mapaDla ? 1 : WARSTW, g = W.pociag, pr = P_.wagon, wag = rusza.get('wagon'), cz = rusza.get('czlo'); if (!wag || !cz) return;
-    pociagi21(D.d, czas, (tor, k, s, v) => {
+  // Wywołania zwrotne ruchu powstają raz: w klatce nie ma nowych obiektów. Dworzec bieżącego wywołania czeka w `J`.
+  const J = { D: null, w: WARSTW, kat: 0, ck: 1, sk: 0 }, wag = rusza.get('wagon'), cz = rusza.get('czlo'), liWag = linieRuchu.get('wagon'), liCz = linieRuchu.get('czlo');
+  const jedenSklad = (tor, k, s, v) => {
+      const { D, w } = J, q = E.q, g = W.pociag, pr = P_.wagon;
       const R = r + tor.bok, a = o.kat - s / r, z = tor.z + Z_POCIAGU, x = R * Math.cos(a), y = R * Math.sin(a), dx = x - E.x, dy = y - E.y, dz = z - E.z, odl = Math.sqrt(dx * dx + dy * dy + dz * dz); if (odl > P_.sklad * q || !wStozku(dx, dy, dz, DLUGOSC_SKLADU / 2 + 20)) return; stan.pociagi++;
       const zasieg = tor.poziom >= 3 ? 60 : 0, od = D.d.od - zasieg, kon = D.d.do + zasieg, kat = a - Math.PI / 2;
-      if (odl < P_.fala * q && s > od && s < kon) { const i = fala.l.dodaj(), d = fala.l.d; if (i >= 0) d.set([x - E.x0, y - E.y0, tor.z, kat, DLUGOSC_SKLADU / 2 + 30, 15, .30 + .70 * Math.abs(v) / JAZDA.v, tor.kier, Math.max(od - s, -DLUGOSC_SKLADU), Math.min(kon - s, DLUGOSC_SKLADU), 0, 0], i); }
+      if (odl < P_.fala * q && s > od && s < kon) { wpisz(fala, x, y, tor.z, kat, DLUGOSC_SKLADU / 2 + 30, 15, .30 + .70 * Math.abs(v) / JAZDA.v, tor.kier, Math.max(od - s, -DLUGOSC_SKLADU), Math.min(kon - s, DLUGOSC_SKLADU), 0, 0); }
       if (odl > pr[2] * q) { if (s > od && s < kon) wpisz(sklad, x, y, z, kat, 0, 1e9, RODZAJ.pociag + 8 * w, 1, s - D.s, tor.bok, z, 0); return; }
       for (let i = -1; i <= g.wagonow; i++) {
         const czolo = i < 0 || i === g.wagonow, off = i < 0 ? -(g.wagonow * g.wagon + g.czlo) / 2 : i === g.wagonow ? (g.wagonow * g.wagon + g.czlo) / 2 : (i + .5 - g.wagonow / 2) * g.wagon, sw = s + off; if (sw < od || sw > kon) continue;
         const b = o.kat - sw / r, X = R * Math.cos(b), Y = R * Math.sin(b), ex = X - E.x, ey = Y - E.y, dd = Math.sqrt(ex * ex + ey * ey + dz * dz); if (!wStozku(ex, ey, dz, 62)) continue;
-        const n = dd < pr[0] * q ? 0 : dd < pr[1] * q ? 1 : 2, obrot = i < 0 ? Math.PI : 0; wpisz((czolo ? cz : wag)[n], X, Y, z, b - Math.PI / 2 + obrot, 0, 1e9, RODZAJ.pociag + 8 * w, 1, sw - D.s, tor.bok, z, obrot); const li = linieRuchu.get(czolo ? 'czlo' : 'wagon'); if (li) wpisz(li, X, Y, z, b - Math.PI / 2 + obrot, 0, 1e9, RODZAJ.pociag + 8 * w, 1, sw - D.s, tor.bok, z, obrot);
+        const n = dd < pr[0] * q ? 0 : dd < pr[1] * q ? 1 : 2, obrot = i < 0 ? Math.PI : 0; REK[0] = X - E.x0; REK[1] = Y - E.y0; REK[2] = z; REK[3] = b - Math.PI / 2 + obrot; REK[4] = 0; REK[5] = 1e9; REK[6] = RODZAJ.pociag + 8 * w; REK[7] = 1; REK[8] = sw - D.s; REK[9] = tor.bok; REK[10] = z; REK[11] = obrot; wpiszREK(czolo ? cz[n] : wag[n]); const li = czolo ? liCz : liWag; if (li) wpiszREK(li);
       }
-    });
-  }
-  const KP = {};
+  };
+  function budujPociagi(D, czas) { if (!wag || !cz) return; J.D = D; J.w = D === mapaDla ? 1 : WARSTW; pociagi21(D.d, czas, jedenSklad); }
+  const KP = {}, kCzl = rusza.get('kolejka-czlo'), kSr = rusza.get('kolejka-srodek'), kLiCzl = linieRuchu.get('kolejka-czlo'), kLiSr = linieRuchu.get('kolejka-srodek');
   /** Kolejka dworca miejskiego: człony siedzą na torze środkami, na rampach pochylają się razem z nim. */
-  function budujKolejke(D, czas) {
-    const q = E.q, pr = P_.kolejka, czl = rusza.get('kolejka-czlo'), sr = rusza.get('kolejka-srodek'), kat = D.a + Math.PI / 2, ck = Math.cos(kat), sk = Math.sin(kat), n = KOLEJKA.czlonow; if (!czl || !sr) return;
-    skladyKolejki(czas, (nr, T, k, d) => {
+  const jednaKolejka = (nr, T, k, d) => {
+      const { D, kat, ck, sk } = J, q = E.q, pr = P_.kolejka, n = KOLEJKA.czlonow;
       stan.pociagi++;
       for (let i = 0; i < n; i++) {
         punktKolejki(T, d + (i - (n - 1) / 2) * KOLEJKA.czlon, KP); if (KP.z < KOLEJKA.znika) continue; const X = -KP.x, x = D.x + X * ck - KP.g * sk, y = D.y + X * sk + KP.g * ck, z = D.z + KP.z, dx = x - E.x, dy = y - E.y, dz = z - E.z, odl = Math.sqrt(dx * dx + dy * dy + dz * dz); if (odl > pr[2] * q || !wStozku(dx, dy, dz, 20)) continue;
-        const tyl = i === 0, a = kat + Math.atan2(KP.kg, -KP.kx) + (tyl ? Math.PI : 0); const kraniec = tyl || i === n - 1, wz = Math.asin(KP.kz) * (tyl ? -1 : 1), li = linieRuchu.get(kraniec ? 'kolejka-czlo' : 'kolejka-srodek'); wpisz((kraniec ? czl : sr)[odl < pr[0] * q ? 0 : odl < pr[1] * q ? 1 : 2], x, y, z, a, 0, 1e9, RODZAJ.pociag + 8 * NACHYLENIE, 1, wz, 0, 0, 0); if (li) wpisz(li, x, y, z, a, 0, 1e9, RODZAJ.pociag + 8 * NACHYLENIE, 1, wz, 0, 0, 0);
+        const tyl = i === 0, a = kat + Math.atan2(KP.kg, -KP.kx) + (tyl ? Math.PI : 0); const kraniec = tyl || i === n - 1, wz = Math.asin(KP.kz) * (tyl ? -1 : 1), li = kraniec ? kLiCzl : kLiSr; wpisz((kraniec ? kCzl : kSr)[odl < pr[0] * q ? 0 : odl < pr[1] * q ? 1 : 2], x, y, z, a, 0, 1e9, RODZAJ.pociag + 8 * NACHYLENIE, 1, wz, 0, 0, 0); if (li) wpisz(li, x, y, z, a, 0, 1e9, RODZAJ.pociag + 8 * NACHYLENIE, 1, wz, 0, 0, 0);
       }
-    });
-  }
+  };
+  function budujKolejke(D, czas) { if (!kCzl || !kSr) return; J.D = D; J.kat = D.a + Math.PI / 2; J.ck = Math.cos(J.kat); J.sk = Math.sin(J.kat); skladyKolejki(czas, jednaKolejka); }
+  for (const D of dworce) for (const c of D.cumy) { c.partie = rusza.get('statek-' + c.rodzaj); c.pudlo = czesci.get('statek-' + c.rodzaj)?.poziomy[0].pudlo; }
   function budujStatki(D, czas) {
-    const q = E.q; for (const c of D.cumy) {
-      const p = rusza.get('statek-' + c.rodzaj); if (!p) continue; statek21(c, czas, S); if (!S.jest) continue; const a = o.kat - S.s / r, R = r + S.bok, g = czesci.get('statek-' + c.rodzaj).poziomy[0].pudlo, x = R * Math.cos(a), y = R * Math.sin(a), z = S.z - g[2], dx = x - E.x, dy = y - E.y, dz = z - E.z, odl = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const q = E.q; for (let i = 0; i < D.cumy.length; i++) {
+      const c = D.cumy[i], p = c.partie; if (!p) continue; statek21(c, czas, S); if (!S.jest) continue; const a = o.kat - S.s / r, R = r + S.bok, g = c.pudlo, x = R * Math.cos(a), y = R * Math.sin(a), z = S.z - g[2], dx = x - E.x, dy = y - E.y, dz = z - E.z, odl = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (odl > (c.rodzaj === 'kurier' ? P_.kurier : P_.statki) * q || !wStozku(dx, dy, dz, (g[3] - g[0]) / 2)) continue; wpisz(p[odl < P_.statek[0] * q ? 0 : odl < P_.statek[1] * q ? 1 : 2], x, y, z, a - Math.PI / 2 + S.kurs, 0, 1e9, RODZAJ.statek + 8 * WARSTW, 1, S.s - D.s, S.bok, z, S.kurs);
     }
   }
   /** Pasy posadzki przy oku i pełne sylwetki na ostatnich metrach. */
   function budujLudzi(D, czas, wiersz) {
-    ludzieL.ile = ludzieL.brak = ludzieB.ile = ludzieB.brak = 0; drogi21(czas, drogi); ludzie.drogi.value.set(...drogi); ludzie.oko.value.copy(U.oko.value); ludzie.wiersz.value = wiersz;
+    ludzieL.ile = ludzieL.brak = ludzieB.ile = ludzieB.brak = 0; drogi21(czas, drogi); ludzie.drogi.value.fromArray(drogi); ludzie.oko.value.copy(U.oko.value); ludzie.wiersz.value = wiersz;
     const zas = Math.min(2200, ZASIEG_LUDZI * E.q), wm = D === mapaDla;
-    for (const p of D.pasy) {
-      const dx = E.x - p.x, dy = E.y - p.y, ca = Math.sin(p.a) * p.brzeg, sa = -Math.cos(p.a) * p.brzeg, lx = dx * ca + dy * sa, ly = dy * ca - dx * sa, y0 = Math.min(p.yA, p.yB), y1 = Math.max(p.yA, p.yB), ex = Math.max(0, Math.abs(lx) - POLE_X / 2), ey = ly < y0 ? y0 - ly : ly > y1 ? ly - y1 : 0, ez = Math.max(0, p.z - E.z, E.z - p.z - (p.rodzaj === 1 ? 281 : 0)), odl = Math.sqrt(ex * ex + ey * ey + ez * ez); if (odl > zas) continue;
+    for (let nr = 0; nr < D.pasy.length; nr++) {
+      const p = D.pasy[nr], dx = E.x - p.x, dy = E.y - p.y, ca = Math.sin(p.a) * p.brzeg, sa = -Math.cos(p.a) * p.brzeg, lx = dx * ca + dy * sa, ly = dy * ca - dx * sa, y0 = Math.min(p.yA, p.yB), y1 = Math.max(p.yA, p.yB), ex = Math.max(0, Math.abs(lx) - POLE_X / 2), ey = ly < y0 ? y0 - ly : ly > y1 ? ly - y1 : 0, ez = Math.max(0, p.z - E.z, E.z - p.z - (p.rodzaj === 1 ? 281 : 0)), odl = Math.sqrt(ex * ex + ey * ey + ez * ez); if (odl > zas) continue;
       const sr = (y0 + y1) / 2, px = p.x - sa * sr - E.x, py = p.y + ca * sr - E.y; if (!wStozku(px, py, p.z - E.z, 640)) continue;
       const i = ludzieL.dodaj(), d = ludzieL.d; if (i < 0) break; let tau = -1000; if (p.tor >= 0) { kursPrzyPeronie(p.tor, czas, T); tau = T.t <= JAZDA.postoj ? T.t : T.t - JAZDA.odstep; }
       const kat = Math.atan2(sa, ca), wr = wm ? p.wariant : WARSTW; d[i] = p.x - E.x0; d[i + 1] = p.y - E.y0; d[i + 2] = p.z; d[i + 3] = kat; d[i + 4] = p.yA; d[i + 5] = p.yB; d[i + 6] = tau; d[i + 7] = p.gestosc; d[i + 8] = p.rodzaj; d[i + 9] = p.xS; d[i + 10] = p.xP; d[i + 11] = zas; d[i + 12] = p.lampa; d[i + 13] = p.slonce; d[i + 14] = p.u; d[i + 15] = p.brzeg * (wr + 1);
       if (odl > BLISKO) continue;
-      const pas = { ...p, tau, odstep: JAZDA.odstep, postoj: JAZDA.postoj }, A = ludzie.osoby, fr = (v) => v - Math.floor(v), oz = E.z - .9;
+      const pas = p, A = ludzie.osoby, oz = E.z - .9; p.tau = tau; p.odstep = JAZDA.odstep; p.postoj = JAZDA.postoj;
       for (let k = 0; k < OSOB * p.gestosc; k++) {
         osoba21(A, k, pas, drogi, O); if (!O.jest) continue; const wx = O.x * ca - O.y * sa + p.x, wy = O.x * sa + O.y * ca + p.y, wz = p.z + O.z, a = wx - E.x, b = wy - E.y, c = wz - oz; if (a * a + b * b + c * c > BLISKO * BLISKO) continue;
         const j = ludzieB.dodaj(); if (j < 0) break; const B = ludzieB.d, l1 = A[k * 4 + 2], l2 = A[k * 4 + 3], sl = p.slonce && wm && D.mapy ? p.slonce * widacSlonce(D.mapy[wr], D.baza, p.u + O.x * p.brzeg, O.y * p.brzeg, wz + 1.4) : p.slonce;
@@ -243,10 +248,12 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
   }
 
   /** Mapa cienia należy do najbliższego dworca. Zmiana dworca to jedna wysyłka, zmiana kierunku Słońca liczy ją na nowo porcjami. */
-  function pilnujCienia(D) {
-    if (!cienie || !D) return; const wyslij = () => { D.mapy.forEach((m, i) => { daneCienia.set(m, i * MAPA.nx * MAPA.ny); wpiszBaze(U, i, D.baza); }); mapaCienia.needsUpdate = true; U.jestCien.value = 1; mapaDla = D; E.px = NaN; };
-    if (praca) { const t0 = performance.now(); let q; do q = praca.g.next(); while (!q.done && performance.now() - t0 < 1.2); if (!q.done) return; praca.D.mapy = q.value.mapy; praca.D.baza = q.value.B; praca.D.L = q.value.L; const moj = praca.D === D; praca = null; if (moj) wyslij(); return; }
-    if (mapaDla !== D && D.mapy) { wyslij(); return; }
+  function wyslijCien(D) { for (let i = 0; i < D.mapy.length; i++) { daneCienia.set(D.mapy[i], i * MAPA.nx * MAPA.ny); wpiszBaze(U, i, D.baza); } mapaCienia.needsUpdate = true; U.jestCien.value = 1; mapaDla = D; E.px = NaN; }
+  function pilnujCienia(D, czas) {
+    if (!cienie || !D) return;
+    if (praca) { const t0 = performance.now(); let q; do q = praca.g.next(); while (!q.done && performance.now() - t0 < 1.2); if (!q.done) return; praca.D.mapy = q.value.mapy; praca.D.baza = q.value.B; praca.D.L = q.value.L; const moj = praca.D === D; praca = null; if (moj) wyslijCien(D); return; }
+    if (mapaDla !== D && D.mapy) { wyslijCien(D); return; }
+    const nr = Math.floor(czas * 2); if (nr === kiedyCien) return; kiedyCien = nr;      // kierunek Słońca wystarczy sprawdzić dwa razy na sekundę
     const L = kuSloncu(D); if (!D.L || L[0] * D.L[0] + L[1] * D.L[1] + L[2] * D.L[2] < .99995) praca = { D, g: licz(D) };
   }
 
@@ -259,21 +266,23 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
     const blisko = stan.widoczny = gotowe && stan.odleglosc < P_.koniecZasiegu * 1.2;
     if (!blisko) { for (const m of siatki) m.visible = false; return; }
     if (cam?.przod) { const [a, b, c] = cam.przod, pol = Math.atan(tg * Math.sqrt(1 + (cam.aspect || 1.78) ** 2)) + .06; E.wsz = pol > 1.5; E.sin = Math.sin(pol); E.cos = Math.cos(pol); E.fx = a; E.fy = b; E.fz = c; } else E.wsz = true;
-    pilnujCienia(naj);
+    pilnujCienia(naj, czas);
     // Wspólny początek siatek idzie za okiem skokami: liczby na karcie zostają małe, a listy stałe nie zmieniają się co klatkę.
     if (!(Math.abs(E.x - E.x0) + Math.abs(E.y - E.y0) < 4000)) { E.x0 = Math.round(E.x); E.y0 = Math.round(E.y); E.px = NaN; for (const m of siatki) { if (dworce.some((D) => D.dal?.mesh === m || D.dalLinie?.mesh === m)) continue; m.position.set(E.x0 + srodek.x - poczatek.x, E.y0 + srodek.y - poczatek.y, 0); m.updateMatrix(); if (m.parent) m.updateMatrixWorld(); } }
-    U.oko.value.set(E.x - E.x0, E.y - E.y0, E.z); U.czas.value = czas % 3600; U.piksel.value = 2 * tg / wiersze; katyZegarow(U.katy.value, czas);
+    U.oko.value.set(E.x - E.x0, E.y - E.y0, E.z); U.czas.value = czas % 3600; U.piksel.value = 2 * tg / wiersze; katyZegarow(U.katy.value, czas, KATY);
     const ruszyl = !((E.x - E.px) ** 2 + (E.y - E.py) ** 2 + (E.z - E.pz) ** 2 < KROK_OKA * KROK_OKA), obrocil = !E.wsz && !(E.fx * E.lx + E.fy * E.ly + E.fz * E.lz > KROK_KATA);
     if (ruszyl || obrocil || Math.abs(E.q - E.lq) > .01) { E.px = E.x; E.py = E.y; E.pz = E.z; E.lx = E.fx; E.ly = E.fy; E.lz = E.fz; E.lq = E.q; budujStale(); }
-    for (const p of partie) if (p.ruch) { p.l.ile = p.l.brak = 0; p.nowe = true; }
+    // zwykłe pętle z licznikiem: `for…of` robi obiekt na każdy krok, a kroków są tu setki na klatkę
+    for (let i = 0; i < partie.length; i++) { const p = partie[i]; if (p.ruch) { p.l.ile = p.l.brak = 0; p.nowe = true; } }
     for (const D of dworce) if (D.odl < P_.sklad * E.q) { if (D.miejski) budujKolejke(D, czas); else { budujPociagi(D, czas); budujStatki(D, czas); } }
     if (naj.odl < 4000) budujLudzi(naj, czas, 2 * tg / wiersze); else ludzieL.ile = ludzieB.ile = 0;
     if (naj.odl < P_.tablice * 1.5 * E.q) { const nr = Math.floor(czas / OKRES_TABLIC); if (nr !== ostatniaPlansza) { ostatniaPlansza = nr; if (tablica.odswiez(naj.d, nr * OKRES_TABLIC)) stan.plansze++; } }
-    for (const p of partie) {
+    for (let i = 0; i < partie.length; i++) {
+      const p = partie[i];
       if (p.D) { const l = p.l.d, a = P_.daleko * E.q; p.mesh.geometry.instanceCount = 1; p.mesh.visible = p.D.odl < P_.koniecZasiegu * 1.05 && p.D.odl + p.D.d.dl + 9000 > a; if (Math.abs(l[4] - a) > 1 || !p.nadane) { l[4] = a; p.nadane = true; zbierzZakres(p.b, 0, POLA); } if (p.mesh.visible) { stan.rysunki++; stan.trojkaty += p.trojkaty; } continue; }
       const n = p.l.ile; p.mesh.visible = n > 0; p.mesh.geometry.instanceCount = n; stan.brak += p.l.brak; if (!n) continue; if (p.nowe) { zbierzZakres(p.b, 0, n * p.l.pola); p.nowe = false; } stan.rysunki++; stan.instancje += n; stan.trojkaty += n * p.trojkaty;
     }
-    for (const [m, l, b] of [[ludzie.daleko, ludzieL, ludzie.bufor], [ludzie.blisko, ludzieB, ludzie.buforBlisko]]) { m.visible = l.ile > 0; m.geometry.instanceCount = l.ile; if (l.ile) { zbierzZakres(b, 0, l.ile * l.pola); stan.rysunki++; } }
+    for (const [m, l, b] of TLUMY) { m.visible = l.ile > 0; m.geometry.instanceCount = l.ile; if (l.ile) { zbierzZakres(b, 0, l.ile * l.pola); stan.rysunki++; } }
     stan.ludzie = ludzieL.ile;
   }
 
