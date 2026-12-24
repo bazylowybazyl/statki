@@ -97,13 +97,14 @@ try {
       const K = await js('return h.tor.trasa().krok'), sR = await js('return h.tor.trasa().sRozjazdu');
       if (sR && !OBWOD) { await klawisz('KeyE'); await js('await h.runFrames(4); return 1'); await klawisz('KeyE', 'keyup'); await czekajNa("t.wybor === 'zjazd'", 5, 'wybór miasta B klawiszem E'); }
       const U = OBWOD ? await js('const O = h.tor.wnetrze().trasa.obwod; return { od: h.tor.wnetrze().trasa.koniecJazdy(1e12) - O.koniec, luk: O.uPowrotu, koniec: O.koniec }') : null;
-      const kadry = OBWOD ? [['zejscie', 172 * K], ['kop', 245 * K], ['najszybciej', 700 * K], ['zwrotnica', sR - 12000], ['na-obwodzie', U.od + 40000], ['wiraz', U.od + .35 * U.luk], ['pod-ringiem', U.od + .7 * U.luk], ['pas-powrotny', U.od + U.luk + 2e5], ['zjazd-a', U.od + U.koniec - 50000]] : [['zejscie', 172 * K], ['kop', 245 * K], ['najszybciej', 700 * K], ['tunel', 915 * K]];
+      const kadry = OBWOD ? [['zejscie', 172 * K], ['kop', 245 * K], ['najszybciej', 700 * K], ['zwrotnica', sR - 12000], ['na-obwodzie', U.od + 40000], ['luk', U.od + 147000], ['wiraz', U.od + .35 * U.luk], ['pod-ringiem', U.od + .7 * U.luk], ['pas-powrotny', U.od + U.luk + 2e5], ['zjazd-a', U.od + U.koniec - 150000]] : [['zejscie', 172 * K], ['kop', 245 * K], ['najszybciej', 700 * K], ['portal-klif', 836 * K], ['portal-klif-blisko', 847 * K], ['tunel', 915 * K]];
       for (const [n, s0] of kadry) { await czekajNa(`t.s > ${s0}`, 60, n); const s = await zrzut(n); if (s.zasilanie !== 0) zle(`${n}: okręt nie jest wyłączony`); }
       await czekajNa('h.wnetrze.fiz.gracz.shipPower.state === 1', 40, 'rozruch'); await js('await h.runFrames(110); return 1'); await zrzut('rozruch');
       await js('await h.runFrames(130); return 1'); await zrzut('rozruch-2');
       await czekajNa('!t.trzyma', 20, 'puszczenie'); raport.fazy.jazda = (Date.now() - tJ) / 1000; const p = await zrzut('puszczony');
       if (p.zasilanie !== 2) zle(`po puszczeniu okręt nie pracuje (${p.zasilanie})`);
-      if (OBWOD !== p.s > 1e6) zle(`zły koniec jazdy: s ${p.s}`);
+      const kres = await js(`return h.tor.wnetrze().trasa.koniecJazdy(${OBWOD ? 1e12 : 1.5e6})`);
+      if (!(Math.abs(p.s - kres) < 5000)) zle(`zły koniec jazdy: s ${p.s}, ma być ${kres}`);
       await js(`window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' })); await h.runFrames(240); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' })); return 1`); await zrzut(OBWOD ? 'miasto-a' : 'miasto-b');
       if (OBWOD) { await sleep(14000); await js('h.ustaw({ pauza: true }); return 1'); await przy(200, 72, .16, 0, 0, -200); await zrzut('platforma-stoi', { pauza: true }); await przy(80, 66, .12, 0, 0, -400); await zrzut('platforma-stoi-z-boku', { pauza: true }); await js("h.kamera({ tryb: 'zablokowana' }); h.ustaw({ pauza: false }); return 1"); }
     }
