@@ -268,7 +268,7 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
 ## Czego jeszcze nie ma
 
 - Miasta B jako miasta rozrywki: Klif stoi w postaci z koncepcji.
-- Powrotu z miasta B do A własną platformą: pas −3550 jest gotowy na całej przerwie, brakuje zjazdu z kanału miasta B na ten pas i jego tunelu pod miastem.
+- Powrotu z miasta B do A własną platformą. Plan: `docs/nowa-gra/PLAN-powrot-z-miasta-B.md` (ta sama rampa i tunel w drugą stronę, potem pas −3550), po scaleniu miasta rozrywki.
 - Trasy podróży i radar dalej traktują ring jako pełny pierścień.
 
 ## Jak sprawdzić
