@@ -42,8 +42,8 @@ class Lista { constructor(max, pola = POLA) { this.d = new Float32Array(max * po
 function skladZDaleka() {
   const h = DLUGOSC_SKLADU / 2, b = W.pociag.szerokosc / 2, z0 = 3, z1 = 10, z2 = 18, z3 = W.pociag.wysokosc, P = [], N = [], K = [], I = [];
   const kw = (p, n, k) => { const o = P.length / 3; for (const q of p) { P.push(...q); N.push(...n.map((v) => Math.round(v * 32767)), 0); K.push(...k.map((v) => Math.round(v * 65535))); } I.push(o, o + 1, o + 2, o, o + 2, o + 3); };
-  for (const s of [-1, 1]) for (const [a, c, k] of [[z0, z1, [.55, .52, .46, 0]], [z1, z2, [.95, .62, .30, .61]], [z2, z3 - 3, [.55, .52, .46, 0]]]) { const p = [[-h, s * b, a], [h, s * b, a], [h, s * b, c], [-h, s * b, c]]; kw(s < 0 ? p : p.reverse(), [0, s, 0], k); }
-  kw([[-h, -b, z3], [h, -b, z3], [h, b, z3], [-h, b, z3]], [0, 0, 1], [.014, .030, .085, 0]); kw([[-h, -1.6, z3 + .5], [h, -1.6, z3 + .5], [h, 1.6, z3 + .5], [-h, 1.6, z3 + .5]], [0, 0, 1], [.9, .95, 1, .85]);
+  for (const s of [-1, 1]) for (const [a, c, k] of [[z0, z1, [.74, .72, .68, .035]], [z1, z2, [.20, .135, .08, .035]], [z2, z3 - 3, [.80, .785, .745, .035]]]) { const p = [[-h, s * b, a], [h, s * b, a], [h, s * b, c], [-h, s * b, c]]; kw(s < 0 ? p : p.reverse(), [0, s, 0], k); }
+  kw([[-h, -b, z3], [h, -b, z3], [h, b, z3], [-h, b, z3]], [0, 0, 1], [.80, .785, .745, .035]); kw([[-h, -1.6, z3 + .5], [h, -1.6, z3 + .5], [h, 1.6, z3 + .5], [-h, 1.6, z3 + .5]], [0, 0, 1], [.9, .95, 1, .85]);
   for (const s of [-1, 1]) { const p = [[s * h, -b, z0], [s * h, b, z0], [s * h, b, z3], [s * h, -b, z3]]; kw(s > 0 ? p : p.reverse(), [s, 0, 0], [.014, .030, .085, 0]); }
   return { pos: new Float32Array(P), nor: new Int16Array(N), kol: new Uint16Array(K), uv: null, idx: new Uint16Array(I), n: P.length / 3, trojkaty: I.length / 3, pudlo: [-h, -b, z0, h, b, z3 + .5] };
 }
@@ -146,7 +146,7 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
   const linieRuchu = new Map(['wagon', 'czlo', 'kolejka-czlo', 'kolejka-srodek'].map((id) => [id, czesci.get(id)?.linie]).filter(([, g]) => g).map(([id, g]) => [id, partia(id + '-linie', zSiatki(g), M.linie, 900, .56, { trojkaty: g.trojkaty, ruch: true })]));
   const skladG = skladZDaleka(), sklad = partia('skład z daleka', zSiatki(skladG), M.bryly, 160, .06, { trojkaty: skladG.trojkaty, ruch: true }), fala = partia('fala', siatkaFali(), M.fala, 160, 1, { trojkaty: 2, ruch: true }), zegary = partia('wskazówki', siatkaZegara(), M.zegary, 96, .3, { pola: 8, prefiks: 'zg', trojkaty: 2 });
   const partiaDrzew = drzewa ? partia('drzewa', (() => { const q = new THREE.InstancedBufferGeometry(); q.setDrawRange(0, 6 * Math.max(1, ...[...potrzebne].map((c) => c.drzewa?.[1] ?? 0))); return q; })(), M.drzewa, 48, .35, { trojkaty: 2 * drzewaZapas }) : null;
-  const ludzie = ludzieDworca(wspolneM); for (const m of [ludzie.daleko, ludzie.blisko]) siatki.push(m); const ludzieL = new Lista(ludzie.najwiecej, POLA_LUDZI), ludzieB = new Lista(ludzie.NB, 12); ludzieL.d = ludzie.bufor.array; ludzieB.d = ludzie.buforBlisko.array;
+  const ludzie = ludzieDworca(wspolneM); siatki.push(ludzie.daleko, ludzie.blisko, ludzie.cien); const ludzieL = new Lista(ludzie.najwiecej, POLA_LUDZI), ludzieB = new Lista(ludzie.NB, 12); ludzieL.d = ludzie.bufor.array; ludzieB.d = ludzie.buforBlisko.array;
 
   const plytyDna = dno?.zebra?.length === 3 ? dnoDworca({ ...dno, orbita: o, srodek, poczatek }) : null; if (plytyDna) siatki.push(...plytyDna.siatki);
 
@@ -288,7 +288,7 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
       const n = p.l.ile; p.mesh.visible = n > 0; p.mesh.geometry.instanceCount = n; stan.brak += p.l.brak; if (!n) continue; if (p.nowe) { zbierzZakres(p.b, 0, n * p.l.pola); p.nowe = false; } stan.rysunki++; stan.instancje += n; stan.trojkaty += n * p.trojkaty;
     }
     for (const [m, l, b] of TLUMY) { m.visible = l.ile > 0; m.geometry.instanceCount = l.ile; if (l.ile) { zbierzZakres(b, 0, l.ile * l.pola); stan.rysunki++; } }
-    stan.ludzie = ludzieL.ile;
+    ludzie.cien.visible = ludzieL.ile > 0; ludzie.cien.geometry.instanceCount = ludzieL.ile; stan.ludzie = ludzieL.ile;
   }
 
   return { siatki, pozycja, stan, dworce, dno: plytyDna, uniformy: U, materialy: M, listy: { partie, ludzieL, ludzieB }, zestaw: Z,

@@ -2,7 +2,7 @@
 // (`src/3d/dworzec21/ludzie.js`), a procesor tylko dla kilku pasów przy oku, żeby postawić tam pełne sylwetki.
 //
 // PAS = prostokąt posadzki długości pola (946 m): peron, schody, plac. Każdy pas ma te same osoby (`osoby21`), różni je przesunięcie pasa.
-//   peron   spacerowicze wzdłuż peronu, podróżni czekający przy krawędzi (przychodzą po odjeździe, wsiadają, gdy skład stoi) i wysiadający
+//   peron   spacerowicze wzdłuż peronu trzema strumieniami, podróżni czekający w grupach przy drzwiach (przychodzą po odjeździe, wsiadają, gdy skład stoi) i wysiadający
 //   schody  ruch w górę i w dół po biegach
 //   plac    spacerowicze w obie strony i grupki, które stoją
 export const OSOB = 1536, POLE_X = 945.98;
@@ -37,10 +37,10 @@ export function osoba21(O, i, pas, D, w) {
     const dl = Math.abs(yB - yA), kier = Math.sign(yB - yA), d = fr((v * dl + znak * D[tempo] * .62 + (a * 5) * dl) / dl) * dl; w.x = pas.xS + u * 2 * pas.xP; w.y = yA + kier * d; w.z = wysokoscSchodow(d); w.idzie = 1; w.kat = znak * kier * Math.PI / 2; return w;
   }
   if (peron ? a < .50 : a < .68) {                              // spacerowicze: wzdłuż pasa, na peronie dalej od krawędzi
-    const y0 = peron ? mieszaj(yA, yB, .22) : yA; let x = u * POLE_X + znak * D[tempo]; x -= POLE_X * Math.floor(x / POLE_X + .5); w.x = x; w.y = mieszaj(y0, yB, v) + Math.sin(x * .031 + a * 40) * .9; w.idzie = 1; w.kat = znak > 0 ? 0 : Math.PI; if (!peron && Math.abs(x - pas.xS) > pas.xP) w.jest = false; return w;
+    const y0 = peron ? mieszaj(yA, yB, .22) : yA; let x = u * POLE_X + znak * D[tempo]; x -= POLE_X * Math.floor(x / POLE_X + .5); w.x = x; w.y = mieszaj(y0, yB, (Math.floor(v * 3) + .24 + fr(v * 3) * .52) / 3) + Math.sin(x * .031 + a * 40) * .9; w.idzie = 1; w.kat = znak > 0 ? 0 : Math.PI; if (!peron && Math.abs(x - pas.xS) > pas.xP) w.jest = false; return w;
   }
   if (!peron) { const g = Math.floor(b * 60); w.x = pas.xS + (fr(g * .618) * 2 - 1) * pas.xP + (u * 5); w.y = mieszaj(yA, yB, .08 + .84 * fr(g * .371)) + (v - .5) * 4; w.idzie = 0; w.kat = a * 60; return w; }
-  const kier = Math.sign(yB - yA), xc = u * POLE_X, yc = yA + kier * (2.2 + v * v * 9), xd = Math.round(xc / TLUM.drzwi) * TLUM.drzwi, xe = Math.round(xc / TLUM.wyjscia) * TLUM.wyjscia + (b - .5) * 9, ye = yB - kier * 1.5, marsz = pas.odstep - pas.postoj, tau = pas.tau;
+  const kier = Math.sign(yB - yA), xu = u * POLE_X, xd = Math.round(xu / TLUM.drzwi) * TLUM.drzwi, od = (xu - xd) * 2 / TLUM.drzwi, xc = xd + od * Math.abs(od) * TLUM.drzwi / 2, yc = yA + kier * (2.2 + v * v * 9), xe = Math.round(xc / TLUM.wyjscia) * TLUM.wyjscia + (b - .5) * 9, ye = yB - kier * 1.5, marsz = pas.odstep - pas.postoj, tau = pas.tau;
   let x0 = xc, y0 = yc, x1 = xc, y1 = yc, t = 0, v0 = 1, znika = false; if (Math.abs(xc - pas.xS) > pas.xP) { w.jest = false; return w; }
   if (tau <= -900) { if (a >= .80) { w.jest = false; return w; } }      // przy tym odcinku nic nie staje: tylko czekający
   else if (a < .80) {

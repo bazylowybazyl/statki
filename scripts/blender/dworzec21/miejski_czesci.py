@@ -167,8 +167,8 @@ def zielen(b, P, z, h, ziarno=0, proste=False):
 def lampa_placu(b, h=8.0):
     """Lżejszy kandelabr: trzon, poprzeczka i dwie kule."""
     b.toczenie((0, 0, 0), [(.55, 0), (.5, .7), (.2, 1.0), (.13, h)], [KAMIEN_J, MOSIADZ, MOSIADZ], 5); b.prety(A(-1.3, 0, h * .93), A(1.3, 0, h * .93), .16, .2, MOSIADZ)
-    for s in (-1, 1): kulka(b, s * 1.3, 0, h * .93 + .55, .55, LAMPA)
-    kulka(b, 0, 0, h + .5, .62, LAMPA)
+    for s in (-1, 1): kulka(b, s * 1.3, 0, h * .93 + .55, .55, KLOSZ, 7, 4)
+    kulka(b, 0, 0, h + .5, .62, KLOSZ, 7, 4)
 
 
 @bufor

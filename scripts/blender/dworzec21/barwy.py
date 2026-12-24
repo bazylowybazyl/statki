@@ -14,7 +14,8 @@ BARWY = [
     ('POSADZKA_C', (.135, .125, .115), .06),     # ciemny pas marmuru
     ('TOROWISKO', (.032, .040, .050), .035),
     ('CIEPLE', (1.0, .56, .235), .61),           # oświetlone wnętrza i witryny
-    ('LAMPA', (1.0, .64, .31), .81),             # listwy i kule lamp
+    ('LAMPA', (1.0, .64, .31), .81),             # listwy lamp
+    ('KLOSZ', (.66, .385, .165), .81),           # kule kandelabrów: ciepły bursztyn, z bliska nie wypala się do bieli
     ('BIALE', (.80, .90, 1.0), .85),             # zimne oprawy nad torami
     ('LITERY', (1.0, .72, .36), .89),
     ('CYJAN', (.055, .74, .87), 1.0),            # prowadzenie ruchu
@@ -27,7 +28,7 @@ BARWY = [
     ('WODA', (.020, .33, .37), .035),
     ('CZERWIEN', (1.0, .060, .025), .81),        # światła końca toru
     ('TABLICA', (.008, .018, .034), 0.0),        # podkład tablic odjazdów i ekranów, treść daje osobna siatka
-    ('TARCZA', (.66, .57, .42), .81),            # podświetlona tarcza zegara; wskazówki rysuje gra
+    ('TARCZA', (1.0, .90, .70), .68),            # podświetlona tarcza zegara; wskazówki rysuje gra
     ('BIEL', (.80, .785, .745), .035),            # lakier pociągów
     ('SZYBA_P', (.012, .020, .030), .47),        # szyby pociągów
     ('MUSZLA', (.78, .745, .690), .035),          # biel miasta rozrywki
@@ -39,6 +40,7 @@ BARWY = [
     ('KORONA_K', (.62, .30, .34), 0.0),          # drzewa kwitnące
     ('OKNO_D', (.30, .185, .095), .41),          # witraż z daleka: wnętrze świeci od dołu, wyżej szkło ze szprosami (wzór w materiale gry)
     ('OKNO_C', (.115, .075, .045), .035),
+    ('SCHODY_D', (.50, .465, .400), .035),       # podstopnie i bieg schodów z daleka
     ('DACH_D', (.235, .215, .165), .035),        # szklane sklepienie z daleka: szkło, szprosy i oświetlone perony razem
     ('OGROD_D', (.205, .245, .150), .035),       # taras ogrodowy z daleka: posadzka, trawniki i korony razem
     ('MUR_D', (.50, .400, .270), .035),          # czoło tarasu z daleka: kamień i świecące łuki razem

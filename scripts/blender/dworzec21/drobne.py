@@ -20,8 +20,8 @@ def latarnia(b, h=13.0, ramion=4):
     b.toczenie((0, 0, 0), [(.62, 1.4), (.30, 2.6), (.24, h * .55), (.42, h * .57), (.20, h * .60), (.20, h)], MOSIADZ, 5)
     for i in range(ramion):
         a = i * 2 * PI / ramion; c, s = np.cos(a), np.sin(a)
-        b.lamana([(0, 0, h - 2.4), (c * 1.5, s * 1.5, h - 2.9), (c * 2.5, s * 2.5, h - 2.0)], .22, .22, MOSIADZ); kula(b, c * 2.5, s * 2.5, h - 1.0, 1.0, LAMPA)
-    kula(b, 0, 0, h + 1.2, 1.35, LAMPA)
+        b.lamana([(0, 0, h - 2.4), (c * 1.5, s * 1.5, h - 2.9), (c * 2.5, s * 2.5, h - 2.0)], .22, .22, MOSIADZ); kula(b, c * 2.5, s * 2.5, h - 1.0, 1.0, KLOSZ, 8, 4)
+    kula(b, 0, 0, h + 1.2, 1.35, KLOSZ, 8, 5)
 
 
 def kula(b, x, g, z, r, m, n=6, k=4):

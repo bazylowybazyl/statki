@@ -21,7 +21,7 @@ export const POLA = 12, RODZAJ = Object.freeze({ budowla: 0, pociag: 1, statek: 
 /** Barwa łuny lamp i oświetlonych wnętrz na kamieniu. */
 export const LUNA = [1, .77, .50];
 /** Szerokość pasa progu poziomu (ułamek odległości): w nim piksele dzielą się między dwie postacie. */
-export const PAS = .05;
+export const PAS = .025;
 
 /** Gładki próg także dla odwróconych krawędzi: `smoothstep` WGSL z dolną stałą większą od górnej to błąd budowy shadera. */
 export const smoothstep = (a, b, x) => { const t = clamp(float(x).sub(a).div(float(b).sub(a)), 0, 1); return t.mul(t).mul(float(3).sub(t.mul(2))); };
@@ -72,9 +72,10 @@ export function maskaPoziomu(odl, blisko, daleko) {
 /** `maska` — odrzucanie pikseli w pasie progu (osobny materiał, bo zapisuje głębię dopiero po cieniowaniu). */
 export function materialDworca({ U, slonce, mapaCienia, maska = false, dal = false, nazwa }) {
   const mat = new THREE.MeshBasicNodeMaterial(), wspolne = swiatloRingu(), sl = slonceZMapy(U, mapaCienia); mat.name = nazwa;
-  const vP = varyingProperty('vec3', 'vDwP'), vM = varyingProperty('vec3', 'vDwM'), vN = varyingProperty('vec4', 'vDwN'), vNl = varyingProperty('vec3', 'vDwNl'), vNs = varyingProperty('vec3', 'vDwNs'), vK = varyingProperty('vec4', 'vDwK'), vI = varyingProperty('vec4', 'vDwI'), vC = varyingProperty('float', 'vDwC');
+  const vP = varyingProperty('vec3', 'vDwP'), vM = varyingProperty('vec3', 'vDwM'), vN = varyingProperty('vec4', 'vDwN'), vNl = varyingProperty('vec3', 'vDwNl'), vNs = varyingProperty('vec3', 'vDwNs'), vK = varyingProperty('vec4', 'vDwK'), vI = varyingProperty('vec4', 'vDwI'), vW = varyingProperty('vec3', 'vDwW'), vC = varyingProperty('float', 'vDwC');
   mat.positionNode = Fn(() => {
     const t0 = attribute('dw0', 'vec4'), t1 = attribute('dw1', 'vec4'), t2 = attribute('dw2', 'vec4'), n4 = attribute('norm4', 'vec4'), W = ustawEgzemplarz(U, positionGeometry, n4.xyz, t0, t2, dal ? null : t2.x.mul(step(NACHYLENIE * 8 - .5, t1.z)).mul(step(t1.z, WNETRZE * 8 - .5)).toVar()); if (dal) vC.assign(attribute('slon', 'float'));
+    { const w = W.poz.sub(U.oko).toVar(), c = cos(t0.w), s = sin(t0.w); vW.assign(vec3(w.x.mul(c).add(w.y.mul(s)), w.y.mul(c).sub(w.x.mul(s)), w.z)); }      // od oka do punktu w osiach modułu
     vP.assign(positionGeometry); vN.assign(vec4(n4.xyz, max(n4.w, 0).mul(4))); vNl.assign(W.nl); vNs.assign(W.N); vM.assign(W.m); vK.assign(attribute('kolor', 'vec4')); vI.assign(t1); return W.poz;
   })();
   mat.colorNode = Fn(() => {
@@ -105,10 +106,18 @@ export function materialDworca({ U, slonce, mapaCienia, maska = false, dal = fal
     const kolor = barwa.mul(E).mul(mix(float(1), .46, mosiadz)).add(otocz.mul(F5.mul(.9).add(.035)).mul(gladkie.add(.12))).add(blask.mul(pow(nh, mix(float(24), 160, gladkie))).mul(mix(float(.10), .7, gladkie))).toVar();
     kolor.addAssign(otocz.mul(.9).add(E.mul(.52)).mul(k.rgb).mul(mosiadz).mul(1.2).add(k.rgb.mul(blask).mul(pow(nh, 18)).mul(mosiadz).mul(1.5)));
     If(szklo.greaterThan(.5), () => { kolor.assign(mix(k.rgb.mul(E.mul(.6).add(.05)), vec3(.10, .062, .028), .35).add(otocz.mul(F5.mul(.8).add(.10))).add(blask.mul(pow(nh, 190)).mul(1.3))); });
-    // Okno arkady z daleka: od dołu świeci zatłoczona hala, wyżej szkło ze szprosami łapie niebo. Dół okna wynika z kondygnacji.
+    // Okno arkady z daleka: za szkłem widać salę. Promień oka trafia w posadzkę z ludźmi albo w tylną ścianę z witrynami i galerią, a w połowie
+    // głębi wisi koło światła, to samo co w pełnym modelu. Dół okna wynika z kondygnacji.
     If(witraz.greaterThan(.5), () => {
-      const z = p.z, t = clamp(select(z.lessThan(-1810), z.add(2172), select(z.lessThan(-1380), z.add(1742), select(z.lessThan(-980), z.add(1312), select(p.y.greaterThan(2380), z.add(842).mul(.6), float(70))))).div(190), 0, 1).toVar(), l = los2(vec2(floor(uv.x.div(118.2475)), floor(z.div(430)))), dol = smoothstep(.62, 0, t).toVar();
-      kolor.assign(k.rgb.mul(E).mul(.42).add(vec3(1, .60, .28).mul(dol.mul(.60).add(.09)).mul(l.mul(.40).add(.72))).add(otocz.mul(F5.mul(.8).add(.10)).mul(dol.oneMinus().mul(.8).add(.2))));
+      const z = p.z, molo = step(2380, p.y).toVar(), dol = select(z.lessThan(-1810), float(-2227), select(z.lessThan(-1380), float(-1797), select(z.lessThan(-980), float(-1367), mix(float(-1e5), float(-842), molo)))).toVar(), sala = step(-9e4, dol).toVar(), skok = mix(float(236.495), 118.2475, molo).toVar();      // posadzka peronu, rozstaw łuków
+      const w = normalize(vW).toVar(), wzdl = vec3(n.y.abs(), n.x.abs(), 0).toVar(), h0 = z.sub(dol).toVar(), dn = max(dot(w, n).negate(), .06).toVar(), du = dot(w, wzdl).toVar(), u0 = dot(p, wzdl).toVar(), G = select(z.lessThan(-1380), float(195), float(90)).toVar();
+      const tP = h0.div(max(w.z.negate(), 1e-3)).toVar(), tT = G.div(dn).toVar(), tt = min(tP, tT).toVar(), posadzka = step(tP, tT).toVar(), u = u0.add(du.mul(tt)).toVar(), gl = dn.mul(tt).toVar(), h = h0.add(w.z.mul(tt)).toVar(), pt = px.mul(1.6).add(tt.mul(.0008)).toVar();
+      const pas = (a, b) => smoothstep(float(a).sub(pt), float(a).add(pt), h).mul(smoothstep(float(b).add(pt), float(b).sub(pt), h)), kom = floor(vec2(u.div(7), gl.div(7))).toVar(), srod = fract(vec2(u.div(7), gl.div(7))).sub(.5).toVar(), oz = floor(u0.div(skok)).toVar(), l = los2(vec2(oz, floor(dol.div(430)))).toVar();
+      const ludzie = smoothstep(.30, .12, length(srod)).mul(step(.42, los2(kom.add(.5)))).mul(smoothstep(9, 3, pt)).toVar();
+      const podloga = vec3(.62, .46, .30).mul(szum(vec2(u.div(46), gl.div(38))).mul(.7).add(.55)).mul(ludzie.mul(-.62).add(1)), sciana = vec3(.23, .155, .085).add(vec3(1, .60, .28).mul(pas(0, 11).mul(.95).add(pas(58, 68).mul(.8)))).add(vec3(1, .72, .42).mul(pas(15, 17).add(pas(73, 75)).mul(.7))).mul(mix(float(1), step(.10, fract(u.div(29.56))), .35).mul(smoothstep(210, 60, h).mul(.5).add(.5)));
+      const c = oz.add(.5).mul(skok).sub(u0).toVar(), tk = G.mul(.53).div(dn).toVar(), sk = vec2(du.mul(tk).sub(c), h0.add(w.z.mul(tk)).sub(131)).toVar(), kolo = length(vec2(sk.x, sk.y.div(max(w.z.abs(), .16)))).toVar(), lampa = smoothstep(float(4).add(pt), 1, abs(kolo.sub(17))).mul(step(tk, tt)).toVar(), blask2 = float(60).div(dot(sk, sk).add(900));
+      const wnetrze = mix(sciana, podloga, posadzka).mul(l.mul(.34).add(.72)).add(vec3(1, .66, .34).mul(lampa.mul(1.15).add(blask2.mul(1.6)))).toVar(), dawne = vec3(1, .60, .28).mul(l.mul(.40).add(.72)).mul(.30);
+      kolor.assign(mix(dawne, wnetrze, sala).mul(vI.w).mul(.92).add(k.rgb.mul(E).mul(.12)).add(otocz.mul(F5.mul(.8).add(.10))));
     });
     If(okna.greaterThan(.5), () => { const kom = floor(vec2(uv.x.div(5.2), uv.y.div(3.6))), l = los2(kom), wid = smoothstep(3, 1, px); kolor.assign(vec3(.020, .030, .038).mul(E.add(.2)).add(vec3(1, .60, .28).mul(mix(float(.16), step(.62, l).mul(.62), wid))).add(otocz.mul(F5.mul(.8).add(.05)))); });
     If(kod.greaterThan(.55), () => {
@@ -133,7 +142,7 @@ export function materialSzybDworca({ U, slonce, mapaCienia }) {
   mat.fragmentNode = Fn(() => {
     const P = pozycjaWzglOka().toVar(), odl = length(P).toVar(), g = step(.4725, vI.x).toVar(), A = RODZAJE_SZKLA.szyba, B = RODZAJE_SZKLA.galeria, z = (q) => (Array.isArray(A[q]) ? mix(vec3(...A[q]), vec3(...B[q]), g) : mix(float(A[q]), B[q], g));
     const S = sl(vI.z, vM, normalize(vL)).toVar();
-    return szkloTSL({ N: normalize(vN), P, L: vec3(slonce), odcien: z('odcien'), przydymienie: z('przydymienie'), sila: z('sila'), sufit: z('sufit'), chropowatosc: z('chropowatosc'), slonecznosc: S }).mul(smoothstep(vI.y, vI.y.mul(.8), odl));
+    return szkloTSL({ N: normalize(vN), P, L: vec3(slonce), odcien: z('odcien'), przydymienie: z('przydymienie'), sila: z('sila').mul(1.55), sufit: z('sufit').mul(1.35), chropowatosc: z('chropowatosc'), slonecznosc: S }).add(vec4(vec3(...LUNA).mul(U.noc).mul(.035), .02)).mul(smoothstep(vI.y, vI.y.mul(.8), odl));      // od spodu tafla łapie ciepłe światło hali
   })();
   return mat;
 }

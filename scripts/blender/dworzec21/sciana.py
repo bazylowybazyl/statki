@@ -129,6 +129,14 @@ def kolumna(b, x, g, z, h, r, n=10):
     b.toczenie((x, g, z), [(r * .95, h - r * 2.6), (r * 1.0, h - r * 2.2), (r * 1.5, h - r * .9)], MOSIADZ, n); b.pudlo(x - r * 1.6, x + r * 1.6, g - r * 1.6, g + r * 1.6, z + h - r * .9, z + h, KAMIEN_J, 'z+')
 
 
+@bufor
+def zyrandol(b, r=17.0, lina=70.0):
+    """Koło światła nad peronem: z kanału widać je za każdym łukiem, więc wnętrze ma skalę."""
+    b.toczenie((0, 0, 0), [(r - 1.0, -.8), (r + 1.0, -.8), (r + 1.2, .8), (r - 1.2, .8), (r - 1.0, -.8)], MOSIADZ, 20, gladko=False); b.toczenie((0, 0, 0), [(r - .7, -.95), (r + .7, -.95)], LAMPA, 20)
+    for k in range(10): a = k * PI / 5; kula(b, r * np.cos(a), r * np.sin(a), 2.6, 1.9, KLOSZ, 6, 4)
+    a = np.arange(5) * 2 * PI / 5; b.prety(np.column_stack([r * np.cos(a), r * np.sin(a), 0 * a + .6]), np.column_stack([0 * a, 0 * a, 0 * a + r * .8]), .4, .4, MOSIADZ); b.toczenie((0, 0, r * .8), [(1.6, -1.6), (2.2, 0), (.5, 2.4), (.4, lina)], MOSIADZ, 6)
+
+
 def wnetrze(b, i, detal=2):
     """Hala za arkadami: strop z kasetonami i oprawami, tylna ściana z witrynami i tablicą, galeria."""
     k = K[i]; g, z, zs = k.slupy, k.z + PER, k.strop; t = tyl(i); zb = k.z + BALKON
@@ -141,6 +149,7 @@ def wnetrze(b, i, detal=2):
     prof(b, [(t - .1, zb - 14), (t - .1, zb - 2)], TABLICA); prof(b, [(t, zb - 2), (t - 9, zb - 1), (t - 9, zb + .5), (t, zb + .5)], [KAMIEN_J, KAMIEN_J, POSADZKA])
     prof(b, [(t, zb + .5), (t, zb + 9)], CIEPLE); prof(b, [(t, zb + 9), (t - 2, zb + 10), (t - 2, zb + 13), (t, zb + 14), (t, zs)], [KAMIEN_J, KAMIEN_J, KAMIEN_J, KAMIEN])
     if detal > 1:
+        for c in osie(): b.wstaw(zyrandol(17.0, zs - (z + 128) - 13.6), [(c, (g + 24 + t) / 2, z + 128)])
         x = wpolu(-P2 + AR / 16 + np.arange(32) * AR / 8); b.skrzynie(np.column_stack([x, 0 * x + t - 1.5, 0 * x + z]), (4, 3, zs - z - 9), KAMIEN, 'z- z+ g+')
         x = wpolu(-P2 + np.arange(160) * L / 160 + L / 320); b.skrzynie(np.column_stack([x, 0 * x + t - .4, 0 * x + z + 1.2]), (.5, .8, 7.8), MOSIADZ_C, 'z- z+ g+')
         for s in (z + 15, zb + 15): prof(b, [(t - 2.2, s), (t - 2.2, s + .8)], LAMPA)

@@ -12,7 +12,7 @@ import { LUNA, slonceZMapy, smoothstep, wspolny } from './material.js';
 
 /** Egzemplarz = pas: lu0 = x, y, z, kąt; lu1 = yA, yB, tau, gęstość; lu2 = rodzaj, xS, xP, zasięg [m];
  *  lu3 = światło lamp, udział Słońca, położenie wzdłuż dworca [m], zwrot brzegu · (numer dworca + 1). */
-export const POLA_LUDZI = 16, BLISKO = 110, ZASIEG_LUDZI = 1500;
+export const POLA_LUDZI = 16, BLISKO = 110, ZASIEG_LUDZI = 1500, ZASIEG_CIENI = 420;
 const BARWY = [[.020, .036, .075], [.34, .30, .245], [.20, .055, .035], [.045, .125, .135], [.115, .12, .13], [.50, .45, .37], [.016, .018, .022], [.27, .145, .055]];
 
 /** Pozycja osoby w osiach pasa: ten sam wzór co `osoba21`. → { p: vec3 (x, y, z), jest: float 0/1, idzie, kat } jako zmienne. */
@@ -21,14 +21,14 @@ function osobaTSL({ u, v, a, b, nr, l1, l2, drogi }) {
   jest.assign(step(nr.div(OSOB), l1.w.sub(1e-4)));
   const tempo = floor(b.mul(3.999)), D = float(0).toVar(); D.assign(select(tempo.lessThan(.5), drogi.x, select(tempo.lessThan(1.5), drogi.y, select(tempo.lessThan(2.5), drogi.z, drogi.w))));
   const znak = select(fract(b.mul(7.31)).lessThan(.5), float(-1), float(1)).toVar(), kier = sign(yB.sub(yA)).toVar();
-  const spacer = (y0) => { const x = float(0).toVar(); x.assign(u.mul(POLE_X).add(znak.mul(D))); x.subAssign(floor(x.div(POLE_X).add(.5)).mul(POLE_X)); p.assign(vec3(x, mix(y0, yB, v).add(sin(x.mul(.031).add(a.mul(40))).mul(.9)), 0)); idzie.assign(1); kat.assign(select(znak.greaterThan(0), float(0), float(Math.PI))); jest.mulAssign(max(step(abs(x.sub(xS)), xP), step(rodzaj, .5))); };
+  const spacer = (y0) => { const x = float(0).toVar(); x.assign(u.mul(POLE_X).add(znak.mul(D))); x.subAssign(floor(x.div(POLE_X).add(.5)).mul(POLE_X)); p.assign(vec3(x, mix(y0, yB, floor(v.mul(3)).add(.24).add(fract(v.mul(3)).mul(.52)).div(3)).add(sin(x.mul(.031).add(a.mul(40))).mul(.9)), 0)); idzie.assign(1); kat.assign(select(znak.greaterThan(0), float(0), float(Math.PI))); jest.mulAssign(max(step(abs(x.sub(xS)), xP), step(rodzaj, .5))); };
   If(rodzaj.greaterThan(.5).and(rodzaj.lessThan(1.5)), () => {
     const dl = abs(yB.sub(yA)), d = float(0).toVar(); d.assign(fract(v.add(znak.mul(D).mul(.62).div(dl)).add(a.mul(5))).mul(dl)); const k = SCHODY.bieg + SCHODY.spocznik, i = clamp(floor(d.div(k)), 0, SCHODY.biegow - 1).toVar();
     p.assign(vec3(xS.add(u.mul(2).mul(xP)), yA.add(kier.mul(d)), i.add(clamp(d.sub(i.mul(k)).div(SCHODY.bieg), 0, 1)).mul(SCHODY.stopien))); idzie.assign(1); kat.assign(znak.mul(kier).mul(Math.PI / 2));
   }).ElseIf(rodzaj.greaterThan(1.5), () => {
     If(a.lessThan(.68), () => { spacer(yA); }).Else(() => { const g = floor(b.mul(60)); p.assign(vec3(xS.add(fract(g.mul(.618)).mul(2).sub(1).mul(xP)).add(u.mul(5)), mix(yA, yB, fract(g.mul(.371)).mul(.84).add(.08)).add(v.sub(.5).mul(4)), 0)); kat.assign(a.mul(60)); });
   }).ElseIf(a.lessThan(.50), () => { spacer(mix(yA, yB, .22)); }).Else(() => {
-    const xc = u.mul(POLE_X).toVar(), yc = yA.add(kier.mul(v.mul(v).mul(9).add(2.2))).toVar(), xd = floor(xc.div(TLUM.drzwi).add(.5)).mul(TLUM.drzwi).toVar(), xe = floor(xc.div(TLUM.wyjscia).add(.5)).mul(TLUM.wyjscia).add(b.sub(.5).mul(9)).toVar(), ye = yB.sub(kier.mul(1.5)).toVar(), marsz = odstep.sub(postoj).toVar();
+    const xu = u.mul(POLE_X).toVar(), xd = floor(xu.div(TLUM.drzwi).add(.5)).mul(TLUM.drzwi).toVar(), odd = xu.sub(xd).mul(2 / TLUM.drzwi).toVar(), xc = xd.add(odd.mul(abs(odd)).mul(TLUM.drzwi / 2)).toVar(), yc = yA.add(kier.mul(v.mul(v).mul(9).add(2.2))).toVar(), xe = floor(xc.div(TLUM.wyjscia).add(.5)).mul(TLUM.wyjscia).add(b.sub(.5).mul(9)).toVar(), ye = yB.sub(kier.mul(1.5)).toVar(), marsz = odstep.sub(postoj).toVar();
     const od = vec2(0).toVar(), doP = vec2(0).toVar(), t = float(0).toVar(), v0 = float(1).toVar(), znika = float(0).toVar(); jest.mulAssign(step(abs(xc.sub(xS)), xP));
     If(tau.lessThanEqual(-900), () => { od.assign(vec2(xc, yc)); doP.assign(od); jest.mulAssign(step(a, .7999)); }).ElseIf(a.lessThan(.80), () => {
       const te = tau.add(marsz), przyszedl = b.mul(marsz).mul(TLUM.przyjscie).toVar(), wsiada = fract(b.mul(13.7)).mul(12).add(3.5).toVar();
@@ -76,6 +76,23 @@ export function ludzieDworca({ U, slonce, mapaCienia, najwiecej = 170 }) {
     const L = vec3(slonce), E = oswietl(N, L, vS.x, vD.w).toVar(); E.addAssign(wspolne.walka(N, pozycjaWzglOka())); return vec4(barwa.mul(E), a);
   })();
   const daleko = new THREE.Mesh(g, mat);
+  // ── Cienie styku: miękka plama pod każdą osobą, dopóki ją widać. Ten sam bufor pasów i ten sam wzór położenia ──
+  const gc = new THREE.InstancedBufferGeometry(); gc.setDrawRange(0, OSOB * 6); for (let k = 0; k < 4; k++) gc.setAttribute('lu' + k, g.attributes['lu' + k]); gc.instanceCount = 0; gc.boundingSphere = g.boundingSphere;
+  const mc = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), vC = varyingProperty('vec3', 'vLuC'); mc.name = 'Dworzec / cienie ludzi'; mc.map = mc.alphaMap = null;
+  mc.positionNode = Fn(() => {
+    const l0 = attribute('lu0', 'vec4'), l1 = attribute('lu1', 'vec4'), l2 = attribute('lu2', 'vec4'), nr = vertexIndex.div(uint(6)).toVar(), rog = float(vertexIndex.mod(uint(6))).toVar(), O = vec4(0).toVar(); O.assign(bO.element(nr));
+    const q = osobaTSL({ u: O.x, v: O.y, a: O.z, b: O.w, nr: float(nr), l1, l2, drogi }), c = cos(l0.w), s = sin(l0.w), wynik = vec3(l0.xyz).toVar();
+    If(q.jest.greaterThan(.5), () => {
+      const S = vec3(q.p.x.mul(c).sub(q.p.y.mul(s)), q.p.x.mul(s).add(q.p.y.mul(c)), q.p.z.add(.05)).add(l0.xyz).toVar(), odl = length(oko.sub(S)).toVar();
+      If(odl.lessThan(ZASIEG_CIENI), () => {
+        const cx = step(.5, rog).mul(step(rog, 2.5)).add(step(3.5, rog).mul(step(rog, 4.5))).mul(2).sub(1).toVar(), cy = step(1.5, rog).mul(step(rog, 2.5)).add(step(3.5, rog)).mul(2).sub(1).toVar();
+        wynik.assign(S.add(vec3(cx.mul(.72), cy.mul(.72), 0))); vC.assign(vec3(cx, cy, smoothstep(ZASIEG_CIENI, ZASIEG_CIENI * .6, odl)));
+      });
+    });
+    return wynik;
+  })();
+  mc.colorNode = Fn(() => vec4(0, 0, 0, smoothstep(1, .12, length(vC.xy)).mul(.58).mul(vC.z)))();
+  const cien = new THREE.Mesh(gc, mc);
   // ── Bryły przy oku ──
   const NB = 420, gb = new THREE.InstancedBufferGeometry(), B = sylwetka(); gb.setIndex(B.index); for (const k of Object.keys(B.attributes)) gb.setAttribute(k, B.attributes[k]); const bb = new THREE.InstancedInterleavedBuffer(new Float32Array(NB * 12), 12, 1);
   for (let k = 0; k < 3; k++) gb.setAttribute('os' + k, new THREE.InterleavedBufferAttribute(bb, 4, k * 4)); gb.instanceCount = 0; gb.boundingSphere = g.boundingSphere;
@@ -90,8 +107,8 @@ export function ludzieDworca({ U, slonce, mapaCienia, najwiecej = 170 }) {
   })();
   mb.colorNode = Fn(() => { const N = normalize(wN).toVar(), E = oswietl(N, vec3(slonce), wS.x, wS.y).toVar(); E.addAssign(wspolne.walka(N, pozycjaWzglOka())); return vec4(wK.rgb.mul(E).mul(smoothstep(0, .9, wK.a).mul(.3).add(.7)), 1); })();
   const blisko = new THREE.Mesh(gb, mb);
-  for (const [m, n] of [[daleko, 'ludzie'], [blisko, 'ludzie z bliska']]) { m.name = 'RingStocznia:dworzec:' + n; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; m.renderOrder = .7; }
-  return { daleko, blisko, bufor, buforBlisko: bb, osoby, drogi, oko, wiersz, najwiecej, NB };
+  for (const [m, n] of [[daleko, 'ludzie'], [blisko, 'ludzie z bliska'], [cien, 'cienie ludzi']]) { m.name = 'RingStocznia:dworzec:' + n; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; m.renderOrder = .7; }
+  return { daleko, blisko, cien, bufor, buforBlisko: bb, osoby, drogi, oko, wiersz, najwiecej, NB };
 }
 
 /** Człowiek z prostych brył, przodem w +x, stopy na z = 0, wzrost 1: tułów, głowa, włosy, dwie ręce i dwie nogi. Atrybut `czesc` steruje krokiem. */

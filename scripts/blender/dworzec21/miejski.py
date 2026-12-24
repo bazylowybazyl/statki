@@ -308,7 +308,7 @@ def hol(b, detal=2):
 def zyrandol(r, kul, lina):
     """Wiszące koło z mosiądzu z kulami światła, początek w osi koła."""
     b = Bufor(); b.toczenie((0, 0, 0), [(r - .45, -.35), (r + .45, -.35), (r + .55, .35), (r - .55, .35), (r - .45, -.35)], MOSIADZ, 24, gladko=False); b.toczenie((0, 0, 0), [(r - .3, -.42), (r + .3, -.42)], LAMPA, 24)
-    for k in range(kul): a = k * 2 * PI / kul; kulka(b, r * np.cos(a), r * np.sin(a), 1.15, .82, LAMPA, 7, 4)
+    for k in range(kul): a = k * 2 * PI / kul; kulka(b, r * np.cos(a), r * np.sin(a), 1.15, .82, KLOSZ, 7, 4)
     a = np.arange(6) * PI / 3; b.prety(np.column_stack([r * np.cos(a), r * np.sin(a), 0 * a + .3]), np.column_stack([0 * a, 0 * a, 0 * a + r * .85]), .16, .16, MOSIADZ); b.toczenie((0, 0, r * .85), [(.7, -.6), (.9, 0), (.35, .8), (.12, 1.4), (.12, lina)], MOSIADZ, 6); return b
 
 

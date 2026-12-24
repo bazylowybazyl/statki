@@ -17,11 +17,11 @@ GP = uskok(N)[0] - SPOCZNIK                  # początek górnego placu
 
 
 def schody(b, x0, x1, detal=2):
-    """Pięć biegów szerokich schodów z marmuru; stopnie grupowane po 1,1 m, żeby były widoczne z kanału."""
+    """Pięć biegów szerokich schodów z marmuru, stopnie grupowane po 2,2 m; z daleka gładki bieg, bo pasy mieniłyby się i udawały stopnie olbrzymów."""
     for i in range(N):
-        g, z = uskok(i); n = (20 if detal > 1 else 5) if detal else 1; u = np.linspace(0, 1, n + 1); p = []
+        g, z = uskok(i); n = 26 if detal > 1 else 1; u = np.linspace(0, 1, n + 1); p = []
         for j in range(n): p += [(g + BIEG * u[j], z + STOPIEN * u[j]), (g + BIEG * u[j], z + STOPIEN * u[j + 1])] if n > 1 else [(g, z)]
-        p += [(g + BIEG, z + STOPIEN), (g + BIEG + SPOCZNIK, z + STOPIEN)]; b.profil(p, x0, x1, [(KAMIEN_J if j % 2 == 0 else POSADZKA) for j in range(len(p) - 2)] + [POSADZKA] if n > 1 else POSADZKA, zamkniety=False)
+        p += [(g + BIEG, z + STOPIEN), (g + BIEG + SPOCZNIK, z + STOPIEN)]; b.profil(p, x0, x1, [(SCHODY_D if j % 2 == 0 else POSADZKA) for j in range(len(p) - 2)] + [POSADZKA] if n > 1 else [SCHODY_D, POSADZKA], zamkniety=False)
         for x, s in ((x0, -1), (x1, 1)):                                       # policzki z lampami
             a, c = sorted((x, x + s * 7)); o = [(g - 3, z), (g + BIEG + 3, z + STOPIEN), (g + BIEG + 3, z + STOPIEN + 4), (g + BIEG, z + STOPIEN + 4), (g - 3, z + 4)]; b.profil(o, a, c, KAMIEN_J)
             if detal: b.pudlo(a, c, g - 9, g - 1, z, z + 8, KAMIEN_J, 'z-', faza=.8); kula(b, (a + c) / 2, g - 5, z + 10.2, 2.4, LAMPA, 6 if detal > 1 else 4, 3 if detal > 1 else 2)

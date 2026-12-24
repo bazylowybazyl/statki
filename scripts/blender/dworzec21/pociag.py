@@ -7,9 +7,9 @@ from wymiary import W
 Q = W.pociag
 SZ, WY = Q.szerokosc / 2, Q.wysokosc
 # przekrój prawej burty od spodu do kalenicy: (g / połowa szerokości, z / wysokość, materiał odcinka do następnego punktu)
-PRZEKROJ = [(.30, .070, GRAFIT), (.62, .056, GRAFIT), (.90, .070, GRAFIT), (.965, .110, CYJAN), (.975, .126, GRAFIT), (.990, .165, BIEL), (1.0, .205, SZYBA_P), (1.0, .216, CIEPLE), (1.0, .272, SZYBA_P), (1.0, .284, BIEL),
-            (1.0, .330, MOSIADZ), (1.0, .339, GRANAT), (1.0, .372, SZYBA_P), (1.0, .384, CIEPLE), (.998, .440, SZYBA_P), (.997, .452, GRANAT), (.996, .492, MOSIADZ), (.994, .501, BIEL), (.990, .545, SZYBA_P), (.988, .557, CIEPLE),
-            (.978, .615, SZYBA_P), (.975, .627, BIEL), (.955, .706, SZYBA_P), (.948, .718, CIEPLE), (.908, .782, SZYBA_P), (.896, .794, BIEL), (.872, .818, CYJAN), (.858, .832, GRANAT), (.800, .884, GRANAT), (.640, .947, GRANAT), (.520, .970, GRANAT), (.300, .993, GRANAT), (.0, 1.0, GRANAT)]
+PRZEKROJ = [(.30, .070, GRAFIT), (.62, .056, GRAFIT), (.90, .070, GRAFIT), (.965, .110, CYJAN), (.975, .126, GRAFIT), (.990, .165, BIEL), (1.0, .205, SZYBA_P), (1.0, .250, CIEPLE), (1.0, .272, SZYBA_P), (1.0, .284, BIEL),
+            (1.0, .330, MOSIADZ), (1.0, .339, GRANAT), (1.0, .372, SZYBA_P), (1.0, .418, CIEPLE), (.998, .440, SZYBA_P), (.997, .452, GRANAT), (.996, .492, MOSIADZ), (.994, .501, BIEL), (.990, .545, SZYBA_P), (.982, .593, CIEPLE),
+            (.978, .615, SZYBA_P), (.975, .627, BIEL), (.955, .706, SZYBA_P), (.922, .758, CIEPLE), (.908, .782, SZYBA_P), (.896, .794, BIEL), (.872, .818, CYJAN), (.858, .832, BIEL), (.800, .884, BIEL), (.640, .947, BIEL), (.520, .970, MOSIADZ), (.480, .975, STAL), (.0, 1.0, STAL)]
 POKLADY = ((.205, .284, 1.0), (.372, .452, .999), (.545, .627, .983), (.706, .794, .922))      # okna czterech pokładów: dół, góra, szerokość
 
 
@@ -30,6 +30,7 @@ def kadlub(b, x, f, m=None, gladko=True):
 
 def wagon(detal=2):
     b = Bufor(); l = Q.wagon / 2 - .9; r = pierscien(); r2 = pierscien(.93, .965, .35)
+    if detal == 0: kadlub(b, np.array([-l - .9, l + .9]), lambda i: r); return b      # z daleka sam płaszcz: szczelin między wagonami i tak nie widać
     kadlub(b, np.array([-l, -l + 1.2, l - 1.2, l]), lambda i: r2 if i in (0, 3) else r); czola(b, l, r2)
     if detal > 0: osprzet(b, -l, l, detal)
     if detal > 1:                                                              # przejście między wagonami
@@ -55,10 +56,13 @@ def osprzet(b, x0, x1, detal):
             k = np.arange(x0 + 2.6, x1 - 1, 5.25)
             for z0, z1, g in POKLADY:
                 y = s * SZ * g; p = np.column_stack([k, 0 * k + y, 0 * k + WY * z0]); e = p.copy(); e[:, 2] = WY * z1; d = 0.0 if g > .95 else -s * SZ * .055; e[:, 1] += d / 2; p[:, 1] -= d / 2; b.prety(p, e, .42, .34, BIEL, gora=(0, 1, 0))
-    n = max(2, round((x1 - x0) / 9.4)); x = x0 + (np.arange(n) + .5) * (x1 - x0) / n; w = (x1 - x0) / n * .40      # świetliki górnego pokładu: z kanału widać przede wszystkim dach
-    if detal > 1: b.skrzynie(np.column_stack([x, 0 * x, 0 * x + WY * .986]), (2 * w + 1.0, 6.4, .55), MOSIADZ, 'z-')
-    if detal > 1: b.kw(np.array([[-1, -2.6, 0], [1, -2.6, 0], [1, 2.6, 0], [-1, 2.6, 0]])[None] * A(w, 1, 1) + np.column_stack([x, 0 * x, 0 * x + WY * .986 + .6])[:, None], CIEPLE)
-    else: b.pudlo(x0 + 1.5, x1 - 1.5, -2.4, 2.4, WY * .986, WY * .986 + .55, CIEPLE, 'z- x- x+')
+    # dach: z kanału widać przede wszystkim jego. Szklany grzbiet na całą długość z linią światła, obok niskie klimatyzatory
+    zd = WY * .990; b.pudlo(x0 + 1.5, x1 - 1.5, -1.9, 1.9, zd, zd + .45, SZYBA_P, 'z- x- x+'); b.kw([[(x0 + 2, -.35, zd + .5), (x1 - 2, -.35, zd + .5), (x1 - 2, .35, zd + .5), (x0 + 2, .35, zd + .5)]], BIALE)
+    if detal > 1:
+        n = max(2, round((x1 - x0) / 13.0)); x = x0 + (np.arange(n) + .5) * (x1 - x0) / n
+        for s in (-1, 1): b.skrzynie(np.column_stack([x, 0 * x + s * 3.5, 0 * x + WY * .972]), (5.4, 1.5, .55), BIEL, 'z-')
+        b.skrzynie(np.column_stack([x[:-1] + (x1 - x0) / n / 2, 0 * x[:-1], 0 * x[:-1] + zd]), (.5, 4.4, .75), MOSIADZ, 'z-')
+    return b
 
 
 def czlo(detal=2):
@@ -73,7 +77,7 @@ def czlo(detal=2):
     m = np.broadcast_to(barwy_przekroju(), (len(x) - 1, 2 * (len(PRZEKROJ) - 1))).copy(); n = len(PRZEKROJ) - 1; z = np.array([q[1] for q in PRZEKROJ[:-1]]); zz = np.concatenate([z, z[::-1]])
     for i in range(2, len(x) - 1):
         q = (u[i - 2] + u[min(i - 1, k)]) / 2
-        okno = (zz > .66) if q < .5 else (zz > .50); m[i] = np.where(zz > .126, np.where(zz > .815, GRANAT, BIEL), m[i])
+        okno = (zz > .66) if q < .5 else (zz > .50); m[i] = np.where(zz > .126, BIEL, m[i])
         if .16 < q < .82: m[i] = np.where(okno & (zz < 2), SZYBA_P, m[i])
         m[i] = np.where((zz > .338) & (zz < .49), GRANAT, m[i])
     kadlub(b, x, f, m); czola(b, l / 2 - .9, r2, (-1,)); c = f(len(x) - 1); P = np.column_stack([np.full(len(c), x[-1]), c]); s = P.mean(0); b.tr(np.stack([np.broadcast_to(s, P.shape), P, np.roll(P, -1, 0)], 1), BIEL)

@@ -123,8 +123,8 @@ def wyspy(b, m, h, x0, x1, detal):
 def kandelabr(b, detal=2):
     """Wysoki kandelabr hali: kanelowany trzon, trzy ramiona i kula na szczycie."""
     n = 6 if detal > 1 else 4; b.toczenie((0, 0, 0), [(1.7, 0), (1.7, 1.0), (.62, 2.4), (.40, 14.8), (.26, 19)] if detal > 1 else [(1.3, 0), (.4, 2.4), (.3, 19)], [KAMIEN_J, KAMIEN_J, MOSIADZ, MOSIADZ] if detal > 1 else MOSIADZ, n)
-    for i in range(3 if detal > 1 else 0): a = i * 2.094; c, d = np.cos(a), np.sin(a); b.lamana([(0, 0, 14.8), (c * 2.2, d * 2.2, 14.2), (c * 3.4, d * 3.4, 15.8)], .3, .3, MOSIADZ); kula(b, c * 3.4, d * 3.4, 17.0, 1.25, LAMPA, 6, 3)
-    kula(b, 0, 0, 20.6, 1.9 if detal > 1 else 2.6, LAMPA, 8 if detal > 1 else 4, 4 if detal > 1 else 2)
+    for i in range(3 if detal > 1 else 0): a = i * 2.094; c, d = np.cos(a), np.sin(a); b.lamana([(0, 0, 14.8), (c * 2.2, d * 2.2, 14.2), (c * 3.4, d * 3.4, 15.8)], .3, .3, MOSIADZ); kula(b, c * 3.4, d * 3.4, 17.0, 1.25, KLOSZ, 7, 4)
+    kula(b, 0, 0, 20.6, 1.9 if detal > 1 else 2.6, KLOSZ, 9 if detal > 1 else 4, 5 if detal > 1 else 2)
 
 
 @bufor

@@ -37,12 +37,13 @@ export function wypiek(w, cale, zasieg) {
   const traf = drzewo(cale, true), ao = new Float32Array(w.n), luna = new Float32Array(w.n), pamiec = new Map(), sk = zasieg < 60 ? 8 : 1.6, odsun = Math.min(1.2, zasieg / 120);
   const swiatlo = (px, py, pz, nx, ny, nz) => {
     const klucz = `${Math.round(px * sk)},${Math.round(py * sk)},${Math.round(pz * sk)},${Math.round(nx * 4)},${Math.round(ny * 4)},${Math.round(nz * 4)}`; let q = pamiec.get(klucz); if (q) return q;
-    const s = nz < 0 ? -1 : 1, a = -1 / (s + nz), b = nx * ny * a, t = [1 + s * nx * nx * a, s * b, -s * nx], u = [b, s + ny * ny * a, -ny]; let cien = 0, l = 0;
+    const s = nz < 0 ? -1 : 1, a = -1 / (s + nz), b = nx * ny * a, t = [1 + s * nx * nx * a, s * b, -s * nx], u = [b, s + ny * ny * a, -ny]; let cien = 0, styk = 0, l = 0;
+    // `styk` — drugi, siedem razy krótszy zasięg: cień pod gzymsem i przy filarze
     for (const [x, y, z] of KIER) {
       const tr = traf(px + nx * odsun, py + ny * odsun, pz + nz * odsun, t[0] * x + u[0] * y + nx * z, t[1] * x + u[1] * y + ny * z, t[2] * x + u[2] * y + nz * z, zasieg * 2.5); if (tr < 0) continue;
-      const c = tr * 12, kod = cale.kol[c + 3]; cien += Math.max(0, 1 - traf.d / zasieg); if (kod > SWIECI) l += lum(cale.kol[c], cale.kol[c + 1], cale.kol[c + 2]) * moc(kod);
+      const c = tr * 12, kod = cale.kol[c + 3]; cien += Math.max(0, 1 - traf.d / zasieg); styk += Math.max(0, 1 - traf.d * 7 / zasieg); if (kod > SWIECI) l += lum(cale.kol[c], cale.kol[c + 1], cale.kol[c + 2]) * moc(kod);
     }
-    q = [1 - cien / PROMIENI, l / PROMIENI]; pamiec.set(klucz, q); return q;
+    q = [(1 - cien / PROMIENI) * (1 - .45 * styk / PROMIENI), l / PROMIENI]; pamiec.set(klucz, q); return q;
   };
   for (let t = 0; t < w.n / 3; t++) {
     const P = (v, k) => w.p[t * 9 + v * 3 + k], c = [0, 1, 2].map((k) => (P(0, k) + P(1, k) + P(2, k)) / 3), bok = Math.max(...[[0, 1], [1, 2], [2, 0]].map(([a, b]) => Math.hypot(P(a, 0) - P(b, 0), P(a, 1) - P(b, 1), P(a, 2) - P(b, 2)))), f = Math.min(.3, .03 + 1.2 / Math.max(bok, .1));

@@ -3,7 +3,7 @@
 // w siatkach `tablice` (UV: metry w stronę czytania i 0…1 w górę, czerwień: wysokość pola / 256 m).
 // Wskazówki zegarów liczy piksel z trzech kątów, więc godzina na wieży, na tablicy i odjazd składu wynikają z jednego czasu gry.
 import * as THREE from 'three/webgpu';
-import { Discard, Fn, If, abs, attribute, clamp, cos, float, floor, fwidth, length, max, min, mix, mod, normalize, positionGeometry, select, sin, step, texture, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { Discard, Fn, If, abs, attribute, clamp, cos, float, floor, fwidth, length, max, min, mix, mod, normalize, positionGeometry, select, sin, step, texture, varyingProperty, vec2, vec3, vec4, atan, fract } from 'three/tsl';
 import { WYMIARY_DWORCA as W } from '../../game/dworzec21/miejsca21.js';
 import { JAZDA, celKursu, fazaToru, godzina21, odjazdy21, wskazowki21 } from '../../game/dworzec21/jazda21.js';
 import { createCanvas2D } from '../canvas2d.js';
@@ -98,7 +98,10 @@ export function materialZegarow({ U, slonce, katy }) {
     const p = vU.xy, px = max(fwidth(p.x), fwidth(p.y)).toVar();
     // wskazówka: listwa zwężona ku końcowi, z przeciwwagą; grubość nie schodzi poniżej piksela, za to słabnie jej krycie
     const reka = (kat, dl, gr, tyl) => { const s = sin(kat), c = cos(kat), w = p.x.mul(s).add(p.y.mul(c)).toVar(), q = abs(p.x.mul(c).sub(p.y.mul(s))).toVar(), g = mix(float(gr), gr * .42, clamp(w.div(dl), 0, 1)).toVar(), gg = max(g, px.mul(.5)).toVar(); return smoothstep(gg.add(px.mul(.5)), gg.sub(px.mul(.5)), q).mul(smoothstep(float(-tyl).sub(px), float(-tyl).add(px), w)).mul(smoothstep(float(dl).add(px), float(dl).sub(px), w)).mul(min(g.div(gg), 1)); };
-    const ciemne = max(max(reka(katy.x, .50, .052, .12), reka(katy.y, .80, .034, .14)), smoothstep(px.add(.075), float(.075).sub(px), length(p))).toVar(), sek = max(reka(katy.z, .86, .011, .22), smoothstep(px.add(.036), float(.036).sub(px), length(p))).toVar(), a = max(ciemne, sek).toVar();
+    // kreski: dwanaście grubych i sześćdziesiąt drobnych, które znikają, gdy schodzą poniżej piksela
+    const ro = length(p).toVar(), fi = atan(p.x, p.y).toVar(), wPasie = (a, b) => smoothstep(float(a).sub(px), float(a).add(px), ro).mul(smoothstep(float(b).add(px), float(b).sub(px), ro)), bok = (n) => abs(fract(fi.mul(n / 6.2831853).add(.5)).sub(.5)).mul(6.2831853 / n).mul(ro);
+    const kw = step(bok(4), .12), gr = mix(float(.026), .040, kw), godziny = max(smoothstep(gr.add(px.mul(.6)), gr.sub(px.mul(.6)), bok(12)).mul(wPasie(mix(float(.76), .68, kw), .93)), smoothstep(px.mul(.6).add(.008), float(.008).sub(px.mul(.6)), bok(60)).mul(wPasie(.88, .93)).mul(smoothstep(.02, .006, px))).toVar();
+    const ciemne = max(max(max(reka(katy.x, .52, .078, .14), reka(katy.y, .80, .052, .16)), smoothstep(px.add(.095), float(.095).sub(px), length(p))), godziny).toVar(), sek = max(reka(katy.z, .86, .011, .22), smoothstep(px.add(.036), float(.036).sub(px), length(p))).toVar(), a = max(ciemne, sek).toVar();
     Discard(a.lessThan(.06)); const N = normalize(vN), E = vec3(swiatloPortu(N, vec3(slonce), float(.8), float(.5), true)).add(vec3(...LUNA).mul(.35)).add(.02);
     return vec4(mix(vec3(.010, .016, .036), vec3(.55, .055, .02), sek.div(max(a, .01)).mul(step(ciemne, .999))).mul(E), a);
   })();
