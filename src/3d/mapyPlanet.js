@@ -47,7 +47,7 @@ export function stopien(szerokosc) {
 }
 
 /** F2, wybór użytkownika czeka: po jego decyzji zostaje jedna droga, a wpis i druga znikają. */
-export const PRZELACZNIK_MAP = {
+const PRZELACZNIK_MAP = {
   id: 'mapyPlanet', nazwa: 'Mapy planet na karcie graficznej', krotko: 'mapy',
   opis: 'Skompresowane mapy barwy, nocy, chmur i wody zajmują cztery razy mniej: planeta z bliska 0,34 GB zamiast 0,85. Porównaj Ziemię i Marsa tuż nad gruntem, tam mapa jest rozciągnięta najbardziej.',
   opcje: [{ wartosc: 'pelne', etykieta: 'Pełne (dziś)' }, { wartosc: 'bc7', etykieta: 'Skompresowane' }], domyslna: 'pelne', tryb: 'przeladuj'
@@ -380,4 +380,9 @@ export function krokMapPlanet() {
 /** Mapy przed pierwszą klatką: oko w miejscu kamery startu, kąt widzenia kamery gry (50°). */
 export function startMapPlanet(x, y) {
   mapyPlanet.startPrzy(x, y, 0, Core3D.composerTarget.height / (2 * Math.tan(25 * Math.PI / 180)));
+}
+
+/** Wybór z panelu F2 (`PRZELACZNIK_MAP`), zanim powstanie pierwsza mapa. */
+export function wybierzMapyPlanet(przelaczniki) {
+  mapyPlanet.kompresja = przelaczniki.dodaj(PRZELACZNIK_MAP) === 'bc7';
 }
