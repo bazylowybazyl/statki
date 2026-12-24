@@ -5,6 +5,8 @@ import { PLAN_TN } from '../../game/ringStocznia/dzielnice21.js';
 import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { prowadzTor, wygasTor } from '../tor/kadrToru.js';
 import { kadrZapadliska } from '../miastoB/kadr.js';
+import { prowadzDok } from '../dok/stanDoku.js';
+import { dworzecZKanalu } from '../dworzec/stanDworca.js';
 
 export const KADR_RINGU = {
   id: 'kadrRingu', nazwa: 'Kamera w ringu', krotko: 'kamera ringu', tryb: 'naZywo', domyslna: 'auto',
@@ -20,7 +22,7 @@ export const KADR_RINGU = {
 const LOT = new Set(['STACJA', 'BRAMA', 'WLOTNOC', 'SLUZA', 'TUNEL', 'KANAL', 'MAGISTRALA', 'NOC', 'CIEN',
   'C01', 'C02', 'C03', 'R01', 'D01', 'H02', 'M03', 'P04', 'PALMA', 'LAGUNA']);
 export function prowadzonePodejscie(r, id) {
-  return r && r.tryb !== 'ujecia' && LOT.has(id);
+  return r && r.tryb !== 'ujecia' && (LOT.has(id) || dworzecZKanalu(id));
 }
 
 export function utworzKadrRingu(u, tryb = 'auto') {
@@ -31,7 +33,9 @@ export function utworzKadrRingu(u, tryb = 'auto') {
     sciana: 0, normalna: 0, bok: 0, polowa: 0,
     w: 0, axis: 0, az: 0, kat: 40, nad: 0, log: 0, logH: 0, start: null, podglad: false,
     // Przejazd torem szybkiego ruchu (`src/gra/tor/kadrToru.js`): stan prowadzenia i pochylenie ramienia razem z torem [°].
-    tor: u.kadrToru ?? null, pochyl: 0
+    tor: u.kadrToru ?? null, pochyl: 0,
+    // Dok okrętu w R01 (`src/gra/dok/stanDoku.js`): kadr przy okręcie w uchwytach.
+    obsluga: u.kadrDoku ?? null
   };
 }
 
@@ -51,6 +55,7 @@ const ZA_RUFA = 3300;
 export function rozpoznajRing(r, x, y, z, kurs) {
   r.sila = r.ciasno = r.skret = r.sciana = 0;
   if (r.tor && prowadzTor(r, x, y, z, kurs)) return;
+  if (prowadzDok(r)) return;
   if (r.tryb === 'ujecia' || z > 2700) return;
   const u = r.u, dx = x - u.srodekRingu.x, dy = y - u.srodekRingu.y, B = u.droga.orbita?.miastoB;
   if (B && kadrZapadliska(r, B.uklad, dx, dy, z, kurs)) return;

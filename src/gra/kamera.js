@@ -218,7 +218,7 @@ export function krokKamery(k, we) {
     if (!r.start && !k.bitwa.blokada && we.R) rozpoznajRing(r, x, y, we.poza[2], yawZMacierzy(we.R));
     else r.sila = 0;
     if (r.sila || r.w || r.az) stepCameraRigRing(r, dt, k.zoom, k.viewH, T.fov, T.tiltDeg, k.bitwa, !!start && !r.start);
-    if (r.pochyl && !(r.sila && r.tor?.prowadzi)) r.pochyl = Math.abs(r.pochyl) < 1e-3 ? 0 : r.pochyl * Math.exp(-dt * 5);
+    if (r.pochyl && !(r.sila && (r.tor?.prowadzi || r.obsluga?.waga))) r.pochyl = Math.abs(r.pochyl) < 1e-3 ? 0 : r.pochyl * Math.exp(-dt * 5);
   }
   // wyprzedzenie lotu z rigu gry: prędkość w osiach ekranu pozy zablokowanej (północ w górę: y gry w dół = −vy fizyki);
   // kadr bitwy: przesunięcie środka kadru (`biasX / Y` px — po sprężynie riga, rig pilnuje kadru okrętu), wyprzedzenie

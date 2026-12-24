@@ -16,6 +16,8 @@ import { readFileSync } from 'node:fs';
 import { KAMERA_TORU, kadrStartuToru, utworzKadrToru } from '../src/gra/tor/kadrToru.js';
 import { kadlubOkretu, wybierzPlatforme } from '../src/gra/tor/platforma.js';
 import { CELE_KOLEI, opisKolei, statkow } from '../src/gra/tor/opisKolei.js';
+import { utworzZnak } from '../src/gra/tor/rozjazd.js';
+import { ZAPAS_STREFY, pilnujStrefy, utworzStrefyToru } from '../src/gra/tor/strefyToru.js';
 import { MODELE_SZKIELETU } from '../src/okrety-szkielet/modele.js';
 import { NAZWY_ODCINKOW, PODEJSCIE_STACJI, PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI, PRZELACZNIK_TORU, REPUTACJA_PROBY, klientKolei, PRZESLO_STARTU, nazwaOdcinka, opisJazdy, otworzPrzerwe, torWlaczony, zPodejsciemToru, zblizenieDoku } from '../src/gra/tor/stanToru.js';
 
@@ -99,6 +101,18 @@ test('napisy: odcinek, prędkość i czas do miasta; poza platformą pusto', () 
   assert.deepEqual([158, 159.99, 162, 163].map((n) => nazwaOdcinka(T, n * K)), ['WYRZUTNIA', 'BRAMA', 'BRAMA', 'PRZEDMIEŚCIE']);
   opisJazdy({ stan: 'jedzie', trzyma: true, s: 450 * K, v: 30000, zostalo: 38 }, T, wy);
   assert.match(wy.stan, /PAS FABRYCZNY.*30,0 km\/s.*0:38/); assert.match(wy.klawisze, /^S /);
+});
+
+test('miejsca napisów toru: prostokąt idzie za elementem, schowany nic nie zajmuje; tablica znika z układu strony, gdy jej nie widać', () => {
+  const S = utworzStrefyToru(), el = { r: { left: 600, top: 130, right: 1300, bottom: 240, width: 700, height: 110 }, getBoundingClientRect() { return this.r; } }, bylo = [globalThis.ResizeObserver, globalThis.addEventListener];
+  assert.equal(S.length, 2); assert.ok(S.every((o) => o.cicha && o.x1 === 0));
+  let zmiana = null; const okno = [];
+  globalThis.ResizeObserver = class { constructor(f) { zmiana = f; } observe(e) { assert.equal(e, el); } }; globalThis.addEventListener = (typ, f) => okno.push([typ, f]);
+  try { pilnujStrefy(S[1], el); } finally { [globalThis.ResizeObserver, globalThis.addEventListener] = bylo; }
+  zmiana(); assert.deepEqual(S[1], { x0: 600 - ZAPAS_STREFY, y0: 130 - ZAPAS_STREFY, x1: 1300 + ZAPAS_STREFY, y1: 240 + ZAPAS_STREFY, cicha: true });
+  assert.equal(okno[0][0], 'resize'); el.r = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; okno[0][1](); assert.deepEqual(S[1], { x0: 0, y0: 0, x1: 0, y1: 0, cicha: true });
+  const czesc = () => ({ style: {}, classList: { toggle() {} }, textContent: '', querySelector: () => czesc(), appendChild() {} }), znak = utworzZnak({ createElement: czesc, body: czesc() });
+  znak.pokaz({ widac: .4, zjazd: false, sekundy: 6, uwaga: 'E  zjazd do miasta' }); assert.equal(znak.el.hidden, false); znak.pokaz({ widac: 0, zjazd: false, sekundy: 0, uwaga: '' }); assert.equal(znak.el.hidden, true);
 });
 
 const OPIS = JSON.parse(readFileSync(new URL('../assets/terra-nova/tor21/tor21.json', import.meta.url)));

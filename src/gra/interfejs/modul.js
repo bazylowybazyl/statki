@@ -134,6 +134,8 @@ export const modulInterfejsu = {
     };
     // panel przełączników (lewy dolny róg) powstaje w starcie swojego modułu, PO interfejsie: elementy szukane w klatce
     // (~10 Hz, `krokCial`) do znalezienia, potem `ResizeObserver` (otwarcie / zamknięcie panelu zmienia jego rozmiar)
+    // napis przejazdu i tablica rozjazdu toru (obiekty trwałe modułu toru, który startuje wcześniej)
+    I.strefy.length = 9; if (ctx.tor?.strefy) I.strefy.push(...ctx.tor.strefy);
     I.szukajPrzel = () => {
       const przycisk = document.getElementById('przelaczniki-przycisk'), panel = document.getElementById('przelaczniki-panel');
       if (!przycisk || !panel) return;
@@ -382,7 +384,7 @@ export const modulInterfejsu = {
       /** Encja na namiarze (obiekt trwały) albo null — kadr bitwy (`src/gra/kadr/modul.js`), co klatkę, bez alokacji. */
       celNamiaru: () => I.namiar?.cel || null,
       /** Strefy UI (px CSS, obiekty trwałe: [0] panel napędu, [1] karta celu, [2] skan, [3] kokpit, [4]/[5] przełączniki,
-       * [6]/[7] floty, [8] hologram okrętu)
+       * [6]/[7] floty, [8] hologram okrętu, [9]/[10] napis przejazdu i tablica rozjazdu toru — tylko z torem)
        * albo null bez widocznego kokpitu — kadr bitwy nie kładzie w nie celów. */
       strefyUi: () => (I.gotowy && !I.wylaczony && I.kokpit?.host && !I.kokpit.host.hidden ? I.strefy : null),
       /** Id okrętu świata pod namiarem T / Tab (−1 — brak): moduł walki stawia go pierwszym na liście celów automatu. */
@@ -477,7 +479,7 @@ function krokCial(ctx, t, naped) {
 function klatkaHologramu(ctx, t) {
   const we = I.weHolo;
   we.fiz = ctx.fiz; we.dt = t.dtGry || 0; we.dtK = t.dtK || 0; we.W = ctx.okno.W; we.H = ctx.okno.H;
-  we.widac = !document.body.classList.contains('bez-hud');
+  we.widac = !document.body.classList.contains('bez-hud') && !document.body.classList.contains('w-doku');
   try { I.holo.klatka(we); } catch (e) { I.holo.zgas(e?.stack || String(e)); }
 }
 

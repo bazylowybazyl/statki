@@ -57,7 +57,7 @@ export function podlaczRadar3D(ctx, kp, sw, env) {
     klatka(t) {
       if (cele.size) encjeCelow();
       // H chowa interfejs: radar stoi, po powrocie rysuje od razu
-      if (document.body.classList.contains('bez-hud')) { ukryty = true; return; }
+      if (document.body.classList.contains('bez-hud') || document.body.classList.contains('w-doku')) { ukryty = true; return; }
       if (ukryty) { ukryty = false; widok.odswiez(); }
       if (t.teraz - tTeren > TEREN_MS) {
         tTeren = t.teraz;

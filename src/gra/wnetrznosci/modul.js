@@ -9,7 +9,7 @@
 import { ObrazWnetrznosci, OBRAZ_WNETRZNOSCI } from './obraz.js';
 import { PRZELACZNIK_BARWY_REAKTORA, PRZELACZNIK_PROMIENI_WYBUCHU, PRZELACZNIK_WYBUCHU_REAKTORA } from './wybuchReaktora.js';
 import { wnetrznosciModelu, rodzajStanowiska, WNETRZNOSCI } from '../../okrety-szkielet/wnetrznosci/wnetrznosci.js';
-import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
+import { wiezeNaOkrecie } from '../../okrety-szkielet/walka/gniazda.js';
 import { bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 
@@ -116,7 +116,7 @@ export const modulWnetrznosci = {
       wieze: (id) => {
         const ok = ctx.fiz.okrety.find((q) => q.id === id);
         if (!ok) return null;
-        return wiezeModelu(ok.d).map((w, i) => ({ i, bron: w.bron, lokalny: [...w.p], gora: w.gora, rodzaj: rodzajStanowiska(bronOkretu(w.bron)), zyje: ok.walka ? !!ok.walka.zyje[i] : true }));
+        return wiezeNaOkrecie(ok).map((w, i) => ({ i, bron: w.bron, lokalny: [...w.p], gora: w.gora, rodzaj: rodzajStanowiska(bronOkretu(w.bron)), zyje: ok.walka ? !!ok.walka.zyje[i] : true }));
       },
       /** Narzędzia: rdzeń okrętu `id` w zero (worker) — śmierć od rdzenia w najbliższym kroku. → Promise bool. */
       zniszczRdzen: (id) => ctx.F.zdalna.rozkaz('zniszczRdzen', id),

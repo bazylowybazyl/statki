@@ -14,6 +14,7 @@ import { kuleFizyki, pasFizyki, polePasa, celePodrozy, odlegloscCelu, tekstOdleg
 import { SCIAGA_NAPEDU } from './akcje.js';
 import { ObrazSkoku, KADR_SKOKU } from './obrazSkoku.js';
 import { utworzDzwiekNapedu } from './dzwiekNapedu.js';
+import { mapyPlanet } from '../../3d/mapyPlanet.js';
 
 const ETAPY = {
   obrot: 'obrót na kurs', ladowanie: 'ładowanie skoku', skok: 'SKOK', rampa: 'wyjście ze skoku', slizg: 'ślizg z pędem',
@@ -163,6 +164,17 @@ export const modulNapedu = {
     const st = this.stan();
     this.obraz?.poKamerze(st, t);
     this.dzwiek?.(st, t.cam);
+    this._zapowiedzMap(st?.podroz?.cel?.id ?? null);
+  },
+
+  /** Pełne mapy planety docelowej wczytują się od TRAVEL TO. Cel „start” to miejsce przy planecie, więc liczy się ona. */
+  _zapowiedzMap(id) {
+    if (id === this._zapowiedziany) return;
+    this._zapowiedziany = id;
+    const c = this.cele.find((q) => q.id === id), p = c && this._celRdzenia(c);
+    let cialo = id;
+    if (p && Number.isFinite(p.x)) cialo = this.kule.find((k) => { const dx = k.x - p.x, dy = k.y - p.y; return dx * dx + dy * dy < 9 * k.R * k.R; })?.id ?? null;
+    mapyPlanet.zapowiedz(cialo, id !== null);
   },
 
   poRenderze(ctx, t) {
