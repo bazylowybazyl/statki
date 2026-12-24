@@ -118,6 +118,22 @@ test('wymiana broni: stara schodzi z gniazda, nowa strzela, a zapis przeżywa re
   sc.ustawWyposazenie({ 'czesc__gniazdo-001': 'mars_valkyrie', nieMa: 'railgun_mk2' }); sc.reset(); sc.krok(); assert.deepEqual(spisUzbrojenia(sc.gracz), {}, 'wpis, który nie pasuje, jest pomijany');
 });
 
+test('trafienie w czasie naprawy nie rozcina okrętu, a dok przerwany w połowie wymiany oddaje broń na gniazda', BEZ, async () => {
+  const S = await wPorcie('atlas', { lustro: true }), { sc, g, t } = S, W = sc.wnetrznosci, ob = g.d.obrys, L = ob.x1 - ob.x0, n = g.sz.n;
+  S.rozkaz('uszkodz'); S.krok(240); await S.wDoku(); assert.ok(S.rozkaz('napraw', 'uklady').ok); S.krok(120);
+  for (const y of [-.6, -.3, 0, .3, .6]) W._impuls(g, W.stan(g), ob.x1 - .16 * L, y * ob.y1, 0, .05 * L, 40000, .055 * L, 45, 160, 60);
+  S.do(() => { assert.equal(g.model.bodies.length, 1); assert.equal(g.model.bodies[0].nodeStore.count, n); return !t.naprawa; }, 130);
+  assert.equal(g.model.bodies[0].noSplit, false); const P0 = g.model.P0, X = g.X; let krzywe = 0;
+  for (let k = 0; k < n; k++) if (g.model.indeksCiala(k) === 0 && dl(X[k * 3] - P0[k * 3], X[k * 3 + 1] - P0[k * 3 + 1], X[k * 3 + 2] - P0[k * 3 + 2]) > 20) krzywe++;
+  assert.equal(krzywe, 0, 'naprawa pisze we własne węzły');
+  S.krok(60);      // odcięte kawałki schodzą z okrętu dopiero po pracy
+  // narzędzie przestawia okręt, gdy jedna broń wisi, a druga jest już na barce
+  const G = grupyBroni(g).find((q) => q.nazwa === 'Działa'), gn = G.gniazda.filter((i) => g.walka.zyje[i]).slice(0, 3), stare = gn.map((i) => g.walka.def[i].bron), nowa = G.bronie.find((b) => !stare.includes(b.id)).id;
+  assert.ok(S.rozkaz('bron', { gniazda: gn, bron: nowa }).ok); S.do(() => t.bron.wToku.some((q) => q.etap === 2), 40);
+  assert.deepEqual(Object.values(spisUzbrojenia(g)), [], 'zapis w połowie pracy trzyma starą broń'); S.ustaw(26000, 0, 0, 0); S.krok(3); assert.equal(t.faza, null);
+  for (const ok of [g, S.lustro.gracz]) { assert.deepEqual(gn.map((i) => ok.walka.def[i].bron), stare); assert.ok(gn.every((i) => !ok.walka.def[i].puste && ok.walka.zyje[i] === 1), 'żadne gniazdo nie zostaje puste'); }
+});
+
 test('magazyn broni i barka: każda wieża ma pierścień, łoża się nie stykają, a droga między gniazdem a łożem jest ciągła i omija kadłub', BEZ, async () => {
   for (const L of Object.values(MAGAZYN)) for (const id of L) { const B = bronOkretu(id); assert.ok(B, id); if (B.rodzina) assert.ok(RODZINY_WIEZ[B.rodzina] && PIERSCIEN[B.rodzina] > 0, id); }
   for (const [n, r] of [[2, 26], [9, 16], [13, 16], [24, 3], [25, 11]]) {

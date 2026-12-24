@@ -38,7 +38,7 @@ export function utworzDok(miejsca) {
   return { miejsca, m: null, faza: null, uchwyt: 0, trzyma: false, okret: null, zgaszony: false, strona: 1, blisko: null, gdzie: { d: 0, b: 0, z: 0 }, odlot: false,
     p: null, bylo: null, cel: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 },
     wyj: { kinematyka: true, duch: true, stery: null, tor: true, lot: false, vx: 0, vy: 0, vz: 0, omega: 0, wx: 0, wy: 0, kat: 0, dysze: { pion: 0, bok: 0, obrot: 0 } },
-    naprawa: null, plan: null, podpis: NaN, bron: null, bronKoniec: null, paliwo: null };
+    naprawa: null, plan: null, podpis: NaN, bron: null, bronKoniec: null, oddane: null, paliwo: null };
 }
 
 /** Początek modelu okrętu w świecie. */
@@ -162,6 +162,7 @@ export function zdejmijDok(sc) {
   if (!t?.faza) return;
   if (t.naprawa && !t.naprawa.gotowa) t.naprawa.porzuc();
   t.naprawa = null;
+  if (t.bron && t.okret === sc.gracz && !sc.gracz.zniszczony) { const z = t.bron.porzuc(); if (z.length) t.oddane = z; }
   zwolnij(sc, t);
 }
 
@@ -215,6 +216,7 @@ function zapowiedz(sc, t, g) {
  */
 export function krokDoku(sc, dt) {
   const t = sc.dok, g = sc.gracz;
+  t.oddane = null;
   if (!t.faza) { rozpoznaj(t, g); return null; }
   if (g !== t.okret || g.zniszczony || g.model.bodies[0].dead || (t.poza && przestawiony(t, g))) { zdejmijDok(sc); return null; }
   if (!t.poza) { resetLotu(sc.planeta21); wyrownajKadlub(sc.lot); sc.lot.obrotZ = 0; }

@@ -267,6 +267,8 @@ export class NaprawaOkretu {
     this.loty = new Map();
     this.X0 = Float64Array.from(ok.X); for (let i = 0; i < this.X0.length; i++) if (this.X0[i] !== this.X0[i]) this.X0[i] = ok.model.P0[i];
     ok.stan.wNaprawie = true;
+    // Trafienie w czasie pracy nie może rozciąć ciała: rozpad zagęszcza magazyny, a naprawa trafiałaby w cudze węzły. Kadłub i tak trzymają uchwyty, a co jest odcięte, silnik sprawdzi w `koniec`.
+    ok.model.bodies[0].noSplit = true;
   }
   get postep() { return this.gotowa ? 1 : Math.min(.999, this.H.t / this.razem); }
   get zostalo() { return this.gotowa ? 0 : Math.max(0, this.razem - this.H.t); }
@@ -274,7 +276,7 @@ export class NaprawaOkretu {
   przerwij() { if (!this.gotowa) { this.H.konczy = this.przerwana = true; } }
 
   /** Okręt zniknął z doku w połowie pracy: części w drodze zostają zwykłymi płytami w locie. */
-  porzuc() { const st = this.ok.stan; for (const o of this.loty.keys()) st.montaz[o] = 0; this.loty.clear(); this.przerwana = true; this.koniec(); }
+  porzuc() { if (this.sc.gracz !== this.ok) { this.gotowa = true; return; } const st = this.ok.stan; for (const o of this.loty.keys()) st.montaz[o] = 0; this.loty.clear(); this.przerwana = true; this.koniec(); }
 
   krok(dt) {
     this.zd.length = 0; this.ozyly = this.zmiany = false; this.dt = dt;
@@ -288,7 +290,7 @@ export class NaprawaOkretu {
     const { ok, sc } = this, st = ok.stan, w = ok.wn;
     st.wNaprawie = false;
     zakoncz(ok);
-    const b = ok.model.bodies[0];
+    const b = ok.model.bodies[0]; b.noSplit = false;
     // Naprawa samych układów albo przerwana może zostawić kawałek bez połączenia z kadłubem: silnik sprawdzi to jak po każdym zerwaniu.
     if (b.liveBeams < b.beamStore.count && !ok.model.D.splitQueue.includes(b)) ok.model.D.splitQueue.push(b);
     else if (b.liveBeams === b.beamStore.count) ok.hpBelek?.fill(NaN);

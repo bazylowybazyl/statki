@@ -70,10 +70,10 @@ export function nalozUzbrojenie(ok, spis) {
   const F = fabryczne(ok);
   for (let i = 0; i < F.length; i++) { const id = spis?.[F[i].nazwa]; if (id && id !== F[i].bron && pasuje(F[i], id)) ustawBron(ok, i, id); }
 }
-/** Różnice od wyposażenia fabrycznego, do zapisu. */
+/** Różnice od wyposażenia fabrycznego, do zapisu. Gniazdo, z którego broń właśnie zeszła, liczy się ze starą. */
 export function spisUzbrojenia(ok) {
   const F = fabryczne(ok), D = ok.walka?.def ?? F, w = {};
-  for (let i = 0; i < F.length; i++) if (!D[i].puste && D[i].bron !== F[i].bron) w[F[i].nazwa] = D[i].bron;
+  for (let i = 0; i < F.length; i++) if (D[i].bron !== F[i].bron) w[F[i].nazwa] = D[i].bron;
   return w;
 }
 /** Broń dostępna na gnieździe: ta sama grupa co fabryczna; tuby torped i kasety Hydry zostają przy swoim. */
@@ -217,11 +217,14 @@ export class WymianaBroni {
         q.t -= E[q.etap][1]; q.etap++;
         if (q.etap === 1) this.zmien(q.i, null);
         if (q.etap === 3) { this.loza.splice(this.loza.findIndex((l) => l[0] === q.bierze), 1); this.loza.push([q.odklada, q.i, q.stara]); }
-        if (q.etap === E.length) { this.zmien(q.i, this.id); this.ok.walka.zyje[q.i] = zywe(this.ok, this.ok.walka, q.i) ? 1 : 0; this.gotowe++; this.wToku.splice(j, 1); break; }
+        if (q.etap === E.length) { this.osadz(q.i, this.id); this.gotowe++; this.wToku.splice(j, 1); break; }
       }
     }
     return false;
   }
+  osadz(i, id) { this.zmien(i, id); this.ok.walka.zyje[i] = zywe(this.ok, this.ok.walka, i) ? 1 : 0; }
+  /** Dok znika w połowie pracy: broń z powietrza wraca na gniazda, żeby żadne nie zostało puste. → zmiany dla lustra */
+  porzuc() { this.zmiany = []; for (const q of this.wToku) if (q.etap > 0) this.osadz(q.i, q.etap < 3 ? q.stara : this.id); this.wToku.length = 0; return this.zmiany; }
   zmien(i, id) { ustawBron(this.ok, i, id); this.zmiany.push([i, id]); }
   /** Dla migawki: gniazda w pracy [numer, etap, u, broń w drodze, łoże], barka z łożami [łoże, gniazdo, broń], ile zostało i ile jeszcze to potrwa. */
   stan() {
