@@ -164,6 +164,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na zawiniętym tarasie, ruch, montaż części |
 | `tor-ringu` | Tor szybkiego ruchu na ringu TN |
 | `dok-okretu` | Dok okrętu R01: naprawa, broń, paliwo |
+| `dworzec-ringu` | Dworce ringu TN: pociągi z rozkładu, ludzie, dworzec miejski |
 | `propaganda` | Ekrany i hologramy propagandy na ringu TN |
 | `dzielnice-ringu` | Dzielnice ringu Ziemi (prototypy, demo, niewpięte): wspólny zestaw i strona dema z wtyczkami, huta ze składami rudy, kontrakt wtyczki (układ, bryły, ruch), zatoki ciężarówek, przystanki kolei i połączenie z zewnątrz |
 | `huta` | Huta na ringu Ziemi (demo, niewpięta): fizyczna ruda, wytop, formowanie i walcowanie, czysta stal, dzielenie (arkusze, chwytaki, kasety), zwijanie (kręgi), kompleks z jednym kotłem (`dema/huta.html?bateria=0`) |

@@ -5,6 +5,7 @@ import { PLAN_TN } from '../../game/ringStocznia/dzielnice21.js';
 import { wPrzerwie21 } from '../../game/tor21/przerwa21.js';
 import { prowadzTor, wygasTor } from '../tor/kadrToru.js';
 import { prowadzDok } from '../dok/stanDoku.js';
+import { dworzecZKanalu } from '../dworzec/stanDworca.js';
 
 export const KADR_RINGU = {
   id: 'kadrRingu', nazwa: 'Kamera w ringu', krotko: 'kamera ringu', tryb: 'naZywo', domyslna: 'auto',
@@ -20,7 +21,7 @@ export const KADR_RINGU = {
 const LOT = new Set(['STACJA', 'BRAMA', 'WLOTNOC', 'SLUZA', 'TUNEL', 'KANAL', 'MAGISTRALA', 'NOC', 'CIEN',
   'C01', 'C02', 'C03', 'R01', 'D01', 'H02', 'M03', 'P04']);
 export function prowadzonePodejscie(r, id) {
-  return r && r.tryb !== 'ujecia' && LOT.has(id);
+  return r && r.tryb !== 'ujecia' && (LOT.has(id) || dworzecZKanalu(id));
 }
 
 export function utworzKadrRingu(u, tryb = 'auto') {
