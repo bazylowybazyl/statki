@@ -23,6 +23,7 @@ import { rozkazZasilania } from './naped/zasilanie.js';
 import { blokadaDoku, blokadaZasilaniaDoku, rozkazDoku } from './dok/dok.js';
 import { brakPaliwa } from './dok/paliwo.js';
 import { ustawPierscienie } from './pierscienie/stan.js';
+import { ustawMiastoSceny } from '../game/miastoB/lot.js';
 
 let sc = null;
 const znane = { wolne: new Map(), stan: new Map() };
@@ -42,6 +43,8 @@ const ROZKAZY = {
   planeta21: (k, pole) => { sc.planeta21 = k ? strefaPlanety(k, pole) : null; return true; },
   // pierścienie planet (obiekty `pierscienieSwiata` w układzie fizyki); pusta lista — brak. Lustro robi to samo w `okrety.js`
   pierscienie: (lista) => ustawPierscienie(sc, lista),
+  // miasto rozrywki na ringu (`src/game/miastoB/lot.js`): dane układu albo null
+  miastoB: (dane) => ustawMiastoSceny(sc, dane),
   steryPlanety: co => !sc.gracz?.zniszczony && rozkazLotu(sc.planeta21, co, sc.lot),
   reset: (o) => { sc.reset(o || {}); return true; },
   // świat okrętów w biegu (`swiat/swiatOkretow.js`) — lustro strony wykonuje to samo z tymi samymi argumentami

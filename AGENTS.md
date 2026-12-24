@@ -163,6 +163,7 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `stocznia-ringu` | Port przy ringu z drogą w środku i stocznią (prototyp, demo, niewpięty): rzędy doków, droga, hala K-7 jako wjazd, suchy dok floty, doki refitu |
 | `ring-terra-nova-21` | Ring Terra Novy (nowa gra): podejścia F2, bramy G, miasto na zawiniętym tarasie, ruch, montaż części |
 | `tor-ringu` | Tor szybkiego ruchu na ringu TN |
+| `miasto-rozrywki` | Miasto rozrywki Palma Nova na ringu: układ, wycięcia w ringu, części obrazu, lot nad wodą |
 | `dok-okretu` | Dok okrętu R01: naprawa, broń, paliwo |
 | `dworzec-ringu` | Dworce ringu TN: pociągi z rozkładu, ludzie, dworzec miejski |
 | `propaganda` | Ekrany i hologramy propagandy na ringu TN |
@@ -233,5 +234,5 @@ Obowiązują w każdym obszarze — tu najczęściej psuje się grę „obok”.
 | `oswietlenie-kadlubow` | Oświetlenie kadłubów v2 |
 | `swiatla-nawigacyjne` | Światła nawigacyjne: sześć lamp na każdym kadłubie, „blink blink” czerwono-zielone, oświetlanie tylko w błysku, style (żółte ostrzegawcze), migracja zapisu edytora |
 | `wejscie` | Warstwa wejścia, pad, skróty klawiszowe |
-| `dzwiek` | Dźwięk: scena `?scena=dzwieki` (Atlas, piraci, panel wyboru wariantów), warstwa dźwięku gry `src/audio/` (w scenie; wyrównanie poziomów, limit głosów, pętle bez szwu), dźwięki hali K-7 w zwykłej grze (reżyser `k7HallSound.js`: pozy obsługi, zawory, spiker z szyną megafonu), synteza silnika MAIN i CIWS, dźwięki robocze z generatora AI (efekty i mowa) |
+| `dzwiek` | Dźwięk: scena `?scena=dzwieki`, warstwa dźwięku gry `src/audio/`, dźwięki hali K-7 (reżyser `k7HallSound.js`, spiker), synteza silnika MAIN i CIWS, dźwięki robocze z generatora AI |
 | `electron-wydanie` | Electron, paczka i wydanie |

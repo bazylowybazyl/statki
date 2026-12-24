@@ -38,6 +38,7 @@ import { PRZELACZNIK_PLANETY, dodajPlanete } from './planeta21/modul.js';
 import { PLANETY_LOTU, tylkoDuzyUklad, ukladZLotem, ustawWyglad } from './planeta21/planetyLotu.js';
 import { PRZELACZNIK_UKLADU, zbudujDuzyUklad } from './duzyUklad.js';
 import { PRZELACZNIK_TORU, torWlaczony } from './tor/stanToru.js';
+import { PRZELACZNIK_MIASTA } from './miastoB/stanMiasta.js';
 import { STARTY_PRZESTRZENI } from './pierscienie/starty.js';
 
 /** Odstęp startu od zewnętrznej krawędzi ringu Ziemi [j.] (po stronie Słońca; rząd kukieł dalej od ringu). */
@@ -117,6 +118,7 @@ async function main() {
   const orbity = przelaczniki.dodaj(PRZELACZNIK_SKALI_UKLADU);
   const tryb21 = przelaczniki.dodaj(PRZELACZNIK_PLANETY);
   przelaczniki.dodaj(PRZELACZNIK_TORU);     // przed światem: ring powstaje od razu z przerwą na tor
+  przelaczniki.dodaj(PRZELACZNIK_MIASTA);   // tak samo: ujście Zapadliska i granica z dawnym miastem
   const seed = ziarnoZAdresu(location.search);
   // Z torem gra zaczyna się na jego platformie, więc start nad inną planetą, zapamiętany w „Lot planetarny”, czeka na wyłączenie toru.
   const uklad = duzyUklad || tylkoDuzyUklad(tryb21) ? zbudujDuzyUklad(seed, torWlaczony(przelaczniki) ? 'wyl' : tryb21) : ukladZLotem(seed, orbity, tryb21) ?? zbudujUklad(seed, { orbity });
