@@ -20,6 +20,7 @@ export const SPRZET = Object.freeze({
   wezel: [62, 62],                 // [m] bark: przegub nad końcem wysięgnika
   odstep: 370,                     // [m] najmniejsza odległość wózków, przed skalą
   tempo: 330,                      // [m/s] najszybszy czubek ramienia
+  przegub: [1.3, 1.2, 1.7],        // [rad/s] bark w poziomie, bark w pionie, łokieć
   drony: 60,
   cisza: 14                        // [s] po odlocie: tyle maszyny składają się na swoje miejsca
 });
@@ -69,7 +70,7 @@ export class RuchDoku {
     this.okret = null; this.brzegi = null; this.czas = 0; this.cisza = 0; this.stoi = false;
     this._stale();
   }
-  _ramie(D, s, i, d, z) { const r = { D, s, i, z, q: Float64Array.of(d, 0), dl: Float64Array.of(this.krotki, 0), T: new Float64Array(6), N: new Float64Array(6), Ka: S.robocza, praca: 0, luk: 0, nowe: true, obrot: null, wzn: null, goniony: [0, 0, 0], dysza: [0, 0, 0] }; return r; }
+  _ramie(D, s, i, d, z) { const r = { D, s, i, z, q: Float64Array.of(d, 0), dl: Float64Array.of(this.krotki, 0), T: new Float64Array(6), N: new Float64Array(6), Ka: S.robocza, praca: 0, luk: 0, nowe: true, przeguby: [null, null, null], goniony: [0, 0, 0], dysza: [0, 0, 0] }; return r; }
   get krotki() { return 45 * S.K; }
 
   // ------------------------------------------------------------------------------------------- macierze
@@ -177,13 +178,13 @@ export class RuchDoku {
     const sx = bx - s * S.wezel[0] * Ka, sy = by, sz = bz + S.wezel[1] * Ka, L1 = S.R1 * Ka, L2 = S.R2 * Ka, kl = S.koncowka * Ka;
     _A[0] = r.N[0]; _A[1] = r.N[2]; _A[2] = r.N[4]; norm(_A);
     const wx = r.T[0] + _A[0] * kl - sx, wy = r.T[2] + _A[1] * kl - sy, wz = r.T[4] + _A[2] * kl - sz;
-    // bark obraca się z ograniczoną prędkością: cel tuż nad nim nie przerzuca ramienia na drugą stronę w jednej klatce
-    const q = Math.atan2(wy, wx); if (r.obrot === null) r.obrot = q; else { const o = Math.atan2(Math.sin(q - r.obrot), Math.cos(q - r.obrot)); r.obrot += ogr(o, -1.9 * dt, 1.9 * dt); }
-    const hx = Math.cos(r.obrot), hy = Math.sin(r.obrot), h = wx * hx + wy * hy, D0 = Math.sqrt(h * h + wz * wz), Dl = ogr(D0, Math.abs(L1 - L2) + 12 * Ka, L1 + L2 - 3 * Ka), e0 = Math.atan2(wz, h), e = r.wzn = r.wzn === null ? e0 : r.wzn + ogr(e0 - r.wzn, -2.2 * dt, 2.2 * dt);
-    const al = Math.acos(ogr((L1 * L1 + Dl * Dl - L2 * L2) / (2 * L1 * Dl), -1, 1)), e1 = Math.min(e + al, 1.62), c1 = Math.cos(e1), s1 = Math.sin(e1);
-    const ex = L1 * c1, ez = L1 * s1, kx = Dl * Math.cos(e), kz = Dl * Math.sin(e), e2 = Math.atan2(kz - ez, kx - ex), c2 = Math.cos(e2), s2 = Math.sin(e2);
+    // Każdy przegub ma własny sufit prędkości: cel tuż nad barkiem albo daleko z boku nie przerzuca ramienia w jednej klatce. Czubek dochodzi, gdy przeguby dojdą.
+    const h = Math.sqrt(wx * wx + wy * wy), D0 = Math.sqrt(h * h + wz * wz), Dl = ogr(D0, Math.abs(L1 - L2) + 12 * Ka, L1 + L2 - 3 * Ka), e = Math.atan2(wz, h);
+    const al = Math.acos(ogr((L1 * L1 + Dl * Dl - L2 * L2) / (2 * L1 * Dl), -1, 1)), c1 = Math.min(e + al, 1.62), kx = Dl * Math.cos(e) - L1 * Math.cos(c1), kz = Dl * Math.sin(e) - L1 * Math.sin(c1), P = r.przeguby, K = [Math.atan2(wy, wx), c1, Math.atan2(kz, kx)];
+    for (let i = 0; i < 3; i++) P[i] = P[i] === null ? K[i] : P[i] + ogr(Math.atan2(Math.sin(K[i] - P[i]), Math.cos(K[i] - P[i])), -S.przegub[i] * dt, S.przegub[i] * dt);
+    const hx = Math.cos(P[0]), hy = Math.sin(P[0]), cos1 = Math.cos(P[1]), s1 = Math.sin(P[1]), c2 = Math.cos(P[2]), s2 = Math.sin(P[2]), ex = L1 * cos1, ez = L1 * s1;
     // człon: X wzdłuż, Z od grzbietu, Y poziomo
-    _B[0] = hx * c1; _B[1] = hy * c1; _B[2] = s1; _C[0] = -hx * s1; _C[1] = -hy * s1; _C[2] = c1; krzyz(_C, _B, _w);
+    _B[0] = hx * cos1; _B[1] = hy * cos1; _B[2] = s1; _C[0] = -hx * s1; _C[1] = -hy * s1; _C[2] = cos1; krzyz(_C, _B, _w);
     _q[0] = sx; _q[1] = sy; _q[2] = sz; this._kosc(k + 1, _q, _B, _w, _C, Ka, Ka, Ka);
     _B[0] = hx * c2; _B[1] = hy * c2; _B[2] = s2; _C[0] = -hx * s2; _C[1] = -hy * s2; _C[2] = c2;
     _q[0] = sx + hx * ex; _q[1] = sy + hy * ex; _q[2] = sz + ez; r.lokiec = [_q[0], _q[1], _q[2]]; this._kosc(k + 2, _q, _B, _w, _C, Ka, Ka, Ka);

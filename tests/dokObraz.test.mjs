@@ -39,7 +39,7 @@ function obraz(S) {
   S.naKrok = P.klatka; return P;
 }
 
-for (const okret of ['jacht-tn', 'atlas']) test(`${okret}: uchwyty obejmują burty, ramiona sięgają pracy, nic nie skacze`, DLUGI, async () => {
+for (const okret of ['jacht-tn', 'atlas', 'supercapital-tn', 'supercapital-mars']) test(`${okret}: uchwyty obejmują burty, ramiona sięgają pracy, nic nie skacze`, DLUGI, async () => {
   const S = await wPorcie(okret, { lustro: true, d: DOK_R01.postoj + 40, b: 5 }), { t, g } = S, P = obraz(S), { R } = P, ob = g.d.obrys;
   poraniony(S, okret === 'atlas' ? { strzaly: 40 } : { r: .05, strzaly: 6 }); S.ustaw(DOK_R01.postoj + 40, 5, 0, 0); S.krok(2);
   // złożony sprzęt zostawia korytarz dla największego okrętu
