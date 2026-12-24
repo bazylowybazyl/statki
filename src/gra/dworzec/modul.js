@@ -8,6 +8,7 @@
 import { DT } from '../../okrety-szkielet/stale.js';
 import { dworce21, punktDworca21, zastepowane21 } from '../../game/dworzec21/miejsca21.js';
 import DZIALKI from '../../game/dworzec21/dzialki21.json' with { type: 'json' };
+import { dno21 } from '../../game/dworzec21/dno21.js';
 import { punktOrbity21 } from '../../game/ringStocznia/orbita21.js';
 import { modulStoczni } from '../stocznia/modul.js';
 import { dworceWlaczone } from './stanDworca.js';
@@ -21,8 +22,9 @@ export const modulDworca = {
     const uklad = modulStoczni.uklad, orbita = uklad?.droga?.orbita, grupa = modulStoczni.obraz?.grupa;
     if (!orbita || !grupa || !dworceWlaczone(ctx.przelaczniki)) return;
     const [{ wczytajDworce21 }, { WARIANT_INSTANCJI }] = await Promise.all([import('../../3d/dworzec21/dworzec21.js'), import('../../3d/rozgrzewka.js')]), sun = ctx.uklad.SUN;
-    let obraz; try { obraz = await wczytajDworce21({ orbita, uklad, slonce: modulStoczni.obraz.U.slonce, tarcza: { x: sun.x, y: -sun.y } }); } catch (e) { ctx.zglos?.('dworce ringu: ' + (e?.message ?? e)); return; }
-    const montaz = uklad.droga.montaz; this.dworce = dworce21(orbita);
+    const przesla = modulStoczni.obraz.przesla, montaz = uklad.droga.montaz, wzor = (n) => przesla?.siatki.find((q) => q.name === 'RingStocznia:21:' + n), dno = przesla && { zebra: ['Pylon', 'Pylon-M', 'Pylon-LOD'].map(wzor), miejsca: dworce21(orbita).flatMap((d) => dno21(d, orbita, montaz.pola)), sektor: () => przesla.stan.sektor };
+    let obraz; try { obraz = await wczytajDworce21({ orbita, uklad, dno, slonce: modulStoczni.obraz.U.slonce, tarcza: { x: sun.x, y: -sun.y } }); } catch (e) { ctx.zglos?.('dworce ringu: ' + (e?.message ?? e)); return; }
+    this.dworce = dworce21(orbita);
     for (const d of this.dworce) for (const { sektor, pole } of zastepowane21(d, montaz.pola)) montaz.ustaw(montaz.adres(sektor, pole), false);
     // dworzec miejski: domy z jego placu, dawny przystanek i estakada w hali
     for (const d of this.dworce) if (d.rodzaj === 'miejski') for (const i of DZIALKI.dzialki) { try { montaz.ustaw(montaz.dzialka(d.okres, i), false); } catch { /* miasto wczytało się bez działek */ } }

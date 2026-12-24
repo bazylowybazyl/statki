@@ -107,3 +107,16 @@ test('odległość do dworca działa przez szew obwodu', () => {
   const o = RINGI.Ziemia, d = dworce21(o)[0]; assert.equal(odlegloscDworca21(o, d, (d.od + d.do) / 2 + o.obwod), 0); assert.ok(Math.abs(odlegloscDworca21(o, d, d.do + 500 - o.obwod) - 500) < 1e-3);
 });
 test('tabela jest spójna', () => { const id = DWORCE_21.map((d) => d.id); assert.equal(new Set(id).size, id.length); for (const d of DWORCE_21) if (d.przy) assert.ok(id.indexOf(d.przy) < id.indexOf(d.id)); });
+
+const o = RINGI['Planeta 21'];
+test('dno kanału: każde odłączone żebro ma pod sobą dno ringu, a nad rampą i studniami szybkiego toru zostaje otwór', async () => {
+  const { dno21 } = await import('../src/game/dworzec21/dno21.js'), { otworRampy21, studniaNawy } = await import('../src/game/ringStocznia/krawedziePrzerwy21.js'), { ustawPrzerwe21 } = await import('../src/game/tor21/przerwa21.js');
+  const pola = { zebra: 0, pasaz: 4, zaklad: 5, ogrod: 6 }, tor = { ...o }; ustawPrzerwe21(tor); const zebra = (d) => zastepowane21(d, pola).filter((q) => q.pole < 4).length;
+  for (const d of dworce21(o)) assert.equal(dno21(d, o, pola).length, zebra(d), d.id);      // pełny ring: bez otworów
+  const R = otworRampy21(tor), cw = tor.krok / 4; let otworow = 0;
+  for (const d of dworce21(tor)) {
+    const w = dno21(d, tor, pola); otworow += zebra(d) - w.length;
+    for (const m of w) { assert.ok(m.t <= R.od - cw || m.t >= R.do + cw, `${d.id}: płyta nad rampą (${m.sektor})`); assert.ok(!studniaNawy(m.sektor), 'studnia ' + m.sektor); assert.ok(Math.abs(m.t - (m.sektor + .5) * tor.krok) < tor.krok / 2); }
+  }
+  assert.ok(otworow >= 4, 'otworów ' + otworow);
+});

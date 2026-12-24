@@ -1,7 +1,7 @@
 // Dworce ringu w PRAWDZIWEJ grze (gra.html, F2 → „Dworce na ringu”): zrzuty przy dworcach, czas klatki i karty, pipeline'y w biegu.
 //   node scripts/webgpu/dworzec-gra.mjs [--uklad duzy|dzisiejszy] [--rozm 1920x1080] [--out .tmp/dworzec21/gra] [--hud 1] [--query torRingu=wlaczony]
 //     [--podejscia DWORZEC-C,DWORZEC-C-HALA]     miejsca startu z listy F2 (domyślnie wszystkie dworce)
-//     [--kadry "nazwa=TN-C:l,b,z:l,b,z;…"] własne ujęcia: dworzec, oko i cel w metrach od środka dworca (wzdłuż lotu, od osi kanału, wysokość)
+//     [--kadry "nazwa=TN-C:l,b,z:l,b,z;…"] własne ujęcia: dworzec, oko i cel w metrach od środka dworca (wzdłuż lotu, od osi kanału, wysokość); miejski: TN-M1, PN-M1
 //     [--lot 1]     przelot kanałem przez Dworzec Centralny z wciśniętym W: czasy klatek, zacięcia i pipeline'y
 //     [--ab 1]      te same kadry z ukrytym i widocznym dworcem: ile kosztuje na karcie
 //     [--bez 1]     wyłączone dworce: gra nie wczytuje ich plików i nie ma ich siatek
@@ -31,7 +31,7 @@ async function zrzut(nazwa) {
 }
 /** Swobodna kamera z okiem i celem w osiach dworca. */
 const USTAW = (dw, oko, cel) => `const O = h.dworzec.wnetrze(), D = O.dworce.find((q) => q.d.id === '${dw}'), S = h.stocznia.stan().srodekRingu, r = Math.hypot(D.x, D.y);
-  const pkt = ([l, b, z]) => { const a = D.a - l / r, R = r + b; return [S.x + R * Math.cos(a), S.y + R * Math.sin(a), z]; }, e = pkt(${JSON.stringify(oko)}), c = pkt(${JSON.stringify(cel)}), d = c.map((v, k) => v - e[k]), dl = Math.hypot(...d);
+  const pkt = ([l, b, z]) => { const a = D.a - l / r, R = r + b; return [S.x + R * Math.cos(a), S.y + R * Math.sin(a), z + (D.miejski ? D.z : 0)]; }, e = pkt(${JSON.stringify(oko)}), c = pkt(${JSON.stringify(cel)}), d = c.map((v, k) => v - e[k]), dl = Math.hypot(...d);
   h.kamera({ tryb: 'wolna' }); h.kamera({ przes: [0, 0, 0] }); await h.runFrames(2); const c0 = h.stats().kamera.cel, wys = 2 * dl * Math.tan(25 * Math.PI / 180);
   h.kamera({ az: Math.atan2(-d[0], d[1]) * 180 / Math.PI, kat: Math.acos(-d[2] / dl) * 180 / Math.PI, zoom: h.wnetrze.kam.viewH / wys, przes: c.map((v, k) => v - c0[k]) }); await h.runFrames(12); return 1;`;
 
@@ -42,7 +42,7 @@ async function pomiar(nazwa, ab = args.ab) {
 }
 async function podejscie(p, ab) { await js(`h.przelaczniki.ustaw('podejscieC', '${p}'); await h.runFrames(30); return 1`); await sleep(1500); await js('await h.runFrames(6); return 1'); await zrzut(p); await pomiar(p, ab); }
 async function kadr(wpis, ab) {
-  const [nazwa, reszta] = wpis.split('='), [dw, oko, cel] = reszta.split(':'), n3 = (q) => q.split(',').map(Number), pod = { 'TN-C': 'DWORZEC-C', 'TN-P': 'DWORZEC-P', PN: 'DWORZEC-N' }[dw];
+  const [nazwa, reszta] = wpis.split('='), [dw, oko, cel] = reszta.split(':'), n3 = (q) => q.split(',').map(Number), pod = { 'TN-C': 'DWORZEC-C', 'TN-P': 'DWORZEC-P', PN: 'DWORZEC-N', 'TN-M1': 'DWORZEC-M', 'PN-M1': 'DWORZEC-NM' }[dw];
   await js(`if (h.przelaczniki.wartosc('podejscieC') !== '${pod}') { h.przelaczniki.ustaw('podejscieC', '${pod}'); await h.runFrames(30); } return 1`); await js(USTAW(dw, n3(oko), n3(cel))); await sleep(1200); await js('await h.runFrames(6); return 1'); await zrzut(nazwa); await pomiar(nazwa, ab);
 }
 async function lot() {

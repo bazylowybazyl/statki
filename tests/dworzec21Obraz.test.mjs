@@ -63,6 +63,14 @@ test('węzeł pod Palma Novą: perony stoją w nawie tylko w ringu z torem i wid
   assert.ok(ile(-3400) >= 4, 'z tunelu'); assert.ok(w.stan.ludzie > 0); assert.equal(ile(300), 0, 'z kanału'); w.dispose();
 });
 
+test('dno: z żeber ringu zostają same płyty, w tych samych miejscach i postaciach co w sąsiednim przęśle', async () => {
+  const { dnoDworca } = await import('../src/3d/dworzec21/dno.js'), mat = new T.MeshBasicNodeMaterial(), zebra = ['Pylon', 'Pylon-M', 'Pylon-LOD'].map((n) => { const g = new T.BufferGeometry(); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, new T.BufferAttribute(new Float32Array(k === 'position' ? [0, 0, -2619, 9, 0, -2619, 0, 9, -2619, 0, 0, -2619, 9, 0, -500, 0, 9, -500] : 6 * (k === 'color' ? 4 : 3)), k === 'color' ? 4 : 3)); g.setIndex([0, 1, 2, 3, 4, 5]); const m = new T.Mesh(g, mat); m.name = 'RingStocznia:21:' + n; return m; });
+  const miejsca = [100, 101, 103, 107].map((sektor) => ({ sektor, t: (sektor + .25) * o.krok, obrot: 0 })), D = dnoDworca({ zebra, miejsca, orbita: o, srodek: S, poczatek: POCZATEK }), k = o.kat - 100.5 * o.krok / o.r, x = Math.round(o.r * Math.cos(k)), y = Math.round(o.r * Math.sin(k)); D.ustaw(x, y, 100);
+  assert.deepEqual(D.postacie.map((p) => p.ile), [2, 1, 1]); for (const m of D.siatki) { assert.equal(m.geometry.index.count, 3); assert.equal(m.material, mat); }
+  const b = D.postacie[1].bufor, a = o.kat - miejsca[2].t / o.r; assert.ok(Math.hypot(b.getX(0) + x - o.r * Math.cos(a), b.getY(0) + y - o.r * Math.sin(a)) < .05); assert.ok(Math.abs(b.getW(0) - a + Math.PI / 2) < 1e-6);
+  const wersja = b.version; D.ustaw(x + 1000, y, 100); assert.equal(b.version, wersja, 'ten sam sektor: bez wysyłki'); D.ustaw(x, y, 104); assert.deepEqual(D.postacie.map((p) => p.ile), [1, 2, 1]); D.pokaz(true); assert.ok(D.siatki.every((m) => m.visible)); D.dispose();
+});
+
 test('pociągi: człony stoją jeden za drugim na torze, a nic nie wystaje poza końce dworca', () => {
   kadr(C.s, 0, 900, [1, 0, -.2], 777); let ile = 0;
   for (const n of ['wagon-0', 'wagon-1', 'wagon-2', 'czlo-0', 'czlo-1', 'czlo-2']) { const l = partia(n).l; for (let i = 0; i < l.ile; i++) { const d = l.d.subarray(i * POLA, i * POLA + POLA); ile++; assert.ok(Math.abs(d[8]) < C.d.dl / 2 + 61); assert.ok(C.d.tory.some((q) => Math.abs(q.bok - d[9]) < .01 && Math.abs(q.z + 2.2 - d[10]) < .01), 'tor ' + d[9]); } }

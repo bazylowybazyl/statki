@@ -107,7 +107,7 @@ export function materialDworca({ U, slonce, mapaCienia, maska = false, dal = fal
     If(szklo.greaterThan(.5), () => { kolor.assign(mix(k.rgb.mul(E.mul(.6).add(.05)), vec3(.10, .062, .028), .35).add(otocz.mul(F5.mul(.8).add(.10))).add(blask.mul(pow(nh, 190)).mul(1.3))); });
     // Okno arkady z daleka: od dołu świeci zatłoczona hala, wyżej szkło ze szprosami łapie niebo. Dół okna wynika z kondygnacji.
     If(witraz.greaterThan(.5), () => {
-      const z = p.z, t = clamp(select(z.lessThan(-1810), z.add(2172), select(z.lessThan(-1380), z.add(1742), select(z.lessThan(-980), z.add(1312), float(70)))).div(190), 0, 1).toVar(), l = los2(vec2(floor(uv.x.div(118.2475)), floor(z.div(430)))), dol = smoothstep(.62, 0, t).toVar();
+      const z = p.z, t = clamp(select(z.lessThan(-1810), z.add(2172), select(z.lessThan(-1380), z.add(1742), select(z.lessThan(-980), z.add(1312), select(p.y.greaterThan(2380), z.add(842).mul(.6), float(70))))).div(190), 0, 1).toVar(), l = los2(vec2(floor(uv.x.div(118.2475)), floor(z.div(430)))), dol = smoothstep(.62, 0, t).toVar();
       kolor.assign(k.rgb.mul(E).mul(.42).add(vec3(1, .60, .28).mul(dol.mul(.60).add(.09)).mul(l.mul(.40).add(.72))).add(otocz.mul(F5.mul(.8).add(.10)).mul(dol.oneMinus().mul(.8).add(.2))));
     });
     If(okna.greaterThan(.5), () => { const kom = floor(vec2(uv.x.div(5.2), uv.y.div(3.6))), l = los2(kom), wid = smoothstep(3, 1, px); kolor.assign(vec3(.020, .030, .038).mul(E.add(.2)).add(vec3(1, .60, .28).mul(mix(float(.16), step(.62, l).mul(.62), wid))).add(otocz.mul(F5.mul(.8).add(.05)))); });

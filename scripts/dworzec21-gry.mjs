@@ -20,6 +20,18 @@ const PROMIENI = 30, SWIECI = .55, moc = (k) => (k < .77 ? .64 : k < .98 ? 1.89 
 const ZASIEG = { wagon: 14, czlo: 14, kolejka: 8, meble: 40, 'hala-meble': 24, miejski: 30, 'miejski-tor': 20 };
 const KIER = Array.from({ length: PROMIENI }, (_, i) => { const r = Math.sqrt((i + .5) / PROMIENI), a = i * 2.399963; return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)]; });
 
+/** Wnętrza, do których nie dochodzi Słońce: pudło [x0, y0, z0, x1, y1, z1] i ciepłe światło sali dokładane do łuny lamp (słabnie ku sklepieniu). */
+const SALE = { miejski: { pudlo: [-168.5, -62.6, -3.45, 168.5, 54.6, 104], luna: .30, pelna: 24 } };
+function dodajSale(w, luna, sala) { if (sala) for (let i = 0; i < w.n; i++) { let jest = true; for (let k = 0; k < 3; k++) jest &&= w.p[i * 3 + k] >= sala.pudlo[k] && w.p[i * 3 + k] <= sala.pudlo[k + 3]; if (jest) luna[i] += sala.luna * (1 - .55 * Math.min(1, Math.max(0, w.p[i * 3 + 2] - sala.pelna) / (sala.pudlo[5] - sala.pelna))); } }
+
+/** Wspólny narożnik płaskiej ściany dostaje jedną wartość: próbki sąsiednich trójkątów leżą w różnych miejscach i dawały na murze ciemne kliny. */
+function wyrownaj(w, ...pola) {
+  const M = new Map(), nr = new Uint32Array(w.n); for (let i = 0; i < w.n; i++) { const k = `${Math.round(w.p[i * 3] * 50)},${Math.round(w.p[i * 3 + 1] * 50)},${Math.round(w.p[i * 3 + 2] * 50)},${Math.round(w.nor[i * 3] * 8)},${Math.round(w.nor[i * 3 + 1] * 8)},${Math.round(w.nor[i * 3 + 2] * 8)}`; let q = M.get(k); if (q === undefined) M.set(k, q = M.size); nr[i] = q; }
+  const naj = new Float32Array(M.size), s = new Float32Array(M.size), n = new Float32Array(M.size), ao = pola[0]; for (let i = 0; i < w.n; i++) naj[nr[i]] = Math.max(naj[nr[i]], ao[i]);
+  for (const pole of pola) { s.fill(0); n.fill(0); for (let i = 0; i < w.n; i++) if (ao[i] >= naj[nr[i]] * .5) { s[nr[i]] += pole[i]; n[nr[i]]++; } pole.nowe = Float32Array.from(nr, (q, i) => (n[q] ? s[q] / n[q] : pole[i])); }
+  for (const pole of pola) { pole.set(pole.nowe); delete pole.nowe; }
+}
+
 /** Zacienienie i łuna w narożnikach warstwy `w`; promienie trafiają w `cale`. → { ao, luna } na narożnik. */
 export function wypiek(w, cale, zasieg) {
   const traf = drzewo(cale, true), ao = new Float32Array(w.n), luna = new Float32Array(w.n), pamiec = new Map(), sk = zasieg < 60 ? 8 : 1.6, odsun = Math.min(1.2, zasieg / 120);
@@ -36,7 +48,7 @@ export function wypiek(w, cale, zasieg) {
     const P = (v, k) => w.p[t * 9 + v * 3 + k], c = [0, 1, 2].map((k) => (P(0, k) + P(1, k) + P(2, k)) / 3), bok = Math.max(...[[0, 1], [1, 2], [2, 0]].map(([a, b]) => Math.hypot(P(a, 0) - P(b, 0), P(a, 1) - P(b, 1), P(a, 2) - P(b, 2)))), f = Math.min(.3, .03 + 1.2 / Math.max(bok, .1));
     for (let v = 0; v < 3; v++) { const i = t * 3 + v; [ao[i], luna[i]] = swiatlo(...[0, 1, 2].map((k) => P(v, k) + (c[k] - P(v, k)) * f), w.nor[i * 3], w.nor[i * 3 + 1], w.nor[i * 3 + 2]); }
   }
-  return { ao, luna };
+  wyrownaj(w, ao, luna); return { ao, luna };
 }
 
 /** Wypiek poziomu uproszczonego: średnia z pełnego modelu w pobliżu, na ścianach zwróconych w tę samą stronę. */
@@ -66,9 +78,9 @@ function naloz(w, { ao, luna }) {
 export function buduj(id) {
   const { opis, warstwy } = czytajSurowe(id, SUROWE), siatki = {}, zas = ZASIEG[id] ?? ZASIEG[id.split('-')[0]] ?? 240, wpis = { plik: `${id}.glb`, poziomy: [] };
   const polacz = (a, b) => { const o = {}; for (const [k, m] of [['p', 3], ['nor', 3], ['kol', 4]]) { o[k] = new Float32Array((a.n + b.n) * m); o[k].set(a[k]); o[k].set(b[k], a.n * m); } return { n: a.n + b.n, ...o }; };
-  const w0 = warstwy.poziom0, cale = [warstwy.tablice, warstwy.linie0].filter(Boolean).reduce(polacz, w0), z0 = wypiek(w0, cale, zas), dodaj = (nazwa, w) => { const g = uporzadkuj(spawaj(w)); siatki[nazwa] = g; return { siatka: nazwa, trojkaty: g.idx.length / 3, pudlo: pudlo(g).map((v) => Math.round(v * 100) / 100) }; };
-  wpis.poziomy.push(dodaj('poziom0', naloz(w0, z0)));
-  for (const i of [1, 2]) { const w = warstwy['poziom' + i]; if (w) wpis.poziomy.push(dodaj('poziom' + i, naloz(w, i === 1 && w.n > 9000 ? wypiek(w, w, zas) : przenies(w, w0, z0, zas < 60 ? zas / 3 : i === 1 ? 24 : 40)))); }
+  const w0 = warstwy.poziom0, cale = [warstwy.tablice, warstwy.linie0].filter(Boolean).reduce(polacz, w0), z0 = wypiek(w0, cale, zas), sala = SALE[id] ?? SALE[id.replace(/-(tn|perla|tor)$/, '')], dodaj = (nazwa, w) => { const g = uporzadkuj(spawaj(w)); siatki[nazwa] = g; return { siatka: nazwa, trojkaty: g.idx.length / 3, pudlo: pudlo(g).map((v) => Math.round(v * 100) / 100) }; };
+  dodajSale(w0, z0.luna, sala); wpis.poziomy.push(dodaj('poziom0', naloz(w0, z0)));
+  for (const i of [1, 2]) { const w = warstwy['poziom' + i]; if (w) { const sam = i === 1 && w.n > 9000, z = sam ? wypiek(w, w, zas) : przenies(w, w0, z0, zas < 60 ? zas / 3 : i === 1 ? 24 : 40); if (sam) dodajSale(w, z.luna, sala); wpis.poziomy.push(dodaj('poziom' + i, naloz(w, z))); } }
   for (const k of ['linie0', 'linie2']) if (warstwy[k]) wpis[k] = dodaj(k, warstwy[k]);
   if (warstwy.szklo0) wpis.szklo = dodaj('szklo0', warstwy.szklo0);
   if (warstwy.tablice) wpis.tablice = dodaj('tablice', warstwy.tablice);
@@ -90,7 +102,7 @@ function liczbyDrzew(lista, gatunki) {
 async function main() {
   const wyb = process.argv.slice(2), ids = fs.readdirSync(SUROWE).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)), robie = ids.filter((id) => !wyb.length || wyb.some((q) => id.startsWith(q)));      // `--opis` nie pasuje do żadnej części fs.mkdirSync(ZESTAW, { recursive: true });
   const plikOpisu = path.join(ZESTAW, 'dworzec21.json'), stary = fs.existsSync(plikOpisu) ? JSON.parse(fs.readFileSync(plikOpisu, 'utf8')) : { czesci: {} }, wpisy = {}, kolejka = [...robie]; let bledy = 0;
-  await Promise.all(Array.from({ length: Math.min(4, robie.length) }, () => new Promise((ok) => {
+  await Promise.all(Array.from({ length: Math.min(Number(process.env.DWORZEC_WATKI) || 4, robie.length) }, () => new Promise((ok) => {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: { praca: true } }), dalej = () => { const id = kolejka.shift(); if (id) w.postMessage(id); else { w.terminate(); ok(); } };
     w.on('message', ({ id, wpis, ms, blad }) => { if (blad) { bledy++; console.error(`${id}: ${blad}`); } else { wpisy[id] = wpis; console.log(`${id.padEnd(20)} ${wpis.poziomy.map((p) => p.trojkaty).join(' / ')}${wpis.szklo ? `  szyby ${wpis.szklo.trojkaty}` : ''}  ${(fs.statSync(path.join(ZESTAW, wpis.plik)).size / 1024).toFixed(0)} KB  ${(ms / 1000).toFixed(1)} s`); } dalej(); }); w.on('error', (e) => { bledy++; console.error(e); ok(); }); dalej();
   })));

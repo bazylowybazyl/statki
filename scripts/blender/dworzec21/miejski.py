@@ -34,7 +34,7 @@ def otwor(x0, x1, g): a, c = sorted((x1, x1 - np.sign(x1 - x0) * 17)); return (a
 # ── ściany od ulicy ──
 def skrzydlo(b, x0, x1, n, detal=2, wejscia=()):
     """Skrzydło licem ku −g: podcienie ze sklepami, pas ekranu na grubości płyty peronów, okna hali, gzyms z balustradą."""
-    a = (x1 - x0) / n; xs = x0 + (np.arange(n) + .5) * a; fx = x0 + np.arange(n + 1) * a; g = LICO; k = 10 if detal > 1.5 else 8 if detal > 1 else 4; w, wo = a * .36, a * .37; zl, zo = -20.6, 9.6; P = lambda p, m: b.profil(p, x0, x1, m, zamkniety=False)
+    a = (x1 - x0) / n; xs = x0 + (np.arange(n) + .5) * a; fx = x0 + np.arange(n + 1) * a; g = LICO; k = 14 if detal > 1.5 else 8 if detal > 1 else 4; w, wo = a * .36, a * .37; zl, zo = -20.6, 9.6; P = lambda p, m: b.profil(p, x0, x1, m, zamkniety=False)
     b.sciana_z_lukami(x0, x1, GRUNT, -9.4, g, g + 4.6, [(c, w, zl, w) for c in xs], KAMIEN, KAMIEN_J, n=k)
     P([(g + 4.6, GRUNT + .4), (g + 4.6, GRUNT + 1.1)], COKOL); P([(g + 4.6, GRUNT + 1.1), (g + 4.6, zl + 1.4)], CIEPLE); P([(g + 4.6, zl + 1.4), (g + 4.3, zl + 1.4), (g + 4.3, zl + 3.2), (g + 4.6, zl + 3.2), (g + 4.6, -10)], [MOSIADZ, GRANAT, MOSIADZ, KAMIEN_C])
     P([(g + 4.6, -12.6), (g, -12.6)], KAMIEN_C)
@@ -115,8 +115,18 @@ def fasada(b, detal=2):
         for a in np.linspace(0, PI, 15): gwiazda(b, -(r + 6.3) * np.cos(a), g - .1, zs + (r + 6.3) * np.sin(a), 1.7)
     b.pudlo(-3.2, 3.2, g - 3.4, g + 10, zs + r - .5, zs + e + 3.0, KAMIEN_J, 'z-', faza=.6)
     if detal > 1: gwiazda(b, 0, g - 3.5, zs + r + 7, 2.8); q = Bufor(); latarnia_szczytu(q, 0, 2.0, 17, 8); b.wstaw(q, [(0, g + 3, zs + e + 3)])
+    if detal > 1.5: obroc(b, lambda q: wnetrze_fasady(q, r, zs, n), g=g + 8)
     zegar_wachlarza(b, 0, g + 5.0, zs, 9.4, detal)
     for s in (-1, 1): pylon(b, s * 54.0, g + 4.0, 7.6, GRUNT, 88.0, detal, 1.0, 6.9, True)
+
+
+def wnetrze_fasady(q, r, zs, n):
+    """Czoło nawy od środka: tablica odjazdów na całą szerokość pod oknem-wachlarzem, szprosy i drugi zegar. Lico ku −g po obrocie."""
+    lico(q, -POP, POP, 0, ZP, 8.2, KAMIEN); lico(q, -POP, POP, -.4, 9.0, 20.0, TABLICA)
+    for z in (8.2, 20.0): q.pudlo(-POP, POP, -1.1, 0, z, z + .8, MOSIADZ, 'g+ x- x+')
+    lico(q, -POP, POP, 0, 20.8, 22, KAMIEN_J); q.pudlo(-POP, POP, -1.2, 0, 22, 23.2, KAMIEN_J, 'g+ x- x+'); lico(q, -POP + 1, POP - 1, -1.24, 22.3, 22.8, LAMPA)
+    q.witraz(0, r, zs, r, 22, 0, GALERIA, MOSIADZ_C, piony=13, poziomy=(32, 42, 52), gr=.55, gl=.8, wachlarz=23, pierscienie=(.62, .84), n=n, szyba=False); q.archiwolta(0, r - .8, zs, r - .8, -.4, LAMPA, .5, .5, n, dol=23.2)
+    q.toczenie((0, -1.0, zs), [(9.6, 0), (9.6, .6), (8.4, .9), (8.2, .5)], [MOSIADZ, GRANAT, MOSIADZ], 28, 'g'); tarcza_zegara(q, 0, -1.5, zs, 8.2, wskazowki=False, obwod=28)
 
 
 def zegar_wachlarza(b, x, g, z, r, detal=2, wskazowki=True):
@@ -144,7 +154,7 @@ def hale(b, detal=2):
 def arkada_srodkowa(b, detal=2):
     a, c = GRZB
     for s in (-1, 1):                                                          # filary co 24 m, łuki i rynna między dachami hal
-        x0, x1 = sorted((s * POPZ, s * XH)); cs = [s * (POPZ + (i + .5) * M) for i in range(5)]; kn = 8 if detal > 1.5 else 4
+        x0, x1 = sorted((s * POPZ, s * XH)); cs = [s * (POPZ + (i + .5) * M) for i in range(5)]; kn = 18 if detal > 1.5 else 4
         b.sciana_z_lukami(x0, x1, ZP, 15.4, a, c, [(q, 10.2, 2.6, 9.4) for q in cs], KAMIEN, KAMIEN_J, n=kn); obroc(b, lambda q: tylko_lico(q, -x1, -x0, ZP, 21.4, -c, [(-u, 10.2, 2.6, 9.4) for u in cs], KAMIEN, kn))
         b.profil([(a, 15.4), (a - .9, 16.0), (a - .9, 16.8), (a + .5, 16.8), (a + 1.6, 19.6), (c - 1.4, 22), (c + .9, 22), (c + .9, 21.2), (c, 20.6)], x0, x1, [KAMIEN_J, KAMIEN_J, KAMIEN_J, STAL, STAL, KAMIEN_J, KAMIEN_J, KAMIEN_J], zamkniety=False)
         if detal > 1.5:
@@ -178,7 +188,7 @@ def nawa(b, detal=2):
 
 def mury(b, detal=2):
     """Mury nawy poprzecznej z łukami obu hal i górnymi oknami."""
-    kn = 16 if detal > 1.5 else 6; G0, GM, G1 = -61.0, -20.0, 54.0; ok = [(-52.4 + 8.2 * i, 2.7, 53.0, 2.7) for i in range(4)]
+    kn = 30 if detal > 1.5 else 6; G0, GM, G1 = -61.0, -20.0, 54.0; ok = [(-52.4 + 8.2 * i, 2.7, 53.0, 2.7) for i in range(4)]
     for s in (-1, 1):
         def mur(q, zn, g, wn, s=s):
             Z = lambda a, c: sorted((zn * a, zn * c)); lf, lg = (zn * FRONT.gs, 18.0, 15.0, 18.0), (zn * GLOWNA.gs, 34.0, 21.0, 35.5); f = (lambda x0, x1, z0, z1, l, m, k, dol=None: q.sciana_z_lukami(x0, x1, z0, z1, g, wn, l, m, KAMIEN_J, n=k, dol=dol)) if wn is not None else (lambda x0, x1, z0, z1, l, m, k, dol=None: tylko_lico(q, x0, x1, z0, z1, g, l, m, k, dol))
@@ -294,8 +304,17 @@ def hol(b, detal=2):
     for x0, x1, g in RUCH_A + RUCH_T: bieg_ruchomy(b, x0, x1, g, z, ZP if g < 0 else ZE, 2)
 
 
+@functools.lru_cache(None)
+def zyrandol(r, kul, lina):
+    """Wiszące koło z mosiądzu z kulami światła, początek w osi koła."""
+    b = Bufor(); b.toczenie((0, 0, 0), [(r - .45, -.35), (r + .45, -.35), (r + .55, .35), (r - .55, .35), (r - .45, -.35)], MOSIADZ, 24, gladko=False); b.toczenie((0, 0, 0), [(r - .3, -.42), (r + .3, -.42)], LAMPA, 24)
+    for k in range(kul): a = k * 2 * PI / kul; kulka(b, r * np.cos(a), r * np.sin(a), 1.15, .82, LAMPA, 7, 4)
+    a = np.arange(6) * PI / 3; b.prety(np.column_stack([r * np.cos(a), r * np.sin(a), 0 * a + .3]), np.column_stack([0 * a, 0 * a, 0 * a + r * .85]), .16, .16, MOSIADZ); b.toczenie((0, 0, r * .85), [(.7, -.6), (.9, 0), (.35, .8), (.12, 1.4), (.12, lina)], MOSIADZ, 6); return b
+
+
 def meble(b):
     """Wyposażenie peronów i holu, tylko w najbliższym poziomie."""
+    b.wstaw(zyrandol(4.6, 10, 20.5), [(s * (POPZ + (i + .5) * M), GLOWNA.gs, 33.0) for s in (-1, 1) for i in range(5)]); b.wstaw(zyrandol(2.8, 7, 12.6), [(s * (POPZ + (i + .5) * M), FRONT.gs, 19.0) for s in (-1, 1) for i in range(5)]); b.wstaw(zyrandol(10.5, 20, 37.5), [(0, g, 58.0) for g in (-32.0, 26.0)])
     b.wstaw(kiosk(12, 4.6), [(s * x, 27.0, ZE) for s in (-1, 1) for x in (66, 126)] + [(s * 108, -20 + 0, GRUNT + .5) for s in (-1, 1)])
     b.wstaw(lawka(6), [(s * x, g, z) for s in (-1, 1) for x in (60, 96, 138) for g, z in ((15.6, ZE), (-30.5, ZP))]); b.wstaw(skrzynia_zieleni(8, 2.4), [(s * x, 19.6, ZE, PI) for s in (-1, 1) for x in (54, 84, 102, 144)])
     zielen(b, [(s * x, 19.6) for s in (-1, 1) for x in (54, 84, 102, 144)], ZE + .4, 7.5, 4); b.wstaw(lampa_placu(6.5), [(s * x, g, z) for s in (-1, 1) for x in (60, 108, 156) for g, z in ((32, ZE), (-33, ZP))])

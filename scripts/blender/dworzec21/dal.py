@@ -101,7 +101,7 @@ def koniec_():
     """Zawinięcie dalekiej ściany: każdy poziom gięty osobno, jak w pełnym modelu."""
     b = sciana('loggia', dziel=8, tory=False); wyn = Bufor(); gr = [(-1e9, W.kondygnacje[0].z - 46.5, 1132.0, koniec.DL[0] + 14)] + [(k.z - 46.5, (W.kondygnacje[i + 1].z - 46.5 if i < 2 else W.gzyms.z0 - .5), k.lico, koniec.DL[i]) for i, k in enumerate(W.kondygnacje)] + [(W.gzyms.z0 - .5, 1e9, W.gzyms.lico - 24, koniec.DL[3])]; P, N, M = b.tablice(); zs = P[..., 2].max(1)
     for z0, z1, g0, dl in gr: w = (zs > z0) & (zs <= z1); q = Bufor(); q.p, q.n, q.m = [P[w]], [N[w]], [M[w]]; koniec.zegnij(q, 0, dl, g0); wyn.p += q.p; wyn.n += q.n; wyn.m += q.m
-    S.dno(wyn, 0, L, 0); return wyn
+    return wyn
 
 
 if __name__ == '__main__':

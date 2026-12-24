@@ -19,7 +19,7 @@ def odprawy(b, detal=2):
     """Długi budynek z arkadami bram ku pirsom i tarasem widokowym na dachu."""
     z1 = ZP - 6; n = 8 if detal else 4; a = L / n; xs = -P2 + (np.arange(n) + .5) * a
     b.profil([(G1, z1), (G1, ZB)][::-1][::-1], -P2, P2, KAMIEN, zamkniety=False)
-    q = Bufor(); q.sciana_z_lukami(-P2, P2, ZB, z1, -G1, -G1 + 14, [(x, a * .36, ZB + 200, a * .36) for x in xs], KAMIEN, KAMIEN_J, n=12 if detal > 1 else 6); q.profil([(-G1 + 13, ZB), (-G1 + 13, z1)], -P2, P2, CIEPLE, zamkniety=False)
+    q = Bufor(); q.sciana_z_lukami(-P2, P2, ZB, z1, -G1, -G1 + 14, [(x, a * .36, ZB + 200, a * .36) for x in xs], KAMIEN, KAMIEN_J, n=12 if detal > 1 else 6); q.profil([(-G1 + 13, ZB), (-G1 + 13, z1)], -P2, P2, OKNO_D, zamkniety=False)
     for x in xs:
         q.archiwolta(x, a * .36, ZB + 200, a * .36, -G1, KAMIEN_J, 6, 4, 12 if detal > 1 else 6, dol=ZB)
         if detal > 1: q.witraz(x, a * .36, ZB + 200, a * .36, ZB, -G1 + 8, GALERIA, MOSIADZ_C, piony=7, poziomy=(ZB + 50, ZB + 100, ZB + 150), gr=1.6, gl=2.2, wachlarz=9, pierscienie=(.6,), n=12)
@@ -48,6 +48,39 @@ def pirs(b, x, detal=2):
     for s in (-1, 1): ramie(b, x + s * w, g0 + 250, s, detal); ramie(b, x + s * w, g0 + 520, s, detal); trap(b, x + s * w, g0 + 330, s, detal)
 
 
+def plac(b, detal=2):
+    """Płyta postojowa między budynkiem odpraw a drogą portową: pola pod statkami, droga wózków, szpaler drzew przed arkadą, pawilony bagażu."""
+    z = ZB + .6; g0, g1 = G1, 3500.0; p = lambda a, c, e, f, h, m: b.kw([[(a, e, z + h), (c, e, z + h), (c, f, z + h), (a, f, z + h)]], m); nx = 8; wx = L / nx; G = np.linspace(2668, g1, 8)
+    p(-P2, P2, g0, 2606, 0, PLAC_J); p(-P2, P2, 2606, 2668, 0, GRAFIT); p(-P2, P2, 2668, g1, 0, GRAFIT if detal else PLAC)
+    for i in range(nx if detal else 0):
+        for j in range(7): p(-P2 + i * wx + 1.2, -P2 + (i + 1) * wx - 1.2, G[j] + 1.2, G[j + 1] - 1.2, .3, PLAC_J if (i + j) % 2 else PLAC)
+    if not detal: return
+    for g in (2607.5, 2665.5): p(-P2, P2, g, g + 1.1, .3, CYJAN)
+    for i in range(24): u = -P2 + (i + .5) * L / 24; p(u - 11, u + 11, 2636, 2637.6, .3, KAMIEN_J)
+    for x in (0.0, -P2, P2):                                                    # obrys stanowiska pod statkiem, ucięty na granicy pola
+        t = np.linspace(0, 2 * PI, 49); o = np.column_stack([x + 118 * np.sign(np.cos(t)) * np.abs(np.cos(t)) ** .5, 3080 + 330 * np.sign(np.sin(t)) * np.abs(np.sin(t)) ** .7, 0 * t + z + .6])
+        for a, c in zip(o[:-1], o[1:]):
+            if max(abs(a[0]), abs(c[0])) > P2 + .01: continue
+            d = c - a; w = A(-d[1], d[0], 0) / max(np.linalg.norm(d), 1e-6) * 1.6; b.kw([[a - w, c - w, c + w, a + w]], LAMPA)
+        if abs(x) < 1:
+            for k in range(6): p(x - 1.6, x + 1.6, 2790 + k * 100, 2840 + k * 100, .6, KAMIEN_J)
+    if detal < 2: return
+    a = L / 8
+    for i in range(8):                                                          # drzewa w kwaterach między łukami
+        u = -P2 + i * a; e, f = max(-P2, u - 24), min(P2, u + 24); b.pudlo(e, f, 2576, 2592, z, z + 1.6, KAMIEN_J, 'z-'); p(e + .8, f - .8, 2576.8, 2591.2, 1.65, ZIELEN_J)
+        for d in (-14, 14):
+            if abs(u + d) < P2 - 6: drzewo(b, u + d, 2584, z + 1.6, 21, 'platan' if i % 2 else 'lipa')
+        v = u + a / 2; b.wstaw(latarnia(15), [(v - 30, 2600, z), (v + 30, 2600, z)])
+    for x in (-236.495, 236.495):                                               # pawilon bagażu przy każdym pirsie i wózki na drodze
+        for s in (-1, 1):
+            c = x + s * 62; b.pudlo(c - 26, c + 26, 2690, 2716, z, z + 1.0, KAMIEN_J, 'z-'); b.pudlo(c - 24, c + 24, 2692, 2714, z + 1, z + 9, CIEPLE, 'z- z+'); b.pudlo(c - 27, c + 27, 2689, 2717, z + 9, z + 11, GRANAT)
+            u = np.arange(-24, 25, 8.0); b.skrzynie(np.column_stack([c + u, 0 * u + 2691.6, 0 * u + z + 1]), (.8, .8, 8), MOSIADZ, 'z- z+'); b.skrzynie(np.column_stack([c + u, 0 * u + 2714.4, 0 * u + z + 1]), (.8, .8, 8), MOSIADZ, 'z- z+')
+    r = np.random.default_rng(5)
+    for i in range(14):
+        x, g = r.uniform(-450, 450), 2622 + 28 * (i % 2)
+        for k in range(3 + i % 3): b.pudlo(x + k * 8.4, x + k * 8.4 + 7, g - 2, g + 2, z + 1, z + 4.6, (BIEL, GRANAT, STAL)[(i + (k > 0)) % 3], 'z-', faza=.4)
+
+
 def obroc(b, q, x):
     """Bufor zbudowany wzdłuż x (przekrój g, z) obrócony tak, żeby biegł wzdłuż g i leżał w x."""
     b.wstaw(q, [(x, 0, 0, PI / 2)])
@@ -67,7 +100,7 @@ def trap(b, x, g, s, detal):
 
 
 def molo(detal=2):
-    b = Bufor(); odprawy(b, detal)
+    b = Bufor(); odprawy(b, detal); plac(b, detal)
     for x in (-236.495, 236.495): pirs(b, x, detal)
     return b
 

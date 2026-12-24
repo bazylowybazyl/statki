@@ -42,11 +42,8 @@ BARWY = [
     ('DACH_D', (.235, .215, .165), .035),        # szklane sklepienie z daleka: szkło, szprosy i oświetlone perony razem
     ('OGROD_D', (.205, .245, .150), .035),       # taras ogrodowy z daleka: posadzka, trawniki i korony razem
     ('MUR_D', (.50, .400, .270), .035),          # czoło tarasu z daleka: kamień i świecące łuki razem
-    # dno kanału: barwy płyt z `PasDna` ringu, żeby droga nie zmieniała się na granicy dworca
-    ('DNO', (.072, .095, .114), .035),
-    ('DNO_J', (.155, .190, .218), .035),
-    ('DNO_T', (.012, .019, .027), .035),
-    ('DNO_Z', (.321, .373, .414), .035),
+    ('PLAC', (.105, .112, .122), 0.0),           # płyta postojowa pod molem: ciemne i jasne bloki
+    ('PLAC_J', (.215, .212, .200), 0.0),
 ]
 NUMER = {n: i for i, (n, _, _) in enumerate(BARWY)}
 globals().update(NUMER)
