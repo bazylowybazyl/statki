@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
 
 const args = parseArgs(), okret = args.okret || 'atlas', D = Number(args.dok || 0), out = join(repo, args.out || `.tmp/dok21/gra-${okret}`), [W, H] = String(args.rozm || '1920x1080').split('x').map(Number);
-const SCENY = String(args.sceny || 'start,wlot,uchwyty,naprawa,paliwo,bron,odlot,zapis').split(',');
+const SCENY = String(args.sceny || 'start,wlot,uchwyty,cien,naprawa,paliwo,bron,odlot,zapis').split(',');
 mkdirSync(out, { recursive: true });
 const { server, base } = await startVite(5860 + Math.floor(Math.random() * 40));
 const chrome = await startChrome({ width: W, height: H, takt: true }), { cdp } = chrome, logi = await attachLogs(chrome);
@@ -56,6 +56,8 @@ try {
   if (SCENY.includes('uchwyty')) { await czekajNa('s.uchwyt > .45', 10, 'uchwyty'); await zrzut('uchwyty-w-ruchu'); }
   await czekajNa("s?.faza === 'stoi'", 20, 'postój'); await sleep(2500); const s0 = await zrzut('w-doku'); raport.zapowiedz = s0.naprawa; if (s0.zas !== 0) zle('okręt w doku nie jest wyłączony');
   if (SCENY.includes('uchwyty')) await kadry('uchwyty', [['z-gory', [700 / Z, 1500 / Z, 1250 / Z], [0, 0, 0]], ['burta', [980, 850 / Z, 330], [male ? 90 : 300, 60, 0]], ['szczeki', male ? [330, 330, 110] : [620, 760, 170], male ? [95, 130, 0] : [290, 500, -20]]]);
+  // cień ramion i uchwytów na kadłubie: ten sam kadr z rzucaniem cienia i bez
+  if (SCENY.includes('cien')) { await js('h.ustaw({ pauza: true }); return 1'); await widok([520 / Z, 950 / Z, 640 / Z], [0, -80, 20]); const c = async (wl) => { await js(`h.dok.wnetrze().grupa.traverse((m) => { if (m.isMesh && /sprz|DokOkretu/.test(m.name) && !/luki/.test(m.name)) m.castShadow = ${wl}; }); await h.runFrames(4); return 1`); await zrzut(wl ? 'cien-jest' : 'cien-brak', true); }; await c(false); await c(true); await js("h.kamera({ tryb: 'zablokowana' }); h.ustaw({ pauza: false }); return 1"); }
   await abSprzetu('w doku');
   if (SCENY.includes('naprawa')) {
     if (!(await guzik('Napraw wszystko'))) zle('nie ma przycisku naprawy'); const tN = Date.now(), zap = s0.naprawa.wszystko.czas; await czekajNa('s.naprawa.trwa', 5, 'naprawa rusza');
