@@ -1,0 +1,25 @@
+{
+  "opis": "Dworzec ringu Terra Novy: wymiary wspólne dla modeli z Blendera i kodu gry [m]. g — odległość od osi kanału, z — wysokość w układzie ringu, x — wzdłuż kanału od środka pola. Pole to pół przęsła (946 m).",
+  "pole": 945.98,
+  "arkada": 236.495,
+  "kondygnacje": [
+    { "nazwa": "Poziom 1", "z": -2230, "lico": 1160, "slupy": 1240, "strop": -1846 },
+    { "nazwa": "Poziom 2", "z": -1800, "lico": 1255, "slupy": 1335, "strop": -1416 },
+    { "nazwa": "Poziom 3", "z": -1370, "lico": 1350, "slupy": 1430, "strop": -1004 }
+  ],
+  "dno": -2700,
+  "tyl": 1534,
+  "plyta": 46,
+  "gzyms": { "lico": 1430, "z0": -1004, "ekran0": -972, "ekran1": -824, "z1": -700 },
+  "skrajnia": { "tor": 26, "peron": 45, "krawedz": 9, "wysokoscPeronu": 3.2 },
+  "tory": {
+    "zewnetrzny": 21,
+    "wewnetrzny": 108,
+    "gleboki": 174
+  },
+  "wieza": { "lico": 1112, "polowa": 118, "zegarZ": -858, "zegarR": 92, "szczyt": -470, "co": 2 },
+  "hala": { "g0": 1500, "g1": 2380, "z": -700, "wezglowie": -632, "strzalka": 372, "zebro": 118.2475, "tory": [1562, 1668, 1774, 1880, 1986, 2092, 2198, 2304], "perony": [1615, 1827, 2039, 2251], "gorneTory": [1531, 2349], "gorneZ": -640 },
+  "taras": { "g0": 1430, "z0": -700, "g1": 2160, "z1": -419, "ekspresG": 2007, "ekspresZ": -370 },
+  "molo": { "g0": 2440, "g1": 5400, "z": -700, "rozstaw": 472.99 },
+  "pociag": { "wagon": 96, "szerokosc": 18.6, "wysokosc": 25, "czlo": 116, "wagonow": 10 }
+}

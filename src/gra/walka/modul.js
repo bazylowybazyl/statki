@@ -35,7 +35,7 @@ import { utworzDzwiekRakiet } from './dzwiekRakiet.js';
 import { scenaNaFizyke, fizykaNaScene } from '../uklad.js';
 import { celKursora } from '../../okrety-szkielet/walka/celowanie.js';
 import { GRUPY, NAZWY_GRUP, bronOkretu } from '../../okrety-szkielet/walka/bronie.js';
-import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
+import { wiezeNaOkrecie } from '../../okrety-szkielet/walka/gniazda.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 import { ramaWiezy } from '../../okrety-szkielet/walka/walka.js';
 import { NASTAWY_GRY } from '../../okrety-szkielet/walka/bronie.js';
@@ -105,14 +105,15 @@ function celWazny(ctx, id) {
  * Największy zasięg broni gracza po mnożniku (żywe i martwe wieże, wszystkie grupy — rakiety też) [j.]; pamięć po okręcie
  * i nastawach sceny (lustro).
  */
-const _zasMaks = { okret: null, nastawy: null, z: 0 };
+const _zasMaks = { okret: null, nastawy: null, bron: 0, z: 0 };
 function zasiegMaks(ctx) {
   const g = gracz(ctx), n = ctx.fiz?.walka?.nastawy;
   if (!g || !S.lot) return 0;
-  if (_zasMaks.okret !== g || _zasMaks.nastawy !== n) {
+  const bron = g.walka?.wersjaBroni ?? 0;
+  if (_zasMaks.okret !== g || _zasMaks.nastawy !== n || _zasMaks.bron !== bron) {
     let z = 0;
-    for (const w of wiezeModelu(g.d)) { const l = S.lot(bronOkretu(w.bron)); if (l && l.zasieg > z) z = l.zasieg; }
-    _zasMaks.okret = g; _zasMaks.nastawy = n; _zasMaks.z = z;
+    for (const w of wiezeNaOkrecie(g)) { const l = S.lot(bronOkretu(w.bron)); if (l && l.zasieg > z) z = l.zasieg; }
+    _zasMaks.okret = g; _zasMaks.nastawy = n; _zasMaks.bron = bron; _zasMaks.z = z;
   }
   return _zasMaks.z;
 }
@@ -190,7 +191,7 @@ function stanObrony(ctx) {
   const g = gracz(ctx), W = g?.walka, fw = ctx.fiz.walka, O = _obrona;
   O.wieze = 0; O.zywe = 0; O.celujace = 0;
   if (g) {
-    const wieze = wiezeModelu(g.d);
+    const wieze = wiezeNaOkrecie(g);
     for (let i = 0; i < wieze.length; i++) {
       if (wieze[i].grupa !== GRUPY.OBRONA) continue;
       O.wieze++;
@@ -205,7 +206,7 @@ function stanObrony(ctx) {
 const _grupy = GRUPY_GRACZA.map((grupa) => ({ grupa, nazwa: NAZWY_GRUP[grupa], bron: null, wieze: 0, zywe: 0, gotowe: 0, przeladowanieS: 0, wRece: false, auto: false,
   zasieg: 0, predkosc: 0, czasLotu: 0 }));
 /** Pamięć przeliczenia pól broni grupy (osobno — wynik `grupy()` idzie do JSON narzędzi). */
-const _pamGrup = GRUPY_GRACZA.map(() => ({ klucz: -1, nastawy: null, okret: null }));
+const _pamGrup = GRUPY_GRACZA.map(() => ({ klucz: -1, nastawy: null, okret: null, bron: 0 }));
 
 /**
  * Grupy broni gracza (hak `grupy()`): wieże, żywe, gotowe, przeładowanie, w ręku; broń, zasięg, prędkość i czas lotu —
@@ -214,7 +215,7 @@ const _pamGrup = GRUPY_GRACZA.map(() => ({ klucz: -1, nastawy: null, okret: null
  */
 function stanGrup(ctx) {
   const g = gracz(ctx), W = g?.walka, fw = ctx.fiz.walka;
-  const wieze = g ? wiezeModelu(g.d) : [];
+  const wieze = g ? wiezeNaOkrecie(g) : [], bron = W?.wersjaBroni ?? 0;
   for (let q = 0; q < _grupy.length; q++) {
     const o = _grupy[q], m = _pamGrup[q], grupa = o.grupa;
     let n = 0, zywe = 0, gotowe = 0, przel = 0, klucz = 0;
@@ -229,8 +230,8 @@ function stanGrup(ctx) {
     o.wieze = n; o.zywe = zywe; o.gotowe = gotowe; o.przeladowanieS = Math.round(przel * 100) / 100;
     o.auto = S.tryb === 'wieze' && !!S.auto[grupa];
     o.wRece = S.tryb === 'wieze' && GRUPY_AUTO.includes(grupa) && !S.auto[grupa];
-    if (m.okret !== g || m.nastawy !== fw?.nastawy || m.klucz !== klucz) {
-      m.okret = g; m.nastawy = fw?.nastawy ?? null; m.klucz = klucz;
+    if (m.okret !== g || m.nastawy !== fw?.nastawy || m.klucz !== klucz || m.bron !== bron) {
+      m.okret = g; m.nastawy = fw?.nastawy ?? null; m.klucz = klucz; m.bron = bron;
       const i = fw ? wiezaZasieguGrupy(wieze, W ? W.zyje : null, grupa, S.lot) : -1;
       const l = i >= 0 ? S.lot(bronOkretu(wieze[i].bron)) : null;
       o.bron = i >= 0 ? wieze[i].bron : null;
@@ -360,7 +361,7 @@ export const modulWalki = {
 
   wskaznik(typ, e, ctx) {
     if (e && Number.isFinite(e.clientX)) { S.mysz.x = e.clientX; S.mysz.y = e.clientY; S.mysz.jest = true; }
-    if (S.tryb !== 'wieze') return false;
+    if (S.tryb !== 'wieze' || (typ === 'down' && ctx.fiz.dokStan?.faza === 'stoi')) return false;      // w doku klik wybiera gniazdo broni (`src/gra/dok/modul.js`)
     if (ctx.superbronie?.wskaznik(typ, e)) return true;
     // tryb namierzania: LPM wskazuje / zdejmuje cel, nie strzela
     if (S.namierzanie && e.button === 0 && (typ === 'down' || typ === 'up')) {
@@ -510,7 +511,7 @@ export const modulWalki = {
         const ok = id == null ? gracz(ctx) : okretLustra(ctx, id);
         if (!ok) return [];
         const out = [], P = new Float64Array(3), M = new Float64Array(9);
-        const def = wiezeModelu(ok.d);
+        const def = wiezeNaOkrecie(ok);
         for (let i = 0; i < def.length; i++) if (def[i].grupa === GRUPY.OBRONA) { ramaWiezy(ok, def[i], P, M); out.push({ i, nazwa: def[i].nazwa, p: [P[0], P[1], P[2]].map((v) => +v.toFixed(1)), gora: [M[2], M[5], M[8]].map((v) => +v.toFixed(3)) }); }
         return out;
       },
@@ -524,7 +525,7 @@ export const modulWalki = {
       okrety: () => ctx.fiz.okrety.map((ok) => {
         const b = ok.model.bodies[0], W = ok.walka;
         return { id: ok.id, model: ok.d.klucz, gracz: ok === ctx.fiz.gracz, pozycja: [b.pos.x, b.pos.y, b.pos.z].map((v) => +v.toFixed(1)),
-          dzialajacy: ok.dzialajacy, wieze: W ? W.n : wiezeModelu(ok.d).length, wiezeZywe: W ? W.zyje.reduce((a, v) => a + v, 0) : null,
+          dzialajacy: ok.dzialajacy, wieze: W ? W.n : wiezeNaOkrecie(ok).length, wiezeZywe: W ? W.zyje.reduce((a, v) => a + v, 0) : null,
           belkiZerwane: ok.zerwLicz, plytyOderwane: ok.stan.licz.oderwane, czesci: ok.zdalne?.czesci ?? 1 };
       }),
       /** Okręt w biegu: model, miejsce (układ fizyki { x, y, z, kurs }) albo null — przed dziobem gracza. → Promise id. */
@@ -565,6 +566,8 @@ export const modulWalki = {
       /** Odstępy klatek od `zerujKlatki()` [ms]: liczba, średnio, najdłuższy. */
       klatki: () => ({ n: S.klatki.n, srMs: S.klatki.n ? +(S.klatki.suma / S.klatki.n).toFixed(2) : 0, maxMs: +S.klatki.max.toFixed(2) }),
       zerujKlatki() { S.klatki.n = 0; S.klatki.suma = 0; S.klatki.max = 0; S.klatki.ost = 0; return true; },
+      /** Rysunek wież okrętów: dok okrętu dopisuje do niego broń na suwnicy i na barce. */
+      wiezeObrazu: () => S.obraz?.wieze ?? null,
       stats: () => ({ obraz: { ...S.obraz?.stat }, wieze3D: { ...S.obraz?.wieze.stat }, rdzen: { ...ctx.fiz.walka?.licz }, pociski: ctx.fiz.walka?.n ?? 0,
         audio: ctx.dzwiekDzial?.stat ?? null,
         audioRakiet: ctx.dzwiekRakiet?.stat ?? null,

@@ -35,7 +35,7 @@ import { PLAT_POLA, platPola } from '../../okrety-szkielet/tarcze/ksztalt.js';
 import { ID_BRONI, BRON_MASZYN, ZD_STRZAL, ZD_TRAF, ZD_ZESTRZELENIE, ZD_ROZDZIAL, ZD_TARCZA, ramaWiezy, wylotLufy } from '../../okrety-szkielet/walka/walka.js';
 import { wylotDeimosa, DEIMOS } from '../../okrety-szkielet/walka/deimos.js';
 import { RODZAJ } from '../../okrety-szkielet/walka/bronie.js';
-import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
+import { wiezeNaOkrecie } from '../../okrety-szkielet/walka/gniazda.js';
 import { FIGHTER_SQUADRON_DEFS } from '../../data/fighterSquadrons.js';
 import { fizykaNaGre, predkoscNaGre } from '../uklad.js';
 import { ObrazRakiet } from './smugiRakiet.js';
@@ -218,7 +218,7 @@ export class ObrazWalki {
       }
       // Skala mocowania dla receptur. Partia Dziala3D dobiera rozmiar efektu z karty broni.
       const okS = this.okretPoId(S[o + 10]);
-      const defS = okS ? wiezeModelu(okS.d) : null;
+      const defS = okS ? wiezeNaOkrecie(okS) : null;
       const skala = defS ? (defS[S[o + 11]]?.skala || 1) : 1;
       if (defS && (id === 'ciws_mk1' || id === 'ciws_mk2')) {
         this.wieze.strzal(okS.id, S[o + 11], defS.length, this.ctx.fiz.czas);

@@ -49,7 +49,15 @@ const RODZINY = {
   // CIWS (obrona punktowa): blok luf obrotowych (wirnik `spin` modelu) na jednej osi lufy
   ciws1: Object.freeze({ t: [4.5, 4], lufy: [[0, 0]], przes: null, wylot: 17.5, pion: [-10, 85] }),
   ciws2: Object.freeze({ t: [4.5, 4], lufy: [[0, 0]], przes: null, wylot: 17.5, pion: [-10, 85] }),
-  cruise: Object.freeze({ t: [0.5, 8.2], lufy: [[-5, 0], [0, 0], [5, 0]], przes: null, wylot: 15.5, pion: [0, 60], wyrzutnia: true })
+  cruise: Object.freeze({ t: [0.5, 8.2], lufy: [[-5, 0], [0, 0], [5, 0]], przes: null, wylot: 15.5, pion: [0, 60], wyrzutnia: true }),
+  // Bronie z magazynu doku (`dok/uzbrojenie.js`): na żadnym okręcie nie stoją fabrycznie
+  vulcan: Object.freeze({ t: [12, 6], lufy: [[0, 0]], przes: null, wylot: 33, pion: [-8, 70] }),
+  helios: Object.freeze({ t: [17, 5.6000000000000005], lufy: [[-6, 0], [6, 0]], przes: null, wylot: 30, pion: [-8, 70] }),
+  heavy: Object.freeze({ t: [12, 6], lufy: [[0, 0]], przes: null, wylot: 30, pion: [-8, 65] }),
+  lance: Object.freeze({ t: [9, 5], lufy: [[0, 0]], przes: null, wylot: 39, pion: [-6, 55] }),
+  goliath: Object.freeze({ t: [20, 7.6000000000000005], lufy: [[-7, 0], [7, 0]], przes: null, wylot: 38, pion: [-5, 60] }),
+  plasmaGatling: Object.freeze({ t: [18, 7.2], lufy: [[0, 0]], przes: null, wylot: 24, pion: [-8, 65] }),
+  valkyrie: Object.freeze({ t: [15, 6.4], lufy: [[-5, 0], [5, 0]], przes: null, wylot: 19, pion: [-8, 65] })
 };
 export const RODZINY_WIEZ = Object.freeze(Object.fromEntries(Object.entries(RODZINY).map(([k, r]) =>
   [k, Object.freeze({ ...r, katMin: r.pion[0] * DEG, katMax: r.pion[1] * DEG })])));
@@ -67,7 +75,9 @@ export const RODZINA_BRONI = Object.freeze({
   mars_phobos: 'marsPhobos', mars_valkyrie: 'marsValkyrie', mars_hydra: 'marsHydra', mars_flak: 'marsFlak', mars_pd: 'marsPd',
   pirate_fang: 'pirateFang', pirate_ripper: 'pirateRipper',
   railgun_mk1: 'tempest1', railgun_mk2: 'tempest2', tempest_ion_s: 'tempest1', tempest_ion_l: 'tempest1',
-  special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', missile_rack: 'cruise'
+  special_yamato_l: 'yamato2', special_yamato_cannon: 'yamato', laser_pd_mk1: 'heliosPd', ciws_mk1: 'ciws1', ciws_mk2: 'ciws2', missile_rack: 'cruise',
+  vulcan_minigun: 'vulcan', helios_laser: 'helios', heavy_autocannon: 'heavy', lance_rail_m: 'lance',
+  special_goliath_autocannon: 'goliath', special_plasma_gatling: 'plasmaGatling', special_valkyrie_railgun: 'valkyrie'
 });
 
 /** Skala modelu wieży (świat / lokalne) jak `weapon3DScale(def, klasaKadluba)` obrazu (te same tabele). */

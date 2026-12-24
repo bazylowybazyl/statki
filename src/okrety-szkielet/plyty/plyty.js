@@ -115,6 +115,9 @@ export class StanPlyt {
     // ustawia skończony (`wnetrznosci.js` — każda śmierć okrętu dokłada setki płyt, ~10 µs na płytę na krok)
     this.zderzeniaDoS = Infinity;
     this._czasLotu = 0;
+    // naprawa w doku (`dok/odbudowa.js`): obiekty w drodze na swoje miejsce (tablica dopiero przy naprawie), wstrzymane odpadanie płyt,
+    // liczniki zmian, których nie widać w `licz` (powrót płyty) — migawka wysyła wtedy stan i listę `wolne` od nowa
+    this.montaz = null; this.wNaprawie = false; this.wersjaStanu = 0; this.wersjaWolnych = 0;
     this.doTrafien = new Int32Array(n);    // aktywne płyty w kolejności oderwania
   }
 
@@ -203,7 +206,7 @@ export class StanPlyt {
       let ruszony = 0;
       for (let j = 0, nr = M.nRozne[o]; j < nr; j++) ruszony |= ruchW[M.rozne[o * MAX_MOC + j]];
       // WĘZŁY: po zerwaniach — tani test dla wszystkich (bez punktów mocowania)
-      if (nowe) {
+      if (nowe && !this.wNaprawie) {
         const nr = M.nRozne[o];
         let zr = 0;
         for (let j = 0; j < nr; j++) if (zerwanyWezel(M.rozne[o * MAX_MOC + j])) zr++;
@@ -229,6 +232,8 @@ export class StanPlyt {
         this._brud(o);
         this.licz.dopasowania++;
       } else if (this.przeciazenie[o] === 0) continue;
+      // w naprawie szkielet prostuje się pasami, więc płyta na granicy pasów bywa rozciągnięta, ale nikt jej nie zrywa
+      if (this.wNaprawie) { this.przeciazenie[o] = 0; continue; }
       // ROZCIĄGNIĘCIE (trwałe przez krokiRozc kroków) albo ZGNIOT (wygięcie ponad udział rozmiaru)
       const r = rozciagniecie(M, o, _q);
       if (this.szklo !== null && this.szklo.jest[o]) { this.szklo.sprawdzRame(this, model, o, r, _r, czas); continue; }
@@ -450,7 +455,7 @@ export class StanPlyt {
     const V = this.wv, W = this.ww, P = this.lotP0;
     for (let i = 0; i < this.wolne.length; i++) {
       const o = this.wolne[i];
-      if (this.stan[o] !== 1) continue;
+      if (this.stan[o] !== 1 || (this.montaz !== null && this.montaz[o])) continue;
       if (f.u === 0) this.powroty[o] &= ~f.bit;
       if (this.powroty[o] & f.bit) continue;
       const b = o * 3, wiek = t - this.lotT0[o];
@@ -585,7 +590,7 @@ export class StanPlyt {
   }
 
   // Po upływie limitu wp i wq są zamrożone. Ponowne zakotwiczenie (np. fala) odnawia lotT0.
-  lotAktywny(o) { return this._czasLotu - this.lotT0[o] <= this.zderzeniaDoS; }
+  lotAktywny(o) { return this._czasLotu - this.lotT0[o] <= this.zderzeniaDoS && (this.montaz === null || !this.montaz[o]); }
 
   /** Pozy dla trafień bronią w ramie M. Zwraca długość listy doTrafien. */
   pozyWolnychDoPromienia(model) {
