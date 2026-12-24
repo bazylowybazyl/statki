@@ -169,6 +169,8 @@ export function utworzFizyke(dane, haki) {
   F.zderzenia = (t) => F.zdalna.wKrokach('zderzenia', t === 'sztywne' ? 'sztywne' : 'kruche');
   /** Grunt i woda planety: 'ustepuje' (kadłub się w nie wbija) | 'sztywny' (dawne; rozkaz bez wyniku, przeżywa reset). */
   F.grunt = (t) => F.zdalna.wKrokach('grunt', t === 'sztywny' ? 'sztywny' : 'ustepuje');
+  /** Opór powietrza nad planetą: 'nowy' (`oporPowietrza.js`) | 'dawny' (rozkaz bez wyniku, przeżywa reset). */
+  F.opor = (t) => F.zdalna.wKrokach('opor', t === 'dawny' ? 'dawny' : 'nowy');
   /**
    * Nastawy zasięgu broni (`{ zasiegDzial, zasiegRakiet, predkosc }`, `walka/bronie.js`): worker z najbliższym krokiem,
    * lustro od razu (odczyt strony — grupy broni, kokpit; lustro nie liczy kroku). → nastawy lustra.

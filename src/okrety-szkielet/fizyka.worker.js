@@ -101,6 +101,8 @@ const ROZKAZY = {
   zderzenia: (t) => sc.ustawZderzenia(t),
   // grunt i woda planety: 'ustepuje' | 'sztywny' (`osrodek/`) — przełącznik w grze; przeżywa reset
   grunt: (t) => sc.ustawGrunt(t),
+  // opór powietrza nad planetą: 'nowy' | 'dawny' (`oporPowietrza.js`) — przełącznik w grze; przeżywa reset
+  opor: (t) => sc.ustawOpor(t),
   stabilizatory: (t) => { sc.trybStabilizatorow = t === 'tabela' ? 'tabela' : 'mocne'; return sc.trybStabilizatorow; },
   odlamki: (wl) => { sc.zderzeniaOdlamkow = !!wl; return sc.zderzeniaOdlamkow; },
   strzelSwiat: (...a) => wynikStrzalu(sc.strzelSwiat(...a)),

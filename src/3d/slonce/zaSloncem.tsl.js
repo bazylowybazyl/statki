@@ -10,7 +10,8 @@
 // Wartość w = 0 (dema, dawne Słońce, Słońce wyłączone) — alfa 1, jak dawniej.
 // ============================================================
 import { Vector4 } from 'three/webgpu';
-import { Fn, cameraWorldMatrix, dot, float, positionView, renderGroup, select, uniform, vec4 } from 'three/tsl';
+import { Fn, dot, float, renderGroup, select, uniform } from 'three/tsl';
+import { WIDOK_CIALA, pozycjaWzglOka } from './cienCial.js';
 import { ZNACZNIK_PUSTKI } from './slonceWybory.js';
 
 /** xyz — środek Słońca względem oka [j., osie świata], w — 1: klatka z nowym Słońcem. Ustawia `SlonceNowe.update`. */
@@ -21,6 +22,6 @@ export const zaSloncemCpu = (p, s) => p[0] * s[0] + p[1] * s[1] + p[2] * s[2] > 
 
 /** float: alfa nieprzezroczystego ciała niebieskiego. Tylko fragmenty siatek. */
 export const alfaCiala = () => Fn(() => {
-  const p = cameraWorldMatrix.mul(vec4(positionView, 0.0)).xyz, S = SLONCE_OD_OKA;
+  const p = pozycjaWzglOka(WIDOK_CIALA), S = SLONCE_OD_OKA;
   return select(S.w.greaterThan(0.5).and(dot(p, S.xyz).greaterThan(dot(S.xyz, S.xyz))), float(ZNACZNIK_PUSTKI), float(1.0));
 })();
