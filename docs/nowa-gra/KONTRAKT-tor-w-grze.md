@@ -53,7 +53,7 @@ Pliki ringu i okrętów edytują w tym samym folderze także inne sesje. Tylko m
 
 ## Klej
 
-- F2 „Tor szybkiego ruchu” (`torRingu`, przeładowuje grę): wyłączony (domyślnie) / włączony. Włączony robi przerwę w ringu, wczytuje tor i zaczyna na platformie; działa z ringiem Planety 21 i z układem „Duże planety”. Bez ringu Terra Novy nic nie robi i mówi o tym w opisie.
+- F2 „Tor szybkiego ruchu” (`torRingu`, przeładowuje grę): włączony (domyślnie) / wyłączony. Włączony robi przerwę w ringu, wczytuje tor i dokłada do listy startów stację i platformę; działa z ringiem Planety 21 i z układem „Duże planety”. Bez ringu Terra Novy nic nie robi i mówi o tym w opisie.
 - W rusza platformę, F9 wraca na start. HUD pokazuje prędkość, odcinek i czas do miasta.
 - Kamera: niski kadr za rufą z kontraktu (oko 3249 m od celu, strop 650 m, w tunelu 575 m), Alt i kółko działają jak w ringu.
 - Ekrany na torze obsługuje moduł propagandy, jeśli da się to zrobić bez przebudowy; inaczej zostają zgaszone i jest to zapisane.

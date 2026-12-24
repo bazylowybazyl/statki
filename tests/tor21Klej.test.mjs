@@ -11,6 +11,7 @@ import { utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
 import { utworzKamere, krokKamery, przelaczTryb, kolko, rzutNaEkran } from '../src/gra/kamera.js';
 import { ukladStoczni } from '../src/game/ringStocznia/ukladStoczni.js';
 import { SKRAJNIA_TORU, utworzTrase21 } from '../src/game/tor21/trasa21.js';
+import { wPrzerwie21 } from '../src/game/tor21/przerwa21.js';
 import { PLATFORMA_TORU, daneToru } from '../src/okrety-szkielet/naped/tor.js';
 import { readFileSync } from 'node:fs';
 import { KAMERA_TORU, kadrStartuToru, utworzKadrToru } from '../src/gra/tor/kadrToru.js';
@@ -23,7 +24,7 @@ import { NAZWY_ODCINKOW, PODEJSCIE_STACJI, PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI
 
 const DEG = Math.PI / 180;
 function rejestr(wybor) {
-  const m = new Map(wybor ? [['hullfall.gra.przelaczniki', JSON.stringify({ torRingu: wybor })]] : []);
+  const m = new Map(wybor ? [['hullfall.gra.przelaczniki', JSON.stringify({ [PRZELACZNIK_TORU.poleZapisu]: wybor })]] : []);
   const R = utworzRejestr({ magazyn: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } });
   R.dodaj(PRZELACZNIK_TORU);
   return R;
@@ -39,16 +40,21 @@ function ring(swiat, wybor) {
   return { mapa, R, uklad: ukladStoczni(we) };
 }
 
-test('przełącznik: domyślnie wyłączony, bez wpisu w rejestrze też wyłączony', () => {
+test('przełącznik: kolej stoi w ringu bez włączania, wyłączyć ją można, a bez wpisu w rejestrze jej nie ma', () => {
   assert.equal(PRZELACZNIK_TORU.tryb, 'przeladuj');
-  assert.equal(torWlaczony(rejestr()), false);
-  assert.equal(torWlaczony(rejestr('wlaczony')), true);
+  assert.equal(torWlaczony(rejestr()), true);
+  assert.equal(torWlaczony(rejestr('wylaczony')), false);
+  const dawny = utworzRejestr({ magazyn: { getItem: () => JSON.stringify({ torRingu: 'wylaczony' }), setItem() {} } }); dawny.dodaj(PRZELACZNIK_TORU);
+  assert.equal(torWlaczony(dawny), true, 'dawny zapis „wyłączony” dotyczył miejsca startu, nie ringu');
+  // Start przy innej planecie nie pyta o tor: `start.js` podaje układowi sam wybór z „Lot planetarny”.
+  const S = readFileSync(new URL('../src/gra/start.js', import.meta.url), 'utf8'); assert.match(S, /zbudujDuzyUklad\(seed, tryb21\)/); assert.doesNotMatch(S, /torWlaczony/);
+  const M = readFileSync(new URL('../src/gra/tor/modul.js', import.meta.url), 'utf8'); assert.match(M, /if \(startPrzyRingu\(ctx\.uklad\) && [^\n]*PODEJSCIE_TORU\)\) await this\.naStart\(\)/);
   for (const R of [null, {}, { dodaj() {} }]) assert.equal(torWlaczony(R), false);
 });
 
 for (const swiat of Object.keys(SWIATY)) {
   test(`${swiat}: wyłączony tor nie robi przerwy, lista miejsc startu i kamera zostają te same`, () => {
-    const { mapa, uklad } = ring(swiat), lista = podejsciaOrbity(mapa);
+    const { mapa, uklad } = ring(swiat, 'wylaczony'), lista = podejsciaOrbity(mapa);
     assert.equal(uklad.droga.orbita.przerwa ?? null, null);
     assert.equal(uklad.droga.korpus.przerwa, undefined);
     assert.equal(zPodejsciemToru(lista, uklad), lista, 'ten sam obiekt');
@@ -56,16 +62,18 @@ for (const swiat of Object.keys(SWIATY)) {
     assert.deepEqual([r.tor, r.pochyl], [null, 0]);
   });
 
-  test(`${swiat}: włączony tor robi przerwę przed budową kadłuba, a gra zaczyna na platformie`, () => {
-    const { mapa, uklad } = ring(swiat, 'wlaczony'), o = uklad.droga.orbita, T = utworzTrase21(o, { start: PRZESLO_STARTU }), S = uklad.srodekRingu;
+  test(`${swiat}: tor robi przerwę przed budową kadłuba, dokłada dwa miejsca startu, a gra zaczyna tam gdzie bez niego`, () => {
+    const { mapa, uklad } = ring(swiat), o = uklad.droga.orbita, T = utworzTrase21(o, { start: PRZESLO_STARTU }), S = uklad.srodekRingu;
     assert.deepEqual(o.przerwa, { od: 160, do: 858 });
     assert.ok(uklad.droga.korpus.przerwa, 'kadłub zna przerwę');
     assert.ok(startPrzyRingu(mapa));
     const lista = podejsciaOrbity(mapa), nowa = zPodejsciemToru(lista, uklad);
-    assert.equal(nowa.domyslna, PODEJSCIE_STACJI); assert.deepEqual(nowa.opcje.slice(0, 2).map((q) => q.wartosc), [PODEJSCIE_STACJI, PODEJSCIE_TORU]); assert.equal(nowa.opcje.length, lista.opcje.length + 2);
+    assert.equal(nowa.domyslna, lista.domyslna); assert.deepEqual(nowa.opcje.slice(0, 2).map((q) => q.wartosc), [PODEJSCIE_STACJI, PODEJSCIE_TORU]); assert.equal(nowa.opcje.length, lista.opcje.length + 2);
     const st = uklad.punkty.podejscia[PODEJSCIE_STACJI], w0 = T.poza(T.sStart, 0, 0, {}); assert.ok(Math.abs(Math.hypot(st.x - S.x, st.y - S.y) - o.r) < 1e-3 && st.z === 0);
     assert.ok(Math.abs(Math.hypot(st.x - S.x - w0.x, st.y - S.y - w0.y) - 5200) < 30 && Math.cos(st.kurs - Math.atan2(w0.y + S.y - st.y, w0.x + S.x - st.x)) > .9999, 'przed stacją, dziobem do niej');
-    assert.notEqual(nowa.poleZapisu, lista.poleZapisu, 'dawny wybór miejsca startu zostaje w zapisie');
+    assert.equal(nowa.poleZapisu, lista.poleZapisu, 'wybrane miejsce startu zostaje');
+    // Żadne miejsce startu z listy nie może wypaść na odkrytym torze: nie ma tam ani kanału, ani miasta.
+    for (const q of lista.opcje) { const m = uklad.punkty.podejscia[q.wartosc]; assert.ok(m, q.wartosc); assert.ok(!wPrzerwie21(o, (o.kat - Math.atan2(m.y - S.y, m.x - S.x)) * o.r), `${q.wartosc} w przerwie`); }
     // dane rozkazu: same liczby, miejsce startu w układzie fizyki
     const u = { X: S.x + 1e6, Y: S.y - 2e6 }, d = structuredClone(daneToru(o, S, u)), p = T.poza(T.sStart, 0, 0, {});
     assert.ok(Object.values(d).every(Number.isFinite));

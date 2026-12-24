@@ -11,6 +11,7 @@ import { daneToru } from '../../okrety-szkielet/naped/tor.js';
 import { MODELE_SZKIELETU } from '../../okrety-szkielet/modele.js';
 import { DT } from '../../okrety-szkielet/stale.js';
 import { modulStoczni } from '../stocznia/modul.js';
+import { startPrzyRingu } from '../stocznia/stanStoczni.js';
 import { przelaczTryb } from '../kamera.js';
 import { zerujKadrObwodu } from './kadrObwodu.js';
 import { KAMERA_TORU, kadrStartuToru, utworzKadrToru } from './kadrToru.js';
@@ -74,9 +75,9 @@ export const modulToru = {
     const klient = (v) => { this.klient = klientKolei(klasa, v); return this.rozkaz('gracz', this.klient); };
     this.okret = d?.nazwa ?? '';
     await klient(R.dodaj && !R.ma(PRZELACZNIK_REPUTACJI.id) ? R.dodaj({ ...PRZELACZNIK_REPUTACJI, przyZmianie: klient }) : PRZELACZNIK_REPUTACJI.domyslna);
-    // Zwykły start stoi przed stacją (ustawia go stocznia), „Platforma” od razu na torze.
+    // Miejsce startu ustawia stocznia z listy; „Platforma” stawia okręt od razu na torze. Gra zaczęta przy innej planecie zostawia okręt tam.
     const lista = 'podejscieC';
-    if (!R.ma(lista) || R.wartosc(lista) === PODEJSCIE_TORU) await this.naStart();
+    if (startPrzyRingu(ctx.uklad) && (!R.ma(lista) || R.wartosc(lista) === PODEJSCIE_TORU)) await this.naStart();
 
     const [{ wczytajTor21 }, { WARIANT_INSTANCJI }, { utworzPedObraz }, { SWIATLO_KADLUBA }] = await Promise.all([import('../../3d/tor21/tor21.js'), import('../../3d/rozgrzewka.js'), import('../../3d/tor21/pedObraz21.js'), import('../../3d/okretySzkielet/swiatloKadluba.js')]);
     const slonce = ctx.uklad.SUN;

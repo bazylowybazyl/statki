@@ -7,12 +7,13 @@ import { zegar } from './opisKolei.js';
 import { nazwaObwodu, nazwaPowrotu } from './rozjazd.js';
 
 /**
- * Rejestruje go `start.js` PRZED budową świata: przerwa w ringu musi być znana, zanim powstanie kadłub i miasto. TYMCZASOWY:
- * czeka na ocenę dokowania, potem tor zostaje w ringu na stałe, a start wybiera sama lista miejsc startu.
+ * Rejestruje go `start.js` PRZED budową świata: przerwa w ringu musi być znana, zanim powstanie kadłub i miasto. Domyślnie WŁĄCZONY: kolej stoi
+ * w ringu razem z miastami, dworcami i dokiem, a miejsce startu wybiera sama lista. Własne pole zapisu, bo dawne „wyłączony” znaczyło „nie zaczynaj
+ * na platformie”, a nie „ring bez kolei”. TYMCZASOWY: czeka na ocenę dokowania, potem wpis znika, a tor zostaje.
  */
 export const PRZELACZNIK_TORU = Object.freeze({
-  id: 'torRingu', nazwa: 'Tor szybkiego ruchu', krotko: 'tor', tryb: 'przeladuj', domyslna: 'wylaczony',
-  opis: 'Gra zaczyna się w kanale ringu Terra Novy przed stacją kolei. U zamawia platformę: odczekasz kolejkę, stacja posadzi okręt i go wyłączy, W rusza. Przez Bramę i odkryty tor do następnego miasta, ok. 50 s, do 90 km/s. Przed miastem okręt sam się włącza. S hamuje, F9 wraca na start. W mieście rozrywki przy wyjeździe z rampy czeka druga stacja: ta sama kolej odwozi pod Bramę. Miejsce startu „Platforma” omija dokowanie. Działa przy ringu nad Ziemią i nad Planetą 21.',
+  id: 'torRingu', poleZapisu: 'torRingu.wRingu', nazwa: 'Tor szybkiego ruchu', krotko: 'tor', tryb: 'przeladuj', domyslna: 'wlaczony',
+  opis: 'Kolej ringu Terra Novy, ze stacją w kanale przed Bramą. U zamawia platformę: odczekasz kolejkę, stacja posadzi okręt i go wyłączy, W rusza. Przez Bramę i odkryty tor do następnego miasta, ok. 50 s, do 90 km/s. Przed miastem okręt sam się włącza. S hamuje, F9 wraca na start. W mieście rozrywki przy wyjeździe z rampy czeka druga stacja: ta sama kolej odwozi pod Bramę. Miejsca startu „Stacja kolei ringu” i „Platforma toru” są na liście miejsc startu ringu. Działa przy ringu nad Ziemią i nad Planetą 21.',
   opcje: Object.freeze([{ wartosc: 'wylaczony', etykieta: 'wyłączony' }, { wartosc: 'wlaczony', etykieta: 'włączony' }])
 });
 
@@ -39,8 +40,8 @@ const CYWILNE = Object.freeze(['jacht', 'frachtowiec', 'próba']);
 export const klientKolei = (klasa, reputacja) => ({ wojskowy: klasa && !CYWILNE.includes(klasa) ? 1 : 0, reputacja: REPUTACJA_PROBY[reputacja] ?? 0 });
 
 /**
- * Miejsca startu przy torze na liście podejść ringu: przed stacją (domyślne, z dokowaniem) i od razu na platformie. Z torem lista ma osobny
- * zapis, więc dawny wybór gracza zostaje. Punkt stacji trafia do `uklad.punkty.podejscia`, skąd biorą go start, F9 i wypiek cieni.
+ * Miejsca startu przy torze na liście podejść ringu: przed stacją (z dokowaniem) i od razu na platformie. Domyślne miejsce i zapis listy zostają
+ * takie jak bez toru: kolej jest częścią ringu, a nie osobnym początkiem gry. Punkt stacji trafia do `uklad.punkty.podejscia`, skąd biorą go start, F9 i wypiek cieni.
  */
 export const PODEJSCIE_TORU = 'TOR', PODEJSCIE_STACJI = 'STACJA';
 /** [m] przed miejscem postoju platformy: okręt widzi stąd całą wyrzutnię z kolejką. */
@@ -50,7 +51,7 @@ export function zPodejsciemToru(lista, uklad) {
   if (!o?.przerwa) return lista;
   const T = utworzTrase21(o), p = T.poza(T.sStart - PRZED_STACJA, 0, 0, {}), S = uklad.srodekRingu;
   if (uklad.punkty?.podejscia) uklad.punkty.podejscia[PODEJSCIE_STACJI] = { x: S.x + p.x, y: S.y + p.y, z: 0, kurs: p.kurs };
-  return { ...lista, poleZapisu: `${lista.poleZapisu}.stacja`, domyslna: PODEJSCIE_STACJI,
+  return { ...lista,
     opcje: [{ wartosc: PODEJSCIE_STACJI, etykieta: 'Stacja kolei ringu · U zamawia platformę', krotko: 'stacja' }, { wartosc: PODEJSCIE_TORU, etykieta: 'Platforma toru szybkiego ruchu · W', krotko: 'platforma' }, ...lista.opcje] };
 }
 

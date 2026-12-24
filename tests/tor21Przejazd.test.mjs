@@ -30,7 +30,7 @@ const element = () => ({ style: {}, dataset: {}, classList: { toggle() {}, add()
 async function gra(k) {
   const siec = globalThis.fetch; globalThis.fetch = async (u, ...r) => (String(u).startsWith('file:') ? new Response(readFileSync(new URL(String(u)))) : siec(u, ...r)); globalThis.ProgressEvent ??= class {};
   globalThis.document = { createElement: element, body: element(), head: element() };
-  const R = utworzRejestr({ magazyn: { getItem: (n) => (n === 'hullfall.gra.przelaczniki' ? JSON.stringify({ torRingu: 'wlaczony' }) : null), setItem() {} } }); R.dodaj(PRZELACZNIK_TORU);
+  const R = utworzRejestr({ magazyn: { getItem: (n) => (n === 'hullfall.gra.przelaczniki' ? JSON.stringify({ [PRZELACZNIK_TORU.poleZapisu]: 'wlaczony' }) : null), setItem() {} } }); R.dodaj(PRZELACZNIK_TORU);
   const mapa = zbudujDuzyUklad(1, 'wyl'), we = wejscieStoczni(mapa, [], 'C'); otworzPrzerwe(R, we); const uklad = ukladStoczni(we), p = plikiModelu(k), o = uklad.droga.orbita;
   const model = daneModelu(json(p.szkielet), json(p.plyty), parsujGlb(plik(p.glb)), { uklad: MODELE_SZKIELETU[k].uklad, klucz: k, nazwa: MODELE_SZKIELETU[k].nazwa, rzadki: existsSync(`.${p.rzadki.szkielet}`) ? { sj: json(p.rzadki.szkielet), pj: json(p.rzadki.plyty) } : null });
   const sc = new ScenaSzkieletu({ [k]: model }, { szkielet: 'rzadki', masy: 'gra', zgniot: 'wgryzanie', trybKukiel: 'dzialajace', zderzenia: 'kruche', gracz: k, kukly: [] }); sc.wnetrznosci.ustaw(true); sc.ustawTarcze(true); sc.naped = utworzNapedSceny(sc);

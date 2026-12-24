@@ -62,7 +62,7 @@ const przy = (az, kat, zoom, x, y, z) => js(`const G = h.wnetrze, T = h.tor.wnet
 
 try {
   const t0 = Date.now(), swiat = uklad === 'dzisiejszy' ? 'ukladPlanet=dzisiejszy&planeta21=ring' : 'ukladPlanet=duzy';
-  await cdp.send('Page.navigate', { url: `${base}/gra.html?${swiat}&torRingu=wlaczony&okretGracza=${okret}${SCENY[0] === 'powrot' ? '&podejscieC=PALMA' : ''}${args.query ? '&' + args.query : ''}` });
+  await cdp.send('Page.navigate', { url: `${base}/gra.html?${swiat}&torRingu=wlaczony&okretGracza=${okret}&podejscieC=${SCENY[0] === 'powrot' ? 'PALMA' : 'STACJA'}${args.query ? '&' + args.query : ''}` });
   for (;;) {
     const s = await js('return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null').catch(() => null);
     if (s?.error) throw new Error('strona: ' + s.error);

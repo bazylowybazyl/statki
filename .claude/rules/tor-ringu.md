@@ -27,8 +27,9 @@ paths:
 
 ## Co ma gracz
 
-- F2 → „Tor szybkiego ruchu” (`torRingu`, przeładowuje grę, domyślnie wyłączony). Włączony zaczyna grę w kanale miasta A, 5,2 km przed STACJĄ
-  kolei ringu przy Bramie (sekcja „Stacja”): U zamawia platformę, po dokowaniu W rusza. Miejsce startu „Platforma toru” omija dokowanie: okręt leży
+- Kolej stoi w ringu od razu, razem z miastami, dworcami i dokiem (użytkownik 2026-12-24: „a czemu to wszystko nie jest »naraz« w ringu?”).
+  Gra zaczyna się tam, gdzie wskazuje lista miejsc startu. Pozycja „Stacja kolei ringu” stawia okręt w kanale miasta A, 5,2 km przed STACJĄ przy
+  Bramie (sekcja „Stacja”): U zamawia platformę, po dokowaniu W rusza. Pozycja „Platforma toru” omija dokowanie: okręt leży
   w WYRZUTNI 2900 m przed krawędzią, między jarzmami, z otwartymi uchwytami, a pierwsze W zamyka je i gasi okręt. Platforma jedzie
   przez łuk Bramy, zejściem w dół na odkryty tor. S hamuje, F9 wraca na wybrane miejsce startu, Alt i kółko działają jak w ringu.
   Przejazd trwa ok. 50 s: wyrzutnia, Brama, przedmieście, Struna, pas fabryczny, Struna, Akwedukt, Klif, tunel, nawa, rampa, puszczenie
@@ -44,11 +45,11 @@ paths:
 - OKRĘT JEDZIE WYŁĄCZONY (słowa użytkownika 2026-12-23: „nie uzywamy silnikow statku […] statek nalezy wylaczyc wpinajac sie , wlaczyc na koncu
   przejzadzki”): dysze, światła, tarcza i broń gasną z zamykaniem uchwytów jak pod klawiszem −, pęd dają cewki i platforma. Rozruch zaczyna się 6,2 s
   przed Koroną, na rampie, więc stery wracają do okrętu, który już pracuje. Klawisz − na platformie odmawia z komunikatem.
-- PRZEŁĄCZNIK TORU TYMCZASOWY: czeka na ocenę dokowania przez użytkownika (sam przejazd: „OK”). Potem przerwa z torem zostaje w ringu na stałe, a stacja
-  i platforma są miejscami startu.
-- Z torem lista „miejsce startu” ma dwie dodatkowe pozycje, „Stacja kolei ringu” (domyślna) i „Platforma toru”, oraz osobny zapis
-  (`podejscieC….stacja`), więc dawny wybór gracza czeka na wyłączenie toru. Zapisany w „Lot planetarny” start nad inną planetą pomija `start.js`,
-  tylko przy budowie układu.
+- F2 → „Tor szybkiego ruchu” (`torRingu`, przeładowuje grę, domyślnie włączony, zapis w polu `torRingu.wRingu`): wyłączony daje ring bez przerwy
+  i bez kolei. PRZEŁĄCZNIK TYMCZASOWY: czeka na ocenę dokowania przez użytkownika (sam przejazd: „OK”), potem wpis znika, a kolej zostaje.
+- KOLEJ NIE RZĄDZI STARTEM: domyślne miejsce i zapis listy są te same co bez niej, a start nad inną planetą („Lot planetarny”) działa jak zwykle.
+  Moduł stawia okręt na platformie tylko przy starcie przy ringu (`startPrzyRingu`). Nowe miejsce startu nie może wypaść w przerwie (przęsła 160–858,
+  nie ma tam kanału ani miasta): pilnuje tego `tests/tor21Klej.test.mjs`.
 
 ## Stacja: zamówienie, kolejka, dokowanie
 
