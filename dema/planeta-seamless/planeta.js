@@ -14,7 +14,7 @@ import { LAS, DALEKI_LAS, cienPokrycia, poszycie, rumosz, skalaRumoszu, zasiegRu
 import { KOMORKA, POCZATEK_KORON, dalekieKorony, parametryLasu, ustawFazeLasu } from './dalekiLas.js';
 import { faktura } from './podloze.js';
 import { ostance } from './ostance.js';
-import { gestyLas, ODSTEP_PNI } from './gestyLas.js';
+import { DRZEWOSTAN, gestyLas, ODSTEP_PNI } from './gestyLas.js';
 import { barwaLaki, bujnosc, nowaTrawa, podmuch, strzepy, swiatloTrawy, wLesie, wPodmuchu } from './trawa.js';
 import { osady, pokryciePustyni, profilPustyni, profilStoliwa, progKanionu, zielenOazy } from './pustyniaTSL.js';
 import { profilPolarny, swiatloPolarne } from './polarneTSL.js';
@@ -736,7 +736,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
       // grupy koron, a na końcu średni udział lasu wynikający z wilgotności.
       const suchszy = (p.profil?.rosliny?.rzadko ?? 0) / 0.47;
       const las = smoothstep(0.30 + suchszy, 0.83 + suchszy, wilg).toVar();
-      const podszyt = float(1).toVar(), trawa = float(1).toVar(), siano = float(0.5).toVar();
+      const podszyt = float(1).toVar(), trawa = float(1).toVar(), siano = float(0.5).toVar(), drzewostan = u.dalekiLas.gesty && float(0.5).toVar();
       // Jałowa planeta w barwach globu nie ma lasów ani łąk: bez ich szumów grunt rysuje się o jedną piątą szybciej.
       if (!u.zOrbity) If(piksel.lessThan(2800).and(h.greaterThan(0)), () => {
         // Rozkład identyczny ze zwarcie(). Kiedy piksel obejmuje wiele drzew,
@@ -744,6 +744,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
         const { maska, kepa, plama } = plamyLasu(tex, u, v.delta, wilg, piksel);
         las.assign(mix(maska, las, smoothstep(700, 2800, piksel)));
         siano.assign(kepa.mul(0.6).add(plama(8).mul(0.4)));
+        if (drzewostan) drzewostan.assign(smoothstep(...DRZEWOSTAN, plama(4).mul(0.5).add(plama(6).mul(0.5))));
         const kepy = vec4(0).toVar();
         If(piksel.lessThan(69), () => {
           kepy.assign(atlas(6, 5));
@@ -918,7 +919,7 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
           .mul(smoothstep(0.0012, 0.002, rzeka)).mul(jedenMinus(smoothstep(0.78, 0.86, snieg)))
           .mul(jedenMinus(smoothstep(0.1, 0.46, v.suche.x.sub(zielenOazy(v.suche, rzeka))))).mul(wykop ? jedenMinus(woda).mul(wykop.rosliny) : jedenMinus(woda));
         dalekie.assign(dalekieKorony(u.dalekiLas, { pos: v.pos, ray, dystans, stok: ksztalt, poprzek, wzdluz: piksel,
-          gestosc: gestoscLasu, sun: u.sun, otoczenie: barwaProfilu(p.profil?.rosliny?.otoczenie, [0.191, 0.242, 0.319]),
+          gestosc: gestoscLasu, drzewostan, sun: u.sun, otoczenie: barwaProfilu(p.profil?.rosliny?.otoczenie, [0.191, 0.242, 0.319]),
           faktura: clamp(szorstkosc.mul(0.7).add(mikro.mul(0.22)).add(1), 0.4, 1.7),
           slonce: promien.mul(cien).mul(jedenMinus(v.cien.mul(0.94))).mul(smoothstep(-0.08, 0.35, slonce)).mul(1.28) }));
       });
@@ -1107,7 +1108,8 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   const mat = new THREE.MeshBasicNodeMaterial({ toneMapped: false });
   if (globus) v.mapa = varyingProperty('vec4', 'vMapaSol');
   mat.positionNode = grunt(p, tex, u, v);
-  const korony = cienPokrycia(u, LAS), grupy = cienPokrycia(u, DALEKI_LAS), podstawa = cienPokrycia(u, zasiegRumoszu(p), skalaRumoszu(p));
+  const podKorona = opcje.gestyLas ? uniform(0.31) : undefined;
+  const korony = cienPokrycia(u, LAS, null, podKorona), grupy = cienPokrycia(u, DALEKI_LAS), podstawa = cienPokrycia(u, zasiegRumoszu(p), skalaRumoszu(p));
   const kula = new THREE.Mesh(geo, mat);
   kula.frustumCulled = false;
   if (zPrzelotem && kamera?.isPerspectiveCamera && !zeSdf && (glebia || zmianaChmur?.osLadowiska)) {
@@ -1176,6 +1178,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     if (nowy === bylNowy) return;
     bylNowy = nowy;
     u.dalekiLas.ustawGesty(nowy ? ODSTEP_PNI : KOMORKA, nowy);
+    podKorona.value = nowy ? 0.55 : 0.31;
     if (!nowy) { korony.przywroc(); grupy.przywroc(); }
   }
   const oknaRoslin = [dawny(drzewa), dawny(zagajniki), lasNowy && { ustaw(lon, lat, wys, s) {

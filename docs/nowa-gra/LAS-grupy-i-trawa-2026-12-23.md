@@ -155,3 +155,30 @@ kęp w kanionach i na tundrze.
 
 Obie są rozłożone przez `zegarSiania`, więc w szybkim locie siew się spóźnia, zamiast zabierać klatkę. Pod spóźnionymi kępami leży
 grunt w tej samej barwie, więc nie widać pustego brzegu.
+
+## 6. Drzewa — w toku (2026-12-24, `gestyLas.js`, F2 „Las na Planecie 21”)
+
+Zasady: reguła `planeta-seamless`, „GĘSTY LAS”. Różnice wobec projektu z § 3:
+- Drzewo ma ok. 1750 kępek po dwie gałązki zamiast 3500–4000 kartek, a na najdalszym poziomie 14. Pełny model kończy się przy
+  ok. 100 m, geometria między 1,24 a 1,62 km.
+- Próg błędu to 2 px. Zrzuty przy 1 i 2 px w skali 1 : 1 nie różnią się na oko, a grup w kadrze jest trzy razy mniej.
+- Kora upraszcza się z rur gałęzi (mniej boków, mniej pierścieni, cienkie gałązki znikają), bez meshoptimizera.
+- Zasłonięcia z głębi nie ma. Zamiast niego płaty i grupy idą od bliskich do dalekich.
+- 42 pnie w zagajniku 63 m zamiast 16. Ta sama gęstość w obrazkach i w lesie w pikselu gruntu.
+
+### Przeskoki w locie [Z]
+
+Reszta zmiany między klatkami lotu nisko nad łąką (co 6 m) po odjęciu ruchu obrazu, w blokach 32 × 24 px z drzewami:
+
+| | mediana | 90% | 99% |
+|---|---|---|---|
+| dzisiejszy | 0,28 | 1,33 | 2,64 |
+| gęsty | 0,26 | 0,95 | 1,39 |
+
+Nad lasem (300 m, co 12 m) oba są równe (99%: 0,90 i 0,87). Zmiana obrazu w pasmach odległości nie ma skoku.
+
+### Co kosztuje [Z]
+
+Lekka strona, 2560 × 1440. Kernele poniżej szumu (0,3 ms). Liście nad koronami ok. 1,7 ms przy progu 1 px, z progiem 2 i 3 px całość
+taniała o 0,4–1,2 ms. Obrazki z 2 km: 334 tys. drzew, 1,2 ms, czas rośnie wprost z ich liczbą, a wygładzanie krawędzi nic nie dokłada.
+Kosztują więc piksele zajęte przez drzewa. Karta była dzielona, różnice poniżej 0,5 ms są niepewne.

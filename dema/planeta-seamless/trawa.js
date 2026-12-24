@@ -278,7 +278,8 @@ export function nowaTrawa(p, u, tex, pogoda, korony, pomoc) {
         If(wKadrze.greaterThan(0).and(d0.lessThan(pietro.zasieg)), () => {
           const b = zm(vec4, korzenie.element(instanceIndex.mul(KORZEN).add(uint(1))));
           const c = zm(vec4, korzenie.element(instanceIndex.mul(KORZEN).add(uint(2))));
-          const ile = zm(float, udzial(d0));
+          // Pod zwartymi koronami gęstego lasu trawy prawie nie widać, a suche kępy przebijałyby przez prześwity.
+          const ile = zm(float, u.dalekiLas?.gesty ? udzial(d0).mul(odw(smoothstep(0.45, 0.95, c.w).mul(u.dalekiLas.gesty).mul(0.85))) : udzial(d0));
           If(c.z.lessThan(ile.mul(1 + WZROST)), () => {
             // Siatka gruntu z daleka nie niesie drobnych nierówności. Kępa schodzi o to, czego pod nią nie narysowano.
             const odstep = zm(float, pomoc.odstepSiatki(length(lok.xy), u));

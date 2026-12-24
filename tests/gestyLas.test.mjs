@@ -88,7 +88,7 @@ test('drzewo i jego obrazek stoją w tym samym miejscu', () => {
   const osie = (x, y, z) => [E, N, Z].map(o => (x - s.x) * o[0] + (y - s.y) * o[1] + (z - s.z) * o[2]);
   // Kierunki E i N jak na karcie: E w stronę rosnącej długości.
   const obok = tu(LON + 1e-5, LAT), znak = Math.sign((obok.x - s.x) * E[0] + (obok.z - s.z) * E[2]), polnoc = tu(LON, LAT + 1e-5), znakN = Math.sign((polnoc.x - s.x) * N[0] + (polnoc.y - s.y) * N[1] + (polnoc.z - s.z) * N[2]);
-  const klucz = (x, y, typ) => `${Math.round(typ * 1e4)}`, drzewa = new Map();
+  const klucz = (x, y, typ) => `${Math.floor(typ * 200)}`, drzewa = new Map();
   let ileDrzew = 0;
   blisko.stan.forEach((q, k) => { for (let t = 0; t < q.n; t++) { const o = (k * blisko.LIMIT + t) * 8, a = blisko.dane.array, m = osie(q.x + a[o], q.y + a[o + 1], q.z + a[o + 2]); ileDrzew++; const kl = klucz(0, 0, a[o + 3] % 1); drzewa.set(kl, [...(drzewa.get(kl) || []), m]); } });
   assert.ok(ileDrzew > 3000, `${ileDrzew} drzew w oknie`);
@@ -98,7 +98,7 @@ test('drzewo i jego obrazek stoją w tym samym miejscu', () => {
     const o = (k * daleko.LIMIT + t) * 8, a = daleko.dane.array, m = osie(q.x + a[o], q.y + a[o + 1], q.z + a[o + 2]);
     if (Math.hypot(m[0], m[1]) > ZASIEG_DRZEW - 240) continue;
     for (let n = 0; n < a[o + 6]; n++) {
-      const v = 4 * (a[o + 7] * PNI + n), typ = (a[o + 3] + wzory[v + 2]) % 1, x = m[0] + znak * wzory[v], y = m[1] + znakN * wzory[v + 1];
+      const v = 4 * (a[o + 7] % 16 * PNI + n), typ = (a[o + 3] + wzory[v + 2]) % 1, x = m[0] + znak * wzory[v], y = m[1] + znakN * wzory[v + 1];
       const kandydaci = drzewa.get(klucz(0, 0, typ)) || [], d = kandydaci.map(c => [Math.hypot(c[0] - x, c[1] - y), c[2] - (m[2] + wzory[v] * a[o + 4] + wzory[v + 1] * a[o + 5])]).sort((c, e) => c[0] - e[0])[0];
       obrazkow++;
       if (!d || d[0] > 0.5) continue;
@@ -152,7 +152,7 @@ test('rozkazy rysunku trafiają w swoje klasy grup, a rysunek i zmiana lasu prze
   assert.ok(L.obiekty.every(o => o.visible));
   klatki(120);
   assert.equal(korony.aktywne.value, 1, 'mapa cienia koron złożona');
-  assert.ok(najszersza > 7 && najszersza < 9, `cień jednej korony ma ${najszersza.toFixed(1)} m, a nie wielkość zagajnika`);
+  assert.ok(najszersza > 6 && najszersza < 9.8, `cień jednej korony ma ${najszersza.toFixed(1)} m, a nie wielkość zagajnika`);
   L.ukryj();
   assert.ok(L.obiekty.every(o => !o.visible) && !L.gotowa);
   klatki(2);

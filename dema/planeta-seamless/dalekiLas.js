@@ -8,7 +8,7 @@ import {
   Break, Continue, If, Loop, abs, clamp, dot, exp, float, floor, int, max, min, mix, normalize, smoothstep, sqrt, step, uint,
   uniform, vec2, vec3, vec4
 } from 'three/tsl';
-import { polmrok } from './gestyLas.js';
+import { barwaStanu, polmrok } from './gestyLas.js';
 import { DALEKI_LAS } from './roslinnosc.js';
 
 // Odstęp pni w zagajniku: płat 63 m niesie siatkę 4 × 4 buków.
@@ -78,7 +78,7 @@ export function ustawFazeLasu(las, s, E, N) {
 // promienia [m], gestosc: udział zagajników, faktura: plamy jasności
 // lasu oglądanego z daleka.
 // Wynik: barwa koron pomnożona przez krycie i samo krycie.
-export function dalekieKorony(las, { pos, ray, dystans, stok, poprzek, wzdluz, gestosc, sun, slonce, otoczenie, faktura }) {
+export function dalekieKorony(las, { pos, ray, dystans, stok, poprzek, wzdluz, gestosc, drzewostan = null, sun, slonce, otoczenie, faktura }) {
   const wynik = vec4(0).toVar(), { komorka } = las, razy = n => komorka.isNode ? komorka.mul(n) : n * komorka;
   const odKonca = zm(float, dystans.div(DALEKI_LAS).sub(POCZATEK).div(1 - POCZATEK));
   If(gestosc.greaterThan(PROG).and(odKonca.greaterThan(0)), () => {
@@ -93,7 +93,8 @@ export function dalekieKorony(las, { pos, ray, dystans, stok, poprzek, wzdluz, g
       const mu = zm(float, dot(n, sun));
       return mix(strona(mu), strona(mu.sub(dot(n, b).mul(dot(b, sun)).mul(2))), tyl);
     };
-    const barwa = ton => vec3(...LISC).mul(mix(vec3(0.19, 0.32, 0.53), vec3(0.71, 0.65, 0.46), ton));
+    const stan = drzewostan && zm(vec3, mix(vec3(1), barwaStanu(drzewostan), las.gesty));
+    const barwa = ton => { const b = vec3(...LISC).mul(mix(vec3(0.19, 0.32, 0.53), vec3(0.71, 0.65, 0.46), ton)); return stan ? b.mul(stan) : b; };
     // Z daleka widać wierzchy koron zwrócone ku oku.
     const srednia = zm(vec3, barwa(0.5).mul(slonce.mul(swiatlo(vec3(b.xy.mul(0.447), 0.894))).add(otoczenie)).mul(faktura));
     // Cień sąsiednich koron, tylko w gęstym lesie. Średnia obejmuje też przerwy między wierzchami.

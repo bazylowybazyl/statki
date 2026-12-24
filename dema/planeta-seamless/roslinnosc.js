@@ -328,7 +328,8 @@ const N_CIEN = 768;
 
 // Rzut koron i kamieni na płaszczyznę styczną w środku okna. Przesunięcie
 // cienia zależy od słońca, sama mapa zmienia się tylko przy zmianie okna.
-export function cienPokrycia(u, promien, kamienie = null) {
+// `podKorona` — cień tuż pod koroną. Uniform tylko tam, gdzie zmienia go gęsty las (`gestyLas.js`).
+export function cienPokrycia(u, promien, kamienie = null, podKorona = 0.31) {
   const daleko = promien === DALEKI_LAS;
   const bokCienia = 2 * promien + (daleko ? 148 : kamienie ? 4 : 36);
   const dane = new Uint8Array(N_CIEN * N_CIEN);
@@ -378,7 +379,7 @@ export function cienPokrycia(u, promien, kamienie = null) {
     const a = texture(t, q, 0).r, b = texture(t, q.add(slonce), 0).r;
     const d = length(lok.sub(vec3(0, 0, u.wys)));
     const sila = daleko ? smoothstep(410, 840, d).mul(0.72) : 1;
-    return a.mul(kamienie ? 0.5 : 0.31).add(b.mul(kamienie ? 0.43 : 0.63))
+    return a.mul(kamienie ? 0.5 : podKorona).add(b.mul(kamienie ? 0.43 : 0.63))
       .mul(smoothstep(promien * 0.55, promien, d).oneMinus()).mul(aktywne).mul(sila);
   }
   return { offset, aktywne, promien, zapisz, probkuj, zacznij, korona, zakoncz, przywroc };
