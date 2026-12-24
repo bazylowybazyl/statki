@@ -111,6 +111,7 @@
 import { mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
+import { PROG_RAM_MB, pamiecPrzegladarki } from './pamiec-procesow.mjs';
 import { readPng, writePng } from './png.mjs';
 import { maskiCial, punktyGwiazd, przesuniecieNieba, obrotKamery } from './nieboPomiar.mjs';
 
@@ -6898,6 +6899,10 @@ try {
     }
     const sK = await json(`${HAK}.stats()`);
     raport.koniec = { pipelineSync: sK.pipelineSync, pipelineSyncNazwy: sK.pipelineSyncNazwy, bledy: sK.bledy, uwagi: sK.uwagi, klatka: sK.klatka, fizyka: { krokMs: sK.fizyka.krokMs, krokMaxMs: sK.fizyka.krokMaxMs, zdalna: sK.fizyka.zdalna } };
+    // Pamięć komputera na koniec scen: strażnik celu użytkownika (najwyżej 7 GB na całą grę), żeby nowa praca nie podniosła jej po cichu.
+    const pamiec = raport.pamiec = pamiecPrzegladarki();
+    console.log(`pamięć gry: ${pamiec.ram} MB RAM (karta ${pamiec.procesy.karta?.ram}, strona ${pamiec.procesy.strona?.ram}), prywatna ${pamiec.prywatna} MB`);
+    if (pamiec.ram > PROG_RAM_MB) { console.log(`PAMIĘĆ: ${pamiec.ram} MB RAM, próg ${PROG_RAM_MB} (scripts/webgpu/pamiec-procesow.mjs, docs/nowa-gra/PAMIEC-karty-2026-12-25.md)`); kod = 1; }
     if (sK.pipelineSync > 0) { console.log(`PIPELINE'Y SYNC: ${sK.pipelineSync} ${JSON.stringify(sK.pipelineSyncNazwy)}`); kod = 1; }
     if (sK.bledy.length) { console.log(`BŁĘDY STRONY: ${JSON.stringify(sK.bledy.slice(0, 8))}`); kod = 1; }
   }

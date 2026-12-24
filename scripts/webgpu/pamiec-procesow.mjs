@@ -11,6 +11,8 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { osieGlobu } from '../../src/game/planeta21/uklad.js';
 
+/** Cel użytkownika z 2026-12-25: „Gra powinna zabierać 7gb maks”. Pilnuje go też gra-zrzuty.mjs. */
+export const PROG_RAM_MB = 7 * 1024;
 const MB = 1048576, mb = (n) => Math.round(n / MB);
 const argumenty = (kod) => ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from('$ProgressPreference="SilentlyContinue";' + kod, 'utf16le').toString('base64')];
 const powershell = (kod) => spawnSync('powershell', argumenty(kod), { encoding: 'utf8', maxBuffer: 64 * MB, windowsHide: true }).stdout || '';
@@ -91,7 +93,7 @@ export async function mierz({ chrome, base, query = '', sceny = ['start'], posto
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { startVite, startChrome, attachLogs, parseArgs, repo } = await import('./wspolne.mjs');
-  const args = parseArgs(), out = join(repo, args.out || '.tmp/pamiec-procesow'), prog = Number(args.prog || 7) * 1024; let kod = 0; mkdirSync(out, { recursive: true });
+  const args = parseArgs(), out = join(repo, args.out || '.tmp/pamiec-procesow'), prog = args.prog ? Number(args.prog) * 1024 : PROG_RAM_MB; let kod = 0; mkdirSync(out, { recursive: true });
   const zle = (t) => { console.log('!! ' + t); kod = 1; };
   const { server, base } = await startVite(5850 + Math.floor(Math.random() * 40)), chrome = await startChrome({ width: 1920, height: 1080, takt: true }), logi = await attachLogs(chrome);
   const zamknij = async () => { try { await chrome.close(); } catch { /* */ } try { await server.close(); } catch { /* */ } };
