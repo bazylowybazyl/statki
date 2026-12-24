@@ -8,7 +8,7 @@
 //   await c.wczytaj('/assets/propaganda/'); c.dodajDo(grupa); w kroku: c.krok(t, kamera);  c.reakcja({ typ: 'alarm', s }) | null
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadTexture } from '../canvas2d.js';
+import { loadTexture, zwolnijPoWyslaniu } from '../canvas2d.js';
 import { FRAKCJE_PROPAGANDY } from '../../data/propaganda.js';
 import { CIAGI, RODZAJE_CIAGU, RZEDY_TASMY, TRESCI_CIAGOW } from '../../data/propagandaCiagi.js';
 import { barwa } from './uklady.js';
@@ -26,7 +26,7 @@ let nrBufora = 0;
 function zLicem(g, wys) { const uv = g.attributes.uv, n = uv.count, d = new Float32Array(n * 3); for (let i = 0; i < n; i++) { d[i * 3] = uv.getX(i); d[i * 3 + 1] = uv.getY(i); d[i * 3 + 2] = wys; } g.setAttribute('lico', new THREE.BufferAttribute(d, 3)); g.deleteAttribute('uv'); return g; }
 
 /** Obraz ciągu: sRGB, zawijany w poziomie, z mipmapami. */
-export const wczytajObraz = (core, baza, n) => new Promise((ok, zle) => { const t = loadTexture(baza + n, () => { Object.assign(t, { name: `propaganda ${n}`, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: Math.min(8, core.getMaxAnisotropy?.() || 8) }); t.needsUpdate = true; ok(t); }, zle); });
+export const wczytajObraz = (core, baza, n) => new Promise((ok, zle) => { const t = loadTexture(baza + n, () => { Object.assign(t, { name: `propaganda ${n}`, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: Math.min(8, core.getMaxAnisotropy?.() || 8) }); t.needsUpdate = true; ok(zwolnijPoWyslaniu(t)); }, zle); });
 
 export class Ciagi3D {
   constructor({ core, U, blacha, biura, frakcja = 'terra_nova', srodek, orbita, uklad, dach = null, toru = null, czola = null, ukryte = null, okret = '' }) {
