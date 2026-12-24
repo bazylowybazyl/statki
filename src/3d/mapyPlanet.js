@@ -14,6 +14,7 @@
 import * as THREE from 'three/webgpu';
 import { BITMAP_OPTIONS, loadImageBitmap } from './canvas2d.js';
 import { Core3D } from './core3d.js';
+import { KoderBc7, moznaBc7 } from './mapyBc7.js';
 
 /** Najmniejsza i największa szerokość mapy [px]; między nimi potęgi dwójki. Mapa z pliku o innej szerokości wchodzi raz i zostaje. */
 export const MALA = 2048, PELNA = 8192;
@@ -45,6 +46,13 @@ export function stopien(szerokosc) {
   return w;
 }
 
+/** F2, wybór użytkownika czeka: po jego decyzji zostaje jedna droga, a wpis i druga znikają. */
+export const PRZELACZNIK_MAP = {
+  id: 'mapyPlanet', nazwa: 'Mapy planet na karcie graficznej', krotko: 'mapy',
+  opis: 'Skompresowane mapy barwy, nocy, chmur i wody zajmują cztery razy mniej: planeta z bliska 0,34 GB zamiast 0,85. Porównaj Ziemię i Marsa tuż nad gruntem, tam mapa jest rozciągnięta najbardziej.',
+  opcje: [{ wartosc: 'pelne', etykieta: 'Pełne (dziś)' }, { wartosc: 'bc7', etykieta: 'Skompresowane' }], domyslna: 'pelne', tryb: 'przeladuj'
+};
+
 const poziomy = (w, h) => Math.floor(Math.log2(Math.max(w, h))) + 1;
 
 /**
@@ -55,7 +63,7 @@ export function podmienZasob(renderer, tekstura, zasob) {
   const b = renderer.backend.get(tekstura), t = renderer._textures.get(tekstura), stary = b.texture;
   for (const k in b) if (k.startsWith('view-')) delete b[k];      // widok o tych samych wymiarach wskazywałby zniszczony zasób
   b.texture = zasob;
-  b.textureDescriptorGPU = { ...b.textureDescriptorGPU, size: { width: zasob.width, height: zasob.height, depthOrArrayLayers: 1 }, mipLevelCount: zasob.mipLevelCount };
+  b.textureDescriptorGPU = { ...b.textureDescriptorGPU, format: zasob.format, size: { width: zasob.width, height: zasob.height, depthOrArrayLayers: 1 }, mipLevelCount: zasob.mipLevelCount };
   tekstura.image = { width: zasob.width, height: zasob.height };
   tekstura.version++;
   b.version = t.version = t.generation = tekstura.version;
@@ -100,6 +108,18 @@ export class MapyPlanet {
     this.krokT = -Infinity;
     this.pilnuje = false;
     this.wDrodze = 0;
+    /** Mapy poza normalnymi w BC7 (`mapyBc7.js`). Ustawia się przed pierwszą mapą; `koder` powstaje z urządzeniem. */
+    this.kompresja = false;
+    this.koder = null;
+  }
+
+  /** Koder, gdy ta mapa ma iść do BC7: na karcie, która go umie, i dopiero z gotowym kernelem (ekran ładowania go zbuduje). */
+  _koder(m) {
+    if (!this.kompresja || /normal/i.test(m.tekstura.name)) return null;
+    const d = this.renderer().backend.device;
+    if (!moznaBc7(d, m.W, m.H)) return null;
+    this.koder ??= new KoderBc7(d);
+    return this.koder.zepsuty ? null : this.koder;
   }
 
   /** Ciało: `polozenie(o)` wpisuje do `o` środek w scenie i promień rysowanej kuli (R = 0 — jeszcze nieznane, wtedy mapy są pełne). */
@@ -114,7 +134,7 @@ export class MapyPlanet {
     const t = new THREE.Texture();
     t.name = url.slice(url.lastIndexOf('/') + 1);
     // W, H — wymiary z pliku, w — szerokość tego, co leży na karcie (0 — jeszcze nic), stala — nie ma mniejszych stopni
-    const m = { url, cialo, tekstura: t, W: 0, H: 0, w: 0, stala: false, praca: false, obraz: null, zasob: null, y: 0, bladT: -Infinity };
+    const m = { url, cialo, tekstura: t, W: 0, H: 0, w: 0, stala: false, praca: false, obraz: null, zasob: null, bc: null, mipmapy: false, y: 0, bladT: -Infinity };
     cialo.mapy.push(m);
     this._ruszaj();
     return t;
@@ -209,7 +229,7 @@ export class MapyPlanet {
     this.wPracy++;
     Promise.all([this.wczytaj(m.url), this.gotowy]).then(([obraz, jest]) => {
       if (!jest || m.usunieta) { m.bladT = this.teraz(); this.zamknij(obraz); this._koniecPracy(m); return; }
-      m.obraz = obraz; m.W = obraz.width; m.H = obraz.height; m.y = 0;
+      m.obraz = obraz; m.W = obraz.width; m.H = obraz.height; m.y = 0; m.mipmapy = false;
       m.stala = !Number.isInteger(Math.log2(m.W / MALA)) || m.W < MALA;
       this.kolejka.push(m);
       this._pilnuj();
@@ -249,10 +269,11 @@ export class MapyPlanet {
     q.onSubmittedWorkDone().then(odebrany, odebrany);
   }
 
-  _zasob(m, w, h) {
-    return this.renderer().backend.device.createTexture({ label: `mapa planety ${w}`, size: { width: w, height: h }, mipLevelCount: poziomy(w, h),
-      format: m.tekstura.colorSpace === THREE.SRGBColorSpace ? 'rgba8unorm-srgb' : 'rgba8unorm',
-      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT });
+  _zasob(m, w, h, format = m.tekstura.colorSpace === THREE.SRGBColorSpace ? 'rgba8unorm-srgb' : 'rgba8unorm') {
+    const bloki = format.startsWith('bc');      // blokowej nie da się rysować, a koder czyta surowe bajty przez widok bez sRGB
+    return this.renderer().backend.device.createTexture({ label: `mapa planety ${w}`, size: { width: w, height: h }, mipLevelCount: poziomy(w, h), format,
+      viewFormats: bloki ? [] : ['rgba8unorm'],
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | (bloki ? 0 : GPUTextureUsage.RENDER_ATTACHMENT) });
   }
 
   /** Kolejny pas mapy, a po ostatnim mipmapy i podmiana. Jedno wołanie to jedna z tych rzeczy. */
@@ -267,8 +288,16 @@ export class MapyPlanet {
       m.y += n;
       return;
     }
-    r.backend.textureUtils._generateMipmaps(m.zasob);
-    const nowy = m.zasob;
+    const koder = this._koder(m);
+    if (!m.mipmapy) {
+      r.backend.textureUtils._generateMipmaps(m.zasob);
+      m.mipmapy = true;
+      if (koder) { m.bc = koder.zacznij(m.zasob); return; }
+    }
+    if (m.bc && koder && (!koder.potok || !koder.krok(m.bc))) return;
+    if (m.bc && !koder) { this.koder.porzuc(m.bc); m.bc = null; }
+    const nowy = m.bc?.wynik ?? m.zasob;
+    if (m.bc) { m.zasob.destroy(); m.bc = null; }
     m.zasob = null;
     if (m.w === 0) {
       // Pierwszy raz zakłada teksturę samo three: własny pusty zasób, próbnik i nasłuch `dispose`. Danych nie ma skąd wysłać.
@@ -286,6 +315,7 @@ export class MapyPlanet {
 
   _zdejmij(m) {
     this.kolejka.splice(this.kolejka.indexOf(m), 1);
+    if (m.bc) { this.koder.porzuc(m.bc); m.bc = null; }
     m.zasob?.destroy(); m.zasob = null;
     this._koniecPracy(m);
   }
@@ -293,10 +323,11 @@ export class MapyPlanet {
   /** Mapa do szerokości ciała: kopia dalszych poziomów mipmap na karcie. */
   _zmniejsz(m) {
     const r = this.renderer(), d = r.backend.device, stara = r.backend.get(m.tekstura).texture, s = Math.log2(m.w / m.cialo.szer) | 0;
-    const mala = this._zasob(m, stara.width >> s, stara.height >> s), e = d.createCommandEncoder({ label: 'mniejsza mapa planety' });
+    const mala = this._zasob(m, stara.width >> s, stara.height >> s, stara.format), e = d.createCommandEncoder({ label: 'mniejsza mapa planety' });
+    const blok = stara.format.startsWith('bc') ? 4 : 1;      // kopia tekstury blokowej idzie całymi blokami, także na poziomach mniejszych od bloku
     for (let k = 0; k < mala.mipLevelCount; k++) {
       e.copyTextureToTexture({ texture: stara, mipLevel: k + s }, { texture: mala, mipLevel: k },
-        { width: Math.max(1, mala.width >> k), height: Math.max(1, mala.height >> k), depthOrArrayLayers: 1 });
+        { width: Math.ceil(Math.max(1, mala.width >> k) / blok) * blok, height: Math.ceil(Math.max(1, mala.height >> k) / blok) * blok, depthOrArrayLayers: 1 });
     }
     d.queue.submit([e.finish()]);
     podmienZasob(r, m.tekstura, mala).destroy();
