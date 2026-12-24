@@ -141,6 +141,12 @@ test('magazyn broni i barka: każda wieża ma pierścień, łoża się nie styka
   }
 });
 
+for (const okret of ['jacht-tn', 'supercapital-tn', 'supercapital-mars']) test(`szybka próba, ${okret}: okręt przeżywa szkody i jest co naprawiać`, BEZ, async () => {
+  const S = await wPorcie(okret), { g, t } = S; assert.ok(S.rozkaz('uszkodz').ok); S.krok(240); assert.ok(!g.zniszczony && !S.b.dead); await S.wDoku();
+  const P = t.plan.wszystko, R = P.R; assert.ok(R.plyty > 40 && R.wieze > 0 && R.belekWidocznych > 20, JSON.stringify({ plyty: R.plyty, wieze: R.wieze, belki: R.belekWidocznych })); assert.ok(P.czas > 25 && P.czas < 130, `${P.czas}`);
+  assert.equal(S.rozkaz('uszkodz').ok, false, 'w doku nikt okrętu nie psuje');
+});
+
 test('paliwo: dok napełnia zbiornik, warp je zużywa tylko przy włączonej zasadzie', BEZ, async () => {
   const S = await wPorcie('custos', {}), { sc, g, t } = S; assert.equal(g.paliwo.ile, g.paliwo.maks);
   S.rozkaz('paliwo', { ile: .25 }); await S.wDoku(); assert.ok(S.rozkaz('tankuj').ok);
