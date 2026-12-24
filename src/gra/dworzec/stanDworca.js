@@ -21,14 +21,14 @@ export function dworceWlaczone(R) {
 export const PODEJSCIA_DWORCOW = Object.freeze([
   { id: 'DWORZEC-C', dworzec: 'TN-C', etykieta: 'Dworzec Centralny · kanałem · W', statek: ['od', -3600, 0, 0] },
   { id: 'DWORZEC-C-TARASY', dworzec: 'TN-C', etykieta: 'Dworzec Centralny · tarasy i schody', statek: [900, 0, 60], oko: [-2400, 700, 1034], cel: [-100, -1650, -766] },
-  { id: 'DWORZEC-C-GALERIA', dworzec: 'TN-C', etykieta: 'Dworzec Centralny · galeria nad peronem', statek: [1500, 0, -250], oko: [334, 1319, -1733], cel: [700, 1262, -1806] },
+  { id: 'DWORZEC-C-GALERIA', dworzec: 'TN-C', etykieta: 'Dworzec Centralny · galeria nad peronem', statek: [1500, 0, -250], oko: [334, 1297, -1729], cel: [700, 1262, -1800] },
   { id: 'DWORZEC-C-HALA', dworzec: 'TN-C', etykieta: 'Dworzec Centralny · wielka hala', statek: [2200, 0, 0], oko: [-650, 1905, -631], cel: [-210, 1960, -691] },
   { id: 'DWORZEC-P', dworzec: 'TN-P', etykieta: 'Dworzec Port R01 · naprzeciw bramy · W', statek: ['od', -3200, 0, 0] },
   { id: 'DWORZEC-N', dworzec: 'PN', etykieta: 'Dworzec Palma Nova · kanałem · W', statek: ['od', -3600, 0, 0] },
   { id: 'DWORZEC-N-TARASY', dworzec: 'PN', etykieta: 'Dworzec Palma Nova · tarasy i kaskady', statek: [900, 0, 60], oko: [-2300, 600, 934], cel: [-100, -1650, -766] },
   // dworce miejskie: osie od środka hali i główki szyny ekspresu, okręt wisi wysoko nad kanałem
   { id: 'DWORZEC-M', dworzec: 'TN-M1', etykieta: 'Dworzec miejski · od alei', statek: [-1500, 9000, 2600], oko: [-214, 180, 84], cel: [22, 0, 28] },
-  { id: 'DWORZEC-M-PERON', dworzec: 'TN-M1', etykieta: 'Dworzec miejski · na peronie', statek: [-1500, 9000, 2600], oko: [-158, 13, 18], cel: [0, 16, 10] },
+  { id: 'DWORZEC-M-PERON', dworzec: 'TN-M1', etykieta: 'Dworzec miejski · na peronie', statek: [-1500, 9000, 2600], oko: [-158, -17, 18], cel: [0, -18, 10] },
   { id: 'DWORZEC-NM', dworzec: 'PN-M1', etykieta: 'Dworzec Wzgórza · od alei', statek: [-1500, 9000, 2600], oko: [-214, 180, 84], cel: [22, 0, 28] }
 ]);
 
