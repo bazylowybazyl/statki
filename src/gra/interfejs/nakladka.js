@@ -73,6 +73,7 @@ export function utworzNakladke(kanwa) {
   const _ntx = new Array(MAX_NAPISOW).fill('');
   let _nN = 0;
   const _poz = { x: 0, y: 0 };
+  let _cisza = null;     // strefy klatki w czasie rysowania ciał (`wCichej`)
   // pamięć wiersza (przesunięcie z poprzedniej klatki) napisów, które mogą się przesuwać
   const _pamTag = { k: 0 }, _pamCel = { k: 0 }, _pamGrotCel = { k: 0 }, _pamGrotCiala = { k: 0 };
   const _pamTryb = { k: 0 }, _pamKom = { k: 0 }, _pamNr = NUMERY_CELOW.map(() => ({ k: 0 }));
@@ -166,11 +167,13 @@ export function utworzNakladke(kanwa) {
       N.stat.iff = iff.draw(ctx);
       // 2b. ciała: kropki z nazwą (małe na ekranie), ładowanie namiaru kursorem, oznaczony cel podróży (w kadrze)
       N.stat.cialo = null; N.stat.malych = 0;
+      _cisza = s.strefy || null;
       if (s.ciala) rysujCiala(s, s.ciala);
       ctx.restore();
       // cel podróży poza kadrem — grot przy krawędzi (poza przycięciem kopuły: grot leży w pasie krawędzi; panele DOM —
       // napęd, karta celu, przełączniki F2 — dalej wycięte, grot nie wchodzi pod otwarty panel)
       if (s.ciala) { ctx.save(); przytnijDoKadru(0, s.strefy); grotCiala(s, s.ciala); ctx.restore(); }
+      _cisza = null;
       // 3. znaczniki krawędzi: wrogowie w walce poza kadrem (cel namierzony — własny grot niżej)
       layout.bottom = s.kokpit || 0;
       layout.project = v.project;
@@ -387,6 +390,14 @@ export function utworzNakladke(kanwa) {
     for (let k = 0; k < _nN; k++) if (x0 < _nx1[k] && x1 > _nx0[k] && y0 < _ny1[k] && y1 > _ny0[k]) return false;
     return true;
   }
+  /**
+   * Prostokąt na strefie `cicha` (tablica i napis toru)? Podpis ciała, który tam wypada, znika: przesuwany skakałby raz nad
+   * tablicę, raz pod nią, a na platformie i tak nie da się nigdzie polecieć. Cel broni i skan omijają ją jak każdy panel.
+   */
+  function wCichej(x0, y0, x1, y1) {
+    if (_cisza) for (let i = 0; i < _cisza.length; i++) { const r = _cisza[i]; if (r && r.cicha && x0 < r.x1 && x1 > r.x0 && y0 < r.y1 && y1 > r.y0) return true; }
+    return false;
+  }
   function zajmij(x0, y0, x1, y1, txt) {
     if (_nN >= MAX_NAPISOW) return;
     _nx0[_nN] = x0; _ny0[_nN] = y0; _nx1[_nN] = x1; _ny1[_nN] = y1; _ntx[_nN] = txt || ''; _nN++;
@@ -402,6 +413,7 @@ export function utworzNakladke(kanwa) {
     let x0 = wyr === 'left' ? x - NAPIS_ZAPAS / 2 : wyr === 'right' ? x - w + NAPIS_ZAPAS / 2 : x - w / 2;
     if (x0 + w > W - 4) x0 = W - 4 - w;
     if (x0 < 4) x0 = 4;
+    if (wCichej(x0, y - h / 2, x0 + w, y + h / 2)) { N.stat.pominietych++; return null; }
     const wstecz = krokow + 3, n = krokow + 1 + wstecz;
     for (let i = -1; i < n; i++) {
       // kolejność: pamiętany wiersz, 0, 1 … krokow (kierunek `kier`), −1 … −(krokow + 3)
@@ -552,6 +564,7 @@ export function utworzNakladke(kanwa) {
     const bok = r.x < 0 || r.x > W;
     const gora = bok ? Math.max(28, Math.min(H - 28, r.y)) : r.bezObrysu ? 28 : Math.max(28, r.y - r.polWys - 26);
     const dol = r.bezObrysu ? H - 28 : Math.min(H - 28, r.y + r.polWys + 26);
+    if (wCichej(cx - pol, gora - 8, cx + pol, gora + 14)) { N.stat.pominietych++; return; }
     const pod = !wolne(cx - pol, gora - 8, cx + pol, gora + 14) && wolne(cx - pol, dol - 8, cx + pol, dol + 14);
     const q = umiesc(txt, cx, pod ? dol : gora, 'center', 12, pod ? 1 : -1, 3, r._pam || (r._pam = { k: 0 }));
     if (!q) return;
@@ -569,6 +582,7 @@ export function utworzNakladke(kanwa) {
   /** Mały grot ciała poza kadrem (przy krawędzi): kierunek, nazwa; pod kursorem — pierścień ładowania. */
   function grotMaly(r, alfa, ladunek, pod) {
     const k = r.kraw;
+    if (wCichej(k.x - 12, k.y - 12, k.x + 12, k.y + 12)) return;
     ctx.save();
     ctx.translate(k.x, k.y); ctx.rotate(k.a);
     ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-4, -5); ctx.lineTo(-1, 0); ctx.lineTo(-4, 5); ctx.closePath();
@@ -645,6 +659,8 @@ export function utworzNakladke(kanwa) {
       const r = C.rzuty[i];
       if (r.id !== C.wybrany || r.wKadrze) continue;
       napisCiala(r, r.id === C.lot);
+      punktKrawedzi(r.x, r.y, r.depth, W, H, 72, s.kokpit || 0, _grot);
+      if (wCichej(_grot.x - 12, _grot.y - 12, _grot.x + 12, _grot.y + 12)) continue;
       const gr = grotKrawedzi(r.x, r.y, r.depth, 72, s.kokpit || 0, KOLOR_PODROZY, r._krotki, _pamGrotCiala);
       _cialoPx.id = r.id; _cialoPx.x = gr.x; _cialoPx.y = gr.y; _cialoPx.r = 0; _cialoPx.krawedz = true; N.stat.cialo = _cialoPx;
     }

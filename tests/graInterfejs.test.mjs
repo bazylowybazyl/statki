@@ -627,6 +627,28 @@ test('nakładka planety: cztery zewnętrzne łuki, postęp i PPM poza panelem, b
   assert.ok(hud.napisy().some(n => n.txt.includes('ZIEMIA') && n.y0 < r.y && n.y1 > r.y));
 });
 
+test('nakładka: na cichej strefie (tablica rozjazdu toru) podpis ciała znika, na zwykłej się przesuwa, a cel broni zostaje', async () => {
+  const { utworzNakladke } = await import('../src/gra/interfejs/nakladka.js');
+  const { rzutujCiala, utworzNamiarCial } = await import('../src/gra/interfejs/namiarCial.js');
+  const u = utworzUklad(0, 0), kam = utworzKamere(1600, 900), cam = krokKamery(kam, { dt: 0, u, poza: [0, 0, 0], v: [0, 0] });
+  const hud = utworzNakladke({ getContext: () => new Proxy({}, { get: (o, k) => o[k] ?? (() => {}), set: (o, k, v) => { o[k] = v; return true; } }) });
+  hud.rozmiar(1600, 900);
+  const cele = [{ id: 'mars', nazwa: 'Mars', x: 0, y: 1500, z: 0, R: 5, odleglosc: 21000 }, { id: 'luna', nazwa: 'Luna', x: 0, y: 4e6, z: 0, R: 5, odleglosc: 9000 }];
+  const ciala = { rzuty: rzutujCiala(cele, u, cam), nc: utworzNamiarCial(), wybrany: 'mars', kandydat: null }, [m, l] = ciala.rzuty;
+  assert.ok(m.wKadrze && !l.wKadrze && l.naKrawedzi, 'Mars w kadrze, Luna poza nim');
+  const wrog = { x: cele[0].x, y: -cele[0].y, z: 0, vx: 0, vy: 0, angle: 0, dlugosc: 300, nazwa: 'Bellator', strona: 'wrog', klucz: 'bellator' };
+  const rysuj = (strefy, cel = null) => { hud.rysuj({ widok: utworzWidok(kam), swiat: { gracz: { x: 0, y: 0, z: 0 }, npcs: cel ? [cel] : [] }, namiar: { cel }, czas: 1, ciala, strefy }); return hud.napisy().filter((n) => !n.txt.startsWith('▭')); };
+  const jest = (L, w) => L.find((n) => n.txt.includes(w)), bez = rysuj([]), napis = jest(bez, 'MARS');
+  assert.ok(napis && jest(bez, 'Luna'), JSON.stringify(bez));
+  // tablica zasłania miejsce podpisu Marsa i grot Luny przy górnej krawędzi
+  const tablica = (cicha) => [{ x0: Math.min(napis.x0, l.kraw.x) - 40, y0: Math.min(napis.y0, l.kraw.y) - 40, x1: Math.max(napis.x1, l.kraw.x) + 40, y1: napis.y1 + 4, cicha }];
+  const zwykla = jest(rysuj(tablica(false)), 'MARS'); assert.ok(zwykla && zwykla.y0 >= napis.y1, 'panel: podpis obok niego');
+  assert.deepEqual(rysuj(tablica(true)), [], 'tablica: bez podpisów ciał');
+  assert.ok(jest(rysuj(tablica(true), wrog), 'BELLATOR'), 'namierzony okręt ma podpis dalej');
+  // pusta strefa niczego nie chowa
+  assert.ok(jest(rysuj([{ x0: 0, y0: 0, x1: 0, y1: 0, cicha: true }]), 'MARS'));
+});
+
 test('namierzanie ciał: rzut, kandydat (kula, kropka w promieniu ekranowym, najbliższy, tolerancja), wykluczenia i okręt', async () => {
   const N = await import('../src/gra/interfejs/namiarCial.js');
   const u = utworzUklad(1e6, -2e6);

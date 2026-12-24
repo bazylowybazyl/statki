@@ -47,7 +47,7 @@ const TRYB_ODWROTU = NAZWY_TRYBOW.indexOf('odwrót');
 
 /** Stan modułu (jeden na stronę). */
 const K = {
-  we: utworzWejscieKadru(16, 12), wy: utworzWynikKadru(),   // 12 — stref interfejsu jest 9 (`strefyUi`)
+  we: utworzWejscieKadru(16, 12), wy: utworzWynikKadru(),   // 12 — stref interfejsu jest 9, z torem 11 (`strefyUi`)
   weKrok: { dt: 0, walka: false, wynik: null, zoomGracza: 1, blokada: false, wolna: false },
   sel: utworzWyborCelow(),
   // wejście wyboru celów (obiekty trwałe; rekordy okrętów rosną tylko do największej liczby okrętów)

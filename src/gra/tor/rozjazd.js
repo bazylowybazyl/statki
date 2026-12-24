@@ -4,6 +4,7 @@
 // Bez wyboru platforma jedzie dalej, obwodem. E przełącza na zjazd do miasta i z powrotem, od startu aż do chwili, w której iglica musi już stać.
 import { S_OBWODU, naObwodzie } from '../../game/tor21/trasa21.js';
 import { IGLICA, LUKI } from '../../game/tor21/obwod21.js';
+import { pilnujStrefy } from './strefyToru.js';
 
 export const PRZELACZNIK_ROZJAZDOW = Object.freeze({
   id: 'torRozjazdy', nazwa: 'Rozjazdy i dodatkowe pasy toru', krotko: 'rozjazdy', tryb: 'przeladuj', domyslna: 'wlaczone',
@@ -75,20 +76,20 @@ export function utworzZnak(doc) {
   const zjazd = el.querySelector('[data-k=zjazd]'), prosto = el.querySelector('[data-k=prosto]'), czas = el.querySelector('b'), uwaga = el.querySelector('.uwaga'); let bylo = '';
   return { el, pokaz(w) {
     const klucz = `${Math.round(w.widac * 20)}|${w.zjazd}|${w.sekundy}|${w.uwaga}`; if (klucz === bylo) return; bylo = klucz;
-    el.style.opacity = w.widac.toFixed(2); zjazd.classList.toggle('wybrana', w.zjazd); prosto.classList.toggle('wybrana', !w.zjazd); czas.textContent = w.sekundy ? `${w.sekundy} s` : ''; uwaga.textContent = `${w.sekundy ? '   ' : ''}${w.uwaga}`;
+    el.hidden = !(w.widac > 0); el.style.opacity = w.widac.toFixed(2); zjazd.classList.toggle('wybrana', w.zjazd); prosto.classList.toggle('wybrana', !w.zjazd); czas.textContent = w.sekundy ? `${w.sekundy} s` : ''; uwaga.textContent = `${w.sekundy ? '   ' : ''}${w.uwaga}`;
   } };
 }
 
-/** Klej dla `modul.js`: rejestruje przełączniki i oddaje obiekt z krokiem i klatką. `rozkaz(kierunek)` wysyła wybór do rdzenia. */
+/** Klej dla `modul.js`: rejestruje przełączniki i oddaje obiekt z krokiem i klatką. `rozkaz(kierunek)` wysyła wybór do rdzenia, `strefa` to miejsce znaku na ekranie. */
 export function rozjazdyWlaczone(R) {
   if (R?.dodaj && !R.ma?.(PRZELACZNIK_ROZJAZDOW.id)) R.dodaj({ ...PRZELACZNIK_ROZJAZDOW });
   return !R?.ma?.(PRZELACZNIK_ROZJAZDOW.id) || R.wartosc(PRZELACZNIK_ROZJAZDOW.id) !== 'wylaczone';
 }
-export function utworzRozjazd(trasa, rozkaz) {
+export function utworzRozjazd(trasa, rozkaz, strefa = null) {
   const Q = utworzStanRozjazdu(), wy = { widac: 0, zjazd: false, sekundy: 0, uwaga: '' }; let znak = null;
   return { stan: Q,
     /** Pierwszeństwo na torze z zamówionej platformy: ma je każdy okręt wojskowy (`prawoPrzejazdu`). */
     priorytet: (st) => st?.priorytet ?? true,
     krok(st, dt, klawisz) { const w = krokRozjazdu(Q, st, trasa, dt, klawisz); if (w) rozkaz(w); },
-    klatka(obraz) { if (!trasa.obwod) return; obraz.iglica(Q.iglica); if (typeof document === 'undefined') return; if (Q.widac > 0 && !znak) znak = utworzZnak(document); znak?.pokaz(opisRozjazdu(Q, wy)); } };
+    klatka(obraz) { if (!trasa.obwod) return; obraz.iglica(Q.iglica); if (typeof document === 'undefined') return; if (Q.widac > 0 && !znak) { znak = utworzZnak(document); if (strefa) pilnujStrefy(strefa, znak.el); } znak?.pokaz(opisRozjazdu(Q, wy)); } };
 }

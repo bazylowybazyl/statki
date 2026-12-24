@@ -31,7 +31,8 @@
 // celów automatu { ids, n, namiar } — namiar T / Tab wrogi pierwszy, potem wskazane; obiekt trwały, tylko odczyt),
 // rozmycieRuchu.bryly (moduł rozmycia ruchu: zbiór funkcji (R, ctx, t), które co klatkę dopisują pudła rzeczy ruchomych —
 // platformy, statki spoza fizyki; bez pudła rzecz smuży się jak nieruchomy świat — reguła `rozmycie-ruchu`),
-// tor (moduł toru szybkiego ruchu, tylko przy włączonym torze: `naStart()` stawia okręt na platformie — reguła `tor-ringu`),
+// tor (moduł toru szybkiego ruchu, tylko przy włączonym torze: `naStart()` stawia okręt na platformie, `strefy` — miejsca
+// napisów toru na ekranie, które omijają podpisy interfejsu — reguła `tor-ringu`),
 // komunikatWalki(txt, kolor) (moduł walki: napis przy celowniku na ~2 s — kolor '' albo 'poza'; bomby piszą tędy),
 // encjeDodatkowe (moduł myśliwców: encje interfejsu maszyn — tablica trwała, odświeżana w `poKamerze` przed interfejsem;
 // interfejs trzyma je OSOBNO — `sw.maszyny`: radar i kwadraty IFF; namiar T / Tab, skan X i czujniki — tylko okręty),
