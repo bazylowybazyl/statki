@@ -120,7 +120,7 @@ def brm_rama(s):
     pion(v,361,64,145,37,2545,graphite,68)
     for k in range(8):
         z = -1067+298*k
-        block(v,377,z,57,14,205,glazing,5)
+        block(v,377,z,57,14,205,vent,5)
         block(v,385,z+23,22,9,163,strip if k%4 else aqua)
     for q in (-1,1):
         block(v+q*119,297,-1100,36,60,2431,champagne)
@@ -133,11 +133,13 @@ def brm_stopa(s):
     roundbox(u,187,-2332,2060,425,1260,graphite,170,3)
     roundbox(u,213,-2220,2116,455,167,champagne,193,3)
     roundbox(u,219,-2054,2091,452,38,brass,188,3)
-    roundbox(u,154,-1832,2032,323,910,glazing,137,3)
-    roundbox(u,271,-1562,1890,402,263,glazing,150,3)
+    # Ściany maszynowni. Sala przylotów ma jeden ciągły pas szyb nad gzymsem.
+    roundbox(u,154,-1832,2032,323,910,technika,137,3)
+    roundbox(u,271,-1562,1890,402,213,technika,150,3)
+    roundbox(u,271,-1349,1898,410,40,sterownia,152,3)
     roundbox(u,259,-1593,1958,459,56,bone,170,3)
     roundbox(u,259,-1311,1962,461,43,porcelain,170,3)
-    roundbox(u,222,-1121,1910,418,298,glazing,170,3)
+    roundbox(u,222,-1121,1910,418,298,technika,170,3)
     roundbox(u,231,-878,1966,460,79,porcelain,187,3)
     block(u,458,-839,1500,19,13,soft)
     for j in range(-4,5):
@@ -193,13 +195,7 @@ def brm_zielen(u,v,z,w,n):
         x = u+(i/(n-1)-.5)*(w-105)
         y = v+15*sin(i*2.35)
         h = skala_tn['drzewoMin']+(skala_tn['drzewoMax']-skala_tn['drzewoMin'])*k/16
-        r = h*.41
-        p = [(x+r*cos(a*2*pi/5),y+r*sin(a*2*pi/5),z+16+h*.53) for a in range(5)]
-        p.extend(((x,y,z+14),(x+r*.21,y,z+16+h)))
-        f = []
-        for j in range(5):
-            f.extend(((j,(j+1)%5,6),((j+1)%5,j,5)))
-        emit(p,f,lawn if i%4 else foliage)
+        tek_krzew(x,y,z+15,h*.44,h,lawn if i%4 else foliage,i)
 
 
 def brm_skrzydlo(s):
@@ -207,12 +203,12 @@ def brm_skrzydlo(s):
     # Zaokrąglona oficyna nad numerem bramy. Ostatnie piętra cofają się,
     # odsłaniając promenadę i arkady cieplarni.
     roundbox(u,164,1030,2104,380,1195,graphite,153,3)
-    roundbox(u,204,1011,2150,433,98,champagne,185,3)
-    roundbox(u,241,1107,2068,495,390,glazing,206,3)
+    roundbox(u,204,1011,2150,433,98,graphite,185,3)
+    roundbox(u,241,1107,2068,495,390,technika,206,3)
     roundbox(u,263,1490,2111,536,57,porcelain,234,3)
-    roundbox(u,262,1546,1998,501,359,glazing,220,3)
+    roundbox(u,262,1546,1998,501,359,technika,220,3)
     roundbox(u,279,1850,2061,544,55,champagne,247,3)
-    roundbox(u,255,1901,1870,445,287,glazing,197,3)
+    roundbox(u,255,1901,1870,445,287,technika,197,3)
     roundbox(u,312,2164,2057,662,94,porcelain,292,3)
     roundbox(u,312,2256,1990,613,16,slab,270,3)
     for j in range(-5,6):
@@ -222,6 +218,13 @@ def brm_skrzydlo(s):
         block(x,480,1910,12,16,265,champagne)
         if j%2:
             block(x,495,1154,7,10,155,soft)
+    # Wielkie żaluzje: z kanału ma być widać kilka dużych elementów, nie drobną siatkę arkusza.
+    for k in (-1,1):
+        tek_zaluzja(u+k*318,489,1346,500,118,1,5)
+        tek_zaluzja(u+k*318,489,1128,500,150,1,6)
+    tek_zaluzja(u,514,1586,1060,108,1,5)
+    tek_szafa(u-436,514,1752,300,88,1,5)
+    tek_szafa(u+436,514,1752,300,88,1,5)
     for z,v,w in ((1303,487,1660),(1717,512,1514),(2066,478,1403)):
         block(u,v,z,w,33,22,bone)
         block(u,v+18,z+4,w-38,10,6,soft)
@@ -229,7 +232,7 @@ def brm_skrzydlo(s):
         x = u+q*751
         # Dosunięte z obu stron panoramiczne windy w stalowych obejmach.
         roundbox(x,419,1098,171,199,1081,brass,73,3)
-        roundbox(x,485,1105,144,139,1068,glazing,62,3)
+        roundbox(x,485,1105,144,139,1068,technika_c,62,3)
         for t in (-1,1):
             block(x+t*58,547,1118,14,24,1051,champagne)
             block(x+t*58,561,1201,6,7,856,strip)
@@ -243,7 +246,7 @@ def brm_skrzydlo(s):
 def brm_dworzec():
     roundbox(0,426,2058,6050,895,136,bone,368,4)
     roundbox(0,440,2172,5942,901,29,brass,388,4)
-    roundbox(0,386,2189,5819,822,386,glazing,363,4)
+    roundbox(0,386,2189,5819,822,386,technika,363,4)
     roundbox(0,397,2366,5940,837,30,champagne,383,3)
     roundbox(0,462,2548,6073,937,78,porcelain,386,4)
     roundbox(0,465,2624,6008,896,31,brass,359,4)
@@ -256,7 +259,8 @@ def brm_dworzec():
         block(u,830,2550,106,131,12,soft)
         if abs(j)>4:
             block(u,826,2235,12,18,263,brass)
-    roundbox(0,811,2165,1420,254,390,glazing,114,4)
+    roundbox(0,811,2165,1420,254,222,technika,114,4)
+    roundbox(0,811,2387,1428,262,150,sterownia,116,4)
     roundbox(0,830,2162,1512,323,58,porcelain,137,3)
     roundbox(0,835,2520,1507,313,49,champagne,141,3)
     roundbox(0,828,2360,1438,296,24,brass,129,3)
@@ -268,12 +272,12 @@ def brm_dworzec():
         block(q*1707,924,2588,1549,28,13,strip)
     brm_sekcja('Dworzec i wykusz dyspozytorni','dworzec','galeria')
     roundbox(0,420,2667,3446,812,56,porcelain,327,3)
-    roundbox(0,420,2720,3340,768,48,glazing,319,3)
+    roundbox(0,420,2720,3340,768,48,technika_c,319,3)
     roundbox(0,420,2761,3382,790,17,brass,323,3)
     brm_szklarniowa(0,421,2772,2868,351,286,24)
     brm_zielen(0,850,2672,2641,34)
     for s in (-1,1):
-        roundbox(s*1549,397,2746,202,601,106,glazing,89,3)
+        roundbox(s*1549,397,2746,202,601,106,technika_c,89,3)
         roundbox(s*1549,397,2847,231,624,38,champagne,96,3)
         block(s*1549,397,2885,109,435,14,vent,22)
     brm_sekcja('Świetlik głównego peronu','kolebka','strop')
@@ -284,14 +288,14 @@ def brm_baszta(s):
     # zachowuje pion i przechodzi w iglicę.
     u = s*2232
     v = 422
-    roundbox(u,v,2663,863,762,125,glazing,311,4)
+    roundbox(u,v,2663,863,762,125,technika,311,4)
     roundbox(u,v,2784,899,784,43,porcelain,321,4)
     p = [(cos((i+.5)*pi/10),sin((i+.5)*pi/10)) for i in range(20)]
     def profil(t):
         k = max(0,(t-.36)/.64)
         r = 306-177*k*k
         return 2820+t*649,r,r*.75,u+s*(r-306),v
-    hull(p,[profil(t) for t in (0,.35,.55,.72,.87,.96,1)],glazing)
+    hull(p,[profil(t) for t in (0,.35,.55,.72,.87,.96,1)],technika)
     for j in range(7):
         z,r,d,x,y = profil((j+.2)/7)
         drum(x,y,z,r+13,11,brass if j%3 else champagne,14,sy=.75)
@@ -306,7 +310,7 @@ def brm_baszta(s):
         block(u-s*317,v+q*86,2844,14,26,609,soft)
     z,r,d,x,y = profil(1)
     drum(x,y,z-8,r+23,37,champagne,18,sy=.78)
-    drum(x,y,z+26,r-9,58,glazing,16,sy=.78)
+    drum(x,y,z+26,r-9,58,sterownia,16,sy=.78)
     drum(x,y,z+80,r+2,18,brass,16,sy=.78)
     drum(x,y,z+95,r-24,12,vent,14,sy=.78)
     drum(x,y,z+104,28,109,titan,8,5)
@@ -349,17 +353,20 @@ def zestaw_bramy_tn():
         block(s*4880,108,-2114,305,345,3968,bone)
         brm_sekcja('Oprawa numeru i pion wind','oprawa-'+a)
         block(s*3896,188,-2332,2060,425,1260,graphite)
-        block(s*3896,222,-1832,2032,323,983,glazing)
+        block(s*3896,222,-1832,2032,323,983,technika)
         for z in (-1582,-877):
             block(s*3896,251,z,1966,464,79,porcelain)
         brm_sekcja('Kotwa i poziomy przylotów','stopa-'+a)
-        block(s*3880,228,1030,2104,446,1195,glazing,141)
+        block(s*3880,228,1030,2104,446,1195,technika,141)
         for z in (1030,1490,2164):
             block(s*3880,270,z,2104,569,83,porcelain,149)
+        for t in (-1,1):
+            tek_zaluzja(s*3880+t*318,452,1128,500,336,1,6,True)
+        tek_zaluzja(s*3880,452,1600,1060,240,1,6,True)
         block(s*3880,313,2231,1562,373,227,szklo_ogrodu,97)
         brm_sekcja('Ogrody przesiadkowe','ogrody-'+a,'zabudowa')
     block(0,412,2058,6050,895,136,bone,271)
-    block(0,386,2189,5819,822,386,glazing)
+    block(0,386,2189,5819,822,386,technika)
     block(0,462,2548,6073,937,114,porcelain,269)
     block(0,835,2162,1512,323,393,champagne)
     brm_sekcja('Dworzec i wykusz dyspozytorni','dworzec','galeria')
@@ -370,7 +377,7 @@ def zestaw_bramy_tn():
         x=s*2232
         drum(x,422,2663,446,160,porcelain,8,sy=.86)
         p=[(cos((i+.5)*pi/4),sin((i+.5)*pi/4)) for i in range(8)]
-        hull(p,[(2820,306,230,x,422),(3100,306,230,x,422),(3469,129,97,x-s*177,422)],glazing)
+        hull(p,[(2820,306,230,x,422),(3100,306,230,x,422),(3469,129,97,x-s*177,422)],technika)
         drum(x-s*177,422,3461,152,112,champagne,8,sy=.79)
         drum(x-s*177,422,3564,24,125,brass,5,7)
         brm_sekcja('Wieża kontroli lotów','wieza-'+('a' if s<0 else 'b'),'wieza')

@@ -142,7 +142,7 @@ def witryny_tn(peron):
         if not peron and k in (1,5,7):
             d = 2.67 if k==7 else 1.19
             block(x,71.96,z+2.67,6.27,3.54,.21,brass)
-        block(x,69.8+d,z+2.77,5.94,2.43,2.48,glazing)
+        block(x,69.8+d,z+2.77,5.94,2.43,2.48,witryna_hali)
         for i in (-1,0,1):
             front(x+i*2.7,71.17+d,z+2.77,.27,2.48,brass)
         for i in (-1,1):
@@ -191,7 +191,7 @@ def witryny_tn(peron):
                 block(x+6.7*k,71.65,14.53,1.38,4.4,6.6,champagne,.43)
                 front(x+6.7*k,73.94,15.39,.38,5.15,soft)
                 fontanna(x+22.18*k,79.7,12)
-            block(x,69.18,14.53,13.07,6.41,6.07,glazing,.71)
+            block(x,69.18,14.53,13.07,6.41,6.07,witryna_hali,.71)
             block(x,72.01,20.6,18.15,8.29,1.02,navy,1.7)
             front(x,76.21,20.77,13.9,.45,soft)
             for k in (-1,0,1):

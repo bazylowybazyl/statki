@@ -21,7 +21,7 @@ def przekroj_burty(y, z, pasy):
 
 def kil_oddalony():
     # Jeden profil zamiast nakładających się brył. Zostawiamy gzyms,
-    # przeszklenie, ciepły pas techniczny i metalowy uskok pod oknami.
+    # ścianę techniczną, ciepły pas techniczny i metalowy uskok pod oknami.
     przekroj_burty(11120,-1090,[
         (11322,-1019,steel), (11958,-1019,steel),
         (11958,-1060,titan), (11958,-1085,brass),
@@ -29,8 +29,8 @@ def kil_oddalony():
         (11915,-1380,vent), (12003,-1392,titan),
         (12003,-1454,titan), (12003,-1478,brass),
         (12003,-1509,titan), (11961,-1530,graphite),
-        (11961,-1625,graphite), (11961,-1672,glazing),
-        (11961,-1688,soft), (11961,-1861,glazing),
+        (11961,-1625,graphite), (11961,-1672,technika_c),
+        (11961,-1688,soft), (11961,-1861,technika_c),
         (11900,-1880,steel), (11898,-2048,graphite),
         (12000,-2050,titan), (12000,-2114,vent),
         (11898,-2120,graphite), (11898,-2288,graphite),
@@ -78,7 +78,7 @@ def zasilanie_oddalone():
         bateria_oddalona(x)
         pas_burty(11005,-621,11346,-621,porcelain,x,727)
         pas_burty(11346,-621,11346,-657,porcelain,x,727)
-        pas_burty(11345,-657,11345,-802,glazing,x,674)
+        pas_burty(11345,-657,11345,-802,technika_c,x,674)
         pas_burty(11351,-635,11351,-652,soft,x,492)
         pas_burty(10657,-509,10827,-509,soft,k*753,71)
     block(0,9403,-761,176,2263,449,titan)
@@ -101,7 +101,8 @@ def usztywnienie(det):
     for z in (-2411,-1509):
         block(0,11865,z,1896,274,117,titan,34)
         block(0,12006,z+34,1896,19,21,brass)
-    block(0,11908,-1861,1896,114,236,glazing)
+    block(0,11908,-1861,1896,114,236,technika_c)
+    beam((-949,11986,-1652),(949,11986,-1652),46,brass,n=8)
     block(0,11968,-1688,1896,12,16,soft)
     block(0,11944,-2114,1896,106,65,vent)
     block(0,12160,-2320,78,27,268,brass)
@@ -126,7 +127,7 @@ def usztywnienie(det):
     for s in (-1,1):
         block(s*797,11839,-2369,167,409,1032,titan,34)
         block(s*787,12028,-2303,88,133,318,vent,16)
-        block(s*797,12042,-1725,112,117,131,glazing,12)
+        block(s*797,12042,-1725,112,117,131,technika_c,12)
         for z in (-2421,-1920,-1535):
             block(s*801,12082,z,118,25,24,soft if z==-1535 else brass)
         beam((s*61,12167,-1852),(s*583,12167,-1233),26,brass,28)
@@ -180,7 +181,7 @@ block(0,11290,-962,1898,62,27,brass)
 for k in (-1,1):
     x=454*k
     block(x,11125,-881,794,355,197,graphite,42)
-    block(x,11242,-757,676,178,109,glazing,19)
+    block(x,11242,-757,676,178,109,technika_c,19)
     block(x,11224,-655,729,237,38,porcelain,22)
     block(x,11346,-639,492,11,11,soft)
     for j in range(3):
