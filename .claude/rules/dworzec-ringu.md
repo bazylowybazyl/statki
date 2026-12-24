@@ -50,23 +50,33 @@ paths:
   następnego (test pilnuje 250 m luzu). Skład znika w przejeździe ostatniej wieży (tory ściany) i w bloku wylotowym hali (60 m za końcem).
 - WIELKA HALA ma osiem torów na posadzce i dwa na estakadach pod sklepieniem (poziom 4). Użytkownik ocenił obrazy „Podoba mi się, fajne”, a wzór robi
   wrażenie pociągami na kilku poziomach, tłumem i ciepłym światłem: nie opróżniaj peronów ani nie wydłużaj odstępu składów.
-- WZÓR TŁUMU jest w dwóch językach: `osoba21` (procesor, sylwetki przy oku) i `osobaTSL` w `ludzie.js` (karta). Zmieniaj oba razem.
+- WZÓR TŁUMU jest w dwóch językach: `osoba21` (procesor, sylwetki przy oku) i `osobaTSL` w `ludzie.js` (karta). Zmieniaj oba razem. Czekający stoją w grupach przy
+  drzwiach, spacerowicze idą trzema strumieniami, a pod każdą osobą do 420 m leży miękki cień (osobny rysunek z tym samym wzorem).
+- BARWY POCIĄGU wzięte ze wzoru: biały płaszcz, ciemne pasy okien z listwą światła pod sufitem, granatowy pas, mosiężne linie. Skład z daleka ma je w `skladZDaleka`.
+- BUDOWLE TECHNICZNE ringu (Nabrzeże, Taras, Wnęka) stoją na adresie swojego żebra i znikają razem z nim, więc w dworcu ich nie ma. Mieszczą się w swojej połówce
+  przęsła, więc sąsiednie nie wchodzą w dworzec.
 - Istniejący ekspres i szlak nad oranżeriami jeżdżą dalej swoim rozkładem przez dworce (wiadukt w `taras.py`, hala dworca miejskiego).
 
 ## Obraz (`src/3d/dworzec21/`)
 
 - POSTACIE: pełny moduł przy oku (`PROGI_DWORCA.blisko`), uproszczony do 7,2 km, dalej cały dworzec jako jedna scalona siatka (do 340 km, bo żebra kanału
-  zniknęły z montażu i bez niej byłaby tam dziura). Progi liczą się od piksela, w pasie ±5% dwie postacie dzielą piksele szumem. Materiał z odrzucaniem dostają
+  zniknęły z montażu i bez niej byłaby tam dziura). Progi liczą się od piksela, w pasie ±2,5% (`PAS`) dwie postacie dzielą piksele szumem. Materiał z odrzucaniem dostają
   tylko listy „-P”.
 - LISTY STAŁE powstają od nowa po 40 m ruchu oka albo 3° obrotu, z zapasem. Pociągi, statki i ludzie mają nowe miejsca co klatkę.
 - MODUŁ ZZA ŚCIANY (tarasy widziane z dna kanału, ściana zza hali) schodzi na uproszczoną postać dużo bliżej (`zaPlecami`).
 - CIEŃ SŁOŃCA (`cien.js`): mapa głębi jednego okresu (dwa pola, 1892 m) zawijana wzdłuż dworca, liczona na procesorze. Dwie warstwy: tarasy z rotundą i bez.
   Mapę ma tylko najbliższy dworzec; zmiana kierunku Słońca liczy ją od nowa porcjami. Cały dworzec z daleka ma widoczność Słońca w wierzchołkach.
-- ŚWIATŁO przychodzi ze wspólnych wzorów ringu (`swiatloPortu`, `walka`), a łuna lamp i zacienienie są wypieczone w wierzchołkach (`scripts/dworzec21-gry.mjs`).
+- ŚWIATŁO przychodzi ze wspólnych wzorów ringu (`swiatloPortu`, `walka`), a łuna lamp i zacienienie są wypieczone w wierzchołkach (`scripts/dworzec21-gry.mjs`):
+  zacienienie w dwóch zasięgach (kondygnacja i cień styku), wartości wyrównane na wspólnych narożnikach. `SALE` dokłada ciepłe światło sali tam, gdzie nie dochodzi Słońce
+  (dworzec miejski).
 - CIENKIE LINIE ŚWIATŁA (`linie.js`): świecące pasy węższe od 1,7 m (z daleka 14 m) eksport oddaje do osobnych siatek `linie0` i `linie2`. Wierzchołek
   poszerza je do piksela, a jasność spada o tyle samo. W zwykłej siatce rysowałyby się w kropki i migotały. Nowa listwa lampy trafia tam sama.
-- DNO KANAŁU w `sciana.dno` powtarza płyty i barwy `PasDna` ringu, bo dworzec odłącza przęsła razem z ich dnem. Po zmianie dna w `r01-orbita.py` popraw oba.
-- OKNA ARKAD Z DALEKA (kod barwy 0,41): dół świeci zatłoczoną halą, góra odbija niebo. Kod 0 to kamień w blokach, 0,035 gładka powierzchnia bez spoin.
+- DNO KANAŁU rysuje ring, nie dworzec (`dno.js`, miejsca: `src/game/dworzec21/dno21.js`): te same płyty z żeber `Pylon*`, ten sam materiał i ta sama zmiana postaci,
+  więc droga nie zmienia barwy na granicy dworca. Nad rampą szybkiego toru i studniami nawy dna nie ma, bo tamtędy przelatuje okręt. Własna podłoga w module
+  dworca zasłoniłaby ten otwór.
+- OKNA ARKAD Z DALEKA (kod barwy 0,41): promień oka trafia w wymyśloną salę (posadzka z ludźmi, tylna ściana z witrynami i galerią, koło światła). Wysokości i
+  rozstaw łuków są te same co w `sciana.wnetrze`: po zmianie modelu popraw oba. Kod 0 to kamień w blokach, 0,035 gładka powierzchnia bez spoin.
+- KLOSZE, które „mają dziurę” na zrzucie, ucina bliska płaszczyzna kamery (ok. 10 m), nie błąd modelu. Oko w kadrach trzymaj dalej od lamp i ludzi.
 - `smoothstep` z `material.js`, nie z TSL: progi dworca bywają odwrócone, a stałe krawędzie w złej kolejności to błąd budowy shadera na karcie.
 - TABLICE (`tablice.js`): jedna plansza na kanwie, rysowana co 15 s czasu gry dla najbliższego dworca. Powierzchnie tablic są w siatkach `tablice`; numer toru
   wynika z miejsca na ścianie.
