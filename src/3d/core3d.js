@@ -1372,6 +1372,7 @@ export const Core3D = {
       return this._failGpu(`init urządzenia: ${err?.message || err}`);
     }
     if (renderer.backend?.isWebGPUBackend !== true) return this._failGpu('backend nie jest WebGPU');
+    if (lekkaKarta) lekkieModulyShaderow(renderer.backend);
     this._configureRenderer(renderer);
     this.renderer = renderer;
     this._post = this._createPost(renderer);
@@ -1494,7 +1495,6 @@ export const Core3D = {
     // bo brama znaczników (_gpuTimerGate) przełącza flagę backendu na pojedyncze klatki.
     this._gpuTimestampFeature = renderer.backend?.trackTimestamp === true;
     installPlaceholders(renderer);
-    if (lekkaKarta) lekkieModulyShaderow(renderer.backend);
     this._guardPendingPipelines(renderer);
     this._fixVector4Uniforms(renderer);
     // Klucz węzła świateł pamiętany z podpisem świateł (zadanie 23): three liczył go od nowa przy każdym
