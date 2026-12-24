@@ -423,6 +423,8 @@ export class AsteroidBelt {
     this.mined = new MinedRocks({
       renderer, parent: root, layer: BELT_LAYER_PLAY, bank: this.bank, shared, playMaterial, grid: this.grid,
       mining: this.mining, mineralTemplates: this.mineralTemplates, shadows: this.atlas, sunT: this.sunT,
+      // AGENT: nowa gra nie ma wydobycia, więc nie trzyma też atlasu wykopanych skał (32 MB karty). Wraca razem z nim.
+      bezWydobycia: Core3D.jedenSwiat === true,
       onUploaded: (body) => this.world.ackMinedUpload(body)
     });
     this.miningView = new MiningView({ parent: root, layer: BELT_LAYER_PLAY, shared, grid: this.grid, sparks: this.sparks });

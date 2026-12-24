@@ -559,6 +559,14 @@ export class PassShadowNode extends THREE.ShadowNode {
     return 'PassShadowNode';
   }
 
+  // Barwę mapy cienia czyta tylko cień przepuszczający światło (`shadowMap.transmitted`), którego gra nie używa: jeden kanał zamiast czterech
+  // to 16 MB zamiast 64 przy mapie 4096.
+  setupRenderTarget(shadow, builder) {
+    const r = super.setupRenderTarget(shadow, builder);
+    if (builder.renderer.shadowMap.transmitted !== true) r.shadowMap.texture.format = THREE.RedFormat;
+    return r;
+  }
+
   /**
    * `precyzyjny` (nowa gra — `Core3D.jedenSwiat`): ODCZYT CIENIA W UKŁADZIE KAMERY. three liczy współrzędne cienia jako
    * `macierz cienia × positionWorld` we float32 — przy świecie skali ×10 (okręt ~65 mln j. od zera świata) krok float32
@@ -1347,7 +1355,8 @@ export const Core3D = {
       zainstalujZbieranieZgloszen();
     }
     const renderer = new THREE.WebGPURenderer({
-      canvas: this.canvas, alpha: true, antialias: false, trackTimestamp: true, requiredLimits
+      canvas: this.canvas, alpha: true, antialias: false, trackTimestamp: true, requiredLimits,
+      depth: this.jedenSwiat !== true      // na kanwę idzie sam quad obrazu końcowego, więc nowa gra nie zakłada jej głębi
     });
     // Bez zapasowego backendu: nieudane urządzenie = odrzucone init(), nie WebGL2.
     renderer._getFallback = null;
@@ -1929,14 +1938,24 @@ export const Core3D = {
     this.pxScale = bufH / height;
     const readyRenderer = this.gpuReady ? this.renderer : null;
     resizeRenderTarget(this.composerTarget, bufW, bufH, readyRenderer);
-    resizeRenderTarget(this.sunShadowTarget, bufW, bufH, readyRenderer);
+    // Nowa gra nie rysuje poświat planet do własnego celu (shader je wiąże, więc zostaje 1 × 1), a maska słońca i nakładka dostają pełny
+    // rozmiar przy pierwszym rysunku (`_pelnyCel`). Przy 5120 × 1440 to 0,5 GB karty.
+    for (const cel of [this.sunShadowTarget, this.overlayTarget, this.planetHaloTarget]) {
+      const czeka = this.jedenSwiat === true && cel?.__rysowany !== true;
+      resizeRenderTarget(cel, czeka ? 1 : bufW, czeka ? 1 : bufH, readyRenderer);
+    }
     resizeRenderTarget(this.distortionTarget, bufW, bufH, readyRenderer);
-    resizeRenderTarget(this.overlayTarget, bufW, bufH, readyRenderer);
     resizeRenderTarget(this.kilwaterBackdrop, bufW, bufH, readyRenderer);
-    resizeRenderTarget(this.planetHaloTarget, bufW, bufH, readyRenderer);
     // Bloom sam bierze rozmiar bufora rysowania w każdym renderze (BloomNode.updateBefore);
     // tu tylko skala rozdzielczości.
     if (this.bloomPass) this.bloomPass.resolutionScale = this._getBloomConfig().resolutionScale;
+  },
+
+  /** Cel, który w nowej grze czeka na pierwszy rysunek z rozmiarem 1 × 1 (`resize`): teraz dostaje rozmiar bufora sceny. */
+  _pelnyCel(cel) {
+    if (cel.__rysowany === true) return;
+    cel.__rysowany = true;
+    if (this.jedenSwiat === true) resizeRenderTarget(cel, this.composerTarget.width, this.composerTarget.height, this.renderer);
   },
 
   // Px bufora rysowania na px kanwy gry: skala renderu z opcji grafiki albo (bez niej) dawne
@@ -2382,6 +2401,7 @@ export const Core3D = {
       if (pass) pass.material.uniforms.uSunActive.value = 0;
       return false;
     }
+    this._pelnyCel(target);
     const uShafts = pass.material.uniforms;
     uShafts.uFieldOccOn.value = fieldOn ? fieldK : 0;
     // Węzeł tekstury nie przyjmuje null — bez pola zastępcza (i tak nieczytana).
@@ -3201,6 +3221,7 @@ export const Core3D = {
     if (fx) fx.stats.overlayLayer = layerOn;
     u.uOverlayLayerOn.value = layerOn ? 1 : 0;
     if (!layerOn) return;
+    this._pelnyCel(target);
     const renderer = this.renderer;
     const prevTarget = renderer.getRenderTarget();
     const before = this._renderInfoBefore;

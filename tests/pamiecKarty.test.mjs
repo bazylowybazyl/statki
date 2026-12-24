@@ -112,6 +112,21 @@ test('moduł shadera powstaje do budowy pipeline\'u i potem odchodzi', async () 
   assert.equal(stanPamieciKarty.modulyPonownie, ponownie + 1);
 });
 
+test('cele ekranowe nowej gry: 1 × 1 do pierwszego rysunku, potem rozmiar okna; strony dem bez zmian', async () => {
+  const THREE = await import('three/webgpu'), { Core3D } = await import('../src/3d/core3d.js');
+  const nowy = (jedenSwiat) => { const c = Object.assign(Object.create(Core3D), { isInitialized: true, renderer: null, gpuReady: false, jedenSwiat, pixelRatio: 1, _pixelRatioFor: () => 1, bloomPass: null });
+    for (const k of ['composerTarget', 'sunShadowTarget', 'distortionTarget', 'overlayTarget', 'kilwaterBackdrop', 'planetHaloTarget']) c[k] = new THREE.RenderTarget(640, 360); return c; };
+  const boki = (c) => ['composerTarget', 'sunShadowTarget', 'overlayTarget', 'planetHaloTarget', 'distortionTarget'].map((k) => c[k].width);
+  const gra = nowy(true), demo = nowy(false);
+  gra.resize(1920, 1080); demo.resize(1920, 1080);
+  assert.deepEqual(boki(gra), [1920, 1, 1, 1, 1920]);
+  assert.deepEqual(boki(demo), [1920, 1920, 1920, 1920, 1920]);
+  gra._pelnyCel(gra.overlayTarget);
+  assert.deepEqual(boki(gra), [1920, 1, 1920, 1, 1920]);
+  gra.resize(2560, 1440);
+  assert.deepEqual(boki(gra), [2560, 1, 2560, 1, 2560], 'raz użyty idzie za oknem');
+});
+
 test('three r183 czyta moduł tylko przy budowie pipeline\'u', () => {
   const src = (p) => readFileSync(new URL(`../node_modules/three/src/renderers/webgpu/${p}`, import.meta.url), 'utf8');
   const uzycia = (s) => s.match(/\.module\b/g)?.length ?? 0;

@@ -347,6 +347,6 @@ test('Core3D: wpięcie klatki efektów, zniekształceń, warstwy DIST i rozgrzew
   assert.match(ov, /fx\.overlayLayerActive === true/);
   assert.match(ov, /u\.uOverlayLayerOn\.value = layerOn \? 1 : 0;/);
   assert.match(prewarm, /if \(layer === FX_OVERLAY_LAYER && this\.overlayTarget\) renderer\.setRenderTarget\(this\.overlayTarget\);/, 'nakładka rozgrzewana na własnym celu');
-  assert.match(bodyOf(core, '  resize(w, h) {'), /resizeRenderTarget\(this\.overlayTarget, bufW, bufH, readyRenderer\)/);
+  assert.match(bodyOf(core, '  resize(w, h) {'), /for \(const cel of \[[^\]]*this\.overlayTarget[^\]]*\]\) \{[\s\S]*?resizeRenderTarget\(cel, /);
   assert.equal(FX_OVERLAY_LAYER, 11);
 });

@@ -200,7 +200,7 @@ export class MinedRocks {
    * @param {import('./spotShadows.js').ShadowAtlas} [o.shadows]
    * @param {(x:number, y:number) => number} [o.sunT] transmitancja słońca (okruchy)
    */
-  constructor({ renderer, parent, layer = 0, bank, shared, playMaterial, grid, mining = null, mineralTemplates = null, shadows = null, sunT = null, onUploaded = null }) {
+  constructor({ renderer, parent, layer = 0, bank, shared, playMaterial, grid, mining = null, mineralTemplates = null, shadows = null, sunT = null, onUploaded = null, bezWydobycia = false }) {
     this.renderer = renderer;
     this.parent = parent;
     this.layer = layer;
@@ -216,7 +216,7 @@ export class MinedRocks {
     this.slots = new Map();
     this.slotList = [];
     this._frame = 0;
-    const atlas = new THREE.Storage3DTexture(MINED_ATLAS[0], MINED_ATLAS[1], MINED_ATLAS[2]);
+    const atlas = bezWydobycia ? new THREE.Storage3DTexture(4, 4, 4) : new THREE.Storage3DTexture(MINED_ATLAS[0], MINED_ATLAS[1], MINED_ATLAS[2]);
     atlas.name = 'AsteroidBelt:minedAtlas';
     atlas.minFilter = THREE.LinearFilter;
     atlas.magFilter = THREE.LinearFilter;
