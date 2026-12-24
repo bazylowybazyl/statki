@@ -4,6 +4,7 @@
 // CO SIĘ RUSZA: pasy z prędkością wiatru strefowego (na równiku pod obrót, od 20° zgodnie z nim, do 260 m/s przy 56° N), czapa płn.
 // od 63° N obraca się cała jak ciało sztywne (tak zmierzono ją w latach 2012–2014), płd. płynie po okręgach wokół bieguna, trzy wiry.
 // Detal drobniejszy niż mapa i rzeźba chmur od Słońca: detalPasow.tsl.js.
+import { RepeatWrapping } from 'three/webgpu';
 import { AtmosferaLodowa, utworzLodowegoOlbrzyma } from './lodowyOlbrzym.js';
 import { URAN_ATMOSFERA as UA } from '../data/uranAtmosfera.js';
 
@@ -19,5 +20,9 @@ if (typeof window !== 'undefined') window.UranAtmTune = URAN.nastawy;
 export const uranZonalWind = URAN.model.windAt;
 
 export class UranAtmosfera extends AtmosferaLodowa {
-  constructor(planet, dzien) { super(URAN, planet, dzien); }
+  /** `chmury` — krycie białych chmur tylko dla lotu (okno `olbrzymy/okno.js`). Kula ma je na mapie dnia, więc jej warstwa zostaje wyłączona. */
+  constructor(planet, dzien, chmury = null) {
+    super(URAN, planet, dzien);
+    if (chmury) { chmury.wrapS = RepeatWrapping; planet.uniforms.specularTexture.value = chmury; }
+  }
 }

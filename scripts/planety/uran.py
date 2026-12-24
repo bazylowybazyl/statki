@@ -10,14 +10,16 @@
     girlandowa i ciemna wstęga przy równiku.
   • OBIEKTY w miejscach z tych samych danych: jasne chmury metanu zmierzone na mapach OPAL, ciemne plamy, „Berg”.
 
-Wynik: `public/assets/planety/solar/uranus/uranus_hf_color.jpg` (kolumna 0 = u 0, wiersz 0 = biegun płn., szerokość
+Wynik: `uranus_hf_color.jpg` i `uranus_hf_chmury.jpg` w `public/assets/planety/solar/uranus/`. Druga mapa to krycie białych chmur
+metanu: te same chmury co na mapie barwnej i cienkie pasma między nimi. Czyta ją tylko lot w chmurach (piętro `wysokie` profilu
+`src/game/olbrzymy/profile/uran.js`), kula ma je namalowane. Układ map (kolumna 0 = u 0, wiersz 0 = biegun płn., szerokość
 planetocentryczna liniowo). Szum liczy się z kierunku na kuli, więc nie ma szwu na południku zerowym ani na biegunach.
 
 Dane (raz, `.tmp/uran-dane/`, poza repo): `<rok>_<filtr>.fits`, np. 2023a_f547m.fits z
   https://archive.stsci.edu/hlsps/opal/cycle31/uranus/hlsp_opal_hst_wfc3-uvis_uranus-2023a_f547m_v1_globalmap.fits
   (2021a: cycle29, 2022a: cycle30, 2024a: cycle32; filtry f467m f547m f657n f845m)
 
-  .tmp/venv-planety/Scripts/python -I scripts/planety/uran.py [--szer 2048] [--do-gry]
+  .tmp/venv-planety/Scripts/python -I scripts/planety/uran.py [--szer 2048] [--do-gry]      (gra: --szer 8192 --do-gry, potem --szer 4096 --chmury)
 """
 import argparse
 import math
@@ -225,7 +227,9 @@ def pas(zakres):
     if cs.max() > 0:
         jas += cs * 0.10 * (fbm3(*kier(latw, lonw, 4.0, 130.0), 1.0, 3, Z + 61) - 0.5)
     col = _BAZA * war * jas[..., None]
+    biel = np.zeros_like(jas)                       # krycie białych chmur (druga mapa)
     if puch is not None:
+        biel = np.maximum(biel, 0.8 * np.clip(puch, 0, 1))
         col = col + (_BIEL - col) * (0.50 * np.clip(puch, 0, 1))[..., None]
 
     # wiry: ciemna plama z jasnym towarzyszem na skraju, „Berg” jasny
@@ -248,6 +252,7 @@ def pas(zakres):
             pasmo = fbm3(*kier(latw, lonw, 40.0, 150.0), 1.0, 3, Z + 81)
             m = np.clip(sk * smoothstep(0.28, 0.72, 0.5 * wl + 0.5 * pasmo) * 0.75, 0, 1)[..., None]
         col = col * (1 - m) + _BIEL * m
+        biel = np.maximum(biel, m[..., 0])
 
     # chmury metanu: poszarpane pasma w położeniu cofniętym z wiatrem, z cienkim ogonem
     for c in UA['clouds']:
@@ -262,7 +267,12 @@ def pas(zakres):
         m = np.clip(np.exp(-r2 * 0.9) * 1.45 + (w1 - 0.5) * 2.6 + (w2 - 0.5) * 0.9 - 0.55, 0, 1) * np.exp(-r2 * 0.35) + 0.16 * np.exp(-r2 * 0.6)
         m = (np.clip(m * 1.25, 0, 1) ** 1.2 * c['sila'] * 0.85)[..., None]
         col = col * (1 - m) + _BIEL * m
-    return np.clip(col, 0, 1).astype(np.float32)
+        biel = np.maximum(biel, m[..., 0])
+    # cienkie pasma wzdłuż wiatru, skupione w płatach: z orbity niewidoczne, z bliska dają niebu nad pokrywą głębię
+    platy = smoothstep(0.42, 0.68, fbm3(*kier(latw, lonw, 4.0, 14.0), 1.0, 3, Z + 91))
+    nitki = smoothstep(0.50, 0.74, 0.6 * fbm3(*kier(latw, lonw, 11.0, 150.0), 1.0, 4, Z + 92) + 0.4 * fbm3(*kier(latw, lonw, 40.0, 420.0), 1.0, 3, Z + 93))
+    biel = np.maximum(biel, 0.55 * platy * nitki * smoothstep(88.0, 80.0, np.abs(lat)))
+    return np.concatenate([np.clip(col, 0, 1), np.clip(biel, 0, 1)[..., None]], -1).astype(np.float32)
 
 
 def generuj(W, ziarno=11, procesy=6):
@@ -294,10 +304,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--szer', type=int, default=2048)
     ap.add_argument('--do-gry', action='store_true', help='zapis do public/assets/planety/solar/uranus/')
+    ap.add_argument('--chmury', action='store_true', help='zapis samej mapy krycia białych chmur do gry')
     ap.add_argument('--szer-gry', type=int, default=0, help='szerokość pliku gry (domyślnie jak --szer)')
     ap.add_argument('--ziarno', type=int, default=11)
     args = ap.parse_args()
-    srgb = lin_do_srgb(generuj(args.szer, args.ziarno))
+    mapa = generuj(args.szer, args.ziarno)
+    podglad(os.path.join(PODGLAD, 'uran-chmury.png'), mapa[..., 3], 2048)
+    if args.chmury:
+        zapisz_rgb(WYJSCIE.replace('color', 'chmury'), np.repeat(mapa[..., 3:], 3, axis=2), 90)
+        print('zapis chmur, średnie krycie', float(mapa[..., 3].mean()))
+        return
+    srgb = lin_do_srgb(mapa[..., :3])
     podglad(os.path.join(PODGLAD, f'uran-{args.szer}.png'), srgb, 2048)
     podglad(os.path.join(PODGLAD, 'uran-kule.png'), np.concatenate([widok(srgb, 35), widok(srgb, 90), widok(srgb, -40)], 1), 2760)
     print('szew na południku zerowym:', float(np.abs(srgb[:, 0] - srgb[:, -1]).mean()), 'sąsiednie kolumny:', float(np.abs(srgb[:, 9] - srgb[:, 10]).mean()))

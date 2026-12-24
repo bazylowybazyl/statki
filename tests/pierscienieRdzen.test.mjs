@@ -8,7 +8,10 @@ import { BRYLA, Pierscienie, ustawPierscienie } from '../src/okrety-szkielet/pie
 import { trasaPodrozy, punktPrzyCiele, promienDoKuli, trasaWolna, planujTrase, kuleTrasy } from '../src/okrety-szkielet/naped/trasa.js';
 import { DYSK, pozaWarstwa, wolnaOdDysku } from '../src/okrety-szkielet/naped/dysk.js';
 import { zbudujDuzyUklad } from '../src/gra/duzyUklad.js';
-import { kuleFizyki, pasFizyki, odlegloscCelu } from '../src/gra/naped/kule.js';
+import { PIERSCIENIE } from '../src/data/pierscienie.js';
+import { krycieW, zbudujProfil } from '../src/game/pierscienie/profil.js';
+import { celePodrozy, kuleFizyki, pasFizyki, odlegloscCelu } from '../src/gra/naped/kule.js';
+import { utworzUklad as utworzUkladFizyki } from '../src/gra/uklad.js';
 import { zbierzKrok, zastosujKrok } from '../src/okrety-szkielet/migawka.js';
 import { indeksBroni } from '../src/okrety-szkielet/walka/walka.js';
 import { NAPED } from '../src/okrety-szkielet/naped/automat.js';
@@ -212,7 +215,9 @@ test('trasy: dysk Saturna omijany z daleka, a koniec i punkty pośrednie co najm
       assert.ok(wolnaOdDysku(a, t, k), `${opis}: przez dysk`);
       assert.ok(trasaWolna(a, t, kule), `${opis}: przez kulę`);
       for (const q of t) assert.ok(!wWarstwie(k, q, 10000), `${opis}: punkt w warstwie`);
-      if (rodzaj < 2) { const q = wDysku(k, b), L = D.L, s = Math.sign(L[0] * D.n[0] + L[1] * D.n[1]); assert.ok(q.h * s > 400000 && q.h * s < 900000 && q.r > 2 * k.R && q.r < 2.3 * k.R); }
+      if (rodzaj < 2) { const q = wDysku(k, b), L = D.L, s = Math.sign(L[0] * D.n[0] + L[1] * D.n[1]); const R3 = Math.hypot(b.x - k.x, b.y - k.y, b.z), dzien = ((b.x - k.x) * L[0] + (b.y - k.y) * L[1]) / R3;
+        // tuż nad granicą powietrza, w dzień, na półkuli po oświetlonej stronie dysku
+        assert.ok(R3 > k.rOmin && R3 < k.R + 160000 && q.h * s > 0.3 * k.R && dzien > 0.35, opis); }
       // bez pierścieni ta sama trasa co przed zmianą
       if (rodzaj === 2) assert.deepEqual(trasaPodrozy(a, b, bez), planujTrase(a, b, kuleTrasy(bez, a, b)));
     }
@@ -222,7 +227,7 @@ test('trasy: dysk Saturna omijany z daleka, a koniec i punkty pośrednie co najm
   }
 });
 
-test('TRAVEL TO Saturn z ciał układu kończy się nad pierścieniami, w świetle, i nie przecina dysku', () => {
+test('TRAVEL TO Saturn z ciał układu kończy się nad chmurami w dzień i nie przecina dysku', () => {
   const { uk, kule, pas, k } = uklad(20261213), D = k.dysk;
   for (const [skad, dokad] of [['earth', 'saturn'], ['uranus', 'saturn'], ['neptune', 'saturn'], ['saturn', 'jupiter']]) {
     const A = kule.find((q) => q.id === skad), start = punktPrzyCiele(A, kule.find((q) => q.id === dokad)), S = utworzSym(kule, { ...start, yaw: 1 }, pas);
@@ -233,7 +238,8 @@ test('TRAVEL TO Saturn z ciał układu kończy się nad pierścieniami, w świet
     if (dokad !== 'saturn') continue;
     const s = S.st, r = [s.x - k.x, s.y - k.y, s.z], os = r[0] * D.L[0] + r[1] * D.L[1];
     assert.ok(os > 0 || Math.sqrt(r[0] ** 2 + r[1] ** 2 + r[2] ** 2 - os * os) > k.R, 'poza cieniem planety');
-    assert.ok(odlegloscCelu({ id: 'saturn' }, kule, pas, s.x, s.y, s.z) < NAPED.przylot);
+    const nad = odlegloscCelu({ id: 'saturn' }, kule, pas, s.x, s.y, s.z);
+    assert.ok(nad > 135000 && nad < 160000, `nad 1 barem ${nad}`);
   }
 });
 
@@ -296,4 +302,24 @@ test('pusta lista wyłącza pierścienie, a pamięć rozbitych ma stały limit p
   const L = new Pierscienie([saturn()]);
   for (let i = 0; i < BRYLA.pamiec + 50; i++) L._dopisz(`0:3,${i},0,0`);
   assert.ok(L.zbite.size === BRYLA.pamiec && !L.zbite.has('0:3,49,0,0') && L.zbite.has('0:3,50,0,0'));
+});
+
+test('„Pierścienie Saturna” to osobny cel: 600 km nad oświetloną stroną dysku, poza cieniem; mają go tylko gęste pierścienie', () => {
+  const uk = zbudujDuzyUklad(5), osie = utworzUkladFizyki(1e6, -2e6), cele = celePodrozy(uk, osie).filter((c) => c.id.startsWith('pierscienie:'));
+  assert.deepEqual(cele.map((c) => c.id), ['pierscienie:saturn']);
+  const k = kuleFizyki(uk, osie).find((q) => q.id === 'saturn'), D = k.dysk, q = wDysku(k, cele[0].punkt), s = Math.sign(D.L[0] * D.n[0] + D.L[1] * D.n[1]);
+  assert.ok(Math.abs(q.h * s - DYSK.widokH) < 1 && Math.abs(q.r / k.R - DYSK.widokR) < 1e-6);
+  const p = cele[0].punkt;
+  assert.ok(odlegloscCelu(cele[0], [k], null, p.x, p.y, p.z) < 1e-6);
+});
+
+test('Neptun: pierścienie z samego pyłu nie mają brył ani wpływu na trasę, a łuki leżą tylko w pierścieniu Adamsa', () => {
+  const w = PIERSCIENIE.neptune, p = zbudujProfil(w);
+  assert.ok(p.bryly.every((b) => b === 0) && Math.max(...p.krycie) > 0.2);
+  for (const km of [41900, 53200, 62932]) assert.ok(krycieW(p, km / w.promienKm) > 2 * krycieW(p, (km + 700) / w.promienKm), `pierścień ${km}`);
+  assert.ok(w.lukiPas[0] < 62932 && w.lukiPas[1] > 62932 && w.luki.length === 5);
+  const uk = zbudujDuzyUklad(7), kule = kuleFizyki(uk, { X: 0, Y: 0 }), N = kule.find((k) => k.id === 'neptune'), Z = kule.find((k) => k.id === 'earth');
+  assert.ok(uk.planets.find((q) => q.id === 'neptune').pierscienie && !N.dysk && kule.find((k) => k.id === 'uranus').dysk);
+  const q = punktPrzyCiele(N, Z);
+  assert.ok(Math.hypot(q.x - N.x, q.y - N.y, q.z - N.z) - N.R < 200000);
 });

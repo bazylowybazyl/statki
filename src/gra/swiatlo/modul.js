@@ -15,17 +15,18 @@ import { PLYTY_WYGLAD } from '../../3d/okretySzkielet/partia.js';
 import { atmosferaPlanetyDane } from '../../data/atmosferyPlanet.js';
 import { albedoCiala } from '../../data/swiatloCial.js';
 import { PRZELACZNIK_CIENIA_PLANET, PRZELACZNIK_KADLUBA, PRZELACZNIK_KIERUNKU_SLONCA, SWIATLO_DOMYSLNE } from './przelaczniki.js';
+import { zasiegiCienia } from './zasiegCienia.js';
 import { ustawElewacjeSwiatla, SWIATLO_SLONCA } from '../../data/kierunekSwiatlaSlonca.js';
 
 /** Dane ciał dla cienia (scena: y = −y gry): grubość pierścienia powietrza, barwa zachodu, albedo. Czyste — test. */
-export function daneCialZKul(kule) {
-  const out = [];
+export function daneCialZKul(kule, planety = []) {
+  const out = [], zasiegi = zasiegiCienia(kule || [], planety);
   for (const k of kule || []) {
     if (k.id === 'sun') continue;
     const atm = atmosferaPlanetyDane(k.id);
     const R = Number(k.R) || 0;
     const gr = atm ? Math.min(atm.grubosc, CIEN_CIAL.warstwHs * atm.hs) * R : 0;
-    out.push({ id: k.id, x: k.x, y: -k.y, R, atm: gr, tint: barwaZachodu(atm), albedo: albedoCiala(k.id) });
+    out.push({ id: k.id, x: k.x, y: -k.y, R, atm: gr, tint: barwaZachodu(atm), albedo: albedoCiala(k.id), zasieg: zasiegi.get(k.id) });
   }
   return out;
 }
@@ -39,7 +40,7 @@ export const modulSwiatla = {
 
   async start(ctx) {
     this.ctx = ctx;
-    ustawDaneCial(daneCialZKul(ctx.kule));
+    ustawDaneCial(daneCialZKul(ctx.kule, ctx.uklad?.planets));
     const R = ctx.przelaczniki;
     this.rejestr = R && typeof R.dodaj === 'function' ? R : null;
     const cien = (v) => { this.cien = v; ustawCienCial(v !== 'wylaczony'); };

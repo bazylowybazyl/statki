@@ -154,11 +154,12 @@ test('chmury, poświaty, słońce: stan renderu jak dawny ShaderMaterial', () =>
     uHazeStrength: { value: 1 }, uHazeColor: { value: V3() }, uHazeBeta: { value: V3() }, uRingShadowStrength: { value: 0 },
     uRingShadowRadius: { value: 0 }, uRingShadowReach: { value: 1 }, uRingShadowCenter: { value: new THREE.Vector2() }, uSunShadowRecv: { value: 0 },
     uPitMode: { value: 0 }, uBite: { value: new THREE.Vector4() } });
-  assert.equal(clouds.side, THREE.DoubleSide);
-  assert.equal(clouds.forceSinglePass, true, 'przezroczysty DoubleSide w jednym rysunku (ShaderMaterial)');
+  // Z daleka powłoka i grunt mają tę samą głębię w buforze (z 25 tys. km krok to setki kilometrów, a dzieli je 0,005 R).
+  assert.equal(clouds.side, THREE.FrontSide);
+  assert.ok(clouds.polygonOffset && clouds.polygonOffsetUnits <= -3, 'chmury wygrywają z gruntem o kilka kroków głębi');
   assert.equal(clouds.transparent, true);
   assert.equal(clouds.depthWrite, false);
-  assert.equal(clouds.blending, THREE.NormalBlending);
+  assert.deepEqual([clouds.blending, clouds.blendSrc, clouds.blendDst], [THREE.CustomBlending, THREE.SrcAlphaFactor, THREE.OneMinusSrcAlphaFactor], 'kolor jak zwykłe mieszanie');
 
   const halo = createPlanetAtmosphereMaterial(atmosphereUniforms());
   assert.equal(halo.side, THREE.BackSide);

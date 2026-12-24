@@ -15,7 +15,9 @@
 //   pasma          [[środek, szerokość, tau]] — wąskie pierścionki i półki dokładane do strefy
 //   przerwy        [[środek, szerokość]] — puste szczeliny
 //   fale           [[promień rezonansu, zasięg na zewnątrz, pierwsza długość fali, siła]] — fale gęstości od księżyców
-//   luki           [[środek kąta °, szerokość °, siła]] — tylko pasma z łukami (Neptun); puste = pierścień pełny
+//   luki           [[środek kąta °, szerokość °, siła]] — łuki, w których tau rośnie (1 + siła) razy, tylko między promieniami `lukiPas`
+//                    [od, dokad] (Neptun, pierścień Adamsa); puste = pierścień pełny. Łuki krążą razem z planetą na mapie dysku.
+//   pyl            true: pierścienie z samego pyłu, bez brył i zderzeń; podróż do planety kończy się przy chmurach, a nie nad dyskiem
 //   przodem        0…1 — ile światła rozprasza się do przodu (pył: jasny pod słońce; lód: jasny ze Słońcem za plecami)
 // ============================================================
 
@@ -65,12 +67,13 @@ export const PIERSCIENIE = Object.freeze({
   // Uran: półosie prawdziwe (Voyager 2, zakrycia gwiazd; French i in. 1991), epsilon 51 149 km = 2,001 promienia równikowego.
   // SZEROKOŚCI SĄ POWIĘKSZONE: naprawdę 2–10 km, a epsilon 20–96 km, czyli z orbity mniej niż ułamek piksela. Barwa też jest jaśniejsza
   // (naprawdę to materia czarna jak węgiel, albedo ok. 0,04). Kolejność szerokości i jasności zostaje prawdziwa.
+  // Bryły leżą w wąskich pierścieniach (`pasma`). Ślad brył w strefach mówi napędowi, od jakiego promienia ma uważać (`odBryl`).
   uranus: {
     promienKm: 25559, od: 37600, dokad: 51700, ...os('uranus'), grubosc: 1500, ziarno: 1781, przodem: 0.1,
     strefy: [
       { nazwa: 'dzeta', od: 37850, dokad: 41350, tau: [0.0012, 0.0022], barwa: [0.17, 0.18, 0.19], zmiennosc: 0.5, bryly: 0 },
-      { nazwa: 'pyl', od: 41350, dokad: 50700, tau: [0.0010, 0.0014], barwa: [0.20, 0.205, 0.21], zmiennosc: 0.4, bryly: 0 },
-      { nazwa: 'epsilon', od: 50700, dokad: 51600, tau: [0.0008, 0.0008], barwa: [0.50, 0.515, 0.53], zmiennosc: 0.15, bryly: 0 }
+      { nazwa: 'pyl', od: 41350, dokad: 50700, tau: [0.0010, 0.0014], barwa: [0.20, 0.205, 0.21], zmiennosc: 0.4, bryly: 0.01 },
+      { nazwa: 'epsilon', od: 50700, dokad: 51600, tau: [0.0008, 0.0008], barwa: [0.50, 0.515, 0.53], zmiennosc: 0.15, bryly: 0.01 }
     ],
     pasma: [
       // 6, 5, 4 | alfa, beta | eta z szerokim pyłem | gamma, delta z towarzyszem | lambda | epsilon
@@ -78,6 +81,22 @@ export const PIERSCIENIE = Object.freeze({
       [47627, 26, 1.1], [48300, 34, 0.85], [48255, 60, 0.05], [50023, 18, 0.12], [51149, 150, 2.2]
     ],
     przerwy: [], fale: [], luki: []
+  },
+  // Neptun: promienie prawdziwe (Voyager 2; Porco 1991, Showalter i in. 2013): Galle 41 900, Le Verrier 53 200, Lassell do 57 200, Arago,
+  // Adams 62 932 km = 2,541 R. SZEROKOŚCI I JASNOŚĆ SĄ POWIĘKSZONE jak u Urana (Le Verrier ma naprawdę 110 km, Adams 15–50 km, a oba
+  // przepuszczają 99% światła). Łuki Adamsa mają prawdziwe miejsca i długości: Fraternité, Égalité 2 i 1, Liberté, Courage.
+  neptune: {
+    promienKm: 24764, od: 40700, dokad: 63400, ...os('neptune'), grubosc: 1200, ziarno: 1989, przodem: 0.45, pyl: true,
+    strefy: [
+      { nazwa: 'Galle', od: 40900, dokad: 42900, tau: [0.004, 0.006], barwa: [0.30, 0.27, 0.25], zmiennosc: 0.35, bryly: 0 },
+      { nazwa: 'pyl', od: 42900, dokad: 53000, tau: [0.0006, 0.0008], barwa: [0.28, 0.26, 0.25], zmiennosc: 0.4, bryly: 0 },
+      { nazwa: 'Lassell', od: 53000, dokad: 57300, tau: [0.0035, 0.0025], barwa: [0.40, 0.36, 0.33], zmiennosc: 0.3, bryly: 0 },
+      { nazwa: 'Adams', od: 57300, dokad: 63300, tau: [0.0005, 0.0006], barwa: [0.50, 0.45, 0.41], zmiennosc: 0.3, bryly: 0 }
+    ],
+    // Galle ma jaśniejszy środek, Arago to brzeg Lassella
+    pasma: [[41900, 900, 0.014], [53200, 130, 0.42], [57200, 70, 0.05], [62932, 110, 0.34]],
+    przerwy: [], fale: [],
+    lukiPas: [62700, 63160], luki: [[252, 9.6, 3.2], [241.5, 3, 2.6], [237, 1.6, 2.4], [226, 4.1, 2.2], [218, 1.4, 1.5]]
   }
 });
 
