@@ -458,7 +458,9 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
   obrazki.colorNode = Fn(() => {
     const t = zm(vec4, tObr), q = zm(vec3, tNorm.rgb.mul(2).sub(1)), n = zm(vec3, normalize(vec3(oN.x.mul(q.x).sub(oN.y.mul(q.y)), oN.y.mul(q.x).add(oN.x.mul(q.y)), q.z)));
     const d = zm(float, length(oG.sub(vec3(0, 0, u.wys)))), alfa = zm(float, krawedz(t.a, mix(0.4, 0.26, smoothstep(1400, 5400, d)), oUv.z, bezMsaa));
-    const barwa = () => t.rgb.mul(vec3(...wyrownaj(opis.obrazki.srednia))).mul(oB).mul(polmrok(n.z, oN.z)).mul(swiatloLisci(p, u, n, oUv.w));
+    // Pień (jedyna ciepła barwa obrazka) stoi w cieniu korony. Jasny robił z dalekiego lasu rządek białych kresek.
+    const pien = mix(1, 0.42, smoothstep(0, 0.015, t.r.sub(t.g)));
+    const barwa = () => t.rgb.mul(pien).mul(vec3(...wyrownaj(opis.obrazki.srednia))).mul(oB).mul(polmrok(n.z, oN.z)).mul(swiatloLisci(p, u, n, oUv.w));
     return tylkoWidoczne(alfa, () => pogoda.widok(oG, mix(zabarw(barwa(), p.profil?.rosliny?.barwa), oM.xyz, oM.w)));
   })();
 
