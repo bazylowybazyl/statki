@@ -161,9 +161,11 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
 - JAZDA W DRUGĄ STRONĘ W OBRAZIE: `miejsceNaLuku(trasa, s, wy)` przelicza drogę gracza na `luk`, `u`, `sr` (miejsce na ringu) i `zwrot`. Kierunek fali i efektu pędu niesie znak typu cewek
   (`typCewek`) i uniform `U.zwrot`, a `bok` = `POD_PRAD` odwraca osie platformy gracza w materiale (światła tunelu). Z tunelu przez portal Klifu widać odkryty tor (`zamkniete()`).
 - KOLEJKA B: platformy wjeżdżają szyną spod dna drugim otworem i stoją na zboczu rampy. Gdy gracz jedzie do miasta B albo jego pusta platforma dopiero się chowa, szyna jest zajęta (`zajetaSzyna`):
-  kolejki nie ma, a zamówienie czeka. Przy bliskim graczu lista zbiera się od zera, żeby nikt nie wyskoczył mu przed dziobem.
+  kolejki nie ma, a zamówienie czeka. Przy bliskim graczu lista zbiera się od zera, żeby nikt nie wyskoczył mu przed dziobem, a statków nadjeżdża
+  tylko tylu, żeby czekanie nie przekroczyło minuty (`brakuje`). Po samym przyjeździe dochodzi do tego ok. 40 s, aż pusta platforma zniknie pod dnem.
 - WIELKI PAS jest pusty od chwili, gdy platforma stoi w mieście B (`oproznijPowrot`): 600 km dalej, za tunelem, nikt tego nie widzi.
 - KAMERA: w kanale, na rampie i w tunelu ten sam rig co na torze, tylko droga rośnie w drugą stronę (`prowadzTor`). Od końca tunelu prowadzi kadr obwodu (`PRZED_MOSTEM`).
+  Za mostem oko przejeżdża pod żebrami obwodu, które wiszą 665 m nad osią pasa, więc kadr schodzi tam do 490 m (`KAMERA_TORU.podObwodem`). Zmiana łuku obwodu albo jego żeber wymaga nowego pomiaru.
 - STACJA stoi w jarzmach `wyrzutnia-jarzma` z miasta A, postawionych na wierzchołku. Rzeczy toru nad dnem kanału za początkiem rampy dostają światło kanału (`wKanale` w materiale).
 
 ## Części i ich granice
