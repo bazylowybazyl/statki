@@ -9,6 +9,7 @@ import { POCZATKI, TROJKATY, odpakujTN } from '../haloRing/terraNova/modele.js';
 import { fasada } from '../haloRing/terraNova/elewacja.js';
 import { powierzchniaDrzewa, wierzcholekDrzewa } from '../haloRing/terraNova/drzewa.js';
 import { biuraTN, mapaBiurTN } from './biuraTN.js';
+import { witrynaTN } from './technikaTN.js';
 import { pasekTN } from './cienDzielnicy.js';
 import { cienSlonca } from './cienSlonca21.js';
 import { PLAN_TN } from '../../game/ringStocznia/dzielnice21.js';
@@ -257,25 +258,17 @@ export function materialMetropolii(L, typ, mapa, tn2, przenika = false) {
     const lisc=smoothstep(.145,.57,length(dx).min(length(dy))).oneMinus().mul(lisciasty);
     const podszyt=vec3(.036,.054,.009).mul(noc).mul(lisciasty);
     r.assign(r.mul(mix(float(1),los.mul(.41).add(.81),lisc)).add(podszyt));
-    // Sklepy mają wysokie witryny z listwami wewnątrz i drugim planem
-    // przesuwającym się za szybą w zależności od miejsca obserwacji.
-    const witraz=vec2(P.x,P.z);
-    const planWitryny=witraz.add(spojrzenie.xz.mul(2.36));
-    const rama=max(pasekTN(P.x,2.38,.137),pasekTN(P.z.sub(1.34),4.39,.24));
-    const poziom=fract(planWitryny.y.sub(1.48).div(4.31));
-    const polki=pasekTN(planWitryny.y,1.93,.16).mul(pasekTN(planWitryny.x,7.3,4.78));
-    const szyld=pasekTN(planWitryny.x,11.31,7.14).mul(pasekTN(planWitryny.y.sub(.32),4.2,.72));
-    const sklep=vec3(1,.437,.116).mul(smoothstep(.03,.93,poziom).mul(.401).add(.116)
-      .add(polki.mul(.31)).add(szyld.mul(.79))).mul(float(1).sub(rama.mul(.86)));
     If(abs(kolor.a.sub(.35)).lessThan(.03),()=>{
-      const parter=step(-1.5,a.w).mul(step(a.w,-.5)).mul(smoothstep(13,17,P.z).oneMinus());
-      const witryna=sklep.mul(parter);
-      const okna=biuraTN(P,n,spojrzenie,F,swiatlo.add(.22),lokale,dx,dy).add(witryna)
+      const okna=biuraTN(P,n,spojrzenie,F,swiatlo.add(.22),lokale,dx,dy)
         .add(wypelnienie.mul(.55)).add(vec3(.006,.017,.024).mul(gora));
       r.assign(mix(okna,vec3(.156,.124,.091).mul(swiatlo),smoothstep(.72,.96,n.z)));
     });
+    // Przystanki, hale peronów i pawilony: witryny z wymiarami zapisanymi w barwie.
+    If(abs(kolor.a.sub(.44)).lessThan(.012),()=>{
+      r.assign(witrynaTN(P,n,spojrzenie,F,swiatlo.add(.1),kolor.rgb,null,dx,dy).add(wypelnienie.mul(.4)));
+    });
     const zebro=pasekTN(P.x,20.23,.62), listwa=pasekTN(P.z,5.75,.28);
-    If(abs(kolor.a.sub(.47)).lessThan(.026),()=>{
+    If(abs(kolor.a.sub(.47)).lessThan(.016),()=>{
       // Miedziane żebra oraz korony drzew za taflami oranżerii.
       const refleks=vec3(.18,.31,.375).mul(F).add(odbicie.mul(vis));
       const u=vec2(P.x,P.y.add(P.z.mul(.82))).mul(.028);

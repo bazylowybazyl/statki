@@ -62,7 +62,7 @@ const GRUPY = [
   ['domy TN2', /:21:TN2-/], ['bryły', /:21:Daleka zabudowa/], ['duże budynki', /:21:(Wieza|Arkadia|Pierzeja|Skwer|Pawilon)-/],
   ['zieleń', /:21:(Gaj|Podszyt|Zieleńce)/], ['jezdnie', /:21:(Estakady|Ulice|Świetliki)$/], ['grunt', /:21:Skorupa/],
   ['taras i pasaż', /:21:(Konsola|Ogrod|Peron|Korona|Przystanek|Bulwar|Loggia)/],
-  ['przęsła i bramy', /:21:(Brama|PasDna|Pylon|Pasaz|Pochylnia|Chlodnia|Portal|Odprawa|Przelot|Hala|Zatoka|Kil|Warsztat|Zasilanie)/],
+  ['przęsła i bramy', /:21:(Brama|PasDna|Pylon|Nabrzeze|Taras|Wneka|Pasaz|Pochylnia|Chlodnia|Portal|Odprawa|Przelot|Hala|Zatoka|Kil|Warsztat|Zasilanie)/],
   ['R01-Arc', /:R01:kanal$/], ['R01', /:R01$/], ['R01-Tunel', /:R01:tunel$/], ['korpus i inne porty', /:(korpus|H02|M03|P04)$/], ['klocki', /:(bryly|pola|dach|ruch)$/]
 ];
 const grupa = (m) => (GRUPY.find(([, w]) => w.test(m.name)) ?? ['ruch, tabor, reszta'])[0];

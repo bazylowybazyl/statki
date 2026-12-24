@@ -6,6 +6,10 @@ gra może ją odsunąć z widoku bez chowania galerii przy pochylniach.
 station('R01-Tunel', 'Terra Nova   /   Dworzec nad kanałem')
 
 
+# Hala dworca: 24 pola między kolumnami, trzy antresole.
+witryna_dworca = witryna_tn('dworzec', 100, 112, 1982)
+
+
 def dworzec_nad_kanalem():
     a, b = 9700, 14200
     podstawa = -864
@@ -62,7 +66,7 @@ def dworzec_nad_kanalem():
                 block(x+zwrot*3,s*1758,h,6,95,3,titan)
             # Pełne przypory pod bocznymi galeriami.
             roundbox(x+zwrot*186, s*2098, podstawa, 300, 382, 1560, graphite, 91, 2)
-            roundbox(x+zwrot*183, s*2102, -743, 309, 400, 571, glazing, 91, 2)
+            roundbox(x+zwrot*183, s*2102, -743, 309, 400, 571, technika, 91, 2)
             for h in (-748,-468,-176,635):
                 roundbox(x+zwrot*180,s*2102,h,310,407,23,porcelain,95,2)
             block(x+zwrot*30,s*2098,-24,25,229,455,patina,10)
@@ -107,10 +111,12 @@ def dworzec_nad_kanalem():
             # Punkty widokowe i trzy kondygnacje techniczne w ścianach.
             block(x,s*1971,podstawa,krok,618,1440,titan)
             for z,h in ((-638,239),(-233,455),(414,272)):
-                block(x,s*1633,z,381,74,h,glazing,17)
+                block(x,s*1633,z,381,74,h,technika,17)
+                if z==-233:
+                    block(x,s*1632,z+h-64,383,76,40,sterownia,17)
                 block(x,s*1611,z-20,394,103,23,champagne,14)
                 block(x,s*1614,z+h,394,118,36,bone,17)
-                for j in (-2,-1,0,1,2):
+                for j in (-2,2):
                     block(x+j*69,s*1592,z,7,18,h,brass)
                 block(x,s*1575,z+h-9,363,28,8,soft)
             for z in (-750,306):
@@ -126,10 +132,13 @@ def dworzec_nad_kanalem():
 
     # Górne tarasy wyrastają z przyczółków i odciążają sylwetę dachu.
     # Skok kondygnacji zgodny z przeszkleniami całego R01.
-    def pawilon(x,y,z,w,d,n,r):
+    # Od strony stoczni to hale obsługi, od strony miasta domy.
+    def pawilon(x,y,z,w,d,n,r,miasto):
         h=8*p
         roundbox(x,y,z,w+42,d+42,h,graphite,r+21,2)
-        roundbox(x,y,z+h,w,d,h*n,glazing,r,2)
+        roundbox(x,y,z+h,w,d,h*n,glazing if miasto else technika,r,2)
+        if not miasto:
+            roundbox(x,y,z+h*n-6,w+6,d+6,36,sterownia,r+3,2)
         for j in range(0,n,2):
             g=9 if j%3==0 else 3
             roundbox(x,y,z+h*(j+1),w+2*g,d+2*g,3,champagne,r+g,2)
@@ -148,7 +157,7 @@ def dworzec_nad_kanalem():
             for y,d,bas,haut in ((2570,604,podstawa,390),(2160,730,552,1223),
                                   (1760,520,1220,1524),(1360,620,1516,1770)):
                 block(x,s*y,bas,krok,d,haut-bas,titan)
-                block(x,s*(y+d*.5),haut-248,krok-17,41,198,glazing,9)
+                block(x,s*(y+d*.5),haut-248,krok-17,41,198,glazing if s<0 else technika,9)
                 block(x,s*y,haut-18,krok,d+84,18,porcelain,8)
                 block(x,s*(y+d*.5+44),haut-21,krok-23,9,5,soft)
                 block(x,s*(y+d*.5+21),bas,64,68,haut-bas-23,champagne,13)
@@ -156,16 +165,16 @@ def dworzec_nad_kanalem():
                     ('miasto-' if s<0 else 'warsztat-')+'przyczolek-%02d' % i,'przyczolek')
         for j in range(5):
             x=10372+789*j
-            pawilon(x,s*2632,390,708,450,8+(j*3+s)%5,146)
-            pawilon(x,s*2050,1223,727,443,5+(j+s)%4,136)
-            pawilon(x,s*1580,1524,702,326,7+(2*j+s)%3,118)
+            pawilon(x,s*2632,390,708,450,8+(j*3+s)%5,146,s<0)
+            pawilon(x,s*2050,1223,727,443,5+(j+s)%4,136,s<0)
+            pawilon(x,s*1580,1524,702,326,7+(2*j+s)%3,118,s<0)
             section('TN  /  Pawilony %d %02d' % (s,j),
                     ('miasto-' if s<0 else 'warsztat-')+'pawilon-%02d' % j,'zabudowa')
         for j in range(3):
             x=10540+1410*j
-            pawilon(x,s*1108,1770,1230,326,5+(1+j)%4,113)
+            pawilon(x,s*1108,1770,1230,326,5+(1+j)%4,113,True)
         for x in (10053,13847):
-            pawilon(x,s*708,1907,418,455,6,171)
+            pawilon(x,s*708,1907,418,455,6,171,True)
         section('TN  /  Tarasy dworca  •  '+('miasto' if s<0 else 'warsztaty'))
 
     # Szklana hala peronowa. Dwa ciągi sklepienia z czterema torami
@@ -187,7 +196,7 @@ def dworzec_nad_kanalem():
                 block(x,s*(700+j*82),1912,krok,9,3,soft)
         section('TN  /  Peron %02d' % i,'peron-%02d' % i,'peron')
     for x in (10140,13760):
-        for z,r,h,m in ((1894,434,32,bone),(1926,382,346,glazing),
+        for z,r,h,m in ((1894,434,32,bone),(1926,382,346,witryna_dworca),
                         (2254,404,21,champagne),(2275,427,5,soft),
                         (2280,429,22,porcelain),(2302,367,11,brass)):
             drum(x,0,z,r,h,m,32)

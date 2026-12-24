@@ -266,7 +266,10 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
     });
   }
   const { montaz } = a.droga;
-  const adresy = () => przesla.flatMap(m => [...m.userData.adresyTN.subarray(0,m.geometry.instanceCount)]);
+  // Wyposażenie krawędzi i wnęk stoi na adresie swojego żebra (`wyposaz` w przesla21.js), reszta przęseł ma adresy tylko dla siebie.
+  const wyposazenie = m => /:(Nabrzeze|Taras|Wneka)-/.test(m.name);
+  const lista = m => [...m.userData.adresyTN.subarray(0,m.geometry.instanceCount)];
+  const adresy = () => przesla.filter(m=>!wyposazenie(m)).flatMap(lista);
   // Najcięższy sektor wypadł daleko od ręcznie zbudowanych stoczni.
   // Przeliczamy wszystkie sektory przed aktywacją ruchu i geometrii ulic.
   // O ciągłości świadczy obsada przęseł, nie dolna granica kosztu siatki.
@@ -278,8 +281,9 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
     const luk=sektor*o.krok, p=punktOrbity21(a.srodekRingu,o,luk);
     a.droga.pula.luk=luk;
     P.pozycja(p.x,p.y,0,0,false);
-    // Budżet z zasięgiem 177 sektorów (ZASIEG_PRZESEL): do ~410 tys. trójkątów to uproszczone przęsła dalekie.
-    assert.ok(stan.trojkaty < 790000 && stan.instancje < 2850, 'Sektor '+sektor+' kosztuje '+stan.trojkaty);
+    // Budżet z zasięgiem 177 sektorów (ZASIEG_PRZESEL): do ~410 tys. trójkątów to uproszczone przęsła dalekie. Budowle techniczne
+    // na krawędziach kanału, we wnękach i przy turbinach dokładają do ok. 100 tys. (najcięższy sektor 887 tys.).
+    assert.ok(stan.trojkaty < 890000 && stan.instancje < 3000, 'Sektor '+sektor+' kosztuje '+stan.trojkaty);
     assert.ok(stan.bramy>=2);
     assert.equal(ile(wrota),stan.bramy);
     assert.equal(ile(wnetrze),stan.bramy);
@@ -289,12 +293,22 @@ test('Przęsła i ruchomy M03 trzymają budżet, obieg i fazę suwnicy. Materia�
   for (const sektor of [-10004,-44,-1,0,3,14,26,38,8001,10004,20009]) {
     ustaw(sektor*o.krok,1);
     // Budynki i ruch przy ulicach mają osobne bufory i budżet.
-    assert.ok(stan.trojkaty < 790000 && stan.bramy===ile(wrota));
+    assert.ok(stan.trojkaty < 890000 && stan.bramy===ile(wrota));
     // Domy mają model z teksturą do progu z wielkości na ekranie (`lodDomow21.js`), nie do stałych 1,4–7,6 km.
     assert.ok(stan.miasto.trojkaty > 190000 && stan.miasto.trojkaty < 640000, 'miasto '+stan.miasto.trojkaty);
     assert.equal(stan.miasto.lodBrak,0);
-    assert.ok(stan.instancje < 2850);
-    assert.equal(new Set(adresy()).size,stan.instancje);
+    assert.ok(stan.instancje < 3000);
+    const stale = adresy(), dodatki = przesla.filter(wyposazenie);
+    assert.equal(new Set(stale).size,stale.length);
+    assert.equal(stale.length+dodatki.reduce((n,m)=>n+m.geometry.instanceCount,0),stan.instancje);
+    // Każde wyposażenie ma pod sobą żebro, a na jednym żebrze stoi najwyżej jedna krawędź i jedna wnęka.
+    const jest = new Set(stale);
+    for (const rodzaj of [/:(Nabrzeze|Taras)-/,/:Wneka-/]) {
+      const a = dodatki.filter(m=>rodzaj.test(m.name)).flatMap(lista);
+      assert.ok(a.length>0 || Math.abs(sektor)>9000);
+      assert.equal(new Set(a).size,a.length);
+      assert.ok(a.every(id=>jest.has(id)));
+    }
     const glowne=stan.trojkatyRuchu-stan.trojkatyPromow-stan.trojkatyLadowni-stan.trojkatyBram;
     assert.ok(stan.cywile > 20 && stan.cywile < 60 && glowne>15000 && glowne<85000);
     assert.ok(stan.promy>186 && stan.promy<200);

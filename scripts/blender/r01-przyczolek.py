@@ -43,80 +43,17 @@ def przyczolek_tn():
                   ((6,-1314),(21,-1314),(21,-1267),(6,-1267))],
                  [(0,1,2,3)[::s]],graphite)
 
-    def arkady():
-        # Wspólny ciąg komunikacji pod cofniętymi piętrami dyspozytorni.
-        block(0,-1510,-690.5,945.6,234,43.5,glazing)
-        block(0,-1477,-647,945.6,298,9,champagne)
-        lico(0,-1327,-645.21,928,1.82,soft)
-        # Każde podcienie ma osobny, łukowy glif. Jego wewnętrzna powierzchnia
-        # łączy wystające lico arkad z pasem wysokich witryn.
-        for j in range(-4,5):
-            x = j*104.91
-            a = [(x+u,-1356,z) for u,z in
-                 ((-50,-690),(-50,-662),(-42,-648),(-29,-647),
-                  (29,-647),(42,-648),(50,-662),(50,-690))]
-            b = [(x+u,-1356,z) for u,z in
-                 ((-44,-690),(-44,-666),(-37,-657),(-27,-654),
-                  (27,-654),(37,-657),(44,-666),(44,-690))]
-            pas(a,b,porcelain)
-            pas(b,[(u,-1393,z) for u,y,z in b],titan)
-            lico(x,-1392.4,-666,69,2.1,soft if j%3 else champagne)
-            lico(x,-1392,-687.2,2.7,30,brass)
-            lico(x+46,-1355.3,-683,2,17,brass if j%2 else soft)
-        # Styk tarasu ze stropem poniżej biegnie przed arkadami.
+    def podcien():
+        # Oprawy w uskoku pod krawędzią podestu. Pomost, arkady i pawilony stawiają moduły Nabrzeze / Taras (r01-krawedz.py).
+        block(0,-1444,-764,944,260,37.5,technika_c)
         for s in (-1,1):
-            block(s*259,-1307,-681.7,418,7.8,4.1,graphite)
-            lico(s*259,-1302.6,-680.8,415,1.41,champagne)
-            for i in range(10):
-                u=s*(53+i*45.78)
-                lico(u,-1306,-690.5,2.8,9.3,steel)
-        # Świetliki w uskoku pod krawędzią podestu.
-        block(0,-1444,-764,944,260,37.5,glazing)
-        for s in (-1,1):
-            block(s*152,-1312,-811,196,24,51,glazing,8)
+            block(s*152,-1312,-811,196,24,51,vent,8)
             block(s*152,-1310,-764,203,49,10,titan,4)
             lico(s*152,-1284,-762,172,3.8,soft)
             for i in range(4):
                 lico(s*(80+47*i),-1299,-810,4.4,46,champagne)
         for z in (-832,-809):
             lico(0,-1311,z,527,2.42,patina)
-
-    def kabina(x,y,w,d,n,plan):
-        # Superelipsa daje długi płaski bok z zaokrąglonymi narożnikami.
-        def luk(t):
-            return math.copysign(abs(t)**.52,t)
-        p=[(w*.5*luk(cos(i*pi*2/n)),d*.5*luk(sin(i*pi*2/n))) for i in range(n)]
-        a=None
-        for z,k,cof,m in plan:
-            b=[(x+k*u,y+k*v+cof,z) for u,v in p]
-            if a:
-                pas(a+a[:1],b+b[:1],m)
-            a=b
-        emit(a,[tuple(range(n))],vent)
-
-    def belweder():
-        # Dwa różne uskoki. Pod nimi zostaje galeria ruchu pieszego i jej
-        # płaskie zadaszenie, z tyłu zachowany prześwit dla promenady.
-        kabina(-152,-1526,446,177,16,(
-            (-638,1,0,None),(-631,1.04,-3,graphite),(-626,1.05,-3,brass),
-            (-588,1,1,glazing),(-585,1.04,3,champagne),(-581,1.04,3,porcelain),
-            (-579,.886,-8,titan),(-550,.84,-8,glazing),(-547,.919,-8,soft),
-            (-539,.93,-8,porcelain),(-535,.82,-7,champagne)))
-        kabina(278,-1532,343,151,12,(
-            (-638,.96,0,None),(-630,1.05,0,titan),(-594,.955,2,glazing),
-            (-591,1.04,2,brass),(-585,1.07,2,porcelain),(-581,.88,2,steel)))
-        block(91,-1538,-638,68,102,24.5,glazing,9)
-        block(91,-1538,-613.5,63,108,4.3,champagne)
-        for j in range(4):
-            block(179+63*j,-1530,-581,42,64 if j==0 else 81,4,graphite)
-        for x in (-288,-192,-112,-16):
-            block(x,-1444.7,-624,3.8,19.2,31,brass)
-        # Wpuszczone lamele na dachu większej dyspozytorni.
-        for j in range(8):
-            x = -152+(j-3.5)*35.4
-            emit([(x+u,v,-534.68) for u,v in
-                  ((-14,-1572),(14,-1572),(14,-1503),(-14,-1503))],
-                 [(0,1,2,3)],titan if j%3 else graphite)
 
     def rura(punkty,n=6):
         # Pierścienie prostopadłe do dwusiecznych łuków. Nie ma szczelin
@@ -140,27 +77,7 @@ def przyczolek_tn():
             a=b
 
     def instalacje():
-        # Dwa przewody w każdej wnęce mają przesunięte względem siebie
-        # kolana. Dolny łuk wraca do istniejącej poziomej magistrali.
-        for s in (-1,1):
-            for i in range(2):
-                x,y = s*(416-62*i),-1346+18*i
-                m = brass if not i else steel
-                r = 23 if not i else 16
-                h = -1560+54*i
-                u,v = x-s*112,y+119
-                rura([(x,y,-818,r,None),
-                      (x,y,-1223,r,m),(x,y,-1228,r*1.24,champagne),
-                      (x,y,-1250,r*1.24,titan),(x,y,-1255,r,brass),
-                      (x,y,h,r,m),(x-s*12,y+16,h-49,r,m),
-                      (u+s*17,v-17,h-131,r,m),(u,v,h-184,r,m),
-                      (u,v,-1845,r,m),(u,v,-1862,r*1.19,titan),
-                      (u,v,-1874,r,champagne),(u,v,-1926,r,m),
-                      (u,v-14,-1966,r,m),(u,-1329,-2054,r,m)])
-                # Krótka konsola widoczna między obejmą a ścianą.
-                block(x,y-38,-1249,61,72,29,graphite)
-                lico(x,y+31,-1246,21,5,soft)
-        # Zasilanie wnęki obserwacyjnej pod gzymsem.
+        # Zasilanie szaf pod gzymsem.
         for j in range(2):
             z=-868-j*31
             rura([(-198,-1391,z-122,11,None),(-198,-1329,z-38,11,titan),
@@ -186,7 +103,6 @@ def przyczolek_tn():
                 lico(s*(273+i*45),-1242.6,-844,2.7,66,steel)
 
     klamra()
-    arkady()
-    belweder()
+    podcien()
     instalacje()
     poszycie()
