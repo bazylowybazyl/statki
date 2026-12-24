@@ -340,7 +340,10 @@ przy Ziemi i na Planecie 21. Domyślnie kluczem zapisu pozostaje identyfikator p
   w umbrze czerń, emisja (okna, lampy, żar) zostaje; światła siatki (`isGridLightsNode`) — światła własne (niżej); fiolet
   i punkt rdzenia Core3D × `inne` (0). POŚWIATA PLANETY: ciało o największym rozmiarze kątowym z oka, barwa albedo
   (`src/data/swiatloCial.js`) × światło Słońca × (R / d)² × faza Lamberta × `poswiata`, rozproszone z zawinięciem + połysk
-  modelu klasy, × 8 (fizycznie ~3% Słońca przy 2 R — niewidoczne). Nastawy = uniformy grupy renderu `SWIATLO_KADLUBA` (`ustawSwiatloKadluba`, hak `__gra.swiatlo.ustaw({ nastawy })`).
+  modelu klasy, × 8 (fizycznie ~3% Słońca przy 2 R — niewidoczne). Jej POŁYSK na płaskiej płycie nie przekracza odbicia tarczy
+  planety (jasność tarczy × Fresnel × `granicaPoswiaty` 1), na pasie fazy krawędzi — jak od Słońca (`sufitKrawedzi`): model klasy
+  liczy poświatę jak punktową lampę, a planeta z bliska zajmuje pół nieba, więc bez granicy pokład odbijający jej środek
+  w kamerę był ok. 20 × za jasny (biały Atlas na 135–150 km łuku toru; rachunek i próba źródeł: `tor-stacja.mjs --sceny odbicia`). Nastawy = uniformy grupy renderu `SWIATLO_KADLUBA` (`ustawSwiatloKadluba`, hak `__gra.swiatlo.ustaw({ nastawy })`).
   NOWY / DAWNY WYGLĄD: płyty i wieże mają po DWA materiały na jednym grafie, każdy z własną mapą otoczenia (`otoczenie.js`,
   PMREM: dawny — niebo studyjne dema, nowy — „kosmos”: prawie czarne niebo, łuna Słońca, obracana za nim: jeden `SwiatOkretow3D.obrotOtoczenia` dla płyt, wież i podwozia),
   oba w rozgrzewce (wpisy „drugi wygląd kadłuba”), przełącznik podmienia materiał siatek (`SwiatOkretow3D.ustawWyglad`,

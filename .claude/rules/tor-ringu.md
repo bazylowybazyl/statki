@@ -125,7 +125,9 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
 - DROGĘ PLATFORMY zmienia nie tylko `krok`: kto przesuwa `s` sam (hamowanie), woła `naZwrotnicy`, inaczej okręt mija zwrotnicę prosto mimo podniesionej iglicy.
 - ŚWIATŁA PROWADZĄCE (`prowadzenie` w `rozklad21.js`): bursztynowe lampy na krawędziach szyny obwodu, turkusowe na drodze do miasta, błysk biegnie w stronę jazdy. Wybrany kierunek świeci
   pełną mocą, drugi słabo. Te same barwy mają linie na czubkach żeber zakrętu (lewa turkusowa, prawa bursztynowa), żeby było widać obrót całej konstrukcji.
-- PRZECHYŁ KAMERY jedzie 11 km za okrętem (`KADR_OBWODU.opoznienie`): okręt kładzie się pierwszy. Na burcie moduł osłabia odbicia kadłuba (`envOdb`), bo pokład patrzy w Słońce.
+- PRZECHYŁ KAMERY jedzie 11 km za okrętem (`KADR_OBWODU.opoznienie`): okręt kładzie się pierwszy.
+- ŚWIATŁO KADŁUBA NA ŁUKU: na 135–160 km pokład odbija w kamerę środek PLANETY (Słońce przy przechyle ponad 45° mija ją o co najmniej 53°). Za jasny pokład to więc połysk poświaty
+  planety, a jego granica jest w materiale (`odbicieTarczy`, reguła `gra-3d`). Moduł toru nie rusza odbić kadłuba: przygaszanie ich na przechyle leczyło objaw i zabierało odbicia wybrane przez użytkownika.
 - BEZ ROZJAZDÓW ruch jest dawny: dwa pasy, stałe tempo, 16 i 8 statków na 240 km (`PASY_DAWNE`).
 - SILNIKI statków na platformach są zgaszone (użytkownik: „nie uzywamy silnikow statku”): żar dysz gasi eksport `statki_gry.py`.
 - ŁĄCZNICE `src/game/tor21/lacznice21.js` (czyste; lustro `koncepcje/trasa/lacznice.py`, test porównuje liczby): w przęsłach 217, 452 i 575 z dolnego pasa odchodzi ku
@@ -282,7 +284,7 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
   (prawdziwa scena fizyki: naprowadzenie z różnych miejsc i prędkości, zasilanie przez cały przejazd, rezygnacja w każdej fazie).
 - `HULLFALL_TESTY_DLUGIE=1 node --test tests/tor21Przejazd.test.mjs`: cały przejazd przez prawdziwy klej strony bez karty (stacja, obwód, F9, stacja, miasto B; Atlas i jacht, 20 s).
   Puszczaj po każdym scaleniu, bo łączy klej, rdzeń i listy obrazu.
-- Stacja w grze: `node scripts/webgpu/tor-stacja.mjs [--okret jacht-tn] [--sceny dok,jazda,priorytet,rezygnacja,widoki]`, osobno `--sceny koniec` (odjazd pustej platformy) i `--sceny tablica` (krótko: lista celów i podpisy przy rozjeździe) (klawisze jak u gracza, zrzuty faz,
+- Stacja w grze: `node scripts/webgpu/tor-stacja.mjs [--okret jacht-tn] [--sceny dok,jazda,priorytet,rezygnacja,widoki]`, osobno `--sceny koniec` (odjazd pustej platformy) i `--sceny tablica` (krótko: lista celów i podpisy przy rozjeździe), `--sceny odbicia` (źródła światła kadłuba gaszone po kolei w tych samych kadrach) (klawisze jak u gracza, zrzuty faz,
   skoki kamery klatka po klatce, stan zasilania, pipeline'y).
 - Kolejne klatki i rytm: `tor-gra.mjs --fps 60 --seria 700:6` (zegar strony co 1/60 s, sześć klatek po sobie), `--kadry kop-2,hamowanie`
   (same wybrane kadry), `--pedToru wylaczony`.

@@ -2,10 +2,11 @@
 // rezygnacja i okręt z priorytetem. Klawisze idą przez zdarzenia okna, tak jak u gracza.
 //   node scripts/webgpu/tor-stacja.mjs [--uklad duzy|dzisiejszy] [--rozm 1920x1080] [--out .tmp/tor21/stacja] [--okret atlas|jacht-tn|…]
 //     [--trasa obwod,miasto]   dokąd w scenach `dok` i `jazda`: do miasta B (klawisz E) albo obwodem z powrotem przed Bramę; dwie trasy jadą po kolei
-//     [--sceny dok,jazda,priorytet,rezygnacja,widoki,koniec,tablica]   dok — zamówienie do gotowości, jazda — dalej aż do puszczenia w mieście B,
+//     [--sceny dok,jazda,priorytet,rezygnacja,widoki,koniec,tablica,odbicia]   dok — zamówienie do gotowości, jazda — dalej aż do puszczenia w mieście B,
 //                                                       widoki — wolna kamera nad wyrzutnią i pod nią (przebieg platform w kanale),
 //                                                       koniec — ostatnie 20 km i odjazd pustej platformy (osobno, bo przestawia miejsce startu),
-//                                                       tablica — krótko: lista celów znika na platformie i wraca po puszczeniu, podpisy ciał omijają znak rozjazdu
+//                                                       tablica — krótko: lista celów znika na platformie i wraca po puszczeniu, podpisy ciał omijają znak rozjazdu,
+//                                                       odbicia — światło kadłuba: w tych samych kadrach łuku i na stacji źródła gaszone po kolei
 // Raport: fazy z czasami, zapowiedź czekania wobec prawdy, skoki kamery i okrętu klatka po klatce, czasy klatek, pipeline'y. Kod wyjścia 1: błąd
 // strony albo konsoli, pipeline zbudowany w klatce, szarpnięcie kamery, okręt włączony w drodze albo wyłączony po puszczeniu.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -151,6 +152,19 @@ try {
     await zrzut('tablica-luk'); const po = await hud(); if (po.znak || po.strefy[1].x1 > 0) zle('znak zajmuje miejsce po rozjeździe: ' + JSON.stringify(po));
     await js("await h.tor.przestaw(993); await h.runFrames(60); await h.tor.kierunek('zjazd'); return 1"); await klawisz('KeyW'); await czekajNa('!t.trzyma', 40, 'puszczenie'); await klawisz('KeyW', 'keyup'); await lista(true, 'po puszczeniu'); await zrzut('tablica-puszczony');
     raport.tablica = { znak: z, przejazd: w };
+  }
+
+  if (SCENY.includes('odbicia')) {
+    // Kadr stoi w pauzie, a źródła światła kadłuba gasną po kolei. `dawne` — poświata planety bez granicy jasności tarczy.
+    const ust = (n) => js(`const S = (await import('/src/3d/tor21/pedObraz21.js')).SILY, D = (await import('/src/3d/okretySzkielet/swiatloKadluba.js')).SWIATLO_KADLUBA_DOMYSLNE; window.__sily ??= { ...S };
+      const o = ${JSON.stringify(n)}; h.swiatlo.ustaw({ nastawy: { granicaPoswiaty: 1, poswiata: D.poswiata, klucz: D.klucz, envOdb: D.envOdb, envRozpr: D.envRozpr, sufitPolysku: D.sufitPolysku, sufitKrawedzi: D.sufitKrawedzi, ...o } }); for (const k in S) S[k] = o.ped === 0 ? 0 : window.__sily[k]; await h.runFrames(5); return 1`);
+    const W0 = { dawne: { granicaPoswiaty: 1e4 }, nowe: {} }, W1 = { ...W0, 'dawne-bez-planety': { poswiata: 0 }, 'dawne-bez-slonca': { granicaPoswiaty: 1e4, klucz: 0 }, 'dawne-bez-nieba': { granicaPoswiaty: 1e4, envOdb: 0, envRozpr: 0 }, 'dawne-bez-pedu': { granicaPoswiaty: 1e4, ped: 0 }, 'nowe-przygaszone': { envOdb: .84, sufitPolysku: .143, sufitKrawedzi: .6 } };
+    const seria = async (n, w) => { await js("document.body.classList.add('bez-hud'); h.ustaw({ pauza: true }); await h.runFrames(3); return 1"); for (const k in w) { await ust(w[k]); await zrzut(`${n}-${k}`, { pauza: true }); } await ust({}); };
+    for (const az of [0, 90, 180, 270]) { await js(`h.kamera({ tryb: 'wolna' }); h.kamera({ az: ${az}, kat: 48, zoom: .62, przes: [0, 0, 0] }); await h.runFrames(6); return 1`); await seria('stacja-' + az, W0); }
+    await js("h.kamera({ tryb: 'zablokowana' }); h.ustaw({ pauza: false }); await h.tor.przestaw(735); await h.runFrames(60); return 1"); await klawisz('KeyW');
+    const od = await js('const U = h.tor.wnetrze().trasa; return U.koniecJazdy(1e12) - U.obwod.koniec');
+    for (const km of String(args.km || '75,105,147,180,225,285,345,400').split(',').map(Number)) { await czekajNa(`t.s > ${od + km * 1000}`, 60, km + ' km'); await seria('km' + km, km === 147 ? W1 : { nowe: {}, 'nowe-przygaszone': W1['nowe-przygaszone'] }); await js('h.ustaw({ pauza: false }); return 1'); }
+    await klawisz('KeyW', 'keyup'); await js("document.body.classList.remove('bez-hud'); return 1");
   }
 
   if (SCENY.includes('priorytet')) {

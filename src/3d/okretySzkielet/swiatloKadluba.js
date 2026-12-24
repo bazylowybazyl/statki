@@ -22,7 +22,7 @@
 // `obrazOkretow.js`. Kopia na okręt niesie mapę bazy (`klonZHakami`).
 // ============================================================
 import {
-  If, acos, min, cameraViewMatrix, clamp, diffuseColor, dot, float, length, max, metalness, mix, normalView, normalize, renderGroup,
+  If, acos, min, cameraViewMatrix, clamp, diffuseColor, dot, float, length, max, metalness, mix, normalView, normalize, positionViewDirection, renderGroup,
   select, sin, smoothstep, uniform, vec3, vec4
 } from 'three/tsl';
 import { Vector4 } from 'three/webgpu';
@@ -43,6 +43,7 @@ export const SWIATLO_KADLUBA = Object.freeze({
   envOdb: shared(3.0),      // mapa otoczenia — odbicia (nowy; × 3 — wybór użytkownika 2026-12-22: „Mocniejsze”)
   poswiata: shared(8.0),    // poświata planety (nowy; × 8 — chłodne wypełnienie ma być widać naprzeciw Słońca)
   zawiniecie: shared(1.0),  // miękkie zawinięcie poświaty (× rozmiar kątowy planety)
+  granicaPoswiaty: shared(1.0), // połysk poświaty na płaskiej płycie ≤ jasność tarczy planety × Fresnel × to (duża liczba — bez granicy)
   krawedz: shared(0.0),     // poświata krawędzi materiału wież (`shipRimNode`) w nowym wyglądzie
   belkiKlucz: shared(1.3),  // bryły belek: Słońce (nowy)
   belkiOtoczenie: shared(0.4), // bryły belek: stałe otoczenie 0,35 × to (nowy)
@@ -119,7 +120,7 @@ const U = SWIATLO_KADLUBA;
 const nowe = (x) => mix(float(1.0), x, U.nowy);
 const isGameSun = (ln) => { const L = ln && ln.light; return !!(L && L.isDirectionalLight === true && L.castShadow === true); };
 
-/** Poświata planety w punkcie P (względem oka): { kierunek (świat, do ciała), barwa (bez fill), zawinięcie }. */
+/** Poświata planety w punkcie P (względem oka): { kierunek (świat, do ciała), barwa (bez fill), tarcza (jasność tarczy, bez fill), zawinięcie }. */
 function poswiataPlanety(P) {
   const C = cienCialUniforms;
   const doB = vec3(C.poswiata.xyz.sub(P)).toVar();
@@ -131,11 +132,22 @@ function poswiataPlanety(P) {
   const cosA = clamp(dot(nS, L.negate()), -1.0, 1.0);
   const al = acos(cosA);
   const faza = max(sin(al).add(float(Math.PI).sub(al).mul(cosA)).div(Math.PI), 0.0);
-  const barwa = C.poswiataBarwa.mul(sinb.mul(sinb)).mul(faza).mul(U.poswiata).mul(U.nowy);
-  return { L, barwa, wrap: sinb.mul(U.zawiniecie) };
+  const pelna = C.poswiataBarwa.mul(faza).mul(U.poswiata).mul(U.nowy);
+  return { L, barwa: pelna.mul(sinb.mul(sinb)), tarcza: pelna.mul(1 / Math.PI), wrap: sinb.mul(U.zawiniecie) };
 }
 
-function owin(model, V, fill, P, gasnie, sufit) {
+/**
+ * Najjaśniejsze odbicie tarczy planety w lakierze: jasność tarczy × Fresnel (Schlick) w połowie między okiem a planetą. Model klasy
+ * liczy poświatę jak punktową lampę w środku tarczy, więc z bliska, gdzie planeta zajmuje pół nieba, skupiałby jej światło w piku
+ * ok. 20 × jaśniejszym od niej samej: pokład biały, gdy odbija środek planety w kamerę (tor ringu, 135–150 km łuku).
+ */
+function odbicieTarczy(tarcza, Lv) {
+  const vh = clamp(dot(positionViewDirection, normalize(Lv.add(positionViewDirection))), 0.0, 1.0);
+  const x = float(1.0).sub(vh).toVar(), x2 = x.mul(x).toVar(), f0 = mix(vec3(0.04), diffuseColor.rgb, metalness);
+  return tarcza.mul(mix(f0, vec3(1.0), x2.mul(x2).mul(x))).mul(U.granicaPoswiaty);
+}
+
+function owin(model, V, fill, P, gasnie, sufit, krawedz) {
   if (!model || model.__swiatloKadluba === true) return model;
   model.__swiatloKadluba = true;
   const direct = model.direct;
@@ -190,8 +202,15 @@ function owin(model, V, fill, P, gasnie, sufit) {
         const p = poswiataPlanety(P);
         const barwa = vec3(p.barwa.mul(fill)).toVar();
         const Lv = vec3(normalize(cameraViewMatrix.mul(vec4(p.L, 0.0)).xyz)).toVar();
-        // połysk i rozproszone modelu klasy (jak światło kierunkowe od środka tarczy) …
+        // połysk i rozproszone modelu klasy (jak światło kierunkowe od środka tarczy), połysk do jasności tarczy (faza krawędzi — iskra jak od Słońca) …
+        const przed = vec3(0.0).toVar();
+        if (rl.directSpecular) przed.assign(rl.directSpecular);
         direct.call(this, { lightDirection: Lv, lightColor: barwa, reflectedLight: rl, lightNode: null }, builder);
+        if (rl.directSpecular) {
+          const granica = vec3(odbicieTarczy(p.tarcza.mul(fill), Lv)).toVar('kadlubOdbicieTarczy');
+          if (krawedz) granica.assign(mix(granica, max(granica, vec3(U.sufitKrawedzi)), krawedz));
+          rl.directSpecular.assign(przed.add(min(rl.directSpecular.sub(przed), granica)));
+        }
         // … i miękkie zawinięcie (tarcza planety to rozległe źródło): (N·L + w) / (1 + w) − max(N·L, 0)
         const nl = dot(normalView, Lv);
         const w = p.wrap;
@@ -278,12 +297,13 @@ export function zastosujSwiatloKadluba(mat, { tag = 'kadlub', flagaLampy = null,
     gasnie.assign(float(1.0).sub(smoothstep(U.swiatlaOd, U.swiatlaProg, lum)).mul(U.swiatla));
     bramka.assign(select(lum.lessThan(U.swiatlaProg).and(U.swiatla.greaterThan(0.0)), float(1.0), float(0.0)));
     lumSl.assign(lum);
-    let sufit = null;
+    let sufit = null, krawedz = null;
     if (maskaKrawedzi && maskaKrawedzi.isNode) {
       maskaKr.assign(clamp(maskaKrawedzi, 0.0, 1.0));
       sufit = mix(float(1e4), mix(U.sufitPolysku, U.sufitKrawedzi, maskaKr), U.nowy);
+      krawedz = maskaKr;
     }
-    return owin(model, V, fill, P, gasnie, sufit);
+    return owin(model, V, fill, P, gasnie, sufit, krawedz);
   };
   mat.customProgramCacheKey = function swiatloKadlubaKey() {
     const base = prevKey ? prevKey.call(this) : Object.getPrototypeOf(this).customProgramCacheKey.call(this);
