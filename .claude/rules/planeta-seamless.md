@@ -99,11 +99,17 @@ paths:
   - Pnie i obrazki stoją w tych samych miejscach dzięki wspólnym `zagajnik` i `wzoryZagajnikow`. Zmiana warunków wzrostu zmienia oba, a trzecia
     kopia to `gestoscLasu` w `krajobraz`.
   - Krawędź liścia idzie przez `alphaToCoverage`, nie przez samo wycięcie. Bez MSAA (`bezMsaa`) zostaje wycięcie.
+  - DRZEWOSTAN (0…15, dwie skale szumu, kilkaset metrów) zmienia barwę i wysokość całych połaci, a zapełnienie zagajnika robi na skraju młode, niskie
+    drzewa. Obie liczby jadą w części całkowitej ziarna drzewa i w polu wzoru obrazka. Wielkość drzewa liczą `skalaDrzewa` i `skalaCpu`.
+  - Kartka widziana z boku KURCZY się (próg alfy), nie robi się przezroczysta: na tle nieba zostawały szare duchy.
+  - Koszt to piksele zajęte przez drzewa, nie trójkąty. Płaty (`odBliskich`) i klasy grup idą od bliskich do dalekich. Słabsza karta dostaje krótszy
+    zasięg drzew 3D razem ze skalą gruntu („Płynność nad planetą”, `ustawZasieg`), nie rzadszy las.
   - Mapy cienia koron są wspólne z dzisiejszym lasem i przechodzą z rąk do rąk (`zmienLas` w `planeta.js`). Nowy las składa je po kawałku.
   - Kolejne światło (wybuchy, strzały) dokładaj w `swiatloLisci`. Światło słońca z cieniem chmur liczy kernel raz na drzewo.
   - Test `gestyLas`, kod shaderów `wgsl-planety.mjs --tryby las`.
 - Okno płatów wokół kamery (`oknoPlatow.js`) jest wspólne dla nowej trawy i gęstego lasu. Co rośnie w płacie, decyduje funkcja siewu.
 - Las i trawa w stałych kadrach od 2 m do 2 km: `node scripts/webgpu/las21-gra.mjs [--las gesty,dawny | --trawa nowa,dawna] [--pomiar --czesci] [--lot n] [--gra]`.
+  `--sesja plik` trzyma jedno Chrome i czyta kolejne polecenia z pliku, z bieżącym kodem: jedno miejsce w kolejce starcza na poprawianie.
   Projekt, wyniki i pomiary: `docs/nowa-gra/LAS-grupy-i-trawa-2026-12-23.md`.
 - PROFIL PLANETY: `scenaPlanety` rysuje Planetę 21, Marsa, Ziemię, demo i Cytadelę. Różnice między nimi to liczby
   w `p.profil` (opis pól na początku `profil.js`), nie warunki na nazwę. Brak pola zostawia kod shadera Planety 21

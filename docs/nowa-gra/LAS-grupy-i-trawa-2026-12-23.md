@@ -156,7 +156,7 @@ kęp w kanionach i na tundrze.
 Obie są rozłożone przez `zegarSiania`, więc w szybkim locie siew się spóźnia, zamiast zabierać klatkę. Pod spóźnionymi kępami leży
 grunt w tej samej barwie, więc nie widać pustego brzegu.
 
-## 6. Drzewa — w toku (2026-12-24, `gestyLas.js`, F2 „Las na Planecie 21”)
+## 6. Drzewa — zrobione (2026-12-24, `gestyLas.js`, F2 „Las na Planecie 21”)
 
 Zasady: reguła `planeta-seamless`, „GĘSTY LAS”. Różnice wobec projektu z § 3:
 - Drzewo ma ok. 1750 kępek po dwie gałązki zamiast 3500–4000 kartek, a na najdalszym poziomie 14. Pełny model kończy się przy
@@ -166,19 +166,50 @@ Zasady: reguła `planeta-seamless`, „GĘSTY LAS”. Różnice wobec projektu z
 - Zasłonięcia z głębi nie ma. Zamiast niego płaty i grupy idą od bliskich do dalekich.
 - 42 pnie w zagajniku 63 m zamiast 16. Ta sama gęstość w obrazkach i w lesie w pikselu gruntu.
 
+### Czas karty [Z]
+
+RTX 5080, 2560 × 1440, trawa „Nowa”, lasy na przemian, 10% najkrótszych klatek (mediana) w ms. Pipeline'ów w klatce 0.
+
+| Kadr | Gęsty | Dzisiejszy | Różnica |
+|---|---|---|---|
+| `grunt`, 2 m | 5,56 (5,70) | 5,42 (5,60) | +0,14 |
+| `nisko`, 12 m | 6,04 (6,21) | 5,80 (5,93) | +0,24 |
+| `korony`, 25 m | 6,78 (6,96) | 5,85 (6,00) | +0,93 |
+| `lot120` | 6,39 (6,56) | 5,78 (5,86) | +0,61 |
+| `las300` | 7,14 (7,27) | 5,61 (5,65) | +1,53 |
+| `wys2000` | 6,00 (6,14) | 5,28 (5,32) | +0,72 |
+| pełna gra, `nisko` | 6,39 (6,54) | 5,59 (5,76) | +0,80 |
+| pełna gra, `korony` | 7,83 (8,01) | 6,01 (6,20) | +1,82 |
+| pełna gra, `lot120` | 6,21 (6,38) | 5,48 (5,75) | +0,73 |
+
+Dzisiejszy las sam kosztuje 0,2–0,7 ms (§ 1), więc najgorszy kadr mieści się w celu 2,5 ms, a łąka w pełnej grze jest na jego granicy.
+Kosztują piksele zajęte przez drzewa, nie trójkąty: obrazki rosną wprost z liczbą drzew, a wygładzanie krawędzi nic nie dokłada.
+Kernele mieszczą się w szumie. Karta była dzielona z innymi sesjami.
+
 ### Przeskoki w locie [Z]
 
 Reszta zmiany między klatkami lotu nisko nad łąką (co 6 m) po odjęciu ruchu obrazu, w blokach 32 × 24 px z drzewami:
 
 | | mediana | 90% | 99% |
 |---|---|---|---|
-| dzisiejszy | 0,28 | 1,33 | 2,64 |
-| gęsty | 0,26 | 0,95 | 1,39 |
+| dzisiejszy | 0,27 | 1,24 | 2,44 |
+| gęsty | 0,19 | 0,89 | 1,41 |
 
 Nad lasem (300 m, co 12 m) oba są równe (99%: 0,90 i 0,87). Zmiana obrazu w pasmach odległości nie ma skoku.
 
-### Co kosztuje [Z]
+### Procesor [Z]
 
-Lekka strona, 2560 × 1440. Kernele poniżej szumu (0,3 ms). Liście nad koronami ok. 1,7 ms przy progu 1 px, z progiem 2 i 3 px całość
-taniała o 0,4–1,2 ms. Obrazki z 2 km: 334 tys. drzew, 1,2 ms, czas rośnie wprost z ich liczbą, a wygładzanie krawędzi nic nie dokłada.
-Kosztują więc piksele zajęte przez drzewa. Karta była dzielona, różnice poniżej 0,5 ms są niepewne.
+Siew w locie 300 m/s: drzewa 12 ms i zagajniki 3 ms na sekundę lotu, w porcjach przez `zegarSiania`. Mapa cienia koron najwyżej ok. 0,4 ms
+w klatce, w której się składa.
+
+### Ocena na ślepo
+
+Fable 5.2 i Astra 6.3 dostali pięć par (2, 12, 25, 120 i 300 m, trawa dzisiejsza) w losowej kolejności. Oboje w każdej parze wybrali gęsty las,
+z różnicą 2–3 na 3. Całość ocenili na 5 i 6 / 10. Wytknęli jednolity dywan z góry, skraj jak szpaler, słaby cień pod drzewami, sterczące
+gałęzie, strzępy liści nad koronami i jasne pnie w dali. Na to odpowiadają: drzewostany co kilkaset metrów, młode drzewa i pojedyncze
+pnie przed skrajem, mocniejszy cień, gałęzie w cieniu liści, kurczenie się kartek widzianych z boku, ciemniejsze dalekie pnie. Tej wersji
+krytycy już nie widzieli. Nie ma krzewów ani podszytu.
+
+Recenzja kodu (Astra) znalazła m.in. cień z płatów w trakcie siewu, NaN w przesunięciu mapy cienia, oba lasy w jednej klatce i zagajniki ucinane
+na stromiźnie. Poprawione. Zostawione: dosiewanie na oczach po skoku w odległe miejsce, okno przy biegunie, pojedyncze dalekie
+obrazki bez drzewa z bliska przy rzekach i granicy śniegu.
