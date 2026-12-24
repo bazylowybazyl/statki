@@ -135,7 +135,8 @@ def poch21_kabina(s,daleko):
     x = s*772
     block(x,2077,-654,312,365,656,graphite,48)
     if daleko:
-        block(x,2066,-350,285,372,315,glazing)
+        block(x,2066,-350,285,372,252,technika)
+        block(x,2066,-98,292,378,60,sterownia)
         block(x,2081,-38,312,394,66,porcelain)
         block(x,2053,-350,308,388,42,champagne)
         for t in (-1,1):
@@ -144,9 +145,11 @@ def poch21_kabina(s,daleko):
         return
     roundbox(x,2093,-591,315,416,239,titan,75,3)
     roundbox(x,2081,-357,307,428,60,champagne,90,3)
-    roundbox(x,2073,-300,272,407,245,glazing,89,3)
-    for z in (-254,-173,-95):
-        roundbox(x,2079,z,293,432,18,brass if z==-173 else bone,91,2)
+    # Trzon śluzy z okładziną i jeden pas szyb operatora pod okapem.
+    roundbox(x,2073,-300,272,407,192,technika,89,3)
+    roundbox(x,2071,-108,284,419,52,sterownia,91,3)
+    for z in (-254,-124):
+        roundbox(x,2079,z,293,432,18,brass if z==-124 else bone,91,2)
     roundbox(x,2090,-57,314,451,68,porcelain,95,3)
     roundbox(x,2108,8,294,436,31,steel,94,2)
     block(x,1899,33,151,73,22,vent,14)
@@ -155,16 +158,21 @@ def poch21_kabina(s,daleko):
     for j in (-1,1):
         block(x+j*92,1874,-554,38,41,183,brass,9)
         block(x+j*92,1860,-540,21,18,156,aqua)
-        block(x+j*72,1883,-291,11,29,235,champagne)
-    for j in (-1,0,1):
-        block(x+j*46,1869,-168,8,12,115,titan)
+        block(x+j*78,1883,-291,11,29,165,champagne)
+    # Sąsiednie filary różnią się osprzętem, więc rząd doków nie powtarza jednej kratki.
+    if s < 0:
+        tek_zaluzja(x,1869,-236,120,84,-1,5)
+    else:
+        tek_szafa(x,1870,-240,124,94,-1,3)
+        for k in (-1,1):
+            tek_rura([(x+k*50,1864,-240),(x+k*50,1850,-262),(x+k*50,1850,-330),(x+k*50,1872,-352)],7,brass if k < 0 else steel,(1,),6)
     block(x,1874,-91,117,41,13,soft)
     for i in (-1,1):
         beam((x+i*72,1904,-353),(x+i*72,1982,-550),23,champagne)
     # Pion przesiadkowy i oświetlenie skierowane na burty.
     x = s*616
     block(x,2124,-534,86,207,398,graphite,27)
-    block(x-s*46,2124,-511,14,184,327,glazing)
+    block(x-s*46,2124,-511,14,184,327,vent)
     block(x-s*55,2124,-362,11,197,20,champagne)
     for z in (-448,-275):
         block(x-s*73,2119,z,56,171,24,steel)
@@ -188,7 +196,7 @@ def poch21_estakada(s,daleko):
     block(s*523,4099,68,14,3868,17,soft)
     block(s*717,4846,32,347,541,69,champagne,35)
     block(s*844,4843,-470,69,315,470,steel,28)
-    block(s*878,4868,-419,21,192,343,glazing)
+    block(s*878,4868,-419,21,192,343,technika_c)
     block(s*886,4898,-376,18,24,226,aqua)
     for y in (2195,4420,5260):
         beam((s*824,y+98,-485),(s*680,y,81),67,titan,101)
@@ -253,7 +261,7 @@ def poch21_most(y,daleko):
                 block(x,q+t*36,212,58,7,11,graphite)
     # Wysięgnik z przeszkloną kabiną operatora od strony wejścia.
     x = 357
-    block(x,y-148,150,151,127,81,glazing,24 if not daleko else 0)
+    block(x,y-148,150,151,127,81,sterownia,24 if not daleko else 0)
     if not daleko:
         block(x,y-142,135,174,157,24,graphite,24)
         block(x,y-157,222,188,144,25,signal,22)
@@ -301,8 +309,13 @@ def poch21_zaplecze(daleko):
     # W głębi zamknięta śluza i galeria nad komorą prób. Z góry widać
     # cofnięte piętro obsługi z rozdzielnią i parą wymienników.
     block(0,6991,-687,1730,1810,1016,graphite,204)
-    block(0,6926,305,1580,1397,137,glazing,171 if not daleko else 0)
+    block(0,6926,305,1580,1397,93,technika,171 if not daleko else 0)
+    block(0,6926,398,1588,1405,36,sterownia,173 if not daleko else 0)
     block(0,6926,434,1627,1447,47,champagne,189 if not daleko else 0)
+    # Ciemne pole dachu: z daleka wielka kremowa płyta wyglądała jak niedokończona.
+    block(0,6926,481,1420,1240,5,slab,150 if not daleko else 0)
+    for s in (-1,1):
+        block(s*430,6926,486,300,900,14,titan,40 if not daleko else 0)
     block(0,6090,-527,1095,108,794,titan)
     block(0,6008,195,1148,142,88,porcelain)
     for s in (-1,1):
@@ -318,7 +331,7 @@ def poch21_zaplecze(daleko):
         block(x,6955,476,493,863,43,titan,66)
         for j in range(-3,4):
             block(x,6955+j*101,511,394,59,21,vent)
-        block(s*717,6197,-547,251,477,873,glazing,51)
+        block(s*717,6197,-547,251,477,873,technika,51)
         for z in (-511,-193,51,279):
             block(s*722,6197,z,291,525,39,champagne,57)
         for i in range(4):
@@ -326,7 +339,8 @@ def poch21_zaplecze(daleko):
     # Od kosmosu widać galerię obsługi rozdzielaczy i pionowe szyby
     # podwieszone między komorą prób a wymiennikami na krawędzi ringu.
     block(0,7913,-122,1288,116,295,vent)
-    block(0,7941,72,1250,92,148,glazing)
+    block(0,7941,72,1250,92,96,technika)
+    block(0,7944,168,1250,92,40,sterownia)
     block(0,7968,207,1321,191,46,porcelain,19)
     block(0,8001,52,1347,197,54,steel)
     block(0,8101,71,1229,9,15,soft)
@@ -354,11 +368,12 @@ def poch21_zaplecze(daleko):
             block(0,7979,-176+j*38,940,74,16,steel)
         for j in range(-4,5):
             block(j*124,8168,-289,47,19,15,soft)
-        block(0,5964,114,986,134,95,glazing,15)
+        block(0,5964,114,986,134,58,technika_c,15)
+        block(0,5963,172,992,138,37,sterownia,15)
         block(0,5894,121,904,21,14,strip)
         for j in range(-5,6):
-            block(j*84,5897,134,7,22,67,brass)
-        roundbox(0,6886,471,310,768,86,glazing,133,2)
+            block(j*84,5897,134,7,22,36,brass)
+        roundbox(0,6886,471,310,768,86,technika_c,133,2)
         roundbox(0,6886,554,337,787,29,porcelain,149,2)
         block(0,6825,580,164,436,8,vent)
 

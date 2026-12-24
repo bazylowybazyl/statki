@@ -4,8 +4,8 @@ wymienników są nieruchome. Zawiesia i obiegi mają własne zakresy montażu.
 """
 
 
-def orc21_czesc(kod, nazwa, rodzaj='nosne'):
-    section('TN  /  ORC  /  ' + nazwa, 'orc-'+kod, rodzaj)
+def orc21_czesc(kod, nazwa, rodzaj='nosne', ao=None):
+    section('TN  /  ORC  /  ' + nazwa, 'orc-'+kod, rodzaj, ao=ao)
 
 
 def orc21_splot(wiersze, m):
@@ -57,6 +57,7 @@ def orc21_kielich(x, y, h, r, lod, tarcza=False):
         orc21_obraczka(x, y, h, r, kr, m, n)
     if lod:
         obrecz([(.53,-.63),(.89,-.39),(1,.006),(.72,.006)], champagne)
+        obrecz([(.80,-.24),(1.004,-.217),(1.004,-.12),(.80,-.12)], strip)
         drum(x,y,h-.66*r,.66*r,.21*r,soft,n)
         return
     obrecz([(.52,-.65),(.84,-.45),(.951,-.12),(.697,-.047)], graphite)
@@ -116,8 +117,8 @@ def orc21_kolumna(nr, x, y, r, h, s, lod):
         kat = s*pi*(1.12 if nr == 2 else 1.36)
         orc21_zwoj(x,y,r,dol-23,gora,a,kat,5 if lod else 12,.846,.085,.118,
                     brass if k % 2 == 0 else champagne)
-        if not lod:
-            orc21_zwoj(x,y,r,dol-23,gora,a,kat,12,.932,.012,.018,soft if k % 2 else strip)
+        # Świetlna listwa zostaje też z daleka: bez niej kolumna gasłaby nocą przy zmianie modelu.
+        orc21_zwoj(x,y,r,dol-23,gora,a,kat,5 if lod else 12,.932,.012,.026 if lod else .018,soft if k % 2 else strip)
     orc21_kielich(x, y, h, r, lod)
     orc21_czesc('kolumna-'+str(nr), 'Wymiennik spiralny '+str(nr), 'wieza')
 
@@ -160,6 +161,7 @@ def orc21_wirnik(lod):
         beam((s*325,1990,-566),(s*142,1935,-443),51,brass)
         beam((s*325,1990,-43),(s*142,1935,-176),51,brass)
     block(0,2034,8,710,266,163,graphite,0 if lod else 48)
+    tek_dach(0,2034,171 if lod else 191,650,214,granat,lod,1)
     if lod:
         block(0,1899,78,302,17,29,enamel)
     else:
@@ -170,35 +172,11 @@ def orc21_wirnik(lod):
     orc21_czesc('wirnik', 'Turbina od strony kanału', 'techniczne')
 
 
-def orc21_nastawnia(s, lod):
-    # Nastawnie z panoramicznymi nadwieszeniami. Pas przy kanale jest
-    # podzielony pionami konstrukcji, na dachu są żaluzje chłodzenia.
-    x = s*621
-    h = -68 if s == -1 else -199
-    block(x,2113,-733,516,380,h+642,titan,0 if lod else 61)
-    block(x,2099,h-139,552,409,139,glazing,64)
-    block(x,2103,h-5,574,425,42,champagne,0 if lod else 71)
-    if lod: return
-    block(x,2111,h-173,561,430,42,porcelain,72)
-    block(x,2097,h-100,557,417,12,brass,65)
-    block(x,2093,h-40,556,414,7,soft,62)
-    block(x,2113,h+34,434,322,37,vent,47)
-    for k in range(-2,3):
-        block(x+71*k,2113,h+67,25,224,20,steel)
-    for k in (-1,0,1):
-        dx = x+124*k
-        block(dx,1922,-669,91,46,h+548,graphite)
-        block(dx,1898,-664,57,12,h+453,glazing)
-        block(dx,1889,h-263,55,12,9,strip)
-    block(x+s*164,2117,h+35,23,26,125,brass)
-    block(x+s*164,2117,h+157,24,27,13,alert)
-
-
 def orc21_obieg(s, lod):
     x = 840*s
     # Wielki obieg miedziany na burtach. Przy przejściu przez kratownicę
     # rury unoszą się ponad magistralę poprzeczną.
-    punkty = [(697*s,2196,-352),(x,2470,-352),(x,3610,-352),
+    punkty = [(697*s,2262,-352),(x,2470,-352),(x,3610,-352),
               (x,4010,-103),(x,5740,-103),(x,6200,-377),(396*s,6530,-377)]
     orc21_rura(punkty,68,brass,4 if lod else 9)
     if lod: return
@@ -258,22 +236,32 @@ def orc21_radiator(s, lod):
         beam(p-k,p+k,34,strip,57)
 
 
+# Trzy odmiany elektrowni. Zmieniają się budowle przy krawędzi kanału, reszta zespołu i adresy części zostają.
+# (lewa, prawa) = (stacja z r01-stacje.py, poziom dachu). Układ dobrany tak, żeby obok siebie nie stanęły dwie takie same
+# stacje przy żadnej kolejności odmian: prawa strona to kule albo wieża, lewa nigdy.
+ORC_ODMIANY = (
+    ('', (orc21_hala,-92), (orc21_kule,-262)),
+    ('-B', (orc21_zuraw,-250), (orc21_wieza,-232)),
+    ('-C', (orc21_zebra,-190), (orc21_kule,-236)))
+
+
 def zestaw_chlodni_tn():
-    for lod in (False,True):
-        station('Chlodnia-LOD' if lod else 'Chlodnia', 'ORC / Elektrownia odzysku ciepła')
-        block(0,4925,-856,1856,6100,135,titan,150)
-        orc21_czesc('fundament', 'Płyta nośna')
-        orc21_wirnik(lod)
-        orc21_most(lod)
-        orc21_kolumna(1,-360,2820,425,916,1,lod)
-        orc21_kolumna(2,396,3430,356,628,-1,lod)
-        orc21_kolumna(3,-133,5360,602,804,1,lod)
-        # Osobne moduły burtowe po obu stronach instalacji pozwalają
-        # usunąć uszkodzoną sekcję bez wygaszania przeciwległego skrzydła.
-        for s, bok in ((-1,'l'),(1,'p')):
-            orc21_nastawnia(s,lod)
-            orc21_czesc('dyspozytornia-'+bok, 'Nastawnia '+bok.upper(), 'wieza')
-            orc21_obieg(s,lod)
-            orc21_czesc('obieg-'+bok, 'Magistrala burtowa '+bok.upper(), 'techniczne')
-            orc21_radiator(s,lod)
-            orc21_czesc('radiator-'+bok, 'Żebrowane skrzydło '+bok.upper(), 'techniczne')
+    for odmiana, lewa, prawa in ORC_ODMIANY:
+        for lod in (False,True):
+            station('Chlodnia'+odmiana+('-LOD' if lod else ''), 'ORC / Elektrownia odzysku ciepła')
+            block(0,4925,-856,1856,6100,135,titan,150)
+            orc21_czesc('fundament', 'Płyta nośna')
+            orc21_wirnik(lod)
+            orc21_most(lod)
+            orc21_kolumna(1,-360,2820,425,916,1,lod)
+            orc21_kolumna(2,396,3430,356,628,-1,lod)
+            orc21_kolumna(3,-133,5360,602,804,1,lod)
+            # Osobne moduły burtowe po obu stronach instalacji pozwalają
+            # usunąć uszkodzoną sekcję bez wygaszania przeciwległego skrzydła.
+            for s, bok, (stacja,h) in ((-1,'l',lewa),(1,'p',prawa)):
+                stacja(s*621,h,lod)
+                orc21_czesc('stacja-'+bok, 'Stacja '+bok.upper(), 'wieza', .55)
+                orc21_obieg(s,lod)
+                orc21_czesc('obieg-'+bok, 'Magistrala burtowa '+bok.upper(), 'techniczne')
+                orc21_radiator(s,lod)
+                orc21_czesc('radiator-'+bok, 'Żebrowane skrzydło '+bok.upper(), 'techniczne')
