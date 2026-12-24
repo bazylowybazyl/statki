@@ -22,6 +22,9 @@ paths:
   - "src/3d/ringStocznia/odbiciaRingu.js"
   - "src/3d/ringStocznia/miejscePlanu.js"
   - "tests/ring21*.test.mjs"
+  - "scripts/blender/r01-technika.py"
+  - "scripts/blender/r01-krawedz.py"
+  - "scripts/blender/r01-stacje.py"
   - "tests/helpers/giRinguCpu.mjs"
   - "scripts/webgpu/ring21-*.mjs"
   - "scripts/ring21-*.mjs"
@@ -58,6 +61,23 @@ blender -b --factory-startup --threads 1 --python-exit-code 1 --python scripts/b
 node scripts/terra-nova-orbita.mjs
 node --test --test-concurrency=1 tests/orbita21.test.mjs tests/r01Dzielnice.test.mjs tests/r01Montaz.test.mjs tests/r01Bramy.test.mjs
 ```
+
+## Budowle techniczne: elewacje, krawędzie kanału i wnęki
+
+Uwaga użytkownika 2026-12-23: „nie podoba mi sie ze budowle "pomocnicze" na ringu po lewej oraz w wyrwie transpotowej maja wszedzie "mieszkania" okna”. Okna biur i mieszkań (`glazing`, kod .35, `biuraTN.js`) ma tylko miasto. Pilnuje tego `tests/ring21Technika.test.mjs` na obu plikach GLB.
+
+- TRZY KODY POWIERZCHNI w alfie COLOR_0 (`src/3d/ringStocznia/technikaTN.js`): .41 ściana techniczna, .26 pas sterowni, .44 witryna sklepu albo przystanku. W Blenderze to materiały `technika` / `technika_c`, `sterownia` i `witryna_tn(nazwa, pole, pietro, dol)` z `r01-technika.py`; kody dokłada słownik `KODY_TECHNIKI`. Rozumieją je przęsła (`przesla21.js`), port R01 (`materialStoczniTN.js`), a witrynę także miasto (`materialMetropolii.js`).
+- ŚCIANA TECHNICZNA mnoży barwę okładziny z modelu i bierze światło jak metal obok. Wzór to pola 128 × 128 m z arkusza malowanego w JS: 58% spokojnych płyt, reszta żaluzje, czerpnie, rury, wentylatory, szafy, wrota i otwarte hale. Pole losuje shader z miejsca na ścianie i numeru budowli (`numerBudowli` z kąta egzemplarza), więc pełny i daleki model mają ten sam wzór. Od 5,5 m na piksel wzór przechodzi w średnią. Kanał alfa arkusza to światło opraw już po odbiciu, dlatego mipmapy nie zmieniają jasności nocą.
+- KIEDY KTÓRY KOD. Budowla od strony kosmosu, w wyrwie, przy bramie albo w porcie: .41, a przy stanowisku ludzi .26. Sklep, przystanek, zajezdnia od strony miasta: .44. Dom, biurowiec, hotel w mieście: .35. Goła konstrukcja (żebra, słupy, rury) zostaje przy kodzie 0.
+- OKNA tam, gdzie ktoś pracuje: jeden ciągły pas `sterownia` wysoki na 36–60 m albo kabina, najwyżej ok. 3% ścian budowli. Nie dokładaj drugiego pasa na tej samej budowli.
+- WITRYNA trzyma w barwie szerokość pola i wysokość kondygnacji [m / 200] oraz fazę podłogi, więc `wypiek_tn` nie mnoży jej przez okluzję. Front dzieli się na odcinki po trzy pola, każdy z jedną funkcją: połowa to otwarte sale, reszta pełna okładzina ze szczeliną światła, żaluzje i sale zgaszone (`ODCINKI_WITRYN`). Wnętrze ma jedną ciągłą listwę światła. Rząd osobnych jasnych prostokątów, krata półek i równe pola świecące tak samo wracają do wyglądu okien hotelu. Los pola liczy się z zaokrąglonego numeru budowli, bo interpolowany ziarnił co piksel.
+- OKLUZJA. `technika` bierze 45% okluzji wierzchołków, a moduły krawędzi i stacje ORC połowę (`section(…, ao=…)`): wielka ściana ma wierzchołki tylko przy ziemi i gzymsie, więc pełna okluzja robiła z jasnego kamienia ciemny brąz.
+- KRAWĘDŹ I WNĘKA to osobne moduły na adresie swojego żebra (`wyposaz` w `przesla21.js`): `Nabrzeze-0..5` od strony kosmosu (chłodnie, zbiorniki, suwnica, hala napraw, sterownia, wymienniki), `Taras-0..3` od strony miasta (pawilony handlowe, zbiornik z pompownią, przystanek, zajezdnia), `Wneka-0..2` pod nimi (magistrale, rurociąg z pomostem, wymienniki). Usunięcie żebra z montażu zabiera oba. Przy bramach G krawędź jest pusta. Szerokość modułu do ±473 m, inaczej wchodzi w przerwę toru (`tor21Przerwa`). Cień niszy w materiale przęseł (`podpory`) kończy się na z = −640: wyżej stoją już budowle na pomoście i muszą być jasne. Samo światło jest tam ściśnięte (`lagodne`), bo lampy kanału wybielały jasny kamień pomostu w dużą plamę.
+- ODMIANY wybiera `odmiana21(nr, n, skok)`: sąsiad jest zawsze inny, a `skok + 1` nie może się dzielić przez `n`, bo rytm wracałby co `skok` miejsc. Elektrownie ORC mają trzy (`Chlodnia`, `-B`, `-C`): zmieniają się tylko stacje przy kanale z `r01-stacje.py` (hala, kule, żuraw, wieża, wymienniki). Stacje sąsiednich elektrowni stykają się, więc `ORC_ODMIANY` nie może dać dwóch takich samych obok siebie (pilnuje test).
+- KONTRAST. Ściany są jasne, więc ciemne mają być cokoły (`graphite`), pola dachów (`tek_dach`: `granat` / `slab`) i pas roboczy na krawędzi. Bez tego z kamery gry cała lewa strona zlewa się w jeden kremowy pas. Jasny znak (litera A na bramie, godło) stoi na `technika_c` i ma własną listwę `strip`, także w dalekim modelu.
+- ŚWIATŁO ROBOCZE. Lampy `tek_latarnia` stoją na krawędzi co 118,25 m. Plamę pod nimi liczy materiał przęseł z tego samego rytmu (`plamaPomostu`), więc zmieniaj oba miejsca razem. Czerwone lampy pozycyjne to `tek_poz` (kod .70, w materiale przęseł jaśniejszy od `soft`).
+- NOWY DETAL składaj z funkcji `tek_*` (`r01-technika.py`), każda ma `lod=True` z tą samą sylwetą. Światło ma być przy bramach, pomostach i drabinach. Świecącej listwy, która niesie jasność budowli nocą, nie usuwaj z dalekiego modelu.
+- Sprawdzenie: `node scripts/webgpu/ring21-technika.mjs --wersje przed,po [--baza katalog] [--lot 20]` (21 kadrów: kanał, port, bramy, wnęki, z góry, z kosmosu, noc; czas karty, pipeline'y w locie). `--bezZaru 1` wygasza w zrzutach żar poszycia Atlasa.
 
 ## Światło ringu
 
