@@ -78,7 +78,9 @@ export const modulDoku = {
   /** Grupy broni z lustra; liczą się od nowa tylko po zmianie broni albo stanu wież. */
   grupy() {
     const g = this.ctx.fiz.gracz, W = g?.walka; if (g !== this._okretGrup) { this._okretGrup = g; this._kluczGrup = null; if (this.q.gniazdo) this.q.gniazdo = null; }
-    const k = `${W?.wersjaBroni ?? 0}/${g?.stan.wersjaStanu}/${g?.stan.licz.oderwane}`;
+    // licznik zmian stanu w lustrze nie rośnie, więc o zniszczonych gniazdach mówią same gniazda
+    let zywe = 0; if (W) for (let i = 0; i < W.def.length; i++) zywe = (zywe * 33 + (g.stan.stan[W.def[i].o] === 0 ? 1 : 2)) >>> 0;
+    const k = `${W?.wersjaBroni ?? 0}/${zywe}`;
     if (k !== this._kluczGrup) { this._kluczGrup = k; const lot = (B) => this.ctx.fiz.walka.lot(B); this._grupy = g ? grupyBroni(g, lot) : []; this._moc = g ? mocBroni(g) : 0; }
     return this._grupy;
   },

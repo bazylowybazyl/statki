@@ -385,7 +385,8 @@ export class RuchDoku {
       // spód kadłuba, gdzie ramiona nie sięgają: para dronów bierze spoinę i zostaje przy niej, aż ją skończy
       const dol = this.dol ??= []; if (zd) for (let i = 0; i < zd.length; i += ZD_DOKU) if (zd[i] !== RODZAJ_ZD.START && zd[i + 8] < -.15) { const b = zd[i + 1], q = dol[b] ??= { p: [0, 0, 0], n: [0, 0, 0], t: -9 }; if (this.czas - q.t > 5) { q.t = this.czas; for (let a = 0; a < 3; a++) { q.p[a] = zd[i + 3 + a]; q.n[a] = zd[i + 6 + a]; } } }
       for (let b = 0; b < dol.length; b++) if (dol[b] && this.czas - dol[b].t < 5) zadania.set('s' + b, { rodzaj: 2, n: 2, B: dol[b], skad: [dol[b].p[0], (b < wz ? 1 : -1) * WNEKI.u, WNEKI.z] });
-      if (W && this.wBarce) for (const q of W.gniazda) { const g = this._gniazda(ok)[q[0]]; if (nosnik(g) === 'drony' && q[1] < 5) zadania.set('b' + q[0], { rodzaj: 3, n: 4, q, g, r: promienLoza(g, q[3]) + 13, skad: [this.wBarce.x, this.wBarce.y, this.wBarce.z] }); }
+      if (W && this.wBarce) for (const q of W.gniazda) { const g = this._gniazda(ok)[q[0]]; const r = promienLoza(g, q[3]), n = r < 9 ? 1 : r < 15 ? 2 : 4;      // mała wieżyczka wisi pod jednym dronem, inaczej cztery nachodzą na siebie
+        if (nosnik(g) === 'drony' && q[1] < 5) zadania.set('b' + q[0], { rodzaj: 3, n, q, g, r: n === 1 ? 0 : r + 13, skad: [this.wBarce.x, this.wBarce.y, this.wBarce.z] }); }
     }
     // kto stracił zadanie, wraca do wnęki; nowe zadania biorą wolne drony
     for (const D of this.drony) if (D.stan === 1 && !zadania.has(D.klucz)) { D.stan = 2; D.wiek = 0; }
@@ -410,7 +411,7 @@ export class RuchDoku {
         const z = zadania.get(D.klucz), a = 2 * Math.PI * (D.k + .5) / z.n;
         if (z.rodzaj === 1) { poza(z.o, _p, null); _p[0] += Math.cos(a) * z.r; _p[1] += Math.sin(a) * z.r; _p[2] += 9 + .12 * z.r; }
         else if (z.rodzaj === 2) { const B = z.B; this._wPorcie(B.p[0], B.p[1], B.p[2], _p); const N = [this.okret.strona * B.n[1], 0, B.n[2]]; for (let i = 0; i < 3; i++) _p[i] += N[i] * 26; _p[1] += (D.k ? 1 : -1) * 17; w = 3.2; luk = D.k === 0 && Math.abs(D.p[0] - _p[0]) + Math.abs(D.p[2] - _p[1]) + Math.abs(D.p[4] - _p[2]) < 24 ? 1 : 0; }
-        else { const e = drogaBroni(z.g, z.q[1], z.q[2], this.wBarce, z.q[4], _w), wst = z.q[1] === 0 ? 1 - glad(z.q[2]) : 0; if (wst > 0) for (let i = 0; i < 3; i++) _w[i] += (z.skad[i] + (i === 2 ? 60 : 0) - _w[i]) * wst; this._wPorcie(_w[0], _w[1], _w[2], _p); const g = z.g.gora < 0 ? -1 + 2 * e : 1; _p[0] += Math.cos(a) * z.r; _p[1] += Math.sin(a) * z.r; _p[2] += 8 * g; }
+        else { const e = drogaBroni(z.g, z.q[1], z.q[2], this.wBarce, z.q[4], _w), wst = z.q[1] === 0 ? 1 - glad(z.q[2]) : 0; if (wst > 0) for (let i = 0; i < 3; i++) _w[i] += (z.skad[i] + (i === 2 ? 60 : 0) - _w[i]) * wst; this._wPorcie(_w[0], _w[1], _w[2], _p); const g = z.g.gora < 0 ? -1 + 2 * e : 1; _p[0] += Math.cos(a) * z.r; _p[1] += Math.sin(a) * z.r; _p[2] += (z.n === 1 ? 17 : 8) * g; }
         D.r = Math.min(1, D.r + dt / .5);
       } else {
         // odlot: najpierw w górę od kadłuba, potem do wnęki

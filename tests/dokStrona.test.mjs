@@ -68,6 +68,13 @@ test('szybka próba: kamera ringu czeka na okręt przed dokiem i prowadzi go od 
   const { modulDoku } = await import('../src/gra/dok/modul.js'), ctx = { kam: { ring: { start: { x: 0, y: 0 }, podglad: true } } }, p = startProby({ x: 5e6, y: -2e6, kat: 1.1 });
   modulDoku.kameraNa(ctx, p.x, p.y); assert.deepEqual(ctx.kam.ring, { start: { x: p.x, y: p.y }, podglad: false }); assert.doesNotThrow(() => modulDoku.kameraNa({ kam: {} }, 1, 2));
 });
+test('panel broni w lustrze: po naprawie znika uwaga o zniszczonych gniazdach', async () => {
+  const { saDaneOkretow } = await import('./helpers/aiScena.mjs'); if (!saDaneOkretow) return;
+  const { wPorcie } = await import('./helpers/dokScena.mjs'), { modulDoku } = await import('../src/gra/dok/modul.js'), S = await wPorcie('jacht-tn', { lustro: true }), { g } = S; S.sc.walka.wiezeOkretu(g);
+  const m = Object.assign(Object.create(modulDoku), { ctx: { fiz: S.lustro }, q: {}, _okretGrup: undefined, _kluczGrup: null }); S.krok(2); assert.equal(m.grupy()[0].zniszczone, 0);
+  g.stan.oderwij(g.model, g.walka.def[0].o, 1, 0, 0, 20, g.stan._czasLotu); await S.wDoku(); assert.equal(m.grupy()[0].zniszczone, 1);
+  assert.ok(S.rozkaz('napraw', 'wszystko').ok); S.do(() => !S.t.naprawa, 100); S.krok(2); assert.equal(m.grupy()[0].zniszczone, 0);
+});
 test('klawisze i przełączniki: I i ] nie są zajęte, wartości domyślne są wśród opcji', () => {
   for (const id of ['dok.dok', 'dok.czesc']) { const a = AKCJE_GRY.find((x) => x.id === id); assert.ok(a, id); for (const k of a.klawisze) assert.equal(AKCJE_GRY.filter((x) => x.klawisze?.includes(k)).length, 1, k); }
   for (const p of [PRZELACZNIK_DOKU, PRZELACZNIK_PROBY_DOKU, PRZELACZNIK_PALIWA]) assert.ok(p.opcje.some((o) => o.wartosc === p.domyslna), p.id);
