@@ -116,7 +116,7 @@ def wyspy(b, m, h, x0, x1, detal):
         else: b.wstaw(pawilon(detal), [(x, m, h)])
     if detal:
         for x in np.arange(np.ceil((x0 + 1) / 59.12) * 59.12, x1 - 1, 59.12):
-            for s in (-1, 1): b.wstaw(kandelabr(detal), [(x, m + s * 27, h)])
+            for s in (-1, 1): b.wstaw(kandelabr(detal), [(x, m + s * 27, h, 0, .74)])
 
 
 @bufor
