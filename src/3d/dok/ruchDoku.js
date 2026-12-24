@@ -340,9 +340,9 @@ export class RuchDoku {
   _suwnica(dt, W, ok) {
     const w = this.sw, q = W?.gniazda.find((k) => nosnik(this._gniazda(ok)[k[0]]) === 'suwnica'), czeka = W && !W.odplywa && !q && W.zostalo && this._gniazda(ok).some((g, i) => nosnik(g) === 'suwnica' && W.loza.some((l) => l[1] === i && l[2] === W.bron));
     if (!q && !czeka && !w.trzyma && w.w === 0) { this.suwnica = null; w.wid = 0; return; }
-    const D = this.okret?.D ?? w.D, dom = D === 0 ? 3810 : 6640;
-    if (w.w === 0) { w.D = D; w.q.fill(0); w.q[0] = dom; w.q[2] = 800; w.q[4] = HAK; }
-    let d = dom, b = 800, h = HAK, trzyma = false;
+    const D = this.okret?.D ?? w.D, dom = D === 0 ? 3810 : 6640, bok = D === 0 ? 800 : -800;      // postój suwnicy w modelu portu: w D02 wózek stoi po drugiej stronie osi
+    if (w.w === 0) { w.D = D; w.q.fill(0); w.q[0] = dom; w.q[2] = bok; w.q[4] = HAK; }
+    let d = dom, b = bok, h = HAK, trzyma = false;
     if (q) {
       const g = this._gniazda(ok)[q[0]], wys = 1.5 * promienLoza(g, q[3]) + 10;
       drogaBroni(g, q[1], q[2], this.wBarce, q[4], _w); this._wPorcie(_w[0], _w[1], _w[2], _p);
@@ -359,7 +359,7 @@ export class RuchDoku {
     } else for (let i = 0; i < 3; i++) dojedz(w.q, i * 2, i * 2 + 1, C[i], i ? 300 : 420, i ? 170 : 210, dt);
     w.trzyma = trzyma; w.cel = C; w.w = !q && !czeka && Math.abs(w.q[0] - dom) < 1 && Math.abs(w.q[4] - HAK) < 1 ? 0 : 1;
     this._zawiesie(dt, D, wieza ? (trzyma ? zWiezy : g0.p[2] + this.okret.com[2]) - w.q[4] : 86, promien, wieza);
-    this.suwnica = { D, d: w.q[0] - dom, b: w.q[2] - 800, hak: w.q[4] - HAK, jedzie: Math.abs(w.q[1]) + Math.abs(w.q[3]) > 6 };
+    this.suwnica = { D, d: w.q[0] - dom, b: w.q[2] - bok, hak: w.q[4] - HAK, jedzie: Math.abs(w.q[1]) + Math.abs(w.q[3]) > 6 };
   }
 
   /** `dz` — wysokość pierścienia względem spodu szczęk chwytaka, `r` — jego promień. Liny wychodzą z płyty nad szczękami. */

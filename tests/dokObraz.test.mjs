@@ -71,6 +71,16 @@ for (const okret of ['jacht-tn', 'atlas', 'supercapital-tn', 'supercapital-mars'
   assert.equal(P.zle, 0); assert.ok(P.skoki < 16, `najszybsza część ${P.skoki.toFixed(1)} m na klatkę: ${P.opis}`); void ob;
 });
 
+test('suwnica w D01 i D02: chwytak z modelu portu staje dokładnie nad wieżą, którą niesie', DLUGI, async () => {
+  const M = JSON.parse(await readFile('assets/terra-nova/porty-c.montaz.json')).R01, S = await wPorcie('supercapital-tn', { lustro: true }), { t, g } = S; await S.wDoku();
+  const F = wiezeModelu(g.d), R = [0, 1].map(() => new RuchDoku(new Float32Array(KOSCI * 12))), dal = [0, 0]; let ile = 0;
+  S.naKrok = (k) => R.forEach((r, D) => {
+    r.klatka(1 / 60, k.dok, D, S.lustro.gracz, 0, () => {}, () => 20, null); const q = k.dok.wymiana?.gniazda.find((e) => nosnik(F[e[0]]) === 'suwnica'); if (!q || q[1] < 1 || q[1] > 4 || q[2] < .35) return;
+    const p = M[`r01-${'ab'[D]}-wozek-z-chwytakiem`].pudlo, w = r.wieze[r.wieze.length - 1].p, s = r.suwnica; ile++; dal[D] = Math.max(dal[D], Math.hypot((p[0] + p[3]) / 2 + s.b - w[0], (p[1] + p[4]) / 2 + s.d - w[1])); assert.equal(s.D, D); assert.ok(p[2] + s.hak > w[2], 'chwytak nad wieżą');
+  });
+  assert.ok(S.rozkaz('bron', { gniazda: F.map((_, i) => i).filter((i) => F[i].bron === 'special_yamato_cannon'), bron: 'special_valkyrie_railgun' }).ok); S.do(() => !t.bron, 120); assert.ok(ile > 1000 && Math.max(...dal) < 6, `${ile} klatek, ${dal.map((v) => v.toFixed(1))} m`);
+});
+
 test('kierunek na zewnątrz: pokład Atlasa patrzy w górę mimo wysokiej nadbudowy, dno w dół, burta w bok', async () => {
   const { daneModelu } = await import('./helpers/aiScena.mjs'), { naZewnatrz } = await import('../src/okrety-szkielet/dok/naprawa.js'), d = await daneModelu('atlas'), ok = { d }, M = d.mapa, n = [0, 0, 0]; let ile = 0;
   for (let i = 10; i < M.W - 10; i += 7) for (const u of [-.4, 0, .4]) { const j = Math.round(M.H * (.5 + u * .5)), c = j * M.W + i; if (!(M.top[c] - M.bot[c] > 10)) continue; const x = M.x0 + (i + .5) * M.cell, y = M.y0 + (j + .5) * M.cell; ile++; naZewnatrz(ok, x, y, M.top[c], n); assert.ok(n[2] > .6, `pokład ${x} ${y}: ${n}`); naZewnatrz(ok, x, y, M.bot[c], n); assert.ok(n[2] < -.6, `dno ${n}`); }
