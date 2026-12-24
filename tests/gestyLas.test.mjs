@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { BEZ_RODZICA, KARTKI, TROJKATY, pokrycie, poziomyKartek } from '../src/3d/odsiew/poziomy.js';
+import { PNI, WZOROW, ZAMIANA, ZASIEG_DRZEW, oknoDrzew, oknoZagajnikow, rozpakujGestyLas, wzoryZagajnikow } from '../dema/planeta-seamless/gestyLas.js';
+import { DALEKI_LAS, zegarSiania } from '../dema/planeta-seamless/roslinnosc.js';
+import { PLACE_M, PLACE_T } from '../src/data/formatTerenu.js';
+import { probka, przygotujPole } from '../src/game/planeta21/pole.js';
+
+const bin = readFileSync('assets/las/buk.bin'), opis = JSON.parse(readFileSync('assets/las/buk.json', 'utf8'));
+const las = rozpakujGestyLas(opis, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length), {});
+const grupa = g => { const o = 12 * g, a = las.grupy; return { kula: a.subarray(o, o + 4), od: a[o + 4], ile: a[o + 5], lisc: a[o + 6] > 0.5, wzrost: a[o + 7], blad: a[o + 8], rodzic: a[o + 9] }; };
+const odmiana = o => Array.from({ length: o.grupy[1] }, (_, k) => grupa(o.grupy[0] + k));
+
+test('w chwili przełączenia grupy jej następca ma te same kartki w tych samych rozmiarach', () => {
+  for (const o of opis.odmiany) {
+    const G = odmiana(o).filter(g => g.lisc), progi = [...new Set(G.map(g => g.rodzic))].filter(t => t < BEZ_RODZICA / 2);
+    assert.ok(progi.length > 5, o.nazwa);
+    // Kartka u progu: zostające urosły o `wzrost`, znikające zeszły do zera.
+    const zbior = (lista, naKoncu) => lista.flatMap(g => Array.from({ length: g.ile }, (_, k) => {
+      const c = 16 * (g.od + k), h = las.kartki[c + 3];
+      return naKoncu && h < 0 ? null : [...las.kartki.subarray(c, c + 3), Math.abs(h) * (naKoncu ? g.wzrost : 1)].map(x => x.toFixed(3)).join(',');
+    })).filter(Boolean).sort();
+    for (const t of progi) assert.deepEqual(zbior(G.filter(g => g.rodzic === t), true), zbior(G.filter(g => g.blad === t), false), `${o.nazwa}, próg ${t}`);
+  }
+});
+
+test('każdy poziom drzewa jest kompletny, listy maleją po progu rodzica, a kule obejmują swoje kartki', () => {
+  for (const o of opis.odmiany) {
+    const G = odmiana(o);
+    G.forEach((g, k) => {
+      assert.ok(g.blad < g.rodzic && g.ile > 0 && g.ile <= (g.lisc ? KARTKI : TROJKATY));
+      if (k) assert.ok(g.rodzic <= G[k - 1].rodzic, 'pętla kernela kończy się na pierwszej grupie z progiem poniżej t');
+      if (g.lisc) for (let c = 16 * g.od; c < 16 * (g.od + g.ile); c += 16) {
+        const d = Math.sqrt([0, 1, 2].reduce((s, q) => s + (las.kartki[c + q] - g.kula[q]) ** 2, 0));
+        assert.ok(d + Math.abs(las.kartki[c + 3]) * Math.max(1, g.wzrost) <= g.kula[3] + 0.01);
+      }
+    });
+    // Z odległością kartek i trójkątów tylko ubywa, a drzewo nigdy nie znika.
+    let przed = [Infinity, Infinity];
+    for (let t = 0.001; t < 3; t *= 1.04) {
+      const widac = G.filter(g => g.blad <= t && t < g.rodzic), ile = [true, false].map(l => widac.filter(g => g.lisc === l).reduce((s, g) => s + g.ile, 0));
+      assert.ok(ile[0] >= 10 && ile[1] >= 60, `${o.nazwa}: ${ile} przy ${t}`);
+      ile.forEach((n, q) => assert.ok(n <= przed[q]));
+      przed = ile;
+    }
+  }
+});
+
+test('drabina kartek zachowuje pokrycie korony', () => {
+  let x = 7;
+  const los = () => (x = (x * 16807) % 2147483647) / 2147483647, ile = 900, we = { ile, srodek: new Float32Array(ile * 3), polBoku: new Float32Array(ile).fill(0.5), u: new Float32Array(ile * 3), v: new Float32Array(ile * 3), krycie: new Float32Array(ile).fill(0.3) };
+  for (let i = 0; i < ile; i++) {
+    const a = 6.283 * los(), z = 2 * los() - 1, r = 5 * Math.cbrt(los()), s = Math.sqrt(1 - z * z), b = 6.283 * los();
+    we.srodek.set([r * s * Math.cos(a), r * s * Math.sin(a), 8 + r * z], 3 * i);
+    we.u.set([Math.cos(b), Math.sin(b), 0], 3 * i); we.v.set([-Math.sin(b) * 0.6, Math.cos(b) * 0.6, 0.8], 3 * i);
+  }
+  const { kartki, grupy } = poziomyKartek(we), poziom = n => {
+    const k = grupy.filter(g => g.poziom === n).flatMap(g => kartki.slice(g.od, g.od + g.ile)), w = tab => Float32Array.from(k.flatMap(e => [...tab.subarray(3 * e.zrodlo, 3 * e.zrodlo + 3)]));
+    return pokrycie({ ile: k.length, srodek: w(we.srodek), u: w(we.u), v: w(we.v), polBoku: Float32Array.from(k, e => e.polBoku), krycie: new Float32Array(k.length).fill(0.3) });
+  };
+  const pelne = poziom(0);
+  for (let n = 1; n <= Math.max(...grupy.map(g => g.poziom)); n++) assert.ok(Math.abs(poziom(n) / pelne - 1) < 0.2, `poziom ${n}: ${(poziom(n) / pelne).toFixed(2)}`);
+});
+
+// ------------------------------------------------------------------------------------------------ siew
+
+const R = 5675000, w = 32, h = 16, kod = (v, Z) => Math.round((v - Z.lo) / (Z.hi - Z.lo) * 255);
+const p = przygotujPole({ width: w, height: h, data: new Uint8Array(w * h * 4), heightM: new Int16Array(w * h).fill(700),
+  temp: new Uint8Array(w * h).fill(kod(0.8, PLACE_T)), moist: new Uint8Array(w * h).fill(kod(0.5, PLACE_M)) }, R, 21);
+const LON = 1.2, LAT = 0.21, tu = (lon, lat) => probka(p, lon, lat, {});
+const wolny = () => { const z = zegarSiania(() => 0); z.nowaKlatka(); return z; };
+const wzory = wzoryZagajnikow();
+
+test('wzory zagajników wypełniają całe oczko i nie sadzą pni na sobie', () => {
+  for (let n = 0; n < WZOROW; n++) for (let a = 0; a < PNI; a++) {
+    const o = 4 * (n * PNI + a);
+    assert.ok(Math.abs(wzory[o]) < 31.7 && Math.abs(wzory[o + 1]) < 31.7);
+    for (let b = 0; b < a; b++) { const q = 4 * (n * PNI + b); assert.ok((wzory[o] - wzory[q]) ** 2 + (wzory[o + 1] - wzory[q + 1]) ** 2 > 1.5 ** 2); }
+  }
+});
+
+test('drzewo i jego obrazek stoją w tym samym miejscu', () => {
+  const blisko = oknoDrzew(p, wzory, wolny()), daleko = oknoZagajnikow(p, wolny()), s = tu(LON, LAT);
+  assert.equal(blisko.ustaw(LON, LAT, 2, s), true);
+  assert.equal(daleko.ustaw(LON, LAT, 2, s), true);
+  const Z = [s.x, s.y, s.z].map(x => x / R), LE = Math.hypot(Z[0], Z[2]), E = [Z[2] / LE, 0, -Z[0] / LE].map(x => -x), N = [Z[1] * E[2] - Z[2] * E[1], Z[2] * E[0] - Z[0] * E[2], Z[0] * E[1] - Z[1] * E[0]];
+  const osie = (x, y, z) => [E, N, Z].map(o => (x - s.x) * o[0] + (y - s.y) * o[1] + (z - s.z) * o[2]);
+  // Kierunki E i N jak na karcie: E w stronę rosnącej długości.
+  const obok = tu(LON + 1e-5, LAT), znak = Math.sign((obok.x - s.x) * E[0] + (obok.z - s.z) * E[2]), polnoc = tu(LON, LAT + 1e-5), znakN = Math.sign((polnoc.x - s.x) * N[0] + (polnoc.y - s.y) * N[1] + (polnoc.z - s.z) * N[2]);
+  const klucz = (x, y, typ) => `${Math.round(typ * 1e4)}`, drzewa = new Map();
+  let ileDrzew = 0;
+  blisko.stan.forEach((q, k) => { for (let t = 0; t < q.n; t++) { const o = (k * blisko.LIMIT + t) * 8, a = blisko.dane.array, m = osie(q.x + a[o], q.y + a[o + 1], q.z + a[o + 2]); ileDrzew++; const kl = klucz(0, 0, a[o + 3]); drzewa.set(kl, [...(drzewa.get(kl) || []), m]); } });
+  assert.ok(ileDrzew > 3000, `${ileDrzew} drzew w oknie`);
+  let sprawdzone = 0, obrazkow = 0;
+  const pion = [];
+  daleko.stan.forEach((q, k) => { for (let t = 0; t < q.n; t++) {
+    const o = (k * daleko.LIMIT + t) * 8, a = daleko.dane.array, m = osie(q.x + a[o], q.y + a[o + 1], q.z + a[o + 2]);
+    if (Math.hypot(m[0], m[1]) > ZASIEG_DRZEW - 240) continue;
+    for (let n = 0; n < a[o + 6]; n++) {
+      const v = 4 * (a[o + 7] * PNI + n), typ = (a[o + 3] + wzory[v + 2]) % 1, x = m[0] + znak * wzory[v], y = m[1] + znakN * wzory[v + 1];
+      const kandydaci = drzewa.get(klucz(0, 0, typ)) || [], d = kandydaci.map(c => [Math.hypot(c[0] - x, c[1] - y), c[2] - (m[2] + wzory[v] * a[o + 4] + wzory[v + 1] * a[o + 5])]).sort((c, e) => c[0] - e[0])[0];
+      obrazkow++;
+      if (!d || d[0] > 0.5) continue;
+      sprawdzone++; pion.push(Math.abs(d[1]));
+    }
+  } });
+  pion.sort((a, b) => a - b);
+  // Reszta to pnie na brzegu wody i śniegu, które siew drzew pomija osobno, a obrazek rysuje całym zagajnikiem.
+  assert.ok(sprawdzone > 0.97 * obrazkow, `${sprawdzone} par z ${obrazkow}`);
+  assert.ok(pion[Math.floor(pion.length * 0.9)] < 4, `pionowo 90%: ${pion[Math.floor(pion.length * 0.9)].toFixed(2)} m`);
+});
+
+test('okna sięgają dalej niż ich drzewa, a płaty nie zależą od drogi kamery', () => {
+  assert.ok(ZAMIANA[1] * 1.08 < ZASIEG_DRZEW && ZASIEG_DRZEW < DALEKI_LAS);
+  const o = oknoDrzew(p, wzory, wolny()), plat = k => { const b = k * o.LIMIT * 8; return Array.from(o.dane.array.slice(b, b + o.stan[k].n * 8)); };
+  o.ustaw(LON, LAT, 2, tu(LON, LAT));
+  const przed = o.stan.map((q, k) => [q.i + ',' + q.j, plat(k)]), krok = 1500 / R / Math.cos(LAT);
+  o.ustaw(LON + krok, LAT, 2, tu(LON + krok, LAT));
+  o.ustaw(LON, LAT, 2, tu(LON, LAT));
+  const po = new Map(o.stan.map((q, k) => [q.i + ',' + q.j, plat(k)]));
+  let wspolne = 0;
+  for (const [klucz, dane] of przed) if (dane.length && po.has(klucz)) { wspolne++; assert.deepEqual(po.get(klucz), dane); }
+  assert.ok(wspolne > 25, `${wspolne}`);
+  for (const q of o.stan) assert.ok(q.n <= o.LIMIT);
+});

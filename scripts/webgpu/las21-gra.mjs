@@ -2,6 +2,7 @@
 //   node scripts/webgpu/las21-gra.mjs [--out .tmp/las21/a] [--kadry grunt,nisko,…] [--pomiar] [--czesci]
 //     [--lot 24 --krok 4] [--width 2560 --height 1440] [--chmury 0|1] [--gra]
 // --pomiar   czas karty: wersje na przemian w tej samej chwili, 10% najkrótszych klatek (mediana) w ms
+// --las gesty,dawny    to samo dla lasu, trawa stoi wtedy na `nowa`
 // --trawa nowa,dawna   każdy kadr z każdą trawą (przełącznik F2), pomiar na przemian
 // --bez wzór dodatkowy zrzut bez siatek roślin o nazwie pasującej do wzoru (np. "trawa|kępy": sam grunt)
 // --ukryj wzór siatki schowane przez cały przebieg, np. "drzewa|buk|zagajniki" do porównań samej łąki
@@ -84,8 +85,9 @@ try {
     if (w.sync || w.bledy.length) zle++;
     // Czas pogody i wiatru w locie biegnie po --klatka sekund na położenie.
     const zegar = i => args.klatka ? js(`h.planeta21.pomiar({chmury:${Number(args.chmury ?? 1)},czas:${i * Number(args.klatka)}})`) : null;
-    const trawy = args.trawa ? String(args.trawa).split(',') : [null];
-    const wybierz = t => js(`${t ? `h.przelaczniki.ustaw('trawaPlanety','${t}');` : ''} await h.runFrames(3)`).then(() => waitFor(cdp, 'window.__gra.planeta21.rosliny()', 20000));
+    // Porównywana roślina: las albo trawa.
+    const co = args.las ? 'lasPlanety' : 'trawaPlanety', trawy = args.las || args.trawa ? String(args.las || args.trawa).split(',') : [null];
+    const wybierz = t => js(`${t ? `h.przelaczniki.ustaw('${co}','${t}');` : ''} await h.runFrames(3)`).then(() => waitFor(cdp, 'window.__gra.planeta21.rosliny()', 20000));
     for (const t of trawy) for (let i = 0; i < Number(args.lot || 1); i++) {
       if (i || (t && args.lot)) await stan(k, i * Number(args.krok || 4));
       await wybierz(t);
@@ -101,10 +103,10 @@ try {
     }
     if (args.pomiar) {
       if (args.lot) await stan(k);
-      const wersje = [...trawy.map(t => [t ? 'trawa ' + t : 'całość', null, t]), ...(args.czesci ? [['bez drzew 3D', '(drzewa|buk z bliska)'], ['bez obrazków drzew', 'zagajniki'], ['bez trawy', '(kępy|runo|trawa)'], ['bez roślin', '.']] : [])];
+      const wersje = [...trawy.map(t => [t ? (args.las ? 'las ' : 'trawa ') + t : 'całość', null, t]), ...(args.czesci ? [['bez drzew 3D', '(drzewa|buk z bliska|liście|kora)'], ['bez liści', 'liście'], ['bez obrazków drzew', '(zagajniki|obrazki)'], ['bez trawy', '(kępy|runo|trawa)'], ['bez roślin', '.']] : [])];
       raport[n].gpu = await js(`const C=window.Core3D, W=${JSON.stringify(wersje)}, kl=W.map(()=>[]);
         for(let r=0;r<${Number(args.rundy || 10)};r++) for(let q=0;q<W.length;q++){ const i=r%2?W.length-1-q:q;
-          window.__bez(W[i][1] && new RegExp(W[i][1])); if (W[i][2]) h.przelaczniki.ustaw('trawaPlanety', W[i][2]); await h.runFrames(3);
+          window.__bez(W[i][1] && new RegExp(W[i][1])); if (W[i][2]) h.przelaczniki.ustaw('${co}', W[i][2]); await h.runFrames(3);
           for(let c=0;c<8;c++){ kl[i].push(C.gpuFrameId); await h.runFrames(1); } }
         await h.runFrames(30); window.__bez(null);
         return kl.map((l,i)=>{ const ms=l.map(f=>C.gpuFrameMsOf(f)).filter(t=>t>=0).sort((a,b)=>a-b), w=u=>+(ms[Math.floor(u*(ms.length-1))]??-1).toFixed(2); return [W[i][0], w(.1), w(.5), ms.length]; });`, 120000);

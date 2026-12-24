@@ -337,7 +337,22 @@ export function cienPokrycia(u, promien, kamienie = null) {
   t.needsUpdate = true;
   const offset = uniform(new THREE.Vector3()), E = uniform(new THREE.Vector3()), N = uniform(new THREE.Vector3());
   const aktywne = uniform(0);
+  // Drugi las (`gestyLas.js`) pisze do tej samej mapy po kawałku i pokazuje ją w całości. Ostatni zestaw dzisiejszego lasu zostaje na powrót.
+  const nowa = { dane: null, e: new THREE.Vector3(), n: new THREE.Vector3() }, ostatni = { a: null, n: 0 };
+  function zacznij() { (nowa.dane ??= new Uint8Array(N_CIEN * N_CIEN)).fill(0); nowa.e.copy(u.E.value); nowa.n.copy(u.N.value); }
+  function korona(x, y, z, promienKorony, sila) {
+    const e = nowa.e, b = nowa.n, sk = N_CIEN / bokCienia, r = promienKorony * sk, d = nowa.dane;
+    const cx = (x * e.x + y * e.y + z * e.z) * sk + N_CIEN / 2 - 0.5, cy = (x * b.x + y * b.y + z * b.z) * sk + N_CIEN / 2 - 0.5;
+    const x1 = Math.min(cx + r, N_CIEN - 1), y1 = Math.min(cy + r, N_CIEN - 1);
+    for (let v = Math.max(0, Math.ceil(cy - r)); v <= y1; v++) for (let w = Math.max(0, Math.ceil(cx - r)); w <= x1; w++) {
+      const c = Math.min(255, 350 * (1 - ((v - cy) ** 2 + (w - cx) ** 2) / (r * r))) * sila, j = v * N_CIEN + w;
+      if (c > d[j]) d[j] = c;
+    }
+  }
+  function zakoncz() { dane.set(nowa.dane); E.value.copy(nowa.e); N.value.copy(nowa.n); t.needsUpdate = true; }
+  function przywroc() { if (ostatni.a) zapisz(ostatni.a, ostatni.n); }
   function zapisz(a, n) {
+    ostatni.a = a; ostatni.n = n;
     const e = E.value.copy(u.E.value), b = N.value.copy(u.N.value), sk = N_CIEN / bokCienia;
     dane.fill(0);
     for (let i = 0; i < n * 4; i += 4) {
@@ -366,7 +381,7 @@ export function cienPokrycia(u, promien, kamienie = null) {
     return a.mul(kamienie ? 0.5 : 0.31).add(b.mul(kamienie ? 0.43 : 0.63))
       .mul(smoothstep(promien * 0.55, promien, d).oneMinus()).mul(aktywne).mul(sila);
   }
-  return { offset, aktywne, zapisz, probkuj };
+  return { offset, aktywne, promien, zapisz, probkuj, zacznij, korona, zakoncz, przywroc };
 }
 
 // Kępy trawy i buk z tego samego zestawu z Blendera co w demie miasta.

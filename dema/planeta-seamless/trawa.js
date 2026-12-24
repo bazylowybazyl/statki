@@ -13,6 +13,7 @@ import {
   sin, smoothstep, step, storage, texture3D, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { mozeBycZielono, probka, smooth, N, SKALE, TAU } from './pole.js';
+import { oknoPlatow } from './oknoPlatow.js';
 import { los, plamyLasu, pole, zwarcie } from './roslinnosc.js';
 import { barwaProfilu, zabarw } from './profil.js';
 
@@ -96,33 +97,20 @@ function gestoscLaki(p, s, plamy) {
   return klimat && klimat * (1 - 0.46 * s.las);
 }
 
-/**
- * Okno piętra: 11 × 11 płatów wokół kamery na siatce równoleżników. Płat ma stałe miejsce w buforze i własny początek
- * w podwójnej precyzji, więc lot nie przepisuje niczego, co już stoi.
- */
+/** Okno piętra: 11 × 11 płatów. Jeden krok siewu to jeden rząd oczek, bo cały płat zabrałby kilka milisekund jednej klatki. */
 export function oknoTrawy(p, pietro, zegar) {
   const bok = pietro.zasieg / NA_PLAT, oczek = Math.max(4, Math.round(bok / pietro.odstep)), WSZYSTKIE = oczek + 2;
-  const LIMIT = oczek ** 2, pasy = Math.round(p.R * Math.PI / bok);
-  const korzenie = new THREE.StorageBufferAttribute(new Float32Array(PLATY * LIMIT * KORZEN * 4), 4);
-  const platy = new THREE.StorageBufferAttribute(new Float32Array(PLATY * 4), 4);
-  const stan = Array.from({ length: PLATY }, () => ({ i: -1, j: -1, n: 0, x: 0, y: 0, z: 0 }));
-  const kolejnosc = Array.from({ length: PLATY }, (_, k) => ({ x: k % BOK_OKNA - 5, y: Math.floor(k / BOK_OKNA) - 5 }))
-    .sort((a, b) => a.x * a.x + a.y * a.y - b.x * b.x - b.y * b.y);
   // Skale drobniejsze niż ćwierć oczka siewu to centymetry. Nie warto ich liczyć.
   const ileOktaw = SKALE.findIndex(l => l < pietro.odstep / 4) + 1 || SKALE.length;
   const s = { oktawy: new Float64Array(SKALE.length), ileOktaw };
   // Siatka z ramką jednego oczka: nachylenie łąki bierze się z sąsiadów, także na brzegu płatu.
-  const siatka = new Float64Array(WSZYSTKIE ** 2 * 3), kolumnyPasa = j => Math.max(1, Math.round(2 * pasy * Math.sin(Math.PI * (j + 0.5) / pasy)));
-  const zasieg2 = (pietro.zasieg / bok + 0.7) ** 2;
+  const siatka = new Float64Array(WSZYSTKIE ** 2 * 3);
   // Szerokie kępy leżą na nachyleniu dużych skal. Drobnych, które gubi siatka, nie ma pod nimi.
   const drobne = pietro.odstep > 15 ? 7 : SKALE.length;
   // Plamy lasu i odcień łąki (najdrobniejsza skala 29 m) liczy rzadsza siatka co `co` oczek, między nimi interpolacja.
-  const co = Math.max(1, Math.floor(11 / pietro.odstep)), wezly = Math.ceil(oczek / co) + 1;
+  const co = Math.max(1, Math.floor(11 / pietro.odstep)), wezly = Math.ceil(oczek / co) + 1, NA_KROK = 5, krokiWezlow = Math.ceil(wezly / NA_KROK);
   const plamy = new Float64Array(wezly * wezly * 2), q0 = { x: 0, y: 0, z: 0 };
-  // Płat w trakcie siewu. Jeden krok to jeden rząd oczek, bo cały płat zabrałby kilka milisekund jednej klatki.
-  const tok = { nr: -1, i: -1, j: -1, indeks: 0, kolumny: 1, wezel: 0, y: 0, n: 0, lon: 0, lat: 0, cos: 0 };
-  // `dlugosc` nie zawija się na południku zerowym, więc płat zachowuje swoje miejsce także po jego przekroczeniu.
-  let brak = PLATY, sx = NaN, sy = 0, sz = 0, dlugosc = NaN;
+  let lonSrodka = 0, latSrodka = 0, cosLat = 1;
 
   const ziarno = (i, j, x, y) => (Math.imul(i * oczek + x, 73856093) ^ Math.imul(j * oczek + y, 19349663)) + 84275 + Math.round(pietro.zasieg);
   const wezel = (x, y, k) => {
@@ -131,41 +119,36 @@ export function oknoTrawy(p, pietro, zegar) {
     return (plamy[o] * (1 - fx) + plamy[o + 2] * fx) * (1 - fy) + (plamy[o + w] * (1 - fx) + plamy[o + w + 2] * fx) * fy;
   };
 
-  function zacznij(nr, i, j, kolumny) {
-    const q = stan[nr];
-    q.i = q.j = -1; q.n = 0;
-    tok.nr = nr; tok.i = i; tok.j = j; tok.kolumny = kolumny; tok.y = -1; tok.n = tok.wezel = 0;
-    tok.lon = TAU * (i + 0.5) / kolumny; tok.lat = Math.PI * ((j + 0.5) / pasy - 0.5); tok.cos = Math.cos(tok.lat);
-    if (!mozeBycZielono(p, tok.lon, tok.lat)) { tok.y = oczek + 1; return; }
-    probka(p, tok.lon, tok.lat, s);
+  function zacznij(q) {
+    lonSrodka = TAU * (q.i + 0.5) / q.kolumny; latSrodka = Math.PI * ((q.j + 0.5) / q.pasy - 0.5); cosLat = Math.cos(latSrodka);
+    if (!mozeBycZielono(p, lonSrodka, latSrodka)) return false;
+    probka(p, lonSrodka, latSrodka, s);
     const r0 = 1 + s.h / p.R;
     q.x = s.x * r0; q.y = s.y * r0; q.z = s.z * r0;
+    return true;
   }
 
-  function rzedyWezlow(i, j, kolumny) {
-    const kres = Math.min(wezly, tok.wezel + 5);
-    for (let y = tok.wezel; y < kres; y++) for (let x = 0; x < wezly; x++) {
-      const lon = TAU * (i + x * co / oczek) / kolumny, lat = Math.PI * ((j + y * co / oczek) / pasy - 0.5), o = 2 * (y * wezly + x), r = Math.cos(lat) * p.R;
+  function rzedyWezlow(q, od) {
+    for (let y = od; y < Math.min(wezly, od + NA_KROK); y++) for (let x = 0; x < wezly; x++) {
+      const lon = TAU * (q.i + x * co / oczek) / q.kolumny, lat = Math.PI * ((q.j + y * co / oczek) / q.pasy - 0.5), o = 2 * (y * wezly + x), r = Math.cos(lat) * p.R;
       q0.x = -Math.cos(lon) * r; q0.y = Math.sin(lat) * p.R; q0.z = Math.sin(lon) * r;
       plamy[o] = plamyLasu(p, q0);
       plamy[o + 1] = pole(p, q0, 7) * 0.6 + pole(p, q0, 8) * 0.4;
     }
-    tok.wezel = kres;
   }
 
-  function rzad(nr, i, j, kolumny) {
-    const q = stan[nr], a = korzenie.array, o0 = nr * LIMIT * KORZEN * 4, y = tok.y++;
+  function rzad(q, a, o0, y) {
     for (let x = -1; x <= oczek; x++) {
-      const id = ziarno(i, j, x, y), g = 3 * ((y + 1) * WSZYSTKIE + x + 1), px = x + 0.5 + 0.84 * (los(id) - 0.5), py = y + 0.5 + 0.84 * (los(id + 1) - 0.5);
-      const lon = TAU * (i + px / oczek) / kolumny, lat = Math.PI * ((j + py / oczek) / pasy - 0.5);
+      const id = ziarno(q.i, q.j, x, y), g = 3 * ((y + 1) * WSZYSTKIE + x + 1), px = x + 0.5 + 0.84 * (los(id) - 0.5), py = y + 0.5 + 0.84 * (los(id + 1) - 0.5);
+      const lon = TAU * (q.i + px / oczek) / q.kolumny, lat = Math.PI * ((q.j + py / oczek) / q.pasy - 0.5);
       probka(p, lon, lat, s);
       let h = s.h;
       for (let k = drobne; k < ileOktaw; k++) h -= s.oktawy[k];
-      siatka[g] = (lon - tok.lon) * tok.cos * p.R; siatka[g + 1] = (lat - tok.lat) * p.R; siatka[g + 2] = h;
+      siatka[g] = (lon - lonSrodka) * cosLat * p.R; siatka[g + 1] = (lat - latSrodka) * p.R; siatka[g + 2] = h;
       if (x < 0 || y < 0 || x === oczek || y === oczek) continue;
       const gestosc = gestoscLaki(p, s, wezel(px, py, 0));
       if (!gestosc || los(id + 2) >= gestosc) continue;
-      const r = 1 + s.h / p.R, o = o0 + tok.n++ * KORZEN * 4, susza = s.susza - s.oaza;
+      const r = 1 + s.h / p.R, o = o0 + q.n++ * KORZEN * 4, susza = s.susza - s.oaza;
       const siano = Math.min(0.89, 0.11 + 0.78 * wezel(px, py, 1) + susza * 0.65);
       a[o] = s.x * r - q.x; a[o + 1] = s.y * r - q.y; a[o + 2] = s.z * r - q.z;
       a[o + 3] = s.tundra > 0.15 ? -siano : siano;
@@ -177,90 +160,32 @@ export function oknoTrawy(p, pietro, zegar) {
     }
   }
 
-  function zakoncz(nr, i, j) {
-    const q = stan[nr], a = korzenie.array, o0 = nr * LIMIT * KORZEN * 4, W = 3 * WSZYSTKIE;
+  function zakoncz(q, a, o0) {
+    const W = 3 * WSZYSTKIE;
     let zostaje = 0;
-    for (let k = 0; k < tok.n; k++) {
+    for (let k = 0; k < q.n; k++) {
       const o = o0 + k * KORZEN * 4, g = a[o + 8];
       const ax = siatka[g + 3] - siatka[g - 3], ay = siatka[g + 4] - siatka[g - 2], ah = siatka[g + 5] - siatka[g - 1];
       const bx = siatka[g + W] - siatka[g - W], by = siatka[g + 1 + W] - siatka[g + 1 - W], bh = siatka[g + 2 + W] - siatka[g + 2 - W];
       const wyzn = ax * by - ay * bx, gE = (ah * by - bh * ay) / wyzn, gN = (ax * bh - bx * ah) / wyzn;
       // Na stromiźnie grunt pokazuje skałę.
-      if (los(ziarno(i, j, 0, 0) + 31 * k) < smooth(0.62, 1.05, Math.sqrt(gE * gE + gN * gN))) continue;
+      if (los(ziarno(q.i, q.j, 0, 0) + 31 * k) < smooth(0.62, 1.05, Math.sqrt(gE * gE + gN * gN))) continue;
       const c = o0 + zostaje++ * KORZEN * 4;
       if (c !== o) for (let m = 0; m < 12; m++) a[c + m] = a[o + m];
       a[c + 8] = gE; a[c + 9] = gN;
     }
-    q.i = i; q.j = j; q.n = zostaje;
-    tok.nr = -1;
-    // Osobny zakres na płat: wspólny objąłby też to, co leży w buforze między nimi. Nad łąką, ale poza zasięgiem rysunku,
-    // nikt nie wysyła bufora, więc płat zasiany drugi raz poprawia swój czekający zakres, zamiast dopisywać nowy.
-    if (!zostaje) return;
-    const czeka = korzenie.updateRanges.find(z => z.start === o0);
-    if (czeka) czeka.count = Math.max(czeka.count, zostaje * KORZEN * 4);
-    else korzenie.addUpdateRange(o0, zostaje * KORZEN * 4);
-    korzenie.needsUpdate = true;
+    q.n = zostaje;
   }
 
-  // Jeden krok siewu. Zwraca prawdę, gdy płat jest gotowy.
-  function siejKrok(nr, i, j, kolumny) {
-    if (tok.nr !== nr || tok.i !== i || tok.j !== j) zacznij(nr, i, j, kolumny);
-    else if (tok.wezel < wezly) rzedyWezlow(i, j, kolumny);
-    else rzad(nr, i, j, kolumny);
-    if (tok.y <= oczek) return false;
-    zakoncz(nr, i, j);
+  return oknoPlatow(p, { bok, bokOkna: BOK_OKNA, zasieg: pietro.zasieg, limit: oczek ** 2, rekord: KORZEN }, zegar, (q, a, o0, krok) => {
+    if (krok === 0) return !zacznij(q);
+    if (krok <= krokiWezlow) { rzedyWezlow(q, (krok - 1) * NA_KROK); return false; }
+    const y = krok - krokiWezlow - 2;
+    rzad(q, a, o0, y);
+    if (y < oczek) return false;
+    zakoncz(q, a, o0);
     return true;
-  }
-
-  /** Dosiewa płaty (od środka, w limicie czasu wspólnym dla roślin) i podaje ich położenie względem kamery. Zwraca: komplet. */
-  function ustaw(lon, lat, h, tu) {
-    if (h >= pietro.zasieg * 1.6 || tu.h > 5300 || tu[0] < -950) return null;
-    const ruch = (tu.x - sx) ** 2 + (tu.y - sy) ** 2 + (tu.z - sz) ** 2;
-    if (brak || !(ruch < bok * bok * 0.01)) {
-      const skok = !(ruch < bok * bok * 9), puste = h < pietro.zasieg && (skok || brak > PLATY / 4), py = (lat / Math.PI + 0.5) * pasy;
-      brak = 0; sx = tu.x; sy = tu.y; sz = tu.z;
-      dlugosc = skok || Number.isNaN(dlugosc) ? lon : dlugosc + ((lon - dlugosc) % TAU + 1.5 * TAU) % TAU - TAU / 2;
-      // Najpierw rozpoczęty płat, dopóki jest potrzebny. Inaczej w szybkim locie co klatkę zaczynałby się nowy i żaden by nie powstał.
-      if (tok.nr >= 0) {
-        const px = dlugosc / TAU * tok.kolumny, dx = Math.max(0, tok.indeks - px, px - tok.indeks - 1), dy = Math.max(0, tok.j - py, py - tok.j - 1);
-        if (Math.abs(tok.indeks - Math.floor(px)) <= 5 && Math.abs(tok.j - Math.floor(py)) <= 5 && dx * dx + dy * dy <= zasieg2) {
-          while (zegar.wolno(puste)) { zegar.plat(); if (siejKrok(tok.nr, tok.i, tok.j, tok.kolumny)) break; }
-        }
-      }
-      for (const { x, y } of kolejnosc) {
-        const j = Math.floor(py) + y;
-        if (j < 0 || j >= pasy) continue;
-        const kolumny = kolumnyPasa(j);
-        if (x < -Math.floor(kolumny / 2) || x >= Math.ceil(kolumny / 2)) continue;
-        const px = dlugosc / TAU * kolumny, indeks = Math.floor(px) + x;
-        const dx = Math.max(0, indeks - px, px - indeks - 1), dy = Math.max(0, j - py, py - j - 1);
-        const nr = (j % BOK_OKNA) * BOK_OKNA + ((indeks % BOK_OKNA) + BOK_OKNA) % BOK_OKNA, q = stan[nr];
-        const i = ((indeks % kolumny) + kolumny) % kolumny;
-        if (q.i === i && q.j === j) continue;
-        if (dx * dx + dy * dy > zasieg2) continue;
-        for (;;) {
-          if (!zegar.wolno(puste)) { brak++; break; }
-          zegar.plat();
-          const gotowy = siejKrok(nr, i, j, kolumny);
-          tok.indeks = indeks;
-          if (gotowy) break;
-        }
-      }
-    }
-    const a = platy.array;
-    okno.korzeni = 0;
-    for (let k = 0; k < PLATY; k++) {
-      const q = stan[k], o = 4 * k;
-      okno.korzeni += q.n;
-      a[o] = q.x - tu.x; a[o + 1] = q.y - tu.y; a[o + 2] = q.z - tu.z;
-      // Płat, z którego kamera odleciała, zostaje w pamięci, ale leży poza zasięgiem rysunku.
-      a[o + 3] = q.n;
-    }
-    platy.needsUpdate = true;
-    return !brak;
-  }
-  const okno = { korzenie, platy, LIMIT, ustaw, stan, korzeni: 0 };
-  return okno;
+  });
 }
 
 // ------------------------------------------------------------------------------------------------ źdźbła
@@ -324,7 +249,7 @@ export function nowaTrawa(p, u, tex, pogoda, korony, pomoc) {
     const rozkaz = new THREE.IndirectStorageBufferAttribute(new Uint32Array(siatki.flatMap(g => [g.index.count, 0, 0, 0, 0])), 1);
     const lista = new THREE.StorageBufferAttribute(new Float32Array(ILE * KEPA * 4), 4);
     siatki.forEach((g, i) => g.setIndirect(rozkaz, 20 * i));
-    const korzenie = storage(okno.korzenie, 'vec4', ILE * KORZEN).toReadOnly();
+    const korzenie = storage(okno.dane, 'vec4', ILE * KORZEN).toReadOnly();
     const platy = storage(okno.platy, 'vec4', PLATY).toReadOnly();
     const zapis = storage(lista, 'vec4', ILE * KEPA), licznik = storage(rozkaz, 'uint', 10).toAtomic();
 
@@ -467,7 +392,7 @@ export function nowaTrawa(p, u, tex, pogoda, korony, pomoc) {
       for (const q of pietra) {
         const gotowe = q.okno.ustaw(lon, lat, wys, s);
         // Zbocze obok bywa bliżej niż grunt pod okiem, dlatego o niższych piętrach decyduje kernel, z odległości.
-        const widac = gotowe !== null && q.okno.korzeni > 0 && wys < (q.pietro.znika?.[1] ?? Infinity);
+        const widac = gotowe !== null && q.okno.rekordow > 0 && wys < (q.pietro.znika?.[1] ?? Infinity);
         for (const m of q.meshe) m.visible = widac;
         if (gotowe === false) komplet = false;
         if (q === pietra[0] && gotowe !== false) this.gotowa = true;

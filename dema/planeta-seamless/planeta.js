@@ -11,9 +11,10 @@ import { cloudNoiseTexture } from '../../src/3d/planetGen/planetGenNoise3D.js';
 let wspolnySzum;
 export const szumChmur = () => wspolnySzum ??= cloudNoiseTexture();
 import { LAS, DALEKI_LAS, cienPokrycia, poszycie, rumosz, skalaRumoszu, zasiegRumoszu, zegarSiania } from './roslinnosc.js';
-import { POCZATEK_KORON, dalekieKorony, parametryLasu, ustawFazeLasu } from './dalekiLas.js';
+import { KOMORKA, POCZATEK_KORON, dalekieKorony, parametryLasu, ustawFazeLasu } from './dalekiLas.js';
 import { faktura } from './podloze.js';
 import { ostance } from './ostance.js';
+import { gestyLas, ODSTEP_PNI } from './gestyLas.js';
 import { barwaLaki, bujnosc, nowaTrawa, podmuch, strzepy, swiatloTrawy, wLesie, wPodmuchu } from './trawa.js';
 import { osady, pokryciePustyni, profilPustyni, profilStoliwa, progKanionu, zielenOazy } from './pustyniaTSL.js';
 import { profilPolarny, swiatloPolarne } from './polarneTSL.js';
@@ -1070,7 +1071,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     wezel: SKALE.map(wektor), wiatr: uniform(new THREE.Vector4()), lod: uniform(new THREE.Vector4()),
     fale: parametryFal(), czas: uniform(0), wys: oko('wysokość', () => uniform(1)), baza: oko('baza', () => uniform(0)), start: uniform(1), log: uniform(1), obloki: uniform(1),
     pogoda: uniform(new THREE.Vector4(0, 0, 0, 0)), powloka: uniform(new THREE.Vector4()), fazaChmur: uniform(new THREE.Vector4()),
-    oszczedne: uniform(0), rzadkie: uniform(0), relief: uniform(1), czasChmur: uniform(0), dalekiLas: parametryLasu(),
+    oszczedne: uniform(0), rzadkie: uniform(0), relief: uniform(1), czasChmur: uniform(0), dalekiLas: parametryLasu(!!opcje.gestyLas),
     sianie: zegarSiania() };
   u.niebo = p.profil?.niebo;
   // Wyższa warstwa chmur (`profil.chmuryGlobu.unos`): moduły chmur dostają niższe oko nad większą kulą, a same się nie zmieniają.
@@ -1156,7 +1157,28 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     okno.mesh.visible = false;
     return true;
   } } : okno;
-  const oknaRoslin = [drzewa, zagajniki, lakaNowa && { ustaw(lon, lat, wys, s) {
+  // Tak samo dwa lasy. Mapy cienia koron i las w pikselu gruntu są wspólne, więc przechodzą z rąk do rąk (`zmienLas`).
+  const lasNowy = opcje.gestyLas && buki ? gestyLas(p, u, opcje.gestyLas, buki.tekstury.kora, pogoda, korony, grupy, { odstepSiatki, wagaSiatki, atmosfera, cel: opcje.cel }) : null;
+  const rzadzi = () => !!lasNowy?.wlaczona.value && lasNowy.gotowa;
+  const dawny = okno => okno && lasNowy ? { ustaw(lon, lat, wys, s) {
+    if (!rzadzi()) return okno.ustaw(lon, lat, wys, s);
+    okno.mesh.visible = false;
+    for (const m of okno.modele) m.visible = false;
+    return true;
+  } } : okno;
+  let bylNowy = false;
+  function zmienLas() {
+    const nowy = rzadzi();
+    if (nowy === bylNowy) return;
+    bylNowy = nowy;
+    u.dalekiLas.ustawOdstep(nowy ? ODSTEP_PNI : KOMORKA);
+    if (!nowy) { korony.przywroc(); grupy.przywroc(); }
+  }
+  const oknaRoslin = [dawny(drzewa), dawny(zagajniki), lasNowy && { ustaw(lon, lat, wys, s) {
+    if (lasNowy.wlaczona.value) return lasNowy.ustaw(lon, lat, wys, s);
+    lasNowy.ukryj();
+    return true;
+  } }, lakaNowa && { ustaw(lon, lat, wys, s) {
     if (lakaNowa.wlaczona.value) return lakaNowa.ustaw(lon, lat, wys, s);
     lakaNowa.ukryj();
     return true;
@@ -1181,6 +1203,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   scena.add(...pustynia.obiekty, krzewinki.mesh);
   if (lakaNowa) scena.add(...lakaNowa.obiekty);
   if (drzewa) scena.add(...drzewa.modele);
+  if (lasNowy) scena.add(...lasNowy.obiekty);
 
   function ustaw(lon, lat, wys, s, sun, czas, chmury, typ = 0, czasChmur = czas) {
     ustawPolozenie(p, u, lon, lat, s, sun);
@@ -1219,8 +1242,11 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     // Czas jest wspólny, więc gdy go zabrakło, w następnej klatce zaczyna kolejne okno.
     if (!s.roslinnoscGotowa) pierwszeOkno = (pierwszeOkno + 1) % oknaRoslin.length;
     podstawa.aktywne.value = odlamy.mesh.visible ? 1 : 0;
-    korony.aktywne.value = drzewa?.mesh.visible ? 1 : 0;
-    grupy.aktywne.value = zagajniki?.mesh.visible ? 1 : 0;
+    if (lasNowy) zmienLas();
+    if (!bylNowy) {
+      korony.aktywne.value = drzewa?.mesh.visible ? 1 : 0;
+      grupy.aktywne.value = zagajniki?.mesh.visible ? 1 : 0;
+    }
   }
   function jakoscChmur(oszczedne) { u.oszczedne.value = Number(oszczedne); }
   function iloscKlebow(rzadkie) { u.rzadkie.value = Number(rzadkie); }
@@ -1231,6 +1257,6 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     tex.zwolnij();
     for (const t of zWypieku) { t.dispose(); t.needsUpdate = true; }
   }
-  return { scena, ustaw, wczytaj: tex.wczytaj, zwolnij, tekstury: tex.zPola, uniformy: u, pogoda, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow: tex.fronty.wypiek, trawaNowa: lakaNowa,
+  return { scena, ustaw, wczytaj: tex.wczytaj, zwolnij, tekstury: tex.zPola, uniformy: u, pogoda, jakoscChmur, iloscKlebow, rzezbaOrbity, wypiekFrontow: tex.fronty.wypiek, trawaNowa: lakaNowa, lasNowy,
     promienie: tex.swiatlo, sdf: tex.sdf, przelot: tex.przelot, chmuryLotu: tex.chmuryLotu };
 }

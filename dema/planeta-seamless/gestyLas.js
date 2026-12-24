@@ -1,0 +1,495 @@
+// Gęsty las Planety 21: prawdziwe drzewa do ok. 1,6 km, dalej obrazki do 6,9 km, za nimi las w pikselu gruntu (`dalekiLas.js`).
+//
+// Drzewo to grupy po co najwyżej 64 kartki albo 128 trójkątów kory (`src/3d/odsiew/poziomy.js`, zestaw `assets/las/` ze
+// `scripts/las-grupy.mjs`). Co klatkę kernel wybiera drzewa z kadru, stawia je na gruncie takim, jak go rysuje siatka z tej
+// odległości, i dla każdego bierze grupy, których błąd mieści się w pikselu. Rysunek jest pośredni.
+//
+// Kartki zmieniają wielkość płynnie między poziomami, więc w chwili przełączenia grupy obraz jest ten sam. Na końcu zasięgu
+// drzewo przenika w swój obrazek przez pokrycie próbek MSAA.
+//
+// ZAGAJNIK (oczko 63 m) jest wspólny dla drzew i obrazków: ten sam wzór pni, to samo ziarno, ta sama gęstość z płata lasu.
+import * as THREE from 'three/webgpu';
+import {
+  Break, Discard, Fn, If, Loop, abs, atan, atomicAdd, atomicMin, atomicStore, clamp, cos, cross, dot, exp, float, floor, fract, fwidth, instanceIndex, int,
+  length, max, min, mix, normalize, select, sin, smoothstep, step, storage, texture, uint, uniform, uniformArray, uvec2, varyingProperty,
+  vec2, vec3, vec4, vertexIndex
+} from 'three/tsl';
+import { KARTKI, TROJKATY } from '../../src/3d/odsiew/poziomy.js';
+import { oknoPlatow } from './oknoPlatow.js';
+import { barwaProfilu, zabarw } from './profil.js';
+import { mozeBycZielono, probka, smooth, SKALE, TAU } from './pole.js';
+import { DALEKI_LAS, los, zwarcie } from './roslinnosc.js';
+
+// Oczek zagajników w boku grubego płatu i sam płat, jak w dzisiejszym lesie: ta sama siatka na planecie.
+const OCZEK = 13, PLAT = 920 * 4 / 4.48, OCZKO = PLAT / OCZEK;
+/** Pni w pełnym zagajniku (dziś 16) i ile różnych wzorów rozstawienia. */
+export const PNI = 42, WZOROW = 16;
+/** Średni odstęp pni w pełnym lesie [m], dla lasu w pikselu gruntu. */
+export const ODSTEP_PNI = OCZKO / Math.sqrt(PNI);
+/** Drzewa 3D: okno siewu [m] i odległość, w której drzewo zamienia się w obrazek (każde w innym miejscu tego pasa). */
+export const ZASIEG_DRZEW = 1840, ZAMIANA = [1240, 1620];
+const PRZENIKANIE = 0.07;
+// Cztery skale rzeźby, które siatka gruntu gubi w zasięgu drzew.
+const OKTAWY = [5, 6, 7, 8];
+// Mało zapełnione grupy (dalekie drzewa) idą osobnym, krótszym rysunkiem.
+const MALO_KARTEK = 28, MALO_KORY = 44;
+const MAX_DRZEW = 65536, MAX_GRUP = 262144;
+
+const odw = x => float(1).sub(x);
+const zm = (typ, wartosc) => { const z = typ(0).toVar(); z.assign(wartosc); return z; };
+
+// ------------------------------------------------------------------------------------------------ zestaw
+
+export async function wczytajGestyLas(baza = '/assets/las') {
+  const wez = async plik => { const o = await fetch(`${baza}/${plik}`); if (!o.ok) throw new Error(`brak ${baza}/${plik} (HTTP ${o.status})`); return o; };
+  const [opis, bin] = await Promise.all([wez('buk.json').then(o => o.json()), wez('buk.bin').then(o => o.arrayBuffer())]);
+  const tl = new THREE.TextureLoader(), tekstury = {};
+  await Promise.all([['liscie', 'liscie.png', 1], ['obrazki', 'obrazki.png', 1], ['obrazkiN', 'obrazki-n.png', 0]].map(async ([n, plik, srgb]) => {
+    const t = tekstury[n] = await tl.loadAsync(`${baza}/${plik}`);
+    t.flipY = false; t.anisotropy = 4; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.needsUpdate = true;
+  }));
+  return rozpakujGestyLas(opis, bin, tekstury);
+}
+
+export function rozpakujGestyLas(opis, bin, tekstury) {
+  const wytnij = (n, T) => new T(bin, ...opis.bufory[n]);
+  return { opis, tekstury, grupy: wytnij('grupy', Float32Array), kartki: wytnij('kartki', Float32Array), kora: wytnij('kora', Float32Array), indeks: wytnij('indeks', Uint32Array) };
+}
+
+// ------------------------------------------------------------------------------------------------ siew
+
+/**
+ * Wzory zagajników: [dx, dy (m), przesunięcie ziarna, —] dla każdego pnia. Pnie stoją w całym oczku, więc sąsiednie pełne
+ * zagajniki stykają się bez przerwy. Kolejność jest losowa: rzadszy zagajnik to po prostu krótszy początek listy.
+ */
+export function wzoryZagajnikow() {
+  const w = new Float32Array(WZOROW * PNI * 4), KOL = 6, RZ = PNI / KOL;
+  for (let n = 0; n < WZOROW; n++) {
+    const kolej = Array.from({ length: PNI }, (_, k) => k).sort((a, b) => los(n * 977 + a * 13 + 5) - los(n * 977 + b * 13 + 5));
+    kolej.forEach((k, t) => {
+      const o = 4 * (n * PNI + t), s = n * 4099 + k * 31;
+      w[o] = ((k % KOL + 0.5 + 0.72 * (los(s) - 0.5)) / KOL - 0.5) * OCZKO;
+      w[o + 1] = ((Math.floor(k / KOL) + 0.5 + 0.72 * (los(s + 1) - 0.5)) / RZ - 0.5) * OCZKO;
+      w[o + 2] = los(s + 2);
+    });
+  }
+  return w;
+}
+
+/**
+ * Zagajnik w oczku (gx, gy) grubego płatu: { pni, ziarno, wzor }. Warunki wzrostu jak `las` w `zasiej` dzisiejszego lasu, ale gęstość
+ * jest płynna: w środku płatu lasu korony się stykają, na skraju drzewa rzedną. Na łące stoją pojedyncze kępy drzew.
+ */
+export function zagajnik(p, ix, iy, kolumny, pasy, gx, gy, s, out) {
+  const id = (Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663)) + 11 * (gx + gy * OCZEK);
+  out.lon = TAU * (ix + (gx + 0.5) / OCZEK) / kolumny;
+  out.lat = Math.PI * ((iy + (gy + 0.5) / OCZEK) / pasy - 0.5);
+  out.pni = 0; out.ziarno = los(id + 3); out.wzor = Math.floor(los(id + 7) * WZOROW);
+  probka(p, out.lon, out.lat, s);
+  if (s.teren < 9 || s.brt < 0.0016 || s.lodowiec > 0.27 || s.snieg > 0.82) return out;
+  const cieplo = s[1] - (s.h - s[0] + Math.max(0, s[0] - 1250) * (0.35 / 1.35)) * 0.00016;
+  const klimat = smooth(0.34, 0.48, cieplo) * smooth(0.17, 0.42, Math.max(s[2], s.oaza * 0.65)) * (1 - smooth(0.1, 0.46, s.susza - s.oaza)) * (1 - s.tundra);
+  if (klimat <= 0) return out;
+  const las = Math.max(zwarcie(p, s), s.oaza * 0.63);
+  let gestosc = klimat * las;
+  if (los(id + 2) < 0.014 * klimat) gestosc = Math.max(gestosc, 0.2 + 0.4 * los(id + 5));
+  out.pni = Math.round(gestosc * PNI);
+  return out;
+}
+
+/** Okno pni z własną wysokością każdego. Rekord: [x, y, z, ziarno drzewa], [cztery oktawy rzeźby]. Jeden krok to jeden zagajnik. */
+export function oknoDrzew(p, wzory, zegar) {
+  const CZESC = 2, s = { oktawy: new Float64Array(SKALE.length), ileOktaw: 11 }, z = {}, bokCzesci = Math.ceil(OCZEK / CZESC);
+  return oknoPlatow(p, { bok: PLAT / CZESC, bokOkna: 11, zasieg: ZASIEG_DRZEW, limit: bokCzesci ** 2 * PNI, rekord: 2, wielokrotnosc: CZESC }, zegar, (q, a, o0, krok) => {
+    const x0 = Math.floor(q.i % CZESC * OCZEK / CZESC), x1 = Math.floor((q.i % CZESC + 1) * OCZEK / CZESC);
+    const y0 = Math.floor(q.j % CZESC * OCZEK / CZESC), y1 = Math.floor((q.j % CZESC + 1) * OCZEK / CZESC), szer = x1 - x0;
+    if (krok === 0) {
+      const lon = TAU * (q.i + 0.5) / q.kolumny, lat = Math.PI * ((q.j + 0.5) / q.pasy - 0.5);
+      if (!mozeBycZielono(p, lon, lat)) return true;
+      probka(p, lon, lat, s);
+      const r = 1 + s.h / p.R;
+      q.x = s.x * r; q.y = s.y * r; q.z = s.z * r;
+      return false;
+    }
+    const k = krok - 1, kolumny = q.kolumny / CZESC, pasy = q.pasy / CZESC;
+    zagajnik(p, Math.floor(q.i / CZESC), Math.floor(q.j / CZESC), kolumny, pasy, x0 + k % szer, y0 + Math.floor(k / szer), s, z);
+    const cosLat = Math.cos(z.lat);
+    for (let t = 0; t < z.pni; t++) {
+      const w = 4 * (z.wzor * PNI + t);
+      probka(p, z.lon + wzory[w] / (p.R * cosLat), z.lat + wzory[w + 1] / p.R, s);
+      if (s.teren < 6 || s.brt < 0.001 || s.snieg > 0.71 || s.lodowiec > 0.27) continue;
+      const r = 1 + s.h / p.R, o = o0 + q.n++ * 8;
+      a[o] = s.x * r - q.x; a[o + 1] = s.y * r - q.y; a[o + 2] = s.z * r - q.z; a[o + 3] = (z.ziarno + wzory[w + 2]) % 1;
+      let reszta = 0;
+      for (let n = OKTAWY[3] + 1; n < s.ileOktaw; n++) reszta += s.oktawy[n];
+      for (let n = 0; n < 4; n++) a[o + 4 + n] = s.oktawy[OKTAWY[n]] + (n === 3 ? reszta : 0);
+    }
+    return k + 1 >= szer * (y1 - y0);
+  });
+}
+
+/** Okno zagajników dla obrazków. Rekord: [x, y, z, ziarno], [nachylenie E, N, pni, wzór]. Jeden krok to rząd oczek. */
+export function oknoZagajnikow(p, zegar) {
+  const s = {}, z = {}, W = OCZEK + 2, siatka = new Float64Array(W * W * 3);
+  return oknoPlatow(p, { bok: PLAT, bokOkna: 19, zasieg: DALEKI_LAS, limit: OCZEK ** 2, rekord: 2, siejOd: 1.3 }, zegar, (q, a, o0, krok) => {
+    const lonS = TAU * (q.i + 0.5) / q.kolumny, latS = Math.PI * ((q.j + 0.5) / q.pasy - 0.5), cosLat = Math.cos(latS);
+    if (krok === 0) {
+      if (!mozeBycZielono(p, lonS, latS)) return true;
+      probka(p, lonS, latS, s);
+      const r = 1 + s.h / p.R;
+      q.x = s.x * r; q.y = s.y * r; q.z = s.z * r;
+      return false;
+    }
+    const y = krok - 2;
+    for (let x = -1; x <= OCZEK; x++) {
+      const g = 3 * ((y + 1) * W + x + 1);
+      zagajnik(p, q.i, q.j, q.kolumny, q.pasy, x, y, s, z);
+      siatka[g] = (z.lon - lonS) * cosLat * p.R; siatka[g + 1] = (z.lat - latS) * p.R; siatka[g + 2] = s.h;
+      if (x < 0 || y < 0 || x === OCZEK || y === OCZEK || !z.pni) continue;
+      const r = 1 + s.h / p.R, o = o0 + q.n++ * 8;
+      a[o] = s.x * r - q.x; a[o + 1] = s.y * r - q.y; a[o + 2] = s.z * r - q.z; a[o + 3] = z.ziarno;
+      a[o + 4] = g; a[o + 6] = z.pni; a[o + 7] = z.wzor;
+    }
+    if (y < OCZEK) return false;
+    for (let k = 0; k < q.n; k++) {
+      const o = o0 + k * 8, g = a[o + 4];
+      a[o + 4] = (siatka[g + 5] - siatka[g - 1]) / (siatka[g + 3] - siatka[g - 3]);
+      a[o + 5] = (siatka[g + 2 + 3 * W] - siatka[g + 2 - 3 * W]) / (siatka[g + 1 + 3 * W] - siatka[g + 1 - 3 * W]);
+    }
+    return true;
+  });
+}
+
+// ------------------------------------------------------------------------------------------------ wspólny wygląd
+
+// Z ziarna drzewa: skala, odcień, obrót, odległość zamiany w obrazek. Te same wzory w drzewie i w obrazku.
+const skalaDrzewa = typ => typ.mul(0.62).add(0.78);
+const odcienDrzewa = typ => mix(vec3(0.24, 0.37, 0.55), vec3(0.66, 0.63, 0.47), fract(typ.mul(71.93)));
+const katDrzewa = typ => typ.mul(135.7);
+const zamiana = typ => fract(typ.mul(17.37)).mul(ZAMIANA[1] - ZAMIANA[0]).add(ZAMIANA[0]);
+// Najpierw wchodzi obrazek, potem schodzi drzewo. Dwa półprzezroczyste naraz zajmowałyby te same próbki MSAA i zostawiały dziury.
+const udzial3D = (typ, d) => { const g = zamiana(typ); return odw(smoothstep(g, g.mul(1 + PRZENIKANIE), d)); };
+const udzialObrazka = (typ, d) => { const g = zamiana(typ); return smoothstep(g.mul(1 - PRZENIKANIE), g, d); };
+
+/** Światło liścia o normalnej `n`. AGENT: kolejne źródło światła (wybuchy, strzały) dochodzi tutaj, dla drzew i obrazków naraz. */
+function swiatloLisci(p, u, n, slonce) {
+  const mu = dot(n, u.sun), dzien = smoothstep(-0.14, 0.18, u.sun.z).mul(0.95).add(0.05);
+  const strona = max(0, mu.mul(0.85).add(0.15)).add(max(0, mu.negate()).mul(0.2));
+  return barwaProfilu(p.profil?.promien?.[0], [1.17, 0.99, 0.77]).mul(slonce).mul(strona)
+    .add(barwaProfilu(p.profil?.rosliny?.otoczenie, [0.191, 0.242, 0.319]).mul(n.z.mul(0.18).add(0.9))).mul(dzien);
+}
+function mgla(p, u, pomoc, ray, dystans) {
+  const gestosc = mix(1 / (20500 * (p.profil?.przejrzystosc ?? 1)), 1 / 155000, smoothstep(0, 9300, u.wys)).mul(mix(0.24, 1, smoothstep(0.31, 0.99, length(ray.xy))));
+  return vec4(pomoc.atmosfera(ray, u).mul(barwaProfilu(p.profil?.mgla, [0.62, 0.76, 0.96])), odw(exp(dystans.negate().mul(gestosc))).mul(0.86));
+}
+// Pokrycie próbek MSAA z alfy: krawędź liścia ma szerokość piksela niezależnie od zbliżenia. Bez MSAA zostaje zwykłe wycięcie.
+function krawedz(alfa, prog, udzial, bezMsaa) {
+  const ostra = clamp(alfa.sub(prog).div(max(fwidth(alfa), 0.004)).add(0.5), 0, 1).mul(udzial).toVar();
+  Discard(ostra.lessThan(mix(0.06, 0.5, bezMsaa)));
+  return ostra;
+}
+
+function geometriaBez(wierzcholkow, indeks = null) {
+  const g = new THREE.InstancedBufferGeometry();
+  // Materiał bierze wszystko z buforów po numerze wierzchołka. `position` jest tu dla three (liczba wierzchołków).
+  g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(wierzcholkow * 3), 3));
+  if (indeks) g.setIndex(indeks);
+  g.instanceCount = 1;
+  return g;
+}
+const kwady = (ile, od = 0) => Array.from({ length: ile }, (_, k) => { const n = od + 4 * k; return [n, n + 1, n + 2, n, n + 2, n + 3]; }).flat();
+
+/**
+ * Gęsty las sceny. `zestaw` z `wczytajGestyLas`, `pomoc` = { odstepSiatki, wagaSiatki, atmosfera, cel }, gdzie `cel()` to cel
+ * sceny (wysokość i próbki MSAA), `kora` — tekstura kory, `korony` i `grupy` — mapy cienia (`cienPokrycia`), wspólne z dzisiejszym lasem.
+ */
+export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
+  const { opis, tekstury } = zestaw, wzory = wzoryZagajnikow(), okno = oknoDrzew(p, wzory, u.sianie), daleko = oknoZagajnikow(p, u.sianie);
+  const wlaczona = uniform(0), pxNaM = uniform(1500), prog = uniform(1), bezMsaa = uniform(0);
+  const plany = uniformArray(Array.from({ length: 6 }, () => new THREE.Vector4()), 'vec4');
+  const macierz = new THREE.Matrix4(), kadr = new THREE.Frustum(), rozmiar = new THREE.Vector2();
+  const buf = (tab, n) => new THREE.StorageBufferAttribute(tab, n);
+  const ILE = okno.PLATY * okno.LIMIT, ILE_Z = daleko.PLATY * daleko.LIMIT;
+  const bGrup = buf(zestaw.grupy, 4), bKartki = buf(zestaw.kartki, 4), bKora = buf(zestaw.kora, 4), bIndeks = buf(zestaw.indeks, 1), bWzory = buf(wzory, 4);
+  const bDrzewa = buf(new Float32Array(MAX_DRZEW * 16), 4), bGrLisci = buf(new Uint32Array(MAX_GRUP * 2), 2), bGrKory = buf(new Uint32Array(MAX_GRUP), 2);
+  const bZagajniki = buf(new Float32Array(ILE_Z * 8), 4);
+  const czyt = (b, typ) => storage(b, typ, b.count).toReadOnly(), zap = (b, typ) => storage(b, typ, b.count);
+
+  // Wszystkie rozkazy w jednym buforze (kernel ma limit buforów): liście pełne i małe (z indeksem), kora pełna i mała (bez), obrazki, licznik drzew.
+  const rozkaz = new THREE.IndirectStorageBufferAttribute(new Uint32Array([
+    KARTKI * 6, 0, 0, 0, 0, MALO_KARTEK * 6, 0, KARTKI * 6, 0, 0, TROJKATY * 3, 0, 0, 0, MALO_KORY * 3, 0, TROJKATY * 3, 0, PNI * 6, 0, 0, 0, 0, 0]), 1);
+  const LISCI = 1, LISCI_MALO = 6, KORY = 11, KORY_MALO = 15, OBRAZKOW = 19, DRZEW = 23;
+  const liczby = storage(rozkaz, 'uint', 24).toAtomic(), licznik = i => liczby.element(uint(i));
+  const zeruj = Fn(() => { for (const i of [LISCI, LISCI_MALO, KORY, KORY_MALO, OBRAZKOW, DRZEW]) atomicStore(licznik(i), uint(0)); })().compute(1, [1]);
+  zeruj.name = 'las: zerowanie';
+  // Licznik rośnie też wtedy, gdy na liście brakuje miejsca. Rysunek nie może czytać poza nią.
+  const przytnij = Fn(() => {
+    for (const i of [LISCI, LISCI_MALO]) atomicMin(licznik(i), uint(MAX_GRUP / 2));
+    for (const i of [KORY, KORY_MALO]) atomicMin(licznik(i), uint(MAX_GRUP / 4));
+  })().compute(1, [1]);
+  przytnij.name = 'las: granice list';
+
+  const wKadrze = (lok, r) => { const w = zm(float, 1); for (let i = 0; i < 6; i++) w.mulAssign(step(r.negate(), dot(plany.element(i).xyz, lok).add(plany.element(i).w))); return w; };
+  const zakresy = uniformArray(opis.odmiany.map(o => new THREE.Vector2(...o.grupy)), 'vec2');
+  const nrOdmiany = typ => int(floor(typ.mul(opis.odmiany.length)));
+
+  // ---------------------------------------------------------------- wybór drzew i grup
+  const dopisz = (nr, lista, od, miejsc, wpis) => {
+    const m = zm(uint, atomicAdd(licznik(nr), uint(1)));
+    If(m.lessThan(uint(miejsc)), () => { lista.element(m.add(uint(od))).assign(wpis); });
+  };
+  const wybierz = Fn(() => {
+    const korzenie = czyt(okno.dane, 'vec4'), platy = czyt(okno.platy, 'vec4'), grupy = czyt(bGrup, 'vec4');
+    const drzewa = zap(bDrzewa, 'vec4'), grLisci = zap(bGrLisci, 'uvec2'), grKory = zap(bGrKory, 'uvec2');
+    const plat = zm(vec4, platy.element(instanceIndex.div(uint(okno.LIMIT))));
+    If(float(instanceIndex.mod(uint(okno.LIMIT))).lessThan(plat.w), () => {
+      const a = zm(vec4, korzenie.element(instanceIndex.mul(uint(2)))), typ = a.w, skala = zm(float, skalaDrzewa(typ));
+      const swiat = zm(vec3, a.xyz.add(plat.xyz)), lok = zm(vec3, vec3(dot(swiat, u.E), dot(swiat, u.N), dot(swiat, u.Z).sub(u.baza)));
+      const srodek = zm(vec3, lok.add(vec3(0, 0, skala.mul(7.8)))), oko = vec3(0, 0, u.wys), d = zm(float, length(srodek.sub(oko)));
+      const udzial = zm(float, udzial3D(typ, d));
+      If(udzial.greaterThan(0).and(wKadrze(srodek, skala.mul(9.4)).greaterThan(0)), () => {
+        const nr = zm(uint, atomicAdd(licznik(DRZEW), uint(1)));
+        If(nr.lessThan(uint(MAX_DRZEW)), () => {
+          const b = zm(vec4, korzenie.element(instanceIndex.mul(uint(2)).add(uint(1)))), odstep = zm(float, pomoc.odstepSiatki(length(lok.xy), u));
+          for (const [k, os] of ['x', 'y', 'z', 'w'].entries()) lok.z.subAssign(b[os].mul(odw(pomoc.wagaSiatki(SKALE[OKTAWY[k]], odstep))));
+          if (u.ladowisko?.rosliny) u.ladowisko.rosliny(lok);
+          const ray = zm(vec3, srodek.sub(oko).div(max(d, 0.01))), t = zm(float, prog.mul(d).div(pxNaM.mul(skala)));
+          const slonce = zm(float, pogoda.cien(srodek).mul(smoothstep(-0.08, 0.35, u.sun.z)).mul(1.28));
+          const o = nr.mul(uint(4));
+          drzewa.element(o).assign(vec4(lok, skala));
+          drzewa.element(o.add(uint(1))).assign(vec4(typ, t, udzial, slonce));
+          drzewa.element(o.add(uint(2))).assign(mgla(p, u, pomoc, ray, d));
+          const zakres = zm(vec2, zakresy.element(nrOdmiany(typ))), kat = katDrzewa(typ), cs = zm(vec2, vec2(cos(kat), sin(kat))), blisko = zm(float, step(d, 190));
+          Loop({ start: uint(0), end: uint(zakres.y), type: 'uint', condition: '<' }, ({ i }) => {
+            const g = zm(uint, uint(zakres.x).add(i)), g2 = zm(vec4, grupy.element(g.mul(uint(3)).add(uint(2))));
+            // Lista maleje po progu rodzica, więc dalej nie ma już nic do rysowania.
+            If(g2.y.lessThanEqual(t), () => { Break(); });
+            If(g2.x.lessThanEqual(t), () => {
+              const widac = float(1).toVar();
+              // Tylko bliskie drzewo jest większe od kadru albo wystaje poza niego dużą częścią.
+              If(blisko.greaterThan(0), () => {
+                const k = zm(vec4, grupy.element(g.mul(uint(3)))), s = vec3(cs.x.mul(k.x).sub(cs.y.mul(k.y)), cs.y.mul(k.x).add(cs.x.mul(k.y)), k.z);
+                widac.assign(wKadrze(lok.add(s.mul(skala)), k.w.mul(skala).add(0.5)));
+              });
+              If(widac.greaterThan(0), () => {
+                const g1 = zm(vec4, grupy.element(g.mul(uint(3)).add(uint(1)))), wpis = uvec2(nr, g);
+                If(g1.z.greaterThan(0.5), () => {
+                  If(g1.y.greaterThan(MALO_KARTEK), () => dopisz(LISCI, grLisci, 0, MAX_GRUP / 2, wpis)).Else(() => dopisz(LISCI_MALO, grLisci, MAX_GRUP / 2, MAX_GRUP / 2, wpis));
+                }).Else(() => {
+                  If(g1.y.greaterThan(MALO_KORY), () => dopisz(KORY, grKory, 0, MAX_GRUP / 4, wpis)).Else(() => dopisz(KORY_MALO, grKory, MAX_GRUP / 4, MAX_GRUP / 4, wpis));
+                });
+              });
+            });
+          });
+        });
+      });
+    });
+  })().compute(ILE);
+  wybierz.name = 'las: drzewa i grupy';
+
+  const wybierzDalekie = Fn(() => {
+    const dane = czyt(daleko.dane, 'vec4'), platy = czyt(daleko.platy, 'vec4'), lista = zap(bZagajniki, 'vec4');
+    const plat = zm(vec4, platy.element(instanceIndex.div(uint(daleko.LIMIT))));
+    If(float(instanceIndex.mod(uint(daleko.LIMIT))).lessThan(plat.w), () => {
+      const a = zm(vec4, dane.element(instanceIndex.mul(uint(2)))), b = zm(vec4, dane.element(instanceIndex.mul(uint(2)).add(uint(1))));
+      const swiat = zm(vec3, a.xyz.add(plat.xyz)), lok = zm(vec3, vec3(dot(swiat, u.E), dot(swiat, u.N), dot(swiat, u.Z).sub(u.baza))), d = zm(float, length(lok.sub(vec3(0, 0, u.wys))));
+      If(d.greaterThan(ZAMIANA[0] * (1 - PRZENIKANIE) - 60).and(d.lessThan(DALEKI_LAS + 60)).and(wKadrze(lok, float(62)).greaterThan(0)), () => {
+        if (u.ladowisko?.rosliny) u.ladowisko.rosliny(lok);
+        const n = zm(uint, atomicAdd(licznik(OBRAZKOW), uint(1))).mul(uint(2)), slonce = pogoda.cien(lok).mul(smoothstep(-0.08, 0.35, u.sun.z)).mul(1.28);
+        lista.element(n).assign(vec4(lok, a.w));
+        // Pni 0…42 i wzór 0…15 w jednej liczbie, obok światło.
+        lista.element(n.add(uint(1))).assign(vec4(b.xy, b.z.add(b.w.mul(64)), slonce));
+      });
+    });
+  })().compute(ILE_Z);
+  wybierzDalekie.name = 'las: zagajniki';
+
+  // ---------------------------------------------------------------- materiały
+  const nowy = (nazwa, pokrycie) => {
+    const m = new THREE.MeshBasicNodeMaterial({ toneMapped: false, side: THREE.DoubleSide });
+    m.name = 'Planeta 21 — gęsty las, ' + nazwa; m.alphaToCoverage = pokrycie;
+    return m;
+  };
+  const wiatr = (z, waga, faza, typ) => vec2(1, 0.33).mul(sin(typ.mul(135.7).add(u.czas.mul(1.1))).mul(0.14).add(0.08).mul(z.mul(0.071)).add(sin(faza.mul(TAU).add(u.czas.mul(3))).mul(waga).mul(0.055)));
+
+  const liscie = nowy('liście', true), vGdzie = varyingProperty('vec3', 'vLisc'), vBarwa = varyingProperty('vec3', 'vBarwaLiscia'), vMgla = varyingProperty('vec4', 'vMglaLiscia'), vUv = varyingProperty('vec3', 'vUvLiscia');
+  liscie.positionNode = Fn(() => {
+    const wpisy = czyt(bGrLisci, 'uvec2'), grupy = czyt(bGrup, 'vec4'), kartki = czyt(bKartki, 'vec4'), drzewa = czyt(bDrzewa, 'vec4');
+    const mala = vertexIndex.greaterThanEqual(uint(KARTKI * 4)), nr = zm(uint, vertexIndex.sub(select(mala, uint(KARTKI * 4), uint(0)))), karta = zm(uint, nr.div(uint(4))), rog = zm(uint, nr.mod(uint(4)));
+    const wpis = uvec2(0).toVar(); wpis.assign(wpisy.element(instanceIndex.add(select(mala, uint(MAX_GRUP / 2), uint(0)))));
+    const g1 = zm(vec4, grupy.element(wpis.y.mul(uint(3)).add(uint(1)))), g2 = zm(vec4, grupy.element(wpis.y.mul(uint(3)).add(uint(2)))), o = zm(uint, wpis.x.mul(uint(4)));
+    const D0 = zm(vec4, drzewa.element(o)), D1 = zm(vec4, drzewa.element(o.add(uint(1)))), pos = zm(vec3, D0.xyz);
+    vMgla.assign(drzewa.element(o.add(uint(2)))); vBarwa.assign(vec3(0)); vUv.assign(vec3(0));
+    If(float(karta).lessThan(g1.y), () => {
+      const k = zm(uint, uint(g1.x).add(karta)).mul(uint(4));
+      const k0 = zm(vec4, kartki.element(k)), k1 = zm(vec4, kartki.element(k.add(uint(1)))), k2 = zm(vec4, kartki.element(k.add(uint(2)))), k3 = zm(vec4, kartki.element(k.add(uint(3))));
+      const cx = zm(float, select(rog.equal(uint(1)).or(rog.equal(uint(2))), float(1), float(-1))), cy = zm(float, select(rog.greaterThanEqual(uint(2)), float(1), float(-1)));
+      // Między progiem własnym a progiem rodzica zostające kartki rosną, a znikające maleją. Na progu obie grupy są identyczne.
+      const x = zm(float, clamp(D1.y.sub(g2.x).div(max(g2.y.sub(g2.x), 1e-4)), 0, 1)), h = abs(k0.w).mul(select(k0.w.lessThan(0), odw(x), mix(1, g1.w, x)));
+      const w = zm(vec3, k1.xyz.mul(cx).add(k2.xyz.mul(cy))), lokalnie = zm(vec3, k0.xyz.add(w.mul(h))), typ = D1.x, kat = katDrzewa(typ), cs = zm(vec2, vec2(cos(kat), sin(kat)));
+      const obroc = v => vec3(cs.x.mul(v.x).sub(cs.y.mul(v.y)), cs.y.mul(v.x).add(cs.x.mul(v.y)), v.z);
+      pos.assign(D0.xyz.add(obroc(lokalnie).add(vec3(wiatr(lokalnie.z, k2.w, k3.w, typ), 0)).mul(D0.w)));
+      const n = zm(vec3, normalize(obroc(k3.xyz.add(w.mul(0.3)))));
+      vBarwa.assign(odcienDrzewa(typ).mul(k2.w.mul(0.62).add(0.38)).mul(swiatloLisci(p, u, n, D1.w)));
+      const kafel = k1.w, rzad = opis.atlas.rzad;
+      vUv.assign(vec3(vec2(kafel.mod(rzad), floor(kafel.div(rzad))).add(vec2(cx, cy.negate()).mul(0.5).add(0.5)).div(rzad), D1.z));
+    });
+    vGdzie.assign(pos);
+    return pos;
+  })();
+  const obraz = Fn(([barwa, alfa]) => vec4(pogoda.widok(vGdzie, mix(zabarw(barwa, p.profil?.rosliny?.barwa), vMgla.xyz, vMgla.w)), alfa));
+  const teksel = texture(tekstury.liscie, vUv.xy);
+  liscie.colorNode = Fn(() => {
+    const t = zm(vec4, teksel);
+    return obraz(t.rgb.mul(vec3(...wyrownaj(opis.atlas.srednia))).mul(vBarwa), krawedz(t.a, 0.36, vUv.z, bezMsaa));
+  })();
+
+  const pnie = nowy('kora', true), vG = varyingProperty('vec3', 'vKora'), vN = varyingProperty('vec4', 'vNormalnaKory'), vK = varyingProperty('vec4', 'vUvKory'), vM = varyingProperty('vec4', 'vMglaKory');
+  pnie.positionNode = Fn(() => {
+    const wpisy = czyt(bGrKory, 'uvec2'), grupy = czyt(bGrup, 'vec4'), wierz = czyt(bKora, 'vec4'), ix = czyt(bIndeks, 'uint'), drzewa = czyt(bDrzewa, 'vec4');
+    const mala = vertexIndex.greaterThanEqual(uint(TROJKATY * 3)), nr = zm(uint, vertexIndex.sub(select(mala, uint(TROJKATY * 3), uint(0))));
+    const wpis = uvec2(0).toVar(); wpis.assign(wpisy.element(instanceIndex.add(select(mala, uint(MAX_GRUP / 4), uint(0)))));
+    const g1 = zm(vec4, grupy.element(wpis.y.mul(uint(3)).add(uint(1)))), o = zm(uint, wpis.x.mul(uint(4))), D0 = zm(vec4, drzewa.element(o)), D1 = zm(vec4, drzewa.element(o.add(uint(1)))), pos = zm(vec3, D0.xyz);
+    vM.assign(drzewa.element(o.add(uint(2)))); vN.assign(vec4(0, 0, 1, 0)); vK.assign(vec4(0));
+    If(nr.lessThan(uint(g1.y).mul(uint(3))), () => {
+      const v = zm(uint, ix.element(uint(g1.x).mul(uint(3)).add(nr)).mul(uint(3)));
+      const a = zm(vec4, wierz.element(v)), b = zm(vec4, wierz.element(v.add(uint(1)))), c = zm(vec4, wierz.element(v.add(uint(2)))), typ = D1.x, kat = katDrzewa(typ), cs = zm(vec2, vec2(cos(kat), sin(kat)));
+      const obroc = q => vec3(cs.x.mul(q.x).sub(cs.y.mul(q.y)), cs.y.mul(q.x).add(cs.x.mul(q.y)), q.z), lokalnie = zm(vec3, a.xyz);
+      // Nasada schodzi pod grunt, żeby na stoku pień nie stał w powietrzu.
+      lokalnie.z.subAssign(max(0, odw(lokalnie.z)).mul(0.9));
+      pos.assign(D0.xyz.add(obroc(lokalnie).add(vec3(wiatr(a.z, c.y, fract(typ.mul(7)), typ), 0)).mul(D0.w)));
+      vN.assign(vec4(obroc(b.xyz), D1.w)); vK.assign(vec4(a.w, b.w, c.x, D1.z));
+    });
+    vG.assign(pos);
+    return pos;
+  })();
+  const tKora = texture(kora, vK.xy);
+  pnie.colorNode = Fn(() => {
+    const n = zm(vec3, normalize(vN.xyz)), k = zm(vec4, tKora), dzien = smoothstep(-0.14, 0.18, u.sun.z).mul(0.95).add(0.05);
+    const osw = barwaProfilu(p.profil?.promien?.[0], [1.17, 0.99, 0.77]).mul(vN.w).mul(max(0, dot(n, u.sun))).mul(vK.z)
+      .add(barwaProfilu(p.profil?.rosliny?.otoczenie, [0.191, 0.242, 0.319]).mul(vK.z.mul(0.7).add(0.3))).mul(dzien);
+    return vec4(pogoda.widok(vG, mix(k.rgb.mul(vec3(0.35, 0.296, 0.24)).mul(osw), vM.xyz, vM.w)), krawedz(float(1), 0.5, vK.w, bezMsaa));
+  })();
+
+  const obrazki = nowy('obrazki', true), oUv = varyingProperty('vec4', 'vObrazek'), oN = varyingProperty('vec4', 'vObrotObrazka'), oB = varyingProperty('vec3', 'vOdcienObrazka'), oG = varyingProperty('vec3', 'vGdzieObrazek');
+  const { azymuty, elewacje, odmiany: widoki } = opis.obrazki, kadry = uniformArray(widoki.map(o => new THREE.Vector4(...o.srodek, o.bok)), 'vec4');
+  obrazki.positionNode = Fn(() => {
+    const lista = czyt(bZagajniki, 'vec4'), wz = czyt(bWzory, 'vec4'), pien = zm(uint, vertexIndex.div(uint(4))), rog = zm(uint, vertexIndex.mod(uint(4)));
+    const a = zm(vec4, lista.element(instanceIndex.mul(uint(2)))), b = zm(vec4, lista.element(instanceIndex.mul(uint(2)).add(uint(1)))), wzor = floor(b.z.div(64)), pni = b.z.sub(wzor.mul(64));
+    const pos = zm(vec3, a.xyz), oko = vec3(0, 0, u.wys);
+    oUv.assign(vec4(0)); oN.assign(vec4(1, 0, 0, 0)); oB.assign(vec3(0));
+    If(float(pien).lessThan(pni.sub(0.5)), () => {
+      const w = zm(vec4, wz.element(uint(wzor).mul(uint(PNI)).add(pien))), typ = zm(float, fract(a.w.add(w.z))), odmiana = zm(int, nrOdmiany(typ)), wymiar = zm(vec4, kadry.element(odmiana)), skala = zm(float, skalaDrzewa(typ));
+      const baza = zm(vec3, a.xyz.add(vec3(w.xy, dot(w.xy, b.xy)))), kat = katDrzewa(typ), cs = zm(vec2, vec2(cos(kat), sin(kat)));
+      const sr = zm(vec3, baza.add(vec3(cs.x.mul(wymiar.x).sub(cs.y.mul(wymiar.y)), cs.y.mul(wymiar.x).add(cs.x.mul(wymiar.y)), wymiar.z).mul(skala)));
+      const d = zm(float, length(sr.sub(oko))), koniec = fract(typ.mul(17.37)).mul(DALEKI_LAS * 0.31).add(DALEKI_LAS * 0.69);
+      const udzial = zm(float, udzialObrazka(typ, d).mul(step(d, koniec)));
+      const doOka = zm(vec3, oko.sub(sr).div(max(d, 0.01))), prawo = zm(vec3, normalize(vec3(doOka.y.negate(), doOka.x.add(1e-5), 0))), gora = cross(doOka, prawo);
+      const ux = zm(float, select(rog.equal(uint(1)).or(rog.equal(uint(2))), float(1), float(0))), uy = zm(float, select(rog.greaterThanEqual(uint(2)), float(1), float(0)));
+      const kolumna = floor(fract(atan(doOka.y, doOka.x).sub(kat).div(TAU).add(0.5 / azymuty).add(1)).mul(azymuty)), rzad = step(0.57, doOka.z).add(step(0.91, doOka.z)).add(float(odmiana).mul(elewacje.length));
+      pos.assign(sr.add(prawo.mul(ux.sub(0.5)).add(gora.mul(uy.sub(0.5))).mul(wymiar.w).mul(skala).mul(step(0.001, udzial))));
+      oUv.assign(vec4(vec2(kolumna.add(ux), rzad.add(uy.oneMinus())).div(vec2(azymuty, widoki.length * elewacje.length)), udzial, b.w));
+      oN.assign(vec4(cs, 0, 0)); oB.assign(odcienDrzewa(typ));
+    });
+    oG.assign(pos);
+    return pos;
+  })();
+  const tObr = texture(tekstury.obrazki, oUv.xy), tNorm = texture(tekstury.obrazkiN, oUv.xy);
+  obrazki.colorNode = Fn(() => {
+    const t = zm(vec4, tObr), q = zm(vec3, tNorm.rgb.mul(2).sub(1)), n = zm(vec3, normalize(vec3(oN.x.mul(q.x).sub(oN.y.mul(q.y)), oN.y.mul(q.x).add(oN.x.mul(q.y)), q.z)));
+    const droga = zm(vec3, oG.sub(vec3(0, 0, u.wys))), d = zm(float, length(droga)), m = zm(vec4, mgla(p, u, pomoc, droga.div(max(d, 0.01)), d));
+    const barwa = t.rgb.mul(vec3(...wyrownaj(opis.obrazki.srednia))).mul(oB).mul(swiatloLisci(p, u, n, oUv.w));
+    return vec4(pogoda.widok(oG, mix(zabarw(barwa, p.profil?.rosliny?.barwa), m.xyz, m.w)), krawedz(t.a, mix(0.4, 0.26, smoothstep(1400, 5400, d)), oUv.z, bezMsaa));
+  })();
+
+  // ---------------------------------------------------------------- siatki
+  const gLisci = geometriaBez((KARTKI + MALO_KARTEK) * 4, [...kwady(KARTKI), ...kwady(MALO_KARTEK, KARTKI * 4)]);
+  gLisci.setIndirect(rozkaz, [0, 20]);
+  const gKory = geometriaBez((TROJKATY + MALO_KORY) * 3);
+  gKory.setIndirect(rozkaz, [40, 56]);
+  const gObrazkow = geometriaBez(PNI * 4, kwady(PNI));
+  gObrazkow.setIndirect(rozkaz, 72);
+  const obiekty = [[gKory, pnie], [gLisci, liscie], [gObrazkow, obrazki]].map(([g, m]) => {
+    const mesh = new THREE.Mesh(g, m);
+    mesh.name = m.name; mesh.frustumCulled = mesh.matrixAutoUpdate = mesh.visible = false;
+    return mesh;
+  });
+  const doPolicz = [], cienie = [cienieKoron(u, korony, okno, false), cienieKoron(u, grupy, daleko, true)];
+  let widacDrzewa = false, widacDalekie = false;
+  return {
+    obiekty, wlaczona, okno, daleko, prog, gotowa: false,
+    ustaw(lon, lat, wys, s) {
+      macierz.multiplyMatrices(u.kamera.projectionMatrix, u.kamera.matrixWorldInverse);
+      kadr.setFromProjectionMatrix(macierz, u.kamera.coordinateSystem);
+      for (let i = 0; i < 6; i++) plany.array[i].set(kadr.planes[i].normal.x, kadr.planes[i].normal.y, kadr.planes[i].normal.z, kadr.planes[i].constant);
+      const a = okno.ustaw(lon, lat, wys, s), b = daleko.ustaw(lon, lat, wys, s), komplet = a !== false && b !== false;
+      widacDrzewa = a !== null && okno.rekordow > 0; widacDalekie = b !== null && daleko.rekordow > 0;
+      // Do pierwszego kompletu na ekranie stoi dzisiejszy las, razem ze swoimi mapami cienia.
+      if (komplet) this.gotowa = true;
+      widacDrzewa &&= this.gotowa; widacDalekie &&= this.gotowa;
+      obiekty[0].visible = obiekty[1].visible = widacDrzewa; obiekty[2].visible = widacDalekie;
+      doPolicz.length = 0;
+      if (widacDrzewa || widacDalekie) doPolicz.push(zeruj);
+      if (widacDrzewa) doPolicz.push(wybierz);
+      if (widacDalekie) doPolicz.push(wybierzDalekie);
+      if (widacDrzewa) doPolicz.push(przytnij);
+      if (this.gotowa) { cienie[0](s, widacDrzewa); cienie[1](s, widacDalekie); }
+      return komplet;
+    },
+    ukryj() { for (const o of obiekty) o.visible = false; doPolicz.length = 0; this.gotowa = false; },
+    krok: {
+      name: 'Planeta 21 — wybór drzew',
+      warm({ renderer }) { renderer.compute([zeruj, wybierz, wybierzDalekie, przytnij]); },
+      update({ renderer }) {
+        if (!doPolicz.length) return;
+        // Wielkość metra na ekranie z odległości jednego metra: z rzutu kamery i wysokości celu sceny.
+        const cel = pomoc.cel?.();
+        pxNaM.value = u.kamera.projectionMatrix.elements[5] * (cel?.height ?? renderer.getDrawingBufferSize(rozmiar).y) / 2;
+        bezMsaa.value = Number(!((cel?.samples ?? 0) > 1));
+        renderer.compute(doPolicz);
+      }
+    },
+    /** Do narzędzi: ile drzew, grup i zagajników wybrała karta w ostatniej klatce. */
+    async licznik(renderer) {
+      const l = new Uint32Array(await renderer.getArrayBufferAsync(rozkaz));
+      return { drzew: l[DRZEW], grupLisci: l[LISCI], malychLisci: l[LISCI_MALO], grupKory: l[KORY], malejKory: l[KORY_MALO], zagajnikow: l[OBRAZKOW] };
+    }
+  };
+}
+
+/**
+ * Mapa cienia koron z płatów okna, składana w częściach: pełny las to kilkadziesiąt tysięcy koron. Gotowa mapa wchodzi w całości,
+ * a nowa zaczyna się po zasianiu płatu albo gdy kamera odleci od środka poprzedniej.
+ */
+function cienieKoron(u, cien, okno, zagajniki) {
+  const NA_KLATKE = 2600, srodek = { x: NaN, y: 0, z: 0 }, nowy = { x: 0, y: 0, z: 0 }, krokMapy = cien.promien * 0.06;
+  let plat = -1, od = 0, wersja = -1;
+  return (s, widac) => {
+    cien.aktywne.value = Number(widac && !Number.isNaN(srodek.x));
+    if (!widac) return;
+    if (plat < 0 && (wersja !== okno.wersja || !((s.x - srodek.x) ** 2 + (s.y - srodek.y) ** 2 + (s.z - srodek.z) ** 2 < krokMapy ** 2))) {
+      wersja = okno.wersja; plat = od = 0;
+      nowy.x = s.x; nowy.y = s.y; nowy.z = s.z;
+      cien.zacznij();
+    }
+    if (plat >= 0) {
+      const a = okno.dane.array;
+      let n = NA_KLATKE;
+      for (; plat < okno.PLATY && n > 0; plat++, od = 0) {
+        const q = okno.stan[plat], o0 = plat * okno.LIMIT * 8;
+        // Płat, który w trakcie zmienił miejsce, wróci w następnej mapie (nowa `wersja`).
+        for (; od < q.n && n > 0; od++, n--) {
+          const o = o0 + od * 8, x = q.x + a[o] - nowy.x, y = q.y + a[o + 1] - nowy.y, z = q.z + a[o + 2] - nowy.z;
+          if (zagajniki) cien.korona(x, y, z, 40 * Math.sqrt(a[o + 6] / PNI) + 4, 0.35 + 0.65 * a[o + 6] / PNI); else cien.korona(x, y, z, (0.78 + 0.62 * a[o + 3]) * 6.2, 1);
+        }
+        if (od < q.n) break;
+      }
+      if (plat >= okno.PLATY) { cien.zakoncz(); plat = -1; srodek.x = nowy.x; srodek.y = nowy.y; srodek.z = nowy.z; cien.aktywne.value = 1; }
+    }
+    cien.offset.value.set(srodek.x - s.x, srodek.y - s.y, srodek.z - s.z);
+  };
+}
+
+// Kartki i obrazki dostają średnią barwę dzisiejszych buków, na której stoi też las w pikselu gruntu (`LISC` w `dalekiLas.js`).
+const wyrownaj = sr => [0.110 / sr[0], 0.199 / sr[1], 0.027 / sr[2]];

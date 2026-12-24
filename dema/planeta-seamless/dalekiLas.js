@@ -22,7 +22,7 @@ const SZCZYT = (SRODEK + POLOWA) * (SKALA_MIN + SKALA_ZMIANA);
 const LISC = [0.110, 0.199, 0.027];
 // Gęstość pni razy π · promień korony. Pomnożona przez drugą półoś rzutu
 // korony na grunt daje oczekiwaną liczbę koron na drodze promienia.
-const KRYCIE = Math.PI * PROMIEN * SKALA_SR ** 2 / KOMORKA ** 2;
+const krycieKoron = komorka => Math.PI * PROMIEN * SKALA_SR ** 2 / komorka ** 2, KRYCIE = krycieKoron(KOMORKA);
 const KOLUMNY = 8;
 // Marsz zaczyna się pod wierzchołkami najwyższej ćwierci drzew. Wyżej
 // promień prawie nigdy nie trafia w koronę.
@@ -50,18 +50,21 @@ function pcg(ziarno) {
 }
 const los = ziarno => float(pcg(ziarno)).mul(1 / 2 ** 32);
 
-export function parametryLasu() {
-  return { faza: uniform(new THREE.Vector2()), stan: { x: NaN, y: 0, z: 0 } };
+// `zmienny`: planeta ma dwa lasy do wyboru, dzisiejszy i gęsty (`gestyLas.js`), więc odstęp pni i krycie są uniformami.
+export function parametryLasu(zmienny = false) {
+  const komorka = zmienny ? uniform(KOMORKA) : KOMORKA, krycie = zmienny ? uniform(KRYCIE) : KRYCIE;
+  return { faza: uniform(new THREE.Vector2()), stan: { x: NaN, y: 0, z: 0 }, komorka, krycie,
+    ustawOdstep: zmienny ? m => { komorka.value = m; krycie.value = krycieKoron(m); } : null };
 }
 
 // Krata leży w osiach wschód–północ pod kamerą. Fazę przesuwamy o drogę
 // kamery, więc pnie stoją w miejscu. Po skoku w inne miejsce zostaje.
 export function ustawFazeLasu(las, s, E, N) {
   const p = las.stan, f = las.faza.value;
-  const dx = s.x - p.x, dy = s.y - p.y, dz = s.z - p.z;
+  const dx = s.x - p.x, dy = s.y - p.y, dz = s.z - p.z, komorka = las.komorka.value ?? las.komorka;
   if (dx * dx + dy * dy + dz * dz < 4e8) {
-    f.x += (dx * E.x + dy * E.y + dz * E.z) / KOMORKA;
-    f.y += (dx * N.x + dy * N.y + dz * N.z) / KOMORKA;
+    f.x += (dx * E.x + dy * E.y + dz * E.z) / komorka;
+    f.y += (dx * N.x + dy * N.y + dz * N.z) / komorka;
     f.x -= Math.floor(f.x / OKRES) * OKRES;
     f.y -= Math.floor(f.y / OKRES) * OKRES;
   }
@@ -74,7 +77,7 @@ export function ustawFazeLasu(las, s, E, N) {
 // lasu oglądanego z daleka.
 // Wynik: barwa koron pomnożona przez krycie i samo krycie.
 export function dalekieKorony(las, { pos, ray, dystans, stok, poprzek, wzdluz, gestosc, sun, slonce, otoczenie, faktura }) {
-  const wynik = vec4(0).toVar();
+  const wynik = vec4(0).toVar(), { komorka } = las, razy = n => komorka.isNode ? komorka.mul(n) : n * komorka;
   const odKonca = zm(float, dystans.div(DALEKI_LAS).sub(POCZATEK).div(1 - POCZATEK));
   If(gestosc.greaterThan(PROG).and(odKonca.greaterThan(0)), () => {
     const b = zm(vec3, ray.negate());
@@ -92,23 +95,23 @@ export function dalekieKorony(las, { pos, ray, dystans, stok, poprzek, wzdluz, g
     // Z daleka widać wierzchy koron zwrócone ku oku.
     const srednia = zm(vec3, barwa(0.5).mul(slonce.mul(swiatlo(vec3(b.xy.mul(0.447), 0.894))).add(otoczenie)).mul(faktura));
     const kk = zm(float, k.mul(k));
-    const przekroj = zm(float, sqrt(kk.mul(PROMIEN ** 2 - POLOWA ** 2).add(POLOWA ** 2)).mul(gestosc).mul(KRYCIE));
+    const przekroj = zm(float, sqrt(kk.mul(PROMIEN ** 2 - POLOWA ** 2).add(POLOWA ** 2)).mul(gestosc).mul(las.krycie));
     const wszystko = float(1).sub(exp(przekroj.div(k).negate()));
     // Korony liczymy osobno tylko tam, gdzie piksel je rozdziela: korona ma
     // około dwóch pikseli, a w jednym mieści się najwyżej kilka rzędów pni.
     // Dalej poprawnym obrazem jest ich średnia. Tam też grunt ma najwięcej
     // wywołań shadera na piksel i marsz kosztowałby najdrożej.
     const marsz = zm(float, float(1).sub(smoothstep(0.75, 1.4, poprzek.div(PROMIEN * SKALA_SR)))
-      .mul(float(1).sub(smoothstep(2 * KOMORKA, 5 * KOMORKA, wzdluz))));
+      .mul(float(1).sub(smoothstep(razy(2), razy(5), wzdluz))));
     wynik.assign(vec4(srednia, 1).mul(wszystko).mul(clamp(odKonca, 0, 1)));
     If(marsz.greaterThan(0), () => {
       // Oś wiodąca kraty to większa składowa pozioma promienia.
       const zamiana = zm(float, step(abs(b.x), abs(b.y)));
-      const g = las.faza.add(pos.xy.div(KOMORKA));
+      const g = las.faza.add(pos.xy.div(komorka));
       const bs = zm(vec2, mix(b.xy, b.yx, zamiana)), gs = zm(vec2, mix(g.xy, g.yx, zamiana));
       const kier = zm(float, step(0, bs.x).mul(2).sub(1));
       const nachylenie = zm(float, bs.y.div(kier.mul(max(abs(bs.x), 1e-4))));
-      const wejscie = zm(float, gs.x.add(bs.x.mul(START).div(k).div(KOMORKA)));
+      const wejscie = zm(float, gs.x.add(bs.x.mul(START).div(k).div(komorka)));
       const poczatek = zm(float, floor(wejscie).add(kier));
       const xMin = zm(float, min(gs.x, wejscie)), xMax = zm(float, max(gs.x, wejscie));
       const koniec = zm(float, floor(gs.x).sub(kier));
@@ -164,7 +167,7 @@ export function dalekieKorony(las, { pos, ray, dystans, stok, poprzek, wzdluz, g
           const rb = zm(float, float(bity.shiftRight(uint(10)).bitAnd(uint(1023))).mul(1 / 1023));
           const typ = zm(float, float(bity.shiftRight(uint(20))).mul(1 / 4095));
           const q = zm(vec2, vec2(kolumna, wiersz.add(dj)).add(mix(vec2(ra, rb), vec2(rb, ra), zamiana).mul(0.6)).add(0.2)
-            .sub(gs).mul(KOMORKA));
+              .sub(gs).mul(komorka));
           // W zasięgu obrazków ten buk rysuje jeszcze prawdziwy obrazek.
           const obrazek = fract01(typ.mul(17.37)).mul(1 - POCZATEK).add(POCZATEK).mul(DALEKI_LAS);
           const jest = los(grupa).lessThanEqual(gestosc)
@@ -206,7 +209,7 @@ export function dalekieKorony(las, { pos, ray, dystans, stok, poprzek, wzdluz, g
       const korony = vec4(0).toVar();
       korony.assign(vec4(korona(pierwsza, wagi.x, wagi.y), wagi.x));
       // Dalej promień biegnie jeszcze przez las do gruntu.
-      const reszta = max(0, liczba.sub(zrobione)).mul(KOMORKA).div(max(abs(bs.x), 1e-4));
+      const reszta = max(0, liczba.sub(zrobione)).mul(komorka).div(max(abs(bs.x), 1e-4));
       const dalej = float(1).sub(exp(przekroj.mul(reszta).div(-SZCZYT))).mul(clamp(odKonca, 0, 1));
       korony.addAssign(vec4(srednia, 1).mul(dalej.mul(float(1).sub(korony.a))));
       wynik.assign(mix(wynik, korony, marsz));

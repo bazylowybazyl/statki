@@ -13,7 +13,7 @@ const pole = () => przygotujPole({ width: w, height: h, data: new Uint8Array(w *
 const p = pole(), LON = 1.2, LAT = 0.21;
 const wolny = () => { const z = zegarSiania(() => 0); z.nowaKlatka(); return z; };
 const tu = (lon, lat) => probka(p, lon, lat, {});
-const kepy = (o, k) => { const a = o.korzenie.array, b = k * o.LIMIT * 12; return Array.from(a.slice(b, b + o.stan[k].n * 12)); };
+const kepy = (o, k) => { const a = o.dane.array, b = k * o.LIMIT * 12; return Array.from(a.slice(b, b + o.stan[k].n * 12)); };
 
 test('oktawy z próbnika sumują się do rzeźby, a sama próbka się nie zmienia', () => {
   const bez = probka(p, LON, LAT, {}), z = probka(p, LON, LAT, { oktawy: new Float64Array(SKALE.length) });
@@ -31,7 +31,7 @@ test('każde piętro sieje komplet płatów, a płaty nie zależą od drogi kame
     const ile = a.stan.reduce((s, q) => s + q.n, 0);
     assert.ok(ile > 0.2 * a.LIMIT * a.stan.length, `${pietro.nazwa}: ${ile} kęp`);
     for (const q of a.stan) assert.ok(q.n <= a.LIMIT);
-    const zakresow = a.korzenie.updateRanges.length;
+    const zakresow = a.dane.updateRanges.length;
     // Lot o trzy płaty i powrót: te same kępy w tych samych miejscach.
     const przed = a.stan.map((q, k) => [q.i, q.j, kepy(a, k)]);
     const krok = 3.2 * pietro.zasieg / 4.48 / R / Math.cos(LAT);
@@ -41,7 +41,7 @@ test('każde piętro sieje komplet płatów, a płaty nie zależą od drogi kame
     let wspolne = 0;
     for (const [i, j, dane] of przed) if (po.has(i + ',' + j)) { wspolne++; assert.deepEqual(po.get(i + ',' + j), dane); }
     assert.ok(wspolne > 80, pietro.nazwa);
-    assert.ok(a.korzenie.updateRanges.length <= a.stan.length && zakresow <= a.stan.length, 'niewysłane zakresy nie rosną z każdym lotem');
+    assert.ok(a.dane.updateRanges.length <= a.stan.length && zakresow <= a.stan.length, 'niewysłane zakresy nie rosną z każdym lotem');
   }
 });
 
