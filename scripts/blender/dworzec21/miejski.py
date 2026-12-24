@@ -115,16 +115,20 @@ def fasada(b, detal=2):
         for a in np.linspace(0, PI, 15): gwiazda(b, -(r + 6.3) * np.cos(a), g - .1, zs + (r + 6.3) * np.sin(a), 1.7)
     b.pudlo(-3.2, 3.2, g - 3.4, g + 10, zs + r - .5, zs + e + 3.0, KAMIEN_J, 'z-', faza=.6)
     if detal > 1: gwiazda(b, 0, g - 3.5, zs + r + 7, 2.8); q = Bufor(); latarnia_szczytu(q, 0, 2.0, 17, 8); b.wstaw(q, [(0, g + 3, zs + e + 3)])
-    if detal > 1.5: obroc(b, lambda q: wnetrze_fasady(q, r, zs, n), g=g + 8)
+    if detal > 1: obroc(b, lambda q: (pas_wewnetrzny(q), wnetrze_fasady(q, r, zs, n)), g=g + 8)
     zegar_wachlarza(b, 0, g + 5.0, zs, 9.4, detal)
     for s in (-1, 1): pylon(b, s * 54.0, g + 4.0, 7.6, GRUNT, 88.0, detal, 1.0, 6.9, True)
 
 
-def wnetrze_fasady(q, r, zs, n):
-    """Czoło nawy od środka: tablica odjazdów na całą szerokość pod oknem-wachlarzem, szprosy i drugi zegar. Lico ku −g po obrocie."""
+def pas_wewnetrzny(q):
+    """Mur pod wielkim oknem od środka z tablicą odjazdów na całą szerokość; bez niego widać stamtąd miasto przez jednostronne lico fasady."""
     lico(q, -POP, POP, 0, ZP, 8.2, KAMIEN); lico(q, -POP, POP, -.4, 9.0, 20.0, TABLICA)
     for z in (8.2, 20.0): q.pudlo(-POP, POP, -1.1, 0, z, z + .8, MOSIADZ, 'g+ x- x+')
     lico(q, -POP, POP, 0, 20.8, 22, KAMIEN_J); q.pudlo(-POP, POP, -1.2, 0, 22, 23.2, KAMIEN_J, 'g+ x- x+'); lico(q, -POP + 1, POP - 1, -1.24, 22.3, 22.8, LAMPA)
+
+
+def wnetrze_fasady(q, r, zs, n):
+    """Wielkie okno od środka: szprosy, linia światła i drugi zegar."""
     q.witraz(0, r, zs, r, 22, 0, GALERIA, MOSIADZ_C, piony=13, poziomy=(32, 42, 52), gr=.55, gl=.8, wachlarz=23, pierscienie=(.62, .84), n=n, szyba=False); q.archiwolta(0, r - .8, zs, r - .8, -.4, LAMPA, .5, .5, n, dol=23.2)
     q.toczenie((0, -1.0, zs), [(9.6, 0), (9.6, .6), (8.4, .9), (8.2, .5)], [MOSIADZ, GRANAT, MOSIADZ], 28, 'g'); tarcza_zegara(q, 0, -1.5, zs, 8.2, wskazowki=False, obwod=28)
 

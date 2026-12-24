@@ -122,7 +122,8 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
     }
     return { mapy, B, L };
   }
-  if (cienie) for (const D of dworce) { const g = licz(D); let q = g.next(), n = 0; while (!q.done) { if (++n % 6 === 0) await oddech(); q = g.next(); } D.mapy = q.value.mapy; D.baza = q.value.B; D.L = q.value.L; }
+  // AGENT: mapy trzyma tylko dworzec najbliższy oku, w buforze tekstury (jeden dworzec to 16 MB); reszta liczy je, gdy oko się zbliży.
+  const doKonca = async (g, co) => { let q = g.next(), n = 0; while (!q.done) { if (++n % co === 0) await oddech(); q = g.next(); } return q.value; };
 
   // ── Materiały i partie ──
   const wspolneM = { U, slonce, mapaCienia }, M = { bryly: materialDworca({ ...wspolneM, nazwa: 'Dworzec / bryły' }), prog: materialDworca({ ...wspolneM, maska: true, nazwa: 'Dworzec / bryły, próg' }), dal: materialDworca({ ...wspolneM, maska: true, dal: true, nazwa: 'Dworzec / z daleka' }), linie: materialLinii({ U }),
@@ -153,8 +154,7 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
   // ── Cały dworzec z daleka ──
   const warstwaMapy = (m) => (m.wariant === 0 ? 0 : 1);
   for (const D of dworce) if (!D.miejski) {
-    const g = scal(D, (c) => c.poziomy[2], r, (m, u, v, z) => (D.mapy ? widacSlonce(D.mapy[warstwaMapy(m)], D.baza, u, v, z, 9) : 1)); let q = g.next(), n = 0; while (!q.done) { if (++n % 40 === 0) await oddech(); q = g.next(); }
-    const s = q.value, geo = new THREE.InstancedBufferGeometry(); geo.setIndex(new THREE.BufferAttribute(s.idx, 1)); geo.setAttribute('position', new THREE.BufferAttribute(s.pos, 3)); geo.setAttribute('norm4', new THREE.BufferAttribute(s.nor, 4, true)); geo.setAttribute('kolor', new THREE.BufferAttribute(s.kol, 4, true)); geo.setAttribute('slon', new THREE.BufferAttribute(s.slon, 1));
+    const C = cienie ? await doKonca(licz(D), 6) : null, s = await doKonca(scal(D, (c) => c.poziomy[2], r, (m, u, v, z) => (C ? widacSlonce(C.mapy[warstwaMapy(m)], C.B, u, v, z, 9) : 1)), 40), geo = new THREE.InstancedBufferGeometry(); geo.setIndex(new THREE.BufferAttribute(s.idx, 1)); geo.setAttribute('position', new THREE.BufferAttribute(s.pos, 3)); geo.setAttribute('norm4', new THREE.BufferAttribute(s.nor, 4, true)); geo.setAttribute('kolor', new THREE.BufferAttribute(s.kol, 4, true)); geo.setAttribute('slon', new THREE.BufferAttribute(s.slon, 1));
     const p = partia('z daleka:' + D.d.id, geo, M.dal, 1, .5, { trojkaty: s.trojkaty }); p.D = D; p.mesh.position.set(D.x + srodek.x - poczatek.x, D.y + srodek.y - poczatek.y, 0); p.mesh.updateMatrix(); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2500, -1500), D.d.dl / 2 + 8200); p.mesh.frustumCulled = true;
     p.l.d.set([0, 0, 0, D.a - Math.PI / 2, P_.daleko, P_.koniecZasiegu, RODZAJ.budowla + 8 * WARSTW, 1, 0, 0, 0, 0]); p.l.ile = 1; D.dal = p;
     const l = scal(D, (c) => c.linie2, r, null).next().value; if (l.trojkaty) {
@@ -166,7 +166,7 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
   // ── Stan klatki ──
   const stan = { widoczny: false, rysunki: 0, instancje: 0, trojkaty: 0, brak: 0, najblizszy: null, odleglosc: Infinity, pociagi: 0, ludzie: 0, przebudowy: 0, plansze: 0, braki: [...braki] };
   const E = { x: NaN, y: NaN, z: 0, x0: NaN, y0: NaN, px: NaN, py: NaN, pz: NaN, fx: 0, fy: 0, fz: 0, q: 0, sin: 1, cos: 0, wsz: true };
-  let mapaDla = null, praca = null, ostatniaPlansza = -1, kiedyCien = NaN; const T = { kurs: 0, t: 0 }, S = {}, O = {}, drogi = [0, 0, 0, 0], KATY = [0, 0, 0], TLUMY = [[ludzie.daleko, ludzieL, ludzie.bufor], [ludzie.blisko, ludzieB, ludzie.buforBlisko]];
+  let kolo = BLISKO, mapaDla = null, praca = null, ostatniaPlansza = -1, kiedyCien = NaN; const T = { kurs: 0, t: 0 }, S = {}, O = {}, drogi = [0, 0, 0, 0], KATY = [0, 0, 0], TLUMY = [[ludzie.daleko, ludzieL, ludzie.bufor], [ludzie.blisko, ludzieB, ludzie.buforBlisko]];
 
   const wStozku = (dx, dy, dz, rr) => { if (E.wsz) return true; const w = dx * E.fx + dy * E.fy + dz * E.fz, k2 = dx * dx + dy * dy + dz * dz - w * w; return w * E.sin - Math.sqrt(Math.max(0, k2)) * E.cos > -rr; };
   function wpisz(p, x, y, z, kat, a, b, rodzaj, moc, u, v, w, obrot) { const i = p.l.dodaj(); if (i < 0) return; const d = p.l.d; d[i] = x - E.x0; d[i + 1] = y - E.y0; d[i + 2] = z; d[i + 3] = kat; d[i + 4] = a; d[i + 5] = b; d[i + 6] = rodzaj; d[i + 7] = moc; d[i + 8] = u; d[i + 9] = v; d[i + 10] = w; d[i + 11] = obrot; }
@@ -234,31 +234,34 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
   }
   /** Pasy posadzki przy oku i pełne sylwetki na ostatnich metrach. */
   function budujLudzi(D, czas, wiersz) {
-    ludzieL.ile = ludzieL.brak = ludzieB.ile = ludzieB.brak = 0; drogi21(czas, drogi); ludzie.drogi.value.fromArray(drogi); ludzie.oko.value.copy(U.oko.value); ludzie.wiersz.value = wiersz;
-    const zas = Math.min(2200, ZASIEG_LUDZI * E.q), wm = D === mapaDla;
+    ludzieB.pelna = ludzieB.brak > 0; ludzieB.zostalo = 1 - ludzieB.ile / ludzie.NB; ludzieL.ile = ludzieL.brak = ludzieB.ile = ludzieB.brak = 0; drogi21(czas, drogi); ludzie.drogi.value.fromArray(drogi); ludzie.oko.value.copy(U.oko.value); ludzie.wiersz.value = wiersz;
+    // Pełne sylwetki stoją tak daleko, na ile wystarcza listy: w gęstym tłumie koło się zwęża, a dalej od razu stoją obrazki, więc nikt nie znika.
+    if (ludzieB.pelna) kolo = Math.max(20, kolo * .78); else if (ludzieB.zostalo > .3 && kolo < BLISKO) kolo = Math.min(BLISKO, kolo * 1.04); ludzie.promien.value = kolo; const zas = Math.min(2200, ZASIEG_LUDZI * E.q), wm = D === mapaDla, kolo2 = kolo * kolo;
     for (let nr = 0; nr < D.pasy.length; nr++) {
       const p = D.pasy[nr], dx = E.x - p.x, dy = E.y - p.y, ca = Math.sin(p.a) * p.brzeg, sa = -Math.cos(p.a) * p.brzeg, lx = dx * ca + dy * sa, ly = dy * ca - dx * sa, y0 = Math.min(p.yA, p.yB), y1 = Math.max(p.yA, p.yB), ex = Math.max(0, Math.abs(lx) - POLE_X / 2), ey = ly < y0 ? y0 - ly : ly > y1 ? ly - y1 : 0, ez = Math.max(0, p.z - E.z, E.z - p.z - (p.rodzaj === 1 ? 281 : 0)), odl = Math.sqrt(ex * ex + ey * ey + ez * ez); if (odl > zas) continue;
       const sr = (y0 + y1) / 2, px = p.x - sa * sr - E.x, py = p.y + ca * sr - E.y; if (!wStozku(px, py, p.z - E.z, 640)) continue;
       const i = ludzieL.dodaj(), d = ludzieL.d; if (i < 0) break; let tau = -1000; if (p.tor >= 0) { kursPrzyPeronie(p.tor, czas, T); tau = T.t <= JAZDA.postoj ? T.t : T.t - JAZDA.odstep; }
       const kat = Math.atan2(sa, ca), wr = wm ? p.wariant : WARSTW; d[i] = p.x - E.x0; d[i + 1] = p.y - E.y0; d[i + 2] = p.z; d[i + 3] = kat; d[i + 4] = p.yA; d[i + 5] = p.yB; d[i + 6] = tau; d[i + 7] = p.gestosc; d[i + 8] = p.rodzaj; d[i + 9] = p.xS; d[i + 10] = p.xP; d[i + 11] = zas; d[i + 12] = p.lampa; d[i + 13] = p.slonce; d[i + 14] = p.u; d[i + 15] = p.brzeg * (wr + 1);
-      if (odl > BLISKO) continue;
+      if (odl > kolo) continue;
       const pas = p, A = ludzie.osoby, oz = E.z - .9; p.tau = tau; p.odstep = JAZDA.odstep; p.postoj = JAZDA.postoj;
       for (let k = 0; k < OSOB * p.gestosc; k++) {
-        osoba21(A, k, pas, drogi, O); if (!O.jest) continue; const wx = O.x * ca - O.y * sa + p.x, wy = O.x * sa + O.y * ca + p.y, wz = p.z + O.z, a = wx - E.x, b = wy - E.y, c = wz - oz; if (a * a + b * b + c * c > BLISKO * BLISKO) continue;
+        osoba21(A, k, pas, drogi, O); if (!O.jest) continue; const wx = O.x * ca - O.y * sa + p.x, wy = O.x * sa + O.y * ca + p.y, wz = p.z + O.z, a = wx - E.x, b = wy - E.y, c = wz - oz; if (a * a + b * b + c * c > kolo2) continue;
         const j = ludzieB.dodaj(); if (j < 0) break; const B = ludzieB.d, l1 = A[k * 4 + 2], l2 = A[k * 4 + 3], sl = p.slonce && wm && D.mapy ? p.slonce * widacSlonce(D.mapy[wr], D.baza, p.u + O.x * p.brzeg, O.y * p.brzeg, wz + 1.4) : p.slonce;
         B[j] = wx - E.x0; B[j + 1] = wy - E.y0; B[j + 2] = wz; B[j + 3] = kat + O.kat; B[j + 4] = fr((O.x + O.y) * .62 + l1 * 9) * 2 * Math.PI; B[j + 5] = O.idzie; B[j + 6] = (fr(l2 * 17.31) * .16 + .93) * TLUM.wzrost; B[j + 7] = 0; B[j + 8] = fr(l1 * 37.7); B[j + 9] = fr(l2 * 5.3); B[j + 10] = sl; B[j + 11] = p.lampa;
       }
     }
   }
 
-  /** Mapa cienia należy do najbliższego dworca. Zmiana dworca to jedna wysyłka, zmiana kierunku Słońca liczy ją na nowo porcjami. */
-  function wyslijCien(D) { for (let i = 0; i < D.mapy.length; i++) { daneCienia.set(D.mapy[i], i * MAPA.nx * MAPA.ny); wpiszBaze(U, i, D.baza); } mapaCienia.needsUpdate = true; U.jestCien.value = 1; mapaDla = D; E.px = NaN; }
+  /** Mapa cienia należy do najbliższego dworca. Zmiana dworca i zmiana kierunku Słońca liczą ją porcjami, na końcu idzie jedna wysyłka. */
+  function wyslijCien(D, { mapy, B, L }) {
+    if (mapaDla) mapaDla.mapy = null; const n = MAPA.nx * MAPA.ny; for (let i = 0; i < WARSTW; i++) { daneCienia.set(mapy[i], i * n); wpiszBaze(U, i, B); }
+    D.mapy = mapy.map((_, i) => daneCienia.subarray(i * n, (i + 1) * n)); D.baza = B; D.L = L; mapaCienia.needsUpdate = true; U.jestCien.value = 1; mapaDla = D; E.px = NaN;
+  }
   function pilnujCienia(D, czas) {
-    if (!cienie || !D) return;
-    if (praca) { const t0 = performance.now(); let q; do q = praca.g.next(); while (!q.done && performance.now() - t0 < 1.2); if (!q.done) return; praca.D.mapy = q.value.mapy; praca.D.baza = q.value.B; praca.D.L = q.value.L; const moj = praca.D === D; praca = null; if (moj) wyslijCien(D); return; }
-    if (mapaDla !== D && D.mapy) { wyslijCien(D); return; }
+    if (!cienie || !D) return; if (praca && praca.D !== D) praca = null; if (!praca && mapaDla !== D) praca = { D, g: licz(D) };
+    if (praca) { const ms = mapaDla === D ? 1.2 : D.odl < 9000 ? 6 : 2, t0 = performance.now(); let q; do q = praca.g.next(); while (!q.done && performance.now() - t0 < ms); if (q.done) { praca = null; wyslijCien(D, q.value); } return; }      // po skoku pod sam dworzec szybciej, żeby cień nie wchodził na oczach
     const nr = Math.floor(czas * 2); if (nr === kiedyCien) return; kiedyCien = nr;      // kierunek Słońca wystarczy sprawdzić dwa razy na sekundę
-    const L = kuSloncu(D); if (!D.L || L[0] * D.L[0] + L[1] * D.L[1] + L[2] * D.L[2] < .99995) praca = { D, g: licz(D) };
+    const L = kuSloncu(D); if (L[0] * D.L[0] + L[1] * D.L[1] + L[2] * D.L[2] < .99995) praca = { D, g: licz(D) };
   }
 
   /** `oko` — kamera w scenie, `cam` — { przod: [x, y, z], fov, aspect, wiersze }; bez niego bez odsiewu kadrem. */

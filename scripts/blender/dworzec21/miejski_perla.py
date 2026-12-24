@@ -265,6 +265,7 @@ def dworzec(detal=2):
     if detal == 0: return daleki()
     f = 1.5 if detal > 1 else 1; b = Bufor(); wsp = Bufor(); T.mury(wsp, detal); T.arkada_srodkowa(wsp, detal); T.perony(wsp, detal); T.hol(wsp, detal); T.meble(wsp) if detal > 1 else None; przemaluj(wsp, ZAMIANA); b.wstaw(wsp, [(0, 0, 0)])
     muszle(b, detal); paszcza(b, detal); q = Bufor(); paszcza(q, f, False); b.wstaw(q, [(0, -4, 0, PI)]); q = Bufor()
+    if detal > 1: w = Bufor(); T.obroc(w, T.pas_wewnetrzny, g=LICO + 8); przemaluj(w, ZAMIANA); b.wstaw(w, [(0, 0, 0), (0, -4, 0, PI)])
     for x0, x1 in ((-XH, -59.5), (59.5, XH)):
         skrzydlo(b, x0, x1, 5, detal); okap_hali(b, x0, x1, 5, detal); skrzydlo_tyl(q, x0, x1, 5, f)
     b.wstaw(q, [(0, -8, 0, PI)]); brama(b, detal); plac(b, detal); return b

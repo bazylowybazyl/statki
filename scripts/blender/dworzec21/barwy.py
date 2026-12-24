@@ -15,7 +15,7 @@ BARWY = [
     ('TOROWISKO', (.032, .040, .050), .035),
     ('CIEPLE', (1.0, .56, .235), .61),           # oświetlone wnętrza i witryny
     ('LAMPA', (1.0, .64, .31), .81),             # listwy lamp
-    ('KLOSZ', (.66, .385, .165), .81),           # kule kandelabrów: ciepły bursztyn, z bliska nie wypala się do bieli
+    ('KLOSZ', (.80, .475, .205), .81),           # kule kandelabrów: ciepły bursztyn, z bliska nie wypala się do bieli
     ('BIALE', (.80, .90, 1.0), .85),             # zimne oprawy nad torami
     ('LITERY', (1.0, .72, .36), .89),
     ('CYJAN', (.055, .74, .87), 1.0),            # prowadzenie ruchu

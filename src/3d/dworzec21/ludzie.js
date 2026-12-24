@@ -47,7 +47,7 @@ const ubranie = (los) => { const t = BARWY.map((c) => vec3(...c)), k = floor(los
 const oswietl = (N, L, slon, lampa) => vec3(swiatloPortu(N, L, slon.mul(.9), N.z.mul(.3).add(.5), true)).add(vec3(...LUNA).mul(lampa)).add(.02);
 
 export function ludzieDworca({ U, slonce, mapaCienia, najwiecej = 170 }) {
-  const osoby = osoby21(), bO = storage(new THREE.StorageBufferAttribute(osoby, 4), 'vec4', OSOB).toReadOnly().setName('dwOsoby'), drogi = wspolny(new THREE.Vector4(), 'dwDrogi'), oko = wspolny(new THREE.Vector3(), 'dwOkoLudzi'), wiersz = wspolny(.0009, 'dwPikselLudzi');
+  const osoby = osoby21(), bO = storage(new THREE.StorageBufferAttribute(osoby, 4), 'vec4', OSOB).toReadOnly().setName('dwOsoby'), drogi = wspolny(new THREE.Vector4(), 'dwDrogi'), oko = wspolny(new THREE.Vector3(), 'dwOkoLudzi'), wiersz = wspolny(.0009, 'dwPikselLudzi'), promien = wspolny(BLISKO, 'dwPromienLudzi');
   // ── Obrazki ──
   const g = new THREE.InstancedBufferGeometry(); g.setDrawRange(0, OSOB * 6); const bufor = new THREE.InstancedInterleavedBuffer(new Float32Array(najwiecej * POLA_LUDZI), POLA_LUDZI, 1);
   for (let k = 0; k < 4; k++) g.setAttribute('lu' + k, new THREE.InterleavedBufferAttribute(bufor, 4, k * 4)); g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
@@ -58,7 +58,7 @@ export function ludzieDworca({ U, slonce, mapaCienia, najwiecej = 170 }) {
     If(q.jest.greaterThan(.5), () => {
       const S = vec3(q.p.x.mul(c).sub(q.p.y.mul(s)), q.p.x.mul(s).add(q.p.y.mul(c)), q.p.z).add(l0.xyz).toVar(), los = fract(O.w.mul(17.31)).toVar(), h = los.mul(.16).add(.93).mul(TLUM.wzrost).toVar(), ku = oko.sub(S).sub(vec3(0, 0, .9)).toVar(), odl = max(length(ku), .1).toVar();
       // przerzedzenie z odległością: znika coraz więcej osób, a nie wszystkie naraz
-      If(odl.greaterThan(BLISKO).and(fract(O.z.mul(91.7)).greaterThan(smoothstep(l2.w.mul(.35), l2.w, odl))), () => {
+      If(odl.greaterThan(promien).and(fract(O.z.mul(91.7)).greaterThan(smoothstep(l2.w.mul(.35), l2.w, odl))), () => {
         const d = ku.div(odl).toVar(), prawo = normalize(vec3(d.y.negate(), d.x, 0).add(vec3(1e-5, 0, 0))).toVar(), gora = cross(d, prawo).toVar(), pion = sqrt(max(float(1).sub(d.z.mul(d.z)), 0)).toVar(), pik = odl.mul(wiersz).toVar();
         const cx = step(.5, rog).mul(step(rog, 2.5)).add(step(3.5, rog).mul(step(rog, 4.5))).mul(2).sub(1).toVar(), cy = step(1.5, rog).mul(step(rog, 2.5)).add(step(3.5, rog)).toVar(), sz = max(float(.42), pik.mul(.62)).toVar(), wys = max(h.mul(pion).add(d.z.abs().mul(.5)), pik.mul(1.1)).toVar();
         wynik.assign(S.add(vec3(0, 0, h.mul(.5))).add(d.mul(.4)).add(prawo.mul(cx.mul(sz))).add(gora.mul(cy.sub(.5).mul(wys))));
@@ -91,10 +91,10 @@ export function ludzieDworca({ U, slonce, mapaCienia, najwiecej = 170 }) {
     });
     return wynik;
   })();
-  mc.colorNode = Fn(() => vec4(0, 0, 0, smoothstep(1, .12, length(vC.xy)).mul(.58).mul(vC.z)))();
+  mc.colorNode = Fn(() => vec4(0, 0, 0, smoothstep(1, .12, length(vC.xy)).mul(.42).mul(vC.z)))();
   const cien = new THREE.Mesh(gc, mc);
   // ── Bryły przy oku ──
-  const NB = 420, gb = new THREE.InstancedBufferGeometry(), B = sylwetka(); gb.setIndex(B.index); for (const k of Object.keys(B.attributes)) gb.setAttribute(k, B.attributes[k]); const bb = new THREE.InstancedInterleavedBuffer(new Float32Array(NB * 12), 12, 1);
+  const NB = 800, gb = new THREE.InstancedBufferGeometry(), B = sylwetka(); gb.setIndex(B.index); for (const k of Object.keys(B.attributes)) gb.setAttribute(k, B.attributes[k]); const bb = new THREE.InstancedInterleavedBuffer(new Float32Array(NB * 12), 12, 1);
   for (let k = 0; k < 3; k++) gb.setAttribute('os' + k, new THREE.InterleavedBufferAttribute(bb, 4, k * 4)); gb.instanceCount = 0; gb.boundingSphere = g.boundingSphere;
   const mb = new THREE.MeshBasicNodeMaterial(), wN = varyingProperty('vec3', 'vLbN'), wK = varyingProperty('vec4', 'vLbK'), wS = varyingProperty('vec2', 'vLbS'); mb.name = 'Dworzec / ludzie z bliska'; mb.map = mb.alphaMap = null;
   mb.positionNode = Fn(() => {
@@ -108,7 +108,7 @@ export function ludzieDworca({ U, slonce, mapaCienia, najwiecej = 170 }) {
   mb.colorNode = Fn(() => { const N = normalize(wN).toVar(), E = oswietl(N, vec3(slonce), wS.x, wS.y).toVar(); E.addAssign(wspolne.walka(N, pozycjaWzglOka())); return vec4(wK.rgb.mul(E).mul(smoothstep(0, .9, wK.a).mul(.3).add(.7)), 1); })();
   const blisko = new THREE.Mesh(gb, mb);
   for (const [m, n] of [[daleko, 'ludzie'], [blisko, 'ludzie z bliska'], [cien, 'cienie ludzi']]) { m.name = 'RingStocznia:dworzec:' + n; m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; m.renderOrder = .7; }
-  return { daleko, blisko, cien, bufor, buforBlisko: bb, osoby, drogi, oko, wiersz, najwiecej, NB };
+  return { daleko, blisko, cien, bufor, buforBlisko: bb, osoby, drogi, oko, wiersz, promien, najwiecej, NB };
 }
 
 /** Człowiek z prostych brył, przodem w +x, stopy na z = 0, wzrost 1: tułów, głowa, włosy, dwie ręce i dwie nogi. Atrybut `czesc` steruje krokiem. */

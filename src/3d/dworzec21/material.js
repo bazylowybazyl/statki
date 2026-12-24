@@ -121,7 +121,7 @@ export function materialDworca({ U, slonce, mapaCienia, maska = false, dal = fal
     });
     If(okna.greaterThan(.5), () => { const kom = floor(vec2(uv.x.div(5.2), uv.y.div(3.6))), l = los2(kom), wid = smoothstep(3, 1, px); kolor.assign(vec3(.020, .030, .038).mul(E.add(.2)).add(vec3(1, .60, .28).mul(mix(float(.16), step(.62, l).mul(.62), wid))).add(otocz.mul(F5.mul(.8).add(.05)))); });
     If(kod.greaterThan(.55), () => {
-      const moc = mix(float(.64), 1.89, step(.77, kod)).add(step(.98, kod).mul(1.05)).mul(vI.w); kolor.assign(k.rgb.mul(moc));
+      const moc = mix(float(.64), 1.89, step(.77, kod)).add(step(.98, kod).mul(1.05)).mul(vI.w); kolor.assign(k.rgb.mul(moc).mul(mix(float(1), nv.mul(.55).add(.70), rowne(kod, .81, .01))));      // klosz ma jaśniejszy środek niż brzeg
       // wnętrza witryn nie są równą plamą: ciemniejsze słupki i światło gęstniejące ku sufitowi, dopóki to widać
       If(rowne(kod, .61, .03).mul(budowla).greaterThan(.5), () => { const u = uv.x.div(3.1), l = los2(vec2(floor(u), floor(uv.y.div(7)))), w = smoothstep(1.6, .4, px); kolor.mulAssign(mix(float(.92), l.mul(.55).add(.62).mul(smoothstep(.02, .10, float(.5).sub(abs(fract(u).sub(.5)))).mul(.5).add(.5)), w)); });
     });
