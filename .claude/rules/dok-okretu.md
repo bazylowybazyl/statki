@@ -16,8 +16,8 @@ paths:
 
 - Dok działa w portach R01 na ringu Terra Novy, w pochylniach D01 i D02. I przed bramą prosi o stanowisko, potem okręt prowadzi stacja. Uchwyty chwytają burty,
   okręt gaśnie i otwiera się panel z trzema częściami: naprawa, uzbrojenie, paliwo. I odlatuje, ] przełącza części panelu.
-- Rezygnacja i odlot działają zawsze. Wyjątek: broń wisi na suwnicy albo na dronach, wtedy odlot czeka na jej osadzenie. Odlot przerywa naprawę i zostawia to,
-  co już zrobione.
+- Rezygnacja i odlot działają zawsze. Broń, która wisi na suwnicy albo na dronach, trafia najpierw na gniazdo, a dopiero potem puszczają uchwyty (rozkaz jest
+  zapamiętany, następnych sztuk nikt nie zaczyna). Odlot przerywa naprawę i zostawia to, co już zrobione.
 - NAPRAWA: „Napraw wszystko” albo „Tylko układy” (wieże, silniki, dysze, rdzeń razem z tym, na czym stoją). Czas i koszt są podane przed startem.
 - BROŃ: grupa, lista z zasięgiem, siłą i poborem mocy, zamiana całej grupy albo jednego gniazda klikniętego na okręcie (pierścienie na gniazdach).
 - PALIWO: w nowej grze nic go nie zużywa. F2 → „Paliwo”: bez zużycia (domyślnie) / zużywa podróż (tylko warp i hipercruise). Pytanie zadane użytkownikowi,
@@ -50,6 +50,11 @@ paths:
 - Część wraca do kadłuba jako rekord lotu z prędkością (`prowadzObiekt`), dlatego obraz jest gładki przy każdej liczbie klatek. Siada dopiero, gdy stoi cały
   szkielet pod nią; wcześniej czeka nad miejscem.
 - Harmonogram ten sam na sucho i naprawdę: zapowiedź w panelu to prawdziwy czas. Większe szkody dostają szybszą pracę, nie dłuższą: najwyżej ok. 100 s.
+- TRAFIENIE W CZASIE NAPRAWY: ciało ma `noSplit`, bo rozpad zagęszcza magazyny i naprawa pisałaby w cudze węzły. Odcięte kawałki schodzą po pracy. HP płyt
+  i rdzenia rośnie przyrostami (nowy ubytek zostaje), a część bez podpory wraca do ściany (`mozna`, `stracone`).
+- Prostowanie „do zera” i świeże HP belek dostaje tylko okręt naprawdę cały (`zakoncz`, `pelna`). Powietrze wraca do szczelnego kadłuba, nie po każdej naprawie.
+- `naZewnatrz` bierze pokład i dno z mapy kadłuba w danym miejscu. Środek całego okrętu się nie nadaje: nadbudowa Atlasa robiła z pokładu spód i ramiona nie spawały.
+- Porównanie z nowym okrętem: silnik sprawdza rozpady co `splitCheckInterval` kroków, więc test wyrównuje rytm obu, zanim porówna szkody.
 - Każda zmiana listy płyt w locie albo stanu płyt podnosi `wersjaWolnych` / `wersjaStanu`, inaczej lustro strony się rozjedzie.
 
 ## Broń
@@ -59,6 +64,9 @@ paths:
 - Nowa wieża dostaje skalę, w której pasuje na tę samą podstawę (`wygladBroni`, `PIERSCIEN`: promień pierścienia rodziny). Nowa rodzina wieży potrzebuje wpisu w `PIERSCIEN`.
 - WYMIANA: barka przypływa z nową bronią na łożach. Stara wieża ląduje na wolnym łożu, nowa rusza ze swojego. Baterię główną na pokładzie nosi suwnica portu,
   resztę drony. `drogaBroni` jest wspólna dla rdzenia i obrazu, a test pilnuje, żeby broń nie przechodziła przez kadłub.
+- `doZamiany` to jedno sito dla rozkazu, ceny, czasu i poboru mocy w panelu. Gniazdo trafione w kolejce jest pomijane.
+- Dok, który znika w połowie wymiany (F9, przestawienie), oddaje broń na gniazda (`porzuc`, pole migawki `dokBron`). F9 zachowuje broń i paliwo
+  sprzed chwili (`ScenaSzkieletu._zachowajWyposazenie`, w rdzeniu i w lustrze). Paliwo gracza idzie osobnym polem migawki `paliwo`, także z dala od doku.
 - ZAPIS `hullfall.gra.wyposazenie` w localStorage: różnice od wyposażenia fabrycznego po nazwie gniazda i stan paliwa, osobno na okręt. Wpis, który nie pasuje, jest pomijany.
 
 ## Obraz
@@ -75,9 +83,13 @@ paths:
   samo i w tym samym czasie nie może działać.
 - METALE I LAKIERY mają własne kody w alfie barwy (stal, tytan, grafit .44–.48, granat .50, szampan .52), czyta je tylko `materialDoku.js`. Pasy `aqua` świecą
   mocno tylko przy pracy (`iDok.z`), w spoczynku ledwo: krytycy słusznie nie wiedzieli, co jest czynne.
+- SPAWANIE (`RuchDoku._robota`): każda osadzona płyta, belka i blacha to spoina, którą ramię obchodzi palnikiem parę sekund; między nimi czeka tam, gdzie zaraz
+  siądzie płyta. Spodu pilnują pary dronów. Test wymaga łuku przez większość naprawy.
 - RAMIONA wychodzą od ściany tylko na czas naprawy, w spoczynku stoją złożone. Pusty dok po 14 s przestaje się liczyć (`RuchDoku.stoi`).
 - W doku znikają przyrządy lotu, cele podróży i znaczniki planet (`body.w-doku` w `panelDoku.js`), a lampy doku nad okrętem świecą mocniej (`modulStoczni.dok.mnoznik`).
-- KAMERA: ten sam rig co w ringu (`prowadzDok` w `rozpoznajRing`), okiem od strony kosmosu, gdzie nie zasłania jej suwnica.
+- KAMERA: ten sam rig co w ringu (`prowadzDok` w `rozpoznajRing`), okiem od strony kosmosu, gdzie nie zasłania jej suwnica. W czasie wymiany
+  kadr podchodzi do gniazda i barki (`miejscePracy` → `kuPracy`, `przybliz` w rigu), bo z całego okrętu w kadrze nie widać, co robi suwnica.
+- KLIK w gniazdo: moduł walki stoi na liście przed dokiem i zabierał każdy LPM, dlatego w doku go oddaje.
 
 ## Jak sprawdzić
 

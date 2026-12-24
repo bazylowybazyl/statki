@@ -23,6 +23,19 @@ wole modele wysokiej jakosci”, budynki techniczne bez okien mieszkalnych, w pr
 - Przeszczep szkieletu 7–33 ms jednorazowo, krok naprawy najwyżej 5–10 ms (w workerze fizyki).
 - Pierwszy przebieg w grze (Atlas, 1920 × 1080): 0 błędów, 0 pipeline'ów w biegu, wymiana ośmiu wież 2 min, broń po F5 została.
 
+- Drugi przebieg (Atlas z ciężkimi szkodami: 118 płyt, 136 belek, 6 wież; 1920 × 1080, mediana klatki / karta): przed dokiem 4,8 / 1,0 ms, naprawa 5,0 / 3,0 ms,
+  wymiana broni 4,9 / 2,7 ms. Sam sprzęt doku, włączany i wyłączany na zmianę w tym samym kadrze: +1,1 ms klatki, +0,3 ms karty.
+- Zapowiedź i prawda: naprawa 63 s (z rozgrzewaniem i zrzutami narzędzia 70 s), wymiana ośmiu wież 115 s (120 s).
+
+## Przegląd kodu (Astra, ten sam dzień)
+
+Potwierdzone w kodzie i poprawione: przerwana naprawa prostowała cały szkielet za darmo, trafienia w czasie naprawy znikały, część siadała na zniszczonej podporze,
+F9 cofał broń i paliwo, zużyte paliwo nie trafiało do zapisu, drony nigdy nie spawały od spodu (zły indeks), iskry ostatniej płyty ginęły, w grupie z różną bronią nie
+dało się wrócić do poprzedniej, suwnica mogła zostać w powietrzu po przestawieniu okrętu. Własny przegląd dołożył dwa: wybuch w czasie naprawy rozcinał ciało i
+naprawa pisała w cudze węzły, a dok przerwany w połowie wymiany zostawiał puste gniazdo. Każda poprawka ma test.
+
+Odrzucone: okręt zgaszony przez gracza i zostawiony tak po rezygnacji (to jego wybór), zasięg wroga pamiętany na model (NPC nie zmieniają broni).
+
 ## Krytycy (Fable i Astra, na ślepo, te same kadry)
 
 Poprawione: metale i lakiery odbijały światło tak samo, za dużo świecącego błękitu, niewidoczna złączka paliwa, tace na części bez wsporników, ramiona wiszące bez
