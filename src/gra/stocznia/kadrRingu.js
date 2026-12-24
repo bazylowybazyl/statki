@@ -52,7 +52,7 @@ const ZA_RUFA = 3300;
 
 export function rozpoznajRing(r, x, y, z, kurs) {
   r.sila = r.ciasno = r.skret = r.sciana = 0;
-  if (r.tor && prowadzTor(r, x, y, z)) return;
+  if (r.tor && prowadzTor(r, x, y, z, kurs)) return;
   if (prowadzDok(r)) return;
   if (r.tryb === 'ujecia' || z > 2700 || z < -2250) return;
   const u = r.u, dx = x - u.srodekRingu.x, dy = y - u.srodekRingu.y;

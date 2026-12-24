@@ -7,24 +7,33 @@
 // CZOŁA MIAST (`opis.czola`) to po kilka wielkich części w osiach krawędzi. Mają własne siatki na każdy poziom, bo w puli każdy egzemplarz
 // płaci za największą część, i własne, dalsze progi.
 //   0 pełny → 1 średni → 2 daleki → wstęga (przęsło wyciągnięte z przekroju; od miejsca, w którym całe przęsło ma na ekranie ~1 px)
-import { KLAPA_KOLEJKI, PASY_TORU, PRZESLO_BRAMY, Z_TORU } from '../../game/tor21/trasa21.js';
+import { KLAPA_KOLEJKI, POLA_RUCHU, PRZESLO_BRAMY, S_OBWODU, STATKI_TORU, STATKI_WIELKIE, USTEPOWANIE, Z_TORU, naObwodzie } from '../../game/tor21/trasa21.js';
 import { WARSTW } from './geometria21.js';
+import { DROGA_OBWODU, MIEJSCE_GRACZA, utworzLuk, wygnijPunkt } from './luk21.js';
 export { PRZESLO_BRAMY, Z_TORU };
 
 /** Liczb na egzemplarz: x y z kurs | sEgz pochylenie progBliski progDaleki | od ile warstwaCienia xWPrzesle | skala tryb bok rodzaj. */
 export const POLA = 16;
 /** Wzór o okresie `okres` [m] miga albo pozornie się cofa, gdy klatka 1/60 s przejeżdża ponad jego połowę (reguła `rozmycie-ruchu`). */
 export function wygaszenie(v, okres) { const t = Math.min(1, Math.max(0, (v / 60 / okres - .5) / .5)); return t * t * (3 - 2 * t); }
-/** Sposób ustawienia: prosto, wygięte po osi rampy, podpora rozciągana w pionie. Ułamek przy „prosto” to siła wygaszenia wsporników. */
-export const TRYB = Object.freeze({ prosto: 0, rampa: 1, podpora: 2 });
+/** Sposób ustawienia: prosto, wygięte po osi rampy, podpora rozciągana w pionie, a od `wiraz` w górę numer miejsca na obwodzie (`luk21.js`).
+ * Ułamek przy „prosto” to siła wygaszenia wsporników. */
+export const TRYB = Object.freeze({ prosto: 0, rampa: 1, podpora: 2, wiraz: 3 });
 /** Powierzchnia, a obok niej światło: + 8 · własne (0 — Słońce, 1… — zestaw linii tunelu) + 128 · poprzedniego przęsła + 2048 · następnego. */
 export const RODZAJ = Object.freeze({ zwykly: 0, fabryka: 1, statek: 2, szyny: 3, wstega: 4, platforma: 5, rampa: 6, czolo: 7 });
 export const PROGI_TORU = Object.freeze({ pelny: 11500, sredni: 70000, szyny: 26000, pas: .05, statek: 4600, statekSredni: 15000, statekKoniec: 95000, szklo: 21000, para: 16000, czoloPelne: 26000, czoloSrednie: 300000, czoloKoniec: 4000000, paraCzola: 45000 });
 const NIC = 1e9;
+const REFLEKTOR = [1, .95, .86], TYLNE = [1, .12, .055], BURSZTYN = [1, .52, .06], TURKUS = [.08, .74, 1];
+/** Najwięcej lamp statków w kadrze: rysuje je `swiatlaRuchu.js`. */
+export const LAMP_NAJWIECEJ = 1000;
 /** W tunelu i przez jego portal widać oś aż tam, gdzie łuk ringu chowa ją za ścianą. Bliżej ucięty tunel miał na końcu czarną dziurę. */
 const ZASIEG_TUNELU = 215000;
 /** [m] szyny za zjazdem pustych platform, już pod dnem kanału: platforma znika na niej poza wzrokiem (`PLATFORMA_TORU.znika`). */
 const POD_MIASTEM = 9000;
+/** Dno kanału nad tunelem i spód wnętrza tunelu [m]: oko powyżej dna widzi to, co pod nim, tylko przez otwory. */
+const DNO_KANALU = -2740, SPOD_TUNELU = -4300;
+/** Rampa stoi w kanale na 2,7 km wysoko: dopiero z tak daleka ma na ekranie ok. dwóch pikseli i rozpływa się. */
+const ZASIEG_RAMPY = 1.5e6;
 
 export function lista(ile) { return { d: new Float32Array(ile * POLA), ile: 0, max: ile, brak: 0 }; }
 
@@ -34,7 +43,7 @@ export function lista(ile) { return { d: new Float32Array(ile * POLA), ile: 0, m
  */
 export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {}, platforma = 'platforma-atlas' }) {
   const { o } = trasa, K = o.krok, N0 = opis.pierwsze ?? 0, N1 = opis.koniec, sTunelu = trasa.sB, stosunek = (trasa.sKorony - trasa.sRampy) / opis.rampa.dlugosc;
-  const L = { pelne: new Map(), pelneP: new Map(), szklo: new Map(), ekrany: new Map(), sredni: lista(320), sredniP: lista(320), daleki: lista(1900), dalekiP: lista(900), wstega: lista(1700), swiatlo: lista(760), drzewa: lista(260), czola: new Map() };
+  const L = { pelne: new Map(), pelneP: new Map(), szklo: new Map(), ekrany: new Map(), sredni: lista(480), sredniP: lista(480), daleki: lista(2600), dalekiP: lista(900), wstega: lista(1700), swiatlo: lista(trasa.obwod ? 2200 : 1100), drzewa: lista(260), czola: new Map() };
   const rytmiczne = []; for (const c of czesci.values()) { c.wygas = 0; if (c.rytm?.sila > .4) rytmiczne.push(c); }
   for (const [id, c] of czesci) { L.pelne.set(id, c.pelne = lista(c.ile0 ?? 12)); L.pelneP.set(id, c.pelneP = lista(c.ile0 ?? 12)); if (c.szklo) L.szklo.set(id, c.lSzklo = lista(40)); if (c.ekrany) L.ekrany.set(id, c.lEkrany = lista(40)); }
   for (const [id, c] of czesci) if (c.rodzaj === 'czolo') { L.czola.set(id, c.lCzola = { srednie: lista(1), dalekie: lista(1) }); }
@@ -54,7 +63,7 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
   }
   przesla.forEach((p, i) => {
     p.poprzednia = i ? przesla[i - 1].warstwa : -1; p.cien = p.podMiastem ? -2 : p.warstwa < 0 ? -1 : p.warstwa + WARSTW * (Math.max(-1, p.poprzednia) + 1);      // −2: szyb pod miastem A, bez Słońca
-    p.czesci = p.ids.map((id) => czesci.get(id)); p.wstega = czesci.get('wstega:' + p.klucz) ?? null; p.szyna = p.naOsi.indexOf(true); p.efekt = p.czesci.findIndex((c, k) => k > 0 && c.rodzaj !== 'szyny' && c.dodatki);
+    p.czesci = p.ids.map((id) => czesci.get(id)); p.wstega = czesci.get('wstega:' + p.klucz) ?? null; p.szyna = p.naOsi.indexOf(true); p.efekt = p.czesci.findIndex((c, k) => k > 0 && c.rodzaj !== 'szyny' && c.dodatki); p.powrot = p.czesci.find((c) => c.id.startsWith('szyny-powrot')) ?? null;
     const obok = (q) => q?.swiatlo || p.swiatlo; p.swiatla = 8 * p.swiatlo + 128 * obok(przesla[i - 1]) + 2048 * obok(przesla[i + 1]);
   });
   const nrPrzesla = (s) => Math.floor(s / K) - N0;
@@ -85,8 +94,25 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
   naRampe('rampa-wylot', KLAPA_KOLEJKI.przeslo * K + (KLAPA_KOLEJKI.od + KLAPA_KOLEJKI.do) / 2, 900, (KLAPA_KOLEJKI.do - KLAPA_KOLEJKI.od) / opis.czesci['rampa-wylot'].dlugosc, TRYB.prosto);
   const klapa = rampa.pop();
 
+  /**
+   * Otwory w dnie kanału, przez które z góry widać tunel: rampy (`otwor` z zestawu, w metrach od początku rampy) i zjazdu pustych platform (jego odbicie względem Korony) i studnie nawy.
+   * Z każdego oka widać pod dnem pas dłuższy od otworu, tym dłuższy, im płasko się patrzy. `przezOtwor(s, pol)` — czy odcinek toru leży w takim pasie.
+   */
+  const otwory = [...(opis.rampa.otwory ?? [opis.rampa.otwor, opis.rampa.otwor.map((x) => 2 * opis.rampa.dlugosc - x).reverse()]).map(([a, b]) => ({ a: trasa.sRampy + a * stosunek, b: trasa.sRampy + b * stosunek, od: .5, do: .5, widac: false })), ...przesla.filter((p) => p.ids.includes('tunel-akwedukt-studnia')).map((p) => ({ a: p.s - K / 2, b: p.s + K / 2, od: .5, do: .5, widac: false }))];
+  function ustawOtwory() {
+    const nad = E.z - DNO_KANALU, glab = DNO_KANALU - SPOD_TUNELU;
+    for (let i = 0; i < otwory.length; i++) {
+      const q = otwory[i], d = Math.max(0, q.a - E.s, E.s - q.b), r2 = d * d + E.bok * E.bok + nad * nad; q.widac = nad > 0 && (q.b - q.a) * nad * 400 > r2 - 4e6; if (!q.widac) continue;      // poniżej trzech pikseli otwór to kreska
+      const k = Math.min(16000, glab / Math.max(nad, 100) * Math.max(0, E.s - q.a)), m = Math.min(16000, glab / Math.max(nad, 100) * Math.max(0, q.b - E.s)); q.od = q.a - k; q.do = q.b + m;
+    }
+  }
+  function przezOtwor(s, pol) { for (let i = 0; i < otwory.length; i++) { const q = otwory[i]; if (q.widac && s + pol > q.od && s - pol < q.do) return true; } return false; }
+  /** Koniec bryły rampy: razem ze zjazdem pustych platform za Koroną, gdy trasa go ma. */
+  const sKoncaRampy = trasa.sPustych ?? trasa.sKorony + 14000;
+
   // ── Oko i widoczność ──
-  const E = { x: 0, y: 0, z: 0, s: 0, bok: 0, odToru: 0, x0: 0, y0: 0, s0: 0, sektor: NaN, wTunelu: false, naRampie: false, blisko: false, stozek: false, px: 0, py: 0, pz: 0, tg: 0 };
+  const E = { x: 0, y: 0, z: 0, s: 0, bok: 0, odToru: 0, x0: 0, y0: 0, s0: 0, sektor: NaN, wTunelu: false, naRampie: false, widacRampe: false, blisko: false, stozek: false, px: 0, py: 0, pz: 0, tg: 0 };
+  const LUK = utworzLuk({ trasa, opis, czesci }), LAMPY = { d: new Float32Array(LAMP_NAJWIECEJ * 8), ile: 0 };
   const stan = { trojkaty: 0, przesla: 0, pojazdy: 0, brak: 0, progWstegi: 0 };
   function ustawOko(x, y, z, cam) {
     const r = Math.sqrt(x * x + y * y); let s = (o.kat - Math.atan2(y, x)) * o.r; const srodek = (N0 + N1) / 2 * K; s -= o.obwod * Math.round((s - srodek) / o.obwod);
@@ -94,8 +120,10 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
     const k = Math.max(N0, Math.min(N1, Math.round(s / K)));
     if (k !== E.sektor) { E.sektor = k; E.s0 = k * K; const a = o.kat - E.s0 / o.r; E.x0 = o.r * Math.cos(a); E.y0 = o.r * Math.sin(a); }
     // Tunel i rampa leżą w kadłubie: widać je z wnętrza, z otwartego toru przez portal i z kanału przez otwór w jego dnie.
-    const nad = z - Z_TORU, wPrzekroju = Math.abs(E.bok) < 3000 && nad > -760 && nad < 930, wysRampy = s > trasa.sRampy - 500 && s < trasa.sPustych + 12000 && Math.abs(E.bok) < 1540 && z > -2760 && z < 1500;
+    const nad = z - Z_TORU, wPrzekroju = Math.abs(E.bok) < 3000 && nad > -760 && nad < 930, wysRampy = s > trasa.sRampy - 500 && s < sKoncaRampy && Math.abs(E.bok) < 1540 && z > -2760 && z < 1500;
     E.wTunelu = wPrzekroju && s > sTunelu - 200 && s < N1 * K; E.naRampie = wysRampy;
+    // Rampa wystaje ponad dno, więc widać ją z całego kanału, znad miasta i z boku; spod dna tylko z tunelu.
+    E.widacRampe = E.wTunelu || wysRampy || z > DNO_KANALU && s > sTunelu - 1e5; ustawOtwory();
     E.portal = s <= sTunelu && Math.abs(E.bok) < 5000 + (sTunelu - s) * .5 && Math.abs(nad) < 4000 + (sTunelu - s) * .5 && s > sTunelu - 400000;
     E.stozek = !!cam?.przod;
     if (E.stozek) { E.px = cam.przod[0]; E.py = cam.przod[1]; E.pz = cam.przod[2]; const t = Math.tan((cam.fov || 50) * Math.PI / 360), a = cam.aspect || 16 / 9; E.tg = t * Math.sqrt(1 + a * a) * 1.06; }
@@ -145,7 +173,7 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
     for (let q = 0, n = 2 * Math.max(ie - i0, i1 - ie); q <= n; q++) {
       const i = q & 1 ? ie - (q + 1 >> 1) : ie + (q >> 1);
       if (i < i0 || i > i1) continue;
-      const p = przesla[i]; if (p.tunel ? !(E.wTunelu || E.portal || (E.naRampie && Math.abs(p.s - E.s) < 16000)) : E.wTunelu && E.s > sTunelu + 90000 || E.naRampie) continue;
+      const p = przesla[i]; if (p.tunel ? !(E.wTunelu || E.portal || przezOtwor(p.s, K / 2)) : E.wTunelu && E.s > sTunelu + 90000 || E.naRampie) continue;
       const X = o.r * p.c, Y = o.r * p.t, dx = X - E.x, dy = Y - E.y, dz = Z_TORU - E.z;
       D.x = dx; D.y = dy; D.z = dz; if (!wKadrze(p.promien)) continue;
       D.ex = -(dx * p.t - dy * p.c); D.ey = -(dx * p.c + dy * p.t); D.ez = -dz; D.sk = 1; odleglosci(p.pudlo);      // przód stycznej to (sin a, −cos a)
@@ -159,12 +187,19 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
         // tak samo dalej sięga lekkie otoczenie (`zasieg` z liczby trójkątów, Struna ma ich 9 tys.)
         const szyny = c.rodzaj === 'szyny'; D.a = szyny ? PROGI_TORU.szyny * PR.q : Math.min(PROGI_TORU.szyny * PR.q, a * c.zasieg); D.b = szyny ? Math.min(wP, 90000) : Math.min(b, wP); D.c = p.tunel ? NIC : w; poziomy(c);
         // drzewa jadą z pełnym modelem: ten sam próg, ich miejsca leżą w buforze [R.od, R.od + R.ile)
-        if (c.drzewa && n0 < D.a * (1 + P)) { R.od = c.drzewa[0]; R.ile = c.drzewa[1]; D.od = 0; D.po = D.a; dopisz(L.drzewa); stan.trojkaty += 2 * c.drzewa[1]; stan.drzewa += c.drzewa[1]; }
+        if (c.drzewa && n0 < D.a * (1 + P)) {
+          D.od = 0; D.po = D.a; stan.trojkaty += 2 * c.drzewa[1]; stan.drzewa += c.drzewa[1];
+          if (!c.bloki) { R.od = c.drzewa[0]; R.ile = c.drzewa[1]; dopisz(L.drzewa); }
+          else { const x = R.x, y = R.y, z = R.z; for (let j = 0; j < c.bloki.length; j++) { const w = c.bloki[j]; R.x = x + w[3] * p.c; R.y = y + w[3] * p.t; R.z = z + w[4]; R.od = c.drzewa[0] + w[0]; R.ile = w[1]; dopisz(L.drzewa); } R.x = x; R.y = y; R.z = z; }      // daleko od osi: bloki z własnym początkiem
+        }
         D.od = 0; if (c.szklo && n0 < PROGI_TORU.szklo * PR.q) { D.po = PROGI_TORU.szklo * PR.q; dopisz(c.lSzklo); stan.trojkaty += c.szklo; }
         if (c.ekrany && n0 < b) { D.po = NIC; dopisz(c.lEkrany); }
       }
     }
   }
+  /** Cudza platforma na pasie gracza: cewki pasa głównego świecą pod nią tak jak pod nim, bez efektu pędu. */
+  function falaCudza(p, polowa, m) { NAG.s = p.s; falaPojazdu(NAG, polowa, m, 0); }
+  const NAG = { s: .5, przod: 0, tyl: 0 };
   function wstegaToru() {
     const { w } = PR, P = PROGI_TORU.pas;
     for (let i = 0; i < przesla.length; i++) {
@@ -179,16 +214,42 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
     }
   }
   function rampaToru() {
-    if (!(E.wTunelu || E.naRampie) || E.s < trasa.sRampy - ZASIEG_TUNELU) return;
-    for (const p of rampa) czescRampy(p);
+    if (!E.widacRampe || E.s < trasa.sRampy - ZASIEG_TUNELU) return;
+    for (let i = 0; i < rampa.length; i++) czescRampy(rampa[i]);
   }
-  function klapaKolejki() { if (!(E.wTunelu || E.naRampie || Math.abs(E.s - klapa.s) > 60000 || E.z < Z_TORU)) czescRampy(klapa); }
+  /** Obramienie klapy kolejki w mieście A. */
+  function klapaKolejki() { if (!(E.wTunelu || E.naRampie || Math.abs(E.s - klapa.s) > 60000 || E.z < DNO_KANALU)) czescRampy(klapa); }
   function czescRampy(p) {
+    // odcinek w całości pod dnem kanału widać z góry tylko przez otwór
+    if (p.tryb === TRYB.rampa && p.dz < 1200 && E.z > DNO_KANALU && !przezOtwor(p.s, 240)) return;
     const X = o.r * p.c, Y = o.r * p.t, z = Z_TORU + p.z, dx = X - E.x, dy = Y - E.y, dz = z + p.dz - E.z;
     D.x = dx; D.y = dy; D.z = dz; if (!wKadrze(3200)) return;
     D.ex = -(dx * p.t - dy * p.c); D.ey = -(dx * p.c + dy * p.t); D.ez = -dz; D.sk = p.tryb === TRYB.podpora ? 1 : p.skala; odleglosci(p.pudlo);
     R.x = X - E.x0; R.y = Y - E.y0; R.z = z; R.kurs = p.kurs; R.s = p.s - E.s0; R.kat = 0; R.warstwa = -1; R.xp = p.s - p.pr.s; R.skala = p.skala; R.tryb = p.tryb; R.bok = 0;
-    R.rodzaj = (p.tryb === TRYB.rampa ? RODZAJ.rampa : RODZAJ.zwykly) + p.pr.swiatla; D.a = PR.a; D.b = PR.b; D.c = 1e8; poziomy(p.czesc);
+    R.rodzaj = (p.tryb === TRYB.rampa ? RODZAJ.rampa : RODZAJ.zwykly) + p.pr.swiatla; D.a = PR.a; D.b = PR.b; D.c = ZASIEG_RAMPY * PR.q; if (D.min < D.c * 1.05) poziomy(p.czesc);
+  }
+
+  // ── Obwód: łuk nad planetą i zjazd do miasta A ──
+  /** Droga gracza na obwodzie dla karty: `LUK.droga`; poza obwodem jak wszystko, względem `E.s0`. */
+  let uGracza0 = 0; const drogaGracza = (s) => (naObwodzie(s) ? s - S_OBWODU - uGracza0 + DROGA_OBWODU : s - E.s0);
+  function obwodToru() {
+    if (E.wTunelu || E.naRampie) return;
+    const a = PR.a, b = PR.b, P = PROGI_TORU.pas;
+    for (let i = 0; i < LUK.elementy.length; i++) {
+      const e = LUK.elementy[i], dx = e.x - E.x, dy = e.y - E.y, dz = e.z - E.z; D.x = dx; D.y = dy; D.z = dz; if (!wKadrze(e.promien)) continue;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz), n0 = Math.max(0, d - e.promien), n1 = d + e.promien; stan.przesla++;
+      R.x = e.x - E.x0; R.y = e.y - E.y0; R.z = e.z; R.kurs = e.kurs; R.s = e.u - uGracza0 + DROGA_OBWODU; R.kat = 0; R.warstwa = -1; R.xp = 0; R.skala = e.skala; R.tryb = e.tryb; R.bok = 0;
+      for (let k = 0; k < e.czesci.length; k++) {
+        const c = e.czesci[k], szyny = c.rodzaj === 'szyny'; R.rodzaj = szyny ? RODZAJ.szyny : RODZAJ.zwykly; D.min = n0; D.max = n1;
+        D.a = szyny ? PROGI_TORU.szyny * PR.q : Math.min(PROGI_TORU.szyny * PR.q, a * c.zasieg); D.b = Math.max(D.a, b); D.c = NIC; poziomy(c);
+        D.od = 0; if (c.ekrany && n0 < b) { D.po = NIC; dopisz(c.lEkrany); }
+      }
+    }
+    for (let i = 0; i < LUK.slupy.length; i++) {
+      const e = LUK.slupy[i], dx = e.x - E.x, dy = e.y - E.y, dz = e.z + e.h / 2 - E.z; D.x = dx; D.y = dy; D.z = dz; if (!wKadrze(e.promien)) continue;
+      const d = Math.sqrt(dx * dx + dy * dy + dz * dz); D.min = Math.max(0, d - e.promien); D.max = d + e.promien;
+      R.x = e.x - E.x0; R.y = e.y - E.y0; R.z = e.z; R.kurs = e.kurs; R.s = e.s - uGracza0 + DROGA_OBWODU; R.kat = 0; R.warstwa = -1; R.xp = 0; R.skala = e.h; R.tryb = TRYB.podpora; R.bok = 0; R.rodzaj = RODZAJ.zwykly; D.a = a; D.b = b; D.c = NIC; poziomy(e.czesc);
+    }
   }
 
   // ── Czoła miast ──
@@ -235,43 +296,94 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
   }
 
   // ── Platformy i statki ──
-  const nazwy = (f) => Object.fromEntries(['jacht', 'liniowiec', 'kurier', 'fregata', 'niszczyciel'].map((n) => [n, czesci.get(f(n)) ?? null]));
-  const PLATFORMY = nazwy((n) => 'platforma-' + n), PLATFORMY_WSTECZ = nazwy((n) => `platforma-${n}-pod-prad`), STATKI = nazwy((n) => 'statek-' + n);
-  const pojazdy = [], goscie = []; let ile = 0;      // goscie: platformy pasa głównego z migawki { s, y, z, kat, rodzaj, v, swieci, pusta } (kolejka w wyrzutni), wypełnia je klej
-  const wolny = () => pojazdy[ile] ?? (pojazdy[ile] = { s: 0, zwrot: 1, y: 0, rodzaj: '', v: 0, x: 0, py: 0, z: 0, c: 1, t: 0, d: 0, kat: 0, pas: 0, swieci: true, pusta: false, przod: 0, tyl: 0 });
-  let pasTeraz = null; const zapisz = (s, rodzaj) => { const q = wolny(); q.s = s; q.rodzaj = rodzaj; q.zwrot = pasTeraz.zwrot; q.y = pasTeraz.y; q.v = pasTeraz.v; q.z = Z_TORU; q.kat = 0; q.pas = q.zwrot > 0 ? .5 : 1; q.swieci = true; q.pusta = false; ile++; };
-  const zapiszGoscia = (g) => { const q = wolny(); q.s = g.s; q.rodzaj = g.rodzaj; q.zwrot = 1; q.y = g.y; q.v = g.v; q.z = g.z; q.kat = g.kat; q.pas = 0; q.swieci = g.swieci; q.pusta = g.pusta; ile++; };
-  PLATFORMY.atlas = czesci.get('platforma-atlas');      // pusta platforma, z której zrezygnował gracz
+  // Pasy z `ruch21.js`: małe i wielki powrotny. Statek z pasa od planety bywa na pasie gracza i ustępuje mu (`zjechal`).
+  const RODZAJE = [...STATKI_TORU, ...STATKI_WIELKIE], DNO_DUZEJ = czesci.get('platforma-atlas')?.pudlo[2] ?? -448;
+  const wzory = Object.fromEntries(RODZAJE.map((n) => { const z = czesci.get('platforma-' + n) ?? null, w = czesci.get(`platforma-${n}-pod-prad`) ?? null, st = czesci.get('statek-' + n) ?? null, c = z ?? w, dl = c ? c.pudlo[3] - c.pudlo[0] : 640;
+    return [n, c ? { z, w, st, dl, promien: Math.max(320, dl * .55), skala: Math.max(1, Math.min(3.4, dl / 640)), nad: opis.statki[n]?.nad_osia ?? 0, pod: DNO_DUZEJ - c.pudlo[2], polowa: c.polowa, moc: STATKI_WIELKIE.includes(n) ? 'atlas' : 'mala', dziob: opis.statki[n]?.hi[0] ?? dl / 2, rufa: opis.statki[n]?.lo[0] ?? -dl / 2, szer: opis.statki[n]?.hi[1] ?? 60, wys: (opis.statki[n]?.hi[2] ?? 80) } : null]; }));
+  // goście: platformy pasa głównego z migawki { s, y, z, kat, rodzaj, v, swieci, pusta } (kolejka w wyrzutni), wypełnia je klej
+  const goscie = [], PAS_GOSCI = Object.freeze({ nazwa: 'glowny', y: 0, z: 0, zwrot: 1, nowy: false, wielki: false });
+  const pojazdy = []; let ile = 0, pasTeraz = null, pierwszenstwo = true, pustyDo = -Infinity; const BIEG = { s: .5, czas: .5 };
+  const wolny = () => pojazdy[ile] ?? (pojazdy[ile] = { s: 0, zwrot: 1, y: 0, dol: 0, rodzaj: '', v: 0, x: 0, py: 0, z: 0, c: 1, t: 0, d: 0, zjazd: 1, kat: .5, skos: .5, lacznica: -1, swieci: true, pusta: false, pas: null, wzor: null, widac: false });
+  const { WE, WY, ZJ } = trasa.ruch, LA_ = trasa.lacznice ?? null;
+  function zapisz(i) {
+    const P = pasTeraz, k = P.slot[WY[i * POLA_RUCHU + 2]], w = wzory[k.rodzaj]; if (!w) return;
+    const q = wolny(); q.s = WY[i * POLA_RUCHU]; q.rodzaj = k.rodzaj; q.wzor = w; q.zwrot = P.zwrot; q.v = WY[i * POLA_RUCHU + 1]; q.pas = P; q.y = P.y; q.dol = P.z; q.zjazd = 1; q.kat = q.skos = 0; q.lacznica = -1; q.swieci = true; q.pusta = false; ile++;
+    if (k.zjezdza && LA_) { const w_ = LA_.R; w_[0] = q.s; if ((q.lacznica = LA_.gdzie()) >= 0) { q.y = w_[1]; q.dol = w_[2]; q.skos = Math.atan(w_[3]); q.kat = Math.atan(w_[4] / Math.sqrt(1 + w_[3] * w_[3])); } }
+    if (k.ustepuje && !(E.wTunelu || E.naRampie)) { ZJ[0] = q.s; ZJ[1] = q.s - BIEG.s; trasa.ruch.ustap(pierwszenstwo); const z = q.zjazd = ZJ[2]; if (z < 1) { q.y = P.y * z; q.dol = w.pod * (1 - z) + USTEPOWANIE.unosi * Math.sin(Math.PI * z); } }
+  }
+  function zapiszGoscia(g) {
+    const w = wzory[g.rodzaj]; if (!w) return; const q = wolny(); q.s = g.s; q.rodzaj = g.rodzaj; q.wzor = w; q.zwrot = 1; q.v = g.v; q.pas = PAS_GOSCI; q.y = g.y; q.dol = g.z - Z_TORU; q.kat = g.kat; q.skos = 0; q.zjazd = 0; q.lacznica = -1; q.swieci = g.swieci; q.pusta = g.pusta === true; ile++;
+  }
   function ruch(czas) {
-    ile = 0; const Z = PROGI_TORU.statekKoniec * PR.q, od = Math.max(N0 * K, E.s - Z), po = Math.min((N1 - 1) * K, E.s + Z);
-    if (E.naRampie && !E.wTunelu && E.z > -2000) return;
-    if (po > od) { pasTeraz = PASY_TORU.wewnetrzny; trasa.pojazdy('wewnetrzny', czas, od, po, zapisz); pasTeraz = PASY_TORU.zewnetrzny; trasa.pojazdy('zewnetrzny', czas, od, po, zapisz); }
+    ile = LAMPY.ile = 0; const Z = PROGI_TORU.statekKoniec * PR.q, od = Math.max(N0 * K, E.s - Z), po = Math.min((N1 - 1) * K, E.s + Z);
+    if (E.odToru > Z || E.naRampie && !E.wTunelu && E.z > -2000) return;
     // goście nadjeżdżają kanałem miasta, jeszcze przed pierwszym przęsłem zestawu
     for (let i = 0; i < goscie.length; i++) if (Math.abs(goscie[i].s - E.s) < Z) zapiszGoscia(goscie[i]);
+    WE[0] = BIEG.czas = czas; WE[1] = od; WE[2] = po;
+    if (po > od) for (let k = 0; k < trasa.ruch.lista.length; k++) { pasTeraz = trasa.ruch.lista[k]; WE[3] = pasTeraz.wielki ? pustyDo : -Infinity; const n = trasa.ruch.zbierz(pasTeraz); for (let i = 0; i < n; i++) zapisz(i); }
     for (let i = 0; i < ile; i++) {
-      const p = pojazdy[i], a = o.kat - p.s / o.r; p.c = Math.cos(a); p.t = Math.sin(a); p.x = (o.r + p.y) * p.c; p.py = (o.r + p.y) * p.t;
+      const p = pojazdy[i], w = p.wzor, a = o.kat - p.s / o.r; p.c = Math.cos(a); p.t = Math.sin(a); p.x = (o.r + p.y) * p.c; p.py = (o.r + p.y) * p.t; p.z = Z_TORU + p.dol;
       const dx = p.x - E.x, dy = p.py - E.y, dz = p.z - E.z; p.d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      const tunel = p.s > sTunelu; p.widac = (tunel ? E.wTunelu || E.portal || E.naRampie && Math.abs(p.s - E.s) < 15000 : !(E.naRampie || E.wTunelu && E.s > sTunelu + 90000)) && p.d < Z;
-      D.x = dx; D.y = dy; D.z = dz; if (!p.widac || !wKadrze(p.rodzaj === 'atlas' ? 1050 : 420)) continue;
+      const tunel = p.s > sTunelu; p.widac = (tunel ? E.wTunelu || E.portal || przezOtwor(p.s, w.dl / 2) : !(E.naRampie || E.wTunelu && E.s > sTunelu + 90000)) && p.d < Z;
+      D.x = dx; D.y = dy; D.z = dz; if (!p.widac || !wKadrze(w.promien + 100)) continue;
       const n = nrPrzesla(p.s), pr = przesla[Math.max(0, Math.min(przesla.length - 1, n))];
-      // `bok` = 2 m wyłącza palce, które na osi otwiera uchwyt platformy gracza
-      R.x = p.x - E.x0; R.y = p.py - E.y0; R.z = p.z; R.s = p.s - E.s0; R.kat = p.kat; R.warstwa = pr.cien; R.xp = p.s - pr.s; R.skala = 1; R.tryb = 0; R.bok = p.pas === 0 && Math.abs(p.y) < 2 ? 2 : p.y; R.kurs = a - Math.PI / 2;
-      const Q = PR.q * PROGI_TORU.statek, S = PR.q * PROGI_TORU.statekSredni; D.min = Math.max(0, p.d - 320); D.max = p.d + 320; stan.pojazdy++;
-      R.rodzaj = RODZAJ.platforma + pr.swiatla; D.a = Q; D.b = S; D.c = Z; poziomy(p.zwrot > 0 ? PLATFORMY[p.rodzaj] : PLATFORMY_WSTECZ[p.rodzaj]);
-      const st = p.pusta ? null : STATKI[p.rodzaj]; if (!st) continue;
+      R.x = p.x - E.x0; R.y = p.py - E.y0; R.z = p.z; R.s = p.s - E.s0; R.kat = p.kat; R.warstwa = pr.cien; R.xp = p.s - pr.s; R.skala = 1; R.tryb = 0; R.bok = Math.abs(p.y) < 2 ? 2 : p.y; R.kurs = a - Math.PI / 2 + p.skos;      // bok 0 to platforma gracza z ruchomymi palcami
+      const Q = PR.q * PROGI_TORU.statek * w.skala, S = PR.q * PROGI_TORU.statekSredni * w.skala; D.min = Math.max(0, p.d - w.promien); D.max = p.d + w.promien; stan.pojazdy++;
+      R.rodzaj = RODZAJ.platforma + pr.swiatla; D.a = Q; D.b = S; D.c = Z; poziomy(p.zwrot > 0 ? w.z ?? w.w : w.w ?? w.z); if (p.pusta || !w.st) continue;
       // pod prąd statek stoi obrócony, a jego oś trafia na tę samą stronę pasa
-      R.z = p.z + opis.statki[p.rodzaj].nad_osia; if (p.zwrot < 0) { R.kurs += Math.PI; R.xp = 0; R.warstwa = -1; }
-      R.rodzaj = RODZAJ.statek + pr.swiatla; D.min = Math.max(0, p.d - 320); D.max = p.d + 320; poziomy(st);
+      R.z = p.z + w.nad; if (p.zwrot < 0) { R.kurs += Math.PI; R.xp = 0; R.warstwa = -1; }
+      R.rodzaj = RODZAJ.statek + pr.swiatla; D.min = Math.max(0, p.d - w.promien); D.max = p.d + w.promien; poziomy(w.st);
+      lampyStatku(p, w, i);
     }
+  }
+  /**
+   * Światła statku: reflektory z przodu, czerwone lampy z tyłu (silniki są zgaszone, wiezie platforma), bursztynowe błyski, gdy zjeżdża graczowi z drogi. Każda lampa to
+   * [x, y, z od początku grupy, promień m | r, g, b, moc]; rozmiar na ekranie ma dolną granicę, więc sznur widać jako rząd świateł z daleka.
+   */
+  const LA = { wz: .5, bok: .5, gora: .5, r: .5, moc: .5 };
+  function lampa(p, barwa) {
+    if (LAMPY.ile >= LAMP_NAJWIECEJ) return; const d = LAMPY.d, i = LAMPY.ile++ * 8;
+    d[i] = p.x - E.x0 + LA.wz * p.t + LA.bok * p.c; d[i + 1] = p.py - E.y0 - LA.wz * p.c + LA.bok * p.t; d[i + 2] = p.z + LA.gora; d[i + 3] = LA.r; d[i + 4] = barwa[0]; d[i + 5] = barwa[1]; d[i + 6] = barwa[2]; d[i + 7] = LA.moc;
+  }
+  function lampyStatku(p, w, nr) {
+    const zn = p.zwrot, r = 11 * Math.sqrt(w.skala), blisko = p.d < 14000 * w.skala, przodem = (E.s - p.s) * zn > 0, barwa = przodem ? REFLEKTOR : TYLNE; LA.gora = w.nad + w.wys * .35;
+    LA.wz = zn * (przodem ? w.dziob * .84 : w.rufa * .94); LA.r = r * (przodem ? 1 : .8) * (blisko ? 1 : 1.5); LA.moc = (przodem ? 1 : .8) * (blisko ? 1 : 1.25);
+    if (blisko) { LA.bok = w.szer * .72; lampa(p, barwa); LA.bok = -LA.bok; lampa(p, barwa); } else { LA.bok = 0; lampa(p, barwa); }
+    if (p.zjazd < 1 && p.zjazd > .001 && Math.sin(BIEG.czas * 16 + nr) > 0) { LA.wz = 0; LA.gora += w.wys * .5; LA.r = r; LA.moc = 1.3; LA.bok = w.szer * 1.2; lampa(p, BURSZTYN); LA.bok = -LA.bok; lampa(p, BURSZTYN); }
+  }
+  /**
+   * ŚWIATŁA PROWADZĄCE. Zwrotnica ma się czytać z daleka: szyna obwodu ma na krawędziach bursztynowe lampy, droga do miasta turkusowe, a błysk biegnie po nich w
+   * stronę jazdy. Wybrany kierunek świeci pełną mocą, drugi słabo. Zapalają się 450 km przed zwrotnicą, a na końcu obwodu turkus prowadzi do miasta A.
+   */
+  const PROW = { od: 450000, narasta: 150000, obwod: 130000, gasnie: 40000, przed: 40, zjazd: 300000, r: 24, bok: 500, gora: -450 }, WP = [0, 0, 0], WX = [0, 0, 0], przelej = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+  const nrZwrotnicy = trasa.obwod ? nrPrzesla(trasa.sRozjazdu + 1) : 0;
+  function prowadzaca(barwa, moc, i, czas) {
+    const f = i / 7 - czas * 1.4, m = moc * (.4 + .6 * Math.exp(-6 * (f - Math.floor(f)))); D.x = WP[0] - E.x; D.y = WP[1] - E.y; D.z = WP[2] - E.z; if (LAMPY.ile >= LAMP_NAJWIECEJ || !wKadrze(80)) return;
+    const d = LAMPY.d, k = LAMPY.ile++ * 8; d[k] = WP[0] - E.x0; d[k + 1] = WP[1] - E.y0; d[k + 2] = WP[2]; d[k + 3] = PROW.r; d[k + 4] = barwa[0]; d[k + 5] = barwa[1]; d[k + 6] = barwa[2]; d[k + 7] = m;
+  }
+  function prowadzaceLuku(od, ile, barwa, moc, czas, zwrot) {
+    for (let i = od; i < od + ile; i++) { const e = LUK.elementy[i]; if (!e) return; for (let q = -1; q < 2; q += 2) { WX[0] = 0; WX[1] = q * PROW.bok; WX[2] = PROW.gora; wygnijPunkt(e, WX, WP); prowadzaca(barwa, moc, zwrot * (i - od), czas); } }
+  }
+  function prowadzaceToru(od, ile, barwa, moc, czas) {
+    for (let i = Math.max(0, od); i < Math.min(przesla.length, od + ile); i++) { const p = przesla[i]; for (let q = -1; q < 2; q += 2) { const r = o.r + q * PROW.bok; WP[0] = r * p.c; WP[1] = r * p.t; WP[2] = Z_TORU + PROW.gora; prowadzaca(barwa, moc, i - nrZwrotnicy, czas); } }
+  }
+  function prowadzenie(czas, G, luk, u) {
+    const O = trasa.obwod; if (!O || !G.jest || E.wTunelu || E.naRampie || !LUK.elementy.length) return;
+    const w = luk ? 1 - przelej((u - PROW.obwod + PROW.gasnie) / PROW.gasnie) : przelej((G.s - trasa.sRozjazdu + PROW.od) / PROW.narasta), a = LUK.podniesiona;
+    if (w > 0 && (luk || G.s < trasa.sB)) {
+      prowadzaceLuku(0, Math.ceil(PROW.obwod / K), BURSZTYN, w * (.28 + .72 * a), czas, 1); prowadzaceToru(nrZwrotnicy, 857 - 800, TURKUS, w * (1 - .72 * a), czas); prowadzaceToru(nrZwrotnicy - PROW.przed, PROW.przed, a > .5 ? BURSZTYN : TURKUS, w * .75, czas);
+    }
+    if (luk) { const z = przelej((u - O.uZjazdu + PROW.zjazd) / PROW.narasta); if (z > 0) prowadzaceLuku(LUK.odZjazdu, LUK.odLacznic - LUK.odZjazdu, TURKUS, z, czas, -1); }
   }
   const POD_GRACZEM = czesci.get(platforma), DUZA = platforma === 'platforma-atlas', PROMIEN = POD_GRACZEM.polowa + 125, FALA_GRACZA = POD_GRACZEM.polowa * 34 / 37, MOC_GRACZA = DUZA ? opis.fala.moc.atlas : { ...opis.fala.moc.mala, pelna: opis.fala.moc.atlas.pelna };      // cewki pasa głównego są szerokie i jacht ma je tuż przy kamerze
   /** Platforma gracza: G = { jest, x, y, z, kurs, kat, s, pod } względem środka ringu, `pod` — jej stała wysokość względem osi toru. */
   function platformaGracza(G) {
     if (!G.jest) return;
     const dx = G.x - E.x, dy = G.y - E.y, dz = G.z - E.z; D.x = dx; D.y = dy; D.z = dz; if (!wKadrze(PROMIEN)) return;
-    const d = Math.sqrt(dx * dx + dy * dy + dz * dz), i = Math.max(0, Math.min(przesla.length - 1, nrPrzesla(G.s))), pr = przesla[i];
-    R.x = G.x - E.x0; R.y = G.y - E.y0; R.z = G.z; R.kurs = G.kurs; R.s = G.s - E.s0; R.kat = G.kat; R.warstwa = pr.cien; R.xp = G.s - pr.s; R.skala = 1; R.tryb = 0; R.bok = 0;
-    R.rodzaj = (G.s > sTunelu && G.z - G.pod > -2900 ? RODZAJ.rampa : RODZAJ.platforma) + pr.swiatla; D.min = Math.max(0, d - PROMIEN + 100); D.max = d + PROMIEN - 100; D.a = 1.4 * PR.a; D.b = PR.b; D.c = 1e8; poziomy(POD_GRACZEM);
+    const luk = naObwodzie(G.s), d = Math.sqrt(dx * dx + dy * dy + dz * dz), i = Math.max(0, Math.min(przesla.length - 1, nrPrzesla(trasa.sRingu(G.s)))), pr = przesla[i];
+    R.x = G.x - E.x0; R.y = G.y - E.y0; R.z = G.z; R.kurs = G.kurs; R.s = drogaGracza(G.s); R.kat = G.kat; R.warstwa = luk ? -1 : pr.cien; R.xp = luk ? 0 : G.s - pr.s; R.skala = 1; R.tryb = luk ? TRYB.wiraz + MIEJSCE_GRACZA : 0; R.bok = 0;
+    if (luk) { LUK.gracz(G.kat, G.przechyl); R.rodzaj = RODZAJ.platforma; }
+    else R.rodzaj = (G.s > sTunelu && G.z - G.pod > -2900 ? RODZAJ.rampa : RODZAJ.platforma) + pr.swiatla; D.min = Math.max(0, d - PROMIEN + 100); D.max = d + PROMIEN - 100; D.a = 1.4 * PR.a; D.b = PR.b; D.c = 1e8; poziomy(POD_GRACZEM);
   }
 
   // ── Światło: cewki pod platformami, pole jarzm, prąd w łękach, para ──
@@ -284,8 +396,12 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
   }
   function wKadrzePrzeslo(p, r) { W.x = o.r * p.c; W.y = o.r * p.t; W.z = 0; D.x = W.x - E.x; D.y = W.y - E.y; D.z = Z_TORU - E.z; return wKadrze(r); }
   const F = opis.fala;
-  /** Cewki pod jedną platformą: `p` = { s }, `m` — zasięgi z `opis.fala.moc`, `pas` 0 główny, .5 wewnętrzny, 1 zewnętrzny (pod prąd). */
-  function falaPojazdu(p, polowa, m, pas) {
+  /**
+   * Cewki pod jedną platformą: `p` = { s }, `m` — zasięgi z `opis.fala.moc`, `pas` 0 główny, .5 wewnętrzny, 1 zewnętrzny (pod prąd). `powrot` — szyny
+   * od planety: tam 0 to wielki pas, .5 mały z naprzeciwka, 1 dolny.
+   */
+  function falaPojazdu(p, polowa, m, pas, powrot = false, wstecz = pas === 1) {
+    if (powrot) return falaPowrotu(p, polowa, m, pas, wstecz);
     const s = p.s, zapas = pas === 1 ? 180 : 0, dal = polowa * F.polowa + (Math.max(m.tyl, m.przod) + zapas) * F.koniec, i1 = Math.min(przesla.length - 1, nrPrzesla(s + Math.max(dal, pas === 0 ? p.przod : 0)));
     const tyl = pas === 0 ? p.tyl : 0;      // efekt pędu świeci dalej niż sama fala
     W.polowa = polowa; W.tyl = m.tyl + zapas; W.przod = m.przod + zapas; W.moc = m.pelna; W.pas = pas; W.skala = 1;
@@ -294,9 +410,43 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
       W.ds = s - q.s; dodajSwiatlo(q.czesci[os ? q.szyna : 0].dodatki?.fala, q, q.tunel ? .25 : 0, os ? TRYB.rampa : TRYB.prosto);
     }
   }
+  function falaPowrotu(p, polowa, m, pas, wstecz) {
+    const s = p.s, zapas = wstecz ? 180 : 0, dal = polowa * F.polowa + (Math.max(m.tyl, m.przod) + zapas) * F.koniec, i1 = Math.min(przesla.length - 1, nrPrzesla(s + dal));
+    W.polowa = polowa; W.tyl = (wstecz ? m.przod : m.tyl) + zapas; W.przod = (wstecz ? m.tyl : m.przod) + zapas; W.moc = m.pelna; W.pas = pas; W.skala = 1;
+    for (let i = Math.max(0, nrPrzesla(s - dal)); i <= i1; i++) { const q = przesla[i]; if (!q.powrot || !wKadrzePrzeslo(q, 6000)) continue; W.ds = s - q.s; dodajSwiatlo(q.powrot.dodatki?.fala, q, 0, TRYB.prosto); }
+  }
+  /** Fala pod platformą gracza na obwodzie: te same cewki na wygiętych szynach. */
+  function falaObwodu(G, polowa, m) {
+    const u = G.s - S_OBWODU, dal = Math.max(polowa * F.polowa + Math.max(m.tyl, m.przod) * F.koniec, G.przod, G.tyl) + 1000;
+    W.polowa = polowa; W.tyl = m.tyl; W.przod = m.przod; W.moc = m.pelna; W.pas = 0; W.z = 0;
+    for (let i = 0; i < LUK.elementy.length; i++) {
+      const e = LUK.elementy[i]; if (!e.szyna || Math.abs(e.u - u) > dal) continue; D.x = e.x - E.x; D.y = e.y - E.y; D.z = e.z - E.z; if (!wKadrze(1200)) continue;
+      const l = L.swiatlo, g = e.szyna.dodatki.fala; if (l.ile >= l.max) { l.brak++; return; }
+      const d = l.d; let k = l.ile++ * POLA; d[k] = e.x - E.x0; d[++k] = e.y - E.y0; d[++k] = e.z; d[++k] = e.kurs; d[++k] = e.u - uGracza0 + DROGA_OBWODU; d[++k] = u - e.u; d[++k] = polowa; d[++k] = m.tyl;
+      d[++k] = g[0]; d[++k] = g[1]; d[++k] = m.przod; d[++k] = m.pelna; d[++k] = e.skala; d[++k] = e.tryb; d[++k] = 0; d[++k] = 0; stan.trojkaty += g[1] / 3;
+    }
+    // na pasie powrotnym leży ta sama szyna co dla reszty ruchu, a gracz jedzie nią pod prąd drogi ringu
+    if (u > trasa.obwod.uPowrotu - dal && u < trasa.obwod.uZjazdu + dal) { NAP.s = trasa.obwod.naRing(u); falaPowrotu(NAP, polowa, m, 0, true); }
+  }
+  /** Fala pod statkiem na łącznicy: szyna tego przęsła i sąsiednich. */
+  function falaLacznicy(p, polowa, m) {
+    const dal = polowa * F.polowa + Math.max(m.tyl, m.przod) * F.koniec + 1000; W.polowa = polowa;
+    for (let i = LUK.odLacznic; i < LUK.elementy.length; i++) {
+      const e = LUK.elementy[i]; if (e.lacznica !== p.lacznica || !e.szyna || Math.abs(e.s - p.s) > dal) continue; D.x = e.x - E.x; D.y = e.y - E.y; D.z = e.z - E.z; if (!wKadrze(1200)) continue;
+      const l = L.swiatlo, g = e.szyna.dodatki.fala; if (l.ile >= l.max) { l.brak++; return; }
+      const d = l.d; let k = l.ile++ * POLA; d[k] = e.x - E.x0; d[++k] = e.y - E.y0; d[++k] = e.z; d[++k] = e.kurs; d[++k] = e.u - uGracza0 + DROGA_OBWODU; d[++k] = p.s - e.s; d[++k] = polowa; d[++k] = m.tyl;
+      d[++k] = g[0]; d[++k] = g[1]; d[++k] = m.przod; d[++k] = m.pelna; d[++k] = e.skala; d[++k] = e.tryb; d[++k] = 1; d[++k] = 0; stan.trojkaty += g[1] / 3;
+    }
+  }
+  const NAP = { s: .5 };
   function swiatla21(G) {
-    for (let i = 0; i < ile; i++) { const p = pojazdy[i]; if (p.widac && p.swieci && p.d < 60000 * PR.q) falaPojazdu(p, PLATFORMY[p.rodzaj].polowa, F.moc.mala, p.pas); }
-    if (G.swieci) {
+    for (let i = 0; i < ile; i++) {
+      const p = pojazdy[i]; if (!p.widac || !p.swieci || p.d > 60000 * PR.q * Math.min(1.5, p.wzor.skala)) continue; const w = p.wzor, m = F.moc[w.moc], P = p.pas;
+      if (p.lacznica >= 0) falaLacznicy(p, w.polowa, m); else if (P.nowy) falaPojazdu(p, w.polowa, m, P.wielki ? 0 : P.z ? 1 : .5, true, P.zwrot < 0);
+      else if (p.zjazd > .5) falaPojazdu(p, w.polowa, m, P.zwrot > 0 ? .5 : 1); else falaCudza(p, w.polowa, m);
+    }
+    if (G.swieci && naObwodzie(G.s)) falaObwodu(G, FALA_GRACZA, MOC_GRACZA);
+    else if (G.swieci) {
       falaPojazdu(G, FALA_GRACZA, MOC_GRACZA, 0);
       if (E.wTunelu || E.naRampie) for (let i = 0; i < rampa.length; i++) { const p = rampa[i]; if (p.id !== 'szyny-rampa' || Math.abs(p.s - G.s) > 7000 || !wKadrzePrzeslo(p, 4500)) continue; W.ds = G.s - p.s; W.skala = p.skala; dodajSwiatlo(p.czesc.dodatki?.fala, p, .25, TRYB.rampa); }
     }
@@ -310,8 +460,24 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
     mglaCzol();
   }
 
+  /**
+   * Wielki pas powrotny ma prędkość 22 km/s, a gracz jedzie nim do 90, więc przed nim nie może być nikogo. Statek rozpoznaje się po chwili wjazdu na pas:
+   * znikają te, które wjechały przed `pustyDo`. Dzieje się to, gdy gracz jest na łuku ponad 170 km od ringu i pasa nie widać. Za nim, dalej niż sięga
+   * rysunek, ruch wraca, a po puszczeniu okrętu próg zostaje, więc nikt nie wyskakuje.
+   */
+  const PUSTO = { od: 290000, za: 150000 };
+  function oproznijPowrot(czas, G, luk, u) {
+    const O = trasa.obwod; if (!O) return; if (pustyDo > czas) pustyDo = -Infinity;      // zegar gry ruszył od nowa
+    if (!G.jest) return;
+    if (!luk) { if (G.s < trasa.sA) pustyDo = -Infinity; return; }
+    if (u < PUSTO.od) return;
+    const p = trasa.ruch.pasy.powrotny, s = (u < O.uPowrotu ? O.sPowrotu + O.uPowrotu - u : O.naRing(u)) + PUSTO.za; pustyDo = s >= p.s1 ? czas : czas - p.calosc + trasa.ruch.czasDo('powrotny', s);
+  }
   /** Wszystkie listy klatki. `skala` — wielkość kadru względem 1080 wierszy i 50°, `v` — prędkość oka [m/s]. */
   function zbuduj(czas, G, skala = 1, v = 0) {
+    const luk = naObwodzie(G.s), uG = G.s - S_OBWODU; uGracza0 = luk ? K * Math.round(uG / K) : 0;
+    // na obwodzie gracz nikomu na pasie głównym nie przeszkadza, a wielki pas powrotny opróżnia się dla niego (`oproznijPowrot`)
+    BIEG.s = G.jest && !luk ? G.s : NaN; pierwszenstwo = G.priorytet !== false; oproznijPowrot(czas, G, luk, uG);
     for (let i = 0; i < rytmiczne.length; i++) { const c = rytmiczne[i]; c.wygas = .49 * c.rytm.sila * wygaszenie(v, c.rytm.okres); }
     for (let i = 0; i < wszystkie.length; i++) wszystkie[i].ile = wszystkie[i].brak = 0;
     stan.trojkaty = stan.przesla = stan.pojazdy = stan.drzewa = 0;
@@ -320,7 +486,7 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
     const zBoku = Math.min(1, Math.max(0, (E.odToru - 12000) / 20000)); PR.b = PROGI_TORU.sredni * PR.q * (1 - .45 * zBoku);
     // Przęsło daleko przed okiem ma na ekranie 1892 · h / d²: h to odległość oka od toru, a z osi toru bok jego konstrukcji (z zapasem 3,6 km).
     PR.w = stan.progWstegi = Math.max(40000, Math.min(700000, 1650 * PR.q * Math.sqrt(Math.max(3600, E.odToru))));
-    przeslaToru(); czolaMiast(); rampaToru(); klapaKolejki(); platformaGracza(G); ruch(czas); swiatla21(G); wstegaToru();
+    przeslaToru(); obwodToru(); czolaMiast(); rampaToru(); klapaKolejki(); platformaGracza(G); ruch(czas); prowadzenie(czas, G, luk, uG); swiatla21(G); wstegaToru();
     stan.brak = 0; for (let i = 0; i < wszystkie.length; i++) stan.brak += wszystkie[i].brak;
     return L;
   }
@@ -333,7 +499,7 @@ export function utworzRozklad({ trasa, opis, czesci, swiatla = {}, warstwy = {},
     }
     return n;
   }
-  return { L, stan, goscie, czola, najblizsze, oko: E, progi: PR, przesla, rampa, ustawOko, zbuduj, pojazdy, ilePojazdow: () => ile, stosunek, nrPrzesla };
+  return { L, LUK, LAMPY, drogaGracza, stan, goscie, czola, najblizsze, oko: E, progi: PR, przesla, rampa, ustawOko, zbuduj, pojazdy, ilePojazdow: () => ile, stosunek, nrPrzesla };
 }
 
 /** Otoczenie przęsła jako klucz: te same części = ta sama mapa cienia i ta sama wstęga. */

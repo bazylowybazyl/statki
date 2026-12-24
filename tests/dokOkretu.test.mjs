@@ -30,7 +30,7 @@ for (const [okret, o] of [['custos', {}], ['custos', { d: 17000, b: -1700, z: 90
     const czas = S.do(() => {
       const v = [S.b.vel.x, S.b.vel.y, S.b.vel.z], w = [S.b.angVel.x, S.b.angVel.y, S.b.angVel.z], q = S.miejsce();
       if (++n > 2) { a = Math.max(a, dl(v[0] - v0[0], v[1] - v0[1], v[2] - v0[2]) * 60); om = Math.max(om, dl(w[0] - w0[0], w[1] - w0[1], w[2] - w0[2]) * 60); }
-      if (q.d > dlug && q.d < DOK_R01.wlot - dlug) bok = Math.max(bok, Math.abs(q.b) + pol + dlug * Math.abs(Math.sin(t.p?.psi ?? 0)));
+      if (q.d > dlug && q.d < DOK_R01.wlot - dlug) bok = Math.max(bok, Math.abs(q.b) + pol + dlug * Math.abs(Math.sin(t.os?.psi ?? 0)));
       v0 = v; w0 = w; return t.faza === 'osiada';
     }, 90);
     assert.ok(a < 320, `przyspieszenie ${a.toFixed(0)} m/s²`); assert.ok(om < 1.2, `przyspieszenie kątowe ${om.toFixed(2)}`);

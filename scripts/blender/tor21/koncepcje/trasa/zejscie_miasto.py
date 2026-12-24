@@ -185,7 +185,7 @@ def las(rng):
 
 # ── Pod torem i od planety ──
 WISZACE = {'A': (-300, 330, 3), 'B': (-330, 170, 3), 'C': (-120, 400, 2), 'L': (-260, 300, 2), 'D': None, 'S': None}
-BELWEDER = {'B': 560.0, 'D': -300.0, 'L': 640.0}
+BELWEDER = {'B': 610.0, 'D': -300.0, 'L': 640.0}
 
 
 def dodatki(litera, luk=None):

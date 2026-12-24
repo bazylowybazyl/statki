@@ -1,9 +1,10 @@
 // NOWA GRA — TOR SZYBKIEGO RUCHU: przełącznik w grze, start na platformie i napisy (moduł czysty: bez three, DOM i okna).
 // Klej strony: `modul.js`; kamera: `kadrToru.js`; umowa: docs/nowa-gra/KONTRAKT-tor-w-grze.md, reguła `tor-ringu`.
 import { ustawPrzerwe21 } from '../../game/tor21/przerwa21.js';
-import { ODCINKI_TORU, PRZESLO_STARTU, utworzTrase21 } from '../../game/tor21/trasa21.js';
+import { ODCINKI_TORU, PRZESLO_STARTU, naObwodzie, utworzTrase21 } from '../../game/tor21/trasa21.js';
 import { POWER_STARTUP } from '../../game/shipPower.js';
 import { zegar } from './opisKolei.js';
+import { nazwaObwodu } from './rozjazd.js';
 
 /**
  * Rejestruje go `start.js` PRZED budową świata: przerwa w ringu musi być znana, zanim powstanie kadłub i miasto. TYMCZASOWY:
@@ -70,6 +71,7 @@ export const NAZWY_ODCINKOW = Object.freeze(['PRZEDMIEŚCIE', 'STRUNA', 'PAS FAB
 /** Od wyrzutni do końca łuku: nazwy miejsc, których `ODCINKI_TORU` nie rozdzielają [m od krawędzi miasta A]. */
 export const NAZWY_WYJAZDU = Object.freeze([[-300, 'WYRZUTNIA'], [5000, 'BRAMA']]);
 export function nazwaOdcinka(trasa, s) {
+  if (naObwodzie(s)) return nazwaObwodu(trasa, s);
   for (let i = 0; i < NAZWY_WYJAZDU.length; i++) if (s < trasa.sA + NAZWY_WYJAZDU[i][0]) return NAZWY_WYJAZDU[i][1];
   const n = trasa.przeslo(s);
   for (let i = 0; i < ODCINKI_TORU.length; i++) if (n < ODCINKI_TORU[i][1]) return NAZWY_ODCINKOW[i];

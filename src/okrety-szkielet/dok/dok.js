@@ -36,7 +36,8 @@ const zawin = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function utworzDok(miejsca) {
   return { miejsca, m: null, faza: null, uchwyt: 0, trzyma: false, okret: null, zgaszony: false, strona: 1, blisko: null, gdzie: { d: 0, b: 0, z: 0 }, odlot: false,
-    p: null, bylo: null, cel: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 },
+    // `os` — miejsce i prędkości w osiach doku; `p`, `q` i `cel` należą do `prowadz` (wspólne z torem)
+    os: null, bylo: null, p: [0, 0, 0], q: { x: 0, y: 0, z: 0, w: 1 }, cel: { x: 0, y: 0, z: 0, kurs: 0, kat: 0, przechyl: 0 },
     wyj: { kinematyka: true, duch: true, stery: null, tor: true, lot: false, vx: 0, vy: 0, vz: 0, omega: 0, wx: 0, wy: 0, kat: 0, dysze: { pion: 0, bok: 0, obrot: 0 } },
     naprawa: null, naprawaKoniec: false, plan: null, podpis: NaN, bron: null, bronKoniec: null, oddane: null, paliwo: null };
 }
@@ -137,7 +138,7 @@ function przejmij(t, g) {
   const kurs = Math.atan2(R[3], R[0]), kat = Math.asin(Math.max(-1, Math.min(1, R[6]))), fi = Math.atan2(R[7], R[8]);
   t.kursStoi = zawin(m.kat + (t.strona > 0 ? Math.PI : 0));
   const o = b.angVel, ck = Math.cos(kurs), sk = Math.sin(kurs), vfi = (o.x * ck + o.y * sk) / Math.max(.2, Math.cos(kat));
-  t.p = { d: q.d, vd: b.vel.x * c + b.vel.y * s, b: q.b, vb: b.vel.x * s - b.vel.y * c, z: q.z, vz: b.vel.z,
+  t.os = { d: q.d, vd: b.vel.x * c + b.vel.y * s, b: q.b, vb: b.vel.x * s - b.vel.y * c, z: q.z, vz: b.vel.z,
     psi: zawin(kurs - t.kursStoi), vpsi: o.z - vfi * Math.sin(kat), kat, vkat: o.x * sk - o.y * ck, fi, vfi };
   t.bylo = null;
 }
@@ -154,7 +155,7 @@ function odlec(sc, t) {
 function zwolnij(sc, t) {
   const g = t.okret;
   if (t.zgaszony && g && !g.zniszczony && powerStateOf(g) === POWER_OFF) powerUpShip(g);
-  t.m = null; t.faza = null; t.okret = null; t.p = null; t.trzyma = t.zgaszony = t.odlot = false; t.uchwyt = 0; t.paliwo = null; t.bron = t.bronKoniec = null; t.plan = null; t.podpis = NaN;
+  t.m = null; t.faza = null; t.okret = null; t.os = null; t.trzyma = t.zgaszony = t.odlot = false; t.uchwyt = 0; t.paliwo = null; t.bron = t.bronKoniec = null; t.plan = null; t.podpis = NaN;
 }
 /** Koniec doku bez odlotu: reset sceny, śmierć albo zmiana okrętu, przestawienie go przez narzędzia. Miejsca zostają. */
 export function zdejmijDok(sc) {
@@ -171,7 +172,7 @@ export const blokadaZasilaniaDoku = (sc, id = null) => (sc.dok?.trzyma && (id ==
 
 /** Cel naprowadzania: dopóki okręt nie stoi równo na osi, czeka przed bramą albo w kanale. */
 function lot(t, g, dt) {
-  const p = t.p, pol = dlugosc(g) / 2, naOsi = Math.abs(p.b) < D.os && Math.abs(p.z) < D.wysokosc && Math.abs(p.psi) < D.kurs && Math.abs(p.kat) + Math.abs(p.fi) < .12;
+  const p = t.os, pol = dlugosc(g) / 2, naOsi = Math.abs(p.b) < D.os && Math.abs(p.z) < D.wysokosc && Math.abs(p.psi) < D.kurs && Math.abs(p.kat) + Math.abs(p.fi) < .12;
   const przed = t.strona > 0 ? DOK_R01.wlot + pol + D.zapasWlotu : DOK_R01.kanal;
   const wSrodku = t.strona > 0 ? p.d < przed - 60 && Math.abs(p.b) < DOK_R01.polowa * .8 : p.d > przed + 700 && Math.abs(p.b) < DOK_R01.polowa * .8;
   dojedz(p, 'd', 'vd', naOsi || wSrodku ? DOK_R01.postoj : przed, D.vD, D.aD, dt);
@@ -185,7 +186,7 @@ function lot(t, g, dt) {
 }
 /** Dysze manewrowe w obrazie: udziały z przyspieszenia prowadzenia, w osiach kadłuba. */
 function dysze(t, dt) {
-  const p = t.p, y = t.wyj.dysze, q = t.bylo, u = (x) => Math.max(-1, Math.min(1, x));
+  const p = t.os, y = t.wyj.dysze, q = t.bylo, u = (x) => Math.max(-1, Math.min(1, x));
   if (q) {
     const ad = (p.vd - q[0]) / dt, ab = (p.vb - q[1]) / dt, k = t.strona;      // dziobem ku planecie lewa burta patrzy w +b
     y.pion = u((p.vz - q[2]) / dt / D.aZ); y.bok = u((ab * k * Math.cos(p.psi) + ad * k * Math.sin(p.psi)) / D.aB); y.obrot = u((p.vpsi - q[3]) / dt / (D.aObrot * DEG));
@@ -221,7 +222,7 @@ export function krokDoku(sc, dt) {
   if (g !== t.okret || g.zniszczony || g.model.bodies[0].dead || (t.poza && przestawiony(t, g))) { zdejmijDok(sc); return null; }
   if (!t.poza) { resetLotu(sc.planeta21); wyrownajKadlub(sc.lot); sc.lot.obrotZ = 0; }
   if (sc.naped) pilnujNapedu(sc.naped, g, dt, BLOKADA_DOKU);
-  const p = t.p;
+  const p = t.os;
   t.wyj.lot = false;
   if (t.faza === 'naprowadza') {
     if (lot(t, g, dt)) { t.faza = 'osiada'; t.trzyma = true; }

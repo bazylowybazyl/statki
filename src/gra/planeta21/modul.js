@@ -44,6 +44,7 @@ export function dodajPlanete(uklad, R, tryb) {
 }
 
 export function ustawKamerePlanety(c, k, kule, m, o, pozycja, u, otwor = false) {
+  if (c.naObwodzie) return;      // łuk toru schodzi pod 310 km, ale kamerą rządzi szyna
   const x = pozycja[0] + u.X, y = pozycja[1] + u.Y, z = pozycja[2];
   const dx = x - k.x, dy = y + k.y;
   if (dx*dx + dy*dy + z*z >= (k.R + KRES)**2) return;

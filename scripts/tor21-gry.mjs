@@ -138,8 +138,9 @@ export function zapiszGlb(siatki, bity = 18) {
   const acc = (o) => { json.accessors.push(o); return json.accessors.length - 1; };
   for (const [name, g] of Object.entries(siatki)) {
     const n = g.pos.length / 3, [x0, y0, z0, x1, y1, z1] = pudlo(g), atr = {};
-    // krata 1/32 m przy zakresie do 4096 m: 18 bitów mantysy ze wspólnym wykładnikiem oddaje ją dokładnie
-    atr.POSITION = acc({ bufferView: widok(MeshoptEncoder.encodeFilterExp(g.pos, n, 12, bity, 'SharedComponent'), n, 12, 'ATTRIBUTES', 'EXPONENTIAL'), componentType: 5126, count: n, type: 'VEC3', min: [x0, y0, z0], max: [x1, y1, z1] });
+    // krata 1/32 m przy zakresie do 4096 m: 18 bitów mantysy ze wspólnym wykładnikiem oddaje ją dokładnie; pasy od planety sięgają dalej (y −5500)
+    const zasieg = Math.max(...[x0, y0, z0, x1, y1, z1].map(Math.abs)), b = zasieg < 4095 ? bity : Math.max(bity, 20);
+    atr.POSITION = acc({ bufferView: widok(MeshoptEncoder.encodeFilterExp(g.pos, n, 12, b, 'SharedComponent'), n, 12, 'ATTRIBUTES', 'EXPONENTIAL'), componentType: 5126, count: n, type: 'VEC3', min: [x0, y0, z0], max: [x1, y1, z1] });
     const n4 = new Float32Array(n * 4); for (let i = 0; i < n; i++) n4.set(g.nor.subarray(i * 3, i * 3 + 3), i * 4);
     atr.NORMAL = acc({ bufferView: widok(MeshoptEncoder.encodeFilterOct(n4, n, 8, 11), n, 8, 'ATTRIBUTES', 'OCTAHEDRAL'), componentType: 5122, normalized: true, count: n, type: 'VEC3' });
     const c = new Uint16Array(n * 4); for (let i = 0; i < c.length; i++) c[i] = Math.round(g.kol[i] * 65535);
@@ -161,7 +162,7 @@ export function zapiszGlb(siatki, bity = 18) {
 // ── Poziomy szczegółów ──
 /** Ściany otoczenia na poziomach 1 i 2: budżet przęsła z kontraktu (6 tys. / 300, wyróżnione 8 tys. / 400, tunel 5 tys. / 300) bez szyn, szkła i ekranów. */
 export const BUDZETY = {
-  szyny: [420, 100], przeslo: [5400, 198], wyroznione: [7400, 298], tunel: [4400, 194], rampa: [4000, 194], platforma: [4000, 300], 'platforma-atlas': [12000, 1000], zamkniecie: [700, 80],
+  szyny: [420, 100], przeslo: [5400, 198], wyroznione: [7400, 298], tunel: [4400, 194], rampa: [4000, 194], platforma: [4000, 300], ...Object.fromEntries(['atlas', 'atlas-pod-prad', 'frachtowiec-pod-prad', 'pancernik-pod-prad', 'aquila-pod-prad'].map((n) => ['platforma-' + n, [12000, 1000]])), zamkniecie: [700, 80],
   czolo: [9000, 850], 'brama-srodek': [14000, 1500], 'klif-srodek': [15000, 1450], 'klif-planeta': [14000, 850], 'klif-wieza-planety': [14000, 850], 'klif-kosmos': [11000, 850]
 };
 /** Najwięcej ścian szkła na poziomie 1. */
@@ -608,7 +609,7 @@ export function spakujDrzewa(lista) {
 }
 
 /**
- * Czoło miasta ma 44 km, a miejsce drzewa mieści ± 4 km: drzewa idą blokami po najwyżej 900, każdy z własnym początkiem [m].
+ * Czoło miasta ma 44 km, a pasy od planety leżą 5 km od osi. Miejsce drzewa mieści ± 4 km: takie drzewa idą blokami po najwyżej 900, każdy z własnym początkiem [m].
  * → { lista (w kolejności bloków, względem ich początków), bloki: [[od, ile, x, y, z], …] }.
  */
 export function blokiDrzew(lista, oczko = 2600, najwiecej = 900) {
@@ -626,7 +627,7 @@ function zapiszDrzewa(czesci, stare) {
   const plik = path.join(ZESTAW, 'drzewa.bin'), dawny = fs.existsSync(plik) ? fs.readFileSync(plik) : null, kawalki = []; let od = 0;
   for (const [id, wpis] of Object.entries(czesci)) {
     const s = path.join(SUROWE, `${id}.json`), z = stare.czesci[id]?.drzewa; let b = null;
-    if (fs.existsSync(s)) { const q = JSON.parse(fs.readFileSync(s, 'utf8')), l = q.drzewa; if (l?.length && q.czolo) { const w = blokiDrzew(l); b = spakujDrzewa(w.lista); wpis.bloki = w.bloki; } else if (l?.length) b = spakujDrzewa(l); } else if (z && dawny) b = dawny.subarray(z[0] * BAJTY_DRZEWA, (z[0] + z[1]) * BAJTY_DRZEWA);
+    if (fs.existsSync(s)) { const q = JSON.parse(fs.readFileSync(s, 'utf8')), l = q.drzewa; if (l?.length && (q.czolo || l.some((d) => Math.max(Math.abs(d[1]), Math.abs(d[2])) > 4090))) { const w = blokiDrzew(l); b = spakujDrzewa(w.lista); wpis.bloki = w.bloki; } else if (l?.length) b = spakujDrzewa(l); } else if (z && dawny) b = dawny.subarray(z[0] * BAJTY_DRZEWA, (z[0] + z[1]) * BAJTY_DRZEWA);
     delete wpis.drzewa; if (b) { wpis.drzewa = [od, b.length / BAJTY_DRZEWA]; od += wpis.drzewa[1]; kawalki.push(b); }
   }
   fs.writeFileSync(plik, Buffer.concat(kawalki)); return od;
@@ -634,7 +635,7 @@ function zapiszDrzewa(czesci, stare) {
 
 export function budujCzesc(id, kat = SUROWE) {
   const { opis, warstwy } = czytajSurowe(id, kat), [c1, c2] = BUDZETY[id in BUDZETY ? id : id.includes('zamkniecie') ? 'zamkniecie' : opis.rodzaj], siatki = {}, wpis = { modul: opis.modul, odmiana: opis.odmiana, rodzaj: opis.rodzaj, dlugosc: opis.dlugosc };
-  for (const k of ['kierunek', 'polowa', 'podzialka', 'lampy']) if (opis[k] !== undefined) wpis[k] = opis[k];
+  for (const k of ['kierunek', 'polowa', 'podzialka', 'lampy', 'obwod']) if (opis[k] !== undefined) wpis[k] = opis[k];
   const opisy = [], plik = `${id}.glb`, dodaj = (nazwa, g) => { if (g.opis) opisy.push(`${nazwa}: ${g.opis}`); g = uporzadkuj(g); siatki[nazwa] = g; return { plik, siatka: nazwa, trojkaty: g.idx.length / 3, prostokat: pudlo(g).map((q) => Math.round(q * 100) / 100) }; };
   let bez = wybierz(warstwy.bryla, (a) => !kodSzkla(a)); const szyby = wybierz(warstwy.bryla, kodSzkla), czolo = opis.czolo ?? '';
   if (opis.modul === 'zejscie' || opis.modul === 'wyrzutnia') { bez = drugaStrona(bez); if (bez.plecy) opisy.push(`druga strona ścian: ${bez.plecy}`); }
@@ -672,17 +673,17 @@ async function main() {
   const cel = path.join(ZESTAW, 'tor21.json'), stare = fs.existsSync(cel) ? JSON.parse(fs.readFileSync(cel, 'utf8')) : { czesci: {} }, gotowe_ = {};
   const ids = fs.readdirSync(SUROWE).filter((f) => f.endsWith('.bin')).map((f) => f.slice(0, -4)).sort(), kolejka = [];
   for (const id of ids) if (!chce.length || chce.some((q) => id.startsWith(q))) kolejka.push(id); else if (stare.czesci[id]) gotowe_[id] = stare.czesci[id];
-  const brak = [...new Set([...Object.values(surowe.przesla).flat(), ...Object.values(surowe.czola ?? {}).flatMap((q) => q.czesci), ...surowe.rampa.elementy.map((e) => e.czesc)])].filter((id) => !gotowe_[id] && !kolejka.includes(id));
+  const brak = [...new Set([...Object.values(surowe.przesla).flat(), ...Object.values(surowe.czola ?? {}).flatMap((q) => q.czesci), ...surowe.rampa.elementy.map((e) => e.czesc), ...(surowe.obwod?.luk ?? []).flat(), ...(surowe.obwod?.zjazd ?? []).flat()])].filter((id) => !gotowe_[id] && !kolejka.includes(id));
   if (brak.length) throw new Error(`Brak surowych części: ${brak.join(', ')}. Puść eksport_gry.py bez „tylko”.`);
   let bajty = 0; const ile = Math.min(kolejka.length, Number(par.find((a) => a.startsWith('--watki='))?.slice(8) ?? 3));
   await Promise.all(Array.from({ length: ile }, () => new Promise((ok, zle) => {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData: { tor21: true } }), dalej = () => (kolejka.length ? w.postMessage(kolejka.shift()) : w.terminate().then(ok));
     w.on('error', zle); w.on('message', (q) => { if (q) { gotowe_[q.id] = q.wpis; bajty += q.bajty; console.log(q.log); } dalej(); });
   })));
-  const czesci = Object.fromEntries(Object.keys(gotowe_).sort().map((id) => [id, gotowe_[id]])), { przeslo, pierwsze, koniec, przesla, wysokosci, zamkniecia, czola, statki, rampa, fala } = surowe;
+  const czesci = Object.fromEntries(Object.keys(gotowe_).sort().map((id) => [id, gotowe_[id]])), { przeslo, pierwsze, koniec, przesla, wysokosci, zamkniecia, czola, statki, rampa, fala, obwod } = surowe;
   for (const f of fs.readdirSync(ZESTAW)) if (f.endsWith('.glb') && !czesci[f.slice(0, -4)]) fs.unlinkSync(path.join(ZESTAW, f));      // części, której koncepcja już nie ma
   console.log(`drzewa i rośliny: ${zapiszDrzewa(czesci, stare)}`);
-  fs.writeFileSync(cel, JSON.stringify({ wersja: WERSJA, przeslo, pierwsze, koniec, czesci, przesla, wysokosci, zamkniecia, czola, rampa, statki, fala }) + '\n');
+  fs.writeFileSync(cel, JSON.stringify({ wersja: WERSJA, przeslo, pierwsze, koniec, czesci, przesla, wysokosci, zamkniecia, czola, rampa, statki, fala, obwod }) + '\n');
   console.log(`${Object.keys(czesci).length} części, zapisano ${(bajty / 1048576).toFixed(1)} MB`);
 }
 if (!isMainThread && workerData?.tor21) { await gotowe(); parentPort.on('message', (id) => parentPort.postMessage(zrob(id))); parentPort.postMessage(null); }

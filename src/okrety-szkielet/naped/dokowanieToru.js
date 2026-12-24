@@ -49,7 +49,7 @@ export function zamowPlatforme(sc, t, dane = t.klient) {
   if (!wStrefie(t, miejsceOkretu(t, g, t.gdzie))) return odmowa('Podleć do stacji przy Bramie');
   const P = prawoPrzejazdu(t.klient = dane ?? {});
   if (!P.wolno) return odmowa('Terra Nova odmawia przejazdu');
-  t.prawo = P;
+  t.prawo = P; t.priorytet = P.naTorze;
   K.zamow(P);
   t.zam = { faza: 'kolejka', okret: g, poza: 0, czas: 0, od: null, p: { s: 0, vs: 0, y: 0, vy: 0, z: 0, vz: 0, psi: 0, vpsi: 0, kat: 0, vkat: 0, fi: 0, vfi: 0 } };
   return { ok: true, przede: K.miejsce(), czas: K.czasDoWolnej(), priorytet: P.priorytet };
