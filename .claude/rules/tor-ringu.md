@@ -127,7 +127,8 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
   pełną mocą, drugi słabo. Te same barwy mają linie na czubkach żeber zakrętu (lewa turkusowa, prawa bursztynowa), żeby było widać obrót całej konstrukcji.
 - PRZECHYŁ KAMERY jedzie 11 km za okrętem (`KADR_OBWODU.opoznienie`): okręt kładzie się pierwszy.
 - ŚWIATŁO KADŁUBA NA ŁUKU: na 135–160 km pokład odbija w kamerę środek PLANETY (Słońce przy przechyle ponad 45° mija ją o co najmniej 53°). Za jasny pokład to więc połysk poświaty
-  planety, a jego granica jest w materiale (`odbicieTarczy`, reguła `gra-3d`). Moduł toru nie rusza odbić kadłuba: przygaszanie ich na przechyle leczyło objaw i zabierało odbicia wybrane przez użytkownika.
+  planety. Model klasy liczy ją jak punktową lampę, a planeta z bliska zajmuje pół nieba, więc bez granicy błysk był ok. 20 × jaśniejszy od samej planety (biały Atlas). Granica
+  to jasność tarczy × Fresnel w materiale kadłuba (`odbicieTarczy` w `swiatloKadluba.js`). Moduł toru nie rusza odbić kadłuba: przygaszanie ich na przechyle leczyło objaw i zabierało odbicia wybrane przez użytkownika.
 - BEZ ROZJAZDÓW ruch jest dawny: dwa pasy, stałe tempo, 16 i 8 statków na 240 km (`PASY_DAWNE`).
 - SILNIKI statków na platformach są zgaszone (użytkownik: „nie uzywamy silnikow statku”): żar dysz gasi eksport `statki_gry.py`.
 - ŁĄCZNICE `src/game/tor21/lacznice21.js` (czyste; lustro `koncepcje/trasa/lacznice.py`, test porównuje liczby): w przęsłach 217, 452 i 575 z dolnego pasa odchodzi ku
