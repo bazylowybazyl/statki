@@ -317,7 +317,7 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
     ustawTrawe: laka ? w => { laka.wlaczona.value = Number(w !== 'dawna'); } : null,
     /** Wybór lasu (`PRZELACZNIK_LASU`); null, gdy planeta ma tylko dzisiejszy. */
     ustawLas: las ? w => { las.wlaczona.value = Number(w !== 'dawny'); } : null, las,
-    jakoscChmur: obraz.jakoscChmur, skalaChmur: s => { obraz.chmuryLotu?.ustawSkale(s); oslona?.pokrywa.ustawSkale(s); }, skalaGruntu: s => { skalaGruntu = s; },
+    jakoscChmur: obraz.jakoscChmur, skalaChmur: s => { obraz.chmuryLotu?.ustawSkale(s); oslona?.pokrywa.ustawSkale(s); }, skalaGruntu: s => { skalaGruntu = s; las?.ustawZasieg(1.5 * s - 0.5); },
     // Czy w tej klatce rysuje się teren albo jego chmury, a nie sam glob z daleka.
     widac: () => grupa.visible && (siatka.visible || wSkali.kadr.visible) };
 }

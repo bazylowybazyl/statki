@@ -142,6 +142,8 @@ test('rozkazy rysunku trafiają w swoje klasy grup, a rysunek i zmiana lasu prze
     const pasy = [g.indirectOffset].flat().map(b => [r[b / 4 + 2], r[b / 4 + 2] + r[b / 4], r[b / 4 + 1]]);
     pasy.forEach(([od, koniec, ile], k) => { assert.equal(od, k ? pasy[k - 1][1] : 0, o.name); assert.equal(ile, 0); if (k === pasy.length - 1) assert.equal(koniec, wierzcholkow, o.name); });
   }
+  let najszersza = 0;
+  const { korona } = korony; korony.korona = (x, y, z, r, sila) => { najszersza = Math.max(najszersza, r); korona(x, y, z, r, sila); };
   const scena = new THREE.Scene(); scena.add(...L.obiekty);
   L.wlaczona.value = 1;
   const klatki = n => { for (let k = 0; k < n; k++) { u.sianie.nowaKlatka(); L.ustaw(LON, LAT, 2, s); L.krok.update({ renderer }); renderer.render(scena, kamera); } };
@@ -150,6 +152,7 @@ test('rozkazy rysunku trafiają w swoje klasy grup, a rysunek i zmiana lasu prze
   assert.ok(L.obiekty.every(o => o.visible));
   klatki(120);
   assert.equal(korony.aktywne.value, 1, 'mapa cienia koron złożona');
+  assert.ok(najszersza > 7 && najszersza < 9, `cień jednej korony ma ${najszersza.toFixed(1)} m, a nie wielkość zagajnika`);
   L.ukryj();
   assert.ok(L.obiekty.every(o => !o.visible) && !L.gotowa);
   klatki(2);
