@@ -1,6 +1,6 @@
 // DWORZEC RINGU: wczytanie zestawu `assets/terra-nova/dworzec21/` (robią go `scripts/blender/dworzec21/eksport.py` i `scripts/dworzec21-gry.mjs`)
 // i trzech statków pasażerskich z zestawu toru. Wynik bez three: siatka = { pos: Float32 × 3, nor: Int16 × 4 (znorm., czwarta liczba to łuna
-// lamp / 4), kol: Uint16 × 4 (znorm., RGB liniowe + kod powierzchni), uv?, idx, trojkaty, pudlo }. Jeden format = jeden pipeline na materiał.
+// lamp / 4, a w siatkach linii pół szerokości pasa / 8 m), kol: Uint16 × 4 (znorm., RGB liniowe + kod powierzchni), uv?, idx, trojkaty, pudlo }. Jeden format = jeden pipeline na materiał.
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -32,8 +32,8 @@ export async function wczytajZestawDworca() {
   await MeshoptDecoder.ready;
   const opis = await (await plik(adres('dworzec21.json'))).json(), czesci = new Map();
   await Promise.all([
-    ...Object.entries(opis.czesci).map(async ([id, o]) => { const S = await siatki(adres(o.plik)), p = o.poziomy.map((q) => S[q.siatka]); while (p.length < 3) p.push(null); czesci.set(id, { id, poziomy: p, szklo: o.szklo ? S[o.szklo.siatka] : null, tablice: o.tablice ? S[o.tablice.siatka] : null, zegary: o.zegary ?? [], drzewa: o.drzewa ?? null }); }),
-    ...STATKI_DWORCA.map(async (n) => { try { const S = await siatki(adresStatku(`statek-${n}.glb`)); czesci.set('statek-' + n, { id: 'statek-' + n, poziomy: [S.poziom0, S.poziom1 ?? S.poziom0, S.poziom2 ?? S.poziom1 ?? S.poziom0], szklo: null, tablice: null, zegary: [], drzewa: null }); } catch (e) { console.warn('dworzec21: ' + e.message); } })
+    ...Object.entries(opis.czesci).map(async ([id, o]) => { const S = await siatki(adres(o.plik)), p = o.poziomy.map((q) => S[q.siatka]); while (p.length < 3) p.push(null); czesci.set(id, { id, poziomy: p, linie: o.linie0 ? S.linie0 : null, linie2: o.linie2 ? S.linie2 : null, szklo: o.szklo ? S[o.szklo.siatka] : null, tablice: o.tablice ? S[o.tablice.siatka] : null, zegary: o.zegary ?? [], drzewa: o.drzewa ?? null }); }),
+    ...STATKI_DWORCA.map(async (n) => { try { const S = await siatki(adresStatku(`statek-${n}.glb`)); czesci.set('statek-' + n, { id: 'statek-' + n, poziomy: [S.poziom0, S.poziom1 ?? S.poziom0, S.poziom2 ?? S.poziom1 ?? S.poziom0], linie: null, linie2: null, szklo: null, tablice: null, zegary: [], drzewa: null }); } catch (e) { console.warn('dworzec21: ' + e.message); } })
   ]);
   const drzewa = await plik(adres('drzewa.bin')).then((r) => r.arrayBuffer()).then((b) => new Float32Array(b)).catch(() => null);
   return { opis, czesci, drzewa };

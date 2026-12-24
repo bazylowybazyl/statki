@@ -52,6 +52,7 @@ export function pasy21(d) {
     if (b > 0) {
       const od = d.tory.findIndex((t) => t.poziom === 3);
       for (let j = 0; j < 7; j++) { const g = (W.hala.tory[j] + W.hala.tory[j + 1]) / 2; for (const [k, s] of [[0, -1], [1, 1]]) dodaj(p, b, W.hala.z + per, PAS_LUDZI.peron, g + s * 34, g + s * 3, { tor: od + j + k, gestosc: .8, lampa: .55, slonce: .9 }); }
+      for (const [g, s] of [[W.hala.gorneTory[0], 1], [W.hala.gorneTory[1], -1]]) dodaj(p, b, W.hala.gorneZ + per, PAS_LUDZI.plac, g + s * 12, g + s * 16.5, { gestosc: .16, lampa: .8, slonce: .9 });      // galeria przy górnym torze
       dodaj(p, b, W.hala.z, PAS_LUDZI.plac, 1414, 1488, { gestosc: .30, lampa: .12, slonce: 1 });
     } else {
       const schody = (xS, xP) => dodaj(p, b, W.taras.z0, PAS_LUDZI.schody, G_SCHODOW, G_SCHODOW + SCHODY.biegow * SCHODY.bieg + (SCHODY.biegow - 1) * SCHODY.spocznik, { xS, xP, gestosc: .34, lampa: .10, slonce: 1 });

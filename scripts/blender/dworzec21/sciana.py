@@ -205,18 +205,19 @@ def loggia(b, g, e0, e1, detal=2):
 
 
 def dno(b, x0=None, x1=None, detal=2):
-    """Płyta dna kanału od osi do ściany: grafitowe pola jak na sąsiednich przęsłach, turkusowe linie prowadzące i znaki toru lotu."""
-    x0, x1 = -P2 if x0 is None else x0, P2 if x1 is None else x1; z = -2620.0; q = lambda a, c, g0, g1, zz, m: b.kw([[(a, g0, zz), (c, g0, zz), (c, g1, zz), (a, g1, zz)]], m); n = round((x1 - x0) / (L / 2)); w = (x1 - x0) / n
-    if not detal: q(x0, x1, 0, 1186, z, TOROWISKO); q(x0, x1, 700, 1100, z + 1.5, GRAFIT); q(x0, x1, 1108, 1114, z + 3, CYJAN); return
-    q(x0, x1, 0, 1186, z - 6, GRANAT); pola = ((8, 388, TOROWISKO), (398, 648, TOROWISKO), (658, 1110, GRAFIT), (1120, 1186, COKOL))
+    """Płyta dna kanału od osi do ściany: te same płyty, pasy i znaki co `PasDna` ringu (`r01-orbita.py`), więc droga biegnie przez dworzec bez zmiany."""
+    x0, x1 = -P2 if x0 is None else x0, P2 if x1 is None else x1; q = lambda a, c, g0, g1, zz, m: b.kw([[(a, g0, zz), (c, g0, zz), (c, g1, zz), (a, g1, zz)]], m); n = max(1, round((x1 - x0) / L)); w = (x1 - x0) / n; q(x0, x1, 0, 1186, -2631, DNO_T)
     for i in range(n):
-        for j, (a, c, m) in enumerate(pola): q(x0 + i * w + 4, x0 + (i + 1) * w - 4, a, c, z, m if (i + j) % 3 else TOROWISKO)
-        for k in range(4 if detal > 1 else 2):
-            d = w / (4 if detal > 1 else 2); u = x0 + i * w + (k + .5) * d; q(u - d * .28, u + d * .28, 1112, 1117, z + 1.4, CYJAN)
-            if k % 2 == 0: q(u - 11, u + 11, 520, 531, z + 1.4, LAMPA)
-        if detal > 1:
-            for k in range(6): q(x0 + (i + (k + .5) / 6) * w - 9, x0 + (i + (k + .5) / 6) * w + 9, 391, 395, z + 1, STAL)
-            q(x0 + (i + .5) * w - 95, x0 + (i + .5) * w + 95, 868, 880, z + 1.2, TOROWISKO)
+        X = lambda v: x0 + (i + .5) * w - v * w / L                                 # model ringu ma x w drugą stronę
+        for a, c, jasna in ((-469, -4, 0), (4, 469, 1)):
+            for g0, g1 in ((11, 373), (422, 634), (676.5, 1107.5)): q(*sorted((X(a), X(c))), g0, g1, -2619, DNO_J if jasna and g0 > 600 else DNO)
+            for g0, g1 in ((388.5, 397.5), (647.5, 656.5), (1112.5, 1121.5)) if detal else (): q(*sorted((X(a - 1.5), X(c + 1.5))), g0, g1, -2625, DNO_J)
+        if detal:
+            for k in range(7): q(*sorted((X(-384.5 + 43 * k), X(-360.5 + 43 * k))), 378, 408, -2621, DNO_Z)
+            q(*sorted((X(-325.5), X(-147.5))), 653.5, 664.5, -2618, LAMPA); q(*sorted((X(-129), X(-116))), 653.5, 664.5, -2618, LAMPA)
+            for a in (-99, -69): q(*sorted((X(a), X(a + 13))), 653.5, 664.5, -2618, MOSIADZ)
+            q(*sorted((X(-428.5), X(-220.5))), 520.5, 535.5, -2615, DNO_T); q(*sorted((X(44.5), X(252.5))), 184.5, 199.5, -2615, DNO_T)
+        for k in range(8 if detal else 0): u = x0 + (i + (k + .5) / 8) * w; q(u - w * .035, u + w * .035, 1140, 1146, -2618, CYJAN)
 
 
 def sciana(odmiana='ekran', detal=2):

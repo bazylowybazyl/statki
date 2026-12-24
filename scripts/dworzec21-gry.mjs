@@ -4,7 +4,7 @@
 //   node scripts/dworzec21-gry.mjs [początek id …]     części po jednej na rdzeń (do 4 naraz); `dworzec21.json` powstaje zawsze w całości
 //
 // PLIK NA CZĘŚĆ `<id>.glb` (EXT_meshopt_compression), siatki: poziom0…2 (nieprzezroczyste), szklo0 (szyby), tablice (powierzchnie ekranów, UV:
-// metry w stronę czytania i 0…1 w górę). Barwa RGB liniowa z wypieczonym zacienieniem, alfa = kod powierzchni (słownik ringu). U siatek
+// metry w stronę czytania i 0…1 w górę), linie0 i linie2 (wąskie pasy światła: normalna od osi pasa do krawędzi, U = pół szerokości / 8 m). Barwa RGB liniowa z wypieczonym zacienieniem, alfa = kod powierzchni (słownik ringu). U siatek
 // poziom0…2 niesie łunę lamp i oświetlonych wnętrz (natężenie / 4); gra przenosi ją do czwartej składowej normalnej.
 // Drzewa: `drzewa.bin`, osiem Float32 na drzewo (`liczbyDrzew`), obrazki z atlasu `assets/terra-nova/tor21-drzewa/`.
 //   --opis: sam opis i drzewa, bez przeliczania części
@@ -66,9 +66,10 @@ function naloz(w, { ao, luna }) {
 export function buduj(id) {
   const { opis, warstwy } = czytajSurowe(id, SUROWE), siatki = {}, zas = ZASIEG[id] ?? ZASIEG[id.split('-')[0]] ?? 240, wpis = { plik: `${id}.glb`, poziomy: [] };
   const polacz = (a, b) => { const o = {}; for (const [k, m] of [['p', 3], ['nor', 3], ['kol', 4]]) { o[k] = new Float32Array((a.n + b.n) * m); o[k].set(a[k]); o[k].set(b[k], a.n * m); } return { n: a.n + b.n, ...o }; };
-  const w0 = warstwy.poziom0, cale = warstwy.tablice ? polacz(w0, warstwy.tablice) : w0, z0 = wypiek(w0, cale, zas), dodaj = (nazwa, w) => { const g = uporzadkuj(spawaj(w)); siatki[nazwa] = g; return { siatka: nazwa, trojkaty: g.idx.length / 3, pudlo: pudlo(g).map((v) => Math.round(v * 100) / 100) }; };
+  const w0 = warstwy.poziom0, cale = [warstwy.tablice, warstwy.linie0].filter(Boolean).reduce(polacz, w0), z0 = wypiek(w0, cale, zas), dodaj = (nazwa, w) => { const g = uporzadkuj(spawaj(w)); siatki[nazwa] = g; return { siatka: nazwa, trojkaty: g.idx.length / 3, pudlo: pudlo(g).map((v) => Math.round(v * 100) / 100) }; };
   wpis.poziomy.push(dodaj('poziom0', naloz(w0, z0)));
   for (const i of [1, 2]) { const w = warstwy['poziom' + i]; if (w) wpis.poziomy.push(dodaj('poziom' + i, naloz(w, i === 1 && w.n > 9000 ? wypiek(w, w, zas) : przenies(w, w0, z0, zas < 60 ? zas / 3 : i === 1 ? 24 : 40)))); }
+  for (const k of ['linie0', 'linie2']) if (warstwy[k]) wpis[k] = dodaj(k, warstwy[k]);
   if (warstwy.szklo0) wpis.szklo = dodaj('szklo0', warstwy.szklo0);
   if (warstwy.tablice) wpis.tablice = dodaj('tablice', warstwy.tablice);
   if (opis.zegary?.length) wpis.zegary = opis.zegary.map(({ x, g, z, r, kat }) => ({ x, y: g, z, r, kat }));

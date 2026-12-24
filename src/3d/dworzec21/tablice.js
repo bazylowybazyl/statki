@@ -12,7 +12,7 @@ import { swiatloPortu } from '../swiatloKanalu.js';
 import { LUNA, smoothstep, ustawEgzemplarz } from './material.js';
 
 /** Plansza [px]: szerokość, wysokość; pasek ekranu gzymsu; pasek toru i liczba kolumn. */
-export const PLANSZA = Object.freeze({ w: 2048, h: 1856, ekran: 320, ekranow: 4, pasek: 96, paskow: 24, kolumn: 4 });
+export const PLANSZA = Object.freeze({ w: 2048, h: 1984, ekran: 320, ekranow: 4, pasek: 96, paskow: 28, kolumn: 4 });
 const TLO = '#020912', BURSZTYN = '#ffc987', JASNY = '#fff0d8', CYJAN = '#5fe3ea', SZARY = '#8fa6b4', KROJ = '"Bahnschrift", "Segoe UI Semibold", "Segoe UI", "DejaVu Sans", sans-serif';
 
 function tekst(k, t, x, y, px, barwa, rowno = 'left', najszerzej = 0, grubo = 600) {

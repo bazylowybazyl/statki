@@ -26,6 +26,9 @@ def hala_koniec(detal=2):
     for i in range(5):
         g = (H.g0 + 8, *[(H.tory[2 * j + 1] + H.tory[2 * j + 2]) / 2 for j in range(3)], H.g1 - 8)[i]; b.pudlo(-6, 60, g - 10, g + 10, z0, z1, KAMIEN_J, 'z- z+')
     for g in H.tory: b.pudlo(-8, -5, g - 11, g + 11, z1 - 9, z1 - 7, BIALE); b.pudlo(-7, -5, g - 14, g + 14, z1 - 7, z1, GRANAT)
+    for g in H.gorneTory:                                                      # portale górnych torów: kamienne bloki przez szklany wachlarz
+        zg = H.gorneZ; b.pudlo(-9, 128, g - 19, g + 19, zg - 6, zg + 44, KAMIEN, 'z-', faza=2); b.pudlo(-11, 130, g - 20.5, g + 20.5, zg + 40, zg + 45, KAMIEN_J, faza=1); f = lambda a, c, d, u, x, m: b.kw([[(x, c, d), (x, a, d), (x, a, u), (x, c, u)]], m)
+        f(g - 14, g + 14, zg - .5, zg + 31, -9.2, MOSIADZ); f(g - 13, g + 13, zg - .5, zg + 30, -9.4, GRAFIT); f(g - 13, g - 12.2, zg, zg + 30, -9.6, LAMPA); f(g + 12.2, g + 13, zg, zg + 30, -9.6, LAMPA); f(g - 13, g + 13, zg + 29.2, zg + 30, -9.6, LAMPA)
     if detal:
         for x, h in ((70, .78), (120, .52), (170, .30)):
             zz = z0 + 16 + (z1 - z0 - 16) * (1 - (x - 14) / (TUNEL - 14))

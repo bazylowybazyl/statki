@@ -33,8 +33,22 @@ def narozniki(P, N, M, uv=None):
     tr = np.all(P[:, 2] == P[:, 3], axis=1); a, b = [0, 1, 2], [0, 2, 3]; i = np.flatnonzero(~tr); K = lambda X: np.concatenate([X[:, a], X[i][:, b]]).reshape(-1, X.shape[-1]); C = np.repeat(T[M][:, None], 4, 1); return [K(P), K(N), K(C)] + ([K(uv)] if uv is not None else [])
 
 
+CIENKA = (1.7, 1.7, 14.0)                                                       # węższe świecące pasy idą do osobnej siatki: gra nie daje im zejść poniżej piksela
+
+
+def linie(P, M, prog):
+    """Wąskie, długie, świecące czworokąty → maska i narożniki siatki linii: normalna to kierunek od osi pasa do krawędzi, U to pół szerokości / 8 m."""
+    e = [np.linalg.norm(P[:, (k + 1) % 4] - P[:, k], axis=1) for k in range(4)]; a, c = (e[0] + e[2]) / 2, (e[1] + e[3]) / 2; sz, dl = np.minimum(a, c), np.maximum(a, c)
+    m = (T[M, 3] > .55) & (T[M, 3] < 1.01) & (sz < prog) & (dl > sz * 3) & ~np.all(P[:, 2] == P[:, 3], axis=1)
+    if not m.any(): return m, None
+    Q = P[m]; obr = (a < c)[m]; Q = np.where(obr[:, None, None], np.roll(Q, -1, 1), Q)      # odtąd długie krawędzie to 0–1 i 2–3
+    H = np.stack([Q[:, 0] - Q[:, 3], Q[:, 1] - Q[:, 2], Q[:, 2] - Q[:, 1], Q[:, 3] - Q[:, 0]], 1) / 2; h = np.linalg.norm(H, axis=2, keepdims=True); return m, narozniki(Q, H / np.maximum(h, 1e-6), M[m], np.concatenate([h / 8, 0 * h], 2))
+
+
 def warstwy(buf, poziom, zostaw_szyby=False):
-    P, N, M = buf.tablice(); w = {}; kod = T[M, 3]; szklo = np.abs(kod - .4725) < .0021; tab = M == barwy.TABLICA
+    P, N, M = buf.tablice(); w = {}; cz, ln = linie(P, M, CIENKA[poziom]); P, N, M = P[~cz], N[~cz], M[~cz]
+    if ln is not None and poziom != 1: w[f'linie{poziom}'] = ln      # poziom 1 bierze linie pełnego modelu
+    kod = T[M, 3]; szklo = np.abs(kod - .4725) < .0021; tab = M == barwy.TABLICA
     if poziom == 0:
         if szklo.any(): w['szklo0'] = narozniki(P[szklo], N[szklo], M[szklo])
         if tab.any():

@@ -55,7 +55,8 @@ function torySciany(brzeg) {
   K.forEach((k, i) => [S.zewnetrzny, S.wewnetrzny, ...(i < 2 ? [S.gleboki] : [])].forEach((d, j) => t.push({ peron: 0, poziom: i, brzeg, bok: brzeg * (k.lico + d), z: k.z, kier: ((i + j) % 2 ? -1 : 1) * brzeg })));
   return t;
 }
-const toryHali = () => W.hala.tory.map((g, i) => ({ peron: 0, poziom: 3, brzeg: 1, bok: g, z: W.hala.z, kier: i % 2 ? -1 : 1 }));
+/** Osiem torów na posadzce hali i dwa na estakadach pod sklepieniem (poziom 4). */
+const toryHali = () => [...W.hala.tory.map((g, i) => ({ peron: 0, poziom: 3, brzeg: 1, bok: g, z: W.hala.z, kier: i % 2 ? -1 : 1 })), ...W.hala.gorneTory.map((g, i) => ({ peron: 0, poziom: 4, brzeg: 1, bok: g, z: W.hala.gorneZ, kier: i ? -1 : 1 }))];
 
 /** Miejsce postoju: numer pola od początku dworca. Sąsiednie tory stają gdzie indziej, żeby na każdym odcinku coś się działo. */
 const POSTOJE = [.30, .62, .46, .74, .22, .54, .82, .38, .66, .28, .50, .78, .34, .58, .44, .70];

@@ -19,6 +19,7 @@ import { zbierzZakres } from '../zakresyWysylki.js';
 import { MAPA, bazaCienia, rysujCien, widacSlonce } from './cien.js';
 import { drzewaZapas, wczytajDrzewaDworca, materialDrzewDworca } from './drzewa.js';
 import { materialFali, siatkaFali } from './fala.js';
+import { materialLinii } from './linie.js';
 import { BLISKO, POLA_LUDZI, ZASIEG_LUDZI, ludzieDworca } from './ludzie.js';
 import { NACHYLENIE, PAS, POLA, RODZAJ, WARSTW, WNETRZE, materialDworca, materialSzybDworca, uniformyDworca, wpiszBaze, wspolny } from './material.js';
 import { katyZegarow, kodTablic, materialTablic, materialZegarow, plansza, siatkaZegara } from './tablice.js';
@@ -46,16 +47,17 @@ function skladZDaleka() {
 }
 
 /** Cały dworzec w najprostszej postaci: jedna siatka w osiach dworca, na łuku ringu, z cieniem Słońca wypieczonym w wierzchołkach. */
-function* scal(D, czesci, r, widac) {
-  const M = D.moduly.filter((m) => m.czesc.poziomy[2]); let nw = 0, ni = 0; for (const m of M) { nw += m.czesc.poziomy[2].n; ni += m.czesc.poziomy[2].idx.length; }
+function* scal(D, ktora, r, widac) {
+  const M = D.moduly.filter((m) => ktora(m.czesc)); let nw = 0, ni = 0; for (const m of M) { nw += ktora(m.czesc).n; ni += ktora(m.czesc).idx.length; }
   const pos = new Float32Array(nw * 3), nor = new Int16Array(nw * 4), kol = new Uint16Array(nw * 4), slon = new Float32Array(nw), waga = new Float32Array(nw), idx = new Uint32Array(ni); let v = 0, k = 0;
   for (const m of M) {
-    const g = m.czesc.poziomy[2], b = m.brzeg;
+    const g = ktora(m.czesc), b = m.brzeg;
     for (let i = 0; i < g.n; i++) {
       const u = (m.u + b * g.pos[i * 3]) / r, R = r + b * g.pos[i * 3 + 1], o = v + i; pos[o * 3] = R * Math.sin(u); pos[o * 3 + 1] = R * Math.cos(u) - r; pos[o * 3 + 2] = g.pos[i * 3 + 2];
       nor[o * 4] = b * g.nor[i * 4]; nor[o * 4 + 1] = b * g.nor[i * 4 + 1]; nor[o * 4 + 2] = g.nor[i * 4 + 2]; nor[o * 4 + 3] = g.nor[i * 4 + 3];
     }
     kol.set(g.kol, v * 4);
+    if (!widac) { for (let t = 0; t < g.idx.length; t++) idx[k++] = v + g.idx[t]; v += g.n; continue; }
     for (let t = 0; t < g.idx.length; t += 3) {      // średnia widoczność Słońca na trójkącie: sześć próbek
       const q = [g.idx[t], g.idx[t + 1], g.idx[t + 2]], P = (e, c) => g.pos[q[e] * 3 + c], n = [0, 1, 2].map((c) => (g.nor[q[0] * 4 + c] + g.nor[q[1] * 4 + c] + g.nor[q[2] * 4 + c]) / 98301); let s = 0;
       for (const [x, y] of [[.33, .33], [.1, .1], [.8, .1], [.1, .8], [.45, .45], [.45, .1]]) { const z = 1 - x - y, p = [0, 1, 2].map((c) => P(0, c) * z + P(1, c) * x + P(2, c) * y + n[c] * 3); s += widac(m, m.u + b * p[0], b * p[1], p[2]); }
@@ -120,7 +122,7 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
   if (cienie) for (const D of dworce) { const g = licz(D); let q = g.next(), n = 0; while (!q.done) { if (++n % 6 === 0) await oddech(); q = g.next(); } D.mapy = q.value.mapy; D.baza = q.value.B; D.L = q.value.L; }
 
   // ── Materiały i partie ──
-  const wspolneM = { U, slonce, mapaCienia }, M = { bryly: materialDworca({ ...wspolneM, nazwa: 'Dworzec / bryły' }), prog: materialDworca({ ...wspolneM, maska: true, nazwa: 'Dworzec / bryły, próg' }), dal: materialDworca({ ...wspolneM, maska: true, dal: true, nazwa: 'Dworzec / z daleka' }),
+  const wspolneM = { U, slonce, mapaCienia }, M = { bryly: materialDworca({ ...wspolneM, nazwa: 'Dworzec / bryły' }), prog: materialDworca({ ...wspolneM, maska: true, nazwa: 'Dworzec / bryły, próg' }), dal: materialDworca({ ...wspolneM, maska: true, dal: true, nazwa: 'Dworzec / z daleka' }), linie: materialLinii({ U }),
     szyby: materialSzybDworca(wspolneM), tablice: materialTablic({ U, tekstura: tablica.tekstura }), zegary: materialZegarow({ U, slonce, katy: U.katy }), fala: materialFali({ U }), drzewa: drzewa ? materialDrzewDworca({ U, D: drzewa, slonce, mapaCienia }) : null };
   const partie = [], siatki = [], KULA = new THREE.Sphere(new THREE.Vector3(), 1e7);
   function partia(nazwa, geo, mat, max, kolejnosc, { pola = POLA, prefiks = 'dw', trojkaty = 0, ruch = false } = {}) {
@@ -134,9 +136,11 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
     const [a, b, z] = c.poziomy, q = c.partie = { l0: partia(c.id, zSiatki(a), M.bryly, 24, 0, a), l0P: partia(c.id + '-P', zSiatki(a), M.prog, 16, .4, a) }; c.prog = P_.blisko[rodzajCzesci(c.id)] ?? 2200; c.odKanalu = /sciana|^(perla-)?(meble|koniec)/.test(c.id); c.zaSciana = /taras|molo|plyta|^hala/.test(c.id); c.sam = !b; c.szybyDaleko = c.id === 'hala' || c.id === 'hala-kladka'; c.daleko = c.id === 'hala-meble' ? P_.dalekoMebli : P_.daleko;
     if (b) { q.l1 = partia(c.id + '-1', zSiatki(b), M.bryly, 40, .1, b); q.l1P = partia(c.id + '-1P', zSiatki(b), M.prog, 24, .42, b); }
     if (z && zMiasta.has(c)) q.l2P = partia(c.id + '-2P', zSiatki(z), M.prog, 24, .44, z);
+    if (c.linie) q.linie = partia(c.id + '-linie', zSiatki(c.linie), M.linie, 56, .55, c.linie); if (c.linie2 && zMiasta.has(c)) q.linie2 = partia(c.id + '-2linie', zSiatki(c.linie2), M.linie, 24, .56, c.linie2);
     if (c.szklo) q.szklo = partia(c.id + '-szyby', zSiatki(c.szklo), M.szyby, 40, 0, c.szklo); if (c.tablice) q.tablice = partia(c.id + '-tablice', zSiatki(c.tablice), M.tablice, 48, .05, c.tablice);
   }
   for (const id of ['wagon', 'czlo', 'kolejka-czlo', 'kolejka-srodek', ...STATKI_DWORCA.map((n) => 'statek-' + n)]) { const c = czesci.get(id); if (!c) { braki.add(id); continue; } const max = id === 'wagon' ? [160, 420, 900] : id === 'czlo' ? [48, 96, 200] : [12, 40, 160]; rusza.set(id, c.poziomy.map((g, i) => partia(`${id}-${i}`, zSiatki(g), M.bryly, max[i], .02 + i * .01, { ...g, ruch: true, pola: POLA }))); }
+  const linieRuchu = new Map(['wagon', 'czlo', 'kolejka-czlo', 'kolejka-srodek'].map((id) => [id, czesci.get(id)?.linie]).filter(([, g]) => g).map(([id, g]) => [id, partia(id + '-linie', zSiatki(g), M.linie, 900, .56, { trojkaty: g.trojkaty, ruch: true })]));
   const skladG = skladZDaleka(), sklad = partia('skład z daleka', zSiatki(skladG), M.bryly, 160, .06, { trojkaty: skladG.trojkaty, ruch: true }), fala = partia('fala', siatkaFali(), M.fala, 160, 1, { trojkaty: 2, ruch: true }), zegary = partia('wskazówki', siatkaZegara(), M.zegary, 96, .3, { pola: 8, prefiks: 'zg', trojkaty: 2 });
   const partiaDrzew = drzewa ? partia('drzewa', (() => { const q = new THREE.InstancedBufferGeometry(); q.setDrawRange(0, 6 * Math.max(1, ...[...potrzebne].map((c) => c.drzewa?.[1] ?? 0))); return q; })(), M.drzewa, 48, .35, { trojkaty: 2 * drzewaZapas }) : null;
   const ludzie = ludzieDworca(wspolneM); for (const m of [ludzie.daleko, ludzie.blisko]) siatki.push(m); const ludzieL = new Lista(ludzie.najwiecej, POLA_LUDZI), ludzieB = new Lista(ludzie.NB, 12); ludzieL.d = ludzie.bufor.array; ludzieB.d = ludzie.buforBlisko.array;
@@ -144,10 +148,14 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
   // ── Cały dworzec z daleka ──
   const warstwaMapy = (m) => (m.wariant === 0 ? 0 : 1);
   for (const D of dworce) if (!D.miejski) {
-    const g = scal(D, czesci, r, (m, u, v, z) => (D.mapy ? widacSlonce(D.mapy[warstwaMapy(m)], D.baza, u, v, z, 9) : 1)); let q = g.next(), n = 0; while (!q.done) { if (++n % 40 === 0) await oddech(); q = g.next(); }
+    const g = scal(D, (c) => c.poziomy[2], r, (m, u, v, z) => (D.mapy ? widacSlonce(D.mapy[warstwaMapy(m)], D.baza, u, v, z, 9) : 1)); let q = g.next(), n = 0; while (!q.done) { if (++n % 40 === 0) await oddech(); q = g.next(); }
     const s = q.value, geo = new THREE.InstancedBufferGeometry(); geo.setIndex(new THREE.BufferAttribute(s.idx, 1)); geo.setAttribute('position', new THREE.BufferAttribute(s.pos, 3)); geo.setAttribute('norm4', new THREE.BufferAttribute(s.nor, 4, true)); geo.setAttribute('kolor', new THREE.BufferAttribute(s.kol, 4, true)); geo.setAttribute('slon', new THREE.BufferAttribute(s.slon, 1));
     const p = partia('z daleka:' + D.d.id, geo, M.dal, 1, .5, { trojkaty: s.trojkaty }); p.D = D; p.mesh.position.set(D.x + srodek.x - poczatek.x, D.y + srodek.y - poczatek.y, 0); p.mesh.updateMatrix(); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2500, -1500), D.d.dl / 2 + 8200); p.mesh.frustumCulled = true;
     p.l.d.set([0, 0, 0, D.a - Math.PI / 2, P_.daleko, P_.koniecZasiegu, RODZAJ.budowla + 8 * WARSTW, 1, 0, 0, 0, 0]); p.l.ile = 1; D.dal = p;
+    const l = scal(D, (c) => c.linie2, r, null).next().value; if (l.trojkaty) {
+      const gl = new THREE.InstancedBufferGeometry(); gl.setIndex(new THREE.BufferAttribute(l.idx, 1)); gl.setAttribute('position', new THREE.BufferAttribute(l.pos, 3)); gl.setAttribute('norm4', new THREE.BufferAttribute(l.nor, 4, true)); gl.setAttribute('kolor', new THREE.BufferAttribute(l.kol, 4, true));
+      const q2 = partia('z daleka, linie:' + D.d.id, gl, M.linie, 1, .57, { trojkaty: l.trojkaty }); q2.D = D; q2.mesh.position.copy(p.mesh.position); q2.mesh.updateMatrix(); gl.boundingSphere = geo.boundingSphere; q2.mesh.frustumCulled = true; q2.l.d.set(p.l.d); q2.l.ile = 1; D.dalLinie = q2;
+    }
   }
 
   // ── Stan klatki ──
@@ -169,6 +177,7 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
     if (dMin < bl * pas) w(dMax > bl * (2 - pas) ? p.l0P : p.l0, 0, bl);
     if (p.l1 && dMax > bl * (2 - pas) && dMin < da * pas) w(dMin < bl * pas || dMax > da * (2 - pas) ? p.l1P : p.l1, bl, da);
     if (p.l2P && dMax > da * (2 - pas) && dMin < P_.dalekoMiasta * q) w(p.l2P, da, P_.dalekoMiasta * q);
+    if (p.linie && dMin < da * pas) w(p.linie, 0, da); if (p.linie2 && dMax > da * (2 - pas) && dMin < P_.dalekoMiasta * q) w(p.linie2, da, P_.dalekoMiasta * q);
     const sz = c.szybyDaleko ? da * 1.06 : bl * 1.08; if (p.szklo && dMin < sz) w(p.szklo, 0, sz);
     if (p.tablice && dMin < P_.tablice * q) w(p.tablice, 0, 1e9, kodTablic(m.ekran, m.tor0) + m.kod);
     if (partiaDrzew && c.drzewa && dMin < P_.drzewa * q) { const pr = Math.min(P_.drzewa, c.prog) * q, i = partiaDrzew.l.dodaj(), d = partiaDrzew.l.d; if (i >= 0) { d.set([m.x - E.x0, m.y - E.y0, m.z, m.kat, c.drzewa[0], c.drzewa[1], m.wnetrze ? WNETRZE : warstwa, pr, m.u, 0, m.z, obrot], i); } }
@@ -186,13 +195,13 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
     const q = E.q, w = D === mapaDla ? 1 : WARSTW, g = W.pociag, pr = P_.wagon, wag = rusza.get('wagon'), cz = rusza.get('czlo'); if (!wag || !cz) return;
     pociagi21(D.d, czas, (tor, k, s, v) => {
       const R = r + tor.bok, a = o.kat - s / r, z = tor.z + Z_POCIAGU, x = R * Math.cos(a), y = R * Math.sin(a), dx = x - E.x, dy = y - E.y, dz = z - E.z, odl = Math.sqrt(dx * dx + dy * dy + dz * dz); if (odl > P_.sklad * q || !wStozku(dx, dy, dz, DLUGOSC_SKLADU / 2 + 20)) return; stan.pociagi++;
-      const zasieg = tor.poziom === 3 ? 60 : 0, od = D.d.od - zasieg, kon = D.d.do + zasieg, kat = a - Math.PI / 2;
+      const zasieg = tor.poziom >= 3 ? 60 : 0, od = D.d.od - zasieg, kon = D.d.do + zasieg, kat = a - Math.PI / 2;
       if (odl < P_.fala * q && s > od && s < kon) { const i = fala.l.dodaj(), d = fala.l.d; if (i >= 0) d.set([x - E.x0, y - E.y0, tor.z, kat, DLUGOSC_SKLADU / 2 + 30, 15, .30 + .70 * Math.abs(v) / JAZDA.v, tor.kier, Math.max(od - s, -DLUGOSC_SKLADU), Math.min(kon - s, DLUGOSC_SKLADU), 0, 0], i); }
       if (odl > pr[2] * q) { if (s > od && s < kon) wpisz(sklad, x, y, z, kat, 0, 1e9, RODZAJ.pociag + 8 * w, 1, s - D.s, tor.bok, z, 0); return; }
       for (let i = -1; i <= g.wagonow; i++) {
         const czolo = i < 0 || i === g.wagonow, off = i < 0 ? -(g.wagonow * g.wagon + g.czlo) / 2 : i === g.wagonow ? (g.wagonow * g.wagon + g.czlo) / 2 : (i + .5 - g.wagonow / 2) * g.wagon, sw = s + off; if (sw < od || sw > kon) continue;
         const b = o.kat - sw / r, X = R * Math.cos(b), Y = R * Math.sin(b), ex = X - E.x, ey = Y - E.y, dd = Math.sqrt(ex * ex + ey * ey + dz * dz); if (!wStozku(ex, ey, dz, 62)) continue;
-        const n = dd < pr[0] * q ? 0 : dd < pr[1] * q ? 1 : 2, obrot = i < 0 ? Math.PI : 0; wpisz((czolo ? cz : wag)[n], X, Y, z, b - Math.PI / 2 + obrot, 0, 1e9, RODZAJ.pociag + 8 * w, 1, sw - D.s, tor.bok, z, obrot);
+        const n = dd < pr[0] * q ? 0 : dd < pr[1] * q ? 1 : 2, obrot = i < 0 ? Math.PI : 0; wpisz((czolo ? cz : wag)[n], X, Y, z, b - Math.PI / 2 + obrot, 0, 1e9, RODZAJ.pociag + 8 * w, 1, sw - D.s, tor.bok, z, obrot); const li = linieRuchu.get(czolo ? 'czlo' : 'wagon'); if (li) wpisz(li, X, Y, z, b - Math.PI / 2 + obrot, 0, 1e9, RODZAJ.pociag + 8 * w, 1, sw - D.s, tor.bok, z, obrot);
       }
     });
   }
@@ -204,7 +213,7 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
       stan.pociagi++;
       for (let i = 0; i < n; i++) {
         punktKolejki(T, d + (i - (n - 1) / 2) * KOLEJKA.czlon, KP); if (KP.z < KOLEJKA.znika) continue; const X = -KP.x, x = D.x + X * ck - KP.g * sk, y = D.y + X * sk + KP.g * ck, z = D.z + KP.z, dx = x - E.x, dy = y - E.y, dz = z - E.z, odl = Math.sqrt(dx * dx + dy * dy + dz * dz); if (odl > pr[2] * q || !wStozku(dx, dy, dz, 20)) continue;
-        const tyl = i === 0, a = kat + Math.atan2(KP.kg, -KP.kx) + (tyl ? Math.PI : 0); wpisz((tyl || i === n - 1 ? czl : sr)[odl < pr[0] * q ? 0 : odl < pr[1] * q ? 1 : 2], x, y, z, a, 0, 1e9, RODZAJ.pociag + 8 * NACHYLENIE, 1, Math.asin(KP.kz) * (tyl ? -1 : 1), 0, 0, 0);
+        const tyl = i === 0, a = kat + Math.atan2(KP.kg, -KP.kx) + (tyl ? Math.PI : 0); const kraniec = tyl || i === n - 1, wz = Math.asin(KP.kz) * (tyl ? -1 : 1), li = linieRuchu.get(kraniec ? 'kolejka-czlo' : 'kolejka-srodek'); wpisz((kraniec ? czl : sr)[odl < pr[0] * q ? 0 : odl < pr[1] * q ? 1 : 2], x, y, z, a, 0, 1e9, RODZAJ.pociag + 8 * NACHYLENIE, 1, wz, 0, 0, 0); if (li) wpisz(li, x, y, z, a, 0, 1e9, RODZAJ.pociag + 8 * NACHYLENIE, 1, wz, 0, 0, 0);
       }
     });
   }
@@ -252,8 +261,8 @@ export async function wczytajDworce21({ orbita: o, uklad, slonce, tarcza = null,
     if (cam?.przod) { const [a, b, c] = cam.przod, pol = Math.atan(tg * Math.sqrt(1 + (cam.aspect || 1.78) ** 2)) + .06; E.wsz = pol > 1.5; E.sin = Math.sin(pol); E.cos = Math.cos(pol); E.fx = a; E.fy = b; E.fz = c; } else E.wsz = true;
     pilnujCienia(naj);
     // Wspólny początek siatek idzie za okiem skokami: liczby na karcie zostają małe, a listy stałe nie zmieniają się co klatkę.
-    if (!(Math.abs(E.x - E.x0) + Math.abs(E.y - E.y0) < 4000)) { E.x0 = Math.round(E.x); E.y0 = Math.round(E.y); E.px = NaN; for (const m of siatki) { if (dworce.some((D) => D.dal?.mesh === m)) continue; m.position.set(E.x0 + srodek.x - poczatek.x, E.y0 + srodek.y - poczatek.y, 0); m.updateMatrix(); if (m.parent) m.updateMatrixWorld(); } }
-    U.oko.value.set(E.x - E.x0, E.y - E.y0, E.z); U.czas.value = czas % 3600; katyZegarow(U.katy.value, czas);
+    if (!(Math.abs(E.x - E.x0) + Math.abs(E.y - E.y0) < 4000)) { E.x0 = Math.round(E.x); E.y0 = Math.round(E.y); E.px = NaN; for (const m of siatki) { if (dworce.some((D) => D.dal?.mesh === m || D.dalLinie?.mesh === m)) continue; m.position.set(E.x0 + srodek.x - poczatek.x, E.y0 + srodek.y - poczatek.y, 0); m.updateMatrix(); if (m.parent) m.updateMatrixWorld(); } }
+    U.oko.value.set(E.x - E.x0, E.y - E.y0, E.z); U.czas.value = czas % 3600; U.piksel.value = 2 * tg / wiersze; katyZegarow(U.katy.value, czas);
     const ruszyl = !((E.x - E.px) ** 2 + (E.y - E.py) ** 2 + (E.z - E.pz) ** 2 < KROK_OKA * KROK_OKA), obrocil = !E.wsz && !(E.fx * E.lx + E.fy * E.ly + E.fz * E.lz > KROK_KATA);
     if (ruszyl || obrocil || Math.abs(E.q - E.lq) > .01) { E.px = E.x; E.py = E.y; E.pz = E.z; E.lx = E.fx; E.ly = E.fy; E.lz = E.fz; E.lq = E.q; budujStale(); }
     for (const p of partie) if (p.ruch) { p.l.ile = p.l.brak = 0; p.nowe = true; }

@@ -39,13 +39,29 @@ def sklepienie(b, x0, x1, detal=2, szyby=True):
         b.profil([a - u, a + u, c + u, c - u], x0, x1, KAMIEN_J if abs(q - PI / 2) < .1 else MOSIADZ_C, czapki=False)
 
 
+def antresola(b, x0=-P2, x1=P2, detal=2):
+    """Górne tory: po obu stronach hali estakada przy samym wezgłowiu, z wąską galerią nad peronami i rzędem mosiężnych kolumn."""
+    for g, s in zip(H.gorneTory, (1, -1)):
+        z = H.gorneZ; y = lambda d: g + s * d; Q = lambda p, m, **k: b.profil(p if s > 0 else p[::-1], x0, x1, m if s > 0 or not isinstance(m, list) else m[::-1], zamkniety=False, **k)
+        Q([(y(-15), z - 5), (y(14.5), z - 5), (y(18), z - 3.4), (y(18), z + PER + .1), (y(17.4), z + PER + .1), (y(17.4), z + PER), (y(11), z + PER), (y(11), z), (y(-11), z), (y(-11), z + PER), (y(-15), z + PER)][::-1], [KAMIEN_C, KAMIEN_J, KAMIEN_J, MOSIADZ, KAMIEN_J, POSADZKA, KAMIEN_C, TOROWISKO, KAMIEN_C, KAMIEN_J][::-1])
+        Q([(y(-3.4), z), (y(-2.6), z + 1.9), (y(2.6), z + 1.9), (y(3.4), z)][::-1], [STAL, GRAFIT, STAL])
+        for q in (-4.4, 4.0): b.kw([[(x0, y(q) if s > 0 else y(q + .4), z + .06), (x1, y(q) if s > 0 else y(q + .4), z + .06), (x1, y(q + .4) if s > 0 else y(q), z + .06), (x0, y(q + .4) if s > 0 else y(q), z + .06)]], CYJAN)
+        a, c = sorted((y(18.06), y(18.06))); f = [(x0, a, z - .4), (x1, a, z - .4), (x1, a, z + .8), (x0, a, z + .8)]; b.kw([f if s < 0 else f[::-1]], LAMPA)
+        a, c = sorted((y(6), y(8))); b.kw([[(x0, a, z - 5.1), (x0, c, z - 5.1), (x1, c, z - 5.1), (x1, a, z - 5.1)]], BIALE)
+        if not detal: continue
+        b.profil([(y(17.5), z + PER), (y(17.5), z + PER + 1.15), (y(17.9), z + PER + 1.15), (y(17.9), z + PER)], x0, x1, MOSIADZ, czapki=False)
+        for x in np.arange(np.ceil((x0 + 1) / 59.12) * 59.12 - 29.56, x1, 59.12):
+            if not x0 + 2 < x < x1 - 2: continue
+            h = z - 5 - (H.z + PER); b.toczenie((x, y(14), H.z + PER), [(3.0, 0), (3.0, 1.6), (1.6, 2.4), (1.4, h * .80), (2.0, h * .86), (4.4, h)], [KAMIEN_J, MOSIADZ, KAMIEN, MOSIADZ, KAMIEN_J], 10 if detal > 1 else 5)
+
+
 def podloga(b, x0=-P2, x1=P2, detal=2):
     """Osiem torów i cztery szerokie perony, wezgłowia sklepienia z cokołem i galerią."""
     z = H.z; h = z + PER; r = []; g = H.g0
     for i in range(4):
         a, c = H.tory[2 * i], H.tory[2 * i + 1]; r += [('peron' if i else 'peron', g, a - 12), ('tor', a - 12, a + 12), ('peron', a + 12, c - 12), ('tor', c - 12, c + 12)]; g = c + 12
     r.append(('peron', g, H.g1))
-    tory_i_perony(b, r, z, x0, x1, detal)
+    tory_i_perony(b, r, z, x0, x1, detal); antresola(b, x0, x1, detal)
     for s, g in ((-1, H.g0), (1, H.g1)):                                       # wezgłowia: ściana z łukami od kanału i od mola
         y = lambda d: g + s * d
         p = [(y(-16), h), (y(-16), H.wezglowie - 4), (y(-10), H.wezglowie), (y(14), H.wezglowie), (y(20), H.wezglowie - 6), (y(20), z - 4)]
