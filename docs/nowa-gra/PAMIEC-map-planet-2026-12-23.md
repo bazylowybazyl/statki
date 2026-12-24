@@ -15,17 +15,17 @@ Warunki: domyślny świat (duży układ, start przy ringu nad Ziemią), 1920 × 
 
 | Po załadowaniu, start przy ringu | Przed | Po |
 |---|---|---|
-| Proces strony | 7527 MB | 4740 MB |
-| Proces karty | 9242 MB | 7541 MB |
-| Pamięć współdzielona obu | 2368 MB | 1094 MB |
+| Proces strony | 7527 MB | 4717 MB |
+| Proces karty | 9242 MB | 7597 MB |
+| Pamięć współdzielona obu | 2368 MB | 990 MB |
 | Tekstury na karcie | 5155 MB | 3395 MB |
 | Mapy 8192 × 4096 na karcie | 17 | 5 (Ziemia) |
 | Zdekodowane obrazy | 2668 MB | 0 MB |
-| Szczyt ładowania: strona / karta | 8861 / 9537 MB | 6348 / 7647 MB |
+| Szczyt ładowania: strona / karta | 8861 / 9537 MB | 6004 / 7780 MB |
 
-Czas ładowania zależy głównie od tego, co akurat robi komputer: 61 s przed zmianą, 47–76 s po niej w siedmiu przebiegach.
+Czas ładowania zależy głównie od tego, co akurat robi komputer: 61 s przed zmianą, 47–76 s po niej w ośmiu przebiegach.
 
-Podział z Chrome (`memory-infra`): w stronie „malloc” spadł z 2786 do 104–137 MB (to były obrazy), a pamięć współdzielona z 2,37 do 0,99–1,43 GB.
+Podział z Chrome (`memory-infra`): w stronie „malloc” spadł z 2786 do 87–137 MB (to były obrazy), a pamięć współdzielona z 2,37 do 0,99–1,43 GB.
 
 ## Obraz
 
@@ -55,6 +55,8 @@ przed skokiem.
 Dwa ostatnie wiersze to para przebiegów jeden po drugim, przy bardziej zajętym komputerze niż dwa pierwsze (widać to po klatkach bez map).
 Zapas gotowych tekstur kosztował 853 MB na karcie i niczego nie wygładził, więc gra go nie ma. Winne było dekodowanie na stronie.
 
+- Końcowy przebieg na kodzie połączonym z `main` (2026-12-24): wszystkie klatki 10,0 / 14,5 / 20,5 / 96, z mapami 14,0 / 15,5 / 18,5 / 29,3, mapy celu po
+  2,3 s, dolot 37,2 s. Na karcie 8676 MB przy Marsie (zostają jeszcze pełne mapy Ziemi), po powrocie nad Ziemię 7459 MB.
 - Pipeline'ów w klatce 0 w każdym przebiegu. Powrót Mars → Ziemia nie wczytuje niczego: pełne mapy Ziemi są jeszcze na karcie.
 - Najdłuższe klatki (97–223 ms) robią w każdym wariancie dane TERENU nowej planety, w ładowaniu skoku i w skoku. Map to nie dotyczy.
 - Co kosztuje, zmierzone osobno przy 240 Hz (najdłuższy odstęp klatek): `createImageBitmap` wołane na stronie 28–38 ms na każdą mapę, to samo
