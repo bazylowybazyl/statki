@@ -18,6 +18,7 @@ import { kadlubOkretu, wybierzPlatforme } from './platforma.js';
 import { PRZELACZNIK_PEDU, SILA_PEDU, krokPedu, migawkaToru, utworzPed } from './pedToru.js';
 import { opisKolei } from './opisKolei.js';
 import { utworzPanelKolei } from './panelKolei.js';
+import { pilnujStrefy, utworzStrefyToru } from './strefyToru.js';
 import { PODEJSCIE_TORU, PRZELACZNIK_REPUTACJI, PRZESLO_STARTU, klientKolei, opisJazdy, torWlaczony, zblizenieDoku } from './stanToru.js';
 
 const DEG = Math.PI / 180, OPIS_MS = 100;
@@ -28,13 +29,14 @@ const PRZESLO_KANALU = 968;
 /** Nastawy połysku kadłuba (`SWIATLO_KADLUBA`), które słabną na przechylonym torze, i o ile przy 90°. */
 const POLYSK = [['envOdb', .72], ['sufitPolysku', .74], ['sufitKrawedzi', .6]];
 
+/** Napis przejazdu. Na platformie okręt nigdzie sam nie poleci, więc lista „CELE PODRÓŻY” znika i odsłania drogę (`body.na-torze`). */
 function napisy(doc) {
   const el = doc.createElement('div');
   el.id = 'tor-napis';
   const o = '0 0 3px #000,0 1px 2px #000,1px 0 2px #000,-1px 0 2px #000,0 -1px 2px #000,0 0 10px #000a';
-  el.innerHTML = `<style>#tor-napis{position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;white-space:pre;color:#eef4f7;text-shadow:${o};font:500 clamp(15px,1.75vh,26px) ui-sans-serif,"Segoe UI",sans-serif;letter-spacing:.04em}#tor-napis small{display:block;margin-top:5px;font-size:.72em;color:#b9d7de}#tor-napis:empty,body.bez-hud #tor-napis{display:none}</style><span></span><small></small>`;
+  el.innerHTML = `<style>#tor-napis{position:fixed;left:50%;top:22px;transform:translateX(-50%);z-index:20;pointer-events:none;text-align:center;white-space:pre;color:#eef4f7;text-shadow:${o};font:500 clamp(15px,1.75vh,26px) ui-sans-serif,"Segoe UI",sans-serif;letter-spacing:.04em}#tor-napis small{display:block;margin-top:5px;font-size:.72em;color:#b9d7de}#tor-napis:empty,body.bez-hud #tor-napis,body.na-torze #naped-panel{display:none}</style><span></span><small></small>`;
   doc.body.appendChild(el);
-  return { stan: el.querySelector('span'), klawisze: el.querySelector('small') };
+  return { el, stan: el.querySelector('span'), klawisze: el.querySelector('small') };
 }
 
 export const modulToru = {
@@ -59,13 +61,14 @@ export const modulToru = {
     this.opis = { stan: '', klawisze: '' };
     this.kadr = uklad.kadrToru = utworzKadrToru(T, plyta);
     if (ctx.kam.ring) ctx.kam.ring.tor = this.kadr;
+    this.strefy = utworzStrefyToru();
     this.kadr.ped = this.ped; this.najblizej = this.kadr.najblizej;
     const silaPedu = (v) => { this.ped.sila = SILA_PEDU[v] ?? 1; }, Pr = ctx.przelaczniki;
     if (Pr?.dodaj && !Pr.ma?.(PRZELACZNIK_PEDU.id)) silaPedu(Pr.dodaj({ ...PRZELACZNIK_PEDU, przyZmianie: silaPedu }));
     ctx.tor = this;
 
     const w = await this.rozkaz('trasa', this.daneTrasy(orbita, PRZESLO_STARTU));
-    this.rozjazd = utworzRozjazd(T, (k) => this.rozkaz('kierunek', k));
+    this.rozjazd = utworzRozjazd(T, (k) => this.rozkaz('kierunek', k), this.strefy[1]);
     if (!w?.ok) { ctx.zglos?.(`tor: ${w?.powod ?? 'rdzeń nie przyjął trasy'}`); ctx.tor = null; return; }
     this.czasJazdy = w.czas;
     // Kto zamawia platformę: rodzaj okrętu i reputacja u Terra Novy (dziś z przełącznika próby).
@@ -86,7 +89,7 @@ export const modulToru = {
     const gotowe = () => { this.gotowe = true; };
     this.uruchomPed(utworzPedObraz({ r: orbita.r, polowa: plyta.polowa ?? 925, szer: ctx.fiz.gracz?.d.obrys?.y1 ?? 300 }), SWIATLO_KADLUBA, WARIANT_INSTANCJI);
     ctx.Core3D.warmup.add({ name: 'tor szybkiego ruchu', objects: () => obraz.siatki, ortho: false, variant: WARIANT_INSTANCJI }).promise.then(gotowe, gotowe);
-    if (typeof document !== 'undefined') { this.napis = napisy(document); this.panel = utworzPanelKolei(document, (co) => this.stacja(co)); }
+    if (typeof document !== 'undefined') { this.napis = napisy(document); pilnujStrefy(this.strefy[0], this.napis.el); this.panel = utworzPanelKolei(document, (co) => this.stacja(co)); }
   },
 
   daneTrasy(orbita, start) { return daneToru(orbita, this.srodek, this.ctx.u, start, this.plyta.nad, this.rozjazdy, { pod: this.plyta.pod, pol: this.plyta.polowa ?? 925 }); },
@@ -274,6 +277,7 @@ export const modulToru = {
     this.napisT = t.teraz;
     const st = ctx.fiz.torStan, zas = ctx.fiz.gracz?.shipPower?.state ?? null;
     this.panel.ustaw(this.opisStacji(st));
+    document.body.classList.toggle('na-torze', !!st?.trzyma);
     // na stacji mówi panel, w drodze napis przejazdu
     const w = opisJazdy(this.panel.widoczny ? null : st, this.trasa, this.opis, zas), N = this.napis;
     if (N.stan.textContent !== w.stan) N.stan.textContent = w.stan;

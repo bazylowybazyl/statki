@@ -83,6 +83,9 @@ paths:
   nowa ścieżka, która zdejmuje okręt z toru, idzie przez `zdejmijTor`.
 - PANEL: treść `opisKolei.js` (czysta), DOM `panelKolei.js`, akcja `tor.zamow` (U) w `akcje.js`. Stoi w lewym górnym rogu, bo na środku zasłaniał Bramę
   i czoło kolejki. Na stacji zastępuje napis przejazdu. Bez ozdobnych napisów.
+- MIEJSCE NA EKRANIE: gdy okręt stoi na platformie albo jedzie (`trzyma`), lista „CELE PODRÓŻY” jest schowana (`body.na-torze`). Napis przejazdu i tablica rozjazdu
+  zgłaszają swoje prostokąty (`strefyToru.js`, `ctx.tor.strefy`) jako ciche strefy interfejsu: podpisy i groty ciał, które by na nie wypadły, znikają. Nowy napis
+  toru na ekranie dostaje tam własny prostokąt.
 - STATKI KOLEJKI rysuje `rozklad21.js` jako gości pasa głównego (`rozklad.goscie`, wypełnia klej co klatkę), tymi samymi siatkami co pasy boczne. Gość na osi
   dostaje `bok` = 2 m, bo przy zerze palce otwierałby mu uchwyt platformy gracza. Pusta platforma gracza idzie z `kolejka.plyta`.
 - Przęsła 157–239 pasa głównego należą do kolejki. Notatka o styku z pasami: `fiz.torStan.priorytet` mówi, czy ruch ma ustąpić graczowi.
@@ -279,7 +282,7 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
   (prawdziwa scena fizyki: naprowadzenie z różnych miejsc i prędkości, zasilanie przez cały przejazd, rezygnacja w każdej fazie).
 - `HULLFALL_TESTY_DLUGIE=1 node --test tests/tor21Przejazd.test.mjs`: cały przejazd przez prawdziwy klej strony bez karty (stacja, obwód, F9, stacja, miasto B; Atlas i jacht, 20 s).
   Puszczaj po każdym scaleniu, bo łączy klej, rdzeń i listy obrazu.
-- Stacja w grze: `node scripts/webgpu/tor-stacja.mjs [--okret jacht-tn] [--sceny dok,jazda,priorytet,rezygnacja,widoki]`, osobno `--sceny koniec` (odjazd pustej platformy) (klawisze jak u gracza, zrzuty faz,
+- Stacja w grze: `node scripts/webgpu/tor-stacja.mjs [--okret jacht-tn] [--sceny dok,jazda,priorytet,rezygnacja,widoki]`, osobno `--sceny koniec` (odjazd pustej platformy) i `--sceny tablica` (krótko: lista celów i podpisy przy rozjeździe) (klawisze jak u gracza, zrzuty faz,
   skoki kamery klatka po klatce, stan zasilania, pipeline'y).
 - Kolejne klatki i rytm: `tor-gra.mjs --fps 60 --seria 700:6` (zegar strony co 1/60 s, sześć klatek po sobie), `--kadry kop-2,hamowanie`
   (same wybrane kadry), `--pedToru wylaczony`.
