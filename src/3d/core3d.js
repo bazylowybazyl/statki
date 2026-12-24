@@ -52,6 +52,7 @@ import { createZegarGpuKlatki } from './zegarGpuKlatki.js';
 import { packFogView } from './fog/fogOfWarView.js';
 import { FOG_CACHE_MIN_ZOOM, FogNoiseCache } from './fog/fogOfWarPost.js';
 import { ZBIERACZ, ZGLOSZENIE_POWOD, wyslijZgloszenia, zainstalujZbieranieZgloszen } from './zbieraczZgloszen.js';
+import { lekkieModulyShaderow, wysylkaPorcjami } from './pamiecKarty.js';
 import { RozmycieRuchu } from './rozmycie/rozmycieRuchu.js';
 
 // Rulon warpa zgina CAŁĄ grę (src/3d/warp/rulon.js): hak w każdym materiale węzłowym — zainstalowany
@@ -1337,6 +1338,9 @@ export const Core3D = {
       const value = adapter.limits?.[key];
       if (Number.isFinite(value)) requiredLimits[key] = value;
     }
+    // Pamięć przeglądarki (pamiecKarty.js): porcje przed zbieraczem zgłoszeń, moduły shaderów zaraz po init(). `?pamiecKarty=0` — narzędzia A/B.
+    const lekkaKarta = !/[?&]pamiecKarty=0(?:&|$)/.test(String(RenderWorld.pageSearch || ''));
+    if (lekkaKarta) wysylkaPorcjami();
     // Zbieranie zgłoszeń kolejki (zbieraczZgloszen.js) PRZED urządzeniem: każdy enkoder, grupa wiązań i widok tekstury
     // three ma numer śledzenia — obiekt sprzed instalacji liczyłby się zachowawczo jako konflikt z każdym zapisem.
     if (this._submitBatchingWanted !== false && !/[?&]gpuSubmit=0(?:&|$)/.test(String(RenderWorld.pageSearch || ''))) {
@@ -1481,6 +1485,7 @@ export const Core3D = {
     // bo brama znaczników (_gpuTimerGate) przełącza flagę backendu na pojedyncze klatki.
     this._gpuTimestampFeature = renderer.backend?.trackTimestamp === true;
     installPlaceholders(renderer);
+    if (lekkaKarta) lekkieModulyShaderow(renderer.backend);
     this._guardPendingPipelines(renderer);
     this._fixVector4Uniforms(renderer);
     // Klucz węzła świateł pamiętany z podpisem świateł (zadanie 23): three liczył go od nowa przy każdym

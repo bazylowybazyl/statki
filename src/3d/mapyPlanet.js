@@ -29,6 +29,8 @@ const WCZYTAJ = 1.3, ZOSTAW = 1.7, WCZYTAJ_MIJANA = 1, ZOSTAW_MIJANA = 1.3, POST
  * obrót pętli zdarzeń. Po mapie 8K wysłanej w całości Chrome zostawia 130 MB pamięci współdzielonej na zawsze.
  */
 const PAS = 8 << 20, NARAZ_LADOWANIE = 3, NARAZ_LOT = 1, BEZ_KLATKI_MS = 400, PASOW_NA_OBROT = 4, PONOW_MS = 10000;
+/** Ekran ładowania: najwyżej tyle pasów wysłanych, a jeszcze nieodebranych. Każdy w drodze to 10 MB pamięci wspólnej, która zostaje na zawsze. */
+const PASOW_W_DRODZE = 6;
 
 /**
  * Szerokość mapy [px], przy której najbliższy punkt ciała ma `ZAPAS` tekseli na piksel, czyli karta czyta te same poziomy co z pełnej.
@@ -97,6 +99,7 @@ export class MapyPlanet {
     this.px = 1200;
     this.krokT = -Infinity;
     this.pilnuje = false;
+    this.wDrodze = 0;
   }
 
   /** Ciało: `polozenie(o)` wpisuje do `o` środek w scenie i promień rysowanej kuli (R = 0 — jeszcze nieznane, wtedy mapy są pełne). */
@@ -233,9 +236,17 @@ export class MapyPlanet {
     const stoi = this.teraz() - this.krokT >= BEZ_KLATKI_MS;
     this.czekaj(() => {
       this.pilnuje = false;
-      if (this.teraz() - this.krokT >= BEZ_KLATKI_MS) for (let i = 0; i < PASOW_NA_OBROT && this.kolejka.length; i++) this._pas(this.kolejka[0]);
+      if (this.teraz() - this.krokT >= BEZ_KLATKI_MS) for (let i = 0; i < PASOW_NA_OBROT && this.kolejka.length && this.wDrodze < PASOW_W_DRODZE; i++) this._pasZaKarta();
       this._pilnuj();
     }, stoi ? 0 : BEZ_KLATKI_MS);
+  }
+
+  /** Pas, na którego odbiór przez kartę ktoś czeka (w locie jeden pas na klatkę wystarcza za czekanie). */
+  _pasZaKarta() {
+    this._pas(this.kolejka[0]);
+    const q = this.renderer().backend.device.queue, odebrany = () => { this.wDrodze--; };
+    this.wDrodze++;
+    q.onSubmittedWorkDone().then(odebrany, odebrany);
   }
 
   _zasob(m, w, h) {
