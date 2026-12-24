@@ -53,7 +53,7 @@ def rura8(x0, x1, b, h, c, m, faza=0, tyl=True):
     for j in range(len(w) - 1):
         for i in range(n): a = j * n + i; q = j * n + (i + 1) % n; f.append((a, q, q + n, a + n))
     emit(v, f, m)
-def boki(r, n): return max(n, 40 if r > 24 else 28 if r > 15 else 18 if r > 8 else n)
+def boki(r, n): return max(min(n, 24), 30 if r > 24 else 24 if r > 15 else 14 if r > 8 else 8)
 def walec_x(x0, x1, y, z, r, m, n=16, r1=None):
     r1 = r if r1 is None else r1; n = boki(max(r, r1), n)
     v = [(x, y + q * cos((i + .5) * 2 * pi / n), z + q * sin((i + .5) * 2 * pi / n)) for x, q in ((x0, r), (x1, r1)) for i in range(n)]
@@ -201,7 +201,7 @@ def przegub(x, y, r, m=graphite):
         for i in range(10):
             a = i * pi / 5; walec_y(x + r * .69 * cos(a), min(s * (y + 6), s * (y + 8.6)), max(s * (y + 6), s * (y + 8.6)), r * .69 * sin(a), r * .055, steel, 8)
     # żebra chłodzenia na bębnie, między policzkami
-    for i in range(-3, 4): walec_y(x, i * y * .2 - y * .035, i * y * .2 + y * .035, 0, r * 1.035, titan, 22, faza=r * .012)
+    for i in range(-3, 4): walec_y(x, i * y * .2 - y * .035, i * y * .2 + y * .035, 0, r * 1.035, titan, 22)
 def czlon(L, b, h, nazwa, h1):
     # obudowa z dwóch policzków, siłownik w środku, przewody na grzbiecie
     przegub(0, b + 7, h * 1.22)

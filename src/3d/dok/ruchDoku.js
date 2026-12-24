@@ -98,7 +98,7 @@ export class RuchDoku {
       for (const z of [S.dolna, S.gorna]) for (let i = 0; i < ile; i++) { _p[0] = OSIE[D] + s * S.sciana; _p[1] = S.szyna + (i + .5) * L; _p[2] = z; this.dane.szyna[n * 4 + 2] = .4; this._kosc(this.od.szyna + n++, _p, _X, _Y, _Z, S.K, S.K, S.K); }
       for (let i = 0; i < WNEKI.ile; i++) { _p[0] = OSIE[D] + s * (WNEKI.u + 40); _p[1] = WNEKI.od + WNEKI.bok + WNEKI.krok * i; _p[2] = WNEKI.z - 40; this.dane.podajnik[k * 4 + 2] = .4; this._kosc(this.od.podajnik + k++, _p, _X, _Y, _Z, .9, .9, .9); }
     }
-    this.n.szyna = n; this.n.podajnik = k; this.n.uchwyt = this.uchwyty.length; this.n.ramie = this.ramiona.length; this.n.paliwo = this.paliwa.length; this.n.dron = S.drony;
+    this.n.szyna = n; this.n.podajnik = k; this.n.uchwyt = this.uchwyty.length; this.n.ramie = this.ramiona.length; this.n.paliwo = this.paliwa.length;
   }
 
   // ------------------------------------------------------------------------------------------- okręt w doku
@@ -343,8 +343,9 @@ export class RuchDoku {
       let ma = 0; for (const D of this.drony) if (D.stan === 1 && D.klucz === kl) ma++;
       for (const D of this.drony) { if (ma >= z.n) break; if (D.stan !== 0) continue; D.stan = 1; D.klucz = kl; D.k = ma++; D.r = 0; this._wPorcie(z.skad[0], z.skad[1], z.skad[2], _p); for (let i = 0; i < 3; i++) { D.p[i * 2] = _p[i] + (i === 0 ? 0 : (hak(D.i * 7 + i) - .5) * 40); D.p[i * 2 + 1] = 0; } D.dom = [_p[0], _p[1], _p[2]]; }
     }
+    this.n.dron = 0;
     for (let n = 0; n < this.drony.length; n++) {
-      const D = this.drony[n], k = this.od.dron + n;
+      const D = this.drony[n], k = this.od.dron + n; if (D.stan !== 0) this.n.dron = n + 1;
       if (D.stan === 0) { if (D.r !== -1) { this._zero(k); D.r = -1; } continue; }
       let w = 9, luk = 0;
       if (D.stan === 1) {

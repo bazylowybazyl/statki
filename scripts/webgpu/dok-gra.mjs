@@ -30,6 +30,11 @@ const widok = (oko, cel) => js(`const m = h.dok.miejsca()[${D}], G = h.wnetrze, 
 const kadry = async (nazwa, L) => { const z = await js('h.ustaw({ pauza: true }); return h.wnetrze.kam.zoomCel'); for (const [n, ...w] of L) { await widok(...w); await zrzut(`${nazwa}-${n}`, true); } await js(`h.kamera({ tryb: 'zablokowana', zoom: ${z} }); await h.runFrames(3); h.ustaw({ pauza: false }); return 1`); };
 const czekajNa = async (warunek, limit, co) => { const w = await js(`const t0 = performance.now(); while (performance.now() - t0 < ${limit * 1000}) { await h.runFrames(1); const s = h.dok.stan(); if (${warunek}) return { ok: true, t: (performance.now() - t0) / 1000 }; } return { ok: false }`, (limit + 30) * 1000); if (!w.ok) zle(`${co}: nie doczekał po ${limit} s ${JSON.stringify(await stan()).slice(0, 300)}`); return w; };
 const med = (a, q = .5) => { const b = [...a].sort((x, y) => x - y); return b.length ? +b[Math.min(b.length - 1, Math.floor(b.length * q))].toFixed(2) : null; };
+/** Ten sam kadr ze sprzętem doku i bez niego, na zmianę: ile kosztuje sam obraz doku. */
+async function abSprzetu(nazwa) {
+  const w = await js(`const C = h.wnetrze.Core3D, O = h.dok.wnetrze(), W = { ze: { a: [], g: [] }, bez: { a: [], g: [] } }; for (let r = 0; r < 6; r++) { O.wl = r % 2 === 0; await h.runFrames(20); const L = O.wl ? W.ze : W.bez, t0 = performance.now(); while (performance.now() - t0 < 900) { const q = performance.now(); await h.runFrames(1); L.a.push(performance.now() - q); L.g.push((C.gpuFrameMs || 0) + (C.gpuComputeMs || 0)); } } O.wl = true; return W`);
+  const q = raport.ab ??= {}; q[nazwa] = Object.fromEntries(['ze', 'bez'].map((k) => [k, { ms: med(w[k].a), ms95: med(w[k].a, .95), gpu: med(w[k].g), gpu95: med(w[k].g, .95) }])); console.log('A/B ' + nazwa, JSON.stringify(q[nazwa]));
+}
 /** Czas klatki po stronie strony i karty przez `s` sekund. */
 async function pomiar(nazwa, s = 3) {
   const w = await js(`const C = h.wnetrze.Core3D, a = [], g = [], t0 = performance.now(); while (performance.now() - t0 < ${s * 1000}) { const q = performance.now(); await h.runFrames(1); a.push(performance.now() - q); g.push((C.gpuFrameMs || 0) + (C.gpuComputeMs || 0)); } return { a, g, cpu: h.stats().klatkaMs ?? null }`);
@@ -40,7 +45,7 @@ async function otworz(q) {
   for (;;) { const s = await js('return h ? { ready: !!h.ready, error: h.error ? String(h.error) : null } : null').catch(() => null); if (s?.error) throw new Error('strona: ' + s.error); if (s?.ready) break; if (Date.now() - t0 > 420000) throw new Error('strona nie wstała'); await sleep(500); }
   console.log(`gra gotowa po ${((Date.now() - t0) / 1000).toFixed(0)} s`); await js('await h.runFrames(60); return 1');
 }
-const male = okret === 'jacht-tn', Z = male ? 2.1 : 1;
+const innerWidth_ = W, male = okret === 'jacht-tn', Z = male ? 2.1 : 1;
 try {
   await otworz('&probaDoku=uszkodzony'); const o = await stan(); console.log(JSON.stringify(o)); if (!o.obraz?.gotowy) { await js('for (let i = 0; i < 600 && !h.dok.obraz()?.gotowy; i++) await h.runFrames(1); return 1'); }
   if (D) { await js(`await h.dok.ustaw(${D}, 12500); await h.runFrames(30); return 1`); }
@@ -51,7 +56,7 @@ try {
   if (SCENY.includes('uchwyty')) { await czekajNa('s.uchwyt > .45', 10, 'uchwyty'); await zrzut('uchwyty-w-ruchu'); }
   await czekajNa("s?.faza === 'stoi'", 20, 'postój'); await sleep(2500); const s0 = await zrzut('w-doku'); raport.zapowiedz = s0.naprawa; if (s0.zas !== 0) zle('okręt w doku nie jest wyłączony');
   if (SCENY.includes('uchwyty')) await kadry('uchwyty', [['z-gory', [700 / Z, 1500 / Z, 1250 / Z], [0, 0, 0]], ['burta', [980, 850 / Z, 330], [male ? 90 : 300, 60, 0]], ['szczeki', male ? [330, 330, 110] : [620, 760, 170], male ? [95, 130, 0] : [290, 500, -20]]]);
-  await pomiar('w doku');
+  await abSprzetu('w doku');
   if (SCENY.includes('naprawa')) {
     if (!(await guzik('Napraw wszystko'))) zle('nie ma przycisku naprawy'); const tN = Date.now(), zap = s0.naprawa.wszystko.czas; await czekajNa('s.naprawa.trwa', 5, 'naprawa rusza');
     for (const [n, u] of [['poczatek', .12], ['polowa', .45], ['koniec', .82]]) {
@@ -61,7 +66,10 @@ try {
   }
   if (SCENY.includes('paliwo')) { await guzik('Paliwo'); if (!(await guzik('Do pełna'))) zle('nie ma tankowania'); await czekajNa('s.paliwo.podpiete >= 1', 15, 'przewody'); await sleep(2500); await zrzut('tankowanie'); await kadry('paliwo', [['przewod', [900, male ? 720 : 640, 250], [male ? 260 : 500, male ? 330 : 230, -10]]]); }
   if (SCENY.includes('bron')) {
-    await guzik('Uzbrojenie'); await sleep(400); await zrzut('panel-uzbrojenie'); const w = await js(`const G = h.dok.dane().uzbrojenie.grupy, g = G.find((q) => q.bronie.length > 1 && q.zniszczone < q.ile); if (!g) return null; h.dok.akcja('grupa', g.id); h.dok.akcja('bron', g.bronie.find((b) => b.id !== g.bron).id); await h.runFrames(14); return { grupa: g.nazwa, ile: g.ile, nowa: h.dok.wybor.bron }`); console.log('wymiana', JSON.stringify(w));
+    await guzik('Uzbrojenie'); await sleep(400); await zrzut('panel-uzbrojenie');
+    // klik myszą w pierścień na gnieździe wybiera to jedno gniazdo, drugi klik wraca do całej grupy
+    const gn = (await js('return h.dok.gniazda()')).find((g) => g.x > 420 && g.x < innerWidth_ - 460 && g.y > 90 && g.y < 760);
+    if (gn) { const mysz = async () => { for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, x: gn.x, y: gn.y, button: 'left', clickCount: 1 }); await js('await h.runFrames(10); return 1'); }; await mysz(); if ((await js('return h.dok.wybor.gniazdo?.i ?? null')) !== gn.i) zle('klik w gniazdo go nie wybrał'); else await zrzut('gniazdo-wybrane'); await mysz(); } const w = await js(`const G = h.dok.dane().uzbrojenie.grupy, g = G.find((q) => q.bronie.length > 1 && q.zniszczone < q.ile); if (!g) return null; h.dok.akcja('grupa', g.id); h.dok.akcja('bron', g.bronie.find((b) => b.id !== g.bron).id); await h.runFrames(14); return { grupa: g.nazwa, ile: g.ile, nowa: h.dok.wybor.bron }`); console.log('wymiana', JSON.stringify(w));
     if (w) {
       await zrzut('panel-wybor'); const P = await js('return h.wnetrze.fiz.gracz.walka.def.map((d) => d.bron)'); if (!(await guzik('Zamień'))) zle('nie ma przycisku zamiany'); const tB = Date.now(); await czekajNa('s.wymiana', 5, 'wymiana rusza'); await czekajNa('s.wymiana?.barka.jest > .75', 12, 'barka'); await zrzut('barka-przyplywa');
       for (const [n, e, u] of [['zdejmuje', 1, .7], ['na-barke', 2, .6], ['nowa', 3, .55], ['osadza', 4, .5]]) { await czekajNa(`!s.wymiana || s.wymiana.gniazda.some((q) => q[1] === ${e} && q[2] > ${u})`, 40, 'wymiana ' + n); await zrzut('bron-' + n); if (e === 2) await kadry('bron', [['barka', [900, 800, 560], [male ? 220 : 380, 0, 110]], ['bliska', [760, 420, 360], [male ? 240 : 470, 60, 170]]]); }
