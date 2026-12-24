@@ -58,7 +58,7 @@ function czescUzbrojenia(u, q, naprawa) {
   const g = u.grupy.find((x) => x.id === q.grupa) ?? u.grupy[0];
   if (!g) { c.uwaga = 'Ten okręt nie ma gniazd do wymiany'; return c; }
   const teraz = g.bronie.find((b) => b.id === g.bron) ?? null;
-  c.bronie = g.bronie.map((b) => ({ id: b.id, nazwa: b.nazwa, naOkrecie: b.id === g.bron, wybrana: b.id === q.bron,
+  c.bronie = g.bronie.map((b) => ({ id: b.id, nazwa: b.nazwa.replace(/\s*\(Special\)$/, ''), naOkrecie: b.id === g.bron, wybrana: b.id === q.bron,
     zasieg: b.zasieg, sila: b.sila, moc: b.moc, dZasieg: teraz ? Math.sign(Math.round(b.zasieg - teraz.zasieg)) : 0, dSila: teraz ? Math.sign(Math.round(b.sila - teraz.sila)) : 0, dMoc: teraz ? Math.sign(Math.round(b.moc - teraz.moc)) : 0 }));
   const nowa = g.bronie.find((b) => b.id === q.bron);
   if (g.zniszczone) c.uwaga = `${sztuk(g.zniszczone, ['gniazdo jest zniszczone', 'gniazda są zniszczone', 'gniazd jest zniszczonych'])}. Najpierw naprawa.`;

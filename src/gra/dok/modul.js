@@ -16,6 +16,8 @@ import { utworzDzwiekDoku } from './dzwiekDoku.js';
 import { PRZELACZNIK_DOKU, PRZELACZNIK_PALIWA, PRZELACZNIK_PROBY_DOKU, czytajWyposazenie, kadrDoku, krokKadruDoku, startProby, utworzKadrDoku, zapiszWyposazenie } from './stanDoku.js';
 
 const OPIS_MS = 100, PALIWO_MS = 8000, KLIK = 26;
+/** Nazwa z tabeli broni bez dopisku technicznego. */
+const nazwaBroni = (id) => (bronOkretu(id)?.nazwa ?? id).replace(/\s*\(Special\)$/, '');
 const komunikaty = Object.freeze({ osiada: 'DOK: UCHWYTY ZAMYKAJĄ SIĘ', odpina: 'DOK: ODLOT' });
 
 export const modulDoku = {
@@ -42,9 +44,11 @@ export const modulDoku = {
     const I = ctx.okr3d.iskry.pula; this.iskra = (X, Y, Z, vx, vy, vz, zycie, rozm, temp) => { const P = ctx.okr3d.poczIskier; I.dodaj(X - ctx.u.X - P[0], Y - ctx.u.Y - P[1], Z - P[2], vx, vy, vz, ctx.fiz.czas, zycie, (this.nrIskry = (this.nrIskry * 16807 + 1) % 65521) / 65521, rozm, temp); }; this.nrIskry = 1;
     if (typeof document !== 'undefined') { this.panel = utworzPanelDoku(document, (a, w) => this.akcjaPanelu(a, w)); this.znaczniki = utworzZnaczniki(document); }
     this.dzwiek = typeof window !== 'undefined' ? utworzDzwiekDoku(ctx, window) : null;
-    if (proba) { const p = startProby(this.miejsca[0]); await ctx.F.ustawGracza(p.x - ctx.u.X, p.y - ctx.u.Y, p.z, p.kurs); await this.rozkaz('uszkodz'); this.kadrRuch(ctx); }
+    this.proba = proba;
+    if (proba) this.naProbe(ctx);
   },
-  kadrRuch(ctx) { const o = ctx.okr3d.obrazGracza(); if (o) { o.zapisz(); o.zapisz(); } },
+  /** Szybka próba: okręt przed bramą. Szkody dostaje dopiero po odsłonięciu gry, bo start odświeża okręty. */
+  async naProbe(ctx) { const p = startProby(this.miejsca[0]); await ctx.F.ustawGracza(p.x - ctx.u.X, p.y - ctx.u.Y, p.z, p.kurs); const o = ctx.okr3d.obrazGracza(); if (o) { o.zapisz(); o.zapisz(); } },
   rozkaz(nazwa, dane) { return this.ctx.F.zdalna.rozkaz('dok', nazwa, dane); },
   /** Odmowę rdzenia pokazuje napis przy celowniku. */
   polecenie(nazwa, dane) { return this.rozkaz(nazwa, dane).then((w) => { if (w && !w.ok) this.ctx.komunikatWalki?.(`DOK: ${String(w.powod).toUpperCase()}`, 'poza'); return w; }); },
@@ -79,12 +83,13 @@ export const modulDoku = {
     const G = this.grupy(), W = st.wymiana, g = this.ctx.fiz.gracz, k = this.q; if (k.grupa === null && G.length) k.grupa = G[0].id;
     const pierwsze = W?.gniazda?.[0];
     const wybrane = k.gniazdo ? [k.gniazdo.i] : (this.grupa()?.gniazda ?? []).filter((i) => g.walka?.zyje[i] && g.walka.def[i].bron !== k.bron);
-    return { ...st, uzbrojenie: { moc: this._moc, grupy: G, ile: wybrane.length, czas: wybrane.length ? czasWymiany(g, wybrane) : 0, trwa: W ? { zostalo: W.zostalo, ile: W.ile, czas: W.czas, postep: W.postep, bron: bronOkretu(W.bron)?.nazwa ?? W.bron, etap: pierwsze?.[1] ?? -1, nosnik: pierwsze ? nosnik(wiezeModelu(g.d)[pierwsze[0]]) : null, przyplywa: W.barka.jest < 1 && !W.odplywa, odplywa: W.odplywa, trzyma: W.gniazda.some((q) => q[1] > 0) } : null } };
+    return { ...st, uzbrojenie: { moc: this._moc, grupy: G, ile: wybrane.length, czas: wybrane.length ? czasWymiany(g, wybrane) : 0, trwa: W ? { zostalo: W.zostalo, ile: W.ile, czas: W.czas, postep: W.postep, bron: nazwaBroni(W.bron), etap: pierwsze?.[1] ?? -1, nosnik: pierwsze ? nosnik(wiezeModelu(g.d)[pierwsze[0]]) : null, przyplywa: W.barka.jest < 1 && !W.odplywa, odplywa: W.odplywa, trzyma: W.gniazda.some((q) => q[1] > 0) } : null } };
   },
 
   // ------------------------------------------------------------------------------------------- klatka
   poKrokuFizyki(ctx) {
     if (!this.port) return;
+    if (this.proba && ctx.S.odsloniete) { this.proba = false; this.rozkaz('uszkodz'); }
     const st = ctx.fiz.dokStan;
     if (st === this.stan) return;
     this.stan = st;

@@ -233,7 +233,8 @@ export class RuchDoku {
         const C = this._spoina(r, b, B, zd);
         if (C) { T[0] = C[0]; T[1] = C[1]; T[2] = C[2]; N[0] = C[3]; N[1] = 0; N[2] = C[4]; w = 5.5; luk = B[6] < .5 ? 1 : 0; }
         // brygada pracuje pod spodem albo nie ma nic do zrobienia: ramię czeka nad burtą
-        else { const q = this._burta(sr, r.s); T[0] = q[0]; T[1] = q[1]; T[2] = q[2] + 95 * r.Ka; N[0] = r.s * .5; N[1] = 0; N[2] = .85; }
+        // (wyżej i dalej od krawędzi niż szczęki uchwytu, który stoi w tym samym miejscu burty)
+        else { const q = this._burta(sr + (wz === 3 ? .08 * O.dl : 0), r.s); T[0] = q[0] - r.s * 60 * r.Ka; T[1] = q[1]; T[2] = q[2] + 210 * r.Ka; N[0] = r.s * .45; N[1] = 0; N[2] = .9; }
         norm(N);
         const zas = (S.R1 + S.R2) * r.Ka, c = this._wPorcie(sr, 0, 0, _w)[1], odl = Math.abs(T[0] + N[0] * S.koncowka * r.Ka - OSIE[r.D]);
         dl = ogr((S.sciana - (120 + 62) * S.K - odl - .60 * zas) / 4, this.krotki, 284 * S.dluga);
@@ -268,8 +269,10 @@ export class RuchDoku {
       const plynie = P?.trwa && u >= 1 ? 1 : 0;
       this._swiatlo('paliwo', n, Math.abs(r.q[1]) + Math.abs(r.dl[1]) > 5 ? 1 : 0, P ? .5 + .5 * u : .3);
       // przewód: od wózka łukiem pod łokciem do złączki
-      const xk = 120 * S.K + 4 * r.dl[0], z0 = [OSIE[r.D] + r.s * (S.sciana - 96 * S.K), r.q[0] + 78 * S.K, r.z + 20], e = r.lokiec, kon = r.dysza;
-      this.weze.push({ a: z0, b: [OSIE[r.D] + r.s * (S.sciana - xk * .7), r.q[0] + 96 * S.K, r.z - 70 * S.K], c: [e[0], e[1] + 40 * r.Ka, e[2] + 30 * r.Ka], d: [kon[0] - _B[0] * 52 * r.Ka, kon[1] - _B[1] * 52 * r.Ka, kon[2] + 38 * r.Ka], r: 9 * r.Ka, plynie });
+      const xk = 120 * S.K + 4 * r.dl[0], z0 = [OSIE[r.D] + r.s * (S.sciana - 96 * S.K), r.q[0] + 78 * S.K, r.z + 20], kon = r.dysza;
+      // rura złączki wychodzi w górę (`zlacze` w zestawie): przewód dochodzi do niej z góry i z boku ramienia, więc go nie przecina
+      const kx = kon[0] - _B[0] * 52 * r.Ka + _C[0] * 58 * r.Ka, ky = kon[1] - _B[1] * 52 * r.Ka + _C[1] * 58 * r.Ka, kz = kon[2] - _B[2] * 52 * r.Ka + _C[2] * 58 * r.Ka;
+      this.weze.push({ a: z0, b: [OSIE[r.D] + r.s * (S.sciana - xk * .95), r.q[0] + 190 * r.Ka, r.z - 40 * r.Ka], c: [kx + _C[0] * 170 * r.Ka, ky + _C[1] * 170 * r.Ka + 150 * r.Ka, kz + _C[2] * 170 * r.Ka], d: [kx, ky, kz], r: 9 * r.Ka, plynie });
     }
   }
 

@@ -44,14 +44,14 @@ export function krokKadruDoku(K, st, kat, dl, dt) {
   K.faza = st?.faza ?? null; K.dl = dl;
   const jest = !!K.faza, stoi = K.faza === 'osiada' || K.faza === 'stoi', e = 1 - Math.exp(-dt * KAMERA_DOKU.wejscie);
   K.waga = jest ? 1 : 0;
-  if (jest) K.kurs = kat + Math.PI;                    // patrzymy ku planecie, okiem od strony kosmosu
+  if (jest) K.kurs = kat + Math.PI;                    // patrzymy ku planecie, okiem od strony kosmosu; oś rigu liczy się od północy, stąd ćwierć obrotu w `prowadzDok`
   K.bok += ((stoi ? KAMERA_DOKU.bok * DEG : 0) - K.bok) * e; K.pochyl += ((stoi ? KAMERA_DOKU.kat - 68 : 0) - K.pochyl) * e;
 }
 /** Wołane na początku `rozpoznajRing`; true — kadrem rządzi dok. */
 export function prowadzDok(r) {
   const K = r.obsluga; if (!K) return false;
   if (!K.waga) { if (K.byl) { K.byl = false; r.najblizej = undefined; } if (Math.abs(K.pochyl) > .01) r.pochyl = K.pochyl; else if (K.pochyl) { K.pochyl = 0; r.pochyl = 0; } return false; }
-  K.byl = true; r.sila = 1; r.ciasno = r.skret = r.sciana = 0; r.kierunek = K.kurs + K.bok; r.pochyl = K.pochyl; r.najblizej = Math.max(140, K.dl * KAMERA_DOKU.najblizej);
+  K.byl = true; r.sila = 1; r.ciasno = r.skret = r.sciana = 0; r.kierunek = K.kurs - Math.PI / 2 + K.bok; r.pochyl = K.pochyl; r.najblizej = Math.max(140, K.dl * KAMERA_DOKU.najblizej);
   return true;
 }
 /** Wysokość kadru [m], w której mieści się okręt z ramionami. */

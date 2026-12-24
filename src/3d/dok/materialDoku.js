@@ -47,7 +47,8 @@ export function materialDoku({ kosci, U, envMap = null, envMapIntensity = 1, obr
     return normalize(modelViewMatrix.mul(vec4(normalize(vec3(dot(a.xyz, q), dot(b.xyz, q), dot(c.xyz, q))), 0)).xyz);
   })();
   const zuzycie = mix(vK.rgb, vK.rgb.mul(.42).add(.05), farba.mul(smoothstep(.52, .37, blacha.r)));
-  const barwa = zuzycie.mul(mix(.42, 1.24, blacha.r)).mul(lampa.oneMinus()).toVar('dokBarwa');
+  // jasna farba w pełnym Słońcu ma zostać farbą: bez zapasu do progu bloomu boki ramion świeciły jak lampy
+  const barwa = zuzycie.mul(mix(.32, .92, blacha.r)).mul(lampa.oneMinus()).toVar('dokBarwa');
   mat.colorNode = vec4(barwa, 1);
   mat.roughnessNode = clamp(blacha.a.mul(.42).add(.24).sub(metal.mul(.12)).add(farba.mul(.14)).add(kratka.mul(.3)), .16, .92);
   mat.metalnessNode = mix(mix(float(.52), float(.92), metal), float(.12), max(farba, kratka));
@@ -69,7 +70,8 @@ export function materialDoku({ kosci, U, envMap = null, envMapIntensity = 1, obr
     const L = U.slonce, bok = vP.x.sub(step(0, vP.x).mul(2).sub(1).mul(U.os)), s = step(0, L.x).mul(2).sub(1), t = float(1342).sub(bok.mul(s)).div(max(abs(L.x), .02));
     return cien.mul(smoothstep(-26, 40, vP.z.add(L.z.mul(t)).sub(791)));
   };
-  zastosujSwiatloKadluba(mat, { tag: 'dok' });
+  // płaskie tarcze i pokrywy: połysk Słońca ma ten sam sufit co na poszyciu, bez białych plam
+  zastosujSwiatloKadluba(mat, { tag: 'dok', maskaKrawedzi: float(0) });
   mat.addEventListener('dispose', () => arkusz.dispose());
   return mat;
 }

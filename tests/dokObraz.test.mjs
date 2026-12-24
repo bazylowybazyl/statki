@@ -19,6 +19,7 @@ test('zestaw: każdy zespół składa się z części, kości i kody powierzchni
     for (let i = 3; i < g.nor.length; i += 4) { const k = g.nor[i] / 32767 * 16; assert.ok(Math.abs(k - Math.round(k)) < .01 && Math.round(k) < z.czesci.length, `${n}: kość ${k}`); }
     for (const i of g.ind) if (i >= g.poz.length / 3) assert.fail(n + ': indeks'); razem += g.trojkaty * z.ile;
   }
+  const R = new RuchDoku(new Float32Array(KOSCI * 12)); for (const n in ZESPOLY) assert.ok(R.n[n] <= ZESPOLY[n].ile, `${n}: ${R.n[n]} egzemplarzy, miejsca na ${ZESPOLY[n].ile}`);
   assert.ok(razem < 1.4e6, `trójkątów najwyżej ${razem}`); assert.ok(KOSCI < 1200);
 });
 

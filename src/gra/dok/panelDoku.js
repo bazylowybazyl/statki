@@ -35,13 +35,14 @@ body.w-doku #naped-panel{display:none}
 #dok-okretu .grupy button small{color:#8b9aa5;font-size:.88em;margin-left:5px}
 #dok-okretu .grupy .wybrana{background:#8fb4c924;color:#f1f5fe}
 #dok-okretu table{width:calc(100% - 20px);margin:0 10px 9px;border-collapse:collapse}
-#dok-okretu th{font-weight:400;color:#8b9aa5;text-align:right;padding:2px 6px 5px}
+#dok-okretu th{font-weight:400;color:#8b9aa5;text-align:right;padding:2px 6px 5px;white-space:nowrap}
 #dok-okretu th:first-child,#dok-okretu td:first-child{text-align:left}
-#dok-okretu td{text-align:right;padding:4px 6px 5px;color:#e3edf8;border-top:1px solid #b0c8d817}
+#dok-okretu td{text-align:right;padding:4px 6px 5px;color:#e3edf8;border-top:1px solid #b0c8d817;line-height:1.25}
+#dok-okretu td:first-child{width:100%}
 #dok-okretu tr[data-bron]{pointer-events:auto;cursor:pointer}
 #dok-okretu tr[data-bron]:hover td{background:#8fb4c914}
 #dok-okretu tr.wybrana td{background:#8fb4c930;color:#fff}
-#dok-okretu tr.na-okrecie td:first-child::after{content:"na okręcie";margin-left:8px;color:#e8c98a;font-size:.86em}
+#dok-okretu tr.na-okrecie td:first-child::after{content:"na okręcie";display:block;color:#e8c98a;font-size:.86em}
 #dok-okretu td.lepiej{color:#8fd6a8}#dok-okretu td.gorzej{color:#ff9d86}
 #dok-okretu tr.wybrana td.lepiej{color:#a6eabc}#dok-okretu tr.wybrana td.gorzej{color:#ffb19e}
 #dok-okretu .dzialania{display:flex;flex-direction:column;gap:6px;padding:0 14px}

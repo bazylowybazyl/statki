@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const WYSIEGNIK = ['wozek', 'tuba0', 'tuba1', 'tuba2', 'tuba3'];
 /** Części po kolei = kości 0, 1, 2… `ile` — najwięcej egzemplarzy naraz. */
 export const ZESPOLY = Object.freeze({
-  szyna: { czesci: ['szyna'], ile: 96 },
+  szyna: { czesci: ['szyna'], ile: 104 },
   uchwyt: { czesci: [...WYSIEGNIK, 'glowica', 'lapa', 'lapa'], ile: 12 },
   ramie: { czesci: [...WYSIEGNIK, 'bark', 'ramie1', 'ramie2', 'nadgarstek', 'palnik'], ile: 12 },
   paliwo: { czesci: [...WYSIEGNIK, 'bark', 'ramie1', 'ramie2', 'nadgarstek', 'zlacze'], ile: 4 },
