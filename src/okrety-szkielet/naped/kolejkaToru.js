@@ -121,6 +121,16 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
     for (const b of [chce, -chce]) if (!lista.some((q) => q !== e && czeka(q) && stanie(q) > s0 - q.pol - e.pol - Q.luz && q.s < s1 + q.pol + e.pol + Q.luz && (q.ustepuje || (Math.abs(q.y) > 100 ? Math.sign(q.y) : 0)) === b)) return b;
     return 0;
   }
+  /** Za ile sekund droga będzie wolna, gdy przed graczem stoi `ile` statków. */
+  function czasDo(ile) {
+    let t = ostatni - czas, n = 0;      // chwila poprzedniego startu względem teraz
+    const start = (s) => { t = Math.max(t + Q.odstep, granicaSzyny - 300 - s > 2 ? (granicaSzyny - 300 - s) / 640 + 2.5 : 0); n++; };
+    for (const e of lista) if (n < ile && przedGraczem(e)) start(e.s);
+    for (let i = 0; n < ile; i++) start(sWejscia - i * 700);
+    return Math.max(0, t + Q.rozjazd);
+  }
+  /** Ilu statków brakuje przed graczem z prawem `P`, gdy `n` już tam stoi. Na stacji B jadą one spod dna aż pod wierzchołek, więc nadjedzie tylko tylu, żeby czekanie nie przekroczyło minuty. */
+  function brakuje(P, n) { let m = Math.max(0, P.przed - n); if (wjazd) while (m > 0 && czasDo(n + m) > PRAWO_PRZEJAZDU.najdluzej) m--; return m; }
   const stoi = (e) => Math.abs(e.s - e.cel) < 2 && Math.abs(e.v) < 3 && Math.abs(e.y) < 1;
 
   /** Czekające statki od razu na miejscach. `pusto` — gracz jest już tak blisko, że wyskoczyłyby mu przed dziobem: wtedy dopiero nadjadą. */
@@ -168,7 +178,7 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
       else { e = wpis(null, sWejscia); e.czekaNaWjazd = true; }
       uszereguj();
       const n = przepusc(P.przed);
-      dodaj = e.czekaNaWjazd ? Math.max(0, P.przed - n) : 0;
+      dodaj = e.czekaNaWjazd ? brakuje(P, n) : 0;
       if (e.czekaNaWjazd) lista.push(e);
       uszereguj();
       return e;
@@ -230,18 +240,12 @@ export function utworzKolejke(T, { pol = 925, pod = 0, podMala = -199, ziarno = 
     },
 
     /** Za ile sekund droga będzie wolna, gdy przed graczem stoi `ile` statków (bez argumentu — z obecnego stanu). */
-    czasDoWolnej(ile = przede() + dodaj) {
-      let t = ostatni - czas, n = 0;      // chwila poprzedniego startu względem teraz
-      const start = (s) => { t = Math.max(t + Q.odstep, granicaSzyny - 300 - s > 2 ? (granicaSzyny - 300 - s) / 640 + 2.5 : 0); n++; };
-      for (const e of lista) if (n < ile && przedGraczem(e)) start(e.s);
-      for (let i = 0; n < ile; i++) start(sWejscia - i * 700);
-      return Math.max(0, t + Q.rozjazd);
-    },
+    czasDoWolnej: (ile = przede() + dodaj) => czasDo(ile),
     /** Ilu statkom ustąpi zamawiający z prawem `P`: wojskowe na szynie stoją zawsze. */
     zapowiedz(P) {
-      if (!czynna || !P.wolno) return P.przed;
+      if (!P.wolno || !czynna && !wjazd) return P.przed;
       let n = 0, w0 = 0; for (const e of lista) if (czeka(e) && !e.gracza) { if (n < P.przed) n++; else if (nieUstapi(e)) w0++; }
-      return P.przed + w0;
+      return n + brakuje(P, n) + w0;
     },
     /** Miejsce gracza: ilu przed nim (z tymi, którzy dopiero nadjadą). */
     miejsce: () => przede() + dodaj

@@ -76,6 +76,8 @@ for (const [opis, o] of Object.entries({ 'Atlas, 60 kl./s': {}, 'Atlas, 240 kl./
     // oko w osiach toru w swoim miejscu
     const s = (T.o.kat - Math.atan2(q.oko.y, q.oko.x)) * T.o.r, wo = T.sKorony - (s + T.o.obwod * Math.round((T.sKorony - s) / T.o.obwod)), P = {}, G = {}; T.poza(S_POWROTU + wo, 0, 0, P); T.poza(S_POWROTU + wo, 0, 1, G); const nadOsia = (q.oko.x - P.x) * (G.x - P.x) + (q.oko.y - P.y) * (G.y - P.y) + (q.oko.z - P.z) * (G.z - P.z);
     if (wo > 3400) { tunel = Math.max(tunel, nadOsia - (wo < T.sKorony - T.sB ? 0 : 75)); dol = Math.min(dol, nadOsia); } bok = Math.max(bok, Math.abs(Math.hypot(q.oko.x, q.oko.y) - Math.hypot(P.x, P.y))); if (w > T.powrot.wMostu && w < T.powrot.wPasa) most++;
+    // pod obwodem najniższe żebra wiszą 665 m nad osią pasa powrotnego (siatki `wiraz-strzalki`), a bliska płaszczyzna kamery sięga 160 m nad oko
+    if (wo > T.powrot.wMostu + 48000 && wo < T.powrot.wPasa + 12000) assert.ok(nadOsia + 160 < 660, `oko ${nadOsia.toFixed(0)} m nad osią pod żebrami obwodu, ${((wo - T.powrot.wMostu) / 1000).toFixed(0)} km mostu`);
   });
   assert.ok(tunel < 600 && dol > -330, `oko nad osią ${dol.toFixed(0)}…${tunel.toFixed(0)}`); assert.ok(bok < 420, `w bok ${bok.toFixed(0)}`); assert.ok(most > fps); assert.ok(tempo < 75, `obrót kamery ${tempo.toFixed(0)}°/s`); assert.ok(skok < 12, `skok tempa ${skok.toFixed(1)}°/s`);
 });

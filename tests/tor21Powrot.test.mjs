@@ -64,7 +64,7 @@ test('kolejka w mieście B: platformy wjeżdżają spod dna, stoją na zboczu, r
   // zamówienie przy każdej reputacji
   for (const [reputacja, wojskowy] of [[0, 1], [60, 0], [60, 1], [-30, 0]]) for (let proba = 0; proba < 5; proba++) {
     const { kol } = utworzStacje(T, { pol: proba % 2 ? 282 : 925, pod: 0 })[1], P = prawoPrzejazdu({ reputacja, wojskowy }); kol.krok(DT, 60000); for (let i = 0; i < proba * 170; i++) kol.krok(DT, 3000);
-    kol.zamow(P); let n = 0; while (!(kol.gotowa() && kol.wolna()) && n < 90 * 60) { kol.krok(DT, 3000); n++; } assert.ok(kol.gotowa() && kol.wolna(), `rep ${reputacja}: po 90 s dalej ${kol.miejsce()} przed graczem`); assert.ok(n / 60 < 78, `czeka ${(n / 60).toFixed(0)} s`);
+    kol.zamow(P); let n = 0; while (!(kol.gotowa() && kol.wolna()) && n < 90 * 60) { kol.krok(DT, 3000); n++; } assert.ok(kol.gotowa() && kol.wolna(), `rep ${reputacja}: po 90 s dalej ${kol.miejsce()} przed graczem`); assert.ok(n / 60 < 68, `czeka ${(n / 60).toFixed(0)} s`);
     assert.ok(Math.abs(kol.gracza().s - S_POWROTU) < 2); kol.ruszyla(); const st = { s: S_POWROTU, v: 0, wybor: 'prosto' }; for (let i = 0; i < 900; i++) { T.krok(st, DT); kol.krok(DT, st.s - S_POWROTU, st.s - 925); for (const e of kol.lista) assert.ok(e.faza !== 'jedzie' || e.s - e.pol > st.s + 925 || e.s > st.s, 'nikt nie rusza na ogon gracza'); }
   }
   // szyną jedzie gracz do miasta: kolejki nie ma, dopóki nie zwolni się miejsce

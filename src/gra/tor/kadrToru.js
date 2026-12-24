@@ -11,6 +11,7 @@ export const KAMERA_TORU = Object.freeze({
   odkryty: 650, tunel: 575, rampa: 548,  // [m] prześwit nad osią lotu minus zapas: górny brzeg bliskiej płaszczyzny kamery sięga jeszcze 125–160 m wyżej
   przedTunelem: 30000, zapasTunelu: 6000, // [m] przed portalem: skąd kamera schodzi i gdzie już jest nisko
   przedRampa: 9000,                      // [m] przed rampą: skąd schodzi jeszcze trochę
+  podObwodem: 490,                       // [m] powrót z miasta B: żebra obwodu wiszą nad pasem powrotnym 665 m nad osią, a bliska płaszczyzna sięga 160 m nad oko
   poPuszczeniu: 2600,                    // [m] za Koroną: do tego miejsca ramię leży jeszcze nad rampą
   wygasanie: 14000,                      // [m] dalej: na tej drodze niski kadr przechodzi w zwykły kadr kanału (przy 500 m/s 28 s, poniżej 1°/s)
   najdalej: 3249,                        // [m] oko od okrętu przy najdalszym kółku pod dachem
@@ -38,9 +39,9 @@ export function utworzKadrToru(trasa, { dl = 1700, nad = 0 } = {}) {
 
 /** Prześwit nad osią lotu dla oka [m]: na otwartym torze najwyżej, w tunelu niżej, na rampie najniżej, bo ramię patrzy tam pod górę. */
 export function stropToru(trasa, s) {
-  if (naPowrocie(s)) {      // z miasta B: najpierw rampa, potem tunel, a wyżej dopiero, gdy oko wyjedzie z portalu
-    const w = s - S_POWROTU, dno = trasa.sKorony - trasa.sRampy, portal = trasa.sKorony - trasa.sB;
-    return T0.rampa + (T0.tunel - T0.rampa) * gladko((w - dno - 4000) / T0.przedRampa) + (T0.odkryty - T0.tunel) * gladko((w - portal - 4000) / T0.przedTunelem);
+  if (naPowrocie(s)) {      // z miasta B: rampa, tunel, na moście jeszcze niżej, bo za nim oko przejeżdża pod obwodem, a dopiero dalej wyżej
+    const w = s - S_POWROTU, dno = trasa.sKorony - trasa.sRampy, P = trasa.powrot;
+    return T0.rampa + (T0.tunel - T0.rampa) * gladko((w - dno - 4000) / T0.przedRampa) + (T0.podObwodem - T0.tunel) * gladko((w - P.wMostu - 8000) / 32000) + (T0.odkryty - T0.podObwodem) * gladko((w - P.wPasa - 18000) / 60000);
   }
   return T0.odkryty + (T0.tunel - T0.odkryty) * gladko((s - (trasa.sB - T0.przedTunelem)) / (T0.przedTunelem - T0.zapasTunelu))
     + (T0.rampa - T0.tunel) * gladko((s - (trasa.sRampy - T0.przedRampa)) / T0.przedRampa);
