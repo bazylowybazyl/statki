@@ -53,7 +53,7 @@ def emit(verts,faces,m):
     V.extend(verts)
     F.extend([tuple(i+k for k in face) for face in faces])
     M.extend([m]*len(faces))
-def section(name, kod=None, rodzaj=None, podpory=None, profil=None):
+def section(name, kod=None, rodzaj=None, podpory=None, profil=None, ao=None):
     if not V:
         if sad: raise ValueError('Brak fundamentu nasadzeń: '+name)
         return
@@ -69,6 +69,7 @@ def section(name, kod=None, rodzaj=None, podpory=None, profil=None):
     if rodzaj: obj['tn_rodzaj']=rodzaj
     if podpory: obj['tn_podpory']=podpory
     if profil: obj['tn_profil']=profil
+    if ao: obj['tn_ao']=ao   # siła okluzji części, bez wpisu pełna
     if sad:
         obj['tn_sad']=[round(float(t),3) for t in sad]
         sad.clear()
@@ -138,7 +139,7 @@ def line(pts,w,m,d=None,n=4):
 
 # Siatki do gry. Wypiek triangulowany po jednej siatce na budynek, bez pomocników i świateł sceny.
 # COLOR_0: liniowy kolor powłoki. Alfa jest kodem materiału w R01, w innych portach flagą emisji.
-def wypiek_tn(mesh, colors):
+def wypiek_tn(mesh, colors, sila=None):
     # Okluzja otoczenia w kolorze wierzchołków. Jednostki Blendera = 1000 j. świata.
     from mathutils.bvhtree import BVHTree
     bvh=BVHTree.FromPolygons([v.co for v in mesh.vertices],[p.vertices[:] for p in mesh.polygons])
@@ -150,7 +151,7 @@ def wypiek_tn(mesh, colors):
         kierunki.append(Vector((r*cos(az),r*sin(az),z)))
     for i,v in enumerate(mesh.vertices):
         r,g,b,typ=colors[i]
-        if typ>.55: continue
+        if typ>.55 or typ==.44: continue   # .44: barwa niesie wymiary witryny, okluzja by je zmieniła
         n=v.normal
         start=v.co+n*.005
         total=0;free=0
@@ -161,6 +162,9 @@ def wypiek_tn(mesh, colors):
             hit=bvh.ray_cast(start,d,1.58)[3]
             free+=a*(1 if hit is None else min(1,(hit/1.58)**.62))
         ao=.112+.888*(free/max(total,.001))**1.25
+        # Wielka gładka ściana ma wierzchołki tylko w narożach, przy gzymsie i przy ziemi, więc pełna okluzja ściemnia ją całą.
+        k=min(sila[i] if sila else 1,.45 if typ==.41 else 1)
+        if k<1: ao=1-(1-ao)*k
         colors[i]=(r*ao,g*ao,b*ao,typ)
 
 def export(path, terra_nova=False):
@@ -171,14 +175,16 @@ def export(path, terra_nova=False):
         if '--tylko-montaz' in sys.argv: return
     temp=[]
     for code,src in ports.items():
-        vs=[]; fs=[]; colors=[]
+        vs=[]; fs=[]; colors=[]; sila=[]
         tn=terra_nova or code.startswith('R01')
         typy={slab:.06,signal:.11,brass:.17,vent:.23,glazing:.35,szklo_ogrodu:.47,soft:.61,alert:.70,strip:.81,polar:.85,enamel:.89,scuk:.925,aqua:1.}
+        typy.update(globals().get('KODY_TECHNIKI',{}))
         for obj in src.objects:
             g=obj.data
             beg=len(vs)
             vs.extend([obj.matrix_world @ v.co for v in g.vertices])
             colors.extend([None]*len(g.vertices))
+            sila.extend([obj.get('tn_ao',1)]*len(g.vertices))
             for poly in g.polygons:
                 m=g.materials[poly.material_index]
                 color=(*m.diffuse_color[:3],typy.get(m.name,0.) if tn else float(m['emisja']>0))
@@ -188,7 +194,7 @@ def export(path, terra_nova=False):
         mesh=bpy.data.meshes.new(code)
         mesh.from_pydata(vs,[],fs)
         mesh.update()
-        if tn: wypiek_tn(mesh, colors)
+        if tn: wypiek_tn(mesh, colors, sila)
         attr=mesh.color_attributes.new(name='Metal',type='FLOAT_COLOR',domain='POINT')
         attr.data.foreach_set('color',[q for c in colors for q in c])
         mesh.color_attributes.active_color=attr

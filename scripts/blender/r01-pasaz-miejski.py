@@ -4,6 +4,9 @@ obrys rysuje wspólna siatka pawilonu.
 """
 
 
+witryna_placu = witryna_tn('pawilon na placu', 7.2, 7.4, .68)
+
+
 def pm21_plac(nr,daleko):
     # Załamania przy wejściach i odrębne wypukłości w miejscach rabat.
     obrys = (
@@ -89,12 +92,12 @@ def pm21_kolebka(x,w,r,h,m,n):
 def pm21_ogrod(daleko):
     pm21_plac(0,daleko)
     if daleko:
-        block(-2,-8,.53,69,28,6.47,glazing)
+        block(-2,-8,.53,69,28,6.47,witryna_placu)
         pm21_kolebka(-2,69,14.4,16.9,szklo_ogrodu,5)
         drum(6,4,.61,14,30.4,szklo_ogrodu,7,9)
         block(-2,6,6.4,70,2,1.34,champagne)
     else:
-        roundbox(-2,-8,.66,72,30,6.2,glazing,5,2)
+        roundbox(-2,-8,.66,72,30,6.2,witryna_placu,5,2)
         roundbox(-2,-8,6.35,73,30.8,1.04,champagne,5,2)
         pm21_kolebka(-2,67.8,13.8,16.4,szklo_ogrodu,10)
         for i in range(9):
@@ -106,7 +109,7 @@ def pm21_ogrod(daleko):
             block(-2,-8+9.75*s,18.3,67.5,.57,.53,brass)
         block(-2,-8,23.01,68.2,1.31,.67,champagne)
         # Latarnia wchodząca w południową połać. Dolny wykusz od strony placu.
-        drum(6,4,.77,12.5,17.4,glazing,14)
+        drum(6,4,.77,12.5,17.4,witryna_placu,14)
         drum(6,4,7,13.3,1.08,porcelain,14)
         drum(6,4,16.82,13.6,1.41,brass,14)
         p = [(cos(i*pi/7),sin(i*pi/7)) for i in range(14)]
@@ -120,7 +123,7 @@ def pm21_ogrod(daleko):
             x,y = 6+12.13*cos(a),4+12.13*sin(a)
             block(x,y,.71,.61,.66,24.24,brass)
             beam((x,y,24.7),(6+6.46*cos(a),4+6.46*sin(a),30.6),.5,champagne)
-        roundbox(6,16,.68,13,8,4.24,glazing,3.8,2)
+        roundbox(6,16,.68,13,8,4.24,witryna_placu,3.8,2)
         roundbox(6,16,4.87,14.2,9.3,.75,porcelain,4,2)
         block(6,20.36,4.76,8.16,.52,.32,strip)
         for q in (-1,1):
@@ -163,15 +166,15 @@ def pm21_stolik(x,y):
 def pm21_kawiarnia(daleko):
     pm21_plac(1,daleko)
     if daleko:
-        drum(-16,-7,.6,27.7,8.4,glazing,7,sy=.59)
-        drum(-23,-8,8.7,17,7.8,glazing,6,sy=.73)
+        drum(-16,-7,.6,27.7,8.4,witryna_placu,7,sy=.59)
+        drum(-23,-8,8.7,17,7.8,witryna_placu,6,sy=.73)
         drum(-23,-8,16.3,19,1.67,brass,5,sy=.8)
         drum(26,4,.54,20,1.03,water,5,sy=.69)
     else:
         # Dwa przesunięte względem siebie piętra, wspólne podcienie.
         for x,y,z,rx,ry,h,m in (
-            (-16,-7,.68,26,14.4,7.4,glazing),(-16,-7,7.47,28,16,1.13,champagne),
-            (-16,-7,8.5,26.8,14.98,.44,foliage),(-23,-8,8.42,16.6,12.41,7.86,glazing),
+            (-16,-7,.68,26,14.4,7.4,witryna_placu),(-16,-7,7.47,28,16,1.13,champagne),
+            (-16,-7,8.5,26.8,14.98,.44,foliage),(-23,-8,8.42,16.6,12.41,7.86,witryna_placu),
             (-23,-8,15.77,18.42,13.8,1.05,brass),(-23,-8,16.8,17.1,12.7,.76,porcelain),
             (-23,-8,17.48,15.97,11.76,.36,lawn)):
             pm21_elipsa(x,y,z,rx,ry,h,m,14)

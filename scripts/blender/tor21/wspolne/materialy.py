@@ -4,7 +4,8 @@
 # drobnych lamp i w tych samych miejscach co w grze.
 # Kody alfy barwy wierzchołka (kontrakt): 0 metal / ceramika, 0,06 posadzka, 0,11 żółć przemysłowa, 0,17 mosiądz, 0,23 blacha
 # perforowana, 0,35 fasada z oknami, 0,47 szkło oranżerii, 0,61 ciepłe kabiny, 0,81 ciepła listwa, 0,85 oprawy,
-# 0,89 godło i litery, 0,925 plazma, 1,0 cyjan. Powyżej 0,55 świeci.
+# 0,89 godło i litery, 0,925 plazma, 1,0 cyjan. Powyżej 0,55 świeci. Budowle ringu (`r01-technika.py`) mają jeszcze trzy kody:
+# 0,26 pas sterowni, 0,41 ściana techniczna, 0,44 witryna. Witryna niesie w barwie wymiary pola, nie kolor, więc dostaje tu średnią.
 import math
 import bpy
 from wezly import Graf, W
@@ -170,6 +171,8 @@ def przesla(kat, lampy_miejscowe=True, nazwa='TN Przęsła', lampy_kanalu=True):
     if g is None:
         return m
     rgb, kod = g.barwa('Color')
+    witryna = g.rowne(kod, .44, .012)
+    rgb = g.mix(rgb, (.30, .25, .18), witryna)
     p, n = g.obiekt(), g.normalna_lok()
     x, y, z = p.x, p.y, p.z
     blacha = g.tekstura(obraz('blacha', kat / 'blacha.png'), _rzut(g, p, n) / 412.0)[0].x
@@ -209,7 +212,7 @@ def przesla(kat, lampy_miejscowe=True, nazwa='TN Przęsła', lampy_kanalu=True):
     fas = g.rowne(kod, .35, .03)
     oranz = g.rowne(kod, .47, .026)
     szyba, wnetrza = _biura(g, p, n, obraz('biura', kat / 'biura.png'), .1)
-    emisja = g.mix(g.mix(bialy_metal * swiatlo, wnetrza, fas), (.157 * .55, .088 * .55, .035 * .55), oranz)
+    emisja = g.mix(g.mix(bialy_metal * swiatlo + (.078, .05, .026) * witryna, wnetrza, fas), (.157 * .55, .088 * .55, .035 * .55), oranz)
     emisja = g.mix(emisja, rgb * moc, swieci)
     barwa = g.mix(g.mix(g.mix(bialy_metal * korekta * 1.07, szyba, fas), (.05, .04, .025), oranz), (0.0, 0.0, 0.0), swieci)
     gladko = g.max(fas, oranz)

@@ -92,7 +92,7 @@ def ptl21_gardziel(czolo,lod):
             if j != 1 or czolo == 'kosmos':
                 ptl21_pas(tor,897,923,y+178,y+206,strip)
             if j<2:
-                ptl21_pas(tor,927,958,y+199,y+722,glazing if j else titan)
+                ptl21_pas(tor,927,958,y+199,y+722,technika_c if j else titan)
         # Pod łukiem widać kasetony sufitowe i dwa rzędy opraw w kierunku lotu.
         for i in range(-3,4):
             x = 230*i
@@ -157,13 +157,23 @@ def ptl21_bok(czolo,s,lod):
     x = s*2467
     block(x,1062,-754,666,2080,2040,titan,0 if lod else 128)
     if lod:
-        block(s*2780,1051,-678,56,1742,1740,glazing)
+        # Litera A musi stać na ciemnym tle: kamień na kamieniu znikał z daleka, a nocą zupełnie.
+        block(s*2780,1051,-678,56,1742,1740,technika_c)
+        for y in (330,1051,1772):
+            block(s*2806,y,-556,9,196,440,vent)
+        line([(s*2826,232,-634),(s*2826,1020,846),(s*2826,1808,-634)],14,strip,34)
         block(s*2804,1051,-63,35,1772,37,soft)
         block(s*2804,1051,412,35,1772,64,champagne)
         line([(s*2792,182,-634),(s*2792,1020,937),
               (s*2792,1858,-634)],62,porcelain,187)
     else:
-        block(s*2748,1051,-678,116,1742,1740,glazing,41)
+        block(s*2748,1051,-678,116,1742,1740,technika_c,41)
+        for i in range(4):
+            y = 498+365*i
+            block(s*2804,y,-566,12,206,410,vent,18)
+            for k in range(9):
+                block(s*2812,y,-548+k*43,9,190,9,steel)
+            block(s*2814,y,-134,12,214,12,brass)
         for z in (-540,-63,412,863):
             block(s*2748,1051,z,144,1772,64,champagne,50)
             block(s*2818,1051,z+9,8,1457,16,soft)
@@ -177,6 +187,8 @@ def ptl21_bok(czolo,s,lod):
             y = 182+838*t
             line([(s*2792,y,-634),(s*2792,y+419,937),
                   (s*2792,y+838,-634)],62,porcelain,149)
+            line([(s*2824,y+22,-590),(s*2824,y+419,868),
+                  (s*2824,y+816,-590)],9,strip,24)
             for v,z in ((y+419,785),(y,-507)):
                 block(s*2818,v,z,11,69,125,strip)
         # Fartuch z ciemnymi szczelinami serwisowymi przed ławą.
@@ -246,7 +258,7 @@ def ptl21_tablica(czolo,s,lod):
             block(x+t*251,2428,640,19,46,304,brass)
             block(x+t*251,2454,676,11,17,232,soft)
         pion(x,2353,-182,596,142,348,graphite,66)
-        pion(x,2398,-163,559,83,226,glazing,48)
+        pion(x,2398,-163,559,83,226,sterownia,48)
         for i in range(-3,4):
             block(x+i*71,2440,-271,14,18,215,champagne)
         block(x,2441,-199,541,24,16,brass)
@@ -302,7 +314,8 @@ def ptl21_korona(czolo,lod):
     z = 2594 if glowny else 2460
     if lod:
         block(0,1087,2168,3330,1591,208,titan)
-        block(0,1106,2338,2210,1550,z-2330,glazing)
+        block(0,1106,2338,2210,1550,z-2390,technika)
+        block(0,1106,z-52,2218,1558,44,sterownia)
         block(0,1124,z-11,2300,1600,59,champagne)
         for s in (-1,1):
             beam((s*580,1945,z-140),(s*2190,1945,z+152),473,porcelain,186)
@@ -312,7 +325,8 @@ def ptl21_korona(czolo,lod):
         roundbox(0,1105,2164,3420,1748,174,graphite,450,4)
         roundbox(0,1117,2324,3215,1778,72,porcelain,418,4)
         roundbox(0,1117,2385,3171,1740,23,brass,401,4)
-        roundbox(0,1106,2387,2297,1595,z-2379,glazing,263,4)
+        roundbox(0,1106,2387,2297,1595,z-2439,technika,263,4)
+        roundbox(0,1106,z-52,2307,1605,44,sterownia,265,4)
         roundbox(0,1123,z-22,2351,1651,52,champagne,295,4)
         roundbox(0,1125,z+23,2199,1510,36,slab,242,3)
         for i in range(-5,6):
@@ -331,7 +345,8 @@ def ptl21_korona(czolo,lod):
                 ptl21_skrzydlo(s,1945,[(x,b+23,d+15,14) for x,b,d,t in p[:-1]],brass)
                 beam((s*563,2152,a+61),(s*1215,2178,a+85),18,strip,14)
             # Dwa wykusze na końcach galerii.
-            roundbox(s*1385,1098,2321,359,919,236,glazing,163,3)
+            roundbox(s*1385,1098,2321,359,919,186,technika,163,3)
+            roundbox(s*1385,1098,2507,367,927,42,sterownia,165,3)
             roundbox(s*1385,1098,2546,407,981,56,porcelain,180,3)
             roundbox(s*1385,1098,2591,365,863,43,brass,162,2)
             for i in range(-2,3):
@@ -343,15 +358,16 @@ def ptl21_latarnia(czolo,lod):
     glowny = czolo == 'kosmos'
     z = 2594 if glowny else 2460
     if lod:
-        drum(0,1148,z+28,746,204,glazing,8,537,.79)
+        drum(0,1148,z+28,746,140,technika,8,602,.79)
+        drum(0,1148,z+168,602,64,sterownia,8,537,.79)
         drum(0,1148,z+224,552,65,champagne,8,426,.79)
         if glowny:
             block(0,1148,z+264,146,139,297,brass)
             drum(0,1148,z+319,150,51,strip,8)
     else:
-        drum(0,1148,z+41,745,131,glazing,20,699,.77)
+        drum(0,1148,z+41,745,131,technika,20,699,.77)
         drum(0,1148,z+161,768,38,porcelain,20,694,.77)
-        drum(0,1148,z+189,566,71,glazing,20,531,.79)
+        drum(0,1148,z+189,566,71,sterownia,20,531,.79)
         drum(0,1148,z+249,564,25,brass,20,534,.79)
         drum(0,1148,z+270,505,22,slab,16,449,.79)
         for j in range(14):

@@ -170,13 +170,15 @@ def gate(cx,side):
     section('03 • Ribs   /   brama, oświetlenie i żebra')
 
 def crown(x,y,z,w,d,h,levels,acc):
-    # Nadbudowa na szkielecie. Ciemny pas szkła i nawisy łamaczy światła.
+    # Nadbudowa na szkielecie. Ściany techniczne między gzymsami, na ostatnim poziomie jeden pas szyb kapitanatu.
     roundbox(x,y,z,w*.88,d*.9,h,graphite,w*.15)
     for i in range(levels):
         v=z+i*h/levels
         a=w*(1-.025*(i%3));b=d*(1-.018*(i%3));r=min(a,b)*.24
         roundbox(x,y,v,a,b,h/levels*.18,porcelain,r)
-        roundbox(x,y,v+h/levels*.18,a-54,b-54,h/levels*.82,glazing,r*.94)
+        roundbox(x,y,v+h/levels*.18,a-54,b-54,h/levels*.82,technika,r*.94)
+        if i==levels-1:
+            roundbox(x,y,v+h/levels*.5,a-44,b-44,h/levels*.34,sterownia,r*.95)
         for s in (-1,1):
             block(x,y+s*(b/2-24),v+.44*h/levels,a*.65,24,6,brass)
             block(x+s*(a/2-24),y,v+.44*h/levels,24,b*.62,6,brass)
@@ -349,7 +351,12 @@ for s in (-1,1):
         if not x and s==-1: continue
         block(x,163,-714,2050,293,899,graphite,78)
         for j in range(3):
-            block(x,38,-609+j*236,1733,116,137,glazing,30)
+            block(x,38,-609+j*236,1733,116,137,technika,30)
+            if j==2:
+                block(x,37,-609+j*236+86,1737,118,42,sterownia,30)
+            else:
+                for k in (-1,0,1):
+                    tek_zaluzja(x+k*540,-20.5,-596+j*236,330,104,-1,5)
             block(x,-25,-613+j*236,1868,80,30,champagne,18)
         for t in (-1,1):
             block(x+t*894,-21,-710,154,167,1049,bone,37)
@@ -368,14 +375,24 @@ for s in (-1,1):
         if x:
             for j in range(3):
                 block(x+s*957,1259,343+j*262,148,1387,171,graphite,32)
-                block(x+s*1035,1211,362+j*262,24,1247,104,glazing)
+                block(x+s*1035,1211,362+j*262,24,1247,104,technika)
                 block(x+s*1051,1211,382+j*262,11,1015,16,soft)
     # Warsztat na lewym i prawym barku ringu
     x=s*8440
     roundbox(x,616,-711,2000,1720,464,graphite,432)
     for i in range(2):
-        roundbox(x,616,-257+i*227,1900,1620,191,glazing,391)
+        roundbox(x,616,-257+i*227,1900,1620,191,technika,391)
         roundbox(x,616,-96+i*227,1960,1680,64,champagne,412)
+        roundbox(x,616,-106+i*227,1912,1632,10,soft,394)
+        # Od strony kanału osprzęt w złotych ramach: gładki ciemny pas nie mówił, do czego służy budynek.
+        for k in (-1.5,-.5,.5,1.5):
+            u = x+k*296
+            if (k+i) % 2 == .5:
+                tek_brama(u,-194,-254+i*227,190,128,-1,k > 0,False,30,1+i)
+            elif i:
+                tek_szafa(u,-194,-10,200,112,-1,5)
+            else:
+                tek_zaluzja(u,-194,-240,210,118,-1,6)
     roundbox(x,616,180,2014,1739,111,porcelain,437)
     roundbox(x,616,286,1550,1322,30,brass,336)
     roundbox(x,616,313,1510,1276,23,graphite,340)
@@ -391,7 +408,7 @@ for s in (-1,1):
         block(x,9867,-3357,1428,693,990,graphite,43)
         block(x,10199,-3110,1384,110,509,void)
         for j in range(6):
-            block(x+(j-2.5)*205,10284,-2945,178,71,144,glazing)
+            block(x+(j-2.5)*205,10284,-2945,178,71,144,technika_c)
             block(x+(j-2.5)*205,10321,-2992,126,24,15,soft)
         block(x,10225,-3145,1411,356,83,steel,38)
         block(x,10398,-3077,1381,16,15,brass)

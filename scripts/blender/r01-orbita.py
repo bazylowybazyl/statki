@@ -5,7 +5,7 @@ kwartały tylne na środku fundamentu. Kodowanie materiału jak na R01.
 """
 from pathlib import Path
 
-for biblioteka in ('warsztat', 'terra-nova', 'kwartaly', 'przyczolek'):
+for biblioteka in ('warsztat', 'terra-nova', 'technika', 'kwartaly', 'przyczolek'):
     plik = Path(__file__).with_name('r01-' + biblioteka + '.py')
     exec(compile(plik.read_text(encoding='utf-8'), str(plik), 'exec'), globals())
 
@@ -47,7 +47,7 @@ def widelec(szczegol, blisko=False):
         block(0,-1291,-902,88,147,229,steel)
         block(0,-1211,-881,39,19,191,aqua)
         block(0,-1233,-1525,34,32,115,strip)
-        for z,h,w,y,m in ((-702,8,916,-1278,soft),(-1920,475,943,-1423,glazing),(-1132,105,455,-1427,glazing)):
+        for z,h,w,y,m in ((-702,8,916,-1278,soft),(-1920,475,943,-1423,technika),(-1132,105,455,-1427,technika)):
             emit([(-w/2,y,z),(w/2,y,z),(w/2,y,z+h),(-w/2,y,z+h)],[(0,3,2,1)],m)
         pas_dna(False)
         return
@@ -65,23 +65,16 @@ def widelec(szczegol, blisko=False):
         beam((s*57,-1239,-1330),(s*361,-1239,-813),21,champagne,41)
         beam((s*61,-1223,-1329),(s*336,-1223,-867),9,strip,10)
         beam((s*73,-1237,-2231),(s*86,-1237,-1542),18,titan,11)
-        # Instalacje w pionowych wnękach. Zaokrąglone obejmy rur.
-        for h in range(2):
-            x=s*(303+91*h)
-            line([(x,-1530,-1190),(x,-1430,-1270),(x,-1430,-1700),(x,-1336,-1830),
-                  (x,-1336,-2072),(x,-1420,-2226)],63,patina if h else titan,n=6)
-            for z in (-1327,-1652):
-                drum(x,-1430,z,37,22,brass if h else steel,6)
-        for z in (-1901,-1957):
-            block(s*219,-1316,z,146,18,8,soft)
-        block(s*235,-1448,-1680,239,153,276,graphite,16)
-        block(s*226,-1361,-1520,174,44,65,glazing)
-        for z in (-1510,-1470):
-            block(s*226,-1336,z,183,8,5,brass)
-    block(0,-1469,-1098,524,65,208,glazing,12)
+    block(0,-1469,-1098,524,65,208,technika,12)
     block(0,-1416,-1100,537,143,29,graphite)
-    for x in range(-2,3):
-        block(x*91,-1433,-1076,5,18,173,brass)
+    # Osprzęt tacy między ramionami Y: żaluzja i szafa pod wspólnym kolektorem.
+    for x in (-206,0,206):
+        block(x,-1433,-1076,5,18,173,brass)
+    tek_zaluzja(-104,-1436,-1040,164,88,1,6,not blisko)
+    tek_szafa(104,-1436,-1036,150,80,1,4,not blisko)
+    cyl_x(0,-1412,-926,15,500,brass,8)
+    for x in (-150,0,150):
+        cyl_x(x,-1412,-926,19,16,titan,8)
     block(0,-1378,-1059,361,12,7,strip)
     block(0,-1260,-2341,207,265,233,titan,48,20)
     block(0,-1126,-2240,136,18,18,strip)
@@ -162,7 +155,7 @@ def podglad_ogrodow():
 
 # Oddzielna biblioteka brył. Ziemia pod każdą pochodzi z planu ulic.
 for modul in ('wiezowce','arkadia','palmiarnia','pierzeje','skwer','konsola','brama','przystanek','korona','bulwar',
-              'witryny','loggia','pasaz-miejski','pochylnia','chlodnia','aleja','weranda','gora','auta','przelot','portal','odprawa'):
+              'witryny','krawedz','loggia','pasaz-miejski','pochylnia','stacje','chlodnia','aleja','weranda','gora','auta','przelot','portal','odprawa'):
     plik = Path(__file__).with_name('r01-' + modul + '.py')
     exec(compile(plik.read_text(encoding='utf-8'),str(plik),'exec'),globals())
 
@@ -244,11 +237,15 @@ def nad_kanalem(detale):
             block(x+42*z,y,-418.09,1.2,2.6,4.7,soft)
 
 
+# Trzy kondygnacje sklepów po 56 m, cztery pola na przęsło podpór.
+witryna_pasazu = witryna_tn('pasaż', 52.5, 56, -623)
+
+
 def pasaz(detale):
     # Podpory, restauracje i nabrzeże. Ogrody oraz pociąg nad nimi
     # to osobne ruchome lub odłączalne obiekty na długiej, wspólnej belce.
     block(0,-1957,-863,1893,484,252,graphite)
-    block(0,-1938,-623,1893,486,160,glazing)
+    block(0,-1938,-623,1893,486,160,witryna_pasazu)
     block(0,-1931,-463,1893,486,44,porcelain)
     block(0,-1686,-427,1893,9,5,soft)
     nad_kanalem(detale)
@@ -262,12 +259,13 @@ def pasaz(detale):
             block(0,-1669,h+1,1893,7,3,strip)
         for k in (-1,1):
             x=k*472
-            roundbox(x,-1723,-682,131,176,207,glazing,54,4)
+            roundbox(x,-1723,-682,131,176,207,witryna_pasazu,54,4)
             roundbox(x,-1723,-477,137,182,14,champagne,56,4)
             for h in (-613,-544):
                 roundbox(x,-1723,h,138,184,8,porcelain,55,4)
 
 
+zestaw_krawedzi_tn()
 zestaw_skwerow_tn()
 for nazwa,det in [('Pasaz',True), ('Pasaz-LOD',False)]:
     station(nazwa,'Nabrzeże przed ogrodami')
@@ -385,7 +383,7 @@ block(0,-224,-229,1590,113,615,graphite,38)
 for j in range(-4,5):
     x=j*121
     pion(x,-164,0,116,21,257,void,11)
-    block(x,-149,68,101,9,28,glazing)
+    block(x,-149,68,101,9,28,technika_c)
     block(x,-145,63,105,14,4,champagne)
     block(x,-140,89,87,6,4,soft)
     for h in (-83,-42):
@@ -417,7 +415,7 @@ for j in (-1,1):
         for z in (-65,82):
             drum(v,-119,z,9,6,graphite,8)
     for z in (-55,47):
-        roundbox(j*609,-47,z,206,233,41,glazing,49,3)
+        roundbox(j*609,-47,z,206,233,41,sterownia if z > 0 else technika_c,49,3)
         roundbox(j*609,-47,z+41,222,247,12,bone,45,3)
         block(j*609,73,z+37,111,3,4,strip)
     for h in (0,99):
@@ -534,11 +532,11 @@ for j in (-1,1):
 section('08 / Węzeł M03, oprawy robocze i oznakowanie','dach','strop')
 
 station('Hala-LOD','Zakłady z oddali')
-block(0,4680,-860,1849,5678,492,graphite,197)
-block(0,5820,-368,1572,2737,655,titan,255)
+block(0,4680,-860,1849,5678,492,technika_c,197)
+block(0,5820,-368,1572,2737,655,technika_c,255)
 block(0,4420,187,1151,86,44,soft)
 for x in (-1,1):
-    block(x*718,2930,-432,245,705,941,bone,73)
+    block(x*718,2930,-432,245,705,941,technika,73)
 block(0,2930,482,1566,708,201,porcelain,151)
 section('10 / Sylweta przemysłu')
 
@@ -564,8 +562,15 @@ for j in (-1,1):
     block(j*787,6645,-642,135,2389,537,titan,37)
     block(j*782,6419,-111,89,1804,63,signal,33)
     block(j*650,6582,-219,275,428,177,signal,43)
-    block(j*656,6619,-42,279,319,69,glazing,24)
-    block(j*656,6616,27,305,344,31,champagne,24)
+    # Kabina suwnicy: ciemne szyby w grubych ramach pod okapem, światło robocze pod spodem i lampa pozycyjna.
+    block(j*656,6619,-42,279,319,69,sterownia,24)
+    for x,y in ((-1,-1),(1,-1),(1,1),(-1,1)):
+        block(j*656+x*128,6619+y*148,-42,26,26,69,graphite)
+        block(j*656+x*44,6619+y*160,-42,9,7,69,graphite)
+    block(j*656,6616,27,318,360,31,champagne,24)
+    for y in (-1,1):
+        block(j*656,6616+y*176,19,210,9,8,strip)
+    tek_poz(j*656-j*110,6616,58,9,46)
     block(j*705,6585,56,55,179,73,steel,11)
 for z in (89,244):
     beam((-744,6568,z),(744,6568,z),38,signal)

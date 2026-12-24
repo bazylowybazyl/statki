@@ -88,6 +88,7 @@ def tower(x,y,z,h,led):
 
 # Osobne moduły korzystają z tych samych funkcji siatek i wspólnej palety.
 r01_script('terra-nova')
+r01_script('technika')
 r01_script('suwnice')
 r01_script('kwartaly')
 r01_script('galeria')

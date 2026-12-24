@@ -31,7 +31,7 @@ import {
 } from './skySphere.tsl.js';
 import { warpSkyBendCount } from './warp/skyBend.js';
 import { cameraRoll } from './viewRoll.js';
-import { loadTexture } from './canvas2d.js';
+import { loadTexture, zwolnijPoWyslaniu } from './canvas2d.js';
 import { resizeRenderTarget } from './renderTargetResize.js';
 
 const hash33 = Fn(([p3]) => {
@@ -254,6 +254,7 @@ export const SkySphere = {
     const tex = loadTexture(SKY_EQUIRECT_URL, (t) => {
       if (typeof core.queueTextureUpload === 'function') core.queueTextureUpload(t);
     });
+    zwolnijPoWyslaniu(tex);
     tex.name = 'SkySphere:equirect';
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.flipY = false;                       // wiersz 0 = biegun N (v = 0,5 − φ / π)

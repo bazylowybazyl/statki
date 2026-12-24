@@ -47,7 +47,7 @@ export function isCanvasSource(source) {
   return typeof source.getContext === 'function' && typeof source.width === 'number' && source.nodeName === 'CANVAS';
 }
 
-const BITMAP_OPTIONS = Object.freeze({ premultiplyAlpha: 'none', colorSpaceConversion: 'default' });
+export const BITMAP_OPTIONS = Object.freeze({ premultiplyAlpha: 'none', colorSpaceConversion: 'default' });
 
 /**
  * Obraz z adresu jako ImageBitmap (Promise). `resize` — { width, height } (opcjonalnie): dekodowanie od razu do
@@ -79,5 +79,21 @@ export function loadTexture(url, onLoad, onError) {
     if (onError) onError(err);
     else console.error(`[canvas2d] tekstura ${url}:`, err);
   });
+  return texture;
+}
+
+/**
+ * Oddaje zdekodowany obraz tekstury zaraz po wysłaniu na kartę (niebo 6144 × 3072 to 72 MB). Zostają same wymiary, więc późniejsze
+ * `needsUpdate` niczego nie wysyła. Tylko dla tekstury, której pikseli nikt potem nie czyta i której się nie klonuje.
+ */
+export function zwolnijPoWyslaniu(texture) {
+  texture.onUpdate = () => {
+    const obraz = texture.image;
+    if (typeof obraz?.close !== 'function') return;
+    texture.onUpdate = null;
+    texture.image = { width: obraz.width, height: obraz.height };
+    texture.source.dataReady = false;
+    obraz.close();
+  };
   return texture;
 }

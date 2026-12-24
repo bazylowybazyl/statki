@@ -123,7 +123,8 @@ def suwnica(cx, y, side):
         beam((x+s*167,y+202,1966), (x+s*167,u,1702), 70, steel, 93)
     block(x, u, 1547, 449, 362, 87, graphite, 85, 15)
     block(x, u, 1628, 495, 378, 49, porcelain, 66)
-    block(x, u, 1675, 463, 343, 153, glazing, 71)
+    block(x, u, 1675, 463, 343, 84, technika, 71)
+    block(x, u, 1759, 469, 349, 69, sterownia, 73)
     block(x, u, 1826, 501, 386, 43, champagne, 72)
     block(x, u, 1867, 529, 390, 51, porcelain, 75, 22)
     for i in range(-2,3):
@@ -299,7 +300,7 @@ def pier(cx, side):
             belka(1271,y+243,17,12,146,11,strip)
             belka(1600,y+292,-110,148,220,132,titan)
             for k in (-1,1):
-                belka(1518,y+292+k*59,-36,23,87,20,soft if (j+k)%3 else glazing)
+                belka(1518,y+292+k*59,-36,23,87,20,soft if (j+k)%3 else titan)
         section(ident+' / Przestrzeń techniczna i galeryjki')
 
         for i in range(8):
@@ -390,7 +391,7 @@ def pier(cx, side):
             belka(1232,a,107,16,20,25,porcelain if i%3 else signal,3)
             belka(1242,a,111,8,15,18,graphite)
             drum(x(1231),a,132,8,13,porcelain,6,6)
-            belka(1224,a,135,4,12,6,glazing)
+            belka(1224,a,135,4,12,6,sterownia)
         section(ident+' / Obsługa pomostu')
         # Dron spawa pod tablicą doku. Wolna burta po stronie toru lotu.
         a = 7700 if s == side else 1230
