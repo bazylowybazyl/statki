@@ -28,14 +28,14 @@ const proces = (dir, pid, max, o = {}) => {
 };
 const pliki = (dir, re) => readdirSync(dir).filter((n) => re.test(n));
 
-test('limit z HULLFALL_CHROME_MAX: domyślnie 2, 0 = bez kolejki, śmieci → domyślny', () => {
-  assert.equal(LIMIT_DOMYSLNY, 2);
-  assert.equal(limitChrome({}), 2);
-  assert.equal(limitChrome({ HULLFALL_CHROME_MAX: '' }), 2);
+test('limit z HULLFALL_CHROME_MAX: domyślnie 1, 0 = bez kolejki, śmieci → domyślny', () => {
+  assert.equal(LIMIT_DOMYSLNY, 1);
+  assert.equal(limitChrome({}), 1);
+  assert.equal(limitChrome({ HULLFALL_CHROME_MAX: '' }), 1);
   assert.equal(limitChrome({ HULLFALL_CHROME_MAX: '3' }), 3);
   assert.equal(limitChrome({ HULLFALL_CHROME_MAX: '0' }), 0);
-  assert.equal(limitChrome({ HULLFALL_CHROME_MAX: 'dwa' }), 2);
-  assert.equal(limitChrome({ HULLFALL_CHROME_MAX: '-1' }), 2);
+  assert.equal(limitChrome({ HULLFALL_CHROME_MAX: 'dwa' }), 1);
+  assert.equal(limitChrome({ HULLFALL_CHROME_MAX: '-1' }), 1);
 });
 
 test('pidZyje: ten proces żyje, numer 0 i ujemny nie', () => {
