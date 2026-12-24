@@ -4,8 +4,7 @@
 // Część jest prosta jak każde przęsło (X od −946 do 946). Karta gnie ją wzdłuż łuku: środek części to poza drogi, a dalej liczy się
 // krzywizna w osiach środka i skręcenie na metr (`ustawienie` w `materialToru.js`). Przy najciaśniejszym łuku (90 km) błąd na końcu części ma
 // ułamek metra, więc sąsiednie przęsła schodzą się bez uskoku.
-import { IGLICA, RAMIE_PRZESEL, S_OBWODU, S_POWROTU, ZA_KONCEM, Z_TORU, naObwodzie, naPowrocie } from '../../game/tor21/trasa21.js';
-import { MOST_POWROTU } from '../../game/tor21/powrotB21.js';
+import { IGLICA, MOST_POWROTU, RAMIE_PRZESEL, S_OBWODU, S_POWROTU, ZA_KONCEM, Z_TORU, naObwodzie, naPowrocie } from '../../game/tor21/trasa21.js';
 import { TRYB } from './rozklad21.js';
 
 const L = 1892, H = 700;

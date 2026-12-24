@@ -20,6 +20,7 @@ import { KANAL_PRZY_KORONIE, utworzPowrot } from './powrotB21.js';
 // jedne drzwi dla obrazu: stałe łącznic, iglicy i ruchu bierze stąd
 export { RAMIE_PRZESEL } from './lacznice21.js';
 export { IGLICA, ZA_KONCEM } from './obwod21.js';
+export { MOST_POWROTU } from './powrotB21.js';
 export { POLA as POLA_RUCHU, USTEPOWANIE } from './ruch21.js';
 import { PAS_GRACZA, PASY_RUCHU, utworzRuch21 } from './ruch21.js';
 

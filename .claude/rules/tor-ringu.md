@@ -6,6 +6,7 @@ paths:
   - "src/okrety-szkielet/naped/tor.js"
   - "src/okrety-szkielet/naped/kolejkaToru.js"
   - "src/okrety-szkielet/naped/dokowanieToru.js"
+  - "src/okrety-szkielet/naped/stacjeToru.js"
   - "src/game/ringStocznia/krawedziePrzerwy21.js"
   - "src/3d/ringStocznia/kadlubPrzerwy21.js"
   - "assets/terra-nova/tor21/**"
@@ -72,6 +73,8 @@ paths:
 - DOKOWANIE `dokowanieToru.js` prowadzi kinematycznie w osiach toru (droga, bok, wysokość, kurs, pochylenie, przechył), każda oś z własnym sufitem
   przyspieszenia, od prawdziwej prędkości okrętu. Między jarzma wlatuje dopiero na osi. Ciało dostaje prędkość i obrót tą samą funkcją `prowadz` co na szynie.
   Okręt jest wtedy duchem, a `t.prowadzi` blokuje napęd podróżny tak jak `trzyma`.
+- DWIE STACJE, JEDEN KOD: `stacjeToru.js` podaje kolejce, dokowaniu i jeździe dane stacji (`t.st`: `slot`, `brama`, `jarzma`, `zwrot`, `kol`). Położenia są zawsze w drodze jazdy z tej stacji,
+  więc „przed graczem” znaczy w obu to samo. Wolny okręt należy do bliższej. Nowe miejsce, które pyta o stację, bierze `t.st`, nie `T.sStart`. Opis stacji B: sekcja „Powrót z miasta B”.
 - KONIEC JAZDY (słowa użytkownika 2026-12-23: „po przyjeździe wózek spada a jak się obroce to tor znika”): szyna nie urywa się przy Koronie. Schodzi za nią pod
   kanał odbiciem rampy (`trasa.osPustej`, `sPustych`), przez drugi otwór w dnie. Pusta platforma (`t.pusta`, migawka `pusta`) trzyma prędkość 1,6 s, żeby szyna
   opadła jej spod okrętu, hamuje do 220 m/s, zjeżdża, składa palce i znika 6,5 km za końcem zjazdu, pod miastem. Krócej się nie da: przy wcześniejszym hamowaniu kadłub
@@ -142,6 +145,26 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
 - PRZEŁĄCZNIK TYMCZASOWY `torRozjazdy` czeka na ocenę użytkownika.
 - KONIEC OBWODU: szyna biegnie dwa przęsła za miejsce puszczenia i opada o 500 m (`ZA_KONCEM`, `O.pozaPustej`). Pusta platforma hamuje i staje na niej, a trzecie przęsło
   weszłoby w portal pasów przy Bramie. Znika dopiero, gdy gracz jest dalej niż 120 km.
+
+## Powrót z miasta B
+
+- CO MA GRACZ (z rozjazdami): przy wyjeździe z rampy, na wierzchołku szyny przy Koronie, stoi druga stacja. Ten sam panel, U i W. Platforma zjeżdża rampą, wraca tunelem, wypada z Klifu,
+  mostem przechodzi na wielki pas powrotny i kończy przed Bramą miasta A tak jak obwód. Jazda trwa ok. 45 s. Bez rozjazdów (`torRozjazdy`) powrotu nie ma.
+- DROGA `src/game/tor21/powrotB21.js` (czysta): `S_POWROTU` (2e8) + metry od Korony, ujemne na dojeździe spod dna. Na końcu łuku obwodu (przęsło 629) droga sama przechodzi na `S_OBWODU`,
+  więc od tego miejsca wszystko jest wspólne. Trzy drogi rozróżniają `naObwodzie(s)` i `naPowrocie(s)`; ile zostało do końca, mówi `doKonca(s)`, a miejsce na ringu `sRingu(s)`. Kod, który
+  porównuje surowe `s` z krawędzią miasta, na powrocie zawsze się myli.
+- MOST (`MOST_POWROTU`, przęsła 856–828): 1170 m nad osią pasów, żeby minąć statki małych pasów, a potem w dół pod szyną obwodu, która wisi tam 2150 m nad pasem powrotnym. Od strony planety
+  Akwedukt jest otwarty, więc nic więcej nie stoi na drodze. Zmiana liczb: `tests/tor21Powrot.test.mjs` sprawdza oba prześwity na wymiarach z zestawu.
+- Wybór drogi i pomiar skrajni: `docs/nowa-gra/PLAN-powrot-z-miasta-B.md`.
+- MOST NIE MA WŁASNYCH MODELI: to `wiraz-szyna` i `wiraz-kil` z obwodu, wygięte tym samym buforem (`luk21.js`). Przęsła mostu leżą osią X w stronę ROSNĄCEJ drogi ringu, bo tak leżą szyny
+  obu pasów, z którymi się stykają. Oba końce to iglice (`iglicaMostu`): opuszczone leżą w szynach pasów i nie rysują się, podnosi je ruszenie z miasta B, 280 km wcześniej.
+- JAZDA W DRUGĄ STRONĘ W OBRAZIE: `miejsceNaLuku(trasa, s, wy)` przelicza drogę gracza na `luk`, `u`, `sr` (miejsce na ringu) i `zwrot`. Kierunek fali i efektu pędu niesie znak typu cewek
+  (`typCewek`) i uniform `U.zwrot`, a `bok` = `POD_PRAD` odwraca osie platformy gracza w materiale (światła tunelu). Z tunelu przez portal Klifu widać odkryty tor (`zamkniete()`).
+- KOLEJKA B: platformy wjeżdżają szyną spod dna drugim otworem i stoją na zboczu rampy. Gdy gracz jedzie do miasta B albo jego pusta platforma dopiero się chowa, szyna jest zajęta (`zajetaSzyna`):
+  kolejki nie ma, a zamówienie czeka. Przy bliskim graczu lista zbiera się od zera, żeby nikt nie wyskoczył mu przed dziobem.
+- WIELKI PAS jest pusty od chwili, gdy platforma stoi w mieście B (`oproznijPowrot`): 600 km dalej, za tunelem, nikt tego nie widzi.
+- KAMERA: w kanale, na rampie i w tunelu ten sam rig co na torze, tylko droga rośnie w drugą stronę (`prowadzTor`). Od końca tunelu prowadzi kadr obwodu (`PRZED_MOSTEM`).
+- STACJA stoi w jarzmach `wyrzutnia-jarzma` z miasta A, postawionych na wierzchołku. Rzeczy toru nad dnem kanału za początkiem rampy dostają światło kanału (`wKanale` w materiale).
 
 ## Części i ich granice
 
@@ -270,8 +293,6 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
 
 ## Czego jeszcze nie ma
 
-- Miasta B jako miasta rozrywki: Klif stoi w postaci z koncepcji.
-- Powrotu z miasta B do A własną platformą. Plan: `docs/nowa-gra/PLAN-powrot-z-miasta-B.md` (ta sama rampa i tunel w drugą stronę, potem pas −3550), po scaleniu miasta rozrywki.
 - Trasy podróży i radar dalej traktują ring jako pełny pierścień.
 
 ## Jak sprawdzić
@@ -283,9 +304,10 @@ zjechac do miasta albo gnac dalej. gnasz dalej?> fajny zakret obracajacy sie 9 s
 - `tests/tor21Ped.test.mjs`: krzywe pędu przy 60 / 144 / 240 kl./s, kamera w skrajni razem z efektem, migawka, WGSL smug.
 - `tests/tor21Kolejka.test.mjs` (prawo przejazdu, czas czekania dla każdej reputacji, ruch platform bez wjeżdżania w siebie), `tests/tor21Dokowanie.test.mjs`
   (prawdziwa scena fizyki: naprowadzenie z różnych miejsc i prędkości, zasilanie przez cały przejazd, rezygnacja w każdej fazie).
-- `HULLFALL_TESTY_DLUGIE=1 node --test tests/tor21Przejazd.test.mjs`: cały przejazd przez prawdziwy klej strony bez karty (stacja, obwód, F9, stacja, miasto B; Atlas i jacht, 20 s).
+- `tests/tor21Powrot.test.mjs`: droga powrotu, prześwity mostu, kolejka i dokowanie w mieście B, cała jazda pod Bramę w scenie fizyki; kadr powrotu jest w `tor21Kamera`.
+- `HULLFALL_TESTY_DLUGIE=1 node --test tests/tor21Przejazd.test.mjs`: cały przejazd przez prawdziwy klej strony bez karty (stacja, obwód, F9, stacja, miasto B, powrót pod Bramę; Atlas i jacht, 30 s).
   Puszczaj po każdym scaleniu, bo łączy klej, rdzeń i listy obrazu.
-- Stacja w grze: `node scripts/webgpu/tor-stacja.mjs [--okret jacht-tn] [--sceny dok,jazda,priorytet,rezygnacja,widoki]`, osobno `--sceny koniec` (odjazd pustej platformy) i `--sceny tablica` (krótko: lista celów i podpisy przy rozjeździe), `--sceny odbicia` (źródła światła kadłuba gaszone po kolei w tych samych kadrach) (klawisze jak u gracza, zrzuty faz,
+- Stacja w grze: `node scripts/webgpu/tor-stacja.mjs [--okret jacht-tn] [--sceny dok,jazda,priorytet,rezygnacja,widoki]`, osobno `--sceny koniec` (odjazd pustej platformy) i `--sceny tablica` (krótko: lista celów i podpisy przy rozjeździe), `--sceny odbicia` (źródła światła kadłuba gaszone po kolei w tych samych kadrach), `--sceny powrot` (stacja w mieście B i cała droga pod Bramę) (klawisze jak u gracza, zrzuty faz,
   skoki kamery klatka po klatce, stan zasilania, pipeline'y).
 - Kolejne klatki i rytm: `tor-gra.mjs --fps 60 --seria 700:6` (zegar strony co 1/60 s, sześć klatek po sobie), `--kadry kop-2,hamowanie`
   (same wybrane kadry), `--pedToru wylaczony`.

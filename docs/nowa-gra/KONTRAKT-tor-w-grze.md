@@ -100,14 +100,15 @@ Zlecenie użytkownika: „nie uzywamy silnikow statku […] statek nalezy wylacz
 | Panel i klej | `src/gra/tor/{opisKolei,panelKolei,akcje}.js`, `modul.js`, `stanToru.js` |
 | Rysunek statków kolejki | hak `goscie` w `src/3d/tor21/rozklad21.js` |
 
-- Stacja działa tylko przy trasie ze startem `PRZESLO_STARTU`. Trasa z innym przęsłem (narzędzia) nie ma kolejki, a okręt stoi na niej zgaszony od razu.
+- Stacje są dwie: A w wyrzutni, a z rozjazdami także B przy Koronie (`src/okrety-szkielet/naped/stacjeToru.js`, droga `src/game/tor21/powrotB21.js`, test `tests/tor21Powrot.test.mjs`). Działają tylko przy trasie ze startem `PRZESLO_STARTU`. Trasa z innym przęsłem (narzędzia) nie ma kolejki, a okręt stoi na niej zgaszony od razu.
 - Rozkazy `tor(...)`: `gracz` { wojskowy: 0 | 1, reputacja } — kto zamawia; `zamow` (te same dane, opcjonalnie) → { ok, przede, czas, priorytet } albo { ok: false, powod }; `rezygnuj`. `jedz` odmawia („Tor zajęty”), dopóki droga nie jest wolna. Dane `trasa` mają dodatkowo `pod` (platforma względem osi) i `pol` (połowa jej długości).
 - Migawka `fiz.torStan` dostaje dwa pola, znaczenie dawnych się nie zmienia:
   - `priorytet` — zwykły ruch na torze ma ustąpić graczowi: jedzie okrętem wojskowym, przy każdej reputacji. Ważne od zamówienia, przez cały przejazd, do zejścia platformy. Pierwszeństwo w kolejce to osobne pole `kolejka.priorytet` i zależy też od reputacji.
-  - `kolejka` — null bez stacji i dalej niż 120 km od niej, inaczej { `faza`, `przede`, `czas` [s], `droga` (wolna), `wolno`, `nastawienie`, `priorytet`, `wStrefie`, `odleglosc` [m wzdłuż toru], `blisko`, `plyta`: [s, y, z, kat, v] albo null, `statki`: [[rodzaj, s, y, z, kat, v], …] }. Bez zamówienia `przede`, `czas` i `priorytet` mówią, co dostałby zamawiający teraz. `z` to wysokość części `platforma-<rodzaj>` w świecie.
+  - `kolejka` — null bez stacji i dalej niż 120 km od niej, inaczej { `stacja` ('A' | 'B', od 2026-12-24), `faza`, `przede`, `czas` [s], `droga` (wolna), `wolno`, `nastawienie`, `priorytet`, `wStrefie`, `odleglosc` [m wzdłuż toru], `blisko`, `plyta`: [s, y, z, kat, v] albo null, `statki`: [[rodzaj, s, y, z, kat, v], …] }. Bez zamówienia `przede`, `czas` i `priorytet` mówią, co dostałby zamawiający teraz. `z` to wysokość części `platforma-<rodzaj>` w świecie.
   - `faza`: null → 'kolejka' → 'naprowadza' → 'opada' → 'wpina' → 'gotowy'; 'stoi' (start na platformie, uchwyty otwarte); 'odpina' → 'unosi' po rezygnacji.
+- `s` w stanie toru to droga jazdy: na ringu, na obwodzie `S_OBWODU` + metry, a z miasta B `S_POWROTU` + metry od Korony (od 2026-12-24). Także `s` w `plyta` i `statki` stacji B. Miejsce na ringu daje `trasa.sRingu(s)`, koniec jazdy `trasa.doKonca(s)`.
 - `trzyma` jest prawdziwe dopiero od osadzenia na platformie. W czasie prowadzenia (`naprowadza`, `opada`, `unosi`) kamera, napisy i miasto działają jak w zwykłym locie w kanale.
-- Gość rozkładu: { s, y, z, kat, rodzaj, v, swieci, pusta }. Tablicę `obraz.rozklad.goscie` wypełnia klej przed `obraz.pozycja(...)`. `pusta` — sama platforma, bez statku.
+- Gość rozkładu: { s, y, z, kat, rodzaj, v, zwrot, swieci, pusta }, `s` i `kat` w osiach rosnącej drogi ringu, `zwrot` −1 dla statków stacji B. Tablicę `obraz.rozklad.goscie` wypełnia klej przed `obraz.pozycja(...)`. `pusta` — sama platforma, bez statku.
 - Rodzaj `'pusta'` w `kolejka.statki` to platforma gracza po rezygnacji. Klej podstawia za niego rodzaj platformy, na której miał jechać gracz (`PLATFORMY` w `rozklad21.js` ma też `atlas`).
 - Goście rysują się od przęsła 153, statki pasów bocznych od 157.
 - Otwory w dnie kanału: `otworyDna21(orbita)` → [rampa, zjazd pustych platform, klapa kolejki] { od, do } na łuku. Oś szyny za Koroną: `trasa.osPustej(s, wy)`, koniec zjazdu `trasa.sPustych`.

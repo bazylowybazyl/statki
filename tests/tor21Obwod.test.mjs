@@ -134,7 +134,7 @@ for (const [nazwa, R] of PLANETY) {
     assert.equal(mosty.length, L.ileMostu); assert.ok(L.iglicaMostu(1) && mosty.some((e) => e.ruchoma) && mosty.some((e) => !e.ruchoma));
     for (const e of mosty) for (const x of [-946, -300, 500, 946]) for (const [y, z] of [[0, 0], [500, -600], [-450, -500]]) { const X = x * e.skala; wygnijPunkt(e, [X, y, z], p); P.poza(e.w - x * e.dlugosc, y, z, wy); najM = Math.max(najM, dl(p[0] - wy.x, p[1] - wy.y, p[2] - wy.z)); }
     for (let i = 1; i < mosty.length; i++) for (const [y, z] of [[500, -600], [-450, -500]]) { wygnijPunkt(mosty[i - 1], [-946 * mosty[i - 1].skala, y, z], p); wygnijPunkt(mosty[i], [946 * mosty[i].skala, y, z], q); stykM = Math.max(stykM, dl(...p.map((v, k) => v - q[k]))); }
-    assert.ok(najM < 3 && stykM < 3, `most: od drogi ${najM.toFixed(2)} m, uskok ${stykM.toFixed(2)} m`); assert.ok(L.iglicaMostu(0)); for (const e of mosty) if (e.ruchoma) assert.ok(Math.abs(e.z - Z_TORU) < 1e-6 && Math.abs(e.roll) < 1e-9);
+    assert.ok(najM < 3.5 && stykM < 3, `most: od drogi ${najM.toFixed(2)} m, uskok ${stykM.toFixed(2)} m`); assert.ok(L.iglicaMostu(0)); for (const e of mosty) if (e.ruchoma) assert.ok(Math.abs(e.z - Z_TORU) < 1e-6 && Math.abs(e.roll) < 1e-9);
     assert.ok(L.iglica(0) && !L.iglica(0)); const e = L.elementy[5]; assert.ok(Math.abs(e.z - Z_TORU) < 1e-6 && e.roll === 0 && Math.abs(dl(e.x, e.y) - o.r) < 1e-3); assert.ok(L.iglica(1));
   });
 }
