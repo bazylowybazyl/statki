@@ -6,7 +6,7 @@
 //
 // Kod powierzchni jest w alfie barwy, jak w porcie: farba, mosiądz, kratka, lampy od .55 w górę.
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, clamp, dot, float, floor, fract, max, mix, modelViewMatrix, normalize, positionGeometry, pow, sin, smoothstep, step, storage, texture, uint, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, clamp, dot, float, floor, fract, fwidth, max, mix, modelViewMatrix, normalize, positionGeometry, pow, sin, smoothstep, step, storage, texture, uint, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { blachaTN } from '../ringStocznia/mapyStoczni.js';
 import { zastosujSwiatloKadluba } from '../okretySzkielet/swiatloKadluba.js';
 
@@ -56,6 +56,11 @@ export function materialDoku({ kosci, U, envMap = null, envMapIntensity = 1, obr
   mat.roughnessNode = clamp(chropowatosc.add(blacha.a.mul(.26)).add(drobne.a.mul(.22)), .16, .94);
   mat.metalnessNode = clamp(float(.06).add(stal.mul(.70)).add(mosiadz.mul(.86)).add(satyna.mul(.62)).add(lakier.mul(.12)).add(kratka.mul(.5)), 0, .95);
 
+  // pasy pracy: szkło nad listwami, jaśniejsze w środku; równa plama światła wyglądała jak niedokończona barwa
+  const listwy = Fn(() => {
+    const m = abs(vN), gora = step(max(m.x, m.y), m.z), bok = gora.oneMinus().mul(step(m.y, m.x)), q = mix(mix(vL.xz, vL.yz, bok), vL.xy, gora).toVar(), s = q.x.add(q.y).div(2.6).toVar(), w = fwidth(s).toVar();
+    return mix(smoothstep(.06, .24, abs(fract(s).sub(.5))).mul(.62).add(.55), float(.98), smoothstep(.25, .7, w)).mul(drobne.r.mul(.30).add(.82));
+  })().toVar('dokListwy');
   mat.emissiveNode = Fn(() => {
     // lampy doku: oprawy żeber (z 378), dolnej galerii (z −492) i świetliki (z −268); część, która wisi przy ścianie, stoi w ich świetle
     const y = vP.y, z = vP.z, odSciany = abs(abs(vP.x).sub(U.os)).sub(1233).toVar(), zebro = kroki(y.sub(400), 1170), oprawa = kroki(y.sub(583), 694);
@@ -66,7 +71,7 @@ export function materialDoku({ kosci, U, envMap = null, envMapIntensity = 1, obr
     const kogut = pasmo(.66, .77, kod), pas = step(.95, kod), dysza = pasmo(.82, .87, kod).mul(step(.004, vI.z)), cieple = pasmo(.77, .82, kod);
     const mig = pow(max(sin(U.czas.mul(6.6).add(vNr.mul(1.7))), 0), 6).mul(3.4).add(.12);
     const moc = float(.9).mul(lampa).add(kogut.mul(mix(float(-.62), mig, vI.x))).add(pas.mul(vI.y.mul(.95).sub(.74))).add(cieple.mul(vI.y.mul(.8).sub(.45))).add(dysza.mul(vI.z).mul(26));
-    return E.add(vK.rgb.mul(max(moc, 0)));
+    return E.add(vK.rgb.mul(max(moc, 0)).mul(mix(float(1), listwy, pas)));
   })();
   // Ściana doku stoi 791 m nad okrętem: pas przy niej jest w cieniu, gdy Słońce świeci zza niej (mapa cienia gry ścian nie zna).
   mat.receivedShadowNode = (cien) => {

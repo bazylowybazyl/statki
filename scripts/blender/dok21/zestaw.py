@@ -273,9 +273,35 @@ def barka():
     for s in (-1, 1):
         pudlo(-L + 46, L - 62, s * (B - 9) - 2.4, s * (B - 9) + 2.4, 0, 9, steel); pudlo(-L + 50, L - 66, s * (B - 9) - 1, s * (B - 9) + 1, 9, 11, aqua)
         for x in (-L + 34, L - 58):
-            pudlo(x - 24, x + 24, min(s * (B - 4), s * (B + 24)), max(s * (B - 4), s * (B + 24)), -28, -2, titan, 8, 4); walec_x(x - 34, x - 22, s * (B + 10), -15, 10, graphite, 16, 12); walec_x(x - 36, x - 33, s * (B + 10), -15, 8, aqua, 14); drum(x, s * (B + 12), -33, 9, 6, graphite, 14); drum(x, s * (B + 12), -34.5, 6.4, 2, aqua, 12)
-    # sterówka bez załogi: skrzynia automatyki na rufie
-    pudlo(-L + 4, -L + 32, -34, 34, -2, 26, porcelain, 8, 5); pudlo(-L + 31, -L + 34, -24, 24, 10, 18, aqua); pudlo(-L + 8, -L + 26, -20, 20, 25, 31, graphite, 4); drum(-L + 17, 0, 31, 4, 6, alert, 10)
+            y0, y1 = min(s * (B - 4), s * (B + 24)), max(s * (B - 4), s * (B + 24)); yc = s * (B + 10)
+            pudlo(x - 24, x + 24, y0, y1, -28, -2, titan, 8, 4); pudlo(x - 18, x + 20, y0 + 5, y1 - 5, -3, .6, granat, 4, 1.5)
+            for i in range(4): pudlo(x - 12 + i * 7, x - 9 + i * 7, y0 + 8, y1 - 8, .5, 1.4, vent)
+            for i in range(3): pudlo(x - 14 + i * 11, x - 8 + i * 11, yc + s * 13.6 - .8, yc + s * 13.6 + .8, -21, -9, graphite)
+            # dysza: kołnierz, stożek, ciemne gardło i pierścień żarowy zamiast równej tarczy
+            walec_x(x - 28, x - 22, yc, -15, 13, brass, 24, 13); walec_x(x - 38, x - 26, yc, -15, 9.4, graphite, 24, 12); walec_x(x - 38.5, x - 37.6, yc, -15, 8, aqua, 24); walec_x(x - 39, x - 38.3, yc, -15, 6.3, void, 24); walec_x(x - 39.5, x - 38.8, yc, -15, 2.4, aqua, 14)
+            for i in range(6): q = i * pi / 3 + .2; beam((x - 25, yc + 12.6 * cos(q), -15 + 12.6 * sin(q)), (x - 37, yc + 9.2 * cos(q), -15 + 9.2 * sin(q)), 1.5, steel, 1.5)
+            drum(x, yc, -32, 11, 4, brass, 24); drum(x, yc, -36, 9, 5, graphite, 24); drum(x, yc, -36.6, 7, .8, aqua, 24); drum(x, yc, -37.2, 5.2, .8, void, 24)
+            # wysięgnik gondoli
+            beam((x - 14, s * (B - 20), -16), (x - 14, s * (B - 2), -12), 5, steel, 5); beam((x + 14, s * (B - 20), -16), (x + 14, s * (B - 2), -12), 5, steel, 5)
+        # burta: wręgi i klapy obsługowe
+        for i in range(9):
+            x = -L + 66 + i * 23; pudlo(x - 1.4, x + 1.4, min(s * (B - 3), s * (B + 1.2)), max(s * (B - 3), s * (B + 1.2)), -11, -3.4, titan)
+            if i % 3 == 1: pudlo(x + 5, x + 18, min(s * (B - 2), s * (B + .7)), max(s * (B - 2), s * (B + .7)), -10, -4.6, granat, 0, .5)
+    # pokład: szyny mocowania w poprzek i gniazda zaczepów
+    for i in range(11):
+        x = -L + 60 + i * 19.4; pudlo(x - .9, x + .9, -B + 15, B - 15, 1.2, 2.1, steel)
+        for y in (-44, -22, 22, 44): pudlo(x - 2.2, x + 2.2, y - 2.2, y + 2.2, 1.2, 2.6, graphite)
+    # rufa: skrzynia automatyki bez załogi, z żaluzjami, chłodnicą i zaczepem
+    pudlo(-L + 3, -L + 33, -36, 36, -2, 7, titan, 8, 3); pudlo(-L + 5, -L + 31, -33, 33, 6, 23, porcelain, 7, 4); pudlo(-L + 7, -L + 29, -29, 29, 22, 26, granat, 6, 2)
+    for i in range(7):
+        y = -24 + i * 8; pudlo(-L + 30.6, -L + 32, y - 3, y + 3, 9.5, 19, graphite); pudlo(-L + 31.6, -L + 32.6, y - 2, y + 2, 11, 12.4, aqua)
+        for z in (14, 16.4): pudlo(-L + 31.6, -L + 32.4, y - 2.4, y + 2.4, z, z + 1, vent)
+    for s in (-1, 1):
+        for i in range(4): pudlo(-L + 8 + i * 5.4, -L + 11 + i * 5.4, min(s * 32.4, s * 34), max(s * 32.4, s * 34), 9, 20, vent)
+        pudlo(-L + 9, -L + 27, min(s * 8, s * 25), max(s * 8, s * 25), 25.6, 29, graphite, 2)
+        for i in range(6): pudlo(-L + 10 + i * 2.8, -L + 11.2 + i * 2.8, min(s * 9.5, s * 23.5), max(s * 9.5, s * 23.5), 28.6, 31, steel)
+    drum(-L + 18, 0, 25.6, 5, 3, titan, 16); drum(-L + 18, 0, 28.6, 2.6, 3.4, alert, 14); drum(-L + 18, 0, 32, 3.2, 1, graphite, 14)
+    line([(-L + 9, 0, 25), (-L + 9, 0, 40), (-L + 6, 0, 44)], .8, steel); pudlo(-L + 3.5, -L + 9, -3, 3, 40, 41, steel)
     czesc('barka')
 def loze():
     # łoże wieży: promień pierścienia 1, skala w grze

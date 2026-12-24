@@ -67,7 +67,7 @@ export class RuchDoku {
     /** Swobodne wieże tej klatki (osie portu): { rodzina, skala, p, R, yaw }; suwnica: { D, d, b, hak } albo null; łuki: [{ p, n, moc }]. */
     this.wieze = []; this.suwnica = null; this.luki = []; this.weze = []; this.przewody = this.paliwa.map(() => ({ a: [0, 0, 0], b: [0, 0, 0], c: [0, 0, 0], d: [0, 0, 0], r: 0, plynie: 0 }));
     this.sw = { D: 0, q: new Float64Array(6), od: [0, 0, 0], trzyma: false, w: 0, zw: new Float64Array(4), wid: 0 };
-    this.liny = [0, 1, 2, 3].map(() => ({ a: [0, 0, 0], b: [0, 0, 0], c: [0, 0, 0], d: [0, 0, 0], r: 0, plynie: 0 }));
+    this.liny = [0, 1, 2, 3].map(() => ({ a: [0, 0, 0], b: [0, 0, 0], c: [0, 0, 0], d: [0, 0, 0], r: 0, plynie: 0, lina: 1 }));
     this.okret = null; this.brzegi = null; this.czas = 0; this.cisza = 0; this.stoi = false;
     this._stale();
   }
@@ -378,7 +378,9 @@ export class RuchDoku {
   _drony(dt, st, jest, W, ok, poza, rozmiar, zd) {
     const zadania = this._zadania ??= new Map(); zadania.clear();
     if (jest && st.faza === 'stoi') {
-      for (const l of st.praca?.loty ?? []) { const r = rozmiar(l[0]), n = r < 26 ? 1 : r < 60 ? 2 : 4; zadania.set('p' + l[0], { rodzaj: 1, o: l[0], n, r: Math.max(9, r * .34), skad: [l[3], l[4], l[5]] }); }
+      // przy wielu płytach naraz każdą niesie mniej dronów: płyta bez nikogo wygląda gorzej niż z jednym
+      const L = st.praca?.loty ?? [], najw = Math.max(1, Math.floor(.7 * this.drony.length / Math.max(1, L.length))), ile = this._ileDronow ??= new Map(); for (const kl of ile.keys()) if (!L.some((l) => l[0] === kl)) ile.delete(kl);
+      for (const l of L) { const r = rozmiar(l[0]); let n = ile.get(l[0]); if (n === undefined) ile.set(l[0], n = Math.min(najw, r < 26 ? 1 : r < 60 ? 2 : 4)); zadania.set('p' + l[0], { rodzaj: 1, o: l[0], n, r: Math.max(9, r * .34), skad: [l[3], l[4], l[5]] }); }
       const O = this.okret, wz = O.wz;
       // spód kadłuba, gdzie ramiona nie sięgają: para dronów bierze spoinę i zostaje przy niej, aż ją skończy
       const dol = this.dol ??= []; if (zd) for (let i = 0; i < zd.length; i += ZD_DOKU) if (zd[i] !== RODZAJ_ZD.START && zd[i + 8] < -.15) { const b = zd[i + 1], q = dol[b] ??= { p: [0, 0, 0], n: [0, 0, 0], t: -9 }; if (this.czas - q.t > 5) { q.t = this.czas; for (let a = 0; a < 3; a++) { q.p[a] = zd[i + 3 + a]; q.n[a] = zd[i + 6 + a]; } } }
@@ -389,13 +391,21 @@ export class RuchDoku {
     for (const D of this.drony) if (D.stan === 1 && !zadania.has(D.klucz)) { D.stan = 2; D.wiek = 0; }
     for (const [kl, z] of zadania) {
       let ma = 0; for (const D of this.drony) if (D.stan === 1 && D.klucz === kl) ma++;
-      for (const D of this.drony) { if (ma >= z.n) break; if (D.stan !== 0) continue; D.stan = 1; D.klucz = kl; D.k = ma++; D.r = 0; this._wPorcie(z.skad[0], z.skad[1], z.skad[2], _p); for (let i = 0; i < 3; i++) { D.p[i * 2] = _p[i] + (i === 0 ? 0 : (hak(D.i * 7 + i) - .5) * 40); D.p[i * 2 + 1] = 0; } D.dom = [_p[0], _p[1], _p[2]]; }
+      if (ma >= z.n) continue;
+      this._wPorcie(z.skad[0], z.skad[1], z.skad[2], _p);
+      for (let proba = 0; proba < 2 && ma < z.n; proba++) for (const D of this.drony) {
+        if (ma >= z.n) break;
+        // najpierw te, które właśnie wracają do tej wnęki: biorą następną część w locie; potem wolne ze ściany
+        if (proba === 0 ? !(D.stan === 2 && D.wiek > .8 && Math.abs(D.p[0] - _p[0]) + Math.abs(D.p[2] - _p[1]) + Math.abs(D.p[4] - _p[2]) < 420) : D.stan !== 0) continue;
+        if (D.stan === 0) { D.r = 0; for (let i = 0; i < 3; i++) { D.p[i * 2] = _p[i] + (i === 0 ? 0 : (hak(D.i * 7 + i) - .5) * (i === 1 ? 130 : 40)); D.p[i * 2 + 1] = 0; } }
+        D.stan = 1; D.klucz = kl; D.k = ma++; D.wiek = 0; D.dom = [_p[0], _p[1] + (hak(D.i * 13) - .5) * 150, _p[2] + (hak(D.i * 17) - .5) * 60];
+      }
     }
     const stale = this.n.podajnik; this.n.dron = stale;
     for (let n = 0; n < this.drony.length; n++) {
       const D = this.drony[n], k = this.od.dron + stale + n; if (D.stan !== 0) this.n.dron = stale + n + 1;
       if (D.stan === 0) { if (D.r !== -1) { this._zero(k); D.r = -1; } continue; }
-      let w = 9, luk = 0;
+      D.wiek += dt; let w = Math.min(9, 2.5 + 5 * D.wiek), luk = 0;      // dogania część płynnie, także gdy bierze ją w drodze powrotnej
       if (D.stan === 1) {
         const z = zadania.get(D.klucz), a = 2 * Math.PI * (D.k + .5) / z.n;
         if (z.rodzaj === 1) { poza(z.o, _p, null); _p[0] += Math.cos(a) * z.r; _p[1] += Math.sin(a) * z.r; _p[2] += 9 + .12 * z.r; }
@@ -404,7 +414,7 @@ export class RuchDoku {
         D.r = Math.min(1, D.r + dt / .5);
       } else {
         // odlot: najpierw w górę od kadłuba, potem do wnęki
-        D.wiek += dt; const u = D.wiek; _p[0] = D.dom[0]; _p[1] = D.dom[1]; _p[2] = Math.max(D.dom[2], u < 1.2 ? D.p[4] + 80 : 0); if (u < .8) { _p[0] = D.p[0]; _p[1] = D.p[2]; } w = 1.9;
+        const u = D.wiek; _p[0] = D.dom[0]; _p[1] = D.dom[1]; _p[2] = Math.max(D.dom[2], u < 1.2 ? D.p[4] + 80 : 0) + 14 * (D.i % 6); if (u < .8) { _p[0] = D.p[0]; _p[1] = D.p[2]; } w = 1.9;
         const o = Math.abs(D.p[0] - D.dom[0]) + Math.abs(D.p[2] - D.dom[1]); if (u > 1 && o < 50 || u > 9) D.r -= dt / .5; if (D.r <= 0 || !this.okret && u > 5) { D.stan = 0; D.r = 0; continue; }
       }
       for (let i = 0; i < 3; i++) goni(D.p, i * 2, _p[i], w, dt);
