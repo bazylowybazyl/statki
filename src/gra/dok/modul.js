@@ -50,7 +50,9 @@ export const modulDoku = {
     if (proba) this.naProbe(ctx);
   },
   /** Szybka próba: okręt przed bramą. Szkody dostaje dopiero po odsłonięciu gry, bo start odświeża okręty. */
-  async naProbe(ctx) { const p = startProby(this.miejsca[0]); await ctx.F.ustawGracza(p.x - ctx.u.X, p.y - ctx.u.Y, p.z, p.kurs); const o = ctx.okr3d.obrazGracza(); if (o) { o.zapisz(); o.zapisz(); } },
+  async naProbe(ctx) { const p = startProby(this.miejsca[0]); this.kameraNa(ctx, p.x, p.y); await ctx.F.ustawGracza(p.x - ctx.u.X, p.y - ctx.u.Y, p.z, p.kurs); const o = ctx.okr3d.obrazGracza(); if (o) { o.zapisz(); o.zapisz(); } },
+  /** Okręt przeskakuje w punkt sceny: kamera ringu czeka na niego tam, a nie w dawnym miejscu startu, inaczej nie prowadzi, dopóki gracz nie wciśnie Alt. */
+  kameraNa(ctx, x, y) { const r = ctx.kam?.ring; if (r) { r.podglad = false; r.start = { x, y }; } },
   rozkaz(nazwa, dane) { return this.ctx.F.zdalna.rozkaz('dok', nazwa, dane); },
   /** Odmowę rdzenia pokazuje napis przy celowniku. */
   polecenie(nazwa, dane) { return this.rozkaz(nazwa, dane).then((w) => { if (w && !w.ok) this.ctx.komunikatWalki?.(`DOK: ${String(w.powod).toUpperCase()}`, 'poza'); return w; }); },
@@ -129,6 +131,7 @@ export const modulDoku = {
   poKamerze(ctx, t) {
     if (!this.port) return;
     const st = ctx.fiz.dokStan, g = ctx.fiz.gracz, D = st ? this.miejsca.findIndex((m) => m.id === st.id) : 0;
+    if (st?.faza && ctx.kam.ring?.start && !ctx.kam.ring.start.czeka) ctx.kam.ring.start = null;      // dok ma okręt, więc kadr należy do niego
     this.kadr.praca = this.miejscePracy(st, g);
     krokKadruDoku(this.kadr, st, this.miejsca[Math.max(0, D)].kat, g ? g.d.obrys.x1 - g.d.obrys.x0 : 1700, t.dtK);
     if (modulStoczni.dok) { const M = modulStoczni.dok, cel = st?.faza === 'osiada' || st?.faza === 'stoi' ? Math.max(.7, 1.75 * this.przygas) : 1; M.mnoznik = (M.mnoznik ?? 1) + (cel - (M.mnoznik ?? 1)) * (1 - Math.exp(-t.dtK * 1.1)); }
@@ -186,7 +189,7 @@ export const modulDoku = {
     return { stan: () => ctx.fiz.dokStan, dane: () => m.dane(), opis: () => opisDoku(m.dane(), m.q), wybor: m.q, akcja: (a, w) => m.akcjaPanelu(a, w), rozkaz: (n, d) => m.rozkaz(n, d), miejsca: () => m.miejsca,
       obraz: () => m.obraz && { ...m.obraz.stat, gotowy: m.obraz.gotowy }, wnetrze: () => m.obraz, zapis: () => czytajWyposazenie(m.magazyn, m.klucz), gniazda: () => m.gniazda(ctx, ctx.fiz.dokStan), dzwiek: () => m.dzwiek?.stat,
       /** Okręt prosto przed dok `n` (0 — D01), `d` metrów od początku posadzki. */
-      ustaw: (n = 0, d = 12500, b = 0) => { const q = m.miejsca[n], c = Math.cos(q.kat), s = Math.sin(q.kat); return ctx.F.ustawGracza(q.x + c * d + s * b - ctx.u.X, q.y + s * d - c * b - ctx.u.Y, 0, q.kat + Math.PI); } };
+      ustaw: (n = 0, d = 12500, b = 0) => { const q = m.miejsca[n], c = Math.cos(q.kat), s = Math.sin(q.kat); m.kameraNa(ctx, q.x + c * d + s * b, q.y + s * d - c * b); return ctx.F.ustawGracza(q.x + c * d + s * b - ctx.u.X, q.y + s * d - c * b - ctx.u.Y, 0, q.kat + Math.PI); } };
   }
 };
 

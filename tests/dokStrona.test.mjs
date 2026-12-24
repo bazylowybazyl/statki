@@ -64,6 +64,10 @@ test('światło doku: białe okręty dostają słabsze lampy i łuki, ciemne pe�
   const p = {}; for (const k of ['atlas', 'supercapital-tn', 'supercapital-mars', 'jacht-tn']) p[k] = przygaszenie(jasnoscKadluba(await daneModelu(k)));
   assert.ok(p.atlas === 1 && p['supercapital-mars'] > .9 && p['supercapital-tn'] < .75 && p['jacht-tn'] < p['supercapital-tn'], JSON.stringify(p)); assert.ok(przygaszenie(jasnoscKadluba({})) <= 1);
 });
+test('szybka próba: kamera ringu czeka na okręt przed dokiem i prowadzi go od razu, bez klawisza Alt', async () => {
+  const { modulDoku } = await import('../src/gra/dok/modul.js'), ctx = { kam: { ring: { start: { x: 0, y: 0 }, podglad: true } } }, p = startProby({ x: 5e6, y: -2e6, kat: 1.1 });
+  modulDoku.kameraNa(ctx, p.x, p.y); assert.deepEqual(ctx.kam.ring, { start: { x: p.x, y: p.y }, podglad: false }); assert.doesNotThrow(() => modulDoku.kameraNa({ kam: {} }, 1, 2));
+});
 test('klawisze i przełączniki: I i ] nie są zajęte, wartości domyślne są wśród opcji', () => {
   for (const id of ['dok.dok', 'dok.czesc']) { const a = AKCJE_GRY.find((x) => x.id === id); assert.ok(a, id); for (const k of a.klawisze) assert.equal(AKCJE_GRY.filter((x) => x.klawisze?.includes(k)).length, 1, k); }
   for (const p of [PRZELACZNIK_DOKU, PRZELACZNIK_PROBY_DOKU, PRZELACZNIK_PALIWA]) assert.ok(p.opcje.some((o) => o.wartosc === p.domyslna), p.id);
