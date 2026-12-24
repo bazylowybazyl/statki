@@ -6,6 +6,7 @@ import { Fn, If, attribute, dot, float, max, mix, normalGeometry, vec4, vec3, ve
 import { widocznoscSlonca3D, pozycjaWzglOka } from '../slonce/cienCial.js';
 import { RZUT, blachaTN, cienSlonecznyTN } from './mapyStoczni.js';
 import { biuraTN, mapaBiurTN } from './biuraTN.js';
+import { LAMPA_TECHNIKI, mapaTechnikiTN, sterowniaTN, technikaTN, witrynaTN } from './technikaTN.js';
 import { swiatloRingu } from './swiatloRingu.js';
 import { PROMIEN_WYPIEKU } from './lukTN.js';
 
@@ -69,11 +70,11 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal,tunel}, statek
   mat.name = 'ringStocznia/Terra Nova';
   const wspolne=swiatloRingu();
   const c=Math.cos(port.kurs),s=Math.sin(port.kurs);
-  const cien=cienSlonecznyTN([geo,kanal,tunel].filter(Boolean),port.kurs), rzut=uniform(cien.rzut), arkusz=blachaTN(), biura=mapaBiurTN();
+  const cien=cienSlonecznyTN([geo,kanal,tunel].filter(Boolean),port.kurs), rzut=uniform(cien.rzut), arkusz=blachaTN(), biura=mapaBiurTN(), technika=mapaTechnikiTN();
   // Pierwszy rzeczywisty kierunek gry pojawia się po ustawieniu kamery,
   // w przedRenderem. W trakcie ładowania kierunek okrętu jest zastępczy.
   mat.aktualizujCienTN=(kierunek=slonce.value)=>cien.aktualizuj(kierunek);
-  mat.addEventListener('dispose',()=>{cien.tekstura.dispose();arkusz.dispose();biura.dispose();});
+  mat.addEventListener('dispose',()=>{cien.tekstura.dispose();arkusz.dispose();biura.dispose();technika.dispose();});
   const lokalnie=a=>vec3(a.x.mul(c).add(a.y.mul(s)),a.y.mul(c).sub(a.x.mul(s)),a.z).toVar();
   mat.colorNode = Fn(() => {
     const k=attribute('color','vec4'),p=lokalnie(positionLocal), n=lokalnie(normalGeometry);
@@ -86,7 +87,7 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal,tunel}, statek
     const podloga=pasmo(.03,.085,k.a);
     const zolty=pasmo(.085,.14,k.a);
     const zloto=pasmo(.14,.20,k.a);
-    const szyby=pasmo(.29,.42,k.a);
+    const szyby=pasmo(.29,.385,k.a);
     const a=abs(n).toVar();
     // Układ płyt zależy od osi powierzchni. Na posadzce mniejsza skala rys.
     const gora=step(max(a.x,a.y),a.z), bok=odw(gora).mul(step(a.y,a.x));
@@ -183,7 +184,16 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal,tunel}, statek
 
     // Kolor metalu i osad w zagłębieniach. Na zużytej farbie odsłania się podkład.
     const farba=zolty.mul(gasnie(.37,.52,blacha.r));
-    const baza=mix(k.rgb,k.rgb.mul(.36).add(.061),farba).mul(mix(.196,1.297,blacha.r));
+    const okladzina=k.rgb.toVar(), lampyScian=float(0).toVar(), faktura=mix(.196,1.297,blacha.r).toVar();
+    If(abs(k.a.sub(.41)).lessThan(.012), () => {
+      const sciana=technikaTN(p,n,null,technika,dx,dy).toVar();
+      okladzina.mulAssign(sciana.rgb);
+      lampyScian.assign(sciana.a);
+      // Port stoi w cieniu własnych doków: bez opraw spod gzymsu jego ściany techniczne były ciemną plamą nad jasnym nabrzeżem.
+      magazyn.addAssign(vec3(1,.68,.4).mul(fract(p.z.div(128)).mul(.22).add(.16)));
+      faktura.assign(mix(faktura,.95,.6));
+    });
+    const baza=mix(okladzina,k.rgb.mul(.36).add(.061),farba).mul(faktura);
     const polkula=clamp(N.z.mul(.5).add(.5),0,1);
     const otoczenie=mix(vec3(.041,.032,.029),vec3(.146,.166,.201),polkula).mul(wypelnienie);
     const dzienne=vec3(.895,.858,.794).mul(swiatlo).mul(lam);
@@ -215,14 +225,20 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal,tunel}, statek
     const swietliki=vec3(.19,.109,.063).mul(krawedz).mul(F.add(.14)).mul(blacha.r);
     // Miejscowa okluzja pod kadłubem zostaje również w cieniu planety.
     const kontakt=cienOkretu(p,statek,kurs,vec2(0));
-    const barwa=matowy.add(smugi.mul(OPRAWY)).add(swietliki.mul(widocznosc)).mul(odw(kontakt.mul(.65)));
+    const barwa=matowy.add(smugi.mul(OPRAWY)).add(swietliki.mul(widocznosc)).mul(odw(kontakt.mul(.65))).add(vec3(...LAMPA_TECHNIKI).mul(lampyScian));
     const powloka=vec3(0).toVar();
     powloka.assign(barwa);
     If(szyby.greaterThan(.5), () => {
       powloka.assign(biuraTN(p,n,v,F,wypelnienie,biura,dx,dy).add(odbite.mul(1.4)));
     });
+    If(abs(k.a.sub(.26)).lessThan(.012), () => {
+      powloka.assign(sterowniaTN(p,n,v,F,dyfuzja,dx,dy).add(odbite));
+    });
+    If(abs(k.a.sub(.44)).lessThan(.012), () => {
+      powloka.assign(witrynaTN(p,n,v,F,dyfuzja,k.rgb,null,dx,dy).add(odbite));
+    });
     // Kolebki ogrodów mają wspólne tafle bez powtarzanego wzoru biur.
-    If(pasmo(.43,.51,k.a).greaterThan(.5), () => {
+    If(pasmo(.455,.51,k.a).greaterThan(.5), () => {
       const linia=gasnie(.012,.148,abs(zw.z.sub(.17))).mul(.42);
       const szklo=vec3(.025,.081,.099).add(vec3(.44,.67,.72).mul(F.mul(.54).add(linia)));
       const ogrod=vec3(.32,.167,.041).mul(gasnie(-294,-251,p.z));

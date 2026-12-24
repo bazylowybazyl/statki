@@ -38,6 +38,7 @@ def zbuduj(miejsce, baza):
     postaw_szyny(miejsce, baza, przesla)
     postaw_otoczenia(baza, przesla)
     postaw_calosci(miejsce, baza)
+    if ARG.get('obwod', '0') != '0': import obwod_scena; obwod_scena.zbuduj(miejsce, baza, przesla)
     postaw_pojazdy(miejsce, baza)
 
 

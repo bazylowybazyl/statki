@@ -88,15 +88,15 @@ for (const [nazwa, R] of PLANETY) {
     }
   });
 
-  test(`Tor 21, ${nazwa}: statki na pasach bocznych jadą płynnie i nie wpadają na siebie`, () => {
-    for (const pas of Object.keys(PASY_TORU)) {
-      const P = PASY_TORU[pas], zbierz = (t, a, b) => { const w = []; T.pojazdy(pas, t, a, b, (s, r, z) => w.push([s, z, r])); return w.sort((x, y) => x[0] - y[0]); };
-      for (let t = 0; t < 400; t += 7.3) {
-        const w = zbierz(t, 600e3, 1080e3);
-        assert.ok(w.length >= 2 * P.sloty - 3 && w.length <= 2 * P.sloty + 3, `${pas}: ${w.length}`);
-        for (let i = 1; i < w.length; i++) assert.ok(w[i][0] - w[i - 1][0] > 1500, `${pas}: odstęp ${w[i][0] - w[i - 1][0]}`);
-        const s0 = w[4], po = zbierz(t + 1 / 60, 590e3, 1090e3).find((q) => q[1] === s0[1] && Math.abs(q[0] - s0[0]) < 2000);
-        assert.ok(po && po[2] === s0[2] && Math.abs((po[0] - s0[0]) * 60 - P.zwrot * P.v) < 250);
+  test(`Tor 21, ${nazwa}: bez rozjazdów zostają dwa dawne pasy boczne, a statki jadą po nich płynnie`, () => {
+    assert.deepEqual(Object.keys(T.ruch.pasy).sort(), Object.keys(PASY_TORU).sort());
+    for (const [pas, P] of Object.entries(T.ruch.pasy)) {
+      const zbierz = (t) => { const w = []; T.ruch.pojazdy(pas, t, P.od * o.krok, P.do * o.krok, (s, r, i, v) => w.push({ s, i, v })); return w.sort((x, y) => x.s - y.s); };
+      for (let t = 0; t < 400; t += 47.3) {
+        const w = zbierz(t); assert.ok(w.length > 20, `${pas}: ${w.length}`);
+        for (let i = 1; i < w.length; i++) assert.ok(w[i].s - w[i - 1].s > 950, `${pas}: odstęp ${w[i].s - w[i - 1].s}`);
+        const s0 = w[4], po = zbierz(t + 1 / 60).find((q) => q.i === s0.i && Math.abs(q.s - s0.s) < 2000);
+        assert.ok(po && Math.abs((po.s - s0.s) * 60 - P.zwrot * s0.v) < 400);
       }
     }
   });

@@ -35,7 +35,7 @@ const goni = (x, cel, dt, wzrost, spadek) => cel + (x - cel) * Math.exp(-dt / (c
 
 /** Stan efektu. `kadr` bierze kamera (`kadrPedu` w kadrToru.js): `fov` [°] i `cofniecie`, `bok`, `gora` [m]. */
 export function utworzPed() {
-  return { sila: 1, ped: 0, ladunek: 0, pchniecie: 0, hamulec: 0, kopWiek: 1e3, kopy: 0, czas: 0, v: 0,
+  return { sila: 1, ped: 0, ladunek: 0, pchniecie: 0, hamulec: 0, kopWiek: 1e3, kopy: 0, czas: 0, v: 0, s: 0,
     bieg: 0, faza: 0, swiatlo: 0, kadr: { fov: 0, cofniecie: 0, bok: 0, gora: 0, vFov: 0, vCof: 0 }, _k: { droga: 0, v: 0 }, _kopnal: false };
 }
 
@@ -47,7 +47,7 @@ export function utworzPed() {
 export function krokPedu(P, st, trasa, dt, wolna = false) {
   if (!(dt > 0)) return P;
   const jedzie = !!st?.trzyma && st.v > 0, v = jedzie ? st.v : 0, a = jedzie ? st.a || 0 : 0, k = P._k;
-  P.czas += dt; P.v = v;
+  P.czas += dt; P.v = v; if (st?.trzyma) P.s = st.s;      // droga z migawki: po niej kamera poznaje obwód
   P.ped = goni(P.ped, jedzie ? gladko((v - T0.od) / (T0.pelny - T0.od)) : 0, dt, .12, .25);
   let lad = 0;
   if (jedzie && !st.hamuje) {

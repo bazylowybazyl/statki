@@ -235,7 +235,7 @@ Ten sam przepis co w grze (`src/3d/szklo/szkloTSL.js`, reguła `.claude/rules/sz
 
 ### Kody zajęte
 
-Kody 0,28 i 0,70 są zajęte przez logikę ringu, więc nie używaj `w.alert`. Części świecące naprawdę oświetlają otoczenie. Rytm świateł na torze: rzadziej niż co 1892 m albo linia ciągła.
+Kody 0,28 i 0,70 są zajęte przez logikę ringu, więc nie używaj `w.alert`. Kody 0,26 (pas sterowni), 0,41 (ściana techniczna) i 0,44 (witryna) mają budowle ringu (`r01-technika.py`), materiał toru ich nie zna. Części świecące naprawdę oświetlają otoczenie. Rytm świateł na torze: rzadziej niż co 1892 m albo linia ciągła.
 
 ## Kontrola
 

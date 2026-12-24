@@ -64,15 +64,15 @@ def odp21_kadlub(lod):
     # pod łącznikami dźwigarów i ponad ścianami stanowisk kontroli.
     block(6760, 125, -842, 7480, 142, 737, graphite)
     if lod:
-        block(6760, 211, -124, 7480, 340, 798, glazing)
+        block(6760, 211, -124, 7480, 340, 798, technika)
         block(6760, 201, 667, 7480, 390, 40, champagne)
     else:
         odp21_warstwy(6760, [
             (-165, 7480, 32, 354, None), (-100, 7480, 11, 385, titan),
-            (-53, 7480, 11, 385, champagne), (186, 7480, 11, 385, glazing),
+            (-53, 7480, 11, 385, champagne), (186, 7480, 11, 385, technika),
             (205, 7480, 5, 414, brass), (247, 7480, 5, 414, porcelain),
             (253, 7480, 5, 414, soft), (271, 7480, 25, 394, steel),
-            (604, 7480, 25, 394, glazing), (633, 7480, 8, 427, champagne),
+            (604, 7480, 25, 394, technika), (633, 7480, 8, 427, champagne),
             (642, 7480, 8, 427, soft), (695, 7480, 8, 427, porcelain),
             (707, 7480, 19, 402, brass)], 8, titan)
         for z, m in ((-751, steel), (-682, patina), (-613, brass), (-545, titan)):
@@ -93,7 +93,7 @@ def odp21_kadlub(lod):
         odp21_warstwy(u, [
             (-828, 253, 56, 467, None), (-207, 249, 56, 467, titan),
             (-138, 279, 29, 485, brass), (636, 279, 29, 485, graphite),
-            (693, 255, 36, 475, champagne), (852, 255, 36, 475, glazing),
+            (693, 255, 36, 475, champagne), (852, 255, 36, 475, technika),
             (881, 276, 17, 494, porcelain)], 8, steel)
         block(u, 485, -44, 58, 24, 605, patina)
         odp21_lico(u, 497.6, -21, 21, 545, soft)
@@ -103,8 +103,8 @@ def odp21_kadlub(lod):
         else:
             odp21_warstwy(u, [
                 (-842, 236, 51, 770, None), (-606, 236, 51, 770, titan),
-                (-535, 236, 51, 787, champagne), (629, 236, 51, 787, glazing),
-                (686, 249, 35, 800, porcelain), (889, 249, 35, 800, glazing),
+                (-535, 236, 51, 787, champagne), (629, 236, 51, 787, technika),
+                (686, 249, 35, 800, porcelain), (889, 249, 35, 800, technika),
                 (978, 234, 95, 740, champagne)], 8, steel)
             block(u, 785, -496, 68, 32, 1070, patina)
             odp21_lico(u, 802, -439, 20, 943, soft)
@@ -131,7 +131,7 @@ def odp21_luk(u):
         odp21_pas(a, b, m)
         a = b
     odp21_lico(u, 199, -606, 676, 432, void)
-    odp21_lico(u, 202, -421, 599, 169, glazing)
+    odp21_lico(u, 202, -421, 599, 169, wnetrze)
     odp21_lico(u, 204, -445, 604, 14, strip)
     for i in (-2, -1, 0, 1, 2):
         odp21_lico(u+i*112, 204, -412, 10, 161, patina)
@@ -180,7 +180,7 @@ def odp21_nabrzeze(c, wloty, lod):
         block(u, 445, -612, w, 516, 464, titan)
         if lod:
             continue
-        odp21_lico(u, 704, -512, w-78, 198, glazing)
+        odp21_lico(u, 704, -512, w-78, 198, technika)
         odp21_lico(u, 704.7, -535, w-64, 18, brass)
         for s in (-1, 1):
             block(u+s*(w/2-51), 696, -612, 43, 61, 442, patina)
@@ -217,10 +217,8 @@ def odp21_zielen(u, v, z, n, krok):
         y = v+((i*7)%13)-6
         h = 26+((i*11)%23)
         r = min(krok*.5, 15+((i*17)%10))
-        p = [(x+r*cos(a), y+r*sin(a), z+13) for a in (i, i+1.57, i+pi, i+4.71)]
-        p += [(x+3, y-2, z+h+16), (x, y, z+3)]
-        emit(p, [(j, (j+1)%4, 4) for j in range(4)] +
-             [(j, 5, (j+1)%4) for j in range(4)], foliage if i%3 else lawn)
+        if i%7 != 5:
+            tek_krzew(x+4*sin(i*3.7), y, z+8, r, h, foliage if i%3 else lawn, i)
 
 
 def odp21_oranzeria(u, v, z):
@@ -264,19 +262,19 @@ def odp21_galeria(c, przesuniecie, h, lod):
     b = h*.62
     if lod:
         odp21_warstwy(c, [
-            (-128, 1912, 34, 785, None), (a, 1912, 34, 785, glazing),
-            (a, 1778, 41, 643, foliage), (b, 1778, 41, 643, glazing),
-            (b, 1588, 58, 526, foliage), (h, 1588, 58, 526, glazing)],
+            (-128, 1912, 34, 785, None), (a-46, 1912, 34, 785, technika), (a, 1912, 34, 785, sterownia),
+            (a, 1778, 41, 643, foliage), (b, 1778, 41, 643, technika),
+            (b, 1588, 58, 526, foliage), (h, 1588, 58, 526, technika)],
             8, champagne)
         return
     odp21_warstwy(c, [
         (-135, 1928, 21, 786, None), (-86, 1928, 21, 786, porcelain),
-        (-74, 1900, 29, 753, soft), (a-73, 1900, 29, 753, glazing),
+        (-74, 1900, 29, 753, soft), (a-119, 1900, 29, 753, technika), (a-73, 1900, 29, 753, sterownia),
         (a-52, 1920, 18, 814, champagne), (a-43, 1920, 18, 814, strip),
         (a, 1920, 18, 814, porcelain), (a, 1756, 44, 649, lawn),
-        (b-62, 1756, 44, 649, glazing), (b-39, 1778, 25, 693, brass),
+        (b-62, 1756, 44, 649, technika), (b-39, 1778, 25, 693, brass),
         (b-30, 1778, 25, 693, soft), (b, 1778, 25, 693, porcelain),
-        (b, 1578, 65, 532, foliage), (h-114, 1578, 65, 532, glazing),
+        (b, 1578, 65, 532, foliage), (h-114, 1578, 65, 532, technika),
         (h-91, 1612, 41, 580, champagne), (h-80, 1612, 41, 580, soft),
         (h-32, 1612, 41, 580, porcelain), (h, 1575, 63, 559, brass)],
         12, titan)
@@ -286,6 +284,16 @@ def odp21_galeria(c, przesuniecie, h, lod):
         block(x, 649, a, 17, 26, b-a-53, patina)
         odp21_lico(x, 663, a+12, 6, b-a-88, soft)
     s = 1 if przesuniecie >= 0 else -1
+    # Ściana nad galerią: po jednej stronie hali czerpnie w złotych ramach, po drugiej rozdzielnie i bramy magazynów.
+    w = b-a-150
+    for k in (-1.5,-.5,.5,1.5):
+        x = c+k*285
+        if (k > 0) == (s > 0):
+            tek_zaluzja(x, 650, a+44, 176, w, 1, 7)
+        elif abs(k) < 1:
+            tek_brama(x, 650, a+4, 130, w*.86, 1, False, False, 20, 1)
+        else:
+            tek_szafa(x, 650, a+40, 170, w, 1, 4)
     odp21_oranzeria(c-s*239, 731, a)
     odp21_zielen(c+s*381, 752, a, 10, 43)
     odp21_zielen(c, 627, b, 19, 62)
@@ -320,18 +328,18 @@ def odp21_kontrola(u, h, z, glowna, lod):
     koniec = z+(231 if glowna else 157)
     if lod:
         odp21_warstwy(u, [
-            (h-25, w*.76, 80, 557, None), (a, w*.59, 117, 525, glazing),
-            (a+83, w, 51, 708, porcelain), (z-82, w, 51, 708, glazing),
+            (h-25, w*.76, 80, 557, None), (a, w*.59, 117, 525, technika),
+            (a+83, w, 51, 708, porcelain), (z-82, w, 51, 708, sterownia),
             (z-31, w, 51, 708, champagne), (z, w*.8, 101, 651, titan)],
             8, steel)
         block(u, 363, z, 54, 53, koniec-z, champagne)
         return
     odp21_warstwy(u, [
         (h-26, w*.82, 77, 544, None), (h+42, w*.82, 77, 544, porcelain),
-        (h+55, w*.74, 88, 518, brass), (a, w*.58, 123, 481, glazing),
+        (h+55, w*.74, 88, 518, brass), (a, w*.58, 123, 481, technika),
         (a+14, w*.59, 119, 484, soft), (a+81, w*.91, 52, 680, champagne),
         (a+101, w*.91, 52, 680, patina), (a+112, w*.91, 52, 680, strip),
-        (a+135, w*.87, 67, 672, porcelain), (z-103, w*.97, 44, 724, glazing),
+        (a+135, w*.87, 67, 672, porcelain), (z-103, w*.97, 44, 724, sterownia),
         (z-87, w, 32, 747, brass), (z-78, w, 32, 747, soft),
         (z-42, w, 32, 747, porcelain), (z, w*.74, 95, 616, champagne)],
         12, steel)

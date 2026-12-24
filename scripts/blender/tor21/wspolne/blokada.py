@@ -6,7 +6,19 @@ import time
 from pathlib import Path
 
 REPO = next(p for p in Path(__file__).resolve().parents if (p / '.git').exists())
-PLIK = REPO / '.tmp/blender/tor21/gpu.lock'
+
+
+def wspolne_repo(repo=REPO):
+    """Główny folder repozytorium. W worktree `.git` to plik ze wskazaniem katalogu, a w nim `commondir` prowadzi do wspólnego `.git`:
+    bez tego każde drzewo miałoby własną kolejkę i dwie sceny weszłyby do pamięci naraz."""
+    g = repo / '.git'
+    if g.is_dir(): return repo
+    k = Path(g.read_text(encoding='utf-8').split(':', 1)[1].strip()); k = k if k.is_absolute() else (repo / k).resolve()
+    c = k / 'commondir'
+    return (k / c.read_text(encoding='utf-8').strip()).resolve().parent if c.exists() else repo
+
+
+PLIK = wspolne_repo() / '.tmp/blender/tor21/gpu.lock'
 
 
 def zyje(pid, od=None):
@@ -109,6 +121,25 @@ class MiejsceBudowy:
 
     def __exit__(self, *_):
         if self.f: self.f.close()
+
+
+class LekkaPraca(MiejsceBudowy):
+    """Eksport siatek bez sceny (ok. 1–2 GB, kilka minut, bez karty): osobne miejsce, jedna taka praca naraz. Nie czeka za scenami z miastem, ale
+    też pyta o pamięć, więc nie wejdzie, gdy gra testowa i scena zajęły prawie wszystko."""
+    def __enter__(self):
+        if os.name != 'nt': return self
+        import msvcrt
+        PLIK.parent.mkdir(parents=True, exist_ok=True); t0 = time.time()
+        while True:
+            f = open(PLIK.with_name('lekka-praca.lock'), 'a+b')
+            try: f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1); self.f = f; break
+            except OSError: f.close(); time.sleep(.5)
+            if time.time() - t0 > self.limit: raise TimeoutError('Brak miejsca na lekką pracę')
+        while time.time() - t0 < self.limit:
+            a, b = wolna_pamiec()
+            if a >= 2.5 and b >= 5.5: return self
+            time.sleep(3)
+        raise TimeoutError('Brak pamięci na lekką pracę')
 
 
 class Blokada:

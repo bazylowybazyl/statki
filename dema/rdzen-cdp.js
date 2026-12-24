@@ -11,7 +11,7 @@ import { argPortuChrome, czekajNaKarteChrome } from './port-chrome.js';
 
 export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-// KOLEJKA CHROME NA CAŁY KOMPUTER (dema/kolejka-chrome.js): najwyżej 2 procesy narzędzi z Chrome naraz (HULLFALL_CHROME_MAX).
+// KOLEJKA CHROME NA CAŁY KOMPUTER (dema/kolejka-chrome.js): jeden proces narzędzi z Chrome naraz (HULLFALL_CHROME_MAX).
 // Miejsce bierze `czekajNaMiejsceChrome(profil)` przed spawn, oddaje `closeChrome` (albo wyjście procesu). Chrome-sieroty
 // martwego wpisu (node ubity twardo, Chrome został) — ubijane i ich profil precz.
 const _kolejka = new KolejkaChrome({

@@ -18,8 +18,11 @@ Decyzja użytkownika (2026-12-22): szyny i platformy ze „Struny” na całej d
 | `zejscie.py` (wyrzutnia i zejście z miasta A, z własnymi szynami) | 158–191 | `zejscie_plan.py`, `zejscie_estakada.py`, `zejscie_miasto.py`, `zejscie_wyrzutnia.py` | `wyjazd`, `zejscie` |
 | `czolo_brama.py` (czoło miasta B, odmiana „Brama”) | krawędź miasta, ok. 857 | `czolo_brama_*.py`, wymiary w `czolo_brama_wymiary.py` | z `czolo=brama`: `czolo`, `czolo_blisko`, `wlot`, `czolo_orbita` |
 | `czolo_klif.py` (czoło miasta B, odmiana „Klif”) | krawędź miasta, ok. 857 | `czolo_klif_*.py`, wymiary w `czolo_klif_wymiary.py` | z `czolo=klif`: `czolo`, `czolo_blisko`, `wlot`, `czolo_orbita` |
+| `powrot.py` (nowe pasy od planety: szyny i to, co je niesie) | 160–857 | `powrot_narz.py`, `powrot_akwedukt.py`, `powrot_fabryka.py`, `powrot_grzbiet.py`, `powrot_kotwica.py`, `powrot_portal.py` | `przekroj`, `rozjazd` z `obwod=1` |
+| `wiraz.py` (wygina przęsła wzdłuż drogi), `wiraz_bryly.py` (konstrukcja łuku, słup zjazdu, bramownice) | obwód od przęsła 800 | droga: `obwod.py`, lustro `src/game/tor21/obwod21.js` | `wiraz u=<km>` z `obwod=1` |
+| `lacznice_bryly.py` (dworce i dźwigar małych rozjazdów) | 217, 452, 575 ± 23 | droga: `lacznice.py`, lustro `src/game/tor21/lacznice21.js` | widoki toru z `obwod=1` |
 
-Trzy ostatnie wiersze to nie otoczenia: `koncepcja.py` woła ich `zbuduj(baza)` raz na miejsce (`koniec_a`, `czolo_b`), a nie raz na przęsło.
+Wiersze `zejscie.py`, `czolo_brama.py` i `czolo_klif.py` to nie otoczenia: `koncepcja.py` woła ich `zbuduj(baza)` raz na miejsce (`koniec_a`, `czolo_b`), a nie raz na przęsło.
 
 Jeden wykonawca bierze cały wiersz (albo kilka) i pisze tylko w plikach tego wiersza. Kotwice najlepiej dać komuś, kto widzi już oba sąsiednie otoczenia.
 

@@ -139,14 +139,15 @@ def kladka():
 
 
 def belweder(x, rng):
-    """Kopuła widokowa od planety: taras pod szkłem na ramieniu, które wychodzi spod klingi wewnętrznej. Leży poniżej osi pasa, więc nie zasłania globu."""
-    y, z, r = -2004.0, -292.0, 100.0
+    """Kopuła widokowa od planety: taras pod szkłem na ramieniu, które wychodzi spod klingi wewnętrznej. Leży poniżej osi pasa, więc nie zasłania globu.
+    Wisi pod nowym małym pasem od planety (Y −2200, spód szyny ok. −360), dlatego ramię schodzi stromo."""
+    y, z, r = -2004.0, -560.0, 100.0
     obrotowa(x, y, [(z - 118, 0, tytan), (z - 114, 14, tytan), (z - 84, 34, tytan), (z - 40, 78, perla), (z - 26, 92, porcelana), (z - 12, r + 7, porcelana), (z, r + 8, porcelana), (z + 2, r + 5, lupek), (z + 2, 0, None)], 32)
     obrotowa(x, y, [(z - 24.4, 95, cieple), (z - 19, 100.5, None)], 32); obrotowa(x, y, [(z - 66, 51, szyby), (z - 52, 67, None)], 32)
     a = np.arange(13) * 2 * pi / 13; drzewa(x + 78 * np.cos(a), y + 78 * np.sin(a), z + 1, rng.uniform(12, 17, 13), rng.uniform(18, 32, 13), rng, 'gesta', None, .08, 'palmiarnia'); a = np.arange(7) * 2 * pi / 7; drzewa(x + 45 * np.cos(a), y + 45 * np.sin(a), z + 1, 14, rng.uniform(28, 42, 7), rng, 'gesta', mix='palma')
     walec(x, y, z + 1, z + 5, 30, satyna, 20); walec(x, y, z + 5, z + 22.5, 17, szyby, 14); walec(x, y, z + 22.5, z + 26, 21, porcelana, 16)
     kopula_szklana(x, y, z + 2, r, 76, 15, 5, 4); walec(x, y, z + 76, z + 84, 9, porcelana, 12, 5)
-    C = R.krzywa([(-1540, -350), (-1640, -424), (-1780, -432), (-1920, -404), (-2010, -392)], 14); P = np.concatenate([np.full((15, 1), x), C], 1); T, U, N = R.osie(P); t = np.linspace(0, 1, 15); gr = R.wart((0, .3, 1), (22, 40, 34), t); sz = R.wart((0, .25, 1), (74, 40, 34), t)
+    C = R.krzywa([(-1540, -350), (-1640, -500), (-1780, -640), (-1920, -672), (-2010, -660)], 14); P = np.concatenate([np.full((15, 1), x), C], 1); T, U, N = R.osie(P); t = np.linspace(0, 1, 15); gr = R.wart((0, .3, 1), (22, 40, 34), t); sz = R.wart((0, .25, 1), (74, 40, 34), t)
     u, v = np.array((-.5, -.5, -.3, .3, .5, .5, .3, -.3)), np.array((-.3, .3, .5, .5, .3, -.3, -.5, -.5)); R.loft(P, U, N, lambda i: np.stack([u * sz[i], v * gr[i]], 1), lambda i, j: K(popiel, .9) if j in (0, 4) else K(perla), kat=24)
 
 

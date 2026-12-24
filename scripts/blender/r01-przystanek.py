@@ -4,6 +4,9 @@ zadaszenia należą do linii kolejowej i zachowują jej krzywiznę.
 """
 
 
+witryna_przystanku = witryna_tn('przystanek', 6.2, 8.5, -26.84)
+
+
 def pt21_pas(a, b, m):
     n = len(a)
     emit(a+b, [(i,i+1,i+1+n,i+n) for i in range(n-1)], m)
@@ -45,7 +48,7 @@ def pt21_peron(s, blisko):
         for k in (-1,1):
             x = 27.1*k
             if k==s:
-                block(x,s*11.83,2.1,9.3,4.18,4.63,glazing,1.58)
+                block(x,s*11.83,2.1,9.3,4.18,4.63,witryna_przystanku,1.58)
                 block(x,s*11.69,6.73,10.5,5.27,.85,porcelain,1.85)
                 block(x,s*11.74,7.58,7.76,3.38,.69,brass,1.21)
                 block(x,s*13.96,5.76,6.2,.23,.47,strip)
@@ -117,7 +120,7 @@ def pt21_kolebka(a, b, r, h, z, blisko, poprzeczna=False):
                      [(u+s*d,*luk(t,-.69)) for t in i][::s],champagne)
         if portal and poprzeczna:
             emit([(u,*luk(i)) for i in range(n+1)],
-                 [tuple(range(n+1))[::s]],glazing)
+                 [tuple(range(n+1))[::s]],witryna_przystanku)
     if blisko and not poprzeczna:
         for i in (2,6,10):
             v,t = luk(i,.1)
@@ -165,7 +168,7 @@ def pt21_zegar(s):
 def pt21_galeria(blisko):
     # Prostopadła galeria przesiadkowa z szybami wind tuż obok osi przejazdu.
     for s in (-1,1):
-        block(0,11.02*s,2.1,15.77,7.46,11.9,glazing,2.5 if blisko else 0)
+        block(0,11.02*s,2.1,15.77,7.46,11.9,witryna_przystanku,2.5 if blisko else 0)
         if blisko:
             for k in (-1,1):
                 block(6.7*k,12.5*s,2.1,2.41,4.9,12.1,champagne,.61)
@@ -180,12 +183,12 @@ def pt21_galeria(blisko):
                  [tuple(range(8))[::-s]],soft)
     if blisko:
         block(0,0,14,20,30,1.6,champagne,.81)
-        block(0,0,15.6,18.79,29.52,5.41,glazing,.71)
+        block(0,0,15.6,18.79,29.52,5.41,witryna_przystanku,.71)
         block(0,0,21,20,30,1,porcelain,.86)
         for k in (-1,1):
             block(k*10.01,0,14.42,.19,27.34,.53,strip)
     else:
-        block(0,0,14.97,20,30,7.03,glazing)
+        block(0,0,14.97,20,30,7.03,witryna_przystanku)
         block(0,0,14,20,30,.97,champagne)
     pt21_kolebka(-14.37,14.37,9.23,10.3 if blisko else 11,22,blisko,True)
     section('TN  /  Kładka i zegary','galeria','galeria')
@@ -251,14 +254,14 @@ def pt21_hol(blisko):
     plan = [(dol,18.3,9.46,None)]
     if blisko:
         plan += [(dol+.98,18.3,9.46,champagne),(dol+1.23,18.18,9.24,soft),
-                 (-26.84,18.18,9.24,glazing),(-26.37,19.37,9.92,brass),
+                 (-26.84,18.18,9.24,witryna_przystanku),(-26.37,19.37,9.92,brass),
                  (-25.82,19.37,9.92,strip),(-24.85,19.63,10.2,porcelain),
-                 (-24.29,17.41,9.03,champagne),(-18.34,17.41,9.03,glazing),
+                 (-24.29,17.41,9.03,champagne),(-18.34,17.41,9.03,witryna_przystanku),
                  (-17.68,17.99,9.24,brass),(-17.17,17.99,9.24,porcelain),
-                 (-16.86,15.69,8.57,champagne),(-11.67,15.69,8.57,glazing),
+                 (-16.86,15.69,8.57,champagne),(-11.67,15.69,8.57,witryna_przystanku),
                  (-11.26,16.28,8.69,soft),(-10.22,16.28,8.69,porcelain),
                  (-9.8,11.3,6.83,brass)]
-    plan.append((-6,11.3,6.83,titan if blisko else glazing))
+    plan.append((-6,11.3,6.83,titan if blisko else witryna_przystanku))
     a = None
     for z,rx,ry,m in plan:
         p = [(rx*cos(i*2*pi/n),ry*sin(i*2*pi/n),z) for i in range(n)]
@@ -271,7 +274,7 @@ def pt21_hol(blisko):
             # Szyby pozostają po bokach także w niskiej szczegółowości.
             emit([(s*x,s*y,z) for z in (dol,-1.15) for x,y in
                   ((-6.7,7.6),(6.7,7.6),(6.7,13.9),(-6.7,13.9))],
-                 [(1,2,6,5),(2,3,7,6),(3,0,4,7),(4,5,6,7)],glazing)
+                 [(1,2,6,5),(2,3,7,6),(3,0,4,7),(4,5,6,7)],witryna_przystanku)
             pt21_wstega(0,14.01,-26.91,13.32,1.8,soft,s)
         return
     for k in (-1,1):
@@ -289,7 +292,7 @@ def pt21_wejscie(s):
     block(0,s*9.34,dol,7.98,1.02,6.46,graphite,.35)
     for k in (-1,1):
         pt21_wstega(k*1.72,9.91,dol,3.04,4.23,soft,s)
-        pt21_wstega(k*1.72,9.96,dol,2.76,3.74,glazing,s)
+        pt21_wstega(k*1.72,9.96,dol,2.76,3.74,witryna_przystanku,s)
         pt21_wstega(k*.58,10,dol+.82,.15,1.82,strip,s)
     for x in (-3.54,0,3.54):
         block(x,s*10.09,dol,.35,.68,5.51,brass)
@@ -324,7 +327,7 @@ def pt21_pion(s, k):
     # Winda dochodzi do spodu płyty dokładnie pod szybem z galerii poprzecznej.
     x = k*5.57
     dol = pt21_grunt
-    block(x,s*10.59,dol,4.44,6.96,-1.15-dol,glazing,.74)
+    block(x,s*10.59,dol,4.44,6.96,-1.15-dol,witryna_przystanku,.74)
     for i in (-1,1):
         block(x+i*1.79,s*12.55,dol,.77,3.33,-1.15-dol,champagne,.22)
         pt21_wstega(x+i*1.79,14.29,-26.15,.18,23.1,soft,s)

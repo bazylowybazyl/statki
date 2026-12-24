@@ -10,7 +10,6 @@ import { RUCH_TORU, utworzTrase21 } from '../src/game/tor21/trasa21.js';
 import { MODELE_SZKIELETU, plikiModelu } from '../src/okrety-szkielet/modele.js';
 import { BLOKADA_TORU, daneToru } from '../src/okrety-szkielet/naped/tor.js';
 import { rozkazZasilania } from '../src/okrety-szkielet/naped/zasilanie.js';
-import { WYNIK_Z } from '../src/okrety-szkielet/mysliwce/mysliwce.js';
 import { shipPowerOn } from '../src/game/shipPower.js';
 
 const DEG = Math.PI / 180, dl = Math.hypot;
@@ -124,18 +123,18 @@ for (const hz of [60, 120]) for (const planeta of Object.keys(PLANETY)) {
     assert.ok(Math.abs(z0[2]) < 1 && S.R[6] >= 0 && S.R[6] < 1.4 * DEG && Math.abs(k - Math.atan2(Math.sin(S.wy.kurs), Math.cos(S.wy.kurs))) < 1e-4);
     assert.ok(Math.abs(w.x * Math.cos(k) + w.y * Math.sin(k) - RUCH_TORU.koniec) < 1 && Math.abs(w.y * Math.cos(k) - w.x * Math.sin(k)) < .05 && Math.abs(w.z) < 3, `pion ${w.z}`);
     assert.equal(tor.uchwyt, 0); assert.equal(tor.stan, 'puszcza');
-    // zwykły lot: bez skoku prędkości i kursu, prosto kanałem; platforma schodzi pod dno i znika
-    let zjazd = 0, dziob = 1, ster = Math.abs(sc.sterDysz.pion);
+    // zwykły lot: bez skoku prędkości i kursu, prosto kanałem
+    let dziob = 1, ster = Math.abs(sc.sterDysz.pion);
     for (let i = 0; i < 6 * hz; i++) {
       const va = dl(S.b.vel.x, S.b.vel.y, S.b.vel.z), Ra = S.R.slice();
-      S.krok(); zjazd = Math.max(zjazd, tor.zjazd);
+      S.krok();
       dziob = Math.abs(S.R[6]); ster = Math.max(ster, Math.abs(sc.sterDysz.pochyl), Math.abs(sc.sterDysz.pion));
       assert.ok(i < 2 * hz || dziob < .1 * DEG, `dysze wyrównują dziób w dwie sekundy: ${dziob / DEG}°`);
       assert.ok(Math.abs(dl(S.b.vel.x, S.b.vel.y, S.b.vel.z) - va) < 40 * dt && obrotOd(Ra, S.R) < .1 * DEG * dt * 60, `szarpnięcie po ${i} krokach`);
     }
     // dysze obracają okręt wokół środka masy, więc początek modelu osiada o kilka metrów
     assert.ok(Math.abs(S.zero()[2]) < 4 && Math.abs(S.g.kurs() - k) < 1e-3, `wysokość ${S.zero()[2]}`);
-    assert.ok(zjazd > 2500); assert.equal(tor.stan, null);
+    assert.equal(tor.stan, null); assert.ok(tor.pusta?.s > T.sKorony + 500, 'pusta platforma jedzie dalej');
     assert.ok(ster < .5, `dysze prostują dziób łagodnie: ${ster}`);
     // stery wracają do gracza
     const om = S.g.kurs(); sc.wejscie.lewo = true; S.krok(hz);
@@ -143,19 +142,17 @@ for (const hz of [60, 120]) for (const planeta of Object.keys(PLANETY)) {
   });
 }
 
-test('na platformie: stery lotu i napęd podróżny nie działają, broń, tarcza, tryb TARCZE i zasilanie działają', () => {
+test('na platformie: okręt jest wyłączony, więc stery, broń, tarcza i napęd podróżny nie działają, a wracają po puszczeniu', () => {
   const S = naTorze(), { sc, tor } = S, w = sc.wejscie;
   S.rozkaz('jedz');
   for (const k of ['naprzod', 'lewo', 'gora', 'dziobGora', 'beczkaL', 'dopalacz']) w[k] = true;
   for (let q = 1; q < 6; q++) sc.walka.ogien(S.g.id, q, true);
-  for (let i = 0; i < 360; i++) { const z = S.zero(); sc.walka.celuj(S.g.id, { punkt: [z[0] - 3000, z[1] - 1500, z[2] + 200] }); S.krok(); }
-  assert.ok(S.g.strzalyLicz > 10, `wieże strzelają: ${S.g.strzalyLicz}`);
+  const ostrzal = (n) => { const s = S.g.strzalyLicz; for (let i = 0; i < n; i++) { const z = S.zero(); sc.walka.celuj(S.g.id, { punkt: [z[0] - 3000, z[1] - 1500, z[2] + 200] }); S.krok(); } return S.g.strzalyLicz - s; };
+  assert.equal(ostrzal(360), 0, 'wieże milczą');
   assert.ok(S.blad() < 1e-3 && tor.v > 30000 && tor.v < 60000, 'odrzut i stery nie ruszają okrętu z osi');
   assert.deepEqual([sc.sterDysz.pion, sc.sterDysz.bok, sc.sterDysz.obrot, sc.sterDysz.pochyl], [0, 0, 0, 0]);
   for (const k in w) w[k] = false;
-  assert.ok(S.g.tarcza.wl && S.g.tarcza.val > 0);
-  sc.ustawPostaweTarcz(true); S.krok(5);
-  assert.ok(S.g.tarcza.pokaz && S.g.tarcza.postawa, 'tryb TARCZE działa także w biegu');
+  assert.ok(!shipPowerOn(S.g) && !S.g.tarcza.wl, 'pole zgaszone razem z okrętem');
   assert.ok(R60.zbierzKrok(sc, 0).sterDysz.obroty === 0, 'silniki okrętu nie pracują');
 
   // napęd: odmowa z komunikatem, także gdyby automat dostał rozkaz z pominięciem workera; po puszczeniu nic samo nie rusza
@@ -163,23 +160,42 @@ test('na platformie: stery lotu i napęd podróżny nie działają, broń, tarcz
   for (const co of ['lec', 'warp', 'hiper']) {
     assert.equal(R60.blokadaToru(sc, co), BLOKADA_TORU);
     sc.naped.rozkaz(co); S.krok(2);
-    assert.equal(sc.naped.migawka().komunikat, BLOKADA_TORU);
+    assert.match(sc.naped.migawka().komunikat, /platforma toru|bez zasilania/);
     assert.ok(!sc.naped.zajety() && !sc.naped.podroz && !sc.naped._startPodrozy && !sc.naped._zadanie);
   }
   assert.equal(R60.blokadaToru(sc, 'cel'), '');
   assert.match(sc.powrotDoPlaszczyzny().powod, /platform/);
-  assert.equal(sc.mysliwce.rozkaz('z'), WYNIK_Z.SKOK, 'eskadry nie startują przy 30 km/s');
+  assert.ok(sc.mysliwce.rozkaz('z') < 0, 'eskadry nie startują z wyłączonego okrętu');
   S.krok(330); assert.equal(sc.naped.migawka().komunikat, '', 'komunikat gaśnie jak w locie');
 
-  // bez zasilania platforma jedzie dalej tak samo
+  // rozruch zlecony z pominięciem workera niczego na torze nie zmienia, zwykły rozkaz worker odrzuca
   const v = tor.v;
+  assert.match(R60.blokadaZasilania(sc), /platformy/); assert.equal(R60.blokadaZasilania(sc, 999), '');
+  assert.ok(rozkazZasilania(sc, 'okret', true)); S.krok(400); assert.ok(shipPowerOn(S.g) && tor.v >= v && S.blad() < 1e-3);
   assert.ok(rozkazZasilania(sc, 'okret', false)); S.krok(180);
-  assert.ok(!shipPowerOn(S.g) && tor.v >= v && S.blad() < 1e-3);
-  assert.ok(rozkazZasilania(sc, 'okret', true)); S.krok(400); assert.ok(shipPowerOn(S.g));
   S.doKonca();
+  assert.ok(shipPowerOn(S.g)); S.krok(60); assert.ok(S.g.tarcza.wl); for (let q = 1; q < 6; q++) sc.walka.ogien(S.g.id, q, true); assert.ok(ostrzal(360) > 10, 'wieże znowu strzelają');
   assert.equal(R60.blokadaToru(sc, 'warp'), '');
   sc.naped.rozkaz('warp'); S.krok(2);
   assert.ok(sc.naped.zajety(), 'po puszczeniu warp rusza');
+});
+
+test('pusta platforma: zostaje na szynie, hamuje, zjeżdża otworem pod kanał bez skoku i znika dopiero pod miastem; F9 ją zabiera', () => {
+  for (const nazwa of ['Ziemia', 'Planeta 21']) {
+    const S = naTorze(R60, nazwa, { okret: 'custos' }), { tor, T } = S, w = {}, p = {};
+    tor.s = T.sKorony - 2600; T.poza(tor.s, 0, 0, tor.cel); for (const q of ['x', 'y', 'z']) tor.cel[q] += S.d[q]; { const c = tor.cel, k = Math.cos(c.kurs), n = Math.sin(c.kurs), p = Math.cos(c.kat), u = Math.sin(c.kat); S.g.ustawPoze(c.x, c.y, c.z, c.kurs, 0, 0, 0, [k * p, -n, -k * u, n * p, k, -n * u, u, 0, p]); }
+    S.rozkaz('jedz'); while (tor.trzyma) S.krok();
+    T.os(tor.pusta.s, w); T.osPustej(tor.pusta.s, p); assert.ok(Math.abs(p.kat - w.kat) < .02 * DEG && Math.abs(p.z) < .1, 'przy puszczeniu to samo pochylenie i wysokość');
+    let s0 = tor.pusta.s, v0 = tor.pusta.v, z0 = p.z, kat0 = p.kat, n = 0, najwolniej = 1e9, tempo = 0, ost = null;
+    while (tor.pusta && n < 90 * 60) {
+      S.krok(); n++; const q = tor.pusta; if (!q) break; ost = { ...q }; T.osPustej(q.s, p);
+      assert.ok(Math.abs(q.v - v0) < 170 / 60 && Math.abs(q.s - s0 - (q.v + v0) / 120) < 1e-6, 'bez skoku'); assert.ok(p.z <= z0 + 1e-6, 'tylko w dół'); tempo = Math.max(tempo, Math.abs(p.kat - kat0) * 60);
+      najwolniej = Math.min(najwolniej, q.v); s0 = q.s; v0 = q.v; z0 = p.z; kat0 = p.kat;
+    }
+    assert.ok(najwolniej > 200 && najwolniej < 260 && tempo < 7 * DEG, `najwolniej ${najwolniej}, ${tempo / DEG}°/s`);
+    assert.ok(ost.uchwyt === 1 && ost.s > T.sPustych + 6000 && p.z === -3600 && n / 60 > 25 && n / 60 < 60, `${n / 60} s`);
+    tor.pusta = { s: T.sKorony + 900, v: 300, czas: 2, uchwyt: 0 }; S.rozkaz('start'); assert.equal(tor.pusta, null);
+  }
 });
 
 test('mały okręt pod osią toru: cały przejazd na swojej wysokości, po puszczeniu sam wraca na płaszczyznę gry, R / F go zatrzymuje', () => {
@@ -230,8 +246,8 @@ test('przerwij: hamuje i trzyma w przerwie, jedz rusza dalej; w kanale miasta pu
 
   // wyrzutnia: przęsło 160 to jeszcze kanał miasta A
   const A = naTorze(R60, 'Planeta 21', { start: 160 });
-  assert.ok(A.rozkaz('przerwij').ok); A.krok(90);
-  assert.ok(!A.tor.trzyma && dl(A.b.vel.x, A.b.vel.y, A.b.vel.z) < 1e-5);
+  assert.ok(A.rozkaz('przerwij').ok); A.krok(90); assert.ok(A.tor.trzyma && A.tor.uchwyt === 1, 'najpierw rozruch'); A.krok(330);
+  assert.ok(!A.tor.trzyma && shipPowerOn(A.g) && dl(A.b.vel.x, A.b.vel.y, A.b.vel.z) < 1e-5);
   A.sc.wejscie.naprzod = true; A.krok(120); assert.ok(dl(A.b.vel.x, A.b.vel.y) > 20, 'okręt leci na własnych silnikach');
 });
 
@@ -330,7 +346,7 @@ test('worker i lustro: rozkazy toru, `torStan` strony, napęd odmawia; bez trasy
     assert.ok(rozkaz('tor', 'start').ok);
     assert.deepEqual([lu.torStan.stan, lu.torStan.uchwyt, lu.torStan.s], ['czeka', 0, T.sStart], 'w wyrzutni uchwyty są otwarte');
     assert.ok(rozkaz('tor', 'jedz').ok); kroki(30);
-    assert.ok(lu.torStan.v === 0 && lu.torStan.uchwyt > .4 && lu.torStan.uchwyt < .5, 'najpierw zamykają się uchwyty'); kroki(40);
+    assert.ok(lu.torStan.v === 0 && lu.torStan.uchwyt > .4 && lu.torStan.uchwyt < .5, 'najpierw zamykają się uchwyty'); assert.equal(rozkaz('zasilanie', 'okret', true), false); assert.equal(lu.gracz.shipPower.state, 3); kroki(94);
     const m = kroki(6);
     assert.ok(m.kroki.every((k, i) => i === 0 || k.tor.s > m.kroki[i - 1].tor.s), 'każdy krok paczki ma swój stan');
     kroki(600);
