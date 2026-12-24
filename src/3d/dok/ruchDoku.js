@@ -231,7 +231,7 @@ export class RuchDoku {
       // które z trzech ramion ściany pracuje przy mniejszym okręcie i która brygada nim rusza
       const j = wz === 3 ? r.i : wz === 2 ? (r.i === 1 ? -1 : r.i / 2) : (r.i === 1 ? 0 : -1);
       let T = _p2, N = _n2, d = DOK_R01.postoj + PARK_R[r.i], dl = this.krotki, w = 1.6, luk = 0, pasy = .1;
-      const celKa = S.robocza * (tu && j >= 0 ? .55 + .45 * this.okret.male : 1); r.Ka += (celKa - r.Ka) * (1 - Math.exp(-dt * 1.2));
+      const celKa = S.robocza * (tu && j >= 0 ? .38 + .62 * this.okret.male : 1); r.Ka += (celKa - r.Ka) * (1 - Math.exp(-dt * 1.2));
       this._spoczynek(r, T, N);
       // bez naprawy ramiona stoją złożone przy ścianie i nie zasłaniają okrętu
       if (tu && j >= 0 && st.faza === 'stoi' && st.naprawa?.trwa) {
