@@ -38,6 +38,7 @@ function czescNaprawy(n) {
     return c;
   }
   if (!c.wiersze.length) { c.stan = 'sprawny'; c.uwaga = 'Okręt nie wymaga naprawy'; return c; }
+  if (n.kadlub > .995) c.stan = 'drobne ubytki';
   c.przyciski.push(przycisk('naprawa.wszystko', 'Napraw wszystko', cena(n.wszystko.czas, n.wszystko.koszt), { glowny: true }));
   if (n.uklady.czas > 0 && n.uklady.czas < n.wszystko.czas) c.przyciski.push(przycisk('naprawa.uklady', 'Tylko układy', cena(n.uklady.czas, n.uklady.koszt)));
   return c;

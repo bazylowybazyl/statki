@@ -11,7 +11,7 @@ export const ZESPOLY = Object.freeze({
   ramie: { czesci: [...WYSIEGNIK, 'bark', 'ramie1', 'ramie2', 'nadgarstek', 'palnik'], ile: 12 },
   paliwo: { czesci: [...WYSIEGNIK, 'bark', 'ramie1', 'ramie2', 'nadgarstek', 'zlacze'], ile: 4 },
   podajnik: { czesci: ['podajnik'], ile: 32 },
-  dron: { czesci: ['dron'], ile: 72 },
+  dron: { czesci: ['dron'], ile: 92 },
   barka: { czesci: ['barka'], ile: 1 },
   loze: { czesci: ['loze'], ile: 32 },
   kaseta: { czesci: ['kaseta'], ile: 32 }

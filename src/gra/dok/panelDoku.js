@@ -6,7 +6,9 @@ const STYL = `
 @media (min-height:1300px){#dok-okretu{font-size:15.5px;width:462px}}
 #dok-okretu.zapowiedz{right:auto;left:14px;width:min(330px,94vw)}
 #dok-okretu[hidden],body.bez-hud #dok-okretu{display:none}
-body.w-doku #naped-panel{display:none}
+/* W doku przyrządy lotu, cele i znaczniki planet nic nie mówią, a zasłaniają okręt. Wracają z odlotem. */
+body.w-doku #naped-panel,body.w-doku #cockpit-ui-host,body.w-doku #interfejs-nakladka,body.w-doku #mysliwce-panel{display:none}
+body.w-doku #gl{cursor:default!important}
 #dok-okretu header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 14px 6px}
 #dok-okretu header b{font-weight:600;color:#f1f5fe}
 #dok-okretu header span{color:#e8c98a}

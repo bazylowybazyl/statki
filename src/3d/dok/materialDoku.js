@@ -37,21 +37,24 @@ export function materialDoku({ kosci, U, envMap = null, envMapIntensity = 1, obr
     return w;
   })();
 
-  const kod = vK.a, blacha = varyingBlacha(arkusz, vL, vN);
+  // duży rysunek blach i drobny: z bliska duży rozmywał się w plamy
+  const kod = vK.a, blacha = varyingBlacha(arkusz, vL, vN, 230), drobne = varyingBlacha(arkusz, vL.yzx.add(37), vN.yzx, 41);
   // jasność arkusza, wspólna dla barwy i chropowatości
-  const metal = pasmo(.14, .20, kod), farba = pasmo(.085, .14, kod), kratka = pasmo(.20, .29, kod), lampa = step(.55, kod);
+  const mosiadz = pasmo(.14, .20, kod), farba = pasmo(.085, .14, kod), kratka = pasmo(.20, .29, kod), lampa = step(.55, kod), stal = pasmo(.43, .49, kod), lakier = pasmo(.49, .51, kod), satyna = pasmo(.51, .54, kod);
   mat.normalNode = Fn(() => {
-    const [a, b, c] = wiersze(vNr), n = normalize(vN).toVar(), m = abs(n).toVar(), d = blacha.gb.sub(.5).mul(.62).mul(lampa.oneMinus());
+    const [a, b, c] = wiersze(vNr), n = normalize(vN).toVar(), m = abs(n).toVar(), d = blacha.gb.sub(.5).mul(.62).add(drobne.gb.sub(.5).mul(.42)).mul(lampa.oneMinus());
     const gora = step(max(m.x, m.y), m.z), bok = gora.oneMinus().mul(step(m.y, m.x)), q = normalize(n.add(mix(mix(vec3(d.x, 0, d.y), vec3(0, d.x, d.y), bok), vec3(d.x, d.y, 0), gora))).toVar();
     // skala łóż i łap jest jednakowa we wszystkich osiach albo tylko wzdłuż rury, której ściany są do niej równoległe: wystarczy obrót
     return normalize(modelViewMatrix.mul(vec4(normalize(vec3(dot(a.xyz, q), dot(b.xyz, q), dot(c.xyz, q))), 0)).xyz);
   })();
   const zuzycie = mix(vK.rgb, vK.rgb.mul(.42).add(.05), farba.mul(smoothstep(.52, .37, blacha.r)));
   // jasna farba w pełnym Słońcu ma zostać farbą: bez zapasu do progu bloomu boki ramion świeciły jak lampy
-  const barwa = zuzycie.mul(mix(.32, .92, blacha.r)).mul(lampa.oneMinus()).toVar('dokBarwa');
+  const barwa = zuzycie.mul(mix(.32, .92, blacha.r)).mul(mix(.80, 1.12, drobne.r)).mul(lampa.oneMinus()).toVar('dokBarwa');
   mat.colorNode = vec4(barwa, 1);
-  mat.roughnessNode = clamp(blacha.a.mul(.42).add(.24).sub(metal.mul(.12)).add(farba.mul(.14)).add(kratka.mul(.3)), .16, .92);
-  mat.metalnessNode = mix(mix(float(.52), float(.92), metal), float(.12), max(farba, kratka));
+  // stal toczona, mosiądz i satyna odbijają światło, porcelanowa farba i lakier są niemetaliczne: bez tego wszystko wyglądało jak malowany plastik
+  const chropowatosc = float(.34).sub(stal.mul(.13)).sub(mosiadz.mul(.17)).sub(lakier.mul(.12)).sub(satyna.mul(.10)).add(farba.mul(.08)).add(kratka.mul(.2));
+  mat.roughnessNode = clamp(chropowatosc.add(blacha.a.mul(.26)).add(drobne.a.mul(.22)), .16, .94);
+  mat.metalnessNode = clamp(float(.06).add(stal.mul(.70)).add(mosiadz.mul(.86)).add(satyna.mul(.62)).add(lakier.mul(.12)).add(kratka.mul(.5)), 0, .95);
 
   mat.emissiveNode = Fn(() => {
     // lampy doku: oprawy żeber (z 378), dolnej galerii (z −492) i świetliki (z −268); część, która wisi przy ścianie, stoi w ich świetle
@@ -62,7 +65,7 @@ export function materialDoku({ kosci, U, envMap = null, envMapIntensity = 1, obr
     // lampy sprzętu: kogut miga, gdy część jedzie; pasy pracy świecą mocniej, gdy okręt jest w doku; dysza palnika tylko w czasie spawania
     const kogut = pasmo(.66, .77, kod), pas = step(.95, kod), dysza = pasmo(.82, .87, kod).mul(step(.004, vI.z)), cieple = pasmo(.77, .82, kod);
     const mig = pow(max(sin(U.czas.mul(6.6).add(vNr.mul(1.7))), 0), 6).mul(3.4).add(.12);
-    const moc = float(.9).mul(lampa).add(kogut.mul(mix(float(-.62), mig, vI.x))).add(pas.mul(vI.y.mul(1.5).sub(.35))).add(cieple.mul(vI.y.mul(.7).sub(.2))).add(dysza.mul(vI.z).mul(26));
+    const moc = float(.9).mul(lampa).add(kogut.mul(mix(float(-.62), mig, vI.x))).add(pas.mul(vI.y.mul(.95).sub(.74))).add(cieple.mul(vI.y.mul(.8).sub(.45))).add(dysza.mul(vI.z).mul(26));
     return E.add(vK.rgb.mul(max(moc, 0)));
   })();
   // Ściana doku stoi 791 m nad okrętem: pas przy niej jest w cieniu, gdy Słońce świeci zza niej (mapa cienia gry ścian nie zna).
@@ -76,10 +79,10 @@ export function materialDoku({ kosci, U, envMap = null, envMapIntensity = 1, obr
   return mat;
 }
 
-/** Arkusz blachy na ścianach części: rzut wzdłuż osi, w którą patrzy ściana, 230 m na kafel. */
-function varyingBlacha(arkusz, p, n) {
+/** Arkusz blachy na ścianach części: rzut wzdłuż osi, w którą patrzy ściana, `kafel` m na kafel. */
+function varyingBlacha(arkusz, p, n, kafel) {
   return Fn(() => {
     const m = abs(n), gora = step(max(m.x, m.y), m.z), bok = gora.oneMinus().mul(step(m.y, m.x));
-    return texture(arkusz, mix(mix(p.xz, p.yz, bok), p.xy, gora).div(230));
-  })().toVar('dokBlacha');
+    return texture(arkusz, mix(mix(p.xz, p.yz, bok), p.xy, gora).div(kafel));
+  })().toVar('dokBlacha' + kafel);
 }

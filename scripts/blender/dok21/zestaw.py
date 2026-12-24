@@ -17,7 +17,8 @@ def r01_script(name):
 r01_script('warsztat'); r01_script('terra-nova')
 S = 1.0                                            # części w metrach, bez kilometrowej skali portu
 granat = mat('TN • granat', (.030, .062, .165), .55, .33)
-KODY = {slab: .06, signal: .11, brass: .17, vent: .23, glazing: .35, soft: .61, alert: .70, strip: .81, polar: .85, enamel: .89, scuk: .925, aqua: 1.}
+# metale i lakiery mają własne kody (.44–.52, w porcie nieużywane), żeby stal, mosiądz i farba odbijały światło różnie (`materialDoku.js`)
+KODY = {steel: .44, titan: .46, graphite: .48, granat: .50, champagne: .52, slab: .06, signal: .11, brass: .17, vent: .23, glazing: .35, soft: .61, alert: .70, strip: .81, polar: .85, enamel: .89, scuk: .925, aqua: 1.}
 CZESCI = {}
 
 def czesc(nazwa):
@@ -240,6 +241,10 @@ def zlacze():
     walec_x(0, 14, 0, 0, 20, graphite, 20); walec_x(12, 44, 0, 0, 24, porcelain, 24); walec_x(18, 26, 0, 0, 26.5, brass, 24); walec_x(42, 56, 0, 0, 28, granat, 24, 25); walec_x(55, 64, 0, 0, 21, steel, 20); walec_x(63, 68, 0, 0, 17, aqua, 20)
     for i in range(6):
         a = i * pi / 3; y, z = 27 * cos(a), 27 * sin(a); beam((40, y, z), (66, y * .93, z * .93), 8, brass, 6)
+    # kołnierz, który obejmuje wlew na burcie: z daleka ma być widać, że przewód jest podpięty
+    walec_x(48, 64, 0, 0, 29, porcelain, 24, 45); walec_x(63, 72, 0, 0, 47, graphite, 24); walec_x(66, 69, 0, 0, 49, aqua, 24); walec_x(71, 75, 0, 0, 40, void, 24)
+    for i in range(8):
+        a = (i + .5) * pi / 4; y, z = cos(a), sin(a); beam((52, 38 * y, 38 * z), (78, 52 * y, 52 * z), 11, granat, 8); beam((74, 51 * y, 51 * z), (82, 46 * y, 46 * z), 8, brass, 6)
     beam((28, 0, 18), (18, 0, 52), 21, steel, 21, 14); beam((20, 0, 46), (16, 0, 58), 26, brass, 26, 14)
     czesc('zlacze')
 
@@ -297,6 +302,9 @@ def podajnik():
     for s in (-1, 1):
         pudlo(-120, 64, s * 92 - 8, s * 92 + 8, -20, 34, porcelain, 0, 4); pudlo(-110, 56, s * 83 - 1.6, s * 83 + 1.6, 14, 22, strip); pudlo(58, 67, s * 92 - 6, s * 92 + 6, -12, 26, aqua)
         beam((-112, s * 88, 34), (-60, s * 88, 92), 12, granat); beam((-60, s * 88, 92), (24, s * 88, 92), 10, porcelain); pudlo(10, 40, s * 70 - 16, s * 70 + 16, 78, 92, graphite, 3); pudlo(16, 34, s * 70 - 11, s * 70 + 11, 76, 78.4, polar)
+    # wsporniki do tylnej ściany wnęki, żeby taca nie wisiała w powietrzu
+    for s in (-1, 1):
+        pudlo(-384, -112, s * 66 - 11, s * 66 + 11, -24, -2, steel, 0, 2); beam((-378, s * 66, -150), (-128, s * 66, -22), 15, graphite, 15, 8); pudlo(-392, -376, s * 66 - 34, s * 66 + 34, -176, 26, titan, 0, 3); nity([(-150 - i * 52, s * 66, -2) for i in range(5)], 5, 3, brass)
     pudlo(-66, 30, -92, 92, 88, 98, graphite, 0, 2); pasy(38, 54, -84, 84, 3.4, 12, signal, void)
     czesc('podajnik')
 

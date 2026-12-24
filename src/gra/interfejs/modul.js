@@ -477,7 +477,7 @@ function krokCial(ctx, t, naped) {
 function klatkaHologramu(ctx, t) {
   const we = I.weHolo;
   we.fiz = ctx.fiz; we.dt = t.dtGry || 0; we.dtK = t.dtK || 0; we.W = ctx.okno.W; we.H = ctx.okno.H;
-  we.widac = !document.body.classList.contains('bez-hud');
+  we.widac = !document.body.classList.contains('bez-hud') && !document.body.classList.contains('w-doku');
   try { I.holo.klatka(we); } catch (e) { I.holo.zgas(e?.stack || String(e)); }
 }
 

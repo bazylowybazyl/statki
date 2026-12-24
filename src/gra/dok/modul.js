@@ -121,6 +121,7 @@ export const modulDoku = {
     if (!this.port) return;
     const st = ctx.fiz.dokStan, g = ctx.fiz.gracz, D = st ? this.miejsca.findIndex((m) => m.id === st.id) : 0;
     krokKadruDoku(this.kadr, st, this.miejsca[Math.max(0, D)].kat, g ? g.d.obrys.x1 - g.d.obrys.x0 : 1700, t.dtK);
+    if (modulStoczni.dok) { const M = modulStoczni.dok, cel = st?.faza === 'osiada' || st?.faza === 'stoi' ? 1.75 : 1; M.mnoznik = (M.mnoznik ?? 1) + (cel - (M.mnoznik ?? 1)) * (1 - Math.exp(-t.dtK * 1.1)); }
     const O = this.obraz; if (!O) return;
     const cofnij = (1 - t.alpha) * DT, czas = ctx.fiz.czas - cofnij, S = g?.stan;
     this._poza ??= (o, p) => { const s = ctx.fiz.gracz.stan, L = s.lot, b = o * LOT_FLOAT, K = s.kotwica, dt = this._czas - s.tBazy - L[b + 3]; O.wPorcie(ctx.u.X + L[b] + K[0] + L[b + 4] * dt, ctx.u.Y + L[b + 1] + K[1] + L[b + 5] * dt, L[b + 2] + K[2] + L[b + 6] * dt, p); };
