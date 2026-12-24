@@ -62,7 +62,7 @@ for (const okret of ['jacht-tn', 'atlas']) test(`${okret}: uchwyty obejmują bur
     S.naKrok = (k) => { kl(k); wieze = Math.max(wieze, R.wieze.length); const q = R.suwnica; if (q) { os = Math.max(os, Math.abs(q.d)); if (poprz) zryw = Math.max(zryw, Math.hypot(q.d - poprz[0], q.b - poprz[1])); poprz = [q.d, q.b]; if (q.hak < -700) hak++; } };
     S.do(() => !t.bron, 200); S.krok(1200); assert.ok(wieze >= L.length && hak > 60 && os > 1000, `${wieze} ${hak} ${os}`); assert.ok(zryw < 14, `suwnica ${zryw.toFixed(1)} m na klatkę`); assert.equal(R.suwnica, null, 'suwnica wróciła na swoje miejsce');
   }
-  S.rozkaz('dok'); S.do(() => t.faza === null, 30); S.krok(600);
+  S.rozkaz('dok'); S.do(() => t.faza === null, 30); S.krok(600); assert.equal(R.stoi, false); S.krok(420); assert.ok(R.stoi && R.hi < 0, 'po odlocie dok przestaje liczyć'); assert.ok(R.ramiona.every((r) => Math.abs(r.q[1]) + Math.abs(r.dl[1]) < .5), 'maszyny stanęły, zanim przestał');
   assert.equal(P.zle, 0); assert.ok(P.skoki < 16, `najszybsza część ${P.skoki.toFixed(1)} m na klatkę: ${P.opis}`); void ob;
 });
 

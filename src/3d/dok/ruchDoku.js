@@ -20,7 +20,8 @@ export const SPRZET = Object.freeze({
   wezel: [62, 62],                 // [m] bark: przegub nad końcem wysięgnika
   odstep: 370,                     // [m] najmniejsza odległość wózków, przed skalą
   tempo: 330,                      // [m/s] najszybszy czubek ramienia
-  drony: 60
+  drony: 60,
+  cisza: 14                        // [s] po odlocie: tyle maszyny składają się na swoje miejsca
 });
 const S = SPRZET, OSIE = [DOK_R01.os, -DOK_R01.os], PARK_U = [-520, 0, 520], PARK_R = [-560, 0, 560];
 const glad = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (10 - 15 * u + 6 * u * u)), ogr = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -65,7 +66,7 @@ export class RuchDoku {
     /** Swobodne wieże tej klatki (osie portu): { rodzina, skala, p, R, yaw }; suwnica: { D, d, b, hak } albo null; łuki: [{ p, n, moc }]. */
     this.wieze = []; this.suwnica = null; this.luki = []; this.weze = [];
     this.sw = { D: 0, q: new Float64Array(6), od: [0, 0, 0], trzyma: false, w: 0 };
-    this.okret = null; this.brzegi = null; this.czas = 0;
+    this.okret = null; this.brzegi = null; this.czas = 0; this.cisza = 0; this.stoi = false;
     this._stale();
   }
   _ramie(D, s, i, d, z) { const r = { D, s, i, z, q: Float64Array.of(d, 0), dl: Float64Array.of(this.krotki, 0), T: new Float64Array(6), N: new Float64Array(6), Ka: S.robocza, praca: 0, luk: 0, nowe: true, obrot: null, wzn: null, goniony: [0, 0, 0], dysza: [0, 0, 0] }; return r; }
@@ -133,6 +134,8 @@ export class RuchDoku {
   klatka(dt, st, D, ok, cofnij, poza, rozmiar, zd = null) {
     this.lo = Infinity; this.hi = -1; this.czas += dt; this.wieze.length = 0; this.luki.length = 0; this.weze.length = 0; this.jedzie = 0;
     const jest = !!st?.faza && !!ok;
+    // pusty dok po kilkunastu sekundach stoi: nic się nie liczy i nic nie idzie na kartę
+    this.cisza = jest ? 0 : this.cisza + dt; this.stoi = this.cisza > S.cisza; if (this.stoi) { this.suwnica = null; return; }
     if (jest) this._przymierz(ok.d, D, st.strona); else this.okret = null;
     this._uchwyty(dt, st, jest); this._ramiona(dt, st, jest, zd); this._paliwo(dt, st, jest);
     const W = jest ? st.wymiana : null;

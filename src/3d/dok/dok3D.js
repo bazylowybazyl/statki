@@ -100,8 +100,8 @@ export class DokObraz {
     if (R.luki.length && dt > 0) this._iskryPalnikow(czas, dt, iskry);
     if (R.hi >= R.lo) zbierzZakres(this.kosci, R.lo * 12, (R.hi - R.lo + 1) * 12);
     let tr = 0;
-    for (const n in this.zespoly) { const z = this.zespoly[n], ile = R.n[n]; z.m.geometry.instanceCount = ile; z.m.visible = this.gotowy && ile > 0; if (ile) zbierzCaly(z.d); tr += ile * z.trojkaty; }
-    this.weze.klatka(R.weze, dt); this.weze.siatka.visible = this.gotowy;
+    for (const n in this.zespoly) { const z = this.zespoly[n], ile = R.n[n]; z.m.geometry.instanceCount = ile; z.m.visible = this.gotowy && ile > 0; if (ile && !R.stoi) zbierzCaly(z.d); tr += ile * z.trojkaty; }
+    if (!R.stoi) this.weze.klatka(R.weze, dt); this.weze.siatka.visible = this.gotowy;
     this.luki.klatka(czas % 3600, R.luki); this.luki.siatka.visible = this.gotowy;
     this._klatkaSuwnic();
     const S = this.stat; S.luki = R.luki.length; S.drony = R.drony.filter((d) => d.stan > 0).length; S.wieze = R.wieze.length; S.trojkaty = tr; S.faza = st?.faza ?? null;

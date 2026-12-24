@@ -73,6 +73,10 @@ paths:
 - Broń na barce, suwnicy i dronach rysuje partia wież okrętów (`WiezeObraz.wolne`).
 - W czasie naprawy próg świateł siatki na kadłubie idzie ponad pełne Słońce (`SWIATLO_KADLUBA.swiatlaOd / swiatlaProg`), żeby łuki świeciły na poszyciu. Tor robi to
   samo i w tym samym czasie nie może działać.
+- METALE I LAKIERY mają własne kody w alfie barwy (stal, tytan, grafit .44–.48, granat .50, szampan .52), czyta je tylko `materialDoku.js`. Pasy `aqua` świecą
+  mocno tylko przy pracy (`iDok.z`), w spoczynku ledwo: krytycy słusznie nie wiedzieli, co jest czynne.
+- RAMIONA wychodzą od ściany tylko na czas naprawy, w spoczynku stoją złożone. Pusty dok po 14 s przestaje się liczyć (`RuchDoku.stoi`).
+- W doku znikają przyrządy lotu, cele podróży i znaczniki planet (`body.w-doku` w `panelDoku.js`), a lampy doku nad okrętem świecą mocniej (`modulStoczni.dok.mnoznik`).
 - KAMERA: ten sam rig co w ringu (`prowadzDok` w `rozpoznajRing`), okiem od strony kosmosu, gdzie nie zasłania jej suwnica.
 
 ## Jak sprawdzić
