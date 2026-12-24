@@ -167,7 +167,8 @@ function oswietlPochylnie(dok, kamera, x, y, z) {
   const a = zebro + (belka - zebro) * pod;
   const rozstaw = 1220 - 480 * pod, h = 370 + 835 * pod;
   const miedzy = 4 * t * (1 - t);
-  const moc = zasieg * (1.85 - 0.6 * miedzy * miedzy + 0.6 * pod);
+  // `mnoznik` podnosi dok okrętu (`src/gra/dok/modul.js`): nad okrętem w uchwytach stacja zapala reflektory stanowiska
+  const moc = zasieg * (1.85 - 0.6 * miedzy * miedzy + 0.6 * pod) * (dok.mnoznik ?? 1);
   ustaw(kamera, p.x + os * c - a * s, p.y + os * s + a * c, h, rozstaw * c, rozstaw * s, moc);
 }
 

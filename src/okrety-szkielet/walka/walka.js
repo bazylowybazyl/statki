@@ -313,7 +313,7 @@ export class Walka {
 
   /** Wieże okrętu (leniwie — okręt dodany w biegu dostaje je przy pierwszym kroku). */
   wiezeOkretu(ok) {
-    if (!ok.walka) { ok.walka = new WiezeOkretu(ok); ok.walka.zapiszRame(); }
+    if (!ok.walka) { ok.walka = new WiezeOkretu(ok); ok.walka.zapiszRame(); if (ok === this.sc.gracz) this.sc.nalozWyposazenie?.(ok); }
     return ok.walka;
   }
   /**

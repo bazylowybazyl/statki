@@ -144,6 +144,8 @@ paths:
   pod pierścieniem „BATERIA GŁÓWNA · CEL BELLATOR · 1,71 km · Δz +393” w skali celownika (≥ 11 px); HISTEREZA: wejście
   przy r, wyjście przy r + 8 (kursor na brzegu pierścienia nie miga). Napis przesunięty PAMIĘTA swój wiersz z poprzedniej
   klatki (`pam`), dopóki tam wolno. Nowy napis nakładki — przez `napisW`, nie wprost `fillText`.
+  CICHA STREFA (`cicha: true` w prostokącie strefy — tablica rozjazdu i napis przejazdu toru): podpis i grot ciała, który by na nią
+  wypadł, znika zamiast się przesuwać (`wCichej`); cel broni i skan omijają ją jak zwykły panel.
 - „POZA ZASIĘGIEM” = POCISK NIE DOLECI DO KADŁUBA CELU: (odległość 3D środek okrętu gracza – środek celu) − promień celu
   (połowa dłuższego wymiaru obrysu) > `zasieg` grupy w ręku; bez celu pod kursorem — odległość do punktu celowania.
   `zasieg` tylko z pola wpisu `walka.grupy()` (moduł walki: po mnożniku zasięgu, najmniejszy z żywych wież grupy; rakiety —
