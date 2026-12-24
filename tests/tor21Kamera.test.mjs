@@ -82,6 +82,24 @@ for (const [opis, o] of Object.entries({ 'Atlas, 60 kl./s': {}, 'Atlas, 240 kl./
   assert.ok(tunel < 600 && dol > -330, `oko nad osią ${dol.toFixed(0)}…${tunel.toFixed(0)}`); assert.ok(bok < 420, `w bok ${bok.toFixed(0)}`); assert.ok(most > fps); assert.ok(tempo < 75, `obrót kamery ${tempo.toFixed(0)}°/s`); assert.ok(skok < 12, `skok tempa ${skok.toFixed(1)}°/s`);
 });
 
+test('w mieście B okręt puszczony na rampie zawraca do stacji i siada na platformie: kamera idzie za rufą i nie przeskakuje', () => {
+  const u0 = ringKamery(6371000), T = utworzTrase21(u0.droga.orbita, { rozjazdy: true }), S = u0.srodekRingu, o = T.o;
+  for (const { dl, nad, wysokosc } of [{ dl: 1700, nad: 0, wysokosc: 5600 }, { dl: 437, nad: -321, wysokosc: 1835 }]) {
+    const K = u0.kadrToru = utworzKadrToru(T, { dl, nad }), k = utworzKamere(1920, 1080), u = { X: S.x + 6.1e6, Y: S.y + 1.3e6 }, dt = 1 / 60, P = utworzPed(), p = {}, we = { u, dt, poza: [0, 0, 0], v: [0, 0], R: null }; k.ring = utworzKadrRingu(u0); k.zoom = k.zoomCel = 1080 / wysokosc; K.ped = P; P.sila = 1;
+    const st = { s: T.sKorony - 9000, v: 2000, wybor: 'zjazd', trzyma: true, a: 0 }; let psi = 0, om = 0, faza = 0, tF = 0, f0 = null, tempo = 0, gdzie = '', s = st.s, v = 0;
+    for (let i = 0; i < 60 * 75; i++) {
+      tF += dt; if (faza === 0) { const koniec = T.krok(st, dt); s = st.s; v = st.v; if (koniec) { faza = 1; tF = 0; st.trzyma = false; } }
+      else if (faza === 1) { v = Math.max(0, v - 55 * dt); s += v * dt; if (v === 0) { faza = 2; tF = 0; } }                        // hamuje 2,3 km za Koroną
+      else if (faza === 2) { om += Math.max(-9 * dt, Math.min(9 * dt, Math.min(14, Math.sqrt(18 * Math.max(0, 180 - psi))) - om)); psi = Math.min(180, psi + om * dt); v = Math.min(300, v + 60 * dt) * (s > T.sKorony + 1 ? 1 : 0); s = Math.max(T.sKorony, s - Math.min(v, .8 * (s - T.sKorony) + 2) * dt); if (psi > 179.9 && s <= T.sKorony + 2) { faza = 3; tF = 0; s = T.sKorony; } }
+      else if (tF > 6) break;
+      const siada = faza === 3; K.trzyma = faza === 0 || siada; K.droga = siada ? S_POWROTU : faza === 0 ? st.s : NaN; K.uchwyt = siada ? Math.min(1, tF) : 1; st.trzyma = K.trzyma; T.poza(s, 0, nad, p); const kurs = p.kurs + psi / 180 * Math.PI, c = Math.cos(kurs), n = Math.sin(kurs);
+      krokPedu(P, { ...st, s: siada ? S_POWROTU : s, v: faza === 0 ? st.v : 0 }, T, dt); we.R = [c, -n, 0, n, c, 0, 0, 0, 1]; we.poza[0] = p.x + S.x - u.X; we.poza[1] = p.y + S.y - u.Y; we.poza[2] = p.z; we.v[0] = 0; we.v[1] = 0;
+      const cam = krokKamery(k, we), f = cam.przod; if (f0 && i > 60) { const a = kat3(f, f0) * 60; if (a > tempo) { tempo = a; gdzie = `faza ${faza}, ${tF.toFixed(1)} s, dziób ${psi.toFixed(0)}°`; } } f0 = [...f]; if (siada) assert.ok(f[0] * c + f[1] * n > .6, 'kamera za rufą, dziób w stronę rampy');
+    }
+    assert.equal(faza, 3); assert.ok(tempo < 60, `obrót kamery ${tempo.toFixed(0)}°/s (${gdzie})`);
+  }
+});
+
 test('za końcem obwodu niski kadr przechodzi w zwykły, bez skoku, a kamera dalej patrzy za rufą', () => {
   let kat = null, tempo = 0, kurs = 0; przejazd({ od: 790 }, (q) => { if (q.st.trzyma) return; const c = q.cam; if (kat !== null) tempo = Math.max(tempo, Math.abs(q.k.kat - kat) * 60); kat = q.k.kat; kurs = Math.max(kurs, kat3([Math.cos(q.p.kurs), Math.sin(q.p.kurs), 0], [c.przod[0], c.przod[1], c.przod[2]])); });
   assert.ok(tempo < 6, `kąt ${tempo.toFixed(1)}°/s`); assert.ok(kurs < 35, `odchyłka od dzioba ${kurs.toFixed(0)}°`);

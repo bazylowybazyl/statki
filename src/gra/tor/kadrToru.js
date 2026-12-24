@@ -14,6 +14,7 @@ export const KAMERA_TORU = Object.freeze({
   podObwodem: 490,                       // [m] powrót z miasta B: żebra obwodu wiszą nad pasem powrotnym 665 m nad osią, a bliska płaszczyzna sięga 160 m nad oko
   poPuszczeniu: 2600,                    // [m] za Koroną: do tego miejsca ramię leży jeszcze nad rampą
   wygasanie: 14000,                      // [m] dalej: na tej drodze niski kadr przechodzi w zwykły kadr kanału (przy 500 m/s 28 s, poniżej 1°/s)
+  zawraca: Object.freeze([8, 40]),       // [°] odchylenie dzioba od toru: od którego i na jakim łuku kadr toru gaśnie
   najdalej: 3249,                        // [m] oko od okrętu przy najdalszym kółku pod dachem
   kadrStartu: 5600,                      // [m] wysokość kadru na starcie (kółko), daje najdalsze oko
   kadrMalego: 4.2, najblizejMalego: 1.3, // [długości okrętu] to samo dla małego okrętu i najbliższe kółko: jacht ma mieć w kadrze tyle, co Atlas
@@ -83,8 +84,9 @@ export function prowadzTor(r, x, y, z, kurs = 0) {
   const wraca = K.trzyma && naPowrocie(K.droga); if (wraca) s = S_POWROTU + T.sKorony - s; else if (K.wraca && !K.trzyma && !K.obwod.poObwodzie) K.waga = 0; K.wraca = wraca;
   if (K.trzyma) { K.waga = 1; K.obwod.poObwodzie = false; } else if (K.obwod.poObwodzie) return wlotDoMiasta(K, r, s, z, kurs);
   else if (K.waga) {
-    const bok = Math.abs(Math.sqrt(dx * dx + dy * dy) - o.r);
-    K.waga = s < T.sKorony - 1500 ? 0 : Math.min(K.waga, 1 - gladko((s - T.sKorony - T0.poPuszczeniu) / T0.wygasanie), 1 - gladko((bok - 900) / 1100), 1 - gladko((Math.abs(z) - 600) / 400));
+    // okręt, który zawraca (np. do stacji przy Koronie), od razu wraca do zwykłego kadru kanału: kadr toru patrzy zawsze w stronę jazdy do miasta
+    const bok = Math.abs(Math.sqrt(dx * dx + dy * dy) - o.r), q = kurs - (o.kat - s / o.r - Math.PI / 2), skret = Math.abs(Math.atan2(Math.sin(q), Math.cos(q))) / DEG;
+    K.waga = s < T.sKorony - 1500 ? 0 : Math.min(K.waga, 1 - gladko((skret - T0.zawraca[0]) / T0.zawraca[1]), 1 - gladko((s - T.sKorony - T0.poPuszczeniu) / T0.wygasanie), 1 - gladko((bok - 900) / 1100), 1 - gladko((Math.abs(z) - 600) / 400));
   }
   K.prowadzi = K.waga === 1; K.kadr.czynny = false;
   r.najblizej = T0.najblizej + (K.najblizej - T0.najblizej) * K.waga;
