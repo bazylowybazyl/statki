@@ -862,6 +862,12 @@ export function applyCameraRigRing(r, offset) {
   offset[0] *= 1 - r.w;
   offset[1] *= 1 - r.w;
   offset[2] = offset[2] * (1 - r.w) + r.nad;
+  // Dok okrętu: panel zajmuje prawą stronę ekranu, więc kadr odsuwa się w prawo o część swojej wysokości (`src/gra/dok/stanDoku.js`).
+  if (r.wPrawo) {
+    const a = r.az * Math.PI / 180, d = r.wPrawo * Math.exp(r.logH) * r.w;
+    offset[0] += Math.cos(a) * d;
+    offset[1] += Math.sin(a) * d;
+  }
   // Na rampie toru „nad okrętem” idzie prostopadle do pochylonej szyny.
   if (r.pochyl) {
     const p = r.pochyl * Math.PI / 180, a = r.az * Math.PI / 180, w = r.nad * Math.sin(p);

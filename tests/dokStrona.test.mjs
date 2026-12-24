@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { opisDoku } from '../src/gra/dok/opisDoku.js';
 import { KAMERA_DOKU, PRZELACZNIK_DOKU, PRZELACZNIK_PALIWA, PRZELACZNIK_PROBY_DOKU, czytajWyposazenie, kadrDoku, krokKadruDoku, prowadzDok, startProby, utworzKadrDoku, zapiszWyposazenie } from '../src/gra/dok/stanDoku.js';
 import { AKCJE_GRY } from '../src/gra/akcje.js';
+import { applyCameraRigRing } from '../src/game/cameraRig.js';
 import { utworzKadrRingu } from '../src/gra/stocznia/kadrRingu.js';
 
 const BRON = [{ id: 'a', nazwa: 'Działo A (Special)', zasieg: 14000, sila: 500, moc: 60, koszt: 46000 }, { id: 'b', nazwa: 'Działo B', zasieg: 9000, sila: 640, moc: 72, koszt: 41000 }];
@@ -45,7 +46,8 @@ test('kamera: przy wlocie za rufą, w uchwytach z boku i z góry, po odlocie odd
   krok(5, null); assert.equal(prowadzDok(r), false);
   krok(60, 'naprowadza'); assert.equal(r.sila, 1); const za = kat + Math.PI - Math.PI / 2; assert.ok(Math.abs(r.kierunek - za) < 1e-9, 'oś rigu za rufą okrętu, który wlatuje z kosmosu');
   assert.ok(krok(400, 'osiada') < .6); assert.ok(Math.abs(r.kierunek - za - KAMERA_DOKU.bok * Math.PI / 180) < .01); assert.ok(Math.abs(r.pochyl - (KAMERA_DOKU.kat - 68)) < .1); assert.ok(r.najblizej < 1700);
-  assert.ok(krok(400, null) < .6); assert.equal(r.najblizej, undefined); assert.equal(r.pochyl, 0); assert.equal(prowadzDok({}), false);
+  krok(400, 'stoi'); assert.ok(Math.abs(r.wPrawo - KAMERA_DOKU.wPrawo) < .01, 'okręt obok panelu'); const przes = [0, 0, 0]; applyCameraRigRing({ w: 1, nad: 0, az: 90, logH: Math.log(1000), wPrawo: .16, pochyl: 0 }, przes); assert.ok(Math.abs(przes[0]) < 1e-6 && Math.abs(przes[1] - 160) < 1e-6);
+  assert.ok(krok(500, null) < .6); assert.equal(r.wPrawo, 0); assert.equal(r.najblizej, undefined); assert.equal(r.pochyl, 0); assert.equal(prowadzDok({}), false);
   assert.ok(kadrDoku(1700) >= 1700 && kadrDoku(200) === KAMERA_DOKU.najmniej); const p = startProby({ x: 0, y: 0, kat: 0 }); assert.ok(p.x > 12000 && Math.abs(p.kurs - Math.PI) < 1e-9);
   assert.ok('obsluga' in utworzKadrRingu({ rim: 1, droga: { przekroj: { os: 1 } }, punkty: { porty: [] }, kadrDoku: K }) && utworzKadrRingu({ rim: 1, droga: { przekroj: { os: 1 } }, punkty: { porty: [] }, kadrDoku: K }).obsluga === K);
 });
