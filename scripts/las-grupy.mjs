@@ -11,7 +11,7 @@ const opis = JSON.parse(readFileSync(TMP + 'model.json', 'utf8'));
 const tab = (plik, T) => { const b = readFileSync(TMP + plik); return new T(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
 
 // Poziomy kory: [błąd w metrach, najcieńsza gałąź [m], co który pierścień zostaje, co który bok zostaje].
-const KORA = [[0, 0, 1, 1], [0.022, 0.018, 1, 2], [0.05, 0.04, 2, 2], [0.1, 0.075, 3, 3], [0.2, 0.13, 5, 4], [0.45, 0.2, 9, 4]];
+const KORA = [[0, 0, 1, 1], [0.022, 0.02, 1, 2], [0.045, 0.045, 2, 2], [0.085, 0.08, 3, 3], [0.15, 0.13, 5, 4], [0.27, 0.2, 9, 4], [0.45, 0.25, 40, 4], [0.65, 0.32, 40, 4]];
 const W = 10;      // liczb na wierzchołek kory z wypieku
 
 /** Łańcuchy rur z listy trójkątów: { v0, boki, pierscieni, r }. Rura ma stały układ (`rury` w wypieku): (boki + 1) wierzchołków na pierścień. */
@@ -72,7 +72,7 @@ for (const o of opis.odmiany) {
   for (const g of moje) grupyWyj.push(...g.kula, g.od, g.ile, g.lisc, g.wzrost, g.blad, g.rodzic, 0, 0);
   const wys = Math.max(...kartki.map(k => K[16 * k.zrodlo + 2]));
   const naPoziom = [...new Set(moje.map(g => g.poziom))].sort((a, b) => a - b).map(p => [p, moje.filter(g => g.lisc && g.poziom === p).reduce((s, g) => s + g.ile, 0), moje.filter(g => !g.lisc && g.poziom === p).reduce((s, g) => s + g.ile, 0)]);
-  console.log(o.nazwa, 'grup', moje.length, '| rur', lista.length, '| [poziom, kartki, trójkąty kory]:', naPoziom.map(x => x.join('/')).join(' '), '| wzrost', [...new Set(moje.filter(g => g.lisc).map(g => g.poziom))].map(p => { const x = moje.filter(g => g.lisc && g.poziom === p); return (x.reduce((s, g) => s + g.wzrost, 0) / x.length).toFixed(2); }).join(' '), '| progi', [...new Set(moje.filter(g => g.lisc).map(g => g.poziom))].map(p => { const x = moje.filter(g => g.lisc && g.poziom === p && g.rodzic < 1e8).map(g => g.rodzic); return x.length ? Math.min(...x).toFixed(2) + '–' + Math.max(...x).toFixed(2) : '-'; }).join(' '), '|', Date.now() - t0, 'ms');
+  console.log(o.nazwa, 'grup', moje.length, '| rur', lista.length, 'promienie', lista.map(r => r.r).sort((a, b) => b - a).slice(0, 9).map(r => r.toFixed(2)).join(' '), '| [poziom, kartki, trójkąty kory]:', naPoziom.map(x => x.join('/')).join(' '), '| wzrost', [...new Set(moje.filter(g => g.lisc).map(g => g.poziom))].map(p => { const x = moje.filter(g => g.lisc && g.poziom === p); return (x.reduce((s, g) => s + g.wzrost, 0) / x.length).toFixed(2); }).join(' '), '| progi', [...new Set(moje.filter(g => g.lisc).map(g => g.poziom))].map(p => { const x = moje.filter(g => g.lisc && g.poziom === p && g.rodzic < 1e8).map(g => g.rodzic); return x.length ? Math.min(...x).toFixed(2) + '–' + Math.max(...x).toFixed(2) : '-'; }).join(' '), '|', Date.now() - t0, 'ms');
   odmiany.push({ nazwa: o.nazwa, grupy: [pierwsza, moje.length], srodekKorony: o.srodekKorony, promienKorony: o.promienKorony, wysokosc: +wys.toFixed(2) });
 }
 mkdirSync(WYJ, { recursive: true });

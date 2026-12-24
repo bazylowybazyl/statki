@@ -7,6 +7,10 @@ paths:
   - "scripts/webgpu/las21-gra.mjs"
   - "tests/plynnoscPlanety.test.mjs"
   - "tests/trawaPlanety.test.mjs"
+  - "tests/gestyLas.test.mjs"
+  - "src/3d/odsiew/**"
+  - "scripts/las-grupy.mjs"
+  - "scripts/blender/las_buk.py"
   - "tests/planetaSeamless*.test.mjs"
 ---
 
@@ -83,8 +87,24 @@ paths:
   - Po przełączeniu F2 dawna trawa znika dopiero, gdy najbliższe piętro nowej jest zasiane (`gotowa`).
   - Każde źdźbło ma własny los i znika osobno, a te, które zostają, są szersze. Wspólne zanikanie całego piętra daje widoczną linię.
   - Test `trawaPlanety`. Granicę w ruchu mierzy zmiana obrazu między klatkami lotu w pasmach odległości: nie może mieć skoku.
-- Las i trawa w stałych kadrach od 2 m do 2 km: `node scripts/webgpu/las21-gra.mjs [--trawa nowa,dawna] [--pomiar --czesci] [--lot n] [--gra]`.
-  Projekt gęstego lasu (jeszcze niewpięty), wyniki i pomiary trawy: `docs/nowa-gra/LAS-grupy-i-trawa-2026-12-23.md`.
+- GĘSTY LAS (`gestyLas.js`, tylko Planeta 21 w grze: `opcje.gestyLas` w `scenaPlanety`). Prawdziwe drzewa do 1,2–1,6 km, obrazki do 6,9 km,
+  dalej las w pikselu gruntu z gęstszą kratą (`ustawGesty`). F2 „Las na Planecie 21” (`lasPlanety`) jest TYMCZASOWY, czeka na ocenę
+  użytkownika: potem dzisiejsze `drzewa`, `buk z bliska` i `zagajniki` znikają.
+  - Zestaw `assets/las/`: `las_buk.py -- galazki model obrazki` w Blenderze (kształt z Easy Tree, ok. 2 min), potem `node scripts/las-grupy.mjs`.
+  - Drzewo to grupy po najwyżej 64 kartki albo 128 trójkątów kory, każda z progami `blad` i `rodzic` w metrach (`src/3d/odsiew/poziomy.js`,
+    bez wiedzy o lesie, do użycia też dla ringu). Kernel rysuje grupę, gdy `blad ≤ t < rodzic`, gdzie t to `prog` pikseli w odległości drzewa.
+    Lista grup drzewa maleje po `rodzic`, bo pętla kernela kończy się na pierwszej zbędnej.
+  - Drzewo nie przeskakuje między poziomami: przed progiem zostające kartki rosną, a znikające maleją, więc w chwili zamiany obraz jest ten sam.
+    Zamiana w obrazek: najpierw wchodzi obrazek, potem schodzi drzewo. Dwa półprzezroczyste naraz zajmują te same próbki MSAA i robią dziury.
+  - Pnie i obrazki stoją w tych samych miejscach dzięki wspólnym `zagajnik` i `wzoryZagajnikow`. Zmiana warunków wzrostu zmienia oba, a trzecia
+    kopia to `gestoscLasu` w `krajobraz`.
+  - Krawędź liścia idzie przez `alphaToCoverage`, nie przez samo wycięcie. Bez MSAA (`bezMsaa`) zostaje wycięcie.
+  - Mapy cienia koron są wspólne z dzisiejszym lasem i przechodzą z rąk do rąk (`zmienLas` w `planeta.js`). Nowy las składa je po kawałku.
+  - Kolejne światło (wybuchy, strzały) dokładaj w `swiatloLisci`. Światło słońca z cieniem chmur liczy kernel raz na drzewo.
+  - Test `gestyLas`, kod shaderów `wgsl-planety.mjs --tryby las`.
+- Okno płatów wokół kamery (`oknoPlatow.js`) jest wspólne dla nowej trawy i gęstego lasu. Co rośnie w płacie, decyduje funkcja siewu.
+- Las i trawa w stałych kadrach od 2 m do 2 km: `node scripts/webgpu/las21-gra.mjs [--las gesty,dawny | --trawa nowa,dawna] [--pomiar --czesci] [--lot n] [--gra]`.
+  Projekt, wyniki i pomiary: `docs/nowa-gra/LAS-grupy-i-trawa-2026-12-23.md`.
 - PROFIL PLANETY: `scenaPlanety` rysuje Planetę 21, Marsa, Ziemię, demo i Cytadelę. Różnice między nimi to liczby
   w `p.profil` (opis pól na początku `profil.js`), nie warunki na nazwę. Brak pola zostawia kod shadera Planety 21
   bez zmian. Przed zmianą wspólnych plików `node scripts/webgpu/wgsl-planety.mjs --zapisz <katalog>`, po zmianie

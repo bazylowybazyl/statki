@@ -939,7 +939,9 @@ function krajobraz(p, tex, u, v, korony, grupy, podstawa, pustynia, trawaNowa = 
       const dol = orb ? null : mix(warstwa.mul(mix(vec3(0.034, 0.067, 0.129), vec3(1), dzien)), mgla, mglawica.mul(0.86)).toVar();
       if (!orb) If(dalekie.a.greaterThan(0), () => {
         // Tuż za obrazkami korony gasną w tej samej mgle co one, dalej jak grunt.
-        const mglaLasu = mix(barwaProfilu(p.profil?.rosliny?.mgla, [0.35, 0.54, 0.79]).mul(dzien), mgla, smoothstep(DALEKI_LAS * 0.9, DALEKI_LAS * 2.5, dystans));
+        const mglaObrazkow = mix(barwaProfilu(p.profil?.rosliny?.mgla, [0.35, 0.54, 0.79]).mul(dzien), mgla, smoothstep(DALEKI_LAS * 0.9, DALEKI_LAS * 2.5, dystans));
+        // Obrazki gęstego lasu mają już mgłę gruntu.
+        const mglaLasu = u.dalekiLas.gesty ? mix(mglaObrazkow, mgla, u.dalekiLas.gesty) : mglaObrazkow;
         const las3d = mix(zabarw(dalekie.rgb, p.profil?.rosliny?.barwa).mul(dzien.mul(0.95).add(0.05)), mglaLasu.mul(dalekie.a), mglawica.mul(0.86));
         dol.assign(dol.mul(jedenMinus(dalekie.a)).add(las3d));
       });
@@ -1171,7 +1173,7 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
     const nowy = rzadzi();
     if (nowy === bylNowy) return;
     bylNowy = nowy;
-    u.dalekiLas.ustawOdstep(nowy ? ODSTEP_PNI : KOMORKA);
+    u.dalekiLas.ustawGesty(nowy ? ODSTEP_PNI : KOMORKA, nowy);
     if (!nowy) { korony.przywroc(); grupy.przywroc(); }
   }
   const oknaRoslin = [dawny(drzewa), dawny(zagajniki), lasNowy && { ustaw(lon, lat, wys, s) {

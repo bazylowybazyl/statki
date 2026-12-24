@@ -31,9 +31,11 @@ export const ZASIEG_DRZEW = 1840, ZAMIANA = [1240, 1620];
 const PRZENIKANIE = 0.07;
 // Cztery skale rzeźby, które siatka gruntu gubi w zasięgu drzew.
 const OKTAWY = [5, 6, 7, 8];
-// Mało zapełnione grupy (dalekie drzewa) idą osobnym, krótszym rysunkiem.
-const MALO_KARTEK = 28, MALO_KORY = 44;
-const MAX_DRZEW = 65536, MAX_GRUP = 262144;
+// Egzemplarz rysunku ma stałą liczbę wierzchołków, a grupy dalekich drzew są małe. Każda klasa wielkości to osobny rysunek:
+// [kartek albo trójkątów w grupie, miejsc na liście].
+const KLASY_LISCI = [[KARTKI, 131072], [28, 65536], [14, 65536]], KLASY_KORY = [[TROJKATY, 65536], [48, 65536], [12, 65536]];
+const MAX_DRZEW = 65536;
+const suma = (klasy, k, i) => klasy.slice(0, k).reduce((s, q) => s + q[i], 0);
 
 const odw = x => float(1).sub(x);
 const zm = (typ, wartosc) => { const z = typ(0).toVar(); z.assign(wartosc); return z; };
@@ -198,7 +200,7 @@ function geometriaBez(wierzcholkow, indeks = null) {
   g.instanceCount = 1;
   return g;
 }
-const kwady = (ile, od = 0) => Array.from({ length: ile }, (_, k) => { const n = od + 4 * k; return [n, n + 1, n + 2, n, n + 2, n + 3]; }).flat();
+const kwady = ile => Array.from({ length: ile }, (_, k) => { const n = 4 * k; return [n, n + 1, n + 2, n, n + 2, n + 3]; }).flat();
 
 /**
  * Gęsty las sceny. `zestaw` z `wczytajGestyLas`, `pomoc` = { odstepSiatki, wagaSiatki, atmosfera, cel }, gdzie `cel()` to cel
@@ -212,21 +214,22 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
   const buf = (tab, n) => new THREE.StorageBufferAttribute(tab, n);
   const ILE = okno.PLATY * okno.LIMIT, ILE_Z = daleko.PLATY * daleko.LIMIT;
   const bGrup = buf(zestaw.grupy, 4), bKartki = buf(zestaw.kartki, 4), bKora = buf(zestaw.kora, 4), bIndeks = buf(zestaw.indeks, 1), bWzory = buf(wzory, 4);
-  const bDrzewa = buf(new Float32Array(MAX_DRZEW * 16), 4), bGrLisci = buf(new Uint32Array(MAX_GRUP * 2), 2), bGrKory = buf(new Uint32Array(MAX_GRUP), 2);
+  const bDrzewa = buf(new Float32Array(MAX_DRZEW * 16), 4), bGrLisci = buf(new Uint32Array(suma(KLASY_LISCI, 3, 1) * 2), 2), bGrKory = buf(new Uint32Array(suma(KLASY_KORY, 3, 1) * 2), 2);
   const bZagajniki = buf(new Float32Array(ILE_Z * 8), 4);
   const czyt = (b, typ) => storage(b, typ, b.count).toReadOnly(), zap = (b, typ) => storage(b, typ, b.count);
 
-  // Wszystkie rozkazy w jednym buforze (kernel ma limit buforów): liście pełne i małe (z indeksem), kora pełna i mała (bez), obrazki, licznik drzew.
+  // Wszystkie rozkazy w jednym buforze, bo kernel ma limit buforów: liście (z indeksem, po 5 liczb), kora (bez, po 4), obrazki, licznik drzew.
+  const LISCI = [1, 6, 11], KORY = [16, 20, 24], OBRAZKOW = 28, DRZEW = 32;
   const rozkaz = new THREE.IndirectStorageBufferAttribute(new Uint32Array([
-    KARTKI * 6, 0, 0, 0, 0, MALO_KARTEK * 6, 0, KARTKI * 6, 0, 0, TROJKATY * 3, 0, 0, 0, MALO_KORY * 3, 0, TROJKATY * 3, 0, PNI * 6, 0, 0, 0, 0, 0]), 1);
-  const LISCI = 1, LISCI_MALO = 6, KORY = 11, KORY_MALO = 15, OBRAZKOW = 19, DRZEW = 23;
-  const liczby = storage(rozkaz, 'uint', 24).toAtomic(), licznik = i => liczby.element(uint(i));
-  const zeruj = Fn(() => { for (const i of [LISCI, LISCI_MALO, KORY, KORY_MALO, OBRAZKOW, DRZEW]) atomicStore(licznik(i), uint(0)); })().compute(1, [1]);
+    ...KLASY_LISCI.flatMap(([n], k) => [n * 6, 0, suma(KLASY_LISCI, k, 0) * 6, 0, 0]),
+    ...KLASY_KORY.flatMap(([n], k) => [n * 3, 0, suma(KLASY_KORY, k, 0) * 3, 0]), PNI * 6, 0, 0, 0, 0, 0]), 1);
+  const liczby = storage(rozkaz, 'uint', rozkaz.count).toAtomic(), licznik = i => liczby.element(uint(i));
+  const zeruj = Fn(() => { for (const i of [...LISCI, ...KORY, OBRAZKOW, DRZEW]) atomicStore(licznik(i), uint(0)); })().compute(1, [1]);
   zeruj.name = 'las: zerowanie';
   // Licznik rośnie też wtedy, gdy na liście brakuje miejsca. Rysunek nie może czytać poza nią.
   const przytnij = Fn(() => {
-    for (const i of [LISCI, LISCI_MALO]) atomicMin(licznik(i), uint(MAX_GRUP / 2));
-    for (const i of [KORY, KORY_MALO]) atomicMin(licznik(i), uint(MAX_GRUP / 4));
+    LISCI.forEach((i, k) => atomicMin(licznik(i), uint(KLASY_LISCI[k][1])));
+    KORY.forEach((i, k) => atomicMin(licznik(i), uint(KLASY_KORY[k][1])));
   })().compute(1, [1]);
   przytnij.name = 'las: granice list';
 
@@ -235,9 +238,19 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
   const nrOdmiany = typ => int(floor(typ.mul(opis.odmiany.length)));
 
   // ---------------------------------------------------------------- wybór drzew i grup
-  const dopisz = (nr, lista, od, miejsc, wpis) => {
-    const m = zm(uint, atomicAdd(licznik(nr), uint(1)));
-    If(m.lessThan(uint(miejsc)), () => { lista.element(m.add(uint(od))).assign(wpis); });
+  const dopisz = (numery, klasy, lista, ile, wpis) => {
+    const klasa = k => {
+      const m = zm(uint, atomicAdd(licznik(numery[k]), uint(1)));
+      If(m.lessThan(uint(klasy[k][1])), () => { lista.element(m.add(uint(suma(klasy, k, 1)))).assign(wpis); });
+    };
+    If(ile.lessThan(klasy[2][0] + 0.5), () => klasa(2)).ElseIf(ile.lessThan(klasy[1][0] + 0.5), () => klasa(1)).Else(() => klasa(0));
+  };
+  // Klasa z numeru wierzchołka: { w — numer wierzchołka w grupie, miejsce — na liście grup }.
+  const zKlasy = (klasy, wierzcholkow) => {
+    const a = suma(klasy, 1, 0) * wierzcholkow, b = suma(klasy, 2, 0) * wierzcholkow, od = uint(0).toVar(), lista = uint(0).toVar();
+    If(vertexIndex.greaterThanEqual(uint(b)), () => { od.assign(uint(b)); lista.assign(uint(suma(klasy, 2, 1))); })
+      .ElseIf(vertexIndex.greaterThanEqual(uint(a)), () => { od.assign(uint(a)); lista.assign(uint(suma(klasy, 1, 1))); });
+    return { w: zm(uint, vertexIndex.sub(od)), miejsce: zm(uint, instanceIndex.add(lista)) };
   };
   const wybierz = Fn(() => {
     const korzenie = czyt(okno.dane, 'vec4'), platy = czyt(okno.platy, 'vec4'), grupy = czyt(bGrup, 'vec4');
@@ -274,11 +287,7 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
               });
               If(widac.greaterThan(0), () => {
                 const g1 = zm(vec4, grupy.element(g.mul(uint(3)).add(uint(1)))), wpis = uvec2(nr, g);
-                If(g1.z.greaterThan(0.5), () => {
-                  If(g1.y.greaterThan(MALO_KARTEK), () => dopisz(LISCI, grLisci, 0, MAX_GRUP / 2, wpis)).Else(() => dopisz(LISCI_MALO, grLisci, MAX_GRUP / 2, MAX_GRUP / 2, wpis));
-                }).Else(() => {
-                  If(g1.y.greaterThan(MALO_KORY), () => dopisz(KORY, grKory, 0, MAX_GRUP / 4, wpis)).Else(() => dopisz(KORY_MALO, grKory, MAX_GRUP / 4, MAX_GRUP / 4, wpis));
-                });
+                If(g1.z.greaterThan(0.5), () => dopisz(LISCI, KLASY_LISCI, grLisci, g1.y, wpis)).Else(() => dopisz(KORY, KLASY_KORY, grKory, g1.y, wpis));
               });
             });
           });
@@ -316,8 +325,8 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
   const liscie = nowy('liście', true), vGdzie = varyingProperty('vec3', 'vLisc'), vBarwa = varyingProperty('vec3', 'vBarwaLiscia'), vMgla = varyingProperty('vec4', 'vMglaLiscia'), vUv = varyingProperty('vec3', 'vUvLiscia');
   liscie.positionNode = Fn(() => {
     const wpisy = czyt(bGrLisci, 'uvec2'), grupy = czyt(bGrup, 'vec4'), kartki = czyt(bKartki, 'vec4'), drzewa = czyt(bDrzewa, 'vec4');
-    const mala = vertexIndex.greaterThanEqual(uint(KARTKI * 4)), nr = zm(uint, vertexIndex.sub(select(mala, uint(KARTKI * 4), uint(0)))), karta = zm(uint, nr.div(uint(4))), rog = zm(uint, nr.mod(uint(4)));
-    const wpis = uvec2(0).toVar(); wpis.assign(wpisy.element(instanceIndex.add(select(mala, uint(MAX_GRUP / 2), uint(0)))));
+    const { w: nr, miejsce } = zKlasy(KLASY_LISCI, 4), karta = zm(uint, nr.div(uint(4))), rog = zm(uint, nr.mod(uint(4)));
+    const wpis = uvec2(0).toVar(); wpis.assign(wpisy.element(miejsce));
     const g1 = zm(vec4, grupy.element(wpis.y.mul(uint(3)).add(uint(1)))), g2 = zm(vec4, grupy.element(wpis.y.mul(uint(3)).add(uint(2)))), o = zm(uint, wpis.x.mul(uint(4)));
     const D0 = zm(vec4, drzewa.element(o)), D1 = zm(vec4, drzewa.element(o.add(uint(1)))), pos = zm(vec3, D0.xyz);
     vMgla.assign(drzewa.element(o.add(uint(2)))); vBarwa.assign(vec3(0)); vUv.assign(vec3(0));
@@ -348,8 +357,8 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
   const pnie = nowy('kora', true), vG = varyingProperty('vec3', 'vKora'), vN = varyingProperty('vec4', 'vNormalnaKory'), vK = varyingProperty('vec4', 'vUvKory'), vM = varyingProperty('vec4', 'vMglaKory');
   pnie.positionNode = Fn(() => {
     const wpisy = czyt(bGrKory, 'uvec2'), grupy = czyt(bGrup, 'vec4'), wierz = czyt(bKora, 'vec4'), ix = czyt(bIndeks, 'uint'), drzewa = czyt(bDrzewa, 'vec4');
-    const mala = vertexIndex.greaterThanEqual(uint(TROJKATY * 3)), nr = zm(uint, vertexIndex.sub(select(mala, uint(TROJKATY * 3), uint(0))));
-    const wpis = uvec2(0).toVar(); wpis.assign(wpisy.element(instanceIndex.add(select(mala, uint(MAX_GRUP / 4), uint(0)))));
+    const { w: nr, miejsce } = zKlasy(KLASY_KORY, 3);
+    const wpis = uvec2(0).toVar(); wpis.assign(wpisy.element(miejsce));
     const g1 = zm(vec4, grupy.element(wpis.y.mul(uint(3)).add(uint(1)))), o = zm(uint, wpis.x.mul(uint(4))), D0 = zm(vec4, drzewa.element(o)), D1 = zm(vec4, drzewa.element(o.add(uint(1)))), pos = zm(vec3, D0.xyz);
     vM.assign(drzewa.element(o.add(uint(2)))); vN.assign(vec4(0, 0, 1, 0)); vK.assign(vec4(0));
     If(nr.lessThan(uint(g1.y).mul(uint(3))), () => {
@@ -404,12 +413,12 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
   })();
 
   // ---------------------------------------------------------------- siatki
-  const gLisci = geometriaBez((KARTKI + MALO_KARTEK) * 4, [...kwady(KARTKI), ...kwady(MALO_KARTEK, KARTKI * 4)]);
-  gLisci.setIndirect(rozkaz, [0, 20]);
-  const gKory = geometriaBez((TROJKATY + MALO_KORY) * 3);
-  gKory.setIndirect(rozkaz, [40, 56]);
+  const gLisci = geometriaBez(suma(KLASY_LISCI, 3, 0) * 4, kwady(suma(KLASY_LISCI, 3, 0)));
+  gLisci.setIndirect(rozkaz, LISCI.map(i => 4 * (i - 1)));
+  const gKory = geometriaBez(suma(KLASY_KORY, 3, 0) * 3);
+  gKory.setIndirect(rozkaz, KORY.map(i => 4 * (i - 1)));
   const gObrazkow = geometriaBez(PNI * 4, kwady(PNI));
-  gObrazkow.setIndirect(rozkaz, 72);
+  gObrazkow.setIndirect(rozkaz, 4 * (OBRAZKOW - 1));
   const obiekty = [[gKory, pnie], [gLisci, liscie], [gObrazkow, obrazki]].map(([g, m]) => {
     const mesh = new THREE.Mesh(g, m);
     mesh.name = m.name; mesh.frustumCulled = mesh.matrixAutoUpdate = mesh.visible = false;
@@ -434,10 +443,15 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
       if (widacDrzewa) doPolicz.push(wybierz);
       if (widacDalekie) doPolicz.push(wybierzDalekie);
       if (widacDrzewa) doPolicz.push(przytnij);
-      if (this.gotowa) { cienie[0](s, widacDrzewa); cienie[1](s, widacDalekie); }
+      if (this.gotowa) { cienie[0].krok(s, widacDrzewa); cienie[1].krok(s, widacDalekie); }
       return komplet;
     },
-    ukryj() { for (const o of obiekty) o.visible = false; doPolicz.length = 0; this.gotowa = false; },
+    ukryj() {
+      if (!this.gotowa && !doPolicz.length) return;
+      for (const o of obiekty) o.visible = false;
+      for (const c of cienie) c.odNowa();
+      doPolicz.length = 0; this.gotowa = false;
+    },
     krok: {
       name: 'Planeta 21 — wybór drzew',
       warm({ renderer }) { renderer.compute([zeruj, wybierz, wybierzDalekie, przytnij]); },
@@ -453,7 +467,7 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
     /** Do narzędzi: ile drzew, grup i zagajników wybrała karta w ostatniej klatce. */
     async licznik(renderer) {
       const l = new Uint32Array(await renderer.getArrayBufferAsync(rozkaz));
-      return { drzew: l[DRZEW], grupLisci: l[LISCI], malychLisci: l[LISCI_MALO], grupKory: l[KORY], malejKory: l[KORY_MALO], zagajnikow: l[OBRAZKOW] };
+      return { drzew: l[DRZEW], lisci: LISCI.map(i => l[i]), kory: KORY.map(i => l[i]), zagajnikow: l[OBRAZKOW] };
     }
   };
 }
@@ -463,9 +477,9 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
  * a nowa zaczyna się po zasianiu płatu albo gdy kamera odleci od środka poprzedniej.
  */
 function cienieKoron(u, cien, okno, zagajniki) {
-  const NA_KLATKE = 2600, srodek = { x: NaN, y: 0, z: 0 }, nowy = { x: 0, y: 0, z: 0 }, krokMapy = cien.promien * 0.06;
+  const NA_KLATKE = 1400, srodek = { x: NaN, y: 0, z: 0 }, nowy = { x: 0, y: 0, z: 0 }, krokMapy = cien.promien * 0.1, daleko2 = (cien.promien * 1.42 + (zagajniki ? PLAT : PLAT / 2)) ** 2;
   let plat = -1, od = 0, wersja = -1;
-  return (s, widac) => {
+  const krok = (s, widac) => {
     cien.aktywne.value = Number(widac && !Number.isNaN(srodek.x));
     if (!widac) return;
     if (plat < 0 && (wersja !== okno.wersja || !((s.x - srodek.x) ** 2 + (s.y - srodek.y) ** 2 + (s.z - srodek.z) ** 2 < krokMapy ** 2))) {
@@ -478,6 +492,7 @@ function cienieKoron(u, cien, okno, zagajniki) {
       let n = NA_KLATKE;
       for (; plat < okno.PLATY && n > 0; plat++, od = 0) {
         const q = okno.stan[plat], o0 = plat * okno.LIMIT * 8;
+        if ((q.x - nowy.x) ** 2 + (q.y - nowy.y) ** 2 + (q.z - nowy.z) ** 2 > daleko2) continue;
         // Płat, który w trakcie zmienił miejsce, wróci w następnej mapie (nowa `wersja`).
         for (; od < q.n && n > 0; od++, n--) {
           const o = o0 + od * 8, x = q.x + a[o] - nowy.x, y = q.y + a[o + 1] - nowy.y, z = q.z + a[o + 2] - nowy.z;
@@ -489,6 +504,8 @@ function cienieKoron(u, cien, okno, zagajniki) {
     }
     cien.offset.value.set(srodek.x - s.x, srodek.y - s.y, srodek.z - s.z);
   };
+  // Mapę mógł w międzyczasie zapisać dzisiejszy las.
+  return { krok, odNowa() { srodek.x = NaN; plat = wersja = -1; } };
 }
 
 // Kartki i obrazki dostają średnią barwę dzisiejszych buków, na której stoi też las w pikselu gruntu (`LISC` w `dalekiLas.js`).

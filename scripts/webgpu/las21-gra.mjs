@@ -11,8 +11,10 @@
 // --lot n    zamiast jednego zrzutu n kolejnych położeń co --krok metrów w stronę patrzenia
 // --klatka s czas wiatru i chmur na jedno położenie lotu (domyślnie stoi)
 // --gra      prawdziwa gra (domyślnie lekka strona `planeta-lotu`, ten sam obraz planety bez okrętów i fizyki)
+// --sesja plik  po przebiegu Chrome zostaje i czeka na następne polecenia: każda nowa linia pliku to opcje kolejnego przebiegu, wczytanego
+//               z bieżącym kodem. Linia `koniec` albo 100 s ciszy zamyka. Jedno miejsce w kolejce Chrome wystarcza na poprawianie.
 // Kod wyjścia 1: błąd strony albo pipeline kompilowany w klatce.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { osieGlobu } from '../../src/game/planeta21/uklad.js';
 import { startVite, startChrome, evaluate, parseArgs, attachLogs, screenshotPng, waitFor } from './wspolne.mjs';
@@ -31,20 +33,21 @@ const KADRY = {
   wys2000: { E: 37.53119, N: 8.44285, oko: 2000, kat: 62, az: 30 }
 };
 
-const args = parseArgs(), out = args.out || '.tmp/las21/a';
-mkdirSync(out, { recursive: true });
-const wybrane = args.kadry ? String(args.kadry).split(',') : Object.keys(KADRY);
-for (const n of wybrane) if (!KADRY[n]) throw new Error('Nieznany kadr: ' + n + ' (są: ' + Object.keys(KADRY).join(', ') + ')');
-
-const { server, base } = await startVite(Number(args.port || 5643));
-const chrome = await startChrome({ width: Number(args.width || 2560), height: Number(args.height || 1440) });
-setTimeout(() => { console.error('Limit czasu przebiegu'); process.exit(3); }, Number(args.limit || 240) * 1000).unref();
+const start = parseArgs();
+const { server, base } = await startVite(Number(start.port || 5643));
+const chrome = await startChrome({ width: Number(start.width || 2560), height: Number(start.height || 1440) });
+setTimeout(() => { console.error('Limit czasu przebiegu'); process.exit(3); }, Number(start.limit || (start.sesja ? 1200 : 240)) * 1000).unref();
 const { cdp } = chrome, logs = await attachLogs(chrome);
 const js = (s, ms = 90000) => evaluate(cdp, '(async()=>{const h=window.__gra;' + s + '})()', ms);
-const raport = {};
 let zle = 0;
-try {
+
+async function przebieg(args) {
+  const out = args.out || '.tmp/las21/a', raport = {};
+  mkdirSync(out, { recursive: true });
+  const wybrane = args.kadry ? String(args.kadry).split(',') : Object.keys(KADRY);
+  for (const n of wybrane) if (!KADRY[n]) throw new Error('Nieznany kadr: ' + n + ' (są: ' + Object.keys(KADRY).join(', ') + ')');
   const t0 = Date.now(), f2 = args.f2 ? '&' + String(args.f2).split(',').join('&') : '';
+  await cdp.send('Page.navigate', { url: 'about:blank' });
   await cdp.send('Page.navigate', { url: `${base}/${args.gra ? 'gra.html' : 'scripts/webgpu/planeta-lotu/strona.html'}?ukladPlanet=dzisiejszy&planeta21=orbita&plynnoscPlanet=pelna${args.slonce !== undefined ? '&slonce=' + args.slonce : ''}${f2}` });
   if (!await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', 200000)) throw new Error('Strona nie wystartowała');
   const blad = await js('return h.error');
@@ -113,10 +116,28 @@ try {
       console.log('  karta [ms]:', raport[n].gpu.map(([a, d, s]) => `${a} ${d} (${s})`).join(' | '));
     }
   }
-  const bledy = logs.errors();
-  if (bledy.length) { zle++; console.error(bledy.slice(0, 8).join('\n')); }
-} catch (e) { zle++; console.error(e, logs.errors().slice(0, 8)); } finally {
+  if (args.js) console.log('js:', JSON.stringify(await js(String(args.js))));
   writeFileSync(join(out, 'raport.json'), JSON.stringify(raport, null, 1));
+}
+
+let bylo = 0;
+const zglos = e => { const b = logs.errors(), nowe = b.slice(bylo); bylo = b.length; if (e || nowe.length) { zle++; console.error(e ?? '', nowe.slice(0, 8).join('\n')); } };
+try {
+  await przebieg(start).then(() => zglos(), zglos);
+  const linie = () => existsSync(start.sesja) ? readFileSync(start.sesja, 'utf8').split('\n').map(l => l.trim()).filter(Boolean) : [];
+  for (let nr = 0, cisza = Date.now(); start.sesja && Date.now() - cisza < 100000;) {
+    const l = linie()[nr];
+    if (!l) { await new Promise(ok => setTimeout(ok, 500)); continue; }
+    if (l === 'koniec') break;
+    nr++;
+    console.log('>', l);
+    server.moduleGraph.invalidateAll();
+    await cdp.send('Network.setCacheDisabled', { cacheDisabled: true }).catch(() => {});
+    await przebieg(parseArgs(l.match(/"[^"]*"|\S+/g).map(q => q.replace(/^"|"$/g, '')))).then(() => zglos(), zglos);
+    console.log('gotowe', nr);
+    cisza = Date.now();
+  }
+} finally {
   await chrome.close();
   await server.close();
 }

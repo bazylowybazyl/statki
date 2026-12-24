@@ -53,8 +53,9 @@ const los = ziarno => float(pcg(ziarno)).mul(1 / 2 ** 32);
 // `zmienny`: planeta ma dwa lasy do wyboru, dzisiejszy i gęsty (`gestyLas.js`), więc odstęp pni i krycie są uniformami.
 export function parametryLasu(zmienny = false) {
   const komorka = zmienny ? uniform(KOMORKA) : KOMORKA, krycie = zmienny ? uniform(KRYCIE) : KRYCIE;
-  return { faza: uniform(new THREE.Vector2()), stan: { x: NaN, y: 0, z: 0 }, komorka, krycie,
-    ustawOdstep: zmienny ? m => { komorka.value = m; krycie.value = krycieKoron(m); } : null };
+  const gesty = zmienny ? uniform(0) : null;
+  return { faza: uniform(new THREE.Vector2()), stan: { x: NaN, y: 0, z: 0 }, komorka, krycie, gesty,
+    ustawGesty: zmienny ? (odstep, tak) => { komorka.value = odstep; krycie.value = krycieKoron(odstep); gesty.value = Number(tak); } : null };
 }
 
 // Krata leży w osiach wschód–północ pod kamerą. Fazę przesuwamy o drogę

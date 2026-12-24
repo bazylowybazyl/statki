@@ -40,7 +40,7 @@ test('każdy poziom drzewa jest kompletny, listy maleją po progu rodzica, a kul
     let przed = [Infinity, Infinity];
     for (let t = 0.001; t < 3; t *= 1.04) {
       const widac = G.filter(g => g.blad <= t && t < g.rodzic), ile = [true, false].map(l => widac.filter(g => g.lisc === l).reduce((s, g) => s + g.ile, 0));
-      assert.ok(ile[0] >= 10 && ile[1] >= 60, `${o.nazwa}: ${ile} przy ${t}`);
+      assert.ok(ile[0] >= 10 && ile[1] >= 12, `${o.nazwa}: ${ile} przy ${t}`);
       ile.forEach((n, q) => assert.ok(n <= przed[q]));
       przed = ile;
     }
@@ -123,4 +123,38 @@ test('okna sięgają dalej niż ich drzewa, a płaty nie zależą od drogi kamer
   for (const [klucz, dane] of przed) if (dane.length && po.has(klucz)) { wspolne++; assert.deepEqual(po.get(klucz), dane); }
   assert.ok(wspolne > 25, `${wspolne}`);
   for (const q of o.stan) assert.ok(q.n <= o.LIMIT);
+});
+
+test('rozkazy rysunku trafiają w swoje klasy grup, a rysunek i zmiana lasu przechodzą na atrapie karty', async () => {
+  const { atrapaGpu } = await import('./helpers/atrapaGpu.mjs'), THREE = await import('three/webgpu'), { uniform, vec3, vec4, float } = await import('three/tsl');
+  const { gestyLas } = await import('../dema/planeta-seamless/gestyLas.js'), { cienPokrycia } = await import('../dema/planeta-seamless/roslinnosc.js');
+  const { odstepSiatki, wagaSiatki } = { odstepSiatki: d => d.mul(0.01), wagaSiatki: () => float(1) };
+  const karta = atrapaGpu(), renderer = new THREE.WebGPURenderer({ canvas: karta.kanwa, device: karta.device, context: karta.kontekst });
+  await renderer.init();
+  const kamera = new THREE.PerspectiveCamera(50, 1.8, 1, 9000); kamera.updateMatrixWorld();
+  const s = tu(LON, LAT), Z = new THREE.Vector3(s.x, s.y, s.z).normalize(), E = new THREE.Vector3(0, 1, 0).cross(Z).normalize(), N = Z.clone().cross(E);
+  const u = { E: uniform(E), N: uniform(N), Z: uniform(Z), baza: uniform(s.h), wys: uniform(2), sun: uniform(new THREE.Vector3(0.3, 0, 0.95)), czas: uniform(0), kamera, sianie: wolny() };
+  const obraz = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; };
+  const zestaw = { ...las, tekstury: { liscie: obraz(), obrazki: obraz(), obrazkiN: obraz() } }, korony = cienPokrycia(u, 920), grupy = cienPokrycia(u, DALEKI_LAS);
+  const L = gestyLas(p, u, zestaw, obraz(), { cien: () => float(1), widok: (lok, barwa) => barwa }, korony, grupy, { odstepSiatki, wagaSiatki, atmosfera: () => vec3(0.5) });
+  for (const o of L.obiekty) {
+    const g = o.geometry, r = g.indirect.array, wierzcholkow = g.index ? g.index.count : g.attributes.position.count;
+    const pasy = [g.indirectOffset].flat().map(b => [r[b / 4 + 2], r[b / 4 + 2] + r[b / 4], r[b / 4 + 1]]);
+    pasy.forEach(([od, koniec, ile], k) => { assert.equal(od, k ? pasy[k - 1][1] : 0, o.name); assert.equal(ile, 0); if (k === pasy.length - 1) assert.equal(koniec, wierzcholkow, o.name); });
+  }
+  const scena = new THREE.Scene(); scena.add(...L.obiekty);
+  L.wlaczona.value = 1;
+  const klatki = n => { for (let k = 0; k < n; k++) { u.sianie.nowaKlatka(); L.ustaw(LON, LAT, 2, s); L.krok.update({ renderer }); renderer.render(scena, kamera); } };
+  klatki(1);
+  assert.equal(L.gotowa, true);
+  assert.ok(L.obiekty.every(o => o.visible));
+  klatki(120);
+  assert.equal(korony.aktywne.value, 1, 'mapa cienia koron złożona');
+  L.ukryj();
+  assert.ok(L.obiekty.every(o => !o.visible) && !L.gotowa);
+  klatki(2);
+  assert.equal(korony.aktywne.value, 0, 'po powrocie mapa powstaje od nowa');
+  assert.equal(L.ustaw(LON, LAT, 20000, s), true);
+  assert.ok(L.obiekty.every(o => !o.visible), 'z wysoka nic się nie rysuje');
+  assert.deepEqual(karta.zle, []);
 });
