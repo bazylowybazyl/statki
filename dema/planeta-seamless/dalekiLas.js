@@ -8,6 +8,7 @@ import {
   Break, Continue, If, Loop, abs, clamp, dot, exp, float, floor, int, max, min, mix, normalize, smoothstep, sqrt, step, uint,
   uniform, vec2, vec3, vec4
 } from 'three/tsl';
+import { polmrok } from './gestyLas.js';
 import { DALEKI_LAS } from './roslinnosc.js';
 
 // Odstęp pni w zagajniku: płat 63 m niesie siatkę 4 × 4 buków.
@@ -95,6 +96,9 @@ export function dalekieKorony(las, { pos, ray, dystans, stok, poprzek, wzdluz, g
     const barwa = ton => vec3(...LISC).mul(mix(vec3(0.19, 0.32, 0.53), vec3(0.71, 0.65, 0.46), ton));
     // Z daleka widać wierzchy koron zwrócone ku oku.
     const srednia = zm(vec3, barwa(0.5).mul(slonce.mul(swiatlo(vec3(b.xy.mul(0.447), 0.894))).add(otoczenie)).mul(faktura));
+    // Cień sąsiednich koron, tylko w gęstym lesie. Średnia obejmuje też przerwy między wierzchami.
+    const cienSasiadow = las.gesty && zm(float, gestosc.mul(las.gesty));
+    if (cienSasiadow) srednia.mulAssign(mix(1, 0.82, cienSasiadow));
     const kk = zm(float, k.mul(k));
     const przekroj = zm(float, sqrt(kk.mul(PROMIEN ** 2 - POLOWA ** 2).add(POLOWA ** 2)).mul(gestosc).mul(las.krycie));
     const wszystko = float(1).sub(exp(przekroj.div(k).negate()));
@@ -204,8 +208,8 @@ export function dalekieKorony(las, { pos, ray, dystans, stok, poprzek, wzdluz, g
         const skala = zm(float, h.w.mul(SKALA_ZMIANA).add(SKALA_MIN));
         const a2 = skala.mul(skala).mul(PROMIEN * PROMIEN), c2 = skala.mul(skala).mul(POLOWA * POLOWA);
         const x = zm(vec3, vec3(bs.mul(h.z).sub(h.xy).div(a2), k.mul(h.z).sub(skala.mul(SRODEK)).div(c2)));
-        const n = normalize(vec3(mix(x.xy, x.yx, zamiana), x.z));
-        return barwa(fract01(h.w.mul(71.93))).mul(slonce.mul(swiatlo(n, los01.mul(1.4).add(0.3).mul(TYL))).add(otoczenie)).mul(waga);
+        const n0 = normalize(vec3(mix(x.xy, x.yx, zamiana), x.z)), n = cienSasiadow ? zm(vec3, n0) : n0;
+        return (cienSasiadow ? barwa(fract01(h.w.mul(71.93))).mul(polmrok(n.z, cienSasiadow)) : barwa(fract01(h.w.mul(71.93)))).mul(slonce.mul(swiatlo(n, los01.mul(1.4).add(0.3).mul(TYL))).add(otoczenie)).mul(waga);
       };
       const korony = vec4(0).toVar();
       korony.assign(vec4(korona(pierwsza, wagi.x, wagi.y), wagi.x));

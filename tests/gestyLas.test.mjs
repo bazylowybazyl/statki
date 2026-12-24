@@ -90,7 +90,7 @@ test('drzewo i jego obrazek stoją w tym samym miejscu', () => {
   const obok = tu(LON + 1e-5, LAT), znak = Math.sign((obok.x - s.x) * E[0] + (obok.z - s.z) * E[2]), polnoc = tu(LON, LAT + 1e-5), znakN = Math.sign((polnoc.x - s.x) * N[0] + (polnoc.y - s.y) * N[1] + (polnoc.z - s.z) * N[2]);
   const klucz = (x, y, typ) => `${Math.round(typ * 1e4)}`, drzewa = new Map();
   let ileDrzew = 0;
-  blisko.stan.forEach((q, k) => { for (let t = 0; t < q.n; t++) { const o = (k * blisko.LIMIT + t) * 8, a = blisko.dane.array, m = osie(q.x + a[o], q.y + a[o + 1], q.z + a[o + 2]); ileDrzew++; const kl = klucz(0, 0, a[o + 3]); drzewa.set(kl, [...(drzewa.get(kl) || []), m]); } });
+  blisko.stan.forEach((q, k) => { for (let t = 0; t < q.n; t++) { const o = (k * blisko.LIMIT + t) * 8, a = blisko.dane.array, m = osie(q.x + a[o], q.y + a[o + 1], q.z + a[o + 2]); ileDrzew++; const kl = klucz(0, 0, a[o + 3] % 1); drzewa.set(kl, [...(drzewa.get(kl) || []), m]); } });
   assert.ok(ileDrzew > 3000, `${ileDrzew} drzew w oknie`);
   let sprawdzone = 0, obrazkow = 0;
   const pion = [];

@@ -4,21 +4,26 @@
 import * as THREE from 'three/webgpu';
 import { TAU } from './pole.js';
 
+export const NR_PLATU = 4096;
+
 /**
  * bok — bok płatu [m]; bokOkna — ile płatów w rzędzie okna (nieparzyste); zasieg [m]; limit — najwięcej rekordów w płacie;
  * rekord — ile vec4 na rekord; wielokrotnosc — liczba kolumn i rzędów jest wielokrotnością tej liczby (płat drobnego okna to
  * wtedy dokładnie część płatu grubszego); siejOd — wysokość oka względem zasięgu, poniżej której okno sieje;
+ * odBliskich — `platy` w kolejności od najbliższego, a w = liczba rekordów + NR_PLATU · numer miejsca w buforze: kernel dopisuje wtedy bliskie
+ * rośliny pierwsze i zasłaniają one dalsze, zanim te się narysują. Bez tego platy[k] opisuje miejsce k, a w to sama liczba.
  * pulap — wysokość gruntu [m], powyżej której nic nie rośnie.
  * siew(plat, a, o0, krok) → czy płat gotowy. Wołany krok po kroku: krok = 0 zaczyna płat. `plat` = { i, j, kolumny, pasy, n, x, y, z },
  * a — tablica rekordów, o0 — pierwsza liczba płatu. Siew ustawia początek (x, y, z) i liczbę rekordów `n`.
  */
-export function oknoPlatow(p, { bok, bokOkna, zasieg, limit, rekord, wielokrotnosc = 1, siejOd = 1.6, pulap = 5300 }, zegar, siew) {
+export function oknoPlatow(p, { bok, bokOkna, zasieg, limit, rekord, wielokrotnosc = 1, siejOd = 1.6, pulap = 5300, odBliskich = false }, zegar, siew) {
   const PLATY = bokOkna ** 2, pol = (bokOkna - 1) / 2, grube = Math.round(p.R * Math.PI / (bok * wielokrotnosc)), pasy = grube * wielokrotnosc;
   const dane = new THREE.StorageBufferAttribute(new Float32Array(PLATY * limit * rekord * 4), 4);
   const platy = new THREE.StorageBufferAttribute(new Float32Array(PLATY * 4), 4);
   const stan = Array.from({ length: PLATY }, () => ({ i: -1, j: -1, n: 0, x: 0, y: 0, z: 0, kolumny: 1, pasy, wToku: false, bylo: 0 }));
   const kolejnosc = Array.from({ length: PLATY }, (_, k) => ({ x: k % bokOkna - pol, y: Math.floor(k / bokOkna) - pol }))
     .sort((a, b) => a.x * a.x + a.y * a.y - b.x * b.x - b.y * b.y);
+  const porzadek = Uint16Array.from({ length: odBliskich ? PLATY : 0 }, (_, k) => k), daleko = new Float64Array(porzadek.length);
   const kolumnyPasa = j => Math.max(1, Math.round(2 * grube * Math.sin(Math.PI * (Math.floor(j / wielokrotnosc) + 0.5) / grube))) * wielokrotnosc;
   const zasieg2 = (zasieg / bok + 0.7) ** 2;
   // Płat w trakcie siewu. `dlugosc` nie zawija się na południku zerowym, więc płat zachowuje swoje miejsce także po jego przekroczeniu.
@@ -89,11 +94,21 @@ export function oknoPlatow(p, { bok, bokOkna, zasieg, limit, rekord, wielokrotno
     }
     const a = platy.array;
     okno.rekordow = 0;
+    if (odBliskich) {
+      for (let k = 0; k < PLATY; k++) { const q = stan[k]; daleko[k] = (q.x - tu.x) ** 2 + (q.y - tu.y) ** 2 + (q.z - tu.z) ** 2; }
+      // Między klatkami kolejność prawie się nie zmienia, więc proste wstawianie kończy się po jednym przejściu.
+      for (let k = 1; k < PLATY; k++) {
+        const nr = porzadek[k], d = daleko[nr];
+        let m = k - 1;
+        for (; m >= 0 && daleko[porzadek[m]] > d; m--) porzadek[m + 1] = porzadek[m];
+        porzadek[m + 1] = nr;
+      }
+    }
     for (let k = 0; k < PLATY; k++) {
-      const q = stan[k], o = 4 * k, n = q.wToku ? 0 : q.n;
+      const nr = odBliskich ? porzadek[k] : k, q = stan[nr], o = 4 * k, n = q.wToku ? 0 : q.n;
       okno.rekordow += n;
       // Płat, z którego kamera odleciała, zostaje w pamięci, ale leży poza zasięgiem rysunku.
-      a[o] = q.x - tu.x; a[o + 1] = q.y - tu.y; a[o + 2] = q.z - tu.z; a[o + 3] = n;
+      a[o] = q.x - tu.x; a[o + 1] = q.y - tu.y; a[o + 2] = q.z - tu.z; a[o + 3] = odBliskich ? n + NR_PLATU * nr : n;
     }
     platy.needsUpdate = true;
     return !brak;

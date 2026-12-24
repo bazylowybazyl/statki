@@ -127,6 +127,7 @@ async function start() {
     kule: () => kule.map(q => ({ ...q })),
     pokazGracza() {}, ustaw() {},
     przelaczniki: { ustaw(id, w) { for (const o of obrazy) if (id === 'trawaPlanety') o.ustawTrawe?.(w); else if (id === 'lasPlanety') o.ustawLas?.(w); } },
+    las: () => obrazy.find(o => o.las)?.las,
     licznikLasu: () => obrazy.find(o => o.las)?.las.licznik(Core3D.renderer),
     kamera({ tryb, kat, az, przes, zoom } = {}) {
       if (tryb) kam.tryb = tryb;
