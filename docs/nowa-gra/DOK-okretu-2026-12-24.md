@@ -25,7 +25,18 @@ wole modele wysokiej jakosci”, budynki techniczne bez okien mieszkalnych, w pr
 
 - Drugi przebieg (Atlas z ciężkimi szkodami: 118 płyt, 136 belek, 6 wież; 1920 × 1080, mediana klatki / karta): przed dokiem 4,8 / 1,0 ms, naprawa 5,0 / 3,0 ms,
   wymiana broni 4,9 / 2,7 ms. Sam sprzęt doku, włączany i wyłączany na zmianę w tym samym kadrze: +1,1 ms klatki, +0,3 ms karty.
-- Zapowiedź i prawda: naprawa 63 s (z rozgrzewaniem i zrzutami narzędzia 70 s), wymiana ośmiu wież 115 s (120 s).
+- Próby na złożonym stanie (szybka kolej, nowe ściany R01, na końcu mapy planet), wszystkie bez błędów i bez pipeline'ów w biegu; przed kreską zapowiedź, po niej czas
+  w narzędziu razem z postojami na zrzuty:
+
+| Okręt | Dok | Naprawa | Wymiana broni | Klatka przy naprawie (mediana / karta) |
+|---|---|---|---|---|
+| Atlas | D01 | 62 / 66 s | 8 wież: 115 / 122 s | 4,1 / 3,5 ms |
+| Aquila | D01 | 49 / 53 s | 2 wieże: 57 / 63 s | 4,1 / 2,5 ms |
+| Mars | D02 | 42 / 46 s | 3 wieże: 71 / 78 s | 4,4 / 3,8 ms |
+| Jacht | D01 | 80 / 86 s | 6 działek: 51 s | 7,9 / 2,5 ms (komputer zajęty) |
+
+- Sam sprzęt doku (ten sam kadr z nim i bez): od 0,1 do 0,5 ms klatki, 0,2–0,6 ms karty. Gdy równocześnie szły pełne testy, cała klatka trwała 10–12 ms, z dokiem i bez.
+- Zapowiedź i prawda (pierwsze próby): naprawa 63 s (z rozgrzewaniem i zrzutami narzędzia 70 s), wymiana ośmiu wież 115 s (120 s).
 
 ## Przegląd kodu (Astra, ten sam dzień)
 
@@ -41,8 +52,12 @@ Odrzucone: okręt zgaszony przez gracza i zostawiony tak po rezygnacji (to jego 
 Poprawione: metale i lakiery odbijały światło tak samo, za dużo świecącego błękitu, niewidoczna złączka paliwa, tace na części bez wsporników, ramiona wiszące bez
 zajęcia, przyrządy lotu i nazwy planet na scenie, okręt za ciemny na ciemnej posadzce, praca chowająca się pod panelem.
 
+Druga tura (Fable i Astra, na ślepo, kadry Atlasa, Marsa i Aquili): obaj „nic nie blokuje wydania”. Poprawione: barka jak szkic (dysze z gardłem, żaluzje, chłodnice, szyny na
+pokładzie), gładki przewód i liny jak bambus, płaskie błękitne pola, wieża bez połączenia z suwnicą, prześwietlone białe kadłuby. Same próby pokazały jeszcze: suwnicę D02
+po złej stronie osi, kamerę, która w szybkiej próbie nie prowadziła do klawisza Alt, i drony zbite w kule.
+
 Nie ruszone, bo to model portu R01 z innej sesji: barierki zbyt wysokie przy okręcie 1,7 km, rzędy ciepłych prostokątów w ścianach czytane jak okna, prosta bryła
-suwnicy i stałych manipulatorów.
+suwnicy i stałych manipulatorów, schodki na krawędzi cieni posadzki, bardzo złote światło ścian.
 
 ## Czego nie ma
 
