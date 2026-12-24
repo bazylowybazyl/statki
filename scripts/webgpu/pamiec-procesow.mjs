@@ -1,5 +1,5 @@
 // ILE PAMIĘCI KOMPUTERA BIERZE CAŁA GRA — suma procesów przeglądarki w kilku miejscach gry, z progiem (cel użytkownika: 7 GB).
-//   node scripts/webgpu/pamiec-procesow.mjs [--sceny start,palma,tor,planeta] [--query "pamiecKarty=0"] [--prog 7] [--postoj 20] [--out .tmp/pamiec-procesow]
+//   node scripts/webgpu/pamiec-procesow.mjs [--sceny start,palma,tor,planeta] [--query "pamiecKarty=0"] [--prog 7] [--postoj 20] [--fps 60] [--out .tmp/pamiec-procesow]
 // Liczby: „RAM” — zbiór roboczy (pamięć wspólna strony i procesu karty liczona w obu, tak jak dodaje Menedżer zadań w szczegółach), „własna” — ta sama
 // pamięć bez stron wspólnych (kolumna „Pamięć” Menedżera zadań), „prywatna” — obiecana przez system, w procesie karty razem z pamięcią karty.
 // „wspólna” to bufory przesyłowe Chrome: rosną do największej liczby bajtów w drodze naraz i nigdy nie maleją (src/3d/pamiecKarty.js).
@@ -67,11 +67,22 @@ export const SCENY = {
   planeta: `const R = h.kule().find((k) => k.id === 'earth').R; await h.ustawGracza('earth', ${pion.map((v) => `${v} * (R - 610000)`).join(', ')}); await h.runFrames(300); return h.stats().klatka.rysunki`
 };
 
+/**
+ * Skrypt strony: najwyżej `fps` klatek na sekundę. Pamięci to nie zmienia, a karta nie rysuje 240 klatek na sekundę i nie hałasuje (próby
+ * chodzą też w nocy). Wszystkie wywołania jednej klatki ekranu idą razem albo wcale. Płynność mierz bez limitu albo z `cpuMs` i `gpuMs`.
+ */
+export const LIMIT_KLATEK = (fps) => `(() => {
+  const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window), id = new Map(); let ost = -1e9, nr = 0;
+  window.requestAnimationFrame = (f) => { const n = ++nr, krok = (t) => { if (t !== ost && t - ost < ${1000 / fps - 2}) { id.set(n, raf(krok)); return; } ost = t; id.delete(n); f(t); }; id.set(n, raf(krok)); return n; };
+  window.cancelAnimationFrame = (n) => { caf(id.get(n)); id.delete(n); };
+})()`;
+
 /** Jedno wczytanie gry i pomiar po kolei w podanych miejscach. `base` — adres serwera Vite. */
-export async function mierz({ chrome, base, query = '', sceny = ['start'], postoj = 20, out, nazwa = 'gra', limitMs = 300000 }) {
+export async function mierz({ chrome, base, query = '', sceny = ['start'], postoj = 20, out, nazwa = 'gra', limitMs = 300000, fps = 60 }) {
   const { evaluate, waitFor, sleep, screenshotPng } = await import('./wspolne.mjs'), { cdp } = chrome, W = { nazwa, query, sceny: {} };
   const js = async (kod, t = 200000) => JSON.parse(await evaluate(cdp, `(async () => { const h = window.__gra; return JSON.stringify((await (async () => { ${kod} })()) ?? null); })()`, t));
   const t0 = Date.now(), podglad = podgladPamieci();
+  if (fps) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: LIMIT_KLATEK(fps) });
   await cdp.send('Page.navigate', { url: `${base}/gra.html${query ? '?' + query : ''}` });
   const wstala = await waitFor(cdp, 'window.__gra?.ready || window.__gra?.error', limitMs);
   if (wstala) await sleep(3000);
@@ -99,7 +110,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const zamknij = async () => { try { await chrome.close(); } catch { /* */ } try { await server.close(); } catch { /* */ } };
   setTimeout(async () => { console.error('LIMIT CZASU'); await zamknij(); process.exit(3); }, (Number(args.limit) || 900) * 1000).unref();
   try {
-    const W = await mierz({ chrome, base, query: args.query, sceny: String(args.sceny || 'start,palma,tor,planeta').split(','), postoj: Number(args.postoj || 20), out });
+    const W = await mierz({ chrome, base, query: args.query, sceny: String(args.sceny || 'start,palma,tor,planeta').split(','), postoj: Number(args.postoj || 20), fps: Number(args.fps ?? 60), out });
     writeFileSync(join(out, 'raport.json'), JSON.stringify(W, null, 1));
     for (const [s, p] of Object.entries(W.sceny)) if (p.ram > prog) zle(`${s}: ${p.ram} MB, próg ${prog} MB`);
     if (W.stan.sync) zle('pipeline w klatce ' + JSON.stringify(W.stan.nazwy)); for (const b of [...W.stan.bledy, ...logi.errors().filter((l) => !/favicon/.test(l)).slice(0, 5)]) zle(String(b).slice(0, 400));
