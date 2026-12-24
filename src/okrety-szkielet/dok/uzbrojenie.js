@@ -146,7 +146,8 @@ export function drogaBroni(w, etap, u, K, loze, wy) {
   osGniazda(w, _n); if (s) _n[0] = _n[1] = 0;
   const h = s ? WYMIANA.nadPokladem : WYMIANA.odKadluba;
   for (let i = 0; i < 3; i++) _g[i] = p[i] + _n[i] * h;
-  if (etap === 1 || etap === 4) { const v = etap === 1 ? u : 1 - u, t = v * v * (3 - 2 * v); for (let i = 0; i < 3; i++) wy[i] = p[i] + (_g[i] - p[i]) * t; return 0; }
+  // stara broń czeka na gnieździe, aż hak do niej dojedzie i pierścień zawiesia siądzie pod nią
+  if (etap === 1 || etap === 4) { const v = etap === 1 ? Math.max(0, (u - (s ? .32 : .12)) / (s ? .68 : .88)) : 1 - u, t = v * v * (3 - 2 * v); for (let i = 0; i < 3; i++) wy[i] = p[i] + (_g[i] - p[i]) * t; return 0; }
   // nowa broń leży jeszcze chwilę na łożu, aż hak albo drony do niej dojadą
   const v = etap === 2 ? u : 1 - Math.max(0, (u - .16) / .84);
   miejsceLoza(K.R, loze, _m); _b[0] = K.x + _m[0]; _b[1] = K.y + _m[1]; _b[2] = K.z;

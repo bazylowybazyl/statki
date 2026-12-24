@@ -66,7 +66,8 @@ export class RuchDoku {
     }
     /** Swobodne wieże tej klatki (osie portu): { rodzina, skala, p, R, yaw }; suwnica: { D, d, b, hak } albo null; łuki: [{ p, n, moc }]. */
     this.wieze = []; this.suwnica = null; this.luki = []; this.weze = []; this.przewody = this.paliwa.map(() => ({ a: [0, 0, 0], b: [0, 0, 0], c: [0, 0, 0], d: [0, 0, 0], r: 0, plynie: 0 }));
-    this.sw = { D: 0, q: new Float64Array(6), od: [0, 0, 0], trzyma: false, w: 0 };
+    this.sw = { D: 0, q: new Float64Array(6), od: [0, 0, 0], trzyma: false, w: 0, zw: new Float64Array(4), wid: 0 };
+    this.liny = [0, 1, 2, 3].map(() => ({ a: [0, 0, 0], b: [0, 0, 0], c: [0, 0, 0], d: [0, 0, 0], r: 0, plynie: 0 }));
     this.okret = null; this.brzegi = null; this.czas = 0; this.cisza = 0; this.stoi = false;
     this._stale();
   }
@@ -338,7 +339,7 @@ export class RuchDoku {
   /** Hak suwnicy: jedzie nad gniazdo, potem trzyma się broni; wszystko poza pracą stoi w swoim miejscu. */
   _suwnica(dt, W, ok) {
     const w = this.sw, q = W?.gniazda.find((k) => nosnik(this._gniazda(ok)[k[0]]) === 'suwnica'), czeka = W && !W.odplywa && !q && W.zostalo && this._gniazda(ok).some((g, i) => nosnik(g) === 'suwnica' && W.loza.some((l) => l[1] === i && l[2] === W.bron));
-    if (!q && !czeka && !w.trzyma && w.w === 0) { this.suwnica = null; return; }
+    if (!q && !czeka && !w.trzyma && w.w === 0) { this.suwnica = null; w.wid = 0; return; }
     const D = this.okret?.D ?? w.D, dom = D === 0 ? 3810 : 6640;
     if (w.w === 0) { w.D = D; w.q.fill(0); w.q[0] = dom; w.q[2] = 800; w.q[4] = HAK; }
     let d = dom, b = 800, h = HAK, trzyma = false;
@@ -347,6 +348,8 @@ export class RuchDoku {
       drogaBroni(g, q[1], q[2], this.wBarce, q[4], _w); this._wPorcie(_w[0], _w[1], _w[2], _p);
       d = _p[1]; b = _p[0] - OSIE[D]; h = _p[2] + wys; trzyma = q[1] >= 1 && q[1] <= 4; if (!trzyma) h += 60;
     } else if (czeka) { const F = this._gniazda(ok), g = F[W.loza.find((l) => l[2] === W.bron && nosnik(F[l[1]]) === 'suwnica')[1]]; this._wPorcie(g.p[0], g.p[1], g.p[2], _p); d = _p[1]; b = _p[0] - OSIE[D]; h = _p[2] + 260; }
+    // zawiesie: pierścień z zaciskami schodzi na linach pod wieżę, zanim suwnica ją podniesie, i wraca pod chwytak, gdy ją puści
+    const g0 = q ? this._gniazda(ok)[q[0]] : null, wieza = g0 && (trzyma || (q[1] === 0 && q[2] > .5) || (q[1] === 5)), promien = g0 ? promienLoza(g0, q[3]) * 1.3 : w.zw[2] || 20, zWiezy = _p[2];
     const C = [d, b, h];
     if (trzyma) {
       // hak przejmuje broń bez szarpnięcia: odchyłka od niej znika w ułamku sekundy, potem jadą razem
@@ -355,7 +358,20 @@ export class RuchDoku {
       for (let i = 0; i < 3; i++) { w.od[i] *= Math.exp(-3.4 * dt); const v = C[i] + w.od[i]; w.q[i * 2 + 1] = dt > 0 ? (v - w.q[i * 2]) / dt : 0; w.q[i * 2] = v; }
     } else for (let i = 0; i < 3; i++) dojedz(w.q, i * 2, i * 2 + 1, C[i], i ? 300 : 420, i ? 170 : 210, dt);
     w.trzyma = trzyma; w.cel = C; w.w = !q && !czeka && Math.abs(w.q[0] - dom) < 1 && Math.abs(w.q[4] - HAK) < 1 ? 0 : 1;
+    this._zawiesie(dt, D, wieza ? (trzyma ? zWiezy : g0.p[2] + this.okret.com[2]) - w.q[4] : 86, promien, wieza);
     this.suwnica = { D, d: w.q[0] - dom, b: w.q[2] - 800, hak: w.q[4] - HAK, jedzie: Math.abs(w.q[1]) + Math.abs(w.q[3]) > 6 };
+  }
+
+  /** `dz` — wysokość pierścienia względem spodu szczęk chwytaka, `r` — jego promień. Liny wychodzą z płyty nad szczękami. */
+  _zawiesie(dt, D, dz, r, wieza) {
+    const w = this.sw, Z = w.zw; if (w.wid === 0) { Z[0] = 86; Z[2] = r; } w.wid = Math.min(1, w.wid + dt * 2.5);
+    goni(Z, 0, dz, wieza ? 7 : 3, dt); goni(Z, 2, r, 5, dt);
+    const x = OSIE[D] + w.q[2], y = w.q[0], z = w.q[4] + Z[0], R = Z[2], n = this.n.loze; if (n >= ZESPOLY.loze.ile) return;
+    _A[0] = 0; _A[1] = 1; _A[2] = 0; _B[0] = -1; _B[1] = _B[2] = 0; _q[0] = x; _q[1] = y; _q[2] = z; const s = R * w.wid; this._kosc(this.od.loze + n, _q, _A, _B, GORA, s, s, s); this._swiatlo('loze', n, 0, 1); this.n.loze++;
+    for (let i = 0; i < 4; i++) {
+      const L = this.liny[i], sx = i & 1 ? 1 : -1, sy = i & 2 ? 1 : -1, g = [x + sx * 58, y + sy * 44, w.q[4] + PLYTA], k = [x + sx * R * .74, y + sy * R * .74, z + R * .1];
+      for (let a = 0; a < 3; a++) { L.a[a] = g[a]; L.b[a] = g[a] + (k[a] - g[a]) / 3; L.c[a] = g[a] + (k[a] - g[a]) * 2 / 3; L.d[a] = k[a]; } L.r = (1.1 + .035 * R) * w.wid; this.weze.push(L);
+    }
   }
 
   // ------------------------------------------------------------------------------------------- drony
@@ -404,4 +420,6 @@ export class RuchDoku {
 }
 /** Wysokość spodu chwytaka suwnicy w modelu portu [m]. */
 const HAK = 1241;
+/** Spód płyty chwytaka nad końcami szczęk [m]: tu wiszą liny zawiesia. */
+const PLYTA = 146;
 const _k = [0, 0, 0], _p2 = [0, 0, 0], _n2 = [0, 0, 1], _burta = [0, 0, 0];

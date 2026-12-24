@@ -58,9 +58,13 @@ for (const okret of ['jacht-tn', 'atlas', 'supercapital-tn', 'supercapital-mars'
   dal.sort((a, b) => a - b); assert.ok(luki > .6 * praca, `spawanie widać przez ${(100 * luki / praca).toFixed(0)}% naprawy`); assert.ok(luki > 60 && drony > 0, `łuków ${luki}, dronów ${drony}`); assert.ok(dal[dal.length * .9 | 0] < 30, `palnik ${dal[dal.length >> 1]?.toFixed(0)} m od spoiny (połowa)`); assert.ok(zlacze < 3, `złączka ${zlacze} m od burty`);
   if (okret === 'atlas') {
     const F = wiezeModelu(g.d), L = F.map((_, i) => i).filter((i) => F[i].bron === 'special_yamato_cannon' && g.walka.zyje[i]); assert.ok(L.some((i) => nosnik(F[i]) === 'suwnica'));
-    const w = S.rozkaz('bron', { gniazda: L, bron: 'special_valkyrie_railgun' }); assert.ok(w.ok, w.powod); let wieze = 0, hak = 0, os = 0, poprz = null, zryw = 0;
-    S.naKrok = (k) => { kl(k); wieze = Math.max(wieze, R.wieze.length); const q = R.suwnica; if (q) { os = Math.max(os, Math.abs(q.d)); if (poprz) zryw = Math.max(zryw, Math.hypot(q.d - poprz[0], q.b - poprz[1])); poprz = [q.d, q.b]; if (q.hak < -700) hak++; } };
-    S.do(() => !t.bron, 200); S.krok(1200); assert.ok(wieze >= L.length && hak > 60 && os > 1000, `${wieze} ${hak} ${os}`); assert.ok(zryw < 14, `suwnica ${zryw.toFixed(1)} m na klatkę`); assert.equal(R.suwnica, null, 'suwnica wróciła na swoje miejsce');
+    const w = S.rozkaz('bron', { gniazda: L, bron: 'special_valkyrie_railgun' }); assert.ok(w.ok, w.powod); let wieze = 0, hak = 0, os = 0, poprz = null, zryw = 0, lin = 0, luz = 0, skokZ = 0, zP = null;
+    S.naKrok = (k) => { kl(k); wieze = Math.max(wieze, R.wieze.length); const q = R.suwnica; if (q) { os = Math.max(os, Math.abs(q.d)); if (poprz) zryw = Math.max(zryw, Math.hypot(q.d - poprz[0], q.b - poprz[1])); poprz = [q.d, q.b]; if (q.hak < -700) hak++;
+      // broń na haku wisi w pierścieniu zawiesia, a liny sięgają od chwytaka do niego
+      const n = (R.od.loze + R.n.loze - 1) * 12, z = R.a[n + 11], g = k.dok.wymiana?.gniazda.find((e) => nosnik(F[e[0]]) === 'suwnica'); assert.equal(R.weze.length, 8); if (zP !== null) skokZ = Math.max(skokZ, Math.abs(z - zP)); zP = z;
+      if (g && g[1] >= 1 && g[1] <= 4 && g[2] > .34) { lin++; const w = R.wieze[R.wieze.length - 1]; luz = Math.max(luz, Math.hypot(R.a[n + 3] - w.p[0], R.a[n + 7] - w.p[1], z - w.p[2])); } } };
+    S.do(() => !t.bron, 200); S.krok(1200); assert.ok(wieze >= L.length && hak > 60 && os > 1000, `${wieze} ${hak} ${os}`); assert.ok(zryw < 14, `suwnica ${zryw.toFixed(1)} m na klatkę`); assert.ok(lin > 200 && luz < 9 && skokZ < 14, `zawiesie: ${lin} klatek, ${luz.toFixed(1)} m od wieży, skok ${skokZ.toFixed(1)} m`);
+    assert.equal(R.suwnica, null, 'suwnica wróciła na swoje miejsce');
   }
   if (okret === 'jacht-tn') { S.rozkaz('bron', { gniazda: [0], bron: 'laser_pd_mk1' }); S.do(() => R.wieze.length > 0, 20); R.zgas(); assert.ok(!R.suwnica && !R.wieze.length && !R.luki.length); S.do(() => !t.bron, 60); }
   S.rozkaz('dok'); S.do(() => t.faza === null, 30); S.krok(600); assert.equal(R.stoi, false); S.krok(420); assert.ok(R.stoi && R.hi < 0, 'po odlocie dok przestaje liczyć'); assert.ok(R.ramiona.every((r) => Math.abs(r.q[1]) + Math.abs(r.dl[1]) < .5), 'maszyny stanęły, zanim przestał');
@@ -83,7 +87,7 @@ test('materiały doku: WGSL się buduje, jeden na cały sprzęt, i mieści się 
   const { materialDoku, uniformyDoku } = await import('../src/3d/dok/materialDoku.js'), { LukiDoku } = await import('../src/3d/dok/lukiDoku.js'), { WezeDoku } = await import('../src/3d/dok/wezeDoku.js');
   const C = await zDysku(), s = zlozZespol(C, ZESPOLY.ramie.czesci), kosci = new T.StorageBufferAttribute(new Float32Array(KOSCI * 12), 4), U = uniformyDoku(DOK_R01.os), g = new T.InstancedBufferGeometry();
   g.setAttribute('position', new T.BufferAttribute(s.poz, 3)); g.setAttribute('norm4', new T.BufferAttribute(s.nor, 4, true)); g.setAttribute('kolor', new T.BufferAttribute(s.kol, 4, true)); g.setAttribute('iDok', new T.InstancedBufferAttribute(new Float32Array(48), 4)); g.setIndex(new T.BufferAttribute(s.ind, 1));
-  const siatki = [new T.Mesh(g, materialDoku({ kosci, U })), new WezeDoku(4, { czas: U.czas }).siatka, new LukiDoku().siatka];
+  const siatki = [new T.Mesh(g, materialDoku({ kosci, U })), new WezeDoku(8, { czas: U.czas }).siatka, new LukiDoku().siatka];
   for (const m of siatki) {
     const b = r.backend.createNodeBuilder(m, r); b.scene = new T.Scene(); b.camera = new T.PerspectiveCamera(); b.material = m.material; b.context.material = m.material; b.build();
     const v = b.vertexShader, f = b.fragmentShader, n = m.material.name; assert.ok(!/\bNaN\b|\bInfinity\b|undefined/.test(v + f), n);

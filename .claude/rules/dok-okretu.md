@@ -77,7 +77,8 @@ paths:
   część: wpis w `ZESPOLY` i kość w `ruchDoku.js`.
 - Materiał ma światło kadłuba (`zastosujSwiatloKadluba`), lampy portu i cień jego ścian liczony wzorem, bo mapa cienia gry ścian nie zna.
 - SUWNICA to zakres indeksów zlewki portu. Na czas pracy zakres gaśnie, a rusza kopia z tym samym materiałem. Plik portu nie jest zmieniany.
-  Jej cień na ścianach zostaje w miejscu postoju, na kadłubie jest prawdziwy.
+  Jej cień na ścianach zostaje w miejscu postoju, na kadłubie jest prawdziwy. Pod chwytakiem wisi ZAWIESIE (`_zawiesie`): pierścień z zaciskami i cztery liny, bo
+  sama wieża między szczękami wyglądała na zawieszoną w powietrzu.
 - Broń na barce, suwnicy i dronach rysuje partia wież okrętów (`WiezeObraz.wolne`).
 - W czasie naprawy próg świateł siatki na kadłubie idzie ponad pełne Słońce (`SWIATLO_KADLUBA.swiatlaOd / swiatlaProg`), żeby łuki świeciły na poszyciu. Tor robi to
   samo i w tym samym czasie nie może działać.
@@ -87,8 +88,10 @@ paths:
   siądzie płyta. Spodu pilnują pary dronów. Test wymaga łuku przez większość naprawy.
 - RAMIONA wychodzą od ściany tylko na czas naprawy, w spoczynku stoją złożone. Pusty dok po 14 s przestaje się liczyć (`RuchDoku.stoi`).
 - W doku znikają przyrządy lotu, cele podróży i znaczniki planet (`body.w-doku` w `panelDoku.js`), a lampy doku nad okrętem świecą mocniej (`modulStoczni.dok.mnoznik`).
+- Jasność lamp nad okrętem i łuków zależy od jasności kadłuba (`jasnosc.js`): moc dobrana pod Atlasa przepalała białą Aquilę i jacht.
 - KAMERA: ten sam rig co w ringu (`prowadzDok` w `rozpoznajRing`), okiem od strony kosmosu, gdzie nie zasłania jej suwnica. W czasie wymiany
   kadr podchodzi do gniazda i barki (`miejscePracy` → `kuPracy`, `przybliz` w rigu), bo z całego okrętu w kadrze nie widać, co robi suwnica.
+- PRZESKOK okrętu (szybka próba, narzędzia) przechodzi przez `kameraNa`: kamera ringu czeka na okręt w `ring.start` i bez tego nie prowadzi aż do klawisza Alt.
 - KLIK w gniazdo: moduł walki stoi na liście przed dokiem i zabierał każdy LPM, dlatego w doku go oddaje.
 
 ## Jak sprawdzić

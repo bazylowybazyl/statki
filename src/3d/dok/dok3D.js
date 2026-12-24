@@ -35,7 +35,7 @@ export class DokObraz {
       g.instanceCount = this.ruch.n[n]; const m = new THREE.Mesh(g, mat); m.name = 'DokOkretu:' + n; m.frustumCulled = false; m.castShadow = m.receiveShadow = true;
       this.zespoly[n] = { m, d, trojkaty: s.trojkaty }; this._dodaj(m);
     }
-    this.weze = new WezeDoku(4, { czas: this.U.czas, ...env }); this._dodaj(this.weze.siatka);
+    this.weze = new WezeDoku(8, { czas: this.U.czas, ...env }); this._dodaj(this.weze.siatka);
     this.luki = new LukiDoku(); this._dodaj(this.luki.siatka);
     if (this.model) this._suwnice();
     this.grupa.updateMatrixWorld(true); Core3D.scene.add(this.grupa);
