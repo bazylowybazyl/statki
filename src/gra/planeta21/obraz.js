@@ -54,7 +54,8 @@ export async function zbudujObraz(core, k, okrety, wspolne = null) {
   if (bezGruntu(k)) return (await import('./obrazOlbrzyma.js')).zbudujObrazOlbrzyma(core, k, okrety, wspolne);
   const renderer = core.renderer, powietrze = gestoscPowietrza(k) > 0;
   const [buki, pole, gestyLas] = await Promise.all([powietrze ? wczytajDrzewaLiscie() : null, wspolne ? PLANETY_LOTU[k.id].opis(k) : powierzchnia(renderer, k),
-    k.id === 'planeta21' ? wczytajGestyLas() : null]);
+    // Bez zestawu nowego lasu zostaje dzisiejszy.
+    k.id === 'planeta21' ? wczytajGestyLas().catch(e => { console.warn('Gęsty las:', e.message); return null; }) : null]);
   if (wspolne) pole.noise = wspolne.wez('szum', () => szum3D(21));
   const puste = { ...pole };
   // Pogoda, woda i rośliny Planety 21. Suchy grunt z pomiaru ma własną scenę, a powietrze najwyżej jako `profil.oslona`.

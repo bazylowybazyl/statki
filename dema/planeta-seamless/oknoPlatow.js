@@ -16,7 +16,7 @@ export function oknoPlatow(p, { bok, bokOkna, zasieg, limit, rekord, wielokrotno
   const PLATY = bokOkna ** 2, pol = (bokOkna - 1) / 2, grube = Math.round(p.R * Math.PI / (bok * wielokrotnosc)), pasy = grube * wielokrotnosc;
   const dane = new THREE.StorageBufferAttribute(new Float32Array(PLATY * limit * rekord * 4), 4);
   const platy = new THREE.StorageBufferAttribute(new Float32Array(PLATY * 4), 4);
-  const stan = Array.from({ length: PLATY }, () => ({ i: -1, j: -1, n: 0, x: 0, y: 0, z: 0, kolumny: 1, pasy }));
+  const stan = Array.from({ length: PLATY }, () => ({ i: -1, j: -1, n: 0, x: 0, y: 0, z: 0, kolumny: 1, pasy, wToku: false, bylo: 0 }));
   const kolejnosc = Array.from({ length: PLATY }, (_, k) => ({ x: k % bokOkna - pol, y: Math.floor(k / bokOkna) - pol }))
     .sort((a, b) => a.x * a.x + a.y * a.y - b.x * b.x - b.y * b.y);
   const kolumnyPasa = j => Math.max(1, Math.round(2 * grube * Math.sin(Math.PI * (Math.floor(j / wielokrotnosc) + 0.5) / grube))) * wielokrotnosc;
@@ -33,6 +33,7 @@ export function oknoPlatow(p, { bok, bokOkna, zasieg, limit, rekord, wielokrotno
     }
     // Do końca siewu płat nie istnieje: ani dla rysunku, ani dla okna.
     q.i = i; q.j = j; q.kolumny = kolumny;
+    const bylo = q.bylo;
     const gotowy = siew(q, dane.array, o0, tok.krok++);
     if (!gotowy) { q.i = q.j = -1; q.wToku = true; return false; }
     q.wToku = false;
@@ -44,13 +45,16 @@ export function oknoPlatow(p, { bok, bokOkna, zasieg, limit, rekord, wielokrotno
       if (czeka) czeka.count = Math.max(czeka.count, ile); else dane.addUpdateRange(o0, ile);
       dane.needsUpdate = true;
     }
-    okno.wersja++;
+    // Pusty płat w miejscu pustego niczego nie zmienia.
+    if (bylo || q.n) okno.wersja++;
+    q.bylo = q.n;
     return true;
   }
 
   /** Dosiewa płaty (od środka, w limicie czasu wspólnym dla roślin) i podaje ich położenie względem kamery. Zwraca: komplet, null — za wysoko. */
   function ustaw(lon, lat, h, tu) {
-    if (h >= zasieg * siejOd || tu.h > pulap || tu[0] < -950) return null;
+    // Za granią i za głęboką wodą las może stać w zasięgu wzroku, choć pod kamerą nic nie rośnie.
+    if (h >= zasieg * siejOd || tu.h > pulap + zasieg * 0.5 || tu[0] < -950 - zasieg * 0.3) return null;
     const ruch = (tu.x - sx) ** 2 + (tu.y - sy) ** 2 + (tu.z - sz) ** 2;
     if (brak || !(ruch < bok * bok * 0.01)) {
       const skok = !(ruch < bok * bok * 9), puste = h < zasieg && (skok || brak > PLATY / 4), py = (lat / Math.PI + 0.5) * pasy;

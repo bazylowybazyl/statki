@@ -55,7 +55,8 @@ export function grupyBryly(polozenia, co, indeks, blad, rodzic, przesuniecie = 0
 const STRONY = [[1, 0, 0.25], [0, 1, 0.25], [-0.7, 0.7, 0.35], [0.1, 0.1, 1]];
 export function pokrycie(kartki, bok = 48) {
   let suma = 0;
-  const { srodek, polBoku, krycie, u, v, ile } = kartki;
+  // `kadr` — kartki wyznaczające granice rastra: porównanie dwóch zestawów wymaga wspólnych.
+  const { srodek, polBoku, krycie, u, v, ile, kadr = kartki } = kartki;
   for (const s of STRONY) {
     const L = Math.sqrt(s[0] ** 2 + s[1] ** 2 + s[2] ** 2), n = s.map(x => x / L);
     const a = Math.abs(n[2]) < 0.9 ? [n[1], -n[0], 0] : [0, n[2], -n[1]], La = Math.sqrt(a[0] ** 2 + a[1] ** 2 + a[2] ** 2);
@@ -63,8 +64,8 @@ export function pokrycie(kartki, bok = 48) {
     const b = [n[1] * a[2] - n[2] * a[1], n[2] * a[0] - n[0] * a[2], n[0] * a[1] - n[1] * a[0]];
     const rzut = (p, i, o) => p[3 * i] * o[0] + p[3 * i + 1] * o[1] + p[3 * i + 2] * o[2];
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (let i = 0; i < ile; i++) {
-      const x = rzut(srodek, i, a), y = rzut(srodek, i, b), r = kartki.zakres?.[i] ?? polBoku[i];
+    for (let i = 0; i < kadr.ile; i++) {
+      const x = rzut(kadr.srodek, i, a), y = rzut(kadr.srodek, i, b), r = kadr.zakres?.[i] ?? kadr.polBoku[i];
       x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r);
     }
     const skala = bok / Math.max(x1 - x0, y1 - y0), przeswit = new Float32Array(bok * bok).fill(1);
@@ -130,8 +131,8 @@ export function poziomyKartek(we, { udzialBledu = 0.1, najmniej = 14, los = i =>
       const faza = los(poziom * 131 + z) < 0.5 ? 0 : 1, zostaja = ustawione.filter((_, n) => n % 2 === faza || ustawione.length === 1).map(i => poNumerze.get(i));
       const calosc = probka(lista), czesc = probka(zostaja);
       // Ten sam kadr rastra dla obu, inaczej porównywałby różne podziałki.
-      const zakres = 2.1, bokow = e => Float32Array.from(e, x => x.h), H = bokow(lista), h = bokow(zostaja);
-      const cel = pokrycie({ ...calosc, polBoku: H, zakres: H.map(x => x * zakres) }), przy = g => pokrycie({ ...czesc, polBoku: h.map(x => x * g), zakres: h.map(x => x * zakres) });
+      const bokow = e => Float32Array.from(e, x => x.h), H = bokow(lista), h = bokow(zostaja), kadr = { ...calosc, zakres: H.map(x => x * 2.1) };
+      const cel = pokrycie({ ...calosc, polBoku: H, kadr }), przy = g => pokrycie({ ...czesc, polBoku: h.map(x => x * g), kadr });
       let a = 1, b = 1.75;
       for (let k = 0; k < 9; k++) { const s = (a + b) / 2; if (przy(s) < cel) a = s; else b = s; }
       const wzrost = (a + b) / 2, sredni = zostaja.reduce((s, e) => s + e.h, 0) / zostaja.length * wzrost * 2;

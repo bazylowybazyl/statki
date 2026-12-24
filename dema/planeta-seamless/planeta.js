@@ -1171,6 +1171,8 @@ export function scenaPlanety(p, czasPogody = null, zeSdf = false, zmianaChmur = 
   let bylNowy = false;
   function zmienLas() {
     const nowy = rzadzi();
+    // Dawne okna mogły się odświeżyć w tej samej klatce, zanim nowy las był gotowy.
+    if (nowy) for (const o of [drzewa, zagajniki]) { o.mesh.visible = false; for (const m of o.modele) m.visible = false; }
     if (nowy === bylNowy) return;
     bylNowy = nowy;
     u.dalekiLas.ustawGesty(nowy ? ODSTEP_PNI : KOMORKA, nowy);

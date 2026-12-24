@@ -3,15 +3,16 @@
 //   node scripts/las-grupy.mjs        → assets/las/buk.bin + assets/las/buk.json
 // Kora: rury gałęzi na każdym poziomie cieńsze o boki i odcinki, a gałązki cieńsze niż próg znikają. Liście: `poziomyKartek`
 // (`src/3d/odsiew/poziomy.js`). Format i odczyt: `dema/planeta-seamless/gestyLas.js`.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { BEZ_RODZICA, grupyBryly, poziomyKartek } from '../src/3d/odsiew/poziomy.js';
 
 const TMP = '.tmp/las21/buk/', WYJ = 'assets/las/';
 const opis = JSON.parse(readFileSync(TMP + 'model.json', 'utf8'));
 const tab = (plik, T) => { const b = readFileSync(TMP + plik); return new T(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
 
-// Poziomy kory: [błąd w metrach, najcieńsza gałąź [m], co który pierścień zostaje, co który bok zostaje].
-const KORA = [[0, 0, 1, 1], [0.022, 0.02, 1, 2], [0.045, 0.045, 2, 2], [0.085, 0.08, 3, 3], [0.15, 0.13, 5, 4], [0.27, 0.2, 9, 4], [0.45, 0.25, 40, 4], [0.65, 0.32, 40, 4]];
+// Poziomy kory: [błąd w metrach, najcieńsza gałąź [m], co który bok zostaje]. Pierścień znika, gdy oś gałęzi odchyla się bez niego
+// o mniej niż błąd, więc krzywa gałąź się nie prostuje.
+const KORA = [[0, 0, 1], [0.022, 0.02, 2], [0.045, 0.045, 2], [0.085, 0.08, 3], [0.15, 0.13, 4], [0.27, 0.2, 4], [0.45, 0.25, 4], [0.65, 0.32, 4]];
 const W = 10;      // liczb na wierzchołek kory z wypieku
 
 /** Łańcuchy rur z listy trójkątów: { v0, boki, pierscieni, r }. Rura ma stały układ (`rury` w wypieku): (boki + 1) wierzchołków na pierścień. */
@@ -32,13 +33,29 @@ function rury(V, I) {
   return wynik;
 }
 
-/** Trójkąty jednego poziomu: rury grubsze niż próg, co `coP` pierścień i co `coB` bok. */
-function poziomKory(lista, prog, coP, coB) {
+/** Numery pierścieni, bez których oś odchyla się o więcej niż `blad` (Douglas–Peucker po środkach). */
+function pierscienie(V, { v0, boki, pierscieni }, blad) {
+  const os = Array.from({ length: pierscieni }, (_, p) => [0, 1, 2].map(k => { let a = 0; for (let b = 0; b < boki; b++) a += V[(v0 + p * (boki + 1) + b) * W + k]; return a / boki; }));
+  const zostaje = new Set([0, pierscieni - 1]), dziel = (a, b) => {
+    let naj = blad, gdzie = -1;
+    for (let i = a + 1; i < b; i++) {
+      const d = os[b].map((x, k) => x - os[a][k]), q = os[i].map((x, k) => x - os[a][k]), L2 = d.reduce((s, x) => s + x * x, 0) || 1;
+      const t = Math.min(1, Math.max(0, d.reduce((s, x, k) => s + x * q[k], 0) / L2)), r = Math.hypot(...q.map((x, k) => x - t * d[k]));
+      if (r > naj) { naj = r; gdzie = i; }
+    }
+    if (gdzie >= 0) { zostaje.add(gdzie); dziel(a, gdzie); dziel(gdzie, b); }
+  };
+  if (blad > 0) dziel(0, pierscieni - 1); else os.forEach((_, i) => zostaje.add(i));
+  return [...zostaje].sort((a, b) => a - b);
+}
+
+/** Trójkąty jednego poziomu: rury grubsze niż próg, potrzebne pierścienie i co `coB` bok. */
+function poziomKory(V, lista, blad, prog, coB) {
   const I = [];
-  for (const { v0, boki, pierscieni, r } of lista) {
+  for (const rura of lista) {
+    const { v0, boki, r } = rura;
     if (r < prog) continue;
-    const P = [], n = pierscieni - 1, krokow = Math.max(1, Math.round(n / coP)), B = [], ile = Math.max(3, Math.round(boki / coB));
-    for (let k = 0; k <= krokow; k++) P.push(Math.round(k * n / krokow));
+    const P = pierscienie(V, rura, blad), krokow = P.length - 1, B = [], ile = Math.max(3, Math.round(boki / coB));
     for (let k = 0; k <= ile; k++) B.push(Math.round(k * boki / ile));
     for (let p = 0; p < krokow; p++) for (let b = 0; b < ile; b++) {
       const w = (pp, bb) => v0 + P[pp] * (boki + 1) + B[bb];
@@ -61,8 +78,8 @@ for (const o of opis.odmiany) {
   // Kora: [położenie, uv.x], [normalna, uv.y], [ciemność, wiatr, 0, 0].
   for (let v = 0; v < V.length; v += W) koraWyj.push(V[v], V[v + 1], V[v + 2], V[v + 6], V[v + 3], V[v + 4], V[v + 5], V[v + 7], V[v + 8], V[v + 9], 0, 0);
   const lista = rury(V, I);
-  KORA.forEach(([blad, prog, coP, coB], p) => {
-    const ix = poziomKory(lista, prog, coP, coB), od = indeksWyj.length / 3;
+  KORA.forEach(([blad, prog, coB], p) => {
+    const ix = poziomKory(V, lista, blad, prog, coB), od = indeksWyj.length / 3;
     for (const i of ix) indeksWyj.push(i + wierz0);
     for (const g of grupyBryly(V, W, ix, blad, KORA[p + 1]?.[0] ?? BEZ_RODZICA, od)) moje.push({ ...g, wzrost: 1, poziom: p, lisc: 0 });
   });
@@ -81,6 +98,6 @@ writeFileSync(WYJ + 'buk.bin', Buffer.concat(bufory.map(b => Buffer.from(b.buffe
 const nazwy = ['grupy', 'kartki', 'kora', 'indeks'];
 let bajt = 0;
 writeFileSync(WYJ + 'buk.json', JSON.stringify({ umowa: 'las-1', zrodlo: 'Easy Tree (kształt), scripts/blender/las_buk.py i scripts/las-grupy.mjs', atlas: { rzad: 4, srednia: opis.srednia },
-  obrazki: existsSync(TMP + 'obrazki.json') ? JSON.parse(readFileSync(TMP + 'obrazki.json', 'utf8')) : null,
+  obrazki: JSON.parse(readFileSync(TMP + 'obrazki.json', 'utf8')),
   bufory: Object.fromEntries(bufory.map((b, i) => { const w = [nazwy[i], [bajt, b.length]]; bajt += b.byteLength; return w; })), odmiany }, null, 1) + '\n');
 console.log('razem', (bajt / 1e6).toFixed(2), 'MB, kartek', kartkiWyj.length / 16, 'grup', grupyWyj.length / 12, 'trójkątów kory', indeksWyj.length / 3);

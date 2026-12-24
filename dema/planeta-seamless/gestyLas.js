@@ -122,7 +122,9 @@ export function oknoDrzew(p, wzory, zegar) {
       probka(p, z.lon + wzory[w] / (p.R * cosLat), z.lat + wzory[w + 1] / p.R, s);
       if (s.teren < 6 || s.brt < 0.001 || s.snieg > 0.71 || s.lodowiec > 0.27) continue;
       const r = 1 + s.h / p.R, o = o0 + q.n++ * 8;
-      a[o] = s.x * r - q.x; a[o + 1] = s.y * r - q.y; a[o + 2] = s.z * r - q.z; a[o + 3] = (z.ziarno + wzory[w + 2]) % 1;
+      a[o] = s.x * r - q.x; a[o + 1] = s.y * r - q.y; a[o + 2] = s.z * r - q.z; 
+      // Zaokrąglone jak na karcie, gdzie obrazek składa to samo ziarno z dwóch liczb.
+      a[o + 3] = Math.fround(Math.fround(z.ziarno) + wzory[w + 2]) % 1;
       let reszta = 0;
       for (let n = OKTAWY[3] + 1; n < s.ileOktaw; n++) reszta += s.oktawy[n];
       for (let n = 0; n < 4; n++) a[o + 4 + n] = s.oktawy[OKTAWY[n]] + (n === 3 ? reszta : 0);
@@ -235,7 +237,7 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
 
   const wKadrze = (lok, r) => { const w = zm(float, 1); for (let i = 0; i < 6; i++) w.mulAssign(step(r.negate(), dot(plany.element(i).xyz, lok).add(plany.element(i).w))); return w; };
   const zakresy = uniformArray(opis.odmiany.map(o => new THREE.Vector2(...o.grupy)), 'vec2');
-  const nrOdmiany = typ => int(floor(typ.mul(opis.odmiany.length)));
+  const nrOdmiany = typ => int(min(floor(typ.mul(opis.odmiany.length)), opis.odmiany.length - 1));
 
   // ---------------------------------------------------------------- wybór drzew i grup
   const dopisz = (numery, klasy, lista, ile, wpis) => {
@@ -261,7 +263,7 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
       const swiat = zm(vec3, a.xyz.add(plat.xyz)), lok = zm(vec3, vec3(dot(swiat, u.E), dot(swiat, u.N), dot(swiat, u.Z).sub(u.baza)));
       const srodek = zm(vec3, lok.add(vec3(0, 0, skala.mul(7.8)))), oko = vec3(0, 0, u.wys), d = zm(float, length(srodek.sub(oko)));
       const udzial = zm(float, udzial3D(typ, d));
-      If(udzial.greaterThan(0).and(wKadrze(srodek, skala.mul(9.4)).greaterThan(0)), () => {
+      If(udzial.greaterThan(0).and(wKadrze(srodek, skala.mul(9.4).add(4)).greaterThan(0)), () => {
         const nr = zm(uint, atomicAdd(licznik(DRZEW), uint(1)));
         If(nr.lessThan(uint(MAX_DRZEW)), () => {
           const b = zm(vec4, korzenie.element(instanceIndex.mul(uint(2)).add(uint(1)))), odstep = zm(float, pomoc.odstepSiatki(length(lok.xy), u));
@@ -303,7 +305,9 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
     If(float(instanceIndex.mod(uint(daleko.LIMIT))).lessThan(plat.w), () => {
       const a = zm(vec4, dane.element(instanceIndex.mul(uint(2)))), b = zm(vec4, dane.element(instanceIndex.mul(uint(2)).add(uint(1))));
       const swiat = zm(vec3, a.xyz.add(plat.xyz)), lok = zm(vec3, vec3(dot(swiat, u.E), dot(swiat, u.N), dot(swiat, u.Z).sub(u.baza))), d = zm(float, length(lok.sub(vec3(0, 0, u.wys))));
-      If(d.greaterThan(ZAMIANA[0] * (1 - PRZENIKANIE) - 60).and(d.lessThan(DALEKI_LAS + 60)).and(wKadrze(lok, float(62)).greaterThan(0)), () => {
+      // Zagajnik na stromiźnie jest dłuższy o spadek stoku. Do tego korona i jej obrazek.
+      const promien = zm(float, length(vec3(b.xy, 1)).mul(45).add(26));
+      If(d.add(promien).greaterThan(ZAMIANA[0] * (1 - PRZENIKANIE)).and(d.sub(promien).lessThan(DALEKI_LAS)).and(wKadrze(lok, promien).greaterThan(0)), () => {
         if (u.ladowisko?.rosliny) u.ladowisko.rosliny(lok);
         const n = zm(uint, atomicAdd(licznik(OBRAZKOW), uint(1))).mul(uint(2)), slonce = pogoda.cien(lok).mul(smoothstep(-0.08, 0.35, u.sun.z)).mul(1.28);
         lista.element(n).assign(vec4(lok, a.w));
@@ -392,11 +396,14 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
       const w = zm(vec4, wz.element(uint(wzor).mul(uint(PNI)).add(pien))), typ = zm(float, fract(a.w.add(w.z))), odmiana = zm(int, nrOdmiany(typ)), wymiar = zm(vec4, kadry.element(odmiana)), skala = zm(float, skalaDrzewa(typ));
       const baza = zm(vec3, a.xyz.add(vec3(w.xy, dot(w.xy, b.xy)))), kat = katDrzewa(typ), cs = zm(vec2, vec2(cos(kat), sin(kat)));
       const sr = zm(vec3, baza.add(vec3(cs.x.mul(wymiar.x).sub(cs.y.mul(wymiar.y)), cs.y.mul(wymiar.x).add(cs.x.mul(wymiar.y)), wymiar.z).mul(skala)));
-      const d = zm(float, length(sr.sub(oko))), koniec = fract(typ.mul(17.37)).mul(DALEKI_LAS * 0.31).add(DALEKI_LAS * 0.69);
-      const udzial = zm(float, udzialObrazka(typ, d).mul(step(d, koniec)));
-      const doOka = zm(vec3, oko.sub(sr).div(max(d, 0.01))), prawo = zm(vec3, normalize(vec3(doOka.y.negate(), doOka.x.add(1e-5), 0))), gora = cross(doOka, prawo);
+      // Odległość do tego samego punktu co w kernelu drzew, więc obie postacie przenikają się w tej samej chwili.
+      const d = zm(float, length(baza.add(vec3(0, 0, skala.mul(7.8))).sub(oko))), koniec = zm(float, fract(typ.mul(17.37)).mul(DALEKI_LAS * 0.31).add(DALEKI_LAS * 0.69));
+      const udzial = zm(float, udzialObrazka(typ, d).mul(odw(smoothstep(koniec.mul(0.96), koniec, d))).mul(step(6, baza.z.add(u.baza))));
+      const doOka = zm(vec3, oko.sub(sr).div(max(d, 0.01))), bok = vec2(doOka.y.negate(), doOka.x), prawo = zm(vec3, vec3(bok.div(max(length(bok), 1e-5)), 0)), gora = cross(doOka, prawo);
       const ux = zm(float, select(rog.equal(uint(1)).or(rog.equal(uint(2))), float(1), float(0))), uy = zm(float, select(rog.greaterThanEqual(uint(2)), float(1), float(0)));
-      const kolumna = floor(fract(atan(doOka.y, doOka.x).sub(kat).div(TAU).add(0.5 / azymuty).add(1)).mul(azymuty)), rzad = step(0.57, doOka.z).add(step(0.91, doOka.z)).add(float(odmiana).mul(elewacje.length));
+      const kolumna = floor(fract(atan(doOka.y, doOka.x).sub(kat).div(TAU).add(0.5 / azymuty).add(1)).mul(azymuty)), 
+        // Próg widoku z góry inny u każdego drzewa, bez linii biegnącej przez las przy wznoszeniu.
+        prog = fract(typ.mul(31.7)).sub(0.5), rzad = step(prog.mul(0.16).add(0.57), doOka.z).add(step(prog.mul(0.08).add(0.9), doOka.z)).add(float(odmiana).mul(elewacje.length));
       pos.assign(sr.add(prawo.mul(ux.sub(0.5)).add(gora.mul(uy.sub(0.5))).mul(wymiar.w).mul(skala).mul(step(0.001, udzial))));
       oUv.assign(vec4(vec2(kolumna.add(ux), rzad.add(uy.oneMinus())).div(vec2(azymuty, widoki.length * elewacje.length)), udzial, b.w));
       oN.assign(vec4(cs, 0, 0)); oB.assign(odcienDrzewa(typ));
@@ -477,12 +484,14 @@ export function gestyLas(p, u, zestaw, kora, pogoda, korony, grupy, pomoc) {
  * a nowa zaczyna się po zasianiu płatu albo gdy kamera odleci od środka poprzedniej.
  */
 function cienieKoron(u, cien, okno, zagajniki) {
-  const NA_KLATKE = 1400, srodek = { x: NaN, y: 0, z: 0 }, nowy = { x: 0, y: 0, z: 0 }, krokMapy = cien.promien * 0.1, daleko2 = (cien.promien * 1.42 + (zagajniki ? PLAT : PLAT / 2)) ** 2;
+  const NA_KLATKE = 1400, KROKU = zagajniki ? PLAT : PLAT / 2, srodek = { x: NaN, y: 0, z: 0 }, nowy = { x: 0, y: 0, z: 0 }, krokMapy = cien.promien * 0.1, daleko2 = (cien.promien * 1.42 + KROKU) ** 2;
+  const oddal = (a, s) => (s.x - a.x) ** 2 + (s.y - a.y) ** 2 + (s.z - a.z) ** 2;
   let plat = -1, od = 0, wersja = -1;
   const krok = (s, widac) => {
     cien.aktywne.value = Number(widac && !Number.isNaN(srodek.x));
     if (!widac) return;
-    if (plat < 0 && (wersja !== okno.wersja || !((s.x - srodek.x) ** 2 + (s.y - srodek.y) ** 2 + (s.z - srodek.z) ** 2 < krokMapy ** 2))) {
+    // Po skoku kamery zaczęta mapa jest już nie z tego miejsca.
+    if (plat >= 0 ? oddal(nowy, s) > (6 * krokMapy) ** 2 : wersja !== okno.wersja || !(oddal(srodek, s) < krokMapy ** 2)) {
       wersja = okno.wersja; plat = od = 0;
       nowy.x = s.x; nowy.y = s.y; nowy.z = s.z;
       cien.zacznij();
@@ -492,8 +501,8 @@ function cienieKoron(u, cien, okno, zagajniki) {
       let n = NA_KLATKE;
       for (; plat < okno.PLATY && n > 0; plat++, od = 0) {
         const q = okno.stan[plat], o0 = plat * okno.LIMIT * 8;
-        if ((q.x - nowy.x) ** 2 + (q.y - nowy.y) ** 2 + (q.z - nowy.z) ** 2 > daleko2) continue;
-        // Płat, który w trakcie zmienił miejsce, wróci w następnej mapie (nowa `wersja`).
+        // Płat w trakcie siewu nie ma jeszcze drzew na ekranie. Wróci w następnej mapie, z nową `wersja`.
+        if (q.wToku || oddal(nowy, q) > daleko2) continue;
         for (; od < q.n && n > 0; od++, n--) {
           const o = o0 + od * 8, x = q.x + a[o] - nowy.x, y = q.y + a[o + 1] - nowy.y, z = q.z + a[o + 2] - nowy.z;
           if (zagajniki) cien.korona(x, y, z, 40 * Math.sqrt(a[o + 6] / PNI) + 4, 0.35 + 0.65 * a[o + 6] / PNI); else cien.korona(x, y, z, (0.78 + 0.62 * a[o + 3]) * 6.2, 1);
@@ -502,7 +511,7 @@ function cienieKoron(u, cien, okno, zagajniki) {
       }
       if (plat >= okno.PLATY) { cien.zakoncz(); plat = -1; srodek.x = nowy.x; srodek.y = nowy.y; srodek.z = nowy.z; cien.aktywne.value = 1; }
     }
-    cien.offset.value.set(srodek.x - s.x, srodek.y - s.y, srodek.z - s.z);
+    if (!Number.isNaN(srodek.x)) cien.offset.value.set(srodek.x - s.x, srodek.y - s.y, srodek.z - s.z);
   };
   // Mapę mógł w międzyczasie zapisać dzisiejszy las.
   return { krok, odNowa() { srodek.x = NaN; plat = wersja = -1; } };
