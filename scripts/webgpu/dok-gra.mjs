@@ -6,10 +6,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { startVite, startChrome, evaluate, sleep, parseArgs, repo, attachLogs, screenshotPng } from './wspolne.mjs';
+import { czekajNaMiejsceChrome } from '../../dema/rdzen-cdp.js';
 
 const args = parseArgs(), okret = args.okret || 'atlas', D = Number(args.dok || 0), out = join(repo, args.out || `.tmp/dok21/gra-${okret}`), [W, H] = String(args.rozm || '1920x1080').split('x').map(Number);
 const SCENY = String(args.sceny || 'start,wlot,uchwyty,cien,naprawa,paliwo,bron,odlot,zapis').split(',');
 mkdirSync(out, { recursive: true });
+// jedna gra testowa naraz na całym komputerze (prośba użytkownika 2026-12-24); serwer wstaje dopiero z miejscem w kolejce, więc czekanie nic nie kosztuje
+process.env.HULLFALL_CHROME_MAX ??= '1'; await czekajNaMiejsceChrome('dok-gra: miejsce przed serwerem');
 const { server, base } = await startVite(5860 + Math.floor(Math.random() * 40));
 const chrome = await startChrome({ width: W, height: H, takt: true }), { cdp } = chrome, logi = await attachLogs(chrome);
 const zamknij = async () => { try { await chrome.close(); } catch { /* */ } try { await server.close(); } catch { /* */ } };
