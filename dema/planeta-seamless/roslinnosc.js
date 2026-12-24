@@ -13,23 +13,26 @@ import { mozeBycSucho, mozeBycZielono, probka, smooth, TAU, SKALE, OSIE, szum } 
 import { mapaPodloza } from './podloze.js';
 import { barwaProfilu, doswietl, zabarw, zakurz } from './profil.js';
 
-function los(i) {
+export function los(i) {
   i = Math.imul(i ^ (i >>> 16), 0x7feb352d);
   i = Math.imul(i ^ (i >>> 15), 0x846ca68b);
   return ((i ^ (i >>> 16)) >>> 0) / 4294967296;
 }
 
-function pole(p, s, i) {
+export function pole(p, s, i) {
   const a = OSIE[i], l = SKALE[i], t = 2 * (s.x * a[0] + s.y * a[1] + s.z * a[2]);
   return szum(p.noise, (s.x - t * a[0]) / l, (s.y - t * a[1]) / l, (s.z - t * a[2]) / l);
 }
 
 // Te same skale wilgotności i plam lasu co w materiale powierzchni.
-export function zwarcie(p, s) {
-  const plama = pole(p, s, 5) * 0.55 + pole(p, s, 6) * 0.30 + pole(p, s, 7) * 0.15;
-  const rejon = (pole(p, s, 2) - 0.5) * 0.54 + (pole(p, s, 3) - 0.5) * 0.33 - (pole(p, s, 4) - 0.5) * 0.26;
+export function zwarcie(p, s, plamy = plamyLasu(p, s)) {
   const rzadko = p.profil?.rosliny?.rzadko ?? 0;
-  return smooth(0.45 + rzadko, 0.64 + rzadko, plama + rejon + (s[2] - 0.5) * 0.47);
+  return smooth(0.45 + rzadko, 0.64 + rzadko, plamy + (s[2] - 0.5) * 0.47);
+}
+// Sama suma plam zmienia się łagodnie (najmniejsza skala 65 m), więc gęsty siew może ją interpolować.
+export function plamyLasu(p, s) {
+  return pole(p, s, 5) * 0.55 + pole(p, s, 6) * 0.30 + pole(p, s, 7) * 0.15
+    + (pole(p, s, 2) - 0.5) * 0.54 + (pole(p, s, 3) - 0.5) * 0.33 - (pole(p, s, 4) - 0.5) * 0.26;
 }
 
 const BOK = 13;
@@ -325,7 +328,8 @@ const N_CIEN = 768;
 
 // Rzut koron i kamieni na płaszczyznę styczną w środku okna. Przesunięcie
 // cienia zależy od słońca, sama mapa zmienia się tylko przy zmianie okna.
-export function cienPokrycia(u, promien, kamienie = null) {
+// `podKorona` — cień tuż pod koroną. Uniform tylko tam, gdzie zmienia go gęsty las (`gestyLas.js`).
+export function cienPokrycia(u, promien, kamienie = null, podKorona = 0.31) {
   const daleko = promien === DALEKI_LAS;
   const bokCienia = 2 * promien + (daleko ? 148 : kamienie ? 4 : 36);
   const dane = new Uint8Array(N_CIEN * N_CIEN);
@@ -334,7 +338,22 @@ export function cienPokrycia(u, promien, kamienie = null) {
   t.needsUpdate = true;
   const offset = uniform(new THREE.Vector3()), E = uniform(new THREE.Vector3()), N = uniform(new THREE.Vector3());
   const aktywne = uniform(0);
+  // Drugi las (`gestyLas.js`) pisze do tej samej mapy po kawałku i pokazuje ją w całości. Ostatni zestaw dzisiejszego lasu zostaje na powrót.
+  const nowa = { dane: null, e: new THREE.Vector3(), n: new THREE.Vector3() }, ostatni = { a: null, n: 0 };
+  function zacznij() { (nowa.dane ??= new Uint8Array(N_CIEN * N_CIEN)).fill(0); nowa.e.copy(u.E.value); nowa.n.copy(u.N.value); }
+  function korona(x, y, z, promienKorony, sila) {
+    const e = nowa.e, b = nowa.n, sk = N_CIEN / bokCienia, r = promienKorony * sk, d = nowa.dane;
+    const cx = (x * e.x + y * e.y + z * e.z) * sk + N_CIEN / 2 - 0.5, cy = (x * b.x + y * b.y + z * b.z) * sk + N_CIEN / 2 - 0.5;
+    const x1 = Math.min(cx + r, N_CIEN - 1), y1 = Math.min(cy + r, N_CIEN - 1);
+    for (let v = Math.max(0, Math.ceil(cy - r)); v <= y1; v++) for (let w = Math.max(0, Math.ceil(cx - r)); w <= x1; w++) {
+      const c = Math.min(255, 350 * (1 - ((v - cy) ** 2 + (w - cx) ** 2) / (r * r))) * sila, j = v * N_CIEN + w;
+      if (c > d[j]) d[j] = c;
+    }
+  }
+  function zakoncz() { dane.set(nowa.dane); E.value.copy(nowa.e); N.value.copy(nowa.n); t.needsUpdate = true; }
+  function przywroc() { if (ostatni.a) zapisz(ostatni.a, ostatni.n); }
   function zapisz(a, n) {
+    ostatni.a = a; ostatni.n = n;
     const e = E.value.copy(u.E.value), b = N.value.copy(u.N.value), sk = N_CIEN / bokCienia;
     dane.fill(0);
     for (let i = 0; i < n * 4; i += 4) {
@@ -360,10 +379,10 @@ export function cienPokrycia(u, promien, kamienie = null) {
     const a = texture(t, q, 0).r, b = texture(t, q.add(slonce), 0).r;
     const d = length(lok.sub(vec3(0, 0, u.wys)));
     const sila = daleko ? smoothstep(410, 840, d).mul(0.72) : 1;
-    return a.mul(kamienie ? 0.5 : 0.31).add(b.mul(kamienie ? 0.43 : 0.63))
+    return a.mul(kamienie ? 0.5 : podKorona).add(b.mul(kamienie ? 0.43 : 0.63))
       .mul(smoothstep(promien * 0.55, promien, d).oneMinus()).mul(aktywne).mul(sila);
   }
-  return { offset, aktywne, zapisz, probkuj };
+  return { offset, aktywne, promien, zapisz, probkuj, zacznij, korona, zakoncz, przywroc };
 }
 
 // Kępy trawy i buk z tego samego zestawu z Blendera co w demie miasta.
