@@ -76,7 +76,7 @@ for (const k of MODELE) test(`${k}: reflektory świecą w osi dziobu w każdej p
   for (const l of O.podswietlenie) {
     const w = odCzesci(d, l.obj, l.x - l.nx * l.wys, l.y - l.ny * l.wys, l.z - l.nz * l.wys);
     assert.ok(w < 0.5, `wspornik ${w.toFixed(2)} j. od ściany ${d.M.nazwa[l.obj]}`);
-    assert.ok(l.ax * l.nx + l.ay * l.ny + l.az * l.nz < -0.2, 'świeci ku ścianie, nie od niej');
+    assert.ok(l.ax * l.nx + l.ay * l.ny + l.az * l.nz < (l.klasa === 'poklad' ? -0.02 : -0.2), 'świeci ku ścianie, nie od niej');     // pokładowa świeci prawie płasko
   }
 
   // --- cała droga do rekordu, w kilku pozach 3D
@@ -118,8 +118,18 @@ for (const k of MODELE) test(`${k}: światło kadłuba pada na kadłub, nie w pr
   const d = await daneModelu(k), dl = dlugoscModelu(d), O = odczytOpraw(OPRAWY_OKRETOW[k], dl), B = new Promienie(d, ukryteCzesci(d)), W = przeszkodyWiez(wiezeModelu(d)), T = PODSWIETLENIE, wlasne = lampyWlasneModelu(d);
   for (const l of O.reflektory) assert.ok(wolnyStozek(B, W, l.x, l.y, l.z, 9, 2 * dl), 'wiązka zahacza o własny kadłub');
   for (const l of O.nawigacyjne) assert.ok(!B.zaslania(l.x, l.y, l.z, l.ax, l.ay, l.az, 5 * l.szklo), `szkło lampy nawigacyjnej (${l.miejsce}) schowane w kadłubie`);
-  assert.ok(O.podswietlenie.length >= 0.7 * komplet(dl), `${O.podswietlenie.length} lamp zamiast ${komplet(dl)}`);
-  for (const [i, l] of O.podswietlenie.entries()) {
+  const { POKLAD, kompletPokladu, oswietlenie, probkiKadluba } = await import('../src/3d/swiatlaOkretow/poklad.js');
+  const sciany = O.podswietlenie.filter((l) => l.klasa !== 'poklad'), poklad = O.podswietlenie.filter((l) => l.klasa === 'poklad');
+  assert.ok(sciany.length >= 0.7 * komplet(dl), `${sciany.length} lamp zamiast ${komplet(dl)}`);
+  assert.ok(poklad.length >= 4 && poklad.length <= kompletPokladu(dl) && poklad.length % 2 === 0, `${poklad.length} lamp pokładowych`);
+  assert.equal(O.podswietlenie[0].klasa, 'poklad', 'z daleka świeci najpierw lampa pokładowa');
+  // lampy pokładowe: z kamery gry widać bryłę okrętu, a pokład nie jest zalany
+  const S = probkiKadluba(d, B, 60); let przed = 0, po = 0, jasne = 0;
+  for (const q of S) { let a = 0, b = 0; for (const l of wlasne) { const x = l.x - q[0], y = l.y - q[1], z = l.z - q[2], r = Math.sqrt(x * x + y * y + z * z) || 1, u = r / l.r; if (u < 1) a += l.moc * (1 - u * u) ** 2 / (1 + 4 * u * u) * Math.max(0, (x * q[3] + y * q[4] + z * q[5]) / r); }
+    for (const l of O.podswietlenie) { const e = oswietlenie(l, q[0], q[1], q[2], q[3], q[4], q[5], l.moc, POKLAD.sufit); if (l.klasa === 'poklad') b += e; else a += e; } if (a > 0.12) przed++; if (a + b > 0.12) po++; if (b > POKLAD.najwiecej) jasne++; }
+  assert.ok(po > 0.4 * S.length && po > przed + 0.12 * S.length, `czytelne ${(po / S.length).toFixed(2)} kadłuba, bez lamp pokładowych ${(przed / S.length).toFixed(2)}`);
+  assert.ok(jasne < 0.02 * S.length, `lampy pokładowe prześwietlają ${(jasne / S.length).toFixed(3)} kadłuba`);
+  for (const [i, l] of sciany.entries()) {
     assert.ok(stoiWolno(B, l), `lampa ${i} (${l.klasa}) tkwi w kadłubie przy ${d.M.nazwa[l.obj]}`);
     const p = probaSwiatla(B, { ...l }, wlasne, dl), opis = `lampa ${i} (${l.klasa}) na ${d.M.nazwa[l.obj]}: ${JSON.stringify(p)}`;
     assert.ok(p.kadlub > T.wKadlub - 0.03, `w próżnię — ${opis}`);

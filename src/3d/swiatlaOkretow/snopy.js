@@ -6,7 +6,7 @@
 // Im gęstszy ośrodek, tym mocniej widać snop pod światło (`fazaOsrodka`).
 //
 // PRÓBKI leżą równo w KĄCIE widzianym z lampy (podstawienie τ = h·tan θ): 1/d² znika z całki, więc 6 próbek wystarcza także z okiem w snopie
-// i patrząc pod światło. Snop w kłębach dymu ma 8, z mapą cienia 12 (skok na brzegu cienia), oba z przesunięciem z kraty 4 × 4
+// i patrząc pod światło. Snop w kłębach dymu ma 8, z mapą cienia 12 (skok na brzegu cienia), zawsze z przesunięciem z kraty 4 × 4
 // (stałym w czasie, bez migotania); nakładka zbiera okno szerokie na 4 teksele, w którym każde przesunięcie waży tyle samo, więc ziarno znika samo.
 //
 // TRZY RYSUNKI, kamerą tego renderu, po świecie i tarczach (`Core3D.addPoSwiecie`):
@@ -18,23 +18,30 @@
 // ============================================================
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, Loop, abs, atan, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cross, dot, exp, float, floor, fract, instanceIndex, int, ivec2, length, max, min, mix,
-  normalize, positionGeometry, pow, screenCoordinate, select, sqrt, step, storage, tan, textureLoad, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4
+  Fn, If, Loop, abs, atan, cameraProjectionMatrix, cameraViewMatrix, cameraWorldMatrix, clamp, cos, cross, dot, exp, float, floor, fract, instanceIndex, int, ivec2, length, max, min, mix,
+  normalize, positionGeometry, pow, screenCoordinate, select, sin, sqrt, step, storage, tan, textureLoad, uint, uniform, uniformArray, varyingProperty, vec2, vec3, vec4
 } from 'three/tsl';
 import { blendAddytywnePremul } from '../tsl/mieszanie.js';
 import { resizeRenderTarget } from '../renderTargetResize.js';
 import { renderCzyszczac } from '../czyszczenieWPassie.js';
 import { KAFEL, KafleSnopow, MAX_CIAGOW } from './kafle.js';
-import { SIGMA_DOM, calkaProfilu, fazaOsrodkaTSL, profilTSL, wykladnikProfilu } from './profil.js';
+import { SIGMA_DOM, SNOP_WEZEJ, calkaProfilu, fazaOsrodkaTSL, profilTSL, wykladnikProfilu } from './profil.js';
 import { zmienna } from './maski.js';
 import { KROK_REKORDU, MAX_KUL, POLE, RODZAJ } from './styk.js';
 
 export const MAX_SNOPOW = 24, VEC4_SNOPU = 7;
 const BOKOW = 16;
 /** Ośrodek: ile razy jaśniej w gęstym powietrzu albo dymie niż w próżni. Wygaszanie: droga, na której gęste powietrze gasi e razy. */
-const GESTO = 6, DROGA_GASZENIA = 6000;
+const GESTO = 5, DROGA_GASZENIA = 6000;
 /** Wykładnik jasności wzdłuż snopu: trochę wolniejszy spadek, niż daje sama geometria (światło rozproszone wielokrotnie). */
-const WZDLUZ = 0.35;
+const WZDLUZ = 0.2;
+/**
+ * Kłębienie ośrodka: światło nie idzie przez jednolitą mgłę, tylko przez pył, parę i dym. Trzy fale o okresach `OKRES`, `OKRES` / 2 i / 5 [j.],
+ * stałe w świecie (lecący okręt omiata je światłem), z lekkim dryfem; kłąb dymu ma swój wzór i leci razem z nim. Siła: w próżni, we mgle i w kłębie dymu.
+ */
+const OKRES = 1400, DRYF = [11, 7, 3], KLEBI_PUSTKA = 0.3, KLEBI_DYM = 1.3, FALA_DYMU = 11;     // `FALA_DYMU` — faza na promień kłębu [rad]
+/** Światło rozproszone tuż przed okiem prawie się nie liczy (ułamek zasięgu): kamera w snopie widzi to, na co on świeci, a nie szarą mgłę na całym ekranie. */
+const PRZED_OKIEM = 0.16;
 /** Skala głębi w celu połówkowym. */
 export const SKALA_GLEBI = 1000;
 /** Próżnia ma być ledwie widoczna: jeden snop nie przekracza w niej tej jasności, a oślepia sama lampa (`soczewki.js`). */
@@ -47,6 +54,11 @@ const celPolowki = (nazwa) => {
   c.texture.colorSpace = THREE.NoColorSpace;
   c.texture.name = nazwa;
   return c;
+};
+/** Kłębienie −1…1 w punkcie `p` [rad]: okres 2π w każdej osi, więc przesunięcie wolno zawinąć na procesorze. */
+const klebi = (p) => {
+  const g = (q) => dot(sin(q), cos(q.yzx)), a = zmienna(float, g(p)), b = zmienna(float, g(p.zxy.mul(2).add(a.mul(1.1)))), c = zmienna(float, g(p.yzx.mul(5).add(b.mul(0.9))));
+  return a.mul(0.3).add(b.mul(0.28)).add(c.mul(0.2));
 };
 /** Krata 4 × 4 (0…15): kolejność próbek w sąsiednich tekselach. */
 const krata = (x, y) => {
@@ -76,10 +88,12 @@ export class Snopy {
     this.U = {
       rozm: uniform(new THREE.Vector4(1, 1, 1, 1)),          // bufor sceny [px], cel połówkowy [teksele]
       bliskoDaleko: uniform(new THREE.Vector2(1, 0)),         // SKALA_GLEBI / near, SKALA_GLEBI / far
-      sufit: uniform(0.8),
+      sufit: uniform(0.7),
       // najjaśniej, jak może świecić jeden snop w próżni; w gęstszym ośrodku rośnie jak gęstość do potęgi 1,5
       sufitProzni: uniform(SUFIT_PROZNI),
       kul: uniform(0, 'int'),
+      /** Kłębienie: położenie oka w okresie fali [rad] i siła (0 — jednolity ośrodek, testy całki). */
+      fala: uniform(new THREE.Vector4(0, 0, 0, 1)),
       ziarno: uniform(1)                                      // 0 — bez rozproszenia progów (testy)
     };
     /** Kłęby dymu względem oka (xyz, promień) i ich gęstość. */
@@ -208,15 +222,24 @@ export class Snopy {
         const q = d2.sub(z.mul(z)).div(z.mul(z).mul(T).mul(T)), u = min(d.sub(b).div(R), 1), u2 = u.mul(u), okno = float(1).sub(u2.mul(u2));
         const v = zmienna(float, profilTSL(zmienna(float, q), s6.z, s6.w).mul(okno.mul(okno)).mul(pow(z.div(b), WZDLUZ)));
         // to, przez co świeci: stałe tło, powietrze planety, kłęby dymu
-        const g = zmienna(float, s6.x.add(s5.w.mul(exp(min(dot(s5.xyz, X).negate(), 20)))));
+        const dym = zmienna(float, float(0)), g = zmienna(float, s6.x.add(s5.w.mul(exp(min(dot(s5.xyz, X).negate(), 20)))));
+        // kłębienie gaśnie tam, gdzie próbki stoją rzadziej niż fale: zostałyby z niego przypadkowe plamy
+        const krok = zmienna(float, kr.mul(d2).div(h)), gesto = zmienna(float, clamp(float(OKRES * 0.3).div(krok), 0, 1).mul(this.U.fala.w)), FAZA = 2 * Math.PI / OKRES;
+        const k2 = zmienna(float, klebi(zmienna(vec3, X.add(s0.xyz).mul(FAZA).add(this.U.fala.xyz))).mul(gesto));
         Loop({ start: int(0), end: this.U.kul, type: 'int', condition: '<', name: 'klab' }, ({ klab }) => {
-          const K = this.wezelKul.element(klab.mul(2)), e = X.add(s0.xyz).sub(K.xyz), x = max(float(1).sub(dot(e, e).div(K.w.mul(K.w))), 0);
-          g.addAssign(this.wezelKul.element(klab.mul(2).add(1)).x.mul(x).mul(x));
+          const K = this.wezelKul.element(klab.mul(2)), e = zmienna(vec3, X.add(s0.xyz).sub(K.xyz)), x = zmienna(float, float(1).sub(dot(e, e).div(K.w.mul(K.w))));
+          // kłąb leci razem ze swoim wzorem, w skali swojej wielkości
+          If(x.greaterThan(0), () => {
+            const n = zmienna(float, klebi(zmienna(vec3, e.mul(FALA_DYMU).div(K.w).add(float(klab).mul(1.7)))).mul(clamp(K.w.mul(2 / FALA_DYMU).div(krok), 0, 1)).mul(this.U.fala.w));
+            dym.addAssign(this.wezelKul.element(klab.mul(2).add(1)).x.mul(x).mul(x).mul(max(n.mul(KLEBI_DYM * 1.6).add(1), 0.05)));
+          });
         });
-        const sigma = zmienna(float, min(g, 1).mul(GESTO).add(1));
+        g.assign(g.mul(k2.mul(KLEBI_PUSTKA * 1.3).add(1)).add(dym));
+        const sigma = zmienna(float, min(g, 1).mul(GESTO).add(k2.mul(KLEBI_PUSTKA).add(1)));
         v.mulAssign(sigma.mul(fazaOsrodkaTSL(zmienna(float, clamp(dot(X, D).negate().div(d), -1, 1)), g)));
         If(doMaski.greaterThanEqual(0).and(v.greaterThan(0)), () => { v.mulAssign(this.maski.cienOd(doMaski, X.sub(a.mul(b)))); });
-        v.mulAssign(exp(s6.y.mul(d.sub(b).add(max(tau.add(tp), 0))).negate()));
+        const odOka = zmienna(float, max(tau.add(tp), 0));
+        v.mulAssign(exp(s6.y.mul(d.sub(b).add(odOka)).negate()).mul(float(1).sub(exp(odOka.div(R.mul(-PRZED_OKIEM))))));
         const w = zmienna(float, v.mul(h2.add(tau.mul(tau))).div(d2));
         suma.addAssign(w); czysta.addAssign(w.div(sigma));
       });
@@ -278,6 +301,8 @@ export class Snopy {
     U.rozm.value.set(W, H, W2, H2);
     U.bliskoDaleko.value.set(SKALA_GLEBI / kamera.near, SKALA_GLEBI / kamera.far);
     this._osrodek(wej.osrodek, e);
+    const t = P.czas || 0, F = U.fala.value, k = 2 * Math.PI / OKRES;
+    F.set((((e[12] - DRYF[0] * t) % OKRES) + OKRES) % OKRES * k, (((e[13] - DRYF[1] * t) % OKRES) + OKRES) % OKRES * k, (((e[14] - DRYF[2] * t) % OKRES) + OKRES) % OKRES * k, F.w);
     const L = this._wybor, G = this._waga;
     let ile = 0;
     for (let i = 0; i < rekordy.n; i++) {
@@ -297,7 +322,7 @@ export class Snopy {
     let n = 0;
     for (let k = 0; k < ile; k++) {
       const r = L[k], o = r * KROK_REKORDU, s = n * VEC4_SNOPU * 4, T = D[o + POLE.TB], b = D[o + POLE.SZKLO] / T, R = D[o + POLE.R];
-      const ax = D[o + POLE.AX], ay = D[o + POLE.AY], az = D[o + POLE.AZ], sg = D[o + POLE.SIGMA] > 0 ? D[o + POLE.SIGMA] : SIGMA_DOM, rd = D[o + POLE.RDZEN];
+      const ax = D[o + POLE.AX], ay = D[o + POLE.AY], az = D[o + POLE.AZ], sg = SNOP_WEZEJ * (D[o + POLE.SIGMA] > 0 ? D[o + POLE.SIGMA] : SIGMA_DOM), rd = D[o + POLE.RDZEN];
       A[s] = D[o + POLE.X] - e[12] - ax * b; A[s + 1] = D[o + POLE.Y] - e[13] - ay * b; A[s + 2] = D[o + POLE.Z] - e[14] - az * b; A[s + 3] = b;
       A[s + 4] = ax; A[s + 5] = ay; A[s + 6] = az; A[s + 7] = T; A[s + 11] = R;
       if (!K.snop(A, s, e, Z)) continue;
@@ -309,7 +334,7 @@ export class Snopy {
       A[s + 12] = nx; A[s + 13] = ny; A[s + 14] = nz; A[s + 15] = nx * e[12] + ny * e[13] + nz * e[14] + D[o + POLE.ND];
       const nr = P.maska[r], cien = nr >= 0 && this.maski.dane.array[nr * 24 + 14] > 0;
       const wKlebie = this._wKlebie(D, o);
-      A[s + 16] = cien ? nr : -1; A[s + 17] = cien ? (q > 2 ? 16 : q > 1 ? 12 : 8) : q > 2 ? 12 : wKlebie ? 8 : 6; A[s + 18] = cien || wKlebie ? 1 : 0; A[s + 19] = 0;
+      A[s + 16] = cien ? nr : -1; A[s + 17] = cien ? (q > 2 ? 16 : q > 1 ? 12 : 8) : q > 2 ? 12 : wKlebie ? 8 : 6; A[s + 18] = 1; A[s + 19] = 0;
       this._powietrze(wej.osrodek, D, o, A, s);
       A[s + 24] = Math.max(0, wej.osrodek.tlo || 0);
       A[s + 26] = wykladnikProfilu(sg); A[s + 27] = rd;

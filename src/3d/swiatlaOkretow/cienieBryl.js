@@ -5,14 +5,14 @@
 // daje najbliższą powierzchnię. Jeden `render()` na klatkę, jedna siatka na model okrętu, instancja = para (okręt, lampa).
 //
 // BRYŁA to uproszczony kadłub LOD 2 (2–13 tys. trójkątów) z pozami płyt z puli okrętów: urwana burta naprawdę przepuszcza światło.
-// Płyty w locie, wieże i myśliwce cienia nie rzucają. Rysują się ściany ODWRÓCONE od lampy (nawinięcie LOD 2 jest zgodne z normalnymi
+// Nieruchome pudła (`wej.pudla`) idą tą samą drogą, bez puli póz. Płyty w locie, wieże i myśliwce cienia nie rzucają. Rysują się ściany ODWRÓCONE od lampy (nawinięcie LOD 2 jest zgodne z normalnymi
 // na wszystkich modelach): sylwetka ta sama, a oświetlona burta nie dostaje plamek własnego cienia od niedokładności LOD.
 //
 // KAFLE: lampa bez żadnego okrętu w stożku nie zajmuje kafla. Pierwszeństwo: reflektor za myszą, reflektory gracza, potem okręt większy
 // na ekranie. Kafel trzyma się numeru lampy (`ID`), a cały atlas rysuje się co klatkę, więc kafel nigdy nie jest czytany stary.
 // ============================================================
 import * as THREE from 'three/webgpu';
-import { Fn, abs, attribute, dot, float, instanceIndex, int, max, positionGeometry, select, storage, uniform, varyingProperty, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, dot, float, instanceIndex, int, max, mix, positionGeometry, select, storage, uniform, varyingProperty, vec3, vec4 } from 'three/tsl';
 import { LOT_FLOAT, POZA_FLOAT } from '../../okrety-szkielet/plyty/plyty.js';
 import { OBJ_MAT } from '../okretySzkielet/partia.js';
 import { resizeRenderTarget } from '../renderTargetResize.js';
@@ -65,12 +65,14 @@ export class CienieBryl {
     m.name = 'światła okrętów: mapa cienia';
     m.vertexNode = Fn(() => {
       const i = zmienna(int, int(instanceIndex).add(int(od)).mul(VEC4_PARY)), d = zmienna(vec4, inst.element(i.add(3)));
-      const ob = zmienna(int, int(attribute('obj', 'float')).mod(OBJ_MAT).add(int(d.x))), o = zmienna(int, ob.mul(POZA_FLOAT / 4));
+      // pudło (baza −1) nie ma płyt: bierze współrzędne wprost
+      const zPuli = zmienna(float, select(d.x.lessThan(-0.5), float(0), float(1)));
+      const ob = zmienna(int, int(attribute('obj', 'float')).mod(OBJ_MAT).add(int(max(d.x, 0)))), o = zmienna(int, ob.mul(POZA_FLOAT / 4));
       const p = vec4(positionGeometry, 1).toVar();
-      const q = zmienna(vec4, vec4(dot(poz.element(o), p), dot(poz.element(o.add(1)), p), dot(poz.element(o.add(2)), p), 1));
+      const q = zmienna(vec4, mix(p, vec4(dot(poz.element(o), p), dot(poz.element(o.add(1)), p), dot(poz.element(o.add(2)), p), 1), zPuli));
       const k = zmienna(vec3, vec3(dot(inst.element(i), q), dot(inst.element(i.add(1)), q), dot(inst.element(i.add(2)), q)));
       // płyta w locie albo rozbita: poza kadrem
-      const jest = select(lot.element(ob.mul(LOT_FLOAT / 4).add(1)).w.greaterThan(0.5), float(0), float(1));
+      const jest = select(lot.element(ob.mul(LOT_FLOAT / 4).add(1)).w.mul(zPuli).greaterThan(0.5), float(0), float(1));
       vK.assign(k);
       vZ.assign(inst.element(i.add(4)).x);
       return vec4(k.x.mul(d.y).add(k.z.mul(d.z)), k.y.mul(d.y.mul(ATLAS_W / ATLAS_H)).add(k.z.mul(d.w)), k.z.mul(0.5), k.z).mul(jest).add(vec4(2, 2, 2, 1).mul(float(1).sub(jest)));
@@ -83,6 +85,7 @@ export class CienieBryl {
     m.side = THREE.BackSide;
     m.depthTest = m.depthWrite = false; m.lights = false; m.fog = false;
     this.zasoby = zasoby;
+    this._pudla = this._wpis('pudło', geometriaPudla());
   }
 
   /** Siatka modelu na geometrii jego LOD 2. null — model bez LOD 2 nie rzuca cienia. */
@@ -91,6 +94,9 @@ export class CienieBryl {
     const g = this.zasoby.geometrie.get(klucz)?.lod?.[2] ?? null;
     if (w && w.G === g) return g ? w : null;
     if (!g) return null;
+    return this._wpis(klucz, g, w);
+  }
+  _wpis(klucz, g, w = null) {
     const siatka = new THREE.Mesh(siatkaPar(g), this.material);
     siatka.name = `światła okrętów: cień ${klucz}`;
     siatka.frustumCulled = false; siatka.visible = false;
@@ -117,8 +123,8 @@ export class CienieBryl {
     for (let i = 0; i < this.modele.length; i++) { this.modele[i].n = 0; this.modele[i].siatka.visible = false; }
   }
 
-  /** Kafle i pary (okręt, lampa) tej klatki. `poziom`: 0 — bez map, 1 — tylko gracz, 2 — wszyscy, 3 — duże kafle także dla najbliższych. */
-  przydziel(rekordy, obrazy, gracz, poziom) {
+  /** `pudla` — `wej.pudla` albo null. Kafle i pary (okręt, lampa) tej klatki. `poziom`: 0 — bez map, 1 — tylko gracz, 2 — wszyscy, 3 — duże kafle także dla najbliższych. */
+  przydziel(rekordy, obrazy, gracz, poziom, pudla = null) {
     const D = rekordy.dane, n = rekordy.n, kafel = this.kafel;
     for (let i = 0; i < n; i++) kafel[i] = -1;
     this._zdejmij();
@@ -143,18 +149,18 @@ export class CienieBryl {
       const r = L[q], o = r * KROK_REKORDU, przed = this.nPar;
       const duzy = D[o + POLE.CIEN] === CIEN.DUZY || poziom > 2;
       if (duzych >= DUZYCH && malych >= MALYCH) break;
-      this._pary_lampy(D, o, r, obrazy);
+      this._pary_lampy(D, o, r, obrazy, pudla);
       if (this.nPar === przed) continue;
       if (duzy && duzych < DUZYCH) { duzych++; kafel[r] = -2; } else if (malych < MALYCH) { malych++; kafel[r] = -3; } else this.nPar = przed;
     }
     this._rozdaj(D, ile);
-    this._wpisz(D, obrazy);
+    this._wpisz(D, obrazy, pudla);
   }
 
   _ma(id) { const T = this._trzyma; for (let k = 0; k < KAFLI; k++) if (T[k] === id) return k; return -1; }
 
   /** Kula okrętu przecina stożek i zasięg lampy → para. */
-  _pary_lampy(D, o, r, obrazy) {
+  _pary_lampy(D, o, r, obrazy, pudla) {
     const x = D[o + POLE.X], y = D[o + POLE.Y], z = D[o + POLE.Z], ax = D[o + POLE.AX], ay = D[o + POLE.AY], az = D[o + POLE.AZ], R = D[o + POLE.R];
     const t = Math.max(D[o + POLE.TB], D[o + POLE.TG]), c = 1 / Math.sqrt(1 + t * t), s = t * c, wlasny = D[o + POLE.OKRET], szukacz = D[o + POLE.RODZAJ] === RODZAJ.SZUKACZ;
     for (let i = 0; i < obrazy.length && this.nPar < MAX_PAR; i++) {
@@ -171,6 +177,14 @@ export class CienieBryl {
       if (!M) continue;
       const p = this.nPar++ * 3;
       this._pary[p] = M.nr; this._pary[p + 1] = i; this._pary[p + 2] = r;
+    }
+    for (let i = 0; pudla !== null && i < pudla.n && this.nPar < MAX_PAR; i++) {
+      const B = pudla.dane, b = i * 12, dx = B[b] - x, dy = B[b + 1] - y, dz = B[b + 2] - z, w = dx * ax + dy * ay + dz * az;
+      let k2 = 0; for (let k = 3; k < 12; k++) k2 += B[b + k] * B[b + k];
+      const kula = Math.sqrt(k2);
+      if (w + kula < 0 || w - kula > R || Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - w * w)) * c - w * s > kula) continue;
+      const p = this.nPar++ * 3;
+      this._pary[p] = this._pudla.nr; this._pary[p + 1] = -1 - i; this._pary[p + 2] = r;
     }
   }
 
@@ -196,8 +210,8 @@ export class CienieBryl {
   }
 
   /** Pary do bufora, model po modelu: macierz lampy × macierz okrętu złożona w double, więc w shaderze są same małe liczby. */
-  _wpisz(D, obrazy) {
-    const Q = this._pary, A = this.dane.array, K = this.kafel;
+  _wpisz(D, obrazy, pudla) {
+    const Q = this._pary, A = this.dane.array, K = this.kafel, mp = this._mp ??= new Float64Array(16);
     let n = 0;
     for (let g = 0; g < this.modele.length; g++) {
       const M = this.modele[g], od = n;
@@ -205,7 +219,10 @@ export class CienieBryl {
         if (Q[q * 3] !== g) continue;
         const r = Q[q * 3 + 2], k = K[r];
         if (k < 0) continue;
-        const o = r * KROK_REKORDU, ob = obrazy[Q[q * 3 + 1]], m = ob.partie.grupa.matrixWorld.elements, b = n++ * VEC4_PARY * 4;
+        const o = r * KROK_REKORDU, i = Q[q * 3 + 1], ob = i < 0 ? null : obrazy[i], b = n++ * VEC4_PARY * 4;
+        let m = mp;
+        if (ob) m = ob.partie.grupa.matrixWorld.elements;
+        else { const B = pudla.dane, e = (-1 - i) * 12; for (let w = 0; w < 3; w++) { mp[w] = B[e + 3 + w]; mp[4 + w] = B[e + 6 + w]; mp[8 + w] = B[e + 9 + w]; mp[12 + w] = B[e + w]; } }
         const ax = D[o + POLE.AX], ay = D[o + POLE.AY], az = D[o + POLE.AZ], gx = D[o + POLE.GX], gy = D[o + POLE.GY], gz = D[o + POLE.GZ], tb = 1 / D[o + POLE.TB], tg = 1 / D[o + POLE.TG];
         const tx = m[12] - D[o + POLE.X], ty = m[13] - D[o + POLE.Y], tz = m[14] - D[o + POLE.Z];
         for (let w = 0; w < 3; w++) {
@@ -215,9 +232,9 @@ export class CienieBryl {
           A[b + w * 4 + 2] = X * m[8] + Y * m[9] + Z * m[10];
           A[b + w * 4 + 3] = X * tx + Y * ty + Z * tz;
         }
-        const x = KAFLE[k * 3], y = KAFLE[k * 3 + 1], bok = KAFLE[k * 3 + 2], ds = ob.d.obrys;
-        A[b + 12] = ob.partie.baza; A[b + 13] = bok / ATLAS_W; A[b + 14] = (2 * x + bok) / ATLAS_W - 1; A[b + 15] = 1 - (2 * y + bok) / ATLAS_H;
-        A[b + 16] = ODSUN + ODSUN_NA_DL * (ds.x1 - ds.x0); A[b + 17] = A[b + 18] = A[b + 19] = 0;
+        const x = KAFLE[k * 3], y = KAFLE[k * 3 + 1], bok = KAFLE[k * 3 + 2];
+        A[b + 12] = ob ? ob.partie.baza : -1; A[b + 13] = bok / ATLAS_W; A[b + 14] = (2 * x + bok) / ATLAS_W - 1; A[b + 15] = 1 - (2 * y + bok) / ATLAS_H;
+        A[b + 16] = ODSUN + (ob ? ODSUN_NA_DL * (ob.d.obrys.x1 - ob.d.obrys.x0) : 0); A[b + 17] = A[b + 18] = A[b + 19] = 0;
       }
       M.n = n - od;
       M.siatka.userData.od = od;
@@ -248,6 +265,14 @@ export class CienieBryl {
   pamiec() { return this.dane.array.byteLength; }
 }
 
+/** Sześcian −1…1 o układzie atrybutów LOD 2, ściany nawinięte na zewnątrz. */
+function geometriaPudla() {
+  const g = new THREE.BufferGeometry(), B = new THREE.BoxGeometry(2, 2, 2);
+  g.setAttribute('position', B.getAttribute('position'));
+  g.setAttribute('obj', new THREE.BufferAttribute(new Float32Array(B.getAttribute('position').count), 1));
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(B.index.array), 1));
+  return g;
+}
 /** Geometria par na atrybutach i indeksie LOD 2 (bez kopii). */
 function siatkaPar(lod) {
   const g = new THREE.InstancedBufferGeometry();

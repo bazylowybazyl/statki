@@ -11,13 +11,15 @@ import {
 import { zastosujSwiatloKadluba } from '../../src/3d/okretySzkielet/swiatloKadluba.js';
 import { WARIANT_INSTANCJI } from '../../src/3d/rozgrzewka.js';
 
+/** Skrzynie na posadzce, ostatnia w świetle ujęcia „posadzka”. Rzucają cień (`wej.pudla`). */
+export const SKRZYNIE = [[2500, -1500, -330, 420, 300, 220], [2900, 900, -350, 300, 420, 180], [1700, 1500, -360, 260, 260, 160], [2480, -100, -395, 70, 60, 90]];
 /** Pudła ringu [cx, cy, cz, sx, sy, sz] w układzie fizyki: ściana, żebra, półka z oprawami, posadzka i kanały w posadzce. */
 function pudla() {
   const L = [[3640, 0, 150, 80, 5600, 1700], [2100, 0, -470, 3000, 5600, 60]];
   for (let y = -2700; y <= 2700; y += 450) L.push([3570, y, 150, 60, 70, 1700]);            // żebra ściany
   L.push([3520, 0, 960, 180, 5600, 60], [3560, 0, -90, 60, 5600, 40], [3560, 0, 470, 60, 5600, 40]);   // półka i dwa pasy
   for (let y = -2250; y <= 2250; y += 900) L.push([2100, y, -425, 3000, 60, 30]);           // progi posadzki
-  L.push([2500, -1500, -330, 420, 300, 220], [2900, 900, -350, 300, 420, 180], [1700, 1500, -360, 260, 260, 160], [2480, -100, -395, 70, 60, 90]);   // skrzynie, ostatnia w świetle ujęcia „posadzka”
+  L.push(...SKRZYNIE);
   return L;
 }
 

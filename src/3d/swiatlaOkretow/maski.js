@@ -19,13 +19,15 @@
 import * as THREE from 'three/webgpu';
 import { If, clamp, dot, float, floor, int, ivec2, max, min, mix, step, storage, textureLoad, vec2, vec3, vec4 } from 'three/tsl';
 import { profilTSL, wykladnikProfilu } from './profil.js';
-import { POLE } from './styk.js';
+import { POLE, RODZAJ } from './styk.js';
 
 /** Pierwszy numer mapy należący do lamp okrętów (niżej: mapy skał pasa). */
 export const NR_MASKI = 64;
 export const MASEK = 320, VEC4_MASKI = 6;
 /** Miękki sufit oświetlenia [jednostki siatki]: plama tuż przy lampie nie robi się biała. */
 export const SUFIT_PLAMY = 9;
+/** To samo dla małych lamp przy blasze: miejsce tuż obok lampy ma być jasne, a nie białe. */
+export const SUFIT_LAMPEK = 4.5;
 /** Atlas map cienia [teksele]. Boki są stałymi także w shaderze (cel do pierwszego rysunku ma 1 × 1). */
 export const ATLAS_W = 2048, ATLAS_H = 1024;
 /** Zapis mapy: `SKALA_MAPY` / odległość wzdłuż osi, tło 0. Zapas porównania: ułamek i jednostki. */
@@ -72,7 +74,7 @@ export class MaskiLamp {
     A[i + 8] = ax; A[i + 9] = ay; A[i + 10] = az; A[i + 11] = z;
     if (k >= 0) { A[i + 12] = kafle[k * 3]; A[i + 13] = kafle[k * 3 + 1]; A[i + 14] = kafle[k * 3 + 2]; } else { A[i + 12] = 0; A[i + 13] = 0; A[i + 14] = 0; }
     A[i + 15] = 0;
-    A[i + 16] = wykladnikProfilu(D[o + POLE.SIGMA]); A[i + 17] = D[o + POLE.RDZEN]; A[i + 18] = 1 / D[o + POLE.R]; A[i + 19] = D[o + POLE.I] * P.moc / SUFIT_PLAMY;
+    A[i + 16] = wykladnikProfilu(D[o + POLE.SIGMA]); A[i + 17] = D[o + POLE.RDZEN]; A[i + 18] = 1 / D[o + POLE.R]; A[i + 19] = D[o + POLE.I] * P.moc / (D[o + POLE.RODZAJ] === RODZAJ.PODSWIETLENIE ? SUFIT_LAMPEK : SUFIT_PLAMY);
     const nx = D[o + POLE.NX], ny = D[o + POLE.NY], nz = D[o + POLE.NZ];
     A[i + 20] = nx; A[i + 21] = ny; A[i + 22] = nz; A[i + 23] = nx * x + ny * y + nz * z + D[o + POLE.ND] + ZAPAS_SCIANY;
     return nr;

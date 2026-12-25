@@ -6,7 +6,7 @@
 
 export const ZACHOWANIE = Object.freeze({
   stygnie: 1.6,                               // [s] szkło żarzy się po zgaszeniu
-  trafienie: 0.8, szumTrafienia: 18, glebia: 0.8,  // [s] zanik impulsu, [Hz], jak głęboko przygasa
+  trafienie: 0.9, szumTrafienia: 18, glebia: 0.85,  // [s] zanik impulsu, [Hz], jak głęboko przygasa
   slabyPrad: 0.4, szumPradu: 6,               // poniżej tylu prądu lampy mrugają, [Hz]
   omega: 7, najszybciej: 2.2,                 // reflektor za myszą: sprężyna [1/s], prędkość [rad/s]
   luk: 60, lukPionu: 40,                      // [°] w bok i w pionie (decyzja użytkownika z 11 listopada)
@@ -43,7 +43,8 @@ export function hasz(a, b) {
 export function migotanie(nr, t, impuls, prad) {
   const Z = ZACHOWANIE;
   let m = 1;
-  if (impuls > 0) m *= 1 - Z.glebia * impuls * szum(nr, t, Z.szumTrafienia);
+  // zwarcie, nie falowanie: światło przeskakuje między pełnym i przygaszonym
+  if (impuls > 0) m *= 1 - Z.glebia * impuls * gladko(0.3, 0.6, szum(nr, t, Z.szumTrafienia));
   if (prad < Z.slabyPrad && prad > 0) m *= 1 - (1 - prad / Z.slabyPrad) * szum(nr + 7919, t, Z.szumPradu);
   return m;
 }
@@ -63,7 +64,7 @@ export function impulsTrafien(H, t, x, y, z, dl) {
   for (let i = 0; i < MAX_TRAFIEN; i++) {
     const b = i * 5, w = (t - H[b]) / ZACHOWANIE.trafienie;
     if (!(w >= 0 && w < 1) || !(H[b + 1] > 0)) continue;
-    const dx = x - H[b + 2], dy = y - H[b + 3], dz = z - H[b + 4], q = Math.sqrt(dx * dx + dy * dy + dz * dz) / (0.22 * dl), v = H[b + 1] * (1 - w) * (1 - w) * (0.3 + 0.7 * Math.exp(-q * q));
+    const dx = x - H[b + 2], dy = y - H[b + 3], dz = z - H[b + 4], q = Math.sqrt(dx * dx + dy * dy + dz * dz) / (0.22 * dl), v = Math.sqrt(H[b + 1]) * (1 - w) * (0.55 + 0.45 * Math.exp(-q * q));
     if (v > s) s = v;
   }
   return s > 1 ? 1 : s;

@@ -29,16 +29,16 @@ import { MAX_TRAFIEN, ZACHOWANIE, gladko, hasz, impulsTrafien, kierunekSzukacza,
 const RAD = Math.PI / 180, TG = (k) => Math.tan(k * RAD), ogr = (v, a, b) => (v < a ? a : v > b ? b : v);
 /** Wymiary i moce lamp. Kąty to połowa wiązki [°], zasięgi z długości okrętu, `I` plama, `J` snop, `osiowo` / `bokiem` szkło. */
 export const LAMPY = {
-  reflektor: { kat: 9, zasieg: 5, zasiegDuzy: 3.2, min: 800, max: 9000, I: 12, J: 0.2, osiowo: 10, bokiem: 1.4 },
-  szukacz: { kat: 5, zasieg: 5, min: 2400, max: 9000, I: 20, J: 0.34, osiowo: 12, bokiem: 1.4 },
-  podswietlenie: { I: 24, sigma: 0.45, rdzen: 0.7, osiowo: 1.5, bokiem: 1.2 },
+  reflektor: { kat: 9, zasieg: 5, zasiegDuzy: 3.2, min: 800, max: 9000, I: 12, J: 0.5, osiowo: 10, bokiem: 1.4 },
+  szukacz: { kat: 5, zasieg: 5, min: 2400, max: 9000, I: 20, J: 0.7, osiowo: 12, bokiem: 1.4 },
+  podswietlenie: { I: 1, poklad: 1, sigma: 0.45, rdzen: 0.7, osiowo: 1.4, bokiem: 0.7 },     // `I`, `poklad` — mnożniki mocy lampy ścian i lampy pokładowej
   nawigacyjna: { zasieg: 0.05, min: 22, max: 85, I: 9, bokiem: 2.5, przedBurta: 0.3 },
   sigma: 0.3, rdzen: 0.82,
   /** W pełnym Słońcu lampy przygasają do tylu. */
   slonce: { plama: 0.45, snop: 0.4, kadlub: 0.15, szklo: 0.7 }
 };
 /** Limity klatki. */
-export const LIMITY = Object.freeze({ snopy: 24, podswietlenie: 160, nawigacja: 48, okrety: 64, obudowyOdPx: 60, zaDaleko: 0.12 });
+export const LIMITY = Object.freeze({ snopy: 24, podswietlenie: 200, nawigacja: 48, okrety: 64, obudowyOdPx: 60, zaDaleko: 0.12 });
 const MAX = LIMITY.okrety, COS_WYGIECIA = Math.cos(35 * RAD), LUZ = 0.12;
 
 const liniowa = (h) => [1, 3, 5].map((i) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
@@ -226,7 +226,7 @@ export class OprawyOkretow {
     for (let i = 0; i < n && snopy > 0; i++) { const S = K[i]; if (S.snopy && S.poziom >= 3) { S.snopy = 2; snopy--; } }
     for (let i = 0; i < n; i++) {
       const S = K[i], w = S.w, d = S.plynnie ? dt : 0, kom = S.oprawy.podswietlenie.length;
-      const chce = S.poziom >= 4 ? kom : S.poziom === 3 ? Math.min(6, kom) : S.poziom === 2 ? Math.min(2, kom) : 0, ile = Math.min(chce, lampy);
+      const chce = S.poziom >= 4 ? kom : S.poziom === 3 ? Math.min(12, kom) : S.poziom === 2 ? Math.min(4, kom) : 0, ile = Math.min(chce, lampy);
       lampy -= ile;
       w[W_SZKLO] = krokWagi(w[W_SZKLO], S.poziom > 0 ? 1 : 0, d);
       w[W_PLAMA] = krokWagi(w[W_PLAMA], S.poziom >= 2 ? 1 : 0, d);
@@ -277,7 +277,7 @@ export class OprawyOkretow {
     }
     if (jego && O.szukacz) this._szukacz(ob, nr, S, W, t, dt, sPlama, sSnop, sSzklo, obudowy);
     // podświetlenie kadłuba
-    const ile = Math.min(O.podswietlenie.length, obudowy ? O.podswietlenie.length : Math.ceil(w[N_KADLUB])), suma = S.poziom === 2 ? 2.2 : S.poziom === 3 ? 1.4 : 1, B = T.podswietlenie;
+    const ile = Math.min(O.podswietlenie.length, obudowy ? O.podswietlenie.length : Math.ceil(w[N_KADLUB])), suma = S.poziom === 2 ? 1.6 : S.poziom === 3 ? 1.2 : 1, B = T.podswietlenie;
     for (let i = 0; i < ile; i++) {
       const l = O.podswietlenie[i], waga = ogr(w[N_KADLUB] - i, 0, 1);
       if (!(waga > 0) && !obudowy) break;
@@ -290,7 +290,7 @@ export class OprawyOkretow {
       const m = jest === 1 ? moc * waga * this._mruga(S, l, S.nr + 16 + i, t, S.prad) * (1 + F.rozrzut * (2 * hasz(S.nr + i, 23) - 1)) : 0;
       D[o + P.CR] = b2[0]; D[o + P.CG] = b2[1]; D[o + P.CB] = b2[2];
       D[o + P.TB] = l.tb; D[o + P.TG] = l.tg; D[o + P.R] = l.r; D[o + P.SIGMA] = B.sigma; D[o + P.RDZEN] = B.rdzen;
-      D[o + P.I] = B.I * m * suma * sKadlub; D[o + P.S] = m * w[W_SZKLO] * sSzklo; D[o + P.OSIOWO] = B.osiowo; D[o + P.BOKIEM] = B.bokiem; D[o + P.ZAR] = Math.max(w[ZAR] * zewn * 0.25 * waga, m);
+      D[o + P.I] = l.moc * (l.klasa === 'poklad' ? B.poklad : B.I) * m * suma * sKadlub; D[o + P.S] = m * w[W_SZKLO] * sSzklo; D[o + P.OSIOWO] = B.osiowo; D[o + P.BOKIEM] = B.bokiem; D[o + P.ZAR] = Math.max(w[ZAR] * zewn * 0.25 * waga, m);
       // własna ściana: światło nie wychodzi po jej drugiej stronie
       const g = ob.partie.grupa.matrixWorld.elements, b = l.obj * POZA_FLOAT, V = ob.partie.poza, nx = V[b] * l.nx + V[b + 1] * l.ny + V[b + 2] * l.nz, ny = V[b + 4] * l.nx + V[b + 5] * l.ny + V[b + 6] * l.nz, nz = V[b + 8] * l.nx + V[b + 9] * l.ny + V[b + 10] * l.nz;
       const NX = g[0] * nx + g[4] * ny + g[8] * nz, NY = g[1] * nx + g[5] * ny + g[9] * nz, NZ = g[2] * nx + g[6] * ny + g[10] * nz;

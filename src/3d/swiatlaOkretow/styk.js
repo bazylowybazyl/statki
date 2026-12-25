@@ -61,8 +61,8 @@ export class RekordySwiatel {
   }
 }
 
-/** Najwięcej ścian (`wej.sciany`) i kłębów dymu (`wej.osrodek.kule`). */
-export const MAX_SCIAN = 16, MAX_KUL = 8;
+/** Najwięcej ścian (`wej.sciany`), kłębów dymu (`wej.osrodek.kule`) i pudeł rzucających cień (`wej.pudla`). */
+export const MAX_SCIAN = 16, MAX_KUL = 8, MAX_PUDEL = 32;
 
 /** Wejście modułu, wspólne dla gry i strony podglądu. Pola przepisuje się co klatkę przed `Core3D.render()`. */
 export function utworzWejscie() {
@@ -77,6 +77,8 @@ export function utworzWejscie() {
     osrodek: { tlo: 0, powietrze: null, kule: [], n: 0 },
     /** Duże ściany, za które światło nie przechodzi: po 12 liczb (środek, normalna, pół boku U, pół boku V), SCENA. */
     sciany: { n: 0, dane: new Float64Array(MAX_SCIAN * 12) },
+    /** Nieruchome bryły (skrzynie, bloki doku), które rzucają cień w świetle lamp: po 12 liczb (środek, trzy półosie), SCENA. */
+    pudla: { n: 0, dane: new Float64Array(MAX_PUDEL * 12) },
     /** Siła snopów w próżni (przełącznik w grze): 1 — delikatne. */
     snopy: 1,
     /** 0 niska, 1 średnia, 2 wysoka, 3 ultra. */

@@ -7,13 +7,24 @@
 import { wiezeModelu } from '../../okrety-szkielet/walka/gniazda.js';
 import { Promienie, nawigacyjne, paraReflektorow, przeszkodyWiez, reflektorZaMysza, szkloReflektora, wyspyLamp } from './miejsca.js';
 import { lampyPodswietlenia } from './podswietlenie.js';
+import { POKLAD, lampyPokladu } from './poklad.js';
 
 const NAPISY = new Set(['naklejkaTerraNova']);
-export const KLASY = Object.freeze(['mostek', 'nadbudowka', 'burta', 'polac', 'napis']);
+export const KLASY = Object.freeze(['mostek', 'nadbudowka', 'burta', 'polac', 'napis', 'poklad']);
 export const MIEJSCA_NAV = Object.freeze(['dziob', 'srodek', 'rufa']);
 export const dlugoscModelu = (d) => d.obrys.x1 - d.obrys.x0;
 /** Części modelu bez obrazu: wieże zastąpione modelem broni. */
 export const ukryteCzesci = (d) => new Set(wiezeModelu(d).filter((w) => w.ukryjCzesc).map((w) => w.o));
+
+/** Moc lampy ścian i burt; lampa pokładowa ma `POKLAD.moc`. */
+export const MOC_PODSWIETLENIA = 24;
+/** Lampy ścian i burt przeplecione pokładowymi: z daleka świeci początek listy, więc od obu rodzajów to, co najważniejsze. */
+function podswietlenie(d, B, W, lampyWlasne, napisy, prob) {
+  const sciany = lampyPodswietlenia(d, B, W, lampyWlasne, napisy, { prob }).map((l) => ({ ...l, tb: Math.tan(l.bok * Math.PI / 180), tg: Math.tan(l.gora * Math.PI / 180) }));
+  const { lampy } = lampyPokladu(d, B, W, sciany, lampyWlasne, { mocPodswietlenia: MOC_PODSWIETLENIA }), out = [];
+  for (let i = 0; i < Math.max(sciany.length, lampy.length); i += 2) out.push(...lampy.slice(i, i + 2), ...sciany.slice(i, i + 2));
+  return out;
+}
 
 /** Miejsca wszystkich lamp modelu. `lampyWlasne` — światła własne modelu [{ x, y, z, r, moc }]; `grupy` — co policzyć. */
 export function policzOprawy(d, lampyWlasne = [], { grupy = ['reflektory', 'szukacz', 'nawigacyjne', 'podswietlenie'], prob } = {}) {
@@ -23,7 +34,7 @@ export function policzOprawy(d, lampyWlasne = [], { grupy = ['reflektory', 'szuk
     dl, szklo: szkloReflektora(dl), reflektory,
     szukacz: G.has('szukacz') ? reflektorZaMysza(d, B, W, reflektory) : null,
     nawigacyjne: G.has('nawigacyjne') ? nawigacyjne(d, B, ukryte) : [],
-    podswietlenie: G.has('podswietlenie') ? lampyPodswietlenia(d, B, W, lampyWlasne, wyspyLamp(d.glb.partie, NAPISY, ukryte), { prob }) : []
+    podswietlenie: G.has('podswietlenie') ? podswietlenie(d, B, W, lampyWlasne, wyspyLamp(d.glb.partie, NAPISY, ukryte), prob) : []
   };
 }
 
@@ -54,9 +65,9 @@ export function odczytOpraw(T, dl) {
   const szklo = szkloReflektora(dl), przod = [1, 0, 0, 0, 0, 1], bezSciany = [0, 0, 0];
   return {
     dl, szklo,
-    reflektory: T.reflektory.map((t) => lampa(t, przod, t[4], 0, szklo, 0, 0, bezSciany, 0, { klasa: '', burta: Math.sign(t[2]) || 1, wlasna: false })),
-    szukacz: T.szukacz ? { ...lampa(T.szukacz, przod, T.szukacz[4], 0, szklo, 0, 0, bezSciany, 0, { klasa: '', burta: 0, wlasna: false }), dol: Float64Array.from(T.szukacz.slice(5)) } : null,
-    nawigacyjne: T.nawigacyjne.map((t) => lampa(t, t.slice(4, 10), 0, 0, t[10], 0, 0, bezSciany, 0, { klasa: MIEJSCA_NAV[t[12]], burta: t[11], wlasna: t[13] === 1 })),
-    podswietlenie: T.podswietlenie.map((t) => lampa(t, t.slice(4, 10), t[10], t[11], t[12], t[13], t[14], [t[15], t[16], t[17]], t[18], { klasa: KLASY[t[19]], burta: Math.sign(t[2]) || 1, wlasna: false }))
+    reflektory: T.reflektory.map((t) => lampa(t, przod, t[4], 0, szklo, 0, 0, bezSciany, 0, { klasa: '', moc: 0, burta: Math.sign(t[2]) || 1, wlasna: false })),
+    szukacz: T.szukacz ? { ...lampa(T.szukacz, przod, T.szukacz[4], 0, szklo, 0, 0, bezSciany, 0, { klasa: '', moc: 0, burta: 0, wlasna: false }), dol: Float64Array.from(T.szukacz.slice(5)) } : null,
+    nawigacyjne: T.nawigacyjne.map((t) => lampa(t, t.slice(4, 10), 0, 0, t[10], 0, 0, bezSciany, 0, { klasa: MIEJSCA_NAV[t[12]], moc: 0, burta: t[11], wlasna: t[13] === 1 })),
+    podswietlenie: T.podswietlenie.map((t) => lampa(t, t.slice(4, 10), t[10], t[11], t[12], t[13], t[14], [t[15], t[16], t[17]], t[18], { klasa: KLASY[t[19]], moc: KLASY[t[19]] === 'poklad' ? POKLAD.moc : MOC_PODSWIETLENIA, burta: Math.sign(t[2]) || 1, wlasna: false }))
   };
 }

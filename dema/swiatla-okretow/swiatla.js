@@ -76,6 +76,14 @@ export class Swiatla {
     lista.forEach((q, i) => S.dane.set(q, i * 12));
   }
 
+  /** Nieruchome bryły rzucające cień (SCENA): po 12 liczb (środek, trzy półosie). */
+  pudla(lista) {
+    const S = this.nowe?.wej.pudla;
+    if (!S) return;
+    S.n = lista.length;
+    lista.forEach((q, i) => S.dane.set(q, i * 12));
+  }
+
   klatka(we) {
     const N = this.nowe, S = this.stare;
     if (N) {

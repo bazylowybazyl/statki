@@ -18,7 +18,7 @@ import { KAFLE, CienieBryl } from './cienieBryl.js';
 import { MASEK, NR_MASKI, maskiSiatki } from './maski.js';
 import { Oprawy3D } from './oprawy3D.js';
 import { SUFIT_PROZNI, Snopy } from './snopy.js';
-import { Soczewki } from './soczewki.js';
+import { OBWODKA, Soczewki } from './soczewki.js';
 import { KROK_REKORDU, MAX_REKORDOW, POLE, RODZAJ } from './styk.js';
 
 /** Światło w dymie i pyle (siatka) i rozbłysk lampy w ośrodku pasa: pełne dla reflektorów, lampki kadłuba tylko barwią dym przy sobie. */
@@ -32,10 +32,10 @@ export class ObrazSwiatel {
     this.swiat = swiat; this.rekordy = rekordy; this.wej = wej;
     this.stat = { plamy: 0, snopy: 0, mapy: 0, rzucajacy: 0, soczewki: 0, obudowy: 0, kafle: 0 };
     /** Mnożniki dróg (strojenie z konsoli), sufit jasności wszystkich snopów razem i jednego snopu w próżni. */
-    this.strojenie = { plama: 1, snopy: 1, sufitSnopow: 0.8, sufitProzni: SUFIT_PROZNI, soczewki: 1, blask: 0.1, cienie: true, obudowy: true };
+    this.strojenie = { plama: 1, snopy: 1, sufitSnopow: 0.7, sufitProzni: SUFIT_PROZNI, soczewki: 1, blask: OBWODKA.sila, cienie: true, obudowy: true };
     this._maskaR = new Int16Array(MAX_REKORDOW).fill(-1);
     this._P = { ox: 0, oy: 0, moc: 1 };
-    this._PS = { maska: this._maskaR, gracz: null, obrazy: null, wej, moc: 1 };
+    this._PS = { maska: this._maskaR, gracz: null, obrazy: null, wej, moc: 1, czas: 0 };
     this._barwa = new THREE.Color();
     this._gotowe = false;
     this._pasuje = false;     // rekordy tej klatki są policzone (krok po świecie nie rysuje starych)
@@ -98,7 +98,7 @@ export class ObrazSwiatel {
     // w pyle pasa asteroid gracz ma własną parę reflektorów pasa ze snopem liczonym przez pył: druga by się dublowała
     const wPasie = W.encja !== null && gracz !== null && shipLightsAdded(grid, W.encja);
     if (wPasie) for (let i = 0; i < L.n; i++) { const o = i * KROK_REKORDU; if (D[o + POLE.RODZAJ] === RODZAJ.REFLEKTOR && D[o + POLE.OKRET] >= 0 && obrazy[D[o + POLE.OKRET]] === gracz) { D[o + POLE.I] = 0; D[o + POLE.J] = 0; } }
-    this.cienie.przydziel(L, obrazy, gracz, T.cienie ? W.jakosc : 0);
+    this.cienie.przydziel(L, obrazy, gracz, T.cienie ? W.jakosc : 0, W.pudla);
     this.maski.zacznij();
     P.ox = grid.originX; P.oy = grid.originY; P.moc = T.plama;
     let plamy = 0;
@@ -133,6 +133,7 @@ export class ObrazSwiatel {
     st.snopy = 0; st.soczewki = 0; st.kafle = 0;
     if (!this._pasuje || !this.wej.wl || kamera.isPerspectiveCamera !== true || !this.rekordy.n) return;
     const W = cel.width, H = cel.height, P = this._PS;
+    P.czas = Core3D.frameNowMs() * 0.001;
     P.moc = T.snopy; this.snopy.U.sufit.value = T.sufitSnopow; this.snopy.U.sufitProzni.value = T.sufitProzni * Math.max(1, T.snopy * this.wej.snopy);
     const n = this.snopy.przygotuj(this.rekordy, P, kamera, W, H);
     P.moc = T.soczewki; this.soczewki.U.sila.value = T.blask;

@@ -1,6 +1,6 @@
 // ============================================================
 // PODŚWIETLENIE WŁASNEGO KADŁUBA (moduł czysty: bez three i DOM): małe lampy na wspornikach. Mostek, nadbudówki, napis, burty
-// i pochyłe blachy dostają smugi i plamy światła, dzięki którym okręt w cieniu planety jest bryłą, a pokład zostaje ciemny.
+// i pochyłe blachy dostają smugi i plamy światła. Szerokie, przygaszone światło na pokładach i skrzydłach robi osobno `poklad.js`.
 //
 // Lampa stoi przy blasze na wsporniku i świeci PO NIEJ, pochylona ku niej, więc światło kończy się na kadłubie, a nie w próżni:
 //   pion   — w górę ściany od jej stopy albo w dół burty od krawędzi pokładu: łuk światła,
@@ -37,8 +37,8 @@ export const PODSWIETLENIE = Object.freeze({
 const wiazka = (q) => (q >= 1 ? 0 : (1 - q) ** 2 * (0.82 * Math.exp(-q / 0.18) + 0.18));
 const zanik = (x) => (x >= 1 ? 0 : (1 - x * x) ** 2 / (1 + 4 * x * x));
 
-/** Ile lamp ma komplet: małe okręty kilka, superkapitał 28. Zawsze parzyście. */
-export const komplet = (dl) => 2 * Math.round(Math.min(28, 7 + dl / 80) / 2);
+/** Ile lamp ścian i burt ma komplet: małe okręty kilka, superkapitał 22 (do tego lampy pokładowe, `poklad.js`). Zawsze parzyście. */
+export const komplet = (dl) => 2 * Math.round(Math.min(22, 7 + dl / 80) / 2);
 export const zasiegPodswietlenia = (dl) => ogr(PODSWIETLENIE.zasieg[0] * dl, PODSWIETLENIE.zasieg[1], PODSWIETLENIE.zasieg[2]);
 
 /** Mapa wysokości z promieni, gęstsza niż mapa rdzenia na małych okrętach. */

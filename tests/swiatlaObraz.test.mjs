@@ -25,7 +25,7 @@ const P0 = (ox = 0, oy = 0) => ({ ox, oy, moc: 1 });
 test('rozkład: gorący środek, zero na brzegu, stałe jak w projekcie', () => {
   const przy = (st) => profil((Math.tan(st * DEG) / Math.tan(9 * DEG)) ** 2);
   for (const [st, w] of [[0, 1], [2, 0.73], [3, 0.5], [5, 0.16], [7, 0.03], [9, 0]]) blisko(przy(st), w, 0.012, `${st}°`);
-  blisko(calkaProfilu(), 0.7126, 2e-4, 'całka po średnicy'); blisko(calkaProfilu(0.5, 0.5), calkaProfilu(0.5, 0.5), 0); blisko(FAZA_Z_BOKU, 0.4965, 2e-4, 'faza z boku'); blisko(fazaOsrodka(1, 1), 34, 0.5, 'pod światło w dymie'); blisko(fazaOsrodka(1, 0), 7, 0.1, 'pod światło w pustce'); assert.equal(fazaOsrodka(0, 0), 1);
+  blisko(calkaProfilu(), 0.7126, 2e-4, 'całka po średnicy'); blisko(calkaProfilu(0.5, 0.5), calkaProfilu(0.5, 0.5), 0); blisko(FAZA_Z_BOKU, 0.5526, 2e-4, 'faza z boku'); blisko(fazaOsrodka(1, 1), 14, 0.1, 'pod światło w dymie'); blisko(fazaOsrodka(1, 0), 1.8, 0.05, 'pod światło w pustce'); assert.ok(fazaOsrodka(-1, 1) < 0.7, 'za światłem mniej niż z boku'); assert.equal(fazaOsrodka(0, 0), 1);
   assert.equal(profil(1.2), 0); assert.equal(profil(NaN), 0);
 });
 
@@ -142,6 +142,16 @@ test('mapa cienia: okręt w stożku zasłania punkty za sobą, obok i przed nim 
   S.obrazy[1].lot[7] = 1; const pusty = atlasCpu(C).A; assert.ok(pusty.every((q) => q === 0));
 });
 
+test('mapa cienia: nieruchome pudło (skrzynia, blok doku) zasłania tak samo jak okręt, bez puli póz', () => {
+  const m = new MaskiLamp(), C = new CienieBryl(m), L = new RekordySwiatel(8), Z = 40, S = H.atrapaSwiata([{ poz: [6e6, -5e6, Z], pol: [900, 180, 90] }]), c = Math.cos(0.5), s0 = Math.sin(0.5);
+  C.przygotuj(S.zasoby);
+  const o = H.lampa(L, { x: 6e6 + 950, y: -5e6, z: Z, os: [1, 0, 0], okret: 0, cien: CIEN.DUZY, id: 7 }), pudla = { n: 2, dane: Float64Array.from([6e6 + 2500, -5e6 + 30, Z, 60 * c, 60 * s0, 0, -90 * s0, 90 * c, 0, 0, 0, 50, 6e6 - 4000, -5e6, Z, 50, 0, 0, 0, 50, 0, 0, 0, 50]) };
+  C.przydziel(L, S.obrazy, S.obrazy[0], 2); assert.equal(C.nPar, 0); C.przydziel(L, S.obrazy, S.obrazy[0], 2, pudla); assert.equal(C.nPar, 1, 'pudło za lampą nie wchodzi'); assert.ok(C.kafel[0] >= 0);
+  const { A } = atlasCpu(C); m.zapisz(L.dane, o, P0(6e6, -5e6), KAFLE, C.kafel[0]);
+  const q = sonda(m); q.mapa((x, y) => A[y * ATLAS_W + x]); const w = (x, y, z) => q.widac(NR_MASKI, x, y, z + Z);
+  assert.equal(w(3600, 50, 0), 0, 'za pudłem'); assert.ok(w(2300, 25, 0) > 0.03, 'przed pudłem'); assert.ok(w(3600, 250, 0) > 0.03 && w(3600, 50, 160) > 0.03, 'obok i nad pudłem');
+});
+
 test('kafle cienia: pierwszeństwo, stały kafel lampy między klatkami, własny kadłub tylko dla reflektora za myszą', () => {
   const C = new CienieBryl(new MaskiLamp()), L = new RekordySwiatel(64), S = H.atrapaSwiata(Array.from({ length: 13 }, (_, i) => ({ klucz: `m${i % 3}`, poz: [i * 900, 0, 0], pol: [300, 60, 40] })));
   C.przygotuj(S.zasoby);
@@ -181,14 +191,14 @@ test('nakładka: ta sama powierzchnia bierze swoje teksele, niebo swoje, suma je
   const S = new Snopy(m, rt.depthTexture), b = H.zbuduj(S.nakladka); S.U.rozm.value.set(64, 64, 32, 32); S.U.ziarno.value = 0;
   // lewa połowa ekranu: kadłub 500 j. przed okiem z jasnością 0,1 w snopie; prawa: niebo z jasnością 0,5
   const kadlub = (px) => px < 31, g = (px) => (kadlub(px) ? 2 : 0);
-  const O = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G, x) => { G[0] = G[2] = g(2 * x); G[1] = G[3] = g(2 * x + 1); }, 'swiatlaOkretow: snopy': (G, x, y) => { const teksel = (x + y) & 1 ? Math.min(g(2 * x), g(2 * x + 1)) : Math.max(g(2 * x), g(2 * x + 1)); G[0] = G[1] = G[2] = teksel > 0 ? 0.1 : 0.5; G[3] = teksel; } }), f = H.piksele(b, O), mk = (x) => 0.8 * (1 - Math.exp(-x / 0.8));
+  const O = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G, x) => { G[0] = G[2] = g(2 * x); G[1] = G[3] = g(2 * x + 1); }, 'swiatlaOkretow: snopy': (G, x, y) => { const teksel = (x + y) & 1 ? Math.min(g(2 * x), g(2 * x + 1)) : Math.max(g(2 * x), g(2 * x + 1)); G[0] = G[1] = G[2] = teksel > 0 ? 0.1 : 0.5; G[3] = teksel; } }), f = H.piksele(b, O), mk = (x) => 0.7 * (1 - Math.exp(-x / 0.7));
   for (const y of [9, 20, 41]) for (let x = 20; x < 44; x++) { const w = f(x, y); blisko(w[0], mk(kadlub(x) ? 0.1 : 0.5), 0.004, `piksel ${x}, ${y}`); assert.equal(w[3], 0, 'alfa sceny niesie znaczniki Słońca'); }
   // krata 4 × 4 o średniej 0,3 i stały spadek w poprzek: ziarno znika co do cyfry, a jasność rośnie równo z piksela na piksel
-  const krata = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G) => { G.fill(0); }, 'swiatlaOkretow: snopy': (G, x, y) => { G[0] = G[1] = G[2] = 0.3 + 0.01 * (x + 0.5) + ((((x & 3) * 5 + (y & 3) * 7) % 16) - 7.5) / 40; G[3] = 0; } }), fk = H.piksele(b, krata), lin = (v) => -0.8 * Math.log(1 - v / 0.8), rzad = Array.from({ length: 12 }, (_, i) => lin(fk(24 + i, 21)[0]));
+  const krata = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G) => { G.fill(0); }, 'swiatlaOkretow: snopy': (G, x, y) => { G[0] = G[1] = G[2] = 0.3 + 0.01 * (x + 0.5) + ((((x & 3) * 5 + (y & 3) * 7) % 16) - 7.5) / 40; G[3] = 0; } }), fk = H.piksele(b, krata), lin = (v) => -0.7 * Math.log(1 - v / 0.7), rzad = Array.from({ length: 12 }, (_, i) => lin(fk(24 + i, 21)[0]));
   for (let i = 1; i < 12; i++) blisko(rzad[i] - rzad[i - 1], 0.005, 1e-3, `przyrost ${i}`);
   // ziarno rozprasza progi 8 bitów: najwyżej pół stopnia ekranu w każdą stronę, nigdy poniżej zera, stałe w czasie
   S.U.ziarno.value = 1; const zz = Array.from({ length: 200 }, (_, i) => fk(6 + i % 20, 6 + Math.floor(i / 20))[0]); S.U.ziarno.value = 0; const bez = zz.map((_, i) => fk(6 + i % 20, 6 + Math.floor(i / 20))[0]), rozn = zz.map((v, i) => 255 * (v ** (1 / 2.2) - bez[i] ** (1 / 2.2))); assert.ok(Math.max(...rozn) > 0.3 && Math.max(...rozn.map(Math.abs)) < 0.7, `ziarno ${Math.max(...rozn)}`);
-  const pelna = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G) => { G.fill(0); }, 'swiatlaOkretow: snopy': (G) => { G[0] = 900; G[1] = 600; G[2] = 0; G[3] = 0; } }), w = H.piksele(b, pelna)(10, 10); assert.ok(w[0] <= 0.8001 && w[1] < w[0] && Math.abs(w[1] / w[0] - 2 / 3) < 1e-4, 'sufit nie zmienia barwy');
+  const pelna = H.srodowisko(b, new THREE.PerspectiveCamera(), { 'swiatlaOkretow: głębia': (G) => { G.fill(0); }, 'swiatlaOkretow: snopy': (G) => { G[0] = 900; G[1] = 600; G[2] = 0; G[3] = 0; } }), w = H.piksele(b, pelna)(10, 10); assert.ok(w[0] <= 0.7001 && w[1] < w[0] && Math.abs(w[1] / w[0] - 2 / 3) < 1e-4, 'sufit nie zmienia barwy');
 });
 
 test('głębia: 1000 / odległość w czterech pikselach naraz, niebo to zero', () => {
@@ -202,7 +212,7 @@ test('soczewka: z boku mały punkt, na wprost oślepia; kadłub przygasza ją p�
   const m = new MaskiLamp(), rt = new THREE.RenderTarget(8, 8); rt.depthTexture = new THREE.DepthTexture(8, 8);
   const S = new Snopy(m, rt.depthTexture), C = new Soczewki(S), W = 2560, Hh = 1440, wej = utworzWejscie(), L = new RekordySwiatel(8), A = C.dane.array; S.U.rozm.value.set(W, Hh, W / 2, Hh / 2);
   const zrob = (oko, o = {}) => { L.zacznij(); H.lampa(L, o); const k = H.kamera(oko, [0, 0, 0], { W, H: Hh }); return C.przygotuj(L, { wej, moc: 1 }, k, W, Hh); };
-  assert.equal(zrob([4000, 0, 0]), 1); const wprost = A[4], obw = A[8]; zrob([0, 4000, 0]); const bok = A[4], obwB = A[8]; assert.ok(wprost > 6 * bok && obw > 2 * obwB, `na wprost ${wprost}, z boku ${bok}, obwódka ${obw} i ${obwB}`); assert.ok(obwB <= 28 && obw <= 84 && obw > 28);
+  assert.equal(zrob([4000, 0, 0]), 1); const wprost = A[4], obw = A[8]; zrob([0, 4000, 0]); const bok = A[4], obwB = A[8]; assert.ok(wprost > 6 * bok && obw > 2 * obwB, `na wprost ${wprost}, z boku ${bok}, obwódka ${obw} i ${obwB}`); assert.ok(obwB <= 26 && obw <= 182 && obw > 26);
   blisko(bok, 1.4 * 0.352, 0.01, 'dokładnie z boku: sam blask szkła, już przygasający ku tyłowi'); assert.equal(zrob([-4000, 0, 0]), 0, 'zza lampy nic');
   zrob([0, 9e4, 0]); assert.ok(A[7] === Math.fround(0.7) && A[4] > 0.1, 'z daleka punkt, który nie znika');
   assert.equal(zrob([0, 300, 0], { rodzaj: RODZAJ.NAWIGACYJNA, bokiem: 2.5, szklo: 1.2, pol: 0 }), 1); blisko(A[4], 2.5, 0.01, 'nawigacyjna świeci w każdą stronę');

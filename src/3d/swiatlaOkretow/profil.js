@@ -7,6 +7,8 @@
 import { exp, float, max, min, pow, sqrt } from 'three/tsl';
 
 export const SIGMA_DOM = 0.3, RDZEN_DOM = 0.82;
+/** Snop ma węższy gorący środek niż plama: w objętości widać rdzeń światła i słabą otoczkę, a nie równą rurę. */
+export const SNOP_WEZEJ = 0.68;
 
 /** Rozkład na CPU. */
 export function profil(q, sigma = SIGMA_DOM, rdzen = RDZEN_DOM) {
@@ -36,17 +38,17 @@ export function calkaProfilu(sigma = SIGMA_DOM, rdzen = RDZEN_DOM) {
 }
 
 // ------------------------------------------------------------------------------------------ rozproszenie światła w ośrodku
-/** Dwa płaty: mocno do przodu (pod światło) i słabiej do tyłu. */
-export const PLATY = Object.freeze({ przod: 0.75, tyl: -0.2, udzial: 0.6 });
+/** Mocno do przodu (pod światło) i trochę równo we wszystkie strony. Do tyłu prawie nic: oko w snopie patrzące za światłem widzi to, na co ono pada. */
+export const PLATY = Object.freeze({ przod: 0.6, tyl: 0, udzial: 0.75 });
 const hg = (c, g) => { const x = 1 + g * g - 2 * g * c; return (1 - g * g) / (x * Math.sqrt(x)); };
 /** Ile światła idzie w stronę oka; `c` — cosinus kąta między biegiem światła a kierunkiem do oka (1 = pod światło). */
 export const faza = (c) => PLATY.udzial * hg(c, PLATY.przod) + (1 - PLATY.udzial) * hg(c, PLATY.tyl);
 export const FAZA_Z_BOKU = faza(0);
 /**
- * W pustce światło rozprasza rzadki, gruby pył: pod światło snop jaśnieje 7 razy, a nie 34, bo inaczej reflektor świecący w oczy zalewałby
+ * W pustce światło rozprasza rzadki, gruby pył: pod światło snop jaśnieje niecałe 2 razy, a nie 14, bo inaczej reflektor świecący w oczy zalewałby
  * cały ekran szarą mgłą. Od gęstości `PELNA_FAZA_OD` faza jest pełna. Z boku (kąt 90°) nic się nie zmienia.
  */
-export const FAZA_PROZNI = 0.55, PELNA_FAZA_OD = 0.25;
+export const FAZA_PROZNI = 0.22, PELNA_FAZA_OD = 0.5;
 /** Jasność względem widoku z boku; `g` — gęstość ośrodka 0…1. */
 export const fazaOsrodka = (c, g) => Math.pow(faza(c) / FAZA_Z_BOKU, FAZA_PROZNI + (1 - FAZA_PROZNI) * Math.min(1, g / PELNA_FAZA_OD));
 

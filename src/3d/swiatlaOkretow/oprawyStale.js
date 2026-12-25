@@ -13,7 +13,7 @@
 import { CIEN, POLE, RODZAJ } from './styk.js';
 import { krokObwiedni } from './zachowanie.js';
 
-export const STALE = Object.freeze({ naKlatke: 64, gaszenie: 0.5, I: 12, J: 0.2, sigma: 0.3, rdzen: 0.82 });
+export const STALE = Object.freeze({ naKlatke: 64, gaszenie: 0.5, I: 12, J: 0.3, sigma: 0.3, rdzen: 0.82 });
 
 export class OprawyStale {
   constructor() {

@@ -2,7 +2,7 @@
 // ŚWIATŁA OKRĘTÓW — SOCZEWKA: to, co widać, patrząc na samą lampę. Z boku mały punkt, na wprost oślepia.
 //
 // Rdzeń to krążek szkła (z daleka punkt 0,7 px, który nie migocze), obwódka to blask w oku o rozmiarze ze światła, a nie z wielkości okrętu:
-// najwyżej 28 px przy 1440 px wysokości, a patrząc prosto w wiązkę trzy razy tyle. Jeden rysunek kwadratów do kamery, w tym samym `render()` co nakładka snopów, po niej.
+// najwyżej 26 px przy 1440 px wysokości, a patrząc prosto w wiązkę do siedmiu razy tyle. Jeden rysunek kwadratów do kamery, w tym samym `render()` co nakładka snopów, po niej.
 //
 // ZASŁONIĘCIE liczy wierzchołek z głębi sceny (dziewięć punktów w krążku), więc kadłub przygasza blask płynnie i niczego nie ucina.
 // Kąt, moc i dym liczy procesor raz na lampę.
@@ -20,7 +20,7 @@ const WYS_WZORCOWA = 1440;
 /** Rdzeń najmniejszy [px] i ile jasności zostaje najmniejszej lampie. */
 const RDZEN_MIN = 0.7, JASNOSC_MIN = 0.25;
 /** Obwódka [px przy 1440]: od, do; siła i sufit jasności; `oslepia` — o ile razy większa na osi wiązki. */
-export const OBWODKA = { od: 2, do: 28, wzrost: 3, sila: 0.1, sufit: 0.8, oslepia: 2 };
+export const OBWODKA = { od: 2, do: 26, wzrost: 3.2, sila: 0.15, sufit: 0.9, oslepia: 6 };
 /** Dym o gęstości 1 między lampą a okiem: grubość optyczna przez środek kłębu. */
 const DYM = 1.5;
 // punkty próby zasłonięcia w krążku: środek i dwa pierścienie

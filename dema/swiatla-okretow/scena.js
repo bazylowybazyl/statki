@@ -33,7 +33,7 @@ import { wczytajLod } from '../../src/gra/lod.js';
 import { liczWidocznosc } from '../hologram-okretu/okret.js';
 import { CHWILA_ZRZUTU, DOBA_ZIEMI, FLOTA, OPRAWY_RINGU, SCENY, SCIANY_RINGU, kameraUjecia, poczatekMiejsca, pozySceny } from './sceny.js';
 import { Flota, ustawPoze, wczytajModele } from './okrety.js';
-import { Dymy, KawalekRingu, rozgrzewkaOtoczenia } from './otoczenie.js';
+import { SKRZYNIE, Dymy, KawalekRingu, rozgrzewkaOtoczenia } from './otoczenie.js';
 import { Swiatla, TRYBY } from './swiatla.js';
 import { LIMIT_KLATEK, petlaKlatek } from './takt.js';
 
@@ -187,6 +187,7 @@ async function main() {
     rozstaw(true);
     swiatla.oprawy(sc.ring ? OPRAWY_RINGU.map((o) => ({ ...o, x: X + o.x, y: Y + o.y })) : []);
     swiatla.sciany(sc.ring ? SCIANY_RINGU.map((q) => [X + q[0], Y + q[1], ...q.slice(2)]) : []);
+    swiatla.pudla(sc.ring ? SKRZYNIE.map(([x, y, z, a, b, c]) => [X + x, Y + y, z, a / 2, 0, 0, 0, b / 2, 0, 0, 0, c / 2]) : []);
     swiatla.wyczysc();
     ustawKamere();
     return true;
@@ -329,7 +330,7 @@ async function main() {
   }
   Object.assign(hak, {
     // `szukacz` — ujęcia, w których reflektor za myszą musi się obrócić, więc potrzebują przewinięcia sceny od zera
-    sceny: Object.fromEntries(Object.entries(SCENY).map(([id, sc]) => [id, { ujecia: sc.ujecia.map((x) => x.id), szukacz: sc.ujecia.map((x) => !!x.szukacz), klatki: sc.przebieg?.klatki ?? null }])),
+    sceny: Object.fromEntries(Object.entries(SCENY).map(([id, sc]) => [id, { ujecia: sc.ujecia.map((x) => x.id), szukacz: sc.ujecia.map((x) => !!x.szukacz), klatki: sc.przebieg?.klatki ?? null, seria: sc.seria ?? null }])),
     chwila: CHWILA_ZRZUTU,
     stats() {
       const V = pozy.gracz ? luminancjaCpu(widocznoscSloncaCpu(u.X + pozy.gracz.x, u.Y + pozy.gracz.y, pozy.gracz.z, STAN_CIENIA, _v)) : 1;

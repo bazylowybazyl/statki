@@ -182,7 +182,7 @@ test('Słońce: w pełnym lampy przygasają, w cieniu planety pełna moc', () =>
       nowaScena(); const L = klatki([okret(1)], PELNO); return { I: refl(L)[0].I, J: refl(L)[0].J, kadlub: rodz(L, RODZAJ.PODSWIETLENIE)[0].I };
     };
     const cien = moc(0), slonce = moc(2e7);
-    blisko(cien.I, LAMPY.reflektor.I, 1e-6, 'cień'); blisko(cien.J, LAMPY.reflektor.J, 1e-6, 'cień, snop'); blisko(cien.kadlub, LAMPY.podswietlenie.I, 1e-6, 'cień, kadłub');
+    blisko(cien.I, LAMPY.reflektor.I, 1e-6, 'cień'); blisko(cien.J, LAMPY.reflektor.J, 1e-6, 'cień, snop'); blisko(cien.kadlub, 24 * LAMPY.podswietlenie.I, 1e-6, 'cień, kadłub');
     blisko(slonce.I / cien.I, LAMPY.slonce.plama, 1e-3, 'Słońce'); blisko(slonce.kadlub / cien.kadlub, LAMPY.slonce.kadlub, 1e-3, 'Słońce, kadłub');
   } finally { Object.assign(STAN_CIENIA, zapas); }
 });

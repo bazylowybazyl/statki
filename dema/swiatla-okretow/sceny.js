@@ -122,6 +122,8 @@ export const SCENY = Object.freeze({
     // w chwili zrzutu pancernik zasłania cały prawy reflektor i połowę lewego: obok siebie widać światło i cień, wrak stoi w świetle
     okrety: { gracz: pw(0, 0, 0, 0), pancernik: pw(2500, -260, 0, 78, 0, 12), wrak: null },
     ruch: (t, P) => { P.pancernik.y = W0[1] - 260 + 330 * Math.sin((t - CHWILA_ZRZUTU) * 0.22); },
+    // narzędzie robi z tego planszę: okręt wchodzi w światło, a jego cień idzie po snopie
+    seria: Object.freeze({ ujecie: 1, klatki: Object.freeze([1.4, 3.8, 6.2, 8.6, 11, 13.4]) }),
     ujecia: [
       { id: 'gra', kadr: 4200, srodek: vw(1900, 0, 0) },
       { id: 'bok', kadr: 2600, az: 12, kat: 74, cel: vw(2300, 0, 0) },
