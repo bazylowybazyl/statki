@@ -48,6 +48,14 @@ paths:
 - Klasa gruntu (ląd, dno, woda) bierze się z samego pomiaru. Drobny szum dodany do wysokości przy progu robi wyspy i koraliki, których z daleka nie ma.
 - Rzeki, drogi i miasta to te same linie z orbity i z gruntu, bo idą z danych, nie z szumu.
 - Kula z drogim gruntem rysuje się PO świecie (`Core3D.rysujPoSwiecie`), więc nie płaci za piksele za ringiem i okrętami. W skoku i przy zejściu wraca do passa planet.
+  To połowa kosztu przy starcie. Czy działa, mówi `Core3D.cialaPoSwiecie[0].po` w grze: sam czas karty tego nie zdradzi.
+- CHMURY KULI (`obloki.js`): krycie z atlasu pogody silnika, więc układ jest ten sam, przez który potem leci okręt. Brzeg i kłęby robi szum w czterech skalach, światło druga próbka ku
+  Słońcu, cień na gruncie próbka przesunięta o wysokość chmury. Razem ok. 15 odczytów i 0,03 ms na pełnym ekranie. Nie rozmywaj krycia, żeby ukryć piksele atlasu: ostry próg na sumie krycia
+  i szumu daje czytelny brzeg, rozmycie robi placki.
+- KOLEJNOŚĆ: chmury liczą się przed gruntem (`przed` w `wytnijKule`), bo pod pełną chmurą grunt się nie liczy. Ciało zagnieżdżonego `Fn` three buduje PÓŹNIEJ niż JS wokół niego,
+  więc wartość przekazana zwykłą zmienną JS trafia do shadera jako zero, bez błędu (tak wyszły granatowe chmury).
+- DALEKO: do 12 km na piksel wystarcza filtr pomiaru (mipmapy i pas przejścia w `teren.js`), dalej grunt liczy się w czterech punktach piksela (`zDaleka.js`). Niższy próg kosztuje
+  2–3 ms, gdy tarcza zajmuje pół ekranu.
 - Jedna tekstura rzeźby służy kuli i terenowi (`p.rzezba.wspolna`, `p.rzezba.tekstura`).
 
 ## Co musi podać następna planeta

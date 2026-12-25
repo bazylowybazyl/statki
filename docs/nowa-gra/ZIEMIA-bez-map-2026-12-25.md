@@ -35,12 +35,24 @@ gałąź `claude/ziemia-bez-map-831ad1`. Barwa z obrazka naciągniętego na kul�
 
 Planeta 21 powyżej 120 km też rysuje kulę z barwą w pikselu (`barwaGlobu` w `przelot.js`), a nie teren. To ta sama droga.
 
+## Koszt przy starcie w grze (25.12, 2560 × 1440, obie wersje w jednym przebiegu, mediana całej klatki)
+
+| | Karta |
+|---|---|
+| z mapą | 2,86 ms |
+| z generatora, kula przez błąd rysowana przed ringiem | 4,18 ms |
+| z generatora, dobra kolejność wymuszona w pomiarze | 2,42 ms |
+| bez kuli | 1,69 ms |
+
+Przyczyną nadwyżki był warunek `freePerspective === true` w `core3d.js`: funkcja oddaje obiekt, więc kula nigdy nie przechodziła za ring. Dlatego zostaje liczenie w pikselu, bez okien.
+Ławka na pełnym ekranie: reguły 1,50 ms, chmury 0,03 ms osobno i 0,20 ms razem z gruntem, reguły z chmurami za zasłoną 65% ekranu 0,74 ms.
+
 ## Co już jest z bramki 2
 
 - GRUNT: hak `u.zOrbity` bierze barwę, nachylenie, wodę i noc z zestawu reguł (`szczegolZRegul` w `gruntZOrbity.js`), bez żadnej mapy.
 - RZEŹBA: `earth_rzezba.bin` jest w fizyce i siatce gruntu (`poleZiemi({ drobny })`), na karcie jedna tekstura wspólna z kulą. Everest ma teraz 7,5 km nad dawnym morzem (z siatki 20 km miał 6,4).
-- CHMURY: `pogodaPrzelotu` silnika na kuli, bez `chmuryGlobu`, więc pogoda jest jedna z orbity i z gruntu.
-- DALEKA TARCZA: od 15 km na piksel reguły liczą się w czterech punktach piksela (`zDaleka.js`). Porównanie z obrazem 4 razy gęstszym ze 100 tys. km: średnia różnica 0,021 (bez tego 0,033).
+- CHMURY: `obloki.js` na atlasie pogody silnika, bez `chmuryGlobu`, więc pogoda jest jedna z orbity i z gruntu. Zastąpiły `pogodaPrzelotu` (ok. 45 odczytów, rozmyte placki).
+- DALEKA TARCZA: od 12–24 km na piksel reguły liczą się w czterech punktach piksela (`zDaleka.js`). Porównanie z obrazem 4 razy gęstszym ze 100 tys. km: średnia różnica 0,021 (bez tego 0,033).
 - KOLEJNOŚĆ: kula rysuje się po ringu i okrętach (`Core3D.rysujPoSwiecie`), więc zasłonięte piksele nic nie kosztują.
 - SHADER: skale tego samego szumu idą jedną pętlą (`seria`), komórki sąsiednie też (`sasiedzi`). Kod reguł skrócił się z 4919 do ok. 2200 wierszy WGSL, wynik ten sam.
 - Pozostałe planety: kod WGSL dziewięciu scen (gra, trawa, las, demo, cytadela, Mars, dawna Ziemia, regolit, Wenus) identyczny ze stanem sprzed zmian (`wgsl-planety.mjs --wzor`).
