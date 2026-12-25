@@ -347,8 +347,11 @@ function owin(model, K) {
           const r = float(max(length(d), 1.0)).toVar();
           const L = vec3(cameraViewMatrix.mul(vec4(d.div(r), 0.0)).xyz).toVar();
           const spadek = float(1.0).sub(smoothstep(650, 2320, r));
-          const moc = mix(lampa.w.mul(1.22), pole.moc, udzial).mul(zPolem);
-          const barwa = barwaOprawy(i).mul(moc).mul(spadek).toVar();
+          // W otwartym kanale lampy nad pokładem ma tylko strona portu (łuki i hale, 0–1000 m, ciepłe); od miasta powyżej −250 m nie świeci nic. Przy nowym
+          // świetle zostaje więc jedna oprawa kanału, ciepła, od portu. Brama i dok mają prawdziwe lampy po obu stronach.
+          const wKanale = i ? pole.moc : select(jestPole, float(0.0), pole.moc);
+          const moc = mix(lampa.w.mul(1.22), wKanale, udzial).mul(zPolem);
+          const barwa = (i ? mix(barwaOprawy(1), barwaOprawy(0), select(jestPole, udzial, float(0.0))) : barwaOprawy(0)).mul(moc).mul(spadek).toVar();
           // Szerokie źródło: miękkie przejście na pokład i ograniczony błysk na płaskiej stali.
           const przed = vec3(0.0).toVar();
           if (rl.directSpecular) przed.assign(rl.directSpecular);

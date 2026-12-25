@@ -45,7 +45,8 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
   dalej i przygasa z kwadratem odległości (`GRANICA.kosmos`), więc okręt przed bramą ma na dziobie światło jej czoła.
 - OPRAWY OBOK OKRĘTU. Pole ma punkt co 160–250 m i wie, ile światła jest dookoła, ale nie zna snopa z lampy tuż przy burcie: pancerz w doku i w kanale
   wychodził płaski i brunatny. Dlatego para opraw (żebra bramy, krawędzie kanału, reflektory stanowiska w doku: `oswietlWlot`, `oswietlPochylnie`,
-  `poleKanalu`) świeci razem z polem, z częścią mocy `SWIATLO_KADLUBA.lampyPary`, a w uchwytach doku z całą. Bez pliku pola ma pełną moc. Kierunek z pola liczy się osobno dla każdej barwy
+  `poleKanalu`) świeci razem z polem, z częścią mocy `SWIATLO_KADLUBA.lampyPary`, a w uchwytach doku z całą.
+  W otwartym kanale przy nowym świetle zostaje z pary jedna oprawa, ciepła, od strony portu: od miasta powyżej −250 m nie ma żadnej lampy (sprawdzone w trójkątach wypieku). Bez pliku pola ma pełną moc. Kierunek z pola liczy się osobno dla każdej barwy
   wzorem z `poleSwiatla21.js` (ten sam na karcie i na procesorze); zwykła suma `c + 2 · m·n` spłaszczała bryłę.
 - CIEŃ I NIEBO. Słońce × cień planet × cień brył ringu (`cienRinguNaOkret`). Dach zabiera tyle odbicia nieba i poświaty planety, ile nieba
   zasłania; cień planety gasi oba (decyzja). Stałego otoczenia sceny nie ma. Lampy okrętu zapalają się też pod dachem bramy (`cienRinguCpu`).
@@ -74,7 +75,7 @@ Słowa użytkownika (2026-12-24, po locie): „źródłami światła powinny by�
 - LAMPY W DZIEŃ. Latarnie placów i ogrodów na otwartym niebie gasną razem z nadejściem Słońca (`swiatlaTarasow` × `okolica`): przy pełnej mocy świeciły jak Słońce
   i plac nie miał cienia. Lampy bram, kanału, doków i stanowisk palą się zawsze.
 - KOSZT CIENIA to piksele w pasie półcienia (pełny filtr, `PROBEK` × 4 odczyty). Szerokość pasa trzymają razem `NAJSZERZEJ` i pierścień sąsiedztwa w kernelu:
-  o teksel szerszy pierścień dał w bramie .4 ms karty przy 2560 × 1440.
+  każdy teksel więcej to więcej pikseli z pełnym filtrem. Po zmianie jednego z nich mierz BRAMA w `swiatlo-zasada.mjs` (limit 1,0 ms przy 2560 × 1440).
 - MIASTO bierze budynki z `mapaSlonca` (reguła `ring-terra-nova-21`), a dach zamkniętej dzielnicy ze wzoru: `widocznoscMiasta(rel)` zamiast `widocznoscSlonca3D(rel)`
   (`cienTarasu21.js`). Dach działa jak planeta: pod nim gasną Słońce i odbicia, a zapalają się okna i latarnie. Wzór nie zna odległości, więc bliski i daleki taras są
   tak samo jasne. Zmiana `krawedzTarasu21` = zmiana tutaj. Udziały dawnych stałych: `MIASTO_ZE_ZRODEL`, `STALA_ZE_ZRODEL`, `GZYMSY`, w Palma Nova `ZE_ZRODEL`.
