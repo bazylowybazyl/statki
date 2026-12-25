@@ -9,8 +9,14 @@ gałąź `claude/ziemia-bez-map-831ad1`. Barwa z obrazka naciągniętego na kul�
 - JEDEN zestaw reguł: `src/3d/ziemiaLot/regulyZiemi.js` (barwa, woda, rzeźba, śnieg, miasta, odkrywki, światła nocy) na wspólnym `src/3d/planetaReguly/teren.js`
   (pomiar wysokości, szum, żleby). Wejście to punkt kuli i `piksel`, czyli metry gruntu na piksel ekranu: on decyduje, które szczegóły wchodzą.
 - Reguły wykonują się w dwóch miejscach z tego samego pliku: na karcie (`three/tsl`) i w Node (`scripts/planety/reguly/tslCpu.mjs`).
-- LICZBY zamiast map: `earth_rzezba.bin` (ETOPO 8192 × 4096, `scripts/planety/ziemia-rzezba.py`, format jak u Marsa, 85 MB na karcie z mipmapami), cechy z `earth_lot.bin`
-  (szorstkość, lód, ruiny, głębokość mórz, 8 MB), położenia dróg i odkrywek (`earth_lot_maski.bin`, 33,5 MB, do zastąpienia tabelą), tabela 58 prowincji w kodzie.
+- LICZBY zamiast map, żadna nie pochodzi z obrazu:
+  - `earth_rzezba.bin`: wysokości ETOPO 8192 × 4096 (`scripts/planety/ziemia-rzezba.py`, format Marsa, 85 MB na karcie z mipmapami);
+  - `earth_splyw.bin`: sieć spływu i panwie solne 4096 × 2048, policzone z tych wysokości (`scripts/planety/ziemia-splyw.mjs`, 33,5 MB na karcie);
+  - `earth_lot.bin`: szorstkość, lód, głębokość mórz (8 MB);
+  - tabele: 170 metropolii, 143 kopalnie, 17 rurociągów (`src/data/ziemiaPrzemysl.js`) i 58 prowincji (`regulyZiemi.js`). Drogi to drzewo rozpinające między nimi (`przemysl.js`).
+  - Masek z przebiegu dawnej mapy (`earth_lot_maski.bin`) nowa Ziemia NIE czyta. Zostają do czasu usunięcia wariantu z mapą.
+- FORMY, które da się nazwać (`src/3d/planetaReguly/formy.js`, wspólne dla planet): koryta z równiną zalewową, panwie, uskoki, stożki wulkaniczne, wydmy, spękania. Każda oddaje własne
+  nachylenie, więc ma jasny i ciemny bok. Szum tylko wygina ich brzegi: sam szum na płaskim gruncie wygląda jak marmur, a żleby poza prawdziwym stokiem dają gwiazdki.
 - Kula bierze reguły hakiem `surface` grafu globu gry (`globZRegul.js`), więc światło, mgiełka, zachód i powłoka powietrza zostają te same.
 - Przełącznik `ziemiaObraz` (`generator` / `mapa`), na razie domyślnie `mapa`.
 
@@ -40,6 +46,7 @@ Planeta 21 powyżej 120 km też rysuje kulę z barwą w pikselu (`barwaGlobu` w 
 ## Stan
 
 - [x] Reguły dnia i nocy, dane wysokości, wpięcie w kulę dema i gry, test `ziemiaReguly` (barwy 14 krain, ta sama jasność przy pikselu 240 m, 2 km i 12 km).
-- [ ] Bramka 1: widok z ringu w grze obok dzisiejszego, czas karty obu wersji, rozstrzygnięcie dróg.
+- [x] Uwagi sesji prowadzącej (25.12): dno startu z nazwanych form, rzeki z danych spływu, nierówne światła miast, tabela zamiast masek, bez gwiazdek i odcisków palców.
+- [ ] Bramka 1: miejsce startu, Himalaje i horyzont z 368 km z chmurami obok dzisiejszej wersji, wycinki 1:1, czas karty przy starcie (najwyżej +0,5 ms). Najpierw do sesji prowadzącej, do użytkownika dopiero po jej słowie.
 - [ ] Bramka 2: chmury z pogody silnika (`pogodaPrzelotu`, atlas już się wypieka), grunt pod okrętem z tych samych reguł, `p.rzezba` Ziemi w siatce i fizyce, daleka tarcza, brzeg gryzu, lód, odkrywki z tabeli.
 - [ ] Bramka 3: przełącznik domyślnie na `generator`, pamięć, ładowanie, klatka.

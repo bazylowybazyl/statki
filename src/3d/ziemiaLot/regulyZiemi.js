@@ -77,8 +77,8 @@ export function regulyZiemi(T, D) {
     const ostro = smoothstep(18, 200, sigma).mul(0.62).add(smoothstep(200, 700, sigma).mul(0.8)).add(0.05).toVar();
     // Głębokie, odcięte baseny wyschły kilka metrów nad lustrem: płasko i bez wody (`ziemia-rzezba.py`).
     const basen = smoothstep(38, 56, h).mul(odw(smoothstep(165, 270, h))).mul(odw(smoothstep(0.002, 0.016, cechy.w))).toVar(), rusza = odw(basen.mul(0.96)).toVar();
-    // Pomiar kończy się 120 m pod lustrem, więc na płyciźnie szum nie może wychodzić nad wodę.
-    ostro.mulAssign(smoothstep(-119, -15, h).mul(0.88).add(0.12));
+    // Pod wodą szum jest mniejszy niż głębokość, inaczej na płyciźnie z bliska wyrastały wyspy, których z daleka nie ma.
+    ostro.mulAssign(max(smoothstep(0, 60, h), clamp(h.div(-330), 0, 0.36)));
     // Tylko przy samej linii brzegu: na płyciźnie ten szum robił wyspy, których z daleka nie ma.
     const naBrzegu = smoothstep(-40, -3, h).mul(odw(smoothstep(90, 420, h))).mul(rusza).toVar(); ostro.mulAssign(rusza);
     const naStyczna = n => vec2(dot(n.xyz, m.E), dot(n.xyz, m.N)), naDnie = smoothstep(-160, -40, h.sub(DAWNE_MORZE)).oneMinus().toVar();
@@ -134,13 +134,13 @@ export function regulyZiemi(T, D) {
       If(pole.greaterThan(0.02), () => { for (const [l, i, ile] of [[21000, 2, 0.2], [6500, 5, 0.1]]) { const c = F.stozki(m, m.P, l, i, ile); doloz(c, pole); wulkan.assign(max(wulkan, c.maska.mul(pole))); krater.assign(max(krater, c.krater.mul(pole))); } });
     });
     // Wydmy: pustynie lądów i płaty nawianego mułu na równinach dna.
-    piaski.assign(max(pustynia.mul(smoothstep(-0.05, 0.12, n170.mul(0.6).add(n60.mul(0.7)))), naDnie.mul(smoothstep(0.06, 0.2, n60.mul(0.75).sub(n170.mul(0.45)).add(n22.mul(0.22)).sub(0.06)))).mul(rowno).mul(odw(panew)).mul(odw(wulkan)).mul(odw(koryto)).mul(odw(rownina.mul(0.7))));
+    piaski.assign(max(pustynia.mul(smoothstep(-0.05, 0.12, n170.mul(0.6).add(n60.mul(0.7)))), naDnie.mul(smoothstep(0.06, 0.2, n60.mul(0.75).sub(n170.mul(0.45)).add(n22.mul(0.22)).sub(0.06)))).mul(rowno).mul(smoothstep(30, 160, h)).mul(odw(panew)).mul(odw(wulkan)).mul(odw(koryto)).mul(odw(rownina.mul(0.7))));
     If(piaski.mul(wchodzi(3400, piksel)).greaterThan(0.02), () => {
       const Pw = m.P.add(w60.xyz.mul(60000 * 2600)).toVar();
       const a = F.wydmy(m, Pw, 2700, 2, 150, piksel), b = F.wydmy(m, Pw, 1050, 4, 38, piksel); doloz(a, piaski); doloz(b, piaski); wydma.assign(a.grzbiet.mul(0.7).add(b.grzbiet.mul(0.3)));
     });
     // Spękania: panwie i gliniaste równiny, które wysychały ostatnie.
-    const glina = max(panew, naDnie.mul(rowno).mul(odw(piaski)).mul(smoothstep(0.08, 0.17, n22.mul(0.6).sub(n60.mul(0.5)).add(n170.mul(0.3))))).mul(odw(koryto)).mul(odw(wulkan)).toVar();
+    const glina = max(panew, naDnie.mul(rowno).mul(suchy).mul(odw(piaski)).mul(smoothstep(0.08, 0.17, n22.mul(0.6).sub(n60.mul(0.5)).add(n170.mul(0.3))))).mul(odw(koryto)).mul(odw(wulkan)).toVar();
     If(glina.mul(wchodzi(6200, piksel)).greaterThan(0.02), () => {
       const m2 = { ...m, P: m.P.add(vec3(n7, n22, n7.negate()).mul(700)) }, a = F.spekania(m2, 5200, piksel), b = F.spekania(m2, 1500, piksel, 5);
       szczelina.assign(max(a.szczelina.mul(0.75), b.szczelina.mul(0.7)).mul(glina)); plyta2.assign(mix(0.5, a.plyta.mul(0.6).add(b.plyta.mul(0.4)), glina));
