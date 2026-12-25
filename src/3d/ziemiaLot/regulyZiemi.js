@@ -197,6 +197,8 @@ export function regulyZiemi(T, D) {
     const stozekOsadu = odw(smoothstep(0.86, 1, S.bok.div(n60.mul(16000).add(n22.mul(9000)).add(drobne.x.mul(2600)).add(9500).max(900)))).mul(mix(1, 0.45, smoothstep(-0.5, -0.05, plyta))).mul(naDnie).mul(suchy).toVar();
     dno.assign(mix(dno, P3('lawica'), max(stozekOsadu.mul(0.34), rownina.mul(0.5))));
     dno.assign(mix(dno, P3('osad').mul(1.06), koryto.mul(0.85)));
+    // Tak samo na dnie: jasne ścieki i grzbiety wydm węższe od piksela zostawiają swoją średnią.
+    dno.mulAssign(smoothstep(1800, 6000, piksel).mul(0.07).add(1));
     // Dawna linia brzegowa: jasny pas plaży.
     dno.assign(mix(dno, P3('plaza'), odw(smoothstep(14, 70, abs(eBrzegu.add(26)))).mul(0.5)));
     // Krzywa wysokości wybrzusza się nad stromym klifem. Okolica 10 km odróżnia taki brzeg płycizny od prawdziwego lądu.
