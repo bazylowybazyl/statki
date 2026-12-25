@@ -75,7 +75,7 @@ export const SWIATLO_KADLUBA = Object.freeze({
   // ŚWIATŁO WALKI (nowe): moc siatki świateł na kadłubie, próg ściskania pojedynczego światła (bomba 90, reaktor 120 nie wybielają),
   // najjaśniej, jak rozświetli kadłub razem z resztą światła (tuż pod progiem bloomu gry .9), od jakiej mocy POJEDYNCZE światło ma oślepiać
   // (bomba 90; cała salwa trafień po 6 jeszcze nie), połysk i zawinięcie świateł tuż przy poszyciu
-  walka: shared(1.4),
+  walka: shared(1.15),
   walkaScisk: shared(6.0),
   walkaSufit: shared(0.88),
   walkaOslepia: shared(30.0),

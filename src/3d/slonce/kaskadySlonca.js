@@ -23,7 +23,7 @@ import { compileAsyncNaCelu } from '../rozgrzewka.js';
 const { BOK: N, WARSTW, POZIOMY, PASOW, ALFA } = KASKADY, ILE = POZIOMY.length;
 const KAMERA = 400000;                              // [m] kamera od Słońca stoi tyle nad środkiem okna
 const PRZED = [120, 600];                           // [m] miejsca przed powierzchnią, z których wraca do niej światło odbite
-const PROBEK = 8;
+const PROBEK = 6, NAJSZERZEJ = 4.5;                  // próbki filtru i największy promień półcienia [teksele]: szerszy pas półcienia = więcej pikseli z pełnym filtrem
 /** Tolerancje odczytu [m] dla teksela `e`: ile odbiorca może leżeć pod powierzchnią, żeby to była ta sama powierzchnia. */
 const PROG = (e) => .6 + .25 * e, TOL = (e) => .8 + .35 * e;
 
@@ -62,11 +62,11 @@ function odczyt(tP, P, U) {
         // Bez tego posadzka zasłaniałaby samą siebie po jednej stronie każdego cienia i brzeg przesuwał się o pół półcienia.
         const g = zm(vec2(dot(n, V.A.xyz), dot(n, V.B.xyz)).mul(V.e.mul(V.e)).div(max(nl, .12)).negate().div(V.Z).mul(step(.02, nl)), vec2(0).toVar()), srodek = zm(I.add(.5).sub(a), vec2(0).toVar());
         const naj = zm(zc.sub(w));
-        for (const [x, y] of [[3, 3], [-3, 3], [3, -3], [-3, -3], [6, 0], [-6, 0], [0, 6], [0, -6]]) naj.assign(max(naj, polozenie(teksel(I.x.add(x), I.y.add(y), w1)).sub(w).sub(dot(g, srodek.add(vec2(x, y))))));
+        for (const [x, y] of [[3, 3], [-3, 3], [3, -3], [-3, -3], [5, 0], [-5, 0], [0, 5], [0, -5]]) naj.assign(max(naj, polozenie(teksel(I.x.add(x), I.y.add(y), w1)).sub(w).sub(dot(g, srodek.add(vec2(x, y))))));
         wynik.assign(1);
         If(naj.greaterThan(0), () => {
           // Półcień rośnie z odległością do bryły, która zasłania: ostry przy krawędzi, miękki daleko od dachu.
-          const r = zm(clamp(select(zc.greaterThan(w), zc.sub(w), naj).mul(V.Z).mul(ALFA).div(V.e), 1.4, 6)), suma = zm(float(0));
+          const r = zm(clamp(select(zc.greaterThan(w), zc.sub(w), naj).mul(V.Z).mul(ALFA).div(V.e), 1.4, NAJSZERZEJ)), suma = zm(float(0));
           petla('probka', PROBEK, (k) => {
             const nr = zm(float(k)), kat = zm(nr.mul(2.399963)), u = zm(a.add(vec2(cos(kat), sin(kat)).mul(sqrt(nr.add(.5).div(PROBEK)).mul(r))).sub(.5), vec2(0).toVar());
             const i = zm(floor(u), vec2(0).toVar()), f = zm(u.sub(i), vec2(0).toVar()), wp = zm(w.add(dot(g, i.add(.5).sub(a)))), t = (x, y) => step(polozenie(teksel(i.x.add(x), i.y.add(y), w1)), wp.add(g.x.mul(x)).add(g.y.mul(y)));
@@ -122,8 +122,9 @@ function odczyt(tP, P, U) {
 /** Sąsiedztwo teksela, które widzi filtr: gęsto przy środku, dalej dwa pierścienie. */
 const SASIEDZI = [];
 for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (x || y) SASIEDZI.push([x, y]);
-// Zewnętrzny pierścień ma 16 miejsc: przy ośmiu skośna krawędź mieściła się między nimi, kończyła się pełnym cieniem za wcześnie i miała ząbki.
-for (let q = 0; q < 16; q++) { const f = q * Math.PI / 8, c = Math.cos(f), s = Math.sin(f); if (!(q & 1)) SASIEDZI.push([Math.round(4 * c), Math.round(4 * s)]); SASIEDZI.push([Math.round(7 * c), Math.round(7 * s)]); }
+// Zewnętrzny pierścień (najszerszy filtr i teksel zapasu) ma 16 miejsc: przy ośmiu skośna krawędź mieściła się między nimi, kończyła się pełnym cieniem za wcześnie i miała ząbki.
+const PIERSCIEN = Math.ceil(NAJSZERZEJ + 1);
+for (let q = 0; q < 16; q++) { const f = q * Math.PI / 8, c = Math.cos(f), s = Math.sin(f); if (!(q & 1)) SASIEDZI.push([Math.round(4 * c), Math.round(4 * s)]); SASIEDZI.push([Math.round(PIERSCIEN * c), Math.round(PIERSCIEN * s)]); }
 
 function budujKernel({ S, cel, tekstura, nazwa }) {
   const W = texture(cel.texture, vec2(0));

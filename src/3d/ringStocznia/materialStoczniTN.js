@@ -152,7 +152,8 @@ export function materialStoczniTN(slonce, czas, {p:port,geo,kanal,tunel}, statek
     const front=vec3(1,.398,.129).mul(lico.mul(spod.mul(.49).add(linia.mul(1.43)).add(obwod.mul(1.07))).add(wpust.mul(.59)));
     const tarasy=vec3(0).toVar();
     If(p.y.lessThan(-3900), () => {
-      tarasy.assign(swiatlaTarasow(p,R,promien).mul(gasnie(-2360,-1900,promien.sub(R))));
+      // Latarnie ogrodów gasną w dzień na otwartym niebie: świeciły tak mocno jak Słońce i wieże nie miały na placu cienia.
+      tarasy.assign(swiatlaTarasow(p,R,promien).mul(gasnie(-2360,-1900,promien.sub(R))).mul(zeZrodel(1,punkt.lum.mul(punkt.okolica).mul(-.85).add(1))));
     });
     const magazyn=zrodla.add(pas).add(front).add(tarasy).mul(OPRAWY).toVar();
     // Poziome pasma witryn ogrodów, oprawy w rozwidleniach i sufity nad torami.
