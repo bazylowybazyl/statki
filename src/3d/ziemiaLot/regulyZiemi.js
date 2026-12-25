@@ -162,9 +162,11 @@ export function regulyZiemi(T, D) {
     // Spękania: panwie i gliniaste równiny, które wysychały ostatnie.
     const glina = max(panew, naDnie.mul(rowno).mul(suchy).mul(odw(piaski)).mul(smoothstep(0.13, 0.23, n22.mul(0.6).sub(n60.mul(0.5)).add(n170.mul(0.3))))).mul(odw(koryto)).mul(odw(wulkan)).toVar();
     If(glina.mul(wchodzi(6200, piksel)).greaterThan(0.02), () => {
-      const m2 = { ...m, P: m.P.add(vec3(n7, n22, n7.negate()).mul(700)) }, suma = float(0).toVar();
+      const m2 = { ...m, P: m.P.add(vec3(n7, n22, n7.negate()).mul(700)).add(vec3(drobne.x, drobne.y, drobne.x.negate()).mul(1300)).add(vec3(drobne.z, drobne.z.negate(), drobne.y).mul(420)) }, suma = float(0).toVar();
       t.seria([[5200, 3, 0.75, 0.6], [1500, 5, 0.7, 0.4]], (l, ziarno, sila, udzial) => { const a = F.spekania(m2, l, piksel, float(ziarno)); szczelina.assign(max(szczelina, a.szczelina.mul(sila).mul(glina))); suma.addAssign(a.plyta.mul(udzial)); });
-      plyta2.assign(mix(0.5, suma, glina));
+      // Pełne tylko na solniskach. Na glinie z orbity zostaje ślad: mocna siatka wyglądała jak pęknięta szyba.
+      const naSoli = panew.mul(0.78).add(0.22).toVar(); szczelina.mulAssign(naSoli);
+      plyta2.assign(mix(0.5, suma, glina.mul(naSoli)));
     });
     const kto = D.kto(m.uv).toVar(), szumy = vec3(n22, drobne.x, n60), L = Z.linie(m).toVar(), K = Z.kopalnia(m, kto, piksel, szumy), M = Z.metropolia(m, kto, piksel, szumy, L.x);
     const kop = K.maska.mul(suchy).toVar(), miasto = M.maska.mul(suchy).mul(odw(smoothstep(170, 420, sigma).mul(0.8))).toVar();
@@ -204,6 +206,9 @@ export function regulyZiemi(T, D) {
     dno.assign(mix(dno, P3('krzemion'), smoothstep(48, 62, szer).mul(smoothstep(2000, 3200, gl)).mul(0.8)));
     dno.assign(mix(dno, P3('bazalt'), max(max(smoothstep(0.05, 0.2, stokPomiaru.add(ziarno.mul(0.03))).mul(smoothstep(900, 2200, gl)).mul(0.72), wulkan.mul(ziarno.mul(0.5).add(n7.mul(0.4)).add(0.5).clamp(0.15, 0.8))), uskok.mul(0.5))));
     dno.mulAssign(garb.mul(-0.14).add(zleb.mul(-0.2)).add(n170.mul(0.16)).add(n60.mul(0.2)).add(n22.mul(0.16)).add(ziarno.mul(0.1)).sub(krater.mul(0.45)).add(1).max(0.35));
+    // Dwie warstwy osadu odsłonięte płatami o postrzępionym brzegu: wywiany pył i ciemniejsza skorupa pod nim.
+    const warstwa = n22.mul(0.6).add(n60.mul(0.35)).add(n7.mul(0.55)).add(ziarno.mul(0.55)).toVar(), plaskie = rowno.mul(odw(piaski)).toVar();
+    dno.mulAssign(smoothstep(-0.02, 0.05, warstwa.sub(0.07)).mul(0.15).sub(smoothstep(0.02, 0.09, warstwa.negate().sub(0.13)).mul(0.17)).mul(plaskie).add(1));
     // Glina ciemniejsza, nawiany piasek jaśniejszy, z grzbietami jeszcze jaśniejszymi.
     dno.mulAssign(glina.mul(-0.1).add(plyta2.sub(0.5).mul(0.3)).add(1));
     dno.assign(mix(dno, P3('osad').mul(wydma.sub(0.35).mul(0.55).add(0.86)), piaski.mul(0.6)));
@@ -227,7 +232,7 @@ export function regulyZiemi(T, D) {
     const sol = odw(smoothstep(150, 330, nadLustrem)).mul(rowno.mul(0.7).add(0.3)).mul(smoothstep(-0.12, 0.16, n60.add(drobne.x.mul(0.5)).add(n22.mul(0.5)))).mul(naDnie).toVar();
     barwa.assign(mix(barwa, P3('sol').mul(ziarno.mul(0.12).add(0.94)), sol.mul(0.75)));
     barwa.assign(mix(barwa, mix(P3('roz'), P3('poma'), smoothstep(0, 0.3, drobne.x.add(n22.mul(0.5)))), przyWodzie.mul(0.6)));
-    barwa.mulAssign(odw(szczelina.mul(0.42)));
+    barwa.mulAssign(odw(szczelina.mul(0.36)));
 
     // ── Śnieg gór i lądolody ──
     const granica = odw(smoothstep(26, 72, szer).mul(0.86)).mul(5400).toVar();

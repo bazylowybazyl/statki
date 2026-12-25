@@ -1,6 +1,7 @@
 // Podgląd reguł planety bez Chrome i bez karty: ten sam wzór co w grze, liczony na procesorze (`scripts/planety/reguly/tslCpu.mjs`).
 //
 //   node scripts/planety/reguly-podglad.mjs [--out .tmp/bez-map/podglad] [--kadry ring,andy,himalaje] [--width 1280 --height 720] [--skala 1]
+//     [--chmury <atlas.bin>]  chmury z `obloki.js` na atlasie pogody zrzuconym z karty (RGBA, 5120 × 2560)
 //     [--mapa]  ten sam kadr z dawnej mapy (surowe `.tmp/bez-map/ref/*.rgb`), [--watki 6]
 //
 // Kadr: nazwa z listy albo „lon:lat:wys_km:odchylenie:kurs:fov”. `--skala 0.5` liczy środkowy wycinek z pikselem pełnego obrazu 2560 × 1440.
@@ -23,28 +24,29 @@ if (isMainThread) {
   kadry.forEach((_, k) => { for (let y = 0; y < H; y += pas) zadania.push([k, y, Math.min(H, y + pas)]); });
   const t0 = performance.now();
   await Promise.all(Array.from({ length: Number(args.watki || 6) }, () => new Promise((ok, zle) => {
-    const w = new Worker(new URL(import.meta.url), { workerData: { kadry: kadry.map(k => k[1]), piksele, W, H, skala, mapa: !!args.mapa, co: args.co || '' } });
+    const w = new Worker(new URL(import.meta.url), { workerData: { kadry: kadry.map(k => k[1]), piksele, W, H, skala, mapa: !!args.mapa, co: args.co || '', atlas: args.chmury || '' } });
     w.on('message', () => { const z = zadania.shift(); if (z) w.postMessage(z); else { w.terminate(); ok(); } });
     w.on('error', zle);
   })));
   kadry.forEach(([n], k) => writeFileSync(`${out}/${n}${args.mapa ? '-mapa' : ''}.png`, png(piksele[k], W, H)));
   console.log(`${kadry.map(k => k[0]).join(', ')}: ${((performance.now() - t0) / 1000).toFixed(1)} s`);
 } else {
-  const { kadry, piksele, W, H, skala, mapa, co } = workerData;
+  const { kadry, piksele, W, H, skala, mapa, co, atlas } = workerData;
   const T = await import('./reguly/tslCpu.mjs'), { daneZiemiCpu } = await import('./reguly/dane.mjs'), { regulyZiemi } = await import('../../src/3d/ziemiaLot/regulyZiemi.js');
   const { acesGryCpu, linearDoSrgbCpu } = await import('../../src/3d/tsl/kolorGry.js');
   const { gruntPiksela } = await import('../../src/3d/planetaReguly/zDaleka.js'), dane = mapa ? {} : Object.assign(daneZiemiCpu(), { slonce: T.vec3(0, 1, 0) }), zestaw = regulyZiemi(T, dane), R = 6371, obrazy = mapa ? mapy() : null;
+  const chmury = atlas ? (await import('./reguly/chmuryCpu.mjs')).chmuryCpu(atlas) : null, pogoda = chmury && (await import('../../src/3d/planetaReguly/obloki.js')).obloki(T, chmury);
   parentPort.on('message', ([nr, y0, y1]) => {
     const [lon, lat, wys, odch, kurs, fov, slon, slat] = kadry[nr], c = wektor(lon, lat), cl = Math.hypot(c[0], c[2]), E = [c[2] / cl, 0, -c[0] / cl], N = [-c[1] * c[0] / cl, cl, -c[1] * c[2] / cl];
     const s = wektor(slon, slat), r = R + wys, sk = Math.sin(kurs * D), ck = Math.cos(kurs * D), st = Math.sin(odch * D), ct = Math.cos(odch * D);
     const przod = [0, 1, 2].map(i => (E[i] * sk + N[i] * ck) * st - c[i] * ct), gora = [0, 1, 2].map(i => (E[i] * sk + N[i] * ck) * ct + c[i] * st), prawo = [0, 1, 2].map(i => E[i] * ck - N[i] * sk);
-    const tg = Math.tan(fov * D / 2) * 2 / WZOR_H / skala * (WZOR_H / H > 1 && skala === 1 ? WZOR_H / H : 1), kier = [[], [], []], pikseli = [], gdzie = [], oko = [];
+    const tg = Math.tan(fov * D / 2) * 2 / WZOR_H / skala * (WZOR_H / H > 1 && skala === 1 ? WZOR_H / H : 1), kier = [[], [], []], wzrok = [[], [], []], pikseli = [], gdzie = [], oko = [];
     for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) {
       const a = (x + 0.5 - W / 2) * tg, b = (H / 2 - y - 0.5) * tg, d = [0, 1, 2].map(i => przod[i] + prawo[i] * a + gora[i] * b), l = Math.hypot(...d), p = d.map(v => v / l);
       const cp = r * (c[0] * p[0] + c[1] * p[1] + c[2] * p[2]), delta = cp * cp - r * r + R * R;
       if (delta <= 0) continue;
       const t = -cp - Math.sqrt(delta), q = [0, 1, 2].map(i => (c[i] * r + p[i] * t) / R), kat = -(q[0] * p[0] + q[1] * p[1] + q[2] * p[2]);
-      for (let i = 0; i < 3; i++) kier[i].push(q[i]);
+      for (let i = 0; i < 3; i++) { kier[i].push(q[i]); wzrok[i].push(p[i]); }
       pikseli.push(t * 1000 * tg / Math.sqrt(Math.max(kat, 0.05))); gdzie.push(y * W + x); oko.push(kat);
     }
     for (let od = 0; od < gdzie.length; od += PACZKA) {
@@ -53,6 +55,8 @@ if (isMainThread) {
       // Przesunięcie o piksel w płaszczyźnie stycznej: na wschód i na północ (na karcie to pochodne ekranu).
       const dir = new T.V(kier.map(wez)), px = new T.V([wez(pikseli)]), bok = px.div(6371000), wsch = T.vec3(dir.z, 0, dir.x.negate()).div(T.max(T.length(dir.xz), 0.01));
       const w = mapa ? zMapy(obrazy, kier, od, ile, pikseli) : gruntPiksela(T, zestaw, dir, wsch.mul(bok), T.cross(dir, wsch).mul(bok), px);
+      let obl = null;
+      if (pogoda) { chmury.slonce = T.vec3(...s); obl = pogoda(dir, new T.V(wzrok.map(wez)), new T.V([wez(oko)]), px, T.dot(dir, chmury.slonce)); }
       const kol = [0, 1, 2].map(k => w.barwa.c[k]), [gE, gN] = w.nachylenie.c, woda = w.woda.c[0], swiatla = mapa ? w.noc : w.noc.c, liczba = (t, i) => typeof t === 'number' ? t : t[i];
       for (let i = 0; i < ile; i++) {
         const q = [kier[0][od + i], kier[1][od + i], kier[2][od + i]], cL = Math.max(1e-4, Math.hypot(q[0], q[2])), Ei = [q[2] / cL, 0, -q[0] / cL], Ni = [-q[1] * q[0] / cL, cL, -q[1] * q[2] / cL];
@@ -65,6 +69,7 @@ if (isMainThread) {
           let v = liczba(kol[k], i) * 1.2 * Math.min(lam, 1.2) * sun * g + [0.8, 0.72, 0.6][k] * 0.6 * sun * Math.min(1, Math.max(0, mu * 4 + 0.2)) * (1 - g);
           const n = [0, 1, 2].map(j => liczba(swiatla[j], i)), jas = 0.299 * n[0] + 0.587 * n[1] + 0.114 * n[2], prog = Math.min(1, Math.max(0, (jas - 0.006) / 0.019)), zm = Math.min(1, Math.max(0, (mu + 0.1) / 0.16));
           v += (n[k] * 0.55 * prog + n[k] * jas * jas * 5) * (1 - zm * zm * (3 - 2 * zm)) * g;
+          if (obl) v = v * liczba(obl.cien.c[0], i) * liczba(obl.przez.c[0], i) + liczba(obl.kolor.c[k], i) * 1.05;
           if (co === 'albedo') v = liczba(kol[k], i);
           piksele[nr][3 * gdzie[od + i] + k] = Math.round(255 * linearDoSrgbCpu(co === 'albedo' ? v : acesGryCpu(v)));
         }
