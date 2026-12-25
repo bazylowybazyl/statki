@@ -5,6 +5,13 @@
 const TAU = Math.PI * 2;
 
 export const SIATKA_SPLYWU = { w: 4096, h: 2048 };
+/** Największy przepływ (0…31) w oknie 3 × 3 komórek, z pierwszej płaszczyzny pliku spływu. Punkt, przy którym nic nie płynie, nie szuka rzek wcale. */
+export function przeplywWOknie(b) {
+  const { w, h } = SIATKA_SPLYWU, r = new Uint8Array(w * h), n = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0, k = y * w; x < w; x++, k++) r[k] = Math.max(b[k] >> 3, b[x ? k - 1 : k + w - 1] >> 3, b[x < w - 1 ? k + 1 : k - w + 1] >> 3);
+  for (let y = 0; y < h; y++) { const g = Math.min(h - 1, y + 1) * w, d = Math.max(0, y - 1) * w; for (let x = 0, k = y * w; x < w; x++, k++) n[k] = Math.max(r[k], r[g + x], r[d + x]); }
+  return n;
+}
 
 
 export function formy(T, D, t) {
@@ -18,17 +25,18 @@ export function formy(T, D, t) {
    *   zasieg   [m] tak daleko od osi sięga okno 3 × 3 komórek; szersza maska urywa się prostą krawędzią komórki,
    *   panew    [m] wysokość nad brzegiem panwi solnej (ujemna w środku, 400 poza niecką).
    */
-  function splyw(m, piksel, wygiecie) {
+  function splyw(m, piksel, wygiecie, gdzie = float(1)) {
     const { w, h } = SIATKA_SPLYWU, krok = Math.PI * R / h, miara = vec2(m.cosLat, 1).toVar();
     const q = m.uv.mul(vec2(w, h)).add(wygiecie.div(vec2(m.cosLat.mul(krok), krok))).toVar(), c = floor(q).toVar(), f = q.sub(c).toVar();
     const wezel = k => { const l = D.losowe(vec3(k.x, k.y, 7.0)); return l.xy.sub(0.5).mul(0.62).add(0.5); };
     const koryto = float(0).toVar(), pas = float(0).toVar(), przeplyw = float(0).toVar(), brzeg = vec2(0).toVar(), bok = float(1e6).toVar(), panew = float(0).toVar(), blisko = float(1e3).toVar();
     const zasieg = miara.x.mul(krok * 0.7).max(krok * 0.24).toVar();
     const prog = smoothstep(200, 9000, piksel).mul(15).add(5).toVar();                  // drobne ścieki tylko z bliska
-    sasiedzi((i, j) => {
+    // Pole panwi mieszamy między środkami czterech najbliższych komórek.
+    const s4 = f.sub(0.5).toVar(), z4 = step(0, s4).mul(2).sub(1).toVar(), g4 = abs(s4).toVar(), tu = D.splyw(c.x, c.y).toVar(), wez = (x, y) => D.splyw(c.x.add(x), c.y.add(y)).y;
+    panew.assign(mix(mix(tu.y, wez(z4.x, 0), g4.x), mix(wez(0, z4.y), wez(z4.x, z4.y), g4.x), g4.y));
+    If(tu.w.greaterThan(prog).and(gdzie.greaterThan(0.02)), () => { sasiedzi((i, j) => {
       const k = c.add(vec2(i, j)).toVar(), dane = D.splyw(k.x, k.y).toVar(), ile = floor(dane.x.div(8)).toVar(), kier = dane.x.sub(ile.mul(8)).toVar();
-      // Pole panwi mieszamy między środkami komórek.
-      panew.addAssign(dane.y.mul(max(abs(i.sub(f.x).add(0.5)).oneMinus(), 0)).mul(max(abs(j.sub(f.y).add(0.5)).oneMinus(), 0)));
       If(ile.greaterThan(prog), () => {
         const sasiad = d8 => { const kat = d8.mul(Math.PI / 4), o = floor(clamp(vec2(cos(kat), sin(kat)).mul(1.5), -1, 1).mul(0.99).add(0.5)).toVar(); return wezel(k.add(o)).add(vec2(i, j)).add(o).sub(f).mul(miara).toVar(); };
         // Łuk od środka drogi z góry rzeki, przez węzeł, do środka drogi do odbiorcy. Dopływ dochodzi jeszcze do samego nurtu.
@@ -52,7 +60,7 @@ export function formy(T, D, t) {
           brzeg.assign(doOsi.div(max(d, 1)).negate().mul(smoothstep(0.7, 1, u).mul(odw(smoothstep(1.1, 1.9, u))).mul(sila).mul(min(pol.div(widac), 1))));
         });
       });
-    });
+    }); });
     return { koryto, pas, przeplyw, brzeg, bok, zasieg, panew: panew.sub(64).mul(2).toVar() };
   }
 

@@ -5,13 +5,14 @@ import { rzezbaKarty } from '../../../dema/planeta-seamless/daneKarty.js';
 import { rozpakujRzezbe } from '../../game/planeta21/rzezbaPomiaru.js';
 import { rozpakujGory } from '../../game/planeta21/goryPomiaru.js';
 import { cechyZiemi, warstwyZiemi } from '../../game/planeta21/ziemiaDane.js';
+import { przeplywWOknie } from '../planetaReguly/formy.js';
 import { polaPrzemyslu } from './przemysl.js';
 import { poleProwincji } from './regulyZiemi.js';
 
 /** Osobne płaszczyzny bajtów → RGBA. */
-function zPlaszczyzn(b, ile) {
-  const n = b.length / ile, w = new Uint8Array(4 * n);
-  for (let k = 0; k < ile; k++) for (let i = 0, j = k; i < n; i++, j += 4) w[j] = b[k * n + i];
+function zPlaszczyzn(...plaszczyzny) {
+  const n = plaszczyzny[0].length, w = new Uint8Array(4 * n);
+  plaszczyzny.forEach((b, k) => { for (let i = 0, j = k; i < n; i++, j += 4) w[j] = b[i]; });
   return w;
 }
 
@@ -25,6 +26,7 @@ export async function daneZiemi(adres) {
     return new Response(p.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   };
   const [rzezba, splyw, lot, gory] = await Promise.all(['earth_rzezba.bin', 'earth_splyw.bin', 'earth_lot.bin', 'earth_gory.bin'].map(rozpakuj)), p = polaPrzemyslu(), G = rozpakujGory(gory);
-  return { rzezba: rzezbaKarty(rozpakujRzezbe(rzezba).rzezba), splyw: zPlaszczyzn(new Uint8Array(splyw), 3), cechy: cechyZiemi(warstwyZiemi(lot)).dane, prowincje: poleProwincji().dane,
+  const S = k => new Uint8Array(splyw, k * splyw.byteLength / 3, splyw.byteLength / 3);
+  return { rzezba: rzezbaKarty(rozpakujRzezbe(rzezba).rzezba), splyw: zPlaszczyzn(S(0), S(1), S(2), przeplywWOknie(S(0))), cechy: cechyZiemi(warstwyZiemi(lot)).dane, prowincje: poleProwincji().dane,
     linie: Uint16Array.from(p.linie, DataUtils.toHalfFloat), kto: p.kto, obiekty: p.obiekty, kafleGor: G.indeks, gory: G.atlas };
 }

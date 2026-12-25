@@ -128,7 +128,7 @@ export function regulyZiemi(T, D) {
       });
     });
     // Rzeki sprzed katastrofy, ścieki dna i panwie: jedno drzewo spływu, ta sama linia z orbity i z bliska. Zakola robi szum 22, 7 i 4 km.
-    const S = F.splyw(m, piksel, vec2(n22.mul(2600).add(n7.mul(1100)).add(drobne.x.mul(900)), dot(w22.xyz, m.E).mul(22000 * 900).add(w7.x.mul(7400 * 420)).add(drobne.y.mul(520))));
+    const S = F.splyw(m, piksel, vec2(n22.mul(2600).add(n7.mul(1100)).add(drobne.x.mul(900)), dot(w22.xyz, m.E).mul(22000 * 900).add(w7.x.mul(7400 * 420)).add(drobne.y.mul(520))), sucho.mul(odw(smoothstep(0.85, 0.98, gorzysto))));
     const koryto = S.koryto.mul(sucho).mul(odw(smoothstep(82, 86, abs(m.uv.y.sub(0.5)).mul(180)))).mul(odw(gorzysto.mul(0.85))).toVar(), rownina = S.pas.mul(sucho).mul(odw(smoothstep(0.02, 0.07, stokPomiaru))).toVar();
     const e = h.sub(DAWNE_MORZE).toVar(), szer = abs(m.uv.y.sub(0.5)).mul(180).toVar(), rowno = odw(smoothstep(0.006, 0.022, stokPomiaru)).toVar();
     // Szum granic: plamy lądu mają ostre, postrzępione brzegi na każdej skali, którą widać.
