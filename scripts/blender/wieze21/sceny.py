@@ -40,9 +40,13 @@ def wieza(rodzaj, det, x=0.0, y=0.0, kurs=0.0, katy=None):
     return r
 
 
-def rog(det, arg): return dict(rzeczy=wieza('rog', det), ujecia={'rog': ((-2600, 7200, -1500), (0, 0, -2371), 44, 1.35, 1100), 'rog-korona': ((-1200, 1900, 350), (0, 100, -620), 38), 'rog-dol': ((-1500, 2300, -5300), (0, 100, -4050), 38), 'rog-trzon': ((500, 1900, -1750), (120, 300, -1900), 42)})
-def mur(det, arg): return dict(rzeczy=wieza('mur', det) + [('konsola-mur', lambda: BA.konsola('mur', det), przesun())], ujecia={'mur': ((-1700, 5200, -1700), (0, 0, -2371), 42, 1.5, 1000), 'mur-korona': ((-700, 1100, -120), (0, 0, -700), 38), 'mur-tyl': ((1900, -1500, 200), (0, -300, -1100), 45), 'mur-spod': ((1500, 900, -5000), (0, -500, -3700), 45)})
-def molo(det, arg): return dict(rzeczy=wieza('molo', det), ujecia={'molo': ((-700, 1300, -500), (0, 0, -930), 42), 'molo-tyl': ((700, -1100, -1400), (0, 0, -930), 42)})
+def rog(det, arg):
+    k = lambda alfa, d, z: (*okrag(alfa, d), z); return dict(rzeczy=wieza('rog', det), ujecia={'rog': ((-2700, 6700, -1700), (0, 0, -2371), 46, 1.5, 1000), 'rog-korona': ((-1200, 1900, 350), (0, 100, -620), 38), 'rog-dol': ((-1500, 2300, -5300), (0, 100, -4050), 38), 'rog-trzon': ((500, 1900, -1750), (120, 300, -1900), 42),
+        'rog-przod': (k(8, 1950, 120), (0, 0, -360), 38), 'rog-bok': (k(-62, 1950, 160), (0, 0, -370), 38), 'rog-tyl': (k(-138, 1950, 320), (0, 0, -380), 38), 'rog-sciana': (k(-38, 1900, -2050), (*okrag(-6, 640), -2371), 34)})
+
+
+def mur(det, arg): return dict(rzeczy=wieza('mur', det) + [('konsola-mur', lambda: BA.konsola('mur', det), przesun())], ujecia={'mur': ((-2100, 5400, -1800), (0, 0, -2471), 48, 1.5, 1000), 'mur-korona': ((-700, 1100, -120), (0, 0, -700), 38), 'mur-tyl': ((1900, -1500, 200), (0, -300, -1100), 45), 'mur-spod': ((1500, 900, -5000), (0, -500, -3700), 45)})
+def molo(det, arg): return dict(rzeczy=wieza('molo', det), ujecia={'molo': ((-620, 1500, -700), (0, 0, -930), 42, 1.5, 1000), 'molo-tyl': ((700, -1100, -1400), (0, 0, -930), 42)})
 
 
 def dookola(det, arg):

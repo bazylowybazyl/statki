@@ -1,7 +1,8 @@
 # RENDERY WIEŻ I MURU (Cycles, przez wspólną blokadę karty). Jedno uruchomienie buduje scenę i robi wszystkie jej ujęcia:
 #   blender -b --factory-startup --python-exit-code 1 --python scripts/blender/wieze21/podglad.py -- scena=kule [ujecia=a,b] [noc=1] [szer=1280] [probki=32] [detal=2] [wy=<katalog>]
 # Sceny i ich ujęcia: `sceny.py`. Tonowanie i bloom jak w grze (`tor21/wspolne/render.py`), Słońce z kierunku, który miasto przy starcie ma w grze.
-# Materiał czyta kody powierzchni ringu; spoiny, okna sterowni i okładzina techniczna są tu wzorem zbliżonym do gry. Prawdziwe shadery: scripts/wieze21-podglad.mjs.
+# Materiał czyta kody powierzchni ringu; spoiny, okna sterowni i okładzina techniczna są tu wzorem zbliżonym do gry.
+# W grze mur i wieże wyglądają trochę inaczej: jaśniejszy mosiądz, łuna lamp z wypieku także na kamieniu obok listew.
 import sys
 import time
 from pathlib import Path
