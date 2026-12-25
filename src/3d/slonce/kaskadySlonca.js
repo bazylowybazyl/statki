@@ -122,7 +122,8 @@ function odczyt(tP, P, U) {
 /** Sąsiedztwo teksela, które widzi filtr: gęsto przy środku, dalej dwa pierścienie. */
 const SASIEDZI = [];
 for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (x || y) SASIEDZI.push([x, y]);
-for (let q = 0; q < 8; q++) { const f = q * Math.PI / 4, c = Math.cos(f), s = Math.sin(f); SASIEDZI.push([Math.round(4 * c), Math.round(4 * s)], [Math.round(7 * c), Math.round(7 * s)]); }
+// Zewnętrzny pierścień ma 16 miejsc: przy ośmiu skośna krawędź mieściła się między nimi, kończyła się pełnym cieniem za wcześnie i miała ząbki.
+for (let q = 0; q < 16; q++) { const f = q * Math.PI / 8, c = Math.cos(f), s = Math.sin(f); if (!(q & 1)) SASIEDZI.push([Math.round(4 * c), Math.round(4 * s)]); SASIEDZI.push([Math.round(7 * c), Math.round(7 * s)]); }
 
 function budujKernel({ S, cel, tekstura, nazwa }) {
   const W = texture(cel.texture, vec2(0));
