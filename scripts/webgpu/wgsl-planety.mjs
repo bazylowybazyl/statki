@@ -234,6 +234,7 @@ async function gruntZiemi(s, p, { dzien, noc, chmury }, zRegul = false) {
     _atmGry: { uniforms: atmosferaPlanetyUniformy(ATMOSFERY_PLANET.earth), mgielka: { baza: barwa, mnoznik: 0.6 } } };
   const gryz = utworzGryz(p), Z = gryz.uniformy.pion;
   gryz.ustawRozmiar(p.gryz);
+  if (zRegul) (await import('../../src/3d/planetaReguly/globZRegul.js')).kaflePlanety('ziemia');
   s.uniformy.zOrbity = utworzGruntZOrbity(cialo, p.R, gryz.spieczonyGrunt(Z), zRegul ? null : teksturaMasek(new Uint8Array(4), 1, 1),
     zRegul ? (await import('../../src/3d/planetaReguly/globZRegul.js')).zestawPlanety('ziemia') : null);
   gryz.wytnijGrunt(s.scena.children[0].material, Z);

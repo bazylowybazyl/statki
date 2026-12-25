@@ -4,7 +4,8 @@
 // Kula to sześcian: 6 ścian, każda dzieli się na ćwiartki (drzewo). Współrzędne ściany są kątowe, więc kafel ma wszędzie podobną wielkość. Kafel poziomu L ma teksel
 // `TEKSEL_0 / 2^L`. W pamięci leży zawsze cała droga od ściany do kafla, dlatego shader, gdy brakuje drobnego kafla, sam bierze grubszy i nigdzie nie ma dziury.
 // Bok 168: z wysokości ringu (368 km, 1440 wierszy) teksel ma 0,98 piksela.
-export const KAFEL = 168, RAMKA = 1, PELNY = KAFEL + 2 * RAMKA, W_RZEDZIE = 24, ILE = W_RZEDZIE * W_RZEDZIE, BRAK = 0xffff, NAJWYZSZY = 12;
+export const KAFEL = 168, RAMKA = 1, PELNY = KAFEL + 2 * RAMKA, W_RZEDZIE = 24, ILE = W_RZEDZIE * W_RZEDZIE, BRAK = 0xffff, NAJWYZSZY = 13;
+// Najwyższy poziom na Ziemi ma teksel 7,3 m. Reguły nie mają nic drobniejszego niż 100 m, więc niżej kafel się tylko powiększa.
 /** Teksel kafla ma najwyżej tyle pikseli ekranu, w górę od niego przez `PAS` poziomu mieszają się dwa sąsiednie. */
 export const OSTROSC = 1.15, PAS = 0.3;
 export const teksel0 = R => R * Math.PI / 2 / KAFEL;

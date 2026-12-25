@@ -10,7 +10,6 @@ import { If, Loop, abs, atan, clamp, dFdx, dFdy, dot, exp, float, floor, fract, 
   texture, textureLoad, uniform, varyingProperty, vec2, vec3, vec4 } from 'three/tsl';
 import { SUNSET, sunTransmittance, sunsetGlow } from '../planet3d.assets.tsl.js';
 import { planetLit } from '../planetGen/planetGenShell.tsl.js';
-import { zCieniem } from '../planetaReguly/zDaleka.js';
 import { szumPlam } from './ksztaltTSL.js';
 import { oddajDanePoWyslaniu } from '../tsl/kopiaCpu.js';
 
@@ -20,8 +19,6 @@ const TAU = Math.PI * 2, odw = x => float(1).sub(x);
 const NIEBO = [0.15, 0.164, 0.187], SLONCE = [1.17 * 1.38, 0.99 * 1.38, 0.77 * 1.38];
 /** Grubość powietrza między kamerą a gruntem [m]: 95% mgiełki globu już z 18 km. */
 const POWIETRZE = 6000;
-/** Przy tylu metrach na piksel [od, do] reguły w pikselu przechodzą w odczyt z kafli. */
-const KAFLE_DO = [14, 20];
 /** Wysokości kamery [m]: niżej rzeźba terenu, wyżej rzeźba z mapy normalnych globu. */
 export const RZEZBA_Z_MAPY = [12000, 130000];
 
@@ -152,13 +149,11 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
    */
   /** To samo z reguł: szczegół mają w sobie, więc mnożnik jest równy 1. */
   function szczegolZRegul({ szum: rowny, dir, dx, dy, piksel, naSlonce, miejsce: { E, N, uv } }) {
-    // Reguły czyta z pamięci kafli tej samej co kula. Drobniej niż `KAFLE_DO` liczy je w pikselu, bo tak drobnych kafli nie ma.
-    const g = { barwa: vec3(0).toVar(), nachylenie: vec2(0).toVar(), woda: float(0).toVar(), noc: vec3(0).toVar() }, blisko = (zestaw.kafle ? odw(smoothstep(...KAFLE_DO, piksel)) : float(1)).toVar();
-    if (zestaw.kafle) If(blisko.lessThan(1), () => { const w = zestaw.kafle.czytaj(dir, dx.div(R), dy.div(R), piksel); for (const n in g) g[n].assign(w[n]); });
-    If(blisko.greaterThan(0), () => { const w = zestaw.grunt(dir, piksel), tu = { barwa: zCieniem(w, zestaw.dane.ileCienia), nachylenie: w.nachylenie, woda: w.woda, noc: vec3(zestaw.noc(w)) }; for (const n in g) g[n].assign(mix(g[n], tu[n], blisko)); });
+    // Reguły czyta z tej samej pamięci kafli co kula, aż do samego gruntu: najdrobniejsza ich rzecz ma ponad 100 m, a najdrobniejszy teksel 7 m. Bliżej szczegół daje silnik.
+    const g = zestaw.kafle.czytaj(dir, dx.div(R), dy.div(R), piksel);
     const pochyly = normalize(dir.sub(E.mul(g.nachylenie.x)).sub(N.mul(g.nachylenie.y))).toVar(), szum = bezPowtorek(rowny, dir);
     const zero = vec4(0.5125, 0.4809, 0.4804, 0.5), pobierz = (i, skala, okres) => { const q = zero.toVar(); If(piksel.lessThan(okres), () => { q.assign(szum(i, skala)); }); return q; };
-    return { mapa: vec3(g.barwa).toVar(), wsp: uv, pochyly, rzezba: clamp(dot(pochyly, naSlonce), 0, 1.2).toVar(), mnoznik: float(1), srednie: pobierz(3, 3, 1100), male: pobierz(5, 3, 210), woda: g.woda, noc: g.noc };
+    return { mapa: g.barwa.toVar(), wsp: uv, pochyly, rzezba: clamp(dot(pochyly, naSlonce), 0, 1.2).toVar(), mnoznik: float(1), srednie: pobierz(3, 3, 1100), male: pobierz(5, 3, 210), woda: g.woda, noc: g.noc.toVar() };
   }
   function szczegol({ szum: rowny, dir, piksel, gx, gy, naSlonce, slonce: mu, zMapy: ileRzezby = float(1), miejsce: { E, N, naMape, uv } }) {
     // Szum odejmuje własną średnią: inaczej grunt byłby stale o kilka procent jaśniejszy albo ciemniejszy od mapy.
@@ -218,7 +213,9 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
   // Światła z reguł mają własne arterie i kwartały, więc siatka ulic dochodzi dopiero tam, gdzie te robią się za grube.
   function swiatlaMiast(rgb, P, piksel, srednie, male, ulice = null) {
     const wynik = rgb.toVar(), bliskie = (zestaw ? odw(smoothstep(16, 60, piksel)) : smoothstep(420, 130, piksel)).toVar();
-    If(bliskie.greaterThan(0), () => {
+    // Z bliska światła przygasają jak w oku przyzwyczajonym do jasnego miasta. Z reguł od 500 m na piksel, żeby przed planem ulic nie było skoku.
+    const scisk = zestaw ? odw(smoothstep(50, 500, piksel)).toVar() : bliskie;
+    If(scisk.greaterThan(0), () => {
       // Siatka na ścianie sześcianu najbliższej poziomu, lekko powyginana, żeby nie wyglądała jak linijka.
       const os = abs(P), rzut = os.y.greaterThan(max(os.x, os.z)).select(P.xz, os.x.greaterThan(os.z).select(P.yz, P.xy));
       const q = rzut.add(vec2(srednie.r.sub(0.5125), srednie.g.sub(0.4809)).mul(900)).toVar();
@@ -230,9 +227,9 @@ export function utworzGruntZOrbity(cialo, R, spieczony, maski = null, zestaw = n
       const duzy = kwartal(2700).mul(0.75).add(0.25).toVar(), maly = kwartal(900).toVar(), lampy = smoothstep(0.56, 0.7, male.b).div(0.0964);
       const siec = duzy.mul(siatka(2700, 42).mul(0.45).add(maly.mul(mix(1, siatka(900, 16), smoothstep(110, 45, piksel))).mul(0.33)).add(maly.mul(mix(1, lampy, smoothstep(90, 35, piksel))).mul(0.22))).toVar();
       if (ulice) siec.assign(mix(siec, ulice.x.mul(3).add(0.03), ulice.y));
-      const jas = dot(rgb, vec3(0.299, 0.587, 0.114)), srednio = rgb.div(jas.mul(bliskie).mul(3).add(1));
+      const jas = dot(rgb, vec3(0.299, 0.587, 0.114)), srednio = rgb.div(jas.mul(scisk).mul(3).add(1));
       const swieci = srednio.mul(mix(1, siec, bliskie)).toVar();
-      wynik.assign(swieci.div(dot(swieci, vec3(0.299, 0.587, 0.114)).mul(bliskie).mul(0.5).add(1)));
+      wynik.assign(swieci.div(dot(swieci, vec3(0.299, 0.587, 0.114)).mul(scisk).mul(0.5).add(1)));
     });
     return wynik;
   }
